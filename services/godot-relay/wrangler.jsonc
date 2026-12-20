@@ -1,0 +1,10 @@
+// Xenia Godot online relay. Deploying is Xenia's call (only Xenia deploys).
+{
+  "name": "xenia-godot-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-28",
+  "workers_dev": true,
+  "routes": [{ "pattern": "xenia-relay.thinkcore.io", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

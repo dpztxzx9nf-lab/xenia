@@ -1,0 +1,175 @@
+extends Node3D
+
+# The other online player, drawn from the poses their game sends.
+
+const INTERP_DELAY := 0.12
+
+var humanoid: Node3D
+var label: Label3D
+var _buf: Array[Dictionary] = []
+var _weapon := ""
+var _look := {}
+var _look_applied := false
+var _flash: MeshInstance3D
+var _flash_left := 0.0
+var _tracers: Array[MeshInstance3D] = []
+var _tracer_left := 0.0
+var _reload_phase := -1.0
+var got_state := false
+
+
+func _ready() -> void:
+	humanoid = Node3D.new()
+	humanoid.set_script(load("res://scripts/mockup_human.gd"))
+	add_child(humanoid)
+	humanoid.setup(false)
+	label = Label3D.new()
+	label.text = "FRIEND"
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 48
+	label.pixel_size = 0.0035
+	label.modulate = Color("FFF4D6")
+	label.outline_size = 0
+	label.no_depth_test = false
+	label.position = Vector3(0.0, 2.15, 0.0)
+	add_child(label)
+	_flash = MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.085
+	ball.height = 0.17
+	_flash.mesh = ball
+	_flash.material_override = Boot.unshaded(Color("F56B1A"))
+	_flash.top_level = true
+	_flash.visible = false
+	add_child(_flash)
+
+
+func apply_look(look: Dictionary) -> void:
+	if _look_applied and _look.hash() == look.hash():
+		return
+	_look = look
+	_look_applied = true
+	var old_shirt := Boot.player_shirt
+	var old_pants := Boot.player_pants
+	Boot.player_shirt = Color(String(look.get("shirt", "1AA6B8")))
+	Boot.player_pants = Color(String(look.get("pants", "2A1C2D")))
+	if humanoid:
+		humanoid.queue_free()
+	humanoid = Node3D.new()
+	humanoid.set_script(load("res://scripts/mockup_human.gd"))
+	add_child(humanoid)
+	humanoid.setup(bool(look.get("female", false)))
+	Boot.player_shirt = old_shirt
+	Boot.player_pants = old_pants
+	_weapon = ""
+	if _buf.size() > 0:
+		humanoid.set_weapon(String(_buf[-1].get("w", "")))
+
+
+func push_state(s: Dictionary) -> void:
+	got_state = true
+	s["_t"] = Time.get_ticks_msec() / 1000.0
+	_buf.append(s)
+	while _buf.size() > 30:
+		_buf.pop_front()
+
+
+static func _v(a) -> Vector3:
+	if typeof(a) != TYPE_ARRAY or a.size() < 3:
+		return Vector3.ZERO
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+
+func _process(delta: float) -> void:
+	_flash_left = maxf(_flash_left - delta, 0.0)
+	_flash.visible = _flash_left > 0.0
+	_tracer_left = maxf(_tracer_left - delta, 0.0)
+	if _tracer_left <= 0.0:
+		for t in _tracers:
+			t.visible = false
+	if _buf.is_empty() or humanoid == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0 - INTERP_DELAY
+	while _buf.size() >= 3 and float(_buf[1]["_t"]) <= now:
+		_buf.pop_front()
+	var a: Dictionary = _buf[0]
+	var b: Dictionary = _buf[mini(1, _buf.size() - 1)]
+	var span := float(b["_t"]) - float(a["_t"])
+	var w := 1.0 if span <= 0.0001 else clampf((now - float(a["_t"])) / span, 0.0, 1.0)
+	if _buf.size() == 1:
+		w = 1.0
+		b = a
+	var pa := _v(a.get("p"))
+	var pb := _v(b.get("p"))
+	if pa.distance_to(pb) > 40.0:
+		pa = pb
+	global_position = pa.lerp(pb, w)
+	var qa := _q(a.get("q"))
+	var qb := _q(b.get("q"))
+	global_transform.basis = Basis(qa.slerp(qb, w))
+	var kind := String(b.get("w", ""))
+	if kind != _weapon:
+		_weapon = kind
+		humanoid.set_weapon(kind)
+	var speed := float(b.get("s", 0.0))
+	var tac := bool(b.get("tac", false))
+	var raising := bool(b.get("raise", false))
+	humanoid.set_sprint_style(tac, raising)
+	humanoid.set_weapon_pose(float(b.get("rl", -1.0)), float(b.get("pitch", 0.0)))
+	humanoid.animate(delta, speed, bool(b.get("spr", false)), bool(b.get("fl", true)), bool(b.get("cr", false)), kind != "")
+
+
+static func _q(a) -> Quaternion:
+	if typeof(a) != TYPE_ARRAY or a.size() < 4:
+		return Quaternion.IDENTITY
+	var q := Quaternion(float(a[0]), float(a[1]), float(a[2]), float(a[3]))
+	if q.length() < 0.001:
+		return Quaternion.IDENTITY
+	return q.normalized()
+
+
+func show_shot(data: Dictionary) -> void:
+	var from := _v(data.get("from"))
+	var ends: Array = data.get("ends", [])
+	if bool(data.get("swing", false)):
+		if humanoid and humanoid.has_method("swing"):
+			humanoid.swing()
+		return
+	_flash.global_position = from
+	_flash.visible = true
+	_flash_left = 0.08
+	while _tracers.size() < ends.size():
+		var tracer := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.015
+		mesh.bottom_radius = 0.034
+		mesh.height = 1.0
+		tracer.mesh = mesh
+		tracer.material_override = Boot.unshaded(Color("F7B317"))
+		tracer.top_level = true
+		add_child(tracer)
+		_tracers.append(tracer)
+	for i in _tracers.size():
+		var tracer := _tracers[i]
+		if i >= ends.size():
+			tracer.visible = false
+			continue
+		var to := _v(ends[i])
+		var d := to - from
+		var full := d.length()
+		var length := minf(full, 14.0)
+		if length < 0.2:
+			tracer.visible = false
+			continue
+		var dir := d / full
+		var up := dir
+		var side := up.cross(Vector3.UP)
+		if side.length() < 0.001:
+			side = up.cross(Vector3.RIGHT)
+		side = side.normalized()
+		var other := side.cross(up).normalized()
+		(tracer.mesh as CylinderMesh).height = length
+		tracer.global_transform = Transform3D(Basis(side, up, other), from + dir * length * 0.5)
+		tracer.visible = true
+	_tracer_left = 0.08
+

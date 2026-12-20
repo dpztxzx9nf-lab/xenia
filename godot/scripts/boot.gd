@@ -1,0 +1,128 @@
+extends Node
+
+# Shared look for the Godot skeleton. Flat saturated color, no outlines.
+
+const SKY_TOP := Color("95053C")
+const SKY_MID := Color("E11851")
+const SKY_CORAL := Color("FA4458")
+const SKY_HORIZON := Color("FD5C26")
+const SUN := Color("F7B317")
+const CLOUD := Color("FFF4D6")
+const GROUND := Color("FA8505")
+const GROUND_SIDE := Color("D44E12")
+const SKIN := Color("F0A070")
+const SHIRT := Color("1AA6B8")
+const PANTS := Color("2A1C2D")
+const BOOTS := Color("7B4742")
+const PLAY_ORANGE := Color("F56B1A")
+const PANEL := Color(0.05, 0.06, 0.09, 0.92)
+const TEXT := Color(0.93, 0.95, 0.98)
+const HILL := Color("D44E12")
+const ROCK := Color("912A0B")
+const ZOMBIE_SKIN := Color("8FA36A")
+const ZOMBIE_BODY := Color("5C6658")
+const ZOMBIE_PANTS := Color("3A4038")
+const ZOMBIE_BOOTS := Color("2A2E28")
+
+const PLANET_RADIUS := 18000.0
+const PLANET_CENTER := Vector3.ZERO
+
+var map_open := false
+var range_mode := "standard"
+var player_female := false
+var player_shirt := SHIRT
+var player_pants := PANTS
+var range_shirt_chosen := false
+var range_pants_chosen := false
+var location_marks: Array[Vector3] = []
+var _restart_armed := false
+var _restart_left := 0.0
+var _restart_n := 5
+var _restart_label: Label
+
+
+func _ready() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	_restart_label = Label.new()
+	_restart_label.visible = false
+	_restart_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_restart_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_restart_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_restart_label.add_theme_font_size_override("font_size", 72)
+	_restart_label.add_theme_color_override("font_color", Color.WHITE)
+	_restart_label.add_theme_color_override("font_shadow_color", Color(0.05, 0.04, 0.06, 0.85))
+	_restart_label.add_theme_constant_override("shadow_offset_x", 3)
+	_restart_label.add_theme_constant_override("shadow_offset_y", 3)
+	layer.add_child(_restart_label)
+
+
+func _process(delta: float) -> void:
+	var path := ProjectSettings.globalize_path("res://restart-warning")
+	if not _restart_armed and FileAccess.file_exists(path):
+		_restart_armed = true
+		DirAccess.remove_absolute(path)
+		_restart_n = 5
+		_restart_left = 1.0
+		_restart_label.text = "Restarting in 5"
+		_restart_label.visible = true
+	elif _restart_armed:
+		_restart_left -= delta
+		if _restart_left <= 0.0:
+			_restart_n -= 1
+			if _restart_n <= 0:
+				get_tree().quit()
+			else:
+				_restart_label.text = "Restarting in %d" % _restart_n
+				_restart_left = 1.0
+
+
+func matte(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 1.0
+	m.metallic = 0.0
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	return m
+
+
+func surface_up(pos: Vector3) -> Vector3:
+	var radial := pos - PLANET_CENTER
+	if radial.length() < 0.001:
+		return Vector3.UP
+	return radial.normalized()
+
+
+func align_to_up(node: Node3D, up: Vector3) -> void:
+	var basis := node.global_transform.basis.orthonormalized()
+	var forward := -basis.z
+	forward = forward - up * forward.dot(up)
+	if forward.length() < 0.001:
+		forward = up.cross(Vector3.RIGHT)
+		if forward.length() < 0.001:
+			forward = up.cross(Vector3.FORWARD)
+	forward = forward.normalized()
+	var z := -forward
+	var x := up.cross(z).normalized()
+	node.global_transform.basis = Basis(x, up, z)
+
+
+func face_direction(node: Node3D, up: Vector3, dir: Vector3) -> void:
+	var forward := dir - up * dir.dot(up)
+	if forward.length() < 0.001:
+		align_to_up(node, up)
+		return
+	forward = forward.normalized()
+	var z := -forward
+	var x := up.cross(z).normalized()
+	node.global_transform.basis = Basis(x, up, z)
+
+
+func unshaded(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.roughness = 1.0
+	m.metallic = 0.0
+	return m

@@ -1,0 +1,9 @@
+.godot/
+*.translation
+export.cfg
+restart-warning
+*.log
+__pycache__/
+node_modules/
+.wrangler/
+.dev.vars

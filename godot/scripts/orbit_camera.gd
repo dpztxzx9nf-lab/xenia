@@ -7,6 +7,8 @@ const AIM_DISTANCE := 1.26
 const HEIGHT := 1.56
 const SHOULDER := 0.66
 const AIM_SHOULDER := 0.56
+# Frame the armed character lower and farther left so they don't mask the sightline.
+const AIM_FRAMING_OFFSET := Vector2(0.38, 0.28)
 const LAG := 18.0
 const AIM_LAG := 10.0
 const MIN_PITCH := -0.55
@@ -100,8 +102,9 @@ func _apply() -> void:
 	var pitch_basis := Basis(right, pitch + _recoil_pitch)
 	var back := pitch_basis * (-look_fwd)
 	var cam_up := pitch_basis * _up
+	var framing := AIM_FRAMING_OFFSET * _aim_blend
 	global_position = pivot
-	camera.global_position = pivot + right * _shoulder + back * _distance + _up * 0.10
+	camera.global_position = pivot + right * (_shoulder + framing.x) + back * _distance + _up * (0.10 + framing.y)
 	camera.look_at(pivot + look_fwd * 6.5 + right * 0.12 + _up * 0.08, cam_up)
 	if target:
 		target.cam_forward = look_fwd

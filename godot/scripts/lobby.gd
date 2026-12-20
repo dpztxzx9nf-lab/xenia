@@ -13,6 +13,8 @@ var _online_box: PanelContainer
 var _online_status: Label
 var _online_busy := false
 
+const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
+
 const SHIRT_CHOICES := [Color("1AA6B8"), Color("F56B1A"), Color("E11851"), Color("F7B317"), Color("3DDC84")]
 const PANTS_CHOICES := [Color("2A1C2D"), Color("1C2A44"), Color("3A2418"), Color("243028")]
 
@@ -415,9 +417,9 @@ func _build_online(root: Control) -> void:
 	_online_box.visible = false
 	_online_box.set_anchors_preset(Control.PRESET_CENTER)
 	_online_box.offset_left = -260
-	_online_box.offset_top = -150
+	_online_box.offset_top = -190
 	_online_box.offset_right = 260
-	_online_box.offset_bottom = 150
+	_online_box.offset_bottom = 190
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Boot.PANEL
 	for c in ["top_left", "top_right", "bottom_left", "bottom_right"]:
@@ -445,8 +447,19 @@ func _build_online(root: Control) -> void:
 	_online_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_online_status.add_theme_font_size_override("font_size", 17)
 	_online_status.add_theme_color_override("font_color", Boot.TEXT)
-	_online_status.text = "Send your friend the download. You both press PLAY and you meet in the same globe world."
+	_online_status.text = "Link copied! Send it to your friend. They download Xenia, press PLAY, and you both meet in the same world."
 	col.add_child(_online_status)
+
+	var link := Label.new()
+	link.text = INVITE_LINK
+	link.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	link.add_theme_font_size_override("font_size", 19)
+	link.add_theme_color_override("font_color", Color("F2CF7A"))
+	col.add_child(link)
+
+	var copy_btn := _menu_button("COPY LINK", Vector2(260, 50), 18, false, _copy_invite_link)
+	copy_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(copy_btn)
 
 	var play := _menu_button("PLAY ONLINE", Vector2(260, 56), 20, true, _on_play)
 	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -457,9 +470,15 @@ func _build_online(root: Control) -> void:
 	col.add_child(back)
 
 
+func _copy_invite_link() -> void:
+	DisplayServer.clipboard_set(INVITE_LINK)
+	_online_status.text = "Link copied! Send it to your friend. They download Xenia, press PLAY, and you both meet in the same world."
+
+
 func _open_online() -> void:
 	_hide_notice()
 	_close_customize()
+	_copy_invite_link()
 	_online_box.visible = true
 
 

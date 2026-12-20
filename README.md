@@ -13,7 +13,8 @@
 1. Click **Download for Windows** above and save the zip.
 2. Right-click the zip and choose **Extract All…**.
 3. Open the folder and double-click **Xenia.exe**. If Windows says “Windows protected your PC”, click **More info**, then **Run anyway**.
-4. In the lobby, click **PLAY**. Use **Invite Friend** to play with a friend.
+4. In the lobby, click **PLAY** to join the shared world.
+5. To play with a friend, click **INVITE** (Invite Friend). It copies the link https://dl.thinkcore.io/xenia/ for you. Send that link to your friend, and they download Xenia from it and press **PLAY** to meet you in the same world.
 
 Download Xenia only from this page's download button.
 

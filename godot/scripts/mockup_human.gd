@@ -942,6 +942,10 @@ func _matte(color: Color) -> StandardMaterial3D:
 
 
 func _load_gltf(path: String) -> Node:
+	# Exports keep Godot's imported scene, not the original glTF file.
+	if not FileAccess.file_exists(path):
+		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+		return packed.instantiate() if packed != null else null
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var err := doc.append_from_file(path, state)

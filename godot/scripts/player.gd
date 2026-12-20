@@ -245,8 +245,6 @@ func _tick_combat(delta: float) -> void:
 			try_attack()
 		return
 	_ensure_ammo(weapon)
-	if not practice_challenge and Input.is_action_just_pressed("reload"):
-		_start_reload()
 	var gun: Dictionary = Weapons.spec(weapon)
 	if gun.is_empty():
 		return
@@ -338,6 +336,30 @@ func _stop_saw() -> void:
 	_saw_cut = false
 	if _audio and _audio.has_method("set_saw"):
 		_audio.set_saw(false)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if Boot.map_open or dying or health <= 0.0 or practice_challenge:
+		return
+	# Read the press event so quick taps do not depend on physics polling.
+	if event.is_action_pressed("reload"):
+		_start_reload()
+
+
+func _face_movement_or_aim(up: Vector3, direction: Vector3, delta: float) -> void:
+	if not practice_range:
+		Boot.face_direction(self, up, direction)
+		return
+	var current := (-global_basis.z).slide(up).normalized()
+	var desired := direction.slide(up).normalized()
+	if current.is_zero_approx() or desired.is_zero_approx():
+		Boot.face_direction(self, up, direction)
+		return
+	# Ease only the avatar's facing. The camera and reticle still respond immediately.
+	var angle := current.signed_angle_to(desired, up)
+	var max_step := TAU * 2.0 * delta
+	var step := clampf(angle * (1.0 - exp(-20.0 * delta)), -max_step, max_step)
+	Boot.face_direction(self, up, current.rotated(up, step))
 
 
 func _start_reload() -> void:
@@ -884,10 +906,12 @@ func _physics_process(delta: float) -> void:
 	up = Boot.surface_up(global_position)
 	up_direction = up
 	var planar := velocity - up * velocity.dot(up)
-	if aiming_pose or practice_challenge:
+	if practice_challenge:
 		Boot.face_direction(self, up, forward)
+	elif aiming_pose:
+		_face_movement_or_aim(up, forward, delta)
 	elif planar.length() > 0.2:
-		Boot.face_direction(self, up, planar)
+		_face_movement_or_aim(up, planar, delta)
 	else:
 		Boot.align_to_up(self, up)
 	var raising := weapon != "" and (aiming_pose or Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)

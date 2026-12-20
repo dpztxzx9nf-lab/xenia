@@ -130,6 +130,13 @@ func _physics_process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Handle Tab before GUI focus navigation can consume it.
+	if not _is_challenge and event is InputEventKey and event.pressed and not event.echo:
+		var tab: bool = event.physical_keycode == KEY_TAB or event.keycode == KEY_TAB
+		if tab and not (event.shift_pressed or event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+			get_viewport().set_input_as_handled()
+			_set_loadout(not _loadout.visible)
+			return
 	if not event.is_action_pressed("ui_cancel"):
 		return
 	if _loadout.visible and _picker.get_popup().visible:
@@ -139,13 +146,6 @@ func _input(event: InputEvent) -> void:
 		_set_loadout(false)
 	else:
 		_go_back()
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
-		get_viewport().set_input_as_handled()
-		if not _is_challenge:
-			_set_loadout(not _loadout.visible)
 
 
 func _record_shot() -> void:
@@ -359,11 +359,13 @@ func _make_plate_ping() -> AudioStreamWAV:
 	pcm.resize(count * 2)
 	for i in count:
 		var t := float(i) / float(wav.mix_rate)
-		var attack := minf(t * 1400.0, 1.0)
-		var strike := sin(TAU * 1760.0 * t) * exp(-t * 38.0)
-		var ring := sin(TAU * 1090.0 * t) * exp(-t * 17.0)
-		var tick := sin(TAU * 2970.0 * t) * exp(-t * 100.0)
-		pcm.encode_s16(i * 2, int(attack * (strike * 0.32 + ring * 0.25 + tick * 0.17) * 32767.0))
+		var attack := minf(t * 2100.0, 1.0)
+		var strike := sin(TAU * 2690.0 * t) * exp(-t * 66.0)
+		var ring := sin(TAU * 1420.0 * t) * exp(-t * 21.0)
+		var overtone := sin(TAU * 2143.0 * t) * exp(-t * 34.0)
+		var tick := sin(TAU * 3940.0 * t) * exp(-t * 180.0)
+		var sample := attack * (strike * 0.31 + ring * 0.27 + overtone * 0.18 + tick * 0.12)
+		pcm.encode_s16(i * 2, int(sample * 32767.0))
 	wav.data = pcm
 	return wav
 

@@ -12,16 +12,18 @@ func _ready() -> void:
 		human.setup(slim)
 		var body := human._dst.get_parent()
 		var src: ArrayMesh
+		var skin: Skin
 		for node in body.find_children("*", "MeshInstance3D", true, false):
 			if String(node.name).to_lower().begins_with("superhero_"):
 				src = node.mesh as ArrayMesh
+				skin = node.skin
 				break
-		if src == null or src.get_surface_count() == 0:
+		if src == null or skin == null or src.get_surface_count() == 0:
 			push_error("Cannot find the source Quaternius mesh.")
 			get_tree().quit(1)
 			return
 		var path := DESTINATION + ("female.res" if slim else "male.res")
-		var result := _bake(src, slim)
+		var result := _bake(src, skin, human._dst, slim)
 		if ResourceSaver.save(result, path, ResourceSaver.FLAG_COMPRESS) != OK:
 			push_error("Could not save " + path)
 			get_tree().quit(1)
@@ -30,7 +32,7 @@ func _ready() -> void:
 		human.queue_free()
 	get_tree().quit()
 
-func _bake(src: ArrayMesh, slim: bool) -> ArrayMesh:
+func _bake(src: ArrayMesh, skin: Skin, skel: Skeleton3D, slim: bool) -> ArrayMesh:
 	# The source dress preserves the original vertex stream on every material surface.
 	# Collapse its index partitions before building the skin and the tailored outer shell.
 	var template := src.surface_get_arrays(0)
@@ -39,6 +41,8 @@ func _bake(src: ArrayMesh, slim: bool) -> ArrayMesh:
 		all_triangles.append_array(src.surface_get_arrays(i)[Mesh.ARRAY_INDEX])
 	var original: PackedVector3Array = template[Mesh.ARRAY_VERTEX]
 	var result := ArrayMesh.new()
+	var shoulder_bindings := _shoulder_bindings(skin, skel)
+	assert(shoulder_bindings.size() == 5, "Range mesh is missing shoulder skin binds")
 	for slot in range(2):
 		var surface := template.duplicate(true)
 		var vertices := original.duplicate()
@@ -51,7 +55,10 @@ func _bake(src: ArrayMesh, slim: bool) -> ArrayMesh:
 			uv0.append(Vector2(p.z, 0.0))
 			uv1.append(Vector2(p.x, p.y))
 			var shaped := _tailor(p, slim) if shell else p
-			vertices[k] = _natural(shaped, slim)
+			var fitted := _natural(shaped, slim)
+			if shell:
+				fitted = _fit_sleeve_cap(fitted, p, slim)
+			vertices[k] = fitted
 			if shell:
 				var chest := smoothstep(1.01, 1.16, p.y) * (1.0 - smoothstep(1.42, 1.53, p.y))
 				var spread := 1.0 - smoothstep(.071, .168, absf(p.x))
@@ -63,9 +70,111 @@ func _bake(src: ArrayMesh, slim: bool) -> ArrayMesh:
 		surface[Mesh.ARRAY_TEX_UV] = uv0
 		surface[Mesh.ARRAY_TEX_UV2] = uv1
 		surface[Mesh.ARRAY_INDEX] = _visible_triangles(all_triangles, original, slim, shell)
+		_soften_shoulders(surface, original, shoulder_bindings, slim)
 		surface = _smooth_mesh(surface)
 		result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surface)
 	return result
+
+func _fit_sleeve_cap(fitted: Vector3, rest: Vector3, slim: bool) -> Vector3:
+	var upper := .1516 if slim else .2120
+	var shoulder_y := 1.4181 if slim else 1.4555
+	var shoulder_z := -.0543 if slim else -.0654
+	var cuff := .340 if slim else .420
+	var x := absf(rest.x)
+	# Ease the exaggerated deltoid into the straight sleeve. Stop short of
+	# the cuff so the seam still meets the arm without any visible gap.
+	var cap := smoothstep(upper - .026, upper + .054, x)
+	cap *= 1.0 - smoothstep(cuff - .070, cuff - .018, x)
+	cap *= smoothstep(shoulder_y - .135, shoulder_y - .066, rest.y)
+	cap *= 1.0 - smoothstep(shoulder_y + .075, shoulder_y + .109, rest.y)
+	fitted.y = lerpf(fitted.y, shoulder_y, .16 * cap)
+	fitted.z = lerpf(fitted.z, shoulder_z, .20 * cap)
+	return fitted
+
+func _shoulder_bindings(skin: Skin, skel: Skeleton3D) -> Dictionary:
+	var result := {}
+	for id in skin.get_bind_count():
+		var name := skin.get_bind_name(id)
+		if name == &"":
+			var index := skin.get_bind_bone(id)
+			if index < 0 or index >= skel.get_bone_count():
+				continue
+			name = skel.get_bone_name(index)
+		if name in [&"spine_03", &"clavicle_l", &"clavicle_r", &"upperarm_l", &"upperarm_r"]:
+			result[name] = id
+	return result
+
+
+func _soften_shoulders(surface: Array, rest: PackedVector3Array, binds: Dictionary, slim: bool) -> void:
+	var points: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = surface[Mesh.ARRAY_NORMAL]
+	var bones: PackedInt32Array = surface[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = surface[Mesh.ARRAY_WEIGHTS]
+	var indices: PackedInt32Array = surface[Mesh.ARRAY_INDEX]
+	if binds.size() != 5 or bones.size() != rest.size() * 4 or weights.size() != bones.size():
+		return
+	var shoulder_x := .1516 if slim else .2120
+	var shoulder_y := 1.4181 if slim else 1.4555
+	var zone := PackedFloat32Array()
+	zone.resize(rest.size())
+	var chest_id: int = binds[&"spine_03"]
+	for i in rest.size():
+		var p := rest[i]
+		var rel := absf(p.x) - shoulder_x
+		var y := p.y - shoulder_y
+		# Keep the neck, chest center, elbow and cuffs on their authored weights.
+		var influence := smoothstep(-.085, -.045, rel) * (1.0 - smoothstep(.091, .141, rel))
+		influence *= smoothstep(-.174, -.103, y) * (1.0 - smoothstep(.061, .102, y))
+		zone[i] = influence
+		if influence <= .001:
+			continue
+		var clavicle: int = binds[&"clavicle_l" if p.x > 0 else &"clavicle_r"]
+		var upper: int = binds[&"upperarm_l" if p.x > 0 else &"upperarm_r"]
+		var arm_share := smoothstep(-.049, .103, rel + minf(0.0, y + .019) * .20)
+		var collar_share := (1.0 - arm_share) * lerpf(.30, .79, smoothstep(-.097, .039, y))
+		var goal := {upper: arm_share, clavicle: collar_share, chest_id: 1.0 - arm_share - collar_share}
+		var blended := {}
+		var mix := .84 * influence
+		for j in 4:
+			var id := bones[i * 4 + j]
+			var w := weights[i * 4 + j] * (1.0 - mix)
+			if w > .0001:
+				blended[id] = float(blended.get(id, 0.0)) + w
+		for id in goal:
+			blended[id] = float(blended.get(id, 0.0)) + goal[id] * mix
+		var ids := blended.keys()
+		ids.sort_custom(func(a, b): return blended[a] > blended[b] if blended[a] != blended[b] else a < b)
+		var total := 0.0
+		for j in mini(ids.size(), 4):
+			total += blended[ids[j]]
+		for j in 4:
+			bones[i * 4 + j] = ids[j] if j < ids.size() else 0
+			weights[i * 4 + j] = blended[ids[j]] / total if j < ids.size() else 0.0
+
+	# The old shoulder normals came from the unshaped base mesh. Accumulate face
+	# normals on the tailored surface and weld coincident corners at UV seams.
+	var welded := {}
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		if maxf(zone[a], maxf(zone[b], zone[c])) <= .001:
+			continue
+		var face := (points[c] - points[a]).cross(points[b] - points[a])
+		for id in [a, b, c]:
+			var key := Vector3i((points[id] * 10000.0).round())
+			welded[key] = (welded.get(key, Vector3.ZERO) as Vector3) + face
+	for i in points.size():
+		if zone[i] <= .001:
+			continue
+		var key := Vector3i((points[i] * 10000.0).round())
+		var face_normal: Vector3 = welded.get(key, Vector3.ZERO)
+		if not face_normal.is_zero_approx():
+			normals[i] = normals[i].lerp(face_normal.normalized(), .70 * zone[i]).normalized()
+	surface[Mesh.ARRAY_BONES] = bones
+	surface[Mesh.ARRAY_WEIGHTS] = weights
+	surface[Mesh.ARRAY_NORMAL] = normals
+
 
 func _visible_triangles(indices: PackedInt32Array, original: PackedVector3Array, slim: bool, shell: bool) -> PackedInt32Array:
 	var keep := PackedInt32Array()
@@ -119,11 +228,17 @@ func _tailor(v: Vector3, slim: bool) -> Vector3:
 		drape = lerpf(drape,broad_front,.53*smoothstep(.029,.085,z)*neck_fade)
 		var body_w := 1.060 + .102*hem
 		var sleeve_hem := smoothstep(cuff-.069,cuff-.017,x)
-		var sleeve_z := z + (z+.055)*(.12+.21*sleeve_hem)
-		var sleeve_y := y + (y-arm_y)*(.10+.26*sleeve_hem)
+		var sleeve_z := z + (z+.055)*(.055+.09*sleeve_hem)
+		var sleeve_y := y + (y-arm_y)*(.045+.115*sleeve_hem)
 		v.x = lerpf(v.x,v.x*body_w,(1.0-arm_mix)*neck_fade)
 		v.y = lerpf(y-.008*hem,sleeve_y,arm_mix)
 		v.z = lerpf(drape,sleeve_z,arm_mix)
+		# Match the exposed body exactly at the collar and sleeve edges.
+		# Separate shell vertices otherwise pull away from the neck when it turns.
+		var collar := (1.448 if slim else 1.486) + x * .51 + maxf(z,0.0) * .16
+		var collar_blend := lerpf(smoothstep(.0,.063,collar-y), 1.0, smoothstep(.091,.149,x))
+		var cuff_blend := smoothstep(.0,.047,cuff-x)
+		v = Vector3(signf(v.x)*x,y,z).lerp(v,collar_blend*cuff_blend)
 	return v
 
 func _natural(p: Vector3, slim: bool) -> Vector3:

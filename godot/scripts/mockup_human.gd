@@ -77,6 +77,9 @@ const HOLD_BONES := {
 }
 
 
+var _using_range_mesh := false
+
+
 func setup(use_female: bool, range_look: bool = false) -> void:
 	female = use_female
 	process_priority = 80
@@ -102,7 +105,7 @@ func setup(use_female: bool, range_look: bool = false) -> void:
 		mesh.visible = false
 	_dress(body)
 	if range_look:
-		preload("res://scripts/range_character_look.gd").apply(body, _dst, female)
+		_using_range_mesh = preload("res://scripts/range_character_look.gd").apply(body, _dst, female)
 	_pairs.clear()
 	_hold_pairs.clear()
 	for src_name in BONE_MAP:
@@ -333,12 +336,15 @@ func _pose_range_m4() -> void:
 	var steady := 1.0 - maxf(carry, tac)
 	var reload := clampf(_reload_phase, 0.0, 1.0)
 	var change := sin(PI * reload)
-	# A little upper-body turn shortens the reach without shifting the stock off the shoulder.
+	# Spread a modest turn up the torso, then share the gaze correction
+	# with the head so the collar and neck are not twisted in opposite directions.
 	var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
-	var yaw := -0.74 * steady
-	_rotate_bone_global(_dst.find_bone("spine_02"), Quaternion(rig_up, yaw * 0.40))
-	_rotate_bone_global(_dst.find_bone("spine_03"), Quaternion(rig_up, yaw * 0.60))
-	_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(rig_up, -yaw))
+	var yaw := -0.61 * steady
+	_rotate_bone_global(_dst.find_bone("spine_01"), Quaternion(rig_up, yaw * 0.20))
+	_rotate_bone_global(_dst.find_bone("spine_02"), Quaternion(rig_up, yaw * 0.35))
+	_rotate_bone_global(_dst.find_bone("spine_03"), Quaternion(rig_up, yaw * 0.45))
+	_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(rig_up, -yaw * 0.40))
+	_rotate_bone_global(_dst.find_bone("Head"), Quaternion(rig_up, -yaw * 0.60))
 
 	var shoulder_r := _bone_pos("upperarm_r")
 	var shoulder_l := _bone_pos("upperarm_l")
@@ -378,8 +384,8 @@ func _pose_range_m4() -> void:
 		var to_mag := smoothstep(0.30, 0.57, reload)
 		left_wrist = left_wrist.lerp(belt.lerp(under_mag, to_mag), reach)
 		left_basis = left_basis.slerp(Basis(basis.z, basis.x, -basis.y), reach)
-	_reach_arm("upperarm_r", "lowerarm_r", "hand_r", right_wrist, shoulder_r - up * 0.26 + side * 0.19)
-	_reach_arm("upperarm_l", "lowerarm_l", "hand_l", left_wrist, shoulder_l - up * 0.28 - side * 0.18)
+	_reach_arm("upperarm_r", "lowerarm_r", "hand_r", right_wrist, shoulder_r - up * 0.28 + side * 0.14 + forward * 0.045)
+	_reach_arm("upperarm_l", "lowerarm_l", "hand_l", left_wrist, shoulder_l - up * 0.28 - side * 0.16)
 	_set_wrist_basis("hand_r", right_basis)
 	_set_wrist_basis("hand_l", left_basis)
 	_pose_pistol_fingers("r", PISTOL_FINGERS_R)
@@ -696,6 +702,8 @@ func _process(delta: float) -> void:
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
 	_apply_pose(delta)
+	if _using_range_mesh:
+		_fit_range_neck()
 	if is_pistol() and _rifle and _rifle.visible:
 		_stand_armed_sprint(0.48, 0.64)
 		_pistol_hand_attach()
@@ -718,6 +726,27 @@ func _process(delta: float) -> void:
 				mesh.material_override = pair[1]
 		_flash_mats.clear()
 
+
+# The larger original neck proportions look stretched in the shoulder camera.
+# Move the joints from their rest positions so the weighted mesh and hair follow
+# together. This is cosmetic and leaves the collision rig and other models alone.
+func _fit_range_neck() -> void:
+	var neck := _dst.find_bone("neck_01")
+	var head := _dst.find_bone("Head")
+	if neck < 0 or head < 0:
+		return
+	var down := -Vector3.UP
+	var back := Vector3.FORWARD
+	# Use each joint's parent frame to apply an offset in model space.
+	_offset_range_joint(neck, down * 0.010 + back * 0.017)
+	_offset_range_joint(head, down * 0.032 + back * 0.024)
+
+
+func _offset_range_joint(bone: int, offset: Vector3) -> void:
+	var parent := _dst.get_bone_parent(bone)
+	if parent >= 0:
+		var pose := _dst.get_bone_global_pose(parent)
+		_dst.set_bone_pose_position(bone, _dst.get_bone_rest(bone).origin + pose.basis.inverse() * offset)
 
 func _play_clip(clip: String, loop: bool = true) -> void:
 	if _anim == null:

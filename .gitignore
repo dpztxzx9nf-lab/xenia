@@ -7,3 +7,16 @@ __pycache__/
 node_modules/
 .wrangler/
 .dev.vars
+.dev.vars.*
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+export_presets.cfg
+!.env.example
+!.dev.vars.example

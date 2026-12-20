@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Fail if tracked files contain secrets or personal info that should not be public."""
+import os
 import re
 import subprocess
 import sys
@@ -20,16 +21,38 @@ patterns = [
 allow_email = re.compile(rb"noreply\.github\.com$|quaternius|example\.com$", re.I)
 allow_ip = {b"127.0.0.1", b"0.0.0.0"}
 
+
+def blocked_filename(path):
+    name = path.rsplit("/", 1)[-1].casefold()
+    # Examples still go through the content scan below.
+    if name in {".env.example", ".dev.vars.example"}:
+        return False
+    return (
+        name in {".env", ".dev.vars"}
+        or name.startswith((".env.", ".dev.vars."))
+        or name in {"export_presets.cfg", "id_rsa", "id_ed25519"}
+        or name.endswith((".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db"))
+    )
+
+
+def finding(path, detail):
+    # File names themselves can contain private info. Actions logs are public.
+    return detail if os.environ.get("GITHUB_ACTIONS") == "true" else f"{path!r}: {detail}"
+
 bad = []
 for raw in files:
     if not raw:
         continue
-    path = raw.decode()
+    path = os.fsdecode(raw)
+    if blocked_filename(path):
+        bad.append(finding(path, "local configuration, key or database filename"))
+        continue
     if path == "scripts/check-public-safe.py":
         continue
     try:
         data = open(path, "rb").read()
     except OSError:
+        bad.append(finding(path, "could not read tracked file"))
         continue
     if b"\0" in data[:8000]:
         continue
@@ -49,7 +72,7 @@ for raw in files:
                 if b"version" in ctx or b"godot" in ctx:
                     continue
             line = data[: m.start()].count(b"\n") + 1
-            bad.append(f"{path}:{line}: {label}")
+            bad.append(finding(path, f"line {line}: {label}"))
 
 if bad:
     print("Not safe to make public:")

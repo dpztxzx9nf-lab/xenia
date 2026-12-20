@@ -3,6 +3,8 @@ extends Node3D
 # The other online player, drawn from the poses their game sends.
 
 const INTERP_DELAY := 0.12
+const MAX_VISUAL_TURN_RATE := TAU * 2.0 # 720 degrees per second
+const TELEPORT_DISTANCE := 40.0
 
 var humanoid: Node3D
 var label: Label3D
@@ -16,6 +18,7 @@ var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
 var _reload_phase := -1.0
 var got_state := false
+var _has_drawn_pose := false
 
 
 func _ready() -> void:
@@ -101,12 +104,24 @@ func _process(delta: float) -> void:
 		b = a
 	var pa := _v(a.get("p"))
 	var pb := _v(b.get("p"))
-	if pa.distance_to(pb) > 40.0:
+	if pa.distance_to(pb) > TELEPORT_DISTANCE:
 		pa = pb
-	global_position = pa.lerp(pb, w)
+	var next_position := pa.lerp(pb, w)
+	var snap := not _has_drawn_pose or global_position.distance_to(next_position) > TELEPORT_DISTANCE
+	global_position = next_position
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
-	global_transform.basis = Basis(qa.slerp(qb, w))
+	var wanted := qa.slerp(qb, w)
+	# A lateral sprint can end with a 90-degree turn into aim in one packet.
+	# Soften the remote model only; the sender's input and aim stay unchanged.
+	if not snap:
+		var current := global_transform.basis.get_rotation_quaternion()
+		var angle := current.angle_to(wanted)
+		if angle > 0.0001:
+			var step := MAX_VISUAL_TURN_RATE * minf(delta, 1.0 / 30.0)
+			wanted = current.slerp(wanted, minf(1.0, step / angle))
+	global_transform.basis = Basis(wanted)
+	_has_drawn_pose = true
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
 		_weapon = kind

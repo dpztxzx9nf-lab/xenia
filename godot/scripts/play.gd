@@ -147,6 +147,9 @@ func _place_offset() -> void:
 
 
 func _look() -> Dictionary:
+	if Boot.player_skin == "drift":
+		# Old clients can still show a navy/blue fallback without the Drift asset.
+		return {"skin": "drift", "female": true, "shirt": "293B59", "pants": "475973"}
 	return {"female": Boot.player_female, "shirt": Boot.player_shirt.to_html(false), "pants": Boot.player_pants.to_html(false)}
 
 

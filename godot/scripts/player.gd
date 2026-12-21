@@ -104,7 +104,7 @@ func _ready() -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
-	humanoid.setup(Boot.player_female, practice_range)
+	humanoid.setup(Boot.player_female, practice_range, Boot.player_skin)
 
 	_audio = Node.new()
 	_audio.set_script(load("res://scripts/gun_audio.gd"))

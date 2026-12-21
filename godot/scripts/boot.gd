@@ -35,6 +35,7 @@ var local_zombie_menu_pending := false
 var player_female := false
 var player_shirt := SHIRT
 var player_pants := PANTS
+var player_skin := "drift"
 var range_shirt_chosen := false
 var range_pants_chosen := false
 var location_marks: Array[Vector3] = []

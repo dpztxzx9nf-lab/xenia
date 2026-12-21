@@ -96,10 +96,20 @@ const HOLD_BONES := {
 
 
 var _using_range_mesh := false
+var _has_drift_mesh := false
+var _skin_surface_query: RefCounted
 
 
-func setup(use_female: bool, range_look: bool = false) -> void:
-	female = use_female
+func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
+	if not _has_drift_mesh:
+		return {}
+	if _skin_surface_query == null:
+		_skin_surface_query = preload("res://scripts/skin_surface_query.gd").new()
+	return _skin_surface_query.intersect(self, from, to, &"drift_visible_surface")
+
+
+func setup(use_female: bool, range_look: bool = false, skin_id: String = "") -> void:
+	female = use_female or skin_id == "drift"
 	process_priority = 80
 	var body := _load_gltf(FEMALE_PATH if female else MALE_PATH)
 	var anim_root := _load_gltf(UAL_PATH)
@@ -122,7 +132,9 @@ func setup(use_female: bool, range_look: bool = false) -> void:
 	for mesh in hold_root.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = false
 	_dress(body)
-	if range_look:
+	if skin_id == "drift":
+		_has_drift_mesh = preload("res://scripts/drift_skin.gd").apply(body, _dst)
+	if range_look and not _has_drift_mesh:
 		_using_range_mesh = preload("res://scripts/range_character_look.gd").apply(body, _dst, female)
 	_pairs.clear()
 	_hold_pairs.clear()

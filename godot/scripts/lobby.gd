@@ -21,9 +21,7 @@ var _preview_yaw := deg_to_rad(200.0)
 var _customize_box: PanelContainer
 var _loadout := preload("res://scripts/loadout_preview.gd").new()
 var _loadout_button: Button
-var _body_btns: Array[Button] = []
-var _shirt_btns: Array[Button] = []
-var _pants_btns: Array[Button] = []
+var _drift_button: Button
 
 var _online_box: PanelContainer
 var _online_status: Label
@@ -81,8 +79,6 @@ const PREVIEW_LIGHT_HOVER := 1.25
 
 const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
-const SHIRT_CHOICES := [Color("1AA6B8"), Color("F56B1A"), Color("E11851"), Color("F7B317"), Color("3DDC84")]
-const PANTS_CHOICES := [Color("2A1C2D"), Color("1C2A44"), Color("3A2418"), Color("243028")]
 
 
 func _ready() -> void:
@@ -338,7 +334,9 @@ func _process(delta: float) -> void:
 
 	var highlight := preview_interactive and get_window().has_focus() and (_preview_hover or _preview_drag or _preview_hit.has_focus())
 	var fade := 1.0 - exp(-13.0 * delta)
-	_preview_fill.light_energy = lerpf(_preview_fill.light_energy, PREVIEW_LIGHT_HOVER if highlight else PREVIEW_LIGHT_IDLE, fade)
+	var inspecting := _customize_box.visible and not _loadout.visible
+	var fill := 1.8 if inspecting else (PREVIEW_LIGHT_HOVER if highlight else PREVIEW_LIGHT_IDLE)
+	_preview_fill.light_energy = lerpf(_preview_fill.light_energy, fill, fade)
 
 
 func _build_ui() -> void:
@@ -543,7 +541,7 @@ func _show_body(world_root: Node3D) -> void:
 	_body.position = Vector3(1.4, 0.0, 0.0)
 	_body.rotation.y = _preview_yaw
 	world_root.add_child(_body)
-	_body.setup(Boot.player_female)
+	_body.setup(Boot.player_female, false, Boot.player_skin)
 	for mesh in _body.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers |= PREVIEW_LIGHT_LAYER
 
@@ -554,7 +552,7 @@ func _build_customize(root: Control) -> void:
 	# Sit on the right so the lobby character stays fully visible beside the panel.
 	_customize_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	_customize_box.offset_left = -448
-	_customize_box.offset_top = -300
+	_customize_box.offset_top = -207
 	_customize_box.offset_right = -56
 	_customize_box.offset_bottom = 140
 	var panel_style := StyleBoxFlat.new()
@@ -575,44 +573,30 @@ func _build_customize(root: Control) -> void:
 	_customize_box.add_child(col)
 
 	var title := Label.new()
-	title.text = "CUSTOMIZE"
+	title.text = "SKIN GALLERY"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color.WHITE)
 	col.add_child(title)
 
-	col.add_child(_section_label("BODY"))
-	var bodies := HBoxContainer.new()
-	bodies.add_theme_constant_override("separation", 12)
-	bodies.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(bodies)
-	_body_btns.clear()
-	for i in 2:
-		var body_btn := _menu_button("Body %d" % (i + 1), Vector2(140, 48), 18, false, _pick_body.bind(i == 1))
-		bodies.add_child(body_btn)
-		_body_btns.append(body_btn)
-
-	col.add_child(_section_label("SHIRT"))
-	var shirts := HBoxContainer.new()
-	shirts.add_theme_constant_override("separation", 12)
-	shirts.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(shirts)
-	_shirt_btns.clear()
-	for color in SHIRT_CHOICES:
-		var shirt_btn := _swatch(color, _pick_shirt.bind(color))
-		shirts.add_child(shirt_btn)
-		_shirt_btns.append(shirt_btn)
-
-	col.add_child(_section_label("PANTS"))
-	var pants := HBoxContainer.new()
-	pants.add_theme_constant_override("separation", 12)
-	pants.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(pants)
-	_pants_btns.clear()
-	for color in PANTS_CHOICES:
-		var pants_btn := _swatch(color, _pick_pants.bind(color))
-		pants.add_child(pants_btn)
-		_pants_btns.append(pants_btn)
+	col.add_child(_section_label("FREE SKINS"))
+	var outfit := PanelContainer.new()
+	var card := StyleBoxFlat.new()
+	card.bg_color = Color("152235")
+	card.set_corner_radius_all(9)
+	card.content_margin_left = 14
+	card.content_margin_right = 14
+	card.content_margin_top = 12
+	card.content_margin_bottom = 12
+	outfit.add_theme_stylebox_override("panel", card)
+	col.add_child(outfit)
+	var details := VBoxContainer.new()
+	details.add_theme_constant_override("separation", 7)
+	outfit.add_child(details)
+	_drift_button = _menu_button("DRIFT", Vector2(0, 48), 18, false, _equip_drift)
+	_drift_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_child(_drift_button)
+	details.add_child(_section_label("Navy bomber · Straight-cut trousers"))
 
 	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
 	col.add_child(_loadout_button)
@@ -632,38 +616,10 @@ func _section_label(text: String) -> Label:
 	return label
 
 
-func _swatch(color: Color, cb: Callable) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(52, 52)
-	b.pressed.connect(cb)
-	_paint_swatch(b, color, false)
-	return b
-
-
-func _paint_swatch(button: Button, color: Color, selected: bool) -> void:
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = color
-	normal.corner_radius_top_left = 8
-	normal.corner_radius_top_right = 8
-	normal.corner_radius_bottom_left = 8
-	normal.corner_radius_bottom_right = 8
-	normal.border_width_left = 3 if selected else 0
-	normal.border_width_right = 3 if selected else 0
-	normal.border_width_top = 3 if selected else 0
-	normal.border_width_bottom = 3 if selected else 0
-	normal.border_color = Color.WHITE
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", normal)
-	button.add_theme_stylebox_override("pressed", normal)
-
-
 func _refresh_customize() -> void:
-	for i in _body_btns.size():
-		_style_pick(_body_btns[i], Boot.player_female == (i == 1))
-	for i in _shirt_btns.size():
-		_paint_swatch(_shirt_btns[i], SHIRT_CHOICES[i], Boot.player_shirt.is_equal_approx(SHIRT_CHOICES[i]))
-	for i in _pants_btns.size():
-		_paint_swatch(_pants_btns[i], PANTS_CHOICES[i], Boot.player_pants.is_equal_approx(PANTS_CHOICES[i]))
+	var equipped := Boot.player_skin == "drift"
+	_drift_button.text = "DRIFT  /  EQUIPPED" if equipped else "EQUIP DRIFT"
+	_style_pick(_drift_button, equipped)
 
 
 func _style_pick(button: Button, selected: bool) -> void:
@@ -689,8 +645,7 @@ func _open_customize() -> void:
 	_invite_btn.get_parent().hide()
 	_preview_hit.focus_mode = Control.FOCUS_NONE
 	_end_preview_drag()
-	if not _body_btns.is_empty():
-		_body_btns[int(Boot.player_female)].grab_focus()
+	_drift_button.grab_focus()
 
 
 func _close_customize() -> void:
@@ -709,24 +664,10 @@ func _restore_loadout_focus() -> void:
 		_loadout_button.grab_focus()
 
 
-func _pick_body(female: bool) -> void:
-	Boot.player_female = female
-	_refresh_customize()
-	if _world:
-		_show_body(_world)
-
-
-func _pick_shirt(color: Color) -> void:
-	Boot.player_shirt = color
-	Boot.range_shirt_chosen = true
-	_refresh_customize()
-	if _world:
-		_show_body(_world)
-
-
-func _pick_pants(color: Color) -> void:
-	Boot.player_pants = color
-	Boot.range_pants_chosen = true
+func _equip_drift() -> void:
+	if Boot.player_skin == "drift":
+		return
+	Boot.player_skin = "drift"
 	_refresh_customize()
 	if _world:
 		_show_body(_world)

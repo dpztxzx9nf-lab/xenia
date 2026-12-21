@@ -6,7 +6,10 @@ const HUMANOID := preload("res://scripts/mockup_human.gd")
 const DESTINATION := "res://mockup_assets/range_character/"
 
 func _ready() -> void:
+	var drift_only := "--drift" in OS.get_cmdline_user_args()
 	for slim in [false, true]:
+		if drift_only and not slim:
+			continue
 		var human := HUMANOID.new()
 		add_child(human)
 		human.setup(slim)
@@ -22,8 +25,8 @@ func _ready() -> void:
 			push_error("Cannot find the source Quaternius mesh.")
 			get_tree().quit(1)
 			return
-		var path := DESTINATION + ("female.res" if slim else "male.res")
-		var result := _bake(src, skin, human._dst, slim)
+		var path := DESTINATION + ("drift.res" if drift_only else ("female.res" if slim else "male.res"))
+		var result := _bake_drift(src, skin, human._dst) if drift_only else _bake(src, skin, human._dst, slim)
 		if ResourceSaver.save(result, path, ResourceSaver.FLAG_COMPRESS) != OK:
 			push_error("Could not save " + path)
 			get_tree().quit(1)
@@ -31,6 +34,77 @@ func _ready() -> void:
 		print("Baked ", path, ": ", result.get_surface_count(), " surfaces")
 		human.queue_free()
 	get_tree().quit()
+
+
+func _bake_drift(src: ArrayMesh, skin: Skin, skel: Skeleton3D) -> ArrayMesh:
+	# The painted stock outfit partitions the same original vertex stream. Drift
+	# uses a new opaque silhouette, without a second, masked clothing surface.
+	var attrs := src.surface_get_arrays(0)
+	var rest: PackedVector3Array = attrs[Mesh.ARRAY_VERTEX]
+	var points := rest.duplicate()
+	var indices := PackedInt32Array()
+	for i in src.get_surface_count():
+		var tris: PackedInt32Array = src.surface_get_arrays(i)[Mesh.ARRAY_INDEX]
+		for j in range(0, tris.size(), 3):
+			if maxf(rest[tris[j]].y, maxf(rest[tris[j + 1]].y, rest[tris[j + 2]].y)) >= .087:
+				indices.append_array(PackedInt32Array([tris[j], tris[j + 1], tris[j + 2]]))
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	for i in rest.size():
+		var p := rest[i]
+		points[i] = _drift_shape(p)
+		uv.append(Vector2(p.z, 0.0))
+		uv2.append(Vector2(p.x, p.y))
+	attrs[Mesh.ARRAY_VERTEX] = points
+	attrs[Mesh.ARRAY_INDEX] = indices
+	attrs[Mesh.ARRAY_TEX_UV] = uv
+	attrs[Mesh.ARRAY_TEX_UV2] = uv2
+	_soften_shoulders(attrs, rest, _shoulder_bindings(skin, skel), true)
+	var welded := {}
+	for i in range(0, indices.size(), 3):
+		var a := indices[i]
+		var b := indices[i + 1]
+		var c := indices[i + 2]
+		var face := (points[c] - points[a]).cross(points[b] - points[a])
+		for j in [a, b, c]:
+			var key := Vector3i((rest[j] * 100000.0).round())
+			welded[key] = (welded.get(key, Vector3.ZERO) as Vector3) + face
+	var normals: PackedVector3Array = attrs[Mesh.ARRAY_NORMAL]
+	for i in rest.size():
+		var key := Vector3i((rest[i] * 100000.0).round())
+		var sum: Vector3 = welded.get(key, Vector3.ZERO)
+		if not sum.is_zero_approx():
+			normals[i] = sum.normalized()
+	attrs[Mesh.ARRAY_NORMAL] = normals
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _smooth_mesh(attrs))
+	return result
+
+
+func _drift_shape(p: Vector3) -> Vector3:
+	var out := _natural(p, true)
+	var x := absf(p.x)
+	if p.y < .98:
+		# Straight-cut trousers, with real volume around the ankle and knee.
+		var leg := smoothstep(.09, .16, p.y) * (1.0 - smoothstep(.70, .92, p.y))
+		var ankle := 1.0 - smoothstep(.18, .38, p.y)
+		out.x += signf(p.x) * (x - .111) * leg * (.15 + .46 * ankle)
+		out.z += (p.z + .04) * leg * (.17 + .35 * ankle)
+		return out
+	var sleeve := smoothstep(.178, .26, x) * (1.0 - smoothstep(.585, .633, x))
+	sleeve *= 1.0 - smoothstep(1.48, 1.515, p.y)
+	var elbow := exp(-pow((x - .407) / .11, 2.0))
+	out.y += (out.y - 1.409) * sleeve * (.21 + .27 * elbow)
+	out.z += (out.z + .058) * sleeve * (.25 + .21 * elbow)
+	var jacket := smoothstep(.966, 1.03, p.y) * (1.0 - smoothstep(1.389, 1.50, p.y))
+	jacket *= 1.0 - smoothstep(.154, .256, x)
+	var waist := 1.0 - smoothstep(1.025, 1.19, p.y)
+	out.x *= 1.0 + jacket * (.069 + .04 * waist)
+	out.z += (p.z + .038) * jacket * .20
+	var front := smoothstep(.017,.081,p.z) * jacket * smoothstep(1.14,1.27,p.y)
+	var front_plane := .089 + .016 * (1.0 - smoothstep(.02,.145,x))
+	out.z = lerpf(out.z, front_plane, front * .84)
+	return out
 
 func _bake(src: ArrayMesh, skin: Skin, skel: Skeleton3D, slim: bool) -> ArrayMesh:
 	# The source dress preserves the original vertex stream on every material surface.

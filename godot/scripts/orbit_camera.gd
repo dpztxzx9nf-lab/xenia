@@ -17,6 +17,7 @@ const REST_ORBIT := 0.18
 # Limit the camera's position around the player, not the view direction.
 const MIN_ORBIT := -0.42
 const MAX_ORBIT := 0.72
+const MIN_CAMERA_CLEARANCE := 0.32
 
 var target: CharacterBody3D
 var yaw := 0.0
@@ -107,11 +108,14 @@ func _apply() -> void:
 	var pivot := _follow + _up * (HEIGHT - _stance_drop - AIM_PIVOT_DROP * _aim_blend)
 	var heading := (Basis(_up, yaw) * _heading).normalized()
 	var right := heading.cross(_up).normalized()
-	var orbit := clampf(REST_ORBIT - (pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
+	var orbit := clampf(REST_ORBIT + (pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
 	var back := Basis(right, orbit) * -heading
 	var shoulder := _shoulder
 	global_position = pivot
-	camera.global_position = pivot + right * shoulder + back * _distance + _up * 0.10
+	var desired := pivot + right * shoulder + back * _distance + _up * 0.10
+	# Do not let the armed/crouched orbit put the lens under the player's floor.
+	var clearance := (desired - target.global_position).dot(_up) if target else (desired - _follow).dot(_up)
+	camera.global_position = desired + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
 	# Preserve shoulder framing without aiming at a fixed point.
 	var facing := Basis(_up, atan2(shoulder - 0.12, 6.5 + _distance) + _recoil_yaw) * heading
 	var view_pitch := clampf(pitch + _recoil_pitch, -LOOK_LIMIT, LOOK_LIMIT)

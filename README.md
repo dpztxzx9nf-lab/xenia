@@ -5,7 +5,7 @@
 <p align="center">Xenia is a multiplayer 3D game for Windows.</p>
 
 <p align="center">
-  <a href="https://dl.thinkcore.io/xenia/godot/Xenia-Windows.zip"><img src="https://img.shields.io/badge/Download_for_Windows-1a7f37?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://dl.thinkcore.io/xenia/godot/Xenia-Windows-avatar.zip"><img src="https://img.shields.io/badge/Download_for_Windows-1a7f37?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
 </p>
 
 <p align="center">

@@ -18,6 +18,9 @@ const REST_ORBIT := 0.18
 const MIN_ORBIT := -0.42
 const MAX_ORBIT := 0.72
 const MIN_CAMERA_CLEARANCE := 0.32
+const WORLD_COLLISION_MASK := 1
+const CAMERA_CLEARANCE_RADIUS := 0.18
+const CAMERA_RETURN_SPEED := 14.0
 
 var target: CharacterBody3D
 var yaw := 0.0
@@ -32,12 +35,18 @@ var _aim_blend := 0.0
 var _stance_drop := 0.0
 var _distance := DISTANCE
 var _shoulder := SHOULDER
+var _camera_reach := 1.0
+var _collision_probe := SphereShape3D.new()
+var _collision_query := PhysicsShapeQueryParameters3D.new()
 
 @onready var camera: Camera3D = $Camera3D
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_collision_probe.radius = CAMERA_CLEARANCE_RADIUS
+	_collision_query.shape = _collision_probe
+	_collision_query.collision_mask = WORLD_COLLISION_MASK
 	if target:
 		_follow = target.global_position
 		_up = Boot.surface_up(_follow)
@@ -54,7 +63,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch - motion.y * MOUSE_SENSITIVITY, -LOOK_LIMIT, LOOK_LIMIT)
 		if target:
 			target.look_yaw = yaw
-			_apply()
+			_apply_look((Basis(_up, yaw) * _heading).normalized())
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
@@ -81,7 +90,7 @@ func _physics_process(delta: float) -> void:
 	_distance = lerpf(DISTANCE, AIM_DISTANCE, _aim_blend)
 	_shoulder = lerpf(SHOULDER, AIM_SHOULDER, _aim_blend)
 	_transport_up(Boot.surface_up(_follow))
-	_apply()
+	_apply(delta)
 
 
 func _transport_up(new_up: Vector3) -> void:
@@ -104,7 +113,7 @@ func _default_heading(up: Vector3) -> Vector3:
 	return heading.normalized()
 
 
-func _apply() -> void:
+func _apply(delta: float = 0.0) -> void:
 	var pivot := _follow + _up * (HEIGHT - _stance_drop - AIM_PIVOT_DROP * _aim_blend)
 	var heading := (Basis(_up, yaw) * _heading).normalized()
 	var right := heading.cross(_up).normalized()
@@ -115,9 +124,24 @@ func _apply() -> void:
 	var desired := pivot + right * shoulder + back * _distance + _up * 0.10
 	# Do not let the armed/crouched orbit put the lens under the player's floor.
 	var clearance := (desired - target.global_position).dot(_up) if target else (desired - _follow).dot(_up)
-	camera.global_position = desired + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
+	desired += _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
+	if target and delta > 0.0:
+		var anchor := target.global_position + _up * (HEIGHT - _stance_drop - AIM_PIVOT_DROP * _aim_blend)
+		_collision_query.transform = Transform3D(Basis.IDENTITY, anchor)
+		_collision_query.motion = desired - anchor
+		_collision_query.exclude = [target.get_rid()]
+		var fractions := get_world_3d().direct_space_state.cast_motion(_collision_query)
+		var safe_reach := fractions[0] if not fractions.is_empty() else 1.0
+		# Pull in immediately; only the unobstructed return is damped.
+		_camera_reach = minf(safe_reach, lerpf(_camera_reach, safe_reach, 1.0 - exp(-CAMERA_RETURN_SPEED * delta)))
+		desired = anchor.lerp(desired, _camera_reach)
+	camera.global_position = desired
+	_apply_look(heading)
+
+
+func _apply_look(heading: Vector3) -> void:
 	# Preserve shoulder framing without aiming at a fixed point.
-	var facing := Basis(_up, atan2(shoulder - 0.12, 6.5 + _distance) + _recoil_yaw) * heading
+	var facing := Basis(_up, atan2(_shoulder - 0.12, 6.5 + _distance) + _recoil_yaw) * heading
 	var view_pitch := clampf(pitch + _recoil_pitch, -LOOK_LIMIT, LOOK_LIMIT)
 	var direction := Basis(facing.cross(_up).normalized(), view_pitch) * facing
 	camera.look_at(camera.global_position + direction, _up)

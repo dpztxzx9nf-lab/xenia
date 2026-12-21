@@ -12,6 +12,8 @@ const SPRINT_TO_FIRE := 0.15
 const TAC_TO_FIRE := 0.38
 const CROUCH_SPEED := 1.7
 const JUMP_VELOCITY := 7.6
+const LAND_MIN_AIR := 0.14
+const LAND_MIN_SPEED := 2.4
 const GRAVITY := 9.8 * 1.85
 const ACCEL := 60.0
 const AIR_ACCEL := 18.0
@@ -24,12 +26,14 @@ const MAX_CASINGS := 24
 
 signal practice_round_fired
 
+var flat_ground := false
 var practice_range := false
 var practice_challenge := false
 var practice_shot: Callable
 var match_hit: Callable
 var manual_respawn := false
 var match_controls_locked := false
+var chat_controls_locked := false
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -59,9 +63,16 @@ var _casing_count := 0
 var tactical := false
 var _tac_left := 0.0
 var _shift_tap_age := 99.0
+var _aim_latched := false
+var _crouch_latched := false
+var _sprint_latched := false
+var _stance_input_devices: Dictionary = {}
+var _resume_from_modal := false
+var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
 var _hurt_lean_prev := false
+var _landing_air := 0.0
 var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 
 # Online play: the pose this player sends to a friend.
@@ -76,7 +87,12 @@ var net_raising := false
 var net_pitch := 0.0
 
 
+func _movement_up() -> Vector3:
+	return Vector3.UP if flat_ground else Boot.surface_up(global_position)
+
+
 func _ready() -> void:
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.32
@@ -93,10 +109,11 @@ func _ready() -> void:
 	_audio = Node.new()
 	_audio.set_script(load("res://scripts/gun_audio.gd"))
 	add_child(_audio)
+	humanoid.foot_contact.connect(_on_foot_contact)
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
-	up_direction = Boot.surface_up(global_position)
+	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
 
 
@@ -112,13 +129,15 @@ func take_damage(amount: float) -> void:
 			reacted = humanoid.react_hit()
 		if not reacted:
 			humanoid.rotation.x = -0.38
-		if humanoid.has_method("flash"):
+		if not bool(Settings.get_value("reduced_flashes")) and humanoid.has_method("flash"):
 			humanoid.flash(0.36)
 	if health <= 0.0:
 		_begin_death()
 
 
 func _begin_death() -> void:
+	_clear_control_latches()
+	_clear_landing()
 	dying = true
 	_die_left = 2.0
 	velocity = Vector3.ZERO
@@ -126,6 +145,8 @@ func _begin_death() -> void:
 
 
 func respawn() -> void:
+	_clear_control_latches()
+	_clear_landing()
 	dying = false
 	_die_left = 0.0
 	health = MAX_HEALTH
@@ -133,8 +154,38 @@ func respawn() -> void:
 	hurt_react = 0.0
 	global_position = spawn_point
 	velocity = Vector3.ZERO
-	up_direction = Boot.surface_up(global_position)
+	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+
+
+func _clear_landing() -> void:
+	_landing_air = 0.0
+	if humanoid:
+		humanoid.clear_landing()
+	if camera_rig:
+		camera_rig.clear_landing()
+
+
+func _on_foot_contact(left: bool) -> void:
+	if dying or Boot.map_open or match_controls_locked or not is_on_floor():
+		return
+	var pace := get_real_velocity().slide(up_direction).length()
+	if pace >= 0.55:
+		_audio.play_footstep(left, pace, net_crouching, net_sprinting)
+
+
+func _track_landing(delta: float, approach: float, aiming: bool) -> void:
+	if not is_on_floor():
+		_landing_air += delta
+		return
+	# Read approach speed before move_and_slide removes the impact velocity.
+	# Ignore spawn contact and one-frame floor gaps on the globe.
+	if _landing_air >= LAND_MIN_AIR and approach >= LAND_MIN_SPEED:
+		var weight := smoothstep(LAND_MIN_SPEED, 8.5, approach)
+		_audio.play_landing(weight)
+		if camera_rig:
+			camera_rig.land(weight, aiming)
+	_landing_air = 0.0
 
 
 func ammo_text() -> String:
@@ -179,10 +230,10 @@ func resupply_match_ammo() -> void:
 func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 	if _audio and _audio.has_method("play_blast"):
 		_audio.play_blast()
-	if camera_rig and camera_rig.has_method("add_recoil"):
+	if camera_rig and camera_rig.has_method("add_shake"):
 		var dist := global_position.distance_to(at)
 		var kick := clampf(0.55 / maxf(dist, 6.0), 0.012, 0.04)
-		camera_rig.add_recoil(kick, randf_range(-kick, kick) * 0.45, 7.0)
+		camera_rig.add_shake(kick, randf_range(-kick, kick) * 0.45, 7.0)
 	var hit_any := false
 	for node in combat_targets():
 		if not is_instance_valid(node) or (not practice_range and node.get("dead")):
@@ -259,6 +310,10 @@ func _tick_combat(delta: float) -> void:
 				_audio.play_glock_reload_cue(true)
 		if _reload_left <= 0.0:
 			_finish_reload()
+	if chat_controls_locked:
+		_pending_shot = false
+		_stop_saw()
+		return
 	if weapon == "":
 		_stop_saw()
 		if Input.is_action_just_pressed("attack"):
@@ -321,8 +376,8 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 		_audio.set_saw_cutting(_saw_cut)
 	if humanoid and humanoid.has_method("kick"):
 		humanoid.kick(0.035)
-	if camera_rig and camera_rig.has_method("add_recoil"):
-		camera_rig.add_recoil(0.004, randf_range(-0.006, 0.006), 12.0)
+	if camera_rig and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(0.004, randf_range(-0.006, 0.006), 12.0)
 
 
 func _cut_combat_targets(gun: Dictionary) -> bool:
@@ -358,8 +413,48 @@ func _stop_saw() -> void:
 		_audio.set_saw(false)
 
 
+func _input(event: InputEvent) -> void:
+	if Boot.map_open or chat_controls_locked or match_controls_locked or dying:
+		return
+	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion \
+			or event is InputEventMouseButton or event is InputEventKey):
+		return
+	for action: StringName in [&"weapon_aim", &"crouch", &"sprint"]:
+		if event.is_action_pressed(action):
+			var controller := event is InputEventJoypadButton or event is InputEventJoypadMotion
+			_stance_input_devices[action] = event.device if controller else -1
+
+
+func _on_joy_connection_changed(device: int, connected: bool) -> void:
+	if connected:
+		return
+	if _stance_input_devices.get(&"weapon_aim", -1) == device:
+		_aim_latched = false
+		_stance_input_devices.erase(&"weapon_aim")
+	if _stance_input_devices.get(&"crouch", -1) == device:
+		_crouch_latched = false
+		_stance_input_devices.erase(&"crouch")
+	if _stance_input_devices.get(&"sprint", -1) == device:
+		_sprint_latched = false
+		tactical = false
+		_shift_tap_age = 99.0
+		_stance_input_devices.erase(&"sprint")
+
+
+func _update_modal_release_gate() -> void:
+	if _resume_from_modal:
+		_resume_from_modal = false
+		# Accept / Back may also be Jump / Crouch. The same press must not do both.
+		for action: StringName in [&"jump", &"crouch"]:
+			if Input.is_action_pressed(action) and not _modal_held_actions.has(action):
+				_modal_held_actions.append(action)
+	for i in range(_modal_held_actions.size() - 1, -1, -1):
+		if not Input.is_action_pressed(_modal_held_actions[i]):
+			_modal_held_actions.remove_at(i)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if Boot.map_open or dying or health <= 0.0 or practice_challenge:
+	if Boot.map_open or chat_controls_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
 	if event.is_action_pressed("reload"):
@@ -634,12 +729,13 @@ func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 		flash_scale *= 0.48
 	_flash.scale = Vector3.ONE * flash_scale
 	_flash.global_position = from
-	_flash.visible = flash_size > 0.0
+	var show_flash := flash_size > 0.0 and not bool(Settings.get_value("reduced_flashes"))
+	_flash.visible = show_flash
 	if _flash_core:
 		_flash_core.scale = Vector3.ONE * flash_scale * 0.62
 		_flash_core.global_position = from
-		_flash_core.visible = flash_size > 0.0
-	_place_flash_lobes(from, flash_scale, flash_size > 0.0)
+		_flash_core.visible = show_flash
+	_place_flash_lobes(from, flash_scale, show_flash)
 	_ensure_tracers(ends.size())
 	var pellet := ends.size() > 1
 	for i in _tracers.size():
@@ -784,6 +880,64 @@ func _process(delta: float) -> void:
 			tracer.visible = false
 
 
+func _clear_control_latches() -> void:
+	_aim_latched = false
+	_crouch_latched = false
+	_sprint_latched = false
+	_shift_tap_age = 99.0
+	tactical = false
+
+
+func is_aiming() -> bool:
+	if Boot.map_open or match_controls_locked or chat_controls_locked or dying \
+			or weapon.is_empty() or weapon == "chainsaw" or _reloading:
+		return false
+	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
+
+
+func _update_stance_inputs() -> bool:
+	var aim_toggle := bool(Settings.get_value("toggle_aim"))
+	var crouch_toggle := bool(Settings.get_value("toggle_crouch"))
+	if not aim_toggle or chat_controls_locked or weapon.is_empty() or weapon == "chainsaw" or _reloading:
+		_aim_latched = false
+	elif Input.is_action_just_pressed("weapon_aim"):
+		_aim_latched = not _aim_latched
+	if not crouch_toggle or chat_controls_locked or practice_challenge:
+		_crouch_latched = false
+	elif Input.is_action_just_pressed("crouch") and not _modal_held_actions.has(&"crouch"):
+		_crouch_latched = not _crouch_latched
+	return not chat_controls_locked and not practice_challenge \
+			and (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch")))
+
+
+func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -> bool:
+	var eligible := moving and not crouching and not aiming and not chat_controls_locked
+	var toggle := bool(Settings.get_value("toggle_sprint"))
+	var pressed := not chat_controls_locked and Input.is_action_just_pressed("sprint")
+	_shift_tap_age += delta
+	# A quick second press upgrades an active sprint instead of switching it off.
+	var double_tap := pressed and eligible and not tactical and _shift_tap_age <= TAC_DOUBLE_TAP
+	if not toggle or not eligible:
+		_sprint_latched = false
+	elif pressed and not double_tap:
+		_sprint_latched = not _sprint_latched
+	if double_tap:
+		tactical = true
+		_tac_left = TAC_SPRINT_TIME
+	if pressed:
+		_shift_tap_age = 0.0
+	var requested := _sprint_latched if toggle else Input.is_action_pressed("sprint")
+	if double_tap and toggle:
+		_sprint_latched = true
+		requested = true
+	if tactical:
+		_tac_left -= delta
+		if _tac_left <= 0.0 or not eligible or not requested or \
+				(not weapon.is_empty() and Input.is_action_pressed("attack")):
+			tactical = false
+	return eligible and requested
+
+
 func _physics_process(delta: float) -> void:
 	_melee_cd = max(_melee_cd - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
@@ -804,65 +958,72 @@ func _physics_process(delta: float) -> void:
 			respawn()
 		return
 	if Boot.map_open or match_controls_locked:
+		_resume_from_modal = true
+		_clear_control_latches()
 		_stop_saw()
 		return
-	if Input.is_action_just_pressed("weapon_unarmed"):
-		_set_weapon("")
-	elif Input.is_action_just_pressed("weapon_ak"):
-		_set_weapon("ak")
-	elif Input.is_action_just_pressed("weapon_m4"):
-		_set_weapon("m4")
-	elif Input.is_action_just_pressed("weapon_scar"):
-		_set_weapon("scar")
-	elif Input.is_action_just_pressed("weapon_tavor"):
-		_set_weapon("tavor")
-	elif Input.is_action_just_pressed("weapon_rattler"):
-		_set_weapon("rattler")
-	elif Input.is_action_just_pressed("weapon_uzi"):
-		_set_weapon("uzi")
-	elif Input.is_action_just_pressed("weapon_rpg"):
-		_set_weapon("rpg")
-	elif Input.is_action_just_pressed("weapon_glock"):
-		_set_weapon("glock")
-	elif Input.is_action_just_pressed("weapon_mpx"):
-		_set_weapon("mpx")
-	elif Input.is_action_just_pressed("weapon_m18"):
-		_set_weapon("m18")
-	elif Input.is_action_just_pressed("weapon_hti"):
-		_set_weapon("hti")
-	elif Input.is_action_just_pressed("weapon_m99"):
-		_set_weapon("m99")
-	elif Input.is_action_just_pressed("weapon_xm500"):
-		_set_weapon("xm500")
-	elif Input.is_action_just_pressed("weapon_svch"):
-		_set_weapon("svch")
-	elif Input.is_action_just_pressed("weapon_ballista"):
-		_set_weapon("ballista")
-	elif Input.is_action_just_pressed("weapon_bolt"):
-		_set_weapon("bolt")
-	elif Input.is_action_just_pressed("weapon_lmg_tan"):
-		_set_weapon("lmg_tan")
-	elif Input.is_action_just_pressed("weapon_lmg_black"):
-		_set_weapon("lmg_black")
-	elif Input.is_action_just_pressed("weapon_mossberg"):
-		_set_weapon("mossberg")
-	elif Input.is_action_just_pressed("weapon_gauge12"):
-		_set_weapon("gauge12")
-	elif Input.is_action_just_pressed("weapon_mac1014"):
-		_set_weapon("mac1014")
-	elif Input.is_action_just_pressed("weapon_sawed_off"):
-		_set_weapon("sawed_off")
-	elif Input.is_action_just_pressed("weapon_chainsaw"):
-		_set_weapon("chainsaw")
-	elif Input.is_action_just_pressed("weapon_deagle"):
-		_set_weapon("deagle")
-	elif Input.is_action_just_pressed("weapon_cal50"):
-		_set_weapon("cal50")
-	elif Input.is_action_just_pressed("weapon_next"):
-		_cycle_weapon(1)
-	elif Input.is_action_just_pressed("weapon_prev"):
-		_cycle_weapon(-1)
-	var up := Boot.surface_up(global_position)
+	if chat_controls_locked:
+		_resume_from_modal = true
+		_clear_control_latches()
+	else:
+		_update_modal_release_gate()
+		if Input.is_action_just_pressed("weapon_unarmed"):
+			_set_weapon("")
+		elif Input.is_action_just_pressed("weapon_ak"):
+			_set_weapon("ak")
+		elif Input.is_action_just_pressed("weapon_m4"):
+			_set_weapon("m4")
+		elif Input.is_action_just_pressed("weapon_scar"):
+			_set_weapon("scar")
+		elif Input.is_action_just_pressed("weapon_tavor"):
+			_set_weapon("tavor")
+		elif Input.is_action_just_pressed("weapon_rattler"):
+			_set_weapon("rattler")
+		elif Input.is_action_just_pressed("weapon_uzi"):
+			_set_weapon("uzi")
+		elif Input.is_action_just_pressed("weapon_rpg"):
+			_set_weapon("rpg")
+		elif Input.is_action_just_pressed("weapon_glock"):
+			_set_weapon("glock")
+		elif Input.is_action_just_pressed("weapon_mpx"):
+			_set_weapon("mpx")
+		elif Input.is_action_just_pressed("weapon_m18"):
+			_set_weapon("m18")
+		elif Input.is_action_just_pressed("weapon_hti"):
+			_set_weapon("hti")
+		elif Input.is_action_just_pressed("weapon_m99"):
+			_set_weapon("m99")
+		elif Input.is_action_just_pressed("weapon_xm500"):
+			_set_weapon("xm500")
+		elif Input.is_action_just_pressed("weapon_svch"):
+			_set_weapon("svch")
+		elif Input.is_action_just_pressed("weapon_ballista"):
+			_set_weapon("ballista")
+		elif Input.is_action_just_pressed("weapon_bolt"):
+			_set_weapon("bolt")
+		elif Input.is_action_just_pressed("weapon_lmg_tan"):
+			_set_weapon("lmg_tan")
+		elif Input.is_action_just_pressed("weapon_lmg_black"):
+			_set_weapon("lmg_black")
+		elif Input.is_action_just_pressed("weapon_mossberg"):
+			_set_weapon("mossberg")
+		elif Input.is_action_just_pressed("weapon_gauge12"):
+			_set_weapon("gauge12")
+		elif Input.is_action_just_pressed("weapon_mac1014"):
+			_set_weapon("mac1014")
+		elif Input.is_action_just_pressed("weapon_sawed_off"):
+			_set_weapon("sawed_off")
+		elif Input.is_action_just_pressed("weapon_chainsaw"):
+			_set_weapon("chainsaw")
+		elif Input.is_action_just_pressed("weapon_deagle"):
+			_set_weapon("deagle")
+		elif Input.is_action_just_pressed("weapon_cal50"):
+			_set_weapon("cal50")
+		elif Input.is_action_just_pressed("weapon_next"):
+			_cycle_weapon(1)
+		elif Input.is_action_just_pressed("weapon_prev"):
+			_cycle_weapon(-1)
+	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
 
@@ -871,28 +1032,14 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		radial -= GRAVITY * delta
-	elif not practice_challenge and Input.is_action_just_pressed("jump"):
+	elif not chat_controls_locked and not practice_challenge and not _modal_held_actions.has(&"jump") and Input.is_action_just_pressed("jump"):
 		radial = JUMP_VELOCITY
 
-	var input := Vector2.ZERO if practice_challenge else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var crouching := not practice_challenge and Input.is_action_pressed("crouch")
+	var input := Vector2.ZERO if practice_challenge or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
-	var aiming_pose := weapon != "" and weapon != "chainsaw" and Input.is_action_pressed("weapon_aim") and not _reloading
-	var sprinting := Input.is_action_pressed("sprint") and moving and not crouching and not aiming_pose
-	_shift_tap_age += delta
-	if Input.is_action_just_pressed("sprint"):
-		if _shift_tap_age <= TAC_DOUBLE_TAP and moving and not crouching and not tactical and not aiming_pose:
-			tactical = true
-			_tac_left = TAC_SPRINT_TIME
-		_shift_tap_age = 0.0
-	if tactical:
-		_tac_left -= delta
-		var stop_tac := _tac_left <= 0.0 or not moving or crouching or aiming_pose or not Input.is_action_pressed("sprint")
-		if weapon != "" and Input.is_action_pressed("attack"):
-			stop_tac = true
-		if stop_tac:
-			tactical = false
-	sprinting = sprinting or (tactical and moving and not crouching)
+	var aiming_pose := is_aiming()
+	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose)
 	var speed := WALK_SPEED
 	if crouching:
 		speed = CROUCH_SPEED
@@ -917,13 +1064,14 @@ func _physics_process(delta: float) -> void:
 
 	velocity = tangent + up * radial
 	move_and_slide()
+	_track_landing(delta, -radial, aiming_pose)
 
-	up = Boot.surface_up(global_position)
+	up = _movement_up()
 	up_direction = up
 	var planar := velocity - up * velocity.dot(up)
 	var camera := get_viewport().get_camera_3d()
 	var view_dir := -camera.global_basis.z if camera else forward
-	var shooting := Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0
+	var shooting := not chat_controls_locked and (Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
 	# In shoulder view the camera sets aim, not the direction the feet travel.
 	# Keep the existing free turn during a sprint until the player raises the weapon.
 	var shoulder_aim := camera != null and weapon != "" and (not sprinting or shooting or aiming_pose)
@@ -947,7 +1095,7 @@ func _physics_process(delta: float) -> void:
 	_tick_combat(delta)
 	if sprinting and weapon != "" and not _pending_shot and not Input.is_action_pressed("attack"):
 		_raise_left = maxf(_raise_left, TAC_TO_FIRE if tactical else SPRINT_TO_FIRE)
-	var raising := weapon != "" and (aiming_pose or Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
+	var raising := weapon != "" and (aiming_pose or shooting)
 	humanoid.set_sprint_style(tactical and sprinting, raising)
 	var reload_phase := -1.0
 	if _reloading:
@@ -984,6 +1132,7 @@ func _set_weapon(kind: String) -> void:
 	_dry_held = false
 	_stop_saw()
 	_pending_shot = false
+	_aim_latched = false
 	weapon = kind
 	_ensure_ammo(kind)
 	if humanoid and humanoid.has_method("set_weapon"):

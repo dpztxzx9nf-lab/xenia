@@ -3,6 +3,8 @@ extends "res://scripts/play.gd"
 # The owner of a code is the only peer that simulates zombies and runs rounds.
 # The existing relay only routes room messages; it does not run this mode.
 const ARENA_Y := Boot.PLANET_RADIUS
+# At this elevation the default margin is smaller than a float position step.
+const ARENA_COLLISION_MARGIN := 0.006
 const MAX_ACTIVE := 18
 const SPAWN_INTERVAL := 0.45
 const BREAK_TIME := 4.0
@@ -42,6 +44,7 @@ var _menu_detail: Label
 var _start_button: Button
 var _copy_button: Button
 var _resume_button: Button
+var _back_button: Button
 var _round_label: Label
 var _phase_label: Label
 
@@ -55,6 +58,9 @@ func _ready() -> void:
 		ids.sort()
 		_host_id = int(ids[0])
 	super._ready()
+	# The depot uses a flat floor, not the open world's radial ground.
+	player.flat_ground = true
+	player.safe_margin = ARENA_COLLISION_MARGIN
 	player.manual_respawn = true
 	player.match_hit = _local_hit
 	player.equip_weapon("m4")
@@ -246,6 +252,7 @@ func _make_zombie(id: int, at: Vector3, mirror: bool) -> CharacterBody3D:
 	z.name = "Zombie%d" % id
 	z.set_script(load("res://scripts/zombie.gd"))
 	z.arena_id = id
+	z.safe_margin = ARENA_COLLISION_MARGIN
 	z.replica = mirror
 	z.position = at
 	z.target_position = at
@@ -351,7 +358,8 @@ func _broadcast_snapshot() -> void:
 	for id in _zombies:
 		var z: CharacterBody3D = _zombies[id]
 		var p := z.global_position
-		packed.append([id, snappedf(p.x, 0.01), snappedf(p.y - ARENA_Y, 0.01), snappedf(p.z, 0.01), snappedf(z.rotation.y, 0.01), snappedf(z.velocity.length(), 0.1), snappedf(z.health, 0.01)])
+		var pace := z.get_real_velocity().slide(Vector3.UP).length()
+		packed.append([id, snappedf(p.x, 0.01), snappedf(p.y - ARENA_Y, 0.01), snappedf(p.z, 0.01), snappedf(z.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(z.health, 0.01)])
 	var health := {}
 	for id in _life:
 		health[str(id)] = _life[id]
@@ -466,10 +474,14 @@ func _leave_match() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if _menu and _menu.visible:
+		Controller.consume_gameplay_button(event)
+	var modal_back := _menu and _menu.visible and event.is_action_pressed("pad_back")
+	if event.is_action_pressed("ui_cancel") or modal_back:
 		if phase == "active" or phase == "intermission":
-			_pause_requested = not _pause_requested
-			_refresh_match_ui()
+			if not modal_back or _pause_requested:
+				_pause_requested = not _pause_requested
+				_refresh_match_ui()
 		else:
 			_leave_match()
 		get_viewport().set_input_as_handled()
@@ -527,7 +539,18 @@ func _build_match_ui() -> void:
 	_resume_button = _button(rows, "RESUME", func() -> void:
 		_pause_requested = false
 		_refresh_match_ui())
-	_button(rows, "BACK TO LOBBY", _leave_match)
+	_back_button = _button(rows, "BACK TO LOBBY", _leave_match)
+	Settings.changed.connect(_apply_private_hud_settings)
+	_apply_private_hud_settings()
+
+
+func _apply_private_hud_settings() -> void:
+	var size_factor := HUD_PREFS.hud_scale()
+	_round_label.scale = Vector2.ONE * size_factor
+	_phase_label.pivot_offset = Vector2(_phase_label.size.x * 0.5, 0.0)
+	_phase_label.scale = Vector2.ONE * size_factor
+	for label: Label in [_round_label, _phase_label, _menu_title, _menu_detail]:
+		HUD_PREFS.contrast_label(label)
 
 
 func _button(rows: VBoxContainer, title: String, action: Callable) -> Button:
@@ -561,6 +584,10 @@ func _refresh_match_ui() -> void:
 	_resume_button.visible = playing and _pause_requested and not player.dying
 	_start_button.visible = (phase == "waiting" and is_host) or phase == "over"
 	_start_button.text = "PLAY AGAIN" if phase == "over" else "START ROUND 1"
+	var focus := get_viewport().gui_get_focus_owner()
+	if not is_instance_valid(focus) or not _menu.is_ancestor_of(focus):
+		var first := _resume_button if _resume_button.visible else (_start_button if _start_button.visible else _back_button)
+		first.grab_focus()
 	if phase == "ended":
 		_menu_title.text = "MATCH ENDED"
 		_menu_detail.text = "The host disconnected or did not respond."

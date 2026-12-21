@@ -1,13 +1,9 @@
 extends Control
 
-const PRACTICE := [
-	["standard", "Standard Range", "Six fixed plates at mixed distances."],
-	["close", "Close Range", "Fixed plates grouped near the firing line."],
-	["long", "Long Range", "Fixed plates grouped at the far end."],
-]
-const CHALLENGES := [
-	["flick", "Flick Switch", "One plate jumps to a new spot after each hit."],
-	["track", "Moving Targets", "Follow one plate as it moves continuously."],
+const GAMES := [
+	["zombies", "Zombie Rounds", "Endless rounds. Play solo offline or use an online co-op room code."],
+	["flick", "Flick Switch", "30 seconds to hit as many relocating targets as you can."],
+	["track", "Moving Targets", "30 seconds to score hits on a continuously moving target."],
 ]
 const LOBBY_SCENE := "res://scenes/lobby.tscn"
 const RANGE_SCENE := "res://scenes/gun_range.tscn"
@@ -20,7 +16,13 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("toggle_camera_view") and not event.is_echo():
+		Boot.toggle_camera_perspective()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("swap_camera_shoulder") and not event.is_echo():
+		Boot.toggle_camera_shoulder()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
 		get_viewport().set_input_as_handled()
 		_back()
 
@@ -42,15 +44,20 @@ func _build_page() -> void:
 	var header := VBoxContainer.new()
 	header.add_theme_constant_override("separation", 6)
 	page.add_child(header)
-	header.add_child(_label("XENIA   /   PRACTICE", 16, Boot.PLAY_ORANGE))
-	header.add_child(_label("GUN RANGE", 66))
-	header.add_child(_label("Choose an untimed practice range or a 30-second challenge.", 21, MUTED))
+	header.add_child(_label("XENIA   /   PLAY", 16, Boot.PLAY_ORANGE))
+	header.add_child(_label("LOCAL GAMES", 66))
+	header.add_child(_label("Take on a round or a timed challenge. Free practice is in Gun Range.", 21, MUTED))
 
-	var groups := HBoxContainer.new()
-	groups.add_theme_constant_override("separation", 28)
-	page.add_child(groups)
-	var first := _add_group(groups, "PRACTICE", "No timer", PRACTICE)
-	_add_group(groups, "CHALLENGES", "30 seconds  •  Hits and accuracy", CHALLENGES)
+	var games := VBoxContainer.new()
+	games.custom_minimum_size.x = 620
+	games.add_theme_constant_override("separation", 12)
+	page.add_child(games)
+	var first: Button
+	for entry in GAMES:
+		var tile := _range_button(entry[0], entry[1], entry[2])
+		games.add_child(tile)
+		if first == null:
+			first = tile
 
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 16)
@@ -63,30 +70,10 @@ func _build_page() -> void:
 	_style_button(back)
 	back.pressed.connect(_back)
 	footer.add_child(back)
-	var shortcut := _label("ESC", 15, MUTED)
+	var shortcut := _label("B / MENU" if not Input.get_connected_joypads().is_empty() else "ESC", 15, MUTED)
 	shortcut.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(shortcut)
 	first.grab_focus()
-
-
-func _add_group(parent: HBoxContainer, title: String, note: String, entries: Array) -> Button:
-	var column := VBoxContainer.new()
-	column.custom_minimum_size.x = 460
-	column.add_theme_constant_override("separation", 12)
-	parent.add_child(column)
-	var heading := VBoxContainer.new()
-	heading.add_theme_constant_override("separation", 2)
-	column.add_child(heading)
-	heading.add_child(_label(title, 21))
-	heading.add_child(_label(note, 16, MUTED))
-
-	var first: Button
-	for entry in entries:
-		var tile := _range_button(entry[0], entry[1], entry[2])
-		column.add_child(tile)
-		if first == null:
-			first = tile
-	return first
 
 
 func _range_button(mode: String, title: String, detail: String) -> Button:
@@ -146,6 +133,10 @@ func _label(value: String, font_size: int, color: Color = Boot.TEXT) -> Label:
 
 
 func _open_range(mode: String) -> void:
+	if mode == "zombies":
+		Boot.local_zombie_menu_pending = true
+		get_tree().change_scene_to_file(LOBBY_SCENE)
+		return
 	Boot.range_mode = mode
 	get_tree().change_scene_to_file(RANGE_SCENE)
 

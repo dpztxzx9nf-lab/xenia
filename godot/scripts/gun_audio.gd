@@ -1,6 +1,6 @@
 extends Node
 
-# Procedural gunshots, clicks, and a chainsaw loop. No audio files.
+# Procedural movement and combat cues. No audio files.
 
 const MIX := 22050
 
@@ -14,11 +14,11 @@ var _saw_on := false
 func _ready() -> void:
 	for i in 8:
 		var voice := AudioStreamPlayer.new()
-		voice.bus = "Master"
+		voice.bus = "Effects"
 		add_child(voice)
 		_voices.append(voice)
 	_saw = AudioStreamPlayer.new()
-	_saw.bus = "Master"
+	_saw.bus = "Effects"
 	add_child(_saw)
 	_clips["rifle"] = _shot_rifle(0.18, 1.0, 210.0, 42.0)
 	_clips["smg"] = _shot_rifle(0.13, 0.82, 260.0, 52.0)
@@ -27,6 +27,9 @@ func _ready() -> void:
 	_clips["boom"] = _shot_boom()
 	_clips["rpg"] = _shot_rpg()
 	_clips["blast"] = _blast()
+	_clips["landing"] = _landing_step()
+	_clips["boot_left"] = _boot_step(53)
+	_clips["boot_right"] = _boot_step(59)
 	_clips["dry"] = _click(0.055, 1800.0, 0.55)
 	_clips["bolt"] = _mech(0.16, 420.0, 0.42)
 	_clips["pump"] = _mech(0.20, 280.0, 0.50)
@@ -42,6 +45,20 @@ func _ready() -> void:
 
 func play_shot(kind: String) -> void:
 	_play(String(kind), 1.0, randf_range(0.96, 1.05))
+
+
+func play_footstep(left: bool, pace: float, crouching: bool, sprinting: bool) -> void:
+	var gain := 0.25
+	if crouching:
+		gain = 0.12
+	elif sprinting:
+		gain = lerpf(0.33, 0.45, smoothstep(5.8, 10.0, pace))
+	gain *= lerpf(0.68, 1.0, smoothstep(0.55, 2.0, pace))
+	_play("boot_left" if left else "boot_right", gain, 0.98 if left else 1.02)
+
+
+func play_landing(weight: float) -> void:
+	_play("landing", lerpf(0.22, 0.46, weight), lerpf(1.08, 0.96, weight))
 
 
 func play_dry() -> void:
@@ -100,6 +117,39 @@ func _play(clip: String, volume: float, pitch: float) -> void:
 	voice.volume_db = linear_to_db(clampf(volume, 0.05, 1.0))
 	voice.pitch_scale = pitch
 	voice.play()
+
+
+func _boot_step(seed_value: int) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(MIX * 0.10))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var body := 0.0
+	for i in samples.size():
+		var t := float(i) / MIX
+		var noise := rng.randf_range(-1.0, 1.0)
+		body = lerpf(body, noise, 0.12)
+		var heel := (sin(t * 126.0 * TAU) * 0.32 + body * 0.60) * exp(-t * 58.0)
+		var sole := noise * 0.12 * exp(-t * 95.0)
+		samples[i] = (heel + sole) * smoothstep(0.0, 0.002, t)
+	return _wav(samples, false)
+
+
+func _landing_step() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(MIX * 0.13))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var soft_noise := 0.0
+	for i in samples.size():
+		var t := float(i) / MIX
+		var noise := rng.randf_range(-1.0, 1.0)
+		soft_noise = lerpf(soft_noise, noise, 0.14)
+		var attack := minf(t / 0.003, 1.0)
+		var heel := (sin(t * 94.0 * TAU) * 0.31 + soft_noise * 0.55) * exp(-t * 43.0)
+		var scuff := noise * 0.12 * exp(-t * 66.0)
+		samples[i] = (heel + scuff) * attack
+	return _wav(samples, false)
 
 
 func _shot_rifle(seconds: float, gain: float, body_hz: float, decay: float) -> AudioStreamWAV:

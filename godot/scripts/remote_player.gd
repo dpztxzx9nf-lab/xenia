@@ -83,7 +83,7 @@ static func _v(a) -> Vector3:
 
 func _process(delta: float) -> void:
 	_flash_left = maxf(_flash_left - delta, 0.0)
-	_flash.visible = _flash_left > 0.0
+	_flash.visible = _flash_left > 0.0 and not Settings.get_value("reduced_flashes")
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
 		for t in _tracers:
@@ -157,7 +157,7 @@ func _render_shot(data: Dictionary) -> void:
 			humanoid.swing()
 		return
 	_flash.global_position = from
-	_flash.visible = true
+	_flash.visible = not Settings.get_value("reduced_flashes")
 	_flash_left = 0.08
 	while _tracers.size() < ends.size():
 		var tracer := MeshInstance3D.new()

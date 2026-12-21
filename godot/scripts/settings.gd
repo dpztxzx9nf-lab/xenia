@@ -1,0 +1,531 @@
+extends Node
+
+signal changed
+
+const BIND_ACTIONS := {
+	"move_forward": "Move forward", "move_back": "Move back",
+	"move_left": "Move left", "move_right": "Move right",
+	"jump": "Jump", "sprint": "Sprint", "crouch": "Crouch",
+	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload",
+	"weapon_next": "Next slot", "weapon_prev": "Previous slot",
+	"toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder",
+}
+const PAD_BIND_ACTIONS := {
+	"jump": "Jump", "sprint": "Sprint", "crouch": "Crouch",
+	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload",
+	"weapon_next": "Next slot", "weapon_prev": "Previous slot",
+	"pad_context": "Map / Range loadout", "toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder",
+}
+const PAD_BUTTON_LABELS := {
+	JOY_BUTTON_A: "A / Cross", JOY_BUTTON_B: "B / Circle", JOY_BUTTON_X: "X / Square",
+	JOY_BUTTON_Y: "Y / Triangle", JOY_BUTTON_BACK: "View / Create",
+	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
+	JOY_BUTTON_LEFT_SHOULDER: "LB / L1", JOY_BUTTON_RIGHT_SHOULDER: "RB / R1",
+}
+const WINDOW_MODES := ["Default", "Windowed", "Borderless", "Fullscreen"]
+const RESOLUTIONS := ["Default", "1280x720", "1600x900", "1920x1080", "2560x1440"]
+const FPS_CAPS := [0, 30, 60, 120, 144, 165, 240]
+const RETICLE_COLORS := ["White", "Cyan", "Amber", "Magenta", "Green"]
+const AUDIO_BUSES := {"master": "Master", "effects": "Effects", "music": "Music", "ui": "UI"}
+const LIMITS := {
+	"look_sens": Vector2(0.05, 4.0), "aim_sens": Vector2(0.05, 2.0),
+	"fov_first": Vector2(60, 108), "fov_third": Vector2(60, 110), "shake": Vector2(0, 1), "bob": Vector2(0, 1),
+	"pad_horizontal": Vector2(0.15, 2.5), "pad_vertical": Vector2(0.15, 2.5), "pad_aim": Vector2(0.15, 1.5),
+	"pad_deadzone_min": Vector2(0.03, 0.35), "pad_deadzone_max": Vector2(0.65, 1.0),
+	"brightness": Vector2(0.7, 1.3), "hud_scale": Vector2(0.85, 1.25), "reticle_size": Vector2(0.6, 1.6),
+	"master": Vector2(0, 1), "effects": Vector2(0, 1), "music": Vector2(0, 1), "ui": Vector2(0, 1),
+}
+const DISPLAY_KEYS := ["window_mode", "resolution"]
+
+var defaults: Dictionary = {
+	"look_sens": 1.0, "aim_sens": 0.75, "invert_y": false,
+	"toggle_aim": false, "toggle_crouch": false, "toggle_sprint": false, "binds": {},
+	"start_first_person": false, "fov_first": 80.0, "fov_third": 80.0, "shoulder_left": false, "shake": 1.0, "bob": 1.0,
+	"window_mode": "Default", "resolution": "Default", "fps_cap": 0, "vsync": true, "brightness": 1.0,
+	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "night_mix": false,
+	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
+	"high_contrast": false, "reduced_flashes": false,
+	"global_chat": true, "party_notifications": true,
+	"pad_horizontal": 1.0, "pad_vertical": 0.8, "pad_aim": 0.65,
+	"pad_deadzone_min": 0.12, "pad_deadzone_max": 0.98, "pad_curve": "Standard", "pad_invert_y": false, "pad_binds": {},
+}
+var values: Dictionary = {}
+var _current: Dictionary = {}
+var _input_defaults: Dictionary = {}
+var _mutable_keys: Array[StringName] = []
+var _night_effect := -1
+var _ui: AudioStreamPlayer
+var _brightness_plane: ColorRect
+var _launch_window: Dictionary
+var _window_before_preview: Dictionary = {}
+var _display_key := ""
+var _settings_path := "user://xenia-settings.cfg"
+
+
+func _ready() -> void:
+	if "--settings-qa" in OS.get_cmdline_user_args():
+		_settings_path = "user://xenia-settings-qa.cfg"
+	_launch_window = _window_state()
+	for action in InputMap.get_actions():
+		if not String(action).begins_with("ui_"):
+			_input_defaults[action] = InputMap.action_get_events(action).duplicate()
+	for key in BIND_ACTIONS:
+		_mutable_keys.append(StringName(key))
+	for key in PAD_BIND_ACTIONS:
+		if StringName(key) not in _mutable_keys:
+			_mutable_keys.append(StringName(key))
+	_make_audio()
+	_make_brightness()
+	var cfg := ConfigFile.new()
+	var saved: Dictionary = {}
+	if cfg.load(_settings_path) == OK and cfg.has_section("settings"):
+		for key in cfg.get_section_keys("settings"):
+			saved[key] = cfg.get_value("settings", key)
+	values = _validated(saved)
+	Boot.camera_first_person = bool(values["start_first_person"])
+	Boot.camera_left_shoulder = bool(values["shoulder_left"])
+	_current = values.duplicate(true)
+	if _current["window_mode"] == "Default":
+		_display_key = _display_id(_current)
+	_apply_runtime(true)
+
+
+func get_value(key: String) -> Variant:
+	return _current.get(key, defaults.get(key))
+
+
+func preview(draft: Dictionary) -> void:
+	var next := _validated(draft)
+	if _display_id(next) != _display_id(values) and _window_before_preview.is_empty():
+		_window_before_preview = _window_state()
+	_current = next
+	_apply_runtime(true)
+
+
+func commit(draft: Dictionary) -> bool:
+	var next := _validated(draft)
+	var cfg := ConfigFile.new()
+	for key in next:
+		cfg.set_value("settings", key, next[key])
+	if cfg.save(_settings_path) != OK:
+		restore()
+		return false
+	if values["start_first_person"] != next["start_first_person"]:
+		Boot.camera_first_person = bool(next["start_first_person"])
+	if values["shoulder_left"] != next["shoulder_left"]:
+		Boot.camera_left_shoulder = bool(next["shoulder_left"])
+	values = next
+	_current = next.duplicate(true)
+	_window_before_preview.clear()
+	_apply_runtime(true)
+	return true
+
+
+func restore() -> void:
+	_current = values.duplicate(true)
+	if not _window_before_preview.is_empty():
+		_apply_window_state(_window_before_preview)
+		_display_key = _display_id(_current)
+	_window_before_preview.clear()
+	_apply_runtime(true)
+
+
+func preview_brightness(value: float) -> void:
+	_set_brightness(clampf(value, 0.7, 1.3))
+
+
+func _validated(draft: Dictionary) -> Dictionary:
+	var next := defaults.duplicate(true)
+	for key in defaults:
+		if not draft.has(key):
+			continue
+		var raw: Variant = draft[key]
+		if key in LIMITS and (raw is float or raw is int) and is_finite(float(raw)):
+			var bounds: Vector2 = LIMITS[key]
+			next[key] = clampf(float(raw), bounds.x, bounds.y)
+		elif defaults[key] is bool and raw is bool:
+			next[key] = raw
+	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve"]:
+		var choices: Array = {
+			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,
+			"fps_cap": FPS_CAPS, "reticle_color": RETICLE_COLORS, "pad_curve": ["Standard", "Linear"],
+		}[key]
+		if draft.get(key) in choices:
+			next[key] = draft[key]
+	var binds: Variant = draft.get("binds")
+	if binds is Dictionary:
+		var clean: Dictionary = next["binds"]
+		for action in BIND_ACTIONS:
+			var token: Variant = binds.get(action)
+			if token is String and _event_for(token) != null:
+				clean[action] = token
+		# Resolve against the complete set so a valid new pairing can reuse a
+		# key another action was already moved off. Re-check restored defaults.
+		var stable := false
+		while not stable:
+			stable = true
+			for action in clean.keys():
+				if not _binding_issue(action, clean[action], next).is_empty():
+					clean.erase(action)
+					stable = false
+	var requested_pad: Variant = draft.get("pad_binds")
+	if requested_pad is Dictionary:
+		var clean_pad: Dictionary = next["pad_binds"]
+		for action in PAD_BIND_ACTIONS:
+			var token: Variant = requested_pad.get(action)
+			if token is String and _pad_event_for(token) != null:
+				clean_pad[action] = token
+		var stable := false
+		while not stable:
+			stable = true
+			for action in clean_pad.keys():
+				if not _pad_binding_issue(action, clean_pad[action], next).is_empty():
+					clean_pad.erase(action)
+					stable = false
+	return next
+
+
+func _display_id(data: Dictionary) -> String:
+	return "%s:%s" % [data["window_mode"], data["resolution"]]
+
+
+func _window_state() -> Dictionary:
+	return {"mode": DisplayServer.window_get_mode(), "size": DisplayServer.window_get_size(),
+		"position": DisplayServer.window_get_position(),
+		"borderless": DisplayServer.window_get_flag(DisplayServer.WINDOW_FLAG_BORDERLESS)}
+
+
+func _apply_window_state(state: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, state["borderless"])
+	DisplayServer.window_set_size(state["size"])
+	DisplayServer.window_set_position(state["position"])
+	DisplayServer.window_set_mode(state["mode"])
+
+
+func _apply_display() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if _current["vsync"] else DisplayServer.VSYNC_DISABLED)
+	var key := _display_id(_current)
+	if key == _display_key:
+		return
+	_display_key = key
+	match String(_current["window_mode"]):
+		"Default":
+			_apply_window_state(_launch_window)
+		"Borderless":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		"Fullscreen":
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		"Windowed":
+			var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+			var size := Vector2i(1600, 900)
+			var dimensions := String(_current["resolution"]).split("x")
+			if dimensions.size() == 2:
+				size = Vector2i(int(dimensions[0]), int(dimensions[1]))
+			size = size.min(Vector2i(maxi(640, usable.size.x - 36), maxi(360, usable.size.y - 80)))
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+			DisplayServer.window_set_size(size)
+			DisplayServer.window_set_position(usable.position + (usable.size - size) / 2)
+
+
+func _apply_runtime(apply_display: bool) -> void:
+	if apply_display:
+		_apply_display()
+		Engine.max_fps = int(_current["fps_cap"])
+	for key in AUDIO_BUSES:
+		var index := AudioServer.get_bus_index(AUDIO_BUSES[key])
+		var amount := float(_current[key])
+		AudioServer.set_bus_mute(index, amount <= 0.001)
+		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(amount, 0.001)))
+	if _night_effect >= 0:
+		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Effects"), _night_effect, _current["night_mix"])
+	_set_brightness(float(_current["brightness"]))
+	_apply_bindings()
+	changed.emit()
+
+
+func _make_audio() -> void:
+	for label in ["Effects", "Music", "UI"]:
+		if AudioServer.get_bus_index(label) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, label)
+	var effects := AudioServer.get_bus_index("Effects")
+	_night_effect = AudioServer.get_bus_effect_count(effects)
+	var compressor := AudioEffectCompressor.new()
+	compressor.threshold = -23.0
+	compressor.ratio = 3.8
+	compressor.attack_us = 2500.0
+	compressor.release_ms = 130.0
+	compressor.gain = 0.0
+	AudioServer.add_bus_effect(effects, compressor)
+	AudioServer.set_bus_effect_enabled(effects, _night_effect, false)
+	if DisplayServer.get_name() == "headless":
+		return
+	_ui = AudioStreamPlayer.new()
+	_ui.bus = &"UI"
+	var wave := AudioStreamWAV.new()
+	wave.format = AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate = 22050
+	var pcm := PackedByteArray()
+	var frames := 1320
+	pcm.resize(frames * 2)
+	for i in frames:
+		var t := float(i) / float(wave.mix_rate)
+		var envelope := minf(1.0, float(i) / 50.0) * pow(1.0 - float(i) / frames, 2.8)
+		pcm.encode_s16(i * 2, int(2300.0 * envelope * (0.75 * sin(TAU * 520.0 * t) + 0.25 * sin(TAU * 780.0 * t))))
+	wave.data = pcm
+	_ui.stream = wave
+	add_child(_ui)
+
+
+func play_ui() -> void:
+	if _ui:
+		_ui.play()
+
+
+func _make_brightness() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	_brightness_plane = ColorRect.new()
+	_brightness_plane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_brightness_plane.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D scene_color : hint_screen_texture, repeat_disable, filter_nearest;
+uniform float brightness = 1.0;
+void fragment() {
+	vec3 scene = texture(scene_color, SCREEN_UV).rgb;
+	COLOR = vec4(pow(clamp(scene, vec3(0.0), vec3(1.0)), vec3(1.0 / brightness)), 1.0);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_brightness_plane.material = material
+	_brightness_plane.hide()
+	layer.add_child(_brightness_plane)
+
+
+func _set_brightness(amount: float) -> void:
+	if _brightness_plane:
+		_brightness_plane.visible = not is_equal_approx(amount, 1.0)
+		_brightness_plane.material.set_shader_parameter(&"brightness", amount)
+
+
+func _token_for(e: InputEvent) -> String:
+	if e is InputEventKey:
+		var key: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
+		if not key:
+			return ""
+		return "key:%d" % key
+	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT,
+			MOUSE_BUTTON_MIDDLE, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+			MOUSE_BUTTON_XBUTTON1, MOUSE_BUTTON_XBUTTON2]:
+		return "mouse:%d" % e.button_index
+	return ""
+
+
+func _event_for(token: String) -> InputEvent:
+	var parts := token.split(":")
+	if parts.size() != 2 or not parts[1].is_valid_int():
+		return null
+	var code := int(parts[1])
+	if parts[0] == "key" and code > 0 and code < 0x800000 and not OS.get_keycode_string(code).is_empty():
+		var e := InputEventKey.new()
+		e.physical_keycode = code
+		return e
+	if parts[0] == "mouse" and code in [1, 2, 3, 4, 5, 8, 9]:
+		var e := InputEventMouseButton.new()
+		e.button_index = code
+		return e
+	return null
+
+
+func _binding_issue(action: String, token: String, draft: Dictionary) -> String:
+	var e := _event_for(token)
+	if e == null:
+		return "Use a key or mouse button."
+	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F4]:
+		return "That key is reserved for menus or chat."
+	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
+			and action not in ["weapon_next", "weapon_prev"]:
+		return "Use a key or mouse button for this action."
+	var custom: Dictionary = draft.get("binds", {})
+	for other in _input_defaults:
+		if String(other) == action:
+			continue
+		if custom.has(String(other)):
+			if custom[String(other)] == token:
+				return "Already used by %s." % BIND_ACTIONS.get(String(other), String(other).replace("_", " ").capitalize())
+		else:
+			for event: InputEvent in _input_defaults[other]:
+				if _token_for(event) == token:
+					return "Already used by %s." % BIND_ACTIONS.get(String(other), String(other).replace("_", " ").capitalize())
+	return ""
+
+
+func capture_binding(action: String, event: InputEvent, draft: Dictionary) -> String:
+	if not BIND_ACTIONS.has(action):
+		return "That action cannot be rebound."
+	if event is InputEventWithModifiers and (event.alt_pressed or event.meta_pressed \
+			or (event.ctrl_pressed and not (event is InputEventKey and event.physical_keycode == KEY_CTRL)) \
+			or (event.shift_pressed and not (event is InputEventKey and event.physical_keycode == KEY_SHIFT))):
+		return "Use a single key or mouse button."
+	var token := _token_for(event)
+	var error := _binding_issue(action, token, draft)
+	if error.is_empty():
+		var bindings: Dictionary = draft.get("binds", {})
+		bindings[action] = token
+		draft["binds"] = bindings
+	return error
+
+
+func binding_label(action: String, draft: Dictionary) -> String:
+	var bindings: Dictionary = draft.get("binds", {})
+	var list: Array = [_event_for(String(bindings[action]))] if bindings.has(action) else _input_defaults.get(action, [])
+	var names: PackedStringArray = []
+	for e in list:
+		if e is InputEventKey:
+			var code: int = e.physical_keycode if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_keycode_from_physical(e.physical_keycode)
+			names.append(OS.get_keycode_string(code))
+		elif e is InputEventMouseButton:
+			names.append({1: "Left Mouse", 2: "Right Mouse", 3: "Middle Mouse",
+				4: "Wheel Up", 5: "Wheel Down", 8: "Mouse 4", 9: "Mouse 5"}.get(int(e.button_index), "Mouse"))
+	return " / ".join(names)
+
+
+func _pad_token_for(event: InputEvent) -> String:
+	if event is InputEventJoypadButton and PAD_BUTTON_LABELS.has(event.button_index):
+		return "button:%d" % event.button_index
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and event.axis_value >= 0.65:
+		return "trigger:%d" % event.axis
+	return ""
+
+
+func _pad_event_for(token: String) -> InputEvent:
+	var parts := token.split(":")
+	if parts.size() != 2 or not parts[1].is_valid_int():
+		return null
+	var code := int(parts[1])
+	if parts[0] == "button" and PAD_BUTTON_LABELS.has(code):
+		var event := InputEventJoypadButton.new()
+		event.device = -1
+		event.button_index = code
+		return event
+	if parts[0] == "trigger" and code in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		var event := InputEventJoypadMotion.new()
+		event.device = -1
+		event.axis = code
+		event.axis_value = 1.0
+		return event
+	return null
+
+
+func _pad_binding_issue(action: String, token: String, draft: Dictionary) -> String:
+	if _pad_event_for(token) == null:
+		return "Press a controller button or pull a trigger. Menu and D-pad stay reserved."
+	if action == "pad_context" and token in ["button:%d" % JOY_BUTTON_A, "button:%d" % JOY_BUTTON_B]:
+		return "Pick a button other than A or B so you can still navigate menus."
+	var custom: Dictionary = draft.get("pad_binds", {})
+	for other in PAD_BIND_ACTIONS:
+		if other == action:
+			continue
+		if custom.has(other):
+			if custom[other] == token:
+				return "Already used by %s." % PAD_BIND_ACTIONS[other]
+		else:
+			for event: InputEvent in _input_defaults.get(other, []):
+				if _pad_token_for(event) == token:
+					return "Already used by %s." % PAD_BIND_ACTIONS[other]
+	return ""
+
+
+func plan_pad_binding_swap(action: String, event: InputEvent, draft: Dictionary) -> Dictionary:
+	if not PAD_BIND_ACTIONS.has(action):
+		return {}
+	var token := _pad_token_for(event)
+	var custom: Dictionary = draft.get("pad_binds", {})
+	var prior := _assigned_pad_token(action, custom)
+	if token.is_empty() or prior.is_empty() or token == prior:
+		return {}
+	for other: String in PAD_BIND_ACTIONS:
+		if other == action or _assigned_pad_token(other, custom) != token:
+			continue
+		var swapped := custom.duplicate()
+		swapped[action] = token
+		swapped[other] = prior
+		var candidate := {"pad_binds": swapped}
+		var issue := _pad_binding_issue(action, token, candidate)
+		if issue.is_empty():
+			issue = _pad_binding_issue(other, prior, candidate)
+		if not issue.is_empty():
+			return {"issue": "%s: %s" % [PAD_BIND_ACTIONS[other], issue]}
+		return {"bindings": swapped, "other": other}
+	return {}
+
+
+func _assigned_pad_token(action: String, bindings: Dictionary) -> String:
+	if bindings.has(action):
+		return String(bindings[action])
+	for event: InputEvent in _input_defaults.get(action, []):
+		var token := _pad_token_for(event)
+		if not token.is_empty():
+			return token
+	return ""
+
+
+func capture_pad_binding(action: String, event: InputEvent, draft: Dictionary) -> String:
+	if not PAD_BIND_ACTIONS.has(action):
+		return "That controller action cannot be rebound."
+	var token := _pad_token_for(event)
+	var issue := _pad_binding_issue(action, token, draft)
+	if issue.is_empty():
+		var bindings: Dictionary = draft.get("pad_binds", {})
+		bindings[action] = token
+		draft["pad_binds"] = bindings
+	return issue
+
+
+func pad_binding_label(action: String, draft: Dictionary) -> String:
+	var custom: Dictionary = draft.get("pad_binds", {})
+	var events: Array = [_pad_event_for(String(custom[action]))] if custom.has(action) else _input_defaults.get(action, [])
+	var names: PackedStringArray = []
+	for event in events:
+		if event is InputEventJoypadButton and PAD_BUTTON_LABELS.has(event.button_index):
+			names.append(PAD_BUTTON_LABELS[event.button_index])
+		elif event is InputEventJoypadMotion:
+			if event.axis == JOY_AXIS_TRIGGER_LEFT:
+				names.append("LT / L2")
+			elif event.axis == JOY_AXIS_TRIGGER_RIGHT:
+				names.append("RT / R2")
+	return " / ".join(names) if not names.is_empty() else "Unbound"
+
+
+func _apply_bindings() -> void:
+	var keys: Dictionary = _current["binds"]
+	var pad: Dictionary = _current["pad_binds"]
+	for action in _mutable_keys:
+		Input.action_release(action)
+		InputMap.action_erase_events(action)
+		var name := String(action)
+		for event: InputEvent in _input_defaults.get(action, []):
+			var is_pad := event is InputEventJoypadMotion or event is InputEventJoypadButton
+			if (is_pad and not pad.has(name)) or (not is_pad and not keys.has(name)):
+				InputMap.action_add_event(action, event)
+		if keys.has(name):
+			var event := _event_for(keys[name])
+			if event != null:
+				InputMap.action_add_event(action, event)
+		if pad.has(name):
+			var event := _pad_event_for(pad[name])
+			if event != null:
+				InputMap.action_add_event(action, event)

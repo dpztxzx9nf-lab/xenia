@@ -19,8 +19,8 @@ Merging a GitHub PR does not update the public Windows download. After merging a
 
 1. Export the Windows build from the merged game commit.
 2. Before uploading, scan the build and ZIP contents for keys, passwords, tokens, nonpublic server addresses, and personal or player data. Stop and fix any findings before uploading.
-3. Upload the ZIP under a new, unique filename for this build. Never overwrite an older release ZIP to ship a new build. Upload with rclone and the existing R2 upload keys in `%USERPROFILE%\.secrets\xenia-r2.env`.
-4. Point the Windows download button on the live download page, the README button, and the download link in SECURITY.md at the same new ZIP. Keep the invite link as [Download Xenia for Windows](https://dl.thinkcore.io/xenia/).
+3. A push to main publishes the Windows download automatically. The published ZIP uses a new, unique filename for that build.
+4. The live download page button points at that new ZIP. The README button, the SECURITY.md link, and the invite link stay on [Download Xenia for Windows](https://dl.thinkcore.io/xenia/).
 5. Download through the regular live page button, with no query string. Compare the downloaded ZIP's SHA-256 to the scanned ZIP and confirm the live page, README, and SECURITY.md all point at that build before calling the release complete.
 
 Docs-only merges, including download-link updates, do not trigger another export or upload.

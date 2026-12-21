@@ -35,17 +35,15 @@ var _shots_taken := 0
 
 func _ready() -> void:
 	Boot.map_open = false
-	var world := Node3D.new()
-	world.set_script(load("res://scripts/globe.gd"))
-	add_child(world)
+	_make_world()
 
 	player = load("res://scenes/player.tscn").instantiate()
 	player.name = "Player"
-	player.position = SPAWN_DIR * (Boot.PLANET_RADIUS + 0.05)
+	player.position = _initial_spawn()
 	add_child(player)
 	player.spawn_point = player.position
-	player.up_direction = SPAWN_DIR
-	Boot.align_to_up(player, SPAWN_DIR)
+	player.up_direction = Boot.surface_up(player.position)
+	Boot.align_to_up(player, player.up_direction)
 
 	_spawn_zombies(player)
 
@@ -66,6 +64,16 @@ func _ready() -> void:
 	_build_hud()
 	_build_minimap()
 	_setup_online()
+
+
+func _initial_spawn() -> Vector3:
+	return SPAWN_DIR * (Boot.PLANET_RADIUS + 0.05)
+
+
+func _make_world() -> void:
+	var world := Node3D.new()
+	world.set_script(load("res://scripts/globe.gd"))
+	add_child(world)
 
 
 func _setup_online() -> void:

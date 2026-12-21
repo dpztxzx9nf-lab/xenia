@@ -12,6 +12,13 @@ var _pants_btns: Array[Button] = []
 var _online_box: PanelContainer
 var _online_status: Label
 var _online_busy := false
+var _private_box: PanelContainer
+var _private_code: LineEdit
+var _private_status: Label
+var _private_host: Button
+var _private_join: Button
+var _private_solo: Button
+var _private_pending_host := false
 
 const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
@@ -27,7 +34,9 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
-		if _online_box and _online_box.visible:
+		if _private_box and _private_box.visible:
+			_close_private()
+		elif _online_box and _online_box.visible:
 			_close_online()
 		elif _customize_box and _customize_box.visible:
 			_close_customize()
@@ -150,6 +159,7 @@ func _build_ui() -> void:
 		if arg == "customize-open":
 			_open_customize()
 	_build_online(root)
+	_build_private(root)
 	# Coming back from an online game ends the session.
 	if Net.is_online() and Net.auto_action == "":
 		Net.leave()
@@ -157,7 +167,9 @@ func _build_ui() -> void:
 		_on_play()
 	elif Net.auto_action == "lobby":
 		_open_online()
-	if Net.auto_action != "" and Net.shot_dir != "":
+	elif Net.auto_action in ["private_host", "private_join", "private_solo"]:
+		_auto_private.call_deferred()
+	if Net.auto_action in ["play", "lobby"] and Net.shot_dir != "":
 		_lobby_shot()
 
 
@@ -385,6 +397,7 @@ func _pick_pants(color: Color) -> void:
 
 
 func _on_play() -> void:
+	_close_private()
 	# PLAY is the shared online globe world. If the online server is not reachable,
 	# the same globe still opens, solo.
 	if _online_busy:
@@ -401,7 +414,145 @@ func _on_gun_range() -> void:
 
 
 func _on_private() -> void:
-	_show_notice("PRIVATE MATCH is a placeholder in this skeleton.")
+	_open_private()
+
+
+func _open_private() -> void:
+	if _online_busy:
+		return
+	_hide_notice()
+	_close_customize()
+	_close_online()
+	_private_box.show()
+	_private_host.grab_focus()
+
+
+func _close_private() -> void:
+	if _private_box == null or not _private_box.visible:
+		return
+	if Net.entered.is_connected(_on_private_entered):
+		Net.entered.disconnect(_on_private_entered)
+		Net.leave()
+		_private_set_busy(false)
+	_private_box.hide()
+	_private_status.text = "Host for a room code, or enter a friend's code."
+
+
+func _build_private(root: Control) -> void:
+	_private_box = PanelContainer.new()
+	_private_box.set_anchors_preset(Control.PRESET_CENTER)
+	_private_box.offset_left = -260
+	_private_box.offset_top = -214
+	_private_box.offset_right = 260
+	_private_box.offset_bottom = 214
+	_private_box.hide()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Boot.PANEL
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 24
+	style.content_margin_right = 24
+	style.content_margin_top = 20
+	style.content_margin_bottom = 20
+	_private_box.add_theme_stylebox_override("panel", style)
+	root.add_child(_private_box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	_private_box.add_child(col)
+	var title := Label.new()
+	title.text = "PRIVATE MATCH  /  ZOMBIE ROUNDS"
+	title.add_theme_font_size_override("font_size", 24)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(title)
+	_private_status = Label.new()
+	_private_status.text = "Host for a room code, or enter a friend's code."
+	_private_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_private_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_private_status)
+	_private_host = _menu_button("HOST PRIVATE MATCH", Vector2(0, 53), 18, true, _host_private)
+	col.add_child(_private_host)
+	_private_code = LineEdit.new()
+	_private_code.placeholder_text = "ROOM CODE"
+	_private_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_private_code.max_length = 8
+	_private_code.custom_minimum_size.y = 44
+	_private_code.text_submitted.connect(func(_code: String) -> void: _join_private())
+	col.add_child(_private_code)
+	_private_join = _menu_button("JOIN PRIVATE MATCH", Vector2(0, 45), 17, false, _join_private)
+	col.add_child(_private_join)
+	_private_solo = _menu_button("PLAY SOLO", Vector2(0, 45), 17, false, _solo_private)
+	col.add_child(_private_solo)
+	col.add_child(_menu_button("BACK", Vector2(0, 43), 16, false, _close_private))
+
+
+func _private_set_busy(busy: bool) -> void:
+	_online_busy = busy
+	_private_host.disabled = busy
+	_private_join.disabled = busy
+	_private_solo.disabled = busy
+	_private_code.editable = not busy
+
+
+func _auto_private() -> void:
+	_on_private()
+	if Net.auto_action == "private_solo":
+		_solo_private()
+	else:
+		var valid := RegEx.new()
+		valid.compile("^[A-Z0-9]{8}$")
+		if valid.search(Net.auto_room) != null:
+			_start_private(Net.auto_room, Net.auto_action == "private_host")
+
+
+func _host_private() -> void:
+	const ALPHABET := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
+	var code := ""
+	for byte in Crypto.new().generate_random_bytes(8):
+		code += ALPHABET[int(byte) & 31]
+	_start_private(code, true)
+
+
+func _join_private() -> void:
+	var code := _private_code.text.strip_edges().to_upper()
+	var valid := RegEx.new()
+	valid.compile("^[A-Z0-9]{8}$")
+	if valid.search(code) == null:
+		_private_status.text = "Enter the 8-character private room code."
+		return
+	_start_private(code, false)
+
+
+func _start_private(code: String, host: bool) -> void:
+	if _online_busy:
+		return
+	_private_pending_host = host
+	_private_set_busy(true)
+	_private_status.text = "Connecting to private match..."
+	Net.entered.connect(_on_private_entered)
+	Net.enter_private(code, host)
+
+
+func _on_private_entered(online: bool) -> void:
+	Net.entered.disconnect(_on_private_entered)
+	_private_set_busy(false)
+	if not online:
+		_private_status.text = Net.status
+		Net.leave()
+		return
+	if _private_pending_host != Net.peers.is_empty():
+		if _private_pending_host:
+			_private_status.text = "That code is in use. Try hosting again."
+		else:
+			_private_status.text = "No host found. Check the code and try again."
+		Net.leave()
+		return
+	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
+
+
+func _solo_private() -> void:
+	if _online_busy:
+		return
+	Net.leave()
+	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
 
 
 func _on_settings() -> void:

@@ -11,4 +11,4 @@ Please include enough detail for us to reproduce the issue (what you did, what h
 
 We’ll confirm we’ve received the report and work on a fix before any public disclosure.
 
-Download the official Windows build only from [Xenia Godot for Windows](https://dl.thinkcore.io/xenia/godot/Xenia-Windows-playtest-3727c128.zip).
+Download the official Windows build only from [Xenia Godot for Windows](https://dl.thinkcore.io/xenia/).

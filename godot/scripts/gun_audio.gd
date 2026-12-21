@@ -31,6 +31,8 @@ func _ready() -> void:
 	_clips["bolt"] = _mech(0.16, 420.0, 0.42)
 	_clips["pump"] = _mech(0.20, 280.0, 0.50)
 	_clips["reload_pistol"] = _reload(0.95, 3)
+	_clips["glock_mag_out"] = _click(0.045, 1450.0, 0.42)
+	_clips["glock_mag_seated"] = _click(0.064, 940.0, 0.68)
 	_clips["reload_rifle"] = _reload(1.25, 4)
 	_clips["reload_heavy"] = _reload(1.55, 5)
 	_clips["reload_shotgun"] = _reload_shells()
@@ -51,6 +53,10 @@ func play_cycle(mode: String) -> void:
 		_play("bolt", 0.7, 1.0)
 	elif mode == "pump":
 		_play("pump", 0.75, 1.0)
+
+
+func play_glock_reload_cue(seated: bool) -> void:
+	_play("glock_mag_seated" if seated else "glock_mag_out", 0.8, 1.0)
 
 
 func play_reload(kind: String) -> void:

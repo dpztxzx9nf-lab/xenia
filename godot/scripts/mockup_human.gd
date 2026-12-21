@@ -406,7 +406,11 @@ func _hold_rifle() -> void:
 	forward = forward.normalized()
 	var right := forward.cross(up).normalized()
 	# Hold the rifle out from the chest so the full stock stays visible from the side.
-	var grip := body.global_position + up * 1.42 + forward * 0.24 + right * 0.22
+	var shoulder_r := _bone_pos("upperarm_r")
+	var shoulder_l := _bone_pos("upperarm_l")
+	var shoulder_height := (shoulder_r - body.global_position).dot(up)
+	var hold_height := lerpf(1.42, shoulder_height - 0.045, _player_crouch_blend)
+	var grip := body.global_position + up * hold_height + forward * 0.24 + right * 0.22
 	# The 12 gauge pump sits farther forward than the shared hold can reach.
 	if _weapon == "gauge12":
 		grip -= forward * 0.32
@@ -430,6 +434,11 @@ func _hold_rifle() -> void:
 	if _kick > 0.0:
 		grip -= forward * (_kick * 0.35)
 	var gun_basis := Basis(forward, up, -right)
+	if _player_stance and _weapon != "chainsaw":
+		# Match the look pitch in shoulder view; sprint blends still control the carry.
+		var barrel := forward * cos(_aim_pitch) + up * sin(_aim_pitch)
+		var top := (up - barrel * up.dot(barrel)).normalized()
+		gun_basis = Basis(barrel, top, top.cross(barrel))
 	# Ease from the ready hold into the normal-sprint carry, then into the tactical-sprint pose.
 	if _carry > 0.001:
 		var cp := _carry_pose(body, up, forward, right)
@@ -443,8 +452,6 @@ func _hold_rifle() -> void:
 		gun_basis = _blend_gun_basis(gun_basis, tp[1], wt)
 	var gs := _rifle.global_transform.basis.get_scale().abs()
 	_rifle.global_transform = Transform3D(gun_basis.scaled(gs), grip)
-	var shoulder_r := _dst.to_global(_dst.get_bone_global_pose(_dst.find_bone("upperarm_r")).origin)
-	var shoulder_l := _dst.to_global(_dst.get_bone_global_pose(_dst.find_bone("upperarm_l")).origin)
 	var grip_hand := grip
 	if _rifle.has_meta("grip_hand_local"):
 		grip_hand = _rifle.global_transform * (_rifle.get_meta("grip_hand_local") as Vector3)
@@ -668,6 +675,27 @@ func flash(seconds: float) -> void:
 
 var _reload_phase := -1.0
 var _aim_pitch := 0.0
+# Used by the local player and replicated avatars, not NPC animation.
+var _player_stance := false
+var _player_crouch := false
+var _player_crouch_blend := 0.0
+var _step_yaw := 0.0
+var _step_yaw_blend := 0.0
+
+
+func set_player_stance(crouching: bool, stride: Vector3) -> void:
+	_player_stance = true
+	_player_crouch = crouching
+	_step_yaw = 0.0
+	var up := global_basis.y.normalized()
+	var facing := (-global_basis.z).slide(up).normalized()
+	var travel := stride.slide(up)
+	if travel.length_squared() > 0.04:
+		travel = travel.normalized()
+		# Angle the lower-body stride without steering the torso away from aim.
+		if facing.dot(travel) < -0.20:
+			travel = -travel
+		_step_yaw = clampf(facing.signed_angle_to(travel, up), deg_to_rad(-55.0), deg_to_rad(55.0))
 
 
 func supports_aim_pose() -> bool:
@@ -675,9 +703,9 @@ func supports_aim_pose() -> bool:
 
 
 func set_weapon_pose(reload_phase: float, pitch: float) -> void:
+	_aim_pitch = pitch
 	if not supports_aim_pose():
 		return
-	_aim_pitch = pitch
 	_reload_phase = reload_phase
 	if not is_pistol():
 		return
@@ -702,6 +730,14 @@ func _process(delta: float) -> void:
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
 	_apply_pose(delta)
+	_player_crouch_blend = move_toward(_player_crouch_blend, 1.0 if _player_crouch else 0.0, delta / 0.14)
+	_step_yaw_blend = lerpf(_step_yaw_blend, _step_yaw, 1.0 - exp(-17.0 * delta))
+	if _dst and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
+		var rig_up := (_dst.global_basis.orthonormalized().inverse() * global_basis.y).normalized()
+		for name in ["thigh_l", "thigh_r"]:
+			var bone := _dst.find_bone(name)
+			if bone >= 0:
+				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
 	if _using_range_mesh:
 		_fit_range_neck()
 	if is_pistol() and _rifle and _rifle.visible:
@@ -1175,16 +1211,21 @@ func _pistol_ready_arm(exchange: float) -> void:
 	var aim := head + side * 0.035 - up * 0.13 + forward * 0.42 + up * (sin(_aim_pitch) * 0.31)
 	var carry := shoulder - side * 0.13 - up * (0.28 + stride * 0.018) + forward * 0.29
 	var reload := shoulder - side * 0.01 - up * 0.10 + forward * 0.29
+	if _weapon == "glock":
+		reload = shoulder + side * 0.09 - up * 0.20 + forward * 0.30
 	var ready := idle.lerp(aim, _pose_aim_weight).lerp(carry, _carry).lerp(reload, exchange)
 	# Keep a little of the source motion, but constrain the reach so both hands
 	# can meet across the chest on either body rig.
-	ready = ready.lerp(wrist, 0.13)
+	var clip_weight := lerpf(0.13, 0.04, exchange) if _weapon == "glock" else 0.13
+	ready = ready.lerp(wrist, clip_weight)
 	var pole := shoulder + side * 0.20 - up * 0.29 - forward * 0.18
 	_reach_arm("upperarm_r", "lowerarm_r", "hand_r", ready, pole)
 	var pitch := lerpf(-0.23, _aim_pitch, _pose_aim_weight)
 	pitch = lerpf(pitch, -0.52 + stride * 0.055, _carry)
-	pitch = lerpf(pitch, 0.22, exchange) + _kick
-	var cant := lerpf(-0.07, -0.30, exchange) - _carry * 0.08
+	var reload_pitch := -0.14 if _weapon == "glock" else 0.22
+	var reload_cant := -0.43 if _weapon == "glock" else -0.30
+	pitch = lerpf(pitch, reload_pitch, exchange) + _kick
+	var cant := lerpf(-0.07, reload_cant, exchange) - _carry * 0.08
 	var gun := axes * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, cant)
 	_set_wrist_basis("hand_r", Basis(gun.x, -gun.z, gun.y))
 

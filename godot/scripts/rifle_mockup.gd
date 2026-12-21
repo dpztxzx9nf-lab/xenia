@@ -71,9 +71,11 @@ const CAL50_BODY := Color("242622")
 
 
 var _pistol_mag: MeshInstance3D
+var _glock_preview := false
 
 func show_kind(kind: String) -> void:
 	_pistol_mag = null
+	_glock_preview = kind == "glock"
 	_hti_mag = null
 	_m99_reload_prop = null
 	_hti_shells.clear()
@@ -162,24 +164,30 @@ func _add_pistol_magazine(socket: Vector3, size: Vector3, color: Color) -> void:
 
 
 func _pistol_mag_insert_amount(phase: float) -> float:
-	return smoothstep(0.63, 0.81, phase)
+	return smoothstep(0.63, Weapons.GLOCK_MAG_SEATED if _glock_preview else 0.81, phase)
 
 
 func pistol_mag_offset(phase: float) -> Vector3:
 	if phase < 0.44:
-		return Vector3.DOWN * (0.23 * smoothstep(0.12, 0.34, phase))
+		var travel := smoothstep(0.12, 0.34, phase)
+		if _glock_preview:
+			# Let the camera see daylight between the prop and grip.
+			return Vector3(-0.035, -0.25, 0.045) * travel
+		return Vector3.DOWN * (0.23 * travel)
 	var insert := _pistol_mag_insert_amount(phase)
 	var approach := smoothstep(0.50, 0.63, phase)
 	var gap := 1.0 - insert
 	# The new magazine is briefly visible below the grip, then moves up
 	# into its seat. The sideways offset is gone before it meets the grip.
-	return Vector3(-0.05 * (1.0 - approach) * gap, -(0.34 - 0.05 * approach) * gap, 0.067 * gap)
+	var lateral := 0.12 if _glock_preview else 0.067
+	return Vector3(-0.05 * (1.0 - approach) * gap, -(0.34 - 0.05 * approach) * gap, lateral * gap)
 
 
 func pose_pistol_magazine(phase: float) -> void:
 	if not is_instance_valid(_pistol_mag):
 		return
-	_pistol_mag.visible = (phase > 0.12 and phase < 0.38) or (phase > 0.56 and phase < 0.81)
+	var seated := Weapons.GLOCK_MAG_SEATED if _glock_preview else 0.81
+	_pistol_mag.visible = (phase > 0.12 and phase < 0.38) or (phase > 0.56 and phase < seated)
 	if _pistol_mag.visible:
 		var socket: Vector3 = get_meta("pistol_mag_socket")
 		var mesh := _pistol_mag.mesh as BoxMesh

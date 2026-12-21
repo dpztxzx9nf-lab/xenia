@@ -10,6 +10,11 @@ const ORDER: Array[String] = [
 ]
 
 
+## Visual contacts for the Glock reload, shared by the pose and sound.
+const GLOCK_MAG_OUT := 0.19
+const GLOCK_MAG_SEATED := 0.81
+
+
 static func spec(kind: String) -> Dictionary:
 	if DEFS.has(kind):
 		return DEFS[kind]

@@ -71,6 +71,7 @@ var net_speed := 0.0
 var net_sprinting := false
 var net_tactical := false
 var net_crouching := false
+var _turning_from_sprint := false
 var net_raising := false
 var net_pitch := 0.0
 
@@ -246,7 +247,16 @@ func _tick_combat(delta: float) -> void:
 	_raise_left = maxf(_raise_left - delta, 0.0)
 	hit_marker = maxf(hit_marker - delta, 0.0)
 	if _reloading:
+		var previous_left := _reload_left
 		_reload_left -= delta
+		if weapon == "glock" and _audio:
+			var duration := float(Weapons.spec(weapon)["reload"])
+			var before := 1.0 - previous_left / duration
+			var after := 1.0 - _reload_left / duration
+			if before < Weapons.GLOCK_MAG_OUT and after >= Weapons.GLOCK_MAG_OUT:
+				_audio.play_glock_reload_cue(false)
+			if before < Weapons.GLOCK_MAG_SEATED and after >= Weapons.GLOCK_MAG_SEATED:
+				_audio.play_glock_reload_cue(true)
 		if _reload_left <= 0.0:
 			_finish_reload()
 	if weapon == "":
@@ -356,10 +366,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_start_reload()
 
 
-func _face_movement_or_aim(up: Vector3, direction: Vector3, delta: float) -> void:
-	if not practice_range:
-		Boot.face_direction(self, up, direction)
-		return
+func _ease_facing(up: Vector3, direction: Vector3, delta: float) -> void:
 	var current := (-global_basis.z).slide(up).normalized()
 	var desired := direction.slide(up).normalized()
 	if current.is_zero_approx() or desired.is_zero_approx():
@@ -385,7 +392,7 @@ func _start_reload() -> void:
 	_reloading = true
 	_reload_left = float(gun["reload"])
 	_stop_saw()
-	if _audio:
+	if _audio and weapon != "glock":
 		var sound := String(gun["sound"])
 		if String(gun["mode"]) == "pump" or int(gun.get("pellets", 1)) > 1:
 			sound = "shotgun"
@@ -855,7 +862,6 @@ func _physics_process(delta: float) -> void:
 		_cycle_weapon(1)
 	elif Input.is_action_just_pressed("weapon_prev"):
 		_cycle_weapon(-1)
-	_tick_combat(delta)
 	var up := Boot.surface_up(global_position)
 	up_direction = up
 	Boot.align_to_up(self, up)
@@ -871,7 +877,7 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO if practice_challenge else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := not practice_challenge and Input.is_action_pressed("crouch")
 	var moving := input.length() > 0.1
-	var aiming_pose: bool = humanoid.supports_aim_pose() and Input.is_action_pressed("weapon_aim") and not _reloading
+	var aiming_pose := weapon != "" and weapon != "chainsaw" and Input.is_action_pressed("weapon_aim") and not _reloading
 	var sprinting := Input.is_action_pressed("sprint") and moving and not crouching and not aiming_pose
 	_shift_tap_age += delta
 	if Input.is_action_just_pressed("sprint"):
@@ -887,9 +893,6 @@ func _physics_process(delta: float) -> void:
 		if stop_tac:
 			tactical = false
 	sprinting = sprinting or (tactical and moving and not crouching)
-	# Sprint-to-fire delay: short after a normal sprint, longer after a tactical sprint.
-	if sprinting and weapon != "" and not _pending_shot and not Input.is_action_pressed("attack"):
-		_raise_left = maxf(_raise_left, TAC_TO_FIRE if tactical else SPRINT_TO_FIRE)
 	var speed := WALK_SPEED
 	if crouching:
 		speed = CROUCH_SPEED
@@ -918,21 +921,40 @@ func _physics_process(delta: float) -> void:
 	up = Boot.surface_up(global_position)
 	up_direction = up
 	var planar := velocity - up * velocity.dot(up)
-	if practice_challenge:
+	var camera := get_viewport().get_camera_3d()
+	var view_dir := -camera.global_basis.z if camera else forward
+	var shooting := Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0
+	# In shoulder view the camera sets aim, not the direction the feet travel.
+	# Keep the existing free turn during a sprint until the player raises the weapon.
+	var shoulder_aim := camera != null and weapon != "" and (not sprinting or shooting or aiming_pose)
+	if shoulder_aim:
+		var aim_forward := view_dir.slide(up)
+		aim_forward = aim_forward.normalized() if aim_forward.length_squared() > 0.001 else forward
+		# Ease the feet back after free-running, but never make the shot wait for the turn.
+		_turning_from_sprint = (_turning_from_sprint or net_sprinting) and not (shooting or aiming_pose)
+		if _turning_from_sprint and (-global_basis.z).dot(aim_forward) < 0.9986:
+			_ease_facing(up, aim_forward, delta)
+		else:
+			_turning_from_sprint = false
+			Boot.face_direction(self, up, aim_forward)
+	elif practice_challenge:
 		Boot.face_direction(self, up, forward)
-	elif aiming_pose:
-		_face_movement_or_aim(up, forward, delta)
 	elif planar.length() > 0.2:
-		_face_movement_or_aim(up, planar, delta)
+		_ease_facing(up, planar, delta)
 	else:
 		Boot.align_to_up(self, up)
+	# Resolve shots only after the body is facing the same direction as the reticle.
+	_tick_combat(delta)
+	if sprinting and weapon != "" and not _pending_shot and not Input.is_action_pressed("attack"):
+		_raise_left = maxf(_raise_left, TAC_TO_FIRE if tactical else SPRINT_TO_FIRE)
 	var raising := weapon != "" and (aiming_pose or Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
 	humanoid.set_sprint_style(tactical and sprinting, raising)
 	var reload_phase := -1.0
 	if _reloading:
 		reload_phase = 1.0 - _reload_left / float(Weapons.spec(weapon)["reload"])
-	var camera := get_viewport().get_camera_3d()
-	var pitch := asin(clampf(-camera.global_basis.z.dot(up), -1.0, 1.0)) if camera else 0.0
+	var pitch := asin(clampf(view_dir.dot(up), -1.0, 1.0)) if camera else 0.0
+	var stride := planar if shoulder_aim and is_on_floor() else Vector3.ZERO
+	humanoid.set_player_stance(crouching, stride)
 	humanoid.set_weapon_pose(reload_phase, pitch)
 	humanoid.animate(delta, planar.length(), sprinting, is_on_floor(), crouching, weapon != "")
 	net_speed = planar.length()

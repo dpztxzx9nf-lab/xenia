@@ -14,6 +14,7 @@ var _flash: MeshInstance3D
 var _flash_left := 0.0
 var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
+var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
 var got_state := false
 
@@ -87,9 +88,10 @@ func _process(delta: float) -> void:
 	if _tracer_left <= 0.0:
 		for t in _tracers:
 			t.visible = false
-	if _buf.is_empty() or humanoid == null:
-		return
 	var now := Time.get_ticks_msec() / 1000.0 - INTERP_DELAY
+	if _buf.is_empty() or humanoid == null:
+		_render_queued_shots(now)
+		return
 	while _buf.size() >= 3 and float(_buf[1]["_t"]) <= now:
 		_buf.pop_front()
 	var a: Dictionary = _buf[0]
@@ -103,6 +105,7 @@ func _process(delta: float) -> void:
 	var pb := _v(b.get("p"))
 	if pa.distance_to(pb) > 40.0:
 		pa = pb
+	var stride := (pb - pa) / span if span > 0.0001 else Vector3.ZERO
 	global_position = pa.lerp(pb, w)
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
@@ -115,8 +118,13 @@ func _process(delta: float) -> void:
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
 	humanoid.set_sprint_style(tac, raising)
-	humanoid.set_weapon_pose(float(b.get("rl", -1.0)), float(b.get("pitch", 0.0)))
-	humanoid.animate(delta, speed, bool(b.get("spr", false)), bool(b.get("fl", true)), bool(b.get("cr", false)), kind != "")
+	humanoid.set_weapon_pose(float(b.get("rl", -1.0)), lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
+	var sprinting := bool(b.get("spr", false))
+	var grounded := bool(b.get("fl", true))
+	var crouching := bool(b.get("cr", false))
+	humanoid.set_player_stance(crouching, stride if kind != "" and grounded and (not sprinting or raising) else Vector3.ZERO)
+	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
+	_render_queued_shots(now)
 
 
 static func _q(a) -> Quaternion:
@@ -129,6 +137,19 @@ static func _q(a) -> Quaternion:
 
 
 func show_shot(data: Dictionary) -> void:
+	# Use the same presentation clock as the received poses, so a new shot
+	# isn't drawn through the older, still-turning avatar.
+	_queued_shots.append({"time": Time.get_ticks_msec() / 1000.0, "data": data})
+	if _queued_shots.size() > 32:
+		_queued_shots.pop_front()
+
+
+func _render_queued_shots(now: float) -> void:
+	while not _queued_shots.is_empty() and float(_queued_shots[0]["time"]) <= now:
+		_render_shot(_queued_shots.pop_front()["data"])
+
+
+func _render_shot(data: Dictionary) -> void:
 	var from := _v(data.get("from"))
 	var ends: Array = data.get("ends", [])
 	if bool(data.get("swing", false)):

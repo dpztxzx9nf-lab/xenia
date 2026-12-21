@@ -80,7 +80,7 @@ func _ready() -> void:
 	var rig := Node3D.new()
 	rig.set_script(preload("res://scripts/orbit_camera.gd"))
 	rig.target = player
-	rig.pitch = 0.03
+	rig.pitch = -0.05
 	var camera := Camera3D.new()
 	camera.name = "Camera3D"
 	camera.current = true

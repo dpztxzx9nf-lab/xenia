@@ -11,12 +11,17 @@ const AIM_SHOULDER := 0.56
 const AIM_FRAMING_OFFSET := Vector2(0.38, 0.28)
 const LAG := 18.0
 const AIM_LAG := 10.0
-const MIN_PITCH := -0.55
-const MAX_PITCH := 0.72
+const MOUSE_SENSITIVITY := 0.0025
+const LOOK_LIMIT := 85.0 * PI / 180.0
+const REST_PITCH := -0.08
+const REST_ORBIT := 0.18
+# Limit the camera's position around the player, not the view direction.
+const MIN_ORBIT := -0.42
+const MAX_ORBIT := 0.72
 
 var target: CharacterBody3D
 var yaw := 0.0
-var pitch := 0.18
+var pitch := REST_PITCH
 var _follow := Vector3.ZERO
 var _up := Vector3.UP
 var _heading := Vector3.FORWARD
@@ -43,10 +48,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Boot.map_open:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * 0.0025
-		pitch = clamp(pitch - event.relative.y * 0.0025, MIN_PITCH, MAX_PITCH)
+		var motion: Vector2 = event.screen_relative
+		yaw = wrapf(yaw - motion.x * MOUSE_SENSITIVITY, -PI, PI)
+		pitch = clampf(pitch - motion.y * MOUSE_SENSITIVITY, -LOOK_LIMIT, LOOK_LIMIT)
 		if target:
 			target.look_yaw = yaw
+			_apply()
 	elif event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
@@ -96,15 +103,18 @@ func _default_heading(up: Vector3) -> Vector3:
 
 func _apply() -> void:
 	var pivot := _follow + _up * HEIGHT
-	var yaw_basis := Basis(_up, yaw + _recoil_yaw)
-	var look_fwd := (yaw_basis * _heading).normalized()
-	var right := look_fwd.cross(_up).normalized()
-	var pitch_basis := Basis(right, pitch + _recoil_pitch)
-	var back := pitch_basis * (-look_fwd)
-	var cam_up := pitch_basis * _up
+	var heading := (Basis(_up, yaw) * _heading).normalized()
+	var right := heading.cross(_up).normalized()
+	var orbit := clampf(REST_ORBIT - (pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
+	var back := Basis(right, orbit) * -heading
 	var framing := AIM_FRAMING_OFFSET * _aim_blend
+	var shoulder := _shoulder + framing.x
 	global_position = pivot
-	camera.global_position = pivot + right * (_shoulder + framing.x) + back * _distance + _up * (0.10 + framing.y)
-	camera.look_at(pivot + look_fwd * 6.5 + right * 0.12 + _up * 0.08, cam_up)
+	camera.global_position = pivot + right * shoulder + back * _distance + _up * (0.10 + framing.y)
+	# Preserve shoulder framing without aiming at a fixed point.
+	var facing := Basis(_up, atan2(shoulder - 0.12, 6.5 + _distance) + _recoil_yaw) * heading
+	var view_pitch := clampf(pitch + _recoil_pitch, -LOOK_LIMIT, LOOK_LIMIT)
+	var direction := Basis(facing.cross(_up).normalized(), view_pitch) * facing
+	camera.look_at(camera.global_position + direction, _up)
 	if target:
-		target.cam_forward = look_fwd
+		target.cam_forward = heading

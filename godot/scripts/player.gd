@@ -246,7 +246,16 @@ func _tick_combat(delta: float) -> void:
 	_raise_left = maxf(_raise_left - delta, 0.0)
 	hit_marker = maxf(hit_marker - delta, 0.0)
 	if _reloading:
+		var previous_left := _reload_left
 		_reload_left -= delta
+		if weapon == "glock" and _audio:
+			var duration := float(Weapons.spec(weapon)["reload"])
+			var before := 1.0 - previous_left / duration
+			var after := 1.0 - _reload_left / duration
+			if before < Weapons.GLOCK_MAG_OUT and after >= Weapons.GLOCK_MAG_OUT:
+				_audio.play_glock_reload_cue(false)
+			if before < Weapons.GLOCK_MAG_SEATED and after >= Weapons.GLOCK_MAG_SEATED:
+				_audio.play_glock_reload_cue(true)
 		if _reload_left <= 0.0:
 			_finish_reload()
 	if weapon == "":
@@ -385,7 +394,7 @@ func _start_reload() -> void:
 	_reloading = true
 	_reload_left = float(gun["reload"])
 	_stop_saw()
-	if _audio:
+	if _audio and weapon != "glock":
 		var sound := String(gun["sound"])
 		if String(gun["mode"]) == "pump" or int(gun.get("pellets", 1)) > 1:
 			sound = "shotgun"

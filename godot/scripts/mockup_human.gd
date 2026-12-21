@@ -1175,16 +1175,21 @@ func _pistol_ready_arm(exchange: float) -> void:
 	var aim := head + side * 0.035 - up * 0.13 + forward * 0.42 + up * (sin(_aim_pitch) * 0.31)
 	var carry := shoulder - side * 0.13 - up * (0.28 + stride * 0.018) + forward * 0.29
 	var reload := shoulder - side * 0.01 - up * 0.10 + forward * 0.29
+	if _weapon == "glock":
+		reload = shoulder + side * 0.09 - up * 0.20 + forward * 0.30
 	var ready := idle.lerp(aim, _pose_aim_weight).lerp(carry, _carry).lerp(reload, exchange)
 	# Keep a little of the source motion, but constrain the reach so both hands
 	# can meet across the chest on either body rig.
-	ready = ready.lerp(wrist, 0.13)
+	var clip_weight := lerpf(0.13, 0.04, exchange) if _weapon == "glock" else 0.13
+	ready = ready.lerp(wrist, clip_weight)
 	var pole := shoulder + side * 0.20 - up * 0.29 - forward * 0.18
 	_reach_arm("upperarm_r", "lowerarm_r", "hand_r", ready, pole)
 	var pitch := lerpf(-0.23, _aim_pitch, _pose_aim_weight)
 	pitch = lerpf(pitch, -0.52 + stride * 0.055, _carry)
-	pitch = lerpf(pitch, 0.22, exchange) + _kick
-	var cant := lerpf(-0.07, -0.30, exchange) - _carry * 0.08
+	var reload_pitch := -0.14 if _weapon == "glock" else 0.22
+	var reload_cant := -0.43 if _weapon == "glock" else -0.30
+	pitch = lerpf(pitch, reload_pitch, exchange) + _kick
+	var cant := lerpf(-0.07, reload_cant, exchange) - _carry * 0.08
 	var gun := axes * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, cant)
 	_set_wrist_basis("hand_r", Basis(gun.x, -gun.z, gun.y))
 

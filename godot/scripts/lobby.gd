@@ -20,6 +20,23 @@ var _private_join: Button
 var _private_solo: Button
 var _private_pending_host := false
 
+var _root: Control
+var _signin_box: PanelContainer
+var _signin_dim: ColorRect
+var _signin_title: Label
+var _signin_hint: Label
+var _signin_input: LineEdit
+var _signin_go: Button
+var _signin_again: Button
+var _signin_back: Button
+var _signin_status: Label
+var _signin_step := "email"  # email, code, name
+var _signin_email := ""
+var _signin_code := ""
+var _account_label: Label
+var _signout_btn: Button
+var _signin_skip := false  # builder checks that drive the lobby from the command line
+
 const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
 const SHIRT_CHOICES := [Color("1AA6B8"), Color("F56B1A"), Color("E11851"), Color("F7B317"), Color("3DDC84")]
@@ -28,11 +45,16 @@ const PANTS_CHOICES := [Color("2A1C2D"), Color("1C2A44"), Color("3A2418"), Color
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--no-signin" or arg.begins_with("--online-") or arg.begins_with("--private-") or arg.begins_with("--shot-dir="):
+			_signin_skip = true
 	_build_world()
 	_build_ui()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _signin_box and _signin_box.visible:
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if _private_box and _private_box.visible:
 			_close_private()
@@ -74,6 +96,7 @@ func _build_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	_root = root
 
 	var title := Label.new()
 	title.text = "XENIA"
@@ -160,6 +183,10 @@ func _build_ui() -> void:
 			_open_customize()
 	_build_online(root)
 	_build_private(root)
+	_build_account_badge(root)
+	_build_signin(root)
+	if not _signin_skip:
+		_start_signin()
 	# Coming back from an online game ends the session.
 	if Net.is_online() and Net.auto_action == "":
 		Net.leave()
@@ -655,3 +682,227 @@ func _lobby_shot() -> void:
 
 func _on_quit() -> void:
 	get_tree().quit()
+
+
+# ---- Account sign-in: email, 6-digit code, name for a new account ----
+
+func _panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Boot.PANEL
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 24
+	style.content_margin_right = 24
+	style.content_margin_top = 20
+	style.content_margin_bottom = 20
+	return style
+
+
+func _build_signin(root: Control) -> void:
+	_signin_dim = ColorRect.new()
+	_signin_dim.color = Color(0.02, 0.02, 0.04, 0.55)
+	_signin_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_signin_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_signin_dim.hide()
+	root.add_child(_signin_dim)
+	_signin_box = PanelContainer.new()
+	_signin_box.set_anchors_preset(Control.PRESET_CENTER)
+	_signin_box.offset_left = -250
+	_signin_box.offset_top = -170
+	_signin_box.offset_right = 250
+	_signin_box.offset_bottom = 170
+	_signin_box.add_theme_stylebox_override("panel", _panel_style())
+	_signin_box.hide()
+	root.add_child(_signin_box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	_signin_box.add_child(col)
+	_signin_title = Label.new()
+	_signin_title.add_theme_font_size_override("font_size", 26)
+	_signin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_signin_title)
+	_signin_hint = Label.new()
+	_signin_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_signin_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_signin_hint.add_theme_font_size_override("font_size", 16)
+	_signin_hint.add_theme_color_override("font_color", Boot.TEXT)
+	col.add_child(_signin_hint)
+	_signin_input = LineEdit.new()
+	_signin_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_signin_input.custom_minimum_size.y = 46
+	_signin_input.add_theme_font_size_override("font_size", 20)
+	_signin_input.text_submitted.connect(func(_t: String) -> void: _signin_submit())
+	col.add_child(_signin_input)
+	_signin_status = Label.new()
+	_signin_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_signin_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_signin_status.add_theme_font_size_override("font_size", 15)
+	_signin_status.add_theme_color_override("font_color", Color("F2CF7A"))
+	col.add_child(_signin_status)
+	_signin_go = _menu_button("CONTINUE", Vector2(0, 52), 19, true, _signin_submit)
+	col.add_child(_signin_go)
+	_signin_again = _menu_button("SEND A NEW CODE", Vector2(0, 42), 15, false, _signin_resend)
+	col.add_child(_signin_again)
+	_signin_back = _menu_button("USE A DIFFERENT EMAIL", Vector2(0, 42), 15, false, _signin_change_email)
+	col.add_child(_signin_back)
+
+
+func _build_account_badge(root: Control) -> void:
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	col.offset_left = -320
+	col.offset_top = 36
+	col.offset_right = -48
+	col.offset_bottom = 120
+	col.alignment = BoxContainer.ALIGNMENT_BEGIN
+	root.add_child(col)
+	_account_label = Label.new()
+	_account_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_account_label.add_theme_font_size_override("font_size", 18)
+	_account_label.add_theme_color_override("font_color", Color.WHITE)
+	col.add_child(_account_label)
+	_signout_btn = _menu_button("SIGN OUT", Vector2(130, 36), 14, false, _on_sign_out)
+	_signout_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	col.add_child(_signout_btn)
+	_refresh_account_badge()
+	Account.changed.connect(_refresh_account_badge)
+
+
+func _refresh_account_badge() -> void:
+	var show := Account.signed_in and not _signin_skip
+	_account_label.visible = show
+	_signout_btn.visible = show
+	_account_label.text = Account.player_name
+
+
+func _start_signin() -> void:
+	_show_signin_step("checking")
+	var ok: bool = await Account.restore()
+	if ok:
+		_signin_box.hide()
+		_signin_dim.hide()
+		_refresh_account_badge()
+	else:
+		_show_signin_step("email")
+
+
+func _show_signin_step(step: String) -> void:
+	_signin_step = step
+	_signin_box.show()
+	_signin_dim.show()
+	_signin_status.text = ""
+	_signin_input.text = ""
+	_signin_go.disabled = false
+	_signin_input.editable = true
+	_signin_again.hide()
+	_signin_back.hide()
+	_signin_go.show()
+	_signin_input.show()
+	match step:
+		"checking":
+			_signin_title.text = "SIGNING IN"
+			_signin_hint.text = "Checking this PC..."
+			_signin_input.hide()
+			_signin_go.hide()
+		"email":
+			_signin_title.text = "SIGN IN"
+			_signin_hint.text = "Enter your email. We will send you a 6-digit code."
+			_signin_input.placeholder_text = "EMAIL"
+			_signin_input.max_length = 254
+			_signin_input.secret = false
+			_signin_go.text = "SEND CODE"
+		"code":
+			_signin_title.text = "ENTER YOUR CODE"
+			_signin_hint.text = "We sent a 6-digit code to %s. It works for 10 minutes." % _signin_email
+			_signin_input.placeholder_text = "6-DIGIT CODE"
+			_signin_input.max_length = 6
+			_signin_go.text = "SIGN IN"
+			_signin_again.show()
+			_signin_back.show()
+		"name":
+			_signin_title.text = "PICK YOUR NAME"
+			_signin_hint.text = "This is the name other players see. 3 to 16 characters."
+			_signin_input.placeholder_text = "NAME"
+			_signin_input.max_length = 16
+			_signin_go.text = "PLAY"
+	if _signin_input.visible:
+		_signin_input.grab_focus()
+
+
+func _signin_busy(on: bool, text: String = "") -> void:
+	_signin_go.disabled = on
+	_signin_again.disabled = on
+	_signin_input.editable = not on
+	if text != "":
+		_signin_status.text = text
+
+
+func _signin_submit() -> void:
+	if _signin_go.disabled or not _signin_box.visible:
+		return
+	var value := _signin_input.text.strip_edges()
+	match _signin_step:
+		"email":
+			if not value.contains("@") or not value.contains("."):
+				_signin_status.text = "Enter your email address."
+				return
+			_signin_busy(true, "Sending your code...")
+			var res: Dictionary = await Account.request_code(value)
+			_signin_busy(false)
+			if res["ok"]:
+				_signin_email = value.to_lower()
+				_show_signin_step("code")
+			else:
+				_signin_status.text = res["message"]
+		"code":
+			if value.length() != 6 or not value.is_valid_int():
+				_signin_status.text = "Type the 6-digit code from the email."
+				return
+			_signin_code = value
+			_signin_busy(true, "Checking your code...")
+			var res: Dictionary = await Account.verify(_signin_email, _signin_code)
+			_signin_busy(false)
+			if res["ok"]:
+				_finish_signin()
+			elif res["need_name"]:
+				_show_signin_step("name")
+			else:
+				_signin_status.text = res["message"]
+		"name":
+			if value.length() < 3:
+				_signin_status.text = "Use 3 to 16 letters, numbers, spaces, _ or -."
+				return
+			_signin_busy(true, "Saving your name...")
+			var res: Dictionary = await Account.verify(_signin_email, _signin_code, value)
+			_signin_busy(false)
+			if res["ok"]:
+				_finish_signin()
+			else:
+				_signin_status.text = res["message"]
+				if String(res["message"]).begins_with("That code"):
+					_show_signin_step("code")
+					_signin_status.text = res["message"]
+
+
+func _signin_resend() -> void:
+	_signin_busy(true, "Sending a new code...")
+	var res: Dictionary = await Account.request_code(_signin_email)
+	_signin_busy(false)
+	_signin_input.text = ""
+	_signin_status.text = "New code sent." if res["ok"] else res["message"]
+
+
+func _signin_change_email() -> void:
+	_signin_code = ""
+	_show_signin_step("email")
+
+
+func _finish_signin() -> void:
+	_signin_code = ""
+	_signin_box.hide()
+	_signin_dim.hide()
+	_refresh_account_badge()
+
+
+func _on_sign_out() -> void:
+	await Account.sign_out()
+	_show_signin_step("email")

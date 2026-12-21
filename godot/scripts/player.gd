@@ -953,11 +953,13 @@ func _physics_process(delta: float) -> void:
 	if _reloading:
 		reload_phase = 1.0 - _reload_left / float(Weapons.spec(weapon)["reload"])
 	var pitch := asin(clampf(view_dir.dot(up), -1.0, 1.0)) if camera else 0.0
-	var stride := planar if shoulder_aim and is_on_floor() else Vector3.ZERO
-	humanoid.set_player_stance(crouching, stride)
+	# Animate actual travel (including when a wall stops the capsule), not
+	# requested speed. Keep acceleration and combat movement unchanged.
+	var travel := get_real_velocity().slide(up)
+	humanoid.set_player_stance(crouching, travel, shoulder_aim and is_on_floor())
 	humanoid.set_weapon_pose(reload_phase, pitch)
-	humanoid.animate(delta, planar.length(), sprinting, is_on_floor(), crouching, weapon != "")
-	net_speed = planar.length()
+	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), crouching, weapon != "")
+	net_speed = travel.length()
 	net_sprinting = sprinting
 	net_tactical = tactical and sprinting
 	net_crouching = crouching

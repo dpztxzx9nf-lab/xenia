@@ -122,7 +122,7 @@ func _process(delta: float) -> void:
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
-	humanoid.set_player_stance(crouching, stride if kind != "" and grounded and (not sprinting or raising) else Vector3.ZERO)
+	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_render_queued_shots(now)
 

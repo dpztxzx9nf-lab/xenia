@@ -10,6 +10,11 @@ const AIM_SHOULDER := 1.58
 const AIM_PIVOT_DROP := 0.27
 const LAG := 18.0
 const AIM_LAG := 10.0
+const FRAMING_RESPONSE := 24.0
+const CROUCH_DROP := 0.30
+const NORMAL_FOV := 80.0
+const AIM_FOV := 76.0
+const TAC_SPRINT_FOV := 86.0
 const MOUSE_SENSITIVITY := 0.0025
 const LOOK_LIMIT := 85.0 * PI / 180.0
 const REST_PITCH := -0.08
@@ -32,7 +37,9 @@ var _recoil_pitch := 0.0
 var _recoil_yaw := 0.0
 var _recoil_recover := 7.0
 var _aim_blend := 0.0
-var _stance_drop := 0.0
+var _framing := Vector2(0.0, NORMAL_FOV)
+var _framing_goal := Vector2(0.0, NORMAL_FOV)
+var _framing_velocity := Vector2.ZERO
 var _distance := DISTANCE
 var _shoulder := SHOULDER
 var _camera_reach := 1.0
@@ -44,6 +51,7 @@ var _collision_query := PhysicsShapeQueryParameters3D.new()
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	camera.fov = NORMAL_FOV
 	_collision_probe.radius = CAMERA_CLEARANCE_RADIUS
 	_collision_query.shape = _collision_probe
 	_collision_query.collision_mask = WORLD_COLLISION_MASK
@@ -75,6 +83,22 @@ func add_recoil(pitch_kick: float, yaw_kick: float, recover: float) -> void:
 	_recoil_recover = recover
 
 
+func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
+	var fov := AIM_FOV if aiming else (TAC_SPRINT_FOV if tactical_sprint else NORMAL_FOV)
+	_framing_goal = Vector2(CROUCH_DROP if crouching else 0.0, fov)
+
+
+func _advance_framing(delta: float) -> void:
+	# Critically damped framing keeps its velocity through quick reversals.
+	# Aim direction is deliberately not filtered by this transition.
+	var offset := _framing - _framing_goal
+	var step := (_framing_velocity + FRAMING_RESPONSE * offset) * delta
+	var decay := exp(-FRAMING_RESPONSE * delta)
+	_framing = _framing_goal + (offset + step) * decay
+	_framing_velocity = (_framing_velocity - FRAMING_RESPONSE * step) * decay
+	camera.fov = _framing.y
+
+
 func _physics_process(delta: float) -> void:
 	if target == null:
 		return
@@ -85,8 +109,7 @@ func _physics_process(delta: float) -> void:
 	_follow = _follow.lerp(want, 1.0 - exp(-LAG * delta))
 	var want_aim := 1.0 if String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
-	var drop := 0.30 if target.get("net_crouching") == true else 0.0
-	_stance_drop = lerpf(_stance_drop, drop, 1.0 - exp(-14.0 * delta))
+	_advance_framing(delta)
 	_distance = lerpf(DISTANCE, AIM_DISTANCE, _aim_blend)
 	_shoulder = lerpf(SHOULDER, AIM_SHOULDER, _aim_blend)
 	_transport_up(Boot.surface_up(_follow))
@@ -114,7 +137,8 @@ func _default_heading(up: Vector3) -> Vector3:
 
 
 func _apply(delta: float = 0.0) -> void:
-	var pivot := _follow + _up * (HEIGHT - _stance_drop - AIM_PIVOT_DROP * _aim_blend)
+	var pivot_offset := _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend)
+	var pivot := _follow + pivot_offset
 	var heading := (Basis(_up, yaw) * _heading).normalized()
 	var right := heading.cross(_up).normalized()
 	var orbit := clampf(REST_ORBIT + (pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
@@ -126,7 +150,7 @@ func _apply(delta: float = 0.0) -> void:
 	var clearance := (desired - target.global_position).dot(_up) if target else (desired - _follow).dot(_up)
 	desired += _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
 	if target and delta > 0.0:
-		var anchor := target.global_position + _up * (HEIGHT - _stance_drop - AIM_PIVOT_DROP * _aim_blend)
+		var anchor := target.global_position + pivot_offset
 		_collision_query.transform = Transform3D(Basis.IDENTITY, anchor)
 		_collision_query.motion = desired - anchor
 		_collision_query.exclude = [target.get_rid()]

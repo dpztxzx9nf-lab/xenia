@@ -11,7 +11,19 @@ Any model or agent that edits this repo must keep it safe to make public.
 - Before every push, run `python3 scripts/check-public-safe.py`. If it fails, fix the files and do not push.
 - Do not change repository visibility. Do not make this repo public.
 - Do not force-push, and do not rewrite history.
-- Open a pull request only. Do not merge, publish, or deploy.
+- Open a pull request by default. Xenia may merge and publish an approved Windows game build, and may merge other PRs only when explicitly authorized. Workers open PRs only. Do not deploy unrelated services or change repository visibility as part of a Windows release.
+
+## Approved Windows releases
+
+Merging a GitHub PR does not update the public Windows download. After merging an approved change that belongs in the Windows game:
+
+1. Export the Windows build from the approved merged game commit.
+2. Before uploading, scan the build and ZIP contents for keys, passwords, tokens, nonpublic server addresses, and personal or player data. Stop and fix any findings before uploading.
+3. Upload the ZIP under a new, unique filename for this build. Never overwrite an older release ZIP to ship a new build.
+4. Point the Windows download button on the live download page, the README button, and the download link in SECURITY.md at the same new ZIP. Keep the invite link as [Download Xenia for Windows](https://dl.thinkcore.io/xenia/).
+5. Download through the regular live page button, with no query string. Compare the downloaded ZIP's SHA-256 to the scanned ZIP and confirm the live page, README, and SECURITY.md all point at that build before calling the release complete.
+
+Docs-only merges, including download-link updates, do not trigger another export or upload.
 
 
 ## Engine and where the game lives
@@ -57,9 +69,9 @@ Skip gun game and free-for-all until that fight is fun.
 - Art: bold, clean shapes and flat saturated color, no outlines of any kind. Shape and feel before texture detail. Matte, not glossy.
 - Mockups before any major or easy-to-see visual change or new art asset; wait for the owner's pick.
 - Guns are held and animated the way they are used, including sprints. Show in-game screenshots before calling a hold done.
-- Ship fast, skip heavy tests (Dec 18). At most check that the project loads (headless import and quit-after), plus the quick leak scan before every push: no secrets, keys, server IPs, or personal info.
+- For ordinary development changes, keep tests lightweight (headless import and quit-after). The pre-push scan and Windows release verification above still apply.
 - If the owner is playing, an update may restart the game only after the in-game countdown "Restarting in 5, 4, 3, 2, 1" (the Godot build shows it when a `restart-warning` file appears next to `project.godot`).
-- Workers and agents open PRs only. Only Xenia publishes releases, as Kneczi. Never force-push. Never merge, publish, or deploy on your own.
+- Follow the approval boundaries and Windows release procedure above. Never force-push.
 - Keep replies to the owner short, lead with the result, one step at a time.
 
 ## Do not redo

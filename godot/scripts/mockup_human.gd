@@ -37,7 +37,9 @@ var _hip_scale := 1.0
 var _clip := ""
 var _swing_left := 0.0
 var _hit_left := 0.0
+const PLAYER_LAND_TIME := 0.25
 var _land_left := 0.0
+var _land_depth := 0.0
 var _air_time := 0.0
 var _off_floor := 0.0
 var _flash_left := 0.0
@@ -56,6 +58,17 @@ const BLEND_TIME := 0.16
 const SETTLE_TIME := 0.24
 var _blend_time := BLEND_TIME
 const GAIT_SPEED := {"Walk_Loop": 2.5, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 1.15}
+# Normalized left/right contact phases sampled from the existing leg clips.
+# When traversed backwards, the forward clip's toe-off becomes touchdown.
+const STEP_CONTACTS := {
+	"Walk_Loop": [Vector2(0.98, 0.48), Vector2(0.26, 0.76)],
+	"Sprint_Loop": [Vector2(0.01, 0.51), Vector2(0.18, 0.69)],
+	"Crouch_Fwd_Loop": [Vector2(0.98, 0.49), Vector2(0.36, 0.81)],
+}
+signal foot_contact(left: bool)
+var _step_sample_clip := ""
+var _step_sample_phase := 0.0
+var _step_cooldown := 0.0
 const GAIT_START := 0.35
 const GAIT_STOP := 0.16
 # 0 = ready hold, 1 = sprint carry. Eased so the gun lowers into the carry instead of popping.
@@ -192,6 +205,12 @@ func is_reacting() -> bool:
 	return _hit_left > 0.0
 
 
+func clear_landing() -> void:
+	_off_floor = 0.0
+	_air_time = 0.0
+	_land_left = 0.0
+
+
 func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouching: bool = false, holding: bool = false) -> void:
 	_holding = holding or _weapon != ""
 	_sprinting = sprinting
@@ -199,20 +218,22 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 	_player_pace = speed
 	_swing_left = maxf(_swing_left - delta, 0.0)
 	_hit_left = maxf(_hit_left - delta, 0.0)
-	if on_floor:
-		_off_floor = 0.0
-	else:
-		_off_floor += delta
-	# Sphere contact can flicker for a frame. Keep the grounded clip through that.
-	var grounded := on_floor or _off_floor < 0.14
+	_land_left = maxf(_land_left - delta, 0.0)
+	var off_floor_before := _off_floor
+	_off_floor = 0.0 if on_floor else _off_floor + delta
+	# Keep the grounded pose across brief gaps in contact on the sphere.
+	var grounded := on_floor or _off_floor < (0.09 if _player_stance else 0.14)
 	if grounded:
-		if _air_time > 0.12:
+		if _player_stance and on_floor and off_floor_before >= 0.14:
+			_land_left = PLAYER_LAND_TIME
+			var weight := smoothstep(0.14, 0.85, off_floor_before)
+			_land_depth = lerpf(0.04, 0.12, weight) * (0.62 if crouching else 1.0)
+		elif not _player_stance and _air_time > 0.12:
 			_land_left = 0.28
 		_air_time = 0.0
 	else:
 		_air_time += delta
 		_land_left = 0.0
-	_land_left = maxf(_land_left - delta, 0.0)
 	if _hit_left > 0.0:
 		return
 	if _swing_left > 0.0:
@@ -225,7 +246,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 	var moving := speed > threshold
 	if not grounded:
 		want = "Jump_Loop"
-	elif _land_left > 0.0:
+	elif not _player_stance and _land_left > 0.0:
 		want = "Jump_Land"
 		loop = false
 	elif crouching and grounded:
@@ -773,6 +794,8 @@ func _process(delta: float) -> void:
 			var bone := _dst.find_bone(name)
 			if bone >= 0:
 				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
+	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
+		_apply_landing_compression()
 	if _using_range_mesh:
 		_fit_range_neck()
 	if is_pistol() and _rifle and _rifle.visible:
@@ -787,6 +810,7 @@ func _process(delta: float) -> void:
 	else:
 		_hold_rifle()
 	_apply_sprint_lean()
+	_sample_foot_contacts(delta)
 	_update_gait(delta)
 	_plant_stopping_foot(delta)
 	if _flash_left <= 0.0:
@@ -829,7 +853,9 @@ func _play_clip(clip: String, loop: bool = true) -> void:
 		loop = true
 	if clip != _clip:
 		_begin_blend()
-		if _player_stance and GAIT_SPEED.has(_clip) and clip.ends_with("Idle_Loop"):
+		if _player_stance and _clip == "Jump_Loop" and _land_left > 0.0:
+			_blend_time = 0.095
+		elif _player_stance and GAIT_SPEED.has(_clip) and clip.ends_with("Idle_Loop"):
 			_blend_time = SETTLE_TIME
 	var phase := -1.0
 	if _player_stance and GAIT_SPEED.has(_clip) and GAIT_SPEED.has(clip):
@@ -876,6 +902,71 @@ func _update_gait(delta: float) -> void:
 	else:
 		_gait_rate = 0.0
 		_anim.speed_scale = 1.25 if (_tactical and _sprinting) else 1.0
+
+
+func _sample_foot_contacts(delta: float) -> void:
+	# Only the local player subscribes. Other actors do not emit local boot sounds.
+	if not foot_contact.has_connections():
+		return
+	_step_cooldown = maxf(0.0, _step_cooldown - delta)
+	if _anim == null or not STEP_CONTACTS.has(_clip) or not _player_grounded or _player_pace < 0.55:
+		_step_sample_clip = ""
+		return
+	var phase := _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01)
+	var last := _step_sample_phase
+	_step_sample_phase = phase
+	if _step_sample_clip != _clip:
+		_step_sample_clip = _clip
+		return # A change of clip is not a foot contact.
+	var signed_step := wrapf(phase - last, -0.5, 0.5)
+	var advance := absf(signed_step)
+	if advance < 0.0001 or advance > 0.22 or _step_cooldown > 0.0:
+		return
+	if _land_left > PLAYER_LAND_TIME - 0.11:
+		return # The jump has already made its own impact sound.
+	var direction := signf(signed_step)
+	var contacts: Vector2 = STEP_CONTACTS[_clip][1 if direction < 0.0 else 0]
+	for i in 2:
+		var distance := fposmod((contacts[i] - last) * direction, 1.0)
+		if distance <= advance:
+			_step_cooldown = 0.12
+			foot_contact.emit(i == 0)
+			return
+
+
+func _apply_landing_compression() -> void:
+	if _dst == null:
+		return
+	var age := PLAYER_LAND_TIME - _land_left
+	var depth := _land_depth * smoothstep(0.0, 0.065, age) * (1.0 - smoothstep(0.065, PLAYER_LAND_TIME, age))
+	if depth < 0.001:
+		return
+	var pelvis := _dst.find_bone("pelvis")
+	var l_ankle := _dst.find_bone("foot_l")
+	var r_ankle := _dst.find_bone("foot_r")
+	if mini(pelvis, mini(l_ankle, r_ankle)) < 0:
+		return
+	var parent := _dst.get_bone_parent(pelvis)
+	if parent < 0:
+		return
+	var left := _dst.get_bone_global_pose(l_ankle)
+	var right := _dst.get_bone_global_pose(r_ankle)
+	var up := global_basis.y.normalized()
+	var down := _dst.global_basis.inverse() * (-up * depth)
+	var local_down := _dst.get_bone_global_pose(parent).basis.inverse() * down
+	_dst.set_bone_pose_position(pelvis, _dst.get_bone_pose_position(pelvis) + local_down)
+	# Bend into impact over the live gait so contact doesn't stop a running stride.
+	_land_leg("l", l_ankle, left)
+	_land_leg("r", r_ankle, right)
+
+
+func _land_leg(side: String, ankle: int, pose: Transform3D) -> void:
+	var knee := _dst.find_bone("calf_" + side)
+	var foot := _dst.global_transform * pose.origin
+	var pole := _dst.global_transform * _dst.get_bone_global_pose(knee).origin - global_basis.z * 0.14
+	_reach_limb(_dst.find_bone("thigh_" + side), knee, ankle, foot, pole)
+	var current := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+	_rotate_bone_global(ankle, pose.basis.get_rotation_quaternion() * current.inverse())
 
 
 func _plant_stopping_foot(delta: float) -> void:

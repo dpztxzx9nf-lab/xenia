@@ -28,7 +28,10 @@ const PLANET_RADIUS := 18000.0
 const PLANET_CENTER := Vector3.ZERO
 
 var map_open := false
+var camera_first_person := false
+var camera_left_shoulder := false
 var range_mode := "standard"
+var local_zombie_menu_pending := false
 var player_female := false
 var player_shirt := SHIRT
 var player_pants := PANTS
@@ -39,6 +42,8 @@ var _restart_armed := false
 var _restart_left := 0.0
 var _restart_n := 5
 var _restart_label: Label
+var _camera_view_notice: Label
+var _camera_view_notice_tween: Tween
 
 
 func _ready() -> void:
@@ -56,6 +61,43 @@ func _ready() -> void:
 	_restart_label.add_theme_constant_override("shadow_offset_x", 3)
 	_restart_label.add_theme_constant_override("shadow_offset_y", 3)
 	layer.add_child(_restart_label)
+	_camera_view_notice = Label.new()
+	_camera_view_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_camera_view_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_camera_view_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_camera_view_notice.offset_left = -310.0
+	_camera_view_notice.offset_right = 310.0
+	_camera_view_notice.offset_top = -88.0
+	_camera_view_notice.offset_bottom = -44.0
+	_camera_view_notice.add_theme_font_size_override("font_size", 23)
+	_camera_view_notice.add_theme_color_override("font_shadow_color", Color("2A1416"))
+	_camera_view_notice.add_theme_constant_override("shadow_offset_y", 2)
+	_camera_view_notice.hide()
+	layer.add_child(_camera_view_notice)
+
+
+func toggle_camera_perspective(announce := true) -> void:
+	camera_first_person = not camera_first_person
+	if announce:
+		_show_camera_notice("First person selected" if camera_first_person else "Third person selected")
+
+
+func toggle_camera_shoulder(announce := true) -> void:
+	camera_left_shoulder = not camera_left_shoulder
+	if announce:
+		_show_camera_notice("Left shoulder selected" if camera_left_shoulder else "Right shoulder selected")
+
+
+func _show_camera_notice(message: String) -> void:
+	_camera_view_notice.text = message
+	if _camera_view_notice_tween:
+		_camera_view_notice_tween.kill()
+	_camera_view_notice.modulate.a = 1.0
+	_camera_view_notice.show()
+	_camera_view_notice_tween = create_tween()
+	_camera_view_notice_tween.tween_interval(1.5)
+	_camera_view_notice_tween.tween_property(_camera_view_notice, "modulate:a", 0.0, 0.25)
+	_camera_view_notice_tween.tween_callback(_camera_view_notice.hide)
 
 
 func _process(delta: float) -> void:

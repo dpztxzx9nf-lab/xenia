@@ -32,6 +32,10 @@ var _die_t := 0.0
 var _flinch_t := 0.0
 
 
+func _movement_up() -> Vector3:
+	return Vector3.UP if arena_id >= 0 else Boot.surface_up(global_position)
+
+
 func _ready() -> void:
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -53,7 +57,7 @@ func _ready() -> void:
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
-	up_direction = Boot.surface_up(global_position)
+	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
 	add_to_group("zombies")
 	_pick_wander()
@@ -75,7 +79,7 @@ func take_hit(amount: float) -> bool:
 
 func _flinch() -> void:
 	_flinch_t = 0.28
-	var up := Boot.surface_up(global_position)
+	var up := _movement_up()
 	var away := Vector3.ZERO
 	if player:
 		away = global_position - player.global_position
@@ -120,7 +124,7 @@ func _physics_process(delta: float) -> void:
 	if humanoid:
 		var lean := -0.42 * (_flinch_t / 0.28) if _flinch_t > 0.0 else 0.0
 		humanoid.rotation.x = lean
-	var up := Boot.surface_up(global_position)
+	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
 
@@ -154,13 +158,14 @@ func _physics_process(delta: float) -> void:
 	velocity = tangent + up * radial
 	move_and_slide()
 
-	up = Boot.surface_up(global_position)
+	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
 	if planar.length() > 0.15:
 		Boot.face_direction(self, up, planar)
 	else:
 		Boot.align_to_up(self, up)
-	humanoid.animate(delta, planar.length(), false, is_on_floor())
+	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
+	humanoid.animate(delta, pace, false, is_on_floor())
 	_try_hit_player()
 
 
@@ -193,7 +198,7 @@ func _update_mood() -> void:
 
 
 func _pick_wander() -> void:
-	var up := Boot.surface_up(global_position)
+	var up := _movement_up()
 	var raw := Vector3(randf() * 2.0 - 1.0, randf() * 2.0 - 1.0, randf() * 2.0 - 1.0)
 	_wander_dir = raw - up * raw.dot(up)
 	if _wander_dir.length() < 0.001:

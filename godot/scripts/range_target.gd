@@ -58,6 +58,7 @@ func _ready() -> void:
 
 	_voice = AudioStreamPlayer3D.new()
 	_voice.stream = ping
+	_voice.bus = "Effects"
 	_voice.unit_size = 9.0
 	_voice.max_distance = 52.0
 	_voice.volume_db = -6.0
@@ -81,10 +82,13 @@ func take_hit(_amount: float) -> bool:
 		_motion.kill()
 	if _flash and _flash.is_running():
 		_flash.kill()
-	_set_flash(1.0)
-	_flash = create_tween()
-	_flash.tween_interval(0.045)
-	_flash.tween_method(_set_flash, 1.0, 0.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if Settings.get_value("reduced_flashes"):
+		_set_flash(0.0)
+	else:
+		_set_flash(1.0)
+		_flash = create_tween()
+		_flash.tween_interval(0.045)
+		_flash.tween_method(_set_flash, 1.0, 0.0, 0.13).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_motion = create_tween()
 	_motion.tween_property(_plate, "rotation:x", -0.105, 0.035)
 	_motion.tween_property(_plate, "rotation:x", 0.035, 0.065)

@@ -1,5 +1,11 @@
 extends Node3D
 
+const HUD_PREFS = preload("res://scripts/hud_preferences.gd")
+var _hud_left: Control
+var _hud_right: Control
+var _map_hud: Control
+var _reticle_ink: Array[ColorRect] = []
+
 var player: CharacterBody3D
 var _health_fill: ColorRect
 var _health_label: Label
@@ -14,6 +20,9 @@ var _weapon_label: Label
 var _ammo_label: Label
 var _hit_marker: Control
 var _action_hint: Label
+var _world_chat: Control
+var _chat_hint: Label
+var _chat_previous_mouse := Input.MOUSE_MODE_CAPTURED
 
 # Online play
 var remotes: Dictionary = {}
@@ -64,6 +73,7 @@ func _ready() -> void:
 	_build_hud()
 	_build_minimap()
 	_setup_online()
+	_build_world_chat()
 
 
 func _initial_spawn() -> Vector3:
@@ -81,6 +91,8 @@ func _setup_online() -> void:
 	layer.layer = 5
 	add_child(layer)
 	_net_label = Label.new()
+	HUD_PREFS.contrast_label(_net_label)
+	_net_label.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_net_label.position = Vector2(24, 64)
 	_net_label.add_theme_font_size_override("font_size", 18)
 	_net_label.add_theme_color_override("font_color", Color.WHITE)
@@ -244,12 +256,17 @@ func _process(_delta: float) -> void:
 	if player == null:
 		return
 	_online_tick(_delta)
+	if _world_chat:
+		_world_chat.active = Account.signed_in and Net.is_online()
+		if not _world_chat.active and _world_chat.visible:
+			_world_chat.dismiss()
+		_chat_hint.visible = _world_chat.active and not Boot.map_open and not _world_chat.visible
 	var ratio: float = clamp(player.health / player.MAX_HEALTH, 0.0, 1.0)
 	_health_fill.size.x = 280.0 * ratio
-	_health_fill.color = Color("E11851") if player.hurt_flash > 0.0 else Color("F56B1A")
+	_health_fill.color = Color("E11851") if player.hurt_flash > 0.0 and not HUD_PREFS.reduced_flashes() else Color("F56B1A")
 	if _hurt_screen:
 		var fade: float = clamp(player.hurt_flash / 0.25, 0.0, 1.0)
-		_hurt_screen.color = Color(0.92, 0.12, 0.16, 0.42 * fade)
+		_hurt_screen.color = Color(0.92, 0.12, 0.16, (0.09 if HUD_PREFS.reduced_flashes() else 0.42) * fade)
 		_hurt_screen.visible = fade > 0.0
 	_health_label.text = "HEALTH  %d" % int(round(player.health))
 	var alive := get_tree().get_nodes_in_group("zombies").size()
@@ -257,7 +274,9 @@ func _process(_delta: float) -> void:
 	if _died_label:
 		_died_label.visible = player.dying
 	if _crosshair:
-		_crosshair.visible = not Boot.map_open
+		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked
+		# First-person sights replace the hip reticle; the separate hit HUD remains active.
+		_crosshair.modulate.a = 0.0 if player.camera_rig.is_first_person_sight_active() else 1.0
 	if _weapon_label:
 		var held := String(player.weapon)
 		if held == "ak":
@@ -349,7 +368,64 @@ func _spawn_zombies(p: CharacterBody3D) -> void:
 		z.player = p
 
 
+func _build_world_chat() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 9
+	add_child(layer)
+	_chat_hint = Label.new()
+	HUD_PREFS.contrast_label(_chat_hint)
+	_chat_hint.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	_chat_hint.text = "T  CHAT"
+	_chat_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_chat_hint.add_theme_font_size_override("font_size", 16)
+	_chat_hint.add_theme_color_override("font_shadow_color", Color.BLACK)
+	_chat_hint.add_theme_constant_override("shadow_offset_y", 2)
+	_chat_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_chat_hint.offset_left = -165
+	_chat_hint.offset_right = -48
+	_chat_hint.offset_top = -132
+	_chat_hint.offset_bottom = -104
+	_chat_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chat_hint.hide()
+	layer.add_child(_chat_hint)
+	_world_chat = preload("res://scripts/lobby_party.gd").new()
+	_world_chat.in_world = true
+	layer.add_child(_world_chat)
+	_world_chat.dismissed.connect(func(_was_chat: bool) -> void:
+		player.chat_controls_locked = false
+		Input.mouse_mode = _chat_previous_mouse
+	)
+
+
+func _input(event: InputEvent) -> void:
+	if Boot.map_open or (_world_chat and _world_chat.visible):
+		Controller.consume_gameplay_button(event)
+	var back := event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")
+	if _world_chat and _world_chat.visible:
+		if back:
+			_world_chat.dismiss()
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("pad_context"):
+		_set_map_open(not Boot.map_open)
+		get_viewport().set_input_as_handled()
+	elif Boot.map_open and back:
+		_set_map_open(false)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _world_chat and _world_chat.visible:
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_T:
+		if _world_chat and _world_chat.active and not Boot.map_open:
+			_chat_previous_mouse = Input.mouse_mode
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			player.chat_controls_locked = true
+			_world_chat.open_chat()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		_set_map_open(not Boot.map_open)
 		get_viewport().set_input_as_handled()
@@ -376,16 +452,19 @@ func _build_minimap() -> void:
 	var map := Control.new()
 	map.set_script(load("res://scripts/minimap.gd"))
 	map.play_root = self
-	map.position = Vector2(1356, 24)
-	layer.add_child(map)
+	_map_hud = HUD_PREFS.anchored_group(layer, Control.PRESET_TOP_RIGHT, Vector2(-24, 24))
+	_map_hud.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	map.position = Vector2(-220, 0)
+	_map_hud.add_child(map)
 	_corner_map = map
 	var hint := Label.new()
-	hint.text = "TAB  MAP"
+	hint.text = "%s  MAP" % Settings.pad_binding_label("pad_context", Settings.values).to_upper() if not Input.get_connected_joypads().is_empty() else "TAB  MAP"
 	_map_hint = hint
-	hint.position = Vector2(1356, 248)
+	hint.position = Vector2(-220, 224)
 	hint.add_theme_font_size_override("font_size", 14)
 	hint.add_theme_color_override("font_color", Color.WHITE)
-	layer.add_child(hint)
+	HUD_PREFS.contrast_label(hint)
+	_map_hud.add_child(hint)
 
 	_full_map = Control.new()
 	_full_map.set_script(load("res://scripts/full_map.gd"))
@@ -424,57 +503,64 @@ func _build_hud() -> void:
 	_crosshair.offset_top = -18
 	_crosshair.offset_right = 18
 	_crosshair.offset_bottom = 18
+	_crosshair.pivot_offset = Vector2(18, 18)
 	layer.add_child(_crosshair)
 	_crosshair_bar(Vector2(16, 0), Vector2(4, 12))
 	_crosshair_bar(Vector2(0, 16), Vector2(12, 4))
 	_crosshair_bar(Vector2(16, 24), Vector2(4, 12))
 	_crosshair_bar(Vector2(24, 16), Vector2(12, 4))
 
+	_hud_left = HUD_PREFS.anchored_group(layer, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
+	_hud_right = HUD_PREFS.anchored_group(layer, Control.PRESET_BOTTOM_RIGHT, Vector2(-36, -24))
 	_health_label = Label.new()
-	_health_label.position = Vector2(36, 760)
+	_health_label.position = Vector2(0, -116)
 	_health_label.add_theme_font_size_override("font_size", 20)
 	_health_label.add_theme_color_override("font_color", Color.WHITE)
-	layer.add_child(_health_label)
+	_hud_left.add_child(_health_label)
 
 	var bar_bg := ColorRect.new()
-	bar_bg.position = Vector2(36, 792)
+	bar_bg.position = Vector2(0, -84)
 	bar_bg.size = Vector2(280, 18)
 	bar_bg.color = Color(0.08, 0.05, 0.06, 0.85)
-	layer.add_child(bar_bg)
+	_hud_left.add_child(bar_bg)
 
 	_health_fill = ColorRect.new()
-	_health_fill.position = Vector2(36, 792)
+	_health_fill.position = Vector2(0, -84)
 	_health_fill.size = Vector2(280, 18)
 	_health_fill.color = Color("F56B1A")
-	layer.add_child(_health_fill)
+	_hud_left.add_child(_health_fill)
 
 	_count_label = Label.new()
-	_count_label.position = Vector2(36, 820)
+	_count_label.position = Vector2(0, -56)
 	_count_label.add_theme_font_size_override("font_size", 18)
 	_count_label.add_theme_color_override("font_color", Color.WHITE)
-	layer.add_child(_count_label)
+	_hud_left.add_child(_count_label)
 
 	_action_hint = Label.new()
 	_action_hint.text = "LEFT CLICK  -  SWING"
-	_action_hint.position = Vector2(1188, 820)
+	_action_hint.position = Vector2(-400, -56)
+	_action_hint.size.x = 400
+	_action_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_action_hint.add_theme_font_size_override("font_size", 16)
 	_action_hint.add_theme_color_override("font_color", Color.WHITE)
-	layer.add_child(_action_hint)
+	_hud_right.add_child(_action_hint)
 
 	_weapon_label = Label.new()
 	_weapon_label.text = "UNARMED"
-	_weapon_label.position = Vector2(36, 848)
+	_weapon_label.position = Vector2(0, -28)
 	_weapon_label.add_theme_font_size_override("font_size", 16)
 	_weapon_label.add_theme_color_override("font_color", Color.WHITE)
-	layer.add_child(_weapon_label)
+	_hud_left.add_child(_weapon_label)
 
 	_ammo_label = Label.new()
 	_ammo_label.text = ""
-	_ammo_label.position = Vector2(1288, 848)
+	_ammo_label.position = Vector2(-280, -28)
+	_ammo_label.size.x = 280
+	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_ammo_label.add_theme_font_size_override("font_size", 22)
 	_ammo_label.add_theme_color_override("font_color", Color.WHITE)
 	_ammo_label.visible = false
-	layer.add_child(_ammo_label)
+	_hud_right.add_child(_ammo_label)
 
 	_hit_marker = Control.new()
 	_hit_marker.set_anchors_preset(Control.PRESET_CENTER)
@@ -489,6 +575,20 @@ func _build_hud() -> void:
 	_hit_mark_bar(Vector2(20, 4), Vector2(8, 3), -0.7)
 	_hit_mark_bar(Vector2(4, 25), Vector2(8, 3), -0.7)
 	_hit_mark_bar(Vector2(20, 25), Vector2(8, 3), 0.7)
+	Settings.changed.connect(_apply_hud_settings)
+	_apply_hud_settings()
+
+
+func _apply_hud_settings() -> void:
+	var size_factor := HUD_PREFS.hud_scale()
+	for group: Control in [_hud_left, _hud_right, _map_hud, _net_label, _chat_hint]:
+		if is_instance_valid(group):
+			group.scale = Vector2.ONE * size_factor
+	_crosshair.scale = Vector2.ONE * HUD_PREFS.reticle_scale()
+	for bar in _reticle_ink:
+		bar.color = HUD_PREFS.reticle_color()
+	for label: Label in [_health_label, _count_label, _action_hint, _weapon_label, _ammo_label, _died_label, _net_label, _chat_hint, _map_hint]:
+		HUD_PREFS.contrast_label(label)
 
 
 func _hit_mark_bar(pos: Vector2, size: Vector2, angle: float) -> void:
@@ -515,6 +615,7 @@ func _crosshair_bar(pos: Vector2, size: Vector2) -> void:
 	bar.color = Color.WHITE
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.add_child(bar)
+	_reticle_ink.append(bar)
 
 
 # Automated check used by the builders: moves, picks a gun and fires, then saves screenshots.

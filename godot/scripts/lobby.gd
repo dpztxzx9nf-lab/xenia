@@ -5,6 +5,8 @@ var _notice_box: PanelContainer
 var _world: Node3D
 var _body: Node3D
 var _customize_box: PanelContainer
+var _loadout := preload("res://scripts/loadout_preview.gd").new()
+var _loadout_button: Button
 var _body_btns: Array[Button] = []
 var _shirt_btns: Array[Button] = []
 var _pants_btns: Array[Button] = []
@@ -60,6 +62,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_close_private()
 		elif _online_box and _online_box.visible:
 			_close_online()
+		elif _loadout.visible:
+			_loadout.hide()
 		elif _customize_box and _customize_box.visible:
 			_close_customize()
 		elif _notice_box.visible:
@@ -178,6 +182,8 @@ func _build_ui() -> void:
 	var back := _menu_button("BACK", Vector2(160, 46), 16, false, _hide_notice)
 	notice_col.add_child(back)
 	_build_customize(root)
+	root.add_child(_loadout)
+	_loadout.visibility_changed.connect(_restore_loadout_focus)
 	for arg in OS.get_cmdline_user_args():
 		if arg == "customize-open":
 			_open_customize()
@@ -325,6 +331,9 @@ func _build_customize(root: Control) -> void:
 		pants.add_child(pants_btn)
 		_pants_btns.append(pants_btn)
 
+	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
+	col.add_child(_loadout_button)
+
 	var done := _menu_button("DONE", Vector2(160, 46), 16, true, _close_customize)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(done)
@@ -398,6 +407,12 @@ func _open_customize() -> void:
 
 func _close_customize() -> void:
 	_customize_box.visible = false
+	_loadout.hide()
+
+
+func _restore_loadout_focus() -> void:
+	if not _loadout.visible and _customize_box.visible:
+		_loadout_button.grab_focus()
 
 
 func _pick_body(female: bool) -> void:

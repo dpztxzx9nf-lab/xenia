@@ -53,6 +53,11 @@ var _blend_pos := Vector3.ZERO
 var _shown_rot: Dictionary = {}
 var _shown_pos := Vector3.ZERO
 const BLEND_TIME := 0.16
+const SETTLE_TIME := 0.24
+var _blend_time := BLEND_TIME
+const GAIT_SPEED := {"Walk_Loop": 2.5, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 1.15}
+const GAIT_START := 0.35
+const GAIT_STOP := 0.16
 # 0 = ready hold, 1 = sprint carry. Eased so the gun lowers into the carry instead of popping.
 var _carry := 0.0
 var _carry_want := 0.0
@@ -190,6 +195,8 @@ func is_reacting() -> bool:
 func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouching: bool = false, holding: bool = false) -> void:
 	_holding = holding or _weapon != ""
 	_sprinting = sprinting
+	_player_grounded = on_floor
+	_player_pace = speed
 	_swing_left = maxf(_swing_left - delta, 0.0)
 	_hit_left = maxf(_hit_left - delta, 0.0)
 	if on_floor:
@@ -212,16 +219,20 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 		return
 	var want := "Idle_Loop"
 	var loop := true
+	var threshold := 0.2 if crouching else 0.25
+	if _player_stance:
+		threshold = GAIT_STOP if GAIT_SPEED.has(_clip) else GAIT_START
+	var moving := speed > threshold
 	if not grounded:
 		want = "Jump_Loop"
 	elif _land_left > 0.0:
 		want = "Jump_Land"
 		loop = false
 	elif crouching and grounded:
-		want = "Crouch_Fwd_Loop" if speed > 0.2 else "Crouch_Idle_Loop"
-	elif speed > 0.25 and sprinting:
+		want = "Crouch_Fwd_Loop" if moving else "Crouch_Idle_Loop"
+	elif moving and sprinting:
 		want = "Sprint_Loop"
-	elif speed > 0.25:
+	elif moving:
 		want = "Walk_Loop"
 	elif _holding:
 		want = _first_clip(["Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Sword_Idle"])
@@ -531,14 +542,18 @@ func _reach_arm(upper_name: String, lower_name: String, hand_name: String, targe
 	var upper := _dst.find_bone(upper_name)
 	var lower := _dst.find_bone(lower_name)
 	var hand := _dst.find_bone(hand_name)
-	if upper < 0 or lower < 0 or hand < 0:
+	_reach_limb(upper, lower, hand, target_world, pole_world)
+
+
+func _reach_limb(upper: int, lower: int, end: int, target_world: Vector3, pole_world: Vector3) -> void:
+	if upper < 0 or lower < 0 or end < 0:
 		return
 	var inv := _dst.global_transform.affine_inverse()
 	var target := inv * target_world
 	var pole := inv * pole_world
 	var a := _dst.get_bone_global_pose(upper).origin
 	var b := _dst.get_bone_global_pose(lower).origin
-	var c := _dst.get_bone_global_pose(hand).origin
+	var c := _dst.get_bone_global_pose(end).origin
 	var lab := a.distance_to(b)
 	var lcb := b.distance_to(c)
 	if lab < 0.001 or lcb < 0.001:
@@ -560,7 +575,7 @@ func _reach_arm(upper_name: String, lower_name: String, hand_name: String, targe
 	var elbow := a + dir * (cos_a * lab) + pole_dir * (sin_a * lab)
 	_aim_bone(upper, b - a, elbow - a)
 	b = _dst.get_bone_global_pose(lower).origin
-	c = _dst.get_bone_global_pose(hand).origin
+	c = _dst.get_bone_global_pose(end).origin
 	_aim_bone(lower, c - b, target - b)
 
 
@@ -631,6 +646,7 @@ func _begin_blend() -> void:
 	_blend_rot = _shown_rot.duplicate()
 	_blend_pos = _shown_pos
 	_blend = 0.0
+	_blend_time = BLEND_TIME
 
 
 func _first_clip(names: Array) -> String:
@@ -681,21 +697,40 @@ var _player_crouch := false
 var _player_crouch_blend := 0.0
 var _step_yaw := 0.0
 var _step_yaw_blend := 0.0
+var _step_backwards := false
+var _player_pace := 0.0
+var _player_grounded := false
+var _gait_rate := 0.0
+var _contact_side := ""
+var _contact_ankle := Vector3.ZERO
+var _contact_age := 0.0
 
 
-func set_player_stance(crouching: bool, stride: Vector3) -> void:
+func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> void:
 	_player_stance = true
 	_player_crouch = crouching
-	_step_yaw = 0.0
+	if not steer_stride:
+		_step_yaw = 0.0
+		_step_backwards = false
+		return
 	var up := global_basis.y.normalized()
 	var facing := (-global_basis.z).slide(up).normalized()
 	var travel := stride.slide(up)
 	if travel.length_squared() > 0.04:
 		travel = travel.normalized()
-		# Angle the lower-body stride without steering the torso away from aim.
-		if facing.dot(travel) < -0.20:
+		var forward_dot := facing.dot(travel)
+		var turn := facing.signed_angle_to(travel, up)
+		# Prefer the same stride axis near sideways. Reversing should play the
+		# gait backwards, not twist the knees from one side to the other.
+		_step_backwards = forward_dot < 0.0
+		if absf(forward_dot) < 0.20 and absf(_step_yaw_blend) > 0.22:
+			_step_backwards = absf(angle_difference(_step_yaw_blend, turn)) > PI * 0.5
+		if _step_backwards:
 			travel = -travel
 		_step_yaw = clampf(facing.signed_angle_to(travel, up), deg_to_rad(-55.0), deg_to_rad(55.0))
+	elif _player_pace < GAIT_STOP or _sprinting:
+		_step_yaw = 0.0
+		_step_backwards = false
 
 
 func supports_aim_pose() -> bool:
@@ -719,7 +754,7 @@ func set_weapon_pose(reload_phase: float, pitch: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_blend = minf(_blend + delta / BLEND_TIME, 1.0)
+	_blend = minf(_blend + delta / _blend_time, 1.0)
 	var sprint_carry := _holding and _sprinting and _hit_left <= 0.0 and not _raise_gun and _reload_phase < 0.0
 	_carry_want = 1.0 if (sprint_carry and not _tactical) else 0.0
 	_tac_want = 1.0 if (sprint_carry and _tactical) else 0.0
@@ -752,6 +787,8 @@ func _process(delta: float) -> void:
 	else:
 		_hold_rifle()
 	_apply_sprint_lean()
+	_update_gait(delta)
+	_plant_stopping_foot(delta)
 	if _flash_left <= 0.0:
 		return
 	_flash_left = maxf(_flash_left - delta, 0.0)
@@ -792,11 +829,20 @@ func _play_clip(clip: String, loop: bool = true) -> void:
 		loop = true
 	if clip != _clip:
 		_begin_blend()
+		if _player_stance and GAIT_SPEED.has(_clip) and clip.ends_with("Idle_Loop"):
+			_blend_time = SETTLE_TIME
+	var phase := -1.0
+	if _player_stance and GAIT_SPEED.has(_clip) and GAIT_SPEED.has(clip):
+		phase = _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01)
 	_clip = clip
 	var animation := _anim.get_animation(clip)
 	if animation:
 		animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	if _player_stance and not GAIT_SPEED.has(clip):
+		_anim.speed_scale = 1.0
 	_anim.play(clip)
+	if phase >= 0.0 and animation:
+		_anim.seek(phase * animation.length, true)
 
 
 func _rotate_bone_global(bone: int, q: Quaternion) -> void:
@@ -815,14 +861,64 @@ func _apply_sprint_lean() -> void:
 	# Pistols: no whole-body lean; tactical sprint runs upright like the COD references.
 	var want := (0.10 if _weapon in ["hti", "m99"] else 0.30) if (_tactical and _sprinting and not is_pistol()) else 0.0
 	rotation.x = lerpf(rotation.x, want, 0.15)
-	if _anim:
+
+
+func _update_gait(delta: float) -> void:
+	if _anim == null:
+		return
+	if _player_stance and GAIT_SPEED.has(_clip):
+		var native_speed: float = GAIT_SPEED[_clip]
+		var want := clampf(_player_pace / native_speed, 0.0, 1.65)
+		if _step_backwards and not _sprinting:
+			want = -want
+		_gait_rate = move_toward(_gait_rate, want, delta * 17.0)
+		_anim.speed_scale = _gait_rate
+	else:
+		_gait_rate = 0.0
 		_anim.speed_scale = 1.25 if (_tactical and _sprinting) else 1.0
+
+
+func _plant_stopping_foot(delta: float) -> void:
+	if not _player_stance or _dst == null:
+		return
+	if not _player_grounded or _hit_left > 0.0 or _swing_left > 0.0 or _land_left > 0.0:
+		_contact_side = ""
+		return
+	var up := global_basis.y.normalized()
+	if GAIT_SPEED.has(_clip) and _player_pace > GAIT_START:
+		var left := _bone_pos("foot_l")
+		var right := _bone_pos("foot_r")
+		_contact_side = "l" if (left - right).dot(up) < 0.0 else "r"
+		_contact_ankle = left if _contact_side == "l" else right
+		_contact_age = 0.0
+		return
+	if _contact_side.is_empty() or GAIT_SPEED.has(_clip):
+		return
+	_contact_age += delta
+	var foot := _bone_pos("foot_" + _contact_side)
+	var shift := (_contact_ankle - foot).slide(up)
+	if _contact_age >= 0.24 or _player_pace > GAIT_START:
+		_contact_side = ""
+		return
+	# Briefly keep the last support ankle in place as the idle pose blends.
+	# Bound the correction so the leg can never reach across a large step.
+	var weight := (1.0 - smoothstep(0.08, 0.32, shift.length())) * (1.0 - smoothstep(0.04, 0.24, _contact_age))
+	if weight <= 0.001 or shift.length_squared() < 0.000001:
+		return
+	var ankle := _dst.find_bone("foot_" + _contact_side)
+	var ankle_rotation := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+	var knee := _dst.find_bone("calf_" + _contact_side)
+	_reach_limb(_dst.find_bone("thigh_" + _contact_side), knee, ankle,
+		foot + shift.limit_length(0.10) * weight, _dst.global_transform * _dst.get_bone_global_pose(knee).origin)
+	var corrected := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+	_rotate_bone_global(ankle, ankle_rotation * corrected.inverse())
 
 
 func _apply_pose(_delta: float = 0.0) -> void:
 	if _src == null or _dst == null:
 		return
 	var overlay := _overlay_hold()
+	var blend_weight := smoothstep(0.0, 1.0, _blend) if _blend_time == SETTLE_TIME else _blend
 	for pair in _pairs:
 		var s: int = pair[0]
 		var d: int = pair[1]
@@ -848,7 +944,7 @@ func _apply_pose(_delta: float = 0.0) -> void:
 			local_basis = _dst.get_bone_global_pose(parent).basis.inverse() * want_global
 		var want_rot := local_basis.get_rotation_quaternion()
 		if _blend < 1.0 and _blend_rot.has(d):
-			want_rot = (_blend_rot[d] as Quaternion).slerp(want_rot, _blend)
+			want_rot = (_blend_rot[d] as Quaternion).slerp(want_rot, blend_weight)
 		_dst.set_bone_pose_rotation(d, want_rot)
 		_shown_rot[d] = want_rot
 		if bone_name == "pelvis":
@@ -857,7 +953,7 @@ func _apply_pose(_delta: float = 0.0) -> void:
 			if parent >= 0:
 				local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
 			if _blend < 1.0:
-				local_origin = _blend_pos.lerp(local_origin, _blend)
+				local_origin = _blend_pos.lerp(local_origin, blend_weight)
 			_dst.set_bone_pose_position(d, local_origin)
 			_shown_pos = local_origin
 

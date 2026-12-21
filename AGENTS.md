@@ -11,13 +11,13 @@ Any model or agent that edits this repo must keep it safe to make public.
 - Before every push, run `python3 scripts/check-public-safe.py`. If it fails, fix the files and do not push.
 - Do not change repository visibility. Do not make this repo public.
 - Do not force-push, and do not rewrite history.
-- Open a pull request by default. Xenia may merge and publish an approved Windows game build, and may merge other PRs only when explicitly authorized. Workers open PRs only. Do not deploy unrelated services or change repository visibility as part of a Windows release.
+- Open a pull request before merging. Xenia may merge game PRs and update the public Windows download. Workers open PRs only. Do not deploy unrelated services or change repository visibility as part of a Windows release.
 
-## Approved Windows releases
+## Windows releases
 
-Merging a GitHub PR does not update the public Windows download. After merging an approved change that belongs in the Windows game:
+Merging a GitHub PR does not update the public Windows download. After merging a change that belongs in the Windows game:
 
-1. Export the Windows build from the approved merged game commit.
+1. Export the Windows build from the merged game commit.
 2. Before uploading, scan the build and ZIP contents for keys, passwords, tokens, nonpublic server addresses, and personal or player data. Stop and fix any findings before uploading.
 3. Upload the ZIP under a new, unique filename for this build. Never overwrite an older release ZIP to ship a new build.
 4. Point the Windows download button on the live download page, the README button, and the download link in SECURITY.md at the same new ZIP. Keep the invite link as [Download Xenia for Windows](https://dl.thinkcore.io/xenia/).
@@ -71,7 +71,7 @@ Skip gun game and free-for-all until that fight is fun.
 - Guns are held and animated the way they are used, including sprints. Show in-game screenshots before calling a hold done.
 - For ordinary development changes, keep tests lightweight (headless import and quit-after). The pre-push scan and Windows release verification above still apply.
 - If the owner is playing, an update may restart the game only after the in-game countdown "Restarting in 5, 4, 3, 2, 1" (the Godot build shows it when a `restart-warning` file appears next to `project.godot`).
-- Follow the approval boundaries and Windows release procedure above. Never force-push.
+- Follow the Windows release procedure above. Never force-push.
 - Keep replies to the owner short, lead with the result, one step at a time.
 
 ## Do not redo

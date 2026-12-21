@@ -964,10 +964,7 @@ func _physics_process(delta: float) -> void:
 	net_raising = raising
 	net_pitch = pitch
 	if camera_rig:
-		var cam := camera_rig.get_node_or_null("Camera3D") as Camera3D
-		if cam:
-			var want_fov := 86.0 if (tactical and sprinting) else 80.0
-			cam.fov = lerpf(cam.fov, want_fov, 1.0 - exp(-6.0 * delta))
+		camera_rig.set_framing(crouching, aiming_pose, tactical and sprinting)
 
 
 func equip_weapon(kind: String) -> void:

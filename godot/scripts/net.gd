@@ -18,6 +18,8 @@ var relay_url := DEFAULT_RELAY
 var world := ""
 var connected := false
 var peers: Dictionary = {}  # peer id -> true
+var local_id := 0
+var private_intent := ""
 var slot := 0  # 0 for the first player in the world, 1 for the next, ...
 var status := ""
 
@@ -28,7 +30,9 @@ var _next_id := 1
 var _offline_play := false  # relay unreachable: play the globe solo
 
 # Builder checks only.
-var auto_action := ""  # play, lobby
+var auto_action := ""  # play, lobby, private_host, private_join, private_solo
+var auto_room := ""
+var auto_start := false
 var shot_dir := ""
 var drive := false
 var label := ""
@@ -43,6 +47,16 @@ func _ready() -> void:
 			auto_action = "play"
 		elif arg == "--online-lobby":
 			auto_action = "lobby"
+		elif arg.begins_with("--private-host="):
+			auto_action = "private_host"
+			auto_room = arg.trim_prefix("--private-host=").to_upper()
+		elif arg.begins_with("--private-join="):
+			auto_action = "private_join"
+			auto_room = arg.trim_prefix("--private-join=").to_upper()
+		elif arg == "--private-solo":
+			auto_action = "private_solo"
+		elif arg == "--private-start":
+			auto_start = true
 		elif arg.begins_with("--shot-dir="):
 			shot_dir = arg.trim_prefix("--shot-dir=")
 		elif arg.begins_with("--label="):
@@ -72,8 +86,21 @@ func enter_shared() -> void:
 	world = SHARED_WORLD
 	status = "Joining the online world..."
 	status_changed.emit()
+	_connect_world(SHARED_WORLD, "shared")
+
+
+func enter_private(code: String, host: bool) -> void:
+	leave()
+	private_intent = "host" if host else "join"
+	world = code
+	status = "Connecting to private match..."
+	status_changed.emit()
+	_connect_world(code, "private")
+
+
+func _connect_world(code: String, role: String) -> void:
 	var sep := "&" if relay_url.contains("?") else "?"
-	var err := _ws.connect_to_url(relay_url + sep + "role=shared&code=" + SHARED_WORLD)
+	var err := _ws.connect_to_url(relay_url + sep + "role=" + role + "&code=" + code)
 	if err != OK:
 		_finish_offline()
 		return
@@ -89,6 +116,8 @@ func leave() -> void:
 	_entering = false
 	peers.clear()
 	world = ""
+	local_id = 0
+	private_intent = ""
 	slot = 0
 
 
@@ -105,7 +134,7 @@ func send_to(peer: int, data: Dictionary) -> void:
 func _finish_offline() -> void:
 	connected = false
 	_entering = false
-	status = "Online server not reachable. Playing solo."
+	status = "Relay unavailable. You can retry or play solo." if private_intent != "" else "Online server not reachable. Playing solo."
 	status_changed.emit()
 	entered.emit(false)
 
@@ -116,7 +145,8 @@ func _process(delta: float) -> void:
 	if _entering:
 		_enter_wait += delta
 		if _enter_wait > CONNECT_TIMEOUT:
-			leave()
+			_ws.close()
+			_ws = WebSocketPeer.new()
 			_finish_offline()
 			return
 	if state == WebSocketPeer.STATE_OPEN:
@@ -147,6 +177,7 @@ func _handle(data: Dictionary) -> void:
 			if typeof(list) == TYPE_ARRAY:
 				for id in list:
 					peers[int(id)] = true
+			local_id = int(data.get("id", 0))
 			slot = peers.size()
 			status = "Online."
 			status_changed.emit()
@@ -158,8 +189,11 @@ func _handle(data: Dictionary) -> void:
 			peers.erase(int(data.get("id", 0)))
 			peer_left.emit()
 		"error":
+			var was_private := private_intent != ""
 			leave()
-			status = String(data.get("msg", "Online play failed.")) + " Playing solo."
+			status = String(data.get("msg", "Online play failed."))
+			if not was_private:
+				status += " Playing solo."
 			status_changed.emit()
 			entered.emit(false)
 		"msg":

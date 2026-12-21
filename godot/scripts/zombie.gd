@@ -14,6 +14,13 @@ const HIT_DAMAGE := 12.0
 const HIT_COOLDOWN := 1.05
 
 var player: Node3D
+var arena_speed := 0.0
+var arena_id := -1
+var replica := false
+var arena_attack: Callable
+var target_position := Vector3.ZERO
+var target_yaw := 0.0
+var target_speed := 0.0
 var humanoid: Node3D
 var health := MAX_HEALTH
 var dead := false
@@ -50,6 +57,9 @@ func _ready() -> void:
 	Boot.align_to_up(self, up_direction)
 	add_to_group("zombies")
 	_pick_wander()
+	if arena_id >= 0:
+		collision_layer = 2 if not replica else 0
+		collision_mask = 1 if not replica else 0
 
 
 func take_hit(amount: float) -> bool:
@@ -100,6 +110,11 @@ func _physics_process(delta: float) -> void:
 		if _die_t <= 0.0:
 			queue_free()
 		return
+	if replica:
+		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
+		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
+		humanoid.animate(delta, target_speed, false, true)
+		return
 	_hit_cd = max(_hit_cd - delta, 0.0)
 	_flinch_t = max(_flinch_t - delta, 0.0)
 	if humanoid:
@@ -126,7 +141,7 @@ func _physics_process(delta: float) -> void:
 	if _chasing and player:
 		wish = player.global_position - global_position
 		wish = wish - up * wish.dot(up)
-		speed = CHASE_SPEED
+		speed = arena_speed if arena_speed > 0.0 else CHASE_SPEED
 	else:
 		wish = _wander_dir - up * _wander_dir.dot(up)
 	if wish.length() > 0.001:
@@ -152,18 +167,23 @@ func _physics_process(delta: float) -> void:
 func _try_hit_player() -> void:
 	if player == null or _hit_cd > 0.0 or dead:
 		return
-	if player.get("health") != null and float(player.health) <= 0.0:
+	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
 	if global_position.distance_to(player.global_position) > HIT_RANGE:
 		return
 	_hit_cd = HIT_COOLDOWN
-	if player.has_method("take_damage"):
+	if arena_attack.is_valid():
+		arena_attack.call(player, HIT_DAMAGE)
+	elif player.has_method("take_damage"):
 		player.take_damage(HIT_DAMAGE)
 
 
 func _update_mood() -> void:
 	if player == null:
 		_chasing = false
+		return
+	if arena_speed > 0.0:
+		_chasing = true
 		return
 	var dist := global_position.distance_to(player.global_position)
 	if _chasing:

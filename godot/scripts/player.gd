@@ -27,6 +27,9 @@ signal practice_round_fired
 var practice_range := false
 var practice_challenge := false
 var practice_shot: Callable
+var match_hit: Callable
+var manual_respawn := false
+var match_controls_locked := false
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -159,6 +162,13 @@ func combat_target_center(node: Node3D) -> Vector3:
 func resupply_practice_ammo() -> void:
 	if not practice_range:
 		return
+	_ammo.clear()
+	_reloading = false
+	_reload_left = 0.0
+	_ensure_ammo(weapon)
+
+
+func resupply_match_ammo() -> void:
 	_ammo.clear()
 	_reloading = false
 	_reload_left = 0.0
@@ -553,6 +563,8 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 func _hurt_combat_target(node: Node, amount: float) -> bool:
 	if node == null or not node.has_method("take_hit"):
 		return false
+	if match_hit.is_valid():
+		return bool(match_hit.call(node, amount))
 	var killed: bool = node.take_hit(amount)
 	if practice_range:
 		return true
@@ -781,10 +793,10 @@ func _physics_process(delta: float) -> void:
 	if dying:
 		_die_left -= delta
 		velocity = Vector3.ZERO
-		if _die_left <= 0.0:
+		if _die_left <= 0.0 and not manual_respawn:
 			respawn()
 		return
-	if Boot.map_open:
+	if Boot.map_open or match_controls_locked:
 		_stop_saw()
 		return
 	if Input.is_action_just_pressed("weapon_unarmed"):

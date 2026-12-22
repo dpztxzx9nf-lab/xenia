@@ -1,5 +1,5 @@
 Quaternius Superhero meshes. The playable player uses these bodies.
-The zombies have their own bodies, listed at the end of this file.
+The zombies have their own bodies, listed below.
 
 1. Quaternius Superhero Male
    Pack: Universal Base Characters, Standard (free)
@@ -10,6 +10,16 @@ The zombies have their own bodies, listed at the end of this file.
    License file: QUATERNIUS-BASE-CHARACTERS-LICENSE.txt
    Preview copy: quaternius_superhero_male.glb
    Mesh and skeleton are the pack model. Materials are replaced at runtime with flat matte shirt, pants, skin, boots, hair, and eyes.
+
+Zombies (zombies/*.scn and zombies/*.webp)
+   Bodies, faces, clothes, shoes, hair, eyes, and teeth: MakeHuman system assets
+   Source: http://www.makehumancommunity.org
+   Taken from the copies in the PyPI package anny 0.6.2 and the npm package ara3d-data 1.4.0
+   License: CC0 1.0 Universal
+   License file: MAKEHUMAN-CC0-LICENSE.txt
+   Reshaped, torn, wounded, and repainted for this game. The hard hat is original.
+   godot/tools/bake_zombies.gd turns the exported models into the .scn files.
+   They still move with the animation library listed above.
 
 2. Quaternius Superhero Female
    Pack: Universal Base Characters, Standard (free)
@@ -61,13 +71,3 @@ The zombies have their own bodies, listed at the end of this file.
    License file: QUATERNIUS-ANIMATION-LICENSE.txt
    Preview copy: ual/AnimationLibrary_Godot_Standard.gltf + .bin
    Poses are retargeted onto the Superhero skeletons. The library mannequin mesh stays hidden.
-
-Zombies (zombies/*.scn and zombies/*.webp)
-   Bodies, faces, clothes, shoes, hair, eyes, and teeth: MakeHuman system assets
-   Source: http://www.makehumancommunity.org
-   Taken from the copies in the PyPI package anny 0.6.2 and the npm package ara3d-data 1.4.0
-   License: CC0 1.0 Universal
-   License file: MAKEHUMAN-CC0-LICENSE.txt
-   Reshaped, torn, wounded, and repainted for this game. The hard hat is original.
-   godot/tools/bake_zombies.gd turns the exported models into the .scn files.
-   They still move with the animation library listed above.

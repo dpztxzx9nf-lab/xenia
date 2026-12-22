@@ -150,6 +150,8 @@ func _look() -> Dictionary:
 	if Boot.player_skin == "drift":
 		# Old clients can still show a navy/blue fallback without the Drift asset.
 		return {"skin": "drift", "tint": Boot.player_tint, "female": true, "shirt": "293B59", "pants": "475973"}
+	if Boot.player_skin == "pace":
+		return {"skin": "pace", "female": true, "shirt": "F1F2F0", "pants": "2A303C"}
 	return {"female": Boot.player_female, "shirt": Boot.player_shirt.to_html(false), "pants": Boot.player_pants.to_html(false)}
 
 

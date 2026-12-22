@@ -64,7 +64,9 @@ func apply_look(look: Dictionary) -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
-	var skin_id := "drift" if look.get("skin", "") == "drift" else ""
+	var skin_id := String(look.get("skin", ""))
+	if skin_id not in ["drift", "pace"]:
+		skin_id = ""
 	humanoid.setup(bool(look.get("female", false)), false, skin_id, String(look.get("tint", "")))
 	Boot.player_shirt = old_shirt
 	Boot.player_pants = old_pants

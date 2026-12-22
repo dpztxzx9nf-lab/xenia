@@ -61,3 +61,8 @@ Zombie option 1 is the male body. Zombie option 2 is the female body. Both are r
    License file: QUATERNIUS-ANIMATION-LICENSE.txt
    Preview copy: ual/AnimationLibrary_Godot_Standard.gltf + .bin
    Poses are retargeted onto the Superhero skeletons. The library mannequin mesh stays hidden.
+
+5. Pace, the athlete skin
+   Files: range_character/pace.res, pace_ponytail.res, pace_albedo.png, pace_normal.png
+   Body, face and hands are reshaped from the Quaternius Superhero female above (CC0) and keep its skeleton and skin weights.
+   The tee, shorts, socks, shoes, watch, hair and all painted textures were made for this project. The marks on the clothes are plain bars, not a real brand.

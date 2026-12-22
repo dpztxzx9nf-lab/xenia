@@ -5,7 +5,7 @@ const ID := "drift"
 const BODY := "res://mockup_assets/range_character/drift.res"
 const BODY_SHADER := preload("res://shaders/drift_body.gdshader")
 const DETAIL := preload("res://scripts/range_character_look.gd")
-const GROUP := &"drift_visible_surface"
+const GROUP := &"skin_visible_surface"
 
 ## Jacket and trouser colors earned in zombie rounds. "" is the standard navy.
 const TINTS := {

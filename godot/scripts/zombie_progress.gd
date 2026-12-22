@@ -1,6 +1,6 @@
 extends RefCounted
 
-## Best round, total kills and unlocked jackets, kept on this PC.
+## Best round, total kills, unlocked jackets and the chosen skin, kept on this PC.
 
 const PATH := "user://zombie_progress.cfg"
 const SKINS := [
@@ -9,6 +9,7 @@ const SKINS := [
 	{"id": "ember", "name": "DRIFT  /  EMBER", "note": "250 zombie kills", "round": 0, "kills": 250},
 	{"id": "bone", "name": "DRIFT  /  BONE", "note": "Reach round 10", "round": 10, "kills": 0},
 	{"id": "blackout", "name": "DRIFT  /  BLACKOUT", "note": "1,000 zombie kills", "round": 0, "kills": 1000},
+	{"id": "pace", "name": "PACE", "note": "Athlete", "round": 0, "kills": 0},
 ]
 
 static var best_round := 0
@@ -27,9 +28,7 @@ static func load_saved() -> void:
 	best_round = maxi(0, int(file.get_value("zombies", "best_round", 0)))
 	kills = maxi(0, int(file.get_value("zombies", "kills", 0)))
 	headshots = maxi(0, int(file.get_value("zombies", "headshots", 0)))
-	var tint := String(file.get_value("zombies", "tint", ""))
-	if unlocked(tint):
-		Boot.player_tint = tint
+	equip(String(file.get_value("zombies", "tint", "")))
 
 
 static func save() -> void:
@@ -37,9 +36,21 @@ static func save() -> void:
 	file.set_value("zombies", "best_round", best_round)
 	file.set_value("zombies", "kills", kills)
 	file.set_value("zombies", "headshots", headshots)
-	file.set_value("zombies", "tint", Boot.player_tint)
+	file.set_value("zombies", "tint", equipped())
 	if file.save(PATH) != OK:
 		push_warning("Could not save zombie progress")
+
+
+## The gallery id being worn. Every id except "pace" is a Drift jacket color.
+static func equipped() -> String:
+	return "pace" if Boot.player_skin == "pace" else Boot.player_tint
+
+
+static func equip(id: String) -> void:
+	if not unlocked(id):
+		return
+	Boot.player_skin = "pace" if id == "pace" else "drift"
+	Boot.player_tint = "" if id == "pace" else id
 
 
 static func unlocked(id: String) -> bool:

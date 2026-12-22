@@ -150,7 +150,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_show_sight = false
 	_model.visible = not _kind.is_empty() and not bool(player.get("dying"))
-	_cuff_mat.albedo_color = Boot.player_shirt.darkened(0.22)
+	# Pace wears short sleeves, so the forearm stays bare.
+	_cuff_mat.albedo_color = Boot.SKIN.darkened(0.20) if Boot.player_skin == "pace" else Boot.player_shirt.darkened(0.22)
 	for i in 2:
 		_arms[i].visible = _model.visible
 		_hands[i].visible = _model.visible

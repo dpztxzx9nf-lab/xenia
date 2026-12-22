@@ -32,7 +32,7 @@ Zombies (zombies/*.scn and zombies/*.webp)
    Same runtime recolor as the male preview.
 
 3. Weapons
-   All 25 weapon models and their moving parts (magazines, bolts, slides, pumps, shells, rocket, chain) in weapons/ are original models built for this game.
+   All 28 weapon models and their moving parts (magazines, bolts, slides, pumps, shells, rocket, chain) in weapons/ are original models built for this game.
    Each was shaped by hand to match reference photos supplied by the project owner. No photo, scan, or pack mesh is included.
    Files: weapons/<kind>.res and weapons/<kind>_<part>.res (meshes with detail levels), weapons/<kind>_mask.webp (baked shading, worn edges, crevices).
    Fitted sights and scopes: weapons/optic_<name>.res with their masks, also original models.

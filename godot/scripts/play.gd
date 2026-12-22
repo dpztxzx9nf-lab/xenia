@@ -332,6 +332,8 @@ func _process(_delta: float) -> void:
 			_weapon_label.text = "DESERT EAGLE PREVIEW"
 		elif held == "cal50":
 			_weapon_label.text = ".50 CAL PREVIEW"
+		elif held != "":
+			_weapon_label.text = String(Weapons.spec(held).get("label", held)) + " PREVIEW"
 		else:
 			_weapon_label.text = "UNARMED"
 		_weapon_label.visible = not Boot.map_open

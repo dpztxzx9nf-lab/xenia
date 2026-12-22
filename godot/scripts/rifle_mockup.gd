@@ -167,7 +167,10 @@ func _fit_sight(model: Node3D, kind: String) -> void:
 	clear.shader = GLASS
 	clear.set_shader_parameter("size", sheet.size)
 	clear.set_shader_parameter("corner", glass[3])
-	clear.set_shader_parameter("holo", gun["type"] == "holo")
+	var mark: Array = gun["mark"]
+	clear.set_shader_parameter("mark", ["dot", "holo", "triangle"].find(mark[0]))
+	clear.set_shader_parameter("mark_size", mark[1])
+	clear.set_shader_parameter("tint", mark[2])
 	pane.material_override = clear
 	# The pane's own forward runs along the line of the sights.
 	pane.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(middle.x, middle.y, 0.0))

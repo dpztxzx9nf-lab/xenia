@@ -253,7 +253,9 @@ func _show_scope(on: bool) -> void:
 	var glass := _scope_glass.material as ShaderMaterial
 	var shove: Vector3 = _model.recoil()
 	glass.set_shader_parameter("screen", _scope_glass.size)
-	glass.set_shader_parameter("style", ["mil", "tree", "duplex"].find(String(WeaponSights.DEFS[_kind]["scope"])))
+	var look: Array = WeaponSights.SCOPES[WeaponSights.DEFS[_kind]["scope"]]
+	for i in look.size():
+		glass.set_shader_parameter(["style", "view", "shade", "tint", "lit"][i], look[i])
 	glass.set_shader_parameter("drift", Vector2(sin(_clock * 0.6) * 0.004, sin(_clock * 1.1) * 0.003 + shove.y * 0.35))
 	_scope.show()
 

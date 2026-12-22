@@ -121,7 +121,6 @@ func _become_keeper() -> void:
 	_deaths.clear()
 	for pack in _packs:
 		pack["left"] = 0
-		pack["awake"] = false
 	# Carry on with the zombies already on screen.
 	for id: int in _zombies.keys():
 		var shown: CharacterBody3D = _zombies[id]
@@ -354,7 +353,11 @@ func _send_snapshot() -> void:
 		var flags := int(zombie.crawling) | int(_swings.has(id)) << 1
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "dead": _deaths.slice(0, 20)})
+	# Whoever takes over must know which packs were just cleared.
+	var packs: Array = []
+	for pack in _packs:
+		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "packs": packs, "dead": _deaths.slice(0, 20)})
 	_deaths = _deaths.slice(20)
 
 
@@ -474,6 +477,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	if term < _term or (term == _term and _keeper != 0 and from > _keeper):
 		return
 	_follow(from, term)
+	_note_packs(data.get("packs"))
 	for row: Variant in deaths:
 		if _numbers(row, 4) and _zombies.has(int(row[0])):
 			_show_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) == 1)
@@ -501,6 +505,18 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		if not seen.has(id):
 			_retire(_zombies[id])
 			_zombies.erase(id)
+
+
+func _note_packs(rows: Variant) -> void:
+	if typeof(rows) != TYPE_ARRAY or rows.size() != _packs.size():
+		return
+	for index in _packs.size():
+		if not _numbers(rows[index], 3):
+			continue
+		_packs[index]["rest"] = clampf(float(rows[index][0]), 0.0, CLEAR_TIME)
+		_packs[index]["due"] = clampi(int(rows[index][1]), 0, MAX_ACTIVE)
+		_packs[index]["awake"] = int(rows[index][2]) & 1 == 1
+		_packs[index]["met"] = int(rows[index][2]) & 2 == 2
 
 
 func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
@@ -533,6 +549,12 @@ func _name_survivors() -> void:
 
 
 func _on_peer_left() -> void:
+	# Their body is about to go, so nothing may keep chasing it.
+	for id: int in remotes:
+		if not Net.peers.has(id):
+			for zombie: CharacterBody3D in _zombies.values():
+				if zombie.player == remotes[id]:
+					zombie.player = null
 	super._on_peer_left()
 	for id: int in _names.keys():
 		if not Net.peers.has(id):
@@ -549,7 +571,6 @@ func _update_net_label() -> void:
 		_net_label.text = "ONLINE WORLD    " + ("YOU ARE THE ONLY SURVIVOR HERE" if others == 0 else "%d SURVIVORS HERE" % (others + 1))
 
 
-## A slow frame can drop someone through the ground, onto the bare planet just below it.
 ## Feet catch on a triangle mesh this far from the planet's middle, where positions are only
 ## good to a few millimetres. The player walks on a flat plane instead, laid along the
 ## triangle they are about to stand on. Shots and zombies still use the mesh.
@@ -576,6 +597,7 @@ func _physics_process(delta: float) -> void:
 	_footing.global_transform = zone.global_transform * Transform3D(Basis(side, under.normal, side.cross(under.normal)), under.project(spot))
 
 
+## A slow frame can drop someone through the ground, onto the bare planet just below it.
 func _catch_fall() -> void:
 	var spot: Vector3 = zone.to_local(player.global_position)
 	if Vector2(spot.x, spot.z).length() > 340.0:

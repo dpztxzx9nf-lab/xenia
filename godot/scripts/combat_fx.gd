@@ -1,0 +1,136 @@
+extends RefCounted
+
+## Short-lived combat effects shared by zombies, barrels and rockets.
+
+const BLOOD := Color("86121A")
+
+
+static func blood(host: Node, at: Vector3, away: Vector3, amount: int, speed: float = 2.6) -> void:
+	_spray(host, at, away, amount, speed, BLOOD, 0.034, 0.6)
+
+
+## A flat stain that spreads under a body, then fades with it.
+static func stain(host: Node, at: Vector3, width: float, seconds: float) -> void:
+	var up := Boot.surface_up(at)
+	for i in 4:
+		var pool := MeshInstance3D.new()
+		var shape := CylinderMesh.new()
+		var size := width * randf_range(0.3, 0.6) if i > 0 else width
+		shape.top_radius = size
+		shape.bottom_radius = size
+		shape.height = 0.004
+		shape.radial_segments = 14
+		shape.rings = 1
+		pool.mesh = shape
+		pool.material_override = Boot.matte(BLOOD.darkened(0.3))
+		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(pool)
+		var side := up.cross(Vector3.FORWARD).normalized().rotated(up, randf() * TAU)
+		pool.global_position = at + up * (0.012 + 0.003 * i) + side * (width * 0.9 if i > 0 else 0.0)
+		pool.scale = Vector3(0.05, 1.0, 0.05)
+		var spread := pool.create_tween()
+		spread.tween_property(pool, "scale", Vector3.ONE, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		spread.tween_interval(maxf(0.0, seconds - 1.7))
+		spread.tween_property(pool, "scale", Vector3(0.05, 1.0, 0.05), 0.8)
+		spread.tween_callback(pool.queue_free)
+
+
+static func impact(host: Node, at: Vector3, normal: Vector3) -> void:
+	_spray(host, at, normal, 5, 1.9, Color("B9AD9A"), 0.014, 0.28)
+
+
+static func explosion(host: Node, at: Vector3, radius: float) -> void:
+	var up := Boot.surface_up(at)
+	var center := at + up * 0.6
+	if not Settings.get_value("reduced_flashes"):
+		_ball(host, center, radius * 0.30, Color("FFF0CC"), 0.12)
+	# Many small bursts of fire read as one rolling fireball.
+	for i in 22:
+		var side := Vector3(randf_range(-1, 1), randf_range(-0.35, 1.1), randf_range(-1, 1)).normalized()
+		var out := randf_range(0.05, 0.34) * radius
+		var hot: Color = [Color("FFD267"), Color("FF9A2B"), Color("EE6A1C"), Color("B23A14")][mini(3, int(out / radius * 11.0))]
+		_ball(host, center + side * out, radius * randf_range(0.09, 0.17), hot, randf_range(0.22, 0.5))
+	_spray(host, center, up, 30, radius * 2.0, Color("2C2623"), 0.07, 1.1)
+	_spray(host, center, up, 24, radius * 2.6, Color("FFB347"), 0.03, 0.7)
+	for i in 14:
+		var side := Vector3.RIGHT.rotated(up, TAU * float(i) / 14.0 + randf() * 0.4)
+		_smoke(host, center + side * radius * randf_range(0.05, 0.26), side * radius * 0.2 + up * randf_range(0.9, 3.0), radius * randf_range(0.09, 0.17))
+	if not Settings.get_value("reduced_flashes"):
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("FFB055")
+		glow.light_energy = 5.0
+		glow.omni_range = radius * 2.4
+		host.add_child(glow)
+		glow.global_position = center + up
+		var fade := glow.create_tween()
+		fade.tween_property(glow, "light_energy", 0.0, 0.35)
+		fade.tween_callback(glow.queue_free)
+
+
+static func _spray(host: Node, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float, life: float) -> void:
+	if host == null or amount <= 0:
+		return
+	var puff := CPUParticles3D.new()
+	var bit := SphereMesh.new()
+	bit.radius = size
+	bit.height = size * 2.0
+	bit.radial_segments = 8
+	bit.rings = 4
+	bit.material = Boot.matte(color)
+	puff.mesh = bit
+	puff.emitting = false
+	puff.one_shot = true
+	puff.explosiveness = 1.0
+	puff.amount = amount
+	puff.lifetime = life
+	puff.direction = away.normalized() if away.length() > 0.01 else Vector3.UP
+	puff.spread = 38.0
+	puff.initial_velocity_min = speed * 0.4
+	puff.initial_velocity_max = speed
+	puff.scale_amount_min = 0.5
+	puff.scale_amount_max = 1.5
+	puff.gravity = -Boot.surface_up(at) * 9.8
+	host.add_child(puff)
+	puff.global_position = at
+	puff.emitting = true
+	puff.finished.connect(puff.queue_free)
+
+
+static func _ball(host: Node, at: Vector3, radius: float, color: Color, seconds: float) -> void:
+	var ball := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius = radius
+	shape.height = radius * 2.0
+	ball.mesh = shape
+	ball.material_override = Boot.unshaded(color)
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(ball)
+	ball.global_position = at
+	ball.scale = Vector3.ONE * 0.3
+	var grow := ball.create_tween()
+	grow.tween_property(ball, "scale", Vector3.ONE, seconds * 0.35).set_ease(Tween.EASE_OUT)
+	grow.tween_property(ball, "scale", Vector3.ONE * 0.05, seconds * 0.65)
+	grow.tween_callback(ball.queue_free)
+
+
+static func _smoke(host: Node, at: Vector3, drift: Vector3, radius: float) -> void:
+	var puff := MeshInstance3D.new()
+	var shape := SphereMesh.new()
+	shape.radius = radius
+	shape.height = radius * 2.0
+	shape.radial_segments = 12
+	shape.rings = 6
+	puff.mesh = shape
+	var ink := Boot.matte(Color("3B332F"))
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ink.albedo_color.a = 0.8
+	puff.material_override = ink
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(puff)
+	puff.global_position = at
+	puff.scale = Vector3.ONE * 0.4
+	var rise := puff.create_tween().set_parallel()
+	rise.tween_property(puff, "global_position", at + drift, 1.1).set_ease(Tween.EASE_OUT)
+	rise.tween_property(puff, "scale", Vector3.ONE * 1.5, 1.1)
+	rise.tween_property(ink, "albedo_color:a", 0.0, 1.1)
+	rise.chain().tween_callback(puff.queue_free)

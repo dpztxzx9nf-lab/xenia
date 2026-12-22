@@ -6,7 +6,7 @@ const BIND_ACTIONS := {
 	"move_forward": "Move forward", "move_back": "Move back",
 	"move_left": "Move left", "move_right": "Move right",
 	"jump": "Jump", "sprint": "Sprint", "crouch": "Crouch",
-	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload",
+	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload", "interact": "Use / Revive",
 	"weapon_next": "Next slot", "weapon_prev": "Previous slot",
 	"toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder",
 }

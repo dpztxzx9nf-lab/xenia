@@ -2,19 +2,30 @@ extends "res://scripts/play.gd"
 
 # The owner of a code is the only peer that simulates zombies and runs rounds.
 # The existing relay only routes room messages; it does not run this mode.
+const Shop := preload("res://scripts/arena_shop.gd")
+const Depot := preload("res://scripts/arena_depot.gd")
+const Hud := preload("res://scripts/arena_hud.gd")
+const Progress := preload("res://scripts/zombie_progress.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+const FX := preload("res://scripts/combat_fx.gd")
+## Raise when the messages below change, so mismatched versions stop cleanly.
+const PROTOCOL := 2
 const ARENA_Y := Boot.PLANET_RADIUS
 # At this elevation the default margin is smaller than a float position step.
 const ARENA_COLLISION_MARGIN := 0.006
 const MAX_ACTIVE := 18
-const SPAWN_INTERVAL := 0.45
-const BREAK_TIME := 4.0
-const SPAWNS: Array[Vector2] = [
-	Vector2(-15, -12), Vector2(-5, -14), Vector2(6, -14), Vector2(15, -11),
-	Vector2(-15, 11), Vector2(-6, 14), Vector2(5, 14), Vector2(15, 11),
-]
+const SPAWN_INTERVAL := 0.55
+const BREAK_TIME := 10.0
+const BOSS_EVERY := 5
+const START_GUN := "glock"
+const MAX_HIT := 40.0
+const REVIVE_TIME := 2.5
+const REVIVE_RANGE := 2.2
+const REVIVE_HEALTH := 50.0
+const BLAST_RADIUS := 4.5
 const PARTICIPANT_SPAWN: Array[Vector2] = [
-	Vector2(-2.0, 3.0), Vector2(2.0, 3.0), Vector2(-5.0, 2.0), Vector2(5.0, 2.0),
-	Vector2(-2.0, -2.0), Vector2(2.0, -2.0), Vector2(-5.0, -3.0), Vector2(5.0, -3.0),
+	Vector2(-2.0, 3.0), Vector2(1.0, 4.0), Vector2(-4.6, 4.5), Vector2(4.6, 3.0),
+	Vector2(-2.0, -2.0), Vector2(1.6, -3.0), Vector2(-3.6, 0.5), Vector2(4.6, -1.5),
 ]
 
 var is_host := false
@@ -22,22 +33,36 @@ var round_number := 0
 var zombies_left := 0
 var match_kills := 0
 var phase := "waiting"
+var depot: Node3D
 var _host_id := 0
 var _run := 0
 var _next_zombie_id := 1
 var _remaining_to_spawn := 0
+var _boss_due := false
 var _wave_timer := 0.0
 var _spawn_timer := 0.0
 var _snapshot_clock := 0.0
 var _since_host_update := 0.0
 var _received_snapshot := false
+var _outdated := false
 var _qa_start_delay := 2.0
+var _stuck_clock := 0.0
 var _zombies: Dictionary = {}
 var _life: Dictionary = {}
-var _last_hit_seq: Dictionary = {}
+var _crew: Dictionary = {}  # player id -> points, kills and upgrades
+var _deaths: Array = []  # host: kills since the last snapshot
+var _swings: Dictionary = {}
+var _blasts: Array = []  # host: drums about to go off
 var _hit_window: Dictionary = {}
-var _hit_seq := 0
+var _pending_hits: Dictionary = {}  # guest: damage not sent yet, by target and zone
+var _hit_clock := 0.0
+var _revive_left := REVIVE_TIME
+var _revive_sent := 0.0
+var _progress_saved := true
+var _unlocked := PackedStringArray()
 var _pause_requested := false
+var _hud: CanvasLayer
+var _shop: PanelContainer
 var _menu: PanelContainer
 var _menu_title: Label
 var _menu_detail: Label
@@ -45,8 +70,6 @@ var _start_button: Button
 var _copy_button: Button
 var _resume_button: Button
 var _back_button: Button
-var _round_label: Label
-var _phase_label: Label
 
 
 func _ready() -> void:
@@ -57,17 +80,21 @@ func _ready() -> void:
 		var ids := Net.peers.keys()
 		ids.sort()
 		_host_id = int(ids[0])
+	Progress.load_saved()
 	super._ready()
-	# The depot uses a flat floor, not the open world's radial ground.
+	# The depot uses flat floors, not the open world's radial ground.
 	player.flat_ground = true
 	player.safe_margin = ARENA_COLLISION_MARGIN
 	player.manual_respawn = true
 	player.match_hit = _local_hit
-	player.equip_weapon("m4")
-	player.resupply_match_ammo()
-	_life[Net.local_id] = player.MAX_HEALTH
+	_life[Net.local_id] = player.max_health
 	_build_match_ui()
+	_reset_loadout()
 	_refresh_match_ui()
+
+
+func _exit_tree() -> void:
+	_save_progress()
 
 
 func _initial_spawn() -> Vector3:
@@ -88,67 +115,51 @@ func _build_minimap() -> void:
 
 
 func _make_world() -> void:
-	var dock := Node3D.new()
-	dock.name = "Depot"
-	add_child(dock)
-	dock.position.y = ARENA_Y
-	var env := WorldEnvironment.new()
-	var settings := Environment.new()
-	settings.background_mode = Environment.BG_COLOR
-	settings.background_color = Color("394c5c")
-	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	settings.ambient_light_color = Color("c2d5e7")
-	settings.ambient_light_energy = 0.65
-	env.environment = settings
-	dock.add_child(env)
-	var key := DirectionalLight3D.new()
-	key.light_color = Color("ffdaad")
-	key.light_energy = 1.1
-	key.rotation_degrees = Vector3(-48, -20, 0)
-	key.shadow_enabled = true
-	key.directional_shadow_max_distance = 52.0
-	dock.add_child(key)
-	_box(dock, Vector3(0, -0.5, 0), Vector3(40, 1, 36), Color("69777d"), true)
-	for side: int in [-1, 1]:
-		_box(dock, Vector3(side * 19.5, 1.6, 0), Vector3(1, 3.2, 36), Color("373f4a"), true)
-		_box(dock, Vector3(0, 1.6, side * 17.5), Vector3(40, 3.2, 1), Color("373f4a"), true)
-		_box(dock, Vector3(side * 18.94, 0.48, 0), Vector3(0.09, 0.16, 35), Boot.PLAY_ORANGE)
-		_box(dock, Vector3(0, 0.48, side * 16.95), Vector3(38, 0.16, 0.09), Boot.PLAY_ORANGE)
-		for x: int in [-14, -5, 5, 14]:
-			_box(dock, Vector3(x, 1.6, side * 16.9), Vector3(3, 2.4, 0.14), Color("535f67"))
-			_box(dock, Vector3(x, 2.92, side * 16.7), Vector3(1.2, 0.15, 0.16), Color("f3ae58"))
-	for i in range(-7, 8):
-		_box(dock, Vector3(float(i) * 2.4, 0.012, 0), Vector3(1.15, 0.025, 0.15), Color("9ca8ab"))
-	for x: int in [-14, 14]:
-		for z: int in [-9, 9]:
-			_box(dock, Vector3(x, 0.014, z), Vector3(3, 0.028, 1), Color("495861"))
-	var room_name := Label3D.new()
-	room_name.text = "DEPOT  /  01"
-	room_name.position = Vector3(0, 2.67, -16.87)
-	room_name.font_size = 128
-	room_name.pixel_size = 0.008
-	room_name.modulate = Color("ffe3bb")
-	room_name.outline_size = 0
-	dock.add_child(room_name)
+	depot = Node3D.new()
+	depot.name = "Depot"
+	depot.set_script(Depot)
+	depot.position.y = ARENA_Y
+	add_child(depot)
+	depot.build(is_host)
 
 
-func _box(root: Node3D, at: Vector3, size: Vector3, tint: Color, solid := false) -> void:
-	var mesh := MeshInstance3D.new()
-	var model := BoxMesh.new()
-	model.size = size
-	mesh.mesh = model
-	mesh.material_override = Boot.matte(tint)
-	mesh.position = at
-	root.add_child(mesh)
-	if solid:
-		var body := StaticBody3D.new()
-		body.position = at
-		var shape := CollisionShape3D.new()
-		var block := BoxShape3D.new()
-		block.size = size
-		shape.shape = block
-		body.add_child(shape)
-		root.add_child(body)
+func _me() -> Dictionary:
+	return _member(Net.local_id)
+
+
+func _member(id: int) -> Dictionary:
+	if not _crew.has(id):
+		_crew[id] = Shop.fresh_player()
+		# Anyone joining late gets enough to catch up on a gun.
+		_crew[id]["points"] += 250 * maxi(0, round_number - 1)
+	return _crew[id]
+
+
+## Everyone starts a run with a pistol and nothing else.
+func _reset_loadout() -> void:
+	_crew[Net.local_id] = Shop.fresh_player()
+	player.owned_weapons.assign([START_GUN])
+	player.equip_weapon(START_GUN)
+	player.resupply_match_ammo()
+	_apply_upgrades()
+	player.kills = 0
+	_unlocked.clear()
+	_progress_saved = false
+	_hud.restart()
+
+
+func _apply_upgrades() -> void:
+	var me := _me()
+	player.max_health = Shop.max_health(me)
+	player.damage_scale = 1.0 + 0.2 * me["damage"]
+	player.reload_scale = pow(0.8, me["reload"])
+
+
+func _save_progress() -> void:
+	if _progress_saved or round_number < 1:
+		return
+	_progress_saved = true
+	_unlocked = Progress.record(round_number, _me()["kills"], _me()["heads"])
 
 
 func _process(delta: float) -> void:
@@ -163,10 +174,17 @@ func _process(delta: float) -> void:
 		_host_tick(delta)
 	elif phase != "ended":
 		_since_host_update += delta
+		_flush_hits(delta)
 		if not Net.is_online() or not Net.peers.has(_host_id) or _since_host_update > 9.0:
-			phase = "ended"
-			_clear_zombies()
+			_end_match()
+	_tick_interact(delta)
 	_refresh_match_ui()
+
+
+func _end_match() -> void:
+	phase = "ended"
+	_clear_zombies()
+	_save_progress()
 
 
 func _host_tick(delta: float) -> void:
@@ -174,22 +192,23 @@ func _host_tick(delta: float) -> void:
 		return
 	if Net.private_intent == "host" and not Net.is_online():
 		# Continue offline if the host loses access; connected guests leave gracefully.
-		_host_id = Net.local_id
+		_move_host_record()
 	_life[Net.local_id] = player.health
 	for id in Net.peers:
 		if not _life.has(id):
-			_life[id] = player.MAX_HEALTH
+			_life[id] = Shop.max_health(_member(id))
 	for id in _life.keys():
 		if id != Net.local_id and not Net.peers.has(id):
-			_life.erase(id)
-			_hit_window.erase(id)
-			_last_hit_seq.erase(id)
+			for table: Dictionary in [_life, _crew, _hit_window]:
+				table.erase(id)
+	_tick_blasts(delta)
 	match phase:
 		"active":
 			if not _anyone_alive():
 				phase = "over"
 				_remaining_to_spawn = 0
 				_clear_zombies()
+				_save_progress()
 			else:
 				_spawn_timer -= delta
 				if _remaining_to_spawn > 0 and _zombies.size() < MAX_ACTIVE and _spawn_timer <= 0.0:
@@ -197,9 +216,13 @@ func _host_tick(delta: float) -> void:
 					_spawn_next()
 				for z in _zombies.values():
 					z.player = _nearest_living(z.global_position)
+				_free_stuck(delta)
 				if zombies_left == 0:
 					phase = "intermission"
 					_wave_timer = BREAK_TIME
+					for id in _life:
+						if float(_life[id]) > 0.0:
+							_member(id)["points"] += 100
 		"intermission":
 			_wave_timer -= delta
 			if _wave_timer <= 0.0:
@@ -210,12 +233,24 @@ func _host_tick(delta: float) -> void:
 		_broadcast_snapshot()
 
 
+# Losing the connection resets our id, so carry our own record over to the new one.
+func _move_host_record() -> void:
+	if _host_id != Net.local_id:
+		_crew[Net.local_id] = _member(_host_id)
+		_life.erase(_host_id)
+		_crew.erase(_host_id)
+		_host_id = Net.local_id
+
+
 func _begin_run() -> void:
+	_save_progress()
 	_run += 1
 	round_number = 0
 	match_kills = 0
 	_clear_zombies()
-	player.kills = 0
+	_crew.clear()
+	depot.close_all()
+	_reset_loadout()
 	player.respawn()
 	_begin_round()
 
@@ -224,42 +259,106 @@ func _begin_round() -> void:
 	round_number += 1
 	# Growth is in the total wave size; bound concurrent characters to keep
 	# packets and simulation costs small even many rounds into a match.
-	zombies_left = 4 + 2 * round_number
+	zombies_left = roundi((4 + 2 * round_number) * (1.0 + 0.5 * (_life.size() - 1)))
 	_remaining_to_spawn = zombies_left
+	_boss_due = round_number % BOSS_EVERY == 0
 	phase = "active"
-	_spawn_timer = 0.0
+	_spawn_timer = 1.0
+	depot.reset_barrels()
 	for id in _life:
-		_life[id] = player.MAX_HEALTH
+		_life[id] = Shop.max_health(_member(id))
+	_new_round_for_player()
+	player.health = player.max_health
+
+
+func _new_round_for_player() -> void:
 	if player.dying:
 		player.respawn()
-	player.health = player.MAX_HEALTH
-	player.resupply_match_ammo()
+	player.grant_round_ammo(START_GUN)
+	player._audio.play_cue("round")
 
 
 func _spawn_next() -> void:
 	_remaining_to_spawn -= 1
 	var id := _next_zombie_id
 	_next_zombie_id += 1
-	var at: Vector2 = SPAWNS[(id + round_number * 3) % SPAWNS.size()]
-	var z := _make_zombie(id, Vector3(at.x, ARENA_Y + 0.05, at.y), false)
-	z.health = 2.8 + 0.48 * float(round_number - 1)
-	z.arena_speed = 2.12 + 3.5 * (1.0 - exp(-0.09 * float(round_number - 1)))
+	var living: Array[Vector3] = []
+	if player.health > 0.0:
+		living.append(player.global_position)
+	for other in remotes:
+		if float(_life.get(other, 0)) > 0.0:
+			living.append(remotes[other].global_position)
+	var at: Vector3 = depot.pick_spawn(living) + Vector3.UP * 0.05
+	var kind := _pick_kind()
+	var crawls := kind == Zombie.Kind.WALKER and round_number >= 2 and randf() < 0.08
+	var z := _make_zombie(id, at, false, kind, crawls)
+	var step := float(round_number - 1)
+	var tough := 2.8 + 0.48 * step + 0.02 * step * step
+	var pace := 1.7 + 2.6 * (1.0 - exp(-0.10 * step))
+	match kind:
+		Zombie.Kind.RUNNER:
+			tough *= 0.8
+			pace = minf(4.3 + 0.10 * step, 5.6)
+		Zombie.Kind.BRUTE:
+			tough *= 5.0
+			pace = minf(1.7 + 0.05 * step, 2.6)
+		Zombie.Kind.BOSS:
+			var tier := round_number / BOSS_EVERY
+			tough = (60.0 + 50.0 * (tier - 1)) * (1.0 + 0.6 * (_life.size() - 1))
+			pace = minf(2.2 + 0.2 * tier, 3.4)
+		_:
+			pace *= randf_range(0.85, 1.12)
+	z.health = tough
+	z.full_health = tough
+	z.arena_speed = pace
 	z.player = _nearest_living(z.global_position)
 
 
-func _make_zombie(id: int, at: Vector3, mirror: bool) -> CharacterBody3D:
+func _pick_kind() -> int:
+	if _boss_due:
+		_boss_due = false
+		return Zombie.Kind.BOSS
+	var roll := randf()
+	if round_number >= 4 and roll < 0.10:
+		return Zombie.Kind.BRUTE
+	if round_number >= 3 and roll > 1.0 - minf(0.12 + 0.03 * (round_number - 3), 0.45):
+		return Zombie.Kind.RUNNER
+	return Zombie.Kind.WALKER
+
+
+func _make_zombie(id: int, at: Vector3, mirror: bool, kind: int, crawls: bool) -> CharacterBody3D:
 	var z := CharacterBody3D.new()
 	z.name = "Zombie%d" % id
-	z.set_script(load("res://scripts/zombie.gd"))
+	z.set_script(Zombie)
 	z.arena_id = id
+	z.kind = kind
+	z.crawling = crawls
 	z.safe_margin = ARENA_COLLISION_MARGIN
 	z.replica = mirror
 	z.position = at
 	z.target_position = at
-	z.arena_attack = _zombie_attack if not mirror else Callable()
+	z.enter_from(depot.entrance_offset(at))
+	if not mirror:
+		z.nav_map = depot.nav_map
+		z.arena_attack = _zombie_attack
+		z.swung.connect(func() -> void: _swings[id] = true)
 	add_child(z)
 	_zombies[id] = z
 	return z
+
+
+# A zombie that makes no progress walks in again somewhere else, so rounds always finish.
+func _free_stuck(delta: float) -> void:
+	_stuck_clock += delta
+	if _stuck_clock < 8.0:
+		return
+	_stuck_clock = 0.0
+	for z in _zombies.values():
+		var last: Vector3 = z.get_meta("last_spot", Vector3.INF)
+		z.set_meta("last_spot", z.global_position)
+		if z.player and last.distance_to(z.global_position) < 0.6 and z.player.global_position.distance_to(z.global_position) > 3.0:
+			z.global_position = depot.pick_spawn([z.player.global_position] as Array[Vector3]) + Vector3.UP * 0.05
+			z.enter_from(depot.entrance_offset(z.global_position))
 
 
 func _nearest_living(at: Vector3) -> Node3D:
@@ -285,65 +384,178 @@ func _anyone_alive() -> bool:
 	return false
 
 
+func _player_node(id: int) -> Node3D:
+	return player if id == Net.local_id else remotes.get(id)
+
+
+func _is_down(id: int) -> bool:
+	return float(_life.get(id, 1.0)) <= 0.0
+
+
+func _hurt_player(id: int, damage: float) -> void:
+	if id == Net.local_id:
+		player.take_damage(damage)
+		_life[id] = player.health
+	else:
+		_life[id] = maxf(0.0, float(_life.get(id, 0)) - damage)
+
+
 func _zombie_attack(target: Node3D, damage: float) -> void:
 	if not is_host or phase != "active":
 		return
-	if target == player:
-		player.take_damage(damage)
-	else:
-		for id in remotes:
-			if remotes[id] == target:
-				_life[id] = maxf(0.0, float(_life.get(id, 0)) - damage)
-				break
+	for id in _life:
+		if _player_node(id) == target:
+			_hurt_player(id, damage)
+			return
 
 
-func _local_hit(node: Node, amount: float) -> bool:
-	if phase != "active" or player.dying or not is_instance_valid(node):
+# Drums share the hit messages with zombies and use negative numbers there.
+func _local_hit(node: Node, amount: float, zone: int) -> bool:
+	if phase not in ["active", "intermission"] or player.dying or not is_instance_valid(node):
 		return false
-	var id: int = node.arena_id
-	if not _zombies.has(id):
+	var drum := node.is_in_group("barrels")
+	var id: int = -1 - node.index if drum else node.arena_id
+	if not drum and not _zombies.has(id):
 		return false
 	if is_host:
-		return _host_hit(id, amount)
-	_hit_seq += 1
-	Net.send_to(_host_id, {"t": "zr_hit", "run": _run, "round": round_number, "id": id, "n": _hit_seq, "d": clampf(amount, 0.0, 6.0)})
+		return _host_hit(Net.local_id, id, amount, zone)
+	var key := [id, zone]
+	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
+	if not drum:
+		node.hit_from = player.global_position
+		node.show_hit(zone)
 	return true
 
 
-func _host_hit(id: int, amount: float) -> bool:
-	if phase != "active" or not _zombies.has(id) or not is_finite(amount) or amount <= 0.0:
+func _flush_hits(delta: float) -> void:
+	_hit_clock -= delta
+	if _pending_hits.is_empty() or _hit_clock > 0.0:
+		return
+	_hit_clock = 0.05
+	var rows: Array = []
+	for key in _pending_hits:
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]])
+	_pending_hits.clear()
+	Net.send_to(_host_id, {"t": "zr_hits", "run": _run, "h": rows.slice(0, 40)})
+
+
+func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
+	if not is_finite(amount) or amount <= 0.0:
+		return false
+	if id < 0:
+		_light_barrel(-1 - id, by, 0.0)
+		return true
+	if not _zombies.has(id):
 		return false
 	var z: CharacterBody3D = _zombies[id]
-	if z.take_hit(clampf(amount, 0.0, 6.0)):
-		_zombies.erase(id)
-		zombies_left -= 1
-		match_kills += 1
+	var attacker := _player_node(by)
+	if zone != Zombie.Zone.BLAST and attacker:
+		z.hit_from = attacker.global_position
+	amount = minf(amount, MAX_HIT)
+	var who := _member(by)
+	who["points"] += ceili(minf(amount, z.health) * 10.0)
+	if not z.take_hit(amount, zone):
+		return true
+	_zombies.erase(id)
+	zombies_left -= 1
+	match_kills += 1
+	who["kills"] += 1
+	who["points"] += 50
+	if zone == Zombie.Zone.HEAD:
+		who["heads"] += 1
+		who["points"] += 50
+	elif zone == Zombie.Zone.MELEE:
+		who["points"] += 80
+	if z.kind >= Zombie.Kind.BRUTE:
+		who["points"] += 500 if z.kind == Zombie.Kind.BOSS else 100
+	if by == Net.local_id:
+		player.confirm_kill.call_deferred()
+	if Net.is_online():
+		_deaths.append([id, by, zone, int(z.died_hard)])
+		_snapshot_clock = minf(_snapshot_clock, 0.03)
 	return true
 
 
-func _accept_guest_hit(from: int, data: Dictionary) -> void:
-	if phase != "active" or int(data.get("run", -1)) != _run or int(data.get("round", -1)) != round_number:
+func _accept_guest_hits(from: int, data: Dictionary) -> void:
+	var rows: Variant = data.get("h")
+	if phase not in ["active", "intermission"] or int(data.get("run", -1)) != _run or typeof(rows) != TYPE_ARRAY:
 		return
-	if not remotes.has(from) or not remotes[from].got_state or float(_life.get(from, 0)) <= 0.0:
-		return
-	var id := int(data.get("id", -1))
-	var seq := int(data.get("n", 0))
-	if not _zombies.has(id) or _invalid_damage(data.get("d")) or seq <= int(_last_hit_seq.get(from, 0)):
+	if not _can_act(from):
 		return
 	var now := Time.get_ticks_msec()
 	var hits: Array = _hit_window.get(from, [now, 0])
 	if now - int(hits[0]) > 1000:
 		hits = [now, 0]
-	if int(hits[1]) >= 36:
-		return
-	hits[1] += 1
+	for row in rows:
+		if hits[1] >= 90:
+			break
+		if not _numbers(row, 3) or float(row[1]) <= 0.0:
+			continue
+		var zone := int(row[2])
+		if zone < 0 or zone > Zombie.Zone.BLAST:
+			continue
+		hits[1] += 1
+		_host_hit(from, int(row[0]), float(row[1]), zone)
 	_hit_window[from] = hits
-	_last_hit_seq[from] = seq
-	_host_hit(id, float(data["d"]))
 
 
-func _invalid_damage(value: Variant) -> bool:
-	return typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or float(value) <= 0.0 or float(value) > 6.0
+func _can_act(id: int) -> bool:
+	return remotes.has(id) and remotes[id].got_state and float(_life.get(id, 0)) > 0.0
+
+
+func _numbers(row: Variant, count: int) -> bool:
+	if typeof(row) != TYPE_ARRAY or row.size() != count:
+		return false
+	for v in row:
+		if typeof(v) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(v)):
+			return false
+	return true
+
+
+func _light_barrel(index: int, by: int, delay: float) -> void:
+	if not depot.barrels.has(index):
+		return
+	for blast in _blasts:
+		if blast["i"] == index:
+			return
+	_blasts.append({"i": index, "by": by, "left": delay})
+
+
+func _tick_blasts(delta: float) -> void:
+	for blast in _blasts.duplicate():
+		blast["left"] -= delta
+		if blast["left"] > 0.0:
+			continue
+		_blasts.erase(blast)
+		if not depot.barrels.has(blast["i"]):
+			continue
+		var at: Vector3 = depot.barrels[blast["i"]].aim_center()
+		_burst_barrel(blast["i"])
+		_snapshot_clock = 0.0
+		for id in _zombies.keys():
+			var z: CharacterBody3D = _zombies[id]
+			var gap := z.global_position.distance_to(at)
+			if gap < BLAST_RADIUS:
+				z.hit_from = at
+				_host_hit(blast["by"], id, (10.0 + round_number) * (1.0 - 0.6 * gap / BLAST_RADIUS), Zombie.Zone.BLAST)
+		for id in _life.keys():
+			var body := _player_node(id)
+			if body and not _is_down(id):
+				var gap := body.global_position.distance_to(at)
+				if gap < 3.5:
+					_hurt_player(id, 45.0 * (1.0 - gap / 3.5))
+		for i in depot.barrels.keys():
+			if depot.barrels[i].global_position.distance_to(at) < BLAST_RADIUS:
+				_light_barrel(i, blast["by"], 0.18)
+
+
+func _burst_barrel(index: int) -> void:
+	var drum: Node3D = depot.barrels[index]
+	depot.barrels.erase(index)
+	FX.explosion(self, drum.aim_center(), BLAST_RADIUS)
+	drum.remove()
+	if drum.global_position.distance_to(player.global_position) < 45.0:
+		player._audio.play_blast()
 
 
 func _clear_zombies() -> void:
@@ -351,6 +563,135 @@ func _clear_zombies() -> void:
 		z.remove_from_group("zombies")
 		z.queue_free()
 	_zombies.clear()
+	_blasts.clear()
+	_deaths.clear()
+	_pending_hits.clear()
+
+
+# Buying, doors and revives. The host decides; guests ask.
+
+func _ask(item: String) -> void:
+	if is_host:
+		if _host_buy(Net.local_id, item):
+			_bought(item)
+		else:
+			player._audio.play_cue("deny")
+	else:
+		Net.send_to(_host_id, {"t": "zr_buy", "run": _run, "item": item})
+
+
+func _host_buy(id: int, item: String) -> bool:
+	var body := _player_node(id)
+	if phase not in ["active", "intermission"] or body == null or _is_down(id):
+		return false
+	var who := _member(id)
+	if item.begins_with("door:"):
+		var index := int(item.substr(5))
+		if index < 0 or index >= Depot.DOORS.size() or depot.doors_open[index] or depot.door_near(body.global_position) != index:
+			return false
+		var cost: int = Depot.DOORS[index]["cost"]
+		if who["points"] < cost:
+			return false
+		who["points"] -= cost
+		depot.open_door(index)
+		player._audio.play_cue("shutter")
+		return true
+	var price := Shop.price(item, who)
+	if price < 0 or who["points"] < price or not depot.supply_near(body.global_position):
+		return false
+	who["points"] -= price
+	Shop.grant(item, who)
+	if item == "medkit":
+		_life[id] = Shop.max_health(who)
+	elif item == "armor":
+		_life[id] = float(_life[id]) + 30.0
+	return true
+
+
+## The local player's side of a finished purchase.
+func _bought(item: String) -> void:
+	if item.begins_with("door:"):
+		return
+	player._audio.play_cue("buy")
+	var me := _me()
+	if not is_host and Shop.price(item, me) >= 0:
+		Shop.grant(item, me)
+	_apply_upgrades()
+	if Shop.GUNS.has(item):
+		player.owned_weapons.append(item)
+		player.equip_weapon(item)
+	elif item == "ammo":
+		player.resupply_match_ammo()
+	elif item == "medkit":
+		player.health = player.max_health
+	elif item == "armor":
+		player.health = minf(player.health + 30.0, player.max_health)
+	_life[Net.local_id] = player.health
+	if _shop.visible:
+		_shop.refresh(me)
+
+
+func _downed_near() -> int:
+	for id in remotes:
+		if _is_down(id) and _life.has(id) and remotes[id].global_position.distance_to(player.global_position) < REVIVE_RANGE:
+			return id
+	return -1
+
+
+func _host_revive(by: int, id: int) -> void:
+	var helper := _player_node(by)
+	var body := _player_node(id)
+	if phase not in ["active", "intermission"] or by == id or helper == null or body == null or _is_down(by) or not _is_down(id):
+		return
+	if helper.global_position.distance_to(body.global_position) > REVIVE_RANGE + 1.0:
+		return
+	_life[id] = REVIVE_HEALTH
+	_member(by)["points"] += 100
+	if id == Net.local_id:
+		player.revive(REVIVE_HEALTH)
+
+
+func _tick_interact(delta: float) -> void:
+	var prompt := ""
+	var hold := -1.0
+	_revive_sent = maxf(0.0, _revive_sent - delta)
+	if phase in ["active", "intermission"] and not player.dying and not player.match_controls_locked:
+		var key := _key_name()
+		var pressed := Input.is_action_just_pressed("interact")
+		var friend := _downed_near()
+		var door: int = depot.door_near(player.global_position)
+		if friend >= 0 and _revive_sent <= 0.0:
+			prompt = "HOLD %s TO REVIVE" % key
+			if Input.is_action_pressed("interact"):
+				_revive_left -= delta
+				hold = 1.0 - _revive_left / REVIVE_TIME
+				if _revive_left <= 0.0:
+					_revive_sent = 1.0
+					if is_host:
+						_host_revive(Net.local_id, friend)
+					else:
+						Net.send_to(_host_id, {"t": "zr_revive", "run": _run, "id": friend})
+			else:
+				_revive_left = REVIVE_TIME
+		elif door >= 0:
+			var cost: int = Depot.DOORS[door]["cost"]
+			prompt = "%s  OPEN %s  /  %d POINTS" % [key, Depot.DOORS[door]["name"], cost]
+			if pressed:
+				_ask("door:%d" % door)
+		elif depot.supply_near(player.global_position):
+			prompt = "%s  SUPPLIES" % key
+			if pressed:
+				_shop.open(_me())
+	if hold < 0.0:
+		_revive_left = REVIVE_TIME
+	_hud.set_prompt(prompt)
+	_hud.set_hold(hold)
+
+
+func _key_name() -> String:
+	if not Input.get_connected_joypads().is_empty():
+		return Settings.pad_binding_label("interact", Settings.values)
+	return Settings.binding_label("interact", Settings.values)
 
 
 func _broadcast_snapshot() -> void:
@@ -359,19 +700,32 @@ func _broadcast_snapshot() -> void:
 		var z: CharacterBody3D = _zombies[id]
 		var p := z.global_position
 		var pace := z.get_real_velocity().slide(Vector3.UP).length()
-		packed.append([id, snappedf(p.x, 0.01), snappedf(p.y - ARENA_Y, 0.01), snappedf(p.z, 0.01), snappedf(z.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(z.health, 0.01)])
-	var health := {}
+		var flags := int(z.crawling) | int(_swings.has(id)) << 1
+		packed.append([id, snappedf(p.x, 0.01), snappedf(p.y - ARENA_Y, 0.01), snappedf(p.z, 0.01), snappedf(z.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(z.health / z.full_health, 0.01), z.kind, flags])
+	_swings.clear()
+	var crew := {}
 	for id in _life:
-		health[str(id)] = _life[id]
-	var st := {"t": "zr_state", "run": _run, "round": round_number, "left": zombies_left, "kills": match_kills, "phase": phase, "wait": ceili(_wave_timer), "life": health, "z": packed}
+		var who := _member(id)
+		crew[str(id)] = [snappedf(_life[id], 0.1), who["points"], who["kills"], who["heads"], who["damage"], who["armor"], who["reload"]]
+	var st := {
+		"t": "zr_state", "v": PROTOCOL, "run": _run, "round": round_number, "left": zombies_left, "kills": match_kills,
+		"phase": phase, "wait": ceili(_wave_timer), "crew": crew, "doors": depot.door_mask(), "drums": depot.barrel_mask(),
+		"z": packed, "dead": _deaths,
+	}
 	Net.send(st)
+	_deaths = []
 
 
 func _apply_snapshot(data: Dictionary) -> void:
+	if int(data.get("v", 0)) != PROTOCOL:
+		_outdated = true
+		_end_match()
+		return
 	var rows: Variant = data.get("z")
-	var health: Variant = data.get("life")
+	var crew: Variant = data.get("crew")
+	var deaths: Variant = data.get("dead")
 	var next_phase := String(data.get("phase", ""))
-	if typeof(rows) != TYPE_ARRAY or rows.size() > MAX_ACTIVE or typeof(health) != TYPE_DICTIONARY:
+	if typeof(rows) != TYPE_ARRAY or rows.size() > MAX_ACTIVE or typeof(crew) != TYPE_DICTIONARY or typeof(deaths) != TYPE_ARRAY:
 		return
 	if next_phase not in ["waiting", "active", "intermission", "over"]:
 		return
@@ -380,10 +734,14 @@ func _apply_snapshot(data: Dictionary) -> void:
 	if incoming_run < _run or incoming_round < 0 or (incoming_run == _run and incoming_round < round_number):
 		return
 	_since_host_update = 0.0
+	var first := not _received_snapshot
 	_received_snapshot = true
-	var new_round := incoming_run != _run or incoming_round != round_number
-	if incoming_run != _run:
+	var new_run := incoming_run != _run
+	var new_round := new_run or incoming_round != round_number
+	if new_run:
+		_save_progress()
 		_clear_zombies()
+		_reset_loadout()
 		player.respawn()
 	_run = incoming_run
 	round_number = incoming_round
@@ -391,57 +749,138 @@ func _apply_snapshot(data: Dictionary) -> void:
 	zombies_left = maxi(0, int(data.get("left", 0)))
 	match_kills = maxi(0, int(data.get("kills", 0)))
 	_wave_timer = float(data.get("wait", 0))
-	if new_round:
-		if player.dying:
-			player.respawn()
-		player.resupply_match_ammo()
-	var local_health := clampf(float(health.get(str(Net.local_id), player.health)), 0.0, player.MAX_HEALTH)
-	if local_health < player.health:
-		player.take_damage(player.health - local_health)
-	elif local_health > player.health:
-		player.health = local_health
+	_apply_crew(crew)
+	if new_round and round_number > 0:
+		_new_round_for_player()
+	_apply_local_health()
+	_apply_arena(int(data.get("doors", 0)), int(data.get("drums", 0)), first or new_round)
+	for row in deaths:
+		if _numbers(row, 4) and _zombies.has(int(row[0])):
+			_guest_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) == 1)
+	_apply_zombies(rows)
+	if phase == "over":
+		_save_progress()
+
+
+func _apply_crew(crew: Dictionary) -> void:
+	var present := {}
+	for key in crew:
+		var row: Variant = crew[key]
+		if not _numbers(row, 7):
+			continue
+		var id := int(key)
+		present[id] = true
+		if not _crew.has(id):
+			_crew[id] = Shop.fresh_player()
+		var who: Dictionary = _crew[id]
+		_life[id] = maxf(0.0, float(row[0]))
+		who["points"] = maxi(0, int(row[1]))
+		who["kills"] = maxi(0, int(row[2]))
+		who["heads"] = maxi(0, int(row[3]))
+		who["damage"] = clampi(int(row[4]), 0, 3)
+		who["armor"] = clampi(int(row[5]), 0, 3)
+		who["reload"] = clampi(int(row[6]), 0, 2)
+	for id in _life.keys():
+		if not present.has(id) and id != Net.local_id:
+			_life.erase(id)
+			_crew.erase(id)
+	_apply_upgrades()
+	if _shop.visible:
+		_shop.refresh(_me())
+
+
+func _apply_local_health() -> void:
+	var health := clampf(float(_life.get(Net.local_id, player.health)), 0.0, player.max_health)
+	if player.dying and health > 0.0:
+		player.revive(health)
+	elif health < player.health:
+		player.take_damage(player.health - health)
+	else:
+		player.health = health
+
+
+func _apply_arena(doors: int, drums: int, quiet: bool) -> void:
+	if doors & 3 == 0 and depot.door_mask() != 0:
+		depot.close_all()
+	for i in Depot.DOORS.size():
+		if doors & (1 << i) and not depot.doors_open[i]:
+			depot.open_door(i)
+			player._audio.play_cue("shutter")
+	if drums & ~depot.barrel_mask():
+		depot.reset_barrels()
+	for i in depot.barrels.keys():
+		if drums & (1 << i) == 0:
+			if quiet:
+				depot.barrels[i].remove()
+				depot.barrels.erase(i)
+			else:
+				_burst_barrel(i)
+
+
+func _guest_death(id: int, by: int, zone: int, hard: bool) -> void:
+	var z: CharacterBody3D = _zombies[id]
+	var killer := _player_node(by)
+	if killer and zone != Zombie.Zone.BLAST:
+		z.hit_from = killer.global_position
+	z._die(zone, hard)
+	_zombies.erase(id)
+	if by == Net.local_id:
+		player.confirm_kill()
+
+
+func _apply_zombies(rows: Array) -> void:
 	var seen := {}
 	for row in rows:
-		if typeof(row) != TYPE_ARRAY or row.size() != 7:
-			continue
-		var numeric := true
-		for v in row:
-			if typeof(v) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(v)):
-				numeric = false
-				break
-		if not numeric:
+		if not _numbers(row, 9):
 			continue
 		var id := int(row[0])
-		var at := Vector3(clampf(float(row[1]), -20, 20), ARENA_Y + clampf(float(row[2]), -1, 6), clampf(float(row[3]), -18, 18))
+		var at := Vector3(clampf(float(row[1]), -20, 20), ARENA_Y + clampf(float(row[2]), -1, 7), clampf(float(row[3]), -18, 18))
+		var flags := int(row[8])
 		var z: CharacterBody3D = _zombies.get(id)
 		if not is_instance_valid(z):
-			z = _make_zombie(id, at, true)
+			z = _make_zombie(id, at, true, clampi(int(row[7]), 0, Zombie.Kind.BOSS), flags & 1 == 1)
 		z.target_position = at
 		z.target_yaw = float(row[4])
 		z.target_speed = clampf(float(row[5]), 0, 12)
-		z.health = float(row[6])
+		z.health = float(row[6]) * z.full_health
+		if flags & 1 and not z.crawling:
+			z.set_crawling()
+		if flags & 2:
+			z.humanoid.attack()
 		seen[id] = true
 	for id in _zombies.keys():
 		if not seen.has(id):
 			var z: CharacterBody3D = _zombies[id]
-			if phase == "active" or phase == "intermission":
-				z._die()
-			else:
-				z.remove_from_group("zombies")
-				z.queue_free()
+			z.remove_from_group("zombies")
+			z.queue_free()
 			_zombies.erase(id)
 
 
 func _on_net_message(from: int, data: Dictionary) -> void:
 	if not Net.peers.has(from) or phase == "ended":
 		return
+	var this_run := int(data.get("run", -1)) == _run
 	match String(data.get("t", "")):
 		"zr_state":
 			if not is_host and from == _host_id:
 				_apply_snapshot(data)
-		"zr_hit":
+		"zr_hits":
 			if is_host:
-				_accept_guest_hit(from, data)
+				_accept_guest_hits(from, data)
+		"zr_buy":
+			if is_host and this_run and _can_act(from):
+				var item := String(data.get("item", "")).left(24)
+				var ok := _host_buy(from, item)
+				Net.send_to(from, {"t": "zr_bought", "run": _run, "item": item, "ok": ok})
+		"zr_bought":
+			if not is_host and from == _host_id and this_run:
+				if data.get("ok") == true:
+					_bought(String(data.get("item", "")))
+				else:
+					player._audio.play_cue("deny")
+		"zr_revive":
+			if is_host and this_run and _can_act(from):
+				_host_revive(from, int(data.get("id", -1)))
 		"zr_retry":
 			if is_host and phase == "over":
 				_begin_run()
@@ -476,6 +915,15 @@ func _leave_match() -> void:
 func _input(event: InputEvent) -> void:
 	if _menu and _menu.visible:
 		Controller.consume_gameplay_button(event)
+	if _shop and _shop.visible:
+		Controller.consume_gameplay_button(event)
+		# The controller's use button also moves through the list, so only a key closes here.
+		var again := event is InputEventKey and event.is_action_pressed("interact")
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back") or again:
+			_shop.hide()
+			_refresh_match_ui()
+			get_viewport().set_input_as_handled()
+		return
 	var modal_back := _menu and _menu.visible and event.is_action_pressed("pad_back")
 	if event.is_action_pressed("ui_cancel") or modal_back:
 		if phase == "active" or phase == "intermission":
@@ -493,21 +941,14 @@ func _unhandled_input(_event: InputEvent) -> void:
 
 func _build_match_ui() -> void:
 	var layer := CanvasLayer.new()
-	layer.layer = 7
+	layer.layer = 8
 	add_child(layer)
-	_round_label = Label.new()
-	_round_label.position = Vector2(24, 24)
-	_round_label.add_theme_font_size_override("font_size", 30)
-	_round_label.modulate = Color("ffda9d")
-	layer.add_child(_round_label)
-	_phase_label = Label.new()
-	_phase_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_phase_label.offset_left = -250
-	_phase_label.offset_right = 250
-	_phase_label.offset_top = 31
-	_phase_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_phase_label.add_theme_font_size_override("font_size", 26)
-	layer.add_child(_phase_label)
+	_hud = Hud.new()
+	add_child(_hud)
+	_shop = Shop.new()
+	layer.add_child(_shop)
+	_shop.buy.connect(_ask)
+	_shop.closed.connect(_shop.hide)
 	_menu = PanelContainer.new()
 	_menu.set_anchors_preset(Control.PRESET_CENTER)
 	_menu.offset_left = -225
@@ -545,11 +986,7 @@ func _build_match_ui() -> void:
 
 
 func _apply_private_hud_settings() -> void:
-	var size_factor := HUD_PREFS.hud_scale()
-	_round_label.scale = Vector2.ONE * size_factor
-	_phase_label.pivot_offset = Vector2(_phase_label.size.x * 0.5, 0.0)
-	_phase_label.scale = Vector2.ONE * size_factor
-	for label: Label in [_round_label, _phase_label, _menu_title, _menu_detail]:
+	for label: Label in [_menu_title, _menu_detail]:
 		HUD_PREFS.contrast_label(label)
 
 
@@ -567,21 +1004,31 @@ func _refresh_match_ui() -> void:
 	if _menu == null:
 		return
 	_update_net_label()
-	_round_label.text = "ROUND %d" % round_number if round_number > 0 else "DEPOT"
-	_count_label.text = "ZOMBIES LEFT  %d    TEAM KILLS  %d" % [zombies_left, match_kills]
-	_phase_label.text = "ROUND CLEAR  /  NEXT IN %d" % maxi(0, ceili(_wave_timer)) if phase == "intermission" else ""
+	var me := _me()
+	_hud.set_round("ROUND %d" % round_number if round_number > 0 else "DEPOT")
+	_hud.set_points(me["points"])
+	_hud.set_team(_team_text())
+	_hud.set_boss(_boss_health())
+	_hud.set_phase(_phase_text())
+	player.kills = me["kills"]
+	_count_label.text = "ZOMBIES LEFT  %d    KILLS  %d" % [zombies_left, me["kills"]]
+	_weapon_label.text = Weapons.spec(player.weapon)["label"] if player.weapon != "" else "FISTS"
+	_label_friends()
 	_died_label.hide()
 	var playing := phase == "active" or phase == "intermission"
-	var show_menu: bool = not playing or _pause_requested or player.dying
-	if _menu.visible != show_menu or (show_menu and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_menu else Input.MOUSE_MODE_CAPTURED
+	var show_menu: bool = not playing or _pause_requested
+	if _shop.visible and (show_menu or player.dying or not depot.supply_near(player.global_position)):
+		_shop.hide()
+	var show_cursor := show_menu or _shop.visible
+	if player.match_controls_locked != show_cursor or (show_cursor and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_cursor else Input.MOUSE_MODE_CAPTURED
 	_menu.visible = show_menu
-	player.match_controls_locked = show_menu
-	_crosshair.visible = not show_menu
+	player.match_controls_locked = show_cursor
+	_crosshair.visible = not show_cursor and not player.dying
 	if not show_menu:
 		return
 	_copy_button.visible = Net.is_online() and phase != "ended"
-	_resume_button.visible = playing and _pause_requested and not player.dying
+	_resume_button.visible = playing and _pause_requested
 	_start_button.visible = (phase == "waiting" and is_host) or phase == "over"
 	_start_button.text = "PLAY AGAIN" if phase == "over" else "START ROUND 1"
 	var focus := get_viewport().gui_get_focus_owner()
@@ -590,19 +1037,52 @@ func _refresh_match_ui() -> void:
 		first.grab_focus()
 	if phase == "ended":
 		_menu_title.text = "MATCH ENDED"
-		_menu_detail.text = "The host disconnected or did not respond."
+		_menu_detail.text = "You and the host have different game versions. Update to play together." if _outdated else "The host disconnected or did not respond."
 	elif phase == "over":
 		_menu_title.text = "GAME OVER"
-		_menu_detail.text = "Round %d  /  %d team kills" % [round_number, match_kills]
+		_menu_detail.text = "Round %d  /  %d kills  /  %d headshots\nBest round %d" % [round_number, _me()["kills"], _me()["heads"], Progress.best_round]
+		if not _unlocked.is_empty():
+			_menu_detail.text += "\nUnlocked %s" % ", ".join(_unlocked)
 	elif phase == "waiting":
 		_menu_title.text = "DEPOT  /  ZOMBIE ROUNDS"
 		if Net.is_online():
 			_menu_detail.text = "Room %s. Share the code with a friend." % Net.world if is_host else ("Waiting for the host to start." if _received_snapshot else "Connecting to host...")
 		else:
-			_menu_detail.text = "Survive escalating waves. Ammo refills between rounds."
-	elif player.dying:
-		_menu_title.text = "YOU ARE DOWN"
-		_menu_detail.text = "Surviving teammates can clear the round and bring you back."
+			_menu_detail.text = "Earn points from hits and kills. Spend them on guns, upgrades and doors."
 	else:
 		_menu_title.text = "MATCH MENU"
 		_menu_detail.text = "This match continues while the menu is open."
+
+
+func _phase_text() -> String:
+	if player.dying and phase in ["active", "intermission"]:
+		return "YOU ARE DOWN  /  A FRIEND CAN REVIVE YOU"
+	if phase == "intermission":
+		return "ROUND CLEAR  /  NEXT IN %d" % maxi(0, ceili(_wave_timer))
+	return ""
+
+
+func _team_text() -> String:
+	var lines := PackedStringArray()
+	var number := 2
+	for id in remotes:
+		var state := "DOWN" if _is_down(id) else "%d" % _member(id)["points"]
+		lines.append("FRIEND %d    %s" % [number, state] if remotes.size() > 1 else "FRIEND    %s" % state)
+		number += 1
+	return "\n".join(lines)
+
+
+func _label_friends() -> void:
+	for id in remotes:
+		if _is_down(id):
+			remotes[id].set_tag("REVIVE", Color("FF5A4A"))
+		else:
+			remotes[id].set_tag("Friend", Color.WHITE)
+
+
+## Share of the boss's health left, or -1 when there is no boss.
+func _boss_health() -> float:
+	for z in _zombies.values():
+		if z.kind == Zombie.Kind.BOSS:
+			return z.health / z.full_health
+	return -1.0

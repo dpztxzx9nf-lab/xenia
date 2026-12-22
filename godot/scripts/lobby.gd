@@ -1,5 +1,7 @@
 extends Node
 
+const ZombieProgress := preload("res://scripts/zombie_progress.gd")
+
 var _notice: Label
 var _notice_box: PanelContainer
 var _settings_menu: Control
@@ -21,7 +23,7 @@ var _preview_yaw := deg_to_rad(200.0)
 var _customize_box: PanelContainer
 var _loadout := preload("res://scripts/loadout_preview.gd").new()
 var _loadout_button: Button
-var _drift_button: Button
+var _skin_buttons: Dictionary = {}
 
 var _online_box: PanelContainer
 var _online_status: Label
@@ -82,6 +84,7 @@ const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
 
 func _ready() -> void:
+	ZombieProgress.load_saved()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--no-signin" or arg.begins_with("--online-") or arg.begins_with("--private-") or arg.begins_with("--shot-dir="):
@@ -541,7 +544,7 @@ func _show_body(world_root: Node3D) -> void:
 	_body.position = Vector3(1.4, 0.0, 0.0)
 	_body.rotation.y = _preview_yaw
 	world_root.add_child(_body)
-	_body.setup(Boot.player_female, false, Boot.player_skin)
+	_body.setup(Boot.player_female, false, Boot.player_skin, Boot.player_tint)
 	for mesh in _body.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers |= PREVIEW_LIGHT_LAYER
 
@@ -552,9 +555,9 @@ func _build_customize(root: Control) -> void:
 	# Sit on the right so the lobby character stays fully visible beside the panel.
 	_customize_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
 	_customize_box.offset_left = -448
-	_customize_box.offset_top = -207
+	_customize_box.offset_top = -330
 	_customize_box.offset_right = -56
-	_customize_box.offset_bottom = 140
+	_customize_box.offset_bottom = 262
 	var panel_style := StyleBoxFlat.new()
 	panel_style.bg_color = Boot.PANEL
 	panel_style.corner_radius_top_left = 12
@@ -579,7 +582,7 @@ func _build_customize(root: Control) -> void:
 	title.add_theme_color_override("font_color", Color.WHITE)
 	col.add_child(title)
 
-	col.add_child(_section_label("FREE SKINS"))
+	col.add_child(_section_label("SKINS"))
 	var outfit := PanelContainer.new()
 	var card := StyleBoxFlat.new()
 	card.bg_color = Color("152235")
@@ -593,10 +596,13 @@ func _build_customize(root: Control) -> void:
 	var details := VBoxContainer.new()
 	details.add_theme_constant_override("separation", 7)
 	outfit.add_child(details)
-	_drift_button = _menu_button("DRIFT", Vector2(0, 48), 18, false, _equip_drift)
-	_drift_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.add_child(_drift_button)
-	details.add_child(_section_label("Navy bomber · Straight-cut trousers"))
+	for skin in ZombieProgress.SKINS:
+		var pick := _menu_button(skin["name"], Vector2(0, 40), 16, false, _equip_drift.bind(skin["id"]))
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		details.add_child(pick)
+		_skin_buttons[skin["id"]] = pick
+	details.add_child(_section_label("Unlock jackets in Zombie Rounds"))
+	details.add_child(_section_label("Best round %d  ·  %d kills" % [ZombieProgress.best_round, ZombieProgress.kills]))
 
 	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
 	col.add_child(_loadout_button)
@@ -617,9 +623,16 @@ func _section_label(text: String) -> Label:
 
 
 func _refresh_customize() -> void:
-	var equipped := Boot.player_skin == "drift"
-	_drift_button.text = "DRIFT  /  EQUIPPED" if equipped else "EQUIP DRIFT"
-	_style_pick(_drift_button, equipped)
+	for skin in ZombieProgress.SKINS:
+		var pick: Button = _skin_buttons[skin["id"]]
+		var open := ZombieProgress.unlocked(skin["id"])
+		var equipped: bool = Boot.player_skin == "drift" and Boot.player_tint == skin["id"]
+		pick.disabled = not open
+		pick.modulate.a = 1.0 if open else 0.55
+		pick.text = skin["name"] if open else "%s  ·  %s" % [skin["name"], skin["note"]]
+		if equipped:
+			pick.text += "  ·  EQUIPPED"
+		_style_pick(pick, equipped)
 
 
 func _style_pick(button: Button, selected: bool) -> void:
@@ -645,7 +658,7 @@ func _open_customize() -> void:
 	_invite_btn.get_parent().hide()
 	_preview_hit.focus_mode = Control.FOCUS_NONE
 	_end_preview_drag()
-	_drift_button.grab_focus()
+	_skin_buttons[Boot.player_tint].grab_focus()
 
 
 func _close_customize() -> void:
@@ -664,10 +677,12 @@ func _restore_loadout_focus() -> void:
 		_loadout_button.grab_focus()
 
 
-func _equip_drift() -> void:
-	if Boot.player_skin == "drift":
+func _equip_drift(tint: String) -> void:
+	if (Boot.player_skin == "drift" and Boot.player_tint == tint) or not ZombieProgress.unlocked(tint):
 		return
 	Boot.player_skin = "drift"
+	Boot.player_tint = tint
+	ZombieProgress.save()
 	_refresh_customize()
 	if _world:
 		_show_body(_world)
@@ -718,7 +733,7 @@ func _close_private() -> void:
 		Net.leave()
 		_private_set_busy(false)
 	_private_box.hide()
-	_private_status.text = "Play solo offline, or use an online room code for co-op."
+	_private_status.text = _private_intro()
 	if _private_from_local_games:
 		_private_from_local_games = false
 		get_tree().change_scene_to_file("res://scenes/range_select.tscn")
@@ -752,7 +767,7 @@ func _build_private(root: Control) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
 	_private_status = Label.new()
-	_private_status.text = "Play solo offline, or use an online room code for co-op."
+	_private_status.text = _private_intro()
 	_private_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_private_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_private_status)
@@ -770,6 +785,11 @@ func _build_private(root: Control) -> void:
 	_private_join = _menu_button("JOIN ONLINE CO-OP", Vector2(0, 45), 17, false, _join_private)
 	col.add_child(_private_join)
 	col.add_child(_menu_button("BACK", Vector2(0, 43), 16, false, _close_private))
+
+
+func _private_intro() -> String:
+	var best := "Best round %d. " % ZombieProgress.best_round if ZombieProgress.best_round > 0 else ""
+	return best + "Play solo offline, or use an online room code for co-op."
 
 
 func _private_set_busy(busy: bool) -> void:

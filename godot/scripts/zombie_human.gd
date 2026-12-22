@@ -26,6 +26,9 @@ const BONE_MAP := {
 	"DEF-f_pinky.01.R": "pinky_01_r", "DEF-f_pinky.02.R": "pinky_02_r", "DEF-f_pinky.03.R": "pinky_03_r",
 }
 
+# 1 and 2 are the regular male and female. 3 is the heavy dock worker, 4 the foreman.
+const SHIRTS := {1: Color("3A4430"), 2: Color("6A403C"), 3: Color("A8561F"), 4: Color("2B3140")}
+
 static var _anim_template: Node
 static var _body_templates: Dictionary = {}
 
@@ -39,6 +42,13 @@ var _clip := ""
 var _hit_left := 0.0
 var _flash_left := 0.0
 var _flash_mats: Array = []
+var crawling := false
+var dead := false
+var _attack_left := 0.0
+var _crawl := 0.0
+var _crawl_phase := 0.0
+var _shamble_weight := 1.0
+var _head_gone := false
 
 
 func setup(which: int) -> void:
@@ -67,6 +77,8 @@ func setup(which: int) -> void:
 	var src_hip := _global_rest(_src, _src.find_bone("DEF-hips")).origin.y
 	var dst_hip := _global_rest(_dst, _dst.find_bone("pelvis")).origin.y
 	_hip_scale = dst_hip / maxf(src_hip, 0.001)
+	if option == 4:
+		_add_hard_hat()
 	_play_clip("Idle_Loop")
 	if _anim and _anim.has_animation("Idle_Loop"):
 		var idle := _anim.get_animation("Idle_Loop")
@@ -74,22 +86,67 @@ func setup(which: int) -> void:
 	_apply_pose()
 
 
-func react_hit() -> bool:
-	var clip := _first_clip(["Hit_Chest", "Hit_Head"])
+func react_hit(head: bool = false) -> bool:
+	if dead or crawling or _attack_left > 0.0:
+		return true
+	var clip := _first_clip(["Hit_Head", "Hit_Chest"] if head else ["Hit_Chest", "Hit_Head"])
 	if clip.is_empty():
 		return false
-	_hit_left = _clip_hold(clip, 0.42)
+	_hit_left = minf(_clip_hold(clip, 0.42), 0.34)
 	_play_clip(clip, false)
 	return true
 
 
-func animate(delta: float, speed: float, _sprinting: bool, _on_floor: bool) -> void:
-	_hit_left = maxf(_hit_left - delta, 0.0)
-	if _hit_left > 0.0:
+func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> void:
+	if dead:
 		return
-	var want := "Walk_Loop" if speed > 0.15 else "Idle_Loop"
+	_hit_left = maxf(_hit_left - delta, 0.0)
+	_attack_left = maxf(_attack_left - delta, 0.0)
+	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.45)
+	_crawl_phase = fmod(_crawl_phase + delta * (1.2 + speed * 3.4), TAU)
+	if _hit_left > 0.0 or _attack_left > 0.0:
+		return
+	var want := "Idle_Loop"
+	var pace := 1.0
+	if speed > 0.15 and not crawling:
+		want = "Sprint_Loop" if sprinting else "Walk_Loop"
+		# Match the feet to the ground speed so faster zombies do not slide.
+		pace = clampf(speed / (5.6 if sprinting else 1.9), 0.65, 1.9)
 	if want != _clip:
 		_play_clip(want)
+	if _anim:
+		_anim.speed_scale = pace
+
+
+func attack() -> void:
+	if dead:
+		return
+	_hit_left = 0.0
+	_attack_left = 0.62
+	if not crawling:
+		_play_clip("Punch_Cross", false)
+
+
+## Play a death and hold the last frame. Crawlers simply go limp where they are.
+func die() -> void:
+	dead = true
+	_hit_left = 0.0
+	if not crawling:
+		_play_clip("Death01", false)
+		if _anim:
+			_anim.speed_scale = randf_range(1.25, 1.6)
+
+
+func lose_head() -> void:
+	_head_gone = true
+
+
+func head_position() -> Vector3:
+	if _dst == null:
+		return global_position + global_basis.y * 1.6
+	var bone := _dst.find_bone("Head")
+	var pose := _dst.get_bone_global_pose(bone)
+	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
 
 
 func flash(seconds: float) -> void:
@@ -121,6 +178,31 @@ func _process(delta: float) -> void:
 		_flash_mats.clear()
 
 
+func _add_hard_hat() -> void:
+	var mount := BoneAttachment3D.new()
+	mount.bone_name = "Head"
+	_dst.add_child(mount)
+	var paint := Boot.matte(Color("D9A21B"))
+	var dome := MeshInstance3D.new()
+	var half := SphereMesh.new()
+	half.radius = 0.125
+	half.height = 0.125
+	half.is_hemisphere = true
+	dome.mesh = half
+	dome.material_override = paint
+	dome.position = Vector3(0.0, 0.13, 0.01)
+	mount.add_child(dome)
+	var brim := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.15
+	disc.bottom_radius = 0.155
+	disc.height = 0.016
+	brim.mesh = disc
+	brim.material_override = paint
+	brim.position = Vector3(0.0, 0.13, 0.03)
+	mount.add_child(brim)
+
+
 func _first_clip(names: Array) -> String:
 	if _anim == null:
 		return ""
@@ -145,7 +227,8 @@ func _play_clip(clip: String, loop: bool = true) -> void:
 	var animation := _anim.get_animation(clip)
 	if animation:
 		animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-	_anim.play(clip)
+	_anim.speed_scale = 1.0
+	_anim.play(clip, 0.12)
 
 
 func _apply_pose() -> void:
@@ -170,10 +253,61 @@ func _apply_pose() -> void:
 			if parent >= 0:
 				local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
 			_dst.set_bone_pose_position(d, local_origin)
-	_shamble()
+	if _head_gone:
+		_dst.set_bone_pose_scale(_dst.find_bone("Head"), Vector3.ONE * 0.001)
+	if dead:
+		_shamble_weight = move_toward(_shamble_weight, 0.0, get_process_delta_time() / 0.25)
+	if _crawl > 0.001:
+		_crawl_pose()
+	else:
+		_shamble()
+
+
+func _crawl_pose() -> void:
+	# Face down with dead legs, dragging along on alternating arms.
+	var w := smoothstep(0.0, 1.0, _crawl)
+	var hips := _dst.find_bone("pelvis")
+	var rest := _global_rest(_dst, hips)
+	var parent := _dst.get_bone_parent(hips)
+	var into := _dst.get_bone_global_pose(parent).affine_inverse() if parent >= 0 else Transform3D.IDENTITY
+	var now := _dst.get_bone_global_pose(hips)
+	var sway := 0.0 if dead else sin(_crawl_phase)
+	var flat := Transform3D(Basis(Vector3.UP, sway * 0.10) * Basis(Vector3.RIGHT, 1.45) * rest.basis, Vector3(0.0, 0.17, -0.55))
+	var pelvis := into * now.interpolate_with(flat, w)
+	_dst.set_bone_pose_position(hips, pelvis.origin)
+	_dst.set_bone_pose_rotation(hips, pelvis.basis.get_rotation_quaternion())
+	var lift := 0.0 if dead else 0.32
+	_point("spine_02", Vector3(0.0, lift * 0.55, 1.0), w)
+	_point("spine_03", Vector3(0.0, lift, 1.0), w)
+	_point("neck_01", Vector3(0.0, lift * 1.5, 1.0), w)
+	_point("Head", Vector3(0.0, 0.12 if dead else 1.0, 1.0), w)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var pull := 0.4 if dead else sin(_crawl_phase + (0.0 if side < 0.0 else PI))
+		var strike := 1.0 if _attack_left > 0.25 and side < 0.0 else 0.0
+		_point("upperarm" + tag, Vector3(side * lerpf(0.75, 0.28, pull * 0.5 + 0.5), 0.08 + strike * 0.7, lerpf(0.15, 1.0, pull * 0.5 + 0.5)), w)
+		_point("lowerarm" + tag, Vector3(-side * 0.10, -0.22 + strike * 0.7, 1.0), w)
+		_point("thigh" + tag, Vector3(side * 0.16 + sway * 0.05, -0.05, -1.0), w)
+		_point("calf" + tag, Vector3(side * 0.05 - sway * 0.05, -0.02, -1.0), w)
+		_point("foot" + tag, Vector3(side * 0.35, -0.12, -1.0), w)
+
+
+# Aim a bone along a direction in skeleton space (+Z is where the zombie faces).
+func _point(bone_name: String, want: Vector3, weight: float) -> void:
+	var idx := _dst.find_bone(bone_name)
+	if idx < 0:
+		return
+	var pose := _dst.get_bone_global_pose(idx).basis.orthonormalized()
+	var turn := Quaternion(pose.y.normalized(), want.normalized())
+	var parent := _dst.get_bone_parent(idx)
+	var parent_basis := _dst.get_bone_global_pose(parent).basis.orthonormalized() if parent >= 0 else Basis.IDENTITY
+	var goal := (parent_basis.inverse() * Basis(turn) * pose).get_rotation_quaternion()
+	_dst.set_bone_pose_rotation(idx, _dst.get_bone_pose_rotation(idx).slerp(goal, weight))
 
 
 func _shamble() -> void:
+	if _shamble_weight <= 0.0:
+		return
 	# Applied after the retargeted pose, so the bend does not stack across frames.
 	var female := option == 2
 	var up := Vector3.UP
@@ -215,18 +349,18 @@ func _bend(bone_name: String, axis: Vector3, angle: float) -> void:
 	if idx < 0:
 		return
 	var pose := _dst.get_bone_pose_rotation(idx)
-	_dst.set_bone_pose_rotation(idx, pose * Quaternion(axis.normalized(), angle))
+	_dst.set_bone_pose_rotation(idx, pose * Quaternion(axis.normalized(), angle * _shamble_weight))
 
 
 func _ensure_templates() -> void:
-	if _anim_template != null and _body_templates.has(1) and _body_templates.has(2):
+	if not _body_templates.has(option):
+		_body_templates[option] = _make_body(option)
+	if _anim_template != null:
 		return
 	_anim_template = _load_gltf(UAL_PATH)
 	if _anim_template:
 		for mesh in _anim_template.find_children("*", "MeshInstance3D", true, false):
 			mesh.visible = false
-	_body_templates[1] = _make_body(1)
-	_body_templates[2] = _make_body(2)
 
 
 func _make_body(which: int) -> Node:
@@ -336,7 +470,7 @@ func _split_outfit(mesh_inst: MeshInstance3D) -> void:
 	var dressed := ArrayMesh.new()
 	var female := option == 2
 	var colors := {
-		"shirt": Color("3A4430") if not female else Color("6A403C"),
+		"shirt": SHIRTS.get(option, Color("3A4430")),
 		"pants": Color("24261E") if not female else Color("2C2426"),
 		"skin": _skin_color(),
 		"boots": Color("2E2822"),

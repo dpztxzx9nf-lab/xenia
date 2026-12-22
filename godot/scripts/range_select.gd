@@ -1,5 +1,6 @@
 extends Control
 
+const ZombieProgress := preload("res://scripts/zombie_progress.gd")
 const GAMES := [
 	["zombies", "Zombie Rounds", "Endless rounds. Play solo offline or use an online co-op room code."],
 	["flick", "Flick Switch", "30 seconds to hit as many relocating targets as you can."],
@@ -28,6 +29,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build_page() -> void:
+	ZombieProgress.load_saved()
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("16171D")
 	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -54,7 +56,10 @@ func _build_page() -> void:
 	page.add_child(games)
 	var first: Button
 	for entry in GAMES:
-		var tile := _range_button(entry[0], entry[1], entry[2])
+		var detail: String = entry[2]
+		if entry[0] == "zombies" and ZombieProgress.best_round > 0:
+			detail = "Best round %d.  %d zombies killed.  Solo or online co-op." % [ZombieProgress.best_round, ZombieProgress.kills]
+		var tile := _range_button(entry[0], entry[1], detail)
 		games.add_child(tile)
 		if first == null:
 			first = tile

@@ -35,6 +35,7 @@ var _pairs: Array = []
 var _hold_pairs: Dictionary = {}
 var _hip_scale := 1.0
 var _clip := ""
+var _downed := false
 var _swing_left := 0.0
 var _hit_left := 0.0
 const PLAYER_LAND_TIME := 0.25
@@ -108,7 +109,7 @@ func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
 	return _skin_surface_query.intersect(self, from, to, &"drift_visible_surface")
 
 
-func setup(use_female: bool, range_look: bool = false, skin_id: String = "") -> void:
+func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tint: String = "") -> void:
 	female = use_female or skin_id == "drift"
 	process_priority = 80
 	var body := _load_gltf(FEMALE_PATH if female else MALE_PATH)
@@ -133,7 +134,7 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "") -> 
 		mesh.visible = false
 	_dress(body)
 	if skin_id == "drift":
-		_has_drift_mesh = preload("res://scripts/drift_skin.gd").apply(body, _dst)
+		_has_drift_mesh = preload("res://scripts/drift_skin.gd").apply(body, _dst, tint)
 	if range_look and not _has_drift_mesh:
 		_using_range_mesh = preload("res://scripts/range_character_look.gd").apply(body, _dst, female)
 	_pairs.clear()
@@ -203,7 +204,25 @@ func connect_swing() -> void:
 	_play_attack()
 
 
+## Drop to the ground and stay there until picked up.
+func set_downed(on: bool) -> void:
+	if on == _downed:
+		return
+	_downed = on
+	_hit_left = 0.0
+	_swing_left = 0.0
+	if on:
+		_play_clip("Death01", false)
+	else:
+		_begin_blend()
+		_play_clip("Idle_Loop")
+	if _rifle:
+		_rifle.visible = not on
+
+
 func react_hit() -> bool:
+	if _downed:
+		return true
 	var clip := _first_clip(["Hit_Chest", "Hit_Head"])
 	if clip.is_empty():
 		return false
@@ -224,6 +243,8 @@ func clear_landing() -> void:
 
 
 func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouching: bool = false, holding: bool = false) -> void:
+	if _downed:
+		return
 	_holding = holding or _weapon != ""
 	_sprinting = sprinting
 	_player_grounded = on_floor
@@ -798,6 +819,8 @@ func _process(delta: float) -> void:
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
 	_apply_pose(delta)
+	if _downed:
+		return
 	_player_crouch_blend = move_toward(_player_crouch_blend, 1.0 if _player_crouch else 0.0, delta / 0.14)
 	_step_yaw_blend = lerpf(_step_yaw_blend, _step_yaw, 1.0 - exp(-17.0 * delta))
 	if _dst and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
@@ -830,7 +853,7 @@ func _process(delta: float) -> void:
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	if _flash_left <= 0.0:
 		for pair in _flash_mats:
-			var mesh: MeshInstance3D = pair[0]
+			var mesh = pair[0]  # May be freed after a weapon change.
 			if is_instance_valid(mesh):
 				mesh.material_override = pair[1]
 		_flash_mats.clear()

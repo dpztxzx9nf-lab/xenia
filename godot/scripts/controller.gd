@@ -7,6 +7,7 @@ const BUTTONS := {
 	&"sprint": JOY_BUTTON_LEFT_STICK, &"pad_context": JOY_BUTTON_BACK,
 	&"pad_back": JOY_BUTTON_B, &"toggle_camera_view": JOY_BUTTON_RIGHT_STICK,
 	&"swap_camera_shoulder": JOY_BUTTON_RIGHT_SHOULDER,
+	&"interact": JOY_BUTTON_DPAD_UP,
 }
 const UI_BUTTONS := {
 	&"ui_accept": JOY_BUTTON_A, &"ui_cancel": JOY_BUTTON_START,

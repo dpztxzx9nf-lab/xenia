@@ -4,6 +4,8 @@ extends Node3D
 const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
 const PISTOLS := ["glock", "m18", "deagle"]
+const PISTOL_MAG_HOLD := Vector3(-0.012, -0.085, 0.0)
+const RELOAD_POUCH := Vector3(-0.06, -0.50, -0.36)
 
 var _model := WeaponModel.new()
 var _kind := ""
@@ -65,6 +67,26 @@ func _place_arm(index: int, wrist: Vector3, edge: Vector3) -> void:
 	_hands[index].transform = Transform3D(orient, wrist + direction * 0.015)
 	var cut := 0.38 * length
 	_cuffs[index].transform = Transform3D(orient * Basis.from_scale(Vector3(1.0, cut, 1.0)), edge + direction * cut * 0.5)
+
+
+## Take the support hand off the weapon to carry the magazine or cartridge. The
+## old one leaves with the hand, and the new one comes back up with it.
+func _reload_support(resting: Vector3, phase: float) -> Vector3:
+	var carried: Vector3
+	if _kind in PISTOLS:
+		carried = (_model.get_meta("pistol_mag_socket") as Vector3) + _model.pistol_mag_offset(phase) + PISTOL_MAG_HOLD
+	elif _kind == "hti":
+		# The body rig mirrors the weapon; here the left palm is on the other side.
+		carried = _model.hti_mag_hand(phase) - Vector3(0.0, 0.0, 0.125)
+	elif _kind == "m99":
+		carried = _model.m99_reload_hand(phase)
+	else:
+		return resting
+	var away := smoothstep(0.30, 0.42, phase) * (1.0 - smoothstep(0.46, 0.58, phase))
+	if _kind == "m99":
+		away = 1.0 - smoothstep(0.26, 0.42, phase)
+	var busy := smoothstep(0.03, 0.12, phase) * (1.0 - smoothstep(0.82, 0.97, phase))
+	return resting.lerp((_model.transform * carried).lerp(RELOAD_POUCH, away), busy)
 
 
 func is_sight_picture_active() -> bool:
@@ -138,7 +160,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var support_offset := Vector3(0.035, -0.026, 0.025) if pistol else (_model.get_meta("support_local", Vector3(0.30, 0.08, 0.0)) as Vector3)
 	if _kind == "glock":
 		support_offset = Vector3(0.055, 0.005, -0.052)
-		support_offset += Vector3(0.0, -0.07, -0.11) * _glock_reload
 	var support := _model.transform * support_offset
+	if reload_phase >= 0.0:
+		support = _reload_support(support, reload_phase)
 	_place_arm(0, grip, Vector3(0.28, -0.43, -0.11))
 	_place_arm(1, support, Vector3(-0.03, -0.47, -0.22))

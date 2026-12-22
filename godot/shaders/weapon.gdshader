@@ -1,5 +1,5 @@
 shader_type spatial;
-// Every weapon shares this material. Vertex colour carries the finish (rgb) and
+// Every weapon shares this matte material. Vertex colour carries the finish (rgb) and
 // the kind of surface (alpha). The mask is baked per weapon: soft shading in the
 // red channel, worn edges in green, crevices in blue. Fine detail tiles over UV2.
 
@@ -48,35 +48,35 @@ void fragment() {
 	vec2 slope = (fine.rg - 0.5) * 0.35;
 	float rough = 0.62;
 	float metal = 0.0;
-	float shine = 0.5;
+	float shine = 0.3;
 	base *= 0.91 + 0.18 * broad.b;
 	if (k == POLYMER) {
 		base = mix(base, base * 1.5 + 0.012, wear * 0.55);
-		rough = 0.60 - 0.12 * wear;
+		rough = 0.82 - 0.06 * wear;
 	} else if (k == COATED) {
 		base = mix(base, vec3(0.30, 0.295, 0.285), wear * 0.50);
-		rough = 0.50 - 0.14 * wear + 0.10 * (fine.b - 0.5);
-		metal = 0.25 + 0.35 * wear;
+		rough = 0.76 - 0.08 * wear + 0.08 * (fine.b - 0.5);
+		metal = 0.10 + 0.15 * wear;
 		slope *= 0.5;
 	} else if (k == STEEL) {
 		float scratch = texture(grain, UV2 * vec2(0.45, 7.0)).b;
 		base *= 0.90 + 0.20 * scratch;
 		base = mix(base, vec3(0.42, 0.41, 0.39), wear * 0.55);
-		rough = 0.36 + 0.16 * (scratch - 0.5) - 0.06 * wear;
-		metal = 0.45;
+		rough = 0.66 + 0.10 * (scratch - 0.5);
+		metal = 0.20;
 		slope *= 0.35;
 	} else if (k == STIPPLE) {
 		vec3 dots = texture(stipple, UV2 * 5.0).rgb;
 		slope = (dots.rg - 0.5) * 1.5;
 		base *= 0.62 + 0.55 * dots.b;
 		base = mix(base, base * 1.5 + 0.01, wear * 0.4);
-		rough = 0.74;
+		rough = 0.88;
 	} else if (k == WOOD) {
 		vec3 rings = texture(wood, UV2 * vec2(0.30, 1.0)).rgb;
 		base *= mix(0.80, 1.12, rings.r) * (0.74 + 0.32 * rings.g);
 		base = mix(base, base * 1.7 + vec3(0.05, 0.03, 0.012), wear * 0.5);
 		slope = vec2(0.0, (rings.g - 0.6) * 0.25);
-		rough = 0.46 + 0.16 * (1.0 - rings.r);
+		rough = 0.76 + 0.10 * (1.0 - rings.r);
 	} else if (k == CLOTH) {
 		slope *= 1.6;
 		rough = 0.92;
@@ -85,8 +85,8 @@ void fragment() {
 		float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5);
 		base = mix(vec3(0.010, 0.018, 0.035), vec3(0.10, 0.05, 0.16), rim);
 		slope = vec2(0.0);
-		rough = 0.06;
-		shine = 0.9;
+		rough = 0.40;
+		shine = 0.5;
 		wear = 0.0;
 	} else if (k == CAMO) {
 		float one = texture(grain, UV2 * 0.33).b;

@@ -24,5 +24,6 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          XENIA_PRIVATE_TERMS_JSON: ${{ secrets.XENIA_PRIVATE_TERMS_JSON }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: python3 scripts/publish-windows.py

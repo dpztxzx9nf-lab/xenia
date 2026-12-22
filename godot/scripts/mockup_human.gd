@@ -173,7 +173,7 @@ func set_weapon(kind: String) -> void:
 	_play_hold_clip()
 
 
-# Real-world lengths against the ~1.84 m character. The traced meshes were built close to
+# Real-world lengths against the ~1.84 m character. The meshes are modelled close to
 # real size for rifles, but pistols came out about twice life size, and the RPG, shotguns
 # and some long guns were too big. Scale is uniform about the grip (the node origin), so
 # the silhouette stays the same and the grip/support metas scale with it.
@@ -373,6 +373,7 @@ func _attach_rifle() -> void:
 	_rifle.set_script(load("res://scripts/rifle_mockup.gd"))
 	# Long guns are positioned on the body. Only pistols follow the wrist.
 	add_child(_rifle)
+	_rifle.mirrored = true
 	_rifle.show_kind("")
 
 
@@ -1261,9 +1262,10 @@ func _samples_for(kind: String) -> PackedVector3Array:
 	var seen := {}
 	for mi in _rifle.find_children("*", "MeshInstance3D", true, false):
 		var mesh: Mesh = (mi as MeshInstance3D).mesh
-		if mesh == null or mi.name in [&"HTIReloadMagazine", &"M99ReloadProp"]:
+		if mesh == null or mi.name == &"LooseRound":
 			continue
-		var local: Transform3D = _rifle.global_transform.affine_inverse() * (mi as MeshInstance3D).global_transform
+		# Take a magazine where it sits, even if this runs halfway through a reload.
+		var local: Transform3D = _rifle.global_transform.affine_inverse() * (mi.get_parent() as Node3D).global_transform
 		for s in mesh.get_surface_count():
 			var arr := mesh.surface_get_arrays(s)
 			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]

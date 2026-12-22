@@ -87,6 +87,9 @@ var _landing_air := 0.0
 var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 
 # Online play: the pose this player sends to a friend.
+## Counts up with every shot, so the first-person view can tell when one happens.
+var shots_fired := 0
+var _casing_wait := -1.0
 signal net_shot(from: Vector3, ends: Array)
 signal net_swing
 var net_speed := 0.0
@@ -337,18 +340,16 @@ func _mag() -> int:
 func _tick_combat(delta: float) -> void:
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
+	_tick_casing(delta)
+	if humanoid and humanoid.has_method("set_empty"):
+		humanoid.set_empty(_mag() <= 0)
 	hit_marker = maxf(hit_marker - delta, 0.0)
 	if _reloading:
 		var previous_left := _reload_left
 		_reload_left -= delta
-		if weapon == "glock" and _audio:
+		if _audio and weapon != "":
 			var duration := reload_time()
-			var before := 1.0 - previous_left / duration
-			var after := 1.0 - _reload_left / duration
-			if before < Weapons.GLOCK_MAG_OUT and after >= Weapons.GLOCK_MAG_OUT:
-				_audio.play_glock_reload_cue(false)
-			if before < Weapons.GLOCK_MAG_SEATED and after >= Weapons.GLOCK_MAG_SEATED:
-				_audio.play_glock_reload_cue(true)
+			_audio.follow_reload(weapon, 1.0 - previous_left / duration, 1.0 - _reload_left / duration, _mag() <= 0)
 		if _reload_left <= 0.0:
 			_finish_reload()
 	if chat_controls_locked:
@@ -397,7 +398,7 @@ func _tick_combat(delta: float) -> void:
 func _tick_saw(delta: float, gun: Dictionary) -> void:
 	var held := Input.is_action_pressed("attack") and not _reloading and health > 0.0
 	if not held:
-		_stop_saw()
+		_stop_saw(not _reloading and health > 0.0 and float(_ammo[weapon]["mag"]) > 0.0)
 		_dry_held = false
 		return
 	if float(_ammo[weapon]["mag"]) <= 0.0:
@@ -408,15 +409,14 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 			_dry_held = true
 		return
 	if _audio:
-		_audio.set_saw(true)
+		_audio.set_saw("cut" if _saw_cut else "rev")
 	var bag: Dictionary = _ammo[weapon]
 	bag["mag"] = maxf(float(bag["mag"]) - 18.0 * delta, 0.0)
 	_ammo[weapon] = bag
 	_saw_cut = _cut_combat_targets(gun)
-	if _audio:
-		_audio.set_saw_cutting(_saw_cut)
 	if humanoid and humanoid.has_method("kick"):
 		humanoid.kick(0.035)
+		humanoid.set_saw_running(true)
 	if camera_rig and camera_rig.has_method("add_shake"):
 		camera_rig.add_shake(0.004, randf_range(-0.006, 0.006), 12.0)
 
@@ -448,10 +448,12 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 	return cut
 
 
-func _stop_saw() -> void:
+func _stop_saw(ticking_over: bool = false) -> void:
 	_saw_cut = false
+	if humanoid and humanoid.has_method("set_saw_running"):
+		humanoid.set_saw_running(false)
 	if _audio and _audio.has_method("set_saw"):
-		_audio.set_saw(false)
+		_audio.set_saw("idle" if ticking_over else "")
 
 
 func _input(event: InputEvent) -> void:
@@ -528,11 +530,6 @@ func _start_reload() -> void:
 	_reloading = true
 	_reload_left = reload_time()
 	_stop_saw()
-	if _audio and weapon != "glock":
-		var sound := String(gun["sound"])
-		if String(gun["mode"]) == "pump" or int(gun.get("pellets", 1)) > 1:
-			sound = "shotgun"
-		_audio.play_reload(sound)
 
 
 func _finish_reload() -> void:
@@ -557,7 +554,7 @@ func _shoot(gun: Dictionary) -> void:
 		bag["mag"] = int(bag["mag"]) - 1
 		_ammo[weapon] = bag
 	if _audio:
-		_audio.play_shot(String(gun["sound"]))
+		_audio.play_shot(weapon)
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12
@@ -567,11 +564,14 @@ func _shoot(gun: Dictionary) -> void:
 	else:
 		_fire_hitscan(gun, 0.0)
 	_apply_kick(gun)
+	shots_fired += 1
+	if humanoid and humanoid.has_method("fire"):
+		humanoid.fire()
 	if bool(gun.get("casing", false)):
-		_eject_casing()
-	if mode == "bolt" or mode == "pump":
-		if _audio:
-			_audio.play_cycle(mode)
+		_casing_wait = WeaponHandling.eject_delay(weapon)
+		if _casing_wait == 0.0:
+			_casing_wait = -1.0
+			_eject_casing()
 
 
 func _aim() -> Dictionary:
@@ -777,28 +777,40 @@ func _apply_kick(gun: Dictionary) -> void:
 		camera_rig.add_recoil(view_kick, yaw_kick, recovery)
 
 
+func _tick_casing(delta: float) -> void:
+	# A bolt, a pump, or the M99's breech throws the case only when it opens.
+	if _casing_wait > 0.0:
+		_casing_wait -= delta
+		if _casing_wait <= 0.0:
+			_casing_wait = -1.0
+			_eject_casing()
+	if weapon == "m99" and _reloading:
+		var phase := 1.0 - _reload_left / reload_time()
+		if phase >= 0.16 and phase - delta / reload_time() < 0.16:
+			_eject_casing()
+
+
 func _eject_casing() -> void:
 	if _casing_count >= MAX_CASINGS:
 		return
 	var host := get_parent()
 	if host == null:
 		return
+	if not WeaponHandling.PORTS.has(weapon) or humanoid == null:
+		return
 	var shell := MeshInstance3D.new()
 	shell.set_script(load("res://scripts/casing.gd"))
-	var brass := CylinderMesh.new()
-	brass.top_radius = 0.012
-	brass.bottom_radius = 0.012
-	brass.height = 0.038
-	shell.mesh = brass
-	shell.material_override = Boot.matte(Color("D7A24E"))
 	host.add_child(shell)
+	var port: Array = WeaponHandling.PORTS[weapon]
+	shell.shape(float(port[1]), float(port[2]), bool(port[3]))
+	var at: Vector3 = humanoid.gun_point(port[0])
 	var up := Boot.surface_up(global_position)
-	var right := cam_forward.cross(up)
-	if right.length() < 0.001:
-		right = global_transform.basis.x
-	right = right.normalized()
-	shell.global_position = _muzzle() - cam_forward * 0.18 + right * 0.06
-	shell.vel = right * randf_range(1.6, 2.4) + up * randf_range(1.4, 2.2) - cam_forward * 0.3
+	var barrel: Vector3 = (humanoid.gun_point((port[0] as Vector3) + Vector3.RIGHT) - at).normalized()
+	var right := barrel.cross(up)
+	right = right.normalized() if right.length() > 0.001 else global_transform.basis.x
+	shell.global_basis = Basis(right, barrel, right.cross(barrel))
+	shell.global_position = at
+	shell.vel = right * randf_range(1.6, 2.6) + up * randf_range(1.2, 2.0) - barrel * randf_range(0.1, 0.6) + velocity
 	_casing_count += 1
 	shell.tree_exited.connect(_on_casing_gone)
 
@@ -1225,6 +1237,9 @@ func _set_weapon(kind: String) -> void:
 	_ensure_ammo(kind)
 	if humanoid and humanoid.has_method("set_weapon"):
 		humanoid.set_weapon(kind)
+	_casing_wait = -1.0
+	if _audio and _audio.has_method("ready_weapon"):
+		_audio.ready_weapon(kind)
 
 
 func has_weapon(kind: String) -> bool:

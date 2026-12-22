@@ -16,6 +16,7 @@ var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
+var _audio: Node
 var got_state := false
 
 
@@ -24,6 +25,11 @@ func _ready() -> void:
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
 	humanoid.setup(false)
+	_audio = Node3D.new()
+	_audio.set_script(load("res://scripts/gun_audio.gd"))
+	_audio.spatial = true
+	_audio.position = Vector3(0.0, 1.35, 0.0)
+	add_child(_audio)
 	label = Label3D.new()
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -120,12 +126,18 @@ func _process(delta: float) -> void:
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
 		_weapon = kind
+		_reload_phase = -1.0
 		humanoid.set_weapon(kind)
+		_audio.ready_weapon(kind)
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
 	humanoid.set_sprint_style(tac, raising)
-	humanoid.set_weapon_pose(float(b.get("rl", -1.0)), lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
+	var reload := float(b.get("rl", -1.0))
+	if kind != "" and reload >= 0.0:
+		_audio.follow_reload(kind, _reload_phase if _reload_phase <= reload else -1.0, reload, false)
+	_reload_phase = reload
+	humanoid.set_weapon_pose(reload, lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
@@ -163,6 +175,10 @@ func _render_shot(data: Dictionary) -> void:
 		if humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
 		return
+	if humanoid and humanoid.has_method("fire"):
+		humanoid.fire()
+	if _weapon != "" and _weapon != "chainsaw":
+		_audio.play_shot(_weapon)
 	_flash.global_position = from
 	_flash.visible = not Settings.get_value("reduced_flashes")
 	_flash_left = 0.08

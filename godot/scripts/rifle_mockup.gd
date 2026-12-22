@@ -54,6 +54,19 @@ const PISTOL_MAGS := {
 # Top of the iron sights, for lining them up with the eye.
 const GLOCK_SIGHT_TOP := 0.2155
 
+# Meshes that move, besides the body. Each file is <kind>_<part>.res.
+const PARTS := {
+	"m4": ["mag", "action", "handle"], "ak": ["mag", "action"], "scar": ["mag", "action"],
+	"tavor": ["mag", "action", "handle"], "rattler": ["mag", "action", "handle"], "uzi": ["mag", "action", "handle"],
+	"mpx": ["mag", "action", "handle"], "rpg": ["round"], "glock": ["mag", "action"], "m18": ["mag", "action"],
+	"deagle": ["mag", "action"], "hti": ["mag", "action"], "m99": ["round", "action"], "xm500": ["mag", "action"],
+	"svch": ["mag", "action"], "ballista": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
+	"lmg_tan": ["mag", "cover", "handle"], "lmg_black": ["mag", "action"], "mossberg": ["round", "pump", "action"],
+	"gauge12": ["round", "pump", "action"], "mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
+	"chainsaw": ["chain"],
+}
+const ROCKET_HOLD := Vector3(0.300, 0.060, -0.030)
+
 const HTI_MAG_SEAT := Vector3(-0.666, -0.046, 0.0)
 
 static var _materials := {}
@@ -65,12 +78,25 @@ var mirrored := false
 var _kind := ""
 var _mag: MeshInstance3D
 var _round: MeshInstance3D
+var _parts := {}
+var _since_shot := -1.0
+var _phase := -1.0
+var _chain := 0.0
+## The last shot emptied it, so a bolt or slide that locks open stays back.
+var dry := false
+## An RPG tube shows its rocket only while it is loaded.
+var loaded := true
 
 
 func show_kind(kind: String) -> void:
 	_kind = kind
 	_mag = null
 	_round = null
+	_parts.clear()
+	_since_shot = -1.0
+	_phase = -1.0
+	dry = false
+	loaded = true
 	for child in get_children():
 		child.free()
 	visible = POINTS.has(kind)
@@ -82,11 +108,11 @@ func show_kind(kind: String) -> void:
 		model.scale.z = -1.0
 	add_child(model)
 	_add_part(model, "Body", kind)
-	if kind == "hti" or PISTOL_MAGS.has(kind):
-		_mag = _add_part(model, "Magazine", kind + "_mag")
-	if kind == "m99":
-		# A cosmetic cartridge for the single-shot reload; no gameplay state.
-		_round = _add_part(model, "LooseRound", "m99_round")
+	for part: String in PARTS.get(kind, []):
+		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part)
+	_mag = _parts.get("mag")
+	_round = _parts.get("round")
+	if _round and kind != "rpg":
 		_round.hide()
 	var points: Array = POINTS[kind]
 	for i in 3:
@@ -122,14 +148,193 @@ static func _material(kind: String) -> ShaderMaterial:
 	return _materials[kind]
 
 
+## The gun has just gone off.
+func fire() -> void:
+	_since_shot = 0.0
+	loaded = false
+
+
+## Move every loose part. The reload phase is below zero when not reloading.
+func animate(delta: float, phase: float, running: bool = false) -> void:
+	if _kind == "":
+		return
+	if _since_shot >= 0.0:
+		_since_shot += delta
+	_phase = phase
+	if phase >= 0.5:
+		loaded = true
+	pose_reload(phase)
+	var gun: Dictionary = WeaponHandling.DEFS[_kind]
+	var moving := WeaponHandling.cycle(_kind, _since_shot)
+	var action := float(moving["action"])
+	var lift := float(moving["lift"])
+	var pump := float(moving["pump"])
+	if dry and WeaponHandling.locks_open(_kind) and (phase >= 0.0 or _since_shot < 0.0 or _since_shot > 0.03):
+		action = 1.0
+	var handle := 0.0
+	var cover := 0.0
+	if phase >= 0.0:
+		var steps := WeaponHandling.plan(_kind, dry)
+		action = WeaponHandling.sample(steps["action"], phase, action)
+		lift = WeaponHandling.sample(steps["lift"], phase)
+		pump = WeaponHandling.sample(steps["pump"], phase)
+		handle = WeaponHandling.sample(steps["handle"], phase)
+		cover = WeaponHandling.sample(steps["cover"], phase)
+	elif gun.get("open_bolt", false):
+		# It fires from an open bolt, so the bolt waits at the back.
+		action = 1.0 - action
+	if _parts.has("action"):
+		(_parts["action"] as Node3D).transform = _action_pose(gun, action, lift)
+	if _parts.has("handle"):
+		(_parts["handle"] as Node3D).position = Vector3(-float(gun.get("pull", 0.07)) * handle, 0.0, 0.0)
+	if _parts.has("pump"):
+		(_parts["pump"] as Node3D).position = Vector3(-float(gun["slide"]) * pump, 0.0, 0.0)
+	if _parts.has("cover"):
+		var hinge: Vector3 = gun["cover"]
+		var turn := Basis(Vector3.BACK, -1.15 * cover)
+		(_parts["cover"] as Node3D).transform = Transform3D(turn, hinge - turn * hinge)
+	if _parts.has("chain"):
+		# The links repeat, so sliding by less than one link reads as a running chain.
+		_chain = fposmod(_chain + delta * 0.33, 0.0098) if running else 0.0
+		(_parts["chain"] as Node3D).position = Vector3(_chain - 0.0049 if running else 0.0, sin(_chain * 3000.0) * 0.0006 if running else 0.0, 0.0)
+
+
+func _action_pose(gun: Dictionary, back: float, lift: float) -> Transform3D:
+	var axis: Vector2 = gun.get("axis", Vector2.ZERO)
+	var pivot := Vector3(0.0, axis.x, axis.y)
+	var turn := Basis(Vector3.RIGHT, WeaponHandling.LIFT * lift)
+	return Transform3D(turn, pivot - turn * pivot + Vector3(-float(gun["travel"]) * back, 0.0, 0.0))
+
+
+## Recoil right now: push back, muzzle rise, roll.
+func recoil() -> Vector3:
+	return WeaponHandling.recoil(_kind, _since_shot)
+
+
+## Where each hand is going: [from, to, how far]. A place is a point on the gun,
+## or "rest", "grip" or "belt", which only the body knows.
+func left_hand() -> Array:
+	if _phase < 0.0:
+		return ["rest", "rest", 0.0]
+	return _hand(WeaponHandling.plan(_kind, dry)["left"], "rest")
+
+
+func right_hand() -> Array:
+	if _phase >= 0.0:
+		return _hand(WeaponHandling.plan(_kind, dry)["right"], "grip")
+	var reach := float(WeaponHandling.cycle(_kind, _since_shot)["right"])
+	return ["grip", _place("bolt") if reach > 0.0 else "grip", reach]
+
+
+## How far the fore-end has moved, for the hand holding it.
+func pump_offset() -> Vector3:
+	return (_parts["pump"] as Node3D).position if _parts.has("pump") else Vector3.ZERO
+
+
+## Top of a pistol's slide, wherever it is now.
+func slide_point() -> Vector3:
+	return (_parts["action"] as Node3D).transform * (WeaponHandling.DEFS[_kind]["rack"] as Vector3)
+
+
+func _hand(track: Array, home: String) -> Array:
+	var move := WeaponHandling.hand(track, _phase, home)
+	return [_place(move[0]), _place(move[1]), move[2]]
+
+
+func _place(spot: Variant) -> Variant:
+	if not spot is String or spot in ["rest", "grip", "belt"]:
+		return spot
+	var gun: Dictionary = WeaponHandling.DEFS[_kind]
+	match String(spot):
+		"mag":
+			return _mag.transform * (gun["hold"] as Vector3)
+		"handle":
+			return (_parts["handle"] as Node3D).transform * (gun["handle"] as Vector3)
+		"bolt":
+			return (_parts["action"] as Node3D).transform * (gun["bolt"] as Vector3)
+		"latch":
+			return (_parts["cover"] as Node3D).transform * (gun["latch"] as Vector3)
+		"round":
+			return _round.position + (ROCKET_HOLD if _kind == "rpg" else Vector3(-0.030, -0.012, -0.004))
+	return "rest"
+
+
 ## Move whatever leaves the weapon during a reload. A phase below zero seats it.
 func pose_reload(phase: float) -> void:
 	if _kind == "hti":
 		pose_hti_magazine(phase)
-	elif _kind == "m99":
-		pose_m99_reload(phase)
-	else:
+	elif PISTOL_MAGS.has(_kind):
 		pose_pistol_magazine(phase)
+	elif _mag:
+		_pose_magazine(phase)
+	elif _round:
+		_pose_round(phase)
+
+
+func _pose_magazine(phase: float) -> void:
+	_mag.visible = true
+	_mag.transform = Transform3D.IDENTITY
+	if phase < 0.0:
+		return
+	var gun: Dictionary = WeaponHandling.DEFS[_kind]
+	var steps := WeaponHandling.plan(_kind, dry)
+	var gap := WeaponHandling.sample(steps["gap"], phase)
+	_mag.visible = phase < float(steps["hidden"][0]) or phase > float(steps["hidden"][1])
+	var out: Vector3 = gun["out"]
+	var rock := float(gun.get("rock", 0.0))
+	var pivot: Vector3 = gun.get("pivot", gun["hold"])
+	var returning := phase > float(steps["hidden"][0])
+	# A rocking magazine tips about its front lip before it drops. A straight one
+	# slides along the well, and only swings aside once it is clear.
+	var tip := rock * smoothstep(0.0, 0.42, gap)
+	var drop := smoothstep(0.30, 1.0, gap) if rock > 0.0 else gap
+	var clear := smoothstep(0.45, 1.0, gap)
+	if rock == 0.0:
+		tip = (-0.16 if returning else 0.10) * clear
+	# It travels to and from the belt with the hand.
+	var stow := WeaponHandling.sample(steps["stow"], phase)
+	var offset := out * drop + Vector3(0.0, 0.0, -0.045) * clear + Vector3(-0.16, -0.16, -0.05) * stow
+	var turn := Basis(Vector3.BACK, tip)
+	_mag.transform = Transform3D(turn, pivot + offset - turn * pivot)
+
+
+func _pose_round(phase: float) -> void:
+	if _kind == "rpg":
+		_round.visible = loaded if phase < 0.0 else phase > 0.33
+		_round.position = Vector3.ZERO
+		if phase >= 0.0:
+			var mouth := Vector3(0.330, 0.0, 0.0)
+			var up := smoothstep(0.34, 0.54, phase)
+			_round.position = Vector3(0.12, -0.42, -0.20).lerp(mouth, up) - mouth * smoothstep(0.55, 0.73, phase)
+		return
+	_round.visible = false
+	if phase < 0.0:
+		return
+	var gun: Dictionary = WeaponHandling.DEFS[_kind]
+	if _kind == "m99":
+		var breech: Vector3 = gun["breech"]
+		var side := breech + Vector3(0.03, 0.05, -0.12)
+		_round.visible = phase > 0.43 and phase < 0.76
+		_round.position = side.lerp(breech, smoothstep(0.48, 0.60, phase)) + Vector3(0.060, 0.0, 0.0) * smoothstep(0.60, 0.67, phase)
+		return
+	var loads: Array = WeaponHandling.plan(_kind, dry)["loads"]
+	var turn := (phase - float(loads[0])) / float(loads[1])
+	var u := clampf(turn - floorf(turn), 0.0, 1.0)
+	var inside := turn >= 0.0 and turn < float(loads[2])
+	var target: Vector3
+	var low: Vector3
+	if gun.has("port"):
+		target = gun["port"]
+		low = target + Vector3(-0.050, -0.110, -0.035)
+	else:
+		target = gun["breech"]
+		low = target + Vector3(-0.020, 0.070, -0.060)
+	if not inside:
+		_round.position = low
+		return
+	_round.visible = u > 0.10 and u < 0.80
+	var push := Vector3(0.045, 0.0, 0.0) if gun.has("port") else Vector3(0.0, -0.022, 0.0)
+	_round.position = low.lerp(target, smoothstep(0.10, 0.56, u) * (1.0 - smoothstep(0.82, 1.0, u))) + push * smoothstep(0.56, 0.76, u) * (1.0 - smoothstep(0.82, 1.0, u))
 
 
 func _pistol_mag_insert_amount(phase: float) -> float:
@@ -187,22 +392,3 @@ func pose_hti_magazine(phase: float) -> void:
 	_mag.visible = phase < 0.37 or phase > 0.56
 	var tilt := -0.14 * (1.0 - smoothstep(0.64, 0.81, phase)) if phase > 0.56 else 0.0
 	_place_magazine(HTI_MAG_SEAT, _hti_mag_pose(phase) - HTI_MAG_SEAT, tilt)
-
-
-func _m99_round_position(phase: float) -> Vector3:
-	var settle := smoothstep(0.49, 0.68, phase)
-	return Vector3(0.136, lerpf(0.14, 0.095, settle), lerpf(0.19, 0.026, settle))
-
-
-func m99_reload_hand(phase: float) -> Vector3:
-	return _m99_round_position(phase) + Vector3(-0.056, -0.031, 0.038)
-
-
-func pose_m99_reload(phase: float) -> void:
-	if not is_instance_valid(_round):
-		return
-	_round.visible = phase > 0.42 and phase < 0.68
-	if _round.visible:
-		_round.position = _m99_round_position(phase)
-		if mirrored:
-			_round.position.z = -_round.position.z

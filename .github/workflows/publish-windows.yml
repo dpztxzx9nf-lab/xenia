@@ -38,6 +38,10 @@ jobs:
           mkdir -p "$HOME/.local/share/godot/export_templates"
           unzip -q templates.tpz -d /tmp/godot-templates
           mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/4.8.stable"
+      - name: Check that the game loads and starts
+        env:
+          GODOT: ${{ github.workspace }}/Godot_v4.8-stable_linux.x86_64
+        run: python3 scripts/check-game.py
       - name: Publish the Windows download
         env:
           XENIA_LAUNCHER: ${{ runner.temp }}/xenia-launcher/XeniaLauncher.exe

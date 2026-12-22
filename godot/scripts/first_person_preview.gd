@@ -180,8 +180,8 @@ func _working_grip(grip: Transform3D) -> Transform3D:
 func _reload_phase_of(player: CharacterBody3D) -> float:
 	if not bool(player.get("_reloading")):
 		return -1.0
-	var duration := float(Weapons.spec(_kind).get("reload", 1.0))
-	return clampf(1.0 - float(player.get("_reload_left")) / maxf(duration, 0.01), 0.0, 1.0)
+	# Reload upgrades shorten the whole motion.
+	return clampf(1.0 - float(player.get("_reload_left")) / maxf(player.reload_time(), 0.01), 0.0, 1.0)
 
 
 ## Bring the gun up and roll it so the player can see the magazine, port or breech being worked.

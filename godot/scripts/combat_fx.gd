@@ -6,7 +6,7 @@ const BLOOD := Color("86121A")
 
 
 static func blood(host: Node, at: Vector3, away: Vector3, amount: int, speed: float = 2.6) -> void:
-	_spray(host, at, away, amount, speed, BLOOD, 0.034, 0.6)
+	_spray(host, at, away, amount, speed, BLOOD, 0.021, 0.6)
 
 
 ## A flat stain that spreads under a body, then fades with it.

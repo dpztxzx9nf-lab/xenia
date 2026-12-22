@@ -45,6 +45,13 @@ class DownloadVersionTests(unittest.TestCase):
         self.assertNotIn("Version AABBCCDD", new)
         self.assertEqual(new.count('class="download-version"'), 1)
 
+    def test_auto_updates_metadata(self):
+        page = PAGE + '<div class="meta">Free &middot; about 43 MB</div>'
+        updated = publisher.render_download_page(page, auto_updates=True)
+        self.assertIn("automatic updates", updated)
+        self.assertIn("Version AABBCCDD", updated)
+        self.assertEqual(publisher.render_download_page(updated, auto_updates=True), updated)
+
     def test_idempotent(self):
         first = publisher.render_download_page(PAGE)
         self.assertEqual(publisher.render_download_page(first), first)
@@ -63,6 +70,22 @@ class DownloadVersionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 publisher.point_pages(published_tree="11223344" + "0" * 32)
             self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_immutable_zip_rejects_replacement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / OLD
+            archive.write_bytes(b"new bytes")
+            with patch.object(publisher, "s3", side_effect=[(200, b""), (200, b"old bytes")]) as request:
+                with self.assertRaises(SystemExit):
+                    publisher.put_immutable(archive)
+                self.assertEqual([c.args[0] for c in request.call_args_list], ["HEAD", "GET"])
+
+    def test_current_signed_version_does_not_reexport(self):
+        tree = "11223344" + "0" * 32
+        with patch.object(publisher, "godot_tree", return_value=tree), patch.object(publisher, "s3", side_effect=[(200, tree.encode()), (200, b"signed")]), patch.object(publisher, "verify_manifest", return_value={"tree": tree[:8], "version": "aabbccdd"}), patch.object(publisher, "point_pages") as pages, patch.object(publisher, "run") as export:
+            publisher.main()
+            pages.assert_called_once_with(OLD, published_tree=tree, auto_updates=True)
+            export.assert_not_called()
 
     def test_unchanged_pages_not_reuploaded(self):
         page = publisher.render_download_page(PAGE).encode()

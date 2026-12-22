@@ -4,11 +4,31 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: xenia-windows-publish
+  cancel-in-progress: false
 jobs:
+  launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test Windows launcher
+        shell: pwsh
+        run: ./scripts/windows-updater/build.ps1 -OutputDirectory "$env:RUNNER_TEMP/xenia-launcher" -RunTests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xenia-launcher
+          path: ${{ runner.temp }}/xenia-launcher/XeniaLauncher.exe
+          retention-days: 1
   publish:
+    needs: launcher
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: xenia-launcher
+          path: ${{ runner.temp }}/xenia-launcher
       - name: Install Godot 4.8
         run: |
           curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
@@ -20,6 +40,8 @@ jobs:
           mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/4.8.stable"
       - name: Publish the Windows download
         env:
+          XENIA_LAUNCHER: ${{ runner.temp }}/xenia-launcher/XeniaLauncher.exe
+          XENIA_UPDATE_SIGNING_KEY: ${{ secrets.XENIA_UPDATE_SIGNING_KEY }}
           GODOT: ${{ github.workspace }}/Godot_v4.8-stable_linux.x86_64
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

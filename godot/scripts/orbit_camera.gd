@@ -31,7 +31,6 @@ const CAMERA_CLEARANCE_RADIUS := 0.18
 const CAMERA_RETURN_SPEED := 14.0
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
-const FIRST_PERSON_AIM_FOV_OFFSET := -14.0
 const FIRST_PERSON_SPRINT_FOV_OFFSET := 3.0
 
 var target: CharacterBody3D
@@ -41,6 +40,16 @@ var _is_crouching := false
 var _is_aiming := false
 var _is_tactical := false
 var _view_preview: Node3D
+# In third person the camera comes in to the eye to look down the sights.
+var _to_eye := 0.0
+var _at_eye := false
+var _eye_wanted := false
+var _turn := Vector2.ZERO  # yaw and pitch still to make so the aim stays on the same spot
+var _turn_whole := Vector2.ZERO  # the full turn for the trip that was started
+var _turn_made := Vector2.ZERO  # how much of it has been made
+var _trip_out := false  # that trip was towards the eye
+var _turn_from := 0.0
+var _turn_done := 0.0
 var yaw := 0.0
 var pitch := REST_PITCH
 var _follow := Vector3.ZERO
@@ -112,7 +121,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion: Vector2 = event.screen_relative
 		var sensitivity := MOUSE_SENSITIVITY * float(Settings.get_value("look_sens"))
 		if target and target.has_method("is_aiming") and target.is_aiming():
-			sensitivity *= float(Settings.get_value("aim_sens"))
+			sensitivity *= float(Settings.get_value("aim_sens")) * _zoom_look_scale()
 		var vertical := -1.0 if bool(Settings.get_value("invert_y")) else 1.0
 		yaw = wrapf(yaw - motion.x * sensitivity, -PI, PI)
 		pitch = clampf(pitch - motion.y * sensitivity * vertical, -LOOK_LIMIT, LOOK_LIMIT)
@@ -173,7 +182,7 @@ func _pad_look_step(delta: float) -> void:
 		return
 	var speed := PAD_LOOK_RADIANS_PER_SECOND * delta
 	if target.has_method("is_aiming") and target.is_aiming():
-		speed *= float(Settings.get_value("pad_aim"))
+		speed *= float(Settings.get_value("pad_aim")) * _zoom_look_scale()
 	var horizontal := float(Settings.get_value("pad_horizontal"))
 	var vertical := float(Settings.get_value("pad_vertical"))
 	if bool(Settings.get_value("pad_invert_y")):
@@ -182,6 +191,12 @@ func _pad_look_step(delta: float) -> void:
 	pitch = clampf(pitch - direction.y * speed * vertical, -LOOK_LIMIT, LOOK_LIMIT)
 	target.look_yaw = yaw
 	_apply_look((Basis(_up, yaw) * _heading).normalized())
+
+
+## Look slower as things get larger, so a scope feels as steady as iron sights.
+func _zoom_look_scale() -> float:
+	var hip := tan(deg_to_rad(float(Settings.get_value("fov_first" if in_eye_view() else "fov_third"))) * 0.5)
+	return clampf(tan(deg_to_rad(camera.fov) * 0.5) / hip * 1.3, 0.05, 1.0)
 
 
 func add_recoil(pitch_kick: float, yaw_kick: float, recover: float) -> void:
@@ -196,8 +211,27 @@ func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
 	_shake_recover = recover
 
 
+## Where a point on the gun appears in first person. Otherwise gives back the fallback.
+func view_gun_point(point: Vector3, fallback: Vector3) -> Vector3:
+	if not in_eye_view() or not is_instance_valid(_view_preview):
+		return fallback
+	return _view_preview.gun_point(point)
+
+
 func is_first_person_sight_active() -> bool:
-	return first_person and is_instance_valid(_view_preview) and _view_preview.is_sight_picture_active()
+	return in_eye_view() and is_instance_valid(_view_preview) and _view_preview.is_sight_picture_active()
+
+
+## The view is from the character's eyes, by choice or while looking down the sights.
+func in_eye_view() -> bool:
+	return first_person or _at_eye
+
+
+## How well lined up the weapon is, from 0 at the hip to 1. Over the shoulder is in between.
+func sight_steadiness() -> float:
+	if in_eye_view() and is_instance_valid(_view_preview):
+		return _view_preview.sight_amount()
+	return 0.5 if _is_aiming else 0.0
 
 
 func set_first_person(enabled: bool) -> void:
@@ -205,6 +239,10 @@ func set_first_person(enabled: bool) -> void:
 		return
 	first_person = enabled
 	Boot.camera_first_person = enabled
+	_to_eye = 0.0
+	_at_eye = false
+	_eye_wanted = false
+	_turn = Vector2.ZERO
 	_update_player_visibility()
 	set_framing(_is_crouching, _is_aiming, _is_tactical)
 	_framing = _framing_goal
@@ -217,26 +255,48 @@ func set_first_person(enabled: bool) -> void:
 
 
 func _update_player_visibility() -> void:
-	camera.near = 0.045 if first_person else _default_near
-	if first_person and not _view_preview:
+	var eyes := in_eye_view()
+	if not eyes:
+		camera.near = _default_near
+	if (eyes or _to_eye > 0.0) and not _view_preview:
 		_view_preview = FirstPersonPreview.new()
 		camera.add_child(_view_preview)
 	if _view_preview:
-		_view_preview.visible = first_person
+		_view_preview.visible = eyes
 	if target:
 		var avatar := target.get("humanoid") as Node3D
 		if avatar:
-			avatar.visible = not first_person
+			# Step out of the way as the camera passes through the head.
+			avatar.visible = not eyes and _to_eye < 0.55
 
 
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 	_is_crouching = crouching
 	_is_aiming = aiming
 	_is_tactical = tactical_sprint
-	var offset := (AIM_FOV if aiming else (TAC_SPRINT_FOV if tactical_sprint else NORMAL_FOV)) - NORMAL_FOV
-	if first_person:
-		offset = FIRST_PERSON_AIM_FOV_OFFSET if aiming else (FIRST_PERSON_SPRINT_FOV_OFFSET if tactical_sprint else 0.0)
-	var fov := clampf(float(Settings.get_value("fov_first" if first_person else "fov_third")) + offset, 40.0, 130.0)
+	var eyes := in_eye_view()
+	var fov := float(Settings.get_value("fov_first" if eyes else "fov_third"))
+	var kind := String(target.get("weapon")) if target else ""
+	if eyes:
+		if aiming and WeaponSights.has(kind):
+			# A scope only magnifies once the eye is behind it.
+			var inside: bool = is_instance_valid(_view_preview) and _view_preview.in_scope()
+			fov = WeaponSights.zoomed(fov, WeaponSights.zoom(kind) if inside or not WeaponSights.scoped(kind) else 1.25)
+			if inside and _framing.y > fov * 1.6:
+				_framing.y = fov * 1.12
+				_framing_velocity.y = 0.0
+		elif tactical_sprint:
+			fov += FIRST_PERSON_SPRINT_FOV_OFFSET
+		if _framing.y < 40.0 and not (is_instance_valid(_view_preview) and _view_preview.in_scope()):
+			# Coming out of a scope: the wide view is back at once.
+			_framing.y = maxf(_framing.y, WeaponSights.zoomed(float(Settings.get_value("fov_first")), 1.6))
+			_framing_velocity.y = 0.0
+	else:
+		fov += (AIM_FOV if aiming else (TAC_SPRINT_FOV if tactical_sprint else NORMAL_FOV)) - NORMAL_FOV
+	fov = clampf(fov, 5.0, 130.0)
+	if eyes:
+		# The weapon is held right up to the eye, so draw closer things while aiming.
+		camera.near = 0.018 if aiming and WeaponSights.has(kind) and not WeaponSights.scoped(kind) else 0.045
 	_framing_goal = Vector2(CROUCH_DROP if crouching else 0.0, fov)
 
 
@@ -266,8 +326,13 @@ func _advance_framing(delta: float) -> void:
 func _process(delta: float) -> void:
 	if target:
 		_pad_look_step(delta)
-		if _view_preview and first_person:
+		if _view_preview and (in_eye_view() or _to_eye > 0.0):
+			var was_inside: bool = _view_preview.in_scope()
 			_view_preview.present(target, _is_aiming, _is_tactical, delta)
+			if _view_preview.in_scope() != was_inside:
+				# Magnify in the same frame that the scope appears or goes.
+				set_framing(_is_crouching, _is_aiming, _is_tactical)
+				camera.fov = _framing.y
 
 
 func _physics_process(delta: float) -> void:
@@ -289,7 +354,98 @@ func _physics_process(delta: float) -> void:
 	_shoulder_side = lerpf(_shoulder_side, side, 1.0 - exp(-FRAMING_RESPONSE * delta))
 	_shoulder = lerpf(SHOULDER, AIM_SHOULDER, _aim_blend) * _shoulder_side
 	_transport_up(Boot.surface_up(_follow))
+	_advance_to_eye(delta)
 	_apply(delta)
+
+
+## From third person, aiming brings the camera in to the eye and letting go sends it back.
+func _advance_to_eye(delta: float) -> void:
+	if first_person:
+		return
+	var kind := String(target.get("weapon"))
+	var wanted: bool = _is_aiming and WeaponSights.has(kind) and bool(Settings.get_value("aim_down_sights")) and not target.get("dying")
+	if wanted != _eye_wanted:
+		if _to_eye <= 0.0 or _to_eye >= 1.0:
+			_turn_whole = _turn_towards(_aimed_spot(), wanted)
+			_turn_made = Vector2.ZERO
+			_trip_out = wanted
+		# Turning back part of the way retraces the same path, so quick taps never pull the aim.
+		_turn = (_turn_whole if wanted == _trip_out else Vector2.ZERO) - _turn_made
+		_eye_wanted = wanted
+		_turn_from = _to_eye
+		_turn_done = 0.0
+		if not wanted and _at_eye:
+			_leave_eye()
+	if is_equal_approx(_to_eye, 1.0 if wanted else 0.0) and _turn_done >= 1.0:
+		return
+	_to_eye = move_toward(_to_eye, 1.0 if wanted else 0.0, delta / (WeaponSights.raise_time(kind) * 0.62))
+	var span := absf((1.0 if wanted else 0.0) - _turn_from)
+	var done := 1.0 if span < 0.001 else smoothstep(0.0, 1.0, absf(_to_eye - _turn_from) / span)
+	var step := _turn * (done - _turn_done)
+	_turn_made += step
+	yaw = wrapf(yaw + step.x, -PI, PI)
+	pitch = clampf(pitch + step.y, -LOOK_LIMIT, LOOK_LIMIT)
+	_turn_done = done
+	target.look_yaw = yaw
+	if wanted and not _at_eye and _to_eye >= 1.0:
+		_at_eye = true
+	_update_player_visibility()
+
+
+func _leave_eye() -> void:
+	_at_eye = false
+	_framing.y = clampf(_framing.y, 50.0, 130.0)
+	_framing_velocity = Vector2.ZERO
+	# The next frame sweeps for walls before the camera backs away.
+	_camera_reach = 0.0
+
+
+## What the middle of the screen is resting on.
+func _aimed_spot() -> Vector3:
+	var from := camera.global_position
+	# Kick and shake settle by themselves, so they are left out.
+	var heading := (Basis(_up, yaw + (0.0 if in_eye_view() else _shoulder_yaw() * (1.0 - smoothstep(0.0, 1.0, _to_eye)))) * _heading).normalized()
+	var ahead := Basis(heading.cross(_up).normalized(), pitch) * heading
+	# Start level with the character, so nothing between the camera and them counts.
+	var skip := maxf(0.0, (target.global_position - from).dot(ahead)) + 0.4
+	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0)
+	query.exclude = [target.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return hit["position"] if not hit.is_empty() else from + ahead * 60.0
+
+
+## The change of yaw and pitch that keeps the aim on a spot after the camera has moved.
+func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
+	var look := Vector2(yaw, pitch)
+	for i in 4:
+		var heading := (Basis(_up, look.x) * _heading).normalized()
+		var from := _eye_point() if eyes else _shoulder_point(heading, look.y)
+		var way := (spot - from).normalized()
+		var level := way.slide(_up)
+		if level.length_squared() < 0.0001:
+			return Vector2.ZERO
+		look.x += heading.signed_angle_to(level.normalized(), _up) - (0.0 if eyes else _shoulder_yaw())
+		look.y = asin(clampf(way.dot(_up), -1.0, 1.0))
+	return Vector2(wrapf(look.x - yaw, -PI, PI), clampf(look.y, -LOOK_LIMIT, LOOK_LIMIT) - pitch)
+
+
+func _eye_point() -> Vector3:
+	return target.global_position + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _landing_drop * 0.6)
+
+
+func _shoulder_yaw() -> float:
+	return atan2(_shoulder - 0.12 * _shoulder_side, 6.5 + _distance)
+
+
+## Where the third-person camera sits when nothing is in its way.
+func _shoulder_point(heading: Vector3, look_pitch: float) -> Vector3:
+	var pivot := _follow + _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
+	var right := heading.cross(_up).normalized()
+	var orbit := clampf(REST_ORBIT + (look_pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
+	var spot := pivot + right * _shoulder + Basis(right, orbit) * -heading * _distance + _up * 0.10
+	# Do not let the armed/crouched orbit put the lens under the player's floor.
+	var clearance := (spot - (target.global_position if target else _follow)).dot(_up)
+	return spot + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
 
 
 func _transport_up(new_up: Vector3) -> void:
@@ -317,21 +473,13 @@ func _apply(delta: float = 0.0) -> void:
 	var pivot_offset := _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
 	var pivot := _follow + pivot_offset
 	var heading := (Basis(_up, yaw) * _heading).normalized()
-	if first_person and target:
-		var current_up := Boot.surface_up(target.global_position)
-		global_position = target.global_position + current_up * (EYE_HEIGHT - _framing.x - _landing_drop * 0.6)
+	if in_eye_view() and target:
+		global_position = _eye_point()
 		camera.position = Vector3.ZERO
 		_apply_look(heading)
 		return
-	var right := heading.cross(_up).normalized()
-	var orbit := clampf(REST_ORBIT + (pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
-	var back := Basis(right, orbit) * -heading
-	var shoulder := _shoulder
 	global_position = pivot
-	var desired := pivot + right * shoulder + back * _distance + _up * 0.10
-	# Do not let the armed/crouched orbit put the lens under the player's floor.
-	var clearance := (desired - target.global_position).dot(_up) if target else (desired - _follow).dot(_up)
-	desired += _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
+	var desired := _shoulder_point(heading, pitch)
 	if target and delta > 0.0:
 		var anchor := target.global_position + pivot_offset
 		_collision_query.transform = Transform3D(Basis.IDENTITY, anchor)
@@ -344,6 +492,8 @@ func _apply(delta: float = 0.0) -> void:
 		desired = anchor.lerp(desired, _camera_reach)
 	elif target and _camera_reach < 1.0:
 		desired = pivot.lerp(desired, _camera_reach)
+	if target and _to_eye > 0.0:
+		desired = desired.lerp(_eye_point(), smoothstep(0.0, 1.0, _to_eye))
 	camera.global_position = desired
 	_apply_look(heading)
 
@@ -351,7 +501,7 @@ func _apply(delta: float = 0.0) -> void:
 func _apply_look(heading: Vector3) -> void:
 	# Preserve shoulder framing without aiming at a fixed point.
 	var shake := float(Settings.get_value("shake"))
-	var framing_yaw := 0.0 if first_person else atan2(_shoulder - 0.12 * _shoulder_side, 6.5 + _distance)
+	var framing_yaw := 0.0 if in_eye_view() else _shoulder_yaw() * (1.0 - smoothstep(0.0, 1.0, _to_eye))
 	var facing := Basis(_up, framing_yaw + _recoil_yaw + _shake_yaw * shake) * heading
 	var view_pitch := clampf(pitch + _recoil_pitch + _shake_pitch * shake, -LOOK_LIMIT, LOOK_LIMIT)
 	var direction := Basis(facing.cross(_up).normalized(), view_pitch) * facing

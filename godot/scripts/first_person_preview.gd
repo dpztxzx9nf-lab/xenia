@@ -3,50 +3,62 @@ extends Node3D
 
 const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
-const PISTOLS := ["glock", "m18", "deagle"]
+const PISTOLS := ["glock", "m18", "deagle", "deagle_silver"]
+# The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
+# is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
+const HANDS := "res://mockup_assets/view_hands/"
+const SHOULDERS: Array[Vector3] = [Vector3(0.30, -0.50, -0.02), Vector3(-0.12, -0.52, -0.10)]
+# How each kind of reload is held up to the eye: offset, then roll, turn and pitch.
+const RELOAD_VIEW := {
+	"mag": [Vector3(-0.05, 0.08, -0.04), Vector3(0.42, 0.10, 0.24)],
+	"drum": [Vector3(-0.05, 0.10, -0.04), Vector3(0.30, 0.10, 0.22)],
+	"belt": [Vector3(-0.08, 0.05, -0.04), Vector3(0.05, 0.14, 0.05)],
+	"held_mag": [Vector3(-0.05, 0.08, -0.04), Vector3(0.40, 0.10, 0.20)],
+	"shells": [Vector3(-0.08, 0.10, -0.02), Vector3(0.70, 0.14, 0.24)],
+	"rounds": [Vector3(-0.10, 0.06, 0.02), Vector3(-0.05, 0.14, 0.02)],
+	"single": [Vector3(-0.10, 0.04, -0.10), Vector3(-0.10, 0.14, 0.02)],
+	"rocket": [Vector3(-0.06, 0.05, 0.16), Vector3(0.0, 0.22, 0.10)],
+	"cord": [Vector3(-0.04, 0.06, 0.0), Vector3(0.15, 0.05, 0.10)],
+	"pistol": [Vector3(-0.09, 0.08, 0.02), Vector3(0.35, 0.10, 0.30)],
+}
+const RELOAD_POUCH := Vector3(-0.06, -0.50, -0.36)
 
 var _model := WeaponModel.new()
 var _kind := ""
 var _clock := 0.0
 var _facing := PI * 0.5
-var _steady := 0.0
+var _raise := 0.0  # how far through bringing the sights up, in even steps
+var _steady := 0.0  # the same, eased
 var _arms: Array[MeshInstance3D] = []
 var _cuffs: Array[MeshInstance3D] = []
 var _cuff_mat: StandardMaterial3D
-var _glock_top := 0.19
-var _glock_centerline := 0.0
-var _glock_marks: Node3D
-var _glock_aim := 0.0
-var _glock_run := 0.0
-var _glock_reload := 0.0
-var _show_sight := false
+var _run := 0.0
+var _scope: CanvasLayer
+var _scope_glass: ColorRect
+var _shots_seen := 0
+var _resting := 0.0
 var _hands: Array[MeshInstance3D] = []
+var _hand_meshes := {}
+static var _detailed := {}
+var _pieces: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
 	add_child(_model)
 	_model.hide()
-	# Low-poly framing, using the same palette as the existing character.
-	var skin := Boot.matte(Boot.SKIN.darkened(0.20))
+	var skin := Boot.matte(Boot.SKIN.darkened(0.16))
 	_cuff_mat = Boot.matte(Boot.player_shirt)
+	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "forearm_r", "forearm_l"]:
+		_hand_meshes[title] = load(HANDS + title + ".res")
 	for i in 2:
-		var arm := CylinderMesh.new()
-		arm.top_radius = 0.034
-		arm.bottom_radius = 0.049
-		arm.height = 1.0
-		arm.radial_segments = 8
-		_arms.append(_new_piece(arm, skin))
-		var hand := CapsuleMesh.new()
-		hand.radius = 0.037
-		hand.height = 0.094
-		hand.radial_segments = 8
-		hand.rings = 3
-		_hands.append(_new_piece(hand, skin))
+		_arms.append(_new_piece(_hand_meshes[["forearm_r", "forearm_l"][i]], skin))
+		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]], skin))
 		var cuff := CylinderMesh.new()
-		cuff.top_radius = 0.048
-		cuff.bottom_radius = 0.052
+		cuff.top_radius = 0.056
+		cuff.bottom_radius = 0.078
 		cuff.height = 1.0
-		cuff.radial_segments = 8
+		cuff.radial_segments = 18
+		cuff.rings = 1
 		_cuffs.append(_new_piece(cuff, _cuff_mat))
 
 
@@ -60,95 +72,225 @@ func _new_piece(mesh: Mesh, material: Material) -> MeshInstance3D:
 	return piece
 
 
-func _place_arm(index: int, wrist: Vector3, edge: Vector3) -> void:
-	var length := wrist.distance_to(edge)
-	var direction := (wrist - edge).normalized()
-	var orient := Basis(Quaternion(Vector3.UP, direction))
-	_arms[index].transform = Transform3D(orient * Basis.from_scale(Vector3(1.0, length, 1.0)), (wrist + edge) * 0.5)
-	_hands[index].transform = Transform3D(orient, wrist + direction * 0.015)
-	var cut := 0.38 * length
-	_cuffs[index].transform = Transform3D(orient * Basis.from_scale(Vector3(1.0, cut, 1.0)), edge + direction * cut * 0.5)
+## Tell each piece where it is in front of the camera, without going through world positions.
+func _hold_exactly() -> void:
+	for piece in _pieces:
+		var place := piece.transform
+		var above := piece.get_parent() as Node3D
+		while above != self:
+			place = above.transform * place
+			above = above.get_parent() as Node3D
+		(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * place))
+
+
+## The weapon is held right up to the eye, so it never uses the simpler versions made for distance.
+func _full_detail(mesh: Mesh) -> Mesh:
+	if not mesh is ArrayMesh:
+		return mesh
+	if not _detailed.has(mesh):
+		var whole := ArrayMesh.new()
+		for i in mesh.get_surface_count():
+			whole.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(i))
+		_detailed[mesh] = whole
+	return _detailed[mesh]
+
+
+func _place_arm(index: int, wrist: Transform3D, shoulder: Vector3) -> void:
+	var direction := (wrist.origin - shoulder).normalized()
+	_hands[index].transform = wrist
+	# The forearm points at the elbow and keeps the hand's roll, so the wrist is not wrung.
+	var across := (wrist.basis.x - direction * wrist.basis.x.dot(direction)).normalized()
+	_arms[index].transform = Transform3D(Basis(across, direction, across.cross(direction)), wrist.origin)
+	var sleeve := wrist.origin - direction * 0.125
+	var length := sleeve.distance_to(shoulder)
+	_cuffs[index].visible = length > 0.06
+	_cuffs[index].transform = Transform3D(Basis(across, direction * length, across.cross(direction)), (sleeve + shoulder) * 0.5)
+
+
+## The gun's own directions: right, forward along the barrel, and up.
+func _gun_axes() -> Basis:
+	var gun := _model.transform.basis.orthonormalized()
+	return Basis(gun.z, gun.x, gun.y)
+
+
+# The body rig keeps its gun in a mirrored frame, so its hand points swap sides here.
+func _from_rig(point: Vector3) -> Vector3:
+	return _model.transform * Vector3(point.x, point.y, -point.z)
+
+
+func _firing_hand() -> Transform3D:
+	var axes := _gun_axes()
+	if _kind in PISTOLS:
+		return Transform3D(axes, _model.position - axes * (Avatar.PISTOL_GRIP_R[_kind] as Vector3))
+	if _kind == "hti":
+		return Transform3D(axes, _from_rig(Avatar.HTI_WRIST_R))
+	if _kind == "m99":
+		return Transform3D(axes, _from_rig(Avatar.M99_WRIST_R))
+	var grip: Vector2 = Avatar.LONG_GUNS[_kind][1]
+	return Transform3D(axes, _from_rig(Vector3(grip.x, grip.y, 0.0) + Avatar.GRIP_TO_WRIST / _model.scale.x))
+
+
+func _support_hand() -> Transform3D:
+	var axes := _gun_axes()
+	var cradle := Basis(axes.z, axes.y, -axes.x) * Basis(Vector3.RIGHT, -0.55)
+	if _kind in PISTOLS:
+		var width: float = Avatar.PISTOL_SUPPORT_WIDTH[_kind]
+		var wrap := axes * Basis(Vector3.RIGHT, -0.26) * Basis(Vector3.UP, -0.86) * Basis(Vector3.BACK, -0.35)
+		return Transform3D(wrap, _model.position + axes * Vector3(-width, -0.046, -0.025))
+	if _kind == "hti":
+		return Transform3D(cradle, _from_rig(Avatar.HTI_WRIST_L))
+	if _kind == "m99":
+		return Transform3D(cradle, _from_rig(Avatar.M99_READY_WRIST_L))
+	var size := _model.scale.x
+	var hold: Vector2 = Avatar.LONG_GUNS[_kind][2]
+	var at := Vector3(hold.x, hold.y, 0.0)
+	if _kind == "rpg":
+		var wrist: Vector3 = Avatar.GRIP_TO_WRIST / size
+		return Transform3D(axes, _from_rig(at + Vector3(wrist.x, wrist.y, -wrist.z)))
+	if _kind == "chainsaw":
+		return Transform3D(Basis(-axes.z, axes.y, axes.x), _from_rig(at + Vector3(-0.075, 0.030, 0.02)))
+	return Transform3D(cradle, _from_rig(at + _model.pump_offset() + Vector3(0.0, 0.0, Avatar.SUPPORT_SIDE / size)))
+
+
+## Take the support hand off the weapon to work the reload. The old magazine
+## leaves with the hand, and the new one comes back up with it.
+func _reload_support(resting: Transform3D, phase: float) -> Transform3D:
+	if _kind not in PISTOLS and _kind != "hti":
+		var move: Array = _model.left_hand()
+		return _place_of(move[0], resting).interpolate_with(_place_of(move[1], resting), move[2])
+	var axes := _gun_axes()
+	var carried: Vector3
+	if _kind in PISTOLS:
+		carried = _model.transform * ((_model.get_meta("pistol_mag_socket") as Vector3) + _model.pistol_mag_offset(phase)) + axes * Vector3(-0.030, -0.045, -0.055)
+	else:
+		carried = _from_rig(_model.hti_mag_hand(phase))
+	var away := smoothstep(0.30, 0.42, phase) * (1.0 - smoothstep(0.46, 0.58, phase))
+	var busy := smoothstep(0.03, 0.12, phase) * (1.0 - smoothstep(0.82, 0.97, phase))
+	var palm := Basis(axes.z, axes.y, -axes.x)
+	var place := resting.interpolate_with(Transform3D(palm, carried.lerp(RELOAD_POUCH, away)), busy)
+	if WeaponHandling.DEFS[_kind].has("rack"):
+		var racking := smoothstep(0.80, 0.86, phase) * (1.0 - smoothstep(0.93, 0.99, phase))
+		var over := Transform3D(Basis(-axes.z, axes.y, axes.x), _model.transform * _model.slide_point() + axes * Vector3(-0.020, -0.085, 0.030))
+		place = place.interpolate_with(over, racking)
+	return place
+
+
+func _place_of(spot: Variant, resting: Transform3D) -> Transform3D:
+	var axes := _gun_axes()
+	if spot is Vector3:
+		# Cup low things from underneath and take high things from the side.
+		var side := smoothstep(-0.02, 0.10, (spot as Vector3).y)
+		var palm := Basis(axes.z, axes.y, -axes.x).slerp(axes, side)
+		var offset := Vector3(-0.060, -0.048, 0.030).lerp(Vector3(-0.085, -0.004, 0.036), side) / _model.scale.x
+		return Transform3D(palm, _from_rig(Vector3(spot.x, spot.y, -spot.z) + offset))
+	return Transform3D(axes, RELOAD_POUCH) if spot == "belt" else resting
+
+
+func _working_grip(grip: Transform3D) -> Transform3D:
+	var move: Array = _model.right_hand()
+	var ends: Array[Vector3] = [grip.origin, grip.origin]
+	for i in 2:
+		if move[i] is Vector3:
+			ends[i] = _from_rig(Vector3(move[i].x, move[i].y, -move[i].z) + Vector3(-0.088, -0.020, -0.030) / _model.scale.x)
+	return Transform3D(grip.basis, ends[0].lerp(ends[1], move[2]))
+
+
+func _reload_phase_of(player: CharacterBody3D) -> float:
+	if not bool(player.get("_reloading")):
+		return -1.0
+	# Reload upgrades shorten the whole motion.
+	return clampf(1.0 - float(player.get("_reload_left")) / maxf(player.reload_time(), 0.01), 0.0, 1.0)
+
+
+## Bring the gun up and roll it so the player can see the magazine, port or breech being worked.
+func _lift_to_reload(phase: float, delta: float) -> void:
+	var goal := WeaponHandling.reload_weight(phase)
+	_resting = lerpf(_resting, goal, 1.0 - exp(-24.0 * delta))
+	if _resting < 0.001:
+		return
+	var lift: Array = RELOAD_VIEW.get(String(WeaponHandling.DEFS[_kind]["style"]), RELOAD_VIEW["mag"])
+	_model.position += (lift[0] as Vector3) * _resting
+	_model.rotation += (lift[1] as Vector3) * _resting
+
+
+func gun_point(point: Vector3) -> Vector3:
+	return _model.global_transform * point
+
+
+## How far the eye is lined up behind the sights, from 0 at the hip to 1.
+func sight_amount() -> float:
+	if not WeaponSights.has(_kind) or not is_visible_in_tree():
+		return 0.0
+	return _steady * (1.0 - clampf(_resting * 8.0, 0.0, 1.0))
 
 
 func is_sight_picture_active() -> bool:
-	return is_visible_in_tree() and _show_sight
+	return sight_amount() > 0.90
 
 
-func _decorate_glock() -> void:
-	# These are high-contrast marks for this stylized game mesh, not gameplay hit markers.
-	var shell := _model.get_child(0) as MeshInstance3D
-	if shell == null or shell.mesh == null:
+## The scope fills the view.
+func in_scope() -> bool:
+	return WeaponSights.scoped(_kind) and sight_amount() >= WeaponSights.SCOPE_AT
+
+
+func _show_scope(on: bool) -> void:
+	if not on:
+		if _scope:
+			_scope.hide()
 		return
-	var box := shell.mesh.get_aabb()
-	_glock_centerline = box.get_center().z
-	_glock_top = box.end.y + 0.029
-	var back := box.position.x + 0.035
-	var front := box.end.x - 0.040
-	_glock_marks = Node3D.new()
-	_model.add_child(_glock_marks)
-	var dark := Boot.matte(Color("30343D"))
-	# The traced game asset reads paper-thin from behind. Give only this
-	# camera model a simple solid silhouette through the alignment transition.
-	_add_mark(Vector3(back + 0.018, box.end.y - 0.018, _glock_centerline), Vector3(0.105, 0.049, 0.078), dark)
-	var ink := Boot.matte(Color("D9EDAD"))
-	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for side in [-1.0, 1.0]:
-		_add_mark(Vector3(back, _glock_top - 0.020, _glock_centerline + side * 0.030), Vector3(0.031, 0.034, 0.017), dark)
-		_add_mark(Vector3(back - 0.016, _glock_top - 0.014, _glock_centerline + side * 0.031), Vector3(0.003, 0.007, 0.010), ink)
-	_add_mark(Vector3(front, _glock_top - 0.013, _glock_centerline), Vector3(0.025, 0.031, 0.019), dark)
-	_add_mark(Vector3(front - 0.013, _glock_top, _glock_centerline), Vector3(0.003, 0.010, 0.011), ink)
+	if _scope == null:
+		# Under the game's own HUD, over the world.
+		_scope = CanvasLayer.new()
+		_scope.layer = 0
+		add_child(_scope)
+		_scope_glass = ColorRect.new()
+		_scope_glass.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_scope_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var view := ShaderMaterial.new()
+		view.shader = preload("res://shaders/scope_view.gdshader")
+		_scope_glass.material = view
+		_scope.add_child(_scope_glass)
+	var glass := _scope_glass.material as ShaderMaterial
+	var shove: Vector3 = _model.recoil()
+	glass.set_shader_parameter("screen", _scope_glass.size)
+	var look: Array = WeaponSights.SCOPES[WeaponSights.DEFS[_kind]["scope"]]
+	for i in look.size():
+		glass.set_shader_parameter(["style", "view", "shade", "tint", "lit"][i], look[i])
+	glass.set_shader_parameter("drift", Vector2(sin(_clock * 0.6) * 0.004, sin(_clock * 1.1) * 0.003 + shove.y * 0.35))
+	_scope.show()
 
 
-func _add_mark(at: Vector3, size: Vector3, material: Material) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var piece := _new_piece(mesh, material)
-	piece.reparent(_glock_marks, false)
-	piece.position = at
-	piece.show()
+func _notification(what: int) -> void:
+	# The scope is its own layer, so it does not hide along with this view.
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_show_scope(false)
 
 
-func _present_glock(player: CharacterBody3D, aim: bool, tactical: bool, movement: float, delta: float) -> void:
-	var reloading := bool(player.get("_reloading"))
-	var running := (bool(player.get("net_sprinting")) or tactical) and not aim and not reloading
-	var blend := 1.0 - exp(-21.0 * delta)
-	_glock_aim = lerpf(_glock_aim, 1.0 if aim and not reloading else 0.0, blend)
-	_glock_run = lerpf(_glock_run, 1.0 if running else 0.0, blend)
-	var reload_goal := 0.0
-	if reloading:
-		var duration := float(Weapons.spec(_kind).get("reload", 1.0))
-		var phase := clampf(1.0 - float(player.get("_reload_left")) / maxf(duration, 0.01), 0.0, 1.0)
-		reload_goal = smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.68, 1.0, phase))
-	_glock_reload = lerpf(_glock_reload, reload_goal, blend)
-	var size := _model.scale.x
-	var hip := Vector3(0.205, -0.285, -0.50)
-	var sight := Vector3(-_glock_centerline * _model.scale.z, -_glock_top * size, -0.46)
-	var amount := (1.0 - _glock_aim) * (0.002 + 0.008 * movement)
-	var sway := Vector3(sin(_clock) * amount, sin(_clock * 1.7) * amount * 0.65, 0.0)
-	_model.position = hip.lerp(sight, _glock_aim) + sway + Vector3(0.095, -0.10, 0.050) * _glock_run + Vector3(0.075, -0.27, 0.09) * _glock_reload
-	_model.rotation = Vector3(-0.04 * (1.0 - _glock_aim) - 0.28 * _glock_run, _facing + 0.14 * _glock_run, -0.10 * (1.0 - _glock_aim) - 0.22 * _glock_run + 0.45 * _glock_reload)
-	_show_sight = _glock_aim >= 0.985 and not reloading and _glock_reload < 0.01
+func _exit_tree() -> void:
+	_show_scope(false)
 
 
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	var equipped := String(player.get("weapon"))
 	if equipped != _kind:
 		_kind = equipped
-		_glock_marks = null
-		_glock_aim = 0.0
-		_glock_run = 0.0
-		_glock_reload = 0.0
+		_raise = 0.0
+		_steady = 0.0
+		_run = 0.0
 		_model.show_kind(_kind)
-		if _kind == "glock":
-			_decorate_glock()
+		_shots_seen = int(player.get("shots_fired"))
+		_resting = 0.0
 		_model.scale = Vector3.ONE * float(Avatar.WEAPON_SCALE.get(_kind, 1.0))
-		if _kind == "glock":
-			_model.scale.z *= 1.4
 		var tip: Vector3 = _model.get_meta("muzzle_local", Vector3.RIGHT)
 		_facing = PI * 0.5 if tip.x >= 0.0 else -PI * 0.5
+		_pieces.clear()
 		for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_show_sight = false
+			mesh.mesh = _full_detail(mesh.mesh)
+			var own := mesh.material_override.duplicate() as ShaderMaterial
+			own.set_shader_parameter("held", true)
+			mesh.material_override = own
+			_pieces.append(mesh)
 	_model.visible = not _kind.is_empty() and not bool(player.get("dying"))
 	# Pace wears short sleeves, so the forearm stays bare.
 	_cuff_mat.albedo_color = Boot.SKIN.darkened(0.20) if Boot.player_skin == "pace" else Boot.player_shirt.darkened(0.22)
@@ -157,26 +299,69 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_hands[i].visible = _model.visible
 		_cuffs[i].visible = _model.visible
 	if not _model.visible:
+		_show_scope(false)
 		return
-	_steady = lerpf(_steady, 1.0 if aim else 0.0, 1.0 - exp(-18.0 * delta))
+	var reload_phase := _reload_phase_of(player)
+	var shots := int(player.get("shots_fired"))
+	if shots != _shots_seen:
+		_shots_seen = shots
+		_model.fire()
+	var empty: bool = int(player.call("_mag")) <= 0
+	_model.dry = empty
+	_model.loaded = not empty
+	var sawing: bool = _kind == "chainsaw" and bool(player.humanoid.get("_saw_running"))
+	_model.animate(delta, reload_phase, sawing)
+	var aiming := aim and reload_phase < 0.0 and WeaponSights.has(_kind)
+	# Lowering is a little quicker than raising.
+	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.8)))
+	_steady = smoothstep(0.0, 1.0, _raise)
 	var pistol := _kind in PISTOLS
 	var movement := clampf(float(player.get("net_speed")) * 0.14, 0.0, 1.0)
 	_clock += delta * (2.5 + movement * 8.0)
-	if _kind == "glock":
-		_present_glock(player, aim, tactical, movement, delta)
-	else:
-		var move_amount := lerpf(0.0025, 0.015, movement) * (1.0 - _steady * 0.85)
-		var sway := Vector3(sin(_clock) * move_amount, sin(_clock * 2.0) * move_amount * 0.6, 0.0)
-		var position_base := Vector3(0.22, -0.28, -0.48 if pistol else -0.63)
-		# Keep the display asset below the reticle. Existing game aiming remains independent.
-		position_base = position_base.lerp(Vector3(0.055, -0.16, position_base.z), _steady)
-		_model.position = position_base + sway + (Vector3(0.035, -0.07, 0.0) if tactical else Vector3.ZERO)
-		_model.rotation = Vector3(0.0, _facing, -0.06 + _steady * 0.06)
-	var grip := _model.transform * (_model.get_meta("grip_hand_local", Vector3.ZERO) as Vector3)
-	var support_offset := Vector3(0.035, -0.026, 0.025) if pistol else (_model.get_meta("support_local", Vector3(0.30, 0.08, 0.0)) as Vector3)
-	if _kind == "glock":
-		support_offset = Vector3(0.055, 0.005, -0.052)
-		support_offset += Vector3(0.0, -0.07, -0.11) * _glock_reload
-	var support := _model.transform * support_offset
-	_place_arm(0, grip, Vector3(0.28, -0.43, -0.11))
-	_place_arm(1, support, Vector3(-0.03, -0.47, -0.22))
+	var move_amount := lerpf(0.0025, 0.015, movement) * (1.0 - _steady * 0.97)
+	var sway := Vector3(sin(_clock) * move_amount, sin(_clock * 2.0) * move_amount * 0.6, 0.0)
+	var held_at := Vector3(0.22, -0.28, -0.48 if pistol else -0.63)
+	var tilt := Vector3(0.0, _facing, -0.06)
+	if _kind == "hti":
+		# This model's origin is far ahead of its grip, so push it out to where the hands are.
+		held_at.z -= 0.40
+	elif _kind == "glock":
+		var running := (bool(player.get("net_sprinting")) or tactical) and not aim and reload_phase < 0.0
+		_run = lerpf(_run, 1.0 if running else 0.0, 1.0 - exp(-21.0 * delta))
+		held_at = Vector3(0.205, -0.285, -0.50) + Vector3(0.095, -0.10, 0.050) * _run
+		tilt = Vector3(-0.04 - 0.28 * _run, _facing + 0.14 * _run, -0.10 - 0.22 * _run)
+	if tactical and _kind != "glock":
+		held_at += Vector3(0.035, -0.07, 0.0)
+	if WeaponSights.has(_kind):
+		# This only places the picture. Where a shot goes is decided by the camera.
+		var sighted := WeaponSights.sighted(_kind, _model.scale.x)
+		held_at = held_at.lerp(sighted[0], _steady)
+		tilt = tilt.lerp(Vector3(0.0, _facing, sighted[1]), _steady)
+	_model.position = held_at + sway
+	_model.rotation = tilt
+	_lift_to_reload(reload_phase, delta)
+	_show_scope(in_scope())
+	# Recoil: straight back, then the muzzle climbs. Aiming steadies it.
+	var shove: Vector3 = _model.recoil()
+	var held := 1.0 - 0.55 * _steady
+	_model.position += Vector3(0.0, -shove.y * 0.06, shove.x * 1.25) * held
+	_model.rotation += Vector3(shove.z, 0.0, shove.y) * held
+	if sawing:
+		_model.position += Vector3(sin(_clock * 71.0), sin(_clock * 93.0), 0.0) * 0.0016
+	var support := _support_hand()
+	var working := false
+	if reload_phase >= 0.0:
+		support = _reload_support(support, reload_phase)
+		var move: Array = _model.left_hand()
+		working = move[int(float(move[2]) > 0.5)] is Vector3 or (_kind == "hti" and reload_phase > 0.08 and reload_phase < 0.9)
+	var rest_mesh := "wrap_l" if pistol or _kind in ["rpg", "chainsaw"] else "cradle_l"
+	_hands[1].mesh = _hand_meshes["grasp_l" if working else rest_mesh]
+	# The weapon comes back to the eye when aiming, and the elbows go back with it.
+	var elbows := Vector3(0.0, -0.05, 0.24) * _steady
+	_place_arm(0, _working_grip(_firing_hand()), SHOULDERS[0] + elbows)
+	_place_arm(1, support, SHOULDERS[1] + elbows)
+	_hold_exactly()
+	if _scope and _scope.visible:
+		# The eye is behind the glass, so the outside of the weapon is out of sight.
+		for piece: Node3D in [_model, _hands[0], _hands[1], _arms[0], _arms[1], _cuffs[0], _cuffs[1]]:
+			piece.hide()

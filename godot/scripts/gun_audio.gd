@@ -107,6 +107,10 @@ func play_cue(name: String) -> void:
 	_play(name, {"hit": 0.45, "headshot": 0.85, "kill": 0.7, "round": 0.6}.get(name, 0.6), randf_range(0.96, 1.04))
 
 
+func blast_clip() -> AudioStream:
+	return _clips.get("blast")
+
+
 func play_blast() -> void:
 	_play("blast", 1.0, randf_range(0.94, 1.04))
 

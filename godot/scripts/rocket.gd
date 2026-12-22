@@ -10,6 +10,7 @@ const GROUND_CLEARANCE := 0.45
 const BLAST_RADIUS := 15.0
 
 var shooter: Node
+var witness: Node
 var damage := 6.0
 var splash := 4.6
 var max_range := 90.0
@@ -31,6 +32,13 @@ func launch(from: Vector3, dir: Vector3, owner_player: Node, rocket_damage: floa
 	max_range = rocket_range
 	_build()
 	_face()
+
+
+# Another player's rocket: it flies and bursts the same, but the damage is settled in their game.
+func launch_remote(from: Vector3, dir: Vector3, watching: Node) -> void:
+	witness = watching
+	var gun: Dictionary = Weapons.spec("rpg")
+	launch(from, dir, null, 0.0, float(gun["splash"]), float(gun["range"]))
 
 
 func _build() -> void:
@@ -127,11 +135,19 @@ func _hits_ground(at: Vector3) -> bool:
 	return at.length() <= Boot.PLANET_RADIUS + GROUND_CLEARANCE
 
 
+# The player in this game whose targets the rocket meets: its shooter, or the one watching it.
+func _local_player() -> Node:
+	if is_instance_valid(shooter):
+		return shooter
+	return witness if is_instance_valid(witness) else null
+
+
 func _wall_ahead(next: Vector3) -> Dictionary:
-	if not is_instance_valid(shooter) or shooter.practice_range:
+	var local := _local_player()
+	if local == null or local.practice_range:
 		return {}
 	var query := PhysicsRayQueryParameters3D.create(global_position, next, 1)
-	query.exclude = [shooter.get_rid()]
+	query.exclude = [local.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
@@ -161,12 +177,13 @@ func _drop_trail() -> void:
 
 
 func _hits_target(at: Vector3) -> bool:
-	if not is_instance_valid(shooter):
+	var local := _local_player()
+	if local == null:
 		return false
-	for node in shooter.combat_targets():
-		if not is_instance_valid(node) or (not shooter.practice_range and node.get("dead")):
+	for node in local.combat_targets():
+		if not is_instance_valid(node) or (not local.practice_range and node.get("dead")):
 			continue
-		var aim: Vector3 = shooter.combat_target_center(node)
+		var aim: Vector3 = local.combat_target_center(node)
 		if aim.distance_to(at) <= HIT_RADIUS:
 			return true
 	return false
@@ -175,16 +192,36 @@ func _hits_target(at: Vector3) -> bool:
 func _explode() -> void:
 	_alive = false
 	_burst()
-	if shooter and shooter.has_method("rocket_exploded"):
+	if is_instance_valid(shooter) and shooter.has_method("rocket_exploded"):
 		shooter.rocket_exploded(global_position, damage, splash)
+	else:
+		_remote_boom()
 	queue_free()
+
+
+# Someone else's blast is heard from where it went off.
+func _remote_boom() -> void:
+	var local := _local_player()
+	if local == null or get_parent() == null:
+		return
+	var boom := AudioStreamPlayer3D.new()
+	boom.stream = local._audio.blast_clip()
+	boom.unit_size = 14.0
+	boom.max_distance = 220.0
+	boom.attenuation_filter_cutoff_hz = 4200.0
+	boom.bus = "Effects"
+	get_parent().add_child(boom)
+	boom.global_position = global_position
+	boom.finished.connect(boom.queue_free)
+	boom.play()
 
 
 func _burst() -> void:
 	var host := get_parent()
 	if host == null:
 		return
-	if is_instance_valid(shooter) and shooter.match_hit.is_valid():
+	var local := _local_player()
+	if local and local.match_hit.is_valid():
 		# The open-world fireball is larger than the whole depot.
 		preload("res://scripts/combat_fx.gd").explosion(host, global_position, splash * 1.3)
 		return

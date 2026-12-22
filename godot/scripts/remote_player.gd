@@ -173,6 +173,12 @@ func _render_shot(data: Dictionary) -> void:
 	if not ends.is_empty():
 		_flash.burst(from, _v(ends[0]) - from, WeaponHandling.flash_size(_weapon))
 	if _weapon == "rpg":
+		if not ends.is_empty() and get_parent():
+			var rocket := Node3D.new()
+			rocket.set_script(load("res://scripts/rocket.gd"))
+			get_parent().add_child(rocket)
+			var dir := (_v(ends[0]) - from).normalized()
+			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
 	while _tracers.size() < ends.size():
 		var tracer := MeshInstance3D.new()

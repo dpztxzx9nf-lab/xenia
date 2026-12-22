@@ -11,7 +11,7 @@ const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const PROTOCOL := 1
-const FOOTING_LAYER := 1 << 19
+const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
 # Positions this far from the planet's centre are only exact to about 2 mm, so bodies need
 # more room than the default or they catch on level ground.
 const COLLISION_MARGIN := 0.006

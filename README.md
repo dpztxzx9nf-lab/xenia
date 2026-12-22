@@ -20,7 +20,7 @@
 4. In the lobby, click **PLAY** to join the shared world.
 5. To play with a friend, click **INVITE** (Invite Friend). It copies the link https://dl.thinkcore.io/xenia/ for you. Send that link to your friend, and they download Xenia from it and press **PLAY** to meet you in the same world.
 
-Download Xenia only from this page's download button.
+Download Xenia only from this page's download button. The first launch installs the game for your Windows user account. Keep launching the same **Xenia.exe** launcher; it checks for and verifies updates before starting the game, and can play the last verified version if the update service is unavailable. No administrator access is required.
 
 <details>
 <summary>For developers</summary>

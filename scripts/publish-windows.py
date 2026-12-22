@@ -10,13 +10,12 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
-import zipfile
 from pathlib import Path
 from private_terms import contains_private_term, private_patterns
+from release_package import create_release_packages, verify_manifest, digest, LATEST_KEY
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("GODOT", "godot")
-PUBLISHED_TREE = "4d39106f478ffb3ce47204cf67faebd3fe9d00a3"
 MARKER = "xenia/godot/published-tree.txt"
 PAGE_KEYS = ("xenia/", "xenia")
 
@@ -30,7 +29,7 @@ def godot_tree():
     return subprocess.check_output(["git", "rev-parse", "HEAD:godot"], cwd=ROOT, text=True).strip()
 
 
-def s3(method, key, body=b"", content_type=None):
+def s3(method, key, body=b"", content_type=None, cache_control=None):
     access = os.environ["R2_ACCESS_KEY_ID"]
     secret = os.environ["R2_SECRET_ACCESS_KEY"]
     account = os.environ["R2_ACCOUNT_ID"]
@@ -48,6 +47,8 @@ def s3(method, key, body=b"", content_type=None):
     }
     if content_type:
         headers["content-type"] = content_type
+    if cache_control:
+        headers["cache-control"] = cache_control
     signed = ";".join(sorted(headers))
     canonical_headers = "".join(f"{k}:{headers[k]}\n" for k in sorted(headers))
     canonical = "\n".join([method, canonical_uri, "", canonical_headers, signed, payload_hash])
@@ -67,7 +68,7 @@ def s3(method, key, body=b"", content_type=None):
     )
     req = urllib.request.Request(
         f"https://{host}{canonical_uri}",
-        data=body if method != "GET" else None,
+        data=body if method not in {"GET", "HEAD"} else None,
         method=method,
         headers=headers,
     )
@@ -75,7 +76,7 @@ def s3(method, key, body=b"", content_type=None):
         with urllib.request.urlopen(req, timeout=120) as resp:
             return resp.status, resp.read()
     except urllib.error.HTTPError as err:
-        if method == "GET" and err.code == 404:
+        if method in {"GET", "HEAD"} and err.code == 404:
             return 404, b""
         raise
 
@@ -176,7 +177,7 @@ DOWNLOAD_LABEL = re.compile(
 )
 
 
-def render_download_page(text, filename=None, published_tree=None):
+def render_download_page(text, filename=None, published_tree=None, auto_updates=False):
     """Keep the visible version and the actual download href inseparable."""
     def update(button):
         current = button.group(2).removeprefix(DOWNLOAD_BASE)
@@ -200,41 +201,69 @@ def render_download_page(text, filename=None, published_tree=None):
     updated, count = DOWNLOAD_BUTTON.subn(update, text)
     if count != 1:
         raise ValueError("versioned download button missing or ambiguous")
+    if auto_updates:
+        updated, count = re.subn(
+            r'<div class="meta">[^<]*</div>',
+            '<div class="meta">Free &middot; Windows 10/11, 64-bit &middot; automatic updates</div>',
+            updated,
+        )
+        if count != 1:
+            raise ValueError("download metadata missing or ambiguous")
     return updated
 
 
-def point_pages(filename=None, published_tree=None):
+def point_pages(filename=None, published_tree=None, auto_updates=False):
     updates = []
     for key in PAGE_KEYS:
         status, body = s3("GET", key)
         if status != 200:
             raise SystemExit(f"download page missing: {key}")
         text = body.decode()
-        updated = render_download_page(text, filename, published_tree)
+        updated = render_download_page(text, filename, published_tree, auto_updates)
         if updated != text:
             updates.append((key, updated.encode()))
     # Validate every public alias before replacing either page.
     for key, body in updates:
-        s3("PUT", key, body, "text/html; charset=utf-8")
+        s3("PUT", key, body, "text/html; charset=utf-8", "no-cache, max-age=0, must-revalidate")
         print("updated page", key)
     if not updates:
         print("download button version already current")
+
+
+def put_immutable(path):
+    key = f"xenia/godot/{path.name}"
+    status, _ = s3("HEAD", key)
+    if status == 200:
+        _, existing = s3("GET", key)
+        if hashlib.sha256(existing).hexdigest() != digest(path):
+            raise SystemExit("immutable release filename already exists with different bytes")
+        return
+    s3("PUT", key, path.read_bytes(), "application/zip", "public, max-age=31536000, immutable")
 
 
 def main():
     tree = godot_tree()
     status, marker = s3("GET", MARKER)
     published = marker.decode().strip() if status == 200 else ""
-    if published == tree or (not published and tree == PUBLISHED_TREE):
-        if not published and tree == PUBLISHED_TREE:
+    manifest_status, manifest_body = s3("GET", LATEST_KEY)
+    latest = verify_manifest(manifest_body) if manifest_status == 200 else None
+    if latest and latest["tree"] == tree[:8]:
+        # Both archives preceded the signed manifest; repair a partial page/marker publish safely.
+        filename = f'Xenia-Windows-{latest["version"]}-{latest["tree"]}.zip'
+        point_pages(filename, published_tree=tree, auto_updates=True)
+        if published != tree:
             s3("PUT", MARKER, (tree + "\n").encode(), "text/plain")
-            print("recorded current published game")
-        else:
-            print("download already matches this game")
-        point_pages(published_tree=tree)
+        print("download already matches this game")
         return
 
+    sequence = int(os.environ["GITHUB_RUN_NUMBER"])
+    if latest and sequence <= latest["sequence"]:
+        raise SystemExit("stale release workflow refused")
     private_patterns()
+    signing_key = os.environ["XENIA_UPDATE_SIGNING_KEY"].encode("utf-8")
+    launcher = Path(os.environ["XENIA_LAUNCHER"])
+    if contains_private_term(launcher.read_bytes(), private_patterns()):
+        raise SystemExit("launcher blocked by privacy scan")
     commit = subprocess.check_output(["git", "rev-parse", "--short=8", "HEAD"], cwd=ROOT, text=True).strip()
     stamp_release_version(commit)
     out = Path("/tmp/xenia-publish")
@@ -246,18 +275,14 @@ def main():
     if not exe.exists():
         raise SystemExit("export did not write Xenia.exe")
     scan(exe)
-    filename = f"Xenia-Windows-{commit}-{tree[:8]}.zip"
-    zpath = out / filename
-    with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
-        z.write(exe, "Xenia.exe")
-    with zipfile.ZipFile(zpath) as z:
-        if z.namelist() != ["Xenia.exe"] or z.testzip() is not None:
-            raise SystemExit("zip check failed")
-    s3("PUT", f"xenia/godot/{filename}", zpath.read_bytes(), "application/zip")
-    point_pages(filename, published_tree=tree)
+    game_zip, bundle, envelope = create_release_packages(exe, launcher, out, commit, tree[:8], sequence, signing_key)
+    put_immutable(game_zip)
+    put_immutable(bundle)
+    s3("PUT", LATEST_KEY, envelope, "application/octet-stream", "no-cache, max-age=0, must-revalidate")
+    point_pages(bundle.name, published_tree=tree, auto_updates=True)
     s3("PUT", MARKER, (tree + "\n").encode(), "text/plain")
-    digest = hashlib.sha256(zpath.read_bytes()).hexdigest()
-    print("published", filename, digest)
+    print("published", bundle.name, digest(bundle))
+    print("signed game update", game_zip.name, digest(game_zip))
 
 
 if __name__ == "__main__":

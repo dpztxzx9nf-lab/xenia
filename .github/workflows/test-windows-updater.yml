@@ -1,0 +1,31 @@
+name: Windows updater tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/windows-updater/**'
+      - 'scripts/release_package.py'
+      - 'scripts/publish-windows.py'
+      - 'scripts/test_*version.py'
+      - 'scripts/test_release_package.py'
+      - '.github/workflows/publish-windows.yml'
+      - '.github/workflows/test-windows-updater.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile launcher and run signed update tests
+        shell: pwsh
+        run: ./scripts/windows-updater/build.ps1 -OutputDirectory "$env:RUNNER_TEMP/xenia-launcher" -RunTests
+      - name: Test packaging and version labels without production credentials
+        shell: pwsh
+        run: |
+          $env:XENIA_OPENSSL = "C:/Program Files/Git/usr/bin/openssl.exe"
+          $env:XENIA_TEST_LAUNCHER = "$env:RUNNER_TEMP/xenia-launcher/XeniaLauncher.exe"
+          $env:XENIA_TEST_VERIFIER = "$env:RUNNER_TEMP/xenia-launcher/VerifyBundle.exe"
+          $env:XENIA_TEST_FIXTURE = "$env:RUNNER_TEMP/xenia-launcher/FixtureOne.exe"
+          python scripts/test_release_package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/test_download_version.py

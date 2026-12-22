@@ -10,8 +10,7 @@ var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
 var _look_applied := false
-var _flash: MeshInstance3D
-var _flash_left := 0.0
+var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
@@ -40,14 +39,8 @@ func _ready() -> void:
 	label.no_depth_test = false
 	label.position = Vector3(0.0, 2.15, 0.0)
 	add_child(label)
-	_flash = MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.085
-	ball.height = 0.17
-	_flash.mesh = ball
-	_flash.material_override = Boot.unshaded(Color("F56B1A"))
-	_flash.top_level = true
-	_flash.visible = false
+	_flash = Node3D.new()
+	_flash.set_script(load("res://scripts/muzzle_flash.gd"))
 	add_child(_flash)
 
 
@@ -94,8 +87,6 @@ static func _v(a) -> Vector3:
 
 
 func _process(delta: float) -> void:
-	_flash_left = maxf(_flash_left - delta, 0.0)
-	_flash.visible = _flash_left > 0.0 and not Settings.get_value("reduced_flashes")
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
 		for t in _tracers:
@@ -179,14 +170,15 @@ func _render_shot(data: Dictionary) -> void:
 		humanoid.fire()
 	if _weapon != "" and _weapon != "chainsaw":
 		_audio.play_shot(_weapon)
-	_flash.global_position = from
-	_flash.visible = not Settings.get_value("reduced_flashes")
-	_flash_left = 0.08
+	if not ends.is_empty():
+		_flash.burst(from, _v(ends[0]) - from, WeaponHandling.flash_size(_weapon))
+	if _weapon == "rpg":
+		ends = []
 	while _tracers.size() < ends.size():
 		var tracer := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.015
-		mesh.bottom_radius = 0.034
+		mesh.top_radius = 0.004
+		mesh.bottom_radius = 0.008
 		mesh.height = 1.0
 		tracer.mesh = mesh
 		tracer.material_override = Boot.unshaded(Color("F7B317"))

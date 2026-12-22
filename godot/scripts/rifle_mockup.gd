@@ -129,14 +129,14 @@ func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = title
 	part.mesh = load(FOLDER + file + ".res") as Mesh
-	part.material_override = _material(_kind)
+	part.material_override = material_for(_kind)
 	if part.mesh == null:
 		push_error("Weapon model failed to load: " + file)
 	model.add_child(part)
 	return part
 
 
-static func _material(kind: String) -> ShaderMaterial:
+static func material_for(kind: String) -> ShaderMaterial:
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = SHADER

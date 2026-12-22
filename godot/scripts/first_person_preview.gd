@@ -195,6 +195,10 @@ func _lift_to_reload(phase: float, delta: float) -> void:
 	_model.rotation += (lift[1] as Vector3) * _resting
 
 
+func gun_point(point: Vector3) -> Vector3:
+	return _model.global_transform * point
+
+
 func is_sight_picture_active() -> bool:
 	return is_visible_in_tree() and _show_sight
 

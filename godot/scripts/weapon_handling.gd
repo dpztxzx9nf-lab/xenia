@@ -248,6 +248,11 @@ static func cycle(kind: String, elapsed: float) -> Dictionary:
 	return state
 
 
+## Width of the muzzle flash in metres. The harder a gun pushes, the more powder is burning.
+static func flash_size(kind: String) -> float:
+	return 0.13 + 2.6 * float(RECOIL.get(kind, [0.02])[0])
+
+
 ## Recoil at this moment: [push back, muzzle rise, roll].
 static func recoil(kind: String, elapsed: float) -> Vector3:
 	var feel: Array = RECOIL.get(kind, [0.02, 0.02, 0.0, 0.12])

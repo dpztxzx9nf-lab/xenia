@@ -54,9 +54,7 @@ var hurt_react := 0.0
 var dying := false
 var _die_left := 0.0
 var weapon := ""
-var _flash: MeshInstance3D
-var _flash_core: MeshInstance3D
-var _flash_lobes: Array[MeshInstance3D] = []
+var _flash: Node3D
 var _tracers: Array[Node3D] = []
 var _shot_left := 0.0
 var _audio: Node
@@ -803,9 +801,14 @@ func _eject_casing() -> void:
 	host.add_child(shell)
 	var port: Array = WeaponHandling.PORTS[weapon]
 	shell.shape(float(port[1]), float(port[2]), bool(port[3]))
+	var ahead: Vector3 = (port[0] as Vector3) + Vector3.RIGHT
 	var at: Vector3 = humanoid.gun_point(port[0])
+	var front: Vector3 = humanoid.gun_point(ahead)
+	if camera_rig and camera_rig.has_method("view_gun_point"):
+		at = camera_rig.view_gun_point(port[0], at)
+		front = camera_rig.view_gun_point(ahead, front)
 	var up := Boot.surface_up(global_position)
-	var barrel: Vector3 = (humanoid.gun_point((port[0] as Vector3) + Vector3.RIGHT) - at).normalized()
+	var barrel := (front - at).normalized()
 	var right := barrel.cross(up)
 	right = right.normalized() if right.length() > 0.001 else global_transform.basis.x
 	shell.global_basis = Basis(right, barrel, right.cross(barrel))
@@ -821,21 +824,19 @@ func _on_casing_gone() -> void:
 
 func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 	net_shot.emit(from, ends)
-	var practice_m4 := practice_range and weapon == "m4"
-	_shot_left = 0.065 if practice_m4 else 0.28
-	_ensure_flash()
-	var flash_scale := clampf(flash_size / 0.055, 0.85, 1.7)
-	if practice_m4:
-		flash_scale *= 0.48
-	_flash.scale = Vector3.ONE * flash_scale
-	_flash.global_position = from
-	var show_flash := flash_size > 0.0 and not bool(Settings.get_value("reduced_flashes"))
-	_flash.visible = show_flash
-	if _flash_core:
-		_flash_core.scale = Vector3.ONE * flash_scale * 0.62
-		_flash_core.global_position = from
-		_flash_core.visible = show_flash
-	_place_flash_lobes(from, flash_scale, show_flash)
+	_shot_left = 0.065
+	# The rest of the world is shown the body's muzzle. In first person the flash belongs on the gun in view.
+	if camera_rig and camera_rig.has_method("view_gun_point"):
+		from = camera_rig.view_gun_point(humanoid.muzzle_local(), from)
+	if _flash == null:
+		_flash = Node3D.new()
+		_flash.set_script(load("res://scripts/muzzle_flash.gd"))
+		add_child(_flash)
+	if flash_size > 0.0 and not ends.is_empty():
+		_flash.burst(from, (ends[0] as Vector3) - from, WeaponHandling.flash_size(weapon))
+	if String(Weapons.spec(weapon).get("mode", "")) == "rocket":
+		# The rocket itself is what flies.
+		ends = []
 	_ensure_tracers(ends.size())
 	var pellet := ends.size() > 1
 	for i in _tracers.size():
@@ -855,8 +856,8 @@ func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 		var core := tracer.get_child(1) as MeshInstance3D
 		var glow_mesh := glow.mesh as CylinderMesh
 		var core_mesh := core.mesh as CylinderMesh
-		var glow_r := 0.015 if practice_m4 else (0.022 if pellet else 0.034)
-		var core_r := 0.007 if practice_m4 else (0.010 if pellet else 0.015)
+		var glow_r := 0.005 if pellet else 0.008
+		var core_r := 0.0025 if pellet else 0.004
 		glow_mesh.top_radius = glow_r * 0.45
 		glow_mesh.bottom_radius = glow_r
 		glow_mesh.height = length
@@ -879,59 +880,6 @@ func _shot_basis(dir: Vector3) -> Basis:
 	side = side.normalized()
 	var other := side.cross(up).normalized()
 	return Basis(side, up, other)
-
-
-func _place_flash_lobes(from: Vector3, flash_scale: float, show: bool) -> void:
-	_ensure_flash()
-	var cam := get_viewport().get_camera_3d()
-	var right := Vector3.RIGHT
-	var lift := Vector3.UP
-	if cam:
-		right = cam.global_transform.basis.x
-		lift = cam.global_transform.basis.y
-	var reach := 0.045 * flash_scale
-	for i in _flash_lobes.size():
-		var lobe := _flash_lobes[i]
-		var ang := float(i) * TAU / float(_flash_lobes.size())
-		var offset := (right * cos(ang) + lift * sin(ang)) * reach
-		lobe.global_position = from + offset
-		lobe.scale = Vector3.ONE * flash_scale * (0.55 if i % 2 == 0 else 0.38)
-		lobe.visible = show
-
-
-func _ensure_flash() -> void:
-	if _flash == null:
-		_flash = MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.085
-		ball.height = 0.17
-		_flash.mesh = ball
-		_flash.material_override = Boot.unshaded(Color("F56B1A"))
-		if practice_range:
-			_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_flash)
-	if _flash_core == null:
-		_flash_core = MeshInstance3D.new()
-		var core := SphereMesh.new()
-		core.radius = 0.042
-		core.height = 0.084
-		_flash_core.mesh = core
-		_flash_core.material_override = Boot.unshaded(Color("FFF4D6"))
-		if practice_range:
-			_flash_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_flash_core)
-	while _flash_lobes.size() < 6:
-		var lobe := MeshInstance3D.new()
-		var puff := SphereMesh.new()
-		puff.radius = 0.028
-		puff.height = 0.056
-		lobe.mesh = puff
-		var warm := _flash_lobes.size() % 2 == 0
-		lobe.material_override = Boot.unshaded(Color("F7B317") if warm else Color("F56B1A"))
-		if practice_range:
-			lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(lobe)
-		_flash_lobes.append(lobe)
 
 
 func _ensure_tracers(count: int) -> void:
@@ -970,12 +918,6 @@ func _process(delta: float) -> void:
 		return
 	_shot_left = maxf(_shot_left - delta, 0.0)
 	if _shot_left <= 0.0:
-		if _flash:
-			_flash.visible = false
-		if _flash_core:
-			_flash_core.visible = false
-		for lobe in _flash_lobes:
-			lobe.visible = false
 		for tracer in _tracers:
 			tracer.visible = false
 

@@ -196,6 +196,13 @@ func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
 	_shake_recover = recover
 
 
+## Where a point on the gun appears in first person. Otherwise gives back the fallback.
+func view_gun_point(point: Vector3, fallback: Vector3) -> Vector3:
+	if not first_person or not is_instance_valid(_view_preview):
+		return fallback
+	return _view_preview.gun_point(point)
+
+
 func is_first_person_sight_active() -> bool:
 	return first_person and is_instance_valid(_view_preview) and _view_preview.is_sight_picture_active()
 

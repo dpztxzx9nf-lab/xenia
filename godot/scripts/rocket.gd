@@ -18,10 +18,7 @@ var _traveled := 0.0
 var _alive := true
 var _trail_wait := 0.0
 var _visual: Node3D
-var _mesh: MeshInstance3D
-var _tip: MeshInstance3D
-var _flame: MeshInstance3D
-var _exhaust: MeshInstance3D
+var _flames: Array[ShaderMaterial] = []
 
 
 func launch(from: Vector3, dir: Vector3, owner_player: Node, rocket_damage: float, rocket_splash: float, rocket_range: float) -> void:
@@ -37,62 +34,39 @@ func launch(from: Vector3, dir: Vector3, owner_player: Node, rocket_damage: floa
 
 
 func _build() -> void:
+	# The same rocket that sits in the launcher, with its motor burning behind it.
 	_visual = Node3D.new()
 	add_child(_visual)
-	_mesh = MeshInstance3D.new()
-	var body := CylinderMesh.new()
-	body.top_radius = 0.28
-	body.bottom_radius = 0.32
-	body.height = 1.85
-	_mesh.mesh = body
-	_mesh.material_override = Boot.unshaded(Color("FFF4D6"))
-	_visual.add_child(_mesh)
-	var band := MeshInstance3D.new()
-	var band_mesh := CylinderMesh.new()
-	band_mesh.top_radius = 0.33
-	band_mesh.bottom_radius = 0.33
-	band_mesh.height = 0.22
-	band.mesh = band_mesh
-	band.material_override = Boot.unshaded(Color("F56B1A"))
-	band.position = Vector3(0.0, 0.42, 0.0)
-	_visual.add_child(band)
-	_tip = MeshInstance3D.new()
-	var nose := CylinderMesh.new()
-	nose.top_radius = 0.02
-	nose.bottom_radius = 0.30
-	nose.height = 0.72
-	_tip.mesh = nose
-	_tip.material_override = Boot.unshaded(Color("F56B1A"))
-	_tip.position = Vector3(0.0, 1.26, 0.0)
-	_visual.add_child(_tip)
-	for i in 4:
-		var fin := MeshInstance3D.new()
-		var plate := BoxMesh.new()
-		# Wide across the body so the fins read as a cross from behind.
-		plate.size = Vector3(0.16, 0.72, 1.15)
-		fin.mesh = plate
-		fin.material_override = Boot.unshaded(Color("E23B12"))
-		var ang := float(i) * TAU * 0.25
-		fin.position = Vector3(cos(ang) * 0.62, -0.58, sin(ang) * 0.62)
-		fin.rotation = Vector3(0.0, -ang, 0.0)
-		_visual.add_child(fin)
-	_flame = MeshInstance3D.new()
-	var glow := SphereMesh.new()
-	glow.radius = 0.34
-	glow.height = 0.68
-	_flame.mesh = glow
-	_flame.material_override = Boot.unshaded(Color("FFF4D6"))
-	_flame.position = Vector3(0.0, -1.08, 0.0)
-	_visual.add_child(_flame)
-	_exhaust = MeshInstance3D.new()
-	var plume := CylinderMesh.new()
-	plume.top_radius = 0.16
-	plume.bottom_radius = 0.38
-	plume.height = 2.4
-	_exhaust.mesh = plume
-	_exhaust.material_override = Boot.unshaded(Color("F7B317"))
-	_exhaust.position = Vector3(0.0, -2.35, 0.0)
-	_visual.add_child(_exhaust)
+	var body := MeshInstance3D.new()
+	body.mesh = load("res://mockup_assets/weapons/rpg_round.res")
+	body.material_override = preload("res://scripts/rifle_mockup.gd").material_for("rpg")
+	# The mesh lies along X, ahead of the launcher's origin. Turn it to Y and centre it.
+	body.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(-0.346, -0.097, 0.0))
+	_visual.add_child(body)
+	for i in 3:
+		var fire := MeshInstance3D.new()
+		var sheet := QuadMesh.new()
+		sheet.size = Vector2.ONE
+		fire.mesh = sheet
+		fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fire.extra_cull_margin = 0.5
+		var burning := ShaderMaterial.new()
+		burning.shader = preload("res://shaders/muzzle_flash.gdshader")
+		burning.set_shader_parameter("facing", i == 2)
+		fire.material_override = burning
+		if i == 2:
+			fire.position = Vector3(0.0, -0.20, 0.0)
+			fire.scale = Vector3.ONE * 0.34
+		else:
+			fire.transform = Transform3D(Basis(Vector3.UP, PI * 0.5 * i) * Basis(Vector3.BACK, -PI * 0.5) * Basis.from_scale(Vector3(0.95, 0.20, 1.0)), Vector3(0.0, -0.64, 0.0))
+		_visual.add_child(fire)
+		_flames.append(burning)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.62, 0.30)
+	glow.light_energy = 1.4
+	glow.omni_range = 5.0
+	glow.position = Vector3(0.0, -0.35, 0.0)
+	_visual.add_child(glow)
 
 
 func _face() -> void:
@@ -109,12 +83,12 @@ func _face() -> void:
 func _aim_visual() -> void:
 	if _visual == null:
 		return
-	# Nose stays along the flight direction. From behind, the fins and tail flame carry the shape.
+	# Grow it a little with distance, so it can still be followed downrange.
 	var cam := get_viewport().get_camera_3d()
 	var dist := 8.0
 	if cam:
 		dist = cam.global_position.distance_to(global_position)
-	var draw_scale := clampf(1.05 + dist * 0.018, 1.15, 2.3)
+	var draw_scale := clampf(0.80 + dist * 0.05, 0.85, 4.0)
 	_visual.global_transform = Transform3D(global_transform.basis.scaled(Vector3.ONE * draw_scale), global_position)
 
 
@@ -125,7 +99,7 @@ func _physics_process(delta: float) -> void:
 	var next := global_position + _dir * step
 	_traveled += step
 	_trail_wait -= step
-	if _trail_wait <= 0.0 and _traveled > 8.0:
+	if _trail_wait <= 0.0 and _traveled > 2.0:
 		_drop_trail()
 		_trail_wait = TRAIL_GAP
 	var wall := _wall_ahead(next)
@@ -144,9 +118,8 @@ func _physics_process(delta: float) -> void:
 		return
 	global_position = next
 	_face()
-	if _flame:
-		var pulse := 0.9 + 0.2 * sin(Time.get_ticks_msec() * 0.04)
-		_flame.scale = Vector3.ONE * pulse
+	for burning in _flames:
+		burning.set_shader_parameter("seed", randf() * 10.0)
 
 
 func _hits_ground(at: Vector3) -> bool:
@@ -167,16 +140,23 @@ func _drop_trail() -> void:
 	if host == null:
 		return
 	var puff := MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.16
-	ball.height = 0.32
-	puff.mesh = ball
-	var smoke := Color("5C463C") if int(_traveled * 2.0) % 2 == 0 else Color("8A6A58")
-	puff.material_override = Boot.unshaded(smoke)
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2.ONE * 0.36
+	puff.mesh = sheet
+	var smoke := StandardMaterial3D.new()
+	smoke.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smoke.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smoke.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	smoke.billboard_keep_scale = true
+	smoke.albedo_texture = _smoke_texture()
+	smoke.albedo_color = Color(0.66, 0.65, 0.63, 0.5)
+	puff.material_override = smoke
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(puff)
-	puff.global_position = global_position - _dir * 1.35
+	puff.global_position = global_position - _dir * 0.7 + Vector3(randf_range(-0.04, 0.04), randf_range(-0.04, 0.04), randf_range(-0.04, 0.04))
 	var tween := puff.create_tween()
-	tween.tween_property(puff, "scale", Vector3(1.45, 1.45, 1.45), 0.45)
+	tween.tween_property(puff, "scale", Vector3.ONE * 3.2, 0.9)
+	tween.parallel().tween_property(smoke, "albedo_color:a", 0.0, 0.9)
 	tween.tween_callback(puff.queue_free)
 
 
@@ -285,3 +265,21 @@ func _blast_chunk(host: Node, center: Vector3, index: int) -> void:
 	tween.tween_property(chunk, "global_position", center + outward * 11.0, 0.48)
 	tween.parallel().tween_property(chunk, "scale", Vector3(0.35, 0.35, 0.35), 0.48)
 	tween.tween_callback(chunk.queue_free)
+
+
+static var _smoke: GradientTexture2D
+
+
+static func _smoke_texture() -> GradientTexture2D:
+	if _smoke == null:
+		var fade := Gradient.new()
+		fade.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+		fade.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0.0)])
+		_smoke = GradientTexture2D.new()
+		_smoke.gradient = fade
+		_smoke.width = 64
+		_smoke.height = 64
+		_smoke.fill = GradientTexture2D.FILL_RADIAL
+		_smoke.fill_from = Vector2(0.5, 0.5)
+		_smoke.fill_to = Vector2(1.0, 0.5)
+	return _smoke

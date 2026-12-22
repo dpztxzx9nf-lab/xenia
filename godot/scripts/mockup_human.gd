@@ -609,6 +609,10 @@ func gun_point(point: Vector3) -> Vector3:
 	return _rifle.global_transform * _to_rig(point) if _rifle else global_position
 
 
+func muzzle_local() -> Vector3:
+	return _rifle.get_meta("muzzle_local", Vector3(0.7, 0.02, 0.0)) if _rifle else Vector3.ZERO
+
+
 # The body holds the gun in a mirrored frame, where +Z is the character's left.
 func _to_rig(point: Vector3) -> Vector3:
 	return Vector3(point.x, point.y, -point.z)

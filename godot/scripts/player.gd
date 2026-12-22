@@ -590,13 +590,17 @@ func _muzzle() -> Vector3:
 	return muzzle
 
 
+func _sight_steadiness() -> float:
+	return camera_rig.sight_steadiness() if camera_rig and camera_rig.has_method("sight_steadiness") else 0.0
+
+
 func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var aim := _aim()
 	if aim.is_empty():
 		return
 	var from: Vector3 = aim["from"]
 	var dir: Vector3 = aim["dir"]
-	var spread := float(gun["spread"]) + extra_spread
+	var spread := float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) + extra_spread
 	if spread > 0.0:
 		dir = _spread_dir(dir, spread)
 	var reach := float(gun["range"])

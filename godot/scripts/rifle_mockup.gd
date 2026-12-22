@@ -6,6 +6,7 @@ extends Node3D
 
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
+const GLASS := preload("res://shaders/sight_glass.gdshader")
 const GRAIN := preload("res://mockup_assets/weapons/detail_grain.webp")
 const STIPPLE := preload("res://mockup_assets/weapons/detail_stipple.webp")
 const WOOD := preload("res://mockup_assets/weapons/detail_wood.webp")
@@ -51,8 +52,6 @@ const PISTOL_MAGS := {
 	"m18": [Vector3(-0.066, -0.151, 0.0), Vector3(0.236, 0.972, 0.0)],
 	"deagle": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
 }
-# Top of the iron sights, for lining them up with the eye.
-const GLOCK_SIGHT_TOP := 0.2155
 
 # Meshes that move, besides the body. Each file is <kind>_<part>.res.
 const PARTS := {
@@ -110,6 +109,7 @@ func show_kind(kind: String) -> void:
 	_add_part(model, "Body", kind)
 	for part: String in PARTS.get(kind, []):
 		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part)
+	_fit_sight(model, kind)
 	_mag = _parts.get("mag")
 	_round = _parts.get("round")
 	if _round and kind != "rpg":
@@ -134,6 +134,39 @@ func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
 		push_error("Weapon model failed to load: " + file)
 	model.add_child(part)
 	return part
+
+
+## A sight on the rail, and the window of a red dot.
+func _fit_sight(model: Node3D, kind: String) -> void:
+	var gun: Dictionary = WeaponSights.DEFS.get(kind, {})
+	var seat := Vector2.ZERO
+	if gun.has("optic"):
+		seat = gun["optic"][1]
+		var optic := MeshInstance3D.new()
+		optic.name = "Optic"
+		optic.mesh = load(FOLDER + String(gun["optic"][0]) + ".res") as Mesh
+		optic.material_override = material_for(gun["optic"][0])
+		optic.position = Vector3(seat.x, seat.y, 0.0)
+		model.add_child(optic)
+	if not gun.has("glass"):
+		return
+	var glass: Array = gun["glass"]
+	var middle: Vector2 = seat + glass[0]
+	var pane := MeshInstance3D.new()
+	pane.name = "Glass"
+	var sheet := QuadMesh.new()
+	sheet.size = Vector2(glass[1], glass[2])
+	pane.mesh = sheet
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var clear := ShaderMaterial.new()
+	clear.shader = GLASS
+	clear.set_shader_parameter("size", sheet.size)
+	clear.set_shader_parameter("corner", glass[3])
+	clear.set_shader_parameter("holo", gun["type"] == "holo")
+	pane.material_override = clear
+	# The pane's own forward runs along the line of the sights.
+	pane.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(middle.x, middle.y, 0.0))
+	model.add_child(pane)
 
 
 static func material_for(kind: String) -> ShaderMaterial:

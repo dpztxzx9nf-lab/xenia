@@ -8,6 +8,11 @@ uniform sampler2D grain : hint_default_white, filter_linear_mipmap_anisotropic, 
 uniform sampler2D stipple : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D wood : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 
+// Held in first person: the exact place in front of the camera. The world is so large
+// that going through world positions rounds each point to about half a millimetre.
+uniform bool held = false;
+uniform mat4 held_place = mat4(1.0);
+
 const int POLYMER = 0;
 const int COATED = 1;
 const int STEEL = 2;
@@ -20,6 +25,10 @@ const int CAMO = 7;
 varying flat float kind;
 
 void vertex() {
+	if (held) {
+		MODELVIEW_MATRIX = held_place;
+		MODELVIEW_NORMAL_MATRIX = mat3(held_place);
+	}
 	kind = COLOR.a;
 }
 

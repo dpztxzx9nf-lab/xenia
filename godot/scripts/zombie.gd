@@ -6,6 +6,7 @@ extends CharacterBody3D
 signal swung
 
 const FX := preload("res://scripts/combat_fx.gd")
+const Humanoid := preload("res://scripts/zombie_human.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST }
 
@@ -28,6 +29,14 @@ const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BO
 const BUILD := {
 	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
 	Kind.BRUTE: Vector3(1.24, 1.12, 1.24), Kind.BOSS: Vector3(1.42, 1.28, 1.42),
+}
+
+# The heavy bodies are already broad, so they are only scaled evenly.
+const BODY_SCALE := {Kind.WALKER: 1.0, Kind.RUNNER: 1.0, Kind.BRUTE: 1.11, Kind.BOSS: 1.2}
+const LOOKS := {
+	Kind.WALKER: [Humanoid.Look.MAN, Humanoid.Look.WOMAN, Humanoid.Look.OFFICE, Humanoid.Look.RUNNER],
+	Kind.RUNNER: [Humanoid.Look.RUNNER, Humanoid.Look.WOMAN, Humanoid.Look.MAN],
+	Kind.BRUTE: [Humanoid.Look.HEAVY], Kind.BOSS: [Humanoid.Look.FOREMAN],
 }
 
 var player: Node3D
@@ -80,19 +89,13 @@ func _ready() -> void:
 	add_child(shape)
 
 	humanoid = Node3D.new()
-	humanoid.set_script(load("res://scripts/zombie_human.gd"))
+	humanoid.set_script(Humanoid)
 	add_child(humanoid)
-	var look := 1
-	if name.begins_with("Zombie"):
-		look = 2 if int(name.substr(6)) % 2 == 1 else 1
-	elif get_instance_id() % 2 == 1:
-		look = 2
-	if kind == Kind.BRUTE:
-		look = 3
-	elif kind == Kind.BOSS:
-		look = 4
-	humanoid.setup(look)
-	humanoid.scale = BUILD[kind]
+	# The number in the name is shared online, so everyone sees the same person.
+	var number := int(name.substr(6)) if name.begins_with("Zombie") else int(get_instance_id() % 9973)
+	var looks: Array = LOOKS[kind]
+	humanoid.setup(looks[posmod(number, looks.size())], number)
+	humanoid.scale = Vector3.ONE * BODY_SCALE[kind]
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED

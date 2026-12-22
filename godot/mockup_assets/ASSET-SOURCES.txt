@@ -55,3 +55,9 @@ Zombies (zombies/*.scn and zombies/*.webp)
    Files: range_character/pace.res, pace_ponytail.res, pace_albedo.png, pace_normal.png
    Body, face and hands are reshaped from the Quaternius Superhero female above (CC0) and keep its skeleton and skin weights.
    The tee, shorts, socks, shoes, watch, hair and all painted textures were made for this project. The marks on the clothes are plain bars, not a real brand.
+
+6. Drift, Field, Ember, Bone and Blackout, the skin gallery characters
+   Files: range_character/<name>.res, <name>_albedo.webp, <name>_normal.webp
+   Bodies, faces and hands are reshaped from the Quaternius Superhero female (Drift, Ember) and male (Field, Bone, Blackout) above (CC0) and keep their skeletons and skin weights.
+   The clothes, shoes, hats, hair and all painted textures were made for this project. The patches and stripes are plain shapes, not a real brand.
+   Mesh files for these and for Pace are written by tools/bake_people.gd.

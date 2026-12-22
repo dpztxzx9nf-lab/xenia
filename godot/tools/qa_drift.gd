@@ -10,7 +10,7 @@ func _ready() -> void:
 	add_child(lobby)
 	await get_tree().create_timer(.35).timeout
 	var idle = lobby._body
-	_check(idle._has_drift_mesh, "Lobby loaded the authored Drift mesh")
+	_check(idle._has_skin_mesh, "Lobby loaded the authored Drift mesh")
 	var click: Vector2 = lobby._preview_hit.get_global_rect().get_center()
 	for pressed in [true, false]:
 		var event := InputEventMouseButton.new()
@@ -21,7 +21,7 @@ func _ready() -> void:
 		get_viewport().push_input(event, true)
 		await get_tree().process_frame
 	_check(lobby._customize_box.visible, "Clicking the lobby character opens the gallery")
-	_check(lobby._drift_button.text.contains("EQUIPPED"), "Drift is equipped in the gallery")
+	_check(lobby._skin_buttons[""].text.contains("EQUIPPED"), "Drift is equipped in the gallery")
 	await get_tree().create_timer(.25).timeout
 	await _capture("Xenia-Drift-Gallery.png")
 	lobby._loadout_button.pressed.emit()
@@ -46,7 +46,7 @@ func _ready() -> void:
 	add_child(training)
 	await get_tree().create_timer(.45).timeout
 	var actor = training.player.humanoid
-	_check(actor._has_drift_mesh, "The actual Gun Range player loads Drift")
+	_check(actor._has_skin_mesh, "The actual Gun Range player loads Drift")
 	var standing := _bone(actor, "Head") + Vector3.UP * .068
 	var range_cam := get_viewport().get_camera_3d()
 	_check(_hits(actor, standing, range_cam), "Armed standing head registers in Gun Range")
@@ -68,9 +68,18 @@ func _ready() -> void:
 	remote.set_script(preload("res://scripts/remote_player.gd"))
 	add_child(remote)
 	remote.apply_look({"skin": "drift", "female": true})
-	_check(remote.humanoid._has_drift_mesh, "A received Drift ID constructs the same model")
+	_check(remote.humanoid._has_skin_mesh, "A received Drift ID constructs the same model")
+	remote.apply_look({"skin": "pace", "female": true})
+	_check(remote.humanoid._has_skin_mesh and remote.humanoid.find_child("Ponytail", true, false) != null, "A received Pace ID constructs the athlete")
+	var people := {}
+	for tint: String in ["", "field", "ember", "bone", "blackout"]:
+		remote.apply_look({"skin": "drift", "tint": tint})
+		for node in remote.humanoid.find_children("*", "MeshInstance3D", true, false):
+			if node.is_in_group(&"skin_visible_surface"):
+				people[(node as MeshInstance3D).mesh.resource_path] = true
+	_check(people.size() == 5, "Each gallery unlock received online is its own person")
 	remote.apply_look({"skin": "unknown_skin", "female": false})
-	_check(not remote.humanoid._has_drift_mesh, "Unknown remote skin falls back to the stock render path")
+	_check(not remote.humanoid._has_skin_mesh, "Unknown remote skin falls back to the stock render path")
 	remote.queue_free()
 	print("DRIFT QA failures: ", _errors)
 	get_tree().quit(int(_errors > 0))

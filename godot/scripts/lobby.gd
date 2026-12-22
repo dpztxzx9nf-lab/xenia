@@ -597,11 +597,11 @@ func _build_customize(root: Control) -> void:
 	details.add_theme_constant_override("separation", 7)
 	outfit.add_child(details)
 	for skin in ZombieProgress.SKINS:
-		var pick := _menu_button(skin["name"], Vector2(0, 40), 16, false, _equip_drift.bind(skin["id"]))
+		var pick := _menu_button(skin["name"], Vector2(0, 40), 16, false, _equip_skin.bind(skin["id"]))
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		details.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
-	details.add_child(_section_label("Unlock jackets in Zombie Rounds"))
+	details.add_child(_section_label("Unlock more in Zombie Rounds"))
 	details.add_child(_section_label("Best round %d  ·  %d kills" % [ZombieProgress.best_round, ZombieProgress.kills]))
 
 	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
@@ -626,7 +626,7 @@ func _refresh_customize() -> void:
 	for skin in ZombieProgress.SKINS:
 		var pick: Button = _skin_buttons[skin["id"]]
 		var open := ZombieProgress.unlocked(skin["id"])
-		var equipped: bool = Boot.player_skin == "drift" and Boot.player_tint == skin["id"]
+		var equipped: bool = skin["id"] == ZombieProgress.equipped()
 		pick.disabled = not open
 		pick.modulate.a = 1.0 if open else 0.55
 		pick.text = skin["name"] if open else "%s  ·  %s" % [skin["name"], skin["note"]]
@@ -658,7 +658,7 @@ func _open_customize() -> void:
 	_invite_btn.get_parent().hide()
 	_preview_hit.focus_mode = Control.FOCUS_NONE
 	_end_preview_drag()
-	_skin_buttons[Boot.player_tint].grab_focus()
+	_skin_buttons[ZombieProgress.equipped()].grab_focus()
 
 
 func _close_customize() -> void:
@@ -677,11 +677,10 @@ func _restore_loadout_focus() -> void:
 		_loadout_button.grab_focus()
 
 
-func _equip_drift(tint: String) -> void:
-	if (Boot.player_skin == "drift" and Boot.player_tint == tint) or not ZombieProgress.unlocked(tint):
+func _equip_skin(id: String) -> void:
+	if id == ZombieProgress.equipped() or not ZombieProgress.unlocked(id):
 		return
-	Boot.player_skin = "drift"
-	Boot.player_tint = tint
+	ZombieProgress.equip(id)
 	ZombieProgress.save()
 	_refresh_customize()
 	if _world:

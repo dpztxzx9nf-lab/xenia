@@ -1,0 +1,64 @@
+extends RefCounted
+
+## Best round, total kills and unlocked jackets, kept on this PC.
+
+const PATH := "user://zombie_progress.cfg"
+const SKINS := [
+	{"id": "", "name": "DRIFT", "note": "Navy bomber", "round": 0, "kills": 0},
+	{"id": "field", "name": "DRIFT  /  FIELD", "note": "Reach round 5", "round": 5, "kills": 0},
+	{"id": "ember", "name": "DRIFT  /  EMBER", "note": "250 zombie kills", "round": 0, "kills": 250},
+	{"id": "bone", "name": "DRIFT  /  BONE", "note": "Reach round 10", "round": 10, "kills": 0},
+	{"id": "blackout", "name": "DRIFT  /  BLACKOUT", "note": "1,000 zombie kills", "round": 0, "kills": 1000},
+]
+
+static var best_round := 0
+static var kills := 0
+static var headshots := 0
+static var _loaded := false
+
+
+static func load_saved() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var file := ConfigFile.new()
+	if file.load(PATH) != OK:
+		return
+	best_round = maxi(0, int(file.get_value("zombies", "best_round", 0)))
+	kills = maxi(0, int(file.get_value("zombies", "kills", 0)))
+	headshots = maxi(0, int(file.get_value("zombies", "headshots", 0)))
+	var tint := String(file.get_value("zombies", "tint", ""))
+	if unlocked(tint):
+		Boot.player_tint = tint
+
+
+static func save() -> void:
+	var file := ConfigFile.new()
+	file.set_value("zombies", "best_round", best_round)
+	file.set_value("zombies", "kills", kills)
+	file.set_value("zombies", "headshots", headshots)
+	file.set_value("zombies", "tint", Boot.player_tint)
+	if file.save(PATH) != OK:
+		push_warning("Could not save zombie progress")
+
+
+static func unlocked(id: String) -> bool:
+	for skin in SKINS:
+		if skin["id"] == id:
+			return best_round >= skin["round"] and kills >= skin["kills"]
+	return false
+
+
+## Returns the names of anything newly unlocked.
+static func record(round_number: int, new_kills: int, new_headshots: int) -> PackedStringArray:
+	load_saved()
+	var before: Array = SKINS.filter(func(skin: Dictionary) -> bool: return unlocked(skin["id"]))
+	best_round = maxi(best_round, round_number)
+	kills += maxi(0, new_kills)
+	headshots += maxi(0, new_headshots)
+	save()
+	var gained := PackedStringArray()
+	for skin in SKINS:
+		if skin not in before and unlocked(skin["id"]):
+			gained.append(skin["name"])
+	return gained

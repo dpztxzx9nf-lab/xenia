@@ -52,6 +52,7 @@ godot --headless --path godot --quit-after 2
 - Orange ground, a few simple hills and rocks, sunset sky
 - Primitive zombies wander, notice the player when close, and chase slowly
 - Left click swings a short melee hit, or fires the held gun. Each gun has its own fire mode, rate, damage, magazine, recoil, and sound. R reloads. A few hits kill a zombie
+- Shots stop at walls. Headshots do double damage, and leg damage can drop a zombie to a crawl
 - Zombies that reach the player deal damage on a short cooldown
 - Health bar, zombie count, and kill count. Death respawns the player on the globe
 
@@ -62,3 +63,14 @@ godot --headless --path godot --quit-after 2
 - Sky is a flat sunset gradient with simple cream clouds.
 
 To regenerate the range character meshes after an art change, run the Godot executable with "--headless --path godot res://tools/bake_range_characters.tscn" from the repository root.
+
+## Zombie rounds
+
+Local Games opens Zombie Rounds, solo offline or with an online room code. The host runs the round and guests send their hits.
+
+- Start with a pistol and 500 points. Hits, kills, headshots, melee kills, revives, and cleared rounds earn points
+- Use (E, or D-pad up) at the supply counter buys guns, ammo, health, and upgrades. It also opens the loading bay and the upper deck, and holding it revives a downed friend
+- Runners appear from round 3, heavier zombies from round 4, and the Foreman every fifth round. Zombies follow a navigation mesh that is rebuilt when a door opens
+- Red drums explode when shot, hurt anyone close, and come back each round
+- Best round, kills, and unlocked jackets are saved on this PC in `user://zombie_progress.cfg`
+- Everyone in a room needs the same game version. A mismatch ends the match with a message

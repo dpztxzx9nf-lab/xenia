@@ -39,6 +39,13 @@ func _ready() -> void:
 	_clips["reload_rifle"] = _reload(1.25, 4)
 	_clips["reload_heavy"] = _reload(1.55, 5)
 	_clips["reload_shotgun"] = _reload_shells()
+	_clips["hit"] = _thud(0.05, 320.0, 0.30, 90.0)
+	_clips["headshot"] = _crunch()
+	_clips["kill"] = _thud(0.14, 120.0, 0.60, 26.0)
+	_clips["buy"] = _chime([660.0, 990.0])
+	_clips["deny"] = _chime([220.0, 175.0])
+	_clips["round"] = _chime([196.0, 233.0, 294.0], 0.34)
+	_clips["shutter"] = _mech(0.55, 130.0, 0.9)
 	_clips["saw"] = _saw_loop()
 	_saw.stream = _clips["saw"]
 
@@ -85,6 +92,10 @@ func play_reload(kind: String) -> void:
 	elif kind == "shotgun":
 		clip = "reload_shotgun"
 	_play(clip, 0.8, 1.0)
+
+
+func play_cue(name: String) -> void:
+	_play(name, {"hit": 0.45, "headshot": 0.85, "kill": 0.7, "round": 0.6}.get(name, 0.6), randf_range(0.96, 1.04))
 
 
 func play_blast() -> void:
@@ -247,6 +258,46 @@ func _click(seconds: float, hz: float, gain: float) -> AudioStreamWAV:
 		var t := float(i) / float(MIX)
 		var env := exp(-t * 70.0)
 		samples[i] = sin(t * hz * TAU) * env * gain
+	return _wav(samples, false)
+
+
+func _thud(seconds: float, hz: float, gain: float, decay: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(MIX * seconds))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 113
+	var body := 0.0
+	for i in samples.size():
+		var t := float(i) / MIX
+		body = lerpf(body, rng.randf_range(-1.0, 1.0), 0.25)
+		samples[i] = (sin(t * hz * TAU) * 0.55 + body * 0.6) * exp(-t * decay) * gain
+	return _wav(samples, false)
+
+
+# A wet crack with a short bright edge, so headshots are easy to hear.
+func _crunch() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(MIX * 0.22))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 127
+	var wet := 0.0
+	for i in samples.size():
+		var t := float(i) / MIX
+		var noise := rng.randf_range(-1.0, 1.0)
+		wet = lerpf(wet, noise, 0.35)
+		var edge := (sin(t * 1870.0 * TAU) + sin(t * 2810.0 * TAU) * 0.5) * exp(-t * 34.0) * 0.26
+		samples[i] = noise * exp(-t * 130.0) * 0.6 + wet * exp(-t * 26.0) * 0.6 + edge
+	return _wav(samples, false)
+
+
+func _chime(notes: Array, length: float = 0.11) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(MIX * (length * notes.size() + 0.15)))
+	for n in notes.size():
+		var start := int(MIX * length * n)
+		for i in range(start, samples.size()):
+			var t := float(i - start) / MIX
+			samples[i] += sin(t * float(notes[n]) * TAU) * exp(-t * 11.0) * minf(t / 0.004, 1.0) * 0.32
 	return _wav(samples, false)
 
 

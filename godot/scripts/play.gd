@@ -149,7 +149,7 @@ func _place_offset() -> void:
 func _look() -> Dictionary:
 	if Boot.player_skin == "drift":
 		# Old clients can still show a navy/blue fallback without the Drift asset.
-		return {"skin": "drift", "female": true, "shirt": "293B59", "pants": "475973"}
+		return {"skin": "drift", "tint": Boot.player_tint, "female": true, "shirt": "293B59", "pants": "475973"}
 	return {"female": Boot.player_female, "shirt": Boot.player_shirt.to_html(false), "pants": Boot.player_pants.to_html(false)}
 
 
@@ -264,7 +264,7 @@ func _process(_delta: float) -> void:
 		if not _world_chat.active and _world_chat.visible:
 			_world_chat.dismiss()
 		_chat_hint.visible = _world_chat.active and not Boot.map_open and not _world_chat.visible
-	var ratio: float = clamp(player.health / player.MAX_HEALTH, 0.0, 1.0)
+	var ratio: float = clamp(player.health / player.max_health, 0.0, 1.0)
 	_health_fill.size.x = 280.0 * ratio
 	_health_fill.color = Color("E11851") if player.hurt_flash > 0.0 and not HUD_PREFS.reduced_flashes() else Color("F56B1A")
 	if _hurt_screen:
@@ -343,6 +343,7 @@ func _process(_delta: float) -> void:
 		_ammo_label.visible = ammo != "" and not Boot.map_open
 	if _hit_marker:
 		_hit_marker.visible = float(player.hit_marker) > 0.0 and not Boot.map_open
+		_hit_marker.modulate = player.hit_marker_tint
 	if _action_hint:
 		_action_hint.text = "WHEEL SWITCH    FIRE    R RELOAD" if String(player.weapon) != "" else "WHEEL SWITCH    SWING"
 		_action_hint.visible = not Boot.map_open
@@ -600,7 +601,7 @@ func _hit_mark_bar(pos: Vector2, size: Vector2, angle: float) -> void:
 	bar.size = size
 	bar.pivot_offset = size * 0.5
 	bar.rotation = angle
-	bar.color = Color("FFF4D6")
+	bar.color = Color.WHITE
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hit_marker.add_child(bar)
 

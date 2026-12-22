@@ -128,6 +128,11 @@ func _physics_process(delta: float) -> void:
 	if _trail_wait <= 0.0 and _traveled > 8.0:
 		_drop_trail()
 		_trail_wait = TRAIL_GAP
+	var wall := _wall_ahead(next)
+	if not wall.is_empty():
+		global_position = wall["position"] - _dir * 0.2
+		_explode()
+		return
 	var armed := _traveled >= ARM_DISTANCE
 	if armed and (_hits_target(next) or _hits_ground(next) or _traveled >= max_range):
 		global_position = next
@@ -147,6 +152,14 @@ func _physics_process(delta: float) -> void:
 func _hits_ground(at: Vector3) -> bool:
 	# Only the planet sphere. A level shot stays above the surface and flies to max range.
 	return at.length() <= Boot.PLANET_RADIUS + GROUND_CLEARANCE
+
+
+func _wall_ahead(next: Vector3) -> Dictionary:
+	if not is_instance_valid(shooter) or shooter.practice_range:
+		return {}
+	var query := PhysicsRayQueryParameters3D.create(global_position, next, 1)
+	query.exclude = [shooter.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
 func _drop_trail() -> void:
@@ -190,6 +203,10 @@ func _explode() -> void:
 func _burst() -> void:
 	var host := get_parent()
 	if host == null:
+		return
+	if is_instance_valid(shooter) and shooter.match_hit.is_valid():
+		# The open-world fireball is larger than the whole depot.
+		preload("res://scripts/combat_fx.gd").explosion(host, global_position, splash * 1.3)
 		return
 	var up := Boot.surface_up(global_position)
 	var height := global_position.length() - Boot.PLANET_RADIUS

@@ -45,6 +45,11 @@ func _ready() -> void:
 	add_child(_flash)
 
 
+func set_tag(text: String, tint: Color) -> void:
+	label.text = text
+	label.modulate = tint
+
+
 func apply_look(look: Dictionary) -> void:
 	if _look_applied and _look.hash() == look.hash():
 		return
@@ -60,7 +65,7 @@ func apply_look(look: Dictionary) -> void:
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
 	var skin_id := "drift" if look.get("skin", "") == "drift" else ""
-	humanoid.setup(bool(look.get("female", false)), false, skin_id)
+	humanoid.setup(bool(look.get("female", false)), false, skin_id, String(look.get("tint", "")))
 	Boot.player_shirt = old_shirt
 	Boot.player_pants = old_pants
 	_weapon = ""
@@ -111,6 +116,7 @@ func _process(delta: float) -> void:
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
 	global_transform.basis = Basis(qa.slerp(qb, w))
+	humanoid.set_downed(b.get("dn", false) == true)
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
 		_weapon = kind

@@ -1,35 +1,69 @@
 extends CharacterBody3D
 
-# Superhero-body zombie: wander, notice the player when close, chase slowly.
+# Zombies: wander, notice the player when close, and chase. In zombie rounds they
+# follow the arena's navigation mesh instead of walking in a straight line.
+
+signal swung
+
+const FX := preload("res://scripts/combat_fx.gd")
+enum Kind { WALKER, RUNNER, BRUTE, BOSS }
+enum Zone { BODY, HEAD, LEGS, MELEE, BLAST }
 
 const WANDER_SPEED := 1.15
 const CHASE_SPEED := 2.15
+const CRAWL_SPEED := 1.05
 const NOTICE_RANGE := 11.0
 const LOSE_RANGE := 16.0
 const GRAVITY := 9.8 * 1.85
 const ACCEL := 18.0
 const MAX_HEALTH := 3.0
 const HIT_RANGE := 1.55
-const HIT_DAMAGE := 12.0
+const HIT_REACH := 2.0
+const HIT_HEIGHT := 2.1
 const HIT_COOLDOWN := 1.05
+const HIT_WINDUP := 0.30
+const PATH_EVERY := 0.35
+const CORPSE_TIME := 5.0
+const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
+const BUILD := {
+	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
+	Kind.BRUTE: Vector3(1.24, 1.12, 1.24), Kind.BOSS: Vector3(1.42, 1.28, 1.42),
+}
 
 var player: Node3D
+var kind := Kind.WALKER
 var arena_speed := 0.0
 var arena_id := -1
 var replica := false
 var arena_attack: Callable
+var nav_map := RID()
 var target_position := Vector3.ZERO
 var target_yaw := 0.0
 var target_speed := 0.0
 var humanoid: Node3D
 var health := MAX_HEALTH
+var full_health := MAX_HEALTH
 var dead := false
+var crawling := false
+var hit_from := Vector3.ZERO
+var died_hard := false
+var _enter_from := Vector3.ZERO
+var _enter_left := 0.0
+var _leg_damage := 0.0
 var _wander_dir := Vector3.FORWARD
 var _wander_t := 0.0
 var _chasing := false
 var _hit_cd := 0.0
+var _swing_in := -1.0
 var _die_t := 0.0
 var _flinch_t := 0.0
+var _path := PackedVector3Array()
+var _path_at := 0
+var _path_t := 0.0
+var _corpse_velocity := Vector3.ZERO
+var _corpse_spin := 0.0
+var _corpse_floor := 0.0
+var _stained := false
 
 
 func _movement_up() -> Vector3:
@@ -39,10 +73,10 @@ func _movement_up() -> Vector3:
 func _ready() -> void:
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32
-	capsule.height = 1.8
+	capsule.radius = 0.32 if kind < Kind.BRUTE else 0.42
+	capsule.height = 1.8 * BUILD[kind].y
 	shape.shape = capsule
-	shape.position = Vector3(0.0, 0.9, 0.0)
+	shape.position = Vector3(0.0, capsule.height * 0.5, 0.0)
 	add_child(shape)
 
 	humanoid = Node3D.new()
@@ -53,7 +87,12 @@ func _ready() -> void:
 		look = 2 if int(name.substr(6)) % 2 == 1 else 1
 	elif get_instance_id() % 2 == 1:
 		look = 2
+	if kind == Kind.BRUTE:
+		look = 3
+	elif kind == Kind.BOSS:
+		look = 4
 	humanoid.setup(look)
+	humanoid.scale = BUILD[kind]
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
@@ -61,69 +100,198 @@ func _ready() -> void:
 	Boot.align_to_up(self, up_direction)
 	add_to_group("zombies")
 	_pick_wander()
+	_path_t = randf() * PATH_EVERY
 	if arena_id >= 0:
 		collision_layer = 2 if not replica else 0
 		collision_mask = 1 if not replica else 0
+	if crawling:
+		set_crawling()
 
 
-func take_hit(amount: float) -> bool:
+## Walk in from this far away, drawn only, so arena zombies step out of the dark.
+func enter_from(offset: Vector3) -> void:
+	_enter_from = offset
+	_enter_left = 1.0 if offset != Vector3.ZERO else 0.0
+
+
+func _tick_entrance(delta: float) -> void:
+	if _enter_left <= 0.0:
+		return
+	_enter_left = maxf(0.0, _enter_left - delta / 0.8)
+	humanoid.position = global_basis.inverse() * _enter_from * _enter_left
+
+
+func set_crawling() -> void:
+	crawling = true
+	if humanoid:
+		humanoid.crawling = true
+
+
+## Middle of the body, used for aiming.
+func aim_center() -> Vector3:
+	return global_position + _movement_up() * (0.28 if crawling else 1.0 * BUILD[kind].y)
+
+
+## Which part a shot along this line touches, or -1 for a miss.
+func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
+	var head: Vector3 = humanoid.head_position()
+	var to_head := head - from
+	if (to_head - dir * to_head.dot(dir)).length() <= 0.17 * BUILD[kind].x + radius * 0.06:
+		return Zone.HEAD
+	var up := _movement_up()
+	var low := global_position
+	var high := head
+	if crawling:
+		low = global_position + global_basis.z * 1.0 + up * 0.2
+	else:
+		low += up * 0.12
+		high = global_position + up * 1.45 * BUILD[kind].y
+	# Closest approach between the shot and the line through the body.
+	var span := high - low
+	var gap := from - low
+	var across := span.dot(dir)
+	var size := span.length_squared() - across * across
+	var t := 0.5 if size < 0.0001 else clampf((span.dot(gap) - across * dir.dot(gap)) / size, 0.0, 1.0)
+	var spot := low + span * t
+	var to_spot := spot - from
+	if (to_spot - dir * to_spot.dot(dir)).length() > radius * 0.58 * BUILD[kind].x:
+		return -1
+	return Zone.LEGS if not crawling and t < 0.40 else Zone.BODY
+
+
+func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 	if dead:
 		return false
 	health -= amount
 	if health <= 0.0:
-		_die()
+		_die(zone, health <= -0.45 * amount or zone == Zone.BLAST)
 		return true
-	_flinch()
+	if not crawling and kind < Kind.BRUTE and (zone == Zone.LEGS or zone == Zone.BLAST):
+		_leg_damage += amount
+		if zone == Zone.BLAST or _leg_damage >= full_health * 0.45:
+			set_crawling()
+	_flinch(zone)
 	return false
 
 
-func _flinch() -> void:
-	_flinch_t = 0.28
+## Blood and a stagger. Also used by guests, who learn the real damage from the host.
+func show_hit(zone: int) -> void:
 	var up := _movement_up()
-	var away := Vector3.ZERO
-	if player:
-		away = global_position - player.global_position
-		away = away - up * away.dot(up)
-	if away.length() < 0.001:
-		away = global_transform.basis.z
-	away = away.normalized()
-	velocity += away * 3.4
-	if humanoid:
-		humanoid.rotation.x = -0.42
-		if humanoid.has_method("react_hit"):
-			humanoid.react_hit()
-		if humanoid.has_method("flash"):
-			humanoid.flash(0.36)
+	var away := _away()
+	var at: Vector3 = humanoid.head_position() if zone == Zone.HEAD else aim_center()
+	if zone == Zone.LEGS:
+		at = global_position + up * 0.45
+	FX.blood(get_parent(), at - away * 0.18, (away * -0.5 + up * 0.35), 12 if zone == Zone.HEAD else 7)
+	if kind < Kind.BRUTE:
+		humanoid.react_hit(zone == Zone.HEAD)
 
 
-func _die() -> void:
+func _away() -> Vector3:
+	var up := _movement_up()
+	var from := hit_from
+	if from == Vector3.ZERO:
+		from = player.global_position if player else global_position + global_basis.z
+	var away := (global_position - from).slide(up)
+	return away.normalized() if away.length() > 0.001 else global_basis.z
+
+
+func _flinch(zone: int) -> void:
+	_flinch_t = 0.24
+	show_hit(zone)
+	# Heavy zombies push through gunfire.
+	velocity += _away() * (3.0 if kind < Kind.BRUTE else 0.5)
+
+
+## style is the hit zone that killed it. Hard hits throw the body and can take the head.
+func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
+	if dead:
+		return
 	dead = true
+	died_hard = hard
 	_chasing = false
 	remove_from_group("zombies")
-	velocity = Vector3.ZERO
 	collision_layer = 0
 	collision_mask = 0
-	_die_t = 0.7
+	_die_t = CORPSE_TIME
+	var up := _movement_up()
+	var away := _away()
+	var push := 1.5
+	var lift := 0.0
+	if zone == Zone.BLAST:
+		push = 6.0
+		lift = 5.2
+		_corpse_spin = randf_range(4.5, 7.0) * (1.0 if randf() < 0.5 else -1.0)
+	elif hard:
+		push = 3.6
+		lift = 1.4
+	if kind >= Kind.BRUTE:
+		push *= 0.5
+		lift *= 0.5
+		_corpse_spin = 0.0
+	_corpse_velocity = away * push + up * lift
+	_corpse_floor = global_position.dot(up)
+	if arena_id >= 0:
+		var down := PhysicsRayQueryParameters3D.create(global_position + up * 0.4, global_position - up * 5.0, 1)
+		var ground := get_world_3d().direct_space_state.intersect_ray(down)
+		if not ground.is_empty():
+			_corpse_floor = ground["position"].dot(up)
+	var head: Vector3 = humanoid.head_position()
+	if zone == Zone.HEAD:
+		FX.blood(get_parent(), head, away + up * 0.7, 34 if hard else 18, 4.4)
+		if hard:
+			humanoid.lose_head()
+	else:
+		FX.blood(get_parent(), aim_center(), away + up * 0.4, 24 if hard else 12, 3.6)
+	velocity = Vector3.ZERO
+	humanoid.position = Vector3.ZERO
+	humanoid.rotation.x = 0.0
+	humanoid.die()
+
+
+func _tick_corpse(delta: float) -> void:
+	_die_t -= delta
+	var up := _movement_up()
+	var height := global_position.dot(up) - _corpse_floor
+	var flying := height > 0.01 or _corpse_velocity.dot(up) > 0.0
+	if flying:
+		_corpse_velocity -= up * GRAVITY * delta
+		humanoid.rotation.y += _corpse_spin * delta
+	else:
+		_corpse_velocity = _corpse_velocity.slide(up).move_toward(Vector3.ZERO, 9.0 * delta)
+	var step := _corpse_velocity * delta
+	if arena_id >= 0 and step.slide(up).length() > 0.001:
+		# Bodies stop at walls rather than sliding through them.
+		var chest := global_position + up * 0.5
+		var ahead := PhysicsRayQueryParameters3D.create(chest, chest + step.slide(up).normalized() * 0.55, 1)
+		if not get_world_3d().direct_space_state.intersect_ray(ahead).is_empty():
+			_corpse_velocity = up * _corpse_velocity.dot(up)
+			step = _corpse_velocity * delta
+	global_position += step
+	height = global_position.dot(up) - _corpse_floor
+	if height < 0.0:
+		global_position -= up * height
+		height = 0.0
+	if not _stained and height < 0.02 and _corpse_velocity.length() < 0.6 and _die_t < CORPSE_TIME - 0.7:
+		_stained = true
+		FX.stain(get_parent(), aim_center() - up * (aim_center() - global_position).dot(up), randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
+	if _die_t < 1.0:
+		humanoid.position.y -= delta * 0.5
+	if _die_t <= 0.0:
+		queue_free()
 
 
 func _physics_process(delta: float) -> void:
 	if dead:
-		_die_t -= delta
-		if humanoid:
-			humanoid.rotation.z = lerp(humanoid.rotation.z, 1.35, 1.0 - exp(-10.0 * delta))
-		if _die_t <= 0.0:
-			queue_free()
+		_tick_corpse(delta)
 		return
+	_tick_entrance(delta)
 	if replica:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
-		humanoid.animate(delta, target_speed, false, true)
+		humanoid.animate(delta, target_speed, kind == Kind.RUNNER or target_speed > 4.2, true)
 		return
-	_hit_cd = max(_hit_cd - delta, 0.0)
-	_flinch_t = max(_flinch_t - delta, 0.0)
-	if humanoid:
-		var lean := -0.42 * (_flinch_t / 0.28) if _flinch_t > 0.0 else 0.0
-		humanoid.rotation.x = lean
+	_hit_cd = maxf(_hit_cd - delta, 0.0)
+	_flinch_t = maxf(_flinch_t - delta, 0.0)
 	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
@@ -143,44 +311,105 @@ func _physics_process(delta: float) -> void:
 	var wish := Vector3.ZERO
 	var speed := WANDER_SPEED
 	if _chasing and player:
-		wish = player.global_position - global_position
-		wish = wish - up * wish.dot(up)
+		wish = (_next_waypoint(delta) - global_position).slide(up)
 		speed = arena_speed if arena_speed > 0.0 else CHASE_SPEED
+		if crawling:
+			speed = minf(speed, CRAWL_SPEED + (0.6 if kind == Kind.RUNNER else 0.0))
+		if _swing_in >= 0.0:
+			speed *= 0.35
+		if (player.global_position - global_position).slide(up).length() < 0.75:
+			speed = 0.0
 	else:
-		wish = _wander_dir - up * _wander_dir.dot(up)
-	if wish.length() > 0.001:
-		wish = wish.normalized()
-	else:
-		wish = Vector3.ZERO
+		wish = _wander_dir.slide(up)
+	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
+	if arena_id >= 0:
+		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
-	var target := wish * speed
-	tangent = tangent.move_toward(target, ACCEL * delta)
+	tangent = tangent.move_toward(wish * speed, ACCEL * delta)
 	velocity = tangent + up * radial
 	move_and_slide()
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
-	if planar.length() > 0.15:
+	if _swing_in >= 0.0 and player:
+		Boot.face_direction(self, up, player.global_position - global_position)
+	elif planar.length() > 0.15:
 		Boot.face_direction(self, up, planar)
 	else:
 		Boot.align_to_up(self, up)
 	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
-	humanoid.animate(delta, pace, false, is_on_floor())
-	_try_hit_player()
+	humanoid.animate(delta, pace, kind == Kind.RUNNER or pace > 4.2, is_on_floor())
+	_try_hit_player(delta)
 
 
-func _try_hit_player() -> void:
-	if player == null or _hit_cd > 0.0 or dead:
+func _next_waypoint(delta: float) -> Vector3:
+	if not nav_map.is_valid():
+		return player.global_position
+	_path_t -= delta
+	if _path_t <= 0.0 or _path_at >= _path.size():
+		_path_t = PATH_EVERY + randf() * 0.1
+		_path = NavigationServer3D.map_get_path(nav_map, global_position, player.global_position, true)
+		_path_at = 1
+	while _path_at < _path.size() - 1 and (_path[_path_at] - global_position).slide(Vector3.UP).length() < 0.35:
+		_path_at += 1
+	if _path_at >= _path.size():
+		return player.global_position
+	return _path[_path_at]
+
+
+# Keep the horde from walking inside each other.
+func _spacing(up: Vector3) -> Vector3:
+	var push := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("zombies"):
+		if other == self:
+			continue
+		var gap: Vector3 = (global_position - other.global_position)
+		if gap.length_squared() > 0.72:
+			continue
+		gap = gap.slide(up)
+		var dist := maxf(gap.length(), 0.05)
+		push += gap / dist * (1.0 - dist / 0.85)
+	return push
+
+
+func _can_reach(reach: float) -> bool:
+	var up := _movement_up()
+	var gap := player.global_position - global_position
+	if absf(gap.dot(up)) > HIT_HEIGHT:
+		return false
+	return gap.slide(up).length() <= reach * (1.0 if kind < Kind.BRUTE else 1.25)
+
+
+func _try_hit_player(delta: float) -> void:
+	if player == null:
+		_swing_in = -1.0
+		return
+	if _swing_in >= 0.0:
+		_swing_in -= delta
+		if _swing_in < 0.0 and _can_reach(HIT_REACH) and _clear_reach():
+			if arena_attack.is_valid():
+				arena_attack.call(player, DAMAGE[kind])
+			elif player.has_method("take_damage"):
+				player.take_damage(DAMAGE[kind])
+		return
+	if _hit_cd > 0.0 or not _can_reach(HIT_RANGE):
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
-	if global_position.distance_to(player.global_position) > HIT_RANGE:
-		return
 	_hit_cd = HIT_COOLDOWN
-	if arena_attack.is_valid():
-		arena_attack.call(player, HIT_DAMAGE)
-	elif player.has_method("take_damage"):
-		player.take_damage(HIT_DAMAGE)
+	_swing_in = HIT_WINDUP
+	humanoid.attack()
+	swung.emit()
+
+
+func _clear_reach() -> bool:
+	if arena_id < 0:
+		return true
+	var up := _movement_up()
+	var query := PhysicsRayQueryParameters3D.create(global_position + up * 1.5, player.global_position + up * 1.5, 1)
+	if player is CollisionObject3D:
+		query.exclude = [player.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _update_mood() -> void:

@@ -6,7 +6,16 @@ import subprocess
 import sys
 from private_terms import contains_private_term, private_patterns
 
-private = private_patterns()
+# Never pass the private configuration to pull-request code. The generic
+# checks still run there; the full scan is required locally and on main.
+generic_pr = (
+    sys.argv[1:] == ["--generic-only"]
+    and os.environ.get("GITHUB_ACTIONS") == "true"
+    and os.environ.get("GITHUB_EVENT_NAME") == "pull_request"
+)
+if sys.argv[1:] and not generic_pr:
+    raise SystemExit("Invalid scan mode; scan blocked.")
+private = [] if generic_pr else private_patterns()
 
 files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
 patterns = [
@@ -86,4 +95,4 @@ if bad:
     print("Not safe to make public:")
     print("\n".join(bad))
     sys.exit(1)
-print("Public-safe scan passed.")
+print("Generic public-safe scan passed (PR; private terms not supplied)." if generic_pr else "Public-safe scan passed.")

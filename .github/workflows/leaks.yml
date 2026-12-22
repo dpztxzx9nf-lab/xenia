@@ -18,5 +18,11 @@ jobs:
         run: |
           curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
           ./gitleaks detect --source . --redact --no-banner
-      - name: Check files are safe to make public
+      - name: Check generic public safety (pull requests)
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/check-public-safe.py --generic-only
+      - name: Check full public safety (trusted events)
+        if: github.event_name != 'pull_request'
+        env:
+          XENIA_PRIVATE_TERMS_JSON: ${{ secrets.XENIA_PRIVATE_TERMS_JSON }}
         run: python3 scripts/check-public-safe.py

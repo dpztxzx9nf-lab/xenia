@@ -17,7 +17,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("GODOT", "godot")
-BAD = re.compile(r"SCRIPT ERROR|SHADER ERROR|Parse Error|Compile Error|Failed to load script", re.I)
+# The game reports a missing model or texture with a plain "ERROR:" line and keeps running.
+BAD = re.compile(
+    r"SCRIPT ERROR|SHADER ERROR|Parse Error|Compile Error"
+    r"|ERROR:.*(?:failed to load|failed loading|could not load|cannot open file|no loader found)", re.I)
 DONE = "CHECK-GAME loaded "
 
 LOADER = '''extends Node
@@ -86,6 +89,10 @@ def check(break_it=False):
         problems = []
         for name, args in steps:
             code, out = godot(project, home, *args, timeout=300)
+            # Other errors do not fail the check, but show them.
+            for line in out.splitlines():
+                if "ERROR:" in line and not BAD.search(line):
+                    print(f"{name}: {line}")
             found = [line.strip() for line in out.splitlines() if BAD.search(line) or line.startswith("CHECK-GAME broken")]
             if name.startswith("loading") and DONE not in out:
                 found.append("the loader did not finish")
@@ -100,7 +107,7 @@ def main():
         print("The game is broken:")
         print("\n".join(problems[:60]))
         sys.exit(1)
-    if "--self-test" in sys.argv[1:] and not check(break_it=True):
+    if "--self-test" in sys.argv[1:] and "check_game_broken" not in "\n".join(check(break_it=True)):
         raise SystemExit("Self-test failed: a broken script was not caught.")
     print("Game check passed.")
 

@@ -80,6 +80,16 @@ def s3(method, key, body=b"", content_type=None):
         raise
 
 
+def stamp_release_version(commit):
+    if not re.fullmatch(r"[a-f0-9]{8}", commit):
+        raise ValueError("invalid release version")
+    target = ROOT / "godot" / "scripts" / "release_version.gd"
+    target.write_text(
+        'extends RefCounted\n## Generated during export.\nconst ID := "' + commit.upper() + '"\n',
+        encoding="utf-8",
+    )
+
+
 def write_preset():
     preset = ROOT / "godot" / "export_presets.cfg"
     preset.write_text(
@@ -180,7 +190,7 @@ def render_download_page(text, filename=None, published_tree=None):
             '<span>Download for Windows'
             '<small class="download-version" style="display:block;font-size:.55em;'
             'font-weight:650;letter-spacing:.08em;margin-top:.35em">'
-            f'Build {version.group(1).upper()}</small></span>'
+            f'Version {version.group(1).upper()}</small></span>'
         )
         content, count = DOWNLOAD_LABEL.subn(label, button.group(4))
         if count != 1:
@@ -225,6 +235,8 @@ def main():
         return
 
     private_patterns()
+    commit = subprocess.check_output(["git", "rev-parse", "--short=8", "HEAD"], cwd=ROOT, text=True).strip()
+    stamp_release_version(commit)
     out = Path("/tmp/xenia-publish")
     out.mkdir(parents=True, exist_ok=True)
     write_preset()
@@ -234,7 +246,6 @@ def main():
     if not exe.exists():
         raise SystemExit("export did not write Xenia.exe")
     scan(exe)
-    commit = subprocess.check_output(["git", "rev-parse", "--short=8", "HEAD"], cwd=ROOT, text=True).strip()
     filename = f"Xenia-Windows-{commit}-{tree[:8]}.zip"
     zpath = out / filename
     with zipfile.ZipFile(zpath, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:

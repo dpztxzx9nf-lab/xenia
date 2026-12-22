@@ -363,6 +363,18 @@ func _build_ui() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 1)
 	root.add_child(title)
 
+	var version := Label.new()
+	version.name = "BuildVersion"
+	var release_id := preload("res://scripts/release_version.gd").ID
+	version.text = "VERSION " + release_id if not release_id.is_empty() else "DEVELOPMENT"
+	version.position = Vector2(70, 137)
+	version.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	version.add_theme_font_size_override("font_size", 17)
+	version.add_theme_color_override("font_color", Color("#fff4dc"))
+	version.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+	version.add_theme_constant_override("shadow_offset_y", 1)
+	root.add_child(version)
+
 	var stack := VBoxContainer.new()
 	stack.position = Vector2(64, 280)
 	stack.add_theme_constant_override("separation", 14)

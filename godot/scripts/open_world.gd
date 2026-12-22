@@ -124,10 +124,11 @@ func _become_keeper() -> void:
 	# Carry on with the zombies already on screen.
 	for id: int in _zombies.keys():
 		var shown: CharacterBody3D = _zombies[id]
+		# First, because a zombie's looks come from its name and only one can hold it.
+		_retire(shown)
 		var live := _make_zombie(id, shown.target_position, false, shown.kind, shown.crawling, shown.get_meta("pack"))
 		live.health = maxf(0.1, shown.health)
 		live.rotation.y = shown.target_yaw
-		_retire(shown)
 		_next_id = maxi(_next_id, id + 1)
 		_packs[live.get_meta("pack")]["left"] += 1
 		_packs[live.get_meta("pack")]["awake"] = true

@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from private_terms import contains_private_term, private_patterns
 
 ROOT = Path(__file__).resolve().parents[1]
 GODOT = os.environ.get("GODOT", "godot")
@@ -124,10 +125,10 @@ def scan(exe: Path):
         rb"(?i)(?:[a-z]:[/\\]+users[/\\]|/home/[a-z0-9_-]+/)",
         rb"(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.(?:com|net|org|io)\b",
         rb"(?i)(?:[\x00/])(?:\.env(?:\.[a-z0-9_-]+)?|\.dev\.vars|session\.cfg|account\.cfg)(?:\x00|/)",
-        rb"Knechtel",
-        rb"(?i)\bbrock\b",
     ]
     hits = []
+    if contains_private_term(pack, private_patterns()):
+        hits.append("private-term")
     for i, pat in enumerate(private):
         matches = re.findall(pat, pack)
         if i == 4:
@@ -184,6 +185,7 @@ def main():
             print("download already matches this game")
         return
 
+    private_patterns()
     out = Path("/tmp/xenia-publish")
     out.mkdir(parents=True, exist_ok=True)
     write_preset()

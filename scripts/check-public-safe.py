@@ -4,6 +4,9 @@ import os
 import re
 import subprocess
 import sys
+from private_terms import contains_private_term, private_patterns
+
+private = private_patterns()
 
 files = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
 patterns = [
@@ -28,7 +31,7 @@ def blocked_filename(path):
     if name in {".env.example", ".dev.vars.example"}:
         return False
     return (
-        name in {".env", ".dev.vars"}
+        name in {".env", ".dev.vars", ".xenia-private-terms.json"}
         or name.startswith((".env.", ".dev.vars."))
         or name in {"export_presets.cfg", "id_rsa", "id_ed25519"}
         or name.endswith((".pem", ".key", ".p12", ".pfx", ".sqlite", ".sqlite3", ".db"))
@@ -44,15 +47,20 @@ for raw in files:
     if not raw:
         continue
     path = os.fsdecode(raw)
+    if contains_private_term(raw, private):
+        bad.append("private term in tracked filename")
+        continue
     if blocked_filename(path):
         bad.append(finding(path, "local configuration, key or database filename"))
-        continue
-    if path == "scripts/check-public-safe.py":
         continue
     try:
         data = open(path, "rb").read()
     except OSError:
         bad.append(finding(path, "could not read tracked file"))
+        continue
+    if contains_private_term(data, private):
+        bad.append("private term in tracked content")
+    if path == "scripts/check-public-safe.py":
         continue
     if b"\0" in data[:8000]:
         continue

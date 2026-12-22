@@ -18,6 +18,7 @@ const COLLISION_MARGIN := 0.006
 const SEND_EVERY := 0.1
 const QUIET_LIMIT := 4.0
 const MAX_ACTIVE := 34
+const MAX_ID := 1000000000
 const ACTIVE_ALONE := 20
 const ACTIVE_EACH := 5  # More zombies for every extra survivor.
 const WAKE_RANGE := 125.0
@@ -358,7 +359,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "packs": packs, "dead": _deaths.slice(0, 20)})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20)})
 	_deaths = _deaths.slice(20)
 
 
@@ -479,6 +480,10 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		return
 	_follow(from, term)
 	_note_packs(data.get("packs"))
+	# A number is never used twice, so a late hit cannot land on a newer zombie.
+	var next: Variant = data.get("next")
+	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
+		_next_id = clampi(int(next), _next_id, MAX_ID)
 	for row: Variant in deaths:
 		if _numbers(row, 4) and _zombies.has(int(row[0])):
 			_show_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) == 1)

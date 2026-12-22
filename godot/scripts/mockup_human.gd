@@ -167,7 +167,7 @@ func set_weapon(kind: String) -> void:
 	if _rifle and _rifle.get_parent() != self:
 		_rifle.reparent(self, true)
 	_weapon = kind
-	_holding = kind == "ak" or kind == "m4" or kind == "scar" or kind == "tavor" or kind == "rattler" or kind == "uzi" or kind == "rpg" or kind == "glock" or kind == "mpx" or kind == "m18" or kind == "hti" or kind == "m99" or kind == "xm500" or kind == "svch" or kind == "ballista" or kind == "bolt" or kind == "lmg_tan" or kind == "lmg_black" or kind == "mossberg" or kind == "gauge12" or kind == "mac1014" or kind == "sawed_off" or kind == "chainsaw" or kind == "deagle" or kind == "cal50"
+	_holding = Weapons.DEFS.has(kind)
 	if _rifle:
 		_rifle.show_kind(kind if _holding else "")
 		_apply_weapon_scale()
@@ -179,16 +179,16 @@ func set_weapon(kind: String) -> void:
 # and some long guns were too big. Scale is uniform about the grip (the node origin), so
 # the silhouette stays the same and the grip/support metas scale with it.
 const WEAPON_SCALE := {
-	"glock": 0.50, "m18": 0.55, "deagle": 0.52,
+	"glock": 0.50, "m18": 0.55, "deagle": 0.52, "deagle_silver": 0.52,
 	"uzi": 0.85, "mpx": 0.82,
 	"scar": 0.94,
 	"rpg": 0.80,
 	"mossberg": 0.88, "gauge12": 0.89, "mac1014": 0.88, "sawed_off": 0.75,
-	"m99": 0.92, "cal50": 0.96,
+	"m99": 0.92, "cal50": 0.96, "bolt_tan": 0.90, "cal50_tan": 0.96,
 	"lmg_tan": 0.92, "lmg_black": 0.92,
 }
 var _hand_attach: BoneAttachment3D
-const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "m18": 0.047, "deagle": 0.052}
+const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "m18": 0.047, "deagle": 0.052, "deagle_silver": 0.052}
 
 func _apply_weapon_scale() -> void:
 	var f: float = WEAPON_SCALE.get(_weapon, 1.0)
@@ -396,6 +396,8 @@ const LONG_GUNS := {
 	"lmg_tan": [Vector2(-0.345, 0.090), Vector2(0.000, 0.000), Vector2(0.270, 0.050), 0.90],
 	"lmg_black": [Vector2(-0.370, 0.050), Vector2(0.005, 0.008), Vector2(0.250, 0.045), 0.90],
 	"cal50": [Vector2(-0.272, 0.060), Vector2(-0.005, 0.012), Vector2(0.235, 0.018), 0.66],
+	"bolt_tan": [Vector2(-0.274, 0.070), Vector2(-0.002, 0.018), Vector2(0.265, 0.054), 0.68],
+	"cal50_tan": [Vector2(-0.281, 0.060), Vector2(-0.003, 0.012), Vector2(0.245, 0.016), 0.66],
 	"mossberg": [Vector2(-0.415, -0.065), Vector2(-0.120, -0.018), Vector2(0.200, -0.036), 0.72],
 	"gauge12": [Vector2(-0.325, -0.050), Vector2(-0.030, 0.005), Vector2(0.360, 0.008), 0.90],
 	"mac1014": [Vector2(-0.335, 0.025), Vector2(-0.005, 0.020), Vector2(0.255, 0.042), 0.68],
@@ -529,7 +531,7 @@ func _on_gun(point: Vector2) -> Vector3:
 
 
 func is_pistol() -> bool:
-	return _weapon == "glock" or _weapon == "m18" or _weapon == "deagle"
+	return PISTOL_GRIP_R.has(_weapon)
 
 
 func _carry_pose(body: Node3D, up: Vector3, forward: Vector3, right: Vector3) -> Array:
@@ -1396,6 +1398,7 @@ const PISTOL_GRIP_R := {
 	"glock": Vector3(-0.029, 0.090, 0.010),
 	"m18": Vector3(-0.030, 0.092, 0.011),
 	"deagle": Vector3(-0.032, 0.094, 0.012),
+	"deagle_silver": Vector3(-0.032, 0.094, 0.012),
 }
 
 

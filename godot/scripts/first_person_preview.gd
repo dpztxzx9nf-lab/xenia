@@ -3,7 +3,7 @@ extends Node3D
 
 const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
-const PISTOLS := ["glock", "m18", "deagle"]
+const PISTOLS := ["glock", "m18", "deagle", "deagle_silver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
 const HANDS := "res://mockup_assets/view_hands/"

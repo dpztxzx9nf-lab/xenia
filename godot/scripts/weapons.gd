@@ -7,6 +7,7 @@ const ORDER: Array[String] = [
 	"", "ak", "m4", "scar", "tavor", "rattler", "uzi", "rpg", "glock", "mpx", "m18",
 	"hti", "m99", "xm500", "svch", "ballista", "bolt", "lmg_tan", "lmg_black",
 	"mossberg", "gauge12", "mac1014", "sawed_off", "chainsaw", "deagle", "cal50",
+	"deagle_silver", "bolt_tan", "cal50_tan",
 ]
 
 
@@ -104,6 +105,12 @@ const DEFS := {
 		"recover": 6.5, "kick": 0.16, "sound": "pistol_heavy", "pellets": 1, "spread": 0.014,
 		"casing": true, "flash": 0.13,
 	},
+	"deagle_silver": {
+		"label": "SILVER DEAGLE", "mode": "semi", "cycle": 0.32, "damage": 1.80, "range": 44.0,
+		"aim": 0.70, "mag": 7, "reserve": 28, "reload": 1.95, "recoil": 0.062,
+		"recover": 6.2, "kick": 0.18, "sound": "pistol_heavy", "pellets": 1, "spread": 0.012,
+		"casing": true, "flash": 0.14,
+	},
 	"svch": {
 		"label": "SVCH", "mode": "semi", "cycle": 0.22, "damage": 2.15, "range": 110.0,
 		"aim": 0.52, "mag": 10, "reserve": 40, "reload": 2.70, "recoil": 0.058,
@@ -144,6 +151,18 @@ const DEFS := {
 		"label": ".50 CAL", "mode": "semi", "cycle": 0.36, "damage": 4.60, "range": 185.0,
 		"aim": 0.44, "mag": 10, "reserve": 40, "reload": 3.20, "recoil": 0.110,
 		"recover": 4.0, "kick": 0.27, "sound": "boom", "pellets": 1, "spread": 0.003,
+		"casing": true, "flash": 0.16,
+	},
+	"bolt_tan": {
+		"label": "TAN SNIPER", "mode": "bolt", "cycle": 1.40, "damage": 3.90, "range": 165.0,
+		"aim": 0.46, "mag": 6, "reserve": 24, "reload": 3.20, "recoil": 0.090,
+		"recover": 4.5, "kick": 0.22, "sound": "boom", "pellets": 1, "spread": 0.003,
+		"casing": true, "flash": 0.16,
+	},
+	"cal50_tan": {
+		"label": "TAN .50 CAL", "mode": "semi", "cycle": 0.34, "damage": 4.30, "range": 180.0,
+		"aim": 0.44, "mag": 10, "reserve": 40, "reload": 3.00, "recoil": 0.098,
+		"recover": 4.2, "kick": 0.25, "sound": "boom", "pellets": 1, "spread": 0.003,
 		"casing": true, "flash": 0.16,
 	},
 	"mossberg": {

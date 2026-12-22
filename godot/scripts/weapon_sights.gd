@@ -39,6 +39,11 @@ const DEFS := {
 	"xm500": {"type": "scope", "rear": Vector2(-0.038, 0.191), "front": Vector2(0.327, 0.191), "eye": 0.090, "zoom": 6.0, "time": 0.40, "scope": "mil"},
 	"ballista": {"type": "scope", "rear": Vector2(-0.040, 0.181), "front": Vector2(0.342, 0.181), "eye": 0.090, "zoom": 5.0, "time": 0.34, "scope": "tree"},
 	"cal50": {"type": "scope", "rear": Vector2(-0.030, 0.163), "front": Vector2(0.257, 0.163), "eye": 0.090, "zoom": 5.0, "time": 0.40, "scope": "tree"},
+	"deagle_silver": {"type": "iron", "rear": Vector2(-0.019, 0.2615), "front": Vector2(0.403, 0.2635), "eye": 0.180, "zoom": 1.22, "time": 0.20},
+	"bolt_tan": {"type": "scope", "rear": Vector2(0.055, 0.1780), "front": Vector2(0.445, 0.1780), "eye": 0.090, "zoom": 7.0, "time": 0.39, "scope": "tree",
+		"optic": ["optic_long", Vector2(0.100, 0.1435)]},
+	"cal50_tan": {"type": "scope", "rear": Vector2(0.070, 0.1690), "front": Vector2(0.460, 0.1690), "eye": 0.090, "zoom": 6.0, "time": 0.41, "scope": "mil",
+		"optic": ["optic_long", Vector2(0.115, 0.1345)]},
 	"bolt": {"type": "scope", "rear": Vector2(0.030, 0.1120), "front": Vector2(0.330, 0.1120), "eye": 0.090, "zoom": 3.5, "time": 0.32, "scope": "duplex",
 		"optic": ["optic_hunt", Vector2(0.135, 0.0835)]},
 }

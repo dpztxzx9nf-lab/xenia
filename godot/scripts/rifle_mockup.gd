@@ -29,6 +29,7 @@ const POINTS := {
 	"mpx": [Vector3(0.431, 0.180, 0.0), Vector3(0.22, 0.10, 0.03), LONG_GRIP],
 	"m18": [Vector3(0.299, 0.179, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"deagle_silver": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	# The HTI's hands are posed by the sniper hold, so it carries only a muzzle.
 	"hti": [Vector3(0.284, 0.050, 0.0)],
 	"m99": [Vector3(0.993, 0.130, 0.0), Vector3(0.289, 0.074, 0.03), LONG_GRIP],
@@ -44,6 +45,8 @@ const POINTS := {
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
+	"bolt_tan": [Vector3(1.120, 0.112, 0.0), Vector3(0.400, 0.090, 0.03), LONG_GRIP],
+	"cal50_tan": [Vector3(0.938, 0.101, 0.0), Vector3(0.360, 0.050, 0.03), LONG_GRIP],
 }
 
 # Magazine base, and the direction the magazine slides into the grip.
@@ -51,6 +54,7 @@ const PISTOL_MAGS := {
 	"glock": [Vector3(-0.038, -0.083, 0.0), Vector3(0.281, 0.960, 0.0)],
 	"m18": [Vector3(-0.066, -0.151, 0.0), Vector3(0.236, 0.972, 0.0)],
 	"deagle": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
+	"deagle_silver": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
 }
 
 # Meshes that move, besides the body. Each file is <kind>_<part>.res.
@@ -60,6 +64,7 @@ const PARTS := {
 	"mpx": ["mag", "action", "handle"], "rpg": ["round"], "glock": ["mag", "action"], "m18": ["mag", "action"],
 	"deagle": ["mag", "action"], "hti": ["mag", "action"], "m99": ["round", "action"], "xm500": ["mag", "action"],
 	"svch": ["mag", "action"], "ballista": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
+	"deagle_silver": ["mag", "action"], "bolt_tan": ["mag", "action"], "cal50_tan": ["mag", "action"],
 	"lmg_tan": ["mag", "cover", "handle"], "lmg_black": ["mag", "action"], "mossberg": ["round", "pump", "action"],
 	"gauge12": ["round", "pump", "action"], "mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
 	"chainsaw": ["chain"],

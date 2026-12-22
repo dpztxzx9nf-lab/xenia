@@ -41,6 +41,9 @@ const DEFS := {
 	"glock": {"style": "pistol", "finish": "slide", "travel": 0.078, "charge": "slide"},
 	"m18": {"style": "pistol", "finish": "rack", "travel": 0.070, "rack": Vector3(-0.035, 0.185, 0.0), "charge": "slide"},
 	"deagle": {"style": "pistol", "finish": "rack", "travel": 0.095, "rack": Vector3(-0.005, 0.220, 0.0), "charge": "heavy"},
+	"deagle_silver": {"style": "pistol", "finish": "rack", "travel": 0.095, "rack": Vector3(-0.005, 0.220, 0.0), "charge": "heavy"},
+	"bolt_tan": {"style": "mag", "finish": "bolt", "travel": 0.115, "hold": Vector3(0.155, -0.010, 0.0), "out": Vector3(0.0, -0.17, 0.0), "axis": Vector2(0.114, 0.0), "bolt": Vector3(0.054, 0.070, 0.044), "metal": "heavy"},
+	"cal50_tan": {"style": "mag", "finish": "right", "travel": 0.072, "hold": Vector3(0.156, -0.036, 0.0), "out": Vector3(0.02, -0.19, 0.0), "bolt": Vector3(0.088, 0.104, 0.036), "metal": "heavy", "charge": "heavy"},
 }
 
 ## Where the empty case leaves, and its size in metres: radius, length, and whether it is a shotgun shell.
@@ -56,7 +59,8 @@ const PORTS := {
 	"cal50": [Vector3(0.132, 0.104, 0.024), 0.0102, 0.099, false], "lmg_tan": [Vector3(0.200, 0.120, 0.036), 0.0048, 0.045, false],
 	"lmg_black": [Vector3(0.182, 0.094, 0.030), 0.0060, 0.051, false], "mossberg": [Vector3(0.136, 0.053, 0.020), 0.0102, 0.058, true],
 	"gauge12": [Vector3(0.238, 0.094, 0.022), 0.0102, 0.058, true], "mac1014": [Vector3(0.230, 0.132, 0.022), 0.0102, 0.058, true],
-	"sawed_off": [Vector3(0.242, 0.052, 0.022), 0.0102, 0.058, true],
+	"sawed_off": [Vector3(0.242, 0.052, 0.022), 0.0102, 0.058, true], "deagle_silver": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
+	"bolt_tan": [Vector3(0.155, 0.114, 0.024), 0.0102, 0.083, false], "cal50_tan": [Vector3(0.165, 0.110, 0.026), 0.0102, 0.099, false],
 }
 
 ## Push straight back (metres), muzzle rise (radians), roll (radians), and seconds to settle.
@@ -69,7 +73,8 @@ const RECOIL := {
 	"bolt": [0.054, 0.070, 0.026, 0.33], "cal50": [0.080, 0.082, 0.022, 0.32], "lmg_tan": [0.016, 0.012, 0.014, 0.11],
 	"lmg_black": [0.021, 0.015, 0.018, 0.12], "mossberg": [0.066, 0.090, 0.026, 0.30], "gauge12": [0.068, 0.082, 0.024, 0.31],
 	"mac1014": [0.050, 0.068, 0.022, 0.23], "sawed_off": [0.072, 0.190, 0.060, 0.36], "rpg": [0.018, 0.045, 0.030, 0.50],
-	"chainsaw": [0.0, 0.0, 0.0, 0.1],
+	"chainsaw": [0.0, 0.0, 0.0, 0.1], "deagle_silver": [0.049, 0.255, 0.054, 0.30],
+	"bolt_tan": [0.078, 0.064, 0.018, 0.40], "cal50_tan": [0.074, 0.074, 0.020, 0.31],
 }
 
 const LIFT := -1.12

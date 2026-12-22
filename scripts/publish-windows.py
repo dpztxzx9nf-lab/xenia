@@ -155,22 +155,60 @@ def scan(exe: Path):
     print("scan passed")
 
 
-def point_pages(filename):
-    url = f"https://dl.thinkcore.io/xenia/godot/{filename}"
+DOWNLOAD_BASE = "https://dl.thinkcore.io/xenia/godot/"
+VERSIONED_ZIP = re.compile(r"Xenia-Windows-([a-f0-9]{8})-([a-f0-9]{8})\.zip")
+DOWNLOAD_BUTTON = re.compile(
+    r'(<a\b[^>]*\bhref=")(https://dl\.thinkcore\.io/xenia/godot/Xenia-Windows-[a-f0-9]{8}-[a-f0-9]{8}\.zip)("[^>]*>)(.*?)(</a>)',
+    re.DOTALL,
+)
+DOWNLOAD_LABEL = re.compile(
+    r'<span>Download for Windows(?:<small class="download-version"[^>]*>[^<]*</small>)?</span>'
+)
+
+
+def render_download_page(text, filename=None, published_tree=None):
+    """Keep the visible version and the actual download href inseparable."""
+    def update(button):
+        current = button.group(2).removeprefix(DOWNLOAD_BASE)
+        target = filename if filename is not None else current
+        version = VERSIONED_ZIP.fullmatch(target)
+        if version is None:
+            raise ValueError("download archive lacks a valid version")
+        if published_tree is not None and version.group(2) != published_tree[:8]:
+            raise ValueError("download archive does not match the published game tree")
+        label = (
+            '<span>Download for Windows'
+            '<small class="download-version" style="display:block;font-size:.55em;'
+            'font-weight:650;letter-spacing:.08em;margin-top:.35em">'
+            f'Build {version.group(1).upper()}</small></span>'
+        )
+        content, count = DOWNLOAD_LABEL.subn(label, button.group(4))
+        if count != 1:
+            raise ValueError("download button label missing or ambiguous")
+        return button.group(1) + DOWNLOAD_BASE + target + button.group(3) + content + button.group(5)
+
+    updated, count = DOWNLOAD_BUTTON.subn(update, text)
+    if count != 1:
+        raise ValueError("versioned download button missing or ambiguous")
+    return updated
+
+
+def point_pages(filename=None, published_tree=None):
+    updates = []
     for key in PAGE_KEYS:
         status, body = s3("GET", key)
         if status != 200:
             raise SystemExit(f"download page missing: {key}")
         text = body.decode()
-        updated, n = re.subn(
-            r"https://dl\.thinkcore\.io/xenia/godot/Xenia-Windows[^\"']+\.zip",
-            url,
-            text,
-        )
-        if n < 1:
-            raise SystemExit(f"download button missing on {key}")
-        s3("PUT", key, updated.encode(), "text/html; charset=utf-8")
+        updated = render_download_page(text, filename, published_tree)
+        if updated != text:
+            updates.append((key, updated.encode()))
+    # Validate every public alias before replacing either page.
+    for key, body in updates:
+        s3("PUT", key, body, "text/html; charset=utf-8")
         print("updated page", key)
+    if not updates:
+        print("download button version already current")
 
 
 def main():
@@ -183,6 +221,7 @@ def main():
             print("recorded current published game")
         else:
             print("download already matches this game")
+        point_pages(published_tree=tree)
         return
 
     private_patterns()
@@ -204,7 +243,7 @@ def main():
         if z.namelist() != ["Xenia.exe"] or z.testzip() is not None:
             raise SystemExit("zip check failed")
     s3("PUT", f"xenia/godot/{filename}", zpath.read_bytes(), "application/zip")
-    point_pages(filename)
+    point_pages(filename, published_tree=tree)
     s3("PUT", MARKER, (tree + "\n").encode(), "text/plain")
     digest = hashlib.sha256(zpath.read_bytes()).hexdigest()
     print("published", filename, digest)

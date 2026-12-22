@@ -1,0 +1,63 @@
+"""Offline tests for the public download button version."""
+import importlib.util
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location(
+    "publisher", Path(__file__).with_name("publish-windows.py")
+)
+publisher = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(publisher)
+OLD = "Xenia-Windows-aabbccdd-11223344.zip"
+NEW = "Xenia-Windows-eeff0011-55667788.zip"
+PAGE = (f'<a class="btn" href="{publisher.DOWNLOAD_BASE}{OLD}" download>'
+        '<svg></svg><span>Download for Windows</span></a><footer>unchanged</footer>')
+
+
+class DownloadVersionTests(unittest.TestCase):
+    def test_existing_download_preserved(self):
+        updated = publisher.render_download_page(PAGE, published_tree="11223344" + "0" * 32)
+        self.assertIn(OLD, updated)
+        self.assertIn("Build AABBCCDD", updated)
+        self.assertIn("<footer>unchanged</footer>", updated)
+        self.assertIn("<svg></svg>", updated)
+
+    def test_next_build_updates_link_and_label(self):
+        old = publisher.render_download_page(PAGE)
+        new = publisher.render_download_page(old, NEW, "55667788" + "0" * 32)
+        self.assertIn(NEW, new)
+        self.assertIn("Build EEFF0011", new)
+        self.assertNotIn(OLD, new)
+        self.assertNotIn("Build AABBCCDD", new)
+        self.assertEqual(new.count('class="download-version"'), 1)
+
+    def test_idempotent(self):
+        first = publisher.render_download_page(PAGE)
+        self.assertEqual(publisher.render_download_page(first), first)
+
+    def test_reject_mismatched_tree(self):
+        with self.assertRaises(ValueError):
+            publisher.render_download_page(PAGE, published_tree="99887766" + "0" * 32)
+
+    def test_reject_missing_or_duplicate_button(self):
+        for bad in ("<p>missing</p>", PAGE + PAGE, PAGE.replace("Download for Windows", "Other")):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                publisher.render_download_page(bad)
+
+    def test_page_aliases_validated_before_write(self):
+        with patch.object(publisher, "s3", side_effect=[(200, PAGE.encode()), (200, b"missing")]) as request:
+            with self.assertRaises(ValueError):
+                publisher.point_pages(published_tree="11223344" + "0" * 32)
+            self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_unchanged_pages_not_reuploaded(self):
+        page = publisher.render_download_page(PAGE).encode()
+        with patch.object(publisher, "s3", return_value=(200, page)) as request:
+            publisher.point_pages(published_tree="11223344" + "0" * 32)
+            self.assertEqual(request.call_count, len(publisher.PAGE_KEYS))
+            self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -353,27 +353,8 @@ func _process(_delta: float) -> void:
 		_action_hint.visible = not Boot.map_open
 
 
-func _spawn_zombies(p: CharacterBody3D) -> void:
-	var spots: Array[Vector3] = [
-		Vector3(0.04, 0.995, -0.08),
-		Vector3(-0.07, 0.994, -0.06),
-		Vector3(0.03, 0.993, 0.09),
-	]
-	for i in 96:
-		var y := 1.0 - (float(i) / 95.0) * 2.0
-		var r := sqrt(max(0.0, 1.0 - y * y))
-		var theta := PI * (3.0 - sqrt(5.0)) * float(i) + 0.6
-		var dir := Vector3(cos(theta) * r, y, sin(theta) * r)
-		if dir.y > 0.96:
-			continue
-		spots.append(dir)
-	for i in spots.size():
-		var z := CharacterBody3D.new()
-		z.name = "Zombie%d" % i
-		z.set_script(load("res://scripts/zombie.gd"))
-		z.position = spots[i].normalized() * (Boot.PLANET_RADIUS + 0.05)
-		add_child(z)
-		z.player = p
+func _spawn_zombies(_p: CharacterBody3D) -> void:
+	pass # Each mode brings its own zombies.
 
 
 func _build_world_chat() -> void:

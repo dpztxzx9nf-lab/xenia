@@ -608,10 +608,15 @@ func _build_customize(root: Control) -> void:
 	var details := VBoxContainer.new()
 	details.add_theme_constant_override("separation", 7)
 	outfit.add_child(details)
+	var people := GridContainer.new()
+	people.columns = 2
+	people.add_theme_constant_override("h_separation", 7)
+	people.add_theme_constant_override("v_separation", 7)
+	details.add_child(people)
 	for skin in ZombieProgress.SKINS:
-		var pick := _menu_button(skin["name"], Vector2(0, 40), 16, false, _equip_skin.bind(skin["id"]))
+		var pick := _menu_button(skin["name"], Vector2(0, 36), 14, false, _equip_skin.bind(skin["id"]))
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		details.add_child(pick)
+		people.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
 	details.add_child(_section_label("Unlock more in Zombie Rounds"))
 	details.add_child(_section_label("Best round %d  ·  %d kills" % [ZombieProgress.best_round, ZombieProgress.kills]))

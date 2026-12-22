@@ -10,6 +10,15 @@ const SKINS := [
 	{"id": "bone", "name": "BONE", "note": "Reach round 10", "round": 10, "kills": 0},
 	{"id": "blackout", "name": "BLACKOUT", "note": "1,000 zombie kills", "round": 0, "kills": 1000},
 	{"id": "pace", "name": "PACE", "note": "Athlete", "round": 0, "kills": 0},
+	{"id": "niko", "name": "NIKO", "note": "Half-zip and shorts", "round": 0, "kills": 0},
+	{"id": "june", "name": "JUNE", "note": "Teal sweatshirt", "round": 0, "kills": 0},
+	{"id": "imani", "name": "IMANI", "note": "Marigold knit", "round": 0, "kills": 0},
+	{"id": "rhea", "name": "RHEA", "note": "Red track jacket", "round": 0, "kills": 0},
+	{"id": "mina", "name": "MINA", "note": "Sage windbreaker", "round": 0, "kills": 0},
+	{"id": "tomas", "name": "TOMAS", "note": "Trail shell", "round": 0, "kills": 0},
+	{"id": "rowan", "name": "ROWAN", "note": "Quilted vest", "round": 0, "kills": 0},
+	{"id": "suna", "name": "SUNA", "note": "Charcoal vest", "round": 0, "kills": 0},
+	{"id": "felix", "name": "FELIX", "note": "Burgundy overshirt", "round": 0, "kills": 0},
 ]
 
 static var best_round := 0

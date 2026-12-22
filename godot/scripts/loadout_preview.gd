@@ -176,62 +176,10 @@ func _select_weapon(index: int) -> void:
 	_model = model
 	_rig.add_child(model)
 	model.show_kind(_catalog[index])
-	_light_preview_materials(model, _catalog[index], {})
 	var bounds := _mesh_bounds(model, Transform3D.IDENTITY)
 	model.position = -bounds.get_center()
 	_radius = maxf(bounds.size.length() * 0.5, 0.045)
 	_reset_view()
-
-
-# The gameplay mockups intentionally use flat shading in the world. Copy their
-# matte materials so the studio lights reveal depth without changing gameplay.
-func _light_preview_materials(node: Node3D, kind: String, copies: Dictionary) -> void:
-	if node is MeshInstance3D and node.mesh != null:
-		var mesh_node := node as MeshInstance3D
-		if mesh_node.material_override != null:
-			mesh_node.material_override = _studio_material(mesh_node.material_override, kind, copies)
-		else:
-			for surface in mesh_node.mesh.get_surface_count():
-				var material := mesh_node.get_active_material(surface)
-				if material != null:
-					mesh_node.set_surface_override_material(surface, _studio_material(material, kind, copies))
-	for child in node.get_children():
-		if child is Node3D and child.visible:
-			_light_preview_materials(child, kind, copies)
-
-
-func _studio_material(source: Material, kind: String, copies: Dictionary) -> Material:
-	if copies.has(source):
-		return copies[source]
-	var lit: BaseMaterial3D
-	if kind == "hti" and source is ShaderMaterial:
-		# The inspection model is static, so it doesn't need the reload mask.
-		lit = Boot.matte(source.get_shader_parameter("tint"))
-		lit.cull_mode = BaseMaterial3D.CULL_DISABLED
-	elif source is BaseMaterial3D:
-		lit = source.duplicate() as BaseMaterial3D
-		lit.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	else:
-		return source
-	lit.albedo_color = _inspection_color(kind, lit.albedo_color)
-	copies[source] = lit
-	return lit
-
-
-func _inspection_color(kind: String, original: Color) -> Color:
-	# Keep each reference family's material separation without making
-	# dark metal blue or turning painted surfaces into shiny highlights.
-	if kind == "ak" and original.is_equal_approx(WeaponModel.AK_WOOD):
-		return Color("A45C33")
-	if kind == "m18" and original.is_equal_approx(WeaponModel.M18_TAN):
-		return Color("AB8A5B")
-	if kind == "scar" and original.is_equal_approx(WeaponModel.SCAR_TAN):
-		return Color("BE904F")
-	if kind == "mac1014" and original.is_equal_approx(WeaponModel.MAC1014_SILVER):
-		return Color("AAAFAA")
-	if kind == "chainsaw" and original.is_equal_approx(WeaponModel.CHAINSAW_WHITE):
-		return Color("D1D0C6")
-	return original
 
 
 func _mesh_bounds(node: Node3D, pose: Transform3D) -> AABB:

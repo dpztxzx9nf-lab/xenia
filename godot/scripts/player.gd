@@ -54,9 +54,7 @@ var hurt_react := 0.0
 var dying := false
 var _die_left := 0.0
 var weapon := ""
-var _flash: MeshInstance3D
-var _flash_core: MeshInstance3D
-var _flash_lobes: Array[MeshInstance3D] = []
+var _flash: Node3D
 var _tracers: Array[Node3D] = []
 var _shot_left := 0.0
 var _audio: Node
@@ -87,6 +85,9 @@ var _landing_air := 0.0
 var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 
 # Online play: the pose this player sends to a friend.
+## Counts up with every shot, so the first-person view can tell when one happens.
+var shots_fired := 0
+var _casing_wait := -1.0
 signal net_shot(from: Vector3, ends: Array)
 signal net_swing
 var net_speed := 0.0
@@ -337,18 +338,16 @@ func _mag() -> int:
 func _tick_combat(delta: float) -> void:
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
+	_tick_casing(delta)
+	if humanoid and humanoid.has_method("set_empty"):
+		humanoid.set_empty(_mag() <= 0)
 	hit_marker = maxf(hit_marker - delta, 0.0)
 	if _reloading:
 		var previous_left := _reload_left
 		_reload_left -= delta
-		if weapon == "glock" and _audio:
+		if _audio and weapon != "":
 			var duration := reload_time()
-			var before := 1.0 - previous_left / duration
-			var after := 1.0 - _reload_left / duration
-			if before < Weapons.GLOCK_MAG_OUT and after >= Weapons.GLOCK_MAG_OUT:
-				_audio.play_glock_reload_cue(false)
-			if before < Weapons.GLOCK_MAG_SEATED and after >= Weapons.GLOCK_MAG_SEATED:
-				_audio.play_glock_reload_cue(true)
+			_audio.follow_reload(weapon, 1.0 - previous_left / duration, 1.0 - _reload_left / duration, _mag() <= 0)
 		if _reload_left <= 0.0:
 			_finish_reload()
 	if chat_controls_locked:
@@ -397,7 +396,7 @@ func _tick_combat(delta: float) -> void:
 func _tick_saw(delta: float, gun: Dictionary) -> void:
 	var held := Input.is_action_pressed("attack") and not _reloading and health > 0.0
 	if not held:
-		_stop_saw()
+		_stop_saw(not _reloading and health > 0.0 and float(_ammo[weapon]["mag"]) > 0.0)
 		_dry_held = false
 		return
 	if float(_ammo[weapon]["mag"]) <= 0.0:
@@ -408,15 +407,14 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 			_dry_held = true
 		return
 	if _audio:
-		_audio.set_saw(true)
+		_audio.set_saw("cut" if _saw_cut else "rev")
 	var bag: Dictionary = _ammo[weapon]
 	bag["mag"] = maxf(float(bag["mag"]) - 18.0 * delta, 0.0)
 	_ammo[weapon] = bag
 	_saw_cut = _cut_combat_targets(gun)
-	if _audio:
-		_audio.set_saw_cutting(_saw_cut)
 	if humanoid and humanoid.has_method("kick"):
 		humanoid.kick(0.035)
+		humanoid.set_saw_running(true)
 	if camera_rig and camera_rig.has_method("add_shake"):
 		camera_rig.add_shake(0.004, randf_range(-0.006, 0.006), 12.0)
 
@@ -448,10 +446,12 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 	return cut
 
 
-func _stop_saw() -> void:
+func _stop_saw(ticking_over: bool = false) -> void:
 	_saw_cut = false
+	if humanoid and humanoid.has_method("set_saw_running"):
+		humanoid.set_saw_running(false)
 	if _audio and _audio.has_method("set_saw"):
-		_audio.set_saw(false)
+		_audio.set_saw("idle" if ticking_over else "")
 
 
 func _input(event: InputEvent) -> void:
@@ -528,11 +528,6 @@ func _start_reload() -> void:
 	_reloading = true
 	_reload_left = reload_time()
 	_stop_saw()
-	if _audio and weapon != "glock":
-		var sound := String(gun["sound"])
-		if String(gun["mode"]) == "pump" or int(gun.get("pellets", 1)) > 1:
-			sound = "shotgun"
-		_audio.play_reload(sound)
 
 
 func _finish_reload() -> void:
@@ -557,7 +552,7 @@ func _shoot(gun: Dictionary) -> void:
 		bag["mag"] = int(bag["mag"]) - 1
 		_ammo[weapon] = bag
 	if _audio:
-		_audio.play_shot(String(gun["sound"]))
+		_audio.play_shot(weapon)
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12
@@ -567,11 +562,14 @@ func _shoot(gun: Dictionary) -> void:
 	else:
 		_fire_hitscan(gun, 0.0)
 	_apply_kick(gun)
+	shots_fired += 1
+	if humanoid and humanoid.has_method("fire"):
+		humanoid.fire()
 	if bool(gun.get("casing", false)):
-		_eject_casing()
-	if mode == "bolt" or mode == "pump":
-		if _audio:
-			_audio.play_cycle(mode)
+		_casing_wait = WeaponHandling.eject_delay(weapon)
+		if _casing_wait == 0.0:
+			_casing_wait = -1.0
+			_eject_casing()
 
 
 func _aim() -> Dictionary:
@@ -592,13 +590,17 @@ func _muzzle() -> Vector3:
 	return muzzle
 
 
+func _sight_steadiness() -> float:
+	return camera_rig.sight_steadiness() if camera_rig and camera_rig.has_method("sight_steadiness") else 0.0
+
+
 func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var aim := _aim()
 	if aim.is_empty():
 		return
 	var from: Vector3 = aim["from"]
 	var dir: Vector3 = aim["dir"]
-	var spread := float(gun["spread"]) + extra_spread
+	var spread := float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) + extra_spread
 	if spread > 0.0:
 		dir = _spread_dir(dir, spread)
 	var reach := float(gun["range"])
@@ -777,28 +779,45 @@ func _apply_kick(gun: Dictionary) -> void:
 		camera_rig.add_recoil(view_kick, yaw_kick, recovery)
 
 
+func _tick_casing(delta: float) -> void:
+	# A bolt, a pump, or the M99's breech throws the case only when it opens.
+	if _casing_wait > 0.0:
+		_casing_wait -= delta
+		if _casing_wait <= 0.0:
+			_casing_wait = -1.0
+			_eject_casing()
+	if weapon == "m99" and _reloading:
+		var phase := 1.0 - _reload_left / reload_time()
+		if phase >= 0.16 and phase - delta / reload_time() < 0.16:
+			_eject_casing()
+
+
 func _eject_casing() -> void:
 	if _casing_count >= MAX_CASINGS:
 		return
 	var host := get_parent()
 	if host == null:
 		return
+	if not WeaponHandling.PORTS.has(weapon) or humanoid == null:
+		return
 	var shell := MeshInstance3D.new()
 	shell.set_script(load("res://scripts/casing.gd"))
-	var brass := CylinderMesh.new()
-	brass.top_radius = 0.012
-	brass.bottom_radius = 0.012
-	brass.height = 0.038
-	shell.mesh = brass
-	shell.material_override = Boot.matte(Color("D7A24E"))
 	host.add_child(shell)
+	var port: Array = WeaponHandling.PORTS[weapon]
+	shell.shape(float(port[1]), float(port[2]), bool(port[3]))
+	var ahead: Vector3 = (port[0] as Vector3) + Vector3.RIGHT
+	var at: Vector3 = humanoid.gun_point(port[0])
+	var front: Vector3 = humanoid.gun_point(ahead)
+	if camera_rig and camera_rig.has_method("view_gun_point"):
+		at = camera_rig.view_gun_point(port[0], at)
+		front = camera_rig.view_gun_point(ahead, front)
 	var up := Boot.surface_up(global_position)
-	var right := cam_forward.cross(up)
-	if right.length() < 0.001:
-		right = global_transform.basis.x
-	right = right.normalized()
-	shell.global_position = _muzzle() - cam_forward * 0.18 + right * 0.06
-	shell.vel = right * randf_range(1.6, 2.4) + up * randf_range(1.4, 2.2) - cam_forward * 0.3
+	var barrel := (front - at).normalized()
+	var right := barrel.cross(up)
+	right = right.normalized() if right.length() > 0.001 else global_transform.basis.x
+	shell.global_basis = Basis(right, barrel, right.cross(barrel))
+	shell.global_position = at
+	shell.vel = right * randf_range(1.6, 2.6) + up * randf_range(1.2, 2.0) - barrel * randf_range(0.1, 0.6) + velocity
 	_casing_count += 1
 	shell.tree_exited.connect(_on_casing_gone)
 
@@ -809,21 +828,19 @@ func _on_casing_gone() -> void:
 
 func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 	net_shot.emit(from, ends)
-	var practice_m4 := practice_range and weapon == "m4"
-	_shot_left = 0.065 if practice_m4 else 0.28
-	_ensure_flash()
-	var flash_scale := clampf(flash_size / 0.055, 0.85, 1.7)
-	if practice_m4:
-		flash_scale *= 0.48
-	_flash.scale = Vector3.ONE * flash_scale
-	_flash.global_position = from
-	var show_flash := flash_size > 0.0 and not bool(Settings.get_value("reduced_flashes"))
-	_flash.visible = show_flash
-	if _flash_core:
-		_flash_core.scale = Vector3.ONE * flash_scale * 0.62
-		_flash_core.global_position = from
-		_flash_core.visible = show_flash
-	_place_flash_lobes(from, flash_scale, show_flash)
+	_shot_left = 0.065
+	# The rest of the world is shown the body's muzzle. In first person the flash belongs on the gun in view.
+	if camera_rig and camera_rig.has_method("view_gun_point"):
+		from = camera_rig.view_gun_point(humanoid.muzzle_local(), from)
+	if _flash == null:
+		_flash = Node3D.new()
+		_flash.set_script(load("res://scripts/muzzle_flash.gd"))
+		add_child(_flash)
+	if flash_size > 0.0 and not ends.is_empty():
+		_flash.burst(from, (ends[0] as Vector3) - from, WeaponHandling.flash_size(weapon))
+	if String(Weapons.spec(weapon).get("mode", "")) == "rocket":
+		# The rocket itself is what flies.
+		ends = []
 	_ensure_tracers(ends.size())
 	var pellet := ends.size() > 1
 	for i in _tracers.size():
@@ -843,8 +860,8 @@ func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 		var core := tracer.get_child(1) as MeshInstance3D
 		var glow_mesh := glow.mesh as CylinderMesh
 		var core_mesh := core.mesh as CylinderMesh
-		var glow_r := 0.015 if practice_m4 else (0.022 if pellet else 0.034)
-		var core_r := 0.007 if practice_m4 else (0.010 if pellet else 0.015)
+		var glow_r := 0.005 if pellet else 0.008
+		var core_r := 0.0025 if pellet else 0.004
 		glow_mesh.top_radius = glow_r * 0.45
 		glow_mesh.bottom_radius = glow_r
 		glow_mesh.height = length
@@ -867,59 +884,6 @@ func _shot_basis(dir: Vector3) -> Basis:
 	side = side.normalized()
 	var other := side.cross(up).normalized()
 	return Basis(side, up, other)
-
-
-func _place_flash_lobes(from: Vector3, flash_scale: float, show: bool) -> void:
-	_ensure_flash()
-	var cam := get_viewport().get_camera_3d()
-	var right := Vector3.RIGHT
-	var lift := Vector3.UP
-	if cam:
-		right = cam.global_transform.basis.x
-		lift = cam.global_transform.basis.y
-	var reach := 0.045 * flash_scale
-	for i in _flash_lobes.size():
-		var lobe := _flash_lobes[i]
-		var ang := float(i) * TAU / float(_flash_lobes.size())
-		var offset := (right * cos(ang) + lift * sin(ang)) * reach
-		lobe.global_position = from + offset
-		lobe.scale = Vector3.ONE * flash_scale * (0.55 if i % 2 == 0 else 0.38)
-		lobe.visible = show
-
-
-func _ensure_flash() -> void:
-	if _flash == null:
-		_flash = MeshInstance3D.new()
-		var ball := SphereMesh.new()
-		ball.radius = 0.085
-		ball.height = 0.17
-		_flash.mesh = ball
-		_flash.material_override = Boot.unshaded(Color("F56B1A"))
-		if practice_range:
-			_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_flash)
-	if _flash_core == null:
-		_flash_core = MeshInstance3D.new()
-		var core := SphereMesh.new()
-		core.radius = 0.042
-		core.height = 0.084
-		_flash_core.mesh = core
-		_flash_core.material_override = Boot.unshaded(Color("FFF4D6"))
-		if practice_range:
-			_flash_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_flash_core)
-	while _flash_lobes.size() < 6:
-		var lobe := MeshInstance3D.new()
-		var puff := SphereMesh.new()
-		puff.radius = 0.028
-		puff.height = 0.056
-		lobe.mesh = puff
-		var warm := _flash_lobes.size() % 2 == 0
-		lobe.material_override = Boot.unshaded(Color("F7B317") if warm else Color("F56B1A"))
-		if practice_range:
-			lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(lobe)
-		_flash_lobes.append(lobe)
 
 
 func _ensure_tracers(count: int) -> void:
@@ -958,12 +922,6 @@ func _process(delta: float) -> void:
 		return
 	_shot_left = maxf(_shot_left - delta, 0.0)
 	if _shot_left <= 0.0:
-		if _flash:
-			_flash.visible = false
-		if _flash_core:
-			_flash_core.visible = false
-		for lobe in _flash_lobes:
-			lobe.visible = false
 		for tracer in _tracers:
 			tracer.visible = false
 
@@ -1225,6 +1183,9 @@ func _set_weapon(kind: String) -> void:
 	_ensure_ammo(kind)
 	if humanoid and humanoid.has_method("set_weapon"):
 		humanoid.set_weapon(kind)
+	_casing_wait = -1.0
+	if _audio and _audio.has_method("ready_weapon"):
+		_audio.ready_weapon(kind)
 
 
 func has_weapon(kind: String) -> bool:

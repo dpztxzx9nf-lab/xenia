@@ -24,6 +24,7 @@ const SECTIONS := [
 	[
 		["header", "FRAMING"],
 		["toggle", "start_first_person", "Starting perspective", "Choose the default view. Switch anytime with the binding in Controls.", "Third person", "First person"],
+		["toggle", "aim_down_sights", "Aiming from third person", "Look down the weapon's own sights, or stay over the shoulder.", "Over the shoulder", "Down the sights"],
 		["range", "fov_first", "First-person field of view", "Higher values show more in first person.", 60.0, 108.0, 1.0, "degrees"],
 		["range", "fov_third", "Third-person field of view", "Higher values show more around your character.", 60.0, 108.0, 1.0, "degrees"],
 		["toggle", "shoulder_left", "Starting shoulder", "Choose the default shoulder. Swap during play with the binding in Controls.", "Right", "Left"],

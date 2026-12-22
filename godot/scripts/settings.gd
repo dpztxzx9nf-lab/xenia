@@ -40,7 +40,7 @@ const DISPLAY_KEYS := ["window_mode", "resolution"]
 var defaults: Dictionary = {
 	"look_sens": 1.0, "aim_sens": 0.75, "invert_y": false,
 	"toggle_aim": false, "toggle_crouch": false, "toggle_sprint": false, "binds": {},
-	"start_first_person": false, "fov_first": 80.0, "fov_third": 80.0, "shoulder_left": false, "shake": 1.0, "bob": 1.0,
+	"start_first_person": false, "aim_down_sights": true, "fov_first": 80.0, "fov_third": 80.0, "shoulder_left": false, "shake": 1.0, "bob": 1.0,
 	"window_mode": "Default", "resolution": "Default", "fps_cap": 0, "vsync": true, "brightness": 1.0,
 	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "night_mix": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,

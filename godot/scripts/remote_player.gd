@@ -10,12 +10,12 @@ var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
 var _look_applied := false
-var _flash: MeshInstance3D
-var _flash_left := 0.0
+var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
+var _audio: Node
 var got_state := false
 
 
@@ -24,6 +24,11 @@ func _ready() -> void:
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
 	humanoid.setup(false)
+	_audio = Node3D.new()
+	_audio.set_script(load("res://scripts/gun_audio.gd"))
+	_audio.spatial = true
+	_audio.position = Vector3(0.0, 1.35, 0.0)
+	add_child(_audio)
 	label = Label3D.new()
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -34,14 +39,8 @@ func _ready() -> void:
 	label.no_depth_test = false
 	label.position = Vector3(0.0, 2.15, 0.0)
 	add_child(label)
-	_flash = MeshInstance3D.new()
-	var ball := SphereMesh.new()
-	ball.radius = 0.085
-	ball.height = 0.17
-	_flash.mesh = ball
-	_flash.material_override = Boot.unshaded(Color("F56B1A"))
-	_flash.top_level = true
-	_flash.visible = false
+	_flash = Node3D.new()
+	_flash.set_script(load("res://scripts/muzzle_flash.gd"))
 	add_child(_flash)
 
 
@@ -88,8 +87,6 @@ static func _v(a) -> Vector3:
 
 
 func _process(delta: float) -> void:
-	_flash_left = maxf(_flash_left - delta, 0.0)
-	_flash.visible = _flash_left > 0.0 and not Settings.get_value("reduced_flashes")
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
 		for t in _tracers:
@@ -120,12 +117,18 @@ func _process(delta: float) -> void:
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
 		_weapon = kind
+		_reload_phase = -1.0
 		humanoid.set_weapon(kind)
+		_audio.ready_weapon(kind)
 	var speed := float(b.get("s", 0.0))
 	var tac := bool(b.get("tac", false))
 	var raising := bool(b.get("raise", false))
 	humanoid.set_sprint_style(tac, raising)
-	humanoid.set_weapon_pose(float(b.get("rl", -1.0)), lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
+	var reload := float(b.get("rl", -1.0))
+	if kind != "" and reload >= 0.0:
+		_audio.follow_reload(kind, _reload_phase if _reload_phase <= reload else -1.0, reload, false)
+	_reload_phase = reload
+	humanoid.set_weapon_pose(reload, lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
@@ -163,14 +166,25 @@ func _render_shot(data: Dictionary) -> void:
 		if humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
 		return
-	_flash.global_position = from
-	_flash.visible = not Settings.get_value("reduced_flashes")
-	_flash_left = 0.08
+	if humanoid and humanoid.has_method("fire"):
+		humanoid.fire()
+	if _weapon != "" and _weapon != "chainsaw":
+		_audio.play_shot(_weapon)
+	if not ends.is_empty():
+		_flash.burst(from, _v(ends[0]) - from, WeaponHandling.flash_size(_weapon))
+	if _weapon == "rpg":
+		if not ends.is_empty() and get_parent():
+			var rocket := Node3D.new()
+			rocket.set_script(load("res://scripts/rocket.gd"))
+			get_parent().add_child(rocket)
+			var dir := (_v(ends[0]) - from).normalized()
+			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
+		ends = []
 	while _tracers.size() < ends.size():
 		var tracer := MeshInstance3D.new()
 		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.015
-		mesh.bottom_radius = 0.034
+		mesh.top_radius = 0.004
+		mesh.bottom_radius = 0.008
 		mesh.height = 1.0
 		tracer.mesh = mesh
 		tracer.material_override = Boot.unshaded(Color("F7B317"))

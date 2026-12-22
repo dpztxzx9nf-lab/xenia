@@ -2,6 +2,8 @@ extends Node3D
 ## Camera-only display of the already equipped game asset. Owns no input or gameplay state.
 
 const WeaponModel = preload("res://scripts/rifle_mockup.gd")
+const Crew = preload("res://scripts/crew_skin.gd")
+const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
 const PISTOLS := ["glock", "m18", "deagle", "deagle_silver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
@@ -32,6 +34,7 @@ var _steady := 0.0  # the same, eased
 var _arms: Array[MeshInstance3D] = []
 var _cuffs: Array[MeshInstance3D] = []
 var _cuff_mat: StandardMaterial3D
+var _skin_mat: StandardMaterial3D
 var _run := 0.0
 var _scope: CanvasLayer
 var _scope_glass: ColorRect
@@ -46,13 +49,13 @@ var _pieces: Array[MeshInstance3D] = []
 func _ready() -> void:
 	add_child(_model)
 	_model.hide()
-	var skin := Boot.matte(Boot.SKIN.darkened(0.16))
+	_skin_mat = Boot.matte(Boot.SKIN.darkened(0.16))
 	_cuff_mat = Boot.matte(Boot.player_shirt)
 	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "forearm_r", "forearm_l"]:
 		_hand_meshes[title] = load(HANDS + title + ".res")
 	for i in 2:
-		_arms.append(_new_piece(_hand_meshes[["forearm_r", "forearm_l"][i]], skin))
-		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]], skin))
+		_arms.append(_new_piece(_hand_meshes[["forearm_r", "forearm_l"][i]], _skin_mat))
+		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]], _skin_mat))
 		var cuff := CylinderMesh.new()
 		cuff.top_radius = 0.056
 		cuff.bottom_radius = 0.078
@@ -60,6 +63,22 @@ func _ready() -> void:
 		cuff.radial_segments = 18
 		cuff.rings = 1
 		_cuffs.append(_new_piece(cuff, _cuff_mat))
+
+
+
+func _match_outfit() -> void:
+	var skin := Boot.SKIN
+	var sleeve := Boot.player_shirt
+	if Boot.player_skin == "pace":
+		# Short sleeves, so the forearm stays bare.
+		skin = Pace.SKIN
+		sleeve = skin
+	elif Boot.player_skin == "drift":
+		var person := Crew.member(Boot.player_tint)
+		skin = person["skin"]
+		sleeve = person["sleeve"]
+	_skin_mat.albedo_color = skin.darkened(0.16)
+	_cuff_mat.albedo_color = sleeve.darkened(0.16 if sleeve == skin else 0.22)
 
 
 func _new_piece(mesh: Mesh, material: Material) -> MeshInstance3D:
@@ -292,8 +311,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 			mesh.material_override = own
 			_pieces.append(mesh)
 	_model.visible = not _kind.is_empty() and not bool(player.get("dying"))
-	# Pace wears short sleeves, so the forearm stays bare.
-	_cuff_mat.albedo_color = Boot.SKIN.darkened(0.20) if Boot.player_skin == "pace" else Boot.player_shirt.darkened(0.22)
+	_match_outfit()
 	for i in 2:
 		_arms[i].visible = _model.visible
 		_hands[i].visible = _model.visible

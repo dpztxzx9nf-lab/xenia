@@ -601,7 +601,7 @@ func _build_customize(root: Control) -> void:
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		details.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
-	details.add_child(_section_label("Unlock jackets in Zombie Rounds"))
+	details.add_child(_section_label("Unlock more in Zombie Rounds"))
 	details.add_child(_section_label("Best round %d  ·  %d kills" % [ZombieProgress.best_round, ZombieProgress.kills]))
 
 	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)

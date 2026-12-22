@@ -15,14 +15,10 @@ var _goal := Vector3.ZERO
 var _started := false
 
 
-func setup(tail: Mesh, albedo: Texture2D, normal: Texture2D, skeleton: Skeleton3D) -> void:
+func setup(tail: Mesh, material: ShaderMaterial, skeleton: Skeleton3D) -> void:
 	name = "Ponytail"
 	mesh = tail
 	_skeleton = skeleton
-	var material := ShaderMaterial.new()
-	material.shader = SHADER
-	material.set_shader_parameter("albedo_map", albedo)
-	material.set_shader_parameter("normal_map", normal)
 	material_override = material
 	# After the humanoid has posed its bones for this frame.
 	process_priority = 90

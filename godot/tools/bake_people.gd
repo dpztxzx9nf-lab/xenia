@@ -1,28 +1,42 @@
 extends SceneTree
-## Turn the exported Pace geometry into game meshes bound to the shipped rig.
-## godot --headless --path godot -s res://tools/bake_pace.gd -- <geometry json>
+## Turn exported geometry for the playable people into game meshes bound to the
+## shipped rigs. godot --headless --path godot -s res://tools/bake_people.gd -- <json files>
 
-const BODY := "res://mockup_assets/quaternius_superhero_female.gltf"
+const FEMALE := "res://mockup_assets/quaternius_superhero_female.gltf"
+const MALE := "res://mockup_assets/quaternius_superhero_male.glb"
 const DESTINATION := "res://mockup_assets/range_character/"
 
 
 func _initialize() -> void:
-	var args := OS.get_cmdline_user_args()
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(args[-1])) if not args.is_empty() else null
-	if not data is Dictionary:
-		push_error("Pass the exported geometry JSON")
-		quit(1)
-		return
-	var rig := (load(BODY) as PackedScene).instantiate()
-	var skeleton := rig.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var skin := (rig.find_child("Superhero_Female", true, false) as MeshInstance3D).skin
-	var binds := {}
-	for i in skin.get_bind_count():
-		var bone := String(skin.get_bind_name(i))
-		binds[bone if not bone.is_empty() else skeleton.get_bone_name(skin.get_bind_bone(i))] = i
-	var ok := _save("pace.res", data["athlete"], binds) and _save("pace_ponytail.res", data["ponytail"], {})
-	rig.free()
+	var ok := not OS.get_cmdline_user_args().is_empty()
+	for path in OS.get_cmdline_user_args():
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not data is Dictionary:
+			push_error("No geometry in " + path)
+			ok = false
+			continue
+		var title := path.get_file().get_basename()
+		var binds := _binds(MALE if data.get("male", false) else FEMALE)
+		# Pace is exported in two parts so the ponytail can swing.
+		if data.has("athlete"):
+			ok = _save("pace.res", data["athlete"], binds) and _save("pace_ponytail.res", data["ponytail"], {}) and ok
+		else:
+			ok = _save(title + ".res", data, binds) and ok
 	quit(0 if ok else 1)
+
+
+func _binds(path: String) -> Dictionary:
+	var rig := (load(path) as PackedScene).instantiate()
+	var skeleton := rig.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var binds := {}
+	for mesh: MeshInstance3D in rig.find_children("*", "MeshInstance3D", true, false):
+		if not String(mesh.name).to_lower().begins_with("superhero_"):
+			continue
+		for i in mesh.skin.get_bind_count():
+			var bone := String(mesh.skin.get_bind_name(i))
+			binds[bone if not bone.is_empty() else skeleton.get_bone_name(mesh.skin.get_bind_bone(i))] = i
+	rig.free()
+	return binds
 
 
 func _save(file: String, part: Dictionary, binds: Dictionary) -> bool:

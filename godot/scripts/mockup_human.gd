@@ -111,7 +111,9 @@ func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
 
 
 func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tint: String = "") -> void:
-	female = use_female or skin_id in ["drift", "pace"]
+	female = use_female or skin_id == "pace"
+	if skin_id == "drift":
+		female = preload("res://scripts/crew_skin.gd").member(tint)["female"]
 	process_priority = 80
 	var body := _load_gltf(FEMALE_PATH if female else MALE_PATH)
 	var anim_root := _load_gltf(UAL_PATH)
@@ -135,7 +137,7 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 		mesh.visible = false
 	_dress(body)
 	if skin_id == "drift":
-		_has_skin_mesh = preload("res://scripts/drift_skin.gd").apply(body, _dst, tint)
+		_has_skin_mesh = preload("res://scripts/crew_skin.gd").apply(body, tint)
 	elif skin_id == "pace":
 		_has_skin_mesh = preload("res://scripts/pace_skin.gd").apply(body, _dst)
 	if range_look and not _has_skin_mesh:

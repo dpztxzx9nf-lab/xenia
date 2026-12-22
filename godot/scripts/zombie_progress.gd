@@ -1,14 +1,14 @@
 extends RefCounted
 
-## Best round, total kills, unlocked jackets and the chosen skin, kept on this PC.
+## Best round, total kills, unlocked people and the chosen skin, kept on this PC.
 
 const PATH := "user://zombie_progress.cfg"
 const SKINS := [
 	{"id": "", "name": "DRIFT", "note": "Navy bomber", "round": 0, "kills": 0},
-	{"id": "field", "name": "DRIFT  /  FIELD", "note": "Reach round 5", "round": 5, "kills": 0},
-	{"id": "ember", "name": "DRIFT  /  EMBER", "note": "250 zombie kills", "round": 0, "kills": 250},
-	{"id": "bone", "name": "DRIFT  /  BONE", "note": "Reach round 10", "round": 10, "kills": 0},
-	{"id": "blackout", "name": "DRIFT  /  BLACKOUT", "note": "1,000 zombie kills", "round": 0, "kills": 1000},
+	{"id": "field", "name": "FIELD", "note": "Reach round 5", "round": 5, "kills": 0},
+	{"id": "ember", "name": "EMBER", "note": "250 zombie kills", "round": 0, "kills": 250},
+	{"id": "bone", "name": "BONE", "note": "Reach round 10", "round": 10, "kills": 0},
+	{"id": "blackout", "name": "BLACKOUT", "note": "1,000 zombie kills", "round": 0, "kills": 1000},
 	{"id": "pace", "name": "PACE", "note": "Athlete", "round": 0, "kills": 0},
 ]
 
@@ -41,7 +41,7 @@ static func save() -> void:
 		push_warning("Could not save zombie progress")
 
 
-## The gallery id being worn. Every id except "pace" is a Drift jacket color.
+## The gallery id being worn. Every id except "pace" is one of the crew in crew_skin.gd.
 static func equipped() -> String:
 	return "pace" if Boot.player_skin == "pace" else Boot.player_tint
 

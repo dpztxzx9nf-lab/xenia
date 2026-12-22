@@ -258,6 +258,12 @@ func _show_scope(on: bool) -> void:
 	_scope.show()
 
 
+func _notification(what: int) -> void:
+	# The scope is its own layer, so it does not hide along with this view.
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree():
+		_show_scope(false)
+
+
 func _exit_tree() -> void:
 	_show_scope(false)
 

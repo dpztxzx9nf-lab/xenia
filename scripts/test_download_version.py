@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
@@ -16,10 +17,22 @@ PAGE = (f'<a class="btn" href="{publisher.DOWNLOAD_BASE}{OLD}" download>'
 
 
 class DownloadVersionTests(unittest.TestCase):
+    def test_release_stamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "godot" / "scripts" / "release_version.gd"
+            target.parent.mkdir(parents=True)
+            with patch.object(publisher, "ROOT", root):
+                publisher.stamp_release_version("aabbccdd")
+                self.assertIn('const ID := "AABBCCDD"', target.read_text())
+                with self.assertRaises(ValueError):
+                    publisher.stamp_release_version("invalid")
+                self.assertIn('const ID := "AABBCCDD"', target.read_text())
+
     def test_existing_download_preserved(self):
         updated = publisher.render_download_page(PAGE, published_tree="11223344" + "0" * 32)
         self.assertIn(OLD, updated)
-        self.assertIn("Build AABBCCDD", updated)
+        self.assertIn("Version AABBCCDD", updated)
         self.assertIn("<footer>unchanged</footer>", updated)
         self.assertIn("<svg></svg>", updated)
 
@@ -27,9 +40,9 @@ class DownloadVersionTests(unittest.TestCase):
         old = publisher.render_download_page(PAGE)
         new = publisher.render_download_page(old, NEW, "55667788" + "0" * 32)
         self.assertIn(NEW, new)
-        self.assertIn("Build EEFF0011", new)
+        self.assertIn("Version EEFF0011", new)
         self.assertNotIn(OLD, new)
-        self.assertNotIn("Build AABBCCDD", new)
+        self.assertNotIn("Version AABBCCDD", new)
         self.assertEqual(new.count('class="download-version"'), 1)
 
     def test_idempotent(self):

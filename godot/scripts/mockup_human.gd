@@ -808,6 +808,7 @@ func set_weapon_pose(reload_phase: float, pitch: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_flash(delta)
 	_blend = minf(_blend + delta / _blend_time, 1.0)
 	var sprint_carry := _holding and _sprinting and _hit_left <= 0.0 and not _raise_gun and _reload_phase < 0.0
 	_carry_want = 1.0 if (sprint_carry and not _tactical) else 0.0
@@ -848,6 +849,9 @@ func _process(delta: float) -> void:
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
 	_plant_stopping_foot(delta)
+
+
+func _tick_flash(delta: float) -> void:
 	if _flash_left <= 0.0:
 		return
 	_flash_left = maxf(_flash_left - delta, 0.0)

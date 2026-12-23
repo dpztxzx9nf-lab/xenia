@@ -931,28 +931,33 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 
 func _on_dedicated_event(data: Dictionary) -> void:
 	var op := String(data.get("op", ""))
+	# A snapshot can overtake these. What it said about this player's health is newer.
+	var tick := int(data.get("tick", 0))
+	var stale := tick > 0 and tick < _last_tick
 	if op in ["hurt", "supply", "revived", "respawn"] or (op == "downed" and int(data.get("id", 0)) == Net.local_id):
-		_last_tick = maxi(_last_tick, int(data.get("tick", 0)))
+		_last_tick = maxi(_last_tick, tick)
 	match op:
 		"welcome":
 			if player and data.has("spawn"):
 				player.global_position = WorldNet.vec3(data.get("spawn"))
 				player.spawn_point = player.global_position
 		"hurt":
-			if player:
+			if player and not stale:
 				var left := float(data.get("health", player.health))
 				if left > 0.0:
 					_follow_health(left, false)
 		"supply":
 			if player:
-				player.health = float(data.get("health", player.health))
+				if not stale:
+					player.health = float(data.get("health", player.health))
 				player.resupply_match_ammo()
 		"downed":
-			if int(data.get("id", 0)) == Net.local_id and player:
+			if int(data.get("id", 0)) == Net.local_id and player and not stale:
 				player.go_down()
 		"revived":
 			if int(data.get("id", 0)) == Net.local_id and player:
-				player.revive(float(data.get("health", REVIVE_HEALTH)))
+				if not stale:
+					player.revive(float(data.get("health", REVIVE_HEALTH)))
 				_run_view.announce("BACK ON YOUR FEET", "%s revived you" % _survivor_name(int(data.get("by", 0))), SupplyView.HOME, "revive")
 		"respawn":
 			if player:

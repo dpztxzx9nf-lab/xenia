@@ -84,6 +84,16 @@ func _alone() -> void:
 	ok("home and rewarded", p._run.phase == Run.Phase.REST and p._runs_done == before + 1 and p.player.health == 100.0 and p.player._ammo["m4"]["mag"] > 1, view._small.text)
 	await ticks(60)
 	ok("rewarded once", p._runs_done == before + 1)
+	# News from the dedicated server can arrive in the wrong order.
+	p._last_tick = 0
+	p._on_dedicated_snapshot({"tick": 100, "you": {"hp": 0, "dn": true}})
+	p._on_dedicated_event({"op": "hurt", "health": 12.0, "tick": 97})
+	ok("late damage does not undo going down", p.player.dying)
+	p._on_dedicated_event({"op": "revived", "id": Net.local_id, "health": 50.0, "by": 9, "tick": 130})
+	p._on_dedicated_snapshot({"tick": 129, "you": {"hp": 0, "dn": true}})
+	ok("a late snapshot does not undo a revive", not p.player.dying and p.player.health == 50.0)
+	p._on_dedicated_event({"op": "downed", "id": Net.local_id, "tick": 120})
+	ok("nor does late news of going down", not p.player.dying)
 	p.queue_free()
 
 

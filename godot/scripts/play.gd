@@ -253,7 +253,13 @@ func _online_tick(delta: float) -> void:
 		_net_acc = 0.0
 		var st: Dictionary = player.net_state()
 		st["t"] = "state"
+		_add_to_state(st)
 		Net.send(st)
+
+
+## For a mode that has something more to tell the others.
+func _add_to_state(_st: Dictionary) -> void:
+	pass
 
 
 func _process(_delta: float) -> void:

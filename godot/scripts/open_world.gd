@@ -9,6 +9,8 @@ extends "res://scripts/play.gd"
 
 const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const SupplyRun := preload("res://scripts/supply_run.gd")
+const SupplyView := preload("res://scripts/supply_run_view.gd")
 
 const PROTOCOL := 1
 const Kit := preload("res://scripts/map_kit.gd")
@@ -28,11 +30,14 @@ const CLEAR_TIME := 60.0
 const CLEAR_RANGE := 55.0
 const MAX_HIT := 40.0
 const MAX_BITE := 60.0
-const REVIVE_TIME := 2.5
+const REVIVE_TIME := WorldNet.REVIVE_TIME
 const REVIVE_RANGE := 2.2
 const REVIVE_HEALTH := 50.0
-const HELP_RANGE := 120.0
-const BLEED_TIME := 25.0
+const HELP_RANGE := WorldNet.HELP_RANGE
+const BLEED_TIME := WorldNet.DOWNED_RESPAWN
+const GIVE_UP_AFTER := 1.5
+const SET_DOWN_TIME := 0.7
+const PROGRESS := "user://world_progress.cfg"
 const REFILL_RANGE := 3.4
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
@@ -63,6 +68,15 @@ var _prompt: Label
 var _hold_back: ColorRect
 var _hold_fill: ColorRect
 var _footing: StaticBody3D
+var _run: SupplyRun  # Only in the game that runs the world.
+var _run_clock := 0.0
+var _run_view: SupplyView
+var _runs_done := 0
+var _reviving := 0  # Who this player is helping up.
+var _set_down_left := 0.0
+var _carried_for := 0.0
+var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, when]
+var _last_tick := 0
 
 
 func _ready() -> void:
@@ -78,6 +92,16 @@ func _ready() -> void:
 	player.camera_rig.yaw = -PI * 0.5
 	player.look_yaw = player.camera_rig.yaw
 	_build_prompt()
+	player._audio.ready_world()
+	_run_view = SupplyView.new()
+	_run_view.zone = zone
+	_run_view.player = player
+	_run_view.body_of = func(id: int) -> Node3D: return remotes.get(id)
+	_run_view.name_of = _survivor_name
+	add_child(_run_view)
+	var saved := ConfigFile.new()
+	if saved.load(PROGRESS) == OK:
+		_runs_done = maxi(0, int(saved.get_value("runs", "done", 0)))
 	if Net.is_online():
 		Net.peer_joined.connect(_update_net_label)
 	if Net.using_dedicated:
@@ -144,6 +168,8 @@ func _become_keeper() -> void:
 	_quiet = 0.0
 	_pending_hits.clear()
 	_deaths.clear()
+	_run = SupplyRun.new()
+	_run.adopt(_run_view.state)
 	for pack in _packs:
 		pack["left"] = 0
 	# Carry on with the zombies already on screen.
@@ -199,6 +225,7 @@ func _process(delta: float) -> void:
 	_tick_own_life(delta)
 	_tick_interact(delta)
 	_name_survivors()
+	_mark_fallen()
 	_ease_far_poses()
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 
@@ -241,6 +268,7 @@ func _keep(delta: float) -> void:
 	if _send_clock <= 0.0 and not Net.peers.is_empty():
 		_send_clock = SEND_EVERY
 		_send_snapshot()
+	_tick_run(delta)
 
 
 func _tick_packs(step: float) -> void:
@@ -385,7 +413,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20)})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack()})
 	_deaths = _deaths.slice(20)
 
 
@@ -440,7 +468,8 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 
 
 func _count_kill() -> void:
-	player.kills += 1
+	if not Net.using_dedicated:
+		player.kills += 1  # That server keeps the count itself.
 	player.confirm_kill.call_deferred()
 
 
@@ -489,6 +518,10 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_revive":
 			if player.dying and remotes.has(from) and not remotes[from].is_down() and remotes[from].global_position.distance_to(player.global_position) < REVIVE_RANGE + 1.5:
 				player.revive(REVIVE_HEALTH)
+				_run_view.announce("BACK ON YOUR FEET", "%s revived you" % _survivor_name(from), SupplyView.HOME, "revive")
+		"ow_run":
+			if is_keeper and remotes.has(from) and remotes[from].got_state:
+				_handle_run(from, String(data.get("do", "")), zone.to_local(remotes[from].global_position), not remotes[from].is_down())
 		"hello", "look":
 			var look: Variant = data.get("look")
 			if typeof(look) == TYPE_DICTIONARY:
@@ -509,6 +542,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		return
 	_follow(from, term)
 	_note_packs(data.get("packs"))
+	_show_run(data.get("run"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
@@ -580,7 +614,17 @@ func _survivor_name(id: int) -> String:
 func _name_survivors() -> void:
 	for id: int in remotes:
 		var down: bool = remotes[id].is_down()
+		_note_down(id, down)
 		remotes[id].set_tag(("REVIVE  " if down else "") + _survivor_name(id), Color("FF5A4A") if down else Color("FFF4D6"))
+
+
+func _mark_fallen() -> void:
+	var near := {}
+	if not player.dying:
+		for id: int in remotes:
+			if remotes[id].is_down() and remotes[id].global_position.distance_to(player.global_position) < HELP_RANGE:
+				near[id] = remotes[id]
+	_run_view.mark_fallen(near)
 
 
 func _on_peer_left() -> void:
@@ -594,6 +638,9 @@ func _on_peer_left() -> void:
 	for id: int in _names.keys():
 		if not Net.peers.has(id):
 			_names.erase(id)
+	for id: int in _was_down.keys():
+		if not Net.peers.has(id):
+			_was_down.erase(id)
 
 
 func _update_net_label() -> void:
@@ -655,14 +702,18 @@ func _tick_own_life(delta: float) -> void:
 		_bleed_left = BLEED_TIME
 		_died_label.text = "You died"
 		return
-	# With nobody close enough to help, go straight back to camp.
-	if not _help_near():
-		_bleed_left = minf(_bleed_left, 2.0)
-	_bleed_left -= delta
-	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
+	var give_up := _bleed_left < BLEED_TIME - GIVE_UP_AFTER and Input.is_action_just_pressed("interact")
 	if Net.using_dedicated:
-		return
-	if _bleed_left <= 0.0 or (_bleed_left < BLEED_TIME - 1.5 and Input.is_action_just_pressed("interact")):
+		# The server decides, and keeps correcting the count.
+		if give_up:
+			Net.send({"op": "giveup"})
+	elif not _help_near():
+		# With nobody close enough to help, go straight back to camp.
+		_bleed_left = minf(_bleed_left, 2.0)
+	if _helper() == 0:
+		_bleed_left -= delta
+	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
+	if not Net.using_dedicated and (_bleed_left <= 0.0 or give_up):
 		player.respawn()
 
 
@@ -671,15 +722,25 @@ func _tick_interact(delta: float) -> void:
 	_refill_wait = maxf(0.0, _refill_wait - delta)
 	var text := ""
 	var hold := -1.0
+	var helping := 0
 	var key := _key_name()
+	var pressed := Input.is_action_just_pressed("interact")
+	if not Input.is_action_pressed("interact"):
+		_set_down_left = 0.0
+	if not _carrying():
+		_carried_for = 0.0
 	if player.dying:
-		if _bleed_left > 2.0:
+		var helper := _helper()
+		if helper != 0:
+			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
+		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
 		if friend >= 0 and _revive_wait <= 0.0:
 			text = "HOLD %s TO REVIVE %s" % [key, _survivor_name(friend).to_upper()]
 			if Input.is_action_pressed("interact"):
+				helping = friend
 				_revive_left -= delta
 				hold = 1.0 - _revive_left / REVIVE_TIME
 				if _revive_left <= 0.0:
@@ -688,32 +749,170 @@ func _tick_interact(delta: float) -> void:
 						Net.send({"op": "revive", "id": friend})
 					else:
 						Net.send_to(friend, {"t": "ow_revive"})
+		elif _crate_near():
+			text = "%s  PICK UP THE CRATE" % key
+			if pressed:
+				_ask_run("take")
 		elif zone.to_local(player.global_position).distance_to(Zone.SUPPLIES) < REFILL_RANGE:
 			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
-			if Input.is_action_just_pressed("interact") and _refill_wait <= 0.0:
+			if pressed and _refill_wait <= 0.0:
 				_refill_wait = 1.5
 				player.resupply_match_ammo()
-				player.health = player.max_health
 				player._audio.play_cue("buy")
 				if Net.using_dedicated:
 					Net.send({"op": "supply"})
-	if hold < 0.0:
+				else:
+					player.health = player.max_health
+		elif _carrying():
+			_carried_for += delta
+			# Said once, not all the way home.
+			if _carried_for < 5.0 or _set_down_left > 0.0:
+				text = "HOLD %s TO SET THE CRATE DOWN" % key
+			if pressed:
+				_set_down_left = SET_DOWN_TIME
+			if _set_down_left > 0.0:
+				_set_down_left -= delta
+				hold = 1.0 - _set_down_left / SET_DOWN_TIME
+				if _set_down_left <= 0.0:
+					hold = -1.0
+					_ask_run("drop")
+	if helping == 0 or _revive_wait > 0.0:
 		_revive_left = REVIVE_TIME
+	if helping != _reviving:
+		# The server times it too. Once the bar is full it finishes on its own.
+		if Net.using_dedicated and (helping != 0 or _revive_wait <= 0.0):
+			Net.send({"op": "reviving", "id": helping})
+		_reviving = helping
 	_prompt.text = text
 	_hold_back.visible = hold >= 0.0
 	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
 
 
+func _add_to_state(st: Dictionary) -> void:
+	if _reviving != 0:
+		st["rv"] = _reviving
+
+
+# Supply runs
+
+func _tick_run(delta: float) -> void:
+	var people := {Net.local_id: [zone.to_local(player.global_position), not player.dying]}
+	for id: int in remotes:
+		if remotes[id].got_state:
+			people[id] = [zone.to_local(remotes[id].global_position), not remotes[id].is_down()]
+	var home := _run.tick(delta, people)
+	_run_clock -= delta
+	if home or _run_clock <= 0.0:
+		_run_clock = 0.1
+		_show_run(_run.pack())
+		if home:
+			_send_clock = 0.0
+
+
+func _show_run(row: Variant) -> void:
+	if not _run_view.follow(SupplyRun.unpack(row)):
+		return
+	# This player helped, wherever they are now.
+	player.resupply_match_ammo()
+	if not player.dying and not Net.using_dedicated:
+		player.health = player.max_health
+	_runs_done += 1
+	var file := ConfigFile.new()
+	file.set_value("runs", "done", _runs_done)
+	if file.save(PROGRESS) != OK:
+		push_warning("Could not save open world progress")
+	_run_view.add_note("Ammo and health refilled    %d %s completed" % [_runs_done, "RUN" if _runs_done == 1 else "RUNS"])
+
+
+func _ask_run(what: String) -> void:
+	if Net.using_dedicated:
+		Net.send({"op": "ow_run", "do": what})
+	elif is_keeper:
+		_handle_run(Net.local_id, what, zone.to_local(player.global_position), not player.dying)
+	else:
+		Net.send_to(_keeper, {"t": "ow_run", "do": what})
+
+
+func _handle_run(id: int, what: String, spot: Vector3, standing: bool) -> void:
+	# Others are a little ahead of where they are drawn here.
+	var done := standing and (_run.take(id, spot, SupplyRun.TAKE_RANGE + (0.0 if id == Net.local_id else 1.5)) if what == "take" else _run.drop(id))
+	if done:
+		_run_clock = 0.0
+		_send_clock = 0.0
+
+
+func _crate_near() -> bool:
+	var state := _run_view.state
+	if state.is_empty() or state["phase"] != SupplyRun.Phase.FIND:
+		return false
+	var gap: Vector3 = zone.to_local(player.global_position) - state["at"]
+	return Vector2(gap.x, gap.z).length() < SupplyRun.TAKE_RANGE and absf(gap.y) < 3.0
+
+
+func _carrying() -> bool:
+	var state := _run_view.state
+	return not state.is_empty() and state["phase"] == SupplyRun.Phase.CARRY and state["carrier"] == Net.local_id
+
+
+# Helping each other up
+
+## Who is reviving this player right now, or 0.
+func _helper() -> int:
+	for id: int in remotes:
+		if not remotes[id].is_down() and remotes[id].helping() == Net.local_id and Net.local_id != 0:
+			return id
+	return 0
+
+
+## Tell everyone when a survivor goes down or is helped back up.
+func _note_down(id: int, down: bool) -> void:
+	if down:
+		if not _was_down.has(id):
+			_was_down[id] = [0, 0]
+			_run_view.announce_down(_survivor_name(id))
+		if _reviving == id:
+			_was_down[id] = [Net.local_id, Time.get_ticks_msec()]
+		for other: int in remotes:
+			if other != id and remotes[other].helping() == id:
+				_was_down[id] = [other, Time.get_ticks_msec()]
+	elif _was_down.has(id):
+		var by: int = _was_down[id][0]
+		# Nobody helped if they gave up and went back to camp instead.
+		var helped: bool = by != 0 and Time.get_ticks_msec() - _was_down[id][1] < 1500
+		_was_down.erase(id)
+		if helped:
+			if by == Net.local_id:
+				_run_view.announce("%s IS BACK UP" % _survivor_name(id).to_upper(), "You revived them", SupplyView.HOME, "revive")
+			else:
+				_run_view.announce("%s IS BACK UP" % _survivor_name(id).to_upper(), "Revived by %s" % _survivor_name(by), SupplyView.HOME, "revive")
+
+
+# The dedicated server
+
+## Health belongs to the server. Losing some looks the same however the news arrives.
+func _follow_health(amount: float, down: bool) -> void:
+	if down:
+		player.go_down()
+	elif player.dying:
+		player.revive(maxf(amount, 1.0))
+	elif amount > 0.0 and amount < player.health - 0.5:
+		player.take_damage(player.health - amount)
+	else:
+		player.health = amount
+
+
 func _on_dedicated_snapshot(data: Dictionary) -> void:
+	# These can arrive late or out of order, and must not undo what came after them.
+	var tick := int(data.get("tick", 0))
+	if tick <= _last_tick:
+		return
+	_last_tick = tick
 	var you = data.get("you", {})
 	if typeof(you) == TYPE_DICTIONARY and player:
-		player.health = float(you.get("hp", player.health))
+		_follow_health(float(you.get("hp", player.health)), bool(you.get("dn", false)))
 		player.kills = int(you.get("kills", player.kills))
-		var downed := bool(you.get("dn", false))
-		if downed and not player.dying:
-			player.take_damage(player.health)
-		elif not downed and player.dying:
-			player.revive(maxf(player.health, 1.0))
+		if player.dying and you.has("left"):
+			_bleed_left = float(you["left"])
 	var rows = data.get("players", [])
 	if typeof(rows) == TYPE_ARRAY:
 		for row in rows:
@@ -722,6 +921,8 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 			var id := int(row.get("id", 0))
 			if id == Net.local_id:
 				continue
+			if not _names.has(id):
+				_names[id] = _clean_name(String(row.get("name", "")))
 			_remote_for(id).push_state(row)
 	var ow = data.get("ow", {})
 	if typeof(ow) == TYPE_DICTIONARY:
@@ -730,6 +931,8 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 
 func _on_dedicated_event(data: Dictionary) -> void:
 	var op := String(data.get("op", ""))
+	if op in ["hurt", "supply", "revived", "respawn"] or (op == "downed" and int(data.get("id", 0)) == Net.local_id):
+		_last_tick = maxi(_last_tick, int(data.get("tick", 0)))
 	match op:
 		"welcome":
 			if player and data.has("spawn"):
@@ -737,22 +940,25 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.spawn_point = player.global_position
 		"hurt":
 			if player:
-				player.health = float(data.get("health", player.health))
-				player.hurt_flash = 0.25
+				var left := float(data.get("health", player.health))
+				if left > 0.0:
+					_follow_health(left, false)
 		"supply":
 			if player:
 				player.health = float(data.get("health", player.health))
 				player.resupply_match_ammo()
 		"downed":
-			if int(data.get("id", 0)) == Net.local_id and player and not player.dying:
-				player.take_damage(player.health)
+			if int(data.get("id", 0)) == Net.local_id and player:
+				player.go_down()
 		"revived":
 			if int(data.get("id", 0)) == Net.local_id and player:
-				player.revive(float(data.get("health", 50.0)))
+				player.revive(float(data.get("health", REVIVE_HEALTH)))
+				_run_view.announce("BACK ON YOUR FEET", "%s revived you" % _survivor_name(int(data.get("by", 0))), SupplyView.HOME, "revive")
 		"respawn":
 			if player:
-				player.revive(float(data.get("health", 100.0)))
-				player.global_position = WorldNet.vec3(data.get("p"))
+				player.spawn_point = WorldNet.vec3(data.get("p"))
+				player.respawn()
+				player.health = float(data.get("health", 100.0))
 		"correct":
 			if player:
 				player.global_position = WorldNet.vec3(data.get("p"))

@@ -86,6 +86,16 @@ func _ensure_effects_headroom() -> void:
 	AudioServer.add_bus_effect(bus, limiter)
 
 
+## Sounds only the open world uses.
+func ready_world() -> void:
+	_clips["run_start"] = _chime([392.0, 523.0, 659.0], 0.15)
+	_clips["pickup"] = _chime([523.0, 784.0], 0.08)
+	_clips["put_down"] = _thud(0.12, 150.0, 0.55, 30.0)
+	_clips["ally_down"] = _chime([330.0, 247.0], 0.17)
+	_clips["revive"] = _chime([440.0, 554.0, 659.0], 0.1)
+	_clips["extract"] = _chime([523.0, 659.0, 784.0, 1047.0], 0.13)
+
+
 func _new_voice() -> Node:
 	var voice: Node = AudioStreamPlayer3D.new() if spatial else AudioStreamPlayer.new()
 	if spatial:

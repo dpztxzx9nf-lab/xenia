@@ -51,6 +51,11 @@ func is_down() -> bool:
 	return not _buf.is_empty() and _buf[-1].get("dn", false) == true
 
 
+## The survivor this one is helping up, or 0.
+func helping() -> int:
+	return 0 if _buf.is_empty() else int(_buf[-1].get("rv", 0))
+
+
 func set_tag(text: String, tint: Color) -> void:
 	label.text = text
 	label.modulate = tint

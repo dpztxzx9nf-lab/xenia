@@ -76,7 +76,12 @@ func _ready() -> void:
 	_build_prompt()
 	if Net.is_online():
 		Net.peer_joined.connect(_update_net_label)
-	if Net.peers.is_empty():
+	if Net.using_dedicated:
+		Net.snapshot.connect(_on_dedicated_snapshot)
+		Net.world_event.connect(_on_dedicated_event)
+		Net.set_look_provider(_look)
+		_keeper = 1
+	elif Net.peers.is_empty():
 		_become_keeper()
 
 
@@ -84,6 +89,10 @@ func _exit_tree() -> void:
 	super._exit_tree()
 	if Net.peer_joined.is_connected(_update_net_label):
 		Net.peer_joined.disconnect(_update_net_label)
+	if Net.snapshot.is_connected(_on_dedicated_snapshot):
+		Net.snapshot.disconnect(_on_dedicated_snapshot)
+	if Net.world_event.is_connected(_on_dedicated_event):
+		Net.world_event.disconnect(_on_dedicated_event)
 
 
 func _make_world() -> void:
@@ -162,7 +171,9 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if player == null or zone == null:
 		return
-	if is_keeper:
+	if Net.using_dedicated:
+		_send_hits(delta)
+	elif is_keeper:
 		_keep(delta)
 	else:
 		_quiet += delta
@@ -368,7 +379,7 @@ func _send_snapshot() -> void:
 func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if player.dying or not is_instance_valid(node) or not _zombies.has(node.arena_id):
 		return false
-	if is_keeper:
+	if is_keeper and not Net.using_dedicated:
 		return _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
 	var key := [node.arena_id, zone_hit]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
@@ -386,7 +397,10 @@ func _send_hits(delta: float) -> void:
 	for key: Array in _pending_hits:
 		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]])
 	_pending_hits.clear()
-	Net.send_to(_keeper, {"t": "ow_hits", "h": rows.slice(0, 40)})
+	if Net.using_dedicated:
+		Net.send({"op": "ow_hits", "t": "ow_hits", "h": rows.slice(0, 40)})
+	else:
+		Net.send_to(_keeper, {"t": "ow_hits", "h": rows.slice(0, 40)})
 
 
 func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
@@ -631,6 +645,8 @@ func _tick_own_life(delta: float) -> void:
 		_bleed_left = minf(_bleed_left, 2.0)
 	_bleed_left -= delta
 	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
+	if Net.using_dedicated:
+		return
 	if _bleed_left <= 0.0 or (_bleed_left < BLEED_TIME - 1.5 and Input.is_action_just_pressed("interact")):
 		player.respawn()
 
@@ -653,7 +669,10 @@ func _tick_interact(delta: float) -> void:
 				hold = 1.0 - _revive_left / REVIVE_TIME
 				if _revive_left <= 0.0:
 					_revive_wait = 1.0
-					Net.send_to(friend, {"t": "ow_revive"})
+					if Net.using_dedicated:
+						Net.send({"op": "revive", "id": friend})
+					else:
+						Net.send_to(friend, {"t": "ow_revive"})
 		elif zone.to_local(player.global_position).distance_to(Zone.SUPPLIES) < REFILL_RANGE:
 			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
 			if Input.is_action_just_pressed("interact") and _refill_wait <= 0.0:
@@ -661,11 +680,70 @@ func _tick_interact(delta: float) -> void:
 				player.resupply_match_ammo()
 				player.health = player.max_health
 				player._audio.play_cue("buy")
+				if Net.using_dedicated:
+					Net.send({"op": "supply"})
 	if hold < 0.0:
 		_revive_left = REVIVE_TIME
 	_prompt.text = text
 	_hold_back.visible = hold >= 0.0
 	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
+
+
+func _on_dedicated_snapshot(data: Dictionary) -> void:
+	var you = data.get("you", {})
+	if typeof(you) == TYPE_DICTIONARY and player:
+		player.health = float(you.get("hp", player.health))
+		player.kills = int(you.get("kills", player.kills))
+		var downed := bool(you.get("dn", false))
+		if downed and not player.dying:
+			player.take_damage(player.health)
+		elif not downed and player.dying:
+			player.revive(maxf(player.health, 1.0))
+	var rows = data.get("players", [])
+	if typeof(rows) == TYPE_ARRAY:
+		for row in rows:
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			var id := int(row.get("id", 0))
+			if id == Net.local_id:
+				continue
+			_remote_for(id).push_state(row)
+	var ow = data.get("ow", {})
+	if typeof(ow) == TYPE_DICTIONARY:
+		_accept_state(1, ow)
+
+
+func _on_dedicated_event(data: Dictionary) -> void:
+	var op := String(data.get("op", ""))
+	match op:
+		"welcome":
+			if player and data.has("spawn"):
+				player.global_position = WorldNet.vec3(data.get("spawn"))
+				player.spawn_point = player.global_position
+		"hurt":
+			if player:
+				player.health = float(data.get("health", player.health))
+				player.hurt_flash = 0.25
+		"supply":
+			if player:
+				player.health = float(data.get("health", player.health))
+				player.resupply_match_ammo()
+		"downed":
+			if int(data.get("id", 0)) == Net.local_id and player and not player.dying:
+				player.take_damage(player.health)
+		"revived":
+			if int(data.get("id", 0)) == Net.local_id and player:
+				player.revive(float(data.get("health", 50.0)))
+		"respawn":
+			if player:
+				player.revive(float(data.get("health", 100.0)))
+				player.global_position = WorldNet.vec3(data.get("p"))
+		"correct":
+			if player:
+				player.global_position = WorldNet.vec3(data.get("p"))
+		"kill":
+			if player:
+				player.kills = int(data.get("kills", player.kills))
 
 
 func _downed_near() -> int:

@@ -7,13 +7,15 @@ const RINGS := 96
 const STONE := Color("77706A")
 
 var ground_body: StaticBody3D
+var dedicated := false
 var _ground_verts := PackedVector3Array()
 var _ground_indices := PackedInt32Array()
 
 
 func _ready() -> void:
-	_add_sky()
-	_add_sun()
+	if not dedicated:
+		_add_sky()
+		_add_sun()
 	_add_planet()
 	_add_hills()
 	_add_rocks()

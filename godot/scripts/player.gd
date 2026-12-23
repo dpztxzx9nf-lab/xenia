@@ -259,6 +259,14 @@ func resupply_match_ammo() -> void:
 	_ensure_ammo(weapon)
 
 
+func resupply_world_ammo() -> void:
+	_ammo.clear()
+	_reloading = false
+	_reload_left = 0.0
+	_ensure_ammo(weapon)
+	health = max_health
+
+
 ## Between rounds: a spare magazine for every gun, and a full pistol.
 func grant_round_ammo(pistol: String) -> void:
 	for kind: String in _ammo:

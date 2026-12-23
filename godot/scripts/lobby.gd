@@ -84,6 +84,9 @@ const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
 
 func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--dedicated":
+			return
 	ZombieProgress.load_saved()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for arg in OS.get_cmdline_user_args():

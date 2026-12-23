@@ -49,20 +49,29 @@ godot --headless --path godot --quit-after 2
 - A corner minimap shows the area around the player, nearby zombies, and nearby marks
 - Tab opens a full globe map in space that can be panned, zoomed, and marked. It shows the player and location marks, not zombies
 - Gravity pulls toward the planet center, and the camera stays upright relative to the surface
-- Orange ground, a few simple hills and rocks, sunset sky
-- Primitive zombies wander, notice the player when close, and chase slowly
+- Dry ground, hills and rocks, late-afternoon sky
+- Zombies wander near their pack, notice the player when close, and chase
 - Left click swings a short melee hit, or fires the held gun. Each gun has its own fire mode, rate, damage, magazine, recoil, and sound. R reloads. A few hits kill a zombie
 - Shots stop at walls. Headshots do double damage, and leg damage can drop a zombie to a crawl
 - Zombies that reach the player deal damage on a short cooldown
-- Health bar, zombie count, and kill count. Death respawns the player on the globe
+- Health bar, zombie count, and kill count. Death returns the player to camp
 
 ## Placeholder
 
 - PRIVATE MATCH, SETTINGS, and INVITE open a short notice. They are not wired to matchmaking, options, or friends.
-- The player is the Quaternius Superhero Male or Female body, chosen in the lobby. Zombies are still primitive humanoids.
-- Sky is a flat sunset gradient with simple cream clouds.
+- The player is the Quaternius Superhero Male or Female body, chosen in the lobby.
 
 To regenerate the range character meshes after an art change, run the Godot executable with "--headless --path godot res://tools/bake_range_characters.tscn" from the repository root.
+
+## Open world
+
+PLAY starts at a survivor camp on the planet's north pole, with a short main street next to it. `scripts/open_world.gd` runs it and `scripts/zone_map.gd` builds the place.
+
+- Everyone in the online world sees the same zombies. One player's game runs them, and another takes over when it leaves or stops answering.
+- A player who goes down can be revived by someone nearby. Alone, they return to camp.
+- Zombies leave people in camp alone. The supply table there refills health and ammo.
+
+After changing the shape of the street, bake its walking area again: `godot --headless --path godot res://tools/bake_zone_nav.tscn`. To check the open world alone: `godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin`.
 
 ## Zombie rounds
 

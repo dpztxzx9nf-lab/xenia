@@ -42,10 +42,17 @@ const LOOKS := {
 var player: Node3D
 var kind := Kind.WALKER
 var arena_speed := 0.0
+# Open world: how fast this one runs, how far it sees, and the area it wanders in.
+var chase_speed := CHASE_SPEED
+var notice_range := NOTICE_RANGE
+var lose_range := LOSE_RANGE
+var home := Vector3.ZERO
+var home_range := 0.0
 var arena_id := -1
 var replica := false
 var arena_attack: Callable
 var nav_map := RID()
+var nav_area := Rect2()  # Where the navigation mesh reaches. Empty means everywhere.
 var target_position := Vector3.ZERO
 var target_yaw := 0.0
 var target_speed := 0.0
@@ -104,12 +111,9 @@ func _ready() -> void:
 	add_to_group("zombies")
 	_pick_wander()
 	_path_t = randf() * PATH_EVERY
-	if replica:
-		collision_layer = 0
-		collision_mask = 0
-	elif arena_id >= 0:
-		collision_layer = 2
-		collision_mask = 1
+	if arena_id >= 0:
+		collision_layer = 2 if not replica else 0
+		collision_mask = 1 if not replica else 0
 	if crawling:
 		set_crawling()
 
@@ -293,16 +297,7 @@ func _physics_process(delta: float) -> void:
 	_tick_entrance(delta)
 	if replica:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
-		if arena_id >= 0:
-			rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
-		else:
-			var up := Boot.surface_up(global_position)
-			up_direction = up
-			var face := target_position - global_position
-			if face.slide(up).length() > 0.04:
-				Boot.face_direction(self, up, face)
-			else:
-				Boot.align_to_up(self, up)
+		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		humanoid.animate(delta, target_speed, kind == Kind.RUNNER or target_speed > 4.2, true)
 		return
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
@@ -327,7 +322,7 @@ func _physics_process(delta: float) -> void:
 	var speed := WANDER_SPEED
 	if _chasing and player:
 		wish = (_next_waypoint(delta) - global_position).slide(up)
-		speed = arena_speed if arena_speed > 0.0 else CHASE_SPEED
+		speed = arena_speed if arena_speed > 0.0 else chase_speed
 		if crawling:
 			speed = minf(speed, CRAWL_SPEED + (0.6 if kind == Kind.RUNNER else 0.0))
 		if _swing_in >= 0.0:
@@ -337,7 +332,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		wish = _wander_dir.slide(up)
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
-	if arena_id >= 0:
+	if arena_id >= 0 and (_chasing or home_range <= 0.0):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * delta)
@@ -358,7 +353,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _next_waypoint(delta: float) -> Vector3:
-	if not nav_map.is_valid():
+	if not nav_map.is_valid() or not (_on_nav(global_position) and _on_nav(player.global_position)):
 		return player.global_position
 	_path_t -= delta
 	if _path_t <= 0.0 or _path_at >= _path.size():
@@ -370,6 +365,10 @@ func _next_waypoint(delta: float) -> Vector3:
 	if _path_at >= _path.size():
 		return player.global_position
 	return _path[_path_at]
+
+
+func _on_nav(at: Vector3) -> bool:
+	return not nav_area.has_area() or nav_area.has_point(Vector2(at.x, at.z))
 
 
 # Keep the horde from walking inside each other.
@@ -436,9 +435,16 @@ func _update_mood() -> void:
 		return
 	var dist := global_position.distance_to(player.global_position)
 	if _chasing:
-		_chasing = dist <= LOSE_RANGE
+		_chasing = dist <= lose_range
 	else:
-		_chasing = dist <= NOTICE_RANGE
+		_chasing = dist <= notice_range
+
+
+## Shot from afar: go after whoever did it.
+func provoke(by: Node3D) -> void:
+	player = by
+	if not dead and global_position.distance_to(by.global_position) <= lose_range:
+		_chasing = true
 
 
 func _pick_wander() -> void:
@@ -448,4 +454,7 @@ func _pick_wander() -> void:
 	if _wander_dir.length() < 0.001:
 		_wander_dir = up.cross(Vector3.RIGHT)
 	_wander_dir = _wander_dir.normalized()
+	if home_range > 0.0 and global_position.distance_to(home) > home_range:
+		# Roughly homewards, so nobody walks into the same obstacle forever.
+		_wander_dir = (home - global_position).slide(up).normalized().rotated(up, randf_range(-1.4, 1.4))
 	_wander_t = 1.6 + randf() * 2.2

@@ -7,6 +7,7 @@ var _wait := 0.0
 var _authed := false
 var _got_welcome := false
 var _got_snap := false
+var _zombies := 0
 var host := "127.0.0.1"
 var port := 7777
 
@@ -40,7 +41,10 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 		_link.send({"op": "pose", "p": data.get("spawn", [0, 18000, 0]), "q": [0, 0, 0, 1], "s": 0.0, "w": ""}, false)
 	elif op == "snap":
 		_got_snap = true
-		print("snap tick=%s players=%s zombies=%s" % [str(data.get("tick")), str((data.get("players", []) as Array).size()), str((data.get("zombies", []) as Array).size())])
+		var ow = data.get("ow", {})
+		var zombies = ow.get("z", []) if typeof(ow) == TYPE_DICTIONARY else data.get("zombies", [])
+		_zombies = (zombies as Array).size()
+		print("snap tick=%s players=%s zombies=%s" % [str(data.get("tick")), str((data.get("players", []) as Array).size()), str(_zombies)])
 	elif op == "reject":
 		push_error("handshake rejected: %s" % String(data.get("msg", "")))
 		quit(1)
@@ -55,7 +59,7 @@ func _on_lost(_who: ENetPacketPeer) -> void:
 func _process(delta: float) -> bool:
 	_wait += delta
 	_link.poll()
-	if _got_welcome and _got_snap:
+	if _got_welcome and _got_snap and _zombies > 0:
 		print("dedicated handshake ok")
 		quit(0)
 		return true

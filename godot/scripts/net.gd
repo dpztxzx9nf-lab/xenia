@@ -12,7 +12,9 @@ signal snapshot(data: Dictionary)
 signal world_event(data: Dictionary)
 
 const DEFAULT_RELAY := "wss://xenia-relay.thinkcore.io/ws"
-const SHARED_WORLD := "GLOBE"
+# Games that share zombies must agree on how. Change this name when that changes, so an
+# older game never lands in a world it cannot follow.
+const SHARED_WORLD := "ZONE1"
 const CONNECT_TIMEOUT := 6.0
 const DEDICATED_TIMEOUT := 2.8
 

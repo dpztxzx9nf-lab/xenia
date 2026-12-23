@@ -1,6 +1,10 @@
 extends Node3D
 
-# Walkable planet: orange sphere, hills and rocks, sunset sky.
+# Walkable planet: dry plains with hills and rocks under a late afternoon sky.
+
+const SOIL := Color("8C7C60")
+const RINGS := 96
+const STONE := Color("77706A")
 
 var ground_body: StaticBody3D
 var dedicated := false
@@ -15,33 +19,44 @@ func _ready() -> void:
 	_add_planet()
 	_add_hills()
 	_add_rocks()
-	if not dedicated:
-		_add_clouds()
 
 
 func _add_sky() -> void:
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/sunset_sky.gdshader")
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("4C6078")
+	sky_mat.sky_horizon_color = Color("D8B48C")
+	sky_mat.sky_curve = 0.13
+	sky_mat.ground_horizon_color = Color("B89A7C")
+	sky_mat.ground_bottom_color = Color("6E604E")
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.08
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("FD5C26")
+	env.ambient_light_color = Color("A9B2C0")
 	env.ambient_light_energy = 0.55
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.6
+	env.fog_enabled = true
+	env.fog_light_color = Color("C2A587")
+	env.fog_density = 0.0016
+	env.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
 
 
 func _add_sun() -> void:
+	# Late afternoon, low from the south-west.
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("FCC951")
-	sun.light_energy = 1.15
+	sun.light_color = Color("FFD9A8")
+	sun.light_energy = 1.35
 	sun.shadow_enabled = true
-	sun.rotation_degrees = Vector3(-28.0, 140.0, 0.0)
+	sun.directional_shadow_max_distance = 110.0
+	sun.basis = Basis.looking_at(Vector3(0.62, -0.46, -0.66))
 	add_child(sun)
 
 
@@ -54,10 +69,10 @@ func _add_planet() -> void:
 	mesh.radius = Boot.PLANET_RADIUS
 	mesh.height = Boot.PLANET_RADIUS * 2.0
 	mesh.radial_segments = 192
-	mesh.rings = 96
+	mesh.rings = RINGS
 	var vis := MeshInstance3D.new()
 	vis.mesh = mesh
-	vis.material_override = Boot.matte(Boot.GROUND)
+	vis.material_override = Boot.matte(SOIL)
 	ground_body.add_child(vis)
 
 	var arrays := mesh.surface_get_arrays(0)
@@ -67,8 +82,20 @@ func _add_planet() -> void:
 	# Collision follows the drawn triangles. A perfect sphere sits above the
 	# mesh faces, which made the player look like they were floating.
 	var shape := CollisionShape3D.new()
-	shape.shape = mesh.create_trimesh_shape()
+	shape.shape = _solid_ground(mesh.get_faces())
 	ground_body.add_child(shape)
+
+
+## The sphere's triangles without the flattened ones at the poles, which have no area and
+## drag anyone who touches them to the pole.
+func _solid_ground(faces: PackedVector3Array) -> ConcavePolygonShape3D:
+	var kept := PackedVector3Array()
+	for i in range(0, faces.size(), 3):
+		if (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).length() > 1.0:
+			kept.append_array(faces.slice(i, i + 3))
+	var ground := ConcavePolygonShape3D.new()
+	ground.set_faces(kept)
+	return ground
 
 
 func _spread_dir(i: int, n: int, twist: float) -> Vector3:
@@ -83,7 +110,7 @@ func _add_hills() -> void:
 		var dir := _spread_dir(i, 140, 0.4)
 		if dir.y > 0.97:
 			continue
-		_mound(dir, 2.4 + float(i % 3) * 0.4, 1.1 + float(i % 2) * 0.25, Boot.HILL)
+		_mound(dir, 2.4 + float(i % 3) * 0.4, 1.1 + float(i % 2) * 0.25, SOIL.darkened(0.12))
 
 
 func _add_rocks() -> void:
@@ -98,8 +125,12 @@ func _drawn_ground(dir: Vector3) -> Vector3:
 	var from := dir * (Boot.PLANET_RADIUS + 8.0)
 	var to := dir * (Boot.PLANET_RADIUS - 12.0)
 	var ray := to - from
-	var i := 0
-	while i + 2 < _ground_indices.size():
+	# Only the band of triangles around this latitude can be underneath.
+	var band := _ground_indices.size() / (RINGS + 1)
+	var row := floori(acos(clampf(dir.y, -1.0, 1.0)) / PI * (RINGS + 1))
+	var i := maxi(0, row - 1) * band
+	var end := mini(_ground_indices.size(), (row + 2) * band)
+	while i + 2 < end:
 		var hit = _ray_triangle(from, ray, _ground_verts[_ground_indices[i]], _ground_verts[_ground_indices[i + 1]], _ground_verts[_ground_indices[i + 2]])
 		if hit != null:
 			return hit
@@ -163,7 +194,7 @@ func _rock(dir: Vector3, size: float) -> void:
 	mesh.size = Vector3(size * 1.3, size, size * 0.9)
 	var vis := MeshInstance3D.new()
 	vis.mesh = mesh
-	vis.material_override = Boot.matte(Boot.ROCK)
+	vis.material_override = Boot.matte(STONE)
 	vis.rotation_degrees.y = size * 40.0
 	body.add_child(vis)
 
@@ -173,29 +204,3 @@ func _rock(dir: Vector3, size: float) -> void:
 	shape.shape = box
 	shape.rotation_degrees.y = vis.rotation_degrees.y
 	body.add_child(shape)
-
-
-func _add_clouds() -> void:
-	var cream := Boot.unshaded(Boot.CLOUD)
-	for i in 48:
-		var cloud := Node3D.new()
-		cloud.position = _spread_dir(i, 48, 0.9) * (Boot.PLANET_RADIUS + 28.0)
-		add_child(cloud)
-		_puff(cloud, cream, Vector3.ZERO, Vector3(10.0, 3.4, 6.0))
-		_puff(cloud, cream, Vector3(5.0, 0.4, 0.6), Vector3(6.5, 2.6, 4.2))
-		_puff(cloud, cream, Vector3(-4.4, 0.3, -0.4), Vector3(6.0, 2.4, 4.0))
-		cloud.rotation_degrees.y = float(i) * 22.0
-
-
-func _puff(parent: Node3D, mat: Material, pos: Vector3, size: Vector3) -> void:
-	var mesh := SphereMesh.new()
-	mesh.radius = 0.5
-	mesh.height = 1.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
-	var inst := MeshInstance3D.new()
-	inst.mesh = mesh
-	inst.material_override = mat
-	inst.position = pos
-	inst.scale = size
-	parent.add_child(inst)

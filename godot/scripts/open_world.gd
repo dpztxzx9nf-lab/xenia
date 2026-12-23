@@ -1,0 +1,795 @@
+extends "res://scripts/play.gd"
+
+## The shared open world: the first zone, with one set of zombies for everyone in it.
+##
+## One player's game (the keeper) moves the zombies and sends them to the others, who send
+## back their hits. Each player's own game keeps that player's health. If the keeper leaves
+## or goes quiet, the next player in line carries on with the zombies they already see. A
+## takeover raises the term, and everyone follows the highest term, so there is only ever one.
+
+const Zone := preload("res://scripts/zone_map.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+
+const PROTOCOL := 1
+const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
+# Positions this far from the planet's centre are only exact to about 2 mm, so bodies need
+# more room than the default or they catch on level ground.
+const COLLISION_MARGIN := 0.006
+const SEND_EVERY := 0.1
+const QUIET_LIMIT := 4.0
+const MAX_ACTIVE := 34
+const MAX_ID := 1000000000
+const ACTIVE_ALONE := 20
+const ACTIVE_EACH := 5  # More zombies for every extra survivor.
+const WAKE_RANGE := 125.0
+const SLEEP_RANGE := 175.0
+const CLEAR_TIME := 60.0
+const CLEAR_RANGE := 55.0
+const MAX_HIT := 40.0
+const MAX_BITE := 60.0
+const REVIVE_TIME := 2.5
+const REVIVE_RANGE := 2.2
+const REVIVE_HEALTH := 50.0
+const HELP_RANGE := 120.0
+const BLEED_TIME := 25.0
+const REFILL_RANGE := 3.4
+const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
+const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
+
+var zone: Node3D
+var is_keeper := false
+var _keeper := 0
+var _term := 0
+var _quiet := 0.0
+var _zombies: Dictionary = {}  # id -> zombie
+var _next_id := 1
+var _packs: Array[Dictionary] = []
+var _pack_clock := 0.0
+var _send_clock := 0.0
+var _deaths: Array = []
+var _swings: Dictionary = {}
+var _pending_hits: Dictionary = {}
+var _hit_clock := 0.0
+var _hit_window: Dictionary = {}
+var _names: Dictionary = {}
+var _bleed_left := 0.0
+var _revive_left := REVIVE_TIME
+var _revive_wait := 0.0
+var _refill_wait := 0.0
+var _prompt: Label
+var _hold_back: ColorRect
+var _hold_fill: ColorRect
+var _footing: StaticBody3D
+
+
+func _ready() -> void:
+	for spot in Zone.PACKS:
+		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
+	super._ready()
+	player.safe_margin = COLLISION_MARGIN
+	_build_footing()
+	player.manual_respawn = true
+	player.match_hit = _on_player_hit
+	# Look down Main Street on arrival.
+	player.camera_rig.yaw = -PI * 0.5
+	player.look_yaw = player.camera_rig.yaw
+	_build_prompt()
+	if Net.is_online():
+		Net.peer_joined.connect(_update_net_label)
+	if Net.using_dedicated:
+		Net.snapshot.connect(_on_dedicated_snapshot)
+		Net.world_event.connect(_on_dedicated_event)
+		Net.set_look_provider(_look)
+		_keeper = 1
+	elif Net.peers.is_empty():
+		_become_keeper()
+
+
+func _exit_tree() -> void:
+	super._exit_tree()
+	if Net.peer_joined.is_connected(_update_net_label):
+		Net.peer_joined.disconnect(_update_net_label)
+	if Net.snapshot.is_connected(_on_dedicated_snapshot):
+		Net.snapshot.disconnect(_on_dedicated_snapshot)
+	if Net.world_event.is_connected(_on_dedicated_event):
+		Net.world_event.disconnect(_on_dedicated_event)
+
+
+func _make_world() -> void:
+	super._make_world()
+	zone = Node3D.new()
+	zone.set_script(Zone)
+	zone.name = "Zone"
+	zone.position.y = Boot.PLANET_RADIUS + Zone.LIFT
+	add_child(zone)
+	zone.build()
+
+
+func _initial_spawn() -> Vector3:
+	var step: Vector2 = Zone.ARRIVALS[posmod(Net.slot, Zone.ARRIVALS.size())]
+	return zone.to_global(Zone.CAMP + Vector3(step.x, 0.12, step.y))
+
+
+func _place_offset() -> void:
+	pass # _initial_spawn already keeps new arrivals apart.
+
+
+func _look() -> Dictionary:
+	var look := super._look()
+	look["name"] = Account.player_name if Account.signed_in else ""
+	return look
+
+
+# Who runs the zombies
+
+func _become_keeper() -> void:
+	is_keeper = true
+	_keeper = Net.local_id
+	_term += 1
+	_quiet = 0.0
+	_pending_hits.clear()
+	_deaths.clear()
+	for pack in _packs:
+		pack["left"] = 0
+	# Carry on with the zombies already on screen.
+	for id: int in _zombies.keys():
+		var shown: CharacterBody3D = _zombies[id]
+		# First, because a zombie's looks come from its name and only one can hold it.
+		_retire(shown)
+		var live := _make_zombie(id, shown.target_position, false, shown.kind, shown.crawling, shown.get_meta("pack"))
+		live.health = maxf(0.1, shown.health)
+		live.rotation.y = shown.target_yaw
+		_next_id = maxi(_next_id, id + 1)
+		_packs[live.get_meta("pack")]["left"] += 1
+		_packs[live.get_meta("pack")]["awake"] = true
+
+
+func _follow(id: int, term: int) -> void:
+	_term = term
+	_quiet = 0.0
+	if _keeper == id and not is_keeper:
+		return
+	_keeper = id
+	if is_keeper:
+		is_keeper = false
+		for zombie: CharacterBody3D in _zombies.values():
+			_retire(zombie)
+		_zombies.clear()
+
+
+## How long to wait before taking over. Earlier arrivals go first.
+func _patience() -> float:
+	var ahead := 0
+	for id: int in Net.peers:
+		if id < Net.local_id and id != _keeper:
+			ahead += 1
+	var gone := _keeper != 0 and not Net.peers.has(_keeper)
+	return (0.3 if gone else QUIET_LIMIT) + ahead * 1.5
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if player == null or zone == null:
+		return
+	if Net.using_dedicated:
+		_send_hits(delta)
+	elif is_keeper:
+		_keep(delta)
+	else:
+		_quiet += delta
+		if Net.peers.is_empty() or _quiet > _patience():
+			_become_keeper()
+		_send_hits(delta)
+	_catch_fall()
+	_tick_own_life(delta)
+	_tick_interact(delta)
+	_name_survivors()
+	_ease_far_poses()
+	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
+
+
+func _ease_far_poses() -> void:
+	for zombie: CharacterBody3D in _zombies.values():
+		var gap := zombie.global_position.distance_to(player.global_position)
+		zombie.humanoid.pose_every = 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
+
+
+func _near_count() -> int:
+	var count := 0
+	for zombie: Node3D in _zombies.values():
+		if zombie.global_position.distance_to(player.global_position) < 90.0:
+			count += 1
+	return count
+
+
+# Keeper: packs, targets and snapshots
+
+func _bodies() -> Array[Node3D]:
+	var all: Array[Node3D] = [player]
+	for friend: Node3D in remotes.values():
+		if friend.got_state:
+			all.append(friend)
+	return all
+
+
+func _standing(body: Node3D) -> bool:
+	return player.health > 0.0 if body == player else not body.is_down()
+
+
+func _keep(delta: float) -> void:
+	_pack_clock -= delta
+	if _pack_clock <= 0.0:
+		_pack_clock = 0.2
+		_tick_packs(0.2)
+		_pick_targets()
+	_send_clock -= delta
+	if _send_clock <= 0.0 and not Net.peers.is_empty():
+		_send_clock = SEND_EVERY
+		_send_snapshot()
+
+
+func _tick_packs(step: float) -> void:
+	var bodies := _bodies()
+	var born := false
+	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * (bodies.size() - 1))
+	for index in _packs.size():
+		var pack := _packs[index]
+		var gap := INF
+		for body in bodies:
+			gap = minf(gap, body.global_position.distance_to(zone.to_global(pack["at"])))
+		if pack["awake"]:
+			if gap > SLEEP_RANGE:
+				_send_to_sleep(index)
+			elif pack["left"] <= 0 and pack.get("due", 0) <= 0:
+				pack["awake"] = false
+				pack["rest"] = CLEAR_TIME
+			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room:
+				# One at a time, so a new pack never costs a slow frame.
+				born = true
+				pack["due"] -= 1
+				_spawn_from(index)
+			continue
+		pack["rest"] = maxf(0.0, pack["rest"] - step)
+		if gap < WAKE_RANGE and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > CLEAR_RANGE):
+			pack["awake"] = true
+			pack["met"] = true
+			pack["due"] = roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
+
+
+func _send_to_sleep(index: int) -> void:
+	for id: int in _zombies.keys():
+		if _zombies[id].get_meta("pack") == index:
+			_retire(_zombies[id])
+			_zombies.erase(id)
+	_packs[index]["left"] = 0
+	_packs[index]["due"] = 0
+	_packs[index]["awake"] = false
+	_packs[index]["met"] = false
+
+
+func _spawn_from(index: int) -> void:
+	var pack := _packs[index]
+	var space := get_world_3d().direct_space_state
+	for attempt in 12:
+		var out := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * float(pack["spread"])
+		var spot: Vector3 = zone.to_global(pack["at"] + Vector3(out.x, 0, out.y))
+		var down := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 30.0, spot - Vector3.UP * 20.0, 1)
+		var hit := space.intersect_ray(down)
+		# Only open ground will do, not a roof or a car.
+		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3:
+			continue
+		var roll := randf()
+		var kind := Zombie.Kind.WALKER
+		if roll < 0.12:
+			kind = Zombie.Kind.RUNNER
+		elif roll > 0.95:
+			kind = Zombie.Kind.BRUTE
+		var id := _next_id
+		_next_id += 1
+		_make_zombie(id, hit["position"] + Vector3.UP * 0.05, false, kind, kind == Zombie.Kind.WALKER and randf() < 0.08, index)
+		pack["left"] += 1
+		return
+
+
+func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool, pack: int) -> CharacterBody3D:
+	var zombie := CharacterBody3D.new()
+	zombie.name = "Zombie%d" % id
+	zombie.set_script(Zombie)
+	zombie.arena_id = id
+	zombie.kind = kind
+	zombie.crawling = crawls
+	zombie.replica = mirror
+	zombie.position = spot
+	zombie.target_position = spot
+	zombie.health = TOUGHNESS[kind]
+	zombie.full_health = TOUGHNESS[kind]
+	zombie.set_meta("pack", pack)
+	if not mirror:
+		zombie.safe_margin = COLLISION_MARGIN
+		zombie.chase_speed = PACE[kind] * randf_range(0.88, 1.1)
+		zombie.notice_range = 26.0
+		zombie.lose_range = 48.0
+		zombie.home = zone.to_global(_packs[pack]["at"])
+		zombie.home_range = float(_packs[pack]["spread"]) + 5.0
+		zombie.nav_map = zone.nav_map
+		zombie.nav_area = Rect2(Zone.NAV_AREA)
+		zombie.arena_attack = _on_zombie_attack
+		zombie.swung.connect(func() -> void: _swings[id] = true)
+	add_child(zombie)
+	_zombies[id] = zombie
+	return zombie
+
+
+func _retire(zombie: Node) -> void:
+	zombie.remove_from_group("zombies")
+	zombie.name = "Gone"
+	zombie.queue_free()
+
+
+## Zombies go for the nearest survivor who is standing and outside the camp.
+func _pick_targets() -> void:
+	var open: Array[Node3D] = []
+	for body in _bodies():
+		if _standing(body) and not zone.in_camp(body.global_position):
+			open.append(body)
+	for zombie: CharacterBody3D in _zombies.values():
+		var best: Node3D = null
+		var best_gap := INF
+		for body in open:
+			var gap := body.global_position.distance_squared_to(zombie.global_position)
+			# Stay with the same person unless someone else is clearly closer.
+			if body == zombie.player:
+				gap *= 0.7
+			if gap < best_gap:
+				best_gap = gap
+				best = body
+		zombie.player = best
+
+
+func _on_zombie_attack(target: Node3D, damage: float) -> void:
+	if not is_keeper:
+		return
+	if target == player:
+		player.take_damage(damage)
+		return
+	for id: int in remotes:
+		if remotes[id] == target:
+			Net.send_to(id, {"t": "ow_bite", "d": damage})
+
+
+func _send_snapshot() -> void:
+	var rows: Array = []
+	for id: int in _zombies:
+		var zombie: CharacterBody3D = _zombies[id]
+		var spot: Vector3 = zone.to_local(zombie.global_position)
+		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
+		var flags := int(zombie.crawling) | int(_swings.has(id)) << 1
+		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
+	_swings.clear()
+	# Whoever takes over must know which packs were just cleared.
+	var packs: Array = []
+	for pack in _packs:
+		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20)})
+	_deaths = _deaths.slice(20)
+
+
+# Hits
+
+func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
+	if player.dying or not is_instance_valid(node) or not _zombies.has(node.arena_id):
+		return false
+	if is_keeper and not Net.using_dedicated:
+		return _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
+	var key := [node.arena_id, zone_hit]
+	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
+	node.hit_from = player.global_position
+	node.show_hit(zone_hit)
+	return true
+
+
+func _send_hits(delta: float) -> void:
+	_hit_clock -= delta
+	if _pending_hits.is_empty() or _hit_clock > 0.0 or _keeper == 0:
+		return
+	_hit_clock = 0.05
+	var rows: Array = []
+	for key: Array in _pending_hits:
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]])
+	_pending_hits.clear()
+	if Net.using_dedicated:
+		Net.send({"op": "ow_hits", "t": "ow_hits", "h": rows.slice(0, 40)})
+	else:
+		Net.send_to(_keeper, {"t": "ow_hits", "h": rows.slice(0, 40)})
+
+
+func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
+	var zombie: CharacterBody3D = _zombies.get(id)
+	if zombie == null or not is_finite(amount) or amount <= 0.0:
+		return false
+	var shooter: Node3D = player if by == Net.local_id else remotes.get(by)
+	if shooter and zone_hit != Zombie.Zone.BLAST:
+		zombie.hit_from = shooter.global_position
+	if shooter and not zone.in_camp(shooter.global_position):
+		zombie.provoke(shooter)
+	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
+		return true
+	_zombies.erase(id)
+	_packs[zombie.get_meta("pack")]["left"] -= 1
+	if by == Net.local_id:
+		_count_kill()
+	if not Net.peers.is_empty():
+		_deaths.append([id, by, zone_hit, int(zombie.died_hard)])
+		_send_clock = minf(_send_clock, 0.03)
+	return true
+
+
+func _count_kill() -> void:
+	player.kills += 1
+	player.confirm_kill.call_deferred()
+
+
+func _accept_hits(from: int, data: Dictionary) -> void:
+	var rows: Variant = data.get("h")
+	if typeof(rows) != TYPE_ARRAY or not remotes.has(from) or remotes[from].is_down():
+		return
+	var now := Time.get_ticks_msec()
+	var window: Array = _hit_window.get(from, [now, 0])
+	if now - int(window[0]) > 1000:
+		window = [now, 0]
+	for row: Variant in rows:
+		if window[1] >= 90:
+			break
+		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.BLAST:
+			continue
+		window[1] += 1
+		_land_hit(from, int(row[0]), float(row[1]), int(row[2]))
+	_hit_window[from] = window
+
+
+static func _numbers(row: Variant, count: int) -> bool:
+	if typeof(row) != TYPE_ARRAY or row.size() != count:
+		return false
+	for value: Variant in row:
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)):
+			return false
+	return true
+
+
+# Everyone else: draw what the keeper sends
+
+func _on_net_message(from: int, data: Dictionary) -> void:
+	if not Net.peers.has(from):
+		return
+	match String(data.get("t", "")):
+		"ow_state":
+			_accept_state(from, data)
+		"ow_hits":
+			if is_keeper:
+				_accept_hits(from, data)
+		"ow_bite":
+			var damage := float(data.get("d", 0.0))
+			if from == _keeper and is_finite(damage) and damage > 0.0:
+				player.take_damage(minf(damage, MAX_BITE))
+		"ow_revive":
+			if player.dying and remotes.has(from) and not remotes[from].is_down() and remotes[from].global_position.distance_to(player.global_position) < REVIVE_RANGE + 1.5:
+				player.revive(REVIVE_HEALTH)
+		"hello", "look":
+			var look: Variant = data.get("look")
+			if typeof(look) == TYPE_DICTIONARY:
+				_names[from] = _clean_name(String(look.get("name", "")))
+			super._on_net_message(from, data)
+		_:
+			super._on_net_message(from, data)
+
+
+func _accept_state(from: int, data: Dictionary) -> void:
+	var rows: Variant = data.get("z")
+	var deaths: Variant = data.get("dead")
+	var term := int(data.get("term", 0))
+	if int(data.get("v", 0)) != PROTOCOL or typeof(rows) != TYPE_ARRAY or rows.size() > MAX_ACTIVE + 8 or typeof(deaths) != TYPE_ARRAY:
+		return
+	# The highest term wins. On a tie, the player who arrived first does.
+	if term < _term or (term == _term and _keeper != 0 and from > _keeper):
+		return
+	_follow(from, term)
+	_note_packs(data.get("packs"))
+	# A number is never used twice, so a late hit cannot land on a newer zombie.
+	var next: Variant = data.get("next")
+	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
+		_next_id = clampi(int(next), _next_id, MAX_ID)
+	for row: Variant in deaths:
+		if _numbers(row, 4) and _zombies.has(int(row[0])):
+			_show_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) == 1)
+	var seen: Dictionary = {}
+	for row: Variant in rows:
+		if not _numbers(row, 10):
+			continue
+		var id := int(row[0])
+		var spot: Vector3 = zone.to_global(Vector3(row[1], row[2], row[3]).limit_length(Zone.RADIUS))
+		var flags := int(row[8])
+		var zombie: CharacterBody3D = _zombies.get(id)
+		if zombie == null:
+			zombie = _make_zombie(id, spot, true, clampi(int(row[7]), 0, Zombie.Kind.BRUTE), flags & 1 == 1, clampi(int(row[9]), 0, _packs.size() - 1))
+			zombie.rotation.y = float(row[4])
+		zombie.target_position = spot
+		zombie.target_yaw = float(row[4])
+		zombie.target_speed = clampf(float(row[5]), 0.0, 12.0)
+		zombie.health = float(row[6]) * zombie.full_health
+		if flags & 1 and not zombie.crawling:
+			zombie.set_crawling()
+		if flags & 2:
+			zombie.humanoid.attack()
+		seen[id] = true
+	for id: int in _zombies.keys():
+		if not seen.has(id):
+			_retire(_zombies[id])
+			_zombies.erase(id)
+
+
+func _note_packs(rows: Variant) -> void:
+	if typeof(rows) != TYPE_ARRAY or rows.size() != _packs.size():
+		return
+	for index in _packs.size():
+		if not _numbers(rows[index], 3):
+			continue
+		_packs[index]["rest"] = clampf(float(rows[index][0]), 0.0, CLEAR_TIME)
+		_packs[index]["due"] = clampi(int(rows[index][1]), 0, MAX_ACTIVE)
+		_packs[index]["awake"] = int(rows[index][2]) & 1 == 1
+		_packs[index]["met"] = int(rows[index][2]) & 2 == 2
+
+
+func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
+	var zombie: CharacterBody3D = _zombies[id]
+	var killer: Node3D = player if by == Net.local_id else remotes.get(by)
+	if killer and zone_hit != Zombie.Zone.BLAST:
+		zombie.hit_from = killer.global_position
+	zombie._die(zone_hit, hard)
+	_zombies.erase(id)
+	if by == Net.local_id:
+		_count_kill()
+
+
+# Names, going down and getting back up
+
+static func _clean_name(text: String) -> String:
+	var allowed := RegEx.create_from_string("[^A-Za-z0-9 _-]")
+	return allowed.sub(text, "", true).strip_edges().left(16)
+
+
+func _survivor_name(id: int) -> String:
+	var known := String(_names.get(id, ""))
+	return known if known != "" else "Survivor"
+
+
+func _name_survivors() -> void:
+	for id: int in remotes:
+		var down: bool = remotes[id].is_down()
+		remotes[id].set_tag(("REVIVE  " if down else "") + _survivor_name(id), Color("FF5A4A") if down else Color("FFF4D6"))
+
+
+func _on_peer_left() -> void:
+	# Their body is about to go, so nothing may keep chasing it.
+	for id: int in remotes:
+		if not Net.peers.has(id):
+			for zombie: CharacterBody3D in _zombies.values():
+				if zombie.player == remotes[id]:
+					zombie.player = null
+	super._on_peer_left()
+	for id: int in _names.keys():
+		if not Net.peers.has(id):
+			_names.erase(id)
+
+
+func _update_net_label() -> void:
+	if _net_label == null:
+		return
+	if not Net.is_online():
+		_net_label.text = "SOLO    %s" % Net.status.to_upper() if Net.status.begins_with("That world") else "SOLO"
+	else:
+		var others := Net.peer_count()
+		_net_label.text = "ONLINE WORLD    " + ("YOU ARE THE ONLY SURVIVOR HERE" if others == 0 else "%d SURVIVORS HERE" % (others + 1))
+
+
+## Feet catch on a triangle mesh this far from the planet's middle, where positions are only
+## good to a few millimetres. The player walks on a flat plane instead, laid along the
+## triangle they are about to stand on. Shots and zombies still use the mesh.
+func _build_footing() -> void:
+	_footing = StaticBody3D.new()
+	_footing.collision_layer = FOOTING_LAYER
+	_footing.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	_footing.add_child(shape)
+	add_child(_footing)
+	player.collision_mask |= FOOTING_LAYER
+	player.add_collision_exception_with(zone.ground_body)
+
+
+func _physics_process(delta: float) -> void:
+	var spot: Vector3 = zone.to_local(player.global_position + player.velocity * delta)
+	var inside := Vector2(spot.x, spot.z).length() < Zone.RADIUS - Zone.GRID
+	_footing.collision_layer = FOOTING_LAYER if inside and spot.y > -30.0 else 0
+	if not inside:
+		return
+	var under: Plane = zone.ground_plane(spot.x, spot.z)
+	var side := under.normal.cross(Vector3.BACK).normalized()
+	_footing.global_transform = zone.global_transform * Transform3D(Basis(side, under.normal, side.cross(under.normal)), under.project(spot))
+
+
+## A slow frame can drop someone through the ground, onto the bare planet just below it.
+func _catch_fall() -> void:
+	var spot: Vector3 = zone.to_local(player.global_position)
+	if Vector2(spot.x, spot.z).length() > 340.0:
+		return
+	var ground: float = zone.height_at(spot.x, spot.z)
+	if spot.y < ground - 0.7:
+		player.global_position = zone.to_global(Vector3(spot.x, ground + 0.4, spot.z))
+		player.velocity = Vector3.ZERO
+
+
+func _help_near() -> bool:
+	for friend: Node3D in remotes.values():
+		if friend.got_state and not friend.is_down() and friend.global_position.distance_to(player.global_position) < HELP_RANGE:
+			return true
+	return false
+
+
+func _tick_own_life(delta: float) -> void:
+	if not player.dying:
+		_bleed_left = BLEED_TIME
+		_died_label.text = "You died"
+		return
+	# With nobody close enough to help, go straight back to camp.
+	if not _help_near():
+		_bleed_left = minf(_bleed_left, 2.0)
+	_bleed_left -= delta
+	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
+	if Net.using_dedicated:
+		return
+	if _bleed_left <= 0.0 or (_bleed_left < BLEED_TIME - 1.5 and Input.is_action_just_pressed("interact")):
+		player.respawn()
+
+
+func _tick_interact(delta: float) -> void:
+	_revive_wait = maxf(0.0, _revive_wait - delta)
+	_refill_wait = maxf(0.0, _refill_wait - delta)
+	var text := ""
+	var hold := -1.0
+	var key := _key_name()
+	if player.dying:
+		if _bleed_left > 2.0:
+			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
+	elif not Boot.map_open and not player.chat_controls_locked:
+		var friend := _downed_near()
+		if friend >= 0 and _revive_wait <= 0.0:
+			text = "HOLD %s TO REVIVE %s" % [key, _survivor_name(friend).to_upper()]
+			if Input.is_action_pressed("interact"):
+				_revive_left -= delta
+				hold = 1.0 - _revive_left / REVIVE_TIME
+				if _revive_left <= 0.0:
+					_revive_wait = 1.0
+					if Net.using_dedicated:
+						Net.send({"op": "revive", "id": friend})
+					else:
+						Net.send_to(friend, {"t": "ow_revive"})
+		elif zone.to_local(player.global_position).distance_to(Zone.SUPPLIES) < REFILL_RANGE:
+			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
+			if Input.is_action_just_pressed("interact") and _refill_wait <= 0.0:
+				_refill_wait = 1.5
+				player.resupply_match_ammo()
+				player.health = player.max_health
+				player._audio.play_cue("buy")
+				if Net.using_dedicated:
+					Net.send({"op": "supply"})
+	if hold < 0.0:
+		_revive_left = REVIVE_TIME
+	_prompt.text = text
+	_hold_back.visible = hold >= 0.0
+	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
+
+
+func _on_dedicated_snapshot(data: Dictionary) -> void:
+	var you = data.get("you", {})
+	if typeof(you) == TYPE_DICTIONARY and player:
+		player.health = float(you.get("hp", player.health))
+		player.kills = int(you.get("kills", player.kills))
+		var downed := bool(you.get("dn", false))
+		if downed and not player.dying:
+			player.take_damage(player.health)
+		elif not downed and player.dying:
+			player.revive(maxf(player.health, 1.0))
+	var rows = data.get("players", [])
+	if typeof(rows) == TYPE_ARRAY:
+		for row in rows:
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			var id := int(row.get("id", 0))
+			if id == Net.local_id:
+				continue
+			_remote_for(id).push_state(row)
+	var ow = data.get("ow", {})
+	if typeof(ow) == TYPE_DICTIONARY:
+		_accept_state(1, ow)
+
+
+func _on_dedicated_event(data: Dictionary) -> void:
+	var op := String(data.get("op", ""))
+	match op:
+		"welcome":
+			if player and data.has("spawn"):
+				player.global_position = WorldNet.vec3(data.get("spawn"))
+				player.spawn_point = player.global_position
+		"hurt":
+			if player:
+				player.health = float(data.get("health", player.health))
+				player.hurt_flash = 0.25
+		"supply":
+			if player:
+				player.health = float(data.get("health", player.health))
+				player.resupply_match_ammo()
+		"downed":
+			if int(data.get("id", 0)) == Net.local_id and player and not player.dying:
+				player.take_damage(player.health)
+		"revived":
+			if int(data.get("id", 0)) == Net.local_id and player:
+				player.revive(float(data.get("health", 50.0)))
+		"respawn":
+			if player:
+				player.revive(float(data.get("health", 100.0)))
+				player.global_position = WorldNet.vec3(data.get("p"))
+		"correct":
+			if player:
+				player.global_position = WorldNet.vec3(data.get("p"))
+		"kill":
+			if player:
+				player.kills = int(data.get("kills", player.kills))
+
+
+func _downed_near() -> int:
+	for id: int in remotes:
+		if remotes[id].is_down() and remotes[id].global_position.distance_to(player.global_position) < REVIVE_RANGE:
+			return id
+	return -1
+
+
+func _key_name() -> String:
+	if not Input.get_connected_joypads().is_empty():
+		return Settings.pad_binding_label("interact", Settings.values)
+	return Settings.binding_label("interact", Settings.values)
+
+
+func _build_prompt() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 7
+	add_child(layer)
+	_prompt = Label.new()
+	_prompt.set_anchors_preset(Control.PRESET_CENTER)
+	_prompt.offset_left = -420
+	_prompt.offset_right = 420
+	_prompt.offset_top = 92
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_prompt.add_theme_font_size_override("font_size", 22)
+	layer.add_child(_prompt)
+	_hold_back = ColorRect.new()
+	_hold_back.color = Color(0.05, 0.05, 0.07, 0.7)
+	_hold_back.set_anchors_preset(Control.PRESET_CENTER)
+	_hold_back.offset_left = -110
+	_hold_back.offset_right = 110
+	_hold_back.offset_top = 130
+	_hold_back.offset_bottom = 140
+	_hold_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_hold_back)
+	_hold_fill = ColorRect.new()
+	_hold_fill.color = Color("7BD66B")
+	_hold_fill.size = Vector2(0, 10)
+	_hold_back.add_child(_hold_fill)
+	_apply_prompt_settings()
+	Settings.changed.connect(_apply_prompt_settings)
+
+
+func _apply_prompt_settings() -> void:
+	_prompt.pivot_offset = Vector2(420, 0)
+	_prompt.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	HUD_PREFS.contrast_label(_prompt)

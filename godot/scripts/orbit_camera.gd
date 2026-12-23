@@ -27,6 +27,7 @@ const MIN_ORBIT := -0.42
 const MAX_ORBIT := 0.72
 const MIN_CAMERA_CLEARANCE := 0.32
 const WORLD_COLLISION_MASK := 1
+const PLAYER_ONLY_LAYER := 1 << 5  # Only holds the player up. Nobody can see or shoot it.
 const CAMERA_CLEARANCE_RADIUS := 0.18
 const CAMERA_RETURN_SPEED := 14.0
 const EYE_HEIGHT := 1.65
@@ -409,6 +410,7 @@ func _aimed_spot() -> Vector3:
 	# Start level with the character, so nothing between the camera and them counts.
 	var skip := maxf(0.0, (target.global_position - from).dot(ahead)) + 0.4
 	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0)
+	query.collision_mask &= ~PLAYER_ONLY_LAYER
 	query.exclude = [target.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit["position"] if not hit.is_empty() else from + ahead * 60.0

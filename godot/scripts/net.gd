@@ -11,7 +11,9 @@ signal message(from: int, data: Dictionary)
 signal status_changed
 
 const DEFAULT_RELAY := "wss://xenia-relay.thinkcore.io/ws"
-const SHARED_WORLD := "GLOBE"
+# Games that share zombies must agree on how. Change this name when that changes, so an
+# older game never lands in a world it cannot follow.
+const SHARED_WORLD := "ZONE1"
 const CONNECT_TIMEOUT := 6.0
 
 var relay_url := DEFAULT_RELAY

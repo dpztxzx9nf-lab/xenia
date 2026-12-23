@@ -44,6 +44,11 @@ func _ready() -> void:
 	add_child(_flash)
 
 
+## Whether this player is lying on the ground, waiting for help.
+func is_down() -> bool:
+	return not _buf.is_empty() and _buf[-1].get("dn", false) == true
+
+
 func set_tag(text: String, tint: Color) -> void:
 	label.text = text
 	label.modulate = tint

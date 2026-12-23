@@ -185,7 +185,26 @@ func head_position() -> Vector3:
 	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
 
 
+## Far away, a new pose every few frames looks the same and costs much less.
+var pose_every := 1:
+	set(value):
+		if value == pose_every:
+			return
+		pose_every = value
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if value == 1 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+var _unposed := 0.0
+var _frame := randi() % 12
+
+
 func _process(delta: float) -> void:
+	if pose_every > 1:
+		_unposed += delta
+		_frame += 1
+		if _frame % pose_every != 0:
+			return
+		delta = _unposed
+		_anim.advance(delta)
+	_unposed = 0.0
 	_clock += delta
 	_apply_pose(delta)
 

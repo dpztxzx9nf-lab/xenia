@@ -23,14 +23,14 @@ const PACKS := [
 const NAV := "res://mockup_assets/open_world/zone_nav.res"
 const NAV_AREA := Rect2(-135, -62, 300, 124)
 
-const BRICK := Color("A5684F")
-const BRICK_DARK := Color("7C5145")
-const STUCCO := Color("C7B79A")
-const SAGE := Color("98A08C")
-const TRIM := Color("CFC5B2")
+const BRICK := Color("A5694F")
+const BRICK_DARK := Color("845145")
+const STUCCO := Color("D9C49A")
+const SAGE := Color("8FA58E")
+const TRIM := Color("E0D8C6")
 const DARK := Color("191C1F")
 const STEEL := Color("5C6163")
-const TIMBER := Color("8A6E50")
+const TIMBER := Color("9A7650")
 const CEMENT := Color("A7A39A")
 const PANE := Color("1C262B")
 
@@ -38,11 +38,15 @@ var nav_map := RID()
 var ground_body: StaticBody3D
 var _heights := PackedFloat32Array()
 var _rng := RandomNumberGenerator.new()
+# Details nobody can bump into draw from their own dice, so adding one never moves a tree,
+# a wreck or anything else that every game and server must agree on.
+var _dress := RandomNumberGenerator.new()
 var _rough := FastNoiseLite.new()
 
 
 func _init() -> void:
 	_rng.seed = 41
+	_dress.seed = 97
 	_rough.seed = 5
 	_rough.frequency = 0.012
 	_rough.fractal_octaves = 4
@@ -149,14 +153,20 @@ func _road() -> void:
 	# The road is laid in short lengths, so patches and tone vary along it.
 	for i in 26:
 		var x := -70.0 + i * 8.0
-		var tone := Color("6B6A69").darkened(_rng.randf() * 0.10)
+		var tone := Color("8D8A84").darkened(_rng.randf() * 0.06)
 		box("asphalt", Vector3(x, -0.04, 0), Vector3(8.02, 0.12, 9.4), tone, true)
 		if i % 2 == 0 or _rng.randf() < 0.4:
-			box("flat", Vector3(x + _rng.randf_range(-1, 1), 0.023, 0), Vector3(2.6, 0.006, 0.13), Color("9B8A52"))
+			_rng.randf_range(-1, 1)  # Unused, but keeps every later placement where it was.
+		box("flat", Vector3(x, 0.023, 0), Vector3(3.4, 0.006, 0.13), Color("B99A4C"))
+		for side: float in [-1.0, 1.0]:
+			box("flat", Vector3(x, 0.022, side * 4.2), Vector3(8.0, 0.005, 0.1), Color("A9A69C"))
+	for x: float in [-21.5, 61.0, 117.5]:
+		for i in 8:
+			box("flat", Vector3(x, 0.024, -3.85 + i * 1.1), Vector3(2.6, 0.006, 0.55), Color("AEABA0"))
 	for i in 9:
-		box("asphalt", Vector3(_rng.randf_range(-60, 120), 0.022, _rng.randf_range(-3, 3)), Vector3(_rng.randf_range(1.2, 3.4), 0.006, _rng.randf_range(1.0, 2.2)), Color("4A4A4B"))
+		box("asphalt", Vector3(_rng.randf_range(-60, 120), 0.022, _rng.randf_range(-3, 3)), Vector3(_rng.randf_range(1.2, 3.4), 0.006, _rng.randf_range(1.0, 2.2)), Color("77756F"))
 	# A side street leads south between the shops.
-	box("asphalt", Vector3(67, -0.045, 27.0), Vector3(7.0, 0.12, 45.0), Color("626160"), true)
+	box("asphalt", Vector3(67, -0.045, 27.0), Vector3(7.0, 0.12, 45.0), Color("85827C"), true)
 	for side: float in [-1.0, 1.0]:
 		var pieces := [[-26.0, 122.0]] if side < 0.0 else [[-26.0, 63.4], [70.6, 122.0]]
 		for piece: Array in pieces:
@@ -174,10 +184,10 @@ func _street() -> void:
 	# North side, facing south. Then the south side, facing north.
 	_block(-24.0, -8.0, 0.0, [
 		{"wide": 13.0, "deep": 12.0, "floors": 2, "wall": "brick", "tint": BRICK, "shop": "HARDWARE", "open": true},
-		{"wide": 10.0, "deep": 11.0, "floors": 3, "wall": "plaster", "tint": STUCCO, "shop": "PHARMACY"},
+		{"wide": 10.0, "deep": 11.0, "floors": 3, "wall": "plaster", "tint": STUCCO, "shop": "PHARMACY", "blade": "RX"},
 		{"wide": 14.0, "deep": 12.0, "floors": 2, "wall": "brick", "tint": BRICK_DARK, "shop": "DINER", "open": true},
 		{"gap": 5.0},
-		{"wide": 16.0, "deep": 13.0, "floors": 3, "wall": "brick", "tint": Color("9A7A60"), "shop": "HOTEL GRAND"},
+		{"wide": 16.0, "deep": 13.0, "floors": 3, "wall": "brick", "tint": Color("9A7A60"), "shop": "HOTEL GRAND", "blade": "HOTEL", "tank": true},
 		{"wide": 11.0, "deep": 11.0, "floors": 2, "wall": "plaster", "tint": SAGE, "shop": "BARBER"},
 		{"gap": 4.0},
 		{"wide": 15.0, "deep": 12.0, "floors": 2, "wall": "brick", "tint": BRICK, "shop": "GENERAL STORE", "open": true},
@@ -192,9 +202,9 @@ func _street() -> void:
 		{"gap": 4.0},
 		{"wide": 14.0, "deep": 11.0, "floors": 2, "wall": "brick", "tint": Color("A98465"), "shop": "LAUNDRY"},
 		{"wide": 12.0, "deep": 12.0, "floors": 2, "wall": "plaster", "tint": Color("A8A79C"), "shop": "GROCER", "open": true},
-		{"wide": 11.0, "deep": 11.0, "floors": 3, "wall": "brick", "tint": BRICK_DARK, "shop": "BOOKS"},
+		{"wide": 11.0, "deep": 11.0, "floors": 3, "wall": "brick", "tint": BRICK_DARK, "shop": "BOOKS", "tank": true},
 		{"gap": 16.0},
-		{"wide": 14.0, "deep": 12.0, "floors": 2, "wall": "brick", "tint": Color("9A6A52"), "shop": "TAVERN", "open": true},
+		{"wide": 14.0, "deep": 12.0, "floors": 2, "wall": "brick", "tint": Color("9A6A52"), "shop": "TAVERN", "open": true, "blade": "BAR"},
 		{"gap": 8.0},
 		{"wide": 11.0, "deep": 9.0, "floors": 2, "wall": "boards", "tint": Color("A89A80"), "house": true},
 	])
@@ -202,9 +212,14 @@ func _street() -> void:
 
 func _block(from: float, front: float, yaw: float, row: Array) -> void:
 	var x := from
-	for item: Dictionary in row:
+	for index in row.size():
+		var item: Dictionary = row[index]
 		var wide: float = item.get("wide", item.get("gap", 0.0))
 		if item.has("wide"):
+			# Which ends can be seen, left and right as you face the shop from inside.
+			var before: bool = index == 0 or row[index - 1].has("gap")
+			var after: bool = index == row.size() - 1 or row[index + 1].has("gap")
+			item["ends"] = [before, after] if yaw == 0.0 else [after, before]
 			var setback := 4.0 if item.has("house") else 0.0
 			var spot := Vector3(x + wide * 0.5, 0, front + signf(front) * setback)
 			within(spot, yaw, _house.bind(item) if item.has("house") else _shop.bind(item))
@@ -253,7 +268,7 @@ func _shop(item: Dictionary) -> void:
 	var tint: Color = item["tint"]
 	var ground := 3.7
 	var tall := ground + (floors - 1) * 3.1
-	var paint: Color = [Color("33473F"), Color("4B2F2B"), Color("2D3B4C"), Color("51452F")][_rng.randi() % 4]
+	var paint: Color = [Color("2F5A4A"), Color("7E3329"), Color("2C4A6B"), Color("8C6428")][_rng.randi() % 4]
 	var open: bool = item.get("open", false)
 	# Upper floors are one closed block behind the front wall.
 	var foot := ground if open else 0.0
@@ -265,7 +280,8 @@ func _shop(item: Dictionary) -> void:
 			within(Vector3((back - 0.5) * wide * 0.5, ground + i * 3.1 + 1.6, -deep + 0.06), 180.0, _window.bind(Vector3(0, 0, 0.27), Vector2(1.1, 1.5)))
 	solid(Vector3(0, (ground + tall) * 0.5, -0.125), Vector3(wide, tall - ground, 0.25))
 	# Cornice, parapet and roof.
-	box("concrete", Vector3(0, tall + 0.12, 0.1), Vector3(wide + 0.1, 0.24, 0.5), TRIM)
+	box("concrete", Vector3(0, tall + 0.05, 0.12), Vector3(wide + 0.1, 0.2, 0.46), TRIM.darkened(0.06))
+	box("concrete", Vector3(0, tall + 0.24, 0.2), Vector3(wide + 0.24, 0.18, 0.76), TRIM)
 	box(kind, Vector3(0, tall + 0.55, -0.15), Vector3(wide, 0.7, 0.3), tint)
 	box("concrete", Vector3(0, tall + 0.95, -0.12), Vector3(wide + 0.08, 0.12, 0.44), TRIM)
 	for side: float in [-1.0, 1.0]:
@@ -273,16 +289,102 @@ func _shop(item: Dictionary) -> void:
 	box("asphalt", Vector3(0, tall + 0.03, -deep * 0.5), Vector3(wide - 0.4, 0.06, deep - 0.4), Color("55534F"))
 	box("sheet", Vector3(wide * 0.2, tall + 0.6, -deep * 0.55), Vector3(1.8, 1.2, 1.3), Color("9DA09D"))
 	rod("sheet", Vector3(-wide * 0.3, tall, -deep * 0.7), Vector3(-wide * 0.3, tall + 1.5, -deep * 0.7), 0.16, 0.16, STEEL)
-	rod("metal", Vector3(wide * 0.5 - 0.14, 0.1, 0.09), Vector3(wide * 0.5 - 0.14, tall, 0.09), 0.055, 0.055, STEEL.darkened(0.1), 6)
+	rod("metal", Vector3(wide * 0.5 - 0.14, 0.1, 0.19), Vector3(wide * 0.5 - 0.14, tall, 0.19), 0.055, 0.055, STEEL.darkened(0.1), 6)
 	_shop_front(wide, ground, paint, open)
 	# The name board, lit by the sky only.
 	box("boards", Vector3(0, ground - 0.42, 0.06), Vector3(wide - 0.5, 0.72, 0.12), paint)
 	box("boards", Vector3(0, ground - 0.02, 0.1), Vector3(wide - 0.4, 0.09, 0.22), paint.lightened(0.12))
-	words(item["shop"], Vector3(0, ground - 0.43, 0.125), 0.5, Color("D9CDB0"))
+	box("boards", Vector3(0, ground - 0.8, 0.09), Vector3(wide - 0.4, 0.07, 0.18), paint.lightened(0.12))
+	words(item["shop"], Vector3(0, ground - 0.43, 0.125), 0.58, Color("F2E6C8"))
+	_shop_trim(item, tall, ground, paint)
 	if _rng.randf() < 0.55:
-		_awning(wide - 1.4, ground - 0.85, paint.lightened(0.18))
+		_awning(wide - 1.4, ground - 0.95, paint.lightened(0.18))
 	if open:
 		_shop_inside(wide, deep, ground, kind, tint, item["shop"])
+
+
+## The bold shapes of a front: corner piers, floor bands, brackets, and what hangs off it.
+## None of it can be bumped into: it is flat on the wall or above head height.
+func _shop_trim(item: Dictionary, tall: float, ground: float, paint: Color) -> void:
+	var wide: float = item["wide"]
+	var deep: float = item["deep"]
+	var floors: int = item["floors"]
+	var kind: String = item["wall"]
+	var tint: Color = item["tint"]
+	for side: float in [-1.0, 1.0]:
+		box(kind, Vector3(side * (wide * 0.5 - 0.25), (ground + tall) * 0.5, 0.05), Vector3(0.5, tall - ground, 0.14), tint.lightened(0.07))
+	for i in floors - 1:
+		box("concrete", Vector3(0, ground + 0.1 + i * 3.1, 0.06), Vector3(wide, 0.2, 0.2), TRIM.darkened(0.04))
+	var brackets := roundi(wide / 1.1)
+	for i in brackets:
+		box("concrete", Vector3((i + 0.5) / brackets * wide - wide * 0.5, tall - 0.14, 0.16), Vector3(0.18, 0.3, 0.3), TRIM.darkened(0.1))
+	if floors == 2:
+		box(kind, Vector3(0, tall + 1.2, -0.15), Vector3(wide * 0.42, 0.62, 0.32), tint.lightened(0.04))
+		box("concrete", Vector3(0, tall + 1.56, -0.12), Vector3(wide * 0.42 + 0.16, 0.14, 0.48), TRIM)
+	for end in 2:
+		if item["ends"][end]:
+			_side_wall(-1.0 if end == 0 else 1.0, item, tall, ground)
+	# The yard side: a door unless there is a way through, a downpipe and a cooler.
+	within(Vector3(0, 0, -deep), 180.0, func() -> void:
+		if not item.get("open", false):
+			box("boards", Vector3(wide * 0.24, 1.2, 0.03), Vector3(1.35, 2.4, 0.08), TRIM.darkened(0.2))
+			box("metal", Vector3(wide * 0.24, 1.12, 0.06), Vector3(1.05, 2.2, 0.08), paint)
+		box("concrete", Vector3(wide * 0.24 * (-1.0 if item.get("open", false) else 1.0), 2.62, 0.4), Vector3(1.9, 0.12, 0.8), CEMENT)
+		rod("metal", Vector3(-wide * 0.5 + 0.3, 0.1, 0.08), Vector3(-wide * 0.5 + 0.3, tall, 0.08), 0.06, 0.06, STEEL, 6)
+		box(kind, Vector3(0, tall + 0.3, -0.14), Vector3(wide, 0.6, 0.24), tint)
+		box("concrete", Vector3(0, tall + 0.62, -0.1), Vector3(wide + 0.06, 0.12, 0.36), TRIM.darkened(0.1))
+		bevel("metal", Vector3(0, ground + 0.7, 0.3), Vector3(1.0, 0.7, 0.6), Color("A9ADA8"), 0.05)
+		box("flat", Vector3(0, ground + 0.7, 0.605), Vector3(0.78, 0.48, 0.02), Color("3A3E3F"))
+	)
+	if item.has("blade"):
+		_blade_sign(item["blade"], Vector3(-wide * 0.5 + 0.55, minf(tall - 0.5, ground + 4.6), 0.0), paint)
+	if item.get("tank", false):
+		_roof_tank(Vector3(-wide * 0.2, tall, -deep * 0.6))
+
+
+func _side_wall(side: float, item: Dictionary, tall: float, ground: float) -> void:
+	var wide: float = item["wide"]
+	var deep: float = item["deep"]
+	var kind: String = item["wall"]
+	var tint: Color = item["tint"]
+	var keep := _rng
+	_rng = _dress
+	within(Vector3(side * wide * 0.5, 0, -deep * 0.5), side * 90.0, func() -> void:
+		for i in int(item["floors"]) - 1:
+			box("concrete", Vector3(0, ground + 0.1 + i * 3.1, 0.02), Vector3(deep, 0.2, 0.12), TRIM.darkened(0.12))
+			for across: float in [-0.25, 0.25]:
+				_window(Vector3(across * deep, ground + i * 3.1 + 1.65, 0.2), Vector2(1.1, 1.6))
+		for edge: float in [-1.0, 1.0]:
+			box(kind, Vector3(edge * (deep * 0.5 - 0.25), tall * 0.5, 0.02), Vector3(0.5, tall, 0.1), tint.lightened(0.07))
+		box("concrete", Vector3(0, 0.25, 0.02), Vector3(deep, 0.5, 0.1), CEMENT.darkened(0.12))
+		box("concrete", Vector3(0, tall + 0.62, -0.1), Vector3(deep, 0.12, 0.36), TRIM.darkened(0.1))
+	)
+	_rng = keep
+
+
+## A tall sign standing out from the wall, read from up and down the street.
+func _blade_sign(text: String, spot: Vector3, paint: Color) -> void:
+	var letters := text.length()
+	var high := letters * 0.62 + 0.3
+	var middle := spot + Vector3(0, -high * 0.5 + 0.2, 0.86)
+	box("metal", middle, Vector3(0.2, high, 0.86), paint)
+	box("metal", middle, Vector3(0.14, high + 0.12, 0.98), TRIM)
+	for end: float in [-0.36, 0.36]:
+		rod("metal", Vector3(middle.x, middle.y + end * high, 0.0), Vector3(middle.x, middle.y + end * high, 0.45), 0.035, 0.035, STEEL.darkened(0.3), 5)
+	for i in letters:
+		for face: float in [-1.0, 1.0]:
+			words(text[i], Vector3(middle.x + face * 0.115, middle.y + ((letters - 1) * 0.5 - i) * 0.62, middle.z), 0.62, Color("F6E7BE"), face * 90.0)
+
+
+func _roof_tank(spot: Vector3) -> void:
+	for x: float in [-0.75, 0.75]:
+		for z: float in [-0.75, 0.75]:
+			rod("metal", spot + Vector3(x, 0, z), spot + Vector3(x * 0.9, 1.5, z * 0.9), 0.07, 0.07, STEEL.darkened(0.3), 5)
+	box("metal", spot + Vector3(0, 1.5, 0), Vector3(1.9, 0.12, 1.9), STEEL.darkened(0.25))
+	lathe("boards", spot + Vector3(0, 1.56, 0), [Vector2(1.05, 0), Vector2(1.05, 1.9)], TIMBER.darkened(0.1), 14)
+	lathe("sheet", spot + Vector3(0, 3.44, 0), [Vector2(1.2, 0), Vector2(0.02, 0.75)], Color("6F7672"), 14)
+	for y: float in [1.95, 2.95]:
+		lathe("metal", spot + Vector3(0, y, 0), [Vector2(1.08, 0), Vector2(1.08, 0.08)], STEEL.darkened(0.35), 14)
 
 
 func _shop_front(wide: float, ground: float, paint: Color, open: bool) -> void:
@@ -321,10 +423,15 @@ func _shop_front(wide: float, ground: float, paint: Color, open: bool) -> void:
 
 
 func _awning(wide: float, high: float, tint: Color) -> void:
-	turned("canvas", Vector3(0, high, 0.72), Vector3(wide, 0.03, 1.45), Vector3(22, 0, 0), tint)
+	var cream := Color("E6DCC2")
+	within(Vector3.ZERO, 0.0, func() -> void:
+		at = at * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(22.0)), Vector3(0, high, 0.72))
+		for i in 7:
+			turned("canvas", Vector3((float(i) - 3.0) / 7.0 * wide, 0, 0), Vector3(wide / 7.0, 0.05, 1.45), Vector3.ZERO, cream if i % 2 else tint)
+	)
 	for i in 7:
 		if _rng.randf() < 0.8:
-			box("canvas", Vector3((float(i) - 3.0) / 7.0 * wide, high - 0.4, 1.39), Vector3(wide / 7.0 - 0.03, 0.26, 0.02), tint.darkened(0.12))
+			box("canvas", Vector3((float(i) - 3.0) / 7.0 * wide, high - 0.4, 1.39), Vector3(wide / 7.0, 0.28, 0.03), cream.darkened(0.08) if i % 2 else tint.darkened(0.1))
 	for side: float in [-1.0, 1.0]:
 		rod("metal", Vector3(side * wide * 0.48, high - 0.27, 1.36), Vector3(side * wide * 0.48, high - 0.4, 0.05), 0.02, 0.02, STEEL, 5)
 
@@ -436,13 +543,13 @@ func _house(item: Dictionary) -> void:
 # Street furniture
 
 func _wrecks() -> void:
-	_car(Vector3(-6, 0.02, 2.6), 8.0, Color("6C7F86"))
-	_car(Vector3(20, 0.02, -2.7), 176.0, Color("8B3A31"))
-	_car(Vector3(37, 0.02, 1.4), 58.0, Color("B9B4A6"))
-	_car(Vector3(58, 0.02, -2.9), 184.0, Color("2B2724"), true)
-	_car(Vector3(84, 0.02, 2.9), -6.0, Color("51604C"))
-	_car(Vector3(112, 0.02, -1.6), 140.0, Color("36495C"))
-	_car(Vector3(68, 0.02, 34), 98.0, Color("7B6B4E"))
+	_car(Vector3(-6, 0.02, 2.6), 8.0, Color("6F93A3"))
+	_car(Vector3(20, 0.02, -2.7), 176.0, Color("B23A2C"))
+	_car(Vector3(37, 0.02, 1.4), 58.0, Color("D6D0BF"))
+	_car(Vector3(58, 0.02, -2.9), 184.0, Color("4A423C"), true)
+	_car(Vector3(84, 0.02, 2.9), -6.0, Color("5C7A55"))
+	_car(Vector3(112, 0.02, -1.6), 140.0, Color("3C628A"))
+	_car(Vector3(68, 0.02, 34), 98.0, Color("A88A55"))
 	_bus(Vector3(92, 0.02, -1.0), 63.0)
 	for spot: Array in [[24, 0.4, 0], [26.2, 1.4, 12], [49, -3.2, 80], [51, -1.0, 96], [-22, 2.2, 90], [-22, -1.4, 84]]:
 		_barrier(Vector3(spot[0], 0, spot[1]), spot[2])
@@ -458,35 +565,47 @@ func _wrecks() -> void:
 func _wheel(spot: Vector3, flat := false) -> void:
 	var out := Vector3(0, 0, signf(spot.z))
 	var low := 0.05 if flat else 0.0
-	rod("flat", spot - out * 0.11 - Vector3(0, low, 0), spot + out * 0.11 - Vector3(0, low, 0), 0.33, 0.33, Color("1B1A19"), 14)
-	rod("metal", spot + out * 0.1 - Vector3(0, low, 0), spot + out * 0.125 - Vector3(0, low, 0), 0.19, 0.17, Color("8A8881"), 10)
+	rod("flat", spot - out * 0.11 - Vector3(0, low, 0), spot + out * 0.11 - Vector3(0, low, 0), 0.33, 0.32, Color("252423"), 16)
+	rod("metal", spot + out * 0.1 - Vector3(0, low, 0), spot + out * 0.125 - Vector3(0, low, 0), 0.21, 0.18, Color("B4B2AA"), 12)
 
 
 func _car(spot: Vector3, yaw: float, tint: Color, burnt := false) -> void:
 	within(spot, yaw, func() -> void:
-		var kind := "sheet" if burnt else "metal"
-		# Body: sills, a wider belt, bonnet and boot that fall away at the ends.
-		taper(kind, Vector3(0, 0.24, 0), Vector2(4.05, 1.62), Vector2(4.4, 1.76), 0.3, tint)
-		taper(kind, Vector3(0, 0.54, 0), Vector2(4.4, 1.76), Vector2(4.2, 1.6), 0.3, tint)
-		taper(kind, Vector3(1.35, 0.84, 0), Vector2(1.5, 1.58), Vector2(1.36, 1.42), 0.07, tint)
-		taper(kind, Vector3(-1.75, 0.84, 0), Vector2(0.72, 1.58), Vector2(0.62, 1.42), 0.08, tint)
-		# Cabin: dark glass, then the roof and pillars around it.
-		taper("flat" if burnt else "glass", Vector3(-0.38, 0.84, 0), Vector2(2.3, 1.5), Vector2(1.36, 1.2), 0.5, Color("0E1113") if burnt else PANE, Vector2(-0.1, 0))
-		taper(kind, Vector3(-0.48, 1.33, 0), Vector2(1.42, 1.24), Vector2(1.24, 1.06), 0.08, tint)
+		var kind := "metal"
+		# One long body, back to front, then the glass and a roof that tucks in above it.
+		shell(kind, [
+			[-2.24, 0.40, 0.70, 0.62, 0.76, 0.80, 0.68], [-2.08, 0.28, 0.80, 0.62, 0.87, 0.90, 0.76],
+			[-1.45, 0.24, 0.82, 0.62, 0.90, 0.94, 0.80], [0.95, 0.24, 0.82, 0.62, 0.90, 0.91, 0.79],
+			[1.85, 0.26, 0.81, 0.60, 0.88, 0.80, 0.74], [2.16, 0.32, 0.76, 0.56, 0.82, 0.72, 0.66], [2.24, 0.42, 0.68, 0.54, 0.72, 0.62, 0.62],
+		], tint)
+		var cabin := "flat" if burnt else "glass"
+		var pane := Color("0E1113") if burnt else PANE
+		shell(cabin, [
+			[-1.68, 0.90, 0.72, 0.91, 0.72, 0.92, 0.70], [-1.12, 0.90, 0.76, 1.15, 0.69, 1.37, 0.61],
+			[0.02, 0.90, 0.76, 1.15, 0.69, 1.38, 0.61], [0.92, 0.88, 0.75, 0.89, 0.75, 0.90, 0.72],
+		], pane)
+		shell(kind, [
+			[-1.26, 1.33, 0.58, 1.35, 0.62, 1.38, 0.52], [-0.95, 1.35, 0.60, 1.39, 0.64, 1.45, 0.52],
+			[-0.15, 1.35, 0.60, 1.39, 0.64, 1.45, 0.52], [0.12, 1.32, 0.58, 1.34, 0.62, 1.37, 0.52],
+		], tint)
 		for side: float in [-1.0, 1.0]:
-			rod(kind, Vector3(0.78, 0.84, side * 0.74), Vector3(0.21, 1.35, side * 0.6), 0.045, 0.04, tint, 5)
-			rod(kind, Vector3(-1.54, 0.84, side * 0.74), Vector3(-1.16, 1.35, side * 0.6), 0.07, 0.05, tint, 5)
-			rod(kind, Vector3(-0.42, 0.84, side * 0.76), Vector3(-0.42, 1.35, side * 0.61), 0.04, 0.035, tint, 5)
+			rod(kind, Vector3(0.90, 0.88, side * 0.755), Vector3(0.05, 1.37, side * 0.62), 0.05, 0.045, tint, 5)
+			rod(kind, Vector3(-1.62, 0.90, side * 0.735), Vector3(-1.14, 1.36, side * 0.62), 0.09, 0.07, tint, 5)
+			rod(kind, Vector3(-0.42, 0.88, side * 0.77), Vector3(-0.46, 1.36, side * 0.625), 0.045, 0.04, tint, 5)
 			for x: float in [1.38, -1.36]:
-				rod("flat", Vector3(x, 0.37, side * 0.62), Vector3(x, 0.37, side * 0.865), 0.41, 0.41, Color("0D0D0D"), 14)
-				_wheel(Vector3(x, 0.33, side * 0.79), _rng.randf() < 0.5)
-			box("flat", Vector3(2.17, 0.66, side * 0.6), Vector3(0.08, 0.14, 0.34), Color("C9C6B8") if not burnt else Color("1A1A1A"))
-			box("flat", Vector3(-2.17, 0.68, side * 0.62), Vector3(0.07, 0.13, 0.3), Color("6B1C18"))
-			box("flat", Vector3(-0.4, 0.62, side * 0.872), Vector3(0.012, 0.5, 0.012), Color("151515"))
-			box(kind, Vector3(0.62, 0.92, side * 0.88), Vector3(0.12, 0.12, 0.2), tint.darkened(0.2))
+				rod(kind, Vector3(x, 0.38, side * 0.70), Vector3(x, 0.38, side * 0.915), 0.47, 0.46, tint.darkened(0.12), 16)
+				rod("flat", Vector3(x, 0.37, side * 0.70), Vector3(x, 0.37, side * 0.92), 0.41, 0.41, Color("0D0D0D"), 16)
+				_wheel(Vector3(x, 0.33, side * 0.84), _rng.randf() < 0.5)
+			box("flat", Vector3(2.17, 0.60, side * 0.55), Vector3(0.12, 0.13, 0.30), Color("EDE8D2") if not burnt else Color("1A1A1A"))
+			box("flat", Vector3(-2.2, 0.68, side * 0.56), Vector3(0.10, 0.14, 0.32), Color("A3261E"))
+			for x: float in [-1.02, -0.4, 0.62]:
+				box("flat", Vector3(x, 0.58, side * 0.893), Vector3(0.016, 0.5, 0.02), Color("1B1B1B"))
+			for x: float in [-0.88, 0.0]:
+				box("metal", Vector3(x, 0.74, side * 0.885), Vector3(0.17, 0.035, 0.05), Color("B9B8B0"))
+			bevel(kind, Vector3(0.72, 0.98, side * 0.88), Vector3(0.12, 0.13, 0.22), tint.darkened(0.15), 0.03)
 		for end: float in [-1.0, 1.0]:
-			box("metal", Vector3(end * 2.2, 0.42, 0), Vector3(0.14, 0.18, 1.66), Color("4E4F4E"))
-		box("flat", Vector3(2.2, 0.62, 0), Vector3(0.05, 0.16, 0.8), Color("141414"))
+			bevel("metal", Vector3(end * 2.23, 0.42, 0), Vector3(0.18, 0.2, 1.64), Color("8D8E8A"), 0.05)
+		box("flat", Vector3(2.215, 0.59, 0), Vector3(0.05, 0.12, 0.74), Color("141414"))
 		solid(Vector3(0, 0.5, 0), Vector3(4.4, 0.9, 1.76))
 		solid(Vector3(-0.45, 1.15, 0), Vector3(1.7, 0.5, 1.35))
 	)
@@ -494,7 +613,7 @@ func _car(spot: Vector3, yaw: float, tint: Color, burnt := false) -> void:
 
 func _bus(spot: Vector3, yaw: float) -> void:
 	within(spot, yaw, func() -> void:
-		var tint := Color("B28A34")
+		var tint := Color("D79A2B")
 		box("metal", Vector3(0, 0.95, 0), Vector3(9.6, 1.1, 2.4), tint)
 		box("glass", Vector3(-0.1, 1.95, 0), Vector3(9.2, 0.95, 2.3), PANE)
 		taper("metal", Vector3(0, 2.4, 0), Vector2(9.6, 2.42), Vector2(9.3, 2.0), 0.32, tint.lightened(0.05))
@@ -528,7 +647,7 @@ func _barrier(spot: Vector3, yaw: float) -> void:
 
 func _dumpster(spot: Vector3, yaw: float) -> void:
 	within(spot, yaw, func() -> void:
-		var tint := Color("3F5547")
+		var tint := Color("3E6B52")
 		taper("metal", Vector3(0, 0.12, 0), Vector2(1.9, 0.95), Vector2(2.0, 1.2), 1.0, tint)
 		turned("metal", Vector3(0, 1.2, -0.02), Vector3(2.04, 0.06, 1.26), Vector3(5, 0, 0), tint.darkened(0.3))
 		for i in 4:
@@ -541,9 +660,9 @@ func _rubbish(spot: Vector3) -> void:
 	for i in _rng.randi_range(1, 3):
 		var where := spot + Vector3(_rng.randf_range(-0.6, 0.6), 0, _rng.randf_range(-0.4, 0.4))
 		if _rng.randf() < 0.5:
-			taper("canvas", where, Vector2(0.52, 0.46), Vector2(0.2, 0.18), 0.44, Color("23262A"), Vector2(0.05, 0.03))
+			lathe("flat", where, [Vector2(0.2, 0.0), Vector2(0.29, 0.1), Vector2(0.27, 0.26), Vector2(0.13, 0.4), Vector2(0.05, 0.44), Vector2(0.09, 0.52)], Color("3A4048"), 9)
 		else:
-			turned("boards", where + Vector3(0, 0.17, 0), Vector3(0.45, 0.34, 0.36), Vector3(0, _rng.randf() * 90.0, 0), Color("9B7C55").darkened(_rng.randf() * 0.2))
+			turned("boards", where + Vector3(0, 0.17, 0), Vector3(0.45, 0.34, 0.36), Vector3(0, _rng.randf() * 90.0, 0), Color("B08A5A").darkened(_rng.randf() * 0.2))
 
 
 func _rubble(spot: Vector3, spread: float) -> void:
@@ -577,7 +696,7 @@ func _poles() -> void:
 	for i in 5:
 		var x := -12.0 + i * 30.0
 		var foot := Vector3(x, 0.09, 5.1)
-		rod("metal", foot, foot + Vector3(0, 0.5, 0), 0.13, 0.1, STEEL.darkened(0.25), 8)
+		lathe("metal", foot, [Vector2(0.2, 0), Vector2(0.2, 0.12), Vector2(0.13, 0.2), Vector2(0.11, 0.75), Vector2(0.08, 0.85)], STEEL.darkened(0.3), 10)
 		rod("metal", foot, foot + Vector3(0, 5.6, 0), 0.07, 0.05, STEEL.darkened(0.2), 8)
 		rod("metal", foot + Vector3(0, 5.55, 0), foot + Vector3(0, 5.85, -1.5), 0.04, 0.035, STEEL.darkened(0.2), 6)
 		box("metal", foot + Vector3(0, 5.85, -1.75), Vector3(0.28, 0.12, 0.65), STEEL.darkened(0.1))
@@ -612,11 +731,18 @@ func _camp() -> void:
 		for side: float in [-1.0, 1.0]:
 			_sandbags(Vector3(CAMP_SIZE + 0.4, 0, side * 6.6), 90.0, 3.4)
 			_sandbags(Vector3(CAMP_SIZE + 5.0, 0, side * 5.0), 90.0, 3.0)
-			box("boards", Vector3(CAMP_SIZE - 0.6, 2.3, side * 4.75), Vector3(0.3, 4.6, 0.3), TIMBER.darkened(0.3), true)
-		box("boards", Vector3(CAMP_SIZE - 0.6, 4.4, 0), Vector3(0.24, 0.3, 9.8), TIMBER.darkened(0.3))
-		box("sheet", Vector3(CAMP_SIZE - 0.45, 3.75, 0), Vector3(0.05, 0.95, 5.0), Color("7F8A84"))
-		words("SURVIVOR CAMP", Vector3(CAMP_SIZE - 0.41, 3.75, 0), 0.5, Color("E4DCC6"), 90.0)
-		words("STAY QUIET.  STAY TOGETHER.", Vector3(CAMP_SIZE - 0.49, 3.75, 0), 0.3, Color("E4DCC6"), -90.0)
+			solid(Vector3(CAMP_SIZE - 0.6, 2.3, side * 4.75), Vector3(0.3, 4.6, 0.3))
+			bevel("boards", Vector3(CAMP_SIZE - 0.6, 2.5, side * 4.75), Vector3(0.46, 5.0, 0.46), TIMBER.darkened(0.25), 0.05)
+			bevel("concrete", Vector3(CAMP_SIZE - 0.6, 0.3, side * 4.75), Vector3(0.62, 0.6, 0.62), CEMENT, 0.06)
+			box("metal", Vector3(CAMP_SIZE - 0.6, 5.05, side * 4.75), Vector3(0.54, 0.1, 0.54), STEEL.darkened(0.2))
+			rod("boards", Vector3(CAMP_SIZE - 0.6, 3.3, side * 4.6), Vector3(CAMP_SIZE - 0.6, 4.4, side * 3.4), 0.09, 0.09, TIMBER.darkened(0.2), 6)
+			box("metal", Vector3(CAMP_SIZE - 0.92, 3.0, side * 4.75), Vector3(0.18, 0.34, 0.22), STEEL.darkened(0.4))
+			box("glow", Vector3(CAMP_SIZE - 1.02, 2.98, side * 4.75), Vector3(0.03, 0.22, 0.14), Color("FFE0A0"))
+		bevel("boards", Vector3(CAMP_SIZE - 0.6, 4.6, 0), Vector3(0.36, 0.42, 10.4), TIMBER.darkened(0.2), 0.05)
+		box("boards", Vector3(CAMP_SIZE - 0.45, 3.72, 0), Vector3(0.08, 1.24, 6.3), TIMBER.darkened(0.35))
+		box("metal", Vector3(CAMP_SIZE - 0.45, 3.72, 0), Vector3(0.12, 1.06, 6.1), Color("2F5A4A"))
+		words("SURVIVOR CAMP", Vector3(CAMP_SIZE - 0.38, 3.72, 0), 0.72, Color("F6EBCB"), 90.0)
+		words("STAY QUIET.  STAY TOGETHER.", Vector3(CAMP_SIZE - 0.52, 3.72, 0), 0.4, Color("F6EBCB"), -90.0)
 		_tent(Vector3(-11, 0, 6), 62.0)
 		_tent(Vector3(-4, 0, 13), 12.0)
 		_tent(Vector3(8, 0, 13.4), -22.0)
@@ -625,26 +751,46 @@ func _camp() -> void:
 		_tower(Vector3(12.0, 0, -12.5))
 		_generator(Vector3(4.0, 0, -15.5))
 		_car(Vector3(-13.5, 0, -6.5), 74.0, Color("5E6247"))
+		# Lights strung overhead, from the gate to the watchtower and across to the tents.
+		_string_lights(Vector3(CAMP_SIZE - 0.6, 4.9, -4.75), Vector3(13.3, 5.4, -11.2))
+		_string_lights(Vector3(10.7, 5.4, -11.2), Vector3(-4.3, 2.9, -12.2))
+		_string_lights(Vector3(CAMP_SIZE - 0.6, 4.9, 4.75), Vector3(8.0, 2.6, 13.4))
 		for spot: Vector3 in [Vector3(-13.5, 0, 0.5), Vector3(1.5, 0, 16.8), Vector3(14.5, 0, 9.5)]:
 			_crates(spot)
 	)
 
 
+func _string_lights(from: Vector3, to: Vector3) -> void:
+	var before := from
+	var count := roundi(from.distance_to(to) / 1.3)
+	for i in count:
+		var t := (i + 1.0) / count
+		var next := from.lerp(to, t) - Vector3(0, 3.2 * t * (1.0 - t), 0)
+		rod("flat", before, next, 0.012, 0.012, Color("1B1C1E"), 3, false)
+		if i < count - 1:
+			lathe("glow", next - Vector3(0, 0.16, 0), [Vector2(0.01, 0), Vector2(0.055, 0.05), Vector2(0.03, 0.13)], Color("FFDFA0"), 6)
+		before = next
+
+
 func _camp_wall(index: int) -> void:
 	var wide := TAU * CAMP_SIZE / 30.0 + 0.12
-	var tall := 2.7 + 0.35 * sin(index * 2.4)
-	for side: float in [-0.5, 0.5]:
-		box("boards", Vector3(side * wide * 0.96, tall * 0.5 + 0.1, 0.12), Vector3(0.14, tall + 0.4, 0.14), TIMBER.darkened(0.35))
-	for y: float in [0.7, 2.0]:
-		box("boards", Vector3(0, y, 0.1), Vector3(wide, 0.12, 0.08), TIMBER.darkened(0.2))
+	var tall := 2.9
+	# Heavy posts and rails first, so the wall reads as one built thing from afar.
+	bevel("boards", Vector3(-wide * 0.5, tall * 0.5 + 0.15, 0.02), Vector3(0.26, tall + 0.3, 0.3), TIMBER.darkened(0.3), 0.04)
+	box("metal", Vector3(-wide * 0.5, tall + 0.33, 0.02), Vector3(0.32, 0.07, 0.36), STEEL.darkened(0.2))
+	box("metal", Vector3(0, tall + 0.04, 0.02), Vector3(wide, 0.1, 0.14), STEEL.darkened(0.15))
+	for y: float in [0.6, 1.9]:
+		for face: float in [-0.08, 0.12]:
+			box("boards", Vector3(0, y, face), Vector3(wide, 0.16, 0.07), TIMBER.darkened(0.12))
 	if index % 5 == 3:
 		for i in 9:
-			var tone := TIMBER.darkened(_rng.randf() * 0.3)
-			box("boards", Vector3((i - 4) * wide / 9.0, tall * 0.5 + _rng.randf_range(-0.1, 0.1), 0), Vector3(wide / 9.0 - 0.02, tall, 0.05), tone)
+			var tone := TIMBER.lightened(0.05).darkened(_rng.randf() * 0.16)
+			box("boards", Vector3((i - 4) * wide / 9.0, tall * 0.5 + _rng.randf_range(-0.1, 0.1) * 0.3, 0), Vector3(wide / 9.0 - 0.03, tall, 0.06), tone)
 	else:
-		var tint: Color = [Color("8B8F8C"), Color("7C6A5D"), Color("6F7F83"), Color("8F8570")][index % 4]
-		turned("sheet", Vector3(-wide * 0.24, tall * 0.5, 0), Vector3(wide * 0.56, tall, 0.04), Vector3(0, 0, _rng.randf_range(-1.5, 1.5)), tint)
-		turned("sheet", Vector3(wide * 0.24, tall * 0.5 - 0.08, 0.05), Vector3(wide * 0.56, tall - 0.12, 0.04), Vector3(0, 0, _rng.randf_range(-1.5, 1.5)), tint.darkened(0.12))
+		# Longer runs of one colour, a few panels each.
+		var tint: Color = [Color("A7AFAC"), Color("5F8291"), Color("A9694A")][(index / 5) % 3]
+		for half: float in [-0.25, 0.25]:
+			turned("sheet", Vector3(half * wide, tall * 0.5, 0), Vector3(wide * 0.5, tall, 0.05), Vector3(0, 0, _rng.randf_range(-1.5, 1.5) * 0.25), tint if half < 0.0 else tint.darkened(0.07))
 	solid(Vector3(0, 2.0, 0), Vector3(wide, 4.0, 0.3))
 
 
@@ -663,7 +809,7 @@ func _sandbags(spot: Vector3, yaw: float, length: float) -> void:
 
 func _tent(spot: Vector3, yaw: float) -> void:
 	within(spot, yaw, func() -> void:
-		var tint := Color("6A6B4E").darkened(_rng.randf() * 0.1)
+		var tint := Color("7C8259").darkened(_rng.randf() * 0.1)
 		var half := 2.0
 		var long := 4.6
 		var eave := 1.15
@@ -671,6 +817,9 @@ func _tent(spot: Vector3, yaw: float) -> void:
 		for side: float in [-1.0, 1.0]:
 			box("canvas", Vector3(side * half, eave * 0.5, 0), Vector3(0.04, eave, long), tint)
 			solid(Vector3(side * half, 1.0, 0), Vector3(0.12, 2.0, long))
+			box("canvas", Vector3(side * half, 0.12, 0), Vector3(0.1, 0.24, long + 0.06), tint.darkened(0.35))
+			for seam in 4:
+				box("canvas", Vector3(side * half, eave * 0.5, (seam - 1.5) * long / 3.2), Vector3(0.09, eave, 0.08), tint.darkened(0.18))
 			var run := Vector2(half + 0.2, peak - eave)
 			turned("canvas", Vector3(side * run.x * 0.5, eave + run.y * 0.5 - 0.02, 0), Vector3(run.length(), 0.04, long + 0.3), Vector3(0, 0, -side * rad_to_deg(atan2(run.y, run.x))), tint.lightened(0.05))
 			for end: float in [-1.0, 1.0]:
@@ -688,6 +837,7 @@ func _tent(spot: Vector3, yaw: float) -> void:
 				quad("canvas", b, a, a + up, b + up, tint)
 				quad("canvas", b + up, a + up, top, top, tint)
 		solid(Vector3(0, 1.0, -long * 0.5), Vector3(half * 2.0, 2.0, 0.12))
+		rod("boards", Vector3(0, peak + 0.02, -long * 0.5 - 0.3), Vector3(0, peak + 0.02, long * 0.5 + 0.3), 0.05, 0.05, TIMBER, 6)
 		rod("metal", Vector3(0, 0, long * 0.5), Vector3(0, peak, long * 0.5), 0.04, 0.04, STEEL, 6)
 		for side: float in [-1.0, 1.0]:
 			turned("canvas", Vector3(side * (half - 0.35), 0.95, long * 0.5), Vector3(0.7, 1.9, 0.04), Vector3(0, side * 24.0, 0), tint.darkened(0.08))
@@ -703,15 +853,16 @@ func _supply() -> void:
 		for x: float in [-2.2, 2.2]:
 			for z: float in [-1.3, 1.4]:
 				rod("boards", Vector3(x, 0, z), Vector3(x, 2.75 - z * 0.22, z), 0.06, 0.05, TIMBER.darkened(0.2), 6)
-		turned("canvas", Vector3(0, 2.76, 0.05), Vector3(5.0, 0.04, 3.4), Vector3(-12.0 * -1.0, 0, 0), Color("4F6169"))
+		turned("canvas", Vector3(0, 2.76, 0.05), Vector3(5.0, 0.04, 3.4), Vector3(-12.0 * -1.0, 0, 0), Color("2F6F8A"))
+		box("canvas", Vector3(0, 2.32, 1.72), Vector3(5.0, 0.34, 0.04), Color("E6DCC2"))
 		box("boards", Vector3(0, 0.5, 0.4), Vector3(3.6, 1.0, 0.75), TIMBER.darkened(0.15), true)
 		box("boards", Vector3(0, 1.03, 0.4), Vector3(3.8, 0.07, 0.95), TIMBER)
 		for i in 6:
 			box("metal", Vector3(-1.5 + i * 0.6, 1.17, 0.35 + 0.1 * (i % 2)), Vector3(0.3, 0.2, 0.17), Color("56603F").darkened(0.1 * (i % 3)))
 		for i in 5:
 			turned("boards", Vector3(-1.8 + i * 0.9, 0.3 + 0.55 * (i % 2), -0.9), Vector3(0.85, 0.5, 0.6), Vector3(0, _rng.randf_range(-8, 8), 0), Color("6E6B45").darkened(0.15 * (i % 2)))
-		box("boards", Vector3(0, 0.6, 0.79), Vector3(1.7, 0.42, 0.03), Color("3A3D33"))
-		words("AMMO", Vector3(0, 0.6, 0.81), 0.34, Color("E4DCC6"))
+		box("boards", Vector3(0, 0.58, 0.79), Vector3(2.2, 0.62, 0.04), Color("B23A2C"))
+		words("AMMO", Vector3(0, 0.58, 0.82), 0.52, Color("F6EBCB"))
 		_lamp(Vector3(0, 2.2, 0.6), Color("FFD9A0"), 1.2, 6.0)
 	)
 
@@ -720,7 +871,7 @@ func _fire(spot: Vector3) -> void:
 	within(spot, 0.0, func() -> void:
 		for i in 11:
 			var turn := TAU * i / 11.0
-			turned("concrete", Vector3(cos(turn) * 0.62, 0.1, sin(turn) * 0.62), Vector3(0.3, 0.24, 0.24), Vector3(_rng.randf_range(-15, 15), _rng.randf() * 180.0, 10), Color("6F6A63").darkened(_rng.randf() * 0.3))
+			turned("concrete", Vector3(cos(turn) * 0.62, 0.1, sin(turn) * 0.62), Vector3(0.3, 0.24, 0.24), Vector3(_rng.randf_range(-15, 15), _rng.randf() * 180.0, 10), Color("9A948A").darkened(_rng.randf() * 0.2))
 		for i in 5:
 			var turn := TAU * i / 5.0
 			rod("boards", Vector3(cos(turn) * 0.42, 0.06, sin(turn) * 0.42), Vector3(-cos(turn) * 0.06, 0.4, -sin(turn) * 0.06), 0.06, 0.05, Color("2C221C"), 6)
@@ -728,7 +879,9 @@ func _fire(spot: Vector3) -> void:
 			var turn := TAU * (i + 0.2) / 3.0
 			var middle := Vector3(cos(turn), 0, sin(turn)) * 2.1
 			var side := Vector3(-sin(turn), 0, cos(turn)) * 0.95
-			rod("boards", middle - side + Vector3(0, 0.24, 0), middle + side + Vector3(0, 0.24, 0), 0.24, 0.22, TIMBER.darkened(0.35), 9)
+			rod("boards", middle - side + Vector3(0, 0.24, 0), middle + side + Vector3(0, 0.24, 0), 0.24, 0.22, TIMBER.darkened(0.15), 10)
+			for end: float in [-1.0, 1.0]:
+				rod("flat", middle + side * end * 0.98 + Vector3(0, 0.24, 0), middle + side * end * 1.012 + Vector3(0, 0.24, 0), 0.2, 0.2, Color("D1AE7C"), 10)
 			solid(middle + Vector3(0, 0.22, 0), Vector3(0.7, 0.44, 0.7))
 	)
 	var flames := CPUParticles3D.new()
@@ -787,19 +940,27 @@ func _tower(spot: Vector3) -> void:
 			box("boards", Vector3(0, 4.55, side * 1.4), Vector3(2.9, 0.8, 0.06), TIMBER.darkened(0.1))
 			box("boards", Vector3(side * 1.4, 4.55, 0), Vector3(0.06, 0.8, 2.9), TIMBER.darkened(0.15))
 		box("boards", Vector3(0, 4.0, 0), Vector3(3.1, 0.14, 3.1), TIMBER.darkened(0.2), true)
-		turned("sheet", Vector3(0, 5.75, 0), Vector3(3.8, 0.05, 3.8), Vector3(7, 0, 0), Color("7A7F7A"))
+		turned("sheet", Vector3(0, 5.85, 0), Vector3(4.0, 0.08, 4.0), Vector3(9, 0, 0), Color("A9694A"))
+		for i in 9:
+			box("boards", Vector3(0, 0.35 + i * 0.42, 1.62 - i * 0.012), Vector3(0.6, 0.06, 0.06), TIMBER)
+		for side: float in [-1.0, 1.0]:
+			rod("boards", Vector3(side * 0.32, 0, 1.64), Vector3(side * 0.32, 4.7, 1.52), 0.045, 0.045, TIMBER.darkened(0.15), 6)
+			box("boards", Vector3(0, 3.86, side * 1.5), Vector3(3.3, 0.24, 0.14), TIMBER.darkened(0.3))
+			box("boards", Vector3(0, 4.98, side * 1.42), Vector3(3.0, 0.1, 0.12), TIMBER.lightened(0.05))
+			box("boards", Vector3(side * 1.42, 4.98, 0), Vector3(0.12, 0.1, 3.0), TIMBER.lightened(0.05))
 	)
 
 
 func _generator(spot: Vector3) -> void:
 	within(spot, 0.0, func() -> void:
-		box("metal", Vector3(0, 0.6, 0), Vector3(1.7, 0.9, 0.9), Color("8A6A2E"), true)
+		bevel("metal", Vector3(0, 0.6, 0), Vector3(1.7, 0.9, 0.9), Color("D79A2B"), 0.06, true)
 		box("flat", Vector3(0, 0.12, 0), Vector3(1.85, 0.1, 1.0), Color("1C1C1C"))
 		for i in 6:
 			box("flat", Vector3(-0.5 + i * 0.13, 0.62, 0.455), Vector3(0.05, 0.5, 0.01), Color("1B1B1B"))
 		rod("metal", Vector3(0.6, 1.0, 0), Vector3(0.6, 1.5, 0), 0.05, 0.05, STEEL, 6)
 		for i in 2:
-			rod("metal", Vector3(2.0 + i * 0.75, 0, 0.1), Vector3(2.0 + i * 0.75, 0.86, 0.1), 0.29, 0.29, Color("6B2F27") if i else Color("3D5566"), 14)
+			lathe("metal", Vector3(2.0 + i * 0.75, 0, 0.1), [Vector2(0.28, 0), Vector2(0.28, 0.27), Vector2(0.305, 0.29), Vector2(0.28, 0.31), Vector2(0.28, 0.56), Vector2(0.305, 0.58), Vector2(0.28, 0.6), Vector2(0.28, 0.86)], Color("B23A2C") if i else Color("2C5F86"), 14)
+			rod("metal", Vector3(2.0 + i * 0.75, 0.82, 0.1), Vector3(2.0 + i * 0.75, 0.845, 0.1), 0.275, 0.275, STEEL.darkened(0.3), 14)
 			solid(Vector3(2.0 + i * 0.75, 0.43, 0.1), Vector3(0.55, 0.86, 0.55))
 	)
 

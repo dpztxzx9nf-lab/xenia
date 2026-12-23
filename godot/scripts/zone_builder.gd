@@ -5,6 +5,7 @@ extends Node3D
 
 const ART := "res://mockup_assets/open_world/"
 const CHUNK := 48.0
+const FOOT_SHADE := 0.22
 ## Metres that one repeat of each texture covers, and how shiny the surface is.
 const SURFACES := {
 	"asphalt": [4.0, 0.95], "concrete": [3.0, 0.92], "plaster": [3.0, 0.95], "brick": [1.8, 0.95],
@@ -80,16 +81,25 @@ func quad(kind: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, tint: Co
 	right = right.normalized()
 	var face := right.cross((d - a) if (d - a).length_squared() > 0.000001 else (c - b)).normalized()
 	var rise := face.cross(right)
+	if kind == "boards" and a.distance_to(b) < 0.6 and a.distance_to(d) > a.distance_to(b) * 2.5:
+		# Grain runs the length of a post or an upright plank.
+		var across := right
+		right = rise
+		rise = -across
 	var into := _batch(kind, (a + c) * 0.5)
 	var first := into.points.size()
 	var scale_uv: float = 1.0 / SURFACES[kind][0]
+	var upright := absf(face.y) < 0.5 and kind != "glow"
+	if face.y < -0.5:
+		tint = tint.darkened(0.25)
 	# World-aligned coordinates keep courses of brick and boards level across pieces.
 	for corner: Vector3 in [a, b, c, d]:
 		into.points.append(corner)
 		into.normals.append(face)
 		into.tangents.append_array([right.x, right.y, right.z, 1.0])
 		into.uvs.append(Vector2(corner.dot(right), -corner.dot(rise)) * scale_uv)
-		into.tints.append(tint)
+		# A little shade where things meet the ground, so nothing seems to float.
+		into.tints.append(tint.darkened(FOOT_SHADE * (1.0 - smoothstep(0.0, 1.4, corner.y))) if upright else tint)
 	into.order.append_array([first, first + 2, first + 1, first, first + 3, first + 2])
 
 
@@ -115,6 +125,73 @@ func box(kind: String, middle: Vector3, size: Vector3, tint: Color, solid_too :=
 	hull(kind, ring(middle - drop, size.x, size.z), ring(middle + drop, size.x, size.z), tint, middle.y - drop.y > 0.3)
 	if solid_too:
 		solid(middle, size)
+
+
+## A box with its upper and lower edges cut back, so they catch the light.
+func bevel(kind: String, middle: Vector3, size: Vector3, tint: Color, edge := 0.04, solid_too := false) -> void:
+	var half := size.y * 0.5
+	var full := Vector2(size.x, size.z)
+	var cut := full - Vector2.ONE * edge * 2.0
+	var levels := [[-half, cut], [-half + edge, full], [half - edge, full], [half, cut]]
+	var rings: Array = []
+	for level: Array in levels:
+		rings.append(ring(middle + Vector3(0, level[0], 0), level[1].x, level[1].y))
+	for step in 3:
+		for i in 4:
+			var j := (i + 1) % 4
+			quad(kind, rings[step][i], rings[step][j], rings[step + 1][j], rings[step + 1][i], tint.lightened(0.08) if step == 2 else tint)
+	quad(kind, rings[3][0], rings[3][1], rings[3][2], rings[3][3], tint)
+	if solid_too:
+		solid(middle, size)
+
+
+## A long body from cross-sections, back to front. Each is
+## [x, floor, half width there, waist, half width there, top, half width there].
+func shell(kind: String, sections: Array, tint: Color) -> void:
+	for i in sections.size() - 1:
+		var a: Array = sections[i]
+		var b: Array = sections[i + 1]
+		for level in 2:
+			var y := 1 + level * 2
+			for side: float in [-1.0, 1.0]:
+				var corners := [
+					Vector3(a[0], a[y], side * a[y + 1]), Vector3(b[0], b[y], side * b[y + 1]),
+					Vector3(b[0], b[y + 2], side * b[y + 3]), Vector3(a[0], a[y + 2], side * a[y + 3]),
+				]
+				if side > 0.0:
+					quad(kind, corners[0], corners[1], corners[2], corners[3], tint)
+				else:
+					quad(kind, corners[1], corners[0], corners[3], corners[2], tint)
+		quad(kind, Vector3(a[0], a[5], a[6]), Vector3(b[0], b[5], b[6]), Vector3(b[0], b[5], -b[6]), Vector3(a[0], a[5], -a[6]), tint)
+	for end: float in [-1.0, 1.0]:
+		var s: Array = sections[-1] if end > 0.0 else sections[0]
+		for level in 2:
+			var y := 1 + level * 2
+			quad(kind, Vector3(s[0], s[y], end * s[y + 1]), Vector3(s[0], s[y], -end * s[y + 1]), Vector3(s[0], s[y + 2], -end * s[y + 3]), Vector3(s[0], s[y + 2], end * s[y + 3]), tint)
+
+
+## A round, smoothly shaded shape from [radius, height] steps, lowest first.
+func lathe(kind: String, foot: Vector3, steps: Array[Vector2], tint: Color, sides := 10) -> void:
+	var into := _batch(kind, at * foot)
+	var first := into.points.size()
+	var scale_uv: float = 1.0 / SURFACES[kind][0]
+	for s in steps.size():
+		var slope := steps[mini(s + 1, steps.size() - 1)] - steps[maxi(s - 1, 0)]
+		for i in sides + 1:
+			var turn := TAU * i / sides
+			var out := Vector3(-sin(turn), 0, -cos(turn))
+			var spot := at * (foot + out * steps[s].x + Vector3(0, steps[s].y, 0))
+			var sweep := at.basis * Vector3(-cos(turn), 0, sin(turn))
+			into.points.append(spot)
+			into.normals.append((at.basis * (out * slope.y - Vector3(0, slope.x, 0))).normalized())
+			into.tangents.append_array([sweep.x, sweep.y, sweep.z, -1.0])
+			into.uvs.append(Vector2(turn * steps[0].x, -steps[s].y) * scale_uv)
+			into.tints.append(tint.darkened(FOOT_SHADE * (1.0 - smoothstep(0.0, 1.4, spot.y))))
+	for s in steps.size() - 1:
+		for i in sides:
+			var a := first + s * (sides + 1) + i
+			var b := a + sides + 1
+			into.order.append_array([a, b, a + 1, b, b + 1, a + 1])
 
 
 ## A box turned about its own middle.
@@ -149,8 +226,14 @@ func rod(kind: String, from: Vector3, to: Vector3, thick: float, thin: float, ti
 		for end in 2:
 			into.points.append((to if end else from) + out * (thin if end else thick))
 			into.normals.append(out)
-			into.tangents.append_array([sweep.x, sweep.y, sweep.z, -1.0])
-			into.uvs.append(Vector2(turn * thick, -(from.distance_to(to) if end else 0.0)) * scale_uv)
+			var spot := Vector2(turn * thick, -(from.distance_to(to) if end else 0.0))
+			if kind == "boards":
+				# Grain runs the length of a pole.
+				into.tangents.append_array([along.x, along.y, along.z, -1.0])
+				into.uvs.append(Vector2(-spot.y, spot.x) * scale_uv)
+			else:
+				into.tangents.append_array([sweep.x, sweep.y, sweep.z, -1.0])
+				into.uvs.append(spot * scale_uv)
 			into.tints.append(tint)
 	for i in sides:
 		var a := first + i * 2

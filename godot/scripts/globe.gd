@@ -23,11 +23,12 @@ func _ready() -> void:
 
 func _add_sky() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("4C6078")
-	sky_mat.sky_horizon_color = Color("D8B48C")
-	sky_mat.sky_curve = 0.13
-	sky_mat.ground_horizon_color = Color("B89A7C")
-	sky_mat.ground_bottom_color = Color("6E604E")
+	sky_mat.sky_top_color = Color("3F78B5")
+	sky_mat.sky_horizon_color = Color("EBD6B4")
+	sky_mat.sky_curve = 0.11
+	sky_mat.ground_horizon_color = Color("E8CFA8")
+	sky_mat.ground_curve = 0.2
+	sky_mat.ground_bottom_color = Color("A8906E")
 	sky_mat.sun_angle_max = 18.0
 	sky_mat.sun_curve = 0.08
 	var sky := Sky.new()
@@ -36,13 +37,13 @@ func _add_sky() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("A9B2C0")
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color("B4C4DC")
+	env.ambient_light_energy = 0.66
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.6
+	env.tonemap_white = 2.2
 	env.fog_enabled = true
-	env.fog_light_color = Color("C2A587")
-	env.fog_density = 0.0016
+	env.fog_light_color = Color("D9C3A2")
+	env.fog_density = 0.0009
 	env.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = env
@@ -50,13 +51,14 @@ func _add_sky() -> void:
 
 
 func _add_sun() -> void:
-	# Late afternoon, low from the south-west.
+	# Afternoon light from the south-west, running down Main Street so the road is lit and
+	# anyone standing on it is drawn bright on one side and dark on the other.
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("FFD9A8")
-	sun.light_energy = 1.35
+	sun.light_color = Color("FFEBD0")
+	sun.light_energy = 1.3
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 110.0
-	sun.basis = Basis.looking_at(Vector3(0.62, -0.46, -0.66))
+	sun.directional_shadow_max_distance = 90.0
+	sun.basis = Basis.looking_at(Vector3(0.74, -0.62, -0.36))
 	add_child(sun)
 
 

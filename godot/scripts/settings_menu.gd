@@ -1,4 +1,6 @@
 extends Control
+
+const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 ## Local settings: editing is staged; risky display changes require confirmation.
 
 signal dismissed
@@ -90,14 +92,14 @@ const CONTROLLER_ROWS := [
 
 const DISPLAY_KEYS := ["window_mode", "resolution"]
 const VERIFY_SECONDS := 12.0
-const INK := Color("11131D")
-const SURFACE := Color("1B1E2C")
-const ROW := Color("222635")
-const SOFT := Color("333B4C")
-const TEXT := Color("FAF1E9")
-const MUTED := Color("C0B8BF")
-const AMBER := Color("FFC291")
-const ACCENT := Color("F88953")
+const INK := Color("241C26")
+const SURFACE := Color("30252F")
+const ROW := Color("362A36")
+const SOFT := Color("503C49")
+const TEXT := Color("FFF3E6")
+const MUTED := Color("D4C0C5")
+const AMBER := Color("FFD0A3")
+const ACCENT := Color("FFBA73")
 
 var _prefs: Node
 var _draft: Dictionary
@@ -135,12 +137,15 @@ var _binding_buttons: Dictionary = {}
 var _pending_pad_swap: Dictionary = {}
 var _pending_pad_action := ""
 var _first_bind_button: Button
+var _binding_header: Label
+var _bind_jump_button: Button
 var _stick_plots: Array[Control] = []
 var _stick_readings: Array[Label] = []
 var _pad_status: Label
 var _pad_device := -1
 var _pad_axes: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 var _pad_tick := 0.0
+var _fonts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -148,13 +153,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.045, 0.041, 0.061, 0.79)
+	dim.color = Color(0.075, 0.038, 0.074, 0.76)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
 	_build_shell()
 	_build_dialog()
 	hide()
+	MENU_FEEDBACK.install(self)
 
 
 func open() -> void:
@@ -169,41 +175,50 @@ func open() -> void:
 
 func _build_shell() -> void:
 	_shell = PanelContainer.new()
-	_shell.set_anchor(SIDE_LEFT, 0.07)
-	_shell.set_anchor(SIDE_TOP, 0.07)
-	_shell.set_anchor(SIDE_RIGHT, 0.93)
-	_shell.set_anchor(SIDE_BOTTOM, 0.93)
-	_shell.add_theme_stylebox_override("panel", _surface(INK, 18, 28))
+	_shell.set_anchor(SIDE_LEFT, 0.046)
+	_shell.set_anchor(SIDE_TOP, 0.046)
+	_shell.set_anchor(SIDE_RIGHT, 0.954)
+	_shell.set_anchor(SIDE_BOTTOM, 0.954)
+	var shell_style := _surface(INK, 18, 26)
+	shell_style.border_color = Color("90606A")
+	shell_style.set_border_width_all(1)
+	shell_style.shadow_color = Color(0.08, 0.03, 0.06, 0.4)
+	shell_style.shadow_size = 16
+	_shell.add_theme_stylebox_override("panel", shell_style)
 	add_child(_shell)
 
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 16)
+	root.add_theme_constant_override("separation", 12)
 	_shell.add_child(root)
 	var heading := HBoxContainer.new()
 	root.add_child(heading)
 	var identity := VBoxContainer.new()
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(identity)
-	identity.add_child(_label("XENIA / PREFERENCES", 15, AMBER))
-	identity.add_child(_label("Settings", 42, TEXT))
+	identity.add_child(_label("XENIA  /  PREFERENCES", 14, AMBER, 650))
+	identity.add_child(_label("SETTINGS", 40, TEXT, 800))
 	_back = _button("Back", request_close)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	heading.add_child(_back)
-	root.add_child(HSeparator.new())
+	root.add_child(_divider())
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 24)
+	body.add_theme_constant_override("separation", 22)
 	root.add_child(body)
 	var rail := VBoxContainer.new()
 	rail.add_theme_constant_override("separation", 8)
-	rail.custom_minimum_size.x = 244
+	rail.custom_minimum_size.x = 258
 	body.add_child(rail)
-	rail.add_child(_label("CATEGORIES", 14, MUTED))
+	rail.add_child(_label("CATEGORIES", 14, AMBER, 650))
 	var group := ButtonGroup.new()
 	for index in CATEGORIES.size():
 		var category: Array = CATEGORIES[index]
-		var tab := _button("%s   %s" % [category[0], category[1]], _switch_section.bind(index))
+		var tab := _button(category[1], _switch_section.bind(index))
+		tab.icon = _category_icon(index)
+		tab.add_theme_constant_override("icon_max_width", 24)
+		tab.add_theme_constant_override("h_separation", 13)
+		tab.custom_minimum_size.y = 53
 		tab.toggle_mode = true
 		tab.button_group = group
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -215,7 +230,7 @@ func _build_shell() -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 7)
 	body.add_child(content)
-	_title = _label("", 30, TEXT)
+	_title = _label("", 32, TEXT, 750)
 	content.add_child(_title)
 	_subtitle = _label("", 16, MUTED)
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -224,19 +239,24 @@ func _build_shell() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
+	var scrollbar := _scroll.get_v_scroll_bar()
+	scrollbar.add_theme_stylebox_override("scroll", _surface(Color("251D27"), 4, 4))
+	scrollbar.add_theme_stylebox_override("grabber", _surface(Color("926B73"), 4, 4))
+	scrollbar.add_theme_stylebox_override("grabber_highlight", _surface(AMBER, 4, 4))
+	scrollbar.add_theme_stylebox_override("grabber_pressed", _surface(ACCENT, 4, 4))
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	content.add_child(_scroll)
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rows.add_theme_constant_override("separation", 5)
+	_rows.add_theme_constant_override("separation", 6)
 	_scroll.add_child(_rows)
 
-	root.add_child(HSeparator.new())
+	root.add_child(_divider())
 	var footer := HBoxContainer.new()
 	_footer = footer
 	footer.add_theme_constant_override("separation", 10)
 	root.add_child(footer)
-	_status = _label("", 16, AMBER)
+	_status = _label("", 16, AMBER, 600)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -294,7 +314,7 @@ func _build_input_tabs(content: VBoxContainer) -> void:
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.toggle_mode = true
 		tab.button_group = group
-		var selected := _surface(Color("713F31"), 8, 15)
+		var selected := _surface(Color("63413B"), 8, 15)
 		selected.border_color = ACCENT
 		selected.set_border_width_all(1)
 		tab.add_theme_stylebox_override("pressed", selected)
@@ -306,7 +326,7 @@ func _build_input_tabs(content: VBoxContainer) -> void:
 func _input_device_icon(is_pad: bool) -> ImageTexture:
 	var paths := '<path d="M7.5 7.5h9c2.2 0 3.2 1.3 3.7 3.2l1.2 4.4c.7 2.7-1.8 4.1-3.6 2.3L15 14.6H9l-2.8 2.8c-1.8 1.8-4.3.4-3.6-2.3l1.2-4.4c.5-1.9 1.5-3.2 3.7-3.2Z"/><path d="M7.6 9.8v4m-2-2h4m6.5-.8h.1m2 2h.1"/>' if is_pad else '<rect x="2.5" y="6.5" width="19" height="12" rx="2"/><path d="M6 10h.4m3.5 0h.4m3.4 0h.4m3.5 0h.4M6 13h.4m3.5 0h.4m3.4 0h.4m3.5 0h.4M9 16h6"/>'
 	var image := Image.new()
-	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#FFC291" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + '</g></svg>')
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#FFD0A3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + '</g></svg>')
 	return ImageTexture.create_from_image(image)
 
 
@@ -349,6 +369,8 @@ func _switch_section(index: int) -> void:
 	_stick_readings.clear()
 	_pad_status = null
 	_first_bind_button = null
+	_binding_header = null
+	_bind_jump_button = null
 	_binding_buttons.clear()
 	for child in _rows.get_children():
 		_rows.remove_child(child)
@@ -366,7 +388,13 @@ func _switch_section(index: int) -> void:
 			"sticks":
 				_build_stick_test()
 			"bind_jump":
-				_rows.add_child(_button(row[1], _jump_to_bindings))
+				_bind_jump_button = _button(row[1], _jump_to_bindings)
+				_bind_jump_button.icon = _input_device_icon(_is_controller_tab)
+				_bind_jump_button.add_theme_constant_override("icon_max_width", 24)
+				_bind_jump_button.add_theme_constant_override("h_separation", 9)
+				_bind_jump_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				_bind_jump_button.custom_minimum_size.y = 45
+				_rows.add_child(_bind_jump_button)
 	if index == 0:
 		if _is_controller_tab:
 			_add_bindings(_prefs.PAD_BIND_ACTIONS, true)
@@ -379,15 +407,22 @@ func _switch_section(index: int) -> void:
 
 
 func _add_section_header(text: String) -> void:
-	var label := _label(text, 14, AMBER)
-	label.custom_minimum_size.y = 25
-	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	var label := _label(text, 14, AMBER, 700)
+	label.custom_minimum_size.y = 27
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_rows.add_child(label)
+	if text.ends_with("BINDINGS"):
+		_binding_header = label
 
 
 func _row(label: String, info: String) -> HBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _surface(ROW, 8, 9))
+	var style := _surface(ROW, 8, 7 if info.is_empty() else 10)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	style.border_color = Color("4D3A46")
+	style.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel", style)
 	_rows.add_child(panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 17)
@@ -396,9 +431,9 @@ func _row(label: String, info: String) -> HBoxContainer:
 	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(copy)
-	copy.add_child(_label(label, 18, TEXT))
+	copy.add_child(_label(label, 18, TEXT, 600))
 	if not info.is_empty():
-		var sub := _label(info, 14, MUTED)
+		var sub := _label(info, 15, MUTED)
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		copy.add_child(sub)
 	return row
@@ -426,7 +461,8 @@ func _add_slider(spec: Array) -> void:
 		_reticle_preview.custom_minimum_size.x = 36
 		row.add_child(_reticle_preview)
 	var slider := HSlider.new()
-	slider.custom_minimum_size.x = 144
+	slider.custom_minimum_size.x = 218
+	_style_slider(slider)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var limits: Vector2 = _prefs.LIMITS.get(key, Vector2(spec[4], spec[5]))
 	slider.min_value = limits.x
@@ -437,7 +473,7 @@ func _add_slider(spec: Array) -> void:
 	if key == "music":
 		slider.editable = false
 		slider.focus_mode = Control.FOCUS_NONE
-	var reading := _label(_unit(slider.value, spec[7]), 17, AMBER)
+	var reading := _label(_unit(slider.value, spec[7]), 17, AMBER, 700)
 	reading.custom_minimum_size.x = 55
 	reading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(slider)
@@ -493,6 +529,12 @@ func _add_choice(spec: Array) -> void:
 		_resolution_control = dropdown
 	dropdown.item_selected.connect(func(index: int) -> void: _set_value(key, choices[index]))
 	var popup := dropdown.get_popup()
+	popup.add_theme_font_override("font", _font(550))
+	popup.add_theme_font_size_override("font_size", 17)
+	popup.add_theme_color_override("font_color", TEXT)
+	popup.add_theme_color_override("font_hover_color", TEXT)
+	popup.add_theme_stylebox_override("panel", _control_surface(SURFACE, Color("90606A"), 9, 10))
+	popup.add_theme_stylebox_override("hover", _surface(SOFT, 6, 8))
 	popup.window_input.connect(func(event: InputEvent) -> void:
 		if event.is_action_pressed("pad_back"):
 			popup.hide()
@@ -503,12 +545,15 @@ func _add_choice(spec: Array) -> void:
 
 func _add_bindings(actions: Dictionary, using_pad: bool) -> void:
 	var help := "Select an action, then press a button or squeeze a trigger. Menu or Esc cancels." if using_pad else "Select an action, then press a key or mouse button. Esc cancels."
-	_row("Change a binding", help)
+	var instructions := _row("Change a binding", help)
+	var back_to_input := _button("Input settings", _jump_to_input_settings)
+	instructions.add_child(back_to_input)
 	for action: String in actions:
 		var label: String = actions[action]
 		var row := _row(label, "")
 		var button := _button(_binding_label(action, using_pad), Callable())
-		button.custom_minimum_size.x = 188
+		button.custom_minimum_size.x = 204
+		_style_keycap(button, false)
 		button.accessibility_name = "Rebind " + label
 		_binding_buttons[action] = button
 		row.add_child(button)
@@ -520,6 +565,7 @@ func _add_bindings(actions: Dictionary, using_pad: bool) -> void:
 			_capture_is_pad = using_pad
 			_capture_button = button
 			button.text = "Press button or trigger" if using_pad else "Press key or mouse"
+			_style_keycap(button, true)
 			_status.text = "Menu or Escape cancels." if using_pad else "Escape cancels."
 		)
 
@@ -535,6 +581,18 @@ func _jump_to_bindings() -> void:
 	_refresh()
 	if is_instance_valid(_first_bind_button):
 		_first_bind_button.grab_focus()
+		# Show the section header and multiple binding rows rather than
+		# stopping as soon as the first button reaches the bottom edge.
+		if is_instance_valid(_binding_header):
+			_scroll.scroll_vertical = roundi(_binding_header.position.y)
+
+
+func _jump_to_input_settings() -> void:
+	_cancel_capture()
+	_refresh()
+	if is_instance_valid(_bind_jump_button):
+		_bind_jump_button.grab_focus()
+	_scroll.scroll_vertical = 0
 
 
 func _set_value(key: String, value: Variant) -> void:
@@ -549,6 +607,7 @@ func _refresh() -> void:
 	if is_instance_valid(_resolution_control):
 		_resolution_control.disabled = _draft["window_mode"] != "Windowed"
 	_status.text = "Unsaved changes" if dirty else "All changes saved on this PC"
+	_status.add_theme_color_override("font_color", AMBER if dirty else MUTED)
 	for swatch in _preview_colors:
 		var base: Color = swatch.get_meta("sample")
 		var gamma := 1.0 / float(_draft["brightness"])
@@ -978,6 +1037,7 @@ func _focus_candidates(parent: Node, targets: Array[Control]) -> void:
 func _cancel_capture() -> void:
 	if not _capturing.is_empty() and is_instance_valid(_capture_button):
 		_capture_button.text = _binding_label(_capturing, _capture_is_pad)
+		_style_keycap(_capture_button, false)
 	_capturing = ""
 	_capture_is_pad = false
 	_capture_button = null
@@ -997,28 +1057,105 @@ func _button(text: String, pressed: Callable, primary := false) -> Button:
 	return button
 
 
+func _font(weight: int) -> Font:
+	if not _fonts.has(weight):
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
+		font.font_weight = weight
+		_fonts[weight] = font
+	return _fonts[weight] as Font
+
+
+func _control_surface(color: Color, border: Color, radius: int, inset: int) -> StyleBoxFlat:
+	var style := _surface(color, radius, inset)
+	style.border_color = border
+	style.set_border_width_all(1)
+	return style
+
+
+func _divider() -> HSeparator:
+	var node := HSeparator.new()
+	var line := StyleBoxLine.new()
+	line.color = Color("654952")
+	line.thickness = 1
+	node.add_theme_stylebox_override("separator", line)
+	return node
+
+
+func _category_icon(index: int) -> Texture2D:
+	var paths := [
+		'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 13h1m3 0h1m3 0h1m3 0h1M8 16h8"/>',
+		'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/><circle cx="9.5" cy="12" r="2.5"/>',
+		'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+		'<path d="M3 9h4l5-4v14l-5-4H3zM15 8c3 2 3 6 0 8M18 5c5 4 5 10 0 14"/>',
+		'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7" r="1.5"/><path d="M6 10l6 2 6-2m-6 2v3l-3 4m3-4 3 4"/>',
+		'<path d="M3 5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4v-4H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M6 10h9M6 13h5"/>']
+	var img := Image.new()
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g stroke="#FFD0A3" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">%s</g></svg>' % paths[index]
+	if img.load_svg_from_string(svg, 2.0) != OK:
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _slider_icon(color: Color) -> Texture2D:
+	var img := Image.new()
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8" fill="#%s" stroke="#FFF3E6" stroke-width="1.5"/></svg>' % color.to_html(false)
+	if img.load_svg_from_string(svg) != OK:
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _style_slider(slider: HSlider) -> void:
+	var track := _surface(Color("201822"), 4, 0)
+	track.content_margin_top = 4
+	track.content_margin_bottom = 4
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = ACCENT
+	var highlight := fill.duplicate() as StyleBoxFlat
+	highlight.bg_color = AMBER
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", highlight)
+	slider.add_theme_icon_override("grabber", _slider_icon(ACCENT))
+	slider.add_theme_icon_override("grabber_highlight", _slider_icon(AMBER))
+	slider.add_theme_icon_override("grabber_disabled", _slider_icon(SOFT))
+	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _style_keycap(button: Button, capturing: bool) -> void:
+	var edge := AMBER if capturing else Color("94666E")
+	var fill := Color("664237") if capturing else Color("211923")
+	button.add_theme_stylebox_override("normal", _control_surface(fill, edge, 7, 10))
+	button.add_theme_stylebox_override("hover", _control_surface(Color("543744"), AMBER, 7, 10))
+	button.add_theme_stylebox_override("pressed", _control_surface(Color("664237"), AMBER, 7, 10))
+	button.custom_minimum_size.y = 37
+	button.add_theme_color_override("font_color", AMBER if capturing else TEXT)
+
+
 func _style_button(button: BaseButton, primary: bool) -> void:
-	button.custom_minimum_size.y = 43
+	button.custom_minimum_size.y = 44
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", _font(650))
 	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_color", INK if primary else TEXT)
-	button.add_theme_color_override("font_hover_color", INK if primary else TEXT)
-	button.add_theme_color_override("font_pressed_color", TEXT)
-	button.add_theme_color_override("font_focus_color", INK if primary else TEXT)
-	button.add_theme_color_override("font_disabled_color", MUTED)
-	button.add_theme_stylebox_override("normal", _surface(ACCENT if primary else ROW, 8, 15))
-	button.add_theme_stylebox_override("hover", _surface(AMBER if primary else SOFT, 8, 15))
-	button.add_theme_stylebox_override("pressed", _surface(Color("8D422B"), 8, 15))
-	button.add_theme_stylebox_override("disabled", _surface(SURFACE, 8, 15))
-	var focus := _surface(Color.TRANSPARENT, 8, 0)
-	focus.border_color = AMBER
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(key, INK if primary else TEXT)
+	button.add_theme_color_override("font_disabled_color", Color("A78F98"))
+	button.add_theme_stylebox_override("normal", _control_surface(ACCENT if primary else Color("291F2A"), Color("FFD8A9") if primary else Color("74545F"), 8, 13))
+	button.add_theme_stylebox_override("hover", _control_surface(AMBER if primary else SOFT, AMBER, 8, 13))
+	button.add_theme_stylebox_override("pressed", _control_surface(Color("F1A36D") if primary else Color("654139"), AMBER, 8, 13))
+	button.add_theme_stylebox_override("disabled", _surface(SURFACE, 8, 13))
+	var focus := _surface(Color.TRANSPARENT, 9, 0)
+	focus.draw_center = false
+	focus.border_color = Color("FFF3E0")
 	focus.set_border_width_all(2)
+	focus.set_expand_margin_all(2)
 	button.add_theme_stylebox_override("focus", focus)
 
 
-func _label(text: String, size: int, color: Color) -> Label:
+func _label(text: String, size: int, color: Color, weight := 500) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.add_theme_font_override("font", _font(weight))
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
 	return label
@@ -1031,3 +1168,4 @@ func _surface(color: Color, radius: int, inset: int) -> StyleBoxFlat:
 	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		style.set_content_margin(side, inset)
 	return style
+

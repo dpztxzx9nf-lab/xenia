@@ -94,7 +94,7 @@ func _ready() -> void:
 	_apply_cam()
 
 	var hint := Label.new()
-	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  MARK    TAB / ESC  CLOSE"
+	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  MARK    M / ESC  CLOSE"
 	hint.position = Vector2(520, 860)
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color.WHITE)

@@ -37,7 +37,11 @@ static func load_saved() -> void:
 	best_round = maxi(0, int(file.get_value("zombies", "best_round", 0)))
 	kills = maxi(0, int(file.get_value("zombies", "kills", 0)))
 	headshots = maxi(0, int(file.get_value("zombies", "headshots", 0)))
-	equip(String(file.get_value("zombies", "tint", "")))
+	# The saved base character is authoritative; only Drift uses the crew tint.
+	if Boot.player_skin == "drift":
+		equip(String(file.get_value("zombies", "tint", "")))
+	else:
+		equip("pace")
 
 
 static func save() -> void:

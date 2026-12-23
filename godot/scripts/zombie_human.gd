@@ -43,6 +43,7 @@ const FINGERS := ["index", "middle", "ring", "pinky"]
 static var _materials: Dictionary = {}
 static var _stump: ArrayMesh
 
+var _camera_fade := false
 var look := Look.MAN
 var crawling := false
 var dead := false
@@ -79,9 +80,16 @@ var _head_gone := false
 var _reach := Vector2(0.5, 0.5)
 var _tilt := 0.0
 var _stoop := 1.0
+var _shot_surface := preload("res://scripts/zombie_shot_surface.gd").new()
 
 
-func setup(which: int, seed_value: int = 0) -> void:
+## Where a shot first touches the posed body the player sees, or empty for a miss.
+func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
+	return _shot_surface.intersect(from, to)
+
+
+func setup(which: int, seed_value: int = 0, camera_fade: bool = false) -> void:
+	_camera_fade = camera_fade
 	look = which as Look
 	process_priority = 80
 	var dice := RandomNumberGenerator.new()
@@ -104,6 +112,7 @@ func setup(which: int, seed_value: int = 0) -> void:
 	var mesh_node := _dst.get_node("Body") as MeshInstance3D
 	mesh_node.set_surface_override_material(0, _material(false, dice.randi() % SKIN_TINTS.size()))
 	mesh_node.set_surface_override_material(1, _material(true, dice.randi() % CLOTH_TINTS.size()))
+	_shot_surface.setup(mesh_node, _dst)
 	_link_bones()
 	_pose_fingers()
 	_play_clip("Idle_Loop")
@@ -364,11 +373,12 @@ func _play_clip(clip: String, loop: bool = true) -> void:
 
 
 func _material(cloth: bool, shade: int) -> ShaderMaterial:
-	var key := [look, cloth, shade]
+	var key := [look, cloth, shade, _camera_fade]
 	if not _materials.has(key):
 		var maps: Array = MAPS[look]
 		var made := ShaderMaterial.new()
 		made.shader = CLOTH_SHADER if cloth else SKIN_SHADER
+		made.set_shader_parameter("camera_fade", _camera_fade)
 		made.set_shader_parameter("albedo_map", maps[2 if cloth else 0])
 		made.set_shader_parameter("detail_map", maps[3 if cloth else 1])
 		made.set_shader_parameter("tint", CLOTH_TINTS[shade] if cloth else SKIN_TINTS[shade])

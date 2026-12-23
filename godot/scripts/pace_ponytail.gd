@@ -9,6 +9,7 @@ const DAMPING := 9.0
 const MAX_BEND := 0.13
 
 var _skeleton: Skeleton3D
+var _look: ShaderMaterial  # The hit flash swaps material_override for a moment.
 var _tip := Vector3.ZERO
 var _speed := Vector3.ZERO
 var _goal := Vector3.ZERO
@@ -19,6 +20,7 @@ func setup(tail: Mesh, material: ShaderMaterial, skeleton: Skeleton3D) -> void:
 	name = "Ponytail"
 	mesh = tail
 	_skeleton = skeleton
+	_look = material
 	material_override = material
 	# After the humanoid has posed its bones for this frame.
 	process_priority = 90
@@ -52,4 +54,4 @@ func _process(delta: float) -> void:
 	bend = bend.limit_length(MAX_BEND)
 	if (frame * (TIP + bend)).distance_to(_tip) > MAX_BEND * 2.0:
 		_tip = frame * (TIP + bend)
-	material_override.set_shader_parameter("bend", bend)
+	_look.set_shader_parameter("bend", bend)

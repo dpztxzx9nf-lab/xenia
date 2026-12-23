@@ -3,6 +3,8 @@ extends Control
 signal dismissed(was_chat: bool)
 signal badge_changed(count: int)
 signal party_attention_changed(count: int)
+signal party_state_changed(state: Dictionary)
+signal party_launch_received(launch: Dictionary)
 const POLL_SECONDS := 4.0
 const MUTE_FILE := "user://chat_mutes.cfg"
 const MAX_MUTES := 400
@@ -48,6 +50,8 @@ var _name_input: LineEdit
 var _chat_text: RichTextLabel
 var _chat_input: LineEdit
 var _send_button: Button
+var _party_heading: Label
+var _fonts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -64,13 +68,13 @@ func _ready() -> void:
 	var box := PanelContainer.new()
 	_friends_panel = box
 	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	box.offset_left = -530
-	box.offset_right = 530
-	box.offset_top = -320
-	box.offset_bottom = 320
+	box.offset_left = -570
+	box.offset_right = 570
+	box.offset_top = -345
+	box.offset_bottom = 345
 	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color("211923")
-	skin.border_color = Color("76504C")
+	skin.bg_color = Color("261C27")
+	skin.border_color = Color("98675E")
 	skin.set_border_width_all(1)
 	skin.set_corner_radius_all(16)
 	for side in [SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT]:
@@ -84,20 +88,25 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	col.add_child(top)
-	var title := _label("FRIENDS & PARTY", 26)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
-	top.add_child(_button("COPY GAME LINK", _copy_link))
-	top.add_child(_button("DONE", dismiss))
-	col.add_child(HSeparator.new())
+	var title_col := VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override("separation", 0)
+	top.add_child(title_col)
+	title_col.add_child(_label("XENIA  /  SOCIAL", 13, Color("FFBA73"), 650))
+	title_col.add_child(_label("FRIENDS & PARTY", 32, Color("FFF3E0"), 800))
+	for button: Button in [_button("COPY GAME LINK", _copy_link), _button("DONE", dismiss)]:
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.custom_minimum_size.y = 42
+		top.add_child(button)
+	col.add_child(_divider())
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 22)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(columns)
-	var left := _column(columns, 0.92)
-	var right := _column(columns, 1.08)
-	left.add_child(_label("FRIENDS", 18))
+	var left := _column(columns, 1.18)
+	var right := _column(columns, 0.82)
+	left.add_child(_label("FRIENDS", 17, Color("FFD0A3"), 700))
 	var add_row := HBoxContainer.new()
 	left.add_child(add_row)
 	_name_input = _entry("Friend’s username", 16)
@@ -106,7 +115,8 @@ func _ready() -> void:
 	add_row.add_child(_button("ADD FRIEND", _send_friend_request))
 	_friends = _scroll_list(left)
 
-	right.add_child(_label("YOUR PARTY", 18))
+	_party_heading = _label("YOUR PARTY", 17, Color("FFD0A3"), 700)
+	right.add_child(_party_heading)
 	_roster = _scroll_list(right)
 
 	_chat_panel = PanelContainer.new()
@@ -268,7 +278,7 @@ func _poll() -> void:
 
 func _refresh(identity: String) -> void:
 	if not in_world or not _global_chat:
-		var result: Dictionary = await Account.social_request("social", {"place": "world" if in_world else "menu"})
+		var result: Dictionary = await Account.social_request("social", {"place": "world" if in_world else "menu", "partyLaunch": 1})
 		if identity != Account.account_id or not Account.signed_in:
 			return
 		if not result["ok"]:
@@ -282,6 +292,12 @@ func _refresh(identity: String) -> void:
 				_status.text = ""
 			var state: Dictionary = result["body"]
 			state.erase("t")
+			var party: Variant = state.get("party")
+			if party is Dictionary:
+				var launch: Variant = party.get("launch")
+				party.erase("launch")
+				if not in_world and launch is Dictionary:
+					party_launch_received.emit(launch)
 			# An unchanged heartbeat shouldn't rebuild rows or steal focus.
 			if state != _social:
 				_social = state
@@ -328,6 +344,7 @@ func _render_social() -> void:
 	var incoming: Array = _social.get("incoming", [])
 	_emit_attention()
 	var party: Dictionary = _party()
+	party_state_changed.emit(party)
 	var key := String(party.get("leader", ""))
 	if key != _party_key:
 		_party_key = key
@@ -344,37 +361,49 @@ func _render_social() -> void:
 	if not visible or not _friends_panel.visible:
 		return
 
+	# Retain menu focus across display-only social list refreshes.
+	var focused := get_viewport().gui_get_focus_owner()
+	var old_focus := String(focused.get_meta("social_focus", "")) if is_instance_valid(focused) else ""
 	_clear_rows(_friends)
 	_clear_rows(_roster)
 	var members: Array = party.get("members", [])
 	var invited: Array = party.get("invited", [])
 	var member_ids: Array = []
+	_party_heading.text = "YOUR PARTY   %d / 4" % maxi(1, members.size())
 	for member in members:
 		member_ids.append(member.get("id"))
-		var suffix := "  ·  LEADER" if member.get("leader", false) else ""
+		var states: PackedStringArray = []
+		if member.get("leader", false):
+			states.append("LEADER")
 		if not member.get("online", false):
-			suffix += "  ·  AWAY"
+			states.append("AWAY")
 		elif member.get("place", "") == "world":
-			suffix += "  ·  IN GAME"
-		_roster.add_child(_label(String(member["name"]) + suffix, 17))
+			states.append("IN GAME")
+		else:
+			states.append("ONLINE")
+		_row(_roster, String(member["name"]), "  •  ".join(states), [], "member:" + String(member.get("id", "")))
 	if members.is_empty():
-		_roster.add_child(_label(Account.player_name + "  ·  YOU", 17))
-		_roster.add_child(_label("Invite an online friend to start a party.", 15))
+		_row(_roster, Account.player_name, "YOU", [], "self")
+		_empty_card(_roster, "Invite an online friend to start a party.")
 	else:
-		_roster.add_child(_button("LEAVE PARTY", _perform.bind("party/leave", {}, "Left the party.")))
+		for i in range(members.size(), 4):
+			_empty_slot(_roster)
+		var leave := _button("LEAVE PARTY", _perform.bind("party/leave", {}, "Left the party."))
+		leave.set_meta("social_focus", "leave")
+		_roster.add_child(leave)
 
 	for invitation in invites:
 		var leader := String(invitation["leader"])
-		_row(_friends, String(invitation["name"]) + "  ·  PARTY INVITE", [
+		_row(_friends, String(invitation["name"]), "PARTY INVITE", [
 			_button("JOIN", _perform.bind("party/accept", {"leader": leader}, "Joined the party.")),
 			_button("DECLINE", _perform.bind("party/decline", {"leader": leader}, "Invite declined."))
-		])
+		], "invite:" + leader)
 	for request in incoming:
 		var id := String(request["id"])
-		_row(_friends, String(request["name"]) + "  ·  FRIEND REQUEST", [
+		_row(_friends, String(request["name"]), "FRIEND REQUEST", [
 			_button("ACCEPT", _perform.bind("friends/accept", {"id": id}, "Friend added.")),
 			_button("DECLINE", _perform.bind("friends/decline", {"id": id}, "Request declined."))
-		])
+		], "request:" + id)
 	for friend in _social.get("friends", []):
 		var id := String(friend["id"])
 		var online: bool = friend.get("online", false)
@@ -383,11 +412,20 @@ func _render_social() -> void:
 		var button := _button(action, _perform.bind("party/invite", {"id": id}, "Party invite sent."))
 		button.disabled = not online or id in member_ids or id in invited or members.size() >= 4 \
 				or (not _party_key.is_empty() and _party_key != _identity)
-		_row(_friends, String(friend["name"]) + "  ·  " + state, [button])
+		_row(_friends, String(friend["name"]), state, [button], "friend:" + id)
 	for request in _social.get("outgoing", []):
-		_friends.add_child(_label(String(request["name"]) + "  ·  REQUEST SENT", 15))
+		_row(_friends, String(request["name"]), "REQUEST SENT", [], "sent:" + String(request.get("id", "")))
 	if _friends.get_child_count() == 0:
-		_friends.add_child(_label("Add a friend by their Xenia username.", 16))
+		_empty_card(_friends, "Add a friend by their Xenia username.")
+	if not old_focus.is_empty():
+		var restored := false
+		for button: Button in _friends_panel.find_children("*", "Button", true, false):
+			if String(button.get_meta("social_focus", "")) == old_focus and not button.disabled and button.is_visible_in_tree():
+				button.grab_focus()
+				restored = true
+				break
+		if not restored:
+			_name_input.grab_focus()
 
 
 func _emit_attention() -> void:
@@ -592,6 +630,7 @@ func _column(parent: Control, ratio: float) -> VBoxContainer:
 func _scroll_list(parent: Control, height: float = 0.0) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	scroll.custom_minimum_size.y = height
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(scroll)
@@ -602,16 +641,68 @@ func _scroll_list(parent: Control, height: float = 0.0) -> VBoxContainer:
 	return list
 
 
-func _row(parent: Control, text: String, actions: Array[Button]) -> void:
+func _row(parent: Control, player_name: String, state: String, actions: Array[Button], key: String) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _surface(Color("352833"), Color("61464F"), 9, 10))
+	parent.add_child(card)
 	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var title := _label(text, 16)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var avatar := PanelContainer.new()
+	avatar.custom_minimum_size = Vector2(43, 43)
+	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar.add_theme_stylebox_override("panel", _surface(Color("58404A"), Color("90616A"), 21, 0))
+	row.add_child(avatar)
+	var initial := _label(player_name.substr(0, 1).to_upper() if not player_name.is_empty() else "?", 20, Color("FFF2DF"), 750)
+	initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	avatar.add_child(initial)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override("separation", 2)
+	row.add_child(copy)
+	var title := _label(player_name, 17, Color("FFF3E0"), 650)
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	row.add_child(title)
+	title.tooltip_text = player_name
+	copy.add_child(title)
+	var tint := Color("FFD0A3")
+	if state == "OFFLINE" or state.contains("AWAY"):
+		tint = Color("B8A3AC")
+	elif state == "ONLINE" or state.contains("IN GAME"):
+		tint = Color("AFE2BF")
+	copy.add_child(_label(state, 12, tint, 700))
 	for button in actions:
+		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		button.set_meta("social_focus", key + ":" + button.text)
 		row.add_child(button)
+
+
+func _empty_slot(parent: Control) -> void:
+	var slot := PanelContainer.new()
+	slot.add_theme_stylebox_override("panel", _surface(Color("2C232D"), Color("58404A"), 9, 10))
+	parent.add_child(slot)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	slot.add_child(row)
+	var glyph := _label("+", 22, Color("B49AA4"), 600)
+	glyph.custom_minimum_size = Vector2(43, 43)
+	glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(glyph)
+	var note := _label("OPEN SLOT", 13, Color("B49AA4"), 650)
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(note)
+
+
+func _empty_card(parent: Control, text: String) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _surface(Color("2E232D"), Color("5D424B"), 8, 15))
+	parent.add_child(card)
+	var label := _label(text, 15, Color("D4BEC5"))
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	card.add_child(label)
 
 
 func _clear_rows(parent: Control) -> void:
@@ -620,11 +711,42 @@ func _clear_rows(parent: Control) -> void:
 		child.queue_free()
 
 
-func _label(text: String, font_size: int) -> Label:
+func _font(weight: int) -> Font:
+	if not _fonts.has(weight):
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
+		font.font_weight = weight
+		_fonts[weight] = font
+	return _fonts[weight] as Font
+
+
+func _surface(fill: Color, edge: Color, radius: int, margin: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		style.set_content_margin(side, margin)
+	return style
+
+
+func _divider() -> HSeparator:
+	var divider := HSeparator.new()
+	var line := StyleBoxLine.new()
+	line.color = Color("76535D")
+	line.thickness = 1
+	divider.add_theme_stylebox_override("separator", line)
+	return divider
+
+
+func _label(text: String, font_size: int, color: Color = Color("FFF3E0"), weight := 500) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", _font(weight))
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", Color("FCE9D5"))
+	label.add_theme_color_override("font_color", color)
 	return label
 
 
@@ -632,16 +754,38 @@ func _entry(placeholder: String, limit: int) -> LineEdit:
 	var entry := LineEdit.new()
 	entry.placeholder_text = placeholder
 	entry.accessibility_name = placeholder
-	entry.custom_minimum_size.y = 42
+	entry.custom_minimum_size.y = 44
 	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entry.max_length = limit
+	entry.add_theme_font_override("font", _font(550))
+	entry.add_theme_font_size_override("font_size", 16)
+	entry.add_theme_color_override("font_color", Color("FFF3E0"))
+	entry.add_theme_color_override("font_placeholder_color", Color("BBA3AE"))
+	entry.add_theme_stylebox_override("normal", _surface(Color("1F1822"), Color("76545F"), 8, 12))
+	entry.add_theme_stylebox_override("focus", _surface(Color("241C26"), Color("FFBA73"), 8, 12))
 	return entry
 
 
 func _button(text: String, clicked: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(96, 36)
+	button.custom_minimum_size = Vector2(84, 38)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", _font(650))
+	button.add_theme_font_size_override("font_size", 14)
+	var primary := text in ["ADD FRIEND", "INVITE", "ACCEPT", "JOIN", "DONE", "SEND"]
+	var ink := Color("35212B") if primary else Color("FFF3E0")
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(key, ink)
+	button.add_theme_stylebox_override("normal", _surface(Color("FFBA73") if primary else Color("291F2A"), Color("FFD0A3") if primary else Color("76545F"), 7, 9))
+	button.add_theme_stylebox_override("hover", _surface(Color("FFD0A3") if primary else Color("4A303E"), Color("FFD0A3"), 7, 9))
+	button.add_theme_stylebox_override("pressed", _surface(Color("F3A367") if primary else Color("63413B"), Color("FFD0A3"), 7, 9))
+	button.add_theme_stylebox_override("disabled", _surface(Color("30242F"), Color("5D424B"), 7, 9))
+	button.add_theme_color_override("font_disabled_color", Color("A58D98"))
+	var focus := _surface(Color.TRANSPARENT, Color("FFF3E0"), 8, 0)
+	focus.draw_center = false
+	focus.set_expand_margin_all(2)
+	focus.set_border_width_all(2)
+	button.add_theme_stylebox_override("focus", focus)
 	button.pressed.connect(clicked)
 	return button

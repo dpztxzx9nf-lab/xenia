@@ -1,0 +1,34 @@
+extends SubViewport
+## Draws every zombie look once, out of sight, while a survival match loads. Their
+## textures, shaders and meshes are then ready, so the first of each kind to walk in
+## no longer stalls a frame. Nothing here can be seen, heard, hit or counted.
+
+const HUMAN := preload("res://scripts/zombie_human.gd")
+const BELOW := 400.0
+
+var _frames := 0
+
+
+func _ready() -> void:
+	size = Vector2i(64, 64)
+	render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	process_priority = 100
+	var under := Vector3.UP * (Boot.PLANET_RADIUS - BELOW)
+	var eye := Camera3D.new()
+	add_child(eye)
+	eye.global_position = under + Vector3(0, 1.0, 7.0)
+	eye.current = true
+	for look: int in HUMAN.Look.values():
+		var body := Node3D.new()
+		body.set_script(HUMAN)
+		add_child(body)
+		body.global_position = under + Vector3(look * 1.1 - 2.75, 0, 0)
+		body.setup(look, look, true)
+		if look == 0:
+			body.lose_head()
+
+
+func _process(_delta: float) -> void:
+	_frames += 1
+	if _frames > 4:
+		queue_free()

@@ -2,7 +2,7 @@ extends Node3D
 ## One frame or two of burning gas at the muzzle, and the light it throws.
 
 const SHADER := preload("res://shaders/muzzle_flash.gdshader")
-const SECONDS := 0.055
+const SECONDS := 0.042
 
 var _burst: MeshInstance3D
 var _tongues: Array[MeshInstance3D] = []
@@ -18,7 +18,7 @@ func _ready() -> void:
 		_tongues.append(_sheet(false))
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.66, 0.34)
-	_light.omni_range = 4.5
+	_light.omni_range = 2.7
 	_light.shadow_enabled = false
 	add_child(_light)
 	hide()
@@ -44,10 +44,7 @@ func _sheet(facing: bool) -> MeshInstance3D:
 func burst(from: Vector3, along: Vector3, size: float) -> void:
 	if size <= 0.0 or bool(Settings.get_value("reduced_flashes")):
 		return
-	along = along.normalized()
-	var side := along.cross(Vector3.UP)
-	side = along.cross(Vector3.RIGHT).normalized() if side.length() < 0.01 else side.normalized()
-	global_transform = Transform3D(Basis(along, side, along.cross(side)), from)
+	reanchor(from,along)
 	_bright = randf_range(0.8, 1.0)
 	_burst.scale = Vector3.ONE * size * randf_range(0.85, 1.15)
 	_burst.position = Vector3(size * 0.10, 0.0, 0.0)
@@ -59,6 +56,15 @@ func burst(from: Vector3, along: Vector3, size: float) -> void:
 	_left = SECONDS
 	_fade()
 	show()
+
+
+func reanchor(at:Vector3,along:Vector3)->void:
+	along=along.normalized()
+	if along.length_squared()<0.001:
+		return
+	var side:=along.cross(Vector3.UP)
+	side=along.cross(Vector3.RIGHT).normalized() if side.length()<0.01 else side.normalized()
+	global_transform=Transform3D(Basis(along,side,along.cross(side)),at)
 
 
 func _process(delta: float) -> void:
@@ -75,4 +81,4 @@ func _fade() -> void:
 	var now := _bright * clampf(_left / SECONDS, 0.0, 1.0)
 	for piece: MeshInstance3D in [_burst, _tongues[0], _tongues[1]]:
 		(piece.material_override as ShaderMaterial).set_shader_parameter("heat", now)
-	_light.light_energy = 1.6 * now
+	_light.light_energy = 0.75 * now

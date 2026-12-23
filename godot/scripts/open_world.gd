@@ -11,6 +11,7 @@ const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const PROTOCOL := 1
+const Kit := preload("res://scripts/map_kit.gd")
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
 # Positions this far from the planet's centre are only exact to about 2 mm, so bodies need
 # more room than the default or they catch on level ground.
@@ -72,6 +73,7 @@ func _ready() -> void:
 	_build_footing()
 	player.manual_respawn = true
 	player.match_hit = _on_player_hit
+	add_child(preload("res://scripts/zombie_warmup.gd").new())
 	# Look down Main Street on arrival.
 	player.camera_rig.yaw = -PI * 0.5
 	player.look_yaw = player.camera_rig.yaw
@@ -115,6 +117,7 @@ func _make_world() -> void:
 	zone.position.y = Boot.PLANET_RADIUS + Zone.LIFT
 	add_child(zone)
 	zone.build()
+	Kit.hold_effects(zone)
 
 
 func _initial_spawn() -> Vector3:

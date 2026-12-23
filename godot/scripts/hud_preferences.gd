@@ -23,12 +23,14 @@ static func reduced_flashes() -> bool:
 	return bool(Settings.get_value("reduced_flashes"))
 
 
-static func contrast_label(label: Label) -> void:
+## Text sits straight on the scene, so it keeps a thin dark edge to stay readable on pale walls.
+static func contrast_label(label: Label, default_outline: int = 4) -> void:
 	if not is_instance_valid(label):
 		return
-	if Settings.get_value("high_contrast"):
+	var outline := 8 if Settings.get_value("high_contrast") else default_outline
+	if outline > 0:
 		label.add_theme_color_override("font_outline_color", Color("16141A"))
-		label.add_theme_constant_override("outline_size", 8)
+		label.add_theme_constant_override("outline_size", outline)
 	else:
 		label.remove_theme_color_override("font_outline_color")
 		label.remove_theme_constant_override("outline_size")

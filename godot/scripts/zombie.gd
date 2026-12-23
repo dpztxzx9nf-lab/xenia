@@ -101,7 +101,7 @@ func _ready() -> void:
 	# The number in the name is shared online, so everyone sees the same person.
 	var number := int(name.substr(6)) if name.begins_with("Zombie") else int(get_instance_id() % 9973)
 	var looks: Array = LOOKS[kind]
-	humanoid.setup(looks[posmod(number, looks.size())], number)
+	humanoid.setup(looks[posmod(number, looks.size())], number, arena_id >= 0)
 	humanoid.scale = Vector3.ONE * BODY_SCALE[kind]
 
 	floor_snap_length = 0.35

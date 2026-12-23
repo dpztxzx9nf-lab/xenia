@@ -33,6 +33,8 @@ signal hit_damage(amount: float, tint: Color)
 var flat_ground := false
 var practice_range := false
 var practice_challenge := false
+var practice_mobile_challenge := false
+var practice_movement_only := false
 var practice_shot: Callable
 var match_hit: Callable
 var manual_respawn := false
@@ -55,6 +57,9 @@ var hurt_react := 0.0
 var dying := false
 var _die_left := 0.0
 var weapon := ""
+const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
+var _visual_shots: VISUAL_SHOTS
+var _flash_view_layer := 1
 var _flash: Node3D
 var _tracers: Array[Node3D] = []
 var _shot_left := 0.0
@@ -124,6 +129,9 @@ func _ready() -> void:
 	_audio.set_script(load("res://scripts/gun_audio.gd"))
 	add_child(_audio)
 	humanoid.foot_contact.connect(_on_foot_contact)
+	_visual_shots = VISUAL_SHOTS.new()
+	_visual_shots.provider = _visual_anchor
+	add_child(_visual_shots)
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
@@ -150,6 +158,8 @@ func take_damage(amount: float) -> void:
 
 
 func _begin_death() -> void:
+	if _visual_shots:
+		_visual_shots.clear()
 	_clear_control_latches()
 	_clear_landing()
 	dying = true
@@ -174,6 +184,8 @@ func revive(amount: float) -> void:
 
 
 func respawn() -> void:
+	if _visual_shots:
+		_visual_shots.clear()
 	_clear_control_latches()
 	_clear_landing()
 	dying = false
@@ -350,6 +362,8 @@ func _mag() -> int:
 
 
 func _tick_combat(delta: float) -> void:
+	if practice_movement_only:
+		return
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
 	_tick_casing(delta)
@@ -612,13 +626,27 @@ func _sight_steadiness() -> float:
 	return camera_rig.sight_steadiness() if camera_rig and camera_rig.has_method("sight_steadiness") else 0.0
 
 
+func _virtual_spread(gun: Dictionary, extra_spread: float = 0.0) -> float:
+	return float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) + extra_spread
+
+
+## Current game spread, as used by the existing simulation. Pure HUD read.
+func reticle_spread() -> float:
+	var gun := Weapons.spec(weapon)
+	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw"]:
+		return 0.0
+	if int(gun.get("pellets", 1)) > 1:
+		return float(gun["spread"])
+	return _virtual_spread(gun)
+
+
 func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var aim := _aim()
 	if aim.is_empty():
 		return
 	var from: Vector3 = aim["from"]
 	var dir: Vector3 = aim["dir"]
-	var spread := float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) + extra_spread
+	var spread := _virtual_spread(gun, extra_spread)
 	if spread > 0.0:
 		dir = _spread_dir(dir, spread)
 	var reach := float(gun["range"])
@@ -706,28 +734,71 @@ func _spread_dir(dir: Vector3, spread: float) -> Vector3:
 	return (dir + right * randf_range(-spread, spread) + lift * randf_range(-spread, spread)).normalized()
 
 
+func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+	var targets := combat_targets()
+	var params := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1)
+	# Movement bodies are not damage geometry. Only the level can stop this ray.
+	var excluded: Array[RID] = [get_rid()]
+	for node in targets:
+		if is_instance_valid(node) and node is CollisionObject3D:
+			excluded.append(node.get_rid())
+	params.exclude = excluded
+	var obstruction := get_world_3d().direct_space_state.intersect_ray(params)
+	var end: Vector3 = obstruction.get("position", params.to)
+	var result := {"position": end}
+	for node in targets:
+		if not is_instance_valid(node) or node.get("dead"):
+			continue
+		var body: Node3D = node.get("humanoid")
+		if not is_instance_valid(body) or not body.has_method("intersect_skin"):
+			continue
+		var surface: Dictionary = body.intersect_skin(from, end)
+		if surface.is_empty():
+			continue
+		end = surface["position"]
+		result = {"position": end, "target": node, "surface": surface["surface"]}
+	return result
+
+
+var _picked_contact := Vector3.ZERO
 func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: float) -> Node:
 	var best: Node = null
 	var best_along := reach
-	_picked_zone = 0
+	_picked_zone = Zombie.Zone.BODY
 	_wall_hit = _world_hit(from, dir, reach)
 	var wall_along: float = reach if _wall_hit.is_empty() else (_wall_hit["position"] - from).dot(dir)
+	var end := from + dir * wall_along
 	for node in combat_targets():
 		if not is_instance_valid(node) or (not practice_range and node.get("dead")):
 			continue
-		var aim: Vector3 = combat_target_center(node)
-		var to_aim := aim - from
-		var along := to_aim.dot(dir)
-		if along < 0.4 or along > reach:
-			continue
-		if along > wall_along + 0.25 or along >= best_along:
-			continue
-		var zone: int = node.zone_on_ray(from, dir, aim_radius)
-		if zone < 0:
+		var point := combat_target_center(node)
+		var zone := Zombie.Zone.BODY
+		if node.is_in_group("barrels"):
+			zone = node.zone_on_ray(from, dir, aim_radius)
+			if zone < 0:
+				continue
+		else:
+			var body: Node3D = node.get("humanoid")
+			if is_instance_valid(body) and body.has_method("intersect_skin"):
+				var surface: Dictionary = body.intersect_skin(from, end)
+				if surface.is_empty():
+					continue
+				point = surface["position"]
+				if node.has_method("zone_on_ray"):
+					zone = maxi(Zombie.Zone.BODY, node.zone_on_ray(from, dir, aim_radius))
+			elif node.has_method("zone_on_ray"):
+				zone = node.zone_on_ray(from, dir, aim_radius)
+				if zone < 0:
+					continue
+			else:
+				continue
+		var along := (point - from).dot(dir)
+		if along < 0.0 or along > wall_along or along >= best_along:
 			continue
 		best_along = along
 		best = node
 		_picked_zone = zone
+		_picked_contact = point
 	return best
 
 
@@ -746,7 +817,7 @@ func _world_hit(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 
 func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3:
 	if best != null:
-		return from + dir * (combat_target_center(best) - from).dot(dir)
+		return _picked_contact
 	if _wall_hit.is_empty():
 		return from + dir * reach
 	show_impact(_wall_hit["position"], _wall_hit["normal"])
@@ -848,104 +919,25 @@ func _on_casing_gone() -> void:
 	_casing_count = maxi(_casing_count - 1, 0)
 
 
+# Only the visual source changes; game hit/score and network data remain intact.
+func _visual_anchor() -> Dictionary:
+	if dying or weapon.is_empty() or not is_instance_valid(humanoid):
+		return {}
+	if camera_rig and camera_rig.in_eye_view() and is_instance_valid(camera_rig._view_preview):
+		var view = camera_rig._view_preview
+		if is_instance_valid(view._model):
+			return VISUAL_SHOTS.model_anchor(view._model, weapon, "eye", not view.in_scope())
+	return VISUAL_SHOTS.model_anchor(humanoid._rifle, weapon, "body", _flash_view_layer == 1)
+
+
 func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
-	net_shot.emit(from, ends)
 	_shot_left = 0.065
-	# The rest of the world is shown the body's muzzle. In first person the flash belongs on the gun in view.
-	if camera_rig and camera_rig.has_method("view_gun_point"):
-		from = camera_rig.view_gun_point(humanoid.muzzle_local(), from)
-	if _flash == null:
-		_flash = Node3D.new()
-		_flash.set_script(load("res://scripts/muzzle_flash.gd"))
-		add_child(_flash)
-	if flash_size > 0.0 and not ends.is_empty():
-		_flash.burst(from, (ends[0] as Vector3) - from, WeaponHandling.flash_size(weapon))
-	if String(Weapons.spec(weapon).get("mode", "")) == "rocket":
-		# The rocket itself is what flies.
-		ends = []
-	_ensure_tracers(ends.size())
-	var pellet := ends.size() > 1
-	for i in _tracers.size():
-		var tracer := _tracers[i]
-		if i >= ends.size():
-			tracer.visible = false
-			continue
-		var to: Vector3 = ends[i]
-		var delta := to - from
-		var full := delta.length()
-		var length := minf(full, 8.0 if pellet else 14.0)
-		tracer.visible = length > 0.2
-		if not tracer.visible:
-			continue
-		var dir := delta / full
-		var glow := tracer.get_child(0) as MeshInstance3D
-		var core := tracer.get_child(1) as MeshInstance3D
-		var glow_mesh := glow.mesh as CylinderMesh
-		var core_mesh := core.mesh as CylinderMesh
-		var glow_r := 0.005 if pellet else 0.008
-		var core_r := 0.0025 if pellet else 0.004
-		glow_mesh.top_radius = glow_r * 0.45
-		glow_mesh.bottom_radius = glow_r
-		glow_mesh.height = length
-		core_mesh.top_radius = core_r * 0.4
-		core_mesh.bottom_radius = core_r
-		core_mesh.height = length * 0.98
-		tracer.global_transform = Transform3D(_shot_basis(dir), from + dir * (length * 0.5))
-		glow.material_override = Boot.unshaded(Color("F7B317"))
-		core.material_override = Boot.unshaded(Color("FFF4D6"))
-		glow.visible = true
-		core.visible = true
-		tracer.visible = true
+	if _visual_shots:
+		_visual_shots.enqueue(ends, WeaponHandling.flash_size(weapon) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) != "rocket")
 
 
-func _shot_basis(dir: Vector3) -> Basis:
-	var up := dir.normalized()
-	var side := up.cross(Vector3.UP)
-	if side.length() < 0.001:
-		side = up.cross(Vector3.RIGHT)
-	side = side.normalized()
-	var other := side.cross(up).normalized()
-	return Basis(side, up, other)
-
-
-func _ensure_tracers(count: int) -> void:
-	while _tracers.size() < count:
-		var tracer := Node3D.new()
-		var host := get_parent()
-		if host:
-			host.add_child(tracer)
-		else:
-			add_child(tracer)
-		var glow := MeshInstance3D.new()
-		var glow_mesh := CylinderMesh.new()
-		glow_mesh.top_radius = 0.16
-		glow_mesh.bottom_radius = 0.12
-		glow_mesh.height = 1.0
-		glow.mesh = glow_mesh
-		glow.material_override = Boot.unshaded(Color("F7B317"))
-		if practice_range:
-			glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tracer.add_child(glow)
-		var core := MeshInstance3D.new()
-		var core_mesh := CylinderMesh.new()
-		core_mesh.top_radius = 0.07
-		core_mesh.bottom_radius = 0.05
-		core_mesh.height = 1.0
-		core.mesh = core_mesh
-		core.material_override = Boot.unshaded(Color("FFF4D6"))
-		if practice_range:
-			core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		tracer.add_child(core)
-		_tracers.append(tracer)
-
-
-func _process(delta: float) -> void:
-	if _shot_left <= 0.0:
-		return
-	_shot_left = maxf(_shot_left - delta, 0.0)
-	if _shot_left <= 0.0:
-		for tracer in _tracers:
-			tracer.visible = false
+func set_muzzle_flash_view_layer(layer: int) -> void:
+	_flash_view_layer = layer
 
 
 func _clear_control_latches() -> void:
@@ -957,6 +949,8 @@ func _clear_control_latches() -> void:
 
 
 func is_aiming() -> bool:
+	if practice_movement_only:
+		return false
 	if Boot.map_open or match_controls_locked or chat_controls_locked or dying \
 			or weapon.is_empty() or weapon == "chainsaw" or _reloading:
 		return false
@@ -970,11 +964,11 @@ func _update_stance_inputs() -> bool:
 		_aim_latched = false
 	elif Input.is_action_just_pressed("weapon_aim"):
 		_aim_latched = not _aim_latched
-	if not crouch_toggle or chat_controls_locked or practice_challenge:
+	if not crouch_toggle or chat_controls_locked or _fixed_practice_stance():
 		_crouch_latched = false
 	elif Input.is_action_just_pressed("crouch") and not _modal_held_actions.has(&"crouch"):
 		_crouch_latched = not _crouch_latched
-	return not chat_controls_locked and not practice_challenge \
+	return not chat_controls_locked and not _fixed_practice_stance() \
 			and (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch")))
 
 
@@ -1004,6 +998,10 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 				(not weapon.is_empty() and Input.is_action_pressed("attack")):
 			tactical = false
 	return eligible and requested
+
+
+func _fixed_practice_stance() -> bool:
+	return practice_challenge and not practice_mobile_challenge
 
 
 func _physics_process(delta: float) -> void:
@@ -1100,10 +1098,10 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		radial -= GRAVITY * delta
-	elif not chat_controls_locked and not practice_challenge and not _modal_held_actions.has(&"jump") and Input.is_action_just_pressed("jump"):
+	elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") and Input.is_action_just_pressed("jump"):
 		radial = JUMP_VELOCITY
 
-	var input := Vector2.ZERO if practice_challenge or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
@@ -1153,7 +1151,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			_turning_from_sprint = false
 			Boot.face_direction(self, up, aim_forward)
-	elif practice_challenge:
+	elif _fixed_practice_stance():
 		Boot.face_direction(self, up, forward)
 	elif planar.length() > 0.2:
 		_ease_facing(up, planar, delta)
@@ -1189,6 +1187,8 @@ func equip_weapon(kind: String) -> void:
 
 
 func _set_weapon(kind: String) -> void:
+	if practice_movement_only and not kind.is_empty():
+		return
 	if practice_challenge and kind != "m4":
 		return
 	if kind == weapon or not has_weapon(kind):

@@ -3,17 +3,20 @@ extends Node3D
 # Walkable planet: orange sphere, hills and rocks, sunset sky.
 
 var ground_body: StaticBody3D
+var dedicated := false
 var _ground_verts := PackedVector3Array()
 var _ground_indices := PackedInt32Array()
 
 
 func _ready() -> void:
-	_add_sky()
-	_add_sun()
+	if not dedicated:
+		_add_sky()
+		_add_sun()
 	_add_planet()
 	_add_hills()
 	_add_rocks()
-	_add_clouds()
+	if not dedicated:
+		_add_clouds()
 
 
 func _add_sky() -> void:

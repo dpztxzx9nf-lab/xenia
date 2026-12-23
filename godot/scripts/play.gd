@@ -26,6 +26,10 @@ var _chat_previous_mouse := Input.MOUSE_MODE_CAPTURED
 
 # Online play
 var remotes: Dictionary = {}
+var _server_zombies: Dictionary = {}
+var _camp_supply: Node3D
+var _revive_hold := 0.0
+var _revive_target := 0
 # The globe's collision mesh pinches at the north pole (0, R, 0): a player there
 # cannot walk, and a player placed nearby gets dragged back to the pole. Spawn a
 # short way off the pole, where walking and standing apart both work.
@@ -54,7 +58,8 @@ func _ready() -> void:
 	player.up_direction = Boot.surface_up(player.position)
 	Boot.align_to_up(player, player.up_direction)
 
-	_spawn_zombies(player)
+	if not Net.using_dedicated:
+		_spawn_zombies(player)
 
 	var rig := Node3D.new()
 	rig.set_script(load("res://scripts/orbit_camera.gd"))
@@ -74,6 +79,8 @@ func _ready() -> void:
 	_build_minimap()
 	_setup_online()
 	_build_world_chat()
+	if Net.using_dedicated:
+		_build_camp()
 
 
 func _initial_spawn() -> Vector3:
@@ -107,6 +114,13 @@ func _setup_online() -> void:
 	Net.peer_left.connect(_on_peer_left)
 	player.net_shot.connect(_on_local_shot)
 	player.net_swing.connect(_on_local_swing)
+	if Net.using_dedicated:
+		Net.snapshot.connect(_on_world_snapshot)
+		Net.world_event.connect(_on_world_event)
+		Net.set_look_provider(_look)
+		player.manual_respawn = true
+		player.match_hit = _dedicated_hit
+		_send_look()
 	# Later arrivals start a few steps to the side so players do not stand in one spot.
 	if Net.slot > 0:
 		_spawn_offset = SPAWN_OFFSETS[(Net.slot - 1) % SPAWN_OFFSETS.size()]
@@ -121,6 +135,10 @@ func _exit_tree() -> void:
 		Net.message.disconnect(_on_net_message)
 	if Net.peer_left.is_connected(_on_peer_left):
 		Net.peer_left.disconnect(_on_peer_left)
+	if Net.snapshot.is_connected(_on_world_snapshot):
+		Net.snapshot.disconnect(_on_world_snapshot)
+	if Net.world_event.is_connected(_on_world_event):
+		Net.world_event.disconnect(_on_world_event)
 
 
 func _place_offset() -> void:
@@ -156,7 +174,19 @@ func _look() -> Dictionary:
 
 
 func _send_hello() -> void:
+	if Net.using_dedicated:
+		_send_look()
+		return
 	Net.send({"t": "hello", "look": _look()})
+
+
+func _send_look() -> void:
+	Net.send({"op": "look", "t": "look", "look": _look()})
+
+
+func _dedicated_hit(_node: Node, _amount: float, _zone: int) -> bool:
+	# Local shots stay responsive; the dedicated server decides damage.
+	return true
 
 
 func _on_peer_left() -> void:
@@ -172,6 +202,8 @@ func _update_net_label() -> void:
 		return
 	if not Net.is_online():
 		_net_label.text = "SOLO"
+	elif Net.using_dedicated and remotes.is_empty():
+		_net_label.text = "ONLINE WORLD    CAMP"
 	elif remotes.is_empty():
 		_net_label.text = "ONLINE WORLD    NO FRIEND YET"
 	elif remotes.size() == 1:
@@ -211,6 +243,8 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		_remote_for(from).push_state(data)
 	elif t == "shot":
 		_remote_for(from).show_shot(data)
+	if Net.using_dedicated and remotes.has(from) and Net.peer_names.has(from):
+		remotes[from].set_tag(String(Net.peer_names[from]), Color("FFF4D6"))
 
 
 func _on_local_shot(from: Vector3, ends: Array) -> void:
@@ -220,12 +254,23 @@ func _on_local_shot(from: Vector3, ends: Array) -> void:
 	for e in ends.slice(0, 12):
 		var v: Vector3 = e
 		packed.append([snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)])
-	Net.send({"t": "shot", "from": [snappedf(from.x, 0.01), snappedf(from.y, 0.01), snappedf(from.z, 0.01)], "ends": packed})
+	var payload := {"t": "shot", "from": [snappedf(from.x, 0.01), snappedf(from.y, 0.01), snappedf(from.z, 0.01)], "ends": packed, "w": player.weapon}
+	if Net.using_dedicated:
+		var aim_dir := Vector3.FORWARD
+		if packed.size() > 0:
+			var end := Vector3(float(packed[0][0]), float(packed[0][1]), float(packed[0][2]))
+			aim_dir = (end - from).normalized()
+		payload["op"] = "shot"
+		payload["dir"] = WorldNet.pack_vec3(aim_dir)
+	Net.send(payload)
 
 
 func _on_local_swing() -> void:
 	if Net.is_online():
-		Net.send({"t": "shot", "swing": true})
+		if Net.using_dedicated:
+			Net.send({"op": "swing", "t": "shot", "swing": true})
+		else:
+			Net.send({"t": "shot", "swing": true})
 
 
 func _online_tick(delta: float) -> void:
@@ -250,11 +295,16 @@ func _online_tick(delta: float) -> void:
 		if remotes.size() < Net.peer_count():
 			_send_hello()
 	_net_acc += delta
-	if _net_acc >= 1.0 / 15.0:
+	var pose_step := 1.0 / 30.0 if Net.using_dedicated else 1.0 / 15.0
+	if _net_acc >= pose_step:
 		_net_acc = 0.0
 		var st: Dictionary = player.net_state()
 		st["t"] = "state"
+		if Net.using_dedicated:
+			st["op"] = "pose"
 		Net.send(st)
+	if Net.using_dedicated:
+		_tick_camp_actions(delta)
 
 
 func _process(_delta: float) -> void:
@@ -350,6 +400,10 @@ func _process(_delta: float) -> void:
 		_hit_marker.modulate = player.hit_marker_tint
 	if _action_hint:
 		_action_hint.text = "WHEEL SWITCH    FIRE    R RELOAD" if String(player.weapon) != "" else "WHEEL SWITCH    SWING"
+		if Net.using_dedicated:
+			var hint := _camp_hint()
+			if hint != "":
+				_action_hint.text = hint
 		_action_hint.visible = not Boot.map_open
 
 
@@ -436,6 +490,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
 		_set_map_open(not Boot.map_open)
+		get_viewport().set_input_as_handled()
+	elif Net.using_dedicated and event.is_action_pressed("interact"):
+		_try_camp_interact()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") and Boot.map_open:
 		_set_map_open(false)
@@ -674,3 +731,236 @@ func _auto_shots() -> void:
 		var name := "%s-%d.png" % [Net.label if Net.label != "" else "solo", _shots_taken]
 		img.save_png(Net.shot_dir.path_join(name))
 		_shots_taken += 1
+
+
+func _build_camp() -> void:
+	var camp := Node3D.new()
+	camp.name = "Camp"
+	add_child(camp)
+	_camp_supply = StaticBody3D.new()
+	_camp_supply.name = "SupplyTable"
+	_camp_supply.position = WorldNet.supply_point()
+	camp.add_child(_camp_supply)
+	Boot.align_to_up(_camp_supply, Boot.surface_up(_camp_supply.position))
+	var top := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1.6, 0.12, 0.8)
+	top.mesh = box
+	top.material_override = Boot.matte(Color("C9843A"))
+	top.position = Vector3(0.0, 0.86, 0.0)
+	_camp_supply.add_child(top)
+	for x in [-0.68, 0.68]:
+		for z in [-0.28, 0.28]:
+			var leg := MeshInstance3D.new()
+			var leg_mesh := BoxMesh.new()
+			leg_mesh.size = Vector3(0.1, 0.8, 0.1)
+			leg.mesh = leg_mesh
+			leg.material_override = Boot.matte(Color("7B4742"))
+			leg.position = Vector3(float(x), 0.4, float(z))
+			_camp_supply.add_child(leg)
+	var shape := CollisionShape3D.new()
+	var body := BoxShape3D.new()
+	body.size = Vector3(1.6, 0.9, 0.8)
+	shape.shape = body
+	shape.position = Vector3(0.0, 0.45, 0.0)
+	_camp_supply.add_child(shape)
+	_add_street_markers(camp)
+	var fire := MeshInstance3D.new()
+	var pit := CylinderMesh.new()
+	pit.top_radius = 0.55
+	pit.bottom_radius = 0.7
+	pit.height = 0.28
+	fire.mesh = pit
+	fire.material_override = Boot.matte(Color("912A0B"))
+	fire.position = WorldNet.spawn_point(0)
+	camp.add_child(fire)
+	Boot.align_to_up(fire, Boot.surface_up(fire.position))
+
+
+func _add_street_markers(camp: Node3D) -> void:
+	var origin := WorldNet.spawn_point(0)
+	var up := Boot.surface_up(origin)
+	var east := up.cross(Vector3.FORWARD)
+	if east.length() < 0.001:
+		east = up.cross(Vector3.RIGHT)
+	east = east.normalized()
+	var north := east.cross(up).normalized()
+	for i in 8:
+		var along := WorldNet.CAMP_RADIUS + 4.0 + float(i) * 5.0
+		for side in [-1.0, 1.0]:
+			var at: Vector3 = (origin + north * along + east * float(side) * 5.4).normalized() * (Boot.PLANET_RADIUS + 0.05)
+			var post := MeshInstance3D.new()
+			var mesh := BoxMesh.new()
+			mesh.size = Vector3(0.18, 1.4, 0.18)
+			post.mesh = mesh
+			post.material_override = Boot.matte(Color("D44E12"))
+			post.position = at
+			camp.add_child(post)
+			Boot.align_to_up(post, Boot.surface_up(at))
+
+
+func _on_world_snapshot(data: Dictionary) -> void:
+	var you = data.get("you", {})
+	if typeof(you) == TYPE_DICTIONARY and player:
+		player.health = float(you.get("hp", player.health))
+		player.kills = int(you.get("kills", player.kills))
+		var downed := bool(you.get("dn", false))
+		if downed and not player.dying:
+			player.take_damage(player.health)
+		elif not downed and player.dying:
+			player.revive(player.health)
+	var seen_players := {}
+	var rows = data.get("players", [])
+	if typeof(rows) == TYPE_ARRAY:
+		for row in rows:
+			if typeof(row) != TYPE_DICTIONARY:
+				continue
+			var id := int(row.get("id", 0))
+			if id == Net.local_id:
+				continue
+			seen_players[id] = true
+			var remote := _remote_for(id)
+			remote.push_state(row)
+			if Net.peer_names.has(id):
+				remote.set_tag(String(Net.peer_names[id]), Color("FFF4D6"))
+	for id in remotes.keys():
+		if not seen_players.has(id) and not Net.peers.has(id):
+			remotes[id].queue_free()
+			remotes.erase(id)
+	_sync_server_zombies(data.get("zombies", []))
+	_update_net_label()
+
+
+func _sync_server_zombies(rows) -> void:
+	if typeof(rows) != TYPE_ARRAY:
+		return
+	var seen := {}
+	for row in rows:
+		if typeof(row) != TYPE_DICTIONARY:
+			continue
+		var id := int(row.get("id", -1))
+		seen[id] = true
+		var z: CharacterBody3D = _server_zombies.get(id)
+		if z == null or not is_instance_valid(z):
+			z = CharacterBody3D.new()
+			z.name = "Zombie%d" % id
+			z.set_script(load("res://scripts/zombie.gd"))
+			z.replica = true
+			z.player = player
+			add_child(z)
+			z.global_position = WorldNet.vec3(row.get("p"))
+			_server_zombies[id] = z
+		z.target_position = WorldNet.vec3(row.get("p"))
+		z.target_speed = float(row.get("s", 0.0))
+		if bool(row.get("cr", false)) and not z.crawling:
+			z.set_crawling()
+		if bool(row.get("dead", false)) and not z.dead:
+			z.take_hit(99.0, 0)
+		elif not bool(row.get("dead", false)) and z.dead:
+			z.queue_free()
+			_server_zombies.erase(id)
+	for id in _server_zombies.keys():
+		if not seen.has(id):
+			if is_instance_valid(_server_zombies[id]):
+				_server_zombies[id].queue_free()
+			_server_zombies.erase(id)
+
+
+func _on_world_event(data: Dictionary) -> void:
+	var op := String(data.get("op", ""))
+	match op:
+		"welcome":
+			if player and data.has("spawn"):
+				player.global_position = WorldNet.vec3(data.get("spawn"))
+				player.spawn_point = player.global_position
+		"hurt":
+			if player:
+				player.health = float(data.get("health", player.health))
+				player.hurt_flash = 0.25
+		"health", "supply":
+			if player:
+				player.health = float(data.get("health", player.health))
+				if op == "supply":
+					player.resupply_world_ammo()
+		"downed":
+			var id := int(data.get("id", 0))
+			if id == Net.local_id and player and not player.dying:
+				player.take_damage(player.health)
+		"revived":
+			var id := int(data.get("id", 0))
+			if id == Net.local_id and player:
+				player.revive(float(data.get("health", 40.0)))
+		"respawn":
+			if player:
+				player.revive(float(data.get("health", 100.0)))
+				player.global_position = WorldNet.vec3(data.get("p"))
+				player.spawn_point = WorldNet.spawn_point(Net.slot)
+		"correct":
+			if player:
+				player.global_position = WorldNet.vec3(data.get("p"))
+		"zhit":
+			var zid := int(data.get("id", -1))
+			if _server_zombies.has(zid) and is_instance_valid(_server_zombies[zid]):
+				_server_zombies[zid].show_hit(int(data.get("zone", 0)))
+		"kill":
+			if player:
+				player.kills = int(data.get("kills", player.kills))
+				player.confirm_kill()
+
+
+func _camp_hint() -> String:
+	if player == null:
+		return ""
+	if _downed_friend_near() > 0:
+		return "HOLD E    REVIVE"
+	if _camp_supply and WorldNet.surface_gap(player.global_position, _camp_supply.global_position) <= WorldNet.SUPPLY_RANGE:
+		return "E    SUPPLY TABLE"
+	if WorldNet.in_safe_zone(player.global_position):
+		return "CAMP    SAFE ZONE"
+	return ""
+
+
+func _downed_friend_near() -> int:
+	if player == null or player.dying:
+		return 0
+	for id in remotes.keys():
+		var remote: Node3D = remotes[id]
+		if not is_instance_valid(remote):
+			continue
+		if remote._buf.is_empty():
+			continue
+		if remote._buf[-1].get("dn", false) != true:
+			continue
+		if WorldNet.surface_gap(player.global_position, remote.global_position) <= WorldNet.REVIVE_RANGE:
+			return int(id)
+	return 0
+
+
+func _tick_camp_actions(delta: float) -> void:
+	if player == null or player.dying:
+		_revive_hold = 0.0
+		_revive_target = 0
+		return
+	var friend := _downed_friend_near()
+	if friend > 0 and Input.is_action_pressed("interact"):
+		if _revive_target != friend:
+			_revive_target = friend
+			_revive_hold = 0.0
+		_revive_hold += delta
+		if _revive_hold >= WorldNet.REVIVE_TIME:
+			Net.send({"op": "revive", "id": friend})
+			_revive_hold = 0.0
+	else:
+		_revive_hold = 0.0
+		_revive_target = 0
+
+
+func _try_camp_interact() -> void:
+	if player == null or player.dying:
+		return
+	if _downed_friend_near() > 0:
+		return
+	if _camp_supply and WorldNet.surface_gap(player.global_position, _camp_supply.global_position) <= WorldNet.SUPPLY_RANGE:
+		Net.send({"op": "supply"})
+		player.resupply_world_ammo()
+

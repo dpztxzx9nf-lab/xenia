@@ -1,33 +1,44 @@
 extends Node
 
-# Online play. PLAY puts the player in the shared globe world. Every game connects
-# OUT to a small WebSocket relay (services/godot-relay), so nobody opens a port.
-# Each player runs their own character and sends its pose; other games draw it.
+# Online play. PLAY first tries the dedicated encrypted UDP world server, then
+# falls back to the existing WebSocket relay so live play keeps working.
 
 signal entered(online: bool)
 signal peer_joined
 signal peer_left
 signal message(from: int, data: Dictionary)
 signal status_changed
+signal snapshot(data: Dictionary)
+signal world_event(data: Dictionary)
 
 const DEFAULT_RELAY := "wss://xenia-relay.thinkcore.io/ws"
 const SHARED_WORLD := "GLOBE"
 const CONNECT_TIMEOUT := 6.0
+const DEDICATED_TIMEOUT := 2.8
 
 var relay_url := DEFAULT_RELAY
+var play_host := WorldNet.DEFAULT_HOST
+var play_port := WorldNet.DEFAULT_PORT
+var play_insecure := false
 var world := ""
 var connected := false
+var using_dedicated := false
 var peers: Dictionary = {}  # peer id -> true
+var peer_names: Dictionary = {}
 var local_id := 0
 var private_intent := ""
 var slot := 0  # 0 for the first player in the world, 1 for the next, ...
 var status := ""
 
 var _ws := WebSocketPeer.new()
+var _link := EnetLink.new()
 var _entering := false
 var _enter_wait := 0.0
-var _next_id := 1
 var _offline_play := false  # relay unreachable: play the globe solo
+var _try_dedicated := false
+var _dedicated_failed := false
+var _auth_sent := false
+var _look_provider: Callable
 
 # Builder checks only.
 var auto_action := ""  # play, lobby, private_host, private_join, private_solo
@@ -40,9 +51,18 @@ var label := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_link.connected.connect(_on_dedicated_socket)
+	_link.disconnected.connect(_on_dedicated_lost)
+	_link.received.connect(_on_dedicated_packet)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--relay="):
 			relay_url = arg.trim_prefix("--relay=")
+		elif arg.begins_with("--play-host="):
+			play_host = arg.trim_prefix("--play-host=")
+		elif arg.begins_with("--play-port="):
+			play_port = int(arg.trim_prefix("--play-port="))
+		elif arg == "--play-insecure":
+			play_insecure = true
 		elif arg == "--online-play":
 			auto_action = "play"
 		elif arg == "--online-lobby":
@@ -63,11 +83,25 @@ func _ready() -> void:
 			label = arg.trim_prefix("--label=")
 		elif arg == "--drive":
 			drive = true
+	if OS.has_environment("XENIA_PLAY_HOST"):
+		play_host = OS.get_environment("XENIA_PLAY_HOST")
+	if OS.has_environment("XENIA_PLAY_PORT"):
+		play_port = int(OS.get_environment("XENIA_PLAY_PORT"))
+	if OS.get_environment("XENIA_PLAY_INSECURE") == "1":
+		play_insecure = true
 	var beside := OS.get_executable_path().get_base_dir().path_join("relay.txt")
 	if relay_url == DEFAULT_RELAY and FileAccess.file_exists(beside):
 		var line := FileAccess.get_file_as_string(beside).strip_edges()
 		if line.begins_with("ws"):
 			relay_url = line
+	var play_beside := OS.get_executable_path().get_base_dir().path_join("play-server.txt")
+	if play_host == WorldNet.DEFAULT_HOST and FileAccess.file_exists(play_beside):
+		var host_line := FileAccess.get_file_as_string(play_beside).strip_edges()
+		if host_line != "":
+			var parts := host_line.split(":")
+			play_host = parts[0]
+			if parts.size() > 1:
+				play_port = int(parts[1])
 
 
 func is_online() -> bool:
@@ -78,15 +112,21 @@ func peer_count() -> int:
 	return peers.size()
 
 
+func set_look_provider(provider: Callable) -> void:
+	_look_provider = provider
+
+
 # Connect to the shared globe world. entered(true) when in, entered(false) if the
-# relay cannot be reached (the game then plays solo).
+# dedicated server and the relay cannot be reached (the game then plays solo).
 func enter_shared() -> void:
 	leave()
 	_offline_play = false
+	_dedicated_failed = false
 	world = SHARED_WORLD
 	status = "Joining the online world..."
 	status_changed.emit()
-	_connect_world(SHARED_WORLD, "shared")
+	_try_dedicated = true
+	_connect_dedicated()
 
 
 func enter_private(code: String, host: bool) -> void:
@@ -98,7 +138,25 @@ func enter_private(code: String, host: bool) -> void:
 	_connect_world(code, "private")
 
 
+func _connect_dedicated() -> void:
+	_link.close()
+	_auth_sent = false
+	using_dedicated = false
+	var hostname := play_host
+	var tls: TLSOptions = TLSOptions.client_unsafe() if play_insecure or play_host == "localhost" or play_host == "127.0.0.1" else TLSOptions.client()
+	if play_insecure:
+		hostname = play_host if play_host != "127.0.0.1" else "localhost"
+	var err := _link.connect_to(play_host, play_port, hostname, tls)
+	if err != OK:
+		_fallback_from_dedicated()
+		return
+	_entering = true
+	_enter_wait = 0.0
+
+
 func _connect_world(code: String, role: String) -> void:
+	_try_dedicated = false
+	using_dedicated = false
 	var sep := "&" if relay_url.contains("?") else "?"
 	var err := _ws.connect_to_url(relay_url + sep + "role=" + role + "&code=" + code)
 	if err != OK:
@@ -112,9 +170,14 @@ func leave() -> void:
 	if _ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
 		_ws.close()
 	_ws = WebSocketPeer.new()
+	_link.close()
 	connected = false
+	using_dedicated = false
 	_entering = false
+	_try_dedicated = false
+	_auth_sent = false
 	peers.clear()
+	peer_names.clear()
 	world = ""
 	local_id = 0
 	private_intent = ""
@@ -122,24 +185,55 @@ func leave() -> void:
 
 
 func send(data: Dictionary) -> void:
+	if using_dedicated and connected:
+		var payload := data.duplicate()
+		if not payload.has("op"):
+			payload["op"] = String(payload.get("t", "msg"))
+		var reliable := String(payload.get("op", "")) != "pose" and String(payload.get("op", "")) != "state"
+		_link.send(payload, reliable)
+		return
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and connected:
 		_ws.send_text(JSON.stringify({"to": 0, "data": data}))
 
 
 func send_to(peer: int, data: Dictionary) -> void:
+	if using_dedicated and connected:
+		send(data)
+		return
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and connected:
 		_ws.send_text(JSON.stringify({"to": peer, "data": data}))
 
 
 func _finish_offline() -> void:
 	connected = false
+	using_dedicated = false
 	_entering = false
+	_try_dedicated = false
 	status = "Relay unavailable. You can retry or play solo." if private_intent != "" else "Online server not reachable. Playing solo."
 	status_changed.emit()
 	entered.emit(false)
 
 
+func _fallback_from_dedicated() -> void:
+	_link.close()
+	_try_dedicated = false
+	_dedicated_failed = true
+	using_dedicated = false
+	status = "Dedicated world unavailable. Trying the relay..."
+	status_changed.emit()
+	_connect_world(SHARED_WORLD, "shared")
+
+
 func _process(delta: float) -> void:
+	if _try_dedicated or using_dedicated or _link.connecting or _link.ready:
+		_link.poll()
+		if _entering and _try_dedicated:
+			_enter_wait += delta
+			if _link.ready and not _auth_sent:
+				_send_auth()
+			if _enter_wait > DEDICATED_TIMEOUT and not connected:
+				_fallback_from_dedicated()
+		return
 	_ws.poll()
 	var state := _ws.get_ready_state()
 	if _entering:
@@ -166,11 +260,103 @@ func _process(delta: float) -> void:
 			peer_left.emit()
 
 
+func _send_auth() -> void:
+	_auth_sent = true
+	var look := {}
+	if _look_provider.is_valid():
+		var provided = _look_provider.call()
+		if typeof(provided) == TYPE_DICTIONARY:
+			look = provided
+	_link.send({
+		"op": "auth",
+		"ticket": Account.ticket,
+		"name": Account.player_name,
+		"look": look,
+	}, true)
+
+
+func _on_dedicated_socket(_who: ENetPacketPeer) -> void:
+	if _try_dedicated and not _auth_sent:
+		_send_auth()
+
+
+func _on_dedicated_lost(_who: ENetPacketPeer) -> void:
+	if _entering and _try_dedicated and not connected:
+		_fallback_from_dedicated()
+		return
+	if using_dedicated and connected:
+		connected = false
+		using_dedicated = false
+		peers.clear()
+		status = "Disconnected from the online world."
+		status_changed.emit()
+		peer_left.emit()
+
+
+func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
+	var op := String(data.get("op", ""))
+	match op:
+		"welcome":
+			connected = true
+			using_dedicated = true
+			_entering = false
+			_try_dedicated = false
+			peers.clear()
+			peer_names.clear()
+			local_id = int(data.get("id", 0))
+			slot = int(data.get("slot", 0))
+			var list = data.get("peers", [])
+			if typeof(list) == TYPE_ARRAY:
+				for row in list:
+					if typeof(row) != TYPE_DICTIONARY:
+						continue
+					var id := int(row.get("id", 0))
+					peers[id] = true
+					peer_names[id] = String(row.get("name", "FRIEND"))
+					if typeof(row.get("look", {})) == TYPE_DICTIONARY:
+						message.emit(id, {"t": "look", "look": row.get("look", {})})
+			status = "Online."
+			status_changed.emit()
+			world_event.emit(data)
+			entered.emit(true)
+		"peer":
+			var id := int(data.get("id", 0))
+			peers[id] = true
+			peer_names[id] = String(data.get("name", "FRIEND"))
+			peer_joined.emit()
+			if typeof(data.get("look", {})) == TYPE_DICTIONARY:
+				message.emit(id, {"t": "look", "look": data.get("look", {})})
+		"left":
+			peers.erase(int(data.get("id", 0)))
+			peer_names.erase(int(data.get("id", 0)))
+			peer_left.emit()
+		"reject":
+			if _entering:
+				_fallback_from_dedicated()
+			else:
+				status = String(data.get("msg", "Online play failed."))
+				status_changed.emit()
+		"snap":
+			snapshot.emit(data)
+		"look":
+			message.emit(int(data.get("id", 0)), {"t": "look", "look": data.get("look", {})})
+		"shot":
+			message.emit(int(data.get("id", 0)), {
+				"t": "shot",
+				"from": data.get("from", []),
+				"ends": data.get("ends", []),
+				"swing": data.get("swing", false),
+			})
+		_:
+			world_event.emit(data)
+
+
 func _handle(data: Dictionary) -> void:
 	var op := String(data.get("op", ""))
 	match op:
 		"welcome":
 			connected = true
+			using_dedicated = false
 			_entering = false
 			peers.clear()
 			var list = data.get("peers", [])

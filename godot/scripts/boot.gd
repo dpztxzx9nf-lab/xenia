@@ -49,6 +49,10 @@ var _camera_view_notice_tween: Tween
 
 
 func _ready() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if arg == "--dedicated":
+			call_deferred("_start_dedicated")
+			return
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
@@ -76,6 +80,10 @@ func _ready() -> void:
 	_camera_view_notice.add_theme_constant_override("shadow_offset_y", 2)
 	_camera_view_notice.hide()
 	layer.add_child(_camera_view_notice)
+
+
+func _start_dedicated() -> void:
+	get_tree().change_scene_to_file("res://scenes/dedicated_server.tscn")
 
 
 func toggle_camera_perspective(announce := true) -> void:

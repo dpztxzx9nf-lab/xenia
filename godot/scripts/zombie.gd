@@ -104,9 +104,12 @@ func _ready() -> void:
 	add_to_group("zombies")
 	_pick_wander()
 	_path_t = randf() * PATH_EVERY
-	if arena_id >= 0:
-		collision_layer = 2 if not replica else 0
-		collision_mask = 1 if not replica else 0
+	if replica:
+		collision_layer = 0
+		collision_mask = 0
+	elif arena_id >= 0:
+		collision_layer = 2
+		collision_mask = 1
 	if crawling:
 		set_crawling()
 
@@ -290,7 +293,16 @@ func _physics_process(delta: float) -> void:
 	_tick_entrance(delta)
 	if replica:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
-		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
+		if arena_id >= 0:
+			rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
+		else:
+			var up := Boot.surface_up(global_position)
+			up_direction = up
+			var face := target_position - global_position
+			if face.slide(up).length() > 0.04:
+				Boot.face_direction(self, up, face)
+			else:
+				Boot.align_to_up(self, up)
 		humanoid.animate(delta, target_speed, kind == Kind.RUNNER or target_speed > 4.2, true)
 		return
 	_hit_cd = maxf(_hit_cd - delta, 0.0)

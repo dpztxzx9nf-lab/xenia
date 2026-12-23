@@ -222,17 +222,10 @@ func _working_grip(grip: Transform3D) -> Transform3D:
 	return Transform3D(grip.basis, ends[0].lerp(ends[1], move[2]))
 
 
-func _reload_phase_of(player: CharacterBody3D) -> float:
-	if not bool(player.get("_reloading")):
-		return -1.0
-	# Reload upgrades shorten the whole motion.
-	return clampf(1.0 - float(player.get("_reload_left")) / maxf(player.reload_time(), 0.01), 0.0, 1.0)
-
-
 ## Bring the gun up and roll it so the player can see the magazine, port or breech being worked.
 func _lift_to_reload(phase: float, delta: float) -> void:
 	var goal := WeaponHandling.reload_weight(phase)
-	_resting = lerpf(_resting, goal, 1.0 - exp(-24.0 * delta))
+	_resting = lerpf(_resting, goal, 1.0 - exp(-34.0 * delta))
 	if _resting < 0.001:
 		return
 	var lift: Array = RELOAD_VIEW.get(String(WeaponHandling.DEFS[_kind]["style"]), RELOAD_VIEW["mag"])
@@ -327,7 +320,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	if not _model.visible:
 		_show_scope(false)
 		return
-	var reload_phase := _reload_phase_of(player)
+	var reload_phase: float = player.reload_phase()
 	var shots := int(player.get("shots_fired"))
 	if shots != _shots_seen:
 		_shots_seen = shots

@@ -59,6 +59,7 @@ var _heading := Vector3.FORWARD
 var _recoil_pitch := 0.0
 var _recoil_yaw := 0.0
 var _recoil_recover := 7.0
+var _recoil_age := 0.0
 var _shake_pitch := 0.0
 var _shake_yaw := 0.0
 var _shake_recover := 7.0
@@ -204,6 +205,7 @@ func add_recoil(pitch_kick: float, yaw_kick: float, recover: float) -> void:
 	_recoil_pitch += pitch_kick
 	_recoil_yaw += yaw_kick
 	_recoil_recover = recover
+	_recoil_age = 0.0
 
 
 func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
@@ -312,13 +314,17 @@ func clear_landing() -> void:
 
 
 func _advance_framing(delta: float) -> void:
-	# Critically damped framing keeps its velocity through quick reversals.
+	# Critically damped framing. Drop stale zoom velocity on a quick reversal.
 	# Aim direction is deliberately not filtered by this transition.
 	var offset := _framing - _framing_goal
-	var step := (_framing_velocity + FRAMING_RESPONSE * offset) * delta
-	var decay := exp(-FRAMING_RESPONSE * delta)
+	# Let magnification track the sight promptly, without accelerating crouch movement.
+	var response := Vector2(FRAMING_RESPONSE, 34.0)
+	if offset.y * _framing_velocity.y > 0.0:
+		_framing_velocity.y = 0.0
+	var step := (_framing_velocity + response * offset) * delta
+	var decay := Vector2(exp(-response.x * delta), exp(-response.y * delta))
 	_framing = _framing_goal + (offset + step) * decay
-	_framing_velocity = (_framing_velocity - FRAMING_RESPONSE * step) * decay
+	_framing_velocity = (_framing_velocity - response * step) * decay
 	camera.fov = _framing.y
 	_landing_age = minf(_landing_age + delta, LANDING_SETTLE)
 	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.048, _landing_age) * (1.0 - smoothstep(0.048, LANDING_SETTLE, _landing_age))
@@ -339,7 +345,10 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if target == null:
 		return
-	var recover := 1.0 - exp(-_recoil_recover * delta)
+	# Keep the initial kick and automatic burst cadence. Clear the tail faster after release.
+	_recoil_age += delta
+	var settle := 1.0 + 0.65 * smoothstep(0.10, 0.20, _recoil_age)
+	var recover := 1.0 - exp(-_recoil_recover * settle * delta)
 	_recoil_pitch = lerpf(_recoil_pitch, 0.0, recover)
 	_recoil_yaw = lerpf(_recoil_yaw, 0.0, recover)
 	var settle_shake := 1.0 - exp(-_shake_recover * delta)

@@ -2,6 +2,8 @@ extends RefCounted
 
 ## Short-lived combat effects shared by zombies, barrels and rockets.
 
+static var _spark_mesh: BoxMesh
+
 const BLOOD := Color("86121A")
 
 
@@ -36,7 +38,17 @@ static func stain(host: Node, at: Vector3, width: float, seconds: float) -> void
 
 
 static func impact(host: Node, at: Vector3, normal: Vector3) -> void:
-	_spray(host, at, normal, 5, 1.9, Color("B9AD9A"), 0.014, 0.28)
+	if bool(Settings.get_value("reduced_flashes")):
+		_spray(host, at, normal, 4, 1.9, Color("B9AD9A"), 0.014, 0.24)
+		return
+	if _spark_mesh == null:
+		_spark_mesh = BoxMesh.new()
+		_spark_mesh.size = Vector3(0.012, 0.085, 0.012)
+		var metal := StandardMaterial3D.new()
+		metal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		metal.albedo_color = Color("FFCE74")
+		_spark_mesh.material = metal
+	_spray(host, at + normal * 0.02, normal, 6, 4.8, Color.WHITE, 0.0, 0.14, _spark_mesh)
 
 
 static func explosion(host: Node, at: Vector3, radius: float) -> void:
@@ -67,17 +79,22 @@ static func explosion(host: Node, at: Vector3, radius: float) -> void:
 		fade.tween_callback(glow.queue_free)
 
 
-static func _spray(host: Node, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float, life: float) -> void:
+static func _spray(host: Node, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float, life: float, spark: Mesh = null) -> void:
 	if host == null or amount <= 0:
 		return
 	var puff := CPUParticles3D.new()
-	var bit := SphereMesh.new()
-	bit.radius = size
-	bit.height = size * 2.0
-	bit.radial_segments = 8
-	bit.rings = 4
-	bit.material = Boot.matte(color)
-	puff.mesh = bit
+	if spark:
+		puff.mesh = spark
+		puff.particle_flag_align_y = true
+		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		var bit := SphereMesh.new()
+		bit.radius = size
+		bit.height = size * 2.0
+		bit.radial_segments = 8
+		bit.rings = 4
+		bit.material = Boot.matte(color)
+		puff.mesh = bit
 	puff.emitting = false
 	puff.one_shot = true
 	puff.explosiveness = 1.0

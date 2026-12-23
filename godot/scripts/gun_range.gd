@@ -117,9 +117,8 @@ func _process(_delta: float) -> void:
 	var name_text := String(Weapons.spec(weapon).get("label", "UNARMED"))
 	var ammo_text: String = player.ammo_text()
 	_ammo.text = "M4  /  UNLIMITED AMMO" if _is_challenge else (name_text if ammo_text.is_empty() else "%s   %s" % [name_text, ammo_text])
-	var show_hit: bool = player.hit_marker > 0.0 and not HUD_PREFS.reduced_flashes()
-	_crosshair.modulate = Color("72E59A") if show_hit else HUD_PREFS.reticle_color()
-	if not show_hit and player.camera_rig.is_first_person_sight_active():
+	_crosshair.modulate = HUD_PREFS.reticle_color()
+	if player.camera_rig.is_first_person_sight_active():
 		_crosshair.modulate.a = 0.0
 
 
@@ -457,6 +456,7 @@ func _trace_practice_shot(from: Vector3, direction: Vector3, reach: float, amoun
 	if target:
 		target.take_hit(amount)
 	_add_impact_mark(at, normal, target)
+	player.show_impact(at, normal)
 	return {"position": at, "hit": target != null}
 
 
@@ -551,6 +551,7 @@ func _build_ui() -> void:
 	_crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hud.add_child(_crosshair)
+	hud.add_child(preload("res://scripts/combat_hud.gd").new(player))
 	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_crosshair.offset_left = -24
 	_crosshair.offset_right = 24

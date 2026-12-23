@@ -1,0 +1,413 @@
+extends Node3D
+
+## Everything a player sees and hears of a supply run: the cargo and its column of light,
+## the case on someone's back, waypoints, the objective line, messages and sounds.
+
+const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Run := preload("res://scripts/supply_run.gd")
+const Drop := preload("res://scripts/supply_drop.gd")
+
+const CRATE := Color("FF6A1E")
+const HOME := Color("6FE07F")
+const DOWN := Color("FF5A4A")
+const TALL := 140.0
+const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
+const EDGE := Vector2(80, 120)
+const RING_COVER := 1 << 5  # The layer only the player walks on, see open_world.gd.
+
+
+## A diamond over something in the world, or an arrow at the edge of the screen towards it.
+class Waypoint extends Control:
+	var tint := Color.WHITE
+	var _label := Label.new()
+	var _away := false
+	var _angle := 0.0
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+		_label.position = Vector2(-110, 16)
+		_label.size = Vector2(220, 24)
+		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_label.add_theme_font_size_override("font_size", 17)
+		_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+		_label.add_theme_constant_override("shadow_offset_y", 1)
+		add_child(_label)
+
+	func _draw() -> void:
+		var shape := PackedVector2Array([Vector2(0, -11), Vector2(9, 0), Vector2(0, 11), Vector2(-9, 0)])
+		if _away:
+			shape = Transform2D(_angle, Vector2.ZERO) * PackedVector2Array([Vector2(15, 0), Vector2(-8, 11), Vector2(-3, 0), Vector2(-8, -11)])
+		var back := PackedVector2Array()
+		for corner in shape:
+			back.append(corner * 1.4)
+		draw_colored_polygon(back, Color(0.05, 0.04, 0.05, 0.75))
+		draw_colored_polygon(shape, tint)
+
+	func point(camera: Camera3D, spot: Vector3, text: String, color: Color) -> void:
+		visible = true
+		var room := get_viewport_rect().size
+		var middle := room * 0.5
+		var behind := camera.is_position_behind(spot)
+		var place := camera.unproject_position(spot)
+		var limit := middle - EDGE
+		var off := place - middle
+		if behind:
+			# Mirrored behind the camera. Straight behind still has to pick a side.
+			off = -off if off.length() > 1.0 else Vector2.DOWN
+		var over := maxf(absf(off.x) / limit.x, absf(off.y) / limit.y)
+		var away := behind or over > 1.0
+		if away:
+			off /= maxf(over, 0.0001)
+		var angle := snappedf(off.angle(), 0.05) if away else 0.0
+		if away != _away or angle != _angle or color != tint:
+			_away = away
+			_angle = angle
+			tint = color
+			queue_redraw()
+		position = middle + off
+		# Out of the way of the sights.
+		modulate.a = 0.6 if not away and off.length() < 70.0 else 1.0
+		if _label.text != text:
+			_label.text = text
+
+
+var zone: Node3D
+var player: CharacterBody3D
+## Gives another survivor's body, or null.
+var body_of: Callable
+var name_of: Callable
+var state: Dictionary = {}
+
+var _seen := -1
+var _seen_phase := -1
+var _down_at := -10000
+var _cargo: Node3D
+var _cargo_site := -1
+var _cover: StaticBody3D
+var _case: Node3D
+var _case_rest := Transform3D.IDENTITY
+var _case_at := Vector3.INF
+var _beam: MeshInstance3D
+var _paint: ShaderMaterial
+var _pin: MeshInstance3D
+var _pin_paint: StandardMaterial3D
+var _layer: CanvasLayer
+var _goal: Waypoint
+var _mate: Waypoint
+var _fallen: Array[Waypoint] = []
+var _panel: Control
+var _line: Label
+var _title: Label
+var _banner: Control
+var _big: Label
+var _small: Label
+var _fade: Tween
+
+
+func _ready() -> void:
+	# After the bodies have been posed, so the case doesn't trail behind its carrier.
+	process_priority = 20
+	_case = Node3D.new()
+	_case.set_script(Drop)
+	add_child(_case)
+	_case.build_case()
+	_case.visible = false
+	_build_beam()
+	_build_hud()
+	# Made ahead of time, so no run starts with a slow frame.
+	_place_cargo(0)
+	_cargo.visible = false
+	_cover.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+func _build_beam() -> void:
+	_paint = ShaderMaterial.new()
+	_paint.shader = load("res://shaders/supply_beacon.gdshader")
+	_paint.set_shader_parameter("height", TALL)
+	_paint.set_shader_parameter("tint", CRATE)
+	var tube := CylinderMesh.new()
+	tube.top_radius = 0.7
+	tube.bottom_radius = 0.7
+	tube.height = TALL
+	tube.radial_segments = 20
+	tube.rings = 0
+	tube.cap_top = false
+	tube.cap_bottom = false
+	_beam = MeshInstance3D.new()
+	_beam.mesh = tube
+	_beam.material_override = _paint
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam.visible = false
+	add_child(_beam)
+	# Only the corner map's camera draws this layer.
+	var ball := SphereMesh.new()
+	ball.radius = 3.4
+	ball.height = 6.8
+	_pin_paint = Boot.unshaded(CRATE)
+	_pin = MeshInstance3D.new()
+	_pin.mesh = ball
+	_pin.material_override = _pin_paint
+	_pin.layers = 2
+	_pin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pin.visible = false
+	add_child(_pin)
+
+
+func _build_hud() -> void:
+	_layer = CanvasLayer.new()
+	_layer.layer = 4
+	add_child(_layer)
+	_goal = Waypoint.new()
+	_mate = Waypoint.new()
+	_layer.add_child(_goal)
+	_layer.add_child(_mate)
+	for i in 3:
+		_fallen.append(Waypoint.new())
+		_layer.add_child(_fallen[i])
+	_panel = _centred(22)
+	_title = _words(_panel, 0, 16, Color("FFB27A"))
+	_line = _words(_panel, 20, 22, Color.WHITE)
+	_banner = _centred(150)
+	_big = _words(_banner, 0, 44, Color.WHITE)
+	_small = _words(_banner, 54, 22, Color("FFF4D6"))
+	_banner.modulate.a = 0.0
+	_apply_settings()
+	Settings.changed.connect(_apply_settings)
+
+
+func _centred(top: float) -> Control:
+	var group := Control.new()
+	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	group.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	group.offset_top = top
+	group.offset_bottom = top
+	_layer.add_child(group)
+	return group
+
+
+func _words(into: Control, top: float, size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.position = Vector2(-450, top)
+	label.size = Vector2(900, size + 10)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", tint)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	into.add_child(label)
+	return label
+
+
+func _apply_settings() -> void:
+	var groups: Array = [_panel, _banner, _goal, _mate]
+	groups.append_array(_fallen)
+	for group: Control in groups:
+		group.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	for label: Label in [_title, _line, _big, _small]:
+		HUD_PREFS.contrast_label(label)
+
+
+## A message across the top of the view, with its sound.
+func announce(big: String, small: String, tint: Color, cue := "") -> void:
+	_big.text = big
+	_big.add_theme_color_override("font_color", tint)
+	_small.text = small
+	if _fade:
+		_fade.kill()
+	_banner.modulate.a = 1.0 if HUD_PREFS.reduced_flashes() else 0.0
+	_fade = create_tween()
+	_fade.tween_property(_banner, "modulate:a", 1.0, 0.15)
+	_fade.tween_interval(3.0)
+	_fade.tween_property(_banner, "modulate:a", 0.0, 0.5)
+	if cue != "" and player and player._audio:
+		player._audio.play_cue(cue)
+
+
+## Take in the latest state. Returns true once, when a run this player helped with gets home.
+func follow(next: Dictionary) -> bool:
+	state = next
+	if next.is_empty():
+		return false
+	var rewarded := false
+	var phase: int = next["phase"]
+	var by: int = next["carrier"]
+	var fresh: bool = next["number"] != _seen
+	if fresh and phase != Run.Phase.REST:
+		announce("SUPPLY RUN", "A crate is down outside the camp. Bring it home." if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
+	elif not fresh and phase != _seen_phase:
+		match phase:
+			Run.Phase.CARRY:
+				if by == Net.local_id:
+					announce("YOU HAVE THE CRATE", "Carry it back to camp", CRATE, "pickup")
+				else:
+					announce("CRATE PICKED UP", "Cover %s on the way back to camp" % name_of.call(by), CRATE, "pickup")
+			Run.Phase.FIND:
+				if Time.get_ticks_msec() - _down_at < 1500:
+					add_note("They dropped the crate. Help them up and pick it up")
+				else:
+					announce("CRATE DROPPED", "Anyone can pick it up", DOWN, "put_down")
+			Run.Phase.REST:
+				rewarded = Net.local_id in next["crew"]
+				announce("SUPPLIES DELIVERED", "Everyone who helped is patched up and reloaded" if not rewarded else "", HOME, "extract")
+	_seen = next["number"]
+	_seen_phase = phase
+	return rewarded
+
+
+func announce_down(who: String) -> void:
+	_down_at = Time.get_ticks_msec()
+	announce("%s IS DOWN" % who.to_upper(), "Get to them and help them up", DOWN, "ally_down")
+
+
+## The second line of the message on screen.
+func add_note(text: String) -> void:
+	_small.text = text
+
+
+## Bodies are id -> body, for everyone lying on the ground nearby.
+func mark_fallen(bodies: Dictionary) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var ids := bodies.keys()
+	for i in _fallen.size():
+		if camera == null or i >= ids.size() or Boot.map_open:
+			_fallen[i].visible = false
+			continue
+		var spot: Vector3 = bodies[ids[i]].global_position
+		_fallen[i].point(camera, spot + Vector3.UP * 1.1, "%s DOWN  %d m" % [name_of.call(ids[i]).to_upper(), roundi(spot.distance_to(player.global_position))], DOWN)
+
+
+func _process(_delta: float) -> void:
+	if player == null or zone == null:
+		return
+	var phase: int = state.get("phase", Run.Phase.REST)
+	var live := not state.is_empty() and phase != Run.Phase.REST
+	_panel.visible = not state.is_empty() and not Boot.map_open
+	_banner.visible = not Boot.map_open
+	_mate.visible = false
+	if not live:
+		_goal.visible = false
+		_beam.visible = false
+		_pin.visible = false
+		_case.visible = false
+		_show_cargo(false)
+		if not state.is_empty():
+			_say("SUPPLY RUN", "NEXT DROP IN %d" % ceili(state["left"]) if state["left"] > 0.0 else "NEXT DROP SOON")
+		return
+	if state["site"] != _cargo_site:
+		_place_cargo(state["site"])
+	_show_cargo(true)
+	var camera := get_viewport().get_camera_3d()
+	var mine: bool = phase == Run.Phase.CARRY and state["carrier"] == Net.local_id
+	var gap := 0.0
+	var goal := Vector3.ZERO
+	if phase == Run.Phase.CARRY:
+		var holder: Node3D = player if mine else body_of.call(state["carrier"])
+		_wear(holder, mine)
+		goal = zone.to_global(Run.GATE)
+		gap = goal.distance_to(player.global_position)
+		_light(zone.to_global(Run.CAMP), HOME)
+		_say("SUPPLY RUN", "CARRY THE CRATE TO CAMP" if mine else "COVER %s BACK TO CAMP" % String(name_of.call(state["carrier"])).to_upper())
+		if camera and not mine and holder and not Boot.map_open:
+			_mate.point(camera, holder.global_position + Vector3.UP * 2.5, "CRATE  %d m" % roundi(holder.global_position.distance_to(player.global_position)), CRATE)
+	else:
+		_rest_case()
+		goal = _case.global_position
+		gap = goal.distance_to(player.global_position)
+		_light(goal, CRATE)
+		_say("SUPPLY RUN", "PICK UP THE CRATE")
+	if camera and not Boot.map_open:
+		_goal.point(camera, goal + Vector3.UP * (2.0 if phase == Run.Phase.CARRY else 1.3), "%s  %d m" % ["CAMP" if phase == Run.Phase.CARRY else "CRATE", roundi(gap)], HOME if phase == Run.Phase.CARRY else CRATE)
+	else:
+		_goal.visible = false
+	var out := goal - player.global_position
+	out.y = 0.0
+	_pin.visible = true
+	_pin.global_position = player.global_position + out.limit_length(PIN_REACH) + Vector3.UP * 5.0
+
+
+func _say(title: String, line: String) -> void:
+	if _title.text != title:
+		_title.text = title
+	if _line.text != line:
+		_line.text = line
+
+
+func _light(foot: Vector3, tint: Color) -> void:
+	_beam.visible = true
+	_beam.global_position = Vector3(foot.x, zone.global_position.y + TALL * 0.5 - 1.0, foot.z)
+	# Wide enough to find from the far end of the street.
+	var far := clampf(foot.distance_to(player.global_position) / 45.0, 1.0, 4.0)
+	_beam.scale = Vector3(far, 1.0, far)
+	if _pin_paint.albedo_color != tint:
+		_pin_paint.albedo_color = tint
+		_paint.set_shader_parameter("tint", tint)
+
+
+func _ground(x: float, z: float) -> float:
+	var under: Plane = zone.ground_plane(x, z)
+	return (under.d - under.normal.x * x - under.normal.z * z) / under.normal.y
+
+
+func _place_cargo(site: int) -> void:
+	_cargo_site = site
+	if _cargo:
+		_cargo.queue_free()
+	var spot: Vector3 = Run.SITES[site]
+	spot.y = _ground(spot.x, spot.z) - 0.02
+	_cargo = Node3D.new()
+	_cargo.set_script(Drop)
+	add_child(_cargo)
+	_cargo.global_position = zone.to_global(spot)
+	_cargo.build_cargo(func(at: Vector3) -> float: return _ground(spot.x + at.x, spot.z + at.z) - spot.y)
+	_case_rest = Transform3D(Basis(Vector3.UP, 0.3), _cargo.global_position + Drop.CASE_SPOT)
+	_case_at = Vector3.INF
+	if _cover == null:
+		_cover = StaticBody3D.new()
+		_cover.collision_layer = RING_COVER
+		_cover.collision_mask = 0
+		var shape := CollisionShape3D.new()
+		var block := BoxShape3D.new()
+		block.size = Vector3(1.7, 1.1, 1.3)
+		shape.shape = block
+		shape.position.y = 0.55
+		_cover.add_child(shape)
+		add_child(_cover)
+	_cover.global_position = _cargo.global_position
+
+
+func _show_cargo(on: bool) -> void:
+	if _cargo.visible == on:
+		return
+	_cargo.visible = on
+	_cover.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
+func _rest_case() -> void:
+	_case.visible = true
+	var at: Vector3 = state["at"]
+	if at == _case_at:
+		return
+	_case_at = at
+	if at.distance_to(Run.SITES[state["site"]]) < 0.05:
+		_case.global_transform = _case_rest
+		return
+	# Set down in the open or indoors, on whatever is underfoot.
+	var from: Vector3 = zone.to_global(at) + Vector3.UP * 0.8
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3.UP * 6.0, 1))
+	_case.global_transform = Transform3D(Basis(Vector3.UP, at.x), hit["position"] if hit else zone.to_global(at))
+
+
+## On the back of whoever has it, following the spine as they run and turn.
+func _wear(holder: Node3D, mine: bool) -> void:
+	_case_at = Vector3.INF
+	_case.visible = holder != null and is_instance_valid(holder.humanoid) and not (mine and player.camera_rig.in_eye_view())
+	if not _case.visible:
+		return
+	var low: Vector3 = holder.humanoid._bone_xf_world("spine_01").origin
+	var high: Vector3 = holder.humanoid._bone_xf_world("neck_01").origin
+	var up := (high - low).normalized()
+	var back := holder.global_transform.basis.z.slide(up).normalized()
+	_case.global_transform = Transform3D(Basis(up.cross(back), up, back), low.lerp(high, 0.45) + back * 0.24 - up * 0.21)

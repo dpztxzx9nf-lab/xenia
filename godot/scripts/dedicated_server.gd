@@ -6,6 +6,7 @@ extends Node3D
 
 const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const SupplyRun := preload("res://scripts/supply_run.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -16,6 +17,8 @@ const SLEEP_RANGE := 175.0
 const CLEAR_TIME := 60.0
 const CLEAR_RANGE := 55.0
 const MAX_HIT := 40.0
+const REVIVE_HEALTH := 50.0
+const DEATH_SENDS := 6  # Snapshots can get lost, so each death goes out this many times.
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
 const COLLISION_MARGIN := 0.006
@@ -38,7 +41,9 @@ var _by_id: Dictionary = {}
 var _zombies: Dictionary = {}
 var _packs: Array[Dictionary] = []
 var _pack_clock := 0.0
-var _deaths: Array = []
+var _deaths: Array = []  # [what to send, how often still]
+var _swings: Dictionary = {}
+var _run := SupplyRun.new()
 var _http := HTTPRequest.new()
 var _auth_queue: Array = []
 var _auth_busy := false
@@ -158,9 +163,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _simulate(delta: float) -> void:
+	_tick_revives(delta)
 	for rec in _players.values():
 		if rec.get("authed", false):
 			_tick_player(rec, delta)
+	_tick_run(delta)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
@@ -170,7 +177,10 @@ func _simulate(delta: float) -> void:
 
 func _tick_player(rec: Dictionary, delta: float) -> void:
 	if rec.get("downed", false):
-		rec["down_left"] = float(rec.get("down_left", WorldNet.DOWNED_RESPAWN)) - delta
+		if not _help_near(rec):
+			rec["down_left"] = minf(float(rec["down_left"]), 2.0)
+		if not rec.get("helped", false):
+			rec["down_left"] = float(rec["down_left"]) - delta
 		if float(rec["down_left"]) <= 0.0:
 			_respawn_player(rec)
 	rec["fire_cd"] = maxf(float(rec.get("fire_cd", 0.0)) - delta, 0.0)
@@ -181,6 +191,58 @@ func _tick_player(rec: Dictionary, delta: float) -> void:
 			return
 		rec["packets"] = 0
 		rec["packets_window"] = 0.0
+
+
+## A revive takes time here too, with both players staying close throughout.
+func _tick_revives(delta: float) -> void:
+	for rec in _by_id.values():
+		rec["helped"] = false
+	for rec in _by_id.values():
+		var target := int(rec.get("reviving", 0))
+		if target == 0:
+			continue
+		var other: Dictionary = _by_id.get(target, {})
+		if rec["downed"] or other.is_empty() or not other["downed"] or rec["body"].global_position.distance_to(other["body"].global_position) > WorldNet.REVIVE_RANGE:
+			rec["reviving"] = 0
+			continue
+		other["helped"] = true
+		rec["revive_time"] += delta
+		if rec["revive_time"] < WorldNet.REVIVE_TIME:
+			continue
+		rec["reviving"] = 0
+		other["downed"] = false
+		other["health"] = REVIVE_HEALTH
+		other["body"].set_meta("downed", false)
+		_link.broadcast({"op": "revived", "id": target, "health": REVIVE_HEALTH, "by": rec["id"], "tick": _tick}, true)
+
+
+func _help_near(rec: Dictionary) -> bool:
+	for other in _by_id.values():
+		if not other["downed"] and other["body"].global_position.distance_to(rec["body"].global_position) < WorldNet.HELP_RANGE:
+			return true
+	return false
+
+
+func _tick_run(delta: float) -> void:
+	var people := {}
+	for id: int in _by_id:
+		people[id] = [zone.to_local(_by_id[id]["body"].global_position), not _by_id[id]["downed"]]
+	if not _run.tick(delta, people):
+		return
+	for id: int in _run.crew:
+		if not _by_id[id]["downed"]:
+			_by_id[id]["health"] = 100.0
+
+
+func _handle_run(rec: Dictionary, data: Dictionary) -> void:
+	if rec["downed"]:
+		return
+	match String(data.get("do", "")):
+		"take":
+			# Poses arrive a moment late, so allow a step more than the game itself does.
+			_run.take(rec["id"], zone.to_local(rec["body"].global_position), SupplyRun.TAKE_RANGE + 1.5)
+		"drop":
+			_run.drop(rec["id"])
 
 
 func _bodies() -> Array[Node3D]:
@@ -272,6 +334,7 @@ func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int) ->
 	zombie.nav_map = zone.nav_map
 	zombie.nav_area = Rect2(Zone.NAV_AREA)
 	zombie.arena_attack = _on_zombie_attack
+	zombie.swung.connect(func() -> void: _swings[id] = true)
 	add_child(zombie)
 	_zombies[id] = zombie
 	return zombie
@@ -306,12 +369,12 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 	if zone.in_camp(target.global_position):
 		return
 	rec["health"] = maxf(float(rec["health"]) - damage, 0.0)
-	_link.send_to(rec["peer"], {"op": "hurt", "health": rec["health"]}, true)
+	_link.send_to(rec["peer"], {"op": "hurt", "health": rec["health"], "tick": _tick}, true)
 	if float(rec["health"]) <= 0.0:
 		rec["downed"] = true
 		rec["down_left"] = WorldNet.DOWNED_RESPAWN
 		target.set_meta("downed", true)
-		_link.broadcast({"op": "downed", "id": rec["id"]}, true)
+		_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
 
 
 func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
@@ -335,11 +398,21 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_link.broadcast({"op": "shot", "id": rec["id"], "swing": true}, true, from)
 		"ow_hits", "hits":
 			_accept_hits(rec, data)
-		"revive", "ow_revive":
+		"reviving", "revive", "ow_revive":
 			_handle_revive(rec, data)
+		"giveup":
+			if rec["downed"] and float(rec["down_left"]) < WorldNet.DOWNED_RESPAWN - 1.0:
+				_respawn_player(rec)
+		"ow_run":
+			_handle_run(rec, data)
 		"supply", "refill":
 			_handle_supply(rec)
-		"look":
+		"look", "hello":
+			if op == "hello":
+				# A new arrival also needs to know how everyone already here looks.
+				for other in _by_id.values():
+					if other != rec:
+						_link.send_to(from, {"op": "look", "id": other["id"], "look": other.get("look", {}), "name": other["name"]}, true)
 			var look = data.get("look", {})
 			if typeof(look) == TYPE_DICTIONARY:
 				rec["look"] = look
@@ -519,25 +592,17 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int) -> void:
 	_zombies.erase(id)
 	_packs[int(zombie.get_meta("pack"))]["left"] -= 1
 	rec["kills"] = int(rec.get("kills", 0)) + 1
-	_deaths.append([id, rec["id"], zone_hit, int(zombie.died_hard)])
+	_deaths.append([[id, rec["id"], zone_hit, int(zombie.died_hard)], DEATH_SENDS])
 	_link.send_to(rec["peer"], {"op": "kill", "kills": rec["kills"]}, true)
 
 
 func _handle_revive(rec: Dictionary, data: Dictionary) -> void:
-	if rec.get("downed", false):
+	# A game from before "reviving" only sends this at the end of its own countdown.
+	var target := int(data.get("id", 0))
+	if rec["downed"] or target == int(rec.get("reviving", 0)):
 		return
-	var target_id := int(data.get("id", 0))
-	if not _by_id.has(target_id):
-		return
-	var other: Dictionary = _by_id[target_id]
-	if not other.get("downed", false):
-		return
-	if rec["body"].global_position.distance_to(other["body"].global_position) > 2.6:
-		return
-	other["downed"] = false
-	other["health"] = 50.0
-	other["body"].set_meta("downed", false)
-	_link.broadcast({"op": "revived", "id": target_id, "health": 50.0, "by": rec["id"]}, true)
+	rec["reviving"] = target if target != rec["id"] and _by_id.has(target) else 0
+	rec["revive_time"] = 0.0
 
 
 func _handle_supply(rec: Dictionary) -> void:
@@ -546,7 +611,7 @@ func _handle_supply(rec: Dictionary) -> void:
 	if zone.to_local(rec["body"].global_position).distance_to(Zone.SUPPLIES) > 3.4:
 		return
 	rec["health"] = 100.0
-	_link.send_to(rec["peer"], {"op": "supply", "health": 100.0}, true)
+	_link.send_to(rec["peer"], {"op": "supply", "health": 100.0, "tick": _tick}, true)
 
 
 func _respawn_player(rec: Dictionary) -> void:
@@ -556,7 +621,7 @@ func _respawn_player(rec: Dictionary) -> void:
 	body.global_position = _spawn_point(int(rec.get("slot", 0)))
 	rec["last_pose"] = body.global_position
 	body.set_meta("downed", false)
-	_link.send_to(rec["peer"], {"op": "respawn", "p": WorldNet.pack_vec3(body.global_position), "health": 100.0}, true)
+	_link.send_to(rec["peer"], {"op": "respawn", "p": WorldNet.pack_vec3(body.global_position), "health": 100.0, "tick": _tick}, true)
 
 
 func _broadcast_snapshots() -> void:
@@ -565,13 +630,18 @@ func _broadcast_snapshots() -> void:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
 		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
-		var flags := int(zombie.crawling)
+		var flags := int(zombie.crawling) | int(_swings.has(id)) << 1
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / maxf(zombie.full_health, 0.01), 0.01), zombie.kind, flags, zombie.get_meta("pack")])
+	_swings.clear()
+	var run := _run.pack()
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	var dead := _deaths.slice(0, 20)
-	_deaths = _deaths.slice(20)
+	var dead: Array = []
+	for row: Array in _deaths.slice(0, 20):
+		dead.append(row[0])
+		row[1] -= 1
+	_deaths = _deaths.filter(func(row: Array) -> bool: return row[1] > 0)
 	for rec in _players.values():
 		if not rec.get("authed", false):
 			continue
@@ -585,14 +655,14 @@ func _broadcast_snapshots() -> void:
 				"s": pose.get("s", 0.0), "spr": pose.get("spr", false), "tac": pose.get("tac", false),
 				"cr": pose.get("cr", false), "fl": pose.get("fl", true), "raise": pose.get("raise", false),
 				"rl": pose.get("rl", -1.0), "pitch": pose.get("pitch", 0.0), "w": pose.get("w", ""),
-				"dn": other.get("downed", false), "hp": other.get("health", 100.0),
+				"dn": other.get("downed", false), "hp": other.get("health", 100.0), "rv": other.get("reviving", 0),
 			})
 		_link.send_to(rec["peer"], {
 			"op": "snap",
 			"tick": _tick,
-			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0)},
+			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "left": snappedf(rec.get("down_left", 0.0), 0.1)},
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run},
 		}, false)
 
 

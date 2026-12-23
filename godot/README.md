@@ -69,9 +69,10 @@ PLAY starts at a survivor camp on the planet's north pole, with a short main str
 
 - Everyone in the online world sees the same zombies. One player's game runs them, and another takes over when it leaves or stops answering.
 - A player who goes down can be revived by someone nearby. Alone, they return to camp.
+- Supply runs: a crate lands more than 100 m from camp, marked by a column of light, a waypoint and the corner map. Use picks it up, holding Use sets it down, and it falls if its carrier goes down. Bringing it through the camp gate refills ammo and health for everyone who helped. The next crate lands 45 seconds later. The rules are in `scripts/supply_run.gd` and run wherever the zombies do: the dedicated server, one player's game on the relay, or alone
 - Zombies leave people in camp alone. The supply table there refills health and ammo.
 
-After changing the shape of the street, bake its walking area again: `godot --headless --path godot res://tools/bake_zone_nav.tscn`. To check the open world alone: `godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin`.
+After changing the shape of the street, bake its walking area again: `godot --headless --path godot res://tools/bake_zone_nav.tscn`. To check the open world alone: `godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin`, and the same with `qa_supply_run.tscn` for supply runs.
 
 ## Zombie rounds
 

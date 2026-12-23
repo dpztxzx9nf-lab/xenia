@@ -157,6 +157,15 @@ func take_damage(amount: float) -> void:
 		_begin_death()
 
 
+## Down on the ground, when someone else's game says so.
+func go_down() -> void:
+	if dying:
+		return
+	health = 0.0
+	hurt_flash = 0.25
+	_begin_death()
+
+
 func _begin_death() -> void:
 	if _visual_shots:
 		_visual_shots.clear()

@@ -72,12 +72,13 @@ func _ready() -> void:
 	remote.apply_look({"skin": "pace", "female": true})
 	_check(remote.humanoid._has_skin_mesh and remote.humanoid.find_child("Ponytail", true, false) != null, "A received Pace ID constructs the athlete")
 	var people := {}
-	for tint: String in ["", "field", "ember", "bone", "blackout"]:
+	var crew: Dictionary = preload("res://scripts/crew_skin.gd").CREW
+	for tint: String in crew:
 		remote.apply_look({"skin": "drift", "tint": tint})
 		for node in remote.humanoid.find_children("*", "MeshInstance3D", true, false):
 			if node.is_in_group(&"skin_visible_surface"):
 				people[(node as MeshInstance3D).mesh.resource_path] = true
-	_check(people.size() == 5, "Each gallery unlock received online is its own person")
+	_check(people.size() == crew.size(), "Each gallery person received online is its own person")
 	remote.apply_look({"skin": "unknown_skin", "female": false})
 	_check(not remote.humanoid._has_skin_mesh, "Unknown remote skin falls back to the stock render path")
 	remote.queue_free()

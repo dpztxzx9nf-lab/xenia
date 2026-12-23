@@ -1,19 +1,29 @@
 extends RefCounted
-## Drift and the four people unlocked in zombie rounds. Each is one skinned mesh
-## with its own face, hair and outfit, bound to the shipped skeleton.
+## Drift, the four people unlocked in zombie rounds and nine more who are always free.
+## Each is one skinned mesh with its own face, hair and outfit,
+## bound to the shipped skeleton.
 
 const ART := "res://mockup_assets/range_character/"
 const SHADER := preload("res://shaders/person_body.gdshader")
 const GROUP := &"skin_visible_surface"
 
 ## Keyed by the unlock id that is saved and sent online. "" is Drift.
-## The colors dress the first-person arms.
+## The colors dress the first-person arms. "bare" means short sleeves.
 const CREW := {
 	"": {"file": "drift", "female": true, "skin": Color("CF9672"), "sleeve": Color("2E4063")},
 	"field": {"file": "field", "female": false, "skin": Color("BE845F"), "sleeve": Color("5F6B47")},
 	"ember": {"file": "ember", "female": true, "skin": Color("DDA584"), "sleeve": Color("B0522C")},
 	"bone": {"file": "bone", "female": false, "skin": Color("74452D"), "sleeve": Color("D5CAB4")},
 	"blackout": {"file": "blackout", "female": false, "skin": Color("D3A07B"), "sleeve": Color("25272D")},
+	"niko": {"file": "niko", "female": false, "skin": Color("7E4C31"), "sleeve": Color("5B7D99"), "bare": true},
+	"june": {"file": "june", "female": true, "skin": Color("C8916A"), "sleeve": Color("2F8279")},
+	"imani": {"file": "imani", "female": true, "skin": Color("613825"), "sleeve": Color("CF8A25")},
+	"rhea": {"file": "rhea", "female": true, "skin": Color("E2B295"), "sleeve": Color("AE3A2F")},
+	"mina": {"file": "mina", "female": true, "skin": Color("A06844"), "sleeve": Color("7E987C")},
+	"tomas": {"file": "tomas", "female": false, "skin": Color("BD835B"), "sleeve": Color("2F6876")},
+	"rowan": {"file": "rowan", "female": false, "skin": Color("DEAD8E"), "sleeve": Color("24385F")},
+	"suna": {"file": "suna", "female": true, "skin": Color("DBAA84"), "sleeve": Color("CC992F")},
+	"felix": {"file": "felix", "female": false, "skin": Color("DFB092"), "sleeve": Color("7C2836")},
 }
 
 

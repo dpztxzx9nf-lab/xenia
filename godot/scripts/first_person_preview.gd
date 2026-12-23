@@ -82,6 +82,9 @@ func _match_outfit() -> void:
 		skin = person["skin"]
 		sleeve = person["sleeve"]
 		_sleeve_gap = LONG_SLEEVE
+		if person.get("bare", false):
+			sleeve = skin
+			_sleeve_gap = BARE_FOREARM
 	_skin_mat.albedo_color = skin.darkened(0.16)
 	_cuff_mat.albedo_color = sleeve.darkened(0.16 if sleeve == skin else 0.22)
 

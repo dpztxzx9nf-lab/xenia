@@ -36,6 +36,8 @@ const REFILL_RANGE := 3.4
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
 
+var _view: Viewport
+var _msaa_before := Viewport.MSAA_DISABLED
 var zone: Node3D
 var is_keeper := false
 var _keeper := 0
@@ -85,8 +87,18 @@ func _ready() -> void:
 		_become_keeper()
 
 
+func _enter_tree() -> void:
+	# Clean edges on far roofs, wires and people. Put back on the way out.
+	_view = get_viewport()
+	_msaa_before = _view.msaa_3d
+	if _msaa_before < Viewport.MSAA_2X:
+		_view.msaa_3d = Viewport.MSAA_2X
+
+
 func _exit_tree() -> void:
 	super._exit_tree()
+	if is_instance_valid(_view) and _msaa_before < Viewport.MSAA_2X and _view.msaa_3d == Viewport.MSAA_2X:
+		_view.msaa_3d = _msaa_before
 	if Net.peer_joined.is_connected(_update_net_label):
 		Net.peer_joined.disconnect(_update_net_label)
 	if Net.snapshot.is_connected(_on_dedicated_snapshot):

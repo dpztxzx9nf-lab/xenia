@@ -18,7 +18,6 @@ var _died_label: Label
 var _crosshair: Control
 var _weapon_label: Label
 var _ammo_label: Label
-var _hit_marker: Control
 var _action_hint: Label
 var _world_chat: Control
 var _chat_hint: Label
@@ -345,9 +344,6 @@ func _process(_delta: float) -> void:
 			ammo = String(player.ammo_text())
 		_ammo_label.text = ammo
 		_ammo_label.visible = ammo != "" and not Boot.map_open
-	if _hit_marker:
-		_hit_marker.visible = float(player.hit_marker) > 0.0 and not Boot.map_open
-		_hit_marker.modulate = player.hit_marker_tint
 	if _action_hint:
 		_action_hint.text = "WHEEL SWITCH    FIRE    R RELOAD" if String(player.weapon) != "" else "WHEEL SWITCH    SWING"
 		_action_hint.visible = not Boot.map_open
@@ -551,19 +547,7 @@ func _build_hud() -> void:
 	_ammo_label.visible = false
 	_hud_right.add_child(_ammo_label)
 
-	_hit_marker = Control.new()
-	_hit_marker.set_anchors_preset(Control.PRESET_CENTER)
-	_hit_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hit_marker.offset_left = -16
-	_hit_marker.offset_top = -16
-	_hit_marker.offset_right = 16
-	_hit_marker.offset_bottom = 16
-	_hit_marker.visible = false
-	layer.add_child(_hit_marker)
-	_hit_mark_bar(Vector2(4, 4), Vector2(8, 3), 0.7)
-	_hit_mark_bar(Vector2(20, 4), Vector2(8, 3), -0.7)
-	_hit_mark_bar(Vector2(4, 25), Vector2(8, 3), -0.7)
-	_hit_mark_bar(Vector2(20, 25), Vector2(8, 3), 0.7)
+	layer.add_child(preload("res://scripts/combat_hud.gd").new(player))
 	Settings.changed.connect(_apply_hud_settings)
 	_apply_hud_settings()
 
@@ -578,17 +562,6 @@ func _apply_hud_settings() -> void:
 		bar.color = HUD_PREFS.reticle_color()
 	for label: Label in [_health_label, _count_label, _action_hint, _weapon_label, _ammo_label, _died_label, _net_label, _chat_hint, _map_hint]:
 		HUD_PREFS.contrast_label(label)
-
-
-func _hit_mark_bar(pos: Vector2, size: Vector2, angle: float) -> void:
-	var bar := ColorRect.new()
-	bar.position = pos
-	bar.size = size
-	bar.pivot_offset = size * 0.5
-	bar.rotation = angle
-	bar.color = Color.WHITE
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hit_marker.add_child(bar)
 
 
 func _crosshair_bar(pos: Vector2, size: Vector2) -> void:

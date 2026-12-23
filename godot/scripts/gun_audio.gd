@@ -30,7 +30,7 @@ func _ready() -> void:
 	_clips["landing"] = _landing_step()
 	_clips["boot_left"] = _boot_step(53)
 	_clips["boot_right"] = _boot_step(59)
-	_clips["hit"] = _thud(0.05, 320.0, 0.30, 90.0)
+	_clips["hit"] = _hit_tick()
 	_clips["headshot"] = _crunch()
 	_clips["kill"] = _thud(0.14, 120.0, 0.60, 26.0)
 	_clips["buy"] = _chime([660.0, 990.0])
@@ -104,7 +104,7 @@ func play_dry() -> void:
 
 
 func play_cue(name: String) -> void:
-	_play(name, {"hit": 0.45, "headshot": 0.85, "kill": 0.7, "round": 0.6}.get(name, 0.6), randf_range(0.96, 1.04))
+	_play(name, {"hit": 0.68, "headshot": 0.85, "kill": 0.7, "round": 0.6}.get(name, 0.6), randf_range(0.96, 1.04))
 
 
 func blast_clip() -> AudioStream:
@@ -208,6 +208,21 @@ func _click(seconds: float, hz: float, gain: float) -> AudioStreamWAV:
 		var t := float(i) / float(MIX)
 		var env := exp(-t * 70.0)
 		samples[i] = sin(t * hz * TAU) * env * gain
+	return _wav(samples, false)
+
+
+# Short, dry transients cut through automatic fire. Leave the higher register for headshots.
+func _hit_tick() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(int(MIX * 0.065))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 97
+	for i in samples.size():
+		var t := float(i) / MIX
+		var snap := rng.randf_range(-1.0, 1.0) * exp(-260.0 * t) * 0.32
+		var tick := sin(TAU * 1260.0 * t) * exp(-95.0 * t) * 0.30
+		var body := sin(TAU * 365.0 * t) * exp(-80.0 * t) * 0.34
+		samples[i] = snap + tick + body
 	return _wav(samples, false)
 
 

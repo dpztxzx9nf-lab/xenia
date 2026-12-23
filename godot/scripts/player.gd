@@ -28,6 +28,7 @@ const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 signal practice_round_fired
+signal hit_damage(amount: float, tint: Color)
 
 var flat_ground := false
 var practice_range := false
@@ -64,6 +65,7 @@ var _reloading := false
 var _reload_left := 0.0
 var _dry_held := false
 var _saw_cut := false
+var _impact_count := 0
 var hit_marker := 0.0
 var hit_marker_tint := Color.WHITE
 var _picked_zone := 0
@@ -279,6 +281,10 @@ func reload_time() -> float:
 	return float(Weapons.spec(weapon)["reload"]) * reload_scale
 
 
+func reload_phase() -> float:
+	return clampf(1.0 - _reload_left / reload_time(), 0.0, 1.0) if _reloading else -1.0
+
+
 func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 	if _audio and _audio.has_method("play_blast"):
 		_audio.play_blast()
@@ -286,7 +292,7 @@ func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 		var dist := global_position.distance_to(at)
 		var kick := clampf(0.55 / maxf(dist, 6.0), 0.012, 0.04)
 		camera_rig.add_shake(kick, randf_range(-kick, kick) * 0.45, 7.0)
-	var hit_any := false
+	var total := 0.0
 	for node in combat_targets():
 		if not is_instance_valid(node) or (not practice_range and node.get("dead")):
 			continue
@@ -294,10 +300,9 @@ func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 		if dist > splash:
 			continue
 		var falloff := 1.0 - (dist / splash) * 0.55
-		if _hurt_combat_target(node, damage * falloff, Zombie.Zone.BLAST):
-			hit_any = true
-	if hit_any:
-		_mark_hit(Zombie.Zone.BLAST)
+		total += _hurt_combat_target(node, damage * falloff, Zombie.Zone.BLAST)
+	if total > 0.0:
+		_mark_hit(Zombie.Zone.BLAST, total)
 
 
 func try_attack() -> void:
@@ -324,8 +329,9 @@ func try_attack() -> void:
 		if node.has_method("take_hit"):
 			if humanoid and humanoid.has_method("connect_swing"):
 				humanoid.connect_swing()
-			if _hurt_combat_target(node, MELEE_DAMAGE, Zombie.Zone.MELEE):
-				_mark_hit(Zombie.Zone.MELEE)
+			var dealt := _hurt_combat_target(node, MELEE_DAMAGE, Zombie.Zone.MELEE)
+			if dealt > 0.0:
+				_mark_hit(Zombie.Zone.MELEE, dealt)
 
 
 func _ensure_ammo(kind: String) -> void:
@@ -351,11 +357,13 @@ func _tick_combat(delta: float) -> void:
 		humanoid.set_empty(_mag() <= 0)
 	hit_marker = maxf(hit_marker - delta, 0.0)
 	if _reloading:
-		var previous_left := _reload_left
+		var before := reload_phase()
 		_reload_left -= delta
-		if _audio and weapon != "":
-			var duration := reload_time()
-			_audio.follow_reload(weapon, 1.0 - previous_left / duration, 1.0 - _reload_left / duration, _mag() <= 0)
+		var after := reload_phase()
+		if _audio:
+			_audio.follow_reload(weapon, before, after, _mag() <= 0)
+		if weapon == "m99" and before < 0.16 and after >= 0.16:
+			_eject_casing()
 		if _reload_left <= 0.0:
 			_finish_reload()
 	if chat_controls_locked:
@@ -451,6 +459,7 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 		_hurt_combat_target(node, float(gun["damage"]))
 	if cut:
 		hit_marker = 0.08
+		hit_marker_tint = Color.WHITE
 	return cut
 
 
@@ -553,6 +562,7 @@ func _finish_reload() -> void:
 
 
 func _shoot(gun: Dictionary) -> void:
+	_impact_count = 0
 	if practice_challenge:
 		practice_round_fired.emit()
 	if not practice_challenge:
@@ -616,17 +626,17 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 		var impact: Dictionary = practice_shot.call(from, dir, reach, float(gun["damage"]))
 		_show_shot(_muzzle(), [impact["position"]], float(gun["flash"]))
 		if impact["hit"]:
-			hit_marker = 0.12
+			_mark_hit(Zombie.Zone.BODY, float(gun["damage"]))
 		return
 	var best := _pick_combat_target(from, dir, reach, float(gun["aim"]))
 	var muzzle := _muzzle()
 	var end := _shot_end(best, from, dir, reach)
-	var hit := false
+	var dealt := 0.0
 	if best != null:
-		hit = _hurt_combat_target(best, float(gun["damage"]), _picked_zone)
+		dealt = _hurt_combat_target(best, float(gun["damage"]), _picked_zone)
 	_show_shot(muzzle, [end], float(gun["flash"]))
-	if hit:
-		_mark_hit(_picked_zone)
+	if dealt > 0.0:
+		_mark_hit(_picked_zone, dealt)
 
 
 func _fire_pellets(gun: Dictionary) -> void:
@@ -638,15 +648,16 @@ func _fire_pellets(gun: Dictionary) -> void:
 	var reach := float(gun["range"])
 	var pellets := int(gun["pellets"])
 	var ends: Array[Vector3] = []
-	var hit := false
-	var best_zone := 0
+	var total := 0.0
+	var best_zone := Zombie.Zone.BODY
 	var falloff_start := float(gun.get("falloff", 8.0))
 	for i in pellets:
 		var pellet_dir := _spread_dir(dir, float(gun["spread"]))
 		if practice_shot.is_valid():
 			var impact: Dictionary = practice_shot.call(from, pellet_dir, reach, float(gun["damage"]))
 			ends.append(impact["position"])
-			hit = hit or bool(impact["hit"])
+			if impact["hit"]:
+				total += float(gun["damage"])
 			continue
 		var best := _pick_combat_target(from, pellet_dir, reach, float(gun["aim"]))
 		var end := _shot_end(best, from, pellet_dir, reach)
@@ -656,16 +667,15 @@ func _fire_pellets(gun: Dictionary) -> void:
 			if along > falloff_start:
 				var t := clampf((along - falloff_start) / maxf(reach - falloff_start, 0.01), 0.0, 1.0)
 				dmg *= lerpf(1.0, 0.18, t)
-			if _hurt_combat_target(best, dmg, _picked_zone):
-				hit = true
+			var dealt := _hurt_combat_target(best, dmg, _picked_zone)
+			if dealt > 0.0:
+				total += dealt
 				if _picked_zone == Zombie.Zone.HEAD:
 					best_zone = _picked_zone
 		ends.append(end)
 	_show_shot(_muzzle(), ends, float(gun["flash"]))
-	if hit and practice_shot.is_valid():
-		hit_marker = 0.12
-	elif hit:
-		_mark_hit(best_zone)
+	if total > 0.0:
+		_mark_hit(best_zone, total)
 
 
 func _fire_rocket(gun: Dictionary) -> void:
@@ -739,13 +749,21 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 		return from + dir * (combat_target_center(best) - from).dot(dir)
 	if _wall_hit.is_empty():
 		return from + dir * reach
-	FX.impact(get_parent(), _wall_hit["position"], _wall_hit["normal"])
+	show_impact(_wall_hit["position"], _wall_hit["normal"])
 	return _wall_hit["position"]
 
 
-func _mark_hit(zone: int) -> void:
+func show_impact(at: Vector3, normal: Vector3) -> void:
+	# A shotgun blast should cost at most two sprays, even at point blank.
+	if _impact_count < 2:
+		_impact_count += 1
+		FX.impact(get_parent(), at, normal)
+
+
+func _mark_hit(zone: int, amount: float) -> void:
 	hit_marker = 0.14
 	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else Color.WHITE
+	hit_damage.emit(amount, hit_marker_tint)
 	if _audio:
 		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else "hit")
 
@@ -757,20 +775,20 @@ func confirm_kill() -> void:
 		_audio.play_cue("kill")
 
 
-func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY) -> bool:
+func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY) -> float:
 	if node == null or not node.has_method("take_hit"):
-		return false
+		return 0.0
 	if practice_range:
 		node.take_hit(amount)
-		return true
+		return amount
 	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	if match_hit.is_valid():
-		return bool(match_hit.call(node, amount, zone))
+		return amount if match_hit.call(node, amount, zone) else 0.0
 	var killed: bool = node.take_hit(amount, zone)
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
-	return true if not bool(node.get("dead")) or killed else false
+	return amount if not bool(node.get("dead")) or killed else 0.0
 
 
 func _apply_kick(gun: Dictionary) -> void:
@@ -793,10 +811,6 @@ func _tick_casing(delta: float) -> void:
 		_casing_wait -= delta
 		if _casing_wait <= 0.0:
 			_casing_wait = -1.0
-			_eject_casing()
-	if weapon == "m99" and _reloading:
-		var phase := 1.0 - _reload_left / reload_time()
-		if phase >= 0.16 and phase - delta / reload_time() < 0.16:
 			_eject_casing()
 
 
@@ -1151,15 +1165,13 @@ func _physics_process(delta: float) -> void:
 		_raise_left = maxf(_raise_left, TAC_TO_FIRE if tactical else SPRINT_TO_FIRE)
 	var raising := weapon != "" and (aiming_pose or shooting)
 	humanoid.set_sprint_style(tactical and sprinting, raising)
-	var reload_phase := -1.0
-	if _reloading:
-		reload_phase = 1.0 - _reload_left / reload_time()
+	var phase := reload_phase()
 	var pitch := asin(clampf(view_dir.dot(up), -1.0, 1.0)) if camera else 0.0
 	# Animate actual travel (including when a wall stops the capsule), not
 	# requested speed. Keep acceleration and combat movement unchanged.
 	var travel := get_real_velocity().slide(up)
 	humanoid.set_player_stance(crouching, travel, shoulder_aim and is_on_floor())
-	humanoid.set_weapon_pose(reload_phase, pitch)
+	humanoid.set_weapon_pose(phase, pitch)
 	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), crouching, weapon != "")
 	net_speed = travel.length()
 	net_sprinting = sprinting
@@ -1211,9 +1223,7 @@ func _cycle_weapon(step: int) -> void:
 func net_state() -> Dictionary:
 	var pos := global_position
 	var q := global_transform.basis.orthonormalized().get_rotation_quaternion()
-	var rl := -1.0
-	if _reloading and weapon != "":
-		rl = 1.0 - _reload_left / reload_time()
+	var rl := reload_phase()
 	return {
 		"p": [snappedf(pos.x, 0.01), snappedf(pos.y, 0.01), snappedf(pos.z, 0.01)],
 		"q": [snappedf(q.x, 0.001), snappedf(q.y, 0.001), snappedf(q.z, 0.001), snappedf(q.w, 0.001)],

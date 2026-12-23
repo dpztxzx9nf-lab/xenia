@@ -2,6 +2,7 @@ extends "res://scripts/play.gd"
 
 # The owner of a code is the only peer that simulates zombies and runs rounds.
 # The existing relay only routes room messages; it does not run this mode.
+const ROTATION := preload("res://scripts/map_rotation.gd")
 const Shop := preload("res://scripts/arena_shop.gd")
 const Depot := preload("res://scripts/arena_depot.gd")
 const Hud := preload("res://scripts/arena_hud.gd")
@@ -34,6 +35,8 @@ var zombies_left := 0
 var match_kills := 0
 var phase := "waiting"
 var depot: Node3D
+var map_id: String="depot"
+var _friends_solo_run := false
 var _host_id := 0
 var _run := 0
 var _next_zombie_id := 1
@@ -67,12 +70,12 @@ var _menu: PanelContainer
 var _menu_title: Label
 var _menu_detail: Label
 var _start_button: Button
-var _copy_button: Button
 var _resume_button: Button
 var _back_button: Button
 
 
 func _ready() -> void:
+	_friends_solo_run = not Net.is_online() and Net.private_intent.is_empty()
 	is_host = not Net.is_online() or Net.private_intent == "host"
 	if is_host:
 		_host_id = Net.local_id
@@ -86,8 +89,11 @@ func _ready() -> void:
 	player.flat_ground = true
 	player.safe_margin = ARENA_COLLISION_MARGIN
 	player.manual_respawn = true
+	if map_id == "depot":
+		player.collision_mask |= depot.PLAYER_ONLY
 	player.match_hit = _local_hit
 	_life[Net.local_id] = player.max_health
+	add_child(preload("res://scripts/zombie_warmup.gd").new())
 	_build_match_ui()
 	_reset_loadout()
 	_refresh_match_ui()
@@ -98,7 +104,12 @@ func _exit_tree() -> void:
 
 
 func _initial_spawn() -> Vector3:
-	var at: Vector2 = PARTICIPANT_SPAWN[clampi(Net.slot, 0, PARTICIPANT_SPAWN.size() - 1)]
+	var starts: Array = depot.mode_spots.get("players", PARTICIPANT_SPAWN)
+	var chosen: Variant = starts[clampi(Net.slot, 0, starts.size() - 1)]
+	# A map with raised ground gives full positions; the Depot only needs x and z.
+	if chosen is Vector3:
+		return Vector3.UP * (ARENA_Y + 0.05) + chosen
+	var at: Vector2 = chosen
 	return Vector3(at.x, ARENA_Y + 0.05, at.y)
 
 
@@ -117,7 +128,16 @@ func _build_minimap() -> void:
 func _make_world() -> void:
 	depot = Node3D.new()
 	depot.name = "Depot"
-	depot.set_script(Depot)
+	map_id="depot" if Net.is_online() or Net.private_intent!="" else ROTATION.selected("survival")
+	if map_id=="depot":
+		depot.set_script(load("res://scripts/depot_map.gd"))
+	elif map_id=="substation":
+		depot.set_script(load("res://scripts/substation_map.gd"))
+	elif map_id=="drydock":
+		depot.set_script(load("res://scripts/drydock_map.gd"))
+	else:
+		depot.set_script(load("res://scripts/survival_maps.gd"))
+		depot.set("map_id",map_id)
 	depot.position.y = ARENA_Y
 	add_child(depot)
 	depot.build(is_host)
@@ -160,6 +180,8 @@ func _save_progress() -> void:
 		return
 	_progress_saved = true
 	_unlocked = Progress.record(round_number, _me()["kills"], _me()["heads"])
+	if phase == "over" and _friends_solo_run and not Net.is_online():
+		FriendsRecords.record(FriendsRecords.board("zombies", map_id), round_number)
 
 
 func _process(delta: float) -> void:
@@ -217,7 +239,10 @@ func _host_tick(delta: float) -> void:
 				for z in _zombies.values():
 					z.player = _nearest_living(z.global_position)
 				_free_stuck(delta)
-				if zombies_left == 0:
+				# The roster and spawn budget decide wave completion, not a
+				# separately decremented HUD counter.
+				_sync_wave_remaining()
+				if _remaining_to_spawn == 0 and _zombies.is_empty():
 					phase = "intermission"
 					_wave_timer = BREAK_TIME
 					for id in _life:
@@ -259,8 +284,8 @@ func _begin_round() -> void:
 	round_number += 1
 	# Growth is in the total wave size; bound concurrent characters to keep
 	# packets and simulation costs small even many rounds into a match.
-	zombies_left = roundi((4 + 2 * round_number) * (1.0 + 0.5 * (_life.size() - 1)))
-	_remaining_to_spawn = zombies_left
+	_remaining_to_spawn = roundi((4 + 2 * round_number) * (1.0 + 0.5 * (_life.size() - 1)))
+	_sync_wave_remaining()
 	_boss_due = round_number % BOSS_EVERY == 0
 	phase = "active"
 	_spawn_timer = 1.0
@@ -278,7 +303,14 @@ func _new_round_for_player() -> void:
 	player._audio.play_cue("round")
 
 
+func _sync_wave_remaining() -> void:
+	zombies_left = _remaining_to_spawn + _zombies.size()
+
+
 func _spawn_next() -> void:
+	# Guard where the budget is consumed, even if another caller asks to spawn.
+	if not is_host or phase != "active" or _remaining_to_spawn <= 0 or _zombies.size() >= MAX_ACTIVE:
+		return
 	_remaining_to_spawn -= 1
 	var id := _next_zombie_id
 	_next_zombie_id += 1
@@ -415,7 +447,7 @@ func _local_hit(node: Node, amount: float, zone: int) -> bool:
 		return false
 	var drum := node.is_in_group("barrels")
 	var id: int = -1 - node.index if drum else node.arena_id
-	if not drum and not _zombies.has(id):
+	if not drum and _zombies.get(id) != node:
 		return false
 	if is_host:
 		return _host_hit(Net.local_id, id, amount, zone)
@@ -440,14 +472,16 @@ func _flush_hits(delta: float) -> void:
 
 
 func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
-	if not is_finite(amount) or amount <= 0.0:
+	if not is_host or not is_finite(amount) or amount <= 0.0:
 		return false
 	if id < 0:
 		_light_barrel(-1 - id, by, 0.0)
 		return true
-	if not _zombies.has(id):
+	if phase != "active" or not _zombies.has(id):
 		return false
 	var z: CharacterBody3D = _zombies[id]
+	if not is_instance_valid(z) or z.dead or z.is_queued_for_deletion():
+		return false
 	var attacker := _player_node(by)
 	if zone != Zombie.Zone.BLAST and attacker:
 		z.hit_from = attacker.global_position
@@ -457,7 +491,7 @@ func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
 	if not z.take_hit(amount, zone):
 		return true
 	_zombies.erase(id)
-	zombies_left -= 1
+	_sync_wave_remaining()
 	match_kills += 1
 	who["kills"] += 1
 	who["points"] += 50
@@ -587,9 +621,9 @@ func _host_buy(id: int, item: String) -> bool:
 	var who := _member(id)
 	if item.begins_with("door:"):
 		var index := int(item.substr(5))
-		if index < 0 or index >= Depot.DOORS.size() or depot.doors_open[index] or depot.door_near(body.global_position) != index:
+		if index < 0 or index >= depot.doors.size() or depot.doors_open[index] or depot.door_near(body.global_position) != index:
 			return false
-		var cost: int = Depot.DOORS[index]["cost"]
+		var cost: int = depot.doors[index]["cost"]
 		if who["points"] < cost:
 			return false
 		who["points"] -= cost
@@ -674,8 +708,8 @@ func _tick_interact(delta: float) -> void:
 			else:
 				_revive_left = REVIVE_TIME
 		elif door >= 0:
-			var cost: int = Depot.DOORS[door]["cost"]
-			prompt = "%s  OPEN %s  /  %d POINTS" % [key, Depot.DOORS[door]["name"], cost]
+			var cost: int = depot.doors[door]["cost"]
+			prompt = "%s  OPEN %s  /  %d POINTS" % [key, depot.doors[door]["name"], cost]
 			if pressed:
 				_ask("door:%d" % door)
 		elif depot.supply_near(player.global_position):
@@ -802,7 +836,7 @@ func _apply_local_health() -> void:
 func _apply_arena(doors: int, drums: int, quiet: bool) -> void:
 	if doors & 3 == 0 and depot.door_mask() != 0:
 		depot.close_all()
-	for i in Depot.DOORS.size():
+	for i in depot.doors.size():
 		if doors & (1 << i) and not depot.doors_open[i]:
 			depot.open_door(i)
 			player._audio.play_cue("shutter")
@@ -892,15 +926,18 @@ func _update_net_label() -> void:
 	if _net_label == null:
 		return
 	if Net.is_online():
-		_net_label.text = "PRIVATE ZOMBIES    ROOM %s    /    %d FRIEND(S)    /    ESC MENU" % [Net.world, Net.peer_count()]
+		_net_label.text = "PARTY ZOMBIES    /    %d FRIEND(S)    /    ESC MENU" % Net.peer_count()
 	else:
-		_net_label.text = "PRIVATE ZOMBIES    SOLO    /    ESC MENU"
+		_net_label.text = "PRIVATE ZOMBIES  /  %s  /  ESC MENU" % ROTATION.map_title(map_id).to_upper()
 
 
 func _request_retry() -> void:
 	if is_host and phase in ["waiting", "over"]:
+		if phase == "waiting" and Net.party_expected > 0 and Net.peer_count() + 1 < Net.party_expected:
+			return
 		_pause_requested = false
 		_begin_run()
+		_refresh_match_ui()
 	elif not is_host and phase == "over":
 		Net.send_to(_host_id, {"t": "zr_retry"})
 
@@ -976,7 +1013,6 @@ func _build_match_ui() -> void:
 	_menu_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rows.add_child(_menu_detail)
 	_start_button = _button(rows, "START ROUND 1", _request_retry)
-	_copy_button = _button(rows, "COPY ROOM CODE", func() -> void: DisplayServer.clipboard_set(Net.world))
 	_resume_button = _button(rows, "RESUME", func() -> void:
 		_pause_requested = false
 		_refresh_match_ui())
@@ -1005,7 +1041,7 @@ func _refresh_match_ui() -> void:
 		return
 	_update_net_label()
 	var me := _me()
-	_hud.set_round("ROUND %d" % round_number if round_number > 0 else "DEPOT")
+	_hud.set_round("ROUND %d" % round_number if round_number > 0 else ROTATION.map_title(map_id).to_upper())
 	_hud.set_points(me["points"])
 	_hud.set_team(_team_text())
 	_hud.set_boss(_boss_health())
@@ -1021,16 +1057,16 @@ func _refresh_match_ui() -> void:
 		_shop.hide()
 	var show_cursor := show_menu or _shop.visible
 	if player.match_controls_locked != show_cursor or (show_cursor and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_cursor else Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_cursor else Boot.gameplay_mouse_mode()
 	_menu.visible = show_menu
 	player.match_controls_locked = show_cursor
 	_crosshair.visible = not show_cursor and not player.dying
 	if not show_menu:
 		return
-	_copy_button.visible = Net.is_online() and phase != "ended"
 	_resume_button.visible = playing and _pause_requested
 	_start_button.visible = (phase == "waiting" and is_host) or phase == "over"
 	_start_button.text = "PLAY AGAIN" if phase == "over" else "START ROUND 1"
+	_start_button.disabled = phase == "waiting" and Net.party_expected > 0 and Net.peer_count() + 1 < Net.party_expected
 	var focus := get_viewport().gui_get_focus_owner()
 	if not is_instance_valid(focus) or not _menu.is_ancestor_of(focus):
 		var first := _resume_button if _resume_button.visible else (_start_button if _start_button.visible else _back_button)
@@ -1044,9 +1080,12 @@ func _refresh_match_ui() -> void:
 		if not _unlocked.is_empty():
 			_menu_detail.text += "\nUnlocked %s" % ", ".join(_unlocked)
 	elif phase == "waiting":
-		_menu_title.text = "DEPOT  /  ZOMBIE ROUNDS"
+		_menu_title.text = "%s  /  ZOMBIE ROUNDS" % ROTATION.map_title(map_id).to_upper()
 		if Net.is_online():
-			_menu_detail.text = "Room %s. Share the code with a friend." % Net.world if is_host else ("Waiting for the host to start." if _received_snapshot else "Connecting to host...")
+			if is_host:
+				_menu_detail.text = "Party %d / %d connected. Start when everyone arrives." % [Net.peer_count() + 1, Net.party_expected] if Net.party_expected > 0 else "Waiting for your party."
+			else:
+				_menu_detail.text = "Waiting for your party leader to start." if _received_snapshot else "Connecting to party leader..."
 		else:
 			_menu_detail.text = "Earn points from hits and kills. Spend them on guns, upgrades and doors."
 	else:
@@ -1086,3 +1125,4 @@ func _boss_health() -> float:
 		if z.kind == Zombie.Kind.BOSS:
 			return z.health / z.full_health
 	return -1.0
+

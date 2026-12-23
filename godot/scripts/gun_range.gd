@@ -6,6 +6,21 @@ var _bottom_hud: Control
 var _hud_labels: Array[Label] = []
 
 const TARGET := preload("res://scripts/range_target.gd")
+const SPRINT := preload("res://scripts/checkpoint_sprint.gd")
+const SITE := preload("res://scripts/range_site.gd")
+const BEST_FILE := "user://local_game_bests.cfg"
+const COURSE_LIMIT := 90.0
+const RUN_PLATES: Array[Vector3] = [
+	Vector3(2.35, 1.64, -5.9), Vector3(2.55, 1.71, -9.7),
+	Vector3(-7.65, 1.58, -14.1), Vector3(-1.55, 1.96, -19.7),
+	Vector3(4.2, 1.68, -24.35),
+]
+const STEEL_SPOTS: Array[Vector3] = [
+	Vector3(-2.7, 1.45, -5.0), Vector3(2.0, 2.1, -5.8),
+	Vector3(-5.1, 1.85, -9.0), Vector3(5.0, 1.25, -9.8),
+	Vector3(0.7, 1.55, -10.2), Vector3(-1.9, 2.65, -13.2),
+	Vector3(4.8, 2.75, -15.6), Vector3(-5.4, 1.35, -16.4),
+]
 const PLAYER := preload("res://scenes/player.tscn")
 const FLOOR_Y := Boot.PLANET_RADIUS
 const SHOT_MASK := 2
@@ -26,6 +41,9 @@ const MODE_NAMES := {
 	"long": "LONG RANGE",
 	"flick": "FLICK SWITCH",
 	"track": "MOVING TARGETS",
+	"steel": "STEEL CLEAR",
+	"sprint": "CHECKPOINT SPRINT",
+	"runshot": "SHOOT & SPRINT",
 }
 const FLICK_SPOTS: Array[Vector3] = [
 	Vector3(0.25, 1.55, -7.0), Vector3(-3.5, 2.25, -7.5),
@@ -39,7 +57,8 @@ var _loadout: CenterContainer
 var _picker: OptionButton
 var _ammo: Label
 var _hit_count: Label
-var _crosshair: Label
+const DYNAMIC_RETICLE:=preload("res://scripts/dynamic_reticle.gd")
+var _crosshair: Control
 var _hits := 0
 var _shots := 0
 var _mode := "standard"
@@ -51,6 +70,12 @@ var _free_time := 0.0
 var _free_flick: TARGET
 var _free_track: TARGET
 var _round_left := ROUND_LENGTH
+var _elapsed := 0.0
+var _steel_remaining: Dictionary = {}
+var _route: SPRINT
+var _run_plates: Array[TARGET] = []
+var _armed_plate := -1
+var _result_title: Label
 var _count_in := 3.0
 var _round_label: Label
 var _start_prompt: Label
@@ -82,24 +107,27 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	_mode = Boot.range_mode if MODE_NAMES.has(Boot.range_mode) else "standard"
-	_is_challenge = _mode in ["flick", "track"]
+	_is_challenge = _mode in ["flick", "track", "steel", "sprint", "runshot"]
 	Boot.map_open = _is_challenge
 	_build_range()
 	player = PLAYER.instantiate()
 	player.practice_range = true
 	# At planet height, the default margin is below one position step and the floor can trap the capsule.
 	player.safe_margin = 0.012
-	player.practice_challenge = _is_challenge
+	player.practice_challenge = _is_challenge and _mode != "sprint"
+	player.practice_movement_only = _mode == "sprint"
+	player.practice_mobile_challenge = _mode == "runshot"
 	player.practice_round_fired.connect(_record_shot)
 	player.practice_shot = _trace_practice_shot
 	player.position = Vector3(0.0, FLOOR_Y + 0.05, 5.0 if _mode == "free" else 1.0)
 	add_child(player)
-	player.equip_weapon("m4")
+	if _mode != "sprint":
+		player.equip_weapon("m4")
 
 	var rig := Node3D.new()
 	rig.set_script(preload("res://scripts/orbit_camera.gd"))
 	rig.target = player
-	rig.pitch = -0.05
+	rig.pitch = -0.035
 	var camera := Camera3D.new()
 	camera.name = "Camera3D"
 	camera.current = true
@@ -108,18 +136,23 @@ func _ready() -> void:
 	add_child(rig)
 	_build_ui()
 	if _is_challenge:
+		_update_course_progress()
+		_update_round_label()
 		_crosshair.hide()
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		Input.mouse_mode = Boot.gameplay_mouse_mode()
 
 
 func _process(_delta: float) -> void:
 	var weapon := String(player.weapon)
 	var name_text := String(Weapons.spec(weapon).get("label", "UNARMED"))
 	var ammo_text: String = player.ammo_text()
-	_ammo.text = "M4  /  UNLIMITED AMMO" if _is_challenge else (name_text if ammo_text.is_empty() else "%s   %s" % [name_text, ammo_text])
-	_crosshair.modulate = HUD_PREFS.reticle_color()
-	if player.camera_rig.is_first_person_sight_active():
-		_crosshair.modulate.a = 0.0
+	if _mode == "sprint":
+		_ammo.text = "REACH EACH GATE IN ORDER"
+	else:
+		_ammo.text = "M4  /  UNLIMITED AMMO" if _is_challenge else (name_text if ammo_text.is_empty() else "%s   %s" % [name_text, ammo_text])
+	var show_hit: bool = player.hit_marker > 0.0 and not HUD_PREFS.reduced_flashes()
+	_crosshair.hit_tint=show_hit
+	_crosshair.modulate.a=0.0 if _crosshair.ads_hidden() else 1.0
 
 
 func _physics_process(delta: float) -> void:
@@ -136,7 +169,18 @@ func _physics_process(delta: float) -> void:
 		_round_active = true
 		Boot.map_open = false
 		_start_prompt.hide()
-		_crosshair.show()
+		_crosshair.visible = _mode != "sprint"
+		return
+	if _mode in ["steel", "sprint", "runshot"]:
+		_elapsed = minf(COURSE_LIMIT, _elapsed + delta)
+		if _elapsed >= COURSE_LIMIT:
+			_finish_round(false)
+		elif _mode in ["sprint", "runshot"] and _tick_route():
+			_update_course_progress()
+			_finish_round()
+		else:
+			_update_course_progress()
+			_update_round_label()
 		return
 	_round_left = maxf(0.0, _round_left - delta)
 	if _round_left <= 0.0:
@@ -200,19 +244,79 @@ func _accuracy() -> int:
 	return roundi(100.0 * float(_hits) / float(maxi(1, _shots)))
 
 
+func _tick_route() -> bool:
+	if _mode == "runshot" and _armed_plate >= 0:
+		return false
+	var previous := _route.reached
+	var finished := _route.update_runner(player.position - Vector3.UP * FLOOR_Y)
+	if _mode == "runshot" and _route.reached > previous and not finished:
+		_armed_plate = previous
+		var plate := _run_plates[_armed_plate]
+		plate.show()
+		plate.collision_layer = SHOT_MASK
+		_route.set_plate_pending(true)
+	return finished
+
+
+func _update_course_progress() -> void:
+	if _mode == "steel":
+		_hit_count.text = "%d / %d PLATES CLEARED" % [_hits, STEEL_SPOTS.size()]
+	elif _mode == "sprint":
+		_hit_count.text = "%d / %d GATES" % [_route.reached, SPRINT.TOTAL]
+	elif _mode == "runshot":
+		if _route.reached == SPRINT.TOTAL:
+			_hit_count.text = "%d / %d PLATES   /   FINISH" % [_hits, RUN_PLATES.size()]
+		elif _armed_plate >= 0:
+			_hit_count.text = "HIT PLATE %02d   /   %d OF %d CLEARED" % [_armed_plate + 1, _hits, RUN_PLATES.size()]
+		else:
+			var cue := "FINISH GATE" if _route.reached == SPRINT.TOTAL - 1 else "GATE %02d" % (_route.reached + 1)
+			_hit_count.text = "%s   /   %d OF %d PLATES CLEARED" % [cue, _hits, RUN_PLATES.size()]
+
+
 func _update_round_label() -> void:
-	_round_label.text = "%02ds    %d%% ACCURACY" % [ceili(_round_left), _accuracy()]
+	if _mode in ["steel", "runshot"]:
+		_round_label.text = "%05.2fs    +%ds MISSES" % [_elapsed, maxi(0, _shots - _hits)]
+	elif _mode == "sprint":
+		_round_label.text = "%05.2fs    /    90s LIMIT" % _elapsed
+	else:
+		_round_label.text = "%02ds    %d%% ACCURACY" % [ceili(_round_left), _accuracy()]
 
 
-func _finish_round() -> void:
+func _finish_round(completed: bool = true) -> void:
 	_round_active = false
 	Boot.map_open = true
 	_crosshair.hide()
 	_update_round_label()
-	_result_stats.text = "%d HITS   /   %d SHOTS   /   %d%% ACCURACY" % [_hits, _shots, _accuracy()]
+	_result_title.text = "ROUND COMPLETE" if completed else "TIME EXPIRED"
+	if _mode in ["steel", "sprint", "runshot"]:
+		var detail := _hit_count.text
+		if completed:
+			var penalty := maxi(0, _shots - _hits) if _mode in ["steel", "runshot"] else 0
+			var centis := roundi(_elapsed * 100.0) + 100 * penalty
+			if _mode in ["steel", "runshot"]:
+				FriendsRecords.record(FriendsRecords.board(_mode), centis * 10)
+			var best := _save_course_best(centis)
+			detail = "%.2fs  +  %ds  =  %.2fs" % [_elapsed, penalty, centis / 100.0] if _mode in ["steel", "runshot"] else "%.2fs  /  %s" % [_elapsed, detail]
+			detail += "\nBEST  %.2fs" % (best / 100.0)
+		_result_stats.text = detail
+	else:
+		if completed and _mode in ["flick","track"]:
+			FriendsRecords.record(FriendsRecords.board(_mode), _hits)
+		_result_stats.text = "%d HITS   /   %d SHOTS   /   %d%% ACCURACY" % [_hits, _shots, _accuracy()]
 	_results.show()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_retry.grab_focus()
+
+
+func _save_course_best(centis: int) -> int:
+	var save := ConfigFile.new()
+	save.load(BEST_FILE)
+	var previous := int(save.get_value("best_centiseconds", _mode, 0))
+	if previous <= 0 or centis < previous:
+		save.set_value("best_centiseconds", _mode, centis)
+		save.save(BEST_FILE)
+		return centis
+	return previous
 
 
 func _retry_round() -> void:
@@ -232,7 +336,7 @@ func _set_loadout(open: bool) -> void:
 		_picker.grab_focus()
 	_crosshair.visible = not open
 	Boot.map_open = open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Boot.gameplay_mouse_mode()
 
 
 func _go_back() -> void:
@@ -242,60 +346,45 @@ func _go_back() -> void:
 
 
 func _build_range() -> void:
-	var environment := WorldEnvironment.new()
-	var look := Environment.new()
-	look.background_mode = Environment.BG_COLOR
-	look.background_color = Color("8EA7B3")
-	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	look.ambient_light_color = Color("F6EBDC")
-	look.ambient_light_energy = 0.54
-	environment.environment = look
-	add_child(environment)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, -34, 0)
-	sun.light_energy = 0.73
-	sun.shadow_enabled = true
-	add_child(sun)
+	var length := 36.0
+	if _mode == "close" or (_is_challenge and _mode not in ["sprint", "runshot"]):
+		length = 25.0
+	elif _mode == "long":
+		length = 62.0
+	# The site draws the place and brings its light; the boxes below are what it stands on.
+	add_child(SITE.for_mode(_mode, length))
 
 	if _mode == "free":
 		_build_free_practice()
 		return
 
-	var length := 36.0
-	if _mode == "close" or _is_challenge:
-		length = 25.0
-	elif _mode == "long":
-		length = 62.0
 	var middle := 7.0 - length * 0.5
-	var end := 7.0 - length
-	var wall := Boot.matte(Color("626D77"))
-	var backstop := Boot.matte(Color("36424E"))
-	var floor_mat := Boot.matte(Color("626B71"))
-	var trim := Boot.matte(Color("45505A"))
-	var accent := Color("F3C46E")
-	if _mode == "long":
-		accent = Color("D4AC7A")
-	elif _mode == "close":
-		accent = Color("A6DEBC")
-	elif _is_challenge:
-		accent = Color("7DC6EC")
-	var stripe := Boot.matte(accent)
-	_box(Vector3(0, -0.30, middle), Vector3(22, 0.6, length), floor_mat, true)
-	_box(Vector3(0, 2.4, end), Vector3(22, 4.8, 0.5), backstop, true)
-	_box(Vector3(0, 0.22, end + 0.35), Vector3(21.5, 0.44, 0.2), trim)
+	_wall(Vector3(0, -0.30, middle), Vector3(22, 0.6, length))
+	_wall(Vector3(0, 2.4, 7.0 - length), Vector3(22, 4.8, 0.5))
 	for side in [-1.0, 1.0]:
-		_box(Vector3(side * 11, 1.9, middle), Vector3(0.5, 3.8, length), wall, true)
-		_box(Vector3(side * 10.72, 0.9, middle), Vector3(0.06, 0.13, length), stripe)
-		for i in ceili(length / 9.0):
-			var z := 3.0 - i * 9.0
-			if z > end + 1.0:
-				_box(Vector3(side * 10.63, 1.9, z), Vector3(0.26, 3.8, 0.22), trim)
-	_box(Vector3(0, 1.9, 7), Vector3(22, 3.8, 0.5), wall, true)
-	_box(Vector3(0, 0.005, -0.8), Vector3(21.3, 0.01, 0.12), stripe)
-	for x in [-6.0, -2.0, 2.0, 6.0]:
-		_box(Vector3(x, 0.006, (end + 1.6) * 0.5), Vector3(0.07, 0.012, -end - 2.0), stripe)
+		_wall(Vector3(side * 11, 1.9, middle), Vector3(0.5, 3.8, length))
+	_wall(Vector3(0, 1.9, 7), Vector3(22, 3.8, 0.5))
+	if _mode in ["sprint", "runshot"]:
+		_route = SPRINT.new()
+		add_child(_route)
+		_route.build(self)
+		if _mode == "runshot":
+			assert(RUN_PLATES.size() == SPRINT.TOTAL - 1)
+			var plate_ping := _make_plate_ping()
+			for i in RUN_PLATES.size():
+				var plate := _add_target(RUN_PLATES[i], plate_ping)
+				plate.hide()
+				plate.collision_layer = 0
+				plate.struck.connect(_clear_run_plate.bind(i))
+				_run_plates.append(plate)
+		return
 	var ping := _make_plate_ping()
+	if _mode == "steel":
+		for at in STEEL_SPOTS:
+			var target := _add_target(at, ping)
+			_steel_remaining[target] = true
+			target.struck.connect(_clear_steel_plate.bind(target))
+		return
 	if _is_challenge:
 		var start := FLICK_SPOTS[0] if _mode == "flick" else Vector3(0, 1.80, -8.6)
 		_challenge_target = _add_target(start, ping, false)
@@ -324,47 +413,26 @@ func _plate_spots(mode: String) -> Array[Vector3]:
 
 func _build_free_practice() -> void:
 	var width := BAY_WIDTH * FREE_BAYS.size()
-	var floor_mat := Boot.matte(Color("626B71"))
-	var path_mat := Boot.matte(Color("39444D"))
-	var wall := Boot.matte(Color("525F6A"))
-	var end_wall := Boot.matte(Color("313C47"))
-	var trim := Boot.matte(Color("27333F"))
 	var ping := _make_plate_ping()
-	_box(Vector3(0.0, -0.30, -23.0), Vector3(width, 0.60, 70), floor_mat, true)
-	_box(Vector3(0.0, 0.005, 5.5), Vector3(width - 0.5, 0.01, 10.0), path_mat)
+	_wall(Vector3(0.0, -0.30, -23.0), Vector3(width, 0.60, 70))
 	for side in [-1.0, 1.0]:
-		_box(Vector3(side * 0.5 * width, 1.35, -23.0), Vector3(0.40, 2.7, 70), wall, true)
-	_box(Vector3(0, 2.5, -58), Vector3(width, 5.0, 0.55), end_wall, true)
-	_box(Vector3(0, 1.35, 12), Vector3(width, 2.7, 0.45), wall, true)
-	_box(Vector3(0, 0.008, 8.5), Vector3(width - 0.6, 0.016, 0.09), Boot.matte(Color("D4D9DA")))
+		_wall(Vector3(side * 0.5 * width, 1.35, -23.0), Vector3(0.40, 2.7, 70))
+	_wall(Vector3(0, 2.5, -58), Vector3(width, 5.0, 0.55))
+	_wall(Vector3(0, 1.35, 12), Vector3(width, 2.7, 0.45))
 	for bay in FREE_BAYS.size():
 		var spec: Array = FREE_BAYS[bay]
 		var mode: String = spec[0]
 		var x := _free_bay_x(bay)
 		var end := -30.0 if mode == "standard" else (-57.6 if mode == "long" else -15.0)
-		var accent: Color = spec[3]
-		var stripe := Boot.matte(accent)
-		_box(Vector3(x, 2.2, end), Vector3(BAY_WIDTH, 4.4, 0.5), end_wall, true)
-		_box(Vector3(x, 0.35, end + 0.30), Vector3(BAY_WIDTH - 0.48, 0.17, 0.1), stripe)
+		_wall(Vector3(x, 2.2, end), Vector3(BAY_WIDTH, 4.4, 0.5))
 		if bay > 0:
 			# The front concourse stays open; these walls only separate active bays.
-			var left_x := x - BAY_WIDTH * 0.5
-			_box(Vector3(left_x, 1.45, -29.0), Vector3(0.40, 2.9, 58.0), wall, true)
-			_box(Vector3(left_x, 1.45, 0.08), Vector3(0.54, 2.9, 0.52), trim)
-		_box(Vector3(x, 0.008, 0.55), Vector3(BAY_WIDTH - 0.65, 0.016, 0.14), stripe)
-		for shift in [-5.7, 5.7]:
-			_box(Vector3(x + shift, 0.007, (end + 0.4) * 0.5), Vector3(0.064, 0.014, -end - 0.6), stripe)
+			_wall(Vector3(x - BAY_WIDTH * 0.5, 1.45, -29.0), Vector3(0.40, 2.9, 58.0))
 		# A clear sign over each entrance, with no obstacle across the floor.
-		_box(Vector3(x, 3.55, 0.0), Vector3(9.0, 1.36, 0.21), trim)
-		_box(Vector3(x, 2.85, 0.14), Vector3(9.0, 0.11, 0.14), stripe)
-		_world_label("%s   %s" % [spec[1], MODE_NAMES[mode]], Vector3(x, 3.72, 0.125), accent, 58, 0.0052)
+		_world_label("%s   %s" % [spec[1], MODE_NAMES[mode]], Vector3(x, 3.72, 0.125), spec[3], 58, 0.0052)
 		_world_label(spec[2], Vector3(x, 3.23, 0.125), Color("E6ECF0"), 43, 0.0044)
 		for support in [-4.35, 4.35]:
-			_box(Vector3(x + support, 1.4, 0), Vector3(0.18, 2.8, 0.18), trim, true)
-		for distance in [8.0, 16.0, 24.0, 32.0, 40.0, 48.0]:
-			if distance >= absf(end) - 1.0:
-				break
-			_box(Vector3(x, 0.008, -distance), Vector3(BAY_WIDTH - 1.1, 0.016, 0.05), path_mat)
+			_wall(Vector3(x + support, 1.4, 0), Vector3(0.18, 2.8, 0.18))
 		if mode == "flick":
 			_free_flick = _add_target(Vector3.RIGHT * x + FLICK_SPOTS[0], ping, false)
 			_free_flick.struck.connect(func() -> void: _next_flick = true)
@@ -421,26 +489,26 @@ func _add_target(at: Vector3, ping: AudioStreamWAV, stand: bool = true) -> TARGE
 	return target
 
 
-func _box(at: Vector3, size: Vector3, material: Material, solid: bool = false) -> void:
+func _box(at: Vector3, size: Vector3, material: Material, _solid: bool = false) -> void:
 	var mesh := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = size
 	mesh.mesh = shape
 	mesh.material_override = material
-	var world_at := at + Vector3.UP * FLOOR_Y
-	if not solid:
-		mesh.position = world_at
-		add_child(mesh)
-		return
+	mesh.position = at + Vector3.UP * FLOOR_Y
+	add_child(mesh)
+
+
+## A solid block for bodies and shots. The site draws its face.
+func _wall(at: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
-	body.position = world_at
+	body.position = at + Vector3.UP * FLOOR_Y
 	body.collision_layer = 1 | SHOT_MASK
 	var collision := CollisionShape3D.new()
 	var bounds := BoxShape3D.new()
 	bounds.size = size
 	collision.shape = bounds
 	body.add_child(collision)
-	body.add_child(mesh)
 	add_child(body)
 
 
@@ -513,8 +581,36 @@ func _make_plate_ping() -> AudioStreamWAV:
 	return wav
 
 
+func _clear_steel_plate(target: TARGET) -> void:
+	if not _round_active or not _steel_remaining.erase(target):
+		return
+	_hits += 1
+	target.collision_layer = 0
+	# Let the impact ping and plate motion read before it drops from view.
+	var drop := target.create_tween()
+	drop.tween_property(target, "scale", Vector3(0.85, 0.04, 0.85), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	drop.tween_callback(target.hide)
+	_update_course_progress()
+	if _steel_remaining.is_empty():
+		_finish_round()
+
+
+func _clear_run_plate(index: int) -> void:
+	if not _round_active or index != _armed_plate:
+		return
+	_armed_plate = -1
+	_hits += 1
+	var plate := _run_plates[index]
+	plate.collision_layer = 0
+	var drop := plate.create_tween()
+	drop.tween_property(plate, "scale", Vector3(0.85, 0.04, 0.85), 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	drop.tween_callback(plate.hide)
+	_route.set_plate_pending(false)
+	_update_course_progress()
+
+
 func _record_hit() -> void:
-	if _mode == "free":
+	if _mode in ["free", "steel", "runshot"]:
 		return
 	if _is_challenge and not _round_active:
 		return
@@ -547,17 +643,10 @@ func _build_ui() -> void:
 		_round_label.position = Vector2(2, 80)
 		_top_hud.add_child(_round_label)
 		_hud_labels.append(_round_label)
-	_crosshair = _label("+", 25)
-	_crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_crosshair.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_crosshair=DYNAMIC_RETICLE.new()
+	_crosshair.player=player
 	hud.add_child(_crosshair)
 	hud.add_child(preload("res://scripts/combat_hud.gd").new(player))
-	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_crosshair.offset_left = -24
-	_crosshair.offset_right = 24
-	_crosshair.offset_top = -24
-	_crosshair.offset_bottom = 24
-	_crosshair.pivot_offset = Vector2(24, 24)
 
 	var footer := VBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -570,7 +659,7 @@ func _build_ui() -> void:
 	var pad_hint := "MENU  LOCAL GAMES" if _is_challenge else "%s  LOADOUT     MENU  LOBBY" % Settings.pad_binding_label("pad_context", Settings.values).to_upper()
 	var range_help := _label(pad_hint if show_pad else keyboard_hint, 17)
 	footer.add_child(range_help)
-	_hud_labels.append_array([_ammo, range_help, _crosshair])
+	_hud_labels.append_array([_ammo, range_help])
 
 	_loadout = CenterContainer.new()
 	hud.add_child(_loadout)
@@ -616,7 +705,6 @@ func _build_ui() -> void:
 func _apply_range_hud_settings() -> void:
 	_top_hud.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_bottom_hud.scale = Vector2.ONE * HUD_PREFS.hud_scale()
-	_crosshair.scale = Vector2.ONE * HUD_PREFS.reticle_scale()
 	for label in _hud_labels:
 		HUD_PREFS.contrast_label(label)
 
@@ -636,7 +724,8 @@ func _build_results(hud: CanvasLayer) -> void:
 	col.custom_minimum_size.x = 360
 	col.add_theme_constant_override("separation", 13)
 	panel.add_child(col)
-	col.add_child(_label("ROUND COMPLETE", 27))
+	_result_title = _label("ROUND COMPLETE", 27)
+	col.add_child(_result_title)
 	_result_stats = _label("", 17)
 	col.add_child(_result_stats)
 	_retry = _add_button(col, "RETRY CHALLENGE", _retry_round)

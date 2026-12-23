@@ -2,34 +2,50 @@ extends Node3D
 
 # Shared gameplay camera. Both views stay upright relative to the planet surface.
 
-const DISTANCE := 1.52
-const AIM_DISTANCE := 2.32
-const HEIGHT := 1.56
-const SHOULDER := 0.66
-const AIM_SHOULDER := 1.58
-const AIM_PIVOT_DROP := 0.27
+const DISTANCE := 2.70
+const AIM_DISTANCE := 1.98
+const HEIGHT := 1.63
+const SHOULDER := 0.88
+const AIM_SHOULDER := 0.97
+const AIM_PIVOT_DROP := 0.02
 const LAG := 18.0
 const AIM_LAG := 10.0
 const FRAMING_RESPONSE := 24.0
 const CROUCH_DROP := 0.30
 const LANDING_SETTLE := 0.27
 const NORMAL_FOV := 80.0
-const AIM_FOV := 76.0
+const AIM_FOV := 66.0
 const TAC_SPRINT_FOV := 86.0
 const MOUSE_SENSITIVITY := 0.0025
+const REMOTE_EDGE_MARGIN := 24.0
+const REMOTE_EDGE_LANDING := 48.0
+const REMOTE_WARP_TOLERANCE := 2.0
+const REMOTE_WARP_SOURCE_BAND := 48.0
+const REMOTE_WARP_TIMEOUT_MS := 250
 const PAD_LOOK_RADIANS_PER_SECOND := 220.0 * PI / 180.0
 const PAD_STANDARD_POWER := 1.65
 const LOOK_LIMIT := 85.0 * PI / 180.0
-const REST_PITCH := -0.08
-const REST_ORBIT := 0.18
+const REST_PITCH := -0.035
+const REST_ORBIT := -0.04
 # Limit the camera's position around the player, not the view direction.
 const MIN_ORBIT := -0.42
 const MAX_ORBIT := 0.72
 const MIN_CAMERA_CLEARANCE := 0.32
 const WORLD_COLLISION_MASK := 1
-const PLAYER_ONLY_LAYER := 1 << 5  # Only holds the player up. Nobody can see or shoot it.
-const CAMERA_CLEARANCE_RADIUS := 0.18
+const PLAYER_ONLY_LAYER := 1 << 5  # keeps players off a ledge; shots pass, so aim does too
+const CAMERA_CLEARANCE_RADIUS := 0.30
 const CAMERA_RETURN_SPEED := 14.0
+const AVATAR_HIDE_DISTANCE := 1.02
+const AVATAR_SHOW_DISTANCE := 1.20
+const AVATAR_HIDE_REACH := 0.54
+const AVATAR_SHOW_REACH := 0.63
+const AVATAR_FRAME_CHECK_REACH := 0.94
+const AVATAR_FRAME_HIDE := 0.70
+const AVATAR_FRAME_SHOW := 0.62
+const AVATAR_STANDING_HEIGHT := 1.80
+const AVATAR_POSE_PADDING := 0.10
+# Camera-only concealment must not remove the visible-skin hit surfaces.
+const LOCAL_AVATAR_OCCLUDED_LAYER := 20
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
 const FIRST_PERSON_SPRINT_FOV_OFFSET := 3.0
@@ -74,20 +90,30 @@ var _landing_drop := 0.0
 var _distance := DISTANCE
 var _shoulder := SHOULDER
 var _camera_reach := 1.0
+var _avatar_occluded := false
+var _occluded_mesh_layers: Dictionary = {}
+var _occluded_weapon := ""
 var _collision_probe := SphereShape3D.new()
 var _collision_query := PhysicsShapeQueryParameters3D.new()
+var _collision_ray := PhysicsRayQueryParameters3D.new()
 var _pad_armed := false
 var _pad_window_focused := true
+var _remote_warp_from := Vector2.ZERO
+var _remote_warp_delta := Vector2.ZERO
+var _remote_warp_deadline := 0
 
 @onready var camera: Camera3D = $Camera3D
 
 
 func _ready() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Boot.gameplay_mouse_mode()
 	_pad_window_focused = get_window().has_focus()
 	get_window().focus_entered.connect(_on_pad_focus_entered)
 	get_window().focus_exited.connect(_on_pad_focus_exited)
+	if Boot.gameplay_mouse_mode() == Input.MOUSE_MODE_CONFINED_HIDDEN:
+		get_viewport().size_changed.connect(_reset_remote_warp)
 	Input.joy_connection_changed.connect(_on_pad_connection_changed)
+	camera.set_cull_mask_value(LOCAL_AVATAR_OCCLUDED_LAYER, false)
 	_default_near = camera.near
 	first_person = Boot.camera_first_person
 	_update_player_visibility()
@@ -100,6 +126,7 @@ func _ready() -> void:
 	_collision_probe.radius = CAMERA_CLEARANCE_RADIUS
 	_collision_query.shape = _collision_probe
 	_collision_query.collision_mask = WORLD_COLLISION_MASK
+	_collision_ray.collision_mask = WORLD_COLLISION_MASK
 	if target:
 		_follow = target.global_position
 		_up = Boot.surface_up(_follow)
@@ -112,15 +139,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if target and not event.is_echo() \
 			and (event.is_action_pressed("toggle_camera_view") or event.is_action_pressed("swap_camera_shoulder")):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not target.get("match_controls_locked"):
+		if _gameplay_pointer_captured() and not target.get("match_controls_locked"):
 			if event.is_action_pressed("toggle_camera_view"):
 				set_first_person(not first_person)
 			else:
 				Boot.toggle_camera_shoulder()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and _gameplay_pointer_captured():
 		var motion: Vector2 = event.screen_relative
+		if Boot.gameplay_mouse_mode() == Input.MOUSE_MODE_CONFINED_HIDDEN:
+			if not _pad_window_focused or (target and target.get("match_controls_locked")):
+				_reset_remote_warp()
+				return
+			motion = _remote_pointer_motion(event)
 		var sensitivity := MOUSE_SENSITIVITY * float(Settings.get_value("look_sens"))
 		if target and target.has_method("is_aiming") and target.is_aiming():
 			sensitivity *= float(Settings.get_value("aim_sens")) * _zoom_look_scale()
@@ -135,12 +167,78 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 
+func _gameplay_pointer_captured() -> bool:
+	return _read_gameplay_mouse_mode() == Boot.gameplay_mouse_mode()
+
+
+func _read_gameplay_mouse_mode() -> Input.MouseMode:
+	return Input.mouse_mode
+
+
+func _reset_remote_warp() -> void:
+	_remote_warp_delta = Vector2.ZERO
+	_remote_warp_deadline = 0
+
+
+func _remote_pointer_motion(event: InputEventMouseMotion) -> Vector2:
+	var viewport := get_viewport()
+	var rect := viewport.get_visible_rect()
+	var native_motion := event.screen_relative
+	var local_motion := event.relative
+	var now := Time.get_ticks_msec()
+	if now >= _remote_warp_deadline:
+		_reset_remote_warp()
+	# A warp can arrive after another-axis event, or be coalesced with actual
+	# motion. Keep each axis pending until its own jump is observed or ruled out.
+	var previous := event.position - local_motion
+	for axis in 2:
+		var jump := _remote_warp_delta[axis]
+		if is_zero_approx(jump) or is_zero_approx(local_motion[axis]):
+			continue
+		var source := _remote_warp_from[axis]
+		var landing_offset := event.position[axis] - (source + jump)
+		var source_band := minf(REMOTE_WARP_SOURCE_BAND, absf(jump) * 0.20)
+		if absf(previous[axis] - source) <= source_band \
+				and absf(landing_offset) < absf(jump) * 0.4:
+			# Measure from the requested landing point, not the engine's
+			# possibly stale pre-warp position. Keep motion after landing.
+			var remaining := 0.0 if absf(landing_offset) < REMOTE_WARP_TOLERANCE else landing_offset
+			native_motion[axis] *= remaining / local_motion[axis]
+			local_motion[axis] = remaining
+			_remote_warp_delta[axis] = 0.0
+		elif absf(event.position[axis] - source) > source_band:
+			# The OS may have absorbed the synthetic event. A genuine
+			# destination-side delta still passes through unchanged.
+			_remote_warp_delta[axis] = 0.0
+	var destination := event.position
+	for axis in 2:
+		if not is_zero_approx(_remote_warp_delta[axis]) or rect.size[axis] <= REMOTE_EDGE_LANDING * 2.0:
+			continue
+		if local_motion[axis] < 0.0 and event.position[axis] <= rect.position[axis] + REMOTE_EDGE_MARGIN:
+			destination[axis] = rect.end[axis] - REMOTE_EDGE_LANDING
+		elif local_motion[axis] > 0.0 and event.position[axis] >= rect.end[axis] - REMOTE_EDGE_MARGIN:
+			destination[axis] = rect.position[axis] + REMOTE_EDGE_LANDING
+		if destination[axis] != event.position[axis]:
+			_remote_warp_from[axis] = event.position[axis]
+			_remote_warp_delta[axis] = destination[axis] - event.position[axis]
+	if destination != event.position:
+		_remote_warp_deadline = now + REMOTE_WARP_TIMEOUT_MS
+		_warp_remote_pointer(destination)
+	return native_motion
+
+
+func _warp_remote_pointer(destination: Vector2) -> void:
+	get_viewport().warp_mouse(destination)
+
+
 func _on_pad_focus_entered() -> void:
+	_reset_remote_warp()
 	_pad_window_focused = true
 	_pad_armed = false
 
 
 func _on_pad_focus_exited() -> void:
+	_reset_remote_warp()
 	_pad_window_focused = false
 	_pad_armed = false
 
@@ -168,7 +266,7 @@ func _adjust_look_stick(raw: Vector2, inner: float, outer: float, standard: bool
 
 
 func _pad_look_step(delta: float) -> void:
-	if not _pad_window_focused or Boot.map_open or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+	if not _pad_window_focused or Boot.map_open or not _gameplay_pointer_captured() \
 			or target.get("chat_controls_locked") or target.get("match_controls_locked"):
 		_pad_armed = false
 		return
@@ -271,6 +369,7 @@ func _update_player_visibility() -> void:
 		if avatar:
 			# Step out of the way as the camera passes through the head.
 			avatar.visible = not eyes and _to_eye < 0.55
+	_sync_muzzle_flash_layer()
 
 
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
@@ -331,6 +430,9 @@ func _advance_framing(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _remote_warp_delta.is_zero_approx() and (not _gameplay_pointer_captured() or Boot.map_open
+			or (target and (target.get("chat_controls_locked") or target.get("match_controls_locked")))):
+		_reset_remote_warp()
 	if target:
 		_pad_look_step(delta)
 		if _view_preview and (in_eye_view() or _to_eye > 0.0):
@@ -356,7 +458,7 @@ func _physics_process(delta: float) -> void:
 	_shake_yaw = lerpf(_shake_yaw, 0.0, settle_shake)
 	var want := target.global_position
 	_follow = _follow.lerp(want, 1.0 - exp(-LAG * delta))
-	var want_aim := 1.0 if String(target.get("weapon")) != "" else 0.0
+	var want_aim := 1.0 if _is_aiming and String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
 	_distance = lerpf(DISTANCE, AIM_DISTANCE, _aim_blend)
@@ -418,8 +520,7 @@ func _aimed_spot() -> Vector3:
 	var ahead := Basis(heading.cross(_up).normalized(), pitch) * heading
 	# Start level with the character, so nothing between the camera and them counts.
 	var skip := maxf(0.0, (target.global_position - from).dot(ahead)) + 0.4
-	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0)
-	query.collision_mask &= ~PLAYER_ONLY_LAYER
+	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0, 0xFFFFFFFF & ~PLAYER_ONLY_LAYER)
 	query.exclude = [target.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit["position"] if not hit.is_empty() else from + ahead * 60.0
@@ -445,7 +546,7 @@ func _eye_point() -> Vector3:
 
 
 func _shoulder_yaw() -> float:
-	return atan2(_shoulder - 0.12 * _shoulder_side, 6.5 + _distance)
+	return deg_to_rad(4.5) * _shoulder_side
 
 
 ## Where the third-person camera sits when nothing is in its way.
@@ -496,8 +597,19 @@ func _apply(delta: float = 0.0) -> void:
 		_collision_query.transform = Transform3D(Basis.IDENTITY, anchor)
 		_collision_query.motion = desired - anchor
 		_collision_query.exclude = [target.get_rid()]
-		var fractions := get_world_3d().direct_space_state.cast_motion(_collision_query)
+		var space := get_world_3d().direct_space_state
+		var fractions := space.cast_motion(_collision_query)
 		var safe_reach := fractions[0] if not fractions.is_empty() else 1.0
+		# A sweep ignores walls the sphere already touches at its start.
+		# The center ray still catches the wall when the pivot is just outside it.
+		if safe_reach >= 0.999 and _collision_query.motion.length_squared() > 0.0001:
+			_collision_ray.from = anchor
+			_collision_ray.to = desired
+			_collision_ray.exclude = _collision_query.exclude
+			var wall := space.intersect_ray(_collision_ray)
+			if not wall.is_empty():
+				var wall_position: Vector3 = wall["position"]
+				safe_reach = maxf(0.0, (anchor.distance_to(wall_position) - CAMERA_CLEARANCE_RADIUS) / _collision_query.motion.length())
 		# Pull in immediately; only the unobstructed return is damped.
 		_camera_reach = minf(safe_reach, lerpf(_camera_reach, safe_reach, 1.0 - exp(-CAMERA_RETURN_SPEED * delta)))
 		desired = anchor.lerp(desired, _camera_reach)
@@ -507,6 +619,59 @@ func _apply(delta: float = 0.0) -> void:
 		desired = desired.lerp(_eye_point(), smoothstep(0.0, 1.0, _to_eye))
 	camera.global_position = desired
 	_apply_look(heading)
+
+
+func _refresh_avatar_framing() -> void:
+	var feet := target.global_position
+	var pivot_offset := _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
+	var body_clearance := camera.global_position.distance_to(feet + pivot_offset)
+	var distance_threshold := AVATAR_SHOW_DISTANCE if _avatar_occluded else AVATAR_HIDE_DISTANCE
+	var reach_threshold := AVATAR_SHOW_REACH if _avatar_occluded else AVATAR_HIDE_REACH
+	var occluded := body_clearance < distance_threshold or _camera_reach < reach_threshold
+	if not occluded and _camera_reach < AVATAR_FRAME_CHECK_REACH:
+		# The same physical clearance can produce a much bigger silhouette
+		# off-axis. Check the active projection on every look update, even
+		# when a mouse turn happens before the next physics sweep.
+		# Pad the root-axis estimate for the animated silhouette: the foot
+		# nearest the lens, lean and hair can project past the static points.
+		var head := feet + _up * (AVATAR_STANDING_HEIGHT - _framing.x + AVATAR_POSE_PADDING)
+		feet -= _up * AVATAR_POSE_PADDING
+		var head_behind := camera.is_position_behind(head)
+		var feet_behind := camera.is_position_behind(feet)
+		if head_behind != feet_behind:
+			occluded = true
+		elif not head_behind:
+			var height := absf(camera.unproject_position(head).y - camera.unproject_position(feet).y)
+			var limit := AVATAR_FRAME_SHOW if _avatar_occluded else AVATAR_FRAME_HIDE
+			occluded = height > get_viewport().get_visible_rect().size.y * limit
+	var weapon := String(target.get("weapon"))
+	if occluded != _avatar_occluded or (occluded and weapon != _occluded_weapon):
+		_update_avatar_occlusion(occluded, weapon)
+
+
+func _update_avatar_occlusion(occluded: bool, weapon: String) -> void:
+	for mesh in _occluded_mesh_layers:
+		if is_instance_valid(mesh):
+			mesh.layers = _occluded_mesh_layers[mesh]
+	_occluded_mesh_layers.clear()
+	_avatar_occluded = occluded
+	_occluded_weapon = weapon
+	_sync_muzzle_flash_layer()
+	var avatar := target.get("humanoid") as Node3D
+	if not occluded or not is_instance_valid(avatar):
+		return
+	for child in avatar.find_children("*", "GeometryInstance3D", true, false):
+		var mesh := child as GeometryInstance3D
+		_occluded_mesh_layers[mesh] = mesh.layers
+		mesh.layers = 1 << (LOCAL_AVATAR_OCCLUDED_LAYER - 1)
+
+
+func _sync_muzzle_flash_layer() -> void:
+	# A clipped third-person weapon must not leave a floating flash by the lens.
+	# Tracers and impact feedback are separate and remain visible.
+	if target and target.has_method("set_muzzle_flash_view_layer"):
+		var layer := 1 << (LOCAL_AVATAR_OCCLUDED_LAYER - 1) if _avatar_occluded and not first_person else 1
+		target.set_muzzle_flash_view_layer(layer)
 
 
 func _apply_look(heading: Vector3) -> void:
@@ -519,3 +684,5 @@ func _apply_look(heading: Vector3) -> void:
 	camera.look_at(camera.global_position + direction, _up)
 	if target:
 		target.cam_forward = heading
+		if not first_person:
+			_refresh_avatar_framing()

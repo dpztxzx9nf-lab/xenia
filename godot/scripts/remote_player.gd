@@ -10,6 +10,8 @@ var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
 var _look_applied := false
+const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
+var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
@@ -39,9 +41,9 @@ func _ready() -> void:
 	label.no_depth_test = false
 	label.position = Vector3(0.0, 2.15, 0.0)
 	add_child(label)
-	_flash = Node3D.new()
-	_flash.set_script(load("res://scripts/muzzle_flash.gd"))
-	add_child(_flash)
+	_visual_shots = VISUAL_SHOTS.new()
+	_visual_shots.provider = _visual_anchor
+	add_child(_visual_shots)
 
 
 ## Whether this player is lying on the ground, waiting for help.
@@ -166,6 +168,12 @@ func _render_queued_shots(now: float) -> void:
 		_render_shot(_queued_shots.pop_front()["data"])
 
 
+func _visual_anchor() -> Dictionary:
+	if not is_instance_valid(humanoid) or _weapon.is_empty():
+		return {}
+	return VISUAL_SHOTS.model_anchor(humanoid._rifle, _weapon)
+
+
 func _render_shot(data: Dictionary) -> void:
 	var from := _v(data.get("from"))
 	var ends: Array = data.get("ends", [])
@@ -178,7 +186,10 @@ func _render_shot(data: Dictionary) -> void:
 	if _weapon != "" and _weapon != "chainsaw":
 		_audio.play_shot(_weapon)
 	if not ends.is_empty():
-		_flash.burst(from, _v(ends[0]) - from, WeaponHandling.flash_size(_weapon))
+		var visual_ends: Array = []
+		for at in ends:
+			visual_ends.append(_v(at))
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, _weapon != "rpg")
 	if _weapon == "rpg":
 		if not ends.is_empty() and get_parent():
 			var rocket := Node3D.new()
@@ -187,38 +198,4 @@ func _render_shot(data: Dictionary) -> void:
 			var dir := (_v(ends[0]) - from).normalized()
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
-	while _tracers.size() < ends.size():
-		var tracer := MeshInstance3D.new()
-		var mesh := CylinderMesh.new()
-		mesh.top_radius = 0.004
-		mesh.bottom_radius = 0.008
-		mesh.height = 1.0
-		tracer.mesh = mesh
-		tracer.material_override = Boot.unshaded(Color("F7B317"))
-		tracer.top_level = true
-		add_child(tracer)
-		_tracers.append(tracer)
-	for i in _tracers.size():
-		var tracer := _tracers[i]
-		if i >= ends.size():
-			tracer.visible = false
-			continue
-		var to := _v(ends[i])
-		var d := to - from
-		var full := d.length()
-		var length := minf(full, 14.0)
-		if length < 0.2:
-			tracer.visible = false
-			continue
-		var dir := d / full
-		var up := dir
-		var side := up.cross(Vector3.UP)
-		if side.length() < 0.001:
-			side = up.cross(Vector3.RIGHT)
-		side = side.normalized()
-		var other := side.cross(up).normalized()
-		(tracer.mesh as CylinderMesh).height = length
-		tracer.global_transform = Transform3D(Basis(side, up, other), from + dir * length * 0.5)
-		tracer.visible = true
-	_tracer_left = 0.08
 

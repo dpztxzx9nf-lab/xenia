@@ -4,7 +4,7 @@ const HUD_PREFS = preload("res://scripts/hud_preferences.gd")
 var _hud_left: Control
 var _hud_right: Control
 var _map_hud: Control
-var _reticle_ink: Array[ColorRect] = []
+const DYNAMIC_RETICLE := preload("res://scripts/dynamic_reticle.gd")
 
 var player: CharacterBody3D
 var _health_fill: ColorRect
@@ -21,7 +21,7 @@ var _ammo_label: Label
 var _action_hint: Label
 var _world_chat: Control
 var _chat_hint: Label
-var _chat_previous_mouse := Input.MOUSE_MODE_CAPTURED
+var _chat_previous_mouse: Input.MouseMode = Boot.gameplay_mouse_mode()
 
 # Online play
 var remotes: Dictionary = {}
@@ -76,7 +76,7 @@ func _ready() -> void:
 
 
 func _initial_spawn() -> Vector3:
-	return SPAWN_DIR * (Boot.PLANET_RADIUS + 0.05)
+	return (Net.mmo_spawn_dir if Net.mmo_spawn_dir != Vector3.ZERO else SPAWN_DIR) * (Boot.PLANET_RADIUS + 0.05)
 
 
 func _make_world() -> void:
@@ -107,7 +107,7 @@ func _setup_online() -> void:
 	player.net_shot.connect(_on_local_shot)
 	player.net_swing.connect(_on_local_swing)
 	# Later arrivals start a few steps to the side so players do not stand in one spot.
-	if Net.slot > 0:
+	if Net.slot > 0 and Net.mmo_spawn_dir == Vector3.ZERO:
 		_spawn_offset = SPAWN_OFFSETS[(Net.slot - 1) % SPAWN_OFFSETS.size()]
 		_place_offset()
 	_send_hello()
@@ -280,7 +280,7 @@ func _process(_delta: float) -> void:
 	if _crosshair:
 		_crosshair.visible = not Boot.map_open and not player.chat_controls_locked
 		# First-person sights replace the hip reticle; the separate hit HUD remains active.
-		_crosshair.modulate.a = 0.0 if player.camera_rig.is_first_person_sight_active() else 1.0
+		_crosshair.modulate.a = 0.0 if _crosshair.ads_hidden() else 1.0
 	if _weapon_label:
 		var held := String(player.weapon)
 		if held == "ak":
@@ -411,7 +411,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_world_chat.open_chat()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_TAB:
+	if event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_M or event.keycode == KEY_M) and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed):
 		_set_map_open(not Boot.map_open)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_cancel") and Boot.map_open:
@@ -427,7 +427,7 @@ func _set_map_open(open: bool) -> void:
 		_corner_map.visible = not open
 	if _map_hint:
 		_map_hint.visible = not open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Boot.gameplay_mouse_mode()
 
 
 func _build_minimap() -> void:
@@ -443,7 +443,7 @@ func _build_minimap() -> void:
 	_map_hud.add_child(map)
 	_corner_map = map
 	var hint := Label.new()
-	hint.text = "%s  MAP" % Settings.pad_binding_label("pad_context", Settings.values).to_upper() if not Input.get_connected_joypads().is_empty() else "TAB  MAP"
+	hint.text = "%s  MAP" % Settings.pad_binding_label("pad_context", Settings.values).to_upper() if not Input.get_connected_joypads().is_empty() else "M  MAP"
 	_map_hint = hint
 	hint.position = Vector2(-220, 224)
 	hint.add_theme_font_size_override("font_size", 14)
@@ -481,19 +481,9 @@ func _build_hud() -> void:
 	_died_label.add_theme_color_override("font_color", Color.WHITE)
 	layer.add_child(_died_label)
 
-	_crosshair = Control.new()
-	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
-	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crosshair.offset_left = -18
-	_crosshair.offset_top = -18
-	_crosshair.offset_right = 18
-	_crosshair.offset_bottom = 18
-	_crosshair.pivot_offset = Vector2(18, 18)
+	_crosshair = DYNAMIC_RETICLE.new()
+	_crosshair.player = player
 	layer.add_child(_crosshair)
-	_crosshair_bar(Vector2(16, 0), Vector2(4, 12))
-	_crosshair_bar(Vector2(0, 16), Vector2(12, 4))
-	_crosshair_bar(Vector2(16, 24), Vector2(4, 12))
-	_crosshair_bar(Vector2(24, 16), Vector2(12, 4))
 
 	_hud_left = HUD_PREFS.anchored_group(layer, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
 	_hud_right = HUD_PREFS.anchored_group(layer, Control.PRESET_BOTTOM_RIGHT, Vector2(-36, -24))
@@ -557,27 +547,8 @@ func _apply_hud_settings() -> void:
 	for group: Control in [_hud_left, _hud_right, _map_hud, _net_label, _chat_hint]:
 		if is_instance_valid(group):
 			group.scale = Vector2.ONE * size_factor
-	_crosshair.scale = Vector2.ONE * HUD_PREFS.reticle_scale()
-	for bar in _reticle_ink:
-		bar.color = HUD_PREFS.reticle_color()
 	for label: Label in [_health_label, _count_label, _action_hint, _weapon_label, _ammo_label, _died_label, _net_label, _chat_hint, _map_hint]:
 		HUD_PREFS.contrast_label(label)
-
-
-func _crosshair_bar(pos: Vector2, size: Vector2) -> void:
-	var outline := ColorRect.new()
-	outline.position = pos - Vector2(1, 1)
-	outline.size = size + Vector2(2, 2)
-	outline.color = Color(0.08, 0.05, 0.06, 0.9)
-	outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crosshair.add_child(outline)
-	var bar := ColorRect.new()
-	bar.position = pos
-	bar.size = size
-	bar.color = Color.WHITE
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_crosshair.add_child(bar)
-	_reticle_ink.append(bar)
 
 
 # Automated check used by the builders: moves, picks a gun and fires, then saves screenshots.

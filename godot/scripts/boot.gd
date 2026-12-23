@@ -27,6 +27,9 @@ const ZOMBIE_BOOTS := Color("2A2E28")
 const PLANET_RADIUS := 18000.0
 const PLANET_CENTER := Vector3.ZERO
 
+# A launch-only Windows debug workaround for remote pointers that cannot send raw mouse input.
+var _confined_gameplay_pointer := OS.is_debug_build() and OS.has_feature("windows") \
+	and "--skydive-mouse-look" in OS.get_cmdline_user_args()
 var map_open := false
 var camera_first_person := false
 var camera_left_shoulder := false
@@ -84,6 +87,10 @@ func _ready() -> void:
 
 func _start_dedicated() -> void:
 	get_tree().change_scene_to_file("res://scenes/dedicated_server.tscn")
+
+
+func gameplay_mouse_mode() -> Input.MouseMode:
+	return Input.MOUSE_MODE_CONFINED_HIDDEN if _confined_gameplay_pointer else Input.MOUSE_MODE_CAPTURED
 
 
 func toggle_camera_perspective(announce := true) -> void:

@@ -1,13 +1,17 @@
 extends Node
 
+const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
+
 const ZombieProgress := preload("res://scripts/zombie_progress.gd")
 
+var _font_cache: Dictionary = {}
 var _notice: Label
 var _notice_box: PanelContainer
 var _settings_menu: Control
 var _settings_btn: Button
 var _play_btn: Button
 var _private_btn: Button
+static var _return_from_local_games := false
 var _notice_back: Button
 var _online_copy: Button
 var _world: Node3D
@@ -23,16 +27,25 @@ var _preview_yaw := deg_to_rad(200.0)
 var _customize_box: PanelContainer
 var _loadout := preload("res://scripts/loadout_preview.gd").new()
 var _loadout_button: Button
+var _loadout_world_suspended := false
+var _loadout_parent_viewport: Viewport
+var _loadout_prior_disable_3d := false
+var _loadout_prior_world_mode: Node.ProcessMode = Node.PROCESS_MODE_INHERIT
 var _skin_buttons: Dictionary = {}
+var _crew_grid: GridContainer
+var _crew_note: Label
 
 var _online_box: PanelContainer
 var _online_status: Label
 var _online_busy := false
 var _private_box: PanelContainer
-var _private_code: LineEdit
 var _private_status: Label
 var _private_host: Button
-var _private_join: Button
+var _private_invite: Button
+var _private_back: Button
+var _party_launch: Dictionary = {}
+var _party_state: Dictionary = {}
+var _party_badges := 0
 var _private_solo: Button
 var _private_pending_host := false
 var _private_from_local_games := false
@@ -47,6 +60,10 @@ var _signin_go: Button
 var _signin_again: Button
 var _signin_back: Button
 var _signin_status: Label
+var _signin_stage: Label
+var _signin_field: Label
+var _signin_progress: ProgressBar
+var _signin_secondary: HBoxContainer
 var _signin_step := "email"  # email, code, name
 var _signin_email := ""
 var _signin_code := ""
@@ -59,6 +76,7 @@ var _profile_btn: Button
 var _profile_box: PanelContainer
 var _profile_dismiss: Control
 var _profile_name: Label
+var _profile_initial: Label
 var _profile_done: Button
 var _profile_summary: VBoxContainer
 var _profile_message: Label
@@ -76,8 +94,8 @@ const PREVIEW_LIGHT_LAYER := 1 << 19
 const PREVIEW_TOP := 1.82
 const PREVIEW_DRAG_SPEED := 0.012
 const PREVIEW_DRAG_THRESHOLD := 6.0
-const PREVIEW_LIGHT_IDLE := 0.35
-const PREVIEW_LIGHT_HOVER := 1.25
+const PREVIEW_LIGHT_IDLE := 1.18
+const PREVIEW_LIGHT_HOVER := 1.80
 
 const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
@@ -153,7 +171,7 @@ func _build_world() -> void:
 	# A separate soft light brightens just the character, not the sunset or ground.
 	_preview_fill = OmniLight3D.new()
 	_preview_fill.position = Vector3(0.85, 2.0, 2.0)
-	_preview_fill.light_color = Color("EEE8FF")
+	_preview_fill.light_color = Color("F3F4FF")
 	_preview_fill.omni_range = 5.0
 	_preview_fill.light_cull_mask = PREVIEW_LIGHT_LAYER
 	_preview_fill.light_energy = PREVIEW_LIGHT_IDLE
@@ -175,10 +193,13 @@ func _build_character_preview(root: Control) -> void:
 	_account_label = Label.new()
 	_account_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_account_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_account_label.add_theme_font_size_override("font_size", 26)
+	_account_label.add_theme_font_size_override("font_size", 25)
+	_account_label.add_theme_font_override("font", _lobby_font(650))
 	_account_label.add_theme_color_override("font_color", Color.WHITE)
 	_account_label.add_theme_color_override("font_shadow_color", Color(0.05, 0.04, 0.08, 0.9))
 	_account_label.add_theme_constant_override("shadow_offset_y", 2)
+	_account_label.add_theme_color_override("font_outline_color", Color(0.13, 0.07, 0.12, 0.80))
+	_account_label.add_theme_constant_override("outline_size", 3)
 	_account_label.hide()
 	root.add_child(_account_label)
 
@@ -317,8 +338,8 @@ func _process(delta: float) -> void:
 	_profile_btn.visible = clear_view and Account.signed_in and not _signin_skip
 	if not _profile_btn.visible and _profile_box.visible and not _profile_busy:
 		_close_profile(false)
-	_party_panel.active = _profile_btn.visible
-	_chat_btn.visible = _party_panel.active and not _customize_box.visible and not _profile_box.visible
+	_party_panel.active = _profile_btn.visible or (_notice_box.visible and Account.signed_in and not _signin_skip)
+	_chat_btn.visible = _profile_btn.visible and not _customize_box.visible and not _profile_box.visible
 	var preview_interactive := clear_view and not _profile_box.visible and not _party_panel.visible
 	if _preview_hit.visible != preview_interactive:
 		_preview_hit.visible = preview_interactive
@@ -326,6 +347,11 @@ func _process(delta: float) -> void:
 		_end_preview_drag()
 	if _preview_pressed and not get_window().has_focus():
 		_end_preview_drag()
+	_account_label.visible = clear_view and Account.signed_in and not _signin_skip
+	# The sign-in and inspection screens hide the lobby. Do not animate
+	# or project the invisible lobby preview behind either screen.
+	if _loadout_world_suspended:
+		return
 	_body.rotation.y = lerp_angle(_body.rotation.y, _preview_yaw, 1.0 - exp(-24.0 * delta))
 
 	var foot := _preview_camera.unproject_position(_body.global_position)
@@ -335,7 +361,6 @@ func _process(delta: float) -> void:
 	var top := minf(foot.y, head.y)
 	_preview_hit.position = Vector2(foot.x - half_width, top)
 	_preview_hit.size = Vector2(half_width * 2.0, absf(foot.y - head.y))
-	_account_label.visible = clear_view and Account.signed_in and not _signin_skip
 	_account_label.position = Vector2(head.x - _account_label.size.x * 0.5, head.y - _account_label.size.y - 5.0)
 
 	var highlight := preview_interactive and get_window().has_focus() and (_preview_hover or _preview_drag or _preview_hit.has_focus())
@@ -354,13 +379,16 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
 	_root = root
+	_build_lobby_scrim(root)
 	_build_character_preview(root)
 
 	var title := Label.new()
 	title.text = "XENIA"
-	title.position = Vector2(64, 36)
-	title.add_theme_font_size_override("font_size", 84)
-	title.add_theme_color_override("font_color", Color.WHITE)
+	title.position = Vector2(64, 40)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_theme_font_override("font", _lobby_font(850))
+	title.add_theme_font_size_override("font_size", 92)
+	title.add_theme_color_override("font_color", Color("FFF3E0"))
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
 	title.add_theme_constant_override("shadow_offset_x", 1)
 	title.add_theme_constant_override("shadow_offset_y", 1)
@@ -370,29 +398,42 @@ func _build_ui() -> void:
 	version.name = "BuildVersion"
 	var release_id := preload("res://scripts/release_version.gd").ID
 	version.text = "VERSION " + release_id if not release_id.is_empty() else "DEVELOPMENT"
-	version.position = Vector2(70, 137)
+
+	version.position = Vector2(69, 148)
 	version.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	version.add_theme_font_size_override("font_size", 17)
+	version.add_theme_font_override("font", _lobby_font(550))
+	version.add_theme_font_size_override("font_size", 13)
 	version.add_theme_color_override("font_color", Color("#fff4dc"))
 	version.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
 	version.add_theme_constant_override("shadow_offset_y", 1)
 	root.add_child(version)
 
+	var section := _lobby_text("PLAY", 15, Color("FFD4B0"), 700)
+	section.position = Vector2(66, 211)
+	root.add_child(section)
+
 	var stack := VBoxContainer.new()
-	stack.position = Vector2(64, 280)
-	stack.add_theme_constant_override("separation", 14)
+	stack.name = "MainNavigation"
+	stack.position = Vector2(64, 244)
+	stack.add_theme_constant_override("separation", 11)
 	root.add_child(stack)
 
-	_play_btn = _menu_button("ONLINE MMO", Vector2(300, 76), 27, true, _on_play)
+	_play_btn = _nav_card("ONLINE MMO", "Explore the shared world", "globe", true, _on_play)
 	stack.add_child(_play_btn)
-	_private_btn = _menu_button("LOCAL GAMES", Vector2(300, 58), 18, false, _on_private)
+	_private_btn = _nav_card("LOCAL GAMES", "Challenges, survival & bot matches", "grid", false, _on_private)
 	stack.add_child(_private_btn)
-	stack.add_child(_menu_button("GUN RANGE", Vector2(300, 58), 18, false, _on_gun_range))
-	_settings_btn = _menu_button("SETTINGS", Vector2(300, 58), 18, false, _on_settings)
+	stack.add_child(_nav_card("GUN RANGE", "Practice at your own pace", "target", false, _on_gun_range))
+	_settings_btn = _nav_card("SETTINGS", "", "settings", false, _on_settings)
 	stack.add_child(_settings_btn)
-	stack.add_child(_menu_button("QUIT", Vector2(300, 58), 18, false, _on_quit))
-	for menu_button: Button in stack.get_children():
+	stack.add_child(_nav_card("QUIT", "", "exit", false, _on_quit))
+	var nav := stack.get_children()
+	for i in nav.size():
+		var menu_button := nav[i] as Button
 		menu_button.focus_neighbor_right = menu_button.get_path_to(_preview_hit)
+		if i > 0:
+			menu_button.focus_neighbor_top = menu_button.get_path_to(nav[i - 1])
+		if i < nav.size() - 1:
+			menu_button.focus_neighbor_bottom = menu_button.get_path_to(nav[i + 1])
 	_preview_hit.focus_neighbor_left = _preview_hit.get_path_to(_play_btn)
 
 	var invite_col := VBoxContainer.new()
@@ -407,7 +448,10 @@ func _build_ui() -> void:
 	var invite := Button.new()
 	invite.text = "+"
 	invite.custom_minimum_size = Vector2(84, 84)
-	invite.add_theme_font_size_override("font_size", 44)
+	invite.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	invite.accessibility_name = "Invite friends"
+	invite.add_theme_font_override("font", _lobby_font(650))
+	invite.add_theme_font_size_override("font_size", 42)
 	_style_invite(invite)
 	invite.pressed.connect(_on_invite)
 	_invite_btn = invite
@@ -417,8 +461,11 @@ func _build_ui() -> void:
 	invite_label.text = "INVITE"
 	_invite_caption = invite_label
 	invite_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	invite_label.add_theme_font_size_override("font_size", 15)
-	invite_label.add_theme_color_override("font_color", Color.WHITE)
+	invite_label.add_theme_font_override("font", _lobby_font(650))
+	invite_label.add_theme_font_size_override("font_size", 14)
+	invite_label.add_theme_color_override("font_color", Color("FFF3E0"))
+	invite_label.add_theme_color_override("font_outline_color", Color(0.15, 0.07, 0.09, 0.55))
+	invite_label.add_theme_constant_override("outline_size", 2)
 	invite_col.add_child(invite_label)
 
 	_chat_btn = _menu_button("Chat (T)", Vector2(130, 44), 17, false, _on_chat)
@@ -475,11 +522,16 @@ func _build_ui() -> void:
 	_build_account_badge(root)
 	_build_party_panel(root)
 	_build_signin(root)
+	_signin_box.visibility_changed.connect(_sync_lobby_world)
 	_settings_menu = preload("res://scripts/settings_menu.gd").new()
 	root.add_child(_settings_menu)
 	_settings_menu.dismissed.connect(func() -> void: _settings_btn.grab_focus())
+	MENU_FEEDBACK.install(_root, [_customize_box, _notice_box, _online_box, _private_box, _profile_box, _signin_box, _party_panel, _loadout])
 	if not _signin_skip and not Account.signed_in:
 		_start_signin()
+	elif _return_from_local_games and not Boot.local_zombie_menu_pending and _controller_focus_scope() == _root:
+		_return_from_local_games = false
+		_private_btn.grab_focus()
 	elif not Input.get_connected_joypads().is_empty() and _controller_focus_scope() == _root:
 		_play_btn.grab_focus()
 	# Coming back from an online game ends the session.
@@ -500,36 +552,198 @@ func _build_ui() -> void:
 		_lobby_shot()
 
 
+func _lobby_font(weight: int) -> Font:
+	if not _font_cache.has(weight):
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
+		font.font_weight = weight
+		_font_cache[weight] = font
+	return _font_cache[weight] as Font
+
+
+func _lobby_text(value: String, font_size: int, color: Color, weight := 500) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", _lobby_font(weight))
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _build_lobby_scrim(root: Control) -> void:
+	# A lightweight, transparent left-side fade gives type a clean backdrop
+	# without modifying the shared sunset world or gameplay renderer.
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.42, 0.76, 1.0])
+	fade.colors = PackedColorArray([
+		Color(0.10, 0.06, 0.12, 0.86), Color(0.13, 0.07, 0.13, 0.72),
+		Color(0.19, 0.08, 0.13, 0.25), Color(0.19, 0.08, 0.13, 0.0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = fade
+	texture.width = 512
+	texture.height = 4
+	texture.fill_from = Vector2(0.0, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	var scrim := TextureRect.new()
+	scrim.name = "LobbyNavigationScrim"
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scrim.texture = texture
+	scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	root.add_child(scrim)
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	scrim.offset_right = 760
+
+
+func _nav_frame(fill: Color, edge: Color, tall: bool, primary: bool) -> StyleBoxFlat:
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = fill
+	frame.border_color = edge
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(10)
+	frame.content_margin_left = 64
+	frame.content_margin_right = 44
+	frame.content_margin_top = 0
+	frame.content_margin_bottom = 20 if tall else 0
+	frame.shadow_color = Color(0.06, 0.02, 0.07, 0.24 if primary else 0.13)
+	frame.shadow_size = 5
+	frame.shadow_offset = Vector2(0, 3)
+	return frame
+
+
+func _nav_icon(kind: String, color: Color) -> Texture2D:
+	var paths := {
+		"globe": '<circle cx="16" cy="16" r="12"/><ellipse cx="16" cy="16" rx="5" ry="12"/><path d="M4 16h24M7 9h18M7 23h18"/>',
+		"grid": '<rect x="5" y="5" width="9" height="9" rx="2"/><rect x="18" y="5" width="9" height="9" rx="2"/><rect x="5" y="18" width="9" height="9" rx="2"/><rect x="18" y="18" width="9" height="9" rx="2"/>',
+		"target": '<circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="5"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/>',
+		"settings": '<path d="M5 8h22M5 16h22M5 24h22"/><circle cx="12" cy="8" r="3" fill="COLOR"/><circle cx="21" cy="16" r="3" fill="COLOR"/><circle cx="10" cy="24" r="3" fill="COLOR"/>',
+		"exit": '<path d="M15 5H6v22h9M12 16h16M22 10l6 6-6 6"/>'
+	}
+	var shape: String = paths.get(kind, "")
+	var hex := "#" + color.to_html(false)
+	shape = shape.replace("COLOR", hex)
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="%s" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">%s</g></svg>' % [hex, shape]
+	var img := Image.new()
+	if img.load_svg_from_string(svg, 2.0) != OK:
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+func _nav_card(value: String, subtitle: String, icon: String, primary: bool, callback: Callable) -> Button:
+	var tall := not subtitle.is_empty()
+	var button := Button.new()
+	button.text = value
+	button.accessibility_name = value
+	button.custom_minimum_size = Vector2(352, 84 if primary else (77 if tall else 57))
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", _lobby_font(750 if primary else 650))
+	button.add_theme_font_size_override("font_size", 24 if primary else (21 if tall else 18))
+	var ink := Color("33202A") if primary else Color("FFF4E9")
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(key, ink)
+	var normal := _nav_frame(Color("FFBA73") if primary else Color(0.13, 0.09, 0.14, 0.89), Color("FFDAA6") if primary else Color("78505B"), tall, primary)
+	var hover := _nav_frame(Color("FFD095") if primary else Color("4A303E"), Color("FFF0CB") if primary else Color("F4B68E"), tall, primary)
+	var down := _nav_frame(Color("F3A367") if primary else Color("573843"), Color("FFD8A6"), tall, primary)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("FFF4D8")
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(13)
+	focus.set_expand_margin_all(3)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", down)
+	button.add_theme_stylebox_override("focus", focus)
+
+	var pictogram := TextureRect.new()
+	pictogram.texture = _nav_icon(icon, Color("5A2D29") if primary else Color("FFB98B"))
+	pictogram.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pictogram.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pictogram.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	button.add_child(pictogram)
+	pictogram.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	pictogram.offset_left = 19
+	pictogram.offset_right = 47
+	pictogram.offset_top = -14
+	pictogram.offset_bottom = 14
+	if tall:
+		var description := _lobby_text(subtitle, 14, Color("694438") if primary else Color("D9BAC0"), 500)
+		button.add_child(description)
+		description.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		description.offset_left = 64
+		description.offset_right = -40
+		description.offset_top = 45 if primary else 41
+		description.offset_bottom = description.offset_top + 22
+		var arrow := _lobby_text("›", 29, Color("6A382F") if primary else Color("E5A886"), 600)
+		arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.add_child(arrow)
+		arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		arrow.offset_left = -37
+		arrow.offset_right = -10
+		arrow.offset_top = -18
+		arrow.offset_bottom = 18
+	button.pressed.connect(callback)
+	return button
+
+
 func _menu_button(text: String, size: Vector2, font_size: int, play: bool, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = size
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.add_theme_font_override("font", _lobby_font(650))
 	b.add_theme_font_size_override("font_size", font_size)
-	b.add_theme_color_override("font_color", Color.WHITE)
+	var ink := Color("382129") if play else Color("FFF3E5")
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(key, ink)
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Boot.PLAY_ORANGE if play else Boot.PANEL
-	normal.corner_radius_top_left = 8
-	normal.corner_radius_top_right = 8
-	normal.corner_radius_bottom_left = 8
-	normal.corner_radius_bottom_right = 8
-	var hover := normal.duplicate()
-	hover.bg_color = Color("FF8530") if play else Color(0.09, 0.14, 0.19, 0.96)
+	normal.bg_color = Color("FFBA73") if play else Color("2B202A")
+	normal.border_color = Color("FFD9A5") if play else Color("78505B")
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(8)
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("FFD095") if play else Color("49303D")
+	hover.border_color = Color("FFF0CB") if play else Color("F4B68E")
+	var down := hover.duplicate() as StyleBoxFlat
+	down.bg_color = Color("F3A367") if play else Color("573843")
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = Color("FFF4D8")
+	focus.set_border_width_all(2)
+	focus.set_corner_radius_all(9)
+	focus.set_expand_margin_all(2)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_stylebox_override("pressed", down)
+	b.add_theme_stylebox_override("focus", focus)
 	b.pressed.connect(cb)
 	return b
 
 
 func _style_invite(b: Button) -> void:
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("FFF4D6")
+	normal.bg_color = Color("FFF1D7")
+	normal.border_color = Color("FFD6A1")
+	normal.set_border_width_all(2)
+	normal.shadow_color = Color(0.15, 0.04, 0.07, 0.30)
+	normal.shadow_size = 8
+	normal.shadow_offset = Vector2(0, 4)
 	normal.corner_radius_top_left = 42
 	normal.corner_radius_top_right = 42
 	normal.corner_radius_bottom_left = 42
 	normal.corner_radius_bottom_right = 42
 	var hover := normal.duplicate()
-	hover.bg_color = Color("F7B317")
+	hover.bg_color = Color("FFD098")
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.set_corner_radius_all(47)
+	focus.set_expand_margin_all(4)
+	focus.set_border_width_all(2)
+	focus.border_color = Color("FFF4D8")
+	b.add_theme_stylebox_override("focus", focus)
 	b.add_theme_stylebox_override("normal", normal)
 	b.add_theme_stylebox_override("hover", hover)
 	b.add_theme_stylebox_override("pressed", hover)
@@ -545,6 +759,8 @@ func _show_notice(text: String) -> void:
 
 
 func _hide_notice() -> void:
+	if _notice_back and _notice_back.disabled:
+		return
 	if _notice_box.visible:
 		_notice_box.hide()
 		_play_btn.grab_focus()
@@ -569,12 +785,14 @@ func _build_customize(root: Control) -> void:
 	_customize_box.visible = false
 	# Sit on the right so the lobby character stays fully visible beside the panel.
 	_customize_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	_customize_box.offset_left = -448
-	_customize_box.offset_top = -330
+	_customize_box.offset_left = -484
+	_customize_box.offset_top = -358
 	_customize_box.offset_right = -56
-	_customize_box.offset_bottom = 262
+	_customize_box.offset_bottom = 414
 	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Boot.PANEL
+	panel_style.bg_color = Color("261C27")
+	panel_style.border_color = Color("98675E")
+	panel_style.set_border_width_all(1)
 	panel_style.corner_radius_top_left = 12
 	panel_style.corner_radius_top_right = 12
 	panel_style.corner_radius_bottom_left = 12
@@ -591,16 +809,17 @@ func _build_customize(root: Control) -> void:
 	_customize_box.add_child(col)
 
 	var title := Label.new()
-	title.text = "SKIN GALLERY"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 22)
+	title.text = "CHARACTERS"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title.add_theme_font_override("font", _lobby_font(750))
+	title.add_theme_font_size_override("font_size", 27)
 	title.add_theme_color_override("font_color", Color.WHITE)
 	col.add_child(title)
 
-	col.add_child(_section_label("SKINS"))
+
 	var outfit := PanelContainer.new()
 	var card := StyleBoxFlat.new()
-	card.bg_color = Color("152235")
+	card.bg_color = Color("1D1620")
 	card.set_corner_radius_all(9)
 	card.content_margin_left = 14
 	card.content_margin_right = 14
@@ -611,18 +830,41 @@ func _build_customize(root: Control) -> void:
 	var details := VBoxContainer.new()
 	details.add_theme_constant_override("separation", 7)
 	outfit.add_child(details)
-	var people := GridContainer.new()
-	people.columns = 2
-	people.add_theme_constant_override("h_separation", 7)
-	people.add_theme_constant_override("v_separation", 7)
-	details.add_child(people)
+	_crew_note = _section_label("FIELD, EMBER, BONE & BLACKOUT UNLOCK IN ZOMBIE ROUNDS")
+	_crew_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_child(_crew_note)
+	var gallery := GridContainer.new()
+	_crew_grid = gallery
+	gallery.columns = 3
+	gallery.add_theme_constant_override("h_separation", 8)
+	gallery.add_theme_constant_override("v_separation", 8)
+	details.add_child(gallery)
 	for skin in ZombieProgress.SKINS:
-		var pick := _menu_button(skin["name"], Vector2(0, 36), 14, false, _equip_skin.bind(skin["id"]))
+		var id := String(skin["id"])
+		var asset_id := "drift" if id.is_empty() else id
+		var pick := _make_portrait_tile(String(skin["name"]), "res://mockup_assets/portraits/crew_%s.png" % asset_id, _equip_skin.bind(id))
+		pick.custom_minimum_size = Vector2(108, 96)
+		var hint := Label.new()
+		hint.name = "UnlockHint"
+		hint.text = ("LOCKED • ROUND %d" % int(skin["round"])) if int(skin["round"]) > 0 else ("LOCKED • %s KILLS" % skin["kills"] if int(skin["kills"]) > 0 else "")
+		hint.add_theme_font_size_override("font_size", 9)
+		hint.add_theme_color_override("font_color", Color.WHITE)
+		hint.add_theme_color_override("font_outline_color", Color("302632"))
+		hint.add_theme_constant_override("outline_size", 3)
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pick.add_child(hint)
+		hint.position = Vector2(7, 6)
+		var badge := pick.get_node("EquippedBadge") as Label
+		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		badge.offset_top = 4
+		badge.offset_bottom = 18
+		badge.offset_right = -7
+		badge.add_theme_color_override("font_outline_color", Color("302632"))
+		badge.add_theme_constant_override("outline_size", 3)
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		people.add_child(pick)
+		gallery.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
-	details.add_child(_section_label("Unlock more in Zombie Rounds"))
-	details.add_child(_section_label("Best round %d  ·  %d kills" % [ZombieProgress.best_round, ZombieProgress.kills]))
+	_refresh_roster()
 
 	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
 	col.add_child(_loadout_button)
@@ -630,7 +872,6 @@ func _build_customize(root: Control) -> void:
 	var done := _menu_button("DONE", Vector2(160, 46), 16, true, _close_customize)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(done)
-	_refresh_customize()
 
 
 func _section_label(text: String) -> Label:
@@ -642,43 +883,115 @@ func _section_label(text: String) -> Label:
 	return label
 
 
-func _refresh_customize() -> void:
+func _make_portrait_tile(display_name: String, path: String, action: Callable) -> Button:
+	var tile := _menu_button("", Vector2(108, 108), 15, false, action)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.clip_contents = true
+	tile.tooltip_text = display_name
+	var portrait := TextureRect.new()
+	portrait.name = "Portrait"
+	if ResourceLoader.exists(path):
+		portrait.texture = load(path) as Texture2D
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(portrait)
+	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	portrait.offset_top = 3
+	portrait.offset_left = 3
+	portrait.offset_right = -3
+	portrait.offset_bottom = -29
+
+	var name_label := Label.new()
+	name_label.name = "CharacterName"
+	name_label.text = display_name
+	name_label.add_theme_font_override("font", _lobby_font(650))
+	name_label.add_theme_font_size_override("font_size", 14)
+	name_label.add_theme_color_override("font_color", Color("F6F3EE"))
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(name_label)
+	name_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	name_label.offset_left = 9
+	name_label.offset_top = -27
+	name_label.offset_bottom = -3
+
+	var badge := Label.new()
+	badge.name = "EquippedBadge"
+	badge.text = "ACTIVE"
+	badge.add_theme_font_override("font", _lobby_font(700))
+	badge.add_theme_font_size_override("font_size", 10)
+	badge.add_theme_color_override("font_color", Color("FFCF9B"))
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	badge.offset_top = -27
+	badge.offset_right = -9
+	badge.offset_bottom = -3
+	return tile
+
+
+func _portrait_frame(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = fill
+	frame.border_color = edge
+	frame.set_border_width_all(width)
+	frame.set_corner_radius_all(7)
+	return frame
+
+
+func _refresh_roster() -> void:
+	_refresh_gallery()
+
+
+func _wearing(id: String) -> bool:
+	return id == ZombieProgress.equipped()
+
+
+func _refresh_gallery() -> void:
 	for skin in ZombieProgress.SKINS:
 		var pick: Button = _skin_buttons[skin["id"]]
 		var open := ZombieProgress.unlocked(skin["id"])
-		var equipped: bool = skin["id"] == ZombieProgress.equipped()
+		var equipped := _wearing(skin["id"])
 		pick.disabled = not open
-		pick.modulate.a = 1.0 if open else 0.55
-		pick.text = skin["name"] if open else "%s  ·  %s" % [skin["name"], skin["note"]]
-		if equipped:
-			pick.text += "  ·  EQUIPPED"
-		_style_pick(pick, equipped)
+		pick.modulate.a = 1.0
+		var portrait := pick.get_node("Portrait") as TextureRect
+		portrait.modulate = Color.WHITE if open else Color(0.78, 0.78, 0.78, 1.0)
+		var badge := pick.get_node("EquippedBadge") as Label
+		badge.visible = equipped
+		badge.text = "ACTIVE"
+		badge.add_theme_color_override("font_color", Color("FFCF9B") if equipped else Color("CDBAB8"))
+		pick.get_node("UnlockHint").visible = not open
+		pick.tooltip_text = "%s (equipped)" % skin["name"] if equipped else skin["note"]
+		var normal := Color("4A333B") if equipped else Color("302632")
+		var edge := Color("FDA85A") if equipped else Color("765663")
+		pick.add_theme_stylebox_override("normal", _portrait_frame(normal, edge, 2))
+		pick.add_theme_stylebox_override("disabled", _portrait_frame(normal, edge, 2))
+		pick.add_theme_stylebox_override("hover", _portrait_frame(normal.lightened(.10), edge, 2))
+		pick.add_theme_stylebox_override("pressed", _portrait_frame(normal.lightened(.14), Color("FDA85A"), 2))
 
 
-func _style_pick(button: Button, selected: bool) -> void:
-	if button == null:
+func _equip_skin(id: String) -> void:
+	if _wearing(id) or not ZombieProgress.unlocked(id):
 		return
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Boot.PLAY_ORANGE if selected else Boot.PANEL
-	normal.corner_radius_top_left = 8
-	normal.corner_radius_top_right = 8
-	normal.corner_radius_bottom_left = 8
-	normal.corner_radius_bottom_right = 8
-	var hover := normal.duplicate()
-	hover.bg_color = Color("FF8530") if selected else Color(0.09, 0.14, 0.19, 0.96)
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", hover)
-	button.add_theme_stylebox_override("pressed", hover)
+	ZombieProgress.equip(id)
+	ZombieProgress.save()
+	_refresh_roster()
+	_show_body(_world)
+
 
 
 func _open_customize() -> void:
+	MENU_FEEDBACK.confirm(_root)
 	_hide_notice()
-	_refresh_customize()
 	_customize_box.visible = true
 	_invite_btn.get_parent().hide()
 	_preview_hit.focus_mode = Control.FOCUS_NONE
 	_end_preview_drag()
-	_skin_buttons[ZombieProgress.equipped()].grab_focus()
+	var worn: Button = _skin_buttons.get(ZombieProgress.equipped())
+	(worn if worn else _loadout_button).grab_focus()
 
 
 func _close_customize() -> void:
@@ -693,18 +1006,40 @@ func _close_customize() -> void:
 
 
 func _restore_loadout_focus() -> void:
+	_sync_lobby_world()
 	if not _loadout.visible and _customize_box.visible:
 		_loadout_button.grab_focus()
 
 
-func _equip_skin(id: String) -> void:
-	if id == ZombieProgress.equipped() or not ZombieProgress.unlocked(id):
+func _sync_lobby_world() -> void:
+	# Both the inspection viewer and the opaque account screen cover the
+	# lobby completely. Keep the separate inspection SubViewport independent.
+	var covered := _loadout.visible or (is_instance_valid(_signin_box) and _signin_box.visible)
+	if covered:
+		if not _loadout_world_suspended:
+			_loadout_parent_viewport = get_viewport()
+			_loadout_prior_disable_3d = _loadout_parent_viewport.disable_3d
+			_loadout_prior_world_mode = _world.process_mode
+			_loadout_world_suspended = true
+			_world.process_mode = Node.PROCESS_MODE_DISABLED
+			_loadout_parent_viewport.disable_3d = true
+	else:
+		_resume_lobby_world()
+
+
+func _resume_lobby_world() -> void:
+	if not _loadout_world_suspended:
 		return
-	ZombieProgress.equip(id)
-	ZombieProgress.save()
-	_refresh_customize()
-	if _world:
-		_show_body(_world)
+	_loadout_world_suspended = false
+	if is_instance_valid(_loadout_parent_viewport):
+		_loadout_parent_viewport.disable_3d = _loadout_prior_disable_3d
+	if is_instance_valid(_world):
+		_world.process_mode = _loadout_prior_world_mode
+
+
+func _exit_tree() -> void:
+	# Never leave the shared viewport disabled when changing scenes.
+	_resume_lobby_world()
 
 
 func _on_play() -> void:
@@ -716,6 +1051,24 @@ func _on_play() -> void:
 	if _online_busy:
 		return
 	_online_busy = true
+	if Account.signed_in and not Account.account_id.is_empty() and Net.auto_action != "play":
+		var identity := Account.account_id
+		var result := await Account.social_request("social", {"place":"menu", "partyLaunch":1})
+		if not is_inside_tree() or identity != Account.account_id:
+			_online_busy = false
+			return
+		if not result.get("ok",false) and not _party_state.is_empty():
+			_online_busy = false
+			_show_notice("Couldn't check your party. Try again, or use Local Games offline.")
+			return
+		var state: Variant = result.get("body",{}).get("party")
+		if state is Dictionary and state.get("members",[]).size() > 1:
+			_online_busy = false
+			if str(state.get("leader","")) != identity:
+				_show_notice("Your party leader chooses the game. Stay in the lobby to join together.")
+			else:
+				_launch_party("mmo")
+			return
 	if _online_status:
 		_online_status.text = "Joining the online world..."
 	Net.entered.connect(_on_entered)
@@ -731,6 +1084,7 @@ func _on_gun_range() -> void:
 
 func _on_private() -> void:
 	if not _online_busy:
+		_return_from_local_games = true
 		get_tree().change_scene_to_file("res://scenes/range_select.tscn")
 
 
@@ -745,7 +1099,7 @@ func _open_private() -> void:
 
 
 func _close_private() -> void:
-	if _private_box == null or not _private_box.visible:
+	if _private_box == null or not _private_box.visible or (_online_busy and _private_back.disabled):
 		return
 	if Net.entered.is_connected(_on_private_entered):
 		Net.entered.disconnect(_on_private_entered)
@@ -764,9 +1118,9 @@ func _build_private(root: Control) -> void:
 	_private_box = PanelContainer.new()
 	_private_box.set_anchors_preset(Control.PRESET_CENTER)
 	_private_box.offset_left = -260
-	_private_box.offset_top = -214
+	_private_box.offset_top = -180
 	_private_box.offset_right = 260
-	_private_box.offset_bottom = 214
+	_private_box.offset_bottom = 180
 	_private_box.hide()
 	var style := StyleBoxFlat.new()
 	style.bg_color = Boot.PANEL
@@ -792,31 +1146,25 @@ func _build_private(root: Control) -> void:
 	col.add_child(_private_status)
 	_private_solo = _menu_button("PLAY SOLO", Vector2(0, 53), 18, true, _solo_private)
 	col.add_child(_private_solo)
-	_private_host = _menu_button("HOST ONLINE CO-OP", Vector2(0, 45), 17, false, _host_private)
+	_private_host = _menu_button("PLAY WITH PARTY", Vector2(0, 48), 18, false, _host_private)
 	col.add_child(_private_host)
-	_private_code = LineEdit.new()
-	_private_code.placeholder_text = "ROOM CODE"
-	_private_code.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_private_code.max_length = 8
-	_private_code.custom_minimum_size.y = 44
-	_private_code.text_submitted.connect(func(_code: String) -> void: _join_private())
-	col.add_child(_private_code)
-	_private_join = _menu_button("JOIN ONLINE CO-OP", Vector2(0, 45), 17, false, _join_private)
-	col.add_child(_private_join)
-	col.add_child(_menu_button("BACK", Vector2(0, 43), 16, false, _close_private))
+	_private_invite = _menu_button("INVITE FRIENDS / PARTY", Vector2(0, 45), 16, false, _invite_from_private)
+	col.add_child(_private_invite)
+	_private_back = _menu_button("BACK", Vector2(0, 43), 16, false, _close_private)
+	col.add_child(_private_back)
 
 
 func _private_intro() -> String:
 	var best := "Best round %d. " % ZombieProgress.best_round if ZombieProgress.best_round > 0 else ""
-	return best + "Play solo offline, or use an online room code for co-op."
+	return best + "Choose a solo map, or invite friends in the lobby and have your party leader launch co-op on Depot."
 
 
 func _private_set_busy(busy: bool) -> void:
 	_online_busy = busy
 	_private_host.disabled = busy
-	_private_join.disabled = busy
+	_private_invite.disabled = busy
 	_private_solo.disabled = busy
-	_private_code.editable = not busy
+	_private_back.disabled = busy
 
 
 func _auto_private() -> void:
@@ -830,22 +1178,122 @@ func _auto_private() -> void:
 			_start_private(Net.auto_room, Net.auto_action == "private_host")
 
 
-func _host_private() -> void:
-	const ALPHABET := "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-	var code := ""
-	for byte in Crypto.new().generate_random_bytes(8):
-		code += ALPHABET[int(byte) & 31]
-	_start_private(code, true)
-
-
-func _join_private() -> void:
-	var code := _private_code.text.strip_edges().to_upper()
-	var valid := RegEx.new()
-	valid.compile("^[A-Z0-9]{8}$")
-	if valid.search(code) == null:
-		_private_status.text = "Enter the 8-character private room code."
+func _invite_from_private() -> void:
+	if _online_busy:
 		return
-	_start_private(code, false)
+	_private_from_local_games = false
+	_private_box.hide()
+	if Account.signed_in and not Account.account_id.is_empty():
+		_party_panel.active = true
+		_party_panel.open()
+	else:
+		_open_online()
+
+
+func _host_private() -> void:
+	_launch_party("zombies")
+
+
+func _party_feedback(text: String) -> void:
+	if _private_box.visible:
+		_private_status.text = text
+	else:
+		_show_notice(text)
+
+
+func _launch_party(mode: String) -> void:
+	if _online_busy:
+		return
+	if not Account.signed_in or Account.account_id.is_empty():
+		_party_feedback("Sign in and invite friends from the lobby first.")
+		return
+	var identity := Account.account_id
+	_private_set_busy(true)
+	_party_feedback("Preparing the party match...")
+	if not _private_box.visible:
+		_notice_back.disabled = true
+	var response := await Account.social_request("party/launch", {"op":"start","mode":mode})
+	if not is_inside_tree():
+		return
+	_notice_back.disabled = false
+	if identity != Account.account_id:
+		_private_set_busy(false)
+		return
+	if not response.get("ok",false):
+		_private_set_busy(false)
+		var reason := str(response.get("body",{}).get("error",""))
+		match reason:
+			"not_leader": _party_feedback("Invite a friend or let your party leader choose Play with Party.")
+			"no_party": _party_feedback("Invite at least one friend into the lobby first.")
+			"party_not_ready": _party_feedback("One of your party members is away or in a game. Wait for everyone to return to the lobby.")
+			_: _party_feedback("Party matchmaking isn't available yet. Solo games still work.")
+		return
+	var launch: Variant = response.get("body",{}).get("launch")
+	if launch is Dictionary and launch.get("host",false):
+		_connect_party(launch)
+	else:
+		_private_set_busy(false)
+		_party_feedback("Could not prepare the party. Try again.")
+
+
+func _party_launch_received(launch: Dictionary) -> void:
+	if _online_busy or _signin_box.visible or _settings_menu.visible or _customize_box.visible or _loadout.visible or _profile_box.visible or launch.get("host",true):
+		return
+	if not Account.signed_in or Net.party_attempts.has(str(launch.get("id",""))):
+		return
+	_connect_party(launch)
+
+
+func _connect_party(launch: Dictionary) -> void:
+	var id := str(launch.get("id",""))
+	var mode := str(launch.get("mode",""))
+	if id.length() != 32 or mode not in ["mmo","zombies"] or int(launch.get("expected",0)) < 2 or int(launch.get("expected",0)) > 4:
+		_private_set_busy(false)
+		_party_feedback("Invalid party match. Try again from the lobby.")
+		return
+	Net.remember_party_attempt(id)
+	_party_launch = launch.duplicate()
+	_private_set_busy(true)
+	if _party_panel.visible:
+		_party_panel.dismiss()
+	_party_feedback("Joining your party...")
+	if not _private_box.visible:
+		_notice_back.disabled = true
+	Net.entered.connect(_on_party_entered)
+	if mode == "zombies":
+		Net.enter_party(launch)
+	else:
+		Net.enter_shared()
+
+
+func _on_party_entered(online: bool) -> void:
+	if Net.entered.is_connected(_on_party_entered):
+		Net.entered.disconnect(_on_party_entered)
+	var launch := _party_launch.duplicate()
+	var mode := str(launch.get("mode",""))
+	var identity := Account.account_id
+	if online and mode == "mmo":
+		var spawn_ready := await Net.prepare_mmo_spawn(str(launch.get("id","")))
+		online = spawn_ready and Net.is_online() and identity == Account.account_id
+	if online and launch.get("host",false):
+		var response := await Account.social_request("party/launch", {"op":"ready","id":launch.get("id","")})
+		online = response.get("ok",false) and identity == Account.account_id and Net.is_online()
+	if not is_inside_tree():
+		return
+	_party_launch.clear()
+	_notice_back.disabled = false
+	_private_set_busy(false)
+	if not online:
+		Net.leave()
+		if launch.get("host",false):
+			Account.social_request("party/launch", {"op":"cancel","id":launch.get("id","")})
+		_party_feedback("Could not join the party match. Have the leader try again.")
+		return
+	Net.party_launch_id = str(launch.get("id",""))
+	if launch.get("host",false):
+		Net.party_launch_owner = identity
+	Account.social_request("social", {"place":"world"})
+	get_tree().change_scene_to_file("res://scenes/private_match.tscn" if mode == "zombies" else "res://scenes/play.tscn")
 
 
 func _start_private(code: String, host: bool) -> void:
@@ -867,9 +1315,9 @@ func _on_private_entered(online: bool) -> void:
 		return
 	if _private_pending_host != Net.peers.is_empty():
 		if _private_pending_host:
-			_private_status.text = "That code is in use. Try hosting again."
+			_private_status.text = "Could not open the private test session."
 		else:
-			_private_status.text = "No host found. Check the code and try again."
+			_private_status.text = "No host found for the private test session."
 		Net.leave()
 		return
 	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
@@ -879,14 +1327,19 @@ func _solo_private() -> void:
 	if _online_busy:
 		return
 	Net.leave()
-	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
+	var rotation := preload("res://scripts/map_rotation.gd")
+	rotation.pending_mode="zombies"
+	if Net.auto_action=="private_solo":
+		rotation.choose("depot")
+		get_tree().change_scene_to_file("res://scenes/private_match.tscn")
+		return
+	get_tree().change_scene_to_file("res://scenes/map_select.tscn")
 
 
 func _on_settings() -> void:
 	if _signin_box.visible or _settings_menu.visible:
 		return
 	_end_preview_drag()
-	Settings.play_ui()
 	_settings_menu.open()
 
 
@@ -992,6 +1445,13 @@ func _close_online() -> void:
 func _on_entered(online: bool) -> void:
 	if Net.entered.is_connected(_on_entered):
 		Net.entered.disconnect(_on_entered)
+	if online and not await Net.prepare_mmo_spawn():
+		Net.leave()
+		_online_busy = false
+		_show_notice("Could not load your MMO spawn. Try again so you return to the right place.")
+		return
+	if not is_inside_tree():
+		return
 	get_tree().change_scene_to_file("res://scenes/play.tscn")
 
 
@@ -1022,61 +1482,211 @@ func _panel_style() -> StyleBoxFlat:
 	return style
 
 
+func _signin_surface(fill: Color, edge: Color, radius: int, padding: int = 0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = padding
+	style.content_margin_right = padding
+	style.content_margin_top = padding
+	style.content_margin_bottom = padding
+	return style
+
+
 func _build_signin(root: Control) -> void:
 	_signin_dim = ColorRect.new()
-	_signin_dim.color = Color(0.02, 0.02, 0.04, 0.55)
+	_signin_dim.color = Color("1B1421")
 	_signin_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_signin_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_signin_dim.hide()
 	root.add_child(_signin_dim)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color("512B40"), Color("211823"), Color("17151F")])
+	grad.offsets = PackedFloat32Array([0.0, 0.46, 1.0])
+	var wash := GradientTexture2D.new()
+	wash.gradient = grad
+	wash.fill_from = Vector2(0.05, 0.02)
+	wash.fill_to = Vector2(0.94, 0.92)
+	var atmosphere := TextureRect.new()
+	atmosphere.texture = wash
+	atmosphere.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_signin_dim.add_child(atmosphere)
+	atmosphere.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
 	_signin_box = PanelContainer.new()
+	_signin_box.name = "SignInPanel"
 	_signin_box.set_anchors_preset(Control.PRESET_CENTER)
-	_signin_box.offset_left = -250
-	_signin_box.offset_top = -170
-	_signin_box.offset_right = 250
-	_signin_box.offset_bottom = 170
-	_signin_box.add_theme_stylebox_override("panel", _panel_style())
+	_signin_box.offset_left = -540
+	_signin_box.offset_top = -290
+	_signin_box.offset_right = 540
+	_signin_box.offset_bottom = 290
+	var shell := _signin_surface(Color("281E29"), Color("76535D"), 16, 12)
+	shell.shadow_color = Color(0, 0, 0, 0.30)
+	shell.shadow_size = 20
+	shell.shadow_offset = Vector2(0, 8)
+	_signin_box.add_theme_stylebox_override("panel", shell)
 	_signin_box.hide()
 	root.add_child(_signin_box)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	_signin_box.add_child(row)
+	var hero := PanelContainer.new()
+	hero.custom_minimum_size.x = 390
+	var art_style := _signin_surface(Color("442736"), Color("8E5861"), 12, 30)
+	hero.add_theme_stylebox_override("panel", art_style)
+	row.add_child(hero)
+	var identity := VBoxContainer.new()
+	identity.add_theme_constant_override("separation", 5)
+	hero.add_child(identity)
+	identity.add_child(_lobby_text("XENIA   /   PLAYER ACCESS", 14, Color("FFBA73"), 700))
+	identity.add_child(_lobby_text("XENIA", 64, Color("FFF3E0"), 850))
+	var emblem := TextureRect.new()
+	emblem.custom_minimum_size = Vector2(290, 236)
+	emblem.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var svg := """<svg xmlns="http://www.w3.org/2000/svg" width="320" height="250" viewBox="0 0 320 250">
+	<circle cx="160" cy="125" r="99" fill="#58303e" stroke="#b8746b" stroke-width="1.4"/>
+	<circle cx="160" cy="125" r="83" fill="#482836" stroke="#ffba73" stroke-width="2"/>
+	<ellipse cx="160" cy="125" rx="51" ry="83" fill="none" stroke="#b6756a" stroke-width="1.1"/>
+	<ellipse cx="160" cy="125" rx="20" ry="83" fill="none" stroke="#b6756a" stroke-width="1"/>
+	<ellipse cx="160" cy="125" rx="83" ry="35" fill="none" stroke="#b6756a" stroke-width="1.1"/>
+	<path d="M80 105 H240 M80 145 H240 M160 42 V208" stroke="#b6756a" stroke-width="1" opacity=".7"/>
+	<ellipse cx="160" cy="125" rx="140" ry="42" fill="none" stroke="#ffd49d" stroke-width="2.3" transform="rotate(-29 160 125)"/>
+	<circle cx="271" cy="62" r="6" fill="#ffba73"/><circle cx="67" cy="188" r="3" fill="#ffe8c5"/>
+	</svg>"""
+	var art_image := Image.new()
+	if art_image.load_svg_from_string(svg, 1.5) == OK:
+		emblem.texture = ImageTexture.create_from_image(art_image)
+	identity.add_child(emblem)
+	identity.add_child(_lobby_text("Your world starts here.", 24, Color("FFF3E0"), 750))
+	var promise := _lobby_text("Sign in to choose your character, explore the world and play with friends.", 17, Color("DCC1BE"))
+	promise.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	identity.add_child(promise)
+
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 40)
+	for side in ["top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 25)
+	row.add_child(margin)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	_signin_box.add_child(col)
-	_signin_title = Label.new()
-	_signin_title.add_theme_font_size_override("font_size", 26)
-	_signin_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 11)
+	margin.add_child(col)
+	_signin_stage = _lobby_text("", 14, Color("FFBA73"), 700)
+	col.add_child(_signin_stage)
+	_signin_title = _lobby_text("", 38, Color("FFF3E0"), 800)
 	col.add_child(_signin_title)
-	_signin_hint = Label.new()
-	_signin_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_signin_hint = _lobby_text("", 18, Color("D1BEC3"))
 	_signin_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_signin_hint.add_theme_font_size_override("font_size", 16)
-	_signin_hint.add_theme_color_override("font_color", Boot.TEXT)
+	_signin_hint.custom_minimum_size.y = 50
 	col.add_child(_signin_hint)
+
+	_signin_field = _lobby_text("", 13, Color("E8CDD0"), 700)
+	col.add_child(_signin_field)
 	_signin_input = LineEdit.new()
-	_signin_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_signin_input.custom_minimum_size.y = 46
-	_signin_input.add_theme_font_size_override("font_size", 20)
+	_signin_input.custom_minimum_size.y = 56
+	_signin_input.add_theme_font_override("font", _lobby_font(550))
+	_signin_input.add_theme_font_size_override("font_size", 21)
+	_signin_input.add_theme_color_override("font_color", Color("FFF3E0"))
+	_signin_input.add_theme_color_override("font_placeholder_color", Color("A99CA9"))
+	_signin_input.add_theme_color_override("caret_color", Color("FFBA73"))
+	_signin_input.add_theme_color_override("selection_color", Color("805260"))
+	_signin_input.add_theme_stylebox_override("normal", _signin_surface(Color("1C1721"), Color("775861"), 8, 13))
+	var focus := _signin_surface(Color.TRANSPARENT, Color("FFBA73"), 8)
+	focus.draw_center = false
+	focus.set_border_width_all(2)
+	_signin_input.add_theme_stylebox_override("focus", focus)
+	_signin_input.add_theme_stylebox_override("read_only", _signin_surface(Color("211B26"), Color("56434C"), 8, 13))
 	_signin_input.text_submitted.connect(func(_t: String) -> void: _signin_submit())
 	col.add_child(_signin_input)
-	_signin_status = Label.new()
-	_signin_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_signin_status = _lobby_text("", 16, Color("FFCD8C"), 650)
+	_signin_status.custom_minimum_size.y = 44
 	_signin_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_signin_status.add_theme_font_size_override("font_size", 15)
-	_signin_status.add_theme_color_override("font_color", Color("F2CF7A"))
+	_signin_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	col.add_child(_signin_status)
-	_signin_go = _menu_button("CONTINUE", Vector2(0, 52), 19, true, _signin_submit)
+	_signin_progress = ProgressBar.new()
+	_signin_progress.show_percentage = false
+	_signin_progress.indeterminate = true
+	_signin_progress.custom_minimum_size.y = 6
+	_signin_progress.add_theme_stylebox_override("background", _signin_surface(Color("1B1720"), Color("4B3742"), 4))
+	_signin_progress.add_theme_stylebox_override("fill", _signin_surface(Color("FFBA73"), Color("FFBA73"), 4))
+	_signin_progress.hide()
+	col.add_child(_signin_progress)
+
+	_signin_go = _menu_button("Continue", Vector2(0, 56), 20, true, _signin_submit)
 	col.add_child(_signin_go)
-	_signin_again = _menu_button("SEND A NEW CODE", Vector2(0, 42), 15, false, _signin_resend)
-	col.add_child(_signin_again)
-	_signin_back = _menu_button("USE A DIFFERENT EMAIL", Vector2(0, 42), 15, false, _signin_change_email)
-	col.add_child(_signin_back)
+	_signin_secondary = HBoxContainer.new()
+	_signin_secondary.add_theme_constant_override("separation", 12)
+	col.add_child(_signin_secondary)
+	_signin_again = _menu_button("Send a new code", Vector2(0, 44), 16, false, _signin_resend)
+	_signin_again.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_signin_secondary.add_child(_signin_again)
+	_signin_back = _menu_button("Different email", Vector2(0, 44), 16, false, _signin_change_email)
+	_signin_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_signin_secondary.add_child(_signin_back)
+	for button: Button in [_signin_go, _signin_again, _signin_back]:
+		button.add_theme_stylebox_override("disabled", _signin_surface(Color("463742"), Color("5B4853"), 8))
+		button.add_theme_color_override("font_disabled_color", Color("B0A0AB"))
+	col.add_child(_lobby_text("EMAIL SIGN-IN   /   NO PASSWORD REQUIRED", 12, Color("AC98A3"), 650))
+
+
+func _signin_feedback(message: String, success: bool = false) -> void:
+	_signin_status.text = message
+	_signin_status.add_theme_color_override("font_color", Color("AFE2BF") if success else Color("FFCD8C"))
+
+
+func _signin_focus() -> void:
+	if _signin_step == "checking" or _signin_go.disabled:
+		_signin_input.focus_mode = Control.FOCUS_NONE
+		var current := get_viewport().gui_get_focus_owner()
+		if current != null:
+			current.release_focus()
+		_signin_box.focus_mode = Control.FOCUS_ALL
+		_signin_box.focus_next = NodePath(".")
+		_signin_box.focus_previous = NodePath(".")
+		for i in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			_signin_box.set_focus_neighbor(i, NodePath("."))
+		_signin_box.grab_focus()
+		return
+	_signin_box.focus_mode = Control.FOCUS_NONE
+	_signin_input.focus_mode = Control.FOCUS_ALL
+	var items: Array[Control] = [_signin_input, _signin_go]
+	if _signin_step == "code":
+		items.append(_signin_again)
+		items.append(_signin_back)
+	_profile_focus_loop(items)
+	_signin_input.grab_focus()
+
+
+func _update_party_caption() -> void:
+	var members: Array = _party_state.get("members",[])
+	if members.size() > 1:
+		_invite_caption.text = "PARTY %d/4\n%s" % [members.size(), "LEADER" if _party_state.get("leader","") == Account.account_id else "MEMBER"]
+	else:
+		_invite_caption.text = "INVITE  %d" % _party_badges if _party_badges > 0 else "INVITE"
 
 
 func _build_party_panel(root: Control) -> void:
 	_party_panel = preload("res://scripts/lobby_party.gd").new()
 	root.add_child(_party_panel)
 	_party_panel.badge_changed.connect(func(count: int) -> void:
-		_invite_caption.text = "INVITE · %d" % count if count > 0 else "INVITE"
+		_party_badges = count
+		_update_party_caption()
 	)
+	_party_panel.party_state_changed.connect(func(state: Dictionary) -> void:
+		_party_state = state
+		_update_party_caption()
+	)
+	_party_panel.party_launch_received.connect(func(launch: Dictionary) -> void: _party_launch_received.call_deferred(launch))
+	# Party badge and party state share the persistent lobby caption.
 	_party_panel.dismissed.connect(func(was_chat: bool) -> void:
 		if was_chat and _chat_btn.visible:
 			_chat_btn.grab_focus()
@@ -1101,13 +1711,14 @@ func _build_account_badge(root: Control) -> void:
 	root.add_child(_profile_btn)
 
 	_profile_box = PanelContainer.new()
-	_profile_box.custom_minimum_size.x = 320.0
+	_profile_box.custom_minimum_size.x = 366.0
 	_profile_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_profile_box.offset_left = -368
+	_profile_box.offset_left = -414
 	_profile_box.offset_right = -48
 	_profile_box.offset_top = 96
 	var style := _panel_style()
-	style.border_color = Color(1.0, 1.0, 1.0, 0.2)
+	style.bg_color = Color("261C27")
+	style.border_color = Color("98675E")
 	style.set_border_width_all(1)
 	_profile_box.add_theme_stylebox_override("panel", style)
 	_profile_box.hide()
@@ -1119,13 +1730,43 @@ func _build_account_badge(root: Control) -> void:
 	_profile_summary = VBoxContainer.new()
 	_profile_summary.add_theme_constant_override("separation", 10)
 	col.add_child(_profile_summary)
-	_profile_summary.add_child(_section_label("XENIA ACCOUNT"))
-	_profile_name = Label.new()
-	_profile_name.add_theme_font_size_override("font_size", 27)
-	_profile_name.add_theme_color_override("font_color", Color.WHITE)
+	_profile_summary.add_child(_lobby_text("XENIA  /  ACCOUNT", 13, Color("FFD0A3"), 650))
+	var card := PanelContainer.new()
+	var card_style := StyleBoxFlat.new()
+	card_style.bg_color = Color("362A36")
+	card_style.border_color = Color("76545F")
+	card_style.set_border_width_all(1)
+	card_style.set_corner_radius_all(10)
+	for side in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]:
+		card_style.set_content_margin(side, 13)
+	card.add_theme_stylebox_override("panel", card_style)
+	_profile_summary.add_child(card)
+	var identity := HBoxContainer.new()
+	identity.add_theme_constant_override("separation", 12)
+	card.add_child(identity)
+	var avatar := PanelContainer.new()
+	avatar.custom_minimum_size = Vector2(48, 48)
+	var avatar_style := StyleBoxFlat.new()
+	avatar_style.bg_color = Color("58404A")
+	avatar_style.border_color = Color("FFBA73")
+	avatar_style.set_border_width_all(1)
+	avatar_style.set_corner_radius_all(24)
+	avatar.add_theme_stylebox_override("panel", avatar_style)
+	identity.add_child(avatar)
+	_profile_initial = _lobby_text("", 23, Color("FFF3E0"), 750)
+	_profile_initial.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_profile_initial.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	avatar.add_child(_profile_initial)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	identity.add_child(copy)
+	_profile_name = _lobby_text("", 24, Color("FFF3E0"), 750)
 	_profile_name.clip_text = true
 	_profile_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_profile_summary.add_child(_profile_name)
+	copy.add_child(_profile_name)
+	copy.add_child(_lobby_text("SIGNED IN", 12, Color("AFE2BF"), 700))
+
 	_profile_message = _profile_feedback()
 	_profile_summary.add_child(_profile_message)
 	_profile_summary.add_child(HSeparator.new())
@@ -1137,7 +1778,7 @@ func _build_account_badge(root: Control) -> void:
 	_signout_btn = _menu_button("SIGN OUT", Vector2(0, 42), 15, false, _on_sign_out)
 	_signout_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_signout_btn)
-	_profile_done = _menu_button("DONE", Vector2(0, 42), 15, false, _close_profile)
+	_profile_done = _menu_button("DONE", Vector2(0, 42), 15, true, _close_profile)
 	_profile_done.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_profile_done)
 	_profile_focus_loop([_rename_btn, _signout_btn, _profile_done])
@@ -1179,7 +1820,20 @@ func _build_rename_panel(parent: Control) -> void:
 	_rename_input.placeholder_text = "NEW USERNAME"
 	_rename_input.max_length = 16
 	_rename_input.custom_minimum_size.y = 44
-	_rename_input.add_theme_font_size_override("font_size", 19)
+	_rename_input.add_theme_font_override("font", _lobby_font(650))
+	_rename_input.add_theme_font_size_override("font_size", 18)
+	_rename_input.add_theme_color_override("font_color", Color("FFF3E0"))
+	_rename_input.add_theme_color_override("font_placeholder_color", Color("BBA3AE"))
+	var entry_style := StyleBoxFlat.new()
+	entry_style.bg_color = Color("1F1822")
+	entry_style.border_color = Color("76545F")
+	entry_style.set_border_width_all(1)
+	entry_style.set_corner_radius_all(8)
+	entry_style.content_margin_left = 12
+	_rename_input.add_theme_stylebox_override("normal", entry_style)
+	var focus_style := entry_style.duplicate() as StyleBoxFlat
+	focus_style.border_color = Color("FFBA73")
+	_rename_input.add_theme_stylebox_override("focus", focus_style)
 	_rename_input.text_submitted.connect(func(_value: String) -> void: _submit_rename())
 	_rename_box.add_child(_rename_input)
 	var hint := Label.new()
@@ -1293,6 +1947,7 @@ func _make_profile_button() -> Button:
 func _refresh_account_badge() -> void:
 	_account_label.text = Account.player_name
 	_profile_name.text = Account.player_name
+	_profile_initial.text = Account.player_name.substr(0, 1).to_upper() if not Account.player_name.is_empty() else "?"
 
 
 func _toggle_profile() -> void:
@@ -1334,51 +1989,74 @@ func _show_signin_step(step: String) -> void:
 	_signin_step = step
 	_signin_box.show()
 	_signin_dim.show()
-	_signin_status.text = ""
+	_signin_feedback("")
 	_signin_input.text = ""
 	_signin_go.disabled = false
+	_signin_again.disabled = false
+	_signin_back.disabled = false
 	_signin_input.editable = true
 	_signin_again.hide()
 	_signin_back.hide()
+	_signin_secondary.hide()
+	_signin_progress.hide()
 	_signin_go.show()
 	_signin_input.show()
+	_signin_field.show()
+	_signin_input.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_signin_input.add_theme_font_size_override("font_size", 21)
 	match step:
 		"checking":
-			_signin_title.text = "SIGNING IN"
-			_signin_hint.text = "Checking this PC..."
+			_signin_stage.text = "WELCOME BACK"
+			_signin_title.text = "Signing you in"
+			_signin_hint.text = "Checking this device for a saved Xenia account."
 			_signin_input.hide()
+			_signin_field.hide()
 			_signin_go.hide()
+			_signin_progress.show()
+			_signin_feedback("Restoring your session...")
 		"email":
-			_signin_title.text = "SIGN IN"
-			_signin_hint.text = "Enter your email. We will send you a 6-digit code."
-			_signin_input.placeholder_text = "EMAIL"
+			_signin_stage.text = "01  /  EMAIL"
+			_signin_title.text = "Welcome to Xenia"
+			_signin_hint.text = "Enter your email. We will send you a 6-digit sign-in code."
+			_signin_field.text = "EMAIL ADDRESS"
+			_signin_input.placeholder_text = "you@example.com"
 			_signin_input.max_length = 254
 			_signin_input.secret = false
-			_signin_go.text = "SEND CODE"
+			_signin_go.text = "Send code"
 		"code":
-			_signin_title.text = "ENTER YOUR CODE"
-			_signin_hint.text = "We sent a 6-digit code to %s. It works for 10 minutes." % _signin_email
-			_signin_input.placeholder_text = "6-DIGIT CODE"
+			_signin_stage.text = "02  /  VERIFY"
+			_signin_title.text = "Check your inbox"
+			var display_email := _signin_email if _signin_email.length() <= 72 else _signin_email.left(32) + "..." + _signin_email.right(32)
+			_signin_hint.text = "We sent a 6-digit code to %s. It works for 10 minutes." % display_email
+			_signin_field.text = "VERIFICATION CODE"
+			_signin_input.placeholder_text = "000000"
 			_signin_input.max_length = 6
-			_signin_go.text = "SIGN IN"
+			_signin_input.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_signin_input.add_theme_font_size_override("font_size", 27)
+			_signin_go.text = "Sign in"
+			_signin_secondary.show()
 			_signin_again.show()
 			_signin_back.show()
 		"name":
-			_signin_title.text = "PICK YOUR NAME"
+			_signin_stage.text = "03  /  NEW PLAYER"
+			_signin_title.text = "Choose your username"
 			_signin_hint.text = "This is the name other players see. 3 to 16 characters."
-			_signin_input.placeholder_text = "NAME"
+			_signin_field.text = "USERNAME"
+			_signin_input.placeholder_text = "Your player name"
 			_signin_input.max_length = 16
-			_signin_go.text = "PLAY"
-	if _signin_input.visible:
-		_signin_input.grab_focus()
+			_signin_go.text = "Enter Xenia"
+	_signin_focus()
 
 
 func _signin_busy(on: bool, text: String = "") -> void:
 	_signin_go.disabled = on
 	_signin_again.disabled = on
+	_signin_back.disabled = on
 	_signin_input.editable = not on
+	_signin_progress.visible = on
 	if text != "":
-		_signin_status.text = text
+		_signin_feedback(text)
+	_signin_focus()
 
 
 func _signin_submit() -> void:
@@ -1388,7 +2066,7 @@ func _signin_submit() -> void:
 	match _signin_step:
 		"email":
 			if not value.contains("@") or not value.contains("."):
-				_signin_status.text = "Enter your email address."
+				_signin_feedback("Enter your email address.")
 				return
 			_signin_busy(true, "Sending your code...")
 			var res: Dictionary = await Account.request_code(value)
@@ -1397,10 +2075,10 @@ func _signin_submit() -> void:
 				_signin_email = value.to_lower()
 				_show_signin_step("code")
 			else:
-				_signin_status.text = res["message"]
+				_signin_feedback(res["message"])
 		"code":
 			if value.length() != 6 or not value.is_valid_int():
-				_signin_status.text = "Type the 6-digit code from the email."
+				_signin_feedback("Type the 6-digit code from the email.")
 				return
 			_signin_code = value
 			_signin_busy(true, "Checking your code...")
@@ -1411,10 +2089,10 @@ func _signin_submit() -> void:
 			elif res["need_name"]:
 				_show_signin_step("name")
 			else:
-				_signin_status.text = res["message"]
+				_signin_feedback(res["message"])
 		"name":
 			if value.length() < 3:
-				_signin_status.text = "Use 3 to 16 letters, numbers, spaces, _ or -."
+				_signin_feedback("Use 3 to 16 letters, numbers, spaces, _ or -.")
 				return
 			_signin_busy(true, "Saving your name...")
 			var res: Dictionary = await Account.verify(_signin_email, _signin_code, value)
@@ -1422,10 +2100,10 @@ func _signin_submit() -> void:
 			if res["ok"]:
 				_finish_signin()
 			else:
-				_signin_status.text = res["message"]
+				_signin_feedback(res["message"])
 				if String(res["message"]).begins_with("That code"):
 					_show_signin_step("code")
-					_signin_status.text = res["message"]
+					_signin_feedback(res["message"])
 
 
 func _signin_resend() -> void:
@@ -1433,7 +2111,7 @@ func _signin_resend() -> void:
 	var res: Dictionary = await Account.request_code(_signin_email)
 	_signin_busy(false)
 	_signin_input.text = ""
-	_signin_status.text = "New code sent." if res["ok"] else res["message"]
+	_signin_feedback("New code sent." if res["ok"] else res["message"], bool(res["ok"]))
 
 
 func _signin_change_email() -> void:
@@ -1463,3 +2141,6 @@ func _on_sign_out() -> void:
 	_signout_btn.text = "SIGN OUT"
 	_close_profile(false)
 	_show_signin_step("email")
+
+
+

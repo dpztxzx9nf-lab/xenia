@@ -29,6 +29,11 @@ var peers: Dictionary = {}  # peer id -> true
 var peer_names: Dictionary = {}
 var local_id := 0
 var private_intent := ""
+var party_launch_id := ""
+var party_expected := 0
+var party_launch_owner := ""
+var mmo_spawn_dir := Vector3.ZERO
+var party_attempts: Dictionary = {}
 var slot := 0  # 0 for the first player in the world, 1 for the next, ...
 var status := ""
 
@@ -140,6 +145,29 @@ func enter_private(code: String, host: bool) -> void:
 	_connect_world(code, "private")
 
 
+# Party credentials stay in a TLS WebSocket header, never a typed or copied code.
+func enter_party(launch: Dictionary) -> void:
+	leave()
+	party_launch_id = str(launch.get("id", ""))
+	party_expected = clampi(int(launch.get("expected", 2)), 2, 4)
+	private_intent = "host" if launch.get("host", false) else "join"
+	world = party_launch_id
+	var ticket := str(launch.get("ticket", ""))
+	if party_launch_id.length() != 32 or ticket.is_empty():
+		_finish_offline()
+		return
+	_ws.handshake_headers = PackedStringArray(["Authorization: Bearer " + ticket])
+	status = "Connecting to your party..."
+	status_changed.emit()
+	_connect_world(world, "party")
+
+
+func remember_party_attempt(id: String) -> void:
+	if party_attempts.size() >= 32:
+		party_attempts.erase(party_attempts.keys()[0])
+	party_attempts[id] = true
+
+
 func _connect_dedicated() -> void:
 	_link.close()
 	_auth_sent = false
@@ -169,6 +197,11 @@ func _connect_world(code: String, role: String) -> void:
 
 
 func leave() -> void:
+	var owner := party_launch_owner
+	var launch_id := party_launch_id
+	party_launch_owner = ""
+	if not owner.is_empty() and Account.signed_in and Account.account_id == owner and not launch_id.is_empty():
+		Account.social_request("party/launch", {"op": "cancel", "id": launch_id})
 	if _ws.get_ready_state() != WebSocketPeer.STATE_CLOSED:
 		_ws.close()
 	_ws = WebSocketPeer.new()
@@ -183,7 +216,31 @@ func leave() -> void:
 	world = ""
 	local_id = 0
 	private_intent = ""
+	party_launch_id = ""
+	party_expected = 0
+	mmo_spawn_dir = Vector3.ZERO
 	slot = 0
+
+
+func prepare_mmo_spawn(launch_id: String = "") -> bool:
+	# Only the signed-in account service chooses the anchor. Party membership
+	# changes where NEW players begin, never where returning players return.
+	if not is_online() or world != SHARED_WORLD or not Account.signed_in or Account.account_id.is_empty():
+		return launch_id.is_empty()
+	var owner := Account.account_id
+	var response := await Account.social_request("world/spawn", {"launch": launch_id})
+	if Account.account_id != owner or not is_online() or world != SHARED_WORLD:
+		return false
+	if not response.get("ok", false):
+		# Old accounts Worker lacks this endpoint; preserve pre-feature solo MMO only.
+		return launch_id.is_empty() and int(response.get("status", 0)) == 404
+	var value: Variant = response.get("body", {}).get("dir")
+	if value is Array and value.size() == 3:
+		var direction := Vector3(float(value[0]), float(value[1]), float(value[2]))
+		if direction.is_finite() and absf(direction.length() - 1.0) < 0.001 and absf(direction.y) < 0.99999:
+			mmo_spawn_dir = direction.normalized()
+			return true
+	return false
 
 
 func send(data: Dictionary) -> void:

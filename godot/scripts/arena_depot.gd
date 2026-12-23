@@ -32,6 +32,14 @@ const BARRELS := [
 const SUPPLY := Vector3(-3.5, 0, 16.0)
 const USE_RANGE := 2.6
 
+## Layout data. A map with its own floor plan replaces these before build().
+var doors: Array = DOORS
+var spawns: Array = SPAWNS
+var drum_spots: Array = BARRELS
+var supply_at := SUPPLY
+## Where modes place players and objectives; a missing key keeps the mode's Depot position.
+var mode_spots: Dictionary = {}
+
 var doors_open := [false, false]
 var barrels: Dictionary = {}  # index -> barrel still standing
 var nav_map := RID()
@@ -46,11 +54,11 @@ func build(with_navigation: bool) -> void:
 	_bay()
 	_deck()
 	_supply()
-	for spawn in SPAWNS:
+	for spawn in spawns:
 		_opening(spawn[1], spawn[2])
-	for i in DOORS.size():
+	for i in doors.size():
 		_shutters[i] = []
-		for at: Vector3 in DOORS[i]["at"]:
+		for at: Vector3 in doors[i]["at"]:
 			_shutters[i].append(_shutter(at, i))
 	reset_barrels()
 	if with_navigation:
@@ -85,7 +93,7 @@ func pick_spawn(living: Array[Vector3]) -> Vector3:
 	var far: Array[Vector3] = []
 	var best := Vector3.ZERO
 	var best_gap := -1.0
-	for spawn in SPAWNS:
+	for spawn in spawns:
 		if not area_open(spawn[0]):
 			continue
 		var at := to_global(spawn[1])
@@ -102,7 +110,7 @@ func pick_spawn(living: Array[Vector3]) -> Vector3:
 
 ## How far back into the wall a zombie arriving here should be drawn.
 func entrance_offset(at: Vector3) -> Vector3:
-	for spawn in SPAWNS:
+	for spawn in spawns:
 		if to_local(at).distance_to(spawn[1]) < 1.2:
 			return Basis(Vector3.UP, deg_to_rad(spawn[2])) * Vector3(0, 0, -1.4)
 	return Vector3.ZERO
@@ -123,40 +131,40 @@ func open_door(index: int) -> void:
 
 
 func close_all() -> void:
-	for i in DOORS.size():
+	for i in doors.size():
 		if not doors_open[i]:
 			continue
 		doors_open[i] = false
 		for shutter: Node3D in _shutters[i]:
 			shutter.free()
 		_shutters[i] = []
-		for at: Vector3 in DOORS[i]["at"]:
+		for at: Vector3 in doors[i]["at"]:
 			_shutters[i].append(_shutter(at, i))
 	rebake()
 
 
 func door_near(at: Vector3) -> int:
-	for i in DOORS.size():
+	for i in doors.size():
 		if doors_open[i]:
 			continue
-		for spot: Vector3 in DOORS[i]["at"]:
+		for spot: Vector3 in doors[i]["at"]:
 			if to_local(at).distance_to(spot) < USE_RANGE:
 				return i
 	return -1
 
 
 func supply_near(at: Vector3) -> bool:
-	return to_local(at).distance_to(SUPPLY) < USE_RANGE + 0.6
+	return to_local(at).distance_to(supply_at) < USE_RANGE + 0.6
 
 
 func reset_barrels() -> void:
-	var missing := barrels.size() < BARRELS.size()
-	for i in BARRELS.size():
+	var missing := barrels.size() < drum_spots.size()
+	for i in drum_spots.size():
 		if barrels.has(i):
 			continue
 		var barrel := Barrel.new()
 		barrel.index = i
-		barrel.position = BARRELS[i]
+		barrel.position = drum_spots[i]
 		barrels[i] = barrel
 		add_child(barrel)
 	if missing:
@@ -311,7 +319,7 @@ func _opening(at: Vector3, yaw: float) -> void:
 
 
 func _shutter(at: Vector3, index: int) -> Node3D:
-	var door: Dictionary = DOORS[index]
+	var door: Dictionary = doors[index]
 	var root := Node3D.new()
 	root.position = at
 	add_child(root)

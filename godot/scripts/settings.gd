@@ -40,7 +40,7 @@ const DISPLAY_KEYS := ["window_mode", "resolution"]
 var defaults: Dictionary = {
 	"look_sens": 1.0, "aim_sens": 0.75, "invert_y": false,
 	"toggle_aim": false, "toggle_crouch": false, "toggle_sprint": false, "binds": {},
-	"start_first_person": false, "aim_down_sights": true, "fov_first": 80.0, "fov_third": 80.0, "shoulder_left": false, "shake": 1.0, "bob": 1.0,
+	"start_first_person": false, "aim_down_sights": false, "shoulder_framing_v2": true, "fov_first": 80.0, "fov_third": 80.0, "shoulder_left": false, "shake": 1.0, "bob": 1.0,
 	"window_mode": "Default", "resolution": "Default", "fps_cap": 0, "vsync": true, "brightness": 1.0,
 	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "night_mix": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
@@ -81,6 +81,11 @@ func _ready() -> void:
 	if cfg.load(_settings_path) == OK and cfg.has_section("settings"):
 		for key in cfg.get_section_keys("settings"):
 			saved[key] = cfg.get_value("settings", key)
+	# Legacy builds defaulted to entering first person when aiming. The new
+	# shoulder-first presentation uses the existing option, not a second one.
+	if not saved.get("shoulder_framing_v2",false):
+		saved["aim_down_sights"]=false
+		saved["shoulder_framing_v2"]=true
 	values = _validated(saved)
 	Boot.camera_first_person = bool(values["start_first_person"])
 	Boot.camera_left_shoulder = bool(values["shoulder_left"])
@@ -354,7 +359,7 @@ func _binding_issue(action: String, token: String, draft: Dictionary) -> String:
 	var e := _event_for(token)
 	if e == null:
 		return "Use a key or mouse button."
-	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F4]:
+	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_M, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F4]:
 		return "That key is reserved for menus or chat."
 	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
 			and action not in ["weapon_next", "weapon_prev"]:

@@ -1,6 +1,6 @@
 extends Node3D
 
-# Sunset sky, cream clouds, and a solid orange ground patch.
+# Sunset sky, cream clouds, and a solid ground patch. lobby_view.gd draws the terrace and skyline.
 
 const GROUND_SIZE := 48.0
 const GROUND_THICK := 1.2
@@ -81,15 +81,10 @@ func _add_ground() -> void:
 	ground_body.position = Vector3(0.0, -GROUND_THICK * 0.5, 0.0)
 	add_child(ground_body)
 
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(GROUND_SIZE, GROUND_THICK, GROUND_SIZE)
-	var vis := MeshInstance3D.new()
-	vis.mesh = mesh
-	vis.material_override = Boot.matte(Boot.GROUND)
-	ground_body.add_child(vis)
+	add_child(preload("res://scripts/lobby_view.gd").new())
 
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = mesh.size
+	box.size = Vector3(GROUND_SIZE, GROUND_THICK, GROUND_SIZE)
 	shape.shape = box
 	ground_body.add_child(shape)

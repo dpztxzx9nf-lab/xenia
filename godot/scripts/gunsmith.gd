@@ -124,7 +124,6 @@ func _run_bench(delta: float) -> void:
 	_explode.tick(delta)
 	var share := _explode.amount()
 	_mount.position = _seat(_closed_bounds).lerp(_seat(_open_bounds), share)
-	_bench.stand_plate(_mount.position.x + lerpf(_closed_bounds.end.x, _open_bounds.end.x, share))
 	_bench.aim_device()
 
 
@@ -263,14 +262,11 @@ func _weapon_bounds() -> AABB:
 func _frame() -> void:
 	_bounds = _open_bounds if _explode.open else _closed_bounds
 	var seat := _seat(_bounds)
-	if _bench.shining():
-		# Leave room for the test plate and the beam that reaches it.
-		_bounds = _bounds.expand(Vector3(_bounds.end.x + Bench.PLATE_AWAY + 0.02, _bounds.get_center().y, 0.0))
 	var middle := _bounds.get_center()
 	var goal := middle
 	var close := 1.0
 	var gun := Sockets.of(_kind)
-	# The whole weapon shows while it is apart, and while a beam is reaching for the plate.
+	# The whole weapon shows while it is apart, and while its laser or light is shining.
 	match "" if _whole or _explode.open or (_category == "side" and _bench.shining()) else _category:
 		"optic":
 			goal = Vector3(Sockets.seat(_kind, String(WeaponBuild.working(_kind)["optic"])).x, Sockets.rail(_kind)[0] + 0.02, 0.0)

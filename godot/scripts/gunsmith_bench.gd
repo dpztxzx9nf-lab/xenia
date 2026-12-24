@@ -1,17 +1,18 @@
 extends Node3D
 
 ## What the weapon on the Gunsmith's bench can do: fire, throw its case, and shine its laser
-## or light at a test plate. Nothing here touches ammunition, damage or the saved build.
+## or light out into the studio. Nothing here touches ammunition, damage or the saved build.
 
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const GunAudio := preload("res://scripts/gun_audio.gd")
 const Casing := preload("res://scripts/gunsmith_casing.gd")
 const CONE := preload("res://shaders/light_cone.gdshader")
+const BEAM := preload("res://shaders/studio_beam.gdshader")
 
 const MAX_CASES := 24
-## How far in front of the weapon the test plate stands, and its size.
-const PLATE_AWAY := 0.27
-const PLATE := Vector3(0.012, 0.24, 0.24)
+## How far the laser beam and the flashlight cone reach out into the open studio.
+const BEAM_REACH := 1.20
+const CONE_REACH := 0.95
 const LASER_INK := Color("39FF6A")
 const LAMP_INK := Color("FFF4D2")
 ## The lens of each module, in the module's own space.
@@ -38,11 +39,8 @@ var _cases: Array[Node3D] = []
 
 var _flash: Node3D
 var _audio: Node
-var _plate: Node3D
 var _beam: MeshInstance3D
 var _halo: MeshInstance3D
-var _dot: MeshInstance3D
-var _bloom: MeshInstance3D
 var _cone: MeshInstance3D
 var _lamp: SpotLight3D
 
@@ -52,7 +50,6 @@ func _ready() -> void:
 	add_child(_flash)
 	_audio = GunAudio.new()
 	add_child(_audio)
-	_build_plate()
 	_build_laser()
 	_build_lamp()
 
@@ -90,7 +87,7 @@ func has_device() -> bool:
 	return _module_kind != ""
 
 
-## Whether the test plate is out.
+## Whether the laser or light is shining.
 func shining() -> bool:
 	return device_on and has_device()
 
@@ -98,11 +95,6 @@ func shining() -> bool:
 func set_device(on: bool) -> void:
 	device_on = on
 	_show_device()
-
-
-## Stand the plate this far ahead of the grip, level with the beam.
-func stand_plate(front: float) -> void:
-	_plate.position.x = front + PLATE_AWAY
 
 
 func ready_to_fire() -> bool:
@@ -160,19 +152,12 @@ func aim_device() -> void:
 		return
 	var lens := _module.global_transform * (LASER_LENS if _module_kind == "laser" else LAMP_LENS)
 	var along := _rifle.global_basis.x.normalized()
-	var face := _plate.global_position.x - PLATE.x * 0.5
-	var far := maxf(0.02, (face - lens.x) / maxf(0.2, along.x))
-	var spot := lens + along * far
-	_plate.position.y = move_toward(_plate.position.y, lens.y, 0.02) if _plate.position.y > 0.0 else lens.y
-	_plate.position.z = lens.z
-	(_plate.get_node("Post") as Node3D).position.y = -_plate.position.y * 0.5
-	(_plate.get_node("Post") as Node3D).scale.y = maxf(0.01, _plate.position.y)
-	var lie := Transform3D(_along(along), lens.lerp(spot, 0.5))
+	# With nothing in front of the weapon, the beam and cone run a fixed studio length.
+	var far := BEAM_REACH if _module_kind == "laser" else CONE_REACH
+	var lie := Transform3D(_along(along), lens + along * far * 0.5)
 	if _module_kind == "laser":
 		_beam.global_transform = lie.scaled_local(Vector3(1.0, far, 1.0))
 		_halo.global_transform = _beam.global_transform
-		_dot.global_position = Vector3(face - 0.0010, spot.y, spot.z)
-		_bloom.global_position = Vector3(face - 0.0016, spot.y, spot.z)
 		return
 	var wide := far * tan(LAMP_SPREAD)
 	_cone.global_transform = lie.scaled_local(Vector3(wide, far, wide))
@@ -209,13 +194,12 @@ func _throw_case() -> void:
 	_cases.append(shell)
 
 
-# --- Laser, light and plate -------------------------------------------------
+# --- Laser and light --------------------------------------------------------
 
 func _show_device() -> void:
 	var laser := shining() and _module_kind == "laser"
 	var light := shining() and _module_kind == "light"
-	_plate.visible = laser or light
-	for piece: Node3D in [_beam, _halo, _dot, _bloom]:
+	for piece: Node3D in [_beam, _halo]:
 		piece.visible = laser
 	_cone.visible = light
 	_lamp.visible = light
@@ -227,49 +211,9 @@ func _along(way: Vector3) -> Basis:
 	return Basis(side, way, side.cross(way))
 
 
-func _build_plate() -> void:
-	_plate = Node3D.new()
-	_plate.name = "TestPlate"
-	add_child(_plate)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("272D35")
-	steel.roughness = 0.72
-	_part(_plate, _block(PLATE), steel)
-	var frame := StandardMaterial3D.new()
-	frame.albedo_color = Color("171B20")
-	frame.roughness = 0.5
-	_part(_plate, _block(Vector3(0.008, PLATE.y + 0.012, PLATE.z + 0.012)), frame, Vector3(0.006, 0.0, 0.0))
-	var post := _part(_plate, _block(Vector3(0.010, 1.0, 0.018)), frame, Vector3(0.010, 0.0, 0.0))
-	post.name = "Post"
-	# Two thin rings and a cross to read the aim against.
-	var chalk := StandardMaterial3D.new()
-	chalk.albedo_color = Color("65717C")
-	chalk.roughness = 0.9
-	for far: float in [0.045, 0.090]:
-		var ring := TorusMesh.new()
-		ring.inner_radius = far - 0.0007
-		ring.outer_radius = far + 0.0007
-		ring.rings = 48
-		ring.ring_segments = 6
-		_part(_plate, ring, chalk, Vector3(-PLATE.x * 0.5, 0.0, 0.0)).rotation.z = PI * 0.5
-	for size: Vector3 in [Vector3(0.0008, 0.210, 0.0010), Vector3(0.0008, 0.0010, 0.210)]:
-		_part(_plate, _block(size), chalk, Vector3(-PLATE.x * 0.5, 0.0, 0.0))
-
-
 func _build_laser() -> void:
-	_beam = _part(self, _rod(0.0009, 0.0009), _glow(LASER_INK.lightened(0.30), 1.0))
-	_halo = _part(self, _rod(0.0032, 0.0032), _glow(LASER_INK, 0.34))
-	var spark := SphereMesh.new()
-	spark.radius = 0.0034
-	spark.height = 0.0068
-	_dot = _part(self, spark, _glow(LASER_INK.lightened(0.7), 1.0))
-	var disc := QuadMesh.new()
-	disc.size = Vector2.ONE * 0.060
-	var haze := _glow(LASER_INK, 0.85)
-	haze.albedo_texture = _soft_disc()
-	haze.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_bloom = _part(self, disc, haze)
-	_bloom.rotation.y = -PI * 0.5
+	_beam = _part(self, _rod(0.0009, 0.0009), _beam_glow(LASER_INK.lightened(0.30), 1.0))
+	_halo = _part(self, _rod(0.0032, 0.0032), _beam_glow(LASER_INK, 0.34))
 
 
 func _build_lamp() -> void:
@@ -301,12 +245,6 @@ func _part(on: Node3D, mesh: Mesh, look: Material, at := Vector3.ZERO) -> MeshIn
 	return piece
 
 
-func _block(size: Vector3) -> BoxMesh:
-	var box := BoxMesh.new()
-	box.size = size
-	return box
-
-
 func _rod(top: float, bottom: float) -> CylinderMesh:
 	var rod := CylinderMesh.new()
 	rod.top_radius = top
@@ -317,23 +255,9 @@ func _rod(top: float, bottom: float) -> CylinderMesh:
 	return rod
 
 
-func _glow(ink: Color, share: float) -> StandardMaterial3D:
-	var look := Boot.unshaded(Color(ink, share))
-	look.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	look.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+## The laser's glow, fading out toward its far end so it dissolves into the studio.
+func _beam_glow(ink: Color, share: float) -> ShaderMaterial:
+	var look := ShaderMaterial.new()
+	look.shader = BEAM
+	look.set_shader_parameter("tint", Color(ink, share))
 	return look
-
-
-func _soft_disc() -> Texture2D:
-	var fade := Gradient.new()
-	fade.set_color(0, Color.WHITE)
-	fade.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-	fade.add_point(0.25, Color(1.0, 1.0, 1.0, 0.35))
-	var made := GradientTexture2D.new()
-	made.gradient = fade
-	made.fill = GradientTexture2D.FILL_RADIAL
-	made.fill_from = Vector2(0.5, 0.5)
-	made.fill_to = Vector2(1.0, 0.5)
-	made.width = 64
-	made.height = 64
-	return made

@@ -65,7 +65,7 @@ To regenerate the range character meshes after an art change, run the Godot exec
 
 ## Open world
 
-PLAY starts at a survivor camp on the planet's north pole, beside a crossroads. Main Street runs east from it, and a 1.8 km loop of two-lane highway joins the gas station, the barn and the country houses. `scripts/open_world.gd` runs it.
+PLAY starts at a survivor camp on the planet's north pole, beside a crossroads. Main Street runs east from it, and a 1.8 km loop of two-lane highway joins the gas station, the barn and the country houses. North of that loop the road climbs into Rocky Mountain Pass, with a gorge bridge, a fire lookout and a timber lodge. `scripts/open_world.gd` runs it. Regions stream through `scripts/world_regions.gd` and `scripts/region_streamer.gd`.
 
 The place is built in layers, each script extending the one before: `zone_builder.gd` (shared shapes and batching), `zone_land.gd` (roads, ground and woods), `zone_props.gd` (cars, walls and other pieces), `zone_landmarks.gd` (gas station, barn, houses and roadside) and `zone_map.gd` (camp, town and where zombies stand). Roads are lines and bends in `zone_land.gd`; the paving, markings, guard rails and power lines follow from them. Every road is one flat surface at the same height, for vehicles later.
 

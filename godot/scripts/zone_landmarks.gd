@@ -75,6 +75,9 @@ func _lay_out() -> void:
 					_breaks.append([road, side, end - 20.0, end + 20.0])
 	for side: float in [-1.0, 1.0]:
 		_breaks.append([mill_lane, side, -1.0, 56.0])
+		_breaks.append([pass_approach, side, -1.0, 20.0])
+	var turn_off := loop_road.along(pass_approach.at(0).origin)
+	_breaks.append([loop_road, -1.0, turn_off - 20.0, turn_off + 20.0])
 
 
 func _open_at(road: Road, side: float, from: float, to: float) -> bool:

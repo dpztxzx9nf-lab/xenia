@@ -48,9 +48,17 @@ func build(with_nav := true) -> void:
 	_roadside()
 	_plants()
 	finish()
+	_attach_regions()
 	if with_nav and ResourceLoader.exists(NAV):
 		add_child(load(NAV).instantiate())
 		nav_map = get_world_3d().navigation_map
+
+
+func _attach_regions() -> void:
+	streamer = Node.new()
+	streamer.set_script(load("res://scripts/region_streamer.gd"))
+	add_child(streamer)
+	streamer.setup(self)
 
 
 func in_camp(spot: Vector3) -> bool:

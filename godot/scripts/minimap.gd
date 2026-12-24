@@ -6,11 +6,17 @@ const VIEW := 220.0
 const LOCAL_SIZE := 90.0
 const MARK_LAYER := 2
 
+const Regions := preload("res://scripts/world_regions.gd")
+const FullMap := preload("res://scripts/vehicles/highway_map.gd")
+## Places within this many metres show at the rim, to say which way they are.
+const SIGHT := 170.0
+
 var play_root: Node3D
 var zone: Node3D
 var buggies: Dictionary = {}
 var _cam: Camera3D
 var _icons: Control
+var _region: Label
 var _mark_nodes: Array[MeshInstance3D] = []
 var _player_pin: MeshInstance3D
 var _zombie_pins: Array[MeshInstance3D] = []
@@ -53,14 +59,22 @@ func _ready() -> void:
 	_icons = Control.new()
 	_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icons.size = Vector2(VIEW, VIEW)
-	_icons.draw.connect(_draw_buggies)
+	_icons.draw.connect(_draw_icons)
 	add_child(_icons)
+
+	_region = Label.new()
+	_region.position = Vector2(8, VIEW - 22)
+	_region.size = Vector2(VIEW - 16, 18)
+	_region.add_theme_font_size_override("font_size", 12)
+	_region.add_theme_color_override("font_color", Color("FFF4D6"))
+	_region.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_region)
 
 
 func _process(_delta: float) -> void:
 	if play_root == null or _cam == null:
 		return
-	var player := play_root.find_child("Player", true, false) as Node3D
+	var player := play_root.get("player") as Node3D
 	if player == null:
 		return
 	var up := player.global_position.normalized()
@@ -73,14 +87,17 @@ func _process(_delta: float) -> void:
 	_player_pin.global_position = player.global_position + up * 4.0
 	_sync_zombies(player)
 	_sync_marks()
+	if _region and zone:
+		var local: Vector3 = zone.to_local(player.global_position)
+		_region.text = String(Regions.region_at(Vector2(local.x, local.z))["name"]).to_upper()
 	if _icons:
 		_icons.queue_redraw()
 
 
-func _draw_buggies() -> void:
-	if buggies.is_empty() or play_root == null or _icons == null:
+func _draw_icons() -> void:
+	if play_root == null or _icons == null:
 		return
-	var player := play_root.find_child("Player", true, false) as Node3D
+	var player := play_root.get("player") as Node3D
 	if player == null:
 		return
 	var origin := player.global_position
@@ -93,16 +110,23 @@ func _draw_buggies() -> void:
 	var right := look.cross(up).normalized()
 	var mid := Vector2(VIEW, VIEW) * 0.5
 	var scale := VIEW / LOCAL_SIZE
+	if zone:
+		for region in Regions.all():
+			for poi: Dictionary in region["pois"]:
+				var place: Vector2 = poi["at"]
+				var here := zone.to_local(origin)
+				if place.distance_to(Vector2(here.x, here.z)) > SIGHT:
+					continue
+				var gap: Vector3 = zone.to_global(Vector3(place.x, here.y, place.y)) - origin
+				var spot := (Vector2(gap.dot(right), -gap.dot(look)) * scale).limit_length(VIEW * 0.5 - 14.0)
+				FullMap.badge(_icons, poi["icon"], mid + spot, poi["tint"])
 	for id: Variant in buggies:
 		var buggy: Node3D = buggies[id]
 		if not is_instance_valid(buggy):
 			continue
 		var delta: Vector3 = buggy.global_position - origin
 		var flat := Vector2(delta.dot(right), -delta.dot(look))
-		var edge := VIEW * 0.5 - 10.0
-		if flat.length() > edge:
-			flat = flat.normalized() * edge
-		var at := mid + flat * scale
+		var at := mid + (flat * scale).limit_length(VIEW * 0.5 - 10.0)
 		var nose := -buggy.global_transform.basis.z
 		var heading := Vector2(nose.dot(right), -nose.dot(look))
 		if heading.length() < 0.001:
@@ -152,7 +176,7 @@ func _sync_marks() -> void:
 		inst.layers = MARK_LAYER
 		play_root.add_child(inst)
 		_mark_nodes.append(inst)
-	var player := play_root.find_child("Player", true, false) as Node3D
+	var player := play_root.get("player") as Node3D
 	for i in _mark_nodes.size():
 		if i >= Boot.location_marks.size():
 			_mark_nodes[i].visible = false

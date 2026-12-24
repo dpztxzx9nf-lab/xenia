@@ -5,6 +5,8 @@ extends Node
 const Zombie := preload("res://scripts/zombie.gd")
 
 const Human := preload("res://scripts/zombie_human.gd")
+const Variants := preload("res://scripts/zombie_variants.gd")
+const Gear := preload("res://scripts/zombie_gear.gd")
 # How tall each body stands, to the centimeter.
 const HEIGHTS := {
 	Human.Look.SHAMBLER: 1.76, Human.Look.RUNNER: 1.77, Human.Look.BRUTE: 1.90, Human.Look.BOSS: 1.94,
@@ -75,6 +77,15 @@ func _ready() -> void:
 	await _check_attack("brute", Zombie.Kind.BRUTE)
 	await _check_dodge()
 	await _check_replica()
+	_check_mix()
+	await _check_armor()
+	await _check_leg_shots()
+	await _check_ankles()
+	await _check_sleeper()
+	await _check_howler()
+	await _check_flanker()
+	await _check_fresh()
+	await _check_variant_sync()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
@@ -239,3 +250,411 @@ func _check_replica() -> void:
 		await get_tree().physics_frame
 		pushed = maxf(pushed, p.player.velocity.length())
 	ok("a guest is shoved but not hurt by the copy", pushed > 2.5 and p.player.health == 100.0, snappedf(pushed, 0.1))
+
+
+# The variants
+
+func clear() -> void:
+	for id in p._zombies.keys():
+		p._retire(p._zombies[id])
+		p._zombies.erase(id)
+
+
+## One more zombie of a variant, `gap` meters down the street from the player.
+func add(variant: int, gap: float, mirror := false, outfit := -1, aside := 0.0) -> CharacterBody3D:
+	_next += 1
+	while outfit >= 0 and Gear.outfit_for(_next) != outfit:
+		_next += 1
+	var kind := Zombie.Kind.RUNNER if variant == Variants.FRESH else Zombie.Kind.WALKER
+	var at: Vector3 = p.zone.to_global(Vector3(-62 + gap, 0.1, aside))
+	var z: CharacterBody3D = p._make_zombie(_next, at, mirror, kind, variant == Variants.CRAWLER, 0, Variants.first_state(variant), PI * 0.5)
+	z.target_yaw = PI * 0.5  # Towards the player.
+	return z
+
+
+func reset_player() -> void:
+	clear()
+	p.player.global_position = p.zone.to_global(Vector3(-62, 0.1, 0))
+	p.player.velocity = Vector3.ZERO
+	p.player.health = 100.0
+	p.player.set_meta("crouching", false)
+	p.player.dying = false
+
+
+func bone_of(z: CharacterBody3D, bone: String) -> Vector3:
+	var skeleton: Skeleton3D = z.humanoid._dst
+	return skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+
+func height_of(z: CharacterBody3D, bone: String) -> float:
+	return bone_of(z, bone).y - z.global_position.y
+
+
+## What a shot straight at this place from the front, or another side, touches first.
+func zone_at(z: CharacterBody3D, at: Vector3, side := Vector3.ZERO) -> int:
+	var from := at + (side if side != Vector3.ZERO else -z.global_basis.z) * 4.0
+	var dir := (at - from).normalized()
+	if z.humanoid.intersect_skin(from, at + dir).is_empty():
+		return -1
+	return z.zone_on_ray(from, dir, 0.3)
+
+
+func _check_mix() -> void:
+	seed(11)
+	var walkers := {}
+	var fresh := 0
+	for i in 20000:
+		var got := Variants.pick(Zombie.Kind.WALKER)
+		walkers[got] = int(walkers.get(got, 0)) + 1
+		fresh += int(Variants.pick(Zombie.Kind.RUNNER) == Variants.FRESH)
+	var right := absf(fresh / 20000.0 - Variants.FRESH_SHARE) < 0.02 and Variants.pick(Zombie.Kind.BRUTE) == Variants.PLAIN
+	for variant: int in Variants.WALKERS:
+		right = right and absf(walkers.get(variant, 0) / 200.0 - Variants.WALKERS[variant]) < 1.0
+	ok("spawns bring every variant in its share", right and walkers[Variants.PLAIN] > 10000, walkers)
+	var fits := true
+	for number in 400:
+		fits = fits and Human.Look.keys()[Zombie.look_for(0, number, Variants.ARMORED)].to_lower() in Gear.LOOKS[Gear.outfit_for(number)]
+	ok("gear only goes on the people it was cut for", fits)
+	var beds := 0
+	var backed := 0
+	var spread := {}
+	for pack in p._packs:
+		var bed: Dictionary = Variants.find_bed(p.zone, pack["at"], pack["spread"])
+		if bed.is_empty():
+			continue
+		beds += 1
+		spread[Vector3i(bed["at"])] = true
+		var ground: float = p.zone.height_at(p.zone.to_local(bed["at"]).x, p.zone.to_local(bed["at"]).z)
+		backed += int(absf(p.zone.to_local(bed["at"]).y - ground) < 0.45)
+	ok("most places have somewhere for a sleeper to lie", beds >= p._packs.size() * 0.8 and backed == beds, "%d of %d" % [beds, p._packs.size()])
+
+
+## Gear stops most of a shot, comes apart and falls off. What it leaves bare does not count.
+func _check_armor() -> void:
+	for outfit: int in Gear.LOOKS:
+		var title := String(Gear.TITLES[outfit])
+		reset_player()
+		var z := add(Variants.ARMORED, 14.0, true, outfit)
+		await ticks(20)
+		var tall: float = z.humanoid._skin_mesh.mesh.get_aabb().size.y
+		ok(title + " wearer is of normal size", tall > 1.65 and tall < 1.94, "%.2f m" % tall)
+		var chest: Vector3 = z.humanoid.chest_position()
+		var head: Vector3 = z.humanoid.head_position()
+		# Aimed all over the front of the head, from the chin to the crown.
+		var open_face := 0
+		for across in range(-2, 3):
+			for up in range(-5, 5):
+				open_face += int(zone_at(z, head + z.global_basis.x * across * 0.02 + Vector3.UP * up * 0.022) == Zombie.Zone.HEAD)
+		var shin: Vector3 = bone_of(z, "calf_l")
+		shin.y = z.global_position.y + 0.24
+		ok(title + " vest covers the chest and back", zone_at(z, chest) == Zombie.Zone.VEST and zone_at(z, chest, z.global_basis.z) == Zombie.Zone.VEST)
+		ok(title + " face and shins are bare", open_face >= 15 and zone_at(z, shin) == Zombie.Zone.LEGS, "%d%% of the head from the front" % (open_face * 2))
+		var helmet: bool = Gear.HOLDS[outfit][Gear.Part.HELMET] > 0.0
+		var crown: Vector3 = head + Vector3.UP * 0.04
+		ok(title + (" helmet covers the skull" if helmet else " head is bare all round"), zone_at(z, crown, z.global_basis.z) == (Zombie.Zone.HELMET if helmet else Zombie.Zone.HEAD), zone_at(z, crown, z.global_basis.z))
+		reset_player()
+		z = add(Variants.ARMORED, 14.0, false, outfit)
+		z.player = null
+		await ticks(4)
+		var parts := [Gear.Part.VEST, Gear.Part.HELMET] if helmet else [Gear.Part.VEST]
+		for part: int in parts:
+			var hit := Zombie.Zone.VEST + part
+			var name_of: String = title + (" vest" if part == Gear.Part.VEST else " helmet")
+			z.health = 50.0
+			z.take_hit(1.0, hit)
+			ok(name_of + " stops most of a rifle round", is_equal_approx(50.0 - z.health, Gear.THROUGH[outfit][part]), "%.2f of 1.00" % (50.0 - z.health))
+			var shots := 1
+			var cracked := 0
+			while z.armor_stage[part] < Gear.Stage.GONE and shots < 40:
+				shots += 1
+				z.take_hit(1.0, hit)
+				if cracked == 0 and z.armor_stage[part] == Gear.Stage.CRACKED:
+					cracked = shots
+			ok(name_of + " cracks, then comes off", cracked > 1 and shots > cracked and shots == ceili(Gear.HOLDS[outfit][part]) and not z.humanoid.gear.worn[part].visible, "cracked after %d, off after %d" % [cracked, shots])
+			var before: float = z.health
+			z.take_hit(1.0, hit)
+			ok(name_of + " protects nothing once it is off", is_equal_approx(before - z.health, 1.0))
+		await ticks(60)  # Long enough to straighten up again.
+		var belly: Vector3 = bone_of(z, "pelvis") + Vector3.UP * 0.10
+		ok(title + " body is bare in the end", zone_at(z, belly) == Zombie.Zone.BODY, zone_at(z, belly))
+		z = add(Variants.ARMORED, 18.0, false, outfit)
+		var dead: bool = z.take_hit(1.05 * 2.0, Zombie.Zone.HEAD) or z.take_hit(1.05 * 2.0, Zombie.Zone.HEAD)
+		ok(title + " wearer dies to two rifle shots in the face", dead)
+		p._zombies.erase(z.arena_id)
+		z = add(Variants.ARMORED, 22.0, false, outfit)
+		var struck: Dictionary = p.Highway.roadkill(20.0, z.kind)
+		ok(title + " wearer is still roadkill", z.take_hit(float(struck["damage"]), Zombie.Zone.BLAST if struck["heavy"] else Zombie.Zone.BODY))
+		p._zombies.erase(z.arena_id)
+
+
+## Legs give out before life does, and what is left crawls on.
+func _check_leg_shots() -> void:
+	for kind: int in [Zombie.Kind.WALKER, Zombie.Kind.RUNNER]:
+		var title: String = Zombie.Kind.keys()[kind]
+		reset_player()
+		var z := spawn(kind, 9.0)
+		await ticks(10)
+		ok(title + " stands before it is hit", height_of(z, "Head") > 1.2)
+		var shots := 0
+		while not z.crawling and shots < 10:
+			shots += 1
+			z.take_hit(0.95, Zombie.Zone.LEGS)
+		ok(title + " is brought down by leg shots", z.crawling and not z.dead, "%d rifle rounds" % shots)
+		var hull: CapsuleShape3D = z._hull.shape
+		ok(title + " can be passed over once down", hull.height < 0.7)
+		var fell := z.global_position
+		await ticks(48)
+		ok(title + " lies flat within a second", height_of(z, "Head") < 0.62 and height_of(z, "pelvis") < 0.3, "head %.2f, hips %.2f" % [height_of(z, "Head"), height_of(z, "pelvis")])
+		await ticks(120)
+		ok(title + " drags itself on", z.global_position.distance_to(fell) > 0.7 and z.global_position.distance_to(p.player.global_position) < fell.distance_to(p.player.global_position), "%.1f m" % z.global_position.distance_to(fell))
+		z = spawn(kind, 9.0)
+		await ticks(4)
+		ok(title + " survives even a heavy leg shot, as a crawler", not z.take_hit(4.6, Zombie.Zone.LEGS) and z.crawling and z.health > 0.0, "%.2f health" % z.health)
+		ok(title + " crawler dies to the next one", z.take_hit(1.05, Zombie.Zone.BODY) or z.take_hit(1.05, Zombie.Zone.BODY))
+		p._zombies.erase(z.arena_id)
+		await ticks(90)
+		ok(title + " shot on its way down still ends up flat", height_of(z, "Head") < 0.62, snappedf(height_of(z, "Head"), 0.01))
+	var brute := spawn(Zombie.Kind.BRUTE, 9.0)
+	brute.take_hit(7.0, Zombie.Zone.LEGS)
+	ok("a brute stays on its feet", not brute.crawling)
+
+
+## A crawler springs at the ankles of someone who ignores it. A jump clears it.
+func _check_ankles() -> void:
+	reset_player()
+	var z := add(Variants.CRAWLER, 5.0)
+	z.player = p.player
+	await ticks(2)
+	ok("a crawler starts out flat", height_of(z, "Head") < 0.62 and z.crawling, snappedf(height_of(z, "Head"), 0.01))
+	var top := 0.0
+	for i in 900:
+		await get_tree().physics_frame
+		top = maxf(top, z.velocity.length())
+		if p.player.health < 100.0:
+			break
+	ok("a crawler reaches the ankles with a lunge", p.player.health < 100.0 and top > 3.0, "%.1f m/s" % top)
+	reset_player()
+	z = add(Variants.CRAWLER, 1.9)
+	z.player = p.player
+	var swung := [false]
+	z.swung.connect(func() -> void: swung[0] = true)
+	for i in 120:
+		if swung[0]:
+			break
+		await get_tree().physics_frame
+	for i in 26:
+		p.player.global_position = p.zone.to_global(Vector3(-62, 1.0, 0))
+		p.player.velocity = Vector3.ZERO
+		await get_tree().physics_frame
+	ok("jumping clears the lunge", swung[0] and p.player.health == 100.0, p.player.health)
+
+
+## Lies like a dead body, and only wakes for someone close or something loud.
+func _check_sleeper() -> void:
+	reset_player()
+	var z := add(Variants.LURKER, 9.0)
+	z.player = p.player
+	await ticks(30)
+	var before := z.global_position
+	var pose: Vector3 = z.humanoid.head_position()
+	await ticks(120)
+	ok("a sleeper lies flat and quite still", z.asleep and height_of(z, "Head") < 0.4 and height_of(z, "pelvis") < 0.4 and z.global_position.distance_to(before) < 0.02 and z.humanoid.head_position().distance_to(pose) < 0.004, "head %.2f" % height_of(z, "Head"))
+	ok("a sleeper is not counted as nearby", p._near_count() == 0)
+	# Team bots share the group and know nothing of sleep.
+	var bot := Node3D.new()
+	add_child(bot)
+	bot.global_position = p.player.global_position
+	bot.add_to_group("zombies")
+	p._corner_map._sync_zombies(p.player)
+	var all := get_tree().get_nodes_in_group("zombies")
+	var pins: Array = p._corner_map._zombie_pins
+	ok("a sleeper is not on the corner map, a bot still is", not pins[all.find(z)].visible and pins[all.find(bot)].visible)
+	bot.free()
+	ok("a sleeper can be shot where it lies", zone_at(z, z.humanoid.head_position(), Vector3.UP) == Zombie.Zone.HEAD)
+	p.player.set_meta("crouching", true)
+	p.player.global_position = p.zone.to_global(Vector3(-62 + 6.0, 0.1, 0))
+	await ticks(40)
+	ok("creeping past at 3 m does not wake it", z.asleep, "%.1f m" % z.global_position.distance_to(p.player.global_position))
+	p.player.set_meta("crouching", false)
+	await ticks(3)
+	ok("walking past at 3 m does", not z.asleep)
+	await ticks(110)
+	ok("it scrambles up and comes", height_of(z, "Head") > 1.2 and z._chasing, "head %.2f" % height_of(z, "Head"))
+	reset_player()
+	z = add(Variants.LURKER, 20.0)
+	var far := add(Variants.LURKER, 40.0)
+	await ticks(5)
+	Variants.hear_shot(p._zombies.values(), p.player, true)
+	ok("a suppressed shot at 20 m does not wake it", z.asleep and far.asleep)
+	p.player.net_shot.emit(p.player.global_position, [])
+	ok("a loud shot at 20 m does, and at 40 m does not", not z.asleep and far.asleep and z.is_called())
+	await ticks(200)
+	ok("it goes to where the shot came from", z.global_position.distance_to(p.player.global_position) < 18.5, "%.1f m" % z.global_position.distance_to(p.player.global_position))
+	reset_player()
+	z = add(Variants.LURKER, 12.0)
+	await ticks(5)
+	z.take_hit(0.4, Zombie.Zone.BODY)
+	ok("a hit wakes it", not z.asleep and not z.dead)
+	z = add(Variants.LURKER, 16.0)
+	await ticks(5)
+	z.take_hit(9.0, Zombie.Zone.HEAD)
+	p._zombies.erase(z.arena_id)
+	await ticks(60)
+	ok("one that is killed in its sleep stays down", z.dead and height_of(z, "pelvis") < 0.4)
+
+
+## Stops, breathes in and screams. Everyone within earshot comes. A hit in time prevents it.
+func _check_howler() -> void:
+	reset_player()
+	var z := add(Variants.HOWLER, 20.0)
+	var near := add(Variants.PLAIN, 45.0)
+	var sleeper := add(Variants.LURKER, 30.0, false, -1, 1.0)
+	var far := add(Variants.PLAIN, 20.0 + Variants.HOWL_RANGE + 8.0)
+	near.notice_range = 5.0
+	far.notice_range = 5.0
+	await ticks(1)
+	var stood := 0
+	var heard := -1
+	for i in 240:
+		p._pick_targets()
+		await get_tree().physics_frame
+		if z._howl_left > 0.0:
+			stood += 1
+			if heard < 0 and near.is_called():
+				heard = stood
+	ok("a howler stops to scream when it sees someone", stood > 90 and stood < 115, "%.2f s" % (stood / 60.0))
+	ok("the scream comes after a breath", heard > 24 and heard < 40, "%.2f s" % (heard / 60.0))
+	ok("everyone in earshot comes, and nobody beyond", near._chasing and near.called_to == p.player and not sleeper.asleep and not far.is_called() and not far._chasing)
+	ok("it does not scream again at once", z._howl_left <= 0.0 and z._howl_wait > 5.0, "%.1f s to wait" % z._howl_wait)
+	var other: Node3D = Node3D.new()
+	var open: Array[Node3D] = [other, p.player]
+	ok("those it called prefer the one it saw", Variants.prey(near, open, other) == p.player)
+	other.free()
+	reset_player()
+	z = add(Variants.HOWLER, 20.0)
+	near = add(Variants.PLAIN, 45.0)
+	near.notice_range = 5.0
+	for i in 60:
+		p._pick_targets()
+		await get_tree().physics_frame
+		if z._howl_left > 0.0:
+			break
+	await ticks(8)
+	z.take_hit(0.5, Zombie.Zone.BODY)
+	await ticks(90)
+	ok("a hit during the breath stops the scream", not near.is_called())
+
+
+## Comes round the side and closes in from there, where a plain one walks straight up.
+func _check_flanker() -> void:
+	var widest := {}
+	for variant: int in [Variants.PLAIN, Variants.FLANKER]:
+		reset_player()
+		var z := add(variant, 20.0)
+		z.player = p.player
+		var most := 0.0
+		var arrived := false
+		for i in 1500:
+			await get_tree().physics_frame
+			var out: Vector3 = (z.global_position - p.player.global_position) * Vector3(1, 0, 1)
+			if out.length() > 2.5:
+				most = maxf(most, absf(Vector3.RIGHT.signed_angle_to(out, Vector3.UP)))
+			if p.player.health < 100.0:
+				arrived = true
+				break
+		widest[variant] = most
+		ok(Variants.NAMES[variant] + " reaches the player", arrived)
+	ok("a flanker comes in from the side", widest[Variants.FLANKER] > deg_to_rad(42.0) and widest[Variants.PLAIN] < deg_to_rad(20.0), "%d degrees, a plain one %d" % [rad_to_deg(widest[Variants.FLANKER]), rad_to_deg(widest[Variants.PLAIN])])
+
+
+## Sprints in short bursts, and is left gasping when its leap misses.
+func _check_fresh() -> void:
+	reset_player()
+	var z := add(Variants.FRESH, 22.0)
+	z.player = p.player
+	var fast := 0
+	var slow := 0
+	var bursts := 0
+	var was := false
+	for i in 600:
+		await get_tree().physics_frame
+		var bursting: bool = z._burst_left > 0.0
+		bursts += int(bursting and not was)
+		was = bursting
+		fast += int(z.velocity.length() > 6.3)
+		slow += int(z.velocity.length() > 2.5 and z.velocity.length() < 4.6)
+		if p.player.health < 100.0:
+			break
+	ok("a freshly turned one comes in short sprints", bursts >= 1 and fast > 30 and slow > 20, "%d bursts, %.1f s fast, %.1f s slower" % [bursts, fast / 60.0, slow / 60.0])
+	ok("a leap that lands does not wind it", p.player.health < 100.0 and z._winded_left <= 0.0)
+	reset_player()
+	z = add(Variants.FRESH, 3.2)
+	z.player = p.player
+	var swung := [false]
+	z.swung.connect(func() -> void: swung[0] = true)
+	for i in 120:
+		if swung[0]:
+			break
+		await get_tree().physics_frame
+	p.player.global_position = p.zone.to_global(Vector3(-62, 0.1, 6.0))
+	await ticks(34)
+	var spent: bool = z._winded_left > 0.0 and z.humanoid.winded
+	await ticks(20)
+	var stopped := z.global_position
+	await ticks(30)
+	ok("a leap that misses leaves it winded", swung[0] and spent and p.player.health == 100.0 and z.global_position.distance_to(stopped) < 0.15, "moved %.2f m" % z.global_position.distance_to(stopped))
+	await ticks(60)
+	ok("it gets its breath back", z._winded_left <= 0.0 and z.velocity.length() > 1.5)
+
+
+## One number in the message that was always sent carries all of it to the other players.
+func _check_variant_sync() -> void:
+	reset_player()
+	var z := add(Variants.PLAIN, 12.0)
+	ok("a plain zombie sends what it always did", z.pack_state() == 0)
+	z.set_crawling()
+	ok("and so does a plain one that crawls", z.pack_state() == 1)
+	for variant: int in [Variants.ARMORED, Variants.CRAWLER, Variants.LURKER, Variants.HOWLER, Variants.FLANKER, Variants.FRESH]:
+		reset_player()
+		var host := add(variant, 14.0)
+		host.player = null
+		await ticks(3)
+		var same := true
+		var steps := []
+		var copy: CharacterBody3D = null
+		var changes: Array[Callable] = [func() -> void: pass]
+		match variant:
+			Variants.ARMORED:
+				changes += [func() -> void: host.take_hit(3.2, Zombie.Zone.VEST), func() -> void: host.health = 3.0; host.take_hit(3.0, Zombie.Zone.VEST)] as Array[Callable]
+			Variants.LURKER:
+				changes += [func() -> void: host.wake()] as Array[Callable]
+			Variants.HOWLER:
+				changes += [func() -> void: host._start_howl()] as Array[Callable]
+			Variants.FRESH:
+				changes += [func() -> void: host._burst_left = 1.0, func() -> void: host._burst_left = 0.0; host._winded_left = 1.0] as Array[Callable]
+		for change in changes:
+			change.call()
+			# The way it travels: as text, in a row of ten numbers.
+			var flags := int(JSON.parse_string(JSON.stringify([host.pack_state()]))[0])
+			if copy == null:
+				copy = p._make_zombie(host.arena_id + 5000, host.global_position + Vector3(0, 0, 4), true, host.kind, flags & 1 == 1, 0, flags, 0.0)
+				if variant == Variants.ARMORED:
+					copy.arena_id = host.arena_id
+			copy.show_state(flags)
+			same = same and copy.pack_state() == flags and copy.variant == variant and copy.asleep == host.asleep and copy.crawling == host.crawling
+			steps.append(flags)
+			await ticks(1)
+		ok(Variants.NAMES[variant] + " looks the same to a guest at every step", same, steps)
+	# A guest who joins late sees how things stand, without the noise of how they came to be.
+	reset_player()
+	var broken := Variants.first_state(Variants.ARMORED) | Gear.Stage.GONE << Variants.VEST_SHIFT
+	var late: CharacterBody3D = p._make_zombie(9999, p.zone.to_global(Vector3(-50, 0.1, 0)), true, 0, false, 0, broken, 0.0)
+	ok("a late guest sees the vest already gone", not late.humanoid.gear.worn[Gear.Part.VEST].visible and late.pack_state() & (3 << Variants.VEST_SHIFT) == Gear.Stage.GONE << Variants.VEST_SHIFT)
+	var sleeping: CharacterBody3D = p._make_zombie(9998, p.zone.to_global(Vector3(-46, 0.1, 0)), true, 0, false, 0, Variants.first_state(Variants.LURKER), 0.0)
+	await ticks(3)
+	ok("and a sleeper already down", height_of(sleeping, "Head") < 0.4)
+	# Whoever takes over the zombies carries on with them as they are.
+	p._become_keeper()
+	var kept: CharacterBody3D = p._zombies[9999]
+	ok("a new host keeps variants, broken gear and sleep", kept.variant == Variants.ARMORED and kept.armor_stage[Gear.Part.VEST] == Gear.Stage.GONE and p._zombies[9998].asleep and not kept.replica)
+	reset_player()

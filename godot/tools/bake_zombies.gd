@@ -1,8 +1,11 @@
 extends SceneTree
 ## Turn exported zombie geometry into skinned scenes on the game's bone names.
 ## godot --headless --path godot -s res://tools/bake_zombies.gd -- <folder of JSON files>
+## Put `gear` before the folder for the pieces from make_zombie_gear.py. Those are saved
+## without a skeleton, because they hang on the body's own.
 
 const DESTINATION := "res://mockup_assets/zombies/v1/"
+const GEAR := "res://mockup_assets/zombies/gear/"
 
 
 func _initialize() -> void:
@@ -45,6 +48,8 @@ func _bake(title: String, data: Dictionary) -> bool:
 	body.mesh = importer.get_mesh()
 	body.skin = skin
 	body.extra_cull_margin = 1.0
+	if "gear" in OS.get_cmdline_user_args():
+		return _save_gear(title, body, skeleton)
 	var root := Node3D.new()
 	root.name = title.capitalize()
 	root.add_child(skeleton)
@@ -57,6 +62,17 @@ func _bake(title: String, data: Dictionary) -> bool:
 	for i in importer.get_surface_count():
 		print(title, " surface ", i, ": ", data["surfaces"][i]["i"].size() / 3, " triangles, ", importer.get_surface_lod_count(i), " levels")
 	root.free()
+	return saved
+
+
+func _save_gear(title: String, piece: MeshInstance3D, skeleton: Skeleton3D) -> bool:
+	piece.name = "Gear"
+	piece.skeleton = NodePath("..")
+	var scene := PackedScene.new()
+	var saved := scene.pack(piece) == OK and ResourceSaver.save(scene, GEAR + title + ".scn", ResourceSaver.FLAG_COMPRESS) == OK
+	print(title, ": ", piece.mesh.surface_get_array_index_len(0) / 3, " triangles")
+	piece.free()
+	skeleton.free()
 	return saved
 
 

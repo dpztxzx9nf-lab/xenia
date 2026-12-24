@@ -21,6 +21,8 @@ const UPGRADES := {
 	"reload": {"name": "FAST HANDS", "note": "20% faster reloads", "price": 900, "step": 900, "max": 2},
 }
 
+## A mode may describe an upgrade in its own words.
+var notes: Dictionary = {}
 var _points: Label
 var _note: Label
 var _buttons: Dictionary = {}
@@ -28,7 +30,7 @@ var _state: Dictionary = {}
 
 
 static func fresh_player() -> Dictionary:
-	return {"points": 500, "kills": 0, "heads": 0, "guns": ["glock"], "damage": 0, "armor": 0, "reload": 0}
+	return {"points": 500, "kills": 0, "heads": 0, "guns": ["glock"], "damage": 0, "armor": 0, "reload": 0, "plates": 0.0}
 
 
 ## Price now, or -1 when it cannot be bought (again).
@@ -123,7 +125,7 @@ func refresh(state: Dictionary) -> void:
 		var name: String = Weapons.spec(item)["label"] if GUNS.has(item) else UPGRADES[item]["name"]
 		var lower := "%d" % cost if cost >= 0 else ("OWNED" if GUNS.has(item) else "MAXED")
 		if UPGRADES.has(item):
-			lower = "%s\n%s" % [UPGRADES[item]["note"], lower]
+			lower = "%s\n%s" % [notes.get(item, UPGRADES[item]["note"]), lower]
 		button.text = "%s\n%s" % [name, lower]
 		# Keep unaffordable items focusable so a controller can still move past them.
 		button.disabled = cost < 0

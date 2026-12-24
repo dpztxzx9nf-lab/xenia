@@ -15,7 +15,9 @@ void fragment() {
 	float cuff = small_body ? .340 : .420;
 	float top = small_body ? 1.774 : 1.819;
 	// Body is kept under the clothes. Only the exposed skin is shown.
-	bool head = a < .145 && y > neck + a*.51 + max(p.z,0.0)*.16;
+	// A crew neck: a shallow round curve, level across the front.
+	float collar = neck + .017 + a*a*2.7 + max(p.z,0.0)*.16;
+	bool head = a < .145 && y > collar;
 	bool arms = a > cuff;
 	bool clothing = !(head || arms);
 	if (y < .115 || shell != clothing) { discard; }
@@ -24,7 +26,7 @@ void fragment() {
 	if (clothing) {
 		bool tee = y > waist + .012;
 		c = tee ? shirt_color.rgb : canvas_color.rgb;
-		if (tee && (y < waist+.029 || a > cuff-.017 || (y > neck-.012+a*.51+max(p.z,0.0)*.16 && a < .13))) {
+		if (tee && (y < waist+.029 || a > cuff-.017 || (y > collar - .017 && a < .13))) {
 			c *= .82;
 		}
 		if (!tee && y < .164) { c *= .88; }

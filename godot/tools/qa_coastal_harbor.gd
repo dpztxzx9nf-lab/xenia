@@ -21,7 +21,10 @@ const MPH := 2.23694
 const NAV_TILE := 100.0
 const NAV_CELL := 0.25
 ## The checks run away from the world's origin, because that is how a streamer will place it.
-const TEST_AT := Vector3(400, 25, -900)
+## The shared world and every flat map sit on top of the planet, where straight up is +Y, and the
+## game's camera counts on it. The checks move off centre so nothing can depend on the origin.
+const HOME := Vector3(0, Boot.PLANET_RADIUS, 0)
+const TEST_AT := HOME + Vector3(400, 25, -900)
 
 var fails := 0
 var passes := 0
@@ -61,17 +64,24 @@ func _build(at: Vector3) -> void:
 # Playing it
 
 func _dress() -> void:
-	_build(Vector3.ZERO)
+	_build(HOME)
 	var air := WorldEnvironment.new()
 	air.environment = Atmosphere.environment()
 	add_child(air)
 	add_child(Atmosphere.sun())
-	Atmosphere.backdrop(self, region.land)
+	Atmosphere.backdrop(region, region.land)
 	get_viewport().msaa_3d = Viewport.MSAA_4X
 
 
 func _play() -> void:
 	_add_player()
+	_add_rig()
+	for spot: Dictionary in details["vehicle_spawns"]:
+		_park(spot["transform"])
+	_hop()
+
+
+func _add_rig() -> void:
 	rig = Node3D.new()
 	rig.set_script(load("res://scripts/orbit_camera.gd"))
 	var lens := Camera3D.new()
@@ -83,14 +93,12 @@ func _play() -> void:
 	rig.target = player
 	player.camera_rig = rig
 	add_child(rig)
-	for spot: Dictionary in details["vehicle_spawns"]:
-		_park(spot["transform"])
-	_hop()
 
 
 func _add_player() -> void:
 	player = load("res://scenes/player.tscn").instantiate()
 	player.flat_ground = true
+	player.safe_margin = 0.006
 	add_child(player)
 
 
@@ -257,7 +265,7 @@ func _check_connectors() -> void:
 		var local := place.origin - TEST_AT
 		var ahead := -place.basis.z
 		var inward: Vector3 = ahead if joint["id"] == "north" else -ahead
-		ok("%s connector is on its edge and level" % joint["id"], is_equal_approx(absf(local.z), Layout.HALF) and is_equal_approx(local.y, Layout.DECK) and ahead.is_equal_approx(Vector3.BACK), local)
+		ok("%s connector is on its edge and level" % joint["id"], is_equal_approx(absf(local.z), Layout.HALF) and absf(local.y - Layout.DECK) < 0.003 and ahead.is_equal_approx(Vector3.BACK), local)
 		var worst := 0.0
 		for step in 30:
 			for side in range(-5, 6):
@@ -371,6 +379,7 @@ func _walker() -> CharacterBody3D:
 	shape.position.y = 0.9
 	body.add_child(shape)
 	body.floor_snap_length = 0.35
+	body.safe_margin = 0.006  # As in the open world: up here a float step is 2 mm.
 	body.collision_layer = 0
 	add_child(body)
 	return body
@@ -601,10 +610,7 @@ func _drive(buggy: Buggy, title: String, line: PackedVector3Array, pace: float) 
 			for i in range(maxi(next - 9, 0), next):
 				near = minf(near, flat.distance_to(Geometry2D.get_closest_point_to_segment(flat, Vector2(line[i].x, line[i].z), Vector2(line[i + 1].x, line[i + 1].z))))
 			wide = maxf(wide, near)
-		var way := buggy.global_basis.inverse() * Vector3(b.x - flat.x, 0, b.y - flat.y)
-		var turn := atan2(way.x, -way.z)
-		var target := pace * clampf(1.15 - absf(turn) * 1.1, 0.35, 1.0)
-		buggy.autopilot = [clampf((target - buggy.speed) * 0.5, 0.0, 1.0), clampf((buggy.speed - target - 1.0) * 0.3, 0.0, 1.0), _wheel(turn, way.length(), buggy.speed), false]
+		_steer(buggy, Vector2(b.x - flat.x, b.y - flat.y), pace)
 		await get_tree().physics_frame
 		clock += 1
 		top = maxf(top, buggy.speed)
@@ -615,6 +621,14 @@ func _drive(buggy: Buggy, title: String, line: PackedVector3Array, pace: float) 
 	buggy.autopilot = [0.0, 1.0, 0.0, false]
 	await _ticks(90)
 	ok("a buggy drives " + title, next >= line.size() and _crashes == 0 and tilt > 0.9 and wide < 1.9 and airborne < 20, "%.0f s, %.0f mph top, %.1f m off line, %d ticks off its wheels, leaned %d degrees, %d crashes%s, ends %s" % [clock / 60.0, top * MPH, wide, airborne, rad_to_deg(acos(clampf(tilt, -1.0, 1.0))), _crashes, " at %s" % _crash_at if _crashes else "", ended])
+
+
+## Sets the pedals and wheel for a point this far away on the map.
+func _steer(buggy: Buggy, away: Vector2, pace: float) -> void:
+	var way := buggy.global_basis.inverse() * Vector3(away.x, 0, away.y)
+	var turn := atan2(way.x, -way.z)
+	var target := pace * clampf(1.15 - absf(turn) * 1.1, 0.35, 1.0)
+	buggy.autopilot = [clampf((target - buggy.speed) * 0.5, 0.0, 1.0), clampf((buggy.speed - target - 1.0) * 0.3, 0.0, 1.0), _wheel(turn, way.length(), buggy.speed), false]
 
 
 ## How far to turn the wheel for the arc that passes through a point ahead.
@@ -706,9 +720,117 @@ func _blank() -> NavigationMesh:
 
 # Pictures
 
-func _stills(_folder: String) -> void:
-	pass
+## Each still: file name, camera, what it looks at and the field of view.
+const STILLS: Array = [
+	["01_coastal_highway", Vector3(30.6, 7.0, -377.0), Vector3(12.0, 2.0, -318.0), 55.0],
+	["02_container_port", Vector3(74.0, 4.0, 86.0), Vector3(-10.0, -1.0, -6.0), 50.0],
+	["03_lighthouse_and_freighter", Vector3(26.0, 13.0, 92.0), Vector3(-14.0, 2.0, 240.0), 58.0],
+	["04_harbor_overview", Vector3(-290.0, 190.0, 350.0), Vector3(40.0, -34.0, -20.0), 64.0],
+]
 
 
+func _lens(wide := 60.0) -> Camera3D:
+	var lens := Camera3D.new()
+	lens.far = 4000.0
+	lens.fov = wide
+	add_child(lens)
+	lens.current = true
+	return lens
+
+
+## People and cars for scale.
+func _cast() -> void:
+	var land: Layout = region.land
+	_add_player()
+	player.global_position = HOME + Vector3(23.4, 4.1, -362.5)
+	player.look_yaw = deg_to_rad(170.0)
+	_park(region.global_transform * land.highway.at(land.highway.nearest(Vector2(24, -350)) * land.highway.spacing()).translated_local(Vector3(1.9, 0.03, 0)))
+	for spot: Dictionary in details["vehicle_spawns"]:
+		_park(spot["transform"])
+
+
+func _stills(folder: String) -> void:
+	DirAccess.make_dir_recursive_absolute(folder)
+	_cast()
+	var lens := _lens()
+	await _ticks(30)
+	for shot: Array in STILLS:
+		lens.fov = shot[3]
+		lens.look_at_from_position(HOME + shot[1], HOME + shot[2])
+		if shot[0].begins_with("04"):
+			# The haze is thinned to see a kilometre of coast from the air.
+			for air: WorldEnvironment in find_children("*", "WorldEnvironment", false, false):
+				air.environment.fog_density *= 0.5
+		for i in 5:
+			await get_tree().process_frame
+		var shown := get_viewport().get_texture().get_image()
+		print(shot[0], " ", error_string(shown.save_png(folder.path_join(shot[0] + ".png"))), " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " triangles ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	get_tree().quit()
+
+
+## Three shots for --write-movie at 30 frames a second: driving the coast road and running down
+## a container lane, both through the game's own cameras, then a slide past the freighter.
+## Prints the frames each shot starts and ends on, for cutting.
 func _film() -> void:
-	pass
+	_cast()
+	_add_rig()
+	var buggy := buggies[0]
+	await _ticks(20)
+	buggy.enter_seat(player, 0)
+	buggy.work("ignition", buggy.sync.my_id())
+	await _ticks(90)
+	var coast := _lane(region.land.highway, false).slice(24)
+	_put(buggy, coast, 21.0)
+	buggy.hud.visible = false
+	await _ticks(20)
+	print("drive from ", Engine.get_frames_drawn())
+	await _follow(buggy, coast, 24.0, 5.0)
+	print("drive to ", Engine.get_frames_drawn())
+	buggy.autopilot = [0.0, 1.0, 0.0, true]
+	buggy.speed = 0.0
+	buggy.velocity = Vector3.ZERO
+	await _ticks(2)
+	buggy.exit_vehicle(player)
+	_stand(Vector3(2, 0, 8), 90.0)
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	await _ticks(40)
+	print("run from ", Engine.get_frames_drawn())
+	await _ticks(260)
+	print("run to ", Engine.get_frames_drawn())
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	var lens := _lens(60.0)
+	print("slide from ", Engine.get_frames_drawn() + 2)
+	for tick in 300:
+		var done := smoothstep(0.0, 1.0, tick / 300.0)
+		lens.look_at_from_position(HOME + Vector3(62, 7, 100).lerp(Vector3(8, 13, 100), done), HOME + Vector3(4, -4, 184).lerp(Vector3(-34, 5, 240), done))
+		await get_tree().physics_frame
+	print("slide to ", Engine.get_frames_drawn())
+	get_tree().quit()
+
+
+func _stand(spot: Vector3, heading: float) -> void:
+	player.global_position = HOME + Vector3(spot.x, region.height_at(spot.x, spot.z) + 0.05, spot.z)
+	player.velocity = Vector3.ZERO
+	player.look_yaw = deg_to_rad(heading)
+	rig.yaw = player.look_yaw
+
+
+func _put(buggy: Buggy, line: PackedVector3Array, pace: float) -> void:
+	var ahead := (line[1] - line[0]).normalized()
+	buggy.global_transform = Transform3D(Basis.looking_at(Vector3(ahead.x, 0, ahead.z), Vector3.UP), HOME + Vector3(line[0].x, region.height_at(line[0].x, line[0].z) + 0.06, line[0].z))
+	buggy.settle()
+	buggy.handbrake = false
+	buggy.speed = pace
+	buggy.velocity = ahead * pace
+
+
+func _follow(buggy: Buggy, line: PackedVector3Array, pace: float, seconds: float) -> void:
+	var next := 1
+	for tick in int(seconds * 60.0):
+		var flat := Vector2(buggy.global_position.x, buggy.global_position.z)
+		while next < line.size() - 1 and flat.distance_to(Vector2(line[next].x, line[next].z)) < clampf(buggy.speed * 0.55, 3.5, 15.0):
+			next += 1
+		_steer(buggy, Vector2(line[next].x, line[next].z) - flat, pace)
+		await get_tree().physics_frame

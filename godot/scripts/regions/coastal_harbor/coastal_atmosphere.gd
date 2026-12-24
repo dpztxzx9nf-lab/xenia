@@ -100,7 +100,7 @@ static func backdrop(parent: Node3D, land: Layout) -> void:
 				var z: float
 				if side != 0.0:
 					x = lerpf(4.0, 720.0, pow(float(i) / columns, 1.6))
-					z = side * (Layout.HALF + 0.05 + j * 22.0)
+					z = side * (Layout.HALF + 0.05 + j * 22.0 + j * j * 2.2)
 				else:
 					x = Layout.EAST + 0.05 + i * 26.0
 					z = -Layout.HALF - 760.0 + j * 32.5
@@ -110,6 +110,9 @@ static func backdrop(parent: Node3D, land: Layout) -> void:
 				var y := edge + rise + smoothstep(0.0, 560.0, x - 230.0) * 95.0 * smoothstep(0.0, 200.0, maxf(out, 0.0))
 				if x < 34.0:
 					y = minf(y, Layout.SEA - 3.0) if x < 26.0 else y
+				# Coves and points, so the stand-in shore is not ruled straight.
+				var cove := (hills.get_noise_1d(z * 0.9) * 95.0 - 14.0) * smoothstep(20.0, 260.0, absf(z) - Layout.HALF)
+				x += clampf(cove, -60.0, 12.0) * (1.0 - smoothstep(30.0, 56.0, x))
 				row.append(Vector3(x, y, z))
 				if y > Layout.SEA + 6.0 and x > 78.0:
 					for k in 2:
@@ -137,11 +140,11 @@ static func backdrop(parent: Node3D, land: Layout) -> void:
 	for side: float in [-1.0, 1.0]:
 		var road := MeshInstance3D.new()
 		var plate := PlaneMesh.new()
-		plate.size = Vector2(Layout.HIGHWAY * 2.0, 740.0)
+		plate.size = Vector2(Layout.HIGHWAY * 2.0, 3200.0)
 		road.mesh = plate
 		var paint := StandardMaterial3D.new()
 		paint.albedo_color = Color("565b62")
 		road.material_override = paint
-		road.position = Vector3(60, Layout.DECK, side * (Layout.HALF + 370.0))
+		road.position = Vector3(60, Layout.DECK, side * (Layout.HALF + 1600.0))
 		holder.add_child(road)
 	kit.finish()

@@ -9,6 +9,7 @@ uniform float paved = 5.3;
 uniform float edge = 3.75;  // The white line's place. 0 for none.
 uniform vec3 asphalt : source_color = vec3(0.29, 0.31, 0.34);
 uniform vec3 gravel : source_color = vec3(0.45, 0.42, 0.36);
+uniform vec3 turf : source_color = vec3(0.335, 0.365, 0.225);
 uniform vec3 white : source_color = vec3(0.87, 0.86, 0.81);
 uniform vec3 yellow : source_color = vec3(0.90, 0.63, 0.10);
 
@@ -40,6 +41,9 @@ void fragment() {
 	road = mix(road, yellow * (0.7 + grain * 0.35), middle * worn);
 	road = mix(road, white * (0.7 + grain * 0.35), stripe(abs(u) - edge, 0.07, du) * step(0.1, edge) * worn);
 	vec3 stones = gravel * (-0.2 + texture(skin, UV * 0.9).g * 1.9) * (0.8 + fine * 0.35);
+	// Grass creeps in from the outside, so the verge has no straight edge against the ground.
+	float creep = smoothstep(paved + 0.75, paved + 1.75, abs(u) + (patches(UV * 0.55) - 0.5) * 1.3 + (broad - 0.5) * 0.5);
+	stones = mix(stones, turf * (0.45 + texture(skin, UV * 1.3).g * 0.85), creep);
 	float ragged = paved + (fine - 0.5) * 0.3;
 	float on = clamp((ragged - abs(u)) / max(du, 0.02) + 0.5, 0.0, 1.0);
 	// Damp patches in the wheel tracks.

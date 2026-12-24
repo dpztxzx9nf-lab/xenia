@@ -369,9 +369,10 @@ func stairs(rise: float, run: float, wide: float, tint: Color, rails := true) ->
 		if rails:
 			railing([Vector3(side, 0, 0), Vector3(side, rise, -run)], tint)
 	_footed("step_metal", func() -> void:
-		# Its top edge meets the landing exactly, so a walker never catches on a lip.
+		# It crests level with the landing and 3 cm short of it. Any closer and the landing's edge
+		# feels like a wall to a walker's collision margin, up where the shared world is.
 		var slope := Vector2(run, rise).normalized()
-		var drop := Vector3(0, -0.1 * slope.x, -0.1 * slope.y)
+		var drop := Vector3(0, -0.1 * slope.x, 0.03 - 0.1 * slope.y)
 		kit.solid_beam(drop, Vector3(0, rise, -run) + drop, wide, 0.2))
 
 

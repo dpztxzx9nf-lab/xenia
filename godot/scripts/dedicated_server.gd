@@ -276,6 +276,36 @@ func _handle_run(rec: Dictionary, data: Dictionary) -> void:
 			_run.drop(rec["id"])
 
 
+func _handle_travel(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false):
+		return
+	var point: Dictionary = Regions.waypoint_by_id(String(data.get("id", "")))
+	if point.is_empty():
+		return
+	_leave_buggy(int(rec["id"]))
+	var stand := _stand_waypoint(point)
+	var body: Node3D = rec["body"]
+	body.global_position = zone.to_global(stand)
+	rec["last_pose"] = body.global_position
+	rec["travel_grace"] = Time.get_ticks_msec() + WorldNet.TRAVEL_GRACE_MS
+	rec["seat_grace"] = Time.get_ticks_msec() + Highway.SEAT_GRACE_MS
+	_link.broadcast({
+		"op": "travel", "id": rec["id"], "p": WorldNet.pack_vec3(body.global_position),
+		"yaw": float(point.get("yaw", 0.0)), "tick": _tick,
+	}, true)
+
+
+func _stand_waypoint(point: Dictionary) -> Vector3:
+	var at: Vector2 = point["at"]
+	var y: float = zone.height_at(at.x, at.y)
+	var from: Vector3 = zone.to_global(Vector3(at.x, y + 8.0, at.y))
+	var to: Vector3 = zone.to_global(Vector3(at.x, y - 8.0, at.y))
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+	if not hit.is_empty():
+		y = zone.to_local(hit["position"]).y
+	return Vector3(at.x, y + 0.12, at.y)
+
+
 func _bodies() -> Array[Node3D]:
 	var all: Array[Node3D] = []
 	for rec in _by_id.values():
@@ -443,6 +473,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 				_respawn_player(rec)
 		"ow_run":
 			_handle_run(rec, data)
+		"ow_travel":
+			_handle_travel(rec, data)
 		"vehicle":
 			_accept_vehicle(rec, data)
 		"vehicle_ask":
@@ -615,7 +647,8 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	var now := Time.get_ticks_msec()
 	var elapsed := float(now - int(rec.get("pose_at", now))) / 1000.0
 	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
-	if pos.distance_to(last) > Highway.pose_limit(elapsed, seated):
+	var jumped := now < int(rec.get("travel_grace", 0))
+	if not jumped and pos.distance_to(last) > Highway.pose_limit(elapsed, seated):
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos

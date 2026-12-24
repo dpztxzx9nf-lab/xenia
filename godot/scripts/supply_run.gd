@@ -13,10 +13,29 @@ const CAMP := Vector3(-96, 0, 6)
 const HOME_RANGE := 20.0  # Inside the walls, so the crate has to come in by the gate.
 const GATE := CAMP + Vector3(21, 0, 0)
 ## Open, level ground, clear for 4.5 m around and more than 100 m from the camp.
+## Town routes stay in SITES so older checks still find them.
 const SITES: Array[Vector3] = [
 	Vector3(-26, 0, 108.5), Vector3(-70.5, 0, -140), Vector3(-142, 0, -142),  # Gas station, barn, hay field
 	Vector3(90, 0, 122), Vector3(24, 0, 196), Vector3(-199.5, 0, 145.5), Vector3(-209.5, 0, -153.5),  # Behind houses
 	Vector3(74.5, 0, 34),  # Main Street's back lane
+]
+## Every drop, town first, then the other three regions. `site` indexes this list.
+const DROPS: Array[Dictionary] = [
+	{"at": Vector3(-26, 0, 108.5), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "GAS STATION"},
+	{"at": Vector3(-70.5, 0, -140), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "BARN"},
+	{"at": Vector3(-142, 0, -142), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "HAY FIELD"},
+	{"at": Vector3(90, 0, 122), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "EAST HOUSES"},
+	{"at": Vector3(24, 0, 196), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "SOUTH HOUSES"},
+	{"at": Vector3(-199.5, 0, 145.5), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "WEST HOUSES"},
+	{"at": Vector3(-209.5, 0, -153.5), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "NORTH HOUSES"},
+	{"at": Vector3(74.5, 0, 34), "region": "rural_highway", "contract": "MAIN TOWN", "cache": "BACK LANE"},
+	{"at": Vector3(34, 13, -674), "region": "rocky_mountain_pass", "contract": "ROCKY MOUNTAIN PASS", "cache": "MOUNTAIN OUTPOST"},
+	{"at": Vector3(42, 50, -1016), "region": "rocky_mountain_pass", "contract": "ROCKY MOUNTAIN PASS", "cache": "TIMBER RIDGE"},
+	{"at": Vector3(878, 0.03, 72), "region": "desert_airfield", "contract": "RED MESA", "cache": "AIRFIELD HANGAR"},
+	{"at": Vector3(810, -0.06, 42), "region": "desert_airfield", "contract": "RED MESA", "cache": "CONTROL TOWER"},
+	{"at": Vector3(-18, -13.18, 879), "region": "coastal_harbor", "contract": "COASTAL HARBOR", "cache": "KELP BAY PORT"},
+	{"at": Vector3(-90, -13.2, 890), "region": "coastal_harbor", "contract": "COASTAL HARBOR", "cache": "PIER CARGO"},
+	{"at": Vector3(-189.5, 8.95, 1165), "region": "coastal_harbor", "contract": "COASTAL HARBOR", "cache": "LIGHTHOUSE"},
 ]
 const FIRST_WAIT := 12.0
 const REST_TIME := 45.0
@@ -24,8 +43,11 @@ const TAKE_RANGE := 2.6
 const HELP_RANGE := 45.0
 const HELP_TIME := 4.0
 const LOST_TIME := 90.0  # A crate left lying this long goes back to where it landed.
-const MAX_OUT := 330.0
+const MAX_OUT := 330.0  # How far a dropped crate may wander from its cache.
 const MAX_CREW := 16
+const WORLD_X := Vector2(-420.0, 1320.0)
+const WORLD_Y := Vector2(-40.0, 120.0)
+const WORLD_Z := Vector2(-1220.0, 1520.0)
 
 var number := 0
 var phase := Phase.REST
@@ -35,6 +57,26 @@ var carrier := 0
 var left := FIRST_WAIT
 var crew: Dictionary = {}  # id -> seconds spent helping
 var _lost := 0.0
+
+
+static func drop_count() -> int:
+	return DROPS.size()
+
+
+static func drop_spot(index: int) -> Vector3:
+	return DROPS[clampi(index, 0, DROPS.size() - 1)]["at"]
+
+
+static func drop_info(index: int) -> Dictionary:
+	return DROPS[clampi(index, 0, DROPS.size() - 1)]
+
+
+static func clamp_at(spot: Vector3) -> Vector3:
+	return Vector3(
+		clampf(spot.x, WORLD_X.x, WORLD_X.y),
+		clampf(spot.y, WORLD_Y.x, WORLD_Y.y),
+		clampf(spot.z, WORLD_Z.x, WORLD_Z.y),
+	)
 
 
 ## `people` is id -> [place in the zone's space, standing]. True when the crate gets home.
@@ -53,10 +95,10 @@ func tick(delta: float, people: Dictionary) -> bool:
 			at = people[carrier][0]
 			if not people[carrier][1]:
 				_put_down()
-	elif at != SITES[site]:
+	elif at != drop_spot(site):
 		_lost += delta
 		if _lost > LOST_TIME:
-			at = SITES[site]
+			at = drop_spot(site)
 	for id: int in people:
 		if people[id][1] and _flat(people[id][0], at) < HELP_RANGE and _flat(people[id][0], CAMP) > HOME_RANGE + 2.5:
 			crew[id] = float(crew.get(id, 0.0)) + delta
@@ -90,19 +132,20 @@ func drop(id: int) -> bool:
 func _start() -> void:
 	number += 1
 	# Never the same place twice running.
-	site = randi() % SITES.size() if number == 1 else (site + 1 + randi() % (SITES.size() - 1)) % SITES.size()
-	at = SITES[site]
+	site = randi() % DROPS.size() if number == 1 else (site + 1 + randi() % (DROPS.size() - 1)) % DROPS.size()
+	at = drop_spot(site)
 	carrier = 0
 	crew.clear()
 	phase = Phase.FIND
+	_lost = 0.0
 
 
 func _put_down() -> void:
 	phase = Phase.FIND
 	carrier = 0
 	_lost = 0.0
-	if Vector2(at.x, at.z).length() > MAX_OUT:
-		at = SITES[site]
+	if _flat(at, drop_spot(site)) > MAX_OUT:
+		at = drop_spot(site)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
@@ -131,8 +174,8 @@ static func unpack(row: Variant) -> Dictionary:
 		helped.append(int(id))
 	return {
 		"number": maxi(0, int(row[0])), "phase": clampi(int(row[1]), Phase.REST, Phase.CARRY),
-		"at": Vector3(row[2], row[3], row[4]).limit_length(480.0), "carrier": int(row[5]),
-		"left": clampf(float(row[6]), 0.0, REST_TIME), "site": clampi(int(row[7]), 0, SITES.size() - 1), "crew": helped,
+		"at": clamp_at(Vector3(row[2], row[3], row[4])), "carrier": int(row[5]),
+		"left": clampf(float(row[6]), 0.0, REST_TIME), "site": clampi(int(row[7]), 0, DROPS.size() - 1), "crew": helped,
 	}
 
 

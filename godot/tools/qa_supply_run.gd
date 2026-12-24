@@ -50,11 +50,13 @@ func _alone() -> void:
 	p._run.left = 0.0
 	await ticks(12)
 	ok("a run starts, with a light, a waypoint and a message", view._beam.visible and view._goal.visible and view._big.text == "SUPPLY RUN", view._goal._label.text)
-	var site: Vector3 = Run.SITES[p._run.site]
+	var site: Vector3 = Run.drop_spot(p._run.site)
 	ok("the crate is well away from camp", Vector2(site.x - Run.CAMP.x, site.z - Run.CAMP.z).length() > 100.0, site)
 	await tap("interact")
 	ok("out of reach from camp", p._run.phase == Run.Phase.FIND)
 	put(Vector3(site.x + 1.8, p.zone.height_at(site.x + 1.8, site.z) + 0.2, site.z))
+	if p.zone.streamer:
+		p.zone.streamer.flush()
 	await ticks(10)
 	ok("offers the crate up close", p._prompt.text.contains("PICK UP"), p._prompt.text)
 	await tap("interact")
@@ -125,11 +127,23 @@ func _rules() -> void:
 	var sites := {}
 	var last := -1
 	var twice := false
-	for i in 60:
+	for i in 120:
 		after.left = 0.0
 		after.phase = Run.Phase.REST
 		after.tick(0.1, people)
 		twice = twice or after.site == last
 		last = after.site
 		sites[last] = true
-	ok("never the same place twice running", not twice and sites.size() == Run.SITES.size(), sites.size())
+	ok("never the same place twice running", not twice and sites.size() == Run.drop_count(), sites.size())
+	ok("drops cover all four regions", _regions_in_drops() == 4, _regions_in_drops())
+	var far := Run.unpack([1, 1, 878.0, 0.03, 72.0, 0, 0, 10, []])
+	ok("a desert crate stays in the desert", not far.is_empty() and far["at"].distance_to(Vector3(878, 0.03, 72)) < 0.05, far.get("at", Vector3.ZERO))
+	var harbor := Run.unpack([1, 1, -189.5, 8.95, 1165.0, 0, 0, 14, []])
+	ok("a lighthouse crate stays at the harbor", not harbor.is_empty() and harbor["at"].z > 1100.0, harbor.get("at", Vector3.ZERO))
+
+
+func _regions_in_drops() -> int:
+	var seen := {}
+	for drop in Run.DROPS:
+		seen[drop["region"]] = true
+	return seen.size()

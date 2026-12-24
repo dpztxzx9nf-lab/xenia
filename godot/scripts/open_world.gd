@@ -12,6 +12,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
+const Waypoints := preload("res://scripts/region_waypoints.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
@@ -75,7 +76,9 @@ var _footing: StaticBody3D
 var _run: SupplyRun  # Only in the game that runs the world.
 var _run_clock := 0.0
 var _run_view: SupplyView
+var _waypoints: Waypoints
 var _runs_done := 0
+var _travel_wait := 0.0
 var _reviving := 0  # Who this player is helping up.
 var _set_down_left := 0.0
 var _carried_for := 0.0
@@ -109,6 +112,10 @@ func _ready() -> void:
 	_run_view.body_of = func(id: int) -> Node3D: return remotes.get(id)
 	_run_view.name_of = _survivor_name
 	add_child(_run_view)
+	_waypoints = Waypoints.new()
+	_waypoints.zone = zone
+	add_child(_waypoints)
+	_waypoints.build()
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS) == OK:
 		_runs_done = maxi(0, int(saved.get_value("runs", "done", 0)))
@@ -245,6 +252,7 @@ func _process(delta: float) -> void:
 	_hide_ride_hud()
 	_name_survivors()
 	_mark_fallen()
+	_tick_waypoints(delta)
 	_ease_far_poses()
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 
@@ -557,6 +565,14 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_run":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_run(from, String(data.get("do", "")), zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_travel":
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
+				_accept_travel(from, String(data.get("id", "")))
+		"travel":
+			if int(data.get("id", 0)) == Net.local_id:
+				_land_travel(WorldNet.vec3(data.get("p")), float(data.get("yaw", player.rotation.y)))
+			elif remotes.has(int(data.get("id", 0))):
+				remotes[int(data.get("id", 0))].global_position = WorldNet.vec3(data.get("p"))
 		"ow_road":
 			if is_keeper and not Net.using_dedicated:
 				_accept_roadkill(from, data)
@@ -865,6 +881,7 @@ func _show_run(row: Variant) -> void:
 		player.health = player.max_health
 	_runs_done += 1
 	var file := ConfigFile.new()
+	file.load(PROGRESS)
 	file.set_value("runs", "done", _runs_done)
 	if file.save(PROGRESS) != OK:
 		push_warning("Could not save open world progress")
@@ -1014,6 +1031,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"correct":
 			if player:
 				player.global_position = WorldNet.vec3(data.get("p"))
+		"travel":
+			if player and int(data.get("id", Net.local_id)) == Net.local_id:
+				_land_travel(WorldNet.vec3(data.get("p")), float(data.get("yaw", player.rotation.y)))
 		"kill":
 			if player:
 				player.kills = int(data.get("kills", player.kills))
@@ -1180,6 +1200,84 @@ func _build_prompt() -> void:
 	_hold_back.add_child(_hold_fill)
 	_apply_prompt_settings()
 	Settings.changed.connect(_apply_prompt_settings)
+
+
+func _tick_waypoints(delta: float) -> void:
+	_travel_wait = maxf(0.0, _travel_wait - delta)
+	if _waypoints == null or player == null or zone == null or player.dying:
+		return
+	var found := _waypoints.discover(zone.to_local(player.global_position))
+	if found == "":
+		return
+	var point: Dictionary = Regions.waypoint_by_id(found)
+	_run_view.announce("WAYPOINT UNLOCKED", String(point.get("name", "FAST TRAVEL")), SupplyView.HOME, "run_start")
+
+
+## Clicked on the full map. Dedicated worlds wait for the server to place the player.
+func fast_travel(id: String) -> void:
+	if player == null or zone == null or player.dying or _carrying() or _travel_wait > 0.0:
+		return
+	if _waypoints == null or not _waypoints.is_unlocked(id):
+		if _run_view:
+			_run_view.announce("WAYPOINT LOCKED", "Travel to that region to unlock it", SupplyView.DOWN)
+		return
+	_travel_wait = 0.8
+	if Net.using_dedicated:
+		Net.send({"op": "ow_travel", "id": id})
+		return
+	if is_keeper or Net.peers.is_empty():
+		_accept_travel(Net.local_id, id)
+		return
+	Net.send_to(_keeper, {"t": "ow_travel", "id": id})
+	_accept_travel(Net.local_id, id)
+
+
+func _accept_travel(who: int, id: String) -> void:
+	if Regions.waypoint_by_id(id).is_empty() or _waypoints == null:
+		return
+	var stand := _waypoints.stand_at(id)
+	var yaw := float(Regions.waypoint_by_id(id).get("yaw", 0.0))
+	if who == Net.local_id:
+		_land_travel(zone.to_global(stand), yaw)
+	elif remotes.has(who):
+		remotes[who].global_position = zone.to_global(stand)
+	if is_keeper and not Net.peers.is_empty():
+		Net.send({"t": "travel", "id": who, "p": WorldNet.pack_vec3(zone.to_global(stand)), "yaw": yaw})
+
+
+func _land_travel(at: Vector3, yaw: float) -> void:
+	var buggy := _ridden()
+	if buggy and buggy.has_method("exit_vehicle"):
+		buggy.exit_vehicle(player)
+	player.global_position = at
+	player.velocity = Vector3.ZERO
+	player.rotation.y = yaw
+	if player.camera_rig:
+		player.camera_rig.yaw = yaw
+		player.look_yaw = yaw
+	if zone and zone.streamer:
+		zone.streamer.flush()
+	_snap_footing()
+	if Boot.map_open:
+		_set_map_open(false)
+	var here: Vector3 = zone.to_local(at) if zone else at
+	var found := _waypoints.discover(here) if _waypoints else ""
+	if found != "":
+		var point: Dictionary = Regions.waypoint_by_id(found)
+		_run_view.announce("WAYPOINT UNLOCKED", String(point.get("name", "FAST TRAVEL")), SupplyView.HOME, "run_start")
+	elif _run_view:
+		_run_view.announce("FAST TRAVEL", String(Regions.region_at(Vector2(here.x, here.z)).get("name", "")).to_upper(), SupplyView.HOME)
+
+
+func _snap_footing() -> void:
+	if _footing == null or zone == null or player == null:
+		return
+	var spot: Vector3 = zone.to_local(player.global_position)
+	var under: Plane = zone.footing(spot)
+	var side := under.normal.cross(Vector3.BACK).normalized()
+	_footing.collision_layer = FOOTING_LAYER
+	_footing.global_transform = zone.global_transform * Transform3D(Basis(side, under.normal, side.cross(under.normal)), under.project(spot))
+	_footing.force_update_transform()
 
 
 func _nav_area_for(at: Vector3) -> Rect2:

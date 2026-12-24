@@ -27,6 +27,14 @@ const HARBOR_BOUNDS := Rect2(HARBOR_ORIGIN.x + HARBOR_WEST, HARBOR_ORIGIN.z - HA
 const HARBOR_NORTH := Vector2(-50.0, HARBOR_BOUNDS.position.y)
 const SOUTH_LOOP := Vector2(-50.0, 259.483)
 const EAST_STREET := Vector2(265.0, 0.0)
+## Fast-travel landmarks, one per region. Places are Vector2(x, z) in the zone's space.
+const WAYPOINTS: Array[Dictionary] = [
+	{"id": "town_hub", "region": HOME_ID, "name": "MAIN TOWN HUB", "at": Vector2(-70, 18), "yaw": 0.0, "start": true},
+	{"id": "pass_outpost", "region": PASS_ID, "name": "ROCKY MOUNTAIN OUTPOST", "at": Vector2(28, -668), "yaw": PI, "start": false},
+	{"id": "desert_pad", "region": DESERT_ID, "name": "RED MESA AIRFIELD PAD", "at": Vector2(870, 64), "yaw": -PI * 0.5, "start": false},
+	{"id": "harbor_gate", "region": HARBOR_ID, "name": "KELP BAY PORT GATE", "at": Vector2(-18, 879), "yaw": -PI * 0.5, "start": false},
+]
+const WAYPOINT_RANGE := 32.0
 
 const REGIONS: Array[Dictionary] = [
 	{
@@ -182,6 +190,24 @@ static func in_kit(spot: Vector2) -> bool:
 		if area.has_point(spot):
 			return true
 	return false
+
+
+static func waypoints() -> Array[Dictionary]:
+	return WAYPOINTS
+
+
+static func waypoint_by_id(id: String) -> Dictionary:
+	for point in WAYPOINTS:
+		if String(point["id"]) == id:
+			return point
+	return {}
+
+
+static func waypoint_for_region(region_id: String) -> Dictionary:
+	for point in WAYPOINTS:
+		if String(point["region"]) == region_id:
+			return point
+	return {}
 
 
 ## Extra zombie packs in zone space: [x, z, spread, count]. Variants still roll on spawn.

@@ -238,7 +238,10 @@ func follow(next: Dictionary) -> bool:
 	var by: int = next["carrier"]
 	var fresh: bool = next["number"] != _seen
 	if fresh and phase != Run.Phase.REST:
-		announce("SUPPLY RUN", "A crate is down outside the camp. Bring it home." if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
+		var info: Dictionary = Run.drop_info(int(next.get("site", 0)))
+		var cache := String(info.get("cache", "THE CACHE"))
+		var contract := String(info.get("contract", "SUPPLY RUN"))
+		announce("SUPPLY RUN", "A crate is down at %s (%s). Bring it home." % [cache, contract] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
 	elif not fresh and phase != _seen_phase:
 		match phase:
 			Run.Phase.CARRY:
@@ -357,7 +360,7 @@ func _place_cargo(site: int) -> void:
 	_cargo_site = site
 	if _cargo:
 		_cargo.queue_free()
-	var spot: Vector3 = Run.SITES[site]
+	var spot: Vector3 = Run.drop_spot(site)
 	spot.y = _ground(spot.x, spot.z) - 0.02
 	_cargo = Node3D.new()
 	_cargo.set_script(Drop)
@@ -393,7 +396,7 @@ func _rest_case() -> void:
 	if at == _case_at:
 		return
 	_case_at = at
-	if at.distance_to(Run.SITES[state["site"]]) < 0.05:
+	if at.distance_to(Run.drop_spot(state["site"])) < 0.05:
 		_case.global_transform = _case_rest
 		return
 	# Set down in the open or indoors, on whatever is underfoot.

@@ -98,6 +98,14 @@ func single(root: Node3D, material: Material, title: String) -> MeshInstance3D:
 	return made
 
 
+## The same, for a mesh that several places share.
+func mesh() -> Mesh:
+	var holder := Node3D.new()
+	var made := single(holder, null, "Part").mesh
+	holder.free()
+	return made
+
+
 func _smooth(at: Array[Vector3], normals: Array[Vector3], way: float, color: Color) -> void:
 	var face := (at[1] - at[0]).cross(at[2] - at[0])
 	if face.length_squared() < 1e-14:

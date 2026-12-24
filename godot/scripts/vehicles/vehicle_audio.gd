@@ -4,12 +4,15 @@ extends Node3D
 const FOLDER := "res://scripts/vehicles/audio/"
 const LOOPS: Array[String] = ["engine", "skid", "wind", "radio"]
 const QUIET := -60.0
+const HORN_TIME := 0.42
+const HORN_RATE := 22050
 const NEAR := 5.0  # Closer than this, sounds stop getting louder.
 
 var _loops: Dictionary = {}
 var _once := AudioStreamPlayer3D.new()
 var _knock := AudioStreamPlayer3D.new()
 var _crank: AudioStream
+var _horn := AudioStreamPlayer3D.new()
 
 
 func _ready() -> void:
@@ -26,7 +29,7 @@ func _ready() -> void:
 		add_child(voice)
 		_loops[title] = voice
 	_crank = load(FOLDER + "starter.wav")
-	for voice: AudioStreamPlayer3D in [_once, _knock]:
+	for voice: AudioStreamPlayer3D in [_once, _knock, _horn]:
 		voice.unit_size = NEAR
 		voice.max_distance = 60.0
 		voice.bus = _bus("Effects")
@@ -37,7 +40,8 @@ func _ready() -> void:
 func follow(buggy: Node3D) -> void:
 	var share: float = buggy.rpm / 6400.0
 	var running: bool = buggy.engine == 3
-	_level("engine", lerpf(-20.0, -13.0, share) + 3.0 * buggy.throttle if running else QUIET, 0.55 + 1.45 * share)
+	var push := 1.0 if buggy.boosting else 0.0
+	_level("engine", lerpf(-20.0, -13.0, share) + 3.0 * buggy.throttle + 3.0 * push if running else QUIET, 0.55 + 1.45 * share + 0.18 * push)
 	var slide := smoothstep(1.8, 7.0, absf(buggy.slip)) if buggy.wheels_down >= 2 else 0.0
 	if buggy.wheels_down >= 2 and buggy.handbrake and absf(buggy.speed) > 3.0:
 		slide = maxf(slide, 0.6)
@@ -52,6 +56,34 @@ func crank() -> void:
 	_once.volume_db = _from_here(-8.0)
 	_once.pitch_scale = 1.0
 	_once.play()
+
+
+func honk() -> void:
+	if _horn.stream == null:
+		_horn.stream = _make_horn()
+		_horn.max_distance = 120.0
+	_horn.volume_db = _from_here(-7.0)
+	_horn.play()
+
+
+## Two brassy notes a third apart, as on an old car.
+static func _make_horn() -> AudioStreamWAV:
+	var count := int(HORN_TIME * HORN_RATE)
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		var t := float(i) / HORN_RATE
+		var sum := 0.0
+		for note: float in [349.0, 440.0]:
+			for k in range(1, 6):
+				sum += sin(TAU * note * k * t) / k
+		var edge := minf(1.0, t / 0.012) * minf(1.0, (HORN_TIME - t) / 0.06)
+		bytes.encode_s16(i * 2, int(tanh(sum * 0.9) * edge * 21000.0))
+	var made := AudioStreamWAV.new()
+	made.format = AudioStreamWAV.FORMAT_16_BITS
+	made.mix_rate = HORN_RATE
+	made.data = bytes
+	return made
 
 
 func click() -> void:

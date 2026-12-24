@@ -13,6 +13,8 @@ const PITCH_LOW := -1.15
 const PITCH_HIGH := 1.0
 const RECENTRE_AFTER := 1.6
 const SPEED_FOV := 7.0
+const BOOST_FOV := 5.0
+const BOOST_KICK := 0.022  # Radians, upwards.
 const CHASE_BACK := 5.0
 const CHASE_UP := 1.75
 const LOOKING_AT_DASH := 0.30  # Radians from the middle of the dashboard.
@@ -29,6 +31,7 @@ var _pitch := REST_PITCH
 var _untouched := 0.0
 var _jolt := 0.0
 var _jolt_way := Vector2.ONE
+var _kick := 0.0
 var _fov := 0.0
 var _chase := Vector3.FORWARD
 var _chase_reach := 1.0
@@ -56,6 +59,7 @@ func begin(who: Node3D, at: int) -> void:
 	_chase = -buggy.global_basis.z
 	_pad_armed = false
 	_fov = 0.0
+	_kick = 0.0
 	var before := get_viewport().get_camera_3d()
 	if before and before != camera:
 		camera.cull_mask = before.cull_mask
@@ -109,25 +113,32 @@ func controls_free() -> bool:
 	return DisplayServer.get_name() == "headless" or Input.mouse_mode == Boot.gameplay_mouse_mode()
 
 
-## [throttle, brake, steer, handbrake]. The brake also reverses.
+## [throttle, brake, steer, handbrake, boost]. The brake also reverses.
 func read_pedals() -> Array:
 	var gas := 0.0
 	var stop := 0.0
 	var stick := 0.0
+	var boost := Input.is_action_pressed("sprint")
 	for pad in Input.get_connected_joypads():
 		gas = maxf(gas, Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT))
 		stop = maxf(stop, Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT))
+		boost = boost or Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER)
 		stick = maxf(stick, absf(Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)))
 	if stick < 0.2:
 		# The left stick only steers; pushing it up a little in a turn is not the throttle.
 		gas = maxf(gas, Input.get_action_strength("move_forward"))
 		stop = maxf(stop, Input.get_action_strength("move_back"))
-	return [gas if gas > 0.05 else 0.0, stop if stop > 0.05 else 0.0, Input.get_axis("move_left", "move_right"), Input.is_action_pressed("jump")]
+	return [gas if gas > 0.05 else 0.0, stop if stop > 0.05 else 0.0, Input.get_axis("move_left", "move_right"), Input.is_action_pressed("jump"), boost]
 
 
 func jolt(speed: float) -> void:
 	_jolt = clampf(_jolt + speed * 0.006, 0.0, 0.09)
 	_jolt_way = Vector2([-1.0, 1.0].pick_random(), [-1.0, 1.0].pick_random())
+
+
+## The push in the back when the boost cuts in.
+func kick() -> void:
+	_kick = 1.0
 
 
 func looking_at_dash() -> bool:
@@ -217,6 +228,11 @@ func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
 			buggy.hud.note("SLOW DOWN TO GET OUT")
 		else:
 			buggy.exit_vehicle(player)
+	elif key == KEY_L or pad == JOY_BUTTON_DPAD_RIGHT:
+		buggy.cycle_lights(player)
+	elif key == KEY_H or pad == JOY_BUTTON_DPAD_LEFT:
+		if driving:
+			buggy.honk()
 	else:
 		return false
 	return true
@@ -265,8 +281,9 @@ func finish_frame() -> void:
 		_yaw = lerpf(_yaw, 0.0, ease_back)
 		_pitch = lerpf(_pitch, REST_PITCH, ease_back)
 	_jolt = lerpf(_jolt, 0.0, 1.0 - exp(-delta * 8.0))
+	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 5.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
-	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace), 5.0, 130.0)
+	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0), 5.0, 130.0)
 	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * 4.0))
 	camera.fov = _fov
 	_hands.visible = first_person and driving
@@ -289,7 +306,7 @@ func _sit() -> void:
 	var buzz := shake * (_jolt * absf(sin(_clock * 47.0)) + 0.0011 * smoothstep(0.55, 1.0, pace) * sin(_clock * 61.0))
 	# Glance a little into the corner.
 	var turn: float = _yaw - (buggy.yaw_rate * 0.055 if absf(_yaw) < 0.6 else 0.0)
-	var look := Basis(Vector3.UP, turn + buzz * 0.5 * _jolt_way.x) * Basis(Vector3.RIGHT, _pitch + buzz * _jolt_way.y)
+	var look := Basis(Vector3.UP, turn + buzz * 0.5 * _jolt_way.x) * Basis(Vector3.RIGHT, _pitch + buzz * _jolt_way.y + _kick * BOOST_KICK * shake)
 	var place := Transform3D(neck * look, eye)
 	camera.global_transform = buggy.model.global_transform * place
 	if driving:
@@ -318,5 +335,5 @@ func _follow(delta: float) -> void:
 	var reach := get_world_3d().direct_space_state.cast_motion(sweep)[0]
 	_chase_reach = minf(reach, lerpf(_chase_reach, reach, 1.0 - exp(-delta * 10.0)))
 	camera.global_position = pivot.lerp(goal, _chase_reach)
-	var buzz := float(Settings.get_value("shake")) * _jolt * sin(_clock * 47.0)
+	var buzz := float(Settings.get_value("shake")) * (_jolt * sin(_clock * 47.0) + _kick * BOOST_KICK)
 	camera.look_at(camera.global_position + facing.rotated(right, buzz), up)

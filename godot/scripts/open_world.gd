@@ -1073,12 +1073,15 @@ func _spawn_buggies() -> void:
 	for id in Highway.IDS:
 		var buggy: Node3D = Buggy.new()
 		buggy.name = "Buggy_%s" % id
+		buggy.set_variant(Highway.variant_of(id))
+		buggy.variant_fixed = true
 		add_child(buggy)
 		buggy.global_transform = Highway.place(zone, id)
 		buggy.settle()
 		buggy.local_player = player
 		buggy.seat_card_top = 268.0
 		buggy.is_paved = func(at: Vector3) -> bool: return zone.on_deck(Vector2(at.x, at.z))
+		buggy.ground_like = func(at: Vector3) -> String: return Highway.variant_at(Vector2(at.x, at.z))
 		buggy.hunt = _prey
 		buggy.bumped.connect(_on_buggy_bumped.bind(id))
 		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0

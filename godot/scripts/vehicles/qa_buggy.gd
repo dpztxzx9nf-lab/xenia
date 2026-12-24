@@ -25,6 +25,9 @@ func _ready() -> void:
 	await _check_dashboard()
 	await _check_driving()
 	await _check_turning()
+	await _check_boost()
+	await _check_extras()
+	_check_variants()
 	await _check_dirt()
 	await _check_obstacles()
 	await _check_ground()
@@ -283,6 +286,91 @@ func _check_turning() -> void:
 	await _seconds(1.6)
 	_check("and the slide is caught again", absf(_buggy.slip) < 1.0 and _buggy.speed > 3.0, "%.1f m/s sideways, %.0f mph" % [_buggy.slip, _mph()])
 	_key(KEY_W, false)
+
+
+func _check_boost() -> void:
+	await _put(Vector3(0, 0, 2500))
+	await _seconds(8.0)
+	_key(KEY_W, true)
+	await _seconds(2.0)
+	var plain := _mph()
+	_key(KEY_W, false)
+	await _put(Vector3(0, 0, 2500))
+	_key(KEY_W, true)
+	_key(KEY_SHIFT, true)
+	await _seconds(0.5)
+	var kicked := _buggy.boosting and _buggy.view._kick > 0.0
+	await _seconds(1.5)
+	_check("the boost is quicker off the line", kicked and _mph() > plain + 10.0, "%.0f against %.0f mph" % [_mph(), plain])
+	_check("it runs dry and must be let go", not _buggy.boosting and _buggy.boost < 0.1, "%.2f" % _buggy.boost)
+	await _seconds(3.0)
+	_check("holding the key does not restart it", not _buggy.boosting and _buggy.boost > 0.3)
+	_key(KEY_SHIFT, false)
+	await _seconds(12.0)
+	_check("it fills up again", _buggy.boost == 1.0)
+	var top := 0.0
+	_key(KEY_SHIFT, true)
+	for i in 120:
+		await get_tree().physics_frame
+		top = maxf(top, _buggy.velocity.length())
+	_key(KEY_SHIFT, false)
+	_key(KEY_W, false)
+	_check("flat out it stays inside the world's speed limit", top > 39.0 and top < 44.0, "%.1f m/s" % top)
+	# Hold a slide with the throttle, then steer into it.
+	await _put(Vector3(0, 0, 400))
+	_key(KEY_W, true)
+	while _mph() < 45.0:
+		await get_tree().physics_frame
+	_key(KEY_D, true)
+	_key(KEY_SPACE, true)
+	var widest := 0.0
+	var shown := false
+	for i in 150:
+		await get_tree().physics_frame
+		widest = maxf(widest, absf(atan2(_buggy.slip, _buggy.speed)))
+		shown = shown or _buggy.drifting()
+	_check("a held drift never spins round", shown and widest > 0.25 and widest < 1.1, "%.0f degrees, %.0f mph after" % [rad_to_deg(widest), _mph()])
+	var before := absf(atan2(_buggy.slip, _buggy.speed))
+	_key(KEY_D, false)
+	_key(KEY_A, true)
+	await _seconds(0.5)
+	_key(KEY_A, false)
+	_key(KEY_SPACE, false)
+	_check("steering into it straightens the car", absf(atan2(_buggy.slip, _buggy.speed)) < before * 0.7, "%.0f to %.0f degrees" % [rad_to_deg(before), rad_to_deg(absf(atan2(_buggy.slip, _buggy.speed)))])
+	await _seconds(1.5)
+	_key(KEY_W, false)
+
+
+func _check_extras() -> void:
+	await _put(Vector3.ZERO)
+	if _buggy.lights_on:
+		_buggy.use_dash("lights", _player)
+	var seen: Array = []
+	for i in 3:
+		await _tap(KEY_L)
+		seen.append([_buggy.lights_on, _buggy.high_beam])
+	_check("L goes low, high, off", seen == [[true, false], [true, true], [false, false]], seen)
+	await _tap(KEY_H)
+	_check("H sounds the horn", _buggy._sound._horn.playing and _buggy._horn_left > 0.0)
+	_check("and other games are told", int(_buggy.get_network_state().get("x", 0)) & Sync.HORN != 0)
+	await _seconds(0.6)
+	_check("once", _buggy._horn_left == 0.0 and not _buggy.get_network_state().has("x"))
+
+
+func _check_variants() -> void:
+	for look: String in Sync.VARIANTS:
+		_buggy.set_variant(look)
+		var model: Node3D = _buggy.model
+		var tyre: AABB = model._tyres[0].mesh.get_aabb()
+		model.pose_wheels([0.0, 0.0, 0.0, 0.0] as Array[float], 0.0, [0.0, 0.0, 0.0, 0.0] as Array[float])
+		var foot: float = model._wheels[0].position.y + tyre.position.y
+		_check("%s stands on the ground" % look, model.variant == look and absf(foot) < 0.012, "%.3f m" % foot)
+	_check("every look has a place in the messages", Buggy.Model.LOOKS.keys() == Sync.VARIANTS)
+	var told: Dictionary = JSON.parse_string(JSON.stringify(_buggy.get_network_state()))
+	told["w"] = 1
+	_check("a state names its look", Sync.checked(told)["w"] == 1)
+	told["w"] = 99
+	_check("a look from the future is ignored", not Sync.checked(told).is_empty() and not Sync.checked(told).has("w"))
 
 
 func _check_dirt() -> void:
@@ -553,6 +641,11 @@ func _check_messages() -> void:
 	b.use_dash("lights", rider)
 	await _steps(6)
 	_check("the rider can work the lights for both", a.lights_on and b.lights_on)
+	a.cycle_lights(_player)
+	a.honk()
+	a.set_variant("desert_baja")
+	await _steps(8)
+	_check("horn, high beam and look reach the other game", b._horn_heard and b._sound._horn.playing and b.high_beam and b.model.variant == "desert_baja")
 	b.use_dash("ignition", rider)
 	_check("but not the ignition", a.engine == Buggy.Engine_.ON)
 	a.exit_vehicle(_player)
@@ -599,6 +692,8 @@ func _check_bad_messages(a: Buggy, b: Buggy) -> void:
 			bad[key] = junk
 			tried += 1
 			refused += int(not b.apply_network_state(bad))
+		if key in ["x", "w"]:
+			continue  # Optional: older games do not send them.
 		var short := good.duplicate(true)
 		short.erase(key)
 		tried += 1

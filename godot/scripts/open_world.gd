@@ -658,6 +658,7 @@ func _update_net_label() -> void:
 ## triangle they are about to stand on. Shots and zombies still use the mesh.
 func _build_footing() -> void:
 	_footing = StaticBody3D.new()
+	_footing.name = "ZoneFooting"
 	_footing.collision_layer = FOOTING_LAYER
 	_footing.collision_mask = 0
 	var shape := CollisionShape3D.new()
@@ -759,6 +760,7 @@ func _tick_interact(delta: float) -> void:
 				_refill_wait = 1.5
 				player.resupply_match_ammo()
 				player._audio.play_cue("buy")
+				WorldSfx.play_pickup(player.global_position)
 				if Net.using_dedicated:
 					Net.send({"op": "supply"})
 				else:

@@ -132,6 +132,7 @@ func _host_tick(delta: float) -> void:
 		var pickup := _pickups[i]
 		if pickup.visible and _inside(pickup.global_position, PICKUP_RADIUS):
 			pickup.hide()
+			WorldSfx.play_pickup(pickup.global_position)
 			collected += 1
 			cargo_value += int(LOOT[i][1])
 			_exit_ink.albedo_color = MINT

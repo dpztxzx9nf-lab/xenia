@@ -141,10 +141,19 @@ func _terrain() -> void:
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ground)
 	ground_body = StaticBody3D.new()
+	ground_body.name = "ZoneGround"
 	var shape := CollisionShape3D.new()
 	shape.shape = mesh.create_trimesh_shape()
 	ground_body.add_child(shape)
 	add_child(ground_body)
+
+
+func footstep_surface(spot: Vector3) -> String:
+	var local := to_local(spot)
+	if in_camp(spot):
+		return "dirt"
+	var worn := _between(Vector2(local.x, local.z), Vector2(-96, 4), Vector2(112, 0))
+	return "grass" if worn > 18.0 else "dirt"
 
 
 # Main Street

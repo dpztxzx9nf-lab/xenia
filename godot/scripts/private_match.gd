@@ -647,6 +647,7 @@ func _bought(item: String) -> void:
 	if item.begins_with("door:"):
 		return
 	player._audio.play_cue("buy")
+	WorldSfx.play_pickup(player.global_position)
 	var me := _me()
 	if not is_host and Shop.price(item, me) >= 0:
 		Shop.grant(item, me)

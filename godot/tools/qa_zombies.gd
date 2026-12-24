@@ -128,6 +128,7 @@ func _check_crowd() -> void:
 	var steady := true
 	var muted := true
 	var strongest := 0.0
+	var green := false
 	for number in 3000:
 		var tints: Dictionary = Human.tints_for(number)
 		steady = steady and tints == Human.tints_for(number)
@@ -137,7 +138,9 @@ func _check_crowd() -> void:
 				var top := maxf(tint.x, maxf(tint.y, tint.z))
 				strongest = maxf(strongest, 1.0 - minf(tint.x, minf(tint.y, tint.z)) / top)
 				muted = muted and top < 1.5
+				green = green or part == "skin_tint" and tint.y > maxf(tint.x, tint.z)
 	ok("the same number always gives the same tints", steady)
+	ok("nobody's skin is tinted green", not green)
 	ok("every tint is a muted one", muted and strongest < 0.2, "strongest hue shift %.2f" % strongest)
 
 
@@ -261,8 +264,10 @@ func clear() -> void:
 
 
 ## One more zombie of a variant, `gap` meters down the street from the player.
-func add(variant: int, gap: float, mirror := false, outfit := -1, aside := 0.0) -> CharacterBody3D:
+func add(variant: int, gap: float, mirror := false, outfit := -1, aside := 0.0, huddled := false) -> CharacterBody3D:
 	_next += 1
+	while variant == Variants.LURKER and Variants.huddles(_next) != huddled:
+		_next += 1
 	while outfit >= 0 and Gear.outfit_for(_next) != outfit:
 		_next += 1
 	var kind := Zombie.Kind.RUNNER if variant == Variants.FRESH else Zombie.Kind.WALKER
@@ -279,6 +284,13 @@ func reset_player() -> void:
 	p.player.health = 100.0
 	p.player.set_meta("crouching", false)
 	p.player.dying = false
+	look_at_street(true)
+
+
+## Turn the view down the street, where the zombies are put, or the other way.
+func look_at_street(towards: bool) -> void:
+	p.player.camera_rig.yaw = -PI * 0.5 if towards else PI * 0.5
+	p.player.look_yaw = p.player.camera_rig.yaw
 
 
 func bone_of(z: CharacterBody3D, bone: String) -> Vector3:
@@ -329,6 +341,10 @@ func _check_mix() -> void:
 	ok("most places have somewhere for a sleeper to lie", beds >= p._packs.size() * 0.8 and backed == beds, "%d of %d" % [beds, p._packs.size()])
 
 
+func spark_count() -> int:
+	return p.find_children("*", "CPUParticles3D", true, false).filter(func(puff: Node) -> bool: return puff.mesh != null and puff.mesh == Zombie.FX._spark_mesh).size()
+
+
 ## Gear stops most of a shot, comes apart and falls off. What it leaves bare does not count.
 func _check_armor() -> void:
 	for outfit: int in Gear.LOOKS:
@@ -348,6 +364,15 @@ func _check_armor() -> void:
 		var shin: Vector3 = bone_of(z, "calf_l")
 		shin.y = z.global_position.y + 0.24
 		ok(title + " vest covers the chest and back", zone_at(z, chest) == Zombie.Zone.VEST and zone_at(z, chest, z.global_basis.z) == Zombie.Zone.VEST)
+		var guarded := 0
+		for joint: String in ["upperarm_l", "upperarm_r"]:
+			var shoulder: Vector3 = bone_of(z, joint)
+			var out: Vector3 = (shoulder - bone_of(z, "spine_03")).slide(Vector3.UP).normalized()
+			guarded += int(zone_at(z, shoulder + out * 0.03, out) == Zombie.Zone.VEST)
+		ok(title + " shoulders are covered", guarded == 2, guarded)
+		var sparks := spark_count()
+		z.show_hit(Zombie.Zone.VEST)
+		ok(title + " vest throws sparks", spark_count() > sparks)
 		ok(title + " face and shins are bare", open_face >= 15 and zone_at(z, shin) == Zombie.Zone.LEGS, "%d%% of the head from the front" % (open_face * 2))
 		var helmet: bool = Gear.HOLDS[outfit][Gear.Part.HELMET] > 0.0
 		var crown: Vector3 = head + Vector3.UP * 0.04
@@ -414,6 +439,14 @@ func _check_leg_shots() -> void:
 		p._zombies.erase(z.arena_id)
 		await ticks(90)
 		ok(title + " shot on its way down still ends up flat", height_of(z, "Head") < 0.62, snappedf(height_of(z, "Head"), 0.01))
+	for variant: int in [Variants.ARMORED, Variants.HOWLER, Variants.FLANKER, Variants.FRESH]:
+		reset_player()
+		var other := add(variant, 9.0)
+		for i in 4:
+			if not other.crawling:
+				other.take_hit(0.95, Zombie.Zone.LEGS)
+		await ticks(60)
+		ok(Variants.NAMES[variant] + " ends up crawling too", other.crawling and not other.dead and height_of(other, "pelvis") < 0.3)
 	var brute := spawn(Zombie.Kind.BRUTE, 9.0)
 	brute.take_hit(7.0, Zombie.Zone.LEGS)
 	ok("a brute stays on its feet", not brute.crawling)
@@ -478,8 +511,16 @@ func _check_sleeper() -> void:
 	p.player.set_meta("crouching", false)
 	await ticks(3)
 	ok("walking past at 3 m does", not z.asleep)
-	await ticks(110)
-	ok("it scrambles up and comes", height_of(z, "Head") > 1.2 and z._chasing, "head %.2f" % height_of(z, "Head"))
+	var tallest := 0.0
+	var quickest := 0.0
+	var began: float = z._ambush_left
+	for i in 110:
+		await get_tree().physics_frame
+		tallest = maxf(tallest, height_of(z, "Head"))
+		quickest = maxf(quickest, z.velocity.length())
+	ok("it scrambles up and springs", tallest > 1.2 and z._chasing and began > 0.0 and quickest > 5.0, "head %.2f, %.1f m/s" % [tallest, quickest])
+	await _check_huddled()
+	await _check_lamp()
 	reset_player()
 	z = add(Variants.LURKER, 20.0)
 	var far := add(Variants.LURKER, 40.0)
@@ -503,8 +544,64 @@ func _check_sleeper() -> void:
 	ok("one that is killed in its sleep stays down", z.dead and height_of(z, "pelvis") < 0.4)
 
 
+## Others crouch, and are up in half the time.
+func _check_huddled() -> void:
+	reset_player()
+	var z := add(Variants.LURKER, 9.0, false, -1, 0.0, true)
+	z.player = p.player
+	await ticks(30)
+	var pose: Vector3 = z.humanoid.head_position()
+	await ticks(90)
+	var tall := height_of(z, "Head")
+	ok("a crouching sleeper keeps low and quite still", z.asleep and tall > 0.5 and tall < 1.1 and z.humanoid.head_position().distance_to(pose) < 0.004, "head %.2f" % tall)
+	var hips := bone_of(z, "pelvis")
+	var side: Vector3 = z.global_basis.x
+	ok("it can be shot where it crouches", zone_at(z, z.humanoid.head_position()) == Zombie.Zone.HEAD and not z.humanoid.intersect_skin(hips + side * 3.0, hips - side * 3.0).is_empty())
+	p.player.global_position = p.zone.to_global(Vector3(-62 + 5.0, 0.1, 0))
+	var waited := 0
+	while p.player.health >= 100.0 and waited < 240:
+		waited += 1
+		await get_tree().physics_frame
+	ok("someone who walks up to it is jumped, with time to react", waited > 40 and waited < 130, "%.2f s" % (waited / 60.0))
+	reset_player()
+	z = add(Variants.LURKER, 14.0, false, -1, 0.0, true)
+	await ticks(5)
+	z.take_hit(9.0, Zombie.Zone.HEAD)
+	p._zombies.erase(z.arena_id)
+	await ticks(90)
+	ok("one killed as it crouches ends up flat", z.dead and height_of(z, "pelvis") < 0.4 and height_of(z, "spine_03") < 0.5, "%.2f" % height_of(z, "spine_03"))
+
+
+## A weapon light held on a sleeper wakes it. One pointed elsewhere, or no light, does not.
+func _check_lamp() -> void:
+	reset_player()
+	var z := add(Variants.LURKER, 10.0)
+	z.player = p.player
+	await ticks(60)
+	ok("being looked at does not wake a sleeper", z.asleep)
+	var lamp := SpotLight3D.new()
+	lamp.name = "Flashlight"
+	p.player.add_child(lamp)
+	look_at_street(false)
+	await ticks(60)
+	ok("a light pointed elsewhere does not either", z.asleep)
+	look_at_street(true)
+	await ticks(60)
+	ok("a light held on it does", not z.asleep and z._chasing)
+	lamp.free()
+
+
 ## Stops, breathes in and screams. Everyone within earshot comes. A hit in time prevents it.
 func _check_howler() -> void:
+	reset_player()
+	var worn := {}
+	for i in 4:
+		var one := add(Variants.HOWLER, 20.0, true)
+		await ticks(4)
+		worn["%d %d" % [one.humanoid.gear.outfit, one.humanoid.look]] = true
+		var bare := zone_at(one, one.humanoid.chest_position()) == Zombie.Zone.BODY and zone_at(one, one.humanoid.head_position()) == Zombie.Zone.HEAD
+		ok("a howler's %s clothes stop nothing" % Gear.TITLES[one.humanoid.gear.outfit], bare and one.humanoid.gear.has(Gear.Part.VEST))
+	ok("howlers come as road crew and rangers, two people each", worn.size() == 4, worn.keys())
 	reset_player()
 	var z := add(Variants.HOWLER, 20.0)
 	var near := add(Variants.PLAIN, 45.0)
@@ -565,6 +662,30 @@ func _check_flanker() -> void:
 		widest[variant] = most
 		ok(Variants.NAMES[variant] + " reaches the player", arrived)
 	ok("a flanker comes in from the side", widest[Variants.FLANKER] > deg_to_rad(42.0) and widest[Variants.PLAIN] < deg_to_rad(20.0), "%d degrees, a plain one %d" % [rad_to_deg(widest[Variants.FLANKER]), rad_to_deg(widest[Variants.PLAIN])])
+	# Behind someone's back there is nothing to go round.
+	reset_player()
+	look_at_street(false)
+	await ticks(2)
+	var sly := add(Variants.FLANKER, 14.0)
+	sly.player = p.player
+	var strayed := 0.0
+	for i in 90:
+		await get_tree().physics_frame
+		strayed = maxf(strayed, absf(sly.global_position.z - p.player.global_position.z))
+	ok("a flanker nobody sees comes straight", strayed < 1.5 and sly._flank_side == 0.0, "%.1f m aside" % strayed)
+	# On its way in at last, and looked straight in the eye: it goes round again, but not forever.
+	reset_player()
+	await ticks(2)
+	sly = add(Variants.FLANKER, 13.0)
+	sly.player = p.player
+	sly._flank_side = 1.0
+	sly._flank_done = true
+	await ticks(3)
+	var again: bool = not sly._flank_done and sly._flank_rounds == 1
+	sly._flank_done = true
+	sly._flank_rounds = Zombie.FLANK_ROUNDS
+	await ticks(3)
+	ok("a flanker that is stared at breaks off, a few times", again and sly._flank_done)
 
 
 ## Sprints in short bursts, and is left gasping when its leap misses.
@@ -576,16 +697,25 @@ func _check_fresh() -> void:
 	var slow := 0
 	var bursts := 0
 	var was := false
+	var rests := 0
+	var reeled := 0.0
+	var before := 0.0
 	for i in 600:
 		await get_tree().physics_frame
 		var bursting: bool = z._burst_left > 0.0
 		bursts += int(bursting and not was)
 		was = bursting
+		if z._winded_left > 0.0:
+			rests += int(before <= 0.0)
+			if z._winded_left < 0.25:
+				reeled = maxf(reeled, z.velocity.length())
+		before = z._winded_left
 		fast += int(z.velocity.length() > 6.3)
 		slow += int(z.velocity.length() > 2.5 and z.velocity.length() < 4.6)
 		if p.player.health < 100.0:
 			break
 	ok("a freshly turned one comes in short sprints", bursts >= 1 and fast > 30 and slow > 20, "%d bursts, %.1f s fast, %.1f s slower" % [bursts, fast / 60.0, slow / 60.0])
+	ok("every sprint ends in a short stagger", rests >= 1 and rests >= bursts - 1 and reeled < 1.2, "%d rests, %.1f m/s" % [rests, reeled])
 	ok("a leap that lands does not wind it", p.player.health < 100.0 and z._winded_left <= 0.0)
 	reset_player()
 	z = add(Variants.FRESH, 3.2)
@@ -618,6 +748,7 @@ func _check_variant_sync() -> void:
 		reset_player()
 		var host := add(variant, 14.0)
 		host.player = null
+		host._howl_wait = 99.0  # Only when it is told to.
 		await ticks(3)
 		var same := true
 		var steps := []

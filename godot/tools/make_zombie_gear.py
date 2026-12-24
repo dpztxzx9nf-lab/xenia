@@ -7,7 +7,7 @@ it bends with the body and never needs a rig of its own. Everything here, shapes
 paint, is made from scratch for this game.
 
   godot --headless --path godot -s res://tools/export_zombie_bodies.gd -- /tmp/bodies
-  python3 godot/tools/make_zombie_gear.py /tmp/bodies /tmp/gear
+  python3 godot/tools/make_zombie_gear.py /tmp/bodies /tmp/gear [police fire ...]
   godot --headless --path godot -s res://tools/bake_zombies.gd -- gear /tmp/gear
 
 Needs numpy, scipy and pillow. Units are meters: +X is the wearer's left, +Y up, +Z ahead.
@@ -628,6 +628,8 @@ def police(body):
     line = [here + across * (-0.004 - 0.02 * t) + up * (0.044 + 0.085 * t) + out * (0.020 + 0.006 * np.sin(t * 40)) for t in np.linspace(0, 1, 26)]
     pieces.append(tube(line, 0.0026, "plastic", body.weigh(here[None], keep, 24), 5))
     pieces += belt(body, torso, arm - 0.435, True)
+    for tag in ("_l", "_r"):
+        pieces.append(shoulder_cap(body, tag))
     return {"vest": pieces}
 
 
@@ -744,7 +746,122 @@ def fire(body):
     for tag, seed in (("_l", 3), ("_r", 8)):
         pieces.append(sleeve(body, tag, side - 0.045, wrist - 0.030, [0.020, 0.018, 0.016, 0.018, 0.015], mid, seed=seed, folds=0.008))
     pieces.append(collar(body, torso))
+    pieces += air_bottle(body, torso, points)
     return {"vest": pieces, "helmet": fire_helmet(body)}
+
+
+def air_bottle(body, torso, points):
+    """The breathing set: a steel bottle on a back plate, and its two shoulder straps."""
+    arm = torso.arm
+    here, _, _, out = torso.spot(points, np.pi, arm - 0.20)
+    skin = body.weigh(here[None], torso.cloth, 24)
+    pieces = [attach(rounded((0.088, 0.190, 0.008), 0.020, "plastic"), torso.spot(points, np.pi, arm - 0.20), body, torso.cloth)]
+    middle = np.array([0.0, here[1], here[2]]) + np.array([0, 0, -0.076])
+    # Domed at the bottom, with a neck and a valve at the top.
+    profile = [(0.004, -0.205), (0.036, -0.198), (0.054, -0.178), (0.059, -0.150), (0.059, 0.130), (0.054, 0.160), (0.034, 0.182), (0.018, 0.190), (0.018, 0.212), (0.003, 0.214)]
+    pieces.append(turned(lathe(profile, 20, "plastic"), middle, np.array([0.0, 1.0, 0.04]), skin))
+    for y in (-0.10, 0.09):
+        ring = [middle + np.array([np.sin(a) * 0.061, y, np.cos(a) * 0.061]) for a in np.linspace(0, 2 * np.pi, 21)]
+        pieces.append(tube(ring, 0.010, "metal", skin, 6, 0.35))
+    for sign in (-1.0, 1.0):
+        # Up the back, over the shoulder and down the chest.
+        line = [torso.spot(points, sign * np.pi * 0.84, y) for y in np.linspace(arm - 0.24, arm + 0.075, 7)]
+        line += [torso.spot(points, sign * th, torso.height[-1] - 0.004) for th in np.linspace(np.pi * 0.68, np.pi * 0.34, 5)]
+        line += [torso.spot(points, sign * 0.62, y) for y in np.linspace(arm + 0.060, arm - 0.27, 8)]
+        path = np.array([place[0] + place[3] * 0.016 for place in line])
+        fine = np.linspace(0, len(path) - 1, 40)
+        path = ndimage.gaussian_filter1d(np.stack([np.interp(fine, np.arange(len(path)), path[:, k]) for k in range(3)], 1), 1.2, axis=0, mode="nearest")
+        ways = np.array([place[3] for place in line])
+        ways = np.stack([np.interp(fine, np.arange(len(ways)), ways[:, k]) for k in range(3)], 1)
+        pieces.append(ribbon(body, torso.cloth, path, ways, 0.021, "strap"))
+    return pieces
+
+
+def ribbon(body, keep, path, out, half, name):
+    """A flat strap that lies on a layer and bends with the cloth beneath it."""
+    way = np.gradient(path, axis=0)
+    side = np.cross(way, out)
+    side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-9
+    p = np.stack([path - side * half, path + out * 0.004, path + side * half], 1).reshape(-1, 3)
+    v, u = np.meshgrid(np.linspace(0, 1, len(path)), [0.0, 0.5, 1.0], indexing="ij")
+    ways = np.repeat(out, 3, 0)
+    fp, fuv, ft, source = rim(p, spare(name, u.ravel(), v.ravel()), grid(len(path), 3), ways, 0.008)
+    skin = body.weigh(p, keep)
+    return Piece(fp, fuv, ft, (skin[0][source], skin[1][source]), ways[source])
+
+
+# Work clothes. Nothing here stops a shot: a howler wears it so it can be told from afar.
+
+def hivis(body):
+    """A road crew's vest, hanging open."""
+    arm = body.at["upperarm_l"][1]
+    torso = Torso(body, arm - 0.52)
+    dice = np.random.default_rng(17)
+    folds = soften(dice.normal(size=torso.shape), 4.0, 2.4)
+    folds /= np.abs(folds).max()
+    drop = 1 - step(torso.H, arm - 0.46, arm - 0.20)
+    layer = 0.010 + 0.012 * drop + folds * (0.003 + 0.007 * drop)
+    layer[:, -1] = layer[:, 0]
+    turn = around(torso)
+    ragged = ndimage.gaussian_filter1d(dice.normal(size=torso.COLUMNS), 1.3, mode="wrap") * 0.022
+    ragged[-1] = ragged[0]
+    shape = vest_shape(torso, arm - 0.42 + ragged[None], arm + 0.020, arm + 0.072, (0.52, arm - 0.100))
+    # Unzipped, and wider apart towards the hem.
+    gap = 0.16 + 0.55 * np.clip(arm - torso.H, 0, 0.5)
+    pieces = [torso.panel(layer, np.minimum(shape, turn - gap), 0.007)]
+    points = torso.over(layer)
+    pieces.append(attach(rounded((0.030, 0.042, 0.006), 0.006, "cloth"), torso.spot(points, 0.72, arm - 0.120), body, torso.cloth, -0.05))
+    pieces.append(attach(rounded((0.017, 0.040, 0.012), 0.005, "plastic"), torso.spot(points, 0.70, arm - 0.100), body, torso.cloth, -0.09))
+    return {"vest": pieces}
+
+
+def ranger(body):
+    """A park ranger's field vest and flat hat."""
+    arm = body.at["upperarm_l"][1]
+    torso = Torso(body, arm - 0.52)
+    dice = np.random.default_rng(23)
+    folds = soften(dice.normal(size=torso.shape), 3.0, 3.0)
+    folds /= np.abs(folds).max()
+    layer = 0.012 + folds * 0.005
+    layer[:, -1] = layer[:, 0]
+    shape = vest_shape(torso, arm - 0.40, arm + 0.012, arm + 0.070, (0.54, arm - 0.095))
+    pieces = [torso.panel(layer, np.minimum(shape, around(torso) - 0.07), 0.010)]
+    points = torso.over(layer)
+    for th in (-0.62, 0.62):
+        pieces.append(attach(rounded((0.042, 0.044, 0.010), 0.008, "cloth"), torso.spot(points, th, arm - 0.13), body, torso.cloth, -0.08 * th))
+        pieces.append(attach(rounded((0.052, 0.056, 0.015), 0.010, "cloth"), torso.spot(points, th * 1.05, arm - 0.30), body, torso.cloth, -0.04 * th))
+    pieces.append(attach(lathe([(0.024, 0.0), (0.024, 0.003), (0.017, 0.006), (0.002, 0.008)], 7, "metal"), torso.spot(points, 0.52, arm - 0.050), body, torso.cloth))
+    pieces += belt(body, torso, arm - 0.435, False)
+    return {"vest": pieces, "helmet": ranger_hat(body)}
+
+
+def ranger_hat(body):
+    center, top = head_box(body)
+    center[1] = top - 0.070
+    skin = one_bone(body, "Head")
+    size = np.array([0.104, 0.142, 0.126])
+    q, uv, tris, out = dome(center, size, lambda t, e: e + 0.02, low=-4.0, name="plastic", power=0.80)
+    # Four dents pinch the crown to a point.
+    way = q - center
+    rise = np.clip(way[:, 1] / size[1], 0, 1)
+    pinch = 1.0 - 0.20 * step(rise, 0.35, 0.95) * np.abs(np.sin(2 * np.arctan2(way[:, 0], way[:, 2]))) ** 1.5
+    q = center + way * np.stack([pinch, np.ones_like(pinch), pinch], 1)
+    pieces = [Piece(q, spare("plastic", uv[:, 0], uv[:, 1]), tris, repeat(skin, len(q)), out)]
+    turn = np.linspace(-np.pi, np.pi, 49)
+    rows = []
+    for t in np.linspace(0, 1, 6):
+        wide = 0.078 * t
+        # Flat, a little warped, with one side trodden down.
+        y = 0.004 + 0.006 * np.sin(turn * 2 + 0.6) * t - 0.024 * t ** 2 * step(np.cos(turn - 2.1), 0.3, 1.0)
+        rows.append(np.stack([np.sin(turn) * (size[0] * 0.97 + wide), y, np.cos(turn) * (size[2] * 0.97 + wide)], -1))
+    p = np.array(rows) + center
+    v, u = np.meshgrid(np.linspace(0.70, 0.98, 6), turn / (2 * np.pi) + 0.5, indexing="ij")
+    up = np.tile([0.0, 1.0, 0.0], (p.shape[0] * p.shape[1], 1))
+    fp, fuv, ft, source = rim(p.reshape(-1, 3), spare("plastic", u.ravel(), v.ravel()), grid(6, 49), up, 0.005)
+    pieces.append(Piece(fp, fuv, ft, repeat(skin, len(fp)), up[source]))
+    band = [center + np.array([np.sin(a) * size[0] * 1.015, 0.018, np.cos(a) * size[2] * 1.015]) for a in turn]
+    pieces.append(tube(band, 0.011, "strap", skin, 8, 0.45))
+    return pieces
 
 
 def skirt(body, piece):
@@ -1059,6 +1176,49 @@ def paint_fire(torso, folder):
     p.finish(0.0, 0.10).save(folder, "fire")
 
 
+def paint_hivis(torso, folder):
+    # Road orange after weeks outdoors, with reflective tape that no longer shines.
+    p = Paint("83401f", 0.92, 131)
+    turn, height, on = place(torso, p)
+    arm = torso.arm
+    m = on.astype(float)
+    weave(p, m, 4.0, 0.4)
+
+    def tape(where, at, middle):
+        p.lay(where * line(at, middle, 0.0290, 0.0012), "6f6c3a", 1.0, 0.85)
+        p.lay(where * line(at, middle, 0.0190, 0.0010), "7f807a", 0.6, 0.50)
+    # Two braces over the shoulders, and two rings below them.
+    side = np.abs(np.abs((np.abs(turn) - np.pi / 2)) - 0.86) * 0.16
+    tape(m * (height > arm - 0.20), side, 0.0)
+    for y in (arm - 0.215, arm - 0.335):
+        tape(m, height, y)
+    p.lay(m * line(height, torso.height[-1], 0.004), "5c3420", 1.0)
+    fade = np.clip(grain((SIZE, SIZE), 135) + 0.1, 0, 1)
+    p.lay(m * fade, "8a6546", 0, None, 0.45)
+    patches(p, "7a3c20", "1d1f21", "6b6a5c", "77766f")
+    rips(p, m, 137)
+    p.finish(0.02, 0.50).save(folder, "hivis")
+
+
+def paint_ranger(torso, folder):
+    p = Paint("49452f", 0.93, 151)
+    turn, height, on = place(torso, p)
+    arm = torso.arm
+    m = on.astype(float)
+    weave(p, m, 4.0, 0.6)
+    # Double-stitched yoke, side seams and a zip that is long gone.
+    for y in (arm - 0.010, arm - 0.016):
+        p.lay(m * line(height, y, 0.0012, 0.001) * (np.sin(turn * 160) > -0.2), "7d7a58", 0.6)
+    p.high -= m * line(height, arm - 0.004, 0.003, 0.003) * 3.0
+    p.shade(m * line(height, arm - 0.004, 0.004, 0.006), 0.4)
+    p.shade(m * line(np.abs(turn), np.pi / 2, 0.012, 0.03), 0.4)
+    p.lay(m * line(np.abs(turn), 0.10, 0.035, 0.01), "33331f", 0.8)
+    p.words("RANGER", (((np.pi - SEAM) / (2 * np.pi)) % 1.0, v_of(torso, arm - 0.070)), 0.215 / 0.16 / (2 * np.pi), "b3ab84", 1.0)
+    patches(p, "44402b", "7a6545", "3a2718", "8a7440")
+    rips(p, m, 157)
+    p.finish(0.02, 0.26).save(folder, "ranger")
+
+
 def paint_visor(folder):
     """Clear plate: scuffs, dried spatter and one spread of cracks, with how opaque each is."""
     n = 512
@@ -1099,22 +1259,32 @@ def save(folder, title, body, pieces):
 
 
 # Which body wears what. The game keeps the same list in zombie_gear.gd.
-WEARERS = {"police": (police, ["office", "shambler"]), "riot": (riot, ["runner"]), "fire": (fire, ["shambler"])}
+WEARERS = {"police": (police, ["office", "shambler"]), "riot": (riot, ["runner"]), "fire": (fire, ["shambler"]),
+           "hivis": (hivis, ["shambler", "jogger"]), "ranger": (ranger, ["office", "woman"])}
 
 
 def main():
     source, folder = Path(sys.argv[1]), Path(sys.argv[2])
     folder.mkdir(parents=True, exist_ok=True)
+    wanted = sys.argv[3:] or [*WEARERS, "visor"]
     for kind, (tailor, people) in WEARERS.items():
+        if kind not in wanted:
+            continue
         for who in people:
             body = Body(source / f"{who}.json")
             for part, pieces in tailor(body).items():
                 save(folder, f"{kind}_{who}_{part}", body, pieces)
     office, runner, shambler = (Body(source / f"{n}.json") for n in ("office", "runner", "shambler"))
-    paint_police(Torso(office, office.at["upperarm_l"][1] - 0.52), folder)
-    paint_riot(Torso(runner, runner.at["upperarm_l"][1] - 0.52), folder)
-    paint_fire(Torso(shambler, shambler.at["upperarm_l"][1] - 0.66, rise=70.0, rows=(36, 22)), folder)
-    paint_visor(folder)
+    paints = {
+        "police": lambda: paint_police(Torso(office, office.at["upperarm_l"][1] - 0.52), folder),
+        "riot": lambda: paint_riot(Torso(runner, runner.at["upperarm_l"][1] - 0.52), folder),
+        "fire": lambda: paint_fire(Torso(shambler, shambler.at["upperarm_l"][1] - 0.66, rise=70.0, rows=(36, 22)), folder),
+        "hivis": lambda: paint_hivis(Torso(shambler, shambler.at["upperarm_l"][1] - 0.52), folder),
+        "ranger": lambda: paint_ranger(Torso(office, office.at["upperarm_l"][1] - 0.52), folder),
+        "visor": lambda: paint_visor(folder),
+    }
+    for kind in wanted:
+        paints[kind]()
 
 
 if __name__ == "__main__":

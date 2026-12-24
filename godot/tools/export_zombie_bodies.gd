@@ -3,7 +3,7 @@ extends SceneTree
 ## godot --headless --path godot -s res://tools/export_zombie_bodies.gd -- <folder>
 
 const SOURCE := "res://mockup_assets/zombies/v1/"
-const BODIES := ["shambler", "runner", "office"]
+const BODIES := ["shambler", "runner", "office", "woman", "jogger"]
 
 
 func _initialize() -> void:

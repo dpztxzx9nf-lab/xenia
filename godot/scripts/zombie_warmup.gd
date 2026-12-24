@@ -28,8 +28,9 @@ func _ready() -> void:
 		if look == 0:
 			body.lose_head()
 	# The same bodies again in their gear.
-	for outfit: int in GEAR.LOOKS:
-		var people: Array = GEAR.LOOKS[outfit]
+	var wearers: Dictionary = GEAR.LOOKS.merged(GEAR.CLOTHES)
+	for outfit: int in wearers:
+		var people: Array = wearers[outfit]
 		for i in people.size():
 			var body := Node3D.new()
 			body.set_script(HUMAN)

@@ -43,12 +43,28 @@ const FRESH_LEAP := 3.6
 const FRESH_LEAP_SPEED := 8.4
 const BURST_SPEED := 7.2
 const BURST_TIME := 1.3
+const BURST_REST := 0.7  # Every sprint costs it this long, reeling on at a stumble.
+const REEL_SPEED := 0.8
 const WINDED_TIME := 1.35
 const HOWL_AGAIN := 14.0
 # How a flanker comes round: how wide it swings, and when it has come far enough to close in.
 const FLANK_STEP := 0.61
 const FLANK_ENOUGH := 1.13
+const FLANK_MOST := 2.5  # Its prey keeps turning with it, so it settles for this.
 const FLANK_CLOSE := 5.0
+const FLANK_BLIND := 1.75  # Further than this from where the prey looks, it goes unseen.
+const FLANK_STARED := 0.45  # Looked at this directly on its way in, it breaks off again.
+const FLANK_AGAIN := 9.0  # Only from further out than this, and so many times.
+const FLANK_ROUNDS := 2
+# A sleeper that someone walked up to does not stagger after them. It springs.
+const AMBUSH_RANGE := 7.5
+const AMBUSH_SPEED := 5.4
+const AMBUSH_TIME := 1.6
+const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
+const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
+const SIDESTEP_MOST := 3.0
+const LAMP_EVERY := 0.2  # Seconds between two looks for a light, and how long one must rest on it.
+const LAMP_WAKES := 0.4
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
@@ -69,6 +85,8 @@ const LOOKS := {
 	Kind.RUNNER: [Humanoid.Look.OFFICE, Humanoid.Look.JOGGER, Humanoid.Look.RUNNER, Humanoid.Look.WOMAN],
 	Kind.BRUTE: [Humanoid.Look.BRUTE], Kind.BOSS: [Humanoid.Look.BOSS],
 }
+
+const LEAN := [Humanoid.Look.JOGGER, Humanoid.Look.RUNNER]
 
 var player: Node3D
 var kind := Kind.WALKER
@@ -119,6 +137,15 @@ var _flank_from := Vector3.ZERO  # Where it stood, as seen by its prey, when it 
 var _flank_flips := 0
 var _flank_slow := 0.0
 var _flank_done := false
+var _flank_rounds := 0
+var _reeling := false  # Winded by a sprint, not by a missed leap.
+var _ambush_left := 0.0
+var _stuck := 0.0
+var _sidestep_left := 0.0
+var _sidestep := 1.0
+var _sidesteps := 0.0  # How many of late.
+var _lamp_wait := 0.0
+var _lit := 0.0
 var _stunned := 0.0
 var died_hard := false
 var _enter_from := Vector3.ZERO
@@ -147,10 +174,16 @@ var _was_winded := false
 
 
 ## Which body a zombie wears. It follows from the shared number, and for the armored also
-## from the gear, which was tailored to certain people.
+## from the gear, which was tailored to certain people. So were the howlers' work clothes,
+## and flankers are always the lean ones.
 static func look_for(which: int, number: int, sort: int = Variants.PLAIN) -> int:
-	if sort == Variants.ARMORED:
-		return Humanoid.Look[Gear.wearer(number).to_upper()]
+	match sort:
+		Variants.ARMORED:
+			return Humanoid.Look[Gear.wearer(number).to_upper()]
+		Variants.HOWLER:
+			return Humanoid.Look[Gear.clothed(number).to_upper()]
+		Variants.FLANKER:
+			return LEAN[posmod(number, LEAN.size())]
 	var crowd: Array = LOOKS[which]
 	return crowd[posmod(number, crowd.size())]
 
@@ -174,7 +207,7 @@ func _ready() -> void:
 	add_child(humanoid)
 	# The arena number is shared online, so everyone sees the same person in the same clothes.
 	var number := arena_id if arena_id >= 0 else int(get_instance_id() % 9973)
-	humanoid.setup(look_for(kind, number, variant), number, arena_id >= 0, kind)
+	humanoid.setup(look_for(kind, number, variant), number, arena_id >= 0, Kind.RUNNER if variant == Variants.FLANKER else kind)
 	humanoid.slammed.connect(_on_slam)
 	humanoid.stomped.connect(_on_stomp)
 
@@ -208,8 +241,11 @@ func _dress(number: int) -> void:
 					_armor[part] = Gear.HOLDS[outfit][part]
 		Variants.CRAWLER:
 			humanoid.wound_legs(1.0)
+		Variants.LURKER:
+			humanoid.huddled = Variants.huddles(number)
 		Variants.HOWLER:
 			humanoid.gaping = 0.15
+			humanoid.wear(Gear.clothes_for(number))
 		Variants.FLANKER:
 			humanoid.sneaking = true
 		Variants.FRESH:
@@ -288,7 +324,9 @@ func _set_height(height: float) -> void:
 func _fall_asleep() -> void:
 	asleep = true
 	humanoid.lying = true
-	_set_height(0.66)
+	_set_height(1.05 if humanoid.huddled else 0.66)
+	if humanoid.huddled:
+		return
 	var up := _movement_up()
 	var down := PhysicsRayQueryParameters3D.create(global_position + up * 0.6, global_position - up * 1.5, 1)
 	var ground := get_world_3d().direct_space_state.intersect_ray(down)
@@ -304,12 +342,14 @@ func wake(by: Node3D = null) -> void:
 		return
 	asleep = false
 	humanoid.lying = false
-	_rising = Humanoid.RISE_TIME
+	_rising = humanoid.rise_time()
 	_set_height(1.8 * BUILD[kind].y)
 	_aggro_wait = 1.6
 	WorldSfx.zombie_cue("lurker_snarl", humanoid.head_position())
 	if by:
 		_call_to(by, 10.0)
+		if _in_open_world() and global_position.distance_to(by.global_position) < AMBUSH_RANGE:
+			_ambush_left = _rising + AMBUSH_TIME
 
 
 ## A shot rang out close enough to hear.
@@ -345,7 +385,7 @@ func is_called() -> bool:
 
 # Down on the ground, for whatever reason.
 func _low() -> bool:
-	return crawling or asleep
+	return crawling or asleep and not humanoid.huddled
 
 
 # Zombie rounds send everyone straight at the players and keep their own rules.
@@ -355,7 +395,7 @@ func _in_open_world() -> bool:
 
 ## Middle of the body, used for aiming.
 func aim_center() -> Vector3:
-	return global_position + _movement_up() * (0.28 if _low() else 1.0 * BUILD[kind].y)
+	return global_position + _movement_up() * (0.28 if _low() else (0.5 if asleep else 1.0 * BUILD[kind].y))
 
 
 ## Which part a shot along this line touches, or -1 for a miss.
@@ -374,7 +414,8 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 		low = global_position + global_basis.z * 1.0 + up * 0.2
 	else:
 		low += up * 0.12
-		high = global_position + up * 1.45 * BUILD[kind].y
+		if not asleep:
+			high = global_position + up * 1.45 * BUILD[kind].y
 	# Closest approach between the shot and the line through the body.
 	var span := high - low
 	var gap := from - low
@@ -481,6 +522,8 @@ func show_hit(zone: int) -> void:
 			FX.armor_spark(get_parent(), spot, up * 0.5 - away)
 			WorldSfx.play_impact("helmet", spot)
 		else:
+			# The plates inside ring like the helmet does, under a tuft of torn cover.
+			FX.armor_spark(get_parent(), spot, up * 0.4 - away)
 			FX.armor_puff(get_parent(), spot, up * 0.3 - away, Gear.SHREDS.get(humanoid.gear.outfit if humanoid.gear else 0, Color("1D2128")))
 			WorldSfx.play_impact("kevlar", spot)
 		humanoid.react_hit(part == Gear.Part.HELMET, away, 0.6)
@@ -633,7 +676,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		_tick_howl(delta)
-		humanoid.animate(delta, target_speed, kind == Kind.RUNNER or target_speed > 4.2, true)
+		humanoid.animate(delta, target_speed, _runs() or target_speed > 4.2, true)
 		_tick_voice(delta, target_speed)
 		return
 	if asleep:
@@ -644,6 +687,7 @@ func _physics_process(delta: float) -> void:
 	_stunned = maxf(_stunned - delta, 0.0)
 	_called_left = maxf(_called_left - delta, 0.0)
 	_rising = maxf(_rising - delta, 0.0)
+	_ambush_left = maxf(_ambush_left - delta, 0.0)
 	_tick_howl(delta)
 	_tick_burst(delta)
 	var up := _movement_up()
@@ -667,6 +711,8 @@ func _physics_process(delta: float) -> void:
 	if _chasing and player:
 		wish = (_next_waypoint(delta) - global_position).slide(up)
 		speed = arena_speed if arena_speed > 0.0 else chase_speed
+		if _ambush_left > 0.0:
+			speed = maxf(speed, AMBUSH_SPEED)
 		if crawling:
 			speed = minf(speed, CRAWL_SPEED + (0.6 if kind == Kind.RUNNER else 0.0))
 		if _swing_in >= 0.0:
@@ -678,12 +724,13 @@ func _physics_process(delta: float) -> void:
 			# Faster than it can steer.
 			speed = BURST_SPEED
 			wish = wish.rotated(up, 0.42 * sin(_burst_left * 7.0 + float(arena_id)))
+		wish = _step_round(wish, delta)
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
 	else:
 		wish = _wander_dir.slide(up)
 	if _winded_left > 0.0:
-		speed = 0.0
+		speed = REEL_SPEED if _reeling else 0.0
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
@@ -703,12 +750,16 @@ func _physics_process(delta: float) -> void:
 	else:
 		Boot.align_to_up(self, up)
 	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
-	humanoid.animate(delta, pace, kind == Kind.RUNNER or pace > 4.2, is_on_floor())
+	humanoid.animate(delta, pace, _runs() or pace > 4.2, is_on_floor())
 	_tick_voice(delta, pace)
 	_try_hit_player(delta)
 
 
-# Someone lies here. Only what comes near can change that.
+func _runs() -> bool:
+	return kind == Kind.RUNNER or variant == Variants.FLANKER
+
+
+# Someone lies here, or crouches in a corner. Only what comes near can change that.
 func _tick_sleep(delta: float) -> void:
 	if not is_on_floor():
 		velocity -= up_direction * GRAVITY * delta
@@ -724,6 +775,14 @@ func _tick_sleep(delta: float) -> void:
 	elif Variants.pace_of(player) > 6.0:
 		reach = Variants.WAKE_RUN
 	if global_position.distance_to(player.global_position) < reach:
+		wake(player)
+		return
+	_lamp_wait -= delta
+	if _lamp_wait > 0.0:
+		return
+	_lamp_wait = LAMP_EVERY
+	_lit = _lit + LAMP_EVERY if Variants.lit_by(player, aim_center(), get_world_3d()) else 0.0
+	if _lit >= LAMP_WAKES - 0.01:
 		wake(player)
 
 
@@ -763,6 +822,7 @@ func _tick_burst(delta: float) -> void:
 	if variant != Variants.FRESH:
 		return
 	_winded_left = maxf(_winded_left - delta, 0.0)
+	var sprinting := _burst_left > 0.0
 	_burst_left = maxf(_burst_left - delta, 0.0)
 	_burst_wait = maxf(_burst_wait - delta, 0.0)
 	if crawling or _stunned > 0.0 or _swing_in >= 0.0 or not _chasing:
@@ -772,6 +832,11 @@ func _tick_burst(delta: float) -> void:
 		if gap > 4.0 and gap < 24.0:
 			_burst_left = BURST_TIME
 			_burst_wait = BURST_TIME + randf_range(1.4, 2.8)
+	if sprinting and _burst_left <= 0.0 and not crawling and _stunned <= 0.0 and _swing_in < 0.0 and _chasing:
+		# It ran itself out, and for a moment can do nothing but stay on its feet.
+		_winded_left = BURST_REST
+		_reeling = true
+		_hit_cd = maxf(_hit_cd, BURST_REST)
 	humanoid.frantic = _burst_left > 0.0
 	humanoid.winded = _winded_left > 0.0
 
@@ -786,16 +851,24 @@ func _flank_goal() -> Vector3:
 	if gap < 0.01:
 		return prey
 	out /= gap
+	var view := Variants.facing(player, get_parent()).slide(up)
+	var seen_at := view.angle_to(out) if view.length() > 0.1 else -1.0  # -1 when nobody can say.
 	if _flank_side == 0.0:
+		if seen_at > FLANK_BLIND:
+			# Already behind its back.
+			return prey
 		_flank_from = out
 		_flank_side = _better_side(out, gap, up)
 	if _flank_done:
-		if gap > 15.0:
+		var stared := seen_at >= 0.0 and seen_at < FLANK_STARED and gap > FLANK_AGAIN and _flank_rounds < FLANK_ROUNDS
+		if gap > 15.0 or stared:
+			_flank_rounds = 0 if gap > 15.0 else _flank_rounds + 1
 			_flank_side = 0.0
 			_flank_done = false
 			_flank_flips = 0
 		return prey
-	if gap < FLANK_CLOSE or absf(_flank_from.signed_angle_to(out, up)) > FLANK_ENOUGH:
+	var swept := absf(_flank_from.signed_angle_to(out, up))
+	if gap < FLANK_CLOSE or swept > FLANK_MOST or swept > FLANK_ENOUGH and (seen_at < 0.0 or seen_at > FLANK_BLIND):
 		_flank_done = true
 		return prey
 	return prey + out.rotated(up, _flank_side * FLANK_STEP) * maxf(gap * 0.88, 3.5)
@@ -826,6 +899,22 @@ func _watch_flank(delta: float) -> void:
 		_flank_flips += 1
 		_flank_done = _flank_flips > 1
 		_path_t = 0.0
+
+
+# One that has walked into something and stands there goes round it, one way and then the other.
+func _step_round(wish: Vector3, delta: float) -> Vector3:
+	_sidestep_left = maxf(_sidestep_left - delta, 0.0)
+	_sidesteps = maxf(_sidesteps - delta * 0.2, 0.0)
+	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or _can_reach(HIT_REACH):
+		_stuck = 0.0
+		return wish
+	_stuck = _stuck + delta if get_real_velocity().length() < 0.35 else 0.0
+	if _stuck > STUCK_AFTER:
+		_stuck = 0.0
+		_sidestep = -_sidestep
+		_sidesteps = ceilf(_sidesteps) + 1.0
+		_sidestep_left = minf(SIDESTEP * _sidesteps, SIDESTEP_MOST)
+	return wish.rotated(_movement_up(), 1.35 * _sidestep) if _sidestep_left > 0.0 else wish
 
 
 func _next_waypoint(delta: float) -> Vector3:
@@ -880,7 +969,7 @@ func _grabs_ankles() -> bool:
 
 
 func _lunging() -> bool:
-	return (kind == Kind.RUNNER and not crawling or _grabs_ankles()) and _swing_in >= 0.0 and _swing_in < LUNGE_STARTS
+	return ((kind == Kind.RUNNER or _ambush_left > 0.0) and not crawling or _grabs_ankles()) and _swing_in >= 0.0 and _swing_in < LUNGE_STARTS
 
 
 func _leap_speed() -> float:
@@ -892,6 +981,8 @@ func _leap_speed() -> float:
 func _strike_range() -> float:
 	if crawling:
 		return ANKLE_RANGE if _in_open_world() else HIT_RANGE
+	if _ambush_left > 0.0:
+		return STRIKE_RANGE[Kind.RUNNER]
 	return FRESH_LEAP if variant == Variants.FRESH else STRIKE_RANGE[kind]
 
 
@@ -903,6 +994,7 @@ func _try_hit_player(delta: float) -> void:
 		_swing_in -= delta
 		if _swing_in >= 0.0:
 			return
+		_ambush_left = 0.0  # One spring, and then it is like any other.
 		if _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
 			if arena_attack.is_valid():
 				arena_attack.call(player, DAMAGE[kind])
@@ -910,6 +1002,7 @@ func _try_hit_player(delta: float) -> void:
 				player.take_damage(DAMAGE[kind])
 		elif variant == Variants.FRESH and not crawling:
 			_winded_left = WINDED_TIME
+			_reeling = false
 			_hit_cd = maxf(_hit_cd, WINDED_TIME + 0.2)
 		return
 	if _hit_cd > 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or not _can_reach(_strike_range()):

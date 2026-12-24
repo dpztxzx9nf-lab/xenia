@@ -168,6 +168,7 @@ func _ready() -> void:
 			stand(_a, away)
 			stand(_b, away + Vector3(-3, 0, 1))
 	ok("a guest sees the sprint and the stumble", burst and spent, [burst, spent])
+	ok("the server knows which way people look", Variants.facing(_server._by_id[_a.id]["body"], _server).is_equal_approx(Vector3.FORWARD))
 	ok("a flanker is the same one everywhere", agree(flank) and _a.shown[flank.arena_id].humanoid.sneaking)
 	var worst := 0.0
 	for guest: Guest in [_a, _b]:

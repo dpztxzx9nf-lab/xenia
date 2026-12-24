@@ -17,6 +17,8 @@ instance uniform vec3 shirt_tint = vec3(1.0);
 instance uniform vec3 skin_tint = vec3(1.0);
 instance uniform vec3 hair_tint = vec3(1.0);
 instance uniform float grime : hint_range(0.0, 1.0) = 0.0;
+// How far blood has settled under the skin.
+instance uniform float bruise : hint_range(0.0, 1.0) = 0.0;
 // Blood soaked into the trousers.
 instance uniform float leg_wound : hint_range(0.0, 1.0) = 0.0;
 
@@ -52,6 +54,11 @@ void fragment() {
 	color *= mix(vec3(1.0), pants_tint, part(paint.a, 0.8));
 	color *= mix(vec3(1.0), shirt_tint, part(paint.a, 0.6));
 	color *= mix(vec3(1.0), skin_tint, part(paint.a, 0.4));
+	if (bruise > 0.0) {
+		float pooled = smoothstep(0.50, 0.78, blotch(UV * 11.0) * 0.65 + blotch(UV * 29.0) * 0.35);
+		float gray = dot(color, vec3(0.3, 0.6, 0.1));
+		color = mix(color, gray * vec3(0.88, 0.69, 0.76), pooled * bruise * part(paint.a, 0.4));
+	}
 	color *= mix(vec3(1.0), hair_tint, part(paint.a, 0.2));
 	// Some have been out in the dirt for longer.
 	color = mix(color, vec3(0.115, 0.090, 0.062) * (0.35 + 2.6 * dot(color, vec3(0.3, 0.6, 0.1))), grime * cloth);

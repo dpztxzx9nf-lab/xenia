@@ -5,8 +5,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: xenia-windows-publish
-  cancel-in-progress: false
+  group: publish-windows-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_LINUX_URL: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+  GODOT_TEMPLATES_URL: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
 jobs:
   launcher:
     runs-on: windows-latest
@@ -29,19 +33,52 @@ jobs:
         with:
           name: xenia-launcher
           path: ${{ runner.temp }}/xenia-launcher
+      - name: Cache Godot 4.8 Linux binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xenia-godot/linux
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64-${{ env.GODOT_LINUX_URL }}
+      - name: Cache Godot 4.8 export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xenia-godot/templates
+          key: godot-${{ env.GODOT_VERSION }}-export-templates-${{ env.GODOT_TEMPLATES_URL }}
       - name: Install Godot 4.8
         run: |
-          curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          unzip -q godot.zip
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/xenia-godot/linux" "$HOME/.cache/xenia-godot/templates"
+          linux_zip="$HOME/.cache/xenia-godot/linux/Godot_v4.8-stable_linux.x86_64.zip"
+          templates_tpz="$HOME/.cache/xenia-godot/templates/Godot_v4.8-stable_export_templates.tpz"
+          if [ ! -s "$linux_zip" ]; then
+            curl -fsSL -o "$linux_zip.partial" "$GODOT_LINUX_URL"
+            mv "$linux_zip.partial" "$linux_zip"
+          fi
+          unzip -q -o "$linux_zip" || { rm -f "$linux_zip"; exit 1; }
           chmod +x Godot_v4.8-stable_linux.x86_64
-          curl -sSL -o templates.tpz https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz
+          if [ ! -s "$templates_tpz" ]; then
+            curl -fsSL -o "$templates_tpz.partial" "$GODOT_TEMPLATES_URL"
+            mv "$templates_tpz.partial" "$templates_tpz"
+          fi
           mkdir -p "$HOME/.local/share/godot/export_templates"
-          unzip -q templates.tpz -d /tmp/godot-templates
+          rm -rf /tmp/godot-templates
+          unzip -q "$templates_tpz" -d /tmp/godot-templates || { rm -f "$templates_tpz"; exit 1; }
+          rm -rf "$HOME/.local/share/godot/export_templates/4.8.stable"
           mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/4.8.stable"
-      - name: Check that the game loads and starts
+      - name: Quick export and artifact sanity check
         env:
           GODOT: ${{ github.workspace }}/Godot_v4.8-stable_linux.x86_64
-        run: python3 scripts/check-game.py
+          XENIA_LAUNCHER: ${{ runner.temp }}/xenia-launcher/XeniaLauncher.exe
+        run: |
+          set -euo pipefail
+          test -x "$GODOT"
+          "$GODOT" --version
+          test -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          test -s "$XENIA_LAUNCHER"
+          smoke_home="$(mktemp -d)"
+          HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/data" XDG_CONFIG_HOME="$smoke_home/config" XDG_CACHE_HOME="$smoke_home/cache" \
+            "$GODOT" --headless --path godot --editor --import --quit
+          HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/data" XDG_CONFIG_HOME="$smoke_home/config" XDG_CACHE_HOME="$smoke_home/cache" \
+            "$GODOT" --headless --path godot --quit-after 2
       - name: Publish the Windows download
         env:
           XENIA_LAUNCHER: ${{ runner.temp }}/xenia-launcher/XeniaLauncher.exe

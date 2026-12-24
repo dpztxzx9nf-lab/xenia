@@ -19,6 +19,7 @@ const TILE := 96.0
 const COLUMNS := 81
 const ROWS := 129
 const STEPS := 16  # Cells along one side of a chunk.
+const PEAK_CELL := 24.0
 
 const HALF := 5.3  # As the highway it carries on from.
 const VERGE := 1.6
@@ -26,6 +27,10 @@ const DECK := 0.03
 const SOIL := -0.09  # The ground beside the road, below its surface.
 const SHELF := 14.0  # Level this far from the middle of the road.
 const SPACING := 3.0
+## The steepest ground things rest on, as the upward part of its normal. Anything on a cliff
+## looks like it hangs in the air.
+const ROOTED := 0.72  # About 44 degrees, for trees.
+const RESTING := 0.80  # About 37 degrees, for loose rocks and the trees on the peaks.
 
 ## Corners of the road from the border to the lodge: x, z and how wide the bend is.
 const CORNERS: Array[Vector3] = [
@@ -69,6 +74,7 @@ var grounds: Array[StaticBody3D] = []  # Whatever the footing in open_world.gd s
 var walker: PhysicsBody3D  # Walks on that footing, so passes through `grounds`.
 var kit: Node3D
 var drawn := true
+var peak_trees: Array[Transform3D] = []
 
 var _zone: Node3D
 var _heights := PackedFloat32Array()
@@ -107,7 +113,7 @@ func build(zone: Node3D, region: Dictionary, visuals := true) -> void:
 	for j in (ROWS - 1) / STEPS:
 		for i in (COLUMNS - 1) / STEPS:
 			var middle := Vector2(WEST + (i + 0.5) * TILE, SOUTH - (j + 0.5) * TILE)
-			_chunks[Vector2i(i, j)] = {"middle": middle, "near": null, "far": null}
+			_chunks[Vector2i(i, j)] = {"middle": middle, "near": null, "ground": null}
 	if drawn:
 		for key: Vector2i in _chunks:
 			_outline(key)
@@ -148,6 +154,15 @@ func soil_plane(x: float, z: float) -> Plane:
 	var c := _point(i, j + 1)
 	var under := Plane(a, c, b) if u - i + v - j < 1.0 else Plane(b, c, _point(i + 1, j + 1))
 	return under if under.normal.y > 0.0 else -under
+
+
+## The steepest ground within a few metres, as the upward part of its normal. One flat
+## triangle halfway up a cliff is no place to stand.
+func _footing_slope(spot: Vector2) -> float:
+	var least := soil_plane(spot.x, spot.y).normal.y
+	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		least = minf(least, soil_plane(spot.x + way.x * 4.0, spot.y + way.y * 4.0).normal.y)
+	return least
 
 
 func soil_at(spot: Vector2) -> float:
@@ -488,19 +503,19 @@ static func _trail_gap(spot: Vector2) -> float:
 	return best
 
 
-func _ground_mesh(key: Vector2i, step: int, drop: float) -> ArrayMesh:
+func _ground_mesh(key: Vector2i) -> ArrayMesh:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tints := PackedColorArray()
 	var places := PackedVector2Array()
 	var order := PackedInt32Array()
-	var side := STEPS / step + 1
+	var side := STEPS + 1
 	for b in side:
 		for a in side:
-			var i := key.x * STEPS + a * step
-			var j := key.y * STEPS + b * step
+			var i := key.x * STEPS + a
+			var j := key.y * STEPS + b
 			var normal := _normal(i, j)
-			points.append(_point(i, j) - Vector3(0, drop, 0))
+			points.append(_point(i, j))
 			normals.append(normal)
 			tints.append(_ground_tint(i, j, normal))
 			places.append(_spot(i, j) / 5.0)
@@ -508,22 +523,6 @@ func _ground_mesh(key: Vector2i, step: int, drop: float) -> ArrayMesh:
 		for a in side - 1:
 			var here := b * side + a
 			order.append_array([here, here + side, here + 1, here + 1, here + side, here + side + 1])
-	if step > 1:
-		# A hem hides the step down from a detailed neighbour.
-		for edge: Array in [[0, 1, false], [side * (side - 1), 1, true], [0, side, true], [side - 1, side, false]]:
-			for k in side:
-				var top: int = edge[0] + k * edge[1]
-				points.append(points[top] - Vector3(0, 9, 0))
-				normals.append(normals[top])
-				tints.append(tints[top])
-				places.append(places[top])
-				if k == 0:
-					continue
-				var low := points.size() - 1
-				var quad := [top - edge[1], top, low, top - edge[1], low, low - 1]
-				if edge[2]:
-					quad.reverse()
-				order.append_array(quad)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -639,17 +638,12 @@ func _let_go(key: Vector2i) -> void:
 	_jobs = _jobs.filter(func(job: Callable) -> bool: return job.get_bound_arguments()[0] != near)
 	near.queue_free()
 	row["near"] = null
-	if row["far"]:
-		row["far"].show()
 
 
 func _near_ground(near: Variant, key: Vector2i) -> void:
 	if not is_instance_valid(near) or near.is_queued_for_deletion():
 		return
-	var mesh := _ground_mesh(key, 1, 0.0)
-	if drawn:
-		_draw_ground(mesh, near)
-		_chunks[key]["far"].hide()
+	var mesh: ArrayMesh = _chunks[key]["ground"] if drawn else _ground_mesh(key)
 	var shape := CollisionShape3D.new()
 	shape.shape = mesh.create_trimesh_shape()
 	_ground_body("Ground", near).add_child(shape)
@@ -711,13 +705,13 @@ func _near_growth(near: Variant, key: Vector2i) -> void:
 	_scatter(near, "bush", bushes, 0.0, 140.0, false)
 
 
-## The far view of a chunk: coarse ground, and trees in a third of the triangles.
+## What stays of a chunk at any distance: its ground, and trees in a third of the triangles.
+## The ground is never simplified. It is only 512 triangles, and on these slopes a coarser
+## grid is many metres off the one the trees stand on.
 func _outline(key: Vector2i) -> void:
-	var far := Node3D.new()
-	far.name = "Far_%d_%d" % [key.x, key.y]
-	add_child(far)
-	_draw_ground(_ground_mesh(key, 4, 1.2), far)
-	_chunks[key]["far"] = far
+	var mesh := _ground_mesh(key)
+	_chunks[key]["ground"] = mesh
+	_draw_ground(mesh, self)
 	var plan := _planting(key)
 	var trees := Node3D.new()
 	trees.name = "FarTrees_%d_%d" % [key.x, key.y]
@@ -746,6 +740,11 @@ func _open_ground(spot: Vector2, off_road: float) -> bool:
 	return spot.distance_to(Vector2(LOOKOUT.x, LOOKOUT.z)) > 11.0
 
 
+## How far a trunk goes into the ground, so its downhill side is not left in the air.
+static func _root(normal: Vector3, size: float) -> Vector3:
+	return Vector3(0, 0.15 + 0.3 * size * sqrt(1.0 - normal.y * normal.y) / normal.y, 0)
+
+
 ## Where things grow in a chunk. Every game and server rolls the same dice for it.
 func _planting(key: Vector2i) -> Dictionary:
 	if _chunks[key].has("plan"):
@@ -764,17 +763,20 @@ func _planting(key: Vector2i) -> Dictionary:
 			var stone := dice.randf()
 			if not _open_ground(spot, 11.5) or _trail_gap(spot) < 3.0:
 				continue
-			var slope := soil_plane(spot.x, spot.y).normal.y
+			var normal := soil_plane(spot.x, spot.y).normal
+			var slope := normal.y
 			var ground := Vector3(spot.x, soil_at(spot), spot.y)
 			var gorge := _gorge(spot)
 			if stone < (0.03 + 0.16 * smoothstep(0.92, 0.72, slope) + 0.12 * float(gorge > 0.3)):
 				var big := lerpf(0.45, 1.9, pow(dice.randf(), 2.0))
-				plan["rock"].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(1.0, dice.randf_range(0.6, 0.9), 1.0) * big), ground + Vector3(0, big * 0.12, 0)))
+				var flat := dice.randf_range(0.6, 0.9)
+				if _footing_slope(spot) > RESTING:
+					plan["rock"].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(1.0, flat, 1.0) * big), ground + Vector3(0, big * 0.12, 0)))
 				continue
-			if gorge > 0.2 or slope < 0.62 or roll > lerpf(0.05, 0.62, _wooded(spot)):
+			if gorge > 0.2 or roll > lerpf(0.05, 0.62, _wooded(spot)) or _footing_slope(spot) < ROOTED:
 				continue
 			var low := ground.y < 62.0 and _rough.get_noise_2d(spot.x * 1.4 + 40.0, spot.y * 1.4 + 500.0) > 0.17
-			plan["aspen" if low else "pine"].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(size, size * dice.randf_range(0.95, 1.3), size)), ground - Vector3(0, 0.15, 0)))
+			plan["aspen" if low else "pine"].append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(size, size * dice.randf_range(0.95, 1.3), size)), ground - _root(normal, size)))
 	_chunks[key]["plan"] = plan
 	return plan
 
@@ -836,14 +838,13 @@ static func _plant(kind: String) -> Mesh:
 ## The peaks behind the pass. They carry on from the ridges that close the region, and
 ## nobody can reach them, so they are only drawn.
 func _peaks() -> void:
-	const CELL := 24.0
 	const OUT := 18
-	var wide := int((EAST - WEST) / CELL) + OUT * 2
-	var long := int((SOUTH - NORTH) / CELL) + OUT
+	var wide := int((EAST - WEST) / PEAK_CELL) + OUT * 2
+	var long := int((SOUTH - NORTH) / PEAK_CELL) + OUT
 	var points: Array[Vector3] = []
 	for j in long + 1:
 		for i in wide + 1:
-			var spot := Vector2(WEST + (i - OUT) * CELL, SOUTH - j * CELL)
+			var spot := Vector2(WEST + (i - OUT) * PEAK_CELL, SOUTH - j * PEAK_CELL)
 			points.append(Vector3(spot.x, _peak(spot), spot.y))
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -873,18 +874,48 @@ func _peaks() -> void:
 	range_mesh.material_override = Kit.surface("flat")
 	range_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(range_mesh)
+	peak_trees = _peak_trees(points, wide, long)
+	_scatter(self, "pine_far", peak_trees, 0.0, 0.0, false)
+
+
+## Trees on the peaks. They stand on the big flat faces that are drawn, not on the finer
+## folds of `_peak()`, which the faces cut across.
+func _peak_trees(points: Array[Vector3], wide: int, long: int) -> Array[Transform3D]:
+	var trees: Array[Transform3D] = []
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 11
-	var trees: Array[Transform3D] = []
-	for i in 2600:
+	for i in 9000:
 		var spot := Vector2(dice.randf_range(WEST - 200, EAST + 200), dice.randf_range(NORTH - 170, SOUTH - 60))
 		var size := dice.randf_range(1.1, 1.7)
 		if Rect2(WEST, NORTH, EAST - WEST, SOUTH - NORTH).has_point(spot) or _rough.get_noise_2dv(spot) < -0.12:
 			continue
-		var y := _peak(spot)
-		if y > 6.0 and y < 118.0:
-			trees.append(Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3(spot.x, y - 2.0, spot.y)))
-	_scatter(self, "pine_far", trees, 0.0, 0.0, false)
+		var under := _peak_plane(points, wide, long, spot)
+		var y := (under.d - under.normal.x * spot.x - under.normal.z * spot.y) / under.normal.y
+		var least := under.normal.y
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			least = minf(least, _peak_plane(points, wide, long, spot + way * 9.0).normal.y)
+		if least > RESTING and y > 6.0 and y < 118.0:
+			trees.append(Transform3D(Basis.from_scale(Vector3.ONE * size), Vector3(spot.x, y, spot.y) - _root(under.normal, size)))
+	return trees
+
+
+static func _peak_plane(points: Array[Vector3], wide: int, long: int, spot: Vector2) -> Plane:
+	var u := (spot.x - points[0].x) / PEAK_CELL
+	var v := (points[0].z - spot.y) / PEAK_CELL
+	var i := clampi(int(u), 0, wide - 1)
+	var j := clampi(int(v), 0, long - 1)
+	u -= i
+	v -= j
+	var a := points[j * (wide + 1) + i]
+	var b := points[j * (wide + 1) + i + 1]
+	var c := points[(j + 1) * (wide + 1) + i]
+	var d := points[(j + 1) * (wide + 1) + i + 1]
+	var under: Plane
+	if (i + j) % 2:
+		under = Plane(a, c, b) if u + v < 1.0 else Plane(b, c, d)
+	else:
+		under = Plane(a, c, d) if v > u else Plane(a, d, b)
+	return under if under.normal.y > 0.0 else -under
 
 
 func _peak(spot: Vector2) -> float:

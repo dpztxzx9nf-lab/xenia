@@ -455,6 +455,7 @@ func _local_hit(node: Node, amount: float, zone: int) -> bool:
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	if not drum:
 		node.hit_from = player.global_position
+		node.hit_by = player.weapon
 		node.show_hit(zone)
 	return true
 
@@ -485,6 +486,7 @@ func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
 	var attacker := _player_node(by)
 	if zone != Zombie.Zone.BLAST and attacker:
 		z.hit_from = attacker.global_position
+	z.hit_by = _weapon_of(by)
 	amount = minf(amount, MAX_HIT)
 	var who := _member(by)
 	who["points"] += ceili(minf(amount, z.health) * 10.0)
@@ -857,6 +859,7 @@ func _guest_death(id: int, by: int, zone: int, hard: bool) -> void:
 	var killer := _player_node(by)
 	if killer and zone != Zombie.Zone.BLAST:
 		z.hit_from = killer.global_position
+	z.hit_by = _weapon_of(by)
 	z._die(zone, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:

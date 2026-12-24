@@ -24,8 +24,12 @@ const MELEE_COOLDOWN := 0.38
 const SPAWN_PAD := 0.05
 const MAX_CASINGS := 24
 const HEADSHOT := 2.0
+# When the empty cases leave the revolver, in its reload.
+const CASES_OUT := 0.29
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Melee := preload("res://scripts/melee.gd")
+const Bolt := preload("res://scripts/crossbow_bolt.gd")
 
 signal practice_round_fired
 signal hit_damage(amount: float, tint: Color)
@@ -87,6 +91,7 @@ var _resume_from_modal := false
 var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
+var _strike_in := -1.0  # seconds until the swing under way lands
 var _hurt_lean_prev := false
 var _landing_air := 0.0
 var _step_travel := 0.0
@@ -263,7 +268,7 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 
 
 func ammo_text() -> String:
-	if weapon == "":
+	if weapon == "" or Weapons.is_melee(weapon):
 		return ""
 	_ensure_ammo(weapon)
 	var gun: Dictionary = Weapons.spec(weapon)
@@ -407,8 +412,15 @@ func _tick_combat(delta: float) -> void:
 		var after := reload_phase()
 		if _audio:
 			_audio.follow_reload(weapon, before, after, _mag() <= 0)
+		if weapon == "revolver" and before < CASES_OUT and after >= CASES_OUT:
+			for i in 6:
+				_eject_casing(i)
 		if _reload_left <= 0.0:
 			_finish_reload()
+	if _strike_in >= 0.0:
+		_strike_in -= delta
+		if _strike_in < 0.0:
+			_strike()
 	if chat_controls_locked:
 		_pending_shot = false
 		_stop_saw()
@@ -427,6 +439,14 @@ func _tick_combat(delta: float) -> void:
 		_tick_saw(delta, gun)
 		return
 	_stop_saw()
+	if mode == "melee":
+		# Holding attack keeps swinging. A press near the end of a swing is kept for the next.
+		if Input.is_action_just_pressed("attack") and _fire_cd < 0.30:
+			_pending_shot = true
+		if _fire_cd <= 0.0 and (_pending_shot or Input.is_action_pressed("attack")):
+			_pending_shot = false
+			_swing_weapon()
+		return
 	var want := false
 	if mode == "auto":
 		want = Input.is_action_pressed("attack")
@@ -450,6 +470,113 @@ func _tick_combat(delta: float) -> void:
 		return
 	_fire_cd = Weapons.cycle_time(weapon)
 	_shoot(gun)
+
+
+func _swing_weapon() -> void:
+	if health <= 0.0:
+		return
+	_fire_cd = Weapons.cycle_time(weapon)
+	_strike_in = Melee.contact(weapon)
+	net_swing.emit()
+	if humanoid:
+		humanoid.swing()
+
+
+## The swing comes through. It cuts everything in its arc, nearest the middle first, and a
+## clean line to a head counts as a headshot.
+func _strike() -> void:
+	var aim := _aim()
+	if aim.is_empty() or not Weapons.is_melee(weapon) or health <= 0.0:
+		return
+	_impact_count = 0
+	var moves := Melee.of(weapon)
+	var gun := Weapons.spec(weapon)
+	var reach := float(gun["range"])
+	var from: Vector3 = aim["from"]
+	var dir: Vector3 = aim["dir"]
+	if practice_shot.is_valid():
+		_strike_plate(from, dir, reach, float(gun["damage"]))
+		return
+	var up := _movement_up()
+	var ahead := dir.slide(up)
+	ahead = ahead.normalized() if ahead.length() > 0.001 else -global_basis.z
+	var reached: Array = []
+	for node in combat_targets():
+		if not is_instance_valid(node) or node.is_in_group("barrels") or node.get("dead"):
+			continue
+		var gap: Vector3 = node.global_position - global_position
+		var flat := gap.slide(up)
+		var off := ahead.angle_to(flat) if flat.length() > 0.05 else 0.0
+		if gap.length() > reach or off > deg_to_rad(float(moves["arc"]) * 0.5) or _behind_wall(node):
+			continue
+		reached.append([off, node])
+	reached.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var total := 0.0
+	var best_zone := Zombie.Zone.MELEE
+	for i in mini(reached.size(), int(moves["targets"])):
+		var node: Node = reached[i][1]
+		var amount := float(gun["damage"]) * (1.0 if i == 0 else 0.7)
+		var zone := Zombie.Zone.MELEE
+		if i == 0 and node.has_method("zone_on_ray") and node.zone_on_ray(from, dir, 1.0) == Zombie.Zone.HEAD:
+			zone = Zombie.Zone.HEAD
+			amount *= float(moves["head"])
+		var dealt := _hurt_combat_target(node, amount, zone)
+		if dealt > 0.0:
+			total += dealt
+			if zone == Zombie.Zone.HEAD:
+				best_zone = zone
+	if total > 0.0:
+		_mark_hit(best_zone, total)
+		_bite(1.0)
+		return
+	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))
+	if not wall.is_empty():
+		show_impact(wall["position"], wall["normal"])
+		_bite(0.6)
+
+
+# On the range, the plate within reach nearest the aim. Otherwise whatever is straight ahead.
+func _strike_plate(from: Vector3, dir: Vector3, reach: float, amount: float) -> void:
+	var eye := global_position + _movement_up() * 1.5
+	var best := deg_to_rad(float(Melee.of(weapon)["arc"]) * 0.5)
+	var line := dir
+	var length := reach + maxf(0.0, (eye - from).dot(dir))
+	for node in combat_targets():
+		if not is_instance_valid(node) or not node is Node3D:
+			continue
+		var to_plate: Vector3 = node.global_position - eye
+		var off := dir.angle_to(to_plate)
+		if to_plate.length() <= reach + 0.35 and off < best:
+			best = off
+			from = eye
+			line = to_plate.normalized()
+			length = to_plate.length() + 0.1
+	var struck: Dictionary = practice_shot.call(from, line, length, amount)
+	if struck["hit"]:
+		_mark_hit(Zombie.Zone.BODY, amount)
+		_bite(1.0)
+	elif (struck["position"] as Vector3).distance_to(from) < length - 0.02:
+		_bite(0.6)
+
+
+func _behind_wall(node: Node3D) -> bool:
+	var up := _movement_up()
+	var skip: Array[RID] = [get_rid()]
+	for other in combat_targets():
+		if other is CollisionObject3D:
+			skip.append(other.get_rid())
+	var query := PhysicsRayQueryParameters3D.create(global_position + up * 1.25, combat_target_center(node), 1, skip)
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+# The weapon drags for a moment in what it hit, and the view feels it.
+func _bite(weight: float) -> void:
+	var held := float(Melee.of(weapon)["stick"]) * weight
+	_fire_cd += held
+	if humanoid and humanoid.has_method("catch_swing"):
+		humanoid.catch_swing(held)
+	if camera_rig and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(held * 0.32, held * 0.24 * (1.0 if humanoid.swing_side() % 2 == 0 else -1.0), 11.0)
 
 
 func _tick_saw(delta: float, gun: Dictionary) -> void:
@@ -618,6 +745,8 @@ func _shoot(gun: Dictionary) -> void:
 	if mode == "rocket":
 		_shot_left = 0.12
 		_fire_rocket(gun)
+	elif mode == "crossbow":
+		_fire_bolt(gun)
 	elif int(gun["pellets"]) > 1:
 		_fire_pellets(gun)
 	else:
@@ -662,7 +791,7 @@ func _virtual_spread(gun: Dictionary, extra_spread: float = 0.0) -> float:
 ## Current game spread, as used by the existing simulation. Pure HUD read.
 func reticle_spread() -> float:
 	var gun := Weapons.spec(weapon)
-	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw"]:
+	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee"]:
 		return 0.0
 	if int(gun.get("pellets", 1)) > 1:
 		return float(gun["spread"])
@@ -751,6 +880,44 @@ func _fire_rocket(gun: Dictionary) -> void:
 	else:
 		add_child(rocket)
 	rocket.launch(muzzle + dir * 0.35, dir, self, float(gun["damage"]), float(gun.get("splash", 4.6)), float(gun["range"]))
+
+
+func _fire_bolt(gun: Dictionary) -> void:
+	var aim := _aim()
+	if aim.is_empty() or get_parent() == null:
+		return
+	var dir := _spread_dir(aim["dir"], _virtual_spread(gun))
+	# Start level with the player, so the shoulder camera does not hit things behind them.
+	var from: Vector3 = aim["from"]
+	from += dir * maxf(0.0, (global_position - from).dot(dir))
+	var tip: Vector3 = _visual_anchor().get("position", _muzzle())
+	var bolt := Bolt.new()
+	get_parent().add_child(bolt)
+	bolt.launch(self, from, dir, tip, float(gun["range"]))
+
+
+## A crossbow bolt covers this much of its path. Says what it met, or nothing.
+func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+	var gun := Weapons.spec("crossbow")
+	_impact_count = 0
+	if practice_shot.is_valid():
+		var impact: Dictionary = practice_shot.call(from, dir, reach, float(gun["damage"]))
+		if impact["hit"]:
+			_mark_hit(Zombie.Zone.BODY, float(gun["damage"]))
+		elif (impact["position"] as Vector3).distance_to(from) > reach - 0.001:
+			return {}
+		var plate: Node3D = impact.get("target")
+		return {"position": impact["position"], "sticks": true, "holder": plate.get("_plate") if plate else null}
+	var best := _pick_combat_target(from, dir, reach, float(gun["aim"]))
+	if best == null and _wall_hit.is_empty():
+		return {}
+	var end := _shot_end(best, from, dir, reach)
+	if best == null:
+		return {"position": end, "sticks": true}
+	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
+	if dealt > 0.0:
+		_mark_hit(_picked_zone, dealt)
+	return {"position": end}
 
 
 func _spread_dir(dir: Vector3, spread: float) -> Vector3:
@@ -877,12 +1044,14 @@ func confirm_kill() -> void:
 		_audio.play_cue("kill")
 
 
-func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY) -> float:
+func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY, with: String = "") -> float:
 	if node == null or not node.has_method("take_hit"):
 		return 0.0
 	if practice_range:
 		node.take_hit(amount)
 		return amount
+	if node is Zombie:
+		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	if match_hit.is_valid():
 		return amount if match_hit.call(node, amount, zone) else 0.0
@@ -916,7 +1085,8 @@ func _tick_casing(delta: float) -> void:
 			_eject_casing()
 
 
-func _eject_casing() -> void:
+## `nth` counts the cases that fall out of an open cylinder together.
+func _eject_casing(nth: int = -1) -> void:
 	if _casing_count >= MAX_CASINGS:
 		return
 	var host := get_parent()
@@ -942,6 +1112,10 @@ func _eject_casing() -> void:
 	shell.global_basis = Basis(right, barrel, right.cross(barrel))
 	shell.global_position = at
 	shell.vel = right * randf_range(1.6, 2.6) + up * randf_range(1.2, 2.0) - barrel * randf_range(0.1, 0.6) + velocity
+	if nth >= 0:
+		var turn := TAU * nth / 6.0
+		shell.global_position += right * cos(turn) * 0.012 + up * sin(turn) * 0.012
+		shell.vel = right * cos(turn) * randf_range(0.1, 0.4) - barrel * randf_range(0.7, 1.2) - up * randf_range(0.0, 0.5) + velocity
 	_casing_count += 1
 	shell.tree_exited.connect(_on_casing_gone)
 
@@ -964,7 +1138,7 @@ func _visual_anchor() -> Dictionary:
 func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 	_shot_left = 0.065
 	if _visual_shots:
-		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) != "rocket")
+		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) not in ["rocket", "crossbow"])
 
 
 func set_muzzle_flash_view_layer(layer: int) -> void:
@@ -983,7 +1157,7 @@ func is_aiming() -> bool:
 	if practice_movement_only:
 		return false
 	if Boot.map_open or match_controls_locked or chat_controls_locked or dying \
-			or weapon.is_empty() or weapon == "chainsaw" or _reloading:
+			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
 	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
 
@@ -991,7 +1165,7 @@ func is_aiming() -> bool:
 func _update_stance_inputs() -> bool:
 	var aim_toggle := bool(Settings.get_value("toggle_aim"))
 	var crouch_toggle := bool(Settings.get_value("toggle_crouch"))
-	if not aim_toggle or chat_controls_locked or weapon.is_empty() or weapon == "chainsaw" or _reloading:
+	if not aim_toggle or chat_controls_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		_aim_latched = false
 	elif Input.is_action_just_pressed("weapon_aim"):
 		_aim_latched = not _aim_latched
@@ -1049,6 +1223,7 @@ func _physics_process(delta: float) -> void:
 			humanoid.rotation.x = 0.0
 		_hurt_lean_prev = hurt_react > 0.0
 	if dying:
+		_strike_in = -1.0
 		_die_left -= delta
 		velocity = Vector3.ZERO
 		if _die_left <= 0.0 and not manual_respawn:
@@ -1215,6 +1390,7 @@ func _set_weapon(kind: String) -> void:
 	_dry_held = false
 	_stop_saw()
 	_pending_shot = false
+	_strike_in = -1.0
 	_aim_latched = false
 	weapon = kind
 	_ensure_ammo(kind)

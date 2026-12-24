@@ -20,7 +20,7 @@ const OUTDOOR_SCENES := [
 const CLIPS := [
 	"ambience_field", "gunsmith_snap", "impact_dirt", "impact_flesh", "impact_headshot",
 	"impact_steel", "jump_land", "pickup_item", "shell_clink", "step_dirt", "step_grass",
-	"step_metal", "step_wood", "ui_click", "ui_hover", "zombie_aggro", "zombie_death",
+	"step_metal", "step_wood", "swing_heavy", "swing_light", "ui_click", "ui_hover", "zombie_aggro", "zombie_death",
 	"zombie_groan",
 ]
 

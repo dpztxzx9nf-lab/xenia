@@ -585,6 +585,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int) -> void:
 		return
 	var zombie: CharacterBody3D = _zombies[id]
 	zombie.hit_from = rec["body"].global_position
+	zombie.hit_by = String(rec.get("pose", {}).get("w", ""))
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):
 		zombie.provoke(rec["body"])
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):

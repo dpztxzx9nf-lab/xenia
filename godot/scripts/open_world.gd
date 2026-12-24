@@ -427,6 +427,7 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	var key := [node.arena_id, zone_hit]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.hit_from = player.global_position
+	node.hit_by = player.weapon
 	node.show_hit(zone_hit)
 	return true
 
@@ -453,6 +454,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	var shooter: Node3D = player if by == Net.local_id else remotes.get(by)
 	if shooter and zone_hit != Zombie.Zone.BLAST:
 		zombie.hit_from = shooter.global_position
+	zombie.hit_by = _weapon_of(by)
 	if shooter and not zone.in_camp(shooter.global_position):
 		zombie.provoke(shooter)
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
@@ -593,6 +595,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	var killer: Node3D = player if by == Net.local_id else remotes.get(by)
 	if killer and zone_hit != Zombie.Zone.BLAST:
 		zombie.hit_from = killer.global_position
+	zombie.hit_by = _weapon_of(by)
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:

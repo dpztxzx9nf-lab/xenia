@@ -205,7 +205,7 @@ static func _markers(root: Node3D, build: Dictionary, active: String) -> void:
 	var mark_at := Vector3(0.150, 0.250, 0.0)
 	match active:
 		"muzzle":
-			mark_at = MUZZLE + Vector3(0.040, 0.040, 0.0)
+			mark_at = MUZZLE + Vector3(0.070, 0.028, 0.0)
 		"underbarrel":
 			mark_at = Vector3(0.332, 0.040, 0.0)
 		"side":

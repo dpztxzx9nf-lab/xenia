@@ -51,10 +51,10 @@ func _process(delta: float) -> void:
 	var pad_y := Input.get_action_strength("pad_look_down") - Input.get_action_strength("pad_look_up")
 	if absf(pad_x) > 0.18 or absf(pad_y) > 0.18:
 		_yaw = wrapf(_yaw + pad_x * delta * 1.8, -PI, PI)
-		_pitch = clampf(_pitch + pad_y * delta * 1.4, -1.05, 0.85)
+		_pitch = clampf(_pitch + pad_y * delta * 1.4, -0.42, 0.48)
 
 
-func _unhandled_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
 		get_viewport().set_input_as_handled()
 		_leave()
@@ -62,7 +62,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.button_index == MOUSE_BUTTON_LEFT:
-			_dragging = mouse.pressed
+			if mouse.pressed:
+				var hovered := get_viewport().gui_get_hovered_control()
+				_dragging = hovered == null or not (hovered is BaseButton)
+			else:
+				_dragging = false
 		elif mouse.pressed and mouse.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom = clampf(_zoom * 1.08, ZOOM_MIN, ZOOM_MAX)
 		elif mouse.pressed and mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -70,7 +74,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		var motion := event as InputEventMouseMotion
 		_yaw = wrapf(_yaw - motion.relative.x * 0.007, -PI, PI)
-		_pitch = clampf(_pitch - motion.relative.y * 0.007, -1.05, 0.85)
+		_pitch = clampf(_pitch - motion.relative.y * 0.007, -0.42, 0.48)
 
 
 func _build_world() -> void:
@@ -116,6 +120,7 @@ func _build_ui() -> void:
 	add_child(hud)
 	var root := Control.new()
 	root.name = "Root"
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(root)
 
@@ -287,6 +292,7 @@ func _apply_orbit() -> void:
 		cos(_yaw) * cos(_pitch)
 	) * radius
 	_camera.position = _look + offset
+	_camera.position.y = maxf(_camera.position.y, 0.22)
 	_camera.look_at(_look, Vector3.UP)
 
 

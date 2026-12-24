@@ -8,16 +8,30 @@ on:
       - '.github/workflows/publish-windows.yml'
 permissions:
   contents: read
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_LINUX_URL: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
 jobs:
   game:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Cache Godot 4.8 Linux binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xenia-godot/linux
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64-${{ env.GODOT_LINUX_URL }}
       - name: Install Godot 4.8
         run: |
-          curl -fsSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
-          unzip -q godot.zip
+          set -euo pipefail
+          mkdir -p "$HOME/.cache/xenia-godot/linux"
+          linux_zip="$HOME/.cache/xenia-godot/linux/Godot_v4.8-stable_linux.x86_64.zip"
+          if [ ! -s "$linux_zip" ]; then
+            curl -fsSL -o "$linux_zip.partial" "$GODOT_LINUX_URL"
+            mv "$linux_zip.partial" "$linux_zip"
+          fi
+          unzip -q -o "$linux_zip" || { rm -f "$linux_zip"; exit 1; }
           chmod +x Godot_v4.8-stable_linux.x86_64
       - name: Check that the game loads and starts
         env:

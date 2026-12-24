@@ -544,7 +544,7 @@ func _trace_practice_shot(from: Vector3, direction: Vector3, reach: float, amoun
 		WorldSfx.play_impact("dirt", at)
 	_add_impact_mark(at, normal, target)
 	player.show_impact(at, normal)
-	return {"position": at, "hit": target != null}
+	return {"position": at, "hit": target != null, "target": target}
 
 
 func _add_impact_mark(at: Vector3, normal: Vector3, target: TARGET) -> void:

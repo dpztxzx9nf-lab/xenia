@@ -335,8 +335,17 @@ func _process(_delta: float) -> void:
 		_ammo_label.text = ammo
 		_ammo_label.visible = ammo != "" and not Boot.map_open
 	if _action_hint:
-		_action_hint.text = "WHEEL SWITCH    FIRE    R RELOAD" if String(player.weapon) != "" else "WHEEL SWITCH    SWING"
+		var swings: bool = String(player.weapon) == "" or Weapons.is_melee(player.weapon)
+		_action_hint.text = "WHEEL SWITCH    SWING" if swings else "WHEEL SWITCH    FIRE    R RELOAD"
 		_action_hint.visible = not Boot.map_open
+
+
+## What this player is holding, here or in their own game.
+func _weapon_of(id: int) -> String:
+	if id == Net.local_id:
+		return String(player.weapon)
+	var other: Node = remotes.get(id)
+	return String(other.get("_weapon")) if other else ""
 
 
 func _spawn_zombies(_p: CharacterBody3D) -> void:

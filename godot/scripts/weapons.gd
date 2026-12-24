@@ -5,8 +5,9 @@ class_name Weapons
 
 const ORDER: Array[String] = [
 	"", "m4", "ak", "scar", "rattler", "mpx", "uzi", "glock", "deagle",
-	"mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
-	"rpg", "chainsaw",
+	"revolver", "mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
+	"crossbow", "rpg", "chainsaw",
+	"combat_knife", "camp_hatchet", "crowbar", "baseball_bat", "iron_club", "machete", "fire_axe",
 ]
 
 ## Weapons that left the roster, and the closest one that stayed. Saved loadouts and
@@ -36,6 +37,10 @@ static func spec(kind: String) -> Dictionary:
 	if DEFS.has(kind):
 		return DEFS[kind]
 	return {}
+
+
+static func is_melee(kind: String) -> bool:
+	return String(spec(kind).get("mode", "")) == "melee"
 
 
 static func cycle_time(kind: String) -> float:
@@ -150,5 +155,47 @@ const DEFS := {
 		"aim": 0.70, "mag": 100, "reserve": 200, "reload": 2.40, "recoil": 0.010,
 		"recover": 12.0, "kick": 0.04, "sound": "saw", "pellets": 1, "spread": 0.0,
 		"casing": false, "flash": 0.0,
+	},
+	"revolver": {
+		"label": "REVOLVER", "mode": "semi", "cycle": 0.42, "damage": 2.40, "range": 48.0,
+		"aim": 0.66, "mag": 6, "reserve": 30, "reload": 2.60, "recoil": 0.072,
+		"recover": 5.4, "kick": 0.19, "sound": "pistol_heavy", "pellets": 1, "spread": 0.011,
+		"casing": false, "flash": 0.15,
+	},
+	"crossbow": {
+		"label": "CROSSBOW", "mode": "crossbow", "cycle": 0.30, "damage": 5.20, "range": 90.0,
+		"aim": 0.50, "mag": 1, "reserve": 16, "reload": 2.90, "recoil": 0.020,
+		"recover": 7.5, "kick": 0.09, "sound": "crossbow", "pellets": 1, "spread": 0.006,
+		"casing": false, "flash": 0.0,
+	},
+	# Hand weapons. The cycle is one whole swing. How each one moves, and how hard it
+	# shoves and stops what it hits, is in melee.gd.
+	"combat_knife": {
+		"label": "COMBAT KNIFE", "mode": "melee", "cycle": 0.34, "damage": 1.10, "range": 2.00,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"camp_hatchet": {
+		"label": "CAMP HATCHET", "mode": "melee", "cycle": 0.58, "damage": 1.90, "range": 2.20,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"crowbar": {
+		"label": "CROWBAR", "mode": "melee", "cycle": 0.62, "damage": 1.70, "range": 2.35,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"baseball_bat": {
+		"label": "BASEBALL BAT", "mode": "melee", "cycle": 0.74, "damage": 1.75, "range": 2.60,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"iron_club": {
+		"label": "IRON CLUB", "mode": "melee", "cycle": 0.56, "damage": 1.45, "range": 2.70,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"machete": {
+		"label": "MACHETE", "mode": "melee", "cycle": 0.60, "damage": 1.95, "range": 2.50,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
+	},
+	"fire_axe": {
+		"label": "FIRE AXE", "mode": "melee", "cycle": 1.15, "damage": 4.20, "range": 2.80,
+		"aim": 0.50, "mag": 0, "reserve": 0, "reload": 1.0,
 	},
 }

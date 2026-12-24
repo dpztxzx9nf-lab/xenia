@@ -318,7 +318,7 @@ func _sight(kind: String, base: Dictionary, build: Dictionary) -> Dictionary:
 				"eye": look["eye"], "zoom": look["zoom"], "optic": [look["model"], seat], "fit": k}, true)
 			# A heavy weapon is still slower to raise with a light sight on it.
 			gun["time"] = float(look["time"]) * clampf(float(base["time"]) / 0.25, 0.80, 1.35)
-			if "stock" not in socket["slots"] and "underbarrel" not in socket["slots"] and socket.has("mag"):
+			if "stock" not in socket["slots"] and "underbarrel" not in socket["slots"] and (socket.has("mag") or socket.get("pistol", false)):
 				gun["eye"] = float(look["eye"]) + 0.060  # a pistol is held at arm's length
 			for key: String in ["glass", "mark", "scope"]:
 				if look.has(key):

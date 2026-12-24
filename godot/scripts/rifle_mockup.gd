@@ -5,6 +5,8 @@ extends Node3D
 # Magazines that move during a reload are separate meshes in the same space.
 
 const Attachments := preload("res://scripts/weapon_attachments.gd")
+const Forge := preload("res://scripts/weapon_forge.gd")
+const Guns := preload("res://scripts/forge_guns.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
 const GLASS := preload("res://shaders/sight_glass.gdshader")
@@ -36,6 +38,13 @@ const POINTS := {
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
+	"revolver": [Vector3(0.222, Guns.BORE, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
+	"crossbow": [Vector3(0.480, Guns.GROOVE, 0.0), Vector3(0.250, 0.040, 0.03), LONG_GRIP],
+	# Hand weapons only have a tip.
+	"combat_knife": [Vector3(0.238, 0.0, 0.0)], "camp_hatchet": [Vector3(0.250, 0.0, 0.0)],
+	"crowbar": [Vector3(0.400, 0.0, 0.0)], "baseball_bat": [Vector3(0.680, 0.0, 0.0)],
+	"iron_club": [Vector3(0.790, 0.0, 0.0)], "machete": [Vector3(0.520, 0.0, 0.0)],
+	"fire_axe": [Vector3(0.480, 0.0, 0.0)],
 }
 
 # Magazine base, and the direction the magazine slides into the grip.
@@ -54,8 +63,18 @@ const PARTS := {
 	"lmg_tan": ["mag", "cover", "handle"], "mossberg": ["round", "pump", "action"],
 	"mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
 	"chainsaw": ["chain"],
+	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
+	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"],
 }
 const ROCKET_HOLD := Vector3(0.300, 0.060, -0.030)
+# How far the revolver's cylinder rolls out, how far back its hammer goes, and how far its
+# trigger is pulled, in radians.
+const ROLL_OUT := -1.90
+const COCKED := 0.55
+const PULL := -0.24
+# How far the drawn string bends each limb, and where the string crosses the rail at rest.
+const LIMB_BEND := 0.30
+const CORD_REST := 0.355
 
 static var _materials := {}
 
@@ -113,7 +132,7 @@ func show_kind(kind: String) -> void:
 	_fit_sight(model, kind, build)
 	_mag = _parts.get("mag")
 	_round = _parts.get("round")
-	if _round and kind != "rpg":
+	if _round and kind not in ["rpg", "crossbow"]:
 		_round.hide()
 	var points: Array = POINTS[kind]
 	for i in 3:
@@ -127,6 +146,9 @@ func show_kind(kind: String) -> void:
 	for key: String in ["grip_hold", "grip_rest"]:
 		if has_meta(key):
 			remove_meta(key)
+	if kind in ["revolver", "crossbow"]:
+		# Their moving parts are modelled about their own pins, so they need placing at once.
+		animate(0.0, -1.0)
 	if build.is_empty():
 		return
 	Attachments.fit(self, model, kind, build, _parts)
@@ -140,7 +162,10 @@ func show_kind(kind: String) -> void:
 func _add_part(model: Node3D, title: String, file: String, build: Dictionary) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = title
-	part.mesh = load(FOLDER + file + ".res") as Mesh if build.is_empty() else Attachments.body_mesh(file, _kind, build)
+	if not build.is_empty():
+		part.mesh = Attachments.body_mesh(file, _kind, build)
+	else:
+		part.mesh = Forge.mesh(file) if Forge.has(file) else load(FOLDER + file + ".res") as Mesh
 	part.material_override = material_for(_kind)
 	if part.mesh == null:
 		push_error("Weapon model failed to load: " + file)
@@ -202,6 +227,8 @@ func show_rounds(share: float) -> void:
 
 
 static func material_for(kind: String) -> ShaderMaterial:
+	if Forge.has(kind):
+		return Attachments.material()
 	if not _materials.has(kind):
 		var material := ShaderMaterial.new()
 		material.shader = SHADER
@@ -221,7 +248,7 @@ func fire() -> void:
 
 ## Move every loose part. The reload phase is below zero when not reloading.
 func animate(delta: float, phase: float, running: bool = false) -> void:
-	if _kind == "":
+	if not WeaponHandling.DEFS.has(_kind):
 		return
 	if _since_shot >= 0.0:
 		_since_shot += delta
@@ -258,6 +285,10 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		var hinge: Vector3 = gun["cover"]
 		var turn := Basis(Vector3.BACK, -1.15 * cover)
 		(_parts["cover"] as Node3D).transform = Transform3D(turn, hinge - turn * hinge)
+	if _kind == "revolver":
+		_pose_revolver(phase)
+	elif _kind == "crossbow":
+		_pose_string(phase)
 	if _parts.has("chain"):
 		# The links repeat, so sliding by less than one link reads as a running chain.
 		_chain = fposmod(_chain + delta * 0.33, 0.0098) if running else 0.0
@@ -269,6 +300,69 @@ func _action_pose(gun: Dictionary, back: float, lift: float) -> Transform3D:
 	var pivot := Vector3(0.0, axis.x, axis.y)
 	var turn := Basis(Vector3.RIGHT, WeaponHandling.LIFT * lift)
 	return Transform3D(turn, pivot - turn * pivot + Vector3(-float(gun["travel"]) * back, 0.0, 0.0))
+
+
+## The hammer falls with the shot. Thumbing it back turns the next chamber into line.
+func _pose_revolver(phase: float) -> void:
+	var u := clampf(_since_shot / Weapons.cycle_time(_kind), 0.0, 1.0) if _since_shot >= 0.0 else 1.0
+	var next := 0.0 if dry else smoothstep(0.42, 0.82, u)
+	var hammer := next
+	var out := 0.0
+	var eject := 0.0
+	var load_from := 0.0
+	var fresh := true
+	if phase >= 0.0:
+		var steps := WeaponHandling.plan(_kind, dry)
+		out = WeaponHandling.sample(steps["swing"], phase)
+		eject = WeaponHandling.sample(steps["eject"], phase)
+		load_from = WeaponHandling.sample(steps["load"], phase)
+		fresh = phase < float(steps["hidden"][0]) or phase > float(steps["hidden"][1])
+		hammer = maxf(hammer * (1.0 - smoothstep(0.0, 0.07, phase)), WeaponHandling.sample(steps["cock"], phase))
+		next = 0.0
+	var crane := _turned(Vector3(0.0, Guns.CRANE.x, Guns.CRANE.y), Basis(Vector3.RIGHT, ROLL_OUT * out))
+	_put("crane", crane)
+	_put("cylinder", crane * _turned(Vector3(0.0, Guns.DRUM, 0.0), Basis(Vector3.RIGHT, TAU / 6.0 * next)))
+	_put("cases", crane * Transform3D(Basis.IDENTITY, Vector3(-0.034 * eject, 0.0, 0.0)))
+	(_parts["cases"] as Node3D).visible = fresh
+	(_parts["loader"] as Node3D).visible = phase > 0.49 and not fresh
+	var stow := 1.0 - smoothstep(0.48, 0.58, phase)
+	_put("loader", Transform3D(Basis.IDENTITY, Vector3(-0.080, -0.022, -0.012) * load_from + Vector3(-0.10, -0.18, -0.05) * stow) * crane)
+	_put("hammer", _turned(Vector3(Guns.HAMMER_PIN.x, Guns.HAMMER_PIN.y, 0.0), Basis(Vector3.BACK, COCKED * hammer)))
+	var pull := 1.0 - smoothstep(0.16, 0.42, u) if _since_shot >= 0.0 else 0.0
+	_put("trigger", _turned(Vector3(Guns.TRIGGER_PIN.x, Guns.TRIGGER_PIN.y, 0.0), Basis(Vector3.BACK, PULL * pull)))
+
+
+## Bend the limbs and run the string from their tips to wherever its middle is.
+func _pose_string(phase: float) -> void:
+	var drawn := _drawn(phase)
+	var nock := Vector3(lerpf(CORD_REST, Guns.NOCK, drawn), Guns.GROOVE, 0.0)
+	for side: float in [1.0, -1.0]:
+		var bend := Basis(Vector3.UP, -LIMB_BEND * drawn * side)
+		var pin := Vector3(Guns.LIMB_ROOT.x, Guns.LIMB_ROOT.y, Guns.LIMB_ROOT.z * side)
+		var title := "r" if side > 0.0 else "l"
+		_put("limb_" + title, Transform3D(bend, pin))
+		var tip := pin + bend * Vector3(Guns.LIMB_TIP.x - 0.012, Guns.LIMB_TIP.y, Guns.LIMB_TIP.z * side)
+		var along := nock - tip
+		var up := along.cross(Vector3.UP).cross(along).normalized()
+		_put("cord_" + title, Transform3D(Basis(along, up, along.normalized().cross(up)), tip))
+
+
+## How far back the string is: held by the latch while loaded, and humming for a moment
+## after it is let go.
+func _drawn(phase: float) -> float:
+	if phase >= 0.0:
+		return WeaponHandling.sample(WeaponHandling.plan(_kind, dry)["draw"], phase)
+	if _since_shot < 0.0 or loaded:
+		return 1.0 if loaded else 0.0
+	return 1.0 - _since_shot / 0.022 if _since_shot < 0.022 else -0.07 * exp(-(_since_shot - 0.022) * 16.0) * sin(_since_shot * 150.0)
+
+
+func _put(part: String, at: Transform3D) -> void:
+	(_parts[part] as Node3D).transform = at
+
+
+func _turned(pivot: Vector3, turn: Basis) -> Transform3D:
+	return Transform3D(turn, pivot - turn * pivot)
 
 
 ## Recoil right now: push back, muzzle rise, roll.
@@ -320,7 +414,15 @@ func _place(spot: Variant) -> Variant:
 		"latch":
 			return (_parts["cover"] as Node3D).transform * (gun["latch"] as Vector3)
 		"round":
+			if _kind == "crossbow":
+				return _round.position + Vector3(Guns.NOCK + 0.190, Guns.GROOVE - 0.004, -0.012)
 			return _round.position + (ROCKET_HOLD if _kind == "rpg" else Vector3(-0.030, -0.012, -0.004))
+		"cylinder":
+			return (_parts["crane"] as Node3D).transform * Vector3(0.043, Guns.DRUM - 0.010, -0.020)
+		"loader":
+			return (_parts["loader"] as Node3D).transform * Vector3(0.002, Guns.DRUM, 0.0)
+		"cord":
+			return Vector3(lerpf(CORD_REST, Guns.NOCK, _drawn(_phase)), Guns.GROOVE + 0.006, -0.035)
 	return "rest"
 
 
@@ -369,6 +471,16 @@ func _pose_round(phase: float) -> void:
 			var mouth := Vector3(0.330, 0.0, 0.0)
 			var up := smoothstep(0.34, 0.54, phase)
 			_round.position = Vector3(0.12, -0.42, -0.20).lerp(mouth, up) - mouth * smoothstep(0.55, 0.73, phase)
+		return
+	if _kind == "crossbow":
+		# Laid in ahead of the latch, then slid back until the string sits in its nock.
+		var steps := WeaponHandling.plan(_kind, dry)
+		_round.visible = loaded if phase < 0.0 else phase > float(steps["hidden"][1])
+		_round.position = Vector3.ZERO
+		if phase >= 0.0:
+			var left := WeaponHandling.sample(steps["load"], phase)
+			_round.position = Vector3(0.100 * smoothstep(0.0, 0.6, left), 0.050 * smoothstep(0.55, 1.0, left), 0.0) \
+				+ Vector3(-0.16, -0.42, -0.15) * (1.0 - smoothstep(0.555, 0.69, phase))
 		return
 	_round.visible = false
 	if phase < 0.0:

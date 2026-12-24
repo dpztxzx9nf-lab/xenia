@@ -4,16 +4,32 @@ class_name Weapons
 # Per-gun combat numbers. Fire modes, cyclic rates, magazines, and kick.
 
 const ORDER: Array[String] = [
-	"", "ak", "m4", "scar", "tavor", "rattler", "uzi", "rpg", "glock", "mpx", "m18",
-	"hti", "m99", "xm500", "svch", "ballista", "bolt", "lmg_tan", "lmg_black",
-	"mossberg", "gauge12", "mac1014", "sawed_off", "chainsaw", "deagle", "cal50",
-	"deagle_silver", "bolt_tan", "cal50_tan",
+	"", "m4", "ak", "scar", "rattler", "mpx", "uzi", "glock", "deagle",
+	"mossberg", "mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan",
+	"rpg", "chainsaw",
 ]
+
+## Weapons that left the roster, and the closest one that stayed. Saved loadouts and
+## other players on an older build can still name them.
+const RETIRED := {
+	"m18": "glock", "gauge12": "mossberg", "tavor": "m4", "hti": "cal50", "m99": "cal50",
+	"xm500": "cal50", "ballista": "bolt",
+	"bolt_tan": "bolt", "cal50_tan": "cal50", "deagle_silver": "deagle", "lmg_black": "lmg_tan",
+}
+## The four that were only a recolour are now a Gunsmith finish on that weapon.
+const RETIRED_FINISH := {
+	"bolt_tan": "fde", "cal50_tan": "fde", "deagle_silver": "silver", "lmg_black": "black",
+}
 
 
 ## Visual contacts for the Glock reload, shared by the pose and sound.
 const GLOCK_MAG_OUT := 0.19
 const GLOCK_MAG_SEATED := 0.81
+
+
+## The weapon to use for this name: itself, or its replacement if it was retired.
+static func resolve(kind: String) -> String:
+	return String(RETIRED.get(kind, kind))
 
 
 static func spec(kind: String) -> Dictionary:
@@ -51,12 +67,6 @@ const DEFS := {
 		"recover": 6.8, "kick": 0.14, "sound": "rifle", "pellets": 1, "spread": 0.012,
 		"casing": true, "flash": 0.14,
 	},
-	"tavor": {
-		"label": "TAVOR", "mode": "auto", "rpm": 750.0, "damage": 0.95, "range": 62.0,
-		"aim": 0.68, "mag": 30, "reserve": 90, "reload": 2.35, "recoil": 0.034,
-		"recover": 7.8, "kick": 0.11, "sound": "rifle", "pellets": 1, "spread": 0.012,
-		"casing": true, "flash": 0.13,
-	},
 	"rattler": {
 		"label": "RATTLER", "mode": "auto", "rpm": 850.0, "damage": 0.82, "range": 48.0,
 		"aim": 0.72, "mag": 30, "reserve": 90, "reload": 2.20, "recoil": 0.030,
@@ -76,26 +86,14 @@ const DEFS := {
 		"casing": true, "flash": 0.12,
 	},
 	"lmg_tan": {
-		"label": "TAN LMG", "mode": "auto", "rpm": 750.0, "damage": 1.00, "range": 72.0,
+		"label": "LMG", "mode": "auto", "rpm": 750.0, "damage": 1.00, "range": 72.0,
 		"aim": 0.74, "mag": 100, "reserve": 200, "reload": 5.20, "recoil": 0.040,
 		"recover": 6.4, "kick": 0.15, "sound": "rifle", "pellets": 1, "spread": 0.018,
-		"casing": true, "flash": 0.14,
-	},
-	"lmg_black": {
-		"label": "BLACK LMG", "mode": "auto", "rpm": 650.0, "damage": 1.08, "range": 74.0,
-		"aim": 0.74, "mag": 150, "reserve": 150, "reload": 5.60, "recoil": 0.044,
-		"recover": 6.2, "kick": 0.16, "sound": "rifle", "pellets": 1, "spread": 0.017,
 		"casing": true, "flash": 0.14,
 	},
 	"glock": {
 		"label": "GLOCK", "mode": "semi", "cycle": 0.15, "damage": 0.62, "range": 32.0,
 		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 1.45, "recoil": 0.022,
-		"recover": 10.0, "kick": 0.07, "sound": "pistol", "pellets": 1, "spread": 0.016,
-		"casing": true, "flash": 0.12,
-	},
-	"m18": {
-		"label": "M18", "mode": "semi", "cycle": 0.16, "damage": 0.60, "range": 32.0,
-		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 1.50, "recoil": 0.021,
 		"recover": 10.0, "kick": 0.07, "sound": "pistol", "pellets": 1, "spread": 0.016,
 		"casing": true, "flash": 0.12,
 	},
@@ -105,41 +103,11 @@ const DEFS := {
 		"recover": 6.5, "kick": 0.16, "sound": "pistol_heavy", "pellets": 1, "spread": 0.014,
 		"casing": true, "flash": 0.13,
 	},
-	"deagle_silver": {
-		"label": "SILVER DEAGLE", "mode": "semi", "cycle": 0.32, "damage": 1.80, "range": 44.0,
-		"aim": 0.70, "mag": 7, "reserve": 28, "reload": 1.95, "recoil": 0.062,
-		"recover": 6.2, "kick": 0.18, "sound": "pistol_heavy", "pellets": 1, "spread": 0.012,
-		"casing": true, "flash": 0.14,
-	},
 	"svch": {
 		"label": "SVCH", "mode": "semi", "cycle": 0.22, "damage": 2.15, "range": 110.0,
 		"aim": 0.52, "mag": 10, "reserve": 40, "reload": 2.70, "recoil": 0.058,
 		"recover": 6.0, "kick": 0.17, "sound": "rifle", "pellets": 1, "spread": 0.006,
 		"casing": true, "flash": 0.14,
-	},
-	"hti": {
-		"label": "HTI", "mode": "bolt", "cycle": 1.45, "damage": 4.20, "range": 170.0,
-		"aim": 0.46, "mag": 5, "reserve": 20, "reload": 3.40, "recoil": 0.095,
-		"recover": 4.4, "kick": 0.24, "sound": "boom", "pellets": 1, "spread": 0.004,
-		"casing": true, "flash": 0.16,
-	},
-	"m99": {
-		"label": "M99", "mode": "bolt", "cycle": 1.70, "damage": 4.50, "range": 180.0,
-		"aim": 0.44, "mag": 1, "reserve": 12, "reload": 3.10, "recoil": 0.105,
-		"recover": 4.2, "kick": 0.26, "sound": "boom", "pellets": 1, "spread": 0.003,
-		"casing": true, "flash": 0.16,
-	},
-	"xm500": {
-		"label": "XM500", "mode": "bolt", "cycle": 1.50, "damage": 4.30, "range": 175.0,
-		"aim": 0.46, "mag": 5, "reserve": 20, "reload": 3.50, "recoil": 0.098,
-		"recover": 4.3, "kick": 0.24, "sound": "boom", "pellets": 1, "spread": 0.004,
-		"casing": true, "flash": 0.16,
-	},
-	"ballista": {
-		"label": "BALLISTA", "mode": "bolt", "cycle": 1.25, "damage": 3.20, "range": 150.0,
-		"aim": 0.48, "mag": 7, "reserve": 28, "reload": 3.00, "recoil": 0.078,
-		"recover": 4.8, "kick": 0.20, "sound": "boom", "pellets": 1, "spread": 0.004,
-		"casing": true, "flash": 0.15,
 	},
 	"bolt": {
 		"label": "BOLT ACTION", "mode": "bolt", "cycle": 1.35, "damage": 3.10, "range": 140.0,
@@ -153,29 +121,11 @@ const DEFS := {
 		"recover": 4.0, "kick": 0.27, "sound": "boom", "pellets": 1, "spread": 0.003,
 		"casing": true, "flash": 0.16,
 	},
-	"bolt_tan": {
-		"label": "TAN SNIPER", "mode": "bolt", "cycle": 1.40, "damage": 3.90, "range": 165.0,
-		"aim": 0.46, "mag": 6, "reserve": 24, "reload": 3.20, "recoil": 0.090,
-		"recover": 4.5, "kick": 0.22, "sound": "boom", "pellets": 1, "spread": 0.003,
-		"casing": true, "flash": 0.16,
-	},
-	"cal50_tan": {
-		"label": "TAN .50 CAL", "mode": "semi", "cycle": 0.34, "damage": 4.30, "range": 180.0,
-		"aim": 0.44, "mag": 10, "reserve": 40, "reload": 3.00, "recoil": 0.098,
-		"recover": 4.2, "kick": 0.25, "sound": "boom", "pellets": 1, "spread": 0.003,
-		"casing": true, "flash": 0.16,
-	},
 	"mossberg": {
 		"label": "MOSSBERG", "mode": "pump", "cycle": 0.88, "damage": 0.52, "range": 20.0,
 		"aim": 0.95, "mag": 6, "reserve": 24, "reload": 4.20, "recoil": 0.088,
 		"recover": 4.6, "kick": 0.22, "sound": "boom", "pellets": 8, "spread": 0.055,
 		"casing": true, "flash": 0.15, "falloff": 8.0,
-	},
-	"gauge12": {
-		"label": "12 GAUGE", "mode": "pump", "cycle": 0.92, "damage": 0.50, "range": 19.0,
-		"aim": 0.95, "mag": 5, "reserve": 20, "reload": 4.00, "recoil": 0.090,
-		"recover": 4.5, "kick": 0.22, "sound": "boom", "pellets": 8, "spread": 0.058,
-		"casing": true, "flash": 0.15, "falloff": 7.5,
 	},
 	"mac1014": {
 		"label": "MAC 1014", "mode": "semi", "cycle": 0.28, "damage": 0.50, "range": 21.0,

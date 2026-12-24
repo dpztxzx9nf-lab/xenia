@@ -6,11 +6,10 @@ signal buy(item: String)
 signal closed
 
 const GUNS := {
-	"uzi": 500, "sawed_off": 600, "m18": 250, "deagle": 750, "mossberg": 900, "gauge12": 900,
-	"mpx": 1000, "rattler": 1300, "ak": 1400, "m4": 1500, "tavor": 1500, "scar": 1700,
-	"bolt": 1100, "ballista": 1600, "svch": 2000, "mac1014": 2000, "chainsaw": 2200,
-	"m99": 2600, "hti": 2800, "xm500": 2800, "lmg_tan": 3000, "lmg_black": 3200, "cal50": 3600, "rpg": 4000,
-	"deagle_silver": 950, "bolt_tan": 2200, "cal50_tan": 3600,
+	"uzi": 500, "sawed_off": 600, "deagle": 750, "mossberg": 900,
+	"mpx": 1000, "rattler": 1300, "ak": 1400, "m4": 1500, "scar": 1700,
+	"bolt": 1100, "svch": 2000, "mac1014": 2000, "chainsaw": 2200,
+	"lmg_tan": 3000, "cal50": 3600, "rpg": 4000,
 }
 const UPGRADES := {
 	"ammo": {"name": "FULL AMMO", "note": "Refill every gun you own", "price": 400, "step": 0, "max": 0},

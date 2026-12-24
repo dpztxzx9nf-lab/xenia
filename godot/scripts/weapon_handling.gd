@@ -11,7 +11,7 @@ class_name WeaponHandling
 
 ## How a weapon is reloaded.
 ## style: mag (swap a magazine), shells (one at a time), rounds (one at a time from the top),
-##   single (one cartridge in the breech), rocket, cord (pull start), pistol.
+##   rocket, cord (pull start), pistol.
 ## finish: what chambers the next round. tap (left palm on the bolt catch), handle (left hand
 ##   on the charging handle), right (right hand on the bolt), bolt (lift, pull, push, close),
 ##   pump, slide (released by the thumb), rack (left hand over the slide).
@@ -19,62 +19,47 @@ const DEFS := {
 	"m4": {"style": "mag", "finish": "tap", "travel": 0.062, "hold": Vector3(0.172, -0.035, 0.0), "out": Vector3(0.05, -0.19, 0.0), "catch": Vector3(0.030, 0.135, -0.018), "metal": "poly", "charge": "light"},
 	"ak": {"style": "mag", "finish": "right", "travel": 0.085, "hold": Vector3(0.200, -0.115, 0.0), "out": Vector3(0.06, -0.20, 0.0), "pivot": Vector3(0.185, 0.030, 0.0), "rock": 0.55, "bolt": Vector3(0.129, 0.085, 0.032), "metal": "steel", "charge": "heavy"},
 	"scar": {"style": "mag", "finish": "tap", "travel": 0.080, "hold": Vector3(0.165, 0.010, 0.0), "out": Vector3(0.03, -0.17, 0.0), "catch": Vector3(0.045, 0.136, -0.020), "metal": "steel", "charge": "heavy"},
-	"tavor": {"style": "mag", "finish": "handle", "travel": 0.060, "hold": Vector3(-0.150, -0.110, 0.0), "out": Vector3(-0.05, -0.21, 0.0), "handle": Vector3(0.168, 0.128, -0.026), "pull": 0.085, "metal": "poly", "charge": "light", "back": 0.02},
 	"rattler": {"style": "mag", "finish": "handle", "travel": 0.055, "hold": Vector3(0.190, -0.100, 0.0), "out": Vector3(0.05, -0.20, 0.0), "handle": Vector3(-0.018, 0.176, -0.010), "pull": 0.070, "metal": "poly", "charge": "light"},
 	"uzi": {"style": "mag", "finish": "handle", "travel": 0.090, "hold": Vector3(0.006, -0.105, 0.0), "out": Vector3(0.03, -0.21, 0.0), "handle": Vector3(0.160, 0.212, 0.0), "pull": 0.090, "metal": "steel", "charge": "heavy", "open_bolt": true},
 	"mpx": {"style": "mag", "finish": "handle", "travel": 0.050, "hold": Vector3(0.262, -0.095, 0.0), "out": Vector3(0.08, -0.19, 0.0), "handle": Vector3(-0.026, 0.216, -0.018), "pull": 0.075, "metal": "poly", "charge": "light"},
 	"svch": {"style": "mag", "finish": "tap", "travel": 0.080, "hold": Vector3(0.130, 0.002, 0.0), "out": Vector3(0.02, -0.16, 0.0), "catch": Vector3(0.014, 0.077, -0.020), "metal": "heavy", "charge": "heavy"},
 	"cal50": {"style": "mag", "finish": "right", "travel": 0.105, "hold": Vector3(0.150, -0.030, 0.0), "out": Vector3(0.02, -0.18, 0.0), "bolt": Vector3(0.098, 0.103, 0.036), "metal": "heavy", "charge": "heavy"},
-	"xm500": {"style": "mag", "finish": "bolt", "travel": 0.120, "hold": Vector3(-0.150, -0.030, 0.0), "out": Vector3(0.0, -0.18, 0.0), "axis": Vector2(0.135, 0.0), "bolt": Vector3(-0.003, 0.101, 0.044), "metal": "heavy", "back": 0.03},
-	"ballista": {"style": "mag", "finish": "bolt", "travel": 0.110, "hold": Vector3(0.148, -0.008, 0.0), "out": Vector3(0.0, -0.16, 0.0), "axis": Vector2(0.117, 0.0), "bolt": Vector3(0.044, 0.079, 0.044), "metal": "heavy"},
-	"hti": {"style": "held_mag", "finish": "bolt", "travel": 0.120, "axis": Vector2(0.058, 0.0), "bolt": Vector3(-0.604, 0.012, 0.045), "metal": "heavy"},
-	"m99": {"style": "single", "finish": "bolt", "travel": 0.130, "axis": Vector2(0.139, 0.004), "bolt": Vector3(-0.030, 0.070, 0.043), "breech": Vector3(-0.085, 0.139, 0.004)},
 	"bolt": {"style": "rounds", "count": 4, "finish": "bolt", "travel": 0.100, "axis": Vector2(0.055, 0.0), "bolt": Vector3(0.042, 0.011, 0.037), "breech": Vector3(0.105, 0.062, 0.0)},
 	"lmg_tan": {"style": "belt", "finish": "none", "travel": 0.0, "hold": Vector3(0.212, -0.085, 0.0), "out": Vector3(0.0, -0.22, -0.05), "handle": Vector3(0.055, 0.086, 0.030), "pull": 0.075, "cover": Vector3(0.290, 0.196, 0.0), "latch": Vector3(0.160, 0.200, 0.0), "metal": "poly", "charge": "heavy"},
-	"lmg_black": {"style": "drum", "finish": "right", "travel": 0.085, "hold": Vector3(0.185, -0.140, 0.0), "out": Vector3(0.0, -0.24, -0.03), "bolt": Vector3(0.243, 0.116, 0.036), "metal": "steel", "charge": "heavy"},
 	"mossberg": {"style": "shells", "count": 5, "finish": "pump", "travel": 0.075, "port": Vector3(0.115, 0.012, 0.0), "slide": 0.085},
-	"gauge12": {"style": "shells", "count": 4, "finish": "pump", "travel": 0.085, "port": Vector3(0.235, 0.052, 0.0), "slide": 0.095},
 	"mac1014": {"style": "shells", "count": 6, "finish": "right", "travel": 0.075, "port": Vector3(0.215, 0.092, 0.0), "bolt": Vector3(0.257, 0.125, 0.027), "charge": "heavy"},
 	"sawed_off": {"style": "shells", "count": 2, "finish": "pump", "travel": 0.075, "port": Vector3(0.235, 0.012, 0.0), "slide": 0.080},
 	"rpg": {"style": "rocket", "finish": "none", "travel": 0.0, "back": 0.22},
 	"chainsaw": {"style": "cord", "finish": "none", "travel": 0.0, "cord": Vector3(0.200, 0.010, -0.068)},
 	"glock": {"style": "pistol", "finish": "slide", "travel": 0.078, "charge": "slide"},
-	"m18": {"style": "pistol", "finish": "rack", "travel": 0.070, "rack": Vector3(-0.035, 0.185, 0.0), "charge": "slide"},
 	"deagle": {"style": "pistol", "finish": "rack", "travel": 0.095, "rack": Vector3(-0.005, 0.220, 0.0), "charge": "heavy"},
-	"deagle_silver": {"style": "pistol", "finish": "rack", "travel": 0.095, "rack": Vector3(-0.005, 0.220, 0.0), "charge": "heavy"},
-	"bolt_tan": {"style": "mag", "finish": "bolt", "travel": 0.115, "hold": Vector3(0.155, -0.010, 0.0), "out": Vector3(0.0, -0.17, 0.0), "axis": Vector2(0.114, 0.0), "bolt": Vector3(0.054, 0.070, 0.044), "metal": "heavy"},
-	"cal50_tan": {"style": "mag", "finish": "right", "travel": 0.072, "hold": Vector3(0.156, -0.036, 0.0), "out": Vector3(0.02, -0.19, 0.0), "bolt": Vector3(0.088, 0.104, 0.036), "metal": "heavy", "charge": "heavy"},
 }
 
 ## Where the empty case leaves, and its size in metres: radius, length, and whether it is a shotgun shell.
 const PORTS := {
 	"ak": [Vector3(0.115, 0.083, 0.018), 0.0056, 0.039, false], "m4": [Vector3(0.088, 0.170, 0.018), 0.0048, 0.045, false],
-	"scar": [Vector3(0.158, 0.178, 0.020), 0.0060, 0.051, false], "tavor": [Vector3(-0.250, 0.110, 0.024), 0.0048, 0.045, false],
+	"scar": [Vector3(0.158, 0.178, 0.020), 0.0060, 0.051, false],
 	"rattler": [Vector3(0.150, 0.130, 0.020), 0.0050, 0.035, false], "uzi": [Vector3(0.008, 0.166, 0.022), 0.0049, 0.019, false],
 	"mpx": [Vector3(0.188, 0.188, 0.020), 0.0049, 0.019, false], "glock": [Vector3(0.132, 0.196, 0.022), 0.0049, 0.019, false],
-	"m18": [Vector3(0.117, 0.190, 0.022), 0.0049, 0.019, false], "deagle": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
-	"svch": [Vector3(0.118, 0.094, 0.020), 0.0060, 0.051, false], "hti": [Vector3(-0.668, 0.060, 0.022), 0.0100, 0.099, false],
-	"m99": [Vector3(-0.110, 0.139, 0.024), 0.0102, 0.099, false], "xm500": [Vector3(0.012, 0.135, 0.026), 0.0102, 0.099, false],
-	"ballista": [Vector3(0.148, 0.118, 0.022), 0.0074, 0.069, false], "bolt": [Vector3(0.105, 0.058, 0.018), 0.0060, 0.063, false],
+	"deagle": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
+	"svch": [Vector3(0.118, 0.094, 0.020), 0.0060, 0.051, false],
+	"bolt": [Vector3(0.105, 0.058, 0.018), 0.0060, 0.063, false],
 	"cal50": [Vector3(0.132, 0.104, 0.024), 0.0102, 0.099, false], "lmg_tan": [Vector3(0.200, 0.120, 0.036), 0.0048, 0.045, false],
-	"lmg_black": [Vector3(0.182, 0.094, 0.030), 0.0060, 0.051, false], "mossberg": [Vector3(0.136, 0.053, 0.020), 0.0102, 0.058, true],
-	"gauge12": [Vector3(0.238, 0.094, 0.022), 0.0102, 0.058, true], "mac1014": [Vector3(0.230, 0.132, 0.022), 0.0102, 0.058, true],
-	"sawed_off": [Vector3(0.242, 0.052, 0.022), 0.0102, 0.058, true], "deagle_silver": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
-	"bolt_tan": [Vector3(0.155, 0.114, 0.024), 0.0102, 0.083, false], "cal50_tan": [Vector3(0.165, 0.110, 0.026), 0.0102, 0.099, false],
+	"mossberg": [Vector3(0.136, 0.053, 0.020), 0.0102, 0.058, true],
+	"mac1014": [Vector3(0.230, 0.132, 0.022), 0.0102, 0.058, true],
+	"sawed_off": [Vector3(0.242, 0.052, 0.022), 0.0102, 0.058, true],
 }
 
 ## Push straight back (metres), muzzle rise (radians), roll (radians), and seconds to settle.
 const RECOIL := {
 	"ak": [0.030, 0.034, 0.030, 0.15], "m4": [0.018, 0.018, 0.014, 0.11], "scar": [0.032, 0.030, 0.016, 0.15],
-	"tavor": [0.022, 0.014, 0.012, 0.11], "rattler": [0.018, 0.026, 0.022, 0.10], "uzi": [0.014, 0.022, 0.026, 0.10],
-	"mpx": [0.011, 0.013, 0.012, 0.09], "glock": [0.022, 0.085, 0.030, 0.15], "m18": [0.020, 0.074, 0.024, 0.16],
-	"deagle": [0.045, 0.230, 0.050, 0.27], "svch": [0.036, 0.048, 0.016, 0.21], "hti": [0.085, 0.070, 0.020, 0.42],
-	"m99": [0.095, 0.080, 0.024, 0.48], "xm500": [0.080, 0.062, 0.020, 0.42], "ballista": [0.058, 0.054, 0.016, 0.34],
+	"rattler": [0.018, 0.026, 0.022, 0.10], "uzi": [0.014, 0.022, 0.026, 0.10],
+	"mpx": [0.011, 0.013, 0.012, 0.09], "glock": [0.022, 0.085, 0.030, 0.15],
+	"deagle": [0.045, 0.230, 0.050, 0.27], "svch": [0.036, 0.048, 0.016, 0.21],
 	"bolt": [0.054, 0.070, 0.026, 0.33], "cal50": [0.080, 0.082, 0.022, 0.32], "lmg_tan": [0.016, 0.012, 0.014, 0.11],
-	"lmg_black": [0.021, 0.015, 0.018, 0.12], "mossberg": [0.066, 0.090, 0.026, 0.30], "gauge12": [0.068, 0.082, 0.024, 0.31],
+	"mossberg": [0.066, 0.090, 0.026, 0.30],
 	"mac1014": [0.050, 0.068, 0.022, 0.23], "sawed_off": [0.072, 0.190, 0.060, 0.36], "rpg": [0.018, 0.045, 0.030, 0.50],
-	"chainsaw": [0.0, 0.0, 0.0, 0.1], "deagle_silver": [0.049, 0.255, 0.054, 0.30],
-	"bolt_tan": [0.078, 0.064, 0.018, 0.40], "cal50_tan": [0.074, 0.074, 0.020, 0.31],
+	"chainsaw": [0.0, 0.0, 0.0, 0.1],
 }
 
 const LIFT := -1.12
@@ -106,9 +91,8 @@ static func _build(kind: String, dry: bool) -> Dictionary:
 	var seconds := float(Weapons.spec(kind).get("reload", 2.0))
 	var done := 0.72
 	match String(gun["style"]):
-		"mag", "drum":
-			var slow := String(gun["style"]) == "drum"
-			var t: Array = [0.10, 0.24, 0.36, 0.42, 0.52, 0.68] if not slow else [0.08, 0.22, 0.34, 0.42, 0.55, 0.70]
+		"mag":
+			var t: Array = [0.10, 0.24, 0.36, 0.42, 0.52, 0.68]
 			made["gap"] = [[t[0], 0.0], [t[1], 1.0], [t[4] - 0.02, 1.0], [t[5], 0.0]]
 			made["stow"] = [[t[1], 0.0], [t[2], 1.0], [t[3], 1.0], [t[4], 0.0]]
 			made["hidden"] = [t[2] - 0.02, t[3] + 0.02]
@@ -126,9 +110,6 @@ static func _build(kind: String, dry: bool) -> Dictionary:
 			made["left"] = [[0.10, "rest"], [0.17, "latch"], [0.24, "latch"], [0.31, "mag"], [0.38, "mag"], [0.44, "belt"], [0.46, "belt"], [0.52, "mag"], [0.62, "mag"],
 				[0.68, Vector3(0.200, 0.150, -0.050)], [0.76, Vector3(0.215, 0.165, -0.005)], [0.83, "latch"], [0.90, "latch"], [0.98, "rest"]]
 			made["cues"] = [[0.06, "charge_back_heavy"], [0.125, "charge_forward_heavy"], [0.17, "cover_open"], [0.31, "mag_out_" + metal], [0.44, "grab"], [0.59, "mag_in_" + metal], [0.68, "belt"], [0.885, "cover_close"]]
-		"held_mag":
-			made["cues"] = [[0.12, "mag_out_" + metal], [0.46, "grab"], [0.81 - 0.085 / seconds, "mag_in_" + metal]]
-			done = 0.80
 		"shells", "rounds":
 			var count := int(gun["count"])
 			var top := String(gun["style"]) == "rounds"
@@ -146,12 +127,6 @@ static func _build(kind: String, dry: bool) -> Dictionary:
 				made["cues"] += [[0.05, "bolt_open"], [0.79, "bolt_close"]]
 				made["cues"].sort_custom(func(a, b): return a[0] < b[0])
 			done = till + 0.02
-		"single":
-			made["lift"] = [[0.06, 0.0], [0.10, 1.0], [0.84, 1.0], [0.89, 0.0]]
-			made["action"] = [[0.10, 0.0], [0.18, 1.0], [0.76, 1.0], [0.84, 0.0]]
-			made["right"] = [[0.0, "grip"], [0.06, "bolt"], [0.18, "bolt"], [0.25, "grip"], [0.70, "grip"], [0.76, "bolt"], [0.90, "bolt"], [0.97, "grip"]]
-			made["left"] = [[0.10, "rest"], [0.26, "belt"], [0.32, "belt"], [0.46, "round"], [0.68, "round"], [0.86, "rest"]]
-			made["cues"] = [[0.06, "bolt_open"], [0.30, "grab"], [0.61, "round_in"], [0.76, "bolt_close"]]
 		"rocket":
 			made["left"] = [[0.02, "rest"], [0.16, "belt"], [0.26, "belt"], [0.42, "round"], [0.80, "round"], [0.94, "rest"]]
 			made["cues"] = [[0.22, "grab"], [0.54, "rocket_slide"], [0.70, "rocket_lock"]]
@@ -213,18 +188,18 @@ static func cycle_cues(kind: String) -> Array:
 	var length := Weapons.cycle_time(kind)
 	match String(Weapons.spec(kind).get("mode", "")):
 		"bolt":
-			return [] if kind == "m99" else [[length * 0.26, "bolt_open"], [length * 0.55, "bolt_close"]]
+			return [[length * 0.26, "bolt_open"], [length * 0.55, "bolt_close"]]
 		"pump":
 			return [[length * 0.24, "pump_back"], [length * 0.47, "pump_forward"]]
 	return []
 
 
-## When the case leaves, in seconds from the trigger. Below zero means it stays in until the reload.
+## When the case leaves, in seconds from the trigger.
 static func eject_delay(kind: String) -> float:
 	var length := Weapons.cycle_time(kind)
 	match String(Weapons.spec(kind).get("mode", "")):
 		"bolt":
-			return -1.0 if kind == "m99" else length * 0.46
+			return length * 0.46
 		"pump":
 			return length * 0.36
 	return 0.0
@@ -239,10 +214,9 @@ static func cycle(kind: String, elapsed: float) -> Dictionary:
 	var u := elapsed / length
 	match String(Weapons.spec(kind).get("mode", "")):
 		"bolt":
-			if kind != "m99":
-				state["right"] = smoothstep(BOLT_START, 0.26, u) * (1.0 - smoothstep(0.80, BOLT_END, u))
-				state["lift"] = smoothstep(0.26, 0.34, u) * (1.0 - smoothstep(0.68, 0.76, u))
-				state["action"] = smoothstep(0.34, 0.47, u) * (1.0 - smoothstep(0.54, 0.68, u))
+			state["right"] = smoothstep(BOLT_START, 0.26, u) * (1.0 - smoothstep(0.80, BOLT_END, u))
+			state["lift"] = smoothstep(0.26, 0.34, u) * (1.0 - smoothstep(0.68, 0.76, u))
+			state["action"] = smoothstep(0.34, 0.47, u) * (1.0 - smoothstep(0.54, 0.68, u))
 		"pump":
 			state["pump"] = smoothstep(0.24, 0.38, u) * (1.0 - smoothstep(0.46, 0.60, u))
 			state["action"] = state["pump"]

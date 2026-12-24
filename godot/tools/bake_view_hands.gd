@@ -15,7 +15,7 @@ func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DESTINATION))
 	var poses := {
 		"grip_r": ["r", Avatar.PISTOL_FINGERS_R], "wrap_l": ["l", Avatar.PISTOL_FINGERS_L],
-		"cradle_l": ["l", Avatar.M99_CRADLE_FINGERS], "grasp_l": ["l", Avatar.HTI_SUPPORT_FINGERS],
+		"cradle_l": ["l", Avatar.CRADLE_FINGERS], "grasp_l": ["l", Avatar.SUPPORT_FINGERS],
 	}
 	var ok := true
 	for title: String in poses:

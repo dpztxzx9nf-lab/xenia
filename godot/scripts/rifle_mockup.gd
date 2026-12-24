@@ -22,57 +22,40 @@ const POINTS := {
 	"ak": [Vector3(0.577, 0.066, 0.0), Vector3(0.294, 0.041, 0.04), Vector3(0.0, -0.03, -0.025)],
 	"m4": [Vector3(0.669, 0.172, 0.0), Vector3(0.38, 0.12, 0.03), LONG_GRIP],
 	"scar": [Vector3(0.678, 0.188, 0.0), Vector3(0.323, 0.145, 0.03), LONG_GRIP],
-	"tavor": [Vector3(0.481, 0.110, 0.0), Vector3(0.232, 0.055, 0.03), LONG_GRIP],
 	"rattler": [Vector3(0.457, 0.127, 0.0), Vector3(0.295, 0.090, 0.03), LONG_GRIP],
 	"uzi": [Vector3(0.448, 0.144, 0.0), Vector3(0.210, 0.095, 0.03), LONG_GRIP],
 	"rpg": [Vector3(0.526, 0.097, 0.0), Vector3(-0.128, 0.018, 0.03), Vector3(0.0, -0.01, -0.02)],
 	"glock": [Vector3(0.353, 0.183, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"mpx": [Vector3(0.431, 0.180, 0.0), Vector3(0.22, 0.10, 0.03), LONG_GRIP],
-	"m18": [Vector3(0.299, 0.179, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
-	"deagle_silver": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
-	# The HTI's hands are posed by the sniper hold, so it carries only a muzzle.
-	"hti": [Vector3(0.284, 0.050, 0.0)],
-	"m99": [Vector3(0.993, 0.130, 0.0), Vector3(0.289, 0.074, 0.03), LONG_GRIP],
-	"xm500": [Vector3(0.851, 0.125, 0.0), Vector3(0.223, 0.093, 0.03), LONG_GRIP],
 	"svch": [Vector3(0.795, 0.099, 0.0), Vector3(0.219, 0.076, 0.03), LONG_GRIP],
-	"ballista": [Vector3(0.874, 0.111, 0.0), Vector3(0.391, 0.106, 0.03), LONG_GRIP],
 	"bolt": [Vector3(0.767, 0.053, 0.0), Vector3(0.280, -0.012, 0.03), LONG_GRIP],
 	"lmg_tan": [Vector3(0.848, 0.143, 0.0), Vector3(0.200, 0.016, 0.03), LONG_GRIP],
-	"lmg_black": [Vector3(0.816, 0.108, 0.0), Vector3(0.230, -0.020, 0.03), LONG_GRIP],
 	"mossberg": [Vector3(0.740, 0.053, 0.0), Vector3(0.330, -0.010, 0.03), LONG_GRIP],
-	"gauge12": [Vector3(0.813, 0.101, 0.0), Vector3(0.560, 0.020, 0.03), LONG_GRIP],
 	"mac1014": [Vector3(0.820, 0.128, 0.0), Vector3(0.405, 0.090, 0.03), LONG_GRIP],
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
-	"bolt_tan": [Vector3(1.120, 0.112, 0.0), Vector3(0.400, 0.090, 0.03), LONG_GRIP],
-	"cal50_tan": [Vector3(0.938, 0.101, 0.0), Vector3(0.360, 0.050, 0.03), LONG_GRIP],
 }
 
 # Magazine base, and the direction the magazine slides into the grip.
 const PISTOL_MAGS := {
 	"glock": [Vector3(-0.038, -0.083, 0.0), Vector3(0.281, 0.960, 0.0)],
-	"m18": [Vector3(-0.066, -0.151, 0.0), Vector3(0.236, 0.972, 0.0)],
 	"deagle": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
-	"deagle_silver": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
 }
 
 # Meshes that move, besides the body. Each file is <kind>_<part>.res.
 const PARTS := {
 	"m4": ["mag", "action", "handle"], "ak": ["mag", "action"], "scar": ["mag", "action"],
-	"tavor": ["mag", "action", "handle"], "rattler": ["mag", "action", "handle"], "uzi": ["mag", "action", "handle"],
-	"mpx": ["mag", "action", "handle"], "rpg": ["round"], "glock": ["mag", "action"], "m18": ["mag", "action"],
-	"deagle": ["mag", "action"], "hti": ["mag", "action"], "m99": ["round", "action"], "xm500": ["mag", "action"],
-	"svch": ["mag", "action"], "ballista": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
-	"deagle_silver": ["mag", "action"], "bolt_tan": ["mag", "action"], "cal50_tan": ["mag", "action"],
-	"lmg_tan": ["mag", "cover", "handle"], "lmg_black": ["mag", "action"], "mossberg": ["round", "pump", "action"],
-	"gauge12": ["round", "pump", "action"], "mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
+	"rattler": ["mag", "action", "handle"], "uzi": ["mag", "action", "handle"],
+	"mpx": ["mag", "action", "handle"], "rpg": ["round"], "glock": ["mag", "action"],
+	"deagle": ["mag", "action"],
+	"svch": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
+	"lmg_tan": ["mag", "cover", "handle"], "mossberg": ["round", "pump", "action"],
+	"mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
 	"chainsaw": ["chain"],
 }
 const ROCKET_HOLD := Vector3(0.300, 0.060, -0.030)
-
-const HTI_MAG_SEAT := Vector3(-0.666, -0.046, 0.0)
 
 static var _materials := {}
 
@@ -324,9 +307,7 @@ func _place(spot: Variant) -> Variant:
 
 ## Move whatever leaves the weapon during a reload. A phase below zero seats it.
 func pose_reload(phase: float) -> void:
-	if _kind == "hti":
-		pose_hti_magazine(phase)
-	elif PISTOL_MAGS.has(_kind):
+	if PISTOL_MAGS.has(_kind):
 		pose_pistol_magazine(phase)
 	elif _mag:
 		_pose_magazine(phase)
@@ -374,12 +355,6 @@ func _pose_round(phase: float) -> void:
 	if phase < 0.0:
 		return
 	var gun: Dictionary = WeaponHandling.DEFS[_kind]
-	if _kind == "m99":
-		var breech: Vector3 = gun["breech"]
-		var side := breech + Vector3(0.03, 0.05, -0.12)
-		_round.visible = phase > 0.43 and phase < 0.76
-		_round.position = side.lerp(breech, smoothstep(0.48, 0.60, phase)) + Vector3(0.060, 0.0, 0.0) * smoothstep(0.60, 0.67, phase)
-		return
 	var loads: Array = WeaponHandling.plan(_kind, dry)["loads"]
 	var turn := (phase - float(loads[0])) / float(loads[1])
 	var u := clampf(turn - floorf(turn), 0.0, 1.0)
@@ -437,21 +412,3 @@ func _place_magazine(seat: Vector3, offset: Vector3, tilt: float) -> void:
 	var turn := Basis(Vector3.BACK, tilt)
 	_mag.transform = Transform3D(turn, seat + offset - turn * seat)
 
-
-func _hti_mag_pose(phase: float) -> Vector3:
-	if phase < 0.44:
-		return HTI_MAG_SEAT + Vector3.DOWN * (0.19 * smoothstep(0.12, 0.33, phase))
-	var gap := 1.0 - smoothstep(0.64, 0.81, phase)
-	return HTI_MAG_SEAT + Vector3(0.025, -0.22, 0.04) * gap
-
-
-func hti_mag_hand(phase: float) -> Vector3:
-	return _hti_mag_pose(phase) + Vector3(-0.015, -0.054, 0.087)
-
-
-func pose_hti_magazine(phase: float) -> void:
-	if not is_instance_valid(_mag):
-		return
-	_mag.visible = phase < 0.37 or phase > 0.56
-	var tilt := -0.14 * (1.0 - smoothstep(0.64, 0.81, phase)) if phase > 0.56 else 0.0
-	_place_magazine(HTI_MAG_SEAT, _hti_mag_pose(phase) - HTI_MAG_SEAT, tilt)

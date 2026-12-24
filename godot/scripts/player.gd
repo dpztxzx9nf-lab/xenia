@@ -387,8 +387,6 @@ func _tick_combat(delta: float) -> void:
 		var after := reload_phase()
 		if _audio:
 			_audio.follow_reload(weapon, before, after, _mag() <= 0)
-		if weapon == "m99" and before < 0.16 and after >= 0.16:
-			_eject_casing()
 		if _reload_left <= 0.0:
 			_finish_reload()
 	if chat_controls_locked:
@@ -888,7 +886,7 @@ func _apply_kick(gun: Dictionary) -> void:
 
 
 func _tick_casing(delta: float) -> void:
-	# A bolt, a pump, or the M99's breech throws the case only when it opens.
+	# A bolt or a pump throws the case only when it opens.
 	if _casing_wait > 0.0:
 		_casing_wait -= delta
 		if _casing_wait <= 0.0:
@@ -1052,8 +1050,6 @@ func _physics_process(delta: float) -> void:
 			_set_weapon("m4")
 		elif Input.is_action_just_pressed("weapon_scar"):
 			_set_weapon("scar")
-		elif Input.is_action_just_pressed("weapon_tavor"):
-			_set_weapon("tavor")
 		elif Input.is_action_just_pressed("weapon_rattler"):
 			_set_weapon("rattler")
 		elif Input.is_action_just_pressed("weapon_uzi"):
@@ -1064,28 +1060,14 @@ func _physics_process(delta: float) -> void:
 			_set_weapon("glock")
 		elif Input.is_action_just_pressed("weapon_mpx"):
 			_set_weapon("mpx")
-		elif Input.is_action_just_pressed("weapon_m18"):
-			_set_weapon("m18")
-		elif Input.is_action_just_pressed("weapon_hti"):
-			_set_weapon("hti")
-		elif Input.is_action_just_pressed("weapon_m99"):
-			_set_weapon("m99")
-		elif Input.is_action_just_pressed("weapon_xm500"):
-			_set_weapon("xm500")
 		elif Input.is_action_just_pressed("weapon_svch"):
 			_set_weapon("svch")
-		elif Input.is_action_just_pressed("weapon_ballista"):
-			_set_weapon("ballista")
 		elif Input.is_action_just_pressed("weapon_bolt"):
 			_set_weapon("bolt")
 		elif Input.is_action_just_pressed("weapon_lmg_tan"):
 			_set_weapon("lmg_tan")
-		elif Input.is_action_just_pressed("weapon_lmg_black"):
-			_set_weapon("lmg_black")
 		elif Input.is_action_just_pressed("weapon_mossberg"):
 			_set_weapon("mossberg")
-		elif Input.is_action_just_pressed("weapon_gauge12"):
-			_set_weapon("gauge12")
 		elif Input.is_action_just_pressed("weapon_mac1014"):
 			_set_weapon("mac1014")
 		elif Input.is_action_just_pressed("weapon_sawed_off"):
@@ -1193,6 +1175,7 @@ func _physics_process(delta: float) -> void:
 
 
 func equip_weapon(kind: String) -> void:
+	kind = Weapons.resolve(kind)
 	if kind in Weapons.ORDER:
 		_set_weapon(kind)
 

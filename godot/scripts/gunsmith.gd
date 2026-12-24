@@ -1,0 +1,569 @@
+extends Node3D
+
+## The 3D workbench. Pick a weapon on the left, fit parts from the tray, then save. Every
+## weapon changed since the last save is saved together.
+
+const WeaponModel := preload("res://scripts/rifle_mockup.gd")
+const Sockets := preload("res://scripts/weapon_sockets.gd")
+const Finish := preload("res://scripts/weapon_finish.gd")
+const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
+
+const YAW_DEFAULT := -0.42
+const PITCH_DEFAULT := 0.24
+const PITCH_MIN := 0.02
+const PITCH_MAX := 1.30
+const ZOOM_MIN := 0.70
+const ZOOM_MAX := 2.60
+const FOV := 34.0
+## The parts of the screen the panels cover, in pixels of the 900-high layout.
+const LIST_EDGE := 236.0
+const TRAY_EDGE := 208.0
+const HEAD_EDGE := 112.0
+## The bench top, and how far above it the weapon hangs.
+const BENCH_TOP := 0.0
+const CLEARANCE := 0.045
+## Wide enough that the camera is inside it at the furthest zoom on the longest rifle.
+const ROOM := 12.0
+
+const INK := Color("F4F7FA")
+const ACCENT := Color("9BE7B0")
+
+var _kind := ""
+var _category := "optic"
+var _model: Node3D
+var _camera: Camera3D
+var _yaw := YAW_DEFAULT
+var _pitch := PITCH_DEFAULT
+var _zoom := 1.0
+var _dragging := false
+var _bounds := AABB()
+var _look := Vector3.ZERO
+var _look_goal := Vector3.ZERO
+var _reach := 1.0
+var _reach_goal := 1.0
+var _leave_armed := false
+## A weapon is shown whole until a part of it is picked.
+var _whole := true
+
+var _status: Label
+var _title: Label
+var _save_button: Button
+var _tabs: HBoxContainer
+var _slots: HBoxContainer
+var _cards: HBoxContainer
+var _card_scroll: ScrollContainer
+var _weapon_buttons := {}
+var _fonts: Dictionary = {}
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Boot.map_open = true
+	WeaponBuild.reset_drafts()
+	_build_world()
+	_build_ui()
+	_show_weapon(WeaponBuild.bench)
+	MENU_FEEDBACK.install($HUD/Root)
+	(_weapon_buttons[_kind] as Button).grab_focus()
+
+
+func _process(delta: float) -> void:
+	var pad := Vector2(Input.get_axis("pad_look_left", "pad_look_right"), Input.get_axis("pad_look_up", "pad_look_down"))
+	if pad.length() > 0.18:
+		_yaw = wrapf(_yaw - pad.x * delta * 2.0, -PI, PI)
+		_pitch = clampf(_pitch - pad.y * delta * 1.5, PITCH_MIN, PITCH_MAX)
+	var ease := 1.0 - exp(-8.0 * delta)
+	_look = _look.lerp(_look_goal, ease)
+	_reach = lerpf(_reach, _reach_goal, ease)
+	_aim_camera()
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
+		get_viewport().set_input_as_handled()
+		_leave()
+	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		get_viewport().set_input_as_handled()
+		_step_weapon(1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Q, KEY_E]:
+		get_viewport().set_input_as_handled()
+		_step_weapon(1 if event.physical_keycode == KEY_E else -1)
+	elif event is InputEventMouseButton:
+		var free := get_viewport().gui_get_hovered_control() == null
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = event.pressed and free
+		elif event.pressed and free and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom = clampf(_zoom * 1.08, ZOOM_MIN, ZOOM_MAX)
+		elif event.pressed and free and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom = clampf(_zoom / 1.08, ZOOM_MIN, ZOOM_MAX)
+	elif event is InputEventMouseMotion and _dragging:
+		_yaw = wrapf(_yaw - event.relative.x * 0.007, -PI, PI)
+		_pitch = clampf(_pitch + event.relative.y * 0.007, PITCH_MIN, PITCH_MAX)
+
+
+# --- The bench --------------------------------------------------------------
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var look := Environment.new()
+	look.background_mode = Environment.BG_COLOR
+	look.background_color = Color("1A2027")
+	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	look.ambient_light_color = Color("B4BECB")
+	look.ambient_light_energy = 0.62
+	env.environment = look
+	add_child(env)
+
+	var key := _add_light(Vector3(-52, -34, 0), Color("FFF1E2"), 1.25)
+	key.shadow_enabled = true
+	key.directional_shadow_max_distance = 6.0
+	_add_light(Vector3(-16, 150, 0), Color("BFD2EA"), 0.70)
+	_add_light(Vector3(-8, 24, 0), Color("E8EEF4"), 0.38)
+
+	_box(Vector3(0.0, -0.035, 0.0), Vector3(2.6, 0.07, 1.10), Color("3B2A1D"))
+	_box(Vector3(0.0, -0.48, 0.0), Vector3(2.4, 0.82, 0.90), Color("1C1815"))
+	_box(Vector3(0.0, 0.003, 0.0), Vector3(1.90, 0.006, 0.62), Color("18272E"))
+	_box(Vector3(0.0, -0.92, 0.0), Vector3(ROOM, 0.06, ROOM), Color("181D23"))
+	# Walls all the way round, seen from inside, so the weapon can be turned right about.
+	var room := MeshInstance3D.new()
+	var walls := BoxMesh.new()
+	walls.size = Vector3(ROOM, ROOM, ROOM)
+	walls.flip_faces = true
+	room.mesh = walls
+	room.material_override = Boot.matte(Color("222A33"))
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	room.position.y = ROOM * 0.5 - 0.9
+	add_child(room)
+
+	_model = WeaponModel.new()
+	_model.use_saved_build = true
+	add_child(_model)
+	_camera = Camera3D.new()
+	_camera.current = true
+	_camera.fov = FOV
+	_camera.near = 0.02
+	add_child(_camera)
+
+
+func _refresh_weapon() -> void:
+	_model.preview_spec = WeaponBuild.working(_kind)
+	_model.preview_active = _category
+	_model.show_kind(_kind)
+	_model.position = Vector3.ZERO
+	_bounds = _weapon_bounds()
+	# Hang it over the middle of the mat, clear of the bench however long the magazine is.
+	_model.position = Vector3(-_bounds.get_center().x, BENCH_TOP + CLEARANCE - _bounds.position.y, 0.0)
+	_frame()
+
+
+func _weapon_bounds() -> AABB:
+	var box := AABB()
+	for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.top_level or not mesh.is_visible_in_tree():
+			continue
+		var part := _model.global_transform.affine_inverse() * mesh.global_transform * mesh.mesh.get_aabb()
+		box = part if box.size == Vector3.ZERO else box.merge(part)
+	return box
+
+
+## Turn towards the part being changed, and stand closer the smaller it is.
+func _frame() -> void:
+	var middle := _bounds.get_center()
+	var goal := middle
+	var close := 1.0
+	var gun := Sockets.of(_kind)
+	match "" if _whole else _category:
+		"optic":
+			goal = Vector3(Sockets.seat(_kind, String(WeaponBuild.working(_kind)["optic"])).x, Sockets.rail(_kind)[0] + 0.02, 0.0)
+			close = 0.62
+		"muzzle":
+			goal = Vector3(gun["muzzle"][0], gun["muzzle"][1], 0.0)
+			close = 0.66
+		"underbarrel":
+			goal = Vector3(gun["under"][0], gun["under"][1] - 0.03, 0.0)
+			close = 0.58
+		"side":
+			var spots: Array = gun["side"]["at"]
+			goal = Vector3((float(spots[0]) + float(spots[-1])) * 0.5, middle.y, 0.0)
+			close = 0.62
+		"magazine":
+			var foot: Array = gun["mag"]["slices"][-1]
+			goal = Vector3((float(foot[1]) + float(foot[2])) * 0.5, foot[0], 0.0)
+			close = 0.62
+		"stock":
+			goal = Vector3((float(gun["stock"][0]) + float(gun["stock"][2])) * 0.5, gun["stock"][1] - 0.03, 0.0)
+			close = 0.66
+	# A pistol is already close enough.
+	if _bounds.size.x < 0.62:
+		close = lerpf(close, 1.0, 0.65)
+	_look_goal = _model.position + middle.lerp(goal, clampf((1.0 - close) * 2.0, 0.0, 0.85))
+	var view := get_viewport().get_visible_rect().size
+	var tall := tan(deg_to_rad(FOV) * 0.5) * 2.0
+	var wide := tall * view.x / view.y
+	_reach_goal = 1.12 * close * maxf(_bounds.size.x / (wide * (view.x - LIST_EDGE) / view.x), _bounds.size.y / (tall * (view.y - TRAY_EDGE - HEAD_EDGE) / view.y)) + _bounds.size.z
+
+
+func _aim_camera() -> void:
+	var reach := _reach / _zoom
+	var out := Vector3(sin(_yaw) * cos(_pitch), sin(_pitch), cos(_yaw) * cos(_pitch))
+	_camera.position = _look + out * reach
+	_camera.look_at(_look, Vector3.UP)
+	# Centre the weapon in the part of the screen the panels leave free.
+	var pixel := 2.0 * tan(deg_to_rad(FOV) * 0.5) * reach / get_viewport().get_visible_rect().size.y
+	_camera.h_offset = -LIST_EDGE * 0.5 * pixel
+	_camera.v_offset = -(TRAY_EDGE - HEAD_EDGE) * 0.5 * pixel
+
+
+func _add_light(angles: Vector3, tint: Color, strength: float) -> DirectionalLight3D:
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = angles
+	light.light_color = tint
+	light.light_energy = strength
+	add_child(light)
+	return light
+
+
+func _box(at: Vector3, size: Vector3, color: Color) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.material_override = Boot.matte(color)
+	mesh.position = at
+	add_child(mesh)
+
+
+# --- Panels -----------------------------------------------------------------
+
+func _build_ui() -> void:
+	var hud := CanvasLayer.new()
+	hud.name = "HUD"
+	add_child(hud)
+	var root := Control.new()
+	root.name = "Root"
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(root)
+
+	var heading := _label("GUNSMITH", 34, INK, 800)
+	heading.position = Vector2(28, 18)
+	root.add_child(heading)
+	_title = _label("", 16, ACCENT, 650)
+	_title.position = Vector2(30, 66)
+	root.add_child(_title)
+
+	var corner := HBoxContainer.new()
+	corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	corner.offset_top = 22
+	corner.offset_right = -24
+	corner.add_theme_constant_override("separation", 10)
+	root.add_child(corner)
+	_save_button = _button("SAVE", _save)
+	_save_button.name = "SaveBuild"
+	_save_button.custom_minimum_size = Vector2(150, 48)
+	corner.add_child(_save_button)
+	var leave := _button("BACK TO RANGE" if WeaponBuild.gunsmith_return == "range" else "BACK", _leave)
+	leave.name = "LeaveGunsmith"
+	leave.custom_minimum_size = Vector2(170, 48)
+	corner.add_child(leave)
+
+	_status = _label("", 16, Color("D5DCE3"), 550)
+	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_status.offset_left = LIST_EDGE + 16
+	_status.offset_right = -370
+	_status.offset_top = 34
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(_status)
+
+	var rack := PanelContainer.new()
+	rack.name = "Weapons"
+	rack.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	rack.offset_left = 20
+	rack.offset_right = LIST_EDGE - 8
+	rack.offset_top = HEAD_EDGE - 14
+	rack.offset_bottom = -TRAY_EDGE - 8
+	rack.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.92), Color("2E3842"), 10, 8))
+	root.add_child(rack)
+	var rack_scroll := ScrollContainer.new()
+	rack_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rack_scroll.follow_focus = true
+	rack.add_child(rack_scroll)
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.add_theme_constant_override("separation", 3)
+	rack_scroll.add_child(names)
+	for kind in WeaponBuild.weapons():
+		var button := _button("", _show_weapon.bind(kind), 14, 4)
+		button.name = "Weapon_" + kind
+		button.custom_minimum_size.y = 33
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		names.add_child(button)
+		_weapon_buttons[kind] = button
+
+	var tray := PanelContainer.new()
+	tray.name = "Tray"
+	tray.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	tray.offset_left = 20
+	tray.offset_right = -20
+	tray.offset_top = -TRAY_EDGE + 8
+	tray.offset_bottom = -18
+	tray.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.94), Color("2E3842"), 10, 12))
+	root.add_child(tray)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	tray.add_child(column)
+	var top := HBoxContainer.new()
+	column.add_child(top)
+	_tabs = HBoxContainer.new()
+	_tabs.name = "Tabs"
+	_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs.add_theme_constant_override("separation", 8)
+	top.add_child(_tabs)
+	_slots = HBoxContainer.new()
+	_slots.name = "Slots"
+	_slots.add_theme_constant_override("separation", 8)
+	top.add_child(_slots)
+	_card_scroll = ScrollContainer.new()
+	_card_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_card_scroll.follow_focus = true
+	_card_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_card_scroll)
+	_cards = HBoxContainer.new()
+	_cards.name = "Cards"
+	_cards.add_theme_constant_override("separation", 8)
+	_card_scroll.add_child(_cards)
+
+
+func _step_weapon(way: int) -> void:
+	var list := WeaponBuild.weapons()
+	_show_weapon(list[posmod(list.find(_kind) + way, list.size())])
+
+
+func _show_weapon(kind: String) -> void:
+	if kind == _kind:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	var in_tray := focus != null and $HUD/Root/Tray.is_ancestor_of(focus)
+	_kind = kind
+	WeaponBuild.bench = kind
+	_yaw = YAW_DEFAULT
+	_pitch = PITCH_DEFAULT
+	_zoom = 1.0
+	_clear(_tabs)
+	for spec: Dictionary in WeaponBuild.CATEGORIES:
+		if spec["id"] in WeaponBuild.slots(kind):
+			var tab := _button(String(spec["label"]), _select_category.bind(String(spec["id"])))
+			tab.name = String(spec["id"])
+			tab.custom_minimum_size = Vector2(112, 40)
+			_tabs.add_child(tab)
+	_whole = true
+	_fill_tray(_category if _category in WeaponBuild.slots(kind) else "optic")
+	_look = _look_goal
+	_reach = _reach_goal
+	var button := _weapon_buttons[kind] as Button
+	if in_tray:
+		(_tabs.get_node(_category) as Button).grab_focus()
+	else:
+		button.grab_focus()
+	_say("DRAG TO TURN     WHEEL TO ZOOM     Q / E NEXT WEAPON" if Input.get_connected_joypads().is_empty() else "RIGHT STICK TO TURN     LB / RB NEXT WEAPON")
+
+
+func _select_category(category: String) -> void:
+	_whole = false
+	_fill_tray(category)
+
+
+func _fill_tray(category: String) -> void:
+	_category = category
+	_clear(_slots)
+	_clear(_cards)
+	if category == "side" and WeaponBuild.side_slots(_kind) > 1:
+		var caption := _label("POSITION", 13, ACCENT, 700)
+		caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_slots.add_child(caption)
+		for i in WeaponBuild.side_slots(_kind):
+			var slot := _button(str(i + 1), _pick_slot.bind(i))
+			slot.name = "Slot%d" % i
+			slot.custom_minimum_size = Vector2(52, 40)
+			_slots.add_child(slot)
+	for part in WeaponBuild.parts(_kind, category):
+		var blurb := String(part["blurb"])
+		if blurb.contains("%d"):
+			var base := int(Weapons.spec(_kind)["mag"])
+			blurb = blurb % (WeaponBuild.EXTENDED[_kind] if part["id"] == "extended" else base)
+		var card := _button("%s\n%s" % [part["label"], blurb], _pick_part.bind(String(part["id"])), 14)
+		card.name = String(part["id"])
+		card.custom_minimum_size = Vector2(186, 82)
+		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		if category == "finish" and Finish.PAINT.has(part["id"]):
+			card.icon = _swatch((Finish.PAINT[part["id"]]["body"] as Color).linear_to_srgb())
+		_cards.add_child(card)
+	_refresh_weapon()
+	_mark_choices()
+	var chosen := _cards.get_node_or_null(String(WeaponBuild.working(_kind)[category])) as Control
+	if chosen:
+		_card_scroll.ensure_control_visible.call_deferred(chosen)
+
+
+func _pick_part(part: String) -> void:
+	_whole = false
+	WeaponBuild.set_draft(_kind, _category, part)
+	_refresh_weapon()
+	_mark_choices()
+	for spec in WeaponBuild.parts(_kind, _category):
+		if spec["id"] == part:
+			_say("FITTED  %s" % spec["label"])
+
+
+func _pick_slot(slot: int) -> void:
+	WeaponBuild.set_draft_slot(_kind, slot)
+	_refresh_weapon()
+	_mark_choices()
+	_say("RAIL POSITION %d" % (slot + 1))
+
+
+## Where a pad's D-pad goes from each panel. Left to itself, focus skips the tabs and jumps
+## from the last card to the way out.
+func _link_focus() -> void:
+	var weapon := _weapon_buttons[_kind] as Button
+	var tab := _tabs.get_node(_category) as Button
+	var card := _cards.get_node_or_null(String(WeaponBuild.working(_kind)[_category])) as Button
+	if card == null:
+		card = _cards.get_child(0)
+	var names := _weapon_buttons.values()
+	for button: Button in names:
+		button.focus_neighbor_right = button.get_path_to(tab)
+	(names[0] as Button).focus_neighbor_top = (names[0] as Button).get_path_to(_save_button)
+	(names[-1] as Button).focus_neighbor_bottom = (names[-1] as Button).get_path_to(tab)
+	for button: Button in _save_button.get_parent().get_children():
+		button.focus_neighbor_bottom = button.get_path_to(tab)
+	_save_button.focus_neighbor_left = _save_button.get_path_to(weapon)
+	for row: Control in [_tabs, _slots, _cards]:
+		var buttons := row.get_children().filter(func(child: Node) -> bool: return child is Button)
+		for button: Button in buttons:
+			button.focus_neighbor_top = button.get_path_to(tab if row == _cards else weapon)
+			button.focus_neighbor_bottom = button.get_path_to(button if row == _cards else card)
+		if not buttons.is_empty() and row != _tabs:
+			(buttons[-1] as Button).focus_neighbor_right = NodePath(".")
+	(_tabs.get_child(0) as Button).focus_neighbor_left = _tabs.get_child(0).get_path_to(weapon)
+	(_cards.get_child(0) as Button).focus_neighbor_left = NodePath(".")
+	var last := _tabs.get_child(-1) as Button
+	var slot := _slots.get_node_or_null("Slot0") as Button
+	last.focus_neighbor_right = last.get_path_to(slot if slot else last)
+
+
+## Light up what is chosen, in place, so the button that was pressed keeps its focus.
+func _mark_choices() -> void:
+	var build := WeaponBuild.working(_kind)
+	for tab: Button in _tabs.get_children():
+		_mark(tab, tab.name == _category)
+	for card: Button in _cards.get_children():
+		_mark(card, card.name == String(build[_category]))
+	for slot: Node in _slots.get_children():
+		if slot is Button:
+			_mark(slot, slot.name == "Slot%d" % int(build["side_slot"]))
+	for kind: String in _weapon_buttons:
+		var button := _weapon_buttons[kind] as Button
+		button.text = String(Weapons.spec(kind)["label"]) + ("  •" if WeaponBuild.unsaved(kind) else "")
+		_mark(button, kind == _kind)
+	var changed := WeaponBuild.unsaved(_kind)
+	_title.text = "%s%s" % [Weapons.spec(_kind)["label"], "  /  NOT SAVED YET" if changed else ""]
+	_save_button.text = "SAVE" if WeaponBuild.unsaved() else "SAVED"
+	_mark(_save_button, WeaponBuild.unsaved())
+	_link_focus()
+
+
+func _save() -> void:
+	if WeaponBuild.save_drafts():
+		_say("SAVED")
+	else:
+		_say("COULD NOT SAVE. NOTHING WAS CHANGED.")
+	_mark_choices()
+
+
+func _leave() -> void:
+	if WeaponBuild.unsaved() and not _leave_armed:
+		_say("CHANGES ARE NOT SAVED. GO BACK AGAIN TO DROP THEM.")
+		_leave_armed = true
+		return
+	WeaponBuild.reset_drafts()
+	Boot.map_open = false
+	if WeaponBuild.gunsmith_return == "range":
+		Boot.range_mode = "free"
+		get_tree().change_scene_to_file("res://scenes/gun_range.tscn")
+	else:
+		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+
+
+func _say(text: String) -> void:
+	_status.text = text
+	_leave_armed = false
+
+
+func _clear(box: Node) -> void:
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+
+
+func _swatch(color: Color) -> Texture2D:
+	var image := Image.create(26, 44, false, Image.FORMAT_RGB8)
+	image.fill(color)
+	return ImageTexture.create_from_image(image)
+
+
+func _mark(button: Button, on: bool) -> void:
+	var margin := int((button.get_theme_stylebox("hover") as StyleBoxFlat).content_margin_top)
+	button.add_theme_stylebox_override("normal", _panel(Color("1F5136"), ACCENT, 8, margin) if on else _panel(Color("171C22"), Color("3A4652"), 8, margin))
+
+
+func _button(text: String, action: Callable, size := 15, margin := 8) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size.y = 40
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", _font(700))
+	button.add_theme_font_size_override("font_size", size)
+	button.add_theme_constant_override("h_separation", 10)
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, INK)
+	button.add_theme_stylebox_override("normal", _panel(Color("171C22"), Color("3A4652"), 8, margin))
+	button.add_theme_stylebox_override("hover", _panel(Color("2A3B46"), Color("7CFF9A"), 8, margin))
+	button.add_theme_stylebox_override("pressed", _panel(Color("1C3A2A"), Color("B8FFC8"), 8, margin))
+	var ring := _panel(Color.TRANSPARENT, INK, 8, margin)
+	ring.set_border_width_all(2)
+	button.add_theme_stylebox_override("focus", ring)
+	button.pressed.connect(action)
+	return button
+
+
+func _label(text: String, size: int, color: Color, weight: int) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_override("font", _font(weight))
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _panel(fill: Color, edge: Color, radius: int, margin: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(radius)
+	style.set_content_margin_all(margin)
+	style.content_margin_left = margin + 4
+	style.content_margin_right = margin + 4
+	return style
+
+
+func _font(weight: int) -> Font:
+	if not _fonts.has(weight):
+		var font := SystemFont.new()
+		font.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
+		font.font_weight = weight
+		_fonts[weight] = font
+	return _fonts[weight] as Font

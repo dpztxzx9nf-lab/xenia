@@ -204,7 +204,7 @@ func _start_match(chosen:Dictionary)->void:
 	if _tdm:
 		_tdm.reset()
 	rules=chosen.duplicate()
-	current_weapon=String(rules.get("loadout","m4"))
+	current_weapon=Weapons.resolve(String(rules.get("loadout","m4")))
 	if current_weapon=="random":
 		current_weapon=["m4","glock"].pick_random()
 	if current_weapon not in ["m4","glock"]:

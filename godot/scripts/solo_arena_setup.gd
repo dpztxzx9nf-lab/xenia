@@ -228,7 +228,7 @@ func _load_saved() -> void:
 	var goal := GOALS.find(int(saved.get_value("match", "target", 5)))
 	_target.select(goal if goal >= 0 else 1)
 	_difficulty.select(clampi(int(saved.get_value("match", "difficulty", 1)), 0, 3))
-	var weapon := WEAPONS.find(str(saved.get_value("match", "loadout", "m4")))
+	var weapon := WEAPONS.find(Weapons.resolve(str(saved.get_value("match", "loadout", "m4"))))
 	_loadout.select(weapon if weapon >= 0 else 0)
 	_round_time = float(saved.get_value("match", "round_time", 45.0))
 	_match_time = float(saved.get_value("match", "match_time", 180.0))

@@ -182,7 +182,7 @@ func _start_match(chosen: Dictionary) -> void:
 	var scores := int(chosen.get("target",5))
 	var durations := [0,120,180,300] if style == "respawn" else [0,30,45,60]
 	var seconds := int(chosen.get("seconds",45))
-	var gun := String(chosen.get("loadout","m4"))
+	var gun := Weapons.resolve(String(chosen.get("loadout","m4")))
 	rules = {
 		"style": style, "target": scores if scores in targets else 5,
 		"seconds": float(seconds if seconds in durations else (180 if style == "respawn" else 45)),

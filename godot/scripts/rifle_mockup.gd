@@ -4,6 +4,7 @@ extends Node3D
 # Each weapon is one mesh with a baked mask, and they all share one material shader.
 # Magazines that move during a reload are separate meshes in the same space.
 
+const Attachments := preload("res://scripts/weapon_attachments.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
 const GLASS := preload("res://shaders/sight_glass.gdshader")
@@ -21,63 +22,51 @@ const POINTS := {
 	"ak": [Vector3(0.577, 0.066, 0.0), Vector3(0.294, 0.041, 0.04), Vector3(0.0, -0.03, -0.025)],
 	"m4": [Vector3(0.669, 0.172, 0.0), Vector3(0.38, 0.12, 0.03), LONG_GRIP],
 	"scar": [Vector3(0.678, 0.188, 0.0), Vector3(0.323, 0.145, 0.03), LONG_GRIP],
-	"tavor": [Vector3(0.481, 0.110, 0.0), Vector3(0.232, 0.055, 0.03), LONG_GRIP],
 	"rattler": [Vector3(0.457, 0.127, 0.0), Vector3(0.295, 0.090, 0.03), LONG_GRIP],
 	"uzi": [Vector3(0.448, 0.144, 0.0), Vector3(0.210, 0.095, 0.03), LONG_GRIP],
 	"rpg": [Vector3(0.526, 0.097, 0.0), Vector3(-0.128, 0.018, 0.03), Vector3(0.0, -0.01, -0.02)],
 	"glock": [Vector3(0.353, 0.183, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"mpx": [Vector3(0.431, 0.180, 0.0), Vector3(0.22, 0.10, 0.03), LONG_GRIP],
-	"m18": [Vector3(0.299, 0.179, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
 	"deagle": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
-	"deagle_silver": [Vector3(0.429, 0.212, 0.0), PISTOL_SUPPORT, PISTOL_GRIP],
-	# The HTI's hands are posed by the sniper hold, so it carries only a muzzle.
-	"hti": [Vector3(0.284, 0.050, 0.0)],
-	"m99": [Vector3(0.993, 0.130, 0.0), Vector3(0.289, 0.074, 0.03), LONG_GRIP],
-	"xm500": [Vector3(0.851, 0.125, 0.0), Vector3(0.223, 0.093, 0.03), LONG_GRIP],
 	"svch": [Vector3(0.795, 0.099, 0.0), Vector3(0.219, 0.076, 0.03), LONG_GRIP],
-	"ballista": [Vector3(0.874, 0.111, 0.0), Vector3(0.391, 0.106, 0.03), LONG_GRIP],
 	"bolt": [Vector3(0.767, 0.053, 0.0), Vector3(0.280, -0.012, 0.03), LONG_GRIP],
 	"lmg_tan": [Vector3(0.848, 0.143, 0.0), Vector3(0.200, 0.016, 0.03), LONG_GRIP],
-	"lmg_black": [Vector3(0.816, 0.108, 0.0), Vector3(0.230, -0.020, 0.03), LONG_GRIP],
 	"mossberg": [Vector3(0.740, 0.053, 0.0), Vector3(0.330, -0.010, 0.03), LONG_GRIP],
-	"gauge12": [Vector3(0.813, 0.101, 0.0), Vector3(0.560, 0.020, 0.03), LONG_GRIP],
 	"mac1014": [Vector3(0.820, 0.128, 0.0), Vector3(0.405, 0.090, 0.03), LONG_GRIP],
 	"sawed_off": [Vector3(0.678, 0.065, 0.0), Vector3(0.467, 0.030, 0.03), LONG_GRIP],
 	"chainsaw": [Vector3(0.770, 0.005, 0.0), Vector3(0.255, 0.193, 0.03), LONG_GRIP],
 	"cal50": [Vector3(0.945, 0.101, 0.0), Vector3(0.355, 0.052, 0.03), LONG_GRIP],
-	"bolt_tan": [Vector3(1.120, 0.112, 0.0), Vector3(0.400, 0.090, 0.03), LONG_GRIP],
-	"cal50_tan": [Vector3(0.938, 0.101, 0.0), Vector3(0.360, 0.050, 0.03), LONG_GRIP],
 }
 
 # Magazine base, and the direction the magazine slides into the grip.
 const PISTOL_MAGS := {
 	"glock": [Vector3(-0.038, -0.083, 0.0), Vector3(0.281, 0.960, 0.0)],
-	"m18": [Vector3(-0.066, -0.151, 0.0), Vector3(0.236, 0.972, 0.0)],
 	"deagle": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
-	"deagle_silver": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
 }
 
 # Meshes that move, besides the body. Each file is <kind>_<part>.res.
 const PARTS := {
 	"m4": ["mag", "action", "handle"], "ak": ["mag", "action"], "scar": ["mag", "action"],
-	"tavor": ["mag", "action", "handle"], "rattler": ["mag", "action", "handle"], "uzi": ["mag", "action", "handle"],
-	"mpx": ["mag", "action", "handle"], "rpg": ["round"], "glock": ["mag", "action"], "m18": ["mag", "action"],
-	"deagle": ["mag", "action"], "hti": ["mag", "action"], "m99": ["round", "action"], "xm500": ["mag", "action"],
-	"svch": ["mag", "action"], "ballista": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
-	"deagle_silver": ["mag", "action"], "bolt_tan": ["mag", "action"], "cal50_tan": ["mag", "action"],
-	"lmg_tan": ["mag", "cover", "handle"], "lmg_black": ["mag", "action"], "mossberg": ["round", "pump", "action"],
-	"gauge12": ["round", "pump", "action"], "mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
+	"rattler": ["mag", "action", "handle"], "uzi": ["mag", "action", "handle"],
+	"mpx": ["mag", "action", "handle"], "rpg": ["round"], "glock": ["mag", "action"],
+	"deagle": ["mag", "action"],
+	"svch": ["mag", "action"], "bolt": ["round", "action"], "cal50": ["mag", "action"],
+	"lmg_tan": ["mag", "cover", "handle"], "mossberg": ["round", "pump", "action"],
+	"mac1014": ["round", "action"], "sawed_off": ["round", "pump", "action"],
 	"chainsaw": ["chain"],
 }
 const ROCKET_HOLD := Vector3(0.300, 0.060, -0.030)
-
-const HTI_MAG_SEAT := Vector3(-0.666, -0.046, 0.0)
 
 static var _materials := {}
 
 ## The body rig holds weapons in a mirrored frame. This flips the model back so
 ## the ejection port and bolt stay on the weapon's right side.
 var mirrored := false
+## Local player, first-person view, loadout, and Gunsmith show the saved build.
+var use_saved_build := false
+## Gunsmith shows a build that is not saved yet, and marks the free sockets of one category.
+var preview_spec: Dictionary = {}
+var preview_active := ""
 
 var _kind := ""
 var _mag: MeshInstance3D
@@ -90,6 +79,8 @@ var _chain := 0.0
 var dry := false
 ## An RPG tube shows its rocket only while it is loaded.
 var loaded := true
+var _rounds: MeshInstance3D
+var _magnifier: Node3D
 
 
 func show_kind(kind: String) -> void:
@@ -101,6 +92,8 @@ func show_kind(kind: String) -> void:
 	_phase = -1.0
 	dry = false
 	loaded = true
+	_rounds = null
+	_magnifier = null
 	for child in get_children():
 		child.free()
 	visible = POINTS.has(kind)
@@ -111,10 +104,13 @@ func show_kind(kind: String) -> void:
 	if mirrored:
 		model.scale.z = -1.0
 	add_child(model)
-	_add_part(model, "Body", kind)
+	var build := {}
+	if use_saved_build and WeaponBuild.supports(kind):
+		build = preview_spec if not preview_spec.is_empty() else WeaponBuild.current(kind)
+	_add_part(model, "Body", kind, build)
 	for part: String in PARTS.get(kind, []):
-		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part)
-	_fit_sight(model, kind)
+		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part, build)
+	_fit_sight(model, kind, build)
 	_mag = _parts.get("mag")
 	_round = _parts.get("round")
 	if _round and kind != "rpg":
@@ -128,12 +124,23 @@ func show_kind(kind: String) -> void:
 			remove_meta(key)
 	if PISTOL_MAGS.has(kind):
 		set_meta("pistol_mag_socket", PISTOL_MAGS[kind][0])
+	for key: String in ["grip_hold", "grip_rest"]:
+		if has_meta(key):
+			remove_meta(key)
+	if build.is_empty():
+		return
+	Attachments.fit(self, model, kind, build, _parts)
+	if preview_active != "":
+		Attachments.mark(model, kind, build, preview_active)
+	if _mag:
+		_rounds = _mag.get_node_or_null("Rounds")
+	_magnifier = model.get_node_or_null("Attachments/MagnifierMount/Magnifier")
 
 
-func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
+func _add_part(model: Node3D, title: String, file: String, build: Dictionary) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = title
-	part.mesh = load(FOLDER + file + ".res") as Mesh
+	part.mesh = load(FOLDER + file + ".res") as Mesh if build.is_empty() else Attachments.body_mesh(file, _kind, build)
 	part.material_override = material_for(_kind)
 	if part.mesh == null:
 		push_error("Weapon model failed to load: " + file)
@@ -142,8 +149,12 @@ func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
 
 
 ## A sight on the rail, and the window of a red dot.
-func _fit_sight(model: Node3D, kind: String) -> void:
+func _fit_sight(model: Node3D, kind: String, build: Dictionary) -> void:
 	var gun: Dictionary = WeaponSights.DEFS.get(kind, {})
+	if not build.is_empty():
+		gun = WeaponBuild.sight_def(kind, gun, build)
+	var on: Node3D = _parts[gun["on"]] if gun.has("on") else model
+	var fit := float(gun.get("fit", 1.0))
 	var seat := Vector2.ZERO
 	if gun.has("optic"):
 		seat = gun["optic"][1]
@@ -152,21 +163,22 @@ func _fit_sight(model: Node3D, kind: String) -> void:
 		optic.mesh = load(FOLDER + String(gun["optic"][0]) + ".res") as Mesh
 		optic.material_override = material_for(gun["optic"][0])
 		optic.position = Vector3(seat.x, seat.y, 0.0)
-		model.add_child(optic)
+		optic.scale = Vector3.ONE * fit
+		on.add_child(optic)
 	if not gun.has("glass"):
 		return
 	var glass: Array = gun["glass"]
-	var middle: Vector2 = seat + glass[0]
+	var middle: Vector2 = seat + glass[0] * fit
 	var pane := MeshInstance3D.new()
 	pane.name = "Glass"
 	var sheet := QuadMesh.new()
-	sheet.size = Vector2(glass[1], glass[2])
+	sheet.size = Vector2(glass[1], glass[2]) * fit
 	pane.mesh = sheet
 	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var clear := ShaderMaterial.new()
 	clear.shader = GLASS
 	clear.set_shader_parameter("size", sheet.size)
-	clear.set_shader_parameter("corner", glass[3])
+	clear.set_shader_parameter("corner", glass[3] * fit)
 	var mark: Array = gun["mark"]
 	clear.set_shader_parameter("mark", ["dot", "holo", "triangle"].find(mark[0]))
 	clear.set_shader_parameter("mark_size", mark[1])
@@ -174,7 +186,19 @@ func _fit_sight(model: Node3D, kind: String) -> void:
 	pane.material_override = clear
 	# The pane's own forward runs along the line of the sights.
 	pane.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(middle.x, middle.y, 0.0))
-	model.add_child(pane)
+	on.add_child(pane)
+
+
+## Swing the magnifier in behind the sight as the weapon comes up, and out of the way after.
+func magnify(raised: float) -> void:
+	if _magnifier:
+		_magnifier.rotation.x = 1.75 * (1.0 - smoothstep(0.15, 0.85, raised))
+
+
+## Show how full a window magazine is.
+func show_rounds(share: float) -> void:
+	if _rounds:
+		Attachments.show_rounds(_rounds, share)
 
 
 static func material_for(kind: String) -> ShaderMaterial:
@@ -302,9 +326,7 @@ func _place(spot: Variant) -> Variant:
 
 ## Move whatever leaves the weapon during a reload. A phase below zero seats it.
 func pose_reload(phase: float) -> void:
-	if _kind == "hti":
-		pose_hti_magazine(phase)
-	elif PISTOL_MAGS.has(_kind):
+	if PISTOL_MAGS.has(_kind):
 		pose_pistol_magazine(phase)
 	elif _mag:
 		_pose_magazine(phase)
@@ -352,12 +374,6 @@ func _pose_round(phase: float) -> void:
 	if phase < 0.0:
 		return
 	var gun: Dictionary = WeaponHandling.DEFS[_kind]
-	if _kind == "m99":
-		var breech: Vector3 = gun["breech"]
-		var side := breech + Vector3(0.03, 0.05, -0.12)
-		_round.visible = phase > 0.43 and phase < 0.76
-		_round.position = side.lerp(breech, smoothstep(0.48, 0.60, phase)) + Vector3(0.060, 0.0, 0.0) * smoothstep(0.60, 0.67, phase)
-		return
 	var loads: Array = WeaponHandling.plan(_kind, dry)["loads"]
 	var turn := (phase - float(loads[0])) / float(loads[1])
 	var u := clampf(turn - floorf(turn), 0.0, 1.0)
@@ -415,21 +431,3 @@ func _place_magazine(seat: Vector3, offset: Vector3, tilt: float) -> void:
 	var turn := Basis(Vector3.BACK, tilt)
 	_mag.transform = Transform3D(turn, seat + offset - turn * seat)
 
-
-func _hti_mag_pose(phase: float) -> Vector3:
-	if phase < 0.44:
-		return HTI_MAG_SEAT + Vector3.DOWN * (0.19 * smoothstep(0.12, 0.33, phase))
-	var gap := 1.0 - smoothstep(0.64, 0.81, phase)
-	return HTI_MAG_SEAT + Vector3(0.025, -0.22, 0.04) * gap
-
-
-func hti_mag_hand(phase: float) -> Vector3:
-	return _hti_mag_pose(phase) + Vector3(-0.015, -0.054, 0.087)
-
-
-func pose_hti_magazine(phase: float) -> void:
-	if not is_instance_valid(_mag):
-		return
-	_mag.visible = phase < 0.37 or phase > 0.56
-	var tilt := -0.14 * (1.0 - smoothstep(0.64, 0.81, phase)) if phase > 0.56 else 0.0
-	_place_magazine(HTI_MAG_SEAT, _hti_mag_pose(phase) - HTI_MAG_SEAT, tilt)

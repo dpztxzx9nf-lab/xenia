@@ -210,7 +210,7 @@ func _apply_mode() -> void:
 	picked = times.find(float(saved.get_value(mode_id, "seconds", standard)))
 	_time.select(picked if picked >= 0 else times.find(standard))
 	_difficulty.select(clampi(int(saved.get_value(mode_id, "difficulty", 1)), 0, 3))
-	picked = WEAPONS.find(str(saved.get_value(mode_id, "loadout", "m4")))
+	picked = WEAPONS.find(Weapons.resolve(str(saved.get_value(mode_id, "loadout", "m4"))))
 	_loadout.select(picked if picked >= 0 else 0)
 
 

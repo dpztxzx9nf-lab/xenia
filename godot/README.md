@@ -31,7 +31,7 @@ godot --headless --path godot --quit-after 2
 - Space: jump
 - Mouse: orbit camera
 - Left click: melee swing, or fire the held gun
-- Hold right click: aim with the Glock, M18, Desert Eagle, or HTI
+- Hold right click: aim the held gun
 - R: reload the held gun
 - 1: unarmed
 - 2: hold the AK-47 preview

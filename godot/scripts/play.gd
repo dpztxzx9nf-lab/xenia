@@ -295,8 +295,6 @@ func _process(_delta: float) -> void:
 			_weapon_label.text = "M4 PREVIEW"
 		elif held == "scar":
 			_weapon_label.text = "SCAR PREVIEW"
-		elif held == "tavor":
-			_weapon_label.text = "TAVOR PREVIEW"
 		elif held == "rattler":
 			_weapon_label.text = "RATTLER PREVIEW"
 		elif held == "uzi":
@@ -307,28 +305,14 @@ func _process(_delta: float) -> void:
 			_weapon_label.text = "GLOCK PREVIEW"
 		elif held == "mpx":
 			_weapon_label.text = "MPX PREVIEW"
-		elif held == "m18":
-			_weapon_label.text = "M18 PREVIEW"
-		elif held == "hti":
-			_weapon_label.text = "HTI PREVIEW"
-		elif held == "m99":
-			_weapon_label.text = "M99 PREVIEW"
-		elif held == "xm500":
-			_weapon_label.text = "XM500 PREVIEW"
 		elif held == "svch":
 			_weapon_label.text = "SVCH PREVIEW"
-		elif held == "ballista":
-			_weapon_label.text = "BALLISTA PREVIEW"
 		elif held == "bolt":
 			_weapon_label.text = "BOLT ACTION PREVIEW"
 		elif held == "lmg_tan":
-			_weapon_label.text = "TAN LMG PREVIEW"
-		elif held == "lmg_black":
-			_weapon_label.text = "BLACK LMG PREVIEW"
+			_weapon_label.text = "LMG PREVIEW"
 		elif held == "mossberg":
 			_weapon_label.text = "MOSSBERG PREVIEW"
-		elif held == "gauge12":
-			_weapon_label.text = "12 GAUGE PREVIEW"
 		elif held == "mac1014":
 			_weapon_label.text = "MAC 1014 PREVIEW"
 		elif held == "sawed_off":

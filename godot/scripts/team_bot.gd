@@ -53,6 +53,7 @@ func _ready() -> void:
 	_make_shot_fx()
 
 func reset_for_round(at: Vector3, kind: String, difficulty: int) -> void:
+	kind = Weapons.resolve(kind)
 	super.reset_for_round(at, kind, difficulty)
 	if kind != "" and Weapons.DEFS.has(kind):
 		weapon_id = kind

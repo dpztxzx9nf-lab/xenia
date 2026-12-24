@@ -14,6 +14,7 @@ const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Regions := preload("res://scripts/world_regions.gd")
 
 const PROTOCOL := 1
 const Kit := preload("res://scripts/map_kit.gd")
@@ -87,6 +88,8 @@ var _ride_lock := false
 
 func _ready() -> void:
 	for spot in Zone.PACKS:
+		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
+	for spot in Regions.extra_packs():
 		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
 	super._ready()
 	player.safe_margin = COLLISION_MARGIN
@@ -375,7 +378,7 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 		zombie.home = zone.to_global(_packs[pack]["at"])
 		zombie.home_range = float(_packs[pack]["spread"]) + 5.0
 		zombie.nav_map = zone.nav_map
-		zombie.nav_area = Rect2(Zone.NAV_AREA)
+		zombie.nav_area = _nav_area_for(_packs[pack]["at"])
 		zombie.arena_attack = _on_zombie_attack
 		zombie.swung.connect(func() -> void: _swings[id] = true)
 	add_child(zombie)
@@ -1177,6 +1180,12 @@ func _build_prompt() -> void:
 	_hold_back.add_child(_hold_fill)
 	_apply_prompt_settings()
 	Settings.changed.connect(_apply_prompt_settings)
+
+
+func _nav_area_for(at: Vector3) -> Rect2:
+	if Zone.NAV_AREA.has_point(Vector2(at.x, at.z)):
+		return Rect2(Zone.NAV_AREA)
+	return Rect2()
 
 
 func _apply_prompt_settings() -> void:

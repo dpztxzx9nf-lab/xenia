@@ -112,6 +112,6 @@ func _ready() -> void:
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	await ticks(720)
-	ok("walks out over the hills", here().z > 480.0 and absf(here().y + 8.1) < 0.6, here())
+	ok("walks south into Coastal Harbor", here().z > 420.0 and here().y > -20.0, here())
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))

@@ -47,10 +47,10 @@ func below(spot: Vector2, from := 160.0, only: Array = []) -> Dictionary:
 
 
 func _check_registry() -> void:
-	ok("both regions are registered", Regions.by_id("rural_highway").get("name") == "Rural Highway" and Regions.by_id("rocky_mountain_pass").get("name") == "Rocky Mountain Pass")
+	ok("the home and pass regions stay registered", Regions.by_id("rural_highway").get("name") == "Rural Highway" and Regions.by_id("rocky_mountain_pass").get("name") == "Rocky Mountain Pass")
 	var area: Rect2 = Regions.by_id("rocky_mountain_pass")["bounds"]
 	ok("the registry, the region and the home zone agree on the border", area == Rect2(hills.WEST, hills.NORTH, hills.EAST - hills.WEST, hills.SOUTH - hills.NORTH) and area == p.zone.NORTH_BORDER, area)
-	ok("four buggies including the lodge", p.buggies.size() == 4 and p.buggies.has("lodge"), p.buggies.keys())
+	ok("the lodge buggy is still parked", p.buggies.has("lodge") and p.buggies.size() == Highway.IDS.size(), p.buggies.keys())
 	var lodge: Vector3 = p.zone.to_local(p.buggies["lodge"].global_position)
 	ok("the lodge buggy stands on the lot", Vector2(lodge.x, lodge.z).distance_to(Highway.spot("lodge")) < 0.5 and absf(lodge.y - 50.0) < 0.3, lodge)
 
@@ -234,7 +234,7 @@ func _check_look() -> void:
 		await get_tree().process_frame
 	ok("and back again at home", is_equal_approx(streamer._env.fog_density, seen[0][2]) and streamer.current_name == "Rural Highway")
 	var map := preload("res://scripts/vehicles/highway_map.gd").new()
-	ok("every region and place has a map label", map.labels().size() >= 9, map.labels())
+	ok("every region and place has a map label", map.labels().size() >= 20, map.labels())
 	map.free()
 
 

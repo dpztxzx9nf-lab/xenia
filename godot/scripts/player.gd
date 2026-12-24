@@ -124,6 +124,8 @@ func _ready() -> void:
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
 	humanoid.setup(Boot.player_female, practice_range, Boot.player_skin, Boot.player_tint)
+	if humanoid.get("_rifle"):
+		humanoid._rifle.use_saved_build = true
 
 	_audio = Node.new()
 	_audio.set_script(load("res://scripts/gun_audio.gd"))
@@ -299,7 +301,7 @@ func grant_round_ammo(pistol: String) -> void:
 
 
 func reload_time() -> float:
-	return float(Weapons.spec(weapon)["reload"]) * reload_scale
+	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon)
 
 
 func reload_phase() -> float:
@@ -361,7 +363,7 @@ func _ensure_ammo(kind: String) -> void:
 	var gun: Dictionary = Weapons.spec(kind)
 	if gun.is_empty():
 		return
-	_ammo[kind] = {"mag": int(gun["mag"]), "reserve": int(gun["reserve"])}
+	_ammo[kind] = {"mag": WeaponBuild.mag_size(kind, int(gun["mag"])), "reserve": int(gun["reserve"])}
 
 
 func _mag() -> int:
@@ -561,7 +563,7 @@ func _start_reload() -> void:
 	_ensure_ammo(weapon)
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	if int(bag["mag"]) >= int(gun["mag"]):
+	if int(bag["mag"]) >= WeaponBuild.mag_size(weapon, int(gun["mag"])):
 		return
 	if int(bag["reserve"]) <= 0:
 		return
@@ -577,7 +579,7 @@ func _finish_reload() -> void:
 		return
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	var need := int(gun["mag"]) - int(bag["mag"])
+	var need := WeaponBuild.mag_size(weapon, int(gun["mag"])) - int(bag["mag"])
 	var take := mini(need, int(bag["reserve"]))
 	bag["mag"] = int(bag["mag"]) + take
 	bag["reserve"] = int(bag["reserve"]) - take
@@ -593,7 +595,7 @@ func _shoot(gun: Dictionary) -> void:
 		bag["mag"] = int(bag["mag"]) - 1
 		_ammo[weapon] = bag
 	if _audio:
-		_audio.play_shot(weapon)
+		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon))
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12
@@ -873,9 +875,9 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 
 func _apply_kick(gun: Dictionary) -> void:
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]))
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon))
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"])
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon)
 		var recovery := float(gun["recover"])
 		if practice_range and weapon == "m4":
 			# Let the M4 pose and impact convey the shot rather than shaking the whole view.
@@ -942,7 +944,7 @@ func _visual_anchor() -> Dictionary:
 func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
 	_shot_left = 0.065
 	if _visual_shots:
-		_visual_shots.enqueue(ends, WeaponHandling.flash_size(weapon) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) != "rocket")
+		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) != "rocket")
 
 
 func set_muzzle_flash_view_layer(layer: int) -> void:

@@ -172,6 +172,7 @@ func set_weapon(kind: String) -> void:
 		_rifle.reparent(self, true)
 	_weapon = kind
 	_holding = Weapons.DEFS.has(kind)
+	_weapon_samples.erase(kind)
 	if _rifle:
 		_rifle.show_kind(kind if _holding else "")
 		_apply_weapon_scale()

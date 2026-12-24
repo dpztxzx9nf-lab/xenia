@@ -64,21 +64,30 @@ const SCOPES := {
 const SCOPE_AT := 0.86
 
 
+static func gun(kind: String) -> Dictionary:
+	if not DEFS.has(kind):
+		return {}
+	return WeaponBuild.sight_def(kind, DEFS[kind])
+
+
 static func has(kind: String) -> bool:
 	return DEFS.has(kind)
 
 
 static func scoped(kind: String) -> bool:
-	return DEFS.has(kind) and DEFS[kind]["type"] == "scope"
+	var spec := gun(kind)
+	return not spec.is_empty() and spec["type"] == "scope"
 
 
 ## Seconds to bring the sights up.
 static func raise_time(kind: String) -> float:
-	return float(DEFS[kind]["time"]) if DEFS.has(kind) else 0.2
+	var spec := gun(kind)
+	return float(spec["time"]) if not spec.is_empty() else 0.2
 
 
 static func zoom(kind: String) -> float:
-	return float(DEFS[kind]["zoom"]) if DEFS.has(kind) else 1.0
+	var spec := gun(kind)
+	return float(spec["zoom"]) if not spec.is_empty() else 1.0
 
 
 ## The field of view that makes things look this many times larger.
@@ -89,16 +98,16 @@ static func zoomed(fov: float, times: float) -> float:
 ## Where the weapon goes so the camera looks straight through its sights.
 ## Gives the position and the pitch that levels the line between them.
 static func sighted(kind: String, size: float) -> Array:
-	var gun: Dictionary = DEFS[kind]
-	var rear: Vector2 = gun["rear"]
-	var line: Vector2 = (gun["front"] as Vector2) - rear
+	var spec: Dictionary = gun(kind)
+	var rear: Vector2 = spec["rear"]
+	var line: Vector2 = (spec["front"] as Vector2) - rear
 	var pitch := -line.angle()
 	var turned := rear.rotated(pitch) * size
-	return [Vector3(0.0, -turned.y, turned.x - float(gun["eye"])), pitch]
+	return [Vector3(0.0, -turned.y, turned.x - float(spec["eye"])), pitch]
 
 
 ## Shots go where the sights point. From the hip the weapon's own spread applies.
 static func spread_scale(kind: String, raised: float) -> float:
 	if not DEFS.has(kind):
 		return 1.0
-	return 1.0 - raised * (1.0 if scoped(kind) else 0.9)
+	return (1.0 - raised * (1.0 if scoped(kind) else 0.9)) * WeaponBuild.spread_scale(kind)

@@ -129,8 +129,13 @@ func ready_weapon(kind: String) -> void:
 
 
 ## The shot, then the bolt or pump that follows it.
-func play_shot(kind: String) -> void:
-	_play("shot_" + kind, (0.67 if spatial else 0.82) * randf_range(0.96, 1.0), randf_range(0.975, 1.025))
+func play_shot(kind: String, suppressed: bool = false) -> void:
+	var gain := (0.67 if spatial else 0.82) * randf_range(0.96, 1.0)
+	var pitch := randf_range(0.975, 1.025)
+	if suppressed:
+		gain *= 0.40
+		pitch *= 0.76
+	_play("shot_" + kind, gain, pitch)
 	for cue in WeaponHandling.cycle_cues(kind):
 		_waiting.append([float(cue[0]), cue[1]])
 

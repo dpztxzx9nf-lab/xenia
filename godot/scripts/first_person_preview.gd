@@ -30,6 +30,7 @@ const LONG_SLEEVE := 0.045
 
 var _model := WeaponModel.new()
 var _kind := ""
+var _build_rev := -1
 var _clock := 0.0
 var _facing := PI * 0.5
 var _raise := 0.0  # how far through bringing the sights up, in even steps
@@ -51,6 +52,7 @@ var _pieces: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+	_model.use_saved_build = true
 	add_child(_model)
 	_model.hide()
 	_skin_mat = Boot.matte(Boot.SKIN.darkened(0.16))
@@ -107,7 +109,8 @@ func _hold_exactly() -> void:
 		while above != self:
 			place = above.transform * place
 			above = above.get_parent() as Node3D
-		(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * place))
+		if piece.material_override is ShaderMaterial:
+			(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(transform * place))
 
 
 ## The weapon is held right up to the eye, so it never uses the simpler versions made for distance.
@@ -273,7 +276,7 @@ func _show_scope(on: bool) -> void:
 	var glass := _scope_glass.material as ShaderMaterial
 	var shove: Vector3 = _model.recoil()
 	glass.set_shader_parameter("screen", _scope_glass.size)
-	var look: Array = WeaponSights.SCOPES[WeaponSights.DEFS[_kind]["scope"]]
+	var look: Array = WeaponSights.SCOPES[WeaponSights.gun(_kind)["scope"]]
 	for i in look.size():
 		glass.set_shader_parameter(["style", "view", "shade", "tint", "lit"][i], look[i])
 	glass.set_shader_parameter("drift", Vector2(sin(_clock * 0.6) * 0.004, sin(_clock * 1.1) * 0.003 + shove.y * 0.35))
@@ -292,8 +295,9 @@ func _exit_tree() -> void:
 
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	var equipped := String(player.get("weapon"))
-	if equipped != _kind:
+	if equipped != _kind or _build_rev != WeaponBuild.revision:
 		_kind = equipped
+		_build_rev = WeaponBuild.revision
 		_raise = 0.0
 		_steady = 0.0
 		_run = 0.0
@@ -306,11 +310,12 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_pieces.clear()
 		for mesh: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mesh.mesh = _full_detail(mesh.mesh)
-			var own := mesh.material_override.duplicate() as ShaderMaterial
-			own.set_shader_parameter("held", true)
-			mesh.material_override = own
-			_pieces.append(mesh)
+			if mesh.material_override is ShaderMaterial:
+				mesh.mesh = _full_detail(mesh.mesh)
+				var own := mesh.material_override.duplicate() as ShaderMaterial
+				own.set_shader_parameter("held", true)
+				mesh.material_override = own
+				_pieces.append(mesh)
 	_model.visible = not _kind.is_empty() and not bool(player.get("dying"))
 	_match_outfit()
 	for i in 2:

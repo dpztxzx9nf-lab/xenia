@@ -868,6 +868,7 @@ func _build_customize(root: Control) -> void:
 
 	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
 	col.add_child(_loadout_button)
+	col.add_child(_menu_button("GUNSMITH", Vector2(160, 46), 16, false, _open_gunsmith))
 
 	var done := _menu_button("DONE", Vector2(160, 46), 16, true, _close_customize)
 	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1080,6 +1081,13 @@ func _on_gun_range() -> void:
 		return
 	Boot.range_mode = "free"
 	get_tree().change_scene_to_file("res://scenes/gun_range.tscn")
+
+
+func _open_gunsmith() -> void:
+	if _online_busy:
+		return
+	WeaponBuild.open_from("lobby")
+	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
 
 
 func _on_private() -> void:

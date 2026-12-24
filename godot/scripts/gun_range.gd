@@ -66,6 +66,9 @@ var _is_challenge := false
 var _round_active := false
 var _free_bay := -2
 var _free_directory: Label
+var _gunsmith_prompt: Label
+var _gunsmith_bench := Vector3(-4.4, 0.0, 3.4)
+const GUNSMITH_REACH := 2.15
 var _free_time := 0.0
 var _free_flick: TARGET
 var _free_track: TARGET
@@ -208,6 +211,10 @@ func _input(event: InputEvent) -> void:
 	if not _is_challenge and context:
 		get_viewport().set_input_as_handled()
 		_set_loadout(not _loadout.visible)
+		return
+	if _mode == "free" and not _loadout.visible and event.is_action_pressed("interact") and _near_gunsmith():
+		get_viewport().set_input_as_handled()
+		_open_gunsmith()
 		return
 	var pad_modal_back := event.is_action_pressed("pad_back") and (_loadout.visible or (_is_challenge and _results.visible))
 	if not event.is_action_pressed("ui_cancel") and not pad_modal_back:
@@ -441,6 +448,7 @@ func _build_free_practice() -> void:
 		else:
 			for at in _plate_spots(mode):
 				_add_target(Vector3.RIGHT * x + at, ping)
+	_build_gunsmith_bench()
 
 
 func _free_bay_x(bay: int) -> float:
@@ -461,6 +469,7 @@ func _world_label(value: String, at: Vector3, color: Color, font_size: int, pixe
 func _update_free_practice(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
+	_update_gunsmith_prompt()
 	if not Boot.map_open:
 		_free_time += delta
 		if _next_flick:
@@ -637,6 +646,11 @@ func _build_ui() -> void:
 		_free_directory.position = Vector2(2, 76)
 		_top_hud.add_child(_free_directory)
 		_hud_labels.append(_free_directory)
+		_gunsmith_prompt = _label("", 18)
+		_gunsmith_prompt.position = Vector2(2, 102)
+		_top_hud.add_child(_gunsmith_prompt)
+		_hud_labels.append(_gunsmith_prompt)
+		_gunsmith_prompt.hide()
 
 	if _is_challenge:
 		_round_label = _label("30s    0% ACCURACY", 20)
@@ -655,8 +669,8 @@ func _build_ui() -> void:
 	_ammo = _label("", 24)
 	footer.add_child(_ammo)
 	var show_pad := not Input.get_connected_joypads().is_empty()
-	var keyboard_hint := "ESC  LOCAL GAMES" if _is_challenge else "TAB  LOADOUT     ESC  LOBBY"
-	var pad_hint := "MENU  LOCAL GAMES" if _is_challenge else "%s  LOADOUT     MENU  LOBBY" % Settings.pad_binding_label("pad_context", Settings.values).to_upper()
+	var keyboard_hint := "ESC  LOCAL GAMES" if _is_challenge else "TAB  LOADOUT     E  GUNSMITH     ESC  LOBBY"
+	var pad_hint := "MENU  LOCAL GAMES" if _is_challenge else "%s  LOADOUT     %s  GUNSMITH     MENU  LOBBY" % [Settings.pad_binding_label("pad_context", Settings.values).to_upper(), Settings.pad_binding_label("interact", Settings.values).to_upper()]
 	var range_help := _label(pad_hint if show_pad else keyboard_hint, 17)
 	footer.add_child(range_help)
 	_hud_labels.append_array([_ammo, range_help])
@@ -687,6 +701,7 @@ func _build_ui() -> void:
 	col.add_child(_picker)
 	col.add_child(_label("Click to fire  ·  R to reload  ·  Wheel to switch", 14))
 	_add_button(col, "RESUPPLY", func() -> void: player.resupply_practice_ammo())
+	_add_button(col, "GUNSMITH", _open_gunsmith)
 	_add_button(col, "RESUME PRACTICE", _set_loadout.bind(false))
 	_add_button(col, "BACK TO LOBBY", _go_back)
 	_loadout.hide()
@@ -731,6 +746,40 @@ func _build_results(hud: CanvasLayer) -> void:
 	_retry = _add_button(col, "RETRY CHALLENGE", _retry_round)
 	_add_button(col, "BACK TO LOCAL GAMES", _go_back)
 	_results.hide()
+
+
+func _near_gunsmith() -> bool:
+	if _mode != "free" or not is_instance_valid(player):
+		return false
+	var bench := _gunsmith_bench + Vector3.UP * FLOOR_Y
+	return player.global_position.distance_to(bench) <= GUNSMITH_REACH
+
+
+func _update_gunsmith_prompt() -> void:
+	if _gunsmith_prompt == null:
+		return
+	var near := _near_gunsmith() and not (_loadout and _loadout.visible)
+	_gunsmith_prompt.visible = near
+	if near:
+		var use := Settings.pad_binding_label("interact", Settings.values) if not Input.get_connected_joypads().is_empty() else Settings.binding_label("interact", Settings.values)
+		_gunsmith_prompt.text = "%s   USE GUNSMITH" % use.to_upper()
+
+
+func _open_gunsmith() -> void:
+	WeaponBuild.open_from("range")
+	Boot.map_open = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
+
+
+func _build_gunsmith_bench() -> void:
+	var at := _gunsmith_bench
+	_wall(at + Vector3(0.0, 0.46, 0.0), Vector3(1.55, 0.92, 0.72))
+	_box(at + Vector3(0.0, 0.94, 0.0), Vector3(1.62, 0.06, 0.78), Boot.matte(Color("3A3328")))
+	_box(at + Vector3(0.0, 0.48, 0.0), Vector3(1.48, 0.86, 0.66), Boot.matte(Color("241E18")))
+	_box(at + Vector3(-0.52, 1.08, 0.0), Vector3(0.18, 0.22, 0.18), Boot.matte(Color("2C3338")))
+	_world_label("GUNSMITH", at + Vector3(0.0, 1.42, 0.0), Color("9BE7B0"), 42, 0.0046)
+	_world_label("USE  ·  BUILD THE M4", at + Vector3(0.0, 1.22, 0.0), Color("E6ECF0"), 28, 0.0036)
 
 
 func _label(value: String, font_size: int) -> Label:

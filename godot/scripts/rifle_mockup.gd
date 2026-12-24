@@ -4,6 +4,7 @@ extends Node3D
 # Each weapon is one mesh with a baked mask, and they all share one material shader.
 # Magazines that move during a reload are separate meshes in the same space.
 
+const Attachments := preload("res://scripts/weapon_attachments.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
 const GLASS := preload("res://shaders/sight_glass.gdshader")
@@ -78,6 +79,12 @@ static var _materials := {}
 ## The body rig holds weapons in a mirrored frame. This flips the model back so
 ## the ejection port and bolt stay on the weapon's right side.
 var mirrored := false
+## Local player, first-person view, loadout, and Gunsmith show the saved build.
+var use_saved_build := false
+## Gunsmith draws the working draft and the rail slot markers.
+var preview_build := false
+var preview_spec: Dictionary = {}
+var preview_active := ""
 
 var _kind := ""
 var _mag: MeshInstance3D
@@ -128,6 +135,7 @@ func show_kind(kind: String) -> void:
 			remove_meta(key)
 	if PISTOL_MAGS.has(kind):
 		set_meta("pistol_mag_socket", PISTOL_MAGS[kind][0])
+	_apply_build()
 
 
 func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
@@ -141,9 +149,23 @@ func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
 	return part
 
 
+func _apply_build() -> void:
+	if not use_saved_build or not WeaponBuild.supports(_kind):
+		return
+	var spec: Dictionary = preview_spec if preview_build and not preview_spec.is_empty() else WeaponBuild.current()
+	Attachments.apply(self, _kind, spec, preview_build, preview_active)
+	var built: MeshInstance3D = Attachments.magazine_node(self)
+	if built:
+		_mag = built
+		_parts["mag"] = built
+
+
 ## A sight on the rail, and the window of a red dot.
 func _fit_sight(model: Node3D, kind: String) -> void:
 	var gun: Dictionary = WeaponSights.DEFS.get(kind, {})
+	if use_saved_build:
+		var spec: Dictionary = preview_spec if preview_build and not preview_spec.is_empty() else WeaponBuild.current()
+		gun = WeaponBuild.sight_def(kind, gun, spec)
 	var seat := Vector2.ZERO
 	if gun.has("optic"):
 		seat = gun["optic"][1]

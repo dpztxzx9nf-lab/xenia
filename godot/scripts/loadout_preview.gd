@@ -78,6 +78,11 @@ func _ready() -> void:
 	_back_button.custom_minimum_size = Vector2(186, 44)
 	_back_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(_back_button)
+	var gunsmith := _button("Gunsmith", _open_gunsmith)
+	gunsmith.name = "OpenGunsmith"
+	gunsmith.custom_minimum_size = Vector2(132, 44)
+	gunsmith.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(gunsmith)
 
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -221,6 +226,11 @@ func _ready() -> void:
 	visibility_changed.connect(_sync_visibility)
 
 
+func _open_gunsmith() -> void:
+	WeaponBuild.open_from("lobby")
+	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
+
+
 func open() -> void:
 	if _selected_index < 0:
 		_selected_index = maxi(0, _catalog.find("glock"))
@@ -362,6 +372,7 @@ func _select_weapon(index: int) -> void:
 	var model := WeaponModel.new()
 	_model = model
 	_rig.add_child(model)
+	model.use_saved_build = true
 	model.show_kind(_catalog[index])
 	var bounds := _mesh_bounds(model, Transform3D.IDENTITY)
 	model.position = -bounds.get_center()

@@ -31,11 +31,13 @@ const BUILD := {
 	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
 	Kind.BRUTE: Vector3(1.24, 1.12, 1.24), Kind.BOSS: Vector3(1.42, 1.28, 1.42),
 }
-const WINDUP := {Kind.WALKER: 0.30, Kind.RUNNER: 0.22, Kind.BRUTE: 0.46, Kind.BOSS: 0.50}
-const LUNGE := {Kind.WALKER: 0.0, Kind.RUNNER: 5.4, Kind.BRUTE: 1.6, Kind.BOSS: 1.8}
+
+# The heavy bodies are already broad, so they are only scaled evenly.
+const BODY_SCALE := {Kind.WALKER: 1.0, Kind.RUNNER: 1.0, Kind.BRUTE: 1.11, Kind.BOSS: 1.2}
 const LOOKS := {
-	Kind.WALKER: Humanoid.Look.SHAMBLER, Kind.RUNNER: Humanoid.Look.RUNNER,
-	Kind.BRUTE: Humanoid.Look.BRUTE, Kind.BOSS: Humanoid.Look.BOSS,
+	Kind.WALKER: [Humanoid.Look.MAN, Humanoid.Look.WOMAN, Humanoid.Look.OFFICE, Humanoid.Look.RUNNER],
+	Kind.RUNNER: [Humanoid.Look.RUNNER, Humanoid.Look.WOMAN, Humanoid.Look.MAN],
+	Kind.BRUTE: [Humanoid.Look.HEAVY], Kind.BOSS: [Humanoid.Look.FOREMAN],
 }
 
 var player: Node3D
@@ -75,7 +77,6 @@ var _hit_cd := 0.0
 var _swing_in := -1.0
 var _die_t := 0.0
 var _flinch_t := 0.0
-var _stagger_t := 0.0
 var _path := PackedVector3Array()
 var _path_at := 0
 var _path_t := 0.0
@@ -106,7 +107,9 @@ func _ready() -> void:
 	add_child(humanoid)
 	# The number in the name is shared online, so everyone sees the same person.
 	var number := int(name.substr(6)) if name.begins_with("Zombie") else int(get_instance_id() % 9973)
-	humanoid.setup(LOOKS[kind], number, arena_id >= 0)
+	var looks: Array = LOOKS[kind]
+	humanoid.setup(looks[posmod(number, looks.size())], number, arena_id >= 0)
+	humanoid.scale = Vector3.ONE * BODY_SCALE[kind]
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
@@ -198,8 +201,8 @@ func show_hit(zone: int) -> void:
 		at = global_position + up * 0.45
 	FX.blood(get_parent(), at - away * 0.18, (away * -0.5 + up * 0.35), 12 if zone == Zone.HEAD else 7)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
-	humanoid.react_hit(zone == Zone.HEAD)
-	humanoid.stagger(away, zone == Zone.HEAD or zone == Zone.MELEE or zone == Zone.BLAST)
+	if kind < Kind.BRUTE:
+		humanoid.react_hit(zone == Zone.HEAD)
 
 
 func _away() -> Vector3:
@@ -212,19 +215,14 @@ func _away() -> Vector3:
 
 
 func _flinch(zone: int) -> void:
-	var heavy := zone == Zone.HEAD or zone == Zone.MELEE or zone == Zone.BLAST
-	_flinch_t = 0.34 if heavy else 0.22
+	_flinch_t = 0.24
 	show_hit(zone)
 	var blow := _blow(zone)
 	if not blow.is_empty():
 		_take_blow(blow)
 		return
-	_stagger_t = 0.46 if heavy else 0.18
-	# Heavy zombies still hitch, but they keep more of their footing.
-	var push := 4.2 if heavy else 2.6
-	if kind >= Kind.BRUTE:
-		push *= 0.38 if heavy else 0.18
-	velocity += _away() * push
+	# Heavy zombies push through gunfire.
+	velocity += _away() * (3.0 if kind < Kind.BRUTE else 0.5)
 
 
 # Hand weapons each shove and stop by their own amount.
@@ -233,7 +231,6 @@ func _take_blow(blow: Dictionary) -> void:
 	var stop := float(blow["stagger"]) * size
 	velocity += _away() * float(blow["knock"]) * size
 	_stunned = maxf(_stunned, stop)
-	_stagger_t = maxf(_stagger_t, maxf(stop, 0.18))
 	# A blow lands before their own does.
 	if size == 1.0 or float(blow["stagger"]) >= 0.8:
 		_swing_in = -1.0
@@ -289,7 +286,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		FX.blood(get_parent(), aim_center(), away + up * 0.4, 24 if hard else 12, 3.6)
 	velocity = Vector3.ZERO
 	humanoid.position = Vector3.ZERO
-	humanoid.rotation = Vector3.ZERO
+	humanoid.rotation.x = 0.0
 	humanoid.die()
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", aim_center())
 	WorldSfx.zombie_death(global_position + up * 1.1)
@@ -341,7 +338,6 @@ func _physics_process(delta: float) -> void:
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
 	_flinch_t = maxf(_flinch_t - delta, 0.0)
 	_stunned = maxf(_stunned - delta, 0.0)
-	_stagger_t = maxf(_stagger_t - delta, 0.0)
 	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
@@ -365,12 +361,8 @@ func _physics_process(delta: float) -> void:
 		speed = arena_speed if arena_speed > 0.0 else chase_speed
 		if crawling:
 			speed = minf(speed, CRAWL_SPEED + (0.6 if kind == Kind.RUNNER else 0.0))
-		if _stagger_t > 0.0:
-			speed *= 0.22
 		if _swing_in >= 0.0:
 			speed *= 0.35
-			if kind == Kind.RUNNER:
-				speed = maxf(speed, chase_speed * 0.85)
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
 	else:
@@ -447,37 +439,21 @@ func _try_hit_player(delta: float) -> void:
 		return
 	if _swing_in >= 0.0:
 		_swing_in -= delta
-		if kind == Kind.RUNNER and player:
-			var rush := (player.global_position - global_position).slide(_movement_up())
-			if rush.length() > 0.05:
-				velocity += rush.normalized() * LUNGE[kind] * delta * 8.0
 		if _swing_in < 0.0 and _can_reach(HIT_REACH) and _clear_reach():
 			if arena_attack.is_valid():
 				arena_attack.call(player, DAMAGE[kind])
 			elif player.has_method("take_damage"):
 				player.take_damage(DAMAGE[kind])
-			_slam_knockback()
 		return
-	if _hit_cd > 0.0 or _stagger_t > 0.12 or not _can_reach(HIT_RANGE):
+	if _hit_cd > 0.0 or not _can_reach(HIT_RANGE):
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
-	_hit_cd = HIT_COOLDOWN * (1.18 if kind >= Kind.BRUTE else 1.0)
-	_swing_in = WINDUP[kind]
+	_hit_cd = HIT_COOLDOWN
+	_swing_in = HIT_WINDUP
 	humanoid.attack()
 	_play_aggro()
 	swung.emit()
-
-
-func _slam_knockback() -> void:
-	if kind < Kind.BRUTE or player == null or not (player is CharacterBody3D):
-		return
-	var up := _movement_up()
-	var away := (player.global_position - global_position).slide(up)
-	if away.length() < 0.001:
-		away = -global_basis.z
-	var body := player as CharacterBody3D
-	body.velocity += away.normalized() * (7.4 if kind == Kind.BOSS else 6.2) + up * 1.6
 
 
 func _clear_reach() -> bool:

@@ -15,12 +15,18 @@ const PAINT := {
 	# The SCAR's own tan, for parts fitted to it unpainted.
 	"desert": {"body": Color(0.545, 0.471, 0.345), "trim": Color(0.530, 0.450, 0.340)},
 	"silver": {"body": Color(0.640, 0.650, 0.670), "steel": Color(0.560, 0.565, 0.575)},
+	# Whole-metal finishes: the metal takes the colour, and the plastic and wood go dark.
+	"steel": {"body": Color(0.205, 0.216, 0.235), "trim": Color(0.070, 0.074, 0.082), "steel": Color(0.340, 0.350, 0.370), "metal": 2},
+	"cobalt": {"body": Color(0.016, 0.092, 0.255), "trim": Color(0.040, 0.050, 0.078), "steel": Color(0.300, 0.330, 0.390), "metal": 1},
+	"prisma": {"body": Color(0.300, 0.300, 0.340), "trim": Color(0.050, 0.048, 0.066), "steel": Color(0.300, 0.300, 0.340), "metal": 8},
 }
 const POLYMER := 0
 const COATED := 1
 const STEEL := 2
 const STIPPLE := 3
 const WOOD := 4
+# Anodised metal whose colour turns with the angle it is seen from.
+const PRISMA := 8
 
 static var _made := {}
 static var _order: Array[String] = []
@@ -99,10 +105,14 @@ static func tint(ink: Color, look: String, finish: String) -> Color:
 	var paint: Dictionary = PAINT[finish]
 	var kind := int(ink.a * 16.0)
 	if kind == POLYMER and fposmod(ink.a * 16.0, 1.0) > 0.75:
+		if paint.has("metal"):
+			return _with(paint["steel"], STEEL)
 		return _with(paint["trim" if paint.has("trim") else "steel"], COATED)  # the sculpted parts' bright trim
 	var bright := maxf(ink.r, maxf(ink.g, ink.b))
 	var vivid := bright - minf(ink.r, minf(ink.g, ink.b))
 	if kind == STEEL:
+		if paint.has("metal") and vivid < 0.10:
+			return _with(paint["steel"], PRISMA if int(paint["metal"]) == PRISMA else STEEL)
 		# Cartridges and brass beads keep their own colour.
 		return _with(paint["steel"], STEEL) if paint.has("steel") and vivid < 0.10 else ink
 	if kind > WOOD:
@@ -110,6 +120,10 @@ static func tint(ink: Color, look: String, finish: String) -> Color:
 	if kind != WOOD and (vivid > 0.30 or bright > 0.80 or bright < 0.10):
 		return ink  # sight dots, safety marks and dark recesses
 	var pale := kind != WOOD and bright > 0.40
+	if paint.has("metal"):
+		if kind == COATED or pale:
+			return _with(paint["body"], int(paint["metal"]))
+		return _with(paint["trim"], STIPPLE if kind == STIPPLE else POLYMER)
 	if finish == "silver":
 		if kind == COATED:
 			return _with(paint["body"], STEEL)
@@ -126,6 +140,27 @@ static func tint(ink: Color, look: String, finish: String) -> Color:
 	if kind == STIPPLE:
 		return ink
 	return _with(paint["body" if kind == COATED else "trim"], kind)
+
+
+## The picture of a finish for its button: one flat colour, or a sweep of them for Prisma.
+static func chip(finish: String, size: Vector2i) -> Texture2D:
+	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
+	# A little darker than the paint, which is how it looks on a shaded weapon.
+	var flat := Color("4A505A")
+	if PAINT.has(finish):
+		flat = ((PAINT[finish]["body"] as Color) * 0.62).linear_to_srgb()
+	flat.a = 1.0
+	for x in size.x:
+		for y in size.y:
+			var t := (float(x) / size.x + float(y) / size.y) * 0.5
+			var ink := flat * (1.12 - 0.30 * t)
+			if finish == "prisma":
+				# The same sweep the weapon shader runs through.
+				ink = Color.from_hsv(fposmod(0.50 + 0.42 * t, 1.0), 0.72, 0.80)
+			elif finish == "standard" and x + size.y - y > (size.x + size.y) / 2:
+				ink = ink.darkened(0.45)
+			image.set_pixel(x, y, ink)
+	return ImageTexture.create_from_image(image)
 
 
 static func _with(color: Color, kind: int) -> Color:

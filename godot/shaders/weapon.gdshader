@@ -21,6 +21,7 @@ const int WOOD = 4;
 const int CLOTH = 5;
 const int LENS = 6;
 const int CAMO = 7;
+const int PRISMA = 8;
 
 varying flat float kind;
 
@@ -105,6 +106,21 @@ void fragment() {
 		slope = (texture(stipple, UV2 * 9.0).rg - 0.5) * 0.9;
 		rough = 0.95;
 		shine = 0.2;
+	} else if (k == PRISMA) {
+		// Anodised metal. The film's colour runs from teal through blue and violet to rose
+		// as the surface turns away, and drifts slowly along the weapon.
+		float turn = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float film = turn * 1.15 + dot(UV2, vec2(0.085, 0.10)) + 0.10 * (broad.b - 0.5);
+		// Teal, blue, violet, rose, and back by way of violet, so it never turns to a rainbow.
+		float mixed = 0.5 - 0.5 * cos(film * TAU * 0.55);
+		vec3 sheen = mix(vec3(0.02, 0.34, 0.42), vec3(0.09, 0.12, 0.62), smoothstep(0.0, 0.42, mixed));
+		sheen = mix(sheen, vec3(0.36, 0.07, 0.56), smoothstep(0.35, 0.72, mixed));
+		base = mix(sheen, vec3(0.70, 0.16, 0.40), smoothstep(0.70, 1.0, mixed));
+		base = mix(base, vec3(0.50, 0.50, 0.54), wear * 0.30);
+		rough = 0.36 + 0.08 * (fine.b - 0.5);
+		metal = 0.35;
+		shine = 0.6;
+		slope *= 0.25;
 	}
 	NORMAL = bump(NORMAL, VERTEX, UV2, slope);
 	if (k != CLOTH && k != CAMO) {

@@ -63,6 +63,9 @@ const PARTS := {
 		{"id": "black", "label": "MATTE BLACK", "blurb": "Black all over."},
 		{"id": "silver", "label": "BRUSHED SILVER", "blurb": "Bare brushed metal."},
 		{"id": "od", "label": "OD GREEN", "blurb": "Olive drab."},
+		{"id": "steel", "label": "STEEL", "blurb": "Dark gunmetal, black grip."},
+		{"id": "cobalt", "label": "COBALT", "blurb": "Deep blue anodise."},
+		{"id": "prisma", "label": "PRISMA", "blurb": "Colour turns with the light."},
 	],
 }
 
@@ -271,8 +274,9 @@ func spread_scale(kind: String) -> float:
 	return scale
 
 
-func flash_scale(kind: String) -> float:
-	match part_id(kind, "muzzle"):
+## For the saved build, or for the one given.
+func flash_scale(kind: String, build: Dictionary = {}) -> float:
+	match String(build.get("muzzle", part_id(kind, "muzzle"))):
 		"suppressor":
 			return 0.16
 		"compensator":
@@ -280,8 +284,8 @@ func flash_scale(kind: String) -> float:
 	return 1.0
 
 
-func suppressed(kind: String) -> bool:
-	return part_id(kind, "muzzle") == "suppressor"
+func suppressed(kind: String, build: Dictionary = {}) -> bool:
+	return String(build.get("muzzle", part_id(kind, "muzzle"))) == "suppressor"
 
 
 ## How the weapon is aimed with these parts, or with its saved ones when none are given.

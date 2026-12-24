@@ -95,8 +95,6 @@ func _build_world() -> void:
 	_box(Vector3(0.0, -0.04, 0.0), Vector3(2.4, 0.08, 1.15), Color("2A241C"))
 	_box(Vector3(0.0, -0.42, 0.0), Vector3(2.2, 0.68, 0.92), Color("1A1612"))
 	_box(Vector3(0.0, 0.012, 0.0), Vector3(1.55, 0.018, 0.42), Color("3A3328"))
-	_box(Vector3(-0.92, 0.18, -0.38), Vector3(0.18, 0.36, 0.18), Color("242A30"))
-	_box(Vector3(0.92, 0.18, -0.38), Vector3(0.18, 0.36, 0.18), Color("242A30"))
 	_box(Vector3(0.0, 1.35, -0.72), Vector3(2.6, 2.4, 0.08), Color("12151A"))
 
 	_rig = Node3D.new()

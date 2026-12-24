@@ -63,6 +63,8 @@ godot --headless --path godot --quit-after 2
 
 To regenerate the range character meshes after an art change, run the Godot executable with "--headless --path godot res://tools/bake_range_characters.tscn" from the repository root.
 
+The fit of the gallery outfits (shoulders, waist, sleeves, collars and trouser taper) comes from `godot --headless --path godot -s res://tools/tailor_people.gd`. It changes only the shape, so UVs, weights, colors and layers stay as authored. Run it once on a newly baked person; a fitted mesh is marked and refused the second time.
+
 ## Open world
 
 PLAY starts at a survivor camp on the planet's north pole, beside a crossroads. Main Street runs east from it, and a 1.8 km loop of two-lane highway joins the gas station, the barn and the country houses. North of that loop the road climbs into Rocky Mountain Pass, with a gorge bridge, a fire lookout and a timber lodge. `scripts/open_world.gd` runs it. Regions stream through `scripts/world_regions.gd` and `scripts/region_streamer.gd`.

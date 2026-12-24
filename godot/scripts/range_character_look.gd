@@ -3,6 +3,20 @@ extends RefCounted
 
 const BODY_SHADER := preload("res://shaders/range_character.gdshader")
 const SHOE_SHADER := preload("res://shaders/range_shoe.gdshader")
+const EYE := """shader_type spatial;
+render_mode specular_disabled;
+uniform vec3 iris : source_color;
+varying vec3 at;
+void vertex() { at = normalize(VERTEX); }
+void fragment() {
+	// The head faces +Z. The top of the iris sits under the lid.
+	float ring = length(at.xy - vec2(0.0, 0.05));
+	float edge = fwidth(ring);
+	vec3 c = mix(iris, vec3(0.90, 0.89, 0.87), smoothstep(0.50 - edge, 0.50 + edge, ring));
+	ALBEDO = mix(vec3(0.02), c, smoothstep(0.24 - edge, 0.24 + edge, ring));
+	ROUGHNESS = 0.9;
+}
+"""
 const ROOT := "res://mockup_assets/range_character/"
 
 static func apply(body: Node, skel: Skeleton3D, slim: bool) -> bool:
@@ -39,7 +53,31 @@ static func apply(body: Node, skel: Skeleton3D, slim: bool) -> bool:
 	for side in [-1.0, 1.0]:
 		_add_shoe(skel, side, slim)
 	_add_hair(skel, slim)
+	_add_eyes(body, skel, slim)
 	return true
+
+## The stock eyes are one flat dark colour. These have a white, an iris and a pupil.
+static func _add_eyes(body: Node, sk: Skeleton3D, slim: bool) -> void:
+	for node in body.find_children("*", "MeshInstance3D", true, false):
+		if String(node.name).to_lower() == "eyes":
+			node.hide()
+	var head := _rest_frame(sk, "Head")
+	var ball := SphereMesh.new()
+	ball.radius = .0165 if slim else .0150
+	ball.height = ball.radius * 2.0
+	ball.radial_segments = 20
+	ball.rings = 10
+	var shader := Shader.new()
+	shader.code = EYE
+	var look := ShaderMaterial.new()
+	look.shader = shader
+	look.set_shader_parameter("iris", Color("4F6B4A") if slim else Color("5A3B24"))
+	for side in [-1.0, 1.0]:
+		var eye := MeshInstance3D.new()
+		eye.mesh = ball
+		eye.material_override = look
+		eye.position = Vector3(side * .0345, 1.6560, .0591) if slim else Vector3(side * .0338, 1.6986, .0659)
+		head.add_child(eye)
 
 static func _rest_frame(sk: Skeleton3D, bone_name: String) -> Node3D:
 	var attach := BoneAttachment3D.new()
@@ -59,9 +97,9 @@ static func _add_hair(sk: Skeleton3D, slim: bool) -> void:
 static func _hair(frame: Node3D, slim: bool, top: float, color: Color) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(56):
-		var a := TAU * i / 56.0
-		var b := TAU * (i+1) / 56.0
+	for i in range(104):
+		var a := TAU * i / 104.0
+		var b := TAU * (i+1) / 104.0
 		for j in range(15):
 			var u := float(j)/15.0
 			var v := float(j+1)/15.0
@@ -74,13 +112,17 @@ static func _hair(frame: Node3D, slim: bool, top: float, color: Color) -> void:
 
 static func _hair_pt(a: float, t: float, slim: bool, top: float) -> Vector3:
 	var front := smoothstep(-.51,.51,cos(a))
+	# Swept from a side parting: the fringe is longer on one side.
 	var wave := sin(a+.3) * front
-	var base := top - lerpf(.190 if slim else .163,.071 if slim else .061,front) + .022 * wave
-	var shell := maxf(.005,cos(t * PI * .5))
-	var crown := top + (.024 if slim else .025) + .011*sin(a) * sin(t*PI)*(1.0 if slim else -1.0)
-	var x := sin(a)*(.098 if slim else .102)*shell - sin(t*PI) * .019
-	var z := cos(a)*(.114 if slim else .115)*shell-.025 + .019 * sin(t*PI)*front
-	var y := lerpf(base,crown,sin(t*PI*.5))
+	var base := top - lerpf(.190 if slim else .146,.068 if slim else .058,front) + .016 * wave
+	var shell := maxf(.004,pow(cos(t * PI * .5),.82))
+	# Broad locks that run back from the hairline and close up at the crown.
+	var lock := sin(a*13.0 + t*2.6 + wave*1.4) * (1.0 - t) * smoothstep(0.0,.12,t)
+	shell *= 1.0 + .026 * lock
+	var crown := top + (.022 if slim else .024)
+	var x := sin(a)*(.097 if slim else .094)*shell - sin(t*PI) * .005
+	var z := cos(a)*(.114 if slim else .112)*shell-.025 + .016 * sin(t*PI)*front
+	var y := lerpf(base,crown,sin(t*PI*.5)) + .004 * lock
 	return Vector3(x,y,z)
 
 static func _finish_shape(frame: Node3D, st: SurfaceTool, color: Color) -> void:

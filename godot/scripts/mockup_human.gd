@@ -60,11 +60,12 @@ var _shown_pos := Vector3.ZERO
 const BLEND_TIME := 0.16
 const SETTLE_TIME := 0.24
 var _blend_time := BLEND_TIME
-const GAIT_SPEED := {"Walk_Loop": 2.5, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 1.15}
+const GAIT_SPEED := {"Walk_Loop": 2.5, "Jog_Fwd_Loop": 4.2, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 1.15}
 # Normalized left/right contact phases sampled from the existing leg clips.
 # When traversed backwards, the forward clip's toe-off becomes touchdown.
 const STEP_CONTACTS := {
 	"Walk_Loop": [Vector2(0.98, 0.48), Vector2(0.26, 0.76)],
+	"Jog_Fwd_Loop": [Vector2(0.02, 0.55), Vector2(0.18, 0.68)],
 	"Sprint_Loop": [Vector2(0.01, 0.51), Vector2(0.18, 0.69)],
 	"Crouch_Fwd_Loop": [Vector2(0.98, 0.49), Vector2(0.36, 0.81)],
 }
@@ -74,6 +75,9 @@ var _step_sample_phase := 0.0
 var _step_cooldown := 0.0
 const GAIT_START := 0.35
 const GAIT_STOP := 0.16
+# Above a brisk walk the legs change to a jog. The gap keeps them from flickering between the two.
+const JOG_START := 3.05
+const JOG_STOP := 2.70
 # 0 = ready hold, 1 = sprint carry. Eased so the gun lowers into the carry instead of popping.
 var _carry := 0.0
 var _carry_want := 0.0
@@ -304,13 +308,17 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 	elif moving and sprinting:
 		want = "Sprint_Loop"
 	elif moving:
-		want = "Walk_Loop"
+		want = "Jog_Fwd_Loop" if _jogs(speed) else "Walk_Loop"
 	elif _holding and not Melee.has(_weapon):
 		want = _first_clip(["Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Sword_Idle"])
 		if want.is_empty():
 			want = "Idle_Loop"
 	if want != _clip:
 		_play_clip(want, loop)
+
+
+func _jogs(speed: float) -> bool:
+	return _player_stance and not _raise_gun and not _step_backwards and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
 
 
 func _play_attack() -> void:
@@ -911,9 +919,10 @@ func _process(delta: float) -> void:
 			var bone := _dst.find_bone(name)
 			if bone >= 0:
 				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
+	_ease_posture(delta)
 	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
 		_apply_landing_compression()
-	if _using_range_mesh:
+	if _using_range_mesh or _has_skin_mesh:
 		_fit_range_neck()
 	if _rifle and _rifle.visible:
 		_rifle.animate(delta, _reload_phase if _hit_left <= 0.0 else -1.0, _saw_running)
@@ -930,6 +939,141 @@ func _process(delta: float) -> void:
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
 	_plant_stopping_foot(delta)
+
+
+# --- Posture --------------------------------------------------------------------------
+# The clips stand in a wide fighting stance with raised shoulders and closed fists. These
+# steps settle that into an ordinary, balanced one before the weapon and vehicle poses.
+const STAND_TIME := 0.24
+const SHOULDER_DROP := 0.085  # radians
+const FOOT_OUT := {false: 0.118, true: 0.158}  # From the middle, empty-handed and armed.
+const FOOT_STAGGER := {false: 0.045, true: 0.120}
+const TOE_OUT := 0.16
+const STAND_UPRIGHT := 0.07
+const RUN_UPRIGHT := 0.24
+const JOG_STRIDE := 0.70  # The clip bounds along at a run; this much of its stride is a jog.
+const AIM_BEND := 0.42  # How much of the aim pitch the back takes on.
+const RELAXED_FINGERS := {
+	"thumb": [0.0, 0.10, 0.10],
+	"index": [0.14, 0.20, 0.14],
+	"middle": [0.19, 0.25, 0.16],
+	"ring": [0.24, 0.30, 0.18],
+	"pinky": [0.27, 0.33, 0.20],
+}
+var _stand := 0.0  # 0 = the clip's own legs, 1 = the settled stance
+var _loose := 0.0  # 0 = the clip's own arms, 1 = hanging at the sides
+var _run := 0.0
+var _jog := 0.0
+
+
+func _ease_posture(delta: float) -> void:
+	if _dst == null:
+		return
+	var free := _hit_left <= 0.0 and _swing_left <= 0.0
+	var standing := free and _clip in ["Idle_Loop", "Pistol_Idle_Loop", "Pistol_Aim_Neutral"]
+	var empty := free and not _holding and _weapon.is_empty()
+	_stand = move_toward(_stand, 1.0 if standing else 0.0, delta / STAND_TIME)
+	_loose = move_toward(_loose, 1.0 if standing and empty else 0.0, delta / STAND_TIME)
+	_run = move_toward(_run, 1.0 if empty and _clip == "Sprint_Loop" else 0.0, delta / STAND_TIME)
+	_jog = move_toward(_jog, 1.0 if _clip == "Jog_Fwd_Loop" else 0.0, delta / BLEND_TIME)
+	if not free or not (_clip.ends_with("Idle_Loop") or _clip == "Pistol_Aim_Neutral" or GAIT_SPEED.has(_clip)):
+		return
+	var rig := _dst.global_basis.orthonormalized().inverse()
+	var body := global_basis.orthonormalized()
+	var ahead := (rig * -body.z).normalized()
+	var side := (rig * body.x).normalized()
+	if _run > 0.0:
+		# Drive forward from the hips, but carry the chest and the eyes up.
+		for bone: String in ["spine_01", "spine_02", "spine_03"]:
+			_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, RUN_UPRIGHT * _run / 3.0))
+		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -RUN_UPRIGHT * _run * 0.6))
+	if _jog > 0.0:
+		_shorten_jog(_jog)
+	if _stand > 0.0:
+		_rotate_bone_global(_dst.find_bone("spine_01"), Quaternion(side, STAND_UPRIGHT * _stand))
+		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -STAND_UPRIGHT * _stand * 0.7))
+		_settle_legs(smoothstep(0.0, 1.0, _stand))
+	var aim := _pose_aim_weight * clampf(_aim_pitch, -0.7, 0.7) * AIM_BEND if supports_aim_pose() else 0.0
+	if absf(aim) > 0.001:
+		# Lean the back with the sights, and let the head take a little of it back.
+		for bone: String in ["spine_01", "spine_02", "spine_03"]:
+			_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, aim / 3.0))
+		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, aim * 0.4))
+	_rotate_bone_global(_dst.find_bone("clavicle_l"), Quaternion(ahead, -SHOULDER_DROP))
+	_rotate_bone_global(_dst.find_bone("clavicle_r"), Quaternion(ahead, SHOULDER_DROP))
+	if _loose > 0.0:
+		_hang_arms(smoothstep(0.0, 1.0, _loose))
+	if empty:
+		for hand: String in ["l", "r"]:
+			_pose_pistol_fingers(hand, RELAXED_FINGERS, 0.85)
+
+
+# Bring the feet under the hips, lift the pelvis to suit, and keep both soles flat.
+func _settle_legs(weight: float) -> void:
+	var armed := _holding or not _weapon.is_empty()
+	var up := global_basis.y.normalized()
+	var feet := {}
+	for leg: String in ["l", "r"]:
+		var spot := to_local(_bone_pos("foot_" + leg))
+		var left := leg == "l"
+		var goal := Vector3(-FOOT_OUT[armed] if left else FOOT_OUT[armed], spot.y, -FOOT_STAGGER[armed] if left else FOOT_STAGGER[armed])
+		feet[leg] = to_global(spot.lerp(goal, weight))
+	var lift := (0.018 if armed else 0.034) * weight
+	_lift_pelvis(lift)
+	for leg: String in ["l", "r"]:
+		var ankle := _dst.find_bone("foot_" + leg)
+		var thigh := _dst.find_bone("thigh_" + leg)
+		var turn := TOE_OUT if leg == "l" else -TOE_OUT
+		var knee := _bone_pos("thigh_" + leg).lerp(feet[leg], 0.5) - global_basis.z.normalized().rotated(up, turn) * 0.4
+		var sole := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+		_reach_limb(thigh, _dst.find_bone("calf_" + leg), ankle, feet[leg], knee)
+		var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
+		var flat := Quaternion(rig_up, turn) * _global_rest(_dst, ankle).basis.get_rotation_quaternion()
+		var now := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+		_rotate_bone_global(ankle, sole.slerp(flat, weight) * now.inverse())
+
+
+func _lift_pelvis(height: float) -> void:
+	var pelvis := _dst.find_bone("pelvis")
+	var parent := _dst.get_bone_parent(pelvis)
+	var rise := _dst.global_basis.inverse() * (global_basis.y.normalized() * height)
+	if parent >= 0:
+		rise = _dst.get_bone_global_pose(parent).basis.inverse() * rise
+	_dst.set_bone_pose_position(pelvis, _dst.get_bone_pose_position(pelvis) + rise)
+
+
+# Swing the thighs through less of an arc, then settle the hips so the lower sole meets the
+# ground where it did, and leaves it by less between steps.
+func _shorten_jog(weight: float) -> void:
+	var before := _sole_height()
+	for bone: String in ["thigh_l", "thigh_r"]:
+		var thigh := _dst.find_bone(bone)
+		var now := _dst.get_bone_global_pose(thigh).basis.get_rotation_quaternion()
+		var still := _global_rest(_dst, thigh).basis.get_rotation_quaternion()
+		_rotate_bone_global(thigh, now.slerp(still, (1.0 - JOG_STRIDE) * weight) * now.inverse())
+	_lift_pelvis(lerpf(before, minf(before, 0.0) + maxf(before, 0.0) * 0.45, weight) - _sole_height())
+
+
+# How far the lower foot is off the ground the body stands on.
+func _sole_height() -> float:
+	var lowest := INF
+	for bone: String in ["foot_l", "foot_r", "ball_l", "ball_r"]:
+		lowest = minf(lowest, to_local(_bone_pos(bone)).y - _global_rest(_dst, _dst.find_bone(bone)).origin.y)
+	return lowest
+
+
+func _hang_arms(weight: float) -> void:
+	var body := global_basis.orthonormalized()
+	for arm: String in ["l", "r"]:
+		var out := -body.x if arm == "l" else body.x
+		var shoulder := _bone_pos("upperarm_" + arm)
+		var reach := shoulder.distance_to(_bone_pos("lowerarm_" + arm)) + _bone_pos("lowerarm_" + arm).distance_to(_bone_pos("hand_" + arm))
+		var hand := shoulder + (out * (0.17 if female else 0.15) - body.y - body.z * 0.14).normalized() * reach * 0.975
+		_reach_arm("upperarm_" + arm, "lowerarm_" + arm, "hand_" + arm, _bone_pos("hand_" + arm).lerp(hand, weight), shoulder + out * 0.16 + body.z * 0.35 - body.y * 0.25)
+		# Palms to the thighs, thumbs forward and a touch inward.
+		var down := (-body.y - body.z * 0.16 - out * 0.06).normalized()
+		var thumb := (-body.z - out * 0.30).slide(down).normalized()
+		_set_wrist_basis("hand_" + arm, Basis(down.cross(thumb), down, thumb), weight)
 
 
 func _tick_flash(delta: float) -> void:
@@ -955,8 +1099,10 @@ func _fit_range_neck() -> void:
 	var down := -Vector3.UP
 	var back := Vector3.FORWARD
 	# Use each joint's parent frame to apply an offset in model space.
-	_offset_range_joint(neck, down * 0.010 + back * 0.017)
-	_offset_range_joint(head, down * 0.032 + back * 0.024)
+	# The gallery people were modelled with a shorter neck and need less.
+	var share := 1.0 if _using_range_mesh else 0.5
+	_offset_range_joint(neck, (down * 0.010 + back * 0.017) * share)
+	_offset_range_joint(head, (down * 0.032 + back * 0.024) * share)
 
 
 func _offset_range_joint(bone: int, offset: Vector3) -> void:

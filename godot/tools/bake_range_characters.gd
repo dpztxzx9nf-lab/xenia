@@ -59,6 +59,11 @@ func _bake(src: ArrayMesh, skin: Skin, skel: Skeleton3D, slim: bool) -> ArrayMes
 			var fitted := _natural(shaped, slim)
 			if shell:
 				fitted = _fit_sleeve_cap(fitted, p, slim)
+				# Cloth hangs over the chest instead of clinging to it.
+				var bust := smoothstep(1.10, 1.22, p.y) * (1.0 - smoothstep(1.30, 1.42, p.y)) * (1.0 - smoothstep(.12, .17, absf(p.x)))
+				var flat_z := .052 if slim else .064
+				if fitted.z > flat_z:
+					fitted.z = flat_z + (fitted.z - flat_z) * (1.0 - .38 * bust)
 			vertices[k] = fitted
 			if shell:
 				var chest := smoothstep(1.01, 1.16, p.y) * (1.0 - smoothstep(1.42, 1.53, p.y))
@@ -88,8 +93,8 @@ func _fit_sleeve_cap(fitted: Vector3, rest: Vector3, slim: bool) -> Vector3:
 	cap *= 1.0 - smoothstep(cuff - .070, cuff - .018, x)
 	cap *= smoothstep(shoulder_y - .135, shoulder_y - .066, rest.y)
 	cap *= 1.0 - smoothstep(shoulder_y + .075, shoulder_y + .109, rest.y)
-	fitted.y = lerpf(fitted.y, shoulder_y, .16 * cap)
-	fitted.z = lerpf(fitted.z, shoulder_z, .20 * cap)
+	fitted.y = lerpf(fitted.y, shoulder_y, .30 * cap)
+	fitted.z = lerpf(fitted.z, shoulder_z, .30 * cap)
 	return fitted
 
 func _shoulder_bindings(skin: Skin, skel: Skeleton3D) -> Dictionary:
@@ -191,7 +196,7 @@ func _visible_triangles(indices: PackedInt32Array, original: PackedVector3Array,
 		var in_clothes := 0
 		for p: Vector3 in [a,b,c]:
 			var x := absf(p.x)
-			var collar := neck + x * .51 + maxf(p.z,0.0) * .16
+			var collar := _neckline(neck, x, p.z)
 			if x > cuff + .012 or (x < .133 and p.y > collar + .012):
 				in_skin += 1
 			if x < cuff - .012 and (x > .156 or p.y < collar - .012):
@@ -203,6 +208,11 @@ func _visible_triangles(indices: PackedInt32Array, original: PackedVector3Array,
 		keep.append(indices[i + 1])
 		keep.append(indices[i + 2])
 	return keep
+
+## The crew neck that shaders/range_character.gdshader draws.
+func _neckline(neck: float, x: float, z: float) -> float:
+	return neck + .017 + x * x * 2.7 + maxf(z, 0.0) * .16
+
 
 func _tailor(v: Vector3, slim: bool) -> Vector3:
 	var x := absf(v.x)
@@ -236,7 +246,7 @@ func _tailor(v: Vector3, slim: bool) -> Vector3:
 		v.z = lerpf(drape,sleeve_z,arm_mix)
 		# Match the exposed body exactly at the collar and sleeve edges.
 		# Separate shell vertices otherwise pull away from the neck when it turns.
-		var collar := (1.448 if slim else 1.486) + x * .51 + maxf(z,0.0) * .16
+		var collar := _neckline(1.448 if slim else 1.486, x, z)
 		var collar_blend := lerpf(smoothstep(.0,.063,collar-y), 1.0, smoothstep(.091,.149,x))
 		var cuff_blend := smoothstep(.0,.047,cuff-x)
 		v = Vector3(signf(v.x)*x,y,z).lerp(v,collar_blend*cuff_blend)
@@ -277,7 +287,7 @@ func _natural(p: Vector3, slim: bool) -> Vector3:
 		var arm_x := x - (.012 if slim else .019)*arm_far*hand_guard
 		var biceps := smoothstep(shoulder+.025,shoulder+.104,x) * (1.0-smoothstep(elbow-.046,elbow+.018,x))
 		var forearm := smoothstep(elbow-.013,elbow+.039,x) * (1.0-smoothstep(wrist-.050,wrist+.018,x))
-		var volume := 1.0 - ((.27 if slim else .31)*biceps + .24*forearm)*hand_guard
+		var volume := 1.0 - ((.25 if slim else .22)*biceps + .24*forearm)*hand_guard
 		var arm_z := -.058 + (z + .058)*volume
 		var arm_shaped_y := arm_level + (y-arm_level)*volume
 		var shoulder_drop := -.016*shoulder_band*smoothstep(.086,shoulder+.063,x)

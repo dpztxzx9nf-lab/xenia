@@ -527,11 +527,13 @@ func _strike() -> void:
 				best_zone = zone
 	if total > 0.0:
 		_mark_hit(best_zone, total)
+		WorldSfx.play_melee_hit(weapon, global_position + _movement_up() * 1.2)
 		_bite(1.0)
 		return
 	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))
 	if not wall.is_empty():
 		show_impact(wall["position"], wall["normal"])
+		WorldSfx.play_melee_hit(weapon, wall["position"])
 		_bite(0.6)
 
 
@@ -554,8 +556,10 @@ func _strike_plate(from: Vector3, dir: Vector3, reach: float, amount: float) -> 
 	var struck: Dictionary = practice_shot.call(from, line, length, amount)
 	if struck["hit"]:
 		_mark_hit(Zombie.Zone.BODY, amount)
+		WorldSfx.play_melee_hit(weapon, struck.get("position", global_position))
 		_bite(1.0)
 	elif (struck["position"] as Vector3).distance_to(from) < length - 0.02:
+		WorldSfx.play_melee_hit(weapon, struck["position"])
 		_bite(0.6)
 
 

@@ -24,6 +24,8 @@ const LOOP: Array[Vector2] = [
 	Vector2(130, 275), Vector2(-160, 250), Vector2(-285, 90), Vector2(-285, -110),
 ]
 const CROSSROADS := Vector2(-50, 0)
+## Ground that Rocky Mountain Pass draws instead of this zone. Its edges lie on the grid.
+const NORTH_BORDER := Rect2(-240, -1164, 480, 768)
 const TOWN := [Vector2(-96, 4), Vector2(112, 0)]
 ## Level ground for buildings beside the roads.
 const PADS: Array[Rect2] = [
@@ -142,7 +144,9 @@ var loop_road: Road
 var north_south: Road
 var main_street: Road
 var mill_lane: Road
+var pass_approach: Road
 var roads: Array[Road] = []
+var streamer: Node  # The regions beyond this one. See region_streamer.gd.
 var paved: Array[Rect2] = []  # Lots, level with the roads.
 var plots: Array[Vector3] = []  # Level ground for houses: x, z and how far it reaches.
 
@@ -166,7 +170,8 @@ func _init() -> void:
 	north_south = Road.new("north-south", [_on_loop(CROSSROADS.x, -1.0), _on_loop(CROSSROADS.x, 1.0)], HIGHWAY, DECK - 0.003)
 	main_street = Road.new("main street", [Vector2(-66, 0), Vector2(LOOP[2].x, 0)], HIGHWAY, DECK - 0.006)
 	mill_lane = Road.new("mill lane", [Vector2(57, 0), _on_loop(57.0, 1.0)], LANE, DECK - 0.009)
-	roads = [loop_road, north_south, main_street, mill_lane]
+	pass_approach = Road.new("pass approach", [_on_loop(CROSSROADS.x, -1.0), Vector2(CROSSROADS.x, NORTH_BORDER.end.y)], HIGHWAY, DECK - 0.003)
+	roads = [loop_road, north_south, main_street, mill_lane, pass_approach]
 
 
 ## Where the loop crosses a north-south line, on its north (-1) or south (1) side.
@@ -205,6 +210,9 @@ func _on_lot(spot: Vector2) -> bool:
 
 
 func on_deck(spot: Vector2) -> bool:
+	var beyond := region_over(spot.x, spot.y)
+	if beyond:
+		return beyond.on_deck(spot)
 	if _on_lot(spot):
 		return true
 	for road in roads:
@@ -230,12 +238,31 @@ func _shape(spot: Vector2, level: float) -> float:
 	var ridge := _rough.get_noise_2d(spot.x * 0.55 + 300.0, spot.y * 0.55)
 	var high := smoothstep(0.0, 48.0, level) * tall * 8.0
 	high += smoothstep(4.0, 62.0, level) * smoothstep(296.0, 382.0, out + ridge * 30.0) * (18.0 + 14.0 * ridge)
-	return lerpf(high, -16.0, smoothstep(385.0, RADIUS, out))
+	# The hills run on into Rocky Mountain Pass, and fall away to the plains everywhere else.
+	var north := smoothstep(-318.0, -384.0, spot.y) * smoothstep(300.0, 240.0, absf(spot.x))
+	return lerpf(high, -16.0, smoothstep(385.0, RADIUS, out) * (1.0 - north))
+
+
+## The ground this zone would have at a spot, for a region that carries on from it.
+## `gap` is how far that region's own road is.
+func soil_height(spot: Vector2, gap: float) -> float:
+	return _shape(spot, minf(_level_gap(spot), gap - LEVEL))
 
 
 ## The ground anyone stands on.
 func height_at(x: float, z: float) -> float:
 	return _on_plane(ground_plane(x, z), x, z)
+
+
+## The region that has the ground here instead of this zone, or null.
+func region_over(x: float, z: float) -> Node3D:
+	return streamer.region_over(x, z) if streamer else null
+
+
+## The surface to stand on from a spot, which on a bridge depends on how high it is.
+func footing(spot: Vector3) -> Plane:
+	var beyond := region_over(spot.x, spot.z)
+	return beyond.footing(spot) if beyond else ground_plane(spot.x, spot.z)
 
 
 static func _on_plane(under: Plane, x: float, z: float) -> float:
@@ -253,6 +280,9 @@ func _level_at(spot: Vector2) -> float:
 
 ## The surface under a spot, as a plane in the zone's space: paving, or the drawn triangle.
 func ground_plane(x: float, z: float) -> Plane:
+	var beyond := region_over(x, z)
+	if beyond:
+		return beyond.ground_plane(x, z)
 	return Plane(Vector3.UP, DECK) if on_deck(Vector2(x, z)) else _soil_plane(x, z)
 
 
@@ -278,7 +308,8 @@ func _terrain() -> void:
 	for j in _side:
 		for i in _side:
 			var spot := Vector2(i, j) * GRID - Vector2.ONE * RADIUS
-			var level := _level_gap(spot) if spot.length_squared() < 390.0 * 390.0 else 90.0
+			var border := spot.y <= -318.0 and spot.y >= NORTH_BORDER.end.y - GRID and absf(spot.x) <= 300.0
+			var level := _level_gap(spot) if spot.length_squared() < 390.0 * 390.0 or border else 90.0
 			_levels.append(level)
 			_heights.append(_shape(spot, level))
 	var tool := SurfaceTool.new()
@@ -296,6 +327,8 @@ func _terrain() -> void:
 	for j in _side - 1:
 		for i in _side - 1:
 			if Vector2(i + 0.5, j + 0.5).distance_to(Vector2.ONE * (_side - 1) * 0.5) * GRID > RADIUS:
+				continue
+			if NORTH_BORDER.has_point(Vector2(i + 0.5, j + 0.5) * GRID - Vector2.ONE * RADIUS):
 				continue
 			var a := j * _side + i
 			for step: int in [0, 1, _side, _side, 1, _side + 1]:
@@ -343,6 +376,7 @@ func _pave() -> void:
 	_mouth(loop_road, loop_road.along(main_street.at(main_street.length).origin), 1.0, main_street, 9.0)
 	_mouth(loop_road, loop_road.along(mill_lane.at(mill_lane.length).origin), 1.0, mill_lane, 7.0)
 	_mouth(main_street, main_street.along(mill_lane.at(0).origin), 1.0, mill_lane, 2.5)
+	_mouth(loop_road, loop_road.along(pass_approach.at(0).origin), -1.0, pass_approach, 9.0)
 
 
 static func _deck_quad(faces: PackedVector3Array, a: Vector2, b: Vector2, c: Vector2, d: Vector2) -> void:

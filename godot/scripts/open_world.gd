@@ -11,6 +11,8 @@ const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
+const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
+const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 
 const PROTOCOL := 1
 const Kit := preload("res://scripts/map_kit.gd")
@@ -77,6 +79,9 @@ var _set_down_left := 0.0
 var _carried_for := 0.0
 var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, when]
 var _last_tick := 0
+var buggies: Dictionary = {}  # id -> buggy
+var _road_hit: Dictionary = {}
+var _ride_lock := false
 
 
 func _ready() -> void:
@@ -111,6 +116,9 @@ func _ready() -> void:
 		_keeper = 1
 	elif Net.peers.is_empty():
 		_become_keeper()
+	_spawn_buggies()
+	if Net.using_dedicated:
+		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
 
 
 func _enter_tree() -> void:
@@ -223,7 +231,14 @@ func _process(delta: float) -> void:
 		_send_hits(delta)
 	_catch_fall()
 	_tick_own_life(delta)
-	_tick_interact(delta)
+	_tick_ride()
+	if _riding() or _ride_lock:
+		_prompt.text = ""
+		_hold_back.visible = false
+	else:
+		_tick_interact(delta)
+	_ride_lock = _riding()
+	_hide_ride_hud()
 	_name_survivors()
 	_mark_fallen()
 	_ease_far_poses()
@@ -524,6 +539,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_run":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_run(from, String(data.get("do", "")), zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_road":
+			if is_keeper and not Net.using_dedicated:
+				_accept_roadkill(from, data)
 		"hello", "look":
 			var look: Variant = data.get("look")
 			if typeof(look) == TYPE_DICTIONARY:
@@ -975,6 +993,126 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"kill":
 			if player:
 				player.kills = int(data.get("kills", player.kills))
+
+
+func _riding() -> bool:
+	return _ridden() != null
+
+
+func _ridden() -> Node3D:
+	for buggy in buggies.values():
+		if is_instance_valid(buggy) and buggy.local_seat() >= 0:
+			return buggy
+	return null
+
+
+func _hide_ride_hud() -> void:
+	if not _riding():
+		return
+	if _crosshair:
+		_crosshair.visible = false
+	if _weapon_label:
+		_weapon_label.visible = false
+	if _ammo_label:
+		_ammo_label.visible = false
+	if _action_hint:
+		_action_hint.visible = false
+
+
+func _tick_ride() -> void:
+	# Seats are settled by each buggy. This only keeps a rider from walking off the map.
+	if player and _riding():
+		player.velocity = Vector3.ZERO
+
+
+func _spawn_buggies() -> void:
+	for id in Highway.IDS:
+		var buggy: Node3D = Buggy.new()
+		buggy.name = "Buggy_%s" % id
+		add_child(buggy)
+		buggy.global_transform = Highway.place(zone, id)
+		buggy.settle()
+		buggy.local_player = player
+		buggy.seat_card_top = 268.0
+		buggy.is_paved = func(at: Vector3) -> bool: return zone.on_deck(Vector2(at.x, at.z))
+		buggy.hunt = _prey
+		buggy.bumped.connect(_on_buggy_bumped.bind(id))
+		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0
+		buggy.sync.go_online(id, _body_of)
+		buggies[id] = buggy
+	if _corner_map:
+		_corner_map.buggies = buggies
+		_corner_map.zone = zone
+	if _full_map:
+		_full_map.buggies = buggies
+		_full_map.zone = zone
+
+
+func _body_of(id: int) -> Node3D:
+	if id == Net.local_id:
+		return player
+	return remotes.get(id)
+
+
+func _prey() -> Array:
+	var found: Array = []
+	for zombie in _zombies.values():
+		if is_instance_valid(zombie) and zombie.get("dead") != true:
+			found.append(zombie)
+	return found
+
+
+func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
+	if body == null or not is_instance_valid(body) or body.get("arena_id") == null:
+		return
+	var zombie_id := int(body.arena_id)
+	if not _zombies.has(zombie_id):
+		return
+	var blow := Highway.roadkill(speed, int(body.kind))
+	if float(blow["damage"]) <= 0.0:
+		return
+	body.hit_from = buggies[vehicle].global_position
+	body.show_hit(Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)
+	WorldSfx.play_impact("flesh", body.global_position)
+	WorldSfx.play_3d("impact_steel", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
+	if player and _riding():
+		player._mark_hit(Zombie.Zone.BODY, float(blow["damage"]))
+	if Net.using_dedicated:
+		Net.send({"op": "ow_road", "t": "ow_road", "id": zombie_id, "vehicle": vehicle, "s": snappedf(speed, 0.01)})
+	elif is_keeper:
+		_accept_roadkill(Net.local_id, {"id": zombie_id, "vehicle": vehicle, "s": speed})
+	elif _keeper != 0:
+		Net.send_to(_keeper, {"t": "ow_road", "id": zombie_id, "vehicle": vehicle, "s": snappedf(speed, 0.01)})
+
+
+func _accept_roadkill(from: int, data: Dictionary) -> void:
+	var zombie_id := int(data.get("id", 0))
+	var vehicle := String(data.get("vehicle", ""))
+	var speed := float(data.get("s", 0.0))
+	if not Highway.known(vehicle) or not buggies.has(vehicle) or not is_finite(speed):
+		return
+	if not _zombies.has(zombie_id):
+		return
+	var buggy: Node3D = buggies[vehicle]
+	var driver: Node3D = player if from == Net.local_id else remotes.get(from)
+	if driver == null or buggy.seat_of(driver) != 0:
+		# The seat message can trail the hit by a moment. Still require the driver to be close.
+		if driver == null or driver.global_position.distance_to(buggy.global_position) > 4.0:
+			return
+	var now := Time.get_ticks_msec()
+	if now < int(_road_hit.get(zombie_id, 0)):
+		return
+	var zombie: CharacterBody3D = _zombies[zombie_id]
+	if zombie.global_position.distance_to(buggy.global_position) > Highway.ROAD_RANGE:
+		return
+	var blow := Highway.roadkill(speed, zombie.kind)
+	if float(blow["damage"]) <= 0.0:
+		return
+	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS
+	zombie.hit_from = buggy.global_position
+	if not blow["kill"]:
+		zombie.velocity += (zombie.global_position - buggy.global_position).slide(Vector3.UP).normalized() * float(blow["knock"])
+	_land_hit(from, zombie_id, float(blow["damage"]), Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)
 
 
 func _downed_near() -> int:

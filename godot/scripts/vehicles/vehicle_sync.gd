@@ -33,6 +33,7 @@ var _wait := 0.0
 var _lag := INF
 var _buffer: Array[Dictionary] = []
 var _asked := 0.0
+var _sent_seats: Array = [0, 0]
 
 
 func _exit_tree() -> void:
@@ -52,9 +53,9 @@ func go_online(id: String, bodies: Callable) -> void:
 		Net.peer_left.connect(_check_runner)
 
 
-## The dedicated world server does not carry vehicles yet, so nothing is sent to it.
+## Live on the relay, and on the dedicated world once this buggy has a way to post.
 func is_live() -> bool:
-	return vehicle_id != "" and (post.is_valid() or (Net.is_online() and not Net.using_dedicated))
+	return vehicle_id != "" and (post.is_valid() or Net.is_online())
 
 
 func my_id() -> int:
@@ -85,6 +86,17 @@ func body(id: int) -> Node3D:
 
 func sat_down(seat: int) -> void:
 	if not is_live():
+		# After the online world drops, a buggy left following has nobody to hear from.
+		if buggy.following:
+			buggy.take_over()
+		return
+	if Net.using_dedicated:
+		# The server seats people. The driver still runs the buggy and sends its state.
+		if seat == 0:
+			_take_over()
+		else:
+			_asked = SEAT_GRACE
+			_send(0, {"t": "vehicle_ask", "id": vehicle_id, "do": "sit"})
 		return
 	if seat == 0 or _runner == 0 or not _present(_runner):
 		_take_over()
@@ -98,6 +110,11 @@ func sat_down(seat: int) -> void:
 func got_up() -> void:
 	if not is_live():
 		return
+	if Net.using_dedicated:
+		_send(0, {"t": "vehicle_ask", "id": vehicle_id, "do": "leave"})
+		if _runner == my_id():
+			_send_state()
+		return
 	if _runner == my_id():
 		_send_state()
 	else:
@@ -107,8 +124,9 @@ func got_up() -> void:
 
 ## A passenger working the dashboard of a buggy that someone else's game runs.
 func ask(action: String) -> void:
-	if is_live() and _runner != my_id():
-		_send(_runner, {"t": "vehicle_ask", "id": vehicle_id, "do": action})
+	if not is_live() or _runner == my_id():
+		return
+	_send(0 if Net.using_dedicated else _runner, {"t": "vehicle_ask", "id": vehicle_id, "do": action})
 
 
 func _take_over() -> void:
@@ -155,7 +173,11 @@ func _send_state() -> void:
 	var busy: bool = buggy.velocity.length() > 0.05 or buggy.occupant(0) != null
 	_wait = 1.0 / (SEND_RATE if busy else REST_RATE)
 	_count += 1
-	_send(0, {"t": "vehicle", "id": vehicle_id, "claim": _claim, "n": _count, "at": roundi(_now() * 1000.0), "state": buggy.get_network_state()})
+	var state: Dictionary = buggy.get_network_state()
+	var seats: Array = state.get("o", [0, 0])
+	var sure := seats != _sent_seats
+	_sent_seats = seats.duplicate()
+	_send(0, {"t": "vehicle", "id": vehicle_id, "claim": _claim, "n": _count, "at": roundi(_now() * 1000.0), "state": state, "sure": sure})
 
 
 func _send(to: int, data: Dictionary) -> void:
@@ -170,7 +192,10 @@ func _send(to: int, data: Dictionary) -> void:
 # What other games say
 
 func receive(from: int, data: Dictionary) -> void:
-	if vehicle_id == "" or data.get("id") is not String or data["id"] != vehicle_id or from == my_id():
+	if vehicle_id == "" or data.get("id") is not String or data["id"] != vehicle_id:
+		return
+	# The dedicated server speaks as id 0, including corrections meant for this game.
+	if from == my_id() and from != 0 and data.get("fix") != true:
 		return
 	match data.get("t"):
 		"vehicle":
@@ -184,13 +209,28 @@ func _hear_state(from: int, data: Dictionary) -> void:
 		return
 	var claim := int(data["claim"])
 	var count := int(data["n"])
+	var state: Dictionary = (data["state"] as Dictionary).duplicate()
+	state["_at"] = float(data["at"]) / 1000.0
+	var clean := checked(state)
+	if clean.is_empty():
+		return
+	if from == 0:
+		# The dedicated server numbers every state itself. The driver named in the seats runs it.
+		if claim < _claim or (claim == _claim and count <= _heard):
+			return
+		if claim != _claim:
+			_lag = INF
+			_buffer.clear()
+		_claim = claim
+		var driver := int(clean["o"][0])
+		_runner = my_id() if driver == my_id() else driver
+		_heard = count
+		buggy.apply_network_state(state)
+		_check_own_seat(clean["o"])
+		return
 	if claim < _claim or (claim == _claim and _runner != 0 and from > _runner):
 		return
 	if claim == _claim and from == _runner and count <= _heard:
-		return
-	var state: Dictionary = (data["state"] as Dictionary).duplicate()
-	state["_at"] = float(data["at"]) / 1000.0
-	if checked(state).is_empty():
 		return
 	if claim != _claim or from != _runner:
 		_claim = claim
@@ -199,7 +239,7 @@ func _hear_state(from: int, data: Dictionary) -> void:
 		_buffer.clear()
 	_heard = count
 	buggy.apply_network_state(state)
-	_check_own_seat(checked(state)["o"])
+	_check_own_seat(clean["o"])
 
 
 ## Someone else was quicker, or the seat was refused.
@@ -212,6 +252,9 @@ func _check_own_seat(seats: Array) -> void:
 
 
 func _hear_ask(from: int, wish: String) -> void:
+	# On the dedicated world the server seats people. This game only follows the state.
+	if post.is_valid() and Net.using_dedicated:
+		return
 	if _runner != my_id():
 		return
 	var who := body(from)

@@ -9,6 +9,7 @@ extends "res://scripts/play.gd"
 
 const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
@@ -92,6 +93,7 @@ func _ready() -> void:
 	_build_footing()
 	player.manual_respawn = true
 	player.match_hit = _on_player_hit
+	player.net_shot.connect(_on_own_shot)
 	add_child(preload("res://scripts/zombie_warmup.gd").new())
 	# Look down Main Street on arrival.
 	player.camera_rig.yaw = -PI * 0.5
@@ -185,9 +187,8 @@ func _become_keeper() -> void:
 		var shown: CharacterBody3D = _zombies[id]
 		# First, because a zombie's looks come from its name and only one can hold it.
 		_retire(shown)
-		var live := _make_zombie(id, shown.target_position, false, shown.kind, shown.crawling, shown.get_meta("pack"))
+		var live := _make_zombie(id, shown.target_position, false, shown.kind, shown.crawling, shown.get_meta("pack"), shown.pack_state(), shown.target_yaw)
 		live.health = maxf(0.1, shown.health)
-		live.rotation.y = shown.target_yaw
 		_next_id = maxi(_next_id, id + 1)
 		_packs[live.get_meta("pack")]["left"] += 1
 		_packs[live.get_meta("pack")]["awake"] = true
@@ -254,7 +255,7 @@ func _ease_far_poses() -> void:
 func _near_count() -> int:
 	var count := 0
 	for zombie: Node3D in _zombies.values():
-		if zombie.global_position.distance_to(player.global_position) < 90.0:
+		if not zombie.asleep and zombie.global_position.distance_to(player.global_position) < 90.0:
 			count += 1
 	return count
 
@@ -344,27 +345,31 @@ func _spawn_from(index: int) -> void:
 			kind = Zombie.Kind.BRUTE
 		var id := _next_id
 		_next_id += 1
-		_make_zombie(id, hit["position"] + Vector3.UP * 0.05, false, kind, kind == Zombie.Kind.WALKER and randf() < 0.08, index)
+		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
+		_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
 		pack["left"] += 1
 		return
 
 
-func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool, pack: int) -> CharacterBody3D:
+func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool, pack: int, state: int = 0, yaw: float = 0.0) -> CharacterBody3D:
 	var zombie := CharacterBody3D.new()
 	zombie.name = "Zombie%d" % id
 	zombie.set_script(Zombie)
 	zombie.arena_id = id
 	zombie.kind = kind
 	zombie.crawling = crawls
+	zombie.variant = Variants.of(state)
+	zombie.start_state = state
 	zombie.replica = mirror
 	zombie.position = spot
+	zombie.rotation.y = yaw
 	zombie.target_position = spot
 	zombie.health = TOUGHNESS[kind]
 	zombie.full_health = TOUGHNESS[kind]
 	zombie.set_meta("pack", pack)
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
-		zombie.chase_speed = PACE[kind] * randf_range(0.88, 1.1)
+		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
 		zombie.notice_range = 26.0
 		zombie.lose_range = 48.0
 		zombie.home = zone.to_global(_packs[pack]["at"])
@@ -401,7 +406,17 @@ func _pick_targets() -> void:
 			if gap < best_gap:
 				best_gap = gap
 				best = body
-		zombie.player = best
+		zombie.player = Variants.prey(zombie, open, best)
+
+
+func _on_own_shot(_from: Vector3, _ends: Array) -> void:
+	if is_keeper and not Net.using_dedicated:
+		_hear_shot(player, WeaponBuild.suppressed(player.weapon))
+
+
+func _hear_shot(by: Node3D, quiet: bool) -> void:
+	if _standing(by) and not zone.in_camp(by.global_position):
+		Variants.hear_shot(_zombies.values(), by, quiet)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -421,7 +436,7 @@ func _send_snapshot() -> void:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
 		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
-		var flags := int(zombie.crawling) | int(_swings.has(id)) << 1
+		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
 	# Whoever takes over must know which packs were just cleared.
@@ -501,7 +516,7 @@ func _accept_hits(from: int, data: Dictionary) -> void:
 	for row: Variant in rows:
 		if window[1] >= 90:
 			break
-		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.BLAST:
+		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
 		_land_hit(from, int(row[0]), float(row[1]), int(row[2]))
@@ -542,6 +557,10 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_road":
 			if is_keeper and not Net.using_dedicated:
 				_accept_roadkill(from, data)
+		"shot":
+			super._on_net_message(from, data)
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and data.get("swing", false) != true:
+				_hear_shot(remotes[from], data.get("q", 0) == 1)
 		"hello", "look":
 			var look: Variant = data.get("look")
 			if typeof(look) == TYPE_DICTIONARY:
@@ -579,15 +598,13 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		var flags := int(row[8])
 		var zombie: CharacterBody3D = _zombies.get(id)
 		if zombie == null:
-			zombie = _make_zombie(id, spot, true, clampi(int(row[7]), 0, Zombie.Kind.BRUTE), flags & 1 == 1, clampi(int(row[9]), 0, _packs.size() - 1))
-			zombie.rotation.y = float(row[4])
+			zombie = _make_zombie(id, spot, true, clampi(int(row[7]), 0, Zombie.Kind.BRUTE), flags & 1 == 1, clampi(int(row[9]), 0, _packs.size() - 1), flags, float(row[4]))
 		zombie.target_position = spot
 		zombie.target_yaw = float(row[4])
 		zombie.target_speed = clampf(float(row[5]), 0.0, 12.0)
 		zombie.health = float(row[6]) * zombie.full_health
-		if flags & 1 and not zombie.crawling:
-			zombie.set_crawling()
-		if flags & 2:
+		zombie.show_state(flags)
+		if flags & Variants.SWINGS:
 			zombie.humanoid.attack()
 		seen[id] = true
 	for id: int in _zombies.keys():

@@ -219,7 +219,10 @@ func _on_local_shot(from: Vector3, ends: Array) -> void:
 	for e in ends.slice(0, 12):
 		var v: Vector3 = e
 		packed.append([snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)])
-	Net.send({"t": "shot", "from": [snappedf(from.x, 0.01), snappedf(from.y, 0.01), snappedf(from.z, 0.01)], "ends": packed})
+	var shot := {"t": "shot", "from": [snappedf(from.x, 0.01), snappedf(from.y, 0.01), snappedf(from.z, 0.01)], "ends": packed}
+	if WeaponBuild.suppressed(player.weapon):
+		shot["q"] = 1
+	Net.send(shot)
 
 
 func _on_local_swing() -> void:

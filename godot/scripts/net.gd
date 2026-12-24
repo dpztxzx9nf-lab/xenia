@@ -25,6 +25,7 @@ var play_insecure := false
 var world := ""
 var connected := false
 var using_dedicated := false
+var _restart_told := false
 var peers: Dictionary = {}  # peer id -> true
 var peer_names: Dictionary = {}
 var local_id := 0
@@ -206,6 +207,9 @@ func leave() -> void:
 		_ws.close()
 	_ws = WebSocketPeer.new()
 	_link.close()
+	if _restart_told:
+		Boot.show_server_notice("")
+	_restart_told = false
 	connected = false
 	using_dedicated = false
 	_entering = false
@@ -350,6 +354,9 @@ func _on_dedicated_lost(_who: ENetPacketPeer) -> void:
 		using_dedicated = false
 		peers.clear()
 		status = "Disconnected from the online world."
+		if _restart_told:
+			Boot.show_server_notice("The online world restarted. Press PLAY in the lobby to go back.", 8.0)
+		_restart_told = false
 		status_changed.emit()
 		peer_left.emit()
 
@@ -401,6 +408,13 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 			else:
 				status = String(data.get("msg", "Online play failed."))
 				status_changed.emit()
+		"restart":
+			_restart_told = true
+			var left := int(data.get("in", 0))
+			if left > 0:
+				Boot.show_server_notice("Online world restarting in %d" % left)
+			else:
+				Boot.show_server_notice("Online world restarting", 20.0)
 		"snap":
 			snapshot.emit(data)
 		"look":

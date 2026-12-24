@@ -129,6 +129,10 @@ def scan(exe: Path):
     pack = b[-12 - size : -12]
     if pack[:4] != b"GDPC":
         raise SystemExit("Unexpected embedded project format")
+    scan_pack(pack)
+
+
+def scan_pack(pack: bytes):
     private = [
         rb"-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----",
         rb"(?i)\b(?:gh[pousr]_[a-z0-9]{30,}|github_pat_[a-z0-9_]{40,}|AKIA[A-Z0-9]{16})\b",

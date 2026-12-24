@@ -2,10 +2,11 @@
   <img src=".github/assets/banner.png" alt="Xenia — one living world" width="800">
 </p>
 
-<p align="center">Xenia is a multiplayer 3D game for Windows.</p>
+<p align="center">Xenia is a multiplayer 3D game for Windows and Mac.</p>
 
 <p align="center">
   <a href="https://dl.thinkcore.io/xenia/"><img src="https://img.shields.io/badge/Download_for_Windows-1a7f37?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://dl.thinkcore.io/xenia/"><img src="https://img.shields.io/badge/Download_for_Mac-1a7f37?style=for-the-badge&logo=apple&logoColor=white" alt="Download for Mac (Apple Silicon &amp; Intel)"></a>
 </p>
 
 <p align="center">
@@ -14,13 +15,24 @@
 
 ## How to play
 
-1. Click **Download for Windows** above and save the zip.
+### Windows
+
+1. Click **Download for Windows** on the download page and save the zip.
 2. Right-click the zip and choose **Extract All…**.
 3. Open the folder and double-click **Xenia.exe**. If Windows says “Windows protected your PC”, click **More info**, then **Run anyway**.
 4. In the lobby, click **PLAY** to join the shared world.
 5. To play with a friend, click **INVITE** (Invite Friend). It copies the link https://dl.thinkcore.io/xenia/ for you. Send that link to your friend, and they download Xenia from it and press **PLAY** to meet you in the same world.
 
 Download Xenia only from this page's download button. The first launch installs the game for your Windows user account. Keep launching the same **Xenia.exe** launcher; it checks for and verifies updates before starting the game, and can play the last verified version if the update service is unavailable. No administrator access is required.
+
+### Mac (Apple Silicon & Intel)
+
+1. Click **Download for Mac (Apple Silicon & Intel)** on the download page and save the zip.
+2. Open the zip and move **Xenia.app** to Applications.
+3. First launch on Mac: right-click Xenia.app → Open (or System Settings → Privacy & Security → Open Anyway).
+4. In the lobby, click **PLAY** to join the shared world.
+
+The Mac build is universal, so the same download runs on Apple Silicon and Intel Macs. To update on Mac, download the newest Mac zip from the download page.
 
 <details>
 <summary>For developers</summary>

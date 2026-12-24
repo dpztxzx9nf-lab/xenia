@@ -26,7 +26,7 @@ const MAPS := {
 	Look.BOSS: [preload("res://mockup_assets/zombies/v1/boss_paint.webp"), preload("res://mockup_assets/zombies/v1/boss_relief.webp")],
 }
 # Small shifts in cloth color, so two zombies of one kind differ.
-const CLOTH_TINTS: Array[Vector3] = [Vector3(1.0, 1.0, 1.0), Vector3(0.80, 0.88, 0.96), Vector3(0.98, 0.94, 0.74)]
+const CLOTH_TINTS: Array[Vector3] = [Vector3(1.0, 1.0, 1.0), Vector3(0.80, 0.86, 0.94), Vector3(0.92, 0.86, 0.80)]
 
 # How long each attack plays, and when in it the blow lands.
 const ATTACK_TIME := {Look.SHAMBLER: 0.72, Look.RUNNER: 0.78, Look.BRUTE: 1.55, Look.BOSS: 1.55}
@@ -248,7 +248,7 @@ func lose_head() -> void:
 	var flesh := MeshInstance3D.new()
 	flesh.mesh = _stump_mesh()
 	flesh.position = _dst.get_bone_rest(head).origin
-	flesh.scale = Vector3.ONE * (1.45 if look >= Look.BRUTE else 1.0)
+	flesh.scale = Vector3.ONE * (1.15 if look >= Look.BRUTE else 1.0)
 	mount.add_child(flesh)
 
 
@@ -321,7 +321,7 @@ func _link_bones() -> void:
 	_jaw = _dst.find_bone("jaw")
 	_jaw_rest = _dst.get_bone_rest(_jaw).basis.get_rotation_quaternion()
 	# Points that may not sink into the ground, and how far each stays above it.
-	var wide := 1.4 if look >= Look.BRUTE else 1.0
+	var wide := 1.12 if look >= Look.BRUTE else 1.0
 	for row: Array in [["foot_l", 0.0], ["ball_l", 0.0], ["foot_r", 0.0], ["ball_r", 0.0], ["calf_l", 0.07], ["calf_r", 0.07],
 			["pelvis", 0.13], ["spine_03", 0.15], ["Head", 0.10], ["hand_l", 0.035], ["hand_r", 0.035], ["lowerarm_l", 0.05], ["lowerarm_r", 0.05]]:
 		var chain := PackedInt32Array()

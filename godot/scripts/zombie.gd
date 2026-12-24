@@ -33,13 +33,13 @@ const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
 const CORPSE_TIME := 5.0
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
+# Each body is modelled at its real height and never scaled: the walker is 1.76 m, the
+# runner 1.77 m, the brute 1.90 m and the boss 1.94 m with the helmet. These are the
+# sizes of what can be hit and bumped into, against a person of 1.8 m.
 const BUILD := {
 	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
-	Kind.BRUTE: Vector3(1.24, 1.12, 1.24), Kind.BOSS: Vector3(1.42, 1.28, 1.42),
+	Kind.BRUTE: Vector3(1.14, 1.06, 1.14), Kind.BOSS: Vector3(1.16, 1.08, 1.16),
 }
-
-# The heavy bodies are already broad, so they are only scaled evenly.
-const BODY_SCALE := {Kind.WALKER: 1.0, Kind.RUNNER: 0.98, Kind.BRUTE: 1.16, Kind.BOSS: 1.26}
 const LOOKS := {
 	Kind.WALKER: Humanoid.Look.SHAMBLER, Kind.RUNNER: Humanoid.Look.RUNNER,
 	Kind.BRUTE: Humanoid.Look.BRUTE, Kind.BOSS: Humanoid.Look.BOSS,
@@ -101,7 +101,7 @@ func _movement_up() -> Vector3:
 func _ready() -> void:
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32 if kind < Kind.BRUTE else 0.42
+	capsule.radius = 0.32 if kind < Kind.BRUTE else 0.37
 	capsule.height = 1.8 * BUILD[kind].y
 	shape.shape = capsule
 	shape.position = Vector3(0.0, capsule.height * 0.5, 0.0)
@@ -115,7 +115,6 @@ func _ready() -> void:
 	humanoid.setup(LOOKS[kind], number, arena_id >= 0)
 	humanoid.slammed.connect(_on_slam)
 	humanoid.stomped.connect(_on_stomp)
-	humanoid.scale = Vector3.ONE * BODY_SCALE[kind]
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
@@ -477,7 +476,7 @@ func _on_slam() -> void:
 	if dead:
 		return
 	var up := _movement_up()
-	var at: Vector3 = global_position - global_basis.z * 0.85 * float(BODY_SCALE[kind])
+	var at: Vector3 = global_position - global_basis.z * 0.85 * BUILD[kind].x
 	FX.slam(get_parent(), at + up * 0.03, SLAM_RADIUS)
 	WorldSfx.play_3d("impact_dirt", at, 0.0, 48.0, 10.0)
 	WorldSfx.play_3d("melee_swing_heavy", at, -8.0, 30.0, 8.0)

@@ -1,5 +1,5 @@
 extends Node
-## The three zombie kinds in the live zone, played alone:
+## Every zombie kind in the live zone, played alone:
 ## godot --headless --path godot res://tools/qa_zombies.tscn -- --no-signin
 
 const Zombie := preload("res://scripts/zombie.gd")
@@ -71,6 +71,11 @@ func _check_body(kind: int) -> void:
 	var z: CharacterBody3D = spawn(kind, 14.0, true)
 	await ticks(20)
 	var body: Node3D = z.humanoid
+	# People, not giants: the drawn body and the shape that bumps into things agree.
+	var tall: float = body._skin_mesh.mesh.get_aabb().size.y * body._skin_mesh.global_basis.y.length()
+	var hull: float = (z.find_children("*", "CollisionShape3D", false, false)[0].shape as CapsuleShape3D).height
+	var most := 1.94 if kind == Zombie.Kind.BOSS else 1.92
+	ok(title + " is as tall as a real person", tall > (1.86 if kind >= Zombie.Kind.BRUTE else 1.72) and tall < (most if kind >= Zombie.Kind.BRUTE else 1.80) + 0.005 and absf(tall - hull) < 0.06, "%.3f m, collision %.3f m" % [tall, hull])
 	var head: Vector3 = body.head_position()
 	var side := z.global_basis.x
 	ok(title + " head can be hit", not body.intersect_skin(head + side * 3.0, head - side * 3.0).is_empty() and z.zone_on_ray(head + side * 3.0, -side, 1.0) == Zombie.Zone.HEAD)

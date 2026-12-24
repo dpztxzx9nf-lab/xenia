@@ -21,11 +21,12 @@ Zombies (zombies/*.scn and zombies/*.webp)
    These were the zombies before the sculpted ones below. The game no longer loads them.
    They still move with the animation library listed above.
 
-Sculpted zombies: Shambler, Runner, Brute and the hard-hat boss
+Sculpted zombies: Shambler, Runner, Brute and the armored boss
    Files: zombies/v1/<name>.scn, <name>_paint.webp, <name>_relief.webp
-   Bodies, faces and hands are reshaped from the Quaternius Superhero male above (CC0) and keep its bone names and skin weights.
-   Clothes and shoes are torn and reshaped from this project's own characters (range_character/felix, niko and rowan).
-   Teeth, claws, hair, headband, belt, pouches, hard hat and all paint were made for this project.
+   Heads, eyes, teeth, forearms and hands are reshaped from the MakeHuman zombies above (CC0).
+   Skeleton, shins and skin under torn cloth come from the Quaternius Superhero male above (CC0).
+   Clothes and shoes are torn, creased and refitted from this project's own characters (range_character/blackout, felix, field, niko, rowan and tomas).
+   Hair, helmet, plate carrier, knee pads, belts, pouches and all paint were made for this project.
    godot/tools/bake_zombies.gd turns the exported models into the .scn files.
 
 2. Quaternius Superhero Female

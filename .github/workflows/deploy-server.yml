@@ -6,6 +6,9 @@ on:
     paths:
       - 'godot/**'
   workflow_dispatch:
+env:
+  GODOT_VERSION: 4.8-stable
+  GODOT_LINUX_URL: https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
 permissions:
   contents: read
 concurrency:
@@ -16,13 +19,29 @@ jobs:
     # A manual run from another branch must not reach the live server.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Cache Godot 4.8 Linux binary
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xenia-godot/linux
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64-${{ env.GODOT_LINUX_URL }}
+      - name: Import the game here, because the server is too slow for it
+        run: |
+          set -euo pipefail
+          zip="$HOME/.cache/xenia-godot/linux/Godot_v4.8-stable_linux.x86_64.zip"
+          mkdir -p "$(dirname "$zip")"
+          if [ ! -s "$zip" ]; then
+            curl -fsSL -o "$zip.partial" "$GODOT_LINUX_URL"
+            mv "$zip.partial" "$zip"
+          fi
+          unzip -q -o "$zip" -d "$RUNNER_TEMP/godot" || { rm -f "$zip"; exit 1; }
+          GODOT="$RUNNER_TEMP/godot/Godot_v4.8-stable_linux.x86_64" bash scripts/dedicated-server/ci-import.sh "$RUNNER_TEMP/imported.tar.gz"
       # Secrets cannot be read in a job-level "if", so the script checks them and skips when they are missing.
       - name: Prepare this version on the server, then switch to it
         env:
           XENIA_SERVER_SSH_KEY: ${{ secrets.XENIA_SERVER_SSH_KEY }}
           XENIA_SERVER_HOST: ${{ secrets.XENIA_SERVER_HOST }}
           XENIA_SERVER_KNOWN_HOSTS: ${{ secrets.XENIA_SERVER_KNOWN_HOSTS }}
-        run: bash scripts/dedicated-server/ci-deploy.sh "$GITHUB_SHA"
+        run: bash scripts/dedicated-server/ci-deploy.sh "$GITHUB_SHA" "$RUNNER_TEMP/imported.tar.gz"

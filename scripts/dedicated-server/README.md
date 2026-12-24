@@ -99,15 +99,17 @@ sudo bash /root/xenia-update.sh switch <full commit>
 sudo bash /root/xenia-update.sh rollback
 ```
 
-`prepare` leaves the live server running. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched. The live version and the one before it are kept; older prepared versions are removed.
+`prepare` leaves the live server running. Importing on a small server can take hours; see Automatic deploys for how to avoid it. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched. The live version and the one before it are kept; older prepared versions are removed.
 
 ### Automatic deploys
 
-The "Deploy dedicated server" workflow runs these same `prepare` and `switch` steps after every push to main that changes `godot/`, so every game merge restarts the live server. Players see a 10-second countdown and are then disconnected. It can also be started by hand on main. It needs three repository secrets, and does nothing while any of them is missing:
+The "Deploy dedicated server" workflow imports the game on GitHub's runner, sends the imported files to the server, and runs these same `prepare` and `switch` steps after every push to main that changes `godot/`, so every game merge restarts the live server. Players see a 10-second countdown and are then disconnected. It can also be started by hand on main. It needs three repository secrets, and does nothing while any of them is missing:
 
 - `XENIA_SERVER_SSH_KEY`: private key that may log in as root
 - `XENIA_SERVER_HOST`: server address
 - `XENIA_SERVER_KNOWN_HOSTS`: the server's host key line, so the connection cannot be redirected
+
+To skip the import by hand, run `GODOT=<Godot 4.8> scripts/dedicated-server/ci-import.sh imported.tar.gz` in a checkout of the same commit on a faster Linux machine, copy the file to the server, and add its path after the commit in `prepare`.
 
 To pause automatic deploys, disable the workflow on the repository's Actions page.
 

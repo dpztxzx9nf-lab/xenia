@@ -1,7 +1,9 @@
 #!/bin/bash
 # Update the Xenia world server with a short restart and a way back.
 #   sudo bash update.sh status            what is running now (changes nothing)
-#   sudo bash update.sh prepare <commit>  download, import and test-start beside the live server
+#   sudo bash update.sh prepare <commit> [imported.tar.gz]
+#                                         download, import and test-start beside the live server; with the file
+#                                         that automatic deploys send, the slow import is skipped
 #   sudo bash update.sh switch <commit>   restart on the prepared version; goes back by itself if it does not start
 #   sudo bash update.sh rollback          restart on the version that ran before
 # Settings and certificates in /etc/xenia are never touched.
@@ -31,7 +33,7 @@ start_and_check() {
 	since="$(date +%s)"
 	log="$(mktemp)"
 	systemctl start "$UNIT" || { rm -f "$log"; return 1; }
-	for i in $(seq 1 30); do
+	for i in $(seq 1 90); do
 		sleep 1
 		journalctl -u "$UNIT" --since "@$since" --no-pager -o cat > "$log" 2>/dev/null || true
 		grep -qE "listening on UDP|SCRIPT ERROR|Parse Error|Compile Error" "$log" && break
@@ -60,6 +62,35 @@ remove_old_versions() {
 		[ "$dir" != "$live" ] && [ "$dir" != "$prev" ] || continue
 		rm -rf "${dir:?}" "${dir:?}.ready"
 	done
+}
+
+# A prepare that stopped halfway leaves its folder behind without the ".ready" mark.
+remove_unfinished() {
+	local dir
+	for dir in "$REL"/*/; do
+		dir="${dir%/}"
+		[[ "$(basename "$dir")" =~ ^[0-9a-f]{40}$ ]] || continue
+		[ ! -e "$dir.ready" ] && [ "$dir" != "$(readlink -f "$LIVE")" ] || continue
+		rm -rf "${dir:?}"
+	done
+}
+
+# Start the new version on a local port until it says it is listening. The live server may keep the
+# processor busy, so give it time.
+test_start() {
+	local dir="$1" log="$2" home pid i
+	home="$(as_xenia mktemp -d)"
+	as_xenia env -u XENIA_PLAY_PORT XDG_DATA_HOME="$home" nice -n 5 timeout 240 "$GODOT" --headless --path "$dir/godot" -- --dedicated --insecure --auth=local --bind=127.0.0.1 --port="$TEST_PORT" > "$log" 2>&1 9>&- &
+	pid=$!
+	for i in $(seq 1 240); do
+		sleep 1
+		kill -0 "$pid" 2>/dev/null || break
+		grep -qE "listening on UDP|SCRIPT ERROR|Parse Error|Compile Error" "$log" && { sleep 10; break; }
+	done
+	pkill -TERM -u xenia -f -- "--port=$TEST_PORT" || true
+	wait "$pid" 2>/dev/null || true
+	rm -rf "$home"
+	good_log "$log"
 }
 
 # Ask the running server for its in-game countdown. It removes the file when players have been warned.
@@ -94,21 +125,27 @@ status)
 prepare)
 	DIR="$(commit_dir "${2:-}")"
 	[ ! -e "$DIR" ] || [ ! -e "$DIR.ready" ] || { echo "Already prepared."; exit 0; }
-	[ "$(df -Pm "$BASE" | awk 'NR==2{print $4}')" -ge 2000 ] || die "less than 2 GB of free disk space"
-	# The import needs about 1 GB. Running out could stop the live server.
-	[ "$(awk '/^(MemAvailable|SwapFree):/{n+=$2} END{print int(n/1024)}' /proc/meminfo)" -ge 1500 ] || die "less than 1.5 GB of free memory and swap"
+	IMPORTED="${3:-}"
+	[ -z "$IMPORTED" ] || [ -s "$IMPORTED" ] || die "$IMPORTED is missing or empty"
 	install -d -o xenia -g xenia "$REL"
-	rm -rf "$DIR"
+	remove_unfinished
+	[ "$(df -Pm "$BASE" | awk 'NR==2{print $4}')" -ge 2000 ] || die "less than 2 GB of free disk space"
+	# The import needs about 1 GB, the test start alone much less. Running out could stop the live server.
+	NEED=1500
+	[ -z "$IMPORTED" ] || NEED=700
+	[ "$(awk '/^(MemAvailable|SwapFree):/{n+=$2} END{print int(n/1024)}' /proc/meminfo)" -ge "$NEED" ] || die "less than $NEED MB of free memory and swap"
 	as_xenia git clone -q --no-checkout "$REPO" "$DIR"
 	as_xenia git -C "$DIR" -c advice.detachedHead=false checkout -q "$2"
-	echo "Importing (the live server keeps running)..."
 	LOG="$(mktemp)"
-	as_xenia nice -n 19 timeout 3600 "$GODOT" --headless --path "$DIR/godot" --import > "$LOG" 2>&1 || { tail -20 "$LOG"; die "the import failed"; }
+	if [ -n "$IMPORTED" ]; then
+		echo "Unpacking the imported files..."
+		as_xenia tar -xzf - -C "$DIR" < "$IMPORTED" || die "the imported files could not be unpacked"
+	else
+		echo "Importing (the live server keeps running)..."
+		as_xenia nice -n 19 timeout 3600 "$GODOT" --headless --path "$DIR/godot" --import > "$LOG" 2>&1 || { tail -20 "$LOG"; die "the import failed"; }
+	fi
 	echo "Test start on local port $TEST_PORT..."
-	TMPD="$(as_xenia mktemp -d)"
-	as_xenia env -u XENIA_PLAY_PORT XDG_DATA_HOME="$TMPD" nice -n 19 timeout 30 "$GODOT" --headless --path "$DIR/godot" -- --dedicated --insecure --auth=local --bind=127.0.0.1 --port="$TEST_PORT" > "$LOG" 2>&1 || true
-	rm -rf "$TMPD"
-	good_log "$LOG" || { tail -20 "$LOG"; die "the new version did not start cleanly; the live server was not changed"; }
+	test_start "$DIR" "$LOG" || { tail -20 "$LOG"; die "the new version did not start cleanly; the live server was not changed"; }
 	rm -f "$LOG"
 	touch "$DIR.ready"
 	echo "Ready: $(version "$DIR")"
@@ -155,7 +192,7 @@ rollback)
 	echo "Live: $(version "$LIVE")"
 	;;
 *)
-	sed -n '2,7p' "$0"
+	sed -n '2,9p' "$0"
 	exit 1
 	;;
 esac

@@ -18,8 +18,17 @@ Zombies (zombies/*.scn and zombies/*.webp)
    License: CC0 1.0 Universal
    License file: MAKEHUMAN-CC0-LICENSE.txt
    Reshaped, torn, wounded, and repainted for this game. The hard hat is original.
-   godot/tools/bake_zombies.gd turns the exported models into the .scn files.
+   These were the zombies before the sculpted ones below. The game no longer loads them.
    They still move with the animation library listed above.
+
+Sculpted zombies: Shambler, Runner, Brute, the armored boss, and three civilians (woman, office and jogger)
+   Files: zombies/v1/<name>.scn, <name>_paint.webp, <name>_relief.webp
+   Heads, eyes, teeth, forearms and hands are reshaped from the MakeHuman zombies above (CC0).
+   Skeleton, shins and skin under torn cloth come from the Quaternius Superhero male above (CC0).
+   The woman's tee and jeans and the office worker's suit, shirt and trousers are reshaped from the MakeHuman zombies above (CC0).
+   The other clothes and all shoes are torn, creased and refitted from this project's own characters (range_character/blackout, ember, felix, field, imani, niko, rowan and tomas).
+   Hair, the necktie, helmet, plate carrier, knee pads, belts, pouches and all paint were made for this project.
+   godot/tools/bake_zombies.gd turns the exported models into the .scn files.
 
 2. Quaternius Superhero Female
    Pack: Universal Base Characters, Standard (free)

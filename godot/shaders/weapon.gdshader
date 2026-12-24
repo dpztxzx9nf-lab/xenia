@@ -60,10 +60,10 @@ void fragment() {
 	float shine = 0.3;
 	base *= 0.91 + 0.18 * broad.b;
 	if (k == POLYMER) {
-		base = mix(base, base * 1.5 + 0.012, wear * 0.55);
+		base = mix(base, base * 1.7 + 0.018, wear * 0.62);
 		rough = 0.82 - 0.06 * wear;
 	} else if (k == COATED) {
-		base = mix(base, vec3(0.30, 0.295, 0.285), wear * 0.50);
+		base = mix(base, vec3(0.34, 0.335, 0.325), wear * 0.58);
 		rough = 0.76 - 0.08 * wear + 0.08 * (fine.b - 0.5);
 		metal = 0.10 + 0.15 * wear;
 		slope *= 0.5;
@@ -113,7 +113,7 @@ void fragment() {
 		vec3 bounce = reflect(-VIEW, NORMAL);
 		float band = smoothstep(-0.15, 0.75, bounce.y) * (1.0 - 0.55 * smoothstep(0.80, 1.0, bounce.y));
 		float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-		base += (vec3(0.045) + base * 0.30) * band * (1.2 - rough) * (0.6 + metal) + vec3(0.05) * edge * (1.0 - rough);
+		base += (vec3(0.062) + base * 0.36) * band * (1.2 - rough) * (0.6 + metal) + vec3(0.05) * edge * (1.0 - rough);
 	}
 	base *= mix(1.0, 0.40, smoothstep(0.15, 0.75, grime));
 	base *= mix(0.35, 1.0, baked.r);

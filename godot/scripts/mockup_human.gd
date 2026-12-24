@@ -82,6 +82,8 @@ var _tac_want := 0.0
 var _tactical := false
 var _raise_gun := false
 const CARRY_TIME := 0.22
+const SPRINT_LEAN := -0.06  # radians, forward
+const TAC_LEAN := -0.11
 const HOLD_BONES := {
 	"clavicle_l": true, "upperarm_l": true, "lowerarm_l": true, "hand_l": true,
 	"clavicle_r": true, "upperarm_r": true, "lowerarm_r": true, "hand_r": true,
@@ -549,19 +551,31 @@ func is_pistol() -> bool:
 	return PISTOL_GRIP_R.has(_weapon)
 
 
-func _carry_pose(body: Node3D, up: Vector3, forward: Vector3, right: Vector3) -> Array:
-	var barrel: Vector3
-	var top: Vector3
-	var grip: Vector3
-	barrel = (forward * 0.86 - right * 0.22 - up * 0.46).normalized()
-	top = (up * 0.88 - right * 0.20 + forward * 0.40).normalized()
-	grip = body.global_position + up * 1.24 + forward * 0.34 + right * 0.20
-	if _anim and _clip == "Sprint_Loop":
-		var phase := _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01) * TAU
-		grip += up * (sin(phase * 2.0) * 0.025) + forward * (sin(phase) * 0.015)
+# Sprinting: the gun lies across the chest in both hands, muzzle low and to the left.
+func _carry_pose(_body: Node3D, up: Vector3, forward: Vector3, right: Vector3) -> Array:
+	var barrel := (forward * 0.62 - right * 0.66 - up * 0.30).normalized()
+	var top := (up * 0.90 + forward * 0.34 - right * 0.10).normalized()
+	var beat := sin(_stride_phase())
+	barrel = barrel.rotated(up, beat * 0.10)
+	var hold := Vector3(0.015 + beat * 0.018, -0.225 + sin(_stride_phase() * 2.0) * 0.016, 0.275)
+	return _carried_gun(barrel, top, hold, up, forward, right)
+
+
+# How far through a pair of steps the running clip is, as an angle.
+func _stride_phase() -> float:
+	if _anim == null or _clip != "Sprint_Loop":
+		return 0.0
+	return _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01) * TAU
+
+
+# Place a gun by its grip, measured from the right shoulder (right, up, forward), so the
+# firing hand can always reach it however far the body leans.
+func _carried_gun(barrel: Vector3, top: Vector3, hold: Vector3, up: Vector3, forward: Vector3, right: Vector3) -> Array:
 	top = (top - barrel * top.dot(barrel)).normalized()
-	var side := top.cross(barrel).normalized()
-	return [grip, Basis(barrel, top, side)]
+	var made := Basis(barrel, top, top.cross(barrel).normalized())
+	var grip := _bone_pos("upperarm_r") + right * hold.x + up * hold.y + forward * hold.z
+	var points: Array = LONG_GUNS[_weapon]
+	return [grip - made * _on_gun(points[1]) * float(WEAPON_SCALE.get(_weapon, 1.0)), made]
 
 
 func set_sprint_style(tactical: bool, raising: bool) -> void:
@@ -569,17 +583,14 @@ func set_sprint_style(tactical: bool, raising: bool) -> void:
 	_raise_gun = raising
 
 
-# Tactical sprint: gun pulled up in front of the chest, barrel nearly vertical.
-func _tac_pose(body: Node3D, up: Vector3, forward: Vector3, right: Vector3) -> Array:
-	var barrel := (up * 0.92 + forward * 0.30 - right * 0.22).normalized()
-	var top := (forward * 0.92 - up * 0.30).normalized()
-	var grip := body.global_position + up * 1.22 + forward * 0.30 + right * 0.16
-	if _anim and _clip == "Sprint_Loop":
-		var phase := _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01) * TAU
-		grip += up * (sin(phase * 2.0) * 0.03)
-	top = (top - barrel * top.dot(barrel)).normalized()
-	var side := top.cross(barrel).normalized()
-	return [grip, Basis(barrel, top, side)]
+# Tactical sprint: the gun stands upright in the firing hand and pumps with each step.
+func _tac_pose(_body: Node3D, up: Vector3, forward: Vector3, right: Vector3) -> Array:
+	var phase := _stride_phase()
+	var pump := sin(phase * 2.0)
+	var barrel := (up * 0.93 + forward * (0.32 + pump * 0.06) + right * (0.06 - sin(phase) * 0.05)).normalized()
+	var top := (-forward * 0.92 + up * 0.32).normalized()
+	var hold := Vector3(0.115, -0.185 + pump * 0.030, 0.300 + cos(phase) * 0.035)
+	return _carried_gun(barrel, top, hold, up, forward, right)
 
 
 # Both gun bases are mirrored (det -1), so blend the axes directly instead of quaternions.
@@ -878,8 +889,10 @@ func _process(delta: float) -> void:
 	_tick_flash(delta)
 	_blend = minf(_blend + delta / _blend_time, 1.0)
 	var sprint_carry := _holding and _sprinting and _hit_left <= 0.0 and not _raise_gun and _reload_phase < 0.0
-	_carry_want = 1.0 if (sprint_carry and not _tactical) else 0.0
-	_tac_want = 1.0 if (sprint_carry and _tactical) else 0.0
+	# The launcher and the saw are too unwieldy to run with in one hand.
+	var upright := _tactical and _weapon not in ["rpg", "chainsaw"]
+	_carry_want = 1.0 if (sprint_carry and not upright) else 0.0
+	_tac_want = 1.0 if (sprint_carry and upright) else 0.0
 	# Firing brings the gun back up quickly; otherwise ease into and out of the sprint poses.
 	var rate := delta / (0.10 if _raise_gun else CARRY_TIME)
 	_carry = move_toward(_carry, _carry_want, rate)
@@ -990,9 +1003,11 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 
 
 func _apply_sprint_lean() -> void:
-	# Tactical sprint leans the whole body forward; unarmed and armed alike.
+	# Long guns are run with the whole body pitched into it, more so in a tactical sprint.
 	# Pistols: no whole-body lean; tactical sprint runs upright like the COD references.
-	var want := 0.30 if (_tactical and _sprinting and not is_pistol()) else 0.0
+	var want := 0.0
+	if _sprinting and not is_pistol():
+		want = TAC_LEAN if _tactical else (SPRINT_LEAN if _has_long_gun_pose() else 0.0)
 	rotation.x = lerpf(rotation.x, want, 0.15)
 
 

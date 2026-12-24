@@ -48,7 +48,11 @@ const AVATAR_POSE_PADDING := 0.10
 const LOCAL_AVATAR_OCCLUDED_LAYER := 20
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
-const FIRST_PERSON_SPRINT_FOV_OFFSET := 3.0
+const FIRST_PERSON_SPRINT_FOV_OFFSET := 2.0
+const FIRST_PERSON_TAC_FOV_OFFSET := 6.0
+# How far the eye dips with each step of a sprint and a tactical sprint, in metres.
+const SPRINT_BOB := Vector2(0.011, 0.021)
+const BOB_STRIDE := 2.34  # radians of bob for each metre run: twice round for a pair of steps
 
 var target: CharacterBody3D
 var first_person := false
@@ -87,6 +91,9 @@ var _framing_velocity := Vector2.ZERO
 var _landing_age := LANDING_SETTLE
 var _landing_amplitude := 0.0
 var _landing_drop := 0.0
+var _bob_phase := 0.0
+var _bob_depth := 0.0
+var _bob := 0.0
 var _distance := DISTANCE
 var _shoulder := SHOULDER
 var _camera_reach := 1.0
@@ -388,6 +395,8 @@ func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 				_framing.y = fov * 1.12
 				_framing_velocity.y = 0.0
 		elif tactical_sprint:
+			fov += FIRST_PERSON_TAC_FOV_OFFSET
+		elif target and target.get("net_sprinting") == true:
 			fov += FIRST_PERSON_SPRINT_FOV_OFFSET
 		if _framing.y < 40.0 and not (is_instance_valid(_view_preview) and _view_preview.in_scope()):
 			# Coming out of a scope: the wide view is back at once.
@@ -400,6 +409,19 @@ func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 		# The weapon is held right up to the eye, so draw closer things while aiming.
 		camera.near = 0.018 if aiming and WeaponSights.has(kind) and not WeaponSights.scoped(kind) else 0.045
 	_framing_goal = Vector2(CROUCH_DROP if crouching else 0.0, fov)
+
+
+## The eye rises and falls with the steps of a sprint, less with the motion setting turned down.
+func _advance_bob(delta: float) -> void:
+	var depth := 0.0
+	var speed := 0.0
+	if target and in_eye_view() and not _is_aiming and target.get("net_sprinting") == true and target.get("net_raising") != true:
+		speed = float(target.get("net_speed"))
+		if (target as CharacterBody3D).is_on_floor() and speed > 1.0:
+			depth = (SPRINT_BOB.y if _is_tactical else SPRINT_BOB.x) * float(Settings.get_value("bob"))
+	_bob_depth = lerpf(_bob_depth, depth, 1.0 - exp(-(9.0 if depth > _bob_depth else 20.0) * delta))
+	_bob_phase = fposmod(_bob_phase + delta * speed * BOB_STRIDE, TAU)
+	_bob = sin(_bob_phase) * _bob_depth
 
 
 func land(weight: float, aiming: bool) -> void:
@@ -461,6 +483,7 @@ func _physics_process(delta: float) -> void:
 	var want_aim := 1.0 if _is_aiming and String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
+	_advance_bob(delta)
 	_distance = lerpf(DISTANCE, AIM_DISTANCE, _aim_blend)
 	var side := -1.0 if Boot.camera_left_shoulder else 1.0
 	_shoulder_side = lerpf(_shoulder_side, side, 1.0 - exp(-FRAMING_RESPONSE * delta))
@@ -542,7 +565,7 @@ func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 
 
 func _eye_point() -> Vector3:
-	return target.global_position + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _landing_drop * 0.6)
+	return target.global_position + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _landing_drop * 0.6 + _bob)
 
 
 func _shoulder_yaw() -> float:

@@ -51,7 +51,7 @@ func _process(delta: float) -> void:
 	var pad_y := Input.get_action_strength("pad_look_down") - Input.get_action_strength("pad_look_up")
 	if absf(pad_x) > 0.18 or absf(pad_y) > 0.18:
 		_yaw = wrapf(_yaw + pad_x * delta * 1.8, -PI, PI)
-		_pitch = clampf(_pitch + pad_y * delta * 1.4, -0.42, 0.48)
+		_pitch = clampf(_pitch + pad_y * delta * 1.4, -0.18, 0.42)
 
 
 func _input(event: InputEvent) -> void:
@@ -74,7 +74,7 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and _dragging:
 		var motion := event as InputEventMouseMotion
 		_yaw = wrapf(_yaw - motion.relative.x * 0.007, -PI, PI)
-		_pitch = clampf(_pitch - motion.relative.y * 0.007, -0.42, 0.48)
+		_pitch = clampf(_pitch - motion.relative.y * 0.007, -0.18, 0.42)
 
 
 func _build_world() -> void:
@@ -288,11 +288,11 @@ func _apply_orbit() -> void:
 	var radius := 1.22 / _zoom
 	var offset := Vector3(
 		sin(_yaw) * cos(_pitch),
-		sin(_pitch) + 0.12,
+		sin(_pitch) + 0.28,
 		cos(_yaw) * cos(_pitch)
 	) * radius
 	_camera.position = _look + offset
-	_camera.position.y = maxf(_camera.position.y, 0.22)
+	_camera.position.y = maxf(_camera.position.y, 0.38)
 	_camera.look_at(_look, Vector3.UP)
 
 

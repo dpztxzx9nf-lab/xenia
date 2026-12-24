@@ -252,16 +252,15 @@ static func _dot(root: Node3D, title: String, at: Vector3, hot: bool) -> void:
 
 
 static func _bracket(root: Node3D, at: Vector3) -> void:
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.018
-	ring.outer_radius = 0.024
-	ring.rings = 12
-	ring.ring_segments = 10
+	var mark := SphereMesh.new()
+	mark.radius = 0.012
+	mark.height = 0.024
+	mark.radial_segments = 10
+	mark.rings = 6
 	var piece := MeshInstance3D.new()
 	piece.name = "ActiveMarker"
-	piece.mesh = ring
+	piece.mesh = mark
 	piece.position = at
-	piece.rotation.x = PI * 0.5
 	piece.material_override = Boot.unshaded(Color("FFE08A"))
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(piece)

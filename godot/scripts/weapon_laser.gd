@@ -20,6 +20,7 @@ func _ready() -> void:
 	beam.mesh = _beam_mesh
 	beam.material_override = Boot.unshaded(Color("39FF6A"))
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.top_level = true
 	add_child(beam)
 	var spark := SphereMesh.new()
 	spark.radius = 0.038

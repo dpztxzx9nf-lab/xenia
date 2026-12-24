@@ -51,6 +51,76 @@ static func impact(host: Node, at: Vector3, normal: Vector3) -> void:
 	_spray(host, at + normal * 0.02, normal, 6, 4.8, Color.WHITE, 0.0, 0.14, _spark_mesh)
 
 
+const DUST := Color("B7A27C")
+static var _dust_mesh: SphereMesh
+static var _ring_mesh: TorusMesh
+
+
+## A low puff of dirt from a heavy foot or a falling body.
+static func dust(host: Node, at: Vector3, size: float) -> void:
+	_kick_up(host, at, 5 + int(size * 6.0), 0.9 + size * 1.6, size)
+
+
+## Dirt thrown out in a ring where two fists hit the ground.
+static func slam(host: Node, at: Vector3, radius: float) -> void:
+	if host == null:
+		return
+	_kick_up(host, at, 22, radius * 1.5, 1.25)
+	if _ring_mesh == null:
+		_ring_mesh = TorusMesh.new()
+		_ring_mesh.inner_radius = 0.90
+		_ring_mesh.outer_radius = 1.0
+		_ring_mesh.rings = 32
+		_ring_mesh.ring_segments = 6
+	var ring := MeshInstance3D.new()
+	ring.mesh = _ring_mesh
+	ring.material_override = Boot.matte(DUST)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(ring)
+	var up := Boot.surface_up(at)
+	ring.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, up)).scaled(Vector3.ONE * 0.3), at)
+	var grow := ring.create_tween()
+	grow.tween_property(ring, "scale", Vector3(radius, 0.5, radius), 0.26).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	grow.tween_property(ring, "scale", Vector3(radius * 1.06, 0.01, radius * 1.06), 0.14)
+	grow.tween_callback(ring.queue_free)
+
+
+static func _kick_up(host: Node, at: Vector3, amount: int, speed: float, size: float) -> void:
+	if host == null:
+		return
+	if _dust_mesh == null:
+		_dust_mesh = SphereMesh.new()
+		_dust_mesh.radius = 0.055
+		_dust_mesh.height = 0.11
+		_dust_mesh.radial_segments = 8
+		_dust_mesh.rings = 4
+		_dust_mesh.material = Boot.matte(DUST)
+	var up := Boot.surface_up(at)
+	var puff := CPUParticles3D.new()
+	puff.mesh = _dust_mesh
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	puff.emitting = false
+	puff.one_shot = true
+	puff.explosiveness = 1.0
+	puff.amount = amount
+	puff.lifetime = 0.55
+	puff.direction = up
+	puff.spread = 82.0
+	puff.initial_velocity_min = speed * 0.4
+	puff.initial_velocity_max = speed
+	puff.scale_amount_min = 0.5 * size
+	puff.scale_amount_max = 1.4 * size
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(1.0, 0.0))
+	puff.scale_amount_curve = shrink
+	puff.gravity = up * -3.2
+	host.add_child(puff)
+	puff.global_position = at + up * 0.05
+	puff.emitting = true
+	puff.finished.connect(puff.queue_free)
+
+
 static func explosion(host: Node, at: Vector3, radius: float) -> void:
 	var up := Boot.surface_up(at)
 	var center := at + up * 0.6

@@ -2,7 +2,7 @@ extends SceneTree
 ## Turn exported zombie geometry into skinned scenes on the game's bone names.
 ## godot --headless --path godot -s res://tools/bake_zombies.gd -- <folder of JSON files>
 
-const DESTINATION := "res://mockup_assets/zombies/"
+const DESTINATION := "res://mockup_assets/zombies/v1/"
 
 
 func _initialize() -> void:
@@ -72,6 +72,13 @@ func _surface(part: Dictionary) -> Array:
 	arrays[Mesh.ARRAY_BONES] = PackedInt32Array(part["b"])
 	arrays[Mesh.ARRAY_WEIGHTS] = PackedFloat32Array(part["w"])
 	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(part["i"])
+	if part.has("t"):
+		# The relief map was baked against these exact tangents.
+		var tangents := PackedFloat32Array()
+		for i in range(0, part["t"].size(), 3):
+			tangents.append_array([part["t"][i], part["t"][i + 1], part["t"][i + 2], 1.0])
+		arrays[Mesh.ARRAY_TANGENT] = tangents
+		return arrays
 	var tool := SurfaceTool.new()
 	tool.create_from_arrays(arrays)
 	tool.generate_tangents()

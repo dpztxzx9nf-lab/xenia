@@ -1,187 +1,208 @@
 extends Node3D
 
-# Chunky V1 zombie bodies. Each variant is built from boxes and tubes, then posed
-# by joint nodes so walk, sprint, lunge, hit and death stay cheap on a full horde.
+# Zombie bodies. Each look is one skinned scene on the player's bone names, driven
+# by the shared animation library and then bent into a dead, dragging posture.
+# Everything heavy is loaded once and shared by the horde.
 
-enum Look { SHAMBLER, RUNNER, BRUTE, BOSS }
+enum Look { MAN, OFFICE, WOMAN, RUNNER, HEAVY, FOREMAN }
 
-const MeshKit := preload("res://scripts/zombie_mesh.gd")
+const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
+const SKIN_SHADER := preload("res://shaders/zombie_skin.gdshader")
+const CLOTH_SHADER := preload("res://shaders/zombie_cloth.gdshader")
+const BODIES := {
+	Look.MAN: preload("res://mockup_assets/zombies/man.scn"),
+	Look.OFFICE: preload("res://mockup_assets/zombies/office.scn"),
+	Look.WOMAN: preload("res://mockup_assets/zombies/woman.scn"),
+	Look.RUNNER: preload("res://mockup_assets/zombies/runner.scn"),
+	Look.HEAVY: preload("res://mockup_assets/zombies/heavy.scn"),
+	Look.FOREMAN: preload("res://mockup_assets/zombies/foreman.scn"),
+}
+const MAPS := {
+	Look.MAN: [preload("res://mockup_assets/zombies/man_skin.webp"), preload("res://mockup_assets/zombies/man_skin_detail.webp"), preload("res://mockup_assets/zombies/man_cloth.webp"), preload("res://mockup_assets/zombies/man_cloth_detail.webp")],
+	Look.OFFICE: [preload("res://mockup_assets/zombies/office_skin.webp"), preload("res://mockup_assets/zombies/office_skin_detail.webp"), preload("res://mockup_assets/zombies/office_cloth.webp"), preload("res://mockup_assets/zombies/office_cloth_detail.webp")],
+	Look.WOMAN: [preload("res://mockup_assets/zombies/woman_skin.webp"), preload("res://mockup_assets/zombies/woman_skin_detail.webp"), preload("res://mockup_assets/zombies/woman_cloth.webp"), preload("res://mockup_assets/zombies/woman_cloth_detail.webp")],
+	Look.RUNNER: [preload("res://mockup_assets/zombies/runner_skin.webp"), preload("res://mockup_assets/zombies/runner_skin_detail.webp"), preload("res://mockup_assets/zombies/runner_cloth.webp"), preload("res://mockup_assets/zombies/runner_cloth_detail.webp")],
+	Look.HEAVY: [preload("res://mockup_assets/zombies/heavy_skin.webp"), preload("res://mockup_assets/zombies/heavy_skin_detail.webp"), preload("res://mockup_assets/zombies/heavy_cloth.webp"), preload("res://mockup_assets/zombies/heavy_cloth_detail.webp")],
+	Look.FOREMAN: [preload("res://mockup_assets/zombies/foreman_skin.webp"), preload("res://mockup_assets/zombies/foreman_skin_detail.webp"), preload("res://mockup_assets/zombies/foreman_cloth.webp"), preload("res://mockup_assets/zombies/foreman_cloth_detail.webp")],
+}
+# Small shifts in cloth and skin color, so two zombies with one look differ.
+const CLOTH_TINTS: Array[Vector3] = [Vector3(1.0, 1.0, 1.0), Vector3(0.80, 0.84, 0.92), Vector3(0.74, 0.72, 0.68)]
+const SKIN_TINTS: Array[Vector3] = [Vector3(1.0, 1.0, 1.0), Vector3(0.90, 0.95, 0.90), Vector3(0.94, 0.88, 0.86)]
 
-const SKIN := Color("8FA36A")
-const SKIN_DARK := Color("6E8454")
-const PANTS := Color("3A4038")
-const BOOTS := Color("2A2E28")
-const SHAMBLER_COAT := Color("3F6A52")
-const SHAMBLER_SHIRT := Color("C4B48A")
-const RUNNER_HOOD := Color("D44E12")
-const RUNNER_VEST := Color("2A1C2D")
-const BRUTE_VEST := Color("7B4742")
-const BRUTE_PLATE := Color("8A6A3A")
-const BOSS_PLATE := Color("F7B317")
-const EYE := Color("E8FF9A")
-const TOOTH := Color("FFF4D6")
+# Parents come before children. Fingers are posed once and then left alone.
+const BONE_MAP := {
+	"DEF-hips": "pelvis", "DEF-spine.001": "spine_01", "DEF-spine.002": "spine_02", "DEF-spine.003": "spine_03",
+	"DEF-neck": "neck_01", "DEF-head": "Head",
+	"DEF-shoulder.L": "clavicle_l", "DEF-upper_arm.L": "upperarm_l", "DEF-forearm.L": "lowerarm_l", "DEF-hand.L": "hand_l",
+	"DEF-shoulder.R": "clavicle_r", "DEF-upper_arm.R": "upperarm_r", "DEF-forearm.R": "lowerarm_r", "DEF-hand.R": "hand_r",
+	"DEF-thigh.L": "thigh_l", "DEF-shin.L": "calf_l", "DEF-foot.L": "foot_l", "DEF-toe.L": "ball_l",
+	"DEF-thigh.R": "thigh_r", "DEF-shin.R": "calf_r", "DEF-foot.R": "foot_r", "DEF-toe.R": "ball_r",
+}
+const FINGERS := ["index", "middle", "ring", "pinky"]
 
-var look := Look.SHAMBLER
-var crawling := false
-var dead := false
-var pose_every := 1:
-	set(value):
-		pose_every = maxi(value, 1)
+static var _materials: Dictionary = {}
+static var _stump: ArrayMesh
 
 var _camera_fade := false
-var _clock := 0.0
-var _speed := 0.0
-var _sprinting := false
+var look := Look.MAN
+var crawling := false
+var dead := false
+var _src: Skeleton3D
+var _dst: Skeleton3D
+var _anim: AnimationPlayer
+var _order: Array[String] = []
+var _slot := {}  # bone name -> place in the arrays below
+var _from := PackedInt32Array()
+var _to := PackedInt32Array()
+var _above := PackedInt32Array()  # place of the parent, or -1
+var _fit: Array[Quaternion] = []  # turns a library pose into this body's pose
+var _carry: Array[Quaternion] = []
+var _final: Array[Quaternion] = []
+var _turn: Array[Quaternion] = []
+var _aim: Array[Vector3] = []
+var _aim_weight := PackedFloat32Array()
+var _hip_source := Vector3.ZERO
+var _hip_rest := Transform3D.IDENTITY
+var _hip_scale := 1.0
+var _jaw := -1
+var _jaw_rest := Quaternion.IDENTITY
+var _clip := ""
 var _hit_left := 0.0
 var _attack_left := 0.0
-var _attack_len := 0.62
-var _stagger := 0.0
-var _stagger_dir := 1.0
-var _die_t := 0.0
-var _crawl := 0.0
-var _flash_left := 0.0
-var _head_gone := false
 var _attack_side := 1.0
+var _crawl := 0.0
+var _crawl_phase := 0.0
+var _posture := 1.0
+var _haste := 0.0
+var _clock := 0.0
+var _head_gone := false
+# How this one was broken: which arm reaches, how the head hangs.
+var _reach := Vector2(0.5, 0.5)
 var _tilt := 0.0
-var _seed := 0
-var _frame := 0
-var _unposed := 0.0
-var _meshes: Array[MeshInstance3D] = []
-var _flash_restore: Array = []
-var _hips: Node3D
-var _torso: Node3D
-var _head: Node3D
-var _arm_l: Node3D
-var _arm_r: Node3D
-var _fore_l: Node3D
-var _fore_r: Node3D
-var _thigh_l: Node3D
-var _thigh_r: Node3D
-var _shin_l: Node3D
-var _shin_r: Node3D
-var _head_mesh: MeshInstance3D
-var _eye_l: MeshInstance3D
-var _eye_r: MeshInstance3D
-var _stump: MeshInstance3D
-var _scale := 1.0
-var _hip_y := 0.92
-var _palette := {}
+var _stoop := 1.0
+var _shot_surface := preload("res://scripts/zombie_shot_surface.gd").new()
+
+
+## Where a shot first touches the posed body the player sees, or empty for a miss.
+func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
+	return _shot_surface.intersect(from, to)
 
 
 func setup(which: int, seed_value: int = 0, camera_fade: bool = false) -> void:
 	_camera_fade = camera_fade
-	look = clampi(which, 0, Look.BOSS) as Look
-	_seed = seed_value
+	look = which as Look
 	process_priority = 80
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash(seed_value * 7919 + which)
 	_clock = dice.randf() * 20.0
 	_attack_side = -1.0 if dice.randf() < 0.5 else 1.0
-	_tilt = dice.randf_range(0.08, 0.22) * (-1.0 if dice.randf() < 0.5 else 1.0)
-	_palette = _colors(dice)
-	_build()
+	_reach = Vector2(dice.randf_range(0.15, 0.95), dice.randf_range(0.15, 0.95))
+	_tilt = dice.randf_range(0.10, 0.34) * (-1.0 if dice.randf() < 0.5 else 1.0)
+	_stoop = dice.randf_range(0.6, 1.1)
+	var library := LIBRARY.instantiate()
+	add_child(library)
+	for mesh in library.find_children("*", "MeshInstance3D", true, false):
+		mesh.free()
+	var body := (BODIES[look] as PackedScene).instantiate() as Node3D
+	body.rotation.y = PI
+	add_child(body)
+	_src = library.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	_anim = library.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	_dst = body.get_node("Skeleton") as Skeleton3D
+	var mesh_node := _dst.get_node("Body") as MeshInstance3D
+	mesh_node.set_surface_override_material(0, _material(false, dice.randi() % SKIN_TINTS.size()))
+	mesh_node.set_surface_override_material(1, _material(true, dice.randi() % CLOTH_TINTS.size()))
+	_shot_surface.setup(mesh_node, _dst)
+	_link_bones()
+	_pose_fingers()
+	_play_clip("Idle_Loop")
+	_anim.seek(dice.randf() * _anim.get_animation("Idle_Loop").length, true)
 	_apply_pose(0.0)
 
 
 func react_hit(head: bool = false) -> bool:
-	if dead:
+	if dead or crawling or _attack_left > 0.0:
 		return true
-	_hit_left = 0.28 if head else 0.18
-	_stagger = 0.34 if head else 0.16
-	_stagger_dir = -_stagger_dir
-	flash(0.12 if head else 0.08)
+	var clip := "Hit_Head" if head else "Hit_Chest"
+	if not _anim.has_animation(clip):
+		return false
+	_hit_left = minf(maxf(_anim.get_animation(clip).length, 0.2), 0.34)
+	_play_clip(clip, false)
 	return true
-
-
-func stagger(away: Vector3, heavy: bool) -> void:
-	if dead:
-		return
-	var local := global_basis.inverse() * away
-	_stagger_dir = 1.0 if local.x >= 0.0 else -1.0
-	_stagger = 0.42 if heavy else 0.18
-	_hit_left = maxf(_hit_left, 0.22 if heavy else 0.12)
-
-
-func flash(seconds: float) -> void:
-	if bool(Settings.get_value("reduced_flashes")):
-		return
-	_flash_left = maxf(_flash_left, seconds)
-	if _flash_restore.is_empty():
-		var glow := Boot.matte(Color("FFF4D6"))
-		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		for mesh in _meshes:
-			if not is_instance_valid(mesh) or not mesh.visible:
-				continue
-			_flash_restore.append([mesh, mesh.material_override])
-			mesh.material_override = glow
 
 
 func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> void:
 	if dead:
 		return
-	_speed = speed
-	_sprinting = sprinting
 	_hit_left = maxf(_hit_left - delta, 0.0)
 	_attack_left = maxf(_attack_left - delta, 0.0)
-	_stagger = maxf(_stagger - delta, 0.0)
+	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.45)
+	_crawl_phase = fmod(_crawl_phase + delta * (1.2 + speed * 3.4), TAU)
+	_haste = move_toward(_haste, 1.0 if sprinting and speed > 0.15 else 0.0, delta / 0.3)
+	if _hit_left > 0.0 or _attack_left > 0.0:
+		return
+	var want := "Idle_Loop"
+	var pace := 1.0
+	if speed > 0.15 and not crawling:
+		want = "Sprint_Loop" if sprinting else "Walk_Loop"
+		# Match the feet to the ground speed so faster zombies do not slide.
+		pace = clampf(speed / (5.6 if sprinting else 1.9), 0.65, 1.9)
+	if want != _clip:
+		_play_clip(want)
+	_anim.speed_scale = pace
 
 
 func attack() -> void:
 	if dead:
 		return
 	_hit_left = 0.0
-	_attack_len = 0.78 if look >= Look.BRUTE else (0.52 if look == Look.RUNNER else 0.62)
-	_attack_left = _attack_len
+	_attack_left = 0.62
 	_attack_side = -_attack_side
 
 
+## Play a death and hold the last frame. Crawlers simply go limp where they are.
 func die() -> void:
 	dead = true
 	_hit_left = 0.0
 	_attack_left = 0.0
-	_stagger = 0.0
-	_die_t = 0.0
-	flash(0.1)
+	if not crawling:
+		_play_clip("Death01", false)
+		_anim.speed_scale = randf_range(1.25, 1.6)
 
 
 func lose_head() -> void:
-	if _head_gone:
+	if _head_gone or _dst == null:
 		return
 	_head_gone = true
-	if _head_mesh:
-		_head_mesh.hide()
-	if _eye_l:
-		_eye_l.hide()
-	if _eye_r:
-		_eye_r.hide()
-	if _stump:
-		_stump.show()
+	var head := _dst.find_bone("Head")
+	_dst.set_bone_pose_scale(head, Vector3.ONE * 0.001)
+	# What is left of the neck.
+	var mount := BoneAttachment3D.new()
+	mount.bone_name = "neck_01"
+	_dst.add_child(mount)
+	var flesh := MeshInstance3D.new()
+	flesh.mesh = _stump_mesh()
+	flesh.position = _dst.get_bone_rest(head).origin
+	flesh.scale = Vector3.ONE * (1.25 if look >= Look.HEAVY else 1.0)
+	mount.add_child(flesh)
 
 
 func head_position() -> Vector3:
-	if _head == null:
-		return global_position + global_basis.y * 1.6 * _scale
-	return _head.global_position + _head.global_basis.y * 0.08 * _scale
+	if _dst == null:
+		return global_position + global_basis.y * 1.6
+	var pose := _dst.get_bone_global_pose(_dst.find_bone("Head"))
+	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
 
 
-func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
-	var best := {}
-	var best_d := INF
-	for mesh in _meshes:
-		if not is_instance_valid(mesh) or not mesh.visible:
-			continue
-		var inverse := mesh.global_transform.affine_inverse()
-		var a: Vector3 = inverse * from
-		var b: Vector3 = inverse * to
-		var hit: Variant = mesh.get_aabb().grow(0.025).intersects_segment(a, b)
-		if hit == null:
-			continue
-		var world: Vector3 = mesh.global_transform * (hit as Vector3)
-		var dist := from.distance_squared_to(world)
-		if dist < best_d:
-			best_d = dist
-			best = {"position": world, "surface": mesh.name}
-	return best
+## Far away, a new pose every few frames looks the same and costs much less.
+var pose_every := 1:
+	set(value):
+		if value == pose_every:
+			return
+		pose_every = value
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if value == 1 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+var _unposed := 0.0
+var _frame := randi() % 12
 
 
 func _process(delta: float) -> void:
@@ -191,323 +212,201 @@ func _process(delta: float) -> void:
 		if _frame % pose_every != 0:
 			return
 		delta = _unposed
+		_anim.advance(delta)
 	_unposed = 0.0
 	_clock += delta
-	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.4)
-	if dead:
-		_die_t += delta
-	_tick_flash(delta)
-	_tick_fade()
 	_apply_pose(delta)
 
 
-func _tick_flash(delta: float) -> void:
-	if _flash_left <= 0.0:
+func _link_bones() -> void:
+	for source: String in BONE_MAP:
+		var bone: String = BONE_MAP[source]
+		var s := _src.find_bone(source)
+		var d := _dst.find_bone(bone)
+		var place := _order.size()
+		_slot[bone] = place
+		_order.append(bone)
+		_from.append(s)
+		_to.append(d)
+		var parent := _dst.get_bone_parent(d)
+		_above.append(_slot[_dst.get_bone_name(parent)] if parent >= 0 else -1)
+		var source_rest := _src.get_bone_global_rest(s).basis.get_rotation_quaternion()
+		_fit.append(source_rest.inverse() * _dst.get_bone_global_rest(d).basis.get_rotation_quaternion())
+		_carry.append(Quaternion.IDENTITY)
+		_final.append(Quaternion.IDENTITY)
+		_turn.append(Quaternion.IDENTITY)
+		_aim.append(Vector3.ZERO)
+	_aim_weight.resize(_order.size())
+	_hip_source = _src.get_bone_global_rest(_from[0]).origin
+	_hip_rest = _dst.get_bone_global_rest(_to[0])
+	_hip_scale = _hip_rest.origin.y / maxf(_hip_source.y, 0.001)
+	_jaw = _dst.find_bone("jaw")
+	_jaw_rest = _dst.get_bone_rest(_jaw).basis.get_rotation_quaternion()
+
+
+# Stiff, half closed hands.
+func _pose_fingers() -> void:
+	for tag: String in ["_l", "_r"]:
+		var hand := _dst.get_bone_global_rest(_dst.find_bone("hand" + tag))
+		# Palms face down in the rest pose, so fingers close towards the floor.
+		var axis := hand.basis.y.cross(Vector3.DOWN).normalized()
+		for f in FINGERS.size():
+			for joint in 3:
+				var bone := _dst.find_bone("%s_0%d%s" % [FINGERS[f], joint + 1, tag])
+				var rest := _dst.get_bone_global_rest(bone).basis.orthonormalized()
+				var curl: float = [0.22, 0.52, 0.42][joint] * (0.8 + 0.18 * f + 0.25 * sin(_clock * 3.0 + f * 2.0))
+				_dst.set_bone_pose_rotation(bone, _dst.get_bone_rest(bone).basis.get_rotation_quaternion() * Quaternion((rest.inverse() * axis).normalized(), curl))
+
+
+func _apply_pose(delta: float) -> void:
+	if _src == null or _dst == null:
 		return
-	_flash_left = maxf(_flash_left - delta, 0.0)
-	if _flash_left > 0.0:
-		return
-	for pair in _flash_restore:
-		if is_instance_valid(pair[0]):
-			pair[0].material_override = pair[1]
-	_flash_restore.clear()
-
-
-func _tick_fade() -> void:
-	if not _camera_fade:
-		return
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var close := cam.global_position.distance_to(head_position()) < 0.72
-	for mesh in _meshes:
-		if is_instance_valid(mesh):
-			mesh.transparency = 0.78 if close else 0.0
-
-
-func _colors(dice: RandomNumberGenerator) -> Dictionary:
-	var skin := SKIN.lerp(SKIN_DARK, dice.randf() * 0.35)
-	match look:
-		Look.RUNNER:
-			return {
-				"skin": skin, "coat": RUNNER_HOOD.lerp(Color("F56B1A"), dice.randf() * 0.25),
-				"shirt": RUNNER_VEST, "pants": Color("2A2430"), "boots": BOOTS, "plate": RUNNER_VEST,
-			}
-		Look.BRUTE:
-			return {
-				"skin": skin.darkened(0.08), "coat": BRUTE_VEST, "shirt": Color("5C4038"),
-				"pants": Color("2C2A28"), "boots": Color("1E201C"), "plate": BRUTE_PLATE,
-			}
-		Look.BOSS:
-			return {
-				"skin": skin.darkened(0.12), "coat": Color("5A2E28"), "shirt": Color("3A2420"),
-				"pants": Color("241C1A"), "boots": Color("161412"), "plate": BOSS_PLATE,
-			}
-		_:
-			return {
-				"skin": skin, "coat": SHAMBLER_COAT.lerp(Color("5C6658"), dice.randf() * 0.4),
-				"shirt": SHAMBLER_SHIRT, "pants": PANTS, "boots": BOOTS, "plate": SHAMBLER_COAT,
-			}
-
-
-func _build() -> void:
-	_scale = 1.18 if look == Look.BOSS else (1.12 if look == Look.BRUTE else (0.96 if look == Look.RUNNER else 1.0))
-	_hip_y = 0.90 * _scale if look != Look.RUNNER else 0.94
-	_hips = _joint("Hips", self, Vector3(0.0, _hip_y, 0.0))
-	_torso = _joint("Torso", _hips, Vector3(0.0, 0.10 * _scale, 0.0))
-	_head = _joint("HeadJoint", _torso, Vector3(0.0, 0.48 * _scale, -0.02 * _scale))
-	_arm_l = _joint("ArmL", _torso, Vector3(0.26 * _shoulder(), 0.38 * _scale, 0.0))
-	_arm_r = _joint("ArmR", _torso, Vector3(-0.26 * _shoulder(), 0.38 * _scale, 0.0))
-	_fore_l = _joint("ForeL", _arm_l, Vector3(0.0, -0.30 * _scale, 0.0))
-	_fore_r = _joint("ForeR", _arm_r, Vector3(0.0, -0.30 * _scale, 0.0))
-	_thigh_l = _joint("ThighL", _hips, Vector3(0.12 * _scale, -0.04 * _scale, 0.0))
-	_thigh_r = _joint("ThighR", _hips, Vector3(-0.12 * _scale, -0.04 * _scale, 0.0))
-	_shin_l = _joint("ShinL", _thigh_l, Vector3(0.0, -0.40 * _scale, 0.0))
-	_shin_r = _joint("ShinR", _thigh_r, Vector3(0.0, -0.40 * _scale, 0.0))
-	_dress_hips()
-	_dress_torso()
-	_dress_head()
-	_dress_arm(_arm_l, _fore_l, 1.0)
-	_dress_arm(_arm_r, _fore_r, -1.0)
-	_dress_leg(_thigh_l, _shin_l)
-	_dress_leg(_thigh_r, _shin_r)
-
-
-func _shoulder() -> float:
-	return 1.28 if look >= Look.BRUTE else (0.90 if look == Look.RUNNER else 1.0)
-
-
-func _joint(title: String, parent: Node3D, at: Vector3) -> Node3D:
-	var node := Node3D.new()
-	node.name = title
-	node.position = at
-	parent.add_child(node)
-	return node
-
-
-func _mesh(parent: Node3D, title: String, mesh: ArrayMesh, glow_mat: Material = null) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.name = title
-	node.mesh = mesh
-	node.material_override = glow_mat if glow_mat else MeshKit.painted()
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(node)
-	_meshes.append(node)
-	return node
-
-
-func _dress_hips() -> void:
-	var tool := MeshKit.begin()
-	var wide := 0.34 * _scale * _shoulder()
-	MeshKit.box(tool, Vector3.ZERO, Vector3(wide, 0.18 * _scale, 0.22 * _scale), _palette["pants"])
-	_mesh(_hips, "Pelvis", MeshKit.commit(tool))
-
-
-func _dress_torso() -> void:
-	var tool := MeshKit.begin()
-	var chest := Vector3(0.40 * _scale * _shoulder(), 0.46 * _scale, 0.24 * _scale)
-	if look == Look.RUNNER:
-		chest = Vector3(0.32 * _scale, 0.44 * _scale, 0.20 * _scale)
-	MeshKit.box(tool, Vector3(0.0, 0.22 * _scale, 0.0), chest, _palette["shirt"])
-	MeshKit.box(tool, Vector3(0.0, 0.46 * _scale, 0.0), Vector3(0.12 * _scale, 0.10 * _scale, 0.12 * _scale), _palette["skin"])
-	match look:
-		Look.RUNNER:
-			# Torn hoodie and a short vest, with the hood sitting behind the neck.
-			MeshKit.box(tool, Vector3(0.0, 0.24 * _scale, -0.01), Vector3(chest.x + 0.06, 0.40 * _scale, chest.z + 0.05), _palette["coat"])
-			MeshKit.box(tool, Vector3(0.0, 0.46 * _scale, 0.12 * _scale), Vector3(0.30 * _scale, 0.18 * _scale, 0.18 * _scale), _palette["coat"])
-			MeshKit.box(tool, Vector3(0.12 * _scale, 0.10 * _scale, -0.12 * _scale), Vector3(0.10 * _scale, 0.18 * _scale, 0.04 * _scale), _palette["shirt"])
-			MeshKit.box(tool, Vector3(-0.10 * _scale, 0.30 * _scale, -0.12 * _scale), Vector3(0.08 * _scale, 0.10 * _scale, 0.03 * _scale), _palette["skin"])
-		Look.BRUTE, Look.BOSS:
-			MeshKit.box(tool, Vector3(0.0, 0.24 * _scale, -0.02), Vector3(chest.x + 0.12, 0.40 * _scale, chest.z + 0.10), _palette["coat"])
-			MeshKit.box(tool, Vector3(0.0, 0.28 * _scale, -0.16 * _scale), Vector3(0.40 * _scale, 0.30 * _scale, 0.08 * _scale), _palette["plate"])
-			MeshKit.box(tool, Vector3(0.30 * _scale, 0.40 * _scale, 0.0), Vector3(0.18 * _scale, 0.14 * _scale, 0.30 * _scale), _palette["plate"])
-			MeshKit.box(tool, Vector3(-0.28 * _scale, 0.38 * _scale, 0.0), Vector3(0.16 * _scale, 0.12 * _scale, 0.26 * _scale), _palette["coat"])
-			if look == Look.BOSS:
-				MeshKit.box(tool, Vector3(0.0, 0.52 * _scale, 0.0), Vector3(0.46 * _scale, 0.08 * _scale, 0.32 * _scale), _palette["plate"])
-		_:
-			# Tattered jacket over a pale shirt, with hanging flaps.
-			MeshKit.box(tool, Vector3(0.0, 0.22 * _scale, -0.01), Vector3(chest.x + 0.08, 0.48 * _scale, chest.z + 0.06), _palette["coat"])
-			MeshKit.box(tool, Vector3(0.0, 0.18 * _scale, -0.13 * _scale), Vector3(0.16 * _scale, 0.28 * _scale, 0.04 * _scale), _palette["shirt"])
-			MeshKit.box(tool, Vector3(0.16 * _scale, 0.02 * _scale, -0.04), Vector3(0.10 * _scale, 0.16 * _scale, 0.18 * _scale), _palette["coat"])
-			MeshKit.box(tool, Vector3(-0.18 * _scale, 0.00, -0.02), Vector3(0.08 * _scale, 0.20 * _scale, 0.16 * _scale), _palette["coat"])
-			MeshKit.box(tool, Vector3(0.08 * _scale, 0.34 * _scale, -0.14 * _scale), Vector3(0.10 * _scale, 0.08 * _scale, 0.03 * _scale), _palette["skin"])
-	_mesh(_torso, "TorsoMesh", MeshKit.commit(tool))
-
-
-func _dress_head() -> void:
-	var tool := MeshKit.begin()
-	var head := 0.24 * _scale if look < Look.BRUTE else 0.28 * _scale
-	MeshKit.box(tool, Vector3(0.0, 0.10 * _scale, -0.01), Vector3(head, head * 1.05, head * 0.95), _palette["skin"])
-	MeshKit.box(tool, Vector3(0.0, 0.02 * _scale, -0.11 * _scale), Vector3(head * 0.72, 0.08 * _scale, 0.08 * _scale), _palette["skin"].darkened(0.08))
-	MeshKit.box(tool, Vector3(0.0, 0.00, -0.13 * _scale), Vector3(0.10 * _scale, 0.03 * _scale, 0.03 * _scale), TOOTH)
-	if look == Look.RUNNER:
-		MeshKit.box(tool, Vector3(0.0, 0.14 * _scale, 0.14 * _scale), Vector3(head + 0.10, 0.26 * _scale, 0.18 * _scale), _palette["coat"])
-	elif look == Look.BOSS:
-		MeshKit.box(tool, Vector3(0.0, 0.22 * _scale, 0.0), Vector3(head + 0.08, 0.08 * _scale, head + 0.06), _palette["plate"])
-	_head_mesh = _mesh(_head, "HeadMesh", MeshKit.commit(tool))
-	_eye_l = _glow_box(_head, "EyeL", Vector3(0.055 * _scale, 0.12 * _scale, -0.13 * _scale), Vector3(0.055, 0.04, 0.03) * _scale)
-	_eye_r = _glow_box(_head, "EyeR", Vector3(-0.055 * _scale, 0.12 * _scale, -0.13 * _scale), Vector3(0.055, 0.04, 0.03) * _scale)
-	var stump := MeshKit.begin()
-	MeshKit.tube(stump, Vector3(0.0, -0.02, 0.0), Vector3(0.0, 0.06 * _scale, 0.0), 0.07 * _scale, Color("3A0E0B"), 7)
-	_stump = _mesh(_head, "Stump", MeshKit.commit(stump))
-	_stump.hide()
-
-
-func _glow_box(parent: Node3D, title: String, at: Vector3, size: Vector3) -> MeshInstance3D:
-	var tool := MeshKit.begin()
-	MeshKit.box(tool, at, size, EYE)
-	return _mesh(parent, title, MeshKit.commit(tool), MeshKit.glow(EYE))
-
-
-func _dress_arm(upper: Node3D, fore: Node3D, side: float) -> void:
-	var thick := 0.11 * _scale * (1.25 if look >= Look.BRUTE else (0.86 if look == Look.RUNNER else 1.0))
-	var sleeve: Color = _palette["coat"] if look != Look.RUNNER or side > 0.0 else _palette["skin"]
-	var tool := MeshKit.begin()
-	MeshKit.box(tool, Vector3(0.0, -0.14 * _scale, 0.0), Vector3(thick, 0.30 * _scale, thick), sleeve)
-	if look == Look.SHAMBLER and side < 0.0:
-		MeshKit.box(tool, Vector3(0.0, -0.26 * _scale, 0.02), Vector3(thick + 0.03, 0.08 * _scale, thick + 0.02), _palette["coat"])
-	_mesh(upper, "Upper", MeshKit.commit(tool))
-	var lower := MeshKit.begin()
-	MeshKit.box(lower, Vector3(0.0, -0.13 * _scale, 0.0), Vector3(thick * 0.88, 0.26 * _scale, thick * 0.88), _palette["skin"])
-	MeshKit.box(lower, Vector3(0.0, -0.28 * _scale, -0.03 * _scale), Vector3(thick * 0.95, 0.08 * _scale, thick * 1.15), _palette["skin"])
-	if look >= Look.BRUTE:
-		MeshKit.box(lower, Vector3(0.0, -0.08 * _scale, 0.0), Vector3(thick + 0.04, 0.10 * _scale, thick + 0.04), _palette["plate"])
-	_mesh(fore, "Fore", MeshKit.commit(lower))
-
-
-func _dress_leg(thigh: Node3D, shin: Node3D) -> void:
-	var thick := 0.13 * _scale * (1.22 if look >= Look.BRUTE else (0.88 if look == Look.RUNNER else 1.0))
-	var tool := MeshKit.begin()
-	MeshKit.box(tool, Vector3(0.0, -0.18 * _scale, 0.0), Vector3(thick, 0.38 * _scale, thick), _palette["pants"])
-	_mesh(thigh, "Thigh", MeshKit.commit(tool))
-	var lower := MeshKit.begin()
-	MeshKit.box(lower, Vector3(0.0, -0.16 * _scale, 0.0), Vector3(thick * 0.9, 0.32 * _scale, thick * 0.9), _palette["pants"].darkened(0.08))
-	MeshKit.box(lower, Vector3(0.0, -0.36 * _scale, -0.05 * _scale), Vector3(thick * 1.05, 0.10 * _scale, thick * 1.45), _palette["boots"])
-	_mesh(shin, "Shin", MeshKit.commit(lower))
-
-
-func _apply_pose(_delta: float) -> void:
-	if _hips == null:
-		return
-	var gait := _gait()
-	var walk := clampf(_speed / 1.6, 0.0, 1.0)
-	var sprint := 1.0 if _sprinting else 0.0
-	var stride := sin(_clock * gait)
-	var bob := absf(sin(_clock * gait)) * (0.035 + 0.03 * sprint) * walk
-	var hunch := _hunch()
-	var lean := _lean() + 0.10 * sprint
-	if look == Look.RUNNER:
-		lean += 0.16 + 0.10 * walk
-	var stagger := _stagger / 0.42
-	var hit := _hit_left / 0.28
-	var crawl := smoothstep(0.0, 1.0, _crawl)
-	var collapse := 0.0
+	_posture = move_toward(_posture, 0.0 if dead else 1.0, delta / 0.25)
+	_turn.fill(Quaternion.IDENTITY)
+	_aim_weight.fill(0.0)
+	if _crawl < 1.0:
+		_stagger(_posture * (1.0 - _crawl))
+	if _crawl > 0.0:
+		_drag(smoothstep(0.0, 1.0, _crawl))
+	for i in _order.size():
+		var base := _src.get_bone_global_pose(_from[i]).basis.get_rotation_quaternion() * _fit[i]
+		var up := _above[i]
+		var now := _turn[i] * (base if up < 0 else _carry[up] * base)
+		if _aim_weight[i] > 0.0:
+			var swing := Quaternion((now * Vector3.UP).normalized(), _aim[i].normalized())
+			now = Quaternion.IDENTITY.slerp(swing, _aim_weight[i]) * now
+		_final[i] = now
+		_carry[i] = now * base.inverse()
+		_dst.set_bone_pose_rotation(_to[i], (now if up < 0 else _final[up].inverse() * now).normalized())
+	var hips := _hip_rest.origin + (_src.get_bone_global_pose(_from[0]).origin - _hip_source) * _hip_scale
+	if _crawl > 0.0:
+		hips = hips.lerp(Vector3(0.0, 0.15, -0.55), smoothstep(0.0, 1.0, _crawl))
+	else:
+		hips.y -= 0.03 * _posture * _stoop
+	_dst.set_bone_pose_position(_to[0], hips)
+	# A slack jaw that works slowly, and gapes during a swing.
+	var gape := 0.05 + 0.07 * sin(_clock * 1.7) + 0.04 * sin(_clock * 4.3)
 	if dead:
-		collapse = smoothstep(0.0, 1.0, clampf(_die_t / (0.85 if look >= Look.BRUTE else 0.62), 0.0, 1.0))
-	rotation.x = collapse * 1.42
-	# Tip around the feet, then lift so the fallen body rests on the floor.
-	position.y = collapse * 0.38 * _scale
-
-	_hips.position = Vector3(0.0, lerpf(_hip_y + bob, 0.22 * _scale, crawl), lerpf(0.0, 0.35, crawl))
-	_hips.rotation = Vector3(
-		lerpf(0.0, 1.35, crawl),
-		0.0,
-		_tilt * 0.25 + stagger * 0.28 * _stagger_dir
-	)
-	_torso.rotation = Vector3(hunch + lean + hit * 0.18, stride * 0.08 * walk, _tilt * 0.4 + stagger * 0.2 * _stagger_dir)
-	_head.rotation = Vector3(-0.18 - 0.12 * hunch + 0.08 * sin(_clock * 1.7), sin(_clock * 0.9) * 0.08, _tilt)
-
-	var arm_swing := (0.55 + 0.35 * sprint) * walk
-	var lunge := _attack_pose()
-	_pose_arm(_arm_l, _fore_l, 1.0, stride, arm_swing, lunge, crawl, collapse)
-	_pose_arm(_arm_r, _fore_r, -1.0, -stride, arm_swing, lunge, crawl, collapse)
-	_pose_leg(_thigh_l, _shin_l, 1.0, -stride, walk, sprint, crawl, collapse)
-	_pose_leg(_thigh_r, _shin_r, -1.0, stride, walk, sprint, crawl, collapse)
+		gape = 0.16
+	elif _attack_left > 0.0:
+		gape = 0.30
+	_dst.set_bone_pose_rotation(_jaw, _jaw_rest * Quaternion(Vector3.RIGHT, gape))
 
 
-func _gait() -> float:
-	match look:
-		Look.RUNNER:
-			return 7.4 + _speed * 1.15
-		Look.BRUTE, Look.BOSS:
-			return 3.1 + _speed * 0.85
-		_:
-			return 4.2 + _speed * 0.95
-
-
-func _hunch() -> float:
-	match look:
-		Look.RUNNER:
-			return 0.22
-		Look.BRUTE, Look.BOSS:
-			return 0.16
-		_:
-			return 0.42
-
-
-func _lean() -> float:
-	return 0.08 if look == Look.SHAMBLER else 0.04
-
-
-func _attack_pose() -> float:
-	if _attack_left <= 0.0:
-		return 0.0
-	var t := 1.0 - _attack_left / _attack_len
-	return t
-
-
-func _pose_arm(upper: Node3D, fore: Node3D, side: float, swing: float, amp: float, lunge: float, crawl: float, collapse: float) -> void:
-	var reach := 0.85 if look != Look.RUNNER else 1.05
-	var pitch := -0.55 * reach + swing * amp
-	var yaw := side * 0.12
-	var roll := side * 0.18
-	var elbow := 0.55 + 0.15 * absf(swing)
-	if look == Look.SHAMBLER:
-		pitch = -0.95 + swing * amp * 0.7
-		elbow = 0.35
-	if lunge > 0.0:
-		var wind := smoothstep(0.0, 0.38, lunge) * (1.0 - smoothstep(0.42, 0.58, lunge))
-		var strike := smoothstep(0.42, 0.62, lunge) * (1.0 - smoothstep(0.82, 1.0, lunge))
-		if look >= Look.BRUTE:
-			pitch = lerpf(pitch, -2.35, wind)
-			pitch = lerpf(pitch, 0.55, strike)
-			elbow = lerpf(elbow, 0.15, wind + strike)
-		elif look == Look.RUNNER:
-			pitch = lerpf(pitch, -1.55, wind)
-			pitch = lerpf(pitch, -0.15, strike)
-			elbow = lerpf(elbow, 0.2, strike)
-			yaw = lerpf(yaw, -side * 0.35, strike)
-		else:
+# Skeleton space: +X is the zombie's left, +Y is up and +Z is where it faces.
+func _stagger(w: float) -> void:
+	if w <= 0.0:
+		return
+	var lurch := sin(_clock * 1.3) * 0.05
+	_bend("spine_01", Vector3(0.10 * _stoop + 0.06 * _haste, lurch, _tilt * 0.16), w)
+	_bend("spine_02", Vector3(0.13 * _stoop + 0.04 * _haste, 0.0, -_tilt * 0.12), w)
+	_bend("spine_03", Vector3(0.13 * _stoop, -lurch, _tilt * 0.14), w)
+	_bend("neck_01", Vector3(0.06, lurch, _tilt * 0.5), w)
+	_bend("Head", Vector3(-0.42 * _stoop - 0.10 * _haste + 0.04 * sin(_clock * 2.1), 0.0, _tilt * 0.6), w)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var reach := _reach.x if side < 0.0 else _reach.y
+		reach = lerpf(reach, 0.55 + 0.45 * reach, _haste)
+		var wave := 0.07 * sin(_clock * 2.3 + side * 1.4)
+		var upper := Vector3(side * 0.22, -1.0, 0.12).lerp(Vector3(side * 0.24, -0.48, 0.95), reach) + Vector3(0.0, wave, 0.0)
+		var lower := Vector3(side * 0.06, -1.0, 0.42).lerp(Vector3(-side * 0.10, -0.10 + wave, 1.0), reach)
+		var hold := 0.78 - 0.30 * _haste
+		if _attack_left > 0.0:
+			# Rake down from above the shoulder.
+			var t := 1.0 - _attack_left / 0.62
+			var up := smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(0.42, 0.62, t))
+			var through := smoothstep(0.42, 0.62, t) * (1.0 - smoothstep(0.80, 1.0, t))
 			var power := 1.0 if side == _attack_side else 0.45
-			pitch = lerpf(pitch, -2.05, wind * power)
-			pitch = lerpf(pitch, 0.35, strike * power)
-			elbow = lerpf(elbow, 0.25, (wind + strike) * power)
-	if crawl > 0.0:
-		pitch = lerpf(pitch, -1.35 + swing * 0.45, crawl)
-		elbow = lerpf(elbow, 0.4, crawl)
-	if collapse > 0.0:
-		pitch = lerpf(pitch, -0.15, collapse)
-		elbow = lerpf(elbow, 0.35, collapse)
-	upper.rotation = Vector3(pitch, yaw, roll)
-	fore.rotation = Vector3(elbow, 0.0, 0.0)
+			upper = upper.lerp(Vector3(side * 0.40, 0.62, 0.75), up * power).lerp(Vector3(-side * 0.25, -0.30, 1.0), through * power)
+			lower = lower.lerp(Vector3(side * 0.05, 0.95, 0.35), up * power).lerp(Vector3(-side * 0.35, -0.55, 0.9), through * power)
+			hold = 0.95
+			if side == _attack_side:
+				_bend("spine_03", Vector3(0.13 * _stoop - 0.18 * up + 0.24 * through, side * (0.30 * up - 0.42 * through), 0.0), w)
+		_point("upperarm" + tag, upper, hold * w)
+		_point("lowerarm" + tag, lower, hold * w)
+		_point("hand" + tag, lower + Vector3(0.0, -0.55 + 0.3 * reach, 0.0), 0.7 * w)
+	# One foot turns out and trails.
+	var lame := "_l" if _tilt > 0.0 else "_r"
+	var out := 0.30 if _tilt > 0.0 else -0.30
+	_bend("thigh" + lame, Vector3(0.05, out * (1.0 - _haste), 0.0), w)
 
 
-func _pose_leg(thigh: Node3D, shin: Node3D, side: float, swing: float, walk: float, sprint: float, crawl: float, collapse: float) -> void:
-	var amp := (0.55 + 0.28 * sprint) * walk
-	if look >= Look.BRUTE:
-		amp *= 0.78
-	if look == Look.RUNNER:
-		amp *= 1.18
-	var pitch := swing * amp
-	var knee := maxf(0.08, -swing) * (0.7 + 0.3 * sprint) * walk
-	if look >= Look.BRUTE:
-		knee *= 0.7
-		pitch *= 0.9
-	if crawl > 0.0:
-		pitch = lerpf(pitch, 1.25, crawl)
-		knee = lerpf(knee, 0.15, crawl)
-	if collapse > 0.0:
-		pitch = lerpf(pitch, 0.18 + side * 0.08, collapse)
-		knee = lerpf(knee, 0.22, collapse)
-	thigh.rotation = Vector3(pitch, 0.0, side * 0.04)
-	shin.rotation = Vector3(knee, 0.0, 0.0)
+func _drag(w: float) -> void:
+	# Face down with dead legs, dragging along on alternating arms.
+	var sway := 0.0 if dead else sin(_crawl_phase)
+	var flat := Quaternion(Vector3.UP, sway * 0.10) * Quaternion(Vector3.RIGHT, 1.45)
+	_turn[0] = Quaternion.IDENTITY.slerp(flat, w)
+	var lift := 0.0 if dead else 0.32
+	_point("spine_02", Vector3(0.0, lift * 0.55, 1.0), w)
+	_point("spine_03", Vector3(0.0, lift, 1.0), w)
+	_point("neck_01", Vector3(0.0, lift * 1.5, 1.0), w)
+	_point("Head", Vector3(_tilt * 0.6, 0.12 if dead else 1.0, 1.0), w)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var pull := 0.4 if dead else sin(_crawl_phase + (0.0 if side < 0.0 else PI))
+		var strike := 1.0 if _attack_left > 0.25 and side < 0.0 else 0.0
+		_point("upperarm" + tag, Vector3(side * lerpf(0.75, 0.28, pull * 0.5 + 0.5), -0.30 + strike * 1.0, lerpf(0.15, 1.0, pull * 0.5 + 0.5)), w)
+		_point("lowerarm" + tag, Vector3(-side * 0.10, -0.17 + strike * 0.65, 1.0), w)
+		_point("hand" + tag, Vector3(-side * 0.05, -0.02 + strike * 0.3, 1.0), w)
+		_point("thigh" + tag, Vector3(side * 0.16 + sway * 0.05, -0.05, -1.0), w)
+		_point("calf" + tag, Vector3(side * 0.05 - sway * 0.05, -0.02, -1.0), w)
+		_point("foot" + tag, Vector3(side * 0.35, -0.12, -1.0), w)
+
+
+func _bend(bone: String, angles: Vector3, weight: float) -> void:
+	_turn[_slot[bone]] = Quaternion.from_euler(angles * weight)
+
+
+func _point(bone: String, want: Vector3, weight: float) -> void:
+	var i: int = _slot[bone]
+	_aim[i] = want
+	_aim_weight[i] = weight
+
+
+func _play_clip(clip: String, loop: bool = true) -> void:
+	if not _anim.has_animation(clip):
+		return
+	_clip = clip
+	_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	_anim.speed_scale = 1.0
+	_anim.play(clip, 0.12)
+
+
+func _material(cloth: bool, shade: int) -> ShaderMaterial:
+	var key := [look, cloth, shade, _camera_fade]
+	if not _materials.has(key):
+		var maps: Array = MAPS[look]
+		var made := ShaderMaterial.new()
+		made.shader = CLOTH_SHADER if cloth else SKIN_SHADER
+		made.set_shader_parameter("camera_fade", _camera_fade)
+		made.set_shader_parameter("albedo_map", maps[2 if cloth else 0])
+		made.set_shader_parameter("detail_map", maps[3 if cloth else 1])
+		made.set_shader_parameter("tint", CLOTH_TINTS[shade] if cloth else SKIN_TINTS[shade])
+		_materials[key] = made
+	return _materials[key]
+
+
+static func _stump_mesh() -> ArrayMesh:
+	if _stump:
+		return _stump
+	var ragged := FastNoiseLite.new()
+	ragged.frequency = 18.0
+	var ball := SphereMesh.new()
+	ball.radius = 0.056
+	ball.height = 0.075
+	ball.radial_segments = 24
+	ball.rings = 12
+	var arrays := ball.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		points[i] *= 1.0 + ragged.get_noise_3dv(points[i]) * 0.7
+	arrays[Mesh.ARRAY_VERTEX] = points
+	var tool := SurfaceTool.new()
+	tool.create_from_arrays(arrays)
+	tool.generate_normals()
+	var wet := StandardMaterial3D.new()
+	wet.albedo_color = Color("3A0E0B")
+	wet.roughness = 0.35
+	tool.set_material(wet)
+	_stump = tool.commit()
+	return _stump

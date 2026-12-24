@@ -134,7 +134,8 @@ func _draw_all() -> void:
 			_draw_hints(screen)
 	if _note_left > 0.0:
 		var fade := minf(1.0, _note_left * 3.0)
-		_tag(Vector2(screen.x * 0.5, screen.y * 0.66), _note, YELLOW, fade)
+		var above_menu := _menu_at + Vector2(MENU.x * 0.5, -34)
+		_tag(above_menu if _menu_grow > 0.0 else Vector2(screen.x * 0.5, screen.y * 0.66), _note, YELLOW, fade)
 
 
 func _draw_prompt(screen: Vector2) -> void:

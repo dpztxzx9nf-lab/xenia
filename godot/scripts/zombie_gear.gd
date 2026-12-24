@@ -8,7 +8,8 @@ const GEAR_SHADER := preload("res://shaders/zombie_gear.gdshader")
 const VISOR_SHADER := preload("res://shaders/zombie_visor.gdshader")
 const FOLDER := "res://mockup_assets/zombies/gear/"
 
-enum Outfit { NONE, POLICE, RIOT, FIRE }
+# HIVIS and RANGER are only clothes: shots pass through them to the body underneath.
+enum Outfit { NONE, POLICE, RIOT, FIRE, HIVIS, RANGER }
 enum Part { VEST, HELMET }
 enum Stage { WHOLE, CRACKED, GONE }
 
@@ -24,7 +25,11 @@ const HOLDS := {
 const BLUNT_THROUGH := 0.70
 const BLAST_THROUGH := 0.60
 const LOOKS := {Outfit.POLICE: ["office", "shambler"], Outfit.RIOT: ["runner"], Outfit.FIRE: ["shambler"]}
-const TITLES := {Outfit.POLICE: "police", Outfit.RIOT: "riot", Outfit.FIRE: "fire"}
+const CLOTHES := {Outfit.HIVIS: ["shambler", "jogger"], Outfit.RANGER: ["office", "woman"]}
+const TITLES := {
+	Outfit.POLICE: "police", Outfit.RIOT: "riot", Outfit.FIRE: "fire",
+	Outfit.HIVIS: "hivis", Outfit.RANGER: "ranger",
+}
 const PIECES := {
 	"police_office_vest": preload("res://mockup_assets/zombies/gear/police_office_vest.scn"),
 	"police_shambler_vest": preload("res://mockup_assets/zombies/gear/police_shambler_vest.scn"),
@@ -33,11 +38,19 @@ const PIECES := {
 	"riot_runner_visor": preload("res://mockup_assets/zombies/gear/riot_runner_visor.scn"),
 	"fire_shambler_vest": preload("res://mockup_assets/zombies/gear/fire_shambler_vest.scn"),
 	"fire_shambler_helmet": preload("res://mockup_assets/zombies/gear/fire_shambler_helmet.scn"),
+	"hivis_shambler_vest": preload("res://mockup_assets/zombies/gear/hivis_shambler_vest.scn"),
+	"hivis_jogger_vest": preload("res://mockup_assets/zombies/gear/hivis_jogger_vest.scn"),
+	"ranger_office_vest": preload("res://mockup_assets/zombies/gear/ranger_office_vest.scn"),
+	"ranger_office_helmet": preload("res://mockup_assets/zombies/gear/ranger_office_helmet.scn"),
+	"ranger_woman_vest": preload("res://mockup_assets/zombies/gear/ranger_woman_vest.scn"),
+	"ranger_woman_helmet": preload("res://mockup_assets/zombies/gear/ranger_woman_helmet.scn"),
 }
 const MAPS := {
 	"police": [preload("res://mockup_assets/zombies/gear/police_paint.webp"), preload("res://mockup_assets/zombies/gear/police_relief.webp")],
 	"riot": [preload("res://mockup_assets/zombies/gear/riot_paint.webp"), preload("res://mockup_assets/zombies/gear/riot_relief.webp")],
 	"fire": [preload("res://mockup_assets/zombies/gear/fire_paint.webp"), preload("res://mockup_assets/zombies/gear/fire_relief.webp")],
+	"hivis": [preload("res://mockup_assets/zombies/gear/hivis_paint.webp"), preload("res://mockup_assets/zombies/gear/hivis_relief.webp")],
+	"ranger": [preload("res://mockup_assets/zombies/gear/ranger_paint.webp"), preload("res://mockup_assets/zombies/gear/ranger_relief.webp")],
 	"visor": [preload("res://mockup_assets/zombies/gear/visor_paint.webp")],
 }
 # What they wore underneath, as tints of the clothes the body already has.
@@ -45,6 +58,8 @@ const UNDER := {
 	Outfit.POLICE: {"coat_tint": Vector3(0.36, 0.40, 0.50), "pants_tint": Vector3(0.40, 0.42, 0.50)},
 	Outfit.RIOT: {"coat_tint": Vector3(0.62, 0.64, 0.68), "pants_tint": Vector3(0.62, 0.64, 0.68)},
 	Outfit.FIRE: {"pants_tint": Vector3(0.55, 0.50, 0.42)},
+	Outfit.HIVIS: {},
+	Outfit.RANGER: {"coat_tint": Vector3(1.06, 0.98, 0.80), "pants_tint": Vector3(1.16, 0.96, 0.68)},
 }
 const SHREDS := {Outfit.POLICE: Color("1D2128"), Outfit.RIOT: Color("1B1D20"), Outfit.FIRE: Color("4E412B")}
 const DEBRIS_TIME := 7.0
@@ -70,6 +85,16 @@ static func wearer(number: int) -> String:
 	return people[posmod(number, people.size())]
 
 
+## The same for howlers, who worked outdoors: road crews and park rangers.
+static func clothes_for(number: int) -> int:
+	return [Outfit.HIVIS, Outfit.RANGER][posmod(number, 2)]
+
+
+static func clothed(number: int) -> String:
+	var people: Array = CLOTHES[clothes_for(number)]
+	return people[posmod(number / 2, people.size())]
+
+
 func put_on(which: int, person: String, skeleton: Skeleton3D, camera_fade: bool) -> void:
 	outfit = which as Outfit
 	_skeleton = skeleton
@@ -89,6 +114,8 @@ func put_on(which: int, person: String, skeleton: Skeleton3D, camera_fade: bool)
 			continue
 		var slot := Part.VEST if part == "vest" else Part.HELMET
 		worn[slot] = piece
+		if CLOTHES.has(which):
+			continue
 		_surfaces[slot] = Surface.new()
 		_surfaces[slot].setup(piece, skeleton)
 
@@ -101,7 +128,7 @@ func has(part: int) -> bool:
 func intersect(from: Vector3, to: Vector3) -> Dictionary:
 	var best := {}
 	for part in 2:
-		if not has(part):
+		if not has(part) or _surfaces[part] == null:
 			continue
 		var hit: Dictionary = _surfaces[part].intersect(from, to)
 		if not hit.is_empty():

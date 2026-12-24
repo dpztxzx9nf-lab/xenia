@@ -47,7 +47,8 @@ const SHIRT_TINTS: Array[Color] = [
 	Color(1.0, 1.0, 1.0), Color(0.86, 0.91, 0.97), Color(1.04, 0.96, 0.85), Color(0.74, 0.75, 0.75), Color(0.92, 0.95, 0.88),
 ]
 const SKIN_TINTS: Array[Color] = [
-	Color(1.0, 1.0, 1.0), Color(0.93, 0.97, 0.95), Color(1.03, 0.97, 0.93), Color(0.87, 0.85, 0.84), Color(1.07, 1.06, 1.05),
+	# Ashen, cold, sallow, livid and bloodless. None of them is green.
+	Color(1.22, 1.19, 1.18), Color(1.08, 1.07, 1.12), Color(1.27, 1.18, 1.08), Color(1.04, 0.95, 0.97), Color(1.38, 1.34, 1.32),
 ]
 const HAIR_TINTS: Array[Color] = [
 	Color(1.0, 1.0, 1.0), Color(0.62, 0.62, 0.64), Color(1.20, 1.12, 1.02), Color(1.40, 1.40, 1.40), Color(1.10, 1.0, 0.92),
@@ -62,7 +63,8 @@ const SPRINT_PACE := 5.6
 const FLASH_TIME := 0.13
 const HOWL_TIME := 1.75
 const HOWL_STARTS := 0.50  # The breath before it.
-const RISE_TIME := 1.35
+const RISE_TIME := 0.95
+const SPRING_TIME := 0.42  # Up from a crouch.
 const LYING_AT := 1.2  # How far into the fall a sleeper lies.
 
 # Parents come before children. Fingers are posed once and then left alone.
@@ -133,6 +135,7 @@ var _head_gone := false
 var gear: Gear
 ## Flat on its face and quite still, like any other body. Cleared, it scrambles up.
 var lying := false
+var huddled := false  # Lying down, this one crouches over its knees instead.
 var sneaking := false  # Low and side on, for one that keeps to cover.
 var winded := false  # Doubled over and swaying.
 var frantic := false
@@ -281,7 +284,7 @@ func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> vo
 		_slam_due = false
 		slammed.emit()
 	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.6)
-	_down = move_toward(_down, 1.0 if lying else 0.0, delta / RISE_TIME)
+	_down = move_toward(_down, 1.0 if lying else 0.0, delta / rise_time())
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
 	_gasp = move_toward(_gasp, 1.0 if winded else 0.0, delta / 0.28)
 	if _howl >= 0.0:
@@ -318,6 +321,10 @@ func _follow_gait() -> void:
 				stomped.emit()
 
 
+func rise_time() -> float:
+	return SPRING_TIME if huddled else RISE_TIME
+
+
 func attack() -> void:
 	if dead:
 		return
@@ -339,7 +346,7 @@ func die(away: Vector3 = Vector3.ZERO) -> void:
 	if _down > 0.0:
 		# Caught on the ground or half way up from it.
 		_fall_forward = true
-		_fall = _down * LYING_AT
+		_fall = _down * (0.34 if huddled else LYING_AT)
 		_anim.speed_scale = 0.0
 		return
 	_fall = 0.0
@@ -506,7 +513,7 @@ func _apply_pose(delta: float) -> void:
 		if _fall_forward:
 			_pitch_over(_fall)
 		elif _down > 0.0:
-			_lie_down(smoothstep(0.0, 0.35, _down))
+			_lie_down(smoothstep(0.0, 1.0 if huddled else 0.35, _down))
 		elif _crawl > 0.0 and not dead:
 			# The knees go first.
 			_crouch(1.15 * sin(_crawl * PI), 0.0)
@@ -666,7 +673,8 @@ func _act_out(w: float) -> void:
 		# Peering out from under the brim, which leaves the face open.
 		_lean("Head", Vector3(-0.30, 0.0, -_tilt * 0.4), w)
 	if _sneak > 0.0:
-		var low := _sneak * w * (1.0 - 0.7 * float(_attack_left > 0.0))
+		# At a run it straightens up, so it still looks like someone running.
+		var low := _sneak * w * (1.0 - 0.7 * float(_attack_left > 0.0)) * (1.0 - 0.85 * _haste)
 		_lean("spine_01", Vector3(0.14, 0.0, 0.0), low)
 		_lean("spine_03", Vector3(0.12, _attack_side * 0.10, 0.0), low)
 		_lean("Head", Vector3(-0.22, -_attack_side * 0.12, 0.0), low)
@@ -761,7 +769,10 @@ func _lie_down(flat: float) -> void:
 	var weights := _aim_weight.duplicate()
 	_turn.fill(Quaternion.IDENTITY)
 	_aim_weight.fill(0.0)
-	_pitch_over(_down * LYING_AT)
+	if huddled:
+		_huddle()
+	else:
+		_pitch_over(_down * LYING_AT)
 	if flat >= 1.0:
 		return
 	for i in _turn.size():
@@ -769,6 +780,24 @@ func _lie_down(flat: float) -> void:
 		if weights[i] > 0.0:
 			_aim[i] = aims[i].normalized().lerp(_aim[i].normalized(), flat) if _aim_weight[i] > 0.0 else aims[i]
 			_aim_weight[i] = lerpf(weights[i], _aim_weight[i], flat)
+
+
+# Down on its haunches, arms round its knees and face hidden, like someone left behind.
+func _huddle() -> void:
+	_bend("pelvis", Vector3(0.10, 0.0, 0.0), 1.0)
+	_bend("spine_01", Vector3(0.30, 0.0, 0.0), 1.0)
+	_bend("spine_02", Vector3(0.30, 0.0, _tilt * 0.15), 1.0)
+	_bend("spine_03", Vector3(0.24, 0.0, 0.0), 1.0)
+	_bend("neck_01", Vector3(0.20, 0.0, 0.0), 1.0)
+	_bend("Head", Vector3(0.12, 0.0, _tilt * 0.6), 1.0)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		_point("thigh" + tag, Vector3(side * 0.24, 0.10, 1.0), 1.0)
+		_point("calf" + tag, Vector3(-side * 0.02, -1.0, -0.40), 1.0)
+		_point("foot" + tag, Vector3(side * 0.14, -0.50, 0.86), 1.0)
+		_point("upperarm" + tag, Vector3(side * 0.42, -0.62, 0.66), 1.0)
+		_point("lowerarm" + tag, Vector3(-side * 0.52, -0.42, 0.74), 1.0)
+		_point("hand" + tag, Vector3(-side * 0.70, -0.55, 0.30), 1.0)
 
 
 func _arm(tag: String, upper: Vector3, lower: Vector3, hand: Vector3, weight: float) -> void:
@@ -844,6 +873,7 @@ static func tints_for(number: int) -> Dictionary:
 		var pick := choices[dice.randi() % choices.size()]
 		made[row[0]] = Vector3(pick.r, pick.g, pick.b) * fade
 	made["grime"] = dice.randf_range(0.0, 0.30)
+	made["bruise"] = dice.randf_range(0.25, 0.75)
 	return made
 
 

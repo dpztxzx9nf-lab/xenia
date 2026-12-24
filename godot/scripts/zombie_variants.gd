@@ -11,7 +11,7 @@ const NAMES := ["PLAIN", "ARMORED", "CRAWLER", "LURKER", "HOWLER", "FLANKER", "F
 const WALKERS := {ARMORED: 10, CRAWLER: 8, LURKER: 10, HOWLER: 5, FLANKER: 10}
 const FRESH_SHARE := 0.5
 # Where this differs from the usual pace of its kind.
-const PACE := {FLANKER: 2.9, FRESH: 3.7}
+const PACE := {FLANKER: 4.2, FRESH: 3.7}
 
 # How a zombie's state is packed into the one number that has always been sent for it.
 # Games from before the variants read the first two bits and leave the rest alone.
@@ -33,6 +33,10 @@ const WAKE_RUN := 7.0
 const LOUD_SHOT := 32.0
 const QUIET_SHOT := 6.0
 const MOST_ASLEEP := 5
+# A weapon light held on a sleeper wakes it: how far, how close to the middle of the beam.
+const LAMP_RANGE := 14.0
+const LAMP_ANGLE := 0.40
+const NO_MESH := 60.0  # Nothing to walk on for this many meters: the region was never baked.
 const HOWL_RANGE := 45.0
 const HOWL_HOLD := 13.0  # Seconds the others keep coming, however far away that is.
 
@@ -95,6 +99,42 @@ static func creeping(body: Node3D) -> bool:
 	return body.get("net_crouching") == true or body.get_meta("crouching", false) == true
 
 
+## Some sleepers wait crouched against their knees instead of flat on the ground.
+static func huddles(number: int) -> bool:
+	return posmod(hash(number * 2713 + 5), 2) == 0
+
+
+## Which way someone looks, or zero when that is not known. A player's own game knows the
+## view itself. The dedicated server only has the last pose they sent.
+static func facing(body: Node3D, host: Node) -> Vector3:
+	var rig: Variant = body.get("camera_rig")
+	if is_instance_valid(rig) and is_instance_valid(rig.camera):
+		return -rig.camera.global_basis.z
+	if host == null or not host.has_method("_record_for_body"):
+		return -body.global_basis.z
+	var turn: Variant = (host._record_for_body(body).get("pose", {}) as Dictionary).get("q")
+	if not turn is Array or turn.size() != 4 or not turn.all(func(part: Variant) -> bool: return typeof(part) in [TYPE_INT, TYPE_FLOAT] and is_finite(part)):
+		return Vector3.ZERO
+	var spin := Quaternion(turn[0], turn[1], turn[2], turn[3])
+	return Basis(spin.normalized()) * Vector3.FORWARD if spin.length() > 0.5 else Vector3.ZERO
+
+
+## Whether someone's weapon light rests on this spot. Only the game that draws the weapon
+## knows about its light, so on the dedicated server this is never so.
+static func lit_by(body: Node3D, spot: Vector3, world: World3D) -> bool:
+	var eye := body.global_position + body.global_basis.y * 1.5
+	var gap := spot - eye
+	if gap.length() > LAMP_RANGE or facing(body, null).angle_to(gap) > LAMP_ANGLE:
+		return false
+	var lamps := body.find_children("Flashlight", "SpotLight3D", true, false)
+	if not lamps.any(func(lamp: Node) -> bool: return lamp.is_visible_in_tree()):
+		return false
+	var query := PhysicsRayQueryParameters3D.create(eye, spot, 1)
+	if body is CollisionObject3D:
+		query.exclude = [body.get_rid()]
+	return world.direct_space_state.intersect_ray(query).is_empty()
+
+
 ## A place for a sleeper near `spot`: against a wreck or a wall, down in a ditch, or on the
 ## floor of a building. Returns {"at", "yaw"}, or nothing when no candidate has room to lie.
 static func find_bed(zone: Node3D, middle: Vector3, spread: float) -> Dictionary:
@@ -147,7 +187,9 @@ static func find_bed(zone: Node3D, middle: Vector3, spread: float) -> Dictionary
 static func _reachable(zone: Node3D, at: Vector3) -> bool:
 	if not zone.nav_map.is_valid() or NavigationServer3D.map_get_iteration_id(zone.nav_map) == 0:
 		return true
-	return NavigationServer3D.map_get_closest_point(zone.nav_map, at).distance_to(at) < 0.9
+	var gap := NavigationServer3D.map_get_closest_point(zone.nav_map, at).distance_to(at)
+	# Some regions have no mesh at all, and zombies there walk straight at their prey.
+	return gap < 0.9 or gap > NO_MESH
 
 
 static func _has_room(space: PhysicsDirectSpaceState3D, at: Vector3, yaw: float) -> bool:

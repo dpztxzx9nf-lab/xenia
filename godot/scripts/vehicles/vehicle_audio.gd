@@ -38,12 +38,12 @@ func _ready() -> void:
 
 
 func follow(buggy: Node3D) -> void:
-	var share: float = buggy.rpm / 6400.0
+	var share: float = buggy.rpm / float(buggy.profile["redline"])
 	var running: bool = buggy.engine == 3
 	var push := 1.0 if buggy.boosting else 0.0
-	_level("engine", lerpf(-20.0, -13.0, share) + 3.0 * buggy.throttle + 3.0 * push if running else QUIET, 0.55 + 1.45 * share + 0.18 * push)
-	var slide := smoothstep(1.8, 7.0, absf(buggy.slip)) if buggy.wheels_down >= 2 else 0.0
-	if buggy.wheels_down >= 2 and buggy.handbrake and absf(buggy.speed) > 3.0:
+	_level("engine", lerpf(-20.0, -13.0, share) + 3.0 * buggy.throttle + 3.0 * push + float(buggy.profile["engine_db"]) if running else QUIET, (0.55 + 1.45 * share + 0.18 * push) * float(buggy.profile["engine_pitch"]))
+	var slide := smoothstep(1.8, 7.0, absf(buggy.slip)) if buggy.grounded() else 0.0
+	if buggy.grounded() and buggy.handbrake and absf(buggy.speed) > 3.0:
 		slide = maxf(slide, 0.6)
 	_level("skid", linear_to_db(maxf(slide * (0.45 if buggy.paved else 0.2), 0.001)), 0.9 + 0.2 * slide if buggy.paved else 0.6)
 	var pace: float = buggy.top_speed_share()

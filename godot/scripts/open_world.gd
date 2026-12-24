@@ -1082,6 +1082,8 @@ func _spawn_buggies() -> void:
 	for id in Highway.IDS:
 		var buggy: Node3D = Buggy.new()
 		buggy.name = "Buggy_%s" % id
+		buggy.set_class(Highway.class_of(id))
+		buggy.class_fixed = true
 		buggy.set_variant(Highway.variant_of(id))
 		buggy.variant_fixed = true
 		add_child(buggy)
@@ -1124,7 +1126,7 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	var zombie_id := int(body.arena_id)
 	if not _zombies.has(zombie_id):
 		return
-	var blow := Highway.roadkill(speed, int(body.kind))
+	var blow := Highway.roadkill(speed, int(body.kind), Highway.class_of(vehicle))
 	if float(blow["damage"]) <= 0.0:
 		return
 	body.hit_from = buggies[vehicle].global_position
@@ -1161,7 +1163,7 @@ func _accept_roadkill(from: int, data: Dictionary) -> void:
 	var zombie: CharacterBody3D = _zombies[zombie_id]
 	if zombie.global_position.distance_to(buggy.global_position) > Highway.ROAD_RANGE:
 		return
-	var blow := Highway.roadkill(speed, zombie.kind)
+	var blow := Highway.roadkill(speed, zombie.kind, Highway.class_of(vehicle))
 	if float(blow["damage"]) <= 0.0:
 		return
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS

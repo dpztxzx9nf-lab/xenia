@@ -5,6 +5,7 @@ extends Node
 ## takes over. Every claim has a higher number than the last, and if two players sit down in the
 ## same moment the lower player id keeps the seat. Passengers send requests to whoever runs it.
 
+const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const VERSION := 1
 const SEND_RATE := 15.0
 const REST_RATE := 1.0
@@ -356,7 +357,7 @@ static func checked(state: Dictionary) -> Dictionary:
 		var number: Variant = state.get(part[0])
 		if not _is_number(number, MAX_ID) or number < part[1] or number > part[2]:
 			return {}
-	for extra: String in ["x", "w"]:
+	for extra: String in ["x", "w", "c"]:
 		if state.has(extra) and (not _is_number(state[extra], 255.0) or state[extra] < 0):
 			return {}
 	if not state.get("g") is String or not state["g"] in GEARS:
@@ -380,6 +381,9 @@ static func checked(state: Dictionary) -> Dictionary:
 	# A look added by a later version is left out, not refused.
 	if state.has("w") and int(state["w"]) < VARIANTS.size():
 		clean["w"] = int(state["w"])
+	# And so is a vehicle class.
+	if state.has("c") and int(state["c"]) < Profiles.CLASSES.size():
+		clean["c"] = int(state["c"])
 	if state.get("_at") is float:
 		clean["_at"] = state["_at"]
 	return clean

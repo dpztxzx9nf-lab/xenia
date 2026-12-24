@@ -1,14 +1,19 @@
 extends CharacterBody3D
-## A two-seat open-frame buggy. Add it to a map, place it on the ground, and it is ready:
+## A vehicle to drive: the dune buggy, or any other class in vehicle_profiles.gd. Add it to a map,
+## place it on the ground, and it is ready:
 ##
 ##   var buggy := preload("res://scripts/vehicles/drivable_buggy.gd").new()
+##   buggy.set_class("pickup_truck")        # Optional. It is a dune buggy without this.
 ##   add_child(buggy)
 ##   buggy.global_position = spot
 ##   buggy.local_player = player             # Shows the "E DRIVE" prompt nearby. Optional.
 ##   buggy.sync.go_online("buggy_1", body_of)  # Shares it with other players. Optional.
 ##
 ## Players are the game's own player or remote player nodes. While seated they are carried by the
-## buggy with walking, shooting and collision off, and everything is put back when they leave.
+## vehicle with walking, shooting and collision off, and everything is put back when they leave.
+##
+## vehicle_physics.gd works out the motion from one ray for each wheel. This file casts the rays,
+## moves the body and looks after seats, controls and the engine.
 
 signal seated(player: Node3D, seat: int)
 signal left(player: Node3D, seat: int)
@@ -16,7 +21,15 @@ signal left(player: Node3D, seat: int)
 signal bumped(body: Node3D, speed: float)
 signal crashed(speed: float)
 
-const Model := preload("res://scripts/vehicles/buggy_model.gd")
+const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
+const Physics := preload("res://scripts/vehicles/vehicle_physics.gd")
+const Model := preload("res://scripts/vehicles/vehicle_model.gd")
+const MODELS := {
+	"dune_buggy": preload("res://scripts/vehicles/buggy_model.gd"),
+	"pickup_truck": preload("res://scripts/vehicles/pickup_model.gd"),
+	"muscle_car": preload("res://scripts/vehicles/muscle_model.gd"),
+	"dirt_bike": preload("res://scripts/vehicles/dirt_bike_model.gd"),
+}
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 const Hud := preload("res://scripts/vehicles/vehicle_hud.gd")
 const Sound := preload("res://scripts/vehicles/vehicle_audio.gd")
@@ -28,41 +41,14 @@ const DRIVER := 0
 const PASSENGER := 1
 enum Engine_ { OFF, HOTWIRING, STARTING, ON }
 
-const GRAVITY := 9.8 * 1.85  # The same fall as player.gd.
-const SLOPE_PULL := 9.8
-const POWER := 143.0  # Against the drag below this tops out just under 90 mph.
-const PULL := 7.2
-const DRAG := 0.0022
-const ROLLING := 0.25
-const DIRT_DRAG := 0.18
-const BRAKES := 12.5
-const REVERSE_SPEED := 8.0
-const UPSHIFT: Array[float] = [8.0, 16.5, 26.5]
-const DOWNSHIFT: Array[float] = [6.0, 13.5, 23.0]
-const GEAR_TOP: Array[float] = [10.0, 19.0, 29.0, 41.0]
-const SHIFT_TIME := 0.16
-const LOCK_ANGLE := 0.60  # Radians at the front wheels, when slow.
+## The default buggy's steering, for whoever plans a line for it. Each class has its own in Profiles.
+const LOCK_ANGLE: float = Profiles.PROFILES["dune_buggy"]["lock"]
+const TURN_GRIP: float = Profiles.PROFILES["dune_buggy"]["turn"]
 const RIM_LOCK := 1.25  # Radians at the steering wheel.
-const TURN_GRIP := 12.0
-const GRIP := 16.0
-const DIRT := 0.66  # How much of the grip and brakes is left off the road.
-const DRIFT_GRIP := 5.0
-const DRIFT_ANGLE := 0.95  # Radians. The tail resists swinging out further than this.
-const CATCH := 1.1  # How hard a slide pulls the nose back into line.
-const COUNTER := 1.5  # And how much harder when steering into it.
-
-const BOOST_PULL := 5.5
-const BOOST_TOP := 43.0  # About 96 mph, inside what the dedicated world allows.
 const BOOST_TIME := 1.8  # Seconds from full to empty.
 const BOOST_REFILL := 7.0
 const BOOST_LEAST := 0.25  # It needs this much to start again.
 const HORN_TIME := 0.45
-
-const DROOP := 0.10
-const TRAVEL := 0.22
-const SPRING := GRAVITY / DROOP
-const DAMPING := 13.0
-const RAY_TOP := 0.80
 
 const FUEL_IDLE := 0.02  # Percent a second.
 const FUEL_FULL := 0.16
@@ -79,10 +65,12 @@ var has_key := true
 ## Called with a global position, returns true on a paved road. Without it, ground in the
 ## group "offroad", or that WorldSfx would call grass or dirt by group, is not paved.
 var is_paved: Callable
-## Set by a map that picks the variant itself; states from other games then leave it alone.
+## Set by a map that picks the variant or the class itself; states from other games then leave
+## it alone.
 var variant_fixed := false
+var class_fixed := false
 ## Optional. Called with a global position, returns the variant whose region's ground that is,
-## for the dust. Without it the dust suits this buggy's own variant.
+## for the dust and the grip. Without it the ground suits this buggy's own variant.
 var ground_like: Callable
 ## How far down the seat card sits. Leave room for a minimap above it.
 var seat_card_top := 24.0
@@ -106,11 +94,15 @@ var brake := 0.0
 var handbrake := false
 var steer := 0.0  # -1 left to 1 right.
 var yaw_rate := 0.0
-var wheel_heights: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var wheel_heights: Array[float] = [0.0, 0.0, 0.0, 0.0]  # Above where each wheel rests.
 var wheels_down := 4
+var lean := Vector2.ZERO  # Of the body on its springs: nose up, and to the right.
 var paved := true
 var sync: Sync
-var model := Model.new()
+var model: Model
+var vehicle_class := ""
+var profile: Dictionary
+var body := Physics.new()
 var view: View
 var hud: Hud
 ## Someone else's game is driving; this one only follows.
@@ -125,18 +117,13 @@ var _sound: Sound
 var _dust := Dust.new()
 var _seats: Array[Dictionary] = [{}, {}]
 var _spins: Array[float] = [0.0, 0.0, 0.0, 0.0]
-var _squash: Array[float] = [DROOP, DROOP, DROOP, DROOP]
-var _fall := 0.0  # Speed along the body's own up.
 var _drift := 0.0
-var _gear := 1
-var _shift_left := 0.0
 var _engine_left := 0.0
 var _rest := 0.0
 var _coast := false
-var _lean := Vector2.ZERO  # Pitch and roll of the body on its springs.
-var _lean_speed := Vector2.ZERO
 var _bob := 0.0
-var _last_velocity := Vector3.ZERO
+var _lost := Vector3.ZERO  # Movement too small for a position this far from the origin.
+var _hull: Array[CollisionShape3D] = []
 var _before := Transform3D.IDENTITY
 var _now := Transform3D.IDENTITY
 var _clock := 0.0
@@ -146,12 +133,15 @@ var _tail_state := -1
 var _boost_ready := true  # The button has been let go since the last burst.
 var _horn_left := 0.0
 var _horn_heard := false
+var _crash_left := 0.0
+var _blocked := 0  # Ticks in a row that something has held it still.
 
 
 func _init() -> void:
 	sync = Sync.new()
 	sync.name = "VehicleSync"
 	sync.buggy = self
+	set_class(Profiles.DEFAULT)
 
 
 func _ready() -> void:
@@ -161,26 +151,15 @@ func _ready() -> void:
 	wall_min_slide_angle = 0.0
 	collision_layer = 1
 	collision_mask = 1
-	for part: Array in [[Vector3(1.52, 0.72, 3.16), Vector3(0, 0.80, -0.06)], [Vector3(1.24, 0.82, 1.42), Vector3(0, 1.57, 0.22)]]:
-		var shape := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = part[0]
-		shape.shape = box
-		shape.position = part[1]
-		add_child(shape)
-	# The looks move on their own between physics steps, so driving is smooth at any frame rate.
-	model.top_level = true
-	add_child(model)
+	_ray.collision_mask = collision_mask
+	_ray.exclude = [get_rid()]
+	_build_hull()
 	_sound = Sound.new()
-	_sound.position = Vector3(0, 0.8, 0.8)
-	model.add_child(_sound)
-	model.add_child(_dust)
+	_show_model()
 	add_child(sync)
 	var late := Late.new()
 	late.buggy = self
 	add_child(late)
-	_ray.collision_mask = collision_mask
-	_ray.exclude = [get_rid()]
 	settle()
 
 
@@ -195,14 +174,84 @@ func settle() -> void:
 	_now = _before
 	_rest = 0.0
 	velocity = Vector3.ZERO
-	_last_velocity = Vector3.ZERO
-	_fall = 0.0
+	body.rest()
+	wheel_heights.fill(0.0)
+	lean = Vector2.ZERO
 	yaw_rate = 0.0
+	_lost = Vector3.ZERO
 	model.global_transform = _now
 
 
 func set_variant(wanted: String) -> void:
 	model.dress(wanted)
+
+
+## Turns it into another class, with its own shape, seats and handling. Unknown names are refused.
+func set_class(kind: String) -> bool:
+	if not Profiles.known(kind):
+		return false
+	if kind == vehicle_class:
+		return true
+	for i in 2:
+		if not _seats[i].is_empty():
+			_release(i, _way_out(occupant(i), i) if occupant(i) and is_inside_tree() else Vector3.INF)
+	vehicle_class = kind
+	profile = Profiles.of(kind)
+	body.setup(kind)
+	var old := model
+	model = MODELS[kind].new()
+	model.kind = kind
+	if old:
+		model.variant = old.variant
+		if view:
+			view.queue_free()
+			view = null
+		for part: Node3D in [_sound, _dust]:
+			if part and part.get_parent() == old:
+				old.remove_child(part)
+	if is_node_ready():
+		_build_hull()
+		_show_model()
+		_tail_state = -1
+		settle()
+	if old:
+		if old.is_inside_tree():
+			old.queue_free()
+		else:
+			old.free()
+	return true
+
+
+## The name for the screen.
+func class_title() -> String:
+	return profile["title"]
+
+
+func seat_count() -> int:
+	return profile["seats"]
+
+
+func _build_hull() -> void:
+	for shape in _hull:
+		shape.queue_free()
+	_hull.clear()
+	for part: Array in profile["hull"]:
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = part[0]
+		shape.shape = box
+		shape.position = part[1]
+		add_child(shape)
+		_hull.append(shape)
+
+
+func _show_model() -> void:
+	# The looks move on their own between physics steps, so driving is smooth at any frame rate.
+	model.top_level = true
+	add_child(model)
+	_sound.position = Vector3(0, 0.8, 0.8)
+	model.add_child(_sound)
+	model.add_child(_dust)
 
 
 ## Which region's ground is under the wheels.
@@ -211,7 +260,12 @@ func ground_kind() -> String:
 
 
 func drifting() -> bool:
-	return _drift > 0.35 and absf(slip) > 1.5 and wheels_down >= 2
+	return _drift > 0.35 and absf(slip) > 1.5 and grounded()
+
+
+## At least half of the wheels carry weight.
+func grounded() -> bool:
+	return wheels_down * 2 >= body.count
 
 
 # Seats
@@ -237,7 +291,7 @@ func local_seat() -> int:
 
 
 func seat_free(seat: int) -> bool:
-	return seat in [DRIVER, PASSENGER] and occupant(seat) == null and int(_seats[seat].get("id", 0)) == 0
+	return seat >= 0 and seat < seat_count() and occupant(seat) == null and int(_seats[seat].get("id", 0)) == 0
 
 
 func can_enter(player: Node3D, seat: int) -> bool:
@@ -360,11 +414,11 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 		player.collision_mask = record["mask"]
 		if player is PhysicsBody3D and player.is_inside_tree() and is_inside_tree():
 			_spare(player)
-	var body: Variant = player.get("humanoid")
-	if is_instance_valid(body):
-		body.visible = true
-		body.transform = Transform3D.IDENTITY
-		body.force_clip("Idle_Loop", 0.0)
+	var human: Variant = player.get("humanoid")
+	if is_instance_valid(human):
+		human.visible = true
+		human.transform = Transform3D.IDENTITY
+		human.force_clip("Idle_Loop", 0.0)
 	if String(record["weapon"]) != "" and player.has_method("_set_weapon"):
 		player._set_weapon(record["weapon"])
 	if record["local"]:
@@ -375,19 +429,22 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 ## Somewhere beside the buggy with room to stand.
 func _way_out(player: Node3D, seat: int) -> Vector3:
 	var up := up_way()
-	var body := CapsuleShape3D.new()
-	body.radius = 0.32
-	body.height = 1.7
+	var person := CapsuleShape3D.new()
+	person.radius = 0.32
+	person.height = 1.7
 	var room := PhysicsShapeQueryParameters3D.new()
-	room.shape = body
+	room.shape = person
 	room.collision_mask = 1
 	room.exclude = [get_rid(), player.get_rid()] if player is CollisionObject3D else [get_rid()]
 	var space := get_world_3d().direct_space_state
 	var side := -1.0 if seat == DRIVER else 1.0
+	var out: float = profile["door"]
+	var nose: float = profile["nose"]
+	var tail: float = profile["tail"]
 	for spot: Vector3 in [
-		Vector3(side * 1.25, 0, 0.1), Vector3(-side * 1.25, 0, 0.1), Vector3(side * 1.25, 0, 1.2),
-		Vector3(-side * 1.25, 0, 1.2), Vector3(side * 1.7, 0, -0.8), Vector3(-side * 1.7, 0, -0.8),
-		Vector3(0, 0, 2.2), Vector3(0, 0, -2.3), Vector3(side * 2.1, 0, 0.4), Vector3(0, 0, 3.1),
+		Vector3(side * out, 0, 0.1), Vector3(-side * out, 0, 0.1), Vector3(side * out, 0, 1.2),
+		Vector3(-side * out, 0, 1.2), Vector3(side * (out + 0.45), 0, -0.8), Vector3(-side * (out + 0.45), 0, -0.8),
+		Vector3(0, 0, tail + 0.7), Vector3(0, 0, -nose - 0.65), Vector3(side * (out + 0.85), 0, 0.4), Vector3(0, 0, tail + 1.6),
 	]:
 		var at := global_transform * spot
 		var down := PhysicsRayQueryParameters3D.create(at + up * 1.6, at - up * 2.5, 1, room.exclude)
@@ -419,7 +476,7 @@ func dash_options(seat: int) -> Array[Array]:
 	return [
 		["ignition", "Ignition", ignition if seat == DRIVER else "Driver only", seat == DRIVER and engine in [Engine_.OFF, Engine_.ON]],
 		["lights", "Headlights", "Turn Off" if lights_on else "Turn On", true],
-		["lock", "Doors", "Unlock Doors" if locked else "Lock Doors", true],
+		["lock", "Doors", "Unlock Doors" if locked else "Lock Doors", true] if seat_count() > 1 else ["lock", "Fork Lock", "Unlock" if locked else "Lock", true],
 		["radio", "Radio", "Turn Off" if radio_on else "Turn On", true],
 	]
 
@@ -465,7 +522,8 @@ func work(action: String, who: int) -> String:
 			# Whoever locks it can get back in.
 			key_holder = who if locked else 0
 			_sound.latch()
-			return "DOORS LOCKED" if locked else "DOORS UNLOCKED"
+			var what := "DOORS" if seat_count() > 1 else "FORKS"
+			return what + (" LOCKED" if locked else " UNLOCKED")
 		"radio":
 			radio_on = not radio_on
 			_sound.click()
@@ -539,6 +597,8 @@ func get_network_state() -> Dictionary:
 		state["x"] = extra
 	if not variant_fixed:
 		state["w"] = Sync.VARIANTS.find(model.variant)
+	if not class_fixed:
+		state["c"] = Profiles.index_of(vehicle_class)
 	return state
 
 
@@ -547,6 +607,8 @@ func apply_network_state(state: Dictionary) -> bool:
 	var clean := Sync.checked(state)
 	if clean.is_empty():
 		return false
+	if not class_fixed and clean.has("c"):
+		set_class(Profiles.CLASSES[clean["c"]])
 	# The driver keeps the wheel when the server repeats a state that still seats them.
 	following = not (local_seat() == DRIVER and int(clean["o"][0]) == sync.my_id())
 	_rest = 0.0
@@ -591,7 +653,9 @@ func take_over() -> void:
 	if following:
 		following = false
 		boosting = false
-		_gear = clampi(int(gear), 1, 4) if gear.is_valid_int() else 1
+		body.gear = clampi(int(gear), 1, 4) if gear.is_valid_int() else 1
+		body.rpm = rpm
+		body.spin = Vector3.ZERO
 		_wake()
 
 
@@ -607,11 +671,11 @@ func _match_seats(ids: Array) -> void:
 			var who := occupant(i)
 			_release(i, _way_out(who, i) if who else Vector3.INF)
 		if ids[i] != 0 and ids[i] != sync.my_id():
-			var body := sync.body(ids[i])
-			if body:
-				if seat_of(body) >= 0:
-					_release(seat_of(body))
-				_take(body, i, ids[i])
+			var who := sync.body(ids[i])
+			if who:
+				if seat_of(who) >= 0:
+					_release(seat_of(who))
+				_take(who, i, ids[i])
 
 
 # Driving
@@ -621,7 +685,7 @@ func up_way() -> Vector3:
 
 
 func top_speed_share() -> float:
-	return clampf(absf(speed) / GEAR_TOP[3], 0.0, 1.0)
+	return clampf(absf(speed) / float(profile["top_speed"]), 0.0, 1.0)
 
 
 func _wake() -> void:
@@ -631,6 +695,7 @@ func _wake() -> void:
 func _physics_process(delta: float) -> void:
 	_clock += delta
 	_horn_left = maxf(0.0, _horn_left - delta)
+	_crash_left = maxf(0.0, _crash_left - delta)
 	for i in 2:
 		var who: Variant = _seats[i].get("player")
 		if _seats[i].is_empty():
@@ -662,8 +727,8 @@ func _physics_process(delta: float) -> void:
 	_drive(delta)
 	_strike_prey()
 	_now = global_transform.orthonormalized()
-	_tick_lean(delta)
-	var still := velocity.length() < 0.05 and throttle < 0.01 and occupant(DRIVER) == null
+	_tick_bob()
+	var still := velocity.length() < 0.05 and body.spin.length() < 0.05 and throttle < 0.01 and occupant(DRIVER) == null
 	_rest = _rest + delta if still else 0.0
 
 
@@ -692,10 +757,10 @@ func _tick_boost(wanted: bool, delta: float) -> void:
 		_boost_ready = true
 	if boosting:
 		boosting = wanted and able and boost > 0.0
-	elif wanted and able and _boost_ready and boost >= BOOST_LEAST and wheels_down >= 2:
+	elif wanted and able and _boost_ready and boost >= BOOST_LEAST and grounded():
 		boosting = true
 		_boost_ready = false
-		_lean_speed.x += 0.5  # The nose lifts.
+		body.spin += global_basis.x * 0.22  # The nose lifts.
 		if view:
 			view.kick()
 	_spend_boost(delta)
@@ -707,174 +772,138 @@ func _spend_boost(delta: float) -> void:
 
 func _drive(delta: float) -> void:
 	var up := up_way()
-	var ground := _feel_ground(up, delta)
-	var body_up := global_basis.y.normalized()
-	var on_ground := wheels_down >= 2
-	# Not slerp: it loses its axis when the two are almost the same, as they are on a planet.
-	body_up = body_up.lerp(ground["normal"] if on_ground else up, 1.0 - exp(-delta * (13.0 if on_ground else 0.8))).normalized()
-	var nose := (-global_basis.z).slide(body_up).normalized()
-	nose = nose.rotated(body_up, -yaw_rate * delta)
-	var right := nose.cross(body_up)
-	global_basis = Basis(right, body_up, -nose)
-
-	var along := velocity.dot(nose)
-	var across := velocity.dot(right)
-	_fall = velocity.dot(body_up)
-	var hold := DIRT if not paved else 1.0
-	if on_ground:
-		along += -up.dot(nose) * SLOPE_PULL * delta
-		across += -up.dot(right) * SLOPE_PULL * delta
-		along = _push(along, hold, delta)
-		# The handbrake breaks the back loose. Grip comes back over a second or so.
-		var loose := handbrake and absf(along) > 4.0
-		_drift = move_toward(_drift, 1.0 if loose else 0.0, delta * (6.0 if loose else (0.8 if absf(across) > 2.5 else 2.2)))
-		var bite := lerpf(GRIP, DRIFT_GRIP, _drift) * hold * delta
-		var fix := clampf(-across, -bite, bite)
-		across += fix
-		along += signf(along) * absf(fix) * 0.35 * float(absf(across) > 0.5)
-		var reversing := brake > 0.05 and engine == Engine_.ON and not handbrake and (occupant(DRIVER) != null or not autopilot.is_empty())
-		if absf(along) < 0.35 and throttle < 0.05 and not reversing:
-			along = 0.0
-			across = move_toward(across, 0.0, delta * 8.0)
-		_turn(along, across, hold, delta)
-	else:
-		yaw_rate = move_toward(yaw_rate, 0.0, delta * 0.5)
-	velocity = nose * along + right * across + body_up * _fall
-	# On its wheels the pull down a slope is already in there, so a parked buggy stays put.
-	velocity -= (body_up * up.dot(body_up) if on_ground else up) * GRAVITY * delta
-	velocity += body_up * float(ground["push"]) * delta
-	speed = along
-	slip = across if on_ground else 0.0
-	_shift(along, delta)
-	_move(up)
-	for i in 4:
-		var turning := 0.0 if handbrake and i >= 2 else speed / model.tyre_radius
-		_spins[i] = wrapf(_spins[i] + turning * delta, 0.0, TAU * 20.0)
+	var crewed := occupant(DRIVER) != null or not autopilot.is_empty()
+	_feel_ground(up, delta)
+	_lift_off_stops()
+	var along := velocity.dot(-global_basis.z)
+	body.running = engine == Engine_.ON
+	body.throttle = throttle
+	body.steer = steer
+	body.handbrake = handbrake
+	body.boosting = boosting
+	body.ridden = crewed
+	body.reversing = brake > 0.05 and along <= 0.6 and body.running and crewed and not handbrake
+	body.brake = brake
+	body.held = absf(along) < 0.35 and throttle < 0.05 and not body.reversing
+	var out := body.step(delta, global_basis.orthonormalized(), velocity, up)
+	velocity = out[2]
+	global_basis = out[1]
+	wheels_down = body.down
+	_drift = body.drift
+	_move(up, out[0], delta)
+	_read_motion(up)
+	rpm = body.rpm
+	_name_gear()
+	_ease_wheels(delta)
+	for i in body.count:
+		_spins[i] = wrapf(_spins[i] + body.wheel_spin[i] * delta, 0.0, TAU * 20.0)
 
 
-## Four rays find the ground under the wheels. Returns its slope and how hard the springs push.
-func _feel_ground(up: Vector3, delta: float) -> Dictionary:
+func _read_motion(up: Vector3) -> void:
+	var ground := body.ground_normal(up)
+	var nose := (-global_basis.z).slide(ground).normalized()
+	speed = velocity.dot(nose)
+	yaw_rate = -body.spin.dot(global_basis.y)
+	_read_slip(nose.cross(ground))
+	lean = body.lean(global_basis, up)
+
+
+## Sideways speed at the back axle, where a car that only turns has none.
+func _read_slip(right: Vector3) -> void:
+	var back: float = profile["wheels"][-1].z - (profile["com"] as Vector3).z
+	slip = velocity.dot(right) - yaw_rate * back if grounded() else 0.0
+
+
+## One ray down through each wheel finds the ground, its slope and what it is made of.
+func _feel_ground(up: Vector3, delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var here := global_transform
-	var spots: Array[Vector3] = []
-	var push := 0.0
-	var deepest := 0.0
-	wheels_down = 0
-	var grounds: Array[Dictionary] = []
-	for i in 4:
-		var foot := Vector3(Model.WHEELS[i].x, 0, Model.WHEELS[i].z)
-		_ray.from = here * (foot + Vector3(0, RAY_TOP, 0))
-		_ray.to = here * (foot - Vector3(0, DROOP, 0))
+	var top := here.basis.y.normalized()
+	# A falling body looks further down, so its tyres meet the ground part way through a step.
+	var further := maxf(0.0, -velocity.dot(top)) * delta + 0.03
+	var shake := smoothstep(2.0, 9.0, absf(speed))
+	var on_road := 0
+	var touching := 0
+	for i in body.count:
+		var wheel: Vector3 = profile["wheels"][i]
+		var contact := body.contacts[i]
+		var foot := Vector3(wheel.x, 0, wheel.z)
+		_ray.from = here * (foot + Vector3(0, Physics.RAY_TOP, 0))
+		_ray.to = here * (foot - Vector3(0, body.droop[i] + further, 0))
 		var hit := space.intersect_ray(_ray)
-		var height := -DROOP
-		if not hit.is_empty() and (hit["normal"] as Vector3).dot(up) > 0.55:
-			height = (here.affine_inverse() * (hit["position"] as Vector3)).y
-			wheels_down += 1
-			grounds.append(hit)
-		var squash := height + DROOP
-		if squash > 0.0:
-			# A kerb arrives in one step. Limit how hard it kicks.
-			var closing := clampf((squash - _squash[i]) / delta, -2.5, 2.5)
-			push += maxf(0.0, SPRING * minf(squash, TRAVEL * 1.5) + DAMPING * closing) * 0.25
-		_squash[i] = squash
-		deepest = maxf(deepest, squash)
-		wheel_heights[i] = lerpf(wheel_heights[i], clampf(height, -DROOP, TRAVEL - DROOP), 1.0 - exp(-delta * 30.0))
-		spots.append(here * (foot + Vector3(0, height, 0)))
-	if deepest > TRAVEL + 0.06:
-		# The springs are fully squashed: lift the body instead.
-		global_position += global_basis.y * (deepest - TRAVEL - 0.06)
-		var sink := velocity.dot(global_basis.y)
-		if sink < 0.0:
-			velocity -= global_basis.y * sink
-	var ahead := (spots[0] + spots[1] - spots[2] - spots[3])
-	var beside := (spots[1] + spots[3] - spots[0] - spots[2])
-	var normal := beside.cross(ahead).normalized()
-	if normal.dot(up) < 0.6:
-		normal = up
-	if not grounds.is_empty():
-		paved = _on_road(grounds)
-	return {"normal": normal, "push": push}
+		contact.hit = not hit.is_empty() and (hit["normal"] as Vector3).dot(up) > 0.55
+		if not contact.hit:
+			contact.height = -body.droop[i]
+			continue
+		contact.normal = hit["normal"]
+		contact.surface = _surface_at(hit, up)
+		contact.at = (hit["position"] as Vector3) - here.origin - _lost
+		if shake > 0.0:
+			contact.at += contact.normal * Physics.bump_at(contact.surface, hit["position"].x, hit["position"].z) * shake
+		contact.height = (contact.at - here.basis * foot).dot(contact.normal) / maxf(top.dot(contact.normal), 0.3)
+		touching += 1
+		on_road += int(contact.surface == "asphalt")
+	if touching > 0:
+		paved = on_road * 2 >= touching
 
 
-func _on_road(grounds: Array[Dictionary]) -> bool:
+## The springs are fully squashed and more: lift the body instead.
+func _lift_off_stops() -> void:
+	var deepest := 0.0
+	for i in body.count:
+		if body.contacts[i].hit:
+			deepest = maxf(deepest, body.contacts[i].height + body.droop[i] - body.travel[i] - 0.10)
+	if deepest <= 0.0:
+		return
+	var rise := global_basis.y.normalized() * deepest
+	global_position += rise
+	for contact in body.contacts:
+		contact.at -= rise
+		contact.height -= deepest
+	var sink := velocity.dot(global_basis.y)
+	if sink < 0.0:
+		velocity -= global_basis.y * sink
+
+
+## What a tyre is standing on: one of Profiles.SURFACES.
+func _surface_at(hit: Dictionary, up: Vector3) -> String:
+	var soft := ""
 	if is_paved.is_valid():
-		return bool(is_paved.call(global_position))
-	var soft := 0
-	for hit in grounds:
+		if bool(is_paved.call(hit["position"])):
+			return "asphalt"
+	else:
 		var node := hit["collider"] as Node
-		while node:
-			if node.is_in_group("offroad") or node.is_in_group("step_grass") or node.is_in_group("step_dirt"):
-				soft += 1
-				break
+		while node and soft == "":
+			if node.is_in_group("step_grass"):
+				soft = "grass"
+			elif node.is_in_group("step_dirt") or node.is_in_group("offroad"):
+				soft = "dirt"
 			node = node.get_parent()
-	return soft * 2 < grounds.size()
+		if soft == "":
+			return "asphalt"
+		return soft
+	var region := ground_kind()
+	if region in ["mountain_trail", "desert_baja"] and (hit["normal"] as Vector3).dot(up) < 0.93:
+		return "rock"
+	return {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": "sand", "harbor_utility": "sand"}.get(region, "dirt")
 
 
-## Engine, brakes and drag along the nose.
-func _push(along: float, hold: float, delta: float) -> float:
-	var running := engine == Engine_.ON
-	var pull := 0.0
-	var braking := 0.0
-	if running and throttle > 0.0 and along > -0.5:
-		pull = minf(PULL * hold, POWER / maxf(absf(along), 1.0)) * throttle * (0.25 if _shift_left > 0.0 else 1.0)
-	elif throttle > 0.0 and along < 0.0:
-		braking = BRAKES * throttle
-	if boosting and along > -0.5:
-		pull += BOOST_PULL * hold * clampf((BOOST_TOP - along) / 8.0, 0.0, 1.0)
-	if brake > 0.0:
-		if along > 0.6 or not running or occupant(DRIVER) == null and autopilot.is_empty():
-			braking = BRAKES * brake
-		elif along > -REVERSE_SPEED:
-			pull = -4.5 * brake
-	if handbrake:
-		# On the throttle a slide keeps most of its speed; off it, the locked wheels drag.
-		braking = maxf(braking, lerpf(4.2, 2.4, throttle * absf(steer)))
-	var drag := ROLLING + DRAG * along * along + (0.0 if paved else DIRT_DRAG * absf(along))
-	if throttle < 0.05:
-		drag += 0.7 + 0.03 * absf(along)
-	along += pull * delta
-	return move_toward(along, 0.0, (drag + braking * hold) * delta)
-
-
-func _turn(along: float, across: float, hold: float, delta: float) -> void:
-	# Slow, the wheels set the turn. Fast, grip does, so full lock is always just about usable.
-	var by_wheels := absf(along) / Model.WHEELBASE * tan(LOCK_ANGLE)
-	var by_grip := TURN_GRIP * hold / maxf(absf(along), 1.0)
-	var want := steer * minf(by_wheels, by_grip) * signf(along)
-	if _drift > 0.0 and along > 3.0:
-		want *= 1.0 + 1.1 * _drift
-		# The body slides at an angle to its nose. The front wheels pull the nose back towards the
-		# way it is really going, more so when steered into the slide, so it can be held and caught.
-		var angle := atan2(across, along)
-		if want * angle < 0.0:
-			want *= 1.0 - smoothstep(DRIFT_ANGLE * 0.55, DRIFT_ANGLE, absf(angle))
-		want += angle * _drift * (CATCH + (COUNTER * absf(steer) if steer * angle > 0.0 else 0.0))
-	yaw_rate = lerpf(yaw_rate, want, 1.0 - exp(-delta * lerpf(9.0, 5.0, _drift)))
-
-
-func _shift(along: float, delta: float) -> void:
-	_shift_left = maxf(0.0, _shift_left - delta)
-	var pace := absf(along)
-	if along > 0.0 and _shift_left <= 0.0:
-		if _gear < 4 and pace > UPSHIFT[_gear - 1]:
-			_gear += 1
-			_shift_left = SHIFT_TIME
-		elif _gear > 1 and pace < DOWNSHIFT[_gear - 2]:
-			_gear -= 1
-	if pace < 0.6:
-		_gear = 1
-	var running := engine == Engine_.ON
-	if along < -0.3:
+func _name_gear() -> void:
+	var pace := absf(speed)
+	if speed < -0.3:
 		gear = "R"
 	elif pace < 0.6:
-		gear = "D" if running and not handbrake and occupant(DRIVER) else "P"
+		gear = "D" if engine == Engine_.ON and not handbrake and occupant(DRIVER) else "P"
 	else:
-		gear = str(_gear)
-	var want := 0.0
-	if running:
-		var share := pace / (REVERSE_SPEED * 1.2 if along < 0.0 else GEAR_TOP[_gear - 1])
-		want = clampf(lerpf(900.0, 6400.0, share), 900.0 + 900.0 * throttle, 6600.0)
-	rpm = lerpf(rpm, want, 1.0 - exp(-delta * 9.0))
+		gear = str(body.gear)
+
+
+func _ease_wheels(delta: float) -> void:
+	for i in body.count:
+		var droop := body.droop[i]
+		var stop := body.travel[i] - droop
+		var want := clampf(body.height(i), -droop, stop)
+		wheel_heights[i] = lerpf(wheel_heights[i], want, 1.0 - exp(-delta * 34.0))
 
 
 ## World zombies sit on another layer, so the slide never sees them. Strike anyone the hunt lists.
@@ -888,37 +917,43 @@ func _strike_prey() -> void:
 	if typeof(found) != TYPE_ARRAY:
 		return
 	for item: Variant in found:
-		var body := item as Node3D
-		if body == null or not is_instance_valid(body) or _spared.has(body) or body.get("dead") == true:
+		var prey := item as Node3D
+		if prey == null or not is_instance_valid(prey) or _spared.has(prey) or prey.get("dead") == true:
 			continue
-		var local: Vector3 = global_transform.affine_inverse() * body.global_position
-		if absf(local.x) > 1.2 or local.y < -0.5 or local.y > 2.3 or local.z > 1.35 or local.z < -2.15:
+		var local: Vector3 = global_transform.affine_inverse() * prey.global_position
+		if absf(local.x) > float(profile["half_width"]) + 0.44 or local.y < -0.5 or local.y > 2.3 or local.z > float(profile["tail"]) - 0.17 or local.z < -float(profile["nose"]) - 0.51:
 			continue
-		bumped.emit(body, pace)
-		velocity *= 0.88
-		_spare(body)
+		bumped.emit(prey, pace)
+		velocity *= float(profile["plough"])
+		_spare(prey)
 
 
 ## Passes through someone for a moment, so they are neither hit again nor pushed along.
-func _spare(body: Node3D) -> void:
-	add_collision_exception_with(body)
-	_spared[body] = 1.0
+func _spare(other: Node3D) -> void:
+	add_collision_exception_with(other)
+	_spared[other] = 1.0
 
 
 func _tick_spared(delta: float) -> void:
-	for body: Variant in _spared.keys():
-		_spared[body] -= delta
-		if not is_instance_valid(body):
-			_spared.erase(body)
-		elif _spared[body] <= 0.0:
-			remove_collision_exception_with(body)
-			_spared.erase(body)
+	for other: Variant in _spared.keys():
+		_spared[other] -= delta
+		if not is_instance_valid(other):
+			_spared.erase(other)
+		elif _spared[other] <= 0.0:
+			remove_collision_exception_with(other)
+			_spared.erase(other)
 
 
-func _move(up: Vector3) -> void:
+## Goes as far as the springs and tyres said, unless something solid is in the way.
+func _move(up: Vector3, way: Vector3, delta: float) -> void:
 	var intent := velocity
+	var goal := way + _lost
+	var from := global_position
+	velocity = goal / delta
 	move_and_slide()
 	velocity = intent
+	# At this distance from the origin a position is only kept to a couple of millimetres.
+	_lost = (goal - (global_position - from)).limit_length(0.004) if get_slide_collision_count() == 0 else Vector3.ZERO
 	var worst := 0.0
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)
@@ -926,10 +961,12 @@ func _move(up: Vector3) -> void:
 		var closing := -intent.dot(normal)
 		var other := hit.get_collider() as Node3D
 		if other is CharacterBody3D and not other.is_in_group("vehicles"):
+			if _spared.has(other):
+				continue
 			# People and zombies slow it down a little. They do not stop it like a wall.
 			if closing > 1.0:
 				bumped.emit(other, closing)
-				velocity *= 0.88
+				velocity *= float(profile["plough"])
 			_spare(other)
 			continue
 		if velocity.dot(normal) < 0.0:
@@ -940,8 +977,18 @@ func _move(up: Vector3) -> void:
 		# Scrub along the wall, spring back a touch, and let the nose swing away from it.
 		velocity = velocity * (1.0 - clampf(closing / 40.0, 0.0, 0.5)) + normal.slide(up) * minf(closing * 0.16, 3.0)
 		var arm := hit.get_position() - global_position
-		yaw_rate += clampf(-arm.cross(normal).dot(up) * closing * 0.05, -1.6, 1.6)
-	if worst > 2.5:
+		body.spin -= up * clampf(-arm.cross(normal).dot(up) * closing * 0.05, -1.6, 1.6)
+	# Wedged between things it cannot push: it has stopped, whatever the engine wanted.
+	var made := (global_position - from) / delta
+	if get_slide_collision_count() > 0 and intent.length() > 2.0 and made.length() < intent.length() * 0.2:
+		_blocked += 1
+		if _blocked > 6:
+			velocity = velocity.limit_length(made.length() + 0.5)
+	else:
+		_blocked = 0
+	# The bounce off a wall is not another crash.
+	if worst > 3.0 and (_crash_left <= 0.0 or worst > 8.0):
+		_crash_left = 0.5
 		_sound.crash(worst)
 		if view:
 			view.jolt(worst)
@@ -952,33 +999,28 @@ func _move(up: Vector3) -> void:
 func _follow(delta: float) -> void:
 	sync.carry(delta)
 	_now = global_transform.orthonormalized()
-	var nose := -global_basis.z
-	speed = velocity.dot(nose)
-	slip = velocity.dot(global_basis.x)
+	var turning := yaw_rate
 	_feel_ground(up_way(), delta)
+	wheels_down = 0
+	for i in body.count:
+		var squeeze := body.contacts[i].height + body.droop[i]
+		body.squash[i] = maxf(0.0, squeeze)
+		wheels_down += int(body.contacts[i].hit and squeeze > 0.01)
+	_read_motion(up_way())
+	yaw_rate = turning
+	_read_slip(global_basis.x)
 	_drift = move_toward(_drift, 1.0 if handbrake and absf(speed) > 4.0 else 0.0, delta * (6.0 if handbrake else 1.5))
 	_spend_boost(delta)
-	for i in 4:
-		_spins[i] = wrapf(_spins[i] + (0.0 if handbrake and i >= 2 else speed / model.tyre_radius) * delta, 0.0, TAU * 20.0)
-	_tick_lean(delta)
+	_ease_wheels(delta)
+	for i in body.count:
+		var turned := 0.0 if handbrake and i * 2 >= body.count else speed / float(profile["wheels"][i].y)
+		_spins[i] = wrapf(_spins[i] + turned * delta, 0.0, TAU * 20.0)
+	_tick_bob()
 
 
-## The body leans into its springs: back under power, down when braking, out in turns.
-func _tick_lean(delta: float) -> void:
-	var change := (velocity - _last_velocity) / delta
-	_last_velocity = velocity
-	var local := global_basis.inverse() * change
-	var goal := Vector2(clampf(-local.z * 0.0062, -0.085, 0.065), clampf(local.x * 0.0062, -0.085, 0.085))
-	if wheels_down < 2:
-		goal = Vector2.ZERO
-	_lean_speed += ((goal - _lean) * 210.0 - _lean_speed * 18.0) * delta
-	_lean += _lean_speed * delta
-	# A gentle, uneven bob from the road, rougher on dirt.
-	var pace := top_speed_share()
-	var rough := (0.0035 if paved else 0.011) * smoothstep(0.02, 0.5, pace)
-	_bob = (sin(_clock * 9.1) + 0.6 * sin(_clock * 14.7 + 1.3) + 0.35 * sin(_clock * 23.3)) * rough
-	if engine == Engine_.ON:
-		_bob += sin(_clock * 71.0) * 0.0006
+## The idle of the engine through the frame.
+func _tick_bob() -> void:
+	_bob = sin(_clock * 71.0) * 0.0006 if engine == Engine_.ON else 0.0
 
 
 # Looks
@@ -1002,10 +1044,9 @@ func _process(_delta: float) -> void:
 	# Between two physics steps, show the place in between.
 	var shown := _before.interpolate_with(_now, Engine.get_physics_interpolation_fraction())
 	model.global_transform = shown
-	model.hub.transform = Transform3D(Basis.from_euler(Vector3(_lean.x, 0, _lean.y)), Vector3(0, _bob + (_lean.x * 0.25), 0))
-	var angle := atan(yaw_rate * Model.WHEELBASE / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * LOCK_ANGLE
-	model.pose_wheels(wheel_heights, lerpf(angle, steer * 0.3, _drift), _spins)
-	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / 100.0, fuel / 100.0)
+	model.hub.transform = Transform3D(Basis.IDENTITY, Vector3(0, _bob, 0))
+	model.pose_wheels(wheel_heights, _front_angle(), _spins)
+	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / 100.0)
 	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
 	var braking := (brake > 0.05 or handbrake or gear == "R") and (occupant(DRIVER) != null or not autopilot.is_empty())
 	var tail := int(lights_on) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
@@ -1014,25 +1055,39 @@ func _process(_delta: float) -> void:
 		model.show_lights(lights_on, braking, high_beam)
 		model.show_radio(radio_on)
 		model.show_ignition(has_key, hotwired)
+	model.show_parked(occupant(DRIVER) == null and absf(speed) < 1.0)
 	_sound.follow(self)
 	_dust.follow(self)
 	for i in 2:
 		var who := occupant(i)
 		if who:
 			who.global_transform = _seat_place(i)
-			var body: Variant = who.get("humanoid")
-			if is_instance_valid(body):
-				body.transform = Transform3D.IDENTITY  # A hit tips a standing body back.
+			var human: Variant = who.get("humanoid")
+			if is_instance_valid(human):
+				human.transform = Transform3D.IDENTITY  # A hit tips a standing body back.
 	if hud == null and local_player != null and is_instance_valid(local_player) and _near(local_player):
 		_make_hud()
 
 
+## Where the front wheels point. A follower works it out from how the vehicle turns.
+func _front_angle() -> float:
+	if not following:
+		return body.steer_angle
+	var lock: float = profile["lock"]
+	var angle := atan(yaw_rate * float(profile["wheelbase"]) / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * lock
+	return clampf(lerpf(angle, steer * 0.3, _drift), -lock, lock)
+
+
 func _seat_place(seat: int) -> Transform3D:
-	return model.global_transform * model.hub.transform * Transform3D(Basis.IDENTITY, Model.SEATS[seat])
+	return model.global_transform * model.hub.transform * model.seat_place(seat)
 
 
 func _near(player: Node3D) -> bool:
-	return player.global_position.distance_to(global_position) < REACH * 1.6
+	return player.global_position.distance_to(global_position) < _reach() * 1.6
+
+
+func _reach() -> float:
+	return REACH + maxf(0.0, float(profile["half_width"]) - 0.76)
 
 
 ## The seat a player standing here would get into, or -1.
@@ -1040,33 +1095,29 @@ func seat_in_reach(player: Node3D) -> int:
 	if player == null or not is_instance_valid(player) or not _near(player) or seat_of(player) >= 0:
 		return -1
 	var spot := global_transform.affine_inverse() * player.global_position
-	var first := DRIVER if spot.x < 0.0 else PASSENGER
-	if Vector2(spot.x, spot.z - 0.2).length() > REACH:
+	var first := DRIVER if spot.x < 0.0 or seat_count() < 2 else PASSENGER
+	if Vector2(spot.x, spot.z - 0.2).length() > _reach():
 		return -1
 	return first if seat_free(first) else (1 - first if seat_free(1 - first) else -1)
 
 
 func _pose_player(player: Node3D, seat: int) -> void:
 	player.global_transform = _seat_place(seat)
-	var body: Variant = player.get("humanoid")
-	if is_instance_valid(body):
-		body.transform = Transform3D.IDENTITY
-		body.force_clip("Driving_Loop" if seat == DRIVER else "Sitting_Idle_Loop", 0.0)
+	var human: Variant = player.get("humanoid")
+	if is_instance_valid(human):
+		human.transform = Transform3D.IDENTITY
+		human.force_clip("Driving_Loop" if seat == DRIVER else "Sitting_Idle_Loop", 0.0)
 
 
 ## After the bodies have been animated: hands on the wheel, then the exact close-up view.
 func _finish_frame() -> void:
 	var driver := occupant(DRIVER)
 	if driver:
-		var body: Variant = driver.get("humanoid")
-		if is_instance_valid(body) and body.visible and body.has_method("_reach_arm"):
+		var human: Variant = driver.get("humanoid")
+		if is_instance_valid(human) and human.visible and human.has_method("_reach_arm"):
 			var hub := model.global_transform * model.hub.transform
-			for hand: Array in [["r", 0.12], ["l", PI - 0.12]]:
-				var grip := hub * model.rim_point(hand[1])
-				var side := 1.0 if hand[0] == "r" else -1.0
-				var wrist := grip.origin + hub.basis * Vector3(side * 0.03, -0.015, 0.06)
-				var elbow := hub * (Model.SEATS[DRIVER] + Vector3(side * 0.42, 0.55, 0.30))
-				body._reach_arm("upperarm_" + hand[0], "lowerarm_" + hand[0], "hand_" + hand[0], wrist, elbow)
+			for limb: Array in model.driver_limbs():
+				human._reach_arm(limb[0], limb[1], limb[2], hub * (limb[3] as Vector3), hub * (limb[4] as Vector3))
 	if view and local_seat() >= 0:
 		view.finish_frame()
 

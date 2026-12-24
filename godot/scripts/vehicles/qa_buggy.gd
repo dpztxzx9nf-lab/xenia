@@ -5,6 +5,8 @@ extends Node3D
 
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const Remote := preload("res://scripts/remote_player.gd")
 const GROUND := Boot.PLANET_RADIUS
 
@@ -37,6 +39,7 @@ func _ready() -> void:
 	await _check_getting_out()
 	await _check_messages()
 	await _check_endings()
+	await _check_classes()
 	print("%d passed, %d failed" % [_passed, _failed])
 	# The sound thread lets go of stopped sounds in real time, not in game time.
 	for child in get_children():
@@ -365,7 +368,7 @@ func _check_variants() -> void:
 		model.pose_wheels([0.0, 0.0, 0.0, 0.0] as Array[float], 0.0, [0.0, 0.0, 0.0, 0.0] as Array[float])
 		var foot: float = model._wheels[0].position.y + tyre.position.y
 		_check("%s stands on the ground" % look, model.variant == look and absf(foot) < 0.012, "%.3f m" % foot)
-	_check("every look has a place in the messages", Buggy.Model.LOOKS.keys() == Sync.VARIANTS)
+	_check("every look has a place in the messages", Buggy.MODELS.values().all(func(shape: GDScript) -> bool: return shape.LOOKS.keys() == Sync.VARIANTS))
 	var told: Dictionary = JSON.parse_string(JSON.stringify(_buggy.get_network_state()))
 	told["w"] = 1
 	_check("a state names its look", Sync.checked(told)["w"] == 1)
@@ -418,7 +421,7 @@ func _check_obstacles() -> void:
 	_key(KEY_W, true)
 	await _seconds(4.0)
 	_key(KEY_W, false)
-	_check("a person is bumped, not a wall", _bumps == [walker] and _buggy.global_position.z < -45.0, "%.0f mph after" % _mph())
+	_check("a person is bumped, not a wall", _bumps == [walker] and _buggy.global_position.z < -45.0, "%.0f mph after, %d hits, at %.0f m" % [_mph(), _bumps.size(), _buggy.global_position.z])
 	walker.queue_free()
 
 
@@ -692,7 +695,7 @@ func _check_bad_messages(a: Buggy, b: Buggy) -> void:
 			bad[key] = junk
 			tried += 1
 			refused += int(not b.apply_network_state(bad))
-		if key in ["x", "w"]:
+		if key in ["x", "w", "c"]:
 			continue  # Optional: older games do not send them.
 		var short := good.duplicate(true)
 		short.erase(key)
@@ -726,3 +729,137 @@ func _check_endings() -> void:
 	_check("a player who disappears frees the seat", _buggy.seat_free(0))
 	_buggy.queue_free()
 	await _steps(2)
+
+
+# The vehicle classes, driven through the autopilot so that every class gets the same input.
+
+func _check_classes() -> void:
+	var sprint := {}
+	var top := {}
+	var drop := {}
+	var bend := {}
+	var shapes := {}
+	for kind: String in Profiles.CLASSES:
+		_buggy = Buggy.new()
+		_buggy.flat_ground = true
+		_buggy.set_class(kind)
+		add_child(_buggy)
+		_buggy.engine = Buggy.Engine_.ON
+		var body: RefCounted = _buggy.body
+		var profile: Dictionary = _buggy.profile
+		shapes[_buggy.model.get_script().resource_path] = true
+		_check("%s has its own name and seats" % kind, _buggy.class_title() == profile["title"] and _buggy.seat_count() == int(profile["seats"]), _buggy.class_title())
+		await _put(Vector3(0, 0, 2800))
+		await _hold([0.0, 0.0, 0.0, false], 1.0)
+		var rest: Array = body.squash.duplicate()
+		_check("%s rests on its springs" % kind, _buggy.grounded() and range(rest.size()).all(func(i: int) -> bool: return rest[i] > 0.01 and rest[i] < body.travel[i]), rest)
+
+		_buggy.autopilot = [1.0, 0.0, 0.0, false]
+		for tick in 1500:
+			await get_tree().physics_frame
+			if not sprint.has(kind) and _mph() >= 50.0:
+				sprint[kind] = tick / 60.0
+		top[kind] = _mph()
+
+		await _put(Vector3(0, 0, 0))
+		for tick in 600:
+			_buggy.autopilot = [1.0, 0.0, 0.0, false]
+			await get_tree().physics_frame
+			if _buggy.speed >= 12.0:
+				break
+		var first_bars := 0.0
+		for tick in 90:
+			_buggy.autopilot = [1.0 if _buggy.speed < 12.0 else 0.2, 0.0, 1.0, false]
+			await get_tree().physics_frame
+			if tick < 12:
+				first_bars = minf(first_bars, body.steer_angle)
+		bend[kind] = [_buggy.lean.y, first_bars, _buggy.yaw_rate]
+
+		await _put(Vector3(0, 1.6, 0))
+		var squash := 0.0
+		var flew := false
+		for tick in 120:
+			_buggy.autopilot = [0.0, 0.0, 0.0, false]
+			await get_tree().physics_frame
+			flew = flew or _buggy.wheels_down == 0
+			for at: float in body.squash:
+				squash = maxf(squash, at)
+		drop[kind] = [flew, squash, rest.max(), _buggy.global_basis.y.y, _buggy.grounded()]
+		_check("%s squats when it lands, then settles" % kind, flew and squash > rest.max() * 1.3 and _buggy.grounded() and _buggy.global_basis.y.y > 0.97, drop[kind])
+		_buggy.queue_free()
+		await _steps(2)
+
+	_check("no two classes share a model", shapes.size() == Profiles.CLASSES.size())
+	_check("the muscle car is the fastest and quickest", top["muscle_car"] == top.values().max() and sprint["muscle_car"] == sprint.values().min(), [top, sprint])
+	_check("the pickup is the slowest", top["pickup_truck"] == top.values().min() and sprint["pickup_truck"] == sprint.values().max())
+	_check("all of them turn the way they are steered", bend.values().all(func(row: Array) -> bool: return signf(row[2]) == signf(bend["dune_buggy"][2]) and absf(row[2]) > 0.3), bend)
+	_check("the bike leans into a bend and cars roll out of it", signf(bend["dirt_bike"][0]) == -signf(bend["pickup_truck"][0]) and absf(bend["dirt_bike"][0]) > 0.3, bend)
+	_check("the bike turns its bars the other way first", bend["dirt_bike"][1] < -0.005 and bend["muscle_car"][1] >= 0.0, [bend["dirt_bike"][1], bend["muscle_car"][1]])
+	await _check_wedged()
+	await _check_one_seat()
+	_check_class_messages()
+	var truck: Dictionary = Highway.roadkill(13.0, 0, "pickup_truck")
+	var bike: Dictionary = Highway.roadkill(13.0, 0, "dirt_bike")
+	_check("the pickup throws harder than the bike", truck["knock"] > bike["knock"], [truck, bike])
+	_check("every spot has a class", Highway.IDS.all(func(id: String) -> bool: return Profiles.known(Highway.class_of(id))))
+
+
+func _hold(input: Array, time: float) -> void:
+	for tick in roundi(time * 60.0):
+		_buggy.autopilot = input
+		await get_tree().physics_frame
+
+
+## Caught on top of a post with its wheels off the ground, it must not claim to be moving.
+func _check_wedged() -> void:
+	var things: Array[Node] = [_block(Vector3(0, GROUND + 1.0, 100), Vector3(0.5, 2.0, 0.5)), _block(Vector3(0, GROUND + 2.6, 98.4), Vector3(3, 2.4, 0.4)), _block(Vector3(0, GROUND + 2.6, 101.6), Vector3(3, 2.4, 0.4))]
+	_buggy = Buggy.new()
+	_buggy.flat_ground = true
+	_buggy.set_class("dirt_bike")
+	add_child(_buggy)
+	_buggy.engine = Buggy.Engine_.ON
+	await _put(Vector3(0, 2.05, 100))
+	_buggy.velocity = Vector3(0, 0, -16)
+	await _hold([1.0, 0.0, 0.0, false], 1.0)
+	var before := _buggy.global_position
+	await _hold([1.0, 0.0, 0.0, false], 0.5)
+	var moved := _buggy.global_position.distance_to(before) * 2.0
+	_check("a wedged bike does not show a speed it has not got", absf(_buggy.velocity.length() - moved) < 1.5, [_buggy.velocity.length(), moved])
+	_buggy.queue_free()
+	for thing in things:
+		thing.queue_free()
+	await _steps(2)
+
+
+func _check_one_seat() -> void:
+	await _add_player()
+	_buggy = Buggy.new()
+	_buggy.flat_ground = true
+	_buggy.set_class("dirt_bike")
+	_buggy.local_player = _player
+	add_child(_buggy)
+	await _put(Vector3.ZERO)
+	_check("nobody rides on the back of the bike", not _buggy.seat_free(1) and not _buggy.enter_seat(_player, 1) and _buggy.local_seat() == -1)
+	_check("but it can be ridden", _buggy.enter_seat(_player, 0) and _buggy.local_seat() == 0)
+	_check("changing the class lets the rider out first", _buggy.set_class("muscle_car") and _buggy.local_seat() == -1 and _player.is_physics_processing())
+	_player.queue_free()
+	_rig.queue_free()
+	_buggy.queue_free()
+	await _steps(3)
+
+
+func _check_class_messages() -> void:
+	var told := Buggy.new()
+	told.set_class("muscle_car")
+	add_child(told)
+	var state: Dictionary = JSON.parse_string(JSON.stringify(told.get_network_state()))
+	var heard := Buggy.new()
+	add_child(heard)
+	_check("the class travels with the state", heard.apply_network_state(state) and heard.vehicle_class == "muscle_car", heard.vehicle_class)
+	state["c"] = 99
+	_check("a class from the future is ignored", heard.apply_network_state(state) and heard.vehicle_class == "muscle_car")
+	state["c"] = 1
+	heard.class_fixed = true
+	_check("a parked spot keeps its class", heard.apply_network_state(state) and heard.vehicle_class == "muscle_car")
+	told.queue_free()
+	heard.queue_free()

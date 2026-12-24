@@ -1,0 +1,134 @@
+extends RefCounted
+## What each vehicle class weighs, stands on and pulls with. Only numbers live here, so the
+## dedicated server can read them without loading a model or a sound.
+##
+## Units are metres, kilograms, newtons and radians. Forward is -Z and y = 0 is the ground under a
+## vehicle at rest. Pairs are [front, rear]. Cars list their wheels front left, front right, rear
+## left, rear right; the dirt bike lists front, rear. A wheel's y is its radius.
+
+const DEFAULT := "dune_buggy"
+## States carry the place in this list, so only add to the end.
+const CLASSES: Array[String] = ["dune_buggy", "pickup_truck", "muscle_car", "dirt_bike"]
+const SURFACES: Array[String] = ["asphalt", "dirt", "sand", "grass", "rock"]
+## How much each surface holds a vehicle back, and how rough it is in metres.
+const DRAG_OF := {"asphalt": 0.0, "dirt": 0.9, "sand": 1.35, "grass": 1.0, "rock": 0.85}
+const ROUGH_OF := {"asphalt": 0.0, "dirt": 0.014, "sand": 0.011, "grass": 0.012, "rock": 0.024}
+
+const PROFILES := {
+	"dune_buggy": {
+		"title": "DUNE BUGGY", "seats": 2, "two_wheeled": false,
+		"mass": 680.0, "com": Vector3(0, 0.52, 0.04), "bulk": Vector3(1.5, 1.1, 2.9),
+		"wheels": [Vector3(-0.66, 0.34, -1.02), Vector3(0.66, 0.34, -1.02), Vector3(-0.66, 0.34, 0.98), Vector3(0.66, 0.34, 0.98)],
+		"track": 1.32, "wheelbase": 2.0,
+		"spring": [24000.0, 27500.0], "rest_length": 0.40, "travel": [0.29, 0.31],
+		"damper_bump": [1450.0, 1650.0], "damper_rebound": [1800.0, 2000.0], "anti_roll": [2200.0, 1400.0],
+		"roll_centre": 0.14, "anti_pitch": 0.04,
+		"torque": [[800.0, 104.0], [2500.0, 134.0], [4500.0, 146.0], [6000.0, 134.0], [6800.0, 104.0]],
+		"idle": 900.0, "redline": 6600.0, "upshift": 6150.0, "downshift": 3300.0,
+		"gears": [3.0, 1.9, 1.35, 1.0], "final": 5.6, "drive_rear": 0.7,
+		"top_speed": 39.6, "drag": 0.00186, "rolling": 0.25, "soft_drag": 0.115,
+		"brake": 8500.0, "brake_front": 0.58, "reverse_speed": 8.0,
+		"grip": {"asphalt": 0.86, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64},
+		"slip_peak": 0.10, "drift_grip": 0.34, "power_slide": 0.0,
+		"lock": 0.60, "turn": 12.0, "yaw_aid": 5.0, "air_gravity": 1.0, "air_level": 3.0,
+		"boost_pull": 5.5, "boost_top": 43.0,
+		"hull": [[Vector3(1.52, 0.72, 3.16), Vector3(0, 0.80, -0.06)], [Vector3(1.24, 0.82, 1.42), Vector3(0, 1.57, 0.22)]],
+		"half_width": 0.76, "nose": 1.64, "tail": 1.52, "door": 1.25,
+		"plough": 0.88, "knock": 1.0, "brute_kill": 1.0,
+		"dial_top": 100.0, "chase": Vector2(5.0, 1.75), "engine_pitch": 1.0, "engine_db": 0.0,
+	},
+	"pickup_truck": {
+		"title": "4X4 PICKUP TRUCK", "seats": 2, "two_wheeled": false,
+		"mass": 2250.0, "com": Vector3(0, 0.78, -0.12), "bulk": Vector3(1.9, 1.3, 4.5),
+		"wheels": [Vector3(-0.84, 0.45, -1.55), Vector3(0.84, 0.45, -1.55), Vector3(-0.84, 0.45, 1.50), Vector3(0.84, 0.45, 1.50)],
+		"track": 1.68, "wheelbase": 3.05,
+		"spring": [50000.0, 45000.0], "rest_length": 0.62, "travel": [0.46, 0.48],
+		"damper_bump": [3000.0, 2800.0], "damper_rebound": [3800.0, 3500.0], "anti_roll": [5000.0, 2500.0],
+		"roll_centre": 0.20, "anti_pitch": -0.05,
+		"torque": [[700.0, 400.0], [1600.0, 452.0], [2600.0, 446.0], [3800.0, 376.0], [4800.0, 270.0]],
+		"idle": 700.0, "redline": 4700.0, "upshift": 4200.0, "downshift": 2100.0,
+		"gears": [3.6, 2.1, 1.42, 1.0], "final": 5.9, "drive_rear": 0.5,
+		"top_speed": 34.5, "drag": 0.00125, "rolling": 0.28, "soft_drag": 0.030,
+		"brake": 25500.0, "brake_front": 0.60, "reverse_speed": 7.0,
+		"grip": {"asphalt": 0.74, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82},
+		"slip_peak": 0.12, "drift_grip": 0.42, "power_slide": 0.0,
+		"lock": 0.56, "turn": 9.4, "yaw_aid": 3.6, "air_gravity": 1.0, "air_level": 2.4,
+		"boost_pull": 4.2, "boost_top": 38.0,
+		"hull": [[Vector3(1.80, 0.66, 4.62), Vector3(0, 1.02, 0.02)], [Vector3(1.60, 0.74, 1.40), Vector3(0, 1.70, -0.08)]],
+		"half_width": 0.97, "nose": 2.45, "tail": 2.48, "door": 1.48,
+		"plough": 0.97, "knock": 1.9, "brute_kill": 0.70,
+		"dial_top": 100.0, "chase": Vector2(7.0, 2.25), "engine_pitch": 0.68, "engine_db": 2.0,
+	},
+	"muscle_car": {
+		"title": "MUSCLE CAR", "seats": 2, "two_wheeled": false,
+		"mass": 1550.0, "com": Vector3(0, 0.40, 0.03), "bulk": Vector3(1.85, 0.8, 4.2),
+		"wheels": [Vector3(-0.80, 0.36, -1.30), Vector3(0.80, 0.36, -1.30), Vector3(-0.80, 0.36, 1.32), Vector3(0.80, 0.36, 1.32)],
+		"track": 1.60, "wheelbase": 2.62,
+		"spring": [98000.0, 94000.0], "rest_length": 0.24, "travel": [0.14, 0.15],
+		"damper_bump": [6200.0, 6000.0], "damper_rebound": [7400.0, 7200.0], "anti_roll": [16000.0, 10000.0],
+		"roll_centre": 0.02, "anti_pitch": -0.12,
+		"torque": [[800.0, 500.0], [2400.0, 620.0], [4200.0, 655.0], [5800.0, 600.0], [6700.0, 480.0]],
+		"idle": 850.0, "redline": 6500.0, "upshift": 6100.0, "downshift": 3400.0,
+		"gears": [2.6, 1.75, 1.28, 1.0], "final": 4.4, "drive_rear": 1.0,
+		"top_speed": 54.0, "drag": 0.00150, "rolling": 0.22, "soft_drag": 0.21,
+		"brake": 23500.0, "brake_front": 0.62, "reverse_speed": 9.0,
+		"grip": {"asphalt": 1.04, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46},
+		"slip_peak": 0.075, "drift_grip": 0.30, "power_slide": 0.62,
+		"lock": 0.56, "turn": 15.0, "yaw_aid": 5.0, "air_gravity": 1.0, "air_level": 2.4,
+		"boost_pull": 6.5, "boost_top": 57.0,
+		"hull": [[Vector3(1.80, 0.48, 4.24), Vector3(0, 0.68, 0.0)], [Vector3(1.30, 0.40, 1.70), Vector3(0, 1.10, 0.25)]],
+		"half_width": 0.95, "nose": 2.18, "tail": 2.18, "door": 1.45,
+		"plough": 0.92, "knock": 1.15, "brute_kill": 0.95,
+		"dial_top": 140.0, "chase": Vector2(5.9, 1.45), "engine_pitch": 0.80, "engine_db": 2.5,
+	},
+	"dirt_bike": {
+		"title": "DIRT BIKE", "seats": 1, "two_wheeled": true,
+		"mass": 250.0, "com": Vector3(0, 0.62, 0.0), "bulk": Vector3(0.5, 1.0, 1.5),
+		"wheels": [Vector3(0, 0.35, -0.74), Vector3(0, 0.33, 0.70)],
+		"track": 0.0, "wheelbase": 1.44,
+		"spring": [19500.0, 20500.0], "rest_length": 0.46, "travel": [0.36, 0.38],
+		"damper_bump": [1050.0, 1100.0], "damper_rebound": [900.0, 950.0], "anti_roll": [0.0, 0.0],
+		"roll_centre": 0.0, "anti_pitch": 0.34,
+		"torque": [[1200.0, 30.0], [4000.0, 42.0], [6500.0, 48.0], [8000.0, 43.0], [8900.0, 32.0]],
+		"idle": 1400.0, "redline": 8700.0, "upshift": 8150.0, "downshift": 4700.0,
+		"gears": [2.9, 1.9, 1.35, 1.0], "final": 8.1, "drive_rear": 1.0,
+		"top_speed": 37.0, "drag": 0.0024, "rolling": 0.22, "soft_drag": 0.045,
+		"brake": 3300.0, "brake_front": 0.55, "reverse_speed": 2.5,
+		"grip": {"asphalt": 1.16, "dirt": 1.06, "sand": 0.90, "grass": 1.00, "rock": 1.00},
+		"slip_peak": 0.075, "drift_grip": 0.52, "power_slide": 0.0,
+		"lock": 0.72, "turn": 15.4, "yaw_aid": 9.0, "air_gravity": 0.72, "air_level": 5.0,
+		"boost_pull": 6.0, "boost_top": 41.0, "lean": 0.84,
+		"hull": [[Vector3(0.46, 0.62, 1.90), Vector3(0, 0.86, 0.0)], [Vector3(0.46, 0.55, 0.60), Vector3(0, 1.45, 0.10)]],
+		"half_width": 0.36, "nose": 1.09, "tail": 1.06, "door": 0.85,
+		"plough": 0.78, "knock": 0.7, "brute_kill": 1.25,
+		"dial_top": 100.0, "chase": Vector2(4.0, 1.60), "gaze": -0.27, "engine_pitch": 1.55, "engine_db": -1.0,
+	},
+}
+
+
+static func known(kind: String) -> bool:
+	return PROFILES.has(kind)
+
+
+static func of(kind: String) -> Dictionary:
+	return PROFILES.get(kind, PROFILES[DEFAULT])
+
+
+static func index_of(kind: String) -> int:
+	return maxi(0, CLASSES.find(kind))
+
+
+## The fastest a class goes by itself, boost included.
+static func limit_of(kind: String) -> float:
+	return float(of(kind)["boost_top"])
+
+
+## Engine torque at some rpm, read off the curve.
+static func torque_at(profile: Dictionary, rpm: float) -> float:
+	var curve: Array = profile["torque"]
+	if rpm <= curve[0][0]:
+		return curve[0][1]
+	for i in range(1, curve.size()):
+		if rpm <= curve[i][0]:
+			return lerpf(curve[i - 1][1], curve[i][1], (rpm - curve[i - 1][0]) / (curve[i][0] - curve[i - 1][0]))
+	return curve[-1][1]

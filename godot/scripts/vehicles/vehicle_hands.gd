@@ -54,7 +54,7 @@ func follow() -> void:
 		# Fingers point away from the driver and thumbs along the rim, upwards.
 		var turn := Basis(grip.basis.x * side, -grip.basis.z, grip.basis.y * side)
 		var wrist := Transform3D(turn, grip.origin - turn * FIST[i])
-		var elbow: Vector3 = model.RIM_CENTRE + Vector3(ELBOW.x * side, ELBOW.y, ELBOW.z)
+		var elbow: Vector3 = model.rim_centre() + Vector3(ELBOW.x * side, ELBOW.y, ELBOW.z)
 		var along := (wrist.origin - elbow).normalized()
 		var across := turn.x.slide(along).normalized()
 		var arm := Basis(across, along, across.cross(along))

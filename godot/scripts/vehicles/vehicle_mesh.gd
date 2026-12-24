@@ -137,3 +137,76 @@ static func _bend(points: Array[Vector3], reach: float, looped: bool) -> PackedV
 			var t := step / 4.0
 			path.append(a.lerp(corner, t).lerp(corner.lerp(b, t), t))
 	return path
+
+
+func is_empty() -> bool:
+	return _verts.is_empty()
+
+
+## Places along a panel from one z to another, closer together round the wheel arches. Each arch is
+## Vector3(z, y, radius).
+static func stops(from: float, to: float, arches: Array = [], spacing := 0.09) -> Array[float]:
+	var list: Array[float] = []
+	var pieces := maxi(1, ceili((to - from) / spacing))
+	for i in pieces + 1:
+		list.append(lerpf(from, to, float(i) / pieces))
+	for arch: Vector3 in arches:
+		for i in 19:
+			var z := arch.x - cos(PI * i / 18.0) * arch.z
+			if z > from and z < to:
+				list.append(z)
+	list.sort()
+	var kept: Array[float] = [list[0]]
+	for z in list:
+		if z - kept[-1] > 0.004:
+			kept.append(z)
+	return kept
+
+
+## The lower edge of a panel, lifted over its wheel arches.
+static func over_arches(z: float, low: float, arches: Array) -> float:
+	for arch: Vector3 in arches:
+		var off := absf(z - arch.x)
+		if off < arch.z:
+			low = maxf(low, arch.y + sqrt(arch.z * arch.z - off * off))
+	return low
+
+
+## A pressed side panel. For every z, low and high give its edges and out(z, y) how far it stands
+## from the middle. It has a real thickness, so it can be seen from inside too.
+func side(way: float, along: Array[float], low: Callable, high: Callable, out: Callable, thick: float, color: Color) -> void:
+	var across: Array[float] = [0.0, 0.03, 0.12, 0.26, 0.40, 0.54, 0.68, 0.80, 0.90, 0.97, 1.0]
+	var rows: Array[PackedVector3Array] = []
+	for z in along:
+		var ring := PackedVector3Array()
+		var bottom: float = low.call(z)
+		var top: float = high.call(z)
+		for t in across:
+			var y := lerpf(bottom, top, t)
+			ring.append(Vector3(way * float(out.call(z, y)), y, z))
+		for k in across.size():
+			var y := lerpf(bottom, top, across[-1 - k])
+			ring.append(Vector3(way * (float(out.call(z, y)) - thick), y, z))
+		rows.append(ring)
+	loft(rows, color)
+
+
+## A panel seen from above, such as a hood or a roof. Each stop is [z, half width, height at the
+## edge, crown in the middle, thickness].
+func deck(along: Array, color: Color, shift := 0.0) -> void:
+	var across: Array[float] = [0.0, 0.02, 0.08, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 0.98, 1.0]
+	var rows: Array[PackedVector3Array] = []
+	for stop: Array in along:
+		var ring := PackedVector3Array()
+		for k in across.size() * 2:
+			var over := k < across.size()
+			var t: float = across[k] if over else across[across.size() * 2 - 1 - k]
+			var bow := 1.0 - pow(absf(t * 2.0 - 1.0), 2.4)
+			ring.append(Vector3(shift + lerpf(-stop[1], stop[1], t), stop[2] + stop[3] * bow - (0.0 if over else stop[4]), stop[0]))
+		rows.append(ring)
+	loft(rows, color)
+
+
+## One sheet of glass.
+func pane(a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> void:
+	quad(a, b, c, d, (b - a).cross(c - a), Color.WHITE)

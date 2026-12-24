@@ -46,6 +46,7 @@ var defaults: Dictionary = {
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
 	"high_contrast": false, "reduced_flashes": false,
 	"global_chat": true, "party_notifications": true,
+	"lobby_wallpaper_mode": "single", "lobby_wallpaper": "highway_dusk", "lobby_wallpaper_favorites": [], "lobby_wallpaper_timer": 60,
 	"pad_horizontal": 1.0, "pad_vertical": 0.8, "pad_aim": 0.65,
 	"pad_deadzone_min": 0.12, "pad_deadzone_max": 0.98, "pad_curve": "Standard", "pad_invert_y": false, "pad_binds": {},
 }
@@ -109,10 +110,7 @@ func preview(draft: Dictionary) -> void:
 
 func commit(draft: Dictionary) -> bool:
 	var next := _validated(draft)
-	var cfg := ConfigFile.new()
-	for key in next:
-		cfg.set_value("settings", key, next[key])
-	if cfg.save(_settings_path) != OK:
+	if not _save(next):
 		restore()
 		return false
 	if values["start_first_person"] != next["start_first_person"]:
@@ -124,6 +122,23 @@ func commit(draft: Dictionary) -> bool:
 	_window_before_preview.clear()
 	_apply_runtime(true)
 	return true
+
+
+## Save choices made outside the settings menu, such as the lobby wallpaper. Nothing else is reapplied.
+func remember(changes: Dictionary) -> bool:
+	var draft := values.duplicate(true)
+	draft.merge(changes, true)
+	values = _validated(draft)
+	for key in changes:
+		_current[key] = values[key]
+	return _save(values)
+
+
+func _save(data: Dictionary) -> bool:
+	var cfg := ConfigFile.new()
+	for key in data:
+		cfg.set_value("settings", key, data[key])
+	return cfg.save(_settings_path) == OK
 
 
 func restore() -> void:
@@ -150,13 +165,21 @@ func _validated(draft: Dictionary) -> Dictionary:
 			next[key] = clampf(float(raw), bounds.x, bounds.y)
 		elif defaults[key] is bool and raw is bool:
 			next[key] = raw
-	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve"]:
+	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "lobby_wallpaper_mode", "lobby_wallpaper_timer"]:
 		var choices: Array = {
 			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,
 			"fps_cap": FPS_CAPS, "reticle_color": RETICLE_COLORS, "pad_curve": ["Standard", "Linear"],
+			"lobby_wallpaper_mode": ["single", "rotate_favorites"], "lobby_wallpaper_timer": [0, 45, 60],
 		}[key]
 		if draft.get(key) in choices:
 			next[key] = draft[key]
+	# lobby_wallpapers.gd knows which wallpapers exist; an unknown one falls back there.
+	if draft.get("lobby_wallpaper") is String:
+		next["lobby_wallpaper"] = draft["lobby_wallpaper"]
+	if draft.get("lobby_wallpaper_favorites") is Array:
+		for id: Variant in draft["lobby_wallpaper_favorites"]:
+			if id is String and id not in next["lobby_wallpaper_favorites"]:
+				next["lobby_wallpaper_favorites"].append(id)
 	var binds: Variant = draft.get("binds")
 	if binds is Dictionary:
 		var clean: Dictionary = next["binds"]

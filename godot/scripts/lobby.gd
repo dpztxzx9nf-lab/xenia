@@ -3,6 +3,7 @@ extends Node
 const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 
 const ZombieProgress := preload("res://scripts/zombie_progress.gd")
+const Wallpapers := preload("res://scripts/lobby_wallpapers.gd")
 
 var _font_cache: Dictionary = {}
 var _notice: Label
@@ -25,6 +26,9 @@ var _preview_drag := false
 var _preview_pointer_delta := Vector2.ZERO
 var _preview_yaw := deg_to_rad(200.0)
 var _customize_box: PanelContainer
+var _backdrop: Node3D
+var _wallpapers: Wallpapers
+var _wallpapers_btn: Button
 var _loadout := preload("res://scripts/loadout_preview.gd").new()
 var _loadout_button: Button
 var _loadout_world_suspended := false
@@ -143,6 +147,8 @@ func _handle_lobby_back(allow_quit: bool) -> void:
 		_loadout.hide()
 	elif _customize_box and _customize_box.visible:
 		_close_customize()
+	elif _wallpapers and _wallpapers.visible:
+		_wallpapers.close()
 	elif _notice_box.visible:
 		_hide_notice()
 	elif allow_quit:
@@ -155,9 +161,9 @@ func _build_world() -> void:
 	add_child(world_root)
 	_world = world_root
 
-	var look := Node3D.new()
-	look.set_script(load("res://scripts/world_look.gd"))
-	world_root.add_child(look)
+	_backdrop = preload("res://scripts/lobby_view.gd").new()
+	world_root.add_child(_backdrop)
+	_backdrop.show_wallpaper(Wallpapers.for_this_visit())
 
 	_show_body(world_root)
 
@@ -168,7 +174,7 @@ func _build_world() -> void:
 	world_root.add_child(_preview_camera)
 	_preview_camera.look_at(Vector3(0.86, 1.02, 0.0), Vector3.UP)
 
-	# A separate soft light brightens just the character, not the sunset or ground.
+	# A separate soft light brightens just the character, not the wallpaper.
 	_preview_fill = OmniLight3D.new()
 	_preview_fill.position = Vector3(0.85, 2.0, 2.0)
 	_preview_fill.light_color = Color("F3F4FF")
@@ -304,7 +310,7 @@ func _grab_direction_focus(control: Control, scope: Control) -> void:
 
 
 func _controller_focus_scope() -> Control:
-	for panel: Control in [_signin_box, _party_panel, _profile_box, _notice_box, _private_box, _online_box, _loadout, _customize_box]:
+	for panel: Control in [_signin_box, _party_panel, _profile_box, _notice_box, _private_box, _online_box, _loadout, _customize_box, _wallpapers]:
 		if is_instance_valid(panel) and panel.visible:
 			return panel
 	return _root
@@ -339,8 +345,10 @@ func _process(delta: float) -> void:
 	if not _profile_btn.visible and _profile_box.visible and not _profile_busy:
 		_close_profile(false)
 	_party_panel.active = _profile_btn.visible or (_notice_box.visible and Account.signed_in and not _signin_skip)
-	_chat_btn.visible = _profile_btn.visible and not _customize_box.visible and not _profile_box.visible
-	var preview_interactive := clear_view and not _profile_box.visible and not _party_panel.visible
+	_chat_btn.visible = _profile_btn.visible and not _customize_box.visible and not _profile_box.visible and not _wallpapers.visible
+	_wallpapers.hold = not clear_view
+	_wallpapers_btn.visible = clear_view and not _customize_box.visible
+	var preview_interactive := clear_view and not _profile_box.visible and not _party_panel.visible and not _wallpapers.visible
 	if _preview_hit.visible != preview_interactive:
 		_preview_hit.visible = preview_interactive
 		_preview_hover = false
@@ -367,7 +375,9 @@ func _process(delta: float) -> void:
 	var fade := 1.0 - exp(-13.0 * delta)
 	var inspecting := _customize_box.visible and not _loadout.visible
 	var fill := 1.8 if inspecting else (PREVIEW_LIGHT_HOVER if highlight else PREVIEW_LIGHT_IDLE)
-	_preview_fill.light_energy = lerpf(_preview_fill.light_energy, fill, fade)
+	var tint: Dictionary = _backdrop.fill_light()
+	_preview_fill.light_color = tint["color"]
+	_preview_fill.light_energy = lerpf(_preview_fill.light_energy, fill * float(tint["energy"]), fade)
 
 
 func _build_ui() -> void:
@@ -512,6 +522,7 @@ func _build_ui() -> void:
 	_notice_back = _menu_button("BACK", Vector2(160, 46), 16, false, _hide_notice)
 	notice_col.add_child(_notice_back)
 	_build_customize(root)
+	_build_wallpapers(root, nav[-1] as Button)
 	root.add_child(_loadout)
 	_loadout.visibility_changed.connect(_restore_loadout_focus)
 	for arg in OS.get_cmdline_user_args():
@@ -526,7 +537,7 @@ func _build_ui() -> void:
 	_settings_menu = preload("res://scripts/settings_menu.gd").new()
 	root.add_child(_settings_menu)
 	_settings_menu.dismissed.connect(func() -> void: _settings_btn.grab_focus())
-	MENU_FEEDBACK.install(_root, [_customize_box, _notice_box, _online_box, _private_box, _profile_box, _signin_box, _party_panel, _loadout])
+	MENU_FEEDBACK.install(_root, [_customize_box, _wallpapers, _notice_box, _online_box, _private_box, _profile_box, _signin_box, _party_panel, _loadout])
 	if not _signin_skip and not Account.signed_in:
 		_start_signin()
 	elif _return_from_local_games and not Boot.local_zombie_menu_pending and _controller_focus_scope() == _root:
@@ -573,12 +584,12 @@ func _lobby_text(value: String, font_size: int, color: Color, weight := 500) -> 
 
 func _build_lobby_scrim(root: Control) -> void:
 	# A lightweight, transparent left-side fade gives type a clean backdrop
-	# without modifying the shared sunset world or gameplay renderer.
+	# over any wallpaper, bright or dark.
 	var fade := Gradient.new()
 	fade.offsets = PackedFloat32Array([0.0, 0.42, 0.76, 1.0])
 	fade.colors = PackedColorArray([
-		Color(0.10, 0.06, 0.12, 0.86), Color(0.13, 0.07, 0.13, 0.72),
-		Color(0.19, 0.08, 0.13, 0.25), Color(0.19, 0.08, 0.13, 0.0)])
+		Color(0.06, 0.05, 0.08, 0.80), Color(0.07, 0.05, 0.09, 0.62),
+		Color(0.08, 0.06, 0.09, 0.20), Color(0.08, 0.06, 0.09, 0.0)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = fade
 	texture.width = 512
@@ -594,6 +605,44 @@ func _build_lobby_scrim(root: Control) -> void:
 	root.add_child(scrim)
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	scrim.offset_right = 760
+
+
+## A quiet button in the bottom left corner, and the drawer it opens on the right.
+func _build_wallpapers(root: Control, above: Button) -> void:
+	_wallpapers_btn = _menu_button("Wallpapers", Vector2(158, 44), 16, false, _open_wallpapers)
+	_wallpapers_btn.icon = _nav_icon("picture", Color("FFB98B"))
+	_wallpapers_btn.add_theme_constant_override("icon_max_width", 22)
+	_wallpapers_btn.add_theme_constant_override("h_separation", 10)
+	_wallpapers_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for state: String in ["normal", "hover", "pressed"]:
+		_wallpapers_btn.get_theme_stylebox(state).content_margin_left = 16
+	_wallpapers_btn.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_wallpapers_btn.offset_left = 64
+	_wallpapers_btn.offset_top = -88
+	_wallpapers_btn.offset_right = 222
+	_wallpapers_btn.offset_bottom = -44
+	root.add_child(_wallpapers_btn)
+	above.focus_neighbor_bottom = above.get_path_to(_wallpapers_btn)
+	_wallpapers_btn.focus_neighbor_top = _wallpapers_btn.get_path_to(above)
+	_wallpapers_btn.focus_neighbor_right = _wallpapers_btn.get_path_to(_preview_hit)
+	_wallpapers = Wallpapers.new()
+	_wallpapers.active = _backdrop.current
+	root.add_child(_wallpapers)
+	_wallpapers.wanted.connect(_backdrop.show_wallpaper)
+	_wallpapers.closed.connect(func() -> void:
+		_invite_btn.get_parent().show()
+		_wallpapers_btn.grab_focus()
+	)
+
+
+func _open_wallpapers() -> void:
+	if _wallpapers.visible:
+		_wallpapers.close()
+		return
+	MENU_FEEDBACK.confirm(_root)
+	_end_preview_drag()
+	_invite_btn.get_parent().hide()
+	_wallpapers.open()
 
 
 func _nav_frame(fill: Color, edge: Color, tall: bool, primary: bool) -> StyleBoxFlat:
@@ -618,6 +667,7 @@ func _nav_icon(kind: String, color: Color) -> Texture2D:
 		"grid": '<rect x="5" y="5" width="9" height="9" rx="2"/><rect x="18" y="5" width="9" height="9" rx="2"/><rect x="5" y="18" width="9" height="9" rx="2"/><rect x="18" y="18" width="9" height="9" rx="2"/>',
 		"target": '<circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="5"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/>',
 		"settings": '<path d="M5 8h22M5 16h22M5 24h22"/><circle cx="12" cy="8" r="3" fill="COLOR"/><circle cx="21" cy="16" r="3" fill="COLOR"/><circle cx="10" cy="24" r="3" fill="COLOR"/>',
+		"picture": '<rect x="4" y="6" width="24" height="20" rx="3"/><circle cx="11" cy="13" r="2.4"/><path d="M5 23l7-6 5 4 5-6 6 7"/>',
 		"exit": '<path d="M15 5H6v22h9M12 16h16M22 10l6 6-6 6"/>'
 	}
 	var shape: String = paths.get(kind, "")

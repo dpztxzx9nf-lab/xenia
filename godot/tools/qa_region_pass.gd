@@ -21,6 +21,7 @@ func _ready() -> void:
 	_check_border()
 	_check_road()
 	_check_places()
+	_check_planting()
 	await _check_streaming()
 	await _check_look()
 	await _check_walks()
@@ -146,6 +147,47 @@ func _check_places() -> void:
 			var z: float = hills._gorge_middle(-118.0) + end * i * 1.8
 			worst = maxf(worst, rad_to_deg(acos(hills.soil_plane(-118.0, z).normal.y)))
 		ok("there is a walk up out of the gorge to the %s" % ("north" if end < 0.0 else "south"), worst < 42.0, "%.0f degrees" % worst)
+
+
+## Every tree and rock stands on the ground that is drawn under it, and none on a cliff.
+func _check_planting() -> void:
+	var adrift: Array = []
+	var perched: Array = []
+	var undrawn: Array = []
+	var count := 0
+	var shown: Array = hills.get_children().filter(func(node: Node) -> bool: return node is MeshInstance3D and node.is_visible_in_tree()).map(func(node: Node) -> Mesh: return node.mesh)
+	for key: Vector2i in hills._chunks:
+		var mesh: Mesh = hills._chunks[key]["ground"]
+		if shown.count(mesh) != 1:
+			undrawn.append(key)
+		var ground := mesh.generate_triangle_mesh()
+		var plan: Dictionary = hills._planting(key)
+		for kind: String in plan:
+			for place: Transform3D in plan[kind]:
+				count += 1
+				_check_plant(kind, place, ground, 0.79 if kind == "rock" else 0.71, adrift, perched)
+	var peaks: Mesh = hills.get_node("Peaks").mesh
+	var faces := peaks.generate_triangle_mesh()
+	for place: Transform3D in hills.peak_trees:
+		count += 1
+		_check_plant("peak pine", place, faces, 0.79, adrift, perched)
+	ok("each chunk draws one ground, near or far", undrawn.is_empty(), undrawn)
+	ok("trees and rocks stand on the ground that is drawn", count > 1500 and adrift.is_empty(), "%d planted, %d adrift %s" % [count, adrift.size(), adrift.slice(0, 3)])
+	ok("nothing hangs on a cliff", perched.is_empty(), "%d %s" % [perched.size(), perched.slice(0, 3)])
+
+
+func _check_plant(kind: String, place: Transform3D, ground: TriangleMesh, least: float, adrift: Array, perched: Array) -> void:
+	var hit := ground.intersect_ray(place.origin + Vector3.UP * 300.0, Vector3.DOWN)
+	if hit.is_empty():
+		adrift.append([kind, place.origin.round(), "no ground"])
+		return
+	# A trunk starts below the ground. A rock is a ball with its middle just above it.
+	var over: float = place.origin.y - hit["position"].y
+	var most := 0.25 * place.basis.get_scale().x if kind == "rock" else 0.0
+	if over > most or over < -0.8:
+		adrift.append([kind, place.origin.round(), snappedf(over, 0.01)])
+	if absf(hit["normal"].y) < least:
+		perched.append([kind, place.origin.round(), snappedf(absf(hit["normal"].y), 0.01)])
 
 
 func _check_streaming() -> void:

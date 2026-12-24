@@ -7,6 +7,8 @@ const SPRINT_SPEED := 7.8
 # Call of Duty style tactical sprint: double-tap Shift while moving.
 const TAC_SPRINT_SPEED := 10.0
 const TAC_SPRINT_TIME := 4.5
+const TAC_RECOVER_TIME := 3.5  # seconds from spent to fresh, while not in a tactical sprint
+const TAC_LEAST := 1.2  # seconds of it that must be ready before another can start
 const TAC_DOUBLE_TAP := 0.32
 const SPRINT_TO_FIRE := 0.15
 const TAC_TO_FIRE := 0.38
@@ -81,7 +83,7 @@ var _picked_zone := 0
 var _wall_hit: Dictionary = {}
 var _casing_count := 0
 var tactical := false
-var _tac_left := 0.0
+var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
 var _aim_latched := false
 var _crouch_latched := false
@@ -1201,9 +1203,9 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		_sprint_latched = false
 	elif pressed and not double_tap:
 		_sprint_latched = not _sprint_latched
-	if double_tap:
+	# Out of breath, the second press keeps the ordinary sprint going.
+	if double_tap and _tac_left >= TAC_LEAST:
 		tactical = true
-		_tac_left = TAC_SPRINT_TIME
 	if pressed:
 		_shift_tap_age = 0.0
 	var requested := _sprint_latched if toggle else Input.is_action_pressed("sprint")
@@ -1215,6 +1217,8 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		if _tac_left <= 0.0 or not eligible or not requested or \
 				(not weapon.is_empty() and Input.is_action_pressed("attack")):
 			tactical = false
+	else:
+		_tac_left = minf(_tac_left + delta * TAC_SPRINT_TIME / TAC_RECOVER_TIME, TAC_SPRINT_TIME)
 	return eligible and requested
 
 

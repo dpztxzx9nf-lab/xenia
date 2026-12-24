@@ -30,9 +30,12 @@ const CARBON := Color(0.140, 0.144, 0.155, 1.5 / 16.0)
 static func revolver(m: Kit) -> void:
 	m.paint = BLUED
 	# The frame round the cylinder window.
-	m.box(Vector3(0.0430, 0.0935, 0.0), Vector3(0.0860, 0.0080, 0.0170), 0.0016)
-	m.box(Vector3(0.0775, 0.0695, 0.0), Vector3(0.0170, 0.0560, 0.0170), 0.0016)
-	m.box(Vector3(0.0430, 0.0410, 0.0), Vector3(0.0860, 0.0090, 0.0170), 0.0020)
+	m.plate(PackedVector2Array([Vector2(0.0000, 0.0895), Vector2(0.0860, 0.0895), Vector2(0.0880, 0.0950), Vector2(0.0820, 0.0982), Vector2(0.0040, 0.0982), Vector2(0.0000, 0.0960)]), 0.0085, 0.0026)
+	# The front of the frame swells round the barrel and sweeps down into the guard.
+	m.plate(PackedVector2Array([Vector2(0.0690, 0.0415), Vector2(0.0800, 0.0415), Vector2(0.0900, 0.0480), Vector2(0.0960, 0.0560), Vector2(0.0960, 0.0880), Vector2(0.0900, 0.0975), Vector2(0.0690, 0.0975)]), 0.0100, 0.0030)
+	m.plate(PackedVector2Array([Vector2(0.0000, 0.0455), Vector2(0.0000, 0.0370), Vector2(0.0120, 0.0350), Vector2(0.0560, 0.0362), Vector2(0.0780, 0.0385), Vector2(0.0860, 0.0455)]), 0.0088, 0.0024)
+	# A raised side plate behind the cylinder.
+	m.plate(PackedVector2Array([Vector2(0.0150, 0.0410), Vector2(0.0165, 0.0600), Vector2(0.0110, 0.0760), Vector2(0.0040, 0.0800), Vector2(0.0000, 0.0700), Vector2(-0.0060, 0.0580), Vector2(-0.0080, 0.0470), Vector2(0.0000, 0.0390)]), 0.0094, 0.0010)
 	m.plate(PackedVector2Array([Vector2(0.0190, 0.0975), Vector2(0.0010, 0.0975), Vector2(-0.0020, 0.0930), Vector2(-0.0030, 0.0760), Vector2(-0.0080, 0.0640), Vector2(-0.0150, 0.0520), Vector2(-0.0140, 0.0400), Vector2(0.0000, 0.0300), Vector2(0.0190, 0.0365)]), 0.0085, 0.0016)
 	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, DRUM, 0.0))
 	m.lathe([Vector2(0.0060, 0.0), Vector2(0.0060, 0.0130), Vector2(0.0110, 0.0190), Vector2(0.0140, 0.0200), Vector2(0.0195, 0.0200), Vector2(0.0195, 0.0)], 40)
@@ -49,13 +52,13 @@ static func revolver(m: Kit) -> void:
 	m.lathe([Vector2(0.2205, 0.0056), Vector2(0.2000, 0.0056), Vector2(0.2000, 0.0)], 20)
 	m.place = Transform3D.IDENTITY
 	m.paint = BLUED
-	m.box(Vector3(0.1450, 0.0595, 0.0), Vector3(0.1220, 0.0150, 0.0176), 0.0030)
+	m.plate(PackedVector2Array([Vector2(0.0880, 0.0520), Vector2(0.1980, 0.0520), Vector2(0.2045, 0.0560), Vector2(0.2065, 0.0640), Vector2(0.2060, 0.0670), Vector2(0.0880, 0.0670)]), 0.0092, 0.0034)
 	m.box(Vector3(0.1450, 0.0700, 0.0), Vector3(0.1220, 0.0160, 0.0150), 0.0010)
 	m.box(Vector3(0.1450, 0.0960, 0.0), Vector3(0.1220, 0.0034, 0.0094), 0.0008)
 	for i in 6:
 		m.box(Vector3(0.0890 + 0.0225 * i, 0.0915, 0.0), Vector3(0.0100, 0.0080, 0.0076), 0.0006)
 	m.ink("black")
-	m.box(Vector3(0.1180, 0.0630, 0.0), Vector3(0.0560, 0.0046, 0.0180), 0.0010)
+	m.box(Vector3(0.1350, 0.0605, 0.0), Vector3(0.0620, 0.0040, 0.0187), 0.0012)
 	# Sights: a notch at the back and a ramped blade with a bright face.
 	m.ink("steel")
 	m.box(Vector3(0.0070, 0.0990, 0.0), Vector3(0.0130, 0.0032, 0.0160), 0.0006)
@@ -191,12 +194,17 @@ static func crossbow(m: Kit) -> void:
 	# Fore-end with three vents a side.
 	m.paint = FOREST
 	m.bar([[0.1180, 0.0640, 0.0160, 0.0165], [0.1300, 0.0620, 0.0180, 0.0185], [0.3700, 0.0620, 0.0180, 0.0185], [0.4060, 0.0660, 0.0140, 0.0170], [0.4120, 0.0680, 0.0110, 0.0140]], 20, 5.0)
+	# A palm shelf under it, and a band where it meets the riser.
+	m.plate(PackedVector2Array([Vector2(0.1500, 0.0480), Vector2(0.3560, 0.0480), Vector2(0.3480, 0.0400), Vector2(0.3300, 0.0375), Vector2(0.1760, 0.0375), Vector2(0.1580, 0.0400)]), 0.0125, 0.0034)
+	m.paint = CARBON
+	m.bar([[0.3920, 0.0640, 0.0168, 0.0186], [0.3940, 0.0640, 0.0182, 0.0198], [0.4010, 0.0648, 0.0176, 0.0194], [0.4030, 0.0650, 0.0160, 0.0180]], 20, 5.0)
 	m.ink("black")
 	for i in 3:
 		m.box(Vector3(0.1720 + 0.0420 * i, 0.0580, 0.0), Vector3(0.0280, 0.0070, 0.0374), 0.0014)
 	# Receiver and trigger box.
 	m.paint = CARBON
 	m.plate(PackedVector2Array([Vector2(0.1400, 0.0900), Vector2(0.0520, 0.0900), Vector2(0.0480, 0.1010), Vector2(-0.0540, 0.1010), Vector2(-0.0700, 0.0920), Vector2(-0.0740, 0.0600), Vector2(-0.0500, 0.0470), Vector2(0.0800, 0.0430), Vector2(0.1220, 0.0460), Vector2(0.1400, 0.0560)]), 0.0190, 0.0030)
+	m.plate(PackedVector2Array([Vector2(0.1220, 0.0830), Vector2(0.0500, 0.0830), Vector2(0.0400, 0.0730), Vector2(0.0460, 0.0590), Vector2(0.1120, 0.0560), Vector2(0.1260, 0.0640)]), 0.0202, 0.0012)
 	for at: Vector2 in [Vector2(-0.0460, 0.0640), Vector2(0.0340, 0.0560), Vector2(0.1180, 0.0720)]:
 		m.screw(Vector3(at.x, at.y, 0.0188), Vector3.BACK, 0.0034)
 		m.screw(Vector3(at.x, at.y, -0.0188), Vector3.FORWARD, 0.0034)
@@ -218,7 +226,7 @@ static func crossbow(m: Kit) -> void:
 	m.box(Vector3(-0.0460, 0.1440, 0.0), Vector3(0.0170, 0.0100, 0.0220), 0.0014)
 	m.box(Vector3(-0.0460, 0.1520, 0.0), Vector3(0.0070, 0.0090, 0.0120), 0.0012)
 	m.place = Transform3D(Basis.IDENTITY, Vector3(-0.0460, 0.1640, 0.0))
-	m.lathe([Vector2(-0.0030, 0.0036), Vector2(-0.0030, 0.0086), Vector2(-0.0016, 0.0100), Vector2(0.0016, 0.0100), Vector2(0.0030, 0.0086), Vector2(0.0030, 0.0036), Vector2(-0.0030, 0.0036)], 24)
+	m.lathe([Vector2(-0.0030, 0.0036), Vector2(-0.0030, 0.0070), Vector2(-0.0016, 0.0082), Vector2(0.0016, 0.0082), Vector2(0.0030, 0.0070), Vector2(0.0030, 0.0036), Vector2(-0.0030, 0.0036)], 24)
 	m.place = Transform3D.IDENTITY
 	m.box(Vector3(0.4560, 0.1240, 0.0), Vector3(0.0100, 0.0440, 0.0100), 0.0014)
 	for side: float in [-1.0, 1.0]:
@@ -230,7 +238,7 @@ static func crossbow(m: Kit) -> void:
 	m.paint = CARBON
 	m.plate(PackedVector2Array([Vector2(0.4200, 0.0600), Vector2(0.4700, 0.0600), Vector2(0.4780, 0.0700), Vector2(0.4780, 0.0890), Vector2(0.4200, 0.0890)]), 0.0220, 0.0026)
 	for side: float in [-1.0, 1.0]:
-		m.box(Vector3(0.4520, 0.0850, 0.0300 * side), Vector3(0.0360, 0.0340, 0.0240), 0.0034)
+		m.box(Vector3(0.4520, 0.0850, 0.0300 * side), Vector3(0.0360, 0.0340, 0.0240), 0.0060)
 		m.box(Vector3(0.4560, 0.1000, 0.0140 * side), Vector3(0.0180, 0.0080, 0.0120), 0.0014)
 		m.ink("steel")
 		for x: float in [0.4440, 0.4600]:

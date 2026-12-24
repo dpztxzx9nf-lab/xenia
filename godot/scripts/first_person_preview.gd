@@ -25,6 +25,25 @@ const RELOAD_VIEW := {
 }
 const RELOAD_POUCH := Vector3(-0.06, -0.50, -0.36)
 
+# Where a long gun rests: how far right of the eye, how far the barrel is below it, and where
+# the butt ends, so the stock runs out of the corner of the view instead of filling it.
+const HIP := Vector3(0.150, -0.128, -0.135)
+const HIP_TILT := Vector3(-0.09, 0.050, -0.015)  # roll, turn, pitch
+# Sprinting: the gun lies across the chest in both hands. Tactical sprint: it is carried
+# upright in the firing hand while the other arm pumps. Each is a place, then roll, turn, pitch.
+const RUN_LONG := [Vector3(0.115, -0.315, -0.415), Vector3(0.30, 0.98, 0.10)]
+const RUN_PISTOL := [Vector3(0.235, -0.335, -0.450), Vector3(-0.32, 0.20, -0.28)]
+const TAC_LONG := [Vector3(0.205, -0.300, -0.430), Vector3(-0.10, 0.42, 1.12)]
+const TAC_PISTOL := [Vector3(0.200, -0.215, -0.410), Vector3(-0.12, 0.22, 0.98)]
+# Seconds into each carry, and out of it. Coming out is quicker than the weapon's own delay.
+const RUN_IN := 0.20
+const RUN_OUT := 0.12
+const TAC_IN := 0.24
+const TAC_OUT := 0.17
+const STRIDE := 1.17  # radians of stride for each metre run
+const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
+const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
+
 const BARE_FOREARM := 0.125
 const LONG_SLEEVE := 0.045
 
@@ -40,7 +59,9 @@ var _cuffs: Array[MeshInstance3D] = []
 var _cuff_mat: StandardMaterial3D
 var _skin_mat: StandardMaterial3D
 var _sleeve_gap := BARE_FOREARM  # from the wrist to where the sleeve starts
-var _run := 0.0
+var _run := 0.0  # how far into the sprint carry, eased by _carried
+var _tac := 0.0  # the same for the tactical sprint
+var _stride := 0.0
 var _scope: CanvasLayer
 var _scope_glass: ColorRect
 var _shots_seen := 0
@@ -62,13 +83,32 @@ func _ready() -> void:
 	for i in 2:
 		_arms.append(_new_piece(_hand_meshes[["forearm_r", "forearm_l"][i]], _skin_mat))
 		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]], _skin_mat))
-		var cuff := CylinderMesh.new()
-		cuff.top_radius = 0.056
-		cuff.bottom_radius = 0.078
-		cuff.height = 1.0
-		cuff.radial_segments = 18
-		cuff.rings = 1
-		_cuffs.append(_new_piece(cuff, _cuff_mat))
+		_cuffs.append(_new_piece(_sleeve_mesh(), _cuff_mat))
+
+
+## A metre of sleeve along Y with the wrist at the top: a hemmed cuff, cloth gathered behind
+## it, and a forearm that is wider than it is deep. It is stretched to reach the elbow.
+static func _sleeve_mesh() -> ArrayMesh:
+	const RINGS: Array[Vector2] = [Vector2(0.492, 0.047), Vector2(0.500, 0.052), Vector2(0.496, 0.0555), Vector2(0.440, 0.0560),
+		Vector2(0.432, 0.0535), Vector2(0.405, 0.0590), Vector2(0.370, 0.0555), Vector2(0.330, 0.0615), Vector2(0.280, 0.0585),
+		Vector2(0.200, 0.0640), Vector2(0.060, 0.0660), Vector2(-0.200, 0.0700), Vector2(-0.500, 0.0740)]
+	const SIDES := 22
+	var made := SurfaceTool.new()
+	made.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in RINGS.size():
+		for i in SIDES:
+			var turn := TAU * i / SIDES
+			# The gathers wander round the arm, so they do not read as machined rings.
+			var fold := 1.0 + 0.022 * sin(turn * 2.0 + r * 1.9) * float(r > 3 and r < 10)
+			made.add_vertex(Vector3(cos(turn) * RINGS[r].y * fold, RINGS[r].x, sin(turn) * RINGS[r].y * 0.90 * fold))
+	for r in RINGS.size() - 1:
+		for i in SIDES:
+			var a := r * SIDES + i
+			var b := r * SIDES + (i + 1) % SIDES
+			for corner: int in [a, b, a + SIDES, b, b + SIDES, a + SIDES]:
+				made.add_index(corner)
+	made.generate_normals()
+	return made.commit()
 
 
 func _match_outfit() -> void:
@@ -227,6 +267,55 @@ func _lift_to_reload(phase: float, delta: float) -> void:
 	_model.rotation += (lift[1] as Vector3) * _resting
 
 
+## Where a long gun rests at the hip. Every barrel sits at the same height below the eye.
+func _hip_place() -> Vector3:
+	if _kind in ["rpg", "chainsaw"]:
+		return Vector3(0.22, -0.28, -0.63)
+	var size := _model.scale.x
+	var tip: Vector3 = _model.get_meta("muzzle_local", Vector3.RIGHT)
+	var butt: Vector2 = Avatar.LONG_GUNS[_kind][0]
+	return Vector3(HIP.x, HIP.y - tip.y * size, clampf(HIP.z + butt.x * size, -0.56, -0.40))
+
+
+## Ease in and out of the two sprint carries. Aiming, firing and reloading all end them.
+func _tick_sprint(player: CharacterBody3D, tactical: bool, busy: bool, delta: float) -> void:
+	var speed := float(player.get("net_speed"))
+	# A wall can stop the feet while the key is still held.
+	var running := (bool(player.get("net_sprinting")) or tactical) and not busy and not bool(player.get("net_raising")) and speed > 1.0
+	var upright := running and tactical and _kind not in ["rpg", "chainsaw"]
+	_run = move_toward(_run, 1.0 if running else 0.0, delta / (RUN_IN if running else RUN_OUT))
+	_tac = move_toward(_tac, 1.0 if upright else 0.0, delta / (TAC_IN if upright else TAC_OUT))
+	_stride = fposmod(_stride + delta * speed * STRIDE, TAU)
+
+
+## Carry the weapon between the hip and a sprint, moving with the stride.
+func _carried(held_at: Vector3, tilt: Vector3, pistol: bool) -> Array[Vector3]:
+	if _run <= 0.0:
+		return [held_at, tilt]
+	var turn := Vector3(0.0, _facing, 0.0)
+	var run := smoothstep(0.0, 1.0, _run)
+	var tac := smoothstep(0.0, 1.0, _tac)
+	var beat := sin(_stride)  # once for each left and right pair of steps
+	var step := sin(_stride * 2.0)  # once for each step
+	var across: Array = RUN_PISTOL if pistol else RUN_LONG
+	var low := Vector3(0.0, 0.0, 0.0) if pistol else Vector3(0.0, minf(0.0, held_at.y + 0.300) * 0.5, 0.0)
+	var at: Vector3 = (across[0] as Vector3) + low + Vector3(beat * 0.022, step * 0.011, -absf(beat) * 0.010)
+	var lean: Vector3 = (across[1] as Vector3) + turn + Vector3(beat * 0.055, beat * 0.050, step * 0.028)
+	if tac > 0.0:
+		var upright: Array = TAC_PISTOL if pistol else TAC_LONG
+		var pump := Vector3(beat * 0.012, step * 0.026, cos(_stride) * 0.032)
+		at = at.lerp((upright[0] as Vector3) + pump, tac)
+		lean = lean.lerp((upright[1] as Vector3) + turn + Vector3(beat * 0.060, beat * 0.035, sin(_stride * 2.0 + 0.7) * 0.065), tac)
+	return [held_at.lerp(at, run), tilt.lerp(lean, run)]
+
+
+## The free arm in a tactical sprint, swinging against the stride.
+func _pumping_hand() -> Transform3D:
+	var swing := cos(_stride)
+	var turn := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP) * Basis(Vector3.RIGHT, 0.55 + 0.35 * swing) * Basis(Vector3.UP, 1.25)
+	return Transform3D(turn, PUMP_AT + Vector3(0.045 * swing, 0.075 * swing, -0.115 * swing))
+
+
 func gun_point(point: Vector3) -> Vector3:
 	return _model.global_transform * point
 
@@ -324,6 +413,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_raise = 0.0
 		_steady = 0.0
 		_run = 0.0
+		_tac = 0.0
 		_model.show_kind(_kind)
 		_shots_seen = int(player.get("shots_fired"))
 		_resting = 0.0
@@ -372,17 +462,18 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var pistol := _kind in PISTOLS
 	var movement := clampf(float(player.get("net_speed")) * 0.14, 0.0, 1.0)
 	_clock += delta * (2.5 + movement * 8.0)
-	var move_amount := lerpf(0.0025, 0.015, movement) * (1.0 - _steady * 0.97)
+	var move_amount := lerpf(0.0025, 0.015, movement) * (1.0 - _steady * 0.97) * (1.0 - _run)
 	var sway := Vector3(sin(_clock) * move_amount, sin(_clock * 2.0) * move_amount * 0.6, 0.0)
-	var held_at := Vector3(0.22, -0.28, -0.48 if pistol else -0.63)
-	var tilt := Vector3(0.0, _facing, -0.06)
-	if _kind == "glock":
-		var running := (bool(player.get("net_sprinting")) or tactical) and not aim and reload_phase < 0.0
-		_run = lerpf(_run, 1.0 if running else 0.0, 1.0 - exp(-21.0 * delta))
-		held_at = Vector3(0.205, -0.285, -0.50) + Vector3(0.095, -0.10, 0.050) * _run
-		tilt = Vector3(-0.04 - 0.28 * _run, _facing + 0.14 * _run, -0.10 - 0.22 * _run)
-	if tactical and _kind != "glock":
-		held_at += Vector3(0.035, -0.07, 0.0)
+	_tick_sprint(player, tactical, aim or reload_phase >= 0.0, delta)
+	var held_at := Vector3(0.205, -0.285, -0.50) if _kind == "glock" else Vector3(0.22, -0.28, -0.48)
+	var tilt := Vector3(-0.04, _facing, -0.10) if _kind == "glock" else Vector3(0.0, _facing, -0.06)
+	if not pistol:
+		# A reload is worked further out, where the magazine and both hands are in view.
+		held_at = _hip_place().lerp(Vector3(0.22, -0.28, -0.63), _resting)
+		tilt = Vector3(0.0, _facing, 0.0) + HIP_TILT.lerp(Vector3(0.0, 0.0, -0.06), _resting)
+	var carried := _carried(held_at, tilt, pistol)
+	held_at = carried[0]
+	tilt = carried[1]
 	if WeaponSights.has(_kind):
 		# This only places the picture. Where a shot goes is decided by the camera.
 		var sighted := WeaponSights.sighted(_kind, _model.scale.x)
@@ -410,8 +501,15 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_hands[1].mesh = _hand_meshes["grasp_l" if working else rest_mesh]
 	# The weapon comes back to the eye when aiming, and the elbows go back with it.
 	var elbows := Vector3(0.0, -0.05, 0.24) * _steady
+	var left := SHOULDERS[1] + elbows
+	if _tac > 0.0:
+		var freed := smoothstep(0.0, 0.75, _tac)
+		support = support.interpolate_with(_pumping_hand(), freed)
+		left = left.lerp(PUMP_SHOULDER, freed)
+		if freed > 0.35:
+			_hands[1].mesh = _hand_meshes["fist_l"]
 	_place_arm(0, _working_grip(_firing_hand()), SHOULDERS[0] + elbows)
-	_place_arm(1, support, SHOULDERS[1] + elbows)
+	_place_arm(1, support, left)
 	_hold_exactly()
 	if _scope and _scope.visible:
 		# The eye is behind the glass, so the outside of the weapon is out of sight.

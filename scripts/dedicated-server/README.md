@@ -115,3 +115,7 @@ The live accounts service issues a session `ticket` after email-code sign-in. Th
 | Local test | `--insecure` | `XENIA_PLAY_INSECURE=1` |
 
 Keep certificate and key files off the repository. The public scan rejects `.pem` and `.key` files.
+
+## Restart countdown
+
+Create the file `godot/restart-warning` in the live game folder to warn players before stopping the server. It shows everyone a 10-second countdown and then removes the file, which means the server may be stopped. With nobody playing it removes the file within a second.

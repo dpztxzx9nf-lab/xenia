@@ -48,6 +48,7 @@ var _http := HTTPRequest.new()
 var _auth_queue: Array = []
 var _auth_busy := false
 var _pending_auth: Dictionary = {}
+var _restart_in := -1  # Seconds left in a restart countdown, or -1.
 
 
 func _ready() -> void:
@@ -159,7 +160,28 @@ func _physics_process(delta: float) -> void:
 	_tick += 1
 	if _tick % WorldNet.SNAPSHOT_EVERY == 0:
 		_broadcast_snapshots()
+	if _tick % WorldNet.TICK_HZ == 0:
+		_tick_restart()
 	_flush_auth_queue()
+
+
+## The update script leaves a file to ask for a restart, and stops the server once the file is gone.
+## Sent every second, so somebody who joins during the countdown sees it too.
+func _tick_restart() -> void:
+	if _restart_in < 0:
+		if not FileAccess.file_exists(ProjectSettings.globalize_path(WorldNet.RESTART_FILE)):
+			return
+		_restart_in = WorldNet.RESTART_NOTICE
+		print("Restart requested with %d playing" % _by_id.size())
+	else:
+		_restart_in -= 1
+	if _by_id.is_empty():
+		_restart_in = 0
+	else:
+		_link.broadcast({"op": "restart", "in": _restart_in}, true)
+	if _restart_in <= 0:
+		_restart_in = -1
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(WorldNet.RESTART_FILE))
 
 
 func _simulate(delta: float) -> void:

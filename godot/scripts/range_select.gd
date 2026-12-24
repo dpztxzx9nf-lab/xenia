@@ -116,6 +116,8 @@ func _build_page() -> void:
 	header.add_child(count)
 	_leaders = _page_button("Friends Leaderboards")
 	_leaders.name = "FriendsLeaderboards"
+	_leaders.custom_minimum_size.x = 212
+	_leaders.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_leaders.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/friends_leaderboards.tscn"))
 	header.add_child(_leaders)
 	if OS.is_debug_build() and ResourceLoader.exists("res://pvp_lab/entry.tscn"):
@@ -138,6 +140,11 @@ func _build_page() -> void:
 		tab.button_group = group
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.custom_minimum_size.y = 41
+		# The open page is a solid tab, so it reads at a glance.
+		tab.add_theme_stylebox_override("pressed", _box(GOLD, 8, GOLD, 1))
+		tab.add_theme_stylebox_override("hover_pressed", _box(Color("FFD095"), 8, GOLD, 1))
+		for key: String in ["font_pressed_color", "font_hover_pressed_color"]:
+			tab.add_theme_color_override(key, Color("33202A"))
 		tab.pressed.connect(_show_page.bind(i, false))
 		tabs.add_child(tab)
 		_page_tabs.append(tab)

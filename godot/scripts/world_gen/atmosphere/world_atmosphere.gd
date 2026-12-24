@@ -1,0 +1,355 @@
+class_name WorldAtmosphere
+extends Node3D
+## The open world's day and night: one clock that places the sun and the moon and paints the
+## sky, the light and the distance haze, with the RegionalWeather mixed in.
+##
+##   var atmosphere := WorldAtmosphere.new()
+##   add_child(atmosphere)
+##   atmosphere.setup(field)
+##   atmosphere.sync_clock(server_seconds)      # now and then
+##   atmosphere.set_focus(world_x, world_z)     # every frame
+##
+## Everyone with the same server clock has the same hour. A dedicated server can run it too:
+## without a display it keeps the time and the weather and makes no light, sky or particle.
+##
+## Lamps can follow get_light_trigger_factor(), or switch on phase_changed / night_changed.
+
+signal phase_changed(phase: Phase)
+## True when full night begins, false at the first light of dawn.
+signal night_changed(night: bool)
+
+enum Phase { NIGHT, DAWN, MIDDAY, GOLDEN_HOUR, DUSK }
+
+const DAY_HOURS := 24.0
+const SUNRISE := 6.0
+## How far the orbit leans south, so noon is 55 degrees high and still has shadows.
+const LEAN := deg_to_rad(35.0)
+## The orbit is turned so the sun goes down behind the Rocky Mountains, not beside them.
+const TURN := deg_to_rad(-28.0)
+
+## Elevations in degrees that divide the day.
+const LOW_SUN := 18.0
+const NIGHT_SUN := -12.0
+const LAMPS_FROM := 2.0
+
+const SHADOW_REACH := 320.0
+## The lowest the light may lie, as the height of its direction: 7.5 degrees. Any lower and
+## long shadows are cut off where they leave a shadow split.
+const LOWEST_LIGHT := 0.13
+
+## The day's paint by the hour. Between two rows everything is mixed.
+## hour, zenith, middle, horizon, glow, light, light energy, ambient, ambient energy
+const PAINT: Array[Array] = [
+	[0.0, Color("0a1638"), Color("152c5c"), Color("2d4d80"), Color("3a5a92"), Color("98b6fa"), 0.32, Color("7595e0"), 0.31],
+	[4.6, Color("0b183c"), Color("183064"), Color("35558a"), Color("5a5f96"), Color("98b6fa"), 0.30, Color("7595e0"), 0.31],
+	[5.4, Color("24407c"), Color("7a6ba4"), Color("e39a94"), Color("ff9a76"), Color("c9b8dc"), 0.24, Color("a3a2d2"), 0.42],
+	[6.3, Color("3f74b8"), Color("c9a6bc"), Color("ffc3a0"), Color("ffb36a"), Color("ffb487"), 0.62, Color("c0a9c8"), 0.46],
+	[7.6, Color("3580cc"), Color("8fc0e4"), Color("f3dcc0"), Color("ffdc9c"), Color("ffe0b0"), 0.66, Color("b4bfdc"), 0.48],
+	[9.0, Color("2a78cf"), Color("5fa6e2"), Color("bfe0f0"), Color("fff0c8"), Color("fff0d0"), 0.64, Color("a9c4e6"), 0.50],
+	[12.0, Color("2272d0"), Color("4f9de2"), Color("b4dbf1"), Color("fff6dc"), Color("fff5de"), 0.62, Color("a9c4e6"), 0.52],
+	[15.4, Color("2a78cf"), Color("63a6de"), Color("c4dfec"), Color("ffeabc"), Color("ffebc4"), 0.66, Color("a9c4e6"), 0.50],
+	[16.8, Color("3474b8"), Color("a3b4bc"), Color("fbd092"), Color("ffc25a"), Color("ffc476"), 0.90, Color("bdb6d4"), 0.54],
+	[17.6, Color("3a5fa4"), Color("cf9c9c"), Color("ffb06c"), Color("ff9a3c"), Color("ff9d4e"), 0.98, Color("bca8cc"), 0.52],
+	[18.2, Color("33447f"), Color("a4668f"), Color("fb8a6a"), Color("ff7048"), Color("ff8258"), 0.50, Color("a08fc6"), 0.42],
+	[18.8, Color("1a2a60"), Color("4c4684"), Color("a8648a"), Color("ea6a64"), Color("9a9ae0"), 0.24, Color("8c90cf"), 0.38],
+	[19.6, Color("0b183c"), Color("182f62"), Color("34538a"), Color("5a568f"), Color("98b6fa"), 0.30, Color("7595e0"), 0.31],
+	[24.0, Color("0a1638"), Color("152c5c"), Color("2d4d80"), Color("3a5a92"), Color("98b6fa"), 0.32, Color("7595e0"), 0.31],
+]
+const OVERCAST_DAY := Color("748494")
+const OVERCAST_NIGHT := Color("24344f")
+
+
+## Everything needed to paint one moment.
+class Look:
+	var zenith: Color
+	var middle: Color
+	var horizon: Color
+	var glow: Color
+	var light: Color
+	var light_energy: float
+	var ambient: Color
+	var ambient_energy: float
+	var cloud_lit: Color
+	var cloud_shade: Color
+	## From the ground towards whichever of the sun and the moon is up.
+	var light_way: Vector3
+
+
+## Real seconds in one game day.
+var day_length_seconds := 2880.0:
+	set(value):
+		var hour := time_of_day
+		day_length_seconds = maxf(value, 1.0)
+		_seconds = _seconds_for(hour)
+## Hold the clock still. The weather keeps moving.
+var paused := false
+var time_of_day: float:
+	get:
+		return compute_time_of_day_from_clock(_seconds, day_length_seconds)
+	set(value):
+		set_time_of_day(value)
+var weather: RegionalWeather
+## The scene's own light and environment; null without a display.
+var key_light: DirectionalLight3D
+var environment: Environment
+
+var _seconds := 0.0
+var _spell_seconds := 0.0  # The weather's clock, which a changed hour does not touch.
+var _phase := Phase.NIGHT
+var _sky: ShaderMaterial
+var _cloud_drift := Vector2.ZERO
+
+
+func _init() -> void:
+	set_time_of_day(9.0)
+
+
+func setup(field: WorldField, state_only := false) -> void:
+	var draws := not state_only and DisplayServer.get_name() != "headless"
+	weather = RegionalWeather.new()
+	weather.name = "RegionalWeather"
+	add_child(weather)
+	weather.setup(field, draws)
+	if draws:
+		_make_light()
+		_paint(0.0)
+
+
+func _process(delta: float) -> void:
+	advance(delta)
+
+
+func advance(delta: float) -> void:
+	if not paused:
+		_seconds += delta
+	_spell_seconds += delta
+	_announce()
+	if weather:
+		weather.advance(delta, _spell_seconds)
+	if key_light:
+		_paint(delta)
+
+
+# The clock
+
+## Follow the server: its clock alone decides the hour and the passing weather.
+func sync_clock(server_seconds: float) -> void:
+	_seconds = server_seconds
+	_spell_seconds = server_seconds
+	_announce()
+
+
+## Jump to an hour. The next sync_clock() goes back to the server's.
+func set_time_of_day(hour: float) -> void:
+	_seconds = _seconds_for(hour)
+	_announce()
+
+
+func set_focus(world_x: float, world_z: float) -> void:
+	weather.set_focus(world_x, world_z)
+
+
+## Finish every ease now: a spawn, a long jump or a photo.
+func snap() -> void:
+	weather.snap(_spell_seconds)
+	if key_light:
+		_paint(0.0)
+
+
+## Full night, from about an hour after sunset to an hour before sunrise.
+func is_night() -> bool:
+	return _phase == Phase.NIGHT
+
+
+func get_phase() -> Phase:
+	return _phase
+
+
+## 0 by day, 1 at full night, and a smooth ramp through dusk and dawn.
+func get_light_trigger_factor() -> float:
+	return light_trigger_at(time_of_day)
+
+
+func get_time_string() -> String:
+	return time_string_at(time_of_day)
+
+
+# Pure answers, the same on every machine
+
+static func compute_time_of_day_from_clock(server_seconds: float, day_length_seconds: float) -> float:
+	if day_length_seconds <= 0.0 or not is_finite(server_seconds):
+		return 0.0
+	var hour := fposmod(server_seconds, day_length_seconds) / day_length_seconds * DAY_HOURS
+	return hour if hour < DAY_HOURS else 0.0
+
+
+static func time_string_at(hour: float) -> String:
+	# The nudge keeps 06:30 from reading 06:29 after a trip through the clock.
+	var minutes := floori(fposmod(hour, DAY_HOURS) * 60.0 + 0.0001) % 1440
+	return "%02d:%02d" % [floori(minutes / 60.0), minutes % 60]
+
+
+## From the ground towards the sun. North is -z.
+static func sun_direction(hour: float) -> Vector3:
+	return _orbit((hour - SUNRISE) / DAY_HOURS * TAU)
+
+
+## The moon is always full and half a day behind the sun, so exactly one of them is up.
+static func moon_direction(hour: float) -> Vector3:
+	return _orbit((hour - SUNRISE) / DAY_HOURS * TAU + PI)
+
+
+static func _orbit(angle: float) -> Vector3:
+	var up := sin(angle)
+	# Below the horizon the lean is mirrored, so both of them always cross the south.
+	return Vector3(cos(angle), up * cos(LEAN), absf(up) * sin(LEAN)).rotated(Vector3.UP, TURN)
+
+
+## Degrees above the horizon.
+static func sun_elevation(hour: float) -> float:
+	return rad_to_deg(asin(clampf(sin((hour - SUNRISE) / DAY_HOURS * TAU) * cos(LEAN), -1.0, 1.0)))
+
+
+static func phase_at(hour: float) -> Phase:
+	var elevation := sun_elevation(hour)
+	if elevation <= NIGHT_SUN:
+		return Phase.NIGHT
+	if elevation >= LOW_SUN:
+		return Phase.MIDDAY
+	if fposmod(hour, DAY_HOURS) < 12.0:
+		return Phase.DAWN
+	return Phase.GOLDEN_HOUR if elevation > 0.0 else Phase.DUSK
+
+
+static func light_trigger_at(hour: float) -> float:
+	return 1.0 - smoothstep(NIGHT_SUN, LAMPS_FROM, sun_elevation(hour))
+
+
+## The paint for an hour under a sky this grey and air this warm, each 0 to 1.
+static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
+	hour = fposmod(hour, DAY_HOURS)
+	var row := 1
+	while row < PAINT.size() - 1 and PAINT[row][0] <= hour:
+		row += 1
+	var a := PAINT[row - 1]
+	var b := PAINT[row]
+	var part := smoothstep(0.0, 1.0, inverse_lerp(a[0], b[0], hour))
+	var look := Look.new()
+	look.zenith = (a[1] as Color).lerp(b[1], part)
+	look.middle = (a[2] as Color).lerp(b[2], part)
+	look.horizon = (a[3] as Color).lerp(b[3], part)
+	look.glow = (a[4] as Color).lerp(b[4], part)
+	look.light = (a[5] as Color).lerp(b[5], part)
+	look.light_energy = lerpf(a[6], b[6], part)
+	look.ambient = (a[7] as Color).lerp(b[7], part)
+	look.ambient_energy = lerpf(a[8], b[8], part)
+	var dark := light_trigger_at(hour)
+	# The sun hands over to the moon right at the horizon, while neither gives any light.
+	var elevation := sun_elevation(hour)
+	look.light_energy *= smoothstep(0.0, 5.0, absf(elevation))
+	look.light_way = sun_direction(hour) if elevation >= 0.0 else moon_direction(hour)
+	# Dry desert air: a golden horizon under the same blue.
+	look.horizon = look.horizon.lerp(look.horizon * Color(1.06, 0.89, 0.70), warmth)
+	look.middle = look.middle.lerp(look.middle * Color(1.05, 0.97, 0.90), warmth)
+	look.light = look.light.lerp(look.light * Color(1.0, 0.95, 0.85), warmth)
+	look.cloud_lit = Color.WHITE.lerp(look.light, 0.55).lerp(look.middle.lightened(0.12), dark)
+	look.cloud_shade = look.middle.lerp(look.cloud_lit, 0.45)
+	# Overcast pulls the whole sky together and takes the sun away, not the visibility.
+	var grey := OVERCAST_DAY.lerp(OVERCAST_NIGHT, dark)
+	grey = grey.lerp(look.horizon, 0.18)
+	look.zenith = look.zenith.lerp(grey.darkened(0.22), gloom)
+	look.middle = look.middle.lerp(grey.darkened(0.08), gloom)
+	look.horizon = look.horizon.lerp(grey.lightened(0.14), gloom)
+	look.cloud_lit = look.cloud_lit.lerp(grey.lightened(0.10), gloom)
+	look.cloud_shade = look.cloud_shade.lerp(grey.darkened(0.20), gloom)
+	look.light = look.light.lerp(grey.lightened(0.5), gloom * 0.7)
+	look.light_energy *= 1.0 - 0.72 * gloom
+	look.ambient = look.ambient.lerp(grey.lightened(0.25), gloom * 0.6)
+	look.ambient_energy *= 1.0 - 0.10 * gloom
+	return look
+
+
+func _seconds_for(hour: float) -> float:
+	return fposmod(hour, DAY_HOURS) / DAY_HOURS * day_length_seconds
+
+
+func _announce() -> void:
+	var next := phase_at(time_of_day)
+	if next == _phase:
+		return
+	var was_night := is_night()
+	_phase = next
+	phase_changed.emit(next)
+	if is_night() != was_night:
+		night_changed.emit(is_night())
+
+
+# Painting. Never reached without a display.
+
+func _make_light() -> void:
+	_sky = ShaderMaterial.new()
+	_sky.shader = load("res://scripts/world_gen/atmosphere/dynamic_sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = _sky
+	# Nothing is lit by the sky's cube map, so keep it tiny and spread over frames.
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_energy = 1.0
+	environment.fog_sky_affect = 0.0
+	environment.fog_density = 1.0
+	environment.fog_depth_curve = 1.25
+	var holder := WorldEnvironment.new()
+	holder.environment = environment
+	add_child(holder)
+	# One light is enough: the sun and the moon are never up together.
+	key_light = DirectionalLight3D.new()
+	key_light.name = "KeyLight"
+	key_light.shadow_enabled = true
+	key_light.directional_shadow_max_distance = SHADOW_REACH
+	add_child(key_light)
+
+
+func _paint(delta: float) -> void:
+	var hour := time_of_day
+	var gloom := weather.part(RegionalWeather.Part.GLOOM)
+	var look := look_at_hour(hour, gloom, weather.part(RegionalWeather.Part.WARMTH))
+	var dark := light_trigger_at(hour)
+	# Shadows stop growing just above the horizon, where the light is almost gone anyway.
+	var way := look.light_way
+	way.y = maxf(way.y, LOWEST_LIGHT)
+	key_light.basis = Basis.looking_at(-way, Vector3.UP)
+	key_light.light_color = look.light
+	key_light.light_energy = look.light_energy
+	environment.ambient_light_color = look.ambient
+	environment.ambient_light_energy = look.ambient_energy
+	environment.fog_light_color = look.horizon
+	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
+	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
+	var wind := weather.wind()
+	_cloud_drift += Vector2(wind.x, wind.z) * delta * -0.0011
+	_sky.set_shader_parameter("zenith", look.zenith)
+	_sky.set_shader_parameter("middle", look.middle)
+	_sky.set_shader_parameter("horizon", look.horizon)
+	_sky.set_shader_parameter("ground", look.horizon.darkened(0.25))
+	_sky.set_shader_parameter("glow", look.glow)
+	_sky.set_shader_parameter("sun_paint", Color.WHITE.lerp(look.light, 0.45))
+	_sky.set_shader_parameter("cloud_lit", look.cloud_lit)
+	_sky.set_shader_parameter("cloud_shade", look.cloud_shade)
+	_sky.set_shader_parameter("sun_way", sun_direction(hour))
+	_sky.set_shader_parameter("moon_way", moon_direction(hour))
+	_sky.set_shader_parameter("glow_power", 1.0 - smoothstep(0.0, 1.0, dark))
+	_sky.set_shader_parameter("stars", smoothstep(0.35, 1.0, dark))
+	_sky.set_shader_parameter("star_turn", Basis(Vector3(0.0, sin(LEAN), -cos(LEAN)), hour / DAY_HOURS * TAU))
+	_sky.set_shader_parameter("cover", weather.part(RegionalWeather.Part.CLOUD))
+	_sky.set_shader_parameter("gloom", gloom)
+	_sky.set_shader_parameter("mist", weather.part(RegionalWeather.Part.MIST))
+	_sky.set_shader_parameter("cloud_drift", _cloud_drift)
+	weather.paint(delta, look.horizon.lerp(Color.WHITE, lerpf(0.7, 0.35, dark)))

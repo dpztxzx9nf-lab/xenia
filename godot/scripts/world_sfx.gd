@@ -22,6 +22,11 @@ const CLIPS := [
 	"impact_steel", "jump_land", "pickup_item", "shell_clink", "step_dirt", "step_grass",
 	"step_metal", "step_wood", "swing_heavy", "swing_light", "ui_click", "ui_hover", "zombie_aggro", "zombie_death",
 	"zombie_groan",
+	"shot_rifle_556", "shot_rifle_762", "shot_smg", "shot_pistol", "shot_revolver",
+	"shot_shotgun", "shot_sniper", "shot_crossbow", "shot_suppressed",
+	"reload_mag_out", "reload_mag_in", "dry_fire_click",
+	"melee_swing_light", "melee_swing_heavy", "melee_hit_blade", "melee_hit_wood_bat",
+	"melee_hit_metal_crowbar", "melee_hit_axe_chop",
 ]
 
 var _streams: Dictionary = {}
@@ -114,6 +119,25 @@ func play_footstep(at: Vector3, surface: String, pace: float, crouching: bool, s
 func play_land(at: Vector3, fall_speed: float) -> void:
 	var weight := smoothstep(2.4, 8.5, fall_speed)
 	play_3d("jump_land", at, lerpf(-16.0, -9.0, weight), 26.0, 5.0)
+
+
+func play_melee_swing(kind: String, at: Vector3) -> void:
+	var heavy := kind in ["crowbar", "baseball_bat", "fire_axe"]
+	play_3d("melee_swing_heavy" if heavy else "melee_swing_light", at, -5.0 if heavy else -8.0, 22.0, 5.0)
+
+
+func play_melee_hit(kind: String, at: Vector3) -> void:
+	var clip := "melee_hit_blade"
+	match kind:
+		"baseball_bat":
+			clip = "melee_hit_wood_bat"
+		"crowbar", "iron_club":
+			clip = "melee_hit_metal_crowbar"
+		"camp_hatchet", "fire_axe":
+			clip = "melee_hit_axe_chop"
+		"combat_knife", "machete":
+			clip = "melee_hit_blade"
+	play_3d(clip, at, -6.2, 28.0, 6.0)
 
 
 func play_impact(kind: String, at: Vector3) -> void:

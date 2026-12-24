@@ -22,8 +22,14 @@ const MAX_HEALTH := 3.0
 const HIT_RANGE := 1.55
 const HIT_REACH := 2.0
 const HIT_HEIGHT := 2.1
-const HIT_COOLDOWN := 1.05
-const HIT_WINDUP := 0.30
+# Each kind strikes in its own way. A runner springs from further out and covers the gap
+# while it swings. The heavy kinds raise their fists long enough for a player to get clear.
+const STRIKE_RANGE := {Kind.WALKER: HIT_RANGE, Kind.RUNNER: 2.9, Kind.BRUTE: 1.75, Kind.BOSS: 1.75}
+const HIT_COOLDOWN := {Kind.WALKER: 1.05, Kind.RUNNER: 1.25, Kind.BRUTE: 2.1, Kind.BOSS: 1.9}
+const LUNGE_SPEED := 7.4
+const LUNGE_STARTS := 0.20  # Seconds before the blow lands that the runner leaves the ground.
+const SLAM_RADIUS := 2.7
+const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
 const CORPSE_TIME := 5.0
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
@@ -33,11 +39,10 @@ const BUILD := {
 }
 
 # The heavy bodies are already broad, so they are only scaled evenly.
-const BODY_SCALE := {Kind.WALKER: 1.0, Kind.RUNNER: 1.0, Kind.BRUTE: 1.11, Kind.BOSS: 1.2}
+const BODY_SCALE := {Kind.WALKER: 1.0, Kind.RUNNER: 0.98, Kind.BRUTE: 1.16, Kind.BOSS: 1.26}
 const LOOKS := {
-	Kind.WALKER: [Humanoid.Look.MAN, Humanoid.Look.WOMAN, Humanoid.Look.OFFICE, Humanoid.Look.RUNNER],
-	Kind.RUNNER: [Humanoid.Look.RUNNER, Humanoid.Look.WOMAN, Humanoid.Look.MAN],
-	Kind.BRUTE: [Humanoid.Look.HEAVY], Kind.BOSS: [Humanoid.Look.FOREMAN],
+	Kind.WALKER: Humanoid.Look.SHAMBLER, Kind.RUNNER: Humanoid.Look.RUNNER,
+	Kind.BRUTE: Humanoid.Look.BRUTE, Kind.BOSS: Humanoid.Look.BOSS,
 }
 
 var player: Node3D
@@ -107,8 +112,9 @@ func _ready() -> void:
 	add_child(humanoid)
 	# The number in the name is shared online, so everyone sees the same person.
 	var number := int(name.substr(6)) if name.begins_with("Zombie") else int(get_instance_id() % 9973)
-	var looks: Array = LOOKS[kind]
-	humanoid.setup(looks[posmod(number, looks.size())], number, arena_id >= 0)
+	humanoid.setup(LOOKS[kind], number, arena_id >= 0)
+	humanoid.slammed.connect(_on_slam)
+	humanoid.stomped.connect(_on_stomp)
 	humanoid.scale = Vector3.ONE * BODY_SCALE[kind]
 
 	floor_snap_length = 0.35
@@ -201,8 +207,7 @@ func show_hit(zone: int) -> void:
 		at = global_position + up * 0.45
 	FX.blood(get_parent(), at - away * 0.18, (away * -0.5 + up * 0.35), 12 if zone == Zone.HEAD else 7)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
-	if kind < Kind.BRUTE:
-		humanoid.react_hit(zone == Zone.HEAD)
+	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else 1.0)
 
 
 func _away() -> Vector3:
@@ -287,7 +292,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	velocity = Vector3.ZERO
 	humanoid.position = Vector3.ZERO
 	humanoid.rotation.x = 0.0
-	humanoid.die()
+	humanoid.die(away)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", aim_center())
 	WorldSfx.zombie_death(global_position + up * 1.1)
 
@@ -317,6 +322,9 @@ func _tick_corpse(delta: float) -> void:
 		height = 0.0
 	if not _stained and height < 0.02 and _corpse_velocity.length() < 0.6 and _die_t < CORPSE_TIME - 0.7:
 		_stained = true
+		if kind >= Kind.BRUTE:
+			FX.dust(get_parent(), global_position, 0.9)
+			WorldSfx.play_3d("impact_dirt", global_position, -6.0, 40.0, 8.0)
 		FX.stain(get_parent(), aim_center() - up * (aim_center() - global_position).dot(up), randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
 	if _die_t < 1.0:
 		humanoid.position.y -= delta * 0.5
@@ -362,7 +370,10 @@ func _physics_process(delta: float) -> void:
 		if crawling:
 			speed = minf(speed, CRAWL_SPEED + (0.6 if kind == Kind.RUNNER else 0.0))
 		if _swing_in >= 0.0:
-			speed *= 0.35
+			# Heavy kinds plant their feet for the slam.
+			speed *= 0.35 if kind < Kind.BRUTE else 0.0
+			if _lunging():
+				speed = LUNGE_SPEED
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
 	else:
@@ -373,7 +384,7 @@ func _physics_process(delta: float) -> void:
 	if arena_id >= 0 and (_chasing or home_range <= 0.0):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
-	tangent = tangent.move_toward(wish * speed, ACCEL * delta)
+	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
 	velocity = tangent + up * radial
 	move_and_slide()
 
@@ -433,6 +444,10 @@ func _can_reach(reach: float) -> bool:
 	return gap.slide(up).length() <= reach * (1.0 if kind < Kind.BRUTE else 1.25)
 
 
+func _lunging() -> bool:
+	return kind == Kind.RUNNER and not crawling and _swing_in >= 0.0 and _swing_in < LUNGE_STARTS
+
+
 func _try_hit_player(delta: float) -> void:
 	if player == null:
 		_swing_in = -1.0
@@ -445,15 +460,52 @@ func _try_hit_player(delta: float) -> void:
 			elif player.has_method("take_damage"):
 				player.take_damage(DAMAGE[kind])
 		return
-	if _hit_cd > 0.0 or not _can_reach(HIT_RANGE):
+	if _hit_cd > 0.0 or not _can_reach(STRIKE_RANGE[kind] if not crawling else HIT_RANGE):
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
-	_hit_cd = HIT_COOLDOWN
-	_swing_in = HIT_WINDUP
+	_hit_cd = HIT_COOLDOWN[kind]
+	_swing_in = Humanoid.ATTACK_LANDS[LOOKS[kind]]
 	humanoid.attack()
 	_play_aggro()
 	swung.emit()
+
+
+## The fists of a slam reach the ground. Every game shows this for itself, and each one
+## only ever moves its own player, so nothing about it has to be sent.
+func _on_slam() -> void:
+	if dead:
+		return
+	var up := _movement_up()
+	var at: Vector3 = global_position - global_basis.z * 0.85 * float(BODY_SCALE[kind])
+	FX.slam(get_parent(), at + up * 0.03, SLAM_RADIUS)
+	WorldSfx.play_3d("impact_dirt", at, 0.0, 48.0, 10.0)
+	WorldSfx.play_3d("melee_swing_heavy", at, -8.0, 30.0, 8.0)
+	var host := get_parent()
+	var me: Variant = host.get("player") if host else null
+	if not is_instance_valid(me) or not me is Node3D or not me.has_method("shove"):
+		return
+	var gap: Vector3 = me.global_position - at
+	if absf(gap.dot(up)) > 1.4:
+		return
+	var near := 1.0 - gap.slide(up).length() / SLAM_RADIUS
+	if near > 0.0 and _open_to(me):
+		var out: Vector3 = (me.global_position - global_position).slide(up).normalized()
+		me.shove((out * SLAM_SHOVE + up * 2.6) * lerpf(0.6, 1.0, near))
+
+
+func _on_stomp() -> void:
+	if not dead:
+		FX.dust(get_parent(), global_position, 0.35)
+		WorldSfx.play_3d("step_dirt", global_position, -5.0, 26.0, 7.0)
+
+
+# Nothing solid stands between the slam and this body.
+func _open_to(body: Node3D) -> bool:
+	var up := _movement_up()
+	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, body.global_position + up * 0.9, 1)
+	query.exclude = [get_rid(), body.get_rid()] if body is CollisionObject3D else [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _clear_reach() -> bool:

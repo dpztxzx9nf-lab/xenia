@@ -165,6 +165,15 @@ func take_damage(amount: float) -> void:
 		_begin_death()
 
 
+## Thrown back by something heavy. Ignored while down or sitting in a vehicle.
+func shove(push: Vector3) -> void:
+	if dying or health <= 0.0 or not is_physics_processing():
+		return
+	velocity += push
+	if camera_rig:
+		camera_rig.add_shake(0.030, 0.012, 9.0)
+
+
 ## Down on the ground, when someone else's game says so.
 func go_down() -> void:
 	if dying:

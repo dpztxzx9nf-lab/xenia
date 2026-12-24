@@ -22,7 +22,7 @@ func _ready() -> void:
 		var body := Node3D.new()
 		body.set_script(HUMAN)
 		add_child(body)
-		body.global_position = under + Vector3(look * 1.1 - 2.75, 0, 0)
+		body.global_position = under + Vector3(look * 1.5 - 2.25, 0, 0)
 		body.setup(look, look, true)
 		if look == 0:
 			body.lose_head()

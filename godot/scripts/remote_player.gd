@@ -10,6 +10,7 @@ var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
 var _look_applied := false
+const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
@@ -194,7 +195,11 @@ func _render_shot(data: Dictionary) -> void:
 		var visual_ends: Array = []
 		for at in ends:
 			visual_ends.append(_v(at))
-		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, _weapon != "rpg")
+		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, _weapon not in ["rpg", "crossbow"])
+	if _weapon == "crossbow" and not ends.is_empty() and get_parent():
+		var bolt := Bolt.new()
+		get_parent().add_child(bolt)
+		bolt.launch_remote(_visual_anchor().get("position", from), _v(ends[0]))
 	if _weapon == "rpg":
 		if not ends.is_empty() and get_parent():
 			var rocket := Node3D.new()

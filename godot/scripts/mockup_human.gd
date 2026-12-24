@@ -2,6 +2,7 @@ extends Node3D
 
 # Playable Quaternius Superhero body.
 
+const Melee := preload("res://scripts/melee.gd")
 const UAL_PATH := "res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf"
 const MALE_PATH := "res://mockup_assets/quaternius_superhero_male.glb"
 const FEMALE_PATH := "res://mockup_assets/quaternius_superhero_female.gltf"
@@ -172,6 +173,7 @@ func set_weapon(kind: String) -> void:
 	if _rifle and _rifle.get_parent() != self:
 		_rifle.reparent(self, true)
 	_weapon = kind
+	_melee_at = -1.0
 	_holding = Weapons.DEFS.has(kind)
 	_weapon_samples.erase(kind)
 	if _rifle:
@@ -185,7 +187,7 @@ func set_weapon(kind: String) -> void:
 # and some long guns were too big. Scale is uniform about the grip (the node origin), so
 # the silhouette stays the same and the grip/support metas scale with it.
 const WEAPON_SCALE := {
-	"glock": 0.50, "deagle": 0.52,
+	"glock": 0.50, "deagle": 0.52, "revolver": 1.0,
 	"uzi": 0.85, "mpx": 0.82,
 	"scar": 0.94,
 	"rpg": 0.80,
@@ -194,7 +196,7 @@ const WEAPON_SCALE := {
 	"lmg_tan": 0.92,
 }
 var _hand_attach: BoneAttachment3D
-const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "deagle": 0.052,}
+const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "deagle": 0.052, "revolver": 0.048}
 
 func _apply_weapon_scale() -> void:
 	var f: float = WEAPON_SCALE.get(_weapon, 1.0)
@@ -203,6 +205,12 @@ func _apply_weapon_scale() -> void:
 
 func swing() -> void:
 	_hit_left = 0.0
+	if Melee.has(_weapon):
+		# The next one comes back the other way, unless there was a pause.
+		_melee_side = _melee_side + 1 if _melee_rest < 0.45 else 0
+		_melee_at = 0.0
+		_melee_caught = 0.0
+		return
 	_play_attack()
 
 
@@ -295,7 +303,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 		want = "Sprint_Loop"
 	elif moving:
 		want = "Walk_Loop"
-	elif _holding:
+	elif _holding and not Melee.has(_weapon):
 		want = _first_clip(["Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Sword_Idle"])
 		if want.is_empty():
 			want = "Idle_Loop"
@@ -394,6 +402,7 @@ const LONG_GUNS := {
 	"rattler": [Vector2(-0.355, 0.095), Vector2(0.000, 0.005), Vector2(0.185, 0.064), 0.72],
 	"uzi": [Vector2(-0.262, 0.045), Vector2(-0.008, 0.030), Vector2(0.140, 0.064), 0.55],
 	"mpx": [Vector2(-0.340, 0.140), Vector2(0.010, 0.045), Vector2(0.235, 0.118), 0.60],
+	"crossbow": [Vector2(-0.312, 0.055), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"svch": [Vector2(-0.243, 0.070), Vector2(-0.010, 0.018), Vector2(0.250, 0.040), 0.62],
 	"bolt": [Vector2(-0.348, -0.025), Vector2(-0.055, -0.005), Vector2(0.170, -0.023), 0.70],
 	"lmg_tan": [Vector2(-0.345, 0.090), Vector2(0.000, 0.000), Vector2(0.270, 0.050), 0.90],
@@ -723,6 +732,15 @@ const PISTOL_FINGERS_L := {
 	"thumb": [0.0, 0.3, 0.3],
 }
 
+# Closed round a tool handle, with every finger and the thumb wrapped.
+const FIST_FINGERS := {
+	"index": [1.22, 1.16, 0.70],
+	"middle": [1.27, 1.14, 0.70],
+	"ring": [1.30, 1.12, 0.70],
+	"pinky": [1.30, 1.10, 0.70],
+	"thumb": [0.10, 0.45, 0.55],
+}
+
 
 func _pose_pistol_fingers(side: String, table: Dictionary, weight: float = 1.0) -> void:
 	for finger in table:
@@ -738,6 +756,8 @@ func _pose_pistol_fingers(side: String, table: Dictionary, weight: float = 1.0) 
 
 
 func _overlay_hold() -> bool:
+	if Melee.has(_weapon):
+		return false
 	if is_pistol() and _holding and _hit_left <= 0.0:
 		return true
 	return _holding and not _sprinting and _swing_left <= 0.0 and _hit_left <= 0.0 and _clip != "Pistol_Idle_Loop" and _clip != "Pistol_Aim_Neutral" and _clip != "Sword_Idle" and _clip != "Pistol_Shoot"
@@ -866,6 +886,7 @@ func _process(delta: float) -> void:
 	_tac = move_toward(_tac, _tac_want, rate)
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
+	_tick_swing(delta)
 	_apply_pose(delta)
 	if _downed:
 		return
@@ -889,6 +910,9 @@ func _process(delta: float) -> void:
 	elif _has_long_gun_pose() and _rifle and _rifle.visible:
 		_stand_armed_sprint(0.30, 0.45)
 		_pose_long_gun()
+	elif Melee.has(_weapon) and _rifle and _rifle.visible:
+		_stand_armed_sprint(0.30, 0.45)
+		_pose_melee()
 	_apply_sprint_lean()
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
@@ -1400,6 +1424,7 @@ const PISTOL_HAND_BASIS := Basis(Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(-1,
 const PISTOL_GRIP_R := {
 	"glock": Vector3(-0.029, 0.090, 0.010),
 	"deagle": Vector3(-0.032, 0.094, 0.012),
+	"revolver": Vector3(-0.031, 0.093, 0.010),
 }
 
 
@@ -1436,7 +1461,19 @@ func _pistol_hand_attach() -> void:
 	var width: float = PISTOL_SUPPORT_WIDTH[_weapon]
 	var wrap := grip - axes.y * 0.046 - axes.x * width - axes.z * 0.025
 	var hand_basis := axes * Basis(Vector3.RIGHT, -0.26) * Basis(Vector3.UP, -0.86) * Basis(Vector3.BACK, -0.35)
-	if exchange > 0.0:
+	if exchange > 0.0 and _weapon == "revolver":
+		var gun := Transform3D(hand.basis * _rifle.basis, grip)
+		var belt := global_position - global_basis.x * 0.22 + global_basis.y * 0.99 - global_basis.z * 0.12
+		var move: Array = _rifle.left_hand()
+		var spots: Array[Vector3] = [wrap, wrap]
+		for i in 2:
+			if move[i] is Vector3:
+				spots[i] = gun * _to_rig(move[i]) - axes.x * 0.050 - axes.y * 0.075 - axes.z * 0.020
+			elif move[i] == "belt":
+				spots[i] = belt
+		wrap = wrap.lerp(spots[0].lerp(spots[1], move[2]), exchange)
+		hand_basis = hand_basis.slerp(axes * Basis(Vector3.UP, -0.75) * Basis(Vector3.BACK, -0.95), exchange)
+	elif exchange > 0.0:
 		var gun := Transform3D(hand.basis * _rifle.basis, grip)
 		var socket: Vector3 = _rifle.get_meta("pistol_mag_socket")
 		var mag: Vector3 = gun * (socket + _rifle.pistol_mag_offset(reload))
@@ -1569,6 +1606,98 @@ func _stand_armed_sprint(normal_weight: float, tac_weight: float) -> void:
 		if cb >= 0:
 			_rotate_bone_global(cb, Quaternion(rs, -amt))
 	_dst.force_update_all_bone_transforms()
+
+
+# --- Hand weapons -------------------------------------------------------------------
+# One clock drives the body, the first-person view and the sound of the swing.
+var _melee_at := -1.0  # seconds into the swing, or below zero at rest
+var _melee_side := 0
+var _melee_rest := 1.0  # seconds since the last swing ended
+var _melee_caught := 0.0  # seconds the blade is still held by what it hit
+
+
+## How far through a swing the held hand weapon is, from 0 to 1, or below zero at rest.
+func swing_phase() -> float:
+	return _melee_at / Weapons.cycle_time(_weapon) if _melee_at >= 0.0 else -1.0
+
+
+func swing_side() -> int:
+	return _melee_side
+
+
+## The swing has bitten into something and drags for a moment.
+func catch_swing(seconds: float) -> void:
+	_melee_caught = seconds
+
+
+func _tick_swing(delta: float) -> void:
+	_melee_rest += delta
+	if _melee_at < 0.0:
+		return
+	if _melee_caught > 0.0:
+		_melee_caught -= delta
+		return
+	var before := _melee_at
+	_melee_at += delta
+	# The rush of air peaks just as the swing comes through.
+	var loud := maxf(Melee.contact(_weapon) - 0.09, 0.0)
+	if before <= loud and _melee_at > loud:
+		WorldSfx.play_melee_swing(_weapon, global_position + global_basis.y.normalized() * 1.35)
+	if _melee_at >= Weapons.cycle_time(_weapon):
+		_melee_at = -1.0
+		_melee_rest = 0.0
+
+
+func _pose_melee() -> void:
+	if _dst == null:
+		return
+	var gun := Melee.of(_weapon)
+	var at := swing_phase()
+	var run := smoothstep(0.0, 1.0, maxf(_carry, _tac)) if at < 0.0 else 0.0
+	var tool := Melee.place(_weapon, at, _melee_side, run)
+	var held := Melee.grip(_weapon, tool, at)
+	var body := global_basis.orthonormalized()
+	if _hit_left <= 0.0:
+		# Turn the chest with the arms: back for the windup, then through with the swing.
+		var turn := clampf(((gun["hold"][0] as Vector3).x - held.x) * 1.5, -0.35, 0.60)
+		var bend := clampf(((gun["hold"][0] as Vector3).y - held.y) * 0.9, -0.22, 0.16) if at >= 0.0 else 0.0
+		var rig := _dst.global_basis.orthonormalized().inverse()
+		var rig_up := (rig * body.y).normalized()
+		var rig_side := (rig * body.x).normalized()
+		for bone: String in ["spine_01", "spine_02", "spine_03"]:
+			_rotate_bone_global(_dst.find_bone(bone), Quaternion(rig_up, turn / 3.0) * Quaternion(rig_side, -bend / 3.0))
+		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(rig_up, -turn * 0.4))
+		_rotate_bone_global(_dst.find_bone("Head"), Quaternion(rig_up, -turn * 0.6) * Quaternion(rig_side, bend))
+		var eye := Transform3D(body * Basis(Vector3.RIGHT, _aim_pitch * (0.7 if at >= 0.0 else 0.25)), _bone_pos("Head") + body.y * 0.05 - body.z * 0.04)
+		var shoulder_r := _bone_pos("upperarm_r")
+		var fist := eye * Melee.fist(tool, held)
+		_reach_arm("upperarm_r", "lowerarm_r", "hand_r", fist.origin, shoulder_r - body.y * 0.30 + body.x * 0.22 + body.z * 0.06)
+		_set_wrist_basis("hand_r", fist.basis)
+		var shoulder_l := _bone_pos("upperarm_l")
+		var elbow_l := shoulder_l - body.y * 0.30 - body.x * 0.18
+		if gun.has("left"):
+			# Follow the handle from where the right hand really ended up.
+			var grip := _held_tool(tool, held)
+			var other := Melee.fist(grip, grip * Vector3(float(gun["left"]), 0.0, 0.0), true)
+			_reach_arm("upperarm_l", "lowerarm_l", "hand_l", other.origin, elbow_l)
+			_set_wrist_basis("hand_l", other.basis)
+			_pose_pistol_fingers("l", FIST_FINGERS)
+		elif gun.has("guard") and run < 1.0:
+			var up_front := eye * Transform3D(Melee.GUARD_TURN, gun["guard"])
+			_reach_arm("upperarm_l", "lowerarm_l", "hand_l", _bone_pos("hand_l").lerp(up_front.origin, 1.0 - run), elbow_l)
+			_set_wrist_basis("hand_l", up_front.basis, 1.0 - run)
+			_pose_pistol_fingers("l", FIST_FINGERS, 1.0 - run)
+	_pose_pistol_fingers("r", FIST_FINGERS)
+	var shown := _held_tool(tool, held)
+	# The body's weapon node is mirrored.
+	_rifle.global_transform = Transform3D(Basis(shown.basis.x, shown.basis.y, -shown.basis.z), shown.origin)
+
+
+## Where the tool is when it sits in the right hand as the arm has really been posed.
+func _held_tool(tool: Transform3D, held: Vector3) -> Transform3D:
+	var hand := _bone_xf_world("hand_r")
+	hand.basis = hand.basis.orthonormalized()
+	return hand * Melee.fist(tool, held).affine_inverse() * tool
 
 
 # The left hand on its own running swing, kept clear of the hip.

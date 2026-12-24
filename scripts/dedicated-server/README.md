@@ -2,7 +2,7 @@
 
 Headless Godot 4.8 server for the shared online world. Clients try this server first at `xenia-play.thinkcore.io` over encrypted UDP (ENet + DTLS). If it is unreachable, PLAY falls back to the existing WebSocket relay.
 
-The server runs the same first zone as PLAY: survivor camp, Main Street, shared zombies, downed/revive, supply runs, and the camp supply table. Camp stays a safe zone.
+The server runs the same first zone as PLAY: survivor camp, Main Street, the highway loop with its gas station, barn and houses, shared zombies, downed/revive, supply runs, and the camp supply table. Camp stays a safe zone. A game with a different map version is turned away and uses the relay, so update the server and the game together.
 
 ## Local or Tailscale test
 

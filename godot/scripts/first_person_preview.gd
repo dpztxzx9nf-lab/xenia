@@ -5,7 +5,8 @@ const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Crew = preload("res://scripts/crew_skin.gd")
 const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
-const PISTOLS := ["glock", "deagle"]
+const Melee := preload("res://scripts/melee.gd")
+const PISTOLS := ["glock", "deagle", "revolver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
 const HANDS := "res://mockup_assets/view_hands/"
@@ -19,6 +20,8 @@ const RELOAD_VIEW := {
 	"rocket": [Vector3(-0.06, 0.05, 0.16), Vector3(0.0, 0.22, 0.10)],
 	"cord": [Vector3(-0.04, 0.06, 0.0), Vector3(0.15, 0.05, 0.10)],
 	"pistol": [Vector3(-0.09, 0.08, 0.02), Vector3(0.35, 0.10, 0.30)],
+	"cylinder": [Vector3(-0.10, 0.09, 0.05), Vector3(-0.30, 0.30, 0.26)],
+	"crossbow": [Vector3(-0.10, 0.02, -0.02), Vector3(0.10, 0.16, -0.12)],
 }
 const RELOAD_POUCH := Vector3(-0.06, -0.50, -0.36)
 
@@ -54,7 +57,7 @@ func _ready() -> void:
 	_model.hide()
 	_skin_mat = Boot.matte(Boot.SKIN.darkened(0.16))
 	_cuff_mat = Boot.matte(Boot.player_shirt)
-	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "forearm_r", "forearm_l"]:
+	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "forearm_r", "forearm_l", "fist_r", "fist_l"]:
 		_hand_meshes[title] = load(HANDS + title + ".res")
 	for i in 2:
 		_arms.append(_new_piece(_hand_meshes[["forearm_r", "forearm_l"][i]], _skin_mat))
@@ -177,7 +180,7 @@ func _support_hand() -> Transform3D:
 ## Take the support hand off the weapon to work the reload. The old magazine
 ## leaves with the hand, and the new one comes back up with it.
 func _reload_support(resting: Transform3D, phase: float) -> Transform3D:
-	if _kind not in PISTOLS:
+	if String(WeaponHandling.DEFS[_kind]["style"]) != "pistol":
 		var move: Array = _model.left_hand()
 		return _place_of(move[0], resting).interpolate_with(_place_of(move[1], resting), move[2])
 	var axes := _gun_axes()
@@ -281,6 +284,38 @@ func _exit_tree() -> void:
 	_show_scope(false)
 
 
+## A hand weapon: the same table that moves the body, held in closed fists.
+func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> void:
+	_show_scope(false)
+	var body: Node = player.get("humanoid")
+	var at: float = body.swing_phase()
+	var gun := Melee.of(_kind)
+	var running := at < 0.0 and (bool(player.get("net_sprinting")) or tactical)
+	_run = lerpf(_run, 1.0 if running else 0.0, 1.0 - exp(-(12.0 if running else 26.0) * delta))
+	var movement := clampf(float(player.get("net_speed")) * 0.14, 0.0, 1.0)
+	_clock += delta * (2.5 + movement * 8.0)
+	var move_amount := lerpf(0.0025, 0.015, movement) * (0.4 if at >= 0.0 else 1.0)
+	var sway := Vector3(sin(_clock), sin(_clock * 2.0) * 0.6, 0.0) * move_amount
+	var tool := Melee.place(_kind, at, body.swing_side(), _run)
+	var fist := Melee.fist(tool, Melee.grip(_kind, tool, at))
+	tool.origin += sway
+	fist.origin += sway
+	_model.transform = tool
+	_hands[0].mesh = _hand_meshes["fist_r"]
+	_hands[1].mesh = _hand_meshes["fist_l"]
+	_place_arm(0, fist, SHOULDERS[0])
+	if gun.has("left"):
+		_place_arm(1, Melee.fist(tool, tool * Vector3(float(gun["left"]), 0.0, 0.0), true), SHOULDERS[1])
+	elif gun.has("guard"):
+		var drop := Vector3(-0.04, -0.22, 0.06) * _run
+		_place_arm(1, Transform3D(Melee.GUARD_TURN, (gun["guard"] as Vector3) + drop - sway * 0.7), SHOULDERS[1] + Vector3(-0.06, 0.0, 0.0))
+	else:
+		_arms[1].hide()
+		_hands[1].hide()
+		_cuffs[1].hide()
+	_hold_exactly()
+
+
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
 	var equipped := String(player.get("weapon"))
 	if equipped != _kind or _build_rev != WeaponBuild.revision:
@@ -313,6 +348,10 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	if not _model.visible:
 		_show_scope(false)
 		return
+	if Melee.has(_kind):
+		_present_melee(player, tactical, delta)
+		return
+	_hands[0].mesh = _hand_meshes["grip_r"]
 	var reload_phase: float = player.reload_phase()
 	var shots := int(player.get("shots_fired"))
 	if shots != _shots_seen:

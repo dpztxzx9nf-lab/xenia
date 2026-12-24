@@ -27,6 +27,8 @@ const DEFS := {
 	"rpg": {"type": "iron", "rear": Vector2(-0.1175, 0.166), "front": Vector2(0.1445, 0.166), "eye": 0.115, "zoom": 1.45, "time": 0.38},
 	"glock": {"type": "iron", "rear": Vector2(-0.044, 0.2155), "front": Vector2(0.3225, 0.2145), "eye": 0.135, "zoom": 1.18, "time": 0.15},
 	"deagle": {"type": "iron", "rear": Vector2(-0.019, 0.2615), "front": Vector2(0.403, 0.2635), "eye": 0.150, "zoom": 1.22, "time": 0.19},
+	"revolver": {"type": "iron", "rear": Vector2(0.0032, 0.1046), "front": Vector2(0.1995, 0.1046), "eye": 0.330, "zoom": 1.24, "time": 0.20},
+	"crossbow": {"type": "iron", "rear": Vector2(-0.0460, 0.1640), "front": Vector2(0.4560, 0.1640), "eye": 0.075, "zoom": 1.45, "time": 0.28},
 	"mac1014": {"type": "iron", "rear": Vector2(0.087, 0.1740), "front": Vector2(0.771, 0.1680), "eye": 0.100, "zoom": 1.18, "time": 0.25},
 	"sawed_off": {"type": "bead", "rear": Vector2(0.160, 0.0850), "front": Vector2(0.6415, 0.0845), "eye": 0.190, "zoom": 1.10, "time": 0.19},
 	"cal50": {"type": "scope", "rear": Vector2(-0.030, 0.163), "front": Vector2(0.257, 0.163), "eye": 0.090, "zoom": 5.0, "time": 0.40, "scope": "posts"},

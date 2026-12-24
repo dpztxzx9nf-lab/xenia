@@ -23,11 +23,13 @@ extends RefCounted
 ## stock    [front, height of its axis, back, top and bottom of the butt, half width,
 ##          half height of the block that joins it to the receiver]
 ## cuts     boxes of the model that a fitted part replaces
+## pistol   held at arm's length, for one without a magazine to tell it by
 
 const RIFLE: Array[String] = ["optic", "muzzle", "underbarrel", "side", "magazine", "stock", "finish"]
 const PISTOL: Array[String] = ["optic", "muzzle", "side", "magazine", "finish"]
 const SHOTGUN: Array[String] = ["optic", "muzzle", "side", "finish"]
 const MARKSMAN: Array[String] = ["optic", "muzzle", "underbarrel", "magazine", "finish"]
+const CROSSBOW: Array[String] = ["optic", "underbarrel", "side", "finish"]
 const SUPPORT: Array[String] = ["optic", "muzzle", "underbarrel", "side", "finish"]
 
 const GUNS := {
@@ -187,6 +189,22 @@ const GUNS := {
 			"optic": [AABB(Vector3(-0.036, 0.2090, -0.03), Vector3(0.052, 0.06, 0.06)), AABB(Vector3(0.509, 0.2090, -0.03), Vector3(0.052, 0.06, 0.06))],
 			"muzzle": [AABB(Vector3(0.7575, 0.12, -0.02), Vector3(0.10, 0.05, 0.04))],
 		},
+	},
+	"revolver": {
+		"slots": SHOTGUN, "look": "metal", "scale": 0.80, "pistol": true,
+		"optics": ["iron", "reflex", "red_dot"],
+		"deck": [0.0975, 0.0150, 0.0800],
+		"muzzle": [0.2220, 0.0800, 0.0095, 0.0165, 0.120],
+		"side": {"at": [0.1650], "below": [0.0520]},
+		"cuts": {},
+	},
+	"crossbow": {
+		"slots": CROSSBOW, "look": "metal", "scale": 1.0,
+		"optics": ["iron", "reflex", "red_dot", "holo", "scope"],
+		"rail": [0.1400, -0.0640, 0.0960],
+		"under": [0.3400, 0.0440, 0.0150, 0.0, 0.0],
+		"side": {"at": [0.2140, 0.2980, 0.3500], "face": [0.0640, 0.0185]},
+		"cuts": {"optic": [AABB(Vector3(-0.0620, 0.1403, -0.02), Vector3(0.04, 0.05, 0.04)), AABB(Vector3(0.4400, 0.1105, -0.02), Vector3(0.03, 0.08, 0.04))]},
 	},
 }
 

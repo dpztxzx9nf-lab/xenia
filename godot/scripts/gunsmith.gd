@@ -408,6 +408,8 @@ func _fill_tray(category: String) -> void:
 
 func _pick_part(part: String) -> void:
 	_whole = false
+	if String(WeaponBuild.working(_kind)[_category]) != part:
+		WorldSfx.play_2d("gunsmith_snap", -7.0)
 	WeaponBuild.set_draft(_kind, _category, part)
 	_refresh_weapon()
 	_mark_choices()
@@ -417,6 +419,8 @@ func _pick_part(part: String) -> void:
 
 
 func _pick_slot(slot: int) -> void:
+	if int(WeaponBuild.working(_kind)["side_slot"]) != slot:
+		WorldSfx.play_2d("gunsmith_snap", -7.0)
 	WeaponBuild.set_draft_slot(_kind, slot)
 	_refresh_weapon()
 	_mark_choices()

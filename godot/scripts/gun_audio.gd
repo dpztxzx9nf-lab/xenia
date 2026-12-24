@@ -1,13 +1,42 @@
 extends Node
 
 # Movement and combat cues. Footsteps, hits and menus are made here in code.
-# Weapon sounds are files in res://audio/weapons, made for this game, one shot per weapon.
+# Handling sounds stay in res://audio/weapons. Firearm shots, mag swaps and dry fire
+# load from res://audio/sfx with the same ResourceLoader.exists path as WorldSfx.
 
 const MIX := 22050
 
 const FOLDER := "res://audio/weapons/"
+const SFX_FOLDER := "res://audio/sfx/"
 const VOICES := 18
 const SAW_LEVEL := {"idle": 0.30, "rev": 0.62, "cut": 0.70}
+const SHOT_PITCH := 0.04
+
+## Roster id -> shared firearm clip in res://audio/sfx.
+const SHOT_CLIP := {
+	"m4": "shot_rifle_556", "rattler": "shot_rifle_556",
+	"scar": "shot_rifle_762", "lmg_tan": "shot_rifle_762",
+	"ak": "shot_rifle_762", "ak47": "shot_rifle_762",
+	"mpx": "shot_smg", "uzi": "shot_smg",
+	"glock": "shot_pistol", "deagle": "shot_pistol",
+	"revolver": "shot_revolver",
+	"mossberg": "shot_shotgun", "mac1014": "shot_shotgun", "sawed_off": "shot_shotgun",
+	"svch": "shot_sniper", "bolt": "shot_sniper", "cal50": "shot_sniper",
+	"crossbow": "shot_crossbow",
+}
+
+## Local playback level in dB. Rapid-fire clips sit a little lower so stacked shots stay under the limiter.
+const SHOT_DB := {
+	"shot_rifle_556": -4.6, "shot_rifle_762": -3.8, "shot_smg": -6.8,
+	"shot_pistol": -4.2, "shot_revolver": -3.2, "shot_shotgun": -3.0,
+	"shot_sniper": -2.6, "shot_crossbow": -5.2, "shot_suppressed": -9.0,
+}
+
+const SFX_CLIPS := [
+	"shot_rifle_556", "shot_rifle_762", "shot_smg", "shot_pistol", "shot_revolver",
+	"shot_shotgun", "shot_sniper", "shot_crossbow", "shot_suppressed",
+	"reload_mag_out", "reload_mag_in", "dry_fire_click",
+]
 
 ## Set before adding to the scene for another player's weapon, so it is heard from where they are.
 var spatial := false
@@ -122,7 +151,12 @@ func ready_weapon(kind: String) -> void:
 	if kind == "" or not WeaponHandling.DEFS.has(kind):
 		return
 	if kind != "chainsaw":
-		_clip("shot_" + kind)
+		_clip(_shot_clip(kind, false))
+		if SHOT_CLIP.has(kind):
+			_clip("shot_suppressed")
+			_clip("reload_mag_out")
+			_clip("reload_mag_in")
+			_clip("dry_fire_click")
 	for cue in WeaponHandling.plan(kind, true)["cues"] + WeaponHandling.cycle_cues(kind):
 		_clip(cue[1])
 	_play("grab", 0.6, randf_range(0.95, 1.05))
@@ -130,12 +164,25 @@ func ready_weapon(kind: String) -> void:
 
 ## The shot, then the bolt or pump that follows it.
 func play_shot(kind: String, suppressed: bool = false) -> void:
-	var gain := (0.67 if spatial else 0.82) * randf_range(0.96, 1.0)
-	var pitch := randf_range(0.975, 1.025)
-	if suppressed:
-		gain *= 0.40
-		pitch *= 0.76
-	_play("shot_" + kind, gain, pitch)
+	var clip := _shot_clip(kind, suppressed)
+	if SHOT_CLIP.has(kind) or clip == "shot_suppressed":
+		var gain_db := float(SHOT_DB.get(clip, -4.0))
+		if spatial:
+			gain_db -= 2.2
+		if kind == "deagle" and clip == "shot_pistol":
+			gain_db += 1.4
+		gain_db += randf_range(-0.35, 0.15)
+		var pitch := randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH)
+		if kind == "deagle" and clip == "shot_pistol":
+			pitch *= 0.94
+		_play_db(clip, gain_db, pitch)
+	else:
+		var gain := (0.67 if spatial else 0.82) * randf_range(0.96, 1.0)
+		var pitch := randf_range(0.975, 1.025)
+		if suppressed:
+			gain *= 0.40
+			pitch *= 0.76
+		_play("shot_" + kind, gain, pitch)
 	for cue in WeaponHandling.cycle_cues(kind):
 		_waiting.append([float(cue[0]), cue[1]])
 
@@ -144,7 +191,13 @@ func play_shot(kind: String, suppressed: bool = false) -> void:
 func follow_reload(kind: String, before: float, after: float, dry: bool) -> void:
 	for cue in WeaponHandling.plan(kind, dry)["cues"]:
 		if before < float(cue[0]) and after >= float(cue[0]):
-			_play(cue[1], 0.8, randf_range(0.98, 1.02))
+			var name := String(cue[1])
+			if name.begins_with("mag_out_"):
+				_play_db("reload_mag_out", -7.4 if not spatial else -9.2, randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH))
+			elif name.begins_with("mag_in_"):
+				_play_db("reload_mag_in", -6.6 if not spatial else -8.4, randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH))
+			else:
+				_play(name, 0.8, randf_range(0.98, 1.02))
 
 
 func play_footstep(left: bool, pace: float, crouching: bool, sprinting: bool) -> void:
@@ -167,7 +220,7 @@ func play_landing(weight: float) -> void:
 
 
 func play_dry() -> void:
-	_play("dry", 0.85, randf_range(0.94, 1.06))
+	_play_db("dry_fire_click", -6.8 if not spatial else -8.6, randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH))
 
 
 func play_cue(name: String) -> void:
@@ -195,31 +248,64 @@ func set_saw(state: String) -> void:
 	_saw.play()
 
 
+func _shot_clip(kind: String, suppressed: bool) -> String:
+	if suppressed and SHOT_CLIP.has(kind):
+		return "shot_suppressed"
+	return String(SHOT_CLIP.get(kind, "shot_" + kind))
+
+
+func _resolve_clip(clip: String) -> String:
+	if clip == "dry":
+		return "dry_fire_click"
+	if clip.begins_with("mag_out_"):
+		return "reload_mag_out"
+	if clip.begins_with("mag_in_"):
+		return "reload_mag_in"
+	if clip.begins_with("shot_"):
+		var kind := clip.substr(5)
+		if SHOT_CLIP.has(kind):
+			return String(SHOT_CLIP[kind])
+	return clip
+
+
 func _clip(clip: String) -> AudioStream:
 	if not _clips.has(clip):
-		var stream := load(FOLDER + clip + ".wav") as AudioStreamWAV
-		if stream and clip in ["saw_idle", "saw_rev", "saw_cut"]:
+		var resolved := _resolve_clip(clip)
+		var folder := SFX_FOLDER if resolved in SFX_CLIPS else FOLDER
+		var path := folder + resolved + ".wav"
+		var stream: AudioStreamWAV = null
+		if ResourceLoader.exists(path):
+			stream = load(path) as AudioStreamWAV
+		if stream and resolved in ["saw_idle", "saw_rev", "saw_cut"]:
 			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			stream.loop_end = int(stream.get_length() * stream.mix_rate)
 		_clips[clip] = stream
 	return _clips[clip]
 
 
+func _voice_for(clip: String) -> Node:
+	if _confirmation_voices.has(clip):
+		return _confirmation_voices[clip]
+	if (clip.begins_with("boot_") or clip == "landing") and not _movement_voices.is_empty():
+		var movement: Node = _movement_voices[_movement_next]
+		_movement_next = (_movement_next + 1) % _movement_voices.size()
+		return movement
+	var voice: Node = _voices[_next]
+	_next = (_next + 1) % _voices.size()
+	return voice
+
+
 func _play(clip: String, volume: float, pitch: float) -> void:
+	_play_db(clip, linear_to_db(clampf(volume, 0.05, 1.0)), pitch)
+
+
+func _play_db(clip: String, volume_db: float, pitch: float) -> void:
 	var stream := _clip(clip)
 	if stream == null or _voices.is_empty():
 		return
-	var voice:Node
-	if _confirmation_voices.has(clip):
-		voice = _confirmation_voices[clip]
-	elif (clip.begins_with("boot_") or clip == "landing") and not _movement_voices.is_empty():
-		voice = _movement_voices[_movement_next]
-		_movement_next = (_movement_next + 1) % _movement_voices.size()
-	else:
-		voice=_voices[_next]
-		_next=(_next+1)%_voices.size()
+	var voice := _voice_for(clip)
 	voice.stream = stream
-	voice.volume_db = linear_to_db(clampf(volume, 0.05, 1.0))
+	voice.volume_db = volume_db
 	voice.pitch_scale = pitch
 	voice.play()
 

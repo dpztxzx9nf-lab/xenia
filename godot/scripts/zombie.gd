@@ -6,6 +6,7 @@ extends CharacterBody3D
 signal swung
 
 const FX := preload("res://scripts/combat_fx.gd")
+const Melee := preload("res://scripts/melee.gd")
 const Humanoid := preload("res://scripts/zombie_human.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST }
@@ -60,6 +61,9 @@ var full_health := MAX_HEALTH
 var dead := false
 var crawling := false
 var hit_from := Vector3.ZERO
+## The weapon that landed the last hit. Hand weapons shove and stop harder than bullets do.
+var hit_by := ""
+var _stunned := 0.0
 var died_hard := false
 var _enter_from := Vector3.ZERO
 var _enter_left := 0.0
@@ -210,13 +214,35 @@ func _away() -> Vector3:
 func _flinch(zone: int) -> void:
 	var heavy := zone == Zone.HEAD or zone == Zone.MELEE or zone == Zone.BLAST
 	_flinch_t = 0.34 if heavy else 0.22
-	_stagger_t = 0.46 if heavy else 0.18
 	show_hit(zone)
+	var blow := _blow(zone)
+	if not blow.is_empty():
+		_take_blow(blow)
+		return
+	_stagger_t = 0.46 if heavy else 0.18
 	# Heavy zombies still hitch, but they keep more of their footing.
 	var push := 4.2 if heavy else 2.6
 	if kind >= Kind.BRUTE:
 		push *= 0.38 if heavy else 0.18
 	velocity += _away() * push
+
+
+# Hand weapons each shove and stop by their own amount.
+func _take_blow(blow: Dictionary) -> void:
+	var size := 1.0 if kind < Kind.BRUTE else 0.3
+	var stop := float(blow["stagger"]) * size
+	velocity += _away() * float(blow["knock"]) * size
+	_stunned = maxf(_stunned, stop)
+	_stagger_t = maxf(_stagger_t, maxf(stop, 0.18))
+	# A blow lands before their own does.
+	if size == 1.0 or float(blow["stagger"]) >= 0.8:
+		_swing_in = -1.0
+		_hit_cd = maxf(_hit_cd, _stunned)
+
+
+# How hard the hand weapon that landed this hit shoves, or nothing for anything else.
+func _blow(zone: int) -> Dictionary:
+	return Melee.of(hit_by) if zone == Zone.MELEE or zone == Zone.HEAD else {}
 
 
 ## style is the hit zone that killed it. Hard hits throw the body and can take the head.
@@ -241,6 +267,8 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	elif hard:
 		push = 3.6
 		lift = 1.4
+	else:
+		push = maxf(push, 0.8 + 0.55 * float(_blow(zone).get("knock", 0.0)))
 	if kind >= Kind.BRUTE:
 		push *= 0.5
 		lift *= 0.5
@@ -312,6 +340,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
 	_flinch_t = maxf(_flinch_t - delta, 0.0)
+	_stunned = maxf(_stunned - delta, 0.0)
 	_stagger_t = maxf(_stagger_t - delta, 0.0)
 	var up := _movement_up()
 	up_direction = up
@@ -346,6 +375,8 @@ func _physics_process(delta: float) -> void:
 			speed = 0.0
 	else:
 		wish = _wander_dir.slide(up)
+	if _stunned > 0.0:
+		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
 	if arena_id >= 0 and (_chasing or home_range <= 0.0):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)

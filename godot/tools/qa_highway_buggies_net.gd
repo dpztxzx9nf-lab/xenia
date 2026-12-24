@@ -185,7 +185,7 @@ class Rider:
 		return true
 
 	func _joined(_who: ENetPacketPeer) -> void:
-		link.send({"op": "auth", "world": "ZONE2", "name": name, "ticket": "", "look": {}}, true)
+		link.send({"op": "auth", "world": "ZONE3", "name": name, "ticket": "", "look": {}}, true)
 
 	func _heard(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
 		var op := String(data.get("op", ""))

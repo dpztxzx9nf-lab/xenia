@@ -467,10 +467,14 @@ func _build_pillars_ui() -> void:
 	_next_drop = _center_text(layer,17,Color.WHITE,Control.PRESET_CENTER_TOP,66)
 	_notice_label = _center_text(layer,22,AMBER,Control.PRESET_CENTER_TOP,101)
 	_round_overlay = _center_text(layer,54,AMBER,Control.PRESET_CENTER,-90)
-	_armor_label = _center_text(layer,18,AQUA,Control.PRESET_BOTTOM_LEFT,-166)
-	_armor_label.offset_left = 28
-	_armor_label.offset_right = 233
-	_armor_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	# In the health block, so both lines grow together with the HUD size setting.
+	_armor_label = Label.new()
+	_armor_label.position = Vector2(0,-143)
+	_armor_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_armor_label.add_theme_font_size_override("font_size",18)
+	_armor_label.add_theme_color_override("font_color",AQUA)
+	HUD_PREFS.contrast_label(_armor_label)
+	_hud_left.add_child(_armor_label)
 	BACKING.behind([_score,_next_drop],false,Vector2(12,8),400.0)
 	BACKING.behind([_net_label])
 	BACKING.behind([_health_label,_health_fill,_armor_label],true,Vector2(10,5),280.0)

@@ -1,17 +1,18 @@
 extends RefCounted
-## The three highway buggies: where they wait, how fast the world lets a rider move, and
+## The highway and lodge buggies: where they wait, how fast the world lets a rider move, and
 ## what a hit does to a zombie. The game, the dedicated server and the tests share this file.
 ## It does not load the buggy itself, so the server can use it without the driving sounds.
 
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const MPH := 2.23694
-const IDS: Array[String] = ["gas", "barn", "crossroads"]
+const IDS: Array[String] = ["gas", "barn", "crossroads", "lodge"]
 ## Zone space: x, z, and yaw. Forward is (-sin yaw, 0, -cos yaw).
 const SPOTS := {
 	"gas": {"at": Vector2(-35.0, 128.0), "yaw": 0.0, "label": "GAS"},
 	"barn": {"at": Vector2(-67.0, -140.0), "yaw": -PI * 0.5, "label": "BARN"},
 	"crossroads": {"at": Vector2(-62.0, 8.2), "yaw": -PI * 0.5, "label": "CROSSROADS"},
+	"lodge": {"at": Vector2(52.0, -1024.0), "yaw": PI * 0.5, "label": "LODGE"},
 }
 ## About 88 mph, plus room for a drop and a slide.
 const TOP_SPEED := 44.0

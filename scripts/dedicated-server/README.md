@@ -4,7 +4,7 @@ Headless Godot 4.8 server for the shared online world. Clients try this server f
 
 The server runs the same first zone as PLAY: survivor camp, Main Street, the highway loop with its gas station, barn and houses, shared zombies, downed/revive, supply runs, and the camp supply table. Camp stays a safe zone. A game with a different map version is turned away and uses the relay, so update the server and the game together.
 
-Three two-seat buggies wait on that highway, at the gas station, the red barn and the crossroads. The server keeps their seats, passes their motion on to everyone, and lets a seated rider move as fast as the buggy. A driver who hits a zombie reports it, and the server applies the damage so the zombie dies for every player. Older games ignore these messages. The map name stays `ZONE2`.
+Four two-seat buggies wait in the world: three on the rural highway, at the gas station, the red barn and the crossroads, and one in the Rocky Mountain Pass lodge lot. The server keeps their seats, passes their motion on to everyone, and lets a seated rider move as fast as the buggy. A driver who hits a zombie reports it, and the server applies the damage so the zombie dies for every player. Older games ignore these messages. The map name is `ZONE3`.
 
 ## Local or Tailscale test
 
@@ -99,7 +99,17 @@ sudo bash /root/xenia-update.sh switch <full commit>
 sudo bash /root/xenia-update.sh rollback
 ```
 
-`prepare` leaves the live server running. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched.
+`prepare` leaves the live server running. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched. The live version and the one before it are kept; older prepared versions are removed.
+
+### Automatic deploys
+
+The "Deploy dedicated server" workflow runs these same `prepare` and `switch` steps after every push to main that changes `godot/`, so every game merge restarts the live server. Players see a 10-second countdown and are then disconnected. It can also be started by hand on main. It needs three repository secrets, and does nothing while any of them is missing:
+
+- `XENIA_SERVER_SSH_KEY`: private key that may log in as root
+- `XENIA_SERVER_HOST`: server address
+- `XENIA_SERVER_KNOWN_HOSTS`: the server's host key line, so the connection cannot be redirected
+
+To pause automatic deploys, disable the workflow on the repository's Actions page.
 
 ## Sign-in
 
@@ -117,3 +127,7 @@ The live accounts service issues a session `ticket` after email-code sign-in. Th
 | Local test | `--insecure` | `XENIA_PLAY_INSECURE=1` |
 
 Keep certificate and key files off the repository. The public scan rejects `.pem` and `.key` files.
+
+## Restart countdown
+
+Create the file `godot/restart-warning` in the live game folder to warn players before stopping the server. It shows everyone a 10-second countdown and then removes the file, which means the server may be stopped. With nobody playing it removes the file within a second.

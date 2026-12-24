@@ -47,6 +47,8 @@ var _restart_armed := false
 var _restart_left := 0.0
 var _restart_n := 5
 var _restart_label: Label
+var _server_notice: Label
+var _server_notice_left := 0.0
 var _camera_view_notice: Label
 var _camera_view_notice_tween: Tween
 
@@ -54,6 +56,7 @@ var _camera_view_notice_tween: Tween
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--dedicated":
+			set_process(false)  # The server counts down for its players instead.
 			call_deferred("_start_dedicated")
 			return
 	var layer := CanvasLayer.new()
@@ -70,6 +73,18 @@ func _ready() -> void:
 	_restart_label.add_theme_constant_override("shadow_offset_x", 3)
 	_restart_label.add_theme_constant_override("shadow_offset_y", 3)
 	layer.add_child(_restart_label)
+	_server_notice = Label.new()
+	_server_notice.visible = false
+	_server_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_server_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_server_notice.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_server_notice.offset_top = 250.0
+	_server_notice.add_theme_font_size_override("font_size", 34)
+	_server_notice.add_theme_color_override("font_color", Color.WHITE)
+	_server_notice.add_theme_color_override("font_shadow_color", Color(0.05, 0.04, 0.06, 0.85))
+	_server_notice.add_theme_constant_override("shadow_offset_x", 2)
+	_server_notice.add_theme_constant_override("shadow_offset_y", 2)
+	layer.add_child(_server_notice)
 	_camera_view_notice = Label.new()
 	_camera_view_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_camera_view_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -117,7 +132,20 @@ func _show_camera_notice(message: String) -> void:
 	_camera_view_notice_tween.tween_callback(_camera_view_notice.hide)
 
 
+## Words about the online world, which goes away while this game keeps running. Empty hides them.
+func show_server_notice(text: String, seconds := 4.0) -> void:
+	if _server_notice == null:
+		return
+	_server_notice.text = text
+	_server_notice.visible = text != ""
+	_server_notice_left = seconds
+
+
 func _process(delta: float) -> void:
+	if _server_notice.visible:
+		_server_notice_left -= delta
+		if _server_notice_left <= 0.0:
+			_server_notice.hide()
 	var path := ProjectSettings.globalize_path("res://restart-warning")
 	if not _restart_armed and FileAccess.file_exists(path):
 		_restart_armed = true

@@ -514,6 +514,12 @@ func _wall(at: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
 	body.position = at + Vector3.UP * FLOOR_Y
 	body.collision_layer = 1 | SHOT_MASK
+	if size.y <= 0.7 and at.y < 0.0:
+		body.name = "RangeFloor"
+		body.add_to_group("step_dirt")
+	elif size.x <= 0.55 or size.z <= 0.55:
+		body.name = "RangeSteel"
+		body.add_to_group("step_metal")
 	var collision := CollisionShape3D.new()
 	var bounds := BoxShape3D.new()
 	bounds.size = size
@@ -533,6 +539,9 @@ func _trace_practice_shot(from: Vector3, direction: Vector3, reach: float, amoun
 	var target := hit["collider"] as TARGET
 	if target:
 		target.take_hit(amount)
+		WorldSfx.play_impact("steel", at)
+	else:
+		WorldSfx.play_impact("dirt", at)
 	_add_impact_mark(at, normal, target)
 	player.show_impact(at, normal)
 	return {"position": at, "hit": target != null}

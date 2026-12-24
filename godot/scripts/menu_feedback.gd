@@ -131,6 +131,9 @@ static func _sound(selecting: bool) -> bool:
 		if now - _last_move < 90 or now - _last_select < 120:
 			return false
 		_last_move = now
+	if is_instance_valid(WorldSfx):
+		WorldSfx.play_ui(selecting)
+		return true
 	_ensure_audio()
 	if not is_instance_valid(_select_player) or not is_instance_valid(_move_player):
 		return false

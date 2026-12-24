@@ -20,6 +20,7 @@ Settings="*res://scripts/settings.gd"
 Net="*res://scripts/net.gd"
 Account="*res://scripts/account_social.gd"
 FriendsRecords="*res://scripts/friends_records.gd"
+WorldSfx="*res://scripts/world_sfx.gd"
 WeaponBuild="*res://scripts/weapon_build.gd"
 
 [display]

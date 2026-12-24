@@ -15,6 +15,7 @@ const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
+const Ambience := preload("res://scripts/region_ambience.gd")
 
 const PROTOCOL := 1
 const Kit := preload("res://scripts/map_kit.gd")
@@ -103,6 +104,9 @@ func _ready() -> void:
 	player.look_yaw = player.camera_rig.yaw
 	_build_prompt()
 	player._audio.ready_world()
+	var ambience := Ambience.new()
+	ambience.setup(zone, player)
+	add_child(ambience)
 	_run_view = SupplyView.new()
 	_run_view.zone = zone
 	_run_view.player = player
@@ -456,12 +460,17 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if player.dying or not is_instance_valid(node) or not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
-		return _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
+		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
+		if landed and zone_hit == Zombie.Zone.HEAD:
+			WorldSfx.headshot_tick()
+		return landed
 	var key := [node.arena_id, zone_hit]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.hit_from = player.global_position
 	node.hit_by = player.weapon
 	node.show_hit(zone_hit)
+	if zone_hit == Zombie.Zone.HEAD:
+		WorldSfx.headshot_tick()
 	return true
 
 

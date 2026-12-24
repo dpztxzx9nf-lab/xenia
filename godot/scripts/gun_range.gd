@@ -778,7 +778,6 @@ func _build_gunsmith_bench() -> void:
 	_wall(at + Vector3(0.0, 0.46, 0.0), Vector3(1.55, 0.92, 0.72))
 	_box(at + Vector3(0.0, 0.94, 0.0), Vector3(1.62, 0.06, 0.78), Boot.matte(Color("3A3328")))
 	_box(at + Vector3(0.0, 0.48, 0.0), Vector3(1.48, 0.86, 0.66), Boot.matte(Color("241E18")))
-	_box(at + Vector3(-0.52, 1.08, 0.0), Vector3(0.18, 0.22, 0.18), Boot.matte(Color("2C3338")))
 	_world_label("GUNSMITH", at + Vector3(0.0, 1.42, 0.0), Color("9BE7B0"), 42, 0.0046)
 	_world_label("CUSTOMIZE YOUR WEAPON", at + Vector3(0.0, 1.22, 0.0), Color("E6ECF0"), 28, 0.0036)
 

@@ -410,6 +410,8 @@ const LONG_GUNS := {
 # From the middle of a grip to the wrist, in metres.
 const GRIP_TO_WRIST := Vector3(-0.063, -0.043, -0.039)
 const SUPPORT_SIDE := 0.046
+# From an angled grip in the palm to the wrist of the hand cradling it.
+const CRADLE_TO_WRIST := Vector3(-0.075, -0.030, 0.0)
 
 
 func _has_long_gun_pose() -> bool:
@@ -490,9 +492,14 @@ func _pose_long_gun() -> void:
 	var left_wrist: Vector3 = gun * (_on_gun(points[2]) + _rifle.pump_offset() + Vector3(0.0, 0.0, SUPPORT_SIDE / size))
 	var right_basis := Basis(-basis.z, basis.x, basis.y)
 	var left_basis := Basis(basis.y, basis.x, basis.z) * Basis(Vector3.RIGHT, -0.55)
-	if launcher:
-		left_wrist = gun * (_on_gun(points[2]) + Vector3(GRIP_TO_WRIST.x, GRIP_TO_WRIST.y, -GRIP_TO_WRIST.z) / size)
+	# A fitted foregrip is held like the launcher's front grip.
+	var foregrip: bool = _rifle.has_meta("grip_hold")
+	if launcher or foregrip:
+		var front: Vector3 = _rifle.get_meta("grip_hold") if foregrip else _on_gun(points[2])
+		left_wrist = gun * (front + Vector3(GRIP_TO_WRIST.x, GRIP_TO_WRIST.y, -GRIP_TO_WRIST.z) / size)
 		left_basis = right_basis
+	elif _rifle.has_meta("grip_rest"):
+		left_wrist = gun * ((_rifle.get_meta("grip_rest") as Vector3) + (CRADLE_TO_WRIST + Vector3(0.0, 0.0, SUPPORT_SIDE)) / size)
 	elif saw:
 		# Palm down over the front handle.
 		left_wrist = gun * (_on_gun(points[2]) + Vector3(-0.075, 0.030, 0.02))
@@ -517,7 +524,7 @@ func _pose_long_gun() -> void:
 	_set_wrist_basis("hand_r", right_basis)
 	_set_wrist_basis("hand_l", left_basis)
 	_pose_pistol_fingers("r", PISTOL_FINGERS_R)
-	_pose_pistol_fingers("l", PISTOL_FINGERS_L if launcher or saw else CRADLE_FINGERS)
+	_pose_pistol_fingers("l", PISTOL_FINGERS_L if launcher or foregrip or saw else CRADLE_FINGERS)
 	if _reload_phase >= 0.0:
 		# Close the hand around whatever it is carrying.
 		var held: Array = _rifle.left_hand()

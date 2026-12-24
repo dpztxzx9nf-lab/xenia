@@ -163,11 +163,14 @@ func _support_hand() -> Transform3D:
 	var size := _model.scale.x
 	var hold: Vector2 = Avatar.LONG_GUNS[_kind][2]
 	var at := Vector3(hold.x, hold.y, 0.0)
-	if _kind == "rpg":
+	if _kind == "rpg" or _model.has_meta("grip_hold"):
+		at = _model.get_meta("grip_hold", at)
 		var wrist: Vector3 = Avatar.GRIP_TO_WRIST / size
 		return Transform3D(axes, _from_rig(at + Vector3(wrist.x, wrist.y, -wrist.z)))
 	if _kind == "chainsaw":
 		return Transform3D(Basis(-axes.z, axes.y, axes.x), _from_rig(at + Vector3(-0.075, 0.030, 0.02)))
+	if _model.has_meta("grip_rest"):
+		at = (_model.get_meta("grip_rest") as Vector3) + Avatar.CRADLE_TO_WRIST / size
 	return Transform3D(cradle, _from_rig(at + _model.pump_offset() + Vector3(0.0, 0.0, Avatar.SUPPORT_SIDE / size)))
 
 
@@ -320,6 +323,9 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_model.loaded = not empty
 	var sawing: bool = _kind == "chainsaw" and bool(player.humanoid.get("_saw_running"))
 	_model.animate(delta, reload_phase, sawing)
+	var full := WeaponBuild.mag_size(_kind, int(Weapons.spec(_kind).get("mag", 1)))
+	# The fresh magazine that comes up during a reload is full.
+	_model.show_rounds(1.0 if reload_phase > 0.40 else float(player.call("_mag")) / maxf(1.0, full))
 	var aiming := aim and reload_phase < 0.0 and WeaponSights.has(_kind)
 	# Lowering is a little quicker than raising.
 	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.8)))
@@ -343,6 +349,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		var sighted := WeaponSights.sighted(_kind, _model.scale.x)
 		held_at = held_at.lerp(sighted[0], _steady)
 		tilt = tilt.lerp(Vector3(0.0, _facing, sighted[1]), _steady)
+	_model.magnify(_steady)
 	_model.position = held_at + sway
 	_model.rotation = tilt
 	_lift_to_reload(reload_phase, delta)
@@ -360,7 +367,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		support = _reload_support(support, reload_phase)
 		var move: Array = _model.left_hand()
 		working = move[int(float(move[2]) > 0.5)] is Vector3
-	var rest_mesh := "wrap_l" if pistol or _kind in ["rpg", "chainsaw"] else "cradle_l"
+	var rest_mesh := "wrap_l" if pistol or _kind in ["rpg", "chainsaw"] or _model.has_meta("grip_hold") else "cradle_l"
 	_hands[1].mesh = _hand_meshes["grasp_l" if working else rest_mesh]
 	# The weapon comes back to the eye when aiming, and the elbows go back with it.
 	var elbows := Vector3(0.0, -0.05, 0.24) * _steady

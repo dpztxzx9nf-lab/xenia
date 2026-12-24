@@ -81,7 +81,7 @@ static func _fit_optic(root: Node3D, kind: String, gun: Dictionary, optic: Strin
 		var base := _add(root, "Deck", _made("deck%s" % kind, _deck.bind((to - from) / k)), Vector3((from + to) * 0.5, deck[0], 0.0), k)
 		base.set_meta("seat", [[Vector3(lerpf(from, to, 0.15), deck[0], 0.0), Vector3.DOWN], [Vector3(lerpf(from, to, 0.85), deck[0], 0.0), Vector3.DOWN]])
 	for x: float in gun.get("folded", []):
-		_add(root, "Folded", _made("folded", _folded_sight), Vector3(x, Sockets.rail(kind)[0], 0.0), k)
+		_add(root, "Folded%d" % root.get_child_count(), _made("folded", _folded_sight), Vector3(x, Sockets.rail(kind)[0], 0.0), k)
 	if gun.get("slide", false):
 		# A cut slide takes a small plate, and the sight rides back and forth with the slide.
 		var at := Sockets.seat(kind, optic)

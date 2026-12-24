@@ -1,11 +1,16 @@
 extends Node3D
 
-## The 3D workbench. Pick a weapon on the left, fit parts from the tray, then save. Every
-## weapon changed since the last save is saved together.
+## The Gunsmith studio. Pick a weapon on the left, fit parts from the tray, then save. Every
+## weapon changed since the last save is saved together. The bar over the tray pulls the
+## weapon apart, fires it, and turns its laser or light on and off.
 
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Sockets := preload("res://scripts/weapon_sockets.gd")
 const Finish := preload("res://scripts/weapon_finish.gd")
+const Explode := preload("res://scripts/gunsmith_explode.gd")
+const Bench := preload("res://scripts/gunsmith_bench.gd")
+const GRID := preload("res://shaders/studio_grid.gdshader")
+const BACKDROP := preload("res://shaders/studio_backdrop.gdshader")
 const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 
 const YAW_DEFAULT := -0.42
@@ -19,11 +24,17 @@ const FOV := 34.0
 const LIST_EDGE := 236.0
 const TRAY_EDGE := 208.0
 const HEAD_EDGE := 112.0
-## The bench top, and how far above it the weapon hangs.
+## The bar of bench controls on top of the tray.
+const BAR_EDGE := 60.0
+## The finish swatches, beside the tray.
+const SWATCH_EDGE := 292.0
+## The studio floor, and how far above it the weapon hangs.
 const BENCH_TOP := 0.0
 const CLEARANCE := 0.045
 ## Wide enough that the camera is inside it at the furthest zoom on the longest rifle.
 const ROOM := 12.0
+## The finishes with a swatch, in the order they are laid out.
+const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "standard"]
 
 const INK := Color("F4F7FA")
 const ACCENT := Color("9BE7B0")
@@ -31,11 +42,23 @@ const ACCENT := Color("9BE7B0")
 var _kind := ""
 var _category := "optic"
 var _model: Node3D
+## Carries the weapon, so its recoil is played on the weapon itself.
+var _mount: Node3D
+var _explode: Explode
+var _bench: Bench
+var _trigger := false
+var _pad_trigger := false
+var _shoot := false
+## Whether this pull of the trigger has fired yet. A quick tap always gets its one shot.
+var _shot := false
 var _camera: Camera3D
 var _yaw := YAW_DEFAULT
 var _pitch := PITCH_DEFAULT
 var _zoom := 1.0
 var _dragging := false
+## The weapon's size put together and pulled apart, and the one the camera is framing.
+var _closed_bounds := AABB()
+var _open_bounds := AABB()
 var _bounds := AABB()
 var _look := Vector3.ZERO
 var _look_goal := Vector3.ZERO
@@ -52,6 +75,11 @@ var _tabs: HBoxContainer
 var _slots: HBoxContainer
 var _cards: HBoxContainer
 var _card_scroll: ScrollContainer
+var _swatches: GridContainer
+var _finish_name: Label
+var _explode_button: Button
+var _fire_button: Button
+var _device_button: Button
 var _weapon_buttons := {}
 var _fonts: Dictionary = {}
 
@@ -75,7 +103,28 @@ func _process(delta: float) -> void:
 	var ease := 1.0 - exp(-8.0 * delta)
 	_look = _look.lerp(_look_goal, ease)
 	_reach = lerpf(_reach, _reach_goal, ease)
+	_run_bench(delta)
 	_aim_camera()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_trigger = false
+		_dragging = false
+
+
+## The order matters: the weapon poses its parts, the exploded view spreads them, and the
+## beam leaves from wherever the module ended up.
+func _run_bench(delta: float) -> void:
+	if _shoot and _explode.progress == 0.0 and _bench.ready_to_fire():
+		_bench.fire()
+		_shot = true
+		_shoot = _trigger and _bench.automatic()
+	_bench.tick(delta)
+	_explode.tick(delta)
+	var share := _explode.amount()
+	_mount.position = _seat(_closed_bounds).lerp(_seat(_open_bounds), share)
+	_bench.aim_device()
 
 
 func _input(event: InputEvent) -> void:
@@ -85,9 +134,30 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
 		get_viewport().set_input_as_handled()
 		_step_weapon(1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Q, KEY_E]:
+	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_X, JOY_BUTTON_Y]:
 		get_viewport().set_input_as_handled()
-		_step_weapon(1 if event.physical_keycode == KEY_E else -1)
+		if event.button_index == JOY_BUTTON_X:
+			_toggle_explode()
+		else:
+			_toggle_device()
+	elif event is InputEventJoypadMotion and event.axis == JOY_AXIS_TRIGGER_RIGHT:
+		if _pad_trigger != (event.axis_value > 0.5):
+			_pad_trigger = not _pad_trigger
+			_pull(_pad_trigger)
+	elif event is InputEventKey and event.physical_keycode == KEY_SPACE:
+		# Space is the trigger here, whichever button has the focus. Enter still presses it.
+		get_viewport().set_input_as_handled()
+		if not event.echo:
+			_pull(event.pressed)
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode in [KEY_Q, KEY_R, KEY_E, KEY_F]:
+		get_viewport().set_input_as_handled()
+		match event.physical_keycode:
+			KEY_E:
+				_toggle_explode()
+			KEY_F:
+				_toggle_device()
+			_:
+				_step_weapon(1 if event.physical_keycode == KEY_R else -1)
 	elif event is InputEventMouseButton:
 		var free := get_viewport().gui_get_hovered_control() == null
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -107,37 +177,41 @@ func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var look := Environment.new()
 	look.background_mode = Environment.BG_COLOR
-	look.background_color = Color("1A2027")
+	look.background_color = Color("12151A")
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	look.ambient_light_color = Color("B4BECB")
-	look.ambient_light_energy = 0.62
+	look.ambient_light_color = Color("AEBBCB")
+	look.ambient_light_energy = 0.50
 	env.environment = look
 	add_child(env)
 
-	var key := _add_light(Vector3(-52, -34, 0), Color("FFF1E2"), 1.25)
+	# A warm key from the front, a soft fill, and two cool rims from behind that draw the
+	# outline of the weapon against the dark.
+	var key := _add_light(Vector3(-48, -30, 0), Color("FFF3E4"), 1.45)
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 6.0
-	_add_light(Vector3(-16, 150, 0), Color("BFD2EA"), 0.70)
-	_add_light(Vector3(-8, 24, 0), Color("E8EEF4"), 0.38)
+	_add_light(Vector3(-10, 26, 0), Color("DCE6F0"), 0.34)
+	_add_light(Vector3(-24, 152, 0), Color("A9CBF5"), 1.15)
+	_add_light(Vector3(-30, -142, 0), Color("C4D8F2"), 0.80)
 
-	_box(Vector3(0.0, -0.035, 0.0), Vector3(2.6, 0.07, 1.10), Color("3B2A1D"))
-	_box(Vector3(0.0, -0.48, 0.0), Vector3(2.4, 0.82, 0.90), Color("1C1815"))
-	_box(Vector3(0.0, 0.003, 0.0), Vector3(1.90, 0.006, 0.62), Color("18272E"))
-	_box(Vector3(0.0, -0.92, 0.0), Vector3(ROOM, 0.06, ROOM), Color("181D23"))
-	# Walls all the way round, seen from inside, so the weapon can be turned right about.
-	var room := MeshInstance3D.new()
-	var walls := BoxMesh.new()
-	walls.size = Vector3(ROOM, ROOM, ROOM)
-	walls.flip_faces = true
-	room.mesh = walls
-	room.material_override = Boot.matte(Color("222A33"))
-	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	room.position.y = ROOM * 0.5 - 0.9
-	add_child(room)
+	var ground := PlaneMesh.new()
+	ground.size = Vector2.ONE * ROOM
+	_scenery(ground, GRID).position.y = BENCH_TOP
+	var dome := SphereMesh.new()
+	dome.radius = ROOM * 0.5
+	dome.height = ROOM
+	_scenery(dome, BACKDROP)
 
+	_mount = Node3D.new()
+	_mount.name = "Mount"
+	add_child(_mount)
 	_model = WeaponModel.new()
 	_model.use_saved_build = true
-	add_child(_model)
+	_mount.add_child(_model)
+	_explode = Explode.new()
+	_explode.closed.connect(func() -> void: WorldSfx.play_2d("gunsmith_snap", -5.0))
+	add_child(_explode)
+	_bench = Bench.new()
+	add_child(_bench)
 	_camera = Camera3D.new()
 	_camera.current = true
 	_camera.fov = FOV
@@ -146,14 +220,32 @@ func _build_world() -> void:
 
 
 func _refresh_weapon() -> void:
-	_model.preview_spec = WeaponBuild.working(_kind)
+	var build := WeaponBuild.working(_kind)
+	_model.preview_spec = build
 	_model.preview_active = _category
 	_model.show_kind(_kind)
-	_model.position = Vector3.ZERO
-	_bounds = _weapon_bounds()
-	# Hang it over the middle of the mat, clear of the bench however long the magazine is.
-	_model.position = Vector3(-_bounds.get_center().x, BENCH_TOP + CLEARANCE - _bounds.position.y, 0.0)
+	_model.transform = Transform3D.IDENTITY
+	_explode.attach(_model, _kind, build)
+	_bench.attach(_model, _kind, build)
+	_measure()
+	_mark_device()
+
+
+func _measure() -> void:
+	_explode.pose(0.0)
+	_closed_bounds = _weapon_bounds()
+	_open_bounds = _closed_bounds
+	if _explode.open or _explode.progress > 0.0:
+		_explode.pose(1.0)
+		_open_bounds = _weapon_bounds()
+	_explode.pose(_explode.amount())
 	_frame()
+
+
+## Where a weapon this size hangs: over the middle of the floor, and clear of it however
+## long the magazine is.
+func _seat(box: AABB) -> Vector3:
+	return Vector3(-box.get_center().x, BENCH_TOP + CLEARANCE - box.position.y, 0.0)
 
 
 func _weapon_bounds() -> AABB:
@@ -168,11 +260,14 @@ func _weapon_bounds() -> AABB:
 
 ## Turn towards the part being changed, and stand closer the smaller it is.
 func _frame() -> void:
+	_bounds = _open_bounds if _explode.open else _closed_bounds
+	var seat := _seat(_bounds)
 	var middle := _bounds.get_center()
 	var goal := middle
 	var close := 1.0
 	var gun := Sockets.of(_kind)
-	match "" if _whole else _category:
+	# The whole weapon shows while it is apart, and while its laser or light is shining.
+	match "" if _whole or _explode.open or (_category == "side" and _bench.shining()) else _category:
 		"optic":
 			goal = Vector3(Sockets.seat(_kind, String(WeaponBuild.working(_kind)["optic"])).x, Sockets.rail(_kind)[0] + 0.02, 0.0)
 			close = 0.62
@@ -196,11 +291,11 @@ func _frame() -> void:
 	# A pistol is already close enough.
 	if _bounds.size.x < 0.62:
 		close = lerpf(close, 1.0, 0.65)
-	_look_goal = _model.position + middle.lerp(goal, clampf((1.0 - close) * 2.0, 0.0, 0.85))
+	_look_goal = seat + middle.lerp(goal, clampf((1.0 - close) * 2.0, 0.0, 0.85))
 	var view := get_viewport().get_visible_rect().size
 	var tall := tan(deg_to_rad(FOV) * 0.5) * 2.0
 	var wide := tall * view.x / view.y
-	_reach_goal = 1.12 * close * maxf(_bounds.size.x / (wide * (view.x - LIST_EDGE) / view.x), _bounds.size.y / (tall * (view.y - TRAY_EDGE - HEAD_EDGE) / view.y)) + _bounds.size.z
+	_reach_goal = 1.12 * close * maxf(_bounds.size.x / (wide * (view.x - LIST_EDGE) / view.x), _bounds.size.y / (tall * (view.y - TRAY_EDGE - BAR_EDGE - HEAD_EDGE) / view.y)) + _bounds.size.z
 
 
 func _aim_camera() -> void:
@@ -211,7 +306,7 @@ func _aim_camera() -> void:
 	# Centre the weapon in the part of the screen the panels leave free.
 	var pixel := 2.0 * tan(deg_to_rad(FOV) * 0.5) * reach / get_viewport().get_visible_rect().size.y
 	_camera.h_offset = -LIST_EDGE * 0.5 * pixel
-	_camera.v_offset = -(TRAY_EDGE - HEAD_EDGE) * 0.5 * pixel
+	_camera.v_offset = -(TRAY_EDGE + BAR_EDGE - HEAD_EDGE) * 0.5 * pixel
 
 
 func _add_light(angles: Vector3, tint: Color, strength: float) -> DirectionalLight3D:
@@ -223,14 +318,56 @@ func _add_light(angles: Vector3, tint: Color, strength: float) -> DirectionalLig
 	return light
 
 
-func _box(at: Vector3, size: Vector3, color: Color) -> void:
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	mesh.mesh = box
-	mesh.material_override = Boot.matte(color)
-	mesh.position = at
-	add_child(mesh)
+func _scenery(mesh: Mesh, shader: Shader) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = mesh
+	var look := ShaderMaterial.new()
+	look.shader = shader
+	piece.material_override = look
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(piece)
+	return piece
+
+
+# --- The bar ----------------------------------------------------------------
+
+func _toggle_explode() -> void:
+	_explode.toggle()
+	_shoot = false
+	if _explode.open:
+		WorldSfx.play_2d("gunsmith_snap", -9.0)
+	_measure()
+	_mark(_explode_button, _explode.open)
+	_explode_button.text = "ASSEMBLE  [E]" if _explode.open else "EXPLODE  [E]"
+
+
+## Hold or let go of the trigger. A weapon that is in pieces is put together first.
+func _pull(on: bool) -> void:
+	_trigger = on
+	if not on:
+		_shoot = _shoot and not _shot
+		return
+	_shot = false
+	if _explode.open:
+		_toggle_explode()
+	_shoot = _explode.progress > 0.0 or _bench.ready_to_fire()
+
+
+func _toggle_device() -> void:
+	if not _bench.has_device():
+		_say("FIT A LASER OR FLASHLIGHT UNDER RAIL FIRST" if "side" in WeaponBuild.slots(_kind) else "THIS WEAPON HAS NO RAIL FOR A LASER OR LIGHT")
+		return
+	_bench.set_device(not _bench.device_on)
+	WorldSfx.play_2d("gunsmith_snap", -12.0)
+	_frame()
+	_mark_device()
+
+
+func _mark_device() -> void:
+	var title: String = {"laser": "LASER", "light": "LIGHT"}.get(Bench.device(WeaponBuild.working(_kind)), "")
+	_device_button.text = "LASER / LIGHT  [F]" if title == "" else "%s %s  [F]" % [title, "ON" if _bench.device_on else "OFF"]
+	_device_button.modulate.a = 0.55 if title == "" else 1.0
+	_mark(_device_button, _bench.shining())
 
 
 # --- Panels -----------------------------------------------------------------
@@ -282,7 +419,7 @@ func _build_ui() -> void:
 	rack.offset_left = 20
 	rack.offset_right = LIST_EDGE - 8
 	rack.offset_top = HEAD_EDGE - 14
-	rack.offset_bottom = -TRAY_EDGE - 8
+	rack.offset_bottom = -TRAY_EDGE - 4
 	rack.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.92), Color("2E3842"), 10, 8))
 	root.add_child(rack)
 	var rack_scroll := ScrollContainer.new()
@@ -305,7 +442,7 @@ func _build_ui() -> void:
 	tray.name = "Tray"
 	tray.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	tray.offset_left = 20
-	tray.offset_right = -20
+	tray.offset_right = -SWATCH_EDGE - 28
 	tray.offset_top = -TRAY_EDGE + 8
 	tray.offset_bottom = -18
 	tray.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.94), Color("2E3842"), 10, 12))
@@ -333,6 +470,76 @@ func _build_ui() -> void:
 	_cards.name = "Cards"
 	_cards.add_theme_constant_override("separation", 8)
 	_card_scroll.add_child(_cards)
+	_build_swatches(root)
+	_build_bar(root)
+
+
+## One press on a swatch paints the weapon, whichever part is being changed.
+func _build_swatches(root: Control) -> void:
+	var box := PanelContainer.new()
+	box.name = "Finishes"
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	box.offset_left = -SWATCH_EDGE - 20
+	box.offset_right = -20
+	box.offset_top = -TRAY_EDGE + 8
+	box.offset_bottom = -18
+	box.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.94), Color("2E3842"), 10, 12))
+	root.add_child(box)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 9)
+	box.add_child(column)
+	_finish_name = _label("", 13, ACCENT, 700)
+	column.add_child(_finish_name)
+	_swatches = GridContainer.new()
+	_swatches.name = "Swatches"
+	_swatches.columns = 4
+	_swatches.add_theme_constant_override("h_separation", 8)
+	_swatches.add_theme_constant_override("v_separation", 8)
+	column.add_child(_swatches)
+	for finish: String in SWATCHES:
+		var chip := _button("", _pick_finish.bind(finish), 12, 3)
+		chip.name = finish
+		chip.tooltip_text = _finish_label(finish)
+		chip.custom_minimum_size = Vector2(58, 58)
+		chip.icon = Finish.chip(finish, Vector2i(48, 48))
+		chip.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		chip.add_theme_constant_override("h_separation", 0)
+		_swatches.add_child(chip)
+
+
+func _build_bar(root: Control) -> void:
+	var bar := HBoxContainer.new()
+	bar.name = "Bar"
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.offset_left = LIST_EDGE
+	bar.offset_right = -20
+	bar.offset_top = -TRAY_EDGE - BAR_EDGE + 8
+	bar.offset_bottom = -TRAY_EDGE - 4
+	bar.add_theme_constant_override("separation", 10)
+	root.add_child(bar)
+	_explode_button = _button("EXPLODE  [E]", _toggle_explode)
+	_explode_button.name = "Explode"
+	_fire_button = _button("TEST FIRE  [SPACE]", Callable())
+	_fire_button.name = "TestFire"
+	_fire_button.button_down.connect(_pull.bind(true))
+	_fire_button.button_up.connect(_pull.bind(false))
+	_device_button = _button("LASER / LIGHT  [F]", _toggle_device)
+	_device_button.name = "Device"
+	for button: Button in [_explode_button, _fire_button, _device_button]:
+		button.custom_minimum_size = Vector2(190, 48)
+		bar.add_child(button)
+	_fire_button.add_theme_stylebox_override("normal", _panel(Color("4A2318"), Color("FF9A62"), 8, 8))
+	_fire_button.add_theme_stylebox_override("hover", _panel(Color("6A3020"), Color("FFB88E"), 8, 8))
+	_fire_button.add_theme_stylebox_override("pressed", _panel(Color("9A4322"), Color("FFD9C2"), 8, 8))
+
+
+func _finish_label(finish: String) -> String:
+	for part: Dictionary in WeaponBuild.PARTS["finish"]:
+		if part["id"] == finish:
+			return "FACTORY" if finish == "standard" else String(part["label"])
+	return ""
 
 
 func _step_weapon(way: int) -> void:
@@ -346,6 +553,8 @@ func _show_weapon(kind: String) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	var in_tray := focus != null and $HUD/Root/Tray.is_ancestor_of(focus)
 	_kind = kind
+	_shoot = false
+	_bench.clear()
 	WeaponBuild.bench = kind
 	_yaw = YAW_DEFAULT
 	_pitch = PITCH_DEFAULT
@@ -366,7 +575,7 @@ func _show_weapon(kind: String) -> void:
 		(_tabs.get_node(_category) as Button).grab_focus()
 	else:
 		button.grab_focus()
-	_say("DRAG TO TURN     WHEEL TO ZOOM     Q / E NEXT WEAPON" if Input.get_connected_joypads().is_empty() else "RIGHT STICK TO TURN     LB / RB NEXT WEAPON")
+	_say("DRAG TO TURN     WHEEL TO ZOOM     Q / R CHANGE WEAPON" if Input.get_connected_joypads().is_empty() else "RIGHT STICK TO TURN     LB / RB WEAPON     X EXPLODE     RT FIRE     Y LASER")
 
 
 func _select_category(category: String) -> void:
@@ -397,7 +606,7 @@ func _fill_tray(category: String) -> void:
 		card.custom_minimum_size = Vector2(186, 82)
 		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if category == "finish" and Finish.PAINT.has(part["id"]):
-			card.icon = _swatch((Finish.PAINT[part["id"]]["body"] as Color).linear_to_srgb())
+			card.icon = Finish.chip(String(part["id"]), Vector2i(26, 44))
 		_cards.add_child(card)
 	_refresh_weapon()
 	_mark_choices()
@@ -416,6 +625,15 @@ func _pick_part(part: String) -> void:
 	for spec in WeaponBuild.parts(_kind, _category):
 		if spec["id"] == part:
 			_say("FITTED  %s" % spec["label"])
+
+
+func _pick_finish(finish: String) -> void:
+	if String(WeaponBuild.working(_kind)["finish"]) != finish:
+		WorldSfx.play_2d("gunsmith_snap", -7.0)
+	WeaponBuild.set_draft(_kind, "finish", finish)
+	_refresh_weapon()
+	_mark_choices()
+	_say("FINISH  %s" % _finish_label(finish))
 
 
 func _pick_slot(slot: int) -> void:
@@ -437,24 +655,36 @@ func _link_focus() -> void:
 		card = _cards.get_child(0)
 	var names := _weapon_buttons.values()
 	for button: Button in names:
-		button.focus_neighbor_right = button.get_path_to(tab)
+		button.focus_neighbor_right = button.get_path_to(_explode_button)
 	(names[0] as Button).focus_neighbor_top = (names[0] as Button).get_path_to(_save_button)
 	(names[-1] as Button).focus_neighbor_bottom = (names[-1] as Button).get_path_to(tab)
 	for button: Button in _save_button.get_parent().get_children():
-		button.focus_neighbor_bottom = button.get_path_to(tab)
+		button.focus_neighbor_bottom = button.get_path_to(_fire_button)
 	_save_button.focus_neighbor_left = _save_button.get_path_to(weapon)
 	for row: Control in [_tabs, _slots, _cards]:
 		var buttons := row.get_children().filter(func(child: Node) -> bool: return child is Button)
 		for button: Button in buttons:
-			button.focus_neighbor_top = button.get_path_to(tab if row == _cards else weapon)
+			button.focus_neighbor_top = button.get_path_to(tab if row == _cards else _explode_button)
 			button.focus_neighbor_bottom = button.get_path_to(button if row == _cards else card)
 		if not buttons.is_empty() and row != _tabs:
-			(buttons[-1] as Button).focus_neighbor_right = NodePath(".")
+			(buttons[-1] as Button).focus_neighbor_right = buttons[-1].get_path_to(_swatches.get_child(4 if row == _cards else 0))
 	(_tabs.get_child(0) as Button).focus_neighbor_left = _tabs.get_child(0).get_path_to(weapon)
 	(_cards.get_child(0) as Button).focus_neighbor_left = NodePath(".")
 	var last := _tabs.get_child(-1) as Button
 	var slot := _slots.get_node_or_null("Slot0") as Button
-	last.focus_neighbor_right = last.get_path_to(slot if slot else last)
+	last.focus_neighbor_right = last.get_path_to(slot if slot else _swatches.get_child(0))
+	# The bar sits between the weapons, the way out and the tray.
+	for button: Button in [_explode_button, _fire_button, _device_button]:
+		button.focus_neighbor_top = button.get_path_to(_save_button)
+		button.focus_neighbor_bottom = button.get_path_to(tab)
+	_explode_button.focus_neighbor_left = _explode_button.get_path_to(weapon)
+	_device_button.focus_neighbor_right = _device_button.get_path_to(_swatches.get_child(0))
+	for i in _swatches.get_child_count():
+		var chip := _swatches.get_child(i) as Button
+		if i % 4 == 0:
+			chip.focus_neighbor_left = chip.get_path_to(last if i == 0 else card)
+		if i < 4:
+			chip.focus_neighbor_top = chip.get_path_to(_device_button)
 
 
 ## Light up what is chosen, in place, so the button that was pressed keeps its focus.
@@ -467,6 +697,9 @@ func _mark_choices() -> void:
 	for slot: Node in _slots.get_children():
 		if slot is Button:
 			_mark(slot, slot.name == "Slot%d" % int(build["side_slot"]))
+	for chip: Button in _swatches.get_children():
+		_mark(chip, chip.name == String(build["finish"]))
+	_finish_name.text = "FINISH   " + _finish_label(String(build["finish"]))
 	for kind: String in _weapon_buttons:
 		var button := _weapon_buttons[kind] as Button
 		button.text = String(Weapons.spec(kind)["label"]) + ("  •" if WeaponBuild.unsaved(kind) else "")
@@ -511,12 +744,6 @@ func _clear(box: Node) -> void:
 		child.queue_free()
 
 
-func _swatch(color: Color) -> Texture2D:
-	var image := Image.create(26, 44, false, Image.FORMAT_RGB8)
-	image.fill(color)
-	return ImageTexture.create_from_image(image)
-
-
 func _mark(button: Button, on: bool) -> void:
 	var margin := int((button.get_theme_stylebox("hover") as StyleBoxFlat).content_margin_top)
 	button.add_theme_stylebox_override("normal", _panel(Color("1F5136"), ACCENT, 8, margin) if on else _panel(Color("171C22"), Color("3A4652"), 8, margin))
@@ -538,7 +765,8 @@ func _button(text: String, action: Callable, size := 15, margin := 8) -> Button:
 	var ring := _panel(Color.TRANSPARENT, INK, 8, margin)
 	ring.set_border_width_all(2)
 	button.add_theme_stylebox_override("focus", ring)
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(action)
 	return button
 
 

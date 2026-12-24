@@ -1,7 +1,8 @@
 extends Node
-## Daytime stills of Rocky Mountain Pass and frames for a short drive through it:
+## Daytime stills of Rocky Mountain Pass and frames for one unbroken drive through it, from
+## the south side of the gorge, over the bridge and round the switchbacks:
 ## godot --path godot --resolution 1920x1080 res://tools/capture_pass.tscn -- --no-signin
-##   --out=<folder> [--only=01,04] [--frames=<folder>] [--seconds=14]
+##   --out=<folder> [--only=01,04] [--frames=<folder>] [--seconds=15]
 ##
 ## Stills use a free camera with the on-screen panels hidden, except for the map.
 
@@ -17,7 +18,7 @@ var hills: Node3D
 var camera: Camera3D
 var out := "user://"
 var frames := ""
-var seconds := 14.0
+var seconds := 15.0
 var only := PackedStringArray()
 
 
@@ -125,29 +126,26 @@ func _drive() -> void:
 	var seated: Transform3D = buggy.global_transform.affine_inverse() * buggy.model.global_transform
 	camera.make_current()
 	camera.fov = 68.0
-	# Cuts, each following the buggy for its share: from, to along the path, camera back, up, aside.
-	var cuts := [[4, 54, 13.0, 4.2, 3.0], [118, 168, 15.0, 5.0, -6.0], [196, 250, 14.0, 7.5, 5.0], [392, 446, 15.0, 5.0, 5.0]]
-	var each := int(seconds * FPS / cuts.size())
-	var count := 0
-	for cut: Array in cuts:
-		for i in each:
-			var on := lerpf(cut[0], cut[1], float(i) / each)
-			var at := _on(path, on)
-			var way := (_on(path, on + 1.0) - _on(path, on - 1.0)).normalized()
-			var side := Vector3(-way.z, 0, way.x).normalized()
-			buggy.global_transform = Transform3D(Basis.looking_at(way), p.zone.to_global(at + side * _lane(at, side) + Vector3(0, 0.02, 0)))
-			buggy.model.global_transform = buggy.global_transform * seated
-			var eye_way := (_on(path, on + 2.0) - _on(path, on - 7.0)).normalized()
-			var eye: Vector3 = at - eye_way * cut[2] + Vector3(-eye_way.z, 0, eye_way.x) * cut[4]
-			eye.y = maxf(at.y + cut[3], hills.soil_at(Vector2(eye.x, eye.z)) + 2.0 if eye.z < hills.SOUTH else 0.0)
-			camera.look_at_from_position(p.zone.to_global(eye), p.zone.to_global(at + way * 10.0 + Vector3(0, 1.8, 0)))
-			p.player.global_position = buggy.global_position + Vector3(0, 0.4, 0)
-			p.player.visible = false
-			p.zone.streamer.flush()
-			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_jpg(frames.path_join("%04d.jpg" % count), 0.93)
-			count += 1
-			await get_tree().process_frame
+	var from: float = path.size() - hills.line.size() + hills._bridge_from - 14
+	var to := from + 150.0
+	var count := int(seconds * FPS)
+	for i in count:
+		var on := lerpf(from, to, float(i) / count)
+		var at := _on(path, on)
+		var way := (_on(path, on + 1.0) - _on(path, on - 1.0)).normalized()
+		var side := Vector3(-way.z, 0, way.x).normalized()
+		buggy.global_transform = Transform3D(Basis.looking_at(way), p.zone.to_global(at + side * _lane(at, side) + Vector3(0, 0.02, 0)))
+		buggy.model.global_transform = buggy.global_transform * seated
+		# The camera goes along the road too, some way behind, so it never cuts a corner.
+		var eye := _on(path, on - 4.6) + Vector3(0, 5.6, 0)
+		var ahead := (_on(path, on + 5.0) + _on(path, on + 2.0) + at) / 3.0
+		camera.look_at_from_position(p.zone.to_global(eye), p.zone.to_global(ahead + Vector3(0, 1.8, 0)))
+		p.player.global_position = buggy.global_position + Vector3(0, 0.4, 0)
+		p.player.visible = false
+		p.zone.streamer.flush()
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(frames.path_join("%04d.jpg" % i), 0.93)
+		await get_tree().process_frame
 	print("FRAMES ", count)
 
 

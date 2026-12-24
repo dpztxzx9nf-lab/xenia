@@ -411,6 +411,36 @@ func _pick_slot(slot: int) -> void:
 	_say("RAIL POSITION %d" % (slot + 1))
 
 
+## Where a pad's D-pad goes from each panel. Left to itself, focus skips the tabs and jumps
+## from the last card to the way out.
+func _link_focus() -> void:
+	var weapon := _weapon_buttons[_kind] as Button
+	var tab := _tabs.get_node(_category) as Button
+	var card := _cards.get_node_or_null(String(WeaponBuild.working(_kind)[_category])) as Button
+	if card == null:
+		card = _cards.get_child(0)
+	var names := _weapon_buttons.values()
+	for button: Button in names:
+		button.focus_neighbor_right = button.get_path_to(tab)
+	(names[0] as Button).focus_neighbor_top = (names[0] as Button).get_path_to(_save_button)
+	(names[-1] as Button).focus_neighbor_bottom = (names[-1] as Button).get_path_to(tab)
+	for button: Button in _save_button.get_parent().get_children():
+		button.focus_neighbor_bottom = button.get_path_to(tab)
+	_save_button.focus_neighbor_left = _save_button.get_path_to(weapon)
+	for row: Control in [_tabs, _slots, _cards]:
+		var buttons := row.get_children().filter(func(child: Node) -> bool: return child is Button)
+		for button: Button in buttons:
+			button.focus_neighbor_top = button.get_path_to(tab if row == _cards else weapon)
+			button.focus_neighbor_bottom = button.get_path_to(button if row == _cards else card)
+		if not buttons.is_empty() and row != _tabs:
+			(buttons[-1] as Button).focus_neighbor_right = NodePath(".")
+	(_tabs.get_child(0) as Button).focus_neighbor_left = _tabs.get_child(0).get_path_to(weapon)
+	(_cards.get_child(0) as Button).focus_neighbor_left = NodePath(".")
+	var last := _tabs.get_child(-1) as Button
+	var slot := _slots.get_node_or_null("Slot0") as Button
+	last.focus_neighbor_right = last.get_path_to(slot if slot else last)
+
+
 ## Light up what is chosen, in place, so the button that was pressed keeps its focus.
 func _mark_choices() -> void:
 	var build := WeaponBuild.working(_kind)
@@ -429,6 +459,7 @@ func _mark_choices() -> void:
 	_title.text = "%s%s" % [Weapons.spec(_kind)["label"], "  /  NOT SAVED YET" if changed else ""]
 	_save_button.text = "SAVE" if WeaponBuild.unsaved() else "SAVED"
 	_mark(_save_button, WeaponBuild.unsaved())
+	_link_focus()
 
 
 func _save() -> void:

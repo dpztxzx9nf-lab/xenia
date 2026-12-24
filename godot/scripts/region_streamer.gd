@@ -47,6 +47,7 @@ func setup(zone: Node3D) -> void:
 		while region.work():
 			pass
 	_bind_look()
+	_show_look(true)
 
 
 ## The region that has the ground at a spot, or null for the home zone.

@@ -6,6 +6,8 @@ extends "res://scripts/zone_builder.gd"
 ##
 ## Places on the map are Vector2(x, z), with north towards -z.
 
+const Regions := preload("res://scripts/world_regions.gd")
+
 const RADIUS := 480.0
 const GRID := 6.0
 const LIFT := 0.3
@@ -145,6 +147,8 @@ var north_south: Road
 var main_street: Road
 var mill_lane: Road
 var pass_approach: Road
+var desert_approach: Road
+var harbor_approach: Road
 var roads: Array[Road] = []
 var streamer: Node  # The regions beyond this one. See region_streamer.gd.
 var paved: Array[Rect2] = []  # Lots, level with the roads.
@@ -171,7 +175,9 @@ func _init() -> void:
 	main_street = Road.new("main street", [Vector2(-66, 0), Vector2(LOOP[2].x, 0)], HIGHWAY, DECK - 0.006)
 	mill_lane = Road.new("mill lane", [Vector2(57, 0), _on_loop(57.0, 1.0)], LANE, DECK - 0.009)
 	pass_approach = Road.new("pass approach", [_on_loop(CROSSROADS.x, -1.0), Vector2(CROSSROADS.x, NORTH_BORDER.end.y)], HIGHWAY, DECK - 0.003)
-	roads = [loop_road, north_south, main_street, mill_lane, pass_approach]
+	desert_approach = Road.new("desert approach", [Regions.EAST_STREET, Regions.DESERT_WEST], HIGHWAY, DECK - 0.003)
+	harbor_approach = Road.new("harbor approach", [Regions.SOUTH_LOOP, Regions.HARBOR_NORTH], HIGHWAY, DECK - 0.003)
+	roads = [loop_road, north_south, main_street, mill_lane, pass_approach, desert_approach, harbor_approach]
 
 
 ## Where the loop crosses a north-south line, on its north (-1) or south (1) side.
@@ -329,6 +335,8 @@ func _terrain() -> void:
 			if Vector2(i + 0.5, j + 0.5).distance_to(Vector2.ONE * (_side - 1) * 0.5) * GRID > RADIUS:
 				continue
 			if NORTH_BORDER.has_point(Vector2(i + 0.5, j + 0.5) * GRID - Vector2.ONE * RADIUS):
+				continue
+			if Regions.in_kit(Vector2(i + 0.5, j + 0.5) * GRID - Vector2.ONE * RADIUS):
 				continue
 			var a := j * _side + i
 			for step: int in [0, 1, _side, _side, 1, _side + 1]:
@@ -525,6 +533,8 @@ func _plants() -> void:
 			var size := _rng.randf_range(0.78, 1.3)
 			var turn := _rng.randf() * TAU
 			if spot.length_squared() > 382.0 * 382.0:
+				continue
+			if Regions.in_kit(spot):
 				continue
 			# A few stand alone in the meadows. The rest keep together.
 			if roll > lerpf(0.05, 0.66, _wooded(spot)) or _level_at(spot) < 3.5:

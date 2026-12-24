@@ -8,10 +8,12 @@ const Regions := preload("res://scripts/world_regions.gd")
 const MARGIN := 28.0
 const TOP := 100.0  # Below the title and the connection line.
 const TITLE := 58.0
-const LAND := Rect2(-345, -1190, 690, 1520)  # What the map covers, in the zone's space.
+const LAND := Rect2(-360, -1220, 1600, 2640)  # What the map covers, in the zone's space.
 const PAPER := Color("16211F")
 const HOME_LAND := Color("2F4A2C")
 const HIGH_LAND := Color("35504A")
+const DESERT_LAND := Color("8A5A38")
+const HARBOR_LAND := Color("3A5558")
 const INK := Color("FFF4D6")
 const ROAD := Color("D9DCD6")
 const WATER := Color("4FA3B5")
@@ -76,19 +78,29 @@ func _land() -> void:
 		if region["home"]:
 			continue
 		var area: Rect2 = region["bounds"]
-		draw_rect(Rect2(_map(area.position), area.size * _scale), HIGH_LAND)
-		# Ridge marks along the edges nobody can climb.
-		var y := area.position.y + 24.0
-		while y < area.end.y - 40.0:
-			for x: float in [area.position.x + 22.0, area.end.x - 22.0]:
-				_peak(Vector2(x, y))
-			y += 62.0
-		var x := area.position.x + 76.0
-		while x < area.end.x - 50.0:
-			_peak(Vector2(x, area.position.y + 18.0))
-			x += 62.0
-		if zone and zone.streamer:
-			for land: Node3D in zone.streamer.regions:
+		var fill := HIGH_LAND
+		if region["id"] == Regions.DESERT_ID:
+			fill = DESERT_LAND
+		elif region["id"] == Regions.HARBOR_ID:
+			fill = HARBOR_LAND
+		draw_rect(Rect2(_map(area.position), area.size * _scale), fill)
+		if region["id"] == Regions.HARBOR_ID:
+			var sea := Rect2(area.position, Vector2(area.size.x * 0.38, area.size.y))
+			draw_rect(Rect2(_map(sea.position), sea.size * _scale), WATER)
+		elif region["id"] == Regions.PASS_ID:
+			# Ridge marks along the edges nobody can climb.
+			var y := area.position.y + 24.0
+			while y < area.end.y - 40.0:
+				for x: float in [area.position.x + 22.0, area.end.x - 22.0]:
+					_peak(Vector2(x, y))
+				y += 62.0
+			var x := area.position.x + 76.0
+			while x < area.end.x - 50.0:
+				_peak(Vector2(x, area.position.y + 18.0))
+				x += 62.0
+	if zone and zone.streamer:
+		for land: Node3D in zone.streamer.regions:
+			if land.has_method("_gorge_middle"):
 				var creek := PackedVector2Array()
 				for step in 30:
 					var at := lerpf(-180.0, 172.0, step / 29.0)
@@ -117,8 +129,10 @@ func _survey() -> void:
 		for i in range(0, region.line.size(), 2):
 			points.append(Vector2(region.line[i].x, region.line[i].z))
 		_roads.append([points, 3.4])
-		var trail: PackedVector2Array = PackedVector2Array(region.TRAIL)
-		_roads.append([trail, 1.4])
+		if "TRAIL" in region:
+			var trail: PackedVector2Array = PackedVector2Array(region.TRAIL)
+			if trail.size() > 1:
+				_roads.append([trail, 1.4])
 
 
 func _name(region: Dictionary) -> void:

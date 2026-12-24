@@ -9,6 +9,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const PROTOCOL := 1
@@ -65,6 +66,8 @@ func _ready() -> void:
 	add_child(_http)
 	_http.request_completed.connect(_on_auth_http)
 	for spot in Zone.PACKS:
+		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
+	for spot in Regions.extra_packs():
 		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
 	_build_world()
 	var tls := _server_tls()
@@ -364,7 +367,7 @@ func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int, st
 	zombie.home = zone.to_global(_packs[pack]["at"])
 	zombie.home_range = float(_packs[pack]["spread"]) + 5.0
 	zombie.nav_map = zone.nav_map
-	zombie.nav_area = Rect2(Zone.NAV_AREA)
+	zombie.nav_area = _nav_area_for(_packs[pack]["at"])
 	zombie.arena_attack = _on_zombie_attack
 	zombie.swung.connect(func() -> void: _swings[id] = true)
 	add_child(zombie)
@@ -1008,6 +1011,12 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 		"e": clean["e"], "f": clean["f"], "b": flags, "k": clean["k"],
 		"o": [int(clean["o"][0]), int(clean["o"][1])],
 	}
+
+
+func _nav_area_for(at: Vector3) -> Rect2:
+	if Zone.NAV_AREA.has_point(Vector2(at.x, at.z)):
+		return Rect2(Zone.NAV_AREA)
+	return Rect2()
 
 
 func _process(_delta: float) -> void:

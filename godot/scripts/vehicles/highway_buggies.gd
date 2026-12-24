@@ -6,13 +6,19 @@ extends RefCounted
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const MPH := 2.23694
-const IDS: Array[String] = ["gas", "barn", "crossroads", "lodge"]
+const IDS: Array[String] = ["gas", "barn", "crossroads", "lodge", "desert_gas", "desert_motel", "desert_hangar", "harbor_gate", "harbor_quay", "harbor_light"]
 ## Zone space: x, z, and yaw. Forward is (-sin yaw, 0, -cos yaw).
 const SPOTS := {
 	"gas": {"at": Vector2(-35.0, 128.0), "yaw": 0.0, "label": "GAS"},
 	"barn": {"at": Vector2(-67.0, -140.0), "yaw": -PI * 0.5, "label": "BARN"},
 	"crossroads": {"at": Vector2(-62.0, 8.2), "yaw": -PI * 0.5, "label": "CROSSROADS"},
 	"lodge": {"at": Vector2(52.0, -1024.0), "yaw": PI * 0.5, "label": "LODGE"},
+	"desert_gas": {"at": Vector2(848.0, -79.5), "yaw": -PI * 0.5, "label": "DESERT ROSE GAS"},
+	"desert_motel": {"at": Vector2(860.3, -126.6), "yaw": PI, "label": "DESERT ROSE MOTEL"},
+	"desert_hangar": {"at": Vector2(889.0, 36.0), "yaw": PI, "label": "HANGAR 4"},
+	"harbor_gate": {"at": Vector2(-22.0, 892.5), "yaw": -PI * 0.5, "label": "PORT GATE"},
+	"harbor_quay": {"at": Vector2(-156.0, 944.0), "yaw": 0.0, "label": "QUAY"},
+	"harbor_light": {"at": Vector2(-176.0, 1168.0), "yaw": -PI * 0.5, "label": "KELP HEAD LIGHT"},
 }
 ## About 88 mph, plus room for a drop and a slide.
 const TOP_SPEED := 44.0

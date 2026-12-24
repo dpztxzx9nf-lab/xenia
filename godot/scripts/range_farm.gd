@@ -1,5 +1,5 @@
 extends "res://scripts/range_site.gd"
-## The Gun Range: five lanes cut through a farm at harvest, straw bales for backstops, a windmill beyond.
+## A farm at harvest, straw bales for backstops, a windmill beyond. The walkable range builds on it.
 
 const BARN := Color("A8453A")
 const BARN_B := Color("9A3D35")
@@ -18,7 +18,6 @@ const PUMPKIN := Color("DE7A2A")
 const GREENISH := Color("7C8F48")
 const SLATE := Color("4C5A62")
 const SUN := Vector3(0.55, 0.62, 0.50)
-const BAYS: Array = [[-36.0, -14.75, "A6DEBC"], [-18.0, -14.75, "FFC092"], [0.0, -29.75, "F3C46E"], [18.0, -14.75, "7DC6EC"], [36.0, -57.35, "D7B8F4"]]
 
 var _sails: Node3D
 
@@ -30,13 +29,9 @@ func _light() -> void:
 
 
 func _build() -> void:
-	if mode == "free":
-		_yard()
-		_land(45.0)
-	else:
-		_single()
-		_land(11.0)
-		_lines(TRIMW)
+	_single()
+	_land(11.0)
+	_lines(TRIMW)
 
 
 func _boards(a: Vector3, b: Vector3, tall: float, facing: Vector3) -> void:
@@ -65,70 +60,6 @@ func _bales(x0: float, x1: float, z: float, tall: float) -> void:
 				_kit.quad(Vector3(x - 0.03, r * tall / rows + 0.05, z + 0.004), Vector3(x + 0.03, r * tall / rows + 0.05, z + 0.004), Vector3(x + 0.03, (r + 1) * tall / rows - 0.08, z + 0.004), Vector3(x - 0.03, (r + 1) * tall / rows - 0.08, z + 0.004), Vector3.BACK, RUST.darkened(0.2))
 
 
-func _pumpkin(at: Vector3, r: float) -> void:
-	_ball(at + Vector3.UP * r * 0.7, r, PUMPKIN, 0.75, 12)
-	_kit.tube(at + Vector3.UP * r * 1.35, at + Vector3(0.05, r * 1.8, 0), r * 0.14, GREENISH, 5)
-
-
-func _yard() -> void:
-	_kit.batch = "floor"
-	_kit.ground_shade = false
-	_flat(-45, -58, 45, 0.5, 0.0, EARTH)
-	_flat(-45, 0.5, 45, 12, -0.004, PLANK_B.darkened(0.35))
-	for k in 90:
-		_flat(-45 + k, 0.5, -44.04 + k, 12, 0.0, PLANK if k % 2 else PLANK_B)
-	_flat(-44.7, 8.45, 44.7, 8.55, 0.012, TRIMW)
-	for spec: Array in BAYS:
-		var x: float = spec[0]
-		var end: float = spec[1]
-		var tint := Color(String(spec[2]))
-		for k in ceili(-end / 4.0):
-			_flat(x - 8.8, maxf(end, -4.0 - k * 4.0), x + 8.8, -k * 4.0 - 2.0, 0.004, EARTH_B)
-		_flat(x - 8.7, 0.48, x + 8.7, 0.62, 0.014, tint)
-		for s: float in [-5.7, 5.7]:
-			_flat(x + s - 0.04, end, x + s + 0.04, 0.2, 0.012, tint)
-		for m in range(8, int(-end), 8):
-			_flat(x - 8.5, -m - 0.03, x + 8.5, -m + 0.03, 0.010, TRIMW)
-			_words("%d m" % m, Vector3(x - 7.4, 0.02, -m + 0.5), 0.0, 90, TRIMW, true)
-	_kit.ground_shade = true
-	_kit.batch = "main"
-	_boards(Vector3(-44.8, 0, 12), Vector3(-44.8, 0, -58), 2.7, Vector3.RIGHT)
-	_boards(Vector3(44.8, 0, 12), Vector3(44.8, 0, -58), 2.7, Vector3.LEFT)
-	_boards(Vector3(-45, 0, 11.775), Vector3(45, 0, 11.775), 2.7, Vector3.FORWARD)
-	_brick(Vector3(-45, 2.6, 11.7), Vector3(45, 2.8, 12.3), TRIMW, 0.03)
-	for s: float in [-1.0, 1.0]:
-		_brick(Vector3(s * 44.7, 2.6, -58), Vector3(s * 45.3, 2.8, 12), TRIMW, 0.03)
-	for i in BAYS.size():
-		var x: float = BAYS[i][0]
-		var end: float = BAYS[i][1]
-		var tint := Color(String(BAYS[i][2]))
-		_bales(x - 9.0, x + 9.0, end, 4.4)
-		_brick(Vector3(x - 8.7, 0.24, end), Vector3(x + 8.7, 0.44, end + 0.10), tint, 0.0)
-		if i > 0:
-			var wx := x - 9.0
-			_boards(Vector3(wx - 0.2, 0, -58), Vector3(wx - 0.2, 0, 0), 2.9, Vector3.LEFT)
-			_boards(Vector3(wx + 0.2, 0, -58), Vector3(wx + 0.2, 0, 0), 2.9, Vector3.RIGHT)
-			_brick(Vector3(wx - 0.27, 2.82, -58), Vector3(wx + 0.27, 3.0, 0.3), TRIMW, 0.03)
-			_brick(Vector3(wx - 0.27, 0, -0.18), Vector3(wx + 0.27, 2.9, 0.34), TRIMW, 0.03)
-		# The entrance sign is a small barn gable.
-		_brick(Vector3(x - 4.5, 2.87, -0.105), Vector3(x + 4.5, 4.23, 0.105), SLATE, 0.02)
-		_brick(Vector3(x - 4.5, 2.78, 0.05), Vector3(x + 4.5, 2.92, 0.21), tint, 0.0)
-		for s: float in [-1.0, 1.0]:
-			_brick(Vector3(x + s * 4.35 - 0.09, 0, -0.09), Vector3(x + s * 4.35 + 0.09, 2.8, 0.09), TRIMW, 0.0)
-			var ridge := Vector3(x, 5.75, 0)
-			var eave := Vector3(x + s * 5.1, 4.2, 0)
-			_kit.quad(ridge + Vector3(0, 0, -0.5), ridge + Vector3(0, 0, 0.5), eave + Vector3(0, 0, 0.5), eave + Vector3(0, 0, -0.5), Vector3(s, 2, 0), SLATE)
-			_kit.quad(ridge + Vector3(0, -0.14, -0.5), ridge + Vector3(0, -0.14, 0.5), eave + Vector3(0, -0.14, 0.5), eave + Vector3(0, -0.14, -0.5), Vector3(-s, -2, 0), SLATE.darkened(0.3))
-			for f: float in [-1.0, 1.0]:
-				_kit.quad(ridge + Vector3(0, 0, f * 0.5), eave + Vector3(0, 0, f * 0.5), eave + Vector3(0, -0.16, f * 0.5), ridge + Vector3(0, -0.16, f * 0.5), Vector3(0, 0, f), TRIMW)
-				_kit._tri(Vector3(x, 5.6, f * 0.1), Vector3(x + s * 4.7, 4.2, f * 0.1), Vector3(x, 4.2, f * 0.1), Vector3(0, 0, f), BARN)
-		_star(Vector3(x, 4.75, 0.12), 0.36, Vector3.BACK, Vector3.UP, tint)
-	_bales(-45, 45, -57.72, 5.0)
-	# Harvest set along the back wall where nobody walks into it: shelf height, above the boards.
-	for k in 22:
-		_pumpkin(Vector3(-42 + k * 4.0, 2.78, 12.0), 0.26 + 0.07 * (k % 3))
-
-
 func _single() -> void:
 	_kit.batch = "floor"
 	_kit.ground_shade = false
@@ -145,6 +76,11 @@ func _single() -> void:
 
 # --- The farm -------------------------------------------------------------------------------------
 
+## How far a spot is from ground that must stay low and open. A site with a long lane says where.
+func _from_lane(_x: float, _z: float) -> float:
+	return INF
+
+
 func _land(wide: float) -> void:
 	_kit.batch = "far"
 	_kit.ground_shade = false
@@ -154,6 +90,7 @@ func _land(wide: float) -> void:
 			var spot := func(x: int, z: int) -> Vector3:
 				var p := Vector3(-300 + x * 15, 0, -340 + z * 15)
 				var away := maxf(maxf(absf(p.x) - wide - 6.0, 0.0), maxf(-65.0 - p.z, p.z - 16.0))
+				away = minf(away, _from_lane(p.x, p.z))
 				p.y = -0.4 + minf(1.0, maxf(away, 0.0) / 60.0) * (5.0 + 5.0 * sin(p.x * 0.021 + 1.0) * cos(p.z * 0.017)) + maxf(0.0, away - 120.0) * 0.07
 				return p
 			var a: Vector3 = spot.call(i, k)
@@ -171,6 +108,8 @@ func _land(wide: float) -> void:
 		var a := TAU * k / 60.0
 		var at := Vector3(sin(a) * (wide + 52.0 + 28.0 * (k % 3)), 3.0, -22.0 + cos(a) * (88.0 + 26.0 * (k % 4)))
 		var big := 3.4 + 0.9 * (k % 3)
+		if _from_lane(at.x, at.z) < big + 1.0:
+			continue
 		_kit.tube(at, at + Vector3.UP * big * 1.2, big * 0.11, PLANK_B, 6)
 		_ball(at + Vector3.UP * big * 1.75, big, [RUST, PUMPKIN, Color("D9A13A"), Color("A84A34")][k % 4], 0.92, 9)
 	# Barn and silo on the left, the mill on the right.
@@ -190,7 +129,7 @@ func _land(wide: float) -> void:
 	for r in 5:
 		_kit.tube(Vector3(17, 2.5 + r * 3.2, -2), Vector3(17, 2.8 + r * 3.2, -2), 3.68, SLATE, 18)
 	_kit.frame = Transform3D.IDENTITY
-	var mill := Vector3(14.0 if wide > 20 else 9.0, 1.0, -88 if wide > 20 else -76)
+	var mill := Vector3(7.0 if wide > 20 else 9.0, 1.0, -88 if wide > 20 else -76)
 	_kit.tube(mill + Vector3.DOWN * 2, mill + Vector3.UP * 7, 17.0, GREENISH, 16, 8.0)
 	mill.y += 7.0
 	_kit.tube(mill, mill + Vector3.UP * 16, 5.0, TRIMW, 14, 3.1)

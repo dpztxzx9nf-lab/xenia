@@ -1,6 +1,7 @@
 extends "res://scripts/team_site.gd"
 ## Base for what the practice drills look like. gun_range.gd owns every wall, target and line of
 ## play; a site only draws over them, so its faces sit exactly on the range's solid ones.
+## The walkable yard is the exception: it draws its furniture and berms solid in one go.
 
 const SIDE := 10.75
 const BACK := 6.75
@@ -14,6 +15,7 @@ var _dice := RandomNumberGenerator.new()
 static func for_mode(drill: String, length: float) -> Node3D:
 	var file := "range_farm"
 	match drill:
+		"free": file = "range_yard"
 		"flick": file = "range_tent"
 		"track": file = "range_reef"
 		"steel": file = "range_orbit"

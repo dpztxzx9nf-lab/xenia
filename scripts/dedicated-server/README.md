@@ -97,7 +97,17 @@ sudo bash /root/xenia-update.sh switch <full commit>
 sudo bash /root/xenia-update.sh rollback
 ```
 
-`prepare` leaves the live server running. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched.
+`prepare` leaves the live server running. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched. The live version and the one before it are kept; older prepared versions are removed.
+
+### Automatic deploys
+
+The "Deploy dedicated server" workflow runs these same `prepare` and `switch` steps after every push to main that changes `godot/`, so every game merge restarts the live server and disconnects its players for a few seconds. It can also be started by hand on main. It needs three repository secrets, and does nothing while any of them is missing:
+
+- `XENIA_SERVER_SSH_KEY`: private key that may log in as root
+- `XENIA_SERVER_HOST`: server address
+- `XENIA_SERVER_KNOWN_HOSTS`: the server's host key line, so the connection cannot be redirected
+
+To pause automatic deploys, disable the workflow on the repository's Actions page.
 
 ## Sign-in
 

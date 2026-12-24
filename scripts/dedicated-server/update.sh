@@ -43,9 +43,23 @@ start_and_check() {
 		rm -f "$log"
 		return 0
 	fi
-	tail -20 "$log" >&2
+	# Deploy logs are public, so leave out player names.
+	grep -v "Player joined" "$log" | tail -20 >&2 || true
 	rm -f "$log"
 	return 1
+}
+
+# Every prepared version takes about 500 MB. Keep the live one and the one before it.
+remove_old_versions() {
+	local dir live prev
+	live="$(readlink -f "$LIVE")"
+	prev="$(readlink -f "$PREV")"
+	for dir in "$REL"/*/; do
+		dir="${dir%/}"
+		[[ "$(basename "$dir")" =~ ^[0-9a-f]{40}$ ]] || continue
+		[ "$dir" != "$live" ] && [ "$dir" != "$prev" ] || continue
+		rm -rf "${dir:?}" "${dir:?}.ready"
+	done
 }
 
 point_live_at() { ln -sfn "$1" "$LIVE.new" && mv -T "$LIVE.new" "$LIVE"; }
@@ -68,6 +82,8 @@ prepare)
 	DIR="$(commit_dir "${2:-}")"
 	[ ! -e "$DIR" ] || [ ! -e "$DIR.ready" ] || { echo "Already prepared."; exit 0; }
 	[ "$(df -Pm "$BASE" | awk 'NR==2{print $4}')" -ge 2000 ] || die "less than 2 GB of free disk space"
+	# The import needs about 1 GB. Running out could stop the live server.
+	[ "$(awk '/^(MemAvailable|SwapFree):/{n+=$2} END{print int(n/1024)}' /proc/meminfo)" -ge 1500 ] || die "less than 1.5 GB of free memory and swap"
 	install -d -o xenia -g xenia "$REL"
 	rm -rf "$DIR"
 	as_xenia git clone -q --no-checkout "$REPO" "$DIR"
@@ -88,7 +104,10 @@ switch)
 	DIR="$(commit_dir "${2:-}")"
 	[ -e "$DIR.ready" ] || die "run prepare first"
 	[ -e "$LIVE" ] || die "$LIVE does not exist"
-	[ "$(readlink -f "$LIVE")" != "$DIR" ] || die "that version is already live"
+	if [ "$(readlink -f "$LIVE")" = "$DIR" ]; then
+		echo "Already live: $(version "$LIVE")"
+		exit 0
+	fi
 	systemctl stop "$UNIT"
 	if [ -L "$LIVE" ]; then
 		OLD="$(readlink -f "$LIVE")"
@@ -99,6 +118,7 @@ switch)
 	point_live_at "$DIR"
 	if start_and_check; then
 		ln -sfn "$OLD" "$PREV"
+		remove_old_versions
 		echo "Live: $(version "$LIVE")"
 	else
 		echo "The new version did not start; going back." >&2

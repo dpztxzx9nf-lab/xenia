@@ -1,4 +1,5 @@
 name: Deploy dedicated server
+# Every push to main that changes the game restarts the live world server.
 on:
   push:
     branches: [main]
@@ -12,32 +13,16 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
-    if: ${{ secrets.XENIA_SERVER_SSH_KEY != '' }}
+    # A manual run from another branch must not reach the live server.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Deploy main to the dedicated server
+      - uses: actions/checkout@v4
+      # Secrets cannot be read in a job-level "if", so the script checks them and skips when they are missing.
+      - name: Prepare this version on the server, then switch to it
         env:
           XENIA_SERVER_SSH_KEY: ${{ secrets.XENIA_SERVER_SSH_KEY }}
           XENIA_SERVER_HOST: ${{ secrets.XENIA_SERVER_HOST }}
           XENIA_SERVER_KNOWN_HOSTS: ${{ secrets.XENIA_SERVER_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          if [ -z "${XENIA_SERVER_HOST}" ] || [ -z "${XENIA_SERVER_KNOWN_HOSTS}" ]; then
-            echo "Dedicated server deploy secrets are incomplete; skipping."
-            exit 0
-          fi
-          SSH_DIR="$(mktemp -d)"
-          echo "XENIA_SSH_DIR=$SSH_DIR" >> "$GITHUB_ENV"
-          KEY="$SSH_DIR/id_deploy"
-          KNOWN="$SSH_DIR/known_hosts"
-          printf '%s\n' "$XENIA_SERVER_SSH_KEY" > "$KEY"
-          chmod 600 "$KEY"
-          printf '%s\n' "$XENIA_SERVER_KNOWN_HOSTS" > "$KNOWN"
-          HOST="$XENIA_SERVER_HOST"
-          ssh -i "$KEY" -o UserKnownHostsFile="$KNOWN" -o StrictHostKeyChecking=yes "root@${HOST}" 'cd /opt/xenia/src && git fetch origin main && git reset --hard origin/main && systemctl restart xenia-world.service && sleep 1 && systemctl is-active xenia-world.service'
-      - name: Remove deploy SSH files
-        if: always()
-        run: |
-          if [ -n "${XENIA_SSH_DIR:-}" ]; then
-            rm -rf "$XENIA_SSH_DIR"
-          fi
+        run: bash scripts/dedicated-server/ci-deploy.sh "$GITHUB_SHA"

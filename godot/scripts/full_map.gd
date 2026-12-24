@@ -8,6 +8,9 @@ const MAX_ZOOM := 6.8
 const DRAG_PX := 6.0
 
 var play_root: Node3D
+var zone: Node3D
+var buggies: Dictionary = {}
+var _roads: Control
 var _pivot: Node3D
 var _cam: Camera3D
 var _vp: SubViewport
@@ -99,6 +102,11 @@ func _ready() -> void:
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color.WHITE)
 	add_child(hint)
+	_roads = Control.new()
+	_roads.name = "RoadMap"
+	_roads.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roads.set_script(load("res://scripts/vehicles/highway_map.gd"))
+	add_child(_roads)
 
 
 func _fit_view() -> void:
@@ -121,6 +129,11 @@ func _process(_delta: float) -> void:
 	if player:
 		_player_mark.position = player.global_position.normalized() * (MINI_RADIUS + 0.08)
 	_sync_places()
+	if _roads:
+		_roads.zone = zone
+		_roads.buggies = buggies
+		_roads.play_root = play_root
+		_roads.queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:

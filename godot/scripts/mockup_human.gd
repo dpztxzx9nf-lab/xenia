@@ -1642,8 +1642,7 @@ func _tick_swing(delta: float) -> void:
 	# The rush of air peaks just as the swing comes through.
 	var loud := maxf(Melee.contact(_weapon) - 0.09, 0.0)
 	if before <= loud and _melee_at > loud:
-		var air := String(Melee.of(_weapon)["air"])
-		WorldSfx.play_3d(air, global_position + global_basis.y.normalized() * 1.35, -5.0 if air == "swing_heavy" else -8.0, 22.0, 5.0)
+		WorldSfx.play_melee_swing(_weapon, global_position + global_basis.y.normalized() * 1.35)
 	if _melee_at >= Weapons.cycle_time(_weapon):
 		_melee_at = -1.0
 		_melee_rest = 0.0

@@ -30,7 +30,7 @@ const DEFS := {
 				[0.60, Vector3(0.330, -0.220, -0.440), Vector3(0.80, 0.22, -0.55), Vector3(0.50, -0.55, 0.50)]],
 		],
 		"contact": 0.38, "guard": Vector3(-0.190, -0.265, -0.360),
-		"arc": 70.0, "targets": 1, "knock": 0.8, "stagger": 0.18, "head": 1.0, "stick": 0.030, "air": "swing_light",
+		"arc": 70.0, "targets": 1, "knock": 0.8, "stagger": 0.18, "head": 1.0, "stick": 0.030, "air": "melee_swing_light", "hit": "melee_hit_blade",
 	},
 	"camp_hatchet": {
 		"hold": [Vector3(0.235, -0.255, -0.450), Vector3(-0.24, 0.91, -0.33), Vector3(-0.72, -0.36, -0.60)],
@@ -40,7 +40,7 @@ const DEFS := {
 				[0.60, Vector3(0.070, -0.300, -0.480), Vector3(-0.42, -0.22, -0.88), Vector3(-0.22, -0.93, 0.30)]],
 		],
 		"contact": 0.46,
-		"arc": 60.0, "targets": 1, "knock": 2.5, "stagger": 0.30, "head": 1.15, "stick": 0.055, "air": "swing_light",
+		"arc": 60.0, "targets": 1, "knock": 2.5, "stagger": 0.30, "head": 1.15, "stick": 0.055, "air": "melee_swing_light", "hit": "melee_hit_axe_chop",
 	},
 	"crowbar": {
 		"hold": [Vector3(0.225, -0.280, -0.440), Vector3(-0.36, 0.82, -0.44), Vector3(-0.80, -0.50, -0.34)],
@@ -53,7 +53,7 @@ const DEFS := {
 				[0.62, Vector3(0.330, -0.320, -0.420), Vector3(0.74, -0.20, -0.64), Vector3(0.45, -0.72, 0.52)]],
 		],
 		"contact": 0.45,
-		"arc": 75.0, "targets": 2, "knock": 3.5, "stagger": 0.40, "head": 1.1, "stick": 0.065, "air": "swing_heavy",
+		"arc": 75.0, "targets": 2, "knock": 3.5, "stagger": 0.40, "head": 1.1, "stick": 0.065, "air": "melee_swing_heavy", "hit": "melee_hit_metal_crowbar",
 	},
 	"baseball_bat": {
 		"hold": [Vector3(0.190, -0.270, -0.420), Vector3(0.36, 0.88, -0.30), Vector3(-0.45, -0.12, -0.88)],
@@ -64,7 +64,7 @@ const DEFS := {
 				[0.78, Vector3(-0.170, -0.160, -0.330), Vector3(-0.88, 0.46, 0.10), Vector3(0.10, 0.0, 0.99)]],
 		],
 		"contact": 0.49, "left": -0.090,
-		"arc": 110.0, "targets": 3, "knock": 8.0, "stagger": 0.50, "head": 1.0, "stick": 0.070, "air": "swing_heavy",
+		"arc": 110.0, "targets": 3, "knock": 8.0, "stagger": 0.50, "head": 1.0, "stick": 0.070, "air": "melee_swing_heavy", "hit": "melee_hit_wood_bat",
 	},
 	"iron_club": {
 		"hold": [Vector3(0.170, -0.285, -0.420), Vector3(-0.22, -0.20, -0.95), Vector3(-0.95, -0.18, 0.25)],
@@ -75,7 +75,7 @@ const DEFS := {
 				[0.74, Vector3(-0.140, -0.030, -0.330), Vector3(-0.60, 0.78, 0.18), Vector3(0.10, -0.15, 0.98)]],
 		],
 		"contact": 0.46, "left": -0.095,
-		"arc": 60.0, "targets": 1, "knock": 2.5, "stagger": 0.28, "head": 1.7, "stick": 0.040, "air": "swing_light",
+		"arc": 60.0, "targets": 1, "knock": 2.5, "stagger": 0.28, "head": 1.7, "stick": 0.040, "air": "melee_swing_light", "hit": "melee_hit_metal_crowbar",
 	},
 	"machete": {
 		"hold": [Vector3(0.245, -0.265, -0.440), Vector3(-0.44, 0.76, -0.48), Vector3(-0.76, -0.60, -0.26)],
@@ -88,7 +88,7 @@ const DEFS := {
 				[0.62, Vector3(0.340, -0.080, -0.420), Vector3(0.80, 0.42, -0.42), Vector3(0.30, 0.45, 0.84)]],
 		],
 		"contact": 0.44,
-		"arc": 110.0, "targets": 3, "knock": 1.8, "stagger": 0.28, "head": 1.1, "stick": 0.045, "air": "swing_light",
+		"arc": 110.0, "targets": 3, "knock": 1.8, "stagger": 0.28, "head": 1.1, "stick": 0.045, "air": "melee_swing_light", "hit": "melee_hit_blade",
 	},
 	"fire_axe": {
 		"hold": [Vector3(0.170, -0.230, -0.460), Vector3(0.30, 0.84, -0.45), Vector3(-0.78, -0.10, -0.62)],
@@ -100,7 +100,7 @@ const DEFS := {
 				[0.76, Vector3(0.060, -0.310, -0.440), Vector3(-0.24, -0.16, -0.95), Vector3(-0.16, -0.96, 0.18), 0.8]],
 		],
 		"contact": 0.55, "left": -0.250, "slide": 0.130,
-		"arc": 80.0, "targets": 3, "knock": 6.0, "stagger": 0.90, "head": 1.0, "stick": 0.110, "air": "swing_heavy",
+		"arc": 80.0, "targets": 3, "knock": 6.0, "stagger": 0.90, "head": 1.0, "stick": 0.110, "air": "melee_swing_heavy", "hit": "melee_hit_axe_chop",
 	},
 }
 

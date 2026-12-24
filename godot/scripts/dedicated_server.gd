@@ -7,6 +7,8 @@ extends Node3D
 const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
+const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -49,6 +51,8 @@ var _auth_queue: Array = []
 var _auth_busy := false
 var _pending_auth: Dictionary = {}
 var _restart_in := -1  # Seconds left in a restart countdown, or -1.
+var _buggies: Dictionary = {}  # id -> {claim, n, runner, state, heard, home}
+var _road_hit: Dictionary = {}  # zombie id -> msec when it may be struck again
 
 
 func _ready() -> void:
@@ -146,6 +150,7 @@ func _build_world() -> void:
 	zone.position.y = Boot.PLANET_RADIUS + Zone.LIFT
 	add_child(zone)
 	zone.build()
+	_park_buggies()
 
 
 func _spawn_point(slot: int) -> Vector3:
@@ -396,6 +401,7 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		rec["downed"] = true
 		rec["down_left"] = WorldNet.DOWNED_RESPAWN
 		target.set_meta("downed", true)
+		_leave_buggy(int(rec["id"]))
 		_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
 
 
@@ -427,6 +433,14 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 				_respawn_player(rec)
 		"ow_run":
 			_handle_run(rec, data)
+		"vehicle":
+			_accept_vehicle(rec, data)
+		"vehicle_ask":
+			_accept_vehicle_ask(rec, data)
+		"vehicle_hello":
+			_send_buggies(from)
+		"ow_road":
+			_accept_roadkill(rec, data)
 		"supply", "refill":
 			_handle_supply(rec)
 		"look", "hello":
@@ -435,6 +449,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 				for other in _by_id.values():
 					if other != rec:
 						_link.send_to(from, {"op": "look", "id": other["id"], "look": other.get("look", {}), "name": other["name"]}, true)
+				_send_buggies(from)
 			var look = data.get("look", {})
 			if typeof(look) == TYPE_DICTIONARY:
 				rec["look"] = look
@@ -553,6 +568,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"name": player_name,
 		"spawn": WorldNet.pack_vec3(body.global_position),
 		"peers": others,
+		"vehicles": 1,
 	}, true)
 	_link.broadcast({"op": "peer", "id": id, "name": player_name, "look": rec.get("look", {})}, true, from)
 	print("Player joined: %s (%d)" % [player_name, id])
@@ -586,12 +602,16 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	if pos.length() < Boot.PLANET_RADIUS * 0.5:
 		return
 	var last: Vector3 = rec.get("last_pose", pos)
-	if pos.distance_to(last) > WorldNet.MAX_POSE_STEP:
+	var now := Time.get_ticks_msec()
+	var elapsed := float(now - int(rec.get("pose_at", now))) / 1000.0
+	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
+	if pos.distance_to(last) > Highway.pose_limit(elapsed, seated):
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos
 	rec["last_pose"] = pos
 	rec["pose"] = data
+	rec["pose_at"] = now
 	body.set_meta("downed", rec.get("downed", false))
 
 
@@ -716,9 +736,265 @@ func _forget_player(rec: Dictionary) -> void:
 	if peer != null:
 		_players.erase(peer)
 	if id > 0:
+		_leave_buggy(id)
 		_by_id.erase(id)
 		_link.broadcast({"op": "left", "id": id}, true)
 
 
+func _park_buggies() -> void:
+	_buggies.clear()
+	for id in Highway.IDS:
+		_buggies[id] = {
+			"claim": 0, "n": 1, "driver_n": 0, "runner": 0,
+			"state": Highway.parked_state(zone, id),
+			"heard": Time.get_ticks_msec(),
+			"home": Highway.place(zone, id).origin,
+		}
+
+
+func _send_buggies(to: ENetPacketPeer) -> void:
+	_rest_abandoned()
+	for id in Highway.IDS:
+		_link.send_to(to, _buggy_packet(id, true), true)
+
+
+func _buggy_packet(id: String, sure: bool) -> Dictionary:
+	var row: Dictionary = _buggies[id]
+	return {
+		"op": "vehicle", "t": "vehicle", "id": id, "from": 0,
+		"claim": row["claim"], "n": row["n"], "at": Time.get_ticks_msec(),
+		"state": row["state"], "sure": sure, "fix": true,
+	}
+
+
+func _rider_seat(player_id: int) -> int:
+	for id in Highway.IDS:
+		var seat := Highway.seat_of(_buggies[id]["state"], player_id)
+		if seat >= 0:
+			return seat
+	return -1
+
+
+func _buggy_of(player_id: int) -> String:
+	for id in Highway.IDS:
+		if Highway.seat_of(_buggies[id]["state"], player_id) >= 0:
+			return id
+	return ""
+
+
+func _accept_vehicle(rec: Dictionary, data: Dictionary) -> void:
+	var id := String(data.get("id", ""))
+	if not Highway.known(id) or rec.get("downed", false):
+		return
+	if not (Sync._is_number(data.get("claim"), 1e9) and Sync._is_number(data.get("n"), Sync.MAX_ID) and data.get("state") is Dictionary):
+		return
+	var clean := Sync.checked(data["state"])
+	if clean.is_empty():
+		return
+	var row: Dictionary = _buggies[id]
+	var claim := int(data["claim"])
+	var count := int(data["n"])
+	var me := int(rec["id"])
+	var held: Array = row["state"]["o"]
+	var driver_now := int(held[0])
+	# Only the seated driver, or someone standing beside an empty wheel, may move it.
+	if driver_now != 0 and driver_now != me:
+		_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+		return
+	if driver_now == 0:
+		var beside: bool = rec["body"].global_position.distance_to(Sync._vector(row["state"]["p"])) <= 6.0
+		if not beside or int(clean["o"][0]) != me:
+			_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+			return
+	if me == int(row["runner"]) and count <= int(row["driver_n"]):
+		return
+	var speed := (clean["l"] as Vector3).length()
+	if speed > Highway.TOP_SPEED + 6.0:
+		_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+		return
+	# Seats belong to the server. A driving state cannot empty a passenger the server seated,
+	# and it cannot put anyone else on board.
+	var kept := [driver_now, int(held[1])]
+	if kept[0] == 0:
+		kept[0] = me
+	if kept[0] == me and int(clean["o"][0]) != me:
+		kept[0] = 0
+	if kept[1] == me and int(clean["o"][1]) != me:
+		kept[1] = 0
+	clean["o"] = kept
+	row["claim"] = maxi(int(row["claim"]), claim)
+	row["driver_n"] = count
+	row["n"] = int(row["n"]) + 1
+	row["runner"] = me if int(kept[0]) == me else 0
+	row["state"] = _pack_clean(clean)
+	row["heard"] = Time.get_ticks_msec()
+	_buggies[id] = row
+	_mark_riders(id)
+	var sure: bool = data.get("sure") == true
+	_link.broadcast(_buggy_packet(id, sure), sure, rec["peer"])
+
+
+func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
+	var id := String(data.get("id", ""))
+	var wish := String(data.get("do", ""))
+	if not Highway.known(id) or rec.get("downed", false):
+		return
+	var row: Dictionary = _buggies[id]
+	var state: Dictionary = row["state"]
+	var seats: Array = state["o"]
+	var me := int(rec["id"])
+	var here: Vector3 = rec["body"].global_position
+	var there := Sync._vector(state["p"])
+	var flags := int(state["b"])
+	match wish:
+		"sit":
+			if Highway.seat_of(state, me) >= 0 or here.distance_to(there) > 6.0:
+				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+				return
+			var seat := 1 if int(seats[0]) != 0 else 0
+			if int(seats[seat]) != 0:
+				seat = 1 - seat
+			if int(seats[seat]) != 0:
+				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+				return
+			if ((flags >> 1) & 1) == 1 and int(state["k"]) != me:
+				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
+				return
+			seats[seat] = me
+			if seat == 0:
+				row["runner"] = me
+		"leave":
+			var seat := Highway.seat_of(state, me)
+			if seat < 0:
+				return
+			seats[seat] = 0
+			rec["seat_grace"] = Time.get_ticks_msec() + Highway.SEAT_GRACE_MS
+		"lights", "lock", "radio":
+			if Highway.seat_of(state, me) < 0:
+				return
+			var bit: int = {"lights": 0, "lock": 1, "radio": 2}[wish]
+			flags ^= 1 << bit
+			state["b"] = flags
+			if wish == "lock":
+				state["k"] = me if ((flags >> 1) & 1) == 1 else 0
+		_:
+			return
+	state["o"] = [int(seats[0]), int(seats[1])]
+	row["state"] = state
+	row["n"] = int(row["n"]) + 1
+	if wish == "leave" and int(state["o"][0]) == 0:
+		row["driver_n"] = 0
+		row["runner"] = 0
+	row["heard"] = Time.get_ticks_msec()
+	_buggies[id] = row
+	_mark_riders(id)
+	_link.broadcast(_buggy_packet(id, true), true)
+
+
+func _accept_roadkill(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false):
+		return
+	var zombie_id := int(data.get("id", 0))
+	var vehicle := String(data.get("vehicle", ""))
+	var speed := float(data.get("s", 0.0))
+	if not Highway.known(vehicle) or not is_finite(speed) or speed < 0.0 or speed > Highway.TOP_SPEED + 6.0:
+		return
+	if Highway.seat_of(_buggies[vehicle]["state"], int(rec["id"])) != 0:
+		return
+	if not _zombies.has(zombie_id):
+		return
+	var now := Time.get_ticks_msec()
+	if now < int(_road_hit.get(zombie_id, 0)):
+		return
+	var zombie: CharacterBody3D = _zombies[zombie_id]
+	var buggy_at := Sync._vector(_buggies[vehicle]["state"]["p"])
+	var pace := maxf(speed, Sync._vector(_buggies[vehicle]["state"]["l"]).length())
+	if zombie.global_position.distance_to(rec["body"].global_position) > Highway.ROAD_RANGE and zombie.global_position.distance_to(buggy_at) > Highway.ROAD_RANGE:
+		return
+	var blow := Highway.roadkill(pace, zombie.kind)
+	if float(blow["damage"]) <= 0.0:
+		return
+	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS
+	zombie.hit_from = rec["body"].global_position - Vector3(0, 0, 0.1)
+	zombie.hit_by = "buggy"
+	if not blow["kill"] and zombie.has_method("show_hit"):
+		zombie.show_hit(Zombie.Zone.BODY)
+	if not blow["kill"]:
+		zombie.velocity += (zombie.global_position - rec["body"].global_position).slide(Vector3.UP).normalized() * float(blow["knock"])
+	_land_hit(rec, zombie_id, float(blow["damage"]), Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)
+
+
+func _leave_buggy(player_id: int) -> void:
+	var id := _buggy_of(player_id)
+	if id == "":
+		return
+	var row: Dictionary = _buggies[id]
+	var seats: Array = row["state"]["o"]
+	for seat in 2:
+		if int(seats[seat]) == player_id:
+			seats[seat] = 0
+	row["state"]["o"] = [int(seats[0]), int(seats[1])]
+	if int(row["runner"]) == player_id:
+		row["runner"] = int(seats[0])
+		row["driver_n"] = 0
+	row["n"] = int(row["n"]) + 1
+	_buggies[id] = row
+	if _by_id.has(player_id):
+		_by_id[player_id]["seat_grace"] = Time.get_ticks_msec() + Highway.SEAT_GRACE_MS
+	_link.broadcast(_buggy_packet(id, true), true)
+
+
+func _mark_riders(id: String) -> void:
+	var state: Dictionary = _buggies[id]["state"]
+	var at := Sync._vector(state["p"])
+	for seat in 2:
+		var who := int(state["o"][seat])
+		if who == 0 or not _by_id.has(who):
+			continue
+		var rider: Dictionary = _by_id[who]
+		rider["body"].global_position = at
+		rider["last_pose"] = at
+		rider["seat_grace"] = Time.get_ticks_msec() + Highway.SEAT_GRACE_MS
+
+
+func _rest_abandoned() -> void:
+	var now := Time.get_ticks_msec()
+	for id in Highway.IDS:
+		var row: Dictionary = _buggies[id]
+		var state: Dictionary = row["state"]
+		if int(state["o"][0]) != 0 or int(state["o"][1]) != 0:
+			continue
+		if now - int(row["heard"]) < Highway.ABANDON_MS:
+			continue
+		var at := Sync._vector(state["p"])
+		if at.distance_to(row["home"]) < Highway.HOME_RANGE and float(state["f"]) > 8.0:
+			continue
+		row["state"] = Highway.parked_state(zone, id)
+		row["claim"] = int(row["claim"]) + 1
+		row["n"] = int(row["n"]) + 1
+		row["driver_n"] = 0
+		row["runner"] = 0
+		row["heard"] = now
+		_buggies[id] = row
+		_link.broadcast(_buggy_packet(id, true), true)
+
+
+func _pack_clean(clean: Dictionary) -> Dictionary:
+	var flags := 0
+	for i in 8:
+		flags |= int(clean["b"][i]) << i
+	var q: Quaternion = clean["q"]
+	return {
+		"v": Sync.VERSION,
+		"p": Sync.pack(clean["p"], 0.001),
+		"q": [snappedf(q.x, 0.00001), snappedf(q.y, 0.00001), snappedf(q.z, 0.00001), snappedf(q.w, 0.00001)],
+		"l": Sync.pack(clean["l"], 0.01),
+		"st": clean["st"], "th": clean["th"], "g": clean["g"], "r": clean["r"],
+		"e": clean["e"], "f": clean["f"], "b": flags, "k": clean["k"],
+		"o": [int(clean["o"][0]), int(clean["o"][1])],
+	}
+
+
 func _process(_delta: float) -> void:
 	_link.poll()
+	_rest_abandoned()

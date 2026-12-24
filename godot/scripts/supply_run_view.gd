@@ -224,6 +224,8 @@ func announce(big: String, small: String, tint: Color, cue := "") -> void:
 	_fade.tween_property(_banner, "modulate:a", 0.0, 0.5)
 	if cue != "" and player and player._audio:
 		player._audio.play_cue(cue)
+	if cue == "pickup":
+		WorldSfx.play_pickup(player.global_position if player else Vector3.ZERO)
 
 
 ## Take in the latest state. Returns true once, when a run this player helped with gets home.

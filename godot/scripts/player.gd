@@ -89,6 +89,7 @@ var _raise_left := 0.0
 var _pending_shot := false
 var _hurt_lean_prev := false
 var _landing_air := 0.0
+var _step_travel := 0.0
 var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 
 # Online play: the pose this player sends to a friend.
@@ -218,12 +219,31 @@ func _clear_landing() -> void:
 		camera_rig.clear_landing()
 
 
-func _on_foot_contact(left: bool) -> void:
+func _on_foot_contact(_left: bool) -> void:
+	# Footstep audio follows grounded travel cadence in _tick_footsteps.
+	pass
+
+
+func _tick_footsteps(delta: float, sprinting: bool, crouching: bool) -> void:
 	if dying or Boot.map_open or match_controls_locked or not is_on_floor():
+		_step_travel = 0.0
 		return
 	var pace := get_real_velocity().slide(up_direction).length()
-	if pace >= 0.55:
-		_audio.play_footstep(left, pace, net_crouching, net_sprinting)
+	if pace < 0.55:
+		_step_travel = 0.0
+		return
+	var spacing := 1.72
+	if crouching:
+		spacing = 1.28
+	elif tactical and sprinting:
+		spacing = 2.28
+	elif sprinting:
+		spacing = 2.08
+	_step_travel += pace * delta
+	if _step_travel < spacing:
+		return
+	_step_travel = fmod(_step_travel, spacing)
+	WorldSfx.play_footstep(global_position, WorldSfx.surface_under(self), pace, crouching, sprinting)
 
 
 func _track_landing(delta: float, approach: float, aiming: bool) -> void:
@@ -234,7 +254,7 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 	# Ignore spawn contact and one-frame floor gaps on the globe.
 	if _landing_air >= LAND_MIN_AIR and approach >= LAND_MIN_SPEED:
 		var weight := smoothstep(LAND_MIN_SPEED, 8.5, approach)
-		_audio.play_landing(weight)
+		WorldSfx.play_land(global_position, approach)
 		if camera_rig:
 			camera_rig.land(weight, aiming)
 	_landing_air = 0.0
@@ -838,6 +858,8 @@ func show_impact(at: Vector3, normal: Vector3) -> void:
 	if _impact_count < 2:
 		_impact_count += 1
 		FX.impact(get_parent(), at, normal)
+		if not practice_range:
+			WorldSfx.play_impact("dirt", at)
 
 
 func _mark_hit(zone: int, amount: float) -> void:
@@ -1140,6 +1162,7 @@ func _physics_process(delta: float) -> void:
 	velocity = tangent + up * radial
 	move_and_slide()
 	_track_landing(delta, -radial, aiming_pose)
+	_tick_footsteps(delta, sprinting, crouching)
 
 	up = _movement_up()
 	up_direction = up

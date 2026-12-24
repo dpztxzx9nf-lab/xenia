@@ -80,6 +80,9 @@ var _corpse_velocity := Vector3.ZERO
 var _corpse_spin := 0.0
 var _corpse_floor := 0.0
 var _stained := false
+var _groan_wait := 0.0
+var _aggro_wait := 0.0
+var _was_chasing := false
 
 
 func _movement_up() -> Vector3:
@@ -110,6 +113,7 @@ func _ready() -> void:
 	Boot.align_to_up(self, up_direction)
 	add_to_group("zombies")
 	_pick_wander()
+	_groan_wait = randf_range(1.2, 4.8)
 	_path_t = randf() * PATH_EVERY
 	if arena_id >= 0:
 		collision_layer = 2 if not replica else 0
@@ -192,6 +196,7 @@ func show_hit(zone: int) -> void:
 	if zone == Zone.LEGS:
 		at = global_position + up * 0.45
 	FX.blood(get_parent(), at - away * 0.18, (away * -0.5 + up * 0.35), 12 if zone == Zone.HEAD else 7)
+	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
 	if kind < Kind.BRUTE:
 		humanoid.react_hit(zone == Zone.HEAD)
 
@@ -256,6 +261,8 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	humanoid.position = Vector3.ZERO
 	humanoid.rotation.x = 0.0
 	humanoid.die()
+	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", aim_center())
+	WorldSfx.zombie_death(global_position + up * 1.1)
 
 
 func _tick_corpse(delta: float) -> void:
@@ -299,6 +306,7 @@ func _physics_process(delta: float) -> void:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		humanoid.animate(delta, target_speed, kind == Kind.RUNNER or target_speed > 4.2, true)
+		_tick_voice(delta, target_speed)
 		return
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
 	_flinch_t = maxf(_flinch_t - delta, 0.0)
@@ -349,6 +357,7 @@ func _physics_process(delta: float) -> void:
 		Boot.align_to_up(self, up)
 	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
 	humanoid.animate(delta, pace, kind == Kind.RUNNER or pace > 4.2, is_on_floor())
+	_tick_voice(delta, pace)
 	_try_hit_player(delta)
 
 
@@ -413,6 +422,7 @@ func _try_hit_player(delta: float) -> void:
 	_hit_cd = HIT_COOLDOWN
 	_swing_in = HIT_WINDUP
 	humanoid.attack()
+	_play_aggro()
 	swung.emit()
 
 
@@ -444,7 +454,30 @@ func _update_mood() -> void:
 func provoke(by: Node3D) -> void:
 	player = by
 	if not dead and global_position.distance_to(by.global_position) <= lose_range:
+		if not _chasing:
+			_play_aggro()
 		_chasing = true
+
+
+func _tick_voice(delta: float, pace: float) -> void:
+	_groan_wait = maxf(_groan_wait - delta, 0.0)
+	_aggro_wait = maxf(_aggro_wait - delta, 0.0)
+	if _chasing and not _was_chasing and arena_speed <= 0.0:
+		_play_aggro()
+	_was_chasing = _chasing
+	if dead or pace < 0.2 or _groan_wait > 0.0:
+		return
+	if WorldSfx.zombie_groan(global_position + _movement_up() * 1.35):
+		_groan_wait = randf_range(3.4, 7.2) if _chasing else randf_range(4.6, 9.0)
+	else:
+		_groan_wait = randf_range(0.35, 0.9)
+
+
+func _play_aggro() -> void:
+	if dead or _aggro_wait > 0.0:
+		return
+	_aggro_wait = 1.6
+	WorldSfx.zombie_aggro(global_position + _movement_up() * 1.4)
 
 
 func _pick_wander() -> void:

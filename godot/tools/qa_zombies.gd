@@ -4,6 +4,13 @@ extends Node
 
 const Zombie := preload("res://scripts/zombie.gd")
 
+const Human := preload("res://scripts/zombie_human.gd")
+# How tall each body stands, to the centimeter.
+const HEIGHTS := {
+	Human.Look.SHAMBLER: 1.76, Human.Look.RUNNER: 1.77, Human.Look.BRUTE: 1.90, Human.Look.BOSS: 1.94,
+	Human.Look.WOMAN: 1.68, Human.Look.OFFICE: 1.80, Human.Look.JOGGER: 1.70,
+}
+
 var p: Node3D
 var fails := 0
 var _next := 9300
@@ -19,7 +26,7 @@ func ticks(count: int) -> void:
 		await get_tree().physics_frame
 
 
-func spawn(kind: int, gap: float, mirror := false) -> CharacterBody3D:
+func spawn(kind: int, gap: float, mirror := false, look := -1) -> CharacterBody3D:
 	for id in p._zombies.keys():
 		p._retire(p._zombies[id])
 		p._zombies.erase(id)
@@ -27,6 +34,9 @@ func spawn(kind: int, gap: float, mirror := false) -> CharacterBody3D:
 	p.player.velocity = Vector3.ZERO
 	p.player.health = 100.0
 	_next += 1
+	# Walk on to a number that brings the wanted body.
+	while look >= 0 and Zombie.look_for(kind, _next) != look:
+		_next += 1
 	var at: Vector3 = p.zone.to_global(Vector3(-62 + gap, 0.1, 0))
 	var z: CharacterBody3D
 	if kind == Zombie.Kind.BOSS:
@@ -54,8 +64,12 @@ func _ready() -> void:
 	for i in p._packs.size():
 		p._send_to_sleep(i)
 		p._packs[i]["rest"] = 999.0
-	for kind: int in [Zombie.Kind.WALKER, Zombie.Kind.RUNNER, Zombie.Kind.BRUTE, Zombie.Kind.BOSS]:
-		await _check_body(kind)
+	_check_models()
+	_check_crowd()
+	await _check_shared_look()
+	for kind: int in Zombie.LOOKS:
+		for look: int in Zombie.LOOKS[kind]:
+			await _check_body(kind, look)
 	await _check_attack("shambler", Zombie.Kind.WALKER)
 	await _check_attack("runner", Zombie.Kind.RUNNER)
 	await _check_attack("brute", Zombie.Kind.BRUTE)
@@ -65,17 +79,84 @@ func _ready() -> void:
 	get_tree().quit(mini(fails, 1))
 
 
+## Every model loads with its maps and stands at a real person's height, unscaled.
+func _check_models() -> void:
+	ok("there are seven people", Human.Look.size() == 7 and Human.BODIES.size() == 7 and Human.MAPS.size() == 7 and HEIGHTS.size() == 7)
+	for look: int in Human.Look.values():
+		var title: String = Human.Look.keys()[look]
+		var body := Node3D.new()
+		body.set_script(Human)
+		add_child(body)
+		body.setup(look, 5)
+		var mesh: Mesh = body._skin_mesh.mesh
+		var tall := mesh.get_aabb().size.y
+		var unscaled: bool = body._skin_mesh.global_basis.get_scale().is_equal_approx(Vector3.ONE)
+		ok(title + " stands at a real height", absf(tall - float(HEIGHTS[look])) < 0.006 and unscaled, "%.3f m" % tall)
+		var triangles: int = mesh.surface_get_array_index_len(0) / 3
+		ok(title + " has its mesh and both maps", triangles > 5000 and Human.MAPS[look][0].get_width() == 2048 and Human.MAPS[look][1].get_width() == 1024, "%d triangles" % triangles)
+		body.free()
+
+
+## Any run of spawn numbers brings a mixed crowd, and the same number always the same person.
+func _check_crowd() -> void:
+	for kind: int in [Zombie.Kind.WALKER, Zombie.Kind.RUNNER]:
+		var seen := {}
+		var people := {}
+		for number in range(200, 212):
+			var look: int = Zombie.look_for(kind, number)
+			seen[look] = true
+			people["%d %s" % [look, Human.tints_for(number)]] = true
+		ok(Zombie.Kind.keys()[kind] + " crowd mixes every body in its pool", seen.size() == Zombie.LOOKS[kind].size() and seen.size() == 4, seen.size())
+		ok(Zombie.Kind.keys()[kind] + " crowd of twelve has no two alike", people.size() == 12, people.size())
+	var apart := true
+	for number in 8:
+		for kind: int in 2:
+			for next: int in 2:
+				apart = apart and Zombie.look_for(kind, number) != Zombie.look_for(next, number + 1)
+	ok("two in a row are never the same person", apart)
+	var steady := true
+	var muted := true
+	var strongest := 0.0
+	for number in 3000:
+		var tints: Dictionary = Human.tints_for(number)
+		steady = steady and tints == Human.tints_for(number)
+		for part: String in tints:
+			if tints[part] is Vector3:
+				var tint: Vector3 = tints[part]
+				var top := maxf(tint.x, maxf(tint.y, tint.z))
+				strongest = maxf(strongest, 1.0 - minf(tint.x, minf(tint.y, tint.z)) / top)
+				muted = muted and top < 1.5
+	ok("the same number always gives the same tints", steady)
+	ok("every tint is a muted one", muted and strongest < 0.2, "strongest hue shift %.2f" % strongest)
+
+
+## The host's zombie and a guest's copy of it are the same person, even when a node
+## with that name is already there and the engine renames the second one.
+func _check_shared_look() -> void:
+	for kind: int in [Zombie.Kind.WALKER, Zombie.Kind.RUNNER]:
+		var same := true
+		for i in 4:
+			var ours := spawn(kind, 14.0)
+			var at: Vector3 = ours.global_position + Vector3(0, 0, 3)
+			var copy: CharacterBody3D = p._make_zombie(ours.arena_id, at, true, kind, false, 0)
+			same = same and ours.humanoid.look == copy.humanoid.look and ours.humanoid.tints == copy.humanoid.tints and ours.humanoid.gait == kind
+			for part: String in copy.humanoid.tints:
+				same = same and copy.humanoid._skin_mesh.get_instance_shader_parameter(part) == ours.humanoid.tints[part]
+			ours.queue_free()
+			await ticks(2)
+		ok(Zombie.Kind.keys()[kind] + " looks the same to every player", same)
+
+
 ## Shots land on the body that is drawn, a hit rocks it, and it dies lying on the ground.
-func _check_body(kind: int) -> void:
-	var title: String = Zombie.Kind.keys()[kind]
-	var z: CharacterBody3D = spawn(kind, 14.0, true)
+func _check_body(kind: int, look: int) -> void:
+	var title: String = "%s %s" % [Zombie.Kind.keys()[kind], Human.Look.keys()[look]]
+	var z: CharacterBody3D = spawn(kind, 14.0, true, look)
 	await ticks(20)
 	var body: Node3D = z.humanoid
-	# People, not giants: the drawn body and the shape that bumps into things agree.
+	# People, not giants: the shape that bumps into things covers the drawn body closely.
 	var tall: float = body._skin_mesh.mesh.get_aabb().size.y * body._skin_mesh.global_basis.y.length()
 	var hull: float = (z.find_children("*", "CollisionShape3D", false, false)[0].shape as CapsuleShape3D).height
-	var most := 1.94 if kind == Zombie.Kind.BOSS else 1.92
-	ok(title + " is as tall as a real person", tall > (1.86 if kind >= Zombie.Kind.BRUTE else 1.72) and tall < (most if kind >= Zombie.Kind.BRUTE else 1.80) + 0.005 and absf(tall - hull) < 0.06, "%.3f m, collision %.3f m" % [tall, hull])
+	ok(title + " fits its collision shape", body.look == look and hull - tall > -0.06 and hull - tall < 0.13, "%.3f m, collision %.3f m" % [tall, hull])
 	var head: Vector3 = body.head_position()
 	var side := z.global_basis.x
 	ok(title + " head can be hit", not body.intersect_skin(head + side * 3.0, head - side * 3.0).is_empty() and z.zone_on_ray(head + side * 3.0, -side, 1.0) == Zombie.Zone.HEAD)
@@ -89,7 +170,7 @@ func _check_body(kind: int) -> void:
 	ok(title + " leans away from a hit", (body.head_position() - head).dot(-side) > 0.015, snappedf((body.head_position() - head).dot(-side), 0.001))
 	for from: Vector3 in [-z.global_basis.z, z.global_basis.z]:
 		if z.dead:
-			z = spawn(kind, 14.0, true)
+			z = spawn(kind, 14.0, true, look)
 			await ticks(10)
 			body = z.humanoid
 		z.hit_from = z.global_position + from * 4.0
@@ -125,7 +206,7 @@ func _check_attack(title: String, kind: int) -> void:
 	for i in 6:
 		await get_tree().physics_frame
 		pushed = maxf(pushed, p.player.velocity.length())
-	var due: float = Zombie.Humanoid.ATTACK_LANDS[Zombie.LOOKS[kind]]
+	var due: float = Zombie.Humanoid.ATTACK_LANDS[kind]
 	ok(title + " lands a blow after its wind-up", waited > due - 0.06 and waited < due + 0.12, "%.2f s, health %d" % [waited, p.player.health])
 	if kind == Zombie.Kind.RUNNER:
 		ok("runner lunges", top > 6.0, snappedf(top, 0.1))

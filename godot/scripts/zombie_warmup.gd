@@ -16,13 +16,13 @@ func _ready() -> void:
 	var under := Vector3.UP * (Boot.PLANET_RADIUS - BELOW)
 	var eye := Camera3D.new()
 	add_child(eye)
-	eye.global_position = under + Vector3(0, 1.0, 7.0)
+	eye.global_position = under + Vector3(0, 1.0, 10.0)
 	eye.current = true
 	for look: int in HUMAN.Look.values():
 		var body := Node3D.new()
 		body.set_script(HUMAN)
 		add_child(body)
-		body.global_position = under + Vector3(look * 1.5 - 2.25, 0, 0)
+		body.global_position = under + Vector3(look * 1.5 - (HUMAN.Look.size() - 1) * 0.75, 0, 0)
 		body.setup(look, look, true)
 		if look == 0:
 			body.lose_head()

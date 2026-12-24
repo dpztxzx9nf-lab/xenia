@@ -33,16 +33,20 @@ const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
 const CORPSE_TIME := 5.0
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
-# Each body is modelled at its real height and never scaled: the walker is 1.76 m, the
-# runner 1.77 m, the brute 1.90 m and the boss 1.94 m with the helmet. These are the
-# sizes of what can be hit and bumped into, against a person of 1.8 m.
+# Each body is modelled at its real height and never scaled: the women are 1.68 m and
+# 1.70 m, the shambler 1.76 m, the runner 1.77 m, the office worker 1.80 m, the brute
+# 1.90 m and the boss 1.94 m with the helmet. These are the sizes of what can be hit and
+# bumped into, against a person of 1.8 m.
 const BUILD := {
 	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
 	Kind.BRUTE: Vector3(1.14, 1.06, 1.14), Kind.BOSS: Vector3(1.16, 1.08, 1.16),
 }
+# Who may turn up as each kind. Anyone in the crowd can shamble or run. The two orders are
+# offset, so zombies that spawn one after another are never the same person.
 const LOOKS := {
-	Kind.WALKER: Humanoid.Look.SHAMBLER, Kind.RUNNER: Humanoid.Look.RUNNER,
-	Kind.BRUTE: Humanoid.Look.BRUTE, Kind.BOSS: Humanoid.Look.BOSS,
+	Kind.WALKER: [Humanoid.Look.SHAMBLER, Humanoid.Look.WOMAN, Humanoid.Look.OFFICE, Humanoid.Look.JOGGER],
+	Kind.RUNNER: [Humanoid.Look.OFFICE, Humanoid.Look.JOGGER, Humanoid.Look.RUNNER, Humanoid.Look.WOMAN],
+	Kind.BRUTE: [Humanoid.Look.BRUTE], Kind.BOSS: [Humanoid.Look.BOSS],
 }
 
 var player: Node3D
@@ -94,6 +98,12 @@ var _aggro_wait := 0.0
 var _was_chasing := false
 
 
+## Which body a zombie wears. It follows from the shared number alone.
+static func look_for(which: int, number: int) -> int:
+	var crowd: Array = LOOKS[which]
+	return crowd[posmod(number, crowd.size())]
+
+
 func _movement_up() -> Vector3:
 	return Vector3.UP if arena_id >= 0 else Boot.surface_up(global_position)
 
@@ -110,9 +120,9 @@ func _ready() -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(Humanoid)
 	add_child(humanoid)
-	# The number in the name is shared online, so everyone sees the same person.
-	var number := int(name.substr(6)) if name.begins_with("Zombie") else int(get_instance_id() % 9973)
-	humanoid.setup(LOOKS[kind], number, arena_id >= 0)
+	# The arena number is shared online, so everyone sees the same person in the same clothes.
+	var number := arena_id if arena_id >= 0 else int(get_instance_id() % 9973)
+	humanoid.setup(look_for(kind, number), number, arena_id >= 0, kind)
 	humanoid.slammed.connect(_on_slam)
 	humanoid.stomped.connect(_on_stomp)
 
@@ -464,7 +474,7 @@ func _try_hit_player(delta: float) -> void:
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
 	_hit_cd = HIT_COOLDOWN[kind]
-	_swing_in = Humanoid.ATTACK_LANDS[LOOKS[kind]]
+	_swing_in = Humanoid.ATTACK_LANDS[kind]
 	humanoid.attack()
 	_play_aggro()
 	swung.emit()

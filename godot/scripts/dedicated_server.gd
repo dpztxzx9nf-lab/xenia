@@ -1035,7 +1035,7 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 	for i in 8:
 		flags |= int(clean["b"][i]) << i
 	var q: Quaternion = clean["q"]
-	return {
+	var packed := {
 		"v": Sync.VERSION,
 		"p": Sync.pack(clean["p"], 0.001),
 		"q": [snappedf(q.x, 0.00001), snappedf(q.y, 0.00001), snappedf(q.z, 0.00001), snappedf(q.w, 0.00001)],
@@ -1044,6 +1044,9 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 		"e": clean["e"], "f": clean["f"], "b": flags, "k": clean["k"],
 		"o": [int(clean["o"][0]), int(clean["o"][1])],
 	}
+	if clean.has("x"):
+		packed["x"] = clean["x"]  # Horn, boost and high beam.
+	return packed
 
 
 func _nav_area_for(at: Vector3) -> Rect2:

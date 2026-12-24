@@ -20,6 +20,7 @@ const Model := preload("res://scripts/vehicles/buggy_model.gd")
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 const Hud := preload("res://scripts/vehicles/vehicle_hud.gd")
 const Sound := preload("res://scripts/vehicles/vehicle_audio.gd")
+const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const MPH := 2.23694
@@ -46,6 +47,16 @@ const TURN_GRIP := 12.0
 const GRIP := 16.0
 const DIRT := 0.66  # How much of the grip and brakes is left off the road.
 const DRIFT_GRIP := 5.0
+const DRIFT_ANGLE := 0.95  # Radians. The tail resists swinging out further than this.
+const CATCH := 1.1  # How hard a slide pulls the nose back into line.
+const COUNTER := 1.5  # And how much harder when steering into it.
+
+const BOOST_PULL := 5.5
+const BOOST_TOP := 43.0  # About 96 mph, inside what the dedicated world allows.
+const BOOST_TIME := 1.8  # Seconds from full to empty.
+const BOOST_REFILL := 7.0
+const BOOST_LEAST := 0.25  # It needs this much to start again.
+const HORN_TIME := 0.45
 
 const DROOP := 0.10
 const TRAVEL := 0.22
@@ -68,12 +79,20 @@ var has_key := true
 ## Called with a global position, returns true on a paved road. Without it, ground in the
 ## group "offroad", or that WorldSfx would call grass or dirt by group, is not paved.
 var is_paved: Callable
+## Set by a map that picks the variant itself; states from other games then leave it alone.
+var variant_fixed := false
+## Optional. Called with a global position, returns the variant whose region's ground that is,
+## for the dust. Without it the dust suits this buggy's own variant.
+var ground_like: Callable
 ## How far down the seat card sits. Leave room for a minimap above it.
 var seat_card_top := 24.0
 
 var engine := Engine_.OFF
 var fuel := 100.0
 var lights_on := false
+var high_beam := false
+var boost := 1.0  # What is left, from 0 to 1.
+var boosting := false
 var locked := false
 var radio_on := false
 var hotwired := false
@@ -96,12 +115,14 @@ var view: View
 var hud: Hud
 ## Someone else's game is driving; this one only follows.
 var following := false
-## When set, these controls are used instead of the keyboard: [throttle, brake, steer, handbrake].
+## When set, these controls are used instead of the keyboard: [throttle, brake, steer, handbrake],
+## and optionally boost.
 var autopilot: Array = []
 ## Optional. Returns bodies the buggy should strike even when they do not share its collision layer.
 var hunt: Callable
 
 var _sound: Sound
+var _dust := Dust.new()
 var _seats: Array[Dictionary] = [{}, {}]
 var _spins: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _squash: Array[float] = [DROOP, DROOP, DROOP, DROOP]
@@ -122,6 +143,9 @@ var _clock := 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
 var _spared: Dictionary = {}  # body -> seconds left before it can be hit again
 var _tail_state := -1
+var _boost_ready := true  # The button has been let go since the last burst.
+var _horn_left := 0.0
+var _horn_heard := false
 
 
 func _init() -> void:
@@ -150,6 +174,7 @@ func _ready() -> void:
 	_sound = Sound.new()
 	_sound.position = Vector3(0, 0.8, 0.8)
 	model.add_child(_sound)
+	model.add_child(_dust)
 	add_child(sync)
 	var late := Late.new()
 	late.buggy = self
@@ -174,6 +199,19 @@ func settle() -> void:
 	_fall = 0.0
 	yaw_rate = 0.0
 	model.global_transform = _now
+
+
+func set_variant(wanted: String) -> void:
+	model.dress(wanted)
+
+
+## Which region's ground is under the wheels.
+func ground_kind() -> String:
+	return str(ground_like.call(global_position)) if ground_like.is_valid() else model.variant
+
+
+func drifting() -> bool:
+	return _drift > 0.35 and absf(slip) > 1.5 and wheels_down >= 2
 
 
 # Seats
@@ -420,6 +458,7 @@ func work(action: String, who: int) -> String:
 				_engine_left = HOTWIRE_TIME
 		"lights":
 			lights_on = not lights_on
+			high_beam = false
 			_sound.click()
 		"lock":
 			locked = not locked
@@ -431,6 +470,24 @@ func work(action: String, who: int) -> String:
 			radio_on = not radio_on
 			_sound.click()
 	return ""
+
+
+## The light key: low beam, high beam, off. A passenger can only turn them on and off.
+func cycle_lights(player: Node3D) -> void:
+	if following or not lights_on or high_beam:
+		use_dash("lights", player)
+	elif seat_of(player) >= 0:
+		high_beam = true
+		_sound.click()
+
+
+## Sounds the horn, here and in every game that follows this one.
+func honk() -> void:
+	if following or _horn_left > 0.0:
+		return
+	_wake()
+	_horn_left = HORN_TIME
+	_sound.honk()
 
 
 func hotwire_progress() -> float:
@@ -470,13 +527,19 @@ func get_network_state() -> Dictionary:
 	var bits: Array[bool] = [lights_on, locked, radio_on, hotwired, has_key, brake > 0.05, handbrake, paved]
 	for i in bits.size():
 		flags |= int(bits[i]) << i
-	return {
+	var state := {
 		"v": Sync.VERSION,
 		"p": Sync.pack(global_position, 0.001), "q": Sync.pack_turn(global_basis), "l": Sync.pack(velocity, 0.01),
 		"st": snappedf(steer, 0.01), "th": snappedf(throttle, 0.01), "g": gear, "r": roundi(rpm),
 		"e": engine, "f": snappedf(fuel, 0.1), "b": flags,
 		"k": key_holder, "o": [int(_seats[0].get("id", 0)), int(_seats[1].get("id", 0))],
 	}
+	var extra := Sync.HORN * int(_horn_left > 0.0) + Sync.BOOST * int(boosting) + Sync.HIGH_BEAM * int(high_beam)
+	if extra != 0:
+		state["x"] = extra
+	if not variant_fixed:
+		state["w"] = Sync.VARIANTS.find(model.variant)
+	return state
 
 
 ## Follows a state from another game. Anything malformed is refused and changes nothing.
@@ -504,15 +567,30 @@ func apply_network_state(state: Dictionary) -> bool:
 	rpm = clean["r"]
 	throttle = clean["th"]
 	steer = clean["st"]
+	if following:
+		_hear_extra(int(clean.get("x", 0)) if clean["o"][0] != 0 else int(clean.get("x", 0)) & Sync.HIGH_BEAM)
+	high_beam = high_beam and lights_on
+	if not variant_fixed and clean.has("w") and Sync.VARIANTS[clean["w"]] != model.variant:
+		set_variant(Sync.VARIANTS[clean["w"]])
 	sync.place(clean)
 	_match_seats(clean["o"])
 	return true
+
+
+func _hear_extra(bits: int) -> void:
+	var horn := bits & Sync.HORN != 0
+	if horn and not _horn_heard:
+		_sound.honk()
+	_horn_heard = horn
+	boosting = bits & Sync.BOOST != 0
+	high_beam = bits & Sync.HIGH_BEAM != 0
 
 
 ## This game takes the wheel from here on.
 func take_over() -> void:
 	if following:
 		following = false
+		boosting = false
 		_gear = clampi(int(gear), 1, 4) if gear.is_valid_int() else 1
 		_wake()
 
@@ -552,6 +630,7 @@ func _wake() -> void:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
+	_horn_left = maxf(0.0, _horn_left - delta)
 	for i in 2:
 		var who: Variant = _seats[i].get("player")
 		if _seats[i].is_empty():
@@ -589,7 +668,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _read_controls(delta: float) -> void:
-	var want := [0.0, 0.0, 0.0, false]
+	var want := [0.0, 0.0, 0.0, false, false]
 	if not autopilot.is_empty():
 		want = autopilot
 	elif local_seat() == DRIVER and view.controls_free():
@@ -599,11 +678,31 @@ func _read_controls(delta: float) -> void:
 	throttle = move_toward(throttle, want[0], delta * 6.0)
 	brake = move_toward(brake, want[1], delta * 8.0)
 	handbrake = want[3]
+	_tick_boost(want.size() > 4 and want[4], delta)
 	# Turn in briskly when slow and calmly when fast; let go and it centres.
 	var rate := lerpf(5.0, 2.6, top_speed_share())
 	if absf(want[2]) < absf(steer) or want[2] * steer < 0.0:
 		rate *= 1.7
 	steer = move_toward(steer, want[2], delta * rate)
+
+
+func _tick_boost(wanted: bool, delta: float) -> void:
+	var able := engine == Engine_.ON and throttle > 0.1 and speed > -0.5
+	if not wanted:
+		_boost_ready = true
+	if boosting:
+		boosting = wanted and able and boost > 0.0
+	elif wanted and able and _boost_ready and boost >= BOOST_LEAST and wheels_down >= 2:
+		boosting = true
+		_boost_ready = false
+		_lean_speed.x += 0.5  # The nose lifts.
+		if view:
+			view.kick()
+	_spend_boost(delta)
+
+
+func _spend_boost(delta: float) -> void:
+	boost = clampf(boost - delta / BOOST_TIME if boosting else boost + delta / BOOST_REFILL, 0.0, 1.0)
 
 
 func _drive(delta: float) -> void:
@@ -637,7 +736,7 @@ func _drive(delta: float) -> void:
 		if absf(along) < 0.35 and throttle < 0.05 and not reversing:
 			along = 0.0
 			across = move_toward(across, 0.0, delta * 8.0)
-		_turn(along, hold, delta)
+		_turn(along, across, hold, delta)
 	else:
 		yaw_rate = move_toward(yaw_rate, 0.0, delta * 0.5)
 	velocity = nose * along + right * across + body_up * _fall
@@ -649,7 +748,7 @@ func _drive(delta: float) -> void:
 	_shift(along, delta)
 	_move(up)
 	for i in 4:
-		var turning := 0.0 if handbrake and i >= 2 else speed / Model.WHEEL_RADIUS
+		var turning := 0.0 if handbrake and i >= 2 else speed / model.tyre_radius
 		_spins[i] = wrapf(_spins[i] + turning * delta, 0.0, TAU * 20.0)
 
 
@@ -720,13 +819,16 @@ func _push(along: float, hold: float, delta: float) -> float:
 		pull = minf(PULL * hold, POWER / maxf(absf(along), 1.0)) * throttle * (0.25 if _shift_left > 0.0 else 1.0)
 	elif throttle > 0.0 and along < 0.0:
 		braking = BRAKES * throttle
+	if boosting and along > -0.5:
+		pull += BOOST_PULL * hold * clampf((BOOST_TOP - along) / 8.0, 0.0, 1.0)
 	if brake > 0.0:
 		if along > 0.6 or not running or occupant(DRIVER) == null and autopilot.is_empty():
 			braking = BRAKES * brake
 		elif along > -REVERSE_SPEED:
 			pull = -4.5 * brake
 	if handbrake:
-		braking = maxf(braking, 4.2)
+		# On the throttle a slide keeps most of its speed; off it, the locked wheels drag.
+		braking = maxf(braking, lerpf(4.2, 2.4, throttle * absf(steer)))
 	var drag := ROLLING + DRAG * along * along + (0.0 if paved else DIRT_DRAG * absf(along))
 	if throttle < 0.05:
 		drag += 0.7 + 0.03 * absf(along)
@@ -734,12 +836,19 @@ func _push(along: float, hold: float, delta: float) -> float:
 	return move_toward(along, 0.0, (drag + braking * hold) * delta)
 
 
-func _turn(along: float, hold: float, delta: float) -> void:
+func _turn(along: float, across: float, hold: float, delta: float) -> void:
 	# Slow, the wheels set the turn. Fast, grip does, so full lock is always just about usable.
 	var by_wheels := absf(along) / Model.WHEELBASE * tan(LOCK_ANGLE)
 	var by_grip := TURN_GRIP * hold / maxf(absf(along), 1.0)
 	var want := steer * minf(by_wheels, by_grip) * signf(along)
-	want *= 1.0 + 0.9 * _drift
+	if _drift > 0.0 and along > 3.0:
+		want *= 1.0 + 1.1 * _drift
+		# The body slides at an angle to its nose. The front wheels pull the nose back towards the
+		# way it is really going, more so when steered into the slide, so it can be held and caught.
+		var angle := atan2(across, along)
+		if want * angle < 0.0:
+			want *= 1.0 - smoothstep(DRIFT_ANGLE * 0.55, DRIFT_ANGLE, absf(angle))
+		want += angle * _drift * (CATCH + (COUNTER * absf(steer) if steer * angle > 0.0 else 0.0))
 	yaw_rate = lerpf(yaw_rate, want, 1.0 - exp(-delta * lerpf(9.0, 5.0, _drift)))
 
 
@@ -847,10 +956,10 @@ func _follow(delta: float) -> void:
 	speed = velocity.dot(nose)
 	slip = velocity.dot(global_basis.x)
 	_feel_ground(up_way(), delta)
-	if handbrake:
-		slip *= 1.2
+	_drift = move_toward(_drift, 1.0 if handbrake and absf(speed) > 4.0 else 0.0, delta * (6.0 if handbrake else 1.5))
+	_spend_boost(delta)
 	for i in 4:
-		_spins[i] = wrapf(_spins[i] + speed / Model.WHEEL_RADIUS * delta, 0.0, TAU * 20.0)
+		_spins[i] = wrapf(_spins[i] + (0.0 if handbrake and i >= 2 else speed / model.tyre_radius) * delta, 0.0, TAU * 20.0)
 	_tick_lean(delta)
 
 
@@ -859,10 +968,10 @@ func _tick_lean(delta: float) -> void:
 	var change := (velocity - _last_velocity) / delta
 	_last_velocity = velocity
 	var local := global_basis.inverse() * change
-	var goal := Vector2(clampf(-local.z * 0.0042, -0.055, 0.045), clampf(local.x * 0.0042, -0.06, 0.06))
+	var goal := Vector2(clampf(-local.z * 0.0062, -0.085, 0.065), clampf(local.x * 0.0062, -0.085, 0.085))
 	if wheels_down < 2:
 		goal = Vector2.ZERO
-	_lean_speed += ((goal - _lean) * 130.0 - _lean_speed * 13.0) * delta
+	_lean_speed += ((goal - _lean) * 210.0 - _lean_speed * 18.0) * delta
 	_lean += _lean_speed * delta
 	# A gentle, uneven bob from the road, rougher on dirt.
 	var pace := top_speed_share()
@@ -897,13 +1006,16 @@ func _process(_delta: float) -> void:
 	var angle := atan(yaw_rate * Model.WHEELBASE / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * LOCK_ANGLE
 	model.pose_wheels(wheel_heights, lerpf(angle, steer * 0.3, _drift), _spins)
 	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / 100.0, fuel / 100.0)
-	var tail := int(lights_on) + 2 * int(brake > 0.05 or handbrake) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
+	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
+	var braking := (brake > 0.05 or handbrake or gear == "R") and (occupant(DRIVER) != null or not autopilot.is_empty())
+	var tail := int(lights_on) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
 	if tail != _tail_state:
 		_tail_state = tail
-		model.show_lights(lights_on, brake > 0.05 or handbrake)
+		model.show_lights(lights_on, braking, high_beam)
 		model.show_radio(radio_on)
 		model.show_ignition(has_key, hotwired)
 	_sound.follow(self)
+	_dust.follow(self)
 	for i in 2:
 		var who := occupant(i)
 		if who:

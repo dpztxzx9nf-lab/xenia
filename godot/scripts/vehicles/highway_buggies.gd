@@ -5,7 +5,16 @@ extends RefCounted
 
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
+const Regions := preload("res://scripts/world_regions.gd")
+
 const MPH := 2.23694
+## Region -> the look of its buggies and the dust its ground gives off.
+const REGION_VARIANTS := {
+	Regions.HOME_ID: "town_patrol",
+	Regions.PASS_ID: "mountain_trail",
+	Regions.DESERT_ID: "desert_baja",
+	Regions.HARBOR_ID: "harbor_utility",
+}
 const IDS: Array[String] = ["gas", "barn", "crossroads", "lodge", "desert_gas", "desert_motel", "desert_hangar", "harbor_gate", "harbor_quay", "harbor_light"]
 ## Zone space: x, z, and yaw. Forward is (-sin yaw, 0, -cos yaw).
 const SPOTS := {
@@ -47,6 +56,15 @@ static func yaw_of(id: String) -> float:
 
 static func label_of(id: String) -> String:
 	return String(SPOTS[id]["label"])
+
+
+static func variant_at(at: Vector2) -> String:
+	return REGION_VARIANTS.get(Regions.region_at(at)["id"], "town_patrol")
+
+
+## Every game works this out from the id, so it never has to be sent.
+static func variant_of(id: String) -> String:
+	return variant_at(spot(id))
 
 
 ## World transform for a buggy waiting at its pull-off.

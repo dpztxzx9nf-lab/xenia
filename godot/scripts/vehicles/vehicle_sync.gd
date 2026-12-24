@@ -14,6 +14,12 @@ const JUMP := 40.0
 const SEAT_GRACE := 1.2
 const GEARS: Array[String] = ["P", "R", "D", "1", "2", "3", "4"]
 const MAX_ID := 9007199254740992.0
+## The looks a buggy can have. States carry the place in this list, so only add to the end.
+const VARIANTS: Array[String] = ["town_patrol", "mountain_trail", "desert_baja", "harbor_utility"]
+## Bits of the optional "x" field. Games and servers from before it leave it out.
+const HORN := 1
+const BOOST := 2
+const HIGH_BEAM := 4
 
 var buggy: Node3D
 var vehicle_id := ""
@@ -350,6 +356,9 @@ static func checked(state: Dictionary) -> Dictionary:
 		var number: Variant = state.get(part[0])
 		if not _is_number(number, MAX_ID) or number < part[1] or number > part[2]:
 			return {}
+	for extra: String in ["x", "w"]:
+		if state.has(extra) and (not _is_number(state[extra], 255.0) or state[extra] < 0):
+			return {}
 	if not state.get("g") is String or not state["g"] in GEARS:
 		return {}
 	var q := Quaternion(state["q"][0], state["q"][1], state["q"][2], state["q"][3])
@@ -366,6 +375,11 @@ static func checked(state: Dictionary) -> Dictionary:
 		"st": float(state["st"]), "th": float(state["th"]), "g": state["g"], "r": float(state["r"]),
 		"e": int(state["e"]), "f": float(state["f"]), "b": bits, "k": int(state["k"]), "o": seats,
 	}
+	if state.has("x"):
+		clean["x"] = int(state["x"])
+	# A look added by a later version is left out, not refused.
+	if state.has("w") and int(state["w"]) < VARIANTS.size():
+		clean["w"] = int(state["w"])
 	if state.get("_at") is float:
 		clean["_at"] = state["_at"]
 	return clean

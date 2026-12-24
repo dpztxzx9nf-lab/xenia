@@ -17,6 +17,18 @@ instance uniform vec3 shirt_tint = vec3(1.0);
 instance uniform vec3 skin_tint = vec3(1.0);
 instance uniform vec3 hair_tint = vec3(1.0);
 instance uniform float grime : hint_range(0.0, 1.0) = 0.0;
+// Blood soaked into the trousers.
+instance uniform float leg_wound : hint_range(0.0, 1.0) = 0.0;
+
+float speck(vec2 at) {
+	return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float blotch(vec2 at) {
+	vec2 cell = floor(at);
+	vec2 t = smoothstep(0.0, 1.0, fract(at));
+	return mix(mix(speck(cell), speck(cell + vec2(1.0, 0.0)), t.x), mix(speck(cell + vec2(0.0, 1.0)), speck(cell + vec2(1.0, 1.0)), t.x), t.y);
+}
 
 // How surely the mask means this one part.
 float part(float mask, float code) {
@@ -43,13 +55,19 @@ void fragment() {
 	color *= mix(vec3(1.0), hair_tint, part(paint.a, 0.2));
 	// Some have been out in the dirt for longer.
 	color = mix(color, vec3(0.115, 0.090, 0.062) * (0.35 + 2.6 * dot(color, vec3(0.3, 0.6, 0.1))), grime * cloth);
+	float soaked = 0.0;
+	if (leg_wound > 0.0) {
+		float spread = blotch(UV * 17.0) * 0.6 + blotch(UV * 47.0) * 0.4;
+		soaked = leg_wound * part(paint.a, 0.8) * smoothstep(0.34, 0.60, spread);
+		color = mix(color, vec3(0.060, 0.010, 0.007) * (0.6 + 1.6 * relief.r), soaked * 0.92);
+	}
 	// The inside of a torn sleeve or hem is in shadow.
 	color *= FRONT_FACING ? 1.0 : 0.3;
 	ALBEDO = mix(color, vec3(0.80, 0.72, 0.62), flash * 0.7);
 	NORMAL_MAP = vec3(relief.rg, 1.0);
 	// Cloth is dry and dull, skin keeps a faint sheen and eyes a wet one. Fully rough
 	// marks the inside of the mouth, which must not mirror the sky.
-	ROUGHNESS = relief.b;
+	ROUGHNESS = mix(relief.b, 0.55, soaked);
 	SPECULAR = mix(0.30, 0.12, cloth) * (1.0 - smoothstep(0.92, 0.99, relief.b));
 	EMISSION = vec3(0.9, 0.76, 0.58) * flash * 0.25;
 }

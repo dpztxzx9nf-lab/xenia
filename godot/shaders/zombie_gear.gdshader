@@ -1,0 +1,38 @@
+shader_type spatial;
+render_mode cull_disabled;
+// Protective gear on a zombie: cloth, webbing, scuffed shell and worn steel in one paint
+// map. Its alpha says where the piece gives way first. The relief map is laid out as on
+// the bodies: folds in red and green, roughness in blue.
+
+uniform sampler2D paint_map : source_color, filter_linear_mipmap_anisotropic;
+uniform sampler2D relief_map : filter_linear_mipmap_anisotropic;
+uniform bool camera_fade = false;
+// What shows where the outside is torn or split: pale fibers, or the shell's own core.
+uniform vec3 inside_color : source_color = vec3(0.60, 0.54, 0.40);
+// 0 whole, 1 about to come apart.
+instance uniform float damage : hint_range(0.0, 1.0) = 0.0;
+instance uniform float flash : hint_range(0.0, 1.0) = 0.0;
+instance uniform float grime : hint_range(0.0, 1.0) = 0.0;
+
+void fragment() {
+	if (camera_fade) {
+		vec2 px = floor(FRAGCOORD.xy);
+		float grain = fract(52.9829189 * fract(dot(px, vec2(0.06711056, 0.00583715))));
+		if (grain > smoothstep(0.26, 0.96, length(VERTEX))) {
+			discard;
+		}
+	}
+	vec4 paint = texture(paint_map, UV);
+	vec3 relief = texture(relief_map, UV).rgb;
+	float gone = damage * (1.0 - smoothstep(damage * 0.85 - 0.06, damage * 0.85 + 0.06, paint.a));
+	float lip = damage * (1.0 - smoothstep(damage * 0.85 + 0.02, damage * 0.85 + 0.20, paint.a)) * (1.0 - gone);
+	vec3 color = mix(paint.rgb, vec3(0.115, 0.090, 0.062) * 0.6, grime * 0.6);
+	color = mix(color, inside_color * (0.35 + 0.8 * relief.r), gone * 0.95);
+	color *= 1.0 - lip * 0.6;
+	color *= FRONT_FACING ? 1.0 : 0.35;
+	ALBEDO = mix(color, vec3(0.80, 0.72, 0.62), flash * 0.55);
+	NORMAL_MAP = vec3(relief.rg, 1.0);
+	ROUGHNESS = mix(relief.b, 0.95, gone);
+	SPECULAR = mix(0.42, 0.10, smoothstep(0.5, 0.9, relief.b));
+	EMISSION = vec3(0.9, 0.76, 0.58) * flash * 0.18;
+}

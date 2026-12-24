@@ -1044,9 +1044,12 @@ func show_impact(at: Vector3, normal: Vector3) -> void:
 			WorldSfx.play_impact("dirt", at)
 
 
+const ARMOR_TINT := Color("9FB4C4")  # A hit that gear took most of.
+
+
 func _mark_hit(zone: int, amount: float) -> void:
 	hit_marker = 0.14
-	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else Color.WHITE
+	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else (ARMOR_TINT if zone >= Zombie.Zone.VEST else Color.WHITE)
 	hit_damage.emit(amount, hit_marker_tint)
 	if _audio:
 		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else "hit")
@@ -1068,13 +1071,15 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if node is Zombie:
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
+	# What it costs them, for the number on screen.
+	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	if match_hit.is_valid():
-		return amount if match_hit.call(node, amount, zone) else 0.0
+		return felt if match_hit.call(node, amount, zone) else 0.0
 	var killed: bool = node.take_hit(amount, zone)
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
-	return amount if not bool(node.get("dead")) or killed else 0.0
+	return felt if not bool(node.get("dead")) or killed else 0.0
 
 
 func _apply_kick(gun: Dictionary) -> void:
@@ -1151,6 +1156,7 @@ func _visual_anchor() -> Dictionary:
 
 
 func _show_shot(from: Vector3, ends: Array, flash_size: float) -> void:
+	net_shot.emit(from, ends)
 	_shot_left = 0.065
 	if _visual_shots:
 		_visual_shots.enqueue(ends, (WeaponHandling.flash_size(weapon) * WeaponBuild.flash_scale(weapon)) if flash_size > 0.0 else 0.0, weapon, String(Weapons.spec(weapon).get("mode", "")) not in ["rocket", "crossbow"])

@@ -21,7 +21,7 @@ const CLIPS := [
 	"ambience_field", "gunsmith_snap", "impact_dirt", "impact_flesh", "impact_headshot",
 	"impact_steel", "jump_land", "pickup_item", "shell_clink", "step_dirt", "step_grass",
 	"step_metal", "step_wood", "swing_heavy", "swing_light", "ui_click", "ui_hover", "zombie_aggro", "zombie_death",
-	"zombie_groan",
+	"zombie_groan", "zombie_howl", "armor_kevlar", "armor_helmet", "armor_break",
 	"shot_rifle_556", "shot_rifle_762", "shot_smg", "shot_pistol", "shot_revolver",
 	"shot_shotgun", "shot_sniper", "shot_crossbow", "shot_suppressed",
 	"reload_mag_out", "reload_mag_in", "dry_fire_click",
@@ -150,6 +150,10 @@ func play_impact(kind: String, at: Vector3) -> void:
 			play_3d("impact_steel", at, -7.0, 56.0, 10.0)
 		"flesh":
 			play_3d("impact_flesh", at, -8.5, 38.0, 7.0)
+		"kevlar":
+			play_3d("armor_kevlar", at, -5.0, 44.0, 8.0)
+		"helmet":
+			play_3d("armor_helmet", at, -6.0, 52.0, 9.0)
 		"headshot":
 			play_3d("impact_headshot", at, -6.5, 42.0, 7.5)
 		_:

@@ -30,6 +30,12 @@ Sculpted zombies: Shambler, Runner, Brute, the armored boss, and three civilians
    Hair, the necktie, helmet, plate carrier, knee pads, belts, pouches and all paint were made for this project.
    godot/tools/bake_zombies.gd turns the exported models into the .scn files.
 
+Gear on the armored zombies: police vest, riot vest, helmet and visor, and turnout coat and fire helmet
+   Files: zombies/gear/<outfit>_<body>_<piece>.scn, <outfit>_paint.webp, <outfit>_relief.webp, visor_paint.webp
+   Original models and paint, shaped around the sculpted zombies above by godot/tools/make_zombie_gear.py.
+   No department, maker or unit is named on them.
+   Their sounds and the howl in ../audio/sfx/ (armor_kevlar, armor_helmet, armor_break, zombie_howl) are original, synthesised from scratch. No recording is included.
+
 2. Quaternius Superhero Female
    Pack: Universal Base Characters, Standard (free)
    File: Superhero_Female_FullBody

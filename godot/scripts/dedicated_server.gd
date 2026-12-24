@@ -6,6 +6,7 @@ extends Node3D
 
 const Zone := preload("res://scripts/zone_map.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
@@ -336,24 +337,28 @@ func _spawn_from(index: int) -> void:
 			kind = Zombie.Kind.BRUTE
 		var id := _next_zombie
 		_next_zombie += 1
-		_make_zombie(id, hit["position"] + Vector3.UP * 0.05, kind, kind == Zombie.Kind.WALKER and randf() < 0.08, index)
+		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
+		_make_zombie(id, plan["at"], kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
 		pack["left"] += 1
 		return
 
 
-func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int) -> CharacterBody3D:
+func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int, state: int = 0, yaw: float = 0.0) -> CharacterBody3D:
 	var zombie := CharacterBody3D.new()
 	zombie.name = "Zombie%d" % id
 	zombie.set_script(Zombie)
 	zombie.arena_id = id
 	zombie.kind = kind
 	zombie.crawling = crawls
+	zombie.variant = Variants.of(state)
+	zombie.start_state = state
 	zombie.position = spot
+	zombie.rotation.y = yaw
 	zombie.health = TOUGHNESS[kind]
 	zombie.full_health = TOUGHNESS[kind]
 	zombie.set_meta("pack", pack)
 	zombie.safe_margin = COLLISION_MARGIN
-	zombie.chase_speed = PACE[kind] * randf_range(0.88, 1.1)
+	zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
 	zombie.notice_range = 26.0
 	zombie.lose_range = 48.0
 	zombie.home = zone.to_global(_packs[pack]["at"])
@@ -386,7 +391,7 @@ func _pick_targets() -> void:
 			if gap < best_gap:
 				best_gap = gap
 				best = body
-		zombie.player = best
+		zombie.player = Variants.prey(zombie, open, best)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -421,7 +426,9 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"pose", "state":
 			_apply_pose(rec, data)
 		"shot":
-			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false)}, true, from)
+			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "q": int(data.get("q", 0) == 1)}, true, from)
+			if data.get("swing", false) != true:
+				_hear_shot(rec, data.get("q", 0) == 1)
 		"swing":
 			_link.broadcast({"op": "shot", "id": rec["id"], "swing": true}, true, from)
 		"ow_hits", "hits":
@@ -613,6 +620,14 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	rec["pose"] = data
 	rec["pose_at"] = now
 	body.set_meta("downed", rec.get("downed", false))
+	body.set_meta("crouching", data.get("cr", false) == true)
+	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
+
+
+# The noise comes from where the server knows the player to be, not from where they say.
+func _hear_shot(rec: Dictionary, quiet: bool) -> void:
+	if not rec.get("downed", false) and not zone.in_camp(rec["body"].global_position):
+		Variants.hear_shot(_zombies.values(), rec["body"], quiet)
 
 
 func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
@@ -678,7 +693,7 @@ func _broadcast_snapshots() -> void:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
 		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
-		var flags := int(zombie.crawling) | int(_swings.has(id)) << 1
+		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / maxf(zombie.full_health, 0.01), 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
 	var run := _run.pack()

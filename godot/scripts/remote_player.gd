@@ -20,6 +20,8 @@ var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
 var _audio: Node
 var got_state := false
+var net_crouching := false
+var net_speed := 0.0
 
 
 func _ready() -> void:
@@ -147,6 +149,8 @@ func _process(delta: float) -> void:
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
+	net_crouching = crouching
+	net_speed = speed
 	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_render_queued_shots(now)

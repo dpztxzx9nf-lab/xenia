@@ -4,6 +4,7 @@ extends SubViewport
 ## no longer stalls a frame. Nothing here can be seen, heard, hit or counted.
 
 const HUMAN := preload("res://scripts/zombie_human.gd")
+const GEAR := preload("res://scripts/zombie_gear.gd")
 const BELOW := 400.0
 
 var _frames := 0
@@ -26,6 +27,16 @@ func _ready() -> void:
 		body.setup(look, look, true)
 		if look == 0:
 			body.lose_head()
+	# The same bodies again in their gear.
+	for outfit: int in GEAR.LOOKS:
+		var people: Array = GEAR.LOOKS[outfit]
+		for i in people.size():
+			var body := Node3D.new()
+			body.set_script(HUMAN)
+			add_child(body)
+			body.global_position = under + Vector3((outfit - 2) * 1.5 + i * 0.7, 2.2, 0)
+			body.setup(HUMAN.Look[(people[i] as String).to_upper()], outfit, true)
+			body.wear(outfit)
 
 
 func _process(_delta: float) -> void:

@@ -159,7 +159,7 @@ func _sync_zombies(player: Node3D) -> void:
 	for i in _zombie_pins.size():
 		if i < zombies.size() and is_instance_valid(zombies[i]):
 			var near: bool = player.global_position.distance_to(zombies[i].global_position) < LOCAL_SIZE
-			_zombie_pins[i].visible = near
+			_zombie_pins[i].visible = near and zombies[i].get("asleep") != true  # Nobody can tell it from a body.
 			_zombie_pins[i].global_position = zombies[i].global_position + zombies[i].global_position.normalized() * 3.0
 		else:
 			_zombie_pins[i].visible = false

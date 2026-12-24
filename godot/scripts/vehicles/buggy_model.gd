@@ -1,0 +1,482 @@
+extends Node3D
+## The looks of the buggy: open sides, two seats and a roll cage. Forward is -Z and the ground is
+## y = 0. It only shows what it is told; drivable_buggy.gd decides everything.
+
+const Shapes := preload("res://scripts/vehicles/vehicle_mesh.gd")
+const PAINT := preload("res://scripts/vehicles/vehicle_paint.gdshader")
+
+const BODY := Color("F56B1A")
+const BODY_DEEP := Color("D44E12")
+const CREAM := Color("FFF4D6")
+const YELLOW := Color("F7B317")
+const SEAT := Color("1AA6B8")
+const SEAT_DEEP := Color("128090")
+const FRAME := Color("35293F")
+const TRIM := Color("4A3B55")
+const RUBBER := Color("29242F")
+const METAL := Color("A7AFBA")
+const RED := Color("E11851")
+
+const WHEEL_RADIUS := 0.34
+## Front left, front right, rear left, rear right.
+const WHEELS: Array[Vector3] = [Vector3(-0.66, WHEEL_RADIUS, -1.02), Vector3(0.66, WHEEL_RADIUS, -1.02), Vector3(-0.66, WHEEL_RADIUS, 0.98), Vector3(0.66, WHEEL_RADIUS, 0.98)]
+const WHEELBASE := 2.0
+## Where the feet of a seated player go. The driver sits on the left.
+const SEATS: Array[Vector3] = [Vector3(-0.36, 0.36, -0.03), Vector3(0.36, 0.36, -0.03)]
+const RIM_CENTRE := Vector3(-0.36, 1.16, -0.08)
+const RIM_RADIUS := 0.165
+const RIM_LEAN := 0.42
+const DASH_CENTRE := Vector3(-0.06, 1.03, -0.32)
+const LAMPS: Array[Vector3] = [Vector3(-0.36, 0.86, -1.43), Vector3(0.36, 0.86, -1.43)]
+const DIALS: Array[Vector3] = [Vector3(-0.448, 1.085, -0.274), Vector3(-0.274, 1.085, -0.274)]
+const DIAL_RADIUS: Array[float] = [0.078, 0.062]
+const DIAL_LEAN := 0.35
+## Needles sweep from here, this far, turning clockwise.
+const NEEDLE_FROM := 2.2
+const NEEDLE_SWEEP := 4.4
+const SPARE_DISTANCE := 70.0
+
+var hub := Node3D.new()  # The body, which leans and bobs over the wheels.
+var column := Node3D.new()
+var rim: MeshInstance3D
+var _paint := ShaderMaterial.new()
+var _body: MeshInstance3D
+var _shadow: MeshInstance3D
+var _needles: Array[MeshInstance3D] = []
+var _dials: MeshInstance3D
+var _wheels: Array[Node3D] = []
+var _arms: Array[Node3D] = []
+var _springs: Array[Node3D] = []
+var _lens := StandardMaterial3D.new()
+var _tail := StandardMaterial3D.new()
+var _radio := StandardMaterial3D.new()
+var _dial_paint: ShaderMaterial
+var _beams: Array[SpotLight3D] = []
+var _key: MeshInstance3D
+var _wires: MeshInstance3D
+var _held: Array[MeshInstance3D] = []
+var _is_held := false
+
+
+func _ready() -> void:
+	_paint.shader = PAINT
+	add_child(hub)
+	_build_body()
+	_build_rim()
+	_build_dials()
+	_build_lamps()
+	_build_wheels()
+	show_lights(false, false)
+	show_radio(false)
+	show_ignition(true, false)
+
+
+# What it shows
+
+## Heights are how far each wheel sits above its resting place.
+func pose_wheels(heights: Array[float], steer: float, spins: Array[float]) -> void:
+	for i in 4:
+		var side := signf(WHEELS[i].x)
+		var centre := WHEELS[i] + Vector3(0, heights[i], 0)
+		_wheels[i].position = centre
+		_wheels[i].rotation = Vector3(0, -steer if i < 2 else 0.0, 0)
+		_wheels[i].get_child(0).rotation.x = -spins[i] * side
+		# The arm and spring reach from the body to the wheel, so they show the travel.
+		var knuckle := hub.transform.affine_inverse() * (centre - Vector3(side * 0.13, 0, 0))
+		_stretch(_arms[i], Vector3(side * 0.24, 0.41, WHEELS[i].z), knuckle)
+		_stretch(_springs[i], Vector3(side * 0.40, 0.76, WHEELS[i].z + (0.05 if i < 2 else -0.05)), knuckle + Vector3(-side * 0.03, 0.03, 0))
+
+
+func pose_dash(rim_turn: float, speed: float, fuel: float) -> void:
+	rim.rotation.z = -rim_turn
+	for i in 2:
+		_needles[i].rotation.z = NEEDLE_FROM - NEEDLE_SWEEP * clampf([speed, fuel][i], 0.0, 1.0)
+
+
+func show_lights(on: bool, braking: bool) -> void:
+	for beam in _beams:
+		beam.visible = on
+	_glow(_lens, Color("FFF6D0") if on else Color("D9D3C4"), on)
+	_glow(_tail, Color("FF2A2A") if braking else (Color("C01038") if on else Color("7A1230")), on or braking)
+	_dial_paint.set_shader_parameter("lit", 1.0 if on else 0.0)
+
+
+func show_radio(on: bool) -> void:
+	_glow(_radio, Color("7CF5E2") if on else Color("1E3438"), on)
+
+
+func show_ignition(keyed: bool, hotwired: bool) -> void:
+	_key.visible = keyed
+	_wires.visible = hotwired or not keyed
+
+
+## In the driver's own view, nearby parts are placed straight in front of the camera.
+func hold(eye: Transform3D) -> void:
+	if not _is_held:
+		_is_held = true
+		_set_held(true)
+	var view := eye.affine_inverse()
+	for piece in _held:
+		var place := piece.transform
+		var above := piece.get_parent() as Node3D
+		while above != self:
+			place = above.transform * place
+			above = above.get_parent() as Node3D
+		(piece.material_override as ShaderMaterial).set_shader_parameter("held_place", Projection(view * place))
+
+
+## Hands on the wheel are drawn the same exact way.
+func hold_also(piece: MeshInstance3D) -> void:
+	_held.append(piece)
+	(piece.material_override as ShaderMaterial).set_shader_parameter("held", _is_held)
+
+
+func let_go() -> void:
+	if _is_held:
+		_is_held = false
+		_set_held(false)
+
+
+## The rim's place on the body, so hands can follow it. The angle runs from 3 o'clock, anticlockwise.
+func rim_point(angle: float) -> Transform3D:
+	var turned := column.transform * Transform3D(rim.basis, Vector3.ZERO)
+	var out := Vector3(cos(angle), sin(angle), 0)
+	return turned * Transform3D(Basis(Vector3.BACK, angle), out * RIM_RADIUS)
+
+
+func _set_held(on: bool) -> void:
+	for piece in _held:
+		(piece.material_override as ShaderMaterial).set_shader_parameter("held", on)
+	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shadow.visible = on
+
+
+static func _glow(paint: StandardMaterial3D, color: Color, on: bool) -> void:
+	paint.albedo_color = color
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if on else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+
+
+static func _stretch(part: Node3D, from: Vector3, to: Vector3) -> void:
+	var along := to - from
+	var across := along.cross(Vector3.BACK).normalized()
+	part.transform = Transform3D(Basis(across, along, across.cross(along.normalized())), from)
+
+
+# Building
+
+func _build_body() -> void:
+	var kit := Shapes.new()
+	_chassis(kit)
+	_nose(kit)
+	_dash(kit)
+	_cage(kit)
+	for seat in SEATS:
+		_seat(kit, seat.x)
+	_tail_end(kit)
+	_body = _hold_piece(kit.single(hub, null, "Body"))
+	_shadow = MeshInstance3D.new()
+	_shadow.name = "BodyShadow"
+	_shadow.mesh = _body.mesh
+	_shadow.material_override = _paint
+	_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_shadow.visible = false
+	hub.add_child(_shadow)
+
+
+func _chassis(kit: Shapes) -> void:
+	for side: float in [-1.0, 1.0]:
+		kit.pipe([Vector3(side * 0.30, 0.50, -1.50), Vector3(side * 0.30, 0.38, -1.25), Vector3(side * 0.34, 0.36, 0.0), Vector3(side * 0.34, 0.38, 1.0), Vector3(side * 0.32, 0.50, 1.42)], 0.045, FRAME)
+		# The step also keeps rocks off the side.
+		kit.pipe([Vector3(side * 0.56, 0.36, -0.60), Vector3(side * 0.72, 0.33, -0.48), Vector3(side * 0.72, 0.33, 0.44), Vector3(side * 0.56, 0.36, 0.58)], 0.035, FRAME)
+	for z: float in [-1.02, -0.45, 0.45, 0.98]:
+		kit.tube(Vector3(-0.32, 0.38, z), Vector3(0.32, 0.38, z), 0.035, FRAME)
+	kit.box(Vector3(0, 0.335, -0.02), Vector3(1.24, 0.05, 1.24), TRIM, Basis.IDENTITY, 0.02)
+	for x: float in [-0.36, 0.36]:
+		kit.box(Vector3(x, 0.365, -0.18), Vector3(0.46, 0.014, 0.62), RUBBER)
+		for i in 5:
+			kit.box(Vector3(x, 0.375, -0.42 + i * 0.12), Vector3(0.40, 0.010, 0.03), TRIM)
+	# Pedals.
+	kit.box(Vector3(-0.27, 0.45, -0.50), Vector3(0.09, 0.15, 0.025), METAL, Basis(Vector3.RIGHT, -0.5), 0.01)
+	kit.box(Vector3(-0.42, 0.46, -0.50), Vector3(0.13, 0.10, 0.025), METAL, Basis(Vector3.RIGHT, -0.5), 0.01)
+
+
+func _nose(kit: Shapes) -> void:
+	var here := Transform3D(Basis.IDENTITY, Vector3.ZERO)
+	# The front wall of the footwell flows into the hood.
+	kit.shell(here, [[-0.52, 0.55, 0.30, 0.69], [-0.60, 0.57, 0.33, 0.68], [-0.70, 0.50, 0.325, 0.70], [-0.84, 0.41, 0.265, 0.735], [-1.10, 0.375, 0.225, 0.745], [-1.36, 0.355, 0.195, 0.735], [-1.50, 0.33, 0.165, 0.725], [-1.56, 0.27, 0.12, 0.72]], BODY)
+	# Racing stripe, laid just over the hood.
+	var path: Array[Vector3] = [Vector3(0, 1.033, -0.69), Vector3(0, 1.006, -0.84), Vector3(0, 0.977, -1.10), Vector3(0, 0.937, -1.36), Vector3(0, 0.897, -1.50)]
+	for i in path.size() - 1:
+		for x: float in [0.0, 0.17, -0.17]:
+			var half := 0.10 if x == 0.0 else 0.022
+			var w := Vector3(half, 0, 0)
+			var at := Vector3(x, 0, 0)
+			kit.quad(path[i] + at - w, path[i] + at + w, path[i + 1] + at + w, path[i + 1] + at - w, Vector3.UP, CREAM)
+	# Grille.
+	kit.box(Vector3(0, 0.70, -1.555), Vector3(0.40, 0.13, 0.03), FRAME, Basis.IDENTITY, 0.012)
+	for i in 3:
+		kit.box(Vector3(0, 0.66 + i * 0.04, -1.574), Vector3(0.34, 0.014, 0.012), METAL)
+	# Mudguards.
+	for side: float in [-1.0, 1.0]:
+		_guard(kit, Vector3(side * 0.665, WHEEL_RADIUS + 0.04, -1.02), 0.30, 2.62)
+		_guard(kit, Vector3(side * 0.665, WHEEL_RADIUS + 0.04, 0.98), 0.42, 2.84)
+		kit.box(Vector3(side * 0.47, 0.78, -1.02), Vector3(0.24, 0.05, 0.30), BODY_DEEP, Basis.IDENTITY, 0.02)
+		kit.box(Vector3(side * 0.54, 0.78, 0.98), Vector3(0.16, 0.05, 0.40), BODY_DEEP, Basis.IDENTITY, 0.02)
+		# Headlight pods.
+		var pod := Transform3D(Basis.IDENTITY, LAMPS[int(side > 0.0)])
+		kit.shell(pod, [[0.20, 0.03, 0.03], [0.17, 0.07, 0.07], [0.09, 0.105, 0.105], [0.0, 0.118, 0.118], [-0.02, 0.118, 0.118]], BODY, 2.0)
+		kit.shell(pod, [[0.0, 0.124, 0.124], [-0.035, 0.124, 0.124], [-0.036, 0.098, 0.098]], METAL, 2.0)
+	# Bumper and bull bar.
+	kit.pipe([Vector3(-0.60, 0.50, -1.36), Vector3(-0.56, 0.50, -1.64), Vector3(0.56, 0.50, -1.64), Vector3(0.60, 0.50, -1.36)], 0.05, FRAME)
+	kit.pipe([Vector3(-0.24, 0.50, -1.66), Vector3(-0.21, 0.93, -1.66), Vector3(0.21, 0.93, -1.66), Vector3(0.24, 0.50, -1.66)], 0.032, FRAME)
+	kit.tube(Vector3(-0.225, 0.70, -1.66), Vector3(0.225, 0.70, -1.66), 0.022, FRAME)
+
+
+## A curved guard over a wheel, between two angles measured from the front.
+func _guard(kit: Shapes, hub_at: Vector3, from: float, to: float) -> void:
+	var rows: Array[PackedVector3Array] = []
+	for i in 13:
+		var turn := lerpf(from, to, i / 12.0)
+		var out := Vector3(0, sin(turn), -cos(turn))
+		var width := 0.165 * (0.80 if i in [0, 12] else 1.0)
+		rows.append(Shapes.outline(hub_at + out * 0.45, Vector3.RIGHT, out, Vector2(width, 0.026), 4.0, 16))
+	kit.loft(rows, BODY)
+
+
+func _dash(kit: Shapes) -> void:
+	# A padded beam from side to side, with a flat face leaning towards the driver.
+	var along := Transform3D(Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT), Vector3(0, 1.03, -0.45))
+	kit.shell(along, [[-0.58, 0.10, 0.08], [-0.565, 0.135, 0.105], [0.565, 0.135, 0.105], [0.58, 0.10, 0.08]], TRIM, 5.0)
+	kit.shell(Transform3D(along.basis, Vector3(0, 1.125, -0.43)), [[-0.57, 0.08, 0.014], [-0.55, 0.105, 0.022], [0.55, 0.105, 0.022], [0.57, 0.08, 0.014]], FRAME, 4.0)
+	var face := Basis(Vector3.RIGHT, -DIAL_LEAN)
+	# Dial surrounds in one hooded housing.
+	kit.shell(Transform3D(face, Vector3(-0.363, 1.082, -0.276)), [[-0.10, 0.195, 0.105], [-0.012, 0.195, 0.105], [-0.004, 0.185, 0.096]], TRIM, 5.0)
+	for i in 2:
+		var at := DIALS[i] + face * Vector3(0, 0, -0.012)
+		var ring: Array[Vector3] = []
+		for k in 16:
+			ring.append(at + face * Vector3(cos(TAU * k / 16) * (DIAL_RADIUS[i] + 0.006), sin(TAU * k / 16) * (DIAL_RADIUS[i] + 0.006), 0.012))
+		kit.pipe(ring, 0.010, METAL, true, 8)
+	kit.pipe([Vector3(-0.557, 1.04, -0.262), Vector3(-0.557, 1.178, -0.300), Vector3(-0.169, 1.178, -0.300), Vector3(-0.169, 1.04, -0.262)], 0.013, BODY)
+	# Radio.
+	kit.box(Vector3(0.05, 1.045, -0.318), Vector3(0.24, 0.105, 0.03), RUBBER, face, 0.012)
+	for x: float in [-0.055, 0.155]:
+		kit.tube(Vector3(x, 1.025, -0.305), Vector3(x, 1.031, -0.283), 0.017, CREAM, 12)
+	for i in 4:
+		kit.box(Vector3(-0.005 + i * 0.037, 1.018, -0.297), Vector3(0.026, 0.016, 0.012), METAL, face)
+	# Ignition barrel.
+	kit.tube(Vector3(-0.112, 0.985, -0.325), Vector3(-0.112, 0.992, -0.300), 0.020, METAL, 14)
+	# Grab handle and glovebox for the passenger.
+	kit.box(Vector3(0.38, 1.015, -0.318), Vector3(0.28, 0.11, 0.02), FRAME, face, 0.01)
+	kit.pipe([Vector3(0.25, 1.07, -0.315), Vector3(0.25, 1.085, -0.255), Vector3(0.51, 1.085, -0.255), Vector3(0.51, 1.07, -0.315)], 0.014, YELLOW, false, 8)
+	# Steering column.
+	kit.tube(RIM_CENTRE + Vector3(0, -0.012, -0.03), Vector3(-0.36, 0.94, -0.46), 0.032, FRAME, 12)
+	kit.tube(Vector3(-0.33, 1.12, -0.14), Vector3(-0.21, 1.15, -0.13), 0.008, RUBBER, 8)
+
+
+func _cage(kit: Shapes) -> void:
+	var r := 0.031
+	for side: float in [-1.0, 1.0]:
+		var at := func(x: float, y: float, z: float) -> Vector3: return Vector3(side * x, y, z)
+		# One pipe runs from the cowl, over the roof and down behind the seats.
+		kit.pipe([at.call(0.57, 0.52, -0.58), at.call(0.58, 1.02, -0.60), at.call(0.55, 1.89, -0.26), at.call(0.55, 1.91, 0.72), at.call(0.58, 0.90, 0.80), at.call(0.55, 0.42, 0.62)], r, FRAME)
+		kit.pipe([at.call(0.55, 1.87, 0.70), at.call(0.46, 0.93, 1.34)], r * 0.9, FRAME)
+		# Low side bars stand in for doors.
+		kit.pipe([at.call(0.575, 0.80, -0.59), at.call(0.63, 0.66, -0.40), at.call(0.63, 0.66, 0.42), at.call(0.58, 0.84, 0.79)], 0.026, YELLOW)
+		kit.tube(at.call(0.63, 0.66, 0.0), at.call(0.62, 0.36, 0.0), 0.020, FRAME)
+	for bar: Array in [[1.885, -0.25], [1.905, 0.71]]:
+		kit.tube(Vector3(-0.55, bar[0], bar[1]), Vector3(0.55, bar[0], bar[1]), r * 0.95, FRAME)
+	kit.tube(Vector3(-0.575, 1.25, 0.775), Vector3(0.575, 1.25, 0.775), r * 0.9, FRAME)
+	kit.tube(Vector3(-0.55, 1.86, 0.725), Vector3(0.55, 1.28, 0.775), 0.022, FRAME)
+	kit.tube(Vector3(0.55, 1.86, 0.725), Vector3(-0.55, 1.28, 0.775), 0.022, FRAME)
+	# Sun roof.
+	kit.shell(Transform3D.IDENTITY, [[-0.47, 0.50, 0.012, 1.925], [-0.44, 0.60, 0.024, 1.945], [-0.20, 0.635, 0.030, 1.965], [0.25, 0.64, 0.030, 1.975], [0.72, 0.635, 0.030, 1.965], [0.90, 0.60, 0.024, 1.945], [0.93, 0.50, 0.012, 1.93]], CREAM, 7.0, 28)
+	for x: float in [-0.32, 0.32]:
+		kit.box(Vector3(x, 2.003, 0.24), Vector3(0.10, 0.014, 1.0), BODY)
+
+
+func _seat(kit: Shapes, x: float) -> void:
+	var cushion := Transform3D(Basis(Vector3.RIGHT, 0.07), Vector3(x, 0.735, 0.0))
+	kit.shell(cushion, [[0.0, 0.17, 0.035], [0.03, 0.21, 0.062], [0.10, 0.225, 0.07], [0.44, 0.225, 0.07], [0.50, 0.20, 0.05]], SEAT)
+	var lean := Basis(Vector3.RIGHT, 0.16)
+	# The backrest grows upwards, so its own forward is up.
+	var back := Transform3D(lean * Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), Vector3(x, 0.74, 0.535))
+	kit.shell(back, [[0.0, 0.20, 0.05], [0.06, 0.225, 0.060], [0.40, 0.225, 0.060], [0.56, 0.19, 0.052], [0.62, 0.14, 0.035]], SEAT)
+	kit.shell(Transform3D(back.basis, back * Vector3(0, 0.002, 0.65)), [[0.0, 0.09, 0.03], [0.02, 0.115, 0.045], [0.13, 0.115, 0.045], [0.16, 0.09, 0.03]], SEAT_DEEP)
+	for side: float in [-1.0, 1.0]:
+		var w := side * 0.215
+		# Bolsters make it a bucket.
+		kit.pipe([back * Vector3(w * 0.85, 0.06, 0.55), back * Vector3(w, 0.085, 0.34), back * Vector3(w, 0.085, 0.06)], 0.042, SEAT_DEEP)
+		kit.pipe([cushion * Vector3(w, 0.055, 0.06), cushion * Vector3(w, 0.07, 0.42)], 0.040, SEAT_DEEP)
+		kit.tube(back * Vector3(side * 0.05, 0, 0.58), back * Vector3(side * 0.05, 0, 0.70), 0.010, METAL, 8)
+	for i in 2:
+		kit.box(back * Vector3(0, 0.062, 0.18 + i * 0.16), Vector3(0.30, 0.012, 0.010), SEAT_DEEP, lean)
+	kit.box(Vector3(x, 0.52, 0.26), Vector3(0.36, 0.30, 0.40), FRAME, Basis.IDENTITY, 0.03)
+
+
+func _tail_end(kit: Shapes) -> void:
+	kit.shell(Transform3D.IDENTITY, [[0.64, 0.46, 0.17, 0.72], [0.68, 0.50, 0.20, 0.72], [1.28, 0.49, 0.19, 0.72], [1.40, 0.46, 0.165, 0.72], [1.43, 0.40, 0.12, 0.72]], BODY, 5.0)
+	kit.box(Vector3(0, 0.925, 1.02), Vector3(0.86, 0.02, 0.62), RUBBER)
+	for i in 6:
+		kit.box(Vector3(-0.35 + i * 0.14, 0.94, 1.02), Vector3(0.03, 0.014, 0.60), TRIM)
+	kit.pipe([Vector3(-0.44, 0.92, 0.84), Vector3(-0.44, 1.05, 0.84), Vector3(-0.44, 1.05, 1.36), Vector3(0.44, 1.05, 1.36), Vector3(0.44, 1.05, 0.84), Vector3(0.44, 0.92, 0.84)], 0.018, FRAME, false, 8)
+	for x: float in [-0.22, 0.22]:
+		kit.tube(Vector3(x, 0.92, 1.36), Vector3(x, 1.05, 1.36), 0.014, FRAME)
+	# Fuel can, strapped to the tray.
+	kit.shell(Transform3D(Basis.IDENTITY, Vector3(0.24, 1.08, 1.06)), [[-0.14, 0.055, 0.11], [-0.12, 0.075, 0.135], [0.12, 0.075, 0.135], [0.14, 0.055, 0.11]], YELLOW, 6.0)
+	kit.pipe([Vector3(0.24, 1.20, 0.97), Vector3(0.24, 1.25, 0.99), Vector3(0.24, 1.25, 1.10), Vector3(0.24, 1.20, 1.12)], 0.014, YELLOW, false, 8)
+	kit.tube(Vector3(0.24, 1.20, 1.16), Vector3(0.24, 1.245, 1.185), 0.020, FRAME, 10)
+	kit.box(Vector3(0.24, 1.08, 1.06), Vector3(0.162, 0.282, 0.03), FRAME)
+	# Engine vents, number plate and rear bumper.
+	for i in 4:
+		kit.box(Vector3(0, 0.66 + i * 0.045, 1.432), Vector3(0.30, 0.018, 0.02), FRAME)
+	kit.box(Vector3(0, 0.555, 1.44), Vector3(0.26, 0.075, 0.012), CREAM)
+	kit.pipe([Vector3(-0.56, 0.50, 1.24), Vector3(-0.52, 0.50, 1.54), Vector3(0.52, 0.50, 1.54), Vector3(0.56, 0.50, 1.24)], 0.045, FRAME)
+	kit.pipe([Vector3(0.30, 0.46, 1.10), Vector3(0.30, 0.40, 1.40), Vector3(0.30, 0.41, 1.58)], 0.032, METAL)
+
+
+func _build_rim() -> void:
+	column.position = RIM_CENTRE
+	column.rotation.x = -RIM_LEAN
+	hub.add_child(column)
+	var kit := Shapes.new()
+	var ring: Array[Vector3] = []
+	for i in 20:
+		ring.append(Vector3(cos(TAU * i / 20), sin(TAU * i / 20), 0) * RIM_RADIUS)
+	kit.pipe(ring, 0.0135, RUBBER, true)
+	for angle: float in [0.0, PI, -PI * 0.5]:
+		var out := Vector3(cos(angle), sin(angle), 0)
+		kit.box(out * RIM_RADIUS * 0.5 + Vector3(0, 0, -0.010), Vector3(RIM_RADIUS, 0.026, 0.010), METAL, Basis(Vector3.BACK, angle))
+	kit.shell(Transform3D.IDENTITY, [[-0.03, 0.030, 0.030], [-0.01, 0.046, 0.046], [0.006, 0.042, 0.042], [0.012, 0.030, 0.030]], BODY, 2.6)
+	# A mark at the top shows how far the wheel is turned.
+	kit.pipe([Vector3(-0.026, RIM_RADIUS - 0.002, 0), Vector3(0, RIM_RADIUS, 0), Vector3(0.026, RIM_RADIUS - 0.002, 0)], 0.0148, YELLOW)
+	rim = _hold_piece(kit.single(column, null, "SteeringWheel"))
+	rim.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_dials() -> void:
+	var kit := Shapes.new()
+	var face := Basis(Vector3.RIGHT, -DIAL_LEAN)
+	for i in 2:
+		var at := DIALS[i] + face * Vector3(0, 0, 0.004)
+		var r := DIAL_RADIUS[i]
+		kit.disc(at, face.z, r, CREAM, 28)
+		var ticks: int = [10, 5][i]
+		for k in ticks:
+			var part := float(k) / (ticks - 1)
+			var turn := NEEDLE_FROM - NEEDLE_SWEEP * part
+			var out := face * Vector3(-sin(turn), cos(turn), 0)
+			var hot := part > 0.85 if i == 0 else part < 0.2
+			var big := k % 3 == 0 or i == 1
+			kit.box(at + out * r * 0.82 + face.z * 0.001, Vector3(0.008 if big else 0.005, r * (0.24 if big else 0.16), 0.002), RED if hot else FRAME, face * Basis(Vector3.BACK, turn))
+	_dials = _hold_piece(kit.single(hub, null, "Dials"))
+	_dials.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Dials glow a little when the lights are on, so they read at night.
+	_dial_paint = _dials.material_override as ShaderMaterial
+	for i in 2:
+		var r := DIAL_RADIUS[i]
+		kit.box(Vector3(0, r * 0.34, 0), Vector3(0.008, r * 0.84, 0.003), BODY_DEEP)
+		kit.disc(Vector3(0, 0, 0.004), Vector3.BACK, 0.012, FRAME, 12)
+		var pivot := Node3D.new()
+		pivot.transform = Transform3D(face, DIALS[i] + face * Vector3(0, 0, 0.008))
+		hub.add_child(pivot)
+		var needle := _hold_piece(kit.single(pivot, null, "Needle%d" % i))
+		needle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_needles.append(needle)
+	kit.box(Vector3(-0.112, 1.0, -0.282), Vector3(0.007, 0.026, 0.028), METAL)
+	kit.box(Vector3(-0.112, 1.003, -0.258), Vector3(0.010, 0.038, 0.026), YELLOW)
+	kit.pipe([Vector3(-0.112, 0.99, -0.262), Vector3(-0.107, 0.95, -0.258), Vector3(-0.115, 0.915, -0.262)], 0.0035, RED, false, 6)
+	_key = _hold_piece(kit.single(hub, null, "Key"))
+	kit.pipe([Vector3(-0.107, 0.975, -0.305), Vector3(-0.097, 0.93, -0.285), Vector3(-0.132, 0.90, -0.29), Vector3(-0.122, 0.86, -0.30)], 0.0045, RED, false, 6)
+	kit.pipe([Vector3(-0.119, 0.975, -0.305), Vector3(-0.142, 0.93, -0.28), Vector3(-0.107, 0.89, -0.285), Vector3(-0.112, 0.85, -0.29)], 0.0045, YELLOW, false, 6)
+	kit.pipe([Vector3(-0.127, 0.978, -0.305), Vector3(-0.157, 0.94, -0.29), Vector3(-0.147, 0.90, -0.29)], 0.0045, SEAT, false, 6)
+	_wires = _hold_piece(kit.single(hub, null, "Wires"))
+	for part: MeshInstance3D in [_key, _wires]:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _build_lamps() -> void:
+	var kit := Shapes.new()
+	for lamp in LAMPS:
+		kit.shell(Transform3D(Basis.IDENTITY, lamp), [[-0.034, 0.099, 0.099], [-0.048, 0.090, 0.090], [-0.058, 0.055, 0.055], [-0.061, 0.01, 0.01]], Color.WHITE, 2.0)
+	kit.single(hub, _lens, "HeadlightLenses")
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * 0.37, 0.79, 1.425), Vector3(0.12, 0.13, 0.03), Color.WHITE, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0, 1.255, 0.812), Vector3(0.34, 0.03, 0.02), Color.WHITE, Basis.IDENTITY, 0.008)
+	kit.single(hub, _tail, "Taillights")
+	kit.box(Vector3(0.05, 1.066, -0.2965), Vector3(0.15, 0.030, 0.004), Color.WHITE, Basis(Vector3.RIGHT, -DIAL_LEAN))
+	kit.single(hub, _radio, "RadioScreen").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for lamp in LAMPS:
+		var beam := SpotLight3D.new()
+		beam.position = lamp + Vector3(0, 0, -0.08)
+		beam.rotation = Vector3(-0.055, -signf(lamp.x) * 0.05, 0)
+		beam.light_color = Color("FFE9B0")
+		beam.light_energy = 5.0
+		beam.spot_range = 46.0
+		beam.spot_angle = 33.0
+		beam.spot_attenuation = 0.7
+		beam.spot_angle_attenuation = 1.3
+		beam.light_specular = 0.1
+		beam.distance_fade_enabled = true
+		beam.distance_fade_begin = 90.0
+		beam.distance_fade_length = 20.0
+		hub.add_child(beam)
+		_beams.append(beam)
+
+
+func _build_wheels() -> void:
+	var kit := Shapes.new()
+	var r := WHEEL_RADIUS
+	kit.turned(Vector3.ZERO, [[-0.085, r * 0.62], [-0.112, r * 0.76], [-0.108, r * 0.90], [-0.075, r * 0.975], [0.075, r * 0.975], [0.108, r * 0.90], [0.112, r * 0.76], [0.085, r * 0.62]], RUBBER, 30)
+	for i in 20:
+		for side: float in [-1.0, 1.0]:
+			var turn := Basis(Vector3.RIGHT, TAU * (i + (0.5 if side > 0.0 else 0.0)) / 20)
+			kit.box(turn * Vector3(side * 0.052, r * 0.972, 0), Vector3(0.10, r * 0.066, 0.055), RUBBER.lightened(0.05), turn * Basis(Vector3.UP, side * 0.35), 0.0)
+	# The outer face is +X. The rim is dished, with five fat spokes.
+	kit.turned(Vector3.ZERO, [[0.030, 0.02], [0.030, r * 0.56], [0.094, r * 0.60], [0.102, r * 0.655], [0.080, r * 0.67], [-0.080, r * 0.66]], CREAM, 30)
+	for i in 5:
+		var turn := Basis(Vector3.RIGHT, TAU * i / 5)
+		kit.box(turn * Vector3(0.062, r * 0.34, 0), Vector3(0.045, r * 0.52, 0.062), BODY, turn, 0.016)
+	kit.turned(Vector3.ZERO, [[0.05, 0.058], [0.10, 0.052], [0.112, 0.034], [0.114, 0.004]], YELLOW, 16)
+	for i in 4:
+		var side := signf(WHEELS[i].x)
+		var wheel := Node3D.new()
+		add_child(wheel)
+		_wheels.append(wheel)
+		var turning := MeshInstance3D.new() if i > 0 else kit.single(wheel, _paint, "Tyre")
+		if i > 0:
+			turning.mesh = (_wheels[0].get_child(0) as MeshInstance3D).mesh
+			turning.material_override = _paint
+			wheel.add_child(turning)
+		if side < 0.0:
+			turning.rotation_order = EULER_ORDER_YXZ
+			turning.rotation.y = PI
+	for z: float in [-0.14, 0.14]:
+		kit.tube(Vector3(0, 0, z), Vector3(0, 1, z * 0.25), 0.022, TRIM, 8)
+	var arm := kit.single(self, _paint, "Arm")
+	for i in 9:
+		var y := 0.18 + i * 0.075
+		kit.turned(Vector3.ZERO, [[y, 0.030], [y + 0.018, 0.048], [y + 0.036, 0.030]], YELLOW, 12)
+	kit.turned(Vector3.ZERO, [[0.0, 0.020], [0.55, 0.020], [0.56, 0.028], [1.0, 0.028]], METAL, 10)
+	var spring := kit.single(self, _paint, "Spring")
+	for i in 4:
+		for made: Array in [[arm, _arms], [spring, _springs]]:
+			var pivot := Node3D.new()
+			hub.add_child(pivot)
+			(made[1] as Array).append(pivot)
+			var part := made[0] as MeshInstance3D if i == 0 else (made[0] as MeshInstance3D).duplicate() as MeshInstance3D
+			if i == 0:
+				part.reparent(pivot, false)
+			else:
+				pivot.add_child(part)
+			if made[0] == spring:
+				# Turned shapes lie along X; the part stretches along Y.
+				part.basis = Basis(Vector3.BACK, PI * 0.5)
+			part.visibility_range_end = SPARE_DISTANCE
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _hold_piece(piece: MeshInstance3D) -> MeshInstance3D:
+	piece.material_override = _paint.duplicate()
+	_held.append(piece)
+	return piece

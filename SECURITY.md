@@ -11,4 +11,4 @@ Please include enough detail for us to reproduce the issue (what you did, what h
 
 We’ll confirm we’ve received the report and work on a fix before any public disclosure.
 
-Download the official Windows build only from [Xenia Godot for Windows](https://dl.thinkcore.io/xenia/).
+Download the official Windows and Mac builds only from [the Xenia download page](https://dl.thinkcore.io/xenia/).

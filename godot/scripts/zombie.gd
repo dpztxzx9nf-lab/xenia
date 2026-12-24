@@ -141,6 +141,9 @@ var _stained := false
 var _groan_wait := 0.0
 var _aggro_wait := 0.0
 var _was_chasing := false
+var _beat := 0  # Which half of a stride or a pull along the ground it is in.
+var _breath_wait := 0.0
+var _was_winded := false
 
 
 ## Which body a zombie wears. It follows from the shared number, and for the armored also
@@ -230,6 +233,8 @@ func show_state(flags: int, quietly: bool = false) -> void:
 		return
 	if flags & Variants.CRAWLS and not crawling:
 		set_crawling()
+		if not quietly:
+			WorldSfx.zombie_cue("leg_cripple", global_position)
 	if variant == Variants.ARMORED:
 		for part in 2:
 			var stage := (flags >> (Variants.VEST_SHIFT if part == Gear.Part.VEST else Variants.HELMET_SHIFT)) & 3
@@ -301,8 +306,8 @@ func wake(by: Node3D = null) -> void:
 	humanoid.lying = false
 	_rising = Humanoid.RISE_TIME
 	_set_height(1.8 * BUILD[kind].y)
-	_aggro_wait = 0.0
-	_play_aggro()
+	_aggro_wait = 1.6
+	WorldSfx.zombie_cue("lurker_snarl", humanoid.head_position())
 	if by:
 		_call_to(by, 10.0)
 
@@ -401,6 +406,7 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 		_leg_damage += amount
 		if zone == Zone.BLAST or _leg_damage >= full_health * 0.45:
 			set_crawling()
+			WorldSfx.zombie_cue("leg_cripple", global_position)
 			_stunned = maxf(_stunned, KNOCK_DOWN)
 			_swing_in = -1.0
 	_flinch(zone)
@@ -455,7 +461,7 @@ func _set_armor_stage(part: int, stage: int, quietly: bool) -> void:
 		var at := _gear_place(part)
 		if stage == Gear.Stage.GONE:
 			humanoid.gear.shed(get_parent(), part, _away())
-		WorldSfx.play_3d("armor_break", at, -4.0 if stage == Gear.Stage.GONE else -11.0, 46.0, 9.0)
+		WorldSfx.armor_broke(at, stage == Gear.Stage.GONE)
 	humanoid.gear.show_stage(part, stage)
 
 
@@ -484,6 +490,8 @@ func show_hit(zone: int) -> void:
 		at = global_position + up * 0.45
 	FX.blood(get_parent(), at - away * 0.18, (away * -0.5 + up * 0.35), 12 if zone == Zone.HEAD else 7)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
+	if variant == Variants.FRESH and not _blow(zone).is_empty():
+		WorldSfx.zombie_cue("fresh_gasp", at)
 	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else 1.0)
 
 
@@ -739,7 +747,7 @@ func _tick_howl(delta: float) -> void:
 		_howl_left = maxf(_howl_left - delta, 0.0)
 		if not _howl_heard and _howl_left <= Humanoid.HOWL_TIME - Humanoid.HOWL_STARTS:
 			_howl_heard = true
-			WorldSfx.play_3d("zombie_howl", humanoid.head_position(), 0.0, 90.0, 16.0)
+			WorldSfx.zombie_howl(humanoid.head_position())
 			if not replica and player:
 				for other in get_tree().get_nodes_in_group("zombies"):
 					if other != self and other.global_position.distance_to(global_position) <= Variants.HOWL_RANGE:
@@ -995,6 +1003,8 @@ func _tick_voice(delta: float, pace: float) -> void:
 	if _chasing and not _was_chasing and arena_speed <= 0.0 and variant != Variants.FLANKER and variant != Variants.HOWLER:
 		_play_aggro()
 	_was_chasing = _chasing
+	if not (dead or asleep or WorldSfx.silent):
+		_tick_moves(delta, pace)
 	if dead or asleep or pace < 0.2 or _groan_wait > 0.0:
 		return
 	if variant == Variants.FLANKER or variant == Variants.CRAWLER and randf() < 0.6:
@@ -1005,6 +1015,35 @@ func _tick_voice(delta: float, pace: float) -> void:
 		_groan_wait = randf_range(3.4, 7.2) if _chasing else randf_range(4.6, 9.0)
 	else:
 		_groan_wait = randf_range(0.35, 0.9)
+
+
+# What a variant gives away as it moves, in step with the body that is drawn. It only goes by
+# what every game knows, so a guest hears the same as whoever runs the zombies.
+func _tick_moves(delta: float, pace: float) -> void:
+	var beat := int(humanoid._crawl_phase / PI) if crawling else int(humanoid._gait * 2.0)
+	var landed := beat != _beat
+	_beat = beat
+	if crawling:
+		if landed and pace > 0.2:
+			WorldSfx.zombie_cue("crawler_drag", global_position)
+		return
+	if variant == Variants.FLANKER:
+		if landed and pace > WANDER_SPEED * 1.4:
+			WorldSfx.zombie_cue("flanker_rustle", global_position)
+		return
+	if variant != Variants.FRESH:
+		return
+	var winded := _winded_left > 0.0
+	if winded and not _was_winded:
+		WorldSfx.zombie_cue("fresh_gasp", humanoid.head_position())
+	_was_winded = winded
+	if pace < CHASE_SPEED:
+		return
+	if landed:
+		WorldSfx.zombie_cue("step_dirt", global_position)
+	_breath_wait -= delta
+	if _breath_wait <= 0.0 and WorldSfx.zombie_cue("fresh_breath", humanoid.head_position()):
+		_breath_wait = randf_range(0.80, 0.98)
 
 
 func _play_aggro() -> void:

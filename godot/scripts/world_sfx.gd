@@ -3,8 +3,10 @@ extends Node
 ## Foley and world audio. Weapon shots and reloads stay in gun_audio.gd.
 
 const FOLDER := "res://audio/sfx/"
+const ZOMBIE_FOLDER := "res://assets/audio/zombies/"
 const POOL_3D := 18
 const POOL_2D := 8
+const POOL_MOVES := 10
 const PITCH_MIN := 0.93
 const PITCH_MAX := 1.07
 const GROAN_GAP_MS := 420
@@ -12,8 +14,8 @@ const GROAN_VOICES := 3
 const IMPACT_GAP_MS := 35
 const SHELL_GAP_MS := 28
 const AMBIENCE_DB := -24.0
+# The open world has its own, in region_ambience.gd.
 const OUTDOOR_SCENES := [
-	"res://scenes/play.tscn",
 	"res://scenes/gun_range.tscn",
 ]
 
@@ -29,7 +31,32 @@ const CLIPS := [
 	"melee_hit_metal_crowbar", "melee_hit_axe_chop",
 ]
 
+## What sets each kind of zombie apart, and what its armor does: loudness in dB, how far it
+## is heard, how far it carries, and the shortest gap in ms before any other may do the same,
+## so a crowd stays readable. "moves" have their own voices and never cut a shot or a scream.
+const ZOMBIE_CUES := {
+	"howler_shriek": {"db": -7.0, "reach": 90.0, "size": 16.0, "gap": 200},
+	"lurker_snarl": {"db": -7.0, "reach": 42.0, "size": 9.0, "gap": 150},
+	"fresh_breath": {"db": -9.0, "reach": 22.0, "size": 5.0, "gap": 170, "moves": true},
+	"fresh_gasp": {"db": -6.0, "reach": 28.0, "size": 6.0, "gap": 400},
+	"step_dirt": {"db": -13.0, "reach": 20.0, "size": 4.2, "gap": 75, "moves": true},
+	"crawler_drag": {"db": -9.0, "reach": 20.0, "size": 4.5, "gap": 110, "moves": true},
+	"leg_cripple": {"db": -5.0, "reach": 42.0, "size": 8.0, "gap": 80},
+	"flanker_rustle": {"db": -12.0, "reach": 16.0, "size": 4.0, "gap": 90, "moves": true},
+	"plate_ricochet": {"db": -7.0, "reach": 54.0, "size": 9.0, "gap": 70},
+	"plate_crack": {"db": -4.0, "reach": 50.0, "size": 9.0, "gap": 40},
+	"plate_shatter": {"db": -2.0, "reach": 64.0, "size": 11.0, "gap": 40},
+}
+const TICK := "headshot_tick"
+const TICK_GAP_MS := 60  # One tick for all the pellets of a shell.
+
+## No screen means no one to hear: a server, or an automated check. Nothing is loaded then.
+var silent := DisplayServer.get_name() == "headless" or OS.has_feature("dedicated_server") \
+		or "--dedicated" in OS.get_cmdline_user_args()
 var _streams: Dictionary = {}
+var _pool_moves: Array[AudioStreamPlayer3D] = []
+var _next_move := 0
+var _cue_ms: Dictionary = {}
 var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _pool_2d: Array[AudioStreamPlayer] = []
 var _next_3d := 0
@@ -41,16 +68,17 @@ var _groan_playing := 0
 var _last_impact_ms := -10000
 var _last_shell_ms := -10000
 var _scene_path := ""
-var _silent := false
 
 
 func _ready() -> void:
-	_silent = "--dedicated" in OS.get_cmdline_user_args()
+	if silent:
+		set_process(false)
+		return
 	_load_clips()
 	_build_pools()
 	_ambience = AudioStreamPlayer.new()
 	_ambience.name = "FieldAmbience"
-	_ambience.bus = _effects_bus()
+	_ambience.bus = effects_bus()
 	_ambience.volume_db = AMBIENCE_DB
 	add_child(_ambience)
 	set_process(true)
@@ -65,12 +93,15 @@ func _process(_delta: float) -> void:
 
 
 func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: float = 42.0, unit_size: float = 8.0) -> void:
-	if _silent:
+	if silent:
 		return
 	var stream: AudioStream = _streams.get(clip)
 	if stream == null:
 		return
-	var voice := _take_3d()
+	_start_3d(_take_3d(), stream, at, volume_db, max_distance, unit_size)
+
+
+func _start_3d(voice: AudioStreamPlayer3D, stream: AudioStream, at: Vector3, volume_db: float, max_distance: float, unit_size: float) -> void:
 	voice.stream = stream
 	voice.global_position = at
 	voice.max_distance = max_distance
@@ -81,7 +112,7 @@ func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: f
 
 
 func play_2d(clip: String, volume_db: float = -10.0, bus: StringName = &"Effects") -> void:
-	if _silent:
+	if silent:
 		return
 	var stream: AudioStream = _streams.get(clip)
 	if stream == null:
@@ -152,8 +183,10 @@ func play_impact(kind: String, at: Vector3) -> void:
 			play_3d("impact_flesh", at, -8.5, 38.0, 7.0)
 		"kevlar":
 			play_3d("armor_kevlar", at, -5.0, 44.0, 8.0)
+			zombie_cue("plate_ricochet", at)
 		"helmet":
 			play_3d("armor_helmet", at, -6.0, 52.0, 9.0)
+			zombie_cue("plate_ricochet", at)
 		"headshot":
 			play_3d("impact_headshot", at, -6.5, 42.0, 7.5)
 		_:
@@ -183,6 +216,43 @@ func zombie_aggro(at: Vector3) -> void:
 
 func zombie_death(at: Vector3) -> void:
 	play_3d("zombie_death", at, -7.5, 42.0, 9.0)
+
+
+## One of ZOMBIE_CUES. Says whether it was played: nothing out of earshot takes up a voice.
+func zombie_cue(cue: String, at: Vector3) -> bool:
+	if silent or not _streams.has(cue):
+		return false
+	var spec: Dictionary = ZOMBIE_CUES[cue]
+	var now := Time.get_ticks_msec()
+	if now - int(_cue_ms.get(cue, -10000)) < int(spec["gap"]):
+		return false
+	var camera := get_viewport().get_camera_3d()
+	if camera and camera.global_position.distance_to(at) > float(spec["reach"]):
+		return false
+	_cue_ms[cue] = now
+	_start_3d(_take_move() if spec.has("moves") else _take_3d(), _streams[cue], at, spec["db"], spec["reach"], spec["size"])
+	return true
+
+
+## The scream that calls the others: the long howl underneath, a torn human voice on top.
+func zombie_howl(at: Vector3) -> void:
+	play_3d("zombie_howl", at, -3.0, 90.0, 16.0)
+	zombie_cue("howler_shriek", at)
+
+
+## A plate or helmet gives way: it splits first, and later breaks off.
+func armor_broke(at: Vector3, off: bool) -> void:
+	zombie_cue("plate_shatter" if off else "plate_crack", at)
+	play_3d("armor_break", at, -8.0 if off else -14.0, 46.0, 9.0)
+
+
+## The player's own shot met a head. Sits on top of the hit marker's tone.
+func headshot_tick() -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_cue_ms.get(TICK, -10000)) < TICK_GAP_MS:
+		return
+	_cue_ms[TICK] = now
+	play_2d(TICK, -9.0)
 
 
 func surface_under(body: CharacterBody3D) -> String:
@@ -254,24 +324,27 @@ func _load_clips() -> void:
 			wav.loop_end = int(wav.get_length() * wav.mix_rate)
 		if stream:
 			_streams[clip_name] = stream
+	for clip_name: String in ZOMBIE_CUES.keys() + [TICK]:
+		if not _streams.has(clip_name):
+			_streams[clip_name] = load(ZOMBIE_FOLDER + clip_name + ".wav")
 
 
 func _build_pools() -> void:
-	for i in POOL_3D:
+	for i in POOL_3D + POOL_MOVES:
 		var voice := AudioStreamPlayer3D.new()
 		voice.name = "WorldSfx3D_%d" % i
-		voice.bus = _effects_bus()
+		voice.bus = effects_bus()
 		voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		voice.attenuation_filter_cutoff_hz = 4200.0
 		voice.attenuation_filter_db = -18.0
 		voice.max_db = 0.0
 		voice.panning_strength = 0.85
 		add_child(voice)
-		_pool_3d.append(voice)
+		(_pool_3d if i < POOL_3D else _pool_moves).append(voice)
 	for i in POOL_2D:
 		var voice := AudioStreamPlayer.new()
 		voice.name = "WorldSfx2D_%d" % i
-		voice.bus = _effects_bus()
+		voice.bus = effects_bus()
 		add_child(voice)
 		_pool_2d.append(voice)
 
@@ -288,6 +361,14 @@ func _take_3d() -> AudioStreamPlayer3D:
 	return stolen
 
 
+func _take_move() -> AudioStreamPlayer3D:
+	for voice in _pool_moves:
+		if not voice.playing:
+			return voice
+	_next_move = (_next_move + 1) % POOL_MOVES
+	return _pool_moves[_next_move]
+
+
 func _take_2d() -> AudioStreamPlayer:
 	for i in POOL_2D:
 		var index := (_next_2d + i) % POOL_2D
@@ -300,12 +381,12 @@ func _take_2d() -> AudioStreamPlayer:
 	return stolen
 
 
-func _effects_bus() -> StringName:
+func effects_bus() -> StringName:
 	return &"Effects" if AudioServer.get_bus_index("Effects") >= 0 else &"Master"
 
 
 func _sync_ambience() -> void:
-	if _silent or _ambience == null:
+	if _ambience == null:
 		return
 	var tree := get_tree()
 	var scene := tree.current_scene if tree else null

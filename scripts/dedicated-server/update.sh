@@ -62,6 +62,19 @@ remove_old_versions() {
 	done
 }
 
+# Ask the running server for its in-game countdown. It removes the file when players have been warned.
+# A version that does not know the countdown never does, or stops; either way, do not wait forever.
+warn_players() {
+	local file="$LIVE/godot/restart-warning" i
+	systemctl is-active --quiet "$UNIT" || return 0
+	as_xenia touch "$file" || return 0
+	for i in $(seq 1 15); do
+		[ -e "$file" ] || return 0
+		sleep 1
+	done
+	rm -f "$file"
+}
+
 point_live_at() { ln -sfn "$1" "$LIVE.new" && mv -T "$LIVE.new" "$LIVE"; }
 
 commit_dir() {
@@ -108,6 +121,7 @@ switch)
 		echo "Already live: $(version "$LIVE")"
 		exit 0
 	fi
+	warn_players
 	systemctl stop "$UNIT"
 	if [ -L "$LIVE" ]; then
 		OLD="$(readlink -f "$LIVE")"
@@ -133,6 +147,7 @@ rollback)
 	OLD="$(readlink -f "$PREV")"
 	NOW="$(readlink -f "$LIVE")"
 	[ "$OLD" != "$NOW" ] || die "the earlier version is already live"
+	warn_players
 	systemctl stop "$UNIT"
 	point_live_at "$OLD"
 	ln -sfn "$NOW" "$PREV"

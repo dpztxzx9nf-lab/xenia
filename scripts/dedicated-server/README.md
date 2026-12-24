@@ -101,7 +101,7 @@ sudo bash /root/xenia-update.sh rollback
 
 ### Automatic deploys
 
-The "Deploy dedicated server" workflow runs these same `prepare` and `switch` steps after every push to main that changes `godot/`, so every game merge restarts the live server and disconnects its players for a few seconds. It can also be started by hand on main. It needs three repository secrets, and does nothing while any of them is missing:
+The "Deploy dedicated server" workflow runs these same `prepare` and `switch` steps after every push to main that changes `godot/`, so every game merge restarts the live server. Players see a 10-second countdown and are then disconnected. It can also be started by hand on main. It needs three repository secrets, and does nothing while any of them is missing:
 
 - `XENIA_SERVER_SSH_KEY`: private key that may log in as root
 - `XENIA_SERVER_HOST`: server address

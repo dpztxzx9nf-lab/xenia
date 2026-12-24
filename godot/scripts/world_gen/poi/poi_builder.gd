@@ -1,0 +1,420 @@
+class_name PoiBuilder
+extends RefCounted
+## Draws one place into plain arrays: flat-shaded boxes, bars, turned shapes and hulls,
+## with the solid shapes that go with them. It touches no node and no GPU, so a whole
+## place is worked out on a worker thread; PoiStreamer turns the result into nodes.
+##
+## Local space is metres from the middle of the pad, y = 0 at the pad's level, -z north.
+## Buildings are drawn with their front to +z and set down with push().
+##
+## Everything belongs to a tier. Tiers add up, so a level of detail never redraws or
+## swaps what is already there:
+##   SKYLINE  what must read from kilometres away
+##   SHELL    walls, roofs and large pieces
+##   DETAIL   trim, rails, furniture and signs
+
+enum Tier { SKYLINE, SHELL, DETAIL }
+
+const DRAW_SKYLINE := 1
+const DRAW_SHELL := 2
+const DRAW_DETAIL := 4
+const SOLID := 8
+const EVERYTHING := 15
+## How far every foundation goes into the ground.
+const BURY := 0.6
+const SAMPLE := 2.5
+
+
+## The vertices of one tier in one material.
+class Bin:
+	extends RefCounted
+	var spots := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tints := PackedColorArray()
+	var order := PackedInt32Array()
+
+	func arrays() -> Array:
+		var made := []
+		made.resize(Mesh.ARRAY_MAX)
+		made[Mesh.ARRAY_VERTEX] = spots
+		made[Mesh.ARRAY_NORMAL] = normals
+		made[Mesh.ARRAY_COLOR] = tints
+		made[Mesh.ARRAY_INDEX] = order
+		return made
+
+
+var wants := EVERYTHING
+var tier := Tier.SHELL
+var skin := PoiMaterials.Coat.MATTE
+var at := Transform3D.IDENTITY
+
+## What came out. Bins are keyed by tier * 4 + skin.
+var bins: Dictionary[int, Bin] = {}
+var solids: Array[Dictionary] = []  # {group, xf, and size | radius + height | points}
+var lamps: Array[Dictionary] = []
+## Every foundation, leg and piling: {group, spots (world x, z), top, foot, floor}.
+var footings: Array[Dictionary] = []
+
+var _field: WorldField
+var _pad_x := 0.0
+var _pad_y := 0.0
+var _pad_z := 0.0
+var _group := &"Grounds"
+var _stack: Array[Transform3D] = []
+
+
+func _init(field: WorldField, pad: Dictionary, what := EVERYTHING) -> void:
+	_field = field
+	_pad_x = pad["x"]
+	_pad_y = pad["height"]
+	_pad_z = pad["z"]
+	wants = what
+
+
+# Where to draw
+
+func push(x: float, y: float, z: float, yaw := 0.0) -> void:
+	_stack.append(at)
+	at = at * Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), Vector3(x, y, z))
+
+
+func pop() -> void:
+	at = _stack.pop_back()
+
+
+## Name what follows. Each name becomes one solid body.
+func group(named: StringName) -> void:
+	_group = named
+
+
+## Switch tier and say which one it was, to put it back afterwards.
+func use(next: Tier) -> Tier:
+	var was := tier
+	tier = next
+	return was
+
+
+## The ground here, in the current local height.
+func ground(x: float, z: float) -> float:
+	var spot := at * Vector3(x, 0, z)
+	return _field.height_at(_pad_x + spot.x, _pad_z + spot.z) - _pad_y - spot.y
+
+
+## A world height, such as the sea, in the current local height.
+func level(world_y: float) -> float:
+	return world_y - _pad_y - at.origin.y
+
+
+func _drawn() -> bool:
+	return wants & (1 << tier) != 0
+
+
+func _bin() -> Bin:
+	var key := tier * 4 + skin
+	if not bins.has(key):
+		bins[key] = Bin.new()
+	return bins[key]
+
+
+# Shapes
+
+## A box that is only seen.
+func box(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> void:
+	if not _drawn():
+		return
+	var bin := _bin()
+	var place := at * Transform3D(turn, mid)
+	for axis in 3:
+		for way: float in [-1.0, 1.0]:
+			var out := Vector3.ZERO
+			out[axis] = way * 0.5 * size[axis]
+			var u := Vector3.ZERO
+			u[(axis + 1) % 3] = 0.5 * size[(axis + 1) % 3]
+			var v := Vector3.ZERO
+			v[(axis + 2) % 3] = 0.5 * way * size[(axis + 2) % 3]
+			var normal := (place.basis * out).normalized()
+			var first := bin.spots.size()
+			bin.spots.append(place * (out - u - v))
+			bin.spots.append(place * (out + u - v))
+			bin.spots.append(place * (out + u + v))
+			bin.spots.append(place * (out - u + v))
+			for k in 4:
+				bin.normals.append(normal)
+				bin.tints.append(tint)
+			for k: int in [0, 2, 1, 0, 3, 2]:
+				bin.order.append(first + k)
+
+
+## A box that is seen and solid.
+func block(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> void:
+	box(mid, size, tint, turn)
+	solid_box(mid, size, turn)
+
+
+func solid_box(mid: Vector3, size: Vector3, turn := Basis.IDENTITY) -> void:
+	if wants & SOLID:
+		solids.append({"group": _group, "xf": at * Transform3D(turn, mid), "size": size})
+
+
+## A square bar between two places.
+func bar(from: Vector3, to: Vector3, wide: float, tall: float, tint: Color, solid := false) -> void:
+	var turn := along(to - from)
+	var size := Vector3(wide, tall, from.distance_to(to))
+	box((from + to) * 0.5, size, tint, turn)
+	if solid:
+		solid_box((from + to) * 0.5, size, turn)
+
+
+## A turn whose z runs along this way and whose y is as upright as it can be.
+static func along(way: Vector3) -> Basis:
+	var z := way.normalized()
+	var x := Vector3.UP.cross(z)
+	x = Vector3.RIGHT if x.length_squared() < 0.0001 else x.normalized()
+	return Basis(x, z.cross(x), z)
+
+
+func pipe(from: Vector3, to: Vector3, radius: float, tint: Color, sides := 8) -> void:
+	var way := along(to - from)
+	# turned() runs up its own y.
+	turned([Vector2(0, 0), Vector2(radius, 0), Vector2(radius, from.distance_to(to)), Vector2(0, from.distance_to(to))],
+		sides, [tint], from, Basis(way.x, way.z, -way.y))
+
+
+## A profile of (radius, height) turned around y. One colour, or one for each band.
+## Ten sides or more are shaded round.
+func turned(profile: Array[Vector2], sides: int, tints: Array[Color], mid := Vector3.ZERO, turn := Basis.IDENTITY) -> void:
+	if not _drawn():
+		return
+	var bin := _bin()
+	var place := at * Transform3D(turn, mid)
+	var smooth := sides >= 10
+	for i in profile.size() - 1:
+		var a := profile[i]
+		var b := profile[i + 1]
+		var tint := tints[mini(i, tints.size() - 1)]
+		# Outwards for a profile drawn from the bottom up.
+		var out := Vector2(b.y - a.y, a.x - b.x).normalized()
+		for k in sides:
+			var from := TAU * k / sides
+			var to := TAU * (k + 1) / sides
+			var middle := (from + to) * 0.5
+			var first := bin.spots.size()
+			for corner: Array in [[from, a], [from, b], [to, b], [to, a]]:
+				var angle: float = corner[0]
+				var spot: Vector2 = corner[1]
+				var facing := angle if smooth else middle
+				bin.spots.append(place * Vector3(cos(angle) * spot.x, spot.y, sin(angle) * spot.x))
+				bin.normals.append((place.basis * Vector3(cos(facing) * out.x, out.y, sin(facing) * out.x)).normalized())
+				bin.tints.append(tint)
+			for n: int in [0, 2, 1, 0, 3, 2]:
+				bin.order.append(first + n)
+
+
+## A closed cylinder standing on `foot`.
+func drum(foot: Vector3, radius: float, tall: float, tint: Color, sides := 12, solid := true) -> void:
+	turned([Vector2(0, 0), Vector2(radius, 0), Vector2(radius, tall), Vector2(0, tall)], sides, [tint], foot)
+	if solid and wants & SOLID:
+		solids.append({"group": _group, "xf": at * Transform3D(Basis.IDENTITY, foot + Vector3.UP * tall * 0.5), "radius": radius, "height": tall})
+
+
+## One flat face, turned to look away from `inside`.
+func face(corners: Array[Vector3], inside: Vector3, tint: Color) -> void:
+	if not _drawn():
+		return
+	var bin := _bin()
+	var normal := Vector3.ZERO
+	var middle := Vector3.ZERO
+	for k in corners.size():
+		normal += corners[k].cross(corners[(k + 1) % corners.size()])
+		middle += corners[k] / corners.size()
+	normal = normal.normalized()
+	var flip := normal.dot(middle - inside) < 0.0
+	if flip:
+		normal = -normal
+	var first := bin.spots.size()
+	for spot in corners:
+		bin.spots.append(at * spot)
+		bin.normals.append(at.basis * normal)
+		bin.tints.append(tint)
+	for k in range(1, corners.size() - 1):
+		bin.order.append(first)
+		bin.order.append(first + (k if flip else k + 1))
+		bin.order.append(first + (k + 1 if flip else k))
+
+
+## Six faces from any eight corners: four below and the four above them, in turn.
+func hull(corners: Array[Vector3], tint: Color, solid := true, cap := Color.TRANSPARENT) -> void:
+	var inside := Vector3.ZERO
+	for spot in corners:
+		inside += spot / 8.0
+	face([corners[0], corners[1], corners[2], corners[3]], inside, tint)
+	face([corners[4], corners[5], corners[6], corners[7]], inside, tint if cap.a == 0.0 else cap)
+	for k in 4:
+		var next := (k + 1) % 4
+		face([corners[k], corners[next], corners[next + 4], corners[k + 4]], inside, tint)
+	if solid:
+		solid_hull(corners)
+
+
+func solid_hull(corners: Array[Vector3]) -> void:
+	if wants & SOLID:
+		var points := PackedVector3Array()
+		for spot in corners:
+			points.append(at * spot)
+		solids.append({"group": _group, "xf": Transform3D.IDENTITY, "points": points})
+
+
+## Any convex cloud of corners, solid but not drawn.
+func solid_points(points: PackedVector3Array) -> void:
+	if wants & SOLID:
+		solids.append({"group": _group, "xf": Transform3D.IDENTITY, "points": at * points})
+
+
+static func corners_of(low: Rect2, y0: float, high: Rect2, y1: float) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for part: Array in [[low, y0], [high, y1]]:
+		var r: Rect2 = part[0]
+		var y: float = part[1]
+		found.append_array([Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y, r.position.y),
+			Vector3(r.end.x, y, r.end.y), Vector3(r.position.x, y, r.end.y)])
+	return found
+
+
+## A convex outline in x and y, anticlockwise, given depth from z0 to z1.
+func prism(outline: Array[Vector2], z0: float, z1: float, tint: Color, solid := true) -> void:
+	var inside := Vector3(0, 0, (z0 + z1) * 0.5)
+	var back: Array[Vector3] = []
+	var front: Array[Vector3] = []
+	for spot in outline:
+		inside += Vector3(spot.x, spot.y, 0) / outline.size()
+		back.append(Vector3(spot.x, spot.y, z0))
+		front.append(Vector3(spot.x, spot.y, z1))
+	face(back, inside, tint)
+	face(front, inside, tint)
+	for k in outline.size():
+		var next := (k + 1) % outline.size()
+		face([back[k], back[next], front[next], front[k]], inside, tint)
+	if solid:
+		solid_hull(back + front)
+
+
+# Letters and light
+
+func letter(text: String, mid: Vector3, tall: float, tint: Color, lit := false, turn := Basis.IDENTITY) -> void:
+	if _drawn():
+		var was := skin
+		skin = PoiMaterials.Coat.GLOW if lit else skin
+		PoiLetters.draw(self, text, mid, tall, tint, turn)
+		skin = was
+
+
+## Lettering that follows a round wall, centred on the way `yaw` faces.
+func ring_sign(text: String, y: float, radius: float, tall: float, tint: Color, yaw := 0.0) -> void:
+	var step := tall * 0.92 / radius
+	for i in text.length():
+		if text[i] != " ":
+			var turn := Basis(Vector3.UP, deg_to_rad(yaw) + (i - (text.length() - 1) * 0.5) * step)
+			letter(text[i], turn * Vector3(0, 0, radius + 0.03) + Vector3.UP * y, tall, tint, false, turn)
+
+
+func lamp(spot: Vector3, reach: float, energy := 1.0, tint := PoiMaterials.WARM) -> void:
+	if wants & DRAW_DETAIL:
+		lamps.append({"at": at * spot, "reach": reach, "energy": energy, "tint": tint})
+
+
+# Meeting the ground
+
+## [lowest, highest] ground under a rectangle, in local height.
+func survey(area: Rect2) -> Vector2:
+	return _survey(_spots(area))
+
+
+func _spots(area: Rect2) -> Array[Vector2]:
+	var found: Array[Vector2] = []
+	var step := maxf(SAMPLE, maxf(area.size.x, area.size.y) / 40.0)
+	var wide := maxi(ceili(area.size.x / step), 1)
+	var deep := maxi(ceili(area.size.y / step), 1)
+	for j in deep + 1:
+		for i in wide + 1:
+			found.append(area.position + area.size * Vector2(float(i) / wide, float(j) / deep))
+	return found
+
+
+func _survey(spots: Array[Vector2]) -> Vector2:
+	var low := INF
+	var high := -INF
+	for spot in spots:
+		var y := ground(spot.x, spot.y)
+		low = minf(low, y)
+		high = maxf(high, y)
+	return Vector2(low, high)
+
+
+## A solid foundation from `top` down into the lowest ground under it.
+func footing(area: Rect2, top: float, tint: Color, is_floor := true) -> float:
+	var spots := _spots(area)
+	var foot := minf(_survey(spots).x, top) - BURY
+	var middle := area.get_center()
+	block(Vector3(middle.x, (top + foot) * 0.5, middle.y), Vector3(area.size.x, top - foot, area.size.y), tint)
+	note(spots, top, foot, is_floor)
+	return foot
+
+
+## A floor or pavement with sloped edges, so feet and tyres can cross them, on a
+## foundation of its own.
+func plinth(area: Rect2, top: float, tint: Color, edge := Color.TRANSPARENT, drop := 0.5, flare := 0.8) -> void:
+	var wide := area.grow(flare)
+	var rim := tint if edge.a == 0.0 else edge
+	hull(corners_of(wide, top - drop, area, top), rim, true, tint)
+	var spots := _spots(wide)
+	var foot := minf(_survey(spots).x, top - drop) - BURY
+	var middle := area.get_center()
+	block(Vector3(middle.x, (top - drop + foot) * 0.5, middle.y), Vector3(wide.size.x, top - drop - foot, wide.size.y), rim)
+	note(_spots(area), top, foot, true)
+
+
+## A leg or piling: from `top` into the ground straight below. Returns its foot.
+func leg(x: float, z: float, top: float, thick: float, tint: Color, turn_sides := 0) -> float:
+	var foot := minf(ground(x, z), top) - BURY - 0.4
+	if turn_sides > 0:
+		drum(Vector3(x, foot, z), thick, top - foot, tint, turn_sides)
+	else:
+		block(Vector3(x, (top + foot) * 0.5, z), Vector3(thick, top - foot, thick), tint)
+	note([Vector2(x, z)], top, foot, false)
+	return foot
+
+
+func note(spots: Array[Vector2], top: float, foot: float, is_floor: bool) -> void:
+	var places := PackedFloat64Array()
+	for spot in spots:
+		var there := at * Vector3(spot.x, 0, spot.y)
+		places.append(_pad_x + there.x)
+		places.append(_pad_z + there.z)
+	footings.append({"group": _group, "spots": places, "top": _pad_y + at.origin.y + top, "foot": _pad_y + at.origin.y + foot, "floor": is_floor})
+
+
+## A strip of paving laid over the ground along a line of (x, z). It is only paint: the
+## ground under it is what carries.
+func path(line: Array[Vector2], wide: float, tint: Color, lift := 0.09) -> void:
+	if not _drawn():
+		return
+	var spots: Array[Vector2] = []
+	for i in line.size() - 1:
+		var steps := maxi(ceili(line[i].distance_to(line[i + 1]) / 2.0), 1)
+		for k in steps:
+			spots.append(line[i].lerp(line[i + 1], float(k) / steps))
+	spots.append(line[-1])
+	var lanes := maxi(ceili(wide / 1.6), 1)
+	var rows: Array[Array] = []
+	for i in spots.size():
+		var way := (spots[mini(i + 1, spots.size() - 1)] - spots[maxi(i - 1, 0)]).normalized()
+		var side := Vector2(-way.y, way.x)
+		var row: Array[Vector3] = []
+		for k in lanes + 1:
+			var spot := spots[i] + side * wide * (float(k) / lanes - 0.5)
+			row.append(Vector3(spot.x, ground(spot.x, spot.y) + lift, spot.y))
+		rows.append(row)
+	for i in rows.size() - 1:
+		for k in lanes:
+			var a: Vector3 = rows[i][k]
+			face([a, rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]], a + Vector3.DOWN * 50.0, tint)

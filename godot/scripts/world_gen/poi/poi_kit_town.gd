@@ -1,0 +1,546 @@
+class_name PoiKitTown
+extends RefCounted
+## The valley's places: Main Street, with its town hall, shops, gas station, diner, motel
+## and water tower, and the trail camp up the gravel road.
+
+const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Tier := PoiBuilder.Tier
+const Coat := PoiMaterials.Coat
+const FLOOR := 0.1
+const GROUND_STOREY := 4.3
+const STOREY := 3.2
+
+
+static func main_street(b: PoiBuilder) -> void:
+	_junction(b)
+	b.group(&"TownHall")
+	b.push(-37, 0, -2, 90)
+	town_hall(b)
+	b.pop()
+	_plaza(b)
+	b.group(&"ShopRow")
+	b.plinth(Rect2(-32, -78.5, 18, 55), FLOOR, P.PAVING, P.CONCRETE)
+	var shops: Array[Array] = [
+		[-31.0, 13.0, 2, "GENERAL STORE", P.CREAM, P.GREEN, P.GREEN, false],
+		[-43.6, 11.0, 2, "HARDWARE", P.BRICK, P.CREAM, P.NAVY, true],
+		[-56.2, 13.0, 3, "GRAND HOTEL", P.MUSTARD, P.WHITE, P.RED, false],
+		[-69.8, 13.0, 1, "BAKERY", P.SKY, P.WHITE, P.ORANGE, true],
+	]
+	for shop in shops:
+		b.push(-24.5, FLOOR, shop[0], 90)
+		storefront(b, shop[1], 11.0, shop[2], shop[3], shop[4], shop[5], shop[6], shop[7])
+		b.pop()
+	for z: float in [-24.8, -50.0, -76.8]:
+		PoiParts.streetlamp(b, -13.2, z, 90)
+	for z: float in [-37.4, -63.0]:
+		PoiParts.bench(b, -18.0, z, 90, FLOOR)
+		PoiParts.planter(b, -14.9, z, 1.0, 2.4, FLOOR, P.MUSTARD)
+	b.group(&"PostOffice")
+	b.plinth(Rect2(14.5, -71, 18, 17), FLOOR, P.PAVING, P.CONCRETE)
+	b.push(25.5, FLOOR, -62.5, -90)
+	storefront(b, 13.0, 11.0, 2, "POST OFFICE", P.WHITE, P.NAVY, P.RED, false)
+	b.pop()
+	b.group(&"WaterTower")
+	PoiParts.water_tower(b, -58, -62, 25.0, 5.6, "XENIA", P.TEAL, P.CREAM, 30.0)
+	b.group(&"GasStation")
+	b.push(-20, 0, 43, 90)
+	gas_station(b, "XENIA GAS", P.RED)
+	b.pop()
+	b.group(&"Diner")
+	b.plinth(Rect2(17.5, 17, 20, 22), FLOOR, P.PAVING, P.CONCRETE)
+	b.push(30, FLOOR, 28, -90)
+	diner(b, "ROSIE'S DINER")
+	b.pop()
+	b.group(&"Motel")
+	b.push(40, 0, 78, -90)
+	motel(b, 6, P.TEAL, P.CREAM, P.ORANGE)
+	b.pop()
+	b.group(&"MotelSign")
+	PoiParts.pylon(b, 20, 60, 180, 9.0, "MOTEL", P.WARM, P.RED, ["VACANCY", "COLOR TV"] as Array[String])
+	b.group(&"Homes")
+	var homes: Array[Array] = [
+		[76.0, -28.0, 0.0, P.CREAM, P.BRICK, P.TEAL], [102.0, -31.0, 0.0, P.SAGE, P.SLATE, P.RED],
+		[66.0, 34.0, 180.0, P.SKY, P.SLATE, P.MUSTARD], [94.0, 38.0, 180.0, P.WHITE, P.GREEN, P.RED],
+		[-66.0, 24.0, 90.0, P.WHITE, P.BRICK, P.NAVY], [-68.0, 52.0, 90.0, P.MUSTARD, P.SLATE, P.WHITE]]
+	for home in homes:
+		b.push(home[0], 0, home[1], home[2])
+		cottage(b, 10.5, 8.0, home[3], home[4], home[5])
+		b.pop()
+	b.group(&"Trees")
+	for spot: Vector2 in [Vector2(-22, 23), Vector2(-38, 21), Vector2(-46, 68), Vector2(17, -36), Vector2(30, -40), Vector2(22, -84), Vector2(52, 20), Vector2(80, 26), Vector2(90, -40), Vector2(62, -30),
+			Vector2(-82, 38), Vector2(-54, 38), Vector2(-44, -84), Vector2(-74, -62), Vector2(-60, -8), Vector2(54, 58), Vector2(56, 98), Vector2(-18, 72)]:
+		PoiParts.tree(b, spot.x, spot.y, 1.0 + 0.25 * sin(spot.x * 7.0))
+
+
+## Square off the crossing, where the ends of the roads meet, and paint its crosswalks.
+static func _junction(b: PoiBuilder) -> void:
+	b.group(&"Crossing")
+	b.plinth(Rect2(-6.4, -6.4, 12.8, 12.8), 0.03, P.ASPHALT, P.CONCRETE_DARK, 0.4, 0.6)
+	var was := b.use(Tier.DETAIL)
+	for k in 7:
+		var off := -3.9 + k * 1.3
+		b.box(Vector3(0.5 + off, 0.035, -9.0), Vector3(0.65, 0.05, 2.6), P.WHITE)
+		b.box(Vector3(0.3 + off, 0.035, 9.0), Vector3(0.65, 0.05, 2.6), P.WHITE)
+	b.use(was)
+
+
+static func _plaza(b: PoiBuilder) -> void:
+	b.group(&"Plaza")
+	b.plinth(Rect2(-27.5, -17, 18, 32), FLOOR, P.PAVING, P.CONCRETE)
+	var was := b.use(Tier.DETAIL)
+	# A bold pattern of paving bands around the fountain.
+	for k in 5:
+		b.box(Vector3(-18.5, FLOOR + 0.01, -15.5 + k * 7.2), Vector3(17.6, 0.03, 0.5), P.BRICK)
+	b.push(-18.5, FLOOR, -1.0)
+	b.drum(Vector3.ZERO, 2.7, 0.55, P.STONE_LIGHT, 16)
+	b.turned([Vector2(2.8, 0.55), Vector2(2.8, 0.72), Vector2(2.3, 0.72)], 16, [P.CREAM])
+	b.turned([Vector2(2.35, 0.62), Vector2(0, 0.62)], 16, [P.SKY])
+	b.turned([Vector2(0.4, 0.5), Vector2(0.28, 1.5), Vector2(1.2, 1.9), Vector2(1.25, 2.05), Vector2(0, 2.0)], 12, [P.STONE_LIGHT, P.CREAM, P.CREAM, P.SKY])
+	b.turned([Vector2(0.18, 2.0), Vector2(0.12, 2.8), Vector2(0.3, 2.95), Vector2(0, 3.2)], 8, [P.CREAM])
+	b.solid_box(Vector3(0, 1.2, 0), Vector3(1.4, 1.6, 1.4))
+	b.pop()
+	b.use(was)
+	for z: float in [-12.0, 10.0]:
+		PoiParts.planter(b, -14.5, z, 4.0, 1.6, FLOOR, P.RED if z < 0.0 else P.MUSTARD)
+		PoiParts.bench(b, -22.5, z, 0.0, FLOOR)
+		PoiParts.bench(b, -14.5, z + (2.2 if z < 0.0 else -2.2), 180.0 if z > 0.0 else 0.0, FLOOR)
+	for z: float in [-15.6, 13.6]:
+		PoiParts.streetlamp(b, -10.6, z, 90)
+		PoiParts.streetlamp(b, -26.0, z, 90)
+
+
+## Two storeys and a clock tower behind a columned portico. The hall is open.
+static func town_hall(b: PoiBuilder) -> void:
+	var wide := 20.0
+	var deep := 13.0
+	var tall := 8.4
+	b.plinth(Rect2(-wide * 0.5 - 0.6, -deep * 0.5 - 0.6, wide + 1.2, deep + 5.6), FLOOR, P.PAVING, P.CONCRETE)
+	b.push(0, FLOOR, 0)
+	var front := [PoiParts.doorway(0, 2.4, 3.0, P.GREEN)]
+	var back := []
+	for x: float in [-7.8, -5.2, 5.2, 7.8]:
+		front.append(PoiParts.clear_window(x, 0.9, 1.4, 2.3))
+		back.append(PoiParts.clear_window(x, 0.9, 1.4, 2.3))
+	for x: float in [-7.8, -5.2, -2.0, 2.0, 5.2, 7.8]:
+		front.append(PoiParts.window(x, 5.1, 1.4, 2.1))
+		back.append(PoiParts.window(x, 5.1, 1.4, 2.1))
+	var side := []
+	for x: float in [-3.6, 0.0, 3.6]:
+		side.append(PoiParts.clear_window(x, 0.9, 1.4, 2.3))
+		side.append(PoiParts.window(x, 5.1, 1.4, 2.1))
+	PoiParts.walls(b, wide, deep, tall, P.BRICK, front, back, side, side, P.CREAM)
+	b.block(Vector3(0, 4.2, 0), Vector3(wide - 0.6, 0.24, deep - 0.6), P.CREAM)
+	var was := b.use(Tier.DETAIL)
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(0, 4.35, way * (deep * 0.5 + 0.03)), Vector3(wide + 0.2, 0.28, 0.16), P.CREAM)
+		b.box(Vector3(way * (wide * 0.5 + 0.03), 4.35, 0), Vector3(0.16, 0.28, deep), P.CREAM)
+		for z: float in [-1.0, 1.0]:
+			b.box(Vector3(way * (wide * 0.5 - 0.25), tall * 0.5, z * (deep * 0.5 - 0.25)), Vector3(0.75, tall, 0.75), P.CREAM)
+	b.use(was)
+	b.push(0, tall, 0)
+	PoiParts.hip(b, wide, deep, 3.4, P.SLATE, P.CREAM)
+	b.pop()
+	# The portico: four columns and a pediment.
+	b.push(0, 0, deep * 0.5 + 2.1)
+	for x: float in [-4.6, -1.9, 1.9, 4.6]:
+		b.drum(Vector3(x, 0, 1.4), 0.34, 5.0, P.WHITE, 12)
+		var tier := b.use(Tier.DETAIL)
+		b.box(Vector3(x, 0.14, 1.4), Vector3(0.95, 0.28, 0.95), P.WHITE)
+		b.box(Vector3(x, 4.9, 1.4), Vector3(0.95, 0.24, 0.95), P.WHITE)
+		b.use(tier)
+	b.block(Vector3(0, 5.35, 0), Vector3(11.0, 0.7, 4.3), P.WHITE)
+	b.push(0, 5.7, 0, 90)
+	PoiParts.gable(b, 4.2, 10.6, 2.0, P.SLATE, P.CREAM, P.WHITE, 0.3)
+	b.pop()
+	b.use(Tier.DETAIL)
+	b.letter("TOWN HALL", Vector3(0, 5.36, 2.18), 0.46, P.NAVY)
+	b.turned([Vector2(0, 0), Vector2(0.62, 0), Vector2(0.62, 0.08), Vector2(0, 0.08)], 16, [P.MUSTARD], Vector3(0, 6.45, 2.1), Basis(Vector3.RIGHT, PI * 0.5))
+	b.use(was)
+	b.pop()
+	_clock_tower(b, Vector3(0, tall + 1.6, 1.5))
+	PoiParts.counter(b, 0, -2.5, 7.0, 0.0, P.TIMBER)
+	for x: float in [-7.0, 7.0]:
+		PoiParts.bench(b, x, 2.6, 90.0 if x < 0.0 else -90.0)
+	b.lamp(Vector3(0, 3.7, 0), 10.0, 0.7)
+	b.pop()
+
+
+static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
+	var was := b.use(Tier.SKYLINE)
+	b.push(foot.x, foot.y, foot.z)
+	b.block(Vector3(0, 2.4, 0), Vector3(4.2, 5.2, 4.2), P.BRICK)
+	b.block(Vector3(0, 5.1, 0), Vector3(4.9, 0.35, 4.9), P.CREAM)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.box(Vector3(x * 1.95, 2.4, z * 1.95), Vector3(0.55, 5.2, 0.55), P.CREAM)
+			b.block(Vector3(x * 1.6, 6.3, z * 1.6), Vector3(0.4, 2.2, 0.4), P.WHITE)
+	b.block(Vector3(0, 7.45, 0), Vector3(4.4, 0.3, 4.4), P.CREAM)
+	b.hull(PoiBuilder.corners_of(Rect2(-2.4, -2.4, 4.8, 4.8), 7.6, Rect2(-0.1, -0.1, 0.2, 0.2), 11.4), P.GREEN)
+	b.bar(Vector3(0, 11.2, 0), Vector3(0, 13.0, 0), 0.1, 0.1, P.MUSTARD)
+	b.turned([Vector2(0.62, 0), Vector2(0.45, 0.5), Vector2(0.2, 0.75), Vector2(0, 0.8)], 10, [P.MUSTARD], Vector3(0, 6.0, 0))
+	for k in 4:
+		b.push(0, 3.2, 0, k * 90.0)
+		var flat := Basis(Vector3.RIGHT, PI * 0.5)
+		b.turned([Vector2(0, 0), Vector2(1.35, 0), Vector2(1.35, 0.14), Vector2(0, 0.14)], 20, [P.CHARCOAL], Vector3(0, 0, 2.08), flat)
+		b.skin = Coat.GLOW
+		b.turned([Vector2(1.18, 0.0), Vector2(1.18, 0.05), Vector2(0, 0.05)], 20, [P.WARM], Vector3(0, 0, 2.2), flat)
+		b.skin = Coat.MATTE
+		b.use(Tier.DETAIL)
+		b.bar(Vector3(0, 0, 2.29), Vector3(0.5, 0.55, 2.29), 0.12, 0.05, P.CHARCOAL)
+		b.bar(Vector3(0, 0, 2.29), Vector3(-0.25, 0.95, 2.29), 0.09, 0.05, P.CHARCOAL)
+		for n in 12:
+			var way := Vector2.from_angle(n * TAU / 12.0) * 1.02
+			b.box(Vector3(way.x, way.y, 2.27), Vector3(0.1, 0.1, 0.04), P.CHARCOAL)
+		b.use(Tier.SKYLINE)
+		b.pop()
+	b.pop()
+	b.use(was)
+
+
+## A main street shop on its pavement: an open sales floor behind a porch or an awning,
+## storeys above and a parapet that carries the name. y = 0 is the shop's floor.
+static func storefront(b: PoiBuilder, wide: float, deep: float, storeys: int, title: String, tint: Color, trim: Color, accent: Color, awned: bool) -> void:
+	var tall := GROUND_STOREY + STOREY * (storeys - 1)
+	var pane := wide * 0.5 - 2.1
+	var front := [PoiParts.doorway(0, 1.7, 2.6, accent)]
+	for way: float in [-1.0, 1.0]:
+		front.append(PoiParts.clear_window(way * (1.35 + pane * 0.5), 0.6, pane, 2.1))
+	var back := [PoiParts.door(-wide * 0.25, 1.1, 2.2, accent)]
+	var side := [PoiParts.clear_window(2.9, 1.0, 1.7, 1.5)]
+	for floor_at in range(1, storeys):
+		var y := GROUND_STOREY + STOREY * (floor_at - 1) + 0.75
+		var count := maxi(roundi(wide / 2.7), 2)
+		for k in count:
+			var x := lerpf(-wide * 0.5, wide * 0.5, (k + 0.5) / count)
+			front.append(PoiParts.window(x, y, 1.25, 1.75, (k * 5 + floor_at * 3 + title.length()) % 7 == 0))
+			back.append(PoiParts.window(x, y, 1.25, 1.75))
+		for x: float in [-2.6, 2.0]:
+			side.append(PoiParts.window(x, y, 1.2, 1.7))
+	PoiParts.walls(b, wide, deep, tall, tint, front, back, side, side, trim)
+	b.block(Vector3(0, GROUND_STOREY - 0.75, 0), Vector3(wide - 0.6, 0.2, deep - 0.6), P.CREAM)
+	b.push(0, tall, 0)
+	PoiParts.parapet(b, wide, deep, 1.5, tint, trim)
+	b.pop()
+	var was := b.use(Tier.DETAIL)
+	b.box(Vector3(0, tall + 0.72, deep * 0.5 + 0.12), Vector3(minf(title.length() * 0.62 + 0.9, wide - 0.6), 0.86, 0.24), accent)
+	b.letter(title, Vector3(0, tall + 0.72, deep * 0.5 + 0.25), 0.52, P.WHITE)
+	# Corner boards and a kick panel under the shop windows.
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(way * (wide * 0.5 - 0.17), tall * 0.5, deep * 0.5 + 0.02), Vector3(0.36, tall, 0.14), trim)
+		b.box(Vector3(way * (1.35 + pane * 0.5), 0.27, deep * 0.5 + 0.03), Vector3(pane, 0.44, 0.08), accent)
+		# A painted name on both side walls, for people coming down the street.
+		b.push(way * wide * 0.5, 0, 0, way * 90.0)
+		b.box(Vector3(0, tall + 0.72, 0.05), Vector3(minf(title.length() * 0.52 + 0.7, deep - 0.8), 0.76, 0.1), accent)
+		b.letter(title, Vector3(0, tall + 0.72, 0.12), 0.42, P.WHITE)
+		b.box(Vector3(0, GROUND_STOREY - 0.35, 0.03), Vector3(deep, 0.2, 0.12), trim)
+		b.pop()
+	b.use(was)
+	if awned:
+		PoiParts.awning(b, 0, 3.75, deep * 0.5, wide - 0.8, 2.3, accent)
+	else:
+		PoiParts.porch(b, 0, deep * 0.5, wide - 0.3, 3.0, 2.95, accent, trim)
+	PoiParts.counter(b, -wide * 0.2, -deep * 0.5 + 2.4, wide * 0.38, 0.0, accent)
+	PoiParts.shelves(b, wide * 0.24, -deep * 0.5 + 0.7, wide * 0.42)
+	PoiParts.shelves(b, -wide * 0.5 + 0.7, 1.0, 4.0, 90)
+	PoiParts.shelves(b, wide * 0.5 - 0.7, 0.6, 5.0, -90)
+	b.lamp(Vector3(0, 3.1, deep * 0.5 + 1.2), 7.0, 0.5)
+
+
+## A lit canopy over a pump island, and a shop with a covered front. The road is to +z.
+static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := false) -> void:
+	b.plinth(Rect2(-13.5, -16, 27, 27), FLOOR, P.CONCRETE, P.CONCRETE_DARK)
+	b.push(0, FLOOR, 0)
+	var wall_tint := P.ADOBE if adobe else P.WHITE
+	# The shop.
+	b.push(0, 0, -10.5)
+	var wide := 15.0
+	var deep := 8.0
+	var tall := 4.0
+	var front := [PoiParts.doorway(0, 1.8, 2.5, accent), PoiParts.clear_window(-4.0, 0.7, 4.6, 2.0), PoiParts.clear_window(4.0, 0.7, 4.6, 2.0)]
+	PoiParts.walls(b, wide, deep, tall, wall_tint, front, [PoiParts.door(-4.0, 1.1, 2.2, accent)], [PoiParts.clear_window(0, 1.2, 2.4, 1.3)], [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)], accent)
+	b.push(0, tall, 0)
+	PoiParts.parapet(b, wide, deep, 1.0, wall_tint, accent)
+	b.pop()
+	var was := b.use(Tier.DETAIL)
+	b.box(Vector3(0, tall + 0.5, deep * 0.5 + 0.13), Vector3(7.2, 0.95, 0.26), accent)
+	b.letter("FOOD MART", Vector3(0, tall + 0.5, deep * 0.5 + 0.27), 0.55, P.WHITE)
+	b.use(was)
+	PoiParts.porch(b, 0, deep * 0.5, wide - 0.4, 2.2, 2.75, accent, P.WHITE)
+	PoiParts.counter(b, 4.6, -1.4, 3.6, -90, accent)
+	PoiParts.shelves(b, -2.4, -deep * 0.5 + 0.7, 8.0)
+	PoiParts.shelves(b, -3.4, 0.2, 4.0)
+	was = b.use(Tier.DETAIL)
+	b.block(Vector3(-6.6, 0.95, deep * 0.5 + 0.55), Vector3(1.3, 1.9, 0.85), P.SKY)
+	b.box(Vector3(-6.6, 1.1, deep * 0.5 + 0.99), Vector3(1.05, 1.2, 0.05), P.WHITE)
+	b.letter("ICE", Vector3(-6.6, 1.2, deep * 0.5 + 1.04), 0.42, P.NAVY)
+	b.use(was)
+	b.lamp(Vector3(0, 3.2, 0), 9.0, 0.7)
+	b.pop()
+	# The canopy hangs out to both sides of one line of columns.
+	b.push(0, 0, 4.0)
+	var clear := 4.8
+	for x: float in [-4.6, 4.6]:
+		b.block(Vector3(x, clear * 0.5, 0), Vector3(0.5, clear, 0.5), P.WHITE)
+		b.box(Vector3(x, 0.75, 0), Vector3(0.62, 1.2, 0.62), accent)
+		for way: float in [-1.0, 1.0]:
+			b.bar(Vector3(x, clear - 1.0, 0), Vector3(x, clear + 0.05, way * 2.6), 0.22, 0.22, P.STEEL)
+	b.block(Vector3(0, clear + 0.5, 0), Vector3(17.0, 1.0, 10.0), P.WHITE)
+	b.box(Vector3(0, clear + 0.55, 0), Vector3(17.12, 0.72, 10.12), accent)
+	b.box(Vector3(0, clear + 1.04, 0), Vector3(17.3, 0.14, 10.3), P.STEEL)
+	b.skin = Coat.GLOW
+	b.box(Vector3(0, clear + 0.12, 0), Vector3(17.16, 0.1, 10.16), P.WARM)
+	for x: float in [-6.2, -2.1, 2.1, 6.2]:
+		for z: float in [-3.0, 3.0]:
+			b.box(Vector3(x, clear - 0.03, z), Vector3(2.2, 0.1, 0.9), P.WARM)
+	b.skin = Coat.MATTE
+	was = b.use(Tier.DETAIL)
+	b.letter(title, Vector3(0, clear + 0.56, 5.07), 0.5, P.WHITE, true)
+	b.letter(title, Vector3(0, clear + 0.56, -5.07), 0.5, P.WHITE, true, Basis(Vector3.UP, PI))
+	b.block(Vector3(0, 0.08, 0), Vector3(12.0, 0.16, 1.5), P.STONE_LIGHT)
+	b.box(Vector3(0, 0.1, 0), Vector3(12.12, 0.1, 1.62), P.MUSTARD)
+	b.use(was)
+	for x: float in [-2.4, 2.4]:
+		gas_pump(b, x, accent)
+	for x: float in [-6.4, 6.4]:
+		PoiParts.bollard(b, x, 0, 0.0)
+	b.lamp(Vector3(-4.0, 4.0, 0), 9.0, 0.9)
+	b.lamp(Vector3(4.0, 4.0, 0), 9.0, 0.9)
+	b.pop()
+	b.pop()
+	PoiParts.pylon(b, -15.8, 8.0, 90, 8.2, "GAS", P.WARM, accent, ["REG 129", "DSL 144"] as Array[String])
+
+
+static func gas_pump(b: PoiBuilder, x: float, accent: Color) -> void:
+	var was := b.use(Tier.DETAIL)
+	b.push(x, 0.16, 0)
+	b.solid_box(Vector3(0, 1.0, 0), Vector3(1.0, 2.0, 0.62))
+	b.box(Vector3(0, 0.08, 0), Vector3(1.1, 0.16, 0.72), P.CHARCOAL)
+	b.box(Vector3(0, 0.72, 0), Vector3(0.94, 1.16, 0.56), accent)
+	b.box(Vector3(0, 1.45, 0), Vector3(1.0, 0.36, 0.62), P.WHITE)
+	b.hull(PoiBuilder.corners_of(Rect2(-0.5, -0.31, 1.0, 0.62), 1.63, Rect2(-0.36, -0.2, 0.72, 0.4), 1.8), P.WHITE, false)
+	b.skin = Coat.GLOW
+	b.turned([Vector2(0, 0), Vector2(0.24, 0.05), Vector2(0.3, 0.26), Vector2(0.2, 0.46), Vector2(0, 0.52)], 10, [P.WARM], Vector3(0, 1.8, 0))
+	b.skin = Coat.MATTE
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(0, 1.45, way * 0.32), Vector3(0.7, 0.24, 0.03), P.CHARCOAL)
+		b.box(Vector3(-0.1, 1.45, way * 0.34), Vector3(0.36, 0.12, 0.02), Color("9dffb0"))
+		b.box(Vector3(0, 0.95, way * 0.29), Vector3(0.62, 0.34, 0.03), P.WHITE)
+		b.box(Vector3(0.52 * way, 1.15, 0), Vector3(0.1, 0.42, 0.2), P.CHARCOAL)
+		b.box(Vector3(0.6 * way, 1.3, 0.02), Vector3(0.1, 0.14, 0.36), P.RUBBER)
+		# The hose, in a loop down the side.
+		var before := Vector3(0.55 * way, 1.62, -0.18)
+		for k in range(1, 9):
+			var part := k / 8.0
+			var next := Vector3((0.55 + sin(part * PI) * 0.3) * way, 1.62 - sin(part * PI) * 1.15 - part * 0.3, -0.18 + part * 0.36)
+			b.bar(before, next, 0.05, 0.05, P.RUBBER)
+			before = next
+	b.pop()
+	b.use(was)
+
+
+## A long steel diner car with a counter, stools and booths. y = 0 is its floor.
+static func diner(b: PoiBuilder, title: String) -> void:
+	var wide := 17.0
+	var deep := 8.0
+	var tall := 3.8
+	var front := [PoiParts.doorway(0, 1.6, 2.4, P.RED)]
+	for x: float in [-6.4, -3.6, 3.6, 6.4]:
+		front.append(PoiParts.clear_window(x, 1.05, 2.4, 1.5))
+	PoiParts.walls(b, wide, deep, tall, P.STEEL, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.WHITE)
+	b.block(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.0, 0.28, deep + 1.0), P.WHITE)
+	b.box(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.12, 0.12, deep + 1.12), P.RED)
+	b.hull(PoiBuilder.corners_of(Rect2(-wide * 0.5, -deep * 0.5, wide, deep), tall + 0.28, Rect2(-wide * 0.5 + 0.8, -deep * 0.5 + 1.2, wide - 1.6, deep - 2.4), tall + 1.0), P.STEEL_DARK)
+	var was := b.use(Tier.DETAIL)
+	for y: float in [0.45, 0.72]:
+		for way: float in [-1.0, 1.0]:
+			for x: float in [-4.7, 4.7]:
+				b.box(Vector3(x, y, way * (deep * 0.5 + 0.02)), Vector3(7.6, 0.13, 0.08), P.RED)
+			b.box(Vector3(way * (wide * 0.5 + 0.02), y, 0), Vector3(0.08, 0.13, deep), P.RED)
+	b.skin = Coat.GLOW
+	b.box(Vector3(0, tall + 0.33, 0), Vector3(wide + 1.04, 0.07, deep + 1.04), Color("ff9ec0"))
+	b.skin = Coat.MATTE
+	b.use(was)
+	PoiParts.roof_vent(b, Vector3(-4.5, tall + 0.95, 0))
+	PoiParts.roof_box(b, Vector3(4.5, tall + 0.98, -0.4))
+	# The name, standing on the roof's edge.
+	b.block(Vector3(0, tall + 1.35, deep * 0.5 - 0.2), Vector3(11.4, 1.7, 0.3), P.TEAL)
+	b.box(Vector3(0, tall + 2.24, deep * 0.5 - 0.2), Vector3(11.7, 0.14, 0.44), P.WHITE)
+	b.letter(title, Vector3(0, tall + 1.35, deep * 0.5 - 0.02), 0.95, P.WARM, true)
+	PoiParts.counter(b, 0, -1.2, 11.0, 0.0, P.RED)
+	was = b.use(Tier.DETAIL)
+	for k in 7:
+		var x := -4.8 + k * 1.6
+		b.drum(Vector3(x, 0, -0.2), 0.05, 0.62, P.STEEL_DARK, 6, false)
+		b.drum(Vector3(x, 0.62, -0.2), 0.24, 0.13, P.RED, 10, false)
+	for x: float in [-6.4, -4.2, 4.2, 6.4]:
+		b.block(Vector3(x, 0.74, 2.7), Vector3(0.8, 0.08, 1.6), P.CREAM)
+		b.block(Vector3(x, 0.35, 2.7), Vector3(0.14, 0.7, 0.14), P.CHARCOAL)
+		for way: float in [-1.0, 1.0]:
+			if absf(x + way * 0.75) < 7.6:
+				b.block(Vector3(x + way * 0.75, 0.5, 2.7), Vector3(0.3, 1.0, 1.6), P.TEAL)
+	b.use(was)
+	b.lamp(Vector3(0, 3.2, 0.5), 9.0, 0.8)
+	PoiParts.bench(b, -4.6, deep * 0.5 + 1.0)
+	PoiParts.planter(b, 4.6, deep * 0.5 + 1.2, 3.0, 1.0)
+
+
+## Two floors of rooms off open walkways, with a stair at the end. The front is +z.
+static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: Color) -> void:
+	var each := 4.4
+	var wide := rooms * each
+	var deep := 7.0
+	var storey := 3.2
+	b.plinth(Rect2(-wide * 0.5 - 1.0, -deep * 0.5 - 0.8, wide + 8.4, deep + 3.6), FLOOR, P.PAVING, P.CONCRETE)
+	b.push(0, FLOOR, 0)
+	var front := []
+	for k in rooms:
+		var x := -wide * 0.5 + (k + 0.5) * each
+		for floor_at in 2:
+			var paint := accent if (k + floor_at) % 2 == 0 else other
+			var way := PoiParts.door(x - 1.1, 1.0, 2.15, paint)
+			var pane := PoiParts.window(x + 0.75, 0.85, 1.9, 1.3, (k * 3 + floor_at) % 5 == 0)
+			way["at"] = Rect2((way["at"] as Rect2).position + Vector2(0, floor_at * storey), (way["at"] as Rect2).size)
+			pane["at"] = Rect2((pane["at"] as Rect2).position + Vector2(0, floor_at * storey), (pane["at"] as Rect2).size)
+			front.append(way)
+			front.append(pane)
+	var back := []
+	for k in rooms:
+		for floor_at in 2:
+			back.append(PoiParts.window(-wide * 0.5 + (k + 0.5) * each, 1.5 + floor_at * storey, 0.9, 0.7))
+	PoiParts.walls(b, wide, deep, storey * 2.0, tint, front, back, [], [], P.WHITE)
+	b.solid_box(Vector3(0, storey, -0.3), Vector3(wide - 1.0, storey * 2.0 - 0.2, deep - 1.6))
+	var edge := deep * 0.5 + 1.9
+	b.block(Vector3(0, storey - 0.1, deep * 0.5 + 0.95), Vector3(wide, 0.2, 1.9), P.CONCRETE)
+	b.box(Vector3(0, storey - 0.1, edge + 0.02), Vector3(wide + 0.04, 0.34, 0.08), accent)
+	b.block(Vector3(0, storey * 2.0 + 0.16, 0.95), Vector3(wide + 1.0, 0.32, deep + 3.0), P.WHITE)
+	b.box(Vector3(0, storey * 2.0 + 0.16, 0.95), Vector3(wide + 1.14, 0.16, deep + 3.14), accent)
+	for k in rooms + 1:
+		var x := clampf(-wide * 0.5 + k * each, -wide * 0.5 + 0.12, wide * 0.5 - 0.12)
+		b.block(Vector3(x, storey, edge - 0.12), Vector3(0.16, storey * 2.0, 0.16), P.WHITE)
+	PoiParts.rail(b, Vector3(-wide * 0.5, storey, edge - 0.12), Vector3(wide * 0.5, storey, edge - 0.12), P.WHITE, 1.05, 3)
+	PoiParts.rail(b, Vector3(-wide * 0.5, storey, deep * 0.5), Vector3(-wide * 0.5, storey, edge - 0.12), P.WHITE, 1.05, 3)
+	PoiParts.flight(b, Vector3(wide * 0.5 + storey / PoiParts.STAIR, 0, deep * 0.5 + 0.95), Vector3(wide * 0.5, storey, deep * 0.5 + 0.95), 1.5, P.CONCRETE, P.WHITE)
+	PoiParts.roof_box(b, Vector3(-wide * 0.3, storey * 2.0 + 0.32, -1.0))
+	PoiParts.roof_box(b, Vector3(wide * 0.2, storey * 2.0 + 0.32, -1.2))
+	b.pop()
+	# Marked bays in front.
+	b.plinth(Rect2(-wide * 0.5 - 1.0, edge + 1.4, wide + 2.0, 6.0), 0.06, P.ASPHALT, P.CONCRETE_DARK, 0.45)
+	var was := b.use(Tier.DETAIL)
+	for k in rooms * 2 + 1:
+		b.box(Vector3(-wide * 0.5 + k * each * 0.5, 0.07, edge + 4.2), Vector3(0.12, 0.05, 4.4), P.WHITE)
+	b.use(was)
+
+
+## A small gabled house with a front porch and one open room. Stands on any gentle ground.
+static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: Color, accent: Color, title := "") -> void:
+	var area := Rect2(-wide * 0.5 - 0.3, -deep * 0.5 - 0.3, wide + 0.6, deep + 3.2)
+	var top := maxf(b.survey(area).y, 0.0) + 0.1
+	b.plinth(area, top, P.TIMBER_LIGHT, P.STONE)
+	b.push(0, top, 0)
+	var tall := 3.1
+	var pane := PoiParts.clear_window
+	PoiParts.walls(b, wide, deep, tall, tint, [PoiParts.doorway(0, 1.3, 2.25, accent), pane.call(-wide * 0.3, 0.9, 1.6, 1.4), pane.call(wide * 0.3, 0.9, 1.6, 1.4)],
+		[pane.call(-wide * 0.25, 1.0, 1.4, 1.2), pane.call(wide * 0.25, 1.0, 1.4, 1.2)], [pane.call(0, 1.0, 1.6, 1.3)], [pane.call(0, 1.0, 1.6, 1.3)])
+	b.push(0, tall, 0)
+	PoiParts.gable(b, wide, deep, deep * 0.36, roof, tint)
+	b.pop()
+	var was := b.use(Tier.DETAIL)
+	# Shutters, corner boards and clapboards.
+	for x: float in [-wide * 0.3, wide * 0.3]:
+		for way: float in [-1.0, 1.0]:
+			b.box(Vector3(x + way * 1.16, 1.6, deep * 0.5 + 0.03), Vector3(0.42, 1.5, 0.08), accent)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.box(Vector3(x * (wide * 0.5 - 0.1), tall * 0.5, z * (deep * 0.5 - 0.1)), Vector3(0.28, tall, 0.28), P.WHITE)
+	if title != "":
+		b.box(Vector3(0, 3.95, deep * 0.5 + 0.7), Vector3(title.length() * 0.5 + 0.8, 0.75, 0.12), accent)
+		b.letter(title, Vector3(0, 3.95, deep * 0.5 + 0.78), 0.44, P.WHITE)
+	b.use(was)
+	PoiParts.porch(b, 0, deep * 0.5, wide - 0.4, 2.5, 2.45, roof, P.WHITE)
+	PoiParts.rail(b, Vector3(-wide * 0.5 + 0.4, 0, deep * 0.5 + 2.25), Vector3(-1.5, 0, deep * 0.5 + 2.25), P.WHITE, 0.95, 3)
+	PoiParts.rail(b, Vector3(1.5, 0, deep * 0.5 + 2.25), Vector3(wide * 0.5 - 0.4, 0, deep * 0.5 + 2.25), P.WHITE, 0.95, 3)
+	PoiParts.chimney(b, -wide * 0.5 - 0.35, -deep * 0.1, -0.4, tall + deep * 0.36 + 1.0, 1.0)
+	PoiParts.counter(b, wide * 0.25, -deep * 0.5 + 0.8, 3.2, 0.0, accent)
+	PoiParts.bench(b, -wide * 0.25, -deep * 0.5 + 0.9)
+	b.pop()
+
+
+# The camp
+
+static func camp(b: PoiBuilder) -> void:
+	b.group(&"Turnaround")
+	b.plinth(Rect2(-5, -5, 10, 10), 0.03, Color("b39f7c"), P.STONE, 0.4, 0.8)
+	b.group(&"CampStore")
+	b.push(24, 0, -12, -90)
+	cottage(b, 13.0, 9.0, P.TIMBER, P.GREEN, P.RED, "CAMP STORE")
+	b.pop()
+	b.group(&"Cabins")
+	for cabin: Array in [[-32.0, -36.0, 90.0], [-37.0, -12.0, 90.0], [40.0, 24.0, -100.0], [30.0, 44.0, -140.0]]:
+		b.push(cabin[0], 0, cabin[1], cabin[2])
+		PoiKitMountain.a_frame(b, 7.0, 7.5, 6.4, P.GREEN if cabin[0] < 0.0 else P.BRICK, P.TIMBER_LIGHT, 2.2)
+		b.pop()
+	b.group(&"Shelter")
+	PoiParts.ramada(b, 20, 12, -90, 11.0, 7.0, P.BRICK, P.TIMBER_DARK)
+	b.group(&"WaterTower")
+	PoiParts.water_tower(b, 44, -34, 13.0, 2.7, "CAMP", P.GREEN, P.CREAM, -90)
+	b.group(&"Campfire")
+	campfire(b, 4, 30)
+	b.group(&"Tents")
+	tent(b, 14, 46, 200, P.ORANGE)
+	tent(b, 2, 48, 170, P.TEAL)
+	tent(b, -9, 42, 130, P.MUSTARD)
+	b.group(&"CampSign")
+	b.push(13, 0, 22, 200)
+	timber_sign(b, "PINE FLAT CAMP")
+	b.pop()
+	for spot: Vector2 in [Vector2(12, -28), Vector2(-14, -26)]:
+		PoiParts.streetlamp(b, spot.x, spot.y, -90.0 if spot.x > 0.0 else 90.0, P.TIMBER_DARK)
+	b.group(&"Trees")
+	for spot: Vector2 in [Vector2(48, 4), Vector2(-46, -28), Vector2(34, -48), Vector2(-24, -56), Vector2(50, 40)]:
+		PoiParts.tree(b, spot.x, spot.y, 1.2)
+
+
+static func timber_sign(b: PoiBuilder, title: String) -> void:
+	var wide := title.length() * 0.42 + 0.8
+	for way: float in [-1.0, 1.0]:
+		b.leg(way * wide * 0.5, 0, b.ground(way * wide * 0.5, 0) + 2.6, 0.3, P.TIMBER_DARK)
+	var y := b.ground(0, 0) + 1.7
+	b.block(Vector3(0, y, 0), Vector3(wide, 1.1, 0.16), P.TIMBER)
+	b.box(Vector3(0, y + 0.72, 0), Vector3(wide + 1.0, 0.16, 0.7), P.GREEN)
+	b.letter(title, Vector3(0, y, 0.09), 0.42, P.CREAM)
+	b.letter(title, Vector3(0, y, -0.09), 0.42, P.CREAM, false, Basis(Vector3.UP, PI))
+
+
+static func campfire(b: PoiBuilder, x: float, z: float) -> void:
+	b.push(x, b.ground(x, z), z)
+	var was := b.use(Tier.DETAIL)
+	b.solid_box(Vector3(0, 0.1, 0), Vector3(1.4, 0.5, 1.4))
+	for k in 10:
+		var way := Vector2.from_angle(k * TAU / 10.0) * 0.85
+		b.box(Vector3(way.x, 0.1, way.y), Vector3(0.42, 0.44, 0.36), P.STONE if k % 2 else P.STONE_LIGHT, Basis(Vector3.UP, -k * TAU / 10.0))
+	for k in 4:
+		var way := Vector2.from_angle(k * PI * 0.5 + 0.4) * 0.5
+		b.bar(Vector3(way.x, 0.0, way.y), Vector3(0, 0.75, 0), 0.14, 0.14, P.TIMBER_DARK)
+	b.skin = Coat.GLOW
+	b.turned([Vector2(0.34, 0.1), Vector2(0.3, 0.45), Vector2(0, 1.25)], 6, [Color("ff8a2a")])
+	b.turned([Vector2(0.2, 0.1), Vector2(0.18, 0.4), Vector2(0, 0.85)], 6, [Color("ffd84f")], Vector3(0.12, 0.05, 0.1))
+	b.skin = Coat.MATTE
+	b.lamp(Vector3(0, 1.2, 0), 7.0, 1.2, Color("ffa050"))
+	for k in 5:
+		var turn := Basis(Vector3.UP, k * TAU / 5.0)
+		var spot := turn * Vector3(0, 0, 3.2)
+		b.block(Vector3(spot.x, b.ground(spot.x, spot.z) + 0.15, spot.z), Vector3(2.2, 0.7, 0.5), P.TIMBER, turn)
+	b.use(was)
+	b.pop()
+
+
+static func tent(b: PoiBuilder, x: float, z: float, yaw: float, tint: Color) -> void:
+	b.push(x, b.ground(x, z), z, yaw)
+	b.prism([Vector2(-1.8, -0.4), Vector2(1.8, -0.4), Vector2(1.7, 0.1), Vector2(0, 2.1), Vector2(-1.7, 0.1)], -2.0, 1.6, tint)
+	b.box(Vector3(0, 2.1, -0.1), Vector3(0.12, 0.08, 4.0), P.CREAM)
+	var was := b.use(Tier.DETAIL)
+	b.face([Vector3(-0.75, 0.02, 1.62), Vector3(0.75, 0.02, 1.62), Vector3(0, 1.6, 1.62)], Vector3.ZERO, P.CHARCOAL)
+	for way: float in [-1.0, 1.0]:
+		b.face([Vector3(way * 0.75, 0.02, 1.64), Vector3(way * 1.15, 0.02, 1.9), Vector3(0, 1.6, 1.64)], Vector3.ZERO, P.CREAM)
+	b.use(was)
+	b.pop()

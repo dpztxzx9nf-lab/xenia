@@ -1,0 +1,8 @@
+Lobby wallpapers. All eight scenes were modelled, lit and rendered for Xenia; no third-party art is used.
+
+  <id>.webp        the picture, from the lobby camera (see lobby_view.gd); see-through where the sky shows
+  <id>_sky.webp    the sky behind it, 10% wider so the clouds can drift
+  <id>_depth.webp  red: nearness (2.5 / metres), green: water
+  <id>_thumb.webp  the tile in the wallpaper drawer
+
+A replacement must keep the lobby camera: 50 degrees tall, at (0.86, 1.28, 3.30), looking at (0.86, 1.02, 0).

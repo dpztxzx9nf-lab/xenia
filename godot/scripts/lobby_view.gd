@@ -1,221 +1,396 @@
-extends "res://scripts/range_site.gd"
-## What stands behind the character in the lobby: a hilltop terrace at sunset, with the landmarks of
-## Xenia's maps along the skyline. world_look.gd keeps the sky, the light and the ground's body.
+extends Node3D
+## The lobby's backdrop: one wallpaper from lobby_wallpapers.gd, painted behind the character.
+##
+## Each wallpaper is a wide picture rendered from the lobby camera's own position, so the ground in the
+## picture is the ground the character stands on. A second picture says how near everything is, which
+## gives the backdrop depth when the pointer moves. The sky is separate, so clouds drift behind the scenery.
 
-const STONE := Color("D9B48E")
-const STONE_B := Color("CBA37E")
-const EDGE := Color("8A5148")
-const DUSK := Color("7E1D3F")
-const NEAR_HILL := Color("B02E3C")
-const MID_HILL := Color("C93F40")
-const FAR_HILL := Color("E05A41")
-const SAIL := Color("F7B317")
-const CREAM_L := Color("FFE6C2")
-const NIGHT := Color("4E1734")
+const Wallpapers := preload("res://scripts/lobby_wallpapers.gd")
+const FOLDER := "res://assets/wallpapers/"
+const STAND := Vector3(1.4, 0.0, 0.0)
+const FADE_SECONDS := 1.6
 
-var _sails: Node3D
-var _balloons: Array[Node3D] = []
+const PICTURE := """
+uniform sampler2D plate_a : source_color, filter_linear, repeat_disable;
+uniform sampler2D plate_b : source_color, filter_linear, repeat_disable;
+uniform sampler2D sky_a : source_color, filter_linear, repeat_disable;
+uniform sampler2D sky_b : source_color, filter_linear, repeat_disable;
+uniform sampler2D depth_a : filter_linear, repeat_disable;
+uniform sampler2D depth_b : filter_linear, repeat_disable;
+uniform sampler2D haze : filter_linear, repeat_enable;
+// x: open sky, y: drifting mist, z: moving water
+uniform vec4 look_a;
+uniform vec4 look_b;
+uniform vec3 mist_a : source_color;
+uniform vec3 mist_b : source_color;
+uniform float fade = 0.0;
+uniform vec2 sway = vec2(0.0);
+
+const float PLATE_ASPECT = 2560.0 / 1066.0;
+const float STAND_NEAR = 0.757;
+
+vec3 picture(sampler2D plate, sampler2D sky, sampler2D depth, vec4 look, vec3 mist, vec2 at) {
+	vec2 near_water = texture(depth, at).rg;
+	vec2 uv = at + sway * (near_water.r - STAND_NEAR);
+	near_water = texture(depth, uv).rg;
+	uv = at + sway * (near_water.r - STAND_NEAR);
+	if (look.z > 0.0) {
+		vec2 ripple = texture(haze, vec2(uv.x * 5.0 + TIME * 0.012, uv.y * 22.0 - TIME * 0.05)).rg - 0.5;
+		uv += ripple * near_water.g * look.z * vec2(0.004, 0.010) * clamp(near_water.r * 6.0 + 0.12, 0.0, 1.0);
+	}
+	vec4 scene = texture(plate, uv);
+	vec3 color = scene.rgb;
+	if (look.x > 0.0 && scene.a < 0.999) {
+		vec2 up = vec2((uv.x - 0.5) / 1.10 + 0.5, uv.y * 2.0);
+		up.x += 0.036 * sin(TIME * 0.011) * (1.0 - 0.6 * up.y);
+		color = mix(texture(sky, up).rgb, color, scene.a);
+	}
+	if (look.y > 0.0) {
+		float bank = texture(haze, vec2(uv.x * 0.9 - TIME * 0.0045, uv.y * 1.8)).r
+				* texture(haze, vec2(uv.x * 1.7 + TIME * 0.0030, uv.y * 3.1 + 0.4)).r;
+		float far = smoothstep(0.16, 0.012, near_water.r) * scene.a * smoothstep(0.16, 0.36, uv.y);
+		color = mix(color, mist, clamp(look.y * far * smoothstep(0.12, 0.42, bank), 0.0, 0.85));
+	}
+	return color;
+}
+
+vec3 wallpaper(vec2 screen, vec2 size) {
+	float aspect = size.x / size.y;
+	vec2 at = screen - 0.5;
+	at.x *= aspect / PLATE_ASPECT;
+	// Hide the picture's border, which the sway would otherwise bring into view.
+	at *= 0.990 / max(1.0, aspect / PLATE_ASPECT);
+	vec3 color = picture(plate_a, sky_a, depth_a, look_a, mist_a, at + 0.5);
+	if (fade > 0.0) {
+		color = mix(color, picture(plate_b, sky_b, depth_b, look_b, mist_b, at + 0.5), fade);
+	}
+	vec2 edge = (screen - vec2(0.56, 0.48)) * vec2(1.55, 1.75);
+	return color * (1.0 - 0.42 * smoothstep(0.55, 1.45, length(edge)));
+}
+"""
+const BACKDROP := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled;
+%s
+void fragment() {
+	ALBEDO = wallpaper(SCREEN_UV, VIEWPORT_SIZE);
+}
+"""
+## The same picture on a real floor around the character, so their shadow falls into it. The sun
+## carries part of the picture's own brightness, and a shadow is where that part is missing.
+const FLOOR := """
+shader_type spatial;
+render_mode ambient_light_disabled, specular_disabled, fog_disabled;
+%s
+uniform float shadow = 0.5;
+uniform vec3 stand;
+varying vec3 ground;
+void vertex() {
+	ground = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float away = length(ground.xz - stand.xz);
+	vec3 shown = wallpaper(SCREEN_UV, VIEWPORT_SIZE);
+	shown *= 1.0 - 0.40 * exp(-away * away * 9.0);
+	float share = shadow * smoothstep(2.9, 1.4, away);
+	EMISSION = shown * (1.0 - share);
+	ALBEDO = shown * share;
+}
+void light() {
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += vec3(ATTENUATION);
+	}
+}
+"""
+
+signal shown(entry: Dictionary)
+
+var current := ""
+var _materials: Array[ShaderMaterial] = []
+var _environment: Environment
+var _sun: DirectionalLight3D
+var _extras: Node3D
+var _lamps: Array[Dictionary] = []
+var _cars: Array[Dictionary] = []
+var _glow: Texture2D
+var _wanted := ""
+var _loading := ""
+var _next := ""
+var _fade := 0.0
 var _age := 0.0
+var _sway := Vector2.ZERO
 
 
 func _ready() -> void:
-	_kit = Kit.new()
-	_kit.ground_shade = false
-	_terrace()
-	_hills()
-	_skyline()
-	var made := _kit.commit(self, Kit.painted(), ["floor", "far", "glow", "fine"])
-	made["glow"].material_override = Kit.glowing()
-	_moving()
+	_environment = Environment.new()
+	_environment.background_mode = Environment.BG_COLOR
+	_environment.background_color = Color.BLACK
+	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var world := WorldEnvironment.new()
+	world.environment = _environment
+	add_child(world)
+	_sun = DirectionalLight3D.new()
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	_sun.directional_shadow_max_distance = 12.0
+	_sun.shadow_blur = 1.6
+	add_child(_sun)
+
+	# Far behind everything, and wide enough for any screen. The picture itself follows the screen.
+	var backdrop := QuadMesh.new()
+	backdrop.size = Vector2(18000.0, 7000.0)
+	_surface(backdrop, BACKDROP).position = Vector3(0.86, -300.0, -3700.0)
+	var ground := PlaneMesh.new()
+	ground.size = Vector2(6.0, 6.0)
+	_surface(ground, FLOOR).position = STAND + Vector3.DOWN * 0.004
+	_set_all("haze", _haze_texture())
+	_set_all("stand", STAND)
+	_glow = _glow_texture()
 
 
-func _ring(inner: float, outer: float, y: float, tones: Array, sides := 64) -> void:
-	for k in sides:
-		var p := Vector3(cos(TAU * k / sides), 0, sin(TAU * k / sides))
-		var q := Vector3(cos(TAU * (k + 1) / sides), 0, sin(TAU * (k + 1) / sides))
-		var up := Vector3.UP * y
-		_kit.quad(p * inner + up, q * inner + up, q * outer + up, p * outer + up, Vector3.UP, tones[k % tones.size()])
+func _surface(mesh: Mesh, code: String) -> MeshInstance3D:
+	var shader := Shader.new()
+	shader.code = code % PICTURE
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_materials.append(material)
+	var surface := MeshInstance3D.new()
+	surface.mesh = mesh
+	surface.material_override = material
+	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(surface)
+	return surface
 
 
-func _terrace() -> void:
-	_kit.batch = "floor"
-	_kit.frame = Transform3D(Basis.IDENTITY, Vector3(1.4, 0, 0))
-	# The compass the character stands on.
-	_kit.batch = "glow"
-	_ring(0.01, 9.2, -0.012, [NIGHT.lerp(DUSK, 0.6)])
-	_kit.batch = "floor"
-	for r in 6:
-		_ring(1.75 + r * 1.22, 2.93 + r * 1.22, 0.0, [STONE, STONE, STONE_B, STONE, STONE_B, STONE_B] if r % 2 else [STONE_B, STONE_B, STONE, STONE_B, STONE, STONE], 48 + r * 12)
-	_ring(1.38, 1.70, 0.001, [SAIL, SAIL, SAIL, EDGE], 64)
-	_kit.batch = "fine"
-	for k in 8:
-		var a := TAU * k / 8.0 + PI * 0.125
-		var way := Vector3(sin(a), 0, cos(a))
-		var side := Vector3(cos(a), 0, -sin(a)) * 0.17
-		var far := 1.28 if k % 2 else 0.85
-		# The short points lie just under the long ones, so they never flicker.
-		var h := 0.010 if k % 2 else 0.005
-		_kit._tri(way * 0.40 - side + Vector3.UP * h, way * 0.40 + side + Vector3.UP * h, way * far + Vector3.UP * h, Vector3.UP, Color("C2503A") if k % 2 else SAIL)
-	_kit.batch = "floor"
-	_ring(0.26, 0.40, 0.014, [SAIL], 32)
-	# A low wall with posts and lanterns round the back.
-	_kit.batch = "main"
-	for k in 26:
-		var a := PI + PI * (k - 1) / 24.0
-		var b := PI + PI * k / 24.0
-		var p := Vector3(cos(a), 0, sin(a)) * 8.6
-		var q := Vector3(cos(b), 0, sin(b)) * 8.6
-		var mid := (p + q) * 0.5
-		var turn := Basis(Vector3.UP, -(a + b) * 0.5 + PI * 0.5)
-		_kit.box(mid + Vector3.UP * 0.24, Vector3(p.distance_to(q) + 0.04, 0.48, 0.34), STONE_B, turn, 0.03)
-		_kit.box(mid + Vector3.UP * 0.53, Vector3(p.distance_to(q) + 0.06, 0.10, 0.46), STONE, turn, 0.02)
-		if k % 4 == 1:
-			_kit.box(p + Vector3.UP * 0.42, Vector3(0.46, 0.84, 0.46), EDGE, turn, 0.04)
-			_kit.box(p + Vector3.UP * 0.88, Vector3(0.56, 0.10, 0.56), STONE, turn, 0.02)
-			_kit.tube(p + Vector3.UP * 0.93, p + Vector3.UP * 1.02, 0.13, NIGHT, 8)
-			_kit.tube(p + Vector3.UP * 1.30, p + Vector3.UP * 1.42, 0.19, NIGHT, 8, 0.04)
-			_kit.batch = "glow"
-			_kit.tube(p + Vector3.UP * 1.02, p + Vector3.UP * 1.30, 0.13, Color("FFD98A"), 8, 0.16)
-			_kit.batch = "main"
-	# Flag poles to the right, and a brass telescope aimed at the skyline.
-	for k in 3:
-		var at := Vector3(6.5 + k * 0.7, 0, -4.2 + k * 1.5)
-		_kit.tube(at, at + Vector3.UP * (4.6 - k * 0.3), 0.045, NIGHT, 7)
-		_ball(at + Vector3.UP * (4.66 - k * 0.3), 0.09, SAIL, 1.0, 8)
-	var stand := Vector3(3.5, 0, -4.6)
-	for k in 3:
-		var a := TAU * k / 3.0 + 0.4
-		_kit.tube(stand + Vector3(cos(a) * 0.42, 0, sin(a) * 0.42), stand + Vector3.UP * 1.12, 0.03, NIGHT, 6)
-	var aim := Vector3(0.45, 0.22, -1).normalized()
-	_kit.tube(stand + Vector3.UP * 1.18 - aim * 0.42, stand + Vector3.UP * 1.18 + aim * 0.25, 0.065, SAIL, 10, 0.085)
-	_kit.tube(stand + Vector3.UP * 1.18 + aim * 0.25, stand + Vector3.UP * 1.18 + aim * 0.75, 0.10, STONE_B, 10, 0.115)
-	_kit.frame = Transform3D.IDENTITY
+func _set_all(key: StringName, value: Variant) -> void:
+	for material in _materials:
+		material.set_shader_parameter(key, value)
 
 
-## Rolling country in flat bands, each paler toward the sun.
-func _hills() -> void:
-	_kit.batch = "glow"
-	var bands: Array = [[-13.0, 0.0, NIGHT.lerp(DUSK, 0.6), 0.5], [-24.0, 0.6, DUSK, 1.0], [-42.0, 1.4, NEAR_HILL, 1.8], [-70.0, 2.6, MID_HILL, 3.0], [-110.0, 4.4, FAR_HILL, 5.0]]
-	for i in bands.size():
-		var z: float = bands[i][0]
-		var tall: float = bands[i][3]
-		var span := -z * 1.35 + 14.0
-		for k in 48:
-			var x0 := -span + span * 2.0 * k / 48.0
-			var x1 := -span + span * 2.0 * (k + 1) / 48.0
-			var h0 := float(bands[i][1]) + tall * 0.5 * sin(x0 * 6.0 / span + i * 1.7) + tall * 0.25 * sin(x0 * 15.0 / span + i)
-			var h1 := float(bands[i][1]) + tall * 0.5 * sin(x1 * 6.0 / span + i * 1.7) + tall * 0.25 * sin(x1 * 15.0 / span + i)
-			_kit.quad(Vector3(x0, -30, z), Vector3(x1, -30, z), Vector3(x1, h1, z), Vector3(x0, h0, z), Vector3.BACK, bands[i][2])
-	# Little trees on the two nearest ridges.
-	for k in 34:
-		var near := k % 2 == 0
-		var z := -23.8 if near else -12.9
-		var span := -z * 1.35 + 14.0
-		var x := -span * 0.9 + span * 1.8 * k / 34.0 + sin(k * 2.7)
-		var i := 1 if near else 0
-		var h := float(bands[i][1]) + float(bands[i][3]) * (0.5 * sin(x * 6.0 / span + i * 1.7) + 0.25 * sin(x * 15.0 / span + i))
-		var tone: Color = bands[i][2]
-		_kit.tube(Vector3(x, h - 0.3, z), Vector3(x, h + 0.9 + 0.5 * (k % 3), z), 0.28 + 0.06 * (k % 3), tone.darkened(0.12), 6, 0.0)
+## Show a wallpaper. The first appears at once; later ones load in the background and fade in.
+func show_wallpaper(id: String) -> void:
+	_wanted = id
+	if current.is_empty():
+		_fill("a", id)
+		_arrive(id)
 
 
-func _tower(at: Vector3, wide: float, tall: float, roof: float, color: Color, cap: Color) -> void:
-	_kit.box(at + Vector3.UP * tall * 0.5, Vector3(wide, tall, wide), color, Basis.IDENTITY, 0.0)
-	_kit.tube(at + Vector3.UP * tall, at + Vector3.UP * (tall + roof), wide * 0.78, cap, 8, 0.0)
+static func _files(id: String) -> Array[String]:
+	var files: Array[String] = [FOLDER + id + ".webp", FOLDER + id + "_depth.webp"]
+	if Wallpapers.entry(id)["sky"]:
+		files.append(FOLDER + id + "_sky.webp")
+	return files
 
 
-## One landmark from each family of maps, drawn as flat evening shapes.
-func _skyline() -> void:
-	_kit.batch = "glow"
-	# The castle with its crown.
-	var c := Vector3(38.5, 1.6, -66)
-	var wall := Color("8E2340")
-	_kit.box(c + Vector3(0, 2.4, 0), Vector3(15, 6.4, 4), wall, Basis.IDENTITY, 0.0)
-	for k in 8:
-		_kit.box(c + Vector3(-7 + k * 2, 6.0, 0), Vector3(1.1, 0.9, 4), wall, Basis.IDENTITY, 0.0)
-	for s: float in [-1.0, 1.0]:
-		_tower(c + Vector3(s * 8, -1, 1), 2.6, 9.6, 4.2, wall.darkened(0.12), DUSK)
-	_kit.box(c + Vector3(0, 7, 0.5), Vector3(5.4, 6, 3), wall.darkened(0.08), Basis.IDENTITY, 0.0)
-	for k in 5:
-		var x := (k - 2) * 1.05
-		_kit._tri(c + Vector3(x - 0.62, 10.6, 2.1), c + Vector3(x + 0.62, 10.6, 2.1), c + Vector3(x * 1.18, 13.2 - 0.3 * absf(k - 2.0), 2.1), Vector3.BACK, SAIL)
-	_kit.box(c + Vector3(0, 10.4, 2.1), Vector3(5.5, 0.9, 0.2), SAIL, Basis.IDENTITY, 0.0)
-	for k in 6:
-		_kit.box(c + Vector3(-5.5 + k * 2.2, 2.6, 2.06), Vector3(0.45, 0.9, 0.1), CREAM_L, Basis.IDENTITY, 0.0)
-	# The bell tower and dome of the courtyard.
-	var b := Vector3(-19.5, 1.6, -60)
-	var plum := Color("93263F")
-	_kit.box(b + Vector3(0, 5, 0), Vector3(3.2, 13, 3.2), plum, Basis.IDENTITY, 0.0)
-	_kit.box(b + Vector3(0, 11.9, 0), Vector3(4, 0.7, 4), plum.darkened(0.15), Basis.IDENTITY, 0.0)
-	for s: float in [-1.0, 1.0]:
-		_kit.box(b + Vector3(s * 1.3, 13.8, 0), Vector3(0.6, 3.4, 2.6), plum, Basis.IDENTITY, 0.0)
-	_ball(b + Vector3(0, 15.6, 0), 2.0, plum.darkened(0.15), 0.9, 12)
-	_kit.box(b + Vector3(7, 1.4, 0), Vector3(11, 5, 3), plum.darkened(0.06), Basis.IDENTITY, 0.0)
-	_ball(b + Vector3(7, 4.9, -0.5), 2.8, plum.darkened(0.18), 1.0, 14)
-	for k in 4:
-		_kit.box(b + Vector3(3.4 + k * 2.4, 1.6, 1.6), Vector3(0.6, 1.2, 0.1), CREAM_L, Basis.IDENTITY, 0.0)
-	# The stone arch, far out on the left.
-	var a_mid := Vector3(-41, 0.5, -74)
-	for k in 14:
-		var t0 := PI * k / 14.0
-		var t1 := PI * (k + 1) / 14.0
-		_kit.tube(a_mid + Vector3(cos(t0) * 9, sin(t0) * 13, 0), a_mid + Vector3(cos(t1) * 9, sin(t1) * 13, 0), 2.3 - 0.9 * sin(t0), Color("B8353E"), 7, 2.3 - 0.9 * sin(t1))
-
-
-func _moving() -> void:
-	# The windmill.
-	var mill := Vector3(-0.9, 0.9, -40)
-	var kit := Kit.new()
-	kit.ground_shade = false
-	kit.batch = "glow"
-	kit.tube(mill, mill + Vector3.UP * 6.6, 1.7, Color("7A1C3B"), 10, 1.15)
-	kit.tube(mill + Vector3.UP * 6.6, mill + Vector3.UP * 8.1, 1.35, NIGHT, 10, 0.2)
-	kit.box(mill + Vector3(0, 2.2, 1.6), Vector3(0.5, 0.8, 0.1), CREAM_L, Basis.IDENTITY, 0.0)
-	_glow(kit, self)
-	_sails = Node3D.new()
-	_sails.position = mill + Vector3(0, 6.7, 1.7)
-	kit = Kit.new()
-	kit.ground_shade = false
-	kit.batch = "glow"
-	for k in 4:
-		kit.frame = Transform3D(Basis(Vector3.BACK, TAU * k / 4.0), Vector3.ZERO)
-		kit.box(Vector3(0, 2.3, 0), Vector3(0.14, 4.6, 0.1), NIGHT, Basis.IDENTITY, 0.0)
-		kit.box(Vector3(0.42, 2.7, 0), Vector3(0.72, 3.5, 0.05), Color("D8574A"), Basis.IDENTITY, 0.0)
-	_glow(kit, _sails)
-	add_child(_sails)
-	# Balloons over the hills.
-	for spec: Array in [[Vector3(17.5, 11.3, -50), 1.9, CREAM_L, Color("D9413F")], [Vector3(3.6, 15.5, -62), 1.8, SAIL, Color("A32743")], [Vector3(52, 19, -76), 2.2, SAIL, CREAM_L]]:
-		var node := Node3D.new()
-		node.position = spec[0]
-		kit = Kit.new()
-		kit.ground_shade = false
-		load("res://scripts/parkour_canyon.gd")._balloon(kit, Vector3.ZERO, spec[1], spec[2], spec[3], true)
-		kit.commit(node, Kit.glowing(), ["far"])
-		add_child(node)
-		_balloons.append(node)
-	# Three pennants.
-	for k in 3:
-		var node := Node3D.new()
-		node.position = Vector3(7.9 + k * 0.7, 4.5 - k * 0.3, -4.2 + k * 1.5)
-		kit = Kit.new()
-		kit.ground_shade = false
-		kit.batch = "far"
-		for f: Vector3 in [Vector3.BACK, Vector3.FORWARD]:
-			kit._tri(Vector3(0, 0, 0), Vector3(0, -0.62, 0), Vector3(1.5, -0.31, 0), f, [SAIL, CREAM_L, Color("D9413F")][k])
-		_glow(kit, node, "far")
-		add_child(node)
-		_balloons.append(node)
-
-
-func _glow(kit: Kit, root: Node3D, batch := "glow") -> void:
-	var made := kit.commit(root, Kit.glowing(), [batch])
-	made[batch].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _fill(slot: String, id: String) -> void:
+	var entry := Wallpapers.entry(id)
+	var files := _files(id)
+	_set_all("plate_" + slot, load(files[0]))
+	_set_all("depth_" + slot, load(files[1]))
+	_set_all("sky_" + slot, load(files[2]) if entry["sky"] else null)
+	_set_all("look_" + slot, Vector4(1.0 if entry["sky"] else 0.0, entry.get("mist", 0.0), entry.get("water", 0.0), 0.0))
+	_set_all("mist_" + slot, entry.get("mist_color", Color.WHITE))
 
 
 func _process(delta: float) -> void:
 	_age += delta
-	_sails.rotation.z -= delta * 0.3
-	for i in _balloons.size():
-		if i < 3:
-			_balloons[i].position.y += sin(_age * 0.4 + i * 2.0) * 0.12 * delta
-		else:
-			_balloons[i].rotation.y = 0.35 * sin(_age * 1.3 + i) - 0.2
+	_follow_pointer(delta)
+	_load_next()
+	if not _next.is_empty():
+		_fade = minf(_fade + delta / FADE_SECONDS, 1.0)
+		var eased := smoothstep(0.0, 1.0, _fade)
+		_set_all("fade", eased)
+		_blend_light(Wallpapers.entry(current), Wallpapers.entry(_next), eased)
+		if _fade >= 1.0:
+			_fill("a", _next)
+			_set_all("fade", 0.0)
+			# Let go of the old pictures; each one is large.
+			for key: String in ["plate_b", "depth_b", "sky_b"]:
+				_set_all(key, null)
+			var arrived := _next
+			_next = ""
+			_fade = 0.0
+			_arrive(arrived)
+	_animate_extras()
+
+
+func _load_next() -> void:
+	if not _next.is_empty():
+		return
+	if _loading.is_empty():
+		if _wanted != current:
+			_loading = _wanted
+			for file in _files(_loading):
+				ResourceLoader.load_threaded_request(file)
+		return
+	for file in _files(_loading):
+		if ResourceLoader.load_threaded_get_status(file) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+	# Collect every request, even when the player has already picked another one.
+	var ready: Array[Resource] = []
+	for file in _files(_loading):
+		ready.append(ResourceLoader.load_threaded_get(file))
+	if _loading == _wanted and not ready.has(null):
+		_next = _loading
+		_fill("b", _next)
+		_clear_extras()
+	elif _loading == _wanted:
+		_wanted = current
+	_loading = ""
+
+
+func _arrive(id: String) -> void:
+	current = id
+	var entry := Wallpapers.entry(id)
+	_blend_light(entry, entry, 0.0)
+	_clear_extras()
+	_extras = Node3D.new()
+	add_child(_extras)
+	for lamp: Dictionary in entry.get("lamps", []):
+		var node := _glow_quad(lamp["color"], lamp["size"])
+		node.position = lamp["at"]
+		_lamps.append({"node": node, "lamp": lamp})
+	for lane: Dictionary in entry.get("traffic", []):
+		for i in int(lane["count"]):
+			_cars.append({"node": _glow_quad(lane["color"], 1.0), "lane": lane, "start": (i + 0.37 * sin(i * 2.4)) / float(lane["count"])})
+	if entry.has("motes"):
+		_add_motes(entry["motes"])
+	shown.emit(entry)
+
+
+func _clear_extras() -> void:
+	_lamps.clear()
+	_cars.clear()
+	if is_instance_valid(_extras):
+		_extras.queue_free()
+	_extras = null
+
+
+func _blend_light(from: Dictionary, to: Dictionary, amount: float) -> void:
+	_environment.ambient_light_color = from["ambient"].lerp(to["ambient"], amount)
+	_environment.ambient_light_energy = lerpf(from["ambient_energy"], to["ambient_energy"], amount)
+	_sun.light_color = from["sun_color"].lerp(to["sun_color"], amount)
+	_sun.light_energy = lerpf(from["sun_energy"], to["sun_energy"], amount)
+	var toward: Vector3 = from["sun"].normalized().slerp(to["sun"].normalized(), amount)
+	_sun.basis = Basis.looking_at(-toward, Vector3.UP)
+	_set_all("shadow", lerpf(from["shadow"], to["shadow"], amount))
+
+
+## A light on the character that suits the wallpaper; lobby.gd owns the lamp itself.
+func fill_light() -> Dictionary:
+	var from := Wallpapers.entry(current)
+	var to := Wallpapers.entry(_next if not _next.is_empty() else current)
+	var amount := smoothstep(0.0, 1.0, _fade)
+	return {"color": from["fill"].lerp(to["fill"], amount), "energy": lerpf(from["fill_energy"], to["fill_energy"], amount)}
+
+
+func _follow_pointer(delta: float) -> void:
+	var view := get_viewport()
+	var size := view.get_visible_rect().size
+	var aim := Vector2.ZERO
+	if get_window().has_focus() and size.x > 0.0 and size.y > 0.0:
+		aim = (view.get_mouse_position() / size * 2.0 - Vector2.ONE).clamp(-Vector2.ONE, Vector2.ONE)
+	aim = aim * Vector2(0.0050, 0.0028) + Vector2(sin(_age * 0.23), sin(_age * 0.31) * 0.5) * 0.0016
+	_sway = _sway.lerp(aim, 1.0 - exp(-2.6 * delta))
+	_set_all("sway", _sway)
+
+
+func _animate_extras() -> void:
+	var steady := bool(Settings.get_value("reduced_flashes"))
+	for item in _lamps:
+		var lamp: Dictionary = item["lamp"]
+		var strength := 1.0
+		if lamp.get("blink", false):
+			strength = 0.7 if steady else pow(0.5 + 0.5 * sin(_age * 2.1 + float(lamp.get("phase", 0.0))), 3.0)
+		elif not steady:
+			strength = 0.90 + 0.06 * sin(_age * 2.3 + item["node"].position.x) + 0.04 * sin(_age * 7.1)
+		_glow_strength(item["node"], lamp["color"], strength)
+	for item in _cars:
+		var lane: Dictionary = item["lane"]
+		var path: PackedVector3Array = lane["path"]
+		var way := fposmod(float(item["start"]) + _age / float(lane["seconds"]), 1.0)
+		var along := way * (path.size() - 1)
+		var index := mini(int(along), path.size() - 2)
+		var node: MeshInstance3D = item["node"]
+		node.position = path[index].lerp(path[index + 1], along - index)
+		# Far traffic is smaller than a pixel, so it never shrinks below a visible glint.
+		node.scale = Vector3.ONE * maxf(1.2, absf(node.position.z) * float(lane["size"]))
+		_glow_strength(node, lane["color"], smoothstep(0.0, 0.18, way) * smoothstep(1.0, 0.82, way))
+
+
+func _glow_quad(color: Color, size: float) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * size
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	material.billboard_keep_scale = true
+	material.albedo_texture = _glow
+	material.albedo_color = color
+	quad.material = material
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_extras.add_child(node)
+	return node
+
+
+func _glow_strength(node: MeshInstance3D, color: Color, strength: float) -> void:
+	var lit := color
+	lit.a *= strength
+	((node.mesh as QuadMesh).material as StandardMaterial3D).albedo_color = lit
+
+
+## Specks of dust or pollen hanging in the air around the character.
+func _add_motes(color: Color) -> void:
+	var air := CPUParticles3D.new()
+	air.amount = 46
+	air.lifetime = 14.0
+	air.preprocess = 14.0
+	air.position = Vector3(1.3, 1.3, -1.6)
+	air.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	air.emission_box_extents = Vector3(3.6, 1.4, 2.2)
+	air.direction = Vector3(1.0, 0.15, 0.2)
+	air.spread = 40.0
+	air.gravity = Vector3.ZERO
+	air.initial_velocity_min = 0.03
+	air.initial_velocity_max = 0.11
+	air.scale_amount_min = 0.4
+	air.scale_amount_max = 1.0
+	var life := Gradient.new()
+	life.offsets = PackedFloat32Array([0.0, 0.25, 0.75, 1.0])
+	life.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	air.color_ramp = life
+	var speck := _glow_quad(color, 0.022)
+	air.mesh = speck.mesh
+	speck.queue_free()
+	var material := (air.mesh as QuadMesh).material as StandardMaterial3D
+	material.vertex_color_use_as_albedo = true
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_extras.add_child(air)
+
+
+func _glow_texture() -> Texture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.12, 0.4, 1.0])
+	ramp.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.14), Color(1, 1, 1, 0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = ramp
+	texture.width = 64
+	texture.height = 64
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	return texture
+
+
+func _haze_texture() -> Texture2D:
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.022
+	noise.fractal_octaves = 4
+	return ImageTexture.create_from_image(noise.get_seamless_image(128, 128))

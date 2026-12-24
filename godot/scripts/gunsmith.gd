@@ -22,6 +22,8 @@ const HEAD_EDGE := 112.0
 ## The bench top, and how far above it the weapon hangs.
 const BENCH_TOP := 0.0
 const CLEARANCE := 0.045
+## Wide enough that the camera is inside it at the furthest zoom on the longest rifle.
+const ROOM := 12.0
 
 const INK := Color("F4F7FA")
 const ACCENT := Color("9BE7B0")
@@ -121,7 +123,17 @@ func _build_world() -> void:
 	_box(Vector3(0.0, -0.035, 0.0), Vector3(2.6, 0.07, 1.10), Color("3B2A1D"))
 	_box(Vector3(0.0, -0.48, 0.0), Vector3(2.4, 0.82, 0.90), Color("1C1815"))
 	_box(Vector3(0.0, 0.003, 0.0), Vector3(1.90, 0.006, 0.62), Color("18272E"))
-	_box(Vector3(0.0, 0.55, -0.95), Vector3(5.2, 3.6, 0.08), Color("222A33"))
+	_box(Vector3(0.0, -0.92, 0.0), Vector3(ROOM, 0.06, ROOM), Color("181D23"))
+	# Walls all the way round, seen from inside, so the weapon can be turned right about.
+	var room := MeshInstance3D.new()
+	var walls := BoxMesh.new()
+	walls.size = Vector3(ROOM, ROOM, ROOM)
+	walls.flip_faces = true
+	room.mesh = walls
+	room.material_override = Boot.matte(Color("222A33"))
+	room.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	room.position.y = ROOM * 0.5 - 0.9
+	add_child(room)
 
 	_model = WeaponModel.new()
 	_model.use_saved_build = true

@@ -16,6 +16,7 @@ func _initialize() -> void:
 	var poses := {
 		"grip_r": ["r", Avatar.PISTOL_FINGERS_R], "wrap_l": ["l", Avatar.PISTOL_FINGERS_L],
 		"cradle_l": ["l", Avatar.CRADLE_FINGERS], "grasp_l": ["l", Avatar.SUPPORT_FINGERS],
+		"fist_r": ["r", Avatar.FIST_FINGERS], "fist_l": ["l", Avatar.FIST_FINGERS],
 	}
 	var ok := true
 	for title: String in poses:

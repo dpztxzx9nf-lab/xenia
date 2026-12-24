@@ -11,7 +11,7 @@ class_name WeaponHandling
 
 ## How a weapon is reloaded.
 ## style: mag (swap a magazine), shells (one at a time), rounds (one at a time from the top),
-##   rocket, cord (pull start), pistol.
+##   rocket, cord (pull start), pistol, cylinder (six at once from a loader), crossbow.
 ## finish: what chambers the next round. tap (left palm on the bolt catch), handle (left hand
 ##   on the charging handle), right (right hand on the bolt), bolt (lift, pull, push, close),
 ##   pump, slide (released by the thumb), rack (left hand over the slide).
@@ -33,6 +33,8 @@ const DEFS := {
 	"chainsaw": {"style": "cord", "finish": "none", "travel": 0.0, "cord": Vector3(0.200, 0.010, -0.068)},
 	"glock": {"style": "pistol", "finish": "slide", "travel": 0.078, "charge": "slide"},
 	"deagle": {"style": "pistol", "finish": "rack", "travel": 0.095, "rack": Vector3(-0.005, 0.220, 0.0), "charge": "heavy"},
+	"revolver": {"style": "cylinder", "finish": "none", "travel": 0.0},
+	"crossbow": {"style": "crossbow", "finish": "none", "travel": 0.0},
 }
 
 ## Where the empty case leaves, and its size in metres: radius, length, and whether it is a shotgun shell.
@@ -44,6 +46,7 @@ const PORTS := {
 	"deagle": [Vector3(0.082, 0.226, 0.024), 0.0069, 0.033, false],
 	"svch": [Vector3(0.118, 0.094, 0.020), 0.0060, 0.051, false],
 	"bolt": [Vector3(0.105, 0.058, 0.018), 0.0060, 0.063, false],
+	"revolver": [Vector3(0.020, 0.048, -0.030), 0.0056, 0.034, false],
 	"cal50": [Vector3(0.132, 0.104, 0.024), 0.0102, 0.099, false], "lmg_tan": [Vector3(0.200, 0.120, 0.036), 0.0048, 0.045, false],
 	"mossberg": [Vector3(0.136, 0.053, 0.020), 0.0102, 0.058, true],
 	"mac1014": [Vector3(0.230, 0.132, 0.022), 0.0102, 0.058, true],
@@ -60,6 +63,7 @@ const RECOIL := {
 	"mossberg": [0.066, 0.090, 0.026, 0.30],
 	"mac1014": [0.050, 0.068, 0.022, 0.23], "sawed_off": [0.072, 0.190, 0.060, 0.36], "rpg": [0.018, 0.045, 0.030, 0.50],
 	"chainsaw": [0.0, 0.0, 0.0, 0.1],
+	"revolver": [0.040, 0.250, 0.040, 0.26], "crossbow": [0.016, 0.022, 0.012, 0.20],
 }
 
 const LIFT := -1.12
@@ -83,7 +87,8 @@ static func locks_open(kind: String) -> bool:
 
 static func _build(kind: String, dry: bool) -> Dictionary:
 	var gun: Dictionary = DEFS.get(kind, {})
-	var made := {"action": [], "lift": [], "handle": [], "pump": [], "cover": [], "gap": [], "stow": [], "hidden": [], "left": [], "right": [], "cues": []}
+	var made := {"action": [], "lift": [], "handle": [], "pump": [], "cover": [], "gap": [], "stow": [], "hidden": [], "left": [], "right": [], "cues": [],
+		"swing": [], "eject": [], "load": [], "cock": [], "draw": []}
 	if gun.is_empty():
 		return made
 	var metal := String(gun.get("metal", "steel"))
@@ -135,6 +140,22 @@ static func _build(kind: String, dry: bool) -> Dictionary:
 			var out := cord + Vector3(-0.09, 0.15, -0.20)
 			made["left"] = [[0.02, "rest"], [0.18, cord], [0.24, cord], [0.33, out], [0.43, cord], [0.47, cord], [0.55, out], [0.66, cord], [0.86, "rest"]]
 			made["cues"] = [[0.24, "cord_pull"], [0.47, "saw_start"]]
+		"cylinder":
+			# Thumb the latch, roll the cylinder out, punch six cases free, drop six in, shut it.
+			made["swing"] = [[0.09, 0.0], [0.19, 1.0], [0.80, 1.0], [0.87, 0.0]]
+			made["eject"] = [[0.25, 0.0], [0.30, 1.0], [0.35, 0.0]]
+			made["hidden"] = [0.30, 0.74]
+			made["load"] = [[0.52, 1.0], [0.68, 0.0]]
+			made["cock"] = [[0.90, 0.0], [0.97, 1.0]]
+			made["left"] = [[0.0, "rest"], [0.08, "cylinder"], [0.32, "cylinder"], [0.44, "belt"], [0.48, "belt"], [0.58, "loader"], [0.72, "loader"], [0.80, "cylinder"], [0.89, "cylinder"], [0.98, "rest"]]
+			made["cues"] = [[0.09, "cylinder_open"], [0.255, "cylinder_eject"], [0.46, "grab"], [0.655, "cylinder_load"], [0.855, "cylinder_close"]]
+		"crossbow":
+			# Haul the string back to the latch, then lay a fresh bolt in the groove.
+			made["draw"] = [[0.15, 0.0], [0.40, 1.0]]
+			made["load"] = [[0.70, 1.0], [0.85, 0.0]]
+			made["hidden"] = [-1.0, 0.555]
+			made["left"] = [[0.0, "rest"], [0.13, "cord"], [0.42, "cord"], [0.51, "belt"], [0.52, "belt"], [0.555, "round"], [0.86, "round"], [0.98, "rest"]]
+			made["cues"] = [[0.15, "crossbow_draw"], [0.395, "crossbow_latch"], [0.55, "grab"], [0.835, "crossbow_seat"]]
 		"pistol":
 			var seat := Weapons.GLOCK_MAG_SEATED if kind == "glock" else 0.81
 			var free := Weapons.GLOCK_MAG_OUT if kind == "glock" else 0.13

@@ -47,7 +47,7 @@ func _check(gun: Node3D, title: String) -> void:
 	var faces := PackedVector3Array()
 	for piece in model.get_children():
 		if piece is MeshInstance3D and piece.name not in ["Optic", "Glass"]:
-			faces.append_array((piece.mesh as Mesh).get_faces())
+			faces.append_array(piece.transform * (piece.mesh as Mesh).get_faces())
 	var mag := model.get_node_or_null("Mag") as MeshInstance3D
 	if mag and mag.has_node("Rounds"):
 		_check_well(model, mag, title)

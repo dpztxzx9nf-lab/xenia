@@ -3,6 +3,7 @@ extends RefCounted
 ## Copies of the weapon models with a Gunsmith finish on them, or with the pieces that a
 ## fitted part replaces taken off. The originals are shared by everyone and never change.
 
+const Forge := preload("res://scripts/weapon_forge.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const KEEP := 24
 
@@ -28,7 +29,7 @@ static var _order: Array[String] = []
 ## This model file with a finish, and without any triangle that lies inside one of the
 ## `cuts` boxes. Paint leaves out whatever is inside the `bare` ones.
 static func dressed(file: String, look: String, finish: String, cuts: Array, bare: Array = []) -> Mesh:
-	var source := load(FOLDER + file + ".res") as Mesh
+	var source: Mesh = Forge.mesh(file) if Forge.has(file) else load(FOLDER + file + ".res")
 	if source == null or (cuts.is_empty() and not PAINT.has(finish)):
 		return source
 	var key := "%s|%s|%s|%s" % [file, look, finish, cuts]

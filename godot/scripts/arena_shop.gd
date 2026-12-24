@@ -9,7 +9,9 @@ const GUNS := {
 	"uzi": 500, "sawed_off": 600, "deagle": 750, "mossberg": 900,
 	"mpx": 1000, "rattler": 1300, "ak": 1400, "m4": 1500, "scar": 1700,
 	"bolt": 1100, "svch": 2000, "mac1014": 2000, "chainsaw": 2200,
-	"lmg_tan": 3000, "cal50": 3600, "rpg": 4000,
+	"lmg_tan": 3000, "cal50": 3600, "rpg": 4000, "revolver": 950, "crossbow": 1250,
+	"combat_knife": 300, "camp_hatchet": 450, "crowbar": 500, "iron_club": 550,
+	"baseball_bat": 700, "machete": 900, "fire_axe": 1400,
 }
 const UPGRADES := {
 	"ammo": {"name": "FULL AMMO", "note": "Refill every gun you own", "price": 400, "step": 0, "max": 0},
@@ -80,7 +82,7 @@ func _ready() -> void:
 	page.add_child(extras)
 	for item: String in UPGRADES:
 		extras.add_child(_tile(item, 92))
-	page.add_child(_text("GUNS", 15, Color("B9B2B0")))
+	page.add_child(_text("WEAPONS", 15, Color("B9B2B0")))
 	var guns := GridContainer.new()
 	guns.columns = 7
 	_space(guns)
@@ -88,7 +90,7 @@ func _ready() -> void:
 	var order := GUNS.keys()
 	order.sort_custom(func(a: String, b: String) -> bool: return GUNS[a] < GUNS[b])
 	for item: String in order:
-		guns.add_child(_tile(item, 68))
+		guns.add_child(_tile(item, 60))
 	var foot := HBoxContainer.new()
 	page.add_child(foot)
 	_note = _text("The round keeps going while you shop.", 15, Color("B9B2B0"))

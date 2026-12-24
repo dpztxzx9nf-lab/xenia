@@ -101,10 +101,12 @@ func poll() -> void:
 			received.emit(who, data, channel == WorldNet.CHANNEL_RELIABLE)
 		elif kind == ENetConnection.EVENT_ERROR:
 			last_error = "UDP connection error."
+			# The same error comes back on every call, so stop here or this loop never ends.
 			if not listening:
-				ready = false
-				connecting = false
-				disconnected.emit(peer)
+				var lost := peer
+				close()
+				disconnected.emit(lost)
+			break
 
 
 func send_to(who: ENetPacketPeer, data: Dictionary, reliable: bool) -> void:

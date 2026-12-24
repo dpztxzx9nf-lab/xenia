@@ -67,9 +67,10 @@ sudo mkdir -p /etc/xenia/tls
 sudo scripts/dedicated-server/install-certs.sh
 ```
 
-5. Install and start the service:
+5. Import the project once, then install and start the service. Without the import the server stays running but no script loads:
 
 ```
+sudo -u xenia env HOME=/opt/xenia /opt/xenia/godot --headless --path /opt/xenia/src/godot --import
 sudo cp scripts/dedicated-server/xenia-world.service /etc/systemd/system/xenia-world.service
 sudo cp scripts/dedicated-server/xenia-world.env.example /etc/xenia/xenia-world.env
 sudo systemctl daemon-reload
@@ -84,7 +85,19 @@ sudo cp scripts/dedicated-server/cert-renew-hook.sh /etc/letsencrypt/renewal-hoo
 sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/xenia-world.sh
 ```
 
-`scripts/dedicated-server/update.sh` pulls the current tree and restarts the service.
+## Updating
+
+`scripts/dedicated-server/update.sh` prepares a version beside the live one, then swaps it in with a short restart. Run it from a copy outside `/opt/xenia/src`, because the swap moves that folder:
+
+```
+sudo cp /opt/xenia/src/scripts/dedicated-server/update.sh /root/xenia-update.sh
+sudo bash /root/xenia-update.sh status
+sudo bash /root/xenia-update.sh prepare <full commit>
+sudo bash /root/xenia-update.sh switch <full commit>
+sudo bash /root/xenia-update.sh rollback
+```
+
+`prepare` leaves the live server running. `switch` goes back by itself if the new version does not start cleanly. After the first switch `/opt/xenia/src` is a link into `/opt/xenia/releases`. Settings and certificates in `/etc/xenia` are not touched.
 
 ## Sign-in
 

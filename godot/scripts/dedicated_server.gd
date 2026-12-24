@@ -437,6 +437,10 @@ func _begin_auth(from: ENetPacketPeer, data: Dictionary) -> void:
 	rec["pending_name"] = String(data.get("name", "")).substr(0, 16)
 	rec["look"] = data.get("look", {}) if typeof(data.get("look", {})) == TYPE_DICTIONARY else {}
 	rec["ticket"] = String(data.get("ticket", ""))
+	if String(data.get("world", "")) != Net.SHARED_WORLD:
+		# Its map is not this one. The game tries the relay next, where it finds its own kind.
+		_finish_auth(from, false, "", "Update Xenia to join this world.")
+		return
 	if auth_mode == "local":
 		_finish_auth(from, true, rec["pending_name"] if rec["pending_name"] != "" else "Wanderer", "")
 		return
@@ -520,6 +524,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		others.append({"id": other["id"], "name": other["name"], "look": other.get("look", {})})
 	_link.send_to(from, {
 		"op": "welcome",
+		"world": Net.SHARED_WORLD,
 		"id": id,
 		"slot": rec["slot"],
 		"tick": _tick,

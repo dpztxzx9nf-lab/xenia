@@ -4,7 +4,7 @@ extends Node3D
 ## costs a handful of draw calls. Everything is placed through `at`, the current frame.
 
 const ART := "res://mockup_assets/open_world/"
-const CHUNK := 48.0
+const CHUNK := 64.0
 const FOOT_SHADE := 0.22
 ## Metres that one repeat of each texture covers, and how shiny the surface is.
 const SURFACES := {
@@ -26,6 +26,8 @@ class Batch:
 static var _materials: Dictionary = {}
 
 var at := Transform3D.IDENTITY
+var reach := 0.0  # Pieces placed while this is set are not drawn beyond it, in metres.
+var shade := true  # Off for paint on the ground and wires, whose shadows only flicker.
 var _batches: Dictionary = {}
 var _bodies: Dictionary = {}
 
@@ -63,7 +65,7 @@ func within(spot: Vector3, yaw: float, work: Callable) -> void:
 
 
 func _batch(kind: String, spot: Vector3) -> Batch:
-	var key := [kind, floori(spot.x / CHUNK), floori(spot.z / CHUNK)]
+	var key := [kind, floori(spot.x / CHUNK), floori(spot.z / CHUNK), reach, shade]
 	if not _batches.has(key):
 		_batches[key] = Batch.new()
 	return _batches[key]
@@ -258,6 +260,20 @@ func rod(kind: String, from: Vector3, to: Vector3, thick: float, thin: float, ti
 
 
 func solid(middle: Vector3, size: Vector3) -> void:
+	var block := BoxShape3D.new()
+	block.size = size
+	_add_solid(block, middle)
+
+
+## A round upright solid.
+func column(foot: Vector3, radius: float, tall: float) -> void:
+	var post := CylinderShape3D.new()
+	post.radius = radius
+	post.height = tall
+	_add_solid(post, foot + Vector3(0, tall * 0.5, 0))
+
+
+func _add_solid(block: Shape3D, middle: Vector3) -> void:
 	var where := at * Transform3D(Basis.IDENTITY, middle)
 	var key := Vector2i(floori(where.origin.x / CHUNK), floori(where.origin.z / CHUNK))
 	if not _bodies.has(key):
@@ -265,8 +281,6 @@ func solid(middle: Vector3, size: Vector3) -> void:
 		add_child(body)
 		_bodies[key] = body
 	var shape := CollisionShape3D.new()
-	var block := BoxShape3D.new()
-	block.size = size
 	shape.shape = block
 	shape.transform = where
 	_bodies[key].add_child(shape)
@@ -303,7 +317,8 @@ func finish() -> void:
 		var piece := MeshInstance3D.new()
 		piece.mesh = mesh
 		piece.material_override = surface(key[0])
-		if key[0] in ["glow", "glass"]:
+		piece.visibility_range_end = key[3]
+		if key[0] in ["glow", "glass"] or not key[4]:
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(piece)
 	_batches.clear()

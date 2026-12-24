@@ -1,8 +1,8 @@
 extends Node3D
 
-# Walkable planet: dry plains with hills and rocks under a late afternoon sky.
+# Walkable planet: green plains with hills and rocks under a clear afternoon sky.
 
-const SOIL := Color("8C7C60")
+const SOIL := Color("4F7430")
 const RINGS := 96
 const STONE := Color("77706A")
 
@@ -23,12 +23,12 @@ func _ready() -> void:
 
 func _add_sky() -> void:
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("3F78B5")
-	sky_mat.sky_horizon_color = Color("EBD6B4")
+	sky_mat.sky_top_color = Color("1F7FD6")
+	sky_mat.sky_horizon_color = Color("CDEBF2")
 	sky_mat.sky_curve = 0.11
-	sky_mat.ground_horizon_color = Color("E8CFA8")
+	sky_mat.ground_horizon_color = Color("BFE0DC")
 	sky_mat.ground_curve = 0.2
-	sky_mat.ground_bottom_color = Color("A8906E")
+	sky_mat.ground_bottom_color = Color("4F7430")
 	sky_mat.sun_angle_max = 18.0
 	sky_mat.sun_curve = 0.08
 	var sky := Sky.new()
@@ -37,13 +37,13 @@ func _add_sky() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("B4C4DC")
-	env.ambient_light_energy = 0.66
+	env.ambient_light_color = Color("B9D3F2")
+	env.ambient_light_energy = 0.6
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 2.2
 	env.fog_enabled = true
-	env.fog_light_color = Color("D9C3A2")
-	env.fog_density = 0.0009
+	env.fog_light_color = Color("A9CDE4")
+	env.fog_density = 0.0005
 	env.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = env
@@ -54,8 +54,8 @@ func _add_sun() -> void:
 	# Afternoon light from the south-west, running down Main Street so the road is lit and
 	# anyone standing on it is drawn bright on one side and dark on the other.
 	var sun := DirectionalLight3D.new()
-	sun.light_color = Color("FFEBD0")
-	sun.light_energy = 1.3
+	sun.light_color = Color("FFF0D2")
+	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 90.0
 	sun.basis = Basis.looking_at(Vector3(0.74, -0.62, -0.36))

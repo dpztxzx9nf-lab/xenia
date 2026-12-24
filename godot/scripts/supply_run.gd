@@ -14,8 +14,9 @@ const HOME_RANGE := 20.0  # Inside the walls, so the crate has to come in by the
 const GATE := CAMP + Vector3(21, 0, 0)
 ## Open, level ground, clear for 4.5 m around and more than 100 m from the camp.
 const SITES: Array[Vector3] = [
-	Vector3(-14, 0, -62), Vector3(2, 0, 58), Vector3(74.5, 0, 34),
-	Vector3(50, 0, -78), Vector3(108.75, 0, 3.3), Vector3(142, 0, 26),
+	Vector3(-26, 0, 108.5), Vector3(-70.5, 0, -140), Vector3(-142, 0, -142),  # Gas station, barn, hay field
+	Vector3(90, 0, 122), Vector3(24, 0, 196), Vector3(-199.5, 0, 145.5), Vector3(-209.5, 0, -153.5),  # Behind houses
+	Vector3(74.5, 0, 34),  # Main Street's back lane
 ]
 const FIRST_WAIT := 12.0
 const REST_TIME := 45.0

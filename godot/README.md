@@ -65,14 +65,19 @@ To regenerate the range character meshes after an art change, run the Godot exec
 
 ## Open world
 
-PLAY starts at a survivor camp on the planet's north pole, with a short main street next to it. `scripts/open_world.gd` runs it and `scripts/zone_map.gd` builds the place.
+PLAY starts at a survivor camp on the planet's north pole, beside a crossroads. Main Street runs east from it, and a 1.8 km loop of two-lane highway joins the gas station, the barn and the country houses. `scripts/open_world.gd` runs it.
+
+The place is built in layers, each script extending the one before: `zone_builder.gd` (shared shapes and batching), `zone_land.gd` (roads, ground and woods), `zone_props.gd` (cars, walls and other pieces), `zone_landmarks.gd` (gas station, barn, houses and roadside) and `zone_map.gd` (camp, town and where zombies stand). Roads are lines and bends in `zone_land.gd`; the paving, markings, guard rails and power lines follow from them. Every road is one flat surface at the same height, for vehicles later.
 
 - Everyone in the online world sees the same zombies. One player's game runs them, and another takes over when it leaves or stops answering.
 - A player who goes down can be revived by someone nearby. Alone, they return to camp.
+- Zombies gather around the gas station, the barn, the houses and the town.
 - Supply runs: a crate lands more than 100 m from camp, marked by a column of light, a waypoint and the corner map. Use picks it up, holding Use sets it down, and it falls if its carrier goes down. Bringing it through the camp gate refills ammo and health for everyone who helped. The next crate lands 45 seconds later. The rules are in `scripts/supply_run.gd` and run wherever the zombies do: the dedicated server, one player's game on the relay, or alone
 - Zombies leave people in camp alone. The supply table there refills health and ammo.
 
-After changing the shape of the street, bake its walking area again: `godot --headless --path godot res://tools/bake_zone_nav.tscn`. To check the open world alone: `godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin`, and the same with `qa_supply_run.tscn` for supply runs.
+The game and the dedicated server each build the map from the same seed, so both must run the same version. `SHARED_WORLD` in `scripts/net.gd` names it: change that name whenever something solid moves, and older games are sent to the relay instead.
+
+After changing anything solid, bake the walking area again: `godot --headless --path godot res://tools/bake_zone_nav.tscn`. To check the open world alone: `godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin`, and the same with `qa_supply_run.tscn` for supply runs and `qa_highway.tscn` for the roads, buildings and zombie positions.
 
 ## Zombie rounds
 

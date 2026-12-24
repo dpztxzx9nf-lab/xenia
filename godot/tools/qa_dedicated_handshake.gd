@@ -9,6 +9,7 @@ var _got_welcome := false
 var _got_snap := false
 var _zombies := 0
 var host := "127.0.0.1"
+var world := ""  # Empty means the name this version uses.
 var port := 7777
 
 
@@ -18,6 +19,10 @@ func _initialize() -> void:
 			host = arg.trim_prefix("--play-host=")
 		elif arg.begins_with("--play-port="):
 			port = int(arg.trim_prefix("--play-port="))
+		elif arg.begins_with("--world="):
+			world = arg.trim_prefix("--world=")
+	if world == "":
+		world = root.get_node("Net").SHARED_WORLD
 	_link.connected.connect(_on_connected)
 	_link.received.connect(_on_packet)
 	_link.disconnected.connect(_on_lost)
@@ -29,7 +34,7 @@ func _initialize() -> void:
 
 
 func _on_connected(_who: ENetPacketPeer) -> void:
-	_link.send({"op": "auth", "name": "QaWalker", "ticket": "", "look": {}}, true)
+	_link.send({"op": "auth", "world": world, "name": "QaWalker", "ticket": "", "look": {}}, true)
 	_authed = true
 
 

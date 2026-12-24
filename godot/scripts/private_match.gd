@@ -8,9 +8,10 @@ const Depot := preload("res://scripts/arena_depot.gd")
 const Hud := preload("res://scripts/arena_hud.gd")
 const Progress := preload("res://scripts/zombie_progress.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Variants := preload("res://scripts/zombie_variants.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 ## Raise when the messages below change, so mismatched versions stop cleanly.
-const PROTOCOL := 2
+const PROTOCOL := 3
 const ARENA_Y := Boot.PLANET_RADIUS
 # At this elevation the default margin is smaller than a float position step.
 const ARENA_COLLISION_MARGIN := 0.006
@@ -140,7 +141,13 @@ func _make_world() -> void:
 		depot.set("map_id",map_id)
 	depot.position.y = ARENA_Y
 	add_child(depot)
+	_furnish_arena()
 	depot.build(is_host)
+
+
+## A mode adds what it needs to the map here, before the walking routes are baked.
+func _furnish_arena() -> void:
+	pass
 
 
 func _me() -> Dictionary:
@@ -168,9 +175,13 @@ func _reset_loadout() -> void:
 	_hud.restart()
 
 
+func _max_health(who: Dictionary) -> float:
+	return Shop.max_health(who)
+
+
 func _apply_upgrades() -> void:
 	var me := _me()
-	player.max_health = Shop.max_health(me)
+	player.max_health = _max_health(me)
 	player.damage_scale = 1.0 + 0.2 * me["damage"]
 	player.reload_scale = pow(0.8, me["reload"])
 
@@ -218,7 +229,7 @@ func _host_tick(delta: float) -> void:
 	_life[Net.local_id] = player.health
 	for id in Net.peers:
 		if not _life.has(id):
-			_life[id] = Shop.max_health(_member(id))
+			_life[id] = _max_health(_member(id))
 	for id in _life.keys():
 		if id != Net.local_id and not Net.peers.has(id):
 			for table: Dictionary in [_life, _crew, _hit_window]:
@@ -291,7 +302,7 @@ func _begin_round() -> void:
 	_spawn_timer = 1.0
 	depot.reset_barrels()
 	for id in _life:
-		_life[id] = Shop.max_health(_member(id))
+		_life[id] = _max_health(_member(id))
 	_new_round_for_player()
 	player.health = player.max_health
 
@@ -314,16 +325,9 @@ func _spawn_next() -> void:
 	_remaining_to_spawn -= 1
 	var id := _next_zombie_id
 	_next_zombie_id += 1
-	var living: Array[Vector3] = []
-	if player.health > 0.0:
-		living.append(player.global_position)
-	for other in remotes:
-		if float(_life.get(other, 0)) > 0.0:
-			living.append(remotes[other].global_position)
-	var at: Vector3 = depot.pick_spawn(living) + Vector3.UP * 0.05
 	var kind := _pick_kind()
-	var crawls := kind == Zombie.Kind.WALKER and round_number >= 2 and randf() < 0.08
-	var z := _make_zombie(id, at, false, kind, crawls)
+	var plan := _plan_arrival(kind)
+	var z := _make_zombie(id, plan["at"], false, kind, plan["state"])
 	var step := float(round_number - 1)
 	var tough := 2.8 + 0.48 * step + 0.02 * step * step
 	var pace := 1.7 + 2.6 * (1.0 - exp(-0.10 * step))
@@ -346,6 +350,22 @@ func _spawn_next() -> void:
 	z.player = _nearest_living(z.global_position)
 
 
+## Where the next zombie appears and the state it starts in, packed as in zombie_variants.gd.
+func _plan_arrival(kind: int) -> Dictionary:
+	var crawls := kind == Zombie.Kind.WALKER and round_number >= 2 and randf() < 0.08
+	return {"at": depot.pick_spawn(_living_spots()) + Vector3.UP * 0.05, "state": int(crawls)}
+
+
+func _living_spots() -> Array[Vector3]:
+	var living: Array[Vector3] = []
+	if player.health > 0.0:
+		living.append(player.global_position)
+	for other in remotes:
+		if float(_life.get(other, 0)) > 0.0:
+			living.append(remotes[other].global_position)
+	return living
+
+
 func _pick_kind() -> int:
 	if _boss_due:
 		_boss_due = false
@@ -358,13 +378,15 @@ func _pick_kind() -> int:
 	return Zombie.Kind.WALKER
 
 
-func _make_zombie(id: int, at: Vector3, mirror: bool, kind: int, crawls: bool) -> CharacterBody3D:
+func _make_zombie(id: int, at: Vector3, mirror: bool, kind: int, state: int) -> CharacterBody3D:
 	var z := CharacterBody3D.new()
 	z.name = "Zombie%d" % id
-	z.set_script(Zombie)
+	z.set_script(_zombie_script())
 	z.arena_id = id
 	z.kind = kind
-	z.crawling = crawls
+	z.crawling = state & Variants.CRAWLS != 0
+	z.variant = Variants.of(state)
+	z.start_state = state
 	z.safe_margin = ARENA_COLLISION_MARGIN
 	z.replica = mirror
 	z.position = at
@@ -379,6 +401,10 @@ func _make_zombie(id: int, at: Vector3, mirror: bool, kind: int, crawls: bool) -
 	return z
 
 
+func _zombie_script() -> Script:
+	return Zombie
+
+
 # A zombie that makes no progress walks in again somewhere else, so rounds always finish.
 func _free_stuck(delta: float) -> void:
 	_stuck_clock += delta
@@ -388,7 +414,7 @@ func _free_stuck(delta: float) -> void:
 	for z in _zombies.values():
 		var last: Vector3 = z.get_meta("last_spot", Vector3.INF)
 		z.set_meta("last_spot", z.global_position)
-		if z.player and last.distance_to(z.global_position) < 0.6 and z.player.global_position.distance_to(z.global_position) > 3.0:
+		if z.player and not z.asleep and last.distance_to(z.global_position) < 0.6 and z.player.global_position.distance_to(z.global_position) > 3.0:
 			z.global_position = depot.pick_spawn([z.player.global_position] as Array[Vector3]) + Vector3.UP * 0.05
 			z.enter_from(depot.entrance_offset(z.global_position))
 
@@ -528,7 +554,7 @@ func _accept_guest_hits(from: int, data: Dictionary) -> void:
 		if not _numbers(row, 3) or float(row[1]) <= 0.0:
 			continue
 		var zone := int(row[2])
-		if zone < 0 or zone > Zombie.Zone.BLAST:
+		if zone < 0 or zone > Zombie.Zone.HELMET:
 			continue
 		hits[1] += 1
 		_host_hit(from, int(row[0]), float(row[1]), zone)
@@ -633,15 +659,20 @@ func _host_buy(id: int, item: String) -> bool:
 		player._audio.play_cue("shutter")
 		return true
 	var price := Shop.price(item, who)
-	if price < 0 or who["points"] < price or not depot.supply_near(body.global_position):
+	if price < 0 or who["points"] < price or not _can_shop(body.global_position, item):
 		return false
 	who["points"] -= price
 	Shop.grant(item, who)
 	if item == "medkit":
-		_life[id] = Shop.max_health(who)
+		_life[id] = _max_health(who)
 	elif item == "armor":
 		_life[id] = float(_life[id]) + 30.0
 	return true
+
+
+## Whether this can be bought from where someone stands.
+func _can_shop(at: Vector3, _item: String) -> bool:
+	return depot.supply_near(at)
 
 
 ## The local player's side of a finished purchase.
@@ -715,6 +746,10 @@ func _tick_interact(delta: float) -> void:
 			prompt = "%s  OPEN %s  /  %d POINTS" % [key, depot.doors[door]["name"], cost]
 			if pressed:
 				_ask("door:%d" % door)
+		elif _station_prompt(key) != "":
+			prompt = _station_prompt(key)
+			if pressed:
+				_use_station()
 		elif depot.supply_near(player.global_position):
 			prompt = "%s  SUPPLIES" % key
 			if pressed:
@@ -723,6 +758,15 @@ func _tick_interact(delta: float) -> void:
 		_revive_left = REVIVE_TIME
 	_hud.set_prompt(prompt)
 	_hud.set_hold(hold)
+
+
+## What a station in reach offers, or nothing. A mode with its own stations fills these in.
+func _station_prompt(_key: String) -> String:
+	return ""
+
+
+func _use_station() -> void:
+	pass
 
 
 func _key_name() -> String:
@@ -737,13 +781,13 @@ func _broadcast_snapshot() -> void:
 		var z: CharacterBody3D = _zombies[id]
 		var p := z.global_position
 		var pace := z.get_real_velocity().slide(Vector3.UP).length()
-		var flags := int(z.crawling) | int(_swings.has(id)) << 1
+		var flags: int = z.pack_state() | (Variants.SWINGS if _swings.has(id) else 0)
 		packed.append([id, snappedf(p.x, 0.01), snappedf(p.y - ARENA_Y, 0.01), snappedf(p.z, 0.01), snappedf(z.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(z.health / z.full_health, 0.01), z.kind, flags])
 	_swings.clear()
 	var crew := {}
 	for id in _life:
 		var who := _member(id)
-		crew[str(id)] = [snappedf(_life[id], 0.1), who["points"], who["kills"], who["heads"], who["damage"], who["armor"], who["reload"]]
+		crew[str(id)] = [snappedf(_life[id], 0.1), who["points"], who["kills"], who["heads"], who["damage"], who["armor"], who["reload"], snappedf(who["plates"], 0.1)]
 	var st := {
 		"t": "zr_state", "v": PROTOCOL, "run": _run, "round": round_number, "left": zombies_left, "kills": match_kills,
 		"phase": phase, "wait": ceili(_wave_timer), "crew": crew, "doors": depot.door_mask(), "drums": depot.barrel_mask(),
@@ -803,7 +847,7 @@ func _apply_crew(crew: Dictionary) -> void:
 	var present := {}
 	for key in crew:
 		var row: Variant = crew[key]
-		if not _numbers(row, 7):
+		if not _numbers(row, 8):
 			continue
 		var id := int(key)
 		present[id] = true
@@ -817,6 +861,7 @@ func _apply_crew(crew: Dictionary) -> void:
 		who["damage"] = clampi(int(row[4]), 0, 3)
 		who["armor"] = clampi(int(row[5]), 0, 3)
 		who["reload"] = clampi(int(row[6]), 0, 2)
+		who["plates"] = maxf(0.0, float(row[7]))
 	for id in _life.keys():
 		if not present.has(id) and id != Net.local_id:
 			_life.erase(id)
@@ -876,14 +921,13 @@ func _apply_zombies(rows: Array) -> void:
 		var flags := int(row[8])
 		var z: CharacterBody3D = _zombies.get(id)
 		if not is_instance_valid(z):
-			z = _make_zombie(id, at, true, clampi(int(row[7]), 0, Zombie.Kind.BOSS), flags & 1 == 1)
+			z = _make_zombie(id, at, true, clampi(int(row[7]), 0, Zombie.Kind.BOSS), flags & ~Variants.SWINGS)
 		z.target_position = at
 		z.target_yaw = float(row[4])
 		z.target_speed = clampf(float(row[5]), 0, 12)
 		z.health = float(row[6]) * z.full_health
-		if flags & 1 and not z.crawling:
-			z.set_crawling()
-		if flags & 2:
+		z.show_state(flags)
+		if flags & Variants.SWINGS:
 			z.humanoid.attack()
 		seen[id] = true
 	for id in _zombies.keys():
@@ -984,7 +1028,7 @@ func _build_match_ui() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 8
 	add_child(layer)
-	_hud = Hud.new()
+	_hud = _make_hud()
 	add_child(_hud)
 	_shop = Shop.new()
 	layer.add_child(_shop)
@@ -1023,6 +1067,10 @@ func _build_match_ui() -> void:
 	_back_button = _button(rows, "BACK TO LOBBY", _leave_match)
 	Settings.changed.connect(_apply_private_hud_settings)
 	_apply_private_hud_settings()
+
+
+func _make_hud() -> CanvasLayer:
+	return Hud.new()
 
 
 func _apply_private_hud_settings() -> void:

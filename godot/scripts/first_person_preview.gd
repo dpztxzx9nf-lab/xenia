@@ -41,6 +41,13 @@ const RUN_OUT := 0.12
 const TAC_IN := 0.24
 const TAC_OUT := 0.17
 const STRIDE := 1.17  # radians of stride for each metre run
+# The gun trails the view a little as it turns, leans into a strafe and lifts in a fall.
+const LAG := 0.20  # share of each turn it is left behind by
+const LAG_MOST := 0.055  # radians
+const LAG_BACK := 13.0  # how quickly it catches up
+const SHOTS_FELT := 6
+const JOLT_SPRING := Vector2(TAU * 8.5, 0.42)  # radians per second, and damping
+const DRAW_TIME := 0.24
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
 
@@ -68,6 +75,15 @@ var _shots_seen := 0
 var _resting := 0.0
 var _hands: Array[MeshInstance3D] = []
 var _hand_meshes := {}
+var _kicks: Array[Vector2] = []  # age and side of each recent shot
+var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
+var _jolt_speed := Vector3.ZERO
+var _phase_seen := -1.0
+var _lag := Vector2.ZERO
+var _drift := Vector2.ZERO  # strafe lean, and lift while falling
+var _eye := Basis.IDENTITY
+var _ready_tilt := 0.0
+var _drawn := 0.0  # seconds left of bringing a new weapon up
 static var _detailed := {}
 var _pieces: Array[MeshInstance3D] = []
 
@@ -316,6 +332,51 @@ func _pumping_hand() -> Transform3D:
 	return Transform3D(turn, PUMP_AT + Vector3(0.045 * swing, 0.075 * swing, -0.115 * swing))
 
 
+## Start a shot's kick, and feel the bolt, pump, magazine and bolt handle hit their stops.
+func _tick_feel(phase: float, delta: float) -> void:
+	for i in range(_kicks.size() - 1, -1, -1):
+		var before := _kicks[i].x
+		_kicks[i].x += delta
+		if i == _kicks.size() - 1:
+			for cue: Array in WeaponHandling.cycle_cues(_kind):
+				if before < float(cue[0]) and _kicks[i].x >= float(cue[0]):
+					_strike(String(cue[1]))
+	while _kicks.size() > SHOTS_FELT:
+		_kicks.pop_front()
+	if phase >= 0.0 and phase > _phase_seen:
+		for cue: Array in WeaponHandling.plan(_kind, _model.dry)["cues"]:
+			if float(cue[0]) > _phase_seen and float(cue[0]) <= phase:
+				_strike(String(cue[1]))
+	_phase_seen = phase
+	# Small steps, so it settles the same at any frame rate.
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var step := minf(left, 1.0 / 240.0)
+		_jolt_speed -= (_jolt * JOLT_SPRING.x + _jolt_speed * 2.0 * JOLT_SPRING.y) * JOLT_SPRING.x * step
+		_jolt += _jolt_speed * step
+		left -= step
+
+
+func _strike(cue: String) -> void:
+	# A push that swings out to about the distance in the table.
+	_jolt_speed += WeaponHandling.jolt(cue) * float(WeaponHandling.feel(_kind)[3]) * JOLT_SPRING.x * 1.7
+
+
+## Follow the view and the body: how far the gun trails a turn, leans and floats.
+func _tick_drift(player: CharacterBody3D, delta: float) -> void:
+	var eye := global_basis.orthonormalized()
+	var ahead := (_eye.inverse() * eye) * Vector3.FORWARD
+	_eye = eye
+	var turned := Vector2(atan2(-ahead.x, -ahead.z), asin(clampf(ahead.y, -1.0, 1.0)))
+	if turned.length() < 0.5:  # anything more is a new view, not a turn
+		_lag = (_lag - turned * LAG).limit_length(LAG_MOST)
+	_lag *= exp(-LAG_BACK * delta)
+	var along := player.velocity.dot(eye.x)
+	var fall := player.velocity.dot(player.up_direction)
+	var goal := Vector2(clampf(-along * 0.007, -0.045, 0.045), clampf(-fall * 0.0045, -0.022, 0.030))
+	_drift = _drift.lerp(goal, 1.0 - exp(-11.0 * delta))
+
+
 func gun_point(point: Vector3) -> Vector3:
 	return _model.global_transform * point
 
@@ -417,6 +478,12 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_model.show_kind(_kind)
 		_shots_seen = int(player.get("shots_fired"))
 		_resting = 0.0
+		_kicks.clear()
+		_jolt = Vector3.ZERO
+		_jolt_speed = Vector3.ZERO
+		_phase_seen = -1.0
+		_ready_tilt = 0.0
+		_drawn = DRAW_TIME
 		_model.scale = Vector3.ONE * float(Avatar.WEAPON_SCALE.get(_kind, 1.0))
 		var tip: Vector3 = _model.get_meta("muzzle_local", Vector3.RIGHT)
 		_facing = PI * 0.5 if tip.x >= 0.0 else -PI * 0.5
@@ -447,11 +514,14 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	if shots != _shots_seen:
 		_shots_seen = shots
 		_model.fire()
+		_kicks.append(Vector2(-delta, randf_range(0.45, 1.0) * (1.0 if randf() < 0.6 else -1.0)))
 	var empty: bool = int(player.call("_mag")) <= 0
 	_model.dry = empty
 	_model.loaded = not empty
 	var sawing: bool = _kind == "chainsaw" and bool(player.humanoid.get("_saw_running"))
 	_model.animate(delta, reload_phase, sawing)
+	_tick_feel(reload_phase, delta)
+	_tick_drift(player, delta)
 	var full := WeaponBuild.mag_size(_kind, int(Weapons.spec(_kind).get("mag", 1)))
 	# The fresh magazine that comes up during a reload is full.
 	_model.show_rounds(1.0 if reload_phase > 0.40 else float(player.call("_mag")) / maxf(1.0, full))
@@ -462,8 +532,11 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var pistol := _kind in PISTOLS
 	var movement := clampf(float(player.get("net_speed")) * 0.14, 0.0, 1.0)
 	_clock += delta * (2.5 + movement * 8.0)
-	var move_amount := lerpf(0.0025, 0.015, movement) * (1.0 - _steady * 0.97) * (1.0 - _run)
-	var sway := Vector3(sin(_clock) * move_amount, sin(_clock * 2.0) * move_amount * 0.6, 0.0)
+	var bob := float(Settings.get_value("bob"))
+	var loose := 1.0 - _steady * 0.97
+	var move_amount := lerpf(0.0025, 0.015, movement * bob) * loose * (1.0 - _run)
+	# Side to side with the stride, with a quick dip as each foot lands.
+	var sway := Vector3(sin(_clock) * move_amount, (0.35 - absf(cos(_clock))) * move_amount * 1.1, 0.0)
 	_tick_sprint(player, tactical, aim or reload_phase >= 0.0, delta)
 	var held_at := Vector3(0.205, -0.285, -0.50) if _kind == "glock" else Vector3(0.22, -0.28, -0.48)
 	var tilt := Vector3(-0.04, _facing, -0.10) if _kind == "glock" else Vector3(0.0, _facing, -0.06)
@@ -471,6 +544,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		# A reload is worked further out, where the magazine and both hands are in view.
 		held_at = _hip_place().lerp(Vector3(0.22, -0.28, -0.63), _resting)
 		tilt = Vector3(0.0, _facing, 0.0) + HIP_TILT.lerp(Vector3(0.0, 0.0, -0.06), _resting)
+	tilt.x += sin(_clock) * move_amount * 1.6
 	var carried := _carried(held_at, tilt, pistol)
 	held_at = carried[0]
 	tilt = carried[1]
@@ -480,15 +554,37 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		held_at = held_at.lerp(sighted[0], _steady)
 		tilt = tilt.lerp(Vector3(0.0, _facing, sighted[1]), _steady)
 	_model.magnify(_steady)
+	# Leaving a sprint, the gun is canted in and snaps level as it reaches the shoulder.
+	var leaving := _run > 0.0 and (aim or reload_phase >= 0.0 or not bool(player.get("net_sprinting"))) and not tactical
+	_ready_tilt = lerpf(_ready_tilt, sin(PI * _run) if leaving else 0.0, 1.0 - exp(-30.0 * delta))
+	# The sights come up in a slight arc. It is zero at both ends, so the eye line stays true.
+	var arc := sin(PI * _steady)
+	held_at += Vector3(0.0, -0.010 * arc, 0.0)
+	tilt += Vector3(0.05 * arc + 0.20 * _ready_tilt, 0.0, -0.07 * _ready_tilt)
+	_drawn = maxf(0.0, _drawn - delta)
+	var low := smoothstep(0.0, 1.0, _drawn / DRAW_TIME) * (1.0 - _steady)
+	held_at.y -= 0.20 * low
+	tilt.z -= 0.55 * low
+	# Trailing the view, leaning and floating. All of it nearly stops behind the sights.
+	var trail := _lag * loose * bob
+	held_at += Vector3(-trail.x * 0.30, trail.y * 0.30 + _drift.y * loose * bob, 0.0)
+	tilt += Vector3(_drift.x * loose * bob, trail.x, trail.y)
 	_model.position = held_at + sway
 	_model.rotation = tilt
 	_lift_to_reload(reload_phase, delta)
 	_show_scope(in_scope())
-	# Recoil: straight back, then the muzzle climbs. Aiming steadies it.
-	var shove: Vector3 = _model.recoil()
-	var held := 1.0 - 0.55 * _steady
-	_model.position += Vector3(0.0, -shove.y * 0.06, shove.x * 1.25) * held
-	_model.rotation += Vector3(shove.z, 0.0, shove.y) * held
+	# Recoil: straight back, then the muzzle climbs and dips back level. Aiming steadies the
+	# climb more than the push, which runs along the eye line. This moves the picture only.
+	var shove := Vector4.ZERO
+	for shot in _kicks:
+		shove += WeaponHandling.kick(_kind, shot.x, shot.y)
+	shove *= WeaponBuild.recoil_scale(_kind)
+	var held := 1.0 - 0.60 * _steady
+	_model.position += Vector3(0.0, -shove.y * 0.06 * held, shove.x * 1.25 * (1.0 - 0.45 * _steady))
+	_model.rotation += Vector3(shove.z, shove.w, shove.y) * held
+	var felt := _jolt * (1.0 - 0.85 * _steady)
+	_model.position += Vector3(0.0, felt.y, felt.z)
+	_model.rotation += Vector3(felt.x * 7.0, 0.0, felt.y * 3.5 + felt.z * 1.5)
 	if sawing:
 		_model.position += Vector3(sin(_clock * 71.0), sin(_clock * 93.0), 0.0) * 0.0016
 	var support := _support_hand()

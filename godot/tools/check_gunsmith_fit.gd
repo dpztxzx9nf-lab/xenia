@@ -3,7 +3,7 @@ extends SceneTree
 ## Checks that every Gunsmith part touches the weapon it is fitted to, on the weapon as it
 ## looks with that part on. Run it after changing a model or a socket:
 ##
-##   godot --headless --path godot --script res://tools/check_gunsmith_fit.gd
+##   godot --headless --path godot --script res://tools/check_gunsmith_fit.gd [-- m4 glock ...]
 
 const GAP := 0.0008  # the most daylight allowed under a mounting face, in metres
 const SUNK := 0.0045  # the most a mounting face may sit inside the weapon
@@ -22,7 +22,10 @@ func _init() -> void:
 func run() -> void:
 	var build: Node = root.get_node("WeaponBuild")
 	var Model: GDScript = load("res://scripts/rifle_mockup.gd")
+	var only := OS.get_cmdline_user_args()
 	for kind: String in build.weapons():
+		if not only.is_empty() and kind not in only:
+			continue
 		for category: String in build.slots(kind):
 			if category == "finish":
 				continue

@@ -72,8 +72,9 @@ func tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vecto
 		_points.append(place * at)
 		_normals.append((place.basis * facing[i]).normalized())
 		_colors.append(paint)
-		# The weapon mask is read here: wear across, soft shading down.
-		_wear.append(Vector2(wear, 0.74))
+		# The weapon mask is read here: wear across, soft shading down. The corners sit a hair
+		# apart, because some drivers read black where a texture coordinate never changes.
+		_wear.append(Vector2(wear + 0.004 * float(i == 1), 0.74 + 0.004 * float(i == 2)))
 		var spot := Vector2(at.x, at.y)
 		if flat.x > flat.y and flat.x > flat.z:
 			spot = Vector2(at.z, at.y)

@@ -265,6 +265,59 @@ static func recoil(kind: String, elapsed: float) -> Vector3:
 	return Vector3(float(feel[0]) * push, float(feel[1]) * rise, float(feel[2]) * rise)
 
 
+## The character of each kind of gun's kick in first person: how much harder it hits than
+## the body shows it, how far the muzzle dips past level as it settles, how far it wanders to
+## the side, and how much of a bolt, slide or magazine slamming home is felt in the hands.
+const FEEL := {
+	"rifle": [1.15, 0.16, 0.40, 1.0], "smg": [1.10, 0.10, 0.65, 0.8], "pistol": [1.05, 0.20, 0.25, 0.9],
+	"shotgun": [1.25, 0.24, 0.18, 1.4], "sniper": [1.20, 0.22, 0.12, 1.3], "heavy": [1.10, 0.08, 0.50, 1.3],
+}
+const FEEL_OF := {
+	"rattler": "smg", "uzi": "smg", "mpx": "smg", "glock": "pistol", "deagle": "pistol", "revolver": "pistol",
+	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "svch": "sniper", "bolt": "sniper", "cal50": "sniper",
+	"lmg_tan": "heavy", "rpg": "heavy", "crossbow": "sniper",
+}
+
+
+static func feel(kind: String) -> Array:
+	return FEEL[FEEL_OF.get(kind, "rifle")]
+
+
+## One shot's kick in first person at this age: push back, muzzle rise, roll and turn.
+## `side` is from -1 to 1 and says which way this shot wanders.
+static func kick(kind: String, age: float, side: float) -> Vector4:
+	var gun: Array = RECOIL.get(kind, [0.02, 0.02, 0.0, 0.12])
+	var settle := float(gun[3])
+	if age < 0.0 or age > settle * 4.0:
+		return Vector4.ZERO
+	var own := feel(kind)
+	var now := recoil(kind, age) * float(own[0])
+	# The hands catch the climb and pull a touch below level before it comes to rest.
+	var late := age - settle * 0.55
+	var dip := float(own[1]) * _pulse(late, settle * 0.40) if late > 0.0 else 0.0
+	var climb := now.y - float(gun[1]) * dip
+	return Vector4(now.x, climb, now.z * side, now.y * float(own[2]) * side)
+
+
+## What the hands feel at each contact sound: roll, lift and push back, in metres of the gun.
+static func jolt(cue: String) -> Vector3:
+	for start: String in JOLTS:
+		if cue.begins_with(start):
+			return JOLTS[start]
+	return Vector3.ZERO
+
+
+const JOLTS := {
+	"mag_out": Vector3(0.002, -0.004, 0.0), "mag_in": Vector3(-0.003, 0.010, 0.0),
+	"charge_back": Vector3(0.002, 0.0, 0.008), "charge_forward": Vector3(-0.002, 0.002, -0.010),
+	"bolt_open": Vector3(0.004, 0.003, 0.005), "bolt_close": Vector3(-0.004, -0.002, -0.008),
+	"pump_back": Vector3(0.002, -0.003, 0.010), "pump_forward": Vector3(-0.002, 0.003, -0.012),
+	"shell_in": Vector3(0.001, 0.005, 0.0), "round_in": Vector3(0.001, -0.004, 0.0),
+	"cover_close": Vector3(0.0, -0.009, 0.0), "cylinder_close": Vector3(0.006, 0.002, 0.0), "cylinder_load": Vector3(0.0, 0.0, -0.005),
+	"crossbow_latch": Vector3(0.0, 0.0, 0.009), "crossbow_seat": Vector3(0.0, 0.0, 0.004), "rocket_lock": Vector3(0.003, 0.0, 0.008),
+}
+
+
 static func _pulse(elapsed: float, peak: float) -> float:
 	var t := (elapsed + 0.004) / peak
 	return t * exp(1.0 - t)

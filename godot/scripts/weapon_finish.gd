@@ -98,6 +98,8 @@ static func painted(colors: PackedColorArray, look: String, finish: String) -> P
 static func tint(ink: Color, look: String, finish: String) -> Color:
 	var paint: Dictionary = PAINT[finish]
 	var kind := int(ink.a * 16.0)
+	if kind == POLYMER and fposmod(ink.a * 16.0, 1.0) > 0.75:
+		return _with(paint["trim" if paint.has("trim") else "steel"], COATED)  # the sculpted parts' bright trim
 	var bright := maxf(ink.r, maxf(ink.g, ink.b))
 	var vivid := bright - minf(ink.r, minf(ink.g, ink.b))
 	if kind == STEEL:

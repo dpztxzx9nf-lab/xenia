@@ -66,6 +66,20 @@ const PARTS := {
 	"revolver": ["cylinder", "crane", "cases", "loader", "hammer", "trigger"],
 	"crossbow": ["limb_r", "limb_l", "cord_r", "cord_l", "round"],
 }
+# Raised parts sculpted over the models by tools/sculpt_weapons.gd, in <kind>_sculpt_<group>.res.
+# A group named after a moving piece rides on it. The rest stand on the body.
+const SCULPT := {
+	"m4": ["body", "muzzle", "stock", "mag", "handle"], "ak": ["body", "muzzle", "stock", "mag"],
+	"scar": ["body", "muzzle", "stock", "mag"], "rattler": ["body", "muzzle", "stock", "mag"],
+	"mpx": ["body", "muzzle", "stock", "mag", "handle"], "uzi": ["body", "muzzle", "stock", "mag", "handle"],
+	"mossberg": ["body", "muzzle", "pump"], "mac1014": ["body", "muzzle"], "sawed_off": ["body", "pump"],
+	"svch": ["body", "muzzle", "mag"], "bolt": ["body", "muzzle", "mag"], "cal50": ["body", "muzzle", "mag"],
+	"lmg_tan": ["body", "muzzle", "mag"], "glock": ["body", "action", "muzzle", "mag"], "deagle": ["body", "action", "mag"],
+}
+# The Gunsmith choice that leaves each of these groups in place.
+const SCULPT_STOCK := {"muzzle": ["muzzle", "flash_hider"], "stock": ["stock", "standard"], "mag": ["magazine", "standard"]}
+# Past this many metres the raised parts are smaller than a pixel or two, so they are not drawn.
+const SCULPT_RANGE := 28.0
 const ROCKET_HOLD := Vector3(0.300, 0.060, -0.030)
 # How far the revolver's cylinder rolls out, how far back its hammer goes, and how far its
 # trigger is pulled, in radians.
@@ -129,6 +143,7 @@ func show_kind(kind: String) -> void:
 	_add_part(model, "Body", kind, build)
 	for part: String in PARTS.get(kind, []):
 		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part, build)
+	_fit_sculpt(model, kind, build)
 	_fit_sight(model, kind, build)
 	_mag = _parts.get("mag")
 	_round = _parts.get("round")
@@ -171,6 +186,22 @@ func _add_part(model: Node3D, title: String, file: String, build: Dictionary) ->
 		push_error("Weapon model failed to load: " + file)
 	model.add_child(part)
 	return part
+
+
+## The sculpted parts, in the weapon's finish. Any that a Gunsmith part replaces stay off.
+func _fit_sculpt(model: Node3D, kind: String, build: Dictionary) -> void:
+	for group: String in SCULPT.get(kind, []):
+		if not build.is_empty() and SCULPT_STOCK.has(group):
+			var need: Array = SCULPT_STOCK[group]
+			if String(build[need[0]]) != need[1]:
+				continue
+		var piece := MeshInstance3D.new()
+		piece.name = "Sculpt" + group.capitalize()
+		var file := "%s_sculpt_%s" % [kind, group]
+		piece.mesh = Attachments.body_mesh(file, kind, build) if not build.is_empty() else load(FOLDER + file + ".res") as Mesh
+		piece.material_override = Attachments.material()
+		piece.visibility_range_end = SCULPT_RANGE
+		(_parts[group] if _parts.has(group) else model).add_child(piece)
 
 
 ## A sight on the rail, and the window of a red dot.

@@ -227,7 +227,7 @@ func _ready() -> void:
 
 
 func _open_gunsmith() -> void:
-	WeaponBuild.open_from("lobby")
+	WeaponBuild.open_from("lobby", _catalog[_selected_index] if _selected_index >= 0 else "")
 	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
 
 

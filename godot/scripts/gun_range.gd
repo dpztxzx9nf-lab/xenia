@@ -125,7 +125,8 @@ func _ready() -> void:
 	player.position = Vector3(0.0, FLOOR_Y + 0.05, 5.0 if _mode == "free" else 1.0)
 	add_child(player)
 	if _mode != "sprint":
-		player.equip_weapon("m4")
+		# Free practice hands over whatever was last on the Gunsmith bench.
+		player.equip_weapon(WeaponBuild.bench if _mode == "free" else "m4")
 
 	var rig := Node3D.new()
 	rig.set_script(preload("res://scripts/orbit_camera.gd"))
@@ -669,7 +670,7 @@ func _build_ui() -> void:
 	_ammo = _label("", 24)
 	footer.add_child(_ammo)
 	var show_pad := not Input.get_connected_joypads().is_empty()
-	var keyboard_hint := "ESC  LOCAL GAMES" if _is_challenge else "TAB  LOADOUT     E  GUNSMITH     ESC  LOBBY"
+	var keyboard_hint := "ESC  LOCAL GAMES" if _is_challenge else "TAB  LOADOUT     %s  GUNSMITH     ESC  LOBBY" % Settings.binding_label("interact", Settings.values).to_upper()
 	var pad_hint := "MENU  LOCAL GAMES" if _is_challenge else "%s  LOADOUT     %s  GUNSMITH     MENU  LOBBY" % [Settings.pad_binding_label("pad_context", Settings.values).to_upper(), Settings.pad_binding_label("interact", Settings.values).to_upper()]
 	var range_help := _label(pad_hint if show_pad else keyboard_hint, 17)
 	footer.add_child(range_help)
@@ -766,7 +767,7 @@ func _update_gunsmith_prompt() -> void:
 
 
 func _open_gunsmith() -> void:
-	WeaponBuild.open_from("range")
+	WeaponBuild.open_from("range", String(player.weapon) if is_instance_valid(player) else "")
 	Boot.map_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
@@ -779,7 +780,7 @@ func _build_gunsmith_bench() -> void:
 	_box(at + Vector3(0.0, 0.48, 0.0), Vector3(1.48, 0.86, 0.66), Boot.matte(Color("241E18")))
 	_box(at + Vector3(-0.52, 1.08, 0.0), Vector3(0.18, 0.22, 0.18), Boot.matte(Color("2C3338")))
 	_world_label("GUNSMITH", at + Vector3(0.0, 1.42, 0.0), Color("9BE7B0"), 42, 0.0046)
-	_world_label("USE  ·  BUILD THE M4", at + Vector3(0.0, 1.22, 0.0), Color("E6ECF0"), 28, 0.0036)
+	_world_label("CUSTOMIZE YOUR WEAPON", at + Vector3(0.0, 1.22, 0.0), Color("E6ECF0"), 28, 0.0036)
 
 
 func _label(value: String, font_size: int) -> Label:

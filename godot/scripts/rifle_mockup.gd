@@ -64,8 +64,7 @@ static var _materials := {}
 var mirrored := false
 ## Local player, first-person view, loadout, and Gunsmith show the saved build.
 var use_saved_build := false
-## Gunsmith draws the working draft and the rail slot markers.
-var preview_build := false
+## Gunsmith shows a build that is not saved yet, and marks the free sockets of one category.
 var preview_spec: Dictionary = {}
 var preview_active := ""
 
@@ -80,6 +79,8 @@ var _chain := 0.0
 var dry := false
 ## An RPG tube shows its rocket only while it is loaded.
 var loaded := true
+var _rounds: MeshInstance3D
+var _magnifier: Node3D
 
 
 func show_kind(kind: String) -> void:
@@ -91,6 +92,8 @@ func show_kind(kind: String) -> void:
 	_phase = -1.0
 	dry = false
 	loaded = true
+	_rounds = null
+	_magnifier = null
 	for child in get_children():
 		child.free()
 	visible = POINTS.has(kind)
@@ -101,10 +104,13 @@ func show_kind(kind: String) -> void:
 	if mirrored:
 		model.scale.z = -1.0
 	add_child(model)
-	_add_part(model, "Body", kind)
+	var build := {}
+	if use_saved_build and WeaponBuild.supports(kind):
+		build = preview_spec if not preview_spec.is_empty() else WeaponBuild.current(kind)
+	_add_part(model, "Body", kind, build)
 	for part: String in PARTS.get(kind, []):
-		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part)
-	_fit_sight(model, kind)
+		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part, build)
+	_fit_sight(model, kind, build)
 	_mag = _parts.get("mag")
 	_round = _parts.get("round")
 	if _round and kind != "rpg":
@@ -118,13 +124,23 @@ func show_kind(kind: String) -> void:
 			remove_meta(key)
 	if PISTOL_MAGS.has(kind):
 		set_meta("pistol_mag_socket", PISTOL_MAGS[kind][0])
-	_apply_build()
+	for key: String in ["grip_hold", "grip_rest"]:
+		if has_meta(key):
+			remove_meta(key)
+	if build.is_empty():
+		return
+	Attachments.fit(self, model, kind, build, _parts)
+	if preview_active != "":
+		Attachments.mark(model, kind, build, preview_active)
+	if _mag:
+		_rounds = _mag.get_node_or_null("Rounds")
+	_magnifier = model.get_node_or_null("Attachments/MagnifierMount/Magnifier")
 
 
-func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
+func _add_part(model: Node3D, title: String, file: String, build: Dictionary) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = title
-	part.mesh = load(FOLDER + file + ".res") as Mesh
+	part.mesh = load(FOLDER + file + ".res") as Mesh if build.is_empty() else Attachments.body_mesh(file, _kind, build)
 	part.material_override = material_for(_kind)
 	if part.mesh == null:
 		push_error("Weapon model failed to load: " + file)
@@ -132,23 +148,13 @@ func _add_part(model: Node3D, title: String, file: String) -> MeshInstance3D:
 	return part
 
 
-func _apply_build() -> void:
-	if not use_saved_build or not WeaponBuild.supports(_kind):
-		return
-	var spec: Dictionary = preview_spec if preview_build and not preview_spec.is_empty() else WeaponBuild.current()
-	Attachments.apply(self, _kind, spec, preview_build, preview_active)
-	var built: MeshInstance3D = Attachments.magazine_node(self)
-	if built:
-		_mag = built
-		_parts["mag"] = built
-
-
 ## A sight on the rail, and the window of a red dot.
-func _fit_sight(model: Node3D, kind: String) -> void:
+func _fit_sight(model: Node3D, kind: String, build: Dictionary) -> void:
 	var gun: Dictionary = WeaponSights.DEFS.get(kind, {})
-	if use_saved_build:
-		var spec: Dictionary = preview_spec if preview_build and not preview_spec.is_empty() else WeaponBuild.current()
-		gun = WeaponBuild.sight_def(kind, gun, spec)
+	if not build.is_empty():
+		gun = WeaponBuild.sight_def(kind, gun, build)
+	var on: Node3D = _parts[gun["on"]] if gun.has("on") else model
+	var fit := float(gun.get("fit", 1.0))
 	var seat := Vector2.ZERO
 	if gun.has("optic"):
 		seat = gun["optic"][1]
@@ -157,21 +163,22 @@ func _fit_sight(model: Node3D, kind: String) -> void:
 		optic.mesh = load(FOLDER + String(gun["optic"][0]) + ".res") as Mesh
 		optic.material_override = material_for(gun["optic"][0])
 		optic.position = Vector3(seat.x, seat.y, 0.0)
-		model.add_child(optic)
+		optic.scale = Vector3.ONE * fit
+		on.add_child(optic)
 	if not gun.has("glass"):
 		return
 	var glass: Array = gun["glass"]
-	var middle: Vector2 = seat + glass[0]
+	var middle: Vector2 = seat + glass[0] * fit
 	var pane := MeshInstance3D.new()
 	pane.name = "Glass"
 	var sheet := QuadMesh.new()
-	sheet.size = Vector2(glass[1], glass[2])
+	sheet.size = Vector2(glass[1], glass[2]) * fit
 	pane.mesh = sheet
 	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var clear := ShaderMaterial.new()
 	clear.shader = GLASS
 	clear.set_shader_parameter("size", sheet.size)
-	clear.set_shader_parameter("corner", glass[3])
+	clear.set_shader_parameter("corner", glass[3] * fit)
 	var mark: Array = gun["mark"]
 	clear.set_shader_parameter("mark", ["dot", "holo", "triangle"].find(mark[0]))
 	clear.set_shader_parameter("mark_size", mark[1])
@@ -179,7 +186,19 @@ func _fit_sight(model: Node3D, kind: String) -> void:
 	pane.material_override = clear
 	# The pane's own forward runs along the line of the sights.
 	pane.transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(middle.x, middle.y, 0.0))
-	model.add_child(pane)
+	on.add_child(pane)
+
+
+## Swing the magnifier in behind the sight as the weapon comes up, and out of the way after.
+func magnify(raised: float) -> void:
+	if _magnifier:
+		_magnifier.rotation.x = 1.75 * (1.0 - smoothstep(0.15, 0.85, raised))
+
+
+## Show how full a window magazine is.
+func show_rounds(share: float) -> void:
+	if _rounds:
+		Attachments.show_rounds(_rounds, share)
 
 
 static func material_for(kind: String) -> ShaderMaterial:

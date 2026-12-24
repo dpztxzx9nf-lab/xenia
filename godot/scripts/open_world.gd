@@ -688,25 +688,29 @@ func _build_footing() -> void:
 	add_child(_footing)
 	player.collision_mask |= FOOTING_LAYER
 	player.add_collision_exception_with(zone.ground_body)
+	for region: Node3D in zone.streamer.regions:
+		region.walk_on_footing(player)
 
 
 func _physics_process(delta: float) -> void:
 	var spot: Vector3 = zone.to_local(player.global_position + player.velocity * delta)
-	var inside := Vector2(spot.x, spot.z).length() < Zone.RADIUS - Zone.GRID
+	var inside: bool = Vector2(spot.x, spot.z).length() < Zone.RADIUS - Zone.GRID or zone.region_over(spot.x, spot.z) != null
 	_footing.collision_layer = FOOTING_LAYER if inside and spot.y > -30.0 else 0
 	if not inside:
 		return
-	var under: Plane = zone.ground_plane(spot.x, spot.z)
+	var under: Plane = zone.footing(spot)
 	var side := under.normal.cross(Vector3.BACK).normalized()
 	_footing.global_transform = zone.global_transform * Transform3D(Basis(side, under.normal, side.cross(under.normal)), under.project(spot))
+	# Now, not next tick: after a respawn far below, the old plane would throw the player up.
+	_footing.force_update_transform()
 
 
 ## A slow frame can drop someone through the ground, onto the bare planet just below it.
 func _catch_fall() -> void:
 	var spot: Vector3 = zone.to_local(player.global_position)
-	if Vector2(spot.x, spot.z).length() > 340.0:
+	if Vector2(spot.x, spot.z).length() > 340.0 and zone.region_over(spot.x, spot.z) == null:
 		return
-	var ground: float = zone.height_at(spot.x, spot.z)
+	var ground: float = zone._on_plane(zone.footing(spot), spot.x, spot.z)
 	if spot.y < ground - 0.7:
 		player.global_position = zone.to_global(Vector3(spot.x, ground + 0.4, spot.z))
 		player.velocity = Vector3.ZERO

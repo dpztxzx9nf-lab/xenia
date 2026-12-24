@@ -8,6 +8,11 @@ var _hud_labels: Array[Label] = []
 const TARGET := preload("res://scripts/range_target.gd")
 const SPRINT := preload("res://scripts/checkpoint_sprint.gd")
 const SITE := preload("res://scripts/range_site.gd")
+const YARD := preload("res://scripts/range_yard.gd")
+const RACK := preload("res://scripts/range_rack.gd")
+const RAIL := preload("res://scripts/range_rail.gd")
+const GONG := preload("res://scripts/range_gong.gd")
+const TELEMETRY := preload("res://scripts/range_telemetry.gd")
 const BEST_FILE := "user://local_game_bests.cfg"
 const COURSE_LIMIT := 90.0
 const RUN_PLATES: Array[Vector3] = [
@@ -25,13 +30,14 @@ const PLAYER := preload("res://scenes/player.tscn")
 const FLOOR_Y := Boot.PLANET_RADIUS
 const SHOT_MASK := 2
 const MAX_MARKS := 40
+const HEAD_TINT := Color("FFC23D")
 const ROUND_LENGTH := 30.0
 const FREE_BAYS := [
-	["close", "01", "NEAR PLATES", Color("A6DEBC")],
-	["flick", "02", "SWITCHING PLATES", Color("FFC092")],
-	["standard", "03", "MIXED DISTANCES", Color("F3C46E")],
-	["track", "04", "MOVING PLATE", Color("7DC6EC")],
-	["long", "05", "FAR PLATES", Color("D7B8F4")],
+	["close", "01", "PLATES + KNOCKDOWN RACK", Color("4FC98A")],
+	["flick", "02", "SWITCHING PLATES", Color("FF9A4D")],
+	["standard", "03", "RACK + RAIL TARGET", Color("FFC93C")],
+	["track", "04", "MOVING RAIL TARGETS", Color("3FB4F0")],
+	["long", "05", "GONGS OUT TO 180 M", Color("B58CF2")],
 ]
 const BAY_WIDTH := 18.0
 const MODE_NAMES := {
@@ -92,6 +98,14 @@ var _marks: Array[MeshInstance3D] = []
 var _mark_mesh: CylinderMesh
 var _plate_mark: StandardMaterial3D
 var _wall_mark: StandardMaterial3D
+var _boards: Array[TELEMETRY] = []
+var _racks: Array[RACK] = []
+var _rails: Array[RAIL] = []
+var _sparks: Array[CPUParticles3D] = []
+var _next_spark := 0
+# What the current trigger pull is really worth, with headshots and shotgun falloff.
+var _shot_total := 0.0
+var _shot_head := false
 var _range_viewport: Viewport
 var _previous_msaa := Viewport.MSAA_DISABLED
 
@@ -419,37 +433,136 @@ func _plate_spots(mode: String) -> Array[Vector3]:
 	return spots
 
 
+## The walkable bays keep the middle of each lane clear for the racks, rails and gongs.
+func _free_spots(mode: String) -> Array[Vector3]:
+	if mode == "close":
+		return [
+			Vector3(-4.0, 1.50, -4.8), Vector3(4.0, 1.50, -4.8), Vector3(-5.0, 2.15, -9.4),
+			Vector3(5.0, 1.40, -9.4), Vector3(-2.2, 2.75, -11.0), Vector3(2.2, 2.75, -11.0),
+		]
+	if mode == "standard":
+		return [
+			Vector3(-5.6, 1.50, -6.5), Vector3(5.6, 1.50, -6.5), Vector3(-4.6, 1.75, -12.0),
+			Vector3(4.6, 1.75, -12.0), Vector3(-4.6, 2.90, -25.0), Vector3(4.6, 2.90, -25.0),
+		]
+	# Set between the distance boards, so every one can be read from the line.
+	return [
+		Vector3(5.4, 1.55, -16.0), Vector3(3.8, 1.92, -23.0), Vector3(-5.4, 2.40, -29.0),
+		Vector3(6.9, 1.67, -35.5), Vector3(-4.6, 1.47, -43.0), Vector3(1.6, 2.40, -50.0),
+	]
+
+
 func _build_free_practice() -> void:
 	var width := BAY_WIDTH * FREE_BAYS.size()
 	var ping := _make_plate_ping()
+	var long_x := _free_bay_x(4)
+	var long_middle := (YARD.LONG_END - 58.0) * 0.5
+	var long_run := -58.0 - YARD.LONG_END
 	_wall(Vector3(0.0, -0.30, -23.0), Vector3(width, 0.60, 70))
+	_wall(Vector3(long_x, -0.30, long_middle), Vector3(BAY_WIDTH, 0.60, long_run))
 	for side in [-1.0, 1.0]:
 		_wall(Vector3(side * 0.5 * width, 1.35, -23.0), Vector3(0.40, 2.7, 70))
-	_wall(Vector3(0, 2.5, -58), Vector3(width, 5.0, 0.55))
+		_wall(Vector3(long_x + side * BAY_WIDTH * 0.5, 1.35, long_middle), Vector3(0.40, 2.7, long_run))
+	_wall(Vector3(-BAY_WIDTH * 0.5, 2.5, -58), Vector3(width - BAY_WIDTH, 5.0, 0.55))
 	_wall(Vector3(0, 1.35, 12), Vector3(width, 2.7, 0.45))
 	for bay in FREE_BAYS.size():
 		var spec: Array = FREE_BAYS[bay]
 		var mode: String = spec[0]
 		var x := _free_bay_x(bay)
-		var end := -30.0 if mode == "standard" else (-57.6 if mode == "long" else -15.0)
-		_wall(Vector3(x, 2.2, end), Vector3(BAY_WIDTH, 4.4, 0.5))
+		_wall(Vector3(x, 2.2, float(YARD.BAYS[bay][1]) - 0.25), Vector3(BAY_WIDTH, 4.4, 0.5))
 		if bay > 0:
 			# The front concourse stays open; these walls only separate active bays.
 			_wall(Vector3(x - BAY_WIDTH * 0.5, 1.45, -29.0), Vector3(0.40, 2.9, 58.0))
 		# A clear sign over each entrance, with no obstacle across the floor.
-		_world_label("%s   %s" % [spec[1], MODE_NAMES[mode]], Vector3(x, 3.72, 0.125), spec[3], 58, 0.0052)
-		_world_label(spec[2], Vector3(x, 3.23, 0.125), Color("E6ECF0"), 43, 0.0044)
-		for support in [-4.35, 4.35]:
-			_wall(Vector3(x + support, 1.4, 0), Vector3(0.18, 2.8, 0.18))
+		_world_label("%s   %s" % [spec[1], MODE_NAMES[mode]], Vector3(x, YARD.SIGN.y + 0.17, YARD.SIGN.z + 0.02), spec[3], 58, 0.0078)
+		_world_label(spec[2], Vector3(x, YARD.SIGN.y - 0.38, YARD.SIGN.z + 0.02), Color("FFFFFF"), 43, 0.0058)
 		if mode == "flick":
 			_free_flick = _add_target(Vector3.RIGHT * x + FLICK_SPOTS[0], ping, false)
 			_free_flick.struck.connect(func() -> void: _next_flick = true)
 		elif mode == "track":
 			_free_track = _add_target(Vector3(x, 1.80, -8.6), ping, false)
+			_add_rail(Vector3(x, 0, -10.4), 5.4, 2.4, 0.35, 0.0, ping)
+			_add_rail(Vector3(x, 0, -11.9), 6.4, 4.6, 1.75, 1.7, ping)
 		else:
-			for at in _plate_spots(mode):
+			for at in _free_spots(mode):
 				_add_target(Vector3.RIGHT * x + at, ping)
+		_add_board(bay, mode in ["close", "standard"])
+		match mode:
+			"close":
+				_add_rack(bay, Vector3(x, 0, -8.5), ping)
+			"standard":
+				_add_rack(bay, Vector3(x, 0, -10.0), ping)
+				# High enough to stay in view over a standing rack.
+				_add_rail(Vector3(x, 0, -20.0), 6.2, 3.2, 1.45, 0.0, ping)
+			"long":
+				_add_gong(Vector3(x + 6.4, 2.1, -100.0), 0.95, ping)
+				# Past the reach of everything but the .50 CAL at 185 m.
+				_add_gong(Vector3(x, 2.6, -180.0), 1.5, ping)
+	_build_sparks()
 	_build_gunsmith_bench()
+
+
+func _add_board(bay: int, has_rack: bool) -> void:
+	var board := TELEMETRY.new()
+	board.bay = bay
+	board.tint = FREE_BAYS[bay][3]
+	board.has_rack = has_rack
+	board.position = Vector3(_free_bay_x(bay), FLOOR_Y, 0) + YARD.BOARD
+	board.rotation.x = YARD.BOARD_TILT
+	board.scale = Vector3.ONE * YARD.BOARD_SCALE
+	add_child(board)
+	_boards.append(board)
+
+
+func _add_rack(bay: int, at: Vector3, ping: AudioStreamWAV) -> void:
+	var rack := RACK.new()
+	rack.ping = ping
+	rack.position = at + Vector3.UP * FLOOR_Y
+	add_child(rack)
+	for plate in rack.plates:
+		plate.damaged.connect(_log_hit.bind(plate))
+	rack.progressed.connect(_boards[bay].rack_progress)
+	rack.reset.connect(_boards[bay].clear_rack)
+	_racks.append(rack)
+
+
+func _add_rail(at: Vector3, span: float, speed: float, height: float, offset: float, ping: AudioStreamWAV) -> void:
+	var rail := RAIL.new()
+	rail.span = span
+	rail.speed = speed
+	rail.height = height
+	rail.offset = offset
+	rail.ping = ping
+	rail.position = at + Vector3.UP * FLOOR_Y
+	add_child(rail)
+	rail.runner.damaged.connect(_log_hit.bind(rail.runner))
+	_rails.append(rail)
+
+
+func _add_gong(at: Vector3, size: float, ping: AudioStreamWAV) -> void:
+	var gong := GONG.new()
+	gong.size = size
+	gong.ping = ping
+	gong.position = at + Vector3.UP * FLOOR_Y
+	add_child(gong)
+	gong.damaged.connect(_log_hit.bind(gong))
+	# Low, and loud enough to come back from the far end.
+	gong._voice.pitch_scale = 0.62 if size < 1.2 else 0.46
+	gong._voice.unit_size = 60.0
+	gong._voice.max_distance = 320.0
+
+
+func _log_hit(amount: float, zone: String, target: Node3D) -> void:
+	if _boards.is_empty():
+		return
+	var weapon := String(player.weapon)
+	var cycle := Weapons.cycle_time(weapon)
+	# A single-shot weapon is only as fast as its reload.
+	if int(Weapons.spec(weapon).get("mag", 0)) == 1:
+		cycle = maxf(cycle, player.reload_time())
+	var bay := clampi(roundi(target.global_position.x / BAY_WIDTH) + 2, 0, _boards.size() - 1)
+	var away: float = player.global_position.distance_to(target.global_position)
+	_boards[bay].record(amount, away, zone, weapon, cycle, _free_time)
 
 
 func _free_bay_x(bay: int) -> float:
@@ -477,8 +590,16 @@ func _update_free_practice(delta: float) -> void:
 			_next_flick = false
 			_flick_index = (_flick_index + 1) % FLICK_SPOTS.size()
 			_free_flick.position = Vector3(_free_bay_x(1), FLOOR_Y, 0) + FLICK_SPOTS[_flick_index]
+		for rack in _racks:
+			rack.advance(delta)
+		for rail in _rails:
+			rail.advance(_free_time)
 		_free_track.position.x = _free_bay_x(3) + 3.65 * sin(_free_time * 1.5)
 		_free_track.position.y = FLOOR_Y + 1.80 + 0.44 * sin(_free_time * 2.35)
+	var gun := Weapons.spec(String(player.weapon))
+	for board in _boards:
+		board.tick(_free_time)
+		board.show_weapon(String(gun.get("label", "")), float(gun.get("range", 0.0)))
 	var bay := -1
 	if player.position.z < 0.60:
 		bay = clampi(roundi(player.position.x / BAY_WIDTH) + 2, 0, FREE_BAYS.size() - 1)
@@ -495,6 +616,8 @@ func _add_target(at: Vector3, ping: AudioStreamWAV, stand: bool = true) -> TARGE
 	target.ping = ping
 	target.show_stand = stand
 	target.struck.connect(_record_hit)
+	if _mode == "free":
+		target.damaged.connect(_log_hit.bind(target))
 	add_child(target)
 	return target
 
@@ -530,21 +653,85 @@ func _wall(at: Vector3, size: Vector3) -> void:
 
 func _trace_practice_shot(from: Vector3, direction: Vector3, reach: float, amount: float) -> Dictionary:
 	var to := from + direction * reach
+	# Start level with the player, so a post behind the shoulder camera does not stop the shot.
+	var start := from + direction * maxf(0.0, (player.global_position - from).slide(Vector3.UP).dot(direction))
 	var space := get_world_3d().direct_space_state
-	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, SHOT_MASK))
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, to, SHOT_MASK))
 	if hit.is_empty():
 		return {"position": to, "hit": false}
 	var at: Vector3 = hit["position"]
 	var normal: Vector3 = hit["normal"]
 	var target := hit["collider"] as TARGET
 	if target:
-		target.take_hit(amount)
+		var head := target.zone_at(at) == "HEADSHOT"
+		var worth := _shot_worth(amount, from.distance_to(at)) * (float(player.HEADSHOT) if head else 1.0)
+		_shot_total += worth
+		_shot_head = _shot_head or head
+		target.strike(at, worth)
+		_spark(at, normal)
 		WorldSfx.play_impact("steel", at)
 	else:
 		WorldSfx.play_impact("dirt", at)
 	_add_impact_mark(at, normal, target)
 	player.show_impact(at, normal)
 	return {"position": at, "hit": target != null, "target": target}
+
+
+## Shotgun pellets lose damage past the same distance here as they do in play.
+func _shot_worth(amount: float, away: float) -> float:
+	var gun := Weapons.spec(String(player.weapon))
+	if int(gun.get("pellets", 1)) < 2:
+		return amount
+	var start := float(gun.get("falloff", 8.0))
+	var fade := clampf((away - start) / maxf(float(gun["range"]) - start, 0.01), 0.0, 1.0)
+	return amount * lerpf(1.0, 0.18, fade)
+
+
+## The number beside the crosshair matches the board, and a headshot reads as one.
+func _show_damage(amount: float, tint: Color, combat: Control) -> void:
+	if _shot_total > 0.0:
+		amount = _shot_total
+		if _shot_head:
+			tint = HEAD_TINT
+			player.hit_marker_tint = tint
+			WorldSfx.headshot_tick()
+	_shot_total = 0.0
+	_shot_head = false
+	combat._on_damage(amount, tint)
+
+
+## A few bursts made once and reused, so automatic fire never builds particles mid-spray.
+func _build_sparks() -> void:
+	var streak := BoxMesh.new()
+	streak.size = Vector3(0.018, 0.13, 0.018)
+	streak.material = Boot.unshaded(Color("FFD04A"))
+	for i in 6:
+		var burst := CPUParticles3D.new()
+		burst.mesh = streak
+		burst.emitting = false
+		burst.one_shot = true
+		burst.explosiveness = 1.0
+		burst.amount = 14
+		burst.lifetime = 0.26
+		burst.spread = 62.0
+		burst.initial_velocity_min = 2.5
+		burst.initial_velocity_max = 7.5
+		burst.scale_amount_min = 0.5
+		burst.gravity = Vector3.DOWN * 12.0
+		burst.particle_flag_align_y = true
+		burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(burst)
+		_sparks.append(burst)
+
+
+func _spark(at: Vector3, normal: Vector3) -> void:
+	if _sparks.is_empty() or HUD_PREFS.reduced_flashes():
+		return
+	var burst := _sparks[_next_spark]
+	_next_spark = (_next_spark + 1) % _sparks.size()
+	burst.global_position = at + normal * 0.03
+	burst.direction = normal
+	burst.restart()
 
 
 func _add_impact_mark(at: Vector3, normal: Vector3, target: TARGET) -> void:
@@ -670,7 +857,10 @@ func _build_ui() -> void:
 	_crosshair=DYNAMIC_RETICLE.new()
 	_crosshair.player=player
 	hud.add_child(_crosshair)
-	hud.add_child(preload("res://scripts/combat_hud.gd").new(player))
+	var combat: Control = preload("res://scripts/combat_hud.gd").new(player)
+	hud.add_child(combat)
+	player.hit_damage.disconnect(combat._on_damage)
+	player.hit_damage.connect(_show_damage.bind(combat))
 
 	var footer := VBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE

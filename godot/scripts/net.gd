@@ -12,9 +12,9 @@ signal snapshot(data: Dictionary)
 signal world_event(data: Dictionary)
 
 const DEFAULT_RELAY := "wss://xenia-relay.thinkcore.io/ws"
-# Games that share zombies must agree on how. Change this name when that changes, so an
-# older game never lands in a world it cannot follow.
-const SHARED_WORLD := "ZONE1"
+# Games that share zombies must agree on how, and on where the walls are. Change this name
+# when either changes, so an older game never lands in a world it cannot follow.
+const SHARED_WORLD := "ZONE2"
 const CONNECT_TIMEOUT := 6.0
 const DEDICATED_TIMEOUT := 2.8
 
@@ -328,6 +328,7 @@ func _send_auth() -> void:
 			look = provided
 	_link.send({
 		"op": "auth",
+		"world": SHARED_WORLD,
 		"ticket": Account.ticket,
 		"name": Account.player_name,
 		"look": look,
@@ -356,6 +357,10 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 	var op := String(data.get("op", ""))
 	match op:
 		"welcome":
+			if String(data.get("world", "")) != SHARED_WORLD:
+				# The server has not been updated yet, or this game has not.
+				_fallback_from_dedicated()
+				return
 			connected = true
 			using_dedicated = true
 			_entering = false

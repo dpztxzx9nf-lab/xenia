@@ -51,6 +51,18 @@ static func impact(host: Node, at: Vector3, normal: Vector3) -> void:
 	_spray(host, at + normal * 0.02, normal, 6, 4.8, Color.WHITE, 0.0, 0.14, _spark_mesh)
 
 
+## A bullet caught by a vest or a heavy coat: a tuft of torn cloth and a little dust.
+static func armor_puff(host: Node, at: Vector3, away: Vector3, cloth: Color) -> void:
+	_spray(host, at, away, 7, 2.4, cloth.lightened(0.12), 0.012, 0.4)
+	_spray(host, at, away, 6, 1.3, Color("8E8574"), 0.017, 0.3)
+
+
+## A bullet that glances off a helmet.
+static func armor_spark(host: Node, at: Vector3, away: Vector3) -> void:
+	impact(host, at, away.normalized())
+	_spray(host, at, away, 4, 2.6, Color("2B2D30"), 0.009, 0.4)
+
+
 const DUST := Color("B7A27C")
 static var _dust_mesh: SphereMesh
 static var _ring_mesh: TorusMesh

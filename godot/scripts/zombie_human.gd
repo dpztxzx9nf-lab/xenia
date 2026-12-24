@@ -13,6 +13,7 @@ enum Look { SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER }
 ## How a body moves and fights. Several people share one gait, in the order of Zombie.Kind.
 enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
+const Gear := preload("res://scripts/zombie_gear.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
 const BODIES := {
@@ -59,6 +60,10 @@ const ATTACK_LANDS := {Gait.SHAMBLER: 0.34, Gait.RUNNER: 0.34, Gait.BRUTE: 0.85,
 const WALK_PACE := {Gait.SHAMBLER: 1.55, Gait.RUNNER: 1.9, Gait.BRUTE: 2.0, Gait.BOSS: 2.0}
 const SPRINT_PACE := 5.6
 const FLASH_TIME := 0.13
+const HOWL_TIME := 1.75
+const HOWL_STARTS := 0.50  # The breath before it.
+const RISE_TIME := 1.35
+const LYING_AT := 1.2  # How far into the fall a sleeper lies.
 
 # Parents come before children. Fingers are posed once and then left alone.
 const BONE_MAP := {
@@ -124,6 +129,19 @@ var _posture := 1.0
 var _haste := 0.0
 var _clock := 0.0
 var _head_gone := false
+## Protective gear, on those who wear any.
+var gear: Gear
+## Flat on its face and quite still, like any other body. Cleared, it scrambles up.
+var lying := false
+var sneaking := false  # Low and side on, for one that keeps to cover.
+var winded := false  # Doubled over and swaying.
+var frantic := false
+var gaping := 0.0  # How far the jaw always hangs.
+var slope := Basis.IDENTITY  # The ground under a sleeper.
+var _down := 0.0
+var _sneak := 0.0
+var _gasp := 0.0
+var _howl := -1.0  # Seconds into a howl.
 # How this one was broken: which arm reaches, how the head hangs.
 var _reach := Vector2(0.5, 0.5)
 var _tilt := 0.0
@@ -133,7 +151,38 @@ var _shot_surface := preload("res://scripts/zombie_shot_surface.gd").new()
 
 ## Where a shot first touches the posed body the player sees, or empty for a miss.
 func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
-	return _shot_surface.intersect(from, to)
+	var skin: Dictionary = _shot_surface.intersect(from, to)
+	if gear == null:
+		return skin
+	var worn := gear.intersect(from, to if skin.is_empty() else skin["position"])
+	return skin if worn.is_empty() else {"position": worn["position"], "surface": "Gear"}
+
+
+## The piece of gear that stops a shot before it reaches skin or cloth, or -1.
+func covered_by(from: Vector3, to: Vector3) -> int:
+	if gear == null:
+		return -1
+	var skin: Dictionary = _shot_surface.intersect(from, to)
+	var worn := gear.intersect(from, to if skin.is_empty() else skin["position"])
+	return -1 if worn.is_empty() else int(worn["part"])
+
+
+func wear(outfit: int) -> void:
+	gear = Gear.new()
+	gear.put_on(outfit, (Look.keys()[look] as String).to_lower(), _dst, _camera_fade)
+	var under: Dictionary = Gear.UNDER[outfit]
+	for part: String in under:
+		tint(part, tints[part] * under[part])
+
+
+func tint(part: String, value: Variant) -> void:
+	tints[part] = value
+	_skin_mesh.set_instance_shader_parameter(part, value)
+
+
+## Blood soaked into the trousers of one whose legs are ruined.
+func wound_legs(amount: float) -> void:
+	_skin_mesh.set_instance_shader_parameter("leg_wound", amount)
 
 
 ## `seed_value` is shared online. It alone decides the tints and habits of this body.
@@ -196,7 +245,31 @@ func flash() -> void:
 	if _skin_mesh == null or bool(Settings.get_value("reduced_flashes")):
 		return
 	_flash_left = FLASH_TIME
-	_skin_mesh.set_instance_shader_parameter("flash", 1.0)
+	_set_flash(1.0)
+
+
+func _set_flash(value: float) -> void:
+	_skin_mesh.set_instance_shader_parameter("flash", value)
+	if gear:
+		gear.set_flash(value)
+
+
+## Draw a breath, throw the head back and scream.
+func howl() -> void:
+	if not dead:
+		_howl = 0.0
+
+
+func hush() -> void:
+	_howl = -1.0
+
+
+## Take up the present posture at once, for a zombie that is only now coming into view.
+func settle() -> void:
+	_down = 1.0 if lying else 0.0
+	_crawl = 1.0 if crawling else 0.0
+	_sneak = 1.0 if sneaking else 0.0
+	_gasp = 1.0 if winded else 0.0
 
 
 func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> void:
@@ -207,7 +280,12 @@ func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> vo
 	if _slam_due and ATTACK_TIME[gait] - _attack_left >= ATTACK_LANDS[gait]:
 		_slam_due = false
 		slammed.emit()
-	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.45)
+	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.6)
+	_down = move_toward(_down, 1.0 if lying else 0.0, delta / RISE_TIME)
+	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
+	_gasp = move_toward(_gasp, 1.0 if winded else 0.0, delta / 0.28)
+	if _howl >= 0.0:
+		_howl = _howl + delta if _howl < HOWL_TIME else -1.0
 	_crawl_phase = fmod(_crawl_phase + delta * (1.2 + speed * 3.4), TAU)
 	_moving = move_toward(_moving, 1.0 if speed > 0.15 else 0.0, delta / 0.25)
 	var running := sprinting and speed > (2.4 if gait == Gait.RUNNER else 0.15) and gait < Gait.BRUTE
@@ -223,7 +301,8 @@ func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> vo
 			pace *= 1.0 + 0.38 * sin(_gait * TAU + (0.0 if _tilt > 0.0 else PI))
 	if want != _clip:
 		_play_clip(want)
-	_anim.speed_scale = pace
+	# Whoever plays dead does not breathe.
+	_anim.speed_scale = 0.0 if lying else pace
 	_follow_gait()
 
 
@@ -254,7 +333,14 @@ func die(away: Vector3 = Vector3.ZERO) -> void:
 	_slam_due = false
 	_attack_left = 0.0
 	flash()
+	_howl = -1.0
 	if crawling:
+		return
+	if _down > 0.0:
+		# Caught on the ground or half way up from it.
+		_fall_forward = true
+		_fall = _down * LYING_AT
+		_anim.speed_scale = 0.0
 		return
 	_fall = 0.0
 	var local := global_basis.inverse() * away
@@ -275,6 +361,8 @@ func lose_head() -> void:
 	if _head_gone or _dst == null:
 		return
 	_head_gone = true
+	if gear:
+		gear.show_stage(Gear.Part.HELMET, Gear.Stage.GONE)
 	var head := _dst.find_bone("Head")
 	_dst.set_bone_pose_scale(head, Vector3.ONE * 0.001)
 	# What is left of the neck.
@@ -295,6 +383,10 @@ func head_position() -> Vector3:
 	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
 
 
+func chest_position() -> Vector3:
+	return _dst.global_transform * _dst.get_bone_global_pose(_dst.find_bone("spine_03")).origin
+
+
 ## Far away, a new pose every few frames looks the same and costs much less.
 var pose_every := 1:
 	set(value):
@@ -309,7 +401,7 @@ var _frame := randi() % 12
 func _process(delta: float) -> void:
 	if _flash_left > 0.0:
 		_flash_left = maxf(_flash_left - delta, 0.0)
-		_skin_mesh.set_instance_shader_parameter("flash", _flash_left / FLASH_TIME)
+		_set_flash(_flash_left / FLASH_TIME)
 	if pose_every > 1:
 		_unposed += delta
 		_frame += 1
@@ -318,7 +410,8 @@ func _process(delta: float) -> void:
 		delta = _unposed
 		_anim.advance(delta)
 	_unposed = 0.0
-	_clock += delta
+	if not lying:
+		_clock += delta
 	# A stiff, damped sway back to balance, in small steps so a slow frame cannot blow it up.
 	var left := minf(delta, 0.1)
 	while left > 0.0:
@@ -326,6 +419,8 @@ func _process(delta: float) -> void:
 		_jolt_speed += (-_jolt * 150.0 - _jolt_speed * 15.0) * step
 		_jolt += _jolt_speed * step
 		left -= step
+	if dead and crawling:
+		_crawl = move_toward(_crawl, 1.0, delta / 0.6)
 	if _fall >= 0.0:
 		_fall += delta
 		rotation.y += _fall_turn * minf(delta / 0.35, 1.0) if _fall < 0.35 else 0.0
@@ -406,9 +501,15 @@ func _apply_pose(delta: float) -> void:
 					_hunt(w)
 				_:
 					_lumber(w)
+			_act_out(w)
 			_sway(w)
 		if _fall_forward:
 			_pitch_over(_fall)
+		elif _down > 0.0:
+			_lie_down(smoothstep(0.0, 0.35, _down))
+		elif _crawl > 0.0 and not dead:
+			# The knees go first.
+			_crouch(1.15 * sin(_crawl * PI), 0.0)
 	if _crawl > 0.0:
 		_drag(smoothstep(0.0, 1.0, _crawl))
 	for i in _order.size():
@@ -423,9 +524,10 @@ func _apply_pose(delta: float) -> void:
 		_dst.set_bone_pose_rotation(_to[i], (now if up < 0 else _final[up].inverse() * now).normalized())
 	var hips := _hip_rest.origin + (_src.get_bone_global_pose(_from[0]).origin - _hip_source) * _hip_scale
 	if _crawl > 0.0:
-		hips = hips.lerp(Vector3(0.0, 0.15, -0.55), smoothstep(0.0, 1.0, _crawl))
+		hips = _keep_grounded(hips).lerp(Vector3(0.0, 0.15, -0.55), smoothstep(0.0, 1.0, _crawl))
 	else:
 		hips = _keep_grounded(hips)
+	_dst.transform.basis = Basis.IDENTITY.slerp(slope, _down) if _down > 0.0 else Basis.IDENTITY
 	_dst.set_bone_pose_position(_to[0], hips)
 	if _hair >= 0:
 		# Long hair falls half way between the head and the back it rests on.
@@ -439,6 +541,9 @@ func _apply_pose(delta: float) -> void:
 		gape = 0.10
 	elif _attack_left > 0.0:
 		gape = 0.24
+	else:
+		gape += gaping + 0.10 * _gasp * (1.0 + sin(_clock * 9.0))
+	gape = lerpf(gape, 0.46, _shriek())
 	_dst.set_bone_pose_rotation(_jaw, _jaw_rest * Quaternion(Vector3.RIGHT, gape))
 
 
@@ -446,7 +551,7 @@ func _apply_pose(delta: float) -> void:
 # knees then sink the body instead of lifting the feet, and the dead lie on the floor.
 func _keep_grounded(hips: Vector3) -> Vector3:
 	var lowest := INF
-	for i in (_legs.size() if _fall >= 0.0 else 4):
+	for i in (_legs.size() if _fall >= 0.0 or _down > 0.0 else 4):
 		var row: Array = _legs[i]
 		var chain: PackedInt32Array = row[0]
 		var height := 0.0
@@ -550,6 +655,68 @@ func _lumber(w: float) -> void:
 	_crouch((0.16 + 0.10 * sink + 0.10 * blow.x + 0.62 * blow.y) * w, 0.0)
 
 
+# 0 to 1 while the scream itself lasts.
+func _shriek() -> float:
+	return smoothstep(HOWL_STARTS - 0.12, HOWL_STARTS + 0.06, _howl) * (1.0 - smoothstep(HOWL_TIME - 0.30, HOWL_TIME, _howl)) if _howl >= 0.0 else 0.0
+
+
+# What a variant adds to the gait it was given.
+func _act_out(w: float) -> void:
+	if gear and gear.has(Gear.Part.HELMET):
+		# Peering out from under the brim, which leaves the face open.
+		_lean("Head", Vector3(-0.30, 0.0, -_tilt * 0.4), w)
+	if _sneak > 0.0:
+		var low := _sneak * w * (1.0 - 0.7 * float(_attack_left > 0.0))
+		_lean("spine_01", Vector3(0.14, 0.0, 0.0), low)
+		_lean("spine_03", Vector3(0.12, _attack_side * 0.10, 0.0), low)
+		_lean("Head", Vector3(-0.22, -_attack_side * 0.12, 0.0), low)
+		for side: float in [-1.0, 1.0]:
+			# Hands held in, close to the chest.
+			_pull("upperarm" + ("_r" if side < 0.0 else "_l"), Vector3(side * 0.34, -0.90, 0.12 + 0.10 * sin(_gait * TAU + side * PI * 0.5)), 0.75 * low)
+			_pull("lowerarm" + ("_r" if side < 0.0 else "_l"), Vector3(-side * 0.18, 0.02, 1.0), 0.75 * low)
+		_crouch(0.30 * low, 0.0)
+	if frantic and _speed > 1.0:
+		# The body runs faster than it can steer.
+		var wild := w * _haste
+		_lean("spine_02", Vector3(0.06 * sin(_clock * 13.0), 0.16 * sin(_clock * 7.3), 0.12 * sin(_clock * 5.1)), wild)
+		_lean("Head", Vector3(0.10 * sin(_clock * 11.0), 0.0, 0.20 * sin(_clock * 6.7)), wild)
+	if _gasp > 0.0:
+		var out := _gasp * w
+		var heave := sin(_clock * 9.0)
+		_lean("pelvis", Vector3(0.20, 0.0, 0.09 * sin(_clock * 2.6)), out)
+		_lean("spine_01", Vector3(0.24, 0.0, 0.0), out)
+		_lean("spine_03", Vector3(0.20 + 0.06 * heave, 0.0, 0.10 * sin(_clock * 2.6 + 0.8)), out)
+		_lean("Head", Vector3(0.10 - 0.05 * heave, 0.0, 0.12 * sin(_clock * 1.9)), out)
+		for side: float in [-1.0, 1.0]:
+			_pull("upperarm" + ("_r" if side < 0.0 else "_l"), Vector3(side * 0.30, -1.0, 0.30), out)
+			_pull("lowerarm" + ("_r" if side < 0.0 else "_l"), Vector3(-side * 0.05, -1.0, 0.22 + 0.04 * heave), out)
+		_crouch(0.26 * out, 0.0)
+	if _howl >= 0.0:
+		var breath := smoothstep(0.0, HOWL_STARTS - 0.1, _howl) * (1.0 - smoothstep(HOWL_STARTS - 0.1, HOWL_STARTS + 0.08, _howl)) * w
+		var scream := _shriek() * w
+		var shake := 0.03 * sin(_clock * 41.0)
+		_lean("spine_01", Vector3(0.12 * breath - 0.14 * scream, 0.0, 0.0), 1.0)
+		_lean("spine_02", Vector3(0.12 * breath - 0.20 * scream, 0.0, shake * scream), 1.0)
+		_lean("spine_03", Vector3(0.10 * breath - 0.26 * scream, 0.0, 0.0), 1.0)
+		_lean("neck_01", Vector3(-0.16 * scream, 0.0, 0.0), 1.0)
+		_lean("Head", Vector3(0.20 * breath - 0.10 * scream, shake * 2.0 * scream, 0.0), 1.0)
+		for side: float in [-1.0, 1.0]:
+			_pull("upperarm" + ("_r" if side < 0.0 else "_l"), Vector3(side * 0.62, -0.78, -0.22), scream)
+			_pull("lowerarm" + ("_r" if side < 0.0 else "_l"), Vector3(side * 0.18, -0.72, 0.62), scream)
+
+
+func _lean(bone: String, angles: Vector3, weight: float) -> void:
+	var i: int = _slot[bone]
+	_turn[i] = Quaternion.from_euler(angles * weight) * _turn[i]
+
+
+# Draw a limb away from where the gait holds it.
+func _pull(bone: String, want: Vector3, weight: float) -> void:
+	var i: int = _slot[bone]
+	_aim[i] = _aim[i].normalized().lerp(want.normalized(), weight) if _aim_weight[i] > 0.0 else want
+	_aim_weight[i] = maxf(_aim_weight[i], weight)
+
+
 # The last hit throws the chest and head, and the arms fly out for balance.
 func _sway(w: float) -> void:
 	if _jolt.length_squared() < 0.0001:
@@ -587,6 +754,23 @@ func _pitch_over(t: float) -> void:
 		_point("hand" + tag, Vector3(side * 0.05, -0.80, 0.40).lerp(Vector3(side * 0.20, -0.06, 0.90), tip), knees)
 
 
+# Between lying flat and whatever the gait would have it do. Getting up is a fall backwards.
+func _lie_down(flat: float) -> void:
+	var turns := _turn.duplicate()
+	var aims := _aim.duplicate()
+	var weights := _aim_weight.duplicate()
+	_turn.fill(Quaternion.IDENTITY)
+	_aim_weight.fill(0.0)
+	_pitch_over(_down * LYING_AT)
+	if flat >= 1.0:
+		return
+	for i in _turn.size():
+		_turn[i] = turns[i].slerp(_turn[i], flat)
+		if weights[i] > 0.0:
+			_aim[i] = aims[i].normalized().lerp(_aim[i].normalized(), flat) if _aim_weight[i] > 0.0 else aims[i]
+			_aim_weight[i] = lerpf(weights[i], _aim_weight[i], flat)
+
+
 func _arm(tag: String, upper: Vector3, lower: Vector3, hand: Vector3, weight: float) -> void:
 	_point("upperarm" + tag, upper, weight)
 	_point("lowerarm" + tag, lower, weight)
@@ -621,7 +805,7 @@ func _drag(w: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		var tag := "_r" if side < 0.0 else "_l"
 		var pull := 0.4 if dead else sin(_crawl_phase + (0.0 if side < 0.0 else PI))
-		var strike := 1.0 if _attack_left > ATTACK_TIME[gait] * 0.4 and side < 0.0 else 0.0
+		var strike := (_blow(0.16, ATTACK_LANDS[gait], 0.50).x + _blow(0.16, ATTACK_LANDS[gait], 0.50).y * 0.35) * (1.0 if side == _attack_side else 0.55)
 		_point("upperarm" + tag, Vector3(side * lerpf(0.75, 0.28, pull * 0.5 + 0.5), -0.30 + strike * 1.0, lerpf(0.15, 1.0, pull * 0.5 + 0.5)), w)
 		_point("lowerarm" + tag, Vector3(-side * 0.10, -0.17 + strike * 0.65, 1.0), w)
 		_point("hand" + tag, Vector3(-side * 0.05, -0.02 + strike * 0.3, 1.0), w)

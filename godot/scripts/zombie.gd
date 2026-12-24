@@ -8,8 +8,11 @@ signal swung
 const FX := preload("res://scripts/combat_fx.gd")
 const Melee := preload("res://scripts/melee.gd")
 const Humanoid := preload("res://scripts/zombie_human.gd")
+const Variants := preload("res://scripts/zombie_variants.gd")
+const Gear := preload("res://scripts/zombie_gear.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
-enum Zone { BODY, HEAD, LEGS, MELEE, BLAST }
+# VEST and HELMET mean the shot met gear there. The numbers are sent, so add only at the end.
+enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
 
 const WANDER_SPEED := 1.15
 const CHASE_SPEED := 2.15
@@ -28,6 +31,24 @@ const STRIKE_RANGE := {Kind.WALKER: HIT_RANGE, Kind.RUNNER: 2.9, Kind.BRUTE: 1.7
 const HIT_COOLDOWN := {Kind.WALKER: 1.05, Kind.RUNNER: 1.25, Kind.BRUTE: 2.1, Kind.BOSS: 1.9}
 const LUNGE_SPEED := 7.4
 const LUNGE_STARTS := 0.20  # Seconds before the blow lands that the runner leaves the ground.
+# One on the ground springs at the ankles, and a jump clears it.
+const ANKLE_RANGE := 2.2
+const ANKLE_REACH := 1.5
+const ANKLE_HEIGHT := 0.7
+const ANKLE_SPEED := 4.4
+const KNOCK_DOWN := 0.9  # Seconds before one whose legs gave way starts to crawl.
+const LEGS_LEAVE := 0.35  # The share of health left to one that a leg shot would have killed.
+# Freshly turned: short sprints, a long clumsy leap, and a rest when that leap misses.
+const FRESH_LEAP := 3.6
+const FRESH_LEAP_SPEED := 8.4
+const BURST_SPEED := 7.2
+const BURST_TIME := 1.3
+const WINDED_TIME := 1.35
+const HOWL_AGAIN := 14.0
+# How a flanker comes round: how wide it swings, and when it has come far enough to close in.
+const FLANK_STEP := 0.61
+const FLANK_ENOUGH := 1.13
+const FLANK_CLOSE := 5.0
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
@@ -74,6 +95,30 @@ var crawling := false
 var hit_from := Vector3.ZERO
 ## The weapon that landed the last hit. Hand weapons shove and stop harder than bullets do.
 var hit_by := ""
+## One of Variants, and the packed state to begin in. Both are set before it enters the tree.
+var variant := Variants.PLAIN
+var start_state := 0
+## Lies still and looks dead. Woken by someone close, a shot, a howl or a hit.
+var asleep := false
+var called_to: Node3D  # Who a howl or a shot was about.
+var armor_stage: Array[int] = [Gear.Stage.GONE, Gear.Stage.GONE]  # by Gear.Part
+var _armor: Array[float] = [0.0, 0.0]
+var _hull: CollisionShape3D
+var _called_left := 0.0
+var _rising := 0.0
+var _howl_left := 0.0
+var _howl_wait := 0.0
+var _howl_due := false  # Something set it off, and it has yet to scream.
+var _howl_heard := false
+var _howl_shown := false  # The last word from the game that runs it.
+var _burst_left := 0.0
+var _burst_wait := 0.0
+var _winded_left := 0.0
+var _flank_side := 0.0  # Which way round it goes, 0 before it has picked one.
+var _flank_from := Vector3.ZERO  # Where it stood, as seen by its prey, when it set out.
+var _flank_flips := 0
+var _flank_slow := 0.0
+var _flank_done := false
 var _stunned := 0.0
 var died_hard := false
 var _enter_from := Vector3.ZERO
@@ -98,8 +143,11 @@ var _aggro_wait := 0.0
 var _was_chasing := false
 
 
-## Which body a zombie wears. It follows from the shared number alone.
-static func look_for(which: int, number: int) -> int:
+## Which body a zombie wears. It follows from the shared number, and for the armored also
+## from the gear, which was tailored to certain people.
+static func look_for(which: int, number: int, sort: int = Variants.PLAIN) -> int:
+	if sort == Variants.ARMORED:
+		return Humanoid.Look[Gear.wearer(number).to_upper()]
 	var crowd: Array = LOOKS[which]
 	return crowd[posmod(number, crowd.size())]
 
@@ -116,13 +164,14 @@ func _ready() -> void:
 	shape.shape = capsule
 	shape.position = Vector3(0.0, capsule.height * 0.5, 0.0)
 	add_child(shape)
+	_hull = shape
 
 	humanoid = Node3D.new()
 	humanoid.set_script(Humanoid)
 	add_child(humanoid)
 	# The arena number is shared online, so everyone sees the same person in the same clothes.
 	var number := arena_id if arena_id >= 0 else int(get_instance_id() % 9973)
-	humanoid.setup(look_for(kind, number), number, arena_id >= 0, kind)
+	humanoid.setup(look_for(kind, number, variant), number, arena_id >= 0, kind)
 	humanoid.slammed.connect(_on_slam)
 	humanoid.stomped.connect(_on_stomp)
 
@@ -137,8 +186,71 @@ func _ready() -> void:
 	if arena_id >= 0:
 		collision_layer = 2 if not replica else 0
 		collision_mask = 1 if not replica else 0
+	_dress(number)
 	if crawling:
 		set_crawling()
+	show_state(start_state, true)
+	humanoid.settle()
+
+
+# What can be seen of a variant from a distance.
+func _dress(number: int) -> void:
+	match variant:
+		Variants.ARMORED:
+			var outfit := Gear.outfit_for(number)
+			humanoid.wear(outfit)
+			for part in 2:
+				if humanoid.gear.has(part):
+					armor_stage[part] = Gear.Stage.WHOLE
+					_armor[part] = Gear.HOLDS[outfit][part]
+		Variants.CRAWLER:
+			humanoid.wound_legs(1.0)
+		Variants.HOWLER:
+			humanoid.gaping = 0.15
+		Variants.FLANKER:
+			humanoid.sneaking = true
+		Variants.FRESH:
+			# Not yet gray, and not yet dirty.
+			humanoid.tint("skin_tint", humanoid.tints["skin_tint"] * Vector3(1.20, 1.07, 1.02))
+			humanoid.tint("grime", humanoid.tints["grime"] * 0.15)
+
+
+## Everything about it that others must see, in one number.
+func pack_state() -> int:
+	return int(crawling) | variant << Variants.VARIANT_SHIFT \
+			| (armor_stage[0] << Variants.VEST_SHIFT | armor_stage[1] << Variants.HELMET_SHIFT if variant == Variants.ARMORED else 0) \
+			| int(asleep) * Variants.ASLEEP | int(_howl_left > 0.0) * Variants.HOWLS \
+			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED
+
+
+## Take on the state another game sent. `quietly` is for one that only now comes into view:
+## what already happened to it is not played again.
+func show_state(flags: int, quietly: bool = false) -> void:
+	if dead or variant == Variants.PLAIN and flags & 1 == 0:
+		return
+	if flags & Variants.CRAWLS and not crawling:
+		set_crawling()
+	if variant == Variants.ARMORED:
+		for part in 2:
+			var stage := (flags >> (Variants.VEST_SHIFT if part == Gear.Part.VEST else Variants.HELMET_SHIFT)) & 3
+			if stage > armor_stage[part]:
+				_set_armor_stage(part, stage, quietly)
+				_armor[part] = Gear.HOLDS[humanoid.gear.outfit][part] * (0.5 if stage == Gear.Stage.CRACKED else 0.0)
+	var sleeps := flags & Variants.ASLEEP != 0
+	if quietly and sleeps:
+		_fall_asleep()
+	elif asleep and not sleeps:
+		wake()
+	var howls := flags & Variants.HOWLS != 0
+	if howls and not _howl_shown and not quietly:
+		_start_howl()
+	elif not howls and _howl_left > 0.0 and not _howl_heard:
+		_stop_howl()
+	_howl_shown = howls
+	_burst_left = BURST_TIME if flags & Variants.BURSTS else 0.0
+	humanoid.frantic = _burst_left > 0.0
+	_winded_left = WINDED_TIME if flags & Variants.WINDED else 0.0
+	humanoid.winded = _winded_left > 0.0
 
 
 ## Walk in from this far away, drawn only, so arena zombies step out of the dark.
@@ -158,15 +270,94 @@ func set_crawling() -> void:
 	crawling = true
 	if humanoid:
 		humanoid.crawling = true
+		humanoid.wound_legs(1.0)
+		_set_height(0.66)
+
+
+# What bumps into things is as low as the body looks.
+func _set_height(height: float) -> void:
+	(_hull.shape as CapsuleShape3D).height = height
+	_hull.position.y = height * 0.5
+
+
+func _fall_asleep() -> void:
+	asleep = true
+	humanoid.lying = true
+	_set_height(0.66)
+	var up := _movement_up()
+	var down := PhysicsRayQueryParameters3D.create(global_position + up * 0.6, global_position - up * 1.5, 1)
+	var ground := get_world_3d().direct_space_state.intersect_ray(down)
+	if not ground.is_empty() and ground["normal"].dot(up) > 0.7:
+		# The skeleton is turned half way round from the body.
+		var tilt: Vector3 = global_basis.inverse() * ground["normal"]
+		humanoid.slope = Basis(Quaternion(Vector3.UP, Vector3(-tilt.x, tilt.y, -tilt.z).normalized()))
+
+
+## Stop playing dead and scramble up. `by` is who disturbed it.
+func wake(by: Node3D = null) -> void:
+	if not asleep or dead:
+		return
+	asleep = false
+	humanoid.lying = false
+	_rising = Humanoid.RISE_TIME
+	_set_height(1.8 * BUILD[kind].y)
+	_aggro_wait = 0.0
+	_play_aggro()
+	if by:
+		_call_to(by, 10.0)
+
+
+## A shot rang out close enough to hear.
+func hear_shot(by: Node3D) -> void:
+	if dead:
+		return
+	if asleep:
+		wake(by)
+	elif variant == Variants.HOWLER and not is_called():
+		_call_to(by, 10.0)
+		_howl_due = _howl_wait <= 0.0
+
+
+## Another one is screaming about someone.
+func hear_howl(by: Node3D) -> void:
+	if dead:
+		return
+	wake(by)
+	_call_to(by, Variants.HOWL_HOLD)
+	# One scream does not set off the next.
+	_howl_due = false
+	_howl_wait = maxf(_howl_wait, 9.0)
+
+
+func _call_to(by: Node3D, seconds: float) -> void:
+	called_to = by
+	_called_left = maxf(_called_left, seconds)
+
+
+func is_called() -> bool:
+	return _called_left > 0.0 and is_instance_valid(called_to)
+
+
+# Down on the ground, for whatever reason.
+func _low() -> bool:
+	return crawling or asleep
+
+
+# Zombie rounds send everyone straight at the players and keep their own rules.
+func _in_open_world() -> bool:
+	return arena_speed <= 0.0
 
 
 ## Middle of the body, used for aiming.
 func aim_center() -> Vector3:
-	return global_position + _movement_up() * (0.28 if crawling else 1.0 * BUILD[kind].y)
+	return global_position + _movement_up() * (0.28 if _low() else 1.0 * BUILD[kind].y)
 
 
 ## Which part a shot along this line touches, or -1 for a miss.
 func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
+	var cover: int = humanoid.covered_by(from, from + dir * 400.0)
+	if cover >= 0:
+		return Zone.VEST + cover
 	var head: Vector3 = humanoid.head_position()
 	var to_head := head - from
 	if (to_head - dir * to_head.dot(dir)).length() <= 0.17 * BUILD[kind].x + radius * 0.06:
@@ -174,7 +365,7 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var up := _movement_up()
 	var low := global_position
 	var high := head
-	if crawling:
+	if _low():
 		low = global_position + global_basis.z * 1.0 + up * 0.2
 	else:
 		low += up * 0.12
@@ -189,13 +380,20 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var to_spot := spot - from
 	if (to_spot - dir * to_spot.dot(dir)).length() > radius * 0.58 * BUILD[kind].x:
 		return -1
-	return Zone.LEGS if not crawling and t < 0.40 else Zone.BODY
+	return Zone.LEGS if not _low() and t < 0.40 else Zone.BODY
 
 
 func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 	if dead:
 		return false
+	amount = _wear_down(amount, zone)
+	if asleep:
+		wake(player)
 	health -= amount
+	if health <= 0.0 and zone == Zone.LEGS and not crawling and kind < Kind.BRUTE:
+		# Legs give way before life does.
+		health = full_health * LEGS_LEAVE
+		_leg_damage = full_health
 	if health <= 0.0:
 		_die(zone, health <= -0.45 * amount or zone == Zone.BLAST)
 		return true
@@ -203,14 +401,84 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 		_leg_damage += amount
 		if zone == Zone.BLAST or _leg_damage >= full_health * 0.45:
 			set_crawling()
+			_stunned = maxf(_stunned, KNOCK_DOWN)
+			_swing_in = -1.0
 	_flinch(zone)
 	return false
+
+
+## What is left of a shot after gear. A hit there still hurts, only much less.
+func after_armor(amount: float, zone: int) -> float:
+	var part := _covering(zone)
+	if part < 0:
+		return amount
+	var through: float = Gear.THROUGH[humanoid.gear.outfit][part]
+	if zone == Zone.MELEE:
+		through = Gear.BLUNT_THROUGH
+	elif zone == Zone.BLAST:
+		through = Gear.BLAST_THROUGH
+	# Whatever is more than the gear can still take goes straight through.
+	var stopped := minf(amount, _armor[part])
+	return stopped * through + amount - stopped
+
+
+# The piece of gear that is in the way of a hit there, or -1.
+func _covering(zone: int) -> int:
+	var part := -1
+	if zone == Zone.HELMET:
+		part = Gear.Part.HELMET
+	elif zone == Zone.VEST or zone == Zone.MELEE or zone == Zone.BLAST:
+		part = Gear.Part.VEST
+	return part if part >= 0 and armor_stage[part] < Gear.Stage.GONE else -1
+
+
+func _wear_down(amount: float, zone: int) -> float:
+	var part := _covering(zone)
+	if part < 0:
+		return amount
+	var left := after_armor(amount, zone)
+	_armor[part] = maxf(0.0, _armor[part] - amount)
+	var whole: float = Gear.HOLDS[humanoid.gear.outfit][part]
+	var stage := Gear.Stage.WHOLE
+	if _armor[part] <= 0.0:
+		stage = Gear.Stage.GONE
+	elif _armor[part] <= whole * 0.5:
+		stage = Gear.Stage.CRACKED
+	if stage > armor_stage[part]:
+		_set_armor_stage(part, stage, false)
+	return left
+
+
+func _set_armor_stage(part: int, stage: int, quietly: bool) -> void:
+	armor_stage[part] = stage
+	if not quietly:
+		var at := _gear_place(part)
+		if stage == Gear.Stage.GONE:
+			humanoid.gear.shed(get_parent(), part, _away())
+		WorldSfx.play_3d("armor_break", at, -4.0 if stage == Gear.Stage.GONE else -11.0, 46.0, 9.0)
+	humanoid.gear.show_stage(part, stage)
+
+
+func _gear_place(part: int) -> Vector3:
+	return humanoid.head_position() if part == Gear.Part.HELMET else humanoid.chest_position()
 
 
 ## Blood and a stagger. Also used by guests, who learn the real damage from the host.
 func show_hit(zone: int) -> void:
 	var up := _movement_up()
 	var away := _away()
+	if zone >= Zone.VEST:
+		# Gear stops the shot: no blood, but the body behind it still feels the blow.
+		var part := zone - Zone.VEST
+		var spot := _gear_place(part) - away * 0.17
+		if part == Gear.Part.HELMET:
+			FX.armor_spark(get_parent(), spot, up * 0.5 - away)
+			WorldSfx.play_impact("helmet", spot)
+		else:
+			FX.armor_puff(get_parent(), spot, up * 0.3 - away, Gear.SHREDS.get(humanoid.gear.outfit if humanoid.gear else 0, Color("1D2128")))
+			WorldSfx.play_impact("kevlar", spot)
+		humanoid.react_hit(part == Gear.Part.HELMET, away, 0.6)
+		return
 	var at: Vector3 = humanoid.head_position() if zone == Zone.HEAD else aim_center()
 	if zone == Zone.LEGS:
 		at = global_position + up * 0.45
@@ -230,13 +498,17 @@ func _away() -> Vector3:
 
 func _flinch(zone: int) -> void:
 	_flinch_t = 0.24
+	if _howl_left > 0.0 and not _howl_heard:
+		# Hurt while it draws breath, so it has to start over.
+		_stop_howl()
+		_howl_wait = 2.5
 	show_hit(zone)
 	var blow := _blow(zone)
 	if not blow.is_empty():
 		_take_blow(blow)
 		return
 	# Heavy zombies push through gunfire.
-	velocity += _away() * (3.0 if kind < Kind.BRUTE else 0.5)
+	velocity += _away() * (0.5 if kind >= Kind.BRUTE else (1.2 if zone >= Zone.VEST else 3.0))
 
 
 # Hand weapons each shove and stop by their own amount.
@@ -260,6 +532,9 @@ func _blow(zone: int) -> Dictionary:
 func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	if dead:
 		return
+	if zone >= Zone.VEST:
+		zone = Zone.HEAD if zone == Zone.HELMET else Zone.BODY
+		hard = false
 	dead = true
 	died_hard = hard
 	_chasing = false
@@ -349,12 +624,20 @@ func _physics_process(delta: float) -> void:
 	if replica:
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
+		_tick_howl(delta)
 		humanoid.animate(delta, target_speed, kind == Kind.RUNNER or target_speed > 4.2, true)
 		_tick_voice(delta, target_speed)
+		return
+	if asleep:
+		_tick_sleep(delta)
 		return
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
 	_flinch_t = maxf(_flinch_t - delta, 0.0)
 	_stunned = maxf(_stunned - delta, 0.0)
+	_called_left = maxf(_called_left - delta, 0.0)
+	_rising = maxf(_rising - delta, 0.0)
+	_tick_howl(delta)
+	_tick_burst(delta)
 	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
@@ -382,12 +665,18 @@ func _physics_process(delta: float) -> void:
 			# Heavy kinds plant their feet for the slam.
 			speed *= 0.35 if kind < Kind.BRUTE else 0.0
 			if _lunging():
-				speed = LUNGE_SPEED
+				speed = _leap_speed()
+		elif _burst_left > 0.0:
+			# Faster than it can steer.
+			speed = BURST_SPEED
+			wish = wish.rotated(up, 0.42 * sin(_burst_left * 7.0 + float(arena_id)))
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
 	else:
 		wish = _wander_dir.slide(up)
-	if _stunned > 0.0:
+	if _winded_left > 0.0:
+		speed = 0.0
+	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
 	if arena_id >= 0 and (_chasing or home_range <= 0.0):
@@ -399,7 +688,7 @@ func _physics_process(delta: float) -> void:
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
-	if _swing_in >= 0.0 and player:
+	if (_swing_in >= 0.0 or _howl_left > 0.0) and player:
 		Boot.face_direction(self, up, player.global_position - global_position)
 	elif planar.length() > 0.15:
 		Boot.face_direction(self, up, planar)
@@ -411,18 +700,143 @@ func _physics_process(delta: float) -> void:
 	_try_hit_player(delta)
 
 
+# Someone lies here. Only what comes near can change that.
+func _tick_sleep(delta: float) -> void:
+	if not is_on_floor():
+		velocity -= up_direction * GRAVITY * delta
+		move_and_slide()
+	else:
+		velocity = Vector3.ZERO
+	humanoid.animate(delta, 0.0, false, true)
+	if player == null:
+		return
+	var reach := Variants.WAKE_WALK
+	if Variants.creeping(player):
+		reach = Variants.WAKE_CREEP
+	elif Variants.pace_of(player) > 6.0:
+		reach = Variants.WAKE_RUN
+	if global_position.distance_to(player.global_position) < reach:
+		wake(player)
+
+
+func _start_howl() -> void:
+	_howl_left = Humanoid.HOWL_TIME
+	_howl_wait = HOWL_AGAIN
+	_howl_due = false
+	_howl_heard = false
+	_swing_in = -1.0
+	humanoid.howl()
+
+
+func _stop_howl() -> void:
+	_howl_left = 0.0
+	humanoid.hush()
+
+
+func _tick_howl(delta: float) -> void:
+	_howl_wait = maxf(_howl_wait - delta, 0.0)
+	if _howl_left > 0.0:
+		_howl_left = maxf(_howl_left - delta, 0.0)
+		if not _howl_heard and _howl_left <= Humanoid.HOWL_TIME - Humanoid.HOWL_STARTS:
+			_howl_heard = true
+			WorldSfx.play_3d("zombie_howl", humanoid.head_position(), 0.0, 90.0, 16.0)
+			if not replica and player:
+				for other in get_tree().get_nodes_in_group("zombies"):
+					if other != self and other.global_position.distance_to(global_position) <= Variants.HOWL_RANGE:
+						other.hear_howl(player)
+		return
+	if replica or variant != Variants.HOWLER or not _chasing or player == null or crawling or _stunned > 0.0 or _howl_wait > 0.0 or _swing_in >= 0.0:
+		return
+	if _howl_due or _open_to(player):
+		_start_howl()
+
+
+func _tick_burst(delta: float) -> void:
+	if variant != Variants.FRESH:
+		return
+	_winded_left = maxf(_winded_left - delta, 0.0)
+	_burst_left = maxf(_burst_left - delta, 0.0)
+	_burst_wait = maxf(_burst_wait - delta, 0.0)
+	if crawling or _stunned > 0.0 or _swing_in >= 0.0 or not _chasing:
+		_burst_left = 0.0
+	elif _burst_left <= 0.0 and _burst_wait <= 0.0 and _winded_left <= 0.0 and player:
+		var gap := global_position.distance_to(player.global_position)
+		if gap > 4.0 and gap < 24.0:
+			_burst_left = BURST_TIME
+			_burst_wait = BURST_TIME + randf_range(1.4, 2.8)
+	humanoid.frantic = _burst_left > 0.0
+	humanoid.winded = _winded_left > 0.0
+
+
+# Where a flanker heads: a step further round its prey each time, out of the line it is
+# expected on, until it stands well to the side or gets too close to bother.
+func _flank_goal() -> Vector3:
+	var up := _movement_up()
+	var prey := player.global_position
+	var out := (global_position - prey).slide(up)
+	var gap := out.length()
+	if gap < 0.01:
+		return prey
+	out /= gap
+	if _flank_side == 0.0:
+		_flank_from = out
+		_flank_side = _better_side(out, gap, up)
+	if _flank_done:
+		if gap > 15.0:
+			_flank_side = 0.0
+			_flank_done = false
+			_flank_flips = 0
+		return prey
+	if gap < FLANK_CLOSE or absf(_flank_from.signed_angle_to(out, up)) > FLANK_ENOUGH:
+		_flank_done = true
+		return prey
+	return prey + out.rotated(up, _flank_side * FLANK_STEP) * maxf(gap * 0.88, 3.5)
+
+
+# The side with more to hide behind on the way.
+func _better_side(out: Vector3, gap: float, up: Vector3) -> float:
+	var space := get_world_3d().direct_space_state
+	var eye := player.global_position + up * 1.5
+	var best := 1.0 if randf() < 0.5 else -1.0
+	var cover := {1.0: 0, -1.0: 0}
+	for side: float in cover:
+		for turn: float in [0.4, 0.7, 1.0]:
+			var spot := player.global_position + out.rotated(up, side * turn) * gap * 0.8 + up * 0.9
+			var query := PhysicsRayQueryParameters3D.create(eye, spot, 1)
+			if player is CollisionObject3D:
+				query.exclude = [player.get_rid()]
+			cover[side] += int(not space.intersect_ray(query).is_empty())
+	return best if cover[1.0] == cover[-1.0] else (1.0 if cover[1.0] > cover[-1.0] else -1.0)
+
+
+# Something is in the way: try the other side once, then come straight on.
+func _watch_flank(delta: float) -> void:
+	_flank_slow = _flank_slow + delta if get_real_velocity().length() < 0.5 and _stunned <= 0.0 else 0.0
+	if _flank_slow > 0.9:
+		_flank_slow = 0.0
+		_flank_side = -_flank_side
+		_flank_flips += 1
+		_flank_done = _flank_flips > 1
+		_path_t = 0.0
+
+
 func _next_waypoint(delta: float) -> Vector3:
-	if not nav_map.is_valid() or not (_on_nav(global_position) and _on_nav(player.global_position)):
-		return player.global_position
+	var goal := player.global_position
+	if variant == Variants.FLANKER and not crawling and _in_open_world():
+		goal = _flank_goal()
+		if not _flank_done:
+			_watch_flank(delta)
+	if not nav_map.is_valid() or not (_on_nav(global_position) and _on_nav(goal)):
+		return goal
 	_path_t -= delta
 	if _path_t <= 0.0 or _path_at >= _path.size():
 		_path_t = PATH_EVERY + randf() * 0.1
-		_path = NavigationServer3D.map_get_path(nav_map, global_position, player.global_position, true)
+		_path = NavigationServer3D.map_get_path(nav_map, global_position, goal, true)
 		_path_at = 1
 	while _path_at < _path.size() - 1 and (_path[_path_at] - global_position).slide(Vector3.UP).length() < 0.35:
 		_path_at += 1
 	if _path_at >= _path.size():
-		return player.global_position
+		return goal
 	return _path[_path_at]
 
 
@@ -448,13 +862,29 @@ func _spacing(up: Vector3) -> Vector3:
 func _can_reach(reach: float) -> bool:
 	var up := _movement_up()
 	var gap := player.global_position - global_position
-	if absf(gap.dot(up)) > HIT_HEIGHT:
+	if absf(gap.dot(up)) > (ANKLE_HEIGHT if _grabs_ankles() else HIT_HEIGHT):
 		return false
 	return gap.slide(up).length() <= reach * (1.0 if kind < Kind.BRUTE else 1.25)
 
 
+func _grabs_ankles() -> bool:
+	return crawling and _in_open_world()
+
+
 func _lunging() -> bool:
-	return kind == Kind.RUNNER and not crawling and _swing_in >= 0.0 and _swing_in < LUNGE_STARTS
+	return (kind == Kind.RUNNER and not crawling or _grabs_ankles()) and _swing_in >= 0.0 and _swing_in < LUNGE_STARTS
+
+
+func _leap_speed() -> float:
+	if crawling:
+		return ANKLE_SPEED
+	return FRESH_LEAP_SPEED if variant == Variants.FRESH else LUNGE_SPEED
+
+
+func _strike_range() -> float:
+	if crawling:
+		return ANKLE_RANGE if _in_open_world() else HIT_RANGE
+	return FRESH_LEAP if variant == Variants.FRESH else STRIKE_RANGE[kind]
 
 
 func _try_hit_player(delta: float) -> void:
@@ -463,13 +893,18 @@ func _try_hit_player(delta: float) -> void:
 		return
 	if _swing_in >= 0.0:
 		_swing_in -= delta
-		if _swing_in < 0.0 and _can_reach(HIT_REACH) and _clear_reach():
+		if _swing_in >= 0.0:
+			return
+		if _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
 			if arena_attack.is_valid():
 				arena_attack.call(player, DAMAGE[kind])
 			elif player.has_method("take_damage"):
 				player.take_damage(DAMAGE[kind])
+		elif variant == Variants.FRESH and not crawling:
+			_winded_left = WINDED_TIME
+			_hit_cd = maxf(_hit_cd, WINDED_TIME + 0.2)
 		return
-	if _hit_cd > 0.0 or not _can_reach(STRIKE_RANGE[kind] if not crawling else HIT_RANGE):
+	if _hit_cd > 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or not _can_reach(_strike_range()):
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
@@ -520,8 +955,8 @@ func _open_to(body: Node3D) -> bool:
 func _clear_reach() -> bool:
 	if arena_id < 0:
 		return true
-	var up := _movement_up()
-	var query := PhysicsRayQueryParameters3D.create(global_position + up * 1.5, player.global_position + up * 1.5, 1)
+	var up := _movement_up() * (0.45 if _grabs_ankles() else 1.5)
+	var query := PhysicsRayQueryParameters3D.create(global_position + up, player.global_position + up, 1)
 	if player is CollisionObject3D:
 		query.exclude = [player.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
@@ -534,6 +969,9 @@ func _update_mood() -> void:
 	if arena_speed > 0.0:
 		_chasing = true
 		return
+	if is_called() and player == called_to:
+		_chasing = true
+		return
 	var dist := global_position.distance_to(player.global_position)
 	if _chasing:
 		_chasing = dist <= lose_range
@@ -544,6 +982,7 @@ func _update_mood() -> void:
 ## Shot from afar: go after whoever did it.
 func provoke(by: Node3D) -> void:
 	player = by
+	wake(by)
 	if not dead and global_position.distance_to(by.global_position) <= lose_range:
 		if not _chasing:
 			_play_aggro()
@@ -553,10 +992,14 @@ func provoke(by: Node3D) -> void:
 func _tick_voice(delta: float, pace: float) -> void:
 	_groan_wait = maxf(_groan_wait - delta, 0.0)
 	_aggro_wait = maxf(_aggro_wait - delta, 0.0)
-	if _chasing and not _was_chasing and arena_speed <= 0.0:
+	if _chasing and not _was_chasing and arena_speed <= 0.0 and variant != Variants.FLANKER and variant != Variants.HOWLER:
 		_play_aggro()
 	_was_chasing = _chasing
-	if dead or pace < 0.2 or _groan_wait > 0.0:
+	if dead or asleep or pace < 0.2 or _groan_wait > 0.0:
+		return
+	if variant == Variants.FLANKER or variant == Variants.CRAWLER and randf() < 0.6:
+		# These are heard late.
+		_groan_wait = randf_range(9.0, 16.0) if variant == Variants.FLANKER else 4.0
 		return
 	if WorldSfx.zombie_groan(global_position + _movement_up() * 1.35):
 		_groan_wait = randf_range(3.4, 7.2) if _chasing else randf_range(4.6, 9.0)

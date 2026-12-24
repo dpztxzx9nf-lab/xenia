@@ -98,6 +98,8 @@ var hud: Hud
 var following := false
 ## When set, these controls are used instead of the keyboard: [throttle, brake, steer, handbrake].
 var autopilot: Array = []
+## Optional. Returns bodies the buggy should strike even when they do not share its collision layer.
+var hunt: Callable
 
 var _sound: Sound
 var _seats: Array[Dictionary] = [{}, {}]
@@ -267,6 +269,10 @@ func _take(player: Node3D, seat: int, id: int) -> void:
 	record["weapon"] = String(player.get("weapon")) if player.get("weapon") != null else ""
 	if player.has_method("_set_weapon"):
 		player._set_weapon("")
+	elif not is_local:
+		var held: Variant = player.get("humanoid")
+		if is_instance_valid(held) and held.has_method("set_weapon"):
+			held.set_weapon("")
 	if player.get("match_controls_locked") != null:
 		record["was_locked"] = player.match_controls_locked
 		player.match_controls_locked = true
@@ -340,7 +346,11 @@ func _way_out(player: Node3D, seat: int) -> Vector3:
 	room.exclude = [get_rid(), player.get_rid()] if player is CollisionObject3D else [get_rid()]
 	var space := get_world_3d().direct_space_state
 	var side := -1.0 if seat == DRIVER else 1.0
-	for spot: Vector3 in [Vector3(side * 1.25, 0, 0.1), Vector3(-side * 1.25, 0, 0.1), Vector3(side * 1.25, 0, 1.2), Vector3(0, 0, 2.2), Vector3(0, 0, -2.3)]:
+	for spot: Vector3 in [
+		Vector3(side * 1.25, 0, 0.1), Vector3(-side * 1.25, 0, 0.1), Vector3(side * 1.25, 0, 1.2),
+		Vector3(-side * 1.25, 0, 1.2), Vector3(side * 1.7, 0, -0.8), Vector3(-side * 1.7, 0, -0.8),
+		Vector3(0, 0, 2.2), Vector3(0, 0, -2.3), Vector3(side * 2.1, 0, 0.4), Vector3(0, 0, 3.1),
+	]:
 		var at := global_transform * spot
 		var down := PhysicsRayQueryParameters3D.create(at + up * 1.6, at - up * 2.5, 1, room.exclude)
 		var ground := space.intersect_ray(down)
@@ -474,7 +484,8 @@ func apply_network_state(state: Dictionary) -> bool:
 	var clean := Sync.checked(state)
 	if clean.is_empty():
 		return false
-	following = true
+	# The driver keeps the wheel when the server repeats a state that still seats them.
+	following = not (local_seat() == DRIVER and int(clean["o"][0]) == sync.my_id())
 	_rest = 0.0
 	if clean["e"] != engine and clean["e"] == Engine_.STARTING:
 		_sound.crank()
@@ -552,6 +563,8 @@ func _physics_process(delta: float) -> void:
 		elif who.get("hurt_flash") != null:
 			# Their own walking step normally fades this.
 			who.hurt_flash = maxf(0.0, who.hurt_flash - delta)
+		if is_instance_valid(who) and who.get("hit_marker") != null:
+			who.hit_marker = maxf(0.0, float(who.hit_marker) - delta)
 	_tick_spared(delta)
 	if not following and global_position.distance_squared_to(_now.origin) > 0.01:
 		# Stand it up on a round world before it is seen.
@@ -568,6 +581,7 @@ func _physics_process(delta: float) -> void:
 	if _rest > REST_AFTER and engine == Engine_.OFF:
 		return
 	_drive(delta)
+	_strike_prey()
 	_now = global_transform.orthonormalized()
 	_tick_lean(delta)
 	var still := velocity.length() < 0.05 and throttle < 0.01 and occupant(DRIVER) == null
@@ -752,6 +766,28 @@ func _shift(along: float, delta: float) -> void:
 		var share := pace / (REVERSE_SPEED * 1.2 if along < 0.0 else GEAR_TOP[_gear - 1])
 		want = clampf(lerpf(900.0, 6400.0, share), 900.0 + 900.0 * throttle, 6600.0)
 	rpm = lerpf(rpm, want, 1.0 - exp(-delta * 9.0))
+
+
+## World zombies sit on another layer, so the slide never sees them. Strike anyone the hunt lists.
+func _strike_prey() -> void:
+	if following or not hunt.is_valid():
+		return
+	var pace := velocity.length()
+	if pace < 1.2:
+		return
+	var found: Variant = hunt.call()
+	if typeof(found) != TYPE_ARRAY:
+		return
+	for item: Variant in found:
+		var body := item as Node3D
+		if body == null or not is_instance_valid(body) or _spared.has(body) or body.get("dead") == true:
+			continue
+		var local: Vector3 = global_transform.affine_inverse() * body.global_position
+		if absf(local.x) > 1.2 or local.y < -0.5 or local.y > 2.3 or local.z > 1.35 or local.z < -2.15:
+			continue
+		bumped.emit(body, pace)
+		velocity *= 0.88
+		_spare(body)
 
 
 ## Passes through someone for a moment, so they are neither hit again nor pushed along.

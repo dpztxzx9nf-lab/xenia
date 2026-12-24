@@ -7,7 +7,10 @@ const LOCAL_SIZE := 90.0
 const MARK_LAYER := 2
 
 var play_root: Node3D
+var zone: Node3D
+var buggies: Dictionary = {}
 var _cam: Camera3D
+var _icons: Control
 var _mark_nodes: Array[MeshInstance3D] = []
 var _player_pin: MeshInstance3D
 var _zombie_pins: Array[MeshInstance3D] = []
@@ -47,6 +50,11 @@ func _ready() -> void:
 	vp.add_child(_cam)
 
 	_player_pin = _pin(Color("1AA6B8"), 3.2)
+	_icons = Control.new()
+	_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icons.size = Vector2(VIEW, VIEW)
+	_icons.draw.connect(_draw_buggies)
+	add_child(_icons)
 
 
 func _process(_delta: float) -> void:
@@ -65,6 +73,47 @@ func _process(_delta: float) -> void:
 	_player_pin.global_position = player.global_position + up * 4.0
 	_sync_zombies(player)
 	_sync_marks()
+	if _icons:
+		_icons.queue_redraw()
+
+
+func _draw_buggies() -> void:
+	if buggies.is_empty() or play_root == null or _icons == null:
+		return
+	var player := play_root.find_child("Player", true, false) as Node3D
+	if player == null:
+		return
+	var origin := player.global_position
+	var up := origin.normalized()
+	var look := -player.global_transform.basis.z
+	look = look - up * look.dot(up)
+	if look.length() < 0.001:
+		look = up.cross(Vector3.RIGHT)
+	look = look.normalized()
+	var right := look.cross(up).normalized()
+	var mid := Vector2(VIEW, VIEW) * 0.5
+	var scale := VIEW / LOCAL_SIZE
+	for id: Variant in buggies:
+		var buggy: Node3D = buggies[id]
+		if not is_instance_valid(buggy):
+			continue
+		var delta: Vector3 = buggy.global_position - origin
+		var flat := Vector2(delta.dot(right), -delta.dot(look))
+		var edge := VIEW * 0.5 - 10.0
+		if flat.length() > edge:
+			flat = flat.normalized() * edge
+		var at := mid + flat * scale
+		var nose := -buggy.global_transform.basis.z
+		var heading := Vector2(nose.dot(right), -nose.dot(look))
+		if heading.length() < 0.001:
+			heading = Vector2.UP
+		heading = heading.normalized()
+		var side := Vector2(-heading.y, heading.x)
+		var tip := at + heading * 7.0
+		var left := at - heading * 5.0 + side * 4.0
+		var back := at - heading * 5.0 - side * 4.0
+		_icons.draw_colored_polygon(PackedVector2Array([tip, left, back]), Color("F56B1A"))
+		_icons.draw_polyline(PackedVector2Array([tip, left, back, tip]), Color("FFF4D6"), 1.2)
 
 
 func _pin(color: Color, radius: float) -> MeshInstance3D:

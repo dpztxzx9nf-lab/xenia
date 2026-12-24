@@ -248,7 +248,8 @@ func send(data: Dictionary) -> void:
 		var payload := data.duplicate()
 		if not payload.has("op"):
 			payload["op"] = String(payload.get("t", "msg"))
-		var reliable := String(payload.get("op", "")) != "pose" and String(payload.get("op", "")) != "state"
+		var op := String(payload.get("op", ""))
+		var reliable: bool = op != "pose" and op != "state" and (op != "vehicle" or payload.get("sure") == true)
 		_link.send(payload, reliable)
 		return
 	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN and connected:
@@ -411,6 +412,11 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 				"ends": data.get("ends", []),
 				"swing": data.get("swing", false),
 			})
+		"vehicle", "vehicle_ask", "vehicles":
+			if not data.has("t"):
+				data["t"] = op
+			message.emit(int(data.get("from", 0)), data)
+			world_event.emit(data)
 		_:
 			world_event.emit(data)
 

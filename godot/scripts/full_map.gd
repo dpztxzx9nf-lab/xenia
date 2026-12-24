@@ -11,6 +11,7 @@ var play_root: Node3D
 var zone: Node3D
 var buggies: Dictionary = {}
 var _roads: Control
+var _ways: Control
 var _pivot: Node3D
 var _cam: Camera3D
 var _vp: SubViewport
@@ -97,7 +98,7 @@ func _ready() -> void:
 	_apply_cam()
 
 	var hint := Label.new()
-	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  MARK    M / ESC  CLOSE"
+	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  MARK / WAYPOINT    M / ESC  CLOSE"
 	hint.position = Vector2(520, 860)
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color.WHITE)
@@ -107,6 +108,11 @@ func _ready() -> void:
 	_roads.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_roads.set_script(load("res://scripts/vehicles/highway_map.gd"))
 	add_child(_roads)
+	_ways = Control.new()
+	_ways.name = "WaypointMap"
+	_ways.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ways.set_script(load("res://scripts/region_waypoint_map.gd"))
+	add_child(_ways)
 
 
 func _fit_view() -> void:
@@ -134,6 +140,11 @@ func _process(_delta: float) -> void:
 		_roads.buggies = buggies
 		_roads.play_root = play_root
 		_roads.queue_redraw()
+	if _ways:
+		_ways.zone = zone
+		if play_root and play_root.get("_waypoints"):
+			_ways.unlocked = play_root._waypoints.unlocked
+		_ways.queue_redraw()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -170,6 +181,12 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _click_mark(screen: Vector2, remove_only: bool) -> void:
+	if not remove_only and _ways and _ways.has_method("hit_id"):
+		var way_id := String(_ways.hit_id(screen))
+		if way_id != "":
+			if play_root and play_root.has_method("fast_travel"):
+				play_root.fast_travel(way_id)
+			return
 	var hit := _ray_globe(screen)
 	if hit == Vector3.ZERO:
 		return

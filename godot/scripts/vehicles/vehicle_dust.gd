@@ -1,5 +1,6 @@
 extends Node3D
 ## Dust and grit thrown up behind the rear wheels: a few soft, flat puffs that swell and fade.
+## A car sliding on pavement leaves white tyre smoke instead.
 
 ## What the ground gives off, by the region's buggy variant: tint, puff size, lift and fall.
 const GROUND := {
@@ -8,6 +9,7 @@ const GROUND := {
 	"desert_baja": {"tint": Color("C08A58"), "size": 1.35, "rise": 1.0, "fall": 0.3},
 	"harbor_utility": {"tint": Color("B9C7CC"), "size": 0.7, "rise": 1.5, "fall": -4.5},
 }
+const SMOKE := {"tint": Color("E9EAEE"), "size": 1.7, "rise": 0.9, "fall": 1.1}
 const PUFFS := 20  # For each wheel.
 const FAST := 13.0
 const SLIDING := 2.6
@@ -60,7 +62,7 @@ func follow(buggy: Node3D) -> void:
 		return
 	var pace := absf(buggy.speed)
 	var sliding: bool = absf(buggy.slip) > SLIDING or buggy.drifting()
-	var going: bool = buggy.wheels_down >= 2 and pace > 2.0 and (sliding or pace > FAST or (buggy.boosting and pace > 3.0))
+	var going: bool = buggy.grounded() and pace > 2.0 and (sliding or pace > FAST or (buggy.boosting and pace > 3.0))
 	if going:
 		var eye := get_viewport().get_camera_3d()
 		going = eye != null and eye.global_position.distance_to(global_position) < FAR
@@ -69,17 +71,21 @@ func follow(buggy: Node3D) -> void:
 			trail.emitting = going
 	if not going:
 		return
-	var kind: String = buggy.ground_kind()
-	if kind != ground and GROUND.has(kind):
+	var smoking: bool = buggy.paved and buggy.drifting() and buggy.seat_count() > 1
+	var kind: String = "smoke" if smoking else buggy.ground_kind()
+	var look: Dictionary = SMOKE if smoking else GROUND.get(kind, GROUND["town_patrol"])
+	if kind != ground:
 		ground = kind
-		_paint.albedo_color = GROUND[kind]["tint"]
-	var look: Dictionary = GROUND.get(ground, GROUND["town_patrol"])
+		_paint.albedo_color = look["tint"]
 	# Thin on pavement, thick on dirt or in a slide.
-	var thick: float = look["size"] * (1.0 if sliding or buggy.boosting else 0.7) * (0.75 if buggy.paved else 1.0)
+	var thick: float = look["size"] * (1.0 if sliding or buggy.boosting else 0.7) * (0.75 if buggy.paved and not smoking else 1.0)
 	var up: Vector3 = buggy.up_way()
+	var wheels: Array[Vector3] = buggy.model.wheels
 	for i in 2:
 		var trail := _trails[i]
-		trail.position = buggy.model.WHEELS[2 + i] * Vector3(1, 0, 1) + Vector3(0, buggy.wheel_heights[2 + i] + 0.08, 0.30)
+		# A bike has one rear wheel for both.
+		var wheel := maxi(wheels.size() - 2 + i, wheels.size() / 2)
+		trail.position = wheels[wheel] * Vector3(1, 0, 1) + Vector3(0, buggy.wheel_heights[wheel] + 0.08, 0.30)
 		# Directions are in the buggy's own space; the pull is in the world's.
 		var throw := Vector3(buggy.slip * DRAGGED, look["rise"] * 1.6, 1.6 - pace * DRAGGED)
 		trail.direction = throw.normalized()

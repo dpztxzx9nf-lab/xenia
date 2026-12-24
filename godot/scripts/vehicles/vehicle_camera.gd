@@ -3,8 +3,6 @@ extends Node3D
 ## chase view, and the driving and dashboard controls. drivable_buggy.gd makes one when needed.
 
 const Hands := preload("res://scripts/vehicles/vehicle_hands.gd")
-const EYE_HEIGHT := 1.60
-const EYE_BACK := 0.40
 const REST_PITCH := -0.13
 const MOUSE_SENSITIVITY := 0.0025  # As in orbit_camera.gd.
 const PAD_SPEED := 220.0 * PI / 180.0
@@ -15,8 +13,6 @@ const RECENTRE_AFTER := 1.6
 const SPEED_FOV := 7.0
 const BOOST_FOV := 5.0
 const BOOST_KICK := 0.022  # Radians, upwards.
-const CHASE_BACK := 5.0
-const CHASE_UP := 1.75
 const LOOKING_AT_DASH := 0.30  # Radians from the middle of the dashboard.
 
 var buggy: Node3D
@@ -37,6 +33,7 @@ var _chase := Vector3.FORWARD
 var _chase_reach := 1.0
 var _pad_armed := false
 var _clock := 0.0
+var _lean := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -55,7 +52,7 @@ func begin(who: Node3D, at: int) -> void:
 	driving = at == 0
 	first_person = true
 	_yaw = 0.0
-	_pitch = REST_PITCH
+	_pitch = _rest_pitch()
 	_chase = -buggy.global_basis.z
 	_pad_armed = false
 	_fov = 0.0
@@ -149,13 +146,18 @@ func looking_at_dash() -> bool:
 
 
 func dash_point() -> Vector3:
-	return buggy.model.global_transform * buggy.model.hub.transform * buggy.model.DASH_CENTRE
+	return buggy.model.global_transform * buggy.model.hub.transform * buggy.model.dash_point()
+
+
+## A rider looks further down than a driver to have the dials in view.
+func _rest_pitch() -> float:
+	return float(buggy.profile.get("gaze", REST_PITCH)) if first_person else REST_PITCH
 
 
 func toggle_view() -> void:
 	first_person = not first_person
 	_yaw = 0.0
-	_pitch = REST_PITCH
+	_pitch = _rest_pitch()
 	_chase = -buggy.global_basis.z
 	_chase_reach = 0.0
 	_fov = 0.0
@@ -239,7 +241,9 @@ func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
 
 
 func _want_seat(wanted: int) -> void:
-	if wanted != seat and not buggy.swap_seat(player):
+	if wanted >= buggy.seat_count():
+		buggy.hud.note("ONE SEAT ONLY")
+	elif wanted != seat and not buggy.swap_seat(player):
 		buggy.hud.note("SEAT %d IS TAKEN" % (wanted + 1))
 
 
@@ -279,7 +283,7 @@ func finish_frame() -> void:
 	if _untouched > RECENTRE_AFTER and pace > 0.12 and not buggy.hud.is_open:
 		var ease_back := 1.0 - exp(-delta * 1.8)
 		_yaw = lerpf(_yaw, 0.0, ease_back)
-		_pitch = lerpf(_pitch, REST_PITCH, ease_back)
+		_pitch = lerpf(_pitch, _rest_pitch(), ease_back)
 	_jolt = lerpf(_jolt, 0.0, 1.0 - exp(-delta * 8.0))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 5.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
@@ -294,14 +298,15 @@ func finish_frame() -> void:
 
 
 func _sit() -> void:
-	var hub: Transform3D = buggy.model.hub.transform
 	var bob := float(Settings.get_value("bob"))
 	var shake := float(Settings.get_value("shake"))
-	# The head rides with the body, but steadier.
-	var neck := Basis.from_euler(hub.basis.get_euler() * (0.35 + 0.25 * bob))
-	var eye := Vector3(buggy.model.SEATS[seat].x, EYE_HEIGHT + hub.origin.y * (0.5 + 0.4 * bob), EYE_BACK)
-	var lean := hub.basis.get_euler()
-	eye += Vector3(-lean.z * 0.45, 0, lean.x * 0.35) * bob
+	# The body leans on its springs. The head rides with it, but steadier.
+	var lean: Vector2 = buggy.lean
+	_lean = _lean.lerp(lean, 1.0 - exp(-get_process_delta_time() * 14.0))
+	var steady := 0.65 - 0.25 * bob
+	var neck := Basis(Vector3.BACK, _lean.y * steady) * Basis(Vector3.RIGHT, -_lean.x * steady)
+	var eye: Vector3 = buggy.model.eye(seat) + buggy.model.hub.transform.origin
+	eye += Vector3(_lean.y * 0.10, 0, _lean.x * 0.12) * bob
 	var pace: float = buggy.top_speed_share()
 	var buzz := shake * (_jolt * absf(sin(_clock * 47.0)) + 0.0011 * smoothstep(0.55, 1.0, pace) * sin(_clock * 61.0))
 	# Glance a little into the corner.
@@ -322,8 +327,9 @@ func _follow(delta: float) -> void:
 	var way := _chase.rotated(up, _yaw)
 	var right := way.cross(up).normalized()
 	var facing := way.rotated(right, _pitch)
-	var pivot := here + up * CHASE_UP
-	var goal := pivot - facing * CHASE_BACK + up * 0.25
+	var away: Vector2 = buggy.profile["chase"]
+	var pivot := here + up * away.y
+	var goal := pivot - facing * away.x + up * 0.25
 	var ball := SphereShape3D.new()
 	ball.radius = 0.25
 	var sweep := PhysicsShapeQueryParameters3D.new()

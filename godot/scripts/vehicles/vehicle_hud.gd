@@ -11,7 +11,8 @@ const YELLOW := Color("F7B317")
 const RED := Color("FF4A5E")
 const TEAL := Color("1AA6B8")
 const INK := Color("1D1622")
-const CARD := Vector2(400, 158)
+const CARD := Vector2(400, 184)
+const TITLE := 26.0  # The strip across the card with the name of the vehicle.
 const MENU := Vector2(330, 236)
 const HINT_TIME := 7.0
 const NOTE_TIME := 1.8
@@ -147,7 +148,7 @@ func _draw_prompt(screen: Vector2) -> void:
 		return
 	var ready: bool = buggy.can_enter(player, seat)
 	var text := ("DRIVE" if seat == 0 else "RIDE") if ready else "LOCKED"
-	_keys(Vector2(screen.x * 0.5, screen.y * 0.72), [[_key("interact"), text]], 1.0)
+	_keys(Vector2(screen.x * 0.5, screen.y * 0.72), [[_key("interact"), text + "  " + buggy.class_title()]], 1.0)
 
 
 func _draw_hints(screen: Vector2) -> void:
@@ -157,7 +158,9 @@ func _draw_hints(screen: Vector2) -> void:
 		return
 	if _hints <= 0.0:
 		return
-	var list := [["Y" if _with_pad else "1  2", "SEATS"], ["X" if _with_pad else "F", "DASHBOARD"], [_key("toggle_camera_view"), "VIEW"]]
+	var list := [["X" if _with_pad else "F", "DASHBOARD"], [_key("toggle_camera_view"), "VIEW"]]
+	if buggy.seat_count() > 1:
+		list.push_front(["Y" if _with_pad else "1  2", "SEATS"])
 	_keys(at, list, minf(1.0, _hints))
 
 
@@ -167,8 +170,12 @@ func _draw_card(screen: Vector2) -> void:
 	var box := Rect2((screen - CARD - Vector2(24, 20)).round(), CARD)
 	_plate(box, PLATE)
 	var x := box.position.x + 16
-	var y := box.position.y
 	var right := box.end.x - 16
+	_plate(Rect2(box.position, Vector2(CARD.x, TITLE)), Color(0.045, 0.07, 0.10, 0.85))
+	_plate(Rect2(x, box.position.y + 7, 4, 13), YELLOW, 2)
+	_text(Vector2(x + 12, box.position.y + 19), buggy.class_title(), 17, YELLOW)
+	_text(Vector2(right, box.position.y + 18), String(buggy.body.surface).to_upper(), 13, CREAM, 1, _plain)
+	var y := box.position.y + TITLE
 	# Speed.
 	_text(Vector2(x + 84, y + 50), str(roundi(absf(buggy.speed) * buggy.MPH)), 48, Color.WHITE, 1)
 	_text(Vector2(x + 92, y + 49), "MPH", 17, CREAM)
@@ -211,7 +218,7 @@ func _draw_card(screen: Vector2) -> void:
 		list.append([_short("jump"), "Drift"])
 		list.append(["RB" if _with_pad else _short("sprint"), "Boost"])
 	list.append([_short("interact"), "Exit"])
-	_card_keys(Rect2(x, y + 122, right - x, CARD.y - 122), list)
+	_card_keys(Rect2(x, y + 122, right - x, CARD.y - TITLE - 122), list)
 
 
 ## The first of the keys an action has.
@@ -242,8 +249,9 @@ func _card_keys(box: Rect2, list: Array) -> void:
 func _draw_seat_card(screen: Vector2) -> void:
 	var box := Rect2(Vector2(screen.x - 24 - 146, buggy.seat_card_top).round(), Vector2(146, 44))
 	_plate(box, PLATE)
-	for i in 2:
-		var at := box.position + Vector2(14 + i * 22, 11)
+	var seats: int = buggy.seat_count()
+	for i in seats:
+		var at := box.position + Vector2((14 if seats > 1 else 25) + i * 22, 11)
 		var mine := i == _seat
 		var taken: bool = not buggy.seat_free(i)
 		var tone := YELLOW if mine else (TEAL if taken else Color(1, 1, 1, 0.22))

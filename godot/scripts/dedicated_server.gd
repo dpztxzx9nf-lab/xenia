@@ -648,7 +648,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	var elapsed := float(now - int(rec.get("pose_at", now))) / 1000.0
 	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
 	var jumped := now < int(rec.get("travel_grace", 0))
-	if not jumped and pos.distance_to(last) > Highway.pose_limit(elapsed, seated):
+	if not jumped and pos.distance_to(last) > Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"]))):
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos
@@ -860,7 +860,7 @@ func _accept_vehicle(rec: Dictionary, data: Dictionary) -> void:
 	if me == int(row["runner"]) and count <= int(row["driver_n"]):
 		return
 	var speed := (clean["l"] as Vector3).length()
-	if speed > Highway.TOP_SPEED + 6.0:
+	if speed > Highway.top_speed(id) + 6.0:
 		_link.send_to(rec["peer"], _buggy_packet(id, true), true)
 		return
 	# Seats belong to the server. A driving state cannot empty a passenger the server seated,
@@ -873,6 +873,7 @@ func _accept_vehicle(rec: Dictionary, data: Dictionary) -> void:
 	if kept[1] == me and int(clean["o"][1]) != me:
 		kept[1] = 0
 	clean["o"] = kept
+	clean["c"] = int(row["state"]["c"])  # The class belongs to the server too.
 	row["claim"] = maxi(int(row["claim"]), claim)
 	row["driver_n"] = count
 	row["n"] = int(row["n"]) + 1
@@ -905,7 +906,7 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 			var seat := 1 if int(seats[0]) != 0 else 0
 			if int(seats[seat]) != 0:
 				seat = 1 - seat
-			if int(seats[seat]) != 0:
+			if int(seats[seat]) != 0 or seat >= Highway.seats_of(id):
 				_link.send_to(rec["peer"], _buggy_packet(id, true), true)
 				return
 			if ((flags >> 1) & 1) == 1 and int(state["k"]) != me:
@@ -948,7 +949,7 @@ func _accept_roadkill(rec: Dictionary, data: Dictionary) -> void:
 	var zombie_id := int(data.get("id", 0))
 	var vehicle := String(data.get("vehicle", ""))
 	var speed := float(data.get("s", 0.0))
-	if not Highway.known(vehicle) or not is_finite(speed) or speed < 0.0 or speed > Highway.TOP_SPEED + 6.0:
+	if not Highway.known(vehicle) or not is_finite(speed) or speed < 0.0 or speed > Highway.top_speed(vehicle) + 6.0:
 		return
 	if Highway.seat_of(_buggies[vehicle]["state"], int(rec["id"])) != 0:
 		return
@@ -962,7 +963,7 @@ func _accept_roadkill(rec: Dictionary, data: Dictionary) -> void:
 	var pace := maxf(speed, Sync._vector(_buggies[vehicle]["state"]["l"]).length())
 	if zombie.global_position.distance_to(rec["body"].global_position) > Highway.ROAD_RANGE and zombie.global_position.distance_to(buggy_at) > Highway.ROAD_RANGE:
 		return
-	var blow := Highway.roadkill(pace, zombie.kind)
+	var blow := Highway.roadkill(pace, zombie.kind, Highway.class_of(vehicle))
 	if float(blow["damage"]) <= 0.0:
 		return
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS
@@ -1044,6 +1045,8 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 		"e": clean["e"], "f": clean["f"], "b": flags, "k": clean["k"],
 		"o": [int(clean["o"][0]), int(clean["o"][1])],
 	}
+	if clean.has("c"):
+		packed["c"] = clean["c"]
 	if clean.has("x"):
 		packed["x"] = clean["x"]  # Horn, boost and high beam.
 	return packed

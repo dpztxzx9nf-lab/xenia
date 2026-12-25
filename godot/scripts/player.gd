@@ -491,6 +491,9 @@ func reload_phase() -> float:
 	return clampf(1.0 - _reload_left / reload_time(), 0.0, 1.0) if _reloading else -1.0
 
 
+const ROCKET_DENT := 7.0  # An engine takes a rocket this many times harder than a bullet as strong.
+
+
 func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 	if _audio and _audio.has_method("play_blast"):
 		_audio.play_blast()
@@ -507,6 +510,11 @@ func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 			continue
 		var falloff := 1.0 - (dist / splash) * 0.55
 		total += _hurt_combat_target(node, damage * falloff, Zombie.Zone.BLAST)
+	if not practice_range:
+		for vehicle: Node3D in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
+			var gap := vehicle.global_position.distance_to(at)
+			if gap <= splash and vehicle.has_method("shot_hit"):
+				vehicle.shot_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55))
 	if total > 0.0:
 		_mark_hit(Zombie.Zone.BLAST, total)
 
@@ -1247,6 +1255,9 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 	if _wall_hit.is_empty():
 		return from + dir * reach
 	show_impact(_wall_hit["position"], _wall_hit["normal"], _wall_hit["collider"], dir)
+	var struck: Object = _wall_hit["collider"]
+	if struck is Node and struck.has_method("shot_hit") and (struck.is_in_group("vehicles") or struck.is_in_group("aircraft")):
+		struck.shot_hit(float(Weapons.spec(weapon).get("damage", 1.0)))
 	var host := get_parent()
 	if host and host.get("forts") and host.forts and host.forts.has_method("note_shot"):
 		var gun: Dictionary = Weapons.spec(weapon)

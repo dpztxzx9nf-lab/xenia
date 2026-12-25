@@ -1,0 +1,663 @@
+extends Node3D
+## The vehicles as a base on the move: trunks to load, cans to fill them up from, kits to mend
+## them with, and the field pack a player carries it all in. open_world.gd adds one, tells it when
+## the key is free and asks it whether it wants the key.
+##
+## At the tail of a vehicle, or a helicopter's cargo doors, the key opens the trunk. With a can in
+## the pack and room in the tank it pours first, with a repair kit and a hurt engine it mends, and
+## holding the key still opens the trunk.
+##
+## A trunk is this player's own, as the stash lockers are: friends in the same world see their own
+## things in it. The fuel and the engine are the vehicle's, and shared like the rest of it.
+
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const TrunkUi := preload("res://scripts/vehicles/vehicle_trunk_ui.gd")
+const Save := preload("res://scripts/vehicles/logistics_save.gd")
+const Sounds := preload("res://scripts/vehicles/logistics_sounds.gd")
+const Supplies := preload("res://scripts/world_gen/interactive_props/logistics_supplies.gd")
+const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+
+const PACK_SLOTS := 4
+const HULL_REACH := 1.3  # How near the bodywork a can or a kit can be used from.
+const HOLD := 0.38  # Seconds on the key that open the trunk when a can would be poured.
+const STILL := 1.0  # Metres a second. Anything faster is leaving.
+const ANSWER := 2.0  # How long another game gets to say that the fuel arrived.
+const HEAL := 35.0  # As in world_loot_crates.gd.
+const PLATE := 50.0
+const SHOWN := 1.25
+const SAVE_EVERY := 20.0
+const GOOD := Color("4ED8C8")
+const GOLD := Color("F7B317")
+const DULL := Color("9AA7B8")
+const KITS := {"barricade": "wood", "roadblock": "metal"}
+
+var pack := Trunk.new(PACK_SLOTS)
+var hud: LootHud
+var ui: TrunkUi
+var supplies: Supplies
+## When set, used instead of Account so a check can sign a name in.
+var owner_name := ""
+
+var _world: Node
+var _zone: Node3D
+var _player: CharacterBody3D
+var _took := false
+var _pressing: Node3D
+var _held := 0.0
+## A can or kit on its way into a vehicle that another game runs: {vehicle, item, source, before, left}.
+var _pending: Dictionary = {}
+var _saved: Dictionary = {}
+var _save_wait := SAVE_EVERY
+var _chip: PanelContainer
+var _chip_words: Label
+var _voices: Array[AudioStreamPlayer3D] = []
+var _next_voice := 0
+
+
+func setup(world: Node, zone: Node3D, player: CharacterBody3D) -> void:
+	name = "VehicleLogistics"
+	_world = world
+	_zone = zone
+	_player = player
+
+
+func _ready() -> void:
+	global_transform = _zone.global_transform
+	hud = LootHud.new()
+	add_child(hud)
+	hud.name = "LogisticsHud"
+	_build_chip()
+	ui = TrunkUi.new()
+	ui.keeper = self
+	add_child(ui)
+	supplies = Supplies.new()
+	supplies.setup(_zone, _player)
+	add_child(supplies)
+	for craft: Node3D in vehicles().values():
+		craft.rear_is_cargo = true
+	var forts: Variant = _world.get("forts")
+	if is_instance_valid(forts):
+		forts.packed.connect(_on_wall_packed)
+		forts.kit_used.connect(_on_kit_used)
+	if not WorldSfx.silent:
+		for cue: String in Sounds.CUES:
+			Sounds.cue(cue)
+		for i in 3:
+			var voice := AudioStreamPlayer3D.new()
+			voice.bus = WorldSfx.effects_bus()
+			voice.unit_size = 6.0
+			voice.max_distance = 36.0
+			voice.volume_db = -5.0
+			add_child(voice)
+			_voices.append(voice)
+	restore()
+
+
+func _exit_tree() -> void:
+	close_trunk()
+	save()
+
+
+## Every vehicle by the name it is saved under.
+func vehicles() -> Dictionary:
+	var found := {}
+	var buggies: Variant = _world.get("buggies")
+	if buggies is Dictionary:
+		found.merge(buggies)
+	var air: Variant = _world.get("aircraft")
+	if is_instance_valid(air):
+		for id: String in air.helicopters:
+			found["air_" + id] = air.helicopters[id]
+	return found
+
+
+## The floating origin moved.
+func shift_world(by: Vector3) -> void:
+	global_position += by
+
+
+## On a dedicated server it is the server that keeps everyone's health.
+func own_health() -> bool:
+	return not Net.using_dedicated
+
+
+# The key
+
+func ui_open() -> bool:
+	return ui.is_open()
+
+
+func offered() -> String:
+	return hud.offered()
+
+
+## Every frame. `free` says that nothing else wants the key just now. True if this does.
+func tick(free: bool, key: String, pressed: bool) -> bool:
+	if _took:
+		_took = false  # The press that closed the trunk.
+		pressed = false
+	if ui.is_open():
+		hud.offer("", "")
+		_pressing = null
+		if Boot.map_open or _player.dying or not _can_reach(ui.vehicle):
+			close_trunk()
+		return true
+	if not free or not _pending.is_empty():
+		hud.offer("", "")
+		_pressing = null
+		return false
+	var job := job_near()
+	if job.is_empty():
+		_pressing = null
+		return _tick_pickups(key, pressed)
+	_offer_job(key, job)
+	var act: String = job["act"]
+	if act == "locked":
+		return true
+	if act == "trunk":
+		_pressing = null
+		if pressed:
+			open_trunk(job["vehicle"])
+		return true
+	if pressed:
+		_pressing = job["vehicle"]
+		_held = 0.0
+	elif _pressing != null:
+		_tick_press(job)
+	return true
+
+
+## A tap does the job. Holding the key opens the trunk instead.
+func _tick_press(job: Dictionary) -> void:
+	if _pressing != job["vehicle"]:
+		_pressing = null
+	elif not Input.is_action_pressed("interact"):
+		_pressing = null
+		use_on(job["vehicle"], "fuel_can" if job["act"] == "pour" else "repair_kit", pack)
+	else:
+		_held += get_process_delta_time()
+		if _held >= HOLD and job["cargo"]:
+			_pressing = null
+			open_trunk(job["vehicle"])
+
+
+## What the key is for beside the nearest vehicle: {vehicle, act, cargo}, or {}.
+func job_near() -> Dictionary:
+	var best := {}
+	var least := INF
+	for craft: Node3D in vehicles().values():
+		if not _at_rest(craft):
+			continue
+		var gap: float = craft.hull_gap(_player)
+		var cargo: bool = craft.at_cargo(_player)
+		if gap >= least or not (cargo or gap < HULL_REACH) or not cargo and _boards(craft):
+			continue
+		var act := _act_for(craft)
+		if act == "" and cargo:
+			act = "locked" if _locked(craft) else "trunk"
+		if act != "":
+			least = gap
+			best = {"vehicle": craft, "act": act, "cargo": cargo and not _locked(craft)}
+	return best
+
+
+func _act_for(craft: Node3D) -> String:
+	if pack.count("fuel_can") > 0 and not craft.is_fuel_full():
+		return "pour"
+	if pack.count("repair_kit") > 0 and craft.health < Condition.FULL:
+		return "mend"
+	return ""
+
+
+## The key would get the player in from here, and that comes first.
+func _boards(craft: Node3D) -> bool:
+	return craft.seat_in_reach(_player) >= 0 if craft.has_method("seat_in_reach") else craft.in_reach(_player)
+
+
+func _at_rest(craft: Node3D) -> bool:
+	if craft.is_in_group("aircraft"):
+		return craft.pilot == null and craft.grounded
+	return craft.occupant(0) == null and craft.velocity.length() < STILL
+
+
+func _can_reach(craft: Variant) -> bool:
+	return is_instance_valid(craft) and _at_rest(craft) and craft.at_cargo(_player)
+
+
+## Someone else locked it. The trunk goes with the doors.
+func _locked(craft: Node3D) -> bool:
+	return craft.get("locked") == true and craft.key_holder != craft.sync.id_of(_player)
+
+
+func _offer_job(key: String, job: Dictionary) -> void:
+	var craft: Node3D = job["vehicle"]
+	var trunk := "%s (%d/%d)" % ["Open Cargo Bay" if craft.is_in_group("aircraft") else "Open Trunk", craft.trunk.used(), craft.trunk.capacity]
+	match String(job["act"]):
+		"trunk":
+			hud.offer(key, trunk)
+		"locked":
+			hud.offer(key, "Trunk Locked", DULL)
+		"pour":
+			hud.offer(key, "Refuel with Jerry Can", GOLD, "Fuel %d%%" % ceili(craft.fuel) + _or_hold(key, trunk, job["cargo"]))
+		"mend":
+			hud.offer(key, "Use Repair Kit", GOLD, "Engine %d%%" % roundi(craft.health) + _or_hold(key, trunk, job["cargo"]))
+
+
+static func _or_hold(key: String, trunk: String, cargo: bool) -> String:
+	return "   ·   Hold %s  %s" % [key, trunk] if cargo else ""
+
+
+func _tick_pickups(key: String, pressed: bool) -> bool:
+	var supply := supplies.near()
+	if supply:
+		var label: String = Trunk.ITEMS[supply.item]["label"]
+		if pack.room_for({"id": supply.item, "n": 1}) < 1:
+			hud.offer(key, "Field Pack Full", DULL, "Stow something in a trunk to take the %s" % label)
+		else:
+			hud.offer(key, "Pick Up " + label, GOLD, "Field Pack %d/%d" % [pack.used(), pack.capacity])
+			if pressed:
+				collect(supply)
+		return true
+	var loot: Variant = _world.get("loot")
+	var spare: Node3D = loot.spare_near() if is_instance_valid(loot) else null
+	if spare:
+		var item := "medkit" if spare.kind == Pickup.Kind.MEDKIT else "armor"
+		if pack.room_for({"id": item, "n": 1}) > 0:
+			hud.offer(key, "Pack %s" % Trunk.ITEMS[item]["label"])
+			if pressed:
+				pack.add(item)
+				loot.put_away(spare)
+				_changed()
+				hud.offer("", "")
+			return true
+	hud.offer("", "")
+	return false
+
+
+func collect(supply: Supplies.Supply) -> bool:
+	if not supply.waiting() or pack.add(supply.item) < 1:
+		return false
+	supplies.collect(supply)
+	WorldSfx.play_pickup(_player.global_position)
+	hud.toast("+1 %s" % Trunk.ITEMS[supply.item]["label"], GOLD)
+	hud.offer("", "")
+	_changed()
+	return true
+
+
+## This hears the key before the vehicles do, for while the trunk is open.
+func _input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo():
+		return
+	if ui.is_open():
+		# On a controller the interact button is also "up", so there it moves through the list.
+		var key := event.is_action_pressed("interact") and event is not InputEventJoypadButton
+		if key or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
+			_took = key
+			close_trunk()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.physical_keycode == KEY_H and pack.count("medkit") > 0 and _hands_free():
+		use_item(pack, pack.find("medkit"))
+
+
+func _hands_free() -> bool:
+	return not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked or _player.overlay_locked)
+
+
+# The trunk
+
+func open_trunk(craft: Node3D) -> void:
+	if ui.is_open() or not _can_reach(craft) or _locked(craft):
+		return
+	hud.offer("", "")
+	_play("trunk", craft.global_position)
+	ui.open(craft)
+
+
+func close_trunk() -> void:
+	if ui == null or not ui.is_open():
+		return
+	if is_instance_valid(ui.vehicle) and ui.vehicle.is_inside_tree():
+		_play("trunk", ui.vehicle.global_position)
+	ui.close()
+	save()
+
+
+## Moves one slot of the pack into the trunk, or as much of it as fits.
+func stow(trunk: Trunk, index: int) -> bool:
+	return _move(pack, trunk, index, "The trunk is full")
+
+
+## Takes one slot out of the trunk. Guns go to the hands and ammo to the gun it is for.
+func withdraw(trunk: Trunk, index: int) -> bool:
+	if index < 0 or index >= trunk.slots.size():
+		return false
+	var slot := trunk.slots[index]
+	match slot["id"]:
+		"weapon":
+			return _take_weapon(trunk, index)
+		"ammo":
+			return _take_ammo(trunk, index)
+	return _move(trunk, pack, index, "Your field pack is full")
+
+
+func _move(from: Trunk, to: Trunk, index: int, full: String) -> bool:
+	if index < 0 or index >= from.slots.size():
+		return false
+	var slot := from.slots[index]
+	var done := to.put(slot)
+	if done < 1:
+		return _refuse(full)
+	from.take(index, done)
+	_changed()
+	return true
+
+
+## The gun in hand, with its rarity and its rounds.
+func stow_weapon(trunk: Trunk) -> bool:
+	var kind: String = _player.weapon
+	if kind == "" or Weapons.is_melee(kind):
+		return _refuse("No firearm in hand")
+	var bag: Dictionary = _player._ammo.get(kind, {})
+	var slot := {"id": "weapon", "n": 1, "weapon": kind, "rarity": _player.loot_rarity_of(kind), "mag": int(bag.get("mag", 0)), "reserve": int(bag.get("reserve", 0))}
+	if trunk.put(slot) < 1:
+		return _refuse("The trunk is full")
+	_player.drop_weapon(kind)
+	_changed()
+	return true
+
+
+func _take_weapon(trunk: Trunk, index: int) -> bool:
+	var kind: String = trunk.slots[index]["weapon"]
+	if _player.weapon == kind:
+		return _refuse("Stow the %s in your hands first" % Weapons.spec(kind).get("label", kind))
+	var slot := trunk.take(index)
+	# Spare rounds picked up since then are kept.
+	var spare := int(_player._ammo[kind]["reserve"]) if _player._ammo.has(kind) else 0
+	_player.take_weapon(kind, int(slot["rarity"]))
+	_player._ammo[kind]["mag"] = mini(int(slot["mag"]), _player.mag_capacity(kind))
+	_player._ammo[kind]["reserve"] = maxi(spare, int(slot["reserve"]))
+	_changed()
+	return true
+
+
+## Two magazines of spare rounds for the gun in hand, or whatever is left.
+func stow_ammo(trunk: Trunk) -> bool:
+	var kind: String = _player.weapon
+	if kind == "" or Weapons.is_melee(kind) or not _player._ammo.has(kind):
+		return _refuse("No firearm in hand")
+	var bag: Dictionary = _player._ammo[kind]
+	var rounds := mini(int(bag["reserve"]), maxi(1, int(Weapons.spec(kind)["mag"])) * 2)
+	if rounds < 1:
+		return _refuse("No spare ammo for it")
+	var done := trunk.put({"id": "ammo", "n": rounds, "weapon": kind})
+	if done < 1:
+		return _refuse("The trunk is full")
+	bag["reserve"] = int(bag["reserve"]) - done
+	_changed()
+	return true
+
+
+func _take_ammo(trunk: Trunk, index: int) -> bool:
+	var kind: String = trunk.slots[index]["weapon"]
+	if not _player._ammo.has(kind):
+		return _refuse("You carry nothing that fires it")
+	var bag: Dictionary = _player._ammo[kind]
+	var room := int(Weapons.spec(kind)["reserve"]) * 2 - int(bag["reserve"])
+	if room < 1:
+		return _refuse("Ammo already full")
+	var out := trunk.take(index, room)
+	bag["reserve"] = int(bag["reserve"]) + int(out["n"])
+	_changed()
+	return true
+
+
+## A plate off the player's own armor.
+func stow_armor(trunk: Trunk) -> bool:
+	if not own_health():
+		return _refuse("Armor stays on in the shared world")
+	if _player.armor < PLATE:
+		return _refuse("No whole plate to spare")
+	if trunk.add("armor") < 1:
+		return _refuse("The trunk is full")
+	_player.armor -= PLATE
+	_changed()
+	return true
+
+
+# Using things
+
+## Uses one thing out of the pack or the trunk that is open.
+func use_item(source: Trunk, index: int) -> bool:
+	if index < 0 or index >= source.slots.size():
+		return false
+	var item: String = source.slots[index]["id"]
+	match item:
+		"fuel_can", "repair_kit":
+			return ui.is_open() and use_on(ui.vehicle, item, source)
+		"medkit", "armor":
+			if not own_health():
+				return _refuse("The server looks after your health here")
+			var good: float = _player.heal(HEAL) if item == "medkit" else _player.add_armor(PLATE)
+			if good <= 0.0:
+				return _refuse("Health already full" if item == "medkit" else "Armor already full")
+			source.take(index)
+			WorldSfx.play_pickup(_player.global_position)
+			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
+			_changed()
+			return true
+		"barricade", "roadblock":
+			var forts: Variant = _world.get("forts")
+			if not is_instance_valid(forts) or source != pack and not _move(source, pack, index, "Your field pack is full"):
+				return false
+			close_trunk()
+			forts.begin_kit(KITS[item])
+			return true
+	return false
+
+
+## Pours a can or spends a repair kit on a vehicle. False if it would do nothing.
+func use_on(craft: Node3D, item: String, source: Trunk) -> bool:
+	if not is_instance_valid(craft) or source.count(item) < 1 or not _pending.is_empty():
+		return false
+	var fuel := item == "fuel_can"
+	if craft.is_fuel_full() if fuel else craft.health >= Condition.FULL:
+		return _refuse("The tank is full" if fuel else "The engine is sound")
+	if craft.get("following") == true:
+		# Another game or the server runs it. The can is only used up once they say it went in.
+		_pending = {"vehicle": craft, "item": item, "source": source, "before": craft.fuel if fuel else craft.health, "left": ANSWER}
+		craft.sync.ask("fuel" if fuel else "mend")
+		return true
+	var gain: float = craft.add_fuel(Condition.CAN) if fuel else craft.repair_vehicle(Condition.KIT)
+	_spent(craft, item, source, gain)
+	return true
+
+
+func _spent(craft: Node3D, item: String, source: Trunk, gain: float) -> void:
+	source.spend(item)
+	_show_use(craft, item)
+	if item == "fuel_can":
+		_play("pour", craft.global_position)
+		hud.toast("+%d%% Fuel   ·   Tank %d%%" % [roundi(gain), ceili(craft.fuel)], GOOD)
+	else:
+		_play("repair", craft.global_position)
+		hud.toast("+%d%% Engine   ·   Now %d%%" % [roundi(gain), roundi(craft.health)], GOOD)
+	_changed()
+
+
+func _tick_pending(delta: float) -> void:
+	if _pending.is_empty():
+		return
+	var craft: Variant = _pending["vehicle"]
+	if not is_instance_valid(craft):
+		_pending = {}
+		return
+	var now: float = craft.fuel if _pending["item"] == "fuel_can" else craft.health
+	_pending["left"] = float(_pending["left"]) - delta
+	var gain := now - float(_pending["before"])
+	if gain > 0.5:
+		var done := _pending
+		_pending = {}
+		_spent(craft, done["item"], done["source"], gain)
+	elif float(_pending["left"]) <= 0.0:
+		_pending = {}
+		_refuse("That did not work. Nothing was used up")
+
+
+## The can tipped up at the filler with fuel running out of it, or the kit set down beside it.
+func _show_use(craft: Node3D, item: String) -> void:
+	var shown := Node3D.new()
+	craft.add_child(shown)
+	var thing := Meshes.make(item)
+	shown.add_child(thing)
+	shown.global_transform = craft.filler_place()
+	if item == "fuel_can":
+		thing.position = Vector3(-0.12, 0.06, 0)
+		var stream := MeshInstance3D.new()
+		var thread := CylinderMesh.new()
+		thread.top_radius = 0.012
+		thread.bottom_radius = 0.007
+		thread.height = 0.24
+		stream.mesh = thread
+		var amber := StandardMaterial3D.new()
+		amber.albedo_color = Color("C98A2B")
+		amber.roughness = 0.25
+		stream.material_override = amber
+		stream.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		stream.position = Vector3(0.36, -0.03, 0)
+		stream.visible = false
+		shown.add_child(stream)
+		var tip := shown.create_tween()
+		tip.tween_property(thing, "rotation:z", -1.9, 0.28).set_trans(Tween.TRANS_SINE)
+		tip.tween_callback(stream.show)
+		tip.tween_interval(SHOWN - 0.5)
+		tip.tween_callback(stream.hide)
+		tip.tween_property(thing, "rotation:z", 0.0, 0.22)
+		tip.tween_callback(shown.queue_free)
+	else:
+		thing.position = Vector3(0, -0.2, 0)
+		var work := shown.create_tween()
+		work.tween_interval(SHOWN)
+		work.tween_callback(shown.queue_free)
+
+
+func _on_wall_packed(kind: String) -> void:
+	var item := "roadblock" if kind == "metal" else "barricade"
+	if pack.add(item) > 0:
+		hud.toast("+1 %s" % Trunk.ITEMS[item]["label"], GOLD)
+		_changed()
+
+
+func _on_kit_used(kind: String) -> void:
+	if pack.spend("roadblock" if kind == "metal" else "barricade"):
+		_changed()
+
+
+# Saving
+
+func save() -> void:
+	if not Save.allowed():
+		return
+	var rows: Dictionary = _saved.get("vehicles", {}).duplicate()
+	var all := vehicles()
+	for id: String in all:
+		var craft: Variant = all[id]
+		if not is_instance_valid(craft):
+			continue
+		var row: Dictionary = rows.get(id, {}).duplicate() if rows.get(id) is Dictionary else {}
+		row["trunk"] = craft.trunk.pack_rows()
+		if _own_wear(craft):
+			row["fuel"] = snappedf(craft.fuel, 0.1)
+			row["health"] = snappedf(craft.health, 0.1)
+		rows[id] = row
+	var data := {"vehicles": rows, "pack": pack.pack_rows()}
+	if data != _saved and Save.write(Save.owner_key(owner_name), data):
+		_saved = data
+
+
+func restore() -> void:
+	_saved = Save.read(Save.owner_key(owner_name))
+	if _saved.get("vehicles") is not Dictionary:
+		_saved["vehicles"] = {}
+	pack.load_rows(_saved.get("pack"))
+	var all := vehicles()
+	for id: String in all:
+		var row: Variant = _saved["vehicles"].get(id)
+		if row is not Dictionary:
+			continue
+		var craft: Node3D = all[id]
+		craft.trunk.load_rows(row.get("trunk"))
+		if _own_wear(craft):
+			craft.fuel = Save.percent(row.get("fuel"), craft.fuel)
+			craft.health = Save.percent(row.get("health"), craft.health, Condition.HEALTH_LEAST)
+	_show_pack()
+
+
+## The fuel and the engine of a vehicle that somebody else runs are theirs to remember.
+func _own_wear(craft: Node3D) -> bool:
+	return craft.is_in_group("aircraft") or not Net.using_dedicated and craft.following != true
+
+
+func _changed() -> void:
+	_show_pack()
+	ui.refresh()
+	save()
+
+
+# Every frame
+
+func _process(delta: float) -> void:
+	_tick_pending(delta)
+	_chip.get_parent().visible = pack.used() > 0 and not Boot.map_open and not ui.is_open() and not _player.match_controls_locked
+	if ui.is_open():
+		ui.show_gauges()
+	_save_wait -= delta
+	if _save_wait <= 0.0:
+		_save_wait = SAVE_EVERY
+		save()
+
+
+# On the screen
+
+## What is in the pack, in a line at the side of the screen.
+func _build_chip() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "PackHud"
+	layer.layer = 6
+	add_child(layer)
+	_chip = LootHud._plate(GOLD)
+	_chip_words = LootHud._label(_chip, 15, Color("FFF4D6"))
+	_chip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_chip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_chip.offset_right = -24
+	_chip.offset_left = -24
+	_chip.offset_top = 268
+	layer.add_child(_chip)
+
+
+func _show_pack() -> void:
+	var lines := PackedStringArray()
+	for slot in pack.slots:
+		lines.append(Trunk.label_of(slot) + ("    [H] Use" if slot["id"] == "medkit" and own_health() else ""))
+	_chip_words.text = "\n".join(lines)
+	_chip.reset_size()
+
+
+func _refuse(words: String) -> bool:
+	hud.toast(words, DULL)
+	if ui and ui.is_open():
+		ui.say(words)
+	return false
+
+
+func _play(cue: String, at: Vector3) -> void:
+	if _voices.is_empty():
+		return
+	var voice := _voices[_next_voice]
+	_next_voice = (_next_voice + 1) % _voices.size()
+	voice.stream = Sounds.cue(cue)
+	voice.global_position = at + Vector3.UP * 0.8
+	voice.play()

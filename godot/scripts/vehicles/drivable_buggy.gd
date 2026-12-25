@@ -37,6 +37,9 @@ const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
 const Flames := preload("res://scripts/vehicles/vehicle_flames.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Headlights := preload("res://scripts/vehicles/vehicle_headlights.gd")
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
 
 const MPH := 2.23694
 const DRIVER := 0
@@ -54,8 +57,6 @@ const BOOST_REST := 0.35  # Seconds before it starts to fill again.
 const BOOST_SPENT := 0.9  # The same after running it dry.
 const HORN_TIME := 0.45
 
-const FUEL_IDLE := 0.02  # Percent a second.
-const FUEL_FULL := 0.16
 const HOTWIRE_TIME := 2.6
 const START_TIME := 0.7
 const REACH := 2.0
@@ -64,12 +65,13 @@ const REST_AFTER := 0.8
 const GEAR_NAMES: Array[String] = ["1", "2", "3", "4", "5", "6"]
 ## What each kind of regional ground is made of. See vehicle_profiles.gd.
 const SOIL := {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": "sand", "harbor_utility": "sand"}
-## Damage only shows on the dashboard: it never slows or stops the vehicle, and mends by itself.
+## Damage shows on the dashboard and as smoke. It never slows or stops the vehicle, and stays until
+## a repair kit or a gas station mends it.
 const DENT_FROM := 5.0  # Metres a second into something solid.
 const DENT := 2.2  # Percent for each metre a second above that.
-const HEALTH_LEAST := 5.0
-const MEND_AFTER := 10.0
-const MEND := 5.0  # Percent a second.
+const HEALTH_LEAST := Condition.HEALTH_LEAST
+const SHOT_DENT := 0.8  # Percent for each point of a bullet's damage.
+const CARGO_REACH := 1.45  # How far behind the tail someone can stand and work the trunk.
 
 ## Setup, before or after adding it to the map.
 var local_player: Node3D
@@ -99,7 +101,11 @@ var high_beam := false
 var boost := 1.0  # What is left, from 0 to 1.
 var boosting := false
 var boost_wait := 0.0  # Seconds until it starts to fill again.
-var health := 100.0
+var health := 100.0  # Of the engine.
+var condition := Condition.new()
+var trunk := Trunk.new()
+## Set where someone answers the key at the tail. Without it the whole vehicle is for getting in.
+var rear_is_cargo := false
 var locked := false
 var radio_on := false
 var hotwired := false
@@ -155,7 +161,8 @@ var _horn_left := 0.0
 var _horn_heard := false
 var _crash_left := 0.0
 var _blocked := 0  # Ticks in a row that something has held it still.
-var _mend_wait := 0.0
+var _stalled := false  # It ran dry, and starts by itself once there is fuel.
+var _damage := DamageFx.new()
 var _want: Array = [0.0, 0.0, 0.0, false, false]  # The controls when nobody is at them.
 var _push := Vector3.ZERO  # Smoothed acceleration in the body's own axes.
 var _old_velocity := Vector3.ZERO
@@ -251,6 +258,7 @@ func set_class(kind: String) -> bool:
 			_release(i, _way_out(occupant(i), i) if occupant(i) and is_inside_tree() else Vector3.INF)
 	vehicle_class = kind
 	profile = Profiles.of(kind)
+	trunk.capacity = int(profile["trunk"])
 	body.setup(kind)
 	var old := model
 	model = MODELS[kind].new()
@@ -260,7 +268,7 @@ func set_class(kind: String) -> bool:
 		if view:
 			view.queue_free()
 			view = null
-		for part: Node3D in [_sound, _dust, _flames]:
+		for part: Node3D in [_sound, _dust, _flames, _damage]:
 			if part and part.get_parent():
 				part.get_parent().remove_child(part)
 	if is_node_ready():
@@ -308,6 +316,8 @@ func _show_model() -> void:
 	model.add_child(_dust)
 	model.hub.add_child(_flames)
 	_flames.fit(profile["exhausts"], profile["flame"])
+	_damage.position = profile["engine_at"]
+	model.hub.add_child(_damage)
 
 
 ## Which region's ground is under the wheels.
@@ -623,7 +633,82 @@ func hotwire_progress() -> float:
 
 
 func refuel(percent: float) -> void:
-	fuel = clampf(fuel + percent, 0.0, 100.0)
+	add_fuel(percent)
+
+
+# Fuel, wear and the trunk
+
+func get_fuel_pct() -> float:
+	return fuel
+
+
+## Pours in some percent of a tank. Returns how much went in.
+func add_fuel(amount: float) -> float:
+	var had := fuel
+	fuel = clampf(fuel + maxf(0.0, amount), 0.0, 100.0)
+	if fuel > 0.0 and _stalled and not following:
+		_stalled = false
+		if engine == Engine_.OFF and occupant(DRIVER):
+			work("ignition", int(_seats[DRIVER].get("id", 0)))
+	return fuel - had
+
+
+func is_fuel_full() -> bool:
+	return fuel >= Condition.FULL
+
+
+func is_fuel_empty() -> bool:
+	return fuel <= 0.0
+
+
+func is_fuel_low() -> bool:
+	return fuel < Condition.LOW
+
+
+func get_engine_health_pct() -> float:
+	return health
+
+
+## Percent of engine health. No single hit takes more than Condition.HIT_MOST, and none finishes it.
+func apply_vehicle_damage(amount: float) -> void:
+	if not following:
+		health = Condition.worn(health, amount)
+
+
+func repair_vehicle(amount: float) -> float:
+	var had := health
+	health = clampf(health + maxf(0.0, amount), 0.0, 100.0)
+	return health - had
+
+
+## A bullet that met the bodywork.
+func shot_hit(amount: float) -> void:
+	apply_vehicle_damage(amount * SHOT_DENT)
+
+
+func status_label() -> String:
+	return condition.status(fuel, health)
+
+
+## Standing at the tail, where the trunk is, and not beside the seats.
+func at_cargo(player: Node3D) -> bool:
+	var spot := global_transform.affine_inverse() * player.global_position
+	var tail: float = profile["tail"]
+	return absf(spot.y) < 1.6 and spot.z > tail - 0.2 and spot.z < tail + CARGO_REACH and absf(spot.x) < float(profile["half_width"]) + 0.5
+
+
+## How far someone stands from the bodywork, on the level.
+func hull_gap(player: Node3D) -> float:
+	var spot := global_transform.affine_inverse() * player.global_position
+	if absf(spot.y) > 1.8:
+		return INF
+	var out := Vector2(absf(spot.x) - float(profile["half_width"]), maxf(spot.z - float(profile["tail"]), -spot.z - float(profile["nose"])))
+	return out.max(Vector2.ZERO).length()
+
+
+## Where a can is held to fill it: beside the back wheel, on the driver's side.
+func filler_place() -> Transform3D:
+	return global_transform * Transform3D(Basis.IDENTITY, Vector3(-float(profile["half_width"]) - 0.16, 1.12, float(profile["tail"]) * 0.55))
 
 
 func _stop_working_ignition() -> void:
@@ -643,9 +728,25 @@ func _tick_engine(delta: float) -> void:
 			else:
 				engine = Engine_.ON
 	elif engine == Engine_.ON:
-		fuel = maxf(0.0, fuel - lerpf(FUEL_IDLE, FUEL_FULL, throttle) * delta)
+		# Left running with nobody at the wheel, it costs nothing.
+		if occupant(DRIVER) != null or not autopilot.is_empty():
+			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta)
+			_miss(delta)
 		if fuel <= 0.0:
 			engine = Engine_.OFF
+			_stalled = true
+			condition.rest()
+			_damage.cough()
+			if hud and local_seat() >= 0:
+				hud.note("OUT OF FUEL")
+	else:
+		condition.rest()
+
+
+## Short of fuel, the engine drops a beat. Every game that sees the vehicle works out its own.
+func _miss(delta: float) -> void:
+	if condition.tick(delta, fuel):
+		_damage.cough()
 
 
 # Sharing
@@ -663,7 +764,7 @@ func get_network_state() -> Dictionary:
 		"k": key_holder, "o": [int(_seats[0].get("id", 0)), int(_seats[1].get("id", 0))],
 	}
 	var extra := Sync.HORN * int(_horn_left > 0.0) + Sync.BOOST * int(boosting) + Sync.HIGH_BEAM * int(high_beam)
-	extra += Sync.FIFTH * int(gear == "5") + Sync.SIXTH * int(gear == "6") + (ceili((100.0 - health) * 0.07) << Sync.DAMAGE_SHIFT)
+	extra += Sync.FIFTH * int(gear == "5") + Sync.SIXTH * int(gear == "6") + (ceili((100.0 - health) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
 	if extra != 0:
 		state["x"] = extra
 	if not variant_fixed:
@@ -794,7 +895,6 @@ func _physics_process(delta: float) -> void:
 		_follow(delta)
 		_feel_push(delta)
 		return
-	_mend(delta)
 	_read_controls(delta)
 	_tick_engine(delta)
 	# A parked buggy costs almost nothing.
@@ -866,10 +966,10 @@ func _drive(delta: float) -> void:
 	_lift_off_stops()
 	var along := velocity.dot(-global_basis.z)
 	body.running = engine == Engine_.ON
-	body.throttle = throttle
+	body.throttle = throttle * condition.power()
 	body.steer = steer
 	body.handbrake = handbrake
-	body.boosting = boosting
+	body.boosting = boosting and condition.missing <= 0.0
 	body.ridden = crewed
 	body.reversing = brake > 0.05 and along <= 0.6 and body.running and crewed and not handbrake
 	body.brake = brake
@@ -914,16 +1014,8 @@ func _feel_push(delta: float) -> void:
 		_falling = 0.0
 
 
-func _mend(delta: float) -> void:
-	if _mend_wait > 0.0:
-		_mend_wait -= delta
-	elif health < 100.0:
-		health = minf(100.0, health + MEND * delta)
-
-
 func _dent(speed_in: float) -> void:
-	health = clampf(health - maxf(0.0, speed_in - DENT_FROM) * DENT, HEALTH_LEAST, 100.0)
-	_mend_wait = MEND_AFTER
+	apply_vehicle_damage(maxf(0.0, speed_in - DENT_FROM) * DENT)
 
 
 ## Sideways speed at the back axle, where a car that only turns has none.
@@ -1119,6 +1211,10 @@ func _move(up: Vector3, way: Vector3, delta: float) -> void:
 ## Follow someone else's driving. vehicle_sync.gd moves the body; this works out the rest.
 func _follow(delta: float) -> void:
 	sync.carry(delta)
+	if engine == Engine_.ON and occupant(DRIVER) != null:
+		_miss(delta)
+	else:
+		condition.rest()
 	_now = global_transform.orthonormalized()
 	var turning := yaw_rate
 	_feel_ground(up_way(), delta)
@@ -1151,7 +1247,7 @@ func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("interact") or event.is_echo() or not is_instance_valid(local_player):
 		return
 	var seat := seat_in_reach(local_player)
-	if seat < 0 or Boot.map_open or local_player.get("chat_controls_locked") == true or local_player.get("match_controls_locked") == true:
+	if seat < 0 or Boot.map_open or local_player.get("chat_controls_locked") == true or local_player.get("match_controls_locked") == true or local_player.get("overlay_locked") == true:
 		return
 	if enter_seat(local_player, seat):
 		get_viewport().set_input_as_handled()
@@ -1201,6 +1297,7 @@ func _process(delta: float) -> void:
 	_sound.follow(self)
 	_dust.follow(self)
 	_flames.follow(boosting, delta)
+	_damage.follow(health, up_way(), delta)
 	for i in 2:
 		var who := occupant(i)
 		if who:
@@ -1236,6 +1333,8 @@ func _reach() -> float:
 ## The seat a player standing here would get into, or -1.
 func seat_in_reach(player: Node3D) -> int:
 	if player == null or not is_instance_valid(player) or not _near(player) or seat_of(player) >= 0:
+		return -1
+	if rear_is_cargo and at_cargo(player):
 		return -1
 	var spot := global_transform.affine_inverse() * player.global_position
 	var first := DRIVER if spot.x < 0.0 or seat_count() < 2 else PASSENGER

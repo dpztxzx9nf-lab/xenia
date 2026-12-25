@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Everything is drawn by one control, so there is nothing to lay out and little to pay for.
 
 const Prefs := preload("res://scripts/hud_preferences.gd")
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const PLATE := Color(0.045, 0.07, 0.10, 0.72)  # As in hud_backing.gd.
 const PLATE_DARK := Color(0.045, 0.07, 0.10, 0.90)
 const CREAM := Color("FFF4D6")
@@ -11,6 +12,7 @@ const YELLOW := Color("F7B317")
 const RED := Color("FF4A5E")
 const TEAL := Color("1AA6B8")
 const INK := Color("1D1622")
+const AMBER := Color("FFA51F")
 const ORANGE := Color("FF7A2E")
 const TRACK := Color(1, 1, 1, 0.16)
 const CARD := Vector2(400, 222)
@@ -246,9 +248,15 @@ func _draw_card(screen: Vector2) -> void:
 	_plate(Rect2(box.position, Vector2(CARD.x, TITLE)), Color(0.045, 0.07, 0.10, 0.85))
 	_plate(Rect2(x, box.position.y + 7, 4, 13), YELLOW, 2)
 	_text(Vector2(x + 12, box.position.y + 19), buggy.class_title(), 17, YELLOW)
-	_text(Vector2(right, box.position.y + 18), GROUND_NAMES.get(buggy.body.surface, "ROAD"), 13, CREAM, 1, _plain)
 	var y := box.position.y + TITLE
 	var pulse := 1.0 if Prefs.reduced_flashes() else 0.55 + 0.45 * sin(_clock * 12.0)
+	# What is wrong with the engine, or else what the road is made of.
+	var trouble: String = buggy.status_label()
+	if trouble == "":
+		_text(Vector2(right, box.position.y + 18), GROUND_NAMES.get(buggy.body.surface, "ROAD"), 13, CREAM, 1, _plain)
+	else:
+		var bad: bool = buggy.is_fuel_empty() or buggy.health < Condition.BURNS
+		_text(Vector2(right, box.position.y + 18), trouble, 13, RED if bad else AMBER, 1)
 	_draw_dial(Vector2(x + 54, y + 63), pulse)
 	var left := x + 126
 	# Speed.
@@ -268,23 +276,23 @@ func _draw_card(screen: Vector2) -> void:
 	var running: bool = buggy.engine == 3
 	var busy: bool = buggy.engine == 1 or buggy.engine == 2
 	var middle := y + 145
-	_engine_icon(Vector2(x + 13, middle), RED if buggy.fuel <= 0.0 else (Color(YELLOW, pulse) if busy else (YELLOW if running else DIM)))
+	_engine_icon(Vector2(x + 13, middle), RED if buggy.is_fuel_empty() else (Color(YELLOW, pulse) if busy else (YELLOW if running else DIM)))
 	var beam := (Color("7FC4FF") if buggy.high_beam else YELLOW) if buggy.lights_on else DIM
 	_lamp_icon(Vector2(x + 54, middle), beam)
 	_text(Vector2(x + 72, middle + 5), ("HIGH" if buggy.high_beam else "ON") if buggy.lights_on else "OFF", 13, beam)
 	_lock_icon(Vector2(x + 127, middle), YELLOW if buggy.locked else DIM, buggy.locked)
 	_radio_icon(Vector2(x + 163, middle), YELLOW if buggy.radio_on else DIM)
 	# Fuel.
-	var share: float = buggy.fuel / 100.0
-	var low := share < 0.15
-	var tone := (Color(RED, pulse) if low else CREAM)
+	var tone := fuel_tone(buggy.fuel)
+	if buggy.is_fuel_low():
+		tone.a = maxf(pulse, 0.6)
 	_pump_icon(Vector2(right - 134, middle), tone)
-	_bar(Rect2(right - 114, middle - 5, 62, 10), share, RED if low else YELLOW)
+	_bar(Rect2(right - 114, middle - 5, 62, 10), buggy.fuel / 100.0, tone)
 	var percent := ceili(buggy.fuel)
 	if percent != _fuel_seen:
 		_fuel_seen = percent
-		_fuel_text = "%d%%" % percent
-	_text(Vector2(right, middle + 6), _fuel_text, 16, tone, 1)
+		_fuel_text = "%d%%" % percent if percent > 0 else "EMPTY"
+	_text(Vector2(right, middle + 6), _fuel_text, 16 if percent > 0 else 13, tone, 1)
 	# Keys.
 	_face.draw_rect(Rect2(x, y + 165, right - x, 1), TRACK)
 	_card_keys(Rect2(x, y + 166, right - x, CARD.y - TITLE - 166))
@@ -308,6 +316,19 @@ func _draw_dial(at: Vector2, pulse: float) -> void:
 		_face.draw_line(at + way * (DIAL - 7.0), at + way * (DIAL + 7.0), PLATE_DARK, 2.0, true)
 	_text(at + Vector2(0, 16), gear_label(), 46, Color(RED, maxf(pulse, 0.6)) if hot else Color.WHITE, 2)
 	_text(at + Vector2(0, 46), "RPM", 12, RED if hot else DIM, 2)
+
+
+## Plain, then amber when it is low, then red when it is gone.
+static func fuel_tone(percent: float) -> Color:
+	if percent <= 0.0:
+		return RED
+	return AMBER if percent < Condition.LOW else CREAM
+
+
+static func health_tone(percent: float) -> Color:
+	if percent < Condition.BURNS:
+		return RED
+	return AMBER if percent < Condition.SMOKES else Color("63C46B")
 
 
 ## R, N or the gear. Standing still in park or in drive is neutral.
@@ -341,16 +362,13 @@ func _draw_boost(left: float, right: float, y: float, pulse: float) -> void:
 
 
 func _draw_health(left: float, right: float, y: float, pulse: float) -> void:
-	var share: float = buggy.health / 100.0
-	var tone := Color("63C46B")
-	if share < 0.25:
-		tone = Color(RED, maxf(pulse, 0.6))
-	elif share < 0.55:
-		tone = YELLOW
+	var tone := health_tone(buggy.health)
+	if buggy.health < Condition.BURNS:
+		tone.a = maxf(pulse, 0.6)
 	if _hurt > 0.0 and not Prefs.reduced_flashes():
 		tone = tone.lerp(Color.WHITE, _hurt)
-	_text(Vector2(left, y + 13), "HEALTH", 14, CREAM)
-	_bar(Rect2(left + 66, y + 3, right - left - 66, 10), share, tone)
+	_text(Vector2(left, y + 13), "ENGINE", 14, CREAM)
+	_bar(Rect2(left + 66, y + 3, right - left - 66, 10), buggy.health / 100.0, tone)
 
 
 func _bar(track: Rect2, share: float, tone: Color) -> void:

@@ -344,7 +344,6 @@ func _wear(car: CharacterBody3D) -> void:
 	car.boost = 0.1
 	car.boost_wait = 5.0
 	car.health = 35.0
-	car._mend_wait = 60.0
 
 
 func _is_fresh(car: CharacterBody3D) -> bool:

@@ -114,7 +114,7 @@ func follow_correction() -> void:
 
 ## Whatever else is in reach has the key first.
 func _may_board() -> bool:
-	if _player.dying or _player.match_controls_locked or _player.chat_controls_locked or Boot.map_open:
+	if _player.dying or _player.match_controls_locked or _player.chat_controls_locked or _player.overlay_locked or Boot.map_open:
 		return false
 	if _world._prompt.text != "":
 		return false

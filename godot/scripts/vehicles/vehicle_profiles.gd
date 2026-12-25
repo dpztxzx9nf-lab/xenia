@@ -17,6 +17,13 @@ extends RefCounted
 ##   sway         how the body moves over its springs, for looks: pitch and roll for each m/s2,
 ##                stiffness, damping, and how far a landing presses it down
 ##   exhausts, flame   where the pipes end, and the radius and length of the boost flame
+##
+## What it runs on and carries:
+##   tank, burn   litres in a full tank, and litres a second at idle, flat out, and on top of that
+##                with the boost. A full tank lasts a dirt bike about 14 minutes flat out, a pickup
+##                11, a buggy 9 and a muscle car under 7.
+##   trunk        slots in the trunk
+##   engine_at    where smoke comes from when the engine is hurt
 
 const DEFAULT := "dune_buggy"
 ## States carry the place in this list, so only add to the end.
@@ -51,6 +58,7 @@ const PROFILES := {
 		"half_width": 0.76, "nose": 1.64, "tail": 1.52, "door": 1.25,
 		"plough": 0.88, "knock": 1.0, "brute_kill": 1.0,
 		"dial_top": 100.0, "chase": Vector2(5.0, 1.75), "engine_db": 0.0,
+		"tank": 40.0, "burn": [0.008, 0.072, 0.09], "trunk": 6, "engine_at": Vector3(0, 0.98, 1.22),
 	},
 	"pickup_truck": {
 		"title": "4X4 PICKUP TRUCK", "seats": 2, "two_wheeled": false,
@@ -76,6 +84,7 @@ const PROFILES := {
 		"half_width": 0.97, "nose": 2.45, "tail": 2.48, "door": 1.48,
 		"plough": 0.97, "knock": 1.9, "brute_kill": 0.70,
 		"dial_top": 100.0, "chase": Vector2(7.0, 2.25), "engine_db": 2.0,
+		"tank": 80.0, "burn": [0.012, 0.120, 0.14], "trunk": 12, "engine_at": Vector3(0, 1.36, -1.75),
 	},
 	"muscle_car": {
 		"title": "MUSCLE CAR", "seats": 2, "two_wheeled": false,
@@ -101,6 +110,7 @@ const PROFILES := {
 		"half_width": 0.95, "nose": 2.18, "tail": 2.18, "door": 1.45,
 		"plough": 0.92, "knock": 1.15, "brute_kill": 0.95,
 		"dial_top": 140.0, "chase": Vector2(5.9, 1.45), "engine_db": 2.5,
+		"tank": 60.0, "burn": [0.014, 0.150, 0.20], "trunk": 8, "engine_at": Vector3(0, 0.98, -1.45),
 	},
 	"dirt_bike": {
 		"title": "DIRT BIKE", "seats": 1, "two_wheeled": true,
@@ -127,6 +137,7 @@ const PROFILES := {
 		"half_width": 0.36, "nose": 1.09, "tail": 1.06, "door": 0.85,
 		"plough": 0.78, "knock": 0.7, "brute_kill": 1.25,
 		"dial_top": 100.0, "chase": Vector2(4.0, 1.60), "gaze": -0.27, "engine_db": -1.0,
+		"tank": 12.0, "burn": [0.0025, 0.014, 0.018], "trunk": 4, "engine_at": Vector3(0, 0.72, -0.08),
 	},
 }
 

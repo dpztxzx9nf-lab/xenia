@@ -387,12 +387,25 @@ func take(pickup: Pickup) -> bool:
 			hud.toast(["", "Ammo already full", "Armor already full", "Health already full"][pickup.kind], Color("9AA7B8"))
 		return false
 	hud.toast(said, pickup.tint())
+	put_away(pickup)
+	return true
+
+
+## A medkit or a plate within reach that the player has no use for just now, or null.
+func spare_near() -> Pickup:
+	for pickup in _all_pickups():
+		if pickup.refused and pickup.kind in [Pickup.Kind.MEDKIT, Pickup.Kind.ARMOR] and pickup.is_ready() and _gap_to(pickup) <= TAKE_REACH:
+			return pickup
+	return null
+
+
+## Somebody else has it now, such as the player's field pack.
+func put_away(pickup: Pickup) -> void:
 	_play(["weapon", "ammo", "armor", "med"][pickup.kind], pickup.position)
 	for crate in crates:
 		crate.pickups.erase(pickup)
 	loose.erase(pickup)
 	pickup.leave()
-	return true
 
 
 static func ammo_name(kind: String) -> String:

@@ -6,6 +6,7 @@ extends Node
 ## same moment the lower player id keeps the seat. Passengers send requests to whoever runs it.
 
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const VERSION := 1
 const SEND_RATE := 15.0
 const REST_RATE := 1.0
@@ -14,6 +15,7 @@ const GUESS_AHEAD := 0.25
 const JUMP := 40.0
 const SEAT_GRACE := 1.2
 const GEARS: Array[String] = ["P", "R", "D", "1", "2", "3", "4"]
+const CARE_REACH := 6.0  # How near someone has to stand to fill or mend it.
 const MAX_ID := 9007199254740992.0
 ## The looks a buggy can have. States carry the place in this list, so only add to the end.
 const VARIANTS: Array[String] = ["town_patrol", "mountain_trail", "desert_baja", "harbor_utility"]
@@ -135,7 +137,8 @@ func got_up() -> void:
 		_send(_runner, {"t": "vehicle_ask", "id": vehicle_id, "do": "leave"})
 
 
-## A passenger working the dashboard of a buggy that someone else's game runs.
+## A passenger working the dashboard of a buggy that someone else's game runs. Also "fuel" and
+## "mend", from someone beside it with a can or a repair kit.
 func ask(action: String) -> void:
 	if not is_live() or _runner == my_id():
 		return
@@ -281,6 +284,12 @@ func _hear_ask(from: int, wish: String) -> void:
 		"lights", "lock", "radio":
 			if who and buggy.seat_of(who) >= 0:
 				buggy.work(wish, from)
+		"fuel":
+			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
+				buggy.add_fuel(Condition.CAN)
+		"mend":
+			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
+				buggy.repair_vehicle(Condition.KIT)
 		_:
 			return
 	_send_state()

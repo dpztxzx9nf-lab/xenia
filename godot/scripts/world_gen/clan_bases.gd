@@ -28,6 +28,7 @@ const Benches := preload("res://scripts/world_gen/clan_base_benches.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Garage := preload("res://scripts/world_gen/base_garage.gd")
 const CleanPower := preload("res://scripts/world_gen/base_clean_power.gd")
+const Market := preload("res://scripts/world_gen/base_market_dock.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
@@ -74,6 +75,7 @@ var benches: Benches
 var terminal: Terminal
 var garage: Garage
 var clean_power: CleanPower
+var market: Market
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -133,9 +135,15 @@ func _ready() -> void:
 	clean_power = CleanPower.new()
 	clean_power.setup(self, _player)
 	add_child(clean_power)
+	market = Market.new()
+	market.setup(self, _zone, _player, get_parent())
+	add_child(market)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
+	if market:
+		market.restore()
+		market._refresh_all()
 
 
 func _exit_tree() -> void:
@@ -279,6 +287,8 @@ func wipe() -> void:
 	stash.supplies = {"ammo": 0, "armor": 0, "meds": 0}
 	if garage:
 		garage.wipe()
+	if market:
+		market.wipe()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -317,6 +327,8 @@ func _settle(i: int) -> void:
 		benches.relight()
 	if garage:
 		garage.relight()
+	if market:
+		market.refresh(i)
 	_mark()
 	if was_on and not on:
 		_fall_silent(i)
@@ -329,6 +341,8 @@ func _fall_silent(i: int) -> void:
 		WorldStimuli.silence(lamp)
 	WorldStimuli.silence(bases[i]["generator"])
 	WorldStimuli.silence(bases[i]["terminal"])
+	if market:
+		market.blackout(i)
 	# Nothing stays open without power.
 	if benches and benches.ui_open() and _inside == i:
 		benches.overlay.close()
@@ -347,11 +361,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else ""]:
 		if words != "":
 			return words
 	return ""
@@ -364,7 +378,12 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			terminal.close()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open())
+	if market and market.ui_open():
+		if pressed:
+			market.close_ui()
+		free = false
+		pressed = false
+	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
 	var i: int = near[1]
@@ -375,6 +394,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		garage.tick(garage.ui_open() or (free and not busy and what == &""), key, pressed)
 	if clean_power:
 		clean_power.tick(clean_power.ui_open() or what == &"panel", key, pressed)
+	if market:
+		var market_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and (clean_power == null or clean_power.offered() == "") and (garage == null or garage.offered() == "")
+		market.tick(market_free or market.ui_open(), key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -439,6 +461,8 @@ func present(delta: float) -> void:
 		garage.present(delta)
 	if clean_power:
 		clean_power.present(delta)
+	if market:
+		market.present(delta)
 	if WorldStimuli.now() >= _pulse_at:
 		_pulse_at = WorldStimuli.now() + PULSE
 		_report()
@@ -485,6 +509,8 @@ func _report() -> void:
 		for fire: Node3D in get_tree().get_nodes_in_group(&"campfires"):
 			if fire.get("lit") == true and fire.global_position.distance_to(middle) < YARD + 10.0:
 				WorldStimuli.sound(Kind.GLOW, fire.global_position, FIRE_GLOW, fire)
+	if market:
+		market.report()
 
 
 func _heeded(at: Vector3) -> bool:
@@ -611,13 +637,15 @@ func _shares() -> bool:
 	return Net.is_online() and not Net.using_dedicated and not Net.peers.is_empty()
 
 
-## What this game holds: [base, tag, colour, power].
+## What this game holds: [base, tag, colour, power, dock tier, pad beacons].
 func pack() -> Array:
 	var rows: Array = []
 	for i in bases.size():
 		var mine: Dictionary = bases[i]["mine"]
 		if not mine.is_empty():
-			rows.append([i, mine["tag"], mine["tint"], 1 if mine["power"] else 0])
+			var tier := market.tier_of(i) if market else 1
+			var beacons := 1 if market and market.beacons_on(i) else 0
+			rows.append([i, mine["tag"], mine["tint"], 1 if mine["power"] else 0, tier, beacons])
 	return rows
 
 
@@ -655,13 +683,21 @@ func accept(from: int, payload: Variant) -> void:
 		var i := int(row[0])
 		var tag := Terminal.clean_tag(row[1])
 		if i >= 0 and i < bases.size() and tag != "":
-			held[i] = {"tag": tag, "tint": clampi(int(row[2]), 0, Look.TINTS.size() - 1), "power": int(row[3]) == 1}
+			var tier := 1
+			var beacons := false
+			if row.size() >= 6 and (row[4] is float or row[4] is int) and (row[5] is float or row[5] is int):
+				tier = clampi(int(row[4]), 1, 3)
+				beacons = int(row[5]) == 1 and tier >= 2
+			held[i] = {"tag": tag, "tint": clampi(int(row[2]), 0, Look.TINTS.size() - 1), "power": int(row[3]) == 1, "tier": tier, "beacons": beacons}
 	var before: Dictionary = _friends.get(from, {})
 	if held == before:
 		return
 	_friends[from] = held
 	for i in bases.size():
 		if held.get(i) != before.get(i):
+			if market and not is_mine(i):
+				var guest: Dictionary = held.get(i, {})
+				market.apply_guest(i, int(guest.get("tier", 1)), guest.get("beacons") == true)
 			_settle(i)
 
 

@@ -420,6 +420,7 @@ func _furnish() -> void:
 	player.takedown = stealth.takedown
 	BallisticsManager.install(self, player)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	raids = preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player)
@@ -429,6 +430,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
+	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	skill_trees = SkillTrees.new()
 	add_child(skill_trees)
 	skill_panel = SkillPanel.new()
@@ -440,6 +442,8 @@ func _furnish() -> void:
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
+	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
+	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1493,6 +1497,8 @@ func _tick_ground() -> void:
 			var drop_spot: Vector2 = _drop_view.drop_map_spot()
 			if drop_spot.is_finite():
 				spots.append(drop_spot)
+	if has_node(^"AerialGear"):
+		spots.append_array(get_node(^"AerialGear").solid_spots())
 	zone.hold_solid(spots)
 	if not _ground_ready(here):
 		zone.load_solid()
@@ -1832,6 +1838,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 			destruction.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_node("StormDrains").tick(free and not taken, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

@@ -47,7 +47,7 @@ const SECTIONS := [
 	[
 		["header", "FRAMING"],
 		["segments", "start_first_person", "Starting perspective", "Switch anytime with the binding in Controls.", [false, true], ["Third person", "First person"]],
-		["segments", "aim_down_sights", "Aiming from third person", "Look down the weapon's own sights, or stay over the shoulder.", [false, true], ["Over the shoulder", "Down the sights"]],
+		["segments", "aim_down_sights", "Aiming from third person", "Down the sights is the same as Auto First-Person ADS in Controls.", [false, true], ["Over the shoulder", "Down the sights"]],
 		["range", "fov_first", "First-person field of view", "Higher values show more in first person.", 60.0, 110.0, 1.0, "degrees"],
 		["range", "fov_third", "Third-person field of view", "Higher values show more around your character.", 60.0, 110.0, 1.0, "degrees"],
 		["segments", "shoulder_left", "Starting shoulder", "Swap during play with the binding in Controls.", [false, true], ["Right", "Left"]],
@@ -72,6 +72,9 @@ const SECTIONS := [
 ]
 
 const SHARED_CONTROL_ROWS := [
+	["header", "AIMING"],
+	# The Camera tab's "Aiming from third person" is this same setting.
+	["toggle", "aim_down_sights", "Auto First-Person ADS (from 3rd Person)", "Aiming moves to first person. Letting go returns to third."],
 	["header", "HOLD OR TOGGLE"],
 	["segments", "toggle_aim", "Aim down sights", "", [false, true], ["Hold", "Toggle"]],
 	["segments", "toggle_sprint", "Sprint", "", [false, true], ["Hold", "Toggle"]],
@@ -122,6 +125,7 @@ const TEAL := Color("3FD6C2")
 const CORAL := Color("F0705E")
 const SPEAKER := '<path d="M2 9h4l6-5v16l-6-5H2Z"/>'
 const FOV_RANGE := Vector2(70, 110)
+const SCROLL_FADE := 48  # how much of the list softens at an edge with more beyond it
 
 ## Set when the settings open over a running game instead of the lobby.
 var in_game := false
@@ -265,6 +269,10 @@ func _build_shell() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
+	_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_TOP_AND_BOTTOM
+	_scroll.add_theme_icon_override("scroll_hint_vertical", _scroll_fade())
+	_scroll.add_theme_color_override("scroll_hint_vertical_color", INK)
+	get_viewport().gui_focus_changed.connect(_clear_scroll_fade)
 	var scrollbar := _scroll.get_v_scroll_bar()
 	scrollbar.add_theme_stylebox_override("scroll", _surface(WELL, 4, 4))
 	scrollbar.add_theme_stylebox_override("grabber", _surface(SOFT, 4, 4))
@@ -356,6 +364,32 @@ func _build_input_tabs(content: VBoxContainer) -> void:
 func _input_device_icon(is_pad: bool) -> ImageTexture:
 	return _icon('<path d="M7 6h10c3 0 4.300 1.900 4.900 4.600l.9 4.400c.6 3.100-2.600 4.500-4.500 2.500L15.800 15H8.200l-2.500 2.500c-1.900 2-5.100.6-4.500-2.500l.9-4.400C2.700 7.900 4 6 7 6Z"/>' if is_pad \
 		else '<path fill-rule="evenodd" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM5 8v2h2V8Zm4 0v2h2V8Zm4 0v2h2V8Zm4 0v2h2V8ZM5 11.500v2h2v-2Zm4 0v2h2v-2Zm4 0v2h2v-2Zm4 0v2h2v-2ZM8 15v2h8v-2Z"/>')
+
+
+## Solid at the edge of the list, clear further in. The scroll area flips it for the bottom.
+func _scroll_fade() -> Texture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	ramp.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+	var fade := GradientTexture2D.new()
+	fade.gradient = ramp
+	fade.width = 4
+	fade.height = SCROLL_FADE
+	fade.fill_to = Vector2(0, 1)
+	return fade
+
+
+## Moving to a row with the keyboard or a controller brings all of it out of the faded edge.
+func _clear_scroll_fade(focus: Control) -> void:
+	# A click must not slide the row out from under the pointer.
+	if not visible or not _rows.is_ancestor_of(focus) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var row: Node = focus
+	while row.get_parent() != _rows:
+		row = row.get_parent()
+	var top: float = row.position.y - SCROLL_FADE
+	var bottom: float = row.position.y + row.size.y + SCROLL_FADE
+	_scroll.scroll_vertical = roundi(clampf(_scroll.scroll_vertical, bottom - _scroll.size.y, top))
 
 
 func _switch_input_tab(is_pad: bool) -> void:

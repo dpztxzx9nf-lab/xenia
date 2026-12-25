@@ -63,6 +63,8 @@ const SELL: Dictionary = {
 	"ammo": 10,
 	"weapon": 48,
 }
+## What the counter pays for in Scrap instead of Cash, one at a time out of the field pack.
+const SCRAP_BUYS := {"ingot": {"label": "Trade Ingot", "price": 45}}
 
 const CATALOG: Array[Dictionary] = [
 	{"id": "armored", "title": "Eliminate 5 Armored Infected", "need": 5, "cash": 130, "scrap": 18, "xp": 80},
@@ -410,6 +412,27 @@ func crack(till: Till) -> bool:
 	last_crack = till.payout
 	_play(till.cue(), till.global_position)
 	add_cash(till.payout, till.title())
+	return true
+
+
+## How many of these the player has on them to sell.
+func pack_stock(id: String) -> int:
+	var pack = _pack()
+	return pack.count(id) if pack else 0
+
+
+func sell_for_scrap(id: String) -> bool:
+	var pack = _pack()
+	if not SCRAP_BUYS.has(id) or pack == null or not pack.spend(id):
+		_deny("Nothing of that in your field pack")
+		return false
+	world.logistics._changed()
+	last_sell = id
+	earn(int(SCRAP_BUYS[id]["price"]), "Sold")
+	if player and player.get("_audio"):
+		player._audio.play_cue("buy")
+	if hud:
+		hud.note("Sold a %s for %d Scrap" % [SCRAP_BUYS[id]["label"], SCRAP_BUYS[id]["price"]])
 	return true
 
 

@@ -30,6 +30,7 @@ const Garage := preload("res://scripts/world_gen/base_garage.gd")
 const CleanPower := preload("res://scripts/world_gen/base_clean_power.gd")
 const Market := preload("res://scripts/world_gen/base_market_dock.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
+const Foundry := preload("res://scripts/world_gen/base_foundry.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -76,6 +77,7 @@ var terminal: Terminal
 var garage: Garage
 var clean_power: CleanPower
 var market: Market
+var foundry: Foundry
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -138,6 +140,9 @@ func _ready() -> void:
 	market = Market.new()
 	market.setup(self, _zone, _player, get_parent())
 	add_child(market)
+	foundry = Foundry.new()
+	foundry.setup(self, _player)
+	add_child(foundry)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
@@ -289,6 +294,7 @@ func wipe() -> void:
 		garage.wipe()
 	if market:
 		market.wipe()
+	foundry.reset()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -361,11 +367,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), foundry.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else ""]:
 		if words != "":
 			return words
 	return ""
@@ -383,7 +389,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			market.close_ui()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	var busy := stash.ui_open() or benches.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
 	var i: int = near[1]
@@ -397,6 +403,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if market:
 		var market_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and (clean_power == null or clean_power.offered() == "") and (garage == null or garage.offered() == "")
 		market.tick(market_free or market.ui_open(), key, pressed)
+	foundry.tick(i if what == &"foundry" else -1, key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -431,7 +438,7 @@ func _nearest() -> Array:
 	var here: Vector3 = (bases[i]["frame"] as Transform3D).affine_inverse() * spot
 	var best := &""
 	var gap := REACH
-	for row: Array in [[&"breaker", Sites.BREAKER], [&"terminal", Sites.TERMINAL], [&"stash", Sites.STASH], [&"bench", Sites.BENCH], [&"panel", Sites.PANEL]]:
+	for row: Array in [[&"breaker", Sites.BREAKER], [&"terminal", Sites.TERMINAL], [&"stash", Sites.STASH], [&"bench", Sites.BENCH], [&"panel", Sites.PANEL], [&"foundry", Foundry.FRONT]]:
 		var at: Vector3 = row[1]
 		var far := Vector2(here.x - at.x, here.z - at.z).length()
 		if far < gap and absf(here.y - at.y) < 1.8:
@@ -466,6 +473,7 @@ func present(delta: float) -> void:
 	if WorldStimuli.now() >= _pulse_at:
 		_pulse_at = WorldStimuli.now() + PULSE
 		_report()
+	foundry.present(delta)
 	_inside = base_at(here)
 	_mind_hud()
 	_player.set_meta(&"exposure", exposure())

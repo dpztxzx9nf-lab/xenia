@@ -452,6 +452,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/settlement/settlement_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/social_hub/social_hub_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
@@ -935,6 +936,7 @@ func _pick_targets() -> void:
 				best = body
 		zombie.player = Variants.prey(zombie, open, best)
 	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
+	get_tree().call_group(&"settlement", &"retarget", _zombies)
 
 
 func _on_own_shot(_from: Vector3, _ends: Array) -> void:
@@ -954,6 +956,9 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		return
 	if target == player:
 		player.take_damage(damage)
+		return
+	if target.has_method("take_bite"):
+		target.take_bite(damage)
 		return
 	for id: int in remotes:
 		if remotes[id] == target:
@@ -1781,6 +1786,10 @@ func _tick_interact(delta: float) -> void:
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	free = free and player.traversal == null
+	var settlement := get_node_or_null("Settlement")
+	if settlement and settlement.tick(free and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()), key, pressed):
+		free = false
+		pressed = false
 	if trading and trading.ui_open():
 		trading.tick(true, key, pressed)
 		return

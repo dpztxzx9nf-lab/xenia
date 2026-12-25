@@ -22,6 +22,10 @@ const REST := 240.0  # Seconds until others take over a route whose squad is dea
 const BARK_GAP := 5.0
 const URGENT_GAP := 2.4
 const HEARD_AGAIN := {WorldStimuli.Kind.FLARE: 45.0, WorldStimuli.Kind.ENGINE: 20.0, WorldStimuli.Kind.HUM: 150.0, WorldStimuli.Kind.GLOW: 150.0, WorldStimuli.Kind.TOOLS: 60.0, WorldStimuli.Kind.RADIO: 30.0}
+## A beacon on the shortwave. Past NOSY they leave their route for it, as far as BEACON_GAP off.
+const NOSY := 0.5
+const BEACON_GAP := 45.0
+const FORGETS := 1.0 / 120.0
 const MOST_FIRING := 2  # On one player at a time.
 
 ## The four routes: which road, how far along it from its first end to walk (negative counts from
@@ -53,6 +57,8 @@ var pause := 0.0
 var search := 0.0
 var focus := Vector2.INF  # Where the trouble is, as far as they know.
 var focus_kind := -1
+var curiosity := 0.0
+var drawn := Vector2.INF  # Where that broadcast comes from.
 var foe: Node3D
 var foe_at := Vector2.INF
 var _looked: Dictionary[int, bool] = {}
@@ -161,6 +167,11 @@ func arrive() -> bool:
 ## Out of sight it just moves along.
 func stroll(delta: float) -> void:
 	var left := PACE * delta
+	lose_interest(delta)
+	if curiosity >= NOSY and drawn.is_finite():
+		if spot.distance_to(drawn) > BEACON_GAP:
+			spot = spot.move_toward(drawn, left)
+		return
 	while left > 0.0:
 		var gap := spot.distance_to(goal())
 		if gap > left:
@@ -171,7 +182,20 @@ func stroll(delta: float) -> void:
 		advance()
 
 
+## They hear a broadcast. The nearer it is, the sooner they want to know who sends it.
+func intrigue(at: Vector2, by: float) -> void:
+	curiosity = minf(curiosity + by, 1.0)
+	drawn = at
+
+
+func lose_interest(delta: float) -> void:
+	curiosity = maxf(curiosity - FORGETS * delta, 0.0)
+	if curiosity <= 0.0:
+		drawn = Vector2.INF
+
+
 func tick(delta: float) -> void:
+	lose_interest(delta)
 	match mood:
 		Mood.INSPECT:
 			pause -= delta

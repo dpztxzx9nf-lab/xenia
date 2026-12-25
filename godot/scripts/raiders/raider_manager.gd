@@ -144,6 +144,7 @@ func threats() -> Array[Node3D]:
 	_threats_at = now
 	_threats.clear()
 	var all: Array = world._bodies()
+	all.append_array(get_tree().get_nodes_in_group("settlers"))
 	all.append_array(world._zombies.values())
 	all.append_array(get_tree().get_nodes_in_group(&"recon_drones"))
 	for body: Variant in all:
@@ -390,6 +391,38 @@ func _tell(squad: Patrol, source: int, kind: int, at: Vector3) -> bool:
 	return true
 
 
+## Somebody's beacon on the shortwave, heard once in every `span` seconds. Squads far away turn
+## towards it on their routes. One that is here goes to look.
+func hear_broadcast(source: int, at: Vector3, reach: float, span: float) -> void:
+	if not _leads:
+		return
+	for squad in squads:
+		var gap := squad.spot.distance_to(flat(at))
+		if gap > reach or squad.roles.is_empty():
+			continue
+		squad.intrigue(flat(at), span * lerpf(1.0 / 20.0, 1.0 / 70.0, gap / reach))
+		if _living(squad) and squad.mood != Patrol.Mood.FIGHT and squad.curiosity >= Patrol.NOSY:
+			_tell(squad, source, WorldStimuli.Kind.RADIO, at)
+
+
+# Those who went down and can be talked to
+
+func spareable_near(reach: float) -> Npc:
+	var best: Npc = null
+	for raider in raiders:
+		if is_instance_valid(raider) and raider.spare_left > 0.0 and gap_to_player(raider.global_position) < reach:
+			reach = gap_to_player(raider.global_position)
+			best = raider
+	return best
+
+
+## They get up as somebody else's. What they carried stays where it fell.
+func take_spared(raider: Npc) -> void:
+	raider.spare_left = 0.0
+	raiders.erase(raider)
+	raider.queue_free()
+
+
 # Shots
 
 ## One round on its way: it stops at whoever or whatever comes first. Returns where.
@@ -462,6 +495,9 @@ func hurt_person(body: Node3D, amount: float, by: Npc) -> void:
 	if body == player:
 		player.note_attacker(by.global_position)
 		player.take_damage(amount)
+		return
+	if body.has_method("take_bite"):
+		body.take_bite(amount, by.global_position)
 		return
 	for id: int in world.remotes:
 		if world.remotes[id] == body:
@@ -584,6 +620,8 @@ func hurt_raider(raider: Npc, amount: float, zone_hit: int, by: Node3D = null) -
 		raider.hit_from = by.global_position
 	if raider.take_hit(minf(amount, MAX_HIT), zone_hit):
 		_on_down(raider, by, zone_hit)
+		if zone_hit in [Zombie.Zone.BODY, Zombie.Zone.LEGS]:
+			raider.give_up()
 		return true
 	if by:
 		raider.hurt_by(by)

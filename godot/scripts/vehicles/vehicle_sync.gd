@@ -8,6 +8,7 @@ extends Node
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const VERSION := 1
+const FUEL_MAX := 140.0  # A garage tank holds 40% more than the stock 100.
 const SEND_RATE := 15.0
 const REST_RATE := 1.0
 const DELAY := 0.12  # As in remote_player.gd.
@@ -370,7 +371,7 @@ static func checked(state: Dictionary) -> Dictionary:
 		for number: Variant in list:
 			if not _is_number(number, part[2]):
 				return {}
-	for part: Array in [["st", -1.0, 1.0], ["th", 0.0, 1.0], ["r", 0.0, 9000.0], ["e", 0.0, 3.0], ["f", 0.0, 100.0], ["b", 0.0, 255.0], ["k", -MAX_ID, MAX_ID]]:
+	for part: Array in [["st", -1.0, 1.0], ["th", 0.0, 1.0], ["r", 0.0, 9000.0], ["e", 0.0, 3.0], ["f", 0.0, FUEL_MAX], ["b", 0.0, 255.0], ["k", -MAX_ID, MAX_ID]]:
 		var number: Variant = state.get(part[0])
 		if not _is_number(number, MAX_ID) or number < part[1] or number > part[2]:
 			return {}

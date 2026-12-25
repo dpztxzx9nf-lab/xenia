@@ -51,6 +51,7 @@ const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
+const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 
 const PROTOCOL := 1
@@ -157,6 +158,7 @@ var benches
 var clan_bases: ClanBases
 var trading
 var bunkers  # The vaults under the landmarks.
+var throwables: Throwables
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -215,6 +217,8 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	if clan_bases and clan_bases.garage:
+		clan_bases.garage.apply_all()
 	logistics = Logistics.new()
 	logistics.setup(self, zone, player)
 	add_child(logistics)
@@ -359,6 +363,7 @@ func _furnish() -> void:
 	trading.setup(self, zone, player)
 	add_child(trading)
 	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
+	throwables = Throwables.install(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -2311,6 +2316,9 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	if not _zombies.has(zombie_id):
 		return
 	var blow := Highway.roadkill(speed, int(body.kind), Highway.class_of(vehicle))
+	var ram: float = float(buggies[vehicle].ram_power) if buggies[vehicle].get("ram_power") != null else 1.0
+	blow["damage"] = float(blow["damage"]) * ram
+	blow["knock"] = float(blow["knock"]) * ram
 	if float(blow["damage"]) <= 0.0:
 		return
 	body.hit_from = buggies[vehicle].global_position
@@ -2348,6 +2356,9 @@ func _accept_roadkill(from: int, data: Dictionary) -> void:
 	if zombie.global_position.distance_to(buggy.global_position) > Highway.ROAD_RANGE:
 		return
 	var blow := Highway.roadkill(speed, zombie.kind, Highway.class_of(vehicle))
+	var ram: float = float(buggy.ram_power) if buggy.get("ram_power") != null else 1.0
+	blow["damage"] = float(blow["damage"]) * ram
+	blow["knock"] = float(blow["knock"]) * ram
 	if float(blow["damage"]) <= 0.0:
 		return
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS

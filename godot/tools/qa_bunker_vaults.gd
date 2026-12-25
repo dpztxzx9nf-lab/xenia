@@ -205,6 +205,11 @@ func _check_walk() -> void:
 	await ticks(90)
 	ok("a flare comes to rest on this floor", is_instance_valid(flare) and absf(Sites.into(0, p.zone.to_local(flare.global_position)).y + D) < 0.3, Sites.into(0, p.zone.to_local(flare.global_position)).y)
 	flare.queue_free()
+	var frag: Node3D = p.throwables.throw_frag(Sites.frame_of(0).basis * Vector3.FORWARD)
+	await ticks(45)
+	ok("and a grenade stays down here too", is_instance_valid(frag) and Sites.into(0, p.zone.to_local(frag.global_position)).y < -3.0, Sites.into(0, p.zone.to_local(frag.global_position)).y if is_instance_valid(frag) else "gone")
+	if is_instance_valid(frag):
+		frag.queue_free()
 	var before := at(0)
 	p._move_origin(Vector3(here().x + 1400.0, here().y, here().z))
 	await ticks(3)

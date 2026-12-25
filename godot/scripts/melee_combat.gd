@@ -49,6 +49,8 @@ const BARREL_GAP := 0.80
 const BARREL_BLOW := 5.0
 
 var stamina := MAX_STAMINA
+## Open-world food and chill change how quickly stamina comes back.
+var regen_scale := 1.0
 var winding := false
 var charge := 0.0
 ## Seconds since there was last too little for something, for the bar.
@@ -442,7 +444,7 @@ func _physics_process(delta: float) -> void:
 	if not winding:
 		_rest -= delta
 		if _rest <= 0.0:
-			stamina = minf(MAX_STAMINA, stamina + REGEN * delta)
+			stamina = minf(MAX_STAMINA, stamina + REGEN * regen_scale * delta)
 	if _kick_at >= 0.0:
 		if _kick_held > 0.0:
 			_kick_held -= delta

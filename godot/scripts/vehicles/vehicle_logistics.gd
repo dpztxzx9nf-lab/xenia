@@ -303,6 +303,9 @@ func _input(event: InputEvent) -> void:
 			close_trunk()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.physical_keycode == KEY_H and pack.count("medkit") > 0 and _hands_free():
+		var kit = get_parent().get("survival") if get_parent() else null
+		if kit and kit.has_method("wants_wrap_key") and kit.wants_wrap_key():
+			return
 		use_item(pack, pack.find("medkit"))
 
 

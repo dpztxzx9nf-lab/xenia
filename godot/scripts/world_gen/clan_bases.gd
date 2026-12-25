@@ -32,6 +32,7 @@ const Market := preload("res://scripts/world_gen/base_market_dock.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
 const Greenhouses := preload("res://scripts/world_gen/tycoon/base_greenhouse.gd")
 const Foundry := preload("res://scripts/world_gen/base_foundry.gd")
+const Fortifications := preload("res://scripts/world_gen/base_fortifications/base_fortifications.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -80,6 +81,7 @@ var clean_power: CleanPower
 var market: Market
 var greenhouses: Greenhouses
 var foundry: Foundry
+var fortifications: Fortifications
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -148,6 +150,9 @@ func _ready() -> void:
 	foundry = Foundry.new()
 	foundry.setup(self, _player)
 	add_child(foundry)
+	fortifications = Fortifications.new()
+	fortifications.setup(self, _zone, _player, _landmarks)
+	add_child(fortifications)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
@@ -300,6 +305,8 @@ func wipe() -> void:
 	if market:
 		market.wipe()
 	foundry.reset()
+	if fortifications:
+		fortifications.reset()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -357,7 +364,7 @@ func _fall_silent(i: int) -> void:
 		market.blackout(i)
 	# Nothing stays open without power.
 	if benches and benches.ui_open() and _inside == i:
-		benches.overlay.close()
+		benches.close_ui()
 	if stash and stash.ui_open() and stash._open_i == i:
 		stash.close_ui()
 
@@ -373,11 +380,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open()) or (fortifications != null and fortifications.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), greenhouses.offered(), foundry.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), greenhouses.offered(), foundry.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else "", fortifications.offered() if fortifications else ""]:
 		if words != "":
 			return words
 	return ""
@@ -413,6 +420,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		market.tick(market_free or market.ui_open(), key, pressed)
 	greenhouses.tick(free and not busy and what == &"" and (market == null or market.offered() == "") and (garage == null or garage.offered() == ""), key, pressed)
 	foundry.tick(i if what == &"foundry" else -1, key, pressed)
+	if fortifications:
+		var fort_free := free and not busy and what == &"" and foundry.offered() == "" and greenhouses.offered() == "" and (market == null or market.offered() == "") and (garage == null or garage.offered() == "")
+		fortifications.tick(fort_free, key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -483,6 +493,8 @@ func present(delta: float) -> void:
 		_pulse_at = WorldStimuli.now() + PULSE
 		_report()
 	foundry.present(delta)
+	if fortifications:
+		fortifications.present(delta)
 	_inside = base_at(here)
 	_mind_hud()
 	_player.set_meta(&"exposure", exposure())
@@ -579,6 +591,8 @@ func shift_world(_by: Vector3) -> void:
 	force_update_transform()
 	for body in _bodies:
 		body.force_update_transform()
+	if fortifications:
+		fortifications.shift_world(_by)
 
 
 # Dawn Survived

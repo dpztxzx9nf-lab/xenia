@@ -15,7 +15,9 @@ const Crate := preload("res://scripts/world_gen/loot_crate.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 
 const RESPAWN_SECONDS := 90.0
 const OPEN_REACH := 2.3
@@ -35,10 +37,16 @@ const GUNS: Array[String] = [
 @export_range(1.0, 600.0) var respawn_seconds := RESPAWN_SECONDS
 
 var crates: Array[Crate] = []
+## Weapons and gear left on the ground away from a crate: wreck finds and supply-drop guns.
+var loose: Array[Pickup] = []
 var hud: LootHud
 var own_health := true
 ## Its own dice, so a check can ask for the same loot twice.
 var dice := RandomNumberGenerator.new()
+## Separate from crate contents, so rarity rolls do not change what a crate holds.
+var rarity_dice := RandomNumberGenerator.new()
+## Pads that currently hold a zombie hotspot, so those crates roll the hotter table.
+var hot_pads: Array[StringName] = []
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -56,6 +64,7 @@ func setup(zone: Node3D, player: CharacterBody3D, keeps_health := true) -> void:
 	_player = player
 	own_health = keeps_health
 	dice.randomize()
+	rarity_dice.randomize()
 
 
 func _ready() -> void:
@@ -167,7 +176,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_collect()
 	var gun := _weapon_near()
 	if gun:
-		hud.offer(key, "Swap to %s" % Weapons.spec(gun.weapon)["label"])
+		hud.offer(key, gun.pickup_card(), gun.tint(), Rarity.highlights(gun.rarity))
 		if pressed:
 			take(gun)
 		return
@@ -216,24 +225,34 @@ func _gap_to(pickup: Pickup) -> float:
 func _weapon_near() -> Pickup:
 	var best: Pickup = null
 	var best_gap := SWAP_REACH
-	for crate in crates:
-		for pickup in crate.pickups:
-			if pickup.kind == Pickup.Kind.WEAPON and pickup.is_ready() and _gap_to(pickup) < best_gap:
-				best_gap = _gap_to(pickup)
-				best = pickup
+	for pickup in _all_pickups():
+		if pickup.kind == Pickup.Kind.WEAPON and pickup.is_ready() and _gap_to(pickup) < best_gap:
+			best_gap = _gap_to(pickup)
+			best = pickup
 	return best
 
 
 ## Everything but a swap is taken by walking up to it. Empty hands take a weapon that way too.
 func _collect() -> void:
+	for pickup in _all_pickups():
+		if not pickup.is_ready():
+			continue
+		if _gap_to(pickup) > TAKE_REACH:
+			pickup.refused = false
+		elif pickup.kind != Pickup.Kind.WEAPON or _player.weapon == "":
+			take(pickup)
+
+
+func _all_pickups() -> Array[Pickup]:
+	var found: Array[Pickup] = []
 	for crate in crates:
-		for pickup in crate.pickups.duplicate():
-			if not pickup.is_ready():
-				continue
-			if _gap_to(pickup) > TAKE_REACH:
-				pickup.refused = false
-			elif pickup.kind != Pickup.Kind.WEAPON or _player.weapon == "":
-				take(pickup)
+		for pickup in crate.pickups:
+			if is_instance_valid(pickup):
+				found.append(pickup)
+	for pickup in loose:
+		if is_instance_valid(pickup):
+			found.append(pickup)
+	return found
 
 
 # Opening
@@ -244,13 +263,13 @@ func open(crate: Crate) -> void:
 	crate.open(respawn_seconds)
 	_play("open", crate.mouth())
 	_shine(crate)
-	var loot := roll(crate.kind)
+	var loot := roll(crate.kind, crate.pad)
 	for i in loot.size():
 		_pop(crate, loot[i], i, loot.size())
 
 
-## What is in a crate this time: one or two of [pickup kind, weapon or ""].
-func roll(kind: Meshes.Kind) -> Array[Array]:
+## What is in a crate this time: one or two of [pickup kind, weapon or "", rarity].
+func roll(kind: Meshes.Kind, pad: StringName = &"") -> Array[Array]:
 	var ammo := [Pickup.Kind.AMMO, ""]
 	var armor := [Pickup.Kind.ARMOR, ""] if own_health else ammo
 	var found: Array[Array] = []
@@ -266,12 +285,29 @@ func roll(kind: Meshes.Kind) -> Array[Array]:
 			found.append(ammo)
 			if dice.randf() < 0.35:
 				found.append([Pickup.Kind.WEAPON, _pick_gun()])
+	for row in found:
+		if int(row[0]) == Pickup.Kind.WEAPON:
+			row.append(_roll_tier(kind, pad))
 	return found
+
+
+func night_now() -> bool:
+	return _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
+
+
+func _roll_tier(_kind: Meshes.Kind, pad: StringName) -> int:
+	var source := "hotspot" if pad != &"" and pad in hot_pads else "poi_crate"
+	return Rarity.roll(source, rarity_dice, night_now())
 
 
 ## Any firearm on the roster but the one in hand.
 func _pick_gun() -> String:
 	var choices := GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon)
+	var bonus := PublicWorldEvents.get_night_loot_bonus()
+	if bonus > 1.0 and dice.randf() < 0.28 * (bonus - 1.0):
+		var rare := choices.filter(func(gun: String) -> bool: return gun in Pickup.RARE or gun in Pickup.HEAVY)
+		if not rare.is_empty():
+			return rare[dice.randi() % rare.size()]
 	return choices[dice.randi() % choices.size()]
 
 
@@ -289,8 +325,24 @@ func _pop(crate: Crate, what: Array, index: int, count: int) -> void:
 		drop = 0.42
 	var pickup := Pickup.new()
 	add_child(pickup)
-	pickup.setup(what[0], what[1], from, to, drop, crate.yaw)
+	var tier := int(what[2]) if what.size() > 2 else -1
+	pickup.setup(what[0], what[1], from, to, drop, crate.yaw, tier)
 	crate.pickups.append(pickup)
+
+
+## A gun left on the ground, with its rarity beam. Used by wrecks and supply drops.
+func drop_weapon(at: Vector3, gun: String, tier: int) -> Pickup:
+	var pickup := Pickup.new()
+	add_child(pickup)
+	var hover := at + Vector3.UP * Pickup.HOVER
+	pickup.setup(Pickup.Kind.WEAPON, gun, hover, hover, Pickup.HOVER, 0.0, tier)
+	loose.append(pickup)
+	return pickup
+
+
+func drop_supply_weapon(at: Vector3) -> Pickup:
+	var gun: String = GUNS[rarity_dice.randi() % GUNS.size()]
+	return drop_weapon(at, gun, Rarity.roll("supply_drop", rarity_dice, night_now()))
 
 
 func _shine(crate: Crate) -> void:
@@ -315,8 +367,8 @@ func take(pickup: Pickup) -> bool:
 	var said := ""
 	match pickup.kind:
 		Pickup.Kind.WEAPON:
-			_player.take_weapon(pickup.weapon)
-			said = "Equipped %s" % Weapons.spec(pickup.weapon)["label"]
+			_player.take_weapon(pickup.weapon, pickup.rarity)
+			said = "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
 			var got: Dictionary = _player.add_ammo()
 			if got["amount"] > 0:
@@ -338,6 +390,7 @@ func take(pickup: Pickup) -> bool:
 	_play(["weapon", "ammo", "armor", "med"][pickup.kind], pickup.position)
 	for crate in crates:
 		crate.pickups.erase(pickup)
+	loose.erase(pickup)
 	pickup.leave()
 	return true
 

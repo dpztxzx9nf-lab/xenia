@@ -1077,6 +1077,29 @@ func _spacing(up: Vector3) -> Vector3:
 	return push
 
 
+func _blocking_barricade() -> Node:
+	if player == null or not is_inside_tree():
+		return null
+	var up := _movement_up()
+	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, player.global_position + up * 0.9, 1)
+	query.exclude = [get_rid()]
+	if player is CollisionObject3D:
+		query.exclude.append(player.get_rid())
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("barricades"):
+		var contact: Vector3 = hit.get("position", global_position)
+		if global_position.distance_to(contact) <= HIT_REACH + 0.55:
+			return hit["collider"]
+		return null
+	for node in get_tree().get_nodes_in_group("barricades"):
+		if node is Node3D and global_position.distance_to(node.global_position) <= HIT_REACH + 0.55:
+			var gap: Vector3 = (player.global_position - global_position).slide(up)
+			var to_wall: Vector3 = (node.global_position - global_position).slide(up)
+			if gap.length() > 0.2 and to_wall.length() > 0.05 and gap.normalized().dot(to_wall.normalized()) > 0.35:
+				return node
+	return null
+
+
 func _can_reach(reach: float) -> bool:
 	var up := _movement_up()
 	var gap := player.global_position - global_position
@@ -1116,7 +1139,11 @@ func _try_hit_player(delta: float) -> void:
 		if _swing_in >= 0.0:
 			return
 		_ambush_left = 0.0  # One spring, and then it is like any other.
-		if _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
+		var wall := _blocking_barricade()
+		if wall:
+			if wall.has_method("hurt"):
+				wall.hurt(DAMAGE[kind])
+		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
 			if player.has_method("note_attacker"):
 				player.note_attacker(global_position)
 			if arena_attack.is_valid():
@@ -1128,7 +1155,9 @@ func _try_hit_player(delta: float) -> void:
 			_reeling = false
 			_hit_cd = maxf(_hit_cd, WINDED_TIME + 0.2)
 		return
-	if _hit_cd > 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or not _can_reach(_strike_range()):
+	if _hit_cd > 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
+		return
+	if not _can_reach(_strike_range()) and _blocking_barricade() == null:
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return

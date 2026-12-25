@@ -61,6 +61,7 @@ var _paints: Dictionary[StringName, ShaderMaterial] = {}
 var _places: Dictionary[StringName, Dictionary] = {}
 var _me: Dictionary
 var _drop: Dictionary
+var _event: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
@@ -182,6 +183,7 @@ func _build() -> void:
 		_places[id] = pin
 	_me = _pin(world, Pins.HERE, &"arrow", 12.0, 62.0, 46.0)
 	_drop = _pin(world, AMBER, &"gem", 9.0, 48.0, 58.0)
+	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
 
 
@@ -655,6 +657,12 @@ func _tend_pins() -> void:
 		(_drop["head"] as Node3D).rotation.y = _seconds * 1.4
 	_settle(_drop, crate.is_finite())
 	(_drop["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.3)
+	var live_event := map.event_spot()
+	if live_event.is_finite():
+		_plant(_event, live_event)
+		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
+	_settle(_event, live_event.is_finite())
+	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
 	if Pins.has_waypoint():
 		_plant(_flag, Vector2(Pins.waypoint().x, Pins.waypoint().z))
 	_settle(_flag, Pins.has_waypoint())
@@ -951,6 +959,8 @@ func _draw_signs() -> void:
 			break
 	if _seen(_drop):
 		_plate(_drop, "SUPPLY DROP", "", Pins.SLATE, AMBER, "", false)
+	if _seen(_event):
+		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
 	for id in _places:
 		if id != hovered and id != map.selected and _seen(_places[id]):
 			var look := Places.PLACES[id]

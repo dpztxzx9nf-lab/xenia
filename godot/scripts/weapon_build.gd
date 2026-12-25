@@ -66,6 +66,10 @@ const PARTS := {
 		{"id": "steel", "label": "STEEL", "blurb": "Dark gunmetal, black grip."},
 		{"id": "cobalt", "label": "COBALT", "blurb": "Deep blue anodise."},
 		{"id": "prisma", "label": "PRISMA", "blurb": "Colour turns with the light."},
+		{"id": "bronze", "label": "BRONZE", "blurb": "Weapon mastery. 15 kills."},
+		{"id": "tactical_black", "label": "MATTE TACTICAL BLACK", "blurb": "Weapon mastery. 40 kills."},
+		{"id": "titanium", "label": "BRUSHED TITANIUM", "blurb": "Weapon mastery. 80 kills."},
+		{"id": "desert_gold", "label": "DESERT GOLD", "blurb": "Weapon mastery. 150 kills."},
 	],
 }
 

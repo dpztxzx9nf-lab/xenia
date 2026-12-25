@@ -21,8 +21,13 @@ const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
+const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
+const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
+const StashLockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
+const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -35,6 +40,7 @@ const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
+const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 
 const PROTOCOL := 1
@@ -118,13 +124,18 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
+var props: InteractiveProps
 var wrecks: SearchableWrecks
+var landmarks: Landmarks
+var stash: StashLockers
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
+var forts: Fortifications
 var field_kit: FieldKit
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
+var public_events: PublicWorldEvents
 var poi_gens
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -133,12 +144,16 @@ var _drops_claimed := 0
 var _board: Dictionary = {}  # id -> scoreboard row
 var _saw_feed := false
 var _seen_peers: Dictionary = {}
+var _career_crates: Dictionary = {}
+var _career_wrecks: Dictionary = {}
+var _career_public_event := false
 
 
 func _ready() -> void:
 	for spot in _pack_spots():
 		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	_events = WorldEvents.new()
+	_packs.append(PublicWorldEvents.new().pack_row())
 	_events.append_hotspot_packs(_packs)
 	super._ready()
 	player.safe_margin = COLLISION_MARGIN
@@ -179,9 +194,16 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	if props:
+		move_child(props, -1)  # It hears the key before the vehicles do.
 	_tick_ground()
+	Career.ensure_overlay()
+	Career.reset_travel()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
+		Net.send({"op": "fort_hello", "t": "fort_hello"})
+	elif Net.is_online():
+		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 
 
@@ -255,21 +277,39 @@ func _furnish() -> void:
 	player_emotes = PlayerEmotes.new()
 	player_emotes.setup(self, player)
 	add_child(player_emotes)
+	forts = Fortifications.new()
+	forts.setup(self, player, zone)
+	add_child(forts)
 	_give_field_kit()
 	_run_view.top = FieldHud.BELOW
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
+	props = InteractiveProps.new()
+	props.setup(zone, player)
+	props.hurt = _on_player_hit
+	add_child(props)
 	wrecks = SearchableWrecks.new()
 	wrecks.setup(zone, player, not Net.using_dedicated)
+	wrecks.loot = loot
 	add_child(wrecks)
+	landmarks = Landmarks.new()
+	landmarks.setup(zone, player, not Net.using_dedicated)
+	add_child(landmarks)
 	poi_gens = PoiGenerators.new()
 	poi_gens.setup(zone, player)
 	add_child(poi_gens)
+	stash = StashLockers.new()
+	stash.setup(zone, player)
+	stash.generators = poi_gens
+	add_child(stash)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
 	add_child(_drop_view)
+	public_events = PublicWorldEvents.new()
+	public_events.setup(zone, player, self)
+	add_child(public_events)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -406,11 +446,14 @@ func _process(delta: float) -> void:
 		_send_hits(delta)
 	_catch_fall()
 	_tick_place()
+	if public_events:
+		public_events.tick(delta)
 	_tick_own_life(delta)
 	_tick_ride()
 	if _riding() or _ride_lock:
 		_prompt.text = ""
 		_hold_back.visible = false
+		_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
 		_tick_loot(false, "", false)
 	else:
 		_tick_interact(delta)
@@ -421,6 +464,7 @@ func _process(delta: float) -> void:
 	_mark_fallen()
 	_tick_waypoints(delta)
 	_ease_far_poses()
+	_tick_career(delta)
 	if poi_gens:
 		if not Net.using_dedicated and is_keeper:
 			for i in poi_gens.tick_fuel(delta):
@@ -429,6 +473,48 @@ func _process(delta: float) -> void:
 					Net.send({"t": "poi_gen", "i": i, "on": false, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
 		poi_gens.present(delta)
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
+	if forts:
+		forts.tick(delta)
+
+
+func _tick_career(delta: float) -> void:
+	var heli: Node3D = aircraft.flown() if aircraft else null
+	var buggy := _ridden()
+	if heli:
+		Career.travel_mode = "fly"
+		Career.note_travel(heli)
+	elif buggy:
+		Career.travel_mode = "drive"
+		Career.note_travel(buggy)
+	else:
+		Career.travel_mode = ""
+	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night() and player and not player.dying:
+		Career.note_night(delta)
+	if loot:
+		for crate in loot.crates:
+			var id := crate.get_instance_id()
+			if crate.is_open and not _career_crates.has(id):
+				_career_crates[id] = true
+				Career.note_loot("crate")
+			elif not crate.is_open:
+				_career_crates.erase(id)
+	if wrecks:
+		for wreck: Dictionary in wrecks.wrecks:
+			var node: Node = wreck.get("node")
+			if node == null:
+				continue
+			var id := node.get_instance_id()
+			if bool(wreck.get("searched", false)) and not _career_wrecks.has(id):
+				_career_wrecks[id] = true
+				Career.note_loot("wreck")
+			elif not bool(wreck.get("searched", false)):
+				_career_wrecks.erase(id)
+	if public_events and public_events.phase == PublicWorldEvents.Phase.DONE:
+		if not _career_public_event:
+			_career_public_event = true
+			Career.note_event()
+	else:
+		_career_public_event = false
 
 
 func _tick_place() -> void:
@@ -477,6 +563,7 @@ func _keep(delta: float) -> void:
 		_send_snapshot()
 	_tick_run(delta)
 	_tick_events(delta)
+	_bind_public_event_pack()
 
 
 func _tick_packs(step: float) -> void:
@@ -565,8 +652,8 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
 		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
-		zombie.notice_range = 26.0
-		zombie.lose_range = 48.0
+		zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
+		zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
 		zombie.home = zone.to_global(_packs[pack]["at"])
 		zombie.home_range = float(_packs[pack]["spread"]) + 5.0
 		zombie.nav_map = zone.nav_map
@@ -647,7 +734,12 @@ func _send_snapshot() -> void:
 # Hits
 
 func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
-	if player.dying or not is_instance_valid(node) or not _zombies.has(node.arena_id):
+	if player.dying or not is_instance_valid(node):
+		return false
+	if props and props.owns(node):
+		props.strike(node, amount, zone_hit)
+		return true
+	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
 		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
@@ -695,7 +787,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	_packs[zombie.get_meta("pack")]["left"] -= 1
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
 	if by == Net.local_id:
-		_count_kill()
+		_count_kill(zone_hit)
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 	if not Net.peers.is_empty():
@@ -704,12 +796,14 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	return true
 
 
-func _count_kill() -> void:
+func _count_kill(zone_hit: int = -1) -> void:
 	if not Net.using_dedicated:
-		player.kills += 1  # That server keeps the count itself.
+		player.kills += PublicWorldEvents.score_for(1)  # That server keeps the count itself.
 		_zombie_kills += 1
 		if social:
 			social.push_kind("kill", {"name": _local_title()})
+	var head: bool = zone_hit == Zombie.Zone.HEAD if zone_hit >= 0 else player._picked_zone == Zombie.Zone.HEAD
+	Career.note_kill(player.weapon, head)
 	player.confirm_kill.call_deferred()
 
 
@@ -787,12 +881,18 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					player.health = player.max_health
 					player.world_shield = WorldEvents.SHIELD
 				player.kills += WorldEvents.DROP_SCORE
+				Career.note_loot("crate")
+				Career.note_event()
 				var found := DevMode.next_drop_weapon(player)
+				_mark_drop_rarity(found)
+				if loot:
+					loot.drop_supply_weapon(zone.to_local(player.global_position) + Vector3(1.1, 0.0, 0.4))
 				if _drop_view:
 					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player:
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
+				Career.note_event()
 			if _drop_view:
 				_drop_view.announce("HOTSPOT CLEARED", String(data.get("poi", "The area")) + " is quiet for now", Color("6FE07F"), "extract")
 		"ow_travel":
@@ -830,6 +930,12 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				var gesture := data.duplicate()
 				gesture["id"] = from
 				player_emotes.accept(gesture)
+		"fort_hello":
+			if forts and is_keeper and not Net.using_dedicated:
+				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
+		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
+			if forts and not Net.using_dedicated:
+				forts.accept(data)
 		_:
 			super._on_net_message(from, data)
 
@@ -902,7 +1008,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:
-		_count_kill()
+		_count_kill(zone_hit)
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 
@@ -1299,6 +1405,8 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
+	elif stash and stash.ui_open():
+		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
 		if friend >= 0 and _revive_wait <= 0.0:
@@ -1338,6 +1446,10 @@ func _tick_interact(delta: float) -> void:
 			text = String(offer.get("text", ""))
 			if pressed and String(offer.get("act", "")) != "":
 				_ask_gen(String(offer["act"]), int(offer["i"]))
+		elif forts and forts.near_own():
+			text = forts.prompt(key)
+			if pressed:
+				forts.use_near()
 		elif _carrying():
 			_carried_for += delta
 			# Said once, not all the way home.
@@ -1361,11 +1473,15 @@ func _tick_interact(delta: float) -> void:
 	_prompt.text = text
 	_hold_back.visible = hold >= 0.0
 	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
-	_tick_loot(text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near(), key, pressed)
+	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near()
+	# Always asked, because this is also how its prompt is put away.
+	var pumping := _tick_props(free, key, pressed)
+	_tick_loot(free and not pumping, key, pressed)
 
 
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
+	free = free and player.traversal == null
 	if loot:
 		loot.tick(free, key, pressed)
 	if wrecks:
@@ -1373,6 +1489,25 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if loot and loot.hud and loot.hud.offered() != "":
 			wreck_free = false
 		wrecks.tick(wreck_free, key, pressed)
+	if stash:
+		var stash_free := free
+		if loot and loot.hud and loot.hud.offered() != "":
+			stash_free = false
+		if wrecks and wrecks.offered() != "":
+			stash_free = false
+		if stash.ui_open():
+			stash_free = true
+		stash.tick(stash_free, key, pressed)
+	if landmarks:
+		var marks_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
+		if stash and (stash.ui_open() or stash.offered() != ""):
+			marks_free = false
+		landmarks.tick(marks_free, key, pressed)
+
+
+## True if a gas pump wants the key.
+func _tick_props(free: bool, key: String, pressed: bool) -> bool:
+	return props != null and props.tick(free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.
@@ -1462,11 +1597,23 @@ func _hear_gen(data: Dictionary) -> void:
 
 # Field supply drops and POI hotspots
 
+func _bind_public_event_pack() -> void:
+	if public_events == null:
+		return
+	var index := public_events.bind_pack(_packs)
+	if index >= 0 and not public_events.live() and _packs[index].get("awake", false):
+		_send_to_sleep(index)
+
+
 func _tick_events(delta: float) -> void:
 	if _events == null:
 		return
 	var drop_news := _events.tick_drop(delta)
 	_events.tick_hotspots(delta, _packs)
+	if loot:
+		loot.hot_pads.clear()
+		for i in _events.hot_poi:
+			loot.hot_pads.append(_events.poi_id(i))
 	if drop_news != "" or Engine.get_physics_frames() % 6 == 0:
 		_show_events(_events.pack_drop(), _events.pack_hot())
 		if is_keeper and not Net.peers.is_empty() and drop_news != "":
@@ -1520,6 +1667,15 @@ func _handle_claim(id: int, spot: Vector3, standing: bool) -> void:
 	_send_clock = 0.0
 
 
+## A claimed supply-drop gun keeps the Rare+ table, including at night.
+func _mark_drop_rarity(found: String) -> void:
+	if found == "" or player == null or loot == null or Weapons.is_melee(found):
+		return
+	player.set_loot_rarity(found, LootRarity.roll("supply_drop", loot.rarity_dice, loot.night_now()))
+	if player._ammo.has(found):
+		player._ammo[found]["mag"] = player.mag_capacity(found)
+
+
 func _grant_drop(id: int) -> void:
 	if id == Net.local_id and player:
 		player.resupply_match_ammo()
@@ -1528,7 +1684,12 @@ func _grant_drop(id: int) -> void:
 			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
 		_drops_claimed += 1
+		Career.note_loot("crate")
+		Career.note_event()
 		var found := DevMode.next_drop_weapon(player)
+		_mark_drop_rarity(found)
+		if loot:
+			loot.drop_supply_weapon(zone.to_local(player.global_position) + Vector3(1.1, 0.0, 0.4))
 		if social:
 			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
 		if _drop_view:
@@ -1553,6 +1714,7 @@ func _note_hotspot_clear(pack_index: int) -> void:
 			continue
 		if body == player:
 			player.kills += WorldEvents.HOTSPOT_SCORE
+			Career.note_event()
 		else:
 			for other: int in remotes:
 				if remotes[other] == body:
@@ -1588,6 +1750,8 @@ func _show_run(row: Variant) -> void:
 	if not player.dying and not Net.using_dedicated:
 		player.health = player.max_health
 	_runs_done += 1
+	Career.note_loot("crate")
+	Career.note_event()
 	var file := ConfigFile.new()
 	file.load(PROGRESS)
 	file.set_value("runs", "done", _runs_done)
@@ -1760,6 +1924,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)
+		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
+			if forts:
+				forts.accept(data)
 		"peer":
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("join", data)
@@ -1787,7 +1954,12 @@ func _on_dedicated_event(data: Dictionary) -> void:
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))
 				player.resupply_match_ammo()
+				Career.note_loot("crate")
+				Career.note_event()
 				var found := DevMode.next_drop_weapon(player)
+				_mark_drop_rarity(found)
+				if loot:
+					loot.drop_supply_weapon(zone.to_local(player.global_position) + Vector3(1.1, 0.0, 0.4))
 				if _drop_view:
 					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
@@ -1795,6 +1967,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.kills = int(data.get("kills", player.kills))
 			elif player and data.has("score"):
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
+			if player:
+				Career.note_event()
 			if _drop_view:
 				_drop_view.announce("HOTSPOT CLEARED", String(data.get("poi", "The area")) + " is quiet for now", Color("6FE07F"), "extract")
 		"downed":

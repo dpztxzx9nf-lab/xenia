@@ -54,6 +54,8 @@ var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
 var overlay_locked := false
+## Open-world build mode holds fire, reload and aim so Y / R / LMB can place forts.
+var fortify_lock := false
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -71,6 +73,9 @@ var owned_weapons: Array[String] = []
 var collect_weapons := false
 var damage_scale := 1.0
 var reload_scale := 1.0
+## Open-world loot tiers, one per carried gun. Missing guns count as COMMON.
+var loot_rarity: Dictionary = {}
+const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 var kills := 0
 var _melee_cd := 0.0
 var hurt_flash := 0.0
@@ -122,6 +127,9 @@ var _pending_shot := false
 var _strike_in := -1.0  # seconds until the swing under way lands
 var _hurt_lean_prev := false
 var _landing_air := 0.0
+## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
+var traversal: Node3D
+var _holstered := ""
 var _step_travel := 0.0
 var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 
@@ -183,6 +191,8 @@ func _ready() -> void:
 	motion_mode = MOTION_MODE_GROUNDED
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	Career.ensure_overlay()
+	Career.reset_travel()
 	movement_tech = Node.new()
 	movement_tech.set_script(load("res://scripts/player_movement_tech.gd"))
 	add_child(movement_tech)
@@ -273,6 +283,9 @@ func _begin_death() -> void:
 	armor = 0.0
 	dying = true
 	_die_left = 2.0
+	if traversal:
+		let_go(Vector3.ZERO)
+		_drop_to_floor()
 	velocity = Vector3.ZERO
 	_stop_saw()
 	_reloading = false
@@ -436,13 +449,14 @@ func add_ammo() -> Dictionary:
 
 
 ## A weapon off the ground, loaded, with at least the spare rounds it starts with.
-func take_weapon(kind: String) -> void:
+func take_weapon(kind: String, tier := -1) -> void:
 	kind = Weapons.resolve(kind)
+	if tier >= 0:
+		set_loot_rarity(kind, tier)
 	_ensure_ammo(kind)
-	var gun: Dictionary = Weapons.spec(kind)
 	var bag: Dictionary = _ammo[kind]
-	bag["mag"] = WeaponBuild.mag_size(kind, int(gun["mag"]))
-	bag["reserve"] = maxi(int(bag["reserve"]), int(gun["reserve"]))
+	bag["mag"] = mag_capacity(kind)
+	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
 	equip_weapon(kind)
 
 
@@ -470,7 +484,7 @@ func grant_round_ammo(pistol: String) -> void:
 
 
 func reload_time() -> float:
-	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon)
+	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale()
 
 
 func reload_phase() -> float:
@@ -532,7 +546,64 @@ func _ensure_ammo(kind: String) -> void:
 	var gun: Dictionary = Weapons.spec(kind)
 	if gun.is_empty():
 		return
-	_ammo[kind] = {"mag": WeaponBuild.mag_size(kind, int(gun["mag"])), "reserve": int(gun["reserve"])}
+	_ammo[kind] = {"mag": mag_capacity(kind), "reserve": int(gun["reserve"])}
+
+
+func mag_capacity(kind: String) -> int:
+	var gun: Dictionary = Weapons.spec(kind)
+	if gun.is_empty():
+		return 0
+	return LootRarity.mag_size(WeaponBuild.mag_size(kind, int(gun["mag"])), loot_rarity_of(kind))
+
+
+func loot_rarity_of(kind := "") -> int:
+	var gun := kind if kind != "" else weapon
+	if gun == "":
+		return LootRarity.Tier.COMMON
+	return LootRarity.clamp_tier(int(loot_rarity.get(gun, LootRarity.Tier.COMMON)))
+
+
+func set_loot_rarity(kind: String, tier: int) -> void:
+	if kind == "":
+		return
+	loot_rarity[kind] = LootRarity.clamp_tier(tier)
+
+
+func loot_damage_scale() -> float:
+	return LootRarity.damage_scale(loot_rarity_of())
+
+
+func loot_reload_scale() -> float:
+	return LootRarity.reload_scale(loot_rarity_of())
+
+
+func loot_recoil_scale() -> float:
+	return LootRarity.recoil_scale(loot_rarity_of())
+
+
+func loot_spread_scale() -> float:
+	return LootRarity.spread_scale(loot_rarity_of())
+
+
+## Drop a carried gun, as a stash locker does. The next owned gun comes to hand.
+func drop_weapon(kind: String) -> void:
+	loot_rarity.erase(kind)
+	_ammo.erase(kind)
+	if owned_weapons.has(kind):
+		owned_weapons.erase(kind)
+	if weapon != kind:
+		return
+	var next := ""
+	for carried: String in owned_weapons:
+		if carried != kind and not Weapons.is_melee(carried):
+			next = carried
+			break
+	if next == "" and owned_weapons.is_empty():
+		for carried: String in _ammo:
+			if carried != kind:
+				next = carried
+				break
+	equip_weapon(next)
 
 
 func _mag() -> int:
@@ -542,7 +613,7 @@ func _mag() -> int:
 
 
 func _tick_combat(delta: float) -> void:
-	if practice_movement_only:
+	if practice_movement_only or fortify_lock:
 		return
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
@@ -565,7 +636,7 @@ func _tick_combat(delta: float) -> void:
 		_strike_in -= delta
 		if _strike_in < 0.0:
 			_strike()
-	if chat_controls_locked:
+	if chat_controls_locked or overlay_locked:
 		_pending_shot = false
 		_stop_saw()
 		return
@@ -729,7 +800,7 @@ func _bite(weight: float) -> void:
 
 
 func _tick_saw(delta: float, gun: Dictionary) -> void:
-	var held := Input.is_action_pressed("attack") and not _reloading and health > 0.0
+	var held := Input.is_action_pressed("attack") and not _reloading and health > 0.0 and not chat_controls_locked and not overlay_locked
 	if not held:
 		_stop_saw(not _reloading and health > 0.0 and float(_ammo[weapon]["mag"]) > 0.0)
 		_dry_held = false
@@ -792,7 +863,7 @@ func _stop_saw(ticking_over: bool = false) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or match_controls_locked or dying:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying:
 		return
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion \
 			or event is InputEventMouseButton or event is InputEventKey):
@@ -832,10 +903,10 @@ func _update_modal_release_gate() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
-	if event.is_action_pressed("reload"):
+	if event.is_action_pressed("reload") and not fortify_lock:
 		_start_reload()
 
 
@@ -858,7 +929,7 @@ func _start_reload() -> void:
 	_ensure_ammo(weapon)
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	if int(bag["mag"]) >= WeaponBuild.mag_size(weapon, int(gun["mag"])):
+	if int(bag["mag"]) >= mag_capacity(weapon):
 		return
 	if int(bag["reserve"]) <= 0:
 		return
@@ -874,7 +945,7 @@ func _finish_reload() -> void:
 		return
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	var need := WeaponBuild.mag_size(weapon, int(gun["mag"])) - int(bag["mag"])
+	var need := mag_capacity(weapon) - int(bag["mag"])
 	var take := mini(need, int(bag["reserve"]))
 	bag["mag"] = int(bag["mag"]) + take
 	bag["reserve"] = int(bag["reserve"]) - take
@@ -936,7 +1007,7 @@ func _sight_steadiness() -> float:
 
 
 func _virtual_spread(gun: Dictionary, extra_spread: float = 0.0) -> float:
-	return float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) + extra_spread
+	return float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) * loot_spread_scale() + extra_spread
 
 
 ## Current game spread, as used by the existing simulation. Pure HUD read.
@@ -945,7 +1016,7 @@ func reticle_spread() -> float:
 	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee"]:
 		return 0.0
 	if int(gun.get("pellets", 1)) > 1:
-		return float(gun["spread"])
+		return float(gun["spread"]) * loot_spread_scale()
 	return _virtual_spread(gun)
 
 
@@ -991,7 +1062,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 	var best_zone := Zombie.Zone.BODY
 	var falloff_start := float(gun.get("falloff", 8.0))
 	for i in pellets:
-		var pellet_dir := _spread_dir(dir, float(gun["spread"]))
+		var pellet_dir := _spread_dir(dir, float(gun["spread"]) * loot_spread_scale())
 		_shot_dir = pellet_dir
 		if practice_shot.is_valid():
 			var impact: Dictionary = practice_shot.call(from, pellet_dir, reach, float(gun["damage"]))
@@ -1176,6 +1247,10 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 	if _wall_hit.is_empty():
 		return from + dir * reach
 	show_impact(_wall_hit["position"], _wall_hit["normal"], _wall_hit["collider"], dir)
+	var host := get_parent()
+	if host and host.get("forts") and host.forts and host.forts.has_method("note_shot"):
+		var gun: Dictionary = Weapons.spec(weapon)
+		host.forts.note_shot(_wall_hit["collider"], float(gun.get("damage", 1.0)))
 	return _wall_hit["position"]
 
 
@@ -1244,7 +1319,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 		node.hit_at = _contact
 	_contact = Vector3.ZERO
-	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
+	amount *= damage_scale * loot_damage_scale() * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	if match_hit.is_valid():
@@ -1259,14 +1334,15 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
+		Career.note_kill(weapon, zone == Zombie.Zone.HEAD)
 	return felt if not bool(node.get("dead")) or killed else 0.0
 
 
 func _apply_kick(gun: Dictionary) -> void:
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon))
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale())
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon)
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale()
 		var recovery := float(gun["recover"])
 		if practice_range and weapon == "m4":
 			# Let the M4 pose and impact convey the shot rather than shaking the whole view.
@@ -1354,7 +1430,7 @@ func _clear_control_latches() -> void:
 func is_aiming() -> bool:
 	if practice_movement_only:
 		return false
-	if Boot.map_open or match_controls_locked or chat_controls_locked or dying \
+	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
 	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
@@ -1363,22 +1439,22 @@ func is_aiming() -> bool:
 func _update_stance_inputs() -> bool:
 	var aim_toggle := bool(Settings.get_value("toggle_aim"))
 	var crouch_toggle := bool(Settings.get_value("toggle_crouch"))
-	if not aim_toggle or chat_controls_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
+	if not aim_toggle or chat_controls_locked or overlay_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		_aim_latched = false
 	elif Input.is_action_just_pressed("weapon_aim"):
 		_aim_latched = not _aim_latched
-	if not crouch_toggle or chat_controls_locked or _fixed_practice_stance():
+	if not crouch_toggle or chat_controls_locked or overlay_locked or _fixed_practice_stance():
 		_crouch_latched = false
 	elif Input.is_action_just_pressed("crouch") and not _modal_held_actions.has(&"crouch"):
 		_crouch_latched = not _crouch_latched
-	return not chat_controls_locked and not _fixed_practice_stance() \
+	return not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() \
 			and (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch")))
 
 
 func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -> bool:
-	var eligible := moving and not crouching and not aiming and not chat_controls_locked
+	var eligible := moving and not crouching and not aiming and not chat_controls_locked and not overlay_locked
 	var toggle := bool(Settings.get_value("toggle_sprint"))
-	var pressed := not chat_controls_locked and Input.is_action_just_pressed("sprint")
+	var pressed := not chat_controls_locked and not overlay_locked and Input.is_action_just_pressed("sprint")
 	_shift_tap_age += delta
 	# A quick second press upgrades an active sprint instead of switching it off.
 	var double_tap := pressed and eligible and not tactical and _shift_tap_age <= TAC_DOUBLE_TAP
@@ -1407,6 +1483,55 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 
 func _fixed_practice_stance() -> bool:
 	return practice_challenge and not practice_mobile_challenge
+
+
+## Both hands on a ladder or a zipline: the weapon is put away until they let go.
+func hold_to(what: Node3D) -> bool:
+	if traversal or dying or health <= 0.0 or not is_physics_processing():
+		return false
+	_clear_control_latches()
+	_clear_landing()
+	_holstered = weapon
+	_set_weapon("")
+	traversal = what
+	return true
+
+
+func let_go(push: Vector3) -> void:
+	traversal = null
+	velocity = push
+	if weapon == "" and _holstered != "":
+		_set_weapon(_holstered)
+	_holstered = ""
+
+
+## Someone who goes down on a ladder or a cable falls to where friends can reach them.
+func _drop_to_floor() -> void:
+	var query := PhysicsRayQueryParameters3D.create(global_position + up_direction * 0.3, global_position - up_direction * 400.0, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		global_position = hit["position"] + up_direction * 0.02
+
+
+func _tick_traversal(delta: float) -> void:
+	var held := traversal
+	var facing: Vector3 = held.carry(delta)
+	var up := _movement_up()
+	up_direction = up
+	Boot.face_direction(self, up, facing)
+	var camera := get_viewport().get_camera_3d()
+	net_pitch = asin(clampf((-camera.global_basis.z).dot(up), -1.0, 1.0)) if camera else 0.0
+	net_speed = 0.0
+	net_sprinting = false
+	net_tactical = false
+	net_crouching = false
+	net_raising = false
+	humanoid.set_sprint_style(false, false)
+	humanoid.set_player_stance(false, Vector3.ZERO, false)
+	humanoid.set_weapon_pose(-1.0, net_pitch)
+	humanoid.animate(delta, 0.0, false, held.footed(), false, false)
+	if camera_rig:
+		camera_rig.set_framing(false, false, false)
 
 
 func _physics_process(delta: float) -> void:
@@ -1441,7 +1566,9 @@ func _physics_process(delta: float) -> void:
 		_resume_from_modal = true
 	else:
 		_update_modal_release_gate()
-		if Input.is_action_just_pressed("weapon_unarmed"):
+		if traversal:
+			pass  # Hands full.
+		elif Input.is_action_just_pressed("weapon_unarmed"):
 			_set_weapon("")
 		elif Input.is_action_just_pressed("weapon_ak"):
 			_set_weapon("ak")
@@ -1481,6 +1608,9 @@ func _physics_process(delta: float) -> void:
 			_cycle_weapon(1)
 		elif Input.is_action_just_pressed("weapon_prev"):
 			_cycle_weapon(-1)
+	if traversal:
+		_tick_traversal(delta)
+		return
 	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
@@ -1488,7 +1618,7 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
@@ -1527,7 +1657,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if not is_on_floor():
 			radial -= GRAVITY * delta
-		elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
+		elif not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
 				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()):
 			radial = JUMP_VELOCITY
 			WorldSfx.play_jump(global_position)
@@ -1542,6 +1672,7 @@ func _physics_process(delta: float) -> void:
 	velocity = tangent + up * radial
 	if not skip_slide:
 		move_and_slide()
+	Career.note_travel(self)
 	if movement_tech:
 		movement_tech.after_move(delta, up)
 	_track_landing(delta, -radial, aiming_pose)
@@ -1552,7 +1683,7 @@ func _physics_process(delta: float) -> void:
 	var planar := velocity - up * velocity.dot(up)
 	var camera := get_viewport().get_camera_3d()
 	var view_dir := -camera.global_basis.z if camera else forward
-	var shooting := not chat_controls_locked and (Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
+	var shooting := not chat_controls_locked and not overlay_locked and (Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
 	# In shoulder view the camera sets aim, not the direction the feet travel.
 	# Keep the existing free turn during a sprint until the player raises the weapon.
 	var shoulder_aim := camera != null and weapon != "" and (not sprinting or shooting or aiming_pose)
@@ -1659,7 +1790,7 @@ func net_state() -> Dictionary:
 		"spr": net_sprinting,
 		"tac": net_tactical,
 		"cr": net_crouching,
-		"fl": is_on_floor(),
+		"fl": traversal.footed() if traversal else is_on_floor(),
 		"raise": net_raising,
 		"rl": snappedf(rl, 0.01),
 		"pitch": snappedf(net_pitch, 0.01),

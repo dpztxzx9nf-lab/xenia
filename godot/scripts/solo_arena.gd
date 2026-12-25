@@ -426,6 +426,7 @@ func _build_arena_ui() -> void:
 	_resume = _button(stack,"RESUME",func() -> void:
 		paused = false
 		_refresh_ui())
+	Settings.add_pause_button(_resume)
 	_rematch = _button(stack,"REMATCH",func() -> void: _start_match(rules))
 	_change_rules = _button(stack,"MATCH SETUP",_show_setup)
 	_gallery = _button(stack,"BACK TO LOCAL GAMES",_leave_gallery)

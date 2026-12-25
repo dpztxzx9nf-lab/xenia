@@ -551,6 +551,7 @@ func _build_pillars_ui() -> void:
 	_resume = _button(stack,"RESUME",func():
 		_paused = false
 		_show_phase(phase))
+	Settings.add_pause_button(_resume)
 	_back = _button(stack,"BACK TO LOCAL GAMES",_leave)
 
 

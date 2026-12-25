@@ -573,6 +573,7 @@ func _build_hud() -> void:
 	_difficulty_row.add_child(_difficulty)
 	_start=_button(menu,"START MATCH",_begin)
 	_resume=_button(menu,"RESUME",func():paused=false;_set_phase(phase))
+	Settings.add_pause_button(_resume)
 	_button(menu,"BACK TO LOCAL GAMES",_leave)
 
 func _refresh_hud() -> void:

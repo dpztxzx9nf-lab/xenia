@@ -94,8 +94,6 @@ var _landing_drop := 0.0
 var _bob_phase := 0.0
 var _bob_depth := 0.0
 var _bob := 0.0
-var _distance := DISTANCE
-var _shoulder := SHOULDER
 var _camera_reach := 1.0
 var _avatar_occluded := false
 var _occluded_mesh_layers: Dictionary = {}
@@ -120,6 +118,7 @@ func _ready() -> void:
 	if Boot.gameplay_mouse_mode() == Input.MOUSE_MODE_CONFINED_HIDDEN:
 		get_viewport().size_changed.connect(_reset_remote_warp)
 	Input.joy_connection_changed.connect(_on_pad_connection_changed)
+	Settings.changed.connect(_reframe)
 	camera.set_cull_mask_value(LOCAL_AVATAR_OCCLUDED_LAYER, false)
 	_default_near = camera.near
 	first_person = Boot.camera_first_person
@@ -129,7 +128,6 @@ func _ready() -> void:
 	_framing.y = starting_fov
 	_framing_goal.y = starting_fov
 	_shoulder_side = -1.0 if Boot.camera_left_shoulder else 1.0
-	_shoulder = SHOULDER * _shoulder_side
 	_collision_probe.radius = CAMERA_CLEARANCE_RADIUS
 	_collision_query.shape = _collision_probe
 	_collision_query.collision_mask = WORLD_COLLISION_MASK
@@ -379,6 +377,11 @@ func _update_player_visibility() -> void:
 	_sync_muzzle_flash_layer()
 
 
+## Field of view changes show at once, even while the player is held by a menu.
+func _reframe() -> void:
+	set_framing(_is_crouching, _is_aiming, _is_tactical)
+
+
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 	_is_crouching = crouching
 	_is_aiming = aiming
@@ -484,10 +487,8 @@ func _physics_process(delta: float) -> void:
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
 	_advance_bob(delta)
-	_distance = lerpf(DISTANCE, AIM_DISTANCE, _aim_blend)
 	var side := -1.0 if Boot.camera_left_shoulder else 1.0
 	_shoulder_side = lerpf(_shoulder_side, side, 1.0 - exp(-FRAMING_RESPONSE * delta))
-	_shoulder = lerpf(SHOULDER, AIM_SHOULDER, _aim_blend) * _shoulder_side
 	_transport_up(Boot.surface_up(_follow))
 	_advance_to_eye(delta)
 	_apply(delta)
@@ -552,9 +553,11 @@ func _aimed_spot() -> Vector3:
 ## The change of yaw and pitch that keeps the aim on a spot after the camera has moved.
 func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 	var look := Vector2(yaw, pitch)
-	for i in 4:
+	# Going back, allow for the hip framing the camera settles into, or each aim would nudge the view.
+	var blend := 1.0 if _is_aiming else 0.0
+	for i in 8:
 		var heading := (Basis(_up, look.x) * _heading).normalized()
-		var from := _eye_point() if eyes else _shoulder_point(heading, look.y)
+		var from := _eye_point() if eyes else _shoulder_point(heading, look.y, blend)
 		var way := (spot - from).normalized()
 		var level := way.slide(_up)
 		if level.length_squared() < 0.0001:
@@ -573,11 +576,11 @@ func _shoulder_yaw() -> float:
 
 
 ## Where the third-person camera sits when nothing is in its way.
-func _shoulder_point(heading: Vector3, look_pitch: float) -> Vector3:
-	var pivot := _follow + _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
+func _shoulder_point(heading: Vector3, look_pitch: float, blend: float) -> Vector3:
+	var pivot := _follow + _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * blend - _landing_drop)
 	var right := heading.cross(_up).normalized()
 	var orbit := clampf(REST_ORBIT + (look_pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
-	var spot := pivot + right * _shoulder + Basis(right, orbit) * -heading * _distance + _up * 0.10
+	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10
 	# Do not let the armed/crouched orbit put the lens under the player's floor.
 	var clearance := (spot - (target.global_position if target else _follow)).dot(_up)
 	return spot + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
@@ -614,7 +617,7 @@ func _apply(delta: float = 0.0) -> void:
 		_apply_look(heading)
 		return
 	global_position = pivot
-	var desired := _shoulder_point(heading, pitch)
+	var desired := _shoulder_point(heading, pitch, _aim_blend)
 	if target and delta > 0.0:
 		var anchor := target.global_position + pivot_offset
 		_collision_query.transform = Transform3D(Basis.IDENTITY, anchor)

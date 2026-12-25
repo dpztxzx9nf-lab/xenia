@@ -7,50 +7,53 @@ signal dismissed
 
 const CATEGORIES := [
 	["01", "Controls", "Choose an input to tune sensitivity and change your bindings."],
-	["02", "Camera", "Tune how much of the world you see and how the camera moves."],
-	["03", "Display", "Balance clarity and smoothness for the screen you're playing on."],
-	["04", "Audio", "Keep the sounds you need clear without turning everything up."],
+	["02", "Video & Performance", "Balance clarity and smoothness for the screen you're playing on."],
+	["03", "Audio", "Keep the sounds you need clear without turning everything up."],
+	["04", "Camera", "Tune how the camera frames the action and how much it moves."],
 	["05", "HUD & Accessibility", "Make important feedback easier to see and easier on the eyes."],
 	["06", "Social", "Choose what appears in chat and how the lobby notifies you."]
 ]
 
 const SECTIONS := [
 	[
-		["bind_jump", "Edit keyboard & mouse bindings"],
 		["header", "MOUSE"],
-		["range", "look_sens", "Look sensitivity", "Mouse turn speed when you're not aiming.", 0.1, 3.0, 0.05, "percent"],
-		["range", "aim_sens", "Aim sensitivity", "Mouse speed while aiming, relative to look sensitivity.", 0.1, 2.0, 0.05, "percent"],
-		["toggle", "invert_y", "Invert vertical look", "Moving the mouse up looks down."],
+		["range", "look_sens", "Mouse sensitivity", "Turn speed when you're not aiming.", 0.05, 4.0, 0.05, "times"],
+		["range", "aim_sens", "ADS sensitivity multiplier", "Mouse speed while aiming, relative to mouse sensitivity.", 0.05, 2.0, 0.05, "times"],
+		["toggle", "invert_y", "Invert Y-axis", "Moving the mouse up looks down."],
 		["header", "KEYBOARD & MOUSE BINDINGS"]
 	],
 	[
-		["header", "FRAMING"],
-		["toggle", "start_first_person", "Starting perspective", "Choose the default view. Switch anytime with the binding in Controls.", "Third person", "First person"],
-		["toggle", "aim_down_sights", "Aiming from third person", "Look down the weapon's own sights, or stay over the shoulder.", "Over the shoulder", "Down the sights"],
-		["range", "fov_first", "First-person field of view", "Higher values show more in first person.", 60.0, 108.0, 1.0, "degrees"],
-		["range", "fov_third", "Third-person field of view", "Higher values show more around your character.", 60.0, 108.0, 1.0, "degrees"],
-		["toggle", "shoulder_left", "Starting shoulder", "Choose the default shoulder. Swap during play with the binding in Controls.", "Right", "Left"],
-		["header", "MOTION"],
-		["range", "shake", "Camera shake", "Reduce impact and action shake without changing weapon recoil.", 0.0, 1.0, 0.05, "percent"],
-		["range", "bob", "Landing motion", "Adjust how much the camera settles after landing.", 0.0, 1.0, 0.05, "percent"]
-	],
-	[
-		["header", "SCREEN"],
-		["choice", "window_mode", "Window mode", "Use the desktop mode or choose how Xenia occupies the screen.", ["Default", "Windowed", "Borderless", "Fullscreen"]],
-		["choice", "resolution", "Resolution", "Applies in Windowed mode. Fullscreen and borderless follow the desktop.", ["Default", "1280x720", "1600x900", "1920x1080", "2560x1440"]],
+		["header", "VIEW & SCREEN"],
+		["fov", "fov_first", "Field of view", "Sets both perspectives. Fine-tune each one under Camera."],
+		["segments", "window_mode", "Display mode", "Default keeps the window Xenia started with.", ["Default", "Windowed", "Borderless", "Fullscreen"]],
+		["choice", "resolution", "Resolution", "Applies in Windowed mode. Other modes follow the desktop.", ["Default", "1280x720", "1600x900", "1920x1080", "2560x1440"]],
 		["header", "PERFORMANCE"],
-		["choice", "fps_cap", "Frame rate limit", "Cap rendering to reduce load. Unlimited uses all available headroom.", [0, 30, 60, 120, 144, 165, 240]],
-		["toggle", "vsync", "Vertical sync", "Match screen refresh to reduce tearing."],
+		["segments", "quality", "Graphics quality", "Changes shadows, render scale and how far away small details are drawn.", ["Low", "Medium", "High"]],
+		["toggle", "vsync", "VSync", "Match the screen's refresh rate to stop tearing."],
+		["choice", "fps_cap", "Frame rate limit", "Cap rendering to reduce load and heat.", [0, 30, 60, 120, 144, 165, 240]],
+		["toggle", "show_perf", "Show FPS & ping overlay", "A small readout in the top-right corner. Ping appears when you're online."],
 		["range", "brightness", "Brightness", "Use the sunset sample to keep shadows visible without washing out highlights.", 0.55, 1.45, 0.05, "percent"]
 	],
 	[
 		["header", "VOLUME"],
-		["range", "master", "Master volume", "Adjust the overall output level.", 0.0, 1.0, 0.05, "percent"],
-		["range", "effects", "Effects volume", "Adjust the level of world and gameplay audio.", 0.0, 1.0, 0.05, "percent"],
-		["range", "music", "Music volume", "No music track is included in this Playtest build.", 0.0, 1.0, 0.05, "percent"],
-		["range", "ui", "Interface volume", "Adjust menu and interface sounds.", 0.0, 1.0, 0.05, "percent"],
+		["volume", "master", "Master", "Everything you hear."],
+		["volume", "effects", "SFX", "Weapons, movement, vehicles and zombies."],
+		["volume", "ui", "UI", "Menu and interface sounds."],
+		["volume", "ambient", "Ambient", "Wind, water, rain and other background sound."],
+		["volume", "music", "Music", "The buggy radio."],
 		["header", "DYNAMIC RANGE"],
 		["toggle", "night_mix", "Night Mix", "Reduce the gap between loud and quiet sounds."]
+	],
+	[
+		["header", "FRAMING"],
+		["segments", "start_first_person", "Starting perspective", "Switch anytime with the binding in Controls.", [false, true], ["Third person", "First person"]],
+		["segments", "aim_down_sights", "Aiming from third person", "Down the sights is the same as Auto First-Person ADS in Controls.", [false, true], ["Over the shoulder", "Down the sights"]],
+		["range", "fov_first", "First-person field of view", "Higher values show more in first person.", 60.0, 110.0, 1.0, "degrees"],
+		["range", "fov_third", "Third-person field of view", "Higher values show more around your character.", 60.0, 110.0, 1.0, "degrees"],
+		["segments", "shoulder_left", "Starting shoulder", "Swap during play with the binding in Controls.", [false, true], ["Right", "Left"]],
+		["header", "MOTION"],
+		["range", "shake", "Camera shake", "Reduce impact and action shake without changing weapon recoil.", 0.0, 1.0, 0.05, "percent"],
+		["range", "bob", "Landing motion", "Adjust how much the camera settles after landing.", 0.0, 1.0, 0.05, "percent"]
 	],
 	[
 		["header", "INTERFACE"],
@@ -69,10 +72,27 @@ const SECTIONS := [
 ]
 
 const SHARED_CONTROL_ROWS := [
-	["header", "SHARED INPUT BEHAVIORS"],
-	["toggle", "toggle_aim", "Aim", "Choose whether to hold the aim input or press it to switch.", "Hold", "Toggle"],
-	["toggle", "toggle_crouch", "Crouch", "Choose whether to hold crouch or press it to switch.", "Hold", "Toggle"],
-	["toggle", "toggle_sprint", "Sprint", "Choose whether to hold sprint or press it to switch.", "Hold", "Toggle"],
+	["header", "AIMING"],
+	# The Camera tab's "Aiming from third person" is this same setting.
+	["toggle", "aim_down_sights", "Auto First-Person ADS (from 3rd Person)", "Aiming moves to first person. Letting go returns to third."],
+	["header", "HOLD OR TOGGLE"],
+	["segments", "toggle_aim", "Aim down sights", "", [false, true], ["Hold", "Toggle"]],
+	["segments", "toggle_sprint", "Sprint", "", [false, true], ["Hold", "Toggle"]],
+	["segments", "toggle_crouch", "Crouch", "", [false, true], ["Hold", "Toggle"]],
+]
+
+## What the keybinds card lists: a label, the bindings it follows, and any fixed keys.
+const REFERENCE := [
+	["Move", ["move_forward", "move_left", "move_back", "move_right"], []],
+	["Sprint", ["sprint"], []],
+	["Crouch", ["crouch"], []],
+	["Jump", ["jump"], []],
+	["Interact / Vehicle", ["interact"], []],
+	["Reload", ["reload"], []],
+	["Full map", [], ["M"]],
+	["Chat", [], ["T"]],
+	["Menu", [], ["Tab", "Esc"]],
+	["Settings in game", [], ["F10"]],
 ]
 
 const CONTROLLER_ROWS := [
@@ -92,15 +112,23 @@ const CONTROLLER_ROWS := [
 
 const DISPLAY_KEYS := ["window_mode", "resolution"]
 const VERIFY_SECONDS := 12.0
-const INK := Color("241C26")
-const SURFACE := Color("30252F")
-const ROW := Color("362A36")
-const SOFT := Color("503C49")
+const INK := Color("1B212C")
+const SURFACE := Color("252D3A")
+const ROW := Color("2A3341")
+const SOFT := Color("3D4A5C")
+const WELL := Color("141922")
 const TEXT := Color("FFF3E6")
-const MUTED := Color("D4C0C5")
-const AMBER := Color("FFD0A3")
-const ACCENT := Color("FFBA73")
+const MUTED := Color("B4C0CD")
+const AMBER := Color("FFCB94")
+const ACCENT := Color("FFB05C")
+const TEAL := Color("3FD6C2")
+const CORAL := Color("F0705E")
+const SPEAKER := '<path d="M2 9h4l6-5v16l-6-5H2Z"/>'
+const FOV_RANGE := Vector2(70, 110)
+const SCROLL_FADE := 48  # how much of the list softens at an edge with more beyond it
 
+## Set when the settings open over a running game instead of the lobby.
+var in_game := false
 var _prefs: Node
 var _draft: Dictionary
 var _section := 0
@@ -138,6 +166,11 @@ var _pending_pad_swap: Dictionary = {}
 var _pending_pad_action := ""
 var _first_bind_button: Button
 var _binding_header: Label
+var _reference_card: PanelContainer
+var _reference_rows: VBoxContainer
+var _reference_binds := -1
+var _reference_jump: Button
+var _switch_icons: Dictionary = {}
 var _bind_jump_button: Button
 var _stick_plots: Array[Control] = []
 var _stick_readings: Array[Label] = []
@@ -153,7 +186,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.075, 0.038, 0.074, 0.76)
+	dim.color = Color(0.04, 0.05, 0.08, 0.74)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
@@ -180,10 +213,6 @@ func _build_shell() -> void:
 	_shell.set_anchor(SIDE_RIGHT, 0.954)
 	_shell.set_anchor(SIDE_BOTTOM, 0.954)
 	var shell_style := _surface(INK, 18, 26)
-	shell_style.border_color = Color("90606A")
-	shell_style.set_border_width_all(1)
-	shell_style.shadow_color = Color(0.08, 0.03, 0.06, 0.4)
-	shell_style.shadow_size = 16
 	_shell.add_theme_stylebox_override("panel", shell_style)
 	add_child(_shell)
 
@@ -195,7 +224,7 @@ func _build_shell() -> void:
 	var identity := VBoxContainer.new()
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(identity)
-	identity.add_child(_label("XENIA  /  PREFERENCES", 14, AMBER, 650))
+	identity.add_child(_label("XENIA", 14, TEAL, 750))
 	identity.add_child(_label("SETTINGS", 40, TEXT, 800))
 	_back = _button("Back", request_close)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -215,6 +244,7 @@ func _build_shell() -> void:
 	for index in CATEGORIES.size():
 		var category: Array = CATEGORIES[index]
 		var tab := _button(category[1], _switch_section.bind(index))
+		_style_tab(tab)
 		tab.icon = _category_icon(index)
 		tab.add_theme_constant_override("icon_max_width", 24)
 		tab.add_theme_constant_override("h_separation", 13)
@@ -239,13 +269,23 @@ func _build_shell() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
+	_scroll.scroll_hint_mode = ScrollContainer.SCROLL_HINT_MODE_TOP_AND_BOTTOM
+	_scroll.add_theme_icon_override("scroll_hint_vertical", _scroll_fade())
+	_scroll.add_theme_color_override("scroll_hint_vertical_color", INK)
+	get_viewport().gui_focus_changed.connect(_clear_scroll_fade)
 	var scrollbar := _scroll.get_v_scroll_bar()
-	scrollbar.add_theme_stylebox_override("scroll", _surface(Color("251D27"), 4, 4))
-	scrollbar.add_theme_stylebox_override("grabber", _surface(Color("926B73"), 4, 4))
+	scrollbar.add_theme_stylebox_override("scroll", _surface(WELL, 4, 4))
+	scrollbar.add_theme_stylebox_override("grabber", _surface(SOFT, 4, 4))
 	scrollbar.add_theme_stylebox_override("grabber_highlight", _surface(AMBER, 4, 4))
 	scrollbar.add_theme_stylebox_override("grabber_pressed", _surface(ACCENT, 4, 4))
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_child(_scroll)
+	var columns := HBoxContainer.new()
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	columns.add_theme_constant_override("separation", 18)
+	content.add_child(columns)
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(_scroll)
+	_build_reference(columns)
 	_rows = VBoxContainer.new()
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 6)
@@ -261,6 +301,7 @@ func _build_shell() -> void:
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	footer.add_child(_status)
+	footer.add_child(_button("Reset to defaults", _ask_defaults))
 	_reset = _button("Reset section", _reset_section)
 	footer.add_child(_reset)
 	_discard_button = _button("Discard", _discard)
@@ -309,25 +350,46 @@ func _build_input_tabs(content: VBoxContainer) -> void:
 		var tab := _button("Controller" if is_pad else "Keyboard & Mouse", _switch_input_tab.bind(is_pad))
 		tab.icon = _input_device_icon(is_pad)
 		tab.add_theme_constant_override("h_separation", 9)
+		tab.add_theme_constant_override("icon_max_width", 26)
 		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tab.accessibility_name = tab.text
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.toggle_mode = true
 		tab.button_group = group
-		var selected := _surface(Color("63413B"), 8, 15)
-		selected.border_color = ACCENT
-		selected.set_border_width_all(1)
-		tab.add_theme_stylebox_override("pressed", selected)
-		tab.add_theme_stylebox_override("hover_pressed", selected)
+		_style_tab(tab)
 		_input_tabs.add_child(tab)
 		_input_tab_buttons.append(tab)
 
 
 func _input_device_icon(is_pad: bool) -> ImageTexture:
-	var paths := '<path d="M7.5 7.5h9c2.2 0 3.2 1.3 3.7 3.2l1.2 4.4c.7 2.7-1.8 4.1-3.6 2.3L15 14.6H9l-2.8 2.8c-1.8 1.8-4.3.4-3.6-2.3l1.2-4.4c.5-1.9 1.5-3.2 3.7-3.2Z"/><path d="M7.6 9.8v4m-2-2h4m6.5-.8h.1m2 2h.1"/>' if is_pad else '<rect x="2.5" y="6.5" width="19" height="12" rx="2"/><path d="M6 10h.4m3.5 0h.4m3.4 0h.4m3.5 0h.4M6 13h.4m3.5 0h.4m3.4 0h.4m3.5 0h.4M9 16h6"/>'
-	var image := Image.new()
-	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="none" stroke="#FFD0A3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + '</g></svg>')
-	return ImageTexture.create_from_image(image)
+	return _icon('<path d="M7 6h10c3 0 4.300 1.900 4.900 4.600l.9 4.400c.6 3.100-2.600 4.500-4.500 2.500L15.800 15H8.200l-2.500 2.500c-1.900 2-5.100.6-4.500-2.500l.9-4.400C2.700 7.900 4 6 7 6Z"/>' if is_pad \
+		else '<path fill-rule="evenodd" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM5 8v2h2V8Zm4 0v2h2V8Zm4 0v2h2V8Zm4 0v2h2V8ZM5 11.500v2h2v-2Zm4 0v2h2v-2Zm4 0v2h2v-2Zm4 0v2h2v-2ZM8 15v2h8v-2Z"/>')
+
+
+## Solid at the edge of the list, clear further in. The scroll area flips it for the bottom.
+func _scroll_fade() -> Texture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+	ramp.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.85), Color(1, 1, 1, 0)])
+	var fade := GradientTexture2D.new()
+	fade.gradient = ramp
+	fade.width = 4
+	fade.height = SCROLL_FADE
+	fade.fill_to = Vector2(0, 1)
+	return fade
+
+
+## Moving to a row with the keyboard or a controller brings all of it out of the faded edge.
+func _clear_scroll_fade(focus: Control) -> void:
+	# A click must not slide the row out from under the pointer.
+	if not visible or not _rows.is_ancestor_of(focus) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var row: Node = focus
+	while row.get_parent() != _rows:
+		row = row.get_parent()
+	var top: float = row.position.y - SCROLL_FADE
+	var bottom: float = row.position.y + row.size.y + SCROLL_FADE
+	_scroll.scroll_vertical = roundi(clampf(_scroll.scroll_vertical, bottom - _scroll.size.y, top))
 
 
 func _switch_input_tab(is_pad: bool) -> void:
@@ -370,8 +432,10 @@ func _switch_section(index: int) -> void:
 	_pad_status = null
 	_first_bind_button = null
 	_binding_header = null
-	_bind_jump_button = null
+	_bind_jump_button = _reference_jump
 	_binding_buttons.clear()
+	_resolution_control = null
+	_reference_card.visible = index == 0 and not _is_controller_tab
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
@@ -385,6 +449,12 @@ func _switch_section(index: int) -> void:
 				_add_toggle(row)
 			"choice":
 				_add_choice(row)
+			"segments":
+				_add_segments(row)
+			"volume":
+				_add_volume(row)
+			"fov":
+				_add_fov(row)
 			"sticks":
 				_build_stick_test()
 			"bind_jump":
@@ -401,13 +471,12 @@ func _switch_section(index: int) -> void:
 			_build_pad_legend()
 		else:
 			_add_bindings(_prefs.BIND_ACTIONS, false)
-	_resolution_control = null if index != 2 else _resolution_control
 	_scroll.scroll_vertical = 0
 	_refresh()
 
 
 func _add_section_header(text: String) -> void:
-	var label := _label(text, 14, AMBER, 700)
+	var label := _label(text, 14, TEAL, 750)
 	label.custom_minimum_size.y = 27
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_rows.add_child(label)
@@ -420,8 +489,6 @@ func _row(label: String, info: String) -> HBoxContainer:
 	var style := _surface(ROW, 8, 7 if info.is_empty() else 10)
 	style.content_margin_left = 14
 	style.content_margin_right = 14
-	style.border_color = Color("4D3A46")
-	style.set_border_width_all(1)
 	panel.add_theme_stylebox_override("panel", style)
 	_rows.add_child(panel)
 	var row := HBoxContainer.new()
@@ -460,31 +527,125 @@ func _add_slider(spec: Array) -> void:
 		_reticle_preview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_reticle_preview.custom_minimum_size.x = 36
 		row.add_child(_reticle_preview)
-	var slider := HSlider.new()
-	slider.custom_minimum_size.x = 218
-	_style_slider(slider)
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var limits: Vector2 = _prefs.LIMITS.get(key, Vector2(spec[4], spec[5]))
-	slider.min_value = limits.x
-	slider.max_value = limits.y
-	slider.step = spec[6]
-	slider.set_value_no_signal(float(_draft[key]))
-	slider.accessibility_name = spec[2]
-	if key == "music":
-		slider.editable = false
-		slider.focus_mode = Control.FOCUS_NONE
-	var reading := _label(_unit(slider.value, spec[7]), 17, AMBER, 700)
-	reading.custom_minimum_size.x = 55
-	reading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	row.add_child(slider)
-	row.add_child(reading)
+	var slider := _slider(row, limits, spec[6], float(_draft[key]), spec[2])
+	var reading := _reading(row, _unit(slider.value, spec[7]))
 	slider.value_changed.connect(func(value: float) -> void:
 		reading.text = _unit(value, spec[7])
 		_set_value(key, value)
 	)
 
 
+func _slider(row: HBoxContainer, limits: Vector2, step: float, value: float, title: String) -> HSlider:
+	var slider := HSlider.new()
+	slider.custom_minimum_size.x = 232
+	_style_slider(slider)
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.min_value = limits.x
+	slider.max_value = limits.y
+	slider.step = step
+	slider.set_value_no_signal(value)
+	slider.accessibility_name = title
+	row.add_child(slider)
+	return slider
+
+
+func _reading(row: HBoxContainer, text: String) -> Label:
+	var reading := _label(text, 18, AMBER, 750)
+	reading.custom_minimum_size.x = 58
+	reading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(reading)
+	return reading
+
+
+## One slider for both perspectives. If they were tuned apart, both values are shown until it moves.
+func _add_fov(spec: Array) -> void:
+	var row := _row(spec[2], spec[3])
+	var slider := _slider(row, FOV_RANGE, 1.0, float(_draft["fov_first"]), spec[2])
+	var reading := _reading(row, _unit(_draft["fov_first"], "degrees"))
+	if not is_equal_approx(_draft["fov_first"], _draft["fov_third"]):
+		reading.text += " / " + _unit(_draft["fov_third"], "degrees")
+	slider.value_changed.connect(func(value: float) -> void:
+		reading.text = _unit(value, "degrees")
+		_draft["fov_third"] = value
+		_set_value("fov_first", value)
+	)
+	if in_game:
+		# See the view change while dragging.
+		slider.drag_started.connect(func() -> void: _shell.modulate.a = 0.4)
+		slider.drag_ended.connect(func(_moved: bool) -> void: _shell.modulate.a = 1.0)
+
+
+func _add_volume(spec: Array) -> void:
+	var key: String = spec[1]
+	var mute_key := "mute_" + key
+	var row := _row(spec[2], spec[3])
+	var slider := _slider(row, _prefs.LIMITS[key], 0.05, float(_draft[key]), spec[2] + " volume")
+	var reading := _reading(row, "")
+	var mute := _button("", Callable())
+	mute.toggle_mode = true
+	mute.custom_minimum_size = Vector2(112, 40)
+	mute.accessibility_name = "Mute " + spec[2]
+	mute.add_theme_stylebox_override("pressed", _surface(CORAL, 8, 12))
+	mute.add_theme_stylebox_override("hover_pressed", _surface(CORAL.lightened(0.12), 8, 12))
+	for state in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		mute.add_theme_color_override(state, WELL)
+	mute.add_theme_constant_override("icon_max_width", 20)
+	row.add_child(mute)
+	var show_state := func() -> void:
+		var muted := bool(_draft[mute_key])
+		mute.set_pressed_no_signal(muted)
+		mute.text = "Muted" if muted else "Mute"
+		mute.icon = _speaker_icon(muted)
+		reading.text = _unit(float(_draft[key]), "percent")
+		reading.add_theme_color_override("font_color", MUTED if muted else AMBER)
+		slider.modulate.a = 0.45 if muted else 1.0
+	show_state.call()
+	mute.toggled.connect(func(muted: bool) -> void:
+		_set_value(mute_key, muted)
+		show_state.call()
+	)
+	slider.value_changed.connect(func(value: float) -> void:
+		# Moving a muted slider means the player wants to hear it.
+		_draft[mute_key] = false
+		_set_value(key, value)
+		show_state.call()
+	)
+
+
+## A row of joined choices. The selected one is teal.
+func _add_segments(spec: Array) -> void:
+	var key: String = spec[1]
+	var choices: Array = spec[4]
+	var titles: Array = spec[5] if spec.size() > 5 else choices
+	var row := _row(spec[2], spec[3])
+	var tray := PanelContainer.new()
+	tray.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tray.add_theme_stylebox_override("panel", _surface(WELL, 9, 3))
+	row.add_child(tray)
+	var bar := HBoxContainer.new()
+	bar.set_meta(&"segments", true)
+	bar.add_theme_constant_override("separation", 3)
+	tray.add_child(bar)
+	var group := ButtonGroup.new()
+	for index in choices.size():
+		var segment := _button(str(titles[index]), Callable())
+		_style_tab(segment, Color.TRANSPARENT, 7)
+		segment.toggle_mode = true
+		segment.button_group = group
+		segment.custom_minimum_size = Vector2(94, 36)
+		segment.accessibility_name = "%s: %s" % [spec[2], titles[index]]
+		segment.set_pressed_no_signal(_draft[key] == choices[index])
+		bar.add_child(segment)
+		segment.toggled.connect(func(on: bool) -> void:
+			if on:
+				_set_value(key, choices[index])
+		)
+
+
 func _unit(value: float, unit: String) -> String:
+	if unit == "times":
+		return "%.2f%s" % [value, String.chr(215)]
 	if unit == "degrees":
 		return "%d%s" % [roundi(value), String.chr(176)]
 	return "%d%%" % roundi(value * 100.0)
@@ -493,17 +654,20 @@ func _unit(value: float, unit: String) -> String:
 func _add_toggle(spec: Array) -> void:
 	var key: String = spec[1]
 	var row := _row(spec[2], spec[3])
-	var toggle := _button("", Callable())
-	toggle.toggle_mode = true
-	toggle.custom_minimum_size.x = 154
+	var toggle := CheckButton.new()
+	_style_button(toggle, false)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		toggle.add_theme_stylebox_override(state, _surface(Color.TRANSPARENT, 8, 6))
+	toggle.add_theme_icon_override("unchecked", _switch_icon(false))
+	toggle.add_theme_icon_override("checked", _switch_icon(true))
+	toggle.add_theme_constant_override("h_separation", 12)
+	toggle.custom_minimum_size.x = 116
 	toggle.accessibility_name = spec[2]
-	var off := String(spec[4]) if spec.size() > 4 else "Off"
-	var on := String(spec[5]) if spec.size() > 5 else "On"
 	toggle.set_pressed_no_signal(bool(_draft[key]))
-	toggle.text = on if toggle.button_pressed else off
+	toggle.text = "On" if toggle.button_pressed else "Off"
 	row.add_child(toggle)
 	toggle.toggled.connect(func(enabled: bool) -> void:
-		toggle.text = on if enabled else off
+		toggle.text = "On" if enabled else "Off"
 		_set_value(key, enabled)
 	)
 
@@ -533,7 +697,7 @@ func _add_choice(spec: Array) -> void:
 	popup.add_theme_font_size_override("font_size", 17)
 	popup.add_theme_color_override("font_color", TEXT)
 	popup.add_theme_color_override("font_hover_color", TEXT)
-	popup.add_theme_stylebox_override("panel", _control_surface(SURFACE, Color("90606A"), 9, 10))
+	popup.add_theme_stylebox_override("panel", _surface(WELL, 9, 10))
 	popup.add_theme_stylebox_override("hover", _surface(SOFT, 6, 8))
 	popup.window_input.connect(func(event: InputEvent) -> void:
 		if event.is_action_pressed("pad_back"):
@@ -597,6 +761,7 @@ func _jump_to_input_settings() -> void:
 
 func _set_value(key: String, value: Variant) -> void:
 	_draft[key] = value
+	_prefs.preview_live(_draft)
 	_refresh()
 
 
@@ -606,7 +771,9 @@ func _refresh() -> void:
 	_discard_button.disabled = not dirty
 	if is_instance_valid(_resolution_control):
 		_resolution_control.disabled = _draft["window_mode"] != "Windowed"
-	_status.text = "Unsaved changes" if dirty else "All changes saved on this PC"
+	if _reference_binds != _draft["binds"].hash():
+		_fill_reference()
+	_status.text = "Previewing unsaved changes" if dirty else "All changes saved on this PC"
 	_status.add_theme_color_override("font_color", AMBER if dirty else MUTED)
 	for swatch in _preview_colors:
 		var base: Color = swatch.get_meta("sample")
@@ -622,15 +789,36 @@ func _reset_section() -> void:
 	_cancel_capture()
 	for row: Array in _visible_rows():
 		if row.size() > 2 and row[0] != "header":
-			var key: String = row[1]
-			_draft[key] = _prefs.defaults[key]
+			var keys: Array = [row[1]]
+			if row[0] == "volume":
+				keys.append("mute_" + row[1])
+			elif row[0] == "fov":
+				keys.append("fov_third")
+			for key: String in keys:
+				_draft[key] = _prefs.defaults[key]
 	if _section == 0:
 		var bindings_key := "pad_binds" if _is_controller_tab else "binds"
 		var base_bindings: Dictionary = _prefs.defaults[bindings_key]
 		_draft[bindings_key] = base_bindings.duplicate(true)
+	_prefs.preview_live(_draft)
 	_switch_section(_section)
 	_status.text = "Section reset to defaults. Apply to save."
 	_reset.grab_focus()
+
+
+func _ask_defaults() -> void:
+	_cancel_capture()
+	_show_dialog("defaults", "Reset everything to defaults?", "This restores every setting in all six tabs, including your key and controller bindings, and saves right away.", "Cancel", "Reset to defaults")
+
+
+func _restore_defaults() -> void:
+	var saved: bool = _prefs.restore_defaults()
+	_draft = _prefs.values.duplicate(true)
+	_switch_section(_section)
+	_status.text = "Everything is back to defaults and saved." if saved else "Could not save the defaults. Your previous settings are still in effect."
+	_status.add_theme_color_override("font_color", TEAL if saved else CORAL)
+	_play_ui()
+	_back.grab_focus()
 
 
 func _discard() -> void:
@@ -710,6 +898,7 @@ func _cancel_dialog() -> void:
 		for key: String in DISPLAY_KEYS:
 			_draft[key] = _window_before_apply[key]
 		_window_before_apply.clear()
+		_prefs.preview_live(_draft)
 	_close_dialog()
 	_switch_section(_section)
 	if reverted:
@@ -726,6 +915,8 @@ func _confirm_dialog() -> void:
 		_window_before_apply.clear()
 		_save()
 		_back.grab_focus()
+	elif kind == "defaults":
+		_restore_defaults()
 	elif kind == "discard":
 		_prefs.restore()
 		_exit_settings()
@@ -760,7 +951,7 @@ func _input(event: InputEvent) -> void:
 				return
 		_binding_input(event)
 		return
-	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back") or (in_game and _is_f10(event)):
 		if not _dialog_kind.is_empty():
 			_cancel_dialog()
 		else:
@@ -777,6 +968,29 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
 		_cycle_focus(-1 if event.is_action_pressed("ui_focus_prev") else 1)
 		get_viewport().set_input_as_handled()
+		return
+	if in_game and _is_game_input(event):
+		get_viewport().set_input_as_handled()
+
+
+func _is_f10(event: InputEvent) -> bool:
+	return event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10
+
+
+## Keys and buttons that menus do not use would otherwise reach the game underneath.
+func _is_game_input(event: InputEvent) -> bool:
+	if not (event is InputEventKey or event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return false
+	for action in ["ui_accept", "ui_left", "ui_right", "ui_up", "ui_down", "ui_home", "ui_end"]:
+		if event.is_action(action):
+			return false
+	return true
+
+
+func _exit_tree() -> void:
+	# The match can end with the settings still open. Unsaved previews end with it.
+	if in_game and visible and _prefs and _draft != _prefs.values:
+		_prefs.restore()
 
 
 func _binding_input(event: InputEvent) -> void:
@@ -951,8 +1165,7 @@ func _pad_move_focus(event: InputEventJoypadButton) -> bool:
 		elif direction > 0 and _section == 0:
 			_input_tab_buttons[int(_is_controller_tab)].grab_focus()
 		elif direction > 0:
-			var rows: Array[Control] = []
-			_focus_candidates(_rows, rows)
+			var rows := _row_stops()
 			if not rows.is_empty():
 				rows[0].grab_focus()
 		return true
@@ -965,21 +1178,25 @@ func _pad_move_focus(event: InputEventJoypadButton) -> bool:
 			elif direction < 0:
 				_rail[_section].grab_focus()
 		elif direction > 0:
-			var rows: Array[Control] = []
-			_focus_candidates(_rows, rows)
+			var rows := _row_stops()
 			if not rows.is_empty():
 				rows[0].grab_focus()
 		else:
 			_rail[_section].grab_focus()
 		return true
 	if _rows.is_ancestor_of(focus):
+		var segments: bool = focus.get_parent().has_meta(&"segments")
+		var beside := focus.get_index() + direction
 		if horizontal and focus is HSlider:
 			focus.value += direction * focus.step
+		elif horizontal and segments and beside >= 0 and beside < focus.get_parent().get_child_count():
+			var next: Button = focus.get_parent().get_child(beside)
+			next.grab_focus()
+			next.button_pressed = true
 		elif horizontal and direction < 0:
 			_rail[_section].grab_focus()
 		elif not horizontal:
-			var rows: Array[Control] = []
-			_focus_candidates(_rows, rows)
+			var rows := _row_stops()
 			var target := rows.find(focus) + direction
 			if target >= 0 and target < rows.size():
 				rows[target].grab_focus()
@@ -994,8 +1211,7 @@ func _pad_move_focus(event: InputEventJoypadButton) -> bool:
 			_focus_candidates(_footer, buttons)
 			buttons[posmod(buttons.find(focus) + direction, buttons.size())].grab_focus()
 		elif direction < 0:
-			var rows: Array[Control] = []
-			_focus_candidates(_rows, rows)
+			var rows := _row_stops()
 			if not rows.is_empty():
 				rows.back().grab_focus()
 			else:
@@ -1034,6 +1250,14 @@ func _focus_candidates(parent: Node, targets: Array[Control]) -> void:
 		_focus_candidates(child, targets)
 
 
+## Where the D-pad stops in the rows. Joined choices count as one stop, on the selected one.
+func _row_stops() -> Array[Control]:
+	var all: Array[Control] = []
+	_focus_candidates(_rows, all)
+	return all.filter(func(stop: Control) -> bool:
+		return not stop.get_parent().has_meta(&"segments") or stop.button_pressed)
+
+
 func _cancel_capture() -> void:
 	if not _capturing.is_empty() and is_instance_valid(_capture_button):
 		_capture_button.text = _binding_label(_capturing, _capture_is_pad)
@@ -1068,45 +1292,61 @@ func _font(weight: int) -> Font:
 
 func _control_surface(color: Color, border: Color, radius: int, inset: int) -> StyleBoxFlat:
 	var style := _surface(color, radius, inset)
-	style.border_color = border
-	style.set_border_width_all(1)
+	if border.a > 0.0:
+		style.border_color = border
+		style.set_border_width_all(2)
 	return style
 
 
 func _divider() -> HSeparator:
 	var node := HSeparator.new()
 	var line := StyleBoxLine.new()
-	line.color = Color("654952")
+	line.color = SOFT
 	line.thickness = 1
 	node.add_theme_stylebox_override("separator", line)
 	return node
 
 
 func _category_icon(index: int) -> Texture2D:
-	var paths := [
-		'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 13h1m3 0h1m3 0h1m3 0h1M8 16h8"/>',
-		'<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/><circle cx="9.5" cy="12" r="2.5"/>',
-		'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
-		'<path d="M3 9h4l5-4v14l-5-4H3zM15 8c3 2 3 6 0 8M18 5c5 4 5 10 0 14"/>',
-		'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7" r="1.5"/><path d="M6 10l6 2 6-2m-6 2v3l-3 4m3-4 3 4"/>',
-		'<path d="M3 5h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9l-5 4v-4H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M6 10h9M6 13h5"/>']
+	var shapes := [
+		'<path d="M7 6h10c3 0 4.300 1.900 4.900 4.600l.9 4.400c.6 3.100-2.600 4.500-4.500 2.500L15.800 15H8.200l-2.500 2.500c-1.900 2-5.100.6-4.500-2.500l.9-4.400C2.700 7.900 4 6 7 6Z"/>',
+		'<path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6v2h3v2H7v-2h3v-2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/>',
+		SPEAKER + '<path d="M16 7c3 2 3 8 0 10Zm3-3c5.500 3.500 5.500 12.500 0 16v-3c3-2.500 3-7.500 0-10Z"/>',
+		'<path d="M4 6h10a2 2 0 0 1 2 2v2l6-4v12l-6-4v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>',
+		'<circle cx="12" cy="4.500" r="2.500"/><path d="M4 8l6 1.200h4L20 8v2.500l-5 1.200V15l2 6.500h-2.700L12 16.500 9.700 21.500H7L9 15v-3.300L4 10.500Z"/>',
+		'<path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-5 4.500V17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>']
+	return _icon(shapes[index])
+
+
+func _speaker_icon(muted: bool) -> Texture2D:
+	return _icon(SPEAKER + ('<path d="M15 9l1.500-1.500L19 10l2.500-2.500L23 9l-2.500 2.500L23 14l-1.500 1.500L19 13l-2.500 2.500L15 14l2.500-2.500Z"/>' if muted \
+		else '<path d="M15.500 7.500c3.500 2 3.500 7 0 9Z"/>'))
+
+
+## Flat white shapes; each button tints its icon to match its text.
+func _icon(shapes: String) -> Texture2D:
+	return _svg('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g fill="#FFFFFF">%s</g></svg>' % shapes)
+
+
+func _switch_icon(on: bool) -> Texture2D:
+	if not _switch_icons.has(on):
+		_switch_icons[on] = _svg('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="26"><rect width="48" height="26" rx="13" fill="#%s"/><circle cx="%d" cy="13" r="9" fill="#FFF3E6"/></svg>' % [(TEAL if on else SOFT).to_html(false), 35 if on else 13], 1.0)
+	return _switch_icons[on]
+
+
+func _svg(source: String, scale_by := 2.0) -> Texture2D:
 	var img := Image.new()
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><g stroke="#FFD0A3" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">%s</g></svg>' % paths[index]
-	if img.load_svg_from_string(svg, 2.0) != OK:
+	if img.load_svg_from_string(source, scale_by) != OK:
 		return null
 	return ImageTexture.create_from_image(img)
 
 
 func _slider_icon(color: Color) -> Texture2D:
-	var img := Image.new()
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="8" fill="#%s" stroke="#FFF3E6" stroke-width="1.5"/></svg>' % color.to_html(false)
-	if img.load_svg_from_string(svg) != OK:
-		return null
-	return ImageTexture.create_from_image(img)
+	return _svg('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="9" fill="#%s"/></svg>' % color.to_html(false), 1.0)
 
 
 func _style_slider(slider: HSlider) -> void:
-	var track := _surface(Color("201822"), 4, 0)
+	var track := _surface(WELL, 4, 0)
 	track.content_margin_top = 4
 	track.content_margin_bottom = 4
 	var fill := track.duplicate() as StyleBoxFlat
@@ -1116,18 +1356,17 @@ func _style_slider(slider: HSlider) -> void:
 	slider.add_theme_stylebox_override("slider", track)
 	slider.add_theme_stylebox_override("grabber_area", fill)
 	slider.add_theme_stylebox_override("grabber_area_highlight", highlight)
-	slider.add_theme_icon_override("grabber", _slider_icon(ACCENT))
-	slider.add_theme_icon_override("grabber_highlight", _slider_icon(AMBER))
+	slider.add_theme_icon_override("grabber", _slider_icon(TEXT))
+	slider.add_theme_icon_override("grabber_highlight", _slider_icon(Color.WHITE))
 	slider.add_theme_icon_override("grabber_disabled", _slider_icon(SOFT))
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
 func _style_keycap(button: Button, capturing: bool) -> void:
-	var edge := AMBER if capturing else Color("94666E")
-	var fill := Color("664237") if capturing else Color("211923")
-	button.add_theme_stylebox_override("normal", _control_surface(fill, edge, 7, 10))
-	button.add_theme_stylebox_override("hover", _control_surface(Color("543744"), AMBER, 7, 10))
-	button.add_theme_stylebox_override("pressed", _control_surface(Color("664237"), AMBER, 7, 10))
+	var fill := Color("5A4634") if capturing else WELL
+	button.add_theme_stylebox_override("normal", _control_surface(fill, AMBER if capturing else Color.TRANSPARENT, 7, 10))
+	button.add_theme_stylebox_override("hover", _surface(SOFT, 7, 10))
+	button.add_theme_stylebox_override("pressed", _surface(Color("5A4634"), 7, 10))
 	button.custom_minimum_size.y = 37
 	button.add_theme_color_override("font_color", AMBER if capturing else TEXT)
 
@@ -1139,17 +1378,76 @@ func _style_button(button: BaseButton, primary: bool) -> void:
 	button.add_theme_font_size_override("font_size", 17)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(key, INK if primary else TEXT)
-	button.add_theme_color_override("font_disabled_color", Color("A78F98"))
-	button.add_theme_stylebox_override("normal", _control_surface(ACCENT if primary else Color("291F2A"), Color("FFD8A9") if primary else Color("74545F"), 8, 13))
-	button.add_theme_stylebox_override("hover", _control_surface(AMBER if primary else SOFT, AMBER, 8, 13))
-	button.add_theme_stylebox_override("pressed", _control_surface(Color("F1A36D") if primary else Color("654139"), AMBER, 8, 13))
-	button.add_theme_stylebox_override("disabled", _surface(SURFACE, 8, 13))
+	button.add_theme_color_override("font_disabled_color", Color("7C8998"))
+	button.add_theme_stylebox_override("normal", _button_surface(ACCENT if primary else SOFT.darkened(0.12), 8, 13))
+	button.add_theme_stylebox_override("hover", _button_surface(AMBER if primary else SOFT.lightened(0.1), 8, 13))
+	button.add_theme_stylebox_override("pressed", _button_surface(ACCENT.darkened(0.1) if primary else SOFT.darkened(0.3), 8, 13))
+	button.add_theme_stylebox_override("disabled", _button_surface(SURFACE, 8, 13))
 	var focus := _surface(Color.TRANSPARENT, 9, 0)
 	focus.draw_center = false
 	focus.border_color = Color("FFF3E0")
 	focus.set_border_width_all(2)
 	focus.set_expand_margin_all(2)
 	button.add_theme_stylebox_override("focus", focus)
+
+
+## Tabs and joined choices: teal with dark text when selected.
+func _style_tab(button: Button, rest := SURFACE, radius := 9) -> void:
+	button.add_theme_stylebox_override("normal", _button_surface(rest, radius, 14))
+	button.add_theme_stylebox_override("hover", _button_surface(SOFT, radius, 14))
+	button.add_theme_stylebox_override("pressed", _button_surface(TEAL, radius, 14))
+	button.add_theme_stylebox_override("hover_pressed", _button_surface(TEAL.lightened(0.15), radius, 14))
+	for state in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		button.add_theme_color_override(state, WELL)
+	button.add_theme_color_override("icon_normal_color", ACCENT)
+
+
+func _build_reference(columns: HBoxContainer) -> void:
+	_reference_card = PanelContainer.new()
+	_reference_card.custom_minimum_size.x = 322
+	_reference_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_reference_card.add_theme_stylebox_override("panel", _surface(SURFACE, 12, 16))
+	columns.add_child(_reference_card)
+	_reference_rows = VBoxContainer.new()
+	_reference_rows.add_theme_constant_override("separation", 4)
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 10)
+	_reference_card.add_child(stack)
+	stack.add_child(_reference_rows)
+	_reference_jump = _button("Edit bindings", _jump_to_bindings)
+	stack.add_child(_reference_jump)
+
+
+## Follows the player's own bindings, so the card is never out of date.
+func _fill_reference() -> void:
+	_reference_binds = _draft["binds"].hash()
+	for child in _reference_rows.get_children():
+		_reference_rows.remove_child(child)
+		child.queue_free()
+	_reference_rows.add_child(_label("KEYBINDS", 14, TEAL, 750))
+	for entry: Array in REFERENCE:
+		var row := HBoxContainer.new()
+		row.custom_minimum_size.y = 30
+		row.add_theme_constant_override("separation", 5)
+		_reference_rows.add_child(row)
+		var title := _label(entry[0], 16, TEXT, 600)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(title)
+		var keys: Array = entry[2].duplicate()
+		for action: String in entry[1]:
+			for key in String(_prefs.binding_label(action, _draft)).split(" / ", false):
+				if key not in keys:
+					keys.append(key)
+		for key: String in keys:
+			var cap := _label(key, 15, AMBER, 700)
+			cap.custom_minimum_size.x = 32
+			cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var skin := _surface(WELL, 6, 3)
+			skin.content_margin_left = 9
+			skin.content_margin_right = 9
+			cap.add_theme_stylebox_override("normal", skin)
+			cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(cap)
 
 
 func _label(text: String, size: int, color: Color, weight := 500) -> Label:
@@ -1167,5 +1465,13 @@ func _surface(color: Color, radius: int, inset: int) -> StyleBoxFlat:
 	style.set_corner_radius_all(radius)
 	for side: Side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		style.set_content_margin(side, inset)
+	return style
+
+
+## Buttons keep their side padding but sit lower than a panel would.
+func _button_surface(color: Color, radius: int, inset: int) -> StyleBoxFlat:
+	var style := _surface(color, radius, inset)
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
 	return style
 

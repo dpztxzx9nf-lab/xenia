@@ -646,11 +646,12 @@ func _build_team_ui()->void:
 	if _tdm:
 		_tdm.make_result(menu)
 	_resume=_button(menu,"RESUME",func():paused=false;_apply_state())
+	var settings_button:=Settings.add_pause_button(_resume)
 	_rematch=_button(menu,"PLAY AGAIN",func():_start_match(rules))
 	_change_rules=_button(menu,"MATCH SETUP",_show_setup)
 	var exit_button:=_button(menu,"BACK TO LOCAL GAMES",_leave_gallery)
 	if _tdm:
-		for b in [_resume,_rematch,_change_rules,exit_button]:
+		for b in [_resume,settings_button,_rematch,_change_rules,exit_button]:
 			var primary:bool=b==_resume or b==_rematch
 			var normal:=StyleBoxFlat.new()
 			normal.bg_color=Color("F49A64") if primary else Color("293644")

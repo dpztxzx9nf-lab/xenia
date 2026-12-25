@@ -97,7 +97,7 @@ func _check_ride() -> void:
 	ok("the driver is standing clear of the buggy", p.player.global_position.distance_to(buggy.global_position) > 0.9 and absf(out.y - Places.height_at(out.x, out.z)) < 0.6, out)
 	ok("the passenger seat is free", buggy.enter_seat(p.player, 1))
 	ok("the passenger can look from the seat", buggy.view != null and buggy.view.seat == 1 and buggy.local_seat() == 1)
-	ok("the passenger still cannot fire", p.player.match_controls_locked and p.player.weapon == "")
+	ok("the passenger keeps a gun and can fire", not p.player.match_controls_locked and p.player.weapon == held and is_instance_valid(p.player.ride_vehicle))
 	buggy.exit_vehicle(p.player)
 	await ticks(2)
 

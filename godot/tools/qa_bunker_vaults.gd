@@ -18,6 +18,7 @@ const WorldMap := preload("res://scripts/world_gen/world_map.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const D := Sites.DEPTH
 
+const ClanSites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 var b: Vaults
@@ -119,6 +120,14 @@ func sounded(kind: int) -> bool:
 
 func _check_shape() -> void:
 	ok("five bunkers, each under a landmark", b.views.size() == 5 and Sites.SITES.size() == 5)
+	var gap := INF
+	for base in ClanSites.SITES:
+		var yard := Places.flat([base["pad"], base["at"].x, base["at"].y])
+		for i in Sites.SITES.size():
+			for z: float in [-2.0, 22.0, 44.0]:
+				var spot := Sites.frame_of(i) * Vector3(0, 0, z)
+				gap = minf(gap, yard.distance_to(Vector2(spot.x, spot.z)))
+	ok("none of them under a clan base", gap > 20.0, "%.0f m between them at least" % gap)
 	for i in Sites.SITES.size():
 		var id: String = Sites.SITES[i]["id"]
 		stand(i, Vector3(0, 0, -4))
@@ -390,7 +399,7 @@ func _check_breach() -> void:
 	var best: Dictionary = rows.filter(func(row: Dictionary) -> bool: return row["tier"] == tiers.max() and row["crate"].position.distance_to(here()) < 2.2)[0]
 	ok("the crate says what it holds", "Open the vault crate" in b.hud.offered() and "weapon" in b.hud.offered_detail(), [b.hud.offered(), b.hud.offered_detail()])
 	await press()
-	var guns: Array = p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.kind == Pickup.Kind.WEAPON)
+	var guns: Array = p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.kind == Pickup.Kind.WEAPON and Sites.inside(one.position) == i)
 	ok("it opens on a weapon of that tier", best["crate"].is_open and guns.size() == 1 and guns[0].rarity == best["tier"], guns.map(func(one: Pickup) -> String: return "%s %s" % [one.weapon, one.rarity_name()]))
 	await ticks(70)
 	stand(i, Sites.into(i, guns[0].position) * Vector3(1, 0, 1) + Vector3(0, -D, -0.9))

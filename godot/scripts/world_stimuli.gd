@@ -7,27 +7,36 @@ extends RefCounted
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
 
-enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL, BREAKER, HUM, KLAXON }
+## HUM is a machine that keeps running, GLOW a lamp or a fire that stays where it is, TOOLS
+## somebody at work, RADIO an unmuted handheld set, BREAKER a power breaker thrown home and
+## KLAXON the alarm of a vault.
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL, HUM, GLOW, TOOLS, RADIO, BREAKER, KLAXON }
 
 ## A higher number always wins. Between equals, the louder one does.
-const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5, Kind.BREAKER: 3, Kind.HUM: 1, Kind.KLAXON: 4}
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5, Kind.HUM: 2, Kind.GLOW: 2, Kind.TOOLS: 1, Kind.RADIO: 1, Kind.BREAKER: 3, Kind.KLAXON: 4}
 ## From here up, it can pull a zombie off someone it is already after.
 const LURES: int = PRIORITY[Kind.HORN]
 ## Seconds that a noise is remembered.
-const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0, Kind.BREAKER: 5.0, Kind.HUM: 6.0, Kind.KLAXON: 2.0}
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0, Kind.HUM: 1.5, Kind.GLOW: 1.5, Kind.TOOLS: 1.5, Kind.RADIO: 1.4, Kind.BREAKER: 5.0, Kind.KLAXON: 2.0}
 ## How much of its usual reach each still has with one that plays dead. A howl loses nothing.
 const STIRS := {
 	Kind.FOOTSTEP: 0.375, Kind.SWING: 0.4, Kind.ENGINE: 0.35, Kind.GUNSHOT: 0.42, Kind.CRASH: 0.42,
-	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0,
-	Kind.BREAKER: 0.9, Kind.HUM: 0.3, Kind.KLAXON: 1.0,
+	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0, Kind.HUM: 0.4, Kind.GLOW: 0.45, Kind.TOOLS: 0.4,
+	Kind.RADIO: 0.4, Kind.BREAKER: 0.9, Kind.KLAXON: 1.0,
 }
+## How far each kind carries, as a share of its radius, at noon and at midnight. A lamp is lost in
+## daylight and seen for miles in the dark, and still night air carries sound. Anything not listed
+## goes by NOISE_CARRY. A howl is already made keener by whoever hears it.
+const CARRY := {Kind.GLOW: Vector2(0.3, 1.5), Kind.FLARE: Vector2(1.0, 1.4), Kind.HOWL: Vector2.ONE}
+const NOISE_CARRY := Vector2(1.0, 1.25)
 const MOST_SOUNDS := 40
 const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
 
 const HORN_RADIUS := 90.0
 const HOWL_RADIUS := 70.0
+const RADIO_RADIUS := 13.0
 const BREAKER_RADIUS := 18.0
-const HUM_RADIUS := 7.0
+const BREAKER_HUM_RADIUS := 7.0
 const KLAXON_RADIUS := 80.0
 const ENGINE_RADIUS := Vector2(40.0, 65.0)  # Pulling away gently, and flat out.
 const CREEP_RADIUS := 3.0
@@ -76,6 +85,8 @@ static var sight := 1.0  # How far zombies see, as a share of clear weather.
 
 ## Optional. Called with a place, returns true where noises and lights draw nobody: the camp.
 static var hushed: Callable
+## 0 by day and 1 at full night. Only a world with an hour of its own sets it.
+static var darkness := 0.0
 
 static var _sounds: Array[Stimulus] = []
 static var _lures: Dictionary[int, Stimulus] = {}
@@ -89,6 +100,7 @@ static func reset() -> void:
 	_lures.clear()
 	_beams.clear()
 	hushed = Callable()
+	darkness = 0.0
 	_skipped = 0.0
 	clear_weather()
 
@@ -185,6 +197,11 @@ static func horn(at: Vector3, by: Object = null) -> void:
 	sound(Kind.HORN, at, HORN_RADIUS, by)
 
 
+## An unmuted handheld radio. Close stealth quarters only; earpiece and off emit nothing.
+static func radio(at: Vector3, radius := RADIO_RADIUS, by: Object = null) -> void:
+	sound(Kind.RADIO, at, radius, by)
+
+
 ## Glass, planks or a door giving way. As pressing as a shot, though it carries less far.
 static func crash(at: Vector3, radius: float, by: Object = null) -> void:
 	sound(Kind.CRASH, at, radius, by)
@@ -204,7 +221,7 @@ static func breaker(at: Vector3, by: Object = null) -> void:
 
 
 static func hum(at: Vector3, by: Object = null) -> void:
-	sound(Kind.HUM, at, HUM_RADIUS, by)
+	sound(Kind.HUM, at, BREAKER_HUM_RADIUS, by)
 
 
 ## A vault's alarm. It is soon forgotten, so whoever sounds it keeps on sounding it.
@@ -215,6 +232,14 @@ static func klaxon(at: Vector3, by: Object = null) -> void:
 ## `effort` goes from 0, just rolling, to 1, flat out.
 static func engine(at: Vector3, effort: float, by: Object = null) -> void:
 	sound(Kind.ENGINE, at, lerpf(ENGINE_RADIUS.x, ENGINE_RADIUS.y, clampf(effort, 0.0, 1.0)), by)
+
+
+## Stop everything that this source is making, in this very moment: a machine that is switched off.
+static func silence(by: Object) -> void:
+	var source := by.get_instance_id()
+	for noise in _sounds:
+		if noise.source == source:
+			noise.until = -INF
 
 
 # Flares
@@ -278,6 +303,35 @@ static func beam_on(spot: Vector3) -> Beam:
 
 # Asking
 
+## How many metres this one carries at this hour.
+static func reach_of(what: Stimulus) -> float:
+	return what.radius * carry(what.kind)
+
+
+static func carry(kind: Kind) -> float:
+	var span: Vector2 = CARRY.get(kind, NOISE_CARRY)
+	return lerpf(span.x, span.y, darkness)
+
+
+## What this place gives away: how many metres the furthest light and the furthest noise carry from
+## among those made within `within` metres of it. What zombies do themselves is not counted.
+static func signature(at: Vector3, within: float) -> Dictionary:
+	var light := 0.0
+	var noise := 0.0
+	var time := now()
+	for what: Stimulus in _sounds + _lures.values():
+		if what.until <= time or what.kind == Kind.HOWL or what.position.distance_to(at) > within:
+			continue
+		if what.kind == Kind.GLOW or what.kind == Kind.FLARE:
+			light = maxf(light, reach_of(what))
+		else:
+			noise = maxf(noise, reach_of(what))
+	for lamp: Beam in _beams.values():
+		if time - lamp.seen_at <= BEAM_STALE and lamp.origin.distance_to(at) <= within:
+			light = maxf(light, lamp.reach)
+	return {"light": light, "noise": noise}
+
+
 ## What draws the most attention at this spot, or null when nothing carries that far. The result
 ## is reused later, so copy what you need from it.
 static func strongest(ear: Vector3, least_priority := 0) -> Stimulus:
@@ -304,7 +358,7 @@ static func rousing(ear: Vector3, keen := 1.0) -> Stimulus:
 	var going: Array[Stimulus] = _sounds.duplicate()
 	going.append_array(_lures.values())
 	for what in going:
-		if what.until > time and ear.distance_to(what.position) <= what.radius * float(STIRS[what.kind]) * keen \
+		if what.until > time and ear.distance_to(what.position) <= what.radius * float(STIRS[what.kind]) * maxf(keen, carry(what.kind)) \
 				and (best == null or what.priority > best.priority):
 			best = what
 	return best
@@ -326,7 +380,8 @@ static func _score(what: Stimulus, ear: Vector3, time: float, least: int) -> flo
 	if what.until <= time or what.priority < least:
 		return -INF
 	var gap := ear.distance_to(what.position)
-	return -INF if gap > what.radius else what.priority + 0.99 * (1.0 - gap / what.radius)
+	var reach := reach_of(what)
+	return -INF if gap > reach else what.priority + 0.99 * (1.0 - gap / reach)
 
 
 static func _fill(slot: Stimulus, kind: Kind, at: Vector3, radius: float, time: float, seconds: float, source: int) -> void:

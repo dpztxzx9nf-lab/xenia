@@ -1,8 +1,9 @@
 extends Node3D
 ## Town Plaza Trading Post and wooden Bounties Board.
 ##
-## Scrap is earned from loot, wrecks, infected, extractions and claimed bounties, then spent
-## at the counter on field supplies. Three rotating bounties stay posted until they are claimed.
+## Cash is the living trading currency: shop buys and sells, bounty payouts, and cracked
+## registers. Scrap stays the physical material for crafting, smelting and base building.
+## Three rotating bounties stay posted until they are claimed.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Save := preload("res://scripts/world_gen/trading_save.gd")
@@ -11,14 +12,23 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const Till := preload("res://scripts/world_gen/cash_register.gd")
+const Spots := preload("res://scripts/world_gen/cash_spots.gd")
+const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
 const REACH := 2.7
+const TILL_REACH := 2.1
 const TRADE_AT := Vector2(-25.6, 3.2)
 const BOARD_AT := Vector2(-25.6, 0.1)
 const TRADE_YAW := 90.0
 const BOARD_YAW := 90.0
 const ACTIVE := 3
 const GLOW := 2.2
+const CASH_MIN := 40
+const CASH_MAX := 180
+const EXCHANGE_SCRAP := 5
+const EXCHANGE_CASH := 12
 
 const WOOD := Color("8A5A32")
 const WOOD_DARK := Color("5A3A20")
@@ -27,24 +37,38 @@ const IRON := Color("4A5158")
 const CANVAS := Color("C4B48A")
 const LAMP := Color("FFB45A")
 const INK := Color("FFF4D6")
+const CASH_TINT := Color("3DDC97")
+const SCRAP_TINT := Color("D4A054")
 
 const GOODS: Array[Dictionary] = [
-	{"id": "fuel_can", "label": "Jerry Can", "price": 18},
-	{"id": "repair_kit", "label": "Repair Kit", "price": 22},
-	{"id": "road_flare", "label": "Road Flares", "price": 12},
-	{"id": "barricade", "label": "Barricade Kit", "price": 16},
-	{"id": "medkit", "label": "Medkit", "price": 14},
-	{"id": "ammo", "label": "Ammo Pack", "price": 10},
-	{"id": "crate_rare", "label": "Rare Weapon Supply Crate", "price": 55},
-	{"id": "crate_epic", "label": "Epic Weapon Supply Crate", "price": 95},
+	{"id": "fuel_can", "label": "Jerry Can", "price": 48},
+	{"id": "repair_kit", "label": "Repair Kit", "price": 58},
+	{"id": "road_flare", "label": "Road Flares", "price": 32},
+	{"id": "barricade", "label": "Barricade Kit", "price": 42},
+	{"id": "medkit", "label": "Medkit", "price": 38},
+	{"id": "ammo", "label": "Ammo Pack", "price": 28},
+	{"id": "crate_rare", "label": "Rare Weapon Supply Crate", "price": 145},
+	{"id": "crate_epic", "label": "Epic Weapon Supply Crate", "price": 240},
 ]
 
+const SELL: Dictionary = {
+	"fuel_can": 22,
+	"repair_kit": 28,
+	"medkit": 16,
+	"armor": 20,
+	"barricade": 18,
+	"roadblock": 24,
+	"road_flare": 12,
+	"ammo": 10,
+	"weapon": 48,
+}
+
 const CATALOG: Array[Dictionary] = [
-	{"id": "armored", "title": "Eliminate 5 Armored Infected", "need": 5, "scrap": 40, "xp": 80},
-	{"id": "night_extract", "title": "Complete a Night POI Extraction", "need": 1, "scrap": 50, "xp": 120},
-	{"id": "generator", "title": "Power Up a POI Generator", "need": 1, "scrap": 30, "xp": 70},
-	{"id": "loot", "title": "Loot 4 Containers or Junk Wrecks", "need": 4, "scrap": 25, "xp": 60},
-	{"id": "night_hold", "title": "Survive 2 Minutes at Night", "need": 120, "scrap": 35, "xp": 90},
+	{"id": "armored", "title": "Eliminate 5 Armored Infected", "need": 5, "cash": 130, "scrap": 18, "xp": 80},
+	{"id": "night_extract", "title": "Complete a Night POI Extraction", "need": 1, "cash": 160, "scrap": 22, "xp": 120},
+	{"id": "generator", "title": "Power Up a POI Generator", "need": 1, "cash": 95, "scrap": 0, "xp": 70},
+	{"id": "loot", "title": "Loot 4 Containers or Junk Wrecks", "need": 4, "cash": 80, "scrap": 0, "xp": 60},
+	{"id": "night_hold", "title": "Survive 2 Minutes at Night", "need": 120, "cash": 110, "scrap": 12, "xp": 90},
 ]
 
 const GUNS: Array[String] = ["m4", "ak", "scar", "mpx", "mossberg", "glock"]
@@ -55,10 +79,14 @@ var player: CharacterBody3D
 var hud: Hud
 var prompt: LootHud
 var scrap := 0
+var cash := 0
 var bounties: Array[Dictionary] = []
+var registers: Array[Till] = []
 var owner_name := ""
 var last_buy := ""
+var last_sell := ""
 var last_claim := ""
+var last_crack := 0
 
 var _trade: Node3D
 var _board: Node3D
@@ -74,6 +102,9 @@ var _save_wait := 8.0
 var _took := false
 var _shown := true
 var _dice := RandomNumberGenerator.new()
+var _voices: Array[AudioStreamPlayer3D] = []
+var _next_voice := 0
+var _till_wait := 0.0
 
 
 func setup(host: Node, live_zone: Node3D, who: CharacterBody3D, with_view := true) -> void:
@@ -103,6 +134,8 @@ func _ready() -> void:
 	if _shown and zone:
 		_trade = _raise_counter()
 		_board = _raise_board()
+		_raise_tills()
+		_raise_voices()
 	if bounties.is_empty():
 		_fill_bounties()
 	restore()
@@ -164,6 +197,10 @@ func tick_world(delta: float) -> void:
 	_watch_extract()
 	_watch_gens()
 	_watch_night(delta)
+	_till_wait -= delta
+	if _till_wait <= 0.0:
+		_till_wait = 0.2
+		_settle_tills()
 	_save_wait -= delta
 	if _save_wait <= 0.0:
 		_save_wait = 8.0
@@ -189,7 +226,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if trade_gap <= REACH and trade_gap <= board_gap:
 		prompt.offer(key, "Trade at the Trading Post")
 		if pressed:
-			hud.open_shop(player, scrap, GOODS)
+			hud.open_shop(player, cash, scrap, GOODS)
 			_took = true
 		return
 	if board_gap <= REACH:
@@ -198,24 +235,63 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			hud.open_board(player, board_rows())
 			_took = true
 		return
+	var till := _till_in_reach(here)
+	if till:
+		prompt.offer(key, "Crack the %s" % till.title())
+		if pressed:
+			crack(till)
+			_took = true
+		return
 	prompt.offer("", "")
 
 
 func earn(amount: int, why := "") -> int:
+	return add_scrap(amount, why)
+
+
+func spend(amount: int) -> bool:
+	return spend_scrap(amount)
+
+
+func add_scrap(amount: int, why := "") -> int:
 	if amount <= 0:
 		return scrap
 	scrap += amount
-	if prompt and why != "":
-		prompt.toast("+%d Scrap  %s" % [amount, why], Color("F7B317"))
+	if prompt:
+		prompt.toast("+%d Scrap" % amount, SCRAP_TINT)
 	save()
 	_refresh_hud()
 	return scrap
 
 
-func spend(amount: int) -> bool:
+func spend_scrap(amount: int) -> bool:
 	if amount <= 0 or scrap < amount:
 		return false
 	scrap -= amount
+	save()
+	_refresh_hud()
+	return true
+
+
+func earn_cash(amount: int, why := "") -> int:
+	return add_cash(amount, why)
+
+
+func add_cash(amount: int, why := "") -> int:
+	if amount <= 0:
+		return cash
+	cash += amount
+	if prompt:
+		prompt.toast("+$%d" % amount, CASH_TINT)
+	save()
+	_refresh_hud()
+	return cash
+
+
+func spend_cash(amount: int) -> bool:
+	if amount <= 0 or cash < amount:
+		return false
+	cash -= amount
 	save()
 	_refresh_hud()
 	return true
@@ -257,13 +333,13 @@ func buy(id: String) -> bool:
 	var good := _good(id)
 	if good.is_empty() or player == null:
 		return false
-	if scrap < int(good["price"]):
-		_deny("Not enough Scrap")
+	if cash < int(good["price"]):
+		_deny("Not enough Cash")
 		return false
 	if not _deliver(id):
 		_deny("Pack is full")
 		return false
-	if not spend(int(good["price"])):
+	if not spend_cash(int(good["price"])):
 		return false
 	last_buy = id
 	if player.get("_audio"):
@@ -271,7 +347,68 @@ func buy(id: String) -> bool:
 	WorldSfx.play_pickup(player.global_position)
 	if hud:
 		hud.note("Bought %s" % String(good["label"]))
-		hud.refresh_shop(scrap, GOODS)
+		hud.refresh_shop(cash, scrap, GOODS)
+	return true
+
+
+func sell_slot(slot: int) -> bool:
+	var pack = _pack()
+	if pack == null or slot < 0 or slot >= pack.slots.size():
+		_deny("Nothing to sell")
+		return false
+	var item: Dictionary = pack.slots[slot]
+	var price := _sell_price(item)
+	if price <= 0:
+		_deny("The post will not buy that")
+		return false
+	var taken: Dictionary = pack.take(slot, int(item["n"]))
+	if taken.is_empty():
+		return false
+	last_sell = String(taken["id"])
+	add_cash(price * maxi(1, int(taken["n"])) if String(taken["id"]) != "weapon" else price, "Sold")
+	if player and player.get("_audio"):
+		player._audio.play_cue("buy")
+	if hud:
+		hud.note("Sold %s" % Trunk.label_of(taken))
+		hud.refresh_shop(cash, scrap, GOODS)
+	return true
+
+
+func sell_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var pack = _pack()
+	if pack == null:
+		return rows
+	for i in pack.slots.size():
+		var item: Dictionary = pack.slots[i]
+		var price := _sell_price(item)
+		if price <= 0:
+			continue
+		var n := maxi(1, int(item["n"]))
+		var pay := price if String(item["id"]) == "weapon" else price * n
+		rows.append({"slot": i, "label": Trunk.label_of(item), "price": pay})
+	return rows
+
+
+func exchange() -> bool:
+	if scrap < EXCHANGE_SCRAP:
+		_deny("Not enough Scrap")
+		return false
+	if not spend_scrap(EXCHANGE_SCRAP):
+		return false
+	add_cash(EXCHANGE_CASH, "Exchange")
+	if hud:
+		hud.note("Exchanged %d Scrap for $%d" % [EXCHANGE_SCRAP, EXCHANGE_CASH])
+		hud.refresh_shop(cash, scrap, GOODS)
+	return true
+
+
+func crack(till: Till) -> bool:
+	if till == null or not till.crack():
+		return false
+	last_crack = till.payout
+	_play(till.cue(), till.global_position)
+	add_cash(till.payout, till.title())
 	return true
 
 
@@ -283,7 +420,9 @@ func claim(slot: int) -> bool:
 		_deny("Bounty is not ready")
 		return false
 	row["claimed"] = true
-	earn(int(row["scrap"]), "Bounty")
+	add_cash(int(row["cash"]), "Bounty")
+	if int(row.get("scrap", 0)) > 0:
+		add_scrap(int(row["scrap"]), "Bounty")
 	if Career:
 		Career.note_bounty(int(row["xp"]))
 	last_claim = String(row["id"])
@@ -291,7 +430,10 @@ func claim(slot: int) -> bool:
 	if player and player.get("_audio"):
 		player._audio.play_cue("extract")
 	if hud:
-		hud.announce("BOUNTY CLAIMED", "%s   +%d Scrap   +%d XP" % [String(row["title"]), int(row["scrap"]), int(row["xp"])])
+		var extra := ""
+		if int(row.get("scrap", 0)) > 0:
+			extra = "   +%d Scrap" % int(row["scrap"])
+		hud.announce("BOUNTY CLAIMED", "%s   +$%d   +%d XP%s" % [String(row["title"]), int(row["cash"]), int(row["xp"]), extra])
 		hud.refresh_board(board_rows())
 	save()
 	_refresh_hud()
@@ -306,6 +448,7 @@ func board_rows() -> Array[Dictionary]:
 			"title": row["title"],
 			"line": _line(row),
 			"done": bool(row["done"]),
+			"cash": row["cash"],
 			"scrap": row["scrap"],
 			"xp": row["xp"],
 			"progress": row["progress"],
@@ -341,11 +484,12 @@ func pack_state() -> Dictionary:
 	var rows: Array = []
 	for row: Dictionary in bounties:
 		rows.append({"id": row["id"], "progress": row["progress"], "done": row["done"]})
-	return {"scrap": scrap, "bounties": rows, "rotate": _rotate}
+	return {"scrap": scrap, "cash": cash, "bounties": rows, "rotate": _rotate}
 
 
 func load_state(data: Dictionary) -> void:
 	scrap = maxi(0, int(data.get("scrap", 0)))
+	cash = maxi(0, int(data.get("cash", 0)))
 	_rotate = maxi(0, int(data.get("rotate", 0)))
 	var rows: Variant = data.get("bounties", [])
 	if rows is Array and rows.size() == ACTIVE:
@@ -375,6 +519,13 @@ func save() -> bool:
 	return Save.write(_owner(), pack_state())
 
 
+func till_on(pad: StringName, house := &"") -> Till:
+	for till in registers:
+		if till.pad == pad and (house == &"" or till.building == house):
+			return till
+	return null
+
+
 func _owner() -> String:
 	return Save.owner_key(owner_name)
 
@@ -391,6 +542,7 @@ func _fresh(spec: Dictionary) -> Dictionary:
 		"id": spec["id"],
 		"title": spec["title"],
 		"need": spec["need"],
+		"cash": spec["cash"],
 		"scrap": spec["scrap"],
 		"xp": spec["xp"],
 		"progress": 0,
@@ -411,6 +563,16 @@ func _good(id: String) -> Dictionary:
 		if String(good["id"]) == id:
 			return good
 	return {}
+
+
+func _sell_price(item: Dictionary) -> int:
+	var id := String(item.get("id", ""))
+	if not SELL.has(id):
+		return 0
+	var price := int(SELL[id])
+	if id == "weapon":
+		price += int(item.get("rarity", 0)) * 18
+	return price
 
 
 func _advance(id: String, amount: int) -> void:
@@ -606,7 +768,7 @@ func _refresh_hud() -> void:
 	if hud:
 		hud.refresh_tracker(board_rows())
 		if hud.ui_open():
-			hud.refresh_shop(scrap, GOODS)
+			hud.refresh_shop(cash, scrap, GOODS)
 			hud.refresh_board(board_rows())
 
 
@@ -619,6 +781,68 @@ func _deny(why: String) -> void:
 
 func _flat(here: Vector3, at: Vector3) -> float:
 	return Vector2(here.x - at.x, here.z - at.z).length()
+
+
+func _raise_tills() -> void:
+	for row: Array in Spots.TILLS:
+		var till := Till.new()
+		var pay := _dice.randi_range(CASH_MIN, CASH_MAX)
+		if int(row[1]) == Till.Kind.SAFE:
+			pay = _dice.randi_range(90, CASH_MAX)
+		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), pay)
+		add_child(till)
+		registers.append(till)
+	_settle_tills()
+
+
+func _settle_tills() -> void:
+	if zone == null:
+		return
+	for till in registers:
+		if till.grounded:
+			continue
+		if zone.has_method("is_solid") and not zone.is_solid(till.spot.x, till.spot.z):
+			continue
+		till.ground(till.spot)
+
+
+func _till_in_reach(here: Vector3) -> Till:
+	var best: Till = null
+	var best_gap := TILL_REACH
+	for till in registers:
+		if till.looted or not till.grounded:
+			continue
+		var gap := _flat(here, till.global_position if zone == null else zone.to_local(till.global_position))
+		if gap < best_gap:
+			best_gap = gap
+			best = till
+	return best
+
+
+func _raise_voices() -> void:
+	if WorldSfx.silent:
+		return
+	for cue: String in Sounds.CUES:
+		Sounds.cue(cue)
+	for i in 4:
+		var voice := AudioStreamPlayer3D.new()
+		voice.bus = WorldSfx.effects_bus()
+		add_child(voice)
+		_voices.append(voice)
+
+
+func _play(cue: String, at: Vector3) -> void:
+	if _voices.is_empty():
+		return
+	var voice := _voices[_next_voice]
+	_next_voice = (_next_voice + 1) % _voices.size()
+	voice.stream = Sounds.cue(cue)
+	voice.global_position = at
+	voice.volume_db = -6.0
+	voice.max_distance = 32.0
+	voice.unit_size = 7.0
+	voice.pitch_scale = randf_range(0.96, 1.05)
+	voice.play()
 
 
 func _raise_counter() -> Node3D:

@@ -34,6 +34,8 @@ const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
+const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
+const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
 const TradingPost := preload("res://scripts/world_gen/trading_post.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -49,6 +51,7 @@ const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
+const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -144,12 +147,14 @@ var squad_hud: SquadHud
 var squad_dbno: SquadDbno
 var forts: Fortifications
 var field_kit: FieldKit
+var radio: RadioSystem
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
 var poi_gens
 var extract_beacons
 var benches
+var clan_bases: ClanBases
 var trading
 var bunkers  # The vaults under the landmarks.
 var _drop_view: DropView
@@ -312,6 +317,9 @@ func _furnish() -> void:
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
+	var finds := MeleeFinds.new()
+	finds.setup(zone, player, loot)
+	add_child(finds)
 	props = InteractiveProps.new()
 	props.setup(zone, player)
 	props.hurt = _on_player_hit
@@ -343,6 +351,10 @@ func _furnish() -> void:
 	benches.setup(zone, player)
 	benches.generators = poi_gens
 	add_child(benches)
+	clan_bases = ClanBases.new()
+	clan_bases.setup(zone, player, no_fake, landmarks)
+	clan_bases.changed.connect(func() -> void: field_hud.bases = clan_bases.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
+	add_child(clan_bases)
 	trading = TradingPost.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
@@ -354,6 +366,9 @@ func _furnish() -> void:
 	public_events = PublicWorldEvents.new()
 	public_events.setup(zone, player, self)
 	add_child(public_events)
+	radio = RadioSystem.new()
+	radio.setup(self, player, zone)
+	add_child(radio)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -528,6 +543,8 @@ func _process(delta: float) -> void:
 		extract_beacons.present(delta)
 		if field_hud:
 			field_hud.extracts = extract_beacons.map_spots()
+	if clan_bases:
+		clan_bases.present(delta)
 	if trading:
 		trading.tick_world(delta)
 		if field_hud:
@@ -802,14 +819,16 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
-		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
+		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit, node.struck_how)
 		if landed and zone_hit == Zombie.Zone.HEAD:
 			WorldSfx.headshot_tick()
 		return landed
-	var key := [node.arena_id, zone_hit]
+	var how: int = node.struck_how
+	var key := [node.arena_id, zone_hit, how]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.hit_from = player.global_position
 	node.hit_by = player.weapon
+	node.struck_how = how
 	node.show_hit(zone_hit)
 	if zone_hit == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
@@ -823,7 +842,7 @@ func _send_hits(delta: float) -> void:
 	_hit_clock = 0.05
 	var rows: Array = []
 	for key: Array in _pending_hits:
-		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]])
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([key[2]] if key[2] else []))
 	_pending_hits.clear()
 	if Net.using_dedicated:
 		Net.send({"op": "ow_hits", "t": "ow_hits", "h": rows.slice(0, 40)})
@@ -831,7 +850,7 @@ func _send_hits(delta: float) -> void:
 		Net.send_to(_keeper, {"t": "ow_hits", "h": rows.slice(0, 40)})
 
 
-func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
+func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0) -> bool:
 	var zombie: CharacterBody3D = _zombies.get(id)
 	if zombie == null or not is_finite(amount) or amount <= 0.0:
 		return false
@@ -839,6 +858,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	if shooter and zone_hit != Zombie.Zone.BLAST:
 		zombie.hit_from = shooter.global_position
 	zombie.hit_by = _weapon_of(by)
+	zombie.struck_how = clampi(how, 0, Zombie.Melee.How.SLAM)
 	if shooter and not zone.in_camp(shooter.global_position):
 		zombie.provoke(shooter)
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
@@ -881,10 +901,10 @@ func _accept_hits(from: int, data: Dictionary) -> void:
 	for row: Variant in rows:
 		if window[1] >= 90:
 			break
-		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
+		if not (_numbers(row, 3) or _numbers(row, 4)) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
-		_land_hit(from, int(row[0]), float(row[1]), int(row[2]))
+		_land_hit(from, int(row[0]), float(row[1]), int(row[2]), int(row[3]) if row.size() > 3 else 0)
 	_hit_window[from] = window
 
 
@@ -925,6 +945,12 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_gen":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_bases":
+			if clan_bases:
+				clan_bases.accept(from, data.get("b"))
+		"ow_base_flip":
+			if clan_bases and remotes.has(from) and remotes[from].got_state:
+				clan_bases.accept_flip(data, zone.to_local(remotes[from].global_position), from == _keeper)
 		"ow_lift":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_extract(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -999,6 +1025,13 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				var gesture := data.duplicate()
 				gesture["id"] = from
 				player_emotes.accept(gesture)
+		"ow_radio":
+			if radio and not Net.using_dedicated:
+				var packet := data.duplicate()
+				packet["id"] = from
+				if not packet.has("name"):
+					packet["name"] = _survivor_name(from)
+				radio.accept(packet)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
 				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
@@ -1478,7 +1511,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (trading and trading.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (trading and trading.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1554,7 +1587,7 @@ func _tick_interact(delta: float) -> void:
 	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near() and not logistics.ui_open()
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (trading and trading.ui_open()), key, pressed)
+	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()), key, pressed)
 	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
@@ -1591,11 +1624,17 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if benches.ui_open():
 			bench_free = true
 		benches.tick(bench_free, key, pressed)
+	if clan_bases:
+		var base_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
+		base_free = base_free and not (stash and (stash.ui_open() or stash.offered() != "")) and not (benches and (benches.ui_open() or benches.offered() != ""))
+		clan_bases.tick(base_free, key, pressed)
 	if landmarks:
 		var marks_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
 		if stash and (stash.ui_open() or stash.offered() != ""):
 			marks_free = false
 		if benches and (benches.ui_open() or benches.offered() != ""):
+			marks_free = false
+		if clan_bases and (clan_bases.ui_open() or clan_bases.offered() != ""):
 			marks_free = false
 		landmarks.tick(marks_free, key, pressed)
 	if trading:
@@ -1616,6 +1655,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		var taken := loot != null and loot.hud != null and loot.hud.offered() != "" or wrecks != null and wrecks.offered() != ""
 		taken = taken or stash != null and (stash.ui_open() or stash.offered() != "")
 		taken = taken or benches != null and (benches.ui_open() or benches.offered() != "")
+		taken = taken or clan_bases != null and (clan_bases.ui_open() or clan_bases.offered() != "")
 		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
@@ -2098,6 +2138,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)
+		"ow_radio":
+			if radio:
+				radio.accept(data)
 		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
 			if forts:
 				forts.accept(data)
@@ -2191,6 +2234,9 @@ func _ridden() -> Node3D:
 
 func _hide_ride_hud() -> void:
 	if not _riding():
+		return
+	# Passengers keep the gun HUD so they can aim and fire from the seat.
+	if player and is_instance_valid(player.get("ride_vehicle")) and not player.match_controls_locked:
 		return
 	if _crosshair:
 		_crosshair.visible = false

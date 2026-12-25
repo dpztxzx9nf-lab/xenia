@@ -15,6 +15,7 @@ const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
+const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
@@ -683,7 +684,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"pose", "state":
 			_apply_pose(rec, data)
 		"shot":
-			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "q": int(data.get("q", 0) == 1)}, true, from)
+			_link.broadcast({"op": "shot", "id": rec["id"], "from": data.get("from", []), "ends": data.get("ends", []), "w": data.get("w", ""), "swing": data.get("swing", false), "kick": data.get("kick", false) == true, "q": int(data.get("q", 0) == 1)}, true, from)
 			if data.get("swing", false) != true:
 				_hear_shot(rec, data.get("q", 0) == 1)
 		"swing":
@@ -724,6 +725,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_mark(rec, data)
 		"ow_emote":
 			_accept_emote(rec, data)
+		"ow_radio":
+			_accept_radio(rec, data)
 		"fort_place", "fort_hit", "fort_repair", "fort_pack", "fort_hello":
 			if forts:
 				forts.handle_server(rec, data)
@@ -936,15 +939,16 @@ func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
 	for row in rows.slice(0, 40):
 		if typeof(row) != TYPE_ARRAY or row.size() < 3:
 			continue
-		_land_hit(rec, int(row[0]), float(row[1]), int(row[2]))
+		_land_hit(rec, int(row[0]), float(row[1]), int(row[2]), int(row[3]) if row.size() > 3 and typeof(row[3]) in [TYPE_INT, TYPE_FLOAT] else 0)
 
 
-func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int) -> void:
+func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0) -> void:
 	if not _zombies.has(id) or not is_finite(amount) or amount <= 0.0:
 		return
 	var zombie: CharacterBody3D = _zombies[id]
 	zombie.hit_from = rec["body"].global_position
 	zombie.hit_by = String(rec.get("pose", {}).get("w", ""))
+	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.SLAM)
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):
 		zombie.provoke(rec["body"])
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
@@ -1042,6 +1046,13 @@ func _accept_mark(rec: Dictionary, data: Dictionary) -> void:
 
 func _accept_emote(rec: Dictionary, data: Dictionary) -> void:
 	var packet := PlayerEmotes.server_accept(rec, data, Time.get_ticks_msec())
+	if packet.is_empty():
+		return
+	_link.broadcast(packet, true)
+
+
+func _accept_radio(rec: Dictionary, data: Dictionary) -> void:
+	var packet := RadioSystem.server_accept(rec, data, Time.get_ticks_msec())
 	if packet.is_empty():
 		return
 	_link.broadcast(packet, true)

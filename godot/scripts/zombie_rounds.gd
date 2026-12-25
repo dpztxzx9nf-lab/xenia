@@ -262,10 +262,10 @@ func _apply_crew(crew: Dictionary) -> void:
 		_feel_plates()
 
 
-func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
+func _host_hit(by: int, id: int, amount: float, zone: int, how := 0) -> bool:
 	var z: Node3D = _zombies.get(id)
 	if z == null or phase != "active":
-		return super._host_hit(by, id, amount, zone)
+		return super._host_hit(by, id, amount, zone, how)
 	var gone: int = z.armor_stage.count(Zombie.Gear.Stage.GONE)
 	var who := _member(by)
 	var before: int = who["points"]
@@ -281,7 +281,7 @@ func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
 			amount = MAX_HIT
 			if zone == Zombie.Zone.LEGS:
 				zone = Zombie.Zone.BODY
-	if not super._host_hit(by, id, amount, zone):
+	if not super._host_hit(by, id, amount, zone, how):
 		return false
 	who["points"] += maxi(0, owed) + BREAK_POINTS * (z.armor_stage.count(Zombie.Gear.Stage.GONE) - gone)
 	if _double_left > 0.0:

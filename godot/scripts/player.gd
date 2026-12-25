@@ -36,6 +36,7 @@ const CASES_OUT := 0.29
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Melee := preload("res://scripts/melee.gd")
+const Brawl := preload("res://scripts/melee_combat.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Casing := preload("res://scripts/casing.gd")
 
@@ -55,6 +56,10 @@ var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
 var overlay_locked := false
+## Set while this player is a passenger who can still aim and fire from the seat.
+var ride_vehicle: Node3D = null
+## Fast-rope landings skip any leftover fall hurt.
+var ride_safe_land := false
 ## Open-world build mode holds fire, reload and aim so Y / R / LMB can place forts.
 var fortify_lock := false
 var look_yaw := 0.0
@@ -62,6 +67,7 @@ var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
 var camera_rig: Node3D
 var movement_tech: Node
+var brawl: Brawl  # Stamina, the smash and the kick.
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
 ## Plates from the open world's loot crates. They take a hit before health does.
@@ -129,6 +135,7 @@ var _modal_held_actions: Array[StringName] = []
 var _raise_left := 0.0
 var _pending_shot := false
 var _strike_in := -1.0  # seconds until the swing under way lands
+var _how := Melee.How.SWING  # What kind of blow is landing.
 var _hurt_lean_prev := false
 var _landing_air := 0.0
 ## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
@@ -145,6 +152,7 @@ var shot_side := 0.0
 var _casing_wait := -1.0
 signal net_shot(from: Vector3, ends: Array)
 signal net_swing
+signal net_kick
 var net_speed := 0.0
 var net_sprinting := false
 var net_tactical := false
@@ -203,6 +211,9 @@ func _ready() -> void:
 	movement_tech.set_script(load("res://scripts/player_movement_tech.gd"))
 	add_child(movement_tech)
 	movement_tech.setup(self)
+	brawl = Brawl.new()
+	brawl.setup(self)
+	add_child(brawl)
 
 
 func _on_weapon_build_changed() -> void:
@@ -585,6 +596,8 @@ func _strike_breakable(hit: Dictionary, way: Vector3, amount: float, blow: Strin
 	var thing: Object = hit.get("collider")
 	if not is_instance_valid(thing) or thing is not Node or not (thing as Node).is_in_group("breakable"):
 		return false
+	if blow == &"melee" and _how <= Melee.How.SMASH:
+		amount *= Melee.pry(weapon, thing.get_meta(&"surface", "") == "wood" or thing.is_in_group("glass_panes"), _how)
 	thing.strike(hit["position"], way, amount, blow)
 	return true
 
@@ -704,12 +717,7 @@ func _tick_combat(delta: float) -> void:
 		return
 	_stop_saw()
 	if mode == "melee":
-		# Holding attack keeps swinging. A press near the end of a swing is kept for the next.
-		if Input.is_action_just_pressed("attack") and _fire_cd < 0.30:
-			_pending_shot = true
-		if _fire_cd <= 0.0 and (_pending_shot or Input.is_action_pressed("attack")):
-			_pending_shot = false
-			_swing_weapon()
+		brawl.tick_weapon(delta)
 		return
 	var want := false
 	if mode == "auto":
@@ -756,11 +764,15 @@ func _strike() -> void:
 	_impact_count = 0
 	var moves := Melee.of(weapon)
 	var gun := Weapons.spec(weapon)
-	var reach := float(gun["range"])
+	_how = brawl.take_blow()
+	var smash := _how == Melee.How.SMASH
+	var power: float = float(gun["damage"]) * brawl.power(_how)
+	var reach := float(gun["range"]) + (0.15 if smash else 0.0)
 	var from: Vector3 = aim["from"]
 	var dir: Vector3 = aim["dir"]
 	if practice_shot.is_valid():
-		_strike_plate(from, dir, reach, float(gun["damage"]))
+		_strike_plate(from, dir, reach, power)
+		_how = Melee.How.SWING
 		return
 	var up := _movement_up()
 	var ahead := dir.slide(up)
@@ -778,33 +790,41 @@ func _strike() -> void:
 	reached.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var total := 0.0
 	var best_zone := Zombie.Zone.MELEE
-	for i in mini(reached.size(), int(moves["targets"])):
+	for i in mini(reached.size(), int(moves["targets"]) + int(smash)):
 		var node: Node = reached[i][1]
-		var amount := float(gun["damage"]) * (1.0 if i == 0 else 0.7)
+		var amount := power * (1.0 if i == 0 else 0.7)
 		var zone := Zombie.Zone.MELEE
 		if i == 0 and node.has_method("zone_on_ray") and node.zone_on_ray(from, dir, 1.0) == Zombie.Zone.HEAD:
 			zone = Zombie.Zone.HEAD
 			amount *= float(moves["head"])
+		var plated: bool = brawl.is_plated(node)
 		var dealt := _hurt_combat_target(node, amount, zone)
 		if dealt > 0.0:
 			total += dealt
+			brawl.struck(node, _how, plated, i == 0)
 			if zone == Zombie.Zone.HEAD:
 				best_zone = zone
 	if total > 0.0:
 		_mark_hit(best_zone, total)
 		WorldSfx.play_melee_hit(weapon, global_position + _movement_up() * 1.2)
+		if smash:
+			# With that much behind it, it does not stop at the first thing in the way.
+			_break_ahead(ahead, reach, power)
 		_bite(1.0)
+		_how = Melee.How.SWING
 		return
 	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))
 	if not wall.is_empty():
 		show_impact(wall["position"], wall["normal"], wall["collider"], dir)
-	if wall.is_empty() or not _strike_breakable(wall, dir, float(gun["damage"]), &"melee"):
+	if wall.is_empty() or not _strike_breakable(wall, dir, power, &"melee"):
 		# Looking over a fence, or past the edge of a door, still swings at it.
-		var met := _break_ahead(ahead, reach, float(gun["damage"]))
+		var met := _break_ahead(ahead, reach, power)
 		wall = met if not met.is_empty() else wall
 	if not wall.is_empty():
 		WorldSfx.play_melee_hit(weapon, wall["position"])
+		brawl.met(wall, _how)
 		_bite(0.6)
+	_how = Melee.How.SWING
 
 
 # On the range, the plate within reach nearest the aim. Otherwise whatever is straight ahead.
@@ -845,12 +865,14 @@ func _behind_wall(node: Node3D) -> bool:
 
 # The weapon drags for a moment in what it hit, and the view feels it.
 func _bite(weight: float) -> void:
-	var held := float(Melee.of(weapon)["stick"]) * weight
+	var stick := float(Melee.of(weapon)["stick"])
+	var held: float = brawl.hitstop(stick * weight)
 	_fire_cd += held
 	if humanoid and humanoid.has_method("catch_swing"):
 		humanoid.catch_swing(held)
 	if camera_rig and camera_rig.has_method("add_shake"):
-		camera_rig.add_shake(held * 0.32, held * 0.24 * (1.0 if humanoid.swing_side() % 2 == 0 else -1.0), 11.0)
+		var punch := stick * weight * (0.95 if _how == Melee.How.SMASH else 0.55)
+		camera_rig.add_shake(punch, punch * 0.75 * (1.0 if humanoid.swing_side() % 2 == 0 else -1.0), 11.0)
 
 
 func _tick_saw(delta: float, gun: Dictionary) -> void:
@@ -1219,6 +1241,8 @@ func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary
 	var params := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1)
 	# Movement bodies are not damage geometry. Only the level can stop this ray.
 	var excluded: Array[RID] = [get_rid()]
+	if is_instance_valid(ride_vehicle) and ride_vehicle is CollisionObject3D:
+		excluded.append(ride_vehicle.get_rid())
 	for node in targets:
 		if is_instance_valid(node) and node is CollisionObject3D:
 			excluded.append(node.get_rid())
@@ -1297,6 +1321,8 @@ func _world_hit(from: Vector3, dir: Vector3, reach: float, passed: Array[Diction
 	var start := from + dir * maxf(0.0, (global_position - from).dot(dir))
 	var query := PhysicsRayQueryParameters3D.create(start, from + dir * reach, 1)
 	var skip: Array[RID] = [get_rid()]
+	if is_instance_valid(ride_vehicle) and ride_vehicle is CollisionObject3D:
+		skip.append(ride_vehicle.get_rid())
 	for node in combat_targets():
 		if node is CollisionObject3D:
 			skip.append(node.get_rid())
@@ -1388,6 +1414,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	_struck_ms = Time.get_ticks_msec()
 	if node is Zombie:
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
+		node.struck_how = _how
 		node.hit_at = _contact
 	_contact = Vector3.ZERO
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
@@ -1406,7 +1433,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
-		Career.note_kill(weapon, zone == Zombie.Zone.HEAD)
+		Career.note_kill("" if with == "kick" else weapon, zone == Zombie.Zone.HEAD)
 	return felt if not bool(node.get("dead")) or killed else 0.0
 
 
@@ -1422,6 +1449,10 @@ func _apply_kick(gun: Dictionary) -> void:
 			recovery *= 1.35
 		shot_side = randf_range(-1.0, 1.0)
 		camera_rig.add_recoil(view_kick, shot_side * 0.35 * view_kick, recovery, WeaponHandling.feel(weapon))
+		if is_instance_valid(ride_vehicle):
+			var cam := get_viewport().get_camera_3d()
+			if cam:
+				cam.rotate_object_local(Vector3.RIGHT, view_kick * 0.01)
 
 
 func _tick_casing(delta: float) -> void:
@@ -1638,6 +1669,64 @@ func _tick_traversal(delta: float) -> void:
 		camera_rig.set_framing(false, false, false)
 
 
+func _tick_passenger_ride(delta: float) -> void:
+	if chat_controls_locked:
+		_resume_from_modal = true
+		_clear_control_latches()
+	elif overlay_locked:
+		_resume_from_modal = true
+	else:
+		_update_modal_release_gate()
+		if Input.is_action_just_pressed("weapon_unarmed"):
+			_set_weapon("")
+		elif Input.is_action_just_pressed("weapon_ak"):
+			_set_weapon("ak")
+		elif Input.is_action_just_pressed("weapon_m4"):
+			_set_weapon("m4")
+		elif Input.is_action_just_pressed("weapon_scar"):
+			_set_weapon("scar")
+		elif Input.is_action_just_pressed("weapon_rattler"):
+			_set_weapon("rattler")
+		elif Input.is_action_just_pressed("weapon_uzi"):
+			_set_weapon("uzi")
+		elif Input.is_action_just_pressed("weapon_rpg"):
+			_set_weapon("rpg")
+		elif Input.is_action_just_pressed("weapon_glock"):
+			_set_weapon("glock")
+		elif Input.is_action_just_pressed("weapon_mpx"):
+			_set_weapon("mpx")
+		elif Input.is_action_just_pressed("weapon_svch"):
+			_set_weapon("svch")
+		elif Input.is_action_just_pressed("weapon_bolt"):
+			_set_weapon("bolt")
+		elif Input.is_action_just_pressed("weapon_lmg_tan"):
+			_set_weapon("lmg_tan")
+		elif Input.is_action_just_pressed("weapon_mossberg"):
+			_set_weapon("mossberg")
+		elif Input.is_action_just_pressed("weapon_mac1014"):
+			_set_weapon("mac1014")
+		elif Input.is_action_just_pressed("weapon_sawed_off"):
+			_set_weapon("sawed_off")
+		elif Input.is_action_just_pressed("weapon_chainsaw"):
+			_set_weapon("chainsaw")
+		elif Input.is_action_just_pressed("weapon_deagle"):
+			_set_weapon("deagle")
+		elif Input.is_action_just_pressed("weapon_cal50"):
+			_set_weapon("cal50")
+		elif Input.is_action_just_pressed("weapon_next"):
+			_cycle_weapon(1)
+		elif Input.is_action_just_pressed("weapon_prev"):
+			_cycle_weapon(-1)
+	_update_stance_inputs()
+	_tick_combat(delta)
+	if humanoid:
+		var camera := get_viewport().get_camera_3d()
+		var up := _movement_up()
+		var view_dir := -camera.global_basis.z if camera else -global_basis.z
+		var pitch := asin(clampf(view_dir.dot(up), -1.0, 1.0)) if camera else 0.0
+		humanoid.set_weapon_pose(reload_phase(), pitch)
+
+
 func _physics_process(delta: float) -> void:
 	_melee_cd = max(_melee_cd - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
@@ -1665,6 +1754,10 @@ func _physics_process(delta: float) -> void:
 		_resume_from_modal = true
 		_clear_control_latches()
 		_stop_saw()
+		return
+	if is_instance_valid(ride_vehicle):
+		velocity = Vector3.ZERO
+		_tick_passenger_ride(delta)
 		return
 	if chat_controls_locked:
 		_resume_from_modal = true
@@ -1864,6 +1957,8 @@ func _set_weapon(kind: String) -> void:
 	_stop_saw()
 	_pending_shot = false
 	_strike_in = -1.0
+	if brawl:
+		brawl.drop()
 	_aim_latched = false
 	weapon = kind
 	_ensure_ammo(kind)

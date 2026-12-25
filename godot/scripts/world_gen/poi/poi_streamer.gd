@@ -197,6 +197,8 @@ func _strike(site: Site) -> void:
 		site.built = null
 	for part: int in site.parts.keys():
 		if site.wants & part == 0:
+			# Give up the name now: the same part may be raised again before this one is gone.
+			site.root.remove_child(site.parts[part])
 			site.parts[part].queue_free()
 			site.parts.erase(part)
 	if site.wants == 0 and site.root:

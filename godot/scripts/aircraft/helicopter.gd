@@ -83,6 +83,10 @@ var speed_limit := TOP_SPEED
 var hud: CanvasLayer
 
 var pilot: Node3D
+var ride: Node
+var cabin: Node
+var rope: Node
+var cargo: Node
 var fuel := 100.0  # Percent.
 var health := 100.0  # Of the engine.
 var condition := Condition.new()
@@ -213,7 +217,13 @@ func settle() -> void:
 
 ## Stopped, with nobody in it: it needs no thinking about.
 func parked() -> bool:
-	return pilot == null and grounded and rpm <= 0.0 and not engine_on
+	return not anyone_aboard() and grounded and rpm <= 0.0 and not engine_on
+
+
+func anyone_aboard() -> bool:
+	if pilot != null:
+		return true
+	return cabin != null and cabin.anyone()
 
 
 ## The floating origin moved. The same flight goes on somewhere else.
@@ -236,7 +246,11 @@ func move_to(at: Vector3) -> void:
 # Getting in and out
 
 func in_reach(player: Node3D) -> bool:
-	if pilot != null or not is_instance_valid(player) or (rear_is_cargo and at_cargo(player)):
+	if not is_instance_valid(player) or (rear_is_cargo and at_cargo(player)):
+		return false
+	if cabin != null and not cabin.any_free():
+		return false
+	if cabin == null and pilot != null:
 		return false
 	var spot := global_transform.affine_inverse() * player.global_position
 	var out := Vector2(spot.x / REACH.x, (spot.z + 0.5) / REACH.y)
@@ -244,9 +258,30 @@ func in_reach(player: Node3D) -> bool:
 
 
 func board(player: Node3D) -> bool:
+	if player == null or player.get("dying") == true:
+		return false
+	if cabin != null:
+		var seat: int = cabin.preferred_seat(player)
+		if seat < 0:
+			return false
+		if seat == 0:
+			return board_pilot(player)
+		return cabin.sit(player, seat)
+	return board_pilot(player)
+
+
+func enter_seat(player: Node3D, seat: int) -> bool:
+	if cabin != null:
+		return cabin.sit(player, seat) if seat > 0 else board_pilot(player)
+	return board_pilot(player) if seat == 0 else false
+
+
+func board_pilot(player: Node3D) -> bool:
 	if pilot != null or player == null or player.get("dying") == true:
 		return false
 	pilot = player
+	if player.get("ride_vehicle") != null:
+		player.ride_vehicle = null
 	_record = {"layer": player.collision_layer, "mask": player.collision_mask, "weapon": String(player.weapon), "was_locked": player.match_controls_locked}
 	player.collision_layer = 0
 	player.collision_mask = 0
@@ -276,10 +311,23 @@ func can_leave() -> bool:
 
 
 func leave() -> bool:
-	if pilot == null:
-		return false
-	_release(_way_out())
-	return true
+	if pilot != null:
+		_release(_way_out())
+		return true
+	if cabin != null:
+		for i in range(1, 4):
+			var who: Node3D = cabin.occupant(i)
+			if who != null and cabin._is_local(who):
+				return cabin.leave_seat(who)
+	return false
+
+
+func leave_seat(player: Node3D, keep_airborne := false) -> bool:
+	if cabin != null:
+		return cabin.leave_seat(player, keep_airborne)
+	if player == pilot:
+		return leave()
+	return false
 
 
 func _over_deep_water() -> bool:
@@ -301,6 +349,8 @@ func _release(spot: Vector3) -> void:
 	if not is_instance_valid(player):
 		return
 	player.set_physics_process(true)
+	if player.get("ride_vehicle") != null:
+		player.ride_vehicle = null
 	player.match_controls_locked = _record["was_locked"]
 	if spot.is_finite() and player.is_inside_tree():
 		player.global_position = spot
@@ -409,8 +459,10 @@ func gliding() -> bool:
 	return fuel <= 0.0 and not grounded
 
 
-## 0 for its pilot and -1 for everyone else, as a vehicle would say it.
+## 0 for its pilot, 1–3 for passengers, and -1 for everyone else.
 func seat_of(player: Node3D) -> int:
+	if cabin != null:
+		return cabin.seat_of(player)
 	return 0 if player != null and player == pilot else -1
 
 
@@ -439,7 +491,7 @@ func filler_place() -> Transform3D:
 
 ## Burns what the flying costs. Nothing is used with nobody aboard.
 func _tick_fuel(delta: float) -> void:
-	if pilot == null or not engine_on:
+	if not anyone_aboard() or not engine_on:
 		condition.rest()
 		return
 	fuel = maxf(0.0, fuel - Condition.burn(PLAN, 0.0 if grounded else collective / HARD_WORK) * delta)
@@ -465,7 +517,9 @@ func controls_free() -> bool:
 func _read_controls() -> void:
 	_want.fill(0.0)
 	if pilot == null:
-		# Left in the air, it comes down by itself, and then shuts down.
+		# Passengers keep a hover. An empty machine left in the air comes down by itself.
+		if anyone_aboard() and not grounded:
+			return
 		if engine_on:
 			_want[0] = -0.45
 		return
@@ -548,18 +602,20 @@ func _physics_process(delta: float) -> void:
 	if parked():
 		return
 	_read_controls()
-	if pilot == null and grounded:
+	if not anyone_aboard() and grounded:
 		engine_on = false
 	_tick_fuel(delta)
 	var turning := 1.0 if engine_on else 0.0
 	if gliding() and rpm > 0.4:
 		turning = GLIDE_RPM
 	rpm = move_toward(rpm, turning, delta * (SPOOL_UP if turning > rpm else SPOOL_DOWN))
-	_disc_shape.disabled = pilot == null or grounded
+	_disc_shape.disabled = not anyone_aboard() or grounded
 	_fly(delta)
 	_now = global_transform.orthonormalized()
 	if pilot:
 		_seat_pilot(_now)
+	if cabin:
+		cabin.pose_riders()
 
 
 func _fly(delta: float) -> void:
@@ -820,6 +876,8 @@ func _process(delta: float) -> void:
 	_blow_dust()
 	if pilot:
 		_seat_pilot(model.global_transform * model.hub.transform)
+	if cabin:
+		cabin.pose_riders()
 
 
 func _seat_pilot(at := Transform3D()) -> void:

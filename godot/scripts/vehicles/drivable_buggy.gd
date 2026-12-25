@@ -40,6 +40,7 @@ const Headlights := preload("res://scripts/vehicles/vehicle_headlights.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
+const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 
 const MPH := 2.23694
 const DRIVER := 0
@@ -418,6 +419,7 @@ func swap_seat(player: Node3D) -> bool:
 		_stop_working_ignition()
 	_wake()
 	_pose_player(player, 1 - from)
+	_apply_seat_role(player, 1 - from, record)
 	if record["local"]:
 		view.seat = 1 - from
 		view.driving = from != DRIVER
@@ -426,6 +428,18 @@ func swap_seat(player: Node3D) -> bool:
 	left.emit(player, from)
 	seated.emit(player, 1 - from)
 	return true
+
+
+## Drivers stay locked and unarmed. Passengers keep the gun and can fire from the window.
+func _apply_seat_role(player: Node3D, seat: int, record: Dictionary) -> void:
+	if Passenger.is_passenger(seat):
+		Passenger.hold_weapon(player, String(record.get("weapon", "")))
+		Passenger.arm(player, self)
+		record["passenger"] = true
+	else:
+		Passenger.holster(player)
+		Passenger.lock_driver(player)
+		record["passenger"] = false
 
 
 func _take(player: Node3D, seat: int, id: int) -> void:
@@ -439,22 +453,26 @@ func _take(player: Node3D, seat: int, id: int) -> void:
 	if player is CharacterBody3D:
 		player.velocity = Vector3.ZERO
 	record["weapon"] = String(player.get("weapon")) if player.get("weapon") != null else ""
-	if player.has_method("_set_weapon"):
-		player._set_weapon("")
-	elif not is_local:
-		var held: Variant = player.get("humanoid")
-		if is_instance_valid(held) and held.has_method("set_weapon"):
-			held.set_weapon("")
 	if player.get("match_controls_locked") != null:
 		record["was_locked"] = player.match_controls_locked
-		player.match_controls_locked = true
+	if Passenger.is_passenger(seat):
+		Passenger.hold_weapon(player, record["weapon"])
+		Passenger.arm(player, self)
+		record["passenger"] = true
+		if not is_local:
+			player.set_process(false)
+	else:
+		Passenger.holster(player)
+		if player.get("match_controls_locked") != null:
+			player.match_controls_locked = true
+		# The local player walks in physics steps; a remote one follows its messages every frame.
+		player.set_physics_process(false)
+		if not is_local:
+			player.set_process(false)
+		record["passenger"] = false
 	for stale: String in ["net_speed", "net_sprinting", "net_tactical", "net_crouching", "net_raising"]:
 		if player.get(stale) != null:
 			player.set(stale, 0.0 if stale == "net_speed" else false)
-	# The local player walks in physics steps; a remote one follows its messages every frame.
-	player.set_physics_process(false)
-	if not is_local:
-		player.set_process(false)
 	_seats[seat] = record
 	_wake()
 	if seat == DRIVER:
@@ -480,6 +498,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 	if not is_instance_valid(who):
 		return
 	var player: Node3D = who
+	Passenger.disarm(player)
 	player.set_physics_process(true)
 	player.set_process(true)
 	if player.get("match_controls_locked") != null:
@@ -499,7 +518,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 		human.visible = true
 		human.transform = Transform3D.IDENTITY
 		human.force_clip("Idle_Loop", 0.0)
-	if String(record["weapon"]) != "" and player.has_method("_set_weapon"):
+	if String(player.get("weapon")) == "" and String(record["weapon"]) != "" and player.has_method("_set_weapon"):
 		player._set_weapon(record["weapon"])
 	if record["local"]:
 		View.hand_back(player, -global_basis.z)

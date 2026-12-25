@@ -6,6 +6,7 @@ const Crew = preload("res://scripts/crew_skin.gd")
 const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
 const Melee := preload("res://scripts/melee.gd")
+const KickBoot := preload("res://scripts/kick_boot.gd")
 const PISTOLS := ["glock", "deagle", "revolver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
@@ -86,6 +87,8 @@ var _ready_tilt := 0.0
 var _drawn := 0.0  # seconds left of bringing a new weapon up
 static var _detailed := {}
 var _pieces: Array[MeshInstance3D] = []
+var _boot: KickBoot
+var _strain := 0.0
 
 
 func _ready() -> void:
@@ -430,7 +433,11 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	var move_amount := lerpf(0.0025, 0.015, movement) * (0.4 if at >= 0.0 else 1.0)
 	var sway := Vector3(sin(_clock), sin(_clock * 2.0) * 0.6, 0.0) * move_amount
 	var tool := Melee.place(_kind, at, body.swing_side(), _run)
-	var fist := Melee.fist(tool, Melee.grip(_kind, tool, at))
+	var fist := Melee.fist(tool, Melee.grip(_kind, tool, at, body.swing_side()))
+	if body.is_winding():
+		# Drawn right back, the arms strain against the weight of it.
+		sway += Vector3(sin(_strain * 47.0), sin(_strain * 61.0), 0.0) * 0.0022 * float(player.brawl.charge)
+		_strain += delta
 	tool.origin += sway
 	fist.origin += sway
 	_model.transform = tool
@@ -448,7 +455,22 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	_hold_exactly()
 
 
+## The boot comes up in front, and whatever is held dips out of its way.
+func _present_kick(player: CharacterBody3D) -> void:
+	var brawl: Node = player.get("brawl")
+	var phase: float = brawl.kick_phase() if brawl else -1.0
+	var heave := smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.55, 1.0, phase)) if phase >= 0.0 else 0.0
+	position = Vector3(0.020, -0.060, 0.035) * heave
+	rotation = Vector3(-0.10, 0.0, 0.08) * heave
+	if phase >= 0.0 and _boot == null:
+		_boot = KickBoot.new()
+		add_child(_boot)
+	if _boot:
+		_boot.pose(phase, transform)
+
+
 func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -> void:
+	_present_kick(player)
 	var equipped := String(player.get("weapon"))
 	if equipped != _kind or _build_rev != WeaponBuild.revision:
 		_kind = equipped

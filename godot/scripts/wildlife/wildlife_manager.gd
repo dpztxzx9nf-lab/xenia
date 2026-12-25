@@ -1,0 +1,780 @@
+extends Node3D
+## The animals of the open world: deer in the meadows, wolves in the deep country, crows along
+## the fences and the wires, and the stray dogs, one of which may come along for good.
+##
+## Each player's own game keeps its own, as with the crates and the wild plants, and nothing is
+## sent. Only the game that runs the zombies lets wolves hurt them. Animals are raised round the
+## player and let go behind them; wildlife_spawns.gd says where they live.
+##
+## This node lies over the zone, so a place in here is a place in world metres. open_world.gd
+## makes it, asks it for the key, and passes on what the player's weapons hit.
+
+const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
+const Animal := preload("res://scripts/wildlife/wildlife_animal.gd")
+const Deer := preload("res://scripts/wildlife/wildlife_deer.gd")
+const Wolf := preload("res://scripts/wildlife/wildlife_wolf.gd")
+const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
+const Dog := preload("res://scripts/wildlife/dog_companion.gd")
+const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
+const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
+const Save := preload("res://scripts/wildlife/wildlife_save.gd")
+const Cue := preload("res://scripts/wildlife/wildlife_hud.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+const Kind := WorldStimuli.Kind
+
+const WAKE := 236.0  # Just out of sight.
+const SLEEP := 290.0
+const BIRD_WAKE := 170.0
+const BIRD_SLEEP := 240.0
+const STRAY_WAKE := 150.0
+const MOST_DEER := 12
+const MOST_WOLVES := 5
+const MOST_FLOCKS := 14
+const REGROW := 900.0  # Seconds before a hunted herd is whole again.
+const LOOK_EVERY := 0.5
+const REACH := 2.4
+const DOG_REACH := 2.1
+const HOLD := 0.4  # Seconds on the key that make it a pat instead of a word.
+const SAVE_EVERY := 20.0
+const MOST_MEAT := 20
+const COOKED_HEALS := 35.0
+const MEAT_TINT := Color("E2705A")
+const GREEN := Color("6FE07F")
+const RAM_SPEED := 6.0
+
+## Noises that an animal gets used to: lamps, machines that hum, people at work, a radio.
+const TAME: Array[int] = [Kind.GLOW, Kind.HUM, Kind.TOOLS, Kind.RADIO]
+
+var world: Node
+var zone: Node3D
+var player: CharacterBody3D
+## False where the shared server looks after health.
+var own_health := true
+var dice := RandomNumberGenerator.new()
+
+## Where the player is, in world metres.
+var here := Vector3.ZERO
+var deer: Array[Node3D] = []
+var wolves: Array[Node3D] = []
+var flocks: Array[Dictionary] = []  # {key, birds, fence}
+var strays: Array[Node3D] = []
+var carcasses: Array[Node3D] = []
+var companion: Dog
+var raw_meat := 0
+var cooked_meat := 0
+var hides := 0
+var prompt: LootHud
+var cue: Cue
+
+var _groups: Dictionary[Vector3i, Array] = {}  # The herds and packs that are up.
+var _culled: Dictionary[Vector3i, Array] = {}  # [how many were shot, until when]
+var _perches: Dictionary[Vector2i, bool] = {}  # Squares already looked at.
+var _look_wait := 0.0
+var _bird_wait := 0.0
+var _save_wait := SAVE_EVERY
+var _fires: Array[Vector3] = []
+var _fire_wait := 0.0
+var _query := PhysicsRayQueryParameters3D.new()
+var _pressing := false
+var _held := 0.0
+var _asked := false  # Whether anyone asked for the key since the last frame.
+var _loose := true  # Off, nothing wild is raised by itself. For checks.
+
+
+## In a game that is played.
+static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
+	var made := new()
+	made.name = "Wildlife"
+	made.world = host
+	made.zone = live_zone
+	made.player = who
+	made.own_health = not Net.using_dedicated
+	return made
+
+
+func _ready() -> void:
+	global_transform = zone.global_transform
+	dice.randomize()
+	_query.collision_mask = 1
+	prompt = LootHud.new()
+	add_child(prompt)
+	prompt.name = "WildlifePrompt"
+	cue = Cue.new()
+	add_child(cue)
+	Audio.warm()
+	here = to_local(player.global_position)
+	if world.get("forts"):
+		world.forts.kitchen = self
+	restore()
+
+
+func _exit_tree() -> void:
+	save()
+	Builder.clear()
+	Audio.clear()
+
+
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	force_update_transform()
+
+
+func _process(delta: float) -> void:
+	if not _asked:
+		prompt.offer("", "")
+		_pressing = false
+	_asked = false
+	advance(delta)
+	cue.present(delta, here, player_view())
+	_save_wait -= delta
+	if _save_wait <= 0.0:
+		save()
+
+
+## Everything that lives, a moment further on.
+func advance(delta: float) -> void:
+	here = to_local(player.global_position)
+	_look_wait -= delta
+	if _look_wait <= 0.0:
+		_look_wait = LOOK_EVERY
+		_raise_near()
+	_bird_wait -= delta
+	if _bird_wait <= 0.0:
+		_bird_wait = 0.12
+		_raise_perch()
+		_mind_flocks()
+	for herd: Array[Node3D] in [deer, wolves, carcasses, strays]:
+		for i in range(herd.size() - 1, -1, -1):
+			var animal: Variant = herd[i]
+			if not is_instance_valid(animal) or animal.is_queued_for_deletion():
+				herd.remove_at(i)
+			else:
+				animal.tick(delta)
+	if is_instance_valid(companion):
+		companion.tick(delta)
+	for flock in flocks:
+		for bird: Bird in flock["birds"]:
+			bird.tick(delta)
+	_mind_cars()
+
+
+# What the animals ask
+
+## The first solid thing between two places in here. The hit is in the scene.
+func ray(from: Vector3, to: Vector3) -> Dictionary:
+	_query.from = to_global(from)
+	_query.to = to_global(to)
+	var skip: Array[RID] = [player.get_rid()]
+	if is_instance_valid(player.ride_vehicle) and player.ride_vehicle is CollisionObject3D:
+		skip.append(player.ride_vehicle.get_rid())
+	_query.exclude = skip
+	return get_world_3d().direct_space_state.intersect_ray(_query)
+
+
+func clear_between(from: Vector3, to: Vector3) -> bool:
+	return ray(from + Vector3.UP * 0.5, to + Vector3.UP * 0.5).is_empty()
+
+
+## Which way the player looks, flat.
+func player_view() -> Vector3:
+	return Basis(Vector3.UP, float(player.look_yaw)) * Vector3.FORWARD
+
+
+func riding() -> bool:
+	return is_instance_valid(player.ride_vehicle) or world.has_method("_riding") and world._riding()
+
+
+## Everyone on foot, as [place, 0 creeping or still, 1 walking, 2 sprinting].
+func people() -> Array[Array]:
+	var found: Array[Array] = []
+	if not player.dying and not riding():
+		found.append([here, _stance(player, player.velocity.slide(Vector3.UP).length())])
+	for friend: Variant in world.remotes.values():
+		if is_instance_valid(friend) and friend.got_state:
+			found.append([to_local(friend.global_position), 0 if friend.net_crouching else 1])
+	return found
+
+
+static func _stance(who: Node3D, pace: float) -> int:
+	if who.get("net_crouching") == true or pace < 0.4:
+		return 0
+	return 2 if who.get("net_sprinting") == true and pace > 3.0 else 1
+
+
+## The noise that an animal minds most at a place in the scene, or null.
+func heard(at: Vector3) -> WorldStimuli.Stimulus:
+	var noise := WorldStimuli.strongest(at)
+	if noise and noise.kind in TAME:
+		noise = WorldStimuli.strongest(at, int(WorldStimuli.PRIORITY[Kind.GUNSHOT]))
+	return null if noise == null or noise.kind == Kind.FLARE else noise
+
+
+## Loud enough to run from, and not only to look up at.
+func is_loud(noise: WorldStimuli.Stimulus) -> bool:
+	match noise.kind:
+		Kind.FOOTSTEP:
+			return noise.radius > WorldStimuli.WALK_RADIUS
+		Kind.SWING:
+			return false
+	return true
+
+
+func quiet_at(spot: Vector3) -> bool:
+	return heard(to_global(spot)) == null and here.distance_to(spot) > 16.0
+
+
+## The nearest open fire within reach of a place, or INF: a camp's, a survivor's, a flare or
+## burning petrol.
+func fire_near(spot: Vector3, reach: float) -> Vector3:
+	if _fire_wait <= WorldStimuli.now():
+		_fire_wait = WorldStimuli.now() + 0.5
+		_fires = Spawns.fires()
+		for fire: Node3D in get_tree().get_nodes_in_group(&"campfires"):
+			if fire.get("lit") == true:
+				_fires.append(to_local(fire.global_position))
+	var best := Vector3.INF
+	var gap := reach
+	for fire in _fires:
+		if fire.distance_to(spot) < gap:
+			gap = fire.distance_to(spot)
+			best = fire
+	var flare := WorldStimuli.strongest(to_global(spot), int(WorldStimuli.PRIORITY[Kind.FLARE]))
+	if flare and to_local(flare.position).distance_to(spot) < gap:
+		best = to_local(flare.position)
+	return best
+
+
+## Whether this game decides what happens to the zombies.
+func runs_zombies() -> bool:
+	return bool(world.is_keeper) and not Net.using_dedicated
+
+
+func _player_open() -> bool:
+	return player.health > 0.0 and not player.dying and not riding() and not zone.in_camp(player.global_position)
+
+
+## Whom a wolf would go for.
+func wolf_prey() -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	if _player_open():
+		found.append(player)
+	if is_instance_valid(companion) and not companion.downed and own_health and not zone.in_camp(companion.global_position):
+		found.append(companion)
+	if runs_zombies():
+		for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
+			if zombie is Zombie and not zombie.dead:
+				found.append(zombie)
+	return found
+
+
+## What a dog barks at: every zombie, those that play dead too, and wolves on the hunt.
+func dog_foes() -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
+		if zombie is Zombie and not zombie.dead and absf(to_local(zombie.global_position).y - companion.position.y) < 4.5:
+			found.append(zombie)
+	for wolf: Variant in wolves:
+		if is_instance_valid(wolf) and not wolf.dead and wolf.mood != Wolf.Mood.FLEE:
+			found.append(wolf)
+	return found
+
+
+## Ground behind the player where a dog could come from, the best first.
+func places_behind() -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	var back := -player_view()
+	for far: float in [8.0, 5.0, 2.5]:
+		for turn: float in [0.0, 0.7, -0.7]:
+			var spot := here + back.rotated(Vector3.UP, turn) * far
+			var hit := ray(spot + Vector3.UP * 1.2, spot + Vector3.DOWN * 3.0)
+			spot.y = to_local(hit["position"]).y if not hit.is_empty() else Places.height_at(spot.x, spot.z)
+			if absf(spot.y - here.y) < 2.0 and clear_between(spot, here):
+				found.append(spot)
+	found.append(here)
+	return found
+
+
+# Harm
+
+## The player's weapons, blasts and wheels, from open_world.gd.
+func strike(animal: Node, amount: float, how: int) -> bool:
+	if animal.dead:
+		return false
+	if how != Zombie.Zone.BLAST:
+		animal.hit_from = player.global_position
+	if animal.take_hit(amount, how):
+		player.confirm_kill.call_deferred()
+	return true
+
+
+## A dog's bite counts as its owner's, wherever the zombies are run.
+func dog_bites(dog: Dog, foe: Node3D, amount: float) -> void:
+	if foe is Zombie:
+		if world._zombies.get(foe.arena_id) == foe:
+			world._on_player_hit(foe, amount, Zombie.Zone.MELEE)
+		elif foe.get("replica") != true:
+			foe.hit_from = dog.global_position
+			foe.take_hit(amount, Zombie.Zone.MELEE)
+		dog.provoke(foe)
+		return
+	foe.hit_from = dog.global_position
+	if not foe.take_hit(amount) and foe.dead == false and dice.randf() < 0.35:
+		dog.mauled(9.0, foe.global_position)
+
+
+## A wolf's bite is nobody's kill, but the pack it came from is one short all the same.
+func maul_zombie(zombie: Node3D, amount: float, from: Vector3) -> void:
+	if not runs_zombies() or zombie.dead:
+		return
+	zombie.hit_from = from
+	zombie.hit_by = ""
+	if not zombie.take_hit(amount, Zombie.Zone.MELEE) or world._zombies.get(zombie.arena_id) != zombie:
+		return
+	world._zombies.erase(zombie.arena_id)
+	var pack := int(zombie.get_meta("pack", -1))
+	if pack >= 0:
+		world._packs[pack]["left"] -= 1
+		world._note_hotspot_clear(pack)
+	if not Net.peers.is_empty():
+		world._deaths.append([zombie.arena_id, 0, Zombie.Zone.MELEE, int(zombie.died_hard)])
+
+
+func startle_herd(hurt: Node3D, from: Vector3) -> void:
+	for other: Variant in deer:
+		if is_instance_valid(other) and not other.dead and other.position.distance_to(hurt.position) < 45.0:
+			other.bolt(from)
+
+
+func note_death(animal: Node3D) -> void:
+	deer.erase(animal)
+	wolves.erase(animal)
+	carcasses.append(animal)
+	if animal is Deer:
+		startle_herd(animal, to_local(animal.hit_from))
+	if animal.has_meta(&"group"):
+		var key: Variant = animal.get_meta(&"group")
+		var row: Array = _culled.get(key, [0, 0.0])
+		_culled[key] = [int(row[0]) + 1, WorldStimuli.now() + REGROW]
+
+
+## Whoever drives into one kills it, as with anyone else on the road.
+func _mind_cars() -> void:
+	var car: Node3D = world._ridden() if world.has_method("_ridden") else null
+	if car == null or car.velocity.length() < RAM_SPEED:
+		return
+	for herd: Array[Node3D] in [deer, wolves]:
+		for animal: Node3D in herd.duplicate():
+			if not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
+				animal.hit_from = car.global_position
+				WorldSfx.play_3d("impact_steel", animal.global_position, -8.0, 48.0, 8.0)
+				strike(animal, car.velocity.length() * 0.3, Zombie.Zone.BLAST)
+
+
+# Raising them
+
+func add_deer(at: Vector3, buck := false, yaw := 0.0) -> Deer:
+	var one := Deer.new()
+	one.setup(self, "buck" if buck else "doe", at, yaw)
+	add_child(one)
+	deer.append(one)
+	return one
+
+
+func add_wolf(at: Vector3, yaw := 0.0) -> Wolf:
+	var one := Wolf.new()
+	one.setup(self, "wolf", at, yaw)
+	add_child(one)
+	wolves.append(one)
+	return one
+
+
+func add_flock(key: Variant, tops: Array[Vector3], fence: Node3D = null) -> Dictionary:
+	var birds: Array[Bird] = []
+	for i in tops.size():
+		var bird := Bird.new()
+		bird.setup(self, tops[i], dice.randf() * TAU, i == 0 or i == 2)
+		add_child(bird)
+		birds.append(bird)
+	var flock := {"key": key, "birds": birds, "fence": fence, "at": tops[0]}
+	flocks.append(flock)
+	return flock
+
+
+func add_stray(i: int) -> Dog:
+	var row: Array = Spawns.STRAYS[i]
+	var dog := Dog.new()
+	dog.site = i
+	dog.setup(self, row[0], Spawns.stray_spot(i), deg_to_rad(row[4]))
+	dog.dog_name = Dog.NAMES[row[0]][i % 3]
+	add_child(dog)
+	strays.append(dog)
+	return dog
+
+
+## No more than one herd or pack in a look, so that nobody sees a slow frame.
+func _raise_near() -> void:
+	for key: Vector3i in _groups.keys():
+		var left := _groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.dead)
+		if left.any(func(one: Node3D) -> bool: return one.position.distance_to(here) < SLEEP):
+			continue
+		for one: Node3D in left:
+			one.queue_free()
+		_groups.erase(key)
+	for dog: Variant in strays:
+		if is_instance_valid(dog) and dog.position.distance_to(here) > STRAY_WAKE + 40.0:
+			dog.queue_free()
+	if not _loose:
+		return
+	for i in Spawns.STRAYS.size():
+		if is_instance_valid(companion) and companion.site == i or strays.any(func(dog: Variant) -> bool: return is_instance_valid(dog) and dog.site == i):
+			continue
+		if Spawns.stray_spot(i).distance_to(here) < STRAY_WAKE:
+			add_stray(i)
+			return
+	var flat := Vector2(here.x, here.z)
+	if deer.size() < MOST_DEER:
+		for row in Spawns.herds_near(flat, WAKE):
+			if _raise_group(row, MOST_DEER - deer.size()):
+				return
+	if wolves.size() < MOST_WOLVES:
+		for row in Spawns.packs_near(flat, WAKE):
+			if _raise_group(row, MOST_WOLVES - wolves.size()):
+				return
+
+
+func _raise_group(row: Dictionary, room: int) -> bool:
+	var key: Vector3i = row["key"]
+	if _groups.has(key):
+		return false
+	var gone: Array = _culled.get(key, [0, 0.0])
+	if gone[1] <= WorldStimuli.now():
+		_culled.erase(key)
+		gone = [0, 0.0]
+	var its := RandomNumberGenerator.new()
+	its.seed = row["seed"]
+	var members: Array = []
+	for i in mini(int(row["count"]) - int(gone[0]), room):
+		var out := Vector2.from_angle(its.randf() * TAU) * its.randf_range(2.0, 9.0)
+		var x: float = row["spot"].x + out.x
+		var z: float = row["spot"].y + out.y
+		var at := Vector3(x, Places.height_at(x, z), z)
+		var one: Node3D = add_deer(at, i == 0 and its.randf() < 0.6, its.randf() * TAU) if key.z == 1 else add_wolf(at, its.randf() * TAU)
+		one.set_meta(&"group", key)
+		members.append(one)
+	if members.is_empty():
+		return false
+	_groups[key] = members
+	return true
+
+
+## One square of country at a time: the posts, the poles and the trees in it, or a garden fence.
+func _raise_perch() -> void:
+	for i in range(flocks.size() - 1, -1, -1):
+		if (flocks[i]["at"] as Vector3).distance_to(here) > BIRD_SLEEP:
+			for bird: Bird in flocks[i]["birds"]:
+				bird.queue_free()
+			_perches.erase(flocks[i]["key"])
+			flocks.remove_at(i)
+	if not _loose or flocks.size() >= MOST_FLOCKS:
+		return
+	if _perches.size() > 160:
+		_perches.clear()
+		for flock in flocks:
+			_perches[flock["key"]] = true
+	if world.get("no_fake"):
+		var fences: Array = world.no_fake.fences
+		for i in range(3, fences.size(), 9):
+			var key := Vector2i(1000000, i)
+			if not _perches.has(key) and fences[i].grounded and not fences[i].broken and fences[i].spot.distance_to(here) < BIRD_WAKE:
+				_perches[key] = true
+				var up := Vector3.UP * float(fences[i].tall())
+				add_flock(key, [fences[i].ends[0] + up, fences[i].ends[1] + up] as Array[Vector3], fences[i])
+				return
+	var size := Spawns.PERCH_CELL
+	var reach := BIRD_WAKE - size * 0.5
+	for cz in range(floori((here.z - reach) / size), floori((here.z + reach) / size) + 1):
+		for cx in range(floori((here.x - reach) / size), floori((here.x + reach) / size) + 1):
+			var cell := Vector2i(cx, cz)
+			if _perches.has(cell):
+				continue
+			_perches[cell] = true
+			var found := Spawns.perches_in(cell)
+			if not found.is_empty():
+				add_flock(cell, found["tops"])
+			return
+
+
+## Crows hear for each other: one goes, and the others are off just behind it.
+func _mind_flocks() -> void:
+	for flock in flocks:
+		var at: Vector3 = flock["at"]
+		if is_instance_valid(flock["fence"]) and flock["fence"].broken:
+			for bird: Bird in flock["birds"]:
+				bird.homeless = true
+				bird.startle(at + Vector3(1, 0, 0), 0.01)
+			continue
+		if not (flock["birds"] as Array).any(func(bird: Bird) -> bool: return bird.mood == Bird.Mood.PERCHED):
+			continue
+		var noise := heard(to_global(at))
+		var from := Vector3.INF
+		if noise and is_loud(noise):
+			from = to_local(noise.position)
+		else:
+			for who in people():
+				if (who[0] as Vector3).distance_to(at) < [3.0, 5.0, 13.0][who[1]]:
+					from = who[0]
+		if from.is_finite():
+			for i in flock["birds"].size():
+				flock["birds"][i].startle(from, 0.02 + i * dice.randf_range(0.06, 0.2))
+
+
+# The key
+
+func offered() -> String:
+	return prompt.offered() if prompt else ""
+
+
+func say(words: String, tint := GREEN) -> void:
+	prompt.toast(words, tint)
+
+
+## Every frame. `free` says that nothing else wants the key just now.
+func tick(free: bool, key: String, pressed: bool) -> void:
+	_asked = true
+	here = to_local(player.global_position)
+	var target := _target() if free else []
+	if target.is_empty():
+		_pressing = false
+		prompt.offer("", "")
+		return
+	var node: Node3D = target[1]
+	match target[0]:
+		&"revive":
+			prompt.offer(key, "Help %s Up" % companion.dog_name, Cue.RED, "Hurt, but still breathing")
+			if pressed:
+				revive_dog()
+		&"dress":
+			var gives: Dictionary = node.yields()
+			prompt.offer(key, "Dress the %s" % ("Deer" if node is Deer else "Wolf"), MEAT_TINT, "Venison and hide" if gives["venison"] > 0 else "Pelt")
+			if pressed:
+				dress(node)
+		&"stray":
+			_offer_stray(node, key, pressed)
+		&"fire":
+			prompt.offer(key, fire_words(), MEAT_TINT)
+			if pressed:
+				use_fire()
+		&"dog":
+			_offer_dog(key, pressed)
+	if target[0] != &"dog":
+		_pressing = false
+
+
+## [what, who]: the thing in reach that matters most.
+func _target() -> Array:
+	if is_instance_valid(companion) and companion.downed and here.distance_to(companion.position) < REACH + 0.4:
+		return [&"revive", companion]
+	for body: Variant in carcasses:
+		if is_instance_valid(body) and not body.dressed and here.distance_to(body.position) < REACH:
+			return [&"dress", body]
+	for dog: Variant in strays:
+		if is_instance_valid(dog) and not dog.is_queued_for_deletion() and here.distance_to(dog.position) < REACH:
+			return [&"stray", dog]
+	if fire_words() != "" and fire_near(here, REACH + 0.6).is_finite():
+		return [&"fire", null]
+	if is_instance_valid(companion) and not companion.downed:
+		var out := (companion.position - here) * Vector3(1, 0, 1)
+		# It is nearly always about, so it only takes the key when it is looked at.
+		if out.length() < DOG_REACH and absf(companion.position.y - here.y) < 1.2 and (out.length() < 0.4 or player_view().dot(out.normalized()) > 0.72):
+			return [&"dog", companion]
+	return []
+
+
+func _offer_stray(dog: Dog, key: String, pressed: bool) -> void:
+	if is_instance_valid(companion):
+		prompt.offer(key, "Pet the Stray %s" % dog.coat.capitalize())
+	elif raw_meat + cooked_meat > 0:
+		prompt.offer(key, "Feed the Stray %s" % dog.coat.capitalize(), GREEN, "Venison wins it over at once")
+	else:
+		prompt.offer(key, "Pet the Stray %s" % dog.coat.capitalize(), GREEN, "Trust %d%%" % roundi(dog.trust * 100.0))
+	if not pressed or dog._petted > Dog.PETTING - 0.5:
+		return
+	if not is_instance_valid(companion) and take_meat():
+		dog.pet()
+		dog.trust = 1.0
+	else:
+		dog.pet()
+	if dog.trust >= 1.0 and not is_instance_valid(companion):
+		recruit(dog)
+
+
+## A tap is a word, and a hold is a pat.
+func _offer_dog(key: String, pressed: bool) -> void:
+	var dog := companion
+	prompt.offer(key, "%s: %s" % [dog.dog_name, "Stay" if dog.order == Dog.Order.FOLLOW else "Follow"], GREEN, "Hold to pet")
+	if pressed:
+		_pressing = true
+		_held = 0.0
+	elif _pressing:
+		if Input.is_action_pressed("interact"):
+			_held += get_process_delta_time()
+			if _held >= HOLD:
+				_pressing = false
+				dog.pet()
+		else:
+			_pressing = false
+			dog.toggle_order()
+			WorldSfx.play_ui(true)
+			say("%s stays here" % dog.dog_name if dog.order == Dog.Order.STAY else "%s comes along" % dog.dog_name)
+
+
+func recruit(dog: Dog) -> void:
+	strays.erase(dog)
+	_take_on(dog)
+	dog.befriend()
+	WorldSfx.play_pickup(player.global_position)
+	say("%s goes with you now" % dog.dog_name)
+
+
+func _take_on(dog: Dog) -> void:
+	companion = dog
+	dog.warned.connect(_on_warned)
+	dog.changed.connect(save)
+
+
+func revive_dog() -> bool:
+	if not is_instance_valid(companion) or not companion.downed:
+		return false
+	companion.revive()
+	WorldSfx.play_pickup(player.global_position)
+	say("%s is back on its feet" % companion.dog_name)
+	return true
+
+
+func _on_warned(at: Vector3, _gap: float, what: String) -> void:
+	if companion.position.distance_to(here) < 60.0:
+		cue.point_at(at, "%s  ·  %s" % [companion.dog_name.to_upper(), what], Cue.AMBER)
+
+
+func show_downed(dog: Dog) -> void:
+	cue.point_at(dog.position, "%s IS DOWN" % dog.dog_name.to_upper(), Cue.RED)
+
+
+# Meat and hides
+
+func dress(animal: Node3D) -> Dictionary:
+	if not is_instance_valid(animal) or not animal.dead or animal.dressed:
+		return {}
+	animal.dressed = true
+	animal._gone_for = 0.0
+	carcasses.erase(animal)
+	# It is taken away as it is dressed, from here on by nobody else.
+	get_tree().create_timer(0.35).timeout.connect(animal.queue_free)
+	var gives: Dictionary = animal.yields()
+	var fits := mini(int(gives["venison"]), MOST_MEAT - raw_meat)
+	raw_meat += fits
+	hides += 1
+	if fits > 0:
+		say("+%d Raw Venison" % fits, MEAT_TINT)
+	elif int(gives["venison"]) > 0:
+		say("No room for more meat", MEAT_TINT)
+	# Hides are worth Scrap, like everything else that is any use.
+	say("+1 %s" % gives["hide"], MEAT_TINT)
+	if world.get("trading"):
+		world.trading.add_scrap(int(gives["scrap"]), String(gives["hide"]))
+	WorldSfx.play_pickup(player.global_position)
+	save()
+	return gives
+
+
+## Something for the dog: raw first, since it does not mind.
+func take_meat() -> bool:
+	if raw_meat > 0:
+		raw_meat -= 1
+	elif cooked_meat > 0:
+		cooked_meat -= 1
+	else:
+		return false
+	save()
+	return true
+
+
+## What a fire is good for just now, or "". fortification_system.gd asks this as well.
+func fire_words() -> String:
+	if raw_meat > 0:
+		return "Cook Venison  x%d" % raw_meat
+	if cooked_meat > 0 and own_health and player.health < player.max_health - 1.0:
+		return "Eat Venison  +%d Health" % int(COOKED_HEALS)
+	return ""
+
+
+func use_fire() -> bool:
+	if raw_meat > 0:
+		cooked_meat = mini(MOST_MEAT, cooked_meat + raw_meat)
+		raw_meat = 0
+		WorldSfx.play_pickup(player.global_position)
+		say("Venison cooked  x%d" % cooked_meat, MEAT_TINT)
+	elif cooked_meat > 0 and own_health and player.heal(COOKED_HEALS) > 0.0:
+		cooked_meat -= 1
+		WorldSfx.play_pickup(player.global_position)
+		say("That was good", GREEN)
+	else:
+		return false
+	save()
+	return true
+
+
+# Keeping
+
+func pack_state() -> Dictionary:
+	return {"dog": companion.pack_state() if is_instance_valid(companion) else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides}
+
+
+func load_state(data: Dictionary) -> void:
+	raw_meat = int(Save.number(data.get("raw"), 0, 0, MOST_MEAT))
+	cooked_meat = int(Save.number(data.get("cooked"), 0, 0, MOST_MEAT))
+	hides = int(Save.number(data.get("hides"), 0, 0, 99999))
+	if is_instance_valid(companion):
+		companion.queue_free()
+	companion = null
+	var kept: Variant = data.get("dog")
+	if kept is not Dictionary or not Dog.NAMES.has(kept.get("coat")):
+		return
+	var coat: String = kept["coat"]
+	var dog := Dog.new()
+	dog.setup(self, coat, _kept_spot(kept), 0.0)
+	dog.site = int(Save.number(kept.get("site"), -1, -1, Spawns.STRAYS.size() - 1))
+	dog.dog_name = kept["name"] if kept.get("name") in Dog.NAMES[coat] else Dog.NAMES[coat][0]
+	dog.order = Dog.Order.STAY if kept.get("order") == "stay" else Dog.Order.FOLLOW
+	dog.trust = 1.0
+	dog.health = Save.number(kept.get("health"), Dog.HEALTH, 1.0, Dog.HEALTH)
+	if kept.get("downed") == true:
+		dog.downed = true
+		dog.health = 0.0
+	add_child(dog)
+	_take_on(dog)
+	for stray: Variant in strays:
+		if is_instance_valid(stray) and stray.site == dog.site:
+			stray.queue_free()
+
+
+## One that was told to stay is where it was left, if that is anywhere near. Any other is at
+## its person's side.
+func _kept_spot(kept: Dictionary) -> Vector3:
+	var at: Variant = kept.get("at")
+	if at is Array and at.size() == 3 and at.all(func(n: Variant) -> bool: return typeof(n) in [TYPE_INT, TYPE_FLOAT] and is_finite(n)):
+		var spot := Vector3(at[0], at[1], at[2])
+		if spot.distance_to(here) < 150.0:
+			return spot
+	return places_behind()[-1] + player_view().cross(Vector3.UP) * 1.6
+
+
+func save() -> bool:
+	_save_wait = SAVE_EVERY
+	return Save.write(Save.owner_key(), pack_state())
+
+
+func restore() -> void:
+	load_state(Save.read(Save.owner_key()))

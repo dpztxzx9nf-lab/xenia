@@ -484,6 +484,7 @@ func combat_targets() -> Array[Node]:
 	var found := get_tree().get_nodes_in_group("range_targets" if practice_range else "zombies")
 	if match_hit.is_valid():
 		found.append_array(get_tree().get_nodes_in_group("barrels"))
+		found.append_array(get_tree().get_nodes_in_group("wildlife"))
 	return found
 
 

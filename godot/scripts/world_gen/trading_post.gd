@@ -62,6 +62,7 @@ const SELL: Dictionary = {
 	"barricade": 18,
 	"roadblock": 24,
 	"road_flare": 12,
+	"marine_part": 34,
 	"weapon": 48,
 }
 ## Ammo sells by the round, in cents. Even two 100-round belts, the biggest Ammo Pack, stay below its price.

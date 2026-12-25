@@ -134,6 +134,7 @@ var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, w
 var _last_tick := 0
 var buggies: Dictionary = {}  # id -> buggy
 var aircraft: Aircraft
+var water: Node3D
 var logistics: Logistics  # Trunks, fuel cans and repair kits.
 var _road_hit: Dictionary = {}
 var _ride_lock := false
@@ -432,6 +433,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
+	add_child(preload("res://scripts/photo_mode/photo_mode_manager.gd").boot(self, zone, player))
 	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
 	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
@@ -448,8 +450,11 @@ func _furnish() -> void:
 		skill_trees.changed.connect(player._on_skills_changed)
 	add_child(preload("res://scripts/world_bosses/world_boss_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
+	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/settlement/settlement_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/social_hub/social_hub_manager.gd").boot(self, zone, player, trading))
+	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -985,6 +990,8 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if props and props.owns(node):
 		props.strike(node, amount, zone_hit)
 		return true
+	if node.is_in_group("wildlife"):
+		return get_node("Wildlife").strike(node, amount, zone_hit)
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
@@ -1860,6 +1867,14 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if reclamation_grid:
 			var grid_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == "") and get_node("StormDrains").offered() == ""
 			reclamation_grid.tick(grid_free, key, pressed)
+		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains"]:
+			var other := get_node_or_null(other_path)
+			if other and other.has_method("offered") and other.offered() != "":
+				wildlife_free = false
+		if reclamation_grid and reclamation_grid.offered() != "":
+			wildlife_free = false
+		get_node("Wildlife").tick(wildlife_free, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.
@@ -1872,7 +1887,7 @@ func _seat_near() -> bool:
 	for buggy: Node3D in buggies.values():
 		if buggy.seat_in_reach(player) >= 0:
 			return true
-	return aircraft != null and aircraft.beside() != null
+	return (aircraft != null and aircraft.beside() != null) or (water != null and water.wants_key())
 
 
 func _add_to_state(st: Dictionary) -> void:
@@ -2426,7 +2441,7 @@ func _open_shared(sent: Variant) -> Vector3:
 
 
 func _riding() -> bool:
-	return _ridden() != null or (aircraft != null and aircraft.flown() != null)
+	return _ridden() != null or (aircraft != null and aircraft.flown() != null) or (water != null and water.aboard() != null)
 
 
 func _ridden() -> Node3D:

@@ -408,7 +408,6 @@ class CeilingLight:
 		position = at
 		collision_layer = 1
 		set_meta(&"surface", "metal")
-		add_to_group("barrels")
 		add_to_group("breakable")
 		var holder := CollisionShape3D.new()
 		var box := BoxShape3D.new()
@@ -471,7 +470,6 @@ class CeilingLight:
 		broken = true
 		dead = true
 		on = false
-		remove_from_group("barrels")
 		remove_from_group("breakable")
 		WorldStimuli.crash(global_position, 22.0, self)
 		WorldStimuli.silence(self)

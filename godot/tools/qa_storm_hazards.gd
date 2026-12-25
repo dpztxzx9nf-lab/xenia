@@ -209,8 +209,10 @@ func _roofed(who: Node3D) -> bool:
 
 func _check_weekly() -> void:
 	Manager.weekly_modifier = ""
-	ok("plain weather keeps the usual strike gap", is_equal_approx(manager._strike_gap(), Manager.STRIKE_EVERY), manager._strike_gap())
-	Manager.weekly_modifier = "Storm Front"
-	ok("Storm Front is read as the weekly modifier", manager.storm_front() and manager.weekly_name() == "Storm Front")
+	WeeklyModifiers.override_for_qa(&"salvage_boom")
+	ok("plain weather keeps the usual strike gap", is_equal_approx(manager._strike_gap(), Manager.STRIKE_EVERY) and not manager.storm_front(), manager._strike_gap())
+	WeeklyModifiers.override_for_qa(&"storm_front")
+	ok("Storm Front is read from the weekly modifiers", manager.storm_front() and WeeklyModifiers.storm_boost())
 	ok("Storm Front shortens the wait between strikes", manager._strike_gap() < Manager.STRIKE_EVERY, manager._strike_gap())
+	WeeklyModifiers.release_override()
 	Manager.weekly_modifier = ""

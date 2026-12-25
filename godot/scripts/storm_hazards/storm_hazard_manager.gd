@@ -157,22 +157,17 @@ func strike_at(at: Vector3, extra: Node3D = null) -> LightningStrike:
 func weekly_name() -> String:
 	if weekly_modifier != "":
 		return weekly_modifier
+	if WeeklyModifiers.storm_boost():
+		return "Storm Front"
 	if host:
 		var pinned: Variant = host.get("weekly_modifier")
 		if pinned is String and String(pinned) != "":
 			return String(pinned)
-		var node: Variant = host.get("weekly_world")
-		if node is Object and (node as Object).has_method("current_modifier"):
-			return String((node as Object).call("current_modifier"))
-	if is_inside_tree():
-		var found := get_tree().get_first_node_in_group("weekly_world_modifiers")
-		if found and found.has_method("current_modifier"):
-			return String(found.call("current_modifier"))
-	return ""
+	return String(WeeklyModifiers.title_now()).capitalize()
 
 
 func storm_front() -> bool:
-	return weekly_name() == "Storm Front"
+	return weekly_modifier == "Storm Front" or weekly_modifier == "storm_front" or WeeklyModifiers.storm_boost()
 
 
 func advance(delta: float) -> void:

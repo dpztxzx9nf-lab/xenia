@@ -13,6 +13,7 @@ const Trade := preload("res://scripts/world_gen/coop_raids/p2p_trading.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const REACH := 3.2
 const ZONE := 16.0
@@ -328,7 +329,7 @@ func claim(i: int, spot: Vector3) -> bool:
 	if float(rows[i]["hold"]) <= 0.0:
 		rows[i]["hold"] = linger_seconds
 	WorldStimuli.silence(self)
-	_announce(i, "RAID CACHE CLAIMED", "+$%d   +%d Scrap" % [CASH_PAY, SCRAP_PAY], "ok")
+	_announce(i, "RAID CACHE CLAIMED", "+$%d   +%d Scrap" % [int(last_reward.get("cash", CASH_PAY)), SCRAP_PAY], "ok")
 	_sync()
 	return true
 
@@ -537,8 +538,9 @@ func _pay(i: int) -> void:
 	var gun := GUNS[_dice.randi_range(0, GUNS.size() - 1)]
 	var tier := Rarity.roll("hotspot", _dice, false)
 	tier = maxi(tier, Rarity.Tier.RARE)
+	var cash := Weekly.scaled_int(CASH_PAY, Weekly.cash_scale("raid"))
 	last_reward = {
-		"cash": CASH_PAY,
+		"cash": cash,
 		"scrap": SCRAP_PAY,
 		"ammo": AMMO_PAY,
 		"medkit": MEDKIT_PAY,
@@ -547,7 +549,7 @@ func _pay(i: int) -> void:
 		"site": rows[i]["name"],
 	}
 	if world and world.get("trading"):
-		world.trading.add_cash(CASH_PAY, "Raid")
+		world.trading.add_cash(cash, "Raid")
 		world.trading.add_scrap(SCRAP_PAY, "Raid")
 	if world and world.get("logistics") and world.logistics.get("pack"):
 		world.logistics.pack.add("medkit", MEDKIT_PAY)
@@ -560,7 +562,7 @@ func _pay(i: int) -> void:
 		if player.has_method("heal"):
 			player.heal(20.0)
 	if prompt:
-		prompt.toast("+$%d   +%d SCRAP   %s" % [CASH_PAY, SCRAP_PAY, Rarity.tier_name(tier)], Color("3DDC97"))
+		prompt.toast("+$%d   +%d SCRAP   %s" % [cash, SCRAP_PAY, Rarity.tier_name(tier)], Color("3DDC97"))
 
 
 func _refresh_hud() -> void:

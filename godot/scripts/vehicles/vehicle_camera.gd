@@ -251,11 +251,15 @@ func _press(event: InputEvent) -> bool:
 		elif not _seat_keys(event, key, pad):
 			return mouse != 0
 		return true
-	if key == KEY_F or pad == JOY_BUTTON_X or (mouse == MOUSE_BUTTON_LEFT and looking_at_dash()):
+	if key == KEY_F or pad == JOY_BUTTON_X or (mouse == MOUSE_BUTTON_LEFT and looking_at_dash() and driving):
 		menu.open()
 		return true
-	# Firing, aiming and changing weapons wait until the player is on foot.
-	return _seat_keys(event, key, pad) or mouse != 0
+	if _seat_keys(event, key, pad):
+		return true
+	# Passengers fire, aim and change guns. Drivers keep those keys for the road.
+	if not driving:
+		return false
+	return mouse != 0
 
 
 func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
@@ -264,6 +268,8 @@ func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
 	elif key in [KEY_2, KEY_KP_2]:
 		_want_seat(1)
 	elif pad == JOY_BUTTON_Y:
+		_want_seat(1 - seat)
+	elif key == KEY_C and buggy.velocity.length() <= 4.0:
 		_want_seat(1 - seat)
 	elif event.is_action_pressed("toggle_camera_view"):
 		toggle_view()
@@ -290,7 +296,8 @@ func _want_seat(wanted: int) -> void:
 
 
 func _look(yaw: float, pitch: float) -> void:
-	_yaw = clampf(_yaw + yaw, -YAW_LIMIT, YAW_LIMIT) if first_person else wrapf(_yaw + yaw, -PI, PI)
+	var yaw_limit := 2.85 if not driving else YAW_LIMIT
+	_yaw = clampf(_yaw + yaw, -yaw_limit, yaw_limit) if first_person else wrapf(_yaw + yaw, -PI, PI)
 	_pitch = clampf(_pitch + pitch, PITCH_LOW, PITCH_HIGH)
 	_untouched = 0.0
 
@@ -329,7 +336,10 @@ func finish_frame() -> void:
 	_jolt = lerpf(_jolt, 0.0, 1.0 - exp(-delta * 8.0))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 5.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
+	var aiming: bool = not driving and player != null and player.has_method("is_aiming") and player.is_aiming()
 	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
+	if aiming:
+		want *= 0.72
 	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov else 3.0)))
 	camera.fov = _fov
 	_soak_bumps(minf(delta, 0.05))

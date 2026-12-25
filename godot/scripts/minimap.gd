@@ -252,6 +252,15 @@ func _draw_icons() -> void:
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.DROP, true, -1.0, true)
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_icons.draw_set_transform(Vector2.ZERO)
+	if play_root.get("trading") and zone:
+		var trade: Vector2 = play_root.trading.map_spot()
+		if trade.is_finite():
+			var here := zone.to_local(_origin)
+			var spot := _spot(zone.to_global(Vector3(trade.x, here.y, trade.y)))
+			if _place_sign(spot, SIGHT, 12.0, Pins.TRADE):
+				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.TRADE, true, -1.0, true)
+				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_icons.draw_set_transform(Vector2.ZERO)
 	if play_root.get("extract_beacons") and zone:
 		var lifts: Array = play_root.extract_beacons.map_spots()
 		var here := zone.to_local(_origin)
@@ -260,6 +269,17 @@ func _draw_icons() -> void:
 			if _place_sign(spot, SIGHT, 12.0, Pins.EXTRACT):
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_icons.draw_set_transform(Vector2.ZERO)
+	if play_root.get("clan_bases") and zone:
+		var here := zone.to_local(_origin)
+		for row: Dictionary in play_root.clan_bases.markers():
+			var spot := _spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y)))
+			if _place_sign(spot, SIGHT, 12.0, row["tint"]):
+				Pins.base_sign(_icons, Vector2.ZERO, 7.0, row)
+				if row["claimed"]:
+					var font := get_theme_default_font()
+					var wide := font.get_string_size(row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+					_icons.draw_string(font, Vector2(-wide * 0.5, 19), row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Pins.INK)
 			_icons.draw_set_transform(Vector2.ZERO)
 	for buggy: Variant in buggies.values():
 		if is_instance_valid(buggy) and buggy.local_seat() < 0 and _place_sign(_spot(buggy.global_position), SIGHT, 12.0, Pins.VEHICLE):
@@ -277,8 +297,37 @@ func _draw_icons() -> void:
 				var tint := Pins.DOWN if friend.is_down() else Pins.FRIEND
 				if _place_sign(_spot(friend.global_position), FRIEND_SIGHT, 12.0, tint):
 					_draw_friend(_heading_on_map(friend), friend.is_down(), tint)
+	_draw_pings()
 	_draw_player()
 	_draw_waypoint()
+
+
+func _draw_pings() -> void:
+	if play_root == null:
+		return
+	var pings: Variant = play_root.get("live_pings")
+	if pings == null or not pings.has_method("listed_marks"):
+		return
+	for row in pings.listed_marks():
+		var kind := String(row.get("kind", "move"))
+		var tint := Color("F4F7FA")
+		match kind:
+			"hostile", "danger":
+				tint = Color("FF3B3B")
+			"loot":
+				tint = Color("F7B317")
+			"vehicle":
+				tint = Color("3FD6FF")
+			"objective":
+				tint = Color("5CDB6A")
+		if row.get("tint") is Color:
+			tint = row["tint"]
+		if _place_sign(_spot(row["at"]), FRIEND_SIGHT, 12.0, tint):
+			if kind == "hostile" or kind == "danger":
+				Pins.diamond(_icons, Vector2.ZERO, 5.5, tint)
+			else:
+				_icons.draw_circle(Vector2.ZERO, 5.0, tint, true, -1.0, true)
+		_icons.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_roads() -> void:

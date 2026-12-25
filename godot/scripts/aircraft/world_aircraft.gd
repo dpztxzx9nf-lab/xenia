@@ -6,6 +6,7 @@ extends Node3D
 
 const Helicopter := preload("res://scripts/aircraft/helicopter.gd")
 const Hud := preload("res://scripts/aircraft/helicopter_hud.gd")
+const Ride := preload("res://scripts/vehicles/heli_ride.gd")
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
 const Shapes := preload("res://scripts/vehicles/vehicle_mesh.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -60,6 +61,7 @@ func _ready() -> void:
 		var at := home(id)
 		craft.transform = Transform3D(Basis(Vector3.UP, row["yaw"]), to_local(_zone.to_global(at)))
 		add_child(craft)
+		Ride.attach(craft)
 		helicopters[id] = craft
 		_paint_pad(at, row["yaw"], id == "lodge")
 
@@ -84,6 +86,10 @@ func shift_world(by: Vector3) -> void:
 func flown() -> Helicopter:
 	for craft: Helicopter in helicopters.values():
 		if craft.pilot != null:
+			return craft
+		if craft.cabin != null and craft.cabin.aboard(_player):
+			return craft
+		if craft.rope != null and craft.rope.riding(_player):
 			return craft
 	return null
 

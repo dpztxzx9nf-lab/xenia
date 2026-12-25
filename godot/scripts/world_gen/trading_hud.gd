@@ -1,0 +1,271 @@
+extends CanvasLayer
+## Scrap chip, live bounty strip, completion banner, and the Trading Post / Bounties overlays.
+
+const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+
+const INK := Color("FFF4D6")
+const GOLD := Color("F7B317")
+const GREEN := Color("6FE07F")
+const AMBER := Color("FFB03A")
+const MUTED := Color("B4BDC8")
+const SLATE := Color(0.06, 0.08, 0.11, 0.92)
+const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+
+var keeper: Node
+var _chip: Label
+var _strip: VBoxContainer
+var _banner: Control
+var _big: Label
+var _small: Label
+var _fade: Tween
+var _shop: PanelContainer
+var _board: PanelContainer
+var _shop_note: Label
+var _board_note: Label
+var _shop_rows: VBoxContainer
+var _board_rows: VBoxContainer
+var _scrap_shop: Label
+var _open := ""
+var _was_mouse := Input.MOUSE_MODE_CAPTURED
+
+
+func _init() -> void:
+	name = "TradingHud"
+	layer = 8
+
+
+func _ready() -> void:
+	_chip = _label(16, GOLD)
+	_chip.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_chip.position = Vector2(18, 18)
+	add_child(_chip)
+	_strip = VBoxContainer.new()
+	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_strip.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_strip.position = Vector2(18, -40)
+	_strip.add_theme_constant_override("separation", 4)
+	add_child(_strip)
+	_banner = Control.new()
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner.offset_top = 86.0
+	_banner.modulate.a = 0.0
+	add_child(_banner)
+	_big = _label(26, GOLD)
+	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_big.position = Vector2(-360, 0)
+	_big.size = Vector2(720, 32)
+	_banner.add_child(_big)
+	_small = _label(16, INK)
+	_small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_small.position = Vector2(-360, 30)
+	_small.size = Vector2(720, 24)
+	_banner.add_child(_small)
+	_shop = _panel()
+	_board = _panel()
+	_shop_rows = _shop.get_node("Body/Rows")
+	_board_rows = _board.get_node("Body/Rows")
+	_shop_note = _shop.get_node("Body/Note")
+	_board_note = _board.get_node("Body/Note")
+	_scrap_shop = _shop.get_node("Body/Head")
+	_apply_settings()
+	Settings.changed.connect(_apply_settings)
+
+
+func _process(_delta: float) -> void:
+	visible = not Boot.map_open
+	if keeper:
+		_chip.text = "SCRAP  %d" % int(keeper.scrap)
+
+
+func ui_open() -> bool:
+	return _open != ""
+
+
+func showing_banner() -> String:
+	return _big.text if _banner.modulate.a > 0.05 else ""
+
+
+func tracker_text() -> String:
+	var lines: PackedStringArray = []
+	for child in _strip.get_children():
+		if child is Label:
+			lines.append((child as Label).text)
+	return "\n".join(lines)
+
+
+func refresh_tracker(rows: Array) -> void:
+	for child in _strip.get_children():
+		child.queue_free()
+	if rows.is_empty():
+		return
+	var head := _label(13, AMBER)
+	head.text = "BOUNTIES"
+	_strip.add_child(head)
+	for row: Dictionary in rows:
+		var line := _label(14, GREEN if bool(row.get("done", false)) else INK)
+		line.text = String(row.get("line", ""))
+		_strip.add_child(line)
+
+
+func announce(title: String, note: String) -> void:
+	_big.text = title
+	_small.text = note
+	_banner.modulate.a = 1.0
+	if _fade:
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_interval(2.4)
+	_fade.tween_property(_banner, "modulate:a", 0.0, 0.45)
+
+
+func open_shop(who: Node, scrap: int, goods: Array) -> void:
+	_open_panel("shop", who)
+	_scrap_shop.text = "TRADING POST    SCRAP  %d" % scrap
+	_shop_note.text = "1-8 buy    E or ESC close"
+	_fill_shop(goods, scrap)
+
+
+func open_board(who: Node, rows: Array) -> void:
+	_open_panel("board", who)
+	_board.get_node("Body/Head").text = "BOUNTIES BOARD"
+	_board_note.text = "Claim a finished bounty    E or ESC close"
+	_fill_board(rows)
+
+
+func close() -> void:
+	if _open == "":
+		return
+	_open = ""
+	_shop.visible = false
+	_board.visible = false
+	visible = not Boot.map_open
+	if keeper and keeper.player and keeper.player.get("overlay_locked") != null:
+		keeper.player.overlay_locked = false
+	Input.mouse_mode = _was_mouse
+
+
+func refresh_shop(scrap: int, goods: Array) -> void:
+	if _open != "shop":
+		return
+	_scrap_shop.text = "TRADING POST    SCRAP  %d" % scrap
+	_fill_shop(goods, scrap)
+
+
+func refresh_board(rows: Array) -> void:
+	if _open != "board":
+		return
+	_fill_board(rows)
+
+
+func note(text: String) -> void:
+	if _open == "shop":
+		_shop_note.text = text
+	elif _open == "board":
+		_board_note.text = text
+
+
+func _open_panel(which: String, who: Node) -> void:
+	_open = which
+	_shop.visible = which == "shop"
+	_board.visible = which == "board"
+	_was_mouse = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if who and who.get("overlay_locked") != null:
+		who.overlay_locked = true
+
+
+func _fill_shop(goods: Array, scrap: int) -> void:
+	for child in _shop_rows.get_children():
+		child.queue_free()
+	for i in goods.size():
+		var item: Dictionary = goods[i]
+		var row := Button.new()
+		row.text = "%d   %s    %d scrap" % [i + 1, String(item["label"]), int(item["price"])]
+		row.disabled = scrap < int(item["price"])
+		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var id := String(item["id"])
+		row.pressed.connect(func() -> void: keeper.buy(id))
+		_shop_rows.add_child(row)
+
+
+func _fill_board(rows: Array) -> void:
+	for child in _board_rows.get_children():
+		child.queue_free()
+	for i in rows.size():
+		var item: Dictionary = rows[i]
+		var row := Button.new()
+		var state := "CLAIM" if bool(item.get("done", false)) else String(item.get("line", ""))
+		row.text = "%d   %s" % [i + 1, state if bool(item.get("done", false)) else String(item.get("title", ""))]
+		if not bool(item.get("done", false)):
+			row.text = "%d   %s" % [i + 1, String(item.get("line", item.get("title", "")))]
+			row.disabled = true
+		else:
+			row.text = "%d   CLAIM  %s    +%d scrap  +%d XP" % [i + 1, String(item.get("title", "")), int(item.get("scrap", 0)), int(item.get("xp", 0))]
+		var slot := i
+		row.pressed.connect(func() -> void: keeper.claim(slot))
+		_board_rows.add_child(row)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _open == "":
+		return
+	if event.is_action_pressed("interact") or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
+		keeper.close_ui()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var n := int(event.physical_keycode) - KEY_1
+		if n >= 0 and n <= 7:
+			if _open == "shop" and n < keeper.GOODS.size():
+				keeper.buy(String(keeper.GOODS[n]["id"]))
+			elif _open == "board":
+				keeper.claim(n)
+			get_viewport().set_input_as_handled()
+
+
+func _panel() -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.visible = false
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -280
+	panel.offset_right = 280
+	panel.offset_top = -220
+	panel.offset_bottom = 220
+	var style := StyleBoxFlat.new()
+	style.bg_color = PLATE
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(16)
+	style.border_color = GOLD
+	style.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel", style)
+	add_child(panel)
+	var body := VBoxContainer.new()
+	body.name = "Body"
+	body.add_theme_constant_override("separation", 8)
+	panel.add_child(body)
+	var head := _label(20, GOLD)
+	head.name = "Head"
+	body.add_child(head)
+	var rows := VBoxContainer.new()
+	rows.name = "Rows"
+	rows.add_theme_constant_override("separation", 6)
+	body.add_child(rows)
+	var note := _label(14, MUTED)
+	note.name = "Note"
+	body.add_child(note)
+	return panel
+
+
+func _label(size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", tint)
+	return label
+
+
+func _apply_settings() -> void:
+	HUD_PREFS.contrast_label(_chip)
+	HUD_PREFS.contrast_label(_big)
+	HUD_PREFS.contrast_label(_small)

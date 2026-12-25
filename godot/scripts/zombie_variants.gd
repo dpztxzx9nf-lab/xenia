@@ -150,7 +150,7 @@ static func first_state(variant: int) -> int:
 
 ## Tell every zombie in earshot about a shot. Only sleepers and howlers act on it.
 static func hear_shot(zombies: Array, by: Node3D, quiet: bool) -> void:
-	var reach := QUIET_SHOT if quiet else LOUD_SHOT
+	var reach := (QUIET_SHOT if quiet else LOUD_SHOT) * WorldStimuli.shot_scale()
 	for zombie: Node3D in zombies:
 		if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(by.global_position) <= reach:
 			zombie.hear_shot(by)

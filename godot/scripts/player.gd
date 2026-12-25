@@ -13,6 +13,7 @@ const TAC_DOUBLE_TAP := 0.32
 const SPRINT_TO_FIRE := 0.15
 const TAC_TO_FIRE := 0.38
 const CROUCH_SPEED := 1.7
+const CRAWL_SPEED := 1.15
 const JUMP_VELOCITY := 7.6
 const LAND_MIN_AIR := 0.14
 const LAND_MIN_SPEED := 2.4
@@ -55,6 +56,10 @@ var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
 var overlay_locked := false
+## Set while this player is a passenger who can still aim and fire from the seat.
+var ride_vehicle: Node3D = null
+## Fast-rope landings skip any leftover fall hurt.
+var ride_safe_land := false
 ## Open-world build mode holds fire, reload and aim so Y / R / LMB can place forts.
 var fortify_lock := false
 var look_yaw := 0.0
@@ -83,6 +88,8 @@ var _melee_cd := 0.0
 var hurt_flash := 0.0
 var hurt_react := 0.0
 var dying := false
+## Open-world DBNO: slow crawl while downed, instead of freezing in place.
+var downed_crawl := false
 var _die_left := 0.0
 var weapon := ""
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
@@ -1234,6 +1241,8 @@ func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary
 	var params := PhysicsRayQueryParameters3D.create(from, from + dir * reach, 1)
 	# Movement bodies are not damage geometry. Only the level can stop this ray.
 	var excluded: Array[RID] = [get_rid()]
+	if is_instance_valid(ride_vehicle) and ride_vehicle is CollisionObject3D:
+		excluded.append(ride_vehicle.get_rid())
 	for node in targets:
 		if is_instance_valid(node) and node is CollisionObject3D:
 			excluded.append(node.get_rid())
@@ -1312,6 +1321,8 @@ func _world_hit(from: Vector3, dir: Vector3, reach: float, passed: Array[Diction
 	var start := from + dir * maxf(0.0, (global_position - from).dot(dir))
 	var query := PhysicsRayQueryParameters3D.create(start, from + dir * reach, 1)
 	var skip: Array[RID] = [get_rid()]
+	if is_instance_valid(ride_vehicle) and ride_vehicle is CollisionObject3D:
+		skip.append(ride_vehicle.get_rid())
 	for node in combat_targets():
 		if node is CollisionObject3D:
 			skip.append(node.get_rid())
@@ -1438,6 +1449,10 @@ func _apply_kick(gun: Dictionary) -> void:
 			recovery *= 1.35
 		shot_side = randf_range(-1.0, 1.0)
 		camera_rig.add_recoil(view_kick, shot_side * 0.35 * view_kick, recovery, WeaponHandling.feel(weapon))
+		if is_instance_valid(ride_vehicle):
+			var cam := get_viewport().get_camera_3d()
+			if cam:
+				cam.rotate_object_local(Vector3.RIGHT, view_kick * 0.01)
 
 
 func _tick_casing(delta: float) -> void:
@@ -1601,6 +1616,38 @@ func _drop_to_floor() -> void:
 		global_position = hit["position"] + up_direction * 0.02
 
 
+## Slow crawl while downed in the open world. Look still works; weapons do not.
+func _crawl(delta: float) -> void:
+	var up := _movement_up()
+	up_direction = up
+	Boot.align_to_up(self, up)
+	var input := Vector2.ZERO if chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var forward := cam_forward - up * cam_forward.dot(up)
+	if forward.length() < 0.001:
+		forward = -global_transform.basis.z
+		forward = forward - up * forward.dot(up)
+	forward = forward.normalized()
+	var right := forward.cross(up).normalized()
+	var wish := right * input.x + forward * (-input.y)
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	var radial := velocity.dot(up)
+	var tangent := velocity - up * radial
+	if not is_on_floor():
+		radial -= GRAVITY * delta
+	tangent = tangent.move_toward(wish * CRAWL_SPEED, ACCEL * delta)
+	if input.length() < 0.1 and is_on_floor():
+		tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
+	velocity = tangent + up * radial
+	move_and_slide()
+	net_speed = tangent.length()
+	net_sprinting = false
+	net_tactical = false
+	net_crouching = true
+	if humanoid:
+		humanoid.set_downed(true)
+
+
 func _tick_traversal(delta: float) -> void:
 	var held := traversal
 	var facing: Vector3 = held.carry(delta)
@@ -1622,6 +1669,64 @@ func _tick_traversal(delta: float) -> void:
 		camera_rig.set_framing(false, false, false)
 
 
+func _tick_passenger_ride(delta: float) -> void:
+	if chat_controls_locked:
+		_resume_from_modal = true
+		_clear_control_latches()
+	elif overlay_locked:
+		_resume_from_modal = true
+	else:
+		_update_modal_release_gate()
+		if Input.is_action_just_pressed("weapon_unarmed"):
+			_set_weapon("")
+		elif Input.is_action_just_pressed("weapon_ak"):
+			_set_weapon("ak")
+		elif Input.is_action_just_pressed("weapon_m4"):
+			_set_weapon("m4")
+		elif Input.is_action_just_pressed("weapon_scar"):
+			_set_weapon("scar")
+		elif Input.is_action_just_pressed("weapon_rattler"):
+			_set_weapon("rattler")
+		elif Input.is_action_just_pressed("weapon_uzi"):
+			_set_weapon("uzi")
+		elif Input.is_action_just_pressed("weapon_rpg"):
+			_set_weapon("rpg")
+		elif Input.is_action_just_pressed("weapon_glock"):
+			_set_weapon("glock")
+		elif Input.is_action_just_pressed("weapon_mpx"):
+			_set_weapon("mpx")
+		elif Input.is_action_just_pressed("weapon_svch"):
+			_set_weapon("svch")
+		elif Input.is_action_just_pressed("weapon_bolt"):
+			_set_weapon("bolt")
+		elif Input.is_action_just_pressed("weapon_lmg_tan"):
+			_set_weapon("lmg_tan")
+		elif Input.is_action_just_pressed("weapon_mossberg"):
+			_set_weapon("mossberg")
+		elif Input.is_action_just_pressed("weapon_mac1014"):
+			_set_weapon("mac1014")
+		elif Input.is_action_just_pressed("weapon_sawed_off"):
+			_set_weapon("sawed_off")
+		elif Input.is_action_just_pressed("weapon_chainsaw"):
+			_set_weapon("chainsaw")
+		elif Input.is_action_just_pressed("weapon_deagle"):
+			_set_weapon("deagle")
+		elif Input.is_action_just_pressed("weapon_cal50"):
+			_set_weapon("cal50")
+		elif Input.is_action_just_pressed("weapon_next"):
+			_cycle_weapon(1)
+		elif Input.is_action_just_pressed("weapon_prev"):
+			_cycle_weapon(-1)
+	_update_stance_inputs()
+	_tick_combat(delta)
+	if humanoid:
+		var camera := get_viewport().get_camera_3d()
+		var up := _movement_up()
+		var view_dir := -camera.global_basis.z if camera else -global_basis.z
+		var pitch := asin(clampf(view_dir.dot(up), -1.0, 1.0)) if camera else 0.0
+		humanoid.set_weapon_pose(reload_phase(), pitch)
+
+
 func _physics_process(delta: float) -> void:
 	_melee_cd = max(_melee_cd - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
@@ -1638,7 +1743,10 @@ func _physics_process(delta: float) -> void:
 	if dying:
 		_strike_in = -1.0
 		_die_left -= delta
-		velocity = Vector3.ZERO
+		if downed_crawl and manual_respawn:
+			_crawl(delta)
+		else:
+			velocity = Vector3.ZERO
 		if _die_left <= 0.0 and not manual_respawn:
 			respawn()
 		return
@@ -1646,6 +1754,10 @@ func _physics_process(delta: float) -> void:
 		_resume_from_modal = true
 		_clear_control_latches()
 		_stop_saw()
+		return
+	if is_instance_valid(ride_vehicle):
+		velocity = Vector3.ZERO
+		_tick_passenger_ride(delta)
 		return
 	if chat_controls_locked:
 		_resume_from_modal = true

@@ -263,6 +263,8 @@ func _refresh() -> void:
 	_stat("night_seconds", "Night survival", _clock(Career.night_seconds))
 	_stat("events_completed", "Public events", str(Career.events_completed))
 	_stat("extract_xp", "Extraction survival XP", str(Career.extract_xp))
+	_stat("dawns_held", "Dawns held at a clan base", _dawns())
+	_stat("bounty_xp", "Bounty XP", str(Career.bounty_xp))
 	_stat("foot_m", "On foot", _meters(Career.foot_m))
 	_stat("driven_m", "Driven", _meters(Career.driven_m))
 	_stat("flown_m", "Flown", _meters(Career.flown_m))
@@ -330,6 +332,10 @@ func _refresh() -> void:
 	_refresh_live()
 
 
+func _dawns() -> String:
+	return "%d  (%d XP)" % [Career.dawns_held, Career.dawn_xp]
+
+
 func _refresh_live() -> void:
 	if _who:
 		var worn := Career.equipped_title_label()
@@ -340,6 +346,9 @@ func _refresh_live() -> void:
 	_set_stat("wrecks_looted", str(Career.wrecks_looted))
 	_set_stat("night_seconds", _clock(Career.night_seconds))
 	_set_stat("events_completed", str(Career.events_completed))
+	_set_stat("extract_xp", str(Career.extract_xp))
+	_set_stat("dawns_held", _dawns())
+	_set_stat("bounty_xp", str(Career.bounty_xp))
 	_set_stat("foot_m", _meters(Career.foot_m))
 	_set_stat("driven_m", _meters(Career.driven_m))
 	_set_stat("flown_m", _meters(Career.flown_m))

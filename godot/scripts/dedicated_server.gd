@@ -30,7 +30,7 @@ const SLEEP_RANGE := 175.0
 const CLEAR_TIME := 60.0
 const CLEAR_RANGE := 55.0
 const MAX_HIT := 40.0
-const REVIVE_HEALTH := 50.0
+const REVIVE_HEALTH := 40.0
 const DEATH_SENDS := 6  # Snapshots can get lost, so each death goes out this many times.
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
@@ -880,8 +880,6 @@ func _on_peer_gone(who: ENetPacketPeer) -> void:
 
 
 func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
-	if rec.get("downed", false):
-		return
 	var body: Node3D = rec.get("body")
 	if body == null:
 		return
@@ -891,6 +889,17 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	var last: Vector3 = rec.get("last_pose", pos)
 	var now := Time.get_ticks_msec()
 	var elapsed := float(now - int(rec.get("pose_at", now))) / 1000.0
+	if rec.get("downed", false):
+		# Crawl only: a downed survivor may inch, not sprint.
+		if pos.distance_to(last) > 1.35 * maxf(elapsed, 0.05) + 0.4:
+			_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
+			return
+		body.global_position = pos
+		rec["last_pose"] = pos
+		rec["pose"] = data
+		rec["pose_at"] = now
+		body.set_meta("downed", true)
+		return
 	var seated := _rider_seat(int(rec["id"])) >= 0 or now < int(rec.get("seat_grace", 0))
 	var jumped := now < int(rec.get("travel_grace", 0))
 	if not jumped and pos.distance_to(last) > Highway.pose_limit(elapsed, seated, _buggy_of(int(rec["id"]))):

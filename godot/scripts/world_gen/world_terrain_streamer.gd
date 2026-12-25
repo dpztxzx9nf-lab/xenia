@@ -64,6 +64,11 @@ func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> vo
 	_water_paint.shader = load("res://scripts/world_gen/world_water.gdshader")
 
 
+## What every road is painted with, or null where nothing is drawn.
+func road_paint() -> ShaderMaterial:
+	return _road_paint
+
+
 ## Look from this world place. Cheap to call every frame.
 func set_view(x: float, z: float) -> void:
 	if collision_only or absf(x - _view_x) + absf(z - _view_z) < RETHINK:

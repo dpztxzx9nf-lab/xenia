@@ -8,20 +8,21 @@ extends RefCounted
 ## these along with it.
 
 ## HUM is a machine that keeps running, GLOW a lamp or a fire that stays where it is, TOOLS
-## somebody at work, and RADIO an unmuted handheld set.
-enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL, HUM, GLOW, TOOLS, RADIO }
+## somebody at work, RADIO an unmuted handheld set, BREAKER a power breaker thrown home and
+## KLAXON the alarm of a vault.
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL, HUM, GLOW, TOOLS, RADIO, BREAKER, KLAXON }
 
 ## A higher number always wins. Between equals, the louder one does.
-const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5, Kind.HUM: 2, Kind.GLOW: 2, Kind.TOOLS: 1, Kind.RADIO: 1}
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5, Kind.HUM: 2, Kind.GLOW: 2, Kind.TOOLS: 1, Kind.RADIO: 1, Kind.BREAKER: 3, Kind.KLAXON: 4}
 ## From here up, it can pull a zombie off someone it is already after.
 const LURES: int = PRIORITY[Kind.HORN]
 ## Seconds that a noise is remembered.
-const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0, Kind.HUM: 1.5, Kind.GLOW: 1.5, Kind.TOOLS: 1.5, Kind.RADIO: 1.4}
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0, Kind.HUM: 1.5, Kind.GLOW: 1.5, Kind.TOOLS: 1.5, Kind.RADIO: 1.4, Kind.BREAKER: 5.0, Kind.KLAXON: 2.0}
 ## How much of its usual reach each still has with one that plays dead. A howl loses nothing.
 const STIRS := {
 	Kind.FOOTSTEP: 0.375, Kind.SWING: 0.4, Kind.ENGINE: 0.35, Kind.GUNSHOT: 0.42, Kind.CRASH: 0.42,
 	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0, Kind.HUM: 0.4, Kind.GLOW: 0.45, Kind.TOOLS: 0.4,
-	Kind.RADIO: 0.4,
+	Kind.RADIO: 0.4, Kind.BREAKER: 0.9, Kind.KLAXON: 1.0,
 }
 ## How far each kind carries, as a share of its radius, at noon and at midnight. A lamp is lost in
 ## daylight and seen for miles in the dark, and still night air carries sound. Anything not listed
@@ -34,6 +35,9 @@ const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
 const HORN_RADIUS := 90.0
 const HOWL_RADIUS := 70.0
 const RADIO_RADIUS := 13.0
+const BREAKER_RADIUS := 18.0
+const BREAKER_HUM_RADIUS := 7.0
+const KLAXON_RADIUS := 80.0
 const ENGINE_RADIUS := Vector2(40.0, 65.0)  # Pulling away gently, and flat out.
 const CREEP_RADIUS := 3.0
 const WALK_RADIUS := 12.0
@@ -208,6 +212,21 @@ static func howl(at: Vector3, prey: Vector3, radius := HOWL_RADIUS, by: Object =
 	var scream := sound(Kind.HOWL, at, radius, by)
 	if scream:
 		scream.goal = prey
+
+
+## A heavy breaker thrown home, and the circuit it wakes humming after it.
+static func breaker(at: Vector3, by: Object = null) -> void:
+	sound(Kind.BREAKER, at, BREAKER_RADIUS, by)
+	hum(at, by)
+
+
+static func hum(at: Vector3, by: Object = null) -> void:
+	sound(Kind.HUM, at, BREAKER_HUM_RADIUS, by)
+
+
+## A vault's alarm. It is soon forgotten, so whoever sounds it keeps on sounding it.
+static func klaxon(at: Vector3, by: Object = null) -> void:
+	sound(Kind.KLAXON, at, KLAXON_RADIUS, by)
 
 
 ## `effort` goes from 0, just rolling, to 1, flat out.

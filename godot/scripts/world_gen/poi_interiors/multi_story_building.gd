@@ -477,9 +477,9 @@ class CeilingLight:
 		return global_position
 
 	func zone_on_ray(from: Vector3, dir: Vector3, _radius: float) -> int:
-		var turn := global_transform.affine_inverse()
-		var size := Vector3(0.48, 0.22, 0.48)
-		return 0 if AABB(-size * 0.5, size).intersects_ray(turn * from, turn.basis * dir) != null else -1
+		var to := aim_center() - from
+		var miss := to - dir * to.dot(dir)
+		return 0 if miss.length() < 0.28 else -1
 
 	func _process(_delta: float) -> void:
 		if on and live and not broken:

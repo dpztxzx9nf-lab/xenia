@@ -53,6 +53,7 @@ const Fortifications := preload("res://scripts/world_gen/fortification_system.gd
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
+const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -149,6 +150,7 @@ var squad_dbno: SquadDbno
 var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
+var survival: SurvivalKit
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
@@ -157,6 +159,7 @@ var extract_beacons
 var benches
 var clan_bases: ClanBases
 var trading
+var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -362,6 +365,7 @@ func _furnish() -> void:
 	trading = TradingPost.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
+	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
 	throwables = Throwables.install(self, zone, player)
 	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
 	_drop_view = DropView.new()
@@ -374,7 +378,11 @@ func _furnish() -> void:
 	radio = RadioSystem.new()
 	radio.setup(self, player, zone)
 	add_child(radio)
+	survival = SurvivalKit.new()
+	survival.setup(self, player, zone)
+	add_child(survival)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
@@ -1670,11 +1678,12 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
+		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 
 
-## True if a gas pump wants the key.
+## True if a gas pump or a bunker wants the key.
 func _tick_props(free: bool, key: String, pressed: bool) -> bool:
-	return props != null and props.tick(free, key, pressed)
+	return props != null and props.tick(free, key, pressed) or bunkers != null and bunkers.tick(free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.

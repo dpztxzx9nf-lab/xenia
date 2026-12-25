@@ -69,6 +69,8 @@ var humanoid: Node3D
 var camera_rig: Node3D
 var movement_tech: Node
 var brawl: Brawl  # Stamina, the smash and the kick.
+## Open-world food, bleeding, bandages and weather. Matches and practice leave this empty.
+var survival: Node = null
 var grapple: GrappleWinch
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
@@ -267,6 +269,8 @@ func take_damage(amount: float) -> void:
 	hurt_flash = 0.25
 	hurt_react = 0.32
 	_report_hurt(amount)
+	if survival and survival.has_method("on_hurt"):
+		survival.on_hurt(amount)
 	if humanoid:
 		var reacted := false
 		if humanoid.has_method("react_hit"):
@@ -342,6 +346,8 @@ func _begin_death() -> void:
 		humanoid.set_downed(true)
 	if movement_tech:
 		movement_tech.reset()
+	if survival and survival.has_method("on_death"):
+		survival.on_death()
 
 
 ## Back on your feet where you fell.
@@ -423,6 +429,8 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 		WorldSfx.play_land(global_position, approach, WorldSfx.surface_under(self))
 		if camera_rig:
 			camera_rig.land(weight, aiming)
+		if survival and survival.has_method("on_land"):
+			survival.on_land(approach)
 	_landing_air = 0.0
 
 
@@ -1608,12 +1616,18 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		requested = true
 	if tactical:
 		if tonic_left <= 0.0:
-			_tac_left -= delta
+			var drain := 1.0
+			if survival and survival.has_method("sprint_drain"):
+				drain = float(survival.sprint_drain())
+			_tac_left -= delta * drain
 		if _tac_left <= 0.0 or not eligible or not requested or \
 				(not weapon.is_empty() and Input.is_action_pressed("attack")):
 			tactical = false
 	else:
-		_tac_left = minf(_tac_left + delta * TAC_SPRINT_TIME / TAC_RECOVER_TIME, TAC_SPRINT_TIME)
+		var recover := 1.0
+		if survival and survival.has_method("tac_recover"):
+			recover = float(survival.tac_recover())
+		_tac_left = minf(_tac_left + delta * TAC_SPRINT_TIME / TAC_RECOVER_TIME * recover, TAC_SPRINT_TIME)
 	return eligible and requested
 
 
@@ -1870,6 +1884,8 @@ func _physics_process(delta: float) -> void:
 		speed = TAC_SPRINT_SPEED
 	elif sprinting:
 		speed = SPRINT_SPEED
+	if survival and survival.has_method("move_scale"):
+		speed *= float(survival.move_scale(sprinting or tactical))
 	var forward := cam_forward - up * cam_forward.dot(up)
 	if forward.length() < 0.001:
 		forward = -global_transform.basis.z

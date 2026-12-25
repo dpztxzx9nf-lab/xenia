@@ -295,5 +295,7 @@ func _key_name() -> String:
 	return Settings.binding_label("interact", Settings.values)
 
 
-func shift_world(_by: Vector3) -> void:
+func shift_world(by: Vector3) -> void:
+	if zombies:
+		zombies.shift_pack(by)
 	_follow()

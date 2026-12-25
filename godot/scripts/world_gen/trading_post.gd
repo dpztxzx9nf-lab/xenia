@@ -317,7 +317,8 @@ func note_kill(variant: int, night: bool) -> void:
 
 
 func note_loot() -> void:
-	earn(Weekly.scaled_int(4, Weekly.salvage_scale()), "Loot")
+	earn(SkillTrees.scaled_loot(Weekly.scaled_int(4, Weekly.salvage_scale())), "Loot")
+	add_cash(SkillTrees.scaled_loot(4, true), "Loot")
 	_advance("loot", 1)
 
 

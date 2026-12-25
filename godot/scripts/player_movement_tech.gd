@@ -1,5 +1,6 @@
 extends Node
 ## Grounded tactical movement: slide, slide-cancel, dolphin dive, vault and mantle.
+## parkour_mantle.gd finds the ledges and moves the body over them.
 ## player.gd owns walking, sprinting and jumping; this node takes over only while a
 ## tech move is active, then hands the same capsule, camera and rig back.
 
@@ -21,13 +22,8 @@ const DIVE_HOLD := 0.18
 const DIVE_UP := 2.85
 const DIVE_SKID := 0.35
 const DIVE_RECOVER := 0.25
-const VAULT_MIN := 0.58
-const VAULT_MAX := 1.20
-const MANTLE_MAX := 2.20
-const VAULT_TIME := 0.28
-const MANTLE_TIME := 0.48
-const CLIMB_REACH := 0.92
 const DUST_LIFE := 0.42
+const Parkour := preload("res://scripts/parkour_mantle.gd")
 
 enum Move { NONE, SLIDE, DIVE_AIR, DIVE_SKID, DIVE_RECOVER, VAULT, MANTLE }
 
@@ -38,6 +34,9 @@ var camera_roll := 0.0
 var pose_kind := ""
 var pose_weight := 0.0
 var low_stance := false
+var parkour := Parkour.new()
+## A sprint goes over low obstacles by itself, without the jump key.
+var auto_vault := false
 
 var _shape: CollisionShape3D
 var _capsule: CapsuleShape3D
@@ -48,11 +47,7 @@ var _slide_age := 0.0
 var _slide_dir := Vector3.FORWARD
 var _dive_age := 0.0
 var _recover_left := 0.0
-var _climb_age := 0.0
-var _climb_time := VAULT_TIME
-var _climb_from := Vector3.ZERO
-var _climb_to := Vector3.ZERO
-var _climb_peak := Vector3.ZERO
+var _slide_after_vault := false
 var _dust: CPUParticles3D
 var _voice: AudioStreamPlayer3D
 var _streams: Dictionary = {}
@@ -68,6 +63,8 @@ func setup(player: CharacterBody3D) -> void:
 	_shape = _find_shape()
 	if _shape and _shape.shape is CapsuleShape3D:
 		_capsule = _shape.shape as CapsuleShape3D
+	add_child(parkour)
+	parkour.setup(player)
 	_build_dust()
 	_build_audio()
 	_ensure_dive_action()
@@ -75,6 +72,8 @@ func setup(player: CharacterBody3D) -> void:
 
 func reset() -> void:
 	state = Move.NONE
+	parkour.stop()
+	_slide_after_vault = false
 	_pending_sprint_crouch = false
 	_crouch_held_s = 0.0
 	_recover_left = 0.0
@@ -126,6 +125,9 @@ func filter_crouch(delta: float, crouch_held: bool, sprinting: bool, locked: boo
 		_crouch_was = crouch_held
 		return crouch_held and state != Move.SLIDE
 	if state != Move.NONE:
+		# Crouch pressed in the middle of a vault is a slide out of it.
+		if state == Move.VAULT and parkour.last_over and crouch_held and not _crouch_was:
+			_slide_after_vault = true
 		_crouch_was = crouch_held
 		return crouch_held or wants_crouch()
 	var tapped := crouch_held and not _crouch_was
@@ -179,7 +181,7 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 		Move.DIVE_RECOVER:
 			handled = _tick_dive_recover(delta, up, wish)
 		Move.VAULT, Move.MANTLE:
-			handled = _tick_climb(delta, up)
+			handled = _tick_climb(delta)
 		_:
 			_ease_camera(delta, 0.0, 0.0)
 			_set_capsule_toward(STAND_HEIGHT, delta, 14.0)
@@ -193,6 +195,9 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 func after_move(delta: float, up: Vector3) -> void:
 	if body == null:
 		return
+	if _slide_after_vault and state != Move.VAULT:
+		_slide_after_vault = false
+		_start_slide()
 	if state == Move.DIVE_AIR and body.is_on_floor():
 		_land_dive(up)
 	elif state == Move.SLIDE:
@@ -209,8 +214,17 @@ func jump_cancel_wanted() -> bool:
 	return _want_jump_cancel
 
 
-func probe_ledge(up: Vector3, forward: Vector3) -> Dictionary:
-	return _find_ledge(up, forward)
+func probe_ledge(up: Vector3, forward: Vector3, reach := Parkour.REACH) -> Dictionary:
+	return parkour.probe(up, forward, 0.0, false, reach)
+
+
+func climbing() -> bool:
+	return state in [Move.VAULT, Move.MANTLE]
+
+
+## Take hold of a ledge that `probe_ledge` found.
+func begin_climb(ledge: Dictionary) -> void:
+	_start_climb(ledge)
 
 
 func debug_start_slide() -> void:
@@ -307,6 +321,10 @@ func _try_climb(up: Vector3, forward: Vector3, wish: Vector3) -> void:
 	var jump := Input.is_action_just_pressed("jump") and not _jump_blocked()
 	var airborne := not body.is_on_floor()
 	if not jump and not airborne:
+		if auto_vault and body.get("net_sprinting") == true and wish.length() > 0.6 and _planar_speed() >= Parkour.RUNNING:
+			var low := parkour.probe(up, wish, _planar_speed(), true)
+			if not low.is_empty():
+				_start_climb(low)
 		return
 	if wish.length() < 0.12 and not jump:
 		return
@@ -317,7 +335,7 @@ func _try_climb(up: Vector3, forward: Vector3, wish: Vector3) -> void:
 		facing = (-body.global_basis.z).slide(up)
 	if facing.length_squared() < 0.01:
 		facing = forward
-	var ledge := _find_ledge(up, facing)
+	var ledge := parkour.probe(up, facing, _planar_speed())
 	if ledge.is_empty():
 		return
 	_start_climb(ledge)
@@ -518,119 +536,29 @@ func _tick_dive_recover(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 	return {"override": true, "tangent": planar, "radial": radial, "crouching": held, "sprinting": false}
 
 
-func _find_ledge(up: Vector3, forward: Vector3) -> Dictionary:
-	if body == null or forward.length_squared() < 0.01:
-		return {}
-	forward = forward.slide(up).normalized()
-	if forward.length_squared() < 0.01:
-		return {}
-	var space := body.get_world_3d().direct_space_state
-	var feet := body.global_position
-	var chest := feet + up * 0.92
-	var wall_q := PhysicsRayQueryParameters3D.create(chest, chest + forward * CLIMB_REACH, 1)
-	wall_q.exclude = [body.get_rid()]
-	var wall := space.intersect_ray(wall_q)
-	if wall.is_empty():
-		var knee := feet + up * 0.48
-		wall_q = PhysicsRayQueryParameters3D.create(knee, knee + forward * CLIMB_REACH, 1)
-		wall_q.exclude = [body.get_rid()]
-		wall = space.intersect_ray(wall_q)
-	if wall.is_empty():
-		return {}
-	var hit_pos: Vector3 = wall["position"]
-	var over := hit_pos + forward * 0.28 + up * (MANTLE_MAX + 0.35)
-	var down_q := PhysicsRayQueryParameters3D.create(over, over - up * (MANTLE_MAX + 0.70), 1)
-	down_q.exclude = [body.get_rid()]
-	var top := space.intersect_ray(down_q)
-	if top.is_empty():
-		return {}
-	var top_n: Vector3 = top["normal"]
-	if top_n.dot(up) < 0.62:
-		return {}
-	var top_pos: Vector3 = top["position"]
-	var height := (top_pos - feet).dot(up)
-	if height < VAULT_MIN or height > MANTLE_MAX:
-		return {}
-	var lip := Vector3(hit_pos.x, top_pos.y, hit_pos.z)
-	if absf(up.dot(Vector3.UP)) < 0.98:
-		lip = top_pos - forward * 0.12
-		lip = lip - up * (lip - top_pos).dot(up)
-	var land := lip + forward * 0.46 + up * 0.05
-	if not _capsule_fits(land, up, STAND_HEIGHT):
-		land = top_pos + forward * 0.22 + up * 0.05
-	if not _capsule_fits(land, up, STAND_HEIGHT):
-		return {}
-	var ceil_q := PhysicsRayQueryParameters3D.create(feet + up * 1.2, feet + up * (height + STAND_HEIGHT + 0.12), 1)
-	ceil_q.exclude = [body.get_rid()]
-	var ceiling := space.intersect_ray(ceil_q)
-	if not ceiling.is_empty():
-		var clear := (ceiling["position"] as Vector3 - feet).dot(up)
-		if clear < height + 0.85:
-			return {}
-	var kind := "vault" if height <= VAULT_MAX else "mantle"
-	return {"kind": kind, "height": height, "land": land, "top": top_pos}
-
-
-func _capsule_fits(at: Vector3, up: Vector3, height: float) -> bool:
-	var space := body.get_world_3d().direct_space_state
-	var probe := CapsuleShape3D.new()
-	probe.radius = STAND_RADIUS * 0.92
-	probe.height = height
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = probe
-	query.transform = Transform3D(_basis_from_up(up), at + up * (height * 0.5))
-	query.collision_mask = 1
-	query.exclude = [body.get_rid()]
-	return space.intersect_shape(query, 1).is_empty()
-
-
-func _basis_from_up(up: Vector3) -> Basis:
-	var z := Vector3.FORWARD.slide(up)
-	if z.length_squared() < 0.001:
-		z = Vector3.RIGHT.slide(up)
-	z = z.normalized()
-	var x := up.cross(z).normalized()
-	z = x.cross(up).normalized()
-	return Basis(x, up, z)
-
-
 func _start_climb(ledge: Dictionary) -> void:
-	var up: Vector3 = body.up_direction
 	state = Move.VAULT if String(ledge["kind"]) == "vault" else Move.MANTLE
-	_climb_time = VAULT_TIME if state == Move.VAULT else MANTLE_TIME
-	_climb_age = 0.0
-	_climb_from = body.global_position
-	_climb_to = ledge["land"]
-	_climb_peak = _climb_from.lerp(_climb_to, 0.42) + up * (float(ledge["height"]) + (0.18 if state == Move.VAULT else 0.28))
-	body.velocity = Vector3.ZERO
+	parkour.begin(ledge, body.up_direction)
 	_consumed_jump = true
-	_play("grab" if state == Move.MANTLE else "vault")
+	_slide_after_vault = false
 	pose_kind = "mantle" if state == Move.MANTLE else "vault"
 	pose_weight = 1.0
 	low_stance = false
+	_set_capsule(STAND_HEIGHT)
 
 
-func _tick_climb(delta: float, up: Vector3) -> Dictionary:
-	_climb_age += delta
-	var t := clampf(_climb_age / _climb_time, 0.0, 1.0)
-	var eased := t * t * (3.0 - 2.0 * t)
-	var a := _climb_from.lerp(_climb_peak, eased)
-	var b := _climb_peak.lerp(_climb_to, eased)
-	body.global_position = a.lerp(b, eased)
-	body.velocity = Vector3.ZERO
-	var dip := 0.10 * sin(t * PI)
-	_ease_camera(delta, dip, 0.0)
+func _tick_climb(delta: float) -> Dictionary:
+	var up: Vector3 = body.up_direction
+	var velocity := parkour.advance(delta)
+	_ease_camera(delta, parkour.camera_drop, parkour.camera_roll)
 	pose_kind = "mantle" if state == Move.MANTLE else "vault"
 	pose_weight = 1.0
-	if t >= 1.0:
-		body.global_position = _climb_to
+	if not parkour.active:
 		state = Move.NONE
-		_set_capsule(STAND_HEIGHT)
-		camera_drop = 0.0
+		_block_sprint = false
 		pose_kind = ""
 		pose_weight = 0.0
-		_play("step")
-	return {"override": true, "tangent": Vector3.ZERO, "radial": 0.0, "crouching": false, "sprinting": false, "skip_slide": true}
+	return {"override": true, "tangent": velocity.slide(up), "radial": velocity.dot(up), "crouching": false, "sprinting": false, "skip_slide": true}
 
 
 func _can_stand() -> bool:
@@ -726,9 +654,6 @@ func _build_audio() -> void:
 	_streams["slide"] = _pcm_scuff(0.28, 0.55)
 	_streams["dive"] = _pcm_whoosh(0.16)
 	_streams["thud"] = _pcm_thud(0.22)
-	_streams["grab"] = _pcm_grab(0.18)
-	_streams["vault"] = _pcm_grab(0.12)
-	_streams["step"] = _pcm_thud(0.10)
 
 
 func _play(kind: String) -> void:
@@ -761,15 +686,6 @@ func _pcm_thud(seconds: float) -> AudioStreamWAV:
 		var body_hit := sin(TAU * 62.0 * t) * 0.72
 		var slap := (randf() * 2.0 - 1.0) * 0.28 * exp(-t * 28.0)
 		return (body_hit + slap) * env
-	)
-
-
-func _pcm_grab(seconds: float) -> AudioStreamWAV:
-	return _pcm(seconds, func(t: float, _n: int) -> float:
-		var env := sin(clampf(t * 1.4, 0.0, 1.0) * PI) * (1.0 - t)
-		var cloth := (randf() * 2.0 - 1.0) * 0.22
-		var grunt := sin(TAU * 118.0 * t) * 0.16 * (1.0 - t)
-		return (cloth + grunt) * env
 	)
 
 

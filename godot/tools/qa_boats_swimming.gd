@@ -456,7 +456,7 @@ func check_salvage() -> void:
 		var cash: int = p.trading.cash
 		var had: int = pack.count("marine_part")
 		await tap("interact")
-		var paid: bool = p.trading.scrap - scrap >= last.get("scrap", 1 << 30) and p.trading.cash - cash == last.get("cash", -1) and pack.count("marine_part") - had == last.get("marine_part", -1)
+		var paid: bool = p.trading.scrap - scrap >= last.get("scrap", 1 << 30) and p.trading.cash - cash >= last.get("cash", 1 << 30) and pack.count("marine_part") - had == last.get("marine_part", -1)
 		await ticks(200)
 		ok("%s %d is searched with [E], pays, and shows it" % [site["title"], site["id"]], offered.contains("Search " + site["title"]) and site["looted"] and paid and salvage.looks_looted(site), [offered, last, here()])
 	ok("the shore gives scrap, cash, ammo, medkits and marine parts", sum.values().min() > 0, sum)

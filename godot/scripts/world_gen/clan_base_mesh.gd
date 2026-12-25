@@ -200,8 +200,9 @@ static func banner() -> Node3D:
 
 
 ## Dress the cloth in a clan's colours: its tag over a field with the emblem at the hoist.
-static func dress_banner(root: Node3D, tag: String, tint: Color) -> void:
-	(root.get_node(^"Cloth/Sheet") as MeshInstance3D).mesh = _cloth(tint)
+static func dress_banner(root: Node3D, tag: String, tint: Color, emblem := "shield", second := Color(0, 0, 0, 0)) -> void:
+	var dye := second if second.a > 0.0 else tint.lightened(0.18)
+	(root.get_node(^"Cloth/Sheet") as MeshInstance3D).mesh = _cloth(tint, emblem, dye)
 	(root.get_node(^"Cloth/Sheet") as MeshInstance3D).material_override = _weave()
 	for side: String in ["TagFront", "TagBack"]:
 		var words := root.get_node("Cloth/" + side) as Label3D
@@ -220,7 +221,7 @@ static func _weave() -> StandardMaterial3D:
 
 
 ## Strips of cloth, each sun-bleached or stained a little differently, with a torn fly end.
-static func _cloth(tint: Color) -> ArrayMesh:
+static func _cloth(tint: Color, emblem := "shield", second := Color("F2B632")) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rows := 7
@@ -232,16 +233,44 @@ static func _cloth(tint: Color) -> ArrayMesh:
 		var end := CLOTH.x - torn[k]
 		var shade := tint.lightened(faded[k]) if faded[k] >= 0.0 else tint.darkened(-faded[k])
 		_quad(tool, Vector2(0, foot), Vector2(end, top), shade, 0.0)
-	# Hoist band and emblem.
+	# Hoist band, fly stripe and emblem.
 	_quad(tool, Vector2(0, -CLOTH.y * 0.5), Vector2(0.1, CLOTH.y * 0.5), Kit.CREAM.darkened(0.15), 0.004)
+	_quad(tool, Vector2(CLOTH.x - 0.22, -CLOTH.y * 0.5), Vector2(CLOTH.x - 0.08, CLOTH.y * 0.5), second, 0.003)
+	_banner_emblem(tool, emblem)
+	return tool.commit()
+
+
+static func _banner_emblem(tool: SurfaceTool, emblem: String) -> void:
 	for side: float in [-1.0, 1.0]:
 		var middle := Vector3(0.42, 0, side * 0.012)
-		for turn in 4:
-			for part: Vector2 in [Vector2(turn, 0), Vector2(turn + 1, 0), Vector2.INF]:
-				tool.set_color(Kit.CREAM if turn % 2 else Kit.CREAM.darkened(0.12))
-				tool.set_normal(Vector3(0, 0, side))
-				tool.add_vertex(middle if part == Vector2.INF else middle + Vector3(cos(part.x * PI * 0.5) * 0.2, sin(part.x * PI * 0.5) * 0.3, 0))
-	return tool.commit()
+		match emblem:
+			"wolf":
+				_fan(tool, middle, side, [Vector2(0.0, 0.22), Vector2(-0.16, -0.14), Vector2(0.16, -0.14)])
+			"compass":
+				_fan(tool, middle, side, [Vector2(0.0, 0.24), Vector2(-0.07, 0.0), Vector2(0.07, 0.0)])
+				_fan(tool, middle, side, [Vector2(0.0, -0.24), Vector2(0.07, 0.0), Vector2(-0.07, 0.0)])
+			"lightning":
+				_fan(tool, middle, side, [Vector2(0.05, 0.24), Vector2(-0.1, 0.02), Vector2(0.06, 0.02)])
+				_fan(tool, middle, side, [Vector2(-0.05, -0.24), Vector2(0.1, -0.02), Vector2(-0.06, -0.02)])
+			"crown":
+				_fan(tool, middle, side, [Vector2(-0.16, -0.04), Vector2(0.0, 0.2), Vector2(0.16, -0.04)])
+				_fan(tool, middle, side, [Vector2(-0.18, -0.16), Vector2(-0.18, -0.04), Vector2(0.18, -0.04)])
+			"anchor":
+				_fan(tool, middle, side, [Vector2(-0.04, 0.18), Vector2(0.04, 0.18), Vector2(0.04, -0.16)])
+				_fan(tool, middle, side, [Vector2(-0.16, -0.06), Vector2(0.0, -0.2), Vector2(0.16, -0.06)])
+			_:
+				for turn in 4:
+					for part: Vector2 in [Vector2(turn, 0), Vector2(turn + 1, 0), Vector2.INF]:
+						tool.set_color(Kit.CREAM if turn % 2 else Kit.CREAM.darkened(0.12))
+						tool.set_normal(Vector3(0, 0, side))
+						tool.add_vertex(middle if part == Vector2.INF else middle + Vector3(cos(part.x * PI * 0.5) * 0.2, sin(part.x * PI * 0.5) * 0.3, 0))
+
+
+static func _fan(tool: SurfaceTool, middle: Vector3, side: float, pts: Array) -> void:
+	for spot: Vector2 in pts:
+		tool.set_color(Kit.CREAM)
+		tool.set_normal(Vector3(0, 0, side))
+		tool.add_vertex(middle + Vector3(spot.x, spot.y, 0))
 
 
 static func _quad(tool: SurfaceTool, low: Vector2, high: Vector2, tint: Color, out: float) -> void:

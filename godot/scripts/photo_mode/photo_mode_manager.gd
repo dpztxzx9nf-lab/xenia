@@ -9,6 +9,7 @@ const Hud := preload("res://scripts/photo_mode/photo_hud.gd")
 const Gallery := preload("res://scripts/photo_mode/photo_gallery_ui.gd")
 const Recorder := preload("res://scripts/photo_mode/highlight_recorder.gd")
 const Sounds := preload("res://scripts/photo_mode/photo_sounds.gd")
+const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
 
 const PHOTO_KEY := KEY_P
 const HIDE_KEY := KEY_H
@@ -50,7 +51,7 @@ var _fov := 70.0
 var _held_cam: Camera3D
 var _held_mouse: Input.MouseMode = Input.MOUSE_MODE_CAPTURED
 var _held_overlay := false
-var _hidden_hud: Array[CanvasLayer] = []
+var _held_chat := false
 var _env: Environment
 var _env_saved: Dictionary = {}
 var _voice: AudioStreamPlayer
@@ -107,6 +108,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
 		if key == PHOTO_KEY:
+			if not active and _busy():
+				return
 			toggle()
 			get_viewport().set_input_as_handled()
 			return
@@ -131,6 +134,13 @@ func _input(event: InputEvent) -> void:
 			return
 		if active and key == KEY_SPACE:
 			_space_held = 0.0
+	if (active or gallery.is_open()) and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
+		if gallery.is_open():
+			gallery.hide_gallery()
+		else:
+			set_active(false)
+		get_viewport().set_input_as_handled()
+		return
 	if active and not gallery.is_open() and event is InputEventKey and not event.pressed and event.physical_keycode == KEY_SPACE:
 		if _space_held < 0.18:
 			snap()
@@ -149,6 +159,25 @@ func _input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT and hud.chrome_visible() == false:
 			snap()
 			get_viewport().set_input_as_handled()
+	# The map, chat, skills and career keys wait until photo mode is over.
+	if active and _is_game_press(event):
+		get_viewport().set_input_as_handled()
+
+
+## Typing, reading the map or using a panel.
+func _busy() -> bool:
+	return Boot.map_open or (player != null and (player.chat_controls_locked or player.overlay_locked))
+
+
+func _is_game_press(event: InputEvent) -> bool:
+	if not (event is InputEventKey or event is InputEventJoypadButton) or not event.is_pressed():
+		return false
+	if event is InputEventKey and event.physical_keycode == KEY_F10:
+		return false
+	if event is InputEventKey and not gallery.is_open():
+		return true
+	return not ["ui_accept", "ui_left", "ui_right", "ui_up", "ui_down", "ui_focus_next", "ui_focus_prev"].any(
+			func(action: String) -> bool: return event.is_action(action))
 
 
 func _process(delta: float) -> void:
@@ -275,33 +304,22 @@ func open_gallery() -> void:
 
 
 func hide_gameplay_hud() -> void:
-	_hidden_hud.clear()
-	var root := world if world else get_parent()
-	if root == null:
-		return
-	for node in root.find_children("*", "CanvasLayer", true, false):
-		var layer := node as CanvasLayer
-		if layer == null or layer == hud or layer == gallery or layer == _pause_layer:
-			continue
-		if layer.visible:
-			_hidden_hud.append(layer)
-			layer.visible = false
+	# The career notices and the frame rate live outside the world, and would be in the picture.
+	var others := get_tree().root.find_children("CareerOverlay", "CanvasLayer", false, false)
+	others.append_array(Settings.find_children("PerfOverlay", "CanvasLayer", false, false))
+	HudCurtain.of(_hud_host()).hold(&"photo", others)
 
 
 func restore_gameplay_hud() -> void:
-	for layer in _hidden_hud:
-		if is_instance_valid(layer):
-			layer.visible = true
-	_hidden_hud.clear()
+	HudCurtain.of(_hud_host()).release(&"photo")
 
 
 func gameplay_hud_hidden() -> bool:
-	if _hidden_hud.is_empty():
-		return false
-	for layer in _hidden_hud:
-		if is_instance_valid(layer) and layer.visible:
-			return false
-	return true
+	return HudCurtain.of(_hud_host()).holding(&"photo")
+
+
+func _hud_host() -> Node:
+	return world if world else get_parent()
 
 
 func _enter() -> void:
@@ -311,6 +329,9 @@ func _enter() -> void:
 	if player:
 		_held_overlay = player.overlay_locked
 		player.overlay_locked = true
+		# E tilts the camera here. It must not also use what the player stands next to.
+		_held_chat = player.chat_controls_locked
+		player.chat_controls_locked = true
 	_seed_from_view()
 	if _held_cam:
 		_held_cam.current = false
@@ -335,6 +356,7 @@ func _leave() -> void:
 	_restore_env()
 	if player:
 		player.overlay_locked = _held_overlay
+		player.chat_controls_locked = _held_chat
 	Input.mouse_mode = _held_mouse
 
 
@@ -517,19 +539,24 @@ func _sync_pause_buttons() -> void:
 	if open and _pause_layer == null:
 		_pause_layer = CanvasLayer.new()
 		_pause_layer.layer = 31
+		_pause_layer.add_to_group(HudCurtain.KEEP)
 		_pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 		var photo := Button.new()
 		photo.text = "PHOTO MODE"
 		photo.position = Vector2(36, 640)
 		photo.custom_minimum_size = Vector2(160, 40)
-		photo.pressed.connect(func() -> void: set_active(true))
+		photo.pressed.connect(func() -> void:
+			if _leave_menus():
+				set_active(true)
+		)
 		_pause_layer.add_child(photo)
 		var pics := Button.new()
 		pics.text = "GALLERY"
 		pics.position = Vector2(208, 640)
 		pics.custom_minimum_size = Vector2(140, 40)
 		pics.pressed.connect(func() -> void:
-			open_gallery()
+			if _leave_menus():
+				open_gallery()
 		)
 		_pause_layer.add_child(pics)
 		var host := get_tree().current_scene
@@ -540,15 +567,28 @@ func _sync_pause_buttons() -> void:
 		_pause_layer = null
 
 
+## Back to the game from the settings, and from the pause menu they may have been opened from.
+## False while the settings still ask about unsaved changes.
+func _leave_menus() -> bool:
+	Settings.close_menu()
+	if Settings.menu_open():
+		return false
+	var pause := world.get_node_or_null("PauseMenu") if world else null
+	if pause:
+		pause.resume()
+	return true
+
+
 func _on_gallery_closed() -> void:
 	if active:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif player and not active:
-		player.overlay_locked = _held_overlay
+		player.overlay_locked = false
+		Input.mouse_mode = Boot.gameplay_mouse_mode()
 
 
 func _flash_toast(text: String) -> void:
-	hud.visible = true
+	hud.show_toast_only()
 	hud.toast(text)
 	await get_tree().create_timer(2.2).timeout
 	if not active:

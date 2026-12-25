@@ -61,6 +61,7 @@ const AcousticsManager := preload("res://scripts/audio/acoustics_manager.gd")
 const TacticalCallouts := preload("res://scripts/comms/tactical_callouts.gd")
 const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
 const BallisticsManager := preload("res://scripts/ballistics/ballistics_manager.gd")
+const WorldHud := preload("res://scripts/hud/world_hud.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -196,6 +197,7 @@ var _skill_forts := 0
 var _skill_foundry := 0
 var _skill_seeded := false
 var _skill_public := false
+var hud: WorldHud
 
 
 func _ready() -> void:
@@ -261,6 +263,7 @@ func _ready() -> void:
 	elif Net.is_online():
 		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
+	hud = WorldHud.boot(self)
 
 
 func _enter_tree() -> void:
@@ -1413,6 +1416,16 @@ func _input(event: InputEvent) -> void:
 	super._input(event)
 
 
+func _set_map_open(open: bool) -> void:
+	if not (open and hud and hud.in_photo_mode()):
+		super._set_map_open(open)
+
+
+## A press of the use key, unless the pause menu is up.
+func _use_pressed() -> bool:
+	return Input.is_action_just_pressed("interact") and not (hud and hud.paused())
+
+
 func _name_survivors() -> void:
 	for id: int in remotes:
 		var down: bool = remotes[id].is_down()
@@ -1667,7 +1680,7 @@ func _tick_own_life(delta: float) -> void:
 		_bleed_left = BLEED_TIME
 		_died_label.text = "You died"
 		return
-	var give_up := _bleed_left < BLEED_TIME - GIVE_UP_AFTER and Input.is_action_just_pressed("interact")
+	var give_up := _bleed_left < BLEED_TIME - GIVE_UP_AFTER and _use_pressed()
 	if Net.using_dedicated:
 		# The server decides, and keeps correcting the count.
 		if give_up:
@@ -1690,7 +1703,7 @@ func _tick_interact(delta: float) -> void:
 	var hold := -1.0
 	var helping := 0
 	var key := _key_name()
-	var pressed := Input.is_action_just_pressed("interact") and get_tree().get_first_node_in_group(&"holds_interact") == null
+	var pressed := _use_pressed() and get_tree().get_first_node_in_group(&"holds_interact") == null
 	if pressed and stealth and stealth.takedown and stealth.takedown.try_takedown():
 		pressed = false
 	if not Input.is_action_pressed("interact"):

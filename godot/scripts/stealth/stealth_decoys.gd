@@ -217,6 +217,10 @@ func _build_hud() -> void:
 	layer.add_child(_label)
 
 
+func hud_label() -> Label:
+	return _label
+
+
 func _refresh_hud() -> void:
 	if _label == null:
 		return

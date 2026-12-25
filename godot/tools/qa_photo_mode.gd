@@ -3,6 +3,7 @@ extends Node3D
 ## godot --headless --path godot res://tools/qa_photo_mode.tscn -- --no-signin
 
 const Mode := preload("res://scripts/photo_mode/photo_mode_manager.gd")
+const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
 const Recorder := preload("res://scripts/photo_mode/highlight_recorder.gd")
 
 var fails := 0
@@ -156,14 +157,14 @@ func _check_filters() -> void:
 
 func _check_hud() -> void:
 	mode.set_active(true)
-	ok("gameplay HUD hides in photo mode", not gameplay.visible and mode.gameplay_hud_hidden())
+	ok("gameplay HUD hides in photo mode", not HudCurtain.is_shown(gameplay_label) and mode.gameplay_hud_hidden())
 	ok("photo HUD shows", mode.hud.visible and mode.hud.chrome_visible())
 	mode.hud.toggle_chrome()
 	ok("H hides the photo HUD chrome", not mode.hud.chrome_visible())
 	mode.hud.toggle_chrome()
 	ok("photo HUD chrome returns", mode.hud.chrome_visible())
 	mode.set_active(false)
-	ok("gameplay HUD restores after photo mode", gameplay.visible)
+	ok("gameplay HUD restores after photo mode", HudCurtain.is_shown(gameplay_label))
 	ok("photo HUD hides after leaving", not mode.hud.visible)
 
 

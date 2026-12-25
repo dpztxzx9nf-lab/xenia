@@ -9,6 +9,7 @@ const AMBER := Color("FFBA73")
 const MUTED := Color("AEBBC9")
 const INK := Color("12151C")
 const TOAST_LIFE := 3.0
+const HOTKEY := KEY_F2
 
 var open := false
 
@@ -56,7 +57,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.echo and (event.physical_keycode == KEY_TAB or event.keycode == KEY_TAB):
 		_held_tab = event.pressed
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_C and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == HOTKEY and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
 		if _can_hotkey():
 			toggle()
 			get_viewport().set_input_as_handled()
@@ -224,7 +225,7 @@ func _build() -> void:
 	toast_col.add_child(_toast_title)
 	toast_col.add_child(_toast_detail)
 
-	_hint = _label("C  CAREER", 13, MUTED, 650)
+	_hint = _label("%s  CAREER" % OS.get_keycode_string(HOTKEY), 13, MUTED, 650)
 	_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_hint.offset_left = -140
 	_hint.offset_right = -28

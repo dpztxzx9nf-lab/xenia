@@ -38,7 +38,8 @@ godot --headless --path godot --quit-after 2
 - 3: hold the M4 preview
 - Tab: open or close the full globe map
 - On the full map: drag so the globe surface follows the pointer, wheel to zoom, click to mark, right click or click a mark to remove it
-- Esc: close the full map, or back to the lobby from play, or quit from the lobby
+- Esc: close the full map, or open the pause menu (Resume, Settings, Return to Lobby) in the open world, or quit from the lobby
+- F2: Career
 
 ## What runs
 

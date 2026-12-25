@@ -19,6 +19,7 @@ func setup(owner: Node, clips: Node) -> void:
 	recorder = clips
 	name = "PhotoGallery"
 	layer = 26
+	add_to_group(&"over_the_hud")
 
 
 func _ready() -> void:

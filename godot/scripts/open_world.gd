@@ -16,6 +16,7 @@ const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const NightLights := preload("res://scripts/world_gen/night_lights.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
+const LiveSocial := preload("res://scripts/live_social.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
@@ -108,9 +109,15 @@ var _marks_before: Array[Vector3] = []
 var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
+var social: LiveSocial
 var _events: WorldEvents
 var _drop_view: DropView
 var _claim_wait := 0.0
+var _zombie_kills := 0
+var _drops_claimed := 0
+var _board: Dictionary = {}  # id -> scoreboard row
+var _saw_feed := false
+var _seen_peers: Dictionary = {}
 
 
 func _ready() -> void:
@@ -148,6 +155,7 @@ func _ready() -> void:
 		_runs_done = maxi(0, int(saved.get_value("runs", "done", 0)))
 	if Net.is_online():
 		Net.peer_joined.connect(_update_net_label)
+		Net.peer_joined.connect(_on_peer_joined_feed)
 	if Net.using_dedicated:
 		Net.snapshot.connect(_on_dedicated_snapshot)
 		Net.world_event.connect(_on_dedicated_event)
@@ -177,6 +185,8 @@ func _exit_tree() -> void:
 		_view.msaa_3d = _msaa_before
 	if Net.peer_joined.is_connected(_update_net_label):
 		Net.peer_joined.disconnect(_update_net_label)
+	if Net.peer_joined.is_connected(_on_peer_joined_feed):
+		Net.peer_joined.disconnect(_on_peer_joined_feed)
 	if Net.snapshot.is_connected(_on_dedicated_snapshot):
 		Net.snapshot.disconnect(_on_dedicated_snapshot)
 	if Net.world_event.is_connected(_on_dedicated_event):
@@ -216,6 +226,8 @@ func _furnish() -> void:
 	field_hud = FieldHud.new()
 	field_hud.setup(zone, player)
 	add_child(field_hud)
+	social = LiveSocial.new()
+	add_child(social)
 	_run_view.top = FieldHud.BELOW
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
@@ -333,6 +345,7 @@ func _process(delta: float) -> void:
 	_ride_lock = _riding()
 	_hide_ride_hud()
 	_name_survivors()
+	_tick_social()
 	_mark_fallen()
 	_tick_waypoints(delta)
 	_ease_far_poses()
@@ -602,6 +615,8 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
 	if by == Net.local_id:
 		_count_kill()
+	elif social and not Net.using_dedicated:
+		social.push_kind("kill", {"name": _survivor_name(by)})
 	if not Net.peers.is_empty():
 		_deaths.append([id, by, zone_hit, int(zombie.died_hard)])
 		_send_clock = minf(_send_clock, 0.03)
@@ -611,6 +626,9 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 func _count_kill() -> void:
 	if not Net.using_dedicated:
 		player.kills += 1  # That server keeps the count itself.
+		_zombie_kills += 1
+		if social:
+			social.push_kind("kill", {"name": _local_title()})
 	player.confirm_kill.call_deferred()
 
 
@@ -771,6 +789,8 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	_zombies.erase(id)
 	if by == Net.local_id:
 		_count_kill()
+	elif social and not Net.using_dedicated:
+		social.push_kind("kill", {"name": _survivor_name(by)})
 
 
 # Names, going down and getting back up
@@ -785,11 +805,109 @@ func _survivor_name(id: int) -> String:
 	return known if known != "" else "Survivor"
 
 
+func _local_title() -> String:
+	var known := _clean_name(String(_names.get(Net.local_id, "")))
+	if known != "":
+		return known
+	if Account.signed_in:
+		known = _clean_name(Account.player_name)
+	return known if known != "" else "You"
+
+
+func _local_ping() -> int:
+	if not Net.using_dedicated:
+		return -1
+	var link: EnetLink = Net.get("_link")
+	if link == null or not link.ready or link.peer == null:
+		return -1
+	return maxi(0, roundi(link.peer.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)))
+
+
+func _remember_board_row(row: Dictionary) -> void:
+	var id := int(row.get("id", 0))
+	if id == 0:
+		return
+	var title := _clean_name(String(row.get("name", "")))
+	if title == "":
+		title = _local_title() if id == Net.local_id else _survivor_name(id)
+	_board[id] = {
+		"id": id,
+		"name": title,
+		"score": int(row.get("kills", row.get("score", 0))),
+		"zombies": int(row.get("zk", row.get("zombies", 0))),
+		"drops": int(row.get("drops", 0)),
+		"ping": int(row.get("ping", -1)),
+		"you": id == Net.local_id,
+	}
+
+
+func _board_rows() -> Array:
+	if Net.using_dedicated and not _board.is_empty():
+		return _board.values()
+	var rows: Array = [{
+		"id": Net.local_id,
+		"name": _local_title(),
+		"score": player.kills if player else 0,
+		"zombies": _zombie_kills,
+		"drops": _drops_claimed,
+		"ping": _local_ping(),
+		"you": true,
+	}]
+	for id: int in remotes:
+		var state: Dictionary = {}
+		var friend: Node3D = remotes[id]
+		if friend and friend.get("_buf") is Array and not friend._buf.is_empty():
+			state = friend._buf[-1]
+		rows.append({
+			"id": id,
+			"name": _survivor_name(id),
+			"score": int(state.get("kills", 0)),
+			"zombies": int(state.get("zk", state.get("kills", 0))),
+			"drops": int(state.get("drops", 0)),
+			"ping": int(state.get("ping", -1)),
+			"you": false,
+		})
+	return rows
+
+
+func _tick_social() -> void:
+	if social == null:
+		return
+	if social.board_open:
+		social.show_rows(_board_rows())
+
+
+func _on_peer_joined_feed() -> void:
+	if social == null or Net.using_dedicated or _saw_feed:
+		return
+	for id: int in Net.peers:
+		if _seen_peers.has(id):
+			continue
+		_seen_peers[id] = true
+		var title := _clean_name(String(Net.peer_names.get(id, "")))
+		if title == "":
+			title = _survivor_name(id)
+		social.push_kind("join", {"name": title})
+
+
+func _input(event: InputEvent) -> void:
+	if social and not Boot.map_open and not (_world_chat and _world_chat.visible):
+		if event is InputEventKey and not event.echo and (event.physical_keycode == KEY_TAB or event.keycode == KEY_TAB):
+			social.set_board_held(event.pressed)
+			if event.pressed:
+				social.show_rows(_board_rows())
+			get_viewport().set_input_as_handled()
+			return
+	super._input(event)
+
+
 func _name_survivors() -> void:
 	for id: int in remotes:
 		var down: bool = remotes[id].is_down()
 		_note_down(id, down)
 		remotes[id].set_tag(("REVIVE  " if down else "") + _survivor_name(id), Color("FF5A4A") if down else Color("FFF4D6"))
+		if remotes[id].has_method("refresh_tag"):
+			remotes[id].refresh_tag()
 
 
 func _mark_fallen() -> void:
@@ -808,6 +926,10 @@ func _on_peer_left() -> void:
 			for zombie: CharacterBody3D in _zombies.values():
 				if zombie.player == remotes[id]:
 					zombie.player = null
+			if social and not Net.using_dedicated and not _saw_feed:
+				social.push_kind("leave", {"name": _survivor_name(id)})
+			_board.erase(id)
+			_seen_peers.erase(id)
 	super._on_peer_left()
 	for id: int in _names.keys():
 		if not Net.peers.has(id):
@@ -1121,6 +1243,8 @@ func _tick_interact(delta: float) -> void:
 
 func _add_to_state(st: Dictionary) -> void:
 	st["p"] = WorldNet.pack_vec3(player.global_position + _frame)
+	st["hp"] = snappedf(player.health, 0.1)
+	st["kills"] = player.kills
 	if _reviving != 0:
 		st["rv"] = _reviving
 
@@ -1202,10 +1326,15 @@ func _grant_drop(id: int) -> void:
 			player.health = player.max_health
 			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
+		_drops_claimed += 1
+		if social:
+			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
 		if _drop_view:
 			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
 	elif remotes.has(id):
 		Net.send_to(id, {"t": "drop_claim"})
+		if social and not Net.using_dedicated:
+			social.push_kind("drop", {"name": _survivor_name(id), "poi": _events.poi_title(_events.drop_poi)})
 
 
 func _note_hotspot_clear(pack_index: int) -> void:
@@ -1228,6 +1357,8 @@ func _note_hotspot_clear(pack_index: int) -> void:
 					Net.send_to(other, {"t": "hotspot", "poi": title, "score": WorldEvents.HOTSPOT_SCORE})
 	if _drop_view:
 		_drop_view.announce("HOTSPOT CLEARED", "%s is quiet for now" % title, Color("6FE07F"), "extract")
+	if social and not Net.using_dedicated:
+		social.push_kind("hotspot", {"poi": title})
 	_show_events(_events.pack_drop(), _events.pack_hot())
 
 
@@ -1356,6 +1487,7 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 			_bleed_left = float(you["left"])
 	var rows = data.get("players", [])
 	if typeof(rows) == TYPE_ARRAY:
+		_board.clear()
 		for row in rows:
 			if typeof(row) != TYPE_DICTIONARY:
 				continue
@@ -1364,7 +1496,19 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 				continue
 			if not _names.has(id):
 				_names[id] = _clean_name(String(row.get("name", "")))
-			_remote_for(id).push_state(row)
+			var body := _remote_for(id)
+			body.push_state(row)
+			if row.has("hp") and body.has_method("set_health"):
+				body.set_health(float(row.get("hp", 100.0)))
+			_remember_board_row(row)
+		_remember_board_row({
+			"id": Net.local_id,
+			"name": _local_title(),
+			"kills": int(you.get("kills", player.kills)) if typeof(you) == TYPE_DICTIONARY else player.kills,
+			"zk": int(you.get("zk", _zombie_kills)) if typeof(you) == TYPE_DICTIONARY else _zombie_kills,
+			"drops": int(you.get("drops", _drops_claimed)) if typeof(you) == TYPE_DICTIONARY else _drops_claimed,
+			"ping": _local_ping(),
+		})
 	var ow = data.get("ow", {})
 	if typeof(ow) == TYPE_DICTIONARY:
 		_accept_state(1, ow)
@@ -1383,6 +1527,19 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.global_position = _open_shared(data.get("spawn"))
 				player.spawn_point = player.global_position
 				_follow_clock(data.get("clock"))
+			var mine := _clean_name(String(data.get("name", "")))
+			if mine != "":
+				_names[Net.local_id] = mine
+		"feed":
+			_saw_feed = true
+			if social:
+				social.push_kind(String(data.get("kind", "")), data)
+		"peer":
+			if social and not Net.using_dedicated and not _saw_feed:
+				social.push_kind("join", data)
+		"left":
+			if social and not Net.using_dedicated and not _saw_feed:
+				social.push_kind("leave", data)
 		"hurt":
 			if player and not stale:
 				var left := float(data.get("health", player.health))
@@ -1436,6 +1593,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"kill":
 			if player:
 				player.kills = int(data.get("kills", player.kills))
+				_zombie_kills += 1
 
 
 ## A place as it was sent, made ready to stand in.

@@ -396,12 +396,16 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 			peers[id] = true
 			peer_names[id] = String(data.get("name", "FRIEND"))
 			peer_joined.emit()
+			world_event.emit(data)
 			if typeof(data.get("look", {})) == TYPE_DICTIONARY:
 				message.emit(id, {"t": "look", "look": data.get("look", {})})
 		"left":
-			peers.erase(int(data.get("id", 0)))
-			peer_names.erase(int(data.get("id", 0)))
+			var gone := int(data.get("id", 0))
+			var gone_name := String(data.get("name", peer_names.get(gone, "")))
+			peers.erase(gone)
+			peer_names.erase(gone)
 			peer_left.emit()
+			world_event.emit({"op": "left", "id": gone, "name": gone_name})
 		"reject":
 			if _entering:
 				_fallback_from_dedicated()

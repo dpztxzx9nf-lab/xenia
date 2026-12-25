@@ -403,6 +403,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/raiders/raider_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)

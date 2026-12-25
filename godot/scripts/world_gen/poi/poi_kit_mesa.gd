@@ -37,9 +37,6 @@ static func airfield(b: PoiBuilder) -> void:
 	b.pop()
 	b.group(&"Windsock")
 	windsock(b, 40, -138)
-	b.group(&"Aircraft")
-	aircraft(b, -32, -104, 200, P.WHITE, P.RED)
-	aircraft(b, -78, -108, 155, P.MUSTARD, P.NAVY)
 	b.group(&"RestStop")
 	PoiParts.ramada(b, 34, 26, 0, 14.0, 7.0, P.TEAL, P.RUST)
 	b.push(2, 0, 36, 180)
@@ -343,28 +340,6 @@ static func windsock(b: PoiBuilder, x: float, z: float) -> void:
 		b.turned([Vector2(r0, 0), Vector2(r0 - 0.075, length)], 12, [tint], from, turn)
 		b.turned([Vector2(r0 - 0.1, length), Vector2(r0 - 0.03, 0)], 12, [tint.darkened(0.25)], from, turn)
 	b.pop()
-	b.pop()
-
-
-## A parked light aeroplane, nose to +z.
-static func aircraft(b: PoiBuilder, x: float, z: float, yaw: float, tint: Color, accent: Color) -> void:
-	b.push(x, 0.06, z, yaw)
-	var over := Basis(Vector3.RIGHT, PI * 0.5)
-	b.turned([Vector2(0, -5.0), Vector2(0.18, -4.9), Vector2(0.42, -2.6), Vector2(0.78, -0.6), Vector2(0.8, 1.2), Vector2(0.62, 2.5), Vector2(0.3, 2.9), Vector2(0, 3.1)], 12, [tint, tint, accent, tint, tint, accent, accent], Vector3(0, 1.45, 0), over)
-	b.solid_box(Vector3(0, 1.45, -0.6), Vector3(1.4, 1.4, 6.8))
-	b.solid_box(Vector3(0, 0.38, 0.2), Vector3(2.6, 0.76, 0.7))
-	b.hull(PoiBuilder.corners_of(Rect2(-0.62, -0.9, 1.24, 2.0), 2.0, Rect2(-0.5, -0.6, 1.0, 1.1), 2.75), P.PANE)
-	b.block(Vector3(0, 2.8, -0.1), Vector3(11.0, 0.16, 1.6), tint)
-	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(way * 4.9, 2.8, -0.1), Vector3(1.2, 0.18, 1.62), accent)
-		b.bar(Vector3(way * 0.6, 1.2, 0.0), Vector3(way * 2.8, 2.75, 0.0), 0.1, 0.1, P.STEEL_DARK)
-		b.bar(Vector3(way * 0.5, 1.0, 0.2), Vector3(way * 1.2, 0.35, 0.2), 0.12, 0.12, P.STEEL_DARK)
-		b.pipe(Vector3(way * 1.1, 0.34, 0.2), Vector3(way * 1.34, 0.34, 0.2), 0.34, P.RUBBER, 10)
-	b.pipe(Vector3(-0.1, 0.28, 2.3), Vector3(0.1, 0.28, 2.3), 0.28, P.RUBBER, 10)
-	b.bar(Vector3(0, 0.3, 2.3), Vector3(0, 1.1, 2.3), 0.1, 0.1, P.STEEL_DARK)
-	b.box(Vector3(0, 1.7, -4.5), Vector3(3.6, 0.1, 0.9), tint)
-	b.hull([Vector3(-0.06, 1.6, -5.0), Vector3(0.06, 1.6, -5.0), Vector3(0.06, 1.6, -3.7), Vector3(-0.06, 1.6, -3.7), Vector3(-0.06, 3.2, -5.2), Vector3(0.06, 3.2, -5.2), Vector3(0.06, 3.2, -4.6), Vector3(-0.06, 3.2, -4.6)], accent, false)
-	b.box(Vector3(0, 1.45, 3.12), Vector3(0.18, 2.1, 0.06), P.CHARCOAL, Basis(Vector3.BACK, 0.5))
 	b.pop()
 
 

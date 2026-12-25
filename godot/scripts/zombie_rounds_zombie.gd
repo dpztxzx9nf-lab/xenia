@@ -11,6 +11,7 @@ const RALLY_PACE := 1.3
 # What the Commander's vest and helmet hold the first time, and how much more each time after.
 const COMMAND_HOLDS := [28.0, 14.0]
 const COMMAND_MORE := [16.0, 8.0]
+const COMMAND_THROUGH := [0.22, 0.20]  # His own plates, and nothing goes clean through them.
 const COMMAND_HEALTH := 0.7  # The plates are the rest of it.
 const SHIN_PADS := 0.7  # What gets through them.
 const PAD_INK := Color("20242E")
@@ -53,6 +54,14 @@ func armor_share() -> float:
 func show_armor_share(share: float) -> void:
 	for part in 2:
 		_armor[part] = _holds[part] * clampf(share, 0.0, 1.0) if armor_stage[part] < Gear.Stage.GONE else 0.0
+
+
+func _pierced(zone: int) -> bool:
+	return not is_commander() and super._pierced(zone)
+
+
+func _through(part: int) -> float:
+	return COMMAND_THROUGH[part] if is_commander() else super._through(part)
 
 
 func after_armor(amount: float, zone: int) -> float:

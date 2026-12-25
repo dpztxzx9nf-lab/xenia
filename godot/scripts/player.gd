@@ -58,6 +58,8 @@ var humanoid: Node3D
 var camera_rig: Node3D
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
+## Field supply drops grant this. Hits spend it before health.
+var world_shield := 0.0
 # Zombie rounds only: the guns this player has. Empty means every gun.
 var owned_weapons: Array[String] = []
 var damage_scale := 1.0
@@ -178,6 +180,13 @@ func _ready() -> void:
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
+	if world_shield > 0.0:
+		var soaked := minf(amount, world_shield)
+		world_shield -= soaked
+		amount -= soaked
+		if amount <= 0.0:
+			hurt_flash = 0.12
+			return
 	health = max(health - amount, 0.0)
 	hurt_flash = 0.25
 	hurt_react = 0.32
@@ -270,6 +279,7 @@ func respawn() -> void:
 	dying = false
 	_die_left = 0.0
 	health = max_health
+	world_shield = 0.0
 	hurt_flash = 0.0
 	hurt_react = 0.0
 	if humanoid:

@@ -25,6 +25,7 @@ var _sweep := PhysicsShapeQueryParameters3D.new()
 
 
 func _ready() -> void:
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_camera.top_level = true
 	add_child(_camera)
 	var ball := SphereShape3D.new()

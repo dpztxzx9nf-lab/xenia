@@ -220,7 +220,9 @@ func board(who: int, wanted := -1) -> bool:
 	var seat := next_seat() if wanted < 0 else wanted
 	if _seat >= 0 or seat < 0 or not seat_free(seat) or _me.dying:
 		return false
-	_record = {"layer": _me.collision_layer, "mask": _me.collision_mask, "weapon": String(_me.weapon), "was_locked": _me.match_controls_locked}
+	_record = {"layer": _me.collision_layer, "mask": _me.collision_mask, "weapon": String(_me.weapon), "was_locked": _me.match_controls_locked, "interp": _me.physics_interpolation_mode}
+	_me.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_me.reset_physics_interpolation()
 	_me.collision_layer = 0
 	_me.collision_mask = 0
 	_me.velocity = Vector3.ZERO
@@ -292,6 +294,7 @@ func release(spot: Vector3) -> void:
 	if not is_instance_valid(_me):
 		return
 	Passenger.disarm(_me)
+	_me.physics_interpolation_mode = int(_record.get("interp", Node.PHYSICS_INTERPOLATION_MODE_INHERIT))
 	_me.set_physics_process(true)
 	_me.match_controls_locked = _record["was_locked"]
 	_me.collision_layer = _record["layer"]
@@ -300,6 +303,8 @@ func release(spot: Vector3) -> void:
 		if spot.is_finite():
 			_me.global_position = _zone.to_global(spot)
 			Boot.face_direction(_me, Vector3.UP, nose())
+			_me.force_update_transform()
+			_me.reset_physics_interpolation()
 		_me.velocity = Vector3.ZERO
 		_me.humanoid.visible = true
 		_me.humanoid.transform = Transform3D.IDENTITY
@@ -660,6 +665,7 @@ func seat_place(seat: int) -> Transform3D:
 
 func _pose_me() -> void:
 	_me.global_transform = seat_place(_seat)
+	_me.force_update_transform()
 	_posed_at = _zone.to_local(_me.global_position)
 
 

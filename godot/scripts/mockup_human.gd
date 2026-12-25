@@ -173,6 +173,9 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 		_has_skin_mesh = preload("res://scripts/pace_skin.gd").apply(body, _dst)
 	if range_look and not _has_skin_mesh:
 		_using_range_mesh = preload("res://scripts/range_character_look.gd").apply(body, _dst, female)
+	for node in body.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		mi.extra_cull_margin = maxf(mi.extra_cull_margin, 2.0)
 	_pairs.clear()
 	_hold_pairs.clear()
 	for src_name in BONE_MAP:
@@ -1538,7 +1541,7 @@ func _plant_feet(delta: float) -> void:
 		return
 	if _feet == null:
 		_feet = FootPlant.new(_dst, self)
-	if _hit_left > 0.0 or _swing_left > 0.0 or _is_mocap_move_tech():
+	if _hit_left > 0.0 or _swing_left > 0.0 or _is_mocap_move_tech() or pose_clip != "":
 		_feet.reset()
 		return
 	var loco_w: float = float(_loco.weight) if _loco != null else 0.0

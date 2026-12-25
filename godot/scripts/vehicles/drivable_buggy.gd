@@ -241,7 +241,13 @@ func shift_world(by: Vector3) -> void:
 	global_position += by
 	_before.origin += by
 	_now.origin += by
+	model.global_position += by
 	force_update_transform()
+	for i in 2:
+		var who := occupant(i)
+		if who:
+			who.global_transform = _seat_place(i)
+			who.force_update_transform()
 
 
 ## Dusk and dawn work the switch. After that it is the driver's again.
@@ -457,7 +463,11 @@ func _apply_seat_role(player: Node3D, seat: int, record: Dictionary) -> void:
 
 func _take(player: Node3D, seat: int, id: int) -> void:
 	var is_local := sync.is_local(player)
-	var record := {"player": player, "id": id, "local": is_local, "layer": 0, "mask": 0, "weapon": "", "was_locked": false}
+	var record := {"player": player, "id": id, "local": is_local, "layer": 0, "mask": 0, "weapon": "", "was_locked": false, "interp": player.physics_interpolation_mode}
+	# Vehicles interpolate their own model in _process; disabling interpolation on the seated player
+	# avoids a 1-tick interpolation phase fight that twitches and clips the character at high speed.
+	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	player.reset_physics_interpolation()
 	if player is CollisionObject3D:
 		record["layer"] = player.collision_layer
 		record["mask"] = player.collision_mask
@@ -512,6 +522,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 		return
 	var player: Node3D = who
 	Passenger.disarm(player)
+	player.physics_interpolation_mode = int(record.get("interp", Node.PHYSICS_INTERPOLATION_MODE_INHERIT))
 	player.set_physics_process(true)
 	player.set_process(true)
 	if player.get("match_controls_locked") != null:
@@ -521,6 +532,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
 		Boot.face_direction(player, up_way(), -global_basis.z)
+		player.force_update_transform()
 		player.reset_physics_interpolation()
 	if player is CollisionObject3D:
 		player.collision_layer = record["layer"]
@@ -531,6 +543,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 	if is_instance_valid(human):
 		human.visible = true
 		human.transform = Transform3D.IDENTITY
+		human.pose_clip = ""
 		human.force_clip("Idle_Loop", 0.0)
 	if String(player.get("weapon")) == "" and String(record["weapon"]) != "" and player.has_method("_set_weapon"):
 		player._set_weapon(record["weapon"])
@@ -1362,6 +1375,7 @@ func _process(delta: float) -> void:
 		var who := occupant(i)
 		if who:
 			who.global_transform = _seat_place(i)
+			who.force_update_transform()
 			var human: Variant = who.get("humanoid")
 			if is_instance_valid(human):
 				human.transform = Transform3D.IDENTITY  # A hit tips a standing body back.
@@ -1409,10 +1423,13 @@ func seat_in_reach(player: Node3D) -> int:
 
 func _pose_player(player: Node3D, seat: int) -> void:
 	player.global_transform = _seat_place(seat)
+	player.force_update_transform()
 	var human: Variant = player.get("humanoid")
 	if is_instance_valid(human):
+		var clip := "Driving_Loop" if seat == DRIVER else "Sitting_Idle_Loop"
 		human.transform = Transform3D.IDENTITY
-		human.force_clip("Driving_Loop" if seat == DRIVER else "Sitting_Idle_Loop", 0.0)
+		human.pose_clip = clip
+		human.force_clip(clip, 0.0)
 
 
 ## After the bodies have been animated: hands on the wheel, then the exact close-up view.

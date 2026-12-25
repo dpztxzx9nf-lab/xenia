@@ -184,7 +184,7 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 			handled = _tick_climb(delta)
 		_:
 			_ease_camera(delta, 0.0, 0.0)
-			_set_capsule_toward(STAND_HEIGHT, delta, 14.0)
+			_set_capsule_toward(STAND_HEIGHT, delta, 14.0 * SkillTrees.modifier("slide_recovery_mult"))
 			low_stance = false
 			pose_kind = ""
 			pose_weight = move_toward(pose_weight, 0.0, delta / 0.12)
@@ -523,7 +523,7 @@ func _tick_dive_recover(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 		_force_crouch = true
 	else:
 		if _can_stand():
-			_set_capsule_toward(STAND_HEIGHT, delta, 10.0)
+			_set_capsule_toward(STAND_HEIGHT, delta, 10.0 * SkillTrees.modifier("slide_recovery_mult"))
 		_ease_camera(delta, 0.0, 0.0)
 		pose_kind = ""
 		pose_weight = move_toward(pose_weight, 0.0, delta / 0.14)

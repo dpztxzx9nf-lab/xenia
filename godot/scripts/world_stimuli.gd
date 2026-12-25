@@ -190,7 +190,7 @@ static func gun_radius(weapon: String, quiet := false, loud := false) -> float:
 
 
 static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object = null) -> void:
-	sound(Kind.FOOTSTEP, at, (CREEP_RADIUS if crouching else (RUN_RADIUS if sprinting else WALK_RADIUS)) * step_scale(), by)
+	sound(Kind.FOOTSTEP, at, (CREEP_RADIUS if crouching else (RUN_RADIUS if sprinting else WALK_RADIUS)) * step_scale() * SkillTrees.modifier("footstep_noise_mult"), by)
 
 
 static func horn(at: Vector3, by: Object = null) -> void:

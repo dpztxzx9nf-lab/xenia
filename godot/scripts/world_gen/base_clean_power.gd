@@ -139,7 +139,7 @@ func solar_watts(i: int) -> float:
 	var tier := int(clan.bases[i]["solar"])
 	if tier <= 0:
 		return 0.0
-	return SOLAR[tier] * daylight() * (1.0 - 0.55 * cloud())
+	return SOLAR[tier] * daylight() * (1.0 - 0.55 * cloud()) * SkillTrees.modifier("power_output_mult")
 
 
 func wind_watts(i: int) -> float:
@@ -147,7 +147,18 @@ func wind_watts(i: int) -> float:
 	if tier <= 0:
 		return 0.0
 	var blow := wind_ms() / 12.0
-	return WIND[tier] * clampf(blow, 0.08, 1.35) * (1.0 + 0.45 * storm())
+	return WIND[tier] * clampf(blow, 0.08, 1.35) * (1.0 + 0.45 * storm()) * SkillTrees.modifier("power_output_mult")
+
+
+func generator_watts(i: int) -> float:
+	if not clan.bases[i].has("generator"):
+		return 0.0
+	var engine: Node3D = clan.bases[i]["generator"]
+	if engine == null or engine.get("running") != true:
+		return 0.0
+	# The gas set already keeps the base lit. Power Savant lets a fifth of that
+	# output spill into the battery bank.
+	return LOAD * maxf(0.0, SkillTrees.modifier("power_output_mult") - 1.0)
 
 
 func spin_rate(i: int) -> float:
@@ -199,7 +210,7 @@ func tier_of(i: int, kind: StringName) -> int:
 func cost_of(kind: StringName, tier: int) -> int:
 	if tier < 0 or tier >= 3:
 		return 0
-	return int(COST[kind][tier])
+	return SkillTrees.scaled_cost(int(COST[kind][tier]))
 
 
 func title_of(kind: StringName) -> String:
@@ -337,7 +348,7 @@ func _paint_battery(i: int) -> void:
 func _step(i: int, delta: float) -> void:
 	if not clan.is_mine(i):
 		return
-	var made := solar_watts(i) + wind_watts(i)
+	var made := solar_watts(i) + wind_watts(i) + generator_watts(i)
 	var draw := LOAD if clan.powered(i) else 0.0
 	var hold := capacity(i)
 	var charge := float(clan.bases[i]["charge"])

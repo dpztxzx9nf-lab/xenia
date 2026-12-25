@@ -683,8 +683,8 @@ func _flinch(zone: int) -> void:
 # Hand weapons each shove and stop by their own amount.
 func _take_blow(blow: Dictionary) -> void:
 	var size := 1.0 if kind < Kind.BRUTE else 0.3
-	var stop := float(blow["stagger"]) * size
-	velocity += _away() * float(blow["knock"]) * size
+	var stop := float(blow["stagger"]) * size * SkillTrees.modifier("melee_stagger_mult")
+	velocity += _away() * float(blow["knock"]) * size * SkillTrees.modifier("melee_stagger_mult")
 	_stunned = maxf(_stunned, stop)
 	# A blow lands before their own does.
 	if size == 1.0 or float(blow["stagger"]) >= 0.8:

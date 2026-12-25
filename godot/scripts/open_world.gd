@@ -175,6 +175,7 @@ func _ready() -> void:
 	_tick_ground()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
+	DevMode.begin_open_world(self)
 
 
 func _enter_tree() -> void:
@@ -199,6 +200,7 @@ func _exit_tree() -> void:
 		Net.snapshot.disconnect(_on_dedicated_snapshot)
 	if Net.world_event.is_connected(_on_dedicated_event):
 		Net.world_event.disconnect(_on_dedicated_event)
+	DevMode.end_open_world()
 
 
 ## The tables, the way up and the marks on the map belong to the world being played.
@@ -715,8 +717,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					player.health = player.max_health
 					player.world_shield = WorldEvents.SHIELD
 				player.kills += WorldEvents.DROP_SCORE
+				var found := DevMode.next_drop_weapon(player)
 				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player:
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
@@ -1385,10 +1388,11 @@ func _grant_drop(id: int) -> void:
 			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
 		_drops_claimed += 1
+		var found := DevMode.next_drop_weapon(player)
 		if social:
 			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
 		if _drop_view:
-			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 	elif remotes.has(id):
 		Net.send_to(id, {"t": "drop_claim"})
 		if social and not Net.using_dedicated:
@@ -1450,6 +1454,9 @@ func _show_run(row: Variant) -> void:
 	if file.save(PROGRESS) != OK:
 		push_warning("Could not save open world progress")
 	_run_view.add_note("Ammo and health refilled    %d %s completed" % [_runs_done, "RUN" if _runs_done == 1 else "RUNS"])
+	var found := DevMode.next_drop_weapon(player)
+	if found != "":
+		_run_view.add_note("Found %s" % String(Weapons.spec(found).get("label", found)))
 
 
 func _ask_run(what: String) -> void:
@@ -1627,8 +1634,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))
 				player.resupply_match_ammo()
+				var found := DevMode.next_drop_weapon(player)
 				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player and data.has("kills"):
 				player.kills = int(data.get("kills", player.kills))

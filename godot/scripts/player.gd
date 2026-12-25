@@ -64,8 +64,10 @@ var max_health := MAX_HEALTH
 var armor := 0.0
 ## Field supply drops grant this. Hits spend it before health.
 var world_shield := 0.0
-# Zombie rounds only: the guns this player has. Empty means every gun.
+# The guns this player has. Empty means every gun.
 var owned_weapons: Array[String] = []
+## Open world: picking up or equipping a gun adds it to the carried loadout.
+var collect_weapons := false
 var damage_scale := 1.0
 var reload_scale := 1.0
 var kills := 0
@@ -1556,7 +1558,14 @@ func _physics_process(delta: float) -> void:
 func equip_weapon(kind: String) -> void:
 	kind = Weapons.resolve(kind)
 	if kind in Weapons.ORDER:
+		if collect_weapons and kind != "" and kind not in owned_weapons:
+			owned_weapons.append(kind)
+			DevMode.remember(kind)
 		_set_weapon(kind)
+
+
+func give_weapon(kind: String) -> void:
+	DevMode.give_weapon(self, kind)
 
 
 func _set_weapon(kind: String) -> void:

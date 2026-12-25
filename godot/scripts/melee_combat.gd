@@ -15,6 +15,7 @@ const MAX_STAMINA := 100.0
 const LIGHT_COST := 4.0
 const HEAVY_COST := 28.0
 const KICK_COST := 22.0
+const TONIC_COST := 0.4  # What a Stamina Tonic leaves of every cost.
 const REGEN_DELAY := 0.70
 const REGEN := 45.0  # A second.
 
@@ -88,7 +89,7 @@ func setup(player: CharacterBody3D) -> void:
 # Stamina
 
 func spend(amount: float) -> void:
-	stamina = maxf(0.0, stamina - amount)
+	stamina = maxf(0.0, stamina - amount * (TONIC_COST if _player.tonic_left > 0.0 else 1.0))
 	_rest = REGEN_DELAY
 
 

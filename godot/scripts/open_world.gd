@@ -403,6 +403,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/raiders/raider_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1545,7 +1546,7 @@ func _tick_interact(delta: float) -> void:
 	var hold := -1.0
 	var helping := 0
 	var key := _key_name()
-	var pressed := Input.is_action_just_pressed("interact")
+	var pressed := Input.is_action_just_pressed("interact") and get_tree().get_first_node_in_group(&"holds_interact") == null
 	if pressed and stealth and stealth.takedown and stealth.takedown.try_takedown():
 		pressed = false
 	if not Input.is_action_pressed("interact"):
@@ -1709,6 +1710,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "", key, pressed)
+		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

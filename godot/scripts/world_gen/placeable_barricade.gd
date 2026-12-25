@@ -34,7 +34,7 @@ func setup(what: String, id: int, who: int, as_ghost := false) -> void:
 	fort_id = id
 	owner_id = who
 	ghost = as_ghost
-	max_hp = METAL_HP if kind == "metal" else WOOD_HP
+	max_hp = (METAL_HP if kind == "metal" else WOOD_HP) * SkillTrees.modifier("fort_hp_mult")
 	hp = max_hp
 	name = "Barricade%d" % id if not ghost else "GhostBarricade"
 	collision_layer = 0 if ghost else 1

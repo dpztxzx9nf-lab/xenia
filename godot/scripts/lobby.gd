@@ -6,6 +6,8 @@ const ZombieProgress := preload("res://scripts/zombie_progress.gd")
 const Wallpapers := preload("res://scripts/lobby_wallpapers.gd")
 const Stage := preload("res://scripts/lobby_stage.gd")
 const CrewSkin := preload("res://scripts/crew_skin.gd")
+const MilestoneCosmetics := preload("res://scripts/world_gen/clan_base_props/milestone_cosmetics.gd")
+const TrophyLook := preload("res://scripts/world_gen/clan_base_props/trophy_mesh.gd")
 
 var _font_cache: Dictionary = {}
 var _notice: Label
@@ -45,6 +47,7 @@ var _loadout_parent_viewport: Viewport
 var _loadout_prior_disable_3d := false
 var _loadout_prior_world_mode: Node.ProcessMode = Node.PROCESS_MODE_INHERIT
 var _skin_buttons: Dictionary = {}
+var _trim_buttons: Dictionary = {}
 var _skins_btn: Button
 var _nav_stack: VBoxContainer
 var _customize_return: Control
@@ -925,6 +928,7 @@ func _show_body() -> void:
 		_bodies[_preview_shown] = _body
 		_body.process_mode = Node.PROCESS_MODE_INHERIT
 		_body.show()
+		_apply_trim(_body)
 		return
 	_body = Node3D.new()
 	_bodies[_preview_shown] = _body
@@ -938,6 +942,7 @@ func _show_body() -> void:
 	_body.setup(Boot.player_female, false, "pace" if _preview_shown == "pace" else "drift", tint)
 	# The weapon last on the Gunsmith bench, with its saved parts and finish.
 	_body.set_weapon(WeaponBuild.bench)
+	_apply_trim(_body)
 	# Standing with the weapon carried across the chest shows both off best.
 	_body.animate(0.0, 0.0, true, true, false, true)
 	for mesh in _body.find_children("*", "MeshInstance3D", true, false):
@@ -985,6 +990,18 @@ func _build_customize(root: Control) -> void:
 		var pick := _make_skin_card(skin)
 		gallery.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
+	col.add_child(_section_label("MILESTONE TRIMS"))
+	var trims := HBoxContainer.new()
+	trims.name = "MilestoneTrims"
+	trims.add_theme_constant_override("separation", 8)
+	col.add_child(trims)
+	for row in MilestoneCosmetics.MILESTONES:
+		var trim_id := String(row["trim"])
+		var card := _menu_button(String(row["label"]), Vector2(0, 42), 12, false, _pick_trim.bind(trim_id))
+		card.name = "Trim_" + trim_id
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		trims.add_child(card)
+		_trim_buttons[trim_id] = card
 
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 8)
@@ -1152,6 +1169,43 @@ func _refresh_gallery() -> void:
 			_skin_state.text = "EQUIPPED" if equipped else "LOCKED"
 			_skin_state.add_theme_color_override("font_color", Color("33202A") if equipped else Color("FFF3E0"))
 			_skin_state_box.bg_color = Color("FFB45E") if equipped else Color("191320")
+	_refresh_trims()
+
+
+func _refresh_trims() -> void:
+	MilestoneCosmetics.load_saved()
+	for trim_id: String in _trim_buttons:
+		var card: Button = _trim_buttons[trim_id]
+		var open := MilestoneCosmetics.trim_unlocked(trim_id)
+		var worn := MilestoneCosmetics.equipped() == trim_id
+		card.disabled = false
+		card.modulate = Color.WHITE if open else Color(0.62, 0.58, 0.64)
+		card.accessibility_name = "%s, %s" % [card.text, "equipped" if worn else ("unlocked" if open else "locked")]
+		var fill := Color("5A3A45") if worn else Color("33253A")
+		var edge := Color("FFB45E") if worn else Color("33253A")
+		card.add_theme_stylebox_override("normal", _portrait_frame(fill, edge, 3))
+
+
+func _pick_trim(trim_id: String) -> void:
+	if not MilestoneCosmetics.trim_unlocked(trim_id):
+		return
+	MilestoneCosmetics.wear("" if MilestoneCosmetics.equipped() == trim_id else trim_id)
+	_refresh_trims()
+	_apply_trim(_body)
+
+
+func _apply_trim(body: Node3D) -> void:
+	if body == null:
+		return
+	var had := body.get_node_or_null(^"MilestoneTrim")
+	if had:
+		had.queue_free()
+	var trim := MilestoneCosmetics.equipped()
+	if trim == "":
+		return
+	var badge := TrophyLook.badge_mesh(MilestoneCosmetics.tint_of(trim))
+	badge.position = Vector3(0.16, 1.28, 0.12)
+	body.add_child(badge)
 
 
 ## Wear an unlocked skin, or just look at a locked one on the turntable.

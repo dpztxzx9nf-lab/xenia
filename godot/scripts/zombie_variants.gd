@@ -162,7 +162,7 @@ static func prey(zombie: Node3D, open: Array[Node3D], nearest: Node3D) -> Node3D
 
 
 static func creeping(body: Node3D) -> bool:
-	return body.get("net_crouching") == true or body.get_meta("crouching", false) == true
+	return body.get("net_crouching") == true or body.get("net_prone") == true or body.get_meta("crouching", false) == true
 
 
 ## Some sleepers wait crouched against their knees instead of flat on the ground.

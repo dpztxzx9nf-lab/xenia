@@ -62,6 +62,7 @@ var _places: Dictionary[StringName, Dictionary] = {}
 var _me: Dictionary
 var _drop: Dictionary
 var _event: Dictionary
+var _extracts: Array[Dictionary] = []
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
@@ -663,6 +664,15 @@ func _tend_pins() -> void:
 		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
 	_settle(_event, live_event.is_finite())
 	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
+	var lifts := map.extract_spots()
+	while _extracts.size() < lifts.size():
+		_extracts.append(_pin(_ball.get_parent(), Pins.EXTRACT, &"gem", 8.0, 42.0, 52.0))
+	for i in _extracts.size():
+		if i < lifts.size():
+			_plant(_extracts[i], lifts[i])
+			(_extracts[i]["head"] as Node3D).rotation.y = _seconds * 1.8
+		_settle(_extracts[i], i < lifts.size())
+		(_extracts[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.2)
 	if Pins.has_waypoint():
 		_plant(_flag, Vector2(Pins.waypoint().x, Pins.waypoint().z))
 	_settle(_flag, Pins.has_waypoint())

@@ -29,6 +29,7 @@ const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
+const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -137,6 +138,7 @@ var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
 var poi_gens
+var extract_beacons
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -303,6 +305,10 @@ func _furnish() -> void:
 	stash.setup(zone, player)
 	stash.generators = poi_gens
 	add_child(stash)
+	extract_beacons = ExtractBeacons.new()
+	extract_beacons.setup(zone, player)
+	extract_beacons.stash = stash
+	add_child(extract_beacons)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -394,6 +400,8 @@ func _become_keeper() -> void:
 		_events.adopt_hot(_drop_view.hot, _packs)
 	if poi_gens:
 		poi_gens.follow(poi_gens.pack())
+	if extract_beacons:
+		extract_beacons.follow(extract_beacons.pack())
 	for pack in _packs:
 		pack["left"] = 0
 	# Carry on with the zombies already on screen.
@@ -472,6 +480,13 @@ func _process(delta: float) -> void:
 				if not Net.peers.is_empty():
 					Net.send({"t": "poi_gen", "i": i, "on": false, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
 		poi_gens.present(delta)
+	if extract_beacons:
+		if not Net.using_dedicated and is_keeper:
+			extract_beacons.tick(delta, _extract_bodies())
+			_spawn_extract_waves()
+		extract_beacons.present(delta)
+		if field_hud:
+			field_hud.extracts = extract_beacons.map_spots()
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
@@ -727,7 +742,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -862,6 +877,12 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_gen":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_lift":
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
+				_handle_extract(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"poi_lift":
+			if extract_beacons:
+				extract_beacons.follow(data.get("lift"))
 		"poi_gen":
 			if not is_keeper:
 				_hear_gen(data)
@@ -956,6 +977,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	_show_events(data.get("drop"), data.get("hot"))
 	if poi_gens:
 		poi_gens.follow(data.get("gen"))
+	if extract_beacons:
+		extract_beacons.follow(data.get("lift"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
@@ -1446,6 +1469,11 @@ func _tick_interact(delta: float) -> void:
 			text = String(offer.get("text", ""))
 			if pressed and String(offer.get("act", "")) != "":
 				_ask_gen(String(offer["act"]), int(offer["i"]))
+		elif extract_beacons and not extract_beacons.offer(zone.to_local(player.global_position), key).is_empty():
+			var lift: Dictionary = extract_beacons.offer(zone.to_local(player.global_position), key)
+			text = String(lift.get("text", ""))
+			if pressed and String(lift.get("act", "")) != "":
+				_ask_extract(int(lift["i"]))
 		elif forts and forts.near_own():
 			text = forts.prompt(key)
 			if pressed:
@@ -1584,6 +1612,59 @@ func _apply_gen(act: String, i: int, spot: Vector3, mine: bool) -> void:
 	poi_gens.toast(i, true)
 	if not Net.peers.is_empty():
 		Net.send({"t": "poi_gen", "i": i, "on": true, "do": act, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
+
+
+func _extract_bodies() -> Array:
+	var spots: Array = []
+	if player and not player.dying:
+		spots.append(zone.to_local(player.global_position))
+	for friend: Variant in remotes.values():
+		if is_instance_valid(friend) and friend.got_state and not friend.is_down():
+			spots.append(zone.to_local(friend.global_position))
+	return spots
+
+
+func _spawn_extract_waves() -> void:
+	if extract_beacons == null or not is_keeper:
+		return
+	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * (_bodies().size() - 1))
+	for wave: Dictionary in extract_beacons.take_waves():
+		var at: Vector3 = wave["at"]
+		for n in int(wave.get("count", 0)):
+			if _zombies.size() >= room:
+				return
+			var out := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * float(wave.get("spread", 16.0))
+			var spot: Vector3 = zone.to_global(at + Vector3(out.x, 0.0, out.y))
+			spot.y = zone.to_global(at).y + 0.05
+			var kind := Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
+			var id := _next_id
+			_next_id += 1
+			_make_zombie(id, spot, false, kind, false, 0, 0, 0.0)
+
+
+func _ask_extract(i: int) -> void:
+	if extract_beacons == null or player == null:
+		return
+	var here: Vector3 = zone.to_local(player.global_position)
+	if Net.using_dedicated:
+		Net.send({"op": "poi_lift", "i": i})
+		return
+	if is_keeper:
+		_apply_extract(i, here)
+		return
+	Net.send_to(_keeper, {"t": "ow_lift", "i": i})
+
+
+func _handle_extract(_from: int, data: Dictionary, spot: Vector3, standing: bool) -> void:
+	if standing:
+		_apply_extract(int(data.get("i", -1)), spot)
+
+
+func _apply_extract(i: int, spot: Vector3) -> void:
+	if extract_beacons == null or not extract_beacons.start(i, spot):
+		return
+	if not Net.peers.is_empty():
+		Net.send({"t": "poi_lift", "i": i, "lift": extract_beacons.pack()})
 
 
 func _hear_gen(data: Dictionary) -> void:
@@ -1903,8 +1984,13 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				_names[Net.local_id] = mine
 			if poi_gens and data.has("gen"):
 				poi_gens.follow(data.get("gen"))
+			if extract_beacons and data.has("lift"):
+				extract_beacons.follow(data.get("lift"))
 		"poi_gen":
 			_hear_gen(data)
+		"poi_lift":
+			if extract_beacons:
+				extract_beacons.follow(data.get("lift"))
 		"poi_resupply":
 			if player:
 				if not stale:

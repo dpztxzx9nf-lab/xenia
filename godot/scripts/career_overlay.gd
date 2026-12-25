@@ -262,6 +262,7 @@ func _refresh() -> void:
 	_stat("wrecks_looted", "Wrecks searched", str(Career.wrecks_looted))
 	_stat("night_seconds", "Night survival", _clock(Career.night_seconds))
 	_stat("events_completed", "Public events", str(Career.events_completed))
+	_stat("extract_xp", "Extraction survival XP", str(Career.extract_xp))
 	_stat("foot_m", "On foot", _meters(Career.foot_m))
 	_stat("driven_m", "Driven", _meters(Career.driven_m))
 	_stat("flown_m", "Flown", _meters(Career.flown_m))

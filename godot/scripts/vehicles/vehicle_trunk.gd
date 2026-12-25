@@ -15,6 +15,7 @@ const ITEMS := {
 	"armor": {"label": "Armor Plate", "stack": 2},
 	"barricade": {"label": "Wood Barricade", "stack": 2},
 	"roadblock": {"label": "Metal Roadblock", "stack": 2},
+	"road_flare": {"label": "Road Flare", "stack": 3},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

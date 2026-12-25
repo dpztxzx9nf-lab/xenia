@@ -35,6 +35,7 @@ var wrecks_looted := 0
 var night_seconds := 0.0
 var events_completed := 0
 var extract_xp := 0
+var bounty_xp := 0
 var foot_m := 0.0
 var driven_m := 0.0
 var flown_m := 0.0
@@ -174,6 +175,13 @@ func note_extract(xp: int) -> void:
 		return
 	extract_xp += xp
 	events_completed += 1
+	_touch()
+
+
+func note_bounty(xp: int) -> void:
+	if xp <= 0:
+		return
+	bounty_xp += xp
 	_touch()
 
 
@@ -388,6 +396,7 @@ func _blank() -> void:
 	night_seconds = 0.0
 	events_completed = 0
 	extract_xp = 0
+	bounty_xp = 0
 	foot_m = 0.0
 	driven_m = 0.0
 	flown_m = 0.0
@@ -412,6 +421,7 @@ func _pack() -> Dictionary:
 		"night_seconds": night_seconds,
 		"events_completed": events_completed,
 		"extract_xp": extract_xp,
+		"bounty_xp": bounty_xp,
 		"foot_m": foot_m,
 		"driven_m": driven_m,
 		"flown_m": flown_m,
@@ -430,6 +440,7 @@ func _read(data: Dictionary) -> void:
 	night_seconds = maxf(0.0, float(data.get("night_seconds", 0.0)))
 	events_completed = maxi(0, int(data.get("events_completed", 0)))
 	extract_xp = maxi(0, int(data.get("extract_xp", 0)))
+	bounty_xp = maxi(0, int(data.get("bounty_xp", 0)))
 	foot_m = maxf(0.0, float(data.get("foot_m", 0.0)))
 	driven_m = maxf(0.0, float(data.get("driven_m", 0.0)))
 	flown_m = maxf(0.0, float(data.get("flown_m", 0.0)))

@@ -32,6 +32,7 @@ var drop_at := Vector2.INF
 var hotspots: Array[Vector2] = []
 var event_at := Vector2.INF
 var extracts: Array[Vector2] = []
+var trade_at := Vector2.INF
 
 var _zone: Node3D
 var _player: Node3D
@@ -138,7 +139,7 @@ func _process(delta: float) -> void:
 	_found_left = maxf(0.0, _found_left - delta)
 	_place.modulate = INK.lerp(GOLD, minf(_found_left, 1.0))
 	# Standing still costs nothing.
-	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()) + (0.5 if event_at.is_finite() else 0.0) + 0.25 * float(extracts.size()))
+	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()) + (0.5 if event_at.is_finite() else 0.0) + 0.25 * float(extracts.size()) + (0.12 if trade_at.is_finite() else 0.0))
 	var mark := Pins.waypoint() if Pins.has_waypoint() else Vector3.ZERO
 	if absf(now.x - _drawn.x) > 0.0005 or absf(now.y - _drawn.y) + absf(now.z - _drawn.z) > 0.2 or now.w != _drawn.w or mark != _drawn_mark:
 		_drawn = now
@@ -281,6 +282,17 @@ func _draw_markers(font: Font) -> void:
 				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color("FFB03A", fade), true, -1.0, true)
 				if fade > 0.3:
 					_foot(font, x, Pins.metres(event_gap.length()), 13, Color("FFB03A", fade))
+	if trade_at.is_finite():
+		var trade_gap := trade_at - here
+		var trade_far := trade_gap.length()
+		if trade_far > 6.0 and trade_far < SIGHT:
+			var x := _across(heading_of(Vector3(trade_gap.x, 0, trade_gap.y)))
+			var fade := _fade(x)
+			if fade > 0.05:
+				_strip.draw_circle(Vector2(x, SIGN_Y), 7.5, Color(Pins.SLATE, fade), true, -1.0, true)
+				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color(Pins.TRADE, fade), true, -1.0, true)
+				if fade > 0.3:
+					_foot(font, x, Pins.metres(trade_far), 13, Color(Pins.TRADE, fade))
 	for spot: Vector2 in extracts:
 		var lift_gap := spot - here
 		var lift_far := lift_gap.length()

@@ -252,6 +252,15 @@ func _draw_icons() -> void:
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.DROP, true, -1.0, true)
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_icons.draw_set_transform(Vector2.ZERO)
+	if play_root.get("trading") and zone:
+		var trade: Vector2 = play_root.trading.map_spot()
+		if trade.is_finite():
+			var here := zone.to_local(_origin)
+			var spot := _spot(zone.to_global(Vector3(trade.x, here.y, trade.y)))
+			if _place_sign(spot, SIGHT, 12.0, Pins.TRADE):
+				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.TRADE, true, -1.0, true)
+				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_icons.draw_set_transform(Vector2.ZERO)
 	if play_root.get("extract_beacons") and zone:
 		var lifts: Array = play_root.extract_beacons.map_spots()
 		var here := zone.to_local(_origin)

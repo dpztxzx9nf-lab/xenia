@@ -245,7 +245,7 @@ func pose_dash(rim_turn: float, speed: float, fuel: float) -> void:
 func show_lights(on: bool, braking: bool, bright := false) -> void:
 	for beam in _beams:
 		beam.visible = on
-		beam.light_energy = 9.0 if bright else 5.0
+		beam.light_energy = 11.0 if bright else 7.0
 		beam.spot_range = 78.0 if bright else 46.0
 	_glow(_lens, (Color("FFFFFF") if bright else Color("FFEDB0")) if on else Color("CFCBC0"), on)
 	_glow(_tail, Color("FF2A2A") if braking else (Color("C01038") if on else Color("7A1230")), on or braking)
@@ -495,10 +495,10 @@ func _build_lamps() -> void:
 		beam.position = lamp + Vector3(0, 0, -0.08)
 		beam.rotation = Vector3(-0.055, -signf(lamp.x) * 0.05, 0)
 		beam.light_color = Color("FFE9B0")
-		beam.light_energy = 5.0
+		beam.light_energy = 7.0
 		beam.spot_range = 46.0
 		beam.spot_angle = 33.0
-		beam.spot_attenuation = 0.7
+		beam.spot_attenuation = 0.35
 		beam.spot_angle_attenuation = 1.3
 		beam.light_specular = 0.1
 		beam.distance_fade_enabled = true

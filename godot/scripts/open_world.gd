@@ -36,6 +36,7 @@ const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
+const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -123,6 +124,8 @@ var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
 var forts: Fortifications
+var field_kit: FieldKit
+var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var poi_gens
 var _drop_view: DropView
@@ -198,6 +201,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	super._exit_tree()
+	WorldStimuli.reset()
 	_choose_world(false)
 	if is_instance_valid(_view) and _msaa_before < Viewport.MSAA_2X and _view.msaa_3d == Viewport.MSAA_2X:
 		_view.msaa_3d = _msaa_before
@@ -259,6 +263,7 @@ func _furnish() -> void:
 	forts = Fortifications.new()
 	forts.setup(self, player, zone)
 	add_child(forts)
+	_give_field_kit()
 	_run_view.top = FieldHud.BELOW
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
@@ -280,6 +285,35 @@ func _furnish() -> void:
 		_full_map.play_root = self
 	if _corner_map:
 		_corner_map.play_root = self
+
+
+## The flashlight and the flares. Nothing in the camp draws zombies to it.
+func _give_field_kit() -> void:
+	WorldStimuli.reset()
+	WorldStimuli.hushed = zone.in_camp
+	field_kit = FieldKit.new()
+	field_kit.world = self
+	field_kit.chat_has_key = func() -> bool: return _world_chat != null and _world_chat.active
+	field_kit.ground = func(at: Vector3) -> float:
+		var spot: Vector3 = zone.to_local(at)
+		return zone.global_position.y + zone.height_at(spot.x, spot.z)
+	field_kit.flare_thrown.connect(func(from: Vector3, velocity: Vector3) -> void:
+		if Net.is_online() and not Net.using_dedicated:
+			Net.send({"t": "ow_flare", "p": WorldNet.pack_vec3(from + _frame), "v": WorldNet.pack_vec3(velocity)}))
+	player.add_child(field_kit)
+
+
+func _accept_flare(from: int, data: Dictionary) -> void:
+	var friend: Node3D = remotes.get(from)
+	var now := Time.get_ticks_msec()
+	if field_kit == null or friend == null or not friend.got_state or friend.is_down() or now < int(_flare_ok.get(from, 0)):
+		return
+	var spot := WorldNet.vec3(data.get("p")) - _frame
+	var velocity := WorldNet.vec3(data.get("v"))
+	if not spot.is_finite() or not velocity.is_finite() or spot.distance_to(friend.global_position) > 8.0:
+		return
+	_flare_ok[from] = now + 2500
+	field_kit.put_flare(spot, velocity.limit_length(25.0))
 
 
 func _pack_spots() -> Array[Array]:
@@ -588,6 +622,8 @@ func _on_own_shot(_from: Vector3, _ends: Array) -> void:
 func _hear_shot(by: Node3D, quiet: bool) -> void:
 	if _standing(by) and not zone.in_camp(by.global_position):
 		Variants.hear_shot(_zombies.values(), by, quiet)
+		if by != player:  # player.gd reports this player's own.
+			WorldStimuli.gunshot(String(by.get("_weapon")), by.global_position, quiet, by)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -796,6 +832,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not mark.has("name"):
 					mark["name"] = _survivor_name(from)
 				live_pings.accept(mark)
+		"ow_flare":
+			if not Net.using_dedicated:
+				_accept_flare(from, data)
 		"ow_emote":
 			if player_emotes and not Net.using_dedicated:
 				var gesture := data.duplicate()
@@ -1124,6 +1163,7 @@ func _move_origin(here: Vector3) -> void:
 ## that something here remembers.
 func _shift_world(by: Vector3) -> void:
 	_frame = zone.frame
+	WorldStimuli.shift(by)
 	for child in get_children():
 		if child == zone or child is not Node3D:
 			continue
@@ -1141,6 +1181,7 @@ func _shift_world(by: Vector3) -> void:
 		zombie.home += by
 		zombie.target_position += by
 		zombie.hit_from += by
+		zombie._lure += by
 		zombie._flank_from += by
 		zombie._enter_from += by
 		for i in zombie._path.size():
@@ -1860,6 +1901,7 @@ func _spawn_buggies() -> void:
 		buggy.ground_like = func(at: Vector3) -> String:
 			var local: Vector3 = zone.to_local(at)
 			return Highway.variant_at(Vector2(local.x, local.z))
+		buggy.is_dark = func() -> bool: return _lamps_lit
 		buggy.hunt = _prey
 		buggy.bumped.connect(_on_buggy_bumped.bind(id))
 		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0

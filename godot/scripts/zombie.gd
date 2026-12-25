@@ -65,6 +65,16 @@ const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
 const LAMP_EVERY := 0.2  # Seconds between two looks for a light, and how long one must rest on it.
 const LAMP_WAKES := 0.4
+# Noises, flares and lights further off than anyone it has noticed. See world_stimuli.gd.
+const LISTEN_EVERY := 0.25
+const LURE_PACE := 0.85  # Of its chasing speed.
+const LURE_NEAR := 1.7
+const LURE_KEEP := 8.0  # Seconds it still heads for where a noise was.
+const LURE_LOITER := 2.5  # And stays once it is there.
+const PREY_NEAR := 7.0  # Someone in plain sight and this close matters more than any lure.
+const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
+const BEAM_HOLD := 1.5
+const PROVOKED_FOR := 3.0
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
@@ -162,6 +172,10 @@ var _sidestep := 1.0
 var _sidesteps := 0.0  # How many of late.
 var _lamp_wait := 0.0
 var _lit := 0.0
+var _lure := Vector3.INF  # Where the noise or the light was that it goes to see.
+var _lure_left := 0.0
+var _listen_wait := 0.0
+var _beam_left := 0.0
 var _stunned := 0.0
 var died_hard := false
 var _enter_from := Vector3.ZERO
@@ -240,6 +254,7 @@ func _ready() -> void:
 	_pick_wander()
 	_groan_wait = randf_range(1.2, 4.8)
 	_path_t = randf() * PATH_EVERY
+	_listen_wait = randf() * LISTEN_EVERY
 	if arena_id >= 0:
 		collision_layer = 2 if not replica else 0
 		collision_mask = 1 if not replica else 0
@@ -797,13 +812,23 @@ func _physics_process(delta: float) -> void:
 		radial = min(radial, 0.0)
 
 	_update_mood()
+	_listen(delta)
 	_wander_t -= delta
 	if not _chasing and _wander_t <= 0.0:
 		_pick_wander()
 
 	var wish := Vector3.ZERO
 	var speed := WANDER_SPEED
-	if _chasing and player:
+	if _lure_left > 0.0:
+		speed = maxf(WANDER_SPEED, chase_speed * LURE_PACE)
+		if crawling:
+			speed = minf(speed, CRAWL_SPEED)
+		if (_lure - global_position).slide(up).length() < LURE_NEAR:
+			speed = 0.0
+			_lure_left = minf(_lure_left, LURE_LOITER)
+		else:
+			wish = _step_round((_next_waypoint(delta, _lure) - global_position).slide(up), delta)
+	elif _chasing and player:
 		wish = (_next_waypoint(delta) - global_position).slide(up)
 		speed = arena_speed if arena_speed > 0.0 else chase_speed
 		if _ambush_left > 0.0:
@@ -829,7 +854,7 @@ func _physics_process(delta: float) -> void:
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
-	if arena_id >= 0 and (_chasing or home_range <= 0.0):
+	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
@@ -1001,7 +1026,7 @@ func _watch_flank(delta: float) -> void:
 func _step_round(wish: Vector3, delta: float) -> Vector3:
 	_sidestep_left = maxf(_sidestep_left - delta, 0.0)
 	_sidesteps = maxf(_sidesteps - delta * 0.2, 0.0)
-	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or _can_reach(HIT_REACH):
+	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
 	_stuck = _stuck + delta if get_real_velocity().length() < 0.35 else 0.0
@@ -1013,9 +1038,9 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 	return wish.rotated(_movement_up(), 1.35 * _sidestep) if _sidestep_left > 0.0 else wish
 
 
-func _next_waypoint(delta: float) -> Vector3:
-	var goal := player.global_position
-	if variant == Variants.FLANKER and not crawling and _in_open_world():
+func _next_waypoint(delta: float, lure := Vector3.INF) -> Vector3:
+	var goal := lure if lure.is_finite() else player.global_position
+	if not lure.is_finite() and variant == Variants.FLANKER and not crawling and _in_open_world():
 		goal = _flank_goal()
 		if not _flank_done:
 			_watch_flank(delta)
@@ -1204,7 +1229,66 @@ func _update_mood() -> void:
 	if _chasing:
 		_chasing = dist <= lose_range
 	else:
-		_chasing = dist <= notice_range
+		_chasing = dist <= (minf(notice_range * BEAM_SIGHT, lose_range) if _beam_left > 0.0 else notice_range)
+
+
+# Noises and lights from further away than it notices anyone. Only the open world has these:
+# in zombie rounds everyone already comes straight at the players.
+func _listen(delta: float) -> void:
+	if not _in_open_world():
+		return
+	_beam_left = maxf(_beam_left - delta, 0.0)
+	_lure_left = maxf(_lure_left - delta, 0.0)
+	_listen_wait -= delta
+	if _listen_wait <= 0.0:
+		_listen_wait = LISTEN_EVERY * randf_range(0.9, 1.1)
+		_follow_lure()
+		_notice_beam()
+	if _lure_left > 0.0:
+		_chasing = false
+
+
+func _follow_lure() -> void:
+	if is_called() or _ambush_left > 0.0 or _swing_in >= 0.0:
+		_lure_left = 0.0
+		return
+	# After someone, it only turns aside for what is made to lure it.
+	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0)
+	if found == null:
+		if _chasing:
+			_lure_left = 0.0
+		return
+	if _chasing and _prefers_prey(found.position):
+		_lure_left = 0.0
+		return
+	_lure = found.position
+	_lure_left = LURE_KEEP
+
+
+# Whether whoever it is after is a better catch than a lure over there.
+func _prefers_prey(lure: Vector3) -> bool:
+	var gap := global_position.distance_to(player.global_position)
+	if player.global_position.distance_to(lure) < 5.0:
+		return true
+	return (gap < PREY_NEAR or gap <= global_position.distance_to(lure)) and _open_to(player)
+
+
+# Caught in a flashlight or in headlights, it sees who holds them from further off, and goes to
+# look at the lamp when nobody is close enough even then.
+func _notice_beam() -> void:
+	var spot := aim_center()
+	var beam := WorldStimuli.beam_on(spot)
+	if beam == null:
+		return
+	var query := PhysicsRayQueryParameters3D.create(beam.origin, spot, 1, beam.exclude)
+	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return
+	_beam_left = BEAM_HOLD
+	if not _chasing and _lure_left <= 0.0:
+		_update_mood()
+		if not _chasing:
+			_lure = beam.origin
+			_lure_left = LURE_KEEP
 
 
 ## Shot from afar: go after whoever did it.
@@ -1215,6 +1299,8 @@ func provoke(by: Node3D) -> void:
 		if not _chasing:
 			_play_aggro()
 		_chasing = true
+		_lure_left = 0.0
+		_listen_wait = PROVOKED_FOR
 
 
 func _tick_voice(delta: float, pace: float) -> void:

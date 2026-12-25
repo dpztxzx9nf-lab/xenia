@@ -247,7 +247,7 @@ func _tick_input() -> void:
 	if _riding():
 		_leave()
 		return
-	var cycle_down := Input.is_physical_key_pressed(KEY_X) or _pad_build_pressed()
+	var cycle_down := Input.is_physical_key_pressed(KEY_Y) or _pad_build_pressed()
 	if cycle_down and not _held_x:
 		_held_x = true
 		_cycle()
@@ -375,7 +375,7 @@ func _tick_hud() -> void:
 		return
 	var title := "WOOD BARRICADE" if mode == Mode.WOOD else ("METAL ROADBLOCK" if mode == Mode.METAL else "CAMPFIRE")
 	var cap := "  ·  %d/%d" % [qa_count(_local_id(), mode == Mode.FIRE), MAX_FIRES if mode == Mode.FIRE else MAX_BARRICADES]
-	_pill.text = "%s%s    [X / D-Down] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel" % [title, cap]
+	_pill.text = "%s%s    [Y / D-Down] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel" % [title, cap]
 
 
 func _tick_scrap(delta: float) -> void:

@@ -38,6 +38,10 @@ const GENERATOR := Vector3(8.3, 0.0, -4.0)
 const BANNER := Vector3(-8.2, 0.0, 6.0)
 const GARAGE := Vector3(0.0, 0.0, 2.6)
 const CONSOLE := Vector3(3.9, FLOOR, 2.4)
+const PANEL := Vector3(-5.95, FLOOR, -6.42)
+const SOLAR := Vector3(0.0, 0.0, -4.0)
+const WIND := Vector3(-8.8, 0.0, 1.35)
+const BATTERY := Vector3(6.35, 0.0, -2.15)
 const FLOODS: Array[Vector2] = [Vector2(-10.9, 5.5), Vector2(10.9, 5.5), Vector2(-10.9, -5.5), Vector2(10.9, -5.5)]
 const LAMPS: Array[Vector3] = [Vector3(-2.5, 2.95, -4.0), Vector3(2.5, 2.95, -4.0)]
 

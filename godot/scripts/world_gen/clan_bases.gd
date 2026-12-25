@@ -27,6 +27,7 @@ const Stash := preload("res://scripts/world_gen/clan_base_stash.gd")
 const Benches := preload("res://scripts/world_gen/clan_base_benches.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Garage := preload("res://scripts/world_gen/base_garage.gd")
+const CleanPower := preload("res://scripts/world_gen/base_clean_power.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
@@ -72,6 +73,7 @@ var stash: Stash
 var benches: Benches
 var terminal: Terminal
 var garage: Garage
+var clean_power: CleanPower
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -128,6 +130,9 @@ func _ready() -> void:
 	garage = Garage.new()
 	garage.setup(self, _player)
 	add_child(garage)
+	clean_power = CleanPower.new()
+	clean_power.setup(self, _player)
+	add_child(clean_power)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
@@ -224,6 +229,8 @@ func release(i: int) -> void:
 	if not is_mine(i):
 		return
 	bases[i]["mine"] = {}
+	if clean_power:
+		clean_power.clear(i)
 	_settle(i)
 	_keep()
 	hud.announce("%s GIVEN UP" % String(bases[i]["name"]).to_upper(), "The banner is down and the power is off", "off")
@@ -262,6 +269,8 @@ func toggle_power(i: int) -> bool:
 func wipe() -> void:
 	for i in bases.size():
 		bases[i]["mine"] = {}
+		if clean_power:
+			clean_power.clear(i)
 		_settle(i)
 	_friends.clear()
 	watch = {}
@@ -290,7 +299,8 @@ func _settle(i: int) -> void:
 	base["tint"] = now.get("tint", 0)
 	base["power"] = now.get("power", false)
 	var on := powered(i)
-	(base["generator"] as Generator).run(on)
+	var quiet: bool = clean_power != null and clean_power.quiet(i)
+	(base["generator"] as Generator).run(on and not quiet)
 	Look.set_breaker(base["breaker"], on)
 	Look.set_terminal(base["terminal"], on, claimed(i), Look.TINTS[base["tint"]])
 	_light(i)
@@ -301,6 +311,8 @@ func _settle(i: int) -> void:
 		(base["hoist"] as Tween).kill()
 	(banner.get_node(^"Cloth") as Node3D).visible = claimed(i)
 	(banner.get_node(^"Cloth") as Node3D).position.y = Look.FLOWN if claimed(i) else Look.FURLED
+	if clean_power:
+		clean_power._paint(i)
 	if benches:
 		benches.relight()
 	if garage:
@@ -335,11 +347,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else ""]:
 		if words != "":
 			return words
 	return ""
@@ -352,7 +364,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			terminal.close()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open())
+	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
 	var i: int = near[1]
@@ -361,6 +373,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	benches.tick(benches.ui_open() or what == &"bench", key, pressed)
 	if garage:
 		garage.tick(garage.ui_open() or (free and not busy and what == &""), key, pressed)
+	if clean_power:
+		clean_power.tick(clean_power.ui_open() or what == &"panel", key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -370,6 +384,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				toggle_power(i)
 				prompt.offer("", "")
+		&"panel":
+			prompt.offer("", "")
 		&"terminal":
 			if claimed(i) and not is_mine(i):
 				prompt.offer(key, "Held by [%s]" % bases[i]["tag"], Look.TINTS[bases[i]["tint"]])
@@ -393,7 +409,7 @@ func _nearest() -> Array:
 	var here: Vector3 = (bases[i]["frame"] as Transform3D).affine_inverse() * spot
 	var best := &""
 	var gap := REACH
-	for row: Array in [[&"breaker", Sites.BREAKER], [&"terminal", Sites.TERMINAL], [&"stash", Sites.STASH], [&"bench", Sites.BENCH]]:
+	for row: Array in [[&"breaker", Sites.BREAKER], [&"terminal", Sites.TERMINAL], [&"stash", Sites.STASH], [&"bench", Sites.BENCH], [&"panel", Sites.PANEL]]:
 		var at: Vector3 = row[1]
 		var far := Vector2(here.x - at.x, here.z - at.z).length()
 		if far < gap and absf(here.y - at.y) < 1.8:
@@ -421,6 +437,8 @@ func present(delta: float) -> void:
 				Look.wave_banner(base["banner"], _seconds + i * 2.0)
 	if garage:
 		garage.present(delta)
+	if clean_power:
+		clean_power.present(delta)
 	if WorldStimuli.now() >= _pulse_at:
 		_pulse_at = WorldStimuli.now() + PULSE
 		_report()
@@ -459,7 +477,8 @@ func _report() -> void:
 			for lamp: Node3D in bases[i]["lamps"]:
 				WorldStimuli.sound(Kind.GLOW, lamp.global_position - Vector3.UP * lamp.position.y, LAMP_GLOW, lamp)
 			var engine: Node3D = bases[i]["generator"]
-			WorldStimuli.sound(Kind.HUM, engine.global_position, GENERATOR_HUM, engine)
+			if engine.running:
+				WorldStimuli.sound(Kind.HUM, engine.global_position, GENERATOR_HUM, engine)
 			if benches.ui_open() and _inside == i:
 				WorldStimuli.sound(Kind.TOOLS, to_global(spot_of(i, Sites.BENCH)), BENCH_NOISE, bases[i]["terminal"])
 		# A fire shows whether the breaker is up or not.
@@ -494,7 +513,9 @@ func _mind_hud() -> void:
 	_welcomed = _inside
 	_signature = signature(_inside)
 	var part: float = watch["held"] if not watch.is_empty() and watch["base"] == _inside else -1.0
-	hud.show_base("%s  [%s]" % [bases[_inside]["name"], bases[_inside]["tag"]], _signature["light"], _signature["noise"], powered(_inside), part)
+	var bank := clean_power.charge_of(_inside) if clean_power and int(bases[_inside].get("battery", 0)) > 0 else -1.0
+	var quiet: bool = clean_power != null and clean_power.quiet(_inside)
+	hud.show_base("%s  [%s]" % [bases[_inside]["name"], bases[_inside]["tag"]], _signature["light"], _signature["noise"], powered(_inside), part, bank, quiet)
 
 
 ## How much of their usual range zombies make the player out from. 1 is as ever; only lying low in
@@ -673,10 +694,15 @@ func _slot_key() -> String:
 func save_claims() -> void:
 	var blob := stash._read_file()
 	var held := {}
-	for base in bases:
+	var kits := {}
+	for i in bases.size():
+		var base: Dictionary = bases[i]
 		if not (base["mine"] as Dictionary).is_empty():
 			held[String(base["id"])] = base["mine"]
+		if clean_power:
+			kits[String(base["id"])] = clean_power.pack_of(i)
 	blob[_slot_key()] = held
+	blob[_power_key()] = kits
 	var file := FileAccess.open(save_path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not save the clan bases")
@@ -684,8 +710,14 @@ func save_claims() -> void:
 	file.store_string(JSON.stringify(blob, "\t"))
 
 
+func _power_key() -> String:
+	return stash._slot_key().replace("stash:", "power:")
+
+
 func load_claims() -> void:
-	var held: Variant = stash._read_file().get(_slot_key(), {})
+	var blob: Dictionary = stash._read_file()
+	var held: Variant = blob.get(_slot_key(), {})
+	var kits: Variant = blob.get(_power_key(), {})
 	for i in bases.size():
 		bases[i]["mine"] = {}
 		var row: Variant = held.get(String(bases[i]["id"])) if held is Dictionary else null
@@ -695,6 +727,8 @@ func load_claims() -> void:
 			if tag != "":
 				bases[i]["mine"] = {"tag": tag, "tint": clampi(int(tint), 0, Look.TINTS.size() - 1) if tint is float or tint is int else 0, "power": row.get("power") == true}
 		_settle(i)
+		if clean_power:
+			clean_power.unpack(i, kits.get(String(bases[i]["id"])) if kits is Dictionary else null)
 	if garage:
 		garage.load_state()
 		garage.apply_all()
@@ -781,4 +815,5 @@ func _fit_out(site: Dictionary, root: Node3D, frame: Transform3D, at: Vector3) -
 		"id": site["id"], "name": site["name"], "pad": site["pad"], "at": at, "frame": frame, "root": root,
 		"breaker": breaker, "terminal": desk, "banner": banner, "floods": floods, "lamps": lamps, "generator": engine,
 		"mine": {}, "tag": "", "tint": 0, "power": false, "hoist": null, "lit": false, "night": 0.0,
+		"solar": 0, "wind": 0, "battery": 0, "charge": 0.0,
 	}

@@ -1,8 +1,9 @@
 extends RefCounted
-## Scrap, shop stock and the three plaza bounties, kept per signed-in name.
+## Cash, Scrap, shop stock and the three plaza bounties, kept per signed-in name.
 ##
 ## A run without a screen is a test or a server, never a player, so it neither reads nor writes
 ## the real file. A test that wants to see something saved names a file of its own.
+## Older files that only stored Scrap still load: missing Cash is treated as zero.
 
 const PATH := "user://xenia_trading_post.json"
 const VERSION := 1

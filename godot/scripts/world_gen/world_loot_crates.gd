@@ -17,6 +17,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 
 const RESPAWN_SECONDS := 90.0
 const OPEN_REACH := 2.3
@@ -302,6 +303,11 @@ func _roll_tier(_kind: Meshes.Kind, pad: StringName) -> int:
 ## Any firearm on the roster but the one in hand.
 func _pick_gun() -> String:
 	var choices := GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon)
+	var bonus := PublicWorldEvents.get_night_loot_bonus()
+	if bonus > 1.0 and dice.randf() < 0.28 * (bonus - 1.0):
+		var rare := choices.filter(func(gun: String) -> bool: return gun in Pickup.RARE or gun in Pickup.HEAVY)
+		if not rare.is_empty():
+			return rare[dice.randi() % rare.size()]
 	return choices[dice.randi() % choices.size()]
 
 

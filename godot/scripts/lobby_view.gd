@@ -76,7 +76,7 @@ void fragment() {
 	ALBEDO = wallpaper(SCREEN_UV, VIEWPORT_SIZE);
 }
 """
-## The same picture on a real floor around the character, so their shadow falls into it. The sun
+## The same picture on a real floor around the stage, so its shadow falls into it. The sun
 ## carries part of the picture's own brightness, and a shadow is where that part is missing.
 const FLOOR := """
 shader_type spatial;
@@ -91,8 +91,7 @@ void vertex() {
 void fragment() {
 	float away = length(ground.xz - stand.xz);
 	vec3 shown = wallpaper(SCREEN_UV, VIEWPORT_SIZE);
-	shown *= 1.0 - 0.40 * exp(-away * away * 9.0);
-	float share = shadow * smoothstep(2.9, 1.4, away);
+	float share = shadow * smoothstep(4.8, 3.0, away);
 	EMISSION = shown * (1.0 - share);
 	ALBEDO = shown * share;
 }
@@ -142,8 +141,9 @@ func _ready() -> void:
 	backdrop.size = Vector2(18000.0, 7000.0)
 	_surface(backdrop, BACKDROP).position = Vector3(0.86, -300.0, -3700.0)
 	var ground := PlaneMesh.new()
-	ground.size = Vector2(6.0, 6.0)
-	_surface(ground, FLOOR).position = STAND + Vector3.DOWN * 0.004
+	ground.size = Vector2(10.0, 10.0)
+	# The picture follows the screen, so this only has to sit below the stage in lobby_stage.gd.
+	_surface(ground, FLOOR).position = STAND + Vector3.DOWN * 0.26
 	_set_all("haze", _haze_texture())
 	_set_all("stand", STAND)
 	_glow = _glow_texture()
@@ -283,6 +283,16 @@ func fill_light() -> Dictionary:
 	var to := Wallpapers.entry(_next if not _next.is_empty() else current)
 	var amount := smoothstep(0.0, 1.0, _fade)
 	return {"color": from["fill"].lerp(to["fill"], amount), "energy": lerpf(from["fill_energy"], to["fill_energy"], amount)}
+
+
+## The warm light that catches the character's edges from behind, whatever the wallpaper.
+func rim_light() -> Color:
+	return _sun.light_color.lerp(Color("FF9A45"), 0.55)
+
+
+## How far the lobby camera should drift, in metres, to match the way the picture is swaying.
+func camera_drift() -> Vector2:
+	return Vector2(_sway.x, -_sway.y) * 15.0
 
 
 func _follow_pointer(delta: float) -> void:

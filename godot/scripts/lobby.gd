@@ -4,6 +4,8 @@ const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 
 const ZombieProgress := preload("res://scripts/zombie_progress.gd")
 const Wallpapers := preload("res://scripts/lobby_wallpapers.gd")
+const Stage := preload("res://scripts/lobby_stage.gd")
+const CrewSkin := preload("res://scripts/crew_skin.gd")
 
 var _font_cache: Dictionary = {}
 var _notice: Label
@@ -24,7 +26,14 @@ var _preview_hover := false
 var _preview_pressed := false
 var _preview_drag := false
 var _preview_pointer_delta := Vector2.ZERO
-var _preview_yaw := deg_to_rad(200.0)
+var _preview_yaw := PREVIEW_FRONT
+var _preview_rest := 0.0  # seconds since the player last turned the character
+var _preview_shown := ""  # the gallery id on the stage; a locked one can be looked at but not worn
+var _preview_rims: Array[OmniLight3D] = []
+var _stage: Stage
+var _pivot: Node3D  # turns the character; weapon poses follow their body's parent
+var _bodies: Dictionary = {}  # recently shown people by gallery id, newest last
+var _framing := 0.0  # 0 = lobby view, 1 = gallery view
 var _customize_box: PanelContainer
 var _backdrop: Node3D
 var _wallpapers: Wallpapers
@@ -36,8 +45,14 @@ var _loadout_parent_viewport: Viewport
 var _loadout_prior_disable_3d := false
 var _loadout_prior_world_mode: Node.ProcessMode = Node.PROCESS_MODE_INHERIT
 var _skin_buttons: Dictionary = {}
-var _crew_grid: GridContainer
-var _crew_note: Label
+var _skins_btn: Button
+var _nav_stack: VBoxContainer
+var _customize_return: Control
+var _skin_title: Label
+var _skin_note: Label
+var _skin_swatch: StyleBoxFlat
+var _skin_state: Label
+var _skin_state_box: StyleBoxFlat
 
 var _online_box: PanelContainer
 var _online_status: Label
@@ -98,8 +113,20 @@ const PREVIEW_LIGHT_LAYER := 1 << 19
 const PREVIEW_TOP := 1.82
 const PREVIEW_DRAG_SPEED := 0.012
 const PREVIEW_DRAG_THRESHOLD := 6.0
-const PREVIEW_LIGHT_IDLE := 1.18
-const PREVIEW_LIGHT_HOVER := 1.80
+const PREVIEW_LIGHT_IDLE := 1.85
+const PREVIEW_LIGHT_HOVER := 2.30
+const PREVIEW_FRONT := deg_to_rad(172.0)
+const TURNTABLE_WAIT := 3.0
+const TURNTABLE_SPEED := 0.42
+const CAMERA_AT := Vector3(0.86, 1.28, 3.30)
+const CAMERA_AIM := Vector3(0.86, 1.02, 0.0)
+const GALLERY_DISTANCE := 2.95
+
+const SWAP_TURN := 1.5
+const BODIES_KEPT := 4
+const GALLERY_COLUMNS := 4
+const PACE_COLOR := Color("F0643C")
+const NAV_FILL := Color(0.13, 0.09, 0.14, 0.90)
 
 const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
@@ -165,14 +192,22 @@ func _build_world() -> void:
 	world_root.add_child(_backdrop)
 	_backdrop.show_wallpaper(Wallpapers.for_this_visit())
 
-	_show_body(world_root)
+	_stage = Stage.new()
+	world_root.add_child(_stage)
+	_pivot = Node3D.new()
+	_pivot.position = Stage.STAND
+	_pivot.rotation.y = _preview_yaw
+	world_root.add_child(_pivot)
+	_preview_shown = ZombieProgress.equipped()
+	_show_body()
+	_stage.show_outfit(_outfit_color(_preview_shown), false)
 
 	_preview_camera = Camera3D.new()
 	_preview_camera.fov = 50.0
 	_preview_camera.current = true
-	_preview_camera.position = Vector3(0.86, 1.28, 3.30)
+	_preview_camera.position = CAMERA_AT
 	world_root.add_child(_preview_camera)
-	_preview_camera.look_at(Vector3(0.86, 1.02, 0.0), Vector3.UP)
+	_preview_camera.look_at(CAMERA_AIM, Vector3.UP)
 
 	# A separate soft light brightens just the character, not the wallpaper.
 	_preview_fill = OmniLight3D.new()
@@ -182,6 +217,16 @@ func _build_world() -> void:
 	_preview_fill.light_cull_mask = PREVIEW_LIGHT_LAYER
 	_preview_fill.light_energy = PREVIEW_LIGHT_IDLE
 	world_root.add_child(_preview_fill)
+
+	# Two warm lights behind the shoulders separate the character from the backdrop.
+	for spot: Vector3 in [Vector3(0.40, 1.95, -0.95), Vector3(2.40, 1.75, -0.90)]:
+		var rim := OmniLight3D.new()
+		rim.position = spot
+		rim.omni_range = 3.2
+		rim.light_energy = 6.5
+		rim.light_cull_mask = PREVIEW_LIGHT_LAYER
+		world_root.add_child(rim)
+		_preview_rims.append(rim)
 
 
 func _build_character_preview(root: Control) -> void:
@@ -262,6 +307,7 @@ func _input(event: InputEvent) -> void:
 			_preview_drag = true
 			_preview_hit.mouse_default_cursor_shape = Control.CURSOR_MOVE
 		if _preview_drag:
+			_preview_rest = 0.0
 			_preview_yaw = wrapf(_preview_yaw + event.relative.x * PREVIEW_DRAG_SPEED, -PI, PI)
 		get_viewport().set_input_as_handled()
 
@@ -360,7 +406,8 @@ func _process(delta: float) -> void:
 	# or project the invisible lobby preview behind either screen.
 	if _loadout_world_suspended:
 		return
-	_body.rotation.y = lerp_angle(_body.rotation.y, _preview_yaw, 1.0 - exp(-24.0 * delta))
+	_turn_preview(delta)
+	_frame_preview(delta)
 
 	var foot := _preview_camera.unproject_position(_body.global_position)
 	var head := _preview_camera.unproject_position(_body.global_position + Vector3.UP * PREVIEW_TOP)
@@ -374,10 +421,36 @@ func _process(delta: float) -> void:
 	var highlight := preview_interactive and get_window().has_focus() and (_preview_hover or _preview_drag or _preview_hit.has_focus())
 	var fade := 1.0 - exp(-13.0 * delta)
 	var inspecting := _customize_box.visible and not _loadout.visible
-	var fill := 1.8 if inspecting else (PREVIEW_LIGHT_HOVER if highlight else PREVIEW_LIGHT_IDLE)
+	var fill := 2.0 if inspecting else (PREVIEW_LIGHT_HOVER if highlight else PREVIEW_LIGHT_IDLE)
 	var tint: Dictionary = _backdrop.fill_light()
 	_preview_fill.light_color = tint["color"]
 	_preview_fill.light_energy = lerpf(_preview_fill.light_energy, fill * float(tint["energy"]), fade)
+	for rim in _preview_rims:
+		rim.light_color = _backdrop.rim_light()
+
+
+## The gallery turns the character slowly by itself until the player takes over.
+func _turn_preview(delta: float) -> void:
+	_preview_rest = 0.0 if _preview_pressed else _preview_rest + delta
+	if _customize_box.visible and _preview_rest > TURNTABLE_WAIT:
+		var ease_in := minf(_preview_rest - TURNTABLE_WAIT, 1.0)
+		_preview_yaw = wrapf(_preview_yaw + TURNTABLE_SPEED * ease_in * delta, -PI, PI)
+	_pivot.rotation.y = lerp_angle(_pivot.rotation.y, _preview_yaw, 1.0 - exp((-24.0 if _preview_drag else -8.0) * delta))
+	_stage.face(_pivot.rotation.y)
+
+
+## Drift a little with the backdrop, and slide the character into the open space beside the gallery.
+func _frame_preview(delta: float) -> void:
+	_framing = lerpf(_framing, 1.0 if _customize_box.visible else 0.0, 1.0 - exp(-7.0 * delta))
+	var view := _root.size
+	var away := lerpf(CAMERA_AT.z, GALLERY_DISTANCE, _framing)
+	var metres := 2.0 * away * tan(deg_to_rad(_preview_camera.fov * 0.5)) / maxf(view.y, 1.0)
+	var middle := (_nav_stack.position.x + _nav_stack.size.x + view.x + _customize_box.offset_left) * 0.5
+	var beside := Stage.STAND.x + (view.x * 0.5 - middle) * metres
+	var across := lerpf(CAMERA_AT.x, beside, _framing)
+	var drift: Vector2 = _backdrop.camera_drift()
+	_preview_camera.position = Vector3(across + drift.x, CAMERA_AT.y + drift.y, away)
+	_preview_camera.look_at(Vector3(across, CAMERA_AIM.y, 0.0), Vector3.UP)
 
 
 func _build_ui() -> void:
@@ -409,6 +482,8 @@ func _build_ui() -> void:
 	var release_id := preload("res://scripts/release_version.gd").ID
 	version.text = "VERSION " + release_id if not release_id.is_empty() else "DEVELOPMENT"
 
+	# Only a published build has a version worth showing.
+	version.visible = not release_id.is_empty()
 	version.position = Vector2(69, 148)
 	version.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	version.add_theme_font_override("font", _lobby_font(550))
@@ -418,32 +493,42 @@ func _build_ui() -> void:
 	version.add_theme_constant_override("shadow_offset_y", 1)
 	root.add_child(version)
 
-	var section := _lobby_text("PLAY", 15, Color("FFD4B0"), 700)
-	section.position = Vector2(66, 211)
-	root.add_child(section)
-
 	var stack := VBoxContainer.new()
 	stack.name = "MainNavigation"
-	stack.position = Vector2(64, 244)
-	stack.add_theme_constant_override("separation", 11)
+	stack.position = Vector2(64, 206)
+	stack.add_theme_constant_override("separation", 10)
 	root.add_child(stack)
+	_nav_stack = stack
 
-	_play_btn = _nav_card("ONLINE MMO", "Explore the shared world", "globe", true, _on_play)
-	stack.add_child(_play_btn)
+	_play_btn = _nav_card("PLAY", "Online MMO  •  Explore together", "globe", true, _on_play)
 	_private_btn = _nav_card("LOCAL GAMES", "Challenges, survival & bot matches", "grid", false, _on_private)
-	stack.add_child(_private_btn)
-	stack.add_child(_nav_card("GUN RANGE", "Practice at your own pace", "target", false, _on_gun_range))
+	var gun_range := _nav_card("GUN RANGE", "Practice at your own pace", "target", false, _on_gun_range)
+	var gunsmith := _nav_card("GUNSMITH", "Build and finish your weapons", "wrench", false, _open_gunsmith)
+	_skins_btn = _nav_card("SKINS", "Choose your character", "person", false, _toggle_skins)
+	var nav: Array[Button] = [_play_btn, _private_btn, gun_range, gunsmith, _skins_btn]
+	for card in nav:
+		stack.add_child(card)
+	var last_row := HBoxContainer.new()
+	last_row.add_theme_constant_override("separation", 10)
+	stack.add_child(last_row)
 	_settings_btn = _nav_card("SETTINGS", "", "settings", false, _on_settings)
-	stack.add_child(_settings_btn)
-	stack.add_child(_nav_card("QUIT", "", "exit", false, _on_quit))
-	var nav := stack.get_children()
+	var quit := _nav_card("QUIT", "", "exit", false, _on_quit)
+	for small: Button in [_settings_btn, quit]:
+		small.custom_minimum_size.x = 0
+		small.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		last_row.add_child(small)
+	nav.append(_settings_btn)
 	for i in nav.size():
-		var menu_button := nav[i] as Button
+		var menu_button := nav[i]
 		menu_button.focus_neighbor_right = menu_button.get_path_to(_preview_hit)
 		if i > 0:
 			menu_button.focus_neighbor_top = menu_button.get_path_to(nav[i - 1])
 		if i < nav.size() - 1:
 			menu_button.focus_neighbor_bottom = menu_button.get_path_to(nav[i + 1])
+	_settings_btn.focus_neighbor_right = _settings_btn.get_path_to(quit)
+	quit.focus_neighbor_left = quit.get_path_to(_settings_btn)
+	quit.focus_neighbor_top = quit.get_path_to(_skins_btn)
+	quit.focus_neighbor_right = quit.get_path_to(_preview_hit)
 	_preview_hit.focus_neighbor_left = _preview_hit.get_path_to(_play_btn)
 
 	var invite_col := VBoxContainer.new()
@@ -522,7 +607,8 @@ func _build_ui() -> void:
 	_notice_back = _menu_button("BACK", Vector2(160, 46), 16, false, _hide_notice)
 	notice_col.add_child(_notice_back)
 	_build_customize(root)
-	_build_wallpapers(root, nav[-1] as Button)
+	_build_wallpapers(root, _settings_btn)
+	quit.focus_neighbor_bottom = quit.get_path_to(_wallpapers_btn)
 	root.add_child(_loadout)
 	_loadout.visibility_changed.connect(_restore_loadout_focus)
 	for arg in OS.get_cmdline_user_args():
@@ -645,14 +731,15 @@ func _open_wallpapers() -> void:
 	_wallpapers.open()
 
 
-func _nav_frame(fill: Color, edge: Color, tall: bool, primary: bool) -> StyleBoxFlat:
+func _nav_frame(fill: Color, edge: Color, tall: bool, primary: bool, bar := 0) -> StyleBoxFlat:
 	var frame := StyleBoxFlat.new()
 	frame.bg_color = fill
 	frame.border_color = edge
-	frame.set_border_width_all(1)
-	frame.set_corner_radius_all(10)
-	frame.content_margin_left = 64
-	frame.content_margin_right = 44
+	# The bar down the left marks the card that is hovered or open.
+	frame.border_width_left = bar
+	frame.set_corner_radius_all(8)
+	frame.content_margin_left = 64 if tall else 50
+	frame.content_margin_right = 44 if tall else 8
 	frame.content_margin_top = 0
 	frame.content_margin_bottom = 20 if tall else 0
 	frame.shadow_color = Color(0.06, 0.02, 0.07, 0.24 if primary else 0.13)
@@ -668,6 +755,8 @@ func _nav_icon(kind: String, color: Color) -> Texture2D:
 		"target": '<circle cx="16" cy="16" r="11"/><circle cx="16" cy="16" r="5"/><path d="M16 1v5M16 26v5M1 16h5M26 16h5"/>',
 		"settings": '<path d="M5 8h22M5 16h22M5 24h22"/><circle cx="12" cy="8" r="3" fill="COLOR"/><circle cx="21" cy="16" r="3" fill="COLOR"/><circle cx="10" cy="24" r="3" fill="COLOR"/>',
 		"picture": '<rect x="4" y="6" width="24" height="20" rx="3"/><circle cx="11" cy="13" r="2.4"/><path d="M5 23l7-6 5 4 5-6 6 7"/>',
+		"wrench": '<path d="M20 5a7 7 0 0 0-6.500 9.500L5 23l4 4 8.500-8.500A7 7 0 0 0 27 12l-4 3-4-1-1-4z"/>',
+		"person": '<circle cx="16" cy="10" r="5"/><path d="M6 27c0-6 4-9 10-9s10 3 10 9z"/>',
 		"exit": '<path d="M15 5H6v22h9M12 16h16M22 10l6 6-6 6"/>'
 	}
 	var shape: String = paths.get(kind, "")
@@ -685,22 +774,22 @@ func _nav_card(value: String, subtitle: String, icon: String, primary: bool, cal
 	var button := Button.new()
 	button.text = value
 	button.accessibility_name = value
-	button.custom_minimum_size = Vector2(352, 84 if primary else (77 if tall else 57))
+	button.custom_minimum_size = Vector2(352, 84 if primary else (70 if tall else 52))
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", _lobby_font(750 if primary else 650))
-	button.add_theme_font_size_override("font_size", 24 if primary else (21 if tall else 18))
+	button.add_theme_font_size_override("font_size", 28 if primary else (20 if tall else 16))
 	var ink := Color("33202A") if primary else Color("FFF4E9")
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(key, ink)
-	var normal := _nav_frame(Color("FFBA73") if primary else Color(0.13, 0.09, 0.14, 0.89), Color("FFDAA6") if primary else Color("78505B"), tall, primary)
-	var hover := _nav_frame(Color("FFD095") if primary else Color("4A303E"), Color("FFF0CB") if primary else Color("F4B68E"), tall, primary)
-	var down := _nav_frame(Color("F3A367") if primary else Color("573843"), Color("FFD8A6"), tall, primary)
+	var normal := _nav_frame(Color("FFB45E") if primary else NAV_FILL, Color("FFB45E"), tall, primary)
+	var hover := _nav_frame(Color("FFCB85") if primary else Color("4A2F3D"), Color("FFF4D8") if primary else Color("FFB45E"), tall, primary, 6)
+	var down := _nav_frame(Color("F39C4B") if primary else Color("633C46"), Color("FFF4D8"), tall, primary, 6)
 	var focus := StyleBoxFlat.new()
 	focus.draw_center = false
 	focus.border_color = Color("FFF4D8")
 	focus.set_border_width_all(2)
-	focus.set_corner_radius_all(13)
+	focus.set_corner_radius_all(11)
 	focus.set_expand_margin_all(3)
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
@@ -714,8 +803,8 @@ func _nav_card(value: String, subtitle: String, icon: String, primary: bool, cal
 	pictogram.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	button.add_child(pictogram)
 	pictogram.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	pictogram.offset_left = 19
-	pictogram.offset_right = 47
+	pictogram.offset_left = 20 if tall else 14
+	pictogram.offset_right = 48 if tall else 38
 	pictogram.offset_top = -14
 	pictogram.offset_bottom = 14
 	if tall:
@@ -724,7 +813,7 @@ func _nav_card(value: String, subtitle: String, icon: String, primary: bool, cal
 		description.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		description.offset_left = 64
 		description.offset_right = -40
-		description.offset_top = 45 if primary else 41
+		description.offset_top = 48 if primary else 37
 		description.offset_bottom = description.offset_top + 22
 		var arrow := _lobby_text("›", 29, Color("6A382F") if primary else Color("E5A886"), 600)
 		arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -737,6 +826,11 @@ func _nav_card(value: String, subtitle: String, icon: String, primary: bool, cal
 		arrow.offset_bottom = 18
 	button.pressed.connect(callback)
 	return button
+
+
+## Keep a card lit while the panel it opened is showing.
+func _mark_nav(card: Button, open: bool) -> void:
+	card.add_theme_stylebox_override("normal", _nav_frame(Color("633C46") if open else NAV_FILL, Color("FFB45E"), true, false, 6 if open else 0))
 
 
 func _menu_button(text: String, size: Vector2, font_size: int, play: bool, cb: Callable) -> Button:
@@ -816,113 +910,125 @@ func _hide_notice() -> void:
 		_play_btn.grab_focus()
 
 
-func _show_body(world_root: Node3D) -> void:
+## Put the shown person on the turntable. The last few stay loaded, so going back is instant.
+func _show_body() -> void:
 	if _body:
-		_body.queue_free()
-		_body = null
+		_body.hide()
+		_body.process_mode = Node.PROCESS_MODE_DISABLED
+	if _bodies.has(_preview_shown):
+		_body = _bodies[_preview_shown]
+		_bodies.erase(_preview_shown)
+		_bodies[_preview_shown] = _body
+		_body.process_mode = Node.PROCESS_MODE_INHERIT
+		_body.show()
+		return
 	_body = Node3D.new()
+	_bodies[_preview_shown] = _body
+	if _bodies.size() > BODIES_KEPT:
+		var oldest: String = _bodies.keys()[0]
+		_bodies[oldest].queue_free()
+		_bodies.erase(oldest)
 	_body.set_script(load("res://scripts/mockup_human.gd"))
-	_body.position = Vector3(1.4, 0.0, 0.0)
-	_body.rotation.y = _preview_yaw
-	world_root.add_child(_body)
-	_body.setup(Boot.player_female, false, Boot.player_skin, Boot.player_tint)
+	_pivot.add_child(_body)
+	var tint := "" if _preview_shown == "pace" else _preview_shown
+	_body.setup(Boot.player_female, false, "pace" if _preview_shown == "pace" else "drift", tint)
+	# The weapon last on the Gunsmith bench, with its saved parts and finish.
+	_body.set_weapon(WeaponBuild.bench)
+	# Standing with the weapon carried across the chest shows both off best.
+	_body.animate(0.0, 0.0, true, true, false, true)
 	for mesh in _body.find_children("*", "MeshInstance3D", true, false):
 		mesh.layers |= PREVIEW_LIGHT_LAYER
 
 
 func _build_customize(root: Control) -> void:
 	_customize_box = PanelContainer.new()
+	_customize_box.name = "SkinGallery"
 	_customize_box.visible = false
 	# Sit on the right so the lobby character stays fully visible beside the panel.
 	_customize_box.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	_customize_box.offset_left = -484
-	_customize_box.offset_top = -358
-	_customize_box.offset_right = -56
-	_customize_box.offset_bottom = 414
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("261C27")
-	panel_style.border_color = Color("98675E")
-	panel_style.set_border_width_all(1)
-	panel_style.corner_radius_top_left = 12
-	panel_style.corner_radius_top_right = 12
-	panel_style.corner_radius_bottom_left = 12
-	panel_style.corner_radius_bottom_right = 12
-	panel_style.content_margin_left = 24
-	panel_style.content_margin_right = 24
-	panel_style.content_margin_top = 20
-	panel_style.content_margin_bottom = 20
-	_customize_box.add_theme_stylebox_override("panel", panel_style)
+	_customize_box.offset_left = -624
+	_customize_box.offset_right = -48
+	_customize_box.offset_top = 40
+	_customize_box.offset_bottom = 40
+	_customize_box.grow_vertical = Control.GROW_DIRECTION_BOTH
+	var shell := _portrait_frame(Color("211825"), Color("211825"), 0)
+	shell.set_corner_radius_all(12)
+	shell.set_content_margin_all(20)
+	_customize_box.add_theme_stylebox_override("panel", shell)
 	root.add_child(_customize_box)
 
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
+	col.add_theme_constant_override("separation", 12)
 	_customize_box.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	var title := _lobby_text("SKINS", 30, Color("FFF3E0"), 800)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var owned := ZombieProgress.SKINS.filter(func(skin: Dictionary) -> bool: return ZombieProgress.unlocked(skin["id"])).size()
+	var count := _lobby_text("%d / %d UNLOCKED" % [owned, ZombieProgress.SKINS.size()], 14, Color("FFB45E"), 700)
+	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	count.size_flags_vertical = Control.SIZE_FILL
+	head.add_child(count)
+	col.add_child(_build_skin_details())
 
-	var title := Label.new()
-	title.text = "CHARACTERS"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	title.add_theme_font_override("font", _lobby_font(750))
-	title.add_theme_font_size_override("font_size", 27)
-	title.add_theme_color_override("font_color", Color.WHITE)
-	col.add_child(title)
-
-
-	var outfit := PanelContainer.new()
-	var card := StyleBoxFlat.new()
-	card.bg_color = Color("1D1620")
-	card.set_corner_radius_all(9)
-	card.content_margin_left = 14
-	card.content_margin_right = 14
-	card.content_margin_top = 12
-	card.content_margin_bottom = 12
-	outfit.add_theme_stylebox_override("panel", card)
-	col.add_child(outfit)
-	var details := VBoxContainer.new()
-	details.add_theme_constant_override("separation", 7)
-	outfit.add_child(details)
-	_crew_note = _section_label("FIELD, EMBER, BONE & BLACKOUT UNLOCK IN ZOMBIE ROUNDS")
-	_crew_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	details.add_child(_crew_note)
 	var gallery := GridContainer.new()
-	_crew_grid = gallery
-	gallery.columns = 3
+	gallery.columns = GALLERY_COLUMNS
 	gallery.add_theme_constant_override("h_separation", 8)
 	gallery.add_theme_constant_override("v_separation", 8)
-	details.add_child(gallery)
+	col.add_child(gallery)
 	for skin in ZombieProgress.SKINS:
-		var id := String(skin["id"])
-		var asset_id := "drift" if id.is_empty() else id
-		var pick := _make_portrait_tile(String(skin["name"]), "res://mockup_assets/portraits/crew_%s.png" % asset_id, _equip_skin.bind(id))
-		pick.custom_minimum_size = Vector2(108, 96)
-		var hint := Label.new()
-		hint.name = "UnlockHint"
-		hint.text = ("LOCKED • ROUND %d" % int(skin["round"])) if int(skin["round"]) > 0 else ("LOCKED • %s KILLS" % skin["kills"] if int(skin["kills"]) > 0 else "")
-		hint.add_theme_font_size_override("font_size", 9)
-		hint.add_theme_color_override("font_color", Color.WHITE)
-		hint.add_theme_color_override("font_outline_color", Color("302632"))
-		hint.add_theme_constant_override("outline_size", 3)
-		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pick.add_child(hint)
-		hint.position = Vector2(7, 6)
-		var badge := pick.get_node("EquippedBadge") as Label
-		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-		badge.offset_top = 4
-		badge.offset_bottom = 18
-		badge.offset_right = -7
-		badge.add_theme_color_override("font_outline_color", Color("302632"))
-		badge.add_theme_constant_override("outline_size", 3)
-		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pick := _make_skin_card(skin)
 		gallery.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
-	_refresh_roster()
 
-	_loadout_button = _menu_button("LOADOUT", Vector2(160, 46), 16, false, _loadout.open)
-	col.add_child(_loadout_button)
-	col.add_child(_menu_button("GUNSMITH", Vector2(160, 46), 16, false, _open_gunsmith))
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 8)
+	col.add_child(foot)
+	_loadout_button = _menu_button("LOADOUT", Vector2(0, 46), 16, false, _loadout.open)
+	foot.add_child(_loadout_button)
+	foot.add_child(_menu_button("GUNSMITH", Vector2(0, 46), 16, false, _open_gunsmith))
+	foot.add_child(_menu_button("DONE", Vector2(0, 46), 16, true, _close_customize))
+	for button: Button in foot.get_children():
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_refresh_gallery()
 
-	var done := _menu_button("DONE", Vector2(160, 46), 16, true, _close_customize)
-	done.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	col.add_child(done)
+
+## The strip above the cards: the name, outfit and color of whoever is on the turntable.
+func _build_skin_details() -> Control:
+	var strip := PanelContainer.new()
+	var back := _portrait_frame(Color("33253A"), Color("33253A"), 0)
+	back.set_content_margin_all(12)
+	strip.add_theme_stylebox_override("panel", back)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	strip.add_child(row)
+	var swatch := Panel.new()
+	swatch.custom_minimum_size = Vector2(10, 44)
+	_skin_swatch = _portrait_frame(Color.WHITE, Color.WHITE, 0)
+	_skin_swatch.set_corner_radius_all(4)
+	swatch.add_theme_stylebox_override("panel", _skin_swatch)
+	row.add_child(swatch)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", -2)
+	row.add_child(words)
+	_skin_title = _lobby_text("", 22, Color("FFF3E0"), 750)
+	words.add_child(_skin_title)
+	_skin_note = _lobby_text("", 15, Color("D9C3CB"), 500)
+	words.add_child(_skin_note)
+	var pill := PanelContainer.new()
+	pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_skin_state_box = _pill_style(Color.WHITE)
+	_skin_state_box.content_margin_left = 12
+	_skin_state_box.content_margin_right = 12
+	_skin_state_box.content_margin_top = 4
+	_skin_state_box.content_margin_bottom = 5
+	pill.add_theme_stylebox_override("panel", _skin_state_box)
+	_skin_state = _lobby_text("", 14, Color("33202A"), 750)
+	pill.add_child(_skin_state)
+	row.add_child(pill)
+	return strip
 
 
 func _section_label(text: String) -> Label:
@@ -934,54 +1040,67 @@ func _section_label(text: String) -> Label:
 	return label
 
 
-func _make_portrait_tile(display_name: String, path: String, action: Callable) -> Button:
-	var tile := _menu_button("", Vector2(108, 108), 15, false, action)
-	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tile.clip_contents = true
-	tile.tooltip_text = display_name
+func _pill_style(fill: Color) -> StyleBoxFlat:
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = fill
+	pill.set_corner_radius_all(4)
+	pill.content_margin_left = 6
+	pill.content_margin_right = 6
+	pill.content_margin_top = 1
+	pill.content_margin_bottom = 2
+	return pill
+
+
+func _make_skin_card(skin: Dictionary) -> Button:
+	var id := String(skin["id"])
+	var card := _menu_button("", Vector2(128, 130), 15, false, _pick_skin.bind(id))
+	card.name = "Skin_" + ("drift" if id.is_empty() else id)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var portrait := TextureRect.new()
 	portrait.name = "Portrait"
+	var path := "res://mockup_assets/portraits/crew_%s.png" % ("drift" if id.is_empty() else id)
 	if ResourceLoader.exists(path):
 		portrait.texture = load(path) as Texture2D
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_child(portrait)
-	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	portrait.offset_top = 3
-	portrait.offset_left = 3
-	portrait.offset_right = -3
-	portrait.offset_bottom = -29
+	card.add_child(portrait)
+	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+	portrait.offset_bottom = -32
 
-	var name_label := Label.new()
+	# The outfit's own color runs under its portrait.
+	var stripe := ColorRect.new()
+	stripe.color = _outfit_color(id)
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(stripe)
+	stripe.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	stripe.offset_left = 3
+	stripe.offset_right = -3
+	stripe.offset_top = -32
+	stripe.offset_bottom = -28
+
+	var name_label := _lobby_text(String(skin["name"]), 14, Color("FFF3E0"), 700)
 	name_label.name = "CharacterName"
-	name_label.text = display_name
-	name_label.add_theme_font_override("font", _lobby_font(650))
-	name_label.add_theme_font_size_override("font_size", 14)
-	name_label.add_theme_color_override("font_color", Color("F6F3EE"))
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_child(name_label)
+	card.add_child(name_label)
 	name_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	name_label.offset_left = 9
-	name_label.offset_top = -27
+	name_label.offset_left = 10
+	name_label.offset_top = -28
 	name_label.offset_bottom = -3
 
-	var badge := Label.new()
-	badge.name = "EquippedBadge"
-	badge.text = "ACTIVE"
-	badge.add_theme_font_override("font", _lobby_font(700))
-	badge.add_theme_font_size_override("font_size", 10)
-	badge.add_theme_color_override("font_color", Color("FFCF9B"))
-	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var badge := PanelContainer.new()
+	badge.name = "Badge"
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.add_child(badge)
-	badge.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	badge.offset_top = -27
-	badge.offset_right = -9
-	badge.offset_bottom = -3
-	return tile
+	badge.position = Vector2(8, 8)
+	badge.add_child(_lobby_text("", 11, Color("33202A"), 750))
+	card.add_child(badge)
+	return card
+
+
+## A bright version of an outfit's main color, for the cards and the turntable.
+func _outfit_color(id: String) -> Color:
+	var color: Color = PACE_COLOR if id == "pace" else CrewSkin.member(id)["sleeve"]
+	return Color.from_hsv(color.h, minf(color.s * 1.15, 1.0), maxf(color.v, 0.72))
 
 
 func _portrait_frame(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
@@ -993,56 +1112,93 @@ func _portrait_frame(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
 	return frame
 
 
-func _refresh_roster() -> void:
-	_refresh_gallery()
-
-
 func _wearing(id: String) -> bool:
 	return id == ZombieProgress.equipped()
 
 
+func _unlock_need(skin: Dictionary) -> String:
+	return "ROUND %d" % int(skin["round"]) if int(skin["round"]) > 0 else "%d KILLS" % int(skin["kills"])
+
+
 func _refresh_gallery() -> void:
 	for skin in ZombieProgress.SKINS:
-		var pick: Button = _skin_buttons[skin["id"]]
-		var open := ZombieProgress.unlocked(skin["id"])
-		var equipped := _wearing(skin["id"])
-		pick.disabled = not open
-		pick.modulate.a = 1.0
-		var portrait := pick.get_node("Portrait") as TextureRect
-		portrait.modulate = Color.WHITE if open else Color(0.78, 0.78, 0.78, 1.0)
-		var badge := pick.get_node("EquippedBadge") as Label
-		badge.visible = equipped
-		badge.text = "ACTIVE"
-		badge.add_theme_color_override("font_color", Color("FFCF9B") if equipped else Color("CDBAB8"))
-		pick.get_node("UnlockHint").visible = not open
-		pick.tooltip_text = "%s (equipped)" % skin["name"] if equipped else skin["note"]
-		var normal := Color("4A333B") if equipped else Color("302632")
-		var edge := Color("FDA85A") if equipped else Color("765663")
-		pick.add_theme_stylebox_override("normal", _portrait_frame(normal, edge, 2))
-		pick.add_theme_stylebox_override("disabled", _portrait_frame(normal, edge, 2))
-		pick.add_theme_stylebox_override("hover", _portrait_frame(normal.lightened(.10), edge, 2))
-		pick.add_theme_stylebox_override("pressed", _portrait_frame(normal.lightened(.14), Color("FDA85A"), 2))
+		var id := String(skin["id"])
+		var pick: Button = _skin_buttons[id]
+		var open := ZombieProgress.unlocked(id)
+		var equipped := _wearing(id)
+		var shown := id == _preview_shown
+		(pick.get_node("Portrait") as TextureRect).modulate = Color.WHITE if open else Color(0.58, 0.55, 0.62)
+		var badge := pick.get_node("Badge") as PanelContainer
+		badge.visible = equipped or not open
+		badge.add_theme_stylebox_override("panel", _pill_style(Color("FFB45E") if equipped else Color("191320")))
+		var words := badge.get_child(0) as Label
+		words.text = "EQUIPPED" if equipped else "LOCKED"
+		words.add_theme_color_override("font_color", Color("33202A") if equipped else Color("FFF3E0"))
+		badge.reset_size()
+		pick.accessibility_name = "%s, %s" % [skin["name"], "equipped" if equipped else ("unlocked" if open else "locked, " + _unlock_need(skin).to_lower())]
+		var fill := Color("5A3A45") if shown else Color("33253A")
+		var edge := Color("FFB45E") if equipped else (Color("FFF3E0") if shown else Color("33253A"))
+		pick.add_theme_stylebox_override("normal", _portrait_frame(fill, edge, 3))
+		pick.add_theme_stylebox_override("hover", _portrait_frame(fill.lightened(0.10), edge if equipped or shown else Color("9C7480"), 3))
+		pick.add_theme_stylebox_override("pressed", _portrait_frame(fill.lightened(0.16), Color("FFB45E"), 3))
+		if shown:
+			_skin_title.text = String(skin["name"])
+			_skin_note.text = String(skin["note"]) if open else "%s in Zombie Rounds to unlock" % ("Reach round %d" % int(skin["round"]) if int(skin["round"]) > 0 else "Get %d kills" % int(skin["kills"]))
+			_skin_swatch.bg_color = _outfit_color(id)
+			_skin_state.text = "EQUIPPED" if equipped else "LOCKED"
+			_skin_state.add_theme_color_override("font_color", Color("33202A") if equipped else Color("FFF3E0"))
+			_skin_state_box.bg_color = Color("FFB45E") if equipped else Color("191320")
 
 
-func _equip_skin(id: String) -> void:
-	if _wearing(id) or not ZombieProgress.unlocked(id):
+## Wear an unlocked skin, or just look at a locked one on the turntable.
+func _pick_skin(id: String) -> void:
+	if ZombieProgress.unlocked(id) and not _wearing(id):
+		ZombieProgress.equip(id)
+		ZombieProgress.save()
+	_show_skin(id)
+
+
+func _show_skin(id: String) -> void:
+	if id == _preview_shown:
+		_refresh_gallery()
 		return
-	ZombieProgress.equip(id)
-	ZombieProgress.save()
-	_refresh_roster()
-	_show_body(_world)
+	_preview_shown = id
+	_refresh_gallery()
+	_stage.show_outfit(_outfit_color(id), true)
+	if not _bodies.has(id):
+		# Loading someone new takes a moment. Draw the card and the turntable's color first.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if id != _preview_shown:
+			return
+	_show_body()
+	# The new outfit arrives part-way round and swings to the front.
+	_preview_yaw = PREVIEW_FRONT
+	_preview_rest = 0.0
+	_pivot.rotation.y = PREVIEW_FRONT - SWAP_TURN
 
+
+func _toggle_skins() -> void:
+	if _customize_box.visible:
+		_close_customize()
+	else:
+		_open_customize()
+		_customize_return = _skins_btn
 
 
 func _open_customize() -> void:
 	MENU_FEEDBACK.confirm(_root)
 	_hide_notice()
+	if _wallpapers:
+		_wallpapers.close()
+	_customize_return = _preview_hit
 	_customize_box.visible = true
+	_mark_nav(_skins_btn, true)
+	_preview_rest = 0.0
 	_invite_btn.get_parent().hide()
 	_preview_hit.focus_mode = Control.FOCUS_NONE
 	_end_preview_drag()
-	var worn: Button = _skin_buttons.get(ZombieProgress.equipped())
-	(worn if worn else _loadout_button).grab_focus()
+	(_skin_buttons[ZombieProgress.equipped()] as Button).grab_focus()
 
 
 func _close_customize() -> void:
@@ -1050,10 +1206,13 @@ func _close_customize() -> void:
 	_customize_box.visible = false
 	_loadout.hide()
 	if was_visible:
+		_mark_nav(_skins_btn, false)
+		_show_skin(ZombieProgress.equipped())
+		_preview_yaw = PREVIEW_FRONT
 		_invite_btn.get_parent().show()
 		_preview_hit.focus_mode = Control.FOCUS_ALL
 		_end_preview_drag()
-		_preview_hit.grab_focus()
+		_customize_return.grab_focus()
 
 
 func _restore_loadout_focus() -> void:
@@ -1458,7 +1617,7 @@ func _build_online(root: Control) -> void:
 	_online_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_online_status.add_theme_font_size_override("font_size", 17)
 	_online_status.add_theme_color_override("font_color", Boot.TEXT)
-	_online_status.text = "Link copied! Send it to your friend. They download Xenia, choose ONLINE MMO, and you both meet in the same world."
+	_online_status.text = "Link copied! Send it to your friend. They download Xenia, choose PLAY, and you both meet in the same world."
 	col.add_child(_online_status)
 
 	var link := Label.new()
@@ -1483,7 +1642,7 @@ func _build_online(root: Control) -> void:
 
 func _copy_invite_link() -> void:
 	DisplayServer.clipboard_set(INVITE_LINK)
-	_online_status.text = "Link copied! Send it to your friend. They download Xenia, choose ONLINE MMO, and you both meet in the same world."
+	_online_status.text = "Link copied! Send it to your friend. They download Xenia, choose PLAY, and you both meet in the same world."
 
 
 func _open_online() -> void:

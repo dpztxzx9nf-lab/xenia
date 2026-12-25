@@ -2,6 +2,10 @@ extends Node
 
 signal changed
 
+const QUALITY := preload("res://scripts/graphics_quality.gd")
+const PERF_OVERLAY := preload("res://scripts/perf_overlay.gd")
+const MENU_PATH := "res://scripts/settings_menu.gd"
+
 const BIND_ACTIONS := {
 	"move_forward": "Move forward", "move_back": "Move back",
 	"move_left": "Move left", "move_right": "Move right",
@@ -26,23 +30,26 @@ const WINDOW_MODES := ["Default", "Windowed", "Borderless", "Fullscreen"]
 const RESOLUTIONS := ["Default", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 const FPS_CAPS := [0, 30, 60, 120, 144, 165, 240]
 const RETICLE_COLORS := ["White", "Cyan", "Amber", "Magenta", "Green"]
-const AUDIO_BUSES := {"master": "Master", "effects": "Effects", "music": "Music", "ui": "UI"}
+const AUDIO_BUSES := {"master": "Master", "effects": "Effects", "music": "Music", "ui": "UI", "ambient": "Ambient"}
 const LIMITS := {
 	"look_sens": Vector2(0.05, 4.0), "aim_sens": Vector2(0.05, 2.0),
-	"fov_first": Vector2(60, 108), "fov_third": Vector2(60, 110), "shake": Vector2(0, 1), "bob": Vector2(0, 1),
+	"fov_first": Vector2(60, 110), "fov_third": Vector2(60, 110), "shake": Vector2(0, 1), "bob": Vector2(0, 1),
 	"pad_horizontal": Vector2(0.15, 2.5), "pad_vertical": Vector2(0.15, 2.5), "pad_aim": Vector2(0.15, 1.5),
 	"pad_deadzone_min": Vector2(0.03, 0.35), "pad_deadzone_max": Vector2(0.65, 1.0),
 	"brightness": Vector2(0.7, 1.3), "hud_scale": Vector2(0.85, 1.25), "reticle_size": Vector2(0.6, 1.6),
-	"master": Vector2(0, 1), "effects": Vector2(0, 1), "music": Vector2(0, 1), "ui": Vector2(0, 1),
+	"master": Vector2(0, 1), "effects": Vector2(0, 1), "music": Vector2(0, 1), "ui": Vector2(0, 1), "ambient": Vector2(0, 1),
 }
 const DISPLAY_KEYS := ["window_mode", "resolution"]
+## Chosen outside the settings menu, so restoring the defaults leaves them alone.
+const KEPT_ON_RESET := ["shoulder_framing_v2", "lobby_wallpaper_mode", "lobby_wallpaper", "lobby_wallpaper_favorites", "lobby_wallpaper_timer"]
 
 var defaults: Dictionary = {
 	"look_sens": 1.0, "aim_sens": 0.75, "invert_y": false,
 	"toggle_aim": false, "toggle_crouch": false, "toggle_sprint": false, "binds": {},
 	"start_first_person": false, "aim_down_sights": false, "shoulder_framing_v2": true, "fov_first": 80.0, "fov_third": 80.0, "shoulder_left": false, "shake": 1.0, "bob": 1.0,
-	"window_mode": "Default", "resolution": "Default", "fps_cap": 0, "vsync": true, "brightness": 1.0,
-	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "night_mix": false,
+	"window_mode": "Default", "resolution": "Default", "fps_cap": 0, "vsync": true, "brightness": 1.0, "quality": "High", "show_perf": false,
+	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "ambient": 1.0, "night_mix": false,
+	"mute_master": false, "mute_effects": false, "mute_music": false, "mute_ui": false, "mute_ambient": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
 	"high_contrast": false, "reduced_flashes": false,
 	"global_chat": true, "party_notifications": true,
@@ -54,12 +61,18 @@ var values: Dictionary = {}
 var _current: Dictionary = {}
 var _input_defaults: Dictionary = {}
 var _mutable_keys: Array[StringName] = []
-var _night_effect := -1
+var _night_effects: Dictionary = {}  # Bus name -> its Night Mix compressor
 var _ui: AudioStreamPlayer
 var _brightness_plane: ColorRect
 var _launch_window: Dictionary
 var _window_before_preview: Dictionary = {}
 var _display_key := ""
+var _vsync_set := -1
+var _quality: Node
+var _perf: CanvasLayer
+var _menu_layer: CanvasLayer
+var _menu_is_live := false
+var _before_menu: Dictionary = {}
 var _settings_path := "user://xenia-settings.cfg"
 
 
@@ -77,6 +90,12 @@ func _ready() -> void:
 			_mutable_keys.append(StringName(key))
 	_make_audio()
 	_make_brightness()
+	get_tree().node_added.connect(_route_ambience)
+	if DisplayServer.get_name() != "headless":
+		_quality = QUALITY.new()
+		add_child(_quality)
+		_perf = PERF_OVERLAY.new()
+		add_child(_perf)
 	var cfg := ConfigFile.new()
 	var saved: Dictionary = {}
 	if cfg.load(_settings_path) == OK and cfg.has_section("settings"):
@@ -87,6 +106,9 @@ func _ready() -> void:
 	if not saved.get("shoulder_framing_v2",false):
 		saved["aim_down_sights"]=false
 		saved["shoulder_framing_v2"]=true
+	# Ambience used to share the effects slider, so it starts at the level the player already chose.
+	if saved.has("effects") and not saved.has("ambient"):
+		saved["ambient"] = saved["effects"]
 	values = _validated(saved)
 	Boot.camera_first_person = bool(values["start_first_person"])
 	Boot.camera_left_shoulder = bool(values["shoulder_left"])
@@ -106,6 +128,15 @@ func preview(draft: Dictionary) -> void:
 		_window_before_preview = _window_state()
 	_current = next
 	_apply_runtime(true)
+
+
+## Lets the player see and hear a change before saving it. The window and the bindings wait for Apply.
+func preview_live(draft: Dictionary) -> void:
+	var next := _validated(draft)
+	for key: String in DISPLAY_KEYS + ["binds", "pad_binds"]:
+		next[key] = values[key]
+	_current = next
+	_apply_runtime(true, false)
 
 
 func commit(draft: Dictionary) -> bool:
@@ -132,6 +163,13 @@ func remember(changes: Dictionary) -> bool:
 	for key in changes:
 		_current[key] = values[key]
 	return _save(values)
+
+
+func restore_defaults() -> bool:
+	var fresh := defaults.duplicate(true)
+	for key: String in KEPT_ON_RESET:
+		fresh[key] = values[key]
+	return commit(fresh)
 
 
 func _save(data: Dictionary) -> bool:
@@ -165,10 +203,10 @@ func _validated(draft: Dictionary) -> Dictionary:
 			next[key] = clampf(float(raw), bounds.x, bounds.y)
 		elif defaults[key] is bool and raw is bool:
 			next[key] = raw
-	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "lobby_wallpaper_mode", "lobby_wallpaper_timer"]:
+	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer"]:
 		var choices: Array = {
 			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,
-			"fps_cap": FPS_CAPS, "reticle_color": RETICLE_COLORS, "pad_curve": ["Standard", "Linear"],
+			"fps_cap": FPS_CAPS, "reticle_color": RETICLE_COLORS, "pad_curve": ["Standard", "Linear"], "quality": QUALITY.LEVELS,
 			"lobby_wallpaper_mode": ["single", "rotate_favorites"], "lobby_wallpaper_timer": [0, 45, 60],
 		}[key]
 		if draft.get(key) in choices:
@@ -236,7 +274,9 @@ func _apply_window_state(state: Dictionary) -> void:
 func _apply_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if _current["vsync"] else DisplayServer.VSYNC_DISABLED)
+	if _vsync_set != int(_current["vsync"]):
+		_vsync_set = int(_current["vsync"])
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if _current["vsync"] else DisplayServer.VSYNC_DISABLED)
 	var key := _display_id(_current)
 	if key == _display_key:
 		return
@@ -261,37 +301,62 @@ func _apply_display() -> void:
 			DisplayServer.window_set_position(usable.position + (usable.size - size) / 2)
 
 
-func _apply_runtime(apply_display: bool) -> void:
+func _apply_runtime(apply_display: bool, apply_binds := true) -> void:
 	if apply_display:
 		_apply_display()
 		Engine.max_fps = int(_current["fps_cap"])
-	for key in AUDIO_BUSES:
-		var index := AudioServer.get_bus_index(AUDIO_BUSES[key])
+	for key: String in AUDIO_BUSES:
+		var index := _bus(AUDIO_BUSES[key])
 		var amount := float(_current[key])
-		AudioServer.set_bus_mute(index, amount <= 0.001)
+		AudioServer.set_bus_mute(index, amount <= 0.001 or bool(_current["mute_" + key]))
 		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(amount, 0.001)))
-	if _night_effect >= 0:
-		AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Effects"), _night_effect, _current["night_mix"])
+	for label: String in _night_effects:
+		AudioServer.set_bus_effect_enabled(_bus(label), _night_effects[label], _current["night_mix"])
 	_set_brightness(float(_current["brightness"]))
-	_apply_bindings()
+	if _quality:
+		_quality.apply(String(_current["quality"]))
+	if _perf and _perf.visible != bool(_current["show_perf"]):
+		_perf.set_shown(bool(_current["show_perf"]))
+	if apply_binds:
+		_apply_bindings()
 	changed.emit()
 
 
+## The bus with this name, made now if nothing has made it yet.
+func _bus(label: String) -> int:
+	var index := AudioServer.get_bus_index(label)
+	if index < 0:
+		index = AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(index, label)
+	return index
+
+
+## Background beds ask for the Effects bus. Move them to their own bus as they join the scene.
+func _route_ambience(node: Node) -> void:
+	if not (node is AudioStreamPlayer or node is AudioStreamPlayer3D):
+		return
+	var parent := node.get_parent()
+	var looping: bool = node is AudioStreamPlayer and node.autoplay
+	if node.name == &"FieldAmbience" or looping or (parent and parent.name == &"RegionAmbience"):
+		_bus("Ambient")
+		node.bus = &"Ambient"
+
+
 func _make_audio() -> void:
-	for label in ["Effects", "Music", "UI"]:
-		if AudioServer.get_bus_index(label) < 0:
-			AudioServer.add_bus()
-			AudioServer.set_bus_name(AudioServer.bus_count - 1, label)
-	var effects := AudioServer.get_bus_index("Effects")
-	_night_effect = AudioServer.get_bus_effect_count(effects)
-	var compressor := AudioEffectCompressor.new()
-	compressor.threshold = -23.0
-	compressor.ratio = 3.8
-	compressor.attack_us = 2500.0
-	compressor.release_ms = 130.0
-	compressor.gain = 0.0
-	AudioServer.add_bus_effect(effects, compressor)
-	AudioServer.set_bus_effect_enabled(effects, _night_effect, false)
+	for label: String in AUDIO_BUSES.values():
+		_bus(label)
+	for label in ["Effects", "Ambient"]:
+		var index := _bus(label)
+		var compressor := AudioEffectCompressor.new()
+		compressor.threshold = -23.0
+		compressor.ratio = 3.8
+		compressor.attack_us = 2500.0
+		compressor.release_ms = 130.0
+		compressor.gain = 0.0
+		_night_effects[label] = AudioServer.get_bus_effect_count(index)
+		AudioServer.add_bus_effect(index, compressor)
+		AudioServer.set_bus_effect_enabled(index, _night_effects[label], false)
 	if DisplayServer.get_name() == "headless":
 		return
 	_ui = AudioStreamPlayer.new()
@@ -382,7 +447,7 @@ func _binding_issue(action: String, token: String, draft: Dictionary) -> String:
 	var e := _event_for(token)
 	if e == null:
 		return "Use a key or mouse button."
-	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_M, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F4]:
+	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_M, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F4, KEY_F10]:
 		return "That key is reserved for menus or chat."
 	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
 			and action not in ["weapon_next", "weapon_prev"]:
@@ -557,3 +622,88 @@ func _apply_bindings() -> void:
 			var event := _pad_event_for(pad[name])
 			if event != null:
 				InputMap.action_add_event(action, event)
+
+
+# --- Settings during play ---------------------------------------------------------------
+
+func menu_open() -> bool:
+	return is_instance_valid(_menu_layer)
+
+
+## Adds a Settings button under a pause menu's Resume button, and shows it whenever Resume shows.
+func add_pause_button(resume: Button) -> Button:
+	var button := Button.new()
+	button.text = "SETTINGS"
+	button.custom_minimum_size = resume.custom_minimum_size
+	button.visible = resume.visible
+	button.add_theme_font_size_override("font_size", resume.get_theme_font_size("font_size"))
+	resume.add_sibling(button)
+	resume.visibility_changed.connect(func() -> void: button.visible = resume.visible)
+	button.pressed.connect(open_menu.bind(button))
+	button.add_to_group(&"pause_settings")
+	return button
+
+
+## Opens the settings over the running scene. Without a pause menu behind it, the player's
+## controls are held the same way the full map holds them.
+func open_menu(return_focus: Control = null) -> void:
+	var scene := get_tree().current_scene
+	if menu_open() or scene == null:
+		return
+	_menu_is_live = return_focus == null
+	_before_menu = {"mouse": Input.mouse_mode, "map": Boot.map_open}
+	_menu_layer = CanvasLayer.new()
+	_menu_layer.layer = 30
+	_menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	var menu: Control = load(MENU_PATH).new()
+	menu.in_game = true
+	_menu_layer.add_child(menu)
+	# Last in the scene, so it hears input before the game does.
+	scene.add_child(_menu_layer)
+	menu.dismissed.connect(_close_menu.bind(return_focus))
+	_hold_controls()
+	menu.open()
+
+
+func _close_menu(return_focus: Control) -> void:
+	_menu_layer.queue_free()
+	_menu_layer = null
+	if _menu_is_live:
+		_menu_is_live = false
+		Boot.map_open = _before_menu["map"]
+		Input.mouse_mode = _before_menu["mouse"]
+	elif is_instance_valid(return_focus) and return_focus.is_visible_in_tree():
+		return_focus.grab_focus()
+
+
+func _hold_controls() -> void:
+	if _menu_is_live:
+		Boot.map_open = true
+		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _process(_delta: float) -> void:
+	# A respawn can take the pointer back while the settings are open.
+	if menu_open():
+		_hold_controls()
+	elif _menu_is_live:
+		# The scene ended with the settings still open.
+		_menu_is_live = false
+		Boot.map_open = false
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F10):
+		return
+	var scene := get_tree().current_scene
+	if scene == null or menu_open() or scene.scene_file_path == "res://scenes/lobby.tscn":
+		return
+	get_viewport().set_input_as_handled()
+	# Modes with a pause menu open settings from there, and a timed run is never interrupted.
+	for button: Button in get_tree().get_nodes_in_group(&"pause_settings"):
+		if button.is_visible_in_tree():
+			open_menu(button)
+		return
+	if scene.get("_round_active") != true:
+		open_menu()

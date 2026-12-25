@@ -120,6 +120,7 @@ func _ready() -> void:
 	if Boot.gameplay_mouse_mode() == Input.MOUSE_MODE_CONFINED_HIDDEN:
 		get_viewport().size_changed.connect(_reset_remote_warp)
 	Input.joy_connection_changed.connect(_on_pad_connection_changed)
+	Settings.changed.connect(_reframe)
 	camera.set_cull_mask_value(LOCAL_AVATAR_OCCLUDED_LAYER, false)
 	_default_near = camera.near
 	first_person = Boot.camera_first_person
@@ -377,6 +378,11 @@ func _update_player_visibility() -> void:
 			# Step out of the way as the camera passes through the head.
 			avatar.visible = not eyes and _to_eye < 0.55
 	_sync_muzzle_flash_layer()
+
+
+## Field of view changes show at once, even while the player is held by a menu.
+func _reframe() -> void:
+	set_framing(_is_crouching, _is_aiming, _is_tactical)
 
 
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:

@@ -1064,6 +1064,7 @@ func _build_match_ui() -> void:
 	_resume_button = _button(rows, "RESUME", func() -> void:
 		_pause_requested = false
 		_refresh_match_ui())
+	Settings.add_pause_button(_resume_button)
 	_back_button = _button(rows, "BACK TO LOBBY", _leave_match)
 	Settings.changed.connect(_apply_private_hud_settings)
 	_apply_private_hud_settings()
@@ -1120,7 +1121,7 @@ func _refresh_match_ui() -> void:
 	_start_button.text = "PLAY AGAIN" if phase == "over" else "START ROUND 1"
 	_start_button.disabled = phase == "waiting" and Net.party_expected > 0 and Net.peer_count() + 1 < Net.party_expected
 	var focus := get_viewport().gui_get_focus_owner()
-	if not is_instance_valid(focus) or not _menu.is_ancestor_of(focus):
+	if not Settings.menu_open() and (not is_instance_valid(focus) or not _menu.is_ancestor_of(focus)):
 		var first := _resume_button if _resume_button.visible else (_start_button if _start_button.visible else _back_button)
 		first.grab_focus()
 	if phase == "ended":

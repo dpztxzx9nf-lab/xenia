@@ -403,6 +403,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/raiders/raider_manager.gd").boot(self, zone, player))
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
@@ -801,6 +802,7 @@ func _pick_targets() -> void:
 				best_gap = gap
 				best = body
 		zombie.player = Variants.prey(zombie, open, best)
+	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
 
 
 func _on_own_shot(_from: Vector3, _ends: Array) -> void:
@@ -1708,6 +1710,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
+		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "", key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

@@ -283,11 +283,11 @@ func _draw_card(screen: Vector2) -> void:
 	_lock_icon(Vector2(x + 127, middle), YELLOW if buggy.locked else DIM, buggy.locked)
 	_radio_icon(Vector2(x + 163, middle), YELLOW if buggy.radio_on else DIM)
 	# Fuel.
-	var tone := fuel_tone(buggy.fuel)
+	var tone := fuel_tone(buggy.fuel / maxf(buggy.fuel_max, 1.0) * 100.0)
 	if buggy.is_fuel_low():
 		tone.a = maxf(pulse, 0.6)
 	_pump_icon(Vector2(right - 134, middle), tone)
-	_bar(Rect2(right - 114, middle - 5, 62, 10), buggy.fuel / 100.0, tone)
+	_bar(Rect2(right - 114, middle - 5, 62, 10), buggy.fuel / maxf(buggy.fuel_max, 1.0), tone)
 	var percent := ceili(buggy.fuel)
 	if percent != _fuel_seen:
 		_fuel_seen = percent

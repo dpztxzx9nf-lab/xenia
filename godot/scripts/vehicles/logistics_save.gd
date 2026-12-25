@@ -66,4 +66,4 @@ static func _all() -> Dictionary:
 
 ## A percentage out of a save, or what it is now.
 static func percent(value: Variant, now: float, least := 0.0) -> float:
-	return clampf(float(value), least, 100.0) if (value is float or value is int) and is_finite(value) else now
+	return clampf(float(value), least, 140.0) if (value is float or value is int) and is_finite(value) else now

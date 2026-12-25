@@ -1237,7 +1237,7 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
 				return
 			if wish == "fuel":
-				state["f"] = snappedf(minf(100.0, float(state["f"]) + Condition.CAN), 0.1)
+				state["f"] = snappedf(minf(Sync.FUEL_MAX, float(state["f"]) + Condition.CAN), 0.1)
 			else:
 				var extra := int(state.get("x", 0))
 				var mended := minf(100.0, 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07 + Condition.KIT)

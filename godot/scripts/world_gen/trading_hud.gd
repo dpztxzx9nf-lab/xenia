@@ -14,6 +14,9 @@ const AMBER := Color("FFB03A")
 const MUTED := Color("B4BDC8")
 const SLATE := Color(0.06, 0.08, 0.11, 0.92)
 const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+## The key for each row of the shop, from the top.
+const ROW_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]
+const ROW_NAMES := "1234567890-="
 
 var keeper: Node
 var _chip: Label
@@ -139,7 +142,7 @@ func announce(title: String, note: String) -> void:
 func open_shop(who: Node, cash: int, scrap: int, goods: Array) -> void:
 	_open_panel("shop", who)
 	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
-	_shop_note.text = "1-8 buy    9 exchange Scrap    0 sell harvest    E or ESC close"
+	_shop_note.text = "Row key to buy    X exchange Scrap    H harvest    E or ESC close"
 	_filled = ""
 	_fill_shop(goods, cash, scrap)
 
@@ -205,7 +208,7 @@ func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 	for i in goods.size():
 		var item: Dictionary = goods[i]
 		var row := Button.new()
-		row.text = "%d   %s" % [i + 1, String(item.get("line", "%s    $%d" % [item["label"], int(item["price"])]))]
+		row.text = "%s   %s" % [ROW_NAMES[i], String(item.get("line", "%s    $%d" % [item["label"], int(item["price"])]))]
 		row.disabled = bool(item.get("off", cash < int(item["price"])))
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var id := String(item["id"])
@@ -214,14 +217,14 @@ func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 	if keeper.botany_page:
 		return
 	var swap := Button.new()
-	swap.text = "9   Exchange %d Scrap for $%d" % [keeper.EXCHANGE_SCRAP, keeper.EXCHANGE_CASH]
+	swap.text = "X   Exchange %d Scrap for $%d" % [keeper.EXCHANGE_SCRAP, keeper.EXCHANGE_CASH]
 	swap.disabled = scrap < int(keeper.EXCHANGE_SCRAP)
 	swap.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	swap.pressed.connect(func() -> void: keeper.exchange())
 	_shop_rows.add_child(swap)
 	if keeper._market() != null:
 		var harvest := Button.new()
-		harvest.text = "0   %s" % keeper.Botany.DOOR["line"]
+		harvest.text = "H   %s" % keeper.Botany.DOOR["line"]
 		harvest.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		harvest.pressed.connect(func() -> void: keeper.buy(keeper.Botany.PAGE))
 		_shop_rows.add_child(harvest)
@@ -261,16 +264,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		var n := int(event.physical_keycode) - KEY_1
-		if event.physical_keycode == KEY_0 and _open == "shop":
+		if event.physical_keycode == KEY_X and _open == "shop":
+			if not keeper.botany_page:
+				keeper.exchange()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_H and _open == "shop":
 			keeper.buy(keeper.Botany.BACK if keeper.botany_page else keeper.Botany.PAGE)
 			get_viewport().set_input_as_handled()
-		elif n >= 0 and n <= 8:
+			return
+		var n := ROW_KEYS.find(event.physical_keycode)
+		if n >= 0:
 			var goods: Array = keeper.goods()
 			if _open == "shop" and n < goods.size():
 				keeper.buy(String(goods[n]["id"]))
-			elif _open == "shop" and n == 8 and not keeper.botany_page:
-				keeper.exchange()
 			elif _open == "board":
 				keeper.claim(n)
 			get_viewport().set_input_as_handled()
@@ -284,6 +291,7 @@ func _panel() -> PanelContainer:
 	panel.offset_right = 300
 	panel.offset_top = -280
 	panel.offset_bottom = 280
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var style := StyleBoxFlat.new()
 	style.bg_color = PLATE
 	style.set_corner_radius_all(8)

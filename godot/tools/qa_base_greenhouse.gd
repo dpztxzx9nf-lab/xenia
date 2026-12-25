@@ -144,7 +144,7 @@ func _check_places() -> void:
 	# In the yard's own space, with the barrel and the eaves.
 	var room := Rect2(g.AT.x - Look.HALF - 0.2, g.AT.z - Look.HALF - 0.2, Look.HALF * 2.0 + 0.4, Look.HALF * 2.0 + 0.4)
 	var barrel := Rect2(g.AT.x + Look.BARREL.x - 0.4, g.AT.z + Look.BARREL.z - 0.4, 0.8, 0.8)
-	var others: Array[Rect2] = [Sites.ROOM.grow(0.25), Rect2(-8.6, 5.6, 0.8, 0.8), Rect2(7.7, -4.9, 1.2, 1.8), Rect2(-5.9, 8.3, 2.6, 0.6), Rect2(-6.75, 0.65, 1.1, 1.1), Rect2(6.9, -10.6, 2.5, 5.2), Rect2(Dock.TERMINAL.x - 0.7, Dock.TERMINAL.z - 0.5, 1.4, 1.0), Rect2(Dock.DOCK.x - 2.3, Dock.DOCK.z - 0.6, 3.0, 2.1), Rect2(Dock.PAD.x - 2.4, Dock.PAD.z - 2.4, 4.8, 4.8), Rect2(6.0, 2.9, 5.0, 5.2), Rect2(Sites.WIND.x - 0.6, Sites.WIND.z - 0.6, 1.2, 1.2), Rect2(Sites.PANEL.x - 0.5, Sites.PANEL.z - 0.5, 1.0, 1.0), Rect2(Sites.BATTERY.x - 0.7, Sites.BATTERY.z - 0.7, 1.4, 1.4)]
+	var others: Array[Rect2] = [Sites.ROOM.grow(0.25), Rect2(-8.6, 5.6, 0.8, 0.8), Rect2(7.7, -4.9, 1.2, 1.8), Rect2(-5.9, 8.3, 2.6, 0.6), Rect2(-6.75, 0.65, 1.1, 1.1), Rect2(6.9, -10.6, 2.5, 5.2), Rect2(Sites.GARAGE.x - 2.8, Sites.GARAGE.z - 2.4, 5.6, 4.8), Rect2(Sites.CONSOLE.x - 0.6, Sites.CONSOLE.z - 0.4, 1.2, 0.8), Rect2(Dock.TERMINAL.x - 0.7, Dock.TERMINAL.z - 0.5, 1.4, 1.0), Rect2(Dock.DOCK.x - 2.3, Dock.DOCK.z - 0.6, 3.0, 2.1), Rect2(Dock.PAD.x - 2.4, Dock.PAD.z - 2.4, 4.8, 4.8), Rect2(6.0, 2.9, 5.0, 5.2), Rect2(Sites.WIND.x - 0.6, Sites.WIND.z - 0.6, 1.2, 1.2), Rect2(Sites.PANEL.x - 0.5, Sites.PANEL.z - 0.5, 1.0, 1.0), Rect2(Sites.BATTERY.x - 0.7, Sites.BATTERY.z - 0.7, 1.4, 1.4)]
 	for flood in Sites.FLOODS:
 		others.append(Rect2(flood - Vector2(0.3, 0.3), Vector2(0.6, 0.6)))
 	ok("it stands inside the walls and on nothing else", Rect2(-Sites.HALF, Sites.HALF * 2.0).grow(-0.13).encloses(room) and others.all(func(other: Rect2) -> bool: return not other.intersects(room) and not other.intersects(barrel)))
@@ -157,7 +157,7 @@ func _check_places() -> void:
 
 ## Where a body as wide as the player's meets something on the way from the gate to the prep bench.
 func _walk(i: int) -> Array:
-	var way: Array[Vector2] = [Vector2(0, 8), Vector2(-1.5, 0.1), Vector2(-5.65, 0.1), Vector2(-5.7, -5.2), Vector2(-6.85, -6.1), Vector2(-8.4, -6.3), Vector2(g.AT.x, -5.6), Vector2(g.AT.x, g.AT.z + 1.0)]
+	var way: Array[Vector2] = [Vector2(0, 8), Vector2(-3.6, 6.8), Vector2(-3.6, 0.1), Vector2(-5.65, 0.1), Vector2(-5.7, -5.2), Vector2(-6.85, -6.1), Vector2(-8.4, -6.3), Vector2(g.AT.x, -5.6), Vector2(g.AT.x, g.AT.z + 1.0)]
 	var body := CapsuleShape3D.new()
 	body.radius = 0.32
 	body.height = 1.3
@@ -482,8 +482,8 @@ func _check_market() -> void:
 	await press_interact()
 	ok("the plaza's counter opens", p.trading.ui_open(), p.trading.offered())
 	var cash: int = p.trading.cash
-	await press_key(KEY_0)
-	ok("0 turns to the harvest page", p.trading.botany_page and p.trading.goods().size() == 6, p.trading.goods().size())
+	await press_key(KEY_H)
+	ok("H turns to the harvest page", p.trading.botany_page and p.trading.goods().size() == 6, p.trading.goods().size())
 	var button: Button = p.trading.hud._shop_rows.get_child(-1)
 	await both(3)
 	ok("its buttons stay put long enough to be clicked", is_instance_valid(button) and not button.is_queued_for_deletion())
@@ -493,8 +493,8 @@ func _check_market() -> void:
 		await press_key((KEY_1 + i) as Key)
 		ok("%s sells for Scrap" % Crops.label(Crops.IDS[i]), p.trading.scrap == due and g.satchel.crops[Crops.IDS[i]] == 0, p.trading.scrap)
 	ok("Golden Blossom and Sun-Hemp fetch the most", Crops.CROPS["golden_blossom"]["price"] > Crops.CROPS["sun_hemp"]["price"] and Crops.CROPS["sun_hemp"]["price"] >= 2 * int(Crops.CROPS["stamina_root"]["price"]))
-	await press_key(KEY_9)
-	ok("9 exchanges no Scrap on this page, and no Cash moves", p.trading.scrap == due and p.trading.cash == cash, [p.trading.scrap, p.trading.cash])
+	await press_key(KEY_X)
+	ok("X exchanges no Scrap on this page, and no Cash moves", p.trading.scrap == due and p.trading.cash == cash, [p.trading.scrap, p.trading.cash])
 	ok("nothing sells twice", not p.trading.buy(Market.SELL + "med_herb") and p.trading.scrap == due)
 	p.trading.scrap = 10
 	ok("an upgrade needs the Scrap", not p.trading.buy(Market.UPGRADE) and u.tier == 1)
@@ -502,8 +502,8 @@ func _check_market() -> void:
 	ok("tier 2 adds a bed and a larger barrel", p.trading.buy(Market.UPGRADE) and u.tier == 2 and u.bed_count() == 5 and p.trading.scrap == 220 and u._bed_nodes[4].visible and not u._bed_nodes[5].visible, p.trading.scrap)
 	ok("tier 3 the last one", p.trading.buy(Market.UPGRADE) and u.tier == 3 and u.bed_count() == 6 and u._bed_nodes[5].visible and p.trading.scrap == 60 and not p.trading.buy(Market.UPGRADE), p.trading.scrap)
 	ok("back to the supplies", p.trading.buy(Market.BACK) and p.trading.goods()[0]["id"] == "fuel_can")
-	await press_key(KEY_9)
-	ok("where 9 exchanges Scrap for Cash again", p.trading.scrap == 60 - p.trading.EXCHANGE_SCRAP and p.trading.cash == cash + p.trading.EXCHANGE_CASH, [p.trading.scrap, p.trading.cash])
+	await press_key(KEY_X)
+	ok("where X exchanges Scrap for Cash again", p.trading.scrap == 60 - p.trading.EXCHANGE_SCRAP and p.trading.cash == cash + p.trading.EXCHANGE_CASH, [p.trading.scrap, p.trading.cash])
 	p.trading.close_ui()
 	await both(2)
 

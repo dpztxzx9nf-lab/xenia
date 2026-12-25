@@ -88,7 +88,11 @@ var cabin: Node
 var rope: Node
 var cargo: Node
 var fuel := 100.0  # Percent.
+var fuel_max := 100.0
 var health := 100.0  # Of the engine.
+var health_max := 100.0
+var damage_scale := 1.0
+var ram_power := 1.0
 var condition := Condition.new()
 var trunk := Trunk.new(PLAN["trunk"])
 ## Set where someone answers the key at the cargo doors.
@@ -410,7 +414,7 @@ func get_fuel_pct() -> float:
 ## Pours in some percent of a tank. Returns how much went in. A pilot's engine then starts again.
 func add_fuel(amount: float) -> float:
 	var had := fuel
-	fuel = clampf(fuel + maxf(0.0, amount), 0.0, 100.0)
+	fuel = clampf(fuel + maxf(0.0, amount), 0.0, fuel_max)
 	if pilot and fuel > 0.0:
 		engine_on = true
 	return fuel - had
@@ -421,7 +425,7 @@ func refuel(percent: float) -> void:
 
 
 func is_fuel_full() -> bool:
-	return fuel >= Condition.FULL
+	return fuel >= fuel_max - (100.0 - Condition.FULL)
 
 
 func is_fuel_empty() -> bool:
@@ -429,7 +433,7 @@ func is_fuel_empty() -> bool:
 
 
 func is_fuel_low() -> bool:
-	return fuel < Condition.LOW
+	return fuel < Condition.LOW * fuel_max / 100.0
 
 
 func get_engine_health_pct() -> float:
@@ -437,12 +441,12 @@ func get_engine_health_pct() -> float:
 
 
 func apply_vehicle_damage(amount: float) -> void:
-	health = Condition.worn(health, amount)
+	health = Condition.worn(health, amount * damage_scale)
 
 
 func repair_vehicle(amount: float) -> float:
 	var had := health
-	health = clampf(health + maxf(0.0, amount), 0.0, 100.0)
+	health = clampf(health + maxf(0.0, amount), 0.0, health_max)
 	return health - had
 
 

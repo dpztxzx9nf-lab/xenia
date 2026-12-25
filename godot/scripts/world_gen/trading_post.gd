@@ -17,6 +17,7 @@ const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Botany := preload("res://scripts/world_gen/tycoon/botanical_market.gd")
+const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 
 const REACH := 2.7
 const TILL_REACH := 2.1
@@ -336,8 +337,8 @@ func note_night(seconds: float) -> void:
 func goods() -> Array[Dictionary]:
 	var market := _market()
 	if market == null:
-		return GOODS
-	return market.rows(scrap) if botany_page else GOODS
+		return stock()
+	return market.rows(scrap) if botany_page else stock()
 
 
 func _market() -> Botany:
@@ -591,8 +592,13 @@ func _spec(id: String) -> Dictionary:
 	return {}
 
 
+## Everything on the counter: the field supplies, then the gadgets.
+static func stock() -> Array[Dictionary]:
+	return GOODS + Gadgets.goods()
+
+
 func _good(id: String) -> Dictionary:
-	for good: Dictionary in GOODS:
+	for good: Dictionary in stock():
 		if String(good["id"]) == id:
 			return good
 	return {}
@@ -653,6 +659,9 @@ func _line(row: Dictionary) -> String:
 
 
 func _deliver(id: String) -> bool:
+	if Gadgets.is_one(id):
+		var pouch: Variant = world.get("throwables") if world else null
+		return is_instance_valid(pouch) and pouch.add(id) > 0
 	var pack = _pack()
 	if pack == null:
 		return _deliver_direct(id)

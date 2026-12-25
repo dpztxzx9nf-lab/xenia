@@ -23,6 +23,7 @@ const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -121,6 +122,7 @@ var live_pings: LivePings
 var player_emotes: PlayerEmotes
 var forts: Fortifications
 var _events: WorldEvents
+var poi_gens
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -260,6 +262,9 @@ func _furnish() -> void:
 	wrecks = SearchableWrecks.new()
 	wrecks.setup(zone, player, not Net.using_dedicated)
 	add_child(wrecks)
+	poi_gens = PoiGenerators.new()
+	poi_gens.setup(zone, player)
+	add_child(poi_gens)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -314,6 +319,8 @@ func _become_keeper() -> void:
 	if _drop_view:
 		_events.adopt_drop(_drop_view.state)
 		_events.adopt_hot(_drop_view.hot, _packs)
+	if poi_gens:
+		poi_gens.follow(poi_gens.pack())
 	for pack in _packs:
 		pack["left"] = 0
 	# Carry on with the zombies already on screen.
@@ -381,6 +388,13 @@ func _process(delta: float) -> void:
 	_mark_fallen()
 	_tick_waypoints(delta)
 	_ease_far_poses()
+	if poi_gens:
+		if not Net.using_dedicated and is_keeper:
+			for i in poi_gens.tick_fuel(delta):
+				poi_gens.toast(i, false)
+				if not Net.peers.is_empty():
+					Net.send({"t": "poi_gen", "i": i, "on": false, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
+		poi_gens.present(delta)
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
@@ -593,7 +607,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -718,6 +732,21 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_claim":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_claim(from, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_gen":
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
+				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"poi_gen":
+			if not is_keeper:
+				_hear_gen(data)
+		"poi_resupply":
+			if player:
+				player.resupply_match_ammo()
+				if not player.dying:
+					player.health = player.max_health
+				player._audio.play_cue("buy")
+				WorldSfx.play_pickup(player.global_position)
+				if poi_gens:
+					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
 		"drop_claim":
 			if player:
 				player.resupply_match_ammo()
@@ -786,6 +815,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	_follow_clock(data.get("clock"))
 	_show_run(data.get("run"))
 	_show_events(data.get("drop"), data.get("hot"))
+	if poi_gens:
+		poi_gens.follow(data.get("gen"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
@@ -1267,6 +1298,11 @@ func _tick_interact(delta: float) -> void:
 					Net.send({"op": "supply"})
 				else:
 					player.health = player.max_health
+		elif poi_gens and not poi_gens.offer(zone.to_local(player.global_position), key).is_empty():
+			var offer: Dictionary = poi_gens.offer(zone.to_local(player.global_position), key)
+			text = String(offer.get("text", ""))
+			if pressed and String(offer.get("act", "")) != "":
+				_ask_gen(String(offer["act"]), int(offer["i"]))
 		elif forts and forts.near_own():
 			text = forts.prompt(key)
 			if pressed:
@@ -1334,6 +1370,63 @@ func _remote_for(id: int) -> Node3D:
 	var friend := super._remote_for(id)
 	friend.frame = _frame
 	return friend
+
+
+func _ask_gen(act: String, i: int) -> void:
+	if poi_gens == null or player == null:
+		return
+	var here: Vector3 = zone.to_local(player.global_position)
+	if Net.using_dedicated:
+		if act == "resupply":
+			Net.send({"op": "poi_resupply", "i": i})
+		else:
+			Net.send({"op": "poi_gen", "do": act, "i": i})
+		return
+	if is_keeper:
+		_apply_gen(act, i, here, true)
+		return
+	Net.send_to(_keeper, {"t": "ow_gen", "do": act, "i": i})
+
+
+func _handle_gen(from: int, data: Dictionary, spot: Vector3, standing: bool) -> void:
+	if not standing:
+		return
+	_apply_gen(String(data.get("do", "")), int(data.get("i", -1)), spot, false)
+	if String(data.get("do", "")) == "resupply" and poi_gens and poi_gens.can_resupply(int(data.get("i", -1)), spot, 0.0):
+		var now := Time.get_ticks_msec()
+		if now < int(poi_gens.supply_ready_at.get(from, 0)):
+			return
+		poi_gens.supply_ready_at[from] = now + int(PoiGenerators.RESUPPLY_COOLDOWN * 1000.0)
+		Net.send_to(from, {"t": "poi_resupply"})
+
+
+func _apply_gen(act: String, i: int, spot: Vector3, mine: bool) -> void:
+	if poi_gens == null:
+		return
+	if act == "resupply":
+		if not poi_gens.can_resupply(i, spot, poi_gens.resupply_wait if mine else 0.0):
+			return
+		if mine and player:
+			player.resupply_match_ammo()
+			player.health = player.max_health
+			player._audio.play_cue("buy")
+			WorldSfx.play_pickup(player.global_position)
+			poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
+		return
+	if not poi_gens.apply(act, i, spot):
+		return
+	poi_gens.toast(i, true)
+	if not Net.peers.is_empty():
+		Net.send({"t": "poi_gen", "i": i, "on": true, "do": act, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
+
+
+func _hear_gen(data: Dictionary) -> void:
+	if poi_gens == null:
+		return
+	if data.has("gen"):
+		poi_gens.follow(data.get("gen"))
+	var i := int(data.get("i", -1))
+	poi_gens.toast(i, data.get("on", false) == true)
 
 
 # Field supply drops and POI hotspots
@@ -1613,6 +1706,19 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			var mine := _clean_name(String(data.get("name", "")))
 			if mine != "":
 				_names[Net.local_id] = mine
+			if poi_gens and data.has("gen"):
+				poi_gens.follow(data.get("gen"))
+		"poi_gen":
+			_hear_gen(data)
+		"poi_resupply":
+			if player:
+				if not stale:
+					player.health = float(data.get("health", player.health))
+				player.resupply_match_ammo()
+				player._audio.play_cue("buy")
+				WorldSfx.play_pickup(player.global_position)
+				if poi_gens:
+					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
 		"feed":
 			_saw_feed = true
 			if social:

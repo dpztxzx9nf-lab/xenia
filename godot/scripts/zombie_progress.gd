@@ -67,10 +67,14 @@ static func equip(id: String) -> void:
 
 
 static func unlocked(id: String) -> bool:
+	var known := false
 	for skin in SKINS:
 		if skin["id"] == id:
+			known = true
+			if load("res://scripts/dev_mode.gd").enabled():
+				return true
 			return best_round >= skin["round"] and kills >= skin["kills"]
-	return false
+	return known
 
 
 ## Returns the names of anything newly unlocked.

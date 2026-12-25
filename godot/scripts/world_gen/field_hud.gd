@@ -32,6 +32,12 @@ var drop_at := Vector2.INF
 var hotspots: Array[Vector2] = []
 var event_at := Vector2.INF
 var extracts: Array[Vector2] = []
+## The clan bases that somebody holds, as clan_bases.gd describes them.
+var bases: Array[Dictionary] = []:
+	set(rows):
+		bases = rows
+		if _strip:
+			_strip.queue_redraw()
 var trade_at := Vector2.INF
 
 var _zone: Node3D
@@ -284,6 +290,16 @@ func _draw_markers(font: Font) -> void:
 				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color("FFB03A", fade), true, -1.0, true)
 				if fade > 0.3:
 					_foot(font, x, Pins.metres(event_gap.length()), 13, Color("FFB03A", fade))
+	for row in bases:
+		var base_gap: Vector2 = row["at"] - here
+		var base_far := base_gap.length()
+		if base_far > 20.0 and base_far < SIGHT:
+			var x := _across(heading_of(Vector3(base_gap.x, 0, base_gap.y)))
+			var fade := _fade(x)
+			if fade > 0.05:
+				Pins.base_sign(_strip, Vector2(x, SIGN_Y), 6.5, row, fade)
+				if fade > 0.3:
+					_foot(font, x, "%s %s" % [row["tag"], Pins.metres(base_far)], 13, Color((row["tint"] as Color).lightened(0.25), fade))
 	if trade_at.is_finite():
 		var trade_gap := trade_at - here
 		var trade_far := trade_gap.length()

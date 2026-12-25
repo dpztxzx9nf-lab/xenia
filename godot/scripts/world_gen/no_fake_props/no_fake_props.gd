@@ -100,12 +100,7 @@ func _ready() -> void:
 	for row in Spots.FENCES:
 		var pad: Dictionary = _zone.field.poi(Spots.BUILDINGS[row[0]][0])
 		for part in Spots.lengths(row):
-			var fence := Fence.new()
-			fence.setup(pad["id"], row[1], row[2], _stand(pad, part[0]), _stand(pad, part[1]), part[2])
-			fence.knocked.connect(func(_fence: Fence, at: Vector3) -> void: _play("knock", at))
-			fence.splintered.connect(_on_fence_splintered)
-			add_child(fence)
-			fences.append(fence)
+			put_fence(pad["id"], row[1], row[2], _stand(pad, part[0]), _stand(pad, part[1]), part[2])
 	for row in Spots.CONTAINERS:
 		var pad: Dictionary = _zone.field.poi(Spots.BUILDINGS[row[0]][0])
 		var container := Searchable.new()
@@ -187,6 +182,17 @@ func shift_world(by: Vector3) -> void:
 
 # Putting it all up
 
+## One length of fence between two places in here. It is set down when anyone comes near.
+func put_fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: Vector3, last: bool) -> Fence:
+	var fence := Fence.new()
+	fence.setup(id, style, paint, from, to, last)
+	fence.knocked.connect(func(_fence: Fence, at: Vector3) -> void: _play("knock", at))
+	fence.splintered.connect(_on_fence_splintered)
+	add_child(fence)
+	fences.append(fence)
+	return fence
+
+
 ## Hang a door in every doorway and glaze every window of the places that are near.
 func _raise_openings(most: int) -> void:
 	var here := to_local(_player.global_position)
@@ -204,25 +210,32 @@ func _raise_openings(most: int) -> void:
 			if row["kind"] == &"sealed":
 				continue  # The kit has already nailed that one up.
 			most -= 1
-			var at: Transform3D = base * (row["xf"] as Transform3D)
-			if row["kind"] == &"door":
-				var door := Door.new()
-				door.setup(id, row, id in STEEL_PADS)
-				door.transform = at
-				door.opened.connect(func(which: Door) -> void: _play("door_open", which.aim_center()))
-				door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
-				door.bashed.connect(_on_door_bashed)
-				door.burst.connect(_on_door_burst)
-				add_child(door)
-				doors.append(door)
-			else:
-				var pane := Pane.new()
-				pane.setup(id, row, done)
-				pane.transform = at
-				pane.shattered.connect(_on_pane_shattered)
-				add_child(pane)
-				panes.append(pane)
+			fit(id, row, base, done)
 		_built[id] = done
+
+
+## Put the live door or pane into one opening that a building kit left. `base` is where the kit's
+## own middle is in here.
+func fit(id: StringName, row: Dictionary, base: Transform3D, number: int) -> Node3D:
+	var at: Transform3D = base * (row["xf"] as Transform3D)
+	if row["kind"] == &"door":
+		var door := Door.new()
+		door.setup(id, row, id in STEEL_PADS)
+		door.transform = at
+		door.opened.connect(func(which: Door) -> void: _play("door_open", which.aim_center()))
+		door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
+		door.bashed.connect(_on_door_bashed)
+		door.burst.connect(_on_door_burst)
+		add_child(door)
+		doors.append(door)
+		return door
+	var pane := Pane.new()
+	pane.setup(id, row, number)
+	pane.transform = at
+	pane.shattered.connect(_on_pane_shattered)
+	add_child(pane)
+	panes.append(pane)
+	return pane
 
 
 ## A fence or a container is set down once the floor meant for it is there: the first time

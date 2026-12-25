@@ -34,6 +34,7 @@ const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
+const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
 const TradingPost := preload("res://scripts/world_gen/trading_post.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -150,6 +151,7 @@ var public_events: PublicWorldEvents
 var poi_gens
 var extract_beacons
 var benches
+var clan_bases: ClanBases
 var trading
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -342,6 +344,10 @@ func _furnish() -> void:
 	benches.setup(zone, player)
 	benches.generators = poi_gens
 	add_child(benches)
+	clan_bases = ClanBases.new()
+	clan_bases.setup(zone, player, no_fake, landmarks)
+	clan_bases.changed.connect(func() -> void: field_hud.bases = clan_bases.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
+	add_child(clan_bases)
 	trading = TradingPost.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
@@ -526,6 +532,8 @@ func _process(delta: float) -> void:
 		extract_beacons.present(delta)
 		if field_hud:
 			field_hud.extracts = extract_beacons.map_spots()
+	if clan_bases:
+		clan_bases.present(delta)
 	if trading:
 		trading.tick_world(delta)
 		if field_hud:
@@ -923,6 +931,12 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_gen":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_bases":
+			if clan_bases:
+				clan_bases.accept(from, data.get("b"))
+		"ow_base_flip":
+			if clan_bases and remotes.has(from) and remotes[from].got_state:
+				clan_bases.accept_flip(data, zone.to_local(remotes[from].global_position), from == _keeper)
 		"ow_lift":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_extract(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -1476,7 +1490,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (trading and trading.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (trading and trading.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1552,7 +1566,7 @@ func _tick_interact(delta: float) -> void:
 	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near() and not logistics.ui_open()
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (trading and trading.ui_open()), key, pressed)
+	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()), key, pressed)
 	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
@@ -1589,11 +1603,17 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if benches.ui_open():
 			bench_free = true
 		benches.tick(bench_free, key, pressed)
+	if clan_bases:
+		var base_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
+		base_free = base_free and not (stash and (stash.ui_open() or stash.offered() != "")) and not (benches and (benches.ui_open() or benches.offered() != ""))
+		clan_bases.tick(base_free, key, pressed)
 	if landmarks:
 		var marks_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
 		if stash and (stash.ui_open() or stash.offered() != ""):
 			marks_free = false
 		if benches and (benches.ui_open() or benches.offered() != ""):
+			marks_free = false
+		if clan_bases and (clan_bases.ui_open() or clan_bases.offered() != ""):
 			marks_free = false
 		landmarks.tick(marks_free, key, pressed)
 	if trading:
@@ -1614,6 +1634,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		var taken := loot != null and loot.hud != null and loot.hud.offered() != "" or wrecks != null and wrecks.offered() != ""
 		taken = taken or stash != null and (stash.ui_open() or stash.offered() != "")
 		taken = taken or benches != null and (benches.ui_open() or benches.offered() != "")
+		taken = taken or clan_bases != null and (clan_bases.ui_open() or clan_bases.offered() != "")
 		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)

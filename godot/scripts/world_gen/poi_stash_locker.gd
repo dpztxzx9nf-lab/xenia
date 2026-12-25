@@ -43,6 +43,8 @@ var supplies: Dictionary = {"ammo": 0, "armor": 0, "meds": 0}
 var stash_path := STASH_PATH
 ## When set, used instead of Account so a check can sign a name in.
 var owner_name := ""
+## What the prompt and the panel call it.
+var title := "Stash Locker"
 ## Optional POI generators. Hubs with a generator only open while that set is running.
 var generators = null
 
@@ -108,9 +110,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "")
 		return
 	if not _powered(locker):
-		hud.offer(key, "Stash Locker needs power")
+		hud.offer(key, title + " needs power")
 		return
-	hud.offer(key, "Open Stash Locker")
+	hud.offer(key, "Open " + title)
 	if pressed:
 		open_locker(int(locker["id"]))
 		hud.offer("", "")
@@ -507,11 +509,11 @@ func _build_ui() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_panel.add_child(col)
-	var title := Label.new()
-	title.text = "STASH LOCKER"
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", AMBER)
-	col.add_child(title)
+	var heading := Label.new()
+	heading.text = title.to_upper()
+	heading.add_theme_font_size_override("font_size", 26)
+	heading.add_theme_color_override("font_color", AMBER)
+	col.add_child(heading)
 	_held = Label.new()
 	_held.add_theme_font_size_override("font_size", 16)
 	_held.add_theme_color_override("font_color", INK)

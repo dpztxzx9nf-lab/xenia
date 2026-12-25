@@ -327,6 +327,7 @@ func _draw_sheet() -> void:
 		_draw_place(id, me)
 	_draw_drop()
 	_draw_public_event()
+	_draw_bases()
 	_draw_extracts()
 	_draw_trade()
 	_draw_pings()
@@ -391,6 +392,26 @@ func _draw_extracts() -> void:
 		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
 		_sheet.draw_circle(at, 8.5, Pins.EXTRACT, true, -1.0, true)
 		_text(_sheet, at + Vector2(12, 4), "EXTRACT", 13, Color("B8F4FF"), false)
+
+
+func _draw_bases() -> void:
+	var font := get_theme_default_font()
+	for row in base_marks():
+		var spot := place_on(row["at"])
+		var at := spot
+		# A base stands beside the place it belongs to. From afar it steps aside, down and to the
+		# left, where the places do not write.
+		if _zoom <= 6.0:
+			at += Vector2(-26, 24)
+			_sheet.draw_line(spot, at, Color(row["tint"], 0.8), 1.5, true)
+		Pins.base_sign(_sheet, at, 8.0 if row["claimed"] else 6.0, row)
+		if not row["claimed"] and _zoom <= 6.0:
+			continue
+		var y := 2.0
+		for line: Array in [[row["name"], 13, (row["tint"] as Color).lightened(0.35)], [row["status"], 12, INK if row["claimed"] else DIM]]:
+			var wide := font.get_string_size(line[0], HORIZONTAL_ALIGNMENT_LEFT, -1, line[1]).x
+			_text(_sheet, at + Vector2(-14.0 - wide, y), line[0], line[1], line[2], false)
+			y += 14.0
 
 
 func _draw_public_event() -> void:
@@ -579,6 +600,14 @@ func extract_spots() -> Array[Vector2]:
 	if play_root and play_root.get("extract_beacons"):
 		spots = play_root.extract_beacons.map_spots()
 	return spots
+
+
+## Every clan base, as clan_bases.gd describes them.
+func base_marks() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	if play_root and play_root.get("clan_bases"):
+		found = play_root.clan_bases.markers()
+	return found
 
 
 func vehicle_spots() -> Array[Vector2]:

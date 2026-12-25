@@ -89,3 +89,10 @@ Universal Animation Library 2 (ual/UAL2_Standard.glb)
    License: CC0 1.0 Universal
    License file: QUATERNIUS-UAL2-LICENSE.txt
    Used for real retargeted motion-capture clips on the player skeleton (Slide_Start, Slide_Loop, Slide_Exit, ClimbUp_1m vault/mantle, LayToIdle downed recovery).
+
+Mesh2Motion Human Locomotion & Rifle Animations (locomotion/*.glb)
+   Files: rifle-idle.glb, rifle-walk.glb, rifle-run.glb, strafe-left.glb, strafe-right.glb, walk-backwards.glb, rifle-reload.glb, rifle-fire.glb
+   Source: https://github.com/Mesh2Motion/mesh2motion-app (static/assets/human/animations/)
+   License: CC0 1.0 Universal
+   License file: MESH2MOTION-CC0-LICENSE.txt
+   Decoded from EXT_meshopt_compression to standard uncompressed glTF binary (.glb) via gltf-transform for native Godot 4.8 loading. Retargeted 1-to-1 onto Xenia's 65-bone player skeleton and driven by an AnimationTree BlendSpace2D (scripts/anim_locomotion_blend.gd).

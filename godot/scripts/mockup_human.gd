@@ -196,6 +196,7 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 	if _src2:
 		var src2_hip := _global_rest(_src2, _src2.find_bone("pelvis")).origin.y
 		_hip_scale2 = dst_hip / maxf(src2_hip, 0.001)
+	_loco = AnimLocomotionBlend.new(self)
 	_attach_rifle()
 	_play_hold_clip()
 	_play_clip("Idle_Loop")
@@ -979,6 +980,8 @@ var _gun_push := Vector3.ZERO
 var _stride := 1.0
 var _travel_yaw := 0.0  # The way travelled, on the same side of the body as `_step_yaw`.
 var _travel_yaw_blend := 0.0
+var _local_move := Vector2.ZERO  # Aim-relative horizontal velocity: x = right, y = forward (m/s).
+var _loco: RefCounted
 const HIP_BOB := 0.45  # The clips bounce more than a person does.
 
 
@@ -990,14 +993,19 @@ func set_move_tech_pose(kind: String, weight: float) -> void:
 func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> void:
 	_player_stance = true
 	_player_crouch = crouching
+	var up := global_basis.y.normalized()
+	var facing := (-global_basis.z).slide(up).normalized()
+	var right_axis := global_basis.x.slide(up).normalized()
+	var travel := stride.slide(up)
+	if travel.length() > 0.08:
+		_local_move = Vector2(travel.dot(right_axis), travel.dot(facing))
+	else:
+		_local_move = Vector2.ZERO
 	if not steer_stride:
 		_step_yaw = 0.0
 		_travel_yaw = 0.0
 		_step_backwards = false
 		return
-	var up := global_basis.y.normalized()
-	var facing := (-global_basis.z).slide(up).normalized()
-	var travel := stride.slide(up)
 	if travel.length_squared() > 0.04:
 		travel = travel.normalized()
 		var forward_dot := facing.dot(travel)
@@ -1019,6 +1027,14 @@ func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> 
 
 func supports_aim_pose() -> bool:
 	return is_pistol() or _has_long_gun_pose()
+
+
+func get_locomotion_blend_pos() -> Vector2:
+	return _loco.blend_pos if _loco != null else Vector2.ZERO
+
+
+func get_locomotion_weight() -> float:
+	return _loco.weight if _loco != null else 0.0
 
 
 func set_weapon_pose(reload_phase: float, pitch: float) -> void:
@@ -1053,19 +1069,24 @@ func _process(delta: float) -> void:
 	_kick = maxf(_kick - delta, 0.0)
 	_tick_swing(delta)
 	_tick_mocap_move_tech(delta)
+	_tick_locomotion_blend(delta)
 	_apply_pose(delta)
 	if _downed:
 		return
 	var mocap_tech := _is_mocap_move_tech()
+	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
 	_player_crouch_blend = move_toward(_player_crouch_blend, 1.0 if _player_crouch else 0.0, delta / 0.14)
+	if _loco != null and loco_w > 0.001 and _player_crouch_blend > 0.001 and not mocap_tech and _hit_left <= 0.0:
+		_loco.apply_crouch_overlay(_player_crouch_blend)
 	_step_yaw_blend = lerpf(_step_yaw_blend, _step_yaw, 1.0 - exp(-17.0 * delta))
 	_travel_yaw_blend = lerpf(_travel_yaw_blend, _travel_yaw, 1.0 - exp(-17.0 * delta))
-	if _dst and not mocap_tech and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
+	var legacy_twist := _step_yaw_blend * (1.0 - loco_w)
+	if _dst and not mocap_tech and absf(legacy_twist) > 0.001 and _hit_left <= 0.0:
 		var rig_up := (_dst.global_basis.orthonormalized().inverse() * global_basis.y).normalized()
 		for name in ["thigh_l", "thigh_r"]:
 			var bone := _dst.find_bone(name)
 			if bone >= 0:
-				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
+				_rotate_bone_global(bone, Quaternion(rig_up, legacy_twist))
 	_tick_turn_equip(delta)
 	_ease_posture(delta)
 	_plant_feet(delta)
@@ -1316,6 +1337,7 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 
 
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
+const AnimLocomotionBlend := preload("res://scripts/anim_locomotion_blend.gd")
 var _move_tech_phase := 0.5
 var _move_tech_poser: RefCounted
 
@@ -1441,6 +1463,12 @@ func _sample_foot_contacts(delta: float) -> void:
 	if not foot_contact.has_connections():
 		return
 	_step_cooldown = maxf(0.0, _step_cooldown - delta)
+	if _loco != null and _loco.weight > 0.5:
+		var loco_step: int = _loco.consume_step()
+		if loco_step >= 0 and _step_cooldown <= 0.0 and _land_left <= PLAYER_LAND_TIME - 0.11:
+			_step_cooldown = 0.12
+			foot_contact.emit(loco_step == 0)
+		return
 	if _anim == null or not STEP_CONTACTS.has(_clip) or not _player_grounded or _player_pace < 0.55:
 		_step_sample_clip = ""
 		return
@@ -1510,10 +1538,19 @@ func _plant_feet(delta: float) -> void:
 	if _hit_left > 0.0 or _swing_left > 0.0 or _is_mocap_move_tech():
 		_feet.reset()
 		return
-	var gait: bool = GAIT_SPEED.has(_clip)
-	# The thighs only turn part of the way. The feet go the rest.
-	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend)
+	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
+	var gait: bool = GAIT_SPEED.has(_clip) or (loco_w > 0.5 and _player_pace > 0.22)
+	# The thighs only turn part of the way for forward clips; real strafe mocap already steps sideways.
+	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend) * (1.0 - loco_w)
 	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, _stride, HIP_BOB, _clip in ["Jog_Fwd_Loop", "Sprint_Loop"])
+
+
+func _tick_locomotion_blend(delta: float) -> void:
+	if _loco == null:
+		return
+	var blocked := not _player_stance or _downed or _hit_left > 0.0 or _swing_left > 0.0 or _getup_left > 0.0 or pose_clip != "" or _is_mocap_move_tech()
+	var has_long_gun := _has_long_gun_pose() and _rifle != null and _rifle.visible
+	_loco.tick(delta, _local_move, _player_pace, _player_grounded, _sprinting, _player_crouch, has_long_gun, blocked)
 
 
 func _apply_pose(_delta: float = 0.0) -> void:
@@ -1562,6 +1599,8 @@ func _apply_pose(_delta: float = 0.0) -> void:
 				local_origin = _blend_pos.lerp(local_origin, blend_weight)
 			_dst.set_bone_pose_position(d, local_origin)
 			_shown_pos = local_origin
+	if _loco != null and _loco.weight > 0.001 and not _use_ual2:
+		_shown_pos = _loco.apply_pose(_shown_rot, _shown_pos)
 	if _is_mocap_move_tech():
 		var mw := smoothstep(0.0, 1.0, _move_tech_weight)
 		for pair in _pairs2:

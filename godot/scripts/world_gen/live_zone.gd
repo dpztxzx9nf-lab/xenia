@@ -11,6 +11,7 @@ extends Node3D
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const TERRAIN_LAYER := 1 << 6  # As well as layer 1, so a ray can ask for the ground alone.
 ## Closer than WorldOrigin's own limit, so shared bodies never lean by more than a few degrees.
 const RECENTRE := 1000.0
@@ -132,16 +133,22 @@ func height_at(x: float, z: float) -> float:
 	return Places.height_at(x, z)
 
 
-## The floor of the bunker that a spot is in, or else the ground there.
+## The floor of the bunker or the tunnel that a spot is in, or else the ground there.
 func floor_at(spot: Vector3) -> float:
-	var below := Bunkers.footing(spot)
+	var below := _under_ground(spot)
 	return height_at(spot.x, spot.z) if below.normal == Vector3.ZERO else _on_plane(below, spot.x, spot.z)
 
 
+# A floor under the ground, or a plane without a normal.
+func _under_ground(spot: Vector3) -> Plane:
+	var below := Drains.footing(spot)
+	return below if below.normal != Vector3.ZERO else Bunkers.footing(spot)
+
+
 ## The plane of the ground under a spot: the very triangle, once that ground is loaded. In a
-## bunker it is the floor or the stairs.
+## bunker or a storm drain it is the floor, the stairs or the bed of the water.
 func footing(spot: Vector3) -> Plane:
-	var below := Bunkers.footing(spot)
+	var below := _under_ground(spot)
 	if below.normal != Vector3.ZERO:
 		return below
 	var from := to_global(spot + Vector3.UP * 0.7)
@@ -176,7 +183,7 @@ func ground_plane(x: float, z: float) -> Plane:
 ## Asphalt or paving, as a tyre feels it. Takes a place in the scene.
 func is_paved(at: Vector3) -> bool:
 	var spot := to_local(at)
-	if Bunkers.inside(spot) >= 0:
+	if Bunkers.inside(spot) >= 0 or Drains.inside(spot):
 		return true
 	if on_deck(Vector2(spot.x, spot.z)):
 		return true

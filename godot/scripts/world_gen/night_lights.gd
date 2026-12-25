@@ -94,12 +94,15 @@ func refresh() -> void:
 			continue
 		if not detail.has_node(^"NightGlow"):
 			_dress(detail)
+		var feed := 1.0
+		if ReclamationGrid.live and not ReclamationGrid.live.town_powered(id):
+			feed = 0.0
 		for lamp: OmniLight3D in detail.get_node(^"NightGlow").get_meta(&"lamps"):
-			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.7, power) * float(_is_fed(lamp.global_position))
+			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.7, power) * feed * float(_is_fed(lamp.global_position))
 		var spots: PackedVector3Array = detail.get_meta(&"lamp_heads", PackedVector3Array())
 		for i in spots.size():
 			var head := detail.global_transform * spots[i]
-			var on := _is_fed(head)
+			var on := feed > 0.0 and _is_fed(head)
 			_switch(detail.get_node(^"NightGlow"), spots, i, on)
 			if on:
 				heads.append(head)

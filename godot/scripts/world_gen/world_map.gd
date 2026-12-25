@@ -344,6 +344,7 @@ func _draw_sheet() -> void:
 	_draw_bases()
 	_draw_extracts()
 	_draw_vaults()
+	_draw_drains()
 	_draw_raids()
 	_draw_trade()
 	_draw_pings()
@@ -432,6 +433,16 @@ func _draw_vaults() -> void:
 			at += Vector2(0, 25)
 			Pins.hatch(_sheet, at, 5.5, row["tint"])
 			_text(_sheet, at + Vector2(12, 4), row["status"], 12, row["tint"], false)
+
+
+func _draw_drains() -> void:
+	# There are several at a landmark, so they wait until there is room for them.
+	var size_px := clampf(_zoom * 1.1, 2.6, 7.5)
+	for row in drain_rows():
+		var at := place_on(row["at"])
+		Pins.drain(_sheet, at, size_px, row["tint"])
+		if _zoom >= 8.0:
+			_text(_sheet, at + Vector2(13, 5), "STORM DRAIN", 12, row["tint"], false)
 
 
 func _draw_bases() -> void:
@@ -597,6 +608,11 @@ func _draw_side() -> void:
 	_text(_side, Vector2(x + 96, y + 33), "Hotspot", 15, INK, false)
 	Pins.hatch(_side, Vector2(x + 168, y + 28), 6.0, Color("F2776B"))
 	_text(_side, Vector2(x + 184, y + 33), "Bunker vault", 15, INK, false)
+	var drains: Node = play_root.get_node_or_null(^"StormDrains") if play_root else null
+	if drains:
+		var shown: bool = drains.pins_shown
+		Pins.drain(_side, Vector2(x + 12, y + 53), 6.0, drains.TINT if shown else DIM)
+		_text(_side, Vector2(x + 26, y + 58), "Storm drains found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "CLICK  Travel / waypoint      RIGHT CLICK  Clear", 14, DIM, false)
@@ -700,6 +716,50 @@ func vault_rows() -> Array[Dictionary]:
 	if play_root and play_root.get("bunkers"):
 		rows = play_root.bunkers.map_rows()
 	return rows
+
+
+func toggle_drains() -> void:
+	var drains: Node = play_root.get_node_or_null(^"StormDrains") if play_root else null
+	if drains:
+		drains.toggle_pins()
+
+
+## The storm-drain entrances this player has found: {at, name, id, tint}.
+func drain_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var drains: Node = play_root.get_node_or_null(^"StormDrains") if play_root else null
+	if drains:
+		rows = drains.map_rows()
+	return rows
+
+
+## Reclamation Grid nodes: {at, name, online, kind, town}.
+func grid_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_rows()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_rows()
+	return rows
+
+
+## Live and dark highway corridors of the Reclamation Grid.
+func grid_corridors() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_corridors()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_corridors()
+	return rows
+
+
+## Towns whose streetlights and interiors are in blackout.
+func grid_blackouts() -> Array[StringName]:
+	if play_root and play_root.get("reclamation_grid"):
+		return play_root.reclamation_grid.blackout_towns()
+	if ReclamationGrid.live:
+		return ReclamationGrid.live.blackout_towns()
+	return []
 
 
 ## Every clan base, as clan_bases.gd describes them.

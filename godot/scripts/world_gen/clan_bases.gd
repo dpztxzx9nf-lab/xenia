@@ -609,10 +609,15 @@ func exposure() -> float:
 
 ## The floating origin moved. The solid parts have to be there in this very step.
 func shift_world(_by: Vector3) -> void:
+	if not is_inside_tree():
+		return
 	global_transform = _zone.global_transform
 	force_update_transform()
+	# Parts that were rebuilt or taken away since are gone for good.
+	_bodies = _bodies.filter(is_instance_valid)
 	for body in _bodies:
-		body.force_update_transform()
+		if body.is_inside_tree():
+			body.force_update_transform()
 	if fortifications:
 		fortifications.shift_world(_by)
 

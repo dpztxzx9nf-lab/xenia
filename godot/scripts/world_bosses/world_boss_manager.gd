@@ -547,10 +547,15 @@ func _shot_at(from: Vector3, reach: float, amount: float, by: Node3D) -> void:
 	_hurt_person(prey, amount, from)
 
 
+## The camp plaza is safe ground, as it is from zombies, raiders and wildlife.
+func _in_safe_camp(who: Node3D) -> bool:
+	return zone != null and zone.has_method("in_camp") and zone.in_camp(who.global_position)
+
+
 func _nearest_prey(from: Vector3, reach: float) -> Node3D:
 	var best: Node3D = null
 	var gap := reach
-	if player and player.get("dying") != true and player.get("health") != null and float(player.health) > 0.0:
+	if player and player.get("dying") != true and player.get("health") != null and float(player.health) > 0.0 and not _in_safe_camp(player):
 		var here := from.distance_to(player.global_position)
 		if here < gap:
 			gap = here
@@ -559,7 +564,7 @@ func _nearest_prey(from: Vector3, reach: float) -> Node3D:
 	if remotes is Dictionary:
 		for id: Variant in remotes:
 			var body: Node3D = remotes[id]
-			if body == null or (body.has_method("is_down") and body.is_down()):
+			if body == null or (body.has_method("is_down") and body.is_down()) or _in_safe_camp(body):
 				continue
 			var here := from.distance_to(body.global_position)
 			if here < gap:

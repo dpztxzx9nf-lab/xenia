@@ -1,0 +1,160 @@
+extends RefCounted
+## A box with a fixed number of slots: the trunk of a vehicle, or a player's own field pack.
+##
+## A slot is a dictionary with "id" and "n". Weapons also keep their kind, rarity and rounds, and
+## ammo keeps the gun it is for. Everything read from a save goes through load_rows(), which leaves
+## out whatever does not make sense.
+
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+
+## The name on the screen, and how many go in one slot. Ammo goes by the gun; see stack_of().
+const ITEMS := {
+	"fuel_can": {"label": "Fuel Can", "stack": 1},
+	"repair_kit": {"label": "Repair Kit", "stack": 1},
+	"medkit": {"label": "Medkit", "stack": 2},
+	"armor": {"label": "Armor Plate", "stack": 2},
+	"barricade": {"label": "Wood Barricade", "stack": 2},
+	"roadblock": {"label": "Metal Roadblock", "stack": 2},
+	"ammo": {"label": "Ammo", "stack": 0},
+	"weapon": {"label": "Weapon", "stack": 1},
+}
+const AMMO_MAGS := 6  # Magazines of one gun's ammo in a slot.
+
+var capacity := 6
+var slots: Array[Dictionary] = []
+
+
+func _init(room := 6) -> void:
+	capacity = room
+
+
+func used() -> int:
+	return slots.size()
+
+
+func count(id: String) -> int:
+	var sum := 0
+	for slot in slots:
+		if slot["id"] == id:
+			sum += int(slot["n"])
+	return sum
+
+
+## The first slot with one of these in it, or -1.
+func find(id: String) -> int:
+	for i in slots.size():
+		if slots[i]["id"] == id:
+			return i
+	return -1
+
+
+static func stack_of(slot: Dictionary) -> int:
+	if slot["id"] == "ammo":
+		return maxi(1, int(Weapons.spec(slot["weapon"])["mag"])) * AMMO_MAGS
+	return ITEMS[slot["id"]]["stack"]
+
+
+static func _alike(a: Dictionary, b: Dictionary) -> bool:
+	return a["id"] == b["id"] and a["id"] != "weapon" and a.get("weapon", "") == b.get("weapon", "")
+
+
+## How many of these would still fit.
+func room_for(item: Dictionary) -> int:
+	var stack := stack_of(item)
+	var room := maxi(0, capacity - slots.size()) * stack
+	for slot in slots:
+		if _alike(slot, item):
+			room += maxi(0, stack - int(slot["n"]))
+	return room
+
+
+## Puts in as many as fit, and says how many that was.
+func put(item: Dictionary) -> int:
+	var left := mini(int(item["n"]), room_for(item))
+	var done := left
+	var stack := stack_of(item)
+	for slot in slots:
+		if left > 0 and _alike(slot, item):
+			var part := mini(left, stack - int(slot["n"]))
+			if part > 0:
+				slot["n"] = int(slot["n"]) + part
+				left -= part
+	while left > 0:
+		var fresh := item.duplicate()
+		fresh["n"] = mini(left, stack)
+		slots.append(fresh)
+		left -= int(fresh["n"])
+	return done
+
+
+func add(id: String, n := 1) -> int:
+	return put({"id": id, "n": n})
+
+
+## Takes some out of one slot. Returns what came out, or {} when there is no such slot.
+func take(index: int, n := 1) -> Dictionary:
+	if index < 0 or index >= slots.size() or n <= 0:
+		return {}
+	var out := slots[index].duplicate()
+	out["n"] = mini(n, int(slots[index]["n"]))
+	slots[index]["n"] = int(slots[index]["n"]) - int(out["n"])
+	if int(slots[index]["n"]) <= 0:
+		slots.remove_at(index)
+	return out
+
+
+## Uses up one of a kind, wherever it is.
+func spend(id: String) -> bool:
+	return not take(find(id)).is_empty()
+
+
+static func label_of(slot: Dictionary) -> String:
+	match slot["id"]:
+		"weapon":
+			return "%s [%s]" % [Weapons.spec(slot["weapon"]).get("label", slot["weapon"]), Rarity.tier_name(int(slot["rarity"]))]
+		"ammo":
+			return "%s Ammo  ×%d" % [Weapons.spec(slot["weapon"]).get("label", slot["weapon"]), int(slot["n"])]
+	var name: String = ITEMS[slot["id"]]["label"]
+	return name if int(slot["n"]) == 1 else "%s  ×%d" % [name, int(slot["n"])]
+
+
+# Saving
+
+func pack_rows() -> Array:
+	return slots.duplicate(true)
+
+
+func load_rows(rows: Variant) -> void:
+	slots.clear()
+	if rows is not Array:
+		return
+	for row: Variant in rows:
+		var clean := checked(row)
+		if not clean.is_empty() and slots.size() < capacity:
+			slots.append(clean)
+
+
+## The slot with proper types, or {} when it is nothing this game knows.
+static func checked(row: Variant) -> Dictionary:
+	if row is not Dictionary or row.get("id") is not String or not ITEMS.has(row["id"]) or not _is_number(row.get("n")):
+		return {}
+	var clean := {"id": String(row["id"]), "n": int(row["n"])}
+	if clean["id"] in ["weapon", "ammo"]:
+		if row.get("weapon") is not String:
+			return {}
+		var kind := Weapons.resolve(row["weapon"])
+		if kind == "" or Weapons.spec(kind).is_empty() or Weapons.is_melee(kind):
+			return {}
+		clean["weapon"] = kind
+	if clean["id"] == "weapon":
+		clean["rarity"] = Rarity.clamp_tier(int(row["rarity"]) if _is_number(row.get("rarity")) else 0)
+		for part: String in ["mag", "reserve"]:
+			clean[part] = clampi(int(row[part]) if _is_number(row.get(part)) else 0, 0, 9999)
+	if clean["n"] < 1:
+		return {}
+	clean["n"] = mini(clean["n"], stack_of(clean))
+	return clean
+
+
+static func _is_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(value) and absf(value) < 1e6

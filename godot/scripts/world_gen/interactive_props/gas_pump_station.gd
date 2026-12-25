@@ -6,6 +6,7 @@ const Meshes := preload("res://scripts/world_gen/interactive_props/prop_meshes.g
 
 ## How far a vehicle's middle may be from the pump, and a player on foot.
 const VEHICLE_REACH := 5.5
+const HELICOPTER_REACH := 10.5  # The rotor has to stay clear of the canopy.
 const WALK_REACH := 3.4
 const MOST_SPEED := 6.0  # Metres a second, driving up.
 const SEEN_FROM := 260.0
@@ -85,15 +86,21 @@ func gap_to(at: Vector3) -> float:
 	return best
 
 
+static func reach_for(vehicle: Node3D) -> float:
+	return HELICOPTER_REACH if vehicle.is_in_group("aircraft") else VEHICLE_REACH
+
+
 ## Whether this vehicle, standing here in world metres, can be served.
 func serves(vehicle: Node3D, at: Vector3) -> bool:
 	# One that another player's game runs would be put back by its next message.
-	return grounded and vehicle.get("following") != true and gap_to(at) <= VEHICLE_REACH and (vehicle.velocity as Vector3).length() <= MOST_SPEED
+	if vehicle.is_in_group("aircraft") and not vehicle.grounded:
+		return false
+	return grounded and vehicle.get("following") != true and gap_to(at) <= reach_for(vehicle) and (vehicle.velocity as Vector3).length() <= MOST_SPEED
 
 
 ## Is there anything to do for it?
 static func needs(vehicle: Node3D) -> bool:
-	return float(vehicle.fuel) < 99.0 or float(vehicle.health) < 99.0 or float(vehicle.boost) < 0.95 or is_tipped(vehicle)
+	return float(vehicle.fuel) < 99.0 or float(vehicle.health) < 99.0 or float(vehicle.get("boost") if vehicle.get("boost") != null else 1.0) < 0.95 or is_tipped(vehicle)
 
 
 static func is_tipped(vehicle: Node3D) -> bool:
@@ -102,10 +109,11 @@ static func is_tipped(vehicle: Node3D) -> bool:
 
 ## Fill the tank and the boost, mend the damage, and stand it up if it is lying on its side.
 static func service(vehicle: Node3D) -> void:
-	vehicle.refuel(100.0)
-	vehicle.boost = 1.0
-	vehicle.boost_wait = 0.0
-	vehicle.health = 100.0
+	vehicle.add_fuel(100.0)
+	vehicle.repair_vehicle(100.0)
+	if vehicle.get("boost") != null:
+		vehicle.boost = 1.0
+		vehicle.boost_wait = 0.0
 	if is_tipped(vehicle):
 		var up: Vector3 = vehicle.up_way()
 		vehicle.global_position += up * 0.6

@@ -40,6 +40,7 @@ const Waypoints := preload("res://scripts/region_waypoints.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Logistics := preload("res://scripts/vehicles/vehicle_logistics.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
@@ -117,6 +118,7 @@ var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, w
 var _last_tick := 0
 var buggies: Dictionary = {}  # id -> buggy
 var aircraft: Aircraft
+var logistics: Logistics  # Trunks, fuel cans and repair kits.
 var _road_hit: Dictionary = {}
 var _ride_lock := false
 var _frame := Vector3.ZERO
@@ -198,6 +200,9 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	logistics = Logistics.new()
+	logistics.setup(self, zone, player)
+	add_child(logistics)
 	if props:
 		move_child(props, -1)  # It hears the key before the vehicles do.
 	_tick_ground()
@@ -468,6 +473,7 @@ func _process(delta: float) -> void:
 		_prompt.text = ""
 		_hold_back.visible = false
 		_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
+		logistics.tick(false, "", false)
 		_tick_loot(false, "", false)
 	else:
 		_tick_interact(delta)
@@ -1434,7 +1440,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif (stash and stash.ui_open()) or (benches and benches.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1507,10 +1513,11 @@ func _tick_interact(delta: float) -> void:
 	_prompt.text = text
 	_hold_back.visible = hold >= 0.0
 	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
-	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near()
+	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near() and not logistics.ui_open()
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	_tick_loot(free and not pumping, key, pressed)
+	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()), key, pressed)
+	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
 ## A world that furnishes itself differently has no crates.

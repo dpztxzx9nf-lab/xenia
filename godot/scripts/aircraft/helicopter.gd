@@ -14,6 +14,9 @@ const HeliMesh := preload("res://scripts/aircraft/helicopter_mesh.gd")
 const Sound := preload("res://scripts/aircraft/helicopter_audio.gd")
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")  # For giving the view back.
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")  # For its puffs and tints.
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
 
 const GRAVITY := 9.81
 const LIFT_MOST := 1.75 * GRAVITY  # What the rotor can do at full speed and full collective.
@@ -54,6 +57,20 @@ const CHASE_UP := 2.9
 const REST_PITCH := -0.16
 const RECENTRE_AFTER := 1.8
 
+## What it runs on and carries, as in vehicle_profiles.gd. A full tank is about ten minutes of flying.
+const PLAN := {"title": "HELICOPTER", "tank": 160.0, "burn": [0.05, 0.27, 0.0], "trunk": 10, "engine_at": Vector3(0, 2.62, 1.0)}
+const HARD_WORK := 0.8  # The collective at which it burns the most.
+## With a dead engine the air rushing up through the rotor keeps it turning, and it glides down.
+const GLIDE_RPM := 0.88
+const GLIDE_SINK := 5.0
+const GLIDE_FLARE := 2.6  # Pulling the lever up slows the fall to this.
+const GLIDE_SPEED := 24.0
+const DENT_FROM := 4.0  # Metres a second into something solid.
+const DENT := 2.4  # Percent for each metre a second above that.
+const SHOT_DENT := 0.8
+## The cargo doors, behind the cabin on both sides: from the middle outwards, and along it.
+const CARGO := Rect2(0.5, 0.35, 2.2, 2.2)
+
 ## Setup, before adding it.
 var id := ""
 var livery := "desert_rescue"
@@ -66,6 +83,12 @@ var speed_limit := TOP_SPEED
 var hud: CanvasLayer
 
 var pilot: Node3D
+var fuel := 100.0  # Percent.
+var health := 100.0  # Of the engine.
+var condition := Condition.new()
+var trunk := Trunk.new(PLAN["trunk"])
+## Set where someone answers the key at the cargo doors.
+var rear_is_cargo := false
 var rpm := 0.0
 var engine_on := false
 var collective := 0.0
@@ -79,6 +102,7 @@ var model: HeliMesh
 var autopilot: Array = []
 
 var _sound := Sound.new()
+var _damage := DamageFx.new()
 var _dust: CPUParticles3D
 var _dust_fine: CPUParticles3D
 var _camera := Camera3D.new()
@@ -142,6 +166,8 @@ func _ready() -> void:
 	add_child(model)
 	_sound.position = Vector3(0, 2.4, 0.4)
 	model.add_child(_sound)
+	_damage.position = PLAN["engine_at"]
+	model.hub.add_child(_damage)
 	_build_dust()
 	_camera.top_level = true
 	add_child(_camera)
@@ -210,7 +236,7 @@ func move_to(at: Vector3) -> void:
 # Getting in and out
 
 func in_reach(player: Node3D) -> bool:
-	if pilot != null or not is_instance_valid(player):
+	if pilot != null or not is_instance_valid(player) or (rear_is_cargo and at_cargo(player)):
 		return false
 	var spot := global_transform.affine_inverse() * player.global_position
 	var out := Vector2(spot.x / REACH.x, (spot.z + 0.5) / REACH.y)
@@ -230,7 +256,7 @@ func board(player: Node3D) -> bool:
 	for stale: String in ["net_speed", "net_sprinting", "net_tactical", "net_crouching", "net_raising"]:
 		player.set(stale, 0.0 if stale == "net_speed" else false)
 	player.set_physics_process(false)
-	engine_on = true
+	engine_on = fuel > 0.0
 	_seat_pilot()
 	if is_instance_valid(player.humanoid):
 		player.humanoid.force_clip("Driving_Loop", 0.0)
@@ -244,8 +270,8 @@ func board(player: Node3D) -> bool:
 
 ## Low and slow enough to step out, with something to stand on.
 func can_leave() -> bool:
-	if grounded and not on_water:
-		return true
+	if grounded and (not on_water or fuel <= 0.0):
+		return true  # Out of fuel on the water there is nothing else left to do.
 	return altitude < OUT_BELOW and velocity.length() < OUT_SPEED and not _over_deep_water()
 
 
@@ -319,6 +345,112 @@ func _way_out() -> Vector3:
 			return at
 	var here := flat * Vector3(1.75, 0, -0.7)
 	return Vector3(here.x, maxf(_bed_under(here) + 0.1, here.y), here.z)
+
+
+# Fuel, wear and the cargo bay
+
+func class_title() -> String:
+	return PLAN["title"]
+
+
+func get_fuel_pct() -> float:
+	return fuel
+
+
+## Pours in some percent of a tank. Returns how much went in. A pilot's engine then starts again.
+func add_fuel(amount: float) -> float:
+	var had := fuel
+	fuel = clampf(fuel + maxf(0.0, amount), 0.0, 100.0)
+	if pilot and fuel > 0.0:
+		engine_on = true
+	return fuel - had
+
+
+func refuel(percent: float) -> void:
+	add_fuel(percent)
+
+
+func is_fuel_full() -> bool:
+	return fuel >= Condition.FULL
+
+
+func is_fuel_empty() -> bool:
+	return fuel <= 0.0
+
+
+func is_fuel_low() -> bool:
+	return fuel < Condition.LOW
+
+
+func get_engine_health_pct() -> float:
+	return health
+
+
+func apply_vehicle_damage(amount: float) -> void:
+	health = Condition.worn(health, amount)
+
+
+func repair_vehicle(amount: float) -> float:
+	var had := health
+	health = clampf(health + maxf(0.0, amount), 0.0, 100.0)
+	return health - had
+
+
+func shot_hit(amount: float) -> void:
+	apply_vehicle_damage(amount * SHOT_DENT)
+
+
+func status_label() -> String:
+	return condition.status(fuel, health)
+
+
+## The engine is dead and it is on its way down.
+func gliding() -> bool:
+	return fuel <= 0.0 and not grounded
+
+
+## 0 for its pilot and -1 for everyone else, as a vehicle would say it.
+func seat_of(player: Node3D) -> int:
+	return 0 if player != null and player == pilot else -1
+
+
+func up_way() -> Vector3:
+	return Vector3.UP
+
+
+func at_cargo(player: Node3D) -> bool:
+	if pilot != null or not grounded:
+		return false
+	var spot := global_transform.affine_inverse() * player.global_position
+	return absf(spot.y) < 1.6 and CARGO.has_point(Vector2(absf(spot.x), spot.z))
+
+
+## How far someone stands from the cabin, on the level.
+func hull_gap(player: Node3D) -> float:
+	var spot := global_transform.affine_inverse() * player.global_position
+	if absf(spot.y) > 1.8:
+		return INF
+	return Vector2(absf(spot.x) - 1.0, maxf(spot.z - 2.4, -spot.z - 2.6)).max(Vector2.ZERO).length()
+
+
+func filler_place() -> Transform3D:
+	return global_transform * Transform3D(Basis.IDENTITY, Vector3(-1.02, 1.5, 0.95))
+
+
+## Burns what the flying costs. Nothing is used with nobody aboard.
+func _tick_fuel(delta: float) -> void:
+	if pilot == null or not engine_on:
+		condition.rest()
+		return
+	fuel = maxf(0.0, fuel - Condition.burn(PLAN, 0.0 if grounded else collective / HARD_WORK) * delta)
+	if condition.tick(delta, fuel):
+		_damage.cough()
+	if fuel <= 0.0:
+		engine_on = false
+		condition.rest()
+		_damage.cough()
+		if hud:
+			hud.note("OUT OF FUEL" if grounded else "ENGINE OUT  ·  GLIDE DOWN AND FLARE")
 
 
 # Controls
@@ -418,7 +550,11 @@ func _physics_process(delta: float) -> void:
 	_read_controls()
 	if pilot == null and grounded:
 		engine_on = false
-	rpm = move_toward(rpm, 1.0 if engine_on else 0.0, delta * (SPOOL_UP if engine_on else SPOOL_DOWN))
+	_tick_fuel(delta)
+	var turning := 1.0 if engine_on else 0.0
+	if gliding() and rpm > 0.4:
+		turning = GLIDE_RPM
+	rpm = move_toward(rpm, turning, delta * (SPOOL_UP if turning > rpm else SPOOL_DOWN))
 	_disc_shape.disabled = pilot == null or grounded
 	_fly(delta)
 	_now = global_transform.orthonormalized()
@@ -433,7 +569,7 @@ func _fly(delta: float) -> void:
 	var aside := velocity.dot(right)
 	var cushion := 1.0 + CUSHION * exp(-altitude / CUSHION_DEEP)
 	_work_collective(cushion, delta)
-	var thrust := LIFT_MOST * collective * rpm * rpm * cushion
+	var thrust := LIFT_MOST * collective * rpm * rpm * cushion * lerpf(0.72, 1.0, float(condition.missing <= 0.0))
 	_lean(ahead, aside, delta)
 	var wind := velocity.length()
 	var push := global_basis.y * thrust + Vector3.DOWN * GRAVITY
@@ -457,17 +593,22 @@ func _fly(delta: float) -> void:
 ## Works the collective to climb or sink as asked, or to hold this height.
 func _work_collective(cushion: float, delta: float) -> void:
 	var ask: float = _want[0]
-	if grounded and ask <= 0.0:
+	if grounded and (ask <= 0.0 or fuel <= 0.0):
 		collective = move_toward(collective, 0.0, delta * 2.5)
 		return
 	var goal := CLIMB * ask if ask > 0.0 else SINK * ask
-	if ask < 0.0:
+	if gliding():
+		goal = lerpf(-GLIDE_SINK, -GLIDE_FLARE, ask) if ask > 0.0 else lerpf(-GLIDE_SINK, -SINK, -ask)
+	if goal < 0.0:
 		# The last metres go gently, however hard the lever is pushed down.
 		goal = maxf(goal, -(0.7 + altitude * 0.75))
+	# With the engine dead, the rotor turns a little slower and has to bite harder.
 	var need := GRAVITY + clampf((goal - velocity.y) * 2.4, -6.0, 6.0) + velocity.y * 0.12
 	need /= maxf(global_basis.y.y, 0.6)
-	if ask <= 0.0:
+	if goal <= 0.0:
 		need /= cushion
+	if gliding():
+		need /= maxf(rpm * rpm, 0.5)
 	collective = lerpf(collective, clampf(need / LIFT_MOST, 0.0, 1.0), 1.0 - exp(-delta * 10.0))
 
 
@@ -487,8 +628,9 @@ func _lean(ahead: float, aside: float, delta: float) -> void:
 	_yaw = wrapf(_yaw + _yaw_rate * delta, -PI, PI)
 	var nose_up := 0.0
 	var ask: float = _want[1]
+	var limit := minf(speed_limit, GLIDE_SPEED) if gliding() else speed_limit
 	if ask > 0.0:
-		nose_up = -PITCH_FORWARD * ask * clampf((speed_limit - ahead) / 6.0, 0.0, 1.0)
+		nose_up = -PITCH_FORWARD * ask * clampf((limit - ahead) / 6.0, 0.0, 1.0)
 	elif ask < 0.0:
 		nose_up = -PITCH_BACK * ask * clampf((BACKWARDS + ahead) / 4.0, 0.0, 1.0)
 	else:
@@ -537,6 +679,7 @@ func _move() -> void:
 	if worst > 2.5 and _crash_wait <= 0.0:
 		_crash_wait = 0.5
 		_jolt = clampf(worst * 0.006, 0.0, 0.09)
+		apply_vehicle_damage(maxf(0.0, worst - DENT_FROM) * DENT)
 		WorldSfx.play_3d("impact_steel", global_position, -2.0, 70.0, 8.0)
 		crashed.emit(worst)
 
@@ -663,6 +806,7 @@ func _blow_dust() -> void:
 func _process(delta: float) -> void:
 	if parked() and not model.visible:
 		return
+	_damage.follow(health, Vector3.UP, delta)
 	var shown := _before.interpolate_with(_now, Engine.get_physics_interpolation_fraction())
 	if not parked():
 		model.global_transform = shown

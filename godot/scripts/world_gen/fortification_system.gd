@@ -5,6 +5,10 @@ extends Node3D
 const Barricade := preload("res://scripts/world_gen/placeable_barricade.gd")
 const Campfire := preload("res://scripts/world_gen/placeable_campfire.gd")
 
+## This player packed up a wall of theirs, or put one up from a kit: "wood" or "metal".
+signal packed(kind: String)
+signal kit_used(kind: String)
+
 enum Mode { NONE, WOOD, METAL, FIRE }
 
 const PLACE_AHEAD := 4.2
@@ -38,6 +42,7 @@ var _rest := 0.0
 var _hurt_seen := 0.0
 var _use_wait := 0.0
 var _solids_only := false
+var _from_kit := false
 
 
 func setup(host: Node, body: Node3D, ground: Node3D, as_server := false) -> void:
@@ -124,9 +129,19 @@ func use_near() -> bool:
 		_repair(id)
 		_send({"t": "fort_repair", "op": "fort_repair", "id": id})
 		return true
+	var was := String(node.get("kind")) if node.is_in_group("barricades") else ""
 	_pack(id)
 	_send({"t": "fort_pack", "op": "fort_pack", "id": id})
+	if was != "":
+		packed.emit(was)
 	return true
+
+
+## Straight to placing one wall, for a kit out of a pack or a trunk.
+func begin_kit(kind: String) -> void:
+	mode = Mode.METAL if kind == "metal" else Mode.WOOD
+	_from_kit = true
+	_ensure_ghost()
 
 
 func note_shot(collider: Object, amount: float) -> void:
@@ -273,6 +288,7 @@ var _held_r := false
 
 
 func _cycle() -> void:
+	_from_kit = false
 	mode = ((mode + 1) % 4) as Mode
 	if mode == Mode.NONE:
 		_leave()
@@ -282,6 +298,7 @@ func _cycle() -> void:
 
 func _leave() -> void:
 	mode = Mode.NONE
+	_from_kit = false
 	if player:
 		player.set("fortify_lock", false)
 	_clear_ghost()
@@ -296,6 +313,9 @@ func _place_here() -> void:
 		return
 	_send({"t": "fort_place", "op": "fort_place", "row": _row_of(node)})
 	WorldSfx.play_3d("gunsmith_snap", node.global_position, -5.0, 24.0, 6.0)
+	if _from_kit:
+		_leave()
+		kit_used.emit(kind)
 
 
 func _tick_ghost() -> void:

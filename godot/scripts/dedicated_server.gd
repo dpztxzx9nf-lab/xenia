@@ -12,6 +12,7 @@ const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
@@ -1211,6 +1212,16 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 			state["b"] = flags
 			if wish == "lock":
 				state["k"] = me if ((flags >> 1) & 1) == 1 else 0
+		"fuel", "mend":
+			# A driver's own game knows better. This is for one that nobody drives.
+			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
+				return
+			if wish == "fuel":
+				state["f"] = snappedf(minf(100.0, float(state["f"]) + Condition.CAN), 0.1)
+			else:
+				var extra := int(state.get("x", 0))
+				var mended := minf(100.0, 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07 + Condition.KIT)
+				state["x"] = (extra & ~Sync.DAMAGE) | (ceili((100.0 - mended) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
 		_:
 			return
 	state["o"] = [int(seats[0]), int(seats[1])]

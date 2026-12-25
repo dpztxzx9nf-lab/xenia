@@ -1,0 +1,143 @@
+extends Node3D
+## Fuel cans and repair kits standing about at the pumps, depots, hangars and yards. Each player's
+## own game keeps its own, as with the loot crates, and one that was taken comes back in a while.
+##
+## This node lies over the zone, so a place in here is a place in world metres.
+
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
+
+const REACH := 1.8
+const RESPAWN_SECONDS := 240.0
+const SETTLE_RANGE := 220.0
+const SETTLE_EVERY := 0.15
+const SEEN_FROM := 90.0
+
+## [item, pad, x, z, yaw]: metres from the pad's middle, and degrees. All of them are outdoors.
+const SPOTS: Array[Array] = [
+	# By the gas station's drums, on the pump island's end, behind the hardware store, the diner lot.
+	["fuel_can", &"main_street", -31.6, 54.4, 20.0], ["fuel_can", &"main_street", -14.6, 54.6, -15.0],
+	["repair_kit", &"main_street", -19.6, 54.4, 10.0], ["fuel_can", &"main_street", -32.4, -45.2, 70.0],
+	["repair_kit", &"main_street", 36.4, 36.0, -90.0],
+	# The airfield's fuel depot and hangars.
+	["fuel_can", &"airfield", 48.8, -65.8, 90.0], ["fuel_can", &"airfield", 40.2, -59.4, 0.0],
+	["repair_kit", &"airfield", 40.0, -64.6, 90.0], ["fuel_can", &"airfield", -85.4, -46.2, 30.0],
+	# The harbour's quay pump and upper yard.
+	["fuel_can", &"kelp_bay_port", -25.0, 315.2, 0.0], ["fuel_can", &"kelp_bay_port", 24.4, 312.2, 100.0],
+	["repair_kit", &"kelp_bay_port", 29.6, 312.0, -80.0], ["fuel_can", &"kelp_bay_port", 30.8, 88.0, 40.0],
+	# The motel's fuel tank and pump.
+	["fuel_can", &"desert_rose_motel", -44.2, 36.4, 60.0], ["repair_kit", &"desert_rose_motel", -10.8, 24.4, 0.0],
+	["fuel_can", &"desert_rose_motel", -10.6, 29.6, 15.0],
+	# Up in the pass, where there is no pump at all.
+	["fuel_can", &"timber_lodge", 13.2, -28.6, -30.0], ["repair_kit", &"timber_lodge", 13.2, -31.0, -90.0],
+	["fuel_can", &"fire_lookout", 8.4, 25.4, 0.0], ["fuel_can", &"camp", 15.4, 5.6, 0.0],
+	["fuel_can", &"lighthouse", 18.8, 22.4, 0.0],
+]
+
+
+## One can or kit, waiting to be picked up.
+class Supply extends Node3D:
+	var item := ""
+	var pad := &""
+	var spot := Vector3.ZERO
+	var grounded := false
+	var left := 0.0  # Seconds until it is back.
+
+	func waiting() -> bool:
+		return grounded and left <= 0.0
+
+
+var supplies: Array[Supply] = []
+
+var _zone: Node3D
+var _player: Node3D
+var _wait := 0.0
+var _solid_since: Dictionary[Supply, int] = {}
+
+
+func setup(zone: Node3D, player: Node3D) -> void:
+	name = "LogisticsSupplies"
+	_zone = zone
+	_player = player
+
+
+func _ready() -> void:
+	for row in SPOTS:
+		var supply := Supply.new()
+		supply.item = row[0]
+		supply.pad = row[1]
+		supply.spot = Places.stand([row[1], row[2], row[3]])
+		supply.position = supply.spot
+		supply.rotation.y = deg_to_rad(row[4])
+		supply.visible = false
+		var shown := Meshes.make(supply.item)
+		shown.visibility_range_end = SEEN_FROM
+		supply.add_child(shown)
+		add_child(supply)
+		supplies.append(supply)
+
+
+## The nearest one within reach of the player, or null.
+func near() -> Supply:
+	var here := to_local(_player.global_position)
+	var best: Supply = null
+	var least := REACH
+	for supply in supplies:
+		if not supply.waiting() or absf(supply.position.y - here.y) > 1.4:
+			continue
+		var gap := Vector2(supply.position.x - here.x, supply.position.z - here.z).length()
+		if gap < least:
+			least = gap
+			best = supply
+	return best
+
+
+func collect(supply: Supply) -> void:
+	supply.left = RESPAWN_SECONDS
+	supply.visible = false
+
+
+func _process(delta: float) -> void:
+	for supply in supplies:
+		if supply.left > 0.0:
+			supply.left -= delta
+			supply.visible = supply.waiting()
+
+
+## Each is set down once the floor meant for it is there: the first time anyone is near.
+func _physics_process(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	_wait = SETTLE_EVERY
+	var here := to_local(_player.global_position)
+	for supply in supplies:
+		if supply.grounded or here.distance_to(supply.spot) > SETTLE_RANGE:
+			continue
+		if not _zone.is_solid(supply.spot.x, supply.spot.z):
+			_solid_since.erase(supply)
+			continue
+		# The bodies of a place answer a ray only from the next step on.
+		_solid_since[supply] = _solid_since.get(supply, 0) + 1
+		if _solid_since[supply] < 2:
+			continue
+		var hit := _floor_under(supply.spot)
+		if not hit.is_empty():
+			var up: Vector3 = hit["normal"]
+			var side := up.cross(Basis(Vector3.UP, supply.rotation.y).z).normalized()
+			supply.transform = Transform3D(Basis(side, up, side.cross(up)), to_local(hit["position"]))
+			supply.grounded = true
+			supply.visible = supply.waiting()
+			_solid_since.erase(supply)
+
+
+func _floor_under(spot: Vector3) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(to_global(spot + Vector3.UP * 1.4), to_global(spot + Vector3.DOWN * 6.0), 1)
+	var skip: Array[RID] = []
+	for attempt in 6:
+		ray.exclude = skip
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty() or hit["collider"] is StaticBody3D:
+			return hit
+		skip.append(hit["rid"])
+	return {}

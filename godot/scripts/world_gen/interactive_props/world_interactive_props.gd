@@ -64,6 +64,7 @@ const BLAST_RADIUS := 6.0
 const BLAST_DAMAGE := 8.0  # A walker has 3, a brute 13.
 const BLAST_EDGE := 0.3  # What is left of that at the rim.
 const BLAST_PUSH := 9.0
+const BLAST_WEAR := 32.0  # Percent of the engine of a vehicle right beside it.
 const CHAIN_DELAY := 0.15
 const CHAIN_STEP := 0.05
 const REAL_LIGHTS := 3
@@ -329,6 +330,10 @@ func _light_others(from: Barrel, at: Vector3) -> void:
 
 
 func _hurt_near(at: Vector3) -> void:
+	for vehicle: Node in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
+		var away: float = (vehicle as Node3D).global_position.distance_to(at)
+		if away < BLAST_RADIUS and vehicle.has_method("apply_vehicle_damage"):
+			vehicle.apply_vehicle_damage(BLAST_WEAR * (1.0 - 0.7 * away / BLAST_RADIUS))
 	var total := 0.0
 	for zombie: Node in get_tree().get_nodes_in_group("zombies"):
 		if zombie is not CharacterBody3D or zombie.get("dead") == true:
@@ -435,7 +440,7 @@ func _input(event: InputEvent) -> void:
 func _find_work() -> void:
 	var walking := true
 	var best := INF
-	for vehicle: Node in get_tree().get_nodes_in_group("vehicles"):
+	for vehicle: Node in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
 		if not vehicle.has_method("refuel") or not vehicle.has_method("seat_of"):
 			continue
 		var aboard: bool = vehicle.seat_of(_player) >= 0
@@ -445,7 +450,7 @@ func _find_work() -> void:
 			best = INF
 		elif not walking:
 			continue
-		if _served.has(vehicle):
+		if _served.has(vehicle) or not Station.needs(vehicle):
 			continue
 		var at := to_local((vehicle as Node3D).global_position)
 		for station in stations:
@@ -474,7 +479,7 @@ func _forget_served() -> void:
 			_served.erase(vehicle)
 			continue
 		var at := to_local((vehicle as Node3D).global_position)
-		var gone := stations.all(func(station: Station) -> bool: return station.gap_to(at) > Station.VEHICLE_REACH + 1.0)
+		var gone := stations.all(func(station: Station) -> bool: return station.gap_to(at) > Station.reach_for(vehicle) + 1.0)
 		if gone or float(vehicle.fuel) < 92.0 or float(vehicle.health) < 99.0 or Station.is_tipped(vehicle):
 			_served.erase(vehicle)
 

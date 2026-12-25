@@ -85,7 +85,7 @@ func _engine(buggy: Node3D, delta: float) -> void:
 	var push := 1.0 if buggy.boosting else 0.0
 	# A gear change or a late state from another game moves the needle at once. An engine has weight.
 	_rpm = lerpf(_rpm, buggy.rpm, 1.0 - exp(-delta * 16.0)) if running and _rpm > 0.0 else (float(buggy.rpm) if running else 0.0)
-	_load = lerpf(_load, clampf(buggy.throttle, 0.0, 1.0), 1.0 - exp(-delta * 9.0))
+	_load = lerpf(_load, clampf(buggy.throttle, 0.0, 1.0) * buggy.condition.power(), 1.0 - exp(-delta * (9.0 if buggy.condition.missing <= 0.0 else 30.0)))
 	var made: Array = ENGINE_RPM[_kind]
 	var turning := maxf(_rpm, float(buggy.profile["idle"]) * 0.6) * (1.0 + 0.05 * push)
 	var place := 0.0

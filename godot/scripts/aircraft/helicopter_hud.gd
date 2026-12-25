@@ -3,6 +3,8 @@ extends CanvasLayer
 ## in one strip. On foot beside a helicopter it is only the key to press. One control draws it all.
 
 const Prefs := preload("res://scripts/hud_preferences.gd")
+const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
+const Gauges := preload("res://scripts/vehicles/vehicle_hud.gd")  # For the colours of its bars.
 const PLATE := Color(0.045, 0.07, 0.10, 0.78)  # As in vehicle_hud.gd.
 const CREAM := Color("FFF4D6")
 const DIM := Color(1, 1, 1, 0.55)
@@ -10,7 +12,7 @@ const YELLOW := Color("F7B317")
 const RED := Color("FF4A5E")
 const TEAL := Color("63E0C8")
 const TRACK := Color(1, 1, 1, 0.16)
-const STRIP := Vector2(560, 64)
+const STRIP := Vector2(800, 64)
 const NOTE_TIME := 1.8
 const KMH := 3.6
 
@@ -77,7 +79,16 @@ func readings() -> Array:
 		["SPD", "%d" % roundi(craft.velocity.length() * KMH), "km/h"],
 		["RPM", "%d" % roundi(craft.rpm * 100.0), "%"],
 		["LIGHT", "ON" if craft.searchlight_on else "OFF", ""],
+		["FUEL", "%d" % ceili(craft.fuel) if craft.fuel > 0.0 else "EMPTY", "%" if craft.fuel > 0.0 else ""],
+		["ENGINE", "%d" % roundi(craft.health), "%"],
 	]
+
+
+## What the pilot should know most of all just now, or "".
+func warning() -> String:
+	if craft == null:
+		return ""
+	return "NO FUEL  ·  GLIDING DOWN" if craft.gliding() else craft.status_label()
 
 
 func hint() -> String:
@@ -157,15 +168,32 @@ func _draw_strip(screen: Vector2) -> void:
 			tint = YELLOW
 		elif row[0] == "LIGHT":
 			tint = TEAL if craft.searchlight_on else DIM
+		elif row[0] == "FUEL":
+			tint = Gauges.fuel_tone(craft.fuel)
+			_gauge(x, box.end.y - 8, wide - 40, craft.fuel, tint)
+		elif row[0] == "ENGINE":
+			var tone := Gauges.health_tone(craft.health)
+			tint = tone if craft.health < Condition.SMOKES else CREAM
+			_gauge(x, box.end.y - 8, wide - 40, craft.health, tone)
 		_text(Vector2(x, box.position.y + 49), row[1], 27, tint)
 		_text(Vector2(x + _wide(row[1], 27, _bold) + 5, box.position.y + 49), row[2], 13, DIM, 0, _plain)
 	var share: float = clampf(craft.rpm, 0.0, 1.0)
 	var bar := Rect2(box.position.x + wide * 2 + 20, box.end.y - 8, wide - 40, 3)
 	_face.draw_rect(bar, TRACK)
 	_face.draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, 3)), TEAL if share >= craft.LIFT_RPM else YELLOW)
+	var trouble := warning()
+	if trouble != "":
+		var span := _wide(trouble, 16, _bold) + 28
+		_plate(Rect2(roundf((screen.x - span) * 0.5), box.position.y - 34, span, 27), PLATE, 6)
+		_text(Vector2(screen.x * 0.5, box.position.y - 15), trouble, 16, RED if craft.is_fuel_empty() or craft.health < Condition.BURNS else Gauges.AMBER, 2)
 	var line := _wide(_hint, 15, _plain) + 28
 	_plate(Rect2(roundf((screen.x - line) * 0.5), box.end.y + 7, line, 26), Color(PLATE, 0.62), 6)
 	_text(Vector2(screen.x * 0.5, box.end.y + 25), _hint, 15, CREAM, 2, _plain)
+
+
+func _gauge(x: float, y: float, wide: float, percent: float, tone: Color) -> void:
+	_face.draw_rect(Rect2(x, y, wide, 3), TRACK)
+	_face.draw_rect(Rect2(x, y, wide * clampf(percent / 100.0, 0.0, 1.0), 3), tone)
 
 
 func _plate(box: Rect2, color: Color, corner := 8) -> void:

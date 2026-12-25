@@ -421,6 +421,7 @@ func _furnish() -> void:
 	player.takedown = stealth.takedown
 	BallisticsManager.install(self, player)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	raids = preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player)
@@ -1835,6 +1836,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 			destruction.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_node("StormDrains").tick(free and not taken, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

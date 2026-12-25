@@ -44,6 +44,7 @@ const DRAG := 6.0
 const HIT := 17.0
 const SPIN_FADE := 2.6
 const KEY_SPIN := 1.3
+const DRAINS_FROM := 1.3  # As the plates of unclaimed bases.
 const LARGEST_VIEW := 1920.0
 
 const AMBER := Color("FFB52E")
@@ -67,6 +68,7 @@ var _convoy: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
+var _drains: Array[Dictionary] = []
 var _raids: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
 var _trade: Dictionary
@@ -723,6 +725,14 @@ func _tend_pins() -> void:
 			(pin["light"] as ShaderMaterial).set_shader_parameter("tint", vaults[i]["tint"])
 			(pin["light"] as ShaderMaterial).set_shader_parameter("beat", beat * (2.4 if vaults[i]["phase"] == 2 else 0.9) + i * 0.17)
 		_settle(pin, i < vaults.size())
+	# Small and low, and only once the globe is close enough to tell them apart.
+	var drains := map.drain_rows()
+	while _drains.size() < drains.size():
+		_drains.append(_pin(_ball.get_parent(), drains[0]["tint"], &"gem", 3.4, 12.0, 0.0))
+	for i in _drains.size():
+		if i < drains.size():
+			_plant(_drains[i], drains[i]["at"])
+		_settle(_drains[i], i < drains.size() and _far < DRAINS_FROM)
 	var held := map.base_marks()
 	while _bases.size() < held.size():
 		_bases.append(_pin(_ball.get_parent(), Pins.CLAN, &"gem", 6.0, 24.0, 40.0))

@@ -1,0 +1,259 @@
+extends Node3D
+## Food buffs, field bandaging, hard-fall recovery and storm chill, without the live world.
+## godot --headless --path godot res://tools/qa_survival_buffs.tscn -- --no-signin
+
+const Kit := preload("res://scripts/survival/survival_kit.gd")
+const Catalog := preload("res://scripts/survival/food_catalog.gd")
+const Save := preload("res://scripts/survival/survival_save.gd")
+const Campfire := preload("res://scripts/world_gen/placeable_campfire.gd")
+
+const SAVE := "user://qa_survival_buffs.json"
+
+var fails := 0
+var player: CharacterBody3D
+var kit: Kit
+var fire: Node3D
+var roof: StaticBody3D
+
+
+func ok(what: String, good: bool, note: Variant = "") -> void:
+	fails += 0 if good else 1
+	print("%s  %s  %s" % ["ok  " if good else "FAIL", what, note])
+
+
+func ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+		await get_tree().process_frame
+
+
+func _ready() -> void:
+	Engine.max_fps = 0
+	_clean()
+	Save.path = SAVE
+	_build_stage()
+	await ticks(4)
+	await _check_food()
+	_check_timers()
+	await _check_bleed_and_wrap()
+	_check_wrap_cancel()
+	_check_hard_fall()
+	await _check_chill()
+	kit.queue_free()
+	player.queue_free()
+	await ticks(2)
+	_clean()
+	ok("nothing of the check is left on disk", not FileAccess.file_exists(SAVE))
+	print("%s  qa_survival_buffs  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
+	get_tree().quit(mini(fails, 1))
+
+
+func _clean() -> void:
+	if FileAccess.file_exists(SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	if FileAccess.file_exists(Save.PATH):
+		pass
+
+
+func _build_stage() -> void:
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40, 1, 40)
+	shape.shape = box
+	shape.position = Vector3(0, -0.5, 0)
+	ground.add_child(shape)
+	add_child(ground)
+	player = load("res://scenes/player.tscn").instantiate()
+	player.position = Vector3(0, 0.1, 0)
+	add_child(player)
+	kit = Kit.new()
+	kit.listen_keys = false
+	kit.setup(self, player, null)
+	add_child(kit)
+	kit.satchel.clear()
+	for id in Catalog.IDS:
+		kit.buffs[id] = 0.0
+	kit.chill = 0.0
+	kit.bleeding = false
+	kit.forced_rain = 0.0
+	kit.forced_storm = 0.0
+	kit.forced_night = 0
+	kit.forced_shelter = 0
+	kit.forced_campfire = 0
+	kit.forced_powered = 0
+	fire = Campfire.new()
+	fire.setup(1, 1)
+	fire.position = Vector3(1.2, 0, 0)
+	add_child(fire)
+	roof = StaticBody3D.new()
+	var lid := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(6, 0.3, 6)
+	lid.shape = slab
+	roof.add_child(lid)
+	roof.position = Vector3(0, 3.2, 0)
+	roof.visible = false
+	# Kept out of the world until the indoor check.
+	roof.collision_layer = 0
+
+
+func _check_food() -> void:
+	player.health = 70.0
+	player.max_health = 100.0
+	player.brawl.stamina = 40.0
+	kit.grant("hearty_stew")
+	ok("hearty stew is eaten from the satchel", kit.eat("hearty_stew"))
+	ok("hearty stew raises max health by 25", is_equal_approx(player.max_health, 125.0) and player.health >= 95.0, [player.max_health, player.health])
+	ok("hearty stew speeds stamina regeneration", kit.stamina_regen() > 1.3, kit.stamina_regen())
+	kit.grant("herbal_tea")
+	ok("herbal tea is drunk", kit.eat("herbal_tea"))
+	ok("herbal tea steadies aim sway", kit.aim_sway() < 0.5, kit.aim_sway())
+	kit.grant("spiced_jerky")
+	ok("spiced jerky is eaten", kit.eat("spiced_jerky"))
+	ok("spiced jerky lowers sprint drain", kit.sprint_drain() < 0.7, kit.sprint_drain())
+	ok("spiced jerky lengthens tactical recovery", kit.tac_recover() > 1.3, kit.tac_recover())
+	player.health = 60.0
+	kit.grant("fresh_berries")
+	ok("fresh berries are eaten", kit.eat("fresh_berries"))
+	kit.tick(1.0)
+	ok("berries give a short health burst", player.health > 61.0, player.health)
+	ok("berries give a brief movement pep", kit.move_scale(false) > 1.1, kit.move_scale(false))
+	kit.grant("greenhouse_greens")
+	ok("greenhouse greens can be eaten", kit.eat("greenhouse_greens"))
+	await ticks(2)
+	ok("the hud shows the active buffs", kit.hud.badge_count() >= 4, kit.hud.badge_count())
+	kit.qa_crops = {"stamina_root": 1, "med_herb": 2, "sun_hemp": 1}
+	ok("a campfire cooks hearty stew from crops", kit.cook("hearty_stew") and kit.satchel.food["hearty_stew"] == 1)
+	ok("a campfire cooks herbal tea", kit.cook("herbal_tea") and kit.satchel.food["herbal_tea"] == 1)
+	ok("a campfire cooks spiced jerky", kit.cook("spiced_jerky") and kit.satchel.food["spiced_jerky"] == 1)
+	kit.on_greenhouse_harvest("golden_blossom", 2)
+	ok("a greenhouse harvest adds greens", kit.satchel.food["greenhouse_greens"] >= 1, kit.satchel.food)
+	kit._on_foraged("med_herb", 2, Vector3.ZERO)
+	ok("foraging adds fresh berries", kit.satchel.food["fresh_berries"] >= 1, kit.satchel.food)
+
+
+func _check_timers() -> void:
+	kit.buffs["hearty_stew"] = 2.0
+	kit.buffs["herbal_tea"] = 2.0
+	kit.buffs["spiced_jerky"] = 2.0
+	kit.buffs["fresh_berries"] = 2.0
+	kit.buffs["greenhouse_greens"] = 2.0
+	kit._stew_on = true
+	player.max_health = 125.0
+	player.health = minf(player.health, 125.0)
+	kit.tick(2.1)
+	ok("stew, tea, jerky, berries and greens all expire", Catalog.IDS.all(func(id: String) -> bool: return kit.buffs[id] <= 0.0), kit.buffs)
+	ok("max health returns when the stew ends", is_equal_approx(player.max_health, 100.0), player.max_health)
+	ok("expired buffs no longer change stamina or sway", is_equal_approx(kit.stamina_regen(), 1.0) and is_equal_approx(kit.sprint_drain(), 1.0), [kit.stamina_regen(), kit.aim_sway()])
+
+
+func _check_bleed_and_wrap() -> void:
+	player.dying = false
+	player.health = 80.0
+	kit.bleeding = false
+	kit.wrap_left = 0.0
+	kit.burst_left = 0.0
+	kit.burst_rate = 0.0
+	player.take_damage(8.0)
+	ok("a light hit does not start bleeding", not kit.bleeding, player.health)
+	player.take_damage(18.0)
+	ok("a heavy hit starts bleeding", kit.bleeding)
+	var before: float = player.health
+	kit.tick(1.0)
+	ok("bleeding ticks health down", player.health < before - 1.0, [before, player.health, kit.bleeding])
+	await ticks(2)
+	ok("the bleed pulse is on the hud", kit.hud.bleed_alpha() > 0.05, kit.hud.bleed_alpha())
+	kit.grant_bandage(1)
+	ok("a field bandage wrap can start", kit.start_wrap() and kit.wrap_left > 2.0)
+	kit.tick(1.0)
+	ok("the wrap is still going after one second", kit.wrap_left > 1.0 and kit.bleeding)
+	var hurt: float = player.health
+	kit.tick(1.6)
+	ok("the wrap finishes, stops bleeding and restores health", not kit.bleeding and kit.wrap_left <= 0.0 and player.health > hurt, [kit.bleeding, player.health, kit.satchel.bandages])
+	ok("the wrap spends the bandage", kit.satchel.bandages == 0)
+
+
+func _check_wrap_cancel() -> void:
+	player.health = 70.0
+	kit.bleeding = true
+	kit.grant_bandage(1)
+	ok("a second wrap starts", kit.start_wrap())
+	Input.action_press("sprint")
+	kit.tick(0.2)
+	Input.action_release("sprint")
+	ok("sprinting cancels the wrap and keeps the bandage", kit.wrap_left <= 0.0 and kit.satchel.bandages == 1 and kit.bleeding)
+	ok("the wrap can start again", kit.start_wrap())
+	Input.action_press("attack")
+	kit.tick(0.2)
+	Input.action_release("attack")
+	ok("firing cancels the wrap", kit.wrap_left <= 0.0 and kit.satchel.bandages == 1 and kit.bleeding)
+	kit.bleeding = false
+
+
+func _check_hard_fall() -> void:
+	kit.fall_left = 0.0
+	kit.on_land(6.0)
+	ok("an ordinary landing does not slow a sprint", kit.fall_left <= 0.0 and is_equal_approx(kit.move_scale(true), 1.0))
+	kit.on_land(13.5)
+	ok("a hard fall slows sprint speed", kit.fall_left > 3.0 and kit.move_scale(true) < 0.7, [kit.fall_left, kit.move_scale(true)])
+	kit.tick(1.0)
+	ok("the slow is still there a second later", kit.fall_left > 2.0)
+	kit.grant_bandage(1)
+	ok("a bandage can be wrapped after a hard fall", kit.start_wrap())
+	kit.tick(Kit.WRAP_TIME + 0.05)
+	ok("bandaging clears the hard-fall slow", kit.fall_left <= 0.0, kit.fall_left)
+	kit.on_land(14.0)
+	kit.tick(Kit.FALL_SLOW + 0.05)
+	ok("the hard-fall slow also recovers on its own", kit.fall_left <= 0.0)
+
+
+func _check_chill() -> void:
+	kit.chill = 0.0
+	kit.buffs["herbal_tea"] = 0.0
+	kit.forced_rain = 0.8
+	kit.forced_storm = 0.9
+	kit.forced_night = 1
+	kit.forced_shelter = 0
+	kit.forced_campfire = 0
+	kit.forced_powered = 0
+	kit.tick(12.0)
+	ok("cold night rain builds chill", kit.chill > 0.45, kit.chill)
+	await ticks(2)
+	ok("chill shows frost on the hud", kit.hud.frost_alpha() > 0.05, kit.hud.frost_alpha())
+	ok("chill slows stamina regeneration", kit.stamina_regen() < 0.95, kit.stamina_regen())
+	var cold: float = kit.chill
+	kit.forced_campfire = 1
+	kit.tick(3.0)
+	ok("a lit campfire warms chill away", kit.chill < cold - 0.3, kit.chill)
+	kit.chill = 0.8
+	kit.forced_campfire = 0
+	kit.forced_shelter = 1
+	kit.tick(3.0)
+	ok("a roofed interior warms chill away", kit.chill < 0.3, kit.chill)
+	kit.chill = 0.8
+	kit.forced_shelter = 0
+	kit.forced_powered = 1
+	kit.tick(3.0)
+	ok("a powered clan base warms chill away", kit.chill < 0.3, kit.chill)
+	kit.chill = 0.8
+	kit.forced_powered = 0
+	kit.grant("herbal_tea")
+	kit.eat("herbal_tea")
+	kit.tick(2.0)
+	ok("herbal tea warms the player and resists more chill", kit.chill < 0.4, kit.chill)
+	kit.buffs["herbal_tea"] = 0.0
+	kit.chill = 0.0
+	kit.forced_rain = 0.0
+	kit.forced_storm = 0.0
+	kit.forced_night = 0
+	kit.forced_shelter = -1
+	kit.forced_campfire = -1
+	kit.forced_powered = -1
+	player.global_position = fire.global_position + Vector3(0.4, 0.1, 0)
+	ok("standing by a real campfire counts as warmth", kit._near_campfire())
+	add_child(roof)
+	roof.collision_layer = 1
+	player.global_position = Vector3(0, 0.1, 0)
+	await ticks(3)
+	ok("a solid roof counts as shelter", kit._under_roof())

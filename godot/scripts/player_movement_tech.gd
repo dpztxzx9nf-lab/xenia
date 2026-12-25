@@ -184,7 +184,8 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 			handled = _tick_climb(delta)
 		_:
 			_ease_camera(delta, 0.0, 0.0)
-			_set_capsule_toward(STAND_HEIGHT, delta, 14.0)
+			if not _stealth_holds_capsule():
+				_set_capsule_toward(STAND_HEIGHT, delta, 14.0)
 			low_stance = false
 			pose_kind = ""
 			pose_weight = move_toward(pose_weight, 0.0, delta / 0.12)
@@ -559,6 +560,13 @@ func _tick_climb(delta: float) -> Dictionary:
 		pose_kind = ""
 		pose_weight = 0.0
 	return {"override": true, "tangent": velocity.slide(up), "radial": velocity.dot(up), "crouching": false, "sprinting": false, "skip_slide": true}
+
+
+func _stealth_holds_capsule() -> bool:
+	if body == null:
+		return false
+	var pose: Variant = body.get("stealth")
+	return pose != null and pose.has_method("holds_capsule") and bool(pose.holds_capsule())
 
 
 func _can_stand() -> bool:

@@ -284,6 +284,7 @@ func scan_alerts() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var here := _here()
 	_add_drop(rows, here)
+	_add_air_drop(rows, here)
 	_add_public(rows, here)
 	_add_extracts(rows, here)
 	_add_night_siege(rows, here)
@@ -504,6 +505,20 @@ func _add_drop(rows: Array[Dictionary], here: Vector3) -> void:
 	if index >= 0 and index < ids.size():
 		poi = Places.place_name(ids[index])
 	rows.append(alert_row(title, here, at, poi))
+
+
+func _add_air_drop(rows: Array[Dictionary], here: Vector3) -> void:
+	if world == null:
+		return
+	var drops: Node = world.get_node_or_null("SupplyDrops")
+	if drops == null:
+		return
+	if drops.has_method("map_spot") and drops.map_spot().is_finite():
+		var at: Vector3 = drops.drop.site if drops.get("drop") else Vector3.ZERO
+		rows.append(alert_row("AIRBORNE SUPPLY DROP", here, at, String(drops.get("radio_line"))))
+	if drops.has_method("convoy_map_spot") and drops.convoy_map_spot().is_finite():
+		var site: Vector3 = drops.convoy.site if drops.get("convoy") else Vector3.ZERO
+		rows.append(alert_row("HIGHWAY CONVOY AMBUSH", here, site, "Roadside wreck"))
 
 
 func _add_public(rows: Array[Dictionary], here: Vector3) -> void:

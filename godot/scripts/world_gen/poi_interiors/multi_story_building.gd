@@ -474,6 +474,11 @@ class CeilingLight:
 	func aim_center() -> Vector3:
 		return global_position
 
+	func zone_on_ray(from: Vector3, dir: Vector3, _radius: float) -> int:
+		var to := aim_center() - from
+		var miss := to - dir * to.dot(dir)
+		return 0 if miss.length() < 0.28 else -1
+
 	func _process(_delta: float) -> void:
 		if on and live and not broken:
 			WorldStimuli.sound(WorldStimuli.Kind.GLOW, global_position, GLOW, self)

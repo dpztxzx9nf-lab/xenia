@@ -740,3 +740,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if scene.get("_round_active") != true:
 		open_menu()
+
+
+## See graphics_quality.gd.
+func limit_sight(piece: GeometryInstance3D, far: float, slack := 0.0) -> void:
+	if _quality:
+		_quality.limit_sight(piece, far, slack)

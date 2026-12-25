@@ -28,6 +28,14 @@ static func paint(tint: Color, glow := false) -> StandardMaterial3D:
 	return skin
 
 
+## Paint a lamp only when its colour changes: these are asked every frame.
+static func repaint(lamp: MeshInstance3D, tint: Color, glow := false) -> void:
+	var want := [tint, glow]
+	if lamp and lamp.get_meta(&"painted", []) != want:
+		lamp.set_meta(&"painted", want)
+		lamp.material_override = paint(tint, glow)
+
+
 static func box(into: Node3D, at: Vector3, size: Vector3, tint: Color, glow := false) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -168,7 +176,7 @@ static func bench() -> Node3D:
 static func set_beacon(root: Node3D, on: bool) -> void:
 	var beacon := root.get_node_or_null(^"Beacon") as MeshInstance3D
 	if beacon:
-		beacon.material_override = paint(GREEN if on else RED, true)
+		repaint(beacon, GREEN if on else RED, true)
 
 
 static func set_fuel(root: Node3D, share: float) -> void:
@@ -176,9 +184,10 @@ static func set_fuel(root: Node3D, share: float) -> void:
 	if bar == null:
 		return
 	var fill := clampf(share, 0.04, 1.0)
-	bar.scale.x = fill
-	bar.position.x = 0.18 - 0.31 * (1.0 - fill)
-	bar.material_override = paint(GREEN if share > 0.18 else RED)
+	if not is_equal_approx(bar.scale.x, fill):
+		bar.scale.x = fill
+		bar.position.x = 0.18 - 0.31 * (1.0 - fill)
+	repaint(bar, GREEN if share > 0.18 else RED)
 
 
 static func set_exhaust(root: Node3D, on: bool, t: float) -> void:
@@ -199,7 +208,7 @@ static func set_exhaust(root: Node3D, on: bool, t: float) -> void:
 static func set_flood(root: Node3D, on: bool, night: float, near: bool) -> void:
 	var lamp := root.get_node_or_null(^"Lamp") as MeshInstance3D
 	if lamp:
-		lamp.material_override = paint(WARM if on else Color("3A3324"), on)
+		repaint(lamp, WARM if on else Color("3A3324"), on)
 	var beam := root.get_node_or_null(^"Beam") as SpotLight3D
 	if beam:
 		beam.visible = on and near
@@ -209,4 +218,4 @@ static func set_flood(root: Node3D, on: bool, night: float, near: bool) -> void:
 static func set_bench(root: Node3D, on: bool) -> void:
 	var lamp := root.get_node_or_null(^"BenchLamp") as MeshInstance3D
 	if lamp:
-		lamp.material_override = paint(GREEN if on else RED, true)
+		repaint(lamp, GREEN if on else RED, true)

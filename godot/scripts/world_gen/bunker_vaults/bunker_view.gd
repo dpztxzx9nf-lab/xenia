@@ -442,8 +442,8 @@ func present(delta: float, here: Vector3) -> void:
 		return
 	_age += delta
 	var phase := int(rules.rows[index]["phase"])
-	# From up here there is nothing to see of it but down the stairs.
-	inner.visible = not here.is_finite() or here.y < -1.0 or Vector2(here.x, here.z).length() < 24.0
+	# From up here there is nothing to see of it but down the stairs, and only past an open hatch.
+	inner.visible = not here.is_finite() or here.y < -1.0 or hatch_gap() > 0.0 and Vector2(here.x, here.z).length() < 24.0
 	var near := here.is_finite() and inner.visible
 	for b in _levers.size():
 		var goal := LEVER_ON if rules.flipped(index, b) and phase != Rules.Phase.COOLDOWN else LEVER_OFF

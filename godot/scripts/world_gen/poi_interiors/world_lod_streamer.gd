@@ -3,12 +3,12 @@ extends Node
 ## interior partitions, furniture, lights and trim fade out past mid-range so GL
 ## Compatibility keeps a steady frame as the places fill in.
 
-const DETAIL_END := 108.0
-const DETAIL_MARGIN := 16.0
-const LIGHT_END := 86.0
+const DETAIL_END := 60.0
+const DETAIL_MARGIN := 8.0
+const LIGHT_END := 60.0
 const SHELL_END := 0.0  # 0 keeps a mesh drawn for as far as the camera sees.
-const HIDE_DETAIL := 168.0
-const SHOW_DETAIL := 148.0
+const HIDE_DETAIL := 85.0
+const SHOW_DETAIL := 75.0
 
 var buildings: Array[Node3D] = []
 var drains: Array[Node3D] = []

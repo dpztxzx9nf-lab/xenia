@@ -1,0 +1,259 @@
+extends Node
+## Keeps the open world inside what a modest computer can draw.
+##
+## Three things, none of them every frame:
+##   pieces  Every mesh of the furnished world gets an end to its sight by its size, and only the
+##           large ones cast a shadow. Done once for each, as it arrives.
+##   groups  Whole yards and hubs are put away once nothing in them could be made out.
+##   lights  Of all the lamps in the world, the renderer is only given the nearest few.
+##
+## What a script says about its own lamp or prop is never changed. A lamp that is out of the
+## budget is only held back from the renderer, so `visible` still says whether it is lit, for
+## the zombies it draws, for its switch and for whoever shot it out.
+
+const LIGHTS_MOST := 8
+const LIGHTS_REACH := 42.0
+const LIGHTS_EVERY := 0.2
+const GROUPS_EVERY := 0.25
+const KEPT := 0.8  # A lamp that shines already counts as this much nearer, so two never take turns.
+const DARK := 0.01
+
+## The longest side of a piece, and how far off it is still drawn.
+const SIGHT: Array[Vector2] = [Vector2(0.6, 45.0), Vector2(1.8, 65.0), Vector2(4.0, 110.0), Vector2(12.0, 180.0), Vector2(60.0, 260.0)]
+const SMALL := 1.8  # Anything smaller throws no shadow.
+const SLACK := 4.0
+## Pieces at least this long are on the corner map's picture of the ground.
+const MAPPED := 4.0
+const Minimap := preload("res://scripts/minimap.gd")
+
+## The furnished parts of the world. The ground, the landmarks on the horizon, people, vehicles
+## and the signals of events keep the ranges they were made with.
+const FURNISHED: Array[StringName] = [
+	&"ClanBases", &"PoiInteriors", &"NoFakeProps", &"WorldDensity", &"BunkerVaults", &"StormDrains",
+	&"SearchableWrecks", &"SocialHub", &"WorldDestruction", &"MmoArenas", &"InteractiveProps",
+	&"ReclamationGrid", &"VehicleGear", &"PoiGenerators", &"PoiExtractBeacons", &"PoiStashLockers",
+	&"WorldWeaponBenches", &"LootCrates", &"TradingPost", &"CoopRaids", &"Settlement", &"FireGrid",
+	&"VehicleLogistics", &"CoastalWaters",
+]
+## The rest of what stands still.
+const GROUND: Array[StringName] = [&"Zone", &"HorizonLandmarks"]
+## Never seen from above.
+const BURIED: Array[StringName] = [&"BunkerVaults", &"StormDrains"]
+## Under the ground, indoors or as thin as a pane: the sun never throws their shadow outdoors.
+const SHADELESS: Array[StringName] = [&"BunkerVaults", &"StormDrains", &"WorldDestruction", &"WorldWeaponBenches", &"PoiStashLockers", &"LootCrates"]
+
+## [parent, name of the group or * for each, metres]
+const GROUPS: Array[Array] = [
+	[^"ClanBases", "*/Yard", 130.0],
+	[^"PoiGenerators", "PoiHub*", 130.0],
+	[^"ReclamationGrid", "GridNode*", 130.0],
+	[^"CoopRaids", "RaidSite*", 130.0],
+	[^"SocialHub/HangoutProps", "*", 110.0],
+]
+const GROUP_KEEP := 8.0
+
+## How many lamps the renderer has now.
+var lights_on := 0
+
+var _world: Node3D
+var _player: Node3D
+var _lights: Array[Light3D] = []
+var _known: Dictionary[int, bool] = {}
+var _shining: Dictionary[int, bool] = {}
+var _groups: Array[Array] = []  # [node, metres]
+var _fresh: Array[Node] = []
+var _light_wait := 0.0
+var _group_wait := 0.0
+
+
+static func boot(world: Node3D, player: Node3D) -> Node:
+	var made := new()
+	made.name = "WorldPerfCuller"
+	made._world = world
+	made._player = player
+	return made
+
+
+func _ready() -> void:
+	process_priority = 100  # After every script has had its say about its lamps.
+	for node in _world.find_children("*", "VisualInstance3D", true, false):
+		_take(node)
+	for row: Array in GROUPS:
+		_gather(row)
+	get_tree().node_added.connect(_on_added)
+	_tick_groups()
+	_tick_lights()
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_added):
+		get_tree().node_added.disconnect(_on_added)
+
+
+func _process(delta: float) -> void:
+	_group_wait -= delta
+	_light_wait -= delta
+	if _group_wait <= 0.0:
+		_group_wait = GROUPS_EVERY
+		if not _fresh.is_empty():
+			_take_fresh()
+		_tick_groups()
+	if _light_wait <= 0.0:
+		_light_wait = LIGHTS_EVERY
+		_tick_lights()
+
+
+# Pieces
+
+func _on_added(node: Node) -> void:
+	if node is VisualInstance3D:
+		_fresh.append(node)
+
+
+func _take_fresh() -> void:
+	var batch: Array = _fresh
+	_fresh = []
+	for node: Variant in batch:
+		if is_instance_valid(node) and node.is_inside_tree() and _world.is_ancestor_of(node):
+			_take(node)
+
+
+func _take(node: Node) -> void:
+	if node is OmniLight3D or node is SpotLight3D:
+		# The player's own flashlight and muzzle flash are not the world's.
+		if not _known.has(node.get_instance_id()) and not _player.is_ancestor_of(node) and node.get_viewport() == _world.get_viewport():
+			_known[node.get_instance_id()] = true
+			node.shadow_enabled = false
+			_lights.append(node)
+	elif node is GeometryInstance3D:
+		var branch := _branch(node)
+		if branch in GROUND or branch in FURNISHED and branch not in BURIED:
+			_map(node)
+		if branch in FURNISHED:
+			_fit(node, branch)
+
+
+## The name of the part of the world a node is in.
+func _branch(node: Node) -> StringName:
+	while node and node.get_parent() != _world:
+		node = node.get_parent()
+	return node.name if node else &""
+
+
+## Puts a large piece that stands still on the corner map's picture.
+func _map(piece: GeometryInstance3D) -> void:
+	if piece is MeshInstance3D and piece.skin or piece is GPUParticles3D or piece is CPUParticles3D:
+		return
+	var long := (piece.get_aabb().size * piece.global_basis.get_scale()).abs()
+	if maxf(long.x, maxf(long.y, long.z)) < MAPPED:
+		return
+	var above := piece.get_parent()
+	while above != _world:
+		if above is CharacterBody3D or above is RigidBody3D or above is AnimatableBody3D:
+			return
+		above = above.get_parent()
+	piece.layers |= Minimap.PICTURE_LAYER
+
+
+func _fit(piece: GeometryInstance3D, branch: StringName) -> void:
+	# People and animals keep their shadows, and look after their own distance.
+	if piece is GPUParticles3D or piece is CPUParticles3D or piece is MeshInstance3D and piece.skin:
+		return
+	var long := (piece.get_aabb().size * piece.global_basis.get_scale()).abs()
+	var side := maxf(long.x, maxf(long.y, long.z))
+	if side <= 0.0:
+		return
+	if piece.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON and (side < SMALL or branch in SHADELESS or piece.get_meta(&"lod", &"") in [&"detail", &"light"]):
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# An outside wall is seen from as far off as its builder said.
+	if piece.get_meta(&"lod", &"") == &"shell" or piece.visibility_range_begin > 0.0:
+		return
+	for row in SIGHT:
+		if side < row.x:
+			Settings.limit_sight(piece, row.y, SLACK)
+			return
+
+
+# Groups
+
+func _gather(row: Array) -> void:
+	var parent := _world.get_node_or_null(row[0])
+	if parent == null:
+		return
+	var path := String(row[1]).split("/")
+	var found: Array[Node] = [parent]
+	for part in path:
+		var next: Array[Node] = []
+		for node in found:
+			for child in node.get_children():
+				if child is Node3D and child is not GeometryInstance3D and String(child.name).match(part):
+					next.append(child)
+		found = next
+	for node in found:
+		_groups.append([node, row[2]])
+
+
+## Where the world is looked at from: the camera, and a security camera that somebody watches.
+func _eyes() -> Array[Vector3]:
+	var eyes: Array[Vector3] = []
+	var camera := _world.get_viewport().get_camera_3d()
+	eyes.append(camera.global_position if camera else _player.global_position)
+	for other: Node3D in get_tree().get_nodes_in_group(&"world_eyes"):
+		eyes.append(other.global_position)
+	return eyes
+
+
+static func _gap(eyes: Array[Vector3], at: Vector3) -> float:
+	var gap := INF
+	for eye in eyes:
+		gap = minf(gap, eye.distance_squared_to(at))
+	return gap
+
+
+func _tick_groups() -> void:
+	var eyes := _eyes()
+	var shown := false
+	for i in range(_groups.size() - 1, -1, -1):
+		var node: Variant = _groups[i][0]
+		if not is_instance_valid(node):
+			_groups.remove_at(i)
+			continue
+		var far: float = _groups[i][1] + (GROUP_KEEP if node.visible else 0.0)
+		var near := _gap(eyes, node.global_position) < far * far
+		if near != node.visible:
+			node.visible = near
+			shown = shown or near
+	if shown:
+		_tick_lights()  # What was put away comes back with all its lamps.
+
+
+# Lights
+
+func _tick_lights() -> void:
+	var eyes := _eyes()
+	var most := LIGHTS_REACH * LIGHTS_REACH
+	var near: Array[Array] = []
+	for i in range(_lights.size() - 1, -1, -1):
+		var light: Variant = _lights[i]
+		if not is_instance_valid(light):
+			_lights.remove_at(i)
+			continue
+		if not light.is_inside_tree() or not light.is_visible_in_tree():
+			continue
+		var gap := _gap(eyes, light.global_position)
+		if gap > most or light.light_energy <= DARK:
+			_give(light, false)
+		else:
+			near.append([gap * (KEPT if _shining.has(light.get_instance_id()) else 1.0), light])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	_shining.clear()
+	for i in near.size():
+		var light: Light3D = near[i][1]
+		_give(light, i < LIGHTS_MOST)
+		if i < LIGHTS_MOST:
+			_shining[light.get_instance_id()] = true
+	lights_on = _shining.size()
+
+
+func _give(light: Light3D, on: bool) -> void:
+	RenderingServer.instance_set_visible(light.get_instance(), on)

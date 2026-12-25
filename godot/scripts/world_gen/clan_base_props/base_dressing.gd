@@ -26,6 +26,7 @@ const WALL_A := Vector3(-3.4, Sites.FLOOR, -0.42)
 const WALL_B := Vector3(3.4, Sites.FLOOR, -0.42)
 const REACH := 1.9
 const SLOT_REACH := 1.15
+const SCAN_EVERY := 0.25
 
 var clan: Node3D
 var prompt: LootHud
@@ -35,6 +36,7 @@ var rows: Array[Dictionary] = []
 
 var _player: CharacterBody3D
 var _seconds := 0.0
+var _scan_wait := 0.0
 var _took := false
 var _trim_on: Node3D
 
@@ -114,7 +116,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func present(delta: float) -> void:
 	_seconds += delta
-	_scan_milestones()
+	_scan_wait -= delta
+	if _scan_wait <= 0.0:
+		_scan_wait = SCAN_EVERY
+		_scan_milestones()
 	_wear_trim()
 	var here := clan.to_local(_player.global_position)
 	for i in rows.size():
@@ -560,39 +565,45 @@ func scrap() -> int:
 	return int(trade.scrap) if trade != null else 0
 
 
+## The plaques are painted when they are won, not every time this looks.
+func _earn(id: String) -> void:
+	if not Cosmetics.is_unlocked(id):
+		note_milestone(id, false)
+
+
 func _scan_milestones() -> void:
 	if Career.dawns_held >= 1:
-		note_milestone("night_siege", false)
+		_earn("night_siege")
 	if Career.zombie_kills >= 50:
-		note_milestone("zombies_50", false)
+		_earn("zombies_50")
 	var world: Node = clan.get_parent() if clan else null
 	if world == null:
 		return
 	if int(world.get("_drops_claimed")) >= 1:
-		note_milestone("supply_drop", false)
+		_earn("supply_drop")
 	else:
 		var drops: Node = world.get_node_or_null(^"SupplyDrops")
 		if drops:
 			var crate: Variant = drops.get("drop")
 			if crate != null and crate.get("opened") == true:
-				note_milestone("supply_drop", false)
+				_earn("supply_drop")
 	var bunkers: Variant = world.get("bunkers")
 	if bunkers != null and bunkers.get("rules") != null:
 		for row: Dictionary in bunkers.rules.rows:
 			var phase := int(row.get("phase", 0))
 			if phase == Phase.OPEN or phase == Phase.COOLDOWN:
-				note_milestone("bunker_breach", false)
+				_earn("bunker_breach")
 				break
 	var raids: Node = world.get_node_or_null(^"CoopRaids")
 	if raids:
 		if int(raids.get("completed")) >= 1:
-			note_milestone("coop_raid", false)
+			_earn("coop_raid")
 		else:
 			var taken: Variant = raids.get("claimed")
 			if taken is Dictionary:
 				for value: Variant in taken.values():
 					if value == true:
-						note_milestone("coop_raid", false)
+						_earn("coop_raid")
 						break
 
 

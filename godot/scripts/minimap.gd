@@ -26,6 +26,14 @@ const CONE_HALF := deg_to_rad(34.0)
 const CONE_STEPS := 8
 const HORDE := 2  # This many zombies of one pack, up and close together, are marked as a crowd.
 const HORDE_WIDE := 20.0
+## The ground is a picture of more than fits on the map. It is slid and turned under the signs, and
+## only taken again when its edge comes near. Whatever moves is a sign, not a part of it.
+const PICTURE := 512
+const PICTURE_SIZE := 150.0  # Metres. The map's own corners are 64 m from its middle.
+const PICTURE_ROOM := 9.0  # Metres to go before the next.
+const PICTURE_CLIMB := 3.0
+const PICTURE_AGE := 6.0  # Seconds before the next, for the time of day.
+const PICTURE_LAYER := 1 << 11  # What WorldPerfCuller puts on it.
 const ROADS: Array[Color] = [Color("434B57"), Color("B79A6B"), Color("A67A50")]  # By WorldRoadSplines.Kind.
 const ROAD_TILE := 96.0  # As WorldRoadSplines.OWNER.
 
@@ -33,6 +41,12 @@ var play_root: Node3D
 var zone: Node3D
 var buggies: Dictionary = {}
 var _cam: Camera3D
+var _vp: SubViewport
+var _ground: TextureRect
+var _taken_at := Vector3.INF
+var _taken_right := Vector3.RIGHT
+var _taken_up := Vector3.UP
+var _taken_age := INF
 var _icons: Control
 var _region: Label
 var _place_wait := 0.0
@@ -51,27 +65,36 @@ func _ready() -> void:
 	size = Vector2(VIEW, VIEW)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var vp_box := SubViewportContainer.new()
-	vp_box.stretch = true
-	vp_box.size = Vector2(VIEW, VIEW)
-	vp_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(vp_box)
+	var window := Control.new()
+	window.clip_contents = true
+	window.size = Vector2(VIEW, VIEW)
+	window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(window)
 
-	var vp := SubViewport.new()
-	vp.own_world_3d = false
-	vp.transparent_bg = false
-	vp.size = Vector2i(int(VIEW), int(VIEW))
-	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	vp_box.add_child(vp)
+	_vp = SubViewport.new()
+	_vp.own_world_3d = false
+	_vp.transparent_bg = false
+	_vp.size = Vector2i(PICTURE, PICTURE)
+	_vp.positional_shadow_atlas_size = 0
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_vp)
+
+	_ground = TextureRect.new()
+	_ground.texture = _vp.get_texture()
+	_ground.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ground.size = Vector2.ONE * PICTURE_SIZE * SCALE
+	_ground.pivot_offset = _ground.size * 0.5
+	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	window.add_child(_ground)
 
 	_cam = Camera3D.new()
 	_cam.current = true
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_cam.size = LOCAL_SIZE
+	_cam.size = PICTURE_SIZE
 	_cam.near = 0.2
 	_cam.far = 42.0
-	_cam.cull_mask = 0xFFFFF
-	vp.add_child(_cam)
+	_cam.cull_mask = PICTURE_LAYER
+	_vp.add_child(_cam)
 
 	_icons = Control.new()
 	_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -122,8 +145,11 @@ func _process(delta: float) -> void:
 	_look = ahead.normalized()
 	_right = _look.cross(up).normalized()
 	_origin = player.global_position
-	_cam.global_position = _origin + up * 28.0
-	_cam.look_at(_origin, _look)
+	_taken_age += delta
+	if _taken_age > PICTURE_AGE or _origin.distance_to(_taken_at) > PICTURE_ROOM or absf((_origin - _taken_at).dot(up)) > PICTURE_CLIMB or up.dot(_taken_up) < 0.9995:
+		_take_picture(up)
+	_ground.position = _spot(_taken_at) - _ground.pivot_offset
+	_ground.rotation = Vector2(_taken_right.dot(_right), -_taken_right.dot(_look)).angle()
 	_sync_zombies(player)
 	_place_wait -= delta
 	if zone and _place_wait <= 0.0:
@@ -132,6 +158,16 @@ func _process(delta: float) -> void:
 		_region.text = String(Regions.region_at(Vector2(local.x, local.z))["name"]).to_upper()
 		_sync_roads(Vector2(local.x, local.z))
 	_icons.queue_redraw()
+
+
+func _take_picture(up: Vector3) -> void:
+	_taken_at = _origin
+	_taken_right = _right
+	_taken_up = up
+	_taken_age = 0.0
+	_cam.global_position = _origin + up * 28.0
+	_cam.look_at(_origin, _look)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 # Where things go

@@ -22,6 +22,7 @@ var keeper: Node
 var _chip: Label
 var _scrap_chip: Label
 var _strip: VBoxContainer
+var _tracked: Array = []
 var _banner: Control
 var _big: Label
 var _small: Label
@@ -119,7 +120,12 @@ func tracker_text() -> String:
 	return "\n".join(lines)
 
 
+## Asked every frame, so the lines are only made again when they say something new.
 func refresh_tracker(rows: Array) -> void:
+	var said: Array = rows.map(func(row: Dictionary) -> Array: return [String(row.get("line", "")), bool(row.get("done", false))])
+	if said == _tracked:
+		return
+	_tracked = said
 	for child in _strip.get_children():
 		child.queue_free()
 	if rows.is_empty():

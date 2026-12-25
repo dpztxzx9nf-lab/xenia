@@ -8,7 +8,9 @@ const INK := Color("17141D")
 const GOLD := Color("FFC23D")
 const RED := Color("F0302E")
 const BLUE := Color("1FA8FF")
-const AMBER := Color("FFA51F")
+const CRIMSON := Color("DC143C")
+const ICE := Color("8CF4FF")
+const HEAD_BEAT := 0.055  # Seconds from the first tick of a headshot to the second.
 const BODY_TIME := 0.20
 const HEAD_TIME := 0.32
 const KILL_TIME := 0.46
@@ -162,17 +164,26 @@ func _draw_hit(quiet: bool) -> void:
 	if _headshot():
 		var jump := 1.0 if quiet else punch(_hit_age, 0.75)
 		var alpha := (1.0 - smoothstep(0.55, 1.0, _hit_age / HEAD_TIME)) * (0.75 if quiet else 1.0)
-		_ticks(10.0 * jump, 14.0, 5.0, _faded(GOLD, alpha))
-		_ticks(10.0 * jump + 17.0, 8.0 * jump, 5.0, _faded(RED, alpha))
+		_ticks(10.0 * jump, 13.0, 4.6, _faded(GOLD, alpha))
+		# Then a second tick, crimson, cracking out past the first.
+		var beat := _hit_age - HEAD_BEAT
+		if quiet or beat >= 0.0:
+			var again := 1.0 if quiet else punch(beat, 0.55)
+			_ticks(12.0 + 15.0 * again, 9.0, 5.4, _faded(CRIMSON, alpha))
 		return
 	var jump := 1.0 if quiet else punch(_hit_age, 0.40)
 	_ticks(9.0 * jump, 12.0, 3.6, _faded(_player.hit_marker_tint, (1.0 - smoothstep(0.55, 1.0, _hit_age / BODY_TIME)) * (0.65 if quiet else 1.0)))
 
 
-## Long red ticks that slam in from outside, with gold at the tips. Heavier than any hit.
+## Long red ticks that slam in from outside, with gold at the tips, and a ring that bursts off
+## them as they land. Heavier than any hit.
 func _draw_kill(quiet: bool) -> void:
 	var close := 1.0 if quiet else 1.0 + 1.1 * pow(1.0 - clampf(_kill_age / 0.10, 0.0, 1.0), 2.0)
 	var alpha := (1.0 - smoothstep(0.62, 1.0, _kill_age / KILL_TIME)) * (0.75 if quiet else 1.0)
+	var ring := (_kill_age - 0.05) / 0.22
+	if not quiet and ring > 0.0 and ring < 1.0:
+		var out := 1.0 - pow(1.0 - ring, 3.0)
+		draw_arc(Vector2.ZERO, lerpf(12.0, 46.0, out), 0.0, TAU, 40, _faded(RED, 0.85 * (1.0 - ring)), lerpf(5.0, 1.0, out), true)
 	_ticks(8.0 * close, 16.0, 5.4, _faded(RED, alpha))
 	_ticks(8.0 * close + 18.5, 5.5, 5.4, _faded(GOLD, alpha))
 	if _kill_was_head:
@@ -180,17 +191,23 @@ func _draw_kill(quiet: bool) -> void:
 			_shard(side * (24.0 * close), side, 5.0, _faded(GOLD, alpha))
 
 
-## Blue and amber shards thrown out between the ticks.
+## A plate or helmet giving way: a cyan crack at each side, breaking into blue splinters that
+## fly out and spin between the ticks.
 func _draw_break(quiet: bool) -> void:
 	var t := _break_age / BREAK_TIME
 	var out := 34.0 if quiet else lerpf(18.0, 40.0, 1.0 - pow(1.0 - minf(1.0, t * 2.2), 3.0))
 	var alpha := (1.0 - smoothstep(0.55, 1.0, t)) * (0.7 if quiet else 1.0)
-	for i in 4:
-		var side := SIDES[i]
+	var whole := 1.0 - smoothstep(0.10, 0.42, t)
+	for side in SIDES:
 		var flank := side.orthogonal()
 		_shard(side * out, side, 13.0, _faded(BLUE, alpha))
+		_shard(side * (out + 1.0), side, 7.0, _faded(ICE, alpha))
 		for turn: float in [-1.0, 1.0]:
-			_shard(side * (out - 4.0) + flank * turn * 14.0, (side + flank * turn * 0.55).normalized(), 9.0, _faded(AMBER, alpha))
+			var spin := 0.0 if quiet else turn * t * 1.6
+			_shard(side * (out - 4.0) + flank * turn * (0.40 * out), (side + flank * turn * 0.55).normalized().rotated(spin), 8.0, _faded(ICE, alpha))
+			if whole > 0.0 and not quiet:
+				# The plate's edge, there for a moment before it goes.
+				draw_line(side * 25.0 + flank * turn * 3.0, side * 19.0 + flank * turn * 15.0, _faded(ICE, whole), 2.6, true)
 
 
 ## Four diagonal ticks, wide at the reticle and narrow at the tip.

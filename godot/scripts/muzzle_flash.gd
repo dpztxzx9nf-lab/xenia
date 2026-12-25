@@ -4,6 +4,11 @@ extends Node3D
 const SHADER := preload("res://shaders/muzzle_flash.gdshader")
 const SECONDS := 0.055
 const POINTS := 7
+# The light outlasts the flame by a frame or two and stands just above the muzzle, so the top
+# of the barrel and the hands catch it.
+const LIGHT_SECONDS := 0.085
+const LIGHT_AT := Vector3(-0.05, 0.0, -0.14)  # along the barrel, right and down
+const LIGHT_PUNCH := 2.9
 
 static var _star_mesh: ArrayMesh
 
@@ -12,6 +17,7 @@ var _tongues: Array[MeshInstance3D] = []
 var _star: MeshInstance3D
 var _light: OmniLight3D
 var _left := 0.0
+var _light_left := 0.0
 var _bright := 1.0
 var _star_size := 0.1
 var _strength := 1.0
@@ -29,6 +35,8 @@ func _ready() -> void:
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.66, 0.34)
 	_light.shadow_enabled = false
+	_light.light_specular = 0.25
+	_light.position = LIGHT_AT
 	add_child(_light)
 	hide()
 
@@ -104,8 +112,9 @@ func burst(from: Vector3, along: Vector3, size: float) -> void:
 	_star.rotation.x = randf() * TAU
 	# Room-filling for a shotgun or a .50, a flicker for a pistol, and next to nothing suppressed.
 	_strength = clampf(size / 0.13, 0.15, 1.7)
-	_light.omni_range = 2.2 + 2.6 * _strength
+	_light.omni_range = 2.0 + 2.0 * _strength
 	_left = SECONDS
+	_light_left = LIGHT_SECONDS
 	_fade()
 	show()
 
@@ -119,21 +128,30 @@ func reanchor(at:Vector3,along:Vector3)->void:
 	global_transform=Transform3D(Basis(along,side,along.cross(side)),at)
 
 
+func douse() -> void:
+	_left = 0.0
+	_light_left = 0.0
+	hide()
+
+
 func _process(delta: float) -> void:
-	if _left <= 0.0:
+	if _light_left <= 0.0:
 		return
-	_left -= delta
-	if _left <= 0.0:
-		hide()
+	_left = maxf(0.0, _left - delta)
+	_light_left -= delta
+	if _light_left <= 0.0:
+		douse()
 	else:
 		_fade()
 
 
 func _fade() -> void:
-	var now := _bright * clampf(_left / SECONDS, 0.0, 1.0)
+	var open := clampf(_left / SECONDS, 0.0, 1.0)
+	var now := _bright * open
 	for piece: MeshInstance3D in [_burst, _tongues[0], _tongues[1]]:
 		(piece.material_override as ShaderMaterial).set_shader_parameter("heat", now)
 	# The star is full size at once and folds in fast.
-	var open := clampf(_left / SECONDS, 0.0, 1.0)
 	_star.scale = Vector3.ONE * maxf(0.001, _star_size * sqrt(open))
-	_light.light_energy = 1.9 * _strength * now
+	# A hard punch of light that has mostly gone by the next frame or two.
+	var glow := clampf(_light_left / LIGHT_SECONDS, 0.0, 1.0)
+	_light.light_energy = LIGHT_PUNCH * _strength * _bright * glow * glow

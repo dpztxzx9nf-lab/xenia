@@ -40,8 +40,7 @@ func enqueue(ends:Array,size:float,token:String,traces:bool=true)->void:
 func clear()->void:
 	pending.clear()
 	if is_instance_valid(flash):
-		flash.hide()
-		flash._left=0.0
+		flash.douse()
 	flash_token=""
 	flash_view=""
 
@@ -52,8 +51,7 @@ func _process(_delta:float)->void:
 	var sample:Dictionary=provider.call()
 	if flash.visible:
 		if sample.is_empty() or sample.token!=flash_token or sample.view!=flash_view or not sample.shown or bool(Settings.get_value("reduced_flashes")):
-			flash.hide()
-			flash._left=0.0
+			flash.douse()
 		else:
 			flash.reanchor(sample.position,sample.direction)
 	for event in pending:

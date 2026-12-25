@@ -8,6 +8,7 @@ const HEIGHT := 1.63
 const SHOULDER := 0.88
 const AIM_SHOULDER := 0.97
 const AIM_PIVOT_DROP := 0.02
+const TILT_MOST := 0.030  # radians
 const LAG := 18.0
 const AIM_LAG := 10.0
 const FRAMING_RESPONSE := 24.0
@@ -80,6 +81,12 @@ var _recoil_pitch := 0.0
 var _recoil_yaw := 0.0
 var _recoil_recover := 7.0
 var _recoil_age := 0.0
+var _recoil_due := Vector2.ZERO  # pitch and yaw of the last shots not yet taken up
+var _recoil_attack := 100.0
+var _recoil_tail := 1.65
+var _tilt := 0.0  # roll of the view from firing. It turns about the aim, so it never moves it.
+var _tilt_speed := 0.0
+var _tilt_spring := Vector2(TAU * 6.0, 0.58)  # radians per second, and damping
 var _shake_pitch := 0.0
 var _shake_yaw := 0.0
 var _shake_recover := 7.0
@@ -304,11 +311,52 @@ func _zoom_look_scale() -> float:
 	return clampf(tan(deg_to_rad(camera.fov) * 0.5) / hip * 1.3, 0.05, 1.0)
 
 
-func add_recoil(pitch_kick: float, yaw_kick: float, recover: float) -> void:
-	_recoil_pitch += pitch_kick
-	_recoil_yaw += yaw_kick
+## `own` is the weapon's entry in WeaponHandling.FEEL. The view takes the kick up over a few
+## hundredths of a second instead of jumping, and every bit of it still arrives, so the climb
+## of a burst is what the weapon's numbers say.
+func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Dictionary = {}) -> void:
+	_recoil_due += Vector2(pitch_kick, yaw_kick)
 	_recoil_recover = recover
 	_recoil_age = 0.0
+	if own.is_empty():
+		return
+	_recoil_attack = float(own["attack"])
+	_recoil_tail = float(own["tail"])
+	var damp := float(own["tilt_damp"])
+	_tilt_spring = Vector2(TAU * float(own["tilt_rate"]), damp)
+	# Steadier behind the sights, and nearly still through a scope.
+	var held := lerpf(1.0, 0.25 if WeaponSights.scoped(String(target.get("weapon"))) else 0.45, sight_steadiness())
+	var lean := pitch_kick * float(own["tilt"]) * held * (-1.0 if yaw_kick < 0.0 else 1.0)
+	# The push that makes the spring swing out exactly that far.
+	_tilt_speed += lean * _tilt_spring.x * exp(damp * acos(damp) / sqrt(1.0 - damp * damp))
+
+
+func clear_recoil() -> void:
+	_recoil_pitch = 0.0
+	_recoil_yaw = 0.0
+	_recoil_due = Vector2.ZERO
+	_tilt = 0.0
+	_tilt_speed = 0.0
+
+
+func _advance_recoil(delta: float) -> void:
+	# Keep the burst cadence, and clear the tail faster after release.
+	_recoil_age += delta
+	var taken := _recoil_due * (1.0 - exp(-_recoil_attack * delta))
+	_recoil_due -= taken
+	_recoil_pitch += taken.x
+	_recoil_yaw += taken.y
+	var settle := 1.0 + (_recoil_tail - 1.0) * smoothstep(0.10, 0.20, _recoil_age)
+	var recover := 1.0 - exp(-_recoil_recover * settle * delta)
+	_recoil_pitch = lerpf(_recoil_pitch, 0.0, recover)
+	_recoil_yaw = lerpf(_recoil_yaw, 0.0, recover)
+	# Small steps, so it settles the same at any tick rate.
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var step := minf(left, 1.0 / 240.0)
+		_tilt_speed -= (_tilt * _tilt_spring.x + _tilt_speed * 2.0 * _tilt_spring.y) * _tilt_spring.x * step
+		_tilt += _tilt_speed * step
+		left -= step
 
 
 func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
@@ -472,12 +520,7 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if target == null:
 		return
-	# Keep the initial kick and automatic burst cadence. Clear the tail faster after release.
-	_recoil_age += delta
-	var settle := 1.0 + 0.65 * smoothstep(0.10, 0.20, _recoil_age)
-	var recover := 1.0 - exp(-_recoil_recover * settle * delta)
-	_recoil_pitch = lerpf(_recoil_pitch, 0.0, recover)
-	_recoil_yaw = lerpf(_recoil_yaw, 0.0, recover)
+	_advance_recoil(delta)
 	var settle_shake := 1.0 - exp(-_shake_recover * delta)
 	_shake_pitch = lerpf(_shake_pitch, 0.0, settle_shake)
 	_shake_yaw = lerpf(_shake_yaw, 0.0, settle_shake)
@@ -708,6 +751,8 @@ func _apply_look(heading: Vector3) -> void:
 	var view_pitch := clampf(pitch + _recoil_pitch + _shake_pitch * shake, -LOOK_LIMIT, LOOK_LIMIT)
 	var direction := Basis(facing.cross(_up).normalized(), view_pitch) * facing
 	camera.look_at(camera.global_position + direction, _up)
+	if in_eye_view():
+		camera.rotate_object_local(Vector3.BACK, clampf(_tilt, -TILT_MOST, TILT_MOST) * shake)
 	if target:
 		target.cam_forward = heading
 		if not first_person:

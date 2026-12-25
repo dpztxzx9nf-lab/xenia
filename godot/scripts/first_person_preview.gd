@@ -49,6 +49,7 @@ const LAG_MOST := 0.055  # radians
 const LAG_BACK := 13.0  # how quickly it catches up
 const SHOTS_FELT := 6
 const JOLT_SPRING := Vector2(TAU * 8.5, 0.42)  # radians per second, and damping
+const PUSH_MOST := Vector2(0.130, 0.045)  # metres a kick can bring the gun back: at the hip, and aimed
 const DRAW_TIME := 0.24
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
@@ -69,6 +70,9 @@ var _scope: CanvasLayer
 var _scope_glass: ColorRect
 var _shots_seen := 0
 var _resting := 0.0
+var _settle_rate := 34.0  # how quickly the reload pose is taken up and let go
+var _work_at := Vector3.ZERO  # the heave of a reload, and the lean that goes with it
+var _work_turn := Vector3.ZERO
 var _hands: Array[MeshInstance3D] = []
 var _hand_meshes := {}
 var _kicks: Array[Vector2] = []  # age and side of each recent shot
@@ -243,7 +247,14 @@ func _working_grip(grip: Transform3D) -> Transform3D:
 ## Bring the gun up and roll it so the player can see the magazine, port or breech being worked.
 func _lift_to_reload(phase: float, delta: float) -> void:
 	var goal := WeaponHandling.reload_weight(phase)
-	_resting = lerpf(_resting, goal, 1.0 - exp(-34.0 * delta))
+	var follow := 1.0 - exp(-_settle_rate * delta)
+	_resting = lerpf(_resting, goal, follow)
+	# A cancelled reload has no goal left, so this eases out from wherever it had got to.
+	var work := WeaponHandling.working(_kind, _model.dry, phase)
+	_work_at = _work_at.lerp(work[0], follow)
+	_work_turn = _work_turn.lerp(work[1], follow)
+	_model.position += _work_at
+	_model.rotation += _work_turn
 	if _resting < 0.001:
 		return
 	var lift: Array = RELOAD_VIEW.get(String(WeaponHandling.DEFS[_kind]["style"]), RELOAD_VIEW["mag"])
@@ -315,6 +326,10 @@ func _tick_feel(phase: float, delta: float) -> void:
 		for cue: Array in WeaponHandling.plan(_kind, _model.dry)["cues"]:
 			if float(cue[0]) > _phase_seen and float(cue[0]) <= phase:
 				_strike(String(cue[1]))
+	if phase >= 0.0:
+		_settle_rate = 34.0
+	elif _phase_seen >= 0.0 and _phase_seen < 0.9:
+		_settle_rate = 14.0  # Cut short with the gun still canted: lower it, do not drop it.
 	_phase_seen = phase
 	# Small steps, so it settles the same at any frame rate.
 	var left := minf(delta, 0.1)
@@ -327,7 +342,7 @@ func _tick_feel(phase: float, delta: float) -> void:
 
 func _strike(cue: String) -> void:
 	# A push that swings out to about the distance in the table.
-	_jolt_speed += WeaponHandling.jolt(cue) * float(WeaponHandling.feel(_kind)[3]) * JOLT_SPRING.x * 1.7
+	_jolt_speed += WeaponHandling.jolt(cue) * float(WeaponHandling.feel(_kind)["jolt"]) * JOLT_SPRING.x * 1.7
 
 
 ## Follow the view and the body: how far the gun trails a turn, leans and floats.
@@ -445,6 +460,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_model.show_kind(_kind)
 		_shots_seen = int(player.get("shots_fired"))
 		_resting = 0.0
+		_work_at = Vector3.ZERO
+		_work_turn = Vector3.ZERO
 		_kicks.clear()
 		_jolt = Vector3.ZERO
 		_jolt_speed = Vector3.ZERO
@@ -480,7 +497,9 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	if shots != _shots_seen:
 		_shots_seen = shots
 		_model.fire()
-		_kicks.append(Vector2(-delta, randf_range(0.45, 1.0) * (1.0 if randf() < 0.6 else -1.0)))
+		# The gun goes the same way as the view does.
+		var side := float(player.get("shot_side"))
+		_kicks.append(Vector2(-delta, (-1.0 if side < 0.0 else 1.0) * lerpf(0.45, 1.0, absf(side))))
 	var empty: bool = int(player.call("_mag")) <= 0
 	_model.dry = empty
 	_model.loaded = not empty
@@ -539,14 +558,19 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_model.rotation = tilt
 	_lift_to_reload(reload_phase, delta)
 	_show_scope(in_scope())
-	# Recoil: straight back, then the muzzle climbs and dips back level. Aiming steadies the
+	# Recoil: straight back, then the muzzle climbs and rocks back level. Aiming steadies the
 	# climb more than the push, which runs along the eye line. This moves the picture only.
+	var own := WeaponHandling.feel(_kind)
 	var shove := Vector4.ZERO
 	for shot in _kicks:
 		shove += WeaponHandling.kick(_kind, shot.x, shot.y)
 	shove *= WeaponBuild.recoil_scale(_kind)
-	var held := 1.0 - 0.60 * _steady
-	_model.position += Vector3(0.0, -shove.y * 0.06 * held, shove.x * 1.25 * (1.0 - 0.45 * _steady))
+	var held := lerpf(1.0, float(own["aim_climb"]), _steady)
+	# Fast fire adds up, but the stock never comes back through the eye.
+	var most := lerpf(PUSH_MOST.x, PUSH_MOST.y, _steady)
+	var push := shove.x * 1.25 * lerpf(1.0, float(own["aim_push"]), _steady)
+	push = most * tanh(push / most)
+	_model.position += Vector3(0.0, -shove.y * 0.06 * held, push)
 	_model.rotation += Vector3(shove.z, shove.w, shove.y) * held
 	var felt := _jolt * (1.0 - 0.85 * _steady)
 	_model.position += Vector3(0.0, felt.y, felt.z)

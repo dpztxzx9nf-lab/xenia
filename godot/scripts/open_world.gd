@@ -211,6 +211,8 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	if clan_bases and clan_bases.garage:
+		clan_bases.garage.apply_all()
 	logistics = Logistics.new()
 	logistics.setup(self, zone, player)
 	add_child(logistics)

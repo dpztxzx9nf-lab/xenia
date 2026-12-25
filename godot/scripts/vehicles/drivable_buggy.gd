@@ -814,7 +814,7 @@ func apply_network_state(state: Dictionary) -> bool:
 	if clean["e"] != engine and clean["e"] == Engine_.STARTING:
 		_sound.crank()
 	engine = clean["e"]
-	fuel = clean["f"]
+	fuel = clampf(float(clean["f"]), 0.0, fuel_max)
 	key_holder = clean["k"]
 	lights_on = clean["b"][0]
 	locked = clean["b"][1]

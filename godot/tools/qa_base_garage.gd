@@ -7,6 +7,7 @@ const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Garage := preload("res://scripts/world_gen/base_garage.gd")
 const Look := preload("res://scripts/world_gen/base_garage_mesh.gd")
 const TradeSave := preload("res://scripts/world_gen/trading_save.gd")
+const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const FILE := "user://qa_base_garage.json"
 const TRADE := "user://qa_base_garage_trade.json"
 
@@ -223,3 +224,28 @@ func _check_disk() -> void:
 	ok("loaded fittings are applied to the vehicle again", car.fuel_max == 140.0 and car.trunk.capacity >= 10 and Look.has_kit(car, "Bullbar") and Look.has_kit(car, "Rack"), [car.fuel_max, car.trunk.capacity])
 	var heli := g.fittings("air_airfield")
 	ok("helicopter fittings persist too", heli["armor"] and heli["fuel"] and heli["trunk"], heli)
+	var fitted_room: int = car.trunk.capacity
+	car.fuel_max = 100.0
+	car.damage_scale = 1.0
+	car.ram_power = 1.0
+	car.trunk.capacity = fitted_room - Garage.TRUNK_EXTRA
+	Look.fit_kit(car, false, false)
+	g.apply_all()
+	ok("fittings land again after the fleet is already in the world", car.fuel_max == 140.0 and car.trunk.capacity == fitted_room and Look.has_kit(car, "Bullbar") and Look.has_kit(car, "Rack"), [car.fuel_max, car.trunk.capacity])
+	car.trunk.slots.clear()
+	for i in fitted_room:
+		car.trunk.add("fuel_can", 1)
+	var packed: Array = car.trunk.pack_rows()
+	car.trunk.capacity = fitted_room - Garage.TRUNK_EXTRA
+	car.trunk.load_rows(packed)
+	ok("a stock trunk drops the extra cargo", car.trunk.used() == fitted_room - Garage.TRUNK_EXTRA, car.trunk.used())
+	g.apply_all()
+	car.trunk.load_rows(packed)
+	ok("an expanded trunk keeps the extra cargo after fittings return", car.trunk.used() == fitted_room, car.trunk.used())
+	var state: Dictionary = car.get_network_state()
+	state["f"] = 140.0
+	ok("network state accepts a full extended tank", not Sync.checked(state).is_empty(), state["f"])
+	state["f"] = 141.0
+	ok("network state still refuses fuel past the extended tank", Sync.checked(state).is_empty(), state["f"])
+	car.fuel = 140.0
+	ok("a followed buggy keeps fuel above 100 when the tank is fitted", car.apply_network_state(car.get_network_state()) and car.fuel > 100.0, car.fuel)

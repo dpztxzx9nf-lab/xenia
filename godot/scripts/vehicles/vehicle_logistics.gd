@@ -591,7 +591,7 @@ func restore() -> void:
 		var craft: Node3D = all[id]
 		craft.trunk.load_rows(row.get("trunk"))
 		if _own_wear(craft):
-			craft.fuel = Save.percent(row.get("fuel"), craft.fuel)
+			craft.fuel = minf(Save.percent(row.get("fuel"), craft.fuel), float(craft.get("fuel_max")) if craft.get("fuel_max") != null else 100.0)
 			craft.health = Save.percent(row.get("health"), craft.health, Condition.HEALTH_LEAST)
 	_show_pack()
 

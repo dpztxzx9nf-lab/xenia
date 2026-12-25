@@ -118,6 +118,8 @@ var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 # Online play: the pose this player sends to a friend.
 ## Counts up with every shot, so the first-person view can tell when one happens.
 var shots_fired := 0
+## Which way the last shot wandered, from -1 to 1, so the gun and the view go together.
+var shot_side := 0.0
 var _casing_wait := -1.0
 signal net_shot(from: Vector3, ends: Array)
 signal net_swing
@@ -1175,8 +1177,8 @@ func _apply_kick(gun: Dictionary) -> void:
 			# Let the M4 pose and impact convey the shot rather than shaking the whole view.
 			view_kick *= 0.58
 			recovery *= 1.35
-		var yaw_kick := randf_range(-0.35, 0.35) * view_kick
-		camera_rig.add_recoil(view_kick, yaw_kick, recovery)
+		shot_side = randf_range(-1.0, 1.0)
+		camera_rig.add_recoil(view_kick, shot_side * 0.35 * view_kick, recovery, WeaponHandling.feel(weapon))
 
 
 func _tick_casing(delta: float) -> void:

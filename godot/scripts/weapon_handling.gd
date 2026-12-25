@@ -77,7 +77,9 @@ static var _plans := {}
 static func plan(kind: String, dry: bool) -> Dictionary:
 	var key := kind + ("!" if dry else "")
 	if not _plans.has(key):
-		_plans[key] = _build(kind, dry)
+		var made := _build(kind, dry)
+		made["work"] = _build_work(kind, made)
+		_plans[key] = made
 	return _plans[key]
 
 
@@ -204,6 +206,119 @@ static func _build(kind: String, dry: bool) -> Dictionary:
 	return made
 
 
+## How the whole weapon is worked in first person during a reload: tracks of [time, value] that
+## all start and end at 0. cant, turn and nose are radians (roll, yaw, muzzle up); rise and
+## back are metres up and towards the eye. The times are the plan's own, so each heave lands
+## with the hand and the sound that cause it.
+static func _build_work(kind: String, made: Dictionary) -> Dictionary:
+	var gun: Dictionary = DEFS.get(kind, {})
+	var work := {"cant": [], "turn": [], "nose": [], "rise": [], "back": []}
+	if gun.is_empty():
+		return work
+	var over := 0.0  # The roll left when the last round is in, for the finish to take up.
+	match String(gun["style"]):
+		"mag":
+			# Roll the well open, tug the old magazine out, heave the new one home from below.
+			over = 0.06
+			work["cant"] = [[0.0, 0.0], [0.10, 0.10], [0.24, 0.24], [0.50, 0.20], [0.64, 0.12], [0.69, over]]
+			work["turn"] = [[0.04, 0.0], [0.24, 0.07], [0.52, 0.05], [0.70, 0.0]]
+			work["nose"] = [[0.08, 0.0], [0.13, -0.075], [0.24, 0.05], [0.50, 0.07], [0.62, -0.01], [0.68, 0.11], [0.76, 0.0]]
+			work["rise"] = [[0.08, 0.0], [0.13, -0.014], [0.24, 0.006], [0.60, -0.004], [0.68, 0.018], [0.76, 0.0]]
+		"belt":
+			# A heavy lean while the cover is up. It floats with the box off and drops as one goes on.
+			over = 0.0
+			work["cant"] = [[0.02, 0.0], [0.13, -0.08], [0.27, 0.22], [0.40, 0.30], [0.56, 0.26], [0.64, 0.12], [0.84, 0.10], [0.90, -0.05], [0.98, 0.0]]
+			work["turn"] = [[0.15, 0.0], [0.30, 0.09], [0.66, 0.06], [0.92, 0.0]]
+			work["nose"] = [[0.03, 0.0], [0.10, 0.09], [0.14, -0.02], [0.25, 0.05], [0.33, -0.05], [0.42, 0.07], [0.56, 0.05], [0.61, -0.09], [0.67, 0.02], [0.84, 0.04], [0.895, -0.09], [0.98, 0.0]]
+			work["rise"] = [[0.29, 0.0], [0.34, -0.020], [0.42, 0.014], [0.56, 0.010], [0.61, -0.028], [0.68, 0.0], [0.85, 0.006], [0.895, -0.020], [0.98, 0.0]]
+			work["back"] = [[0.05, 0.0], [0.10, 0.030], [0.135, -0.012], [0.20, 0.0]]
+		"shells", "rounds":
+			# Every round thumbed in rocks the gun, one beat each.
+			var top := String(gun["style"]) == "rounds"
+			var loads: Array = made["loads"]
+			var from := float(loads[0])
+			var step := float(loads[1])
+			over = 0.0 if top else 0.12
+			work["cant"] = [[from - 0.04, 0.0]]
+			work["nose"] = [[from - 0.04, 0.0]]
+			work["rise"] = [[from - 0.04, 0.0]]
+			for i in int(loads[2]):
+				var beat := from + step * i
+				work["cant"].append_array([[beat + step * 0.35, over], [beat + step * 0.62, over + (-0.05 if top else 0.11)], [beat + step * 0.95, over]])
+				work["nose"].append_array([[beat + step * 0.35, 0.0], [beat + step * 0.62, -0.055 if top else 0.060], [beat + step * 0.95, 0.0]])
+				work["rise"].append_array([[beat + step * 0.35, 0.0], [beat + step * 0.62, -0.012 if top else 0.012], [beat + step * 0.95, 0.0]])
+			if top:
+				# Lift the handle, haul it back; at the end shove it forward and lock it down.
+				work["cant"] = [[0.02, 0.0], [0.08, -0.16], [0.14, -0.05], [0.18, 0.0]] + work["cant"].slice(1) + [[0.79, 0.0], [0.84, -0.06], [0.885, 0.12], [0.98, 0.0]]
+				work["nose"] = [[0.05, 0.0], [0.13, 0.08], [0.18, 0.0]] + work["nose"].slice(1) + [[0.79, 0.03], [0.84, -0.05], [0.95, 0.0]]
+				work["back"] = [[0.07, 0.0], [0.13, 0.032], [0.19, 0.0], [0.78, 0.012], [0.84, -0.020], [0.93, 0.0]]
+		"rocket":
+			# The muzzle comes round for the round, then takes its weight and the shove that locks it.
+			work["cant"] = [[0.04, 0.0], [0.26, 0.10], [0.54, 0.14], [0.70, -0.05], [0.94, 0.0]]
+			work["turn"] = [[0.04, 0.0], [0.30, 0.10], [0.72, 0.08], [0.94, 0.0]]
+			work["nose"] = [[0.16, 0.0], [0.42, 0.05], [0.54, -0.07], [0.66, -0.04], [0.71, 0.05], [0.94, 0.0]]
+			work["back"] = [[0.50, 0.0], [0.64, -0.012], [0.71, 0.034], [0.90, 0.0]]
+		"cord":
+			for pull: Array in [[0.24, 0.33, 0.43], [0.47, 0.55, 0.66]]:
+				work["cant"].append_array([[pull[0], 0.0], [pull[1], 0.17], [pull[2], 0.0]])
+				work["nose"].append_array([[pull[0], 0.0], [pull[1], 0.10], [pull[2], 0.0]])
+				work["rise"].append_array([[pull[0], 0.0], [pull[1], 0.018], [pull[2], 0.0]])
+		"cylinder":
+			# Tip the muzzle up to dump the cases, down to feed it, and flick the cylinder shut.
+			work["cant"] = [[0.06, 0.0], [0.19, -0.20], [0.40, -0.10], [0.79, -0.14], [0.87, 0.16], [0.98, 0.0]]
+			work["nose"] = [[0.18, 0.0], [0.29, 0.34], [0.36, 0.22], [0.50, -0.20], [0.70, -0.24], [0.82, 0.0], [0.90, 0.07], [0.98, 0.0]]
+			work["rise"] = [[0.24, 0.0], [0.30, 0.018], [0.38, 0.0], [0.62, 0.0], [0.68, -0.014], [0.76, 0.0]]
+		"crossbow":
+			# Lean on it to draw the string, let the latch take it, then press the bolt down.
+			work["cant"] = [[0.05, 0.0], [0.38, 0.07], [0.44, -0.03], [0.60, 0.10], [0.85, 0.05], [0.97, 0.0]]
+			work["nose"] = [[0.10, 0.0], [0.38, -0.12], [0.43, 0.05], [0.55, 0.0], [0.85, -0.05], [0.96, 0.0]]
+			work["back"] = [[0.13, 0.0], [0.38, 0.026], [0.42, -0.008], [0.50, 0.0]]
+		"pistol":
+			var free := Weapons.GLOCK_MAG_OUT if kind == "glock" else 0.13
+			var seat := Weapons.GLOCK_MAG_SEATED if kind == "glock" else 0.81
+			# A flick drops the magazine; the palm drives the next one up into the grip.
+			work["cant"] = [[0.02, 0.0], [free + 0.06, 0.26], [0.42, 0.16], [seat - 0.07, 0.20], [seat, 0.04], [seat + 0.05, -0.08], [0.99, 0.0]]
+			work["turn"] = [[0.04, 0.0], [free + 0.08, 0.09], [seat - 0.05, 0.05], [seat + 0.04, 0.0]]
+			work["nose"] = [[0.02, 0.0], [free + 0.03, 0.17], [free + 0.14, 0.04], [seat - 0.06, 0.0], [seat, 0.13], [seat + 0.045, 0.02]]
+			work["rise"] = [[seat - 0.12, 0.0], [seat - 0.05, -0.010], [seat, 0.022], [seat + 0.06, 0.0]]
+			if String(gun["finish"]) == "rack":
+				work["nose"].append_array([[0.90, -0.07], [0.935, 0.09], [0.99, 0.0]])
+				work["back"] = [[0.86, 0.0], [0.90, 0.020], [0.935, -0.014], [0.99, 0.0]]
+			else:
+				work["nose"].append_array([[0.885, 0.02], [0.91, -0.05], [0.99, 0.0]])
+				work["back"] = [[0.87, 0.0], [0.90, -0.012], [0.98, 0.0]]
+			return work
+		_:
+			return work
+	var done := 0.80 if String(gun["style"]) == "shells" else 0.70
+	match String(gun["finish"]):
+		"tap":
+			# The palm slaps the catch from the left.
+			work["cant"].append_array([[done + 0.09, over], [done + 0.125, -0.10], [0.98, 0.0]])
+			work["turn"].append_array([[done + 0.09, 0.0], [done + 0.125, -0.045], [0.97, 0.0]])
+			work["back"].append_array([[done + 0.105, 0.0], [done + 0.135, -0.012], [0.96, 0.0]])
+		"handle", "right":
+			# Roll the bolt into view, haul it to the stop and let it slam shut.
+			var lean := -0.17 if String(gun["finish"]) == "right" else 0.10
+			work["cant"].append_array([[done + 0.08, lean], [done + 0.135, lean * 1.2], [done + 0.175, lean * 0.3], [0.99, 0.0]])
+			work["nose"].append_array([[done + 0.085, 0.0], [done + 0.135, 0.085], [done + 0.17, -0.045], [0.99, 0.0]])
+			work["back"].append_array([[done + 0.085, 0.0], [done + 0.135, 0.030], [done + 0.17, -0.016], [0.99, 0.0]])
+		"pump":
+			work["cant"].append_array([[0.88, 0.02], [0.925, -0.10], [0.96, 0.05], [1.0, 0.0]])
+			work["nose"].append_array([[0.885, 0.0], [0.925, 0.12], [0.96, -0.055], [1.0, 0.0]])
+			work["back"].append_array([[0.885, 0.0], [0.925, 0.036], [0.96, -0.020], [1.0, 0.0]])
+	return work
+
+
+## Where the reload has the weapon now: a shift in the view, then roll, turn and pitch.
+static func working(kind: String, dry: bool, phase: float) -> Array[Vector3]:
+	if phase < 0.0 or not DEFS.has(kind):
+		return [Vector3.ZERO, Vector3.ZERO]
+	var work: Dictionary = plan(kind, dry)["work"]
+	return [Vector3(0.0, sample(work["rise"], phase), sample(work["back"], phase)),
+		Vector3(sample(work["cant"], phase), sample(work["turn"], phase), sample(work["nose"], phase))]
+
+
 ## Sounds after a shot, in seconds from the trigger.
 static func cycle_cues(kind: String) -> Array:
 	var length := Weapons.cycle_time(kind)
@@ -265,12 +380,27 @@ static func recoil(kind: String, elapsed: float) -> Vector3:
 	return Vector3(float(feel[0]) * push, float(feel[1]) * rise, float(feel[2]) * rise)
 
 
-## The character of each kind of gun's kick in first person: how much harder it hits than
-## the body shows it, how far the muzzle dips past level as it settles, how far it wanders to
-## the side, and how much of a bolt, slide or magazine slamming home is felt in the hands.
+## The character of each kind of gun's kick in first person. This moves the picture only.
+## push, climb, roll: how much harder it hits than the body shows it. turn: how far it wanders
+## to the side. damp: how soon the spring dies out; a low one dips past level and rocks back.
+## jolt: how much of a bolt, slide or magazine slamming home is felt in the hands.
+## aim_push, aim_climb: what is left of the push and of the climb behind the sights.
+## The rest is the view itself. attack: how fast it takes up a shot (per second).
+## tail: how much faster it comes back once firing stops. tilt: how far it rolls, as a share
+## of the climb. tilt_rate, tilt_damp: the spring that levels it again (Hz, damping).
 const FEEL := {
-	"rifle": [1.15, 0.16, 0.40, 1.0], "smg": [1.10, 0.10, 0.65, 0.8], "pistol": [1.05, 0.20, 0.25, 0.9],
-	"shotgun": [1.25, 0.24, 0.18, 1.4], "sniper": [1.20, 0.22, 0.12, 1.3], "heavy": [1.10, 0.08, 0.50, 1.3],
+	"pistol": {"push": 1.15, "climb": 1.12, "roll": 1.10, "turn": 0.28, "damp": 0.46, "jolt": 0.95, "aim_push": 0.60, "aim_climb": 0.44,
+		"attack": 170.0, "tail": 1.65, "tilt": 0.20, "tilt_rate": 6.5, "tilt_damp": 0.55},
+	"smg": {"push": 1.25, "climb": 1.10, "roll": 1.35, "turn": 0.70, "damp": 0.62, "jolt": 0.85, "aim_push": 0.55, "aim_climb": 0.36,
+		"attack": 170.0, "tail": 1.90, "tilt": 0.24, "tilt_rate": 7.5, "tilt_damp": 0.62},
+	"rifle": {"push": 1.30, "climb": 1.18, "roll": 1.15, "turn": 0.42, "damp": 0.54, "jolt": 1.05, "aim_push": 0.55, "aim_climb": 0.38,
+		"attack": 150.0, "tail": 1.75, "tilt": 0.20, "tilt_rate": 6.0, "tilt_damp": 0.58},
+	"shotgun": {"push": 1.40, "climb": 1.30, "roll": 1.40, "turn": 0.20, "damp": 0.42, "jolt": 1.50, "aim_push": 0.50, "aim_climb": 0.42,
+		"attack": 130.0, "tail": 1.65, "tilt": 0.18, "tilt_rate": 4.0, "tilt_damp": 0.46},
+	"sniper": {"push": 1.35, "climb": 1.28, "roll": 1.10, "turn": 0.14, "damp": 0.48, "jolt": 1.35, "aim_push": 0.50, "aim_climb": 0.40,
+		"attack": 110.0, "tail": 1.65, "tilt": 0.13, "tilt_rate": 3.4, "tilt_damp": 0.52},
+	"heavy": {"push": 1.45, "climb": 1.05, "roll": 1.55, "turn": 0.55, "damp": 0.70, "jolt": 1.40, "aim_push": 0.60, "aim_climb": 0.34,
+		"attack": 130.0, "tail": 1.65, "tilt": 0.22, "tilt_rate": 4.6, "tilt_damp": 0.72},
 }
 const FEEL_OF := {
 	"rattler": "smg", "uzi": "smg", "mpx": "smg", "glock": "pistol", "deagle": "pistol", "revolver": "pistol",
@@ -279,7 +409,7 @@ const FEEL_OF := {
 }
 
 
-static func feel(kind: String) -> Array:
+static func feel(kind: String) -> Dictionary:
 	return FEEL[FEEL_OF.get(kind, "rifle")]
 
 
@@ -291,12 +421,22 @@ static func kick(kind: String, age: float, side: float) -> Vector4:
 	if age < 0.0 or age > settle * 4.0:
 		return Vector4.ZERO
 	var own := feel(kind)
-	var now := recoil(kind, age) * float(own[0])
-	# The hands catch the climb and pull a touch below level before it comes to rest.
-	var late := age - settle * 0.55
-	var dip := float(own[1]) * _pulse(late, settle * 0.40) if late > 0.0 else 0.0
-	var climb := now.y - float(gun[1]) * dip
-	return Vector4(now.x, climb, now.z * side, now.y * float(own[2]) * side)
+	var damp := float(own["damp"])
+	# The push lands first and is held; the muzzle climbs just after it and rocks back past level.
+	var push := _spring(age, settle * 0.14, minf(damp + 0.20, 0.85)) * float(gun[0]) * float(own["push"])
+	var rise := _spring(age, settle * 0.24, damp)
+	var climb := rise * float(gun[1]) * float(own["climb"])
+	return Vector4(push, climb, rise * float(gun[2]) * float(own["roll"]) * side, climb * float(own["turn"]) * side)
+
+
+## A struck spring: up to 1 at `peak` seconds, then back through level, less each time.
+static func _spring(age: float, peak: float, damp: float) -> float:
+	var turn := acos(damp)
+	var rate := turn / peak
+	var loss := damp / sin(turn)
+	# A few milliseconds in already, so the frame that fires shows it.
+	var t := (age + 0.004) * rate
+	return exp(loss * (turn - t)) * sin(t) / sin(turn)
 
 
 ## What the hands feel at each contact sound: roll, lift and push back, in metres of the gun.
@@ -313,7 +453,8 @@ const JOLTS := {
 	"bolt_open": Vector3(0.004, 0.003, 0.005), "bolt_close": Vector3(-0.004, -0.002, -0.008),
 	"pump_back": Vector3(0.002, -0.003, 0.010), "pump_forward": Vector3(-0.002, 0.003, -0.012),
 	"shell_in": Vector3(0.001, 0.005, 0.0), "round_in": Vector3(0.001, -0.004, 0.0),
-	"cover_close": Vector3(0.0, -0.009, 0.0), "cylinder_close": Vector3(0.006, 0.002, 0.0), "cylinder_load": Vector3(0.0, 0.0, -0.005),
+	"cover_open": Vector3(0.003, 0.004, 0.0), "cover_close": Vector3(0.0, -0.009, 0.0), "belt": Vector3(-0.002, -0.003, 0.0),
+	"cylinder_open": Vector3(-0.005, 0.0, 0.0), "cylinder_eject": Vector3(0.0, 0.004, 0.006), "cylinder_close": Vector3(0.006, 0.002, 0.0), "cylinder_load": Vector3(0.0, 0.0, -0.005),
 	"crossbow_latch": Vector3(0.0, 0.0, 0.009), "crossbow_seat": Vector3(0.0, 0.0, 0.004), "rocket_lock": Vector3(0.003, 0.0, 0.008),
 }
 

@@ -31,7 +31,7 @@ const BRIEFS := {
 	3: "Howlers rally the dead around them. Crawlers stay low.",
 	4: "Armored dead. Go for the head or break the plates.",
 }
-const BOSS_BRIEF := "The Foreman is coming."
+const BOSS_BRIEF := "Armored Riot Commander inbound. Break the plates."
 const LATER_BRIEF := "Mixed horde. More armor every round."
 
 
@@ -61,7 +61,7 @@ static func roster(round_number: int, count: int, boss: bool) -> Array:
 	while line.size() < room:
 		line.append([Zombie.Kind.WALKER, Variants.PLAIN])
 	if boss:
-		line.append([Zombie.Kind.BOSS, Variants.PLAIN])
+		line.append([Zombie.Kind.BOSS, Variants.ARMORED])
 	var timed: Array = []
 	for entry: Array in line:
 		var span: Vector2 = ARRIVES.get(entry[1], Vector2(0.0, 1.0))

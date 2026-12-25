@@ -1,4 +1,5 @@
 extends RefCounted
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 ## Five grounded loot tiers for the open world: colours, mechanical polish, and the
 ## weighted tables that wrecks, POI crates, hotspots and supply drops roll from.
 ##
@@ -108,7 +109,10 @@ static func roll(source: String, dice: RandomNumberGenerator, night := false) ->
 	for i in weights.size():
 		walk += int(weights[i])
 		if pick <= walk:
-			return i
+			var tier := i
+			if dice.randf() < Weekly.rare_salvage_chance():
+				tier = mini(tier + 1, Tier.LEGENDARY)
+			return tier
 	return weights.size() - 1
 
 

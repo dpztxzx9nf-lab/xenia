@@ -2,11 +2,16 @@ extends Control
 ## The live world on the full map: all sixteen kilometres of WorldField's core as it really
 ## lies, with its roads, its eight landmarks, the vehicles, and where you are and look.
 ## Drag moves it, the wheel zooms, a click on a landmark with a waypoint travels there and a
-## click anywhere else leaves a mark.
+## click anywhere else puts the player's one waypoint there. A click on it, or a right click
+## anywhere, takes it away.
+##
+## The list of places beside it serves both maps: with `flat` off only the list is drawn, over
+## the globe of globe_map_3d.gd, which asks here for what is where.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
+const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
 
 const HALF := WorldField.CORE
@@ -15,14 +20,16 @@ const STRIPS := 40
 const MOST_ZOOM := 14.0
 const DRAG := 6.0
 const HIT := 18.0
+const PIN := 10.0
 const NEAR := 26.0  # Pixels. Vehicles closer together than this share one row of markers.
 const INK := Color("FFF4D6")
 const PAPER := Color("141B22")
 const DIM := Color("9DA8AE")
 const HERE := Color("28C3D6")
 const VEHICLE := Color("F56B1A")
-const MARK := Color("F7B317")
 const OPEN := Color("7BD6FF")
+const SIDE_WIDE := 420.0
+const ROW := 50.0
 const ROADS := {
 	WorldRoadSplines.Kind.HIGHWAY: [Color("FFF7DC"), 3.4],
 	WorldRoadSplines.Kind.GRAVEL: [Color("E3C48C"), 2.4],
@@ -36,6 +43,16 @@ const COUNTRY_NAMES: Array[Array] = [
 var play_root: Node3D
 var zone: Node3D
 var buggies: Dictionary = {}
+## Whether the flat land is shown, or only the list beside it.
+var flat := true:
+	set(value):
+		flat = value
+		if _sheet:
+			_sheet.visible = flat
+			queue_redraw()
+## The place chosen on either map, and the row under the pointer.
+var selected: StringName = &""
+var hovered_row: StringName = &""
 
 var _sheet: Control
 var _side: Control
@@ -58,6 +75,7 @@ func _ready() -> void:
 	_sheet.clip_contents = true
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sheet.draw.connect(_draw_sheet)
+	_sheet.visible = flat
 	add_child(_sheet)
 	_side = Control.new()
 	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -104,9 +122,12 @@ func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	var room := get_viewport_rect().size
-	var side := minf(room.y - 64.0, room.x - 420.0)
-	_sheet.position = Vector2(32.0, (room.y - side) * 0.5)
-	_sheet.size = Vector2(side, side)
+	var side := minf(room.y - 64.0, room.x - SIDE_WIDE)
+	var place := Rect2(32.0, (room.y - side) * 0.5, side, side)
+	if place != Rect2(_sheet.position, _sheet.size):
+		_sheet.position = place.position
+		_sheet.size = place.size
+		queue_redraw()
 	_sheet.queue_redraw()
 	_side.queue_redraw()
 
@@ -179,6 +200,33 @@ func hit_id(screen: Vector2) -> String:
 	return ""
 
 
+## The place whose row in the list is under the pointer, or nothing.
+func row_at(screen: Vector2) -> StringName:
+	var index := 0
+	for id in Places.PLACES:
+		if _row(index).has_point(screen):
+			return id
+		index += 1
+	return &""
+
+
+## Bring a place to the middle of the flat map.
+func show_place(id: StringName) -> void:
+	_middle = Places.flat([id, 0.0, 0.0])
+	_zoom = maxf(_zoom, 3.0)
+	_keep_inside()
+
+
+## The left edge of the list's words.
+func side_x() -> float:
+	return _sheet.position.x + _sheet.size.x + 34.0 if flat else get_viewport_rect().size.x - SIDE_WIDE + 34.0
+
+
+func _row(index: int) -> Rect2:
+	var x := side_x()
+	return Rect2(x - 12.0, _sheet.position.y + 111.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
+
+
 ## Everything written on the map.
 func labels() -> Array[String]:
 	var found: Array[String] = []
@@ -222,24 +270,33 @@ func _keep_inside() -> void:
 func _click(screen: Vector2, remove_only: bool) -> void:
 	if not Rect2(_sheet.position, _sheet.size).has_point(screen):
 		return
-	if not remove_only:
-		var way := hit_id(screen)
-		if way != "" and play_root and play_root.has_method("fast_travel"):
-			play_root.fast_travel(way)
-			return
-	for i in Boot.location_marks.size():
-		var mark := Boot.location_marks[i]
-		if place_on(Vector2(mark.x, mark.z)).distance_to(screen - _sheet.position) < HIT:
-			Boot.location_marks.remove_at(i)
-			return
-	if not remove_only:
-		var spot := world_at(screen)
-		Boot.location_marks.append(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
+	if remove_only:
+		Pins.clear_waypoint()
+		return
+	var way := hit_id(screen)
+	if way != "" and play_root and play_root.has_method("fast_travel"):
+		play_root.fast_travel(way)
+		return
+	if _on_pin(screen - _sheet.position):
+		Pins.clear_waypoint()
+		return
+	var spot := world_at(screen).clampf(-HALF, HALF)
+	Pins.set_waypoint(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
+
+
+## On the pin as it is drawn, from its head down to its point.
+func _on_pin(at: Vector2) -> bool:
+	if not Pins.has_waypoint():
+		return false
+	var tip := place_on(Vector2(Pins.waypoint().x, Pins.waypoint().z))
+	return Geometry2D.get_closest_point_to_segment(at, tip, tip + Vector2(0, -PIN * 2.0)).distance_to(at) < PIN + 3.0
 
 
 # Drawing
 
 func _draw() -> void:
+	if not flat:
+		return
 	draw_rect(get_viewport_rect(), Color(0.035, 0.05, 0.07))
 	draw_rect(Rect2(_sheet.position, _sheet.size).grow(5), Color(INK, 0.85))
 
@@ -264,22 +321,19 @@ func _draw_sheet() -> void:
 			_sheet.draw_polyline(shown, look[0] if pass_over else Color(0.16, 0.14, 0.13, 0.85), look[1] + (0.0 if pass_over else 2.6), true)
 	for row in COUNTRY_NAMES:
 		_text(_sheet, place_on(row[1]), row[0], 19, Color(INK, 0.92), true)
-	var me := _player_spot()
+	var me := player_spot()
 	_draw_hotspots()
 	for id in Places.PLACES:
 		_draw_place(id, me)
 	_draw_drop()
-	for mark in Boot.location_marks:
-		var at := place_on(Vector2(mark.x, mark.z))
-		_sheet.draw_circle(at, 7.0, PAPER, true, -1.0, true)
-		_sheet.draw_circle(at, 5.0, MARK, true, -1.0, true)
 	_draw_vehicles()
 	if me.is_finite():
 		var at := place_on(me)
-		var nose: Vector3 = _nose()
+		var nose: Vector3 = player_nose()
 		_sheet.draw_circle(at, 19.0, Color(HERE, 0.28), true, -1.0, true)
 		_sheet.draw_circle(at, 19.0, Color(HERE, 0.9), false, 1.6, true)
 		_marker(_sheet, at, Vector2(nose.x, nose.z), HERE, 12.0)
+	_draw_waypoint(me)
 	# North, and how far a stretch of it is.
 	var corner := Vector2(_sheet.size.x - 34.0, 42.0)
 	_marker(_sheet, corner, Vector2.UP, INK, 11.0)
@@ -291,10 +345,7 @@ func _draw_sheet() -> void:
 
 
 func _draw_hotspots() -> void:
-	var spots: Array = []
-	if play_root and play_root.has_method("_hotspot_map_spots"):
-		spots = play_root._hotspot_map_spots()
-	for spot: Vector2 in spots:
+	for spot in hotspots():
 		var at := place_on(spot)
 		var radius := maxf(18.0, 90.0 * scale_now())
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.22), true, -1.0, true)
@@ -302,9 +353,7 @@ func _draw_hotspots() -> void:
 
 
 func _draw_drop() -> void:
-	var spot := Vector2.INF
-	if play_root and play_root.get("_drop_view"):
-		spot = play_root._drop_view.drop_map_spot()
+	var spot := drop_spot()
 	if not spot.is_finite():
 		return
 	var at := place_on(spot)
@@ -321,14 +370,30 @@ func _draw_place(id: StringName, me: Vector2) -> void:
 	if me.is_finite() and place_on(me).distance_to(at) < 30.0:
 		_sheet.draw_line(at, at + Vector2(-34, -20), Color(INK, 0.8), 1.5, true)
 		at += Vector2(-34, -20)
-	var way := _waypoint_at(id)
+	var way := waypoint_at(id)
 	if way != "":
-		_sheet.draw_circle(at, 15.0, OPEN if _is_open(way) else Color(DIM, 0.8), false, 2.4, true)
+		_sheet.draw_circle(at, 15.0, OPEN if is_open(way) else Color(DIM, 0.8), false, 2.4, true)
 	Signs.badge(_sheet, look["icon"], at, look["tint"])
 	var named := String(look["name"]).to_upper()
 	var wide := get_theme_default_font().get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var right := at.x + 22.0 + wide < _sheet.size.x and at.x > place_on(me).x - 40.0 if me.is_finite() else true
 	_text(_sheet, at + Vector2(22.0 if right else -22.0 - wide, 5.0), named, 15, (look["tint"] as Color).lightened(0.3), false)
+
+
+func _draw_waypoint(me: Vector2) -> void:
+	if not Pins.has_waypoint():
+		return
+	var spot := Vector2(Pins.waypoint().x, Pins.waypoint().z)
+	var tip := place_on(spot)
+	if not Rect2(Vector2.ZERO, _sheet.size).grow(PIN).has_point(tip):
+		return
+	_sheet.draw_circle(tip, 5.0, Color(Pins.GOLD, 0.9), false, 2.0, true)
+	Pins.pin(_sheet, tip, PIN)
+	if not me.is_finite():
+		return
+	# Beside the pin, on the side with room.
+	var side := -1.0 if tip.x > _sheet.size.x - 110.0 else 1.0
+	Pins.plate(_sheet, get_theme_default_font(), tip + Vector2(side * 46.0, -PIN * 2.0), Pins.metres(me.distance_to(spot)), 16, Rect2(Vector2.ZERO, _sheet.size).grow(-4.0))
 
 
 func _draw_vehicles() -> void:
@@ -359,10 +424,17 @@ func _draw_vehicles() -> void:
 
 
 func _draw_side() -> void:
-	var x := _sheet.position.x + _sheet.size.x + 34.0
+	var x := side_x()
+	if not flat:
+		_side.draw_rect(Rect2(x - 34.0, 0.0, SIDE_WIDE, get_viewport_rect().size.y), Color(0.035, 0.05, 0.07))
+	var index := 0
+	for id in Places.PLACES:
+		if id == selected or id == hovered_row:
+			_side.draw_rect(_row(index), Color(INK, 0.14 if id == selected else 0.07))
+		index += 1
 	var y := _sheet.position.y + 26.0
-	_text(_side, Vector2(x, y), "OPEN WORLD", 30, INK, false)
-	var me := _player_spot()
+	_text(_side, Vector2(x, y), "OPEN WORLD", 30 if flat else 26, INK, false)
+	var me := player_spot()
 	if me.is_finite():
 		_text(_side, Vector2(x, y + 34), Places.title_at(me.x, me.y), 19, HERE, false)
 	if zone:
@@ -372,33 +444,67 @@ func _draw_side() -> void:
 		var look := Places.PLACES[id]
 		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])
 		_text(_side, Vector2(x + 34, y + 1), look["name"], 17, INK, false)
-		var way := _waypoint_at(id)
-		var note := ""
-		if me.is_finite():
-			var gap := me.distance_to(Places.flat([id, 0.0, 0.0]))
-			note = "HERE" if gap < 150.0 else "%.1f km" % (gap / 1000.0)
-		if way != "":
-			note += "    TRAVEL" if _is_open(way) else "    WAYPOINT LOCKED"
-		_text(_side, Vector2(x + 34, y + 19), note, 13, OPEN if way != "" and _is_open(way) else DIM, false)
-		y += 50.0
+		var way := waypoint_at(id)
+		_text(_side, Vector2(x + 34, y + 19), place_note(id), 13, OPEN if way != "" and is_open(way) else DIM, false)
+		y += ROW
 	y += 16.0
 	_marker(_side, Vector2(x + 12, y), Vector2.UP, HERE, 10.0)
 	_text(_side, Vector2(x + 34, y + 5), "You", 15, INK, false)
 	_marker(_side, Vector2(x + 112, y), Vector2.UP, VEHICLE, 9.0)
 	_text(_side, Vector2(x + 132, y + 5), "Vehicle", 15, INK, false)
-	_side.draw_circle(Vector2(x + 222, y), 5.0, MARK, true, -1.0, true)
-	_text(_side, Vector2(x + 236, y + 5), "Mark", 15, INK, false)
-	_side.draw_circle(Vector2(x + 292, y), 6.0, Color("FF8A2A"), true, -1.0, true)
-	_text(_side, Vector2(x + 304, y + 5), "Drop", 15, INK, false)
-	_side.draw_circle(Vector2(x + 356, y), 7.0, Color("C4453A"), false, 2.0, true)
-	_text(_side, Vector2(x + 368, y + 5), "Hotspot", 15, INK, false)
-	var foot := _sheet.position.y + _sheet.size.y
-	_text(_side, Vector2(x, foot - 48), "DRAG  Move      WHEEL  Zoom", 14, DIM, false)
-	_text(_side, Vector2(x, foot - 26), "CLICK  Travel or mark", 14, DIM, false)
+	Pins.pin(_side, Vector2(x + 224, y + 10), 6.5)
+	var far := ""
+	if Pins.has_waypoint() and me.is_finite():
+		far = "  " + Pins.metres(me.distance_to(Vector2(Pins.waypoint().x, Pins.waypoint().z)))
+	_text(_side, Vector2(x + 240, y + 5), "Waypoint" + far, 15, Pins.GOLD if far != "" else INK, false)
+	# On their own line, so a waypoint distance never runs into them.
+	_side.draw_circle(Vector2(x + 12, y + 28), 6.0, Color("FF8A2A"), true, -1.0, true)
+	_text(_side, Vector2(x + 26, y + 33), "Drop", 15, INK, false)
+	_side.draw_circle(Vector2(x + 82, y + 28), 7.0, Color("C4453A"), false, 2.0, true)
+	_text(_side, Vector2(x + 96, y + 33), "Hotspot", 15, INK, false)
+	var foot := get_viewport_rect().size.y - _sheet.position.y
+	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
+	_text(_side, Vector2(x, foot - 26), "CLICK  Travel / waypoint      RIGHT CLICK  Clear", 14, DIM, false)
 	_text(_side, Vector2(x, foot - 4), "M / ESC  Close", 14, DIM, false)
 
 
-func _player_spot() -> Vector2:
+## How far a place is, and whether it can be travelled to.
+func place_note(id: StringName) -> String:
+	var note := ""
+	var me := player_spot()
+	if me.is_finite():
+		var gap := me.distance_to(Places.flat([id, 0.0, 0.0]))
+		note = "HERE" if gap < 150.0 else "%.1f km" % (gap / 1000.0)
+	var way := waypoint_at(id)
+	if way != "":
+		note += ("    CLICK TO TRAVEL" if id == selected else "    TRAVEL") if is_open(way) else "    WAYPOINT LOCKED"
+	return note
+
+
+func hotspots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	if play_root and play_root.has_method("_hotspot_map_spots"):
+		spots = play_root._hotspot_map_spots()
+	return spots
+
+
+## Where the supply drop is, or Vector2.INF.
+func drop_spot() -> Vector2:
+	if play_root and play_root.get("_drop_view"):
+		return play_root._drop_view.drop_map_spot()
+	return Vector2.INF
+
+
+func vehicle_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for buggy: Variant in buggies.values():
+		if zone and is_instance_valid(buggy):
+			var local: Vector3 = zone.to_local(buggy.global_position)
+			spots.append(Vector2(local.x, local.z))
+	return spots
+
+
+func player_spot() -> Vector2:
 	var who: Variant = play_root.get("player") if play_root else null
 	if zone == null or not is_instance_valid(who):
 		return Vector2.INF
@@ -406,18 +512,18 @@ func _player_spot() -> Vector2:
 	return Vector2(local.x, local.z)
 
 
-func _nose() -> Vector3:
+func player_nose() -> Vector3:
 	return -(play_root.player as Node3D).global_basis.z
 
 
-static func _waypoint_at(id: StringName) -> String:
+static func waypoint_at(id: StringName) -> String:
 	for point in Places.WAYPOINTS:
 		if point["spot"][0] == id:
 			return point["id"]
 	return ""
 
 
-func _is_open(way: String) -> bool:
+func is_open(way: String) -> bool:
 	var ways: Variant = play_root.get("_waypoints") if play_root else null
 	return is_instance_valid(ways) and ways.is_unlocked(way)
 

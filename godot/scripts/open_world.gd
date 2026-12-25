@@ -22,7 +22,9 @@ const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
+const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -30,9 +32,11 @@ const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
+const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
+const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -105,6 +109,7 @@ var _carried_for := 0.0
 var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, when]
 var _last_tick := 0
 var buggies: Dictionary = {}  # id -> buggy
+var aircraft: Aircraft
 var _road_hit: Dictionary = {}
 var _ride_lock := false
 var _frame := Vector3.ZERO
@@ -115,10 +120,14 @@ var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
 var props: InteractiveProps
+var wrecks: SearchableWrecks
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
+var field_kit: FieldKit
+var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
+var poi_gens
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -177,6 +186,7 @@ func _ready() -> void:
 	_tick_ground()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
+	DevMode.begin_open_world(self)
 
 
 func _enter_tree() -> void:
@@ -190,6 +200,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	super._exit_tree()
+	WorldStimuli.reset()
 	_choose_world(false)
 	if is_instance_valid(_view) and _msaa_before < Viewport.MSAA_2X and _view.msaa_3d == Viewport.MSAA_2X:
 		_view.msaa_3d = _msaa_before
@@ -201,6 +212,7 @@ func _exit_tree() -> void:
 		Net.snapshot.disconnect(_on_dedicated_snapshot)
 	if Net.world_event.is_connected(_on_dedicated_event):
 		Net.world_event.disconnect(_on_dedicated_event)
+	DevMode.end_open_world()
 
 
 ## The tables, the way up and the marks on the map belong to the world being played.
@@ -225,8 +237,8 @@ func _make_world() -> void:
 	preload("res://scripts/map_kit.gd").hold_effects(zone)
 
 
-## What only this world has: the camp's supplies, the lamps after dark, the compass and the
-## loot crates.
+## What only this world has: the camp's supplies, the lamps after dark, the compass, the
+## loot crates and the junk wrecks.
 func _furnish() -> void:
 	var supplies := CampSupplies.new()
 	add_child(supplies)
@@ -247,6 +259,7 @@ func _furnish() -> void:
 	player_emotes = PlayerEmotes.new()
 	player_emotes.setup(self, player)
 	add_child(player_emotes)
+	_give_field_kit()
 	_run_view.top = FieldHud.BELOW
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
@@ -255,14 +268,52 @@ func _furnish() -> void:
 	props.setup(zone, player)
 	props.hurt = _on_player_hit
 	add_child(props)
+	wrecks = SearchableWrecks.new()
+	wrecks.setup(zone, player, not Net.using_dedicated)
+	add_child(wrecks)
+	poi_gens = PoiGenerators.new()
+	poi_gens.setup(zone, player)
+	add_child(poi_gens)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
 	add_child(_drop_view)
+	aircraft = Aircraft.new()
+	aircraft.setup(self, zone, player)
+	add_child(aircraft)
 	if _full_map:
 		_full_map.play_root = self
 	if _corner_map:
 		_corner_map.play_root = self
+
+
+## The flashlight and the flares. Nothing in the camp draws zombies to it.
+func _give_field_kit() -> void:
+	WorldStimuli.reset()
+	WorldStimuli.hushed = zone.in_camp
+	field_kit = FieldKit.new()
+	field_kit.world = self
+	field_kit.chat_has_key = func() -> bool: return _world_chat != null and _world_chat.active
+	field_kit.ground = func(at: Vector3) -> float:
+		var spot: Vector3 = zone.to_local(at)
+		return zone.global_position.y + zone.height_at(spot.x, spot.z)
+	field_kit.flare_thrown.connect(func(from: Vector3, velocity: Vector3) -> void:
+		if Net.is_online() and not Net.using_dedicated:
+			Net.send({"t": "ow_flare", "p": WorldNet.pack_vec3(from + _frame), "v": WorldNet.pack_vec3(velocity)}))
+	player.add_child(field_kit)
+
+
+func _accept_flare(from: int, data: Dictionary) -> void:
+	var friend: Node3D = remotes.get(from)
+	var now := Time.get_ticks_msec()
+	if field_kit == null or friend == null or not friend.got_state or friend.is_down() or now < int(_flare_ok.get(from, 0)):
+		return
+	var spot := WorldNet.vec3(data.get("p")) - _frame
+	var velocity := WorldNet.vec3(data.get("v"))
+	if not spot.is_finite() or not velocity.is_finite() or spot.distance_to(friend.global_position) > 8.0:
+		return
+	_flare_ok[from] = now + 2500
+	field_kit.put_flare(spot, velocity.limit_length(25.0))
 
 
 func _pack_spots() -> Array[Array]:
@@ -309,6 +360,8 @@ func _become_keeper() -> void:
 	if _drop_view:
 		_events.adopt_drop(_drop_view.state)
 		_events.adopt_hot(_drop_view.hot, _packs)
+	if poi_gens:
+		poi_gens.follow(poi_gens.pack())
 	for pack in _packs:
 		pack["left"] = 0
 	# Carry on with the zombies already on screen.
@@ -377,6 +430,13 @@ func _process(delta: float) -> void:
 	_mark_fallen()
 	_tick_waypoints(delta)
 	_ease_far_poses()
+	if poi_gens:
+		if not Net.using_dedicated and is_keeper:
+			for i in poi_gens.tick_fuel(delta):
+				poi_gens.toast(i, false)
+				if not Net.peers.is_empty():
+					Net.send({"t": "poi_gen", "i": i, "on": false, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
+		poi_gens.present(delta)
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 
 
@@ -561,6 +621,8 @@ func _on_own_shot(_from: Vector3, _ends: Array) -> void:
 func _hear_shot(by: Node3D, quiet: bool) -> void:
 	if _standing(by) and not zone.in_camp(by.global_position):
 		Variants.hear_shot(_zombies.values(), by, quiet)
+		if by != player:  # player.gd reports this player's own.
+			WorldStimuli.gunshot(String(by.get("_weapon")), by.global_position, quiet, by)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -587,7 +649,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -717,6 +779,21 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_claim":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_claim(from, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_gen":
+			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
+				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"poi_gen":
+			if not is_keeper:
+				_hear_gen(data)
+		"poi_resupply":
+			if player:
+				player.resupply_match_ammo()
+				if not player.dying:
+					player.health = player.max_health
+				player._audio.play_cue("buy")
+				WorldSfx.play_pickup(player.global_position)
+				if poi_gens:
+					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
 		"drop_claim":
 			if player:
 				player.resupply_match_ammo()
@@ -724,8 +801,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					player.health = player.max_health
 					player.world_shield = WorldEvents.SHIELD
 				player.kills += WorldEvents.DROP_SCORE
+				var found := DevMode.next_drop_weapon(player)
 				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player:
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
@@ -758,6 +836,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not mark.has("name"):
 					mark["name"] = _survivor_name(from)
 				live_pings.accept(mark)
+		"ow_flare":
+			if not Net.using_dedicated:
+				_accept_flare(from, data)
 		"ow_emote":
 			if player_emotes and not Net.using_dedicated:
 				var gesture := data.duplicate()
@@ -781,6 +862,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 	_follow_clock(data.get("clock"))
 	_show_run(data.get("run"))
 	_show_events(data.get("drop"), data.get("hot"))
+	if poi_gens:
+		poi_gens.follow(data.get("gen"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
@@ -1078,6 +1161,7 @@ func _move_origin(here: Vector3) -> void:
 ## that something here remembers.
 func _shift_world(by: Vector3) -> void:
 	_frame = zone.frame
+	WorldStimuli.shift(by)
 	for child in get_children():
 		if child == zone or child is not Node3D:
 			continue
@@ -1088,12 +1172,14 @@ func _shift_world(by: Vector3) -> void:
 		if child is CollisionObject3D:
 			(child as Node3D).force_update_transform()
 		_shift_loose(child, by)
+	Zombie.FX.shift_world(self, by)
 	player.spawn_point += by
 	player.camera_rig._follow += by
 	for zombie: CharacterBody3D in _zombies.values():
 		zombie.home += by
 		zombie.target_position += by
 		zombie.hit_from += by
+		zombie._lure += by
 		zombie._flank_from += by
 		zombie._enter_from += by
 		for i in zombie._path.size():
@@ -1261,6 +1347,11 @@ func _tick_interact(delta: float) -> void:
 					Net.send({"op": "supply"})
 				else:
 					player.health = player.max_health
+		elif poi_gens and not poi_gens.offer(zone.to_local(player.global_position), key).is_empty():
+			var offer: Dictionary = poi_gens.offer(zone.to_local(player.global_position), key)
+			text = String(offer.get("text", ""))
+			if pressed and String(offer.get("act", "")) != "":
+				_ask_gen(String(offer["act"]), int(offer["i"]))
 		elif _carrying():
 			_carried_for += delta
 			# Said once, not all the way home.
@@ -1294,6 +1385,11 @@ func _tick_interact(delta: float) -> void:
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	if loot:
 		loot.tick(free, key, pressed)
+	if wrecks:
+		var wreck_free := free
+		if loot and loot.hud and loot.hud.offered() != "":
+			wreck_free = false
+		wrecks.tick(wreck_free, key, pressed)
 
 
 ## True if a gas pump wants the key.
@@ -1306,7 +1402,7 @@ func _seat_near() -> bool:
 	for buggy: Node3D in buggies.values():
 		if buggy.seat_in_reach(player) >= 0:
 			return true
-	return false
+	return aircraft != null and aircraft.beside() != null
 
 
 func _add_to_state(st: Dictionary) -> void:
@@ -1327,6 +1423,63 @@ func _remote_for(id: int) -> Node3D:
 	var friend := super._remote_for(id)
 	friend.frame = _frame
 	return friend
+
+
+func _ask_gen(act: String, i: int) -> void:
+	if poi_gens == null or player == null:
+		return
+	var here: Vector3 = zone.to_local(player.global_position)
+	if Net.using_dedicated:
+		if act == "resupply":
+			Net.send({"op": "poi_resupply", "i": i})
+		else:
+			Net.send({"op": "poi_gen", "do": act, "i": i})
+		return
+	if is_keeper:
+		_apply_gen(act, i, here, true)
+		return
+	Net.send_to(_keeper, {"t": "ow_gen", "do": act, "i": i})
+
+
+func _handle_gen(from: int, data: Dictionary, spot: Vector3, standing: bool) -> void:
+	if not standing:
+		return
+	_apply_gen(String(data.get("do", "")), int(data.get("i", -1)), spot, false)
+	if String(data.get("do", "")) == "resupply" and poi_gens and poi_gens.can_resupply(int(data.get("i", -1)), spot, 0.0):
+		var now := Time.get_ticks_msec()
+		if now < int(poi_gens.supply_ready_at.get(from, 0)):
+			return
+		poi_gens.supply_ready_at[from] = now + int(PoiGenerators.RESUPPLY_COOLDOWN * 1000.0)
+		Net.send_to(from, {"t": "poi_resupply"})
+
+
+func _apply_gen(act: String, i: int, spot: Vector3, mine: bool) -> void:
+	if poi_gens == null:
+		return
+	if act == "resupply":
+		if not poi_gens.can_resupply(i, spot, poi_gens.resupply_wait if mine else 0.0):
+			return
+		if mine and player:
+			player.resupply_match_ammo()
+			player.health = player.max_health
+			player._audio.play_cue("buy")
+			WorldSfx.play_pickup(player.global_position)
+			poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
+		return
+	if not poi_gens.apply(act, i, spot):
+		return
+	poi_gens.toast(i, true)
+	if not Net.peers.is_empty():
+		Net.send({"t": "poi_gen", "i": i, "on": true, "do": act, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
+
+
+func _hear_gen(data: Dictionary) -> void:
+	if poi_gens == null:
+		return
+	if data.has("gen"):
+		poi_gens.follow(data.get("gen"))
+	var i := int(data.get("i", -1))
+	poi_gens.toast(i, data.get("on", false) == true)
 
 
 # Field supply drops and POI hotspots
@@ -1397,10 +1550,11 @@ func _grant_drop(id: int) -> void:
 			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
 		_drops_claimed += 1
+		var found := DevMode.next_drop_weapon(player)
 		if social:
 			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
 		if _drop_view:
-			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 	elif remotes.has(id):
 		Net.send_to(id, {"t": "drop_claim"})
 		if social and not Net.using_dedicated:
@@ -1462,6 +1616,9 @@ func _show_run(row: Variant) -> void:
 	if file.save(PROGRESS) != OK:
 		push_warning("Could not save open world progress")
 	_run_view.add_note("Ammo and health refilled    %d %s completed" % [_runs_done, "RUN" if _runs_done == 1 else "RUNS"])
+	var found := DevMode.next_drop_weapon(player)
+	if found != "":
+		_run_view.add_note("Found %s" % String(Weapons.spec(found).get("label", found)))
 
 
 func _ask_run(what: String) -> void:
@@ -1602,6 +1759,19 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			var mine := _clean_name(String(data.get("name", "")))
 			if mine != "":
 				_names[Net.local_id] = mine
+			if poi_gens and data.has("gen"):
+				poi_gens.follow(data.get("gen"))
+		"poi_gen":
+			_hear_gen(data)
+		"poi_resupply":
+			if player:
+				if not stale:
+					player.health = float(data.get("health", player.health))
+				player.resupply_match_ammo()
+				player._audio.play_cue("buy")
+				WorldSfx.play_pickup(player.global_position)
+				if poi_gens:
+					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
 		"feed":
 			_saw_feed = true
 			if social:
@@ -1639,8 +1809,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))
 				player.resupply_match_ammo()
+				var found := DevMode.next_drop_weapon(player)
 				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player and data.has("kills"):
 				player.kills = int(data.get("kills", player.kills))
@@ -1665,6 +1836,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"correct":
 			if player:
 				player.global_position = WorldNet.vec3(data.get("p")) - _frame
+				if aircraft:
+					aircraft.follow_correction()
 		"travel":
 			if player and int(data.get("id", Net.local_id)) == Net.local_id:
 				_land_travel(WorldNet.vec3(data.get("p")) - _frame, float(data.get("yaw", player.rotation.y)))
@@ -1680,7 +1853,7 @@ func _open_shared(sent: Variant) -> Vector3:
 
 
 func _riding() -> bool:
-	return _ridden() != null
+	return _ridden() != null or (aircraft != null and aircraft.flown() != null)
 
 
 func _ridden() -> Node3D:
@@ -1727,6 +1900,7 @@ func _spawn_buggies() -> void:
 		buggy.ground_like = func(at: Vector3) -> String:
 			var local: Vector3 = zone.to_local(at)
 			return Highway.variant_at(Vector2(local.x, local.z))
+		buggy.is_dark = func() -> bool: return _lamps_lit
 		buggy.hunt = _prey
 		buggy.bumped.connect(_on_buggy_bumped.bind(id))
 		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0
@@ -1901,6 +2075,8 @@ func _land_travel(at: Vector3, yaw: float) -> void:
 	var buggy := _ridden()
 	if buggy and buggy.has_method("exit_vehicle"):
 		buggy.exit_vehicle(player)
+	if aircraft:
+		aircraft.put_down()
 	at = _open_ground(zone.to_local(at))
 	player.global_position = at
 	player.velocity = Vector3.ZERO

@@ -29,7 +29,7 @@ static func blood(host: Node, at: Vector3, away: Vector3, amount: int, speed: fl
 		return
 	var near := _legible(host, at)
 	if not _quiet():
-		pool.piece(Kind.STAR, at, Vector3.ZERO, BLOOD_BRIGHT, (0.10 + 0.004 * mini(amount, 20)) * near, 0.10, 0.0, 1.0)
+		pool.piece(Kind.STAR, at, Vector3.ZERO, BLOOD_BRIGHT, (0.07 + 0.003 * mini(amount, 20)) * near, 0.08, 0.0, 1.0)
 	for i in amount:
 		pool.piece(Kind.CHIP, at, _cone(away, 0.62) * speed * randf_range(0.45, 1.15), BLOOD_BRIGHT if i % 3 else BLOOD, randf_range(0.013, 0.030) * near, randf_range(0.32, 0.60), 9.8, 1.2, 1.3)
 	for i in 2 + int(amount * 0.17):
@@ -110,7 +110,29 @@ static func stain(host: Node, at: Vector3, width: float, seconds: float) -> void
 ## looks for one. `incoming` is the way the bullet flew, so sparks glance off instead of
 ## bursting straight out.
 static func impact(host: Node, at: Vector3, normal: Vector3, collider: Object = null, incoming: Vector3 = Vector3.ZERO) -> void:
-	burst(host, at, normal, surface_at(host, at, normal, collider), incoming)
+	var surface := surface_at(host, at, normal, collider)
+	burst(host, at, normal, surface, incoming)
+	mark(host, at, normal, surface, collider)
+
+
+## How large a hole each class of gun leaves.
+const HOLES := {"light": 0.85, "rifle": 1.0, "shotgun": 0.70, "marksman": 1.35}
+
+
+## Leave a bullet hole. Only on what stands still: a mark cannot follow a car or a drum.
+static func mark(host: Node, at: Vector3, normal: Vector3, surface: String, collider: Object, weapon: String = "") -> void:
+	if not is_instance_valid(collider) or not collider is StaticBody3D or collider is AnimatableBody3D or collider.is_in_group("barrels") or collider.is_in_group("pillar_cover"):
+		return
+	var pool := Pool.of(host)
+	if pool:
+		pool.marks.lay(at, normal, surface, HOLES[tracer_class(weapon)] if weapon != "" else 1.0)
+
+
+## The open world moved its origin, so what lies on its walls moves along.
+static func shift_world(host: Node, by: Vector3) -> void:
+	var pool := Pool.of(host)
+	if pool:
+		pool.marks.shift(by)
 
 
 static func surface_at(host: Node, at: Vector3, normal: Vector3, collider: Object = null) -> String:

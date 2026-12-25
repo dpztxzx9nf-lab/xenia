@@ -132,6 +132,7 @@ func crank() -> void:
 func honk() -> void:
 	_horn.volume_db = _from_here(-9.0)
 	_horn.play()
+	WorldStimuli.horn(global_position, self)  # Here, so it counts in every game that hears it.
 
 
 func click() -> void:

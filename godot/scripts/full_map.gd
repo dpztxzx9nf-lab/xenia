@@ -1,20 +1,29 @@
 extends Control
 
-# Full map. Drag pans, wheel zooms, click marks, right click or click a mark removes it.
-# The live open world shows its real country, in world_map.gd. Other places are on the globe.
+# Full map. Drag pans, wheel zooms, a click sets the one waypoint, right click or a click on it
+# clears it.
+# The live open world shows its real country: on Planet Xenia in globe_map_3d.gd, or flat in
+# world_map.gd, as the player likes. G or the switch at the top changes over. Both share the
+# list of places. Other places are on the small globe below.
 
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
+const GlobeMap := preload("res://scripts/world_gen/globe_map_3d.gd")
+const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const MINI_RADIUS := 1.0
 const MIN_ZOOM := 1.28
 const MAX_ZOOM := 6.8
 const DRAG_PX := 6.0
+const SWITCH := Vector2(164, 36)
 
 var play_root: Node3D
 var zone: Node3D
 var buggies: Dictionary = {}
 var _roads: Control
 var _ways: Control
-var _world: WorldMap  # Only in the live open world.
+var _world: WorldMap  # Only in the live open world, as are the next three.
+var _globe: GlobeMap
+var _switch: Control
+var _sides: Array[Button] = []
 var _pivot: Node3D
 var _cam: Camera3D
 var _vp: SubViewport
@@ -26,6 +35,8 @@ var _dragged := false
 var _press_pos := Vector2.ZERO
 var _grab_local := Vector3.ZERO
 var _has_grab := false
+
+static var _likes_flat := false  # Kept until the game closes.
 
 
 func _add_stars() -> void:
@@ -46,10 +57,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	if Boot.flat_world:
-		_world = WorldMap.new()
-		_world.name = "RoadMap"
-		_world.play_root = play_root
-		add_child(_world)
+		_build_world_maps()
 		return
 
 	var space := ColorRect.new()
@@ -107,8 +115,8 @@ func _ready() -> void:
 	_apply_cam()
 
 	var hint := Label.new()
-	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  MARK / WAYPOINT    M / ESC  CLOSE"
-	hint.position = Vector2(520, 860)
+	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  WAYPOINT / TRAVEL    RIGHT CLICK  CLEAR    M / ESC  CLOSE"
+	hint.position = Vector2(400, 860)
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color.WHITE)
 	add_child(hint)
@@ -122,6 +130,108 @@ func _ready() -> void:
 	_ways.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ways.set_script(load("res://scripts/region_waypoint_map.gd"))
 	add_child(_ways)
+
+
+func _build_world_maps() -> void:
+	_world = WorldMap.new()
+	_world.name = "RoadMap"
+	_world.play_root = play_root
+	_globe = GlobeMap.new()
+	_globe.name = "GlobeMap"
+	_globe.map = _world
+	_globe.place_picked.connect(_pick_place.bind(true))
+	add_child(_globe)
+	add_child(_world)
+	_switch = Control.new()
+	_switch.name = "MapSwitch"
+	_switch.size = SWITCH
+	_switch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_switch)
+	var group := ButtonGroup.new()
+	for i in 2:
+		var side := Button.new()
+		side.text = ["GLOBE", "FLAT"][i]
+		side.toggle_mode = true
+		side.button_group = group
+		side.focus_mode = Control.FOCUS_NONE
+		side.tooltip_text = "G"
+		side.position = Vector2(i * SWITCH.x * 0.5, 0)
+		side.size = Vector2(SWITCH.x * 0.5, SWITCH.y)
+		side.add_theme_font_size_override("font_size", 16)
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			var on := state.ends_with("pressed")
+			var box := StyleBoxFlat.new()
+			box.bg_color = Pins.GOLD if on else (Color("2C3944") if state == "hover" else Color("1E2831"))
+			box.corner_radius_top_left = 0 if i else 6
+			box.corner_radius_bottom_left = 0 if i else 6
+			box.corner_radius_top_right = 6 if i else 0
+			box.corner_radius_bottom_right = 6 if i else 0
+			side.add_theme_stylebox_override(state, box)
+			side.add_theme_color_override("font_%s_color" % state if state != "normal" else "font_color", Pins.SLATE if on else Pins.INK)
+		side.pressed.connect(show_flat.bind(i == 1))
+		_switch.add_child(side)
+		_sides.append(side)
+	visibility_changed.connect(_world.set.bind(&"selected", &""))
+	show_flat(_likes_flat)
+
+
+## Change between Planet Xenia and the flat map.
+func show_flat(on: bool) -> void:
+	if _world == null:
+		return
+	_likes_flat = on
+	_world.flat = on
+	_globe.visible = not on
+	_sides[int(on)].set_pressed_no_signal(true)
+	_sides[int(not on)].set_pressed_no_signal(false)
+	_arrange()
+
+
+func _arrange() -> void:
+	var room := get_viewport_rect().size
+	_globe.position = Vector2.ZERO
+	_globe.size = Vector2(room.x - WorldMap.SIDE_WIDE, room.y)
+	_switch.position = Vector2(room.x - SWITCH.x - 20.0, _world._sheet.position.y - 4.0)
+
+
+## A pin on the globe travels at once, as on the flat map. A row in the list, or a place that
+## cannot be travelled to, is first brought into view; choosing the same row again travels.
+func _pick_place(id: StringName, on_globe: bool) -> void:
+	var way := WorldMap.waypoint_at(id)
+	if way != "" and _world.is_open(way) and (on_globe or _world.selected == id):
+		if play_root and play_root.has_method("fast_travel"):
+			play_root.fast_travel(way)
+		return
+	_world.selected = id
+	if _world.flat:
+		_world.show_place(id)
+	else:
+		_globe.go_to_place(id)
+
+
+func _handle_world(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_world.hovered_row = _world.row_at(event.position)
+		if _world.hovered_row != &"" and event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_pick_place(_world.hovered_row, false)
+				return
+	if _world.flat:
+		_world.handle(event)
+	elif event is InputEventMouseButton and event.pressed and not _globe.get_rect().has_point(event.position):
+		return
+	else:
+		_globe.handle(event)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _world == null or not is_visible_in_tree():
+		return
+	var asked: bool = event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G \
+		and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed)
+	if asked or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y):
+		show_flat(not _world.flat)
+		get_viewport().set_input_as_handled()
 
 
 func _fit_view() -> void:
@@ -140,6 +250,7 @@ func _process(_delta: float) -> void:
 	if _world:
 		_world.zone = zone
 		_world.buggies = buggies
+		_arrange()
 		return
 	_fit_view()
 	if play_root == null:
@@ -162,7 +273,7 @@ func _process(_delta: float) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if _world:
-		_world.handle(event)
+		_handle_world(event)
 		accept_event()
 		return
 	if event is InputEventMouseButton:
@@ -204,24 +315,17 @@ func _click_mark(screen: Vector2, remove_only: bool) -> void:
 			if play_root and play_root.has_method("fast_travel"):
 				play_root.fast_travel(way_id)
 			return
+	if remove_only:
+		Pins.clear_waypoint()
+		return
 	var hit := _ray_globe(screen)
 	if hit == Vector3.ZERO:
 		return
 	var dir := hit.normalized()
-	var existing := _mark_near(dir)
-	if existing >= 0:
-		Boot.location_marks.remove_at(existing)
-		return
-	if remove_only:
-		return
-	Boot.location_marks.append(dir)
-
-
-func _mark_near(dir: Vector3) -> int:
-	for i in Boot.location_marks.size():
-		if Boot.location_marks[i].angle_to(dir) < 0.045:
-			return i
-	return -1
+	if Pins.has_waypoint() and Pins.waypoint().angle_to(dir) < 0.045:
+		Pins.clear_waypoint()
+	else:
+		Pins.set_waypoint(dir)
 
 
 func _begin_grab(screen: Vector2) -> void:

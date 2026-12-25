@@ -43,10 +43,6 @@ static func kelp_bay_port(b: PoiBuilder) -> void:
 	b.push(4, top, 322)
 	crane(b)
 	b.pop()
-	b.group(&"Boats")
-	boat(b, PIER_X + 8.4, 372, 0, 13.0, P.RED, P.WHITE)
-	boat(b, PIER_X - 7.6, 404, 180, 10.0, P.SKY, P.CREAM)
-	boat(b, SECOND_PIER_X + 6.2, 368, 0, 9.0, P.MUSTARD, P.WHITE)
 	b.group(&"Breakwater")
 	_breakwater(b)
 	b.group(&"HarbourLight")
@@ -281,7 +277,7 @@ static func pier(b: PoiBuilder, x: float, from: float, to: float, half: float, t
 				b.bar(Vector3(px, maxf(foot, b.level(-2.0)) + 0.5, z), Vector3(last.x, top - 0.7, z), 0.16, 0.16, P.TIMBER_DARK)
 			last = Vector3(px, foot, z)
 		b.box(Vector3(x, top - 0.72, z), Vector3(half * 2.0 + 0.5, 0.36, 0.4), P.TIMBER_DARK)
-	# Kerbs along both edges, broken where boats lie.
+	# Kerbs along both edges of the pier.
 	for way: float in [-1.0, 1.0]:
 		b.block(Vector3(x + way * (half - 0.14), top + 0.13, (from + to) * 0.5), Vector3(0.28, 0.26, length), P.MUSTARD)
 	var was := b.use(Tier.DETAIL)
@@ -380,37 +376,6 @@ static func crane(b: PoiBuilder) -> void:
 	b.box(tip + Vector3.DOWN * 9.2, Vector3(0.5, 0.7, 0.5), P.RED)
 	b.pop()
 	b.use(was)
-
-
-## A work boat at its mooring, bow to +z, riding on the sea.
-static func boat(b: PoiBuilder, x: float, z: float, yaw: float, length: float, tint: Color, cabin: Color) -> void:
-	b.push(x, b.level(0.0), z, yaw)
-	var half := length * 0.17
-	var back := -length * 0.5
-	var bow := length * 0.18
-	var keel := -0.55
-	var deck := length * 0.085
-	b.hull(PoiBuilder.corners_of(Rect2(-half * 0.62, back + 0.25, half * 1.24, bow - back - 0.25), keel, Rect2(-half, back, half * 2.0, bow - back), deck), tint, true, P.TIMBER_LIGHT)
-	b.hull([Vector3(-half * 0.62, keel, bow), Vector3(half * 0.62, keel, bow), Vector3(0.06, keel + 0.3, length * 0.42), Vector3(-0.06, keel + 0.3, length * 0.42),
-		Vector3(-half, deck, bow), Vector3(half, deck, bow), Vector3(0.12, deck + 0.55, length * 0.5), Vector3(-0.12, deck + 0.55, length * 0.5)], tint, true, P.TIMBER_LIGHT)
-	# Gunwales and a white line.
-	for way: float in [-1.0, 1.0]:
-		b.bar(Vector3(way * half, deck + 0.2, back), Vector3(way * half, deck + 0.2, bow), 0.16, 0.42, P.WHITE)
-		b.bar(Vector3(way * half, deck + 0.2, bow), Vector3(way * 0.1, deck + 0.75, length * 0.5), 0.16, 0.42, P.WHITE)
-	b.box(Vector3(0, deck + 0.2, back), Vector3(half * 2.0, 0.42, 0.16), P.WHITE)
-	var house := length * 0.2
-	b.block(Vector3(0, deck + 1.05, length * 0.03), Vector3(half * 1.3, 2.1, house), cabin)
-	b.box(Vector3(0, deck + 1.5, length * 0.03), Vector3(half * 1.34, 0.7, house * 0.8), P.PANE)
-	b.box(Vector3(0, deck + 1.5, length * 0.03), Vector3(half * 1.05, 0.7, house + 0.06), P.PANE)
-	b.box(Vector3(0, deck + 2.18, length * 0.03), Vector3(half * 1.6, 0.16, house + 0.7), tint)
-	var mast := Vector3(0, deck + 2.2, -length * 0.02)
-	b.bar(mast, mast + Vector3.UP * length * 0.32, 0.12, 0.12, P.WHITE)
-	b.bar(mast + Vector3.UP * 0.4, Vector3(0, deck + 3.0, back + 0.6), 0.1, 0.1, P.WHITE)
-	b.bar(mast + Vector3.UP * length * 0.3, Vector3(0, deck + 3.0, back + 0.6), 0.04, 0.04, P.CHARCOAL)
-	PoiParts.crate(b, 0.0, deck, back + 1.6, 0.8, P.ORANGE)
-	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(way * (half + 0.1), deck - 0.2, -length * 0.15), Vector3(0.22, 0.55, 0.3), P.RUBBER)
-	b.pop()
 
 
 ## Rough blocks tipped into the bay, with a walk along the top out to the harbour light.

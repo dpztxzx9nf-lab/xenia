@@ -9,6 +9,7 @@ const LOCAL_SIZE := 90.0
 const Regions := preload("res://scripts/world_regions.gd")
 const FullMap := preload("res://scripts/vehicles/highway_map.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
+const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 ## Things within this many metres show at the rim, to say which way they are.
 const SIGHT := 170.0
 const FRIEND_SIGHT := 1200.0
@@ -183,7 +184,8 @@ func _sync_zombies(player: Node3D) -> void:
 	_packs.clear()
 	for body: Node in get_tree().get_nodes_in_group("zombies"):
 		var zombie := body as Node3D
-		if zombie == null or zombie.get("asleep") == true:  # Nobody can tell it from a body.
+		# Nobody can tell a sleeper from a body, and raiders only show when they shoot.
+		if zombie == null or zombie.get("asleep") == true or zombie.is_in_group("raiders"):
 			continue
 		var far := player.global_position.distance_to(zombie.global_position)
 		if far > SIGHT:
@@ -308,7 +310,7 @@ func _draw_pings() -> void:
 	var pings: Variant = play_root.get("live_pings")
 	if pings == null or not pings.has_method("listed_marks"):
 		return
-	for row in pings.listed_marks():
+	for row in pings.listed_marks() + Raiders.marks(play_root):
 		var kind := String(row.get("kind", "move"))
 		var tint := Color("F4F7FA")
 		match kind:

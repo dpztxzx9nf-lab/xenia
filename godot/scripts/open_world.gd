@@ -21,6 +21,7 @@ const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
+const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
@@ -114,6 +115,7 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
+var wrecks: SearchableWrecks
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
@@ -175,6 +177,7 @@ func _ready() -> void:
 	_tick_ground()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
+	DevMode.begin_open_world(self)
 
 
 func _enter_tree() -> void:
@@ -199,6 +202,7 @@ func _exit_tree() -> void:
 		Net.snapshot.disconnect(_on_dedicated_snapshot)
 	if Net.world_event.is_connected(_on_dedicated_event):
 		Net.world_event.disconnect(_on_dedicated_event)
+	DevMode.end_open_world()
 
 
 ## The tables, the way up and the marks on the map belong to the world being played.
@@ -223,8 +227,8 @@ func _make_world() -> void:
 	preload("res://scripts/map_kit.gd").hold_effects(zone)
 
 
-## What only this world has: the camp's supplies, the lamps after dark, the compass and the
-## loot crates.
+## What only this world has: the camp's supplies, the lamps after dark, the compass, the
+## loot crates and the junk wrecks.
 func _furnish() -> void:
 	var supplies := CampSupplies.new()
 	add_child(supplies)
@@ -249,6 +253,9 @@ func _furnish() -> void:
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
+	wrecks = SearchableWrecks.new()
+	wrecks.setup(zone, player, not Net.using_dedicated)
+	add_child(wrecks)
 	poi_gens = PoiGenerators.new()
 	poi_gens.setup(zone, player)
 	add_child(poi_gens)
@@ -739,8 +746,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					player.health = player.max_health
 					player.world_shield = WorldEvents.SHIELD
 				player.kills += WorldEvents.DROP_SCORE
+				var found := DevMode.next_drop_weapon(player)
 				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player:
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
@@ -1313,6 +1321,11 @@ func _tick_interact(delta: float) -> void:
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	if loot:
 		loot.tick(free, key, pressed)
+	if wrecks:
+		var wreck_free := free
+		if loot and loot.hud and loot.hud.offered() != "":
+			wreck_free = false
+		wrecks.tick(wreck_free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.
@@ -1468,10 +1481,11 @@ func _grant_drop(id: int) -> void:
 			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
 		_drops_claimed += 1
+		var found := DevMode.next_drop_weapon(player)
 		if social:
 			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
 		if _drop_view:
-			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+			_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 	elif remotes.has(id):
 		Net.send_to(id, {"t": "drop_claim"})
 		if social and not Net.using_dedicated:
@@ -1533,6 +1547,9 @@ func _show_run(row: Variant) -> void:
 	if file.save(PROGRESS) != OK:
 		push_warning("Could not save open world progress")
 	_run_view.add_note("Ammo and health refilled    %d %s completed" % [_runs_done, "RUN" if _runs_done == 1 else "RUNS"])
+	var found := DevMode.next_drop_weapon(player)
+	if found != "":
+		_run_view.add_note("Found %s" % String(Weapons.spec(found).get("label", found)))
 
 
 func _ask_run(what: String) -> void:
@@ -1723,8 +1740,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))
 				player.resupply_match_ammo()
+				var found := DevMode.next_drop_weapon(player)
 				if _drop_view:
-					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
+					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored" if found == "" else "Found %s" % String(Weapons.spec(found).get("label", found)), Color("6FE07F"), "pickup")
 		"hotspot":
 			if player and data.has("kills"):
 				player.kills = int(data.get("kills", player.kills))

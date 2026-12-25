@@ -1,15 +1,31 @@
 extends Control
 
 # Local corner minimap. No interaction. Follows the player and shows a nearby radius.
+# Whatever is out of view but near enough to matter waits at the rim and points the way.
 
 const VIEW := 220.0
 const LOCAL_SIZE := 90.0
-const MARK_LAYER := 2
 
 const Regions := preload("res://scripts/world_regions.gd")
 const FullMap := preload("res://scripts/vehicles/highway_map.gd")
-## Places within this many metres show at the rim, to say which way they are.
+const Pins := preload("res://scripts/world_gen/map_pins.gd")
+## Things within this many metres show at the rim, to say which way they are.
 const SIGHT := 170.0
+const FRIEND_SIGHT := 1200.0
+const FADE := 25.0  # Metres over which a sign at the rim comes and goes.
+const BAR := 22.0  # The name of the region, along the bottom.
+const RIM := 18.0
+const SCALE := VIEW / LOCAL_SIZE
+const MID := Vector2(VIEW, VIEW) * 0.5
+## Where the middle of a sign may be.
+const INNER := Rect2(RIM, RIM, VIEW - RIM * 2.0, VIEW - RIM * 2.0 - BAR - 2.0)
+const CONE_REACH := 62.0
+const CONE_HALF := deg_to_rad(34.0)
+const CONE_STEPS := 8
+const HORDE := 2  # This many zombies of one pack, up and close together, are marked as a crowd.
+const HORDE_WIDE := 20.0
+const ROADS: Array[Color] = [Color("434B57"), Color("B79A6B"), Color("A67A50")]  # By WorldRoadSplines.Kind.
+const ROAD_TILE := 96.0  # As WorldRoadSplines.OWNER.
 
 var play_root: Node3D
 var zone: Node3D
@@ -17,21 +33,21 @@ var buggies: Dictionary = {}
 var _cam: Camera3D
 var _icons: Control
 var _region: Label
-var _mark_nodes: Array[MeshInstance3D] = []
-var _player_pin: MeshInstance3D
-var _zombie_pins: Array[MeshInstance3D] = []
+var _place_wait := 0.0
+# This frame's view of the ground: where the player is, and what is right and ahead on the map.
+var _origin := Vector3.ZERO
+var _right := Vector3.RIGHT
+var _look := Vector3.FORWARD
+var _zombies: Array[Node3D] = []  # Those that show.
+var _packs: Dictionary[int, Array] = {}  # pack -> [nearest zombie, its distance, all of them]
+var _roads: Array[Array] = []  # [points in metres from _road_from, width, tint]
+var _road_from := Vector2.INF
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(VIEW, VIEW)
 	size = Vector2(VIEW, VIEW)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	var frame := ColorRect.new()
-	frame.color = Color(0.08, 0.05, 0.06, 0.72)
-	frame.size = Vector2(VIEW, VIEW)
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(frame)
 
 	var vp_box := SubViewportContainer.new()
 	vp_box.stretch = true
@@ -55,146 +71,325 @@ func _ready() -> void:
 	_cam.cull_mask = 0xFFFFF
 	vp.add_child(_cam)
 
-	_player_pin = _pin(Color("1AA6B8"), 3.2)
 	_icons = Control.new()
 	_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icons.clip_contents = true
 	_icons.size = Vector2(VIEW, VIEW)
 	_icons.draw.connect(_draw_icons)
 	add_child(_icons)
 
+	var bar := ColorRect.new()
+	bar.color = Color(Pins.SLATE, 0.82)
+	bar.position = Vector2(0, VIEW - BAR)
+	bar.size = Vector2(VIEW, BAR)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bar)
+
 	_region = Label.new()
-	_region.position = Vector2(8, VIEW - 22)
-	_region.size = Vector2(VIEW - 16, 18)
-	_region.add_theme_font_size_override("font_size", 12)
-	_region.add_theme_color_override("font_color", Color("FFF4D6"))
+	_region.position = Vector2(8, VIEW - BAR)
+	_region.size = Vector2(VIEW - 16, BAR)
+	_region.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_region.clip_text = true
+	_region.add_theme_font_size_override("font_size", 13)
+	_region.add_theme_color_override("font_color", Pins.INK)
 	_region.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_region)
 
+	var frame := Panel.new()
+	var edge := StyleBoxFlat.new()
+	edge.draw_center = false
+	edge.set_border_width_all(2)
+	edge.border_color = Pins.SLATE
+	frame.add_theme_stylebox_override("panel", edge)
+	frame.position = Vector2(-2, -2)
+	frame.size = Vector2(VIEW + 4, VIEW + 4)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(frame)
 
-func _process(_delta: float) -> void:
-	if play_root == null or _cam == null:
+
+func _process(delta: float) -> void:
+	if play_root == null or _cam == null or not is_visible_in_tree():
 		return
 	var player := play_root.get("player") as Node3D
 	if player == null:
 		return
 	var up := Boot.surface_up(player.global_position)
-	var look_up := -player.global_transform.basis.z
-	look_up = look_up - up * look_up.dot(up)
-	if look_up.length() < 0.001:
-		look_up = up.cross(Vector3.RIGHT)
-	_cam.global_position = player.global_position + up * 28.0
-	_cam.look_at(player.global_position, look_up.normalized())
-	_player_pin.global_position = player.global_position + up * 4.0
+	var ahead := (-player.global_basis.z).slide(up)
+	if ahead.length() < 0.001:
+		ahead = up.cross(Vector3.RIGHT)
+	_look = ahead.normalized()
+	_right = _look.cross(up).normalized()
+	_origin = player.global_position
+	_cam.global_position = _origin + up * 28.0
+	_cam.look_at(_origin, _look)
 	_sync_zombies(player)
-	_sync_marks()
-	if _region and zone:
-		var local: Vector3 = zone.to_local(player.global_position)
+	_place_wait -= delta
+	if zone and _place_wait <= 0.0:
+		_place_wait = 0.25
+		var local: Vector3 = zone.to_local(_origin)
 		_region.text = String(Regions.region_at(Vector2(local.x, local.z))["name"]).to_upper()
-	if _icons:
-		_icons.queue_redraw()
+		_sync_roads(Vector2(local.x, local.z))
+	_icons.queue_redraw()
 
+
+# Where things go
+
+## A world place on the map, whether or not it is in view.
+func _spot(at: Vector3) -> Vector2:
+	var gap := at - _origin
+	return MID + Vector2(gap.dot(_right), -gap.dot(_look)) * SCALE
+
+
+## The same way as `spot` from the player, but no further than the rim.
+static func to_rim(spot: Vector2) -> Vector2:
+	var way := spot - MID
+	var room := 1.0
+	if way.x != 0.0:
+		room = minf(room, ((INNER.end.x if way.x > 0.0 else INNER.position.x) - MID.x) / way.x)
+	if way.y != 0.0:
+		room = minf(room, ((INNER.end.y if way.y > 0.0 else INNER.position.y) - MID.y) / way.y)
+	return MID + way * room
+
+
+## Puts what is drawn next at `spot`, or at the rim with an arrowhead pointing on to it.
+## False if it is further than `sight` metres and should not be drawn.
+func _place_sign(spot: Vector2, sight: float, reach: float, tint: Color) -> bool:
+	var far := (spot - MID).length() / SCALE
+	if far >= sight:
+		return false
+	var at := to_rim(spot)
+	var size := clampf((sight - far) / FADE, 0.0, 1.0)
+	var out := spot.distance_to(at)
+	if out > 0.5:
+		# The arrowhead grows as the thing leaves the view, so nothing pops.
+		size *= lerpf(1.0, 0.85, minf(out / 20.0, 1.0))
+		var way := (spot - at).normalized()
+		_icons.draw_set_transform(at, 0.0, Vector2.ONE * size)
+		Pins.chevron(_icons, way * reach, way, 4.5 * minf(out / 12.0, 1.0), tint)
+	_icons.draw_set_transform(at, 0.0, Vector2.ONE * size)
+	return true
+
+
+func _heading_on_map(node: Node3D) -> Vector2:
+	var nose := -node.global_basis.z
+	var way := Vector2(nose.dot(_right), -nose.dot(_look))
+	return way.normalized() if way.length() > 0.001 else Vector2.UP
+
+
+# What there is to show
+
+func _sync_zombies(player: Node3D) -> void:
+	_zombies.clear()
+	_packs.clear()
+	for body: Node in get_tree().get_nodes_in_group("zombies"):
+		var zombie := body as Node3D
+		if zombie == null or zombie.get("asleep") == true:  # Nobody can tell it from a body.
+			continue
+		var far := player.global_position.distance_to(zombie.global_position)
+		if far > SIGHT:
+			continue
+		_zombies.append(zombie)
+		var number := int(zombie.get_meta("pack", -1))
+		if number < 0:
+			continue
+		var pack: Array = _packs.get_or_add(number, [zombie, far, []])
+		if far < pack[1]:
+			pack[0] = zombie
+			pack[1] = far
+		pack[2].append(zombie)
+
+
+## The roads near by, worked out again only when the player has gone some way.
+func _sync_roads(here: Vector2) -> void:
+	var tile := (here / ROAD_TILE).floor() * ROAD_TILE
+	if tile == _road_from or not Boot.flat_world:
+		return
+	_road_from = tile
+	_roads.clear()
+	var roads: WorldRoadSplines = zone.field.roads
+	var near := Rect2(tile, Vector2.ONE * ROAD_TILE).grow(LOCAL_SIZE)
+	for line in roads.lines:
+		var points := PackedVector2Array()
+		var last: int = line["first"] + line["count"] - 1
+		for i in range(line["first"], last + 1):
+			var at := Vector2(roads.px[i], roads.pz[i])
+			var inside := near.has_point(at)
+			if inside:
+				points.append(at - tile)
+			if points.size() > 1 and (not inside or i == last):
+				_roads.append([points, roads.half[i] * 2.0 * SCALE, ROADS[line["kind"]]])
+			if not inside:
+				points = PackedVector2Array()
+
+
+# Drawing
 
 func _draw_icons() -> void:
-	if play_root == null or _icons == null:
+	if play_root == null:
 		return
 	var player := play_root.get("player") as Node3D
 	if player == null:
 		return
-	var origin := player.global_position
-	var up := Boot.surface_up(origin)
-	var look := -player.global_transform.basis.z
-	look = look - up * look.dot(up)
-	if look.length() < 0.001:
-		look = up.cross(Vector3.RIGHT)
-	look = look.normalized()
-	var right := look.cross(up).normalized()
-	var mid := Vector2(VIEW, VIEW) * 0.5
-	var scale := VIEW / LOCAL_SIZE
+	_draw_roads()
+	_draw_hordes()
+	_draw_cone()
 	if zone:
+		var here := zone.to_local(_origin)
 		for region in Regions.all():
 			for poi: Dictionary in region["pois"]:
 				var place: Vector2 = poi["at"]
-				var here := zone.to_local(origin)
-				if place.distance_to(Vector2(here.x, here.z)) > SIGHT:
+				if place.distance_squared_to(Vector2(here.x, here.z)) > SIGHT * SIGHT:
 					continue
-				var gap: Vector3 = zone.to_global(Vector3(place.x, here.y, place.y)) - origin
-				var spot := (Vector2(gap.dot(right), -gap.dot(look)) * scale).limit_length(VIEW * 0.5 - 14.0)
-				FullMap.badge(_icons, poi["icon"], mid + spot, poi["tint"])
-	if play_root and play_root.get("_drop_view"):
+				if _place_sign(_spot(zone.to_global(Vector3(place.x, here.y, place.y))), SIGHT, 15.0, poi["tint"]):
+					FullMap.badge(_icons, poi["icon"], Vector2.ZERO, poi["tint"])
+	_icons.draw_set_transform(Vector2.ZERO)
+	if play_root.get("_drop_view") and zone:
 		var drop: Vector2 = play_root._drop_view.drop_map_spot()
-		if drop.is_finite() and zone:
-			var here := zone.to_local(origin)
-			var gap: Vector3 = zone.to_global(Vector3(drop.x, here.y, drop.y)) - origin
-			var mark := (Vector2(gap.dot(right), -gap.dot(look)) * scale).limit_length(VIEW * 0.5 - 12.0)
-			_icons.draw_circle(mid + mark, 6.0, Color("FF8A2A"))
-			_icons.draw_circle(mid + mark, 6.0, Color("FFF4D6"), false, 1.4)
-	for id: Variant in buggies:
-		var buggy: Node3D = buggies[id]
-		if not is_instance_valid(buggy):
+		if drop.is_finite():
+			var here := zone.to_local(_origin)
+			var spot := _spot(zone.to_global(Vector3(drop.x, here.y, drop.y)))
+			if _place_sign(spot, SIGHT, 12.0, Pins.DROP):
+				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.DROP, true, -1.0, true)
+				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_icons.draw_set_transform(Vector2.ZERO)
+	for buggy: Variant in buggies.values():
+		if is_instance_valid(buggy) and buggy.local_seat() < 0 and _place_sign(_spot(buggy.global_position), SIGHT, 12.0, Pins.VEHICLE):
+			_draw_vehicle(_heading_on_map(buggy))
+	_icons.draw_set_transform(Vector2.ZERO)
+	for zombie in _zombies:
+		if is_instance_valid(zombie):
+			var at := _spot(zombie.global_position)
+			_icons.draw_circle(at, 4.6, Pins.SLATE, true, -1.0, true)
+			_icons.draw_circle(at, 3.2, Pins.ZOMBIE, true, -1.0, true)
+	var friends: Variant = play_root.get("remotes")
+	if friends is Dictionary:
+		for friend: Variant in friends.values():
+			if is_instance_valid(friend) and friend.got_state:
+				var tint := Pins.DOWN if friend.is_down() else Pins.FRIEND
+				if _place_sign(_spot(friend.global_position), FRIEND_SIGHT, 12.0, tint):
+					_draw_friend(_heading_on_map(friend), friend.is_down(), tint)
+	_draw_player()
+	_draw_waypoint()
+
+
+func _draw_roads() -> void:
+	if zone == null or _roads.is_empty():
+		return
+	var start: Vector3 = zone.to_global(Vector3(_road_from.x, zone.to_local(_origin).y, _road_from.y))
+	var east: Vector3 = zone.global_basis.x
+	var south: Vector3 = zone.global_basis.z
+	var lay := Transform2D(Vector2(east.dot(_right), -east.dot(_look)) * SCALE, Vector2(south.dot(_right), -south.dot(_look)) * SCALE, _spot(start))
+	# Every edge first, so that junctions are left open.
+	for road in _roads:
+		_icons.draw_polyline(lay * (road[0] as PackedVector2Array), Pins.INK, road[1] + 3.0, true)
+	for road in _roads:
+		_icons.draw_polyline(lay * (road[0] as PackedVector2Array), road[2], road[1], true)
+
+
+func _draw_hordes() -> void:
+	for pack: Array in _packs.values():
+		# Around the nearest one, as stragglers may be anywhere.
+		if not is_instance_valid(pack[0]):
 			continue
-		var delta: Vector3 = buggy.global_position - origin
-		var flat := Vector2(delta.dot(right), -delta.dot(look))
-		var at := mid + (flat * scale).limit_length(VIEW * 0.5 - 10.0)
-		var nose := -buggy.global_transform.basis.z
-		var heading := Vector2(nose.dot(right), -nose.dot(look))
-		if heading.length() < 0.001:
-			heading = Vector2.UP
-		heading = heading.normalized()
-		var side := Vector2(-heading.y, heading.x)
-		var tip := at + heading * 7.0
-		var left := at - heading * 5.0 + side * 4.0
-		var back := at - heading * 5.0 - side * 4.0
-		_icons.draw_colored_polygon(PackedVector2Array([tip, left, back]), Color("F56B1A"))
-		_icons.draw_polyline(PackedVector2Array([tip, left, back, tip]), Color("FFF4D6"), 1.2)
-
-
-func _pin(color: Color, radius: float) -> MeshInstance3D:
-	var inst := MeshInstance3D.new()
-	var mesh := SphereMesh.new()
-	mesh.radius = radius
-	mesh.height = radius * 2.0
-	inst.mesh = mesh
-	inst.material_override = Boot.unshaded(color)
-	inst.layers = MARK_LAYER
-	play_root.add_child(inst)
-	return inst
-
-
-func _sync_zombies(player: Node3D) -> void:
-	var zombies := get_tree().get_nodes_in_group("zombies")
-	while _zombie_pins.size() < zombies.size():
-		_zombie_pins.append(_pin(Color("8FA36A"), 2.2))
-	for i in _zombie_pins.size():
-		if i < zombies.size() and is_instance_valid(zombies[i]):
-			var near: bool = player.global_position.distance_to(zombies[i].global_position) < LOCAL_SIZE
-			_zombie_pins[i].visible = near and zombies[i].get("asleep") != true  # Nobody can tell it from a body.
-			_zombie_pins[i].global_position = zombies[i].global_position + Boot.surface_up(zombies[i].global_position) * 3.0
-		else:
-			_zombie_pins[i].visible = false
-
-
-func _sync_marks() -> void:
-	while _mark_nodes.size() < Boot.location_marks.size():
-		var inst := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = 2.4
-		mesh.height = 4.8
-		inst.mesh = mesh
-		inst.material_override = Boot.unshaded(Color("F7B317"))
-		inst.layers = MARK_LAYER
-		play_root.add_child(inst)
-		_mark_nodes.append(inst)
-	var player := play_root.get("player") as Node3D
-	for i in _mark_nodes.size():
-		if i >= Boot.location_marks.size():
-			_mark_nodes[i].visible = false
+		var first: Vector3 = pack[0].global_position
+		var sum := Vector3.ZERO
+		var count := 0
+		var reach := 0.0
+		for zombie: Variant in pack[2]:
+			if is_instance_valid(zombie) and zombie.global_position.distance_to(first) < HORDE_WIDE:
+				sum += zombie.global_position
+				count += 1
+				reach = maxf(reach, zombie.global_position.distance_to(first))
+		if count < HORDE:
 			continue
-		var mark: Vector3 = Boot.location_marks[i]
-		if Boot.flat_world:
-			_mark_nodes[i].visible = false
-			if zone and player:
-				_mark_nodes[i].global_position = zone.to_global(Vector3(mark.x, zone.to_local(player.global_position).y + 4.0, mark.z))
-		else:
-			_mark_nodes[i].global_position = mark * (Boot.PLANET_RADIUS + 2.0)
-		var near := player != null and player.global_position.distance_to(_mark_nodes[i].global_position) < LOCAL_SIZE
-		_mark_nodes[i].visible = near
+		var spot := _spot(sum / count)
+		var wide := clampf(reach * 0.7 + 4.0, 8.0, HORDE_WIDE) * SCALE
+		_icons.draw_set_transform(Vector2.ZERO)
+		_icons.draw_circle(spot, wide, Color(Pins.ZOMBIE, 0.2), true, -1.0, true)
+		_icons.draw_circle(spot, wide, Color(Pins.ZOMBIE, 0.8), false, 1.5, true)
+		# In view the zombies themselves say it.
+		if not INNER.has_point(spot) and _place_sign(spot, SIGHT, 13.0, Pins.ZOMBIE):
+			_icons.draw_circle(Vector2.ZERO, 9.0, Pins.SLATE, true, -1.0, true)
+			_icons.draw_circle(Vector2.ZERO, 9.0, Pins.ZOMBIE, false, 1.8, true)
+			_draw_skull()
+	_icons.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_skull() -> void:
+	_icons.draw_circle(Vector2(0, -1.2), 4.6, Pins.ZOMBIE, true, -1.0, true)
+	_icons.draw_rect(Rect2(-2.6, 1.6, 5.2, 3.6), Pins.ZOMBIE)
+	for side: float in [-1.0, 1.0]:
+		_icons.draw_circle(Vector2(side * 1.8, -1.0), 1.3, Pins.SLATE, true, -1.0, true)
+
+
+## A car from above, nose first.
+func _draw_vehicle(way: Vector2) -> void:
+	var side := way.orthogonal()
+	for step in 2:
+		var grow := 1.8 if step == 0 else 0.0
+		var nose := way * (8.0 + grow)
+		var tail := -way * (7.0 + grow)
+		var wide := side * (4.4 + grow)
+		Pins.solid(_icons, PackedVector2Array([nose - wide * 0.6, nose + wide * 0.6, way * 4.0 + wide, tail + wide, tail - wide, way * 4.0 - wide]), Pins.SLATE if step == 0 else Pins.VEHICLE)
+	_icons.draw_line(way * 2.2 - side * 2.8, way * 2.2 + side * 2.8, Pins.SLATE, 2.4)
+	_icons.draw_line(-way * 4.2 - side * 2.6, -way * 4.2 + side * 2.6, Pins.SLATE, 1.6)
+
+
+func _draw_friend(way: Vector2, down: bool, tint: Color) -> void:
+	if not down:
+		Pins.chevron(_icons, way * 6.5, way, 4.0, tint)
+	_icons.draw_circle(Vector2.ZERO, 7.0, Pins.SLATE, true, -1.0, true)
+	_icons.draw_circle(Vector2.ZERO, 5.2, tint, true, -1.0, true)
+	if down:
+		_icons.draw_line(Vector2(-3, 0), Vector2(3, 0), Pins.INK, 2.0)
+		_icons.draw_line(Vector2(0, -3), Vector2(0, 3), Pins.INK, 2.0)
+
+
+## What the camera sees, which on foot need not be the way the body faces.
+func _draw_cone() -> void:
+	var camera := play_root.get_viewport().get_camera_3d()
+	var way := _heading_on_map(camera) if camera else Vector2.UP
+	var fan := PackedVector2Array([MID])
+	var tints := PackedColorArray([Color(Pins.HERE, 0.6)])
+	for i in CONE_STEPS + 1:
+		fan.append(MID + way.rotated(lerpf(-CONE_HALF, CONE_HALF, float(i) / CONE_STEPS)) * CONE_REACH)
+		tints.append(Color(Pins.HERE, 0.1))
+	_icons.draw_polygon(fan, tints)
+	_icons.draw_polyline_colors(PackedVector2Array([fan[1], MID, fan[-1]]), PackedColorArray([Color(Pins.INK, 0.15), Color(Pins.INK, 0.85), Color(Pins.INK, 0.15)]), 1.4, true)
+
+
+func _draw_player() -> void:
+	_icons.draw_set_transform(MID)
+	for step in 2:
+		var size := 1.0 if step else 1.3
+		Pins.solid(_icons, PackedVector2Array([Vector2(0, -10) * size, Vector2(7.5, 7.5) * size, Vector2(0, 3.5), Vector2(-7.5, 7.5) * size]), Pins.HERE if step else Pins.INK)
+	_icons.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_waypoint() -> void:
+	if not Pins.has_waypoint():
+		return
+	var mark := Pins.waypoint()
+	var spot := Vector2.ZERO
+	var far := 0.0
+	if Boot.flat_world:
+		if zone == null:
+			return
+		var here := zone.to_local(_origin)
+		spot = _spot(zone.to_global(Vector3(mark.x, here.y, mark.z)))
+		far = Vector2(mark.x - here.x, mark.z - here.z).length()
+	else:
+		spot = _spot(mark * Boot.PLANET_RADIUS)
+		far = mark.angle_to(_origin - Boot.PLANET_CENTER) * Boot.PLANET_RADIUS
+	var at := to_rim(spot)
+	_place_sign(spot, INF, 13.0, Pins.GOLD)
+	if spot.distance_to(at) > 0.5:
+		_icons.draw_circle(Vector2.ZERO, 10.0, Pins.SLATE, true, -1.0, true)
+		_icons.draw_circle(Vector2.ZERO, 10.0, Pins.GOLD, false, 2.0, true)
+		Pins.diamond(_icons, Vector2.ZERO, 5.0, Pins.GOLD)
+	else:
+		Pins.pin(_icons, Vector2.ZERO, 7.0)
+	_icons.draw_set_transform(Vector2.ZERO)
+	# The distance goes on the inner side of the sign.
+	var foot := at + Vector2(0, 21.0 if at.y < MID.y else (-21.0 if spot != at else -32.0))
+	Pins.plate(_icons, get_theme_default_font(), foot, Pins.metres(far), 13, Rect2(3, 3, VIEW - 6.0, VIEW - BAR - 6.0))

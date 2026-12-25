@@ -2,11 +2,13 @@ extends Control
 ## The live world on the full map: all sixteen kilometres of WorldField's core as it really
 ## lies, with its roads, its eight landmarks, the vehicles, and where you are and look.
 ## Drag moves it, the wheel zooms, a click on a landmark with a waypoint travels there and a
-## click anywhere else leaves a mark.
+## click anywhere else puts the player's one waypoint there. A click on it, or a right click
+## anywhere, takes it away.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
+const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
 
 const HALF := WorldField.CORE
@@ -15,13 +17,13 @@ const STRIPS := 40
 const MOST_ZOOM := 14.0
 const DRAG := 6.0
 const HIT := 18.0
+const PIN := 10.0
 const NEAR := 26.0  # Pixels. Vehicles closer together than this share one row of markers.
 const INK := Color("FFF4D6")
 const PAPER := Color("141B22")
 const DIM := Color("9DA8AE")
 const HERE := Color("28C3D6")
 const VEHICLE := Color("F56B1A")
-const MARK := Color("F7B317")
 const OPEN := Color("7BD6FF")
 const ROADS := {
 	WorldRoadSplines.Kind.HIGHWAY: [Color("FFF7DC"), 3.4],
@@ -105,8 +107,11 @@ func _process(_delta: float) -> void:
 		return
 	var room := get_viewport_rect().size
 	var side := minf(room.y - 64.0, room.x - 420.0)
-	_sheet.position = Vector2(32.0, (room.y - side) * 0.5)
-	_sheet.size = Vector2(side, side)
+	var place := Rect2(32.0, (room.y - side) * 0.5, side, side)
+	if place != Rect2(_sheet.position, _sheet.size):
+		_sheet.position = place.position
+		_sheet.size = place.size
+		queue_redraw()
 	_sheet.queue_redraw()
 	_side.queue_redraw()
 
@@ -222,19 +227,26 @@ func _keep_inside() -> void:
 func _click(screen: Vector2, remove_only: bool) -> void:
 	if not Rect2(_sheet.position, _sheet.size).has_point(screen):
 		return
-	if not remove_only:
-		var way := hit_id(screen)
-		if way != "" and play_root and play_root.has_method("fast_travel"):
-			play_root.fast_travel(way)
-			return
-	for i in Boot.location_marks.size():
-		var mark := Boot.location_marks[i]
-		if place_on(Vector2(mark.x, mark.z)).distance_to(screen - _sheet.position) < HIT:
-			Boot.location_marks.remove_at(i)
-			return
-	if not remove_only:
-		var spot := world_at(screen)
-		Boot.location_marks.append(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
+	if remove_only:
+		Pins.clear_waypoint()
+		return
+	var way := hit_id(screen)
+	if way != "" and play_root and play_root.has_method("fast_travel"):
+		play_root.fast_travel(way)
+		return
+	if _on_pin(screen - _sheet.position):
+		Pins.clear_waypoint()
+		return
+	var spot := world_at(screen).clampf(-HALF, HALF)
+	Pins.set_waypoint(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
+
+
+## On the pin as it is drawn, from its head down to its point.
+func _on_pin(at: Vector2) -> bool:
+	if not Pins.has_waypoint():
+		return false
+	var tip := place_on(Vector2(Pins.waypoint().x, Pins.waypoint().z))
+	return Geometry2D.get_closest_point_to_segment(at, tip, tip + Vector2(0, -PIN * 2.0)).distance_to(at) < PIN + 3.0
 
 
 # Drawing
@@ -269,10 +281,6 @@ func _draw_sheet() -> void:
 	for id in Places.PLACES:
 		_draw_place(id, me)
 	_draw_drop()
-	for mark in Boot.location_marks:
-		var at := place_on(Vector2(mark.x, mark.z))
-		_sheet.draw_circle(at, 7.0, PAPER, true, -1.0, true)
-		_sheet.draw_circle(at, 5.0, MARK, true, -1.0, true)
 	_draw_vehicles()
 	if me.is_finite():
 		var at := place_on(me)
@@ -280,6 +288,7 @@ func _draw_sheet() -> void:
 		_sheet.draw_circle(at, 19.0, Color(HERE, 0.28), true, -1.0, true)
 		_sheet.draw_circle(at, 19.0, Color(HERE, 0.9), false, 1.6, true)
 		_marker(_sheet, at, Vector2(nose.x, nose.z), HERE, 12.0)
+	_draw_waypoint(me)
 	# North, and how far a stretch of it is.
 	var corner := Vector2(_sheet.size.x - 34.0, 42.0)
 	_marker(_sheet, corner, Vector2.UP, INK, 11.0)
@@ -329,6 +338,22 @@ func _draw_place(id: StringName, me: Vector2) -> void:
 	var wide := get_theme_default_font().get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var right := at.x + 22.0 + wide < _sheet.size.x and at.x > place_on(me).x - 40.0 if me.is_finite() else true
 	_text(_sheet, at + Vector2(22.0 if right else -22.0 - wide, 5.0), named, 15, (look["tint"] as Color).lightened(0.3), false)
+
+
+func _draw_waypoint(me: Vector2) -> void:
+	if not Pins.has_waypoint():
+		return
+	var spot := Vector2(Pins.waypoint().x, Pins.waypoint().z)
+	var tip := place_on(spot)
+	if not Rect2(Vector2.ZERO, _sheet.size).grow(PIN).has_point(tip):
+		return
+	_sheet.draw_circle(tip, 5.0, Color(Pins.GOLD, 0.9), false, 2.0, true)
+	Pins.pin(_sheet, tip, PIN)
+	if not me.is_finite():
+		return
+	# Beside the pin, on the side with room.
+	var side := -1.0 if tip.x > _sheet.size.x - 110.0 else 1.0
+	Pins.plate(_sheet, get_theme_default_font(), tip + Vector2(side * 46.0, -PIN * 2.0), Pins.metres(me.distance_to(spot)), 16, Rect2(Vector2.ZERO, _sheet.size).grow(-4.0))
 
 
 func _draw_vehicles() -> void:
@@ -386,15 +411,19 @@ func _draw_side() -> void:
 	_text(_side, Vector2(x + 34, y + 5), "You", 15, INK, false)
 	_marker(_side, Vector2(x + 112, y), Vector2.UP, VEHICLE, 9.0)
 	_text(_side, Vector2(x + 132, y + 5), "Vehicle", 15, INK, false)
-	_side.draw_circle(Vector2(x + 222, y), 5.0, MARK, true, -1.0, true)
-	_text(_side, Vector2(x + 236, y + 5), "Mark", 15, INK, false)
-	_side.draw_circle(Vector2(x + 292, y), 6.0, Color("FF8A2A"), true, -1.0, true)
-	_text(_side, Vector2(x + 304, y + 5), "Drop", 15, INK, false)
-	_side.draw_circle(Vector2(x + 356, y), 7.0, Color("C4453A"), false, 2.0, true)
-	_text(_side, Vector2(x + 368, y + 5), "Hotspot", 15, INK, false)
+	Pins.pin(_side, Vector2(x + 224, y + 10), 6.5)
+	var far := ""
+	if Pins.has_waypoint() and me.is_finite():
+		far = "  " + Pins.metres(me.distance_to(Vector2(Pins.waypoint().x, Pins.waypoint().z)))
+	_text(_side, Vector2(x + 240, y + 5), "Waypoint" + far, 15, Pins.GOLD if far != "" else INK, false)
+	# On their own line, so a waypoint distance never runs into them.
+	_side.draw_circle(Vector2(x + 12, y + 28), 6.0, Color("FF8A2A"), true, -1.0, true)
+	_text(_side, Vector2(x + 26, y + 33), "Drop", 15, INK, false)
+	_side.draw_circle(Vector2(x + 82, y + 28), 7.0, Color("C4453A"), false, 2.0, true)
+	_text(_side, Vector2(x + 96, y + 33), "Hotspot", 15, INK, false)
 	var foot := _sheet.position.y + _sheet.size.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  Move      WHEEL  Zoom", 14, DIM, false)
-	_text(_side, Vector2(x, foot - 26), "CLICK  Travel or mark", 14, DIM, false)
+	_text(_side, Vector2(x, foot - 26), "CLICK  Travel or set waypoint      RIGHT CLICK  Clear waypoint", 14, DIM, false)
 	_text(_side, Vector2(x, foot - 4), "M / ESC  Close", 14, DIM, false)
 
 

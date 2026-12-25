@@ -52,7 +52,7 @@ var defaults: Dictionary = {
 	"mute_master": false, "mute_effects": false, "mute_music": false, "mute_ui": false, "mute_ambient": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
 	"high_contrast": false, "reduced_flashes": false,
-	"global_chat": true, "party_notifications": true,
+	"global_chat": true, "party_notifications": true, "dev_mode": false,
 	"lobby_wallpaper_mode": "single", "lobby_wallpaper": "highway_dusk", "lobby_wallpaper_favorites": [], "lobby_wallpaper_timer": 60,
 	"pad_horizontal": 1.0, "pad_vertical": 0.8, "pad_aim": 0.65,
 	"pad_deadzone_min": 0.12, "pad_deadzone_max": 0.98, "pad_curve": "Standard", "pad_invert_y": false, "pad_binds": {},
@@ -119,6 +119,8 @@ func _ready() -> void:
 
 
 func get_value(key: String) -> Variant:
+	if key == "dev_mode" and not DevMode.owner_session():
+		return false
 	return _current.get(key, defaults.get(key))
 
 
@@ -203,6 +205,9 @@ func _validated(draft: Dictionary) -> Dictionary:
 			next[key] = clampf(float(raw), bounds.x, bounds.y)
 		elif defaults[key] is bool and raw is bool:
 			next[key] = raw
+	# Keep a saved owner preference across boot, before the account session is restored.
+	if Account.signed_in and not DevMode.owner_session():
+		next["dev_mode"] = false
 	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer"]:
 		var choices: Array = {
 			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,

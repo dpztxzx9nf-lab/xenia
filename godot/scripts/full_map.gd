@@ -1,9 +1,11 @@
 extends Control
 
-# Full map. Drag pans, wheel zooms, click marks, right click or click a mark removes it.
+# Full map. Drag pans, wheel zooms, a click sets the one waypoint, right click or a click on it
+# clears it.
 # The live open world shows its real country, in world_map.gd. Other places are on the globe.
 
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
+const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const MINI_RADIUS := 1.0
 const MIN_ZOOM := 1.28
 const MAX_ZOOM := 6.8
@@ -107,8 +109,8 @@ func _ready() -> void:
 	_apply_cam()
 
 	var hint := Label.new()
-	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  MARK / WAYPOINT    M / ESC  CLOSE"
-	hint.position = Vector2(520, 860)
+	hint.text = "DRAG  PAN    WHEEL  ZOOM    CLICK  WAYPOINT / TRAVEL    RIGHT CLICK  CLEAR    M / ESC  CLOSE"
+	hint.position = Vector2(400, 860)
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.add_theme_color_override("font_color", Color.WHITE)
 	add_child(hint)
@@ -204,24 +206,17 @@ func _click_mark(screen: Vector2, remove_only: bool) -> void:
 			if play_root and play_root.has_method("fast_travel"):
 				play_root.fast_travel(way_id)
 			return
+	if remove_only:
+		Pins.clear_waypoint()
+		return
 	var hit := _ray_globe(screen)
 	if hit == Vector3.ZERO:
 		return
 	var dir := hit.normalized()
-	var existing := _mark_near(dir)
-	if existing >= 0:
-		Boot.location_marks.remove_at(existing)
-		return
-	if remove_only:
-		return
-	Boot.location_marks.append(dir)
-
-
-func _mark_near(dir: Vector3) -> int:
-	for i in Boot.location_marks.size():
-		if Boot.location_marks[i].angle_to(dir) < 0.045:
-			return i
-	return -1
+	if Pins.has_waypoint() and Pins.waypoint().angle_to(dir) < 0.045:
+		Pins.clear_waypoint()
+	else:
+		Pins.set_waypoint(dir)
 
 
 func _begin_grab(screen: Vector2) -> void:

@@ -54,6 +54,8 @@ const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
+const AcousticsManager := preload("res://scripts/audio/acoustics_manager.gd")
+const TacticalCallouts := preload("res://scripts/comms/tactical_callouts.gd")
 const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
 
 const PROTOCOL := 1
@@ -152,6 +154,8 @@ var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
 var survival: SurvivalKit
+var acoustics: AcousticsManager
+var callouts: TacticalCallouts
 var stealth: Node
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
@@ -307,6 +311,15 @@ func _furnish() -> void:
 	live_pings.name_of = _local_title
 	live_pings.frame_of = func() -> Vector3: return _frame
 	add_child(live_pings)
+	acoustics = AcousticsManager.new()
+	acoustics.setup(self, player)
+	acoustics.frame_of = func() -> Vector3: return _frame
+	add_child(acoustics)
+	callouts = TacticalCallouts.new()
+	callouts.setup(self, player)
+	callouts.name_of = _local_title
+	callouts.frame_of = func() -> Vector3: return _frame
+	add_child(callouts)
 	squad_dbno = SquadDbno.new()
 	squad_dbno.setup(self, player)
 	if "--squad-dbno" in OS.get_cmdline_args() or "--squad-dbno" in OS.get_cmdline_user_args():
@@ -1055,6 +1068,13 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				radio.accept(packet)
+		"ow_callout":
+			if callouts and not Net.using_dedicated:
+				var packet := data.duplicate()
+				packet["id"] = from
+				if not packet.has("name"):
+					packet["name"] = _survivor_name(from)
+				callouts.accept(packet)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
 				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
@@ -2168,6 +2188,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_radio":
 			if radio:
 				radio.accept(data)
+		"ow_callout":
+			if callouts:
+				callouts.accept(data)
 		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
 			if forts:
 				forts.accept(data)

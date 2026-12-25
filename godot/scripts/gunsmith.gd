@@ -602,7 +602,7 @@ func _fill_tray(category: String) -> void:
 		var blurb := String(part["blurb"])
 		if blurb.contains("%d"):
 			var base := int(Weapons.spec(_kind)["mag"])
-			blurb = blurb % (WeaponBuild.EXTENDED[_kind] if part["id"] == "extended" else base)
+			blurb = blurb % (WeaponBuild.extended_size(base) if part["id"] == "extended" else base)
 		var card := _button("%s\n%s" % [part["label"], blurb], _pick_part.bind(String(part["id"])), 14)
 		card.name = String(part["id"])
 		card.custom_minimum_size = Vector2(186, 82)

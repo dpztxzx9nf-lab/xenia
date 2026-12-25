@@ -260,6 +260,7 @@ func _process(delta: float) -> void:
 	var sprinting := bool(b.get("spr", false))
 	var grounded := bool(b.get("fl", true))
 	var crouching := bool(b.get("cr", false))
+	set_meta("lamp", b.get("lamp", false) == true)
 	net_crouching = crouching
 	net_speed = speed
 	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))

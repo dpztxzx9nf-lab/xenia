@@ -57,9 +57,9 @@ const FLANK_STARED := 0.45  # Looked at this directly on its way in, it breaks o
 const FLANK_AGAIN := 9.0  # Only from further out than this, and so many times.
 const FLANK_ROUNDS := 2
 # A sleeper that someone walked up to does not stagger after them. It springs.
-const AMBUSH_RANGE := 7.5
+const AMBUSH_RANGE := 16.0
 const AMBUSH_SPEED := 5.4
-const AMBUSH_TIME := 1.6
+const AMBUSH_TIME := 1.6  # At least. From further off it runs for as long as it takes.
 const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
 const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
@@ -279,6 +279,11 @@ func _dress(number: int) -> void:
 			humanoid.wound_legs(1.0)
 		Variants.LURKER:
 			humanoid.huddled = Variants.huddles(number)
+			# Dust and charcoal, to be lost in the dark of a doorway.
+			humanoid.tint("coat_tint", humanoid.tints["coat_tint"] * Vector3(0.50, 0.60, 0.70))
+			humanoid.tint("shirt_tint", humanoid.tints["shirt_tint"] * Vector3(0.58, 0.62, 0.66))
+			humanoid.tint("pants_tint", humanoid.tints["pants_tint"] * Vector3(0.62, 0.64, 0.68))
+			humanoid.tint("grime", 0.32)
 		Variants.HOWLER:
 			humanoid.gaping = 0.15
 			humanoid.wear(Gear.clothes_for(number))
@@ -288,6 +293,8 @@ func _dress(number: int) -> void:
 			# Not yet gray, and not yet dirty.
 			humanoid.tint("skin_tint", humanoid.tints["skin_tint"] * Vector3(1.20, 1.07, 1.02))
 			humanoid.tint("grime", humanoid.tints["grime"] * 0.15)
+			if Gear.carries_pack(number) and not _unseen:
+				Gear.strap_pack(humanoid._dst, number, arena_id >= 0)
 
 
 ## Everything about it that others must see, in one number.
@@ -349,6 +356,8 @@ func set_crawling() -> void:
 		humanoid.crawling = true
 		humanoid.wound_legs(1.0)
 		_set_height(0.66)
+		if _howl_left > 0.0:
+			_stop_howl()
 
 
 # What bumps into things is as low as the body looks.
@@ -384,8 +393,9 @@ func wake(by: Node3D = null) -> void:
 	WorldSfx.zombie_cue("lurker_snarl", humanoid.head_position())
 	if by:
 		_call_to(by, 10.0)
-		if _in_open_world() and global_position.distance_to(by.global_position) < AMBUSH_RANGE:
-			_ambush_left = _rising + AMBUSH_TIME
+		var gap := global_position.distance_to(by.global_position)
+		if _in_open_world() and gap < AMBUSH_RANGE:
+			_ambush_left = _rising + maxf(AMBUSH_TIME, gap / AMBUSH_SPEED)
 
 
 ## A shot rang out close enough to hear.
@@ -490,12 +500,33 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 	return false
 
 
-## What is left of a shot after gear. A hit there still hurts, only much less.
+# The night makes all of them keener. Zombie rounds have an hour of their own.
+func _keenness() -> float:
+	return PublicWorldEvents.alertness_scale() if arena_speed <= 0.0 else 1.0
+
+
+# Whether the last shot was of a kind that no vest or helmet stops.
+func _pierced(zone: int) -> bool:
+	return zone >= Zone.VEST and not Weapons.spec(hit_by).is_empty() and FX.tracer_class(hit_by) in Gear.PIERCING
+
+
+# How much of any other bullet gets through this piece.
+func _through(part: int) -> float:
+	return Gear.THROUGH[humanoid.gear.outfit][part]
+
+
+# Whether all of a shot at gear reaches the body behind it.
+func _wounds(zone: int) -> bool:
+	return _pierced(zone) or zone >= Zone.VEST and _through(zone - Zone.VEST) >= 1.0
+
+
+## What is left of a shot after gear. A hit there still hurts, only much less, unless it came
+## from a long rifle or a shotgun. Those only find the gear in worse shape afterwards.
 func after_armor(amount: float, zone: int) -> float:
 	var part := _covering(zone)
-	if part < 0:
+	if part < 0 or _pierced(zone):
 		return amount
-	var through: float = Gear.THROUGH[humanoid.gear.outfit][part]
+	var through := _through(part)
 	if zone == Zone.MELEE:
 		through = Gear.BLUNT_THROUGH
 	elif zone == Zone.BLAST:
@@ -560,7 +591,8 @@ func show_hit(zone: int) -> void:
 	var shove := _shove_of(zone)
 	var heavy: bool = shove["stop"] > 0.2 and kind < Kind.BRUTE
 	if zone >= Zone.VEST:
-		# Gear stops the shot: no blood, but the body behind it still feels the blow.
+		# Sparks and a clank. When gear stops the shot there is no blood, but the body behind
+		# it still feels the blow.
 		var part := zone - Zone.VEST
 		var spot := _gear_place(part) - away * 0.17
 		if part == Gear.Part.HELMET:
@@ -571,7 +603,11 @@ func show_hit(zone: int) -> void:
 			FX.armor_spark(get_parent(), spot, up * 0.4 - away)
 			FX.armor_puff(get_parent(), spot, up * 0.3 - away, Gear.SHREDS.get(humanoid.gear.outfit if humanoid.gear else 0, Color("1D2128")))
 			WorldSfx.play_impact("kevlar", spot)
-		humanoid.react_hit(part == Gear.Part.HELMET, away, 0.6 * float(shove["flinch"]), false, met if met != Vector3.ZERO else spot)
+		var hurt := _wounds(zone)
+		if hurt:
+			FX.blood(get_parent(), spot, away * -0.5 + up * 0.35, 4 if shove["flinch"] < 0.5 else 7)
+			WorldSfx.play_impact("flesh", spot)
+		humanoid.react_hit(part == Gear.Part.HELMET, away, (1.0 if hurt else 0.6) * float(shove["flinch"]), false, met if met != Vector3.ZERO else spot)
 		return
 	var at: Vector3 = humanoid.head_position() if zone == Zone.HEAD else aim_center()
 	if zone == Zone.LEGS:
@@ -622,7 +658,7 @@ func _flinch(zone: int) -> void:
 		return
 	var shove := _shove_of(zone)
 	# Heavy zombies push through gunfire, and gear spreads the blow.
-	var size := 0.17 if kind >= Kind.BRUTE else (0.4 if zone >= Zone.VEST else 1.0)
+	var size := 0.17 if kind >= Kind.BRUTE else (0.4 if zone >= Zone.VEST and not _wounds(zone) else 1.0)
 	var away := _away()
 	var going := velocity.dot(away)
 	velocity += away * clampf(float(shove["most"]) * size - going, 0.0, float(shove["add"]) * size)
@@ -888,6 +924,9 @@ func _tick_sleep(delta: float) -> void:
 	else:
 		velocity = Vector3.ZERO
 	humanoid.animate(delta, 0.0, false, true)
+	_lamp_wait -= delta
+	if _lamp_wait <= 0.0 and _stir():
+		return
 	if player == null:
 		return
 	var reach := Variants.WAKE_WALK
@@ -895,16 +934,33 @@ func _tick_sleep(delta: float) -> void:
 		reach = Variants.WAKE_CREEP
 	elif Variants.pace_of(player) > 6.0:
 		reach = Variants.WAKE_RUN
-	if global_position.distance_to(player.global_position) < reach:
+	if global_position.distance_to(player.global_position) < reach * _keenness():
 		wake(player)
 		return
-	_lamp_wait -= delta
 	if _lamp_wait > 0.0:
 		return
 	_lamp_wait = LAMP_EVERY
-	_lit = _lit + LAMP_EVERY if Variants.lit_by(player, aim_center(), get_world_3d()) else 0.0
+	_lit = _lit + LAMP_EVERY if Variants.lit_by(player, aim_center(), get_world_3d(), get_parent()) or arena_speed <= 0.0 and _beam_here(Variants.BEAM_WAKES) else 0.0
 	if _lit >= LAMP_WAKES - 0.01:
 		wake(player)
+
+
+# A noise near enough, or a flare burning close by, gets it up. It goes for whoever is in sight
+# of it, or else to see what that was.
+func _stir() -> bool:
+	if arena_speed > 0.0:
+		return false
+	var what := WorldStimuli.rousing(global_position, _keenness())
+	if what == null:
+		return false
+	var lured := what.priority >= WorldStimuli.LURES
+	if player and not lured and global_position.distance_to(player.global_position) <= notice_range:
+		wake(player)
+		return true
+	wake()
+	_lure = what.goal
+	_lure_left = LURE_KEEP
+	return true
 
 
 func _start_howl() -> void:
@@ -929,8 +985,12 @@ func _tick_howl(delta: float) -> void:
 			_howl_heard = true
 			WorldSfx.zombie_howl(humanoid.head_position())
 			if not replica and player:
+				# Those near enough to follow the howler's eyes hunt whoever it saw. The noise
+				# carries further, and the rest come to look where it sends them.
+				if arena_speed <= 0.0:
+					WorldStimuli.howl(humanoid.head_position(), player.global_position, WorldStimuli.HOWL_RADIUS * _keenness(), self)
 				for other in get_tree().get_nodes_in_group("zombies"):
-					if other != self and other.global_position.distance_to(global_position) <= Variants.HOWL_RANGE:
+					if other != self and other.global_position.distance_to(global_position) <= Variants.HOWL_RANGE * _keenness():
 						other.hear_howl(player)
 		return
 	if replica or variant != Variants.HOWLER or not _chasing or player == null or crawling or _stunned > 0.0 or _howl_wait > 0.0 or _swing_in >= 0.0:
@@ -1258,10 +1318,10 @@ func _follow_lure() -> void:
 		if _chasing:
 			_lure_left = 0.0
 		return
-	if _chasing and _prefers_prey(found.position):
+	if _chasing and _prefers_prey(found.goal):
 		_lure_left = 0.0
 		return
-	_lure = found.position
+	_lure = found.goal
 	_lure_left = LURE_KEEP
 
 
@@ -1276,12 +1336,8 @@ func _prefers_prey(lure: Vector3) -> bool:
 # Caught in a flashlight or in headlights, it sees who holds them from further off, and goes to
 # look at the lamp when nobody is close enough even then.
 func _notice_beam() -> void:
-	var spot := aim_center()
-	var beam := WorldStimuli.beam_on(spot)
+	var beam := _beam_here()
 	if beam == null:
-		return
-	var query := PhysicsRayQueryParameters3D.create(beam.origin, spot, 1, beam.exclude)
-	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 		return
 	_beam_left = BEAM_HOLD
 	if not _chasing and _lure_left <= 0.0:
@@ -1289,6 +1345,16 @@ func _notice_beam() -> void:
 		if not _chasing:
 			_lure = beam.origin
 			_lure_left = LURE_KEEP
+
+
+# The lamp that shines on it from no further than this, with nothing in between.
+func _beam_here(most := INF) -> WorldStimuli.Beam:
+	var spot := aim_center()
+	var beam := WorldStimuli.beam_on(spot)
+	if beam == null or beam.origin.distance_to(spot) > most:
+		return null
+	var query := PhysicsRayQueryParameters3D.create(beam.origin, spot, 1, beam.exclude)
+	return beam if get_world_3d().direct_space_state.intersect_ray(query).is_empty() else null
 
 
 ## Shot from afar: go after whoever did it.

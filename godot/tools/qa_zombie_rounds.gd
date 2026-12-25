@@ -199,10 +199,16 @@ func _check_lurker() -> void:
 		found += 1
 		ok("a hiding place is out of the way", bed["at"].distance_to(m.player.global_position) >= m.HIDE_FROM)
 	ok("lurkers find somewhere to hide", found > 0, found)
-	m._remaining_to_spawn = 1
-	m._line = [[Zombie.Kind.WALKER, Variants.LURKER]]
-	m._spawn_next()
-	var z: Node3D = m._zombies.values()[0]
+	var z: Node3D
+	for i in 8:
+		# About one in eight finds nowhere to hide, and comes in by the door instead.
+		m._clear_zombies()
+		m._remaining_to_spawn = 1
+		m._line = [[Zombie.Kind.WALKER, Variants.LURKER]]
+		m._spawn_next()
+		z = m._zombies.values()[0]
+		if z.asleep:
+			break
 	ok("it lies there asleep", z.asleep)
 	for i in 5:
 		await get_tree().process_frame

@@ -22,7 +22,18 @@ const PRINTS := 100
 const DRIFT_SHOWN := 0.01  # Meters of drag before a print gets its bar.
 const WRAP := 12.0  # The court moves by this much under an actor that walks this far.
 
-const PLAYER_STATES: Array[String] = ["Idle", "Walk", "Strafe", "Sprint", "Crouch", "Jump/Land", "ADS", "Hold/Recoil"]
+const PLAYER_STATES: Array[String] = ["Idle", "Walk", "Strafe", "Sprint", "Crouch", "Jump/Land", "ADS", "Hold/Recoil",
+	"Slide", "Dive/Prone", "Vault/Mantle", "Turn-in-Place", "Reload/Equip"]
+const MOVE_STATES: Array[String] = ["Slide", "Dive/Prone", "Vault/Mantle", "Turn-in-Place", "Reload/Equip"]
+const SLIDE_CYCLE := 3.0
+const DIVE_CYCLE := 3.6
+const VAULT_CYCLE := 3.2
+const LEDGE_AHEAD := 2.4  # Metres ahead of where a vault starts.
+const LEDGE_HEIGHT := 0.95  # Waist high.
+const LEDGE_DEEP := 0.42
+const TURN_SWEEP := 1.25  # Radians either way.
+const RELOAD_CYCLE := 2.4
+const SWAP_EVERY := 4.8
 const ZOMBIE_STATES: Array[String] = ["Walk", "Run", "Crawler", "Armored", "Lurker", "Lunge"]
 const WAYS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const WAY_TIME := 1.6
@@ -83,6 +94,7 @@ var _look_height := 0.0
 func _ready() -> void:
 	Boot.flat_world = true
 	_build_court()
+	_build_ledge()
 	_build_marks()
 	_camera = Camera3D.new()
 	_camera.fov = 50.0
@@ -223,6 +235,16 @@ func choose(as_zombie: bool, name_of_state: String) -> void:
 	_shot_wait = 0.4
 	if new_body:
 		_make_actor()
+	if _ledge:
+		_ledge.visible = not zombies and state == "Vault/Mantle"
+	if actor and not zombies:
+		actor.rotation = Vector3.ZERO
+		if state in MOVE_STATES:
+			actor.position = Vector3(0.0, 0.0, 1.2 if state == "Vault/Mantle" else 0.0)
+			_velocity = Vector3.ZERO
+		if body.has_method("set_move_tech_pose"):
+			body.set_move_tech_pose("", 0.0)
+			body.set_move_tech_phase(0.5)
 	if zombies:
 		_dress_zombie()
 	probe.on_hands = zombies and state == "Crawler"
@@ -322,6 +344,9 @@ func _simulate(delta: float) -> void:
 
 # The same calls, speeds and acceleration as player.gd.
 func _drive_player(delta: float, before: float) -> void:
+	if state in MOVE_STATES:
+		_drive_move_state(delta)
+		return
 	var forward := 0.0 if state in ["Idle", "Hold/Recoil"] else 1.0
 	var wish := Vector3(0.0, 0.0, -forward)
 	if state == "Strafe":
@@ -349,6 +374,126 @@ func _drive_player(delta: float, before: float) -> void:
 	body.set_player_stance(crouching, flat, weapon != "" and grounded and (not sprinting or raising))
 	body.set_weapon_pose(-1.0, 0.0)
 	body.animate(delta, flat.length(), sprinting, grounded, crouching, weapon != "")
+
+
+# The new Measure Court states: each one loops the real player calls through a tactical move.
+func _drive_move_state(delta: float) -> void:
+	var kind := ""
+	var weight := 0.0
+	var phase := 0.5
+	var crouching := false
+	var sprinting := false
+	var grounded := true
+	var raising := false
+	var reload := -1.0
+	var wish_speed := 0.0
+	var moving := true
+	match state:
+		"Slide":
+			var t := fposmod(state_time, SLIDE_CYCLE)
+			if t < 0.7:
+				sprinting = true
+				wish_speed = Player.SPRINT_SPEED
+			elif t < 1.65:
+				kind = "slide"
+				var into := (t - 0.7) / 0.08
+				weight = clampf(into, 0.0, 1.0)
+				crouching = true
+				wish_speed = lerpf(Player.SPRINT_SPEED * 1.15, 2.4, (t - 0.7) / 0.95)
+			elif t < 2.25:
+				kind = "slide"
+				weight = clampf(1.0 - (t - 1.65) / 0.25, 0.0, 1.0)
+				crouching = t < 1.95
+				wish_speed = Player.WALK_SPEED
+			else:
+				wish_speed = Player.WALK_SPEED
+		"Dive/Prone":
+			var t := fposmod(state_time, DIVE_CYCLE)
+			if t < 0.6:
+				sprinting = true
+				wish_speed = Player.SPRINT_SPEED
+			elif t < 1.15:
+				# Forward launch: the body flies level, then drops onto the belly.
+				var fly := (t - 0.6) / 0.55
+				kind = "dive"
+				weight = clampf(fly / 0.25, 0.0, 1.0)
+				phase = fly
+				grounded = false
+				wish_speed = Player.SPRINT_SPEED
+				actor.position.y = 0.55 * sin(fly * PI) * 0.9
+			elif t < 2.3:
+				kind = "prone"
+				weight = 1.0
+				wish_speed = lerpf(Player.SPRINT_SPEED, 0.0, clampf((t - 1.15) / 0.45, 0.0, 1.0))
+				actor.position.y = 0.0
+			elif t < 2.75:
+				kind = "prone"
+				weight = 1.0 - (t - 2.3) / 0.45
+				wish_speed = Player.WALK_SPEED * 0.5
+			else:
+				wish_speed = Player.WALK_SPEED
+		"Vault/Mantle":
+			var t := fposmod(state_time, VAULT_CYCLE)
+			var start_z := 1.2
+			var face := -LEDGE_AHEAD + LEDGE_DEEP * 0.5
+			if t < 0.05:
+				actor.position.z = start_z
+			if t < 0.75:
+				sprinting = true
+				wish_speed = Player.SPRINT_SPEED
+			elif t < 1.35:
+				var over := (t - 0.75) / 0.6
+				kind = "vault" if fposmod(state_time, VAULT_CYCLE * 2.0) < VAULT_CYCLE else "mantle"
+				weight = 1.0
+				phase = over
+				grounded = false
+				moving = false
+				_velocity = Vector3.ZERO
+				# Even travel across, feet up over the top and down past the far side.
+				var from_z := face + 0.75
+				var to_z := face - LEDGE_DEEP - 0.75
+				actor.position.z = lerpf(from_z, to_z, over)
+				var lift := LEDGE_HEIGHT + 0.08 - 0.55
+				actor.position.y = maxf(lift, 0.0) * sin(over * PI) + 0.0
+				if kind == "mantle":
+					actor.position.y = maxf(lift + 0.25, 0.0) * sin(over * PI)
+			elif t < 2.4:
+				wish_speed = Player.SPRINT_SPEED * 0.8
+				sprinting = true
+				actor.position.y = 0.0
+			else:
+				moving = false
+				_velocity = Vector3.ZERO
+				actor.position.z = start_z
+				actor.position.y = 0.0
+		"Turn-in-Place":
+			moving = false
+			_velocity = Vector3.ZERO
+			actor.rotation.y = sin(state_time * 1.6) * TURN_SWEEP
+		"Reload/Equip":
+			moving = false
+			_velocity = Vector3.ZERO
+			var swap := int(floorf(state_time / SWAP_EVERY))
+			var guns: Array[String] = ["m4", "ak", "mpx", "mossberg", "glock"]
+			var want: String = guns[swap % guns.size()]
+			if weapon != "" and String(body.get("_weapon")) != want:
+				body.set_weapon(want)
+			var t := fposmod(state_time, RELOAD_CYCLE)
+			if t > 0.5 and t < 2.1:
+				reload = (t - 0.5) / 1.6
+			raising = true
+	if moving:
+		var flat := Vector3(_velocity.x, 0.0, _velocity.z).move_toward(Vector3(0.0, 0.0, -wish_speed), Player.ACCEL * delta)
+		_velocity = flat
+	if state != "Dive/Prone" and state != "Vault/Mantle":
+		actor.position.y = 0.0
+	var flat_speed := Vector3(_velocity.x, 0.0, _velocity.z).length()
+	body.set_sprint_style(false, raising)
+	body.set_player_stance(crouching, Vector3(_velocity.x, 0.0, _velocity.z), weapon != "" and grounded and (not sprinting or raising))
+	body.set_weapon_pose(reload, 0.0)
+	body.animate(delta, flat_speed, sprinting, grounded, crouching, weapon != "")
+	body.set_move_tech_phase(phase)
+	body.set_move_tech_pose(kind, weight)
 
 
 # The same calls, speeds and timing as zombie.gd.
@@ -545,6 +690,37 @@ func _build_court() -> void:
 		_tick(Vector3(0.06, 0.006, meter), "%d m" % -meter, Color("8FB4FF"))
 		if meter != 0:
 			_tick(Vector3(meter + 0.06, 0.006, 0.0), "%d m" % meter, Color("FF9C92"))
+
+
+## Waist-high hurdle on the court, shown only while the Vault/Mantle state plays.
+var _ledge: Node3D
+
+
+func _build_ledge() -> void:
+	_ledge = Node3D.new()
+	_ledge.name = "VaultLedge"
+	var block := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(1.8, LEDGE_HEIGHT, LEDGE_DEEP)
+	block.mesh = box
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("8C7A5B")
+	paint.roughness = 0.9
+	block.material_override = paint
+	block.position = Vector3(0.0, LEDGE_HEIGHT * 0.5, 0.0)
+	_ledge.add_child(block)
+	var lip := MeshInstance3D.new()
+	var top := BoxMesh.new()
+	top.size = Vector3(1.84, 0.04, LEDGE_DEEP + 0.04)
+	lip.mesh = top
+	var edge := StandardMaterial3D.new()
+	edge.albedo_color = Color("C9B58C")
+	lip.material_override = edge
+	lip.position = Vector3(0.0, LEDGE_HEIGHT - 0.02, 0.0)
+	_ledge.add_child(lip)
+	_ledge.position = Vector3(0.0, 0.0, -LEDGE_AHEAD)
+	_ledge.visible = false
+	add_child(_ledge)
 
 
 func _tick(at: Vector3, words: String, tint: Color) -> void:

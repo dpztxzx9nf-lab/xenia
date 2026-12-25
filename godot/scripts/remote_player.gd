@@ -36,6 +36,8 @@ var got_state := false
 ## What their places have over the ones in this scene. The live world's origin floats.
 var frame := Vector3.ZERO
 var net_crouching := false
+var _move_tech_shown := ""
+var _move_tech_shown_weight := 0.0
 var net_speed := 0.0
 var emote := ""
 var _emote_t := 0.0
@@ -265,8 +267,12 @@ func _process(delta: float) -> void:
 	net_speed = speed
 	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
+	_apply_move_tech(a, b, w)
 	if humanoid.has_method("_apply_pose"):
 		humanoid._apply_pose(delta)
+		# This runs after the body's own frame, so pose it again on top of the fresh clip:
+		# otherwise the clip copy above wipes the weapon hold and the tactical move poses.
+		humanoid._process(delta)
 	_tick_emote(delta, sprinting, raising)
 	_render_queued_shots(now)
 	refresh_tag()
@@ -372,3 +378,34 @@ func _render_shot(data: Dictionary) -> void:
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
 
+
+
+const MOVE_TECH_KINDS: Array[String] = ["slide", "dive", "prone", "vault", "mantle"]
+
+
+## Show the same slide, dive, prone, vault or mantle the other player is doing.
+func _apply_move_tech(a: Dictionary, b: Dictionary, w: float) -> void:
+	if not humanoid.has_method("set_move_tech_pose"):
+		return
+	var kind := String(b.get("mt", ""))
+	var weight := float(b.get("mw", 1.0)) if typeof(b.get("mw", 1.0)) in [TYPE_INT, TYPE_FLOAT] else 1.0
+	if kind == "" and b.get("pr", false) == true:
+		kind = "prone"  # Older builds only said whether they were prone.
+	if b.get("dn", false) == true or kind not in MOVE_TECH_KINDS:
+		kind = ""
+		weight = 0.0
+	elif String(a.get("mt", "")) == kind and typeof(a.get("mw")) in [TYPE_INT, TYPE_FLOAT]:
+		weight = lerpf(float(a["mw"]), weight, w)
+	if kind != "":
+		_move_tech_shown = kind
+	else:
+		# Ease out of the last move instead of snapping upright.
+		kind = _move_tech_shown
+		weight = move_toward(_move_tech_shown_weight, 0.0, get_process_delta_time() / 0.14)
+		if weight <= 0.001:
+			_move_tech_shown = ""
+	_move_tech_shown_weight = weight
+	if kind in ["vault", "mantle"] and humanoid.has_method("set_move_tech_phase"):
+		var phase := float(b.get("mp", 0.5)) if typeof(b.get("mp", 0.5)) in [TYPE_INT, TYPE_FLOAT] else 0.5
+		humanoid.set_move_tech_phase(phase)
+	humanoid.set_move_tech_pose(kind, weight)

@@ -1229,8 +1229,23 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 
 
 
+const MoveTech := preload("res://scripts/anim_move_tech.gd")
+var _move_tech_phase := 0.5
+var _move_tech_poser: RefCounted
+
+
+## Optional progress through a vault or mantle, 0 at take-off to 1 at landing.
+func set_move_tech_phase(value: float) -> void:
+	_move_tech_phase = clampf(value, 0.0, 1.0)
+
+
 func _apply_move_tech_pose() -> void:
 	if _move_tech_weight <= 0.001 or _dst == null:
+		return
+	if _move_tech_kind in ["slide", "dive", "prone", "vault", "mantle"] and _hit_left <= 0.0 and not _downed:
+		if _move_tech_poser == null:
+			_move_tech_poser = MoveTech.new(self)
+		_move_tech_poser.apply(_move_tech_kind, _move_tech_weight, _move_tech_phase)
 		return
 	var w := _move_tech_weight
 	var up := global_basis.y.normalized()

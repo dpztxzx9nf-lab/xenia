@@ -13,6 +13,8 @@ const Regions := preload("res://scripts/world_regions.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
+const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const HALF := WorldField.CORE
 const PIXELS := 640
@@ -50,6 +52,7 @@ var flat := true:
 		if _sheet:
 			_sheet.visible = flat
 			queue_redraw()
+		_show_heatmap_toggles()
 ## The place chosen on either map, and the row under the pointer.
 var selected: StringName = &""
 var hovered_row: StringName = &""
@@ -92,6 +95,14 @@ func _ready() -> void:
 		_lines.append([points, line["kind"]])
 	if _picture == null and DisplayServer.get_name() != "headless":
 		survey()
+	Heatmaps.attach_toggles(self, Vector2(40, 18))
+	_show_heatmap_toggles()
+
+
+func _show_heatmap_toggles() -> void:
+	var bar := get_node_or_null("HeatmapToggles") as Control
+	if bar:
+		bar.visible = flat
 
 
 func _exit_tree() -> void:
@@ -224,7 +235,7 @@ func side_x() -> float:
 
 func _row(index: int) -> Rect2:
 	var x := side_x()
-	return Rect2(x - 12.0, _sheet.position.y + 111.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
+	return Rect2(x - 12.0, _sheet.position.y + 125.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
 
 
 ## Everything written on the map.
@@ -308,6 +319,7 @@ func _draw_sheet() -> void:
 		_sheet.draw_texture_rect(_picture, land, false)
 	else:
 		_text(_sheet, _sheet.size * 0.5, "DRAWING THE MAP", 20, DIM, true)
+	Heatmaps.draw_flat(self)
 	for k in range(-3, 4):
 		var line := k * 2000.0
 		_sheet.draw_line(place_on(Vector2(line, -HALF)), place_on(Vector2(line, HALF)), Color(0, 0, 0, 0.1), 1.0)
@@ -565,12 +577,13 @@ func _draw_side() -> void:
 		index += 1
 	var y := _sheet.position.y + 26.0
 	_text(_side, Vector2(x, y), "OPEN WORLD", 30 if flat else 26, INK, false)
+	_text(_side, Vector2(x, y + 32), Weekly.badge_text(), 13, Weekly.tint_now(), false)
 	var me := player_spot()
 	if me.is_finite():
-		_text(_side, Vector2(x, y + 34), Places.title_at(me.x, me.y), 19, HERE, false)
+		_text(_side, Vector2(x, y + 50), Places.title_at(me.x, me.y), 19, HERE, false)
 	if zone:
-		_text(_side, Vector2(x, y + 62), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
-	y += 108.0
+		_text(_side, Vector2(x, y + 76), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
+	y += 122.0
 	for id in Places.PLACES:
 		var look := Places.PLACES[id]
 		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])

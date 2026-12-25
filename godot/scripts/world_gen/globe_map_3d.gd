@@ -17,6 +17,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
+const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
 
 const BALL := 7900.0  # World metres to the globe's radius.
 const REACH := 8200.0  # Metres from the middle to the edge of the open world's own picture.
@@ -130,6 +131,7 @@ func _ready() -> void:
 	add_child(_signs)
 	visibility_changed.connect(_on_shown)
 	_build()
+	Heatmaps.attach_toggles(self, Vector2(18, 72))
 	if DisplayServer.get_name() != "headless":
 		if _textures.is_empty():
 			survey()
@@ -855,6 +857,8 @@ func _process(delta: float) -> void:
 	_paints[&"clouds"].set_shader_parameter("shown", high)
 	_paints[&"space"].set_shader_parameter("moon", -_sun)
 	_tend_pins()
+	if Heatmaps.live:
+		Heatmaps.live.paint_globe(self)
 	hovered = _place_at(_pointer) if _pointer.is_finite() and not _dragged else &""
 	_signs.queue_redraw()
 
@@ -1039,6 +1043,7 @@ func _draw_signs() -> void:
 		_words(size * 0.5, "CHARTING PLANET XENIA", 20, Pins.INK, true)
 		return
 	_taken.clear()
+	Heatmaps.draw_header(_signs, Vector2(18, 28))
 	for id in _places:
 		_keep_clear(_places[id])
 	_keep_clear(_me)

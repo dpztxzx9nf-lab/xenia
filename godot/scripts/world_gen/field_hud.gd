@@ -116,6 +116,7 @@ func _ready() -> void:
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
 	_read_place()
+	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(self)
 
 
 static func _words(into: Control, size: int, tint: Color) -> Label:

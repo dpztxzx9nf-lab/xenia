@@ -13,6 +13,8 @@ extends Node
 ##
 ## Without a display it does the same maths, which is what a server and the checks use.
 
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
+
 signal state_changed(state: State)
 ## A flash was just seen, this many metres off. Its thunder is still on the way.
 signal lightning(distance: float)
@@ -154,7 +156,13 @@ static func state_name(which: State) -> String:
 # Pure answers, the same on every machine
 
 static func state_at(seconds: float) -> State:
-	return ROUND[posmod(floori(seconds / SLOT), ROUND.size())]
+	var slot: float = SLOT * Weekly.storm_slot_scale()
+	var state: State = ROUND[posmod(floori(seconds / slot), ROUND.size())]
+	if Weekly.storm_boost() and state == State.OVERCAST:
+		return State.THUNDERSTORM
+	if Weekly.storm_boost() and state == State.CLEAR and posmod(floori(seconds / slot), 5) == 0:
+		return State.LIGHT_RAIN
+	return state
 
 
 ## Seconds between the flash and its thunder.

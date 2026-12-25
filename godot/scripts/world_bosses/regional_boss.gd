@@ -36,6 +36,8 @@ var smoking := false
 var stimuli_live := false
 var plates_down := false
 var flares_out := false
+var just_shot := false
+var replica := false
 
 var body: Node3D
 var weak: Weak
@@ -95,17 +97,19 @@ func tick(delta: float) -> void:
 	if not live or dead:
 		return
 	_patrol += delta
-	_move(delta)
+	if not replica:
+		_move(delta)
 	_fire_wait -= delta
 	if _fire_wait <= 0.0:
 		_fire_wait = FIRE_EVERY * (0.72 if phase >= 2 else 1.0)
 		_attack()
 	_pulse()
-	_face_player()
+	if not replica:
+		_face_player()
 
 
 func hit_part(part: String, amount: float, _zone_hit: int = 0) -> bool:
-	if not live or dead or amount <= 0.0:
+	if replica or not live or dead or amount <= 0.0:
 		return false
 	last_hit = part
 	var weak_ids := _weak_ids()
@@ -373,8 +377,63 @@ func _face_player() -> void:
 		rotation.y = atan2(look.x, look.z)
 
 
+func muzzle() -> Vector3:
+	return scene_at() + Vector3.UP * (1.3 if kind == Kind.CAPTAIN else 2.6)
+
+
+func pack() -> Dictionary:
+	var at := local_at()
+	return {
+		"kind": kind,
+		"live": live,
+		"dead": dead,
+		"health": snappedf(health, 0.1),
+		"phase": phase,
+		"x": snappedf(at.x, 0.05),
+		"y": snappedf(at.y, 0.05),
+		"z": snappedf(at.z, 0.05),
+		"yaw": snappedf(rotation.y, 0.01),
+		"loot": loot != null,
+		"smoke": smoking,
+	}
+
+
+func follow(data: Dictionary) -> void:
+	replica = true
+	if bool(data.get("live", false)) and not live:
+		raise()
+	if not live:
+		return
+	health = float(data.get("health", health))
+	phase = int(data.get("phase", phase))
+	smoking = bool(data.get("smoke", smoking))
+	if smoking:
+		_ensure_smoke()
+	position = Vector3(float(data.get("x", position.x)), float(data.get("y", position.y)), float(data.get("z", position.z)))
+	rotation.y = float(data.get("yaw", rotation.y))
+	if bool(data.get("dead", false)) and not dead:
+		defeat()
+	elif bool(data.get("loot", false)) and loot == null:
+		_drop_loot()
+
+
+func shot_damage() -> float:
+	match kind:
+		Kind.CAPTAIN:
+			return 9.0 if phase < 3 else 12.0
+		Kind.BASTION:
+			return 11.0 if phase < 3 else 14.0
+		_:
+			return 8.0 if phase < 3 else 11.0
+
+
+func shot_reach() -> float:
+	return 78.0 if kind == Kind.CAPTAIN else 110.0
+
+
 func _attack() -> void:
-	var at := scene_at() + Vector3.UP * (1.3 if kind == Kind.CAPTAIN else 2.6)
+	just_shot = true
+	var at := muzzle()
 	WorldStimuli.gunshot("m4" if kind != Kind.BASTION else "lmg_tan", at, false, self)
 	if body and DisplayServer.get_name() != "headless":
 		var shot := Meshes.tracer()

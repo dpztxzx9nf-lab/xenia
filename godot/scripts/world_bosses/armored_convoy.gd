@@ -36,6 +36,8 @@ var waypoints: Array[Vector3] = []
 var loot: Loot
 var last_hit := ""
 var last_mult := 1.0
+var just_shot := false
+var replica := false
 
 var lead: Node3D
 var rig: Node3D
@@ -102,9 +104,10 @@ func tick(delta: float) -> void:
 	if not live:
 		return
 	if not disabled:
-		along = minf(along + speed * delta, _span)
-		if along >= _span - 0.4:
-			along = 0.0
+		if not replica:
+			along = minf(along + speed * delta, _span)
+			if along >= _span - 0.4:
+				along = 0.0
 		_place_column()
 		_fire_wait -= delta
 		if _fire_wait <= 0.0:
@@ -115,7 +118,7 @@ func tick(delta: float) -> void:
 
 
 func hit_part(part: String, amount: float, _zone_hit: int = 0) -> bool:
-	if not live or disabled or amount <= 0.0:
+	if replica or not live or disabled or amount <= 0.0:
 		return false
 	last_hit = part
 	var dealt := amount
@@ -328,10 +331,53 @@ func _place_column() -> void:
 	tail.rotation.y = yaw
 
 
+func muzzle() -> Vector3:
+	return rig_scene() + Vector3.UP * 2.5
+
+
+func pack() -> Dictionary:
+	return {
+		"live": live,
+		"disabled": disabled,
+		"vault": vault_open,
+		"along": snappedf(along, 0.05),
+		"health": snappedf(health, 0.1),
+		"radiator": snappedf(radiator, 0.1),
+		"tires": tires_left,
+		"speed": snappedf(speed, 0.05),
+		"smoke": smoking,
+		"route": String(route_id),
+		"loot": loot != null,
+	}
+
+
+func follow(data: Dictionary) -> void:
+	replica = true
+	if bool(data.get("live", false)) and not live:
+		raise()
+	if not live:
+		return
+	along = float(data.get("along", along))
+	health = float(data.get("health", health))
+	radiator = float(data.get("radiator", radiator))
+	tires_left = int(data.get("tires", tires_left))
+	speed = float(data.get("speed", speed))
+	smoking = bool(data.get("smoke", smoking))
+	if smoking:
+		_ensure_smoke()
+	_refresh_speed()
+	_place_column()
+	if bool(data.get("disabled", false)) and not disabled:
+		disable()
+	elif bool(data.get("loot", false)) and loot == null:
+		_drop_loot()
+
+
 func _gunfire() -> void:
 	if rig == null:
 		return
-	WorldStimuli.gunshot("m4", rig_scene() + Vector3.UP * 2.5, false, self)
+	just_shot = true
+	WorldStimuli.gunshot("m4", muzzle(), false, self)
 	if DisplayServer.get_name() == "headless" or rig == null:
 		return
 	var shot := Meshes.tracer()

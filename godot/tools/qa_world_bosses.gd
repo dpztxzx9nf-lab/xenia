@@ -16,6 +16,17 @@ var purse: Purse
 var bosses: Manager
 
 
+class Dummy extends CharacterBody3D:
+	var health := 100.0
+	var dying := false
+
+	func take_damage(amount: float) -> void:
+		health = maxf(health - amount, 0.0)
+
+	func note_attacker(_at: Vector3) -> void:
+		pass
+
+
 class Purse extends Node:
 	var cash := 0
 	var scrap := 0
@@ -58,7 +69,7 @@ func _build_stage() -> void:
 	zone = Node3D.new()
 	zone.name = "Zone"
 	add_child(zone)
-	player = CharacterBody3D.new()
+	player = Dummy.new()
 	player.name = "Player"
 	add_child(player)
 	purse = Purse.new()
@@ -121,6 +132,12 @@ func _check_convoy() -> void:
 	var haul: Dictionary = bosses.search_near(player.global_position)
 	ok("[E] search pays Cash and Scrap", not haul.is_empty() and purse.cash > cash_was and purse.scrap > scrap_was, [cash_was, purse.cash, scrap_was, purse.scrap, haul])
 	ok("the vault crate is a military haul", String(haul.get("kind", "")) == "vault" and int(haul.get("cash", 0)) > 0, haul)
+	bosses._retire_spent(bosses.RETIRE_AFTER + 0.1)
+	ok("a looted convoy retires so another can roll later", not rig.live, rig.live)
+	bosses.force_convoy(route, &"valley_highway")
+	await ticks(2)
+	ok("a later armored convoy can spawn after the last one retires", bosses.convoy.live and bosses.convoy.rig != null, bosses.convoy.live)
+	bosses.convoy.clear()
 
 
 func _check_bosses() -> void:
@@ -146,6 +163,10 @@ func _check_bosses() -> void:
 		ok("%s enters a later combat phase" % names[i], boss.phase >= 2, [boss.phase, boss.phase_name(), boss.health])
 		var state: Dictionary = bosses.event_state()
 		ok("%s broadcasts event state" % names[i], state.get("live", false) and String(state.get("radio", "")) != "", state.get("radio", ""))
+		player.health = 100.0
+		player.global_position = boss.scene_at() + Vector3(7.0, 0.2, 3.0)
+		await ticks(70)
+		ok("%s gunfire damages a player in the open" % names[i], player.health < 100.0, player.health)
 		boss.hit_part(weak, 400.0)
 		await ticks(2)
 		ok("%s defeat drops a reward crate" % names[i], boss.dead and boss.loot != null, [boss.dead, boss.loot])

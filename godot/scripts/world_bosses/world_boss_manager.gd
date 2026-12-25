@@ -20,6 +20,10 @@ const BOSS_EVERY := 280.0
 const ENGAGE := 120.0
 const GOLD := Color("F7B317")
 const ORANGE := Color("FF8A2A")
+const SEND_EVERY := 0.1
+const RETIRE_AFTER := 6.0
+const SHOT_MASK := 1
+const CONVOY_SHOT := 8.0
 
 const HIGHWAYS: Array[StringName] = [
 	&"valley_highway", &"scrubland_highway", &"bay_highway", &"coast_highway", &"red_mesa_highway",
@@ -52,6 +56,13 @@ var _offer := ""
 var _wrapped := false
 var _old_hit: Callable
 var dice := RandomNumberGenerator.new()
+var crates: Array = []
+var replica := false
+var _leads := true
+var _send_clock := 0.0
+var _heard_from := 0.0
+var _retire := 0.0
+var _hits: Array = []
 
 
 static func boot(owner_play: Node, world: Node3D, who: Node3D, trade: Node = null) -> Node3D:
@@ -86,10 +97,14 @@ func _ready() -> void:
 		bosses.append(boss)
 		add_child(boss)
 	_wrap_hits()
+	if not Net.message.is_connected(_on_net_message):
+		Net.message.connect(_on_net_message)
 
 
 func _exit_tree() -> void:
 	_unwrap_hits()
+	if Net.message.is_connected(_on_net_message):
+		Net.message.disconnect(_on_net_message)
 	if convoy:
 		convoy.clear()
 	for boss in bosses:
@@ -97,16 +112,31 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if Net.using_dedicated:
+		_hush_all()
+		return
+	_sync_lead()
 	if convoy:
 		convoy.tick(delta)
 	for boss in bosses:
 		boss.tick(delta)
-	_convoy_wait -= delta
-	_boss_wait -= delta
-	if convoy and not convoy.live and _convoy_wait <= 0.0:
-		force_convoy()
-	if _live_boss() == null and _boss_wait <= 0.0:
-		force_boss()
+	if _leads:
+		_resolve_shots()
+		_convoy_wait -= delta
+		_boss_wait -= delta
+		_retire_spent(delta)
+		if convoy and not convoy.live and _convoy_wait <= 0.0:
+			force_convoy()
+		if _live_boss() == null and _boss_wait <= 0.0:
+			force_boss()
+		_send_clock -= delta
+		if _send_clock <= 0.0 and not Net.peers.is_empty():
+			_send_clock = SEND_EVERY
+			Net.send(pack_state())
+	else:
+		_send_hits(delta)
+		_heard_from += delta
+	_after_hit()
 	_paint_hud()
 	_paint_maps()
 	if hud:
@@ -259,11 +289,14 @@ func owns(node: Node) -> bool:
 
 
 func strike(node: Node, amount: float, zone_hit: int = 0) -> bool:
-	if node and node.has_method("take_hit"):
-		node.take_hit(amount, zone_hit)
-		_after_hit()
+	if node == null or not node.has_method("take_hit"):
+		return false
+	if replica:
+		_hits.append([_hit_key(node), snappedf(amount, 0.01), zone_hit])
 		return true
-	return false
+	node.take_hit(amount, zone_hit)
+	_after_hit()
+	return true
 
 
 func shift_world(by: Vector3) -> void:
@@ -272,16 +305,20 @@ func shift_world(by: Vector3) -> void:
 
 
 func _after_hit() -> void:
-	if convoy and convoy.disabled and convoy.loot and not last_reward.get("convoy_down", false):
-		last_reward["convoy_down"] = true
-		_announce("CONVOY DISABLED", "Vault doors blown  ·  search the crate")
-		radio_line = "CONVOY DISABLED  vault open"
+	if convoy and convoy.disabled and convoy.loot:
+		_keep_crate(convoy.loot)
+		if not last_reward.get("convoy_down", false):
+			last_reward["convoy_down"] = true
+			_announce("CONVOY DISABLED", "Vault doors blown  ·  search the crate")
+			radio_line = "CONVOY DISABLED  vault open"
 	for boss in bosses:
-		if boss.dead and boss.loot and not last_reward.get("boss_%d" % boss.kind, false):
-			last_reward["boss_%d" % boss.kind] = true
-			_announce("%s DOWN" % boss.title(), "Reward crate on the ground")
-			radio_line = "%s DOWN" % boss.title()
-			_unlock_trophy()
+		if boss.dead and boss.loot:
+			_keep_crate(boss.loot)
+			if not last_reward.get("boss_%d" % boss.kind, false):
+				last_reward["boss_%d" % boss.kind] = true
+				_announce("%s DOWN" % boss.title(), "Reward crate on the ground")
+				radio_line = "%s DOWN" % boss.title()
+				_unlock_trophy()
 
 
 func _handle_input() -> void:
@@ -297,38 +334,26 @@ func _offer_words() -> String:
 	if player == null:
 		return ""
 	var here := player.global_position
-	if convoy and convoy.loot and convoy.loot.near(here):
-		return convoy.loot.offer()
-	for boss in bosses:
-		if boss.loot and boss.loot.near(here):
-			return boss.loot.offer()
-	return ""
+	var crate = _near_crate(here)
+	return crate.offer() if crate else ""
 
 
 func _use() -> void:
 	if player == null:
 		return
 	var here := player.global_position
-	if convoy and convoy.loot and convoy.loot.near(here):
-		_pay(convoy.search_loot())
-		return
-	for boss in bosses:
-		if boss.loot and boss.loot.near(here):
-			_pay(boss.search_loot())
-			return
+	var crate = _near_crate(here)
+	if crate:
+		_pay(crate.search())
 
 
 func search_near(here: Vector3) -> Dictionary:
-	if convoy and convoy.loot and convoy.loot.near(here):
-		var paid := convoy.search_loot()
-		_pay(paid)
-		return paid
-	for boss in bosses:
-		if boss.loot and boss.loot.near(here):
-			var paid := boss.search_loot()
-			_pay(paid)
-			return paid
-	return {}
+	var crate = _near_crate(here)
+	if crate == null:
+		return {}
+	var paid: Dictionary = crate.search()
+	_pay(paid)
+	return paid
 
 
 func _pay(haul: Dictionary) -> void:
@@ -410,6 +435,268 @@ func _live_boss() -> Boss:
 		if boss.live and not boss.dead:
 			return boss
 	return null
+
+
+func _keep_crate(crate: Node) -> void:
+	if crate == null or not is_instance_valid(crate):
+		return
+	if crate.get_parent() != self:
+		crate.reparent(self)
+	if not crates.has(crate):
+		crates.append(crate)
+
+
+func _near_crate(here: Vector3) -> Node:
+	crates = crates.filter(func(one: Variant) -> bool: return is_instance_valid(one))
+	if convoy and convoy.loot and convoy.loot.near(here):
+		return convoy.loot
+	for boss in bosses:
+		if boss.loot and boss.loot.near(here):
+			return boss.loot
+	for crate in crates:
+		if crate.has_method("near") and crate.near(here):
+			return crate
+	return null
+
+
+func _retire_spent(delta: float) -> void:
+	var spent := false
+	if convoy and convoy.live and convoy.disabled:
+		spent = true
+	for boss in bosses:
+		if boss.live and boss.dead:
+			spent = true
+	if not spent:
+		_retire = 0.0
+		return
+	_retire += delta
+	if _retire < RETIRE_AFTER:
+		return
+	if convoy and convoy.disabled:
+		if convoy.loot:
+			_keep_crate(convoy.loot)
+		convoy.clear()
+		_convoy_wait = 8.0 if fast else CONVOY_EVERY
+	for boss in bosses:
+		if boss.dead:
+			if boss.loot:
+				_keep_crate(boss.loot)
+			boss.clear()
+	_retire = 0.0
+	if _live_boss() == null:
+		_boss_wait = 10.0 if fast else BOSS_EVERY
+
+
+func _sync_lead() -> void:
+	var leads := true
+	if host != null and host.get("is_keeper") != null:
+		leads = bool(host.is_keeper)
+	if leads == _leads and replica == (not leads):
+		return
+	_leads = leads
+	replica = not leads
+	if convoy:
+		convoy.replica = replica
+	for boss in bosses:
+		boss.replica = replica
+	if _leads:
+		_hits.clear()
+	else:
+		_heard_from = 0.0
+
+
+func _hush_all() -> void:
+	if convoy and convoy.live:
+		convoy.clear()
+	for boss in bosses:
+		if boss.live:
+			boss.clear()
+
+
+func _resolve_shots() -> void:
+	if convoy and convoy.just_shot:
+		convoy.just_shot = false
+		_shot_at(convoy.muzzle(), ENGAGE, CONVOY_SHOT, convoy)
+	for boss in bosses:
+		if boss.just_shot:
+			boss.just_shot = false
+			_shot_at(boss.muzzle(), boss.shot_reach(), boss.shot_damage(), boss)
+
+
+func _shot_at(from: Vector3, reach: float, amount: float, by: Node3D) -> void:
+	var prey := _nearest_prey(from, reach)
+	if prey == null:
+		return
+	var chest := prey.global_position + Vector3.UP * 1.2
+	if not _clear_shot(from, chest, by):
+		return
+	_hurt_person(prey, amount, from)
+
+
+func _nearest_prey(from: Vector3, reach: float) -> Node3D:
+	var best: Node3D = null
+	var gap := reach
+	if player and player.get("dying") != true and player.get("health") != null and float(player.health) > 0.0:
+		var here := from.distance_to(player.global_position)
+		if here < gap:
+			gap = here
+			best = player
+	var remotes: Variant = host.get("remotes") if host else null
+	if remotes is Dictionary:
+		for id: Variant in remotes:
+			var body: Node3D = remotes[id]
+			if body == null or (body.has_method("is_down") and body.is_down()):
+				continue
+			var here := from.distance_to(body.global_position)
+			if here < gap:
+				gap = here
+				best = body
+	return best
+
+
+func _clear_shot(from: Vector3, to: Vector3, by: Node3D) -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return true
+	var skip: Array[RID] = []
+	if by is CollisionObject3D:
+		skip.append((by as CollisionObject3D).get_rid())
+	var query := PhysicsRayQueryParameters3D.create(from, to, SHOT_MASK, skip)
+	var wall := get_world_3d().direct_space_state.intersect_ray(query)
+	if wall.is_empty():
+		return true
+	return from.distance_to(wall["position"]) + 0.45 >= from.distance_to(to)
+
+
+func _hurt_person(body: Node3D, amount: float, from: Vector3) -> void:
+	if body == player:
+		if player.has_method("note_attacker"):
+			player.note_attacker(from)
+		if player.has_method("take_damage"):
+			player.take_damage(amount)
+		return
+	var remotes: Variant = host.get("remotes") if host else null
+	if remotes is Dictionary:
+		for id: Variant in remotes:
+			if remotes[id] == body:
+				Net.send_to(int(id), {"t": "ow_boss_bite", "d": snappedf(amount, 0.1), "x": snappedf(from.x, 0.01), "y": snappedf(from.y, 0.01), "z": snappedf(from.z, 0.01)})
+				return
+
+
+func pack_state() -> Dictionary:
+	var boss_rows: Array = []
+	for boss in bosses:
+		boss_rows.append(boss.pack() if boss.live else {"live": false, "kind": boss.kind})
+	return {
+		"t": "ow_boss",
+		"c": convoy.pack() if convoy else {"live": false},
+		"b": boss_rows,
+		"route": String(convoy.route_id) if convoy else "valley_highway",
+	}
+
+
+func _send_hits(delta: float) -> void:
+	_send_clock -= delta
+	if _send_clock > 0.0 or _hits.is_empty() or host == null:
+		return
+	_send_clock = SEND_EVERY
+	var keeper := int(host.get("_keeper")) if host.get("_keeper") != null else 0
+	Net.send_to(keeper, {"t": "ow_boss_hit", "h": _hits.duplicate()})
+	_hits.clear()
+
+
+func _hit_key(node: Node) -> String:
+	if convoy and convoy.is_ancestor_of(node):
+		return "c:%s" % String(node.get("part") if node.get("part") != null else node.name)
+	for boss in bosses:
+		if boss.is_ancestor_of(node):
+			return "b:%d:%s" % [boss.kind, String(node.get("part") if node.get("part") != null else node.name)]
+	return ""
+
+
+func _on_net_message(from: int, data: Dictionary) -> void:
+	if Net.using_dedicated:
+		return
+	match String(data.get("t", "")):
+		"ow_boss":
+			if replica and host != null and from == int(host.get("_keeper")):
+				_accept(data)
+				_heard_from = 0.0
+		"ow_boss_hit":
+			if _leads:
+				_accept_hits(from, data.get("h"))
+		"ow_boss_bite":
+			if replica and host != null and from == int(host.get("_keeper")):
+				var amount: Variant = data.get("d")
+				if typeof(amount) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(amount)):
+					var at := Vector3(float(data.get("x", 0.0)), float(data.get("y", 0.0)), float(data.get("z", 0.0)))
+					if player and player.has_method("note_attacker"):
+						player.note_attacker(at)
+					if player and player.has_method("take_damage"):
+						player.take_damage(clampf(float(amount), 0.0, 20.0))
+
+
+func _accept(data: Dictionary) -> void:
+	var row: Variant = data.get("c", {})
+	if row is Dictionary and convoy:
+		if bool(row.get("live", false)):
+			if not convoy.live:
+				var named := StringName(String(data.get("route", "valley_highway")))
+				convoy.setup(zone, highway_route(named), named)
+			convoy.follow(row)
+		elif convoy.live:
+			if convoy.loot:
+				_keep_crate(convoy.loot)
+			convoy.clear()
+	var rows: Variant = data.get("b", [])
+	if rows is Array:
+		for i in mini(rows.size(), bosses.size()):
+			var one: Variant = rows[i]
+			if not (one is Dictionary):
+				continue
+			var boss: Boss = bosses[i]
+			if bool(one.get("live", false)):
+				if not boss.live:
+					var site := Vector3(float(one.get("x", 0.0)), float(one.get("y", 0.0)), float(one.get("z", 0.0)))
+					boss.setup(zone, player, int(one.get("kind", i)), site, float(one.get("yaw", 0.0)))
+				boss.follow(one)
+			elif boss.live:
+				if boss.loot:
+					_keep_crate(boss.loot)
+				boss.clear()
+	_after_hit()
+
+
+func _accept_hits(from: int, rows: Variant) -> void:
+	if typeof(rows) != TYPE_ARRAY or host == null:
+		return
+	var remotes: Variant = host.get("remotes")
+	if remotes is Dictionary and (not remotes.has(from) or (remotes[from].has_method("is_down") and remotes[from].is_down())):
+		return
+	for row: Variant in rows:
+		if typeof(row) != TYPE_ARRAY or row.size() < 2:
+			continue
+		var key := String(row[0])
+		var amount := float(row[1])
+		var zone_hit := int(row[2]) if row.size() > 2 else 0
+		if not is_finite(amount) or amount <= 0.0:
+			continue
+		_apply_key(key, minf(amount, 40.0), zone_hit)
+	_after_hit()
+
+
+func _apply_key(key: String, amount: float, zone_hit: int) -> void:
+	if key.begins_with("c:") and convoy:
+		convoy.hit_part(key.substr(2), amount, zone_hit)
+		return
+	if key.begins_with("b:"):
+		var bits := key.split(":")
+		if bits.size() < 3:
+			return
+		var which := int(bits[1])
+		for boss in bosses:
+			if boss.kind == which:
+				boss.hit_part(bits[2], amount, zone_hit)
+				return
 
 
 func _wrap_hits() -> void:

@@ -31,6 +31,7 @@ var _shop_rows: VBoxContainer
 var _board_rows: VBoxContainer
 var _scrap_shop: Label
 var _open := ""
+var _filled := ""  # What the shop rows were last made from.
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
 
 
@@ -138,7 +139,8 @@ func announce(title: String, note: String) -> void:
 func open_shop(who: Node, cash: int, scrap: int, goods: Array) -> void:
 	_open_panel("shop", who)
 	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
-	_shop_note.text = "1-8 buy    9 exchange Scrap    E or ESC close"
+	_shop_note.text = "1-8 buy    9 exchange Scrap    0 sell harvest    E or ESC close"
+	_filled = ""
 	_fill_shop(goods, cash, scrap)
 
 
@@ -192,31 +194,44 @@ func _open_panel(which: String, who: Node) -> void:
 
 
 func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
+	# This is asked every frame. Made again each time, a button would be gone before the click ends.
+	var offers: Array = keeper.sell_rows() if keeper.has_method("sell_rows") else []
+	var wanted := "%d %d %s %s" % [cash, scrap, goods, offers]
+	if wanted == _filled:
+		return
+	_filled = wanted
 	for child in _shop_rows.get_children():
 		child.queue_free()
 	for i in goods.size():
 		var item: Dictionary = goods[i]
 		var row := Button.new()
-		row.text = "%d   %s    $%d" % [i + 1, String(item["label"]), int(item["price"])]
-		row.disabled = cash < int(item["price"])
+		row.text = "%d   %s" % [i + 1, String(item.get("line", "%s    $%d" % [item["label"], int(item["price"])]))]
+		row.disabled = bool(item.get("off", cash < int(item["price"])))
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var id := String(item["id"])
 		row.pressed.connect(func() -> void: keeper.buy(id))
 		_shop_rows.add_child(row)
+	if keeper.botany_page:
+		return
 	var swap := Button.new()
 	swap.text = "9   Exchange %d Scrap for $%d" % [keeper.EXCHANGE_SCRAP, keeper.EXCHANGE_CASH]
 	swap.disabled = scrap < int(keeper.EXCHANGE_SCRAP)
 	swap.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	swap.pressed.connect(func() -> void: keeper.exchange())
 	_shop_rows.add_child(swap)
-	if keeper.has_method("sell_rows"):
-		for offer: Dictionary in keeper.sell_rows():
-			var sell := Button.new()
-			sell.text = "Sell  %s    $%d" % [String(offer["label"]), int(offer["price"])]
-			sell.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			var slot := int(offer["slot"])
-			sell.pressed.connect(func() -> void: keeper.sell_slot(slot))
-			_shop_rows.add_child(sell)
+	if keeper._market() != null:
+		var harvest := Button.new()
+		harvest.text = "0   %s" % keeper.Botany.DOOR["line"]
+		harvest.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		harvest.pressed.connect(func() -> void: keeper.buy(keeper.Botany.PAGE))
+		_shop_rows.add_child(harvest)
+	for offer: Dictionary in offers:
+		var sell := Button.new()
+		sell.text = "Sell  %s    $%d" % [String(offer["label"]), int(offer["price"])]
+		sell.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var slot := int(offer["slot"])
+		sell.pressed.connect(func() -> void: keeper.sell_slot(slot))
+		_shop_rows.add_child(sell)
 
 
 func _fill_board(rows: Array) -> void:
@@ -247,14 +262,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var n := int(event.physical_keycode) - KEY_1
-		if n >= 0 and n <= 7:
-			if _open == "shop" and n < keeper.GOODS.size():
-				keeper.buy(String(keeper.GOODS[n]["id"]))
+		if event.physical_keycode == KEY_0 and _open == "shop":
+			keeper.buy(keeper.Botany.BACK if keeper.botany_page else keeper.Botany.PAGE)
+			get_viewport().set_input_as_handled()
+		elif n >= 0 and n <= 8:
+			var goods: Array = keeper.goods()
+			if _open == "shop" and n < goods.size():
+				keeper.buy(String(goods[n]["id"]))
+			elif _open == "shop" and n == 8 and not keeper.botany_page:
+				keeper.exchange()
 			elif _open == "board":
 				keeper.claim(n)
-			get_viewport().set_input_as_handled()
-		elif n == 8 and _open == "shop":
-			keeper.exchange()
 			get_viewport().set_input_as_handled()
 
 

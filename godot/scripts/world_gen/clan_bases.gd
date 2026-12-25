@@ -29,6 +29,7 @@ const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const CleanPower := preload("res://scripts/world_gen/base_clean_power.gd")
 const Market := preload("res://scripts/world_gen/base_market_dock.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
+const Greenhouses := preload("res://scripts/world_gen/tycoon/base_greenhouse.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -74,6 +75,7 @@ var benches: Benches
 var terminal: Terminal
 var clean_power: CleanPower
 var market: Market
+var greenhouses: Greenhouses
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -133,6 +135,9 @@ func _ready() -> void:
 	market = Market.new()
 	market.setup(self, _zone, _player, get_parent())
 	add_child(market)
+	greenhouses = Greenhouses.new()
+	greenhouses.setup(self, _zone, _player, _no_fake)
+	add_child(greenhouses)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
@@ -301,6 +306,7 @@ func _settle(i: int) -> void:
 	base["tag"] = now.get("tag", "")
 	base["tint"] = now.get("tint", 0)
 	base["power"] = now.get("power", false)
+	base["grow"] = now.get("grow", false)
 	var on := powered(i)
 	var quiet: bool = clean_power != null and clean_power.quiet(i)
 	(base["generator"] as Generator).run(on and not quiet)
@@ -352,11 +358,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), clean_power.offered() if clean_power else "", market.offered() if market else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), greenhouses.offered(), clean_power.offered() if clean_power else "", market.offered() if market else ""]:
 		if words != "":
 			return words
 	return ""
@@ -374,9 +380,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			market.close_ui()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	var busy := stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
+	if what == &"panel" and greenhouses.at_barrel(Sites.PANEL):
+		what = &""
 	var i: int = near[1]
 	# These two know their own prompts. Only ever one of them is asked.
 	stash.tick(stash.ui_open() or what == &"stash", key, pressed)
@@ -386,6 +394,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if market:
 		var market_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and (clean_power == null or clean_power.offered() == "")
 		market.tick(market_free or market.ui_open(), key, pressed)
+	greenhouses.tick(free and not busy and what == &"" and (market == null or market.offered() == ""), key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -455,6 +464,7 @@ func present(delta: float) -> void:
 	_inside = base_at(here)
 	_mind_hud()
 	_player.set_meta(&"exposure", exposure())
+	greenhouses.present(delta)
 	_tick_watch(delta)
 	_tick_friends(delta)
 
@@ -621,7 +631,7 @@ func _shares() -> bool:
 	return Net.is_online() and not Net.using_dedicated and not Net.peers.is_empty()
 
 
-## What this game holds: [base, tag, colour, power, dock tier, pad beacons].
+## What this game holds: [base, tag, colour, power, dock tier, pad beacons, grow lights].
 func pack() -> Array:
 	var rows: Array = []
 	for i in bases.size():
@@ -629,7 +639,7 @@ func pack() -> Array:
 		if not mine.is_empty():
 			var tier := market.tier_of(i) if market else 1
 			var beacons := 1 if market and market.beacons_on(i) else 0
-			rows.append([i, mine["tag"], mine["tint"], 1 if mine["power"] else 0, tier, beacons])
+			rows.append([i, mine["tag"], mine["tint"], 1 if mine["power"] else 0, tier, beacons, 1 if greenhouses.switched(i) else 0])
 	return rows
 
 
@@ -672,7 +682,7 @@ func accept(from: int, payload: Variant) -> void:
 			if row.size() >= 6 and (row[4] is float or row[4] is int) and (row[5] is float or row[5] is int):
 				tier = clampi(int(row[4]), 1, 3)
 				beacons = int(row[5]) == 1 and tier >= 2
-			held[i] = {"tag": tag, "tint": clampi(int(row[2]), 0, Look.TINTS.size() - 1), "power": int(row[3]) == 1, "tier": tier, "beacons": beacons}
+			held[i] = {"tag": tag, "tint": clampi(int(row[2]), 0, Look.TINTS.size() - 1), "power": int(row[3]) == 1, "tier": tier, "beacons": beacons, "grow": row.size() > 6 and (row[6] is float or row[6] is int) and int(row[6]) == 1}
 	var before: Dictionary = _friends.get(from, {})
 	if held == before:
 		return

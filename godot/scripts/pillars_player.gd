@@ -12,6 +12,7 @@ func take_damage(amount: float) -> void:
 		super.take_damage(amount - absorbed)
 	else:
 		hurt_flash = 0.10
+		_report_hurt(amount)
 
 
 func _physics_process(delta: float) -> void:

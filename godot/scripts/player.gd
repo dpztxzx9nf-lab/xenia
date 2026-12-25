@@ -26,15 +26,21 @@ const MELEE_COOLDOWN := 0.38
 const SPAWN_PAD := 0.05
 const MAX_CASINGS := 24
 const HEADSHOT := 2.0
+const ATTACKER_NOTE_MS := 100
+const ATTACKER_REACH := 5.0
+const ARMOR_BREAK_MS := 700  # A break the host reports this soon after a hit was this player's.
 # When the empty cases leave the revolver, in its reload.
 const CASES_OUT := 0.29
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Melee := preload("res://scripts/melee.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
+const Casing := preload("res://scripts/casing.gd")
 
 signal practice_round_fired
 signal hit_damage(amount: float, tint: Color)
+## Hurt by something at this place. Not sent when nobody knows where it came from.
+signal hurt_from(at: Vector3, amount: float)
 
 var flat_ground := false
 var practice_range := false
@@ -79,9 +85,19 @@ var _saw_cut := false
 var _impact_count := 0
 var hit_marker := 0.0
 var hit_marker_tint := Color.WHITE
+## What the hit HUD shows. Each count goes up once per event, so a new one restarts its mark.
+var hit_was_head := false
+var hits_marked := 0
+var kills_marked := 0
+var armor_breaks := 0
+var _struck := 0  # The body last shot at, and when.
+var _struck_ms := -10000
+var _attacker_at := Vector3.ZERO
+var _attacker_ms := -10000
+var _shot_dir := Vector3.ZERO
 var _picked_zone := 0
 var _wall_hit: Dictionary = {}
-var _casing_count := 0
+var _casings: Array[MeshInstance3D] = []
 var tactical := false
 var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
@@ -142,6 +158,14 @@ func _ready() -> void:
 	_visual_shots = VISUAL_SHOTS.new()
 	_visual_shots.provider = _visual_anchor
 	add_child(_visual_shots)
+	for i in MAX_CASINGS:
+		var shell := MeshInstance3D.new()
+		shell.set_script(Casing)
+		shell.pooled = true
+		shell.top_level = true
+		add_child(shell)
+		shell.put_away()
+		_casings.append(shell)
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
@@ -155,6 +179,7 @@ func take_damage(amount: float) -> void:
 	health = max(health - amount, 0.0)
 	hurt_flash = 0.25
 	hurt_react = 0.32
+	_report_hurt(amount)
 	if humanoid:
 		var reacted := false
 		if humanoid.has_method("react_hit"):
@@ -165,6 +190,30 @@ func take_damage(amount: float) -> void:
 			humanoid.flash(0.36)
 	if health <= 0.0:
 		_begin_death()
+
+
+## Whoever is about to hurt this player says where they stand, just before they do.
+func note_attacker(at: Vector3) -> void:
+	_attacker_at = at
+	_attacker_ms = Time.get_ticks_msec()
+
+
+func _report_hurt(amount: float) -> void:
+	if Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS:
+		hurt_from.emit(_attacker_at, amount)
+		return
+	# Over the network only the damage arrives. Then it was the zombie within reach, if any.
+	var nearest := ATTACKER_REACH
+	var found: Node3D = null
+	for node in get_tree().get_nodes_in_group("zombies"):
+		if not node is Zombie or node.dead or node.asleep:
+			continue
+		var gap: float = node.global_position.distance_to(global_position)
+		if gap < nearest:
+			nearest = gap
+			found = node
+	if found:
+		hurt_from.emit(found.global_position, amount)
 
 
 ## Thrown back by something heavy. Ignored while down or sitting in a vehicle.
@@ -543,7 +592,7 @@ func _strike() -> void:
 		return
 	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))
 	if not wall.is_empty():
-		show_impact(wall["position"], wall["normal"])
+		show_impact(wall["position"], wall["normal"], wall["collider"], dir)
 		WorldSfx.play_melee_hit(weapon, wall["position"])
 		_bite(0.6)
 
@@ -822,6 +871,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var spread := _virtual_spread(gun, extra_spread)
 	if spread > 0.0:
 		dir = _spread_dir(dir, spread)
+	_shot_dir = dir
 	var reach := float(gun["range"])
 	if practice_shot.is_valid():
 		var impact: Dictionary = practice_shot.call(from, dir, reach, float(gun["damage"]))
@@ -837,6 +887,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 		dealt = _hurt_combat_target(best, float(gun["damage"]), _picked_zone)
 	_show_shot(muzzle, [end], float(gun["flash"]))
 	if dealt > 0.0:
+		_show_body_hit(best, end, dir)
 		_mark_hit(_picked_zone, dealt)
 
 
@@ -854,6 +905,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 	var falloff_start := float(gun.get("falloff", 8.0))
 	for i in pellets:
 		var pellet_dir := _spread_dir(dir, float(gun["spread"]))
+		_shot_dir = pellet_dir
 		if practice_shot.is_valid():
 			var impact: Dictionary = practice_shot.call(from, pellet_dir, reach, float(gun["damage"]))
 			ends.append(impact["position"])
@@ -870,6 +922,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 				dmg *= lerpf(1.0, 0.18, t)
 			var dealt := _hurt_combat_target(best, dmg, _picked_zone)
 			if dealt > 0.0:
+				_show_body_hit(best, end, pellet_dir)
 				total += dealt
 				if _picked_zone == Zombie.Zone.HEAD:
 					best_zone = _picked_zone
@@ -915,6 +968,7 @@ func _fire_bolt(gun: Dictionary) -> void:
 func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	var gun := Weapons.spec("crossbow")
 	_impact_count = 0
+	_shot_dir = dir
 	if practice_shot.is_valid():
 		var impact: Dictionary = practice_shot.call(from, dir, reach, float(gun["damage"]))
 		if impact["hit"]:
@@ -931,6 +985,7 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 		return {"position": end, "sticks": true}
 	var dealt := _hurt_combat_target(best, float(gun["damage"]), _picked_zone, "crossbow")
 	if dealt > 0.0:
+		_show_body_hit(best, end, dir)
 		_mark_hit(_picked_zone, dealt)
 	return {"position": end}
 
@@ -1031,17 +1086,27 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 		return _picked_contact
 	if _wall_hit.is_empty():
 		return from + dir * reach
-	show_impact(_wall_hit["position"], _wall_hit["normal"])
+	show_impact(_wall_hit["position"], _wall_hit["normal"], _wall_hit["collider"], dir)
 	return _wall_hit["position"]
 
 
-func show_impact(at: Vector3, normal: Vector3) -> void:
+## Without a collider, the effect looks for what is at that point itself.
+func show_impact(at: Vector3, normal: Vector3, collider: Object = null, incoming: Vector3 = _shot_dir) -> void:
 	# A shotgun blast should cost at most two sprays, even at point blank.
 	if _impact_count < 2:
 		_impact_count += 1
-		FX.impact(get_parent(), at, normal)
+		var surface := FX.surface_at(get_parent(), at, normal, collider)
+		FX.burst(get_parent(), at, normal, surface, incoming)
 		if not practice_range:
-			WorldSfx.play_impact("dirt", at)
+			WorldSfx.play_impact("steel" if surface == "metal" else "dirt", at)
+
+
+## Zombies bleed and spark by themselves. A rival in the arenas shows the hit here.
+func _show_body_hit(node: Node, at: Vector3, dir: Vector3) -> void:
+	if practice_range or node == null or node is Zombie or node.is_in_group("barrels") or _impact_count >= 2:
+		return
+	_impact_count += 1
+	FX.blood(get_parent(), at, _movement_up() * 0.35 - dir, 11 if _picked_zone == Zombie.Zone.HEAD else 6)
 
 
 const ARMOR_TINT := Color("9FB4C4")  # A hit that gear took most of.
@@ -1049,6 +1114,8 @@ const ARMOR_TINT := Color("9FB4C4")  # A hit that gear took most of.
 
 func _mark_hit(zone: int, amount: float) -> void:
 	hit_marker = 0.14
+	hit_was_head = zone == Zombie.Zone.HEAD
+	hits_marked += 1
 	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else (ARMOR_TINT if zone >= Zombie.Zone.VEST else Color.WHITE)
 	hit_damage.emit(amount, hit_marker_tint)
 	if _audio:
@@ -1058,8 +1125,16 @@ func _mark_hit(zone: int, amount: float) -> void:
 func confirm_kill() -> void:
 	hit_marker = 0.24
 	hit_marker_tint = Color("F0402E")
+	kills_marked += 1
 	if _audio:
 		_audio.play_cue("kill")
+
+
+## A plate or helmet came apart. Only the player who just shot that body is told.
+func armor_broken(body: Node) -> void:
+	if body.get_instance_id() == _struck and Time.get_ticks_msec() - _struck_ms <= ARMOR_BREAK_MS:
+		armor_breaks += 1
+		hit_marker = maxf(hit_marker, 0.2)
 
 
 func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY, with: String = "") -> float:
@@ -1068,13 +1143,21 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if practice_range:
 		node.take_hit(amount)
 		return amount
+	_struck = node.get_instance_id()
+	_struck_ms = Time.get_ticks_msec()
 	if node is Zombie:
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	if match_hit.is_valid():
-		return felt if match_hit.call(node, amount, zone) else 0.0
+		var plates := float(node.get_meta("pillar_armor", 0.0))
+		if not match_hit.call(node, amount, zone):
+			return 0.0
+		if plates > 0.0 and float(node.get_meta("pillar_armor", 0.0)) <= 0.0:
+			FX.armor_shatter(get_parent(), combat_target_center(node), -_shot_dir)
+			armor_broken(node)
+		return felt
 	var killed: bool = node.take_hit(amount, zone)
 	if killed:
 		confirm_kill.call_deferred()
@@ -1107,16 +1190,16 @@ func _tick_casing(delta: float) -> void:
 
 ## `nth` counts the cases that fall out of an open cylinder together.
 func _eject_casing(nth: int = -1) -> void:
-	if _casing_count >= MAX_CASINGS:
-		return
-	var host := get_parent()
-	if host == null:
-		return
 	if not WeaponHandling.PORTS.has(weapon) or humanoid == null:
 		return
-	var shell := MeshInstance3D.new()
-	shell.set_script(load("res://scripts/casing.gd"))
-	host.add_child(shell)
+	var shell: MeshInstance3D = null
+	for spare in _casings:
+		if not spare.visible:
+			shell = spare
+			break
+	if shell == null:
+		return
+	shell.again()
 	var port: Array = WeaponHandling.PORTS[weapon]
 	shell.shape(float(port[1]), float(port[2]), bool(port[3]))
 	var ahead: Vector3 = (port[0] as Vector3) + Vector3.RIGHT
@@ -1136,16 +1219,17 @@ func _eject_casing(nth: int = -1) -> void:
 		var turn := TAU * nth / 6.0
 		shell.global_position += right * cos(turn) * 0.012 + up * sin(turn) * 0.012
 		shell.vel = right * cos(turn) * randf_range(0.1, 0.4) - barrel * randf_range(0.7, 1.2) - up * randf_range(0.0, 0.5) + velocity
-	_casing_count += 1
-	shell.tree_exited.connect(_on_casing_gone)
-
-
-func _on_casing_gone() -> void:
-	_casing_count = maxi(_casing_count - 1, 0)
 
 
 # Only the visual source changes; game hit/score and network data remain intact.
 func _visual_anchor() -> Dictionary:
+	var anchor := _gun_anchor()
+	if not anchor.is_empty():
+		anchor["aiming"] = is_aiming()
+	return anchor
+
+
+func _gun_anchor() -> Dictionary:
 	if dying or weapon.is_empty() or not is_instance_valid(humanoid):
 		return {}
 	if camera_rig and camera_rig.in_eye_view() and is_instance_valid(camera_rig._view_preview):

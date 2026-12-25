@@ -175,9 +175,11 @@ func _fire(point: Vector3) -> void:
 			near = d
 			end = at
 	if selected != null:
+		if selected.has_method("note_attacker"):
+			selected.note_attacker(global_position)
 		selected.take_damage(float(_gun["damage"]) * damage_scale)
 	elif not wall.is_empty():
-		FX.impact(get_parent(), end, wall["normal"])
+		FX.impact(get_parent(), end, wall["normal"], wall["collider"], shot)
 	rounds_in_magazine -= 1
 	shots_fired += 1
 	if _burst_left <= 0:

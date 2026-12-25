@@ -211,9 +211,10 @@ func _fire(point: Vector3) -> void:
 	var hit := not contact.is_empty()
 	if hit:
 		end = contact["position"]
+		target.note_attacker(global_position)
 		target.take_damage(float(_gun["damage"]) * damage_scale)
 	elif not wall.is_empty():
-		FX.impact(get_parent(), end, wall["normal"])
+		FX.impact(get_parent(), end, wall["normal"], wall["collider"], shot)
 	rounds_in_magazine -= 1
 	shots_fired += 1
 	if _burst_left <= 0:

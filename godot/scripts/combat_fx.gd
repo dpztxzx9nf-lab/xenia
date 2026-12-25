@@ -1,14 +1,83 @@
 extends RefCounted
 
-## Short-lived combat effects shared by zombies, barrels and rockets.
+## Short-lived combat effects shared by players, bots, zombies, barrels and rockets. Shots
+## and hits draw through CombatVfxPool, so none of them adds a node.
 
-static var _spark_mesh: BoxMesh
+const Pool := preload("res://scripts/combat_vfx_pool.gd")
+const Surface := preload("res://scripts/surface_kind.gd")
+const Kind := Pool.Kind
 
 const BLOOD := Color("86121A")
+const BLOOD_BRIGHT := Color("D3202C")
+const SPARK := Color("FFB62E")
+const PLATE_BLUE := Color("1FA8FF")
+const PLATE_AMBER := Color("FFA51F")
+
+## How each class of gun draws its shot. Speed is in metres a second, for the eye only.
+const TRACERS := {
+	"light": {"color": Color("FFDF8A"), "length": 1.7, "width": 0.014, "speed": 240.0, "smoke": 0.75},
+	"rifle": {"color": Color("FF9414"), "length": 4.4, "width": 0.020, "speed": 330.0, "smoke": 1.0},
+	"shotgun": {"color": Color("FFBE4D"), "length": 1.1, "width": 0.012, "speed": 210.0, "smoke": 1.7},
+	"marksman": {"color": Color("FF5A1F"), "length": 8.0, "width": 0.032, "speed": 430.0, "smoke": 1.6},
+}
 
 
+## A burst off a body: a quick pale core, red flecks and a little red mist.
 static func blood(host: Node, at: Vector3, away: Vector3, amount: int, speed: float = 2.6) -> void:
-	_spray(host, at, away, amount, speed, BLOOD, 0.021, 0.6)
+	var pool := Pool.of(host)
+	if pool == null or amount <= 0:
+		return
+	var near := _legible(host, at)
+	if not _quiet():
+		pool.piece(Kind.STAR, at, Vector3.ZERO, BLOOD_BRIGHT, (0.10 + 0.004 * mini(amount, 20)) * near, 0.10, 0.0, 1.0)
+	for i in amount:
+		pool.piece(Kind.CHIP, at, _cone(away, 0.62) * speed * randf_range(0.45, 1.15), BLOOD_BRIGHT if i % 3 else BLOOD, randf_range(0.013, 0.030) * near, randf_range(0.32, 0.60), 9.8, 1.2, 1.3)
+	for i in 2 + int(amount * 0.17):
+		pool.piece(Kind.PUFF, at, _cone(away, 0.7) * speed * randf_range(0.25, 0.6), BLOOD_BRIGHT, randf_range(0.040, 0.070) * near, randf_range(0.18, 0.30), 1.5, 5.0)
+
+
+## Which look a gun's shot has, from what the gun is rather than its name.
+static func tracer_class(weapon: String) -> String:
+	var gun := Weapons.spec(weapon)
+	if int(gun.get("pellets", 1)) > 1:
+		return "shotgun"
+	if float(gun.get("range", 0.0)) >= 100.0:
+		return "marksman"
+	return "light" if String(gun.get("sound", "")) in ["pistol", "pistol_heavy", "smg"] else "rifle"
+
+
+## One bullet from the muzzle to where it stopped. `skip` hides the first metres, for a gun
+## that is not drawn itself.
+static func tracer(host: Node, from: Vector3, to: Vector3, weapon: String, skip: float = 0.0) -> void:
+	var pool := Pool.of(host)
+	var flight := to - from
+	var span := flight.length()
+	if pool == null or span < 0.18:
+		return
+	var kind := tracer_class(weapon)
+	var look: Dictionary = TRACERS[kind]
+	var seconds := clampf(span / float(look["speed"]), 0.055, 0.34)
+	# Never most of the way at once, so a close shot still travels.
+	pool.tracer(from, flight, look["color"], minf(look["length"], span * 0.55), look["width"], seconds, minf(skip, span * 0.5))
+	if kind == "marksman" and span > 4.0:
+		# The trail starts well clear of the gun, so it never lies across the sights.
+		pool.vapor(from, flight, Color(0.93, 0.97, 1.0, 0.34 if skip > 0.0 else 0.80), 0.045, seconds, 0.62, minf(6.0 if skip > 0.0 else 1.6, span * 0.5))
+
+
+## Hot gas leaving the barrel. Aiming down the sights keeps only a wisp, under the barrel.
+static func muzzle_smoke(host: Node, at: Vector3, along: Vector3, weapon: String, aiming: bool, strength: float = 1.0) -> void:
+	var pool := Pool.of(host)
+	if pool == null or strength <= 0.0:
+		return
+	var up := _up(at)
+	var weight := float(TRACERS[tracer_class(weapon)]["smoke"]) * clampf(strength, 0.4, 1.0)
+	var side := along.cross(up).normalized()
+	if aiming:
+		pool.smoke(at - up * 0.03, along * 3.0 + side * (0.9 if randf() < 0.5 else -0.9) - up * 0.8, Color("E9E4DA"), 0.035 * weight, 0.16, 0.12)
+		return
+	for i in 2 if weight < 1.5 else 4:
+		var drift := side * randf_range(-0.7, 0.7) + up * randf_range(0.0, 0.5)
+		pool.smoke(at + along * 0.04 * i, along * randf_range(1.8, 4.2) + drift, Color("F1ECE2"), randf_range(0.050, 0.075) * weight, randf_range(0.20, 0.32), 0.30)
 
 
 ## A flat stain that spreads under a body, then fades with it.
@@ -37,34 +106,131 @@ static func stain(host: Node, at: Vector3, width: float, seconds: float) -> void
 		spread.tween_callback(pool.queue_free)
 
 
-static func impact(host: Node, at: Vector3, normal: Vector3) -> void:
-	if bool(Settings.get_value("reduced_flashes")):
-		_spray(host, at, normal, 4, 1.9, Color("B9AD9A"), 0.014, 0.24)
+## A shot meeting something solid. Give the collider when it is known; without it a short ray
+## looks for one. `incoming` is the way the bullet flew, so sparks glance off instead of
+## bursting straight out.
+static func impact(host: Node, at: Vector3, normal: Vector3, collider: Object = null, incoming: Vector3 = Vector3.ZERO) -> void:
+	burst(host, at, normal, surface_at(host, at, normal, collider), incoming)
+
+
+static func surface_at(host: Node, at: Vector3, normal: Vector3, collider: Object = null) -> String:
+	if collider == null and is_instance_valid(host) and host.is_inside_tree() and normal.length_squared() > 0.5:
+		var world := host.get_viewport().find_world_3d()
+		var query := PhysicsRayQueryParameters3D.create(at + normal * 0.05, at - normal * 0.08)
+		collider = world.direct_space_state.intersect_ray(query).get("collider") if world else null
+	var up := _up(at)
+	var found := Surface.read(collider, normal, up)
+	# Open ground knows where its grass and boardwalks are.
+	return WorldSfx._open_world_surface(at) if found == "dirt" and normal.dot(up) > 0.72 else found
+
+
+static func burst(host: Node, at: Vector3, normal: Vector3, surface: String, incoming: Vector3 = Vector3.ZERO) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
 		return
-	if _spark_mesh == null:
-		_spark_mesh = BoxMesh.new()
-		_spark_mesh.size = Vector3(0.012, 0.085, 0.012)
-		var metal := StandardMaterial3D.new()
-		metal.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		metal.albedo_color = Color("FFCE74")
-		_spark_mesh.material = metal
-	_spray(host, at + normal * 0.02, normal, 6, 4.8, Color.WHITE, 0.0, 0.14, _spark_mesh)
+	normal = normal.normalized() if normal.length_squared() > 0.0001 else _up(at)
+	var out := normal
+	if incoming.length_squared() > 0.0001 and incoming.dot(normal) < 0.0:
+		out = (normal * 0.7 + incoming.normalized().bounce(normal)).normalized()
+	at += normal * 0.02
+	var near := _legible(host, at)
+	var few := 0.5 if _quiet() else 1.0
+	match surface:
+		"metal":
+			if not _quiet():
+				pool.piece(Kind.STAR, at, Vector3.ZERO, SPARK, randf_range(0.24, 0.30) * near, 0.11, 0.0, 1.0)
+			_sparks(pool, at, out, int(18 * few), 8.5, SPARK, near)
+			_chips(pool, at, normal, 2, 2.6, Color("4A4F57"), 0.012 * near)
+		"wood":
+			_chips(pool, at, out, int(9 * few), 3.6, Color("E2A35A"), 0.019 * near, 3.6)
+			_chips(pool, at, out, int(4 * few), 2.8, Color("8A5226"), 0.021 * near, 2.4)
+			_puffs(pool, at, normal, 5, 2.4, Color("E6C596"), 0.085 * near)
+		"flesh":
+			blood(host, at, out, 7)
+		"concrete":
+			_puffs(pool, at, normal, int(9 * few), 3.4, Color("E4E0D6"), 0.115 * near)
+			_chips(pool, at, out, int(8 * few), 4.4, Color("8E8A84"), 0.026 * near)
+		_:
+			_puffs(pool, at, normal, int(9 * few), 3.2, Color("C98F52"), 0.115 * near)
+			_chips(pool, at, normal, int(9 * few), 4.2, Color("6FA63A") if surface == "grass" else Color("7D4E2A"), 0.026 * near, 1.8 if surface == "grass" else 1.0)
 
 
 ## A bullet caught by a vest or a heavy coat: a tuft of torn cloth and a little dust.
 static func armor_puff(host: Node, at: Vector3, away: Vector3, cloth: Color) -> void:
-	_spray(host, at, away, 7, 2.4, cloth.lightened(0.12), 0.012, 0.4)
-	_spray(host, at, away, 6, 1.3, Color("8E8574"), 0.017, 0.3)
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var near := _legible(host, at)
+	_chips(pool, at, away, 6, 2.4, cloth.lightened(0.12), 0.014 * near)
+	_puffs(pool, at, away, 3, 1.3, Color("A79B86"), 0.045 * near)
 
 
-## A bullet that glances off a helmet.
+## A bullet that glances off a helmet or a plate.
 static func armor_spark(host: Node, at: Vector3, away: Vector3) -> void:
-	impact(host, at, away.normalized())
-	_spray(host, at, away, 4, 2.6, Color("2B2D30"), 0.009, 0.4)
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var near := _legible(host, at)
+	if not _quiet():
+		pool.piece(Kind.STAR, at, Vector3.ZERO, PLATE_BLUE, 0.13 * near, 0.09, 0.0, 1.0)
+	_sparks(pool, at, away, 5 if _quiet() else 9, 6.0, SPARK, near)
+	_chips(pool, at, away, 3, 2.8, PLATE_BLUE, 0.014 * near)
+
+
+## A plate giving way: blue and amber shards thrown wide. `gone` when it falls off for good.
+static func armor_shatter(host: Node, at: Vector3, away: Vector3, gone: bool = true) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var near := _legible(host, at)
+	var many := (1.0 if gone else 0.5) * (0.5 if _quiet() else 1.0)
+	if not _quiet():
+		pool.piece(Kind.STAR, at, Vector3.ZERO, PLATE_BLUE, (0.42 if gone else 0.28) * near, 0.13, 0.0, 1.0)
+	for i in int(22 * many):
+		var tint := PLATE_AMBER if i % 3 == 0 else (PLATE_BLUE if i % 3 == 1 else Color("9BE4FF"))
+		pool.piece(Kind.CHIP, at, _cone(away, 1.0) * randf_range(1.8, 5.2), tint, randf_range(0.026, 0.050) * near, randf_range(0.38, 0.66), 9.8, 1.4, 1.7)
+	_sparks(pool, at, away, int(10 * many), 8.0, Color("56C8FF"), near, 0.9)
+	_sparks(pool, at, away, int(8 * many), 7.0, PLATE_AMBER, near, 0.9)
+
+
+static func _sparks(pool: Node3D, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, near: float, wide: float = 0.62) -> void:
+	for i in amount:
+		pool.piece(Kind.SPARK, at, _cone(away, wide) * speed * randf_range(0.35, 1.15), color, 0.012 * near, randf_range(0.14, 0.32), 13.0, 2.0, near)
+
+
+static func _chips(pool: Node3D, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float, stretch: float = 1.0) -> void:
+	for i in amount:
+		pool.piece(Kind.CHIP, at, _cone(away, 0.7) * speed * randf_range(0.4, 1.1), color, size * randf_range(0.7, 1.35), randf_range(0.30, 0.55), 11.0, 1.5, stretch)
+
+
+static func _puffs(pool: Node3D, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float) -> void:
+	for i in amount:
+		pool.piece(Kind.PUFF, at, _cone(away, 0.6) * speed * randf_range(0.2, 1.2), color, size * randf_range(0.65, 1.25), randf_range(0.26, 0.46), 0.4, 5.0)
+
+
+## A direction within `wide` of this one. 1 is about half a ball.
+static func _cone(along: Vector3, wide: float) -> Vector3:
+	var stray := Vector3(randfn(0.0, 0.58), randfn(0.0, 0.58), randfn(0.0, 0.58)).limit_length(1.0)
+	var out := along.normalized() + stray * wide
+	return out.normalized() if out.length_squared() > 0.0001 else along
+
+
+## Far bursts are drawn a little larger, so a hit across the map can still be read.
+static func _legible(host: Node, at: Vector3) -> float:
+	var camera := host.get_viewport().get_camera_3d()
+	return clampf(camera.global_position.distance_to(at) / 14.0, 1.0, 2.4) if camera else 1.0
+
+
+## The open world is a planet around the origin. Arenas are flat and near it.
+static func _up(at: Vector3) -> Vector3:
+	return at.normalized() if at.length() > Boot.PLANET_RADIUS * 0.5 else Vector3.UP
+
+
+static func _quiet() -> bool:
+	return bool(Settings.get_value("reduced_flashes"))
 
 
 const DUST := Color("B7A27C")
-static var _dust_mesh: SphereMesh
 static var _ring_mesh: TorusMesh
 
 
@@ -98,44 +264,22 @@ static func slam(host: Node, at: Vector3, radius: float) -> void:
 
 
 static func _kick_up(host: Node, at: Vector3, amount: int, speed: float, size: float) -> void:
-	if host == null:
+	var pool := Pool.of(host)
+	if pool == null:
 		return
-	if _dust_mesh == null:
-		_dust_mesh = SphereMesh.new()
-		_dust_mesh.radius = 0.055
-		_dust_mesh.height = 0.11
-		_dust_mesh.radial_segments = 8
-		_dust_mesh.rings = 4
-		_dust_mesh.material = Boot.matte(DUST)
-	var up := Boot.surface_up(at)
-	var puff := CPUParticles3D.new()
-	puff.mesh = _dust_mesh
-	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	puff.emitting = false
-	puff.one_shot = true
-	puff.explosiveness = 1.0
-	puff.amount = amount
-	puff.lifetime = 0.55
-	puff.direction = up
-	puff.spread = 82.0
-	puff.initial_velocity_min = speed * 0.4
-	puff.initial_velocity_max = speed
-	puff.scale_amount_min = 0.5 * size
-	puff.scale_amount_max = 1.4 * size
-	var shrink := Curve.new()
-	shrink.add_point(Vector2(0.0, 1.0))
-	shrink.add_point(Vector2(1.0, 0.0))
-	puff.scale_amount_curve = shrink
-	puff.gravity = up * -3.2
-	host.add_child(puff)
-	puff.global_position = at + up * 0.05
-	puff.emitting = true
-	puff.finished.connect(puff.queue_free)
+	var up := _up(at)
+	for i in amount:
+		var out := (up * 0.35 + _cone(Vector3.ZERO, 1.0).slide(up)).normalized()
+		pool.piece(Kind.PUFF, at + up * 0.05, out * speed * randf_range(0.5, 1.4), DUST, 0.075 * size * randf_range(0.5, 1.4), randf_range(0.40, 0.62), 1.6, 2.4)
 
 
 static func explosion(host: Node, at: Vector3, radius: float) -> void:
 	var up := Boot.surface_up(at)
 	var center := at + up * 0.6
+	# Whoever it throws about should be told where it came from.
+	var me: Variant = host.get("player") if host else null
+	if is_instance_valid(me) and me.has_method("note_attacker") and me.global_position.distance_to(at) < radius:
+		me.note_attacker(at)
 	if not Settings.get_value("reduced_flashes"):
 		_ball(host, center, radius * 0.30, Color("FFF0CC"), 0.12)
 	# Many small bursts of fire read as one rolling fireball.
@@ -161,38 +305,13 @@ static func explosion(host: Node, at: Vector3, radius: float) -> void:
 		fade.tween_callback(glow.queue_free)
 
 
-static func _spray(host: Node, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float, life: float, spark: Mesh = null) -> void:
-	if host == null or amount <= 0:
+## Loose debris: `amount` solid flecks in a cone.
+static func _spray(host: Node, at: Vector3, away: Vector3, amount: int, speed: float, color: Color, size: float, life: float) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
 		return
-	var puff := CPUParticles3D.new()
-	if spark:
-		puff.mesh = spark
-		puff.particle_flag_align_y = true
-		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	else:
-		var bit := SphereMesh.new()
-		bit.radius = size
-		bit.height = size * 2.0
-		bit.radial_segments = 8
-		bit.rings = 4
-		bit.material = Boot.matte(color)
-		puff.mesh = bit
-	puff.emitting = false
-	puff.one_shot = true
-	puff.explosiveness = 1.0
-	puff.amount = amount
-	puff.lifetime = life
-	puff.direction = away.normalized() if away.length() > 0.01 else Vector3.UP
-	puff.spread = 38.0
-	puff.initial_velocity_min = speed * 0.4
-	puff.initial_velocity_max = speed
-	puff.scale_amount_min = 0.5
-	puff.scale_amount_max = 1.5
-	puff.gravity = -Boot.surface_up(at) * 9.8
-	host.add_child(puff)
-	puff.global_position = at
-	puff.emitting = true
-	puff.finished.connect(puff.queue_free)
+	for i in amount:
+		pool.piece(Kind.CHIP, at, _cone(away, 0.66) * speed * randf_range(0.4, 1.0), color, size * randf_range(0.6, 1.6), life * randf_range(0.75, 1.0), 9.8, 0.1)
 
 
 static func _ball(host: Node, at: Vector3, radius: float, color: Color, seconds: float) -> void:

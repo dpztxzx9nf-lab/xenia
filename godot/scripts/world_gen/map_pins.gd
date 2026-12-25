@@ -46,6 +46,15 @@ static func hatch(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> voi
 	on.draw_line(at - Vector2(reach * 0.6, 0), at + Vector2(reach * 0.6, 0), SLATE, maxf(1.6, reach * 0.22))
 
 
+## A storm-drain entrance: a round grate with its bars.
+static func drain(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> void:
+	on.draw_circle(at, reach + 2.0, SLATE, true, -1.0, true)
+	on.draw_circle(at, reach, tint, true, -1.0, true)
+	for k: float in [-0.45, 0.0, 0.45]:
+		var half := reach * sqrt(1.0 - k * k) * 0.72
+		on.draw_line(at + Vector2(k * reach, -half), at + Vector2(k * reach, half), SLATE, maxf(1.2, reach * 0.2))
+
+
 ## A clan base: a small house in the clan's colour, with a lit doorway while it has power. `row` is
 ## one of clan_bases.gd's markers.
 static func base_sign(on: CanvasItem, at: Vector2, size: float, row: Dictionary, fade := 1.0) -> void:

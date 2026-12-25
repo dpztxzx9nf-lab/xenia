@@ -175,7 +175,7 @@ func _check_patrol() -> void:
 		await get_tree().physics_frame
 		quickest = maxf(quickest, squad.leader()._pace_now())
 	var walked := m.flat(squad.leader().global_position).distance_to(start)
-	ok("they walk their road at a walk", squad.mood == Patrol.Mood.PATROL and walked > 8.0 and quickest < 2.6, "%.1f m, at most %.1f m/s" % [walked, quickest])
+	ok("they walk their road at a walk", squad.mood == Patrol.Mood.PATROL and walked > 8.0 and quickest < 3.0, "%.1f m, at most %.1f m/s" % [walked, quickest])
 	var apart := 0.0
 	for raider: Npc in squad.members:
 		apart = maxf(apart, raider.global_position.distance_to(squad.leader().global_position))

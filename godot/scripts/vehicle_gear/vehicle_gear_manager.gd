@@ -445,14 +445,14 @@ func _raise_world_gear() -> void:
 		cargo.append(crate)
 
 
+## Where a spot of the zone meets the ground, in the world. The zone measures its heights in its own metres.
 func _ground(local: Vector3) -> Vector3:
-	if zone and zone.has_method("to_global"):
-		var at: Vector3 = zone.to_global(local)
-		if zone.has_method("height_at"):
-			var spot: Vector3 = zone.to_local(at)
-			at.y = zone.global_position.y + float(zone.height_at(spot.x, spot.z)) + 0.05
-		return at
-	return local
+	if zone == null:
+		return local
+	var at := local
+	if zone.has_method("height_at"):
+		at.y = float(zone.height_at(local.x, local.z)) + 0.05
+	return zone.to_global(at)
 
 
 func _on_garage(craft: Node3D) -> bool:

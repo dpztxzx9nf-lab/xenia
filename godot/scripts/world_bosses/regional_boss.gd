@@ -347,6 +347,9 @@ func _walk_captain(delta: float) -> void:
 		return
 	var step := gap.normalized() * (2.4 if phase == 1 else 3.1) * delta
 	var next := here + Vector3(step.x, 0, step.y)
+	# The captain holds at the edge of the safe camp instead of following prey inside.
+	if _zone and _zone.has_method("in_camp") and _zone.in_camp(_zone.to_global(next)) and not _zone.in_camp(_zone.to_global(here)):
+		return
 	next.y = Places.height_at(next.x, next.z)
 	position = next
 

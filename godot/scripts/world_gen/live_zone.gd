@@ -54,6 +54,8 @@ func build(solids_only := false) -> void:
 	atmosphere.setup(field, solids_only)
 	atmosphere.sync_clock(Places.FIRST_CLOCK)
 	_ray.collision_mask = TERRAIN_LAYER
+	if not solids_only:
+		WorldFieldProps.new().setup(stage, field, origin, atmosphere)
 
 
 # Streaming

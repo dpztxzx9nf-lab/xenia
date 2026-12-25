@@ -63,6 +63,7 @@ var _me: Dictionary
 var _drop: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
+var _bases: Array[Dictionary] = []
 var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
@@ -682,6 +683,20 @@ func _tend_pins() -> void:
 			(_extracts[i]["head"] as Node3D).rotation.y = _seconds * 1.8
 		_settle(_extracts[i], i < lifts.size())
 		(_extracts[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.2)
+	var held := map.base_marks()
+	while _bases.size() < held.size():
+		_bases.append(_pin(_ball.get_parent(), Pins.CLAN, &"gem", 6.0, 24.0, 40.0))
+	for i in _bases.size():
+		if i < held.size():
+			_plant(_bases[i], held[i]["at"])
+			var paint := (_bases[i]["head"] as MeshInstance3D).material_override as ShaderMaterial
+			paint.set_shader_parameter("tint", held[i]["tint"])
+			var glow: ShaderMaterial = _bases[i]["light"]
+			glow.set_shader_parameter("tint", held[i]["tint"])
+			glow.set_shader_parameter("pool", 1.5 if held[i]["power"] else 0.3)
+			glow.set_shader_parameter("rings", 0.8 if held[i]["power"] else 0.0)
+			glow.set_shader_parameter("beat", beat + i * 0.23)
+		_settle(_bases[i], i < held.size())
 	if Pins.has_waypoint():
 		_plant(_flag, Vector2(Pins.waypoint().x, Pins.waypoint().z))
 	_settle(_flag, Pins.has_waypoint())
@@ -1001,11 +1016,18 @@ func _draw_signs() -> void:
 		_plate(_drop, "SUPPLY DROP", "", Pins.SLATE, AMBER, "", false)
 	if _seen(_event):
 		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
+	var held := map.base_marks()
+	for i in mini(_bases.size(), held.size()):
+		if held[i]["claimed"] and _seen(_bases[i]):
+			_plate(_bases[i], held[i]["name"], held[i]["status"], Pins.SLATE, (held[i]["tint"] as Color).lightened(0.25), "", false)
 	for id in _places:
 		if id != hovered and id != map.selected and _seen(_places[id]):
 			var look := Places.PLACES[id]
 			_plate(_places[id], look["name"], "", Pins.SLATE, (look["tint"] as Color).lightened(0.25), look["icon"], false)
 	if _far < 1.3:
+		for i in mini(_bases.size(), held.size()):
+			if not held[i]["claimed"] and _seen(_bases[i]):
+				_plate(_bases[i], held[i]["name"], held[i]["status"], Pins.SLATE, Pins.CLAN, "", false)
 		for pin in _packs:
 			if _seen(pin):
 				_plate(pin, "HOTSPOT", "", Pins.SLATE, Color("FF8A84"), "", false)

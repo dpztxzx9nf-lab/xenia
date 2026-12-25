@@ -5,7 +5,8 @@ extends CanvasLayer
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const PLATE := Vector2(268.0, 118.0)
+const PLATE := Vector2(292.0, 148.0)
+const PAGE := 3.2
 const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
 const GOLD := Color("F7B317")
@@ -18,6 +19,8 @@ const EDGE := Color(1.0, 0.95, 0.82, 0.16)
 var radio: Node
 var _root: Control
 var _drawn := ""
+var _page := 0
+var _page_wait := PAGE
 
 
 func setup(host: Node) -> void:
@@ -41,10 +44,15 @@ func _ready() -> void:
 		Settings.changed.connect(_apply_settings)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	visible = radio != null and bool(radio.get("powered")) and not Boot.map_open
 	if not visible or _root == null:
 		return
+	_page_wait -= delta
+	if _page_wait <= 0.0:
+		_page_wait = PAGE
+		_page += 1
+		_root.queue_redraw()
 	var stamp := readout()
 	if stamp != _drawn:
 		_drawn = stamp
@@ -86,11 +94,35 @@ func _draw_plate() -> void:
 	_root.draw_string(font, Vector2(28, 58), traffic, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEAL if live else MUTED)
 	_root.draw_string(font, Vector2(118, 58), radio.mode_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER if radio.speaker else TEAL)
 	_root.draw_string(font, Vector2(196, 58), radio.volume_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
-	var line: String = String(radio.bulletin)
-	if line.length() > 42:
-		line = line.substr(0, 40) + "…"
-	_root.draw_string(font, Vector2(12, 80), line, HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 12, INK)
-	_root.draw_string(font, Vector2(12, 104), radio.hint_label(), HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 11, MUTED)
+	var pages := bulletin_pages()
+	var start := 0 if pages.is_empty() else posmod(_page, pages.size())
+	for i in mini(2, pages.size()):
+		var line: String = pages[(start + i) % pages.size()]
+		_root.draw_string(font, Vector2(12, 80 + i * 16), line, HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 12, INK)
+	_root.draw_string(font, Vector2(12, 132), radio.hint_label(), HORIZONTAL_ALIGNMENT_LEFT, PLATE.x - 24.0, 11, MUTED)
+
+
+## Full bulletin, split so weather recon and later distress alerts stay readable.
+func bulletin_pages() -> PackedStringArray:
+	var text := String(radio.bulletin).strip_edges()
+	var pages := PackedStringArray()
+	if text == "":
+		return pages
+	var chunks: PackedStringArray = text.split(" | ")
+	if chunks.size() == 1:
+		chunks = text.split(". ")
+	for chunk in chunks:
+		var bit := chunk.strip_edges()
+		if bit == "":
+			continue
+		if not bit.ends_with(".") and chunks.size() > 1 and " | " not in text:
+			bit += "."
+		while bit.length() > 44:
+			pages.append(bit.substr(0, 44))
+			bit = bit.substr(44).strip_edges()
+		if bit != "":
+			pages.append(bit)
+	return pages
 
 
 func _draw_bars(at: Vector2, bars: int) -> void:

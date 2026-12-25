@@ -47,6 +47,7 @@ var bulletin := "Radio off"
 var traffic := "OFF"
 var last_callout := ""
 var last_from := ""
+var squad_line := ""
 var heard: Array[Dictionary] = []
 var squelches := 0
 var stimuli_pulses := 0
@@ -55,6 +56,7 @@ var stimuli_pulses := 0
 var forced_alerts: Array[Dictionary] = []
 var forced_weather: Dictionary = {}
 var forced_recon: Dictionary = {}
+var forced_night := false
 var listen_net := true
 
 var _hold := 0.0
@@ -67,7 +69,6 @@ var _next_ok_ms := 0
 var _voice: AudioStreamPlayer
 var _squelch: AudioStreamWAV
 var _click: AudioStreamWAV
-var _net_hooked := false
 
 
 func setup(host: Node, who: Node3D, live_zone: Node3D = null) -> void:
@@ -87,31 +88,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.setup(self)
 	add_child(hud)
-	_hook_net()
 	_refresh_bulletin(true)
-
-
-func _exit_tree() -> void:
-	_unhook_net()
-
-
-func _hook_net() -> void:
-	if not listen_net or _net_hooked:
-		return
-	if Net.using_dedicated and not Net.world_event.is_connected(_on_world_event):
-		Net.world_event.connect(_on_world_event)
-		_net_hooked = true
-
-
-func _unhook_net() -> void:
-	if _net_hooked and Net.world_event.is_connected(_on_world_event):
-		Net.world_event.disconnect(_on_world_event)
-	_net_hooked = false
-
-
-func _on_world_event(data: Dictionary) -> void:
-	if String(data.get("op", data.get("t", ""))) == "ow_radio":
-		accept(data)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -441,7 +418,8 @@ func _tick_stimuli() -> void:
 
 func _hear_callout(who: String, line: String, mine: bool) -> void:
 	last_from = who
-	bulletin = "%s: %s" % [who, line]
+	squad_line = "%s: %s" % [who, line]
+	bulletin = squad_line
 	traffic = "TX" if mine else "RX"
 	heard.append({"who": who, "line": line, "mine": mine})
 	_squelch_left = 0.85
@@ -464,11 +442,11 @@ func _refresh_bulletin(force_squelch: bool) -> void:
 			next = weather_bulletin()
 			traffic = "RX"
 		3:
-			if last_callout == "" and heard.is_empty():
+			if squad_line == "":
 				next = "146.5 standing by — [J] backup  [K] extract  [U] hostiles  [I] clear"
 				traffic = "STATIC"
 			else:
-				next = bulletin if bulletin != "" else last_callout
+				next = squad_line
 				if traffic != "TX" and traffic != "RX":
 					traffic = "RX"
 		_:
@@ -527,17 +505,32 @@ func _add_extracts(rows: Array[Dictionary], here: Vector3) -> void:
 		rows.append(alert_row("POI EXTRACTION BEACON", here, at, String(row.get("name", ""))))
 
 
-func _add_night_siege(rows: Array[Dictionary], here: Vector3) -> void:
-	var night := false
+func _is_night() -> bool:
+	if forced_night:
+		return true
 	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night"):
-		night = zone.atmosphere.is_night()
-	elif PublicEvents.get_night_loot_bonus() > 1.0:
-		night = true
-	if not night:
+		return zone.atmosphere.is_night()
+	return PublicEvents.get_night_loot_bonus() > 1.0
+
+
+func _add_night_siege(rows: Array[Dictionary], here: Vector3) -> void:
+	if not _is_night():
 		return
 	var events: Variant = world.get("public_events") if world else null
 	if events and events.has_method("live") and events.live():
 		rows.append(alert_row("NIGHT SIEGE / HIGH-THREAT", here, events.get("site"), "Night alert"))
+	var bases: Variant = world.get("clan_bases") if world else null
+	if bases == null or not bases.has_method("powered"):
+		return
+	var count := int(bases.call("base_count")) if bases.has_method("base_count") else 0
+	for i in count:
+		if not bool(bases.call("powered", i)):
+			continue
+		var pack: Array = bases.get("bases") if bases.get("bases") is Array else []
+		if i >= pack.size():
+			continue
+		var at: Vector3 = pack[i].get("at", Vector3.ZERO)
+		rows.append(alert_row("NIGHT SIEGE / HIGH-THREAT", here, at, String(pack[i].get("name", "Clan base"))))
 
 
 func _weather_now() -> Dictionary:

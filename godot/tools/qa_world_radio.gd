@@ -8,6 +8,7 @@ const Kind := WorldStimuli.Kind
 var fails := 0
 var radio: Radio
 var body: Node3D
+var clan_bases: Variant = null
 
 
 func ok(what: String, good: bool, note: Variant = "") -> void:
@@ -38,6 +39,8 @@ func _ready() -> void:
 	_check_distress()
 	_check_weather()
 	_check_squad()
+	_check_readout()
+	_check_night_bases()
 	_check_stimuli()
 	await _check_open_world()
 	print("DONE fails=", fails)
@@ -137,6 +140,58 @@ func _check_squad() -> void:
 	var packed := Radio.server_accept({"id": 7, "name": "Rook", "downed": false}, {"k": "backup", "ch": 3}, Time.get_ticks_msec())
 	ok("the server stamps a squad packet", packed.get("op") == "ow_radio" and packed.get("k") == "backup" and int(packed.get("id", 0)) == 7)
 	ok("the server drops a downed sender", Radio.server_accept({"id": 7, "name": "Rook", "downed": true}, {"k": "backup"}, 0).is_empty())
+	radio.power_on(1)
+	ok("channel 1 overwrites the shared bulletin", "All clear" not in radio.bulletin)
+	radio.power_on(3)
+	ok("returning to channel 3 restores the last squad call", "Hostiles spotted" in radio.bulletin and "Rook" in radio.bulletin, radio.bulletin)
+
+
+func _check_readout() -> void:
+	radio.forced_weather = {"front": "Storm approaching", "now": "Heavy Thunderstorm", "fog": 0.1}
+	radio.forced_recon = {"poi": "Main Town powered, N 42 m", "trade": "Trading Post open, W 18 m"}
+	radio.power_on(2)
+	var pages: PackedStringArray = radio.hud.bulletin_pages()
+	var shown := " ".join(pages)
+	ok("the weather readout keeps the full bulletin", "Storm approaching" in shown and "Trading Post open" in shown and "Main Town powered" in shown, shown)
+	ok("the weather readout is split instead of cut at 42 characters", pages.size() >= 2, pages.size())
+	radio.forced_alerts = [
+		Radio.alert_row("SUPPLY DROP INBOUND", body.global_position, body.global_position + Vector3(0.0, 0.0, -240.0), "Main Town"),
+		Radio.alert_row("POI EXTRACTION BEACON", body.global_position, body.global_position + Vector3(0.0, 0.0, 90.0), "Town Plaza"),
+	]
+	radio.power_on(1)
+	var distress: PackedStringArray = radio.hud.bulletin_pages()
+	var distress_shown := " ".join(distress)
+	ok("the distress readout keeps later alerts", "SUPPLY DROP INBOUND" in distress_shown and "POI EXTRACTION BEACON" in distress_shown, distress_shown)
+	radio.forced_alerts.clear()
+
+
+class DummyBases:
+	var bases: Array[Dictionary] = []
+
+	func base_count() -> int:
+		return bases.size()
+
+	func powered(i: int) -> bool:
+		return i >= 0 and i < bases.size() and bool(bases[i].get("power", false))
+
+
+func _check_night_bases() -> void:
+	var hold := DummyBases.new()
+	hold.bases = [
+		{"at": body.global_position + Vector3(-80.0, 0.0, -80.0), "name": "Watchtower", "power": true},
+		{"at": body.global_position + Vector3(40.0, 0.0, 0.0), "name": "Dark Yard", "power": false},
+	]
+	clan_bases = hold
+	radio.forced_night = true
+	radio.forced_alerts.clear()
+	var rows := radio.scan_alerts()
+	var line := radio.distress_broadcast()
+	ok("a powered clan base at night is a distress alert", rows.size() == 1 and "NIGHT SIEGE" in line and "Watchtower" in line, line)
+	ok("a blacked-out base stays off the distress watch", "Dark Yard" not in line, line)
+	radio.forced_night = false
+	ok("daylight keeps clan-base siege traffic off the radio", radio.scan_alerts().is_empty())
+	clan_bases = null
+	radio.forced_night = false
 
 
 func _check_stimuli() -> void:

@@ -23,6 +23,7 @@ const TITLES: Array[Dictionary] = [
 	{"id": "sharpshooter", "label": "Sharpshooter", "need": "headshots", "count": 25},
 	{"id": "night_stalker", "label": "Night Stalker", "need": "night", "count": 600},
 	{"id": "outpost_engineer", "label": "Outpost Engineer", "need": "events", "count": 5},
+	{"id": "dawn_warden", "label": "Dawn Warden", "need": "dawns", "count": 3},
 	{"id": "road_warrior", "label": "Road Warrior", "need": "driven", "count": 4000},
 	{"id": "legend", "label": "Legend", "need": "legend", "count": 1},
 ]
@@ -35,6 +36,8 @@ var wrecks_looted := 0
 var night_seconds := 0.0
 var events_completed := 0
 var extract_xp := 0
+var dawns_held := 0
+var dawn_xp := 0
 var bounty_xp := 0
 var foot_m := 0.0
 var driven_m := 0.0
@@ -174,6 +177,16 @@ func note_extract(xp: int) -> void:
 	if xp <= 0:
 		return
 	extract_xp += xp
+	events_completed += 1
+	_touch()
+
+
+## A clan base held under full power from nightfall to first light.
+func note_dawn(xp: int) -> void:
+	if xp <= 0:
+		return
+	dawns_held += 1
+	dawn_xp += xp
 	events_completed += 1
 	_touch()
 
@@ -327,6 +340,8 @@ func progress_of(title: Dictionary) -> Vector2:
 			return Vector2(night_seconds, count)
 		"events":
 			return Vector2(float(events_completed), count)
+		"dawns":
+			return Vector2(float(dawns_held), count)
 		"driven":
 			return Vector2(driven_m, count)
 		"legend":
@@ -396,6 +411,8 @@ func _blank() -> void:
 	night_seconds = 0.0
 	events_completed = 0
 	extract_xp = 0
+	dawns_held = 0
+	dawn_xp = 0
 	bounty_xp = 0
 	foot_m = 0.0
 	driven_m = 0.0
@@ -421,6 +438,8 @@ func _pack() -> Dictionary:
 		"night_seconds": night_seconds,
 		"events_completed": events_completed,
 		"extract_xp": extract_xp,
+		"dawns_held": dawns_held,
+		"dawn_xp": dawn_xp,
 		"bounty_xp": bounty_xp,
 		"foot_m": foot_m,
 		"driven_m": driven_m,
@@ -440,6 +459,8 @@ func _read(data: Dictionary) -> void:
 	night_seconds = maxf(0.0, float(data.get("night_seconds", 0.0)))
 	events_completed = maxi(0, int(data.get("events_completed", 0)))
 	extract_xp = maxi(0, int(data.get("extract_xp", 0)))
+	dawns_held = maxi(0, int(data.get("dawns_held", 0)))
+	dawn_xp = maxi(0, int(data.get("dawn_xp", 0)))
 	bounty_xp = maxi(0, int(data.get("bounty_xp", 0)))
 	foot_m = maxf(0.0, float(data.get("foot_m", 0.0)))
 	driven_m = maxf(0.0, float(data.get("driven_m", 0.0)))

@@ -1,0 +1,182 @@
+extends Node3D
+## A crow. It sits on a post, a pole or a treetop, turns its head and shifts about, and goes up
+## with a caw when something loud happens. Later, when it is quiet again, it comes back.
+
+enum Mood { PERCHED, FLYING, GONE, LANDING }
+
+const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
+const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
+const SEEN_FROM := 200.0
+const CLIMB := 5.5
+const CRUISE := 11.0
+const FLY_TIME := 11.0
+const BEAT := 4.6  # Wing beats a second as it climbs.
+
+var life: Node3D
+var mood := Mood.PERCHED
+var perch := Vector3.ZERO
+var facing := 0.0
+var wait := 0.0  # Before it reacts, so they do not all go in the same moment.
+var velocity := Vector3.ZERO
+## Set once the fence or the pole it sat on is gone.
+var homeless := false
+
+var _still := MeshInstance3D.new()
+var _body := MeshInstance3D.new()
+var _wings: Array[Node3D] = []
+var _tips: Array[Node3D] = []
+var _clock := randf() * 10.0
+var _way := Vector3.FORWARD
+var _left := 0.0
+var _caws := false
+var _shuffle := 0.0
+
+
+func setup(manager: Node3D, at: Vector3, yaw: float, caws: bool) -> void:
+	life = manager
+	perch = at
+	facing = yaw
+	position = at
+	rotation.y = yaw
+	_caws = caws
+
+
+func _ready() -> void:
+	_still.mesh = Builder.crow(&"perched")
+	_body.mesh = Builder.crow(&"body")
+	for part: MeshInstance3D in [_still, _body]:
+		part.visibility_range_end = SEEN_FROM
+		add_child(part)
+	for way: float in [1.0, -1.0]:
+		var wing := MeshInstance3D.new()
+		wing.mesh = Builder.crow(&"inner")
+		wing.position = Vector3(0.035 * way, 0.025, -0.03)
+		# The other wing is the same one turned over.
+		if way < 0.0:
+			wing.rotation.z = PI
+		var tip := MeshInstance3D.new()
+		tip.mesh = Builder.crow(&"outer")
+		tip.position.x = Builder.WING_SPAN
+		for part: MeshInstance3D in [wing, tip]:
+			part.visibility_range_end = SEEN_FROM
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wing.add_child(tip)
+		_body.add_child(wing)
+		_wings.append(wing)
+		_tips.append(tip)
+	_show_sitting(true)
+
+
+func airborne() -> bool:
+	return mood == Mood.FLYING or mood == Mood.LANDING
+
+
+func _show_sitting(sits: bool) -> void:
+	_still.visible = sits
+	_body.visible = not sits
+
+
+## Something frightened it, over there in world metres.
+func startle(from: Vector3, after: float) -> void:
+	if mood != Mood.PERCHED or wait > 0.0:
+		return
+	wait = maxf(after, 0.01)
+	var out := (position - from) * Vector3(1, 0, 1)
+	_way = (out.normalized() if out.length() > 0.5 else Vector3.FORWARD.rotated(Vector3.UP, facing)).rotated(Vector3.UP, randf_range(-0.7, 0.7))
+
+
+func tick(delta: float) -> void:
+	_clock += delta
+	match mood:
+		Mood.PERCHED:
+			_sit(delta)
+		Mood.FLYING:
+			_fly(delta)
+		Mood.GONE:
+			_left -= delta
+			if _left <= 0.0 and not homeless and life.quiet_at(perch):
+				mood = Mood.LANDING
+				visible = true
+				position = perch + _way * 70.0 + Vector3.UP * 24.0
+				velocity = -_way * CRUISE
+				_show_sitting(false)
+		Mood.LANDING:
+			_land(delta)
+
+
+func _sit(delta: float) -> void:
+	if wait > 0.0:
+		wait -= delta
+		if wait <= 0.0:
+			_take_off()
+		return
+	_shuffle -= delta
+	if _shuffle <= 0.0:
+		_shuffle = randf_range(1.2, 5.0)
+		facing += randf_range(-0.5, 0.5)
+	rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-9.0 * delta))
+	rotation.x = 0.07 * maxf(0.0, sin(_clock * 0.8) - 0.6) * sin(_clock * 9.0)
+
+
+func _take_off() -> void:
+	mood = Mood.FLYING
+	_left = FLY_TIME
+	_show_sitting(false)
+	velocity = _way * 3.0 + Vector3.UP * CLIMB
+	Audio.play("flap", global_position)
+	if _caws:
+		Audio.play("caw", global_position)
+
+
+func _fly(delta: float) -> void:
+	_left -= delta
+	var gone := FLY_TIME - _left
+	# Hard up at first, then level and away, in a wide curve.
+	_way = _way.rotated(Vector3.UP, delta * 0.12 * (1.0 if perch.x + perch.z > 0.0 else -1.0))
+	var wish := _way * CRUISE + Vector3.UP * (CLIMB if gone < 2.6 else 0.5 * sin(gone))
+	velocity = velocity.lerp(wish, 1.0 - exp(-1.6 * delta))
+	_glide(delta, 1.0 if gone < 3.2 else 0.62)
+	if _left <= 0.0:
+		mood = Mood.GONE
+		visible = false
+		_left = randf_range(45.0, 80.0)
+
+
+func _land(delta: float) -> void:
+	var out := perch - position
+	var gap := out.length()
+	if gap < 0.25 or homeless:
+		position = perch
+		rotation = Vector3(0, facing, 0)
+		mood = Mood.PERCHED
+		_show_sitting(true)
+		if homeless:
+			visible = false
+			mood = Mood.GONE
+			_left = INF
+		return
+	var fast := clampf(gap * 0.75, 1.6, CRUISE)
+	velocity = velocity.lerp(out.normalized() * fast, 1.0 - exp(-3.5 * delta))
+	if gap < 1.2:
+		velocity = out.normalized() * fast
+	_glide(delta, 0.4 if gap > 14.0 else 1.0)
+
+
+func _glide(delta: float, effort: float) -> void:
+	position += velocity * delta
+	var flat := Vector2(velocity.x, velocity.z).length()
+	if flat > 0.2:
+		rotation.y = lerp_angle(rotation.y, atan2(-velocity.x, -velocity.z), 1.0 - exp(-6.0 * delta))
+	rotation.x = lerpf(rotation.x, clampf(atan2(velocity.y, flat) * 0.6, -0.5, 0.7), 1.0 - exp(-6.0 * delta))
+	var beat := _clock * TAU * BEAT * lerpf(0.6, 1.0, effort)
+	var lift := sin(beat) * 0.75 * effort + 0.10
+	var bend := sin(beat - 0.9) * 0.6 * effort
+	_wings[0].rotation.z = lift
+	_wings[1].rotation.z = PI - lift
+	_tips[0].rotation.z = bend
+	_tips[1].rotation.z = -bend
+
+
+## How far up a wing is, for a check that it really beats.
+func wing_angle() -> float:
+	return _wings[0].rotation.z

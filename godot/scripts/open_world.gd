@@ -450,6 +450,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/social_hub/social_hub_manager.gd").boot(self, zone, player, trading))
+	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -981,6 +982,8 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if props and props.owns(node):
 		props.strike(node, amount, zone_hit)
 		return true
+	if node.is_in_group("wildlife"):
+		return get_node("Wildlife").strike(node, amount, zone_hit)
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
@@ -1852,6 +1855,14 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if reclamation_grid:
 			var grid_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == "") and get_node("StormDrains").offered() == ""
 			reclamation_grid.tick(grid_free, key, pressed)
+		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains"]:
+			var other := get_node_or_null(other_path)
+			if other and other.has_method("offered") and other.offered() != "":
+				wildlife_free = false
+		if reclamation_grid and reclamation_grid.offered() != "":
+			wildlife_free = false
+		get_node("Wildlife").tick(wildlife_free, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

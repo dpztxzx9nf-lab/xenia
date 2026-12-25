@@ -1061,7 +1061,10 @@ func _draw_signs() -> void:
 	var held := map.base_marks()
 	for i in mini(_bases.size(), held.size()):
 		if held[i]["claimed"] and _seen(_bases[i]):
-			_plate(_bases[i], held[i]["name"], held[i]["status"], Pins.SLATE, (held[i]["tint"] as Color).lightened(0.25), "", false)
+			var note := String(held[i]["status"])
+			if held[i].has("emblem") and String(held[i]["emblem"]) != "":
+				note = "%s  ·  %s" % [note, String(held[i]["emblem"]).capitalize()]
+			_plate(_bases[i], held[i]["name"], note, Pins.SLATE, (held[i]["tint"] as Color).lightened(0.25), "", false)
 	for id in _places:
 		if id != hovered and id != map.selected and _seen(_places[id]):
 			var look := Places.PLACES[id]

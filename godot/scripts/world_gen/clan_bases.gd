@@ -33,6 +33,7 @@ const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
 const Greenhouses := preload("res://scripts/world_gen/tycoon/base_greenhouse.gd")
 const Foundry := preload("res://scripts/world_gen/base_foundry.gd")
 const Fortifications := preload("res://scripts/world_gen/base_fortifications/base_fortifications.gd")
+const Dressing := preload("res://scripts/world_gen/clan_base_props/base_dressing.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -82,6 +83,7 @@ var market: Market
 var greenhouses: Greenhouses
 var foundry: Foundry
 var fortifications: Fortifications
+var dressing: Dressing
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -153,9 +155,14 @@ func _ready() -> void:
 	fortifications = Fortifications.new()
 	fortifications.setup(self, _zone, _player, _landmarks)
 	add_child(fortifications)
+	dressing = Dressing.new()
+	dressing.setup(self, _player)
+	add_child(dressing)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
+	if dressing:
+		dressing.restore()
 	if market:
 		market.restore()
 		market._refresh_all()
@@ -222,9 +229,12 @@ func _mark() -> void:
 	for i in bases.size():
 		var base := bases[i]
 		var held := claimed(i)
+		var flag: Dictionary = dressing.flag_of(i) if dressing else {}
 		found.append({
 			"at": Vector2(base["at"].x, base["at"].z), "name": base["name"], "tag": base["tag"], "claimed": held, "power": powered(i),
-			"tint": Look.TINTS[base["tint"]] if held else Pins.CLAN,
+			"tint": flag.get("primary", Look.TINTS[base["tint"]]) if held else Pins.CLAN,
+			"second": flag.get("secondary", Look.TINTS[base["tint"]]) if held else Pins.CLAN,
+			"emblem": flag.get("emblem", "shield") if held else "",
 			"status": "[%s]  %s" % [base["tag"], "POWER ON" if powered(i) else "BLACKOUT"] if held else "UNCLAIMED",
 		})
 	_marks = found
@@ -254,6 +264,8 @@ func release(i: int) -> void:
 	bases[i]["mine"] = {}
 	if clean_power:
 		clean_power.clear(i)
+	if dressing:
+		dressing.clear(i)
 	_settle(i)
 	_keep()
 	hud.announce("%s GIVEN UP" % String(bases[i]["name"]).to_upper(), "The banner is down and the power is off", "off")
@@ -307,6 +319,8 @@ func wipe() -> void:
 	foundry.reset()
 	if fortifications:
 		fortifications.reset()
+	if dressing:
+		dressing.wipe()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -335,7 +349,8 @@ func _settle(i: int) -> void:
 	_light(i)
 	var banner: Node3D = base["banner"]
 	if claimed(i):
-		Look.dress_banner(banner, base["tag"], Look.TINTS[base["tint"]])
+		var flag: Dictionary = dressing.flag_of(i) if dressing else {}
+		Look.dress_banner(banner, base["tag"], flag.get("primary", Look.TINTS[base["tint"]]), String(flag.get("emblem", "shield")), flag.get("secondary", Look.TINTS[base["tint"]]))
 	if base["hoist"] and (base["hoist"] as Tween).is_valid():
 		(base["hoist"] as Tween).kill()
 	(banner.get_node(^"Cloth") as Node3D).visible = claimed(i)
@@ -348,6 +363,8 @@ func _settle(i: int) -> void:
 		garage.relight()
 	if market:
 		market.refresh(i)
+	if dressing:
+		dressing.refresh(i)
 	_mark()
 	if was_on and not on:
 		_fall_silent(i)
@@ -380,11 +397,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open()) or (fortifications != null and fortifications.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open()) or (fortifications != null and fortifications.ui_open()) or (dressing != null and dressing.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), greenhouses.offered(), foundry.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else "", fortifications.offered() if fortifications else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), greenhouses.offered(), foundry.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else "", fortifications.offered() if fortifications else "", dressing.offered() if dressing else ""]:
 		if words != "":
 			return words
 	return ""
@@ -402,7 +419,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			market.close_ui()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	var busy := stash.ui_open() or benches.ui_open() or greenhouses.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open()) or (fortifications != null and fortifications.ui_open()) or (dressing != null and dressing.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
 	if what == &"panel" and greenhouses.at_barrel(Sites.PANEL):
@@ -421,8 +438,11 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	greenhouses.tick(free and not busy and what == &"" and (market == null or market.offered() == "") and (garage == null or garage.offered() == ""), key, pressed)
 	foundry.tick(i if what == &"foundry" else -1, key, pressed)
 	if fortifications:
-		var fort_free := free and not busy and what == &"" and foundry.offered() == "" and greenhouses.offered() == "" and (market == null or market.offered() == "") and (garage == null or garage.offered() == "")
+		var fort_free := free and not busy and what == &"" and foundry.offered() == "" and greenhouses.offered() == "" and (market == null or market.offered() == "") and (garage == null or garage.offered() == "") and (dressing == null or dressing.offered() == "")
 		fortifications.tick(fort_free, key, pressed)
+	if dressing:
+		var dress_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and foundry.offered() == "" and (clean_power == null or clean_power.offered() == "") and (garage == null or garage.offered() == "") and (market == null or market.offered() == "") and (fortifications == null or fortifications.offered() == "")
+		dressing.tick(dress_free or dressing.ui_open(), key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -443,7 +463,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				terminal.open_for(i, bases[i]["name"], bases[i]["tag"], bases[i]["tint"], claimed(i))
 				prompt.offer("", "")
 		_:
-			if garage == null or garage.offered() == "":
+			if (garage == null or garage.offered() == "") and (fortifications == null or fortifications.offered() == "") and (dressing == null or dressing.offered() == ""):
 				prompt.offer("", "")
 
 
@@ -495,6 +515,8 @@ func present(delta: float) -> void:
 	foundry.present(delta)
 	if fortifications:
 		fortifications.present(delta)
+	if dressing:
+		dressing.present(delta)
 	_inside = base_at(here)
 	_mind_hud()
 	_player.set_meta(&"exposure", exposure())
@@ -771,6 +793,8 @@ func save_claims() -> void:
 			kits[String(base["id"])] = clean_power.pack_of(i)
 	blob[_slot_key()] = held
 	blob[_power_key()] = kits
+	if dressing:
+		blob[_dress_key()] = dressing.pack()
 	var file := FileAccess.open(save_path, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not save the clan bases")
@@ -782,10 +806,15 @@ func _power_key() -> String:
 	return stash._slot_key().replace("stash:", "power:")
 
 
+func _dress_key() -> String:
+	return stash._slot_key().replace("stash:", "dress:")
+
+
 func load_claims() -> void:
 	var blob: Dictionary = stash._read_file()
 	var held: Variant = blob.get(_slot_key(), {})
 	var kits: Variant = blob.get(_power_key(), {})
+	var dressed: Variant = blob.get(_dress_key(), {})
 	for i in bases.size():
 		bases[i]["mine"] = {}
 		var row: Variant = held.get(String(bases[i]["id"])) if held is Dictionary else null
@@ -800,6 +829,8 @@ func load_claims() -> void:
 	if garage:
 		garage.load_state()
 		garage.apply_all()
+	if dressing:
+		dressing.unpack(dressed)
 
 
 # Raising

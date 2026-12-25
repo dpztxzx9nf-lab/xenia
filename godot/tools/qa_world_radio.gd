@@ -41,6 +41,8 @@ func _ready() -> void:
 	_check_squad()
 	_check_readout()
 	_check_night_bases()
+	_check_range_squelch()
+	_check_bound_keys()
 	_check_stimuli()
 	await _check_open_world()
 	print("DONE fails=", fails)
@@ -192,6 +194,59 @@ func _check_night_bases() -> void:
 	ok("daylight keeps clan-base siege traffic off the radio", radio.scan_alerts().is_empty())
 	clan_bases = null
 	radio.forced_night = false
+
+
+func _check_range_squelch() -> void:
+	var here := body.global_position
+	radio.forced_alerts = [Radio.alert_row("SUPPLY DROP INBOUND", here, here + Vector3(0.0, 0.0, -240.0), "Main Town")]
+	radio.power_on(1)
+	radio._refresh_bulletin(true)
+	var heard := radio.squelches
+	radio.forced_alerts = [Radio.alert_row("SUPPLY DROP INBOUND", here, here + Vector3(0.0, 0.0, -200.0), "Main Town")]
+	radio._refresh_bulletin(false)
+	ok("walking closer updates the distress range", "200 m" in radio.bulletin, radio.bulletin)
+	ok("a range tick does not restart the squelch", radio.squelches == heard, radio.squelches)
+	radio._refresh_bulletin(true)
+	ok("the repeat timer still squelches", radio.squelches == heard + 1, radio.squelches)
+	radio.forced_alerts.clear()
+
+
+func _check_bound_keys() -> void:
+	var action := "qa_radio_reload_n"
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var bind := InputEventKey.new()
+	bind.physical_keycode = KEY_N
+	InputMap.action_add_event(action, bind)
+	radio.power_off()
+	var press := InputEventKey.new()
+	press.physical_keycode = KEY_N
+	press.pressed = true
+	radio._unhandled_input(press)
+	var release := InputEventKey.new()
+	release.physical_keycode = KEY_N
+	release.pressed = false
+	radio._unhandled_input(release)
+	ok("a rebound N is left for the existing control", not radio.powered)
+	InputMap.erase_action(action)
+	radio._unhandled_input(press)
+	radio._unhandled_input(release)
+	ok("an unbound N still powers the radio", radio.powered and radio.channel == 1)
+	radio.power_on(3)
+	var call := "qa_radio_call_j"
+	if not InputMap.has_action(call):
+		InputMap.add_action(call)
+	var call_bind := InputEventKey.new()
+	call_bind.physical_keycode = KEY_J
+	InputMap.action_add_event(call, call_bind)
+	radio.last_callout = ""
+	var tap := InputEventKey.new()
+	tap.physical_keycode = KEY_J
+	tap.pressed = true
+	radio._unhandled_input(tap)
+	ok("a rebound J is left for the existing control", radio.last_callout == "")
+	InputMap.erase_action(call)
+	radio.power_off()
 
 
 func _check_stimuli() -> void:

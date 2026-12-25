@@ -95,6 +95,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _can_listen():
 		return
 	if event is InputEventKey and not event.echo and event.physical_keycode == RADIO_KEY:
+		if _is_bound(event):
+			return
 		if event.pressed:
 			_held = true
 			_hold = 0.0
@@ -109,8 +111,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not powered or channel != 3:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and CALLOUT_KEYS.has(event.physical_keycode):
+		if _is_bound(event):
+			return
 		send_callout(String(CALLOUT_KEYS[event.physical_keycode]))
 		get_viewport().set_input_as_handled()
+
+
+## Someone who has put one of their own controls on N, J, K, U or I keeps it.
+func _is_bound(event: InputEvent) -> bool:
+	if event is InputEventKey and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+		return true
+	for action in InputMap.get_actions():
+		if not String(action).begins_with("ui_") and event.is_action(action):
+			return true
+	return false
 
 
 func _process(delta: float) -> void:
@@ -133,9 +147,9 @@ func _process(delta: float) -> void:
 func _can_listen() -> bool:
 	if player == null or not is_instance_valid(player):
 		return false
-	if Boot.map_open or bool(player.get("dying")) or bool(player.get("match_controls_locked")):
+	if Boot.map_open or player.get("dying") == true or player.get("match_controls_locked") == true:
 		return false
-	if bool(player.get("chat_controls_locked")) or bool(player.get("overlay_locked")):
+	if player.get("chat_controls_locked") == true or player.get("overlay_locked") == true:
 		return false
 	return true
 
@@ -451,15 +465,25 @@ func _refresh_bulletin(force_squelch: bool) -> void:
 					traffic = "RX"
 		_:
 			next = "Radio off"
-	var changed := next != _seen
+	var traffic_id := _traffic_id(next)
+	var fresh := traffic_id != _seen
 	bulletin = next
-	if force_squelch or changed:
-		_seen = next
+	if force_squelch or fresh:
+		_seen = traffic_id
 		_repeat = REPEAT
 		if channel != 3 or traffic != "STATIC":
 			_squelch_left = 0.55
 			squelches += 1
 			_play(_squelch, -9.0 if speaker else -19.0)
+
+
+## Range metres change as the player walks. Those ticks update the plate without a new squelch.
+func _traffic_id(text: String) -> String:
+	var stable := text
+	var rx := RegEx.new()
+	rx.compile("\\d+ m")
+	stable = rx.sub(stable, "m", true)
+	return "%d|%s" % [channel, stable]
 
 
 func _add_drop(rows: Array[Dictionary], here: Vector3) -> void:

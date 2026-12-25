@@ -2,10 +2,14 @@ extends Node3D
 ## Solo movement time trial. Existing Xenia player, local profile only.
 const PLAYER := preload("res://scenes/player.tscn")
 const CAMERA := preload("res://scripts/orbit_camera.gd")
-const HUD := preload("res://scripts/hud_preferences.gd")
+const COURSE_HUD := preload("res://scripts/challenge_hud.gd")
+const RECORDS := preload("res://scripts/challenge_records.gd")
+const GATE := preload("res://scripts/challenge_gate.gd")
+const MENU := preload("res://scripts/range_select.gd")
 const CANYON := preload("res://scripts/parkour_canyon.gd")
 const FLOOR := Boot.PLANET_RADIUS
-const RECORD := "user://parkour_rush.cfg"
+const COURSE := "parkour_rush"
+const RESTART_COUNT := 1.2
 const FALL_PENALTY := 3.0
 const ROUTE: Array[Vector3] = [
 	Vector3(0, 0, 3), Vector3(-1.3, 0.15, -4.2),
@@ -18,40 +22,28 @@ const SIZES: Array[Vector2] = [
 	Vector2(3.65, 3.7), Vector2(5.2, 4.3), Vector2(4.5, 3.75),
 	Vector2(4.65, 3.65), Vector2(6.8, 5.6),
 ]
-const ACCENT := Color("7FDFCE")
-const GOLD := Color("FFD685")
-const TEXT := Color("FAF2E3")
 
 var runner: CharacterBody3D
 var moving_deck: AnimatableBody3D
 var _rig: Node3D
 var _time := 0.0
 var _clock := 0.0
-var _best := 0.0
 var _count_in := 3.0
+var _count_length := 3.0
 var _falls := 0
 var _checkpoint := 0
 var _done := false
-var _new_best := false
-var _status_left := 0.0
-var _time_label: Label
-var _route_label: Label
-var _best_label: Label
-var _notice: Label
-var _finish_panel: CenterContainer
-var _result: Label
-var _retry_button: Button
-var _hud_group: Control
-var _markers: Dictionary = {}
-var _active: StandardMaterial3D
-var _dim: StandardMaterial3D
+var _splits := PackedInt32Array()
+var _record_splits := PackedInt32Array()
+var _record_time := 0
+var _hud: COURSE_HUD
+var _gates: Dictionary = {}
 var _previous_map := false
 
 
 func _ready() -> void:
 	_previous_map = Boot.map_open
 	Boot.map_open = true
-	_load_record()
 	_build_course()
 	var rig := Node3D.new()
 	rig.set_script(CAMERA)
@@ -74,6 +66,7 @@ func _ready() -> void:
 	_rig = rig
 	add_child(rig)
 	_build_hud()
+	_load_record()
 	_refresh_markers()
 	_update_hud()
 
@@ -88,9 +81,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if _count_in > 0.0:
 		_count_in = maxf(0.0, _count_in - delta)
-		_notice.text = str(ceili(_count_in)) if _count_in > 0.0 else "GO"
-		if _count_in <= 0.0:
-			_status_left = 0.65
+		var lit := mini(3, 1 + int((_count_length - _count_in) / _count_length * 3.0))
+		_gates[0].light(3 if _count_in <= 0.0 else lit, GATE.GO if _count_in <= 0.0 else GATE.CORAL)
+		if _count_in > 0.0:
+			_hud.count(lit)
+		else:
+			_hud.go()
 			Boot.map_open = false
 		return
 	_clock += delta
@@ -102,16 +98,13 @@ func _physics_process(delta: float) -> void:
 	elif runner.is_on_floor() or absf(runner.velocity.y) <= 0.32:
 		if _checkpoint == 0 and _inside(2, foot):
 			_checkpoint = 2
-			_checkpoint_notice()
+			_reach_checkpoint()
 		elif _checkpoint == 2 and _inside(4, foot):
 			_checkpoint = 4
-			_checkpoint_notice()
+			_reach_checkpoint()
 		elif _checkpoint == 4 and _inside(7, foot):
 			_finish()
-	if _status_left > 0.0:
-		_status_left = maxf(0.0, _status_left - delta)
-		if _status_left == 0.0 and not _done:
-			_notice.text = ""
+			return
 	_update_hud()
 
 
@@ -122,7 +115,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _done:
+	if event.is_action_pressed("reload"):
+		get_viewport().set_input_as_handled()
+		_retry()
+	elif _done and COURSE_HUD.is_next(event):
+		get_viewport().set_input_as_handled()
+		_next_course()
+	elif _done:
 		Controller.consume_gameplay_button(event)
 
 
@@ -132,10 +131,14 @@ func _inside(index: int, foot: Vector3) -> bool:
 	return absf(diff.x) < h.x and absf(diff.z) < h.y and diff.y >= -0.05 and diff.y < 0.08
 
 
-func _checkpoint_notice() -> void:
+func _reach_checkpoint() -> void:
+	_splits.append(_score())
 	_refresh_markers()
-	_notice.text = "CHECKPOINT %d / 2" % (1 if _checkpoint == 2 else 2)
-	_status_left = 1.1
+	_hud.notice("CHECKPOINT %d / 2" % _splits.size(), 1.1)
+
+
+func _score() -> int:
+	return roundi(_time * 1000.0)
 
 
 func _reset_fall() -> void:
@@ -145,8 +148,7 @@ func _reset_fall() -> void:
 	runner.respawn()
 	runner.reset_physics_interpolation()
 	_rig.set("_follow", runner.global_position)
-	_notice.text = "FALL  +3.00s"
-	_status_left = 1.15
+	_hud.notice("FALL  +3 s", 1.15)
 
 
 func _finish() -> void:
@@ -154,33 +156,22 @@ func _finish() -> void:
 		return
 	_done = true
 	Boot.map_open = true
-	_notice.text = ""
+	var time := _score()
+	_splits.append(time)
+	_refresh_markers()
+	_update_hud()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	FriendsRecords.record(FriendsRecords.board("parkour_rush"), roundi(_time * 1000.0))
-	_new_best = _best <= 0.0 or _time < _best
-	if _new_best:
-		_best = _time
-		var data := ConfigFile.new()
-		data.set_value("parkour_rush", "best_seconds", _best)
-		data.save(RECORD)
-	_result.text = "%s   /   %d FALL%s\n%s %s" % [
-		_fmt(_time), _falls, "" if _falls == 1 else "S",
-		"NEW BEST" if _new_best else "BEST", _fmt(_best),
-	]
-	_finish_panel.show()
-	_retry_button.grab_focus()
+	FriendsRecords.record(FriendsRecords.board(COURSE), time)
+	var fastest := RECORDS.save(COURSE, time, _splits)
+	_gates[7].light(3, COURSE_HUD.medal_tint(RECORDS.medal(COURSE, time)))
+	_hud.finish(true, time, _record_time, fastest, [["FALLS", str(_falls)], ["FALL PENALTY", "+%d s" % roundi(_falls * FALL_PENALTY)]],
+		"CLEAN RUN   NO FALLS" if _falls == 0 else "")
 
 
 func _load_record() -> void:
-	var data := ConfigFile.new()
-	if data.load(RECORD) == OK:
-		var elapsed := float(data.get_value("parkour_rush", "best_seconds", 0.0))
-		if is_finite(elapsed) and elapsed > 0.0:
-			_best = elapsed
-
-
-func _fmt(seconds: float) -> String:
-	return "%05.2fs" % seconds
+	_record_time = RECORDS.best(COURSE)
+	_record_splits = RECORDS.splits(COURSE)
+	_hud.set_best(_record_time)
 
 
 func _world(local_at: Vector3) -> Vector3:
@@ -193,9 +184,6 @@ func _build_course() -> void:
 	canyon.route = ROUTE
 	canyon.sizes = SIZES
 	add_child(canyon)
-	_active = Boot.unshaded(ACCENT)
-	_dim = Boot.unshaded(Color("8A5A44"))
-	var timber := Boot.matte(Color("7A4A32"))
 	for index in ROUTE.size():
 		var size := SIZES[index]
 		var platform: PhysicsBody3D
@@ -217,148 +205,77 @@ func _build_course() -> void:
 		platform.add_child(hit)
 		add_child(platform)
 		if index in [0, 2, 4, 7]:
-			_gate(platform, index, size.x, timber)
+			_gate(platform, index, size.x)
 		if index == 3:
 			CANYON.dress_basket(platform, size)
 
 
-func _gate(platform: Node3D, index: int, width: float, support: Material) -> void:
-	var cross := minf(2.38, width * 0.43)
-	var gate_z := -0.4 if index > 0 else -2.0
-	for side: float in [-1.0, 1.0]:
-		_visual(platform, Vector3(side * cross, 1.31, gate_z), Vector3(0.17, 2.62, 0.25), support)
-	_visual(platform, Vector3(0, 2.67, gate_z), Vector3(cross * 2.0 + 0.18, 0.28, 0.30), support)
-	var bar := _visual(platform, Vector3(0, 2.64, gate_z + 0.164), Vector3(cross * 2.0, 0.074, 0.03), _active)
-	var text := "START" if index == 0 else ("FINISH" if index == 7 else ("CHECKPOINT 01" if index == 2 else "CHECKPOINT 02"))
-	_visual(platform, Vector3(0, 3.09, gate_z - 0.05), Vector3(text.length() * 0.27 + 0.4, 0.56, 0.07), support)
-	var label := _sign(text, platform, Vector3(0, 3.10, gate_z), ACCENT, 56, 0.008)
-	_markers[index] = [bar, label]
+func _gate(platform: Node3D, index: int, width: float) -> void:
+	var gate := GATE.new()
+	gate.name = "Gate"
+	gate.kind = "start" if index == 0 else ("finish" if index == 7 else "gate")
+	gate.title = "START" if index == 0 else ("FINISH" if index == 7 else str(index / 2))
+	gate.half = minf(2.38, width * 0.43)
+	if index in [2, 4]:
+		gate.turn = int(signf(ROUTE[index + 1].x - ROUTE[index].x))
+	gate.position.z = -0.4 if index > 0 else -2.0
+	platform.add_child(gate)
+	_gates[index] = gate
 
 
 func _refresh_markers() -> void:
-	var next := 2 if _checkpoint == 0 else (4 if _checkpoint == 2 else 7)
-	for idx in _markers:
-		var nodes: Array = _markers[idx]
-		var bar := nodes[0] as MeshInstance3D
-		var label := nodes[1] as Label3D
-		bar.material_override = _active if idx == next else _dim
-		label.modulate = ACCENT if idx == next else Color("F3DCC4")
-
-
-func _visual(parent: Node3D, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.material_override = material
-	node.position = at
-	parent.add_child(node)
-	return node
-
-
-func _sign(value: String, parent: Node3D, at: Vector3, color: Color, fs: int, px: float) -> Label3D:
-	var label := Label3D.new()
-	label.position = at
-	label.text = value
-	label.modulate = color
-	label.outline_size = 0
-	label.font_size = fs
-	label.pixel_size = px
-	parent.add_child(label)
-	return label
+	var next := 7 if _checkpoint == 4 else _checkpoint + 2
+	for index: int in [2, 4]:
+		_gates[index].set_state(GATE.ACTIVE if index == next else (GATE.CLEARED if index < next else GATE.WAITING))
+	_gates[7].light(3 if next == 7 else 0, GATE.STATE_TINTS[GATE.ACTIVE])
 
 
 func _build_hud() -> void:
-	var canvas := CanvasLayer.new()
-	add_child(canvas)
-	_hud_group = HUD.anchored_group(canvas, Control.PRESET_TOP_LEFT, Vector2(36.0, 26.0))
-	var stack := VBoxContainer.new()
-	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_group.add_child(stack)
-	stack.add_theme_constant_override("separation", 3)
-	stack.add_child(_label("LOCAL GAMES   /   MOVEMENT", 14, ACCENT))
-	stack.add_child(_label("PARKOUR RUSH", 34, TEXT))
-	_time_label = _label("", 29, TEXT)
-	stack.add_child(_time_label)
-	_route_label = _label("", 17, GOLD)
-	stack.add_child(_route_label)
-	_best_label = _label("", 17, TEXT)
-	stack.add_child(_best_label)
-	stack.add_child(_label("SPRINT • JUMP    /    FALL +3s", 15, TEXT))
-
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	canvas.add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_notice = _label("3", 54, GOLD)
-	_notice.position = Vector2.ZERO
-	center.add_child(_notice)
-
-	_finish_panel = CenterContainer.new()
-	canvas.add_child(_finish_panel)
-	_finish_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color("202D39")
-	box.border_color = ACCENT
-	box.set_border_width_all(1)
-	box.set_corner_radius_all(9)
-	box.set_content_margin_all(28)
-	panel.add_theme_stylebox_override("panel", box)
-	_finish_panel.add_child(panel)
-	var buttons := VBoxContainer.new()
-	buttons.custom_minimum_size.x = 350
-	buttons.add_theme_constant_override("separation", 12)
-	panel.add_child(buttons)
-	buttons.add_child(_label("COURSE COMPLETE", 28, TEXT))
-	_result = _label("", 19, GOLD)
-	buttons.add_child(_result)
-	_retry_button = _button(buttons, "RACE AGAIN", _retry)
-	_button(buttons, "BACK TO LOCAL GAMES", _back)
-	_finish_panel.hide()
-	Settings.changed.connect(_apply_hud_settings)
-	_apply_hud_settings()
-
-
-func _apply_hud_settings() -> void:
-	_hud_group.scale = Vector2.ONE * HUD.hud_scale()
-	for child in _hud_group.get_child(0).get_children():
-		if child is Label:
-			HUD.contrast_label(child)
+	_hud = COURSE_HUD.new()
+	_hud.course = COURSE
+	add_child(_hud)
+	_hud.retry.connect(_retry)
+	_hud.next.connect(_next_course)
+	_hud.leave.connect(_back)
 
 
 func _update_hud() -> void:
-	_time_label.text = _fmt(_time)
-	_route_label.text = "%s  /  %d FALL%s" % [
-		"CHECKPOINT 01" if _checkpoint == 0 else ("CHECKPOINT 02" if _checkpoint == 2 else "FINISH"),
-		_falls, "" if _falls == 1 else "S",
-	]
-	_best_label.text = "BEST  " + (_fmt(_best) if _best > 0.0 else "—")
+	var now := _score()
+	_hud.show_time(now, "FALLS  +%d s" % roundi(_falls * FALL_PENALTY) if _falls > 0 else "")
+	_hud.show_pace(RECORDS.pace(now, _splits, _record_splits, _record_time))
+	_hud.show_remaining(3 - _splits.size(), 3, "GATES", "JUMP TO " + ("FINISH" if _checkpoint == 4 else "CHECKPOINT %d" % (_splits.size() + 1)))
 
 
-func _label(value: String, size: int, color: Color) -> Label:
-	var label := Label.new()
-	label.text = value
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_shadow_color", Color("10191F"))
-	label.add_theme_constant_override("shadow_offset_x", 1)
-	label.add_theme_constant_override("shadow_offset_y", 2)
-	return label
-
-
-func _button(parent: Control, title: String, action: Callable) -> Button:
-	var button := Button.new()
-	button.text = title
-	button.custom_minimum_size.y = 45
-	button.pressed.connect(action)
-	parent.add_child(button)
-	return button
-
-
+## Starts over on the spot, with nothing reloaded.
 func _retry() -> void:
-	get_tree().reload_current_scene()
+	_hud.start_over()
+	Boot.map_open = true
+	_done = false
+	_count_length = RESTART_COUNT
+	_count_in = RESTART_COUNT
+	_clock = 0.0
+	_time = 0.0
+	_falls = 0
+	_checkpoint = 0
+	_splits.clear()
+	moving_deck.position.x = ROUTE[3].x
+	runner.spawn_point = _world(ROUTE[0] + Vector3.UP * 0.05)
+	runner.respawn()
+	Boot.face_direction(runner, Vector3.UP, Vector3.FORWARD)
+	runner.reset_physics_interpolation()
+	_rig.set("yaw", 0.0)
+	_rig.set("pitch", -0.18)
+	_rig.set("_heading", Vector3.FORWARD)
+	_rig.set("_follow", runner.global_position)
+	_load_record()
+	_refresh_markers()
+	_update_hud()
+	Input.mouse_mode = Boot.gameplay_mouse_mode()
+
+
+func _next_course() -> void:
+	_previous_map = false
+	MENU.open_course(get_tree(), RECORDS.COURSES[COURSE]["next"])
 
 
 func _back() -> void:

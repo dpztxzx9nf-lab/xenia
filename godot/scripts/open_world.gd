@@ -22,6 +22,7 @@ const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
+const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -115,6 +116,7 @@ var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
 var wrecks: SearchableWrecks
+var landmarks: Landmarks
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
@@ -254,6 +256,9 @@ func _furnish() -> void:
 	wrecks = SearchableWrecks.new()
 	wrecks.setup(zone, player, not Net.using_dedicated)
 	add_child(wrecks)
+	landmarks = Landmarks.new()
+	landmarks.setup(zone, player, not Net.using_dedicated)
+	add_child(landmarks)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -1283,6 +1288,7 @@ func _tick_interact(delta: float) -> void:
 
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
+	free = free and player.traversal == null
 	if loot:
 		loot.tick(free, key, pressed)
 	if wrecks:
@@ -1290,6 +1296,8 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if loot and loot.hud and loot.hud.offered() != "":
 			wreck_free = false
 		wrecks.tick(wreck_free, key, pressed)
+	if landmarks:
+		landmarks.tick(free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == ""), key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.

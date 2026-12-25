@@ -1,8 +1,11 @@
 extends "res://scripts/arena_hud.gd"
 ## The Zombie Rounds display: round badge, zombies left, points, health and armor, round
-## banners, and short callouts when plates break or a howler rallies the dead.
+## banners, short callouts when plates break or a howler rallies the dead, the Riot
+## Commander's plates and health, timers for what the dead dropped, and the weapon's tier.
 
 const Backing := preload("res://scripts/hud_backing.gd")
+const Drops := preload("res://scripts/zrounds_drops.gd")
+const Upgrades := preload("res://scripts/zrounds_upgrades.gd")
 const FILL := Color(0.045, 0.07, 0.10, 0.86)
 const TRACK := Color(1, 1, 1, 0.13)
 const ORANGE := Color("F56B1A")
@@ -14,6 +17,8 @@ const BAR := 280.0
 const PLATE := 30.0
 const CALLOUT_TIME := 1.9
 const MOST_CALLOUTS := 3
+const COMMAND_BAR := 520.0
+const BOOST := Vector2(238, 54)
 
 var _score: Control
 var _number: Label
@@ -34,6 +39,14 @@ var _banner_note: Label
 var _banner_plate: Panel
 var _banner_tween: Tween
 var _callouts: VBoxContainer
+var _command: Control
+var _command_armor: Panel
+var _command_health: Panel
+var _boost_row: Control
+var _boosts: Array[Dictionary] = []
+var _tier_badge: Panel
+var _tier_mark: Label
+var _tier_skin: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -53,6 +66,8 @@ func _ready() -> void:
 	_wave_fill = _panel(_score, Rect2(108, 75, 208, 6), GOLD, 3)
 	_build_vitals()
 	_build_banner()
+	_build_command()
+	_build_boosts()
 	_callouts = VBoxContainer.new()
 	_callouts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_callouts.add_theme_constant_override("separation", 6)
@@ -103,7 +118,7 @@ func _apply_settings() -> void:
 	if _callouts == null:
 		return  # The base display calls this before the rest is built.
 	var factor := Vector2.ONE * HUD_PREFS.hud_scale()
-	for group: Control in [_score, _vitals, _banner]:
+	for group: Control in [_score, _vitals, _banner, _command, _boost_row]:
 		group.scale = factor
 	for label: Label in [_phase, _prompt]:
 		label.pivot_offset = Vector2(330, 0)
@@ -134,6 +149,86 @@ func set_vitals(health: float, most: float, plates: float, level: int) -> void:
 	for i in 3:
 		_plate_slots[i].visible = i < level
 		_fill(_plate_fills[i], (BAR - 12.0) / 3.0, clampf(plates / PLATE - i, 0.0, 1.0))
+
+
+# Plates over health, across the top while the Commander stands.
+func _build_command() -> void:
+	_command = HUD_PREFS.anchored_group(self, Control.PRESET_CENTER_TOP, Vector2(0, 20))
+	var left := -COMMAND_BAR * 0.5
+	_panel(_command, Rect2(left - 14, 0, COMMAND_BAR + 28, 78), FILL, 10)
+	_panel(_command, Rect2(left - 14, 0, 6, 78), LOW, 3)
+	_text(_command, "ARMORED RIOT COMMANDER", 19, Color.WHITE, Rect2(left, 5, 360, 26))
+	_text(_command, "ARMOR  /  HEALTH", 13, SOFT, Rect2(left + COMMAND_BAR - 160, 10, 160, 20), HORIZONTAL_ALIGNMENT_RIGHT)
+	_panel(_command, Rect2(left, 35, COMMAND_BAR, 12), TRACK, 3)
+	_command_armor = _panel(_command, Rect2(left, 35, COMMAND_BAR, 12), ARMOR, 3)
+	for i in range(1, 8):
+		_panel(_command, Rect2(left + COMMAND_BAR * i / 8.0 - 1.5, 35, 3, 12), Color(FILL, 1.0), 0)
+	_panel(_command, Rect2(left, 53, COMMAND_BAR, 15), TRACK, 3)
+	_command_health = _panel(_command, Rect2(left, 53, COMMAND_BAR, 15), LOW, 3)
+	_command.hide()
+
+
+## The bar from the base display makes way for this one. Below zero there is no boss.
+func set_boss(amount: float) -> void:
+	_boss_box.hide()
+	if _command == null:
+		return
+	_command.visible = amount >= 0.0
+	_fill(_command_health, COMMAND_BAR, clampf(amount, 0.0, 1.0))
+
+
+func set_boss_armor(share: float) -> void:
+	_fill(_command_armor, COMMAND_BAR, clampf(share, 0.0, 1.0))
+
+
+func _build_boosts() -> void:
+	_boost_row = HUD_PREFS.anchored_group(self, Control.PRESET_CENTER_BOTTOM, Vector2(0, -30))
+	for row: Array in [[Drops.Kind.DOUBLE, "2X", Drops.DOUBLE_TIME], [Drops.Kind.INSTA, "1HIT", Drops.INSTA_TIME]]:
+		var tint: Color = Drops.TINTS[row[0]]
+		var pill := Control.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_boost_row.add_child(pill)
+		_panel(pill, Rect2(Vector2(0, -BOOST.y), BOOST), FILL, 9)
+		_panel(pill, Rect2(0, -BOOST.y, 54, BOOST.y), tint, 9)
+		_text(pill, row[1], 24 if row[1] == "2X" else 17, Color("1B2130") if row[0] == Drops.Kind.DOUBLE else Color.WHITE, Rect2(0, -BOOST.y + (9 if row[1] == "2X" else 14), 54, 30), HORIZONTAL_ALIGNMENT_CENTER)
+		_text(pill, Drops.TITLES[row[0]], 14, Color.WHITE, Rect2(64, -BOOST.y + 11, 126, 20))
+		var clock := _text(pill, "", 24, tint, Rect2(182, -BOOST.y + 3, 48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
+		_panel(pill, Rect2(64, -13, 164, 5), TRACK, 2)
+		_boosts.append({"pill": pill, "clock": clock, "bar": _panel(pill, Rect2(64, -13, 164, 5), tint, 2), "whole": row[2]})
+
+
+## Seconds left of Double Points and Insta-Kill.
+func set_boosts(double_left: float, insta_left: float) -> void:
+	var lefts := [double_left, insta_left]
+	var shown := int(double_left > 0.0) + int(insta_left > 0.0)
+	var x := -0.5 * (shown * BOOST.x + maxi(0, shown - 1) * 12.0)
+	for i in 2:
+		var it := _boosts[i]
+		var left: float = lefts[i]
+		it["pill"].visible = left > 0.0
+		if left <= 0.0:
+			continue
+		it["pill"].position.x = x
+		x += BOOST.x + 12.0
+		it["clock"].text = str(ceili(left))
+		_fill(it["bar"], 164.0, clampf(left / float(it["whole"]), 0.0, 1.0))
+		# The last seconds pulse.
+		it["pill"].modulate.a = 1.0 if left > 5.0 or HUD_PREFS.reduced_flashes() else 0.72 + 0.28 * cos(left * TAU)
+
+
+## Stands after the name of the weapon in hand. The first tier has no badge.
+func set_tier(beside: Label, tier: int) -> void:
+	if _tier_badge == null:
+		_tier_badge = _panel(beside, Rect2(0, -1, 72, 24), Color.WHITE, 6)
+		_tier_skin = _tier_badge.get_theme_stylebox("panel")
+		_tier_mark = _text(_tier_badge, "", 15, Color("10151F"), Rect2(0, 1, 72, 22), HORIZONTAL_ALIGNMENT_CENTER)
+	_tier_badge.visible = tier > Upgrades.FIRST
+	if not _tier_badge.visible:
+		return
+	_tier_mark.text = Upgrades.MARKS[tier]
+	_tier_skin.bg_color = Upgrades.TINTS[tier]
+	var wide := beside.get_theme_font("font").get_string_size(beside.text, HORIZONTAL_ALIGNMENT_LEFT, -1, beside.get_theme_font_size("font_size")).x
+	_tier_badge.position.x = wide + 10.0
 
 
 func show_banner(title: String, note: String, tint := ORANGE) -> void:

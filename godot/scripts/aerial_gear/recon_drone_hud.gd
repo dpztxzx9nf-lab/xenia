@@ -88,7 +88,7 @@ func warning() -> String:
 
 
 func _draw_board() -> void:
-	if drone == null:
+	if not is_instance_valid(drone):
 		return
 	var font := _board.get_theme_default_font()
 	var whole := _board.size

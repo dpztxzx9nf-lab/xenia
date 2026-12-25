@@ -1,16 +1,18 @@
 extends RefCounted
 ## Unaware, investigating, alerted. The numbers live on the zombie already: chasing is
-## alerted, walking to a noise is investigating, and the rest is unaware.
+## alerted, walking to a noise is investigating, and the rest is unaware. Raiders are in the same
+## group without those numbers, and null cannot be turned into a bool or a float.
 
 enum State { UNAWARE, INVESTIGATING, ALERTED }
 
 
 static func of(zombie: Node) -> int:
-	if zombie == null or not is_instance_valid(zombie) or bool(zombie.get("dead")):
+	if zombie == null or not is_instance_valid(zombie) or zombie.get("dead") == true:
 		return State.UNAWARE
-	if bool(zombie.get("_chasing")):
+	if zombie.get("_chasing") == true:
 		return State.ALERTED
-	if float(zombie.get("_lure_left")) > 0.0:
+	var lure_left: Variant = zombie.get("_lure_left")
+	if lure_left is float and lure_left > 0.0:
 		return State.INVESTIGATING
 	return State.UNAWARE
 

@@ -1,16 +1,31 @@
 extends "res://tools/qa_open_world.gd"
 ## The recon drone and the parachute in the open world, played alone with real key presses:
 ## timeout 90 godot --headless --path godot res://tools/qa_aerial_gear.tscn -- --no-signin
-## Add --part=keys, drone, tags, harm, chute or bail to run one part of it.
+## Add --part=keys, drone, tags, harm, chute, bail, deploy or stuck to run one part of it.
 
 const Gear := preload("res://scripts/aerial_gear/aerial_gear_manager.gd")
 const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
 const Chute := preload("res://scripts/aerial_gear/parachute_controller.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Awareness := preload("res://scripts/stealth/stealth_awareness.gd")
 
 const FAST := 3  # Times real time. Each physics step stays as long as it is in the game.
 const OPEN := Vector2(4.0, 40.0)  # A clear stretch of Main Street.
 const GLOW := 1.2
+
+
+## Every error of the engine and the scripts. The published game may stop dead on one that is
+## only a line in the log here.
+class Errors extends Logger:
+	var lines: PackedStringArray = []
+	var _lock := Mutex.new()
+
+	func _log_error(_function: String, file: String, line: int, code: String, rationale: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type != ERROR_TYPE_WARNING:
+			_lock.lock()
+			lines.append("%s:%d %s" % [file, line, rationale if rationale != "" else code])
+			_lock.unlock()
+
 
 var g: Gear
 var next_id := 9300
@@ -31,7 +46,7 @@ func _ready() -> void:
 		return
 	p.zone.atmosphere.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 	await ticks(20)
-	for part: Array in [["keys", _check_keys], ["drone", _check_drone], ["tags", _check_tags], ["harm", _check_harm], ["chute", _check_chute], ["bail", _check_bail]]:
+	for part: Array in [["keys", _check_keys], ["drone", _check_drone], ["tags", _check_tags], ["harm", _check_harm], ["chute", _check_chute], ["bail", _check_bail], ["deploy", _check_deploy], ["stuck", _check_stuck]]:
 		if _part(part[0]):
 			await tidy()
 			# A script error ends a part early, and nothing else would say so.
@@ -171,6 +186,112 @@ func _check_keys() -> bool:
 	await tap(KEY_X)
 	Boot.map_open = false
 	ok("X does nothing with the map open", g.drone == null)
+	return true
+
+
+## The view, the keys and the gun are the player's own again.
+func on_foot(gun: String) -> bool:
+	var rig: Node3D = p.player.camera_rig
+	return not g.piloting() and get_viewport().get_camera_3d() == rig.camera and rig.camera.global_transform.is_finite() \
+			and rig.visible and rig.is_processing() and rig.is_physics_processing() \
+			and p.player.weapon == gun and not p.player.chat_controls_locked and not g.recon.visible and not g._handset.visible
+
+
+## From the tap on X to back in the pack, from both views, without one error.
+func _check_deploy() -> bool:
+	var errors := Errors.new()
+	OS.add_logger(errors)
+	var rig: Node3D = p.player.camera_rig
+	var was_first: bool = rig.first_person
+	p.player.equip_weapon("m4")
+	var gun: String = p.player.weapon
+	for first: bool in [false, true]:
+		var view := "first person" if first else "third person"
+		rig.set_first_person(first)
+		await ticks(5)
+		await tap(KEY_X)
+		ok("%s: X deploys the drone" % view, g.piloting() and p.player.weapon == "")
+		await until(func() -> bool: return g.drone.phase == Drone.Phase.FLYING, 2.0)
+		var eye: Camera3D = g.drone.camera
+		var from: Vector3 = g.drone.global_position
+		var sound := true
+		for action in ["jump", "move_forward", "move_right"]:
+			Input.action_press(action)
+			for i in 30:
+				await get_tree().physics_frame
+				sound = sound and get_viewport().get_camera_3d() == eye and eye.is_current() and eye.global_transform.is_finite() \
+						and is_finite(eye.fov) and g.drone.velocity.is_finite()
+			Input.action_release(action)
+		ok("%s: its camera is current and finite all the way" % view, sound and from.distance_to(g.drone.global_position) > 3.0, g.drone.global_position - from)
+		await tap(KEY_X)
+		ok("%s: recalled, the view and the gun are back" % view, on_foot(gun), p.player.weapon)
+		ok("%s: it is stowed" % view, await until(func() -> bool: return g.drone == null, 12.0))
+		await ticks(3)
+		ok("%s: and all is still as it was" % view, on_foot(gun) and not is_instance_valid(eye) and get_tree().get_nodes_in_group("recon_drones").is_empty())
+	rig.set_first_person(was_first)
+	OS.remove_logger(errors)
+	ok("no errors from deploying to stowing", errors.lines.is_empty(), errors.lines.slice(0, 3))
+	return true
+
+
+## What used to leave the player without a view or without their keys.
+func _check_stuck() -> bool:
+	var errors := Errors.new()
+	OS.add_logger(errors)
+	p.player.equip_weapon("m4")
+	var gun: String = p.player.weapon
+	await launch()
+	g.drone.queue_free()
+	await ticks(3)
+	ok("a drone that something else frees gives the controls back", on_foot(gun), [p.player.chat_controls_locked, p.player.weapon])
+	await launch()
+	g.drone.velocity = Vector3(NAN, 0.0, 0.0)
+	await ticks(3)
+	ok("one that is nowhere is back in the pack", g.drone == null and on_foot(gun))
+	# A squad mate of the infected without their numbers, near someone who is low.
+	var raider: Node3D = p.get_node("Raiders")._make(4 * 9200, 1, 0, p.player.global_position + Vector3(0, 0.1, 9), 0.0, true)
+	ok("a raider has no awareness to show", Awareness.of(raider) == Awareness.State.UNAWARE)
+	var near := infected(p.player.global_position + Vector3(6, 0.1, 6))
+	near.set_physics_process(false)
+	near._chasing = true
+	ok("and an infected still has", Awareness.of(near) == Awareness.State.ALERTED)
+	near._chasing = false
+	near._lure_left = 2.0
+	ok("also when it follows a noise", Awareness.of(near) == Awareness.State.INVESTIGATING)
+	p._retire(near)
+	p._zombies.clear()
+	p._packs[0].left -= 1  # Or its pack would send another in its place.
+	# Not seen yet, so there is nowhere to aim.
+	raider.target = p.player
+	raider._move(1.0 / 60.0)
+	ok("a raider who has not seen its target aims at no place", is_finite(raider.pitch), raider.pitch)
+	p.get_node("Raiders").raiders.erase(raider)
+	raider.queue_free()
+	# X let go in a seat, with the drone still on its way home.
+	var craft: Node3D = p.aircraft.helicopters.values()[0]
+	put(p.zone.to_local(craft.global_position) + Vector3(2.2, 0.3, 0))
+	await until(p.player.is_on_floor, 2.0)
+	await launch()
+	lift(60.0)
+	g.recall()
+	key(KEY_X, true)
+	await ticks(2)
+	ok("gets into a seat with X held", craft.board(p.player) and g.drone != null)
+	var seat := get_viewport().get_camera_3d()
+	key(KEY_X, false)
+	await ticks(5)
+	ok("letting go of it does not take the view from the seat", not g.piloting() and get_viewport().get_camera_3d() == seat and seat != p.player.camera_rig.camera)
+	ok("and out again", craft.leave_seat(p.player))
+	await ticks(5)
+	ok("on foot with view and gun", on_foot(gun), p.player.weapon)
+	# Put away in the middle of coming home, with a step still to go.
+	await launch()
+	g.recall()
+	g._pack()
+	await ticks(3)
+	ok("put away early it does not come home twice", g.drone == null and on_foot(gun))
+	OS.remove_logger(errors)
+	ok("no errors in any of that", errors.lines.is_empty(), errors.lines.slice(0, 3))
 	return true
 
 

@@ -859,7 +859,7 @@ func _move(delta: float) -> void:
 	set_meta(&"pace", stride.length())
 	var running := _pace > 4.0 and stride.length() > 3.0
 	pitch = 0.0
-	if has_target() and not (running and retreat_left > 0.0):
+	if has_target() and (target_seen or seen_at.is_finite()) and not (running and retreat_left > 0.0):
 		var to := (chest_of(target) if target_seen else seen_at + Vector3.UP * 1.2) - eye()
 		facing = to
 		pitch = clampf(atan2(to.y, to.slide(Vector3.UP).length()), -0.8, 0.8)

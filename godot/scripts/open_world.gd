@@ -126,6 +126,7 @@ var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, w
 var _last_tick := 0
 var buggies: Dictionary = {}  # id -> buggy
 var aircraft: Aircraft
+var water: Node3D
 var logistics: Logistics  # Trunks, fuel cans and repair kits.
 var _road_hit: Dictionary = {}
 var _ride_lock := false
@@ -375,6 +376,7 @@ func _furnish() -> void:
 	add_child(radio)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
+	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1681,7 +1683,7 @@ func _seat_near() -> bool:
 	for buggy: Node3D in buggies.values():
 		if buggy.seat_in_reach(player) >= 0:
 			return true
-	return aircraft != null and aircraft.beside() != null
+	return (aircraft != null and aircraft.beside() != null) or (water != null and water.wants_key())
 
 
 func _add_to_state(st: Dictionary) -> void:
@@ -2232,7 +2234,7 @@ func _open_shared(sent: Variant) -> Vector3:
 
 
 func _riding() -> bool:
-	return _ridden() != null or (aircraft != null and aircraft.flown() != null)
+	return _ridden() != null or (aircraft != null and aircraft.flown() != null) or (water != null and water.aboard() != null)
 
 
 func _ridden() -> Node3D:

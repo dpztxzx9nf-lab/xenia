@@ -61,6 +61,7 @@ const SELL: Dictionary = {
 	"barricade": 18,
 	"roadblock": 24,
 	"road_flare": 12,
+	"marine_part": 34,
 	"ammo": 10,
 	"weapon": 48,
 }

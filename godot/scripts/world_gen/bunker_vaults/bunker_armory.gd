@@ -11,12 +11,14 @@ const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootBeam := preload("res://scripts/world_gen/loot_beam.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const REACH := 2.3
 const FLOOR := -Sites.DEPTH
 ## Weights of RARE, EPIC and LEGENDARY for the crate that is left to luck.
 const THIRD := [30, 45, 25]
 const SCRAP := Vector2i(60, 120)
+const CASH := Vector2i(50, 100)
 ## Where they stand in a bunker's own space, and which way they face.
 const WEAPONS: Array[Vector3] = [Vector3(-2.2, FLOOR, 43.2), Vector3(0.0, FLOOR, 43.2), Vector3(2.2, FLOOR, 43.2)]
 const AMMO := Vector3(-4.3, FLOOR, 38.4)
@@ -247,3 +249,5 @@ func take_scrap(row: Dictionary) -> void:
 	_host.loot._play("open", row["node"].position)
 	if _host.trading:
 		_host.trading.earn(dice.randi_range(SCRAP.x, SCRAP.y), "Vault")
+		var cash := Weekly.scaled_int(dice.randi_range(CASH.x, CASH.y), Weekly.cash_scale("bunker"))
+		_host.trading.add_cash(cash, "Vault")

@@ -6,8 +6,8 @@ extends Node3D
 ## pole is solid. A lamp breaks to any shot and is mended after a while, as in town; only the few
 ## nearest really light the ground.
 ##
-## Each pole has health and a state, for whatever may one day bring one down: damage_pole() wears
-## it, knock_pole() leans it over and puts its lamp out, and mend_pole() stands it up again.
+## Each pole has health and a state: damage_pole() wears it, knock_pole() topples it, snaps the
+## wires and cuts power to the lamps further along that feeder, and mend_pole() stands it up again.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
@@ -30,6 +30,8 @@ const SEEN_FROM := 900.0
 const TRIM_SEEN := 220.0
 const WIRES_SEEN := 520.0
 const LEAN := deg_to_rad(13.0)
+const TOPPLE := deg_to_rad(78.0)
+const TOPPLE_TIME := 0.48
 const LOOK_EVERY := 0.25
 const REAL_LIGHTS := 3
 const REAL_REACH := 70.0
@@ -42,7 +44,7 @@ const SAG := 1.15  # For a span of fifty metres.
 const LENGTHS := 8
 
 var plan: Plan
-## {index, at, frame, body, state, health, lamp, crowd, slot, transformer}
+## {index, at, frame, body, state, health, lamp, crowd, slot, powered, fall, fallen}
 var poles: Array[Dictionary] = []
 var lamps: Array[Lamp] = []
 var wires: Array[MeshInstance3D] = []
@@ -72,10 +74,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	for pole in poles:
+		if pole["state"] == State.LEANING and float(pole["fall"]) < 1.0:
+			pole["fall"] = minf(float(pole["fall"]) + delta / TOPPLE_TIME, 1.0)
+			_tilt(pole["index"], lerpf(LEAN, TOPPLE, float(pole["fall"])))
 	for lamp in lamps:
 		if lamp.broken:
 			lamp.left -= delta
-			if lamp.left <= 0.0 and poles[lamp.get_meta(&"pole")]["state"] == State.STANDING:
+			if lamp.left <= 0.0 and poles[lamp.get_meta(&"pole")]["state"] == State.STANDING and poles[lamp.get_meta(&"pole")]["powered"]:
 				lamp.mend()
 				_wait = 0.0
 	_wait -= delta
@@ -119,7 +125,7 @@ func _plant(i: int) -> void:
 		lamp.ground(lamp.spot, Vector3.UP)
 		lamp.shattered.connect(func(_which: Node3D, _at: Vector3, _down: Vector3) -> void: lamp_shattered.emit(i))
 		lamps.append(lamp)
-	poles.append({"index": i, "at": row["at"], "frame": frame, "body": body, "state": State.STANDING, "health": HEALTH, "lamp": lamp, "crowd": i / CROWD, "slot": i % CROWD})
+	poles.append({"index": i, "at": row["at"], "frame": frame, "body": body, "state": State.STANDING, "health": HEALTH, "lamp": lamp, "crowd": i / CROWD, "slot": i % CROWD, "powered": true, "fall": 0.0, "fallen": Vector3.ZERO})
 
 
 func _crowd(from: int, to: int, pole: Mesh, trim: Mesh) -> void:
@@ -200,20 +206,17 @@ func _draw_wires(shown: MeshInstance3D) -> void:
 			var hold := tie + Vector3(0, 0.06, 0.16)
 			var from := _tied(span.x, hold)
 			var to := _tied(span.y, hold)
-			var long := from.distance_to(to)
-			var wide := (to - from).cross(Vector3.UP).normalized() * 0.022
-			for thick: Vector3 in [Vector3.UP * 0.022, wide]:
-				var first := spots.size()
-				for k in LENGTHS + 1:
-					var part := float(k) / LENGTHS
-					var at := from.lerp(to, part) + Vector3.DOWN * SAG * pow(long / 50.0, 2.0) * 4.0 * part * (1.0 - part) - shown.position
-					spots.append(at - thick)
-					spots.append(at + thick)
-					normals.append(Vector3.UP)
-					normals.append(Vector3.UP)
-				for k in LENGTHS:
-					var a := first + k * 2
-					order.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+			var snapped: bool = poles[span.x]["state"] == State.LEANING or poles[span.y]["state"] == State.LEANING
+			if snapped:
+				# The span parts: each standing end hangs a stub, and the live wire lies by the fallen pole.
+				if poles[span.x]["state"] == State.STANDING:
+					_ribbon(spots, normals, order, from, from + Vector3.DOWN * 2.4 + (to - from).slide(Vector3.UP).normalized() * 1.1, shown.position, 0.55)
+				if poles[span.y]["state"] == State.STANDING:
+					_ribbon(spots, normals, order, to, to + Vector3.DOWN * 2.4 + (from - to).slide(Vector3.UP).normalized() * 1.1, shown.position, 0.55)
+				var fallen: Vector3 = poles[span.x]["at"] if poles[span.x]["state"] == State.LEANING else poles[span.y]["at"]
+				_ribbon(spots, normals, order, fallen + Vector3.UP * 0.18, fallen + Vector3.UP * 0.12 + (to - from).slide(Vector3.UP).normalized() * 3.4, shown.position, 0.08)
+				continue
+			_ribbon(spots, normals, order, from, to, shown.position, SAG * pow(from.distance_to(to) / 50.0, 2.0))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = spots
@@ -237,6 +240,23 @@ static func _wire_paint() -> StandardMaterial3D:
 	return _paint
 
 
+func _ribbon(spots: PackedVector3Array, normals: PackedVector3Array, order: PackedInt32Array, from: Vector3, to: Vector3, origin: Vector3, sag: float) -> void:
+	var wide := (to - from).cross(Vector3.UP)
+	wide = wide.normalized() * 0.022 if wide.length() > 0.001 else Vector3.RIGHT * 0.022
+	for thick: Vector3 in [Vector3.UP * 0.022, wide]:
+		var first := spots.size()
+		for k in LENGTHS + 1:
+			var part := float(k) / LENGTHS
+			var at := from.lerp(to, part) + Vector3.DOWN * sag * 4.0 * part * (1.0 - part) - origin
+			spots.append(at - thick)
+			spots.append(at + thick)
+			normals.append(Vector3.UP)
+			normals.append(Vector3.UP)
+		for k in LENGTHS:
+			var a := first + k * 2
+			order.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+
+
 func _tied(i: int, hold: Vector3) -> Vector3:
 	return (poles[i]["frame"] as Transform3D) * hold
 
@@ -252,14 +272,15 @@ func refresh_lamps() -> void:
 	for lamp in lamps:
 		var gap := lamp.position.distance_to(here)
 		lamp.reachable(gap < SHOT_REACH)
-		if gap < REAL_REACH and not lamp.broken:
+		if gap < REAL_REACH and not lamp.broken and poles[lamp.get_meta(&"pole")]["powered"]:
 			near.append(lamp)
 	near.sort_custom(func(a: Lamp, b: Lamp) -> bool: return a.position.distance_squared_to(here) < b.position.distance_squared_to(here))
 	near.resize(mini(near.size(), REAL_LIGHTS))
 	for lamp in lamps:
 		var gap := lamp.position.distance_to(here)
 		lamp.visible = gap < LAMPS_SEEN
-		lamp.glow(power, lamp in near, 1.0 - smoothstep(REAL_REACH * 0.7, REAL_REACH, gap))
+		var live: bool = poles[lamp.get_meta(&"pole")]["powered"]
+		lamp.glow(power if live else 0.0, live and lamp in near, 1.0 - smoothstep(REAL_REACH * 0.7, REAL_REACH, gap))
 
 
 # What may happen to a pole
@@ -286,7 +307,8 @@ func damage_pole(i: int, amount: float, way := Vector3.ZERO) -> bool:
 	return knock_pole(i, way)
 
 
-## Lean a pole over, away from the blow, with its wires still on it and its lamp out.
+## Lean a pole over, away from the blow, then topple it. Its lamp goes out and the feeder
+## downstream of it loses power.
 func knock_pole(i: int, way := Vector3.ZERO) -> bool:
 	if i < 0 or i >= poles.size() or poles[i]["state"] != State.STANDING:
 		return false
@@ -295,13 +317,15 @@ func knock_pole(i: int, way := Vector3.ZERO) -> bool:
 	flat = flat.normalized() if flat.length() > 0.05 else -(plan.poles[i]["out"] as Vector3)
 	pole["state"] = State.LEANING
 	pole["health"] = 0.0
-	var frame: Transform3D = pole["frame"]
-	_place(i, Transform3D(Basis(Vector3.UP.cross(flat).normalized(), LEAN) * frame.basis, frame.origin))
+	pole["fall"] = 0.0
+	pole["fallen"] = flat
+	_tilt(i, LEAN)
 	var lamp: Lamp = pole["lamp"]
 	if lamp:
 		if not lamp.broken:
 			lamp.take_hit(1.0)
 		lamp.left = INF
+	_cut_feeder(i)
 	pole_changed.emit(i, State.LEANING)
 	return true
 
@@ -312,13 +336,73 @@ func mend_pole(i: int) -> void:
 	var pole := poles[i]
 	pole["health"] = HEALTH
 	if pole["state"] == State.STANDING:
+		_restore_feeders()
 		return
 	pole["state"] = State.STANDING
+	pole["fall"] = 0.0
+	pole["fallen"] = Vector3.ZERO
 	var out: Vector3 = plan.poles[i]["out"]
 	_place(i, Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), pole["at"]))
 	if pole["lamp"]:
 		(pole["lamp"] as Lamp).mend()
+	_restore_feeders()
 	pole_changed.emit(i, State.STANDING)
+
+
+## True while this pole's lamp still has a live feeder.
+func lamp_powered(i: int) -> bool:
+	return i >= 0 and i < poles.size() and bool(poles[i]["powered"])
+
+
+## Poles further along the same highway feeder, until a gap in the wires.
+func downstream(i: int) -> Array[int]:
+	var found: Array[int] = []
+	if i < 0 or i >= poles.size():
+		return found
+	var road: StringName = plan.poles[i]["road"]
+	var prev := i
+	for j in range(i + 1, poles.size()):
+		if plan.poles[j]["road"] != road:
+			break
+		if not _joined(prev, j):
+			break
+		found.append(j)
+		prev = j
+	return found
+
+
+func _joined(a: int, b: int) -> bool:
+	for span in plan.spans:
+		if (span.x == a and span.y == b) or (span.x == b and span.y == a):
+			return true
+	return false
+
+
+func _cut_feeder(i: int) -> void:
+	poles[i]["powered"] = false
+	for j in downstream(i):
+		poles[j]["powered"] = false
+	_wait = 0.0
+
+
+func _restore_feeders() -> void:
+	for pole in poles:
+		pole["powered"] = pole["state"] == State.STANDING
+	for pole in poles:
+		if pole["state"] != State.STANDING:
+			for j in downstream(pole["index"]):
+				poles[j]["powered"] = false
+	_wait = 0.0
+
+
+func _tilt(i: int, angle: float) -> void:
+	var pole := poles[i]
+	var flat: Vector3 = pole["fallen"]
+	if flat.length() < 0.05:
+		flat = -(plan.poles[i]["out"] as Vector3)
+	var out: Vector3 = plan.poles[i]["out"]
+	var upright := Basis(out, Vector3.UP, out.cross(Vector3.UP))
+	_place(i, Transform3D(Basis(Vector3.UP.cross(flat).normalized(), angle) * upright, pole["at"]))
 
 
 func _place(i: int, frame: Transform3D) -> void:

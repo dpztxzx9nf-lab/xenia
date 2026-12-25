@@ -7,6 +7,7 @@ extends CanvasLayer
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
+const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
 const SAVE := "user://world_progress.cfg"
 ## How far down the screen this reaches at the normal size. The objective line starts under it.
@@ -114,6 +115,7 @@ func _ready() -> void:
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
 	_read_place()
+	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(self)
 
 
 static func _words(into: Control, size: int, tint: Color) -> Label:
@@ -377,7 +379,7 @@ func _ping_rows() -> Array:
 	var pings: Variant = host.get("live_pings")
 	if pings == null or not pings.has_method("listed_marks"):
 		return []
-	return pings.listed_marks()
+	return pings.listed_marks() + Raiders.marks(host)
 
 
 func _draw_pings() -> void:

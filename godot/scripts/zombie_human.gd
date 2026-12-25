@@ -79,6 +79,9 @@ const LEAP_HEIGHT := 0.09
 const FLASH_TIME := 0.13
 const HOWL_TIME := 1.75
 const HOWL_STARTS := 0.50  # The breath before it.
+const TIP_PULL := 15.0  # Gravity over the length of a body, as fast as things fall here.
+const TIP_DONE := 1.55  # Radians: flat on its back.
+const STILL_AFTER := 2.4  # Seconds after death by when nothing moves any more.
 const RISE_TIME := 0.95
 const SPRING_TIME := 0.42  # Up from a crouch.
 const LYING_AT := 1.2  # How far into the fall a sleeper lies.
@@ -132,12 +135,29 @@ var _slam_due := false
 var _flash_left := 0.0
 var _jolt := Vector2.ZERO  # Where the last hit is still throwing the body: sideways and forwards.
 var _jolt_speed := Vector2.ZERO
+var _snap := Vector2.ZERO  # The same for the head alone, which is lighter and quicker.
+var _snap_speed := Vector2.ZERO
+var _twist := 0.0  # Turned by a hit to one side of the middle.
+var _twist_speed := 0.0
+var _buckle := 0.0  # 1 when a leg was just shot, back to 0 as it straightens.
+var _buckle_side := 1.0
+var _stumble := 0.0  # 1 as it is driven back a step.
+var _stumble_side := 1.0
 var _speed := 0.0
 var _moving := 0.0
 var _gait := 0.0  # Place in the walk cycle, 0 to 1.
 var _fall := -1.0  # Seconds since death.
 var _fall_forward := false
 var _fall_turn := 0.0
+var _fall_rate := 1.0
+var _toppling := false  # Thrown on its back, by its own weight and the blow.
+var _tip := 0.0  # How far over it is, in radians, and how fast it goes.
+var _tip_speed := 0.0
+var _whip := 0.0  # What a headshot adds to that.
+var _landed := false
+var _thud := 0.0  # Limbs that bounce once when the body comes down.
+var _thud_speed := 0.0
+var _dead_for := 0.0
 var _skin_mesh: MeshInstance3D
 var _legs: Array = []
 var _attack_side := 1.0
@@ -252,32 +272,60 @@ func setup(which: int, seed_value: int = 0, camera_fade: bool = false, moves_lik
 	_apply_pose(0.0)
 
 
-## Shake from a hit. `away` is the direction in the world the hit pushes towards.
-func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 1.0) -> bool:
-	flash()
+## Shake from a hit. `away` is the direction in the world the hit pushes towards, and `at`
+## where it struck. A head snaps, a leg buckles and a shoulder turns.
+func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 1.0, legs: bool = false, at: Vector3 = Vector3.ZERO) -> bool:
+	flash(at)
 	if dead:
 		return true
 	var local := global_basis.inverse() * away if away != Vector3.ZERO else Vector3.BACK
 	# The body faces -Z here and +Z inside the skeleton.
-	var shove := Vector2(-local.x, -local.z).normalized() * (1.35 if head else 1.0) * power
+	var push := Vector2(-local.x, -local.z).normalized()
+	var stout := 0.45 if gait >= Gait.BRUTE else 1.0
+	var side := _side_of(at)
+	if head:
+		_snap_speed = (_snap_speed + push * 27.0 * power * stout).limit_length(38.0)
+	elif legs:
+		_buckle = maxf(_buckle, minf(power, 1.2) * stout)
+		_buckle_side = side
+	# A push on the left shoulder from ahead turns it to the left, and so on.
+	_twist_speed = clampf(_twist_speed - side * push.y * 5.0 * power * stout * (0.4 if head or legs else 1.0), -9.0, 9.0)
+	var shove := push * (1.1 if head else (0.6 if legs else 1.0)) * power
 	if gait >= Gait.BRUTE:
 		shove *= 0.45
 	_jolt_speed = (_jolt_speed + shove * 7.5).limit_length(11.0)
 	return true
 
 
-## A short pale flash over the whole body, so every hit can be seen to land.
-func flash() -> void:
+## Which side of the body a point is on: 1 for its left. Either one when nobody knows.
+func _side_of(at: Vector3) -> float:
+	var across := -(global_transform.affine_inverse() * at).x if at != Vector3.ZERO else 0.0
+	return signf(across) if absf(across) > 0.03 else (1.0 if randf() < 0.5 else -1.0)
+
+
+## Driven back: one foot catches the weight behind it.
+func stumble() -> void:
+	if not dead and _stumble < 0.3:
+		_stumble = 1.0
+		_stumble_side = -_stumble_side
+
+
+## A short pale flash, so every hit can be seen to land: faint over the body and clear only
+## where the shot struck.
+func flash(at: Vector3 = Vector3.ZERO) -> void:
 	if _skin_mesh == null or bool(Settings.get_value("reduced_flashes")):
 		return
 	_flash_left = FLASH_TIME
+	if at == Vector3.ZERO:
+		at = chest_position()
+	_skin_mesh.set_instance_shader_parameter("struck", _skin_mesh.global_transform.affine_inverse() * at)
 	_set_flash(1.0)
 
 
 func _set_flash(value: float) -> void:
 	_skin_mesh.set_instance_shader_parameter("flash", value)
 	if gear:
-		gear.set_flash(value)
+		gear.set_flash(value * 0.5)
 
 
 ## Draw a breath, throw the head back and scream.
@@ -363,11 +411,13 @@ func attack() -> void:
 
 ## Fall down and stay there. `away` is the direction in the world the last hit pushed.
 ## Crawlers simply go limp where they are.
-func die(away: Vector3 = Vector3.ZERO) -> void:
+## `force` is 1 for a rifle bullet, more for whatever hits harder. A shot to the head from
+## ahead snaps it back, and one to the legs drops it on its knees.
+func die(away: Vector3 = Vector3.ZERO, force: float = 1.0, head: bool = false, legs: bool = false, at: Vector3 = Vector3.ZERO) -> void:
 	dead = true
 	_slam_due = false
 	_attack_left = 0.0
-	flash()
+	flash(at)
 	_howl = -1.0
 	if crawling:
 		return
@@ -381,15 +431,32 @@ func die(away: Vector3 = Vector3.ZERO) -> void:
 	var local := global_basis.inverse() * away
 	local.y = 0.0
 	# Heavy bodies drop to their knees and pitch forwards. The rest fall the way they were hit.
-	_fall_forward = gait >= Gait.BRUTE or local.z < -0.2 * local.length()
-	if away != Vector3.ZERO and gait < Gait.BRUTE:
+	_fall_forward = gait >= Gait.BRUTE or legs or local.z < -0.2 * local.length()
+	_fall_rate = clampf(0.85 + 0.25 * force, 1.0, 1.3) if gait < Gait.BRUTE else 1.0
+	if legs and gait < Gait.BRUTE:
+		# Down over the leg that gave way, whoever shot it.
+		_fall_turn = 0.4 * _side_of(at)
+	elif away != Vector3.ZERO and gait < Gait.BRUTE:
 		var facing := Vector3.FORWARD if _fall_forward else Vector3.BACK
 		_fall_turn = clampf(facing.signed_angle_to(local.normalized(), Vector3.UP), -1.2, 1.2)
 	if _fall_forward:
 		_anim.speed_scale = 0.0
+	elif head or force > 1.2:
+		_toppling = true
+		_tip_speed = 1.1 + 1.1 * force
+		_whip = 1.0 if head else 0.0
+		_anim.speed_scale = 0.0
 	else:
 		_play_clip("Death01", false)
-		_anim.speed_scale = 1.45 if gait == Gait.RUNNER else 1.2
+		_anim.speed_scale = (1.45 if gait == Gait.RUNNER else 1.2) * _fall_rate
+
+
+## The dead lie along the ground they fell on. `normal` is which way it faces.
+func lie_on(normal: Vector3, delta: float) -> void:
+	# The skeleton is turned half way round from the body.
+	var tilt := (global_basis.inverse() * normal).normalized()
+	var flat := Basis(Quaternion(Vector3.UP, Vector3(-tilt.x, tilt.y, -tilt.z).normalized()))
+	slope = slope.orthonormalized().slerp(flat, 1.0 - exp(-14.0 * delta))
 
 
 func lose_head() -> void:
@@ -453,13 +520,47 @@ func _process(delta: float) -> void:
 		var step := minf(left, 0.02)
 		_jolt_speed += (-_jolt * 150.0 - _jolt_speed * 15.0) * step
 		_jolt += _jolt_speed * step
+		_snap_speed += (-_snap * 330.0 - _snap_speed * 23.0) * step
+		_snap += _snap_speed * step
+		_twist_speed += (-_twist * 170.0 - _twist_speed * 17.0) * step
+		_twist += _twist_speed * step
+		if dead:
+			_tick_fall(step)
 		left -= step
+	_buckle = maxf(_buckle - delta / 0.34, 0.0)
+	_stumble = maxf(_stumble - delta / 0.36, 0.0)
 	if dead and crawling:
 		_crawl = move_toward(_crawl, 1.0, delta / CRAWL_TIME)
 	if _fall >= 0.0:
-		_fall += delta
-		rotation.y += _fall_turn * minf(delta / 0.35, 1.0) if _fall < 0.35 else 0.0
+		var step := delta * _fall_rate
+		rotation.y += _fall_turn * minf(step, maxf(0.35 - _fall, 0.0)) / 0.35
+		_fall += step
 	_apply_pose(delta)
+	if dead:
+		_dead_for += delta
+		if _dead_for > STILL_AFTER and _flash_left <= 0.0:
+			# Nothing about it moves now, so it costs nothing more than drawing it.
+			_anim.active = false
+			set_process(false)
+
+
+# A body on its feet is a pole on its end: it goes over slowly, then ever faster, and the
+# blow that killed it gives it a start.
+func _tick_fall(step: float) -> void:
+	_thud_speed += (-_thud * 300.0 - _thud_speed * 15.0) * step
+	_thud += _thud_speed * step
+	if _toppling:
+		_tip_speed += TIP_PULL * sin(_tip + 0.12) * step
+		_tip += _tip_speed * step
+		if _tip >= TIP_DONE:
+			_tip = TIP_DONE
+			if not _landed:
+				_landed = true
+				_thud_speed = minf(_tip_speed, 7.0) * 0.75
+			_tip_speed = -_tip_speed * 0.12 if _tip_speed > 1.5 else 0.0
+	elif _fall_forward and not _landed and _fall > (0.80 * 1.35 if gait >= Gait.BRUTE else 0.80):
+		_landed = true
+		_thud_speed = 3.4 * _fall_rate
 
 
 func _link_bones() -> void:
@@ -540,6 +641,10 @@ func _apply_pose(delta: float) -> void:
 			_sway(w)
 		if _fall_forward:
 			_pitch_over(_fall)
+			_flop()
+		elif _toppling:
+			_topple()
+			_flop()
 		elif _down > 0.0:
 			_lie_down(smoothstep(0.0, 1.0 if huddled else 0.35, _down))
 		elif _crawl > 0.0 and not dead:
@@ -569,7 +674,8 @@ func _apply_pose(delta: float) -> void:
 			hips = _dst.get_bone_pose_position(_to[0]).lerp(hips, lerpf(1.0, 1.0 - exp(-delta / 0.14), falling))
 	else:
 		hips = _keep_grounded(hips)
-	_dst.transform.basis = Basis.IDENTITY.slerp(slope, _down) if _down > 0.0 else Basis.IDENTITY
+	var lies := maxf(_down, smoothstep(0.25, 0.8, _dead_for))
+	_dst.transform.basis = Basis.IDENTITY.slerp(slope, lies) if lies > 0.0 else Basis.IDENTITY
 	# In the air the hips sail on at their own height, whatever the legs do under them.
 	var leap := _leap()
 	if leap <= 0.0:
@@ -830,6 +936,28 @@ func _pull(bone: String, want: Vector3, weight: float) -> void:
 
 # The last hit throws the chest and head, and the arms fly out for balance.
 func _sway(w: float) -> void:
+	if _buckle > 0.0:
+		# In fast and out slowly.
+		var give := smoothstep(0.0, 0.7, _buckle) * (1.0 - smoothstep(0.82, 1.0, _buckle)) * w
+		var hurt := "_l" if _buckle_side > 0.0 else "_r"
+		_crouch(0.30 * give, 0.0)
+		_add_bend("thigh" + hurt, -0.30 * give)
+		_add_bend("calf" + hurt, 0.60 * give)
+		_lean("pelvis", Vector3(0.10, 0.0, -0.16 * _buckle_side), give)
+		_lean("spine_02", Vector3(0.16, 0.0, 0.10 * _buckle_side), give)
+	if _stumble > 0.0:
+		var back := sin(_stumble * PI) * w
+		_crouch(0.16 * back, 0.0)
+		var behind := "_l" if _stumble_side > 0.0 else "_r"
+		_add_bend("thigh" + behind, 0.42 * back)
+		_add_bend("calf" + behind, 0.18 * back)
+	if _snap.length_squared() > 0.0001:
+		var whip := _snap.limit_length(0.85) * w
+		_lean("neck_01", Vector3(whip.y, 0.0, -whip.x), 0.40)
+		_lean("Head", Vector3(whip.y, 0.0, -whip.x), 0.60)
+	if absf(_twist) > 0.01:
+		for row: Array in [["pelvis", 0.15], ["spine_01", 0.25], ["spine_03", 0.45]]:
+			_lean(row[0], Vector3(0.0, _twist * float(row[1]), 0.0), w)
 	if _jolt.length_squared() < 0.0001:
 		return
 	var push := _jolt * w
@@ -863,6 +991,51 @@ func _pitch_over(t: float) -> void:
 		_point("upperarm" + tag, Vector3(side * 0.34, -0.95, 0.10).lerp(Vector3(side * 0.80, -0.10 - 0.04 * settle, 0.15 + 0.60 * near), tip), knees)
 		_point("lowerarm" + tag, Vector3(side * 0.10, -0.90, 0.40).lerp(Vector3(side * (0.45 - 0.70 * near), -0.08, 0.80), tip), knees)
 		_point("hand" + tag, Vector3(side * 0.05, -0.80, 0.40).lerp(Vector3(side * 0.20, -0.06, 0.90), tip), knees)
+
+
+# Over backwards in one piece: the heels stay, the chest leads, and the head and arms come
+# after it. `_tip` is worked out by _tick_fall, so a harder blow is a faster fall.
+func _topple() -> void:
+	var over := clampf(_tip / TIP_DONE, 0.0, 1.0)
+	var on := smoothstep(0.0, 0.10, _dead_for)
+	var air := sin(over * PI)  # Most in the middle of the fall.
+	var lay := 0.08 * smoothstep(0.6, 1.0, over)  # The stoop goes out of the back.
+	var snap := _whip * smoothstep(0.0, 0.07, _dead_for) * (1.0 - smoothstep(0.55, 1.0, over))
+	_turn[0] = Quaternion(Vector3.RIGHT, -_tip)
+	_bend("spine_01", Vector3(-lay - 0.10 * snap + 0.14 * air * (1.0 - _whip), 0.0, 0.0), on)
+	_bend("spine_02", Vector3(-lay - 0.16 * snap + 0.18 * air * (1.0 - _whip), 0.10 * _attack_side * air, 0.0), on)
+	_bend("spine_03", Vector3(-lay - 0.20 * snap + 0.12 * air * (1.0 - _whip), 0.12 * _attack_side * air, _tilt * 0.3 * over), on)
+	_bend("neck_01", Vector3(-0.42 * snap + 0.20 * air * (1.0 - _whip), 0.0, 0.0), on)
+	# At rest the head has rolled to one side.
+	_bend("Head", Vector3(-0.62 * snap + 0.34 * air * (1.0 - _whip), _tilt * 2.4 * smoothstep(0.7, 1.0, over), 0.0), on)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var near := 1.0 if side == _attack_side else 0.0
+		# The knees give a little, and one of them stays drawn up.
+		var bent := 0.50 * air + 0.40 * near * over
+		var thigh := _tip + bent * 0.9
+		var calf := _tip - bent * 0.9
+		_point("thigh" + tag, Vector3(side * (0.12 + 0.10 * over), -cos(thigh), sin(thigh)), on)
+		_point("calf" + tag, Vector3(side * (0.06 + 0.10 * over), -cos(calf), sin(calf)), on)
+		_point("foot" + tag, Vector3(side * 0.30, -cos(_tip + 1.0), sin(_tip + 1.0)), on)
+		# Flung out ahead of the chest, then flat on the ground beside it.
+		var flat := smoothstep(0.45, 1.0, over)
+		_point("upperarm" + tag, Vector3(side * 0.50, -0.45, 0.80).lerp(Vector3(side * 0.90, -0.10, 0.30 - 0.75 * near), flat), on)
+		_point("lowerarm" + tag, Vector3(side * 0.24, 0.05, 1.0).lerp(Vector3(side * 0.55, -0.06, 0.75 - 1.45 * near), flat), on)
+		_point("hand" + tag, Vector3(side * 0.20, -0.20, 1.0).lerp(Vector3(side * 0.50, -0.05, 0.80 - 1.50 * near), flat), on)
+
+
+# The loose ends bounce once when the rest has come down.
+func _flop() -> void:
+	if absf(_thud) < 0.002:
+		return
+	var hop := clampf(_thud, 0.0, 0.35)
+	for side: String in ["_l", "_r"]:
+		for part: Array in [["upperarm", 0.9], ["lowerarm", 1.3], ["hand", 1.6], ["calf", 0.5]]:
+			var i: int = _slot[part[0] + side]
+			if _aim_weight[i] > 0.0:
+				_aim[i] = _aim[i].normalized() + Vector3.UP * hop * float(part[1])
+	_lean("Head", Vector3(-hop * (0.8 if _fall_forward else -0.8), 0.0, 0.0), 1.0)
 
 
 # Between lying flat and whatever the gait would have it do. Getting up is a fall backwards.

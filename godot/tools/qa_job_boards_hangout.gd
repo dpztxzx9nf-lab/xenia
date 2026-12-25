@@ -131,6 +131,72 @@ func _check_jobs() -> void:
 		live)
 	jobs.save()
 	ok("the board writes a save file", FileAccess.file_exists(SAVE))
+	await _check_board_ui()
+	_check_sync()
+
+
+func _check_board_ui() -> void:
+	ok("the job board overlay is standing", hub.ui != null)
+	if hub.ui == null:
+		return
+	hub.ui.open_board("qa", "QA Job Board")
+	await ticks(2)
+	var button: Button = hub.ui.first_button()
+	var token := button.get_instance_id() if button else 0
+	await ticks(10)
+	var later: Button = hub.ui.first_button()
+	ok("job board buttons stay alive between frames",
+		button != null and later != null and later.get_instance_id() == token, token)
+	var before := hub.ui.post_category
+	var category: Button = null
+	if hub.ui._rows:
+		for child in hub.ui._rows.get_children():
+			if child is Button and String((child as Button).text) == "CATEGORY":
+				category = child as Button
+				break
+	if category:
+		category.pressed.emit()
+	ok("a live job board button still cycles category", hub.ui.post_category != before, hub.ui.post_category)
+	hub.ui.close()
+	ok("closing the board puts the overlay away", not hub.ui.ui_open())
+
+
+func _check_sync() -> void:
+	var cash_before := till.cash
+	var posted := jobs.post_contract("qa", "SUPPLY_DELIVERY", 40)
+	ok("a sync post escrows Cash", posted > 0 and till.cash == cash_before - 40, [posted, till.cash])
+	ok("cancelling that post refunds Cash", jobs.cancel_contract(posted) and till.cash == cash_before, till.cash)
+	var tomb := false
+	var posted_key := ""
+	for row in jobs.pack(true):
+		if int(row.get("id", 0)) == posted and int(row.get("state", -1)) == Jobs.State.CANCELLED:
+			tomb = true
+			posted_key = String(row.get("key", ""))
+	ok("cancelled contracts stay in the sync pack", tomb and posted_key != "", posted_key)
+	var local: Dictionary = jobs.contracts_on("qa")[0]
+	var clash := int(local["id"])
+	jobs.accept_pack([{
+		"id": clash, "key": "player:ally:qa:99", "board": "qa", "category": "RAIDER_BOUNTY",
+		"title": "Collect the raider bounty", "cash": 60, "scrap": 8, "poster": "ally",
+		"claimed_by": "", "state": Jobs.State.OPEN, "system": false, "player": true,
+		"ox": 0.0, "oy": 0.0, "oz": 0.0, "dx": 4.0, "dy": 0.0, "dz": 0.0,
+	}])
+	var remote := jobs.contract_key("player:ally:qa:99")
+	ok("a remote contract keeps its own key when ids clash",
+		not remote.is_empty() and String(remote.get("poster", "")) == "ally" and int(remote.get("cash", 0)) == 60,
+		remote)
+	ok("a clashing remote id does not rewrite the local contract",
+		String(jobs.contract(clash).get("poster", "")) != "ally", jobs.contract(clash))
+	jobs.accept_pack([{
+		"id": int(remote.get("id", clash)), "key": "player:ally:qa:99", "board": "qa",
+		"poster": "ally", "state": Jobs.State.CANCELLED, "player": true, "system": false,
+		"cash": 60, "scrap": 8, "category": "RAIDER_BOUNTY",
+	}])
+	ok("a remote cancel closes the open contract",
+		int(jobs.contract_key("player:ally:qa:99").get("state", -1)) == Jobs.State.CANCELLED)
+	var server := FileAccess.get_file_as_string("res://scripts/dedicated_server.gd")
+	var net := FileAccess.get_file_as_string("res://scripts/net.gd")
+	ok("dedicated transport relays ow_jobs", server.contains("\"ow_jobs\"") and net.contains("\"ow_jobs\""))
 
 
 func _check_hangout() -> void:

@@ -730,6 +730,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_radio(rec, data)
 		"ow_callout":
 			_accept_callout(rec, data)
+		"ow_jobs":
+			_accept_jobs(from, rec, data)
 		"fort_place", "fort_hit", "fort_repair", "fort_pack", "fort_hello":
 			if forts:
 				forts.handle_server(rec, data)
@@ -1066,6 +1068,13 @@ func _accept_callout(rec: Dictionary, data: Dictionary) -> void:
 	if packet.is_empty():
 		return
 	_link.broadcast(packet, true)
+
+
+func _accept_jobs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var rows: Variant = data.get("j", [])
+	if typeof(rows) != TYPE_ARRAY or rows.size() > 80:
+		return
+	_link.broadcast({"op": "ow_jobs", "id": rec["id"], "j": rows}, true, from)
 
 
 func _feed(kind: String, data: Dictionary, skip: ENetPacketPeer = null) -> void:

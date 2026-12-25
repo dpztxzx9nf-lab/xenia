@@ -26,6 +26,7 @@ var _rows: VBoxContainer
 var _track: Label
 var _open := false
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
+var _sig := ""
 
 
 func setup(host: Node, system: Jobs, who: Node = null) -> void:
@@ -80,7 +81,7 @@ func _process(_delta: float) -> void:
 		_track.text = jobs.hud_line()
 		_track.visible = _track.text != ""
 	if _open:
-		_refresh()
+		_refresh_if_changed()
 
 
 func ui_open() -> bool:
@@ -95,14 +96,29 @@ func open_board(id: String, title: String) -> void:
 	_was_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_lock(true)
+	_sig = ""
 	_refresh()
 
 
 func close() -> void:
 	_open = false
 	_panel.visible = false
+	_sig = ""
 	_lock(false)
 	Input.mouse_mode = _was_mouse
+
+
+func row_count() -> int:
+	return _rows.get_child_count() if _rows else 0
+
+
+func first_button() -> Button:
+	if _rows == null:
+		return null
+	for child in _rows.get_children():
+		if child is Button:
+			return child as Button
+	return null
 
 
 func cycle_category() -> void:
@@ -123,10 +139,30 @@ func post_now() -> int:
 	return id
 
 
+func _refresh_if_changed() -> void:
+	if jobs == null or not _open:
+		return
+	_note.text = "Cash $ %d    Scrap %d    [E] close" % [jobs.cash_now(), jobs.scrap_now()]
+	if _board_sig() != _sig:
+		_refresh()
+
+
+func _board_sig() -> String:
+	if jobs == null:
+		return ""
+	var bits: PackedStringArray = [
+		board_id, str(post_category), str(post_cash), str(jobs.active_id),
+	]
+	for row in jobs.contracts_on(board_id):
+		bits.append("%s:%d:%s" % [String(row.get("key", row["id"])), int(row["state"]), String(row["claimed_by"])])
+	return "|".join(bits)
+
+
 func _refresh() -> void:
 	if jobs == null or not _open:
 		return
 	_note.text = "Cash $ %d    Scrap %d    [E] close" % [jobs.cash_now(), jobs.scrap_now()]
+	_sig = _board_sig()
 	for child in _rows.get_children():
 		child.queue_free()
 	_rows.add_child(_button("POST  %s    $%d" % [Jobs.CATEGORIES[post_category].replace("_", " "), post_cash], _on_post))

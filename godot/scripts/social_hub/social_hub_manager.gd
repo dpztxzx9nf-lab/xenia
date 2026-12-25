@@ -278,5 +278,6 @@ func _bind_net() -> void:
 
 
 func _hear(_from: int, data: Dictionary) -> void:
-	if String(data.get("t", "")) == "ow_jobs" and jobs:
+	var kind := String(data.get("t", data.get("op", "")))
+	if kind == "ow_jobs" and jobs:
 		jobs.accept_pack(data.get("j"))

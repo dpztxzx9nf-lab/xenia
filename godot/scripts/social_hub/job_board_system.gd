@@ -90,6 +90,15 @@ func contract(id: int) -> Dictionary:
 	return {}
 
 
+func contract_key(key: String) -> Dictionary:
+	if key == "":
+		return {}
+	for row in contracts:
+		if String(row.get("key", "")) == key:
+			return row
+	return {}
+
+
 func active() -> Dictionary:
 	return contract(active_id)
 
@@ -203,15 +212,17 @@ func post_system_escort_contract(origin: Vector3, dest: Vector3, cash_reward: in
 	return last_post_id
 
 
-func pack() -> Array:
+func pack(keep_closed := false) -> Array:
 	var rows: Array = []
 	for row in contracts:
-		if int(row["state"]) == State.CANCELLED:
+		var state := int(row["state"])
+		if not keep_closed and (state == State.CANCELLED or state == State.DONE):
 			continue
 		rows.append({
-			"id": int(row["id"]), "board": row["board"], "category": row["category"], "title": row["title"],
+			"id": int(row["id"]), "key": String(row.get("key", "")),
+			"board": row["board"], "category": row["category"], "title": row["title"],
 			"cash": int(row["cash"]), "scrap": int(row["scrap"]), "poster": row["poster"],
-			"claimed_by": row["claimed_by"], "state": int(row["state"]), "system": bool(row["system"]),
+			"claimed_by": row["claimed_by"], "state": state, "system": bool(row["system"]),
 			"player": bool(row["player"]),
 			"ox": float(row["origin"].x), "oy": float(row["origin"].y), "oz": float(row["origin"].z),
 			"dx": float(row["dest"].x), "dy": float(row["dest"].y), "dz": float(row["dest"].z),
@@ -228,15 +239,25 @@ func accept_pack(told: Variant) -> void:
 		var id := int(item.get("id", 0))
 		if id <= 0:
 			continue
-		var row := contract(id)
+		var poster := String(item.get("poster", "remote"))
+		var board_id := String(item.get("board", ""))
+		var key := String(item.get("key", ""))
+		if key == "":
+			key = _fallback_key(poster, board_id, id, bool(item.get("player", false)), bool(item.get("system", false)))
+		var row := contract_key(key)
+		if row.is_empty():
+			row = _same_local(id, poster, board_id)
 		if row.is_empty():
 			var made := _make(
-				String(item.get("board", "")), String(item.get("category", "SUPPLY_DELIVERY")),
+				board_id, String(item.get("category", "SUPPLY_DELIVERY")),
 				int(item.get("cash", MIN_CASH)), int(item.get("scrap", 4)),
 				Vector3(float(item.get("ox", 0.0)), float(item.get("oy", 0.0)), float(item.get("oz", 0.0))),
 				Vector3(float(item.get("dx", 0.0)), float(item.get("dy", 0.0)), float(item.get("dz", 0.0))),
-				String(item.get("poster", "remote")), bool(item.get("system", false)))
-			made["id"] = id
+				poster, bool(item.get("system", false)))
+			if contract(id).is_empty():
+				made["id"] = id
+				next_id = maxi(next_id, id + 1)
+			made["key"] = key
 			made["state"] = int(item.get("state", State.OPEN))
 			made["claimed_by"] = String(item.get("claimed_by", ""))
 			made["player"] = bool(item.get("player", false))
@@ -244,8 +265,7 @@ func accept_pack(told: Variant) -> void:
 			contracts.append(made)
 			next_id = maxi(next_id, id + 1)
 		else:
-			row["state"] = int(item.get("state", row["state"]))
-			row["claimed_by"] = String(item.get("claimed_by", row["claimed_by"]))
+			_merge_row(row, item)
 
 
 func seed_missing() -> void:
@@ -290,7 +310,7 @@ func save() -> bool:
 				all = parser.data
 	all["version"] = VERSION
 	var owners: Dictionary = all.get("owners", {}) if all.get("owners") is Dictionary else {}
-	owners[_owner()] = {"next_id": next_id, "active_id": active_id, "contracts": pack()}
+	owners[_owner()] = {"next_id": next_id, "active_id": active_id, "contracts": pack(true)}
 	all["owners"] = owners
 	var draft := path + ".tmp"
 	var file := FileAccess.open(draft, FileAccess.WRITE)
@@ -326,7 +346,9 @@ func _seed_board(board_id: String, origin: Vector3, dest: Vector3) -> void:
 		var cash: int = SEED_CASH[dice.randi() % SEED_CASH.size()]
 		var scrap: int = SEED_SCRAP[n % SEED_SCRAP.size()]
 		var hop := dest if n == 0 else origin + Vector3(18.0, 0.0, -12.0)
-		contracts.append(_make(board_id, category, cash, scrap, origin, hop, "outpost", false))
+		var seeded := _make(board_id, category, cash, scrap, origin, hop, "outpost", false)
+		seeded["key"] = "seed:%s:%d" % [board_id, n]
+		contracts.append(seeded)
 
 
 func _make(board_id: String, category: String, cash: int, scrap: int, origin: Vector3, dest: Vector3, poster: String, system: bool) -> Dictionary:
@@ -336,9 +358,69 @@ func _make(board_id: String, category: String, cash: int, scrap: int, origin: Ve
 		"cash": cash, "scrap": scrap, "origin": origin, "dest": dest,
 		"poster": poster, "claimed_by": "", "state": State.OPEN,
 		"system": system, "player": poster != "outpost" and poster != "grid",
+		"key": "",
 	}
+	row["key"] = _fresh_key(row)
 	next_id += 1
 	return row
+
+
+func _fresh_key(row: Dictionary) -> String:
+	if bool(row["system"]):
+		return "grid:%s:%d:%d" % [String(row["board"]), int(row["id"]), Time.get_ticks_usec()]
+	if bool(row["player"]):
+		return "player:%s:%s:%d" % [String(row["poster"]), String(row["board"]), int(row["id"])]
+	return "seed:%s:%d" % [String(row["board"]), int(row["id"])]
+
+
+func _fallback_key(poster: String, board_id: String, id: int, player: bool, system: bool) -> String:
+	if system:
+		return "grid:%s:%d" % [board_id, id]
+	if player:
+		return "player:%s:%s:%d" % [poster, board_id, id]
+	return "seed:%s:%d" % [board_id, id]
+
+
+func _same_local(id: int, poster: String, board_id: String) -> Dictionary:
+	var row := contract(id)
+	if row.is_empty():
+		return {}
+	if String(row["poster"]) == poster and String(row["board"]) == board_id:
+		return row
+	return {}
+
+
+func _rank(state: int) -> int:
+	match state:
+		State.OPEN:
+			return 0
+		State.CLAIMED:
+			return 1
+		State.DONE:
+			return 2
+		State.CANCELLED:
+			return 3
+		_:
+			return 0
+
+
+func _merge_row(row: Dictionary, item: Dictionary) -> void:
+	var incoming := int(item.get("state", row["state"]))
+	var here := int(row["state"])
+	if incoming == State.CANCELLED and here == State.OPEN:
+		row["state"] = State.CANCELLED
+		row["claimed_by"] = ""
+		if active_id == int(row["id"]):
+			active_id = -1
+		return
+	if _rank(incoming) < _rank(here):
+		return
+	if here == State.CLAIMED and incoming == State.CLAIMED:
+		return
+	row["state"] = incoming
+	row["claimed_by"] = String(item.get("claimed_by", row["claimed_by"]))
+	if incoming != State.CLAIMED and active_id == int(row["id"]):
+		active_id = -1
 
 
 func _board(board_id: String) -> Dictionary:
@@ -393,4 +475,4 @@ func _pay_scrap(amount: int) -> void:
 
 func _broadcast() -> void:
 	if Net.is_online():
-		Net.send({"t": "ow_jobs", "j": pack()})
+		Net.send({"t": "ow_jobs", "j": pack(true)})

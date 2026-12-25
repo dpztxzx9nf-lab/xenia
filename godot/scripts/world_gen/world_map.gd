@@ -329,6 +329,8 @@ func _draw_sheet() -> void:
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
+	_draw_trade()
+	_draw_pings()
 	_draw_vehicles()
 	if me.is_finite():
 		var at := place_on(me)
@@ -353,6 +355,35 @@ func _draw_hotspots() -> void:
 		var radius := maxf(18.0, 90.0 * scale_now())
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.22), true, -1.0, true)
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.82), false, 2.2, true)
+
+
+func _draw_trade() -> void:
+	var spot := trade_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.5, Pins.TRADE, true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "TRADE", 13, Color("FFD9A0"), false)
+
+func _draw_pings() -> void:
+	for row in ping_spots():
+		var at := place_on(row[0])
+		var kind := String(row[1])
+		var tint := Color("F4F7FA")
+		match kind:
+			"hostile", "danger":
+				tint = Color("FF3B3B")
+			"loot":
+				tint = Color("F7B317")
+			"vehicle":
+				tint = Color("3FD6FF")
+			"objective":
+				tint = Color("5CDB6A")
+		if row.size() > 2 and row[2] is Color:
+			tint = row[2]
+		_sheet.draw_circle(at, 8.0, Color("141B22"), true, -1.0, true)
+		_sheet.draw_circle(at, 5.5, tint, true, -1.0, true)
 
 
 func _draw_extracts() -> void:
@@ -541,6 +572,26 @@ func event_spot() -> Vector2:
 	if play_root and play_root.get("public_events"):
 		return play_root.public_events.map_spot()
 	return Vector2.INF
+
+
+## Town Plaza Trading Post, as world x and z.
+func trade_spot() -> Vector2:
+	if play_root and play_root.get("trading"):
+		return play_root.trading.map_spot()
+	return Vector2.INF
+
+## Squad pings as [world xz, kind].
+func ping_spots() -> Array:
+	var spots: Array = []
+	if play_root == null or zone == null:
+		return spots
+	var pings: Variant = play_root.get("live_pings")
+	if pings == null or not pings.has_method("listed_marks"):
+		return spots
+	for row in pings.listed_marks():
+		var local: Vector3 = zone.to_local(row["at"])
+		spots.append([Vector2(local.x, local.z), String(row.get("kind", "move")), row.get("tint", Color("F4F7FA"))])
+	return spots
 
 
 ## Active extraction beacons, as world x and z.

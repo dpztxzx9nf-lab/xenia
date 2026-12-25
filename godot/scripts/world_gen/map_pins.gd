@@ -15,6 +15,7 @@ const DROP := Color("FF8A2A")
 const HOTSPOT := Color("C4453A")
 const EXTRACT := Color("5CE1FF")
 const CLAN := Color("9AA7B8")  # A clan base that nobody holds.
+const TRADE := Color("F0B45A")
 
 
 static func has_waypoint() -> bool:

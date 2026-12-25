@@ -19,6 +19,8 @@ const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
 const LiveSocial := preload("res://scripts/live_social.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
+const SquadHud := preload("res://scripts/squad_hud.gd")
+const SquadDbno := preload("res://scripts/squad_dbno.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
@@ -33,6 +35,7 @@ const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
+const TradingPost := preload("res://scripts/world_gen/trading_post.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -67,7 +70,7 @@ const MAX_HIT := 40.0
 const MAX_BITE := 60.0
 const REVIVE_TIME := WorldNet.REVIVE_TIME
 const REVIVE_RANGE := 2.2
-const REVIVE_HEALTH := 50.0
+const REVIVE_HEALTH := 40.0
 const HELP_RANGE := WorldNet.HELP_RANGE
 const BLEED_TIME := WorldNet.DOWNED_RESPAWN
 const GIVE_UP_AFTER := 1.5
@@ -138,6 +141,8 @@ var stash: StashLockers
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
+var squad_hud: SquadHud
+var squad_dbno: SquadDbno
 var forts: Fortifications
 var field_kit: FieldKit
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
@@ -147,6 +152,7 @@ var poi_gens
 var extract_beacons
 var benches
 var clan_bases: ClanBases
+var trading
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -169,6 +175,7 @@ func _ready() -> void:
 	player.safe_margin = COLLISION_MARGIN
 	_build_footing()
 	player.manual_respawn = true
+	player.downed_crawl = true
 	player.match_hit = _on_player_hit
 	player.net_shot.connect(_on_own_shot)
 	add_child(preload("res://scripts/zombie_warmup.gd").new())
@@ -287,6 +294,14 @@ func _furnish() -> void:
 	live_pings.name_of = _local_title
 	live_pings.frame_of = func() -> Vector3: return _frame
 	add_child(live_pings)
+	squad_dbno = SquadDbno.new()
+	squad_dbno.setup(self, player)
+	if "--squad-dbno" in OS.get_cmdline_args() or "--squad-dbno" in OS.get_cmdline_user_args():
+		squad_dbno.force_squad = true
+	add_child(squad_dbno)
+	squad_hud = SquadHud.new()
+	squad_hud.setup(self, player)
+	add_child(squad_hud)
 	player_emotes = PlayerEmotes.new()
 	player_emotes.setup(self, player)
 	add_child(player_emotes)
@@ -333,6 +348,9 @@ func _furnish() -> void:
 	clan_bases.setup(zone, player, no_fake, landmarks)
 	clan_bases.changed.connect(func() -> void: field_hud.bases = clan_bases.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
 	add_child(clan_bases)
+	trading = TradingPost.new()
+	trading.setup(self, zone, player)
+	add_child(trading)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -481,6 +499,8 @@ func _process(delta: float) -> void:
 	if public_events:
 		public_events.tick(delta)
 	_tick_own_life(delta)
+	if squad_hud:
+		squad_hud.refresh()
 	_tick_ride()
 	if _riding() or _ride_lock:
 		_prompt.text = ""
@@ -514,6 +534,10 @@ func _process(delta: float) -> void:
 			field_hud.extracts = extract_beacons.map_spots()
 	if clan_bases:
 		clan_bases.present(delta)
+	if trading:
+		trading.tick_world(delta)
+		if field_hud:
+			field_hud.trade_at = trading.map_spot()
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
@@ -829,7 +853,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	_packs[zombie.get_meta("pack")]["left"] -= 1
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
 	if by == Net.local_id:
-		_count_kill(zone_hit)
+		_count_kill(zone_hit, int(zombie.variant))
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 	if not Net.peers.is_empty():
@@ -838,7 +862,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	return true
 
 
-func _count_kill(zone_hit: int = -1) -> void:
+func _count_kill(zone_hit: int = -1, variant: int = 0) -> void:
 	if not Net.using_dedicated:
 		player.kills += PublicWorldEvents.score_for(1)  # That server keeps the count itself.
 		_zombie_kills += 1
@@ -846,6 +870,9 @@ func _count_kill(zone_hit: int = -1) -> void:
 			social.push_kind("kill", {"name": _local_title()})
 	var head: bool = zone_hit == Zombie.Zone.HEAD if zone_hit >= 0 else player._picked_zone == Zombie.Zone.HEAD
 	Career.note_kill(player.weapon, head)
+	if trading:
+		var night: bool = zone != null and zone.get("atmosphere") != null and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night()
+		trading.note_kill(variant, night)
 	player.confirm_kill.call_deferred()
 
 
@@ -1064,7 +1091,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:
-		_count_kill(zone_hit)
+		_count_kill(zone_hit, int(zombie.variant))
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 
@@ -1416,6 +1443,8 @@ func _tick_lamps() -> void:
 
 
 func _help_near() -> bool:
+	if squad_dbno and squad_dbno.force_squad:
+		return true
 	for friend: Node3D in remotes.values():
 		if friend.got_state and not friend.is_down() and friend.global_position.distance_to(player.global_position) < HELP_RANGE:
 			return true
@@ -1461,12 +1490,12 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (trading and trading.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
 		if friend >= 0 and _revive_wait <= 0.0:
-			text = "HOLD %s TO REVIVE %s" % [key, _survivor_name(friend).to_upper()]
+			text = "%s  REVIVE %s" % [key, _survivor_name(friend).to_upper()]
 			if Input.is_action_pressed("interact"):
 				helping = friend
 				_revive_left -= delta
@@ -1537,13 +1566,16 @@ func _tick_interact(delta: float) -> void:
 	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near() and not logistics.ui_open()
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()), key, pressed)
+	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()), key, pressed)
 	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	free = free and player.traversal == null
+	if trading and trading.ui_open():
+		trading.tick(true, key, pressed)
+		return
 	if loot:
 		loot.tick(free, key, pressed)
 	if wrecks:
@@ -1584,6 +1616,19 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if clan_bases and (clan_bases.ui_open() or clan_bases.offered() != ""):
 			marks_free = false
 		landmarks.tick(marks_free, key, pressed)
+	if trading:
+		var trade_free := free
+		if loot and loot.hud and loot.hud.offered() != "":
+			trade_free = false
+		if wrecks and wrecks.offered() != "":
+			trade_free = false
+		if stash and (stash.ui_open() or stash.offered() != ""):
+			trade_free = false
+		if benches and (benches.ui_open() or benches.offered() != ""):
+			trade_free = false
+		if landmarks and (landmarks.offered() != "" or landmarks.stores.hud.offered() != ""):
+			trade_free = false
+		trading.tick(trade_free, key, pressed)
 	if no_fake:
 		# Doors and containers come last of all.
 		var taken := loot != null and loot.hud != null and loot.hud.offered() != "" or wrecks != null and wrecks.offered() != ""
@@ -1591,6 +1636,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or benches != null and (benches.ui_open() or benches.offered() != "")
 		taken = taken or clan_bases != null and (clan_bases.ui_open() or clan_bases.offered() != "")
 		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
+		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
 
 

@@ -39,6 +39,7 @@ func setup(what: Kind, place: StringName, at: Vector3, facing: float, tint := P.
 	rotation.y = facing
 	collision_layer = 0
 	visible = false
+	add_to_group("loot")
 	set_meta(&"surface", "metal")
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()

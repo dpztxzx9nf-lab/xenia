@@ -64,9 +64,11 @@ var _drop: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
+var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
+var _pings: Array[Dictionary] = []
 var _sun := Vector3.UP
 
 var _look := Vector2.ZERO  # Longitude east and latitude north of what is in the middle.
@@ -186,6 +188,7 @@ func _build() -> void:
 	_me = _pin(world, Pins.HERE, &"arrow", 12.0, 62.0, 46.0)
 	_drop = _pin(world, AMBER, &"gem", 9.0, 48.0, 58.0)
 	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
+	_trade = _pin(world, Pins.TRADE, &"gem", 8.0, 42.0, 52.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
 
 
@@ -665,6 +668,12 @@ func _tend_pins() -> void:
 		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
 	_settle(_event, live_event.is_finite())
 	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
+	var trade := map.trade_spot()
+	if trade.is_finite():
+		_plant(_trade, trade)
+		(_trade["head"] as Node3D).rotation.y = _seconds * 1.2
+	_settle(_trade, trade.is_finite())
+	(_trade["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.1)
 	var lifts := map.extract_spots()
 	while _extracts.size() < lifts.size():
 		_extracts.append(_pin(_ball.get_parent(), Pins.EXTRACT, &"gem", 8.0, 42.0, 52.0))
@@ -707,6 +716,27 @@ func _tend_pins() -> void:
 		if i < cars.size():
 			_plant(_cars[i], cars[i])
 		_settle(_cars[i], i < cars.size())
+	var pings: Array = map.ping_spots() if map and map.has_method("ping_spots") else []
+	while _pings.size() < pings.size():
+		_pings.append(_pin(_ball.get_parent(), Color("F4F7FA"), &"gem", 7.0, 28.0, 36.0))
+	for i in _pings.size():
+		if i < pings.size():
+			_plant(_pings[i], pings[i][0])
+			var kind := String(pings[i][1])
+			var tint := Color("F4F7FA")
+			match kind:
+				"hostile", "danger":
+					tint = Color("FF3B3B")
+				"loot":
+					tint = Color("F7B317")
+				"vehicle":
+					tint = Color("3FD6FF")
+				"objective":
+					tint = Color("5CDB6A")
+			if pings[i].size() > 2 and pings[i][2] is Color:
+				tint = pings[i][2]
+			(_pings[i]["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
+		_settle(_pings[i], i < pings.size())
 
 
 # The view

@@ -18,6 +18,7 @@ static var _looted: Array[String] = []
 static var _loaded := false
 static var _world: Node = null
 static var _badge: Label = null
+static var _holds_weather := false
 
 
 ## Signed-in account whose verified username is the owner. Guests never match.
@@ -139,6 +140,7 @@ static func begin_open_world(world: Node) -> void:
 		return
 	apply_player(world.player)
 	_make_badge(world)
+	apply_weather()
 	if not Settings.changed.is_connected(_on_runtime_changed):
 		Settings.changed.connect(_on_runtime_changed)
 	if not Account.changed.is_connected(_on_runtime_changed):
@@ -152,11 +154,40 @@ static func end_open_world() -> void:
 		Account.changed.disconnect(_on_runtime_changed)
 	_world = null
 	_badge = null
+	_holds_weather = false
 
 
 static func _on_runtime_changed() -> void:
 	if _world != null and is_instance_valid(_world) and _world.get("player") != null:
 		apply_player(_world.player)
+		apply_weather()
+
+
+static func weather_choices() -> Array:
+	return ["Auto"] + WorldWeather.NAMES
+
+
+## The live world's weather, or null.
+static func world_weather() -> WorldWeather:
+	if _world == null or not is_instance_valid(_world) or _world.get("zone") == null:
+		return null
+	var sky: Variant = _world.zone.get("atmosphere")
+	return sky.climate if sky is WorldAtmosphere else null
+
+
+## Hold the weather chosen in the settings while Dev Mode is on, and let go of it after.
+static func apply_weather() -> void:
+	var weather := world_weather()
+	if weather == null:
+		return
+	var wanted := WorldWeather.NAMES.find(String(Settings.values.get("dev_weather", "Auto"))) if enabled() else -1
+	if wanted >= 0:
+		_holds_weather = true
+		if not weather.forced or weather.target_state != wanted:
+			weather.force_state(wanted as WorldWeather.State)
+	elif _holds_weather:
+		_holds_weather = false
+		weather.release()
 
 
 static func _top_up(player: Node) -> void:

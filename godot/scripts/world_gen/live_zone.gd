@@ -53,6 +53,9 @@ func build(solids_only := false) -> void:
 	stage.add_child(atmosphere)
 	atmosphere.setup(field, solids_only)
 	atmosphere.sync_clock(Places.FIRST_CLOCK)
+	if not terrain.collision_only:
+		atmosphere.climate.add_road(terrain.road_paint())
+		atmosphere.climate.add_road(PoiMaterials.coat(PoiMaterials.Coat.MATTE) as ShaderMaterial)
 	_ray.collision_mask = TERRAIN_LAYER
 	if not solids_only:
 		WorldFieldProps.new().setup(stage, field, origin, atmosphere)

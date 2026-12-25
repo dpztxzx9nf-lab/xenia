@@ -158,15 +158,17 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 		if noise.until <= time or (source != 0 and noise.source == source and noise.kind == kind):
 			slot = noise
 			break
+		if not _may_replace(kind, noise):
+			continue
 		if oldest == null or noise.priority < oldest.priority or (noise.priority == oldest.priority and noise.heard_at < oldest.heard_at):
 			oldest = noise
 	if slot == null and _sounds.size() < MOST_SOUNDS:
 		slot = Stimulus.new()
 		_sounds.append(slot)
 	if slot == null:
-		slot = oldest
-		if slot.priority > int(PRIORITY[kind]):
+		if oldest == null:
 			return null
+		slot = oldest
 	_fill(slot, kind, at, radius, time, float(HOLD[kind]), source)
 	return slot
 
@@ -208,6 +210,17 @@ static func decoy(at: Vector3, radius: float, by: Object = null) -> void:
 
 static func horn(at: Vector3, by: Object = null) -> void:
 	sound(Kind.HORN, at, HORN_RADIUS, by)
+
+
+## Whether a full list may drop a noise to make room for a new one of this kind. The world's
+## hums and glows fill every slot and keep refreshing, so a radio would never be heard. A radio
+## may take an ambient hum or glow, and those may not take a radio back.
+static func _may_replace(kind: Kind, noise: Stimulus) -> bool:
+	if kind in [Kind.HUM, Kind.GLOW] and noise.kind == Kind.RADIO:
+		return false
+	if kind == Kind.RADIO and noise.kind in [Kind.HUM, Kind.GLOW]:
+		return true
+	return noise.priority <= int(PRIORITY[kind])
 
 
 ## An unmuted handheld radio. Close stealth quarters only; earpiece and off emit nothing.

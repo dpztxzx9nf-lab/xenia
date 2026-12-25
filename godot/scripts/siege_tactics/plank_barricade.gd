@@ -163,6 +163,10 @@ class Plank:
 	func hurt(amount: float, way := Vector3.ZERO, at := Vector3.INF) -> void:
 		strike(at if at.is_finite() else aim_center(), way, amount * PER_BITE, &"bite")
 
+	## Called by BallisticsManager when a penetrating rifle/sniper round punches through this board.
+	func shot_hit(keep: float) -> void:
+		strike(aim_center(), -_wall.global_basis.z, maxf(keep * 1.5, HEALTH), &"shot")
+
 	## Out of the way at once, so that the next shot in the same breath goes through the gap.
 	func give_way() -> void:
 		broken = true

@@ -599,6 +599,10 @@ func _on_charge_went_off(charge: Charge) -> void:
 		target.breach(ahead)
 	elif not held and target:
 		opened = _open(target, at, ahead)
+	if not held:
+		var wd: Node = _world.get_node_or_null("WorldDestruction")
+		if wd and wd.has_method("try_breach_at") and wd.try_breach_at(at, 1.6, 120.0):
+			opened = true
 	last_blast = "held" if held else ("open" if opened else "")
 	Parts.play("breach", at)
 	_blast.fire(at, 3.2 if opened else 2.2)

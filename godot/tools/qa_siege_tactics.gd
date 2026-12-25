@@ -233,6 +233,9 @@ func _check_lean() -> void:
 # 2
 
 func _check_planks() -> void:
+	var wd: Node = p.get_node_or_null("WorldDestruction")
+	if wd and wd.has_method("try_breach_at"):
+		wd.try_breach_at(house.to_global(Vector3(DOOR_X, 1.0, WALL_Z)), 1.6, 200.0)
 	await stand(Vector3(DOOR_X, 0.25, 2.3))
 	await look_local(Vector3(DOOR_X + 0.1, 1.2, WALL_Z))
 	var purse: int = p.trading.scrap

@@ -98,6 +98,8 @@ var _framing_velocity := Vector2.ZERO
 var _landing_age := LANDING_SETTLE
 var _landing_amplitude := 0.0
 var _landing_drop := 0.0
+var _tech_drop := 0.0
+var _tech_roll := 0.0
 var _bob_phase := 0.0
 var _bob_depth := 0.0
 var _bob := 0.0
@@ -430,6 +432,11 @@ func _reframe() -> void:
 	set_framing(_is_crouching, _is_aiming, _is_tactical)
 
 
+func set_move_tech(drop: float, roll: float) -> void:
+	_tech_drop = maxf(drop, 0.0)
+	_tech_roll = roll
+
+
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 	_is_crouching = crouching
 	_is_aiming = aiming
@@ -611,7 +618,7 @@ func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 
 
 func _eye_point() -> Vector3:
-	return target.global_position + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _landing_drop * 0.6 + _bob)
+	return target.global_position + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob)
 
 
 func _shoulder_yaw() -> float:
@@ -620,7 +627,7 @@ func _shoulder_yaw() -> float:
 
 ## Where the third-person camera sits when nothing is in its way.
 func _shoulder_point(heading: Vector3, look_pitch: float, blend: float) -> Vector3:
-	var pivot := _follow + _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * blend - _landing_drop)
+	var pivot := _follow + _up * (HEIGHT - _framing.x - _tech_drop - AIM_PIVOT_DROP * blend - _landing_drop)
 	var right := heading.cross(_up).normalized()
 	var orbit := clampf(REST_ORBIT + (look_pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
 	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10
@@ -651,7 +658,7 @@ func _default_heading(up: Vector3) -> Vector3:
 
 func _apply(delta: float = 0.0) -> void:
 	# Settle vertically without changing the look direction or existing collision sweep.
-	var pivot_offset := _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
+	var pivot_offset := _up * (HEIGHT - _framing.x - _tech_drop - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
 	var pivot := _follow + pivot_offset
 	var heading := (Basis(_up, yaw) * _heading).normalized()
 	if in_eye_view() and target:
@@ -692,7 +699,7 @@ func _apply(delta: float = 0.0) -> void:
 
 func _refresh_avatar_framing() -> void:
 	var feet := target.global_position
-	var pivot_offset := _up * (HEIGHT - _framing.x - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
+	var pivot_offset := _up * (HEIGHT - _framing.x - _tech_drop - AIM_PIVOT_DROP * _aim_blend - _landing_drop)
 	var body_clearance := camera.global_position.distance_to(feet + pivot_offset)
 	var distance_threshold := AVATAR_SHOW_DISTANCE if _avatar_occluded else AVATAR_HIDE_DISTANCE
 	var reach_threshold := AVATAR_SHOW_REACH if _avatar_occluded else AVATAR_HIDE_REACH
@@ -753,6 +760,8 @@ func _apply_look(heading: Vector3) -> void:
 	camera.look_at(camera.global_position + direction, _up)
 	if in_eye_view():
 		camera.rotate_object_local(Vector3.BACK, clampf(_tilt, -TILT_MOST, TILT_MOST) * shake)
+	if absf(_tech_roll) > 0.0001:
+		camera.rotate_object_local(Vector3.BACK, _tech_roll)
 	if target:
 		target.cam_forward = heading
 		if not first_person:

@@ -58,6 +58,7 @@ var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
 var camera_rig: Node3D
+var movement_tech: Node
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
 ## Plates from the open world's loot crates. They take a hit before health does.
@@ -179,6 +180,10 @@ func _ready() -> void:
 	motion_mode = MOTION_MODE_GROUNDED
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	movement_tech = Node.new()
+	movement_tech.set_script(load("res://scripts/player_movement_tech.gd"))
+	add_child(movement_tech)
+	movement_tech.setup(self)
 
 
 func take_damage(amount: float) -> void:
@@ -271,6 +276,8 @@ func _begin_death() -> void:
 	if humanoid:
 		humanoid.rotation.x = 0.0
 		humanoid.set_downed(true)
+	if movement_tech:
+		movement_tech.reset()
 
 
 ## Back on your feet where you fell.
@@ -301,6 +308,8 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	if movement_tech:
+		movement_tech.reset()
 
 
 func _clear_landing() -> void:
@@ -1466,17 +1475,17 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	if not is_on_floor():
-		radial -= GRAVITY * delta
-	elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") and Input.is_action_just_pressed("jump"):
-		radial = JUMP_VELOCITY
-		WorldSfx.play_jump(global_position)
-
 	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
+	var locked_move: bool = chat_controls_locked or overlay_locked or _fixed_practice_stance()
+	if movement_tech:
+		crouching = movement_tech.filter_crouch(delta, crouching, net_sprinting, locked_move)
 	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose)
+	if movement_tech and movement_tech.blocks_sprint():
+		sprinting = false
+		tactical = false
 	var speed := WALK_SPEED
 	if crouching:
 		speed = CROUCH_SPEED
@@ -1493,14 +1502,35 @@ func _physics_process(delta: float) -> void:
 	var wish := (right * input.x + forward * (-input.y))
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	var accel := ACCEL if is_on_floor() else AIR_ACCEL
-	var target := wish * speed
-	tangent = tangent.move_toward(target, accel * delta)
-	if input.length() < 0.1 and is_on_floor():
-		tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
+	var tech := {}
+	if movement_tech:
+		tech = movement_tech.before_move(delta, up, forward, wish, locked_move)
+	var skip_slide: bool = bool(tech.get("skip_slide", false))
+	if bool(tech.get("override", false)):
+		tangent = tech.get("tangent", tangent)
+		radial = tech.get("radial", radial)
+		crouching = bool(tech.get("crouching", crouching))
+		sprinting = bool(tech.get("sprinting", sprinting))
+	else:
+		if not is_on_floor():
+			radial -= GRAVITY * delta
+		elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
+				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()):
+			radial = JUMP_VELOCITY
+			WorldSfx.play_jump(global_position)
+		elif movement_tech and movement_tech.jump_cancel_wanted() and is_on_floor():
+			radial = JUMP_VELOCITY
+		var accel := ACCEL if is_on_floor() else AIR_ACCEL
+		var target := wish * speed
+		tangent = tangent.move_toward(target, accel * delta)
+		if input.length() < 0.1 and is_on_floor():
+			tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
 
 	velocity = tangent + up * radial
-	move_and_slide()
+	if not skip_slide:
+		move_and_slide()
+	if movement_tech:
+		movement_tech.after_move(delta, up)
 	_track_landing(delta, -radial, aiming_pose)
 	_tick_footsteps(delta, sprinting, crouching)
 
@@ -1540,17 +1570,21 @@ func _physics_process(delta: float) -> void:
 	# Animate actual travel (including when a wall stops the capsule), not
 	# requested speed. Keep acceleration and combat movement unchanged.
 	var travel := get_real_velocity().slide(up)
-	humanoid.set_player_stance(crouching, travel, shoulder_aim and is_on_floor())
+	var pose_crouch: bool = crouching or (movement_tech != null and movement_tech.wants_crouch())
+	humanoid.set_player_stance(pose_crouch, travel, shoulder_aim and is_on_floor())
 	humanoid.set_weapon_pose(phase, pitch)
-	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), crouching, weapon != "")
+	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), pose_crouch, weapon != "")
 	net_speed = travel.length()
 	net_sprinting = sprinting
 	net_tactical = tactical and sprinting
-	net_crouching = crouching
+	net_crouching = pose_crouch
 	net_raising = raising
 	net_pitch = pitch
 	if camera_rig:
-		camera_rig.set_framing(crouching, aiming_pose, tactical and sprinting)
+		var tech_owns_drop: bool = movement_tech != null and movement_tech.camera_drop > 0.04
+		camera_rig.set_framing(pose_crouch and not tech_owns_drop, aiming_pose, tactical and sprinting)
+		if movement_tech and camera_rig.has_method("set_move_tech"):
+			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll)
 
 
 func equip_weapon(kind: String) -> void:

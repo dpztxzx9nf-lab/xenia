@@ -25,7 +25,7 @@ const MELEE_RANGE := 2.3
 const MELEE_DAMAGE := 1.0
 const MELEE_COOLDOWN := 0.38
 const SPAWN_PAD := 0.05
-const MAX_CASINGS := 24
+const MAX_CASINGS := 36
 const HEADSHOT := 2.0
 const ATTACKER_NOTE_MS := 100
 const ATTACKER_REACH := 5.0
@@ -58,6 +58,7 @@ var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
 var camera_rig: Node3D
+var movement_tech: Node
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
 ## Plates from the open world's loot crates. They take a hit before health does.
@@ -106,6 +107,7 @@ var _shot_dir := Vector3.ZERO
 var _picked_zone := 0
 var _wall_hit: Dictionary = {}
 var _casings: Array[MeshInstance3D] = []
+var _next_casing := 0
 var tactical := false
 var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
@@ -184,6 +186,10 @@ func _ready() -> void:
 	motion_mode = MOTION_MODE_GROUNDED
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	movement_tech = Node.new()
+	movement_tech.set_script(load("res://scripts/player_movement_tech.gd"))
+	add_child(movement_tech)
+	movement_tech.setup(self)
 
 
 func take_damage(amount: float) -> void:
@@ -279,6 +285,8 @@ func _begin_death() -> void:
 	if humanoid:
 		humanoid.rotation.x = 0.0
 		humanoid.set_downed(true)
+	if movement_tech:
+		movement_tech.reset()
 
 
 ## Back on your feet where you fell.
@@ -309,6 +317,8 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	if movement_tech:
+		movement_tech.reset()
 
 
 func _clear_landing() -> void:
@@ -344,6 +354,7 @@ func _tick_footsteps(delta: float, sprinting: bool, crouching: bool) -> void:
 		return
 	_step_travel = fmod(_step_travel, spacing)
 	WorldSfx.play_footstep(global_position, WorldSfx.surface_under(self), pace, crouching, sprinting)
+	WorldStimuli.footstep(global_position, crouching, sprinting, self)
 
 
 func _track_landing(delta: float, approach: float, aiming: bool) -> void:
@@ -616,6 +627,7 @@ func _swing_weapon() -> void:
 		return
 	_fire_cd = Weapons.cycle_time(weapon)
 	_strike_in = Melee.contact(weapon)
+	WorldStimuli.gunshot(weapon, global_position, true, self)
 	net_swing.emit()
 	if humanoid:
 		humanoid.swing()
@@ -737,6 +749,7 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 		return
 	if _audio:
 		_audio.set_saw("cut" if _saw_cut else "rev")
+	WorldStimuli.gunshot(weapon, global_position, false, self)
 	var bag: Dictionary = _ammo[weapon]
 	bag["mag"] = maxf(float(bag["mag"]) - 18.0 * delta, 0.0)
 	_ammo[weapon] = bag
@@ -884,6 +897,7 @@ func _shoot(gun: Dictionary) -> void:
 		_ammo[weapon] = bag
 	if _audio:
 		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon))
+	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self)
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12
@@ -1106,6 +1120,7 @@ func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary
 
 
 var _picked_contact := Vector3.ZERO
+var _contact := Vector3.ZERO  # Where the bullet now landing met the body, for its flinch.
 func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: float) -> Node:
 	var best: Node = null
 	var best_along := reach
@@ -1161,6 +1176,7 @@ func _world_hit(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 
 
 func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3:
+	_contact = _picked_contact if best != null else Vector3.ZERO
 	if best != null:
 		return _picked_contact
 	if _wall_hit.is_empty():
@@ -1171,10 +1187,16 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 
 ## Without a collider, the effect looks for what is at that point itself.
 func show_impact(at: Vector3, normal: Vector3, collider: Object = null, incoming: Vector3 = _shot_dir) -> void:
-	# A shotgun blast should cost at most two sprays, even at point blank.
+	# A shotgun blast should cost at most two sprays, even at point blank. Every pellet
+	# leaves its hole, though. The range keeps marks of its own, and blades leave none.
+	var marks := not practice_range and not Weapons.is_melee(weapon)
+	if not marks and _impact_count >= 2:
+		return
+	var surface := FX.surface_at(get_parent(), at, normal, collider)
+	if marks:
+		FX.mark(get_parent(), at, normal, surface, collider, weapon)
 	if _impact_count < 2:
 		_impact_count += 1
-		var surface := FX.surface_at(get_parent(), at, normal, collider)
 		FX.burst(get_parent(), at, normal, surface, incoming)
 		if not practice_range:
 			WorldSfx.play_impact("steel" if surface == "metal" else "dirt", at)
@@ -1226,6 +1248,8 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	_struck_ms = Time.get_ticks_msec()
 	if node is Zombie:
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
+		node.hit_at = _contact
+	_contact = Vector3.ZERO
 	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
@@ -1271,13 +1295,9 @@ func _tick_casing(delta: float) -> void:
 func _eject_casing(nth: int = -1) -> void:
 	if not WeaponHandling.PORTS.has(weapon) or humanoid == null:
 		return
-	var shell: MeshInstance3D = null
-	for spare in _casings:
-		if not spare.visible:
-			shell = spare
-			break
-	if shell == null:
-		return
+	# The one thrown longest ago, whether or not it is still lying about.
+	var shell := _casings[_next_casing]
+	_next_casing = (_next_casing + 1) % _casings.size()
 	shell.again()
 	var port: Array = WeaponHandling.PORTS[weapon]
 	shell.shape(float(port[1]), float(port[2]), bool(port[3]))
@@ -1528,17 +1548,17 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	if not is_on_floor():
-		radial -= GRAVITY * delta
-	elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") and Input.is_action_just_pressed("jump"):
-		radial = JUMP_VELOCITY
-		WorldSfx.play_jump(global_position)
-
 	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
+	var locked_move: bool = chat_controls_locked or overlay_locked or _fixed_practice_stance()
+	if movement_tech:
+		crouching = movement_tech.filter_crouch(delta, crouching, net_sprinting, locked_move)
 	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose)
+	if movement_tech and movement_tech.blocks_sprint():
+		sprinting = false
+		tactical = false
 	var speed := WALK_SPEED
 	if crouching:
 		speed = CROUCH_SPEED
@@ -1555,14 +1575,35 @@ func _physics_process(delta: float) -> void:
 	var wish := (right * input.x + forward * (-input.y))
 	if wish.length() > 1.0:
 		wish = wish.normalized()
-	var accel := ACCEL if is_on_floor() else AIR_ACCEL
-	var target := wish * speed
-	tangent = tangent.move_toward(target, accel * delta)
-	if input.length() < 0.1 and is_on_floor():
-		tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
+	var tech := {}
+	if movement_tech:
+		tech = movement_tech.before_move(delta, up, forward, wish, locked_move)
+	var skip_slide: bool = bool(tech.get("skip_slide", false))
+	if bool(tech.get("override", false)):
+		tangent = tech.get("tangent", tangent)
+		radial = tech.get("radial", radial)
+		crouching = bool(tech.get("crouching", crouching))
+		sprinting = bool(tech.get("sprinting", sprinting))
+	else:
+		if not is_on_floor():
+			radial -= GRAVITY * delta
+		elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
+				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()):
+			radial = JUMP_VELOCITY
+			WorldSfx.play_jump(global_position)
+		elif movement_tech and movement_tech.jump_cancel_wanted() and is_on_floor():
+			radial = JUMP_VELOCITY
+		var accel := ACCEL if is_on_floor() else AIR_ACCEL
+		var target := wish * speed
+		tangent = tangent.move_toward(target, accel * delta)
+		if input.length() < 0.1 and is_on_floor():
+			tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
 
 	velocity = tangent + up * radial
-	move_and_slide()
+	if not skip_slide:
+		move_and_slide()
+	if movement_tech:
+		movement_tech.after_move(delta, up)
 	_track_landing(delta, -radial, aiming_pose)
 	_tick_footsteps(delta, sprinting, crouching)
 
@@ -1602,17 +1643,21 @@ func _physics_process(delta: float) -> void:
 	# Animate actual travel (including when a wall stops the capsule), not
 	# requested speed. Keep acceleration and combat movement unchanged.
 	var travel := get_real_velocity().slide(up)
-	humanoid.set_player_stance(crouching, travel, shoulder_aim and is_on_floor())
+	var pose_crouch: bool = crouching or (movement_tech != null and movement_tech.wants_crouch())
+	humanoid.set_player_stance(pose_crouch, travel, shoulder_aim and is_on_floor())
 	humanoid.set_weapon_pose(phase, pitch)
-	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), crouching, weapon != "")
+	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), pose_crouch, weapon != "")
 	net_speed = travel.length()
 	net_sprinting = sprinting
 	net_tactical = tactical and sprinting
-	net_crouching = crouching
+	net_crouching = pose_crouch
 	net_raising = raising
 	net_pitch = pitch
 	if camera_rig:
-		camera_rig.set_framing(crouching, aiming_pose, tactical and sprinting)
+		var tech_owns_drop: bool = movement_tech != null and movement_tech.camera_drop > 0.04
+		camera_rig.set_framing(pose_crouch and not tech_owns_drop, aiming_pose, tactical and sprinting)
+		if movement_tech and camera_rig.has_method("set_move_tech"):
+			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll)
 
 
 func equip_weapon(kind: String) -> void:

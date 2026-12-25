@@ -1,0 +1,256 @@
+class_name WorldStimuli
+extends RefCounted
+## What zombies can hear and see from afar: noises that fade in a few seconds, burning flares,
+## and beams of light. Whoever makes one reports it here, and zombie.gd asks a few times a
+## second. It is all shared state in one game; nothing here is sent to other players.
+##
+## Every place is a scene position. When the open world's floating origin moves, `shift` moves
+## these along with it.
+
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE }
+
+## A higher number always wins. Between equals, the louder one does.
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.HORN: 4, Kind.FLARE: 5}
+## From here up, it can pull a zombie off someone it is already after.
+const LURES: int = PRIORITY[Kind.HORN]
+## Seconds that a noise is remembered.
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0}
+const MOST_SOUNDS := 40
+const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
+
+const HORN_RADIUS := 90.0
+const ENGINE_RADIUS := Vector2(40.0, 65.0)  # Pulling away gently, and flat out.
+const CREEP_RADIUS := 3.0
+const WALK_RADIUS := 12.0
+const RUN_RADIUS := 18.0
+const SWING_RADIUS := 10.0
+const QUIET_RADIUS := 18.0
+const PISTOL_RADIUS := 55.0
+const CARBINE_RADIUS := 65.0
+const RIFLE_RADIUS := 75.0
+const GUN_RADIUS := {
+	"glock": PISTOL_RADIUS, "deagle": PISTOL_RADIUS, "revolver": PISTOL_RADIUS,
+	"uzi": CARBINE_RADIUS, "mpx": CARBINE_RADIUS, "rattler": CARBINE_RADIUS, "m4": CARBINE_RADIUS,
+	"mossberg": 78.0, "mac1014": 78.0, "sawed_off": 80.0, "svch": 80.0, "bolt": 80.0, "lmg_tan": 80.0,
+	"cal50": 85.0, "rpg": 85.0, "crossbow": 12.0, "chainsaw": 45.0,
+}
+
+
+class Stimulus:
+	var kind := Kind.FOOTSTEP
+	var position := Vector3.ZERO
+	var radius := 0.0
+	var priority := 0
+	var heard_at := 0.0
+	var until := 0.0
+	var source := 0  # The instance id of whatever made it, or 0.
+
+
+class Beam:
+	var origin := Vector3.ZERO
+	var forward := Vector3.FORWARD
+	var reach := 0.0
+	var angle_cos := 1.0
+	var seen_at := 0.0
+	var exclude: Array[RID] = []  # What the light comes from, so that does not block it.
+
+
+## Optional. Called with a place, returns true where noises and lights draw nobody: the camp.
+static var hushed: Callable
+
+static var _sounds: Array[Stimulus] = []
+static var _lures: Dictionary[int, Stimulus] = {}
+static var _beams: Dictionary[int, Beam] = {}
+static var _skipped := 0.0
+
+
+## Forget everything, between scenes and between checks.
+static func reset() -> void:
+	_sounds.clear()
+	_lures.clear()
+	_beams.clear()
+	hushed = Callable()
+	_skipped = 0.0
+
+
+static func now() -> float:
+	return Time.get_ticks_msec() * 0.001 + _skipped
+
+
+## For checks: let this many seconds pass at once.
+static func skip(seconds: float) -> void:
+	_skipped += seconds
+
+
+static func shift(by: Vector3) -> void:
+	for noise in _sounds:
+		noise.position += by
+	for lure: Stimulus in _lures.values():
+		lure.position += by
+	for beam: Beam in _beams.values():
+		beam.origin += by
+
+
+# Noises
+
+## A noise that carries `radius` metres. Another of the same kind from the same source replaces
+## the last one, so a burst of fire is one noise that moves with the shooter.
+static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> void:
+	if radius <= 0.0 or not at.is_finite() or _is_hushed(at):
+		return
+	var time := now()
+	var source := by.get_instance_id() if by else 0
+	var slot: Stimulus = null
+	var oldest: Stimulus = null
+	for noise in _sounds:
+		if noise.until <= time or (source != 0 and noise.source == source and noise.kind == kind):
+			slot = noise
+			break
+		if oldest == null or noise.priority < oldest.priority or (noise.priority == oldest.priority and noise.heard_at < oldest.heard_at):
+			oldest = noise
+	if slot == null and _sounds.size() < MOST_SOUNDS:
+		slot = Stimulus.new()
+		_sounds.append(slot)
+	if slot == null:
+		slot = oldest
+		if slot.priority > int(PRIORITY[kind]):
+			return
+	_fill(slot, kind, at, radius, time, float(HOLD[kind]), source)
+
+
+## A shot, or the swing of a hand weapon.
+static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null) -> void:
+	sound(Kind.SWING if Weapons.is_melee(weapon) else Kind.GUNSHOT, at, gun_radius(weapon, quiet), by)
+
+
+static func gun_radius(weapon: String, quiet := false) -> float:
+	if weapon == "" or Weapons.is_melee(weapon):
+		return SWING_RADIUS
+	var loud: float = GUN_RADIUS.get(weapon, RIFLE_RADIUS)
+	return minf(loud, QUIET_RADIUS) if quiet else loud
+
+
+static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object = null) -> void:
+	sound(Kind.FOOTSTEP, at, CREEP_RADIUS if crouching else (RUN_RADIUS if sprinting else WALK_RADIUS), by)
+
+
+static func horn(at: Vector3, by: Object = null) -> void:
+	sound(Kind.HORN, at, HORN_RADIUS, by)
+
+
+## `effort` goes from 0, just rolling, to 1, flat out.
+static func engine(at: Vector3, effort: float, by: Object = null) -> void:
+	sound(Kind.ENGINE, at, lerpf(ENGINE_RADIUS.x, ENGINE_RADIUS.y, clampf(effort, 0.0, 1.0)), by)
+
+
+# Flares
+
+## Something that burns until it is dropped or `seconds` have gone by.
+static func lure(id: int, at: Vector3, radius: float, seconds: float) -> void:
+	if _is_hushed(at):
+		_lures.erase(id)
+		return
+	if not _lures.has(id):
+		_lures[id] = Stimulus.new()
+	_fill(_lures[id], Kind.FLARE, at, radius, now(), seconds, id)
+
+
+static func drop_lure(id: int) -> void:
+	_lures.erase(id)
+
+
+# Beams
+
+## A lamp reports this every frame while it is lit. `angle` is from the middle to the edge, in radians.
+static func beam(id: int, origin: Vector3, forward: Vector3, reach: float, angle: float, exclude: Array[RID] = []) -> void:
+	if _is_hushed(origin):
+		_beams.erase(id)
+		return
+	var lamp: Beam = _beams.get(id)
+	if lamp == null:
+		lamp = Beam.new()
+		_beams[id] = lamp
+	lamp.origin = origin
+	lamp.forward = forward.normalized()
+	lamp.reach = reach
+	lamp.angle_cos = cos(angle)
+	lamp.seen_at = now()
+	lamp.exclude = exclude
+
+
+static func end_beam(id: int) -> void:
+	_beams.erase(id)
+
+
+static func has_beam(id: int) -> bool:
+	return _beams.has(id) and now() - _beams[id].seen_at <= BEAM_STALE
+
+
+## The nearest lamp whose cone covers this spot, or null. Walls are for the caller to check.
+static func beam_on(spot: Vector3) -> Beam:
+	var best: Beam = null
+	var best_gap := INF
+	var time := now()
+	for lamp: Beam in _beams.values():
+		if time - lamp.seen_at > BEAM_STALE:
+			continue
+		var out := spot - lamp.origin
+		var gap := out.length()
+		if gap < best_gap and gap <= lamp.reach and out.dot(lamp.forward) >= gap * lamp.angle_cos:
+			best = lamp
+			best_gap = gap
+	return best
+
+
+# Asking
+
+## What draws the most attention at this spot, or null when nothing carries that far. The result
+## is reused later, so copy what you need from it.
+static func strongest(ear: Vector3, least_priority := 0) -> Stimulus:
+	var best: Stimulus = null
+	var best_score := -INF
+	var time := now()
+	for noise in _sounds:
+		var score := _score(noise, ear, time, least_priority)
+		if score > best_score:
+			best_score = score
+			best = noise
+	for lamp: Stimulus in _lures.values():
+		var score := _score(lamp, ear, time, least_priority)
+		if score > best_score:
+			best_score = score
+			best = lamp
+	return best
+
+
+## How many noises and flares are still going.
+static func count() -> int:
+	var time := now()
+	var live := 0
+	for noise in _sounds:
+		live += int(noise.until > time)
+	for burning: Stimulus in _lures.values():
+		live += int(burning.until > time)
+	return live
+
+
+# The priority, plus how loud it is here, from 0 at the edge to 1 at the source.
+static func _score(what: Stimulus, ear: Vector3, time: float, least: int) -> float:
+	if what.until <= time or what.priority < least:
+		return -INF
+	var gap := ear.distance_to(what.position)
+	return -INF if gap > what.radius else what.priority + 0.99 * (1.0 - gap / what.radius)
+
+
+static func _fill(slot: Stimulus, kind: Kind, at: Vector3, radius: float, time: float, seconds: float, source: int) -> void:
+	slot.kind = kind
+	slot.position = at
+	slot.radius = radius
+	slot.priority = PRIORITY[kind]
+	slot.heard_at = time
+	slot.until = time + seconds
+	slot.source = source
+
+
+static func _is_hushed(at: Vector3) -> bool:
+	return hushed.is_valid() and bool(hushed.call(at))

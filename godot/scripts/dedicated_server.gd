@@ -15,6 +15,7 @@ const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -62,6 +63,7 @@ var _buggies: Dictionary = {}  # id -> {claim, n, runner, state, heard, home}
 var _road_hit: Dictionary = {}  # zombie id -> msec when it may be struck again
 var _lamps_lit := false
 var _events := WorldEvents.new()
+var _gens
 
 
 func _enter_tree() -> void:
@@ -80,6 +82,9 @@ func _ready() -> void:
 	for spot in Places.packs():
 		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	_events.append_hotspot_packs(_packs)
+	_gens = PoiGenerators.new()
+	_gens.boot_rules()
+	add_child(_gens)
 	_build_world()
 	var tls := _server_tls()
 	if tls == null and not insecure:
@@ -260,6 +265,7 @@ func _simulate(delta: float) -> void:
 			_tick_player(rec, delta)
 	_tick_run(delta)
 	_tick_events(delta)
+	_tick_gens(delta)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
@@ -336,6 +342,44 @@ func _tick_events(delta: float) -> void:
 		_link.broadcast({"op": "drop", "phase": "landed", "poi": _events.poi_title(_events.drop_poi), "id": _events.drop_id, "tick": _tick}, true)
 	elif news == "expired":
 		_link.broadcast({"op": "drop", "phase": "expired", "poi": _events.poi_title(_events.drop_poi), "id": _events.drop_id, "tick": _tick}, true)
+
+
+func _tick_gens(delta: float) -> void:
+	if _gens == null:
+		return
+	for i in _gens.tick_fuel(delta):
+		_link.broadcast({"op": "poi_gen", "i": i, "on": false, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
+
+
+func _handle_gen(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false) or _gens == null:
+		return
+	var i := int(data.get("i", -1))
+	var act := String(data.get("do", ""))
+	var spot: Vector3 = zone.to_local(rec["body"].global_position)
+	var ok := false
+	if act == "start":
+		ok = _gens.start(i, spot, PoiGenerators.REACH + 1.4)
+	elif act == "refuel":
+		ok = _gens.refuel(i, spot, PoiGenerators.REACH + 1.4)
+	if not ok:
+		return
+	_link.broadcast({"op": "poi_gen", "i": i, "on": true, "do": act, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
+
+
+func _handle_gen_supply(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false) or _gens == null:
+		return
+	var now := Time.get_ticks_msec()
+	if now < int(rec.get("gen_supply_at", 0)):
+		return
+	var i := int(data.get("i", -1))
+	var spot: Vector3 = zone.to_local(rec["body"].global_position)
+	if not _gens.can_resupply(i, spot, 0.0, PoiGenerators.BENCH_REACH + 1.4):
+		return
+	rec["gen_supply_at"] = now + int(PoiGenerators.RESUPPLY_COOLDOWN * 1000.0)
+	rec["health"] = 100.0
+	_link.send_to(rec["peer"], {"op": "poi_resupply", "health": 100.0, "tick": _tick}, true)
 
 
 func _handle_claim(rec: Dictionary, data: Dictionary) -> void:
@@ -591,6 +635,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_handle_run(rec, data)
 		"ow_claim":
 			_handle_claim(rec, data)
+		"poi_gen":
+			_handle_gen(rec, data)
+		"poi_resupply":
+			_handle_gen_supply(rec, data)
 		"ow_travel":
 			_handle_travel(rec, data)
 		"vehicle":
@@ -737,6 +785,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"spawn": WorldNet.pack_vec3(body.global_position),
 		"peers": others,
 		"vehicles": 1,
+		"gen": _gens.pack() if _gens else [],
 	}, true)
 	_link.broadcast({"op": "peer", "id": id, "name": player_name, "look": rec.get("look", {})}, true, from)
 	_feed("join", {"id": id, "name": player_name}, from)
@@ -895,7 +944,7 @@ func _broadcast_snapshots() -> void:
 			"tick": _tick,
 			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1)},
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot()},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else []},
 		}, false)
 
 

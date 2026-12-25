@@ -65,10 +65,34 @@ const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
 const LAMP_EVERY := 0.2  # Seconds between two looks for a light, and how long one must rest on it.
 const LAMP_WAKES := 0.4
+# Noises, flares and lights further off than anyone it has noticed. See world_stimuli.gd.
+const LISTEN_EVERY := 0.25
+const LURE_PACE := 0.85  # Of its chasing speed.
+const LURE_NEAR := 1.7
+const LURE_KEEP := 8.0  # Seconds it still heads for where a noise was.
+const LURE_LOITER := 2.5  # And stays once it is there.
+const PREY_NEAR := 7.0  # Someone in plain sight and this close matters more than any lure.
+const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
+const BEAM_HOLD := 1.5
+const PROVOKED_FOR := 3.0
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
 const CORPSE_TIME := 5.0
+const SINK_TIME := 1.2  # The last of that, spent going under.
+const MAX_CORPSES := 14  # Beyond this the oldest goes under early.
+const CORPSE_STEP := 0.16  # A drop in the ground smaller than this is walked down, not fallen.
+# What a bullet of each class does besides its damage. `add` is the shove of one bullet or
+# pellet and `most` where that stops adding up. `stop` is how long the zombie has to catch
+# itself, once in `again` seconds. `flinch` shakes the body that is drawn. `throw` is how
+# fast the killing shot sends it off, and `fall` how hard it goes down.
+const SHOVES := {
+	"light": {"add": 3.0, "most": 5.0, "stop": 0.0, "again": 0.0, "flinch": 0.85, "throw": 1.3, "fall": 0.8},
+	"rifle": {"add": 3.0, "most": 6.0, "stop": 0.14, "again": 0.9, "flinch": 1.0, "throw": 2.0, "fall": 1.0},
+	"marksman": {"add": 4.5, "most": 6.0, "stop": 0.30, "again": 0.0, "flinch": 1.5, "throw": 3.4, "fall": 1.5},
+	"shotgun": {"add": 1.4, "most": 5.5, "stop": 0.34, "again": 0.0, "flinch": 0.45, "throw": 4.0, "fall": 1.8},
+}
+const UNARMED := {"add": 3.0, "most": INF, "stop": 0.0, "again": 0.0, "flinch": 1.0, "throw": 1.5, "fall": 1.0}
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
 # Each body is modelled at its real height and never scaled: the women are 1.68 m and
 # 1.70 m, the shambler 1.76 m, the runner 1.77 m, the office worker 1.80 m, the brute
@@ -113,6 +137,8 @@ var crawling := false
 var hit_from := Vector3.ZERO
 ## The weapon that landed the last hit. Hand weapons shove and stop harder than bullets do.
 var hit_by := ""
+## Where the bullet met the skin, if this game fired it. Good for one hit.
+var hit_at := Vector3.ZERO
 ## One of Variants, and the packed state to begin in. Both are set before it enters the tree.
 var variant := Variants.PLAIN
 var start_state := 0
@@ -146,6 +172,10 @@ var _sidestep := 1.0
 var _sidesteps := 0.0  # How many of late.
 var _lamp_wait := 0.0
 var _lit := 0.0
+var _lure := Vector3.INF  # Where the noise or the light was that it goes to see.
+var _lure_left := 0.0
+var _listen_wait := 0.0
+var _beam_left := 0.0
 var _stunned := 0.0
 var died_hard := false
 var _enter_from := Vector3.ZERO
@@ -165,6 +195,11 @@ var _corpse_velocity := Vector3.ZERO
 var _corpse_spin := 0.0
 var _corpse_floor := 0.0
 var _stained := false
+var _stagger_wait := 0.0
+
+static var _corpses: Array[Node3D] = []  # Oldest first.
+## Nobody looks at a dedicated server, so its dead leave at once.
+static var _unseen := OS.has_feature("dedicated_server") or "--dedicated" in OS.get_cmdline_user_args()
 var _groan_wait := 0.0
 var _aggro_wait := 0.0
 var _was_chasing := false
@@ -219,6 +254,7 @@ func _ready() -> void:
 	_pick_wander()
 	_groan_wait = randf_range(1.2, 4.8)
 	_path_t = randf() * PATH_EVERY
+	_listen_wait = randf() * LISTEN_EVERY
 	if arena_id >= 0:
 		collision_layer = 2 if not replica else 0
 		collision_mask = 1 if not replica else 0
@@ -519,6 +555,10 @@ func _gear_place(part: int) -> Vector3:
 func show_hit(zone: int) -> void:
 	var up := _movement_up()
 	var away := _away()
+	var met := hit_at
+	hit_at = Vector3.ZERO
+	var shove := _shove_of(zone)
+	var heavy: bool = shove["stop"] > 0.2 and kind < Kind.BRUTE
 	if zone >= Zone.VEST:
 		# Gear stops the shot: no blood, but the body behind it still feels the blow.
 		var part := zone - Zone.VEST
@@ -531,18 +571,33 @@ func show_hit(zone: int) -> void:
 			FX.armor_spark(get_parent(), spot, up * 0.4 - away)
 			FX.armor_puff(get_parent(), spot, up * 0.3 - away, Gear.SHREDS.get(humanoid.gear.outfit if humanoid.gear else 0, Color("1D2128")))
 			WorldSfx.play_impact("kevlar", spot)
-		humanoid.react_hit(part == Gear.Part.HELMET, away, 0.6)
+		humanoid.react_hit(part == Gear.Part.HELMET, away, 0.6 * float(shove["flinch"]), false, met if met != Vector3.ZERO else spot)
 		return
 	var at: Vector3 = humanoid.head_position() if zone == Zone.HEAD else aim_center()
 	if zone == Zone.LEGS:
 		at = global_position + up * 0.45
-	FX.blood(get_parent(), at - away * 0.18, (away * -0.5 + up * 0.35), 12 if zone == Zone.HEAD else 7)
+	at = met if met != Vector3.ZERO else at - away * 0.18
+	# A shell lands as many pellets at once, so each of them draws less.
+	var drops := 12 if zone == Zone.HEAD else 7
+	FX.blood(get_parent(), at, (away * -0.5 + up * 0.35), ceili(drops * 0.5) if shove["flinch"] < 0.5 else drops)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
 	if variant == Variants.FRESH and not _blow(zone).is_empty():
 		WorldSfx.zombie_cue("fresh_gasp", at)
 	elif not dead and randf() < 0.6:
 		WorldSfx.zombie_cue("zombie_hurt", humanoid.head_position())
-	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else 1.0)
+	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else float(shove["flinch"]), zone == Zone.LEGS, at)
+	if heavy and not dead and not _low():
+		humanoid.stumble()
+
+
+# How a shot of this kind shoves, by the class of the gun and not its name.
+func _shove_of(zone: int) -> Dictionary:
+	if zone == Zone.MELEE or zone == Zone.BLAST:
+		return UNARMED
+	var gun := Weapons.spec(hit_by)
+	if gun.is_empty() or String(gun["mode"]) in ["rocket", "saw", "melee"]:
+		return UNARMED
+	return SHOVES[FX.tracer_class(hit_by)]
 
 
 func _away() -> Vector3:
@@ -565,8 +620,17 @@ func _flinch(zone: int) -> void:
 	if not blow.is_empty():
 		_take_blow(blow)
 		return
-	# Heavy zombies push through gunfire.
-	velocity += _away() * (0.5 if kind >= Kind.BRUTE else (1.2 if zone >= Zone.VEST else 3.0))
+	var shove := _shove_of(zone)
+	# Heavy zombies push through gunfire, and gear spreads the blow.
+	var size := 0.17 if kind >= Kind.BRUTE else (0.4 if zone >= Zone.VEST else 1.0)
+	var away := _away()
+	var going := velocity.dot(away)
+	velocity += away * clampf(float(shove["most"]) * size - going, 0.0, float(shove["add"]) * size)
+	if size < 1.0 or shove["stop"] <= 0.0 or _stagger_wait > 0.0:
+		return
+	_stagger_wait = shove["again"]
+	# Pellets each add their part, so one stray one hardly slows it.
+	_stunned = maxf(_stunned, minf(float(shove["stop"]), _stunned + float(shove["stop"]) * (0.25 if shove["flinch"] < 0.5 else 1.0)))
 
 
 # Hand weapons each shove and stop by their own amount.
@@ -597,9 +661,22 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	died_hard = hard
 	_chasing = false
 	remove_from_group("zombies")
+	# From here on nothing bumps into it, and shots pass over it.
 	collision_layer = 0
 	collision_mask = 0
+	_hull.set_deferred("disabled", true)
+	if _unseen:
+		queue_free()
+		return
 	_die_t = CORPSE_TIME
+	_corpses.append(self)
+	if _corpses.size() > MAX_CORPSES:
+		var oldest: Node3D = _corpses.pop_front()
+		oldest._die_t = minf(oldest._die_t, SINK_TIME)
+	var met := hit_at
+	hit_at = Vector3.ZERO
+	var shove := _shove_of(zone)
+	var force: float = shove["fall"]
 	var up := _movement_up()
 	var away := _away()
 	var push := 1.5
@@ -607,42 +684,66 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	if zone == Zone.BLAST:
 		push = 6.0
 		lift = 5.2
+		force = 1.8
 		_corpse_spin = randf_range(4.5, 7.0) * (1.0 if randf() < 0.5 else -1.0)
-	elif hard:
-		push = 3.6
-		lift = 1.4
 	else:
-		push = maxf(push, 0.8 + 0.55 * float(_blow(zone).get("knock", 0.0)))
+		push = maxf(float(shove["throw"]), 0.8 + 0.55 * float(_blow(zone).get("knock", 0.0)))
+		if zone == Zone.LEGS:
+			# The legs fold, and the rest comes down on top of them.
+			push *= 0.45
+		elif hard:
+			push = maxf(push, 3.6)
+			lift = 1.4
+			force = maxf(force, 1.4)
 	if kind >= Kind.BRUTE:
 		push *= 0.5
 		lift *= 0.5
 		_corpse_spin = 0.0
 	_corpse_velocity = away * push + up * lift
 	_corpse_floor = global_position.dot(up)
-	if arena_id >= 0:
-		var down := PhysicsRayQueryParameters3D.create(global_position + up * 0.4, global_position - up * 5.0, 1)
-		var ground := get_world_3d().direct_space_state.intersect_ray(down)
-		if not ground.is_empty():
-			_corpse_floor = ground["position"].dot(up)
+	_find_ground(up)
 	var head: Vector3 = humanoid.head_position()
 	if zone == Zone.HEAD:
-		FX.blood(get_parent(), head, away + up * 0.7, 34 if hard else 18, 4.4)
+		FX.blood(get_parent(), met if met != Vector3.ZERO and not hard else head, away + up * 0.7, 34 if hard else 18, 4.4)
 		if hard:
 			humanoid.lose_head()
 	else:
-		FX.blood(get_parent(), aim_center(), away + up * 0.4, 24 if hard else 12, 3.6)
+		FX.blood(get_parent(), met if met != Vector3.ZERO else aim_center(), away + up * 0.4, 24 if hard else 12, 3.6)
 	velocity = Vector3.ZERO
 	humanoid.position = Vector3.ZERO
 	humanoid.rotation.x = 0.0
-	humanoid.die(away)
+	humanoid.die(away, force, zone == Zone.HEAD, zone == Zone.LEGS, met)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", aim_center())
 	WorldSfx.zombie_death(global_position + up * 1.1)
+
+
+func _exit_tree() -> void:
+	_corpses.erase(self)
+
+
+# How high the ground is under the body, and which way it slopes.
+func _find_ground(up: Vector3) -> Vector3:
+	var down := PhysicsRayQueryParameters3D.create(global_position + up * 0.6, global_position - up * 6.0, 1)
+	if player is CollisionObject3D:
+		down.exclude = [(player as CollisionObject3D).get_rid()]
+	var ground := get_world_3d().direct_space_state.intersect_ray(down)
+	if ground.is_empty() or ground["normal"].dot(up) < 0.6:
+		return up
+	_corpse_floor = ground["position"].dot(up)
+	return ground["normal"]
 
 
 func _tick_corpse(delta: float) -> void:
 	_die_t -= delta
 	var up := _movement_up()
+	var moving := _corpse_velocity.length_squared() > 0.0001
+	if moving or not _stained:
+		# Follow the ground for as long as it slides, then leave it alone.
+		humanoid.lie_on(_find_ground(up), delta)
 	var height := global_position.dot(up) - _corpse_floor
+	if height > 0.0 and height < CORPSE_STEP and _corpse_velocity.dot(up) <= 0.0:
+		global_position -= up * height
+		height = 0.0
 	var flying := height > 0.01 or _corpse_velocity.dot(up) > 0.0
 	if flying:
 		_corpse_velocity -= up * GRAVITY * delta
@@ -668,8 +769,9 @@ func _tick_corpse(delta: float) -> void:
 			FX.dust(get_parent(), global_position, 0.9)
 			WorldSfx.play_3d("impact_dirt", global_position, -6.0, 40.0, 8.0)
 		FX.stain(get_parent(), aim_center() - up * (aim_center() - global_position).dot(up), randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
-	if _die_t < 1.0:
-		humanoid.position.y -= delta * 0.5
+	if _die_t < SINK_TIME:
+		# Slowly at first, and out of sight before it is gone.
+		humanoid.position.y -= delta * 1.05 * (1.0 - maxf(_die_t, 0.0) / SINK_TIME)
 	if _die_t <= 0.0:
 		queue_free()
 
@@ -692,6 +794,7 @@ func _physics_process(delta: float) -> void:
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
 	_flinch_t = maxf(_flinch_t - delta, 0.0)
 	_stunned = maxf(_stunned - delta, 0.0)
+	_stagger_wait = maxf(_stagger_wait - delta, 0.0)
 	_called_left = maxf(_called_left - delta, 0.0)
 	_rising = maxf(_rising - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
@@ -709,13 +812,23 @@ func _physics_process(delta: float) -> void:
 		radial = min(radial, 0.0)
 
 	_update_mood()
+	_listen(delta)
 	_wander_t -= delta
 	if not _chasing and _wander_t <= 0.0:
 		_pick_wander()
 
 	var wish := Vector3.ZERO
 	var speed := WANDER_SPEED
-	if _chasing and player:
+	if _lure_left > 0.0:
+		speed = maxf(WANDER_SPEED, chase_speed * LURE_PACE)
+		if crawling:
+			speed = minf(speed, CRAWL_SPEED)
+		if (_lure - global_position).slide(up).length() < LURE_NEAR:
+			speed = 0.0
+			_lure_left = minf(_lure_left, LURE_LOITER)
+		else:
+			wish = _step_round((_next_waypoint(delta, _lure) - global_position).slide(up), delta)
+	elif _chasing and player:
 		wish = (_next_waypoint(delta) - global_position).slide(up)
 		speed = arena_speed if arena_speed > 0.0 else chase_speed
 		if _ambush_left > 0.0:
@@ -741,7 +854,7 @@ func _physics_process(delta: float) -> void:
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
-	if arena_id >= 0 and (_chasing or home_range <= 0.0):
+	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)
@@ -750,7 +863,8 @@ func _physics_process(delta: float) -> void:
 
 	up = _movement_up()
 	var planar := velocity - up * velocity.dot(up)
-	if (_swing_in >= 0.0 or _howl_left > 0.0) and player:
+	if (_swing_in >= 0.0 or _howl_left > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
+		# Also when a hit drives it back: it staggers, it does not turn round.
 		Boot.face_direction(self, up, player.global_position - global_position)
 	elif planar.length() > 0.15:
 		Boot.face_direction(self, up, planar)
@@ -912,7 +1026,7 @@ func _watch_flank(delta: float) -> void:
 func _step_round(wish: Vector3, delta: float) -> Vector3:
 	_sidestep_left = maxf(_sidestep_left - delta, 0.0)
 	_sidesteps = maxf(_sidesteps - delta * 0.2, 0.0)
-	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or _can_reach(HIT_REACH):
+	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
 	_stuck = _stuck + delta if get_real_velocity().length() < 0.35 else 0.0
@@ -924,9 +1038,9 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 	return wish.rotated(_movement_up(), 1.35 * _sidestep) if _sidestep_left > 0.0 else wish
 
 
-func _next_waypoint(delta: float) -> Vector3:
-	var goal := player.global_position
-	if variant == Variants.FLANKER and not crawling and _in_open_world():
+func _next_waypoint(delta: float, lure := Vector3.INF) -> Vector3:
+	var goal := lure if lure.is_finite() else player.global_position
+	if not lure.is_finite() and variant == Variants.FLANKER and not crawling and _in_open_world():
 		goal = _flank_goal()
 		if not _flank_done:
 			_watch_flank(delta)
@@ -1086,7 +1200,66 @@ func _update_mood() -> void:
 	if _chasing:
 		_chasing = dist <= lose_range
 	else:
-		_chasing = dist <= notice_range
+		_chasing = dist <= (minf(notice_range * BEAM_SIGHT, lose_range) if _beam_left > 0.0 else notice_range)
+
+
+# Noises and lights from further away than it notices anyone. Only the open world has these:
+# in zombie rounds everyone already comes straight at the players.
+func _listen(delta: float) -> void:
+	if not _in_open_world():
+		return
+	_beam_left = maxf(_beam_left - delta, 0.0)
+	_lure_left = maxf(_lure_left - delta, 0.0)
+	_listen_wait -= delta
+	if _listen_wait <= 0.0:
+		_listen_wait = LISTEN_EVERY * randf_range(0.9, 1.1)
+		_follow_lure()
+		_notice_beam()
+	if _lure_left > 0.0:
+		_chasing = false
+
+
+func _follow_lure() -> void:
+	if is_called() or _ambush_left > 0.0 or _swing_in >= 0.0:
+		_lure_left = 0.0
+		return
+	# After someone, it only turns aside for what is made to lure it.
+	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0)
+	if found == null:
+		if _chasing:
+			_lure_left = 0.0
+		return
+	if _chasing and _prefers_prey(found.position):
+		_lure_left = 0.0
+		return
+	_lure = found.position
+	_lure_left = LURE_KEEP
+
+
+# Whether whoever it is after is a better catch than a lure over there.
+func _prefers_prey(lure: Vector3) -> bool:
+	var gap := global_position.distance_to(player.global_position)
+	if player.global_position.distance_to(lure) < 5.0:
+		return true
+	return (gap < PREY_NEAR or gap <= global_position.distance_to(lure)) and _open_to(player)
+
+
+# Caught in a flashlight or in headlights, it sees who holds them from further off, and goes to
+# look at the lamp when nobody is close enough even then.
+func _notice_beam() -> void:
+	var spot := aim_center()
+	var beam := WorldStimuli.beam_on(spot)
+	if beam == null:
+		return
+	var query := PhysicsRayQueryParameters3D.create(beam.origin, spot, 1, beam.exclude)
+	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+		return
+	_beam_left = BEAM_HOLD
+	if not _chasing and _lure_left <= 0.0:
+		_update_mood()
+		if not _chasing:
+			_lure = beam.origin
+			_lure_left = LURE_KEEP
 
 
 ## Shot from afar: go after whoever did it.
@@ -1097,6 +1270,8 @@ func provoke(by: Node3D) -> void:
 		if not _chasing:
 			_play_aggro()
 		_chasing = true
+		_lure_left = 0.0
+		_listen_wait = PROVOKED_FOR
 
 
 func _tick_voice(delta: float, pace: float) -> void:

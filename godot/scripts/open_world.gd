@@ -23,6 +23,7 @@ const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
+const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
 const StashLockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
 const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
@@ -124,6 +125,7 @@ var night_lights: NightLights
 var loot: LootCrates
 var props: InteractiveProps
 var wrecks: SearchableWrecks
+var landmarks: Landmarks
 var stash: StashLockers
 var social: LiveSocial
 var live_pings: LivePings
@@ -287,6 +289,9 @@ func _furnish() -> void:
 	wrecks.setup(zone, player, not Net.using_dedicated)
 	wrecks.loot = loot
 	add_child(wrecks)
+	landmarks = Landmarks.new()
+	landmarks.setup(zone, player, not Net.using_dedicated)
+	add_child(landmarks)
 	poi_gens = PoiGenerators.new()
 	poi_gens.setup(zone, player)
 	add_child(poi_gens)
@@ -1460,6 +1465,7 @@ func _tick_interact(delta: float) -> void:
 
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
+	free = free and player.traversal == null
 	if loot:
 		loot.tick(free, key, pressed)
 	if wrecks:
@@ -1476,6 +1482,11 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if stash.ui_open():
 			stash_free = true
 		stash.tick(stash_free, key, pressed)
+	if landmarks:
+		var marks_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
+		if stash and (stash.ui_open() or stash.offered() != ""):
+			marks_free = false
+		landmarks.tick(marks_free, key, pressed)
 
 
 ## True if a gas pump wants the key.

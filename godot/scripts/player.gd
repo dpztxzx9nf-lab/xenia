@@ -127,6 +127,9 @@ var _pending_shot := false
 var _strike_in := -1.0  # seconds until the swing under way lands
 var _hurt_lean_prev := false
 var _landing_air := 0.0
+## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
+var traversal: Node3D
+var _holstered := ""
 var _step_travel := 0.0
 var spawn_point := Vector3(0.0, Boot.PLANET_RADIUS + SPAWN_PAD, 0.0)
 
@@ -280,6 +283,9 @@ func _begin_death() -> void:
 	armor = 0.0
 	dying = true
 	_die_left = 2.0
+	if traversal:
+		let_go(Vector3.ZERO)
+		_drop_to_floor()
 	velocity = Vector3.ZERO
 	_stop_saw()
 	_reloading = false
@@ -1479,6 +1485,55 @@ func _fixed_practice_stance() -> bool:
 	return practice_challenge and not practice_mobile_challenge
 
 
+## Both hands on a ladder or a zipline: the weapon is put away until they let go.
+func hold_to(what: Node3D) -> bool:
+	if traversal or dying or health <= 0.0 or not is_physics_processing():
+		return false
+	_clear_control_latches()
+	_clear_landing()
+	_holstered = weapon
+	_set_weapon("")
+	traversal = what
+	return true
+
+
+func let_go(push: Vector3) -> void:
+	traversal = null
+	velocity = push
+	if weapon == "" and _holstered != "":
+		_set_weapon(_holstered)
+	_holstered = ""
+
+
+## Someone who goes down on a ladder or a cable falls to where friends can reach them.
+func _drop_to_floor() -> void:
+	var query := PhysicsRayQueryParameters3D.create(global_position + up_direction * 0.3, global_position - up_direction * 400.0, 1, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		global_position = hit["position"] + up_direction * 0.02
+
+
+func _tick_traversal(delta: float) -> void:
+	var held := traversal
+	var facing: Vector3 = held.carry(delta)
+	var up := _movement_up()
+	up_direction = up
+	Boot.face_direction(self, up, facing)
+	var camera := get_viewport().get_camera_3d()
+	net_pitch = asin(clampf((-camera.global_basis.z).dot(up), -1.0, 1.0)) if camera else 0.0
+	net_speed = 0.0
+	net_sprinting = false
+	net_tactical = false
+	net_crouching = false
+	net_raising = false
+	humanoid.set_sprint_style(false, false)
+	humanoid.set_player_stance(false, Vector3.ZERO, false)
+	humanoid.set_weapon_pose(-1.0, net_pitch)
+	humanoid.animate(delta, 0.0, false, held.footed(), false, false)
+	if camera_rig:
+		camera_rig.set_framing(false, false, false)
+
+
 func _physics_process(delta: float) -> void:
 	_melee_cd = max(_melee_cd - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
@@ -1511,7 +1566,9 @@ func _physics_process(delta: float) -> void:
 		_resume_from_modal = true
 	else:
 		_update_modal_release_gate()
-		if Input.is_action_just_pressed("weapon_unarmed"):
+		if traversal:
+			pass  # Hands full.
+		elif Input.is_action_just_pressed("weapon_unarmed"):
 			_set_weapon("")
 		elif Input.is_action_just_pressed("weapon_ak"):
 			_set_weapon("ak")
@@ -1551,6 +1608,9 @@ func _physics_process(delta: float) -> void:
 			_cycle_weapon(1)
 		elif Input.is_action_just_pressed("weapon_prev"):
 			_cycle_weapon(-1)
+	if traversal:
+		_tick_traversal(delta)
+		return
 	var up := _movement_up()
 	up_direction = up
 	Boot.align_to_up(self, up)
@@ -1730,7 +1790,7 @@ func net_state() -> Dictionary:
 		"spr": net_sprinting,
 		"tac": net_tactical,
 		"cr": net_crouching,
-		"fl": is_on_floor(),
+		"fl": traversal.footed() if traversal else is_on_floor(),
 		"raise": net_raising,
 		"rl": snappedf(rl, 0.01),
 		"pitch": snappedf(net_pitch, 0.01),

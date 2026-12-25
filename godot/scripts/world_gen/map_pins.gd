@@ -14,6 +14,7 @@ const ZOMBIE := Color("E8453C")
 const DROP := Color("FF8A2A")
 const HOTSPOT := Color("C4453A")
 const EXTRACT := Color("5CE1FF")
+const TRADE := Color("F0B45A")
 
 
 static func has_waypoint() -> bool:

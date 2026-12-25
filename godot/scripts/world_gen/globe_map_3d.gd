@@ -63,6 +63,7 @@ var _me: Dictionary
 var _drop: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
+var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
@@ -185,6 +186,7 @@ func _build() -> void:
 	_me = _pin(world, Pins.HERE, &"arrow", 12.0, 62.0, 46.0)
 	_drop = _pin(world, AMBER, &"gem", 9.0, 48.0, 58.0)
 	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
+	_trade = _pin(world, Pins.TRADE, &"gem", 8.0, 42.0, 52.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
 
 
@@ -664,6 +666,12 @@ func _tend_pins() -> void:
 		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
 	_settle(_event, live_event.is_finite())
 	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
+	var trade := map.trade_spot()
+	if trade.is_finite():
+		_plant(_trade, trade)
+		(_trade["head"] as Node3D).rotation.y = _seconds * 1.2
+	_settle(_trade, trade.is_finite())
+	(_trade["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.1)
 	var lifts := map.extract_spots()
 	while _extracts.size() < lifts.size():
 		_extracts.append(_pin(_ball.get_parent(), Pins.EXTRACT, &"gem", 8.0, 42.0, 52.0))

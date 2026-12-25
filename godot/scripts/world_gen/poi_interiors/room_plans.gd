@@ -1,0 +1,217 @@
+extends RefCounted
+## What stands where inside each kind of place, and which places are furnished so.
+##
+## A plan is written in its building's own frame, front to +z and floor at y = 0, in metres and
+## degrees. The shells are drawn elsewhere: poi_kit_town.gd and poi_kit_harbor.gd draw the gas
+## stations, the diner and the warehouses, and multi_story_building.gd the two-storey houses.
+## Nothing here may stand in a doorway, over a window or on what those have put inside, nor against
+## the thin walls between x = 2.8 and 4.4: that is where a breaching charge makes its way through.
+## tools/qa_poi_rooms.gd walks through all of it and says if that changes.
+##
+##   boxes      [style, spot, yaw] or with a paint of its own, see poi_container.gd
+##   barriers   [style, spot, yaw, size, paint], see wood_barrier.gd
+##   furniture  [what, spot, yaw, size, paint], see interior_meshes.gd
+##   circuits   see light_circuit.gd
+
+const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
+const Shapes := preload("res://scripts/world_gen/poi_interiors/interior_meshes.gd")
+const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+
+## The open shells of the building kits: [pad, x, z, yaw, floor over the pad, plan]. A NAN floor
+## stands on the quay, which is measured from the sea.
+const SHELLS: Array[Array] = [
+	[&"main_street", -20.0, 43.0, 90.0, 0.1, &"gas_station"],
+	[&"desert_rose_motel", -22.0, 27.0, 180.0, 0.1, &"gas_station"],
+	[&"main_street", 30.0, 28.0, -90.0, 0.1, &"diner"],
+	[&"kelp_bay_port", -38.0, 52.0, 0.0, 1.08, &"warehouse"],
+	[&"kelp_bay_port", 34.0, 282.0, 0.0, NAN, &"warehouse"],
+]
+
+const UP := 3.36  # The upper floor of a two-storey house.
+const LOW := 0.16  # And its ground floor.
+const NONE := Vector3.ZERO
+
+
+static func plan_of(what: StringName) -> Dictionary:
+	match what:
+		&"gas_station": return _gas_station()
+		&"diner": return _diner()
+		&"warehouse": return _warehouse()
+		&"clinic": return _house(_clinic(), Fixture.COLD)
+		&"station": return _house(_station(), Fixture.COLD)
+	return _house(_lodging(), Fixture.WARM)
+
+
+# The food mart is 15 by 8 and stands behind the pumps, with its door at z = -6.5.
+static func _gas_station() -> Dictionary:
+	return {
+		"boxes": [
+			# The back office, behind the counter with the till.
+			[&"tool_chest", Vector3(6.92, 0, -10.6), -90.0],
+			# Stock along the back wall, and oil and spares between the two boarded doors.
+			[&"parts_crate", Vector3(2.9, 0, -13.85), 0.0],
+			[&"parts_crate", Vector3(-6.85, 0, -10.9), 90.0, P.RUST],
+			[&"cooler", Vector3(-6.4, 0, -7.18), 180.0],
+		],
+		"barriers": [[&"rack", Vector3(-2.9, 0, -8.45), 0.0, Vector3(1.8, 1.25, 0.5), P.TIMBER_LIGHT]],
+		"furniture": [],
+		"circuits": [{
+			"zone": AABB(Vector3(-7.8, -0.5, -14.9), Vector3(15.6, 4.5, 8.8)),
+			"lights": [Vector3(-3.4, 4.0, -10.0), Vector3(3.4, 4.0, -10.0)],
+			"switches": [[Vector3(1.32, 1.25, -6.8), 180.0]],
+			"reach": 7.5, "energy": 1.6, "tint": Fixture.COLD,
+		}],
+	}
+
+
+# A car 17 by 8 with its counter at z = -1.2 and the kitchen behind that.
+static func _diner() -> Dictionary:
+	return {
+		"boxes": [
+			[&"pantry", Vector3(-2.4, 0, -3.44), 0.0],
+			[&"cooler", Vector3(-0.4, 0, -3.36), 0.0],
+			[&"pantry", Vector3(1.6, 0, -3.44), 0.0, P.STEEL],
+			[&"supply_crate", Vector3(3.6, 0, -3.29), 0.0],
+		],
+		"barriers": [
+			# The kitchen's west end is boarded off. The east end is open.
+			[&"boards", Vector3(-6.87, 0, -1.2), 0.0, Vector3(2.6, 1.7, 0.14), P.TIMBER],
+		],
+		"furniture": [],
+		"circuits": [{
+			"zone": AABB(Vector3(-8.8, -0.5, -4.4), Vector3(17.6, 4.4, 8.8)),
+			"lights": [Vector3(-4.6, 3.8, 0.4), Vector3(4.6, 3.8, 0.4), Vector3(0.0, 3.8, -2.4)],
+			"switches": [[Vector3(1.3, 1.25, 3.7), 180.0]],
+			"reach": 7.0, "energy": 1.15,
+		}],
+	}
+
+
+# A store 30 by 17, three bays in front and one behind. Crates line both ends.
+static func _warehouse() -> Dictionary:
+	var fence := P.TIMBER_LIGHT
+	return {
+		"boxes": [
+			[&"supply_crate", Vector3(-8.6, 0, -7.75), 0.0],
+			[&"supply_crate", Vector3(-6.9, 0, -7.75), 0.0, P.TEAL],
+			[&"tool_chest", Vector3(-4.9, 0, -7.92), 0.0],
+			[&"parts_crate", Vector3(14.35, 0, 3.4), -90.0],
+			[&"gear_locker", Vector3(-14.42, 0, 2.2), 90.0, P.STEEL_DARK],
+			[&"gear_locker", Vector3(-14.42, 0, 3.0), 90.0, P.STEEL_DARK],
+			# In the boarded store.
+			[&"supply_crate", Vector3(7.5, 0, -7.75), 0.0, P.ORANGE],
+			[&"armory_case", Vector3(9.3, 0, -7.93), 0.0],
+		],
+		"barriers": [
+			[&"boards", Vector3(7.5, 0, -4.7), 0.0, Vector3(2.6, 2.1, 0.14), fence],
+			[&"boards", Vector3(10.12, 0, -4.7), 0.0, Vector3(2.6, 2.1, 0.14), fence],
+			[&"boards", Vector3(6.12, 0, -7.32), 90.0, Vector3(1.72, 2.1, 0.14), fence],
+			[&"boards", Vector3(6.12, 0, -5.6), 90.0, Vector3(1.72, 2.1, 0.14), fence],
+			[&"boards", Vector3(13.88, 0, -4.7), 0.0, Vector3(1.56, 2.1, 0.14), fence],
+		],
+		"furniture": [
+			[&"beam", Vector3(-7.5, 5.9, 0), 0.0, Vector3(0, 0, 16.4), NONE],
+			[&"beam", Vector3(0, 5.9, 0), 0.0, Vector3(0, 0, 16.4), NONE],
+			[&"beam", Vector3(7.5, 5.9, 0), 0.0, Vector3(0, 0, 16.4), NONE],
+		],
+		"circuits": [{
+			"zone": AABB(Vector3(-15.3, -0.5, -8.8), Vector3(30.6, 7.0, 17.6)),
+			"lights": [Vector3(-7.5, 5.86, -0.6), Vector3(0, 5.86, -0.6), Vector3(7.5, 5.86, -0.6)],
+			"switches": [[Vector3(3.5, 1.25, 8.2), 180.0], [Vector3(3.5, 1.25, -8.2), 0.0]],
+			"gaps": [Vector3(-10, 1.6, 8.5), Vector3(0, 1.6, 8.5), Vector3(10, 1.6, 8.5), Vector3(0, 1.6, -8.5)],
+			"style": &"bay", "rod": 0.55, "reach": 11.0, "energy": 2.2,
+		}],
+	}
+
+
+# The two-storey houses are 10.4 by 8.8. On each floor a thin wall at z = 0.15 parts the front
+# room from the back one, with a doorway at x = 1.15; the stairs go up along the west wall. The
+# back room downstairs is shut in by plaster until somebody breaks through.
+
+static func _house(rooms: Dictionary, tint: Color) -> Dictionary:
+	var plan := {"boxes": [], "barriers": [], "furniture": [], "circuits": []}
+	plan.merge(rooms, true)
+	plan["circuits"] = [
+		{
+			"zone": AABB(Vector3(-5.6, -0.4, -4.8), Vector3(11.2, 3.5, 9.6)),
+			"lights": [Vector3(0.6, 3.2, 2.2), Vector3(1.2, 3.2, -2.2)],
+			"switches": [[Vector3(1.15, LOW + 1.25, 4.28), 180.0], [Vector3(2.05, LOW + 1.25, 0.09), 180.0]],
+			"reach": 7.0, "energy": 1.4, "tint": tint, "on": true,
+		},
+		{
+			"zone": AABB(Vector3(-5.6, 3.2, -4.8), Vector3(11.2, 3.3, 9.6)),
+			"lights": [Vector3(0.6, 6.4, 2.2), Vector3(1.2, 6.4, -2.2)],
+			"switches": [[Vector3(-2.55, UP + 1.25, -2.7), 90.0], [Vector3(2.05, UP + 1.25, 0.21), 0.0]],
+			"reach": 7.0, "energy": 1.4, "tint": tint, "on": true,
+		},
+	]
+	return plan
+
+
+static func _clinic() -> Dictionary:
+	return {
+		"boxes": [
+			[&"med_cabinet", Vector3(2.4, LOW + 1.05, 0.33), 0.0],
+			[&"med_cart", Vector3(4.8, LOW, 3.75), -90.0],
+			[&"gear_locker", Vector3(-2.1, LOW, 0.48), 0.0, P.TEAL],
+			# The dispensary, behind the plaster.
+			[&"med_cabinet", Vector3(0.05, LOW + 1.05, -0.03), 180.0],
+			[&"med_cart", Vector3(1.25, LOW, -3.98), 0.0],
+			# The ward.
+			[&"med_cabinet", Vector3(-0.9, UP + 1.05, 0.33), 0.0],
+			[&"med_cart", Vector3(4.8, UP, 1.3), -90.0],
+			[&"med_cabinet", Vector3(4.97, UP + 1.05, -2.6), -90.0],
+			[&"supply_crate", Vector3(0.1, UP, -3.86), 0.0, P.TEAL],
+		],
+		"furniture": [
+			[&"desk", Vector3(3.3, LOW, 2.7), 0.0, Vector3(2.0, 1.02, 0.6), P.TEAL],
+			[&"bed", Vector3(-4.55, LOW, 3.1), 180.0, NONE, P.SKY],
+			[&"plaque", Vector3(-1.4, LOW + 1.75, 4.27), 180.0, NONE, Shapes.CROSS],
+			[&"bed", Vector3(-4.55, UP, 3.1), 180.0, NONE, P.SKY],
+			[&"bed", Vector3(-1.0, UP, 3.1), 180.0, NONE, P.TEAL],
+		],
+		"barriers": [[&"rack", Vector3(1.9, UP, -1.9), 90.0, Vector3(1.5, 1.25, 0.5), P.TIMBER_LIGHT]],
+	}
+
+
+static func _station() -> Dictionary:
+	return {
+		"boxes": [
+			[&"gear_locker", Vector3(-2.15, LOW, 0.48), 0.0],
+			[&"gear_locker", Vector3(-1.38, LOW, 0.48), 0.0],
+			[&"tool_chest", Vector3(4.8, LOW, 3.75), -90.0],
+			# The armory, behind the plaster.
+			[&"armory_case", Vector3(-0.4, LOW, -0.18), 180.0],
+			[&"armory_case", Vector3(1.28, LOW, -4.0), 0.0],
+			# The bunk room, and the kit room at the back.
+			[&"gear_locker", Vector3(-1.9, UP, 0.48), 0.0, P.RED],
+			[&"gear_locker", Vector3(-1.13, UP, 0.48), 0.0, P.RED],
+			[&"med_cabinet", Vector3(4.97, UP + 1.05, -2.6), -90.0],
+			[&"tool_chest", Vector3(0.1, UP, -4.02), 0.0],
+		],
+		"furniture": [
+			[&"desk", Vector3(3.3, LOW, 2.7), 0.0, Vector3(2.0, 1.02, 0.6), P.NAVY],
+			[&"plaque", Vector3(-1.4, LOW + 1.75, 4.27), 180.0, NONE, P.MUSTARD],
+			[&"bunk", Vector3(-4.55, UP, 3.1), 180.0, NONE, P.NAVY],
+			[&"bunk", Vector3(4.55, UP, 2.15), 180.0, NONE, P.RED],
+		],
+		"barriers": [[&"rack", Vector3(1.9, UP, -1.9), 90.0, Vector3(1.5, 1.25, 0.5), P.TIMBER]],
+	}
+
+
+static func _lodging() -> Dictionary:
+	return {
+		"boxes": [
+			[&"pantry", Vector3(-2.0, LOW, 0.48), 0.0],
+			[&"tool_chest", Vector3(4.8, LOW, 3.75), -90.0],
+			[&"supply_crate", Vector3(1.3, LOW, -3.86), 0.0],
+			[&"gear_locker", Vector3(-1.9, UP, 0.48), 0.0, P.TIMBER],
+			[&"med_cabinet", Vector3(4.97, UP + 1.05, -2.6), -90.0],
+		],
+		"furniture": [
+			[&"desk", Vector3(3.3, LOW, 2.7), 0.0, Vector3(2.0, 0.9, 0.6), P.TIMBER],
+			[&"bunk", Vector3(-4.55, UP, 3.1), 180.0, NONE, P.TEAL],
+			[&"bunk", Vector3(4.55, UP, 2.15), 180.0, NONE, P.BRICK],
+		],
+		"barriers": [[&"rack", Vector3(1.9, UP, -1.9), 90.0, Vector3(1.5, 1.25, 0.5), P.TIMBER_LIGHT]],
+	}

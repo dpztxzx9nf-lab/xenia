@@ -66,7 +66,7 @@ func ground(from: Vector3, to: Vector3) -> void:
 	var block := _shape.shape as BoxShape3D
 	block.size = Vector3(long, tall() + absf(to.y - from.y), 0.14)
 	_shape.position.y = tall() * 0.5
-	_shown.mesh = Meshes.fence(style, long, tint, _last)
+	_shown.mesh = whole_mesh()
 	grounded = true
 	visible = true
 	_stand(true)
@@ -74,6 +74,15 @@ func ground(from: Vector3, to: Vector3) -> void:
 
 func tall() -> float:
 	return Meshes.FENCE_TALL[style]
+
+
+func whole_mesh() -> Mesh:
+	return Meshes.fence(style, long, tint, _last)
+
+
+## What is left of it once it has given way.
+func stub_mesh() -> Mesh:
+	return Meshes.fence_stub(style, long, tint, _last)
 
 
 func _stand(up: bool) -> void:
@@ -99,7 +108,7 @@ func strike(at: Vector3, way: Vector3, amount: float, blow: StringName) -> void:
 		return
 	broken = true
 	_stand(false)
-	_shown.mesh = Meshes.fence_stub(style, long, tint, _last)
+	_shown.mesh = stub_mesh()
 	splintered.emit(self, at, way)
 
 
@@ -111,5 +120,5 @@ func mend() -> void:
 	broken = false
 	health = HEALTH
 	left = 0.0
-	_shown.mesh = Meshes.fence(style, long, tint, _last)
+	_shown.mesh = whole_mesh()
 	_stand(true)

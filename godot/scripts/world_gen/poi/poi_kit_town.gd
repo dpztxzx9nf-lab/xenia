@@ -274,7 +274,6 @@ static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := fa
 	b.box(Vector3(-6.6, 1.1, deep * 0.5 + 0.99), Vector3(1.05, 1.2, 0.05), P.WHITE)
 	b.letter("ICE", Vector3(-6.6, 1.2, deep * 0.5 + 1.04), 0.42, P.NAVY)
 	b.use(was)
-	b.lamp(Vector3(0, 3.2, 0), 9.0, 0.7)
 	b.pop()
 	# The canopy hangs out to both sides of one line of columns.
 	b.push(0, 0, 4.0)
@@ -379,7 +378,6 @@ static func diner(b: PoiBuilder, title: String) -> void:
 			if absf(x + way * 0.75) < 7.6:
 				b.block(Vector3(x + way * 0.75, 0.5, 2.7), Vector3(0.3, 1.0, 1.6), P.TEAL)
 	b.use(was)
-	b.lamp(Vector3(0, 3.2, 0.5), 9.0, 0.8)
 	PoiParts.bench(b, -4.6, deep * 0.5 + 1.0)
 	PoiParts.planter(b, 4.6, deep * 0.5 + 1.2, 3.0, 1.0)
 

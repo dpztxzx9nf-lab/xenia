@@ -101,9 +101,8 @@ func _ready() -> void:
 			box.searched.connect(_on_searched)
 	var rooms := _world.get_node_or_null(^"PoiInteriors")
 	if rooms:
-		for building: Node in rooms.buildings:
-			for box: Searchable in building.containers:
-				box.searched.connect(_on_searched)
+		for box: Searchable in rooms.boxes():
+			box.searched.connect(_on_searched)
 	restore()
 
 

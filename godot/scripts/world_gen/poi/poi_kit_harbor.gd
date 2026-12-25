@@ -211,7 +211,6 @@ static func warehouse(b: PoiBuilder, title: String, accent: Color) -> void:
 		PoiParts.crate(b, -12.5, 0, -6.0 + k * 1.9, 1.5, P.TIMBER_LIGHT, k * 7.0)
 		PoiParts.crate(b, 12.4, 0, -5.0 + k * 1.9, 1.4, P.TIMBER, -k * 9.0)
 	PoiParts.crate(b, -12.5, 1.5, -5.0, 1.3, P.TEAL, 14)
-	b.lamp(Vector3(0, 5.2, 0), 14.0, 0.8)
 	b.pop()
 	# Ramps up to the dock at one end, and to the back door.
 	var slope := dock / 0.3

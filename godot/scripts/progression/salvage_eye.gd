@@ -66,7 +66,8 @@ func _mark_boxes(keep: Dictionary) -> void:
 	var fake: Variant = world.get("no_fake")
 	if fake == null:
 		return
-	for box in fake.containers:
+	var rooms: Node = world.get_node_or_null(^"PoiInteriors")
+	for box in fake.containers + (rooms.boxes() if rooms else []):
 		if box == null or bool(box.looted):
 			continue
 		_offer(box, keep)

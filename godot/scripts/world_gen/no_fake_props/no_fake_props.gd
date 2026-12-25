@@ -46,6 +46,7 @@ const VOLUMES := {
 	"door_open": [-9.0, 30.0, 6.0], "door_shut": [-6.0, 40.0, 7.0], "door_bash": [-3.0, 60.0, 9.0], "door_burst": [0.0, 90.0, 12.0],
 	"glass": [-1.0, 90.0, 11.0], "splinter": [-1.0, 90.0, 11.0], "knock": [-6.0, 45.0, 7.0],
 	"locker": [-6.0, 32.0, 7.0], "toolbox": [-8.0, 26.0, 6.0], "dumpster": [-4.0, 44.0, 8.0],
+	"switch": [-9.0, 18.0, 5.0], "bulb": [-3.0, 60.0, 9.0],
 }
 ## What comes out of each kind of container, as [pickup, weight].
 const FINDS: Array[Array] = [
@@ -67,6 +68,9 @@ var hud: LootHud
 var loot: LootCrates
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
+## Optional. Called with where the player stands and the way they look, says how well something
+## of another node's suits the key, by the same measure as _in_reach(). Less is better.
+var rival: Callable
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -351,6 +355,8 @@ func _in_reach() -> Node3D:
 		if gap < SEARCH_REACH and score < best_score and _in_sight(container):
 			best_score = score
 			best = container
+	if best and rival.is_valid() and float(rival.call(at, ahead)) < best_score:
+		return null
 	return best
 
 

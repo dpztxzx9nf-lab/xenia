@@ -6,6 +6,10 @@ const RANGE := "res://scenes/gun_range.tscn"
 const EYE := 1.65
 const RUNNER := preload("res://scripts/range_runner.gd")
 const GONG := preload("res://scripts/range_gong.gd")
+const PAPER := preload("res://scripts/range_paper.gd")
+const POPUP := preload("res://scripts/range_popup.gd")
+const DRILL := preload("res://scripts/gun_range_drill.gd")
+const DRILL_BESTS := "user://qa_gun_range_bests.cfg"
 
 var bad := 0
 var range_node: Node3D
@@ -25,6 +29,12 @@ func _ready() -> void:
 	await _long_lane()
 	await _rates()
 	await _real_shot()
+	await _papers()
+	await _pop_ups()
+	await _stats()
+	await _wall()
+	await _drill()
+	await _marks()
 	await _other_modes()
 	print("QA gun range: ", "PASS" if bad == 0 else "%d FAILED" % bad)
 	get_tree().quit(int(bad > 0))
@@ -94,7 +104,8 @@ func _sight_lines() -> void:
 		var query := PhysicsRayQueryParameters3D.create(from, from + (target.global_position - from) * 1.02, 2)
 		var hit := player.get_world_3d().direct_space_state.intersect_ray(query)
 		seen += 1
-		if hit.get("collider") != target and not target is RUNNER:
+		# Only the runners on rails may pass behind something.
+		if hit.get("collider") != target and target.get_script() != RUNNER:
 			hidden += 1
 			print("        hidden: ", target, " ", target.global_position - Vector3.UP * Boot.PLANET_RADIUS)
 	_check(hidden == 0 and seen > 30, "%d targets, each fixed one in clear view from its bay" % seen)
@@ -226,6 +237,234 @@ func _real_shot() -> void:
 	_check(player.shots_fired > before + 3, "holding fire shoots: %d rounds" % (player.shots_fired - before))
 	_check(shown.size() > 2, "%d of them land on the plate" % shown.size())
 	_check(range_node._boards[2]._weapon == "m4" and is_equal_approx(range_node._boards[2].damage, 0.95), "and the board follows")
+
+
+func _all(kind: Script) -> Array:
+	return get_tree().get_nodes_in_group("range_targets").filter(func(node: Node) -> bool: return node.get_script() == kind)
+
+
+func _bay_of(target: Node3D) -> int:
+	return clampi(roundi(target.global_position.x / 18.0) + 2, 0, 4)
+
+
+func _clear_shot() -> void:
+	range_node._shot_total = 0.0
+	range_node._shot_head = false
+
+
+func _papers() -> void:
+	player.equip_weapon("cal50")
+	var papers := _all(PAPER)
+	_check(papers.size() == 11, "%d paper silhouettes stand in the bays" % papers.size())
+	var wrong := 0
+	for paper: Node3D in papers:
+		var bay := _bay_of(paper)
+		var board = range_node._boards[bay]
+		_stand(bay)
+		for part: Array in [[0.65, "HEADSHOT", 2.0], [0.12, "BULLSEYE", 1.0], [-0.30, "BODY", 1.0]]:
+			await _ticks(1)
+			_fire(paper.global_position + Vector3(0, part[0], 0))
+			if board.zone != part[1] or not is_equal_approx(board.damage, 4.6 * part[2]) or board._badge.visible != (part[1] == "HEADSHOT"):
+				wrong += 1
+				print("        ", part[1], " read ", board.zone, " ", board.damage, " at ", paper.position)
+	_check(wrong == 0, "each reads head, bullseye and body, and only a head lights the badge")
+	_clear_shot()
+
+
+func _pop_ups() -> void:
+	player.equip_weapon("cal50")
+	var steel := _all(POPUP)
+	_check(steel.size() == 8, "%d pop-ups stand outside the drill" % steel.size())
+	var fell := 0
+	for popup: Node3D in steel:
+		_stand(_bay_of(popup))
+		_fire(popup.global_position)
+		fell += int(not popup.is_up and popup.collision_layer == 0 and not popup.is_in_group("range_targets"))
+	_check(fell == steel.size(), "every one goes down to a hit")
+	await _ticks(30)
+	_check(steel[0]._hinge.rotation.x < -1.4, "and lies flat behind its shield")
+	await _ticks(100)
+	var up := 0
+	for popup: Node3D in steel:
+		up += int(popup.is_up and popup.collision_layer == 2 and is_zero_approx(popup._hinge.rotation.x))
+	_check(up == steel.size(), "then they all stand back up")
+	_clear_shot()
+
+
+func _press(action: String) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventAction.new()
+		event.action = action
+		event.pressed = down
+		Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _stats() -> void:
+	player.equip_weapon("m4")
+	player.resupply_practice_ammo()
+	_stand(0)
+	await _ticks(2)
+	var board = range_node._boards[0]
+	board.reset()
+	var plate := Vector3(-40.0, 1.5 + Boot.PLANET_RADIUS, -4.8)
+	for i in 4:
+		if i < 3:
+			_fire(plate)
+		player.shots_fired += 1
+		await _ticks(3)
+	_check(board.hits == 3 and board.shots == 4 and board._accuracy_text.text == "75%", "three hits from four shots read " + board._accuracy_text.text)
+	_check(is_equal_approx(board.total, 0.95 * 3.0), "for %.2f damage in all" % board.total)
+	_check(absf(board.ttk - 3.0 * 60.0 / 800.0) < 0.001, "four M4 body shots kill in %.3f s" % board.ttk)
+	_fire(range_node.to_global(Vector3(-36.0, Boot.PLANET_RADIUS, 0) + range_node.YARD.BOARD_RESET))
+	player.shots_fired += 1
+	await _ticks(2)
+	_check(board.hits == 0 and board.shots == 0 and board._total_text.text == "--", "shooting the paddle clears the board, and is no miss")
+	# The reload key only clears the board when there is nothing to reload.
+	_fire(plate)
+	player._ammo["m4"]["mag"] = 12
+	_press("reload")
+	await _ticks(2)
+	_check(player._reloading and board.hits == 1, "reload with a part magazine reloads and keeps the numbers")
+	await _ticks(ceili(player.reload_time() * 60.0) + 10)
+	_check(not player._reloading and player._mag() == 30 and board.hits == 1, "and the reload finishes")
+	_press("reload")
+	await _ticks(2)
+	_check(not player._reloading and board.hits == 0, "with a full one it clears the board")
+	_clear_shot()
+
+
+func _wall() -> void:
+	var wall = range_node._weapon_wall
+	var hung: Array = wall.kinds.duplicate()
+	var offered: Array = Array(Weapons.ORDER).filter(func(kind: String) -> bool: return kind != "")
+	hung.sort()
+	offered.sort()
+	_check(hung == offered, "the weapon wall holds all %d weapons once" % hung.size())
+	var taken := 0
+	for i in wall.kinds.size():
+		var spot: Vector3 = wall.to_global(wall._spots[i])
+		player.global_position = Vector3(spot.x, Boot.PLANET_RADIUS + 0.02, 9.7)
+		var eye := player.global_position + Vector3.UP * EYE
+		if wall.pick(player.global_position, eye, eye.direction_to(spot)) != i:
+			print("        cannot pick ", wall.kinds[i])
+			continue
+		range_node._use = i
+		range_node._use_station()
+		taken += int(player.weapon == wall.kinds[i])
+	_check(taken == hung.size(), "each can be taken by looking at it")
+	player.global_position = Vector3(0, Boot.PLANET_RADIUS + 0.02, 5.0)
+	_check(wall.pick(player.global_position, player.global_position + Vector3.UP * EYE, Vector3.BACK) == -1, "but not from across the concourse")
+	# And with the real key and camera.
+	var m4: Vector3 = wall.to_global(wall._spots[0])
+	player.equip_weapon("m4")
+	player._ammo["m4"] = {"mag": 3, "reserve": 0}
+	player.global_position = Vector3(m4.x, Boot.PLANET_RADIUS + 0.02, 9.7)
+	player.velocity = Vector3.ZERO
+	var rig = player.camera_rig
+	rig.yaw = PI
+	rig.pitch = 0.0
+	await _ticks(40)
+	var camera: Camera3D = get_viewport().get_camera_3d()
+	for i in 20:
+		var way := camera.global_position.direction_to(m4)
+		var now := -camera.global_basis.z
+		rig.yaw += angle_difference(atan2(way.x, -way.z), atan2(now.x, -now.z))
+		rig.pitch += asin(way.y) - asin(now.y)
+		await _ticks(2)
+	_check(range_node._use_panel.visible and range_node._use_text.text.ends_with("REFILL M4"), "the prompt reads: " + range_node._use_text.text)
+	_press("interact")
+	await _ticks(2)
+	_check(player.ammo_text() == "30 / 90", "and the key refills it to " + player.ammo_text())
+	rig.yaw = 0.0
+
+
+## A whole run on the drill's own clock, so 30 seconds need not pass.
+func _drill() -> void:
+	var drill = range_node._drill
+	DirAccess.remove_absolute(DRILL_BESTS)
+	var kept := ConfigFile.new()
+	kept.set_value("best_centiseconds", "sprint", 1234)
+	kept.save(DRILL_BESTS)
+	drill.best_file = DRILL_BESTS
+	drill.load_best()
+	player.equip_weapon("m4")
+	_check(drill.best == 0 and _drill_up(drill) == 0, "the drill waits with its targets down")
+	player.global_position = drill.to_global(DRILL.CONSOLE) + Vector3(0, 0.02, 1.0)
+	player.velocity = Vector3.ZERO
+	await _ticks(3)
+	_check(range_node._use_panel.visible and "START" in range_node._use_text.text, "the console offers: " + range_node._use_text.text)
+	range_node._racks[1].plates[0].take_hit(1.0)
+	_press("interact")
+	await _ticks(2)
+	_check(drill.state == DRILL.COUNT and not range_node._racks[1].plates[0].is_down, "the key starts the count and stands the rack up")
+	_stand(2)
+	drill.advance(3.0)
+	_check(drill.state == DRILL.LIVE, "three seconds later it is live")
+	var hidden := 0
+	var most := 0
+	for i in 12:
+		drill.advance(0.25)
+		await _ticks(14)
+		most = maxi(most, _drill_up(drill))
+		for popup in drill.popups:
+			if popup.is_up and popup.collision_layer == 2:
+				_fire(popup.global_position + Vector3(0, 0.62 if i % 2 else 0.0, 0))
+				hidden += int(popup.is_up)
+				player.shots_fired += 1
+				break
+	player.shots_fired += 4
+	await _ticks(2)
+	_check(hidden == 0 and drill.hits == 12 and drill.heads == 6, "%d hits, %d of them heads, none hidden" % [drill.hits, drill.heads])
+	_check(most > 0 and most <= DRILL.UP_AT_ONCE, "never more than %d up at once" % most)
+	_check(drill.shots == 16 and roundi(drill.accuracy() * 100.0) == 75 and drill.score() == 1125, "16 shots make %d%% and %d points" % [roundi(drill.accuracy() * 100.0), drill.score()])
+	Boot.map_open = true
+	var clock: float = drill.left
+	await _ticks(10)
+	_check(is_equal_approx(clock, drill.left), "an open menu stops the clock")
+	Boot.map_open = false
+	while drill.state == DRILL.LIVE:
+		drill.advance(0.1)
+	await _ticks(25)
+	_check(_drill_up(drill) == 0 and drill.best == 1125, "time runs out, the targets fold and %d is the best" % drill.best)
+	var save := ConfigFile.new()
+	save.load(DRILL_BESTS)
+	_check(save.get_value("range_drill", "score", 0) == 1125 and save.get_value("best_centiseconds", "sprint", 0) == 1234, "it is saved beside the other bests")
+	drill.start()
+	drill.advance(3.0)
+	drill.advance(0.3)
+	await _ticks(20)
+	_check(_drill_up(drill) in [1, 2] and drill.hits == 0 and drill.shots == 0, "it can start over straight away")
+	_press("interact")
+	await _ticks(25)
+	_check(not drill.running() and _drill_up(drill) == 0 and drill.best == 1125, "and the key cancels it from the line")
+	drill.advance(2.0)
+	_check(drill.state == DRILL.IDLE and not drill._panel.visible, "then its panel closes")
+	DirAccess.remove_absolute(DRILL_BESTS)
+	_clear_shot()
+
+
+func _drill_up(drill: Node3D) -> int:
+	var up := 0
+	for popup in drill.popups:
+		up += int(popup.is_up)
+	return up
+
+
+func _marks() -> void:
+	_stand(2)
+	player.equip_weapon("m4")
+	for i in 100:
+		_fire(player.global_position + Vector3(-3.0 + 0.06 * i, 0.3, -12.0))
+		if i % 10 == 0:
+			await _ticks(1)
+	var made := {}
+	for mark in range_node._marks:
+		made[mark.get_instance_id()] = true
+	_check(range_node._marks.size() == 40 and made.size() == 40, "a hundred shots share %d marks" % made.size())
+	_fire(player.global_position + Vector3(0, 0.3, -12.0))
+	_check(made.has(range_node._marks[range_node._next_mark].get_instance_id()), "and the next takes an old one")
+	_clear_shot()
 
 
 func _other_modes() -> void:

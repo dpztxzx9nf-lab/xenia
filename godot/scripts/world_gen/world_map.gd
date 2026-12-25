@@ -13,6 +13,8 @@ const Regions := preload("res://scripts/world_regions.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
+const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const HALF := WorldField.CORE
 const PIXELS := 640
@@ -50,6 +52,7 @@ var flat := true:
 		if _sheet:
 			_sheet.visible = flat
 			queue_redraw()
+		_show_heatmap_toggles()
 ## The place chosen on either map, and the row under the pointer.
 var selected: StringName = &""
 var hovered_row: StringName = &""
@@ -92,6 +95,14 @@ func _ready() -> void:
 		_lines.append([points, line["kind"]])
 	if _picture == null and DisplayServer.get_name() != "headless":
 		survey()
+	Heatmaps.attach_toggles(self, Vector2(40, 18))
+	_show_heatmap_toggles()
+
+
+func _show_heatmap_toggles() -> void:
+	var bar := get_node_or_null("HeatmapToggles") as Control
+	if bar:
+		bar.visible = flat
 
 
 func _exit_tree() -> void:
@@ -224,7 +235,7 @@ func side_x() -> float:
 
 func _row(index: int) -> Rect2:
 	var x := side_x()
-	return Rect2(x - 12.0, _sheet.position.y + 111.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
+	return Rect2(x - 12.0, _sheet.position.y + 125.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
 
 
 ## Everything written on the map.
@@ -308,6 +319,7 @@ func _draw_sheet() -> void:
 		_sheet.draw_texture_rect(_picture, land, false)
 	else:
 		_text(_sheet, _sheet.size * 0.5, "DRAWING THE MAP", 20, DIM, true)
+	Heatmaps.draw_flat(self)
 	for k in range(-3, 4):
 		var line := k * 2000.0
 		_sheet.draw_line(place_on(Vector2(line, -HALF)), place_on(Vector2(line, HALF)), Color(0, 0, 0, 0.1), 1.0)
@@ -328,10 +340,12 @@ func _draw_sheet() -> void:
 	_draw_drop()
 	_draw_air_drop()
 	_draw_convoy()
+	_draw_world_bosses()
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
 	_draw_vaults()
+	_draw_drains()
 	_draw_raids()
 	_draw_trade()
 	_draw_pings()
@@ -422,6 +436,16 @@ func _draw_vaults() -> void:
 			_text(_sheet, at + Vector2(12, 4), row["status"], 12, row["tint"], false)
 
 
+func _draw_drains() -> void:
+	# There are several at a landmark, so they wait until there is room for them.
+	var size_px := clampf(_zoom * 1.1, 2.6, 7.5)
+	for row in drain_rows():
+		var at := place_on(row["at"])
+		Pins.drain(_sheet, at, size_px, row["tint"])
+		if _zoom >= 8.0:
+			_text(_sheet, at + Vector2(13, 5), "STORM DRAIN", 12, row["tint"], false)
+
+
 func _draw_bases() -> void:
 	var font := get_theme_default_font()
 	for row in base_marks():
@@ -480,6 +504,16 @@ func _draw_convoy() -> void:
 	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
 	_sheet.draw_circle(at, 8.0, Color("E23A3A"), true, -1.0, true)
 	_text(_sheet, at + Vector2(12, 4), "CONVOY", 13, Color("FFB0A8"), false)
+
+
+func _draw_world_bosses() -> void:
+	for spot in world_boss_spots():
+		if not spot.is_finite():
+			continue
+		var at := place_on(spot)
+		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+		_sheet.draw_circle(at, 8.5, Color("FF6A2A"), true, -1.0, true)
+		_text(_sheet, at + Vector2(12, 4), "BOSS", 13, Color("FFD2A8"), false)
 
 
 func _draw_place(id: StringName, me: Vector2) -> void:
@@ -554,12 +588,13 @@ func _draw_side() -> void:
 		index += 1
 	var y := _sheet.position.y + 26.0
 	_text(_side, Vector2(x, y), "OPEN WORLD", 30 if flat else 26, INK, false)
+	_text(_side, Vector2(x, y + 32), Weekly.badge_text(), 13, Weekly.tint_now(), false)
 	var me := player_spot()
 	if me.is_finite():
-		_text(_side, Vector2(x, y + 34), Places.title_at(me.x, me.y), 19, HERE, false)
+		_text(_side, Vector2(x, y + 50), Places.title_at(me.x, me.y), 19, HERE, false)
 	if zone:
-		_text(_side, Vector2(x, y + 62), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
-	y += 108.0
+		_text(_side, Vector2(x, y + 76), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
+	y += 122.0
 	for id in Places.PLACES:
 		var look := Places.PLACES[id]
 		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])
@@ -584,6 +619,11 @@ func _draw_side() -> void:
 	_text(_side, Vector2(x + 96, y + 33), "Hotspot", 15, INK, false)
 	Pins.hatch(_side, Vector2(x + 168, y + 28), 6.0, Color("F2776B"))
 	_text(_side, Vector2(x + 184, y + 33), "Bunker vault", 15, INK, false)
+	var drains: Node = play_root.get_node_or_null(^"StormDrains") if play_root else null
+	if drains:
+		var shown: bool = drains.pins_shown
+		Pins.drain(_side, Vector2(x + 12, y + 53), 6.0, drains.TINT if shown else DIM)
+		_text(_side, Vector2(x + 26, y + 58), "Storm drains found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "CLICK  Travel / waypoint      RIGHT CLICK  Clear", 14, DIM, false)
@@ -624,6 +664,16 @@ func air_drop_spot() -> Vector2:
 		if drops and drops.has_method("map_spot"):
 			return drops.map_spot()
 	return Vector2.INF
+
+
+## Live armored convoys and regional world bosses, as map pins.
+func world_boss_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	if play_root:
+		var bosses: Node = play_root.get_node_or_null("WorldBosses")
+		if bosses and bosses.has_method("map_spots"):
+			return bosses.map_spots()
+	return spots
 
 
 ## Where the live highway convoy ambush is, or Vector2.INF.
@@ -687,6 +737,50 @@ func vault_rows() -> Array[Dictionary]:
 	if play_root and play_root.get("bunkers"):
 		rows = play_root.bunkers.map_rows()
 	return rows
+
+
+func toggle_drains() -> void:
+	var drains: Node = play_root.get_node_or_null(^"StormDrains") if play_root else null
+	if drains:
+		drains.toggle_pins()
+
+
+## The storm-drain entrances this player has found: {at, name, id, tint}.
+func drain_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var drains: Node = play_root.get_node_or_null(^"StormDrains") if play_root else null
+	if drains:
+		rows = drains.map_rows()
+	return rows
+
+
+## Reclamation Grid nodes: {at, name, online, kind, town}.
+func grid_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_rows()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_rows()
+	return rows
+
+
+## Live and dark highway corridors of the Reclamation Grid.
+func grid_corridors() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_corridors()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_corridors()
+	return rows
+
+
+## Towns whose streetlights and interiors are in blackout.
+func grid_blackouts() -> Array[StringName]:
+	if play_root and play_root.get("reclamation_grid"):
+		return play_root.reclamation_grid.blackout_towns()
+	if ReclamationGrid.live:
+		return ReclamationGrid.live.blackout_towns()
+	return []
 
 
 ## Every clan base, as clan_bases.gd describes them.

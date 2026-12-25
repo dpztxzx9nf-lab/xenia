@@ -252,11 +252,11 @@ func begin(ledge: Dictionary, up: Vector3) -> void:
 	var speed := maxf(body.velocity.dot(_way), 0.0)
 	if last_over:
 		_exit = clampf(speed, EXIT_LEAST, float(body.TAC_SPRINT_SPEED))
-		_time = clampf((_land - _from).dot(_way) / maxf(_exit, 4.6), 0.26, 0.62)
+		_time = clampf((_land - _from).dot(_way) / maxf(_exit, 4.6), 0.26, 0.62) / maxf(SkillTrees.modifier("mantle_speed_mult"), 0.05)
 	else:
 		# From a run there is a stride left on top. From a hang there is not.
 		_exit = minf(speed, 3.0) if last_kind == "vault" else 0.8
-		_time = 0.36 if last_kind == "vault" else clampf(0.36 + _top * 0.13, 0.5, 0.64)
+		_time = (0.36 if last_kind == "vault" else clampf(0.36 + _top * 0.13, 0.5, 0.64)) / maxf(SkillTrees.modifier("mantle_speed_mult"), 0.05)
 	active = true
 	_play("plant" if last_over else "grab")
 

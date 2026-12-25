@@ -11,6 +11,7 @@ const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Events := preload("res://scripts/world_gen/public_world_events.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const FIRST_DROP := 80.0
 const DROP_EVERY := 220.0
@@ -73,6 +74,8 @@ func setup(owner_play: Node, world: Node3D, who: Node3D, crates: Node, trade: No
 	loot = crates
 	trading = trade
 	dice.randomize()
+	_drop_wait = FIRST_DROP * Weekly.event_wait_scale()
+	_convoy_wait = FIRST_CONVOY * Weekly.event_wait_scale()
 
 
 func _ready() -> void:
@@ -140,7 +143,7 @@ func offered() -> String:
 func force_drop(at := Vector3.INF) -> void:
 	var site := at if at.is_finite() else _drop_site(_drop_n)
 	_drop_n += 1
-	_drop_wait = 8.0 if fast else DROP_EVERY
+	_drop_wait = 8.0 if fast else DROP_EVERY * Weekly.event_wait_scale()
 	drop.fly_seconds = 1.2 if fast else 7.5
 	drop.fall_seconds = 2.0 if fast else 12.0
 	drop.unlock_seconds = 0.45 if fast else 3.2
@@ -157,7 +160,7 @@ func force_convoy(at := Vector3.INF, facing := INF) -> void:
 	var site := at if at.is_finite() else _convoy_site(_convoy_n)
 	var yaw := facing if is_finite(facing) else _convoy_yaw(_convoy_n)
 	_convoy_n += 1
-	_convoy_wait = 10.0 if fast else CONVOY_EVERY
+	_convoy_wait = 10.0 if fast else CONVOY_EVERY * Weekly.event_wait_scale()
 	convoy.setup(zone, site, yaw)
 	convoy.raise()
 	_announce("HIGHWAY CONVOY AMBUSH", "Disabled supply truck near %s" % Places.title_at(site.x, site.z))
@@ -244,7 +247,7 @@ func _pay_drop() -> void:
 
 func _pay_search(which: String) -> void:
 	var bonus := Events.get_night_loot_bonus()
-	var cash := int(round(SEARCH_CASH * bonus))
+	var cash := int(round(SEARCH_CASH * bonus * Weekly.cash_scale("convoy")))
 	var scrap := int(round(SEARCH_SCRAP * bonus))
 	_grant_cash(cash)
 	_grant_scrap(scrap)
@@ -257,7 +260,7 @@ func _pay_search(which: String) -> void:
 
 func _pay_cargo() -> void:
 	var bonus := Events.get_night_loot_bonus()
-	var cash := int(round(CARGO_CASH * bonus))
+	var cash := int(round(CARGO_CASH * bonus * Weekly.cash_scale("convoy")))
 	var scrap := int(round(CARGO_SCRAP * bonus))
 	_grant_cash(cash)
 	_grant_scrap(scrap)

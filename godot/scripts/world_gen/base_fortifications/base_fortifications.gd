@@ -394,6 +394,7 @@ func _may(i: int) -> bool:
 
 
 func _pay(scrap: int, steel: int) -> bool:
+	scrap = SkillTrees.scaled_cost(scrap)
 	var purse: Node = clan.get_parent().get("trading") if clan.get_parent() else null
 	if purse == null or int(purse.scrap) < scrap:
 		return false

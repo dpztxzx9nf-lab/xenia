@@ -137,6 +137,7 @@ func set_grid_powered(powered: bool) -> void:
 		_play(_brake, Sounds.cue("brake"))
 		if cars.size() > 0:
 			WorldStimuli.crash(cars[0].global_position, 42.0, cars[0])
+		_post_grid_job()
 	else:
 		throttle = _held_throttle if _held_throttle != Throttle.STOP else Throttle.CRUISE
 		_braking = false
@@ -145,6 +146,16 @@ func set_grid_powered(powered: bool) -> void:
 func load_player_cargo(cargo_dict: Dictionary) -> void:
 	for key: String in ["scrap", "cash", "ammo", "supplies"]:
 		cargo[key] = int(cargo.get(key, 0)) + int(cargo_dict.get(key, 0))
+
+
+func _post_grid_job() -> void:
+	if world == null:
+		return
+	var hub: Node = world.get_node_or_null(^"SocialHub")
+	if hub == null or not hub.has_method("post_system_escort_contract"):
+		return
+	var origin := get_train_world_pos()
+	hub.post_system_escort_contract(origin, origin + Vector3(36.0, 0.0, 18.0), 95)
 
 
 func get_train_world_pos() -> Vector3:

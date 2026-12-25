@@ -316,6 +316,19 @@ func _check_map() -> void:
 	ok("a second waypoint takes the place of the first", Boot.location_marks.size() == 1 and Vector2(Boot.location_marks[0].x, Boot.location_marks[0].z).distance_to(Vector2(3000, -500)) < 1.0, Boot.location_marks)
 	map._click(map._sheet.position + map.place_on(Vector2(-2000, 2000)), true)
 	ok("a right click anywhere clears it", Boot.location_marks.is_empty())
+	var globe: Control = p._full_map.get_node("GlobeMap")
+	ok("the map opens on the globe", globe.visible and not map.flat)
+	var worst := 0.0
+	for id in Places.PLACES:
+		var spot := Places.flat([id, 0.0, 0.0])
+		worst = maxf(worst, globe.spot_of(globe.way_of(spot)).distance_to(spot))
+	ok("every place keeps its spot on the ball", worst < 1.0, worst)
+	p._full_map.show_flat(true)
+	ok("and changes to the flat map", map.flat and map._sheet.visible and not globe.visible)
+	p._full_map.show_flat(false)
+	map.selected = &""
+	p._full_map._pick_place(&"lighthouse", false)
+	ok("a row in the list chooses its place", map.selected == &"lighthouse" and Boot.location_marks.is_empty())
 	var corner := preload("res://scripts/minimap.gd")
 	var middle: Vector2 = corner.MID
 	ok("the corner map leaves what is in view alone", corner.to_rim(middle + Vector2(20, -30)).is_equal_approx(middle + Vector2(20, -30)))

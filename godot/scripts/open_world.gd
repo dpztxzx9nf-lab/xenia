@@ -430,6 +430,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
+	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	skill_trees = SkillTrees.new()
 	add_child(skill_trees)
@@ -1671,7 +1672,7 @@ func _tick_interact(delta: float) -> void:
 	var hold := -1.0
 	var helping := 0
 	var key := _key_name()
-	var pressed := Input.is_action_just_pressed("interact")
+	var pressed := Input.is_action_just_pressed("interact") and get_tree().get_first_node_in_group(&"holds_interact") == null
 	if pressed and stealth and stealth.takedown and stealth.takedown.try_takedown():
 		pressed = false
 	if not Input.is_action_pressed("interact"):
@@ -1838,6 +1839,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 			destruction.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
 
 

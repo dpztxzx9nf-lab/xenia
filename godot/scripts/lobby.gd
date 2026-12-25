@@ -143,6 +143,7 @@ func _ready() -> void:
 			_signin_skip = true
 	_build_world()
 	_build_ui()
+	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(self)
 
 
 func _unhandled_input(event: InputEvent) -> void:

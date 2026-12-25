@@ -364,6 +364,11 @@ static func rousing(ear: Vector3, keen := 1.0) -> Stimulus:
 	return best
 
 
+## Live noises, for the globe heatmaps and other readers. The array is a copy.
+static func listed_sounds() -> Array[Stimulus]:
+	return _sounds.duplicate()
+
+
 ## How many noises and flares are still going.
 static func count() -> int:
 	var time := now()

@@ -28,6 +28,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
@@ -551,9 +552,11 @@ func roll(kind: Searchable.Kind) -> Array[Array]:
 		if pick <= 0:
 			found.append([row[0], "", -1])
 			break
-	if dice.randf() < GUN_CHANCE[kind]:
+	if dice.randf() < GUN_CHANCE[kind] + Weekly.rare_salvage_chance():
 		var guns := LootCrates.GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon)
 		found.append([Pickup.Kind.WEAPON, guns[dice.randi() % guns.size()], Rarity.roll(GUN_TABLE[kind], dice, _zone.atmosphere.is_night())])
+	if Weekly.salvage_scale() > 1.0 and dice.randf() < Weekly.salvage_scale() - 1.0 and not choices.is_empty():
+		found.append([choices[0][0], "", -1])
 	return found
 
 

@@ -228,12 +228,24 @@ func map_spots() -> Array[Vector2]:
 			if pin.is_finite():
 				spots.append(pin)
 		elif boss.loot and not boss.loot.searched:
-			var at: Vector3 = zone.to_local(boss.loot.global_position) if zone else boss.loot.position
-			spots.append(Vector2(at.x, at.z))
+			spots.append(_crate_spot(boss.loot))
 	if convoy and convoy.loot and not convoy.loot.searched:
-		var crate: Vector3 = zone.to_local(convoy.loot.global_position) if zone else convoy.loot.position
-		spots.append(Vector2(crate.x, crate.z))
+		spots.append(_crate_spot(convoy.loot))
+	crates = crates.filter(func(one: Variant) -> bool: return is_instance_valid(one))
+	for crate in crates:
+		if crate.get("searched") == true:
+			continue
+		var pin := _crate_spot(crate)
+		if pin.is_finite() and not spots.has(pin):
+			spots.append(pin)
 	return spots
+
+
+func _crate_spot(crate: Node) -> Vector2:
+	if crate == null or not is_instance_valid(crate):
+		return Vector2.INF
+	var at: Vector3 = zone.to_local(crate.global_position) if zone and crate.is_inside_tree() else crate.position
+	return Vector2(at.x, at.z)
 
 
 func map_spot() -> Vector2:
@@ -477,13 +489,15 @@ func _retire_spent(delta: float) -> void:
 			_keep_crate(convoy.loot)
 		convoy.clear()
 		_convoy_wait = 8.0 if fast else CONVOY_EVERY
+	var retired_boss := false
 	for boss in bosses:
 		if boss.dead:
 			if boss.loot:
 				_keep_crate(boss.loot)
 			boss.clear()
+			retired_boss = true
 	_retire = 0.0
-	if _live_boss() == null:
+	if retired_boss and _live_boss() == null:
 		_boss_wait = 10.0 if fast else BOSS_EVERY
 
 

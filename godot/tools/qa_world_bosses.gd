@@ -132,8 +132,10 @@ func _check_convoy() -> void:
 	var haul: Dictionary = bosses.search_near(player.global_position)
 	ok("[E] search pays Cash and Scrap", not haul.is_empty() and purse.cash > cash_was and purse.scrap > scrap_was, [cash_was, purse.cash, scrap_was, purse.scrap, haul])
 	ok("the vault crate is a military haul", String(haul.get("kind", "")) == "vault" and int(haul.get("cash", 0)) > 0, haul)
+	var boss_wait_was: float = bosses._boss_wait
 	bosses._retire_spent(bosses.RETIRE_AFTER + 0.1)
 	ok("a looted convoy retires so another can roll later", not rig.live, rig.live)
+	ok("retiring a convoy leaves the boss timer alone", is_equal_approx(bosses._boss_wait, boss_wait_was), [boss_wait_was, bosses._boss_wait])
 	bosses.force_convoy(route, &"valley_highway")
 	await ticks(2)
 	ok("a later armored convoy can spawn after the last one retires", bosses.convoy.live and bosses.convoy.rig != null, bosses.convoy.live)
@@ -151,6 +153,8 @@ func _check_bosses() -> void:
 		ok("%s spawns cleanly" % names[i], boss.live and boss.body != null and not boss.dead, boss.title())
 		ok("%s stays inside realistic scale bounds" % names[i], boss.scale_ok(), Meshes.mesh_bounds(boss.body).size if boss.body else Vector3.ZERO)
 		ok("%s weak-point glow sits above 1.2" % names[i], boss.glow_energy() > 1.2, boss.glow_energy())
+		if kinds[i] == Boss.Kind.VALKYRIE:
+			ok("Valkyrie shots leave the airborne gun, not the ground root", boss.muzzle().y > boss.scene_at().y + 12.0, [boss.muzzle(), boss.scene_at()])
 		var hull_was: float = boss.health
 		boss.hit_part("hull", 10.0)
 		var hull_dealt: float = hull_was - boss.health
@@ -170,9 +174,13 @@ func _check_bosses() -> void:
 		boss.hit_part(weak, 400.0)
 		await ticks(2)
 		ok("%s defeat drops a reward crate" % names[i], boss.dead and boss.loot != null, [boss.dead, boss.loot])
+		var crate: Node3D = boss.loot
+		if i == 0:
+			bosses._retire_spent(bosses.RETIRE_AFTER + 0.1)
+			ok("an unsearched boss crate stays on the map after the wreck retires", not bosses.map_spots().is_empty(), bosses.map_spots())
 		var cash_was: int = purse.cash
 		var scrap_was: int = purse.scrap
-		player.global_position = boss.loot.global_position + Vector3(0.2, 0.1, 0.2)
+		player.global_position = crate.global_position + Vector3(0.2, 0.1, 0.2)
 		var haul: Dictionary = bosses.search_near(player.global_position)
 		ok("%s crate awards Cash and Scrap" % names[i], purse.cash > cash_was and purse.scrap > scrap_was, [cash_was, purse.cash, scrap_was, purse.scrap, haul])
 	ok("bringing down a world boss unlocks the trophy hook", Milestones.is_unlocked("world_boss"), Milestones.unlocked)

@@ -378,6 +378,8 @@ func _face_player() -> void:
 
 
 func muzzle() -> Vector3:
+	if kind == Kind.VALKYRIE and body:
+		return body.global_position + Vector3.UP * 1.15
 	return scene_at() + Vector3.UP * (1.3 if kind == Kind.CAPTAIN else 2.6)
 
 

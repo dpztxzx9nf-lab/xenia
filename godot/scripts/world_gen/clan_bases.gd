@@ -26,6 +26,7 @@ const Generator := preload("res://scripts/world_gen/clan_base_generator.gd")
 const Stash := preload("res://scripts/world_gen/clan_base_stash.gd")
 const Benches := preload("res://scripts/world_gen/clan_base_benches.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
+const Garage := preload("res://scripts/world_gen/base_garage.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
@@ -70,6 +71,7 @@ var prompt: LootHud
 var stash: Stash
 var benches: Benches
 var terminal: Terminal
+var garage: Garage
 ## The night being held: {base, held, last, away}, or empty.
 var watch: Dictionary = {}
 
@@ -123,6 +125,9 @@ func _ready() -> void:
 	terminal.confirmed.connect(func(i: int, tag: String, tint: int) -> void: claim(i, tag, tint))
 	terminal.released.connect(release)
 	add_child(terminal)
+	garage = Garage.new()
+	garage.setup(self, _player)
+	add_child(garage)
 	for body in find_children("*", "StaticBody3D", true, false):
 		_bodies.append(body)
 	load_claims()
@@ -263,6 +268,8 @@ func wipe() -> void:
 	_watch_spent = false
 	stash.stash.clear()
 	stash.supplies = {"ammo": 0, "armor": 0, "meds": 0}
+	if garage:
+		garage.wipe()
 	if FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 
@@ -296,6 +303,8 @@ func _settle(i: int) -> void:
 	(banner.get_node(^"Cloth") as Node3D).position.y = Look.FLOWN if claimed(i) else Look.FURLED
 	if benches:
 		benches.relight()
+	if garage:
+		garage.relight()
 	_mark()
 	if was_on and not on:
 		_fall_silent(i)
@@ -326,11 +335,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open()
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered()]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else ""]:
 		if words != "":
 			return words
 	return ""
@@ -343,13 +352,15 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			terminal.close()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open()
+	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
 	var i: int = near[1]
 	# These two know their own prompts. Only ever one of them is asked.
 	stash.tick(stash.ui_open() or what == &"stash", key, pressed)
 	benches.tick(benches.ui_open() or what == &"bench", key, pressed)
+	if garage:
+		garage.tick(garage.ui_open() or (free and not busy and what == &""), key, pressed)
 	match what:
 		&"breaker":
 			if not claimed(i):
@@ -368,7 +379,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				terminal.open_for(i, bases[i]["name"], bases[i]["tag"], bases[i]["tint"], claimed(i))
 				prompt.offer("", "")
 		_:
-			prompt.offer("", "")
+			if garage == null or garage.offered() == "":
+				prompt.offer("", "")
 
 
 ## The one thing in reach that the key is for: [what, base]. They stand two metres apart, so
@@ -407,6 +419,8 @@ func present(delta: float) -> void:
 			(base["generator"] as Generator).animate(delta)
 			if claimed(i):
 				Look.wave_banner(base["banner"], _seconds + i * 2.0)
+	if garage:
+		garage.present(delta)
 	if WorldStimuli.now() >= _pulse_at:
 		_pulse_at = WorldStimuli.now() + PULSE
 		_report()
@@ -428,6 +442,8 @@ func _light(i: int) -> void:
 		Look.set_floodlight(pole, on, night, near)
 	for lamp: Node3D in base["lamps"]:
 		Look.set_lamp(lamp, on, night, near)
+	if garage:
+		garage.relight()
 
 
 ## Tell WorldStimuli what every base gives off. Each lamp and each engine for itself, from where
@@ -679,6 +695,9 @@ func load_claims() -> void:
 			if tag != "":
 				bases[i]["mine"] = {"tag": tag, "tint": clampi(int(tint), 0, Look.TINTS.size() - 1) if tint is float or tint is int else 0, "power": row.get("power") == true}
 		_settle(i)
+	if garage:
+		garage.load_state()
+		garage.apply_all()
 
 
 # Raising

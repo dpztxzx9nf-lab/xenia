@@ -4,11 +4,16 @@ extends Node3D
 ## Far beams hide themselves so a field of crates stays cheap.
 
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Grade := preload("res://scripts/world_grade.gd")
 
 const CULL := 78.0
 const HEIGHT := [2.4, 3.1, 4.0, 5.0, 6.2]
 const WIDTH := [0.045, 0.055, 0.07, 0.085, 0.10]
 const ALPHA := [0.18, 0.28, 0.40, 0.52, 0.64]
+## Brightest HDR channel of each pillar. Common stays under the AgX glow cut;
+## uncommon and rare sit just over it, epic richer, legendary radiant.
+const GLOW_HDR := [0.78, 1.22, 1.34, 1.50, 1.72]
+const RING_HDR := [0.42, 1.18, 1.28, 1.42, 1.60]
 
 var tier := Rarity.Tier.COMMON
 var _pillar: MeshInstance3D
@@ -54,6 +59,35 @@ func tint() -> Color:
 	return Rarity.color_of(tier)
 
 
+## Brightest HDR channel of the pillar emission, for glow checks.
+func pillar_hdr() -> float:
+	return hdr_of(_paint)
+
+
+func ring_hdr() -> float:
+	return hdr_of(_ring_paint)
+
+
+static func emission_of(what: int, ring := false) -> Color:
+	var tier := Rarity.clamp_tier(what)
+	var colour := Rarity.color_of(tier)
+	var peak := maxf(colour.r, maxf(colour.g, colour.b))
+	var target: float = RING_HDR[tier] if ring else GLOW_HDR[tier]
+	var lift := target / maxf(peak, 0.001)
+	return Color(colour.r * lift, colour.g * lift, colour.b * lift)
+
+
+static func hdr_of(paint: StandardMaterial3D) -> float:
+	if paint == null or not paint.emission_enabled:
+		return 0.0
+	var lit := paint.emission * paint.emission_energy_multiplier
+	return maxf(lit.r, maxf(lit.g, lit.b))
+
+
+static func glow_cut() -> float:
+	return Grade.GLOW_FROM
+
+
 func _process(delta: float) -> void:
 	_age += delta
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
@@ -77,8 +111,8 @@ static func _pillar_paint(what: int) -> StandardMaterial3D:
 		paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		paint.albedo_color = Color(colour, ALPHA[what])
 		paint.emission_enabled = true
-		paint.emission = colour
-		paint.emission_energy_multiplier = 0.55 + 0.18 * float(what)
+		paint.emission = emission_of(what)
+		paint.emission_energy_multiplier = 1.0
 		paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 		paint.disable_receive_shadows = true
 		_pillars[what] = paint
@@ -104,6 +138,10 @@ static func _ring_paint_of(what: int) -> StandardMaterial3D:
 		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		glow.albedo_texture = spread
+		glow.albedo_color = Color(1, 1, 1, 0.92)
+		glow.emission_enabled = true
+		glow.emission = emission_of(what, true)
+		glow.emission_energy_multiplier = 1.0
 		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_rings[what] = glow
 	return _rings[what]

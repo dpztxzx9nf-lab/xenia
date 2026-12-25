@@ -137,7 +137,7 @@ func ready_weapon(kind: String) -> void:
 
 ## The shot and its echo, then the bolt or pump that follows. No two in a row are quite alike: the
 ## take, the pitch and the echo all change, each by too little to notice on its own.
-func play_shot(kind: String, suppressed: bool = false) -> void:
+func play_shot(kind: String, suppressed: bool = false, loud: bool = false) -> void:
 	if silent:
 		return
 	_kind = kind
@@ -147,9 +147,10 @@ func play_shot(kind: String, suppressed: bool = false) -> void:
 		var pitch: float = GUNS[kind][1]
 		suppressed = suppressed and level.has("quiet")
 		var what := "quiet" if suppressed else "shot"
-		_start(_next_voice(), _take(what, group), float(level[what]) + randf_range(-0.7, 0.2), pitch * randf_range(0.978, 1.022))
+		var bark := 2.4 if loud and not suppressed else 0.0
+		_start(_next_voice(), _take(what, group), float(level[what]) + bark + randf_range(-0.7, 0.2), pitch * randf_range(0.978, 1.022))
 		_next_echo = (_next_echo + 1) % _echoes.size()
-		_start(_echoes[_next_echo], _take("tail", group), float(level["tail"]) - (13.0 if suppressed else 0.0) + randf_range(-1.5, 1.0), pitch * randf_range(0.92, 1.07))
+		_start(_echoes[_next_echo], _take("tail", group), float(level["tail"]) - (13.0 if suppressed else 0.0) + bark * 0.4 + randf_range(-1.5, 1.0), pitch * randf_range(0.92, 1.07))
 	else:
 		_play_db("shot_" + kind, (-5.2 if kind == "crossbow" else -1.7) + randf_range(-0.35, 0.0), randf_range(0.975, 1.025))
 	for cue in WeaponHandling.cycle_cues(kind):

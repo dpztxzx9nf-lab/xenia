@@ -119,15 +119,20 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 
 
 ## A shot, or the swing of a hand weapon.
-static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null) -> void:
-	sound(Kind.SWING if Weapons.is_melee(weapon) else Kind.GUNSHOT, at, gun_radius(weapon, quiet), by)
+static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null, loud := false) -> void:
+	sound(Kind.SWING if Weapons.is_melee(weapon) else Kind.GUNSHOT, at, gun_radius(weapon, quiet, loud), by)
 
 
-static func gun_radius(weapon: String, quiet := false) -> float:
+static func gun_radius(weapon: String, quiet := false, loud := false) -> float:
 	if weapon == "" or Weapons.is_melee(weapon):
 		return SWING_RADIUS
-	var loud: float = GUN_RADIUS.get(weapon, RIFLE_RADIUS)
-	return minf(loud, QUIET_RADIUS) if quiet else loud
+	var reach: float = GUN_RADIUS.get(weapon, RIFLE_RADIUS)
+	if quiet:
+		# A suppressor cuts the attraction radius by about 60%.
+		return reach * 0.40
+	if loud:
+		return reach * 1.18
+	return reach
 
 
 static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object = null) -> void:

@@ -173,6 +173,12 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 	_apply_pose(0.0)
 
 
+func refresh_weapon() -> void:
+	if _rifle and _holding:
+		_rifle.show_kind(_weapon)
+		_apply_weapon_scale()
+
+
 func set_weapon(kind: String) -> void:
 	kind = Weapons.resolve(kind)
 	if kind == _weapon:

@@ -14,6 +14,9 @@ const AMBER := Color("FFB03A")
 const MUTED := Color("B4BDC8")
 const SLATE := Color(0.06, 0.08, 0.11, 0.92)
 const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+## The key for each row of the shop, from the top.
+const ROW_KEYS: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_0, KEY_MINUS, KEY_EQUAL]
+const ROW_NAMES := "1234567890-="
 
 var keeper: Node
 var _chip: Label
@@ -138,7 +141,7 @@ func announce(title: String, note: String) -> void:
 func open_shop(who: Node, cash: int, scrap: int, goods: Array) -> void:
 	_open_panel("shop", who)
 	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
-	_shop_note.text = "1-8 buy    9 exchange Scrap    E or ESC close"
+	_shop_note.text = "Row key to buy    X exchange Scrap    E or ESC close"
 	_fill_shop(goods, cash, scrap)
 
 
@@ -197,14 +200,14 @@ func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 	for i in goods.size():
 		var item: Dictionary = goods[i]
 		var row := Button.new()
-		row.text = "%d   %s    $%d" % [i + 1, String(item["label"]), int(item["price"])]
+		row.text = "%s   %s    $%d" % [ROW_NAMES[i], String(item["label"]), int(item["price"])]
 		row.disabled = cash < int(item["price"])
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var id := String(item["id"])
 		row.pressed.connect(func() -> void: keeper.buy(id))
 		_shop_rows.add_child(row)
 	var swap := Button.new()
-	swap.text = "9   Exchange %d Scrap for $%d" % [keeper.EXCHANGE_SCRAP, keeper.EXCHANGE_CASH]
+	swap.text = "X   Exchange %d Scrap for $%d" % [keeper.EXCHANGE_SCRAP, keeper.EXCHANGE_CASH]
 	swap.disabled = scrap < int(keeper.EXCHANGE_SCRAP)
 	swap.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	swap.pressed.connect(func() -> void: keeper.exchange())
@@ -246,15 +249,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		var n := int(event.physical_keycode) - KEY_1
-		if n >= 0 and n <= 7:
-			if _open == "shop" and n < keeper.GOODS.size():
-				keeper.buy(String(keeper.GOODS[n]["id"]))
+		if event.physical_keycode == KEY_X and _open == "shop":
+			keeper.exchange()
+			get_viewport().set_input_as_handled()
+			return
+		var n := ROW_KEYS.find(event.physical_keycode)
+		if n >= 0:
+			var goods: Array[Dictionary] = keeper.stock()
+			if _open == "shop" and n < goods.size():
+				keeper.buy(String(goods[n]["id"]))
 			elif _open == "board":
 				keeper.claim(n)
-			get_viewport().set_input_as_handled()
-		elif n == 8 and _open == "shop":
-			keeper.exchange()
 			get_viewport().set_input_as_handled()
 
 
@@ -266,6 +271,7 @@ func _panel() -> PanelContainer:
 	panel.offset_right = 300
 	panel.offset_top = -280
 	panel.offset_bottom = 280
+	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var style := StyleBoxFlat.new()
 	style.bg_color = PLATE
 	style.set_corner_radius_all(8)

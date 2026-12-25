@@ -51,6 +51,7 @@ const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
+const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 
 const PROTOCOL := 1
@@ -156,6 +157,7 @@ var extract_beacons
 var benches
 var clan_bases: ClanBases
 var trading
+var throwables: Throwables
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -357,6 +359,7 @@ func _furnish() -> void:
 	trading = TradingPost.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
+	throwables = Throwables.install(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player

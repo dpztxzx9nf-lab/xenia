@@ -2,8 +2,6 @@ extends Node
 ## Open-world starter kit and owner-only Dev Mode.
 ## godot --headless --path godot res://tools/qa_dev_mode_loadout.tscn -- --no-signin --settings-qa
 
-const Places := preload("res://scripts/world_gen/live_places.gd")
-
 var fails := 0
 var p: Node3D
 
@@ -36,7 +34,6 @@ func _wipe_saves() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	DevMode._loaded = false
 	DevMode._looted.clear()
-	DevMode._taken.clear()
 	Settings.values["dev_mode"] = false
 	Settings._current["dev_mode"] = false
 
@@ -118,7 +115,7 @@ func _owner_can_toggle_dev_mode() -> void:
 	ok("owner can save Dev Mode on", Settings.commit(draft))
 	await ticks(2)
 	ok("Dev Mode on grants every weapon", DevMode.enabled() and p.player.owned_weapons.size() == DevMode.all_weapons().size() and p.player.has_weapon("rpg") and p.player.has_weapon("fire_axe"), p.player.owned_weapons.size())
-	ok("Dev Mode on fills health and shield", p.player.health >= p.player.max_health - 0.1 and p.player.world_shield >= 50.0, [p.player.health, p.player.world_shield])
+	ok("Dev Mode on fills health, shield and armor", p.player.health >= p.player.max_health - 0.1 and p.player.world_shield >= 50.0 and p.player.armor >= 100.0, [p.player.health, p.player.world_shield, p.player.armor])
 	ok("Dev Mode on unlocks skins for testing", load("res://scripts/zombie_progress.gd").unlocked("blackout"))
 	var badge := p.find_child("DevModeLabel", true, false)
 	ok("Dev Mode badge is visible while testing", badge != null and badge.visible)
@@ -137,15 +134,8 @@ func _pickup_adds_weapon() -> void:
 	ok("adding a weapon puts it on the carried loadout", "m4" in p.player.owned_weapons and p.player.has_weapon("m4") and p.player.weapon == "m4", p.player.owned_weapons)
 	p.player.equip_weapon("mpx")
 	ok("equipping a new gun adds it to the scroll list", "mpx" in p.player.owned_weapons and p.player.weapon == "mpx", p.player.owned_weapons)
-	var cache: Dictionary = DevMode.CACHES[0]
-	var at: Vector3 = Places.stand(cache["spot"])
-	p.player.global_position = p.zone.to_global(at + Vector3.UP * 0.2)
-	p.player.velocity = Vector3.ZERO
-	await ticks(6)
-	var near := DevMode.nearby_cache(p)
-	ok("a landmark cache is in reach", not near.is_empty() and String(near["kind"]) == String(cache["kind"]), near)
-	DevMode.take_cache(p, near)
-	ok("picking up a cache adds that weapon", String(cache["kind"]) in p.player.owned_weapons, p.player.owned_weapons)
+	p.player.take_weapon("scar")
+	ok("taking a loot-crate weapon adds it to the loadout", "scar" in p.player.owned_weapons and p.player.weapon == "scar", p.player.owned_weapons)
 	_sign_in("kneczi", "acct-owner")
 	var draft: Dictionary = Settings.values.duplicate(true)
 	draft["dev_mode"] = true
@@ -154,7 +144,7 @@ func _pickup_adds_weapon() -> void:
 	draft["dev_mode"] = false
 	Settings.commit(draft)
 	await ticks(2)
-	ok("Dev Mode off keeps weapons found while testing the real kit", "m4" in p.player.owned_weapons and "mpx" in p.player.owned_weapons and String(cache["kind"]) in p.player.owned_weapons, p.player.owned_weapons)
+	ok("Dev Mode off keeps weapons found while testing the real kit", "m4" in p.player.owned_weapons and "mpx" in p.player.owned_weapons and "scar" in p.player.owned_weapons, p.player.owned_weapons)
 
 
 func _menu_has_dev_mode(menu: Node) -> bool:

@@ -413,7 +413,7 @@ func _visible_rows() -> Array:
 	if _section == 5 and DevMode.can_show():
 		rows = rows.duplicate()
 		rows.append(["header", "DEVELOPER"])
-		rows.append(["toggle", "dev_mode", "Dev Mode", "Unlock every weapon, ammo, shield and skin for testing. Off returns to the starter kit and anything you have looted."])
+		rows.append(["toggle", "dev_mode", "Dev Mode", "Unlock every weapon, ammo, armor, shield and skin for testing. Off returns to the starter kit and anything you have looted."])
 	return rows
 
 

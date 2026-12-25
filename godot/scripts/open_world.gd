@@ -1239,11 +1239,6 @@ func _tick_interact(delta: float) -> void:
 			if pressed and _claim_wait <= 0.0:
 				_claim_wait = 0.8
 				_ask_claim()
-		elif not DevMode.nearby_cache(self).is_empty():
-			var cache := DevMode.nearby_cache(self)
-			text = DevMode.prompt_for(cache, key)
-			if pressed:
-				DevMode.take_cache(self, cache)
 		elif zone.to_local(player.global_position).distance_to(_supplies()) < REFILL_RANGE:
 			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
 			if pressed and _refill_wait <= 0.0:

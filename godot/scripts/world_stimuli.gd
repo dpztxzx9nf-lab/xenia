@@ -7,24 +7,25 @@ extends RefCounted
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
 
-enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL }
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL, RADIO }
 
 ## A higher number always wins. Between equals, the louder one does.
-const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5}
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.RADIO: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5}
 ## From here up, it can pull a zombie off someone it is already after.
 const LURES: int = PRIORITY[Kind.HORN]
 ## Seconds that a noise is remembered.
-const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0}
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0, Kind.RADIO: 1.4}
 ## How much of its usual reach each still has with one that plays dead. A howl loses nothing.
 const STIRS := {
 	Kind.FOOTSTEP: 0.375, Kind.SWING: 0.4, Kind.ENGINE: 0.35, Kind.GUNSHOT: 0.42, Kind.CRASH: 0.42,
-	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0,
+	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0, Kind.RADIO: 0.4,
 }
 const MOST_SOUNDS := 40
 const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
 
 const HORN_RADIUS := 90.0
 const HOWL_RADIUS := 70.0
+const RADIO_RADIUS := 13.0
 const ENGINE_RADIUS := Vector2(40.0, 65.0)  # Pulling away gently, and flat out.
 const CREEP_RADIUS := 3.0
 const WALK_RADIUS := 12.0
@@ -179,6 +180,11 @@ static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object =
 
 static func horn(at: Vector3, by: Object = null) -> void:
 	sound(Kind.HORN, at, HORN_RADIUS, by)
+
+
+## An unmuted handheld radio. Close stealth quarters only; earpiece and off emit nothing.
+static func radio(at: Vector3, radius := RADIO_RADIUS, by: Object = null) -> void:
+	sound(Kind.RADIO, at, radius, by)
 
 
 ## Glass, planks or a door giving way. As pressing as a shot, though it carries less far.

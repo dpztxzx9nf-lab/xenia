@@ -441,6 +441,7 @@ func _furnish() -> void:
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
+	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)

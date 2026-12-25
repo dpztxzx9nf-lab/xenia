@@ -37,10 +37,11 @@ var _fov := 0.0
 func setup(heli: Node3D) -> void:
 	craft = heli
 	name = "HeliCabin"
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.top_level = true
 	camera.near = 0.045
 	add_child(camera)
-	set_process(true)
+	set_process(false)
 	set_process_input(false)
 	set_physics_process(true)
 
@@ -121,7 +122,10 @@ func sit(player: Node3D, seat: int) -> bool:
 		"mask": player.collision_mask if player is CollisionObject3D else 0,
 		"weapon": String(player.get("weapon")) if player.get("weapon") != null else "",
 		"was_locked": player.match_controls_locked if player.get("match_controls_locked") != null else false,
+		"interp": player.physics_interpolation_mode,
 	}
+	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	player.reset_physics_interpolation()
 	if player is CollisionObject3D:
 		player.collision_layer = 0
 		player.collision_mask = 0
@@ -131,6 +135,10 @@ func sit(player: Node3D, seat: int) -> bool:
 	Combat.arm(player, craft)
 	seats[seat] = record
 	_pose(player, seat)
+	var human: Variant = player.get("humanoid")
+	if is_instance_valid(human):
+		human.pose_clip = "Sitting_Idle_Loop"
+		human.force_clip("Sitting_Idle_Loop", 0.0)
 	if _is_local(player):
 		_open_view(player, seat)
 	craft.boarded.emit(player)
@@ -153,6 +161,11 @@ func leave_seat(player: Node3D, keep_airborne := false) -> bool:
 		_restore(player, record, craft._way_out() if craft.has_method("_way_out") else player.global_position)
 	else:
 		Combat.disarm(player)
+		player.physics_interpolation_mode = int(record.get("interp", Node.PHYSICS_INTERPOLATION_MODE_INHERIT))
+		player.reset_physics_interpolation()
+		var human: Variant = player.get("humanoid")
+		if is_instance_valid(human):
+			human.pose_clip = ""
 	craft.left.emit(player)
 	return true
 
@@ -211,7 +224,6 @@ func pose_riders() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	pose_riders()
 	if craft == null:
 		return
 	for i in range(1, seats.size()):
@@ -220,7 +232,7 @@ func _physics_process(_delta: float) -> void:
 			leave_seat(who)
 
 
-func _process(delta: float) -> void:
+func finish_frame(delta: float) -> void:
 	if local_seat < 1:
 		return
 	var who := occupant(local_seat)
@@ -330,14 +342,16 @@ func _follow_camera(player: Node3D, delta: float) -> void:
 func _pose(player: Node3D, seat: int) -> void:
 	var at: Transform3D = craft.model.global_transform * craft.model.hub.transform * Transform3D(Basis.IDENTITY, SEATS[seat])
 	player.global_transform = at
+	player.force_update_transform()
 	var human: Variant = player.get("humanoid")
 	if is_instance_valid(human):
 		human.transform = Transform3D.IDENTITY
-		human.force_clip("Sitting_Idle_Loop", 0.0)
+		human.pose_clip = "Sitting_Idle_Loop"
 
 
 func _restore(player: Node3D, record: Dictionary, spot: Vector3) -> void:
 	Combat.disarm(player)
+	player.physics_interpolation_mode = int(record.get("interp", Node.PHYSICS_INTERPOLATION_MODE_INHERIT))
 	player.set_physics_process(true)
 	player.set_process(true)
 	if player.get("match_controls_locked") != null:
@@ -346,6 +360,7 @@ func _restore(player: Node3D, record: Dictionary, spot: Vector3) -> void:
 		player.global_position = spot
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
+		player.force_update_transform()
 		player.reset_physics_interpolation()
 	if player is CollisionObject3D:
 		player.collision_layer = int(record.get("layer", 1))
@@ -354,6 +369,7 @@ func _restore(player: Node3D, record: Dictionary, spot: Vector3) -> void:
 	if is_instance_valid(human):
 		human.visible = true
 		human.transform = Transform3D.IDENTITY
+		human.pose_clip = ""
 		human.force_clip("Idle_Loop", 0.0)
 	Combat.hold_weapon(player, String(record.get("weapon", "")))
 	if _is_local(player):
@@ -372,6 +388,11 @@ func _drop_pilot_to_rope() -> bool:
 		craft.hud.end()
 	craft._camera.current = false
 	Combat.disarm(player)
+	player.physics_interpolation_mode = int(craft._record.get("interp", Node.PHYSICS_INTERPOLATION_MODE_INHERIT))
+	player.reset_physics_interpolation()
+	var human: Variant = player.get("humanoid")
+	if is_instance_valid(human):
+		human.pose_clip = ""
 	return true
 
 

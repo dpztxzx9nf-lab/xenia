@@ -239,7 +239,7 @@ func _should_run(origin: Vector3) -> bool:
 		return false
 	if h.has_method("get_locomotion_weight") and float(h.call("get_locomotion_weight")) > LOCO_CUTOFF_WEIGHT:
 		return false
-	if str(h.get("_clip")) == "Sprint_Loop":
+	if str(h.get("_clip")) in ["Sprint_Loop", "Driving_Loop", "Sitting_Idle_Loop"]:
 		return false
 	var parent := h.get_parent()
 	if parent != null:

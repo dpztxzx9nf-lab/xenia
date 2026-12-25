@@ -237,7 +237,12 @@ func shift_world(by: Vector3) -> void:
 	global_position += by
 	_before.origin += by
 	_now.origin += by
+	model.global_position += by
 	force_update_transform()
+	if pilot:
+		_seat_pilot(model.global_transform * model.hub.transform)
+	if cabin:
+		cabin.pose_riders()
 
 
 ## Somebody else, such as the server, decided the pilot is elsewhere. The helicopter goes too.
@@ -288,7 +293,9 @@ func board_pilot(player: Node3D) -> bool:
 	pilot = player
 	if player.get("ride_vehicle") != null:
 		player.ride_vehicle = null
-	_record = {"layer": player.collision_layer, "mask": player.collision_mask, "weapon": String(player.weapon), "was_locked": player.match_controls_locked}
+	_record = {"layer": player.collision_layer, "mask": player.collision_mask, "weapon": String(player.weapon), "was_locked": player.match_controls_locked, "interp": player.physics_interpolation_mode}
+	player.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	player.reset_physics_interpolation()
 	player.collision_layer = 0
 	player.collision_mask = 0
 	player.velocity = Vector3.ZERO
@@ -298,8 +305,9 @@ func board_pilot(player: Node3D) -> bool:
 		player.set(stale, 0.0 if stale == "net_speed" else false)
 	player.set_physics_process(false)
 	engine_on = fuel > 0.0
-	_seat_pilot()
+	_seat_pilot(model.global_transform * model.hub.transform)
 	if is_instance_valid(player.humanoid):
+		player.humanoid.pose_clip = "Driving_Loop"
 		player.humanoid.force_clip("Driving_Loop", 0.0)
 		player.humanoid.visible = true
 	_open_view()
@@ -354,6 +362,7 @@ func _release(spot: Vector3) -> void:
 	_camera.current = false
 	if not is_instance_valid(player):
 		return
+	player.physics_interpolation_mode = int(_record.get("interp", Node.PHYSICS_INTERPOLATION_MODE_INHERIT))
 	player.set_physics_process(true)
 	if player.get("ride_vehicle") != null:
 		player.ride_vehicle = null
@@ -362,12 +371,14 @@ func _release(spot: Vector3) -> void:
 		player.global_position = spot
 		player.velocity = Vector3.ZERO
 		Boot.face_direction(player, Vector3.UP, _nose())
+		player.force_update_transform()
 		player.reset_physics_interpolation()
 	player.collision_layer = _record["layer"]
 	player.collision_mask = _record["mask"]
 	if is_instance_valid(player.humanoid):
 		player.humanoid.visible = true
 		player.humanoid.transform = Transform3D.IDENTITY
+		player.humanoid.pose_clip = ""
 		player.humanoid.force_clip("Idle_Loop", 0.0)
 	if String(_record["weapon"]) != "":
 		player._set_weapon(_record["weapon"])
@@ -619,10 +630,6 @@ func _physics_process(delta: float) -> void:
 	_disc_shape.disabled = not anyone_aboard() or grounded
 	_fly(delta)
 	_now = global_transform.orthonormalized()
-	if pilot:
-		_seat_pilot(_now)
-	if cabin:
-		cabin.pose_riders()
 
 
 func _fly(delta: float) -> void:
@@ -891,12 +898,15 @@ func _seat_pilot(at := Transform3D()) -> void:
 	if at == Transform3D():
 		at = global_transform
 	pilot.global_transform = at * model.seat_place()
+	pilot.force_update_transform()
 	if is_instance_valid(pilot.humanoid):
 		pilot.humanoid.transform = Transform3D.IDENTITY
 
 
 ## After the bodies have been animated: hands on the controls, and then the view.
 func _finish_frame(delta: float) -> void:
+	if cabin != null:
+		cabin.finish_frame(delta)
 	if pilot == null:
 		return
 	var human: Variant = pilot.get("humanoid")

@@ -8,8 +8,8 @@ const CHUNK := 64.0
 const FOOT_SHADE := 0.22
 ## Metres that one repeat of each texture covers, and how shiny the surface is.
 const SURFACES := {
-	"asphalt": [4.0, 0.95], "concrete": [3.0, 0.92], "plaster": [3.0, 0.95], "brick": [1.8, 0.95],
-	"boards": [1.6, 0.9], "sheet": [2.0, 0.62], "metal": [2.0, 0.5], "soil": [5.0, 1.0], "canvas": [1.0, 0.95],
+	"asphalt": [4.0, 0.84], "concrete": [3.0, 0.86], "plaster": [3.0, 0.9], "brick": [1.8, 0.9],
+	"boards": [1.6, 0.9], "sheet": [2.0, 0.45], "metal": [2.0, 0.38], "soil": [5.0, 1.0], "canvas": [1.0, 0.95],
 	"flat": [1.0, 0.85], "glass": [1.0, 0.12], "glow": [1.0, 1.0],
 }
 
@@ -52,6 +52,9 @@ static func surface(kind: String) -> StandardMaterial3D:
 			paint.normal_enabled = true
 			paint.normal_texture = load(ART + kind + "_normal.webp")
 			paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if kind == "metal":
+				paint.metallic = 0.65
+				paint.albedo_color = Color(1.3, 1.3, 1.3)  # Metal scatters less, and there is no sky for it to mirror.
 	_materials[kind] = paint
 	return paint
 

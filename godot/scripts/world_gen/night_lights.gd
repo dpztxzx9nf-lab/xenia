@@ -73,11 +73,11 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	power = _zone.atmosphere.get_light_trigger_factor()
 	# Lit signs and lamp glass are only pale by day.
-	var glow := lerpf(0.74, 1.0, power)
+	var glow := lerpf(0.74, 1.3, power)
 	PoiMaterials.skin(PoiMaterials.Coat.GLOW).albedo_color = Color(glow, glow, glow)
 	PoiMaterials.skin(PoiMaterials.Coat.PANE).emission_energy_multiplier = power * 0.85
 	_pool_paint.set_shader_parameter("power", power * 0.42)
-	_halo_paint.set_shader_parameter("power", power * 0.9)
+	_halo_paint.set_shader_parameter("power", power * 1.3)
 	_beam_paint.set_shader_parameter("power", power)
 	var heads: Array[Vector3] = []
 	for id: StringName in Places.PLACES:

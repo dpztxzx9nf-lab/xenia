@@ -306,7 +306,7 @@ func _build_skids() -> void:
 func _build_rotors() -> void:
 	_blades.vertex_color_use_as_albedo = true
 	_blades.vertex_color_is_srgb = true
-	_blades.roughness = 0.9
+	_blades.roughness = 0.6
 	# See-through from the start, so nothing has to be compiled as the rotor comes up to speed.
 	_blades.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_blades.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
@@ -388,10 +388,10 @@ func _build_lights() -> void:
 	kit = Shapes.new()
 	kit.turned(Vector3(-1.09, 1.77, 4.72), [[-0.035, 0.02], [-0.01, 0.05], [0.03, 0.055]], PORT, 12)
 	kit.turned(Vector3(1.09, 1.77, 4.72), [[-0.03, 0.055], [0.01, 0.05], [0.035, 0.02]], STARBOARD, 12)
-	kit.single(hub, Shapes.glowing(), "NavLights").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	kit.single(hub, Shapes.glowing(WorldGrade.HOT), "NavLights").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	kit = Shapes.new()
 	kit.turned(Vector3(0, 3.05, 6.84), [[-0.07, 0.02], [-0.03, 0.065], [0.03, 0.065], [0.07, 0.02]], WHITE, 12)
-	_strobe = kit.single(hub, Shapes.glowing(), "TailStrobe")
+	_strobe = kit.single(hub, Shapes.glowing(WorldGrade.HOT), "TailStrobe")
 	_strobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -421,7 +421,7 @@ func rotor_blur() -> float:
 
 func show_searchlight(on: bool) -> void:
 	searchlight.visible = on
-	_lens.albedo_color = Color("FFF9E8") if on else Color("8FA3AD")
+	_lens.albedo_color = WorldGrade.hot(Color("FFF9E8")) if on else Color("8FA3AD")
 
 
 func show_strobe(on: bool) -> void:

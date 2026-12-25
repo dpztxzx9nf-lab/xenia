@@ -112,7 +112,7 @@ func _ready() -> void:
 	# The hot tip is small. Its glow hangs higher, so the ground does not cut it in half.
 	for part: Array in [[_ember, Color(1.0, 0.62, 0.45)], [_halo, Color(0.85, 0.13, 0.09)]]:
 		var shine := _paint(true)
-		shine.albedo_color = part[1]
+		shine.albedo_color = WorldGrade.hot(part[1], 1.8) if part[0] == _ember else part[1]
 		part[0].material_override = shine
 		part[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(part[0])
@@ -367,6 +367,7 @@ static func _sculpt() -> ArrayMesh:
 	hot.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	hot.vertex_color_use_as_albedo = true
 	hot.vertex_color_is_srgb = true
+	hot.albedo_color = WorldGrade.hot(Color.WHITE)
 	body.set_material(skin)
 	core.set_material(hot)
 	return core.commit(body.commit())

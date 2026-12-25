@@ -91,6 +91,7 @@ func _scenery_environment() -> void:
 	sky.sky_material = material
 	env.sky = sky
 	var env_node := WorldEnvironment.new()
+	WorldGrade.apply(env)
 	env_node.environment = env
 	add_child(env_node)
 	var sun := DirectionalLight3D.new()

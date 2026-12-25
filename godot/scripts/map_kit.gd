@@ -237,8 +237,8 @@ static func painted() -> StandardMaterial3D:
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.vertex_color_is_srgb = true
-	paint.roughness = 1.0
-	paint.metallic_specular = 0.15
+	paint.roughness = 0.88
+	paint.metallic_specular = 0.2
 	return paint
 
 
@@ -285,7 +285,9 @@ func skin(first: PackedVector3Array, second: PackedVector3Array, middle: Vector3
 		quad(first[i], second[i], second[i + 1], first[i + 1], centre - middle, colors[i])
 
 
-static func glowing() -> StandardMaterial3D:
+## Above 1 it is brighter than white, and blooms. See world_grade.gd.
+static func glowing(power := 1.0) -> StandardMaterial3D:
 	var light := painted()
+	light.albedo_color = WorldGrade.hot(Color.WHITE, power)
 	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return light

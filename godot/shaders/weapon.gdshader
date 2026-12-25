@@ -1,5 +1,5 @@
 shader_type spatial;
-// Every weapon shares this matte material. Vertex colour carries the finish (rgb) and
+// Every weapon shares this material. Vertex colour carries the finish (rgb) and
 // the kind of surface (alpha). The mask is baked per weapon: soft shading in the
 // red channel, worn edges in green, crevices in blue. Fine detail tiles over UV2.
 
@@ -65,15 +65,16 @@ void fragment() {
 		rough = 0.82 - 0.06 * wear;
 	} else if (k == COATED) {
 		base = mix(base, vec3(0.34, 0.335, 0.325), wear * 0.58);
-		rough = 0.76 - 0.08 * wear + 0.08 * (fine.b - 0.5);
-		metal = 0.10 + 0.15 * wear;
+		rough = 0.58 - 0.14 * wear + 0.08 * (fine.b - 0.5);
+		metal = 0.20 + 0.40 * wear;
 		slope *= 0.5;
 	} else if (k == STEEL) {
 		float scratch = texture(grain, UV2 * vec2(0.45, 7.0)).b;
 		base *= 0.90 + 0.20 * scratch;
 		base = mix(base, vec3(0.42, 0.41, 0.39), wear * 0.55);
-		rough = 0.66 + 0.10 * (scratch - 0.5);
-		metal = 0.20;
+		rough = 0.37 + 0.10 * (scratch - 0.5);
+		metal = 0.70;
+		shine = 0.5;
 		slope *= 0.35;
 	} else if (k == STIPPLE) {
 		vec3 dots = texture(stipple, UV2 * 5.0).rgb;
@@ -95,8 +96,8 @@ void fragment() {
 		float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5);
 		base = mix(vec3(0.010, 0.018, 0.035), vec3(0.10, 0.05, 0.16), rim);
 		slope = vec2(0.0);
-		rough = 0.40;
-		shine = 0.5;
+		rough = 0.12;
+		shine = 0.6;
 		wear = 0.0;
 	} else if (k == CAMO) {
 		float one = texture(grain, UV2 * 0.33).b;
@@ -131,6 +132,8 @@ void fragment() {
 		float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 		base += (vec3(0.062) + base * 0.36) * band * (1.2 - rough) * (0.6 + metal) + vec3(0.05) * edge * (1.0 - rough);
 	}
+	// Metal scatters less light, and there is no sky here for it to mirror instead.
+	base *= 1.0 + metal;
 	base *= mix(1.0, 0.40, smoothstep(0.15, 0.75, grime));
 	base *= mix(0.35, 1.0, baked.r);
 	ALBEDO = base;

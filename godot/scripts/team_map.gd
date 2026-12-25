@@ -148,6 +148,7 @@ func _environment() -> void:
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = Color("D6E0FB")
 	look.ambient_light_energy = 0.69
+	WorldGrade.apply(look)
 	environment.environment = look
 	add_child(environment)
 	var sun := DirectionalLight3D.new()

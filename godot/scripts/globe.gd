@@ -39,8 +39,7 @@ func _add_sky() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("B9D3F2")
 	env.ambient_light_energy = 0.6
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 2.2
+	WorldGrade.apply(env)
 	env.fog_enabled = true
 	env.fog_light_color = Color("A9CDE4")
 	env.fog_density = 0.0005

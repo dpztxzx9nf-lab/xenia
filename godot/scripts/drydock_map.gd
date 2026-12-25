@@ -93,7 +93,7 @@ func build(with_navigation: bool) -> void:
 	_kit = Kit.new()
 	super.build(with_navigation)
 	var made := _kit.commit(self, Kit.painted(), ["floor", "far", "glow", "water", "wires"])
-	made["glow"].material_override = Kit.glowing()
+	made["glow"].material_override = Kit.glowing(1.25)
 	var pool := ShaderMaterial.new()
 	pool.shader = load("res://shaders/rain_pool.gdshader")
 	pool.set_shader_parameter("rings", 0.0)
@@ -116,6 +116,7 @@ func _lights() -> void:
 	air.fog_light_color = Color("3F8791")
 	air.fog_density = 0.0065
 	air.fog_sky_affect = 0.0
+	WorldGrade.apply(air)
 	env.environment = air
 	add_child(env)
 	var key := DirectionalLight3D.new()

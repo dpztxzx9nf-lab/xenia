@@ -314,7 +314,7 @@ func _make_light() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	WorldGrade.apply(environment)
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_energy = 1.0
@@ -356,19 +356,21 @@ func _paint(delta: float) -> void:
 	environment.ambient_light_color = look.ambient
 	environment.ambient_light_energy = look.ambient_energy
 	environment.fog_light_color = look.haze
+	environment.adjustment_saturation = lerpf(WorldGrade.DAY_SATURATION, WorldGrade.NIGHT_SATURATION, dark)
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
 	environment.fog_sun_scatter = lerpf(0.05, 0.22, 1.0 - smoothstep(6.0, 24.0, absf(sun_elevation(hour)))) * (1.0 - gloom)
 	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
 	var wind := weather.wind()
 	_cloud_drift += Vector2(wind.x, wind.z) * delta * -0.0011
-	_sky.set_shader_parameter("zenith", look.zenith)
+	_sky.set_shader_parameter("zenith", WorldGrade.hot(look.zenith, 0.92))
 	_sky.set_shader_parameter("middle", look.middle)
 	_sky.set_shader_parameter("horizon", look.horizon)
 	_sky.set_shader_parameter("ground", look.horizon.darkened(0.25))
 	_sky.set_shader_parameter("glow", look.glow)
 	_sky.set_shader_parameter("sun_paint", Color.WHITE.lerp(look.light, 0.18))
-	_sky.set_shader_parameter("cloud_lit", look.cloud_lit)
+	# The tone mapper takes a little off plain white, so sunlit cloud starts above it.
+	_sky.set_shader_parameter("cloud_lit", WorldGrade.hot(look.cloud_lit, lerpf(1.12, 1.0, dark)))
 	_sky.set_shader_parameter("cloud_shade", look.cloud_shade)
 	_sky.set_shader_parameter("sun_way", sun_direction(hour))
 	_sky.set_shader_parameter("moon_way", moon_direction(hour))

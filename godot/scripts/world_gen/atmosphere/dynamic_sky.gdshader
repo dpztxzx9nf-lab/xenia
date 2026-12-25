@@ -110,9 +110,9 @@ void sky() {
 			vec3 across = normalize(cross(moon_way, vec3(0.0, 1.0, 0.0)));
 			vec2 face = vec2(dot(d, across), dot(d, cross(across, moon_way))) * 40.0;
 			float seas = smoothstep(0.50, 0.55, noise(face * 1.5 + 4.0));
-			c = mix(c, moon_paint * (1.0 - seas * 0.20), moon * clear);
+			c = mix(c, moon_paint * 1.35 * (1.0 - seas * 0.20), moon * clear);
 		}
-		c = mix(c, sun_paint, smoothstep(0.99925, 0.99945, to_sun) * above * clear);
+		c = mix(c, sun_paint * 1.8, smoothstep(0.99925, 0.99945, to_sun) * above * clear);
 
 		if (up > 0.012 && cover > 0.01) {
 			float far = smoothstep(0.015 + band, 0.13 + band * 2.0, up);

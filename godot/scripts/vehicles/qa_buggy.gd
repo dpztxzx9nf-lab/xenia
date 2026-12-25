@@ -231,7 +231,7 @@ func _check_driving() -> void:
 	var start := _mph()
 	_key(KEY_S, true)
 	await _steps(6)
-	_check("braking lights the tail", _buggy.model._tail.albedo_color.is_equal_approx(Color("FF2A2A")))
+	_check("braking lights the tail", _buggy.model._tail.albedo_color.is_equal_approx(WorldGrade.hot(Color("FF2A2A"))))
 	while _buggy.speed > 0.7:
 		await get_tree().physics_frame
 	var metres := from.distance_to(_buggy.global_position)

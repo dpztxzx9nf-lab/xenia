@@ -283,7 +283,7 @@ static func _make_tier(b: PoiBuilder, part: int) -> Node3D:
 			continue
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.bins[key].arrays())
-		mesh.surface_set_material(0, PoiMaterials.skin(skin))
+		mesh.surface_set_material(0, PoiMaterials.coat(skin))
 		var piece := MeshInstance3D.new()
 		piece.name = ["Matte", "Glow", "Glass", "Pane"][skin]
 		piece.mesh = mesh

@@ -21,10 +21,10 @@ const CONFIG := {
 	"fog_color": Color("b4c1c6"),
 	"fog_density": 0.0007,
 	"fog_sky_affect": 0.0,
-	"tonemap": Environment.TONE_MAPPER_FILMIC,
-	"tonemap_white": 1.7,
-	"exposure": 1.0,
-	"saturation": 0.94,
+	"tonemap": Environment.TONE_MAPPER_AGX,
+	"tonemap_white": WorldGrade.WHITE,
+	"exposure": 1.4,
+	"saturation": 1.1,  # Below the other worlds: the overcast coast stays muted.
 	"contrast": 1.04,
 	"sounds": ["ocean_surf", "gulls", "buoy_bell", "foghorn"],  # Hints only. No audio ships here.
 }
@@ -43,15 +43,11 @@ static func environment() -> Environment:
 	air.ambient_light_color = CONFIG["ambient_color"]
 	air.ambient_light_energy = CONFIG["ambient_energy"]
 	air.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	air.tonemap_mode = CONFIG["tonemap"]
-	air.tonemap_white = CONFIG["tonemap_white"]
-	air.tonemap_exposure = CONFIG["exposure"]
+	WorldGrade.apply(air, CONFIG["exposure"], CONFIG["saturation"])
 	air.fog_enabled = true
 	air.fog_light_color = CONFIG["fog_color"]
 	air.fog_density = CONFIG["fog_density"]
 	air.fog_sky_affect = CONFIG["fog_sky_affect"]
-	air.adjustment_enabled = true
-	air.adjustment_saturation = CONFIG["saturation"]
 	air.adjustment_contrast = CONFIG["contrast"]
 	return air
 

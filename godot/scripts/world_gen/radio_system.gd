@@ -285,6 +285,7 @@ func scan_alerts() -> Array[Dictionary]:
 	var here := _here()
 	_add_drop(rows, here)
 	_add_air_drop(rows, here)
+	_add_world_bosses(rows, here)
 	_add_public(rows, here)
 	_add_extracts(rows, here)
 	_add_night_siege(rows, here)
@@ -519,6 +520,16 @@ func _add_air_drop(rows: Array[Dictionary], here: Vector3) -> void:
 	if drops.has_method("convoy_map_spot") and drops.convoy_map_spot().is_finite():
 		var site: Vector3 = drops.convoy.site if drops.get("convoy") else Vector3.ZERO
 		rows.append(alert_row("HIGHWAY CONVOY AMBUSH", here, site, "Roadside wreck"))
+
+
+func _add_world_bosses(rows: Array[Dictionary], here: Vector3) -> void:
+	if world == null:
+		return
+	var bosses: Node = world.get_node_or_null("WorldBosses")
+	if bosses == null or not bosses.has_method("radio_alerts"):
+		return
+	for row in bosses.radio_alerts(here):
+		rows.append(row)
 
 
 func _add_public(rows: Array[Dictionary], here: Vector3) -> void:

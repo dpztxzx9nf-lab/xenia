@@ -67,6 +67,7 @@ var _event: Dictionary
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
 var _raids: Array[Dictionary] = []
+var _bosses: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
 var _trade: Dictionary
 var _flag: Dictionary
@@ -692,6 +693,15 @@ func _tend_pins() -> void:
 		(_trade["head"] as Node3D).rotation.y = _seconds * 1.2
 	_settle(_trade, trade.is_finite())
 	(_trade["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.1)
+	var bosses: Array[Vector2] = map.world_boss_spots() if map.has_method("world_boss_spots") else []
+	while _bosses.size() < bosses.size():
+		_bosses.append(_pin(_ball.get_parent(), Color("FF6A2A"), &"gem", 9.0, 48.0, 58.0))
+	for i in _bosses.size():
+		if i < bosses.size():
+			_plant(_bosses[i], bosses[i])
+			(_bosses[i]["head"] as Node3D).rotation.y = _seconds * 1.85
+		_settle(_bosses[i], i < bosses.size())
+		(_bosses[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.15)
 	var raids: Array[Vector2] = map.raid_spots() if map.has_method("raid_spots") else []
 	while _raids.size() < raids.size():
 		_raids.append(_pin(_ball.get_parent(), Pins.RAID, &"gem", 8.0, 42.0, 52.0))
@@ -1058,6 +1068,9 @@ func _draw_signs() -> void:
 		_plate(_convoy, "CONVOY", "", Pins.SLATE, Color("E23A3A"), "", false)
 	if _seen(_event):
 		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
+	for pin in _bosses:
+		if _seen(pin):
+			_plate(pin, "BOSS", "", Pins.SLATE, Color("FF6A2A"), "", false)
 	var held := map.base_marks()
 	for i in mini(_bases.size(), held.size()):
 		if held[i]["claimed"] and _seen(_bases[i]):

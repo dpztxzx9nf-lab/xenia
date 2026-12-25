@@ -91,12 +91,31 @@ func _check_range() -> void:
 	ok("the drill finishes cleanly", range_node.mode == GunRange.Mode.DONE, range_node.mode)
 	ok("the drill reports DPS", range_node.dps > 0.0, range_node.dps)
 	ok("accuracy is computed from shots and hits", range_node.accuracy() > 0.0, range_node.accuracy())
+	range_node.start_free()
+	var steel: Node3D = range_node.target_body(1)
+	var on_steel: Vector3 = steel.global_position + Vector3(0, 0.18, 0)
+	var beside: Vector3 = on_steel + Vector3(2.4, 0, 0)
+	var from: Vector3 = range_node.console_at() + Vector3(0, 1.4, 2.0)
+	range_node._on_net_shot(from, [beside])
+	ok("a missed shot leaves the steel standing", range_node.target_up(1), range_node.hits)
+	range_node._on_net_shot(from, [on_steel])
+	ok("a shot that lands on steel flips that target", not range_node.target_up(1), range_node.hits)
 	# Restore a usable magazine so later shots still work.
 	if p.player._ammo.has(p.player.weapon) and mag_was >= 0:
 		p.player._ensure_ammo(p.player.weapon)
 
 
 func _check_trials() -> void:
+	ok("parkour countdown starts", arenas.parkour.start() and arenas.parkour.phase == TimeTrial.Phase.COUNTDOWN, arenas.parkour.phase)
+	var waited := 0.0
+	while arenas.parkour.phase == TimeTrial.Phase.COUNTDOWN and waited < 1.0:
+		await ticks(2)
+		waited += 2.0 / 60.0
+	ok("parkour goes live after the countdown", arenas.parkour.phase == TimeTrial.Phase.LIVE, arenas.parkour.phase)
+	ok("highway kiosk stays usable during a parkour run", arenas.highway.offer(arenas.highway.kiosk_at(), "E").get("act", "") == "start", arenas.highway.offer(arenas.highway.kiosk_at(), "E"))
+	ok("parkour status stays at the parkour kiosk", arenas.parkour.offer(arenas.highway.kiosk_at(), "E").is_empty(), arenas.parkour.offer(arenas.highway.kiosk_at(), "E"))
+	arenas.parkour.phase = TimeTrial.Phase.IDLE
+	arenas.parkour.clock = 0.0
 	await _run_trial(arenas.parkour, "parkour")
 	await _run_trial(arenas.highway, "highway")
 
@@ -135,6 +154,9 @@ func _check_zombies() -> void:
 		if is_instance_valid(zombie):
 			human = human and zombie.get("humanoid") != null and int(zombie.get("kind")) != 3
 	ok("the wave is human-proportioned zombies", human, yard.pack.size())
+	var prey: Node = yard.pack[0]
+	var health_was := float(prey.get("health"))
+	ok("yard zombies take open-world hits", p.player.match_hit.call(prey, 1.0, 0) and float(prey.get("health")) < health_was, [health_was, prey.get("health")])
 	ok("the siren emits WorldStimuli", yard.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
 	var heard := WorldStimuli.strongest(p.zone.to_global(yard.site) + Vector3(10, 0, 0))
 	ok("the siren blast can draw infected", heard != null, heard.kind if heard else -1)

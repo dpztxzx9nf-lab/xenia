@@ -80,13 +80,13 @@ func glow_energy() -> float:
 
 
 func offer(here: Vector3, key: String) -> Dictionary:
+	if not _near(here, kiosk_at()):
+		return {}
 	if phase == Phase.COUNTDOWN:
 		return {"text": "COUNTDOWN  %d" % ceili(count_left), "act": ""}
 	if phase == Phase.LIVE:
 		return {"text": "%s  %s" % [COURSES[kind]["title"], _clock_text(clock)], "act": ""}
-	if _near(here, kiosk_at()):
-		return {"text": "Start %s" % COURSES[kind]["title"], "act": "start"}
-	return {}
+	return {"text": "Start %s" % COURSES[kind]["title"], "act": "start"}
 
 
 func start() -> bool:

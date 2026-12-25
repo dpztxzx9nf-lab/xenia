@@ -77,6 +77,26 @@ func alive() -> int:
 	return n
 
 
+func owns(node: Node) -> bool:
+	if node == null:
+		return false
+	for zombie: Variant in pack:
+		if zombie == node:
+			return true
+	return false
+
+
+func hurt(node: Node, amount: float, zone_hit: int) -> bool:
+	if not owns(node) or node.get("dead") == true:
+		return false
+	if player:
+		node.set("hit_from", player.global_position)
+		node.set("hit_by", player.get("weapon"))
+	node.take_hit(amount, zone_hit)
+	_watch_pack()
+	return true
+
+
 func offer(here: Vector3, key: String) -> Dictionary:
 	if _near(here, extract_at()) and (phase == Phase.BREAK or phase == Phase.LIVE or pending_cash > 0 or pending_scrap > 0):
 		if phase == Phase.LIVE:

@@ -24,6 +24,7 @@ var last_reward: Dictionary = {}
 var fast := false
 
 var _offer := ""
+var _world_hit: Callable
 
 
 static func boot(owner_play: Node, world_zone: Node3D, who: Node3D, trade: Node) -> Node3D:
@@ -45,8 +46,24 @@ func _ready() -> void:
 	hud.name = "MmoArenaHud"
 	add_child(hud)
 	_raise()
+	if player:
+		_world_hit = player.match_hit
+		player.match_hit = _on_player_hit
 	if fast:
 		_apply_fast()
+
+
+func _exit_tree() -> void:
+	if player and player.match_hit == _on_player_hit:
+		player.match_hit = _world_hit
+
+
+func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
+	if zombies and zombies.owns(node):
+		return zombies.hurt(node, amount, zone_hit)
+	if _world_hit.is_valid():
+		return bool(_world_hit.call(node, amount, zone_hit))
+	return false
 
 
 func _process(delta: float) -> void:

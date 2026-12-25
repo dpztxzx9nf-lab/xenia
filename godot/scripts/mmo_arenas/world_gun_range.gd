@@ -35,6 +35,7 @@ var _console_at := Vector3.ZERO
 var _bench_at := Vector3.ZERO
 var _clock := 0.0
 var _shown_shots := 0
+var _shot_scored := false
 var player: Node3D
 
 
@@ -50,6 +51,8 @@ func setup(at: Vector3, facing: float, who: Node3D) -> void:
 func _ready() -> void:
 	_build()
 	_paint_board()
+	if player and player.has_signal("net_shot") and not player.net_shot.is_connected(_on_net_shot):
+		player.net_shot.connect(_on_net_shot)
 
 
 func console_at() -> Vector3:
@@ -317,27 +320,75 @@ func _watch_player_shots() -> void:
 	if mode == Mode.IDLE or mode == Mode.DONE:
 		start_free()
 	note_shot()
-	_trace_shot()
+	if _shot_scored:
+		_shot_scored = false
+		return
+	_trace_actual_shot()
 
 
-func _trace_shot() -> void:
-	if player == null or not is_inside_tree():
+func _on_net_shot(from: Vector3, ends: Array) -> void:
+	if mode == Mode.COUNT:
 		return
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
+	if mode == Mode.IDLE or mode == Mode.DONE:
+		start_free()
+	_shot_scored = true
+	for end: Variant in ends:
+		_score_impact(from, end as Vector3)
+
+
+func _score_impact(from: Vector3, end: Vector3) -> void:
+	var span := end - from
+	if span.length() < 0.35:
 		return
-	var from := cam.global_position
-	var dir := -cam.global_transform.basis.z
-	var query := PhysicsRayQueryParameters3D.create(from, from + dir * 90.0, 1)
+	for i in targets.size():
+		if not bool(targets[i]["up"]):
+			continue
+		var body: Node3D = targets[i]["body"]
+		var local: Vector3 = body.to_local(end)
+		if absf(local.x) <= 0.34 and local.y >= -0.42 and local.y <= 0.78 and absf(local.z) <= 0.16:
+			hit_target(i, local.y > 0.42)
+			return
+	var query := PhysicsRayQueryParameters3D.create(from, end + span.normalized() * 0.12, 1)
 	if player is CollisionObject3D:
 		query.exclude = [(player as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
-	var collider: Object = hit.get("collider")
+	_score_collider(hit.get("collider"), hit.get("position", end))
+
+
+func _trace_actual_shot() -> void:
+	if player == null or not is_inside_tree():
+		return
+	var from := player.global_position + Vector3.UP * 1.4
+	var dir := Vector3.ZERO
+	if player.has_method("_aim"):
+		var aim: Dictionary = player._aim()
+		if not aim.is_empty():
+			from = aim["from"]
+			dir = aim["dir"]
+	var shot_dir: Variant = player.get("_shot_dir")
+	if shot_dir is Vector3 and (shot_dir as Vector3).length() > 0.1:
+		dir = shot_dir
+	if dir.length() < 0.1:
+		return
+	var reach := 90.0
+	var weapon := String(player.get("weapon"))
+	if weapon != "":
+		reach = float(Weapons.spec(weapon).get("range", reach))
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir.normalized() * reach, 1)
+	if player is CollisionObject3D:
+		query.exclude = [(player as CollisionObject3D).get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	_score_collider(hit.get("collider"), hit.get("position", from))
+
+
+func _score_collider(collider: Object, at: Vector3) -> void:
 	for i in targets.size():
 		if collider == targets[i]["body"]:
-			var local: Vector3 = (targets[i]["body"] as Node3D).to_local(hit["position"])
+			var local: Vector3 = (targets[i]["body"] as Node3D).to_local(at)
 			hit_target(i, local.y > 0.42)
 			return
 

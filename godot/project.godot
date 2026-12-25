@@ -193,6 +193,11 @@ interact={
 }
 toggle_camera_view={
 "deadzone": 0.2,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":80), Object(InputEventKey,"device":-1,"physical_keycode":86)]
+}
+
+kick={
+"deadzone": 0.2,
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":86)]
 }
 dive={

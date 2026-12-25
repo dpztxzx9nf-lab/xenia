@@ -191,6 +191,7 @@ func set_weapon(kind: String) -> void:
 		_rifle.reparent(self, true)
 	_weapon = kind
 	_melee_at = -1.0
+	_winding = false
 	_holding = Weapons.DEFS.has(kind)
 	_weapon_samples.erase(kind)
 	if _rifle:
@@ -224,6 +225,7 @@ func swing() -> void:
 	_hit_left = 0.0
 	if Melee.has(_weapon):
 		# The next one comes back the other way, unless there was a pause.
+		_winding = false
 		_melee_side = _melee_side + 1 if _melee_rest < 0.45 else 0
 		_melee_at = 0.0
 		_melee_caught = 0.0
@@ -1003,6 +1005,7 @@ func _process(delta: float) -> void:
 		_pose_melee()
 	_apply_sprint_lean(delta)
 	_apply_move_tech_pose()
+	_pose_kick(delta)
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
 
@@ -1864,15 +1867,70 @@ var _melee_at := -1.0  # seconds into the swing, or below zero at rest
 var _melee_side := 0
 var _melee_rest := 1.0  # seconds since the last swing ended
 var _melee_caught := 0.0  # seconds the blade is still held by what it hit
+var _winding := false  # Held back for a smash.
+const KICK_TIME := 0.42
+var _kick_at := -1.0
 
 
 ## How far through a swing the held hand weapon is, from 0 to 1, or below zero at rest.
 func swing_phase() -> float:
-	return _melee_at / Weapons.cycle_time(_weapon) if _melee_at >= 0.0 else -1.0
+	return _melee_at / Melee.cycle(_weapon, _melee_side) if _melee_at >= 0.0 else -1.0
 
 
 func swing_side() -> int:
 	return _melee_side
+
+
+## Draw the weapon back for a smash and hold it there. `charge` runs from 0 to 1.
+func wind_up(charge: float) -> void:
+	_winding = true
+	_melee_side = Melee.HEAVY
+	_melee_caught = 0.0
+	# Most of the way back at once, then the last of it slowly.
+	_melee_at = Melee.COCKED * Melee.cycle(_weapon, Melee.HEAVY) * (1.0 - pow(1.0 - clampf(charge, 0.0, 1.0), 3.0))
+
+
+func is_winding() -> bool:
+	return _winding
+
+
+## Think better of it.
+func unwind() -> void:
+	if _winding:
+		_winding = false
+		_melee_at = -1.0
+		_melee_side = 0
+
+
+## Let the smash go from where it is held.
+func smash() -> void:
+	_hit_left = 0.0
+	_winding = false
+	_melee_side = Melee.HEAVY
+	_melee_caught = 0.0
+	_melee_at = Melee.COCKED * Melee.cycle(_weapon, Melee.HEAVY)
+
+
+## Drive the right boot out in front.
+func kick_out() -> void:
+	_kick_at = 0.0
+
+
+func _pose_kick(delta: float) -> void:
+	if _kick_at < 0.0:
+		return
+	_kick_at += delta
+	var t := _kick_at / KICK_TIME
+	if t >= 1.0 or _downed or _dst == null:
+		_kick_at = -1.0
+		return
+	# The knee comes up bent, the shin drives out, and the foot goes back down.
+	var up := smoothstep(0.0, 0.22, t) * (1.0 - smoothstep(0.58, 1.0, t))
+	var out := smoothstep(0.14, 0.32, t)
+	var rig_side := (_dst.global_basis.orthonormalized().inverse() * global_basis.x.normalized()).normalized()
+	_turn_tech_bone("spine_01", Quaternion(rig_side, 0.16 * up))
+	_turn_tech_bone("thigh_r", Quaternion(rig_side, 1.42 * up))
+	_turn_tech_bone("calf_r", Quaternion(rig_side, -lerpf(1.45, 0.06, out) * up))
 
 
 ## The swing has bitten into something and drags for a moment.
@@ -1882,7 +1940,7 @@ func catch_swing(seconds: float) -> void:
 
 func _tick_swing(delta: float) -> void:
 	_melee_rest += delta
-	if _melee_at < 0.0:
+	if _melee_at < 0.0 or _winding:
 		return
 	if _melee_caught > 0.0:
 		_melee_caught -= delta
@@ -1890,10 +1948,11 @@ func _tick_swing(delta: float) -> void:
 	var before := _melee_at
 	_melee_at += delta
 	# The rush of air peaks just as the swing comes through.
-	var loud := maxf(Melee.contact(_weapon) - 0.09, 0.0)
+	var heavy := _melee_side == Melee.HEAVY
+	var loud := maxf(Melee.contact(_weapon, _melee_side) - 0.09, Melee.COCKED * Melee.cycle(_weapon, _melee_side) if heavy else 0.0)
 	if before <= loud and _melee_at > loud:
 		WorldSfx.play_melee_swing(_weapon, global_position + global_basis.y.normalized() * 1.35)
-	if _melee_at >= Weapons.cycle_time(_weapon):
+	if _melee_at >= Melee.cycle(_weapon, _melee_side):
 		_melee_at = -1.0
 		_melee_rest = 0.0
 
@@ -1905,7 +1964,7 @@ func _pose_melee() -> void:
 	var at := swing_phase()
 	var run := smoothstep(0.0, 1.0, maxf(_carry, _tac)) if at < 0.0 else 0.0
 	var tool := Melee.place(_weapon, at, _melee_side, run)
-	var held := Melee.grip(_weapon, tool, at)
+	var held := Melee.grip(_weapon, tool, at, _melee_side)
 	var body := global_basis.orthonormalized()
 	if _hit_left <= 0.0:
 		# Turn the chest with the arms: back for the windup, then through with the swing.

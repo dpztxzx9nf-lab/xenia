@@ -286,8 +286,37 @@ func _draw_icons() -> void:
 				var tint := Pins.DOWN if friend.is_down() else Pins.FRIEND
 				if _place_sign(_spot(friend.global_position), FRIEND_SIGHT, 12.0, tint):
 					_draw_friend(_heading_on_map(friend), friend.is_down(), tint)
+	_draw_pings()
 	_draw_player()
 	_draw_waypoint()
+
+
+func _draw_pings() -> void:
+	if play_root == null:
+		return
+	var pings: Variant = play_root.get("live_pings")
+	if pings == null or not pings.has_method("listed_marks"):
+		return
+	for row in pings.listed_marks():
+		var kind := String(row.get("kind", "move"))
+		var tint := Color("F4F7FA")
+		match kind:
+			"hostile", "danger":
+				tint = Color("FF3B3B")
+			"loot":
+				tint = Color("F7B317")
+			"vehicle":
+				tint = Color("3FD6FF")
+			"objective":
+				tint = Color("5CDB6A")
+		if row.get("tint") is Color:
+			tint = row["tint"]
+		if _place_sign(_spot(row["at"]), FRIEND_SIGHT, 12.0, tint):
+			if kind == "hostile" or kind == "danger":
+				Pins.diamond(_icons, Vector2.ZERO, 5.5, tint)
+			else:
+				_icons.draw_circle(Vector2.ZERO, 5.0, tint, true, -1.0, true)
+		_icons.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_roads() -> void:

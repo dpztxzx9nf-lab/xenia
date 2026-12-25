@@ -106,6 +106,8 @@ var _spell_seconds := 0.0  # The weather's clock, which a changed hour does not 
 var _phase := Phase.NIGHT
 var _sky: ShaderMaterial
 var _cloud_drift := Vector2.ZERO
+## From 0 in the open to 1 deep underground, where no daylight reaches.
+var shade := 0.0
 
 
 func _init() -> void:
@@ -402,7 +404,19 @@ func _paint(delta: float) -> void:
 	_sky.set_shader_parameter("cloud_drift", _cloud_drift)
 	var flash := _paint_flash(look, dark)
 	climate._paint_roads(look.horizon.lerp(WorldWeather.FLASH_TINT, 0.6 * flash))
+	_paint_shade()
 	weather.paint(delta, look.horizon.lerp(Color.WHITE, maxf(lerpf(0.7, 0.35, dark), 0.8 * flash)))
+
+
+## Under the ground neither the sky nor the haze gives any light.
+func _paint_shade() -> void:
+	var open := 1.0 - clampf(shade, 0.0, 1.0)
+	environment.fog_light_energy = open
+	if shade <= 0.0:
+		return
+	environment.ambient_light_energy *= lerpf(0.045, 1.0, open)
+	key_light.light_energy *= open
+	rim_light.light_energy *= open
 
 
 ## Lightning borrows the rim light, which a storm has no other use for. By day there is less to

@@ -20,6 +20,7 @@ const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
+const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -71,6 +72,7 @@ var public_events: PublicWorldEvents
 var forts: Fortifications
 var _gens
 var _extract
+var bunkers: Node3D
 
 
 func _enter_tree() -> void:
@@ -189,6 +191,7 @@ func _build_world() -> void:
 	forts = Fortifications.new()
 	forts.setup_server(self, zone)
 	add_child(forts)
+	bunkers = BunkerVaults.serve(self, zone, func(data: Dictionary) -> void: _link.broadcast(data, true))
 
 
 func _spawn_point(slot: int) -> Vector3:
@@ -700,6 +703,9 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_handle_gen(rec, data)
 		"poi_lift":
 			_handle_extract(rec, data)
+		"ow_bunker":
+			if rec.get("body"):
+				bunkers.handle(data, rec["body"])
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
 		"ow_travel":

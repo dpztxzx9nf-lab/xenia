@@ -24,6 +24,7 @@ const DESERT_SAND := Color("dd8449")
 const DESERT_PALE := Color("e09358")
 const COAST_GRASS := Color("8fb04a")
 const GRAVEL := Color("b39f7c")
+const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 
 var level := 0
 var ix := 0
@@ -158,6 +159,7 @@ func _solidify(field: WorldField, segments: PackedInt32Array) -> void:
 			var b := _spot(i + 1, j)
 			var c := _spot(i, j + 1)
 			faces.append_array([_spot(i, j), b, c, b, _spot(i + 1, j + 1), c])
+	faces = Bunkers.cut_faces(faces, Bunkers.holes_in(x, z, size, Vector2(middle_x, middle_z)))
 	for i in segments:
 		var from := _across(field, i)
 		var to := _across(field, i + 1)
@@ -202,9 +204,16 @@ func _draw_land(field: WorldField) -> void:
 			tints.append(_soil_tint(field, wx, wz, _heights[here], 1.0 - normal.y, weights))
 			uv.append(Vector2(weights.z, weights.y))
 			uv2.append(Vector2(field.moisture_from(wx + 900.0, wz, weights) - 0.5, weights.w))
+	var holes: Array[Rect2] = []
+	if level == 0:
+		holes = Bunkers.holes_in(x, z, size, Vector2(middle_x, middle_z))
 	for j in cells:
 		for i in cells:
 			var a := j * side + i
+			var square := Rect2(i * step - size * 0.5, j * step - size * 0.5, step, step)
+			if holes.any(func(hole: Rect2) -> bool: return hole.intersects(square)):
+				_draw_cut(holes, square, PackedInt32Array([a, a + 1, a + side, a + side + 1]), spots, normals, tints, uv, uv2, index)
+				continue
 			index.append_array([a, a + 1, a + side, a + 1, a + side + 1, a + side])
 	# The skirt: the rim again, hung straight down with the rim's own look.
 	var rim := PackedInt32Array()
@@ -228,6 +237,22 @@ func _draw_land(field: WorldField) -> void:
 		index.append_array([rim[k], first + k, rim[next], rim[next], first + k, first + next])
 	land = _arrays(spots, normals, tints, uv, index)
 	land[Mesh.ARRAY_TEX_UV2] = uv2
+
+
+## One cell with the stairs of a bunker going down through it. `at` is its four corners.
+func _draw_cut(holes: Array[Rect2], square: Rect2, at: PackedInt32Array, spots: PackedVector3Array, normals: PackedVector3Array, tints: PackedColorArray, uv: PackedVector2Array, uv2: PackedVector2Array, index: PackedInt32Array) -> void:
+	for piece in Bunkers.cut([PackedVector3Array([spots[at[0]], spots[at[1]], spots[at[2]]]), PackedVector3Array([spots[at[1]], spots[at[3]], spots[at[2]]])], holes):
+		var from := spots.size()
+		for spot in piece:
+			var u := clampf((spot.x - square.position.x) / square.size.x, 0.0, 1.0)
+			var v := clampf((spot.z - square.position.y) / square.size.y, 0.0, 1.0)
+			spots.append(spot)
+			normals.append(normals[at[0]].lerp(normals[at[1]], u).lerp(normals[at[2]].lerp(normals[at[3]], u), v).normalized())
+			tints.append(tints[at[0]].lerp(tints[at[1]], u).lerp(tints[at[2]].lerp(tints[at[3]], u), v))
+			uv.append(uv[at[0]].lerp(uv[at[1]], u).lerp(uv[at[2]].lerp(uv[at[3]], u), v))
+			uv2.append(uv2[at[0]].lerp(uv2[at[1]], u).lerp(uv2[at[2]].lerp(uv2[at[3]], u), v))
+		for k in range(1, piece.size() - 1):
+			index.append_array([from, from + k, from + k + 1])
 
 
 static func _arrays(spots: PackedVector3Array, normals: PackedVector3Array, tints: PackedColorArray, uv: PackedVector2Array, index: PackedInt32Array) -> Array:

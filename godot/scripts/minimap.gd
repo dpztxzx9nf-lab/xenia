@@ -270,6 +270,12 @@ func _draw_icons() -> void:
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_icons.draw_set_transform(Vector2.ZERO)
+	if play_root.get("bunkers") and zone:
+		var here := zone.to_local(_origin)
+		for vault: Dictionary in play_root.bunkers.map_rows():
+			if _place_sign(_spot(zone.to_global(Vector3(vault["at"].x, here.y, vault["at"].y))), SIGHT, 12.0, vault["tint"]):
+				Pins.hatch(_icons, Vector2.ZERO, 5.0, vault["tint"])
+			_icons.draw_set_transform(Vector2.ZERO)
 	for buggy: Variant in buggies.values():
 		if is_instance_valid(buggy) and buggy.local_seat() < 0 and _place_sign(_spot(buggy.global_position), SIGHT, 12.0, Pins.VEHICLE):
 			_draw_vehicle(_heading_on_map(buggy))

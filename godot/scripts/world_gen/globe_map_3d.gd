@@ -63,6 +63,7 @@ var _me: Dictionary
 var _drop: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
+var _vaults: Array[Dictionary] = []
 var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
@@ -682,6 +683,17 @@ func _tend_pins() -> void:
 			(_extracts[i]["head"] as Node3D).rotation.y = _seconds * 1.8
 		_settle(_extracts[i], i < lifts.size())
 		(_extracts[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.2)
+	var vaults := map.vault_rows()
+	while _vaults.size() < vaults.size():
+		_vaults.append(_pin(_ball.get_parent(), Pins.TRADE, &"gem", 6.0, 24.0, 34.0))
+	for i in _vaults.size():
+		var pin := _vaults[i]
+		if i < vaults.size():
+			_plant(pin, vaults[i]["at"])
+			((pin["head"] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", vaults[i]["tint"])
+			(pin["light"] as ShaderMaterial).set_shader_parameter("tint", vaults[i]["tint"])
+			(pin["light"] as ShaderMaterial).set_shader_parameter("beat", beat * (2.4 if vaults[i]["phase"] == 2 else 0.9) + i * 0.17)
+		_settle(pin, i < vaults.size())
 	if Pins.has_waypoint():
 		_plant(_flag, Vector2(Pins.waypoint().x, Pins.waypoint().z))
 	_settle(_flag, Pins.has_waypoint())
@@ -1005,6 +1017,10 @@ func _draw_signs() -> void:
 		if id != hovered and id != map.selected and _seen(_places[id]):
 			var look := Places.PLACES[id]
 			_plate(_places[id], look["name"], "", Pins.SLATE, (look["tint"] as Color).lightened(0.25), look["icon"], false)
+	var vaults := map.vault_rows()
+	for i in mini(_vaults.size(), vaults.size()):
+		if _seen(_vaults[i]):
+			_plate(_vaults[i], vaults[i]["name"], vaults[i]["status"], Pins.SLATE, vaults[i]["tint"], "", false)
 	if _far < 1.3:
 		for pin in _packs:
 			if _seen(pin):

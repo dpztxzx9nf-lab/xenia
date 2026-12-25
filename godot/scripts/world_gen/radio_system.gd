@@ -285,9 +285,11 @@ func scan_alerts() -> Array[Dictionary]:
 	var here := _here()
 	_add_drop(rows, here)
 	_add_air_drop(rows, here)
+	_add_world_bosses(rows, here)
 	_add_public(rows, here)
 	_add_extracts(rows, here)
 	_add_night_siege(rows, here)
+	_add_grid(rows, here)
 	return rows
 
 
@@ -521,6 +523,16 @@ func _add_air_drop(rows: Array[Dictionary], here: Vector3) -> void:
 		rows.append(alert_row("HIGHWAY CONVOY AMBUSH", here, site, "Roadside wreck"))
 
 
+func _add_world_bosses(rows: Array[Dictionary], here: Vector3) -> void:
+	if world == null:
+		return
+	var bosses: Node = world.get_node_or_null("WorldBosses")
+	if bosses == null or not bosses.has_method("radio_alerts"):
+		return
+	for row in bosses.radio_alerts(here):
+		rows.append(row)
+
+
 func _add_public(rows: Array[Dictionary], here: Vector3) -> void:
 	var events: Variant = world.get("public_events") if world else null
 	if events == null or not events.has_method("live") or not events.live():
@@ -550,6 +562,16 @@ func _is_night() -> bool:
 	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night"):
 		return zone.atmosphere.is_night()
 	return PublicEvents.get_night_loot_bonus() > 1.0
+
+
+func _add_grid(rows: Array[Dictionary], here: Vector3) -> void:
+	var grid: Variant = world.get("reclamation_grid") if world else null
+	if grid == null and ReclamationGrid.live:
+		grid = ReclamationGrid.live
+	if grid == null or not grid.has_method("distress_alerts"):
+		return
+	for row in grid.distress_alerts(here):
+		rows.append(row)
 
 
 func _add_night_siege(rows: Array[Dictionary], here: Vector3) -> void:

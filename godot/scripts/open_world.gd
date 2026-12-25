@@ -21,6 +21,7 @@ const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
+const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -113,6 +114,7 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
+var props: InteractiveProps
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
@@ -170,6 +172,8 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	if props:
+		move_child(props, -1)  # It hears the key before the vehicles do.
 	_tick_ground()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
@@ -247,6 +251,10 @@ func _furnish() -> void:
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
+	props = InteractiveProps.new()
+	props.setup(zone, player)
+	props.hurt = _on_player_hit
+	add_child(props)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -358,6 +366,7 @@ func _process(delta: float) -> void:
 	if _riding() or _ride_lock:
 		_prompt.text = ""
 		_hold_back.visible = false
+		_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
 		_tick_loot(false, "", false)
 	else:
 		_tick_interact(delta)
@@ -585,7 +594,12 @@ func _send_snapshot() -> void:
 # Hits
 
 func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
-	if player.dying or not is_instance_valid(node) or not _zombies.has(node.arena_id):
+	if player.dying or not is_instance_valid(node):
+		return false
+	if props and props.owns(node):
+		props.strike(node, amount, zone_hit)
+		return true
+	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
 		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
@@ -1270,13 +1284,21 @@ func _tick_interact(delta: float) -> void:
 	_prompt.text = text
 	_hold_back.visible = hold >= 0.0
 	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
-	_tick_loot(text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near(), key, pressed)
+	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near()
+	# Always asked, because this is also how its prompt is put away.
+	var pumping := _tick_props(free, key, pressed)
+	_tick_loot(free and not pumping, key, pressed)
 
 
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	if loot:
 		loot.tick(free, key, pressed)
+
+
+## True if a gas pump wants the key.
+func _tick_props(free: bool, key: String, pressed: bool) -> bool:
+	return props != null and props.tick(free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.

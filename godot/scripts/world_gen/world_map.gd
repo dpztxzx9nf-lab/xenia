@@ -754,6 +754,35 @@ func drain_rows() -> Array[Dictionary]:
 	return rows
 
 
+## Reclamation Grid nodes: {at, name, online, kind, town}.
+func grid_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_rows()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_rows()
+	return rows
+
+
+## Live and dark highway corridors of the Reclamation Grid.
+func grid_corridors() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_corridors()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_corridors()
+	return rows
+
+
+## Towns whose streetlights and interiors are in blackout.
+func grid_blackouts() -> Array[StringName]:
+	if play_root and play_root.get("reclamation_grid"):
+		return play_root.reclamation_grid.blackout_towns()
+	if ReclamationGrid.live:
+		return ReclamationGrid.live.blackout_towns()
+	return []
+
+
 ## Every clan base, as clan_bases.gd describes them.
 func base_marks() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []

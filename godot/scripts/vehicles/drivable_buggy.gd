@@ -36,6 +36,7 @@ const Sound := preload("res://scripts/vehicles/vehicle_audio.gd")
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
 const Flames := preload("res://scripts/vehicles/vehicle_flames.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+const Headlights := preload("res://scripts/vehicles/vehicle_headlights.gd")
 
 const MPH := 2.23694
 const DRIVER := 0
@@ -86,6 +87,8 @@ var class_fixed := false
 ## Optional. Called with a global position, returns the variant whose region's ground that is,
 ## for the dust and the grip. Without it the ground suits this buggy's own variant.
 var ground_like: Callable
+## Optional. Returns true after dark, so the headlights come on for a driver who gets in.
+var is_dark: Callable
 ## How far down the seat card sits. Leave room for a minimap above it.
 var seat_card_top := 24.0
 
@@ -182,6 +185,9 @@ func _ready() -> void:
 	_sound = Sound.new()
 	_show_model()
 	add_child(sync)
+	var headlights := Headlights.new()
+	headlights.buggy = self
+	add_child(headlights)
 	var late := Late.new()
 	late.buggy = self
 	add_child(late)

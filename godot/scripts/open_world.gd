@@ -53,6 +53,7 @@ const Fortifications := preload("res://scripts/world_gen/fortification_system.gd
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
+const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -149,6 +150,7 @@ var squad_dbno: SquadDbno
 var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
+var survival: SurvivalKit
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
@@ -373,6 +375,9 @@ func _furnish() -> void:
 	radio = RadioSystem.new()
 	radio.setup(self, player, zone)
 	add_child(radio)
+	survival = SurvivalKit.new()
+	survival.setup(self, player, zone)
+	add_child(survival)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()

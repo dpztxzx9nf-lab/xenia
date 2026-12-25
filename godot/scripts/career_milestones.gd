@@ -110,7 +110,8 @@ func reload() -> void:
 
 
 func save() -> bool:
-	var path := save_path()
+	# Write the profile that is loaded, even if Account has already switched keys.
+	var path := save_path(account if account != "" else account_key())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return false

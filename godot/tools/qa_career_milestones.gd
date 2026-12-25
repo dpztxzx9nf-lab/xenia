@@ -78,7 +78,18 @@ func _ready() -> void:
 	ok("reload restores mastery and titles", Career.finish_unlocked("m4", "desert_gold") and Career.title_unlocked("scavenger") and Career.equipped_title == "scavenger")
 	ok("reload restores loot and travel", Career.loot_total() == 12 and is_equal_approx(Career.driven_m, 4000.0), [Career.loot_total(), Career.driven_m])
 
+	Career._qa_account = "qa_career_other"
+	ok("account switch saves the loaded profile", Career.save() and Career.account == ACCOUNT)
+	var other_path := "user://xenia_career_qa_career_other.json"
+	ok("account switch does not write the new key yet", not FileAccess.file_exists(other_path))
+	Career.reload()
+	ok("reload after switch loads the other profile empty", Career.account == "qa_career_other" and Career.zombie_kills == 0)
+	Career.use_qa_account(ACCOUNT)
+	ok("original profile keeps its saved kills", Career.zombie_kills == 171, Career.zombie_kills)
+
 	_wipe()
+	if FileAccess.file_exists(other_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(other_path))
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 

@@ -24,6 +24,13 @@ var _chime: AudioStreamPlayer
 var _weapon := "m4"
 var _held_tab := false
 var _prior_mouse: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
+var _who: Label
+var _stat_values: Dictionary = {}
+var _title_bars: Dictionary = {}
+var _mastery_line: Label
+var _mastery_caption: Label
+var _mastery_fill: ColorRect
+var _layout := ""
 
 
 func _ready() -> void:
@@ -32,10 +39,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build()
 	_build_chime()
-	Career.changed.connect(func() -> void: _refresh.call_deferred())
+	Career.changed.connect(_on_career_changed)
 	Career.unlocked.connect(_on_unlocked)
 	visible = true
-	_refresh()
 
 
 func _process(delta: float) -> void:
@@ -44,8 +50,6 @@ func _process(delta: float) -> void:
 		_toast.modulate.a = 1.0 if _toast_left > 0.35 else _toast_left / 0.35
 		_toast.visible = _toast_left > 0.0
 	_hint.visible = _held_tab and not open and _in_play()
-	if open:
-		_refresh_live()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -129,6 +133,27 @@ func _on_unlocked(kind: String, _id: String, label: String) -> void:
 	_play_chime()
 	if open:
 		_refresh()
+
+
+func _on_career_changed() -> void:
+	if not open:
+		return
+	if _layout != _layout_key():
+		_refresh.call_deferred()
+	else:
+		_refresh_live()
+
+
+func _layout_key() -> String:
+	var guns: PackedStringArray = []
+	for kind: String in Weapons.ORDER:
+		if kind != "" and (Career.weapon_kills(kind) > 0 or kind == _weapon):
+			guns.append(kind)
+	var finishes := ""
+	for tier in Career.TIERS:
+		if Career.finish_unlocked(_weapon, String(tier["id"])):
+			finishes += String(tier["id"])
+	return "%s|%s|%s|%s|%s|%s" % [Career.account, Career.equipped_title, ",".join(Career.titles), ",".join(guns), _weapon, finishes]
 
 
 func _build() -> void:
@@ -215,6 +240,8 @@ func _refresh() -> void:
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.free()
+	_stat_values.clear()
+	_title_bars.clear()
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	_body.add_child(head)
@@ -222,23 +249,22 @@ func _refresh() -> void:
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
 	titles.add_child(_label("CAREER", 28, CREAM, 800))
-	var who := Career.account
-	var worn := Career.equipped_title_label()
-	titles.add_child(_label(who.to_upper() if worn == "" else "%s  ·  %s" % [who.to_upper(), worn.to_upper()], 14, TEAL, 650))
+	_who = _label("", 14, TEAL, 650)
+	titles.add_child(_who)
 	var close_btn := _button("CLOSE", close)
 	close_btn.name = "CloseCareer"
 	head.add_child(close_btn)
 
 	_body.add_child(_label("SERVICE RECORD", 13, MUTED, 700))
-	_stat("Zombie kills", str(Career.zombie_kills))
-	_stat("Headshot kills", str(Career.headshot_kills))
-	_stat("Supply crates looted", str(Career.loot_crates))
-	_stat("Wrecks searched", str(Career.wrecks_looted))
-	_stat("Night survival", _clock(Career.night_seconds))
-	_stat("Public events", str(Career.events_completed))
-	_stat("On foot", _meters(Career.foot_m))
-	_stat("Driven", _meters(Career.driven_m))
-	_stat("Flown", _meters(Career.flown_m))
+	_stat("zombie_kills", "Zombie kills", str(Career.zombie_kills))
+	_stat("headshot_kills", "Headshot kills", str(Career.headshot_kills))
+	_stat("loot_crates", "Supply crates looted", str(Career.loot_crates))
+	_stat("wrecks_looted", "Wrecks searched", str(Career.wrecks_looted))
+	_stat("night_seconds", "Night survival", _clock(Career.night_seconds))
+	_stat("events_completed", "Public events", str(Career.events_completed))
+	_stat("foot_m", "On foot", _meters(Career.foot_m))
+	_stat("driven_m", "Driven", _meters(Career.driven_m))
+	_stat("flown_m", "Flown", _meters(Career.flown_m))
 
 	_body.add_child(_label("TITLES", 13, MUTED, 700))
 	_body.add_child(_label("Earned in play. Equip one to wear it.", 13, MUTED, 500))
@@ -257,7 +283,8 @@ func _refresh() -> void:
 		chip.tooltip_text = _title_progress(title)
 		title_row.add_child(chip)
 		if not unlocked:
-			_body.add_child(_bar(_title_progress(title), Career.progress_of(title)))
+			_title_bars[id] = _bar(_title_progress(title), Career.progress_of(title))
+			_body.add_child(_title_bars[id]["box"])
 
 	_body.add_child(_label("WEAPON MASTERY", 13, MUTED, 700))
 	var guns := HFlowContainer.new()
@@ -277,11 +304,15 @@ func _refresh() -> void:
 
 	var kills: int = Career.weapon_kills(_weapon)
 	var heads: int = Career.weapon_headshots(_weapon)
-	_body.add_child(_label("%s    %d KILLS    %d HEADSHOTS" % [_weapon.to_upper(), kills, heads], 16, CREAM, 700))
+	_mastery_line = _label("%s    %d KILLS    %d HEADSHOTS" % [_weapon.to_upper(), kills, heads], 16, CREAM, 700)
+	_body.add_child(_mastery_line)
 	var nxt: Dictionary = Career.next_tier(_weapon)
 	var goal := 150 if nxt.is_empty() else int(nxt["kills"])
 	var next_label := "MASTERED" if nxt.is_empty() else "NEXT  %s  %d" % [String(nxt["label"]).to_upper(), goal]
-	_body.add_child(_bar(next_label, Vector2(float(kills), float(goal))))
+	var mastery_bar := _bar(next_label, Vector2(float(kills), float(goal)))
+	_mastery_caption = mastery_bar["caption"]
+	_mastery_fill = mastery_bar["fill"]
+	_body.add_child(mastery_bar["box"])
 	for tier in Career.TIERS:
 		var finish := String(tier["id"])
 		var ready: bool = Career.finish_unlocked(_weapon, finish)
@@ -294,10 +325,53 @@ func _refresh() -> void:
 		var wear := _button("EQUIP", Career.equip_finish.bind(_weapon, finish))
 		wear.disabled = not ready
 		line.add_child(wear)
+	_layout = _layout_key()
+	_refresh_live()
 
 
 func _refresh_live() -> void:
-	pass
+	if _who:
+		var worn := Career.equipped_title_label()
+		_who.text = Career.account.to_upper() if worn == "" else "%s  ·  %s" % [Career.account.to_upper(), worn.to_upper()]
+	_set_stat("zombie_kills", str(Career.zombie_kills))
+	_set_stat("headshot_kills", str(Career.headshot_kills))
+	_set_stat("loot_crates", str(Career.loot_crates))
+	_set_stat("wrecks_looted", str(Career.wrecks_looted))
+	_set_stat("night_seconds", _clock(Career.night_seconds))
+	_set_stat("events_completed", str(Career.events_completed))
+	_set_stat("foot_m", _meters(Career.foot_m))
+	_set_stat("driven_m", _meters(Career.driven_m))
+	_set_stat("flown_m", _meters(Career.flown_m))
+	for title in Career.TITLES:
+		var id := String(title["id"])
+		if not _title_bars.has(id):
+			continue
+		var bar: Dictionary = _title_bars[id]
+		(bar["caption"] as Label).text = _title_progress(title)
+		_set_fill(bar["fill"], Career.progress_of(title))
+	if _mastery_line:
+		var kills: int = Career.weapon_kills(_weapon)
+		var heads: int = Career.weapon_headshots(_weapon)
+		_mastery_line.text = "%s    %d KILLS    %d HEADSHOTS" % [_weapon.to_upper(), kills, heads]
+		var nxt: Dictionary = Career.next_tier(_weapon)
+		var goal := 150 if nxt.is_empty() else int(nxt["kills"])
+		if _mastery_caption:
+			_mastery_caption.text = "MASTERED" if nxt.is_empty() else "NEXT  %s  %d" % [String(nxt["label"]).to_upper(), goal]
+		_set_fill(_mastery_fill, Vector2(float(kills), float(goal)))
+
+
+func _set_stat(key: String, value: String) -> void:
+	var label: Label = _stat_values.get(key)
+	if label:
+		label.text = value
+
+
+func _set_fill(fill: ColorRect, span: Vector2) -> void:
+	if fill == null:
+		return
+	var ratio := 0.0 if span.y <= 0.0 else clampf(span.x / span.y, 0.0, 1.0)
+	fill.anchor_right = ratio
+	fill.offset_right = 0
 
 
 func _pick_weapon(kind: String) -> void:
@@ -305,19 +379,22 @@ func _pick_weapon(kind: String) -> void:
 	_refresh()
 
 
-func _stat(name: String, value: String) -> void:
+func _stat(key: String, name: String, value: String) -> void:
 	var row := HBoxContainer.new()
 	_body.add_child(row)
 	var left := _label(name, 15, MUTED, 500)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(left)
-	row.add_child(_label(value, 15, CREAM, 700))
+	var right := _label(value, 15, CREAM, 700)
+	row.add_child(right)
+	_stat_values[key] = right
 
 
-func _bar(caption: String, span: Vector2) -> Control:
+func _bar(caption: String, span: Vector2) -> Dictionary:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
-	box.add_child(_label(caption, 12, MUTED, 600))
+	var caption_label := _label(caption, 12, MUTED, 600)
+	box.add_child(caption_label)
 	var back := ColorRect.new()
 	back.color = Color("2A3342")
 	back.custom_minimum_size = Vector2(0, 8)
@@ -325,11 +402,9 @@ func _bar(caption: String, span: Vector2) -> Control:
 	var fill := ColorRect.new()
 	fill.color = TEAL
 	fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	var ratio := 0.0 if span.y <= 0.0 else clampf(span.x / span.y, 0.0, 1.0)
-	fill.anchor_right = ratio
-	fill.offset_right = 0
 	back.add_child(fill)
-	return box
+	_set_fill(fill, span)
+	return {"box": box, "caption": caption_label, "fill": fill}
 
 
 func _title_progress(title: Dictionary) -> String:

@@ -283,7 +283,7 @@ func _process(_delta: float) -> void:
 		var fade: float = clamp(player.hurt_flash / 0.25, 0.0, 1.0)
 		_hurt_screen.color = Color(0.92, 0.12, 0.16, (0.09 if HUD_PREFS.reduced_flashes() else 0.42) * fade)
 		_hurt_screen.visible = fade > 0.0
-	_health_label.text = "HEALTH  %d" % int(round(player.health))
+	_health_label.text = "HEALTH  %d" % int(round(player.health)) if player.world_shield <= 0.5 else "HEALTH  %d    SHIELD  %d" % [int(round(player.health)), int(round(player.world_shield))]
 	_plate_label.visible = player.armor > 0.0
 	_plate_label.text = "ARMOR  %d" % ceili(player.armor)
 	_plate_fill.visible = player.armor > 0.0

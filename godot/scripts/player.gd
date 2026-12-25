@@ -61,6 +61,8 @@ var health := MAX_HEALTH
 var max_health := MAX_HEALTH
 ## Plates from the open world's loot crates. They take a hit before health does.
 var armor := 0.0
+## Field supply drops grant this. Hits spend it before health.
+var world_shield := 0.0
 # Zombie rounds only: the guns this player has. Empty means every gun.
 var owned_weapons: Array[String] = []
 var damage_scale := 1.0
@@ -181,6 +183,13 @@ func _ready() -> void:
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
+	if world_shield > 0.0:
+		var soaked := minf(amount, world_shield)
+		world_shield -= soaked
+		amount -= soaked
+		if amount <= 0.0:
+			hurt_flash = 0.12
+			return
 	if armor > 0.0 and amount > 0.0:
 		var stopped := minf(armor, amount)
 		armor -= stopped
@@ -282,6 +291,7 @@ func respawn() -> void:
 	dying = false
 	_die_left = 0.0
 	health = max_health
+	world_shield = 0.0
 	hurt_flash = 0.0
 	hurt_react = 0.0
 	if humanoid:

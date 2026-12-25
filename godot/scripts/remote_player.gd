@@ -3,9 +3,21 @@ extends Node3D
 # The other online player, drawn from the poses their game sends.
 
 const INTERP_DELAY := 0.12
+const TAG_CLEAR := 65.0
+const TAG_GONE := 90.0
+const TAG_CREAM := Color("FFF4D6")
+const TAG_TEAL := Color("3FD6C2")
+const TAG_AMBER := Color("FFBA73")
+const TAG_CORAL := Color("FF7A66")
+const BAR_WIDE := 0.92
+const BAR_TALL := 0.042
 
 var humanoid: Node3D
 var label: Label3D
+var _hp_back: MeshInstance3D
+var _hp_fill: MeshInstance3D
+var _health := 100.0
+var _tag_fade := 1.0
 var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
@@ -39,13 +51,21 @@ func _ready() -> void:
 	label = Label3D.new()
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 48
-	label.pixel_size = 0.0035
-	label.modulate = Color("FFF4D6")
-	label.outline_size = 0
-	label.no_depth_test = false
-	label.position = Vector3(0.0, 2.15, 0.0)
+	label.font_size = 58
+	label.pixel_size = 0.0054
+	label.modulate = TAG_CREAM
+	label.outline_size = 10
+	label.outline_modulate = Color(0.07, 0.08, 0.11, 0.92)
+	label.no_depth_test = true
+	label.position = Vector3(0.0, 2.18, 0.0)
 	add_child(label)
+	_hp_back = _bar_mesh(Color(0.08, 0.10, 0.13, 0.78), BAR_WIDE)
+	_hp_fill = _bar_mesh(TAG_TEAL, BAR_WIDE)
+	_hp_back.position = Vector3(0.0, 2.02, 0.0)
+	_hp_fill.position = Vector3(0.0, 2.02, 0.01)
+	add_child(_hp_back)
+	add_child(_hp_fill)
+	_paint_health()
 	_visual_shots = VISUAL_SHOTS.new()
 	_visual_shots.provider = _visual_anchor
 	add_child(_visual_shots)
@@ -63,7 +83,86 @@ func helping() -> int:
 
 func set_tag(text: String, tint: Color) -> void:
 	label.text = text
-	label.modulate = tint
+	label.modulate = Color(tint, label.modulate.a)
+
+
+func set_health(amount: float) -> void:
+	_health = clampf(amount, 0.0, 100.0)
+	_paint_health()
+
+
+func health_now() -> float:
+	if _buf.is_empty():
+		return _health
+	return clampf(float(_buf[-1].get("hp", _health)), 0.0, 100.0)
+
+
+func tag_alpha() -> float:
+	return label.modulate.a if label else 0.0
+
+
+func health_bar_shown() -> bool:
+	return _hp_back != null and _hp_back.visible
+
+
+## Readable through 65 m, then a smooth fade until the name is gone.
+static func tag_fade(distance: float) -> float:
+	if distance <= TAG_CLEAR:
+		return 1.0
+	return 1.0 - smoothstep(TAG_CLEAR, TAG_GONE, distance)
+
+
+func refresh_tag() -> void:
+	if label == null:
+		return
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var gap := global_position.distance_to(camera.global_position) if camera else 0.0
+	var fade := 0.0 if Boot.map_open else tag_fade(gap)
+	label.modulate.a = fade
+	label.visible = fade > 0.02
+	_tag_fade = fade
+	set_health(health_now())
+	var hurt := _health < 99.4
+	_hp_back.visible = hurt and fade > 0.02
+	_hp_fill.visible = _hp_back.visible
+	_fade_bar(_hp_back, Color(0.08, 0.10, 0.13, 0.78 * fade))
+	_paint_health()
+
+
+func _bar_mesh(tint: Color, wide: float) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(wide, BAR_TALL)
+	mesh.mesh = quad
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.albedo_color = tint
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	paint.no_depth_test = true
+	paint.disable_receive_shadows = true
+	mesh.material_override = paint
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh.visible = false
+	return mesh
+
+
+func _paint_health() -> void:
+	if _hp_fill == null:
+		return
+	var ratio := clampf(_health / 100.0, 0.0, 1.0)
+	_hp_fill.scale.x = maxf(ratio, 0.04)
+	_hp_fill.position.x = -BAR_WIDE * 0.5 * (1.0 - ratio)
+	var tint := TAG_TEAL if ratio > 0.5 else (TAG_AMBER if ratio > 0.25 else TAG_CORAL)
+	_fade_bar(_hp_fill, Color(tint, _tag_fade))
+
+
+func _fade_bar(mesh: MeshInstance3D, tint: Color) -> void:
+	if mesh == null:
+		return
+	var paint := mesh.material_override as StandardMaterial3D
+	if paint:
+		paint.albedo_color = tint
 
 
 func apply_look(look: Dictionary) -> void:
@@ -117,6 +216,7 @@ func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0 - INTERP_DELAY
 	if _buf.is_empty() or humanoid == null:
 		_render_queued_shots(now)
+		refresh_tag()
 		return
 	while _buf.size() >= 3 and float(_buf[1]["_t"]) <= now:
 		_buf.pop_front()
@@ -160,6 +260,7 @@ func _process(delta: float) -> void:
 	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_render_queued_shots(now)
+	refresh_tag()
 
 
 static func _q(a) -> Quaternion:

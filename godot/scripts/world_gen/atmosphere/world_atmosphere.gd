@@ -40,23 +40,23 @@ const LOWEST_LIGHT := 0.13
 ## The day's paint by the hour. Between two rows everything is mixed.
 ## hour, zenith, middle, horizon, glow, light, light energy, ambient, ambient energy
 const PAINT: Array[Array] = [
-	[0.0, Color("0a1638"), Color("152c5c"), Color("2d4d80"), Color("3a5a92"), Color("98b6fa"), 0.32, Color("7595e0"), 0.31],
-	[4.6, Color("0b183c"), Color("183064"), Color("35558a"), Color("5a5f96"), Color("98b6fa"), 0.30, Color("7595e0"), 0.31],
-	[5.4, Color("24407c"), Color("7a6ba4"), Color("e39a94"), Color("ff9a76"), Color("c9b8dc"), 0.24, Color("a3a2d2"), 0.42],
-	[6.3, Color("3f74b8"), Color("c9a6bc"), Color("ffc3a0"), Color("ffb36a"), Color("ffb487"), 0.62, Color("c0a9c8"), 0.46],
-	[7.6, Color("3580cc"), Color("8fc0e4"), Color("f3dcc0"), Color("ffdc9c"), Color("ffe0b0"), 0.66, Color("b4bfdc"), 0.48],
-	[9.0, Color("2a78cf"), Color("5fa6e2"), Color("bfe0f0"), Color("fff0c8"), Color("fff0d0"), 0.64, Color("a9c4e6"), 0.50],
-	[12.0, Color("2272d0"), Color("4f9de2"), Color("b4dbf1"), Color("fff6dc"), Color("fff5de"), 0.62, Color("a9c4e6"), 0.52],
-	[15.4, Color("2a78cf"), Color("63a6de"), Color("c4dfec"), Color("ffeabc"), Color("ffebc4"), 0.66, Color("a9c4e6"), 0.50],
-	[16.8, Color("3474b8"), Color("a3b4bc"), Color("fbd092"), Color("ffc25a"), Color("ffc476"), 0.90, Color("bdb6d4"), 0.54],
-	[17.6, Color("3a5fa4"), Color("cf9c9c"), Color("ffb06c"), Color("ff9a3c"), Color("ff9d4e"), 0.98, Color("bca8cc"), 0.52],
-	[18.2, Color("33447f"), Color("a4668f"), Color("fb8a6a"), Color("ff7048"), Color("ff8258"), 0.50, Color("a08fc6"), 0.42],
-	[18.8, Color("1a2a60"), Color("4c4684"), Color("a8648a"), Color("ea6a64"), Color("9a9ae0"), 0.24, Color("8c90cf"), 0.38],
-	[19.6, Color("0b183c"), Color("182f62"), Color("34538a"), Color("5a568f"), Color("98b6fa"), 0.30, Color("7595e0"), 0.31],
-	[24.0, Color("0a1638"), Color("152c5c"), Color("2d4d80"), Color("3a5a92"), Color("98b6fa"), 0.32, Color("7595e0"), 0.31],
+	[0.0, Color("0a1246"), Color("162c74"), Color("2f58a2"), Color("4a72c0"), Color("a6c2ff"), 0.42, Color("7092ee"), 0.36],
+	[4.5, Color("0c164c"), Color("1c3078"), Color("3c5ca4"), Color("5f64b0"), Color("a6c2ff"), 0.40, Color("7092ee"), 0.36],
+	[5.3, Color("24409a"), Color("7a68c0"), Color("ee8fa0"), Color("ff8f70"), Color("cdb4ea"), 0.26, Color("9f9ce0"), 0.47],
+	[6.2, Color("2f68c8"), Color("c79cd0"), Color("ffb08c"), Color("ffa84e"), Color("ffa672"), 0.80, Color("b0a4e0"), 0.44],
+	[7.4, Color("2070d4"), Color("7db4ee"), Color("ffd6ac"), Color("ffd07a"), Color("ffd69a"), 0.84, Color("a4b2ec"), 0.45],
+	[9.0, Color("1769d6"), Color("4da2f0"), Color("bce6fa"), Color("fff0c0"), Color("ffeec8"), 0.77, Color("93b8f2"), 0.46],
+	[12.0, Color("0f60d4"), Color("3a98f0"), Color("aee0fb"), Color("fff6d8"), Color("fff4d6"), 0.72, Color("8db6f4"), 0.46],
+	[15.2, Color("1769d6"), Color("4da0ee"), Color("c4e4f4"), Color("ffe8b0"), Color("ffe9ba"), 0.79, Color("93b8f2"), 0.46],
+	[16.6, Color("2468cc"), Color("8caee8"), Color("ffd08e"), Color("ffc04e"), Color("ffc268"), 0.98, Color("aaa8e6"), 0.46],
+	[17.4, Color("2c55b8"), Color("d088b4"), Color("ff9f62"), Color("ffa030"), Color("ff983e"), 1.08, Color("ac9ee2"), 0.50],
+	[18.1, Color("2c3f98"), Color("a25ca8"), Color("ff7862"), Color("ff6a3c"), Color("ff7c4c"), 0.56, Color("a296e0"), 0.50],
+	[18.8, Color("162270"), Color("4a3e9a"), Color("b0609c"), Color("f0606a"), Color("a0a0f0"), 0.30, Color("8a92e4"), 0.43],
+	[19.6, Color("0c164c"), Color("1a2e78"), Color("365aa4"), Color("5c5cac"), Color("a6c2ff"), 0.40, Color("7092ee"), 0.36],
+	[24.0, Color("0a1246"), Color("162c74"), Color("2f58a2"), Color("4a72c0"), Color("a6c2ff"), 0.42, Color("7092ee"), 0.36],
 ]
-const OVERCAST_DAY := Color("748494")
-const OVERCAST_NIGHT := Color("24344f")
+const OVERCAST_DAY := Color("6c8cae")
+const OVERCAST_NIGHT := Color("203a6c")
 
 
 ## Everything needed to paint one moment.
@@ -71,6 +71,10 @@ class Look:
 	var ambient_energy: float
 	var cloud_lit: Color
 	var cloud_shade: Color
+	## What the air between here and the mountains turns them.
+	var haze: Color
+	## How much light grazes the sides that face the sun or moon, even in a long shadow.
+	var rim_energy: float
 	## From the ground towards whichever of the sun and the moon is up.
 	var light_way: Vector3
 
@@ -91,6 +95,8 @@ var time_of_day: float:
 var weather: RegionalWeather
 ## The scene's own light and environment; null without a display.
 var key_light: DirectionalLight3D
+## A faint, shadowless second light that lies flat, for a tinted edge at low sun and by moon.
+var rim_light: DirectionalLight3D
 var environment: Environment
 
 var _seconds := 0.0
@@ -248,15 +254,21 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	var elevation := sun_elevation(hour)
 	look.light_energy *= smoothstep(0.0, 5.0, absf(elevation))
 	look.light_way = sun_direction(hour) if elevation >= 0.0 else moon_direction(hour)
-	# Dry desert air: a golden horizon under the same blue.
+	var low := 1.0 - smoothstep(9.0, 24.0, elevation)
+	# Dry desert air: a golden horizon under the same blue, and plain moonlight at night.
+	warmth *= 1.0 - 0.85 * dark
 	look.horizon = look.horizon.lerp(look.horizon * Color(1.06, 0.89, 0.70), warmth)
 	look.middle = look.middle.lerp(look.middle * Color(1.05, 0.97, 0.90), warmth)
 	look.light = look.light.lerp(look.light * Color(1.0, 0.95, 0.85), warmth)
-	look.cloud_lit = Color.WHITE.lerp(look.light, 0.55).lerp(look.middle.lightened(0.12), dark)
-	look.cloud_shade = look.middle.lerp(look.cloud_lit, 0.45)
+	look.cloud_lit = Color.WHITE.lerp(look.light, 0.55).lerp(look.middle.lightened(0.26), dark)
+	# Undersides see the sky instead of the sun, so they are cool while the edges are warm.
+	look.cloud_shade = look.ambient.lerp(look.middle, 0.35).lerp(look.cloud_lit, 0.22).lerp(look.middle.lightened(0.10), dark)
+	look.rim_energy = look.light_energy * low * lerpf(0.20, 0.24, dark)
 	# Overcast pulls the whole sky together and takes the sun away, not the visibility.
 	var grey := OVERCAST_DAY.lerp(OVERCAST_NIGHT, dark)
 	grey = grey.lerp(look.horizon, 0.18)
+	# A low sun turns the cloud violet, because grey over amber is only mud.
+	grey = grey.lerp(look.ambient, 0.6 * low * (1.0 - dark))
 	look.zenith = look.zenith.lerp(grey.darkened(0.22), gloom)
 	look.middle = look.middle.lerp(grey.darkened(0.08), gloom)
 	look.horizon = look.horizon.lerp(grey.lightened(0.14), gloom)
@@ -266,6 +278,9 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.light_energy *= 1.0 - 0.72 * gloom
 	look.ambient = look.ambient.lerp(grey.lightened(0.25), gloom * 0.6)
 	look.ambient_energy *= 1.0 - 0.10 * gloom
+	look.rim_energy *= 1.0 - gloom
+	# A little bluer than the horizon, so a far ridge still stands out against the sky.
+	look.haze = look.horizon.lerp(look.middle, 0.22)
 	return look
 
 
@@ -305,16 +320,21 @@ func _make_light() -> void:
 	environment.fog_light_energy = 1.0
 	environment.fog_sky_affect = 0.0
 	environment.fog_density = 1.0
-	environment.fog_depth_curve = 1.25
+	environment.fog_depth_curve = 1.1
 	var holder := WorldEnvironment.new()
 	holder.environment = environment
 	add_child(holder)
-	# One light is enough: the sun and the moon are never up together.
+	# One light with shadows is enough: the sun and the moon are never up together.
 	key_light = DirectionalLight3D.new()
 	key_light.name = "KeyLight"
 	key_light.shadow_enabled = true
 	key_light.directional_shadow_max_distance = SHADOW_REACH
 	add_child(key_light)
+	rim_light = DirectionalLight3D.new()
+	rim_light.name = "RimLight"
+	rim_light.shadow_enabled = false
+	rim_light.light_specular = 0.0
+	add_child(rim_light)
 
 
 func _paint(delta: float) -> void:
@@ -328,9 +348,16 @@ func _paint(delta: float) -> void:
 	key_light.basis = Basis.looking_at(-way, Vector3.UP)
 	key_light.light_color = look.light
 	key_light.light_energy = look.light_energy
+	way.y = LOWEST_LIGHT
+	rim_light.basis = Basis.looking_at(-way, Vector3.UP)
+	rim_light.light_color = look.light
+	rim_light.light_energy = look.rim_energy
+	rim_light.visible = look.rim_energy > 0.004
 	environment.ambient_light_color = look.ambient
 	environment.ambient_light_energy = look.ambient_energy
-	environment.fog_light_color = look.horizon
+	environment.fog_light_color = look.haze
+	# The haze takes the light's own colour towards the sun, most of all when it is low.
+	environment.fog_sun_scatter = lerpf(0.05, 0.22, 1.0 - smoothstep(6.0, 24.0, absf(sun_elevation(hour)))) * (1.0 - gloom)
 	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
 	var wind := weather.wind()
@@ -340,12 +367,17 @@ func _paint(delta: float) -> void:
 	_sky.set_shader_parameter("horizon", look.horizon)
 	_sky.set_shader_parameter("ground", look.horizon.darkened(0.25))
 	_sky.set_shader_parameter("glow", look.glow)
-	_sky.set_shader_parameter("sun_paint", Color.WHITE.lerp(look.light, 0.45))
+	_sky.set_shader_parameter("sun_paint", Color.WHITE.lerp(look.light, 0.18))
 	_sky.set_shader_parameter("cloud_lit", look.cloud_lit)
 	_sky.set_shader_parameter("cloud_shade", look.cloud_shade)
 	_sky.set_shader_parameter("sun_way", sun_direction(hour))
 	_sky.set_shader_parameter("moon_way", moon_direction(hour))
 	_sky.set_shader_parameter("glow_power", 1.0 - smoothstep(0.0, 1.0, dark))
+	_sky.set_shader_parameter("low_sun", 1.0 - smoothstep(6.0, 26.0, absf(sun_elevation(hour))))
+	# Which side of the clouds is lit. The sun and moon are opposite, so this goes through
+	# nothing at dusk instead of jumping.
+	var lit_from := sun_direction(hour).lerp(moon_direction(hour), dark)
+	_sky.set_shader_parameter("cloud_light", Vector2(lit_from.x, lit_from.z) * 0.17)
 	_sky.set_shader_parameter("stars", smoothstep(0.35, 1.0, dark))
 	_sky.set_shader_parameter("star_turn", Basis(Vector3(0.0, sin(LEAN), -cos(LEAN)), hour / DAY_HOURS * TAU))
 	_sky.set_shader_parameter("cover", weather.part(RegionalWeather.Part.CLOUD))

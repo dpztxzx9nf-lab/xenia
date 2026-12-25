@@ -120,6 +120,14 @@ func _draw_icons() -> void:
 				var gap: Vector3 = zone.to_global(Vector3(place.x, here.y, place.y)) - origin
 				var spot := (Vector2(gap.dot(right), -gap.dot(look)) * scale).limit_length(VIEW * 0.5 - 14.0)
 				FullMap.badge(_icons, poi["icon"], mid + spot, poi["tint"])
+	if play_root and play_root.get("_drop_view"):
+		var drop: Vector2 = play_root._drop_view.drop_map_spot()
+		if drop.is_finite() and zone:
+			var here := zone.to_local(origin)
+			var gap: Vector3 = zone.to_global(Vector3(drop.x, here.y, drop.y)) - origin
+			var mark := (Vector2(gap.dot(right), -gap.dot(look)) * scale).limit_length(VIEW * 0.5 - 12.0)
+			_icons.draw_circle(mid + mark, 6.0, Color("FF8A2A"))
+			_icons.draw_circle(mid + mark, 6.0, Color("FFF4D6"), false, 1.4)
 	for id: Variant in buggies:
 		var buggy: Node3D = buggies[id]
 		if not is_instance_valid(buggy):

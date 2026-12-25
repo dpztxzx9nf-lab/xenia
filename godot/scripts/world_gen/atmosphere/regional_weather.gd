@@ -15,12 +15,12 @@ enum Shower { AUTO, OFF, ON }
 
 const PARTS := 10
 #                          cloud gloom rain snow dust warm mist wind begin   end
-const VALLEY: Array[float] = [0.36, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 1500.0, 10000.0]
-const VALLEY_BREEZE: Array[float] = [0.74, 0.34, 0.0, 0.0, 0.0, 0.0, 0.1, 6.0, 1300.0, 10000.0]
-const FOOTHILL: Array[float] = [0.34, 0.04, 0.0, 0.0, 0.0, 0.0, 0.0, 3.5, 1500.0, 10000.0]
+const VALLEY: Array[float] = [0.36, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3.0, 260.0, 10000.0]
+const VALLEY_BREEZE: Array[float] = [0.74, 0.34, 0.0, 0.0, 0.0, 0.0, 0.1, 6.0, 220.0, 10000.0]
+const FOOTHILL: Array[float] = [0.34, 0.04, 0.0, 0.0, 0.0, 0.0, 0.0, 3.5, 260.0, 10000.0]
 const PASS: Array[float] = [0.86, 0.62, 0.0, 0.9, 0.0, 0.0, 0.2, 4.5, 150.0, 8600.0]
-const DESERT: Array[float] = [0.14, 0.0, 0.0, 0.0, 0.8, 1.0, 0.0, 5.0, 1100.0, 10000.0]
-const COAST: Array[float] = [0.46, 0.12, 0.0, 0.0, 0.0, 0.0, 0.45, 5.0, 500.0, 9500.0]
+const DESERT: Array[float] = [0.14, 0.0, 0.0, 0.0, 0.8, 1.0, 0.0, 5.0, 240.0, 10000.0]
+const COAST: Array[float] = [0.46, 0.12, 0.0, 0.0, 0.0, 0.0, 0.45, 5.0, 200.0, 9500.0]
 const COAST_SHOWER: Array[float] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 9.0, 0.0, 1500.0]
 
 ## Snow flurries start on ground this high and are full by the second number.

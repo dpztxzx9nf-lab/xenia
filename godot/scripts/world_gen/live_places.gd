@@ -80,6 +80,18 @@ const WAYPOINTS: Array[Dictionary] = [
 	{"id": "harbor_gate", "region": HARBOR, "name": "KELP BAY HARBOR", "spot": [&"kelp_bay_port", 10.0, 6.0], "yaw": PI, "start": false},
 ]
 
+## Open ground at each of the eight landmarks, for a field supply drop or a hotspot pack.
+const FIELD_SITES: Dictionary[StringName, Array] = {
+	&"main_street": [&"main_street", -30.0, 130.0],
+	&"camp": [&"camp", 40.0, 22.0],
+	&"timber_lodge": [&"timber_lodge", -52.0, -34.0],
+	&"fire_lookout": [&"fire_lookout", 2.0, 18.0],
+	&"desert_rose_motel": [&"desert_rose_motel", 10.0, -62.0],
+	&"airfield": [&"airfield", 50.0, 56.0],
+	&"kelp_bay_port": [&"kelp_bay_port", -40.0, -40.0],
+	&"lighthouse": [&"lighthouse", -20.0, 40.0],
+}
+
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
 const DROPS: Array[Dictionary] = [
 	{"spot": [&"main_street", -52.0, 104.0], "region": HOME, "contract": "MAIN TOWN", "cache": "GAS STATION"},
@@ -250,6 +262,22 @@ static func waypoints() -> Array[Dictionary]:
 			point["at"] = flat(row["spot"])
 			_waypoints.append(point)
 	return _waypoints
+
+
+static func poi_ids() -> Array[StringName]:
+	var ids: Array[StringName] = []
+	for id: StringName in PLACES:
+		ids.append(id)
+	return ids
+
+
+static func field_site(id: StringName) -> Vector3:
+	var spot: Array = FIELD_SITES.get(id, [id, 0.0, 0.0])
+	return stand(spot)
+
+
+static func place_name(id: StringName) -> String:
+	return String(PLACES.get(id, {}).get("name", "the wilds"))
 
 
 static func drops() -> Array[Dictionary]:

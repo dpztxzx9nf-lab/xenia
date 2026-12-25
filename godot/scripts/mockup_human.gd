@@ -182,6 +182,8 @@ func refresh_weapon() -> void:
 
 func set_weapon(kind: String) -> void:
 	kind = Weapons.resolve(kind)
+	if _turn_equip and _turn_equip.pending and kind == _swap_queued:
+		return  # Already on its way into the hands.
 	if kind == _weapon:
 		if _turn_equip and _turn_equip.pending and kind != _turn_equip.swap_to:
 			_turn_equip.cancel_swap()
@@ -909,6 +911,8 @@ var _reload_phase := -1.0
 var _turn_equip: RefCounted
 var _swap_queued := ""
 var _turn_twist := 0.0
+var _turn_frame := -1
+var _swap_was_raising := false
 var _aim_pitch := 0.0
 # Used by the local player and replicated avatars, not NPC animation.
 var _player_stance := false
@@ -2115,6 +2119,11 @@ const SUPPORT_FINGERS := {
 func _tick_turn_equip(delta: float) -> void:
 	if _dst == null:
 		return
+	# Other players' bodies are posed twice in one frame; advance the clocks only once.
+	var frame := Engine.get_process_frames()
+	if frame == _turn_frame:
+		return
+	_turn_frame = frame
 	if _turn_equip == null:
 		_turn_equip = AnimTurnEquip.new()
 	var up := global_basis.y.normalized()
@@ -2123,7 +2132,9 @@ func _tick_turn_equip(delta: float) -> void:
 	var allowed: bool = not _downed and _hit_left <= 0.0 and _swing_left <= 0.0 and pose_clip == "" \
 		and not _player_crouch and _move_tech_weight <= 0.01 and rotation.x > -0.05
 	_turn_twist = _turn_equip.update_turn(delta, forward, up, _player_pace, _player_grounded, allowed)
-	var interrupt: bool = _raise_gun or _kick > 0.0 or _reload_phase >= 0.0 or _hit_left > 0.0 or _downed
+	# Aiming down sights or firing during a swap blends it straight back to the ready pose.
+	var interrupt: bool = (_raise_gun and not _swap_was_raising) or _kick > 0.0 or _hit_left > 0.0 or _downed
+	_swap_was_raising = _raise_gun
 	if _turn_equip.update_swap(delta, interrupt) or (_turn_equip.pending and interrupt):
 		var queued := _swap_queued
 		_swap_queued = ""

@@ -90,6 +90,22 @@ func setup(player: CharacterBody3D) -> void:
 
 # Stamina
 
+func max_stamina() -> float:
+	return MAX_STAMINA * SkillTrees.modifier("sprint_stamina_mult")
+
+
+func regen_rate() -> float:
+	return REGEN * SkillTrees.modifier("sprint_regen_mult")
+
+
+func refresh_pool() -> void:
+	var want := max_stamina()
+	if stamina >= MAX_STAMINA - 0.01:
+		stamina = want
+	else:
+		stamina = minf(stamina, want)
+
+
 func spend(amount: float) -> void:
 	stamina = maxf(0.0, stamina - amount * (TONIC_COST if _player.tonic_left > 0.0 else 1.0))
 	_rest = REGEN_DELAY
@@ -436,7 +452,7 @@ func _physics_process(delta: float) -> void:
 	_kick_wait = maxf(0.0, _kick_wait - delta)
 	_kick_wanted = maxf(0.0, _kick_wanted - delta)
 	if _player.dying:
-		stamina = MAX_STAMINA
+		stamina = max_stamina()
 		_kick_at = -1.0
 	# Nobody asked for the weapon this step, so it is put away or something is in the way.
 	if (winding or _press >= 0.0) and Engine.get_physics_frames() - _seen_tick > 1:
@@ -444,7 +460,7 @@ func _physics_process(delta: float) -> void:
 	if not winding:
 		_rest -= delta
 		if _rest <= 0.0:
-			stamina = minf(MAX_STAMINA, stamina + REGEN * regen_scale * delta)
+			stamina = minf(max_stamina(), stamina + regen_rate() * regen_scale * delta)
 	if _kick_at >= 0.0:
 		if _kick_held > 0.0:
 			_kick_held -= delta

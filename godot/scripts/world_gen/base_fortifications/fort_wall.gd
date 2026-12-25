@@ -64,7 +64,7 @@ func solid() -> bool:
 
 func raise_to(next: int) -> void:
 	tier = clampi(next, 0, 3)
-	max_hp = HP[tier]
+	max_hp = HP[tier] * SkillTrees.modifier("fort_hp_mult")
 	hp = max_hp
 	_paint()
 

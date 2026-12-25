@@ -350,12 +350,19 @@ func _tick_buffs(delta: float) -> void:
 			_clear_stew()
 
 
+func stew_bonus() -> float:
+	return float(Catalog.FOOD["hearty_stew"]["max_hp"]) if _stew_on else 0.0
+
+
 func _raise_stew() -> void:
 	if player == null or _stew_on:
 		return
 	_stew_on = true
-	player.max_health = BASE_MAX + float(Catalog.FOOD["hearty_stew"]["max_hp"])
-	player.health = minf(player.health + float(Catalog.FOOD["hearty_stew"]["max_hp"]), player.max_health)
+	if SkillTrees.live():
+		SkillTrees.live().apply_to_player(player)
+	else:
+		player.max_health = BASE_MAX + float(Catalog.FOOD["hearty_stew"]["max_hp"])
+		player.health = minf(player.health + float(Catalog.FOOD["hearty_stew"]["max_hp"]), player.max_health)
 
 
 func _clear_stew() -> void:
@@ -363,8 +370,11 @@ func _clear_stew() -> void:
 		_stew_on = false
 		return
 	_stew_on = false
-	player.max_health = BASE_MAX
-	player.health = minf(player.health, player.max_health)
+	if SkillTrees.live():
+		SkillTrees.live().apply_to_player(player)
+	else:
+		player.max_health = BASE_MAX
+		player.health = minf(player.health, player.max_health)
 
 
 # Bleeding and the wrap
@@ -378,7 +388,7 @@ func start_wrap() -> bool:
 	if not bleeding and fall_left <= 0.0 and player.health >= player.max_health:
 		_play(Sounds.deny())
 		return false
-	wrap_left = WRAP_TIME
+	wrap_left = WRAP_TIME / maxf(SkillTrees.modifier("heal_mult"), 0.05)
 	_play(Sounds.wrap())
 	return true
 

@@ -197,6 +197,11 @@ func take_damage(amount: float, way := Vector3.ZERO) -> void:
 func _physics_process(delta: float) -> void:
 	if gone or not is_instance_valid(_owner):
 		return
+	if not global_position.is_finite() or not velocity.is_finite():
+		# Never hand the physics engine a place that is not one. It is simply back in the pack.
+		gone = true
+		came_home.emit()
+		return
 	_clock += delta
 	_crash_wait = maxf(0.0, _crash_wait - delta)
 	above_ground = _manager.height_over_ground(global_position, self, _owner)

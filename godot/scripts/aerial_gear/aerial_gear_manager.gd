@@ -46,6 +46,7 @@ var recon: ReconHud
 var _held := -1.0
 var _bail := 0.0
 var _holstered := ""
+var _has_controls := false  # The drone has the view and the keys, whatever becomes of it.
 var _facing := Vector3.FORWARD
 var _health_before := 0.0
 var _alarm_left := 0.0
@@ -217,7 +218,7 @@ func press_drone() -> void:
 	if is_instance_valid(drone):
 		if drone.piloted:
 			recall()
-		elif drone.take_over():
+		elif _can_use() and drone.take_over():
 			_take_controls()
 	elif broken:
 		rebuild()
@@ -287,6 +288,7 @@ func _wreck() -> void:
 
 func _clear_drone() -> void:
 	WorldStimuli.silence(drone)
+	drone.gone = true  # It may have one more step to go, and must not come home twice.
 	drone.queue_free()
 	drone = null
 
@@ -310,6 +312,7 @@ func rebuild() -> bool:
 # The player's body is left where it is, as in a vehicle's seat, but it still falls and is hurt.
 func _take_controls() -> void:
 	drone.piloted = true
+	_has_controls = true
 	_health_before = player.health
 	_alarm_left = 0.0
 	_tag_pull = true
@@ -335,10 +338,12 @@ func _take_controls() -> void:
 
 
 func _give_controls_back() -> void:
-	if not is_instance_valid(drone) or not drone.piloted:
+	if not _has_controls:
 		return
-	drone.piloted = false
-	drone.camera.current = false
+	_has_controls = false
+	if is_instance_valid(drone):
+		drone.piloted = false
+		drone.camera.current = false
 	recon.end()
 	_handset.visible = false
 	player.chat_controls_locked = _chatting()
@@ -361,6 +366,7 @@ func _physics_process(delta: float) -> void:
 			if is_instance_valid(kit) and _can_use():
 				kit.throw_flare()
 	if not is_instance_valid(drone):
+		_give_controls_back()  # Freed by something else in the middle of a flight.
 		battery = minf(1.0, battery + delta / RECHARGE)
 	elif drone.piloted:
 		_fly(delta)
@@ -457,7 +463,7 @@ func _sees(from: Vector3, at: Vector3, node: Node3D) -> bool:
 		if hit.is_empty() or (hit["position"] as Vector3).distance_to(at) < 0.7:
 			return true
 		var on := hit["collider"] as Node
-		if on != node and not node.is_ancestor_of(on) and not on.is_in_group("glass_panes"):
+		if on == null or on != node and not node.is_ancestor_of(on) and not on.is_in_group("glass_panes"):
 			return false
 		skip.append(hit["rid"])
 	return false

@@ -4,6 +4,7 @@ extends Node3D
 ## shot adds no nodes, and nothing here runs while no effect is in the air.
 
 const PARTICLE := preload("res://shaders/fx_particle.gdshader")
+const Marks := preload("res://scripts/impact_marks.gd")
 const TRACER := preload("res://shaders/fx_tracer.gdshader")
 const SMOKE := preload("res://shaders/fx_smoke.gdshader")
 
@@ -18,6 +19,8 @@ static var _pools: Dictionary = {}
 
 ## How many of each kind were ever thrown. Tests read it.
 var thrown := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
+## Bullet holes. They stay for a while, on a clock of their own.
+var marks := Marks.new()
 var _nodes: Array[MultiMeshInstance3D] = []
 var _materials: Array[ShaderMaterial] = []
 var _next := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
@@ -60,10 +63,12 @@ func _init() -> void:
 	_add(Kind.SMOKE, disc, SMOKE, "", 0)
 	_add(Kind.TRACER, _ribbon(4), TRACER, "vapor", false)
 	_add(Kind.VAPOR, _ribbon(48), TRACER, "vapor", true)
+	add_child(marks)
 
 
 func _ready() -> void:
 	get_tree().scene_changed.connect(clear)
+	get_tree().scene_changed.connect(marks.clear)
 	# Draw one empty instance of each, so no shader is built on the first shot.
 	var camera := get_viewport().get_camera_3d()
 	if camera and _middle == Vector3.INF:

@@ -157,6 +157,7 @@ var extract_beacons
 var benches
 var clan_bases: ClanBases
 var trading
+var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -362,6 +363,7 @@ func _furnish() -> void:
 	trading = TradingPost.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
+	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
 	throwables = Throwables.install(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
@@ -374,6 +376,8 @@ func _furnish() -> void:
 	radio.setup(self, player, zone)
 	add_child(radio)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
+	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
@@ -1669,11 +1673,12 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
+		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 
 
-## True if a gas pump wants the key.
+## True if a gas pump or a bunker wants the key.
 func _tick_props(free: bool, key: String, pressed: bool) -> bool:
-	return props != null and props.tick(free, key, pressed)
+	return props != null and props.tick(free, key, pressed) or bunkers != null and bunkers.tick(free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.

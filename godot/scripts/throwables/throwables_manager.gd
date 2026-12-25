@@ -316,7 +316,7 @@ func _hand() -> Vector3:
 
 func _ground_at(at: Vector3) -> float:
 	var spot := _zone.to_local(at)
-	return _zone.global_position.y + float(_zone.height_at(spot.x, spot.z))
+	return _zone.global_position.y + float(_zone.floor_at(spot))
 
 
 ## `way` is where to, or zero for where the player looks.

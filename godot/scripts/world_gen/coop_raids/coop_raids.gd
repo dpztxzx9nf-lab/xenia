@@ -1,0 +1,737 @@
+extends Node3D
+## Multi-stage co-op POI raids at three major sites.
+##
+## [E] at the Raid Breach Terminal starts Stage 1: clear the courtyard pack.
+## Stage 2: power the lock, which hums and strobes while a timed hold runs.
+## Stage 3: the vault opens a physical cache. Each survivor claims their own payout.
+## Shared stage progress travels on the relay; rewards stay with the player who takes them.
+
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const MeshKit := preload("res://scripts/world_gen/coop_raids/raid_mesh.gd")
+const Hud := preload("res://scripts/world_gen/coop_raids/raid_hud.gd")
+const Trade := preload("res://scripts/world_gen/coop_raids/p2p_trading.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+
+const REACH := 3.2
+const ZONE := 16.0
+const PACK := 6
+const HOLD := 28.0
+const LINGER := 12.0
+const COOLDOWN := 75.0
+const HUM_RADIUS := 92.0
+const GLOW_RADIUS := 70.0
+const WAVE_GAP := 6.5
+const CASH_PAY := 260
+const SCRAP_PAY := 34
+const AMMO_PAY := 2
+const MEDKIT_PAY := 2
+const GUNS: Array[String] = ["m4", "ak", "scar", "mpx", "mossberg"]
+
+## [id, display name, pad, x, z, yaw]
+const SITES: Array[Array] = [
+	[&"town", "Main Town Courtyard", &"main_street", 11.6, -28.4, 0.0],
+	[&"airfield", "Red Mesa Airfield", &"airfield", 28.4, -46.2, 90.0],
+	[&"harbor", "Kelp Bay Harbor", &"kelp_bay_port", -22.8, 18.6, 180.0],
+]
+
+enum Phase { IDLE, PERIMETER, LOCK, HOLD, VAULT, COOL }
+
+var hold_seconds := HOLD
+var linger_seconds := LINGER
+var cooldown := COOLDOWN
+var pack_size := PACK
+var world: Node
+var zone: Node3D
+var player: CharacterBody3D
+var hud: Hud
+var prompt: LootHud
+var trading: Trade
+var rows: Array[Dictionary] = []
+var views: Array[Node3D] = []
+var last_stimuli := 0
+var last_reward: Dictionary = {}
+var completed := 0
+var claimed: Dictionary = {}  # site index -> true after this player takes the cache
+
+var _shown := false
+var _clock := 0.0
+var _wave_wait := 0.0
+var _dice := RandomNumberGenerator.new()
+var _bound := false
+var _next_zombie := 7000
+var _took := false
+
+
+static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
+	var made := new()
+	made.setup(host, live_zone, who)
+	return made
+
+
+func setup(host: Node, live_zone: Node3D, who: CharacterBody3D, with_view := true) -> void:
+	name = "CoopRaids"
+	world = host
+	zone = live_zone
+	player = who
+	_shown = with_view
+	_fill_sites()
+
+
+func boot_rules() -> void:
+	name = "CoopRaids"
+	_shown = false
+	_fill_sites()
+	trading = Trade.new()
+	trading.boot_rules()
+
+
+func _ready() -> void:
+	if rows.is_empty():
+		_fill_sites()
+	_dice.randomize()
+	if trading == null:
+		trading = Trade.new()
+		trading.setup(world, zone, player, _shown)
+		add_child(trading)
+	if _shown:
+		prompt = LootHud.new()
+		prompt.name = "RaidPrompt"
+		add_child(prompt)
+		hud = Hud.new()
+		add_child(hud)
+		if zone:
+			for i in rows.size():
+				views.append(_raise(i))
+	_bind_net()
+	present(0.0)
+
+
+func _exit_tree() -> void:
+	if _bound and Net.message.is_connected(_hear):
+		Net.message.disconnect(_hear)
+		_bound = false
+	WorldStimuli.silence(self)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	if _owns_sim():
+		tick(delta, _bodies())
+	present(delta)
+	_maps()
+	if _shown:
+		_handle_input()
+
+
+func site_count() -> int:
+	return SITES.size()
+
+
+func site_at(i: int) -> Vector3:
+	return rows[i]["at"] if i >= 0 and i < rows.size() else Vector3.ZERO
+
+
+func lock_at(i: int) -> Vector3:
+	return rows[i]["lock"] if i >= 0 and i < rows.size() else Vector3.ZERO
+
+
+func vault_at(i: int) -> Vector3:
+	return rows[i]["vault"] if i >= 0 and i < rows.size() else Vector3.ZERO
+
+
+func phase_of(i: int) -> int:
+	return int(rows[i]["phase"]) if i >= 0 and i < rows.size() else Phase.IDLE
+
+
+func remaining_of(i: int) -> int:
+	return int(rows[i]["left"]) if i >= 0 and i < rows.size() else 0
+
+
+func hold_left(i: int) -> float:
+	return float(rows[i]["hold"]) if i >= 0 and i < rows.size() else 0.0
+
+
+func grounded(i: int) -> bool:
+	if i < 0 or i >= rows.size():
+		return false
+	var at: Vector3 = rows[i]["at"]
+	return absf(at.y - Places.height_at(at.x, at.z)) < 0.08
+
+
+func led_energy(i: int) -> float:
+	if i < 0 or i >= views.size():
+		return MeshKit.LED_GLOW
+	return MeshKit.led_energy(views[i].get_node_or_null(^"Breach") as Node3D)
+
+
+func crate_energy(i: int) -> float:
+	if i < 0 or i >= views.size():
+		return MeshKit.CRATE_GLOW
+	return MeshKit.crate_energy(views[i].get_node_or_null(^"Cache") as Node3D)
+
+
+func live(i: int) -> bool:
+	var phase := phase_of(i)
+	return phase == Phase.PERIMETER or phase == Phase.LOCK or phase == Phase.HOLD or phase == Phase.VAULT
+
+
+func near_site(spot: Vector3, reach := REACH) -> int:
+	var best := -1
+	var gap := reach
+	for i in rows.size():
+		for key in ["at", "lock", "vault"]:
+			var d := _flat(spot, rows[i][key])
+			if d <= gap and absf(spot.y - rows[i][key].y) < 3.4:
+				gap = d
+				best = i
+	return best
+
+
+func in_zone(i: int, spot: Vector3) -> bool:
+	if i < 0 or i >= rows.size():
+		return false
+	return _flat(spot, rows[i]["at"]) <= ZONE and absf(spot.y - rows[i]["at"].y) < 5.0
+
+
+func offer(spot: Vector3, key: String) -> Dictionary:
+	var i := near_site(spot)
+	if i < 0:
+		return {}
+	var phase := phase_of(i)
+	if phase == Phase.COOL:
+		return {"text": "RAID READY IN %d" % ceili(float(rows[i]["cool"])), "act": "", "i": i}
+	if phase == Phase.IDLE and _near(spot, rows[i]["at"], REACH):
+		return {"text": "%s  Breach Raid" % key, "act": "breach", "i": i}
+	if phase == Phase.PERIMETER:
+		return {"text": "CLEAR THE PERIMETER  %d LEFT" % remaining_of(i), "act": "", "i": i}
+	if phase == Phase.LOCK and _near(spot, rows[i]["lock"], REACH):
+		return {"text": "%s  Power the Lock" % key, "act": "lock", "i": i}
+	if phase == Phase.HOLD:
+		return {"text": "HOLD THE LOCK  %d" % ceili(hold_left(i)), "act": "", "i": i}
+	if phase == Phase.VAULT and _near(spot, rows[i]["vault"], REACH + 0.4):
+		if claimed.get(i, false):
+			return {"text": "CACHE CLAIMED", "act": "", "i": i}
+		return {"text": "%s  Claim Raid Cache" % key, "act": "claim", "i": i}
+	if phase == Phase.LOCK:
+		return {"text": "POWER THE LOCK TERMINAL", "act": "", "i": i}
+	return {"text": String(rows[i]["name"]).to_upper(), "act": "", "i": i}
+
+
+func start(i: int, spot: Vector3, reach := REACH) -> bool:
+	if i < 0 or i >= rows.size() or phase_of(i) != Phase.IDLE:
+		return false
+	if not _near(spot, rows[i]["at"], reach):
+		return false
+	rows[i]["phase"] = Phase.PERIMETER
+	rows[i]["left"] = pack_size
+	rows[i]["hold"] = 0.0
+	rows[i]["cool"] = 0.0
+	claimed.erase(i)
+	_spawn_pack(i, pack_size)
+	_announce(i, "RAID STARTED", "Clear the perimeter", "gold")
+	_sync()
+	return true
+
+
+func note_kill(i: int, n := 1) -> void:
+	if phase_of(i) != Phase.PERIMETER and phase_of(i) != Phase.HOLD:
+		return
+	if phase_of(i) == Phase.PERIMETER:
+		rows[i]["left"] = maxi(0, remaining_of(i) - n)
+		if remaining_of(i) <= 0:
+			rows[i]["phase"] = Phase.LOCK
+			_clear_pack(i)
+			_announce(i, "PERIMETER CLEAR", "Power the lock terminal", "ok")
+	_sync()
+
+
+func power_lock(i: int, spot: Vector3, reach := REACH) -> bool:
+	if phase_of(i) != Phase.LOCK:
+		return false
+	if not _near(spot, rows[i]["lock"], reach):
+		return false
+	rows[i]["phase"] = Phase.HOLD
+	rows[i]["hold"] = hold_seconds
+	_wave_wait = 0.35
+	_pulse(i)
+	_announce(i, "LOCK POWERED", "Hold the vault until it opens", "gold")
+	_sync()
+	return true
+
+
+func tick(delta: float, bodies: Array) -> void:
+	_clock += delta
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		match int(row["phase"]):
+			Phase.COOL:
+				row["cool"] = maxf(0.0, float(row["cool"]) - delta)
+				if float(row["cool"]) <= 0.0:
+					row["phase"] = Phase.IDLE
+					row["cool"] = 0.0
+					row["left"] = 0
+					claimed.erase(i)
+			Phase.PERIMETER:
+				_watch_pack(i)
+			Phase.HOLD:
+				_tick_hold(i, delta, bodies)
+			Phase.VAULT:
+				if float(row["hold"]) > 0.0:
+					row["hold"] = maxf(0.0, float(row["hold"]) - delta)
+					if float(row["hold"]) <= 0.0:
+						row["phase"] = Phase.COOL
+						row["cool"] = cooldown
+						_clear_pack(i)
+						_sync()
+	_trim_dead()
+
+
+func present(delta: float) -> void:
+	if not _shown or zone == null:
+		_refresh_hud()
+		return
+	for i in rows.size():
+		if i >= views.size():
+			break
+		var view := views[i]
+		view.global_position = zone.to_global(rows[i]["at"])
+		var look := "idle"
+		match phase_of(i):
+			Phase.PERIMETER, Phase.LOCK:
+				look = "live"
+			Phase.HOLD:
+				look = "alert"
+			Phase.COOL:
+				look = "cool"
+		MeshKit.set_breach(view.get_node(^"Breach") as Node3D, look)
+		MeshKit.strobe(view.get_node(^"Lock") as Node3D, phase_of(i) == Phase.HOLD, _clock)
+		MeshKit.open_vault(view.get_node(^"Vault") as Node3D, phase_of(i) == Phase.VAULT or phase_of(i) == Phase.COOL and claimed.get(i, false))
+		var cache := view.get_node(^"Cache") as Node3D
+		cache.visible = phase_of(i) == Phase.VAULT and not claimed.get(i, false)
+		if phase_of(i) == Phase.HOLD:
+			_pulse(i)
+	_refresh_hud()
+
+
+func claim(i: int, spot: Vector3) -> bool:
+	if phase_of(i) != Phase.VAULT:
+		return false
+	if claimed.get(i, false):
+		return false
+	if not _near(spot, rows[i]["vault"], REACH + 0.6):
+		return false
+	claimed[i] = true
+	_pay(i)
+	completed += 1
+	if float(rows[i]["hold"]) <= 0.0:
+		rows[i]["hold"] = linger_seconds
+	WorldStimuli.silence(self)
+	_announce(i, "RAID CACHE CLAIMED", "+$%d   +%d Scrap" % [CASH_PAY, SCRAP_PAY], "ok")
+	_sync()
+	return true
+
+
+func map_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for row in rows:
+		var at: Vector3 = row["at"]
+		spots.append(Vector2(at.x, at.z))
+	return spots
+
+
+func live_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	for i in rows.size():
+		if live(i):
+			var at: Vector3 = rows[i]["at"]
+			spots.append(Vector2(at.x, at.z))
+	return spots
+
+
+func pack() -> Array:
+	var packed: Array = []
+	for row in rows:
+		packed.append([int(row["phase"]), int(row["left"]), snappedf(float(row["hold"]), 0.1), snappedf(float(row["cool"]), 0.1)])
+	return packed
+
+
+static func unpack(payload: Variant) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	if typeof(payload) != TYPE_ARRAY:
+		return found
+	for i in mini(payload.size(), SITES.size()):
+		var row: Variant = payload[i]
+		if typeof(row) != TYPE_ARRAY or row.size() < 3:
+			continue
+		found.append({
+			"phase": clampi(int(row[0]), 0, Phase.COOL),
+			"left": maxi(0, int(row[1])),
+			"hold": maxf(0.0, float(row[2])),
+			"cool": maxf(0.0, float(row[3]) if row.size() > 3 else 0.0),
+		})
+	return found
+
+
+func follow(payload: Variant) -> void:
+	var next := unpack(payload)
+	for i in mini(rows.size(), next.size()):
+		var was := int(rows[i]["phase"])
+		rows[i]["phase"] = next[i]["phase"]
+		rows[i]["left"] = next[i]["left"]
+		rows[i]["hold"] = next[i]["hold"]
+		rows[i]["cool"] = next[i]["cool"]
+		if was == Phase.IDLE and phase_of(i) == Phase.PERIMETER:
+			_spawn_pack(i, remaining_of(i))
+		if was != Phase.VAULT and phase_of(i) == Phase.VAULT:
+			_announce(i, "VAULT OPEN", "Claim the raid cache", "ok")
+		if phase_of(i) == Phase.IDLE or phase_of(i) == Phase.COOL:
+			_clear_pack(i)
+
+
+func stimuli_live() -> bool:
+	return last_stimuli > 0 and WorldStimuli.count() > 0
+
+
+func _fill_sites() -> void:
+	if not rows.is_empty():
+		return
+	for site: Array in SITES:
+		var at := Places.stand([site[2], site[3], site[4]])
+		var yaw := deg_to_rad(float(site[5]))
+		var lock := Places.stand([site[2], float(site[3]) + cos(yaw) * 4.4, float(site[4]) + sin(yaw) * 4.4])
+		var vault := Places.stand([site[2], float(site[3]) + cos(yaw) * 7.2, float(site[4]) + sin(yaw) * 7.2])
+		rows.append({
+			"id": site[0],
+			"name": site[1],
+			"pad": site[2],
+			"at": at,
+			"lock": lock,
+			"vault": vault,
+			"yaw": float(site[5]),
+			"phase": Phase.IDLE,
+			"left": 0,
+			"hold": 0.0,
+			"cool": 0.0,
+			"pack": [],
+		})
+
+
+func _raise(i: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RaidSite%d" % i
+	add_child(root)
+	root.global_position = zone.to_global(rows[i]["at"])
+	var yaw := deg_to_rad(float(rows[i]["yaw"]))
+	var breach := MeshKit.breach()
+	breach.rotation.y = yaw
+	root.add_child(breach)
+	var lock := MeshKit.lock()
+	lock.position = Vector3(cos(yaw) * 4.4, 0.0, sin(yaw) * 4.4)
+	lock.rotation.y = yaw
+	root.add_child(lock)
+	var vault := MeshKit.vault()
+	vault.position = Vector3(cos(yaw) * 7.2, 0.0, sin(yaw) * 7.2)
+	vault.rotation.y = yaw
+	root.add_child(vault)
+	var cache := MeshKit.cache()
+	cache.position = Vector3(cos(yaw) * 7.2, 0.0, sin(yaw) * 8.6)
+	root.add_child(cache)
+	return root
+
+
+func _tick_hold(i: int, delta: float, bodies: Array) -> void:
+	if not _anyone_in(i, bodies):
+		return
+	rows[i]["hold"] = maxf(0.0, hold_left(i) - delta)
+	_pulse(i)
+	_wave_wait -= delta
+	if _wave_wait <= 0.0:
+		_wave_wait = WAVE_GAP
+		_spawn_pack(i, 2)
+	if hold_left(i) <= 0.0:
+		rows[i]["phase"] = Phase.VAULT
+		_clear_pack(i)
+		_announce(i, "VAULT OPEN", "Claim the raid cache", "ok")
+		_sync()
+
+
+func _anyone_in(i: int, bodies: Array) -> bool:
+	if bodies.is_empty():
+		return player == null
+	for body: Variant in bodies:
+		if body is Vector3 and in_zone(i, body):
+			return true
+	return false
+
+
+func _watch_pack(i: int) -> void:
+	var pack_nodes: Array = rows[i]["pack"]
+	if pack_nodes.is_empty():
+		return
+	var alive := 0
+	for zombie: Variant in pack_nodes:
+		if is_instance_valid(zombie) and zombie.get("dead") != true:
+			alive += 1
+			if player and zombie.get("player") == null:
+				zombie.player = player
+	if alive < remaining_of(i):
+		note_kill(i, remaining_of(i) - alive)
+
+
+func _spawn_pack(i: int, count: int) -> void:
+	if not _shown or zone == null or count <= 0:
+		return
+	var pack_nodes: Array = rows[i]["pack"]
+	for n in count:
+		var out := Vector2.from_angle(_dice.randf() * TAU) * (4.0 + _dice.randf() * 7.0)
+		var local: Vector3 = rows[i]["at"] + Vector3(out.x, 0.05, out.y)
+		var zombie := CharacterBody3D.new()
+		zombie.name = "RaidZombie%d" % _next_zombie
+		zombie.set_script(Zombie)
+		zombie.arena_id = _next_zombie
+		_next_zombie += 1
+		zombie.kind = Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
+		zombie.health = 3.0 if zombie.kind == Zombie.Kind.WALKER else 2.4
+		zombie.full_health = zombie.health
+		zombie.position = zone.to_global(local)
+		zombie.home = zombie.position
+		zombie.home_range = ZONE
+		if zone.get("nav_map") != null:
+			zombie.nav_map = zone.nav_map
+		if player:
+			zombie.player = player
+		add_child(zombie)
+		pack_nodes.append(zombie)
+	rows[i]["pack"] = pack_nodes
+
+
+func _clear_pack(i: int) -> void:
+	var pack_nodes: Array = rows[i]["pack"]
+	for zombie: Variant in pack_nodes:
+		if is_instance_valid(zombie):
+			zombie.queue_free()
+	rows[i]["pack"] = []
+
+
+func _trim_dead() -> void:
+	for i in rows.size():
+		var kept: Array = []
+		for zombie: Variant in rows[i]["pack"]:
+			if is_instance_valid(zombie) and zombie.get("dead") != true:
+				kept.append(zombie)
+			elif is_instance_valid(zombie) and zombie.get("dead") == true:
+				pass
+		rows[i]["pack"] = kept
+
+
+func _pulse(i: int) -> void:
+	var at := _scene_at(rows[i]["lock"] if phase_of(i) == Phase.HOLD else rows[i]["at"])
+	WorldStimuli.sound(WorldStimuli.Kind.HUM, at, HUM_RADIUS, self)
+	WorldStimuli.sound(WorldStimuli.Kind.GLOW, at, GLOW_RADIUS, self)
+	last_stimuli = WorldStimuli.count()
+
+
+func _pay(i: int) -> void:
+	var gun := GUNS[_dice.randi_range(0, GUNS.size() - 1)]
+	var tier := Rarity.roll("hotspot", _dice, false)
+	tier = maxi(tier, Rarity.Tier.RARE)
+	last_reward = {
+		"cash": CASH_PAY,
+		"scrap": SCRAP_PAY,
+		"ammo": AMMO_PAY,
+		"medkit": MEDKIT_PAY,
+		"weapon": gun,
+		"tier": tier,
+		"site": rows[i]["name"],
+	}
+	if world and world.get("trading"):
+		world.trading.add_cash(CASH_PAY, "Raid")
+		world.trading.add_scrap(SCRAP_PAY, "Raid")
+	if world and world.get("logistics") and world.logistics.get("pack"):
+		world.logistics.pack.add("medkit", MEDKIT_PAY)
+		world.logistics.pack.put({"id": "ammo", "n": 30 * AMMO_PAY, "weapon": gun})
+	if player:
+		if player.has_method("add_ammo"):
+			player.add_ammo()
+		if player.has_method("take_weapon"):
+			player.take_weapon(gun, tier)
+		if player.has_method("heal"):
+			player.heal(20.0)
+	if prompt:
+		prompt.toast("+$%d   +%d SCRAP   %s" % [CASH_PAY, SCRAP_PAY, Rarity.tier_name(tier)], Color("3DDC97"))
+
+
+func _refresh_hud() -> void:
+	if hud == null:
+		return
+	var shown := -1
+	var here := Vector3.ZERO
+	if player and zone:
+		here = zone.to_local(player.global_position)
+	for i in rows.size():
+		if live(i) and (player == null or in_zone(i, here) or _flat(here, rows[i]["at"]) < 42.0):
+			shown = i
+			break
+	if shown < 0:
+		hud.hide_run()
+		return
+	var stage := "STAGE 1 / 3    CLEAR THE PERIMETER"
+	var note := "%d defenders left" % remaining_of(shown)
+	var alert := false
+	match phase_of(shown):
+		Phase.LOCK:
+			stage = "STAGE 2 / 3    POWER THE LOCK"
+			note = "Activate the security terminal"
+		Phase.HOLD:
+			stage = "STAGE 2 / 3    HOLD THE LOCK"
+			note = "Vault opens in %d" % ceili(hold_left(shown))
+			alert = true
+		Phase.VAULT:
+			stage = "STAGE 3 / 3    CLAIM AND EXTRACT"
+			note = "Take the raid cache" if not claimed.get(shown, false) else "Cache claimed  ·  vault closing"
+	hud.show_run(String(rows[shown]["name"]).to_upper(), stage, note, alert)
+
+
+func _announce(i: int, big: String, small: String, kind: String) -> void:
+	if hud:
+		hud.announce(big, "%s  ·  %s" % [rows[i]["name"], small], kind)
+
+
+func _handle_input() -> void:
+	if prompt == null or player == null or zone == null:
+		return
+	if trading and trading.ui_open():
+		prompt.offer("", "")
+		return
+	var key := _key_name()
+	var pressed := Input.is_action_just_pressed("interact")
+	if _took:
+		_took = false
+		pressed = false
+	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true
+	if trading:
+		trading.tick(hands_free, key, pressed)
+		if trading.offered() != "":
+			prompt.offer("", "")
+			if pressed:
+				_took = true
+			return
+	if not hands_free:
+		prompt.offer("", "")
+		return
+	var here: Vector3 = zone.to_local(player.global_position)
+	var offer_row := offer(here, key)
+	if offer_row.is_empty():
+		prompt.offer("", "")
+		return
+	prompt.offer(key if String(offer_row.get("act", "")) != "" else "·", String(offer_row.get("text", "")))
+	if pressed and String(offer_row.get("act", "")) != "":
+		_act(String(offer_row["act"]), int(offer_row["i"]), here)
+		_took = true
+
+
+func _act(act: String, i: int, spot: Vector3) -> void:
+	if not _owns_sim() and Net.is_online():
+		Net.send({"t": "coop_raid", "act": act, "i": i})
+		return
+	match act:
+		"breach":
+			start(i, spot)
+		"lock":
+			power_lock(i, spot)
+		"claim":
+			claim(i, spot)
+
+
+func _maps() -> void:
+	if world == null:
+		return
+	var field = world.get("field_hud")
+	if field:
+		field.set("raids", live_spots())
+		if field.get("_strip"):
+			field._strip.queue_redraw()
+
+
+func _bodies() -> Array:
+	var spots: Array = []
+	if player and zone:
+		spots.append(zone.to_local(player.global_position))
+	if world:
+		var remotes: Variant = world.get("remotes")
+		if typeof(remotes) == TYPE_DICTIONARY:
+			for id: Variant in remotes:
+				var body: Node3D = remotes[id]
+				if is_instance_valid(body) and zone:
+					spots.append(zone.to_local(body.global_position))
+	return spots
+
+
+func _owns_sim() -> bool:
+	if world == null:
+		return true
+	if world.get("is_keeper") == true:
+		return true
+	if not Net.is_online():
+		return true
+	return false
+
+
+func _bind_net() -> void:
+	if _bound:
+		return
+	if not Net.message.is_connected(_hear):
+		Net.message.connect(_hear)
+		_bound = true
+
+
+func _hear(from: int, data: Dictionary) -> void:
+	var t := String(data.get("t", ""))
+	if t == "coop_raid_state":
+		follow(data.get("raid"))
+	elif t == "coop_raid" and _owns_sim():
+		var i := int(data.get("i", -1))
+		var spot := site_at(i)
+		if world and world.get("remotes") is Dictionary and world.remotes.has(from) and zone:
+			spot = zone.to_local(world.remotes[from].global_position)
+		_act_remote(String(data.get("act", "")), i, spot)
+	elif t == "coop_raid_kill" and _owns_sim():
+		note_kill(int(data.get("i", -1)), int(data.get("n", 1)))
+
+
+func _act_remote(act: String, i: int, spot: Vector3) -> void:
+	match act:
+		"breach":
+			start(i, spot, REACH + 1.6)
+		"lock":
+			power_lock(i, spot, REACH + 1.6)
+		"claim":
+			# Each game pays its own player. The vault stays open for the linger.
+			if phase_of(i) == Phase.VAULT and float(rows[i]["hold"]) <= 0.0:
+				rows[i]["hold"] = linger_seconds
+				_sync()
+
+
+func _sync() -> void:
+	if Net.is_online():
+		Net.send({"t": "coop_raid_state", "raid": pack()})
+
+
+func _scene_at(at: Vector3) -> Vector3:
+	return zone.to_global(at) if zone else at
+
+
+func _near(spot: Vector3, at: Vector3, reach: float) -> bool:
+	return _flat(spot, at) <= reach and absf(spot.y - at.y) < 3.4
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func _key_name() -> String:
+	if not Input.get_connected_joypads().is_empty():
+		return Settings.pad_binding_label("interact", Settings.values)
+	return Settings.binding_label("interact", Settings.values)

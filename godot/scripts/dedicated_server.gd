@@ -12,6 +12,8 @@ const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+const LivePings := preload("res://scripts/live_pings.gd")
+const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 
 const PROTOCOL := 1
@@ -601,6 +603,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_roadkill(rec, data)
 		"supply", "refill":
 			_handle_supply(rec)
+		"ow_mark":
+			_accept_mark(rec, data)
+		"ow_emote":
+			_accept_emote(rec, data)
 		"look", "hello":
 			if op == "hello":
 				# A new arrival also needs to know how everyone already here looks.
@@ -882,6 +888,7 @@ func _broadcast_snapshots() -> void:
 				"dn": other.get("downed", false), "hp": other.get("health", 100.0), "rv": other.get("reviving", 0),
 				"kills": int(other.get("kills", 0)), "zk": int(other.get("zombie_kills", 0)),
 				"drops": int(other.get("drops", 0)), "ping": _peer_ping(other),
+				"em": String(other.get("emote", "")),
 			})
 		_link.send_to(rec["peer"], {
 			"op": "snap",
@@ -890,6 +897,20 @@ func _broadcast_snapshots() -> void:
 			"players": players,
 			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot()},
 		}, false)
+
+
+func _accept_mark(rec: Dictionary, data: Dictionary) -> void:
+	var packet := LivePings.server_accept(rec, data, Time.get_ticks_msec(), rec["body"].global_position)
+	if packet.is_empty():
+		return
+	_link.broadcast(packet, true)
+
+
+func _accept_emote(rec: Dictionary, data: Dictionary) -> void:
+	var packet := PlayerEmotes.server_accept(rec, data, Time.get_ticks_msec())
+	if packet.is_empty():
+		return
+	_link.broadcast(packet, true)
 
 
 func _feed(kind: String, data: Dictionary, skip: ENetPacketPeer = null) -> void:

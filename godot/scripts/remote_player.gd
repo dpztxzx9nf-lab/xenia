@@ -24,6 +24,7 @@ var _look := {}
 var _look_applied := false
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
+const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
@@ -36,9 +37,13 @@ var got_state := false
 var frame := Vector3.ZERO
 var net_crouching := false
 var net_speed := 0.0
+var emote := ""
+var _emote_t := 0.0
+var _emote_rifle := true
 
 
 func _ready() -> void:
+	process_priority = 90
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
@@ -259,8 +264,52 @@ func _process(delta: float) -> void:
 	net_speed = speed
 	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
+	if humanoid.has_method("_apply_pose"):
+		humanoid._apply_pose(delta)
+	_tick_emote(delta, sprinting, raising)
 	_render_queued_shots(now)
 	refresh_tag()
+
+
+func play_emote(kind: String) -> void:
+	emote = PlayerEmotes.clean_kind(kind)
+	_emote_t = 0.0
+	if emote == "":
+		_show_emote_rifle(false)
+
+
+func follow_emote(kind: String) -> void:
+	kind = PlayerEmotes.clean_kind(kind)
+	if kind == emote:
+		return
+	play_emote(kind)
+
+
+func _tick_emote(delta: float, sprinting: bool, raising: bool) -> void:
+	if emote == "":
+		return
+	if sprinting or raising or is_down():
+		play_emote("")
+		return
+	_emote_t += delta
+	if _emote_t >= PlayerEmotes.LIFE:
+		play_emote("")
+		return
+	_show_emote_rifle(true)
+	PlayerEmotes.apply_to(humanoid, emote, _emote_t, 1.0)
+
+
+func _show_emote_rifle(hide: bool) -> void:
+	if humanoid == null:
+		return
+	var rifle = humanoid.get("_rifle")
+	if rifle == null:
+		return
+	if hide:
+		_emote_rifle = rifle.visible
+		rifle.visible = false
+	else:
+		rifle.visible = _emote_rifle and _weapon != ""
 
 
 static func _q(a) -> Quaternion:

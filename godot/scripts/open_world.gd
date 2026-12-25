@@ -17,6 +17,8 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const NightLights := preload("res://scripts/world_gen/night_lights.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
 const LiveSocial := preload("res://scripts/live_social.gd")
+const LivePings := preload("res://scripts/live_pings.gd")
+const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
@@ -110,6 +112,8 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var social: LiveSocial
+var live_pings: LivePings
+var player_emotes: PlayerEmotes
 var _events: WorldEvents
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -228,6 +232,14 @@ func _furnish() -> void:
 	add_child(field_hud)
 	social = LiveSocial.new()
 	add_child(social)
+	live_pings = LivePings.new()
+	live_pings.setup(self, player)
+	live_pings.name_of = _local_title
+	live_pings.frame_of = func() -> Vector3: return _frame
+	add_child(live_pings)
+	player_emotes = PlayerEmotes.new()
+	player_emotes.setup(self, player)
+	add_child(player_emotes)
 	_run_view.top = FieldHud.BELOW
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
@@ -718,6 +730,18 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 			if typeof(look) == TYPE_DICTIONARY:
 				_names[from] = _clean_name(String(look.get("name", "")))
 			super._on_net_message(from, data)
+		"ow_mark":
+			if live_pings and not Net.using_dedicated:
+				var mark := data.duplicate()
+				mark["id"] = from
+				if not mark.has("name"):
+					mark["name"] = _survivor_name(from)
+				live_pings.accept(mark)
+		"ow_emote":
+			if player_emotes and not Net.using_dedicated:
+				var gesture := data.duplicate()
+				gesture["id"] = from
+				player_emotes.accept(gesture)
 		_:
 			super._on_net_message(from, data)
 
@@ -1247,6 +1271,8 @@ func _add_to_state(st: Dictionary) -> void:
 	st["kills"] = player.kills
 	if _reviving != 0:
 		st["rv"] = _reviving
+	if player_emotes and player_emotes.current != "":
+		st["em"] = player_emotes.current
 
 
 func _on_local_shot(from: Vector3, ends: Array) -> void:
@@ -1500,6 +1526,8 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 			body.push_state(row)
 			if row.has("hp") and body.has_method("set_health"):
 				body.set_health(float(row.get("hp", 100.0)))
+			if body.has_method("follow_emote"):
+				body.follow_emote(String(row.get("em", "")))
 			_remember_board_row(row)
 		_remember_board_row({
 			"id": Net.local_id,
@@ -1534,6 +1562,12 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			_saw_feed = true
 			if social:
 				social.push_kind(String(data.get("kind", "")), data)
+		"ow_mark":
+			if live_pings:
+				live_pings.accept(data)
+		"ow_emote":
+			if player_emotes:
+				player_emotes.accept(data)
 		"peer":
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("join", data)

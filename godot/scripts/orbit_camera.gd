@@ -104,6 +104,9 @@ var _tech_roll := 0.0
 var _bob_phase := 0.0
 var _bob_depth := 0.0
 var _bob := 0.0
+## Open-world aim sway. Matches leave this at 0. Survival sets 1, tea lowers it, chill raises it.
+var aim_sway := 0.0
+var _aim_sway_age := 0.0
 var _camera_reach := 1.0
 var _avatar_occluded := false
 var _occluded_mesh_layers: Dictionary = {}
@@ -540,6 +543,7 @@ func _physics_process(delta: float) -> void:
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
 	_advance_bob(delta)
+	_aim_sway_age += delta
 	var side := -1.0 if Boot.camera_left_shoulder else 1.0
 	_shoulder_side = lerpf(_shoulder_side, side, 1.0 - exp(-FRAMING_RESPONSE * delta))
 	_transport_up(Boot.surface_up(_follow))
@@ -764,8 +768,13 @@ func _apply_look(heading: Vector3) -> void:
 	# Preserve shoulder framing without aiming at a fixed point.
 	var shake := float(Settings.get_value("shake"))
 	var framing_yaw := 0.0 if in_eye_view() else _shoulder_yaw() * (1.0 - smoothstep(0.0, 1.0, _to_eye))
-	var facing := Basis(_up, framing_yaw + _recoil_yaw + _shake_yaw * shake) * heading
-	var view_pitch := clampf(pitch + _recoil_pitch + _shake_pitch * shake, -LOOK_LIMIT, LOOK_LIMIT)
+	var sway_yaw := 0.0
+	var sway_pitch := 0.0
+	if _is_aiming and aim_sway > 0.0:
+		sway_yaw = sin(_aim_sway_age * 1.7) * 0.006 * aim_sway
+		sway_pitch = cos(_aim_sway_age * 1.3) * 0.004 * aim_sway
+	var facing := Basis(_up, framing_yaw + _recoil_yaw + _shake_yaw * shake + sway_yaw) * heading
+	var view_pitch := clampf(pitch + _recoil_pitch + _shake_pitch * shake + sway_pitch, -LOOK_LIMIT, LOOK_LIMIT)
 	var direction := Basis(facing.cross(_up).normalized(), view_pitch) * facing
 	camera.look_at(camera.global_position + direction, _up)
 	if in_eye_view():

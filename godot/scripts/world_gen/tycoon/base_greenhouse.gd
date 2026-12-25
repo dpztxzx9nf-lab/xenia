@@ -433,6 +433,9 @@ func harvest(i: int, bed: int) -> int:
 	WorldSfx.play_pickup(player.global_position)
 	prompt.toast("+%d %s%s" % [many, Crops.label(crop), "   +1 seed" if kept else ""], Crops.tint(crop))
 	save()
+	var kit = _clan.get_parent().get("survival") if _clan else null
+	if kit and kit.has_method("on_greenhouse_harvest"):
+		kit.on_greenhouse_harvest(crop, many)
 	return many
 
 
@@ -531,6 +534,34 @@ func drink_tonic() -> String:
 	return ""
 
 
+func _kit():
+	return _clan.get_parent().get("survival") if _clan else null
+
+
+func _can_eat_greens() -> bool:
+	var kit = _kit()
+	if kit and kit.satchel.food.get("greenhouse_greens", 0) > 0:
+		return true
+	for crop: String in Crops.IDS:
+		if satchel.crops[crop] > 0:
+			return true
+	return false
+
+
+func _eat_greens() -> String:
+	var kit = _kit()
+	if kit == null or not kit.has_method("eat_greens") or not kit.eat_greens():
+		return "Nothing to eat"
+	return ""
+
+
+func _pack_field_bandage() -> String:
+	var kit = _kit()
+	if kit == null or not kit.has_method("craft_bandage") or not kit.craft_bandage():
+		return "Needs %d Med-Herb" % Crops.BANDAGE_HERBS
+	return ""
+
+
 func _say(why: String, done: String) -> String:
 	if why != "" and player.get("_audio"):
 		player._audio.play_cue("deny")
@@ -555,6 +586,8 @@ func bench_rows() -> Array[Dictionary]:
 		{"id": "bandage", "line": "Apply Bandage  +%d health    %d Med-Herb" % [int(Crops.BANDAGE_HEALS), Crops.BANDAGE_HERBS], "off": herbs < Crops.BANDAGE_HERBS},
 		{"id": "brew", "line": "Brew Stamina Tonic    %d Stamina Root" % Crops.TONIC_ROOTS, "off": satchel.crops["stamina_root"] < Crops.TONIC_ROOTS},
 		{"id": "drink", "line": "Drink Stamina Tonic  x%d    [O] anywhere" % satchel.tonics, "off": satchel.tonics < 1},
+		{"id": "greens", "line": "Eat Greenhouse Greens", "off": not _can_eat_greens()},
+		{"id": "field_bandage", "line": "Pack Field Bandage    %d Med-Herb" % Crops.BANDAGE_HERBS, "off": herbs < Crops.BANDAGE_HERBS},
 		{"id": "glass", "line": "Repair Glass  %d out    %d Scrap" % [out, out * PANE_SCRAP] if out > 0 else "All the glass is whole", "off": out < 1 or scrap < PANE_SCRAP},
 		{"id": "upgrade", "line": "Greenhouse is at the top tier" if top else "Upgrade to Tier %d    %d Scrap" % [unit.tier + 1, upgrade_cost(_open_i)], "off": top or scrap < upgrade_cost(_open_i)},
 	]
@@ -573,6 +606,10 @@ func use_bench(id: String) -> String:
 			return _say(brew_tonic(), "Stamina Tonic brewed. [O] drinks it")
 		"drink":
 			return _say(drink_tonic(), "Sprint and swing without tiring")
+		"greens":
+			return _say(_eat_greens(), "Greenhouse Greens")
+		"field_bandage":
+			return _say(_pack_field_bandage(), "Field Bandage packed")
 		"glass":
 			return _say(repair_all(_open_i), "Glass repaired")
 		"upgrade":

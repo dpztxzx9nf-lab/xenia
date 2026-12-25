@@ -1,0 +1,137 @@
+extends "res://tools/qa_open_world.gd"
+## Airborne supply drops and highway convoy ambushes.
+## godot --headless --path godot res://tools/qa_supply_drops.tscn -- --no-signin
+
+const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
+const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
+const WorldGrade := preload("res://scripts/world_grade.gd")
+
+var events: Node3D
+
+
+func _ready() -> void:
+	Engine.max_fps = 0
+	seed(11)
+	WorldStimuli.reset()
+	p = load("res://scenes/play.tscn").instantiate()
+	add_child(p)
+	for pack in p._packs:
+		pack["rest"] = 99999.0
+	clear_all()
+	await ticks(28)
+	events = p.get_node_or_null("SupplyDrops")
+	ok("PLAY raises the supply-drop events", events != null)
+	if events == null:
+		print("DONE fails=", fails)
+		get_tree().quit(1)
+		return
+	events.fast = true
+	_check_glow_rules()
+	await _check_drop()
+	await _check_convoy()
+	print("DONE fails=", fails)
+	get_tree().quit(mini(fails, 1))
+
+
+func _check_glow_rules() -> void:
+	ok("smoke glow sits above the AgX threshold", Meshes.GLOW_SMOKE > 1.2 and Meshes.GLOW_SMOKE > WorldGrade.GLOW_FROM, Meshes.GLOW_SMOKE)
+	ok("beacon glow sits above the AgX threshold", Meshes.GLOW_BEACON > 1.2, Meshes.GLOW_BEACON)
+	ok("flare fire glow sits above the AgX threshold", Meshes.GLOW_FIRE > 1.2, Meshes.GLOW_FIRE)
+
+
+func _check_drop() -> void:
+	var site: Vector3 = Places.field_site(&"main_street")
+	site.x += 10.0
+	site.z -= 8.0
+	site.y = Places.height_at(site.x, site.z)
+	events.force_drop(site)
+	ok("the flyover starts", events.drop.phase == Drop.Phase.FLYOVER, events.drop.phase)
+	ok("the HUD/radio announce the inbound drop", "AIRBORNE SUPPLY DROP" in events.announced, events.announced)
+	ok("a live drop pin is on the map", events.map_spot().is_finite(), events.map_spot())
+	await ticks(2)
+	ok("the compass can read the live drop", p.field_hud.air_drop_at.is_finite(), p.field_hud.air_drop_at)
+	var saw_plane := events.drop.get_node_or_null("Aircraft") != null
+	ok("a high-altitude aircraft is on the flyover", saw_plane, saw_plane)
+	var waited := 0.0
+	while events.drop.phase == Drop.Phase.FLYOVER and waited < 3.0:
+		await ticks(4)
+		waited += 4.0 / 60.0
+	ok("the crate leaves under a parachute", events.drop.phase == Drop.Phase.DESCENT, events.drop.phase)
+	ok("the parachute is a real swaying canopy", events.drop.get_node_or_null("Parachute") != null)
+	waited = 0.0
+	while events.drop.phase == Drop.Phase.DESCENT and waited < 4.0:
+		await ticks(4)
+		waited += 4.0 / 60.0
+	ok("the crate lands on the terrain", events.drop.phase == Drop.Phase.LANDED and events.drop.landed_thud, [events.drop.phase, events.drop.crate_local()])
+	var ground := Places.height_at(events.drop.site.x, events.drop.site.z)
+	ok("the landed crate sits on the ground", absf(events.drop.crate_local().y - ground) < 0.35, [events.drop.crate_local().y, ground])
+	ok("orange smoke and a blinking beacon light", events.drop.smoke_on and events.drop.beacon_on and events.drop.glow_energy() > 1.2, events.drop.glow_energy())
+	ok("landing raises WorldStimuli sound and light", events.drop.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
+	var heard := WorldStimuli.strongest(p.zone.to_global(events.drop.site) + Vector3(12, 0, 0))
+	ok("nearby zombies can be drawn to the drop", heard != null, heard.kind if heard else -1)
+	var cash_was: int = p.trading.cash
+	var scrap_was: int = p.trading.scrap
+	put(events.drop.site + Vector3(0.4, 0.15, 0.6))
+	await ticks(8)
+	events.tick(true, "E", false)
+	ok("[E] offers the security latch", "Unlock Supply Crate" in events.offered(), events.offered())
+	events.tick(true, "E", true)
+	ok("the latch starts a timed unlock", events.drop.phase == Drop.Phase.UNLOCKING, events.drop.phase)
+	waited = 0.0
+	while events.drop.phase == Drop.Phase.UNLOCKING and waited < 2.0:
+		events.drop.tick(0.1)
+		events.tick(true, "E", false)
+		await ticks(2)
+		waited += 0.1
+	ok("the crate pops open after the latch", events.drop.opened and events.drop.phase == Drop.Phase.OPENED, events.drop.phase)
+	await ticks(4)
+	ok("opening pays Cash", p.trading.cash > cash_was, [cash_was, p.trading.cash, events.last_reward])
+	ok("opening pays Scrap", p.trading.scrap > scrap_was, [scrap_was, p.trading.scrap])
+	ok("the drop reward includes a high-tier gun", events.last_reward.get("drop", {}).get("gun", "") != "", events.last_reward.get("drop", {}))
+
+
+func _check_convoy() -> void:
+	events.force_convoy()
+	ok("the convoy ambush is live", events.convoy.live, events.convoy.site)
+	ok("the armored truck is a real body", events.convoy.truck != null and events.convoy.truck.get_node_or_null("Solid") != null)
+	ok("the escort is a wreck, never an intact car", events.convoy.wreck != null and events.convoy.wreck.rotation_degrees.z > 40.0, events.convoy.wreck.rotation_degrees if events.convoy.wreck else Vector3.ZERO)
+	ok("burning road flares are planted", events.convoy.flares.size() >= 3, events.convoy.flares.size())
+	ok("flare fire glows past 1.2", events.convoy.flare_energy() > 1.2, events.convoy.flare_energy())
+	ok("red fuel barrels stand at the wreck", events.convoy.barrels.size() >= 2 and events.convoy.barrels[0].grounded, events.convoy.barrels.size())
+	ok("a guard pack of real zombies holds the site", events.convoy.guard_count() >= 4, events.convoy.guard_count())
+	ok("the wreckage draws zombies with WorldStimuli", events.convoy.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
+	ok("the convoy pin is live", events.convoy_map_spot().is_finite(), events.convoy_map_spot())
+	await ticks(2)
+	ok("the compass can read the live convoy", p.field_hud.convoy_at.is_finite(), p.field_hud.convoy_at)
+	var blown: bool = events.convoy.blow_barrel(0)
+	ok("a red fuel barrel explodes", blown and events.convoy.barrels[0].dead, events.convoy.barrels[0].dead)
+	var cash_was: int = p.trading.cash
+	var scrap_was: int = p.trading.scrap
+	put(events.convoy.truck_local() + Vector3(1.5, 0.15, 1.7))
+	await ticks(8)
+	events.tick(true, "E", false)
+	ok("[E] offers a truck search", "Search Armored Truck" in events.offered() or "Open Cargo Doors" in events.offered(), events.offered())
+	if "Search Armored Truck" in events.offered():
+		events.tick(true, "E", true)
+		ok("searching the truck pays out", events.convoy.truck_searched and p.trading.cash > cash_was, [cash_was, p.trading.cash])
+	else:
+		put(events.convoy.truck_local() + Vector3(1.6, 0.15, 1.8))
+		await ticks(6)
+		events.tick(true, "E", true)
+		ok("searching the truck pays out", events.convoy.truck_searched, events.offered())
+	cash_was = p.trading.cash
+	put(events.convoy.wreck_local() + Vector3(0.3, 0.2, 0.4))
+	await ticks(8)
+	events.tick(true, "E", true)
+	ok("the overturned escort is searchable", events.convoy.wreck_searched, events.offered())
+	cash_was = p.trading.cash
+	scrap_was = p.trading.scrap
+	put(events.convoy.cargo_local() + Vector3(0.2, 0.15, -0.3))
+	await ticks(8)
+	events.tick(true, "E", false)
+	ok("[E] offers the rear cargo doors", "Open Cargo Doors" in events.offered(), events.offered())
+	events.tick(true, "E", true)
+	ok("opening the cargo doors pays Cash and Scrap", events.convoy.cargo_open and p.trading.cash > cash_was and p.trading.scrap > scrap_was, [cash_was, p.trading.cash, scrap_was, p.trading.scrap])
+	ok("the cargo haul includes a weapon", events.last_reward.get("cargo", {}).get("gun", "") != "", events.last_reward.get("cargo", {}))
+	p.queue_free()
+	await ticks(2)

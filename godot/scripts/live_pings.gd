@@ -73,7 +73,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_G:
 			ping_key = true
-		elif event.physical_keycode == KEY_Z and not _riding():
+		elif event.physical_keycode == KEY_Z and not _riding() and not _low_stance():
 			ping_key = true
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_MIDDLE:
 		ping_key = true
@@ -480,6 +480,10 @@ func _can_listen() -> bool:
 
 func _riding() -> bool:
 	return world != null and world.has_method("_riding") and world._riding()
+
+
+func _low_stance() -> bool:
+	return player != null and (player.get("net_crouching") == true or player.get("net_prone") == true)
 
 
 func _is_zombie(collider: Variant) -> bool:

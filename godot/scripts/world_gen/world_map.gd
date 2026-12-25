@@ -326,9 +326,12 @@ func _draw_sheet() -> void:
 	for id in Places.PLACES:
 		_draw_place(id, me)
 	_draw_drop()
+	_draw_air_drop()
+	_draw_convoy()
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
+	_draw_vaults()
 	_draw_raids()
 	_draw_trade()
 	_draw_pings()
@@ -403,6 +406,22 @@ func _draw_extracts() -> void:
 		_text(_sheet, at + Vector2(12, 4), "EXTRACT", 13, Color("B8F4FF"), false)
 
 
+func _draw_vaults() -> void:
+	# Closer in there is room for what each one is called.
+	var close := _zoom >= 3.0
+	for row in vault_rows():
+		var at := place_on(row["at"])
+		if close:
+			Pins.hatch(_sheet, at, 9.0, row["tint"])
+			_text(_sheet, at + Vector2(15, -1), String(row["name"]).to_upper(), 13, INK, false)
+			_text(_sheet, at + Vector2(15, 13), row["status"], 12, row["tint"], false)
+		else:
+			# From further off it stands below the badge of its place, not on top of it.
+			at += Vector2(0, 25)
+			Pins.hatch(_sheet, at, 5.5, row["tint"])
+			_text(_sheet, at + Vector2(12, 4), row["status"], 12, row["tint"], false)
+
+
 func _draw_bases() -> void:
 	var font := get_theme_default_font()
 	for row in base_marks():
@@ -441,6 +460,26 @@ func _draw_drop() -> void:
 	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
 	_sheet.draw_circle(at, 8.0, Color("FF8A2A"), true, -1.0, true)
 	_text(_sheet, at + Vector2(12, 4), "DROP", 13, Color("FFD2A8"), false)
+
+
+func _draw_air_drop() -> void:
+	var spot := air_drop_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.5, Color("FF8A2A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "SUPPLY DROP", 13, Color("FFD2A8"), false)
+
+
+func _draw_convoy() -> void:
+	var spot := convoy_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.0, Color("E23A3A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "CONVOY", 13, Color("FFB0A8"), false)
 
 
 func _draw_place(id: StringName, me: Vector2) -> void:
@@ -543,6 +582,8 @@ func _draw_side() -> void:
 	_text(_side, Vector2(x + 26, y + 33), "Drop", 15, INK, false)
 	_side.draw_circle(Vector2(x + 82, y + 28), 7.0, Color("C4453A"), false, 2.0, true)
 	_text(_side, Vector2(x + 96, y + 33), "Hotspot", 15, INK, false)
+	Pins.hatch(_side, Vector2(x + 168, y + 28), 6.0, Color("F2776B"))
+	_text(_side, Vector2(x + 184, y + 33), "Bunker vault", 15, INK, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "CLICK  Travel / waypoint      RIGHT CLICK  Clear", 14, DIM, false)
@@ -573,6 +614,24 @@ func hotspots() -> Array[Vector2]:
 func drop_spot() -> Vector2:
 	if play_root and play_root.get("_drop_view"):
 		return play_root._drop_view.drop_map_spot()
+	return Vector2.INF
+
+
+## Where the live airborne supply drop is, or Vector2.INF.
+func air_drop_spot() -> Vector2:
+	if play_root:
+		var drops: Node = play_root.get_node_or_null("SupplyDrops")
+		if drops and drops.has_method("map_spot"):
+			return drops.map_spot()
+	return Vector2.INF
+
+
+## Where the live highway convoy ambush is, or Vector2.INF.
+func convoy_spot() -> Vector2:
+	if play_root:
+		var drops: Node = play_root.get_node_or_null("SupplyDrops")
+		if drops and drops.has_method("convoy_map_spot"):
+			return drops.convoy_map_spot()
 	return Vector2.INF
 
 
@@ -620,6 +679,14 @@ func extract_spots() -> Array[Vector2]:
 	if play_root and play_root.get("extract_beacons"):
 		spots = play_root.extract_beacons.map_spots()
 	return spots
+
+
+## The entrances of the bunker vaults: {at, name, status, tint, phase}.
+func vault_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("bunkers"):
+		rows = play_root.bunkers.map_rows()
+	return rows
 
 
 ## Every clan base, as clan_bases.gd describes them.

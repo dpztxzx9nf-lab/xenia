@@ -40,6 +40,7 @@ const Brawl := preload("res://scripts/melee_combat.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Casing := preload("res://scripts/casing.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
+const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 
 signal practice_round_fired
 signal hit_damage(amount: float, tint: Color)
@@ -72,6 +73,8 @@ var brawl: Brawl  # Stamina, the smash and the kick.
 ## Open-world food, bleeding, bandages and weather. Matches and practice leave this empty.
 var survival: Node = null
 var grapple: GrappleWinch
+var stealth: StealthStance
+var takedown: Node
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
 ## Plates from the open world's loot crates. They take a hit before health does.
@@ -163,6 +166,7 @@ var net_speed := 0.0
 var net_sprinting := false
 var net_tactical := false
 var net_crouching := false
+var net_prone := false
 var _turning_from_sprint := false
 var net_raising := false
 var net_pitch := 0.0
@@ -223,6 +227,9 @@ func _ready() -> void:
 	grapple = GrappleWinch.new()
 	grapple.setup(self)
 	add_child(grapple)
+	stealth = StealthStance.new()
+	stealth.setup(self)
+	add_child(stealth)
 
 
 ## The open world's extra ways of getting about: the winch, and vaulting out of a sprint.
@@ -395,7 +402,7 @@ func _on_foot_contact(_left: bool) -> void:
 	pass
 
 
-func _tick_footsteps(delta: float, sprinting: bool, crouching: bool) -> void:
+func _tick_footsteps(delta: float, sprinting: bool, crouching: bool, prone := false) -> void:
 	if dying or Boot.map_open or match_controls_locked or not is_on_floor():
 		_step_travel = 0.0
 		return
@@ -404,7 +411,9 @@ func _tick_footsteps(delta: float, sprinting: bool, crouching: bool) -> void:
 		_step_travel = 0.0
 		return
 	var spacing := 1.72
-	if crouching:
+	if prone:
+		spacing = 1.05
+	elif crouching:
 		spacing = 1.28
 	elif tactical and sprinting:
 		spacing = 2.28
@@ -414,8 +423,8 @@ func _tick_footsteps(delta: float, sprinting: bool, crouching: bool) -> void:
 	if _step_travel < spacing:
 		return
 	_step_travel = fmod(_step_travel, spacing)
-	WorldSfx.play_footstep(global_position, WorldSfx.surface_under(self), pace, crouching, sprinting)
-	WorldStimuli.footstep(global_position, crouching, sprinting, self)
+	WorldSfx.play_footstep(global_position, WorldSfx.surface_under(self), pace, crouching or prone, sprinting)
+	WorldStimuli.footstep(global_position, crouching, sprinting, self, prone)
 
 
 func _track_landing(delta: float, approach: float, aiming: bool) -> void:
@@ -445,6 +454,12 @@ func ammo_text() -> String:
 	if _reloading:
 		return "RELOAD  %d / %d" % [int(bag["mag"]), int(bag["reserve"])]
 	return "%d / %d" % [int(bag["mag"]), int(bag["reserve"])]
+
+
+func _stealth_scale(node: Node) -> float:
+	if takedown and takedown.has_method("strike_scale"):
+		return float(takedown.strike_scale(node))
+	return 1.0
 
 
 func combat_targets() -> Array[Node]:
@@ -613,7 +628,7 @@ func try_attack() -> void:
 		if node.has_method("take_hit"):
 			if humanoid and humanoid.has_method("connect_swing"):
 				humanoid.connect_swing()
-			var dealt := _hurt_combat_target(node, MELEE_DAMAGE, Zombie.Zone.MELEE)
+			var dealt := _hurt_combat_target(node, MELEE_DAMAGE * _stealth_scale(node), Zombie.Zone.MELEE)
 			if dealt > 0.0:
 				_mark_hit(Zombie.Zone.MELEE, dealt)
 	_break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE)
@@ -832,7 +847,7 @@ func _strike() -> void:
 	var best_zone := Zombie.Zone.MELEE
 	for i in mini(reached.size(), int(moves["targets"]) + int(smash)):
 		var node: Node = reached[i][1]
-		var amount := power * (1.0 if i == 0 else 0.7)
+		var amount := power * (1.0 if i == 0 else 0.7) * _stealth_scale(node)
 		var zone := Zombie.Zone.MELEE
 		if i == 0 and node.has_method("zone_on_ray") and node.zone_on_ray(from, dir, 1.0) == Zombie.Zone.HEAD:
 			zone = Zombie.Zone.HEAD
@@ -1873,12 +1888,20 @@ func _physics_process(delta: float) -> void:
 	var locked_move: bool = chat_controls_locked or overlay_locked or _fixed_practice_stance()
 	if movement_tech:
 		crouching = movement_tech.filter_crouch(delta, crouching, net_sprinting, locked_move)
+	if stealth:
+		crouching = stealth.filter_crouch(delta, crouching, locked_move)
+	var proning: bool = stealth != null and stealth.is_prone()
 	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose)
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
 		tactical = false
+	if stealth and stealth.blocks_sprint():
+		sprinting = false
+		tactical = false
 	var speed := WALK_SPEED
-	if crouching:
+	if proning:
+		speed = stealth.crawl_speed()
+	elif crouching:
 		speed = CROUCH_SPEED
 	elif tactical:
 		speed = TAC_SPRINT_SPEED
@@ -1908,9 +1931,11 @@ func _physics_process(delta: float) -> void:
 		if not is_on_floor():
 			radial -= GRAVITY * delta
 		elif not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
-				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()):
+				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()) \
+				and not (stealth and stealth.blocks_jump()):
 			radial = JUMP_VELOCITY
 			WorldSfx.play_jump(global_position)
+			WorldStimuli.jumped(global_position, self)
 		elif movement_tech and movement_tech.jump_cancel_wanted() and is_on_floor():
 			radial = JUMP_VELOCITY
 		var accel := ACCEL if is_on_floor() else AIR_ACCEL
@@ -1925,8 +1950,10 @@ func _physics_process(delta: float) -> void:
 	Career.note_travel(self)
 	if movement_tech:
 		movement_tech.after_move(delta, up)
+	if stealth:
+		stealth.after_move(delta)
 	_track_landing(delta, -radial, aiming_pose)
-	_tick_footsteps(delta, sprinting, crouching)
+	_tick_footsteps(delta, sprinting, crouching, proning)
 
 	up = _movement_up()
 	up_direction = up
@@ -1964,7 +1991,7 @@ func _physics_process(delta: float) -> void:
 	# Animate actual travel (including when a wall stops the capsule), not
 	# requested speed. Keep acceleration and combat movement unchanged.
 	var travel := get_real_velocity().slide(up)
-	var pose_crouch: bool = crouching or (movement_tech != null and movement_tech.wants_crouch())
+	var pose_crouch: bool = crouching or proning or (movement_tech != null and movement_tech.wants_crouch())
 	humanoid.set_player_stance(pose_crouch, travel, shoulder_aim and is_on_floor())
 	humanoid.set_weapon_pose(phase, pitch)
 	humanoid.animate(delta, travel.length(), sprinting, is_on_floor(), pose_crouch, weapon != "")
@@ -1972,6 +1999,7 @@ func _physics_process(delta: float) -> void:
 	net_sprinting = sprinting
 	net_tactical = tactical and sprinting
 	net_crouching = pose_crouch
+	net_prone = proning
 	net_raising = raising
 	net_pitch = pitch
 	if camera_rig:
@@ -1979,6 +2007,8 @@ func _physics_process(delta: float) -> void:
 		camera_rig.set_framing(pose_crouch and not tech_owns_drop, aiming_pose, tactical and sprinting)
 		if movement_tech and camera_rig.has_method("set_move_tech"):
 			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll)
+		if stealth and stealth.is_prone() and camera_rig.has_method("set_move_tech"):
+			camera_rig.set_move_tech(StealthStance.EYE_PRONE, 0.0)
 
 
 func equip_weapon(kind: String) -> void:
@@ -2042,6 +2072,7 @@ func net_state() -> Dictionary:
 		"spr": net_sprinting,
 		"tac": net_tactical,
 		"cr": net_crouching,
+		"pr": net_prone,
 		"fl": traversal.footed() if traversal else is_on_floor(),
 		"raise": net_raising,
 		"rl": snappedf(rl, 0.01),

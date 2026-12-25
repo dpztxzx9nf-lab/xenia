@@ -54,6 +54,7 @@ const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
+const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -151,6 +152,7 @@ var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
 var survival: SurvivalKit
+var stealth: Node
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
@@ -380,6 +382,8 @@ func _furnish() -> void:
 	survival = SurvivalKit.new()
 	survival.setup(self, player, zone)
 	add_child(survival)
+	stealth = StealthKit.install(self, zone, player)
+	player.takedown = stealth.takedown
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
@@ -1518,6 +1522,8 @@ func _tick_interact(delta: float) -> void:
 	var helping := 0
 	var key := _key_name()
 	var pressed := Input.is_action_just_pressed("interact")
+	if pressed and stealth and stealth.takedown and stealth.takedown.try_takedown():
+		pressed = false
 	if not Input.is_action_pressed("interact"):
 		_set_down_left = 0.0
 	if not _carrying():

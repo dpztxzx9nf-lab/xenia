@@ -326,6 +326,8 @@ func _draw_sheet() -> void:
 	for id in Places.PLACES:
 		_draw_place(id, me)
 	_draw_drop()
+	_draw_air_drop()
+	_draw_convoy()
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
@@ -460,6 +462,26 @@ func _draw_drop() -> void:
 	_text(_sheet, at + Vector2(12, 4), "DROP", 13, Color("FFD2A8"), false)
 
 
+func _draw_air_drop() -> void:
+	var spot := air_drop_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.5, Color("FF8A2A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "SUPPLY DROP", 13, Color("FFD2A8"), false)
+
+
+func _draw_convoy() -> void:
+	var spot := convoy_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.0, Color("E23A3A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "CONVOY", 13, Color("FFB0A8"), false)
+
+
 func _draw_place(id: StringName, me: Vector2) -> void:
 	var look := Places.PLACES[id]
 	var spot := Places.flat([id, 0.0, 0.0])
@@ -592,6 +614,24 @@ func hotspots() -> Array[Vector2]:
 func drop_spot() -> Vector2:
 	if play_root and play_root.get("_drop_view"):
 		return play_root._drop_view.drop_map_spot()
+	return Vector2.INF
+
+
+## Where the live airborne supply drop is, or Vector2.INF.
+func air_drop_spot() -> Vector2:
+	if play_root:
+		var drops: Node = play_root.get_node_or_null("SupplyDrops")
+		if drops and drops.has_method("map_spot"):
+			return drops.map_spot()
+	return Vector2.INF
+
+
+## Where the live highway convoy ambush is, or Vector2.INF.
+func convoy_spot() -> Vector2:
+	if play_root:
+		var drops: Node = play_root.get_node_or_null("SupplyDrops")
+		if drops and drops.has_method("convoy_map_spot"):
+			return drops.convoy_map_spot()
 	return Vector2.INF
 
 

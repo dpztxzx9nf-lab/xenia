@@ -61,6 +61,8 @@ var _paints: Dictionary[StringName, ShaderMaterial] = {}
 var _places: Dictionary[StringName, Dictionary] = {}
 var _me: Dictionary
 var _drop: Dictionary
+var _air_drop: Dictionary
+var _convoy: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
@@ -189,6 +191,8 @@ func _build() -> void:
 		_places[id] = pin
 	_me = _pin(world, Pins.HERE, &"arrow", 12.0, 62.0, 46.0)
 	_drop = _pin(world, AMBER, &"gem", 9.0, 48.0, 58.0)
+	_air_drop = _pin(world, Color("FF8A2A"), &"gem", 9.0, 48.0, 58.0)
+	_convoy = _pin(world, Color("E23A3A"), &"gem", 9.0, 48.0, 58.0)
 	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
 	_trade = _pin(world, Pins.TRADE, &"gem", 8.0, 42.0, 52.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
@@ -664,6 +668,18 @@ func _tend_pins() -> void:
 		(_drop["head"] as Node3D).rotation.y = _seconds * 1.4
 	_settle(_drop, crate.is_finite())
 	(_drop["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.3)
+	var air := map.air_drop_spot()
+	if air.is_finite():
+		_plant(_air_drop, air)
+		(_air_drop["head"] as Node3D).rotation.y = _seconds * 1.5
+	_settle(_air_drop, air.is_finite())
+	(_air_drop["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.4)
+	var ambush := map.convoy_spot()
+	if ambush.is_finite():
+		_plant(_convoy, ambush)
+		(_convoy["head"] as Node3D).rotation.y = _seconds * 1.7
+	_settle(_convoy, ambush.is_finite())
+	(_convoy["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.55)
 	var live_event := map.event_spot()
 	if live_event.is_finite():
 		_plant(_event, live_event)
@@ -1036,6 +1052,10 @@ func _draw_signs() -> void:
 			break
 	if _seen(_drop):
 		_plate(_drop, "SUPPLY DROP", "", Pins.SLATE, AMBER, "", false)
+	if _seen(_air_drop):
+		_plate(_air_drop, "SUPPLY DROP", "", Pins.SLATE, Color("FF8A2A"), "", false)
+	if _seen(_convoy):
+		_plate(_convoy, "CONVOY", "", Pins.SLATE, Color("E23A3A"), "", false)
 	if _seen(_event):
 		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
 	var held := map.base_marks()

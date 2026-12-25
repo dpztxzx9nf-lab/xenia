@@ -171,12 +171,12 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 	return slot
 
 
-## A shot, or the swing of a hand weapon.
-static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null, loud := false) -> void:
+## A shot, or the swing of a hand weapon. `share` is what a better suppressor leaves of the radius.
+static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null, loud := false, share := 1.0) -> void:
 	if Weapons.is_melee(weapon):
 		sound(Kind.SWING, at, gun_radius(weapon, quiet, loud), by)
 	else:
-		sound(Kind.GUNSHOT, at, gun_radius(weapon, quiet, loud) * shot_scale(), by)
+		sound(Kind.GUNSHOT, at, gun_radius(weapon, quiet, loud) * shot_scale() * share, by)
 
 
 static func gun_radius(weapon: String, quiet := false, loud := false) -> float:

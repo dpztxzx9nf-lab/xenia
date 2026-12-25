@@ -161,6 +161,8 @@ var shot_side := 0.0
 var _casing_wait := -1.0
 signal net_shot(from: Vector3, ends: Array)
 signal net_swing
+## A blow or a shot of this player has landed on somebody. `with` is "kick" for the boot.
+signal landed(node: Node, zone: int, how: int, with: String)
 signal net_kick
 var net_speed := 0.0
 var net_sprinting := false
@@ -1095,7 +1097,7 @@ func _shoot(gun: Dictionary) -> void:
 		_ammo[weapon] = bag
 	if _audio:
 		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon))
-	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon))
+	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.Mods.hush(weapon))
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12
@@ -1472,7 +1474,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		node.struck_how = _how
 		node.hit_at = _contact
 	_contact = Vector3.ZERO
-	amount *= damage_scale * loot_damage_scale() * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
+	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	_went_through = felt >= amount
@@ -1483,12 +1485,14 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		if plates > 0.0 and float(node.get_meta("pillar_armor", 0.0)) <= 0.0:
 			FX.armor_shatter(get_parent(), combat_target_center(node), -_shot_dir)
 			armor_broken(node)
+		landed.emit(node, zone, _how, with)
 		return felt
 	var killed: bool = node.take_hit(amount, zone)
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
 		Career.note_kill("" if with == "kick" else weapon, zone == Zombie.Zone.HEAD)
+	landed.emit(node, zone, _how, with)
 	return felt if not bool(node.get("dead")) or killed else 0.0
 
 

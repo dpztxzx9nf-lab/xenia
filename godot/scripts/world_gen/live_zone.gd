@@ -10,6 +10,7 @@ extends Node3D
 ## bodies and cameras shared with those modes find their footing there.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const TERRAIN_LAYER := 1 << 6  # As well as layer 1, so a ray can ask for the ground alone.
 ## Closer than WorldOrigin's own limit, so shared bodies never lean by more than a few degrees.
 const RECENTRE := 1000.0
@@ -31,6 +32,7 @@ var _ray := PhysicsRayQueryParameters3D.new()
 ## A server asks for solids_only and gets ground and walls, but nothing to look at.
 func build(solids_only := false) -> void:
 	field = Places.field()
+	Bunkers.survey(field)
 	origin.threshold = RECENTRE
 	position.y = Boot.PLANET_RADIUS
 	# The streamers place their own pieces around the origin, so they must not move with it.
@@ -130,8 +132,18 @@ func height_at(x: float, z: float) -> float:
 	return Places.height_at(x, z)
 
 
-## The plane of the ground under a spot: the very triangle, once that ground is loaded.
+## The floor of the bunker that a spot is in, or else the ground there.
+func floor_at(spot: Vector3) -> float:
+	var below := Bunkers.footing(spot)
+	return height_at(spot.x, spot.z) if below.normal == Vector3.ZERO else _on_plane(below, spot.x, spot.z)
+
+
+## The plane of the ground under a spot: the very triangle, once that ground is loaded. In a
+## bunker it is the floor or the stairs.
 func footing(spot: Vector3) -> Plane:
+	var below := Bunkers.footing(spot)
+	if below.normal != Vector3.ZERO:
+		return below
 	var from := to_global(spot + Vector3.UP * 0.7)
 	_ray.from = from
 	_ray.to = from + Vector3.DOWN * 80.0
@@ -164,6 +176,8 @@ func ground_plane(x: float, z: float) -> Plane:
 ## Asphalt or paving, as a tyre feels it. Takes a place in the scene.
 func is_paved(at: Vector3) -> bool:
 	var spot := to_local(at)
+	if Bunkers.inside(spot) >= 0:
+		return true
 	if on_deck(Vector2(spot.x, spot.z)):
 		return true
 	var place := Places.place_at(spot.x, spot.z)

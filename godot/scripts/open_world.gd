@@ -157,6 +157,7 @@ var extract_beacons
 var benches
 var clan_bases: ClanBases
 var trading
+var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -362,6 +363,7 @@ func _furnish() -> void:
 	trading = TradingPost.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
+	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
 	throwables = Throwables.install(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
@@ -1671,9 +1673,9 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 
 
-## True if a gas pump wants the key.
+## True if a gas pump or a bunker wants the key.
 func _tick_props(free: bool, key: String, pressed: bool) -> bool:
-	return props != null and props.tick(free, key, pressed)
+	return props != null and props.tick(free, key, pressed) or bunkers != null and bunkers.tick(free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.

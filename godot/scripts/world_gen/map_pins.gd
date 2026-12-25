@@ -37,6 +37,15 @@ static func clear_waypoint() -> void:
 	Boot.location_marks.clear()
 
 
+## A bunker's blast doors: a square with a dark seam down it.
+static func hatch(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> void:
+	var half := Vector2.ONE * reach
+	on.draw_rect(Rect2(at - half - Vector2.ONE * 2.5, half * 2.0 + Vector2.ONE * 5.0), SLATE)
+	on.draw_rect(Rect2(at - half, half * 2.0), tint)
+	on.draw_line(at - Vector2(0, reach), at + Vector2(0, reach), SLATE, maxf(1.6, reach * 0.22))
+	on.draw_line(at - Vector2(reach * 0.6, 0), at + Vector2(reach * 0.6, 0), SLATE, maxf(1.6, reach * 0.22))
+
+
 ## A clan base: a small house in the clan's colour, with a lit doorway while it has power. `row` is
 ## one of clan_bases.gd's markers.
 static func base_sign(on: CanvasItem, at: Vector2, size: float, row: Dictionary, fade := 1.0) -> void:

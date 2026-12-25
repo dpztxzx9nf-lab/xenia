@@ -20,6 +20,7 @@ const GRAVITY := 9.8 * 1.85
 const ACCEL := 60.0
 const AIR_ACCEL := 18.0
 const MAX_HEALTH := 100.0
+const MAX_ARMOR := 100.0
 const MELEE_RANGE := 2.3
 const MELEE_DAMAGE := 1.0
 const MELEE_COOLDOWN := 0.38
@@ -58,6 +59,8 @@ var humanoid: Node3D
 var camera_rig: Node3D
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
+## Plates from the open world's loot crates. They take a hit before health does.
+var armor := 0.0
 # Zombie rounds only: the guns this player has. Empty means every gun.
 var owned_weapons: Array[String] = []
 var damage_scale := 1.0
@@ -178,6 +181,14 @@ func _ready() -> void:
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
+	if armor > 0.0 and amount > 0.0:
+		var stopped := minf(armor, amount)
+		armor -= stopped
+		amount -= stopped
+		if amount <= 0.0:
+			hurt_flash = 0.10
+			_report_hurt(stopped)
+			return
 	health = max(health - amount, 0.0)
 	hurt_flash = 0.25
 	hurt_react = 0.32
@@ -241,6 +252,7 @@ func _begin_death() -> void:
 		_visual_shots.clear()
 	_clear_control_latches()
 	_clear_landing()
+	armor = 0.0
 	dying = true
 	_die_left = 2.0
 	velocity = Vector3.ZERO
@@ -377,6 +389,52 @@ func resupply_world_ammo() -> void:
 	_reload_left = 0.0
 	_ensure_ammo(weapon)
 	health = max_health
+
+
+## Two more magazines for the gun in hand, up to twice what it starts with. With a blade or
+## nothing in hand they are for the emptiest gun carried. Says which gun, and how many.
+func add_ammo() -> Dictionary:
+	var kind := weapon
+	if kind == "" or Weapons.is_melee(kind):
+		kind = "m4"
+		var least := INF
+		for carried: String in _ammo:
+			var share := float(_ammo[carried]["reserve"]) / maxf(float(Weapons.spec(carried)["reserve"]), 1.0)
+			if not Weapons.is_melee(carried) and share < least:
+				least = share
+				kind = carried
+	_ensure_ammo(kind)
+	var gun: Dictionary = Weapons.spec(kind)
+	var bag: Dictionary = _ammo[kind]
+	var had := int(bag["reserve"])
+	bag["reserve"] = maxi(had, mini(had + int(gun["mag"]) * 2, int(gun["reserve"]) * 2))
+	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
+
+
+## A weapon off the ground, loaded, with at least the spare rounds it starts with.
+func take_weapon(kind: String) -> void:
+	kind = Weapons.resolve(kind)
+	_ensure_ammo(kind)
+	var gun: Dictionary = Weapons.spec(kind)
+	var bag: Dictionary = _ammo[kind]
+	bag["mag"] = WeaponBuild.mag_size(kind, int(gun["mag"]))
+	bag["reserve"] = maxi(int(bag["reserve"]), int(gun["reserve"]))
+	equip_weapon(kind)
+
+
+## Both say how much it did, which is nothing at full strength or when down.
+func add_armor(amount: float) -> float:
+	var had := armor
+	if health > 0.0:
+		armor = minf(armor + amount, MAX_ARMOR)
+	return armor - had
+
+
+func heal(amount: float) -> float:
+	var had := health
+	if health > 0.0:
+		health = maxf(health, minf(health + amount, max_health))
+	return health - had
 
 
 ## Between rounds: a spare magazine for every gun, and a full pistol.

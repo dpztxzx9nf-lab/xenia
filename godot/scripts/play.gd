@@ -9,6 +9,8 @@ const DYNAMIC_RETICLE := preload("res://scripts/dynamic_reticle.gd")
 var player: CharacterBody3D
 var _health_fill: ColorRect
 var _health_label: Label
+var _plate_label: Label
+var _plate_fill: ColorRect
 var _count_label: Label
 var _full_map: Control
 var _corner_map: Control
@@ -282,6 +284,10 @@ func _process(_delta: float) -> void:
 		_hurt_screen.color = Color(0.92, 0.12, 0.16, (0.09 if HUD_PREFS.reduced_flashes() else 0.42) * fade)
 		_hurt_screen.visible = fade > 0.0
 	_health_label.text = "HEALTH  %d" % int(round(player.health))
+	_plate_label.visible = player.armor > 0.0
+	_plate_label.text = "ARMOR  %d" % ceili(player.armor)
+	_plate_fill.visible = player.armor > 0.0
+	_plate_fill.size.x = 280.0 * clampf(player.armor / player.MAX_ARMOR, 0.0, 1.0)
 	var alive := get_tree().get_nodes_in_group("zombies").size()
 	_count_label.text = "ZOMBIES  %d    KILLS  %d" % [alive, player.kills]
 	if _died_label:
@@ -509,6 +515,22 @@ func _build_hud() -> void:
 	_health_fill.color = Color("F56B1A")
 	_hud_left.add_child(_health_fill)
 
+	# Only while there is any: a blue strip along the top of the health bar.
+	_plate_fill = ColorRect.new()
+	_plate_fill.position = Vector2(0, -84)
+	_plate_fill.size = Vector2(280, 6)
+	_plate_fill.color = Color("35B6FF")
+	_plate_fill.visible = false
+	_hud_left.add_child(_plate_fill)
+	_plate_label = Label.new()
+	_plate_label.position = Vector2(130, -116)
+	_plate_label.size.x = 150
+	_plate_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_plate_label.add_theme_font_size_override("font_size", 20)
+	_plate_label.add_theme_color_override("font_color", Color("8AD6FF"))
+	_plate_label.visible = false
+	_hud_left.add_child(_plate_label)
+
 	_count_label = Label.new()
 	_count_label.position = Vector2(0, -56)
 	_count_label.add_theme_font_size_override("font_size", 18)
@@ -551,7 +573,7 @@ func _apply_hud_settings() -> void:
 	for group: Control in [_hud_left, _hud_right, _map_hud, _net_label, _chat_hint]:
 		if is_instance_valid(group):
 			group.scale = Vector2.ONE * size_factor
-	for label: Label in [_health_label, _count_label, _action_hint, _weapon_label, _ammo_label, _died_label, _net_label, _chat_hint, _map_hint]:
+	for label: Label in [_health_label, _plate_label, _count_label, _action_hint, _weapon_label, _ammo_label, _died_label, _net_label, _chat_hint, _map_hint]:
 		HUD_PREFS.contrast_label(label)
 
 

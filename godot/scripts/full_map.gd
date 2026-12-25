@@ -214,7 +214,7 @@ func _handle_world(event: InputEvent) -> void:
 		var heat := (_globe.get_node_or_null("HeatmapToggles") if _globe and _globe.visible else null)
 		if heat == null and _world:
 			heat = _world.get_node_or_null("HeatmapToggles")
-		if heat is Control and (heat as Control).get_global_rect().has_point(event.position):
+		if heat is Control and (heat as Control).visible and (heat as Control).get_global_rect().has_point(event.position):
 			return
 		_world.hovered_row = _world.row_at(event.position)
 		if _world.hovered_row != &"" and event is InputEventMouseButton and event.pressed:

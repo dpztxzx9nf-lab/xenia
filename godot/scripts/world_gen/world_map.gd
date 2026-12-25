@@ -52,6 +52,7 @@ var flat := true:
 		if _sheet:
 			_sheet.visible = flat
 			queue_redraw()
+		_show_heatmap_toggles()
 ## The place chosen on either map, and the row under the pointer.
 var selected: StringName = &""
 var hovered_row: StringName = &""
@@ -95,6 +96,13 @@ func _ready() -> void:
 	if _picture == null and DisplayServer.get_name() != "headless":
 		survey()
 	Heatmaps.attach_toggles(self, Vector2(40, 18))
+	_show_heatmap_toggles()
+
+
+func _show_heatmap_toggles() -> void:
+	var bar := get_node_or_null("HeatmapToggles") as Control
+	if bar:
+		bar.visible = flat
 
 
 func _exit_tree() -> void:
@@ -227,7 +235,7 @@ func side_x() -> float:
 
 func _row(index: int) -> Rect2:
 	var x := side_x()
-	return Rect2(x - 12.0, _sheet.position.y + 111.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
+	return Rect2(x - 12.0, _sheet.position.y + 125.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
 
 
 ## Everything written on the map.

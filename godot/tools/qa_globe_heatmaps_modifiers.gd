@@ -47,7 +47,10 @@ func _check_heatmaps() -> void:
 	ok("a powered site writes a power cell", heat.intensity_at(Heatmaps.Layer.POWER, Vector2(800.0, 40.0)) > 1.0)
 	WorldStimuli.gunshot("m4", Vector3(60.0, 2.0, 40.0), false)
 	heat.harvest()
-	ok("WorldStimuli gunshots feed the combat layer", heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(60.0, 40.0)) > 0.2, heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(60.0, 40.0)))
+	var shot := heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(60.0, 40.0))
+	ok("WorldStimuli gunshots feed the combat layer", shot > 0.2, shot)
+	heat.harvest()
+	ok("the same gunshot is counted once", is_equal_approx(heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(60.0, 40.0)), shot), [shot, heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(60.0, 40.0))])
 	var before := heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(120.0, -80.0))
 	heat.decay(Heatmaps.HALF_LIFE)
 	var after := heat.intensity_at(Heatmaps.Layer.COMBAT, Vector2(120.0, -80.0))
@@ -76,6 +79,10 @@ func _check_maps() -> void:
 	var flat_bar: Control = flat.get_node_or_null("HeatmapToggles")
 	ok("the 3D globe has heatmap toggles", globe_bar != null and globe_bar.get_child_count() == 4, globe_bar.get_child_count() if globe_bar else 0)
 	ok("the world map has heatmap toggles", flat_bar != null and flat_bar.get_child_count() == 4, flat_bar.get_child_count() if flat_bar else 0)
+	flat.flat = false
+	ok("flat-map toggles hide while the globe is shown", flat_bar != null and not flat_bar.visible)
+	flat.flat = true
+	ok("flat-map toggles return on the flat map", flat_bar != null and flat_bar.visible)
 	for i in Heatmaps.Layer.size():
 		Heatmaps.set_layer(i)
 		Heatmaps._refresh_toggles(globe_bar)

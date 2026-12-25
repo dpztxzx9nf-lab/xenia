@@ -44,6 +44,7 @@ var _globe_root: Node3D
 var _globe_cells: Array[MeshInstance3D] = []
 var _disc: Mesh
 var _paint: StandardMaterial3D
+var _seen_noises: Dictionary = {}
 
 
 static func boot(owner_play: Node, world: Node3D) -> GlobeHeatmaps:
@@ -92,6 +93,7 @@ func reset() -> void:
 	_combat.clear()
 	_threat.clear()
 	_power.clear()
+	_seen_noises.clear()
 
 
 func note_combat(spot: Vector2, strength := 1.0) -> void:
@@ -104,6 +106,18 @@ func note_threat(spot: Vector2, strength := 1.0) -> void:
 
 func note_power(spot: Vector2, strength := 1.0) -> void:
 	_add(_power, spot, strength, LIVE_HOLD)
+
+
+func keep_combat(spot: Vector2, strength := 1.0) -> void:
+	_keep(_combat, spot, strength, HALF_LIFE)
+
+
+func keep_threat(spot: Vector2, strength := 1.0) -> void:
+	_keep(_threat, spot, strength, LIVE_HOLD)
+
+
+func keep_power(spot: Vector2, strength := 1.0) -> void:
+	_keep(_power, spot, strength, LIVE_HOLD)
 
 
 func decay(delta: float) -> void:
@@ -148,11 +162,21 @@ func harvest() -> void:
 
 func _harvest_stimuli() -> void:
 	var time := WorldStimuli.now()
+	var stale: Array[String] = []
+	for stamp: String in _seen_noises:
+		if float(_seen_noises[stamp]) <= time:
+			stale.append(stamp)
+	for stamp in stale:
+		_seen_noises.erase(stamp)
 	for noise: WorldStimuli.Stimulus in WorldStimuli.listed_sounds():
 		if noise.until <= time:
 			continue
 		if noise.kind not in [WorldStimuli.Kind.GUNSHOT, WorldStimuli.Kind.CRASH, WorldStimuli.Kind.KLAXON, WorldStimuli.Kind.FLARE, WorldStimuli.Kind.HOWL]:
 			continue
+		var stamp := "%d:%.3f:%.2f:%.2f:%.2f:%d" % [noise.kind, noise.heard_at, noise.position.x, noise.position.y, noise.position.z, noise.source]
+		if _seen_noises.has(stamp):
+			continue
+		_seen_noises[stamp] = noise.until
 		var spot := _flat(noise.position)
 		var strength := clampf(noise.radius / 70.0, 0.35, 1.6)
 		note_combat(spot, strength)
@@ -168,14 +192,14 @@ func _harvest_hordes() -> void:
 		for pack: Variant in packs:
 			if pack is Dictionary and int(pack.get("left", 0)) >= 4:
 				var at: Vector3 = pack.get("at", Vector3.ZERO)
-				note_threat(Vector2(at.x, at.z), clampf(float(pack["left"]) / 8.0, 0.4, 1.8))
+				keep_threat(Vector2(at.x, at.z), clampf(float(pack["left"]) / 8.0, 0.4, 1.8))
 	var night := false
 	if zone and zone.get("atmosphere"):
 		night = zone.atmosphere.is_night()
 	if night and host.get("clan_bases"):
 		for row: Dictionary in host.clan_bases.markers():
 			if row.get("claimed", false):
-				note_threat(row["at"], 1.35 if row.get("power", false) else 0.8)
+				keep_threat(row["at"], 1.35 if row.get("power", false) else 0.8)
 
 
 func _harvest_bases() -> void:
@@ -183,7 +207,7 @@ func _harvest_bases() -> void:
 		return
 	for row: Dictionary in host.clan_bases.markers():
 		if row.get("claimed", false) and row.get("power", false):
-			note_power(row["at"], 1.4)
+			keep_power(row["at"], 1.4)
 
 
 func _harvest_bunkers() -> void:
@@ -192,8 +216,8 @@ func _harvest_bunkers() -> void:
 	for row: Dictionary in host.bunkers.map_rows():
 		var phase := int(row.get("phase", 0))
 		if phase in [2, 3]:
-			note_power(row["at"], 1.2 if phase == 3 else 0.9)
-			note_combat(row["at"], 0.7)
+			keep_power(row["at"], 1.2 if phase == 3 else 0.9)
+			keep_combat(row["at"], 0.7)
 
 
 func _harvest_drops() -> void:
@@ -204,16 +228,16 @@ func _harvest_drops() -> void:
 		if drops.has_method("map_spot"):
 			var air: Vector2 = drops.map_spot()
 			if air.is_finite():
-				note_power(air, 1.3)
+				keep_power(air, 1.3)
 		if drops.has_method("convoy_map_spot"):
 			var convoy: Vector2 = drops.convoy_map_spot()
 			if convoy.is_finite():
-				note_power(convoy, 1.15)
-				note_combat(convoy, 0.85)
+				keep_power(convoy, 1.15)
+				keep_combat(convoy, 0.85)
 	if host.get("_drop_view"):
 		var crate: Vector2 = host._drop_view.drop_map_spot()
 		if crate.is_finite():
-			note_power(crate, 1.0)
+			keep_power(crate, 1.0)
 
 
 func _harvest_raids() -> void:
@@ -223,8 +247,8 @@ func _harvest_raids() -> void:
 	if raids == null or not raids.has_method("live_spots"):
 		return
 	for spot: Vector2 in raids.live_spots():
-		note_power(spot, 1.25)
-		note_combat(spot, 0.9)
+		keep_power(spot, 1.25)
+		keep_combat(spot, 0.9)
 
 
 func _flat(at: Vector3) -> Vector2:
@@ -240,6 +264,17 @@ func _add(bag: Dictionary, spot: Vector2, strength: float, hold: float) -> void:
 	var key := _key(spot)
 	var row: Dictionary = bag.get(key, {"at": _centre(key), "heat": 0.0, "hold": hold})
 	row["heat"] = minf(float(row["heat"]) + strength, 2.4)
+	row["hold"] = hold
+	row["at"] = _centre(key)
+	bag[key] = row
+
+
+func _keep(bag: Dictionary, spot: Vector2, strength: float, hold: float) -> void:
+	if not spot.is_finite() or strength <= 0.0:
+		return
+	var key := _key(spot)
+	var row: Dictionary = bag.get(key, {"at": _centre(key), "heat": 0.0, "hold": hold})
+	row["heat"] = minf(maxf(float(row["heat"]), strength), 2.4)
 	row["hold"] = hold
 	row["at"] = _centre(key)
 	bag[key] = row

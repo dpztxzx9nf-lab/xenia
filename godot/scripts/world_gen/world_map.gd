@@ -265,8 +265,10 @@ func _draw_sheet() -> void:
 	for row in COUNTRY_NAMES:
 		_text(_sheet, place_on(row[1]), row[0], 19, Color(INK, 0.92), true)
 	var me := _player_spot()
+	_draw_hotspots()
 	for id in Places.PLACES:
 		_draw_place(id, me)
+	_draw_drop()
 	for mark in Boot.location_marks:
 		var at := place_on(Vector2(mark.x, mark.z))
 		_sheet.draw_circle(at, 7.0, PAPER, true, -1.0, true)
@@ -286,6 +288,29 @@ func _draw_sheet() -> void:
 	var foot := Vector2(18.0, _sheet.size.y - 18.0)
 	_sheet.draw_line(foot, foot + Vector2(metres * scale_now(), 0), INK, 3.0)
 	_text(_sheet, foot + Vector2(0, -8), "%d KM" % roundi(metres / 1000.0) if metres >= 1000.0 else "%d M" % roundi(metres), 13, INK, false)
+
+
+func _draw_hotspots() -> void:
+	var spots: Array = []
+	if play_root and play_root.has_method("_hotspot_map_spots"):
+		spots = play_root._hotspot_map_spots()
+	for spot: Vector2 in spots:
+		var at := place_on(spot)
+		var radius := maxf(18.0, 90.0 * scale_now())
+		_sheet.draw_circle(at, radius, Color("C4453A", 0.22), true, -1.0, true)
+		_sheet.draw_circle(at, radius, Color("C4453A", 0.82), false, 2.2, true)
+
+
+func _draw_drop() -> void:
+	var spot := Vector2.INF
+	if play_root and play_root.get("_drop_view"):
+		spot = play_root._drop_view.drop_map_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.0, Color("FF8A2A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "DROP", 13, Color("FFD2A8"), false)
 
 
 func _draw_place(id: StringName, me: Vector2) -> void:
@@ -363,6 +388,10 @@ func _draw_side() -> void:
 	_text(_side, Vector2(x + 132, y + 5), "Vehicle", 15, INK, false)
 	_side.draw_circle(Vector2(x + 222, y), 5.0, MARK, true, -1.0, true)
 	_text(_side, Vector2(x + 236, y + 5), "Mark", 15, INK, false)
+	_side.draw_circle(Vector2(x + 292, y), 6.0, Color("FF8A2A"), true, -1.0, true)
+	_text(_side, Vector2(x + 304, y + 5), "Drop", 15, INK, false)
+	_side.draw_circle(Vector2(x + 356, y), 7.0, Color("C4453A"), false, 2.0, true)
+	_text(_side, Vector2(x + 368, y + 5), "Hotspot", 15, INK, false)
 	var foot := _sheet.position.y + _sheet.size.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  Move      WHEEL  Zoom", 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "CLICK  Travel or mark", 14, DIM, false)

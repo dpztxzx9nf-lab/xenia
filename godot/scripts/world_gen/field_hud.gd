@@ -18,6 +18,8 @@ const GOLD := Color("F7B317")
 const POINTS := {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
 
 var found: Dictionary[StringName, bool] = {}
+var drop_at := Vector2.INF
+var hotspots: Array[Vector2] = []
 
 var _zone: Node3D
 var _player: Node3D
@@ -167,6 +169,14 @@ func _draw_strip() -> void:
 		_diamond(_across(heading_of(Vector3(gap.x, 0, gap.y))), Places.PLACES[id]["tint"])
 	for mark in Boot.location_marks:
 		_diamond(_across(heading_of(mark - _here)), GOLD)
+	if drop_at.is_finite():
+		var drop_gap := Vector2(drop_at.x - _here.x, drop_at.y - _here.z)
+		if drop_gap.length() > 8.0:
+			_diamond(_across(heading_of(Vector3(drop_gap.x, 0, drop_gap.y))), Color("FF8A2A"))
+	for spot in hotspots:
+		var hot_gap := Vector2(spot.x - _here.x, spot.y - _here.z)
+		if hot_gap.length() > 40.0 and hot_gap.length() < SIGHT:
+			_diamond(_across(heading_of(Vector3(hot_gap.x, 0, hot_gap.y))), Color("C4453A"))
 	# Straight ahead.
 	var middle := WIDE * 0.5
 	_strip.draw_colored_polygon(PackedVector2Array([Vector2(middle - 5, -3), Vector2(middle + 5, -3), Vector2(middle, 5)]), INK)

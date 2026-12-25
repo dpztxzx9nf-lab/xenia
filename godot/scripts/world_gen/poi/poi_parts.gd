@@ -712,12 +712,12 @@ static func picnic_table(b: PoiBuilder, x: float, z: float, y := 0.0) -> void:
 
 
 ## A counter with things on it, or shelves, for a room you can walk into.
+## Bare on top: a till on one is a real one, see cash_spots.gd.
 static func counter(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0, tint := P.TEAL) -> void:
 	b.push(x, 0, z, yaw)
 	var was := b.use(Tier.DETAIL)
 	b.block(Vector3(0, 0.5, 0), Vector3(wide, 1.0, 0.65), tint)
 	b.box(Vector3(0, 1.03, 0), Vector3(wide + 0.12, 0.08, 0.8), P.CREAM)
-	b.box(Vector3(wide * 0.3, 1.2, 0), Vector3(0.42, 0.28, 0.36), P.CHARCOAL)
 	b.use(was)
 	b.pop()
 

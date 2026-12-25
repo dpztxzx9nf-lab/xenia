@@ -53,6 +53,7 @@ func _check_buildings() -> void:
 		var glow_ok := true
 		for lamp in house.lights:
 			var bulb: MeshInstance3D = lamp.get_node_or_null("MeshInstance3D") as MeshInstance3D
+			lamp.set_lit(true)  # Its town may be without power.
 			# The lit bulb is the child whose coat blooms.
 			for piece in lamp.get_children():
 				if piece is MeshInstance3D and (piece as MeshInstance3D).material_override is StandardMaterial3D:

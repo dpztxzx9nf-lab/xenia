@@ -689,6 +689,9 @@ func _cut_hole(wall: StaticBody3D, at: Vector3, ahead: Vector3) -> void:
 	wall.remove_from_group(SOFT)
 	wall.queue_free()
 	_rubble(at, ahead, tint)
+	var rooms := _world.get_node_or_null(^"PoiInteriors")
+	if rooms:
+		rooms.wall_opened(at, HOLE.x)  # What hung there comes down.
 
 
 func _rubble(at: Vector3, ahead: Vector3, tint: Color) -> void:

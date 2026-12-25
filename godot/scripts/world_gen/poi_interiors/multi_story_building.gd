@@ -2,12 +2,13 @@ extends Node3D
 ## One enterable two-storey town building: ground floor, interior stairwell, second
 ## floor, roof hatch and a flat tactical roof with a low parapet.
 ##
-## Front is +z, floor at y = 0. Doors swing, glass shatters, lockers search, ceiling
-## lights flip and shoot out, and the roof ladder is climbed like the landmark ones.
+## Front is +z, floor at y = 0. Doors swing, glass shatters, and the roof ladder is climbed like
+## the landmark ones. What is inside goes by `use`: see room_plans.gd for the clinic, the
+## station and the lodgings, and poi_room.gd for how it is put up.
 
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
-const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Lod := preload("res://scripts/world_gen/poi_interiors/world_lod_streamer.gd")
 const Kit := preload("res://scripts/map_kit.gd")
@@ -23,6 +24,11 @@ const PARAPET := 0.95
 const DOOR := Vector2(1.35, 2.2)
 const WINDOW := Vector2(1.45, 1.35)
 const HATCH := 1.05
+## The stairs climb from the front room towards the back wall, and end on a landing there.
+const STAIR_X := -3.81
+const STAIR_WIDE := 2.3
+const STAIR_FOOT := 0.35
+const STAIR_TOP := -3.3
 ## A flanking hole on the +x wall, filled by a breachable masonry panel until it is blown.
 const BREACH_SIDE := Rect2(1.7, 0.0, 1.3, 2.25)
 
@@ -33,8 +39,10 @@ var accent := P.BRICK
 
 var doors: Array[Door] = []
 var panes: Array[Pane] = []
-var containers: Array[Searchable] = []
-var lights: Array[StaticBody3D] = []
+var containers: Array[Room.Box] = []
+var lights: Array[Room.Fixture] = []
+var room: Room
+var use := &"lodging"
 var ladder: Ladder
 
 var ground_floor: Node3D
@@ -50,12 +58,13 @@ var _paint: Dictionary[Color, StandardMaterial3D] = {}
 var _glow: StandardMaterial3D
 
 
-func setup(place: StringName, at: Vector3, yaw: float, name_on: String, wall: Color, trim: Color) -> void:
+func setup(place: StringName, at: Vector3, yaw: float, name_on: String, wall: Color, trim: Color, what := &"lodging") -> void:
 	name = "TownBuilding"
 	pad = place
 	title = name_on
 	tint = wall
 	accent = trim
+	use = what
 	position = at
 	rotation.y = yaw
 	_glow = Kit.glowing(1.55)
@@ -68,9 +77,6 @@ func setup(place: StringName, at: Vector3, yaw: float, name_on: String, wall: Co
 func set_detail_live(live: bool) -> void:
 	if _detail:
 		_detail.visible = live
-	for lamp in lights:
-		if lamp.has_method("set_live"):
-			lamp.set_live(live)
 
 
 func roof_height() -> float:
@@ -116,8 +122,12 @@ func _floors_and_roof() -> void:
 	# Second floor leaves a stairwell hole on the -x side.
 	var hole := Rect2(-WIDE * 0.5 + WALL, -DEEP * 0.5 + WALL, 2.35, 3.5)
 	_slab_with_hole(second_floor, STOREY, hole, P.TIMBER)
-	# Roof hatch sits over the stairwell.
-	var hatch := Rect2(-WIDE * 0.5 + WALL + 0.55, -DEEP * 0.5 + WALL + 0.7, HATCH, HATCH)
+	# The landing at the top of the stairs, against the back wall.
+	# Its footing is part of the slope: two bodies would leave an edge to catch a foot on.
+	var landing := _box(second_floor, Vector3(hole.get_center().x, STOREY + FLOOR * 0.5, (hole.position.y + STAIR_TOP) * 0.5), Vector3(hole.size.x, FLOOR, STAIR_TOP - hole.position.y), P.TIMBER, false)
+	landing.collision_layer = 0
+	# The roof hatch is over the ladder that stands on it.
+	var hatch := Rect2(-WIDE * 0.5 + WALL, -4.27, HATCH, HATCH)
 	_slab_with_hole(rooftop, STOREY * 2.0, hatch, P.SLATE)
 
 
@@ -183,7 +193,10 @@ func _partitions() -> void:
 	_inner_wall(second_floor, STOREY + FLOOR, 0.15, WIDE - WALL * 2.0 - 2.4, STOREY - 0.1, 1.15, 2.15)
 	# Stairwell cheeks.
 	_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 0.5, -DEEP * 0.5 + WALL + 1.75), Vector3(0.12, STOREY, 3.5), P.CREAM, true)
-	_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 1.5 + FLOOR, -DEEP * 0.5 + WALL + 1.75), Vector3(0.12, STOREY, 3.5), P.CREAM, true)
+# Upstairs it stops short of the back wall, which is the way off the landing.
+	var from := STAIR_TOP + 0.1
+	var to := -DEEP * 0.5 + WALL + 3.5
+	_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 1.5 + FLOOR * 0.5, (from + to) * 0.5), Vector3(0.12, STOREY - FLOOR, to - from), P.CREAM, true)
 
 
 func _inner_wall(into: Node3D, y: float, z: float, wide: float, tall: float, door_w: float, door_h: float) -> void:
@@ -208,22 +221,47 @@ func _inner_wall(into: Node3D, y: float, z: float, wide: float, tall: float, doo
 	_box(_detail, Vector3(1.15, y + door_h, z), Vector3(door_w + 0.16, 0.08, 0.16), accent, true)
 
 
+## Steps to look at, over one smooth slope: nobody's foot catches on a riser.
 func _stairs() -> void:
-	var steps := 12
+	var steps := 13
 	var rise := STOREY / float(steps)
-	var run := 0.26
-	var x := -WIDE * 0.5 + WALL + 1.15
-	var z0 := -DEEP * 0.5 + WALL + 0.35
+	var run := (STAIR_FOOT - STAIR_TOP) / float(steps)
 	for i in steps:
-		var y := rise * (i + 0.5)
-		var z := z0 + run * (i + 0.5)
-		_box(stairwell, Vector3(x, y, z), Vector3(1.9, rise, run), P.CONCRETE, true)
-	# Landing onto the second floor.
-	_box(stairwell, Vector3(x, STOREY + FLOOR * 0.5, z0 + run * steps + 0.45), Vector3(1.9, FLOOR, 0.9), P.TIMBER, true)
+		var tread := MeshInstance3D.new()
+		var cube := BoxMesh.new()
+		cube.size = Vector3(STAIR_WIDE, rise * 2.0, run)
+		tread.mesh = cube
+		tread.material_override = _coat(P.CONCRETE)
+		tread.position = Vector3(STAIR_X, FLOOR + rise * i, STAIR_FOOT - run * (i + 0.5))
+		tread.set_meta(&"lod", &"detail")
+		stairwell.add_child(tread)
+	var slope := StaticBody3D.new()
+	slope.name = "Slope"
+	slope.set_meta(&"surface", "stone")
+	var shape := CollisionShape3D.new()
+	var wedge := ConvexPolygonShape3D.new()
+	var half := STAIR_WIDE * 0.5
+	var points := PackedVector3Array()
+	for x: float in [STAIR_X - half, STAIR_X + half]:
+		for foot: Vector2 in [Vector2(FLOOR, STAIR_FOOT), Vector2(STOREY + FLOOR, STAIR_TOP), Vector2(STOREY + FLOOR, -DEEP * 0.5 + WALL)]:
+			points.append(Vector3(x, foot.x, foot.y))
+			points.append(Vector3(x, foot.x - 0.3, foot.y))
+	wedge.points = points
+	shape.shape = wedge
+	slope.add_child(shape)
+	stairwell.add_child(slope)
+	# A rail along the open edge of the floor above.
+	var edge := -DEEP * 0.5 + WALL + 3.5
+	for y: float in [0.5, 1.0]:
+		_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 1.175, STOREY + FLOOR + y - 0.03, edge + 0.05), Vector3(2.35, 0.07, 0.07), accent, true)
+	for x: float in [0.05, 1.175, 2.3]:
+		_box(stairwell, Vector3(-WIDE * 0.5 + WALL + x, STOREY + FLOOR + 0.5, edge + 0.05), Vector3(0.07, 1.0, 0.07), accent, true)
 
 
 func _openings() -> void:
-	_hang_door(Vector3(0, 0, DEEP * 0.5), 0.0, DOOR, accent, false)
+	_hang_door(Vector3(0, FLOOR, DEEP * 0.5), 0.0, Vector2(DOOR.x, DOOR.y - FLOOR), accent, false)
+	_sill(Vector3(0, 0, DEEP * 0.5), 0.0, DOOR.x)
+	_sill(Vector3(WIDE * 0.5, 0, -BREACH_SIDE.get_center().x), PI * 0.5, BREACH_SIDE.size.x)
 	_board_back()
 	_glaze(Vector3(-2.825, 0.9, DEEP * 0.5), 0.0, WINDOW)
 	_glaze(Vector3(2.825, 0.9, DEEP * 0.5), 0.0, WINDOW)
@@ -247,6 +285,37 @@ func _hang_door(foot: Vector3, yaw: float, size: Vector2, color: Color, steel: b
 	door.rotation.y = yaw
 	add_child(door)
 	doors.append(door)
+
+
+## A short ramp up to the floor, which nobody could step onto from the street.
+func _sill(foot: Vector3, yaw: float, wide: float) -> void:
+	var points := PackedVector3Array()
+	for x: float in [-wide * 0.5, wide * 0.5]:
+		for edge: Vector2 in [Vector2(0.65, 0), Vector2(0.65, 0.01), Vector2(0.125, FLOOR), Vector2(-0.13, FLOOR), Vector2(-0.13, 0)]:
+			points.append(Vector3(x, edge.y, edge.x))
+	var solid := ConvexPolygonShape3D.new()
+	solid.points = points
+	var shape := CollisionShape3D.new()
+	shape.shape = solid
+	var body := StaticBody3D.new()
+	body.name = "Sill"
+	body.set_meta(&"surface", "stone")
+	body.add_child(shape)
+	# The wedge to look at, and the flat of the doorway behind it.
+	var ramp := MeshInstance3D.new()
+	var prism := PrismMesh.new()
+	prism.left_to_right = 0.0
+	prism.size = Vector3(0.525, FLOOR, wide)
+	ramp.mesh = prism
+	ramp.rotation.y = -PI * 0.5
+	ramp.position = Vector3(0, FLOOR * 0.5, 0.3875)
+	ramp.material_override = _coat(P.CONCRETE)
+	ramp.set_meta(&"lod", &"detail")
+	body.add_child(ramp)
+	_box(body, Vector3(0, FLOOR * 0.5, 0), Vector3(wide, FLOOR, 0.25), P.CONCRETE, true)
+	body.position = foot
+	body.rotation.y = yaw
+	add_child(body)
 
 
 func _board_back() -> void:
@@ -278,29 +347,14 @@ func _glaze(foot: Vector3, yaw: float, size: Vector2) -> void:
 
 
 func _furniture() -> void:
-	_put_container(Searchable.Kind.LOCKER, Vector3(3.6, FLOOR, 2.6), PI, P.RED)
-	_put_container(Searchable.Kind.TOOLBOX, Vector3(3.4, FLOOR, -2.8), 0.0, P.STEEL_DARK)
-	_put_container(Searchable.Kind.LOCKER, Vector3(3.6, STOREY + FLOOR, -2.7), 0.0, P.NAVY)
-	_put_container(Searchable.Kind.TOOLBOX, Vector3(-0.2, STOREY + FLOOR, 2.7), PI, P.RED)
-	_put_light(Vector3(1.2, STOREY - 0.18, 1.4), 0)
-	_put_light(Vector3(1.2, STOREY * 2.0 - 0.18, 1.4), 1)
-	_exit_sign(Vector3(0, 2.45, DEEP * 0.5 - 0.2))
-	_exit_sign(Vector3(0, STOREY + 2.45, DEEP * 0.5 - 0.2))
-
-
-func _put_container(kind: Searchable.Kind, at: Vector3, yaw: float, color: Color) -> void:
-	var box := Searchable.new()
-	box.setup(kind, pad, at, yaw, color)
-	add_child(box)
-	box.ground(at)
-	containers.append(box)
-
-
-func _put_light(at: Vector3, floor_at: int) -> void:
-	var lamp := CeilingLight.new()
-	lamp.setup(at, floor_at)
-	add_child(lamp)
-	lights.append(lamp)
+	room = Room.new()
+	room.setup(use, pad)
+	_detail.add_child(room)
+	containers = room.boxes
+	lights = room.fixtures()
+	for circuit in room.circuits:
+		circuit.watch([panes, doors])
+	_exit_sign(Vector3(0, 2.75, DEEP * 0.5 - 0.15))
 
 
 func _exit_sign(at: Vector3) -> void:
@@ -328,13 +382,22 @@ func _roof_kit() -> void:
 		_box(parapet, spot, Vector3(0.18, 0.16, 0.18), P.STEEL, true)
 	ladder = Ladder.new()
 	ladder.name = "RoofLadder"
-	var foot := Transform3D(Basis.IDENTITY, Vector3(-WIDE * 0.5 + WALL + 1.15, STOREY + FLOOR, -DEEP * 0.5 + WALL + 1.2))
-	ladder.setup(foot, STOREY - FLOOR + 0.15, Vector3(0, STOREY - FLOOR + 0.15, 0.85))
+	# On the landing, with its back to the west wall.
+	var foot := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-WIDE * 0.5 + WALL + 0.18, STOREY + FLOOR, -3.74))
+	ladder.setup(foot, STOREY, Vector3(0, STOREY, 1.35))
 	add_child(ladder)
 
 
+## The name over the door, in the letters of the rest of the town.
 func _sign() -> void:
-	_box(_detail, Vector3(0, STOREY * 2.0 + 0.35, DEEP * 0.5 + 0.08), Vector3(minf(title.length() * 0.38 + 0.8, WIDE - 0.6), 0.42, 0.1), accent, true)
+	var at := Vector3(0, STOREY * 2.0 + 0.55, DEEP * 0.5 + 0.17)
+	_box(_detail, at, Vector3(minf(title.length() * 0.43 + 0.7, WIDE - 0.4), 0.76, 0.1), accent, true)
+	var b := PoiBuilder.new(null, {"x": 0.0, "z": 0.0, "height": 0.0})
+	b.letter(title, at + Vector3(0, 0, 0.055), 0.52, P.WHITE)
+	var letters := PoiStreamer._make_tier(b, PoiBuilder.DRAW_SHELL)
+	for piece: MeshInstance3D in letters.get_children():
+		piece.set_meta(&"lod", &"detail")
+	_detail.add_child(letters)
 
 
 func _box(into: Node3D, at: Vector3, size: Vector3, color: Color, detail: bool) -> StaticBody3D:
@@ -384,115 +447,3 @@ static func _cut(solid: Rect2, hole: Rect2) -> Array[Rect2]:
 			out.append(Rect2(x0, hole.end.y, x1 - x0, solid.end.y - hole.end.y))
 	return out
 
-
-## A ceiling lamp that [E] flips and a shot can knock out. Lit, it reports glow.
-class CeilingLight:
-	extends StaticBody3D
-
-	const REACH := 1.7
-	const GLOW := 11.0
-
-	var on := true
-	var broken := false
-	var dead := false
-	var floor_at := 0
-	var live := true
-
-	var _bulb: MeshInstance3D
-	var _lamp: OmniLight3D
-	var _glow_mat: StandardMaterial3D
-
-	func setup(at: Vector3, which: int) -> void:
-		name = "CeilingLight"
-		floor_at = which
-		position = at
-		collision_layer = 1
-		set_meta(&"surface", "metal")
-		add_to_group("breakable")
-		var holder := CollisionShape3D.new()
-		var box := BoxShape3D.new()
-		box.size = Vector3(0.42, 0.16, 0.42)
-		holder.shape = box
-		add_child(holder)
-		var pan := MeshInstance3D.new()
-		var disc := BoxMesh.new()
-		disc.size = Vector3(0.42, 0.06, 0.42)
-		pan.mesh = disc
-		var iron := StandardMaterial3D.new()
-		iron.albedo_color = Color("6d7985")
-		pan.material_override = iron
-		pan.set_meta(&"lod", &"detail")
-		add_child(pan)
-		_glow_mat = StandardMaterial3D.new()
-		_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_glow_mat.albedo_color = Color("ffe3a3")
-		_glow_mat.emission_enabled = true
-		_glow_mat.emission = Color("ffe3a3")
-		_glow_mat.emission_energy_multiplier = 1.65
-		_bulb = MeshInstance3D.new()
-		var bulb := BoxMesh.new()
-		bulb.size = Vector3(0.28, 0.08, 0.28)
-		_bulb.mesh = bulb
-		_bulb.material_override = _glow_mat
-		_bulb.position.y = -0.06
-		_bulb.set_meta(&"lod", &"light")
-		_bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_bulb)
-		_lamp = OmniLight3D.new()
-		_lamp.light_color = Color("ffe3a3")
-		_lamp.omni_range = 7.5
-		_lamp.light_energy = 1.35
-		_lamp.position.y = -0.2
-		add_child(_lamp)
-		_show()
-
-	func set_live(value: bool) -> void:
-		live = value
-		_show()
-
-	func gap_to(at: Vector3) -> float:
-		var gap := global_position.distance_to(at)
-		return gap if gap < REACH + 1.1 else INF
-
-	func flip() -> void:
-		if broken:
-			return
-		on = not on
-		_show()
-		WorldStimuli.sound(WorldStimuli.Kind.TOOLS, global_position, 8.0, self)
-
-	func strike(_at: Vector3, _way: Vector3, amount: float, _blow: StringName) -> void:
-		hurt(amount)
-
-	func hurt(amount: float, _way := Vector3.ZERO, _at := Vector3.INF) -> void:
-		if broken or amount <= 0.0:
-			return
-		broken = true
-		dead = true
-		on = false
-		remove_from_group("breakable")
-		WorldStimuli.crash(global_position, 22.0, self)
-		WorldStimuli.silence(self)
-		_show()
-
-	func aim_center() -> Vector3:
-		return global_position
-
-	func zone_on_ray(from: Vector3, dir: Vector3, _radius: float) -> int:
-		var to := aim_center() - from
-		var miss := to - dir * to.dot(dir)
-		return 0 if miss.length() < 0.28 else -1
-
-	func _process(_delta: float) -> void:
-		if on and live and not broken:
-			WorldStimuli.sound(WorldStimuli.Kind.GLOW, global_position, GLOW, self)
-
-	func _show() -> void:
-		var lit := on and live and not broken
-		if _bulb:
-			_bulb.visible = lit
-		if _lamp:
-			_lamp.visible = lit
-			_lamp.light_energy = 1.35 if lit else 0.0
-		if not lit:
-			WorldStimuli.silence(self)

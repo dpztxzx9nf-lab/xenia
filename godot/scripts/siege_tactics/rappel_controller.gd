@@ -323,10 +323,7 @@ func use() -> bool:
 	var inward := building.global_basis * Vector3(0, 0, -float(_anchor["side"]))
 	if not pane.broken:
 		var at := pane.aim_center()
-		pane.strike(at, inward, 5.0, &"melee")
-		var fake: Variant = _world.get("no_fake")
-		if is_instance_valid(fake):
-			fake._on_pane_shattered(pane, at, inward)  # The shards and the sound.
+		pane.strike(at, inward, 5.0, &"melee")  # The interiors see to the shards and the sound.
 		return true
 	var lands := _inside(pane)
 	if not lands.is_finite():

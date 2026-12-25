@@ -704,7 +704,7 @@ func apply_vehicle_damage(amount: float) -> void:
 
 func repair_vehicle(amount: float) -> float:
 	var had := health
-	health = clampf(health + maxf(0.0, amount), 0.0, health_max)
+	health = clampf(health + maxf(0.0, amount) * SkillTrees.modifier("repair_mult"), 0.0, health_max)
 	return health - had
 
 
@@ -757,7 +757,7 @@ func _tick_engine(delta: float) -> void:
 	elif engine == Engine_.ON:
 		# Left running with nobody at the wheel, it costs nothing.
 		if occupant(DRIVER) != null or not autopilot.is_empty():
-			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta)
+			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta / maxf(SkillTrees.modifier("fuel_economy_mult"), 0.05))
 			_miss(delta)
 		if fuel <= 0.0:
 			engine = Engine_.OFF

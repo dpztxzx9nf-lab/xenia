@@ -54,6 +54,9 @@ const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
+const SkillTrees := preload("res://scripts/progression/skill_trees.gd")
+const SkillPanel := preload("res://scripts/progression/skill_panel.gd")
+const SalvageEye := preload("res://scripts/progression/salvage_eye.gd")
 const AcousticsManager := preload("res://scripts/audio/acoustics_manager.gd")
 const TacticalCallouts := preload("res://scripts/comms/tactical_callouts.gd")
 const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
@@ -168,6 +171,10 @@ var clan_bases: ClanBases
 var trading
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
+var skill_trees: SkillTrees
+var skill_panel: SkillPanel
+var salvage_eye: SalvageEye
+var raids: Node
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -178,6 +185,15 @@ var _seen_peers: Dictionary = {}
 var _career_crates: Dictionary = {}
 var _career_wrecks: Dictionary = {}
 var _career_public_event := false
+var _skill_boxes: Dictionary = {}
+var _skill_vaults: Dictionary = {}
+var _skill_raids := 0
+var _skill_extracts := 0
+var _skill_dawns := 0
+var _skill_forts := 0
+var _skill_foundry := 0
+var _skill_seeded := false
+var _skill_public := false
 
 
 func _ready() -> void:
@@ -268,6 +284,8 @@ func _exit_tree() -> void:
 		Net.snapshot.disconnect(_on_dedicated_snapshot)
 	if Net.world_event.is_connected(_on_dedicated_event):
 		Net.world_event.disconnect(_on_dedicated_event)
+	if skill_trees:
+		skill_trees.save()
 	DevMode.end_open_world()
 
 
@@ -404,12 +422,24 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
-	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
+	raids = preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player)
+	add_child(raids)
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/raiders/raider_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
+	skill_trees = SkillTrees.new()
+	add_child(skill_trees)
+	skill_panel = SkillPanel.new()
+	skill_panel.setup(self, skill_trees, player)
+	add_child(skill_panel)
+	salvage_eye = SalvageEye.new()
+	salvage_eye.setup(self, player)
+	add_child(salvage_eye)
+	skill_trees.apply_to_player(player)
+	if not skill_trees.changed.is_connected(player._on_skills_changed):
+		skill_trees.changed.connect(player._on_skills_changed)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
@@ -571,6 +601,7 @@ func _process(delta: float) -> void:
 	_tick_waypoints(delta)
 	_ease_far_poses()
 	_tick_career(delta)
+	_tick_skills()
 	if poi_gens:
 		if not Net.using_dedicated and is_keeper:
 			for i in poi_gens.tick_fuel(delta):
@@ -634,6 +665,86 @@ func _tick_career(delta: float) -> void:
 			Career.note_event()
 	else:
 		_career_public_event = false
+
+
+func _tick_skills() -> void:
+	if skill_trees == null:
+		return
+	if not _skill_seeded:
+		_skill_seeded = true
+		_skill_raids = int(raids.get("completed")) if raids else 0
+		_skill_extracts = int(extract_beacons.completed) if extract_beacons else 0
+		_skill_dawns = Career.dawns_held
+		if forts and forts.get("_placed") is Dictionary:
+			_skill_forts = (forts.get("_placed") as Dictionary).size()
+		if clan_bases and clan_bases.get("foundry"):
+			var start_tiers := 0
+			for row: Dictionary in clan_bases.foundry.rows:
+				start_tiers += int(row.get("tier", 1))
+			_skill_foundry = start_tiers
+		return
+	if loot:
+		for crate in loot.crates:
+			if crate.is_open and _career_crates.has(crate.get_instance_id()) and not crate.has_meta("skill_xp"):
+				crate.set_meta("skill_xp", true)
+				skill_trees.award("loot")
+			elif not crate.is_open:
+				crate.remove_meta("skill_xp")
+	if wrecks:
+		for wreck: Dictionary in wrecks.wrecks:
+			var node: Node = wreck.get("node")
+			if node == null:
+				continue
+			if bool(wreck.get("searched", false)) and not node.has_meta("skill_xp"):
+				node.set_meta("skill_xp", true)
+				skill_trees.award("loot")
+			elif not bool(wreck.get("searched", false)):
+				node.remove_meta("skill_xp")
+	if no_fake:
+		for box in no_fake.containers:
+			var id := box.get_instance_id()
+			if bool(box.looted) and not _skill_boxes.has(id):
+				_skill_boxes[id] = true
+				skill_trees.award("loot")
+	if bunkers and bunkers.get("rules"):
+		var rows: Array = bunkers.rules.rows
+		for i in rows.size():
+			if int(rows[i].get("phase", 0)) == 3 and not _skill_vaults.has(i):
+				_skill_vaults[i] = true
+				skill_trees.award("vault")
+			elif int(rows[i].get("phase", 0)) != 3:
+				_skill_vaults.erase(i)
+	if raids and int(raids.get("completed")) > _skill_raids:
+		skill_trees.award_xp(SkillTrees.XP["raid"] * (int(raids.get("completed")) - _skill_raids), "raid")
+		_skill_raids = int(raids.get("completed"))
+	if extract_beacons and int(extract_beacons.completed) > _skill_extracts:
+		skill_trees.award_xp(SkillTrees.XP["raid"] * (int(extract_beacons.completed) - _skill_extracts), "raid")
+		_skill_extracts = int(extract_beacons.completed)
+	if Career.dawns_held > _skill_dawns:
+		skill_trees.award_xp(SkillTrees.XP["siege"] * (Career.dawns_held - _skill_dawns), "siege")
+		_skill_dawns = Career.dawns_held
+	if public_events and public_events.phase == PublicWorldEvents.Phase.DONE:
+		if not _skill_public:
+			_skill_public = true
+			skill_trees.award("raid")
+	else:
+		_skill_public = false
+	if forts:
+		var placed := 0
+		if forts.get("_placed") is Dictionary:
+			placed = (forts.get("_placed") as Dictionary).size()
+		if placed > _skill_forts:
+			skill_trees.award_xp(SkillTrees.XP["craft"] * (placed - _skill_forts), "craft")
+			_skill_forts = placed
+	if clan_bases and clan_bases.get("foundry"):
+		var tiers := 0
+		for row: Dictionary in clan_bases.foundry.rows:
+			tiers += int(row.get("tier", 1))
+		if _skill_foundry == 0:
+			_skill_foundry = tiers
+		elif tiers > _skill_foundry:
+			skill_trees.award_xp(SkillTrees.XP["craft"] * (tiers - _skill_foundry), "craft")
+			_skill_foundry = tiers
 
 
 func _tick_place() -> void:
@@ -927,6 +1038,8 @@ func _count_kill(zone_hit: int = -1, variant: int = 0) -> void:
 			social.push_kind("kill", {"name": _local_title()})
 	var head: bool = zone_hit == Zombie.Zone.HEAD if zone_hit >= 0 else player._picked_zone == Zombie.Zone.HEAD
 	Career.note_kill(player.weapon, head)
+	if skill_trees:
+		skill_trees.award("kill")
 	if trading:
 		var night: bool = zone != null and zone.get("atmosphere") != null and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night()
 		trading.note_kill(variant, night)
@@ -1566,7 +1679,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (trading and trading.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (trading and trading.ui_open()) or (skill_panel and skill_panel.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1642,7 +1755,7 @@ func _tick_interact(delta: float) -> void:
 	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near() and not logistics.ui_open()
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()), key, pressed)
+	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()) and not (skill_panel and skill_panel.ui_open()), key, pressed)
 	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 

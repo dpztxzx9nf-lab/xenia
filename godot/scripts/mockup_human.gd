@@ -5,6 +5,7 @@ extends Node3D
 const Melee := preload("res://scripts/melee.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const AnimTurnEquip := preload("res://scripts/anim_turn_equip.gd")
+const AnimFootIK := preload("res://scripts/anim_foot_ik.gd")
 const UAL_PATH := "res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf"
 const UAL2_PATH := "res://mockup_assets/ual/UAL2_Standard.glb"
 const MALE_PATH := "res://mockup_assets/quaternius_superhero_male.glb"
@@ -1080,6 +1081,7 @@ func _process(delta: float) -> void:
 	_apply_sprint_lean(delta)
 	_apply_move_tech_pose()
 	_apply_turn_in_place()
+	_apply_foot_ik(delta)
 	_apply_shell_belt()
 	_pose_kick(delta)
 	_sample_foot_contacts(delta)
@@ -2347,3 +2349,14 @@ func _apply_shell_belt() -> void:
 	var wrist := _bone_pos("hand_l")
 	var target := wrist.lerp(belt, reach)
 	_reach_arm("upperarm_l", "lowerarm_l", "hand_l", target, shoulder - up * 0.28 - side * 0.16)
+
+# --- Slope & stair Foot IK (anim_foot_ik.gd) -------------------------------------------
+var _foot_ik: AnimFootIK
+
+
+func _apply_foot_ik(delta: float) -> void:
+	if _dst == null:
+		return
+	if _foot_ik == null:
+		_foot_ik = AnimFootIK.new(self)
+	_foot_ik.apply(delta)

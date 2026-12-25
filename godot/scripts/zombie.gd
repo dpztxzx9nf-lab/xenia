@@ -503,6 +503,11 @@ func _set_armor_stage(part: int, stage: int, quietly: bool) -> void:
 		if stage == Gear.Stage.GONE:
 			humanoid.gear.shed(get_parent(), part, _away())
 		WorldSfx.armor_broke(at, stage == Gear.Stage.GONE)
+		var away := _away()
+		FX.armor_shatter(get_parent(), at - away * 0.17, _movement_up() * 0.4 - away, stage == Gear.Stage.GONE)
+		var me: Variant = get_parent().get("player") if get_parent() else null
+		if is_instance_valid(me) and me.has_method("armor_broken"):
+			me.armor_broken(self)
 	humanoid.gear.show_stage(part, stage)
 
 
@@ -996,6 +1001,8 @@ func _try_hit_player(delta: float) -> void:
 			return
 		_ambush_left = 0.0  # One spring, and then it is like any other.
 		if _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
+			if player.has_method("note_attacker"):
+				player.note_attacker(global_position)
 			if arena_attack.is_valid():
 				arena_attack.call(player, DAMAGE[kind])
 			elif player.has_method("take_damage"):

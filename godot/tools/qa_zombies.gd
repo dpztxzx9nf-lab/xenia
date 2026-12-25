@@ -342,7 +342,7 @@ func _check_mix() -> void:
 
 
 func spark_count() -> int:
-	return p.find_children("*", "CPUParticles3D", true, false).filter(func(puff: Node) -> bool: return puff.mesh != null and puff.mesh == Zombie.FX._spark_mesh).size()
+	return Zombie.FX.Pool.of(p).thrown[Zombie.FX.Kind.SPARK]
 
 
 ## Gear stops most of a shot, comes apart and falls off. What it leaves bare does not count.

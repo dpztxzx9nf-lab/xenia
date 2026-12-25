@@ -5,8 +5,15 @@ extends MeshInstance3D
 const GRAVITY := 14.0
 const BRASS := Color("D9A03A")
 
+const LIFE := 1.5
+
+static var _meshes: Dictionary = {}
+static var _paints: Dictionary = {}
+
 var vel := Vector3.ZERO
-var life := 1.5
+var life := LIFE
+## A pooled case hides when it is spent, and waits to be thrown again.
+var pooled := false
 var _clinked := false
 var _bounces := 0
 var _resting := false
@@ -15,26 +22,54 @@ var _spin := Vector3(randf_range(11.0, 19.0), randf_range(-3.0, 3.0), randf_rang
 
 ## Brass for bullets. A shotgun shell is a red plastic tube on a short brass base.
 func shape(radius: float, length: float, shotgun: bool) -> void:
-	var tube := CylinderMesh.new()
-	tube.top_radius = radius if shotgun else radius * 0.80
-	tube.bottom_radius = radius
-	tube.height = length
-	tube.radial_segments = 10
-	tube.rings = 1
-	mesh = tube
-	material_override = Boot.matte(Color("C4211B") if shotgun else BRASS)
+	mesh = _tube(radius if shotgun else radius * 0.80, radius, length)
+	material_override = _paint(Color("C4211B") if shotgun else BRASS)
 	# A deep brass head on a shotgun shell, or the thin rim at the foot of a cartridge.
-	var base := MeshInstance3D.new()
-	var cup := CylinderMesh.new()
-	cup.top_radius = radius * (1.06 if shotgun else 1.14)
-	cup.bottom_radius = radius * (1.10 if shotgun else 1.14)
-	cup.height = length * (0.26 if shotgun else 0.07)
-	cup.radial_segments = 10
-	cup.rings = 1
-	base.mesh = cup
-	base.material_override = Boot.matte(BRASS)
+	var base: MeshInstance3D
+	if get_child_count() > 0:
+		base = get_child(0)
+	else:
+		base = MeshInstance3D.new()
+		add_child(base)
+	base.mesh = _tube(radius * (1.06 if shotgun else 1.14), radius * (1.10 if shotgun else 1.14), length * (0.26 if shotgun else 0.07))
+	base.material_override = _paint(BRASS)
 	base.position.y = -length * (0.38 if shotgun else 0.47)
-	add_child(base)
+
+
+## Every case of one calibre shares its meshes.
+static func _tube(top: float, bottom: float, height: float) -> CylinderMesh:
+	var key := Vector3(top, bottom, height)
+	if not _meshes.has(key):
+		var tube := CylinderMesh.new()
+		tube.top_radius = top
+		tube.bottom_radius = bottom
+		tube.height = height
+		tube.radial_segments = 10
+		tube.rings = 1
+		_meshes[key] = tube
+	return _meshes[key]
+
+
+static func _paint(color: Color) -> StandardMaterial3D:
+	if not _paints.has(color):
+		_paints[color] = Boot.matte(color)
+	return _paints[color]
+
+
+## Throw a pooled case again, as good as new.
+func again() -> void:
+	life = LIFE
+	_clinked = false
+	_bounces = 0
+	_resting = false
+	_spin = Vector3(randf_range(11.0, 19.0), randf_range(-3.0, 3.0), randf_range(6.0, 13.0))
+	show()
+	set_physics_process(true)
+
+
+func put_away() -> void:
+	hide()
+	set_physics_process(false)
 
 
 func _physics_process(delta: float) -> void:
@@ -48,7 +83,10 @@ func _physics_process(delta: float) -> void:
 		rotate_object_local(Vector3.FORWARD, delta * _spin.z)
 		_try_floor(up)
 	if life <= 0.0 or global_position.length() < Boot.PLANET_RADIUS + 0.02:
-		queue_free()
+		if pooled:
+			put_away()
+		else:
+			queue_free()
 
 
 func _try_floor(up: Vector3) -> void:

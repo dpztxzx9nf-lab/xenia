@@ -1,16 +1,46 @@
 extends Control
 
-## Shared by the range and live play. Draw in reticle space without spawning labels or tweens.
+## Shared by the range and live play: hit marks, damage numbers, the reload bar and where
+## incoming damage came from. Draw in reticle space without spawning labels or tweens.
 const Prefs = preload("res://scripts/hud_preferences.gd")
 const LIFE := 0.46
 const INK := Color("17141D")
+const GOLD := Color("FFC23D")
+const RED := Color("F0302E")
+const BLUE := Color("1FA8FF")
+const AMBER := Color("FFA51F")
+const BODY_TIME := 0.20
+const HEAD_TIME := 0.32
+const KILL_TIME := 0.46
+const BREAK_TIME := 0.42
+const CORNERS: Array[Vector2] = [Vector2(0.7071, 0.7071), Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071), Vector2(-0.7071, 0.7071)]
+const SIDES: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
+const NEVER := 99.0
+
+## Incoming damage: an arc on a ring around the reticle, turned toward whoever dealt it.
+const ARC_TIME := 1.25
+const ARC_RING := 158.0
+const ARC_HALF := 0.40
+const ARC_MOST := 4
+const ARC_MERGE := 0.45  # Radians. Hits from nearly the same way refresh one arc.
+const ARC_COLOR := Color("FF2A45")
+
 var _player: CharacterBody3D
 var _numbers: Array[Dictionary] = []
+var _arcs: Array[Dictionary] = []
+var _hit_age := NEVER
+var _kill_age := NEVER
+var _break_age := NEVER
+var _kill_was_head := false
+var _hits := 0
+var _kills := 0
+var _breaks := 0
 
 
 func _init(player: CharacterBody3D) -> void:
 	_player = player
 	player.hit_damage.connect(_on_damage)
+	player.hurt_from.connect(_on_hurt_from)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_CENTER)
 	hide()
@@ -22,29 +52,89 @@ func _on_damage(amount: float, tint: Color) -> void:
 	_numbers.push_front({"text": "%.2f" % amount, "color": tint, "age": 0.0})
 
 
+func _on_hurt_from(at: Vector3, amount: float) -> void:
+	var bearing := bearing_to(at)
+	var weight := clampf(amount / maxf(_player.max_health, 1.0) * 5.0, 0.0, 1.0)
+	for arc in _arcs:
+		if absf(angle_difference(bearing_to(arc.at), bearing)) < ARC_MERGE:
+			arc.at = at
+			arc.age = 0.0
+			arc.weight = maxf(arc.weight, weight)
+			return
+	if _arcs.size() == ARC_MOST:
+		_arcs.pop_front()
+	_arcs.append({"at": at, "age": 0.0, "weight": weight})
+
+
+## Which way a place lies from the player as the camera sees it: 0 ahead, positive to the right.
+func bearing_to(at: Vector3) -> float:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return 0.0
+	var up: Vector3 = _player._movement_up()
+	var ahead := (-camera.global_basis.z).slide(up)
+	if ahead.length_squared() < 0.001:
+		ahead = camera.global_basis.y.slide(up)
+	var toward := (at - _player.global_position).slide(up)
+	if toward.length_squared() < 0.0001:
+		return 0.0
+	return ahead.signed_angle_to(toward, -up)
+
+
 func _process(delta: float) -> void:
 	for number in _numbers:
 		number.age += delta
 	while not _numbers.is_empty() and _numbers.back().age >= LIFE:
 		_numbers.pop_back()
+	for i in range(_arcs.size() - 1, -1, -1):
+		_arcs[i].age += delta
+		if _arcs[i].age >= ARC_TIME or _player.dying:
+			_arcs.remove_at(i)
+	_follow_marks(delta)
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (_player.hit_marker > 0.0 or not _numbers.is_empty() or _player.reload_phase() >= 0.0)
+			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0)
 	if visible:
 		queue_redraw()
 
 
+func _follow_marks(delta: float) -> void:
+	_hit_age += delta
+	_kill_age += delta
+	_break_age += delta
+	if _player.hits_marked != _hits:
+		_hits = _player.hits_marked
+		_hit_age = 0.0
+	if _player.armor_breaks != _breaks:
+		_breaks = _player.armor_breaks
+		_break_age = 0.0
+	if _player.kills_marked != _kills:
+		_kills = _player.kills_marked
+		_kill_age = 0.0
+		_kill_was_head = _headshot() and _hit_age < 0.5
+
+
+func marking() -> bool:
+	return _hit_age < (HEAD_TIME if _headshot() else BODY_TIME) or _kill_age < KILL_TIME or _break_age < BREAK_TIME
+
+
+# The range decides on a headshot after the hit is marked, and says so with the tint.
+func _headshot() -> bool:
+	return _player.hit_was_head or _player.hit_marker_tint == GOLD
+
+
 func _draw() -> void:
 	var quiet := Prefs.reduced_flashes()
-	var left: float = _player.hit_marker
-	if left > 0.0:
-		var tint: Color = _player.hit_marker_tint
-		tint.a = smoothstep(0.0, 0.08, left) * (0.65 if quiet else 1.0)
-		var gap := 10.0 if quiet else 9.0 + 5.0 * smoothstep(0.07, 0.14, left)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Prefs.reticle_scale())
-		for corner in [Vector2.ONE, -Vector2.ONE, Vector2(1, -1), Vector2(-1, 1)]:
-			var ray: Vector2 = corner.normalized()
-			draw_line(ray * gap, ray * (gap + 10.0), Color(INK, tint.a), 5.0)
-			draw_line(ray * gap, ray * (gap + 10.0), tint, 2.5)
+	_draw_arcs(quiet)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Prefs.reticle_scale())
+	if _break_age < BREAK_TIME:
+		_draw_break(quiet)
+	if _kill_age < KILL_TIME and (_kill_age < 0.25 or _kill_age <= _hit_age + 0.05):
+		_draw_kill(quiet)
+	elif _hit_age < (HEAD_TIME if _headshot() else BODY_TIME):
+		_draw_hit(quiet)
+	elif _player.hit_marker > 0.0 and _kill_age >= KILL_TIME and _break_age >= BREAK_TIME:
+		# A saw holds the mark open for as long as it cuts.
+		_ticks(9.0, 9.0, 2.6, _faded(_player.hit_marker_tint, smoothstep(0.0, 0.08, _player.hit_marker)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Prefs.hud_scale())
 	var phase: float = _player.reload_phase()
 	if phase >= 0.0:
@@ -59,3 +149,89 @@ func _draw() -> void:
 		var font := get_theme_default_font()
 		draw_string_outline(font, pos, number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(INK, color.a))
 		draw_string(font, pos, number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
+
+
+## How far the ticks have jumped out: from close in, past their place, and back to it.
+static func punch(age: float, strength: float) -> float:
+	if age < 0.045:
+		return lerpf(0.45, 1.0 + strength, age / 0.045)
+	return 1.0 + strength * (1.0 - smoothstep(0.045, 0.15, age))
+
+
+func _draw_hit(quiet: bool) -> void:
+	if _headshot():
+		var jump := 1.0 if quiet else punch(_hit_age, 0.75)
+		var alpha := (1.0 - smoothstep(0.55, 1.0, _hit_age / HEAD_TIME)) * (0.75 if quiet else 1.0)
+		_ticks(10.0 * jump, 14.0, 5.0, _faded(GOLD, alpha))
+		_ticks(10.0 * jump + 17.0, 8.0 * jump, 5.0, _faded(RED, alpha))
+		return
+	var jump := 1.0 if quiet else punch(_hit_age, 0.40)
+	_ticks(9.0 * jump, 12.0, 3.6, _faded(_player.hit_marker_tint, (1.0 - smoothstep(0.55, 1.0, _hit_age / BODY_TIME)) * (0.65 if quiet else 1.0)))
+
+
+## Long red ticks that slam in from outside, with gold at the tips. Heavier than any hit.
+func _draw_kill(quiet: bool) -> void:
+	var close := 1.0 if quiet else 1.0 + 1.1 * pow(1.0 - clampf(_kill_age / 0.10, 0.0, 1.0), 2.0)
+	var alpha := (1.0 - smoothstep(0.62, 1.0, _kill_age / KILL_TIME)) * (0.75 if quiet else 1.0)
+	_ticks(8.0 * close, 16.0, 5.4, _faded(RED, alpha))
+	_ticks(8.0 * close + 18.5, 5.5, 5.4, _faded(GOLD, alpha))
+	if _kill_was_head:
+		for side in SIDES:
+			_shard(side * (24.0 * close), side, 5.0, _faded(GOLD, alpha))
+
+
+## Blue and amber shards thrown out between the ticks.
+func _draw_break(quiet: bool) -> void:
+	var t := _break_age / BREAK_TIME
+	var out := 34.0 if quiet else lerpf(18.0, 40.0, 1.0 - pow(1.0 - minf(1.0, t * 2.2), 3.0))
+	var alpha := (1.0 - smoothstep(0.55, 1.0, t)) * (0.7 if quiet else 1.0)
+	for i in 4:
+		var side := SIDES[i]
+		var flank := side.orthogonal()
+		_shard(side * out, side, 13.0, _faded(BLUE, alpha))
+		for turn: float in [-1.0, 1.0]:
+			_shard(side * (out - 4.0) + flank * turn * 14.0, (side + flank * turn * 0.55).normalized(), 9.0, _faded(AMBER, alpha))
+
+
+## Four diagonal ticks, wide at the reticle and narrow at the tip.
+func _ticks(gap: float, length: float, width: float, color: Color) -> void:
+	for ray in CORNERS:
+		var flank := ray.orthogonal() * width * 0.5
+		var near := ray * gap
+		var far := ray * (gap + length)
+		draw_colored_polygon(PackedVector2Array([near + flank, far + flank * 0.55, far - flank * 0.55, near - flank]), color)
+
+
+func _shard(at: Vector2, ahead: Vector2, size_px: float, color: Color) -> void:
+	var flank := ahead.orthogonal() * size_px * 0.55
+	draw_colored_polygon(PackedVector2Array([at + ahead * size_px, at + flank, at - flank]), color)
+
+
+func _draw_arcs(quiet: bool) -> void:
+	for arc in _arcs:
+		var t: float = arc.age / ARC_TIME
+		var alpha := (1.0 - smoothstep(0.35, 1.0, t)) * (0.6 if quiet else 0.95)
+		var color := Color(ARC_COLOR, alpha)
+		var ring := ARC_RING if quiet else ARC_RING + 12.0 * (1.0 - smoothstep(0.0, 0.12, arc.age))
+		draw_set_transform(Vector2.ZERO, bearing_to(arc.at), Vector2.ONE * Prefs.hud_scale())
+		var thick: float = 8.0 + 5.0 * arc.weight
+		_blade(ring, ARC_HALF + 0.12 * arc.weight, thick, color)
+		_shard(Vector2.UP * (ring + thick * 0.5 + 5.0), Vector2.UP, 12.0, color)
+
+
+## A band that is thickest in the middle and runs out to nothing at both ends.
+func _blade(ring: float, half: float, thick: float, color: Color) -> void:
+	const STEPS := 14
+	var points := PackedVector2Array()
+	points.resize(STEPS * 2 + 2)
+	for i in STEPS + 1:
+		var along := lerpf(-1.0, 1.0, float(i) / STEPS)
+		var ray := Vector2.UP.rotated(along * half)
+		var deep := thick * sqrt(maxf(0.0, 1.0 - along * along)) + 0.6
+		points[i] = ray * (ring + deep * 0.5)
+		points[STEPS * 2 + 1 - i] = ray * (ring - deep * 0.5)
+	draw_colored_polygon(points, color)
+
+
+static func _faded(color: Color, alpha: float) -> Color:
+	return Color(color, alpha)

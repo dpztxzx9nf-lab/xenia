@@ -338,9 +338,11 @@ func _fire_at(rival: CharacterBody3D, point: Vector3) -> void:
 			hit_zone = 1 if at.y - body.global_position.y >= head_y else 0
 	var enemy_hit := hit_body != null and _team_of(hit_body) != team
 	if enemy_hit and damage_callback.is_valid():
+		if hit_body.has_method("note_attacker"):
+			hit_body.note_attacker(global_position)
 		damage_callback.call(self, hit_body, float(_gun["damage"]) * damage_scale, hit_zone)
 	elif hit_body == null and not wall.is_empty():
-		FX.impact(get_parent(), end, wall["normal"])
+		FX.impact(get_parent(), end, wall["normal"], wall["collider"], shot)
 	rounds_in_magazine -= 1
 	shots_fired += 1
 	if _burst_left <= 0:

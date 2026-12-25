@@ -1,10 +1,12 @@
 class_name WorldRoadside
 extends RefCounted
-## What people leave beside a road. Poles, signs and fences are thick near a settlement
-## and thin out to nothing in the wilds; guardrails stand wherever the ground drops away.
+## What people leave beside a road. Signs and fences are thick near a settlement and thin out
+## to nothing in the wilds; guardrails stand wherever the ground drops away. The power line
+## along the highways is density/power_pole_network.gd's.
+
+const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 
 const POLE_EVERY := 6  # road points, about 48 m
-const POLE_REACH := 2300.0
 const FENCE_REACH := 1000.0
 const SIGN_EVERY := 100
 const POLE_OFF := 8.6
@@ -35,11 +37,6 @@ static func furnish(field: WorldField, segments: PackedInt32Array, middle_x: flo
 				_span(found, &"fence", field, i, way * (roads.half[i] + FENCE_OFF), middle_x, middle_z, true)
 		if kind != WorldRoadSplines.Kind.HIGHWAY:
 			continue
-		if step % POLE_EVERY == 0 and away < POLE_REACH and step > 0:
-			var pole := _pole(field, i, middle_x, middle_z)
-			_add(found, &"pole", pole)
-			if step + POLE_EVERY < last and _to_town(field, roads.point(i + POLE_EVERY)) < POLE_REACH:
-				_add(found, &"wires", [pole, _pole(field, i + POLE_EVERY, middle_x, middle_z)])
 		if (step % SIGN_EVERY == 40) or step == last - 30:
 			var out := roads.side(i)
 			var x := here.x + out.x * (roads.half[i] + 3.4)
@@ -88,6 +85,8 @@ static func _span(found: Dictionary[StringName, Array], id: StringName, field: W
 	var roads := field.roads
 	var a := roads.point(i) + roads.side(i) * off
 	var b := roads.point(i + 1) + roads.side(i + 1) * off
+	if Density.clears(field, (a.x + b.x) * 0.5, (a.z + b.z) * 0.5):
+		return
 	if on_soil:
 		a.y = field.soil_at(a.x, a.z)
 		b.y = field.soil_at(b.x, b.z)

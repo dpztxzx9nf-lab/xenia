@@ -367,6 +367,7 @@ func _furnish() -> void:
 	add_child(trading)
 	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
 	throwables = Throwables.install(self, zone, player)
+	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player

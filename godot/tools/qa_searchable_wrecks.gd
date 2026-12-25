@@ -27,7 +27,9 @@ func _ready() -> void:
 	clear_all()
 	await ticks(20)
 	_check_no_intact_props()
-	ok("the world raises junk wrecks", wrecks != null and wrecks.wrecks.size() == Wrecks.SPOTS.size(), wrecks.wrecks.size() if wrecks else 0)
+	# Those at the stops along the highways come on top; qa_world_density.gd looks at them.
+	var in_places := wrecks.wrecks.filter(func(wreck: Dictionary) -> bool: return wreck["pad"] != &"roadside") if wrecks else []
+	ok("the world raises junk wrecks", wrecks != null and in_places.size() == Wrecks.SPOTS.size(), in_places.size())
 	ok("wrecks refill after two minutes", wrecks.respawn_seconds == 120.0)
 	for wreck in wrecks.wrecks:
 		await _check_wreck(wreck)

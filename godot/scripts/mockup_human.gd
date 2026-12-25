@@ -6,6 +6,7 @@ const Melee := preload("res://scripts/melee.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const AnimTurnEquip := preload("res://scripts/anim_turn_equip.gd")
 const UAL_PATH := "res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf"
+const UAL2_PATH := "res://mockup_assets/ual/UAL2_Standard.glb"
 const MALE_PATH := "res://mockup_assets/quaternius_superhero_male.glb"
 const FEMALE_PATH := "res://mockup_assets/quaternius_superhero_female.gltf"
 
@@ -30,13 +31,21 @@ const BONE_MAP := {
 
 var female := false
 var _src: Skeleton3D
+var _src2: Skeleton3D
 var _hold_src: Skeleton3D
 var _dst: Skeleton3D
 var _anim: AnimationPlayer
+var _anim2: AnimationPlayer
 var _hold_anim: AnimationPlayer
 var _pairs: Array = []
+var _pairs2: Array = []
 var _hold_pairs: Dictionary = {}
 var _hip_scale := 1.0
+var _hip_scale2 := 1.0
+var _use_ual2 := false
+var _mocap_tech_kind := ""
+var _mocap_tech_time := 0.0
+var _getup_left := 0.0
 var _clip := ""
 var _downed := false
 var _swing_left := 0.0
@@ -130,22 +139,30 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 	process_priority = 80
 	var body := _load_gltf(FEMALE_PATH if female else MALE_PATH)
 	var anim_root := _load_gltf(UAL_PATH)
+	var ual2_root := _load_gltf(UAL2_PATH)
 	var hold_root := _load_gltf(UAL_PATH)
 	if body == null or anim_root == null or hold_root == null:
 		push_error("Mockup humanoid failed to load")
 		return
 	add_child(anim_root)
+	if ual2_root:
+		add_child(ual2_root)
 	add_child(hold_root)
 	add_child(body)
 	# The Quaternius rest pose faces the opposite way from the player.
 	body.rotation.y = PI
 	_src = _find_skel(anim_root)
+	_src2 = _find_skel(ual2_root) if ual2_root else null
 	_hold_src = _find_skel(hold_root)
 	_dst = _find_skel(body)
 	_anim = _find_anim(anim_root)
+	_anim2 = _find_anim(ual2_root) if ual2_root else null
 	_hold_anim = _find_anim(hold_root)
 	for mesh in anim_root.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = false
+	if ual2_root:
+		for mesh in ual2_root.find_children("*", "MeshInstance3D", true, false):
+			mesh.visible = false
 	for mesh in hold_root.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = false
 	_dress(body)
@@ -165,9 +182,19 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 		var hs := _hold_src.find_bone(src_name)
 		if hs >= 0 and d >= 0:
 			_hold_pairs[d] = hs
+	_pairs2.clear()
+	if _src2:
+		for dst_name in BONE_MAP.values():
+			var s2 := _src2.find_bone(dst_name)
+			var d2 := _dst.find_bone(dst_name)
+			if s2 >= 0 and d2 >= 0:
+				_pairs2.append([s2, d2])
 	var src_hip := _global_rest(_src, _src.find_bone("DEF-hips")).origin.y
 	var dst_hip := _global_rest(_dst, _dst.find_bone("pelvis")).origin.y
 	_hip_scale = dst_hip / maxf(src_hip, 0.001)
+	if _src2:
+		var src2_hip := _global_rest(_src2, _src2.find_bone("pelvis")).origin.y
+		_hip_scale2 = dst_hip / maxf(src2_hip, 0.001)
 	_attach_rifle()
 	_play_hold_clip()
 	_play_clip("Idle_Loop")
@@ -263,10 +290,15 @@ func set_downed(on: bool) -> void:
 	_hit_left = 0.0
 	_swing_left = 0.0
 	if on:
+		_getup_left = 0.0
 		_play_clip("Death01", false)
 	else:
 		_begin_blend()
-		_play_clip("Idle_Loop")
+		if _anim2 and _anim2.has_animation("LayToIdle"):
+			_getup_left = _clip_hold("LayToIdle", 1.2) * 0.72
+			_play_clip("LayToIdle", false)
+		else:
+			_play_clip("Idle_Loop")
 	if _rifle:
 		_rifle.visible = not on
 
@@ -307,6 +339,9 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 	_swing_left = maxf(_swing_left - delta, 0.0)
 	_hit_left = maxf(_hit_left - delta, 0.0)
 	_land_left = maxf(_land_left - delta, 0.0)
+	_getup_left = maxf(_getup_left - delta, 0.0)
+	if _getup_left > 0.0 and speed > 0.5:
+		_getup_left = 0.0
 	var off_floor_before := _off_floor
 	_off_floor = 0.0 if on_floor else _off_floor + delta
 	# Keep the grounded pose across brief gaps in contact on the sphere.
@@ -325,6 +360,8 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 	if _hit_left > 0.0:
 		return
 	if _swing_left > 0.0:
+		return
+	if _getup_left > 0.0:
 		return
 	var want := "Idle_Loop"
 	var loop := true
@@ -868,17 +905,17 @@ func _begin_blend() -> void:
 
 
 func _first_clip(names: Array) -> String:
-	if _anim == null:
-		return ""
 	for clip in names:
-		if _anim.has_animation(String(clip)):
-			return String(clip)
+		var name := String(clip)
+		if (_anim and _anim.has_animation(name)) or (_anim2 and _anim2.has_animation(name)):
+			return name
 	return ""
 
 
 func _clip_hold(clip: String, fallback: float) -> float:
-	if _anim and _anim.has_animation(clip):
-		var animation := _anim.get_animation(clip)
+	var player := _anim2 if (_anim2 and _anim2.has_animation(clip) and not (_anim and _anim.has_animation(clip))) else _anim
+	if player and player.has_animation(clip):
+		var animation := player.get_animation(clip)
 		if animation:
 			return maxf(animation.length, 0.2)
 	return fallback
@@ -886,8 +923,9 @@ func _clip_hold(clip: String, fallback: float) -> float:
 
 func force_clip(clip: String, at: float) -> void:
 	_play_clip(clip, clip.ends_with("_Loop"))
-	if _anim:
-		_anim.seek(at, true)
+	var player := _anim2 if _use_ual2 else _anim
+	if player:
+		player.seek(at, true)
 	_apply_pose(0.0)
 
 
@@ -1004,13 +1042,15 @@ func _process(delta: float) -> void:
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
 	_tick_swing(delta)
+	_tick_mocap_move_tech(delta)
 	_apply_pose(delta)
 	if _downed:
 		return
+	var mocap_tech := _is_mocap_move_tech()
 	_player_crouch_blend = move_toward(_player_crouch_blend, 1.0 if _player_crouch else 0.0, delta / 0.14)
 	_step_yaw_blend = lerpf(_step_yaw_blend, _step_yaw, 1.0 - exp(-17.0 * delta))
 	_travel_yaw_blend = lerpf(_travel_yaw_blend, _travel_yaw, 1.0 - exp(-17.0 * delta))
-	if _dst and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
+	if _dst and not mocap_tech and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
 		var rig_up := (_dst.global_basis.orthonormalized().inverse() * global_basis.y).normalized()
 		for name in ["thigh_l", "thigh_r"]:
 			var bone := _dst.find_bone(name)
@@ -1026,13 +1066,16 @@ func _process(delta: float) -> void:
 	if _rifle and _rifle.visible:
 		_rifle.animate(delta, _reload_phase if _hit_left <= 0.0 else -1.0, _saw_running)
 	if is_pistol() and _rifle and _rifle.visible:
-		_stand_armed_sprint(0.48, 0.64)
+		if not mocap_tech:
+			_stand_armed_sprint(0.48, 0.64)
 		_pistol_hand_attach()
 	elif _has_long_gun_pose() and _rifle and _rifle.visible:
-		_stand_armed_sprint(0.30, 0.45)
+		if not mocap_tech:
+			_stand_armed_sprint(0.30, 0.45)
 		_pose_long_gun(delta)
 	elif Melee.has(_weapon) and _rifle and _rifle.visible:
-		_stand_armed_sprint(0.30, 0.45)
+		if not mocap_tech:
+			_stand_armed_sprint(0.30, 0.45)
 		_pose_melee()
 	_apply_sprint_lean(delta)
 	_apply_move_tech_pose()
@@ -1071,7 +1114,7 @@ var _jog := 0.0
 func _ease_posture(delta: float) -> void:
 	if _dst == null:
 		return
-	var free := _hit_left <= 0.0 and _swing_left <= 0.0
+	var free := _hit_left <= 0.0 and _swing_left <= 0.0 and not _is_mocap_move_tech()
 	var standing := free and _clip in ["Idle_Loop", "Pistol_Idle_Loop", "Pistol_Aim_Neutral"]
 	var empty := free and not _holding and _weapon.is_empty()
 	_stand = move_toward(_stand, 1.0 if standing else 0.0, delta / STAND_TIME)
@@ -1219,10 +1262,14 @@ func _offset_range_joint(bone: int, offset: Vector3) -> void:
 func _play_clip(clip: String, loop: bool = true) -> void:
 	if _anim == null:
 		return
+	var use2 := false
 	if not _anim.has_animation(clip):
-		clip = "Idle_Loop"
-		loop = true
-	if clip != _clip:
+		if _anim2 and _anim2.has_animation(clip):
+			use2 = true
+		else:
+			clip = "Idle_Loop"
+			loop = true
+	if clip != _clip or use2 != _use_ual2:
 		_begin_blend()
 		if _player_stance and _clip == "Jump_Loop" and _land_left > 0.0:
 			_blend_time = 0.095
@@ -1231,17 +1278,19 @@ func _play_clip(clip: String, loop: bool = true) -> void:
 		if _player_stance and clip.begins_with("Crouch") != _clip.begins_with("Crouch"):
 			_blend_time = CROUCH_TIME
 	var phase := -1.0
-	if _player_stance and GAIT_SPEED.has(_clip) and GAIT_SPEED.has(clip):
+	if not use2 and not _use_ual2 and _player_stance and GAIT_SPEED.has(_clip) and GAIT_SPEED.has(clip):
 		phase = _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01)
 	_clip = clip
-	var animation := _anim.get_animation(clip)
+	_use_ual2 = use2
+	var player := _anim2 if use2 else _anim
+	var animation := player.get_animation(clip)
 	if animation:
 		animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	if _player_stance and not GAIT_SPEED.has(clip):
-		_anim.speed_scale = 1.0
-	_anim.play(clip)
+		player.speed_scale = 1.0
+	player.play(clip)
 	if phase >= 0.0 and animation:
-		_anim.seek(phase * animation.length, true)
+		player.seek(phase * animation.length, true)
 
 
 func _rotate_bone_global(bone: int, q: Quaternion) -> void:
@@ -1265,8 +1314,52 @@ func set_move_tech_phase(value: float) -> void:
 	_move_tech_phase = clampf(value, 0.0, 1.0)
 
 
+func _is_mocap_move_tech() -> bool:
+	return _src2 != null and _anim2 != null and _move_tech_weight > 0.001 and _move_tech_kind in ["slide", "vault", "mantle"] and _hit_left <= 0.0 and not _downed
+
+
+func _tick_mocap_move_tech(delta: float) -> void:
+	if not _is_mocap_move_tech():
+		_mocap_tech_kind = ""
+		_mocap_tech_time = 0.0
+		return
+	if _move_tech_kind != _mocap_tech_kind:
+		_mocap_tech_kind = _move_tech_kind
+		_mocap_tech_time = 0.0
+	_mocap_tech_time += delta
+	match _move_tech_kind:
+		"slide":
+			var enter_dur := 0.36
+			if _mocap_tech_time < enter_dur and _anim2.has_animation("Slide_Start"):
+				var start_anim := _anim2.get_animation("Slide_Start")
+				start_anim.loop_mode = Animation.LOOP_NONE
+				if _anim2.assigned_animation != "Slide_Start":
+					_anim2.play("Slide_Start")
+				_anim2.speed_scale = 0.0
+				_anim2.seek(clampf(_mocap_tech_time / enter_dur, 0.0, 1.0) * start_anim.length, true)
+			elif _anim2.has_animation("Slide_Loop"):
+				var loop_anim := _anim2.get_animation("Slide_Loop")
+				loop_anim.loop_mode = Animation.LOOP_LINEAR
+				if _anim2.assigned_animation != "Slide_Loop":
+					_anim2.play("Slide_Loop")
+				_anim2.speed_scale = 0.0
+				_anim2.seek(fposmod(maxf(_mocap_tech_time - enter_dur, 0.0), maxf(loop_anim.length, 0.01)), true)
+		"vault", "mantle":
+			if _anim2.has_animation("ClimbUp_1m"):
+				var climb := _anim2.get_animation("ClimbUp_1m")
+				climb.loop_mode = Animation.LOOP_NONE
+				if _anim2.assigned_animation != "ClimbUp_1m":
+					_anim2.play("ClimbUp_1m")
+				_anim2.speed_scale = 0.0
+				var lo := 0.08 if _move_tech_kind == "vault" else 0.02
+				var hi := 0.92 if _move_tech_kind == "vault" else 0.98
+				_anim2.seek(lerpf(lo, hi, clampf(_move_tech_phase, 0.0, 1.0)) * climb.length, true)
+
+
 func _apply_move_tech_pose() -> void:
 	if _move_tech_weight <= 0.001 or _dst == null:
+		return
+	if _is_mocap_move_tech():
 		return
 	if _move_tech_kind in ["slide", "dive", "prone", "vault", "mantle"] and _hit_left <= 0.0 and not _downed:
 		if _move_tech_poser == null:
@@ -1403,7 +1496,7 @@ func _plant_feet(delta: float) -> void:
 		return
 	if _feet == null:
 		_feet = FootPlant.new(_dst, self)
-	if _hit_left > 0.0 or _swing_left > 0.0:
+	if _hit_left > 0.0 or _swing_left > 0.0 or _is_mocap_move_tech():
 		_feet.reset()
 		return
 	var gait: bool = GAIT_SPEED.has(_clip)
@@ -1415,12 +1508,16 @@ func _plant_feet(delta: float) -> void:
 func _apply_pose(_delta: float = 0.0) -> void:
 	if _src == null or _dst == null:
 		return
-	var overlay := _overlay_hold()
+	var use2 := _use_ual2 and _src2 != null
+	var active_src := _src2 if use2 else _src
+	var active_pairs := _pairs2 if use2 else _pairs
+	var active_hip_scale := _hip_scale2 if use2 else _hip_scale
+	var overlay := _overlay_hold() and not use2
 	var blend_weight := smoothstep(0.0, 1.0, _blend) if _blend_time == SETTLE_TIME else _blend
-	for pair in _pairs:
+	for pair in active_pairs:
 		var s: int = pair[0]
 		var d: int = pair[1]
-		var src_skel := _src
+		var src_skel := active_src
 		var src_index := s
 		var bone_name := _dst.get_bone_name(d)
 		if overlay and HOLD_BONES.has(bone_name) and _hold_pairs.has(d) and _hold_src:
@@ -1446,7 +1543,7 @@ func _apply_pose(_delta: float = 0.0) -> void:
 		_dst.set_bone_pose_rotation(d, want_rot)
 		_shown_rot[d] = want_rot
 		if bone_name == "pelvis":
-			var want_origin := dst_rest.origin + (src_pose.origin - src_rest.origin) * _hip_scale
+			var want_origin := dst_rest.origin + (src_pose.origin - src_rest.origin) * active_hip_scale
 			var local_origin := want_origin
 			if parent >= 0:
 				local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
@@ -1454,6 +1551,34 @@ func _apply_pose(_delta: float = 0.0) -> void:
 				local_origin = _blend_pos.lerp(local_origin, blend_weight)
 			_dst.set_bone_pose_position(d, local_origin)
 			_shown_pos = local_origin
+	if _is_mocap_move_tech():
+		var mw := smoothstep(0.0, 1.0, _move_tech_weight)
+		for pair in _pairs2:
+			var s2: int = pair[0]
+			var d: int = pair[1]
+			var bone_name := _dst.get_bone_name(d)
+			var src_rest := _global_rest(_src2, s2)
+			var dst_rest := _global_rest(_dst, d)
+			var src_pose := _src2.get_bone_global_pose(s2)
+			var delta := src_pose.basis.get_rotation_quaternion() * src_rest.basis.get_rotation_quaternion().inverse()
+			var want_global := Basis(delta) * dst_rest.basis
+			var parent := _dst.get_bone_parent(d)
+			var local_basis := want_global
+			if parent >= 0:
+				local_basis = _dst.get_bone_global_pose(parent).basis.inverse() * want_global
+			var mocap_rot := local_basis.get_rotation_quaternion()
+			var cur_rot := _dst.get_bone_pose_rotation(d)
+			var blended_rot := cur_rot.slerp(mocap_rot, mw)
+			_dst.set_bone_pose_rotation(d, blended_rot)
+			_shown_rot[d] = blended_rot
+			if bone_name == "pelvis":
+				var want_origin := dst_rest.origin + (src_pose.origin - src_rest.origin) * _hip_scale2
+				var local_origin := want_origin
+				if parent >= 0:
+					local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
+				var blended_pos := _dst.get_bone_pose_position(d).lerp(local_origin, mw)
+				_dst.set_bone_pose_position(d, blended_pos)
+				_shown_pos = blended_pos
 
 
 func _dress(body: Node) -> void:

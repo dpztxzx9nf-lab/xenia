@@ -34,6 +34,7 @@ var _shop_rows: VBoxContainer
 var _board_rows: VBoxContainer
 var _scrap_shop: Label
 var _open := ""
+var _filled := 0  # What the open list was written from, so that it is only written again for something new.
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
 
 
@@ -141,7 +142,7 @@ func announce(title: String, note: String) -> void:
 func open_shop(who: Node, cash: int, scrap: int, goods: Array) -> void:
 	_open_panel("shop", who)
 	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
-	_shop_note.text = "Row key to buy    X exchange Scrap    E or ESC close"
+	_shop_note.text = "Row key to buy    X exchange Scrap    I sell Ingot    E or ESC close"
 	_fill_shop(goods, cash, scrap)
 
 
@@ -186,6 +187,7 @@ func note(text: String) -> void:
 
 func _open_panel(which: String, who: Node) -> void:
 	_open = which
+	_filled = 0
 	_shop.visible = which == "shop"
 	_board.visible = which == "board"
 	_was_mouse = Input.mouse_mode
@@ -195,6 +197,10 @@ func _open_panel(which: String, who: Node) -> void:
 
 
 func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
+	var now := hash([cash, scrap, keeper.sell_rows(), keeper.SCRAP_BUYS.keys().map(keeper.pack_stock)])
+	if now == _filled:
+		return
+	_filled = now
 	for child in _shop_rows.get_children():
 		child.queue_free()
 	for i in goods.size():
@@ -220,9 +226,22 @@ func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 			var slot := int(offer["slot"])
 			sell.pressed.connect(func() -> void: keeper.sell_slot(slot))
 			_shop_rows.add_child(sell)
+	for id: String in keeper.SCRAP_BUYS:
+		var held: int = keeper.pack_stock(id)
+		if held < 1:
+			continue
+		var trade := Button.new()
+		trade.text = "I   Sell  %s  (%d held)    +%d Scrap" % [keeper.SCRAP_BUYS[id]["label"], held, keeper.SCRAP_BUYS[id]["price"]]
+		trade.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		trade.pressed.connect(func() -> void: keeper.sell_for_scrap(id))
+		_shop_rows.add_child(trade)
 
 
 func _fill_board(rows: Array) -> void:
+	var now := hash(rows)
+	if now == _filled:
+		return
+	_filled = now
 	for child in _board_rows.get_children():
 		child.queue_free()
 	for i in rows.size():
@@ -251,6 +270,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_X and _open == "shop":
 			keeper.exchange()
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_I and _open == "shop":
+			keeper.sell_for_scrap("ingot")
 			get_viewport().set_input_as_handled()
 			return
 		var n := ROW_KEYS.find(event.physical_keycode)

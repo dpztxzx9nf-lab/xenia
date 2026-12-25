@@ -954,6 +954,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_bases":
 			if clan_bases:
 				clan_bases.accept(from, data.get("b"))
+		"ow_foundry":
+			if clan_bases:
+				clan_bases.foundry.accept(from, data.get("f"))
 		"ow_base_flip":
 			if clan_bases and remotes.has(from) and remotes[from].got_state:
 				clan_bases.accept_flip(data, zone.to_local(remotes[from].global_position), from == _keeper)

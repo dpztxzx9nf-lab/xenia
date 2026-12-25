@@ -1,5 +1,5 @@
 extends RefCounted
-## The red fuel can and the repair kit, each one merged mesh in satin paint, made once and shared.
+## The red fuel can, the repair kit and a bundle of raw salvage, each one merged mesh in satin paint, made once and shared.
 ## They stand on y = 0 with their broad front to +z.
 
 const Kit := preload("res://scripts/map_kit.gd")
@@ -13,8 +13,10 @@ const CREAM := Color("F2E6C8")
 const TEAL := Color("1E6F78")
 const TEAL_DARK := Color("154E56")
 const YELLOW := Color("E2A91F")
+const RUST := Color("A9502C")
+const RUST_DARK := Color("6E3420")
 
-const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26)}
+const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5)}
 
 static var _meshes: Dictionary[String, Mesh] = {}
 static var _coat: StandardMaterial3D
@@ -36,6 +38,8 @@ static func mesh_of(item: String) -> Mesh:
 		kit.ground_shade = false
 		if item == "fuel_can":
 			_draw_can(kit)
+		elif item == "salvage":
+			_draw_salvage(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -99,3 +103,23 @@ static func _draw_kit(kit: Kit) -> void:
 	kit.tube(Vector3(-0.17, 0.27, -0.075), Vector3(0.17, 0.27, -0.075), 0.011, STEEL, 8)
 	kit.box(Vector3(0.18, 0.27, -0.075), Vector3(0.05, 0.018, 0.045), STEEL, Basis.IDENTITY, 0.0)
 	kit.box(Vector3(-0.18, 0.27, -0.075), Vector3(0.05, 0.018, 0.045), STEEL, Basis.IDENTITY, 0.0)
+
+
+## Cut plate, a beam, pipes and a gear, strapped together to be carried.
+static func _draw_salvage(kit: Kit) -> void:
+	kit.box(Vector3(0, 0.03, 0), Vector3(0.6, 0.05, 0.42), RUST_DARK, Basis(Vector3.UP, 0.08), 0.0)
+	kit.box(Vector3(0.02, 0.075, 0.01), Vector3(0.52, 0.035, 0.36), STEEL, Basis(Vector3.UP, -0.12), 0.0)
+	kit.box(Vector3(-0.02, 0.11, 0), Vector3(0.48, 0.03, 0.34), RUST, Basis(Vector3.UP, 0.2), 0.0)
+	for y: float in [0.135, 0.215]:
+		kit.box(Vector3(0, y, -0.09), Vector3(0.64, 0.02, 0.11), RUST, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.175, -0.09), Vector3(0.64, 0.07, 0.025), RUST_DARK, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(-0.31, 0.165, 0.04), Vector3(0.29, 0.165, 0.05), 0.035, STEEL, 10)
+	kit.tube(Vector3(-0.27, 0.16, 0.12), Vector3(0.32, 0.16, 0.11), 0.03, RUST, 10)
+	kit.tube(Vector3(-0.29, 0.225, 0.08), Vector3(0.25, 0.225, 0.08), 0.026, INK, 10)
+	kit.tube(Vector3(0.08, 0.235, -0.06), Vector3(0.08, 0.28, -0.05), 0.1, STEEL, 12)
+	kit.tube(Vector3(0.08, 0.275, -0.05), Vector3(0.08, 0.292, -0.047), 0.04, INK, 10)
+	for k in 8:
+		var turn := Basis(Vector3.UP, TAU * k / 8.0)
+		kit.box(Vector3(0.08, 0.257, -0.055) + turn * Vector3(0.108, 0, 0), Vector3(0.035, 0.04, 0.035), STEEL, turn, 0.0)
+	for x: float in [-0.17, 0.2]:
+		kit.box(Vector3(x, 0.15, 0.0), Vector3(0.03, 0.28, 0.4), YELLOW, Basis.IDENTITY, 0.0)

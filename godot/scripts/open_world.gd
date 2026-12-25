@@ -57,6 +57,7 @@ const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
 const AcousticsManager := preload("res://scripts/audio/acoustics_manager.gd")
 const TacticalCallouts := preload("res://scripts/comms/tactical_callouts.gd")
 const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
+const BallisticsManager := preload("res://scripts/ballistics/ballistics_manager.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -399,6 +400,7 @@ func _furnish() -> void:
 	add_child(survival)
 	stealth = StealthKit.install(self, zone, player)
 	player.takedown = stealth.takedown
+	BallisticsManager.install(self, player)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))

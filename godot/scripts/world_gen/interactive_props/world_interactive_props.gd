@@ -302,6 +302,14 @@ func _smoulder(barrel: Barrel) -> void:
 		pool.piece(Pool.Kind.PUFF, barrel.to_global(side), Vector3(randf_range(-0.2, 0.2), randf_range(1.0, 1.7), randf_range(-0.2, 0.2)), Color("4A423E") if randf() < 0.7 else Color("E2501A"), randf_range(0.09, 0.17), randf_range(0.7, 1.2), -0.5, 0.8)
 
 
+func _blast_radius() -> float:
+	return BLAST_RADIUS * SkillTrees.modifier("blast_radius_mult")
+
+
+func _blast_damage() -> float:
+	return BLAST_DAMAGE * SkillTrees.modifier("blast_damage_mult")
+
+
 func _on_barrel_burst(barrel: Barrel) -> void:
 	var at := barrel.aim_center()
 	var free: Blast = _blasts[0]
@@ -311,7 +319,7 @@ func _on_barrel_burst(barrel: Barrel) -> void:
 			break
 	_blasts.erase(free)
 	_blasts.append(free)
-	free.fire(at + Vector3.UP * 0.35, BLAST_RADIUS)
+	free.fire(at + Vector3.UP * 0.35, _blast_radius())
 	_play("boom", at)
 	_shake(at)
 	_light_others(barrel, at)
@@ -322,7 +330,7 @@ func _on_barrel_burst(barrel: Barrel) -> void:
 func _light_others(from: Barrel, at: Vector3) -> void:
 	var near: Array[Barrel] = []
 	for barrel in barrels:
-		if barrel != from and barrel.grounded and not barrel.dead and barrel.fuse < 0.0 and barrel.aim_center().distance_to(at) <= BLAST_RADIUS:
+		if barrel != from and barrel.grounded and not barrel.dead and barrel.fuse < 0.0 and barrel.aim_center().distance_to(at) <= _blast_radius():
 			near.append(barrel)
 	near.sort_custom(func(a: Barrel, b: Barrel) -> bool: return a.aim_center().distance_squared_to(at) < b.aim_center().distance_squared_to(at))
 	for i in near.size():
@@ -332,22 +340,22 @@ func _light_others(from: Barrel, at: Vector3) -> void:
 func _hurt_near(at: Vector3) -> void:
 	for vehicle: Node in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
 		var away: float = (vehicle as Node3D).global_position.distance_to(at)
-		if away < BLAST_RADIUS and vehicle.has_method("apply_vehicle_damage"):
-			vehicle.apply_vehicle_damage(BLAST_WEAR * (1.0 - 0.7 * away / BLAST_RADIUS))
+		if away < _blast_radius() and vehicle.has_method("apply_vehicle_damage"):
+			vehicle.apply_vehicle_damage(BLAST_WEAR * (1.0 - 0.7 * away / _blast_radius()))
 	var total := 0.0
 	for zombie: Node in get_tree().get_nodes_in_group("zombies"):
 		if zombie is not CharacterBody3D or zombie.get("dead") == true:
 			continue
 		var body := zombie as CharacterBody3D
 		var gap := body.global_position + Vector3.UP * 0.6 - at
-		if gap.length() > BLAST_RADIUS:
+		if gap.length() > _blast_radius():
 			continue
-		var amount := BLAST_DAMAGE * lerpf(1.0, BLAST_EDGE, gap.length() / BLAST_RADIUS)
+		var amount := _blast_damage() * lerpf(1.0, BLAST_EDGE, gap.length() / _blast_radius())
 		zombie.set("hit_from", at)
 		if zombie.get("replica") != true:
 			var away := gap.slide(Vector3.UP)
 			away = away.normalized() if away.length() > 0.05 else Vector3.RIGHT
-			body.velocity += (away + Vector3.UP * 0.35) * BLAST_PUSH * (1.0 - 0.6 * gap.length() / BLAST_RADIUS)
+			body.velocity += (away + Vector3.UP * 0.35) * BLAST_PUSH * (1.0 - 0.6 * gap.length() / _blast_radius())
 		if hurt.is_valid():
 			if hurt.call(zombie, amount, Zombie.Zone.BLAST):
 				total += amount

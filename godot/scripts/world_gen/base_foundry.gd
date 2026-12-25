@@ -125,6 +125,10 @@ static func _blank() -> Dictionary:
 
 # Asking
 
+static func salvage_need(what: Dictionary) -> int:
+	return SkillTrees.scaled_cost(int(what.get("salvage", 0)))
+
+
 static func recipe(id: String) -> Dictionary:
 	for row in RECIPES:
 		if row["id"] == id:
@@ -216,7 +220,7 @@ func hindrance(i: int, id: String) -> String:
 		return "Needs the %s" % TIERS[int(what["tier"]) - 1]["name"]
 	if (rows[i]["line"] as Array).size() >= plan(i)["line"]:
 		return "The line is full"
-	if rows[i]["salvage"] < what["salvage"]:
+	if rows[i]["salvage"] < salvage_need(what):
 		return "Not enough Raw Salvage in the hopper"
 	if steel_at(i) < what["steel"]:
 		return "Not enough Refined Steel"
@@ -251,11 +255,12 @@ func enqueue(i: int, id: String) -> bool:
 		_note(why)
 		return false
 	var what := recipe(id)
-	rows[i]["salvage"] -= what["salvage"]
+	var need := salvage_need(what)
+	rows[i]["salvage"] -= need
 	for k in int(what["steel"]):
 		if not rows[i]["tray"].spend("steel"):
 			pack().spend("steel")
-	var job := {"id": id, "left": float(what["seconds"])}
+	var job := {"id": id, "left": float(what["seconds"]), "salvage": need}
 	if id == "ammo":
 		job["weapon"] = _gun()
 	rows[i]["line"].append(job)
@@ -274,8 +279,9 @@ func cancel(i: int, index: int) -> bool:
 	if steel > 0 and rows[i]["tray"].room_for({"id": "steel", "n": 1}) < steel:
 		_note("Make room in the tray first")
 		return false
+	var refund := int(line[index].get("salvage", what["salvage"]))
 	line.remove_at(index)
-	rows[i]["salvage"] = mini(rows[i]["salvage"] + what["salvage"], MOST_SALVAGE)
+	rows[i]["salvage"] = mini(rows[i]["salvage"] + refund, MOST_SALVAGE)
 	if steel > 0:
 		rows[i]["tray"].add("steel", steel)
 	_note("%s cancelled" % what["label"])
@@ -298,8 +304,9 @@ func upgrade(i: int) -> bool:
 	if next.is_empty() or not clan.is_mine(i):
 		return false
 	var post: Variant = world.get("trading")
-	if not is_instance_valid(post) or not post.spend(int(next["cost"])):
-		_note("The %s takes %d Scrap" % [next["name"], next["cost"]])
+	var cost := SkillTrees.scaled_cost(int(next["cost"]))
+	if not is_instance_valid(post) or not post.spend(cost):
+		_note("The %s takes %d Scrap" % [next["name"], cost])
 		return false
 	rows[i]["tier"] += 1
 	WorldSfx.play_3d("gunsmith_snap", rows[i]["node"].hearth(), -2.0, 40.0, 8.0)
@@ -396,12 +403,12 @@ func advance(i: int, seconds: float) -> int:
 
 func _on_wreck_searched(wreck: Dictionary) -> void:
 	var node: Node3D = wreck["node"]
-	leave_salvage(node.global_position, dice.randi_range(FROM_WRECK.x, FROM_WRECK.y), node.global_basis.x.normalized() * 1.6)
+	leave_salvage(node.global_position, SkillTrees.scaled_loot(dice.randi_range(FROM_WRECK.x, FROM_WRECK.y)), node.global_basis.x.normalized() * 1.6)
 
 
 func _on_box_searched(box: StaticBody3D) -> void:
 	var span := FROM_BOX[box.kind]
-	leave_salvage(box.global_position, dice.randi_range(span.x, span.y), box.global_basis.z.normalized() * 1.1)
+	leave_salvage(box.global_position, SkillTrees.scaled_loot(dice.randi_range(span.x, span.y)), box.global_basis.z.normalized() * 1.1)
 
 
 ## Set a bundle down by whoever searched it, at their feet and on their side of it, where there is

@@ -541,7 +541,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_clock += delta * (2.5 + movement * 8.0)
 	var bob := float(Settings.get_value("bob"))
 	var loose := 1.0 - _steady * 0.97
-	var move_amount := lerpf(0.0025, 0.015, movement * bob) * loose * (1.0 - _run)
+	var move_amount := lerpf(0.0025, 0.015, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") if aiming else 1.0)
 	# Side to side with the stride, with a quick dip as each foot lands.
 	var sway := Vector3(sin(_clock) * move_amount, (0.35 - absf(cos(_clock))) * move_amount * 1.1, 0.0)
 	_tick_sprint(player, tactical, aim or reload_phase >= 0.0, delta)

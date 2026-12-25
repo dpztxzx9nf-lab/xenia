@@ -12,6 +12,7 @@ const RESPAWN_SECONDS := 240.0
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.15
 const SEEN_FROM := 90.0
+const MOST_LEFT := 24  # Bundles that a search left lying. The oldest goes first.
 
 ## [item, pad, x, z, yaw]: metres from the pad's middle, and degrees. All of them are outdoors.
 const SPOTS: Array[Array] = [
@@ -42,6 +43,8 @@ class Supply extends Node3D:
 	var spot := Vector3.ZERO
 	var grounded := false
 	var left := 0.0  # Seconds until it is back.
+	var amount := 1
+	var once := false  # Left by a search, so it does not come back.
 
 	func waiting() -> bool:
 		return grounded and left <= 0.0
@@ -92,7 +95,41 @@ func near() -> Supply:
 	return best
 
 
-func collect(supply: Supply) -> void:
+## Set something down for good at a place in the scene: what a search turned up. It waits there
+## until somebody has taken all of it.
+func leave(item: String, amount: int, at: Vector3) -> Supply:
+	var old := supplies.filter(func(supply: Supply) -> bool: return supply.once)
+	if old.size() >= MOST_LEFT:
+		_drop(old[0])
+	var supply := Supply.new()
+	supply.item = item
+	supply.amount = amount
+	supply.once = true
+	supply.grounded = true
+	var shown := Meshes.make(item)
+	shown.visibility_range_end = SEEN_FROM
+	supply.add_child(shown)
+	add_child(supply)
+	var hit := _floor_under(to_local(at))
+	supply.spot = to_local(hit["position"]) if not hit.is_empty() else to_local(at)
+	supply.position = supply.spot
+	supply.rotation.y = randf() * TAU
+	supplies.append(supply)
+	return supply
+
+
+func _drop(supply: Supply) -> void:
+	supplies.erase(supply)
+	supply.queue_free()
+
+
+## `taken` of them went into the pack.
+func collect(supply: Supply, taken := 1) -> void:
+	if supply.once:
+		supply.amount -= taken
+		if supply.amount < 1:
+			_drop(supply)
+		return
 	supply.left = RESPAWN_SECONDS
 	supply.visible = false
 

@@ -34,7 +34,7 @@ var _shop_rows: VBoxContainer
 var _board_rows: VBoxContainer
 var _scrap_shop: Label
 var _open := ""
-var _filled := ""  # What the shop rows were last made from.
+var _filled: Variant = null  # What the open list was last written from, so that it is only written again for something new.
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
 
 
@@ -142,8 +142,8 @@ func announce(title: String, note: String) -> void:
 func open_shop(who: Node, cash: int, scrap: int, goods: Array) -> void:
 	_open_panel("shop", who)
 	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
-	_shop_note.text = "Row key to buy    X exchange Scrap    H harvest    E or ESC close"
-	_filled = ""
+	_shop_note.text = "Row key to buy    X exchange Scrap    H harvest    I sell Ingot    E or ESC close"
+	_filled = null
 	_fill_shop(goods, cash, scrap)
 
 
@@ -188,6 +188,7 @@ func note(text: String) -> void:
 
 func _open_panel(which: String, who: Node) -> void:
 	_open = which
+	_filled = 0
 	_shop.visible = which == "shop"
 	_board.visible = which == "board"
 	_was_mouse = Input.mouse_mode
@@ -199,7 +200,8 @@ func _open_panel(which: String, who: Node) -> void:
 func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 	# This is asked every frame. Made again each time, a button would be gone before the click ends.
 	var offers: Array = keeper.sell_rows() if keeper.has_method("sell_rows") else []
-	var wanted := "%d %d %s %s" % [cash, scrap, goods, offers]
+	var held: Array = keeper.SCRAP_BUYS.keys().map(keeper.pack_stock)
+	var wanted := "%d %d %s %s %s %s" % [cash, scrap, goods, offers, held, keeper.botany_page]
 	if wanted == _filled:
 		return
 	_filled = wanted
@@ -235,9 +237,22 @@ func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 		var slot := int(offer["slot"])
 		sell.pressed.connect(func() -> void: keeper.sell_slot(slot))
 		_shop_rows.add_child(sell)
+	for id: String in keeper.SCRAP_BUYS:
+		var stock: int = keeper.pack_stock(id)
+		if stock < 1:
+			continue
+		var trade := Button.new()
+		trade.text = "I   Sell  %s  (%d held)    +%d Scrap" % [keeper.SCRAP_BUYS[id]["label"], stock, keeper.SCRAP_BUYS[id]["price"]]
+		trade.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		trade.pressed.connect(func() -> void: keeper.sell_for_scrap(id))
+		_shop_rows.add_child(trade)
 
 
 func _fill_board(rows: Array) -> void:
+	var now := hash(rows)
+	if now == _filled:
+		return
+	_filled = now
 	for child in _board_rows.get_children():
 		child.queue_free()
 	for i in rows.size():
@@ -271,6 +286,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.physical_keycode == KEY_H and _open == "shop":
 			keeper.buy(keeper.Botany.BACK if keeper.botany_page else keeper.Botany.PAGE)
+			get_viewport().set_input_as_handled()
+			return
+		if event.physical_keycode == KEY_I and _open == "shop":
+			keeper.sell_for_scrap("ingot")
 			get_viewport().set_input_as_handled()
 			return
 		var n := ROW_KEYS.find(event.physical_keycode)

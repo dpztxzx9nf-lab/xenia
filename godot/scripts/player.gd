@@ -348,6 +348,7 @@ func _tick_footsteps(delta: float, sprinting: bool, crouching: bool) -> void:
 		return
 	_step_travel = fmod(_step_travel, spacing)
 	WorldSfx.play_footstep(global_position, WorldSfx.surface_under(self), pace, crouching, sprinting)
+	WorldStimuli.footstep(global_position, crouching, sprinting, self)
 
 
 func _track_landing(delta: float, approach: float, aiming: bool) -> void:
@@ -620,6 +621,7 @@ func _swing_weapon() -> void:
 		return
 	_fire_cd = Weapons.cycle_time(weapon)
 	_strike_in = Melee.contact(weapon)
+	WorldStimuli.gunshot(weapon, global_position, true, self)
 	net_swing.emit()
 	if humanoid:
 		humanoid.swing()
@@ -741,6 +743,7 @@ func _tick_saw(delta: float, gun: Dictionary) -> void:
 		return
 	if _audio:
 		_audio.set_saw("cut" if _saw_cut else "rev")
+	WorldStimuli.gunshot(weapon, global_position, false, self)
 	var bag: Dictionary = _ammo[weapon]
 	bag["mag"] = maxf(float(bag["mag"]) - 18.0 * delta, 0.0)
 	_ammo[weapon] = bag
@@ -888,6 +891,7 @@ func _shoot(gun: Dictionary) -> void:
 		_ammo[weapon] = bag
 	if _audio:
 		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon))
+	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self)
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12

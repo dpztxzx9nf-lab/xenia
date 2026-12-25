@@ -16,6 +16,7 @@ const Till := preload("res://scripts/world_gen/cash_register.gd")
 const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 
 const REACH := 2.7
 const TILL_REACH := 2.1
@@ -226,7 +227,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if trade_gap <= REACH and trade_gap <= board_gap:
 		prompt.offer(key, "Trade at the Trading Post")
 		if pressed:
-			hud.open_shop(player, cash, scrap, GOODS)
+			hud.open_shop(player, cash, scrap, stock())
 			_took = true
 		return
 	if board_gap <= REACH:
@@ -347,7 +348,7 @@ func buy(id: String) -> bool:
 	WorldSfx.play_pickup(player.global_position)
 	if hud:
 		hud.note("Bought %s" % String(good["label"]))
-		hud.refresh_shop(cash, scrap, GOODS)
+		hud.refresh_shop(cash, scrap, stock())
 	return true
 
 
@@ -370,7 +371,7 @@ func sell_slot(slot: int) -> bool:
 		player._audio.play_cue("buy")
 	if hud:
 		hud.note("Sold %s" % Trunk.label_of(taken))
-		hud.refresh_shop(cash, scrap, GOODS)
+		hud.refresh_shop(cash, scrap, stock())
 	return true
 
 
@@ -399,7 +400,7 @@ func exchange() -> bool:
 	add_cash(EXCHANGE_CASH, "Exchange")
 	if hud:
 		hud.note("Exchanged %d Scrap for $%d" % [EXCHANGE_SCRAP, EXCHANGE_CASH])
-		hud.refresh_shop(cash, scrap, GOODS)
+		hud.refresh_shop(cash, scrap, stock())
 	return true
 
 
@@ -558,8 +559,13 @@ func _spec(id: String) -> Dictionary:
 	return {}
 
 
+## Everything on the counter: the field supplies, then the gadgets.
+static func stock() -> Array[Dictionary]:
+	return GOODS + Gadgets.goods()
+
+
 func _good(id: String) -> Dictionary:
-	for good: Dictionary in GOODS:
+	for good: Dictionary in stock():
 		if String(good["id"]) == id:
 			return good
 	return {}
@@ -620,6 +626,9 @@ func _line(row: Dictionary) -> String:
 
 
 func _deliver(id: String) -> bool:
+	if Gadgets.is_one(id):
+		var pouch: Variant = world.get("throwables") if world else null
+		return is_instance_valid(pouch) and pouch.add(id) > 0
 	var pack = _pack()
 	if pack == null:
 		return _deliver_direct(id)
@@ -768,7 +777,7 @@ func _refresh_hud() -> void:
 	if hud:
 		hud.refresh_tracker(board_rows())
 		if hud.ui_open():
-			hud.refresh_shop(cash, scrap, GOODS)
+			hud.refresh_shop(cash, scrap, stock())
 			hud.refresh_board(board_rows())
 
 

@@ -430,6 +430,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
+	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	skill_trees = SkillTrees.new()
 	add_child(skill_trees)
 	skill_panel = SkillPanel.new()
@@ -1496,6 +1497,8 @@ func _tick_ground() -> void:
 			var drop_spot: Vector2 = _drop_view.drop_map_spot()
 			if drop_spot.is_finite():
 				spots.append(drop_spot)
+	if has_node(^"AerialGear"):
+		spots.append_array(get_node(^"AerialGear").solid_spots())
 	zone.hold_solid(spots)
 	if not _ground_ready(here):
 		zone.load_solid()

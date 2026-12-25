@@ -1164,12 +1164,15 @@ func _ease_posture(delta: float) -> void:
 		for bone: String in ["spine_01", "spine_02", "spine_03"]:
 			_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, RUN_UPRIGHT * _run / 3.0))
 		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -RUN_UPRIGHT * _run * 0.6))
-	if _jog > 0.0:
-		_shorten_jog(_jog)
+	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
+	var leg_ease := 1.0 - loco_w
+	if _jog > 0.0 and leg_ease > 0.001:
+		_shorten_jog(_jog * leg_ease)
 	if _stand > 0.0:
 		_rotate_bone_global(_dst.find_bone("spine_01"), Quaternion(side, STAND_UPRIGHT * _stand))
 		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -STAND_UPRIGHT * _stand * 0.7))
-		_settle_legs(smoothstep(0.0, 1.0, _stand))
+		if leg_ease > 0.001:
+			_settle_legs(smoothstep(0.0, 1.0, _stand) * leg_ease)
 	var aim := _pose_aim_weight * clampf(_aim_pitch, -0.7, 0.7) * AIM_BEND if supports_aim_pose() else 0.0
 	if absf(aim) > 0.001:
 		# Lean the upper back a little with the sights. The neck then straightens back
@@ -1539,9 +1542,16 @@ func _plant_feet(delta: float) -> void:
 		_feet.reset()
 		return
 	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
-	var gait: bool = GAIT_SPEED.has(_clip) or (loco_w > 0.5 and _player_pace > 0.22)
-	# The thighs only turn part of the way for forward clips; real strafe mocap already steps sideways.
-	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend) * (1.0 - loco_w)
+	if loco_w > 0.01:
+		# Directional strafe mocap owns the lower body; reset FootPlant so stale foot holds
+		# and pole-less IK never fight rapid A-D reversals or twist knees.
+		_feet.grip = 0.0
+		if loco_w > 0.4:
+			_feet.reset()
+		return
+	_feet.grip = move_toward(_feet.grip, 1.0, delta / 0.12)
+	var gait: bool = GAIT_SPEED.has(_clip)
+	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend)
 	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, _stride, HIP_BOB, _clip in ["Jog_Fwd_Loop", "Sprint_Loop"])
 
 
@@ -1562,9 +1572,12 @@ func _apply_pose(_delta: float = 0.0) -> void:
 	var active_hip_scale := _hip_scale2 if use2 else _hip_scale
 	var overlay := _overlay_hold() and not use2
 	var blend_weight := smoothstep(0.0, 1.0, _blend) if _blend_time == SETTLE_TIME else _blend
+	var loco_full: bool = _loco != null and _loco.weight >= 0.999 and not use2 and not overlay
 	for pair in active_pairs:
 		var s: int = pair[0]
 		var d: int = pair[1]
+		if loco_full and _loco.covers_bone(d):
+			continue
 		var src_skel := active_src
 		var src_index := s
 		var bone_name := _dst.get_bone_name(d)
@@ -1781,12 +1794,7 @@ func _find_anim(node: Node) -> AnimationPlayer:
 
 
 func _global_rest(skel: Skeleton3D, idx: int) -> Transform3D:
-	var xf := skel.get_bone_rest(idx)
-	var parent := skel.get_bone_parent(idx)
-	while parent >= 0:
-		xf = skel.get_bone_rest(parent) * xf
-		parent = skel.get_bone_parent(parent)
-	return xf
+	return skel.get_bone_global_rest(idx)
 
 # --- Weapon vs character collision -------------------------------------------------
 # The weapon gets sample points taken from its own mesh (one set per weapon, cached).
@@ -2304,8 +2312,9 @@ func _tick_turn_equip(delta: float) -> void:
 	var up := global_basis.y.normalized()
 	var forward := (-global_basis.z).slide(up)
 	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.ZERO
+	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
 	var allowed: bool = not _downed and _hit_left <= 0.0 and _swing_left <= 0.0 and pose_clip == "" \
-		and not _player_crouch and _move_tech_weight <= 0.01 and rotation.x > -0.05
+		and not _player_crouch and _move_tech_weight <= 0.01 and loco_w <= 0.05 and rotation.x > -0.05
 	_turn_twist = _turn_equip.update_turn(delta, forward, up, _player_pace, _player_grounded, allowed)
 	# Aiming down sights or firing during a swap blends it straight back to the ready pose.
 	var interrupt: bool = (_raise_gun and not _swap_was_raising) or _kick > 0.0 or _hit_left > 0.0 or _downed

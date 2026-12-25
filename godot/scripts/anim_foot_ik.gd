@@ -25,7 +25,8 @@ const BLEND_IN_TIME := 0.12
 const BLEND_OUT_TIME := 0.10
 const MAX_IK_DIST := 28.0
 const TELEPORT_DIST := 1.5
-const SPRINT_CUTOFF_SPEED := 4.6
+const ACTIVE_MOVE_CUTOFF_SPEED := 1.35
+const LOCO_CUTOFF_WEIGHT := 0.25
 
 const SIDES: Array[String] = ["l", "r"]
 
@@ -58,7 +59,7 @@ func _init(human: Node3D) -> void:
 		_foot[i] = sk.find_bone("foot_" + side)
 		_ball[i] = sk.find_bone("ball_" + side)
 		if _foot[i] >= 0:
-			var rest_xf: Transform3D = h._global_rest(sk, _foot[i])
+			var rest_xf: Transform3D = sk.get_bone_global_rest(_foot[i])
 			_foot_rest_y[i] = maxf(rest_xf.origin.y, 0.04)
 
 
@@ -234,7 +235,9 @@ func _should_run(origin: Vector3) -> bool:
 		return false
 	if float(h.get("_hit_left")) > 0.0 or float(h.get("_kick_at")) >= 0.0:
 		return false
-	if h.get("_sprinting") == true and float(h.get("_player_pace")) > SPRINT_CUTOFF_SPEED:
+	if float(h.get("_player_pace")) > ACTIVE_MOVE_CUTOFF_SPEED:
+		return false
+	if h.has_method("get_locomotion_weight") and float(h.call("get_locomotion_weight")) > LOCO_CUTOFF_WEIGHT:
 		return false
 	if str(h.get("_clip")) == "Sprint_Loop":
 		return false

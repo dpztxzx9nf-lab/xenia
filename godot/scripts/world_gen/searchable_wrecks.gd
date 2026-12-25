@@ -14,6 +14,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const RESPAWN_SECONDS := 120.0
 const SEARCH_REACH := 2.6
@@ -225,7 +226,8 @@ func search(wreck: Dictionary) -> bool:
 
 
 func _maybe_gun(wreck: Dictionary) -> void:
-	if loot == null or rarity_dice.randf() > 0.34:
+	var chance := 0.34 + Weekly.rare_salvage_chance()
+	if loot == null or rarity_dice.randf() > chance:
 		return
 	var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
 	var gun: String = Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()]
@@ -236,19 +238,19 @@ func _maybe_gun(wreck: Dictionary) -> void:
 func _grant(find: int) -> String:
 	match find:
 		Find.AMMO:
-			var got := _add_ammo(AMMO)
+			var got := _add_ammo(Weekly.scaled_int(AMMO, Weekly.salvage_scale()))
 			if int(got["amount"]) > 0:
 				return "Found +%d %s in Wreck" % [got["amount"], Loot.ammo_name(got["weapon"])]
 		Find.MEDKIT:
 			if not own_health:
 				return ""
-			var healed: float = _player.heal(HEAL)
+			var healed: float = _player.heal(HEAL * Weekly.salvage_scale())
 			if healed > 0.0:
 				return "Found +%d Medkit in Wreck" % ceili(healed)
 		Find.ARMOR:
 			if not own_health:
 				return ""
-			var plate: float = _player.add_armor(PLATE)
+			var plate: float = _player.add_armor(PLATE * Weekly.salvage_scale())
 			if plate > 0.0:
 				return "Found +%d Armor Plate in Wreck" % ceili(plate)
 	return ""

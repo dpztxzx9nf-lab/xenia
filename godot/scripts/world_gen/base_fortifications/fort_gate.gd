@@ -56,6 +56,8 @@ func setup() -> void:
 	_lamp.name = "LockLamp"
 	_spark = Kit.box(self, Vector3(0, 1.3, 0.2), Vector3(0.2, 0.2, 0.2), Color("FFE08A"), true)
 	_spark.visible = false
+	max_hp = HP * SkillTrees.modifier("fort_hp_mult")
+	hp = max_hp
 	set_open(true, true)
 	_paint_lock()
 

@@ -257,7 +257,7 @@ static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := fa
 	var deep := 8.0
 	var tall := 4.0
 	var front := [PoiParts.doorway(0, 1.8, 2.5, accent), PoiParts.clear_window(-4.0, 0.7, 4.6, 2.0), PoiParts.clear_window(4.0, 0.7, 4.6, 2.0)]
-	PoiParts.walls(b, wide, deep, tall, wall_tint, front, [PoiParts.door(-4.0, 1.1, 2.2, accent)], [PoiParts.clear_window(0, 1.2, 2.4, 1.3)], [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)], accent)
+	PoiParts.walls(b, wide, deep, tall, wall_tint, front, [PoiParts.door(-4.0, 1.1, 2.2, accent, &"steel")], [PoiParts.clear_window(0, 1.2, 2.4, 1.3)], [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)], accent)
 	b.push(0, tall, 0)
 	PoiParts.parapet(b, wide, deep, 1.0, wall_tint, accent)
 	b.pop()
@@ -346,7 +346,7 @@ static func diner(b: PoiBuilder, title: String) -> void:
 	var front := [PoiParts.doorway(0, 1.6, 2.4, P.RED)]
 	for x: float in [-6.4, -3.6, 3.6, 6.4]:
 		front.append(PoiParts.clear_window(x, 1.05, 2.4, 1.5))
-	PoiParts.walls(b, wide, deep, tall, P.STEEL, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.WHITE)
+	PoiParts.walls(b, wide, deep, tall, P.STEEL, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.WHITE)
 	b.block(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.0, 0.28, deep + 1.0), P.WHITE)
 	b.box(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.12, 0.12, deep + 1.12), P.RED)
 	b.hull(PoiBuilder.corners_of(Rect2(-wide * 0.5, -deep * 0.5, wide, deep), tall + 0.28, Rect2(-wide * 0.5 + 0.8, -deep * 0.5 + 1.2, wide - 1.6, deep - 2.4), tall + 1.0), P.STEEL_DARK)
@@ -397,8 +397,8 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 		var x := -wide * 0.5 + (k + 0.5) * each
 		for floor_at in 2:
 			var paint := accent if (k + floor_at) % 2 == 0 else other
-			var way := PoiParts.door(x - 1.1, 1.0, 2.15, paint)
-			var pane := PoiParts.window(x + 0.75, 0.85, 1.9, 1.3, (k * 3 + floor_at) % 5 == 0)
+			var way := PoiParts.door(x - 1.1, 1.0, 2.15, paint, &"steel" if (k + floor_at * 2) % 4 == 3 else &"boards")
+			var pane := PoiParts.room_window(x + 0.75, 0.85, 1.9, 1.3, (k * 3 + floor_at) % 5 == 0)
 			way["at"] = Rect2((way["at"] as Rect2).position + Vector2(0, floor_at * storey), (way["at"] as Rect2).size)
 			pane["at"] = Rect2((pane["at"] as Rect2).position + Vector2(0, floor_at * storey), (pane["at"] as Rect2).size)
 			front.append(way)

@@ -1,0 +1,595 @@
+extends Node3D
+## What makes the open world's places answer back: doors that swing and can be broken down,
+## windows that shatter, wooden fences that splinter, and lockers, toolboxes and dumpsters to
+## search.
+##
+## Each player's own game keeps its own, as with the loot crates and the barrels, and nothing
+## is sent. A friend walking up to a door that is shut here has already opened theirs, so this
+## one opens ahead of them.
+##
+## Whatever can be broken is in the group "breakable" while it stands. player.gd tells it of
+## shots, swings and rockets, zombie.gd bashes it, and this node looks after vehicles, blasts,
+## sound, noise and debris.
+##
+## This node lies over the zone, so a place in here is a place in world metres.
+
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
+const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
+const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
+const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
+const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
+const Sounds := preload("res://scripts/world_gen/no_fake_props/break_sounds.gd")
+const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
+const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
+const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Pool := preload("res://scripts/combat_vfx_pool.gd")
+const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+
+const SETTLE_RANGE := 220.0
+const SETTLE_EVERY := 0.1
+const BUILD_EACH := 6  # Doors and panes made in one step, so a place never costs a slow frame.
+const SEARCH_REACH := 2.1
+const RAM_SPEED := 3.0
+const RAM_KEEPS := {"fence": 0.93, "door": 0.86, "glass": 0.96}
+const NOISE := {"glass": 38.0, "splinter": 32.0, "door_bash": 24.0, "door_burst": 38.0}
+## Broken things are put back after this long, and only while nobody is near to see it.
+const MEND_SECONDS := 300.0
+const MEND_CLEAR := 60.0
+const STEEL_PADS: Array[StringName] = [&"airfield", &"kelp_bay_port"]
+## Loudness, how far it carries, and how large it sounds.
+const VOLUMES := {
+	"door_open": [-9.0, 30.0, 6.0], "door_shut": [-6.0, 40.0, 7.0], "door_bash": [-3.0, 60.0, 9.0], "door_burst": [0.0, 90.0, 12.0],
+	"glass": [-1.0, 90.0, 11.0], "splinter": [-1.0, 90.0, 11.0], "knock": [-6.0, 45.0, 7.0],
+	"locker": [-6.0, 32.0, 7.0], "toolbox": [-8.0, 26.0, 6.0], "dumpster": [-4.0, 44.0, 8.0],
+}
+## What comes out of each kind of container, as [pickup, weight].
+const FINDS: Array[Array] = [
+	[[Pickup.Kind.MEDKIT, 4], [Pickup.Kind.AMMO, 4], [Pickup.Kind.ARMOR, 2]],
+	[[Pickup.Kind.AMMO, 6], [Pickup.Kind.ARMOR, 4]],
+	[[Pickup.Kind.AMMO, 5], [Pickup.Kind.MEDKIT, 3], [Pickup.Kind.ARMOR, 2]],
+]
+## How often a weapon lies in there too, and the table of loot_rarity.gd it is rolled from.
+const GUN_CHANCE: Array[float] = [0.3, 0.1, 0.22]
+const GUN_TABLE: Array[String] = ["poi_crate", "poi_crate", "wreck"]
+
+var doors: Array[Door] = []
+var panes: Array[Pane] = []
+var fences: Array[Fence] = []
+var containers: Array[Searchable] = []
+var debris: Debris
+var hud: LootHud
+## Where what comes out of a container goes, so it is picked up like anything else.
+var loot: LootCrates
+## Its own dice, so a check can ask for the same find twice.
+var dice := RandomNumberGenerator.new()
+
+var _zone: Node3D
+var _player: CharacterBody3D
+var _own_health := true
+var _settle_wait := 0.0
+var _solid_since: Dictionary[Node3D, int] = {}
+var _built: Dictionary[StringName, int] = {}  # How many openings of each place are done.
+var _voices: Array[AudioStreamPlayer3D] = []
+var _next_voice := 0
+var _offered: Node3D  # What the prompt was for on the last frame.
+
+
+func setup(zone: Node3D, player: CharacterBody3D, crates: LootCrates, keeps_health := true) -> void:
+	name = "NoFakeProps"
+	_zone = zone
+	_player = player
+	loot = crates
+	_own_health = keeps_health
+	dice.randomize()
+
+
+func _ready() -> void:
+	global_transform = _zone.global_transform
+	hud = LootHud.new()
+	add_child(hud)
+	hud.name = "NoFakeHud"
+	# "Open Door [E]": here the words come first.
+	hud._key.get_parent().move_child(hud._key, -1)
+	debris = Debris.new()
+	debris.name = "Debris"
+	add_child(debris)
+	for row in Spots.FENCES:
+		var pad: Dictionary = _zone.field.poi(Spots.BUILDINGS[row[0]][0])
+		for part in Spots.lengths(row):
+			var fence := Fence.new()
+			fence.setup(pad["id"], row[1], row[2], _stand(pad, part[0]), _stand(pad, part[1]), part[2])
+			fence.knocked.connect(func(_fence: Fence, at: Vector3) -> void: _play("knock", at))
+			fence.splintered.connect(_on_fence_splintered)
+			add_child(fence)
+			fences.append(fence)
+	for row in Spots.CONTAINERS:
+		var pad: Dictionary = _zone.field.poi(Spots.BUILDINGS[row[0]][0])
+		var container := Searchable.new()
+		container.setup(row[1], pad["id"], _stand(pad, Spots.from_pad(row[0], row[2], row[3])) + Vector3.UP * (row[5] as float), Spots.yaw_of(row[0], row[4]), row[6])
+		add_child(container)
+		containers.append(container)
+	if not WorldSfx.silent:
+		for cue: String in Sounds.CUES:
+			Sounds.cue(cue)
+		for i in 8:
+			var voice := AudioStreamPlayer3D.new()
+			voice.bus = WorldSfx.effects_bus()
+			add_child(voice)
+			_voices.append(voice)
+	_warm_up()
+	_raise_openings(10000)
+
+
+static func _stand(pad: Dictionary, spot: Vector2) -> Vector3:
+	return Places.stand([pad["id"], spot.x, spot.y])
+
+
+## Draw every coat once, a few millimetres wide, so the first break does not wait for shaders.
+func _warm_up() -> void:
+	var speck := QuadMesh.new()
+	speck.size = Vector2(0.004, 0.004)
+	for coat: Material in [Meshes.wood(), Meshes.metal(), Meshes.glass(), Debris._coat(P.TIMBER, false), Debris._coat(Color(P.PANE_LIGHT, 0.55), true)]:
+		var shown := MeshInstance3D.new()
+		shown.mesh = speck
+		shown.material_override = coat
+		shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		shown.position = Places.camp() + Vector3.DOWN * 3.0
+		shown.custom_aabb = AABB(Vector3(-40, -20, -40), Vector3(80, 60, 80))
+		add_child(shown)
+
+
+func _process(delta: float) -> void:
+	for thing: Node3D in broken():
+		thing.left -= delta
+		if thing.left <= 0.0:
+			if _nobody_near(thing.global_position):
+				thing.mend()
+			else:
+				thing.left = 5.0
+
+
+func broken() -> Array[Node3D]:
+	var found: Array[Node3D] = []
+	for door in doors:
+		if door.state == Door.State.BROKEN:
+			found.append(door)
+	for pane in panes:
+		if pane.broken:
+			found.append(pane)
+	for fence in fences:
+		if fence.broken:
+			found.append(fence)
+	return found
+
+
+func _physics_process(delta: float) -> void:
+	_settle_wait -= delta
+	if _settle_wait <= 0.0:
+		_settle_wait = SETTLE_EVERY
+		_raise_openings(BUILD_EACH)
+		_settle()
+		_mind_doors()
+	_ram(delta)
+
+
+## The floating origin moved. The solid parts have to be there in this very step.
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	force_update_transform()
+	for list: Array in [doors, panes, fences, containers]:
+		for body: Node3D in list:
+			body.force_update_transform()
+
+
+# Putting it all up
+
+## Hang a door in every doorway and glaze every window of the places that are near.
+func _raise_openings(most: int) -> void:
+	var here := to_local(_player.global_position)
+	var ready: Dictionary = _zone.pois.openings
+	for id: StringName in ready:
+		var rows: Array = ready[id]
+		var done: int = _built.get(id, 0)
+		if done >= rows.size() or _zone.pois.distance_to(id, here.x, here.z) > SETTLE_RANGE:
+			continue
+		var pad: Dictionary = _zone.field.poi(id)
+		var base := Transform3D(Basis.IDENTITY, Vector3(pad["x"], pad["height"], pad["z"]))
+		while done < rows.size() and most > 0:
+			var row: Dictionary = rows[done]
+			done += 1
+			if row["kind"] == &"sealed":
+				continue  # The kit has already nailed that one up.
+			most -= 1
+			var at: Transform3D = base * (row["xf"] as Transform3D)
+			if row["kind"] == &"door":
+				var door := Door.new()
+				door.setup(id, row, id in STEEL_PADS)
+				door.transform = at
+				door.opened.connect(func(which: Door) -> void: _play("door_open", which.aim_center()))
+				door.shut.connect(func(which: Door) -> void: _play("door_shut", which.aim_center()))
+				door.bashed.connect(_on_door_bashed)
+				door.burst.connect(_on_door_burst)
+				add_child(door)
+				doors.append(door)
+			else:
+				var pane := Pane.new()
+				pane.setup(id, row, done)
+				pane.transform = at
+				pane.shattered.connect(_on_pane_shattered)
+				add_child(pane)
+				panes.append(pane)
+		_built[id] = done
+
+
+## A fence or a container is set down once the floor meant for it is there: the first time
+## anyone is near.
+func _settle() -> void:
+	var here := to_local(_player.global_position)
+	for list: Array in [fences, containers]:
+		for prop: Node3D in list:
+			if prop.grounded or here.distance_to(prop.spot) > SETTLE_RANGE:
+				continue
+			if not _zone.is_solid(prop.spot.x, prop.spot.z):
+				_solid_since.erase(prop)
+				continue
+			# The bodies of a place answer a ray only from the next step on.
+			_solid_since[prop] = _solid_since.get(prop, 0) + 1
+			if _solid_since[prop] < 2:
+				continue
+			if prop is Fence:
+				var from := floor_under(prop.ends[0])
+				var to := floor_under(prop.ends[1])
+				if from.is_empty() or to.is_empty():
+					continue
+				prop.ground(to_local(from["position"]), to_local(to["position"]))
+			else:
+				var hit := floor_under(prop.spot)
+				if hit.is_empty():
+					continue
+				prop.ground(to_local(hit["position"]))
+			_solid_since.erase(prop)
+
+
+## The fixed floor at a place in here. People, zombies, vehicles and our own do not count.
+func floor_under(spot: Vector3) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(to_global(spot + Vector3.UP * 1.4), to_global(spot + Vector3.DOWN * 6.0), 1)
+	var skip: Array[RID] = []
+	for attempt in 8:
+		ray.exclude = skip
+		var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+		if hit.is_empty() or hit["collider"] is StaticBody3D and (hit["collider"] as Node).get_parent() != self:
+			return hit
+		skip.append(hit["rid"])
+	return {}
+
+
+# The key
+
+## Every frame. `free` says that nothing else wants the key just now.
+func tick(free: bool, key: String, pressed: bool) -> void:
+	var target := _in_reach() if free else null
+	if target == null:
+		hud.offer("", "")
+		_offered = null
+		return
+	hud.offer("[%s]" % key, words_for(target))
+	hud._key.text = "[%s]" % key
+	# Only what was already on offer: a press that has just opened a crate, and so taken its
+	# prompt away, is not for the door behind it as well.
+	if pressed and target == _offered:
+		use(target)
+		hud.offer("", "")
+		_offered = null
+		return
+	_offered = target
+
+
+func offered() -> String:
+	return "%s %s" % [hud._words.text, hud._key.text] if hud and hud._offer.visible else ""
+
+
+func words_for(target: Node3D) -> String:
+	if target is Door:
+		return "Close Door" if target.state == Door.State.OPEN else "Open Door"
+	return "Search " + (target as Searchable).title()
+
+
+func use(target: Node3D) -> void:
+	if target is Searchable:
+		search(target)
+	elif target.state == Door.State.OPEN:
+		if not _someone_under(target):
+			target.close()
+	else:
+		target.open(_player.global_position)
+
+
+## The door or container the key is for: near enough, not through a wall, and rather the one
+## that is being looked at.
+func _in_reach() -> Node3D:
+	var at := _player.global_position
+	var ahead := Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD
+	var best: Node3D = null
+	var best_score := INF
+	for door in doors:
+		if door.state == Door.State.BROKEN or door.is_moving() or door.global_position.distance_squared_to(at) > 16.0:
+			continue
+		var gap := door.gap_to(at)
+		# Walking through it is not a wish to shut it.
+		if gap > Door.REACH or (door.state == Door.State.OPEN and door.is_under(at)):
+			continue
+		var score := gap - _facing(ahead, at, door.global_position)
+		if score < best_score:
+			best_score = score
+			best = door
+	for container in containers:
+		if container.looted or not container.grounded:
+			continue
+		var out: Vector3 = container.global_position - at
+		if absf(out.y) > 1.6:
+			continue
+		var gap := maxf(Vector2(out.x, out.z).length() - Searchable.SIZES[container.kind].x * 0.25, 0.0)
+		var score := gap - _facing(ahead, at, container.global_position)
+		if gap < SEARCH_REACH and score < best_score and _in_sight(container):
+			best_score = score
+			best = container
+	return best
+
+
+static func _facing(ahead: Vector3, from: Vector3, to: Vector3) -> float:
+	var way := (to - from).slide(Vector3.UP)
+	return ahead.dot(way.normalized()) if way.length() > 0.1 else 0.0
+
+
+## Not through a wall. A counter it stands on does not hide it.
+func _in_sight(container: Searchable) -> bool:
+	var ray := PhysicsRayQueryParameters3D.create(_player.global_position + Vector3.UP * 1.5, to_global(container.mouth()), 1)
+	ray.exclude = [_player.get_rid(), container.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return hit.is_empty() or hit["collider"] is not StaticBody3D
+
+
+# Doors
+
+func _on_door_bashed(door: Door, at: Vector3) -> void:
+	_play("door_bash", at)
+	WorldStimuli.crash(at, NOISE["door_bash"], door)
+	var pool := Pool.of(get_parent())
+	if pool:
+		for i in 7:
+			pool.piece(Pool.Kind.CHIP, at, _any_way() * randf_range(1.0, 2.8), door.tint.darkened(randf() * 0.3), randf_range(0.015, 0.035), 0.5, 10.0, 0.6, 1.6)
+
+
+func _on_door_burst(door: Door, way: Vector3) -> void:
+	door.left = MEND_SECONDS
+	var at := door.aim_center()
+	_play("door_burst", at)
+	WorldStimuli.crash(at, NOISE["door_burst"], door)
+	var push := _push(way, door.global_basis.z)
+	for i in 9:
+		var spot := door.global_transform * Vector3(randf_range(-0.4, 0.4) * door.size.x, door.size.y * (i + 0.5) / 9.0, 0)
+		debris.toss(Transform3D(_any_turn(), spot), [Vector3(0.62, 0.17, 0.05), Vector3(0.4, 0.24, 0.05), Vector3(0.8, 0.1, 0.05)][i % 3], door.tint.darkened(0.08 * (i % 3)), push * randf_range(2.0, 4.6) + _any_way() * 1.2 + Vector3.UP * randf_range(0.6, 2.4))
+	_dust(at, push, 6)
+
+
+## Doors that somebody whom this game does not steer is coming through.
+func _mind_doors() -> void:
+	var friends: Variant = get_parent().get("remotes")
+	var bodies: Array = friends.values() if friends is Dictionary else []
+	var crowd := get_tree().get_nodes_in_group("zombies").filter(func(zombie: Node) -> bool: return zombie.get("replica") == true and zombie.get("dead") != true)
+	if bodies.is_empty() and crowd.is_empty():
+		return
+	for door in doors:
+		if door.state != Door.State.SHUT:
+			continue
+		for friend: Variant in bodies:
+			if is_instance_valid(friend) and door.gap_to(friend.global_position) < 1.1:
+				door.open(friend.global_position)
+		for zombie: Node3D in crowd:
+			# Whoever runs the zombies has let this one through, so here it breaks the door down.
+			if door.state == Door.State.SHUT and door.gap_to(zombie.global_position) < 0.5:
+				door.hurt(Door.HEALTH, door.global_position - zombie.global_position)
+
+
+func _someone_under(door: Door) -> bool:
+	for body: Node3D in _people():
+		if door.is_under(body.global_position):
+			return true
+	return false
+
+
+## The player, friends, zombies and vehicles.
+func _people() -> Array[Node3D]:
+	var all: Array[Node3D] = [_player]
+	var friends: Variant = get_parent().get("remotes")
+	if friends is Dictionary:
+		for friend: Variant in friends.values():
+			if is_instance_valid(friend):
+				all.append(friend)
+	for group: StringName in [&"zombies", &"vehicles"]:
+		for body in get_tree().get_nodes_in_group(group):
+			if body is Node3D:
+				all.append(body)
+	return all
+
+
+func _nobody_near(at: Vector3) -> bool:
+	for body: Node3D in _people():
+		if body.global_position.distance_to(at) < (MEND_CLEAR if body == _player else 6.0):
+			return false
+	return true
+
+
+# Glass
+
+func _on_pane_shattered(pane: Pane, at: Vector3, way: Vector3) -> void:
+	pane.left = MEND_SECONDS
+	_play("glass", at)
+	WorldStimuli.crash(at, NOISE["glass"], pane)
+	var push := _push(way, pane.global_basis.z)
+	var half := pane.size * 0.5
+	var pool := Pool.of(get_parent())
+	if pool:
+		for i in clampi(int(pane.size.x * pane.size.y * 14.0), 18, 60):
+			var spot := pane.global_transform * Vector3(randf_range(-half.x, half.x), randf_range(0.0, pane.size.y), 0)
+			var near := 1.0 / (1.0 + spot.distance_to(at))
+			pool.piece(Pool.Kind.CHIP, spot, push * randf_range(1.0, 6.0) * near + _any_way() * 1.4, Color("9CCBD6") if i % 3 else Color("CFE6EA"), randf_range(0.02, 0.06), randf_range(0.6, 1.1), 10.0, 0.4, 1.8)
+	for i in clampi(int(pane.size.x * pane.size.y * 2.5), 5, 12):
+		var spot := pane.global_transform * Vector3(randf_range(-half.x, half.x) * 0.9, randf_range(0.1, 0.95) * pane.size.y, 0)
+		debris.toss(Transform3D(_any_turn(), spot), [Vector3(0.2, 0.26, 0.012), Vector3(0.12, 0.17, 0.012), Vector3(0.28, 0.12, 0.012)][i % 3], Color(P.PANE_LIGHT, 0.55), push * randf_range(0.6, 2.6) + _any_way() * 0.8, true)
+
+
+# Fences
+
+func _on_fence_splintered(fence: Fence, at: Vector3, way: Vector3) -> void:
+	fence.left = MEND_SECONDS
+	_play("splinter", at)
+	WorldStimuli.crash(at, NOISE["splinter"], fence)
+	var push := _push(way, fence.global_basis.z)
+	var tall := fence.tall()
+	var planks := 7
+	for i in planks:
+		var spot := fence.global_transform * Vector3(((i + 0.5) / planks - 0.5) * fence.long, tall * randf_range(0.4, 0.75), 0)
+		debris.toss(Transform3D(fence.global_basis * Basis(Vector3.BACK, randf_range(-0.4, 0.4)), spot), [Vector3(0.14, 0.8, 0.04), Vector3(0.14, 0.5, 0.04)][i % 2], fence.tint.darkened(0.06 * (i % 3)), push * randf_range(2.2, 5.0) + _any_way() * 1.4 + Vector3.UP * randf_range(1.4, 3.6))
+	for part: float in [-0.25, 0.25]:
+		debris.toss(fence.global_transform * Transform3D(Basis.IDENTITY, Vector3(fence.long * part, tall * 0.7, -0.05)), Vector3(1.05, 0.1, 0.05), fence.tint.darkened(0.14), push * randf_range(1.6, 3.6) + Vector3.UP * randf_range(1.0, 2.6))
+	_dust(at, push, 5)
+	var pool := Pool.of(get_parent())
+	if pool:
+		for i in 18:
+			pool.piece(Pool.Kind.CHIP, at + _any_way() * 0.3, push * randf_range(1.0, 4.0) + _any_way() * 2.2, P.TIMBER_LIGHT.lightened(0.1 * (i % 3)), randf_range(0.015, 0.04), randf_range(0.5, 0.9), 10.0, 0.6, 2.4)
+
+
+# Vehicles and blasts
+
+## A vehicle at speed goes through all of these. They have to give way just before it touches
+## them, or it would have hit a wall.
+func _ram(delta: float) -> void:
+	for vehicle in get_tree().get_nodes_in_group("vehicles"):
+		var body := vehicle as CharacterBody3D
+		if body == null or not body.can_process() or body.velocity.length() < RAM_SPEED:
+			continue
+		var shape: Variant = body.get("profile")
+		var sizes: Dictionary = shape if shape is Dictionary else {}
+		var ahead := body.velocity.length() * delta * 2.0 + 0.25
+		var nose := float(sizes.get("nose", 2.2)) + ahead
+		var tail := float(sizes.get("tail", 2.2)) + ahead
+		var half := float(sizes.get("half_width", 1.0)) + 0.2
+		var into := body.global_transform.affine_inverse()
+		for thing: Node3D in get_tree().get_nodes_in_group(&"breakable"):
+			if thing.global_position.distance_squared_to(body.global_position) > 64.0:
+				continue
+			var wide: float = thing.long if thing is Fence else thing.size.x
+			for k in 7:
+				var spot := thing.global_transform * Vector3((k / 6.0 - 0.5) * wide, 0.7 if thing is not Pane else thing.size.y * 0.3, 0)
+				var at := into * spot
+				if absf(at.x) < half and at.z > -nose and at.z < tail and at.y > -0.4 and at.y < 2.0 and (spot - body.global_position).dot(body.velocity) > 0.0:
+					_run_down(thing, spot, body)
+					break
+
+
+func _run_down(thing: Node3D, at: Vector3, body: CharacterBody3D) -> void:
+	var way := body.velocity
+	if thing is Door:
+		thing.hurt(Door.HEALTH, way, at)
+	else:
+		thing.strike(at, way, 10.0, &"ram")
+	body.velocity *= float(RAM_KEEPS["fence" if thing is Fence else ("door" if thing is Door else "glass")])
+
+
+## An explosion at a place in the scene, such as a fuel barrel's.
+func blast(at: Vector3, radius: float) -> void:
+	for thing: Node3D in get_tree().get_nodes_in_group(&"breakable"):
+		var middle: Vector3 = thing.aim_center()
+		if middle.distance_to(at) <= radius:
+			thing.strike(middle, middle - at, 8.0, &"blast")
+
+
+# Containers
+
+## Swing it open for good and drop what is in it on the floor in front.
+func search(container: Searchable) -> bool:
+	if not container.search():
+		return false
+	_play(Searchable.CUES[container.kind], container.to_global(Searchable.MOUTHS[container.kind]))
+	hud.toast("Searched %s" % container.title(), Color("9AA7B8"))
+	if loot == null:
+		return true
+	var found := roll(container.kind)
+	for i in found.size():
+		_drop(container, found[i], i, found.size())
+	return true
+
+
+## What is in a container this time: one or two of [pickup kind, weapon or "", rarity].
+func roll(kind: Searchable.Kind) -> Array[Array]:
+	var found: Array[Array] = []
+	var choices := FINDS[kind].filter(func(row: Array) -> bool: return _own_health or int(row[0]) == Pickup.Kind.AMMO)
+	var total := 0
+	for row: Array in choices:
+		total += int(row[1])
+	var pick := dice.randi_range(1, total)
+	for row: Array in choices:
+		pick -= int(row[1])
+		if pick <= 0:
+			found.append([row[0], "", -1])
+			break
+	if dice.randf() < GUN_CHANCE[kind]:
+		var guns := LootCrates.GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon)
+		found.append([Pickup.Kind.WEAPON, guns[dice.randi() % guns.size()], Rarity.roll(GUN_TABLE[kind], dice, _zone.atmosphere.is_night())])
+	return found
+
+
+func _drop(container: Searchable, what: Array, index: int, count: int) -> void:
+	var side := 0.0 if count == 1 else index * 1.1 - 0.55
+	var out := Searchable.SIZES[container.kind].z * 0.5 + 0.7
+	# On the floor in front. Something on a counter drops its find beside it instead.
+	var to := container.transform * Vector3(side, 0.3, out)
+	var under := floor_under(to)
+	var lands: Vector3 = to_local(under["position"]) if not under.is_empty() else container.transform * Vector3(side, 0, out)
+	var pickup := Pickup.new()
+	loot.add_child(pickup)
+	pickup.setup(what[0], what[1], container.mouth(), lands + Vector3.UP * Pickup.HOVER, Pickup.HOVER, container.yaw, what[2])
+	loot.loose.append(pickup)
+
+
+# Small things
+
+## The way pieces fly: along the blow, or out of the frame if it had no way of its own.
+static func _push(way: Vector3, out: Vector3) -> Vector3:
+	var flat := way.slide(Vector3.UP)
+	return flat.normalized() if flat.length() > 0.05 else out
+
+
+static func _any_way() -> Vector3:
+	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).limit_length(1.0)
+
+
+static func _any_turn() -> Basis:
+	return Basis.from_euler(Vector3(randf() * TAU, randf() * TAU, randf() * TAU))
+
+
+func _dust(at: Vector3, push: Vector3, amount: int) -> void:
+	var pool := Pool.of(get_parent())
+	if pool:
+		for i in amount:
+			pool.piece(Pool.Kind.PUFF, at + _any_way() * 0.4, push * randf_range(0.4, 1.4) + _any_way() * 0.5, Color("B79A74"), randf_range(0.08, 0.16), randf_range(0.35, 0.6), -0.3, 2.5)
+
+
+func _play(cue: String, at: Vector3) -> void:
+	if _voices.is_empty():
+		return
+	var voice := _voices[_next_voice]
+	_next_voice = (_next_voice + 1) % _voices.size()
+	var plan: Array = VOLUMES[cue]
+	voice.stream = Sounds.cue(cue)
+	voice.global_position = at
+	voice.volume_db = plan[0]
+	voice.max_distance = plan[1]
+	voice.unit_size = plan[2]
+	voice.pitch_scale = randf_range(0.94, 1.07)
+	voice.play()

@@ -121,7 +121,7 @@ const HOLES := {"light": 0.85, "rifle": 1.0, "shotgun": 0.70, "marksman": 1.35}
 
 ## Leave a bullet hole. Only on what stands still: a mark cannot follow a car or a drum.
 static func mark(host: Node, at: Vector3, normal: Vector3, surface: String, collider: Object, weapon: String = "") -> void:
-	if not is_instance_valid(collider) or not collider is StaticBody3D or collider is AnimatableBody3D or collider.is_in_group("barrels") or collider.is_in_group("pillar_cover"):
+	if not is_instance_valid(collider) or not collider is StaticBody3D or collider is AnimatableBody3D or collider.is_in_group("barrels") or collider.is_in_group("pillar_cover") or collider.is_in_group("breakable"):
 		return
 	var pool := Pool.of(host)
 	if pool:

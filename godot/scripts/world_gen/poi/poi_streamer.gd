@@ -58,6 +58,8 @@ class Site:
 var field: WorldField
 var origin: WorldOrigin
 var collision_only := false
+## The doors and panes of every place worked out so far, as PoiBuilder.openings.
+var openings: Dictionary[StringName, Array] = {}
 
 var _sites: Array[Site] = []
 var _view := Vector2.INF
@@ -229,10 +231,13 @@ func _nearest(site: Site) -> float:
 
 func _work(site: Site, wants: int) -> void:
 	site.built = PoiKits.build(field, site.pad, wants)
+	if collision_only:
+		site.built.fix_panes()
 
 
 func _collect(site: Site) -> void:
 	site.task = -1
+	openings[site.pad["id"]] = site.built.openings
 	# Whoever asked may have moved on while it was being worked out.
 	site.waiting = site.asked & site.wants & ~site.has()
 	if site.waiting == 0:

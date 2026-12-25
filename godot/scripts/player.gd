@@ -509,6 +509,10 @@ func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 		total += _hurt_combat_target(node, damage * falloff, Zombie.Zone.BLAST)
 	if total > 0.0:
 		_mark_hit(Zombie.Zone.BLAST, total)
+	for thing in get_tree().get_nodes_in_group("breakable"):
+		var middle: Vector3 = thing.aim_center()
+		if middle.distance_to(at) <= splash:
+			thing.strike(middle, middle - at, damage, &"blast")
 
 
 func try_attack() -> void:
@@ -538,6 +542,28 @@ func try_attack() -> void:
 			var dealt := _hurt_combat_target(node, MELEE_DAMAGE, Zombie.Zone.MELEE)
 			if dealt > 0.0:
 				_mark_hit(Zombie.Zone.MELEE, dealt)
+	_break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE)
+
+
+## What a blow meets at the height of the chest or the hips, if it is something that can be
+## broken: a door, a pane or a fence. Says what and where, or nothing.
+func _break_ahead(ahead: Vector3, reach: float, amount: float) -> Dictionary:
+	if practice_range:
+		return {}
+	for height: float in [1.3, 0.75]:
+		var hit := _world_hit(global_position + _movement_up() * height, ahead, reach)
+		if not hit.is_empty() and _strike_breakable(hit, ahead, amount, &"melee"):
+			return hit
+	return {}
+
+
+## True if this hit was on something of the open world that can be broken. It is told.
+func _strike_breakable(hit: Dictionary, way: Vector3, amount: float, blow: StringName) -> bool:
+	var thing: Object = hit.get("collider")
+	if not is_instance_valid(thing) or thing is not Node or not (thing as Node).is_in_group("breakable"):
+		return false
+	thing.strike(hit["position"], way, amount, blow)
+	return true
 
 
 func _ensure_ammo(kind: String) -> void:
@@ -749,6 +775,11 @@ func _strike() -> void:
 	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))
 	if not wall.is_empty():
 		show_impact(wall["position"], wall["normal"], wall["collider"], dir)
+	if wall.is_empty() or not _strike_breakable(wall, dir, float(gun["damage"]), &"melee"):
+		# Looking over a fence, or past the edge of a door, still swings at it.
+		var met := _break_ahead(ahead, reach, float(gun["damage"]))
+		wall = met if not met.is_empty() else wall
+	if not wall.is_empty():
 		WorldSfx.play_melee_hit(weapon, wall["position"])
 		_bite(0.6)
 
@@ -848,6 +879,8 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 			continue
 		cut = true
 		_hurt_combat_target(node, float(gun["damage"]))
+	if not cut:
+		cut = not _break_ahead(forward, reach, float(gun["damage"])).is_empty()
 	if cut:
 		hit_marker = 0.08
 		hit_marker_tint = Color.WHITE
@@ -1191,6 +1224,11 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	var best_along := reach
 	_picked_zone = Zombie.Zone.BODY
 	_wall_hit = _world_hit(from, dir, reach)
+	# Glass stops no bullet. It breaks unless the shot ends before it.
+	var glass: Array[Dictionary] = []
+	while glass.size() < 6 and not _wall_hit.is_empty() and (_wall_hit["collider"] as Node).is_in_group("glass_panes"):
+		glass.append(_wall_hit)
+		_wall_hit = _world_hit(from, dir, reach, glass)
 	var wall_along: float = reach if _wall_hit.is_empty() else (_wall_hit["position"] - from).dot(dir)
 	var end := from + dir * wall_along
 	for node in combat_targets():
@@ -1224,18 +1262,23 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 		best = node
 		_picked_zone = zone
 		_picked_contact = point
+	for pane in glass:
+		if (pane["position"] - from).dot(dir) < best_along:
+			_strike_breakable(pane, dir, 1.0, &"shot")
 	return best
 
 
 # First solid thing on the way, starting level with the player so the wall
 # behind the shoulder camera does not block shots.
-func _world_hit(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+func _world_hit(from: Vector3, dir: Vector3, reach: float, passed: Array[Dictionary] = []) -> Dictionary:
 	var start := from + dir * maxf(0.0, (global_position - from).dot(dir))
 	var query := PhysicsRayQueryParameters3D.create(start, from + dir * reach, 1)
 	var skip: Array[RID] = [get_rid()]
 	for node in combat_targets():
 		if node is CollisionObject3D:
 			skip.append(node.get_rid())
+	for hit in passed:
+		skip.append(hit["rid"])
 	query.exclude = skip
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
@@ -1251,6 +1294,7 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 	if host and host.get("forts") and host.forts and host.forts.has_method("note_shot"):
 		var gun: Dictionary = Weapons.spec(weapon)
 		host.forts.note_shot(_wall_hit["collider"], float(gun.get("damage", 1.0)))
+	_strike_breakable(_wall_hit, dir, float(Weapons.spec(weapon).get("damage", 1.0)), &"shot")
 	return _wall_hit["position"]
 
 

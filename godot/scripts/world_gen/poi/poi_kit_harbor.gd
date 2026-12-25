@@ -529,7 +529,7 @@ static func _bluff_wall(b: PoiBuilder) -> void:
 static func _fog_signal(b: PoiBuilder) -> void:
 	b.plinth(Rect2(-3.2, -2.7, 6.4, 5.4), maxf(b.survey(Rect2(-3.2, -2.7, 6.4, 5.4)).y, 0.0) + 0.1, P.PAVING, P.STONE)
 	b.push(0, maxf(b.survey(Rect2(-3.2, -2.7, 6.4, 5.4)).y, 0.0) + 0.1, 0)
-	PoiParts.walls(b, 5.6, 4.6, 2.9, P.WHITE, [PoiParts.window(-1.3, 1.1, 1.2, 1.1), PoiParts.window(1.3, 1.1, 1.2, 1.1)], [PoiParts.door(0, 1.1, 2.2, P.NAVY)], [], [], P.NAVY)
+	PoiParts.walls(b, 5.6, 4.6, 2.9, P.WHITE, [PoiParts.window(-1.3, 1.1, 1.2, 1.1), PoiParts.window(1.3, 1.1, 1.2, 1.1)], [PoiParts.door(0, 1.1, 2.2, P.NAVY, &"steel")], [], [], P.NAVY)
 	b.solid_box(Vector3(0, 1.4, 0), Vector3(4.8, 2.8, 3.8))
 	b.push(0, 2.9, 0)
 	PoiParts.gable(b, 5.6, 4.6, 1.7, P.RED, P.WHITE, P.WHITE, 0.4)

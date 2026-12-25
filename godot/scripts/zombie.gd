@@ -1091,6 +1091,12 @@ func _blocking_barricade() -> Node:
 		if global_position.distance_to(contact) <= HIT_REACH + 0.55:
 			return hit["collider"]
 		return null
+	# A shut door, a pane or a fence that is right in the way, or the door it is standing beside.
+	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("breakable"):
+		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
+	for door in get_tree().get_nodes_in_group("hinged_doors"):
+		if door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, player.global_position):
+			return door
 	for node in get_tree().get_nodes_in_group("barricades"):
 		if node is Node3D and global_position.distance_to(node.global_position) <= HIT_REACH + 0.55:
 			var gap: Vector3 = (player.global_position - global_position).slide(up)
@@ -1142,7 +1148,10 @@ func _try_hit_player(delta: float) -> void:
 		var wall := _blocking_barricade()
 		if wall:
 			if wall.has_method("hurt"):
-				wall.hurt(DAMAGE[kind])
+				if wall.is_in_group("breakable"):
+					wall.hurt(DAMAGE[kind], player.global_position - global_position)
+				else:
+					wall.hurt(DAMAGE[kind])
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
 			if player.has_method("note_attacker"):
 				player.note_attacker(global_position)

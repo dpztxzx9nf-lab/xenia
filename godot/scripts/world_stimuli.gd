@@ -7,14 +7,14 @@ extends RefCounted
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
 
-enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE }
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH }
 
 ## A higher number always wins. Between equals, the louder one does.
-const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.HORN: 4, Kind.FLARE: 5}
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.HORN: 4, Kind.FLARE: 5, Kind.CRASH: 3}
 ## From here up, it can pull a zombie off someone it is already after.
 const LURES: int = PRIORITY[Kind.HORN]
 ## Seconds that a noise is remembered.
-const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0}
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0}
 const MOST_SOUNDS := 40
 const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
 
@@ -136,6 +136,11 @@ static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object =
 
 static func horn(at: Vector3, by: Object = null) -> void:
 	sound(Kind.HORN, at, HORN_RADIUS, by)
+
+
+## Glass, planks or a door giving way. As pressing as a shot, though it carries less far.
+static func crash(at: Vector3, radius: float, by: Object = null) -> void:
+	sound(Kind.CRASH, at, radius, by)
 
 
 ## `effort` goes from 0, just rolling, to 1, flat out.

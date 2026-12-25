@@ -177,8 +177,9 @@ func _process(delta: float) -> void:
 func matte(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
-	m.roughness = 1.0
+	m.roughness = 0.88
 	m.metallic = 0.0
+	m.metallic_specular = 0.2
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	return m
 

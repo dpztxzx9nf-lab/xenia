@@ -175,6 +175,7 @@ func _atmosphere(horizon: Vector3,high: Vector3,glow: Vector3,light_dir: Vector3
 	look.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color=Color("DAE3F1")
 	look.ambient_light_energy=0.73
+	WorldGrade.apply(look)
 	world.environment=look
 	add_child(world)
 	var sun:=DirectionalLight3D.new()

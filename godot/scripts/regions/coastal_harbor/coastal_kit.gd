@@ -12,15 +12,15 @@ const CHUNK := 96.0
 
 ## [texture, metres that one repeat covers, roughness, shine, how readily it rusts, brightness]
 const SURFACES := {
-	"steel": ["metal", 2.4, 0.62, 0.45, 1.0, 1.28],
-	"sheet": ["sheet", 2.0, 0.66, 0.35, 0.8, 1.45],
-	"concrete": ["concrete", 4.0, 0.92, 0.2, 0.25, 1.32],
+	"steel": ["metal", 2.4, 0.42, 0.5, 1.0, 1.28],
+	"sheet": ["sheet", 2.0, 0.5, 0.4, 0.8, 1.45],
+	"concrete": ["concrete", 4.0, 0.88, 0.2, 0.25, 1.32],
 	"plaster": ["plaster", 3.0, 0.9, 0.2, 0.3, 1.24],
 	"boards": ["boards", 1.6, 0.9, 0.2, 0.0, 1.3],
-	"asphalt": ["asphalt", 4.0, 0.9, 0.3, 0.0, 1.6],
+	"asphalt": ["asphalt", 4.0, 0.84, 0.3, 0.0, 1.6],
 	"rock": ["plaster", 3.4, 0.86, 0.3, 0.0, 1.25],
 	"needles": ["asphalt", 1.5, 0.95, 0.1, 0.0, 1.6],
-	"flat": ["", 1.0, 0.8, 0.3, 0.0, 1.0],
+	"flat": ["", 1.0, 0.85, 0.3, 0.0, 1.0],
 	"glass": ["", 1.0, 0.1, 0.9, 0.0, 1.0],
 	"glow": ["", 1.0, 1.0, 0.0, 0.0, 1.0],
 }

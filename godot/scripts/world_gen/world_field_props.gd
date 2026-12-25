@@ -310,10 +310,10 @@ func _set_power(now: float) -> void:
 		return
 	var were_lit := power > 0.02
 	power = now
-	_lamp_bulb.albedo_color = DARK_BULB.lerp(Color("ffc05c"), power)
-	_beacon_bulb.albedo_color = Color.WHITE * lerpf(0.55, 1.0, power)
+	_lamp_bulb.albedo_color = DARK_BULB.lerp(WorldGrade.hot(Color("ffc05c")), power)
+	_beacon_bulb.albedo_color = WorldGrade.hot(Color.WHITE, lerpf(0.55, WorldGrade.HOT, power))
 	_pool_paint.set_shader_parameter("power", power * 0.8)
-	_halo_paint.set_shader_parameter("power", power * 1.1)
+	_halo_paint.set_shader_parameter("power", power * 1.4)
 	_beacon_paint.set_shader_parameter("power", power)
 	if were_lit != (power > 0.02):
 		get_tree().set_group(&"night_glow", &"visible", power > 0.02)

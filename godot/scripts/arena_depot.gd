@@ -190,6 +190,7 @@ func _lights() -> void:
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("AEBFD2")
 	settings.ambient_light_energy = 0.55
+	WorldGrade.apply(settings)
 	env.environment = settings
 	add_child(env)
 	var key := DirectionalLight3D.new()

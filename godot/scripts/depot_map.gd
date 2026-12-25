@@ -45,7 +45,7 @@ func build(with_navigation: bool) -> void:
 	_blank = MeshInstance3D.new()
 	super.build(with_navigation)
 	var made := _kit.commit(self, Kit.painted(), ["floor", "small", "city", "glow", "glazing"])
-	made["glow"].material_override = Kit.glowing()
+	made["glow"].material_override = Kit.glowing(1.25)
 	made["city"].material_override = Kit.glowing()
 
 
@@ -86,6 +86,7 @@ func _lights() -> void:
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	air.ambient_light_color = Color("A58FC4")
 	air.ambient_light_energy = 0.82
+	WorldGrade.apply(air)
 	env.environment = air
 	add_child(env)
 	# The yard's floodlight mast, shining in through the roof glass.

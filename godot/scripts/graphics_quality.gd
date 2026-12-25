@@ -2,12 +2,13 @@ extends Node
 ## Low, Medium and High graphics. High leaves every scene exactly as its map built it.
 ## The lower presets scale each light's shadow reach and each prop's own visibility range, so
 ## near and far versions of the same prop still meet. The horizon is never cut off.
+## Low also drops the glow pass, and the colour adjustment that needs it. See world_grade.gd.
 
 const LEVELS := ["Low", "Medium", "High"]
 const PRESETS := {
-	"Low": {"render": 0.7, "atlas": 1024, "shadow": 0.45, "detail": 0.55, "lod": 4.0},
-	"Medium": {"render": 0.85, "atlas": 2048, "shadow": 0.7, "detail": 0.78, "lod": 2.0},
-	"High": {"render": 1.0, "atlas": 0, "shadow": 1.0, "detail": 1.0, "lod": 1.0},
+	"Low": {"render": 0.7, "atlas": 1024, "shadow": 0.45, "detail": 0.55, "lod": 4.0, "glow": false},
+	"Medium": {"render": 0.85, "atlas": 2048, "shadow": 0.7, "detail": 0.78, "lod": 2.0, "glow": true},
+	"High": {"render": 1.0, "atlas": 0, "shadow": 1.0, "detail": 1.0, "lod": 1.0, "glow": true},
 }
 const BASE := &"_xenia_quality_base"
 
@@ -39,7 +40,7 @@ func apply(wanted: String) -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is DirectionalLight3D or node is GeometryInstance3D:
+	if node is DirectionalLight3D or node is GeometryInstance3D or node is WorldEnvironment:
 		# Wait until the map has finished setting the node up.
 		if _waiting.is_empty():
 			_tune_waiting.call_deferred()
@@ -66,6 +67,13 @@ func _tune(node: Node) -> void:
 		if not node.has_meta(BASE):
 			node.set_meta(BASE, node.directional_shadow_max_distance)
 		node.directional_shadow_max_distance = float(node.get_meta(BASE)) * preset["shadow"]
+	elif node is WorldEnvironment and node.environment:
+		if not node.has_meta(BASE):
+			if not node.environment.glow_enabled:
+				return
+			node.set_meta(BASE, node.environment.adjustment_enabled)
+		node.environment.glow_enabled = preset["glow"]
+		node.environment.adjustment_enabled = bool(node.get_meta(BASE)) and bool(preset["glow"])
 	elif node is GeometryInstance3D:
 		if not node.has_meta(BASE):
 			if node.visibility_range_begin <= 0.0 and node.visibility_range_end <= 0.0:

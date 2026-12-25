@@ -1,0 +1,23 @@
+shader_type spatial;
+// The flat paint of every landmark, one draw for a whole place. Bare steel is told by its own
+// cool grey, as in poi_materials.gd, and gets a brushed shine. Everything else stays matte.
+
+varying flat float steel;
+
+void vertex() {
+	vec3 c = COLOR.rgb;
+	float cool = c.b - c.r;
+	float even = abs(c.g - (c.r + c.b) * 0.5);
+	steel = step(0.055, cool) * step(cool, 0.105) * step(even, 0.02) * step(0.42, c.b) * step(c.b, 0.86);
+	if (!OUTPUT_IS_SRGB) {
+		COLOR.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+	}
+}
+
+void fragment() {
+	METALLIC = 0.65 * steel;
+	// Metal scatters less light, and there is no sky here for it to mirror instead.
+	ALBEDO = COLOR.rgb * (1.0 + METALLIC);
+	ROUGHNESS = mix(0.88, 0.4, steel);
+	SPECULAR = mix(0.2, 0.5, steel);
+}

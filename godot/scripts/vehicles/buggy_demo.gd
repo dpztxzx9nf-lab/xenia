@@ -82,6 +82,7 @@ func _build_sky() -> void:
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	air.fog_enabled = true
 	air.fog_density = 0.0011
+	WorldGrade.apply(air)
 	_air.environment = air
 	add_child(_air)
 	_sun.rotation_degrees = Vector3(-48, 140, 0)

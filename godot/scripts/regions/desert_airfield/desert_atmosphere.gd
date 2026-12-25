@@ -14,6 +14,8 @@ const AMBIENT := Color("C9C3D6")
 const AMBIENT_ENERGY := 0.50
 const FOG := Color("E3C3A2")
 const FOG_DENSITY := 0.00038
+const EXPOSURE := 1.4
+const SATURATION := 1.35
 const ZENITH := Color("215CB8")
 const MIDDLE := Color("66A8E0")
 const HORIZON := Color("EDD1B3")
@@ -27,7 +29,7 @@ static func config() -> Dictionary:
 		"ambient_color": AMBIENT, "ambient_energy": AMBIENT_ENERGY,
 		"fog_color": FOG, "fog_density": FOG_DENSITY, "fog_sky_affect": 0.0,
 		"sky_shader": SKY.resource_path, "sky_zenith": ZENITH, "sky_middle": MIDDLE, "sky_horizon": HORIZON,
-		"tonemap": Environment.TONE_MAPPER_FILMIC, "tonemap_white": 2.2,
+		"tonemap": Environment.TONE_MAPPER_AGX, "tonemap_white": WorldGrade.WHITE, "exposure": EXPOSURE, "saturation": SATURATION,
 		"dust_color": Color("D9A37A"), "blend_metres": 120.0,
 	}
 
@@ -60,8 +62,7 @@ static func make_environment() -> Environment:
 	air.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	air.ambient_light_color = AMBIENT
 	air.ambient_light_energy = AMBIENT_ENERGY
-	air.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	air.tonemap_white = 2.2
+	WorldGrade.apply(air, EXPOSURE, SATURATION)
 	air.fog_enabled = true
 	air.fog_light_color = FOG
 	air.fog_density = FOG_DENSITY

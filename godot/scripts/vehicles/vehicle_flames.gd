@@ -33,7 +33,7 @@ func _init() -> void:
 		_cone.cap_bottom = false
 		for k in LAYERS.size():
 			var paint := StandardMaterial3D.new()
-			paint.albedo_color = LAYERS[k]
+			paint.albedo_color = WorldGrade.hot(LAYERS[k], 1.3)
 			# The outer cones only show their far side, so the brighter ones inside are seen.
 			if k < LAYERS.size() - 1:
 				paint.cull_mode = BaseMaterial3D.CULL_FRONT

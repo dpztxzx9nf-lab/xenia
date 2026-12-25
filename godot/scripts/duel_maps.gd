@@ -24,6 +24,7 @@ func _world(tone: Color, ambient: Color, light: Color, angle: Vector3, floor_col
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = ambient
 	look.ambient_light_energy = 0.63
+	WorldGrade.apply(look)
 	env.environment = look
 	add_child(env)
 	var sun := DirectionalLight3D.new()

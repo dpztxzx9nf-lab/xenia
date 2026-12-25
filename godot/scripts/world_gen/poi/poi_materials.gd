@@ -44,6 +44,7 @@ const WARM := Color("ffe3a3")
 const BEACON := Color("fff0b8")
 
 static var _made: Dictionary[Coat, StandardMaterial3D] = {}
+static var _matte: ShaderMaterial
 
 
 static func skin(kind: Coat) -> StandardMaterial3D:
@@ -51,8 +52,8 @@ static func skin(kind: Coat) -> StandardMaterial3D:
 		var paint := StandardMaterial3D.new()
 		paint.vertex_color_use_as_albedo = true
 		paint.vertex_color_is_srgb = true
-		paint.roughness = 1.0
-		paint.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		paint.roughness = 0.88
+		paint.metallic_specular = 0.2
 		match kind:
 			Coat.GLOW:
 				paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -60,8 +61,12 @@ static func skin(kind: Coat) -> StandardMaterial3D:
 				paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 				paint.albedo_color = Color(1, 1, 1, 0.34)
+				paint.roughness = 0.1
+				paint.metallic_specular = 0.6
 			Coat.PANE:
 				# Someone is home: whoever runs the night turns this up.
+				paint.roughness = 0.14
+				paint.metallic_specular = 0.5
 				paint.emission_enabled = true
 				paint.emission = PANE_WARM
 				paint.emission_energy_multiplier = 0.0
@@ -69,6 +74,17 @@ static func skin(kind: Coat) -> StandardMaterial3D:
 	return _made[kind]
 
 
+## What a mesh of this coat is drawn with. Matte is a shader that also picks out bare steel.
+static func coat(kind: Coat) -> Material:
+	if kind != Coat.MATTE:
+		return skin(kind)
+	if _matte == null:
+		_matte = ShaderMaterial.new()
+		_matte.shader = load("res://scripts/world_gen/poi/poi_matte.gdshader")
+	return _matte
+
+
 ## Let go of everything shared, so nothing outlives the renderer at exit.
 static func clear() -> void:
 	_made.clear()
+	_matte = null

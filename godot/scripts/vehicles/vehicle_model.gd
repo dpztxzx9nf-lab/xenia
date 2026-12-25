@@ -316,7 +316,7 @@ func _set_held(on: bool) -> void:
 
 
 static func _glow(paint: StandardMaterial3D, color: Color, on: bool) -> void:
-	paint.albedo_color = color
+	paint.albedo_color = WorldGrade.hot(color) if on else color
 	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if on else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 
 
@@ -339,7 +339,8 @@ func _build_body() -> void:
 	pane.albedo_color = GLASS
 	pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pane.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pane.roughness = 0.4
+	pane.roughness = 0.1
+	pane.metallic_specular = 0.7
 	_glass.material_override = pane
 	_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var kit := Shapes.new()

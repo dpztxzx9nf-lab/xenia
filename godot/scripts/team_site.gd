@@ -93,7 +93,7 @@ func _ready() -> void:
 	_objective_pads()
 	var made := _kit.commit(self, Kit.painted(), ["floor", "far", "glow", "water", "fine"])
 	if made.has("glow"):
-		made["glow"].material_override = Kit.glowing()
+		made["glow"].material_override = Kit.glowing(1.25)
 	_dress(made)
 	Kit.hold_effects(self)
 
@@ -134,6 +134,7 @@ func _air(back: Color, fill: Color, strength: float, haze: Color, thickness: flo
 	air.fog_light_color = haze
 	air.fog_density = thickness
 	air.fog_sky_affect = 0.0
+	WorldGrade.apply(air)
 	node.environment = air
 	add_child(node)
 

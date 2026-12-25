@@ -12,9 +12,9 @@ const DUST := Color("B9794C")
 const NEAR := 120.0  # How far off small things are still drawn.
 ## Metres that one repeat of each texture covers, and how rough the surface is.
 const SURFACES := {
-	"concrete": [3.0, 0.95], "plaster": [3.0, 0.95], "boards": [1.6, 0.92], "sheet": [2.0, 0.7],
-	"metal": [2.0, 0.6], "canvas": [1.0, 0.95], "brick": [1.8, 0.95],
-	"flat": [1.0, 0.88], "chrome": [1.0, 0.28], "glass": [1.0, 0.14],
+	"concrete": [3.0, 0.88], "plaster": [3.0, 0.9], "boards": [1.6, 0.92], "sheet": [2.0, 0.48],
+	"metal": [2.0, 0.4], "canvas": [1.0, 0.95], "brick": [1.8, 0.9],
+	"flat": [1.0, 0.88], "chrome": [1.0, 0.3], "glass": [1.0, 0.12],
 }
 
 
@@ -53,6 +53,8 @@ static func surface(kind: String) -> StandardMaterial3D:
 			paint.metallic_specular = 0.7
 		"chrome":
 			paint.metallic_specular = 0.8
+			paint.metallic = 0.65
+			paint.albedo_color = Color(1.3, 1.3, 1.3)  # Metal scatters less, and there is no sky for it to mirror.
 		"flat":
 			pass
 		_:
@@ -60,6 +62,9 @@ static func surface(kind: String) -> StandardMaterial3D:
 			paint.normal_enabled = true
 			paint.normal_texture = load(ART + kind + "_normal.webp")
 			paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if kind == "metal":
+				paint.metallic = 0.65
+				paint.albedo_color = Color(1.3, 1.3, 1.3)  # Metal scatters less, and there is no sky for it to mirror.
 	_materials[kind] = paint
 	return paint
 

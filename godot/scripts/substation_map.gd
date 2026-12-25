@@ -113,6 +113,7 @@ func _lights() -> void:
 	air.fog_light_color = Color("5F918F")
 	air.fog_density = 0.0045
 	air.fog_sky_affect = 0.0
+	WorldGrade.apply(air)
 	env.environment = air
 	add_child(env)
 	var key := DirectionalLight3D.new()

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_lambert, specular_disabled;
+render_mode cull_disabled, diffuse_lambert;
 // UV = (metres right of the middle, metres along). COLOR.r: 0 asphalt, 1 dirt.
 // COLOR.g: half the paved width / 10.
 
@@ -26,5 +26,8 @@ void fragment() {
 	c = mix(c, gravel, step(edge, abs(x)) * (1.0 - step(0.5, COLOR.r)));
 	ALBEDO = c;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	ROUGHNESS = 1.0;
+	// Tarmac has a dull sheen under a low sun. Dirt and gravel have none.
+	float tarmac = step(abs(x), edge) * (1.0 - step(0.5, COLOR.r));
+	ROUGHNESS = mix(1.0, 0.84, tarmac);
+	SPECULAR = 0.12 * tarmac;
 }

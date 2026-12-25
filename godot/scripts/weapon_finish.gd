@@ -19,6 +19,11 @@ const PAINT := {
 	"steel": {"body": Color(0.205, 0.216, 0.235), "trim": Color(0.070, 0.074, 0.082), "steel": Color(0.340, 0.350, 0.370), "metal": 2},
 	"cobalt": {"body": Color(0.016, 0.092, 0.255), "trim": Color(0.040, 0.050, 0.078), "steel": Color(0.300, 0.330, 0.390), "metal": 1},
 	"prisma": {"body": Color(0.300, 0.300, 0.340), "trim": Color(0.050, 0.048, 0.066), "steel": Color(0.300, 0.300, 0.340), "metal": 8},
+	# Weapon mastery finishes, unlocked by kills on that gun.
+	"bronze": {"body": Color(0.420, 0.250, 0.120), "trim": Color(0.280, 0.160, 0.080), "steel": Color(0.520, 0.340, 0.180), "metal": 2},
+	"tactical_black": {"body": Color(0.048, 0.050, 0.054), "trim": Color(0.036, 0.038, 0.042), "steel": Color(0.090, 0.092, 0.098)},
+	"titanium": {"body": Color(0.560, 0.575, 0.590), "trim": Color(0.220, 0.226, 0.234), "steel": Color(0.620, 0.630, 0.645), "metal": 2},
+	"desert_gold": {"body": Color(0.620, 0.500, 0.240), "trim": Color(0.380, 0.300, 0.140), "steel": Color(0.700, 0.580, 0.280), "metal": 2},
 }
 const POLYMER := 0
 const COATED := 1

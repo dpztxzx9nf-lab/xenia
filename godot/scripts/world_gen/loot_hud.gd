@@ -15,8 +15,10 @@ const MOST := 3
 var _offer: PanelContainer
 var _key: Label
 var _words: Label
+var _detail: Label
 var _notes: VBoxContainer
 var _place: Control
+var _offer_skin: StyleBoxFlat
 
 
 func _init() -> void:
@@ -24,12 +26,18 @@ func _init() -> void:
 	layer = 7
 	_place = _anchor(Control.PRESET_CENTER)
 	_offer = _plate(GOLD)
+	_offer_skin = _offer.get_theme_stylebox("panel") as StyleBoxFlat
 	_offer.visible = false
+	var stack := VBoxContainer.new()
+	stack.add_theme_constant_override("separation", 2)
+	_offer.add_child(stack)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 10)
-	_offer.add_child(line)
+	stack.add_child(line)
 	_key = _label(line, 22, GOLD)
 	_words = _label(line, 22, INK)
+	_detail = _label(stack, 15, Color("B4BDC8"))
+	_detail.visible = false
 	_place.add_child(_offer)
 	_centre(_offer, OFFER_AT)
 	_notes = VBoxContainer.new()
@@ -52,16 +60,29 @@ func _process(_delta: float) -> void:
 	visible = not Boot.map_open
 
 
-## "" for the key puts the prompt away.
-func offer(key: String, words: String) -> void:
+## "" for the key puts the prompt away. `detail` is the rarity stat line on a pickup card.
+func offer(key: String, words: String, tint := GOLD, detail := "") -> void:
 	_offer.visible = key != ""
-	if key != "":
-		_key.text = "[%s]" % key
-		_words.text = words
+	if key == "":
+		_detail.visible = false
+		return
+	_key.text = "[%s]" % key
+	_words.text = words
+	_key.add_theme_color_override("font_color", tint)
+	_words.add_theme_color_override("font_color", tint if detail != "" else INK)
+	if _offer_skin:
+		_offer_skin.border_color = tint
+	_detail.text = detail
+	_detail.visible = detail != ""
+	_detail.add_theme_color_override("font_color", tint)
 
 
 func offered() -> String:
 	return "%s %s" % [_key.text, _words.text] if _offer.visible else ""
+
+
+func offered_detail() -> String:
+	return _detail.text if _offer.visible and _detail.visible else ""
 
 
 func toast(words: String, tint: Color) -> void:
@@ -134,5 +155,5 @@ static func _label(into: Control, size: int, tint: Color) -> Label:
 func _apply_settings() -> void:
 	for group: Control in [_place, _notes.get_parent()]:
 		group.scale = Vector2.ONE * HUD_PREFS.hud_scale()
-	for label: Label in [_key, _words]:
+	for label: Label in [_key, _words, _detail]:
 		HUD_PREFS.contrast_label(label)

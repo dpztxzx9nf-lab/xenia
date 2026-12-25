@@ -71,6 +71,9 @@ var owned_weapons: Array[String] = []
 var collect_weapons := false
 var damage_scale := 1.0
 var reload_scale := 1.0
+## Open-world loot tiers, one per carried gun. Missing guns count as COMMON.
+var loot_rarity: Dictionary = {}
+const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 var kills := 0
 var _melee_cd := 0.0
 var hurt_flash := 0.0
@@ -438,13 +441,14 @@ func add_ammo() -> Dictionary:
 
 
 ## A weapon off the ground, loaded, with at least the spare rounds it starts with.
-func take_weapon(kind: String) -> void:
+func take_weapon(kind: String, tier := -1) -> void:
 	kind = Weapons.resolve(kind)
+	if tier >= 0:
+		set_loot_rarity(kind, tier)
 	_ensure_ammo(kind)
-	var gun: Dictionary = Weapons.spec(kind)
 	var bag: Dictionary = _ammo[kind]
-	bag["mag"] = WeaponBuild.mag_size(kind, int(gun["mag"]))
-	bag["reserve"] = maxi(int(bag["reserve"]), int(gun["reserve"]))
+	bag["mag"] = mag_capacity(kind)
+	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
 	equip_weapon(kind)
 
 
@@ -472,7 +476,7 @@ func grant_round_ammo(pistol: String) -> void:
 
 
 func reload_time() -> float:
-	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon)
+	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale()
 
 
 func reload_phase() -> float:
@@ -534,7 +538,64 @@ func _ensure_ammo(kind: String) -> void:
 	var gun: Dictionary = Weapons.spec(kind)
 	if gun.is_empty():
 		return
-	_ammo[kind] = {"mag": WeaponBuild.mag_size(kind, int(gun["mag"])), "reserve": int(gun["reserve"])}
+	_ammo[kind] = {"mag": mag_capacity(kind), "reserve": int(gun["reserve"])}
+
+
+func mag_capacity(kind: String) -> int:
+	var gun: Dictionary = Weapons.spec(kind)
+	if gun.is_empty():
+		return 0
+	return LootRarity.mag_size(WeaponBuild.mag_size(kind, int(gun["mag"])), loot_rarity_of(kind))
+
+
+func loot_rarity_of(kind := "") -> int:
+	var gun := kind if kind != "" else weapon
+	if gun == "":
+		return LootRarity.Tier.COMMON
+	return LootRarity.clamp_tier(int(loot_rarity.get(gun, LootRarity.Tier.COMMON)))
+
+
+func set_loot_rarity(kind: String, tier: int) -> void:
+	if kind == "":
+		return
+	loot_rarity[kind] = LootRarity.clamp_tier(tier)
+
+
+func loot_damage_scale() -> float:
+	return LootRarity.damage_scale(loot_rarity_of())
+
+
+func loot_reload_scale() -> float:
+	return LootRarity.reload_scale(loot_rarity_of())
+
+
+func loot_recoil_scale() -> float:
+	return LootRarity.recoil_scale(loot_rarity_of())
+
+
+func loot_spread_scale() -> float:
+	return LootRarity.spread_scale(loot_rarity_of())
+
+
+## Drop a carried gun, as a stash locker does. The next owned gun comes to hand.
+func drop_weapon(kind: String) -> void:
+	loot_rarity.erase(kind)
+	_ammo.erase(kind)
+	if owned_weapons.has(kind):
+		owned_weapons.erase(kind)
+	if weapon != kind:
+		return
+	var next := ""
+	for carried: String in owned_weapons:
+		if carried != kind and not Weapons.is_melee(carried):
+			next = carried
+			break
+	if next == "" and owned_weapons.is_empty():
+		for carried: String in _ammo:
+			if carried != kind:
+				next = carried
+				break
+	equip_weapon(next)
 
 
 func _mag() -> int:
@@ -860,7 +921,7 @@ func _start_reload() -> void:
 	_ensure_ammo(weapon)
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	if int(bag["mag"]) >= WeaponBuild.mag_size(weapon, int(gun["mag"])):
+	if int(bag["mag"]) >= mag_capacity(weapon):
 		return
 	if int(bag["reserve"]) <= 0:
 		return
@@ -876,7 +937,7 @@ func _finish_reload() -> void:
 		return
 	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	var need := WeaponBuild.mag_size(weapon, int(gun["mag"])) - int(bag["mag"])
+	var need := mag_capacity(weapon) - int(bag["mag"])
 	var take := mini(need, int(bag["reserve"]))
 	bag["mag"] = int(bag["mag"]) + take
 	bag["reserve"] = int(bag["reserve"]) - take
@@ -938,7 +999,7 @@ func _sight_steadiness() -> float:
 
 
 func _virtual_spread(gun: Dictionary, extra_spread: float = 0.0) -> float:
-	return float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) + extra_spread
+	return float(gun["spread"]) * WeaponSights.spread_scale(weapon, _sight_steadiness()) * loot_spread_scale() + extra_spread
 
 
 ## Current game spread, as used by the existing simulation. Pure HUD read.
@@ -947,7 +1008,7 @@ func reticle_spread() -> float:
 	if gun.is_empty() or String(gun.get("mode", "")) in ["rocket", "saw", "melee"]:
 		return 0.0
 	if int(gun.get("pellets", 1)) > 1:
-		return float(gun["spread"])
+		return float(gun["spread"]) * loot_spread_scale()
 	return _virtual_spread(gun)
 
 
@@ -993,7 +1054,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 	var best_zone := Zombie.Zone.BODY
 	var falloff_start := float(gun.get("falloff", 8.0))
 	for i in pellets:
-		var pellet_dir := _spread_dir(dir, float(gun["spread"]))
+		var pellet_dir := _spread_dir(dir, float(gun["spread"]) * loot_spread_scale())
 		_shot_dir = pellet_dir
 		if practice_shot.is_valid():
 			var impact: Dictionary = practice_shot.call(from, pellet_dir, reach, float(gun["damage"]))
@@ -1246,7 +1307,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 		node.hit_at = _contact
 	_contact = Vector3.ZERO
-	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
+	amount *= damage_scale * loot_damage_scale() * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	if match_hit.is_valid():
@@ -1267,9 +1328,9 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 
 func _apply_kick(gun: Dictionary) -> void:
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon))
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale())
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon)
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale()
 		var recovery := float(gun["recover"])
 		if practice_range and weapon == "m4":
 			# Let the M4 pose and impact convey the shot rather than shaking the whole view.

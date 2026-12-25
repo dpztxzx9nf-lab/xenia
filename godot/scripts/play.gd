@@ -336,6 +336,13 @@ func _process(_delta: float) -> void:
 			_weapon_label.text = String(Weapons.spec(held).get("label", held)) + " PREVIEW"
 		else:
 			_weapon_label.text = "UNARMED"
+		if player.has_method("loot_rarity_of") and held != "":
+			var tier: int = player.loot_rarity_of(held)
+			if tier > 0:
+				_weapon_label.text += "  [%s]" % player.LootRarity.tier_name(tier)
+				_weapon_label.add_theme_color_override("font_color", player.LootRarity.color_of(tier))
+			else:
+				_weapon_label.add_theme_color_override("font_color", Color.WHITE)
 		_weapon_label.visible = not Boot.map_open
 	if _ammo_label:
 		var ammo := ""

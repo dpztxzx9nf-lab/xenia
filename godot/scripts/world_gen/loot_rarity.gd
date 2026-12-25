@@ -1,0 +1,129 @@
+extends RefCounted
+## Five grounded loot tiers for the open world: colours, mechanical polish, and the
+## weighted tables that wrecks, POI crates, hotspots and supply drops roll from.
+##
+## Higher tiers are better-kept guns, not magic: a little more damage, a larger magazine,
+## a quicker reload, and slightly tighter recoil and spread.
+
+enum Tier { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
+
+const NAMES: Array[String] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]
+const COLORS: Array[Color] = [
+	Color("B4BDC8"), Color("3ECF6E"), Color("3B9EFF"), Color("B366FF"), Color("FFB830"),
+]
+
+## Damage, magazine, reload time, recoil and spread. Reload, recoil and spread shrink.
+const DAMAGE: Array[float] = [1.00, 1.05, 1.08, 1.12, 1.15]
+const MAG: Array[float] = [1.00, 1.15, 1.22, 1.28, 1.35]
+const RELOAD: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86]
+const RECOIL: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86]
+const SPREAD: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86]
+
+## Weights for COMMON through LEGENDARY. Night uses the matching *_night tables, or night_bonus
+## when a source has none of its own.
+const TABLES := {
+	"wreck": [72, 22, 5, 1, 0],
+	"wreck_night": [58, 28, 11, 3, 0],
+	"poi_crate": [28, 46, 20, 5, 1],
+	"poi_crate_night": [16, 38, 30, 13, 3],
+	"hotspot": [8, 22, 42, 22, 6],
+	"hotspot_night": [4, 14, 38, 32, 12],
+	"supply_drop": [0, 0, 62, 30, 8],
+	"supply_drop_night": [0, 0, 38, 42, 20],
+	"night_bonus": [10, 28, 36, 20, 6],
+}
+
+const SOURCES: Array[String] = ["wreck", "poi_crate", "hotspot", "supply_drop", "night_bonus"]
+
+
+static func clamp_tier(tier: int) -> int:
+	return clampi(tier, Tier.COMMON, Tier.LEGENDARY)
+
+
+static func tier_name(tier: int) -> String:
+	return NAMES[clamp_tier(tier)]
+
+
+static func color_of(tier: int) -> Color:
+	return COLORS[clamp_tier(tier)]
+
+
+static func damage_scale(tier: int) -> float:
+	return DAMAGE[clamp_tier(tier)]
+
+
+static func mag_scale(tier: int) -> float:
+	return MAG[clamp_tier(tier)]
+
+
+static func reload_scale(tier: int) -> float:
+	return RELOAD[clamp_tier(tier)]
+
+
+static func recoil_scale(tier: int) -> float:
+	return RECOIL[clamp_tier(tier)]
+
+
+static func spread_scale(tier: int) -> float:
+	return SPREAD[clamp_tier(tier)]
+
+
+static func mag_size(base: int, tier: int) -> int:
+	return maxi(1, int(round(float(base) * mag_scale(tier))))
+
+
+## Short handling line for a pickup card: Damage, Mag, Handling.
+static func highlights(tier: int) -> String:
+	var t := clamp_tier(tier)
+	if t == Tier.COMMON:
+		return "Standard issue"
+	var dmg := int(round((DAMAGE[t] - 1.0) * 100.0))
+	var mag := int(round((MAG[t] - 1.0) * 100.0))
+	var handling := int(round((1.0 - RELOAD[t]) * 100.0))
+	return "Damage +%d%%   Mag +%d%%   Handling +%d%%" % [dmg, mag, handling]
+
+
+static func weights_for(source: String, night := false) -> Array:
+	var key := source
+	if night:
+		var night_key := source + "_night"
+		if TABLES.has(night_key):
+			key = night_key
+		elif source != "night_bonus":
+			key = "night_bonus"
+	if not TABLES.has(key):
+		key = "poi_crate"
+	return TABLES[key]
+
+
+static func roll(source: String, dice: RandomNumberGenerator, night := false) -> int:
+	var weights: Array = weights_for(source, night)
+	var total := 0
+	for w in weights:
+		total += int(w)
+	if total <= 0:
+		return Tier.COMMON
+	var pick := dice.randi_range(1, total)
+	var walk := 0
+	for i in weights.size():
+		walk += int(weights[i])
+		if pick <= walk:
+			return i
+	return weights.size() - 1
+
+
+## Count how often each tier comes up. Used by the headless check.
+static func tally(source: String, dice: RandomNumberGenerator, rolls: int, night := false) -> Array[int]:
+	var counts: Array[int] = [0, 0, 0, 0, 0]
+	for i in rolls:
+		counts[roll(source, dice, night)] += 1
+	return counts
+
+
+static func source_for_crate(kind: int, hotspot: bool) -> String:
+	if hotspot:
+		return "hotspot"
+	# Supply crates at a POI are the better-kept boxes; med and ammo stay standard.
+	if kind == 0:
+		return "poi_crate"
+	return "poi_crate"

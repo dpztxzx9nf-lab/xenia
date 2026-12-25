@@ -8,6 +8,8 @@ extends Node3D
 ##   -- --capture-poi=<dir> --eye=x,up,z,look x,y,z,fov   render from anywhere
 ##   (nothing)                       fly around: WASD, Q/E, mouse, Shift, 1 to 8 for a pad
 
+const Density := preload("res://scripts/world_gen/density/density_plan.gd")
+
 const SHOT := Vector2i(1600, 900)
 ## `at` is a world place with y measured from the ground; `look` is a plain world place.
 const VIEWS: Array[Dictionary] = [
@@ -385,13 +387,13 @@ func _roads_clear(pad: Dictionary, b: PoiBuilder, plan: Dictionary) -> String:
 			var dz := maxf(maxf(boxes[k].position.z - z, z - boxes[k].end.z), 0.0)
 			if dx * dx + dz * dz < pow(roads.half[i] + 0.8, 2.0):
 				return "%s stands in %s at %d, %d" % [b.solids[k]["group"], roads.lines[roads.road_of[i]]["id"], x, z]
-		var road: Dictionary = roads.lines[roads.road_of[i]]
-		var step: int = i - road["first"]
-		if road["kind"] == WorldRoadSplines.Kind.HIGHWAY and step > 0 and step % WorldRoadside.POLE_EVERY == 0 and WorldRoadside._to_town(field, roads.point(i)) < WorldRoadside.POLE_REACH:
-			var pole := WorldRoadside._pole(field, i, pad["x"], pad["z"]).origin
-			for k in tall:
-				if boxes[k].grow(0.25).intersects(AABB(Vector3(pole.x, 0.2, pole.z), Vector3(0.01, 8.5, 0.01))):
-					return "%s stands in the pole at %d, %d" % [b.solids[k]["group"], pole.x, pole.z]
+	for row: Dictionary in Density.of(field).poles:
+		var pole: Vector3 = row["at"] - Vector3(pad["x"], 0, pad["z"])
+		if Vector2(pole.x, pole.z).distance_to(plan["middle"]) > plan["reach"] + 20.0:
+			continue
+		for k in tall:
+			if boxes[k].grow(0.25).intersects(AABB(Vector3(pole.x, 0.2, pole.z), Vector3(0.01, 8.5, 0.01))):
+				return "%s stands in the pole at %d, %d" % [b.solids[k]["group"], pole.x, pole.z]
 	return ""
 
 

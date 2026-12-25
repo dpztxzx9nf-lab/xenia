@@ -8,6 +8,7 @@ extends RefCounted
 ## It works round what WorldRoadside, WorldWilderness and the landmark kits already put
 ## there, and nothing comes nearer to paving than the shoulder.
 
+const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 const SEED := 90210
 const SHOULDER := 1.6
 const RAIL := &"rail"  # WorldShapes' own steel one.
@@ -145,6 +146,8 @@ func _claim(x: float, z: float, radius: float) -> void:
 
 
 func _is_taken(x: float, z: float, radius: float) -> bool:
+	if Density.clears(_field, x, z, radius):
+		return true
 	var cell := Vector2i(floori(x / 32.0), floori(z / 32.0))
 	for j in range(-1, 2):
 		for i in range(-1, 2):

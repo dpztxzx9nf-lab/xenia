@@ -363,6 +363,7 @@ func _furnish() -> void:
 	trading.setup(self, zone, player)
 	add_child(trading)
 	throwables = Throwables.install(self, zone, player)
+	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player

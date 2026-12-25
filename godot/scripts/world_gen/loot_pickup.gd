@@ -5,6 +5,8 @@ extends Node3D
 const Kit := preload("res://scripts/map_kit.gd")
 const Drops := preload("res://scripts/zrounds_drops.gd")
 const Rifle := preload("res://scripts/rifle_mockup.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 
 enum Kind { WEAPON, AMMO, ARMOR, MEDKIT }
 
@@ -29,12 +31,14 @@ const INK := Color("242C3A")
 
 var kind := Kind.AMMO
 var weapon := ""
+var rarity := Rarity.Tier.COMMON
 var age := 0.0
 ## Told once already that there is no use for it.
 var refused := false
 
 var _model: Node3D
 var _ring: MeshInstance3D
+var _beam: Node3D
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _facing := 0.0
@@ -47,9 +51,10 @@ static var _rings: Dictionary[Color, StandardMaterial3D] = {}
 
 ## Out of the crate at `from`, to hover at `to`. The ring lies `drop` metres under that.
 ## It lands with its broad side the way `facing` looks. All of it is in the parent's space.
-func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, facing: float) -> void:
+func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, facing: float, tier := -1) -> void:
 	kind = what
 	weapon = gun
+	rarity = _tier_for(what, gun, tier)
 	_from = from
 	_to = to
 	_facing = facing
@@ -71,13 +76,35 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	_ring.position.y = -drop + 0.05
 	_ring.scale = Vector3.ONE * 0.01
 	add_child(_ring)
+	_beam = Beam.new()
+	_beam.setup(rarity)
+	_beam.position.y = -drop
+	add_child(_beam)
 	_pose()
 
 
 func tint() -> Color:
-	if kind != Kind.WEAPON:
-		return TINTS[kind]
-	return TIERS[2 if weapon in HEAVY else (1 if weapon in RARE else 0)]
+	return Rarity.color_of(rarity)
+
+
+func rarity_name() -> String:
+	return Rarity.tier_name(rarity)
+
+
+func pickup_card() -> String:
+	if kind == Kind.WEAPON:
+		return "Pick Up %s [%s]" % [Weapons.spec(weapon).get("label", weapon), rarity_name()]
+	return "Pick Up %s [%s]" % [["", "Ammo", "Armor Plate", "Medkit"][kind], rarity_name()]
+
+
+static func _tier_for(what: Kind, gun: String, tier: int) -> int:
+	if tier >= 0:
+		return Rarity.clamp_tier(tier)
+	if what == Kind.WEAPON:
+		return Rarity.Tier.RARE if gun in HEAVY else (Rarity.Tier.UNCOMMON if gun in RARE else Rarity.Tier.COMMON)
+	if what == Kind.AMMO:
+		return Rarity.Tier.COMMON
+	return Rarity.Tier.UNCOMMON
 
 
 func is_ready() -> bool:
@@ -92,6 +119,8 @@ func leave() -> void:
 	var going := create_tween().set_parallel()
 	going.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	going.tween_property(_ring, "scale", Vector3.ONE * 0.01, 0.16)
+	if _beam:
+		going.tween_property(_beam, "scale", Vector3.ONE * 0.01, 0.16)
 	going.chain().tween_callback(queue_free)
 
 

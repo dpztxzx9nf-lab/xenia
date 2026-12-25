@@ -1,0 +1,80 @@
+extends RefCounted
+## The player's own waypoint and the small signs that the full map, the corner map and the
+## compass draw alike. There is one waypoint at a time, kept in Boot.location_marks.
+
+const INK := Color("FFF4D6")
+const SLATE := Color("141B22")
+const GOLD := Color("F7B317")
+const TEAL := Color("1AA6B8")
+const HERE := Color("28C3D6")
+const VEHICLE := Color("F56B1A")
+const FRIEND := Color("7BE38B")
+const DOWN := Color("FF5A4A")
+const ZOMBIE := Color("E8453C")
+const DROP := Color("FF8A2A")
+const HOTSPOT := Color("C4453A")
+
+
+static func has_waypoint() -> bool:
+	return not Boot.location_marks.is_empty()
+
+
+static func waypoint() -> Vector3:
+	return Boot.location_marks[0]
+
+
+## Takes the place of any earlier one.
+static func set_waypoint(at: Vector3) -> void:
+	Boot.location_marks.clear()
+	Boot.location_marks.append(at)
+
+
+static func clear_waypoint() -> void:
+	Boot.location_marks.clear()
+
+
+static func metres(gap: float) -> String:
+	return "%d m" % roundi(gap)
+
+
+## A filled shape with soft edges.
+static func solid(on: CanvasItem, shape: PackedVector2Array, tint: Color) -> void:
+	on.draw_colored_polygon(shape, tint)
+	shape.append(shape[0])
+	on.draw_polyline(shape, tint, 1.0, true)
+
+
+## A map pin whose point rests on `tip`.
+static func pin(on: CanvasItem, tip: Vector2, size: float) -> void:
+	_drop(on, tip + Vector2(0, 2), size + 2.0, SLATE)
+	_drop(on, tip, size, GOLD)
+	on.draw_circle(tip + Vector2(0, -size * 2.0), size * 0.42, SLATE, true, -1.0, true)
+
+
+static func _drop(on: CanvasItem, tip: Vector2, size: float, tint: Color) -> void:
+	var head := tip + Vector2(0, -size * 2.0)
+	on.draw_circle(head, size, tint, true, -1.0, true)
+	solid(on, PackedVector2Array([head + Vector2(-size * 0.88, size * 0.48), head + Vector2(size * 0.88, size * 0.48), tip]), tint)
+
+
+static func diamond(on: CanvasItem, at: Vector2, size: float, tint: Color) -> void:
+	for step in 2:
+		var reach := size + 2.0 if step == 0 else size
+		solid(on, PackedVector2Array([at + Vector2(0, -reach), at + Vector2(reach, 0), at + Vector2(0, reach), at + Vector2(-reach, 0)]), SLATE if step == 0 else tint)
+
+
+## A small arrowhead at `at`, pointing along `way`.
+static func chevron(on: CanvasItem, at: Vector2, way: Vector2, size: float, tint: Color) -> void:
+	var side := way.orthogonal()
+	for step in 2:
+		var reach := size + 1.8 if step == 0 else size
+		solid(on, PackedVector2Array([at + way * reach, at - way * reach * 0.6 + side * reach, at - way * reach * 0.6 - side * reach]), SLATE if step == 0 else tint)
+
+
+## A distance on a dark plate whose middle is at `at`, kept inside `room`.
+static func plate(on: CanvasItem, font: Font, at: Vector2, text: String, size: int, room: Rect2) -> void:
+	var box := Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 10.0, size + 5.0)
+	var from := (at - box * 0.5).clamp(room.position, room.end - box)
+	on.draw_rect(Rect2(from, box), Color(SLATE, 0.92))
+	on.draw_rect(Rect2(from, box), GOLD, false, 1.0)
+	on.draw_string(font, from + Vector2(5.0, size), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, GOLD)

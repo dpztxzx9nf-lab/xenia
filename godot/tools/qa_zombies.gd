@@ -509,9 +509,8 @@ func _check_sleeper() -> void:
 	bot.global_position = p.player.global_position
 	bot.add_to_group("zombies")
 	p._corner_map._sync_zombies(p.player)
-	var all := get_tree().get_nodes_in_group("zombies")
-	var pins: Array = p._corner_map._zombie_pins
-	ok("a sleeper is not on the corner map, a bot still is", not pins[all.find(z)].visible and pins[all.find(bot)].visible)
+	var shown: Array = p._corner_map._zombies
+	ok("a sleeper is not on the corner map, a bot still is", not shown.has(z) and shown.has(bot))
 	bot.free()
 	ok("a sleeper can be shot where it lies", zone_at(z, z.humanoid.head_position(), Vector3.UP) == Zombie.Zone.HEAD)
 	p.player.set_meta("crouching", true)

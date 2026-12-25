@@ -311,6 +311,17 @@ func _check_map() -> void:
 	ok("a click leaves a mark there", Boot.location_marks.size() == 1 and Vector2(Boot.location_marks[0].x, Boot.location_marks[0].z).distance_to(Vector2(1000, 1000)) < 1.0, Boot.location_marks)
 	map._click(map._sheet.position + map.place_on(Vector2(1000, 1000)), false)
 	ok("and another takes it away", Boot.location_marks.is_empty())
+	map._click(map._sheet.position + map.place_on(Vector2(1000, 1000)), false)
+	map._click(map._sheet.position + map.place_on(Vector2(3000, -500)), false)
+	ok("a second waypoint takes the place of the first", Boot.location_marks.size() == 1 and Vector2(Boot.location_marks[0].x, Boot.location_marks[0].z).distance_to(Vector2(3000, -500)) < 1.0, Boot.location_marks)
+	map._click(map._sheet.position + map.place_on(Vector2(-2000, 2000)), true)
+	ok("a right click anywhere clears it", Boot.location_marks.is_empty())
+	var corner := preload("res://scripts/minimap.gd")
+	var middle: Vector2 = corner.MID
+	ok("the corner map leaves what is in view alone", corner.to_rim(middle + Vector2(20, -30)).is_equal_approx(middle + Vector2(20, -30)))
+	var pinned: Vector2 = corner.to_rim(middle + Vector2(900, -300))
+	ok("and holds the rest at the rim, the same way", is_equal_approx(pinned.x, corner.INNER.end.x) and is_equal_approx((pinned - middle).angle(), Vector2(900, -300).angle()), pinned)
+	ok("the compass reads degrees", FieldHud.bearing_text(deg_to_rad(47.0)) == "047° NE" and FieldHud.bearing_text(deg_to_rad(359.8)) == "000° N", FieldHud.bearing_text(deg_to_rad(47.0)))
 	p._set_map_open(false)
 
 

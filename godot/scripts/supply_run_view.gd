@@ -208,6 +208,10 @@ func _apply_settings() -> void:
 	groups.append_array(_fallen)
 	for group: Control in groups:
 		group.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	# The strip above grows with the size of the HUD, so these move down with it.
+	for row: Array in [[_panel, top], [_banner, top + 128.0]]:
+		row[0].offset_top = row[1] * HUD_PREFS.hud_scale()
+		row[0].offset_bottom = row[0].offset_top
 	for label: Label in [_title, _line, _big, _small]:
 		HUD_PREFS.contrast_label(label)
 

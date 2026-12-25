@@ -303,6 +303,11 @@ func _side_of(at: Vector3) -> float:
 	return signf(across) if absf(across) > 0.03 else (1.0 if randf() < 0.5 else -1.0)
 
 
+## An attack is under way, or has only just landed.
+func is_attacking() -> bool:
+	return _attack_left > 0.0
+
+
 ## Driven back: one foot catches the weight behind it.
 func stumble() -> void:
 	if not dead and _stumble < 0.3:

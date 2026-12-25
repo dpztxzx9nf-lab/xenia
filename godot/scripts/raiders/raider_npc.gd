@@ -6,6 +6,7 @@ extends CharacterBody3D
 ## It is in the "zombies" group because that is where every weapon, fire, blast and tripwire looks
 ## for something to hit. "raiders" tells them apart.
 
+const HitLean := preload("res://scripts/hit_lean.gd")
 const Human := preload("res://scripts/mockup_human.gd")
 const Audio := preload("res://scripts/gun_audio.gd")
 const Shots := preload("res://scripts/visual_shot_fx.gd")
@@ -109,6 +110,8 @@ var _feel_in := 0.0
 var _turned := 0.0
 var _stuck := 0.0
 var _hurt_wait := 0.0
+var _lean := HitLean.new()
+var _upright := Basis.IDENTITY
 var _shaken := 0.0
 var _look := Vector3.FORWARD
 var _solid := false
@@ -159,6 +162,7 @@ func _ready() -> void:
 	humanoid.set_script(Human)
 	add_child(humanoid)
 	humanoid.setup(true, true, "drift", Meshes.outfit(role, number)["skin"])
+	_upright = humanoid.basis
 	_lens = Meshes.dress(humanoid, role, number)
 	humanoid.set_weapon(_weapon)
 	_audio = Node3D.new()
@@ -284,7 +288,10 @@ func take_hit(amount: float, zone: int = 0) -> bool:
 	return false
 
 
-func show_hit(_zone: int = 0) -> void:
+func show_hit(zone: int = 0) -> void:
+	if not dead:
+		var away := (global_position - hit_from).slide(Vector3.UP) if hit_from != Vector3.ZERO else global_basis.z
+		_lean.strike(global_basis.inverse() * away, zone == Zombie.Zone.HEAD)
 	# A steady stream of hits must not freeze it in one flinch after another.
 	if _hurt_wait <= 0.0 and not dead:
 		_hurt_wait = 1.3
@@ -306,6 +313,8 @@ func die() -> void:
 	_line.visible = false
 	set_lamp(false)
 	WorldStimuli.end_beam(get_instance_id())
+	_lean.clear()
+	humanoid.basis = _upright
 	humanoid.set_downed(true)
 	WorldSfx.play_impact("flesh", global_position + Vector3.UP)
 
@@ -424,6 +433,8 @@ func _pose(delta: float, stride: Vector3, grounded: bool) -> void:
 	humanoid.set_player_stance(crouched, stride, true)
 	humanoid.set_weapon_pose(left, pitch)
 	humanoid.animate(delta, pace, pace > 4.0 and not aiming, grounded, crouched, true)
+	if _lean.advance(delta):
+		humanoid.basis = _lean.turn() * _upright
 
 
 # Senses

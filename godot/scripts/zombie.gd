@@ -92,6 +92,10 @@ const SHOVES := {
 	"marksman": {"add": 4.5, "most": 6.0, "stop": 0.30, "again": 0.0, "flinch": 1.5, "throw": 3.4, "fall": 1.5},
 	"shotgun": {"add": 1.4, "most": 5.5, "stop": 0.34, "again": 0.0, "flinch": 0.45, "throw": 4.0, "fall": 1.8},
 }
+# A round to the head rocks it back on its heels, whatever fired it. Seconds it has to catch
+# itself, and how long until another can do so again, so nobody is held in place by it.
+const REEL := 0.22
+const REEL_AGAIN := 1.2
 const UNARMED := {"add": 3.0, "most": INF, "stop": 0.0, "again": 0.0, "flinch": 1.0, "throw": 1.5, "fall": 1.0}
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
 # Each body is modelled at its real height and never scaled: the women are 1.68 m and
@@ -202,6 +206,7 @@ var _corpse_spin := 0.0
 var _corpse_floor := 0.0
 var _stained := false
 var _stagger_wait := 0.0
+var _reeled_ms := -10000
 
 static var _corpses: Array[Node3D] = []  # Oldest first.
 ## Nobody looks at a dedicated server, so its dead leave at once.
@@ -644,7 +649,7 @@ func show_hit(zone: int) -> void:
 	elif not dead and randf() < 0.6:
 		WorldSfx.zombie_cue("zombie_hurt", humanoid.head_position())
 	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else float(shove["flinch"]), zone == Zone.LEGS, at)
-	if heavy and not dead and not _low():
+	if (heavy or zone == Zone.HEAD and _reels()) and not dead and not _low():
 		humanoid.stumble()
 
 
@@ -656,6 +661,16 @@ func _shove_of(zone: int) -> Dictionary:
 	if gun.is_empty() or String(gun["mode"]) in ["rocket", "saw", "melee"]:
 		return UNARMED
 	return SHOVES[FX.tracer_class(hit_by)]
+
+
+# Whether this headshot staggers it. Brutes and bosses take it standing.
+func _reels() -> bool:
+	var now := Time.get_ticks_msec()
+	if kind >= Kind.BRUTE or now - _reeled_ms < REEL_AGAIN * 1000.0:
+		return false
+	_reeled_ms = now
+	_stunned = maxf(_stunned, REEL)
+	return true
 
 
 func _away() -> Vector3:

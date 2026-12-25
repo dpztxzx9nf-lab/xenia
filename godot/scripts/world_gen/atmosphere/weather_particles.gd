@@ -15,6 +15,7 @@ const MAKE: Array[Dictionary] = [
 ## The slowest whole number of boxes after which every speed in the shader lines up again.
 const WRAP := 4.0
 const HIDDEN := 0.004
+const Quality := preload("res://scripts/graphics_quality.gd")
 
 var kind := Kind.SNOW
 
@@ -41,8 +42,10 @@ func _init(what: Kind) -> void:
 	material_override = _paint
 
 
-## Move it on and show this much of it, 0 to 1.
-func advance(delta: float, amount: float, wind: Vector3, tint: Color) -> void:
+## Move it on and show this much of it, 0 to 1. `roof` keeps it away from a sheltered camera.
+func advance(delta: float, amount: float, wind: Vector3, tint: Color, roof := 0.0) -> void:
+	if kind == Kind.RAIN:
+		amount *= rain_share(String(Settings.get_value("quality")))
 	visible = amount > HIDDEN
 	if not visible:
 		return
@@ -57,6 +60,12 @@ func advance(delta: float, amount: float, wind: Vector3, tint: Color) -> void:
 	_paint.set_shader_parameter("sway_phase", _phase)
 	_paint.set_shader_parameter("amount", amount)
 	_paint.set_shader_parameter("tint", tint)
+	_paint.set_shader_parameter("roof", roof)
+
+
+## How much of the rain each graphics preset draws.
+static func rain_share(quality: String) -> float:
+	return float(Quality.PRESETS.get(quality, Quality.PRESETS["High"])["rain"])
 
 
 static func _scatter(count: int, dice: int) -> ArrayMesh:

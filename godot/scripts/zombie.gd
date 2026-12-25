@@ -929,11 +929,11 @@ func _tick_sleep(delta: float) -> void:
 		return
 	if player == null:
 		return
-	var reach := Variants.WAKE_WALK
+	var reach := Variants.WAKE_WALK * WorldStimuli.step_scale()
 	if Variants.creeping(player):
 		reach = Variants.WAKE_CREEP
 	elif Variants.pace_of(player) > 6.0:
-		reach = Variants.WAKE_RUN
+		reach = Variants.WAKE_RUN * WorldStimuli.step_scale()
 	if global_position.distance_to(player.global_position) < reach * _keenness():
 		wake(player)
 		return
@@ -954,7 +954,7 @@ func _stir() -> bool:
 	if what == null:
 		return false
 	var lured := what.priority >= WorldStimuli.LURES
-	if player and not lured and global_position.distance_to(player.global_position) <= notice_range:
+	if player and not lured and global_position.distance_to(player.global_position) <= sight_range():
 		wake(player)
 		return true
 	wake()
@@ -1298,7 +1298,12 @@ func _update_mood() -> void:
 	if _chasing:
 		_chasing = dist <= lose_range
 	else:
-		_chasing = dist <= (minf(notice_range * BEAM_SIGHT, lose_range) if _beam_left > 0.0 else notice_range)
+		_chasing = dist <= (minf(sight_range() * BEAM_SIGHT, lose_range) if _beam_left > 0.0 else sight_range())
+
+
+## How far off it notices someone in this weather. Fog and heavy rain take some of that.
+func sight_range() -> float:
+	return notice_range * WorldStimuli.sight
 
 
 # Noises and lights from further away than it notices anyone. Only the open world has these:

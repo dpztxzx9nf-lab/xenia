@@ -3,12 +3,13 @@ extends Node
 ## The lower presets scale each light's shadow reach and each prop's own visibility range, so
 ## near and far versions of the same prop still meet. The horizon is never cut off.
 ## Low also drops the glow pass, and the colour adjustment that needs it. See world_grade.gd.
+## "rain" is the share of the raindrops that weather_particles.gd draws.
 
 const LEVELS := ["Low", "Medium", "High"]
 const PRESETS := {
-	"Low": {"render": 0.7, "atlas": 1024, "shadow": 0.45, "detail": 0.55, "lod": 4.0, "glow": false},
-	"Medium": {"render": 0.85, "atlas": 2048, "shadow": 0.7, "detail": 0.78, "lod": 2.0, "glow": true},
-	"High": {"render": 1.0, "atlas": 0, "shadow": 1.0, "detail": 1.0, "lod": 1.0, "glow": true},
+	"Low": {"render": 0.7, "atlas": 1024, "shadow": 0.45, "detail": 0.55, "lod": 4.0, "glow": false, "rain": 0.4},
+	"Medium": {"render": 0.85, "atlas": 2048, "shadow": 0.7, "detail": 0.78, "lod": 2.0, "glow": true, "rain": 0.7},
+	"High": {"render": 1.0, "atlas": 0, "shadow": 1.0, "detail": 1.0, "lod": 1.0, "glow": true, "rain": 1.0},
 }
 const BASE := &"_xenia_quality_base"
 

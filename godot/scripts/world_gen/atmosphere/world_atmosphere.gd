@@ -93,6 +93,8 @@ var time_of_day: float:
 	set(value):
 		set_time_of_day(value)
 var weather: RegionalWeather
+## The passing weather over all of it: rain, storms and fog. See world_weather.gd.
+var climate: WorldWeather
 ## The scene's own light and environment; null without a display.
 var key_light: DirectionalLight3D
 ## A faint, shadowless second light that lies flat, for a tinted edge at low sun and by moon.
@@ -116,7 +118,12 @@ func setup(field: WorldField, state_only := false) -> void:
 	weather.name = "RegionalWeather"
 	add_child(weather)
 	weather.setup(field, draws)
+	climate = WorldWeather.new()
+	climate.name = "WorldWeather"
+	add_child(climate)
+	weather.climate = climate
 	if draws:
+		add_child(StormAudio.new(climate, weather))
 		_make_light()
 		_paint(0.0)
 
@@ -132,6 +139,7 @@ func advance(delta: float) -> void:
 	_announce()
 	if weather:
 		weather.advance(delta, _spell_seconds)
+		climate.advance(delta, _spell_seconds, weather)
 	if key_light:
 		_paint(delta)
 
@@ -158,6 +166,7 @@ func set_focus(world_x: float, world_z: float) -> void:
 ## Finish every ease now: a spawn, a long jump or a photo.
 func snap() -> void:
 	weather.snap(_spell_seconds)
+	climate.snap(_spell_seconds, weather)
 	if key_light:
 		_paint(0.0)
 
@@ -342,6 +351,7 @@ func _paint(delta: float) -> void:
 	var gloom := weather.part(RegionalWeather.Part.GLOOM)
 	var look := look_at_hour(hour, gloom, weather.part(RegionalWeather.Part.WARMTH))
 	var dark := light_trigger_at(hour)
+	climate.tint(look, dark)
 	# Shadows stop growing just above the horizon, where the light is almost gone anyway.
 	var way := look.light_way
 	way.y = maxf(way.y, LOWEST_LIGHT)
@@ -352,11 +362,15 @@ func _paint(delta: float) -> void:
 	rim_light.basis = Basis.looking_at(-way, Vector3.UP)
 	rim_light.light_color = look.light
 	rim_light.light_energy = look.rim_energy
+	rim_light.light_specular = 0.0
 	rim_light.visible = look.rim_energy > 0.004
 	environment.ambient_light_color = look.ambient
 	environment.ambient_light_energy = look.ambient_energy
 	environment.fog_light_color = look.haze
-	environment.adjustment_saturation = lerpf(WorldGrade.DAY_SATURATION, WorldGrade.NIGHT_SATURATION, dark)
+	# Only thick fog and storms cover the sky as well. Elsewhere the haze stops at the horizon.
+	environment.fog_sky_affect = 0.9 * climate.fog_intensity
+	environment.adjustment_saturation = lerpf(WorldGrade.DAY_SATURATION, WorldGrade.NIGHT_SATURATION, dark) \
+		* (1.0 - 0.12 * maxf(climate.storm_intensity, climate.fog_intensity))
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
 	environment.fog_sun_scatter = lerpf(0.05, 0.22, 1.0 - smoothstep(6.0, 24.0, absf(sun_elevation(hour)))) * (1.0 - gloom)
 	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
@@ -386,4 +400,26 @@ func _paint(delta: float) -> void:
 	_sky.set_shader_parameter("gloom", gloom)
 	_sky.set_shader_parameter("mist", weather.part(RegionalWeather.Part.MIST))
 	_sky.set_shader_parameter("cloud_drift", _cloud_drift)
-	weather.paint(delta, look.horizon.lerp(Color.WHITE, lerpf(0.7, 0.35, dark)))
+	var flash := _paint_flash(look, dark)
+	climate._paint_roads(look.horizon.lerp(WorldWeather.FLASH_TINT, 0.6 * flash))
+	weather.paint(delta, look.horizon.lerp(Color.WHITE, maxf(lerpf(0.7, 0.35, dark), 0.8 * flash)))
+
+
+## Lightning borrows the rim light, which a storm has no other use for. By day there is less to
+## light up. Returns how bright it is.
+func _paint_flash(look: Look, dark: float) -> float:
+	var flash := climate.flash_intensity * lerpf(0.4, 1.0, dark)
+	_sky.set_shader_parameter("flash", flash)
+	if flash <= 0.002:
+		return 0.0
+	_sky.set_shader_parameter("flash_way", climate.flash_way)
+	_sky.set_shader_parameter("flash_seed", float(climate.strikes % 97))
+	rim_light.basis = Basis.looking_at(-(climate.flash_way + Vector3.UP * 0.5), Vector3.UP)
+	rim_light.light_color = look.light.lerp(WorldWeather.FLASH_TINT, clampf(flash * 4.0, 0.0, 1.0))
+	rim_light.light_energy = look.rim_energy + 1.5 * flash
+	rim_light.light_specular = 1.0
+	rim_light.visible = true
+	environment.ambient_light_color = look.ambient.lerp(WorldWeather.FLASH_TINT, 0.6 * flash)
+	environment.ambient_light_energy = look.ambient_energy + 0.35 * flash
+	environment.fog_light_color = look.haze.lerp(WorldWeather.FLASH_TINT, 0.35 * flash)
+	return flash

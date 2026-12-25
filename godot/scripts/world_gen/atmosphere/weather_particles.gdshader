@@ -14,6 +14,8 @@ uniform vec2 size = vec2(0.04, 0.04);
 uniform float streak = 0.0;
 uniform float sway = 0.0;
 uniform float sway_phase = 0.0;
+// 1 leaves out what would fall through the roof over the camera.
+uniform float roof = 0.0;
 
 varying float fade;
 
@@ -37,7 +39,7 @@ void vertex() {
 	float wide = max(size.x * mix(0.65, 1.35, UV2.y), away * 0.0011);
 	float here = step(rank, amount) * step(2.0, away);
 	spot += (right * UV.x * wide + along * UV.y * max(size.y, wide)) * here;
-	fade = (1.0 - smoothstep(box * 0.36, box * 0.5, away)) * smoothstep(2.0, 4.5, away);
+	fade = (1.0 - smoothstep(box * 0.36, box * 0.5, away)) * smoothstep(mix(2.0, 7.0, roof), mix(4.5, 11.0, roof), away);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(eye + spot, 1.0);
 }
 

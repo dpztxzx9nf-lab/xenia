@@ -414,6 +414,7 @@ func _visible_rows() -> Array:
 		rows = rows.duplicate()
 		rows.append(["header", "DEVELOPER"])
 		rows.append(["toggle", "dev_mode", "Dev Mode", "Unlock every weapon, ammo, armor, shield and skin for testing. Off returns to the starter kit and anything you have looted."])
+		rows.append(["choice", "dev_weather", "Weather", "With Dev Mode on, hold the open world's weather. Only this game sees it. Auto follows the world clock.", DevMode.weather_choices()])
 	return rows
 
 

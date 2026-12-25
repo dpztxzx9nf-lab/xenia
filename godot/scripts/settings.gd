@@ -52,7 +52,7 @@ var defaults: Dictionary = {
 	"mute_master": false, "mute_effects": false, "mute_music": false, "mute_ui": false, "mute_ambient": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
 	"high_contrast": false, "reduced_flashes": false,
-	"global_chat": true, "party_notifications": true, "dev_mode": false,
+	"global_chat": true, "party_notifications": true, "dev_mode": false, "dev_weather": "Auto",
 	"lobby_wallpaper_mode": "single", "lobby_wallpaper": "highway_dusk", "lobby_wallpaper_favorites": [], "lobby_wallpaper_timer": 60,
 	"pad_horizontal": 1.0, "pad_vertical": 0.8, "pad_aim": 0.65,
 	"pad_deadzone_min": 0.12, "pad_deadzone_max": 0.98, "pad_curve": "Standard", "pad_invert_y": false, "pad_binds": {},
@@ -208,11 +208,12 @@ func _validated(draft: Dictionary) -> Dictionary:
 	# Keep a saved owner preference across boot, before the account session is restored.
 	if Account.signed_in and not DevMode.owner_session():
 		next["dev_mode"] = false
-	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer"]:
+	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer", "dev_weather"]:
 		var choices: Array = {
 			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,
 			"fps_cap": FPS_CAPS, "reticle_color": RETICLE_COLORS, "pad_curve": ["Standard", "Linear"], "quality": QUALITY.LEVELS,
 			"lobby_wallpaper_mode": ["single", "rotate_favorites"], "lobby_wallpaper_timer": [0, 45, 60],
+			"dev_weather": DevMode.weather_choices(),
 		}[key]
 		if draft.get(key) in choices:
 			next[key] = draft[key]

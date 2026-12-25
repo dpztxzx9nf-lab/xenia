@@ -549,6 +549,9 @@ func _measure_grip() -> void:
 	grip = Vector2(-1.0, -1.0)
 	if weapon == "" or body._rifle == null or not body._rifle.visible:
 		return
+	# Mid-swap the body still holds the old weapon for a moment.
+	if String(body.get("_weapon")) != weapon:
+		return
 	if body.is_pistol():
 		# This gun is fixed to the right hand. The solver moves the left one after this frame.
 		var solver: SkeletonModifier3D = body._l_ik

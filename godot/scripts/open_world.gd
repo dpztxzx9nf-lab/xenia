@@ -31,6 +31,7 @@ const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
+const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
@@ -106,6 +107,7 @@ var _carried_for := 0.0
 var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, when]
 var _last_tick := 0
 var buggies: Dictionary = {}  # id -> buggy
+var aircraft: Aircraft
 var _road_hit: Dictionary = {}
 var _ride_lock := false
 var _frame := Vector3.ZERO
@@ -263,6 +265,9 @@ func _furnish() -> void:
 	_drop_view.zone = zone
 	_drop_view.player = player
 	add_child(_drop_view)
+	aircraft = Aircraft.new()
+	aircraft.setup(self, zone, player)
+	add_child(aircraft)
 	if _full_map:
 		_full_map.play_root = self
 	if _corner_map:
@@ -1334,7 +1339,7 @@ func _seat_near() -> bool:
 	for buggy: Node3D in buggies.values():
 		if buggy.seat_in_reach(player) >= 0:
 			return true
-	return false
+	return aircraft != null and aircraft.beside() != null
 
 
 func _add_to_state(st: Dictionary) -> void:
@@ -1768,6 +1773,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"correct":
 			if player:
 				player.global_position = WorldNet.vec3(data.get("p")) - _frame
+				if aircraft:
+					aircraft.follow_correction()
 		"travel":
 			if player and int(data.get("id", Net.local_id)) == Net.local_id:
 				_land_travel(WorldNet.vec3(data.get("p")) - _frame, float(data.get("yaw", player.rotation.y)))
@@ -1783,7 +1790,7 @@ func _open_shared(sent: Variant) -> Vector3:
 
 
 func _riding() -> bool:
-	return _ridden() != null
+	return _ridden() != null or (aircraft != null and aircraft.flown() != null)
 
 
 func _ridden() -> Node3D:
@@ -2004,6 +2011,8 @@ func _land_travel(at: Vector3, yaw: float) -> void:
 	var buggy := _ridden()
 	if buggy and buggy.has_method("exit_vehicle"):
 		buggy.exit_vehicle(player)
+	if aircraft:
+		aircraft.put_down()
 	at = _open_ground(zone.to_local(at))
 	player.global_position = at
 	player.velocity = Vector3.ZERO

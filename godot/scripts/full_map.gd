@@ -227,6 +227,10 @@ func _handle_world(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _world == null or not is_visible_in_tree():
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_Z:
+		_world.toggle_drains()
+		get_viewport().set_input_as_handled()
+		return
 	var asked: bool = event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_G \
 		and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed or event.shift_pressed)
 	if asked or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_Y):

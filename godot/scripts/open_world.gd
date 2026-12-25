@@ -381,6 +381,7 @@ func _furnish() -> void:
 	survival.setup(self, player, zone)
 	add_child(survival)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
@@ -1678,6 +1679,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
+		get_node("StormDrains").tick(free and not taken, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

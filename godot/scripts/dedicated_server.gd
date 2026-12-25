@@ -22,6 +22,7 @@ const Fortifications := preload("res://scripts/world_gen/fortification_system.gd
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd")
+const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -74,6 +75,7 @@ var forts: Fortifications
 var _gens
 var _extract
 var bunkers: Node3D
+var drains: Node3D  # The tunnels under the street grates.
 
 
 func _enter_tree() -> void:
@@ -193,6 +195,8 @@ func _build_world() -> void:
 	forts.setup_server(self, zone)
 	add_child(forts)
 	bunkers = BunkerVaults.serve(self, zone, func(data: Dictionary) -> void: _link.broadcast(data, true))
+	drains = StormDrains.serve(self, zone)
+	add_child(drains)
 
 
 func _spawn_point(slot: int) -> Vector3:
@@ -707,6 +711,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"ow_bunker":
 			if rec.get("body"):
 				bunkers.handle(data, rec["body"])
+		"ow_drain":
+			drains.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
 		"ow_travel":

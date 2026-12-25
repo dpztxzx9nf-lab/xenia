@@ -4,6 +4,7 @@ const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 
 const MapRotation := preload("res://scripts/map_rotation.gd")
 const ZombieProgress := preload("res://scripts/zombie_progress.gd")
+const ChallengeRecords := preload("res://scripts/challenge_records.gd")
 const GAMES := [
 	["zombies", "Zombie Rounds", "Survive escalating zombie waves.", "SURVIVAL", "SOLO / ONLINE CO-OP", Color("FF9765")],
 	["last_stand", "Last Stand", "Keep the relay alive through five waves.", "DEFENSE", "SOLO / 5 WAVES", Color("8DDDEB")],
@@ -26,6 +27,7 @@ const GAMES := [
 ]
 const LOBBY_SCENE := "res://scenes/lobby.tscn"
 const RANGE_SCENE := "res://scenes/gun_range.tscn"
+const COURSE_SCENE := "res://scenes/timed_challenge.tscn"
 const ART_PATH := "res://mockup_assets/local_game_thumbnails/"
 const MUTED := Color("D1BEC3")
 const SURFACE := Color("302530")
@@ -314,6 +316,12 @@ func _mode_card(entry: Array) -> Button:
 	var accent: Color = entry[5]
 	if mode == "zombies" and ZombieProgress.best_round > 0:
 		meta = "BEST ROUND %d  /  SOLO & CO-OP" % ZombieProgress.best_round
+	elif ChallengeRecords.COURSES.has(mode) and ChallengeRecords.best(mode) > 0:
+		var best := ChallengeRecords.best(mode)
+		var rank := ChallengeRecords.medal(mode, best)
+		meta = "SOLO / BEST %s s" % ChallengeRecords.clock(best)
+		if rank < ChallengeRecords.MEDALS.size():
+			meta += " / %s MEDAL" % ChallengeRecords.MEDALS[rank]
 	var button := Button.new()
 	button.name = mode
 	button.accessibility_name = title
@@ -443,7 +451,10 @@ func _open_range(mode: String) -> void:
 		Boot.range_mode = mode
 		get_tree().change_scene_to_file("res://scenes/team_match.tscn")
 		return
-	if mode in ["last_stand", "solo_arena", "gun_game", "extraction", "parkour_rush", "pillars", "crown_chase"]:
+	if ChallengeRecords.COURSES.has(mode):
+		open_course(get_tree(), mode)
+		return
+	if mode in ["last_stand", "solo_arena", "gun_game", "extraction", "pillars", "crown_chase"]:
 		get_tree().change_scene_to_file("res://scenes/" + mode + ".tscn")
 		return
 	if mode == "zombies":
@@ -452,6 +463,17 @@ func _open_range(mode: String) -> void:
 		return
 	Boot.range_mode = mode
 	get_tree().change_scene_to_file(RANGE_SCENE)
+
+
+## Opens a Timed Challenge, from its card or from the results of another one.
+static func open_course(tree: SceneTree, course: String) -> void:
+	_return_focus = course
+	Boot.map_open = false
+	if course == "parkour_rush":
+		tree.change_scene_to_file("res://scenes/parkour_rush.tscn")
+		return
+	Boot.range_mode = course
+	tree.change_scene_to_file(COURSE_SCENE)
 
 
 func _back() -> void:

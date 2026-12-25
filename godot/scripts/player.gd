@@ -30,6 +30,7 @@ const MAX_CASINGS := 36
 const HEADSHOT := 2.0
 const ATTACKER_NOTE_MS := 100
 const ATTACKER_REACH := 5.0
+const ATTACKER_SWINGS := 2.5  # Metres nearer that one in the middle of an attack counts as.
 const ARMOR_BREAK_MS := 700  # A break the host reports this soon after a hit was this player's.
 # When the empty cases leave the revolver, in its reload.
 const CASES_OUT := 0.29
@@ -125,6 +126,7 @@ var _struck := 0  # The body last shot at, and when.
 var _struck_ms := -10000
 var _attacker_at := Vector3.ZERO
 var _attacker_ms := -10000
+var world_shift := Vector3.ZERO  # How far the open world has moved its origin in all.
 var _shot_dir := Vector3.ZERO
 var _picked_zone := 0
 var _wall_hit: Dictionary = {}
@@ -249,6 +251,8 @@ func enable_field_moves() -> void:
 ## Called by the open world when its origin moves.
 func shift_world(by: Vector3) -> void:
 	global_position += by
+	world_shift += by
+	_attacker_at += by
 	movement_tech.parkour.shift_world(by)
 
 
@@ -279,6 +283,7 @@ func take_damage(amount: float) -> void:
 		amount -= soaked
 		if amount <= 0.0:
 			hurt_flash = 0.12
+			_report_hurt(soaked)
 			return
 	if armor > 0.0 and amount > 0.0:
 		var stopped := minf(armor, amount)
@@ -316,13 +321,18 @@ func _report_hurt(amount: float) -> void:
 	if Time.get_ticks_msec() - _attacker_ms <= ATTACKER_NOTE_MS:
 		hurt_from.emit(_attacker_at, amount)
 		return
-	# Over the network only the damage arrives. Then it was the zombie within reach, if any.
+	# Over the network only the damage arrives. Then it was the zombie within reach, if any,
+	# and rather one that is seen to strike than one that just stands closer.
 	var nearest := ATTACKER_REACH
 	var found: Node3D = null
 	for node in get_tree().get_nodes_in_group("zombies"):
 		if not node is Zombie or node.dead or node.asleep:
 			continue
 		var gap: float = node.global_position.distance_to(global_position)
+		if gap >= ATTACKER_REACH:
+			continue
+		if node.humanoid.is_attacking():
+			gap -= ATTACKER_SWINGS
 		if gap < nearest:
 			nearest = gap
 			found = node

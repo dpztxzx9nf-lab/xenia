@@ -14,7 +14,9 @@ const HEAD_BEAT := 0.055  # Seconds from the first tick of a headshot to the sec
 const BODY_TIME := 0.20
 const HEAD_TIME := 0.32
 const KILL_TIME := 0.46
+const KILL_BEAT := 0.08  # And between the two pulses of a kill, as in the sound of one.
 const BREAK_TIME := 0.42
+const EDGE := 1.4  # Pixels of dark edge, so a mark is as clear on snow as in a cellar.
 const CORNERS: Array[Vector2] = [Vector2(0.7071, 0.7071), Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071), Vector2(-0.7071, 0.7071)]
 const SIDES: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 const NEVER := 99.0
@@ -25,7 +27,8 @@ const ARC_RING := 158.0
 const ARC_HALF := 0.40
 const ARC_MOST := 4
 const ARC_MERGE := 0.45  # Radians. Hits from nearly the same way refresh one arc.
-const ARC_COLOR := Color("FF2A45")
+const ARC_COLOR := Color("D01C22")
+const ARC_STEPS := 14
 
 var _player: CharacterBody3D
 var _numbers: Array[Dictionary] = []
@@ -37,10 +40,15 @@ var _kill_was_head := false
 var _hits := 0
 var _kills := 0
 var _breaks := 0
+# Filled again for every shape, so drawing makes no arrays of its own.
+var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _tri := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _band := PackedVector2Array()
 
 
 func _init(player: CharacterBody3D) -> void:
 	_player = player
+	_band.resize(ARC_STEPS * 2 + 2)
 	player.hit_damage.connect(_on_damage)
 	player.hurt_from.connect(_on_hurt_from)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -58,14 +66,19 @@ func _on_hurt_from(at: Vector3, amount: float) -> void:
 	var bearing := bearing_to(at)
 	var weight := clampf(amount / maxf(_player.max_health, 1.0) * 5.0, 0.0, 1.0)
 	for arc in _arcs:
-		if absf(angle_difference(bearing_to(arc.at), bearing)) < ARC_MERGE:
-			arc.at = at
+		if absf(angle_difference(_arc_bearing(arc), bearing)) < ARC_MERGE:
+			arc.at = at - _player.world_shift
 			arc.age = 0.0
 			arc.weight = maxf(arc.weight, weight)
 			return
 	if _arcs.size() == ARC_MOST:
 		_arcs.pop_front()
-	_arcs.append({"at": at, "age": 0.0, "weight": weight})
+	# Kept apart from the open world's moving origin, so it goes on pointing at the same spot.
+	_arcs.append({"at": at - _player.world_shift, "age": 0.0, "weight": weight})
+
+
+func _arc_bearing(arc: Dictionary) -> float:
+	return bearing_to(arc.at + _player.world_shift)
 
 
 ## Which way a place lies from the player as the camera sees it: 0 ahead, positive to the right.
@@ -155,9 +168,18 @@ func _draw() -> void:
 
 ## How far the ticks have jumped out: from close in, past their place, and back to it.
 static func punch(age: float, strength: float) -> float:
-	if age < 0.045:
-		return lerpf(0.45, 1.0 + strength, age / 0.045)
-	return 1.0 + strength * (1.0 - smoothstep(0.045, 0.15, age))
+	if age < 0.03:
+		return lerpf(0.75, 1.0 + strength, age / 0.03)
+	return 1.0 + strength * (1.0 - smoothstep(0.03, 0.12, age))
+
+
+## The two beats of a kill: how far out its ticks stand, 1 at rest, and how solid they are.
+## They slam in, ease off, and slam in again a little less far before they fade.
+static func kill_pulse(age: float) -> Vector2:
+	if age < KILL_BEAT:
+		return Vector2(1.0 + 1.0 * pow(1.0 - minf(age / 0.05, 1.0), 2.0), 1.0 - 0.55 * smoothstep(0.04, KILL_BEAT, age))
+	var again := age - KILL_BEAT
+	return Vector2(1.0 + 0.6 * pow(1.0 - minf(again / 0.08, 1.0), 2.0), 1.0 - smoothstep(0.55, 1.0, again / (KILL_TIME - KILL_BEAT)))
 
 
 func _draw_hit(quiet: bool) -> void:
@@ -175,15 +197,16 @@ func _draw_hit(quiet: bool) -> void:
 	_ticks(9.0 * jump, 12.0, 3.6, _faded(_player.hit_marker_tint, (1.0 - smoothstep(0.55, 1.0, _hit_age / BODY_TIME)) * (0.65 if quiet else 1.0)))
 
 
-## Long red ticks that slam in from outside, with gold at the tips, and a ring that bursts off
-## them as they land. Heavier than any hit.
+## Long red ticks that slam in from outside twice, with gold at the tips, and a thin ring that
+## leaves them on the second beat. Heavier than any hit. Reduced flashes holds them still.
 func _draw_kill(quiet: bool) -> void:
-	var close := 1.0 if quiet else 1.0 + 1.1 * pow(1.0 - clampf(_kill_age / 0.10, 0.0, 1.0), 2.0)
-	var alpha := (1.0 - smoothstep(0.62, 1.0, _kill_age / KILL_TIME)) * (0.75 if quiet else 1.0)
-	var ring := (_kill_age - 0.05) / 0.22
+	var pulse := kill_pulse(_kill_age)
+	var close := 1.0 if quiet else pulse.x
+	var alpha := (1.0 - smoothstep(0.62, 1.0, _kill_age / KILL_TIME)) * 0.75 if quiet else pulse.y
+	var ring := (_kill_age - KILL_BEAT) / 0.20
 	if not quiet and ring > 0.0 and ring < 1.0:
 		var out := 1.0 - pow(1.0 - ring, 3.0)
-		draw_arc(Vector2.ZERO, lerpf(12.0, 46.0, out), 0.0, TAU, 40, _faded(RED, 0.85 * (1.0 - ring)), lerpf(5.0, 1.0, out), true)
+		draw_arc(Vector2.ZERO, lerpf(14.0, 38.0, out), 0.0, TAU, 40, _faded(RED, 0.60 * (1.0 - ring)), lerpf(3.0, 1.0, out), true)
 	_ticks(8.0 * close, 16.0, 5.4, _faded(RED, alpha))
 	_ticks(8.0 * close + 18.5, 5.5, 5.4, _faded(GOLD, alpha))
 	if _kill_was_head:
@@ -212,42 +235,58 @@ func _draw_break(quiet: bool) -> void:
 
 ## Four diagonal ticks, wide at the reticle and narrow at the tip.
 func _ticks(gap: float, length: float, width: float, color: Color) -> void:
+	var dark := Color(INK, color.a * 0.6)
 	for ray in CORNERS:
-		var flank := ray.orthogonal() * width * 0.5
-		var near := ray * gap
-		var far := ray * (gap + length)
-		draw_colored_polygon(PackedVector2Array([near + flank, far + flank * 0.55, far - flank * 0.55, near - flank]), color)
+		_tick(ray, gap - EDGE, length + EDGE * 2.0, width + EDGE * 2.0, dark)
+		_tick(ray, gap, length, width, color)
+
+
+func _tick(ray: Vector2, gap: float, length: float, width: float, color: Color) -> void:
+	var flank := ray.orthogonal() * width * 0.5
+	var near := ray * gap
+	var far := ray * (gap + length)
+	_quad[0] = near + flank
+	_quad[1] = far + flank * 0.55
+	_quad[2] = far - flank * 0.55
+	_quad[3] = near - flank
+	draw_colored_polygon(_quad, color)
 
 
 func _shard(at: Vector2, ahead: Vector2, size_px: float, color: Color) -> void:
 	var flank := ahead.orthogonal() * size_px * 0.55
-	draw_colored_polygon(PackedVector2Array([at + ahead * size_px, at + flank, at - flank]), color)
+	_tri[0] = at + ahead * size_px
+	_tri[1] = at + flank
+	_tri[2] = at - flank
+	draw_colored_polygon(_tri, color)
+
+
+## How solid an arc is: there at once, held, and then a long even fade. Harder hits show more.
+static func arc_strength(age: float, weight: float) -> float:
+	return smoothstep(-0.02, 0.05, age) * (1.0 - smoothstep(0.30, 1.0, age / ARC_TIME)) * lerpf(0.72, 0.94, weight)
 
 
 func _draw_arcs(quiet: bool) -> void:
 	for arc in _arcs:
-		var t: float = arc.age / ARC_TIME
-		var alpha := (1.0 - smoothstep(0.35, 1.0, t)) * (0.6 if quiet else 0.95)
-		var color := Color(ARC_COLOR, alpha)
-		var ring := ARC_RING if quiet else ARC_RING + 12.0 * (1.0 - smoothstep(0.0, 0.12, arc.age))
-		draw_set_transform(Vector2.ZERO, bearing_to(arc.at), Vector2.ONE * Prefs.hud_scale())
-		var thick: float = 8.0 + 5.0 * arc.weight
-		_blade(ring, ARC_HALF + 0.12 * arc.weight, thick, color)
-		_shard(Vector2.UP * (ring + thick * 0.5 + 5.0), Vector2.UP, 12.0, color)
+		var alpha := arc_strength(arc.age, arc.weight) * (0.7 if quiet else 1.0)
+		var ring := ARC_RING if quiet else ARC_RING + 8.0 * (1.0 - smoothstep(0.0, 0.10, arc.age))
+		var half: float = ARC_HALF + 0.10 * arc.weight
+		var thick: float = 6.0 + 5.0 * arc.weight
+		draw_set_transform(Vector2.ZERO, _arc_bearing(arc), Vector2.ONE * Prefs.hud_scale())
+		_blade(ring, half + 0.012, thick + 3.0, Color(INK, alpha * 0.45))
+		_blade(ring, half, thick, Color(ARC_COLOR, alpha))
+		# A small point in the middle, for the exact way.
+		_shard(Vector2.UP * (ring + thick * 0.5 - 1.0), Vector2.UP, 8.0, Color(ARC_COLOR, alpha))
 
 
 ## A band that is thickest in the middle and runs out to nothing at both ends.
 func _blade(ring: float, half: float, thick: float, color: Color) -> void:
-	const STEPS := 14
-	var points := PackedVector2Array()
-	points.resize(STEPS * 2 + 2)
-	for i in STEPS + 1:
-		var along := lerpf(-1.0, 1.0, float(i) / STEPS)
+	for i in ARC_STEPS + 1:
+		var along := lerpf(-1.0, 1.0, float(i) / ARC_STEPS)
 		var ray := Vector2.UP.rotated(along * half)
 		var deep := thick * sqrt(maxf(0.0, 1.0 - along * along)) + 0.6
-		points[i] = ray * (ring + deep * 0.5)
-		points[STEPS * 2 + 1 - i] = ray * (ring - deep * 0.5)
-	draw_colored_polygon(points, color)
+		_band[i] = ray * (ring + deep * 0.5)
+		_band[ARC_STEPS * 2 + 1 - i] = ray * (ring - deep * 0.5)
+	draw_colored_polygon(_band, color)
 
 
 static func _faded(color: Color, alpha: float) -> Color:

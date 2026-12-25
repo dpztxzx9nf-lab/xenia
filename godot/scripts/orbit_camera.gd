@@ -50,6 +50,7 @@ const AVATAR_POSE_PADDING := 0.10
 const LOCAL_AVATAR_OCCLUDED_LAYER := 20
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
+const ViewPunch := preload("res://scripts/view_punch.gd")
 const FIRST_PERSON_SPRINT_FOV_OFFSET := 2.0
 const FIRST_PERSON_TAC_FOV_OFFSET := 6.0
 # How far the eye dips with each step of a sprint and a tactical sprint, in metres.
@@ -88,6 +89,7 @@ var _recoil_tail := 1.65
 var _tilt := 0.0  # roll of the view from firing. It turns about the aim, so it never moves it.
 var _tilt_speed := 0.0
 var _tilt_spring := Vector2(TAU * 6.0, 0.58)  # radians per second, and damping
+var _punch := ViewPunch.new()
 var _shake_pitch := 0.0
 var _shake_yaw := 0.0
 var _shake_recover := 7.0
@@ -319,7 +321,8 @@ func _pad_look_step(delta: float) -> void:
 ## Look slower as things get larger, so a scope feels as steady as iron sights.
 func _zoom_look_scale() -> float:
 	var hip := tan(deg_to_rad(float(Settings.get_value("fov_first" if in_eye_view() else "fov_third"))) * 0.5)
-	return clampf(tan(deg_to_rad(camera.fov) * 0.5) / hip * 1.3, 0.05, 1.0)
+	# Without the punch of a shot, which must not change how fast the view turns.
+	return clampf(tan(deg_to_rad(_framing.y) * 0.5) / hip * 1.3, 0.05, 1.0)
 
 
 ## `own` is the weapon's entry in WeaponHandling.FEEL. The view takes the kick up over a few
@@ -340,6 +343,7 @@ func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Diction
 	var lean := pitch_kick * float(own["tilt"]) * held * (-1.0 if yaw_kick < 0.0 else 1.0)
 	# The push that makes the spring swing out exactly that far.
 	_tilt_speed += lean * _tilt_spring.x * exp(damp * acos(damp) / sqrt(1.0 - damp * damp))
+	_punch.strike(pitch_kick, held)
 
 
 func clear_recoil() -> void:
@@ -348,6 +352,7 @@ func clear_recoil() -> void:
 	_recoil_due = Vector2.ZERO
 	_tilt = 0.0
 	_tilt_speed = 0.0
+	_punch.clear()
 
 
 func _advance_recoil(delta: float) -> void:
@@ -368,6 +373,12 @@ func _advance_recoil(delta: float) -> void:
 		_tilt_speed -= (_tilt * _tilt_spring.x + _tilt_speed * 2.0 * _tilt_spring.y) * _tilt_spring.x * step
 		_tilt += _tilt_speed * step
 		left -= step
+	_punch.advance(delta)
+
+
+## The kick of a shot in the zoom, less or none of it as the shake setting says.
+func _punched_fov() -> float:
+	return _framing.y + _punch.fov(_framing.y) * float(Settings.get_value("shake"))
 
 
 func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
@@ -513,7 +524,7 @@ func _advance_framing(delta: float) -> void:
 	var decay := Vector2(exp(-response.x * delta), exp(-response.y * delta))
 	_framing = _framing_goal + (offset + step) * decay
 	_framing_velocity = (_framing_velocity - response * step) * decay
-	camera.fov = _framing.y
+	camera.fov = _punched_fov()
 	_landing_age = minf(_landing_age + delta, LANDING_SETTLE)
 	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.048, _landing_age) * (1.0 - smoothstep(0.048, LANDING_SETTLE, _landing_age))
 
@@ -530,7 +541,7 @@ func _process(delta: float) -> void:
 			if _view_preview.in_scope() != was_inside:
 				# Magnify in the same frame that the scope appears or goes.
 				set_framing(_is_crouching, _is_aiming, _is_tactical)
-				camera.fov = _framing.y
+				camera.fov = _punched_fov()
 
 
 func _physics_process(delta: float) -> void:
@@ -712,6 +723,9 @@ func _apply(delta: float = 0.0) -> void:
 		desired = desired.lerp(_eye_point(), smoothstep(0.0, 1.0, _to_eye))
 	camera.global_position = desired
 	_apply_look(heading)
+	if _camera_reach >= 0.99:
+		# Straight back along the line of sight, and never into a wall that is already close.
+		camera.global_position += camera.global_basis.z * _punch.back() * float(Settings.get_value("shake"))
 
 
 func _refresh_avatar_framing() -> void:

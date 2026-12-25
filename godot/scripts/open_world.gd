@@ -374,6 +374,7 @@ func _furnish() -> void:
 	radio.setup(self, player, zone)
 	add_child(radio)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1668,6 +1669,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
+		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 
 
 ## True if a gas pump wants the key.

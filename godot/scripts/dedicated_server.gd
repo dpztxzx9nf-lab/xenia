@@ -15,6 +15,7 @@ const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
+const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
@@ -718,6 +719,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_mark(rec, data)
 		"ow_emote":
 			_accept_emote(rec, data)
+		"ow_radio":
+			_accept_radio(rec, data)
 		"fort_place", "fort_hit", "fort_repair", "fort_pack", "fort_hello":
 			if forts:
 				forts.handle_server(rec, data)
@@ -1036,6 +1039,13 @@ func _accept_mark(rec: Dictionary, data: Dictionary) -> void:
 
 func _accept_emote(rec: Dictionary, data: Dictionary) -> void:
 	var packet := PlayerEmotes.server_accept(rec, data, Time.get_ticks_msec())
+	if packet.is_empty():
+		return
+	_link.broadcast(packet, true)
+
+
+func _accept_radio(rec: Dictionary, data: Dictionary) -> void:
+	var packet := RadioSystem.server_accept(rec, data, Time.get_ticks_msec())
 	if packet.is_empty():
 		return
 	_link.broadcast(packet, true)

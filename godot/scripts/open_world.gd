@@ -50,6 +50,7 @@ const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
+const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -145,6 +146,7 @@ var squad_hud: SquadHud
 var squad_dbno: SquadDbno
 var forts: Fortifications
 var field_kit: FieldKit
+var radio: RadioSystem
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
@@ -360,6 +362,9 @@ func _furnish() -> void:
 	public_events = PublicWorldEvents.new()
 	public_events.setup(zone, player, self)
 	add_child(public_events)
+	radio = RadioSystem.new()
+	radio.setup(self, player, zone)
+	add_child(radio)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1013,6 +1018,13 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				var gesture := data.duplicate()
 				gesture["id"] = from
 				player_emotes.accept(gesture)
+		"ow_radio":
+			if radio and not Net.using_dedicated:
+				var packet := data.duplicate()
+				packet["id"] = from
+				if not packet.has("name"):
+					packet["name"] = _survivor_name(from)
+				radio.accept(packet)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
 				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
@@ -2119,6 +2131,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)
+		"ow_radio":
+			if radio:
+				radio.accept(data)
 		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
 			if forts:
 				forts.accept(data)

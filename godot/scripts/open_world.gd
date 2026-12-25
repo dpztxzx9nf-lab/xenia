@@ -1121,6 +1121,7 @@ func _shift_world(by: Vector3) -> void:
 		if child is CollisionObject3D:
 			(child as Node3D).force_update_transform()
 		_shift_loose(child, by)
+	Zombie.FX.shift_world(self, by)
 	player.spawn_point += by
 	player.camera_rig._follow += by
 	for zombie: CharacterBody3D in _zombies.values():

@@ -10,6 +10,8 @@ uniform sampler2D relief_map : filter_linear_mipmap_anisotropic;
 uniform bool camera_fade = false;
 // Rises for a moment when a shot lands.
 instance uniform float flash : hint_range(0.0, 1.0) = 0.0;
+// Where on the body it landed.
+instance uniform vec3 struck = vec3(0.0);
 // Set once for each zombie from its shared number.
 instance uniform vec3 coat_tint = vec3(1.0);
 instance uniform vec3 pants_tint = vec3(1.0);
@@ -21,6 +23,12 @@ instance uniform float grime : hint_range(0.0, 1.0) = 0.0;
 instance uniform float bruise : hint_range(0.0, 1.0) = 0.0;
 // Blood soaked into the trousers.
 instance uniform float leg_wound : hint_range(0.0, 1.0) = 0.0;
+
+varying vec3 skin_at;
+
+void vertex() {
+	skin_at = VERTEX;
+}
 
 float speck(vec2 at) {
 	return fract(sin(dot(at, vec2(127.1, 311.7))) * 43758.5453);
@@ -70,11 +78,13 @@ void fragment() {
 	}
 	// The inside of a torn sleeve or hem is in shadow.
 	color *= FRONT_FACING ? 1.0 : 0.3;
-	ALBEDO = mix(color, vec3(0.80, 0.72, 0.62), flash * 0.7);
+	vec3 off = skin_at - struck;
+	float lit = flash * (0.20 + 0.50 * exp(-dot(off, off) * 45.0));
+	ALBEDO = mix(color, vec3(0.80, 0.72, 0.62), lit);
 	NORMAL_MAP = vec3(relief.rg, 1.0);
 	// Cloth is dry and dull, skin keeps a faint sheen and eyes a wet one. Fully rough
 	// marks the inside of the mouth, which must not mirror the sky.
 	ROUGHNESS = mix(relief.b, 0.55, soaked);
 	SPECULAR = mix(0.30, 0.12, cloth) * (1.0 - smoothstep(0.92, 0.99, relief.b));
-	EMISSION = vec3(0.9, 0.76, 0.58) * flash * 0.25;
+	EMISSION = vec3(0.9, 0.76, 0.58) * lit * 0.30;
 }

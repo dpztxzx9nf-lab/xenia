@@ -880,6 +880,8 @@ var _aim_pitch := 0.0
 var _player_stance := false
 var _player_crouch := false
 var _player_crouch_blend := 0.0
+var _move_tech_kind := ""
+var _move_tech_weight := 0.0
 var _step_yaw := 0.0
 var _step_yaw_blend := 0.0
 var _step_backwards := false
@@ -892,6 +894,11 @@ var _stride := 1.0
 var _travel_yaw := 0.0  # The way travelled, on the same side of the body as `_step_yaw`.
 var _travel_yaw_blend := 0.0
 const HIP_BOB := 0.45  # The clips bounce more than a person does.
+
+
+func set_move_tech_pose(kind: String, weight: float) -> void:
+	_move_tech_kind = kind
+	_move_tech_weight = clampf(weight, 0.0, 1.0)
 
 
 func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> void:
@@ -989,6 +996,7 @@ func _process(delta: float) -> void:
 		_stand_armed_sprint(0.30, 0.45)
 		_pose_melee()
 	_apply_sprint_lean(delta)
+	_apply_move_tech_pose()
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
 
@@ -1200,6 +1208,40 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 		local = (_dst.get_bone_global_pose(parent).basis.orthonormalized().get_rotation_quaternion().inverse() * want).normalized()
 	_dst.set_bone_pose_rotation(bone, local)
 
+
+
+func _apply_move_tech_pose() -> void:
+	if _move_tech_weight <= 0.001 or _dst == null:
+		return
+	var w := _move_tech_weight
+	var up := global_basis.y.normalized()
+	var side := global_basis.x.normalized()
+	var rig_side := (_dst.global_basis.orthonormalized().inverse() * side).normalized()
+	var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
+	match _move_tech_kind:
+		"slide":
+			rotation.x = lerpf(rotation.x, -0.38 * w, 0.55)
+			_turn_tech_bone("spine_01", Quaternion(rig_side, -0.18 * w))
+			_turn_tech_bone("thigh_l", Quaternion(rig_side, 0.42 * w))
+			_turn_tech_bone("thigh_r", Quaternion(rig_side, 0.18 * w))
+		"dive", "prone":
+			rotation.x = lerpf(rotation.x, 1.05 * w, 0.62)
+			_turn_tech_bone("spine_02", Quaternion(rig_side, 0.22 * w))
+			_turn_tech_bone("upperarm_l", Quaternion(rig_up, -0.35 * w))
+			_turn_tech_bone("upperarm_r", Quaternion(rig_up, 0.35 * w))
+		"vault", "mantle":
+			rotation.x = lerpf(rotation.x, 0.16 * w, 0.45)
+			_turn_tech_bone("upperarm_l", Quaternion(rig_side, -0.85 * w))
+			_turn_tech_bone("upperarm_r", Quaternion(rig_side, -0.85 * w))
+			_turn_tech_bone("spine_01", Quaternion(rig_side, 0.12 * w))
+		_:
+			pass
+
+
+func _turn_tech_bone(bone_name: String, turn: Quaternion) -> void:
+	var bone := _dst.find_bone(bone_name)
+	if bone >= 0:
+		_rotate_bone_global(bone, turn)
 
 
 func _apply_sprint_lean(delta: float) -> void:

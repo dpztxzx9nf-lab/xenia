@@ -1,11 +1,31 @@
 extends SceneTree
-## Cut the character's own hands and forearms into small meshes for the first-person view.
+## Cut the character's own hands and forearms into small meshes for the first-person view,
+## and each person's clothed arms, so the sleeves are the ones the outfit really has.
 ## godot --headless --path godot -s res://tools/bake_view_hands.gd
 
 const DESTINATION := "res://mockup_assets/view_hands/"
-
+const PEOPLE := "res://mockup_assets/range_character/"
+## The hands are the larger body's, so every bare wrist is given that shape, and anything worn on
+## a slimmer one is moved out by the same amount. It is all there at FIT_FROM and gone by FIT_TO, up the arm.
+const FIT_FROM := 0.055
+const FIT_TO := 0.16
+const AROUND := 48
+const FIT_STEP := 0.01
+## The arm runs on a little inside the hand. Further back the hand's cut edge dips under the arm,
+## in view_hand.gdshader, so neither edge can be seen.
+const TUCK := 0.0025
+## How much room anything worn is given to clear the larger wrist.
+const ROOM := 0.0035
+const CLOTH := 0.0015  # The outside of a cuff stays at least this far off its lining.
+## How far up from the wrist the arm keeps its shape, where it is cut before the armpit, and
+## how far that last piece of the upper arm is drawn out so it always ends out of view. The
+## slim body comes first. Both start past the stripes and patches on the upper sleeves.
+const TRUE_TO: Array[float] = [0.405, 0.455]
+const CUT_AT: Array[float] = [0.44, 0.48]
+const REACH := 0.95
 
 var Avatar: GDScript
+var _wrists := {}  # For each side, the slim and the large bare wrist, as measured below.
 
 
 func _initialize() -> void:
@@ -23,6 +43,15 @@ func _initialize() -> void:
 		ok = _bake(title, poses[title][0], poses[title][1], false) and ok
 	for side: String in ["r", "l"]:
 		ok = _bake("forearm_" + side, side, {}, true) and ok
+	var crew: Dictionary = load("res://scripts/crew_skin.gd").CREW
+	var people := {"pace": true}
+	for id: String in crew:
+		people[crew[id]["file"]] = crew[id]["female"]
+	for side: String in ["r", "l"]:
+		_wrists[side] = [_wrist_shape(Avatar.FEMALE_PATH, side), _wrist_shape(Avatar.MALE_PATH, side)]
+	for person: String in people:
+		for side: String in ["r", "l"]:
+			ok = _bake_arm(person, people[person], side) and ok
 	quit(0 if ok else 1)
 
 
@@ -99,3 +128,164 @@ func _bake(title: String, side: String, fingers: Dictionary, forearm: bool) -> b
 	print(title, ": ", mesh.surface_get_array_index_len(0) / 3, " triangles, ", mesh.get_aabb())
 	body.queue_free()
 	return ResourceSaver.save(mesh, DESTINATION + title + ".res", ResourceSaver.FLAG_COMPRESS) == OK
+
+
+## One person's whole arm in its sleeve, straight, textured like the body. It is
+## placed exactly like the hands above, so the two lie on each other where they meet.
+func _bake_arm(person: String, slim: bool, side: String) -> bool:
+	var body := (load(Avatar.FEMALE_PATH if slim else Avatar.MALE_PATH) as PackedScene).instantiate()
+	root.add_child(body)
+	var skeleton := body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var skin: Skin
+	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if String(mesh.name).to_lower().contains("superhero"):
+			skin = mesh.skin
+	var wanted: Array[bool] = []
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_bone(i)
+		var label := String(skin.get_bind_name(i)) if bone < 0 else skeleton.get_bone_name(bone)
+		wanted.append(label.to_lower() in ["hand_" + side, "lowerarm_" + side, "upperarm_" + side])
+	var wrist := skeleton.get_bone_global_rest(skeleton.find_bone("hand_" + side))
+	var into := Transform3D(wrist.basis.orthonormalized(), wrist.origin).affine_inverse()
+	var arrays := (load(PEOPLE + person + ".res") as ArrayMesh).surface_get_arrays(0)
+	# The outfit is modelled in the skeleton's rest pose, so its points can be used as they are.
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var per: int = bones.size() / points.size()
+	var skin_points := _joined_to_hand(points, indices, into)
+	var true_to := TRUE_TO[int(not slim)]
+	var cut_at := CUT_AT[int(not slim)]
+	var mine: Array[bool] = []
+	var cuff := -1.0  # Where the cloth ends, or the last thing worn.
+	for v in points.size():
+		var share := 0.0
+		for k in per:
+			if wanted[bones[v * per + k]]:
+				share += weights[v * per + k]
+		var at := into * points[v]
+		mine.append(share > 0.12 and at.y > -cut_at)
+		var flat := Vector2(at.x, at.z)
+		var facing := (into.basis * normals[v]).normalized()
+		var worn := not skin_points.has(points[v])
+		if worn and mine[v]:
+			cuff = maxf(cuff, at.y)
+		var fit := 1.0 - smoothstep(FIT_FROM, FIT_TO, -at.y)
+		if fit > 0.0:
+			var large: Vector4 = _around(_wrists[side][1], at.y, flat.angle())
+			if not worn:
+				var out := lerpf(flat.length(), large.w, fit) - TUCK * smoothstep(-0.018, 0.004, at.y)
+				flat = flat.normalized() * out
+				facing = facing.lerp(Vector3(large.x, large.y, large.z).normalized(), fit).normalized()
+			elif slim:
+				var bare: Vector4 = _around(_wrists[side][0], at.y, flat.angle())
+				var lining := facing.x * flat.x + facing.z * flat.y < 0.0
+				# A snug cuff can lie on the skin or a little inside it.
+				var room := ROOM - CLOTH * float(lining) + maxf(0.0, bare.w - flat.length())
+				flat += flat.normalized() * (large.w - bare.w + room) * fit
+		if at.y < -true_to:
+			at.y = -remap(minf(-at.y, cut_at), true_to, cut_at, true_to, REACH)
+		points[v] = Vector3(flat.x, at.y, flat.y)
+		normals[v] = facing
+	# Past a long sleeve there is only the hand. A bare arm runs on until the hand covers it.
+	var end := cuff + 0.0015 if cuff > -0.02 else 0.020
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for t in range(0, indices.size(), 3):
+		var top := maxf(points[indices[t]].y, maxf(points[indices[t + 1]].y, points[indices[t + 2]].y))
+		if top < end and mine[indices[t]] and mine[indices[t + 1]] and mine[indices[t + 2]]:
+			for k in 3:
+				tool.set_normal(normals[indices[t + k]])
+				tool.set_uv(uvs[indices[t + k]])
+				tool.add_vertex(points[indices[t + k]])
+	tool.generate_tangents()
+	tool.index()
+	var arm := tool.commit()
+	print("arm_", person, "_", side, ": cuff ", snappedf(cuff, 0.001), ", ", arm.surface_get_array_index_len(0) / 3, " triangles, ", arm.get_aabb())
+	body.queue_free()
+	return ResourceSaver.save(arm, DESTINATION + "arm_%s_%s.res" % [person, side], ResourceSaver.FLAG_COMPRESS) == OK
+
+
+## The points of the person's own skin: everything in one piece with the fingertips. Clothes and
+## a watch are separate pieces. Points are matched by place, as the seams of the texture split them.
+func _joined_to_hand(points: PackedVector3Array, indices: PackedInt32Array, into: Transform3D) -> Dictionary:
+	var beside := {}
+	for t in range(0, indices.size(), 3):
+		for k in 3:
+			var from := points[indices[t + k]]
+			if not beside.has(from):
+				beside[from] = []
+			beside[from].append(points[indices[t + (k + 1) % 3]])
+			beside[from].append(points[indices[t + (k + 2) % 3]])
+	var tip := points[0]
+	for point: Vector3 in beside:
+		if Vector2((into * point).x, (into * point).z).length() < 0.15 and (into * point).y > (into * tip).y:
+			tip = point
+	var found := {tip: true}
+	var next: Array[Vector3] = [tip]
+	while not next.is_empty():
+		for point: Vector3 in beside[next.pop_back()]:
+			if not found.has(point):
+				found[point] = true
+				next.append(point)
+	return found
+
+
+## The skin of a bare arm all the way round, in steps from the wrist towards the elbow: which
+## way it faces, and how far it is from the line down the middle of the arm.
+func _wrist_shape(path: String, side: String) -> Array[PackedVector4Array]:
+	var body := (load(path) as PackedScene).instantiate()
+	root.add_child(body)
+	var skeleton := body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var wrist := skeleton.get_bone_global_rest(skeleton.find_bone("hand_" + side))
+	var into := Transform3D(wrist.basis.orthonormalized(), wrist.origin).affine_inverse()
+	var near := PackedVector3Array()
+	var facing := PackedVector3Array()
+	for mesh: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+		if not String(mesh.name).to_lower().contains("superhero"):
+			continue
+		var arrays := mesh.mesh.surface_get_arrays(0)
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for t in range(0, indices.size(), 3):
+			var corners: Array[Vector3] = []
+			for k in 3:
+				corners.append(into * (arrays[Mesh.ARRAY_VERTEX][indices[t + k]] as Vector3))
+			var middle := (corners[0] + corners[1] + corners[2]) / 3.0
+			if absf(middle.y) < FIT_TO + 0.05 and Vector2(middle.x, middle.z).length() < 0.12:
+				for k in 3:
+					near.append(corners[k])
+					facing.append(into.basis * (arrays[Mesh.ARRAY_NORMAL][indices[t + k]] as Vector3))
+	var rings: Array[PackedVector4Array] = []
+	for r in int(FIT_TO / FIT_STEP) + 2:
+		var ring := PackedVector4Array()
+		for i in AROUND:
+			var turn := TAU * i / AROUND
+			var from := Vector3(0.0, -r * FIT_STEP, 0.0)
+			var found := Vector4.ZERO
+			for t in range(0, near.size(), 3):
+				var hit: Variant = Geometry3D.ray_intersects_triangle(from, Vector3(cos(turn), 0.0, sin(turn)), near[t], near[t + 1], near[t + 2])
+				if hit != null and from.distance_to(hit) > found.w:
+					var share := Geometry3D.get_triangle_barycentric_coords(hit, near[t], near[t + 1], near[t + 2])
+					var out := (facing[t] * share.x + facing[t + 1] * share.y + facing[t + 2] * share.z).normalized()
+					found = Vector4(out.x, out.y, out.z, from.distance_to(hit))
+			if found.w == 0.0:
+				push_error("No skin found around the wrist of " + path)
+			ring.append(found)
+		rings.append(ring)
+	body.queue_free()
+	return rings
+
+
+## One of the shapes above, at any place on the arm.
+func _around(rings: Array[PackedVector4Array], height: float, turn: float) -> Vector4:
+	var along := clampf(-height / FIT_STEP, 0.0, FIT_TO / FIT_STEP)
+	var around := fposmod(turn, TAU) / TAU * AROUND
+	var r := int(along)
+	var i := int(around)
+	var next := (i + 1) % AROUND
+	i %= AROUND
+	var part := around - floorf(around)
+	return rings[r][i].lerp(rings[r][next], part).lerp(rings[r + 1][i].lerp(rings[r + 1][next], part), along - r)

@@ -10,6 +10,8 @@ const PISTOLS := ["glock", "deagle", "revolver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
 const HANDS := "res://mockup_assets/view_hands/"
+const ARM_SHADER := preload("res://shaders/view_arm.gdshader")
+const HAND_SHADER := preload("res://shaders/view_hand.gdshader")
 const SHOULDERS: Array[Vector3] = [Vector3(0.30, -0.50, -0.02), Vector3(-0.12, -0.52, -0.10)]
 # How each kind of reload is held up to the eye: offset, then roll, turn and pitch.
 const RELOAD_VIEW := {
@@ -51,9 +53,6 @@ const DRAW_TIME := 0.24
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
 
-const BARE_FOREARM := 0.125
-const LONG_SLEEVE := 0.045
-
 var _model := WeaponModel.new()
 var _kind := ""
 var _build_rev := -1
@@ -62,10 +61,7 @@ var _facing := PI * 0.5
 var _raise := 0.0  # how far through bringing the sights up, in even steps
 var _steady := 0.0  # the same, eased
 var _arms: Array[MeshInstance3D] = []
-var _cuffs: Array[MeshInstance3D] = []
-var _cuff_mat: StandardMaterial3D
-var _skin_mat: StandardMaterial3D
-var _sleeve_gap := BARE_FOREARM  # from the wrist to where the sleeve starts
+var _dressed_as := ""  # whose arms these are
 var _run := 0.0  # how far into the sprint carry, eased by _carried
 var _tac := 0.0  # the same for the tactical sprint
 var _stride := 0.0
@@ -92,65 +88,33 @@ func _ready() -> void:
 	_model.use_saved_build = true
 	add_child(_model)
 	_model.hide()
-	_skin_mat = Boot.matte(Boot.SKIN.darkened(0.16))
-	_cuff_mat = Boot.matte(Boot.player_shirt)
-	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "forearm_r", "forearm_l", "fist_r", "fist_l"]:
+	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "fist_r", "fist_l"]:
 		_hand_meshes[title] = load(HANDS + title + ".res")
 	for i in 2:
-		_arms.append(_new_piece(_hand_meshes[["forearm_r", "forearm_l"][i]], _skin_mat))
-		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]], _skin_mat))
-		_cuffs.append(_new_piece(_sleeve_mesh(), _cuff_mat))
+		_arms.append(_new_piece(null))
+		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]]))
+		_hands[i].material_override = ShaderMaterial.new()
+		(_hands[i].material_override as ShaderMaterial).shader = HAND_SHADER
 
 
-## A metre of sleeve along Y with the wrist at the top: a hemmed cuff, cloth gathered behind
-## it, and a forearm that is wider than it is deep. It is stretched to reach the elbow.
-static func _sleeve_mesh() -> ArrayMesh:
-	const RINGS: Array[Vector2] = [Vector2(0.492, 0.047), Vector2(0.500, 0.052), Vector2(0.496, 0.0555), Vector2(0.440, 0.0560),
-		Vector2(0.432, 0.0535), Vector2(0.405, 0.0590), Vector2(0.370, 0.0555), Vector2(0.330, 0.0615), Vector2(0.280, 0.0585),
-		Vector2(0.200, 0.0640), Vector2(0.060, 0.0660), Vector2(-0.200, 0.0700), Vector2(-0.500, 0.0740)]
-	const SIDES := 22
-	var made := SurfaceTool.new()
-	made.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in RINGS.size():
-		for i in SIDES:
-			var turn := TAU * i / SIDES
-			# The gathers wander round the arm, so they do not read as machined rings.
-			var fold := 1.0 + 0.022 * sin(turn * 2.0 + r * 1.9) * float(r > 3 and r < 10)
-			made.add_vertex(Vector3(cos(turn) * RINGS[r].y * fold, RINGS[r].x, sin(turn) * RINGS[r].y * 0.90 * fold))
-	for r in RINGS.size() - 1:
-		for i in SIDES:
-			var a := r * SIDES + i
-			var b := r * SIDES + (i + 1) % SIDES
-			for corner: int in [a, b, a + SIDES, b, b + SIDES, a + SIDES]:
-				made.add_index(corner)
-	made.generate_normals()
-	return made.commit()
-
-
+## Dress the arms as whoever is being played: their own sleeves, cuffs and skin.
 func _match_outfit() -> void:
-	var skin := Boot.SKIN
-	var sleeve := Boot.player_shirt
-	_sleeve_gap = BARE_FOREARM
-	if Boot.player_skin == "pace":
-		# Short sleeves, so the forearm stays bare.
-		skin = Pace.SKIN
-		sleeve = skin
-	elif Boot.player_skin == "drift":
-		var person := Crew.member(Boot.player_tint)
-		skin = person["skin"]
-		sleeve = person["sleeve"]
-		_sleeve_gap = LONG_SLEEVE
-		if person.get("bare", false):
-			sleeve = skin
-			_sleeve_gap = BARE_FOREARM
-	_skin_mat.albedo_color = skin.darkened(0.16)
-	_cuff_mat.albedo_color = sleeve.darkened(0.16 if sleeve == skin else 0.22)
+	var pace: bool = Boot.player_skin == "pace"
+	var person := Crew.member("" if pace else Boot.player_tint)
+	var who: String = "pace" if pace else person["file"]
+	if who == _dressed_as:
+		return
+	_dressed_as = who
+	for i in 2:
+		_arms[i].mesh = load(HANDS + "arm_%s_%s.res" % [who, ["r", "l"][i]])
+		_arms[i].material_override = Crew.surface(Crew.ART + who, ARM_SHADER)
+		for piece: MeshInstance3D in [_arms[i], _hands[i]]:
+			(piece.material_override as ShaderMaterial).set_shader_parameter("skin", Pace.SKIN if pace else person["skin"])
 
 
-func _new_piece(mesh: Mesh, material: Material) -> MeshInstance3D:
+func _new_piece(mesh: Mesh) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	piece.mesh = mesh
-	piece.material_override = material
 	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(piece)
 	piece.hide()
@@ -183,14 +147,18 @@ func _full_detail(mesh: Mesh) -> Mesh:
 
 func _place_arm(index: int, wrist: Transform3D, shoulder: Vector3) -> void:
 	var direction := (wrist.origin - shoulder).normalized()
-	_hands[index].transform = wrist
 	# The forearm points at the elbow and keeps the hand's roll, so the wrist is not wrung.
 	var across := (wrist.basis.x - direction * wrist.basis.x.dot(direction)).normalized()
-	_arms[index].transform = Transform3D(Basis(across, direction, across.cross(direction)), wrist.origin)
-	var sleeve := wrist.origin - direction * _sleeve_gap
-	var length := sleeve.distance_to(shoulder)
-	_cuffs[index].visible = length > 0.06
-	_cuffs[index].transform = Transform3D(Basis(across, direction * length, across.cross(direction)), (sleeve + shoulder) * 0.5)
+	var arm := Transform3D(Basis(across, direction, across.cross(direction)), wrist.origin)
+	# Both are placed by the forearm, and the shader turns the hand and bends the wrist.
+	var turn := (arm.basis.inverse() * wrist.basis).get_rotation_quaternion()
+	if turn.w < 0.0:
+		turn = -turn  # the same turn, the short way round
+	for piece: MeshInstance3D in [_arms[index], _hands[index]]:
+		piece.transform = arm
+		var paint := piece.material_override as ShaderMaterial
+		paint.set_shader_parameter("hand_turn", turn)
+		paint.set_shader_parameter("held_place", Projection(transform * arm))
 
 
 ## The gun's own directions: right, forward along the barrel, and up.
@@ -462,7 +430,6 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	else:
 		_arms[1].hide()
 		_hands[1].hide()
-		_cuffs[1].hide()
 	_hold_exactly()
 
 
@@ -501,7 +468,6 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	for i in 2:
 		_arms[i].visible = _model.visible
 		_hands[i].visible = _model.visible
-		_cuffs[i].visible = _model.visible
 	if not _model.visible:
 		_show_scope(false)
 		return
@@ -609,5 +575,5 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_hold_exactly()
 	if _scope and _scope.visible:
 		# The eye is behind the glass, so the outside of the weapon is out of sight.
-		for piece: Node3D in [_model, _hands[0], _hands[1], _arms[0], _arms[1], _cuffs[0], _cuffs[1]]:
+		for piece: Node3D in [_model, _hands[0], _hands[1], _arms[0], _arms[1]]:
 			piece.hide()

@@ -1239,7 +1239,7 @@ func _apply_move_tech_pose() -> void:
 			_turn_tech_bone("upperarm_l", Quaternion(rig_up, -0.35 * w))
 			_turn_tech_bone("upperarm_r", Quaternion(rig_up, 0.35 * w))
 		"vault", "mantle":
-			rotation.x = lerpf(rotation.x, 0.16 * w, 0.45)
+			rotation.x = lerpf(rotation.x, -0.16 * w, 0.45)  # Into the wall.
 			_turn_tech_bone("upperarm_l", Quaternion(rig_side, -0.85 * w))
 			_turn_tech_bone("upperarm_r", Quaternion(rig_side, -0.85 * w))
 			_turn_tech_bone("spine_01", Quaternion(rig_side, 0.12 * w))

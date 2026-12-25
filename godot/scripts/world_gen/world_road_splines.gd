@@ -109,6 +109,14 @@ func gap_at(x: float, z: float) -> float:
 	return best
 
 
+## The kind of road whose paving covers this spot, or -1.
+func kind_at(x: float, z: float) -> int:
+	for i in _near.get(Vector2i(floori(x / CELL), floori(z / CELL)), PackedInt32Array()):
+		if _gap(i, x, z) <= half[i]:
+			return lines[road_of[i]]["kind"]
+	return -1
+
+
 func _gap(i: int, x: float, z: float) -> float:
 	var dx := px[i + 1] - px[i]
 	var dz := pz[i + 1] - pz[i]

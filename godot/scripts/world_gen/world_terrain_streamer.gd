@@ -29,6 +29,8 @@ const SIGHT := 10000.0
 var field: WorldField
 var origin: WorldOrigin
 var collision_only := false
+## The physics layers of the solid tiles. Set it before setup().
+var solid_layers := 1
 
 var _tiles: Dictionary[Vector3i, Node3D] = {}
 var _bounds: Dictionary[Vector3i, Vector2] = {}
@@ -111,6 +113,30 @@ func flush() -> void:
 			WorkerThreadPool.wait_for_task_completion(_jobs[job_key]["task"])
 			_finish(job_key)
 	_settle()
+
+
+## The same for the ground underfoot only, and leave the view to fill in by itself.
+func flush_solids() -> void:
+	while _solids_due():
+		_start(OS.get_processor_count())
+		for job_key: Vector4i in _jobs.keys():
+			if job_key.w == 1 or WorkerThreadPool.is_task_completed(_jobs[job_key]["task"]):
+				WorkerThreadPool.wait_for_task_completion(_jobs[job_key]["task"])
+				_finish(job_key)
+	_settle()
+
+
+func _solids_due() -> bool:
+	for key in _solid_wanted:
+		if not _solids.has(key):
+			return true
+	return false
+
+
+## The solid tile under a world place, or null while it is being made.
+func solid_at(x: float, z: float) -> StaticBody3D:
+	var size := WorldTile.SIZE[0]
+	return _solids.get(Vector2i(floori(x / size), floori(z / size)))
 
 
 func is_settled() -> bool:
@@ -298,6 +324,7 @@ func _on_recentered(_shift: Vector3) -> void:
 func _make_solid(tile: WorldTile) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "Solid_%d_%d" % [tile.ix, tile.iz]
+	body.collision_layer = solid_layers
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(tile.faces)

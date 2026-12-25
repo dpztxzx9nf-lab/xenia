@@ -78,6 +78,8 @@ var player: CharacterBody3D
 ## Gives another survivor's body, or null.
 var body_of: Callable
 var name_of: Callable
+## How far down the screen the objective and the messages start.
+var top := 22.0
 var state: Dictionary = {}
 
 var _seen := -1
@@ -166,10 +168,10 @@ func _build_hud() -> void:
 	for i in 3:
 		_fallen.append(Waypoint.new())
 		_layer.add_child(_fallen[i])
-	_panel = _centred(22)
+	_panel = _centred(top)
 	_title = _words(_panel, 0, 16, Color("FFB27A"))
 	_line = _words(_panel, 20, 22, Color.WHITE)
-	_banner = _centred(150)
+	_banner = _centred(top + 128.0)
 	_big = _words(_banner, 0, 44, Color.WHITE)
 	_small = _words(_banner, 54, 22, Color("FFF4D6"))
 	_banner.modulate.a = 0.0
@@ -262,6 +264,13 @@ func follow(next: Dictionary) -> bool:
 	return rewarded
 
 
+## The floating origin moved, and everything here with it.
+func shift_world(by: Vector3) -> void:
+	position += by
+	_case_rest.origin += by
+	_case_at = Vector3.INF
+
+
 func announce_down(who: String) -> void:
 	_down_at = Time.get_ticks_msec()
 	announce("%s IS DOWN" % who.to_upper(), "Get to them and help them up", DOWN, "ally_down")
@@ -311,9 +320,9 @@ func _process(_delta: float) -> void:
 	if phase == Run.Phase.CARRY:
 		var holder: Node3D = player if mine else body_of.call(state["carrier"])
 		_wear(holder, mine)
-		goal = zone.to_global(Run.GATE)
+		goal = zone.to_global(Run.gate())
 		gap = goal.distance_to(player.global_position)
-		_light(zone.to_global(Run.CAMP), HOME)
+		_light(zone.to_global(Run.camp()), HOME)
 		_say("SUPPLY RUN", "CARRY THE CRATE TO CAMP" if mine else "COVER %s BACK TO CAMP" % String(name_of.call(state["carrier"])).to_upper())
 		if camera and not mine and holder and not Boot.map_open:
 			_mate.point(camera, holder.global_position + Vector3.UP * 2.5, "CRATE  %d m" % roundi(holder.global_position.distance_to(player.global_position)), CRATE)
@@ -342,7 +351,7 @@ func _say(title: String, line: String) -> void:
 
 func _light(foot: Vector3, tint: Color) -> void:
 	_beam.visible = true
-	_beam.global_position = Vector3(foot.x, zone.global_position.y + TALL * 0.5 - 1.0, foot.z)
+	_beam.global_position = foot + Vector3.UP * (TALL * 0.5 - 1.0)
 	# Wide enough to find from the far end of the street.
 	var far := clampf(foot.distance_to(player.global_position) / 45.0, 1.0, 4.0)
 	_beam.scale = Vector3(far, 1.0, far)

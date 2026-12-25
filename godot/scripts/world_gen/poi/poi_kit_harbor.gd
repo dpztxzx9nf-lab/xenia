@@ -508,6 +508,7 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 		b.box(Vector3(0, 0, out + 0.08), Vector3(0.66, 1.1, 0.14), P.PANE)
 		b.pop()
 	b.lamp(Vector3(0, y + 0.6 + glass * 0.5, 0), 12.0, 1.4)
+	b.beacon(Vector3(0, y + 0.6 + glass * 0.5, 0))
 	b.use(was)
 
 

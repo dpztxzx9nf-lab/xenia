@@ -42,7 +42,10 @@ var player_skin := "drift"
 var player_tint := ""  # Which of the crew in crew_skin.gd. Empty is Drift.
 var range_shirt_chosen := false
 var range_pants_chosen := false
+## Directions from the planet's middle, or world places while flat_world is set.
 var location_marks: Array[Vector3] = []
+## The live open world is level country, not a ball: up is the same way everywhere.
+var flat_world := false
 var _restart_armed := false
 var _restart_left := 0.0
 var _restart_n := 5
@@ -175,6 +178,8 @@ func matte(color: Color) -> StandardMaterial3D:
 
 
 func surface_up(pos: Vector3) -> Vector3:
+	if flat_world:
+		return Vector3.UP
 	var radial := pos - PLANET_CENTER
 	if radial.length() < 0.001:
 		return Vector3.UP

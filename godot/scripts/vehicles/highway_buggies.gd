@@ -54,16 +54,21 @@ static func known(id: String) -> bool:
 	return id in IDS
 
 
+## The live world parks them at its own places. See live_places.gd.
+static func row_of(id: String) -> Dictionary:
+	return Regions.Live.VEHICLES[id] if Regions.live else SPOTS[id]
+
+
 static func spot(id: String) -> Vector2:
-	return SPOTS[id]["at"]
+	return Regions.Live.flat(row_of(id)["spot"]) if Regions.live else SPOTS[id]["at"]
 
 
 static func yaw_of(id: String) -> float:
-	return float(SPOTS[id]["yaw"])
+	return float(row_of(id)["yaw"])
 
 
 static func label_of(id: String) -> String:
-	return String(SPOTS[id]["label"])
+	return String(row_of(id)["label"])
 
 
 static func variant_at(at: Vector2) -> String:
@@ -76,7 +81,7 @@ static func variant_of(id: String) -> String:
 
 
 static func class_of(id: String) -> String:
-	return String(SPOTS[id]["class"]) if SPOTS.has(id) else Profiles.DEFAULT
+	return String(row_of(id)["class"]) if SPOTS.has(id) else Profiles.DEFAULT
 
 
 static func seats_of(id: String) -> int:

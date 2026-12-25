@@ -1,0 +1,410 @@
+extends Control
+## The live world on the full map: all sixteen kilometres of WorldField's core as it really
+## lies, with its roads, its eight landmarks, the vehicles, and where you are and look.
+## Drag moves it, the wheel zooms, a click on a landmark with a waypoint travels there and a
+## click anywhere else leaves a mark.
+
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Regions := preload("res://scripts/world_regions.gd")
+const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
+const Signs := preload("res://scripts/vehicles/highway_map.gd")
+
+const HALF := WorldField.CORE
+const PIXELS := 640
+const STRIPS := 40
+const MOST_ZOOM := 14.0
+const DRAG := 6.0
+const HIT := 18.0
+const NEAR := 26.0  # Pixels. Vehicles closer together than this share one row of markers.
+const INK := Color("FFF4D6")
+const PAPER := Color("141B22")
+const DIM := Color("9DA8AE")
+const HERE := Color("28C3D6")
+const VEHICLE := Color("F56B1A")
+const MARK := Color("F7B317")
+const OPEN := Color("7BD6FF")
+const ROADS := {
+	WorldRoadSplines.Kind.HIGHWAY: [Color("FFF7DC"), 3.4],
+	WorldRoadSplines.Kind.GRAVEL: [Color("E3C48C"), 2.4],
+	WorldRoadSplines.Kind.FIRE_ROAD: [Color("D8A36A"), 1.8],
+}
+const COUNTRY_NAMES: Array[Array] = [
+	["ROCKY MOUNTAINS", Vector2(-3700, -5300)], ["THE VALLEY", Vector2(-3900, 300)],
+	["RED MESA DESERT", Vector2(5300, 2000)], ["KELP BAY", Vector2(500, 6300)],
+]
+
+var play_root: Node3D
+var zone: Node3D
+var buggies: Dictionary = {}
+
+var _sheet: Control
+var _side: Control
+var _middle := Vector2.ZERO  # The world place at the middle of the map.
+var _zoom := 1.0
+var _pressing := false
+var _dragged := false
+var _from := Vector2.ZERO
+var _lines: Array[Array] = []  # [points, kind]
+var _task := -1
+
+static var _picture: ImageTexture
+static var _strips: Array[PackedByteArray] = []
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_sheet = Control.new()
+	_sheet.clip_contents = true
+	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.draw.connect(_draw_sheet)
+	add_child(_sheet)
+	_side = Control.new()
+	_side.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_side.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_side.draw.connect(_draw_side)
+	add_child(_side)
+	var field := Places.field()
+	for line in field.roads.lines:
+		var points := PackedVector2Array()
+		for i in range(line["first"], line["first"] + line["count"], 3):
+			points.append(Vector2(field.roads.px[i], field.roads.pz[i]))
+		var last: int = line["first"] + line["count"] - 1
+		points.append(Vector2(field.roads.px[last], field.roads.pz[last]))
+		_lines.append([points, line["kind"]])
+	if _picture == null and DisplayServer.get_name() != "headless":
+		survey()
+
+
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_task)
+		_task = -1
+
+
+## Paint the land in the background, so opening the map never stalls a frame.
+func survey() -> void:
+	_strips.resize(STRIPS)
+	_task = WorkerThreadPool.add_group_task(_paint_strip, STRIPS, 2, false, "World map")
+
+
+func is_painted() -> bool:
+	return _picture != null
+
+
+func _process(_delta: float) -> void:
+	if _task >= 0 and WorkerThreadPool.is_group_task_completed(_task):
+		WorkerThreadPool.wait_for_group_task_completion(_task)
+		_task = -1
+		var bytes := PackedByteArray()
+		for strip in _strips:
+			bytes.append_array(strip)
+		_strips.clear()
+		_picture = ImageTexture.create_from_image(Image.create_from_data(PIXELS, PIXELS, false, Image.FORMAT_RGB8, bytes))
+	if not is_visible_in_tree():
+		return
+	var room := get_viewport_rect().size
+	var side := minf(room.y - 64.0, room.x - 420.0)
+	_sheet.position = Vector2(32.0, (room.y - side) * 0.5)
+	_sheet.size = Vector2(side, side)
+	_sheet.queue_redraw()
+	_side.queue_redraw()
+
+
+# The land
+
+static func _paint_strip(strip: int) -> void:
+	var rows := PIXELS / STRIPS
+	var bytes := PackedByteArray()
+	bytes.resize(PIXELS * rows * 3)
+	var field := Places.field()
+	var step := HALF * 2.0 / PIXELS
+	# One row and one column more, to see which way the ground leans.
+	var wide := PIXELS + 1
+	var heights := PackedFloat32Array()
+	heights.resize(wide * (rows + 1))
+	for j in rows + 1:
+		for i in wide:
+			heights[j * wide + i] = field.graded_at(-HALF + i * step, -HALF + (strip * rows + j) * step)
+	for j in rows:
+		var z := -HALF + (strip * rows + j) * step
+		for i in PIXELS:
+			var x := -HALF + i * step
+			var h := heights[j * wide + i]
+			var lean := (heights[j * wide + i + 1] - h) + (heights[(j + 1) * wide + i] - h)
+			var tint := tint_of(field.biome_weights(x, z), h, lean / step)
+			if h > 0.0 and WorldField.has_river(z) and absf(x - field.river_x(z)) < step * 0.9:
+				tint = Color("4FA9C6")
+			var at := (j * PIXELS + i) * 3
+			bytes[at] = tint.r8
+			bytes[at + 1] = tint.g8
+			bytes[at + 2] = tint.b8
+	_strips[strip] = bytes
+
+
+static func tint_of(weights: Vector4, h: float, lean: float) -> Color:
+	if h <= WorldField.SEA:
+		return Color("4AA7C4").lerp(Color("1F5E88"), smoothstep(0.0, -28.0, h))
+	var high := Color("5F9A55").lerp(Color("8A8F86"), smoothstep(190.0, WorldField.TREELINE, h))
+	high = high.lerp(Color("F1F5F6"), smoothstep(WorldField.SNOWLINE - 25.0, WorldField.SNOWLINE + 15.0, h))
+	var dry := Color("E29A5C").lerp(Color("B7603A"), smoothstep(70.0, 200.0, h))
+	var low := Color("86B955").lerp(Color("A9B862"), smoothstep(40.0, 120.0, h))
+	var shore := Color("E6D3A0").lerp(Color("93B45C"), smoothstep(2.0, 14.0, h))
+	var tint := low * weights.x + high * weights.y + dry * weights.z + shore * weights.w
+	# Lit from the north-west, as maps are.
+	var lit := clampf(1.0 + lean * 0.95, 0.62, 1.28)
+	return Color(minf(tint.r * lit, 1.0), minf(tint.g * lit, 1.0), minf(tint.b * lit, 1.0))
+
+
+# Finding things
+
+func scale_now() -> float:
+	return _sheet.size.x / (HALF * 2.0) * _zoom
+
+
+## Where a world place is on the sheet.
+func place_on(spot: Vector2) -> Vector2:
+	return _sheet.size * 0.5 + (spot - _middle) * scale_now()
+
+
+func world_at(screen: Vector2) -> Vector2:
+	return _middle + (screen - _sheet.position - _sheet.size * 0.5) / scale_now()
+
+
+## The waypoint under the pointer, or nothing.
+func hit_id(screen: Vector2) -> String:
+	for point in Regions.waypoints():
+		if place_on(Places.flat([point["spot"][0], 0.0, 0.0])).distance_to(screen - _sheet.position) < HIT:
+			return point["id"]
+	return ""
+
+
+## Everything written on the map.
+func labels() -> Array[String]:
+	var found: Array[String] = []
+	for id in Places.PLACES:
+		found.append(String(Places.PLACES[id]["name"]))
+	return found
+
+
+func handle(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_zoom_at(event.position, 1.25 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8)
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				_from = event.position
+				_dragged = false
+			elif _pressing and not _dragged:
+				_click(event.position, false)
+			_pressing = event.pressed
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			_click(event.position, true)
+	elif event is InputEventMouseMotion and _pressing:
+		_dragged = _dragged or event.position.distance_to(_from) > DRAG
+		if _dragged:
+			_middle -= event.relative / scale_now()
+			_keep_inside()
+
+
+func _zoom_at(screen: Vector2, by: float) -> void:
+	var under := world_at(screen)
+	_zoom = clampf(_zoom * by, 1.0, MOST_ZOOM)
+	_middle += under - world_at(screen)
+	_keep_inside()
+
+
+func _keep_inside() -> void:
+	var room := HALF * (1.0 - 1.0 / _zoom)
+	_middle = _middle.clamp(Vector2(-room, -room), Vector2(room, room))
+
+
+func _click(screen: Vector2, remove_only: bool) -> void:
+	if not Rect2(_sheet.position, _sheet.size).has_point(screen):
+		return
+	if not remove_only:
+		var way := hit_id(screen)
+		if way != "" and play_root and play_root.has_method("fast_travel"):
+			play_root.fast_travel(way)
+			return
+	for i in Boot.location_marks.size():
+		var mark := Boot.location_marks[i]
+		if place_on(Vector2(mark.x, mark.z)).distance_to(screen - _sheet.position) < HIT:
+			Boot.location_marks.remove_at(i)
+			return
+	if not remove_only:
+		var spot := world_at(screen)
+		Boot.location_marks.append(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
+
+
+# Drawing
+
+func _draw() -> void:
+	draw_rect(get_viewport_rect(), Color(0.035, 0.05, 0.07))
+	draw_rect(Rect2(_sheet.position, _sheet.size).grow(5), Color(INK, 0.85))
+
+
+func _draw_sheet() -> void:
+	var land := Rect2(place_on(Vector2(-HALF, -HALF)), Vector2.ONE * HALF * 2.0 * scale_now())
+	_sheet.draw_rect(Rect2(Vector2.ZERO, _sheet.size), PAPER)
+	if _picture:
+		_sheet.draw_texture_rect(_picture, land, false)
+	else:
+		_text(_sheet, _sheet.size * 0.5, "DRAWING THE MAP", 20, DIM, true)
+	for k in range(-3, 4):
+		var line := k * 2000.0
+		_sheet.draw_line(place_on(Vector2(line, -HALF)), place_on(Vector2(line, HALF)), Color(0, 0, 0, 0.1), 1.0)
+		_sheet.draw_line(place_on(Vector2(-HALF, line)), place_on(Vector2(HALF, line)), Color(0, 0, 0, 0.1), 1.0)
+	for pass_over in 2:
+		for row in _lines:
+			var shown := PackedVector2Array()
+			for spot: Vector2 in row[0]:
+				shown.append(place_on(spot))
+			var look: Array = ROADS[row[1]]
+			_sheet.draw_polyline(shown, look[0] if pass_over else Color(0.16, 0.14, 0.13, 0.85), look[1] + (0.0 if pass_over else 2.6), true)
+	for row in COUNTRY_NAMES:
+		_text(_sheet, place_on(row[1]), row[0], 19, Color(INK, 0.92), true)
+	var me := _player_spot()
+	for id in Places.PLACES:
+		_draw_place(id, me)
+	for mark in Boot.location_marks:
+		var at := place_on(Vector2(mark.x, mark.z))
+		_sheet.draw_circle(at, 7.0, PAPER, true, -1.0, true)
+		_sheet.draw_circle(at, 5.0, MARK, true, -1.0, true)
+	_draw_vehicles()
+	if me.is_finite():
+		var at := place_on(me)
+		var nose: Vector3 = _nose()
+		_sheet.draw_circle(at, 19.0, Color(HERE, 0.28), true, -1.0, true)
+		_sheet.draw_circle(at, 19.0, Color(HERE, 0.9), false, 1.6, true)
+		_marker(_sheet, at, Vector2(nose.x, nose.z), HERE, 12.0)
+	# North, and how far a stretch of it is.
+	var corner := Vector2(_sheet.size.x - 34.0, 42.0)
+	_marker(_sheet, corner, Vector2.UP, INK, 11.0)
+	_text(_sheet, corner + Vector2(0, 26), "N", 16, INK, true)
+	var metres := 2000.0 if _zoom < 3.0 else (500.0 if _zoom < 9.0 else 100.0)
+	var foot := Vector2(18.0, _sheet.size.y - 18.0)
+	_sheet.draw_line(foot, foot + Vector2(metres * scale_now(), 0), INK, 3.0)
+	_text(_sheet, foot + Vector2(0, -8), "%d KM" % roundi(metres / 1000.0) if metres >= 1000.0 else "%d M" % roundi(metres), 13, INK, false)
+
+
+func _draw_place(id: StringName, me: Vector2) -> void:
+	var look := Places.PLACES[id]
+	var spot := Places.flat([id, 0.0, 0.0])
+	var at := place_on(spot)
+	# Step aside for the player's own marker.
+	if me.is_finite() and place_on(me).distance_to(at) < 30.0:
+		_sheet.draw_line(at, at + Vector2(-34, -20), Color(INK, 0.8), 1.5, true)
+		at += Vector2(-34, -20)
+	var way := _waypoint_at(id)
+	if way != "":
+		_sheet.draw_circle(at, 15.0, OPEN if _is_open(way) else Color(DIM, 0.8), false, 2.4, true)
+	Signs.badge(_sheet, look["icon"], at, look["tint"])
+	var named := String(look["name"]).to_upper()
+	var wide := get_theme_default_font().get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var right := at.x + 22.0 + wide < _sheet.size.x and at.x > place_on(me).x - 40.0 if me.is_finite() else true
+	_text(_sheet, at + Vector2(22.0 if right else -22.0 - wide, 5.0), named, 15, (look["tint"] as Color).lightened(0.3), false)
+
+
+func _draw_vehicles() -> void:
+	var rows: Array[Array] = []
+	for buggy: Variant in buggies.values():
+		if not is_instance_valid(buggy) or zone == null:
+			continue
+		var local: Vector3 = zone.to_local(buggy.global_position)
+		var at := place_on(Vector2(local.x, local.z))
+		var home: Array = []
+		for row in rows:
+			if (row[0] as Vector2).distance_to(at) < NEAR:
+				home = row
+				break
+		if home.is_empty():
+			home = [at, []]
+			rows.append(home)
+		(home[1] as Array).append(buggy)
+	for row in rows:
+		var parked: Array = row[1]
+		if parked.size() == 1:
+			var nose: Vector3 = -parked[0].global_basis.z
+			_marker(_sheet, row[0], Vector2(nose.x, nose.z), VEHICLE, 9.0)
+			continue
+		var foot: Vector2 = row[0] + Vector2(-(parked.size() - 1) * 7.0, 32.0)
+		for i in parked.size():
+			_marker(_sheet, foot + Vector2(i * 14.0, 0), Vector2.UP, VEHICLE, 7.5)
+
+
+func _draw_side() -> void:
+	var x := _sheet.position.x + _sheet.size.x + 34.0
+	var y := _sheet.position.y + 26.0
+	_text(_side, Vector2(x, y), "OPEN WORLD", 30, INK, false)
+	var me := _player_spot()
+	if me.is_finite():
+		_text(_side, Vector2(x, y + 34), Places.title_at(me.x, me.y), 19, HERE, false)
+	if zone:
+		_text(_side, Vector2(x, y + 62), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
+	y += 108.0
+	for id in Places.PLACES:
+		var look := Places.PLACES[id]
+		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])
+		_text(_side, Vector2(x + 34, y + 1), look["name"], 17, INK, false)
+		var way := _waypoint_at(id)
+		var note := ""
+		if me.is_finite():
+			var gap := me.distance_to(Places.flat([id, 0.0, 0.0]))
+			note = "HERE" if gap < 150.0 else "%.1f km" % (gap / 1000.0)
+		if way != "":
+			note += "    TRAVEL" if _is_open(way) else "    WAYPOINT LOCKED"
+		_text(_side, Vector2(x + 34, y + 19), note, 13, OPEN if way != "" and _is_open(way) else DIM, false)
+		y += 50.0
+	y += 16.0
+	_marker(_side, Vector2(x + 12, y), Vector2.UP, HERE, 10.0)
+	_text(_side, Vector2(x + 34, y + 5), "You", 15, INK, false)
+	_marker(_side, Vector2(x + 112, y), Vector2.UP, VEHICLE, 9.0)
+	_text(_side, Vector2(x + 132, y + 5), "Vehicle", 15, INK, false)
+	_side.draw_circle(Vector2(x + 222, y), 5.0, MARK, true, -1.0, true)
+	_text(_side, Vector2(x + 236, y + 5), "Mark", 15, INK, false)
+	var foot := _sheet.position.y + _sheet.size.y
+	_text(_side, Vector2(x, foot - 48), "DRAG  Move      WHEEL  Zoom", 14, DIM, false)
+	_text(_side, Vector2(x, foot - 26), "CLICK  Travel or mark", 14, DIM, false)
+	_text(_side, Vector2(x, foot - 4), "M / ESC  Close", 14, DIM, false)
+
+
+func _player_spot() -> Vector2:
+	var who: Variant = play_root.get("player") if play_root else null
+	if zone == null or not is_instance_valid(who):
+		return Vector2.INF
+	var local: Vector3 = zone.to_local(who.global_position)
+	return Vector2(local.x, local.z)
+
+
+func _nose() -> Vector3:
+	return -(play_root.player as Node3D).global_basis.z
+
+
+static func _waypoint_at(id: StringName) -> String:
+	for point in Places.WAYPOINTS:
+		if point["spot"][0] == id:
+			return point["id"]
+	return ""
+
+
+func _is_open(way: String) -> bool:
+	var ways: Variant = play_root.get("_waypoints") if play_root else null
+	return is_instance_valid(ways) and ways.is_unlocked(way)
+
+
+func _text(on: Control, at: Vector2, text: String, size_px: int, tint: Color, centred: bool) -> void:
+	var font := get_theme_default_font()
+	if centred:
+		at.x -= font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x * 0.5
+	on.draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, 5, Color(0.03, 0.05, 0.05, 0.85 * tint.a))
+	on.draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, tint)
+
+
+static func _marker(on: Control, at: Vector2, way: Vector2, tint: Color, size_px: float) -> void:
+	way = way.normalized() if way.length() > 0.001 else Vector2.UP
+	var side := way.orthogonal()
+	var shape := PackedVector2Array([at + way * size_px, at - way * size_px * 0.7 + side * size_px * 0.6, at - way * size_px * 0.7 - side * size_px * 0.6])
+	on.draw_colored_polygon(shape, tint)
+	shape.append(shape[0])
+	on.draw_polyline(shape, INK, 1.4, true)

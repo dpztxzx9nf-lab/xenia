@@ -15,10 +15,11 @@ func _ready() -> void:
 	add_child(p)
 	await ticks(40)
 	clear_all()
-	if p.zone.streamer:
-		p.zone.streamer.flush()
-	_check_drops()
-	_check_waypoints()
+	ok("the pass starts locked", not p._waypoints.is_unlocked("pass_outpost"))
+	ok("Red Mesa starts locked", not p._waypoints.is_unlocked("desert_pad"))
+	ok("the harbor starts locked", not p._waypoints.is_unlocked("harbor_gate"))
+	await _check_drops()
+	await _check_waypoints()
 	await _check_unlock_and_travel()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
@@ -51,8 +52,10 @@ func _check_drops() -> void:
 		seen[drop["region"]] = true
 		var region: Dictionary = Regions.region_at(Vector2(at.x, at.z))
 		ok("%s sits in %s" % [drop["cache"], drop["region"]], region["id"] == drop["region"], region["id"])
-		var far := Vector2(at.x - Run.CAMP.x, at.z - Run.CAMP.z).length()
+		var far := Vector2(at.x - Run.camp().x, at.z - Run.camp().z).length()
 		ok("%s is away from camp" % drop["cache"], far > 100.0, far)
+		put(at + Vector3.UP * 0.3)
+		await ticks(1)
 		var hit := below(Vector2(at.x, at.z), at.y + 10.0)
 		ok("%s stands on solid ground" % drop["cache"], not hit.is_empty() and absf(float(hit.get("y", 99.0)) - at.y) < 1.2, hit.get("y", "none"))
 		var packed := Run.new()
@@ -75,13 +78,13 @@ func _check_drops() -> void:
 func _check_waypoints() -> void:
 	ok("four fast-travel waypoints", Regions.waypoints().size() == 4, Regions.waypoints().size())
 	ok("Main Town starts unlocked", p._waypoints.is_unlocked("town_hub"))
-	ok("the pass starts locked", not p._waypoints.is_unlocked("pass_outpost"))
-	ok("Red Mesa starts locked", not p._waypoints.is_unlocked("desert_pad"))
-	ok("the harbor starts locked", not p._waypoints.is_unlocked("harbor_gate"))
 	for point in Regions.waypoints():
 		var at: Vector2 = point["at"]
 		var region: Dictionary = Regions.region_at(at)
 		ok("%s sits in %s" % [point["name"], point["region"]], region["id"] == point["region"], region["id"])
+		# Beside it, so as not to be what is stood on.
+		put(Vector3(at.x + 4.0, Places.height_at(at.x + 4.0, at.y) + 0.3, at.y))
+		await ticks(1)
 		var stand: Vector3 = p._waypoints.stand_at(String(point["id"]))
 		var hit := below(Vector2(stand.x, stand.z), stand.y + 8.0)
 		ok("%s stands on solid ground" % point["name"], not hit.is_empty() and absf(float(hit.get("y", 99.0)) + 0.12 - stand.y) < 0.8, [stand, hit.get("y", "none")])
@@ -98,19 +101,22 @@ func _check_waypoints() -> void:
 
 
 func _check_unlock_and_travel() -> void:
+	p._go_home()
+	_reset_unlocks()
+	p._waypoints.unlocked = {"town_hub": true}
+	await ticks(4)
 	p.fast_travel("pass_outpost")
 	await ticks(4)
 	ok("a locked waypoint does not travel", Regions.region_at(Vector2(here().x, here().z))["id"] == Regions.HOME_ID, here())
-	put(Vector3(28, p.zone.height_at(28, -668) + 0.2, -668))
-	if p.zone.streamer:
-		p.zone.streamer.flush()
+	var pass_at: Vector2 = Regions.waypoint_by_id("pass_outpost")["at"]
+	put(Vector3(pass_at.x + 2.0, Places.height_at(pass_at.x + 2.0, pass_at.y) + 0.2, pass_at.y))
 	await ticks(8)
 	ok("walking into the pass unlocks its waypoint", p._waypoints.is_unlocked("pass_outpost"), p._waypoints.unlocked)
 	p._travel_wait = 0.0
 	p.fast_travel("town_hub")
 	await ticks(8)
-	var town: Vector3 = p._waypoints.stand_at("town_hub")
-	ok("fast travel returns to Main Town Hub", here().distance_to(town) < 2.5, here())
+	var hub: Vector3 = p._waypoints.stand_at("town_hub")
+	ok("fast travel returns to Main Town Hub", here().distance_to(hub) < 2.5, here())
 	ok("fast travel leaves the player on foot", not p._riding())
 	p._waypoints.unlocked["desert_pad"] = true
 	p._waypoints.unlocked["harbor_gate"] = true
@@ -134,8 +140,6 @@ func _check_unlock_and_travel() -> void:
 	p._show_run(p._run.pack())
 	var crate: Vector3 = Run.drop_spot(12)
 	put(crate + Vector3(1.4, 0.2, 0))
-	if p.zone.streamer:
-		p.zone.streamer.flush()
 	await ticks(8)
 	ok("the harbor crate can be picked up", p._run.take(Net.local_id, here()), [p._run.phase, here(), crate])
 	p._show_run(p._run.pack())

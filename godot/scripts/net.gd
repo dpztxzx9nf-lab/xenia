@@ -14,7 +14,7 @@ signal world_event(data: Dictionary)
 const DEFAULT_RELAY := "wss://xenia-relay.thinkcore.io/ws"
 # Games that share zombies must agree on how, and on where the walls are. Change this name
 # when either changes, so an older game never lands in a world it cannot follow.
-const SHARED_WORLD := "ZONE3"
+const SHARED_WORLD := "FIELD1"
 const CONNECT_TIMEOUT := 6.0
 const DEDICATED_TIMEOUT := 2.8
 

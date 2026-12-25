@@ -4,6 +4,8 @@ extends Node
 
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
+const Regions := preload("res://scripts/world_regions.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 
 var port := 7788
 var fails := 0
@@ -17,6 +19,7 @@ func ok(what: String, good: bool, extra: Variant = "") -> void:
 
 
 func _ready() -> void:
+	Regions.live = true
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
 			port = int(arg.trim_prefix("--port="))
@@ -81,7 +84,7 @@ func _process(_delta: float) -> void:
 		var prey := _a.nearest_zombie()
 		if prey.is_empty() and _a.wait < 8.0:
 			if _a.due():
-				_a.chase(Vector3(-50, _a.ground_y, 8))
+				_a.chase(Vector3(0, _a.ground_y, 8))
 			if _b.due():
 				_b.follow_pose(_a.at)
 			return
@@ -125,8 +128,10 @@ func _check_hello() -> void:
 		ok("server parked %s" % id, _a.seats.has(id) and _b.seats.has(id))
 		if _a.places.has(id):
 			var spot: Vector3 = _a.places[id]
-			# Zone space is the world x/z at the pole.
 			ok("%s is at its pull-off" % id, Vector2(spot.x, spot.z).distance_to(Highway.spot(id)) < 2.0, spot)
+			ok("%s stands on the ground there" % id, absf(spot.y - Boot.PLANET_RADIUS - Places.height_at(spot.x, spot.z)) < 0.1, spot.y - Boot.PLANET_RADIUS)
+	ok("both are told the same hour", _a.clock_at > 0.0 and absf((_a.clock_at - _a.tick_at / 60.0) - (_b.clock_at - _b.tick_at / 60.0)) < 0.03, [_a.clock_at, _b.clock_at])
+	ok("the hour is in the welcome", _a.hours >= 0.0 and _a.hours < 24.0, _a.hours)
 
 
 func _seated_together() -> bool:
@@ -160,6 +165,9 @@ class Rider:
 	var dead: Dictionary = {}
 	var prey := 0
 	var ground_y := 18000.4
+	var clock_at := 0.0
+	var tick_at := 0.0
+	var hours := -1.0
 	var pose_gap := 0
 	var next_send := 0
 	var claim := 1
@@ -185,7 +193,7 @@ class Rider:
 		return true
 
 	func _joined(_who: ENetPacketPeer) -> void:
-		link.send({"op": "auth", "world": "ZONE3", "name": name, "ticket": "", "look": {}}, true)
+		link.send({"op": "auth", "world": Net.SHARED_WORLD, "name": name, "ticket": "", "look": {}}, true)
 
 	func _heard(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
 		var op := String(data.get("op", ""))
@@ -194,6 +202,7 @@ class Rider:
 			vehicles = int(data.get("vehicles", 0)) == 1
 			at = WorldNet.vec3(data.get("spawn", [0, 18000, 0]))
 			ground_y = at.y
+			hours = float(data.get("world_time_hours", -1.0))
 			ready = true
 			link.send({"op": "hello", "look": {}}, true)
 			link.send({"op": "vehicle_hello"}, true)
@@ -213,6 +222,8 @@ class Rider:
 			var ow = data.get("ow", {})
 			if typeof(ow) != TYPE_DICTIONARY:
 				return
+			clock_at = float(ow.get("clock", 0.0))
+			tick_at = float(data.get("tick", 0))
 			zombies.clear()
 			for row in ow.get("z", []):
 				if typeof(row) == TYPE_ARRAY and row.size() >= 4:
@@ -250,7 +261,7 @@ class Rider:
 	func drive_north(mps: float) -> void:
 		speed = mps
 		at.z -= mps * 0.125
-		at.x = -50.0
+		at.x = move_toward(at.x, 0.0, 2.0)
 		at.y = ground_y
 		# About 8 Hz, so each step is past the walking clamp. A seated rider must still be accepted.
 		_pose(mps)

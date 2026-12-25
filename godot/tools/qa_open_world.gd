@@ -2,6 +2,8 @@ extends Node
 ## Open world checks, played alone with real input:
 ## godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin
 
+const Places := preload("res://scripts/world_gen/live_places.gd")
+
 var p: Node3D
 var fails := 0
 
@@ -12,8 +14,15 @@ func ok(what: String, good: bool, extra: Variant = "") -> void:
 
 
 func put(at: Vector3) -> void:
-	p.player.global_position = p.zone.to_global(at)
+	# Loads the ground there, as every long jump in the game does.
+	p.player.global_position = p._open_ground(at)
 	p.player.velocity = Vector3.ZERO
+	p._snap_footing()
+
+
+## A spot in Main Town, over whatever stands there.
+func town(x: float, z: float, up := 0.2) -> Vector3:
+	return Places.stand([&"main_street", x, z]) + Vector3.UP * up
 
 
 func here() -> Vector3:
@@ -41,40 +50,40 @@ func _ready() -> void:
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(40)
-	ok("starts standing in camp", p.zone.in_camp(p.player.global_position) and p.player.is_on_floor(), here())
+	ok("starts standing in the plaza", p.zone.in_camp(p.player.global_position) and p.player.is_on_floor(), here())
 	ok("zombies near on arrival", p._zombies.size() > 0, p._zombies.size())
-	# From camp to the street at a sprint.
-	var from := here()
+	# From the plaza to the street at a sprint.
 	face(Vector3.RIGHT)
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	var t := 0
-	while here().x < -20.0 and t < 900:
+	while here().x < -4.0 and t < 900:
 		t += 1
 		await get_tree().physics_frame
-	ok("sprints out of the gate to Main Street", here().x >= -20.0, "%.1f s, %s" % [t / 60.0, here()])
+	ok("sprints out of the plaza to Main Street", here().x >= -4.0, "%.1f s, %s" % [t / 60.0, here()])
 	Input.action_release("sprint")
 	clear_all()
-	put(Vector3(-8, 0.2, 0))
+	put(town(-8, 0))
 	await ticks(5)
 	face(Vector3.RIGHT)
 	await ticks(240)
-	ok("walks across the pole", here().x > 4.0, here())
-	put(Vector3(5, 0.2, 5.0 - 1.2))
-	face(Vector3.BACK)
+	ok("walks across the crossing", here().x > 4.0, here())
+	put(town(-8.4, -5))
+	var street := here().y
+	face(Vector3.LEFT)
 	await ticks(60)
-	ok("steps up the kerb", here().y > 0.05, here())
-	# Through the hardware store and out of the back.
-	put(Vector3(-17.5, 0.3, -5))
-	face(Vector3.FORWARD)
+	ok("steps up the kerb", here().x < -9.6 and here().y > street - 0.13, here())
+	# Into the hardware store.
+	put(town(-16.0, -43.6, 0.4))
+	face(Vector3.LEFT)
 	await ticks(75)
-	ok("walks in through a shop door", here().z < -9.0, here())
+	ok("walks in through a shop door", here().x < -20.0, here())
 	Input.action_release("move_forward")
-	# A zombie in the yard finds the way inside.
-	put(Vector3(-17.5, 0.3, -13))
+	# A zombie in the street comes in after them.
+	put(town(-22.5, -43.6, 0.4))
 	await ticks(5)
 	p._packs[0].left = 0
-	var z: CharacterBody3D = p._make_zombie(9001, p.zone.to_global(Vector3(-17, 0.1, 3)), false, 0, false, 0)
+	var z: CharacterBody3D = p._make_zombie(9001, p.zone.to_global(town(-6, -43.6, 0.1)), false, 0, false, 0)
 	z._chasing = true
 	var hp: float = p.player.health
 	t = 0
@@ -83,35 +92,47 @@ func _ready() -> void:
 		await get_tree().physics_frame
 	ok("zombie comes indoors and bites", p.player.health < hp, "%.1f s, health %d" % [t / 60.0, p.player.health])
 	# Camp is safe.
-	put(p.Zone.CAMP + Vector3(16, 0.2, 0))
-	z.global_position = p.zone.to_global(p.Zone.CAMP + Vector3(27, 0.2, 0))
+	put(Places.camp() + Vector3(8, 0.2, 5))
+	z.global_position = p.zone.to_global(Places.camp() + Vector3(27, 0.2, 5))
 	hp = p.player.health
 	await ticks(300)
 	ok("zombies leave people in camp alone", p.player.health == hp and not z._chasing, p.zone.to_local(z.global_position))
 	# Refill.
 	p.player.equip_weapon("m4")
 	p.player.health = 40
-	put(p.Zone.SUPPLIES + Vector3(0, 0.2, 2.2))
+	put(Places.supplies() + Vector3(2.0, 0.2, 0))
 	await ticks(10)
 	Input.action_press("interact")
 	await ticks(2)
 	Input.action_release("interact")
 	await ticks(2)
 	ok("refills at the supply table", p.player.health == 100.0, p._prompt.text)
-	put(Vector3(40, 0.2, 0))
+	put(town(40, 0))
 	await ticks(5)
 	p.player.take_damage(500)
 	await ticks(150)
-	ok("back in camp after dying alone", not p.player.dying and p.zone.in_camp(p.player.global_position), here())
-	put(Vector3(30, -1.5, 30))
+	ok("back in the plaza after dying alone", not p.player.dying and p.zone.in_camp(p.player.global_position), here())
+	put(town(44, 8, -1.5))
 	await ticks(20)
-	ok("lifted back up after falling through", here().y > -0.1, here())
-	put(Vector3(0, p.zone.height_at(0, 400) + 0.3, 400))
+	ok("lifted back up after falling through", here().y > town(44, 8, -0.1).y, here())
+	var edge := _harbor_edge()
+	put(Vector3(edge.x, Places.height_at(edge.x, edge.y - 25.0) + 0.3, edge.y - 25.0))
 	await ticks(10)
 	face(Vector3.BACK)
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	await ticks(720)
-	ok("walks south into Coastal Harbor", here().z > 420.0 and here().y > -20.0, here())
+	ok("walks south into Coastal Harbor", Places.region_at(Vector2(here().x, here().z))["id"] == Places.HARBOR and absf(here().y - Places.height_at(here().x, here().z)) < 0.6, [edge, here(), Places.height_at(here().x, here().z)])
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+## Where the road south out of town crosses into the harbor's country.
+func _harbor_edge() -> Vector2:
+	var roads := Places.field().roads
+	for line in roads.lines:
+		for i in range(line["first"], line["first"] + line["count"]):
+			var at := Vector2(roads.px[i], roads.pz[i])
+			if at.y > 400.0 and absf(at.x) < 1200.0 and Places.region_at(at)["id"] == Places.HARBOR:
+				return at
+	return Vector2.ZERO

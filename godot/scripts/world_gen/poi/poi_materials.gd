@@ -4,7 +4,7 @@ extends RefCounted
 ## saturated; colour lives on the vertices, so a whole place is only a handful of draws.
 ## Ask for materials on the main thread only.
 
-enum Coat { MATTE, GLOW, GLASS }
+enum Coat { MATTE, GLOW, GLASS, PANE }
 
 const CREAM := Color("e8d7ae")
 const WHITE := Color("e9e4d6")
@@ -60,6 +60,11 @@ static func skin(kind: Coat) -> StandardMaterial3D:
 				paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 				paint.albedo_color = Color(1, 1, 1, 0.34)
+			Coat.PANE:
+				# Someone is home: whoever runs the night turns this up.
+				paint.emission_enabled = true
+				paint.emission = PANE_WARM
+				paint.emission_energy_multiplier = 0.0
 		_made[kind] = paint
 	return _made[kind]
 

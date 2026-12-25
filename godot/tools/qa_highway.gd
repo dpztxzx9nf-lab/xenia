@@ -9,7 +9,7 @@ const LANE_MIDDLE := 1.9
 func _ready() -> void:
 	Engine.max_fps = 0
 	seed(3)
-	p = load("res://scenes/play.tscn").instantiate()
+	p = load("res://tools/classic_world.tscn").instantiate()
 	add_child(p)
 	await ticks(40)
 	clear_all()

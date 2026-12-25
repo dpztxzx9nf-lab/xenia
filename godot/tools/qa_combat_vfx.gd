@@ -65,6 +65,8 @@ func _ready() -> void:
 	_surfaces()
 	await _classes()
 	await _no_new_nodes()
+	_holes()
+	await _brass()
 	await _marks()
 	await _armor()
 	await _direction()
@@ -149,6 +151,74 @@ func _no_new_nodes() -> void:
 	ok("the pools keep their size", within)
 	await ticks(110)
 	ok("the pool sleeps when nothing is flying", not pool.is_processing() and pool._now == 0.0)
+
+
+## Bullet holes lie on what was shot, keep to their number and move with the world.
+func _holes() -> void:
+	var marks: MultiMeshInstance3D = pool.marks
+	marks.clear()
+	var wall: StaticBody3D = find_child("SteelWall", false, false)
+	var spot: Vector3 = _base + Vector3(1, 2, -13.5)
+	FX.impact(self, spot, Vector3.BACK, wall, Vector3.FORWARD)
+	var place: Transform3D = marks._places[0]
+	ok("a hole lies flat on the wall, just clear of it", marks.laid > 0 and place.basis.z.normalized().dot(Vector3.BACK) > 0.999 and place.origin.z > spot.z and place.origin.distance_to(spot) < 0.01)
+	var side := true
+	for way: Vector3 in [Vector3.UP, Vector3.DOWN, Vector3.LEFT, Vector3(1, 2, 3).normalized()]:
+		marks.lay(spot, way, "dirt")
+		var basis: Basis = marks._places[marks._next - 1].basis
+		side = side and basis.z.normalized().dot(way) > 0.999 and basis.determinant() > 0.0
+	ok("whichever way it faces", side)
+	var before: int = marks.laid
+	var car := CharacterBody3D.new()
+	add_child(car)
+	FX.impact(self, spot, Vector3.BACK, car)
+	marks.lay(spot, Vector3.BACK, "flesh")
+	ok("none on what moves or bleeds", marks.laid == before)
+	car.free()
+	for i in marks.ROOM * 3:
+		FX.impact(self, spot, Vector3.BACK, wall)
+	ok("there are never more than their number", marks._places.size() == marks.ROOM and marks.multimesh.visible_instance_count == marks.ROOM and marks.multimesh.instance_count == marks.ROOM)
+	var was: Vector3 = marks._places[5].origin
+	FX.shift_world(self, Vector3(100, 0, -40))
+	ok("they move with the world", marks._places[5].origin.distance_to(was + Vector3(100, 0, -40)) < 0.01)
+	marks._process(marks.LIFE + 0.1)
+	ok("and are gone in the end", not marks.visible and marks._places.is_empty() and not marks.is_processing())
+
+
+## A case is thrown, lands and lies on the floor, on the planet and in the flat live world.
+func _brass() -> void:
+	for flat: bool in [false, true]:
+		var title := "in the flat world" if flat else "on the planet"
+		var floor_at := _base
+		Boot.flat_world = flat
+		if flat:
+			# The live world keeps its origin close by.
+			var ground := _block(Vector3.ZERO, Vector3(20, 1, 20))
+			ground.position = Vector3(300, 3, 300)
+			floor_at = Vector3(300, 3.5, 300)
+			await ticks(2)
+		var shell := MeshInstance3D.new()
+		shell.set_script(preload("res://scripts/casing.gd"))
+		shell.pooled = true
+		add_child(shell)
+		shell.again()
+		shell.shape(0.005, 0.045, false)
+		shell.global_position = floor_at + Vector3(1, 1.3, 1)
+		shell.vel = Vector3(1.8, 1.5, 0.2)
+		await ticks(20)
+		ok("brass flies " + title, shell.visible and shell.global_position.y > floor_at.y + 0.1)
+		await ticks(80)
+		ok("brass comes to rest " + title, shell.visible and shell._resting and absf(shell.global_position.y - floor_at.y) < 0.03 and absf(shell.global_basis.y.y) < 0.05, "%.3f m up" % (shell.global_position.y - floor_at.y))
+		await ticks(70)
+		ok("brass is put away " + title, not shell.visible and not shell.is_physics_processing())
+		shell.free()
+	Boot.flat_world = false
+	player.equip_weapon("m4")
+	await ticks(4)
+	for i in player.MAX_CASINGS + 9:
+		player._eject_casing()
+	var newest: Node3D = player._casings[(player._next_casing - 1 + player.MAX_CASINGS) % player.MAX_CASINGS]
+	ok("the newest shot always has its case", newest.visible and newest.life == newest.LIFE and player._casings.size() == player.MAX_CASINGS)
 
 
 func _zombie(armored: bool) -> CharacterBody3D:

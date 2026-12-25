@@ -2,6 +2,9 @@ extends CanvasLayer
 ## Fast field overlay for the firearm in hand: muzzle, optic, magazine and grip.
 ## Choices write straight through WeaponBuild so the next session keeps them.
 
+## Someone wants the blueprint mods instead. Only the benches of the open world listen.
+signal mods_wanted
+
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const INK := Color("FFF4D6")
@@ -24,6 +27,7 @@ var _title: Label
 var _stats: Label
 var _rows: VBoxContainer
 var _close: Button
+var _mods: Button
 
 
 func _init() -> void:
@@ -109,6 +113,11 @@ func _build() -> void:
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", 8)
 	stack.add_child(_rows)
+	_mods = Button.new()
+	_mods.text = "BLUEPRINT MODS"
+	_mods.custom_minimum_size.y = 36
+	_mods.pressed.connect(func() -> void: mods_wanted.emit())
+	stack.add_child(_mods)
 	_close = Button.new()
 	_close.text = "CLOSE"
 	_close.custom_minimum_size.y = 36
@@ -123,6 +132,7 @@ func _refresh() -> void:
 	var gun: Dictionary = Weapons.spec(kind)
 	_title.text = "%s  ·  WEAPON BENCH" % String(gun.get("label", kind)).to_upper()
 	_stats.text = _stat_line()
+	_mods.visible = not mods_wanted.get_connections().is_empty()
 	for child in _rows.get_children():
 		child.queue_free()
 	for field: Dictionary in FIELD:
@@ -131,7 +141,9 @@ func _refresh() -> void:
 			continue
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
-		row.add_child(_label(String(field["label"]), 14, GOLD))
+		# A blueprint mod covers what is fitted under it.
+		var over := WeaponBuild.Mods.holding(kind, category)
+		row.add_child(_label(String(field["label"]) + ("" if over == "" else "  ·  UNDER THE %s" % WeaponBuild.Mods.SPECS[over]["short"]), 14, GOLD))
 		var picks := HBoxContainer.new()
 		picks.add_theme_constant_override("separation", 6)
 		var chosen := WeaponBuild.part_id(kind, category)

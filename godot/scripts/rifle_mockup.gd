@@ -7,6 +7,7 @@ extends Node3D
 const Attachments := preload("res://scripts/weapon_attachments.gd")
 const Forge := preload("res://scripts/weapon_forge.gd")
 const Guns := preload("res://scripts/forge_guns.gd")
+const Mods := preload("res://scripts/weapon_mods/weapon_mod_meshes.gd")
 const FOLDER := "res://mockup_assets/weapons/"
 const SHADER := preload("res://shaders/weapon.gdshader")
 const GLASS := preload("res://shaders/sight_glass.gdshader")
@@ -139,7 +140,7 @@ func show_kind(kind: String) -> void:
 	add_child(model)
 	var build := {}
 	if use_saved_build and WeaponBuild.supports(kind):
-		build = preview_spec if not preview_spec.is_empty() else WeaponBuild.current(kind)
+		build = preview_spec if not preview_spec.is_empty() else WeaponBuild.worn(kind)
 	_add_part(model, "Body", kind, build)
 	for part: String in PARTS.get(kind, []):
 		_parts[part] = _add_part(model, part.capitalize(), kind + "_" + part, build)
@@ -165,8 +166,12 @@ func show_kind(kind: String) -> void:
 		# Their moving parts are modelled about their own pins, so they need placing at once.
 		animate(0.0, -1.0)
 	if build.is_empty():
+		if use_saved_build:
+			Mods.fit_melee(model, kind)
 		return
 	Attachments.fit(self, model, kind, build, _parts)
+	if build.has("mods"):
+		Mods.fit_gun(self, model, kind, build, _parts)
 	if preview_active != "":
 		Attachments.mark(model, kind, build, preview_active)
 	if _mag:

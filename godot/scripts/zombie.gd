@@ -445,6 +445,17 @@ func _in_open_world() -> bool:
 	return arena_speed <= 0.0
 
 
+## 0 unaware, 1 investigating a noise, 2 alerted and chasing.
+func awareness() -> int:
+	if dead:
+		return 0
+	if _chasing:
+		return 2
+	if _lure_left > 0.0:
+		return 1
+	return 0
+
+
 ## Middle of the body, used for aiming.
 func aim_center() -> Vector3:
 	return global_position + _movement_up() * (0.28 if _low() else (0.5 if asleep else 1.0 * BUILD[kind].y))

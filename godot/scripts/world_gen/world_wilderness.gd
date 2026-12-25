@@ -6,6 +6,7 @@ extends RefCounted
 ## Near tiles draw all of it. The next ring draws the larger trees among the same ones
 ## with a simpler mesh, so a forest does not end 300 m away.
 
+const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 const CELL := 8.0
 const FAR_CELL := 24.0  # a whole number of cells
 const SEED := 77003
@@ -56,6 +57,8 @@ static func _pick(field: WorldField, x: float, z: float, luck: float, which: flo
 		if Vector2(x - pad["x"], z - pad["z"]).length_squared() < pow(pad["inner"] + 14.0, 2.0):
 			return []
 	if field.roads and field.roads.gap_at(x, z) < ROAD_CLEAR:
+		return []
+	if Density.clears(field, x, z, 2.0):
 		return []
 	if WorldField.has_river(z) and absf(x) < 1000.0 and absf(x - field.river_x(z)) < 32.0:
 		return []

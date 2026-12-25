@@ -14,6 +14,7 @@ const ZOMBIE := Color("E8453C")
 const DROP := Color("FF8A2A")
 const HOTSPOT := Color("C4453A")
 const EXTRACT := Color("5CE1FF")
+const CLAN := Color("9AA7B8")  # A clan base that nobody holds.
 
 
 static func has_waypoint() -> bool:
@@ -32,6 +33,16 @@ static func set_waypoint(at: Vector3) -> void:
 
 static func clear_waypoint() -> void:
 	Boot.location_marks.clear()
+
+
+## A clan base: a small house in the clan's colour, with a lit doorway while it has power. `row` is
+## one of clan_bases.gd's markers.
+static func base_sign(on: CanvasItem, at: Vector2, size: float, row: Dictionary, fade := 1.0) -> void:
+	var tint: Color = row["tint"]
+	for grown: float in [1.32, 1.0]:
+		var r := size * grown
+		solid(on, PackedVector2Array([at + Vector2(-r, -r * 0.1), at + Vector2(0, -r), at + Vector2(r, -r * 0.1), at + Vector2(r * 0.74, r * 0.85), at + Vector2(-r * 0.74, r * 0.85)]), Color(SLATE if grown > 1.0 else tint, fade))
+	on.draw_rect(Rect2(at + Vector2(-size * 0.24, 0), Vector2(size * 0.48, size * 0.85)), Color(Color("FFF0B8") if row["power"] else SLATE, fade))
 
 
 static func metres(gap: float) -> String:

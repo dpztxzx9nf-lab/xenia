@@ -261,6 +261,17 @@ func _draw_icons() -> void:
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
 				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_icons.draw_set_transform(Vector2.ZERO)
+	if play_root.get("clan_bases") and zone:
+		var here := zone.to_local(_origin)
+		for row: Dictionary in play_root.clan_bases.markers():
+			var spot := _spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y)))
+			if _place_sign(spot, SIGHT, 12.0, row["tint"]):
+				Pins.base_sign(_icons, Vector2.ZERO, 7.0, row)
+				if row["claimed"]:
+					var font := get_theme_default_font()
+					var wide := font.get_string_size(row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+					_icons.draw_string(font, Vector2(-wide * 0.5, 19), row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Pins.INK)
+			_icons.draw_set_transform(Vector2.ZERO)
 	for buggy: Variant in buggies.values():
 		if is_instance_valid(buggy) and buggy.local_seat() < 0 and _place_sign(_spot(buggy.global_position), SIGHT, 12.0, Pins.VEHICLE):
 			_draw_vehicle(_heading_on_map(buggy))

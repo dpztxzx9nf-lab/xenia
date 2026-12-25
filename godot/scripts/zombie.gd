@@ -174,6 +174,7 @@ var _lamp_wait := 0.0
 var _lit := 0.0
 var _lure := Vector3.INF  # Where the noise or the light was that it goes to see.
 var _lure_left := 0.0
+var _bashing := false  # It swings at what stands between it and the lure.
 var _listen_wait := 0.0
 var _beam_left := 0.0
 var _stunned := 0.0
@@ -901,7 +902,7 @@ func _physics_process(delta: float) -> void:
 	var planar := velocity - up * velocity.dot(up)
 	if (_swing_in >= 0.0 or _howl_left > 0.0 or _chasing and (_flinch_t > 0.0 or _stunned > 0.0)) and player:
 		# Also when a hit drives it back: it staggers, it does not turn round.
-		Boot.face_direction(self, up, player.global_position - global_position)
+		Boot.face_direction(self, up, _goal() - global_position)
 	elif planar.length() > 0.15:
 		Boot.face_direction(self, up, planar)
 	else:
@@ -1137,11 +1138,17 @@ func _spacing(up: Vector3) -> Vector3:
 	return push
 
 
+## Where it wants to be: at the noise or the light it goes to see, or else at whoever it is after.
+func _goal() -> Vector3:
+	return _lure if _lure_left > 0.0 else player.global_position
+
+
 func _blocking_barricade() -> Node:
 	if player == null or not is_inside_tree():
 		return null
 	var up := _movement_up()
-	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, player.global_position + up * 0.9, 1)
+	var goal := _goal()
+	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, goal + up * 0.9, 1)
 	query.exclude = [get_rid()]
 	if player is CollisionObject3D:
 		query.exclude.append(player.get_rid())
@@ -1155,11 +1162,11 @@ func _blocking_barricade() -> Node:
 	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("breakable"):
 		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
 	for door in get_tree().get_nodes_in_group("hinged_doors"):
-		if door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, player.global_position):
+		if door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, goal):
 			return door
 	for node in get_tree().get_nodes_in_group("barricades"):
 		if node is Node3D and global_position.distance_to(node.global_position) <= HIT_REACH + 0.55:
-			var gap: Vector3 = (player.global_position - global_position).slide(up)
+			var gap: Vector3 = (goal - global_position).slide(up)
 			var to_wall: Vector3 = (node.global_position - global_position).slide(up)
 			if gap.length() > 0.2 and to_wall.length() > 0.05 and gap.normalized().dot(to_wall.normalized()) > 0.35:
 				return node
@@ -1209,7 +1216,7 @@ func _try_hit_player(delta: float) -> void:
 		if wall:
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
-					wall.hurt(DAMAGE[kind], player.global_position - global_position)
+					wall.hurt(DAMAGE[kind], _goal() - global_position)
 				else:
 					wall.hurt(DAMAGE[kind])
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
@@ -1232,6 +1239,7 @@ func _try_hit_player(delta: float) -> void:
 		return
 	_hit_cd = HIT_COOLDOWN[kind]
 	_swing_in = Humanoid.ATTACK_LANDS[kind]
+	_bashing = _lure_left > 0.0
 	humanoid.attack()
 	_play_aggro()
 	swung.emit()
@@ -1294,7 +1302,8 @@ func _update_mood() -> void:
 	if is_called() and player == called_to:
 		_chasing = true
 		return
-	var dist := global_position.distance_to(player.global_position)
+	# Someone lying low in a blacked-out base is that much harder to make out.
+	var dist := global_position.distance_to(player.global_position) / float(player.get_meta(&"exposure", 1.0))
 	if _chasing:
 		_chasing = dist <= lose_range
 	else:
@@ -1318,6 +1327,8 @@ func _listen(delta: float) -> void:
 
 
 func _follow_lure() -> void:
+	if _bashing and _swing_in >= 0.0 and _lure_left > 0.0:
+		return
 	if is_called() or _ambush_left > 0.0 or _swing_in >= 0.0:
 		_lure_left = 0.0
 		return

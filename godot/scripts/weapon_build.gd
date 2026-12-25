@@ -7,6 +7,7 @@ signal changed
 
 const Sockets := preload("res://scripts/weapon_sockets.gd")
 const Attachments := preload("res://scripts/weapon_attachments.gd")
+const Mods := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const PATH := "user://weapon_builds.cfg"
 const QA_PATH := "user://weapon_builds_qa.cfg"
 const PRIMARY := "m4"
@@ -194,6 +195,23 @@ func part_id(kind: String, category: String) -> String:
 	return String((_saved[kind] if _saved.has(kind) else defaults(kind))[category])
 
 
+## The saved build with any blueprint mods in place of the parts they cover. The mods are the
+## open world's alone. Anywhere else this is the saved build.
+func worn(kind: String) -> Dictionary:
+	return Mods.over(kind, current(kind))
+
+
+func worn_id(kind: String, category: String) -> String:
+	return part_id(kind, category) if Mods.on(kind).is_empty() or not supports(kind) else String(worn(kind)[category])
+
+
+## The blueprint mods that are fitted have changed.
+func mods_changed() -> void:
+	_sights.clear()
+	revision += 1
+	changed.emit()
+
+
 func set_draft(kind: String, category: String, value: String) -> void:
 	for part in parts(kind, category):
 		if String(part["id"]) == value:
@@ -254,18 +272,18 @@ func extended_size(base: int) -> int:
 
 
 func mag_size(kind: String, base: int) -> int:
-	if part_id(kind, "magazine") != "extended":
+	if worn_id(kind, "magazine") != "extended" and not Mods.has(kind, Mods.DRUM):
 		return base
 	return extended_size(base)
 
 
 func reload_scale(kind: String) -> float:
-	return 1.08 if part_id(kind, "magazine") == "extended" else 1.0
+	return 1.08 if worn_id(kind, "magazine") == "extended" else 1.0
 
 
 func recoil_scale(kind: String) -> float:
-	var scale := 1.0
-	match part_id(kind, "muzzle"):
+	var scale := Mods.recoil_scale(kind)
+	match worn_id(kind, "muzzle"):
 		"suppressor":
 			scale *= 0.94
 		"compensator":
@@ -296,7 +314,7 @@ func spread_scale(kind: String) -> float:
 
 ## For the saved build, or for the one given.
 func flash_scale(kind: String, build: Dictionary = {}) -> float:
-	match String(build.get("muzzle", part_id(kind, "muzzle"))):
+	match String(build.get("muzzle", worn_id(kind, "muzzle"))):
 		"suppressor":
 			return 0.16
 		"compensator":
@@ -305,17 +323,17 @@ func flash_scale(kind: String, build: Dictionary = {}) -> float:
 
 
 func suppressed(kind: String, build: Dictionary = {}) -> bool:
-	return String(build.get("muzzle", part_id(kind, "muzzle"))) == "suppressor"
+	return String(build.get("muzzle", worn_id(kind, "muzzle"))) == "suppressor"
 
 
 func compensated(kind: String, build: Dictionary = {}) -> bool:
-	return String(build.get("muzzle", part_id(kind, "muzzle"))) == "compensator"
+	return String(build.get("muzzle", worn_id(kind, "muzzle"))) == "compensator"
 
 
 ## Share of the bare gunshot radius zombies hear. A suppressor cuts it by about 60%.
 func stimuli_scale(kind: String, build: Dictionary = {}) -> float:
 	if suppressed(kind, build):
-		return 0.40
+		return 0.40 * Mods.hush(kind)
 	if compensated(kind, build):
 		return 1.18
 	return 1.0
@@ -358,7 +376,7 @@ func sight_def(kind: String, base: Dictionary, build: Dictionary = {}) -> Dictio
 	if not build.is_empty():
 		return _sight(kind, base, build)
 	if not _sights.has(kind):
-		_sights[kind] = _sight(kind, base, current(kind))
+		_sights[kind] = _sight(kind, base, worn(kind))
 	return _sights[kind]
 
 
@@ -398,6 +416,10 @@ func _sight(kind: String, base: Dictionary, build: Dictionary) -> Dictionary:
 		gun["time"] = float(gun["time"]) * 0.94
 	if String(build["stock"]) == "tactical":
 		gun["time"] = float(gun["time"]) * 0.94
+	if Mods.OPTIC in build.get("mods", []):
+		gun["time"] = float(gun["time"]) * Mods.AIM_TIME
+		if gun.has("mark"):
+			gun["mark"] = [gun["mark"][0], gun["mark"][1], Mods.AMBER]
 	return gun
 
 

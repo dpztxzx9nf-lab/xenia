@@ -63,6 +63,28 @@ static func base_sign(on: CanvasItem, at: Vector2, size: float, row: Dictionary,
 		var r := size * grown
 		solid(on, PackedVector2Array([at + Vector2(-r, -r * 0.1), at + Vector2(0, -r), at + Vector2(r, -r * 0.1), at + Vector2(r * 0.74, r * 0.85), at + Vector2(-r * 0.74, r * 0.85)]), Color(SLATE if grown > 1.0 else tint, fade))
 	on.draw_rect(Rect2(at + Vector2(-size * 0.24, 0), Vector2(size * 0.48, size * 0.85)), Color(Color("FFF0B8") if row["power"] else SLATE, fade))
+	if row.get("claimed", false) and row.has("emblem"):
+		_emblem_mark(on, at + Vector2(0, -size * 0.28), size * 0.28, String(row["emblem"]), Color(INK, fade))
+	if row.get("claimed", false) and row.has("second"):
+		on.draw_rect(Rect2(at + Vector2(size * 0.42, -size * 0.15), Vector2(size * 0.22, size * 0.7)), Color(row["second"], fade))
+
+
+## A small clan emblem on a claimed base pin.
+static func _emblem_mark(on: CanvasItem, at: Vector2, reach: float, emblem: String, tint: Color) -> void:
+	match emblem:
+		"wolf":
+			solid(on, PackedVector2Array([at + Vector2(0, -reach), at + Vector2(reach, reach * 0.7), at + Vector2(-reach, reach * 0.7)]), tint)
+		"compass":
+			solid(on, PackedVector2Array([at + Vector2(0, -reach), at + Vector2(reach * 0.35, 0), at + Vector2(0, reach), at + Vector2(-reach * 0.35, 0)]), tint)
+		"lightning":
+			solid(on, PackedVector2Array([at + Vector2(reach * 0.15, -reach), at + Vector2(-reach * 0.45, 0.05 * reach), at + Vector2(0.05 * reach, 0.05 * reach), at + Vector2(-reach * 0.15, reach), at + Vector2(reach * 0.45, -0.05 * reach), at + Vector2(-0.05 * reach, -0.05 * reach)]), tint)
+		"crown":
+			solid(on, PackedVector2Array([at + Vector2(-reach, reach * 0.45), at + Vector2(-reach, -reach * 0.1), at + Vector2(-reach * 0.35, reach * 0.15), at + Vector2(0, -reach), at + Vector2(reach * 0.35, reach * 0.15), at + Vector2(reach, -reach * 0.1), at + Vector2(reach, reach * 0.45)]), tint)
+		"anchor":
+			on.draw_rect(Rect2(at + Vector2(-reach * 0.16, -reach), Vector2(reach * 0.32, reach * 1.5)), tint)
+			on.draw_rect(Rect2(at + Vector2(-reach * 0.7, -reach), Vector2(reach * 1.4, reach * 0.28)), tint)
+		_:
+			solid(on, PackedVector2Array([at + Vector2(0, -reach), at + Vector2(reach * 0.8, -reach * 0.35), at + Vector2(reach * 0.55, reach * 0.7), at + Vector2(0, reach), at + Vector2(-reach * 0.55, reach * 0.7), at + Vector2(-reach * 0.8, -reach * 0.35)]), tint)
 
 
 static func metres(gap: float) -> String:

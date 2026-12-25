@@ -25,6 +25,8 @@ var spot := Vector3.ZERO
 var yaw := 0.0
 var grounded := false
 var broken := false
+## False while its substation is down: the glass is whole, but there is no light in it.
+var powered := true
 ## For the weapons: a broken lamp is no longer a target.
 var dead := false
 ## Seconds until a broken one is mended.
@@ -39,6 +41,7 @@ var _halo: MeshInstance3D
 var _pool: MeshInstance3D
 
 static var _glass: StandardMaterial3D
+static var _dead_glass: StandardMaterial3D
 static var _beam: ShaderMaterial
 static var _shine: ShaderMaterial
 static var _spill: ShaderMaterial
@@ -161,12 +164,37 @@ static func power_up(power: float) -> void:
 
 ## `real` lets it light its surroundings, for the few that are near enough.
 func glow(power: float, real: bool, strength := 1.0) -> void:
-	var up := power > 0.02 and not broken and grounded
+	var up := power > 0.02 and powered and not broken and grounded
 	cone.visible = up
 	_halo.visible = up
 	_pool.visible = up
 	light.visible = up and real
 	light.light_energy = ENERGY * power * strength
+
+
+## The current comes and goes with the substation; see substation_grid_manager.gd.
+func set_powered(on: bool) -> void:
+	if on == powered:
+		return
+	powered = on
+	if not broken:
+		_lens.material_override = _glass_now()
+	if not on:
+		glow(0.0, false)
+
+
+func _glass_now() -> StandardMaterial3D:
+	if powered:
+		return _lit_glass()
+	if _dead_glass == null:
+		_dead_glass = StandardMaterial3D.new()
+		_dead_glass.albedo_color = Color("4A4E57")
+		_dead_glass.roughness = 0.3
+	return _dead_glass
+
+
+func _lit_glass() -> StandardMaterial3D:
+	return _glass
 
 
 func ground(at: Vector3, _up: Vector3) -> void:
@@ -213,5 +241,5 @@ func mend() -> void:
 	dead = false
 	left = 0.0
 	_lens.mesh = Meshes.lens(kind)
-	_lens.material_override = _glass
+	_lens.material_override = _glass_now()
 	add_to_group("barrels")

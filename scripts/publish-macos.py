@@ -22,6 +22,12 @@ _spec = importlib.util.spec_from_file_location("publisher", SCRIPTS / "publish-w
 publisher = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(publisher)
 from release_package import verify_manifest, digest, LATEST_KEY  # noqa: E402
+from macos_release import (  # noqa: E402
+    LATEST_KEY as MAC_LATEST_KEY,
+    create_macos_packages,
+    verify_macos_manifest,
+)
+from private_terms import contains_private_term, private_patterns  # noqa: E402
 
 ROOT = publisher.ROOT
 GODOT = publisher.GODOT
@@ -31,9 +37,11 @@ PRESET_NAME = "macOS"
 APP_BINARY = "Xenia.app/Contents/MacOS/Xenia"
 APP_PACK = "Xenia.app/Contents/Resources/Xenia.pck"
 APP_SIGNATURE = "Xenia.app/Contents/_CodeSignature/CodeResources"
-MAC_ZIP = re.compile(r"Xenia-macOS-([a-f0-9]{8})-([a-f0-9]{8})(?:-[A-Za-z0-9]+)?\.zip")
+MAC_ZIP = re.compile(r"Xenia-macOS-Launcher-([a-f0-9]{8})-([a-f0-9]{8})(?:-[A-Za-z0-9]+)?\.zip")
 MAC_NOTE = ("First launch on Mac: right-click Xenia.app &rarr; Open "
-            "(or System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway).")
+            "(or System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway). "
+            "Xenia.app checks for and verifies signed updates automatically on launch, "
+            "and can play the last verified version offline. No administrator access is required.")
 DOWNLOAD_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6" '
                  'stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m6 11 6 6 6-6"/>'
                  '<path d="M4 21h16"/></svg>')
@@ -157,10 +165,18 @@ MAC_CHOICE = re.compile(r'<div class="mac-choice">.*?</div>', re.DOTALL)
 def render_macos_download(text, filename):
     """Add or refresh the Mac button beside the Windows button; leave the Windows button alone."""
     block = mac_block(filename)
+    mac_step = ('<li class="mac-step">On a Mac, click <span class="key">Download for Mac (Apple Silicon &amp; Intel)</span>, '
+                'open the zip, and move <span class="key">Xenia.app</span> to Applications. '
+                'Keep launching that same app; it checks for and verifies signed updates automatically. '
+                + MAC_NOTE + '</li>')
     if MAC_CHOICE.search(text):
         updated, count = MAC_CHOICE.subn(lambda _: block, text)
         if count != 1:
             raise ValueError("macOS download block ambiguous")
+        if 'class="mac-step"' in updated:
+            updated, step_count = re.subn(r'<li class="mac-step">.*?</li>', mac_step, updated, count=1)
+            if step_count != 1:
+                raise ValueError("macOS download step ambiguous")
         return updated
     windows = list(publisher.DOWNLOAD_BUTTON.finditer(text))
     if len(windows) != 1:
@@ -175,9 +191,6 @@ def render_macos_download(text, filename):
         if "</style>" not in updated:
             raise ValueError("download page style missing")
         updated = updated.replace("</style>", MAC_STYLE + "</style>", 1)
-    mac_step = ('<li class="mac-step">On a Mac, click <span class="key">Download for Mac (Apple Silicon &amp; Intel)</span>, '
-                'open the zip, and move <span class="key">Xenia.app</span> to Applications. '
-                + MAC_NOTE + '</li>')
     if 'class="mac-step"' not in updated and '</ol>' in updated:
         updated = updated.replace('</ol>', '  ' + mac_step + chr(10) + '    </ol>', 1)
     updated = updated.replace("<title>Download Xenia for Windows</title>",
@@ -214,14 +227,54 @@ def release_ids():
     return commit, tree
 
 
+def extract_game_app(archive: Path, dest: Path):
+    dest.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(dest)
+        for info in z.infolist():
+            target = dest / info.filename
+            mode = info.external_attr >> 16
+            if target.exists() and mode:
+                target.chmod(mode)
+    app = dest / "Xenia.app"
+    binary = app / "Contents" / "MacOS" / "Xenia"
+    if not binary.is_file():
+        raise SystemExit("exported macOS app is missing its game binary")
+    binary.chmod(binary.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    return app
+
+
 def main():
     version, tree = release_ids()
     status, marker = publisher.s3("GET", MARKER)
     published = marker.decode().split() if status == 200 else []
-    if len(published) == 2 and published[0] == tree and MAC_ZIP.fullmatch(published[1]):
+    manifest_status, manifest_body = publisher.s3("GET", MAC_LATEST_KEY)
+    latest_mac = verify_macos_manifest(manifest_body) if manifest_status == 200 else None
+    if (
+        latest_mac
+        and latest_mac["tree"] == tree[:8]
+        and len(published) == 2
+        and published[0] == tree
+        and MAC_ZIP.fullmatch(published[1])
+    ):
         point_pages(published[1])
         print("macOS download already matches this game")
         return
+
+    sequence = int(os.environ["GITHUB_RUN_NUMBER"])
+    if latest_mac and sequence <= latest_mac["sequence"]:
+        raise SystemExit("stale macOS release workflow refused")
+    signing_key = os.environ["XENIA_UPDATE_SIGNING_KEY"].encode("utf-8")
+    launcher = Path(os.environ["XENIA_MACOS_LAUNCHER"])
+    icon = Path(os.environ.get("XENIA_MACOS_ICON", launcher.with_name("Xenia.icns")))
+    plist = Path(__file__).with_name("macos-updater") / "Info.plist"
+    if not launcher.is_file() or not icon.is_file():
+        raise SystemExit("universal macOS launcher artifacts missing")
+    launcher_bytes = launcher.read_bytes()
+    if launcher_bytes[:4] != b"\xca\xfe\xba\xbe":
+        raise SystemExit("macOS launcher is not a universal binary")
+    if contains_private_term(launcher_bytes, private_patterns()):
+        raise SystemExit("macOS launcher blocked by privacy scan")
 
     publisher.stamp_release_version(version)
     out = Path("/tmp/xenia-publish-macos")
@@ -229,24 +282,31 @@ def main():
     out.mkdir(parents=True)
     write_preset()
     publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--import"])
-    archive = out / f"Xenia-macOS-{version}-{tree[:8]}.zip"
-    publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--export-release", PRESET_NAME, str(archive)])
-    if not archive.exists():
+    exported = out / f"Xenia-macOS-game-{version}-{tree[:8]}.zip"
+    publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--export-release", PRESET_NAME, str(exported)])
+    if not exported.exists():
         raise SystemExit("export did not write the macOS zip")
-    scan(archive)
-    filename = archive.name
+    scan(exported)
+    game_app = extract_game_app(exported, out / "game")
+    raw, bundle, envelope = create_macos_packages(
+        game_app, launcher, icon, plist, out, version, tree[:8], sequence, signing_key
+    )
+    bundle = bundle.rename(out / f"Xenia-macOS-Launcher-{version}-{tree[:8]}.zip")
+    publisher.put_immutable(raw)
+    filename = bundle.name
     try:
-        publisher.put_immutable(archive)
+        publisher.put_immutable(bundle)
     except SystemExit as err:
         if "immutable release filename" not in str(err):
             raise
-        # A rebuilt export can differ byte for byte; publish it under a fresh name instead.
-        filename = f"Xenia-macOS-{version}-{tree[:8]}-{os.environ.get('GITHUB_RUN_ID', 'rebuild')}.zip"
-        archive = archive.rename(archive.with_name(filename))
-        publisher.put_immutable(archive)
+        filename = f"Xenia-macOS-Launcher-{version}-{tree[:8]}-{os.environ.get('GITHUB_RUN_ID', 'rebuild')}.zip"
+        bundle = bundle.rename(bundle.with_name(filename))
+        publisher.put_immutable(bundle)
+    publisher.s3("PUT", MAC_LATEST_KEY, envelope, "application/octet-stream", "no-cache, max-age=0, must-revalidate")
     point_pages(filename)
     publisher.s3("PUT", MARKER, f"{tree}\n{filename}\n".encode(), "text/plain")
-    print("published", filename, digest(archive))
+    print("published", filename, digest(bundle))
+    print("signed macOS game update", raw.name, digest(raw))
 
 
 if __name__ == "__main__":

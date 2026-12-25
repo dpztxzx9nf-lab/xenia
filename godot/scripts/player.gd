@@ -52,6 +52,7 @@ var match_hit: Callable
 var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
+var overlay_locked := false
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -1356,6 +1357,8 @@ func _physics_process(delta: float) -> void:
 	if chat_controls_locked:
 		_resume_from_modal = true
 		_clear_control_latches()
+	elif overlay_locked:
+		_resume_from_modal = true
 	else:
 		_update_modal_release_gate()
 		if Input.is_action_just_pressed("weapon_unarmed"):

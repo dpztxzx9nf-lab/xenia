@@ -133,6 +133,7 @@ func _solo() -> void:
 	pack.add("medkit")
 	var sold_before: int = p.trading.cash
 	ok("selling surplus loot pays Cash", p.trading.sell_slot(0) and p.trading.cash > sold_before and pack.count("medkit") == 0, p.trading.cash)
+	_ammo_sales(pack)
 	p.trading.scrap = 0
 	p.trading.add_scrap(10)
 	var scrap_held: int = p.trading.scrap
@@ -180,6 +181,35 @@ func _solo() -> void:
 	p.queue_free()
 	await ticks(3)
 	Save.path = Save.PATH
+
+
+func _ammo_sales(pack) -> void:
+	for sale: Array in [[60, 6], [30, 3], [1, 1]]:
+		pack.slots.clear()
+		pack.put({"id": "ammo", "n": sale[0], "weapon": "m4"})
+		var rows: Array = p.trading.sell_rows()
+		var shown: int = rows[0]["price"] if rows.size() == 1 else -1
+		var before: int = p.trading.cash
+		var sold: bool = p.trading.sell_slot(0)
+		var paid: int = p.trading.cash - before
+		ok("%d rounds sell for $%d, as shown" % sale, sold and paid == sale[1] and shown == paid and pack.count("ammo") == 0, [shown, paid])
+	var cost := 0
+	for good: Dictionary in Trade.GOODS:
+		if good["id"] == "ammo":
+			cost = good["price"]
+	var start: int = p.trading.cash
+	var bought := _buy_into_pack("ammo")
+	var spent: int = start - p.trading.cash
+	var held: int = p.trading.cash
+	var resold: bool = p.trading.sell_slot(0)
+	var back: int = p.trading.cash - held
+	ok("a bought Ammo Pack resells for less than it cost", bought and resold and spent == cost and back > 0 and back < cost, [spent, back])
+	var dearest := 0
+	for kind: String in Weapons.DEFS:
+		var rounds := int(Weapons.spec(kind).get("mag", 0)) * 2
+		if rounds > 0:
+			dearest = maxi(dearest, Trade._payout({"id": "ammo", "n": rounds, "weapon": kind}))
+	ok("no gun's Ammo Pack resells at a profit", dearest > 0 and dearest < cost, [dearest, cost])
 
 
 func _buy_into_pack(id: String) -> bool:

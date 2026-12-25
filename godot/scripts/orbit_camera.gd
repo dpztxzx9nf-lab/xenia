@@ -101,6 +101,9 @@ var _landing_amplitude := 0.0
 var _landing_drop := 0.0
 var _tech_drop := 0.0
 var _tech_roll := 0.0
+## Leaning out of cover, set by ads_lean_controller.gd: metres in the scene, and radians.
+var lean_offset := Vector3.ZERO
+var lean_roll := 0.0
 var _bob_phase := 0.0
 var _bob_depth := 0.0
 var _bob := 0.0
@@ -626,7 +629,7 @@ func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 
 func _eye_point() -> Vector3:
 	var lean: Vector3 = target.cam_forward * target.brawl.lunge() if target.get("brawl") else Vector3.ZERO
-	return target.global_position + lean + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
+	return target.global_position + lean + lean_offset + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
 
 
 func _downed_drop() -> float:
@@ -644,7 +647,7 @@ func _shoulder_point(heading: Vector3, look_pitch: float, blend: float) -> Vecto
 	var pivot := _follow + _up * (HEIGHT - _framing.x - _tech_drop - AIM_PIVOT_DROP * blend - _landing_drop - _downed_drop())
 	var right := heading.cross(_up).normalized()
 	var orbit := clampf(REST_ORBIT + (look_pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
-	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10
+	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10 + lean_offset
 	# Do not let the armed/crouched orbit put the lens under the player's floor.
 	var clearance := (spot - (target.global_position if target else _follow)).dot(_up)
 	return spot + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
@@ -779,8 +782,8 @@ func _apply_look(heading: Vector3) -> void:
 	camera.look_at(camera.global_position + direction, _up)
 	if in_eye_view():
 		camera.rotate_object_local(Vector3.BACK, clampf(_tilt, -TILT_MOST, TILT_MOST) * shake)
-	if absf(_tech_roll) > 0.0001:
-		camera.rotate_object_local(Vector3.BACK, _tech_roll)
+	if absf(_tech_roll + lean_roll) > 0.0001:
+		camera.rotate_object_local(Vector3.BACK, _tech_roll + lean_roll)
 	if target:
 		target.cam_forward = heading
 		if not first_person:

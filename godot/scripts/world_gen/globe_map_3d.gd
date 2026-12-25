@@ -70,12 +70,15 @@ var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
 var _drains: Array[Dictionary] = []
 var _raids: Array[Dictionary] = []
+var _bosses: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
 var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
 var _pings: Array[Dictionary] = []
+var _grid: Array[Dictionary] = []
+var _grid_lines: MeshInstance3D
 var _sun := Vector3.UP
 
 var _look := Vector2.ZERO  # Longitude east and latitude north of what is in the middle.
@@ -200,6 +203,9 @@ func _build() -> void:
 	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
 	_trade = _pin(world, Pins.TRADE, &"gem", 8.0, 42.0, 52.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
+	_grid_lines = MeshInstance3D.new()
+	_grid_lines.name = "GridCorridors"
+	world.add_child(_grid_lines)
 
 
 func _shell(world: Node3D, named: StringName, radius: float, around: int, rings: int) -> MeshInstance3D:
@@ -696,6 +702,15 @@ func _tend_pins() -> void:
 		(_trade["head"] as Node3D).rotation.y = _seconds * 1.2
 	_settle(_trade, trade.is_finite())
 	(_trade["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.1)
+	var bosses: Array[Vector2] = map.world_boss_spots() if map.has_method("world_boss_spots") else []
+	while _bosses.size() < bosses.size():
+		_bosses.append(_pin(_ball.get_parent(), Color("FF6A2A"), &"gem", 9.0, 48.0, 58.0))
+	for i in _bosses.size():
+		if i < bosses.size():
+			_plant(_bosses[i], bosses[i])
+			(_bosses[i]["head"] as Node3D).rotation.y = _seconds * 1.85
+		_settle(_bosses[i], i < bosses.size())
+		(_bosses[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.15)
 	var raids: Array[Vector2] = map.raid_spots() if map.has_method("raid_spots") else []
 	while _raids.size() < raids.size():
 		_raids.append(_pin(_ball.get_parent(), Pins.RAID, &"gem", 8.0, 42.0, 52.0))
@@ -787,7 +802,51 @@ func _tend_pins() -> void:
 				tint = pings[i][2]
 			(_pings[i]["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
 		_settle(_pings[i], i < pings.size())
+	_tend_grid(beat)
 
+
+func _tend_grid(beat: float) -> void:
+	if map == null:
+		return
+	var rows: Array[Dictionary] = map.grid_rows() if map.has_method("grid_rows") else []
+	while _grid.size() < rows.size():
+		_grid.append(_pin(_ball.get_parent(), Color("2FBF6A"), &"gem", 6.0, 22.0, 28.0))
+	for i in _grid.size():
+		var pin := _grid[i]
+		if i < rows.size():
+			_plant(pin, rows[i]["at"])
+			var on: bool = rows[i]["online"]
+			var tint := Color("2FBF6A") if on else Color("E23A3A")
+			((pin["head"] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", tint)
+			(pin["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
+			(pin["light"] as ShaderMaterial).set_shader_parameter("pool", 1.6 if on else 0.25)
+			(pin["light"] as ShaderMaterial).set_shader_parameter("beat", beat * (1.4 if on else 0.4) + i * 0.11)
+		_settle(pin, i < rows.size())
+	_draw_corridors()
+
+
+func _draw_corridors() -> void:
+	if _grid_lines == null or map == null or not map.has_method("grid_corridors"):
+		return
+	var mesh := ImmediateMesh.new()
+	var live_paint := StandardMaterial3D.new()
+	live_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	live_paint.albedo_color = Color("7CFFB2")
+	live_paint.emission_enabled = true
+	live_paint.emission = Color("7CFFB2")
+	var dark_paint := StandardMaterial3D.new()
+	dark_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark_paint.albedo_color = Color("5A2424")
+	for row in map.grid_corridors():
+		mesh.surface_begin(Mesh.PRIMITIVE_LINES, live_paint if row["live"] else dark_paint)
+		mesh.surface_add_vertex(_on_ball(row["from"]))
+		mesh.surface_add_vertex(_on_ball(row["to"]))
+		mesh.surface_end()
+	_grid_lines.mesh = mesh
+
+
+func _on_ball(spot: Vector2) -> Vector3:
+	return way_of(spot) * _radius(_land(spot))
 
 # The view
 
@@ -1073,6 +1132,9 @@ func _draw_signs() -> void:
 		_plate(_convoy, "CONVOY", "", Pins.SLATE, Color("E23A3A"), "", false)
 	if _seen(_event):
 		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
+	for pin in _bosses:
+		if _seen(pin):
+			_plate(pin, "BOSS", "", Pins.SLATE, Color("FF6A2A"), "", false)
 	var held := map.base_marks()
 	for i in mini(_bases.size(), held.size()):
 		if held[i]["claimed"] and _seen(_bases[i]):

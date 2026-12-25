@@ -340,6 +340,7 @@ func _draw_sheet() -> void:
 	_draw_drop()
 	_draw_air_drop()
 	_draw_convoy()
+	_draw_world_bosses()
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
@@ -505,6 +506,16 @@ func _draw_convoy() -> void:
 	_text(_sheet, at + Vector2(12, 4), "CONVOY", 13, Color("FFB0A8"), false)
 
 
+func _draw_world_bosses() -> void:
+	for spot in world_boss_spots():
+		if not spot.is_finite():
+			continue
+		var at := place_on(spot)
+		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+		_sheet.draw_circle(at, 8.5, Color("FF6A2A"), true, -1.0, true)
+		_text(_sheet, at + Vector2(12, 4), "BOSS", 13, Color("FFD2A8"), false)
+
+
 func _draw_place(id: StringName, me: Vector2) -> void:
 	var look := Places.PLACES[id]
 	var spot := Places.flat([id, 0.0, 0.0])
@@ -655,6 +666,16 @@ func air_drop_spot() -> Vector2:
 	return Vector2.INF
 
 
+## Live armored convoys and regional world bosses, as map pins.
+func world_boss_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	if play_root:
+		var bosses: Node = play_root.get_node_or_null("WorldBosses")
+		if bosses and bosses.has_method("map_spots"):
+			return bosses.map_spots()
+	return spots
+
+
 ## Where the live highway convoy ambush is, or Vector2.INF.
 func convoy_spot() -> Vector2:
 	if play_root:
@@ -731,6 +752,35 @@ func drain_rows() -> Array[Dictionary]:
 	if drains:
 		rows = drains.map_rows()
 	return rows
+
+
+## Reclamation Grid nodes: {at, name, online, kind, town}.
+func grid_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_rows()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_rows()
+	return rows
+
+
+## Live and dark highway corridors of the Reclamation Grid.
+func grid_corridors() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("reclamation_grid"):
+		rows = play_root.reclamation_grid.globe_corridors()
+	elif ReclamationGrid.live:
+		rows = ReclamationGrid.live.globe_corridors()
+	return rows
+
+
+## Towns whose streetlights and interiors are in blackout.
+func grid_blackouts() -> Array[StringName]:
+	if play_root and play_root.get("reclamation_grid"):
+		return play_root.reclamation_grid.blackout_towns()
+	if ReclamationGrid.live:
+		return ReclamationGrid.live.blackout_towns()
+	return []
 
 
 ## Every clan base, as clan_bases.gd describes them.

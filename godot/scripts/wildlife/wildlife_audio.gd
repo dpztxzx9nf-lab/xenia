@@ -1,0 +1,118 @@
+extends RefCounted
+## The voices of the animals, worked out when the world loads: a buzzing source with some breath
+## in it, sent through the two loudest resonances of a throat. Nothing is recorded or loaded.
+
+const RATE := 22050
+
+## `pitch` is [second, hertz] along the call, `loud` is [second, 0 to 1]. `throat` holds two
+## resonances as [hertz, how narrow], `breath` is the share of noise and `rough` how unsteady it is.
+const CUES := {
+	"bark": {"long": 0.30, "pitch": [[0.0, 260.0], [0.035, 440.0], [0.12, 330.0], [0.30, 170.0]], "loud": [[0.0, 0.0], [0.012, 1.0], [0.10, 0.8], [0.20, 0.16], [0.30, 0.0]],
+		"throat": [[720.0, 3.2], [1650.0, 4.0]], "breath": 0.34, "rough": 0.10},
+	"growl": {"long": 1.0, "pitch": [[0.0, 74.0], [0.5, 88.0], [1.0, 70.0]], "loud": [[0.0, 0.0], [0.15, 0.7], [0.8, 0.8], [1.0, 0.0]],
+		"throat": [[340.0, 2.4], [980.0, 3.0]], "breath": 0.42, "rough": 0.30},
+	"whine": {"long": 0.62, "pitch": [[0.0, 640.0], [0.22, 900.0], [0.62, 560.0]], "loud": [[0.0, 0.0], [0.08, 0.5], [0.4, 0.42], [0.62, 0.0]],
+		"throat": [[900.0, 3.0], [1900.0, 5.0]], "breath": 0.10, "rough": 0.02},
+	"pant": {"long": 0.72, "pitch": [[0.0, 90.0], [0.72, 90.0]], "loud": [[0.0, 0.0], [0.09, 0.6], [0.24, 0.05], [0.38, 0.0], [0.47, 0.5], [0.62, 0.05], [0.72, 0.0]],
+		"throat": [[1250.0, 1.6], [2600.0, 2.0]], "breath": 0.97, "rough": 0.0},
+	"howl": {"long": 2.6, "pitch": [[0.0, 260.0], [0.45, 430.0], [1.6, 415.0], [2.6, 290.0]], "loud": [[0.0, 0.0], [0.35, 0.75], [1.7, 0.7], [2.6, 0.0]],
+		"throat": [[520.0, 3.4], [1100.0, 4.0]], "breath": 0.05, "rough": 0.012},
+	"snarl": {"long": 0.46, "pitch": [[0.0, 120.0], [0.1, 170.0], [0.46, 90.0]], "loud": [[0.0, 0.0], [0.03, 1.0], [0.3, 0.6], [0.46, 0.0]],
+		"throat": [[620.0, 2.4], [1500.0, 3.0]], "breath": 0.52, "rough": 0.30},
+	"snort": {"long": 0.34, "pitch": [[0.0, 150.0], [0.34, 110.0]], "loud": [[0.0, 0.0], [0.015, 1.0], [0.12, 0.4], [0.34, 0.0]],
+		"throat": [[1500.0, 1.4], [2900.0, 1.8]], "breath": 0.96, "rough": 0.0},
+	"caw": {"long": 0.40, "pitch": [[0.0, 500.0], [0.06, 590.0], [0.26, 545.0], [0.40, 430.0]], "loud": [[0.0, 0.0], [0.02, 0.9], [0.26, 0.75], [0.40, 0.0]],
+		"throat": [[1250.0, 3.6], [2150.0, 4.6]], "breath": 0.26, "rough": 0.20},
+	"flap": {"long": 0.62, "pitch": [[0.0, 60.0], [0.62, 60.0]], "loud": [[0.0, 0.0], [0.02, 0.9], [0.09, 0.05], [0.13, 0.8], [0.21, 0.05], [0.25, 0.65], [0.33, 0.04], [0.38, 0.45], [0.48, 0.03], [0.62, 0.0]],
+		"throat": [[420.0, 1.2], [1100.0, 1.3]], "breath": 0.98, "rough": 0.0},
+}
+## Loudness in dB, how far it carries in metres, and how large it sounds.
+const VOLUMES := {
+	"bark": [-3.0, 60.0, 9.0], "growl": [-9.0, 26.0, 5.0], "whine": [-12.0, 22.0, 5.0], "pant": [-20.0, 9.0, 3.0],
+	"howl": [-5.0, 190.0, 26.0], "snarl": [-5.0, 42.0, 7.0], "snort": [-8.0, 48.0, 7.0], "caw": [-8.0, 85.0, 11.0], "flap": [-12.0, 34.0, 6.0],
+}
+
+static var _made: Dictionary[String, AudioStreamWAV] = {}
+
+
+static func warm() -> void:
+	if WorldSfx.silent:
+		return
+	for name: String in CUES:
+		cue(name)
+
+
+static func clear() -> void:
+	_made.clear()
+
+
+static func cue(name: String) -> AudioStreamWAV:
+	if not _made.has(name):
+		_made[name] = _make(CUES[name])
+	return _made[name]
+
+
+## At a place in the scene.
+static func play(name: String, at: Vector3) -> void:
+	if WorldSfx.silent:
+		return
+	var how: Array = VOLUMES[name]
+	WorldSfx.play_made(cue(name), at, how[0], how[1], how[2])
+
+
+static func _along(line: Array, at: float) -> float:
+	for i in range(1, line.size()):
+		if at <= line[i][0]:
+			return lerpf(line[i - 1][1], line[i][1], (at - line[i - 1][0]) / (line[i][0] - line[i - 1][0]))
+	return line[-1][1]
+
+
+static func _make(plan: Dictionary) -> AudioStreamWAV:
+	var count := int(float(plan["long"]) * RATE)
+	var wave := PackedFloat32Array()
+	wave.resize(count)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 67
+	var breath: float = plan["breath"]
+	var rough: float = plan["rough"]
+	# Two resonators, each remembering its last two values.
+	var bend := PackedFloat32Array()
+	var keep := PackedFloat32Array()
+	for hollow: Array in plan["throat"]:
+		var held := exp(-PI * (hollow[0] / hollow[1]) / RATE)
+		keep.append(held)
+		bend.append(2.0 * held * cos(TAU * hollow[0] / RATE))
+	var a1 := 0.0
+	var a2 := 0.0
+	var b1 := 0.0
+	var b2 := 0.0
+	var turn := 0.0
+	var wobble := 0.0
+	var pitch := 0.0
+	var loud := 0.0
+	var top := 0.0001
+	for i in count:
+		if i % 32 == 0:
+			pitch = _along(plan["pitch"], float(i) / RATE)
+			loud = _along(plan["loud"], float(i) / RATE)
+			wobble = lerpf(wobble, dice.randf_range(-1.0, 1.0), 0.5)
+		turn = fposmod(turn + pitch * (1.0 + wobble * rough) / RATE, 1.0)
+		var buzz := (1.0 - 2.0 * turn) * (1.0 + wobble * rough * 1.5)
+		var source := (buzz * (1.0 - breath) + dice.randf_range(-1.0, 1.0) * breath) * loud
+		var a := source * (1.0 - keep[0]) + bend[0] * a1 - keep[0] * keep[0] * a2
+		a2 = a1
+		a1 = a
+		var b := source * (1.0 - keep[1]) + bend[1] * b1 - keep[1] * keep[1] * b2
+		b2 = b1
+		b1 = b
+		wave[i] = a + b * 0.6 + source * 0.10
+		top = maxf(top, absf(wave[i]))
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		bytes.encode_s16(i * 2, int(wave[i] / top * 27000.0 * minf((count - i) / 220.0, 1.0)))
+	var made := AudioStreamWAV.new()
+	made.format = AudioStreamWAV.FORMAT_16_BITS
+	made.mix_rate = RATE
+	made.data = bytes
+	return made

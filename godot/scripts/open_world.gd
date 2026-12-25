@@ -162,6 +162,7 @@ var survival: SurvivalKit
 var acoustics: AcousticsManager
 var callouts: TacticalCallouts
 var stealth: Node
+var reclamation_grid: ReclamationGrid
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
@@ -404,6 +405,7 @@ func _furnish() -> void:
 	throwables = Throwables.install(self, zone, player)
 	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
 	preload("res://scripts/train/freight_train_manager.gd").install(self, zone, player)
+	reclamation_grid = preload("res://scripts/reclamation_grid/reclamation_grid.gd").boot(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -431,6 +433,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
+	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
+	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	skill_trees = SkillTrees.new()
 	add_child(skill_trees)
@@ -443,8 +447,12 @@ func _furnish() -> void:
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
+	add_child(preload("res://scripts/world_bosses/world_boss_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
+	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/social_hub/social_hub_manager.gd").boot(self, zone, player, trading))
+	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -629,6 +637,8 @@ func _process(delta: float) -> void:
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
+	if reclamation_grid:
+		reclamation_grid.present(delta)
 
 
 func _tick_career(delta: float) -> void:
@@ -974,6 +984,8 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if props and props.owns(node):
 		props.strike(node, amount, zone_hit)
 		return true
+	if node.is_in_group("wildlife"):
+		return get_node("Wildlife").strike(node, amount, zone_hit)
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
@@ -1672,7 +1684,7 @@ func _tick_interact(delta: float) -> void:
 	var hold := -1.0
 	var helping := 0
 	var key := _key_name()
-	var pressed := Input.is_action_just_pressed("interact")
+	var pressed := Input.is_action_just_pressed("interact") and get_tree().get_first_node_in_group(&"holds_interact") == null
 	if pressed and stealth and stealth.takedown and stealth.takedown.try_takedown():
 		pressed = false
 	if not Input.is_action_pressed("interact"):
@@ -1839,7 +1851,20 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 			destruction.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
+		if reclamation_grid:
+			var grid_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == "") and get_node("StormDrains").offered() == ""
+			reclamation_grid.tick(grid_free, key, pressed)
+		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains"]:
+			var other := get_node_or_null(other_path)
+			if other and other.has_method("offered") and other.offered() != "":
+				wildlife_free = false
+		if reclamation_grid and reclamation_grid.offered() != "":
+			wildlife_free = false
+		get_node("Wildlife").tick(wildlife_free, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

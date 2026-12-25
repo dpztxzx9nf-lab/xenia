@@ -452,7 +452,7 @@ func _spend(amount: int) -> bool:
 	var trade: Variant = _world().get("trading") if _world() else null
 	if trade == null:
 		return false
-	return trade.spend(amount)
+	return trade.spend(SkillTrees.scaled_cost(amount))
 
 
 func _fuel_cap(craft: Node3D) -> float:

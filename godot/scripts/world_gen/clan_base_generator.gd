@@ -58,7 +58,7 @@ func _ready() -> void:
 ## At once, both ways: nothing runs down.
 func run(on: bool) -> void:
 	if on:
-		health = HEALTH
+		health = HEALTH * SkillTrees.modifier("fort_hp_mult")
 	if on == running:
 		return
 	running = on

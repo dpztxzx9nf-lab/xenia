@@ -613,6 +613,9 @@ func _hurt(zombie: Node, amount: float, zone: int) -> bool:
 
 ## Everything a blast does, at a place in the scene.
 func explode(at: Vector3, plan: Dictionary) -> void:
+	plan = plan.duplicate()
+	plan["radius"] = float(plan["radius"]) * SkillTrees.modifier("blast_radius_mult")
+	plan["damage"] = float(plan["damage"]) * SkillTrees.modifier("blast_damage_mult")
 	var radius: float = plan["radius"]
 	var free: Blast = _blasts[0]
 	for blast in _blasts:

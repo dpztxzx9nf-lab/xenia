@@ -1028,7 +1028,7 @@ const TOE_OUT := 0.16
 const STAND_UPRIGHT := 0.07
 const RUN_UPRIGHT := 0.24
 const JOG_STRIDE := 0.70  # The clip bounds along at a run; this much of its stride is a jog.
-const AIM_BEND := 0.42  # How much of the aim pitch the back takes on.
+const AIM_BEND := 0.18  # How much of the aim pitch the upper back takes on.
 const RELAXED_FINGERS := {
 	"thumb": [0.0, 0.10, 0.10],
 	"index": [0.14, 0.20, 0.14],
@@ -1071,10 +1071,13 @@ func _ease_posture(delta: float) -> void:
 		_settle_legs(smoothstep(0.0, 1.0, _stand))
 	var aim := _pose_aim_weight * clampf(_aim_pitch, -0.7, 0.7) * AIM_BEND if supports_aim_pose() else 0.0
 	if absf(aim) > 0.001:
-		# Lean the back with the sights, and let the head take a little of it back.
+		# Lean the upper back a little with the sights. The neck then straightens back
+		# over the shoulders, so aiming down no longer cranes the head forward toward
+		# the gun, and the head tips with the sights from there.
 		for bone: String in ["spine_01", "spine_02", "spine_03"]:
 			_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, aim / 3.0))
-		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, aim * 0.4))
+		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -aim))
+		_rotate_bone_global(_dst.find_bone("Head"), Quaternion(side, aim * 0.5))
 	_rotate_bone_global(_dst.find_bone("clavicle_l"), Quaternion(ahead, -SHOULDER_DROP))
 	_rotate_bone_global(_dst.find_bone("clavicle_r"), Quaternion(ahead, SHOULDER_DROP))
 	if _loose > 0.0:

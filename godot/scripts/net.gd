@@ -429,6 +429,7 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 				"from": data.get("from", []),
 				"ends": data.get("ends", []),
 				"swing": data.get("swing", false),
+				"kick": data.get("kick", false),
 				"q": data.get("q", 0),
 			})
 		"vehicle", "vehicle_ask", "vehicles":

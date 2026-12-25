@@ -136,7 +136,12 @@ var dead := false
 var crawling := false
 var hit_from := Vector3.ZERO
 ## The weapon that landed the last hit. Hand weapons shove and stop harder than bullets do.
-var hit_by := ""
+var hit_by := "":
+	set(kind):
+		hit_by = kind
+		struck_how = Melee.How.SWING
+## One of Melee.How. Naming the weapon starts it over, so set this after `hit_by`.
+var struck_how := Melee.How.SWING
 ## Where the bullet met the skin, if this game fired it. Good for one hit.
 var hit_at := Vector3.ZERO
 ## One of Variants, and the packed state to begin in. Both are set before it enters the tree.
@@ -529,12 +534,17 @@ func after_armor(amount: float, zone: int) -> float:
 		return amount
 	var through := _through(part)
 	if zone == Zone.MELEE:
-		through = Gear.BLUNT_THROUGH
+		through = 1.0 if _cleft() else Gear.BLUNT_THROUGH
 	elif zone == Zone.BLAST:
 		through = Gear.BLAST_THROUGH
 	# Whatever is more than the gear can still take goes straight through.
 	var stopped := minf(amount, _armor[part])
 	return stopped * through + amount - stopped
+
+
+# Whether this blow goes through a vest: a smash, or anything with an axe.
+func _cleft() -> bool:
+	return Melee.cleaves(hit_by, struck_how)
 
 
 # The piece of gear that is in the way of a hit there, or -1.
@@ -552,7 +562,7 @@ func _wear_down(amount: float, zone: int) -> float:
 	if part < 0:
 		return amount
 	var left := after_armor(amount, zone)
-	_armor[part] = maxf(0.0, _armor[part] - amount)
+	_armor[part] = maxf(0.0, _armor[part] - amount * (Melee.cracks(hit_by, struck_how) if zone == Zone.MELEE else 1.0))
 	var whole: float = Gear.HOLDS[humanoid.gear.outfit][part]
 	var stage := Gear.Stage.WHOLE
 	if _armor[part] <= 0.0:
@@ -684,7 +694,7 @@ func _take_blow(blow: Dictionary) -> void:
 
 # How hard the hand weapon that landed this hit shoves, or nothing for anything else.
 func _blow(zone: int) -> Dictionary:
-	return Melee.of(hit_by) if zone == Zone.MELEE or zone == Zone.HEAD else {}
+	return Melee.blow(hit_by, struck_how) if zone == Zone.MELEE or zone == Zone.HEAD else {}
 
 
 ## style is the hit zone that killed it. Hard hits throw the body and can take the head.

@@ -1,0 +1,68 @@
+extends Node3D
+## Hand weapons left lying about the places: a crowbar by the pumps, a bat outside the diner,
+## a fire axe where there would be one. They are ordinary weapon pickups of
+## world_loot_crates.gd. Each is this player's own, and comes back a while after it is taken.
+
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+
+const LAID_WITHIN := 70.0
+const AGAIN := 300.0
+const LOOK_EVERY := 0.5
+
+## [pad, x, z, weapon]
+const SPOTS: Array[Array] = [
+	[&"main_street", -8.6, 24.0, "crowbar"],
+	[&"main_street", 24.0, 46.0, "baseball_bat"],
+	[&"main_street", -8.6, -38.0, "fire_axe"],
+	[&"camp", 10.0, 3.0, "fire_axe"],
+	[&"timber_lodge", 6.0, -24.0, "fire_axe"],
+	[&"fire_lookout", 5.0, 5.0, "fire_axe"],
+	[&"desert_rose_motel", 6.0, 8.0, "baseball_bat"],
+	[&"airfield", -64.0, -84.0, "crowbar"],
+	[&"airfield", 40.0, -56.0, "fire_axe"],
+	[&"kelp_bay_port", 12.0, -6.0, "crowbar"],
+	[&"kelp_bay_port", 30.0, 66.0, "baseball_bat"],
+	[&"lighthouse", 12.0, 24.0, "crowbar"],
+]
+
+## One for each spot: {"at", "weapon", "pickup", "laid", "left"}.
+var finds: Array[Dictionary] = []
+
+var _zone: Node3D
+var _player: CharacterBody3D
+var _loot: Node3D
+var _wait := 0.0
+
+
+func setup(zone: Node3D, player: CharacterBody3D, loot: Node3D) -> void:
+	name = "MeleeFinds"
+	_zone = zone
+	_player = player
+	_loot = loot
+	for spot in SPOTS:
+		finds.append({"at": Places.stand(spot), "weapon": spot[3], "pickup": null, "laid": false, "left": 0.0})
+
+
+func _physics_process(delta: float) -> void:
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	_wait = LOOK_EVERY
+	var here: Vector3 = _loot.to_local(_player.global_position)
+	for find in finds:
+		if find["laid"]:
+			# Gone once taken, by whichever way.
+			if not is_instance_valid(find["pickup"]) or find["pickup"] not in _loot.loose:
+				find["pickup"] = null
+				find["laid"] = false
+				find["left"] = AGAIN
+			continue
+		find["left"] = maxf(0.0, float(find["left"]) - LOOK_EVERY)
+		var at: Vector3 = find["at"]
+		if find["left"] > 0.0 or here.distance_to(at) > LAID_WITHIN or not _zone.is_solid(at.x, at.z):
+			continue
+		var ground: Dictionary = _loot._floor_under(at, 1.4, 6.0)
+		if not ground.is_empty():
+			find["pickup"] = _loot.drop_weapon(_loot.to_local(ground["position"]), find["weapon"], Rarity.Tier.COMMON)
+			find["laid"] = true

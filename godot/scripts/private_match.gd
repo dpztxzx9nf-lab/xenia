@@ -475,13 +475,15 @@ func _local_hit(node: Node, amount: float, zone: int) -> bool:
 	var id: int = -1 - node.index if drum else node.arena_id
 	if not drum and _zombies.get(id) != node:
 		return false
+	var how: int = 0 if drum else node.struck_how
 	if is_host:
-		return _host_hit(Net.local_id, id, amount, zone)
-	var key := [id, zone]
+		return _host_hit(Net.local_id, id, amount, zone, how)
+	var key := [id, zone, how]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	if not drum:
 		node.hit_from = player.global_position
 		node.hit_by = player.weapon
+		node.struck_how = how
 		node.show_hit(zone)
 	return true
 
@@ -493,12 +495,12 @@ func _flush_hits(delta: float) -> void:
 	_hit_clock = 0.05
 	var rows: Array = []
 	for key in _pending_hits:
-		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]])
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([key[2]] if key[2] else []))
 	_pending_hits.clear()
 	Net.send_to(_host_id, {"t": "zr_hits", "run": _run, "h": rows.slice(0, 40)})
 
 
-func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
+func _host_hit(by: int, id: int, amount: float, zone: int, how := 0) -> bool:
 	if not is_host or not is_finite(amount) or amount <= 0.0:
 		return false
 	if id < 0:
@@ -513,6 +515,7 @@ func _host_hit(by: int, id: int, amount: float, zone: int) -> bool:
 	if zone != Zombie.Zone.BLAST and attacker:
 		z.hit_from = attacker.global_position
 	z.hit_by = _weapon_of(by)
+	z.struck_how = clampi(how, 0, Zombie.Melee.How.SLAM)
 	amount = minf(amount, MAX_HIT)
 	var who := _member(by)
 	who["points"] += ceili(minf(amount, z.health) * 10.0)
@@ -551,13 +554,13 @@ func _accept_guest_hits(from: int, data: Dictionary) -> void:
 	for row in rows:
 		if hits[1] >= 90:
 			break
-		if not _numbers(row, 3) or float(row[1]) <= 0.0:
+		if not (_numbers(row, 3) or _numbers(row, 4)) or float(row[1]) <= 0.0:
 			continue
 		var zone := int(row[2])
 		if zone < 0 or zone > Zombie.Zone.HELMET:
 			continue
 		hits[1] += 1
-		_host_hit(from, int(row[0]), float(row[1]), zone)
+		_host_hit(from, int(row[0]), float(row[1]), zone, int(row[3]) if row.size() > 3 else 0)
 	_hit_window[from] = hits
 
 

@@ -345,7 +345,9 @@ func _render_shot(data: Dictionary) -> void:
 	var from := _here(data.get("from"))
 	var ends: Array = data.get("ends", [])
 	if bool(data.get("swing", false)):
-		if humanoid and humanoid.has_method("swing"):
+		if humanoid and data.get("kick", false) == true:
+			humanoid.kick_out()
+		elif humanoid and humanoid.has_method("swing"):
 			humanoid.swing()
 		return
 	if humanoid and humanoid.has_method("fire"):

@@ -34,6 +34,7 @@ const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
+const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
 const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
 const TradingPost := preload("res://scripts/world_gen/trading_post.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
@@ -315,6 +316,9 @@ func _furnish() -> void:
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
+	var finds := MeleeFinds.new()
+	finds.setup(zone, player, loot)
+	add_child(finds)
 	props = InteractiveProps.new()
 	props.setup(zone, player)
 	props.hurt = _on_player_hit
@@ -813,14 +817,16 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
-		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit)
+		var landed := _land_hit(Net.local_id, node.arena_id, amount, zone_hit, node.struck_how)
 		if landed and zone_hit == Zombie.Zone.HEAD:
 			WorldSfx.headshot_tick()
 		return landed
-	var key := [node.arena_id, zone_hit]
+	var how: int = node.struck_how
+	var key := [node.arena_id, zone_hit, how]
 	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.hit_from = player.global_position
 	node.hit_by = player.weapon
+	node.struck_how = how
 	node.show_hit(zone_hit)
 	if zone_hit == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
@@ -834,7 +840,7 @@ func _send_hits(delta: float) -> void:
 	_hit_clock = 0.05
 	var rows: Array = []
 	for key: Array in _pending_hits:
-		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]])
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([key[2]] if key[2] else []))
 	_pending_hits.clear()
 	if Net.using_dedicated:
 		Net.send({"op": "ow_hits", "t": "ow_hits", "h": rows.slice(0, 40)})
@@ -842,7 +848,7 @@ func _send_hits(delta: float) -> void:
 		Net.send_to(_keeper, {"t": "ow_hits", "h": rows.slice(0, 40)})
 
 
-func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
+func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0) -> bool:
 	var zombie: CharacterBody3D = _zombies.get(id)
 	if zombie == null or not is_finite(amount) or amount <= 0.0:
 		return false
@@ -850,6 +856,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	if shooter and zone_hit != Zombie.Zone.BLAST:
 		zombie.hit_from = shooter.global_position
 	zombie.hit_by = _weapon_of(by)
+	zombie.struck_how = clampi(how, 0, Zombie.Melee.How.SLAM)
 	if shooter and not zone.in_camp(shooter.global_position):
 		zombie.provoke(shooter)
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
@@ -892,10 +899,10 @@ func _accept_hits(from: int, data: Dictionary) -> void:
 	for row: Variant in rows:
 		if window[1] >= 90:
 			break
-		if not _numbers(row, 3) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
+		if not (_numbers(row, 3) or _numbers(row, 4)) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
-		_land_hit(from, int(row[0]), float(row[1]), int(row[2]))
+		_land_hit(from, int(row[0]), float(row[1]), int(row[2]), int(row[3]) if row.size() > 3 else 0)
 	_hit_window[from] = window
 
 

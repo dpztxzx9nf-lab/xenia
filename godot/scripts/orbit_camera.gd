@@ -152,6 +152,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Boot.map_open or (target and target.get("chat_controls_locked")):
 		return
+	if target and target.get("brawl") and target.brawl.wants_kick(event):
+		return  # The same key or button changes the view when there is nothing to kick with.
 	if target and not event.is_echo() \
 			and (event.is_action_pressed("toggle_camera_view") or event.is_action_pressed("swap_camera_shoulder")):
 		if _gameplay_pointer_captured() and not target.get("match_controls_locked"):
@@ -619,7 +621,8 @@ func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 
 
 func _eye_point() -> Vector3:
-	return target.global_position + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
+	var lean: Vector3 = target.cam_forward * target.brawl.lunge() if target.get("brawl") else Vector3.ZERO
+	return target.global_position + lean + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
 
 
 func _downed_drop() -> float:

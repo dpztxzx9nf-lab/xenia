@@ -4,6 +4,7 @@ extends Node3D
 
 const Melee := preload("res://scripts/melee.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
+const AnimTurnEquip := preload("res://scripts/anim_turn_equip.gd")
 const UAL_PATH := "res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf"
 const MALE_PATH := "res://mockup_assets/quaternius_superhero_male.glb"
 const FEMALE_PATH := "res://mockup_assets/quaternius_superhero_female.gltf"
@@ -182,7 +183,21 @@ func refresh_weapon() -> void:
 func set_weapon(kind: String) -> void:
 	kind = Weapons.resolve(kind)
 	if kind == _weapon:
+		if _turn_equip and _turn_equip.pending and kind != _turn_equip.swap_to:
+			_turn_equip.cancel_swap()
+			_swap_queued = ""
 		return
+	if _turn_equip == null:
+		_turn_equip = AnimTurnEquip.new()
+	if _dst and _turn_equip.begin_swap(_swap_queued if _turn_equip.pending else _weapon, kind) and _hit_left <= 0.0 and not _downed:
+		# Keep the old weapon in hand while it dips toward the hip; the new one comes up after.
+		_swap_queued = kind
+		return
+	_swap_queued = ""
+	_commit_weapon(kind)
+
+
+func _commit_weapon(kind: String) -> void:
 	_begin_blend()
 	_reload_phase = -1.0
 	if _l_ik:
@@ -533,6 +548,7 @@ func _pose_long_gun(delta: float) -> void:
 		_bring_in_reach(points, size, up, smoothstep(0.0, 1.0, steady), 1.0 - smoothstep(0.0, 0.72, tac))
 		shoulder_r = _bone_pos("upperarm_r")
 		shoulder_l = _bone_pos("upperarm_l")
+	_shape_long_gun(forward, up, side, saw)
 	var gun := _rifle.global_transform
 
 	var right_wrist := gun * (_on_gun(points[1]) + GRIP_TO_WRIST / size)
@@ -890,6 +906,9 @@ func flash(seconds: float) -> void:
 
 
 var _reload_phase := -1.0
+var _turn_equip: RefCounted
+var _swap_queued := ""
+var _turn_twist := 0.0
 var _aim_pitch := 0.0
 # Used by the local player and replicated avatars, not NPC animation.
 var _player_stance := false
@@ -993,6 +1012,7 @@ func _process(delta: float) -> void:
 			var bone := _dst.find_bone(name)
 			if bone >= 0:
 				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
+	_tick_turn_equip(delta)
 	_ease_posture(delta)
 	_plant_feet(delta)
 	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
@@ -1012,6 +1032,8 @@ func _process(delta: float) -> void:
 		_pose_melee()
 	_apply_sprint_lean(delta)
 	_apply_move_tech_pose()
+	_apply_turn_in_place()
+	_apply_shell_belt()
 	_pose_kick(delta)
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
@@ -1770,6 +1792,34 @@ func _pistol_hand_attach() -> void:
 	_l_pole.global_position = _bone_pos("upperarm_l") - global_basis.y * 0.34 - global_basis.x * 0.22 + global_basis.z * 0.13
 	_support_rotation = (_dst.global_basis.orthonormalized().inverse() * hand_basis).get_rotation_quaternion()
 	_pose_pistol_fingers("l", PISTOL_FINGERS_L, 1.0 - release)
+	_shape_pistol()
+
+
+## Dips a pistol toward the hip during a weapon swap, and brings the support hand up over
+## the slide for the rack at the end of a reload.
+func _shape_pistol() -> void:
+	if _dst == null or _turn_equip == null and _reload_phase < 0.0:
+		return
+	if _hit_left > 0.0:
+		return
+	var up := global_basis.y.normalized()
+	var side := global_basis.x.normalized()
+	var forward := -global_basis.z.normalized()
+	var dip: float = _turn_equip.dip() if _turn_equip else 0.0
+	if dip > 0.001:
+		var wrist := _bone_pos("hand_r")
+		var shoulder := _bone_pos("upperarm_r")
+		var low := shoulder - up * 0.40 + side * 0.06 + forward * 0.06
+		_reach_arm("upperarm_r", "lowerarm_r", "hand_r", wrist.lerp(low, dip), shoulder + side * 0.20 - up * 0.29 - forward * 0.18)
+		var hand := _dst.find_bone("hand_r")
+		var rig_side := (_dst.global_basis.orthonormalized().inverse() * side).normalized()
+		_rotate_bone_global(hand, Quaternion(rig_side, -0.9 * dip))
+		if _l_ik and _l_ik.active:
+			_l_target.global_position = _l_target.global_position.lerp(low - side * 0.08, dip)
+	var rack := AnimTurnEquip.rack_pulse(_reload_phase) if _weapon == "deagle" else 0.0
+	if rack > 0.001 and _l_ik and _l_ik.active:
+		var top_of_slide: Vector3 = _rifle.global_transform * _to_rig(_rifle.slide_point())
+		_l_target.global_position = _l_target.global_position.lerp(top_of_slide + up * 0.02 - side * 0.05, rack)
 
 
 # The solver positions the wrist, then this orients the palm around the firing hand.
@@ -2058,3 +2108,106 @@ const SUPPORT_FINGERS := {
 	"ring": [0.74, 0.50, 0.37],
 	"pinky": [0.75, 0.50, 0.37],
 }
+
+
+# --- Turn in place, weapon swaps and reload readability (anim_turn_equip.gd) ------------
+
+func _tick_turn_equip(delta: float) -> void:
+	if _dst == null:
+		return
+	if _turn_equip == null:
+		_turn_equip = AnimTurnEquip.new()
+	var up := global_basis.y.normalized()
+	var forward := (-global_basis.z).slide(up)
+	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.ZERO
+	var allowed: bool = not _downed and _hit_left <= 0.0 and _swing_left <= 0.0 and pose_clip == "" \
+		and not _player_crouch and _move_tech_weight <= 0.01 and rotation.x > -0.05
+	_turn_twist = _turn_equip.update_turn(delta, forward, up, _player_pace, _player_grounded, allowed)
+	var interrupt: bool = _raise_gun or _kick > 0.0 or _reload_phase >= 0.0 or _hit_left > 0.0 or _downed
+	if _turn_equip.update_swap(delta, interrupt) or (_turn_equip.pending and interrupt):
+		var queued := _swap_queued
+		_swap_queued = ""
+		_turn_equip.pending = false
+		_commit_weapon(queued)
+
+
+## Lower body stays planted while the torso faces the aim; the feet step around past the limit.
+func _apply_turn_in_place() -> void:
+	if _dst == null or absf(_turn_twist) < 0.002:
+		return
+	var up := global_basis.y.normalized()
+	var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
+	var pelvis := _dst.find_bone("pelvis")
+	if pelvis < 0:
+		return
+	_rotate_bone_global(pelvis, Quaternion(rig_up, _turn_twist))
+	# Take the twist back out up the spine so the chest, arms and gun still face the aim.
+	for part in [["spine_01", 0.55], ["spine_02", 0.30], ["spine_03", 0.15]]:
+		var bone := _dst.find_bone(part[0])
+		if bone >= 0:
+			_rotate_bone_global(bone, Quaternion(rig_up, -_turn_twist * float(part[1])))
+	var dip: float = _turn_equip.step_dip()
+	if dip > 0.0:
+		_lift_pelvis(-dip)
+	var lifts: Array = _turn_equip.step_lifts()
+	var sides := ["l", "r"]
+	for i in 2:
+		var lift: float = float(lifts[i]) * AnimTurnEquip.STEP_LIFT
+		if lift < 0.002:
+			continue
+		var side: String = sides[i]
+		var ankle := _dst.find_bone("foot_" + side)
+		var thigh := _dst.find_bone("thigh_" + side)
+		if ankle < 0 or thigh < 0:
+			continue
+		var sole := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+		var target := _bone_pos("foot_" + side) + up * lift
+		var knee := _bone_pos("thigh_" + side).lerp(target, 0.5) - global_basis.z.normalized() * 0.4
+		_reach_limb(thigh, _dst.find_bone("calf_" + side), ankle, target, knee)
+		# Toe down a little as the foot swings around.
+		var rig_side := (_dst.global_basis.orthonormalized().inverse() * global_basis.x).normalized()
+		_rotate_bone_global(ankle, Quaternion(rig_side, -0.35 * float(lifts[i])))
+		var now := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+		_rotate_bone_global(ankle, sole * now.inverse() * Quaternion(rig_side, -0.25 * float(lifts[i])))
+
+
+## Cant and dip a long gun for reloads, and swing it down to the hip during a weapon swap.
+func _shape_long_gun(forward: Vector3, up: Vector3, side: Vector3, saw: bool) -> void:
+	if _rifle == null or saw:
+		return
+	var xf := _rifle.global_transform
+	var basis := xf.basis
+	var origin := xf.origin
+	if _reload_phase >= 0.0 and _hit_left <= 0.0:
+		var roll: float = AnimTurnEquip.reload_roll(_reload_phase)
+		var drop: float = AnimTurnEquip.reload_drop(_reload_phase)
+		basis = basis.rotated(basis.x.normalized(), roll)
+		basis = basis.rotated(side, -drop)
+		origin -= up * drop * 0.25
+	if _turn_equip and _hit_left <= 0.0:
+		var dip: float = _turn_equip.dip()
+		if dip > 0.001:
+			basis = basis.rotated(side, -1.05 * dip)
+			basis = basis.rotated(up, -0.35 * dip)
+			origin += -up * 0.34 * dip + side * 0.10 * dip - forward * 0.10 * dip
+		var settle: float = _turn_equip.settle()
+		if settle > 0.001:
+			origin += up * 0.025 * settle
+	_rifle.global_transform = Transform3D(basis, origin)
+
+
+## Shotgun reloads: the support hand drops to the belt pouch between shells.
+func _apply_shell_belt() -> void:
+	if _dst == null or _rifle == null or _reload_phase < 0.0 or _hit_left > 0.0 or not _has_long_gun_pose():
+		return
+	var reach: float = AnimTurnEquip.shell_belt(_reload_phase, _weapon)
+	if reach <= 0.001:
+		return
+	var up := global_basis.y.normalized()
+	var side := global_basis.x.normalized()
+	var forward := -global_basis.z.normalized()
+	var belt := global_position - side * 0.20 + up * 0.96 + forward * 0.10
+	var shoulder := _bone_pos("upperarm_l")
+	var wrist := _bone_pos("hand_l")
+	var target := wrist.lerp(belt, reach)
+	_reach_arm("upperarm_l", "lowerarm_l", "hand_l", target, shoulder - up * 0.28 - side * 0.16)

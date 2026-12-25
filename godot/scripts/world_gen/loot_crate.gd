@@ -39,6 +39,7 @@ func setup(what: Meshes.Kind, place: StringName, at: Vector3, facing: float) -> 
 	position = at
 	rotation.y = facing
 	visible = false
+	add_to_group("loot")
 	add_child(_piece(Meshes.body(kind), Meshes.paint()))
 	_hinge = Node3D.new()
 	_hinge.name = "Lid"

@@ -13,6 +13,7 @@ const TAC_DOUBLE_TAP := 0.32
 const SPRINT_TO_FIRE := 0.15
 const TAC_TO_FIRE := 0.38
 const CROUCH_SPEED := 1.7
+const CRAWL_SPEED := 1.15
 const JUMP_VELOCITY := 7.6
 const LAND_MIN_AIR := 0.14
 const LAND_MIN_SPEED := 2.4
@@ -81,6 +82,8 @@ var _melee_cd := 0.0
 var hurt_flash := 0.0
 var hurt_react := 0.0
 var dying := false
+## Open-world DBNO: slow crawl while downed, instead of freezing in place.
+var downed_crawl := false
 var _die_left := 0.0
 var weapon := ""
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
@@ -1582,6 +1585,38 @@ func _drop_to_floor() -> void:
 		global_position = hit["position"] + up_direction * 0.02
 
 
+## Slow crawl while downed in the open world. Look still works; weapons do not.
+func _crawl(delta: float) -> void:
+	var up := _movement_up()
+	up_direction = up
+	Boot.align_to_up(self, up)
+	var input := Vector2.ZERO if chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var forward := cam_forward - up * cam_forward.dot(up)
+	if forward.length() < 0.001:
+		forward = -global_transform.basis.z
+		forward = forward - up * forward.dot(up)
+	forward = forward.normalized()
+	var right := forward.cross(up).normalized()
+	var wish := right * input.x + forward * (-input.y)
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	var radial := velocity.dot(up)
+	var tangent := velocity - up * radial
+	if not is_on_floor():
+		radial -= GRAVITY * delta
+	tangent = tangent.move_toward(wish * CRAWL_SPEED, ACCEL * delta)
+	if input.length() < 0.1 and is_on_floor():
+		tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
+	velocity = tangent + up * radial
+	move_and_slide()
+	net_speed = tangent.length()
+	net_sprinting = false
+	net_tactical = false
+	net_crouching = true
+	if humanoid:
+		humanoid.set_downed(true)
+
+
 func _tick_traversal(delta: float) -> void:
 	var held := traversal
 	var facing: Vector3 = held.carry(delta)
@@ -1619,7 +1654,10 @@ func _physics_process(delta: float) -> void:
 	if dying:
 		_strike_in = -1.0
 		_die_left -= delta
-		velocity = Vector3.ZERO
+		if downed_crawl and manual_respawn:
+			_crawl(delta)
+		else:
+			velocity = Vector3.ZERO
 		if _die_left <= 0.0 and not manual_respawn:
 			respawn()
 		return

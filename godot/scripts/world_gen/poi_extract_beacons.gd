@@ -480,6 +480,7 @@ func _look(i: int) -> String:
 func _raise(i: int) -> Node3D:
 	var root := Node3D.new()
 	root.name = "ExtractBeacon%d" % i
+	root.add_to_group("extract")
 	add_child(root)
 	root.global_position = zone.to_global(rows[i]["at"])
 	var body := MeshKit.beacon()

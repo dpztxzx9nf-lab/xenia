@@ -145,6 +145,8 @@ func _process(delta: float) -> void:
 		_drawn = now
 		_drawn_mark = mark
 		_strip.queue_redraw()
+	elif not _ping_rows().is_empty():
+		_strip.queue_redraw()
 
 
 func _read_place() -> void:
@@ -315,6 +317,48 @@ func _draw_markers(font: Font) -> void:
 				_strip.draw_circle(Vector2(x, SIGN_Y), 6.0, Color(Pins.HOTSPOT, fade), false, 2.2, true)
 	if Pins.has_waypoint():
 		Pins.diamond(_strip, Vector2(mark_x, SIGN_Y), 7.0, GOLD)
+	_draw_pings()
+
+
+func _ping_rows() -> Array:
+	var host := get_parent()
+	if host == null:
+		return []
+	var pings: Variant = host.get("live_pings")
+	if pings == null or not pings.has_method("listed_marks"):
+		return []
+	return pings.listed_marks()
+
+
+func _draw_pings() -> void:
+	if _zone == null:
+		return
+	var here := Vector2(_here.x, _here.z)
+	for row in _ping_rows():
+		var at: Vector3 = _zone.to_local(row["at"])
+		var gap := Vector2(at.x, at.z) - here
+		var far := gap.length()
+		if far < 2.0:
+			continue
+		var x := _across(heading_of(Vector3(gap.x, 0, gap.y)))
+		var fade := _fade(x)
+		if fade <= 0.05:
+			continue
+		var kind := String(row.get("kind", "move"))
+		var tint := Color("F4F7FA")
+		match kind:
+			"hostile", "danger":
+				tint = Color("FF3B3B")
+			"loot":
+				tint = Color("F7B317")
+			"vehicle":
+				tint = Color("3FD6FF")
+			"objective":
+				tint = Color("5CDB6A")
+		if kind == "hostile" or kind == "danger":
+			Pins.diamond(_strip, Vector2(x, SIGN_Y), 6.0, Color(tint, fade))
+		else:
+			_strip.draw_circle(Vector2(x, SIGN_Y), 5.4, Color(tint, fade), true, -1.0, true)
 
 
 ## A distance under its marker, or a little to one side if another is there already. With no

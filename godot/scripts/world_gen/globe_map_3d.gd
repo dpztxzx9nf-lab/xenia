@@ -67,6 +67,7 @@ var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
+var _pings: Array[Dictionary] = []
 var _sun := Vector3.UP
 
 var _look := Vector2.ZERO  # Longitude east and latitude north of what is in the middle.
@@ -700,6 +701,25 @@ func _tend_pins() -> void:
 		if i < cars.size():
 			_plant(_cars[i], cars[i])
 		_settle(_cars[i], i < cars.size())
+	var pings: Array = map.ping_spots() if map and map.has_method("ping_spots") else []
+	while _pings.size() < pings.size():
+		_pings.append(_pin(_ball.get_parent(), Color("F4F7FA"), &"gem", 7.0, 28.0, 36.0))
+	for i in _pings.size():
+		if i < pings.size():
+			_plant(_pings[i], pings[i][0])
+			var kind := String(pings[i][1])
+			var tint := Color("F4F7FA")
+			match kind:
+				"hostile", "danger":
+					tint = Color("FF3B3B")
+				"loot":
+					tint = Color("F7B317")
+				"vehicle":
+					tint = Color("3FD6FF")
+				"objective":
+					tint = Color("5CDB6A")
+			(_pings[i]["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
+		_settle(_pings[i], i < pings.size())
 
 
 # The view

@@ -14,6 +14,8 @@ extends Node3D
 ##
 ## Lamps can follow get_light_trigger_factor(), or switch on phase_changed / night_changed.
 
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
+
 signal phase_changed(phase: Phase)
 ## True when full night begins, false at the first light of dawn.
 signal night_changed(night: bool)
@@ -229,7 +231,8 @@ static func sun_elevation(hour: float) -> float:
 
 static func phase_at(hour: float) -> Phase:
 	var elevation := sun_elevation(hour)
-	if elevation <= NIGHT_SUN:
+	var night_sun: float = Weekly.night_sun_limit(NIGHT_SUN)
+	if elevation <= night_sun:
 		return Phase.NIGHT
 	if elevation >= LOW_SUN:
 		return Phase.MIDDAY
@@ -292,6 +295,11 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.rim_energy *= 1.0 - gloom
 	# A little bluer than the horizon, so a far ridge still stands out against the sky.
 	look.haze = look.horizon.lerp(look.middle, 0.22)
+	var night_dark: float = Weekly.night_dark_scale()
+	if night_dark < 0.999 and dark > 0.55:
+		look.light_energy *= night_dark
+		look.ambient_energy *= night_dark
+		look.rim_energy *= night_dark
 	return look
 
 

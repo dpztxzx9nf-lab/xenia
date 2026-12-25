@@ -207,6 +207,7 @@ func _ready() -> void:
 	add_child(headlights)
 	var late := Late.new()
 	late.buggy = self
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(late)
 	settle()
 
@@ -520,6 +521,7 @@ func _release(seat: int, spot := Vector3.INF) -> void:
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
 		Boot.face_direction(player, up_way(), -global_basis.z)
+		player.reset_physics_interpolation()
 	if player is CollisionObject3D:
 		player.collision_layer = record["layer"]
 		player.collision_mask = record["mask"]

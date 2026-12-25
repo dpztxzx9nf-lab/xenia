@@ -139,6 +139,7 @@ func _place_offset() -> void:
 	player.spawn_point = player.global_position
 	player.up_direction = dir
 	Boot.align_to_up(player, dir)
+	player.reset_physics_interpolation()
 	# Face back toward the shared spawn spot so both players start looking at each other.
 	var rig = player.camera_rig
 	if rig != null and "yaw" in rig:

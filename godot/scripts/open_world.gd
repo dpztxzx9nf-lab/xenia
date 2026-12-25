@@ -1637,6 +1637,7 @@ func _catch_fall() -> void:
 	if spot.y < ground - 0.7:
 		player.global_position = zone.to_global(Vector3(spot.x, ground + 0.4, spot.z))
 		player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
 
 
 # The hour
@@ -2439,6 +2440,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"correct":
 			if player:
 				player.global_position = WorldNet.vec3(data.get("p")) - _frame
+				player.reset_physics_interpolation()
 				if aircraft:
 					aircraft.follow_correction()
 		"travel":

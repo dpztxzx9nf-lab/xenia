@@ -18,8 +18,10 @@ const JUMP_VELOCITY := 7.6
 const LAND_MIN_AIR := 0.14
 const LAND_MIN_SPEED := 2.4
 const GRAVITY := 9.8 * 1.85
-const ACCEL := 60.0
-const AIR_ACCEL := 18.0
+const ACCEL := 36.0
+const DECEL := 28.0
+const TURN_ACCEL := 46.0
+const AIR_ACCEL := 16.0
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
 const MELEE_RANGE := 2.3
@@ -411,6 +413,9 @@ func respawn() -> void:
 	velocity = Vector3.ZERO
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	reset_physics_interpolation()
+	if camera_rig:
+		camera_rig.reset_physics_interpolation()
 	if movement_tech:
 		movement_tech.reset()
 
@@ -461,9 +466,11 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 	# Read approach speed before move_and_slide removes the impact velocity.
 	# Ignore spawn contact and one-frame floor gaps on the globe.
 	if _landing_air >= LAND_MIN_AIR and approach >= LAND_MIN_SPEED:
-		var weight := smoothstep(LAND_MIN_SPEED, 8.5, approach)
+		var weight := smoothstep(LAND_MIN_SPEED, 11.5, approach)
 		_land_slow = weight * SkillTrees.modifier("fall_slow_mult")
 		WorldSfx.play_land(global_position, approach, WorldSfx.surface_under(self))
+		if humanoid and humanoid.has_method("land"):
+			humanoid.land(weight, net_crouching)
 		if camera_rig:
 			camera_rig.land(weight * SkillTrees.modifier("fall_slow_mult"), aiming)
 		if survival and survival.has_method("on_land"):
@@ -1977,11 +1984,16 @@ func _physics_process(delta: float) -> void:
 			WorldStimuli.jumped(global_position, self)
 		elif movement_tech and movement_tech.jump_cancel_wanted() and is_on_floor():
 			radial = JUMP_VELOCITY
-		var accel := ACCEL if is_on_floor() else AIR_ACCEL
 		var target := wish * speed
-		tangent = tangent.move_toward(target, accel * delta)
-		if input.length() < 0.1 and is_on_floor():
-			tangent = tangent.move_toward(Vector3.ZERO, ACCEL * delta)
+		if is_on_floor():
+			if input.length() < 0.1:
+				tangent = tangent.move_toward(Vector3.ZERO, DECEL * delta)
+			else:
+				var reversing := tangent.length_squared() > 0.25 and tangent.dot(target) < 0.0
+				var rate := TURN_ACCEL if reversing else ACCEL
+				tangent = tangent.move_toward(target, rate * delta)
+		else:
+			tangent = tangent.move_toward(target, AIR_ACCEL * delta)
 
 	velocity = tangent + up * radial
 	if not skip_slide:

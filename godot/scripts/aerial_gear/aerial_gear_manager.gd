@@ -540,6 +540,7 @@ func bail_out(craft: Node3D) -> bool:
 	player.global_position = craft.global_position + side * 2.6 + Vector3.DOWN * 1.4
 	player.velocity = push.limit_length(16.0) + side * 2.0 + Vector3.DOWN * 2.0
 	player.ride_safe_land = false
+	player.reset_physics_interpolation()
 	return true
 
 

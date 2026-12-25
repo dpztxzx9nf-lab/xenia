@@ -346,6 +346,7 @@ func _restore(player: Node3D, record: Dictionary, spot: Vector3) -> void:
 		player.global_position = spot
 		if player is CharacterBody3D:
 			player.velocity = Vector3.ZERO
+		player.reset_physics_interpolation()
 	if player is CollisionObject3D:
 		player.collision_layer = int(record.get("layer", 1))
 		player.collision_mask = int(record.get("mask", 1))

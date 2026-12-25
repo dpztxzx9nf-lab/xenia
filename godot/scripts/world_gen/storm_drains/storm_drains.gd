@@ -275,6 +275,9 @@ func _stand(spot: Vector3, look: Vector3) -> void:
 		_player.camera_rig.yaw = yaw
 	_host._snap_footing()
 	_player.force_update_transform()
+	_player.reset_physics_interpolation()
+	if _player.camera_rig:
+		_player.camera_rig.reset_physics_interpolation()
 
 
 ## The best place beside a grate that has room for a person, in world metres.

@@ -325,6 +325,15 @@ func clear_landing() -> void:
 	_land_left = 0.0
 
 
+func land(weight: float, crouching: bool = false) -> void:
+	var w := clampf(weight, 0.0, 1.0)
+	if _player_stance:
+		_land_left = lerpf(PLAYER_LAND_TIME * 0.85, PLAYER_LAND_TIME * 1.35, w)
+		_land_depth = lerpf(0.06, 0.19, w) * (0.62 if crouching else 1.0)
+	else:
+		_land_left = 0.28
+
+
 ## Swimming, or sitting in a boat: a loop that takes the place of standing and walking.
 var pose_clip := ""
 

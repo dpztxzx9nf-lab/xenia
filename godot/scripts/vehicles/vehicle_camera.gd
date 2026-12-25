@@ -54,6 +54,7 @@ var _pedals: Array = [0.0, 0.0, 0.0, false, false]
 
 
 func _ready() -> void:
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera.top_level = true
 	camera.near = 0.045
 	add_child(camera)
@@ -132,6 +133,8 @@ static func hand_back(who: Node3D, facing: Vector3) -> void:
 		who.look_yaw = rig.yaw
 		rig._update_player_visibility()
 		rig._apply()
+		rig.reset_physics_interpolation()
+		rig.camera.reset_physics_interpolation()
 
 
 ## No map, chat or menu is in the way.

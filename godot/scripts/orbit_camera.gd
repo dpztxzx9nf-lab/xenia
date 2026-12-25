@@ -14,7 +14,7 @@ const AIM_LAG := 10.0
 const FRAMING_RESPONSE := 24.0
 const CROUCH_DROP := 0.30
 const DOWNED_DROP := 0.78
-const LANDING_SETTLE := 0.27
+const LANDING_SETTLE := 0.32
 const NORMAL_FOV := 80.0
 const AIM_FOV := 66.0
 const TAC_SPRINT_FOV := 86.0
@@ -158,6 +158,8 @@ func _ready() -> void:
 		_up = Boot.surface_up(_follow)
 		_heading = _default_heading(_up)
 		_apply()
+		reset_physics_interpolation()
+		camera.reset_physics_interpolation()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -435,6 +437,8 @@ func set_first_person(enabled: bool) -> void:
 	# before restoring third-person distance.
 	_camera_reach = 0.0
 	_apply()
+	reset_physics_interpolation()
+	camera.reset_physics_interpolation()
 
 
 func _update_player_visibility() -> void:
@@ -511,7 +515,7 @@ func _advance_bob(delta: float) -> void:
 
 func land(weight: float, aiming: bool) -> void:
 	_landing_age = 0.0
-	_landing_amplitude = lerpf(0.017, 0.050, weight) * (0.44 if aiming else 1.0)
+	_landing_amplitude = lerpf(0.032, 0.115, clampf(weight, 0.0, 1.0)) * (0.45 if aiming else 1.0)
 
 
 func clear_landing() -> void:
@@ -533,7 +537,7 @@ func _advance_framing(delta: float) -> void:
 	_framing_velocity = (_framing_velocity - response * step) * decay
 	camera.fov = _punched_fov()
 	_landing_age = minf(_landing_age + delta, LANDING_SETTLE)
-	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.048, _landing_age) * (1.0 - smoothstep(0.048, LANDING_SETTLE, _landing_age))
+	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.055, _landing_age) * (1.0 - smoothstep(0.055, LANDING_SETTLE, _landing_age))
 
 
 func _process(delta: float) -> void:

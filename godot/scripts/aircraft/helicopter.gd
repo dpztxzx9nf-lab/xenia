@@ -177,6 +177,8 @@ func _ready() -> void:
 	_damage.position = PLAN["engine_at"]
 	model.hub.add_child(_damage)
 	_build_dust()
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_camera.top_level = true
 	add_child(_camera)
 	var ball := SphereShape3D.new()
@@ -360,6 +362,7 @@ func _release(spot: Vector3) -> void:
 		player.global_position = spot
 		player.velocity = Vector3.ZERO
 		Boot.face_direction(player, Vector3.UP, _nose())
+		player.reset_physics_interpolation()
 	player.collision_layer = _record["layer"]
 	player.collision_mask = _record["mask"]
 	if is_instance_valid(player.humanoid):

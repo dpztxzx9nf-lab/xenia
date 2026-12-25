@@ -782,10 +782,26 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 			humanoid.lose_head()
 	else:
 		FX.blood(get_parent(), met if met != Vector3.ZERO else aim_center(), away + up * 0.4, 24 if hard else 12, 3.6)
+	var pre_vel := velocity
 	velocity = Vector3.ZERO
 	humanoid.position = Vector3.ZERO
 	humanoid.rotation.x = 0.0
-	humanoid.die(away, force, zone == Zone.HEAD, zone == Zone.LEGS, met)
+	var weapon_class := "rifle"
+	if not Weapons.spec(hit_by).is_empty():
+		weapon_class = FX.tracer_class(hit_by)
+	var ragdoll_ok: bool = humanoid.start_ragdoll({
+		"away": away,
+		"up": up,
+		"zone": zone,
+		"hard": hard,
+		"force": force,
+		"weapon_class": weapon_class,
+		"melee_knock": float(_blow(zone).get("knock", 0.0)),
+		"hit_at": met,
+		"pre_velocity": pre_vel,
+	})
+	if not ragdoll_ok:
+		humanoid.die(away, force, zone == Zone.HEAD, zone == Zone.LEGS, met)
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", aim_center())
 	WorldSfx.zombie_death(global_position + up * 1.1)
 
@@ -809,6 +825,25 @@ func _find_ground(up: Vector3) -> Vector3:
 func _tick_corpse(delta: float) -> void:
 	_die_t -= delta
 	var up := _movement_up()
+	if humanoid.has_ragdoll():
+		if not _stained and (humanoid.is_ragdoll_settled() or _die_t < CORPSE_TIME - 1.1):
+			_stained = true
+			var spot: Vector3 = humanoid.ragdoll_ground_spot()
+			var down := PhysicsRayQueryParameters3D.create(spot + up * 0.6, spot - up * 3.0, 1)
+			if player is CollisionObject3D:
+				down.exclude = [(player as CollisionObject3D).get_rid()]
+			var ground := get_world_3d().direct_space_state.intersect_ray(down)
+			var stain_pos: Vector3 = ground["position"] if not ground.is_empty() else spot - up * (spot - global_position).dot(up)
+			if kind >= Kind.BRUTE:
+				FX.dust(get_parent(), stain_pos, 0.9)
+				WorldSfx.play_3d("impact_dirt", stain_pos, -6.0, 40.0, 8.0)
+			FX.stain(get_parent(), stain_pos, randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
+		if _die_t < SINK_TIME:
+			humanoid.freeze_ragdoll()
+			humanoid.position.y -= delta * 1.05 * (1.0 - maxf(_die_t, 0.0) / SINK_TIME)
+		if _die_t <= 0.0:
+			queue_free()
+		return
 	var moving := _corpse_velocity.length_squared() > 0.0001
 	if moving or not _stained:
 		# Follow the ground for as long as it slides, then leave it alone.

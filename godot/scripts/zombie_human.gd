@@ -14,6 +14,7 @@ enum Look { SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER }
 enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
 const Gear := preload("res://scripts/zombie_gear.gd")
+const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
@@ -107,6 +108,7 @@ var gait := Gait.SHAMBLER
 var tints := {}
 var crawling := false
 var dead := false
+var _ragdoll: Node = null
 var _src: Skeleton3D
 var _dst: Skeleton3D
 var _anim: AnimationPlayer
@@ -483,15 +485,59 @@ func lose_head() -> void:
 	mount.add_child(flesh)
 
 
+## Activate a client-side PhysicalBoneSimulator3D ragdoll on this zombie's skeleton.
+func start_ragdoll(params: Dictionary) -> bool:
+	if _dst == null or not Ragdoll.can_simulate():
+		return false
+	dead = true
+	_slam_due = false
+	_attack_left = 0.0
+	_howl = -1.0
+	var at: Vector3 = params.get("hit_at", Vector3.ZERO)
+	flash(at)
+	if _anim != null:
+		_anim.active = false
+	var rag_params := params.duplicate()
+	rag_params["head_gone"] = _head_gone
+	rag_params["heavy"] = gait >= Gait.BRUTE
+	rag_params["owner_root"] = get_parent()
+	_ragdoll = Ragdoll.activate(_dst, rag_params)
+	return _ragdoll != null
+
+
+func has_ragdoll() -> bool:
+	return _ragdoll != null and is_instance_valid(_ragdoll)
+
+
+func is_ragdoll_settled() -> bool:
+	return not has_ragdoll() or _ragdoll.is_settled()
+
+
+func freeze_ragdoll() -> void:
+	if has_ragdoll():
+		_ragdoll.freeze()
+
+
+func ragdoll_ground_spot() -> Vector3:
+	if has_ragdoll():
+		var spot: Vector3 = _ragdoll.pelvis_world_position()
+		if spot != Vector3.ZERO:
+			return spot
+	return global_position
+
+
 func head_position() -> Vector3:
 	if _dst == null:
 		return global_position + global_basis.y * 1.6
-	var pose := _dst.get_bone_global_pose(_dst.find_bone("Head"))
+	var idx := _dst.find_bone("Head")
+	var pose := _dst.get_bone_global_pose_no_override(idx) if has_ragdoll() and _ragdoll.is_simulating() else _dst.get_bone_global_pose(idx)
 	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
 
 
 func chest_position() -> Vector3:
-	return _dst.global_transform * _dst.get_bone_global_pose(_dst.find_bone("spine_03")).origin
+	var idx := _dst.find_bone("spine_03")
+	var pose := _dst.get_bone_global_pose_no_override(idx) if has_ragdoll() and _ragdoll.is_simulating() else _dst.get_bone_global_pose(idx)
+	return _dst.global_transform * pose.origin
 
 
 ## Far away, a new pose every few frames looks the same and costs much less.
@@ -509,6 +555,10 @@ func _process(delta: float) -> void:
 	if _flash_left > 0.0:
 		_flash_left = maxf(_flash_left - delta, 0.0)
 		_set_flash(_flash_left / FLASH_TIME)
+	if _ragdoll != null:
+		if _flash_left <= 0.0:
+			set_process(false)
+		return
 	if pose_every > 1:
 		_unposed += delta
 		_frame += 1

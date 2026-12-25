@@ -85,7 +85,8 @@ func setup(world: Node, ground: Node3D, who: Node3D) -> void:
 	zone = ground
 	player = who
 	draws = DisplayServer.get_name() != "headless"
-	process_priority = 80
+	# Mix and lift the climate before WorldAtmosphere measures and paints.
+	process_priority = -20
 
 
 func _ready() -> void:
@@ -98,12 +99,20 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_restore_fog()
+	_clear_climate()
 	if _thunder_left > 0.0:
 		WorldStimuli.thunder = 0.0
 
 
 func _process(delta: float) -> void:
-	advance(delta)
+	_step(delta)
+	# Fog banks close the view after the atmosphere has painted this frame.
+	call_deferred("_after_weather")
+
+
+func advance(delta: float) -> void:
+	_step(delta)
+	_after_weather()
 
 
 func force_state(wanted: State, seconds := EASE) -> void:
@@ -170,7 +179,7 @@ func storm_front() -> bool:
 	return weekly_modifier == "Storm Front" or weekly_modifier == "storm_front" or WeeklyModifiers.storm_boost()
 
 
-func advance(delta: float) -> void:
+func _step(delta: float) -> void:
 	_clock += delta
 	_gust_age += delta
 	_hold -= delta
@@ -183,9 +192,13 @@ func advance(delta: float) -> void:
 	_tick_strikes(delta)
 	_tick_thunder(delta)
 	_sample_fog()
-	_overlay_world()
+	_feed_climate()
 	if audio:
 		audio.set_fog_bed(fog_factor)
+
+
+func _after_weather() -> void:
+	_overlay_world()
 
 
 func _bind_world() -> void:
@@ -294,7 +307,8 @@ func _tick_banks(delta: float) -> void:
 		if bank.spent(inland):
 			var recycled := Vector3(bank.global_position.x, bank.global_position.y, COAST_Z)
 			if zone:
-				recycled = _to_scene(Vector3(_world_of(bank.global_position).x, bank.global_position.y, COAST_Z))
+				var world := _world_of(bank.global_position)
+				recycled = _to_scene(Vector3(world.x, world.y, COAST_Z))
 			bank.global_position = recycled
 	if want and banks.size() < BANK_COUNT:
 		_spawn_banks()
@@ -330,6 +344,22 @@ func _sample_fog() -> void:
 	fog_factor = fog_factor_at(at)
 	if fog_factor > 0.0:
 		visibility_radius = lerpf(visibility_radius, FOG_BANK_END, fog_factor)
+
+
+func _feed_climate() -> void:
+	_bind_world()
+	if _climate == null:
+		return
+	var thick := maxf(fog_density, fog_factor)
+	var haze := visibility_radius
+	if fog_factor > 0.0:
+		haze = lerpf(haze, FOG_BANK_END, fog_factor)
+	_climate.set_hazard_weather(rain_amount, thick, storm_amount, wind_gust, haze)
+
+
+func _clear_climate() -> void:
+	if _climate:
+		_climate.set_hazard_weather(0.0, 0.0, 0.0, 0.0, FOG_CLEAR_END)
 
 
 func _overlay_world() -> void:
@@ -396,7 +426,9 @@ func _pick_strike() -> Vector3:
 			if score > best_score:
 				best_score = score
 				best = Vector3(guess.x, high, guess.z) if zone == null else _to_scene(Vector3(world.x, high, world.z))
-	best.y = _ground_y(_world_of(best).x, _world_of(best).z) if zone else best.y
+	if zone:
+		var world := _world_of(best)
+		best = _to_scene(Vector3(world.x, _ground_y(world.x, world.z), world.z))
 	return best
 
 

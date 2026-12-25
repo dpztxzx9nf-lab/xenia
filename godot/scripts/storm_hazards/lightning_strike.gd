@@ -17,6 +17,9 @@ const FLASH_TIME := 0.28
 const BOLT_TIME := 0.22
 const SOUND_SPEED := 343.0
 const GLOW := 3.6  # Above the AgX glow threshold of 1.2.
+const GLOW_CALM := 1.6  # Still above AgX when Reduced flashes is on.
+const FLASH_PEAK := 18.0
+const FLASH_CALM := 4.5
 const ION_GLOW := 1.45
 const ROOF_REACH := 8.0
 const THUNDER_RADIUS := 210.0
@@ -140,7 +143,7 @@ func _discharge() -> void:
 		_show_ion(false)
 		_show_bolt()
 		if _flash:
-			_flash.light_energy = 18.0
+			_flash.light_energy = flash_peak()
 			_flash.visible = true
 	if _thunder_wait <= 0.001:
 		_thunder()
@@ -252,7 +255,7 @@ func _show_bolt() -> void:
 	paint.albedo_color = Color(0.86, 0.92, 1.0)
 	paint.emission_enabled = true
 	paint.emission = Color(0.72, 0.84, 1.0)
-	paint.emission_energy_multiplier = GLOW
+	paint.emission_energy_multiplier = bolt_glow()
 	_bolt.material_override = paint
 	_bolt.visible = true
 
@@ -262,13 +265,25 @@ func _fade_bolt() -> void:
 		var coat := _bolt.material_override as StandardMaterial3D
 		var left := 1.0 - clampf(_bolt_age / BOLT_TIME, 0.0, 1.0)
 		if coat:
-			coat.emission_energy_multiplier = GLOW * left
+			coat.emission_energy_multiplier = bolt_glow() * left
 		if left <= 0.0:
 			_bolt.visible = false
 	if _flash:
 		var glow := 1.0 - clampf(_flash_age / FLASH_TIME, 0.0, 1.0)
-		_flash.light_energy = 18.0 * glow
+		_flash.light_energy = flash_peak() * glow
 		_flash.visible = glow > 0.02
+
+
+static func reduced_flashes() -> bool:
+	return bool(Settings.get_value("reduced_flashes"))
+
+
+static func flash_peak() -> float:
+	return FLASH_CALM if reduced_flashes() else FLASH_PEAK
+
+
+static func bolt_glow() -> float:
+	return GLOW_CALM if reduced_flashes() else GLOW
 
 
 func _forked_mesh() -> Mesh:

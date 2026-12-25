@@ -50,6 +50,9 @@ func _ready() -> void:
 	_check_fog_bank()
 	await _check_lightning()
 	_check_weekly()
+	_check_scene_height()
+	_check_climate_lift()
+	_check_reduced_flashes()
 	print("%s  qa_storm_hazards  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
 
@@ -216,3 +219,54 @@ func _check_weekly() -> void:
 	ok("Storm Front shortens the wait between strikes", manager._strike_gap() < Manager.STRIKE_EVERY, manager._strike_gap())
 	WeeklyModifiers.release_override()
 	Manager.weekly_modifier = ""
+
+
+class Ridge:
+	extends Node3D
+	func height_at(_x: float, _z: float) -> float:
+		return 14.0
+
+
+func _check_scene_height() -> void:
+	var ridge := Ridge.new()
+	ridge.position = Vector3(0.0, 18000.0, 0.0)
+	add_child(ridge)
+	manager.zone = ridge
+	dummy.global_position = Vector3(0.0, 18014.1, 0.0)
+	var at: Vector3 = manager._pick_strike()
+	ok("a live-world strike keeps scene-space height", at.y > 17000.0 and absf(at.y - 18014.0) < 2.0, at)
+	manager.zone = null
+	dummy.global_position = Vector3(0.0, 0.1, 0.0)
+	ridge.queue_free()
+
+
+func _check_climate_lift() -> void:
+	var climate := WorldWeather.new()
+	add_child(climate)
+	climate.snap(0.0)
+	manager._climate = climate
+	manager.force_state(Manager.State.EXTREME_STORM, 0.0)
+	manager.advance(FRAME)
+	climate.advance(FRAME, 0.0)
+	ok("an extreme storm lifts rain into the weather mix", climate.rain_intensity > 0.9, climate.rain_intensity)
+	ok("an extreme storm lifts storm and wind into the weather mix", climate.storm_intensity > 0.9 and climate.part(WorldWeather.Part.WIND) >= 0.0 and climate.hazard_wind > 10.0, [climate.storm_intensity, climate.hazard_wind])
+	manager.force_state(Manager.State.CLEAR, 0.0)
+	manager.advance(FRAME)
+	climate.advance(FRAME, 1.0)
+	ok("clear weather drops the hazard lift", climate.hazard_rain < 0.05 and climate.hazard_storm < 0.05, [climate.hazard_rain, climate.hazard_storm, climate.rain_intensity])
+	manager._climate = null
+	climate.queue_free()
+
+
+func _check_reduced_flashes() -> void:
+	var was := bool(Settings.get_value("reduced_flashes"))
+	var draft: Dictionary = Settings.values.duplicate(true)
+	draft["reduced_flashes"] = false
+	Settings.preview(draft)
+	ok("a full discharge keeps the AgX bolt glow", LightningStrike.bolt_glow() > 1.2 and LightningStrike.flash_peak() > 10.0, [LightningStrike.bolt_glow(), LightningStrike.flash_peak()])
+	draft["reduced_flashes"] = true
+	Settings.preview(draft)
+	ok("reduced flashes softens the lightning flash", LightningStrike.flash_peak() < 8.0, LightningStrike.flash_peak())
+	ok("reduced flashes still keeps the bolt above AgX", LightningStrike.bolt_glow() > 1.2, LightningStrike.bolt_glow())
+	draft["reduced_flashes"] = was
+	Settings.preview(draft)

@@ -32,6 +32,7 @@ var drop_at := Vector2.INF
 var hotspots: Array[Vector2] = []
 var event_at := Vector2.INF
 var extracts: Array[Vector2] = []
+var raids: Array[Vector2] = []
 ## The clan bases that somebody holds, as clan_bases.gd describes them.
 var bases: Array[Dictionary] = []:
 	set(rows):
@@ -311,6 +312,17 @@ func _draw_markers(font: Font) -> void:
 				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color(Pins.TRADE, fade), true, -1.0, true)
 				if fade > 0.3:
 					_foot(font, x, Pins.metres(trade_far), 13, Color(Pins.TRADE, fade))
+	for spot: Vector2 in raids:
+		var raid_gap := spot - here
+		var raid_far := raid_gap.length()
+		if raid_far > 8.0 and raid_far < SIGHT:
+			var x := _across(heading_of(Vector3(raid_gap.x, 0, raid_gap.y)))
+			var fade := _fade(x)
+			if fade > 0.05:
+				_strip.draw_circle(Vector2(x, SIGN_Y), 7.5, Color(Pins.SLATE, fade), true, -1.0, true)
+				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color(Pins.RAID, fade), true, -1.0, true)
+				if fade > 0.3:
+					_foot(font, x, Pins.metres(raid_far), 13, Color(Pins.RAID, fade))
 	for spot: Vector2 in extracts:
 		var lift_gap := spot - here
 		var lift_far := lift_gap.length()

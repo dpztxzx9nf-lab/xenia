@@ -329,6 +329,7 @@ func _draw_sheet() -> void:
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
+	_draw_raids()
 	_draw_trade()
 	_draw_pings()
 	_draw_vehicles()
@@ -384,6 +385,14 @@ func _draw_pings() -> void:
 			tint = row[2]
 		_sheet.draw_circle(at, 8.0, Color("141B22"), true, -1.0, true)
 		_sheet.draw_circle(at, 5.5, tint, true, -1.0, true)
+
+
+func _draw_raids() -> void:
+	for spot in raid_spots():
+		var at := place_on(spot)
+		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+		_sheet.draw_circle(at, 8.5, Pins.RAID, true, -1.0, true)
+		_text(_sheet, at + Vector2(12, 4), "RAID", 13, Color("FFC2A8"), false)
 
 
 func _draw_extracts() -> void:
@@ -591,6 +600,17 @@ func ping_spots() -> Array:
 	for row in pings.listed_marks():
 		var local: Vector3 = zone.to_local(row["at"])
 		spots.append([Vector2(local.x, local.z), String(row.get("kind", "move")), row.get("tint", Color("F4F7FA"))])
+	return spots
+
+
+## Raid sites, as world x and z. Live raids are the ones the compass also marks.
+func raid_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	if play_root == null:
+		return spots
+	var raids: Node = play_root.get_node_or_null(^"CoopRaids")
+	if raids and raids.has_method("map_spots"):
+		spots = raids.map_spots()
 	return spots
 
 

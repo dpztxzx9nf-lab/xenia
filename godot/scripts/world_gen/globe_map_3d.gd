@@ -63,6 +63,7 @@ var _me: Dictionary
 var _drop: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
+var _raids: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
 var _trade: Dictionary
 var _flag: Dictionary
@@ -674,6 +675,15 @@ func _tend_pins() -> void:
 		(_trade["head"] as Node3D).rotation.y = _seconds * 1.2
 	_settle(_trade, trade.is_finite())
 	(_trade["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.1)
+	var raids: Array[Vector2] = map.raid_spots() if map.has_method("raid_spots") else []
+	while _raids.size() < raids.size():
+		_raids.append(_pin(_ball.get_parent(), Pins.RAID, &"gem", 8.0, 42.0, 52.0))
+	for i in _raids.size():
+		if i < raids.size():
+			_plant(_raids[i], raids[i])
+			(_raids[i]["head"] as Node3D).rotation.y = _seconds * 1.9
+		_settle(_raids[i], i < raids.size())
+		(_raids[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.8 + i * 0.2)
 	var lifts := map.extract_spots()
 	while _extracts.size() < lifts.size():
 		_extracts.append(_pin(_ball.get_parent(), Pins.EXTRACT, &"gem", 8.0, 42.0, 52.0))

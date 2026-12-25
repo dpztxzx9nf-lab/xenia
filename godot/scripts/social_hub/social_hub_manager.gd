@@ -205,7 +205,7 @@ func _handle_input() -> void:
 		pressed = false
 	if ui_open():
 		prompt.offer("", "")
-		if pressed:
+		if pressed or Input.is_action_just_pressed("ui_cancel"):
 			ui.close()
 			_took = true
 		return

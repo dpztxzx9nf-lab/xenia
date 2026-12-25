@@ -21,6 +21,7 @@ func setup(owner: Node) -> void:
 	manager = owner
 	name = "PhotoHud"
 	layer = 24
+	add_to_group(&"over_the_hud")
 
 
 func _ready() -> void:
@@ -36,7 +37,7 @@ func _ready() -> void:
 	add_child(_root)
 
 	_hint = _label(Vector2(28, 24), Vector2(720, 86), 16)
-	_hint.text = "PHOTO MODE    WASD fly    SPACE / CTRL up / down    Q / E tilt    WHEEL FOV\nSNAP  Enter or Snap    H hide HUD    G gallery    P leave"
+	_hint.text = "PHOTO MODE    WASD fly    SPACE / CTRL up / down    Q / E tilt    WHEEL FOV\nSNAP  Enter or Snap    H hide HUD    G gallery    P / ESC leave"
 	_root.add_child(_hint)
 
 	_filter = _label(Vector2(28, 112), Vector2(420, 28), 18)
@@ -55,8 +56,8 @@ func _ready() -> void:
 	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_toast.offset_left = -260
 	_toast.offset_right = 260
-	_toast.offset_top = 28
-	_toast.offset_bottom = 64
+	_toast.offset_top = 196  # Under the controls.
+	_toast.offset_bottom = 232
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.visible = false
 	add_child(_toast)
@@ -68,6 +69,12 @@ func set_photo_visible(on: bool) -> void:
 	if on:
 		_hidden = false
 		_root.visible = true
+
+
+## A word about a saved highlight during play, without the photo controls.
+func show_toast_only() -> void:
+	visible = true
+	_root.visible = false
 
 
 func toggle_chrome() -> void:

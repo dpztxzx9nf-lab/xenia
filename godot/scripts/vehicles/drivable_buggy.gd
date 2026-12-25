@@ -40,6 +40,7 @@ const Headlights := preload("res://scripts/vehicles/vehicle_headlights.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
+const GarageKit := preload("res://scripts/world_gen/base_garage_mesh.gd")
 const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 
 const MPH := 2.23694
@@ -97,6 +98,10 @@ var seat_card_top := 24.0
 
 var engine := Engine_.OFF
 var fuel := 100.0
+var fuel_max := 100.0
+var health_max := 100.0
+var damage_scale := 1.0
+var ram_power := 1.0
 var lights_on := false
 var high_beam := false
 var boost := 1.0  # What is left, from 0 to 1.
@@ -260,6 +265,8 @@ func set_class(kind: String) -> bool:
 	vehicle_class = kind
 	profile = Profiles.of(kind)
 	trunk.capacity = int(profile["trunk"])
+	if has_meta(&"garage_fit") and (get_meta(&"garage_fit") as Dictionary).get("trunk") == true:
+		trunk.capacity += 4
 	body.setup(kind)
 	var old := model
 	model = MODELS[kind].new()
@@ -277,6 +284,7 @@ func set_class(kind: String) -> bool:
 		_show_model()
 		_tail_state = -1
 		settle()
+		_refit_garage()
 	if old:
 		if old.is_inside_tree():
 			old.queue_free()
@@ -664,7 +672,7 @@ func get_fuel_pct() -> float:
 ## Pours in some percent of a tank. Returns how much went in.
 func add_fuel(amount: float) -> float:
 	var had := fuel
-	fuel = clampf(fuel + maxf(0.0, amount), 0.0, 100.0)
+	fuel = clampf(fuel + maxf(0.0, amount), 0.0, fuel_max)
 	if fuel > 0.0 and _stalled and not following:
 		_stalled = false
 		if engine == Engine_.OFF and occupant(DRIVER):
@@ -673,7 +681,7 @@ func add_fuel(amount: float) -> float:
 
 
 func is_fuel_full() -> bool:
-	return fuel >= Condition.FULL
+	return fuel >= fuel_max - (100.0 - Condition.FULL)
 
 
 func is_fuel_empty() -> bool:
@@ -681,7 +689,7 @@ func is_fuel_empty() -> bool:
 
 
 func is_fuel_low() -> bool:
-	return fuel < Condition.LOW
+	return fuel < Condition.LOW * fuel_max / 100.0
 
 
 func get_engine_health_pct() -> float:
@@ -691,12 +699,12 @@ func get_engine_health_pct() -> float:
 ## Percent of engine health. No single hit takes more than Condition.HIT_MOST, and none finishes it.
 func apply_vehicle_damage(amount: float) -> void:
 	if not following:
-		health = Condition.worn(health, amount)
+		health = Condition.worn(health, amount * damage_scale)
 
 
 func repair_vehicle(amount: float) -> float:
 	var had := health
-	health = clampf(health + maxf(0.0, amount), 0.0, 100.0)
+	health = clampf(health + maxf(0.0, amount), 0.0, health_max)
 	return health - had
 
 
@@ -806,7 +814,7 @@ func apply_network_state(state: Dictionary) -> bool:
 	if clean["e"] != engine and clean["e"] == Engine_.STARTING:
 		_sound.crank()
 	engine = clean["e"]
-	fuel = clean["f"]
+	fuel = clampf(float(clean["f"]), 0.0, fuel_max)
 	key_holder = clean["k"]
 	lights_on = clean["b"][0]
 	locked = clean["b"][1]
@@ -1300,7 +1308,7 @@ func _process(delta: float) -> void:
 	_tick_sway(delta)
 	model.hub.transform = _hub_place()
 	model.pose_wheels(wheel_heights, _front_angle(), _spins)
-	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / 100.0)
+	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / maxf(fuel_max, 1.0))
 	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
 	var braking := (brake > 0.05 or handbrake or gear == "R") and (occupant(DRIVER) != null or not autopilot.is_empty())
 	var tail := int(lights_on) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
@@ -1398,6 +1406,13 @@ func _close_view() -> void:
 		view.end()
 	if hud:
 		hud.end()
+
+
+func _refit_garage() -> void:
+	if not has_meta(&"garage_fit"):
+		return
+	var fit: Dictionary = get_meta(&"garage_fit")
+	GarageKit.fit_kit(self, fit.get("armor") == true, fit.get("trunk") == true)
 
 
 func _make_hud() -> void:

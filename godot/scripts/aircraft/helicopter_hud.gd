@@ -169,8 +169,8 @@ func _draw_strip(screen: Vector2) -> void:
 		elif row[0] == "LIGHT":
 			tint = TEAL if craft.searchlight_on else DIM
 		elif row[0] == "FUEL":
-			tint = Gauges.fuel_tone(craft.fuel)
-			_gauge(x, box.end.y - 8, wide - 40, craft.fuel, tint)
+			tint = Gauges.fuel_tone(craft.fuel / maxf(craft.fuel_max, 1.0) * 100.0)
+			_gauge(x, box.end.y - 8, wide - 40, craft.fuel / maxf(craft.fuel_max, 1.0) * 100.0, tint)
 		elif row[0] == "ENGINE":
 			var tone := Gauges.health_tone(craft.health)
 			tint = tone if craft.health < Condition.SMOKES else CREAM

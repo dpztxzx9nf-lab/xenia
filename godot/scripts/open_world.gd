@@ -214,6 +214,8 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	if clan_bases and clan_bases.garage:
+		clan_bases.garage.apply_all()
 	logistics = Logistics.new()
 	logistics.setup(self, zone, player)
 	add_child(logistics)
@@ -2309,6 +2311,9 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	if not _zombies.has(zombie_id):
 		return
 	var blow := Highway.roadkill(speed, int(body.kind), Highway.class_of(vehicle))
+	var ram: float = float(buggies[vehicle].ram_power) if buggies[vehicle].get("ram_power") != null else 1.0
+	blow["damage"] = float(blow["damage"]) * ram
+	blow["knock"] = float(blow["knock"]) * ram
 	if float(blow["damage"]) <= 0.0:
 		return
 	body.hit_from = buggies[vehicle].global_position
@@ -2346,6 +2351,9 @@ func _accept_roadkill(from: int, data: Dictionary) -> void:
 	if zombie.global_position.distance_to(buggy.global_position) > Highway.ROAD_RANGE:
 		return
 	var blow := Highway.roadkill(speed, zombie.kind, Highway.class_of(vehicle))
+	var ram: float = float(buggy.ram_power) if buggy.get("ram_power") != null else 1.0
+	blow["damage"] = float(blow["damage"]) * ram
+	blow["knock"] = float(blow["knock"]) * ram
 	if float(blow["damage"]) <= 0.0:
 		return
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS

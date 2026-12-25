@@ -26,6 +26,7 @@ const Generator := preload("res://scripts/world_gen/clan_base_generator.gd")
 const Stash := preload("res://scripts/world_gen/clan_base_stash.gd")
 const Benches := preload("res://scripts/world_gen/clan_base_benches.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
+const Garage := preload("res://scripts/world_gen/base_garage.gd")
 const CleanPower := preload("res://scripts/world_gen/base_clean_power.gd")
 const Market := preload("res://scripts/world_gen/base_market_dock.gd")
 const Hud := preload("res://scripts/world_gen/clan_base_hud.gd")
@@ -72,6 +73,7 @@ var prompt: LootHud
 var stash: Stash
 var benches: Benches
 var terminal: Terminal
+var garage: Garage
 var clean_power: CleanPower
 var market: Market
 ## The night being held: {base, held, last, away}, or empty.
@@ -127,6 +129,9 @@ func _ready() -> void:
 	terminal.confirmed.connect(func(i: int, tag: String, tint: int) -> void: claim(i, tag, tint))
 	terminal.released.connect(release)
 	add_child(terminal)
+	garage = Garage.new()
+	garage.setup(self, _player)
+	add_child(garage)
 	clean_power = CleanPower.new()
 	clean_power.setup(self, _player)
 	add_child(clean_power)
@@ -280,6 +285,8 @@ func wipe() -> void:
 	_watch_spent = false
 	stash.stash.clear()
 	stash.supplies = {"ammo": 0, "armor": 0, "meds": 0}
+	if garage:
+		garage.wipe()
 	if market:
 		market.wipe()
 	if FileAccess.file_exists(save_path):
@@ -318,6 +325,8 @@ func _settle(i: int) -> void:
 		clean_power._paint(i)
 	if benches:
 		benches.relight()
+	if garage:
+		garage.relight()
 	if market:
 		market.refresh(i)
 	_mark()
@@ -352,11 +361,11 @@ func _raise_banner(i: int) -> void:
 # The key
 
 func ui_open() -> bool:
-	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	return terminal.is_open() or stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 
 
 func offered() -> String:
-	for words: String in [prompt.offered(), stash.offered(), benches.offered(), clean_power.offered() if clean_power else "", market.offered() if market else ""]:
+	for words: String in [prompt.offered(), stash.offered(), benches.offered(), garage.offered() if garage else "", clean_power.offered() if clean_power else "", market.offered() if market else ""]:
 		if words != "":
 			return words
 	return ""
@@ -374,17 +383,19 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			market.close_ui()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
+	var busy := stash.ui_open() or benches.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (market != null and market.ui_open())
 	var near := _nearest() if free and not busy else [&"", -1]
 	var what: StringName = near[0]
 	var i: int = near[1]
 	# These two know their own prompts. Only ever one of them is asked.
 	stash.tick(stash.ui_open() or what == &"stash", key, pressed)
 	benches.tick(benches.ui_open() or what == &"bench", key, pressed)
+	if garage:
+		garage.tick(garage.ui_open() or (free and not busy and what == &""), key, pressed)
 	if clean_power:
 		clean_power.tick(clean_power.ui_open() or what == &"panel", key, pressed)
 	if market:
-		var market_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and (clean_power == null or clean_power.offered() == "")
+		var market_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and (clean_power == null or clean_power.offered() == "") and (garage == null or garage.offered() == "")
 		market.tick(market_free or market.ui_open(), key, pressed)
 	match what:
 		&"breaker":
@@ -406,7 +417,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				terminal.open_for(i, bases[i]["name"], bases[i]["tag"], bases[i]["tint"], claimed(i))
 				prompt.offer("", "")
 		_:
-			prompt.offer("", "")
+			if garage == null or garage.offered() == "":
+				prompt.offer("", "")
 
 
 ## The one thing in reach that the key is for: [what, base]. They stand two metres apart, so
@@ -445,6 +457,8 @@ func present(delta: float) -> void:
 			(base["generator"] as Generator).animate(delta)
 			if claimed(i):
 				Look.wave_banner(base["banner"], _seconds + i * 2.0)
+	if garage:
+		garage.present(delta)
 	if clean_power:
 		clean_power.present(delta)
 	if market:
@@ -470,6 +484,8 @@ func _light(i: int) -> void:
 		Look.set_floodlight(pole, on, night, near)
 	for lamp: Node3D in base["lamps"]:
 		Look.set_lamp(lamp, on, night, near)
+	if garage:
+		garage.relight()
 
 
 ## Tell WorldStimuli what every base gives off. Each lamp and each engine for itself, from where
@@ -749,6 +765,9 @@ func load_claims() -> void:
 		_settle(i)
 		if clean_power:
 			clean_power.unpack(i, kits.get(String(bases[i]["id"])) if kits is Dictionary else null)
+	if garage:
+		garage.load_state()
+		garage.apply_all()
 
 
 # Raising

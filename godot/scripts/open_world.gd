@@ -2211,6 +2211,9 @@ func _ridden() -> Node3D:
 func _hide_ride_hud() -> void:
 	if not _riding():
 		return
+	# Passengers keep the gun HUD so they can aim and fire from the seat.
+	if player and is_instance_valid(player.get("ride_vehicle")) and not player.match_controls_locked:
+		return
 	if _crosshair:
 		_crosshair.visible = false
 	if _weapon_label:

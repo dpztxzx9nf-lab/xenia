@@ -7,18 +7,24 @@ extends RefCounted
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
 
-enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH }
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL }
 
 ## A higher number always wins. Between equals, the louder one does.
-const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.HORN: 4, Kind.FLARE: 5, Kind.CRASH: 3}
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5}
 ## From here up, it can pull a zombie off someone it is already after.
 const LURES: int = PRIORITY[Kind.HORN]
 ## Seconds that a noise is remembered.
-const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0}
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0}
+## How much of its usual reach each still has with one that plays dead. A howl loses nothing.
+const STIRS := {
+	Kind.FOOTSTEP: 0.375, Kind.SWING: 0.4, Kind.ENGINE: 0.35, Kind.GUNSHOT: 0.42, Kind.CRASH: 0.42,
+	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0,
+}
 const MOST_SOUNDS := 40
 const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
 
 const HORN_RADIUS := 90.0
+const HOWL_RADIUS := 70.0
 const ENGINE_RADIUS := Vector2(40.0, 65.0)  # Pulling away gently, and flat out.
 const CREEP_RADIUS := 3.0
 const WALK_RADIUS := 12.0
@@ -39,6 +45,7 @@ const GUN_RADIUS := {
 class Stimulus:
 	var kind := Kind.FOOTSTEP
 	var position := Vector3.ZERO
+	var goal := Vector3.ZERO  # Where it sends whoever hears it: its own place, but for a howl.
 	var radius := 0.0
 	var priority := 0
 	var heard_at := 0.0
@@ -85,8 +92,10 @@ static func skip(seconds: float) -> void:
 static func shift(by: Vector3) -> void:
 	for noise in _sounds:
 		noise.position += by
+		noise.goal += by
 	for lure: Stimulus in _lures.values():
 		lure.position += by
+		lure.goal += by
 	for beam: Beam in _beams.values():
 		beam.origin += by
 
@@ -95,9 +104,9 @@ static func shift(by: Vector3) -> void:
 
 ## A noise that carries `radius` metres. Another of the same kind from the same source replaces
 ## the last one, so a burst of fire is one noise that moves with the shooter.
-static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> void:
+static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> Stimulus:
 	if radius <= 0.0 or not at.is_finite() or _is_hushed(at):
-		return
+		return null
 	var time := now()
 	var source := by.get_instance_id() if by else 0
 	var slot: Stimulus = null
@@ -114,20 +123,26 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 	if slot == null:
 		slot = oldest
 		if slot.priority > int(PRIORITY[kind]):
-			return
+			return null
 	_fill(slot, kind, at, radius, time, float(HOLD[kind]), source)
+	return slot
 
 
 ## A shot, or the swing of a hand weapon.
-static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null) -> void:
-	sound(Kind.SWING if Weapons.is_melee(weapon) else Kind.GUNSHOT, at, gun_radius(weapon, quiet), by)
+static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null, loud := false) -> void:
+	sound(Kind.SWING if Weapons.is_melee(weapon) else Kind.GUNSHOT, at, gun_radius(weapon, quiet, loud), by)
 
 
-static func gun_radius(weapon: String, quiet := false) -> float:
+static func gun_radius(weapon: String, quiet := false, loud := false) -> float:
 	if weapon == "" or Weapons.is_melee(weapon):
 		return SWING_RADIUS
-	var loud: float = GUN_RADIUS.get(weapon, RIFLE_RADIUS)
-	return minf(loud, QUIET_RADIUS) if quiet else loud
+	var reach: float = GUN_RADIUS.get(weapon, RIFLE_RADIUS)
+	if quiet:
+		# A suppressor cuts the attraction radius by about 60%.
+		return reach * 0.40
+	if loud:
+		return reach * 1.18
+	return reach
 
 
 static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object = null) -> void:
@@ -141,6 +156,13 @@ static func horn(at: Vector3, by: Object = null) -> void:
 ## Glass, planks or a door giving way. As pressing as a shot, though it carries less far.
 static func crash(at: Vector3, radius: float, by: Object = null) -> void:
 	sound(Kind.CRASH, at, radius, by)
+
+
+## A howler's scream. It is heard from where the howler stands, and sends them to `prey`.
+static func howl(at: Vector3, prey: Vector3, radius := HOWL_RADIUS, by: Object = null) -> void:
+	var scream := sound(Kind.HOWL, at, radius, by)
+	if scream:
+		scream.goal = prey
 
 
 ## `effort` goes from 0, just rolling, to 1, flat out.
@@ -228,6 +250,19 @@ static func strongest(ear: Vector3, least_priority := 0) -> Stimulus:
 	return best
 
 
+## What would rouse one that plays dead at this spot, or null. `keen` stretches how far it hears.
+static func rousing(ear: Vector3, keen := 1.0) -> Stimulus:
+	var best: Stimulus = null
+	var time := now()
+	var going: Array[Stimulus] = _sounds.duplicate()
+	going.append_array(_lures.values())
+	for what in going:
+		if what.until > time and ear.distance_to(what.position) <= what.radius * float(STIRS[what.kind]) * keen \
+				and (best == null or what.priority > best.priority):
+			best = what
+	return best
+
+
 ## How many noises and flares are still going.
 static func count() -> int:
 	var time := now()
@@ -250,6 +285,7 @@ static func _score(what: Stimulus, ear: Vector3, time: float, least: int) -> flo
 static func _fill(slot: Stimulus, kind: Kind, at: Vector3, radius: float, time: float, seconds: float, source: int) -> void:
 	slot.kind = kind
 	slot.position = at
+	slot.goal = at
 	slot.radius = radius
 	slot.priority = PRIORITY[kind]
 	slot.heard_at = time

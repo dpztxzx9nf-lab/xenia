@@ -327,6 +327,7 @@ func _draw_sheet() -> void:
 		_draw_place(id, me)
 	_draw_drop()
 	_draw_public_event()
+	_draw_extracts()
 	_draw_vehicles()
 	if me.is_finite():
 		var at := place_on(me)
@@ -351,6 +352,14 @@ func _draw_hotspots() -> void:
 		var radius := maxf(18.0, 90.0 * scale_now())
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.22), true, -1.0, true)
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.82), false, 2.2, true)
+
+
+func _draw_extracts() -> void:
+	for spot in extract_spots():
+		var at := place_on(spot)
+		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+		_sheet.draw_circle(at, 8.5, Pins.EXTRACT, true, -1.0, true)
+		_text(_sheet, at + Vector2(12, 4), "EXTRACT", 13, Color("B8F4FF"), false)
 
 
 func _draw_public_event() -> void:
@@ -511,6 +520,14 @@ func event_spot() -> Vector2:
 	if play_root and play_root.get("public_events"):
 		return play_root.public_events.map_spot()
 	return Vector2.INF
+
+
+## Active extraction beacons, as world x and z.
+func extract_spots() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	if play_root and play_root.get("extract_beacons"):
+		spots = play_root.extract_beacons.map_spots()
+	return spots
 
 
 func vehicle_spots() -> Array[Vector2]:

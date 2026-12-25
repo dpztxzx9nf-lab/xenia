@@ -4,6 +4,7 @@ extends RefCounted
 ## that are drawn, so what looks covered is covered. See tools/make_zombie_gear.py.
 
 const Surface := preload("res://scripts/zombie_shot_surface.gd")
+const Kit := preload("res://scripts/map_kit.gd")
 const GEAR_SHADER := preload("res://shaders/zombie_gear.gdshader")
 const VISOR_SHADER := preload("res://shaders/zombie_visor.gdshader")
 const FOLDER := "res://mockup_assets/zombies/gear/"
@@ -14,9 +15,10 @@ enum Part { VEST, HELMET }
 enum Stage { WHOLE, CRACKED, GONE }
 
 # How much gets through each piece, and how much it takes before it comes off. A plain
-# walker can take 3.0 and a rifle round deals about 1.0.
+# walker can take 3.0 and a rifle round deals about 1.0. A helmet rings and breaks, but
+# whoever aims at the head is never robbed of the shot.
 const THROUGH := {
-	Outfit.POLICE: [0.30, 1.0], Outfit.RIOT: [0.22, 0.20], Outfit.FIRE: [0.50, 0.40],
+	Outfit.POLICE: [0.35, 1.0], Outfit.RIOT: [0.30, 1.0], Outfit.FIRE: [0.40, 1.0],
 }
 const HOLDS := {
 	Outfit.POLICE: [3.8, 0.0], Outfit.RIOT: [4.7, 2.8], Outfit.FIRE: [3.6, 2.4],
@@ -24,6 +26,11 @@ const HOLDS := {
 # Vests stop bullets better than they stop a bat or a blast.
 const BLUNT_THROUGH := 0.70
 const BLAST_THROUGH := 0.60
+## What no vest stops, by the classes in combat_fx.gd: long rifles and shotguns.
+const PIERCING: Array[String] = ["marksman", "shotgun"]
+## Work clothes have been out in the weather for as long as whoever wears them.
+const WEATHERED := {Outfit.HIVIS: 0.72, Outfit.RANGER: 0.30, Outfit.FIRE: 0.18}
+const DAYPACKS: Array[Color] = [Color("3B3E38"), Color("30343B"), Color("453C36"), Color("37373A")]
 const LOOKS := {Outfit.POLICE: ["office", "shambler"], Outfit.RIOT: ["runner"], Outfit.FIRE: ["shambler"]}
 const CLOTHES := {Outfit.HIVIS: ["shambler", "jogger"], Outfit.RANGER: ["office", "woman"]}
 const TITLES := {
@@ -63,8 +70,10 @@ const UNDER := {
 }
 const SHREDS := {Outfit.POLICE: Color("1D2128"), Outfit.RIOT: Color("1B1D20"), Outfit.FIRE: Color("4E412B")}
 const DEBRIS_TIME := 7.0
+const STRAP_AT := 0.105  # How far each strap of a day pack is from the middle.
 
 static var _materials := {}
+static var _daypacks := {}
 
 var outfit := Outfit.NONE
 var worn: Array[MeshInstance3D] = [null, null]
@@ -108,6 +117,8 @@ func put_on(which: int, person: String, skeleton: Skeleton3D, camera_fade: bool)
 		piece.name = part.capitalize()
 		skeleton.add_child(piece)
 		piece.material_override = _material(title if part != "visor" else "visor", camera_fade)
+		if part != "visor":
+			piece.set_instance_shader_parameter("grime", WEATHERED.get(which, 0.0))
 		if part == "visor":
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_visor = piece
@@ -118,6 +129,94 @@ func put_on(which: int, person: String, skeleton: Skeleton3D, camera_fade: bool)
 			continue
 		_surfaces[slot] = Surface.new()
 		_surfaces[slot].setup(piece, skeleton)
+
+
+## Whether one of the freshly turned still has the bag they fled with. Two in three do.
+static func carries_pack(number: int) -> bool:
+	return posmod(hash(number * 3307 + 11), 3) > 0
+
+
+## A small day pack on the back, with its straps over the shoulders. It is luggage and stops
+## nothing, so shots are still judged by the body alone.
+static func strap_pack(skeleton: Skeleton3D, number: int, camera_fade: bool) -> void:
+	var at := skeleton.find_bone("spine_03")
+	var mount := BoneAttachment3D.new()
+	mount.name = "Daypack"
+	mount.bone_name = "spine_03"
+	skeleton.add_child(mount)
+	var rest := skeleton.get_bone_global_rest(at)
+	var bag := MeshInstance3D.new()
+	bag.mesh = _daypack_mesh(skeleton.get_node("Body").mesh, rest.origin, DAYPACKS[posmod(number, DAYPACKS.size())])
+	bag.material_override = _daypack_paint(camera_fade)
+	# Built upright around the bone, in the directions of the skeleton.
+	bag.transform = Transform3D(rest.basis.inverse(), Vector3.ZERO)
+	mount.add_child(bag)
+
+
+static func _daypack_paint(camera_fade: bool) -> StandardMaterial3D:
+	if not _daypacks.has(camera_fade):
+		var paint := Kit.painted()
+		if camera_fade:
+			paint.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			paint.distance_fade_min_distance = 0.26
+			paint.distance_fade_max_distance = 0.96
+		_daypacks[camera_fade] = paint
+	return _daypacks[camera_fade]
+
+
+# Made to measure: the straps follow the coat of this body, and the bag rests on its back.
+# `chest` is where the bone sits, and everything is measured from there.
+static func _daypack_mesh(body: Mesh, chest: Vector3, cloth: Color) -> Mesh:
+	var key := [body, cloth]
+	if _daypacks.has(key):
+		return _daypacks[key]
+	if not _daypacks.has(body):
+		_daypacks[body] = _measure(body.generate_triangle_mesh(), chest)
+	var strap := cloth.darkened(0.35)
+	var kit := Kit.new()
+	kit.ground_shade = false
+	kit.frame = Transform3D(Basis.IDENTITY, Vector3(0, 0, _daypacks[body]["back"]))
+	kit.box(Vector3(0, -0.02, -0.060), Vector3(0.27, 0.38, 0.15), cloth, Basis.IDENTITY, 0.045)
+	kit.box(Vector3(0, 0.135, -0.070), Vector3(0.25, 0.10, 0.17), cloth.darkened(0.12), Basis(Vector3.RIGHT, -0.12), 0.04)
+	kit.box(Vector3(0, -0.085, -0.145), Vector3(0.20, 0.17, 0.05), cloth.darkened(0.12), Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0, -0.012, -0.174), Vector3(0.17, 0.012, 0.006), strap, Basis.IDENTITY, 0.0)
+	kit.frame = Transform3D.IDENTITY
+	for loop: Array in _daypacks[body]["straps"]:
+		for i in loop.size() - 1:
+			var a: Vector3 = loop[i][0]
+			var b: Vector3 = loop[i + 1][0]
+			var along := (b - a).normalized()
+			var out: Vector3 = (loop[i][1] + loop[i + 1][1]).slide(along).normalized()
+			kit.box((a + b) * 0.5, Vector3(0.042, a.distance_to(b) + 0.014, 0.014), strap, Basis(along.cross(out), along, out), 0.0)
+	var holder := Node3D.new()
+	_daypacks[key] = kit.commit(holder, null)["main"].mesh
+	holder.free()
+	return _daypacks[key]
+
+
+# Where the back is, and the way of each strap over the shoulder, down the chest and back under
+# the arm, as places on the coat and which way is out from there.
+static func _measure(coat: TriangleMesh, chest: Vector3) -> Dictionary:
+	var back := 0.0
+	for y: float in [-0.18, -0.10, 0.0, 0.10]:
+		var hit := coat.intersect_segment(chest + Vector3(0, y, -0.5), chest + Vector3(0, y, 0.0))
+		if not hit.is_empty():
+			back = minf(back, hit["position"].z - chest.z)
+	var straps := []
+	for side: float in [-1.0, 1.0]:
+		var rays: Array[Array] = []
+		for turn: float in [165, 140, 115, 90, 65, 40, 15, -10, -30]:  # From behind, over the top, to the front.
+			rays.append([Vector3(side * STRAP_AT, 0.04, 0.05), Vector3(0, sin(deg_to_rad(turn)), cos(deg_to_rad(turn))), 0.34])
+		for turn: float in [25, 50, 75, 100, 125, 150]:  # And round the ribs.
+			rays.append([Vector3(side * 0.03, -0.12, 0.05), Vector3(side * sin(deg_to_rad(turn)), 0, cos(deg_to_rad(turn))), 0.24])
+		var loop := []
+		for ray: Array in rays:
+			var middle: Vector3 = chest + ray[0]
+			var hit := coat.intersect_segment(middle + ray[1] * ray[2], middle)
+			if not hit.is_empty():
+				loop.append([hit["position"] - chest + ray[1] * 0.006, ray[1]])
+		straps.append(loop)
+	return {"back": back, "straps": straps}
 
 
 func has(part: int) -> bool:

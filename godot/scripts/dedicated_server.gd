@@ -18,6 +18,7 @@ const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
+const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -68,6 +69,7 @@ var _events := WorldEvents.new()
 var public_events: PublicWorldEvents
 var forts: Fortifications
 var _gens
+var _extract
 
 
 func _enter_tree() -> void:
@@ -90,6 +92,9 @@ func _ready() -> void:
 	_gens = PoiGenerators.new()
 	_gens.boot_rules()
 	add_child(_gens)
+	_extract = ExtractBeacons.new()
+	_extract.boot_rules()
+	add_child(_extract)
 	_build_world()
 	public_events = PublicWorldEvents.new()
 	public_events.setup(zone, null, null, false)
@@ -285,6 +290,7 @@ func _simulate(delta: float) -> void:
 	if forts:
 		forts.server_tick(delta, _by_id.values())
 	_tick_gens(delta)
+	_tick_extract(delta)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
@@ -369,6 +375,39 @@ func _tick_gens(delta: float) -> void:
 		return
 	for i in _gens.tick_fuel(delta):
 		_link.broadcast({"op": "poi_gen", "i": i, "on": false, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
+
+
+func _tick_extract(delta: float) -> void:
+	if _extract == null:
+		return
+	var bodies: Array = []
+	for rec: Dictionary in _players.values():
+		if rec.get("authed", false) and not rec.get("downed", false) and rec.get("body"):
+			bodies.append(zone.to_local(rec["body"].global_position))
+	_extract.tick(delta, bodies)
+	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * maxi(_players.size() - 1, 0))
+	for wave: Dictionary in _extract.take_waves():
+		var at: Vector3 = wave["at"]
+		for n in int(wave.get("count", 0)):
+			if _zombies.size() >= room:
+				return
+			var out := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * float(wave.get("spread", 16.0))
+			var spot: Vector3 = zone.to_global(at + Vector3(out.x, 0.0, out.y))
+			spot.y = zone.to_global(at).y + 0.05
+			var kind := Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
+			var id := _next_zombie
+			_next_zombie += 1
+			_make_zombie(id, spot, kind, false, 0, 0, 0.0)
+
+
+func _handle_extract(rec: Dictionary, data: Dictionary) -> void:
+	if rec.get("downed", false) or _extract == null:
+		return
+	var i := int(data.get("i", -1))
+	var spot: Vector3 = zone.to_local(rec["body"].global_position)
+	if not _extract.start(i, spot, ExtractBeacons.REACH + 1.4):
+		return
+	_link.broadcast({"op": "poi_lift", "i": i, "lift": _extract.pack(), "tick": _tick}, true)
 
 
 func _handle_gen(rec: Dictionary, data: Dictionary) -> void:
@@ -658,6 +697,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_handle_claim(rec, data)
 		"poi_gen":
 			_handle_gen(rec, data)
+		"poi_lift":
+			_handle_extract(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
 		"ow_travel":
@@ -812,6 +853,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"peers": others,
 		"vehicles": 1,
 		"gen": _gens.pack() if _gens else [],
+		"lift": _extract.pack() if _extract else [],
 	}, true)
 	_link.broadcast({"op": "peer", "id": id, "name": player_name, "look": rec.get("look", {})}, true, from)
 	_feed("join", {"id": id, "name": player_name}, from)
@@ -859,6 +901,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	rec["pose_at"] = now
 	body.set_meta("downed", rec.get("downed", false))
 	body.set_meta("crouching", data.get("cr", false) == true)
+	body.set_meta("lamp", data.get("lamp", false) == true)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 
 
@@ -970,7 +1013,7 @@ func _broadcast_snapshots() -> void:
 			"tick": _tick,
 			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1)},
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else []},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else []},
 		}, false)
 
 

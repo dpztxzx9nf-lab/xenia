@@ -5,6 +5,7 @@ extends SubViewport
 
 const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
+const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
 const BELOW := 400.0
 
 var _frames := 0
@@ -38,6 +39,14 @@ func _ready() -> void:
 			body.global_position = under + Vector3((outfit - 2) * 1.5 + i * 0.7, 2.2, 0)
 			body.setup(HUMAN.Look[(people[i] as String).to_upper()], outfit, true)
 			body.wear(outfit)
+	# And whoever may carry a day pack, which is cut to fit each of them.
+	for look: int in RUNNERS:
+		var body := Node3D.new()
+		body.set_script(HUMAN)
+		add_child(body)
+		body.global_position = under + Vector3((look - 3) * 1.5, -2.2, 0)
+		body.setup(look, look, true)
+		GEAR.strap_pack(body._dst, look, true)
 
 
 func _process(_delta: float) -> void:

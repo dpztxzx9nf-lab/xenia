@@ -249,6 +249,44 @@ func withdraw_supplies() -> bool:
 	return true
 
 
+## Copy carried guns and spare supplies into the stash without taking them off the survivor.
+## Used when an airlift extracts. Returns how many items were secured.
+func secure_extract() -> int:
+	if _player == null:
+		return 0
+	var moved := 0
+	for kind: String in _player.owned_weapons:
+		if Weapons.is_melee(kind) or stash.size() >= SLOTS:
+			continue
+		var already := false
+		for row: Dictionary in stash:
+			if String(row.get("weapon", "")) == kind:
+				already = true
+				break
+		if already:
+			continue
+		stash.append({
+			"weapon": kind,
+			"rarity": _player.loot_rarity_of(kind),
+			"mag": int(_player._ammo.get(kind, {}).get("mag", 0)),
+			"reserve": int(_player._ammo.get(kind, {}).get("reserve", 0)),
+		})
+		moved += 1
+	if _player.armor >= 10.0:
+		supplies["armor"] = int(supplies["armor"]) + 1
+		moved += 1
+	if _player.health > 40.0:
+		supplies["meds"] = int(supplies["meds"]) + 1
+		moved += 1
+	var held: String = _player.weapon
+	if held != "" and _player._ammo.has(held) and int(_player._ammo[held]["reserve"]) >= 10:
+		supplies["ammo"] = int(supplies["ammo"]) + 1
+		moved += 1
+	if moved > 0:
+		save_stash()
+	return moved
+
+
 func save_stash() -> void:
 	var blob := _read_file()
 	blob[_slot_key()] = {"weapons": stash.duplicate(true), "supplies": supplies.duplicate()}

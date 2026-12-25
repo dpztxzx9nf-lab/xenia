@@ -107,7 +107,7 @@ func _check_list() -> void:
 	for row: Array in [["glock", 55.0, 55.0], ["mpx", 65.0, 65.0], ["m4", 65.0, 65.0], ["ak", 75.0, 85.0], ["mossberg", 75.0, 85.0], ["cal50", 75.0, 85.0], ["crossbow", 10.0, 18.0], ["crowbar", 10.0, 18.0]]:
 		var far := WorldStimuli.gun_radius(row[0])
 		ok("%s is as loud as its class" % row[0], far >= row[1] and far <= row[2], far)
-	ok("a suppressor makes it quiet", WorldStimuli.gun_radius("ak", true) <= 18.0, WorldStimuli.gun_radius("ak", true))
+	ok("a suppressor cuts attraction by about 60%", is_equal_approx(WorldStimuli.gun_radius("ak", true), WorldStimuli.gun_radius("ak") * 0.40), WorldStimuli.gun_radius("ak", true))
 	ok("every weapon has a loudness of its own", Weapons.ORDER.all(func(gun: String) -> bool: return gun == "" or Weapons.is_melee(gun) or WorldStimuli.GUN_RADIUS.has(gun) or gun in ["ak", "scar"]))
 	WorldStimuli.footstep(Vector3(10, 0, 0), false, false)
 	ok("a walk is heard at 10 m", WorldStimuli.strongest(Vector3.ZERO) != null)
@@ -432,6 +432,7 @@ func _check_open_world() -> void:
 		ok("open world: the list moves with it", WorldStimuli.strongest(live[0].global_position).position.distance_to(before + Vector3(7, 0, 0)) < 0.01)
 		WorldStimuli.shift(Vector3(-7, 0, 0))
 	WorldStimuli._lures.clear()
+	player.owned_weapons.append("ak")  # They only set out with a pistol.
 	player._set_weapon("ak")
 	player._shoot(Weapons.spec("ak"))
 	var shot := WorldStimuli.strongest(player.global_position + Vector3(60, 0, 0))

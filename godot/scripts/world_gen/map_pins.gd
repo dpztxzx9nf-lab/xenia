@@ -13,6 +13,7 @@ const DOWN := Color("FF5A4A")
 const ZOMBIE := Color("E8453C")
 const DROP := Color("FF8A2A")
 const HOTSPOT := Color("C4453A")
+const EXTRACT := Color("5CE1FF")
 
 
 static func has_waypoint() -> bool:

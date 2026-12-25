@@ -28,6 +28,7 @@ const PARTS := {
 		{"id": "reflex", "label": "REFLEX", "blurb": "Small dot, quick raise."},
 		{"id": "red_dot", "label": "RED DOT", "blurb": "Tube sight, fine dot."},
 		{"id": "holo", "label": "HOLOGRAPHIC", "blurb": "Wide hood, ring and dot."},
+		{"id": "holo2", "label": "2X TACTICAL HOLO", "blurb": "Holo glass with a 2x raise."},
 		{"id": "magnifier", "label": "HOLO + MAGNIFIER", "blurb": "Swings in when you aim."},
 		{"id": "scope", "label": "TACTICAL SCOPE", "blurb": "Strong zoom, slower raise."},
 		{"id": "marksman", "label": "MARKSMAN SCOPE", "blurb": "Longest zoom, slowest raise."},
@@ -93,6 +94,8 @@ const OPTICS := {
 	"red_dot": {"model": "optic_tube", "line": 0.0360, "span": Vector2(0.000, 0.370), "eye": 0.110, "zoom": 1.28, "time": 0.21, "type": "dot",
 		"glass": [Vector2(0.0120, 0.0360), 0.0300, 0.0300, 0.0150], "mark": ["dot", 0.0040, Color(1.0, 0.06, 0.03)]},
 	"holo": {"model": "optic_holo", "line": 0.0325, "span": Vector2(0.015, 0.485), "eye": 0.115, "zoom": 1.35, "time": 0.23, "type": "holo",
+		"glass": [Vector2(0.0200, 0.0330), 0.0322, 0.0248, 0.0035], "mark": ["holo", 0.0165, Color(1.0, 0.06, 0.03)]},
+	"holo2": {"model": "optic_holo", "line": 0.0325, "span": Vector2(0.015, 0.485), "eye": 0.108, "zoom": 2.0, "time": 0.26, "type": "holo",
 		"glass": [Vector2(0.0200, 0.0330), 0.0322, 0.0248, 0.0035], "mark": ["holo", 0.0165, Color(1.0, 0.06, 0.03)]},
 	"magnifier": {"model": "optic_holo", "line": 0.0325, "span": Vector2(-0.125, 0.400), "eye": 0.072, "zoom": 2.4, "time": 0.29, "type": "holo",
 		"glass": [Vector2(0.0200, 0.0330), 0.0322, 0.0248, 0.0035], "mark": ["holo", 0.0165, Color(1.0, 0.06, 0.03)]},
@@ -218,18 +221,22 @@ func save_drafts() -> bool:
 	var builds := _saved.duplicate(true)
 	for kind: String in _drafts:
 		builds[kind] = _validated(kind, _drafts[kind])
-	var cfg := ConfigFile.new()
-	for kind: String in builds:
-		for key: String in builds[kind]:
-			cfg.set_value(kind, key, builds[kind][key])
-	if cfg.save(_path) != OK:
-		return false
 	_saved = builds
+	if not _write_saved():
+		return false
 	_drafts.clear()
 	_sights.clear()
 	revision += 1
 	changed.emit()
 	return true
+
+
+func _write_saved() -> bool:
+	var cfg := ConfigFile.new()
+	for kind: String in _saved:
+		for key: String in _saved[kind]:
+			cfg.set_value(kind, key, _saved[kind][key])
+	return cfg.save(_path) == OK
 
 
 ## Put a weapon on the bench. Anything without sockets leaves the last one there.
@@ -242,8 +249,14 @@ func open_from(place: String, kind := "") -> void:
 
 # --- What the fitted parts do -----------------------------------------------
 
+func extended_size(base: int) -> int:
+	return maxi(base + 1, int(round(float(base) * 1.40)))
+
+
 func mag_size(kind: String, base: int) -> int:
-	return int(EXTENDED[kind]) if part_id(kind, "magazine") == "extended" else base
+	if part_id(kind, "magazine") != "extended":
+		return base
+	return extended_size(base)
 
 
 func reload_scale(kind: String) -> float:
@@ -271,8 +284,11 @@ func recoil_scale(kind: String) -> float:
 
 func spread_scale(kind: String) -> float:
 	var scale := 1.0
-	if part_id(kind, "underbarrel") == "vertical":
-		scale *= 0.92
+	match part_id(kind, "underbarrel"):
+		"vertical":
+			scale *= 0.88
+		"angled":
+			scale *= 0.96
 	if part_id(kind, "side") == "laser":
 		scale *= 0.94
 	return scale
@@ -290,6 +306,49 @@ func flash_scale(kind: String, build: Dictionary = {}) -> float:
 
 func suppressed(kind: String, build: Dictionary = {}) -> bool:
 	return String(build.get("muzzle", part_id(kind, "muzzle"))) == "suppressor"
+
+
+func compensated(kind: String, build: Dictionary = {}) -> bool:
+	return String(build.get("muzzle", part_id(kind, "muzzle"))) == "compensator"
+
+
+## Share of the bare gunshot radius zombies hear. A suppressor cuts it by about 60%.
+func stimuli_scale(kind: String, build: Dictionary = {}) -> float:
+	if suppressed(kind, build):
+		return 0.40
+	if compensated(kind, build):
+		return 1.18
+	return 1.0
+
+
+## Shot loudness shift in dB. Compensators bark; suppressors already swap takes.
+func report_db(kind: String, build: Dictionary = {}) -> float:
+	if compensated(kind, build):
+		return 2.4
+	return 0.0
+
+
+## Fit one part and write it to disk. Used by the field benches.
+func apply_part(kind: String, category: String, value: String) -> bool:
+	if not supports(kind):
+		return false
+	var ok := false
+	for part in parts(kind, category):
+		if String(part["id"]) == value:
+			ok = true
+			break
+	if not ok:
+		return false
+	var build := current(kind)
+	build[category] = value
+	_saved[kind] = _validated(kind, build)
+	_drafts.erase(kind)
+	_sights.erase(kind)
+	if not _write_saved():
+		return false
+	revision += 1
+	changed.emit()
+	return true
 
 
 ## How the weapon is aimed with these parts, or with its saved ones when none are given.
@@ -334,13 +393,21 @@ func _sight(kind: String, base: Dictionary, build: Dictionary) -> Dictionary:
 			if socket.get("slide", false):
 				gun["on"] = "action"
 	if String(build["underbarrel"]) == "angled":
-		gun["time"] = float(gun["time"]) * 0.90
+		gun["time"] = float(gun["time"]) * 0.88
+	elif String(build["underbarrel"]) == "vertical":
+		gun["time"] = float(gun["time"]) * 0.94
 	if String(build["stock"]) == "tactical":
 		gun["time"] = float(gun["time"]) * 0.94
 	return gun
 
 
 # --- Saved file -------------------------------------------------------------
+
+func reload_saved() -> void:
+	_load()
+	revision += 1
+	changed.emit()
+
 
 func _load() -> void:
 	_saved.clear()

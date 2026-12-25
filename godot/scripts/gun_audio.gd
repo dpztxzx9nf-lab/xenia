@@ -1,122 +1,91 @@
 extends Node
 
-# Movement and combat cues. Footsteps, hits and menus are made here in code.
-# Handling sounds stay in res://audio/weapons. Firearm shots, mag swaps and dry fire
-# load from res://audio/sfx with the same ResourceLoader.exists path as WorldSfx.
+## One weapon's voice: shots and their echoes, the action, reloads and the empty click, and the few
+## match cues made here in code. Every class of gun has its own set of takes in res://audio/soundscape,
+## made by make_soundscape.py there. Hit feedback, steps and the world are in world_sfx.gd.
 
 const MIX := 22050
 
 const FOLDER := "res://audio/weapons/"
 const SFX_FOLDER := "res://audio/sfx/"
+const SOUNDSCAPE := "res://audio/soundscape/"
 const VOICES := 18
+const VOICES_FAR := 10  # For everyone but the player.
 const SAW_LEVEL := {"idle": 0.30, "rev": 0.62, "cut": 0.70}
-const SHOT_PITCH := 0.04
+const FAR_DB := -2.2
+const TAKES := {"shot": 4, "quiet": 3, "tail": 3, "dry": 2}
 
-## Roster id -> shared firearm clip in res://audio/sfx.
-const SHOT_CLIP := {
-	"m4": "shot_rifle_556", "rattler": "shot_rifle_556",
-	"scar": "shot_rifle_762", "lmg_tan": "shot_rifle_762",
-	"ak": "shot_rifle_762", "ak47": "shot_rifle_762",
-	"mpx": "shot_smg", "uzi": "shot_smg",
-	"glock": "shot_pistol", "deagle": "shot_pistol",
-	"revolver": "shot_revolver",
-	"mossberg": "shot_shotgun", "mac1014": "shot_shotgun", "sawed_off": "shot_shotgun",
-	"svch": "shot_sniper", "bolt": "shot_sniper", "cal50": "shot_sniper",
-	"crossbow": "shot_crossbow",
+## Loudness in dB of the shot, of the echo after it and of the shot through a suppressor, then which
+## empty click it has. Faster guns sit lower, so that stacked shots stay under the limiter.
+const CLASSES := {
+	"pistol": {"shot": -7.0, "tail": -18.0, "quiet": -13.0, "dry": "light"},
+	"magnum": {"shot": -5.2, "tail": -15.0, "quiet": -11.5, "dry": "heavy"},
+	"revolver": {"shot": -5.2, "tail": -15.0, "dry": "heavy"},  # Nothing quiets a gap at the cylinder.
+	"smg": {"shot": -8.6, "tail": -21.0, "quiet": -14.5, "dry": "light"},
+	"rifle": {"shot": -7.4, "tail": -18.0, "quiet": -13.0, "dry": "rifle"},
+	"battle": {"shot": -6.6, "tail": -17.0, "quiet": -12.5, "dry": "rifle"},
+	"lmg": {"shot": -7.4, "tail": -18.5, "quiet": -13.5, "dry": "heavy"},
+	"shotgun": {"shot": -5.0, "tail": -14.0, "quiet": -11.0, "dry": "heavy"},
+	"marksman": {"shot": -5.6, "tail": -13.5, "quiet": -11.5, "dry": "rifle"},
+	"sniper": {"shot": -4.2, "tail": -11.5, "quiet": -11.0, "dry": "heavy"},
 }
 
-## Local playback level in dB. Rapid-fire clips sit a little lower so stacked shots stay under the limiter.
-const SHOT_DB := {
-	"shot_rifle_556": -4.6, "shot_rifle_762": -3.8, "shot_smg": -6.8,
-	"shot_pistol": -4.2, "shot_revolver": -3.2, "shot_shotgun": -3.0,
-	"shot_sniper": -2.6, "shot_crossbow": -5.2, "shot_suppressed": -9.0,
+## Roster id -> its class, and how high the shot and the moving parts sit within it.
+const GUNS := {
+	"glock": ["pistol", 1.03, 1.08], "deagle": ["magnum", 1.0, 0.94], "revolver": ["revolver", 1.0, 1.0],
+	"mpx": ["smg", 1.04, 1.06], "uzi": ["smg", 0.91, 0.95],
+	"m4": ["rifle", 1.0, 1.03], "rattler": ["rifle", 0.90, 1.08],
+	"scar": ["battle", 0.97, 0.96], "ak": ["battle", 1.05, 0.92], "ak47": ["battle", 1.05, 0.92],
+	"lmg_tan": ["lmg", 1.0, 0.88],
+	"mossberg": ["shotgun", 1.0, 0.98], "mac1014": ["shotgun", 1.07, 1.04], "sawed_off": ["shotgun", 0.90, 1.0],
+	"svch": ["marksman", 1.0, 1.0], "bolt": ["sniper", 1.07, 1.02], "cal50": ["sniper", 0.86, 0.84],
 }
-
-const SFX_CLIPS := [
-	"shot_rifle_556", "shot_rifle_762", "shot_smg", "shot_pistol", "shot_revolver",
-	"shot_shotgun", "shot_sniper", "shot_crossbow", "shot_suppressed",
-	"reload_mag_out", "reload_mag_in", "dry_fire_click",
-]
 
 ## Set before adding to the scene for another player's weapon, so it is heard from where they are.
 var spatial := false
 var spatial_movement := false
-var _movement_voices: Array[Node] = []
-var _movement_next := 0
-var _step_variant := [0, 0]
-var _confirmation_voices: Dictionary = {}
-static var _shared_movement: Dictionary = {}
-static var _shared_confirmations: Dictionary = {}
+## A server or an automated check has no one to hear it, so nothing is loaded or played.
+var silent: bool = WorldSfx.silent
 
 var _voices: Array[Node] = []
 var _next := 0
+## Each new shot takes over from the echo before last, so a burst leaves one echo and not twenty.
+var _echoes: Array[Node] = []
+var _next_echo := 0
 var _saw: Node
 var _clips: Dictionary = {}
+var _last_take: Dictionary = {}
+var _kind := ""
 var _saw_state := ""
 var _waiting: Array = []
 
 
 func _ready() -> void:
-	_ensure_effects_headroom()
-	for i in VOICES:
+	if silent:
+		return
+	WorldSfx.guard_mix()
+	for i in VOICES_FAR if spatial else VOICES:
 		_voices.append(_new_voice())
+	for i in 2:
+		_echoes.append(_new_voice())
+		if spatial:
+			# From far off, the echo is most of what is left of a shot.
+			_echoes[i].unit_size = 24.0
+			_echoes[i].attenuation_filter_cutoff_hz = 2600.0
 	_saw = _new_voice()
-	if not spatial or spatial_movement:
-		_prepare_movement()
-		for i in 3:
-			var step_voice: Node = AudioStreamPlayer3D.new() if spatial else AudioStreamPlayer.new()
-			if spatial:
-				step_voice.unit_size = 3.3
-				step_voice.max_distance = 20.0
-				step_voice.attenuation_filter_cutoff_hz = 3500.0
-			step_voice.bus = "Effects"
-			add_child(step_voice)
-			_movement_voices.append(step_voice)
 	if spatial:
 		return
-	_clips["blast"] = _blast()
-	if _shared_confirmations.is_empty():
-		_shared_confirmations["hit"] = _hit_tick()
-		_shared_confirmations["headshot"] = _confirmation("headshot")
-		_shared_confirmations["kill"] = _confirmation("kill")
-		_shared_confirmations["round"] = _chime([196.0, 233.0, 294.0], 0.34)
-	for cue in _shared_confirmations:
-		_clips[cue] = _shared_confirmations[cue]
-		# Confirmations cannot be stolen by a full-auto or reload voice.
-		_confirmation_voices[cue] = _new_voice()
+	blast_clip()
+	_clips["round"] = _chime([196.0, 233.0, 294.0], 0.34)
 	_clips["buy"] = _chime([660.0, 990.0])
 	_clips["deny"] = _chime([220.0, 175.0])
 	_clips["shutter"] = _mech(0.55, 130.0, 0.9)
 
 
-func _prepare_movement() -> void:
-	if _shared_movement.is_empty():
-		_shared_movement["landing"] = _landing_step()
-		for i in 4:
-			var suffix := "" if i == 0 else "_" + str(i)
-			_shared_movement["boot_left" + suffix] = _boot_step(53 + i * 31)
-			_shared_movement["boot_right" + suffix] = _boot_step(59 + i * 37)
-	for clip in _shared_movement:
-		_clips[clip] = _shared_movement[clip]
-
-
-func _ensure_effects_headroom() -> void:
-	var bus := AudioServer.get_bus_index("Effects")
-	if bus < 0 or not ClassDB.class_exists("AudioEffectHardLimiter"):
-		return
-	for i in AudioServer.get_bus_effect_count(bus):
-		if AudioServer.get_bus_effect(bus, i).resource_name == "Xenia Effects Safety":
-			return
-	# A final peak ceiling protects the mix during crowded fights without
-	# changing the user's existing effects slider or night-mix compressor.
-	var limiter: AudioEffect = ClassDB.instantiate("AudioEffectHardLimiter")
-	limiter.resource_name = "Xenia Effects Safety"
-	limiter.set("ceiling_db", -1.5)
-	AudioServer.add_bus_effect(bus, limiter)
-
-
 ## Sounds only the open world uses.
 func ready_world() -> void:
+	if silent:
+		return
 	_clips["run_start"] = _chime([392.0, 523.0, 659.0], 0.15)
 	_clips["pickup"] = _chime([523.0, 784.0], 0.08)
 	_clips["put_down"] = _thud(0.12, 150.0, 0.55, 30.0)
@@ -140,7 +109,7 @@ func _process(delta: float) -> void:
 	for i in range(_waiting.size() - 1, -1, -1):
 		_waiting[i][0] -= delta
 		if _waiting[i][0] <= 0.0:
-			_play(_waiting[i][1], 0.75, randf_range(0.97, 1.03))
+			_play(_waiting[i][1], 0.75, _parts_pitch(_kind) * randf_range(0.97, 1.03))
 			_waiting.remove_at(i)
 
 
@@ -148,87 +117,100 @@ func _process(delta: float) -> void:
 func ready_weapon(kind: String) -> void:
 	_waiting.clear()
 	set_saw("")
-	if kind == "" or not WeaponHandling.DEFS.has(kind):
+	_kind = kind
+	if silent or kind == "" or not WeaponHandling.DEFS.has(kind):
 		return
-	if kind != "chainsaw":
-		_clip(_shot_clip(kind, false))
-		if SHOT_CLIP.has(kind):
-			_clip("shot_suppressed")
-			_clip("reload_mag_out")
-			_clip("reload_mag_in")
-			_clip("dry_fire_click")
+	if GUNS.has(kind):
+		var group: String = GUNS[kind][0]
+		for what: String in ["shot", "quiet", "tail"]:
+			if CLASSES[group].has(what):
+				_every_take(what, group)
+		_every_take("dry", CLASSES[group]["dry"])
+		_clip("reload_mag_out")
+		_clip("reload_mag_in")
+	elif kind != "chainsaw":
+		_clip("shot_" + kind)
 	for cue in WeaponHandling.plan(kind, true)["cues"] + WeaponHandling.cycle_cues(kind):
 		_clip(cue[1])
 	_play("grab", 0.6, randf_range(0.95, 1.05))
 
 
-## The shot, then the bolt or pump that follows it.
+## The shot and its echo, then the bolt or pump that follows. No two in a row are quite alike: the
+## take, the pitch and the echo all change, each by too little to notice on its own.
 func play_shot(kind: String, suppressed: bool = false) -> void:
-	var clip := _shot_clip(kind, suppressed)
-	if SHOT_CLIP.has(kind) or clip == "shot_suppressed":
-		var gain_db := float(SHOT_DB.get(clip, -4.0))
-		if spatial:
-			gain_db -= 2.2
-		if kind == "deagle" and clip == "shot_pistol":
-			gain_db += 1.4
-		gain_db += randf_range(-0.35, 0.15)
-		var pitch := randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH)
-		if kind == "deagle" and clip == "shot_pistol":
-			pitch *= 0.94
-		_play_db(clip, gain_db, pitch)
+	if silent:
+		return
+	_kind = kind
+	if GUNS.has(kind):
+		var group: String = GUNS[kind][0]
+		var level: Dictionary = CLASSES[group]
+		var pitch: float = GUNS[kind][1]
+		suppressed = suppressed and level.has("quiet")
+		var what := "quiet" if suppressed else "shot"
+		_start(_next_voice(), _take(what, group), float(level[what]) + randf_range(-0.7, 0.2), pitch * randf_range(0.978, 1.022))
+		_next_echo = (_next_echo + 1) % _echoes.size()
+		_start(_echoes[_next_echo], _take("tail", group), float(level["tail"]) - (13.0 if suppressed else 0.0) + randf_range(-1.5, 1.0), pitch * randf_range(0.92, 1.07))
 	else:
-		var gain := (0.67 if spatial else 0.82) * randf_range(0.96, 1.0)
-		var pitch := randf_range(0.975, 1.025)
-		if suppressed:
-			gain *= 0.40
-			pitch *= 0.76
-		_play("shot_" + kind, gain, pitch)
+		_play_db("shot_" + kind, (-5.2 if kind == "crossbow" else -1.7) + randf_range(-0.35, 0.0), randf_range(0.975, 1.025))
 	for cue in WeaponHandling.cycle_cues(kind):
 		_waiting.append([float(cue[0]), cue[1]])
 
 
 ## Play every contact the reload has passed since the last frame.
 func follow_reload(kind: String, before: float, after: float, dry: bool) -> void:
+	if silent:
+		return
 	for cue in WeaponHandling.plan(kind, dry)["cues"]:
 		if before < float(cue[0]) and after >= float(cue[0]):
 			var name := String(cue[1])
+			var pitch := _parts_pitch(kind) * randf_range(0.97, 1.03)
+			# The magazine's own metal or polymer, over the weight of a real one going home.
 			if name.begins_with("mag_out_"):
-				_play_db("reload_mag_out", -7.4 if not spatial else -9.2, randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH))
+				_play_db("reload_mag_out", -11.0, pitch)
+				_play_db(name, -4.0, pitch)
 			elif name.begins_with("mag_in_"):
-				_play_db("reload_mag_in", -6.6 if not spatial else -8.4, randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH))
+				_play_db("reload_mag_in", -9.0, pitch)
+				_play_db(name, -3.0, pitch)
 			else:
-				_play(name, 0.8, randf_range(0.98, 1.02))
+				_play(name, 0.8, pitch)
 
 
-func play_footstep(left: bool, pace: float, crouching: bool, sprinting: bool) -> void:
-	var gain := 0.25
-	if crouching:
-		gain = 0.12
-	elif sprinting:
-		gain = lerpf(0.33, 0.45, smoothstep(5.8, 10.0, pace))
-	gain *= lerpf(0.68, 1.0, smoothstep(0.55, 2.0, pace))
-	var side := 0 if left else 1
-	var variation: int = _step_variant[side]
-	_step_variant[side] = (variation + 1) % 4
-	var name := ("boot_left" if left else "boot_right") + ("" if variation == 0 else "_" + str(variation))
-	var pitch := lerpf(0.94, 1.06, smoothstep(0.8, 10.0, pace)) * randf_range(0.97, 1.03)
-	_play(name, gain, pitch)
+func _parts_pitch(kind: String) -> float:
+	return GUNS[kind][2] if GUNS.has(kind) else 1.0
+
+
+## Bots walk through here. The player's own steps go straight to WorldSfx.
+func play_footstep(_left: bool, pace: float, crouching: bool, sprinting: bool) -> void:
+	var walker := get_parent() as CharacterBody3D
+	if walker and spatial_movement:
+		WorldSfx.play_footstep(walker.global_position, WorldSfx.surface_under(walker), pace, crouching, sprinting)
 
 
 func play_landing(weight: float) -> void:
-	_play("landing", lerpf(0.22, 0.46, weight), lerpf(1.08, 0.96, weight))
+	var walker := get_parent() as CharacterBody3D
+	if walker and spatial_movement:
+		WorldSfx.play_land(walker.global_position, lerpf(3.0, 8.5, weight), WorldSfx.surface_under(walker))
 
 
 func play_dry() -> void:
-	_play_db("dry_fire_click", -6.8 if not spatial else -8.6, randf_range(1.0 - SHOT_PITCH, 1.0 + SHOT_PITCH))
+	if silent:
+		return
+	var group := String(GUNS[_kind][0]) if GUNS.has(_kind) else "pistol"
+	_start(_next_voice(), _take("dry", CLASSES[group]["dry"]), -8.0, _parts_pitch(_kind) * randf_range(0.97, 1.03))
 
 
 func play_cue(name: String) -> void:
-	_play(name, {"hit": 0.68, "headshot": 0.72, "kill": 0.74, "round": 0.6}.get(name, 0.6), randf_range(0.96, 1.04))
+	if WorldSfx.MARKS.has(name):
+		if not spatial:
+			WorldSfx.mark(name)
+		return
+	_play(name, 0.6, randf_range(0.98, 1.02))
 
 
 func blast_clip() -> AudioStream:
-	return _clips.get("blast")
+	if not _clips.has("blast"):
+		_clips["blast"] = _blast()
+	return _clips["blast"]
 
 
 func play_blast() -> void:
@@ -237,7 +219,7 @@ func play_blast() -> void:
 
 ## "" is off. idle ticks over, rev is the trigger held in the air, cut is the chain biting.
 func set_saw(state: String) -> void:
-	if state == _saw_state:
+	if silent or state == _saw_state:
 		return
 	_saw_state = state
 	if state == "":
@@ -248,51 +230,46 @@ func set_saw(state: String) -> void:
 	_saw.play()
 
 
-func _shot_clip(kind: String, suppressed: bool) -> String:
-	if suppressed and SHOT_CLIP.has(kind):
-		return "shot_suppressed"
-	return String(SHOT_CLIP.get(kind, "shot_" + kind))
-
-
-func _resolve_clip(clip: String) -> String:
-	if clip == "dry":
-		return "dry_fire_click"
-	if clip.begins_with("mag_out_"):
-		return "reload_mag_out"
-	if clip.begins_with("mag_in_"):
-		return "reload_mag_in"
-	if clip.begins_with("shot_"):
-		var kind := clip.substr(5)
-		if SHOT_CLIP.has(kind):
-			return String(SHOT_CLIP[kind])
-	return clip
-
-
+## The firearm clips recorded for every gun are in one folder, the parts of each gun in another.
 func _clip(clip: String) -> AudioStream:
 	if not _clips.has(clip):
-		var resolved := _resolve_clip(clip)
-		var folder := SFX_FOLDER if resolved in SFX_CLIPS else FOLDER
-		var path := folder + resolved + ".wav"
-		var stream: AudioStreamWAV = null
-		if ResourceLoader.exists(path):
-			stream = load(path) as AudioStreamWAV
-		if stream and resolved in ["saw_idle", "saw_rev", "saw_cut"]:
-			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			stream.loop_end = int(stream.get_length() * stream.mix_rate)
-		_clips[clip] = stream
+		var folder := SFX_FOLDER if clip in ["shot_crossbow", "reload_mag_out", "reload_mag_in"] else FOLDER
+		_clips[clip] = _load(folder + clip + ".wav")
+		if clip.begins_with("saw_") and clip != "saw_start" and _clips[clip]:
+			_clips[clip].loop_mode = AudioStreamWAV.LOOP_FORWARD
+			_clips[clip].loop_end = int(_clips[clip].get_length() * _clips[clip].mix_rate)
 	return _clips[clip]
 
 
-func _voice_for(clip: String) -> Node:
-	if _confirmation_voices.has(clip):
-		return _confirmation_voices[clip]
-	if (clip.begins_with("boot_") or clip == "landing") and not _movement_voices.is_empty():
-		var movement: Node = _movement_voices[_movement_next]
-		_movement_next = (_movement_next + 1) % _movement_voices.size()
-		return movement
-	var voice: Node = _voices[_next]
+func _load(path: String) -> AudioStreamWAV:
+	return load(path) as AudioStreamWAV if ResourceLoader.exists(path) else null
+
+
+func _every_take(what: String, group: String) -> Array:
+	var clip := what + "_" + group
+	if not _clips.has(clip):
+		_clips[clip] = range(1, TAKES[what] + 1).map(
+				func(i: int) -> AudioStream: return _load("%s%s_%d.wav" % [SOUNDSCAPE, clip, i])).filter(
+				func(take: AudioStream) -> bool: return take != null)
+	return _clips[clip]
+
+
+## Any take but the last one played.
+func _take(what: String, group: String) -> AudioStream:
+	var takes := _every_take(what, group)
+	if takes.is_empty():
+		return null
+	var clip := what + "_" + group
+	var next := randi() % takes.size()
+	if next == int(_last_take.get(clip, -1)):
+		next = (next + 1) % takes.size()
+	_last_take[clip] = next
+	return takes[next]
+
+
+func _next_voice() -> Node:
 	_next = (_next + 1) % _voices.size()
-	return voice
+	return _voices[_next]
 
 
 func _play(clip: String, volume: float, pitch: float) -> void:
@@ -300,86 +277,18 @@ func _play(clip: String, volume: float, pitch: float) -> void:
 
 
 func _play_db(clip: String, volume_db: float, pitch: float) -> void:
-	var stream := _clip(clip)
-	if stream == null or _voices.is_empty():
+	if silent:
 		return
-	var voice := _voice_for(clip)
+	_start(_next_voice(), _clip(clip), volume_db, pitch)
+
+
+func _start(voice: Node, stream: AudioStream, volume_db: float, pitch: float) -> void:
+	if stream == null:
+		return
 	voice.stream = stream
-	voice.volume_db = volume_db
+	voice.volume_db = volume_db + (FAR_DB if spatial else 0.0)
 	voice.pitch_scale = pitch
 	voice.play()
-
-
-func _boot_step(seed_value: int) -> AudioStreamWAV:
-	var samples := PackedFloat32Array()
-	samples.resize(int(MIX * 0.145))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var body := 0.0
-	var texture := 0.0
-	var heel_hz := rng.randf_range(91.0, 117.0)
-	var toe_delay := rng.randf_range(0.026, 0.041)
-	for i in samples.size():
-		var t := float(i) / MIX
-		var noise := rng.randf_range(-1.0, 1.0)
-		body = lerpf(body, noise, 0.085)
-		texture = lerpf(texture, noise, 0.30)
-		var heel := (sin(t * heel_hz * TAU) * 0.26 + body * 0.85) * exp(-t * 55.0)
-		var sole := (texture - body) * 0.46 * exp(-t * 72.0)
-		var toe_t := maxf(t - toe_delay, 0.0)
-		var toe := (texture * 0.55 + body * 0.35) * smoothstep(0.0, 0.008, toe_t) * exp(-toe_t * 49.0)
-		var scuff := (noise - texture) * 0.1 * smoothstep(0.012, 0.033, t) * exp(-t * 32.0)
-		samples[i] = (heel + sole + toe + scuff) * smoothstep(0.0, 0.002, t) * (1.0 - smoothstep(0.12, 0.145, t))
-	return _wav(samples, false)
-
-
-func _landing_step() -> AudioStreamWAV:
-	var samples := PackedFloat32Array()
-	samples.resize(int(MIX * 0.23))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
-	var body := 0.0
-	var texture := 0.0
-	for i in samples.size():
-		var t := float(i) / MIX
-		var noise := rng.randf_range(-1.0, 1.0)
-		body = lerpf(body, noise, 0.09)
-		texture = lerpf(texture, noise, 0.27)
-		var first := (sin(t * 83.0 * TAU) * 0.37 + body * 0.78) * exp(-t * 32.0)
-		var second_t := maxf(t - 0.035, 0.0)
-		var second := (sin(second_t * 107.0 * TAU) * 0.15 + texture * 0.45) * smoothstep(0.0, 0.004, second_t) * exp(-second_t * 39.0)
-		var scuff := (noise - body) * 0.14 * exp(-t * 36.0)
-		samples[i] = (first + second + scuff) * smoothstep(0.0, 0.003, t) * (1.0 - smoothstep(0.19, 0.23, t))
-	return _wav(samples, false)
-
-
-# Stylized UI feedback, not a simulation of physical impacts. Each cue has
-# a different shape and register and a short fade to keep bursts readable.
-func _confirmation(kind: String) -> AudioStreamWAV:
-	var length := 0.09 if kind == "hit" else (0.15 if kind == "headshot" else 0.24)
-	var samples := PackedFloat32Array()
-	samples.resize(int(MIX * length))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 113 if kind == "hit" else (127 if kind == "headshot" else 149)
-	var body := 0.0
-	for i in samples.size():
-		var t := float(i) / MIX
-		var noise := rng.randf_range(-1.0, 1.0)
-		body = lerpf(body, noise, 0.19)
-		var sample := 0.0
-		if kind == "hit":
-			sample = (sin(t * 510.0 * TAU) * 0.42 * exp(-t * 43.0)
-				+ (noise - body) * 0.32 * exp(-t * 95.0) + body * 0.28 * exp(-t * 56.0))
-		elif kind == "headshot":
-			sample = (sin(t * 1430.0 * TAU) * 0.38 + sin(t * 2180.0 * TAU) * 0.20) * exp(-t * 30.0)
-			sample += (noise - body) * 0.28 * exp(-t * 120.0)
-		else:
-			var resolve := maxf(t - 0.065, 0.0)
-			sample = (sin(t * 294.0 * TAU) * 0.32 + sin(t * 588.0 * TAU) * 0.18) * exp(-t * 24.0)
-			sample += (sin(resolve * 784.0 * TAU) * 0.31 + sin(resolve * 1176.0 * TAU) * 0.12) * smoothstep(0.0, 0.005, resolve) * exp(-resolve * 18.0)
-			sample += body * 0.25 * exp(-t * 56.0)
-		samples[i] = sample * smoothstep(0.0, 0.002, t) * (1.0 - smoothstep(length - 0.02, length, t))
-	return _wav(samples, false)
 
 
 func _blast() -> AudioStreamWAV:
@@ -395,18 +304,7 @@ func _blast() -> AudioStreamWAV:
 		var noise := rng.randf() * 2.0 - 1.0
 		prev = prev * 0.7 + noise * 0.3
 		var boom := sin(t * 58.0 * TAU) * exp(-t * 5.5)
-		samples[i] = clampf((prev * 0.55 + boom * 0.62) * env, -1.0, 1.0)
-	return _wav(samples, false)
-
-
-func _click(seconds: float, hz: float, gain: float) -> AudioStreamWAV:
-	var n := int(MIX * seconds)
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	for i in n:
-		var t := float(i) / float(MIX)
-		var env := exp(-t * 70.0)
-		samples[i] = sin(t * hz * TAU) * env * gain
+		samples[i] = (prev * 0.55 + boom * 0.62) * env
 	return _wav(samples, false)
 
 
@@ -420,22 +318,6 @@ func _thud(seconds: float, hz: float, gain: float, decay: float) -> AudioStreamW
 		var t := float(i) / MIX
 		body = lerpf(body, rng.randf_range(-1.0, 1.0), 0.25)
 		samples[i] = (sin(t * hz * TAU) * 0.55 + body * 0.6) * exp(-t * decay) * gain
-	return _wav(samples, false)
-
-
-# A wet crack with a short bright edge, so headshots are easy to hear.
-func _crunch() -> AudioStreamWAV:
-	var samples := PackedFloat32Array()
-	samples.resize(int(MIX * 0.22))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 127
-	var wet := 0.0
-	for i in samples.size():
-		var t := float(i) / MIX
-		var noise := rng.randf_range(-1.0, 1.0)
-		wet = lerpf(wet, noise, 0.35)
-		var edge := (sin(t * 1870.0 * TAU) + sin(t * 2810.0 * TAU) * 0.5) * exp(-t * 34.0) * 0.26
-		samples[i] = noise * exp(-t * 130.0) * 0.6 + wet * exp(-t * 26.0) * 0.6 + edge
 	return _wav(samples, false)
 
 
@@ -471,8 +353,13 @@ func _mech(seconds: float, hz: float, gain: float) -> AudioStreamWAV:
 func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 	var data := PackedByteArray()
 	data.resize(samples.size() * 2)
+	# Too loud is turned down as a whole: cutting off the tips would crackle.
+	var peak := 0.0
+	for sample in samples:
+		peak = maxf(peak, absf(sample))
+	var gain := minf(1.0, 0.9 / maxf(peak, 0.001))
 	for i in samples.size():
-		var s := int(clampf(samples[i], -1.0, 1.0) * 32767.0)
+		var s := int(samples[i] * gain * 32767.0)
 		data.encode_s16(i * 2, s)
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -484,18 +371,3 @@ func _wav(samples: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
 		wav.loop_begin = 0
 		wav.loop_end = samples.size()
 	return wav
-
-
-# Short, dry transients cut through automatic fire. Leave the higher register for headshots.
-func _hit_tick() -> AudioStreamWAV:
-	var samples := PackedFloat32Array()
-	samples.resize(int(MIX * 0.065))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 97
-	for i in samples.size():
-		var t := float(i) / MIX
-		var snap := rng.randf_range(-1.0, 1.0) * exp(-260.0 * t) * 0.32
-		var tick := sin(TAU * 1260.0 * t) * exp(-95.0 * t) * 0.30
-		var body := sin(TAU * 365.0 * t) * exp(-80.0 * t) * 0.34
-		samples[i] = snap + tick + body
-	return _wav(samples, false)

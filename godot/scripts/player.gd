@@ -321,7 +321,7 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 	# Ignore spawn contact and one-frame floor gaps on the globe.
 	if _landing_air >= LAND_MIN_AIR and approach >= LAND_MIN_SPEED:
 		var weight := smoothstep(LAND_MIN_SPEED, 8.5, approach)
-		WorldSfx.play_land(global_position, approach)
+		WorldSfx.play_land(global_position, approach, WorldSfx.surface_under(self))
 		if camera_rig:
 			camera_rig.land(weight, aiming)
 	_landing_air = 0.0
@@ -1119,7 +1119,7 @@ func _mark_hit(zone: int, amount: float) -> void:
 	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else (ARMOR_TINT if zone >= Zombie.Zone.VEST else Color.WHITE)
 	hit_damage.emit(amount, hit_marker_tint)
 	if _audio:
-		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else "hit")
+		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else ("armor" if zone >= Zombie.Zone.VEST else "hit"))
 
 
 func confirm_kill() -> void:
@@ -1397,6 +1397,7 @@ func _physics_process(delta: float) -> void:
 		radial -= GRAVITY * delta
 	elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") and Input.is_action_just_pressed("jump"):
 		radial = JUMP_VELOCITY
+		WorldSfx.play_jump(global_position)
 
 	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()

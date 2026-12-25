@@ -44,7 +44,10 @@ func _ready() -> void:
 	humanoid.set_script(HUMAN)
 	add_child(humanoid)
 	humanoid.setup(skin_female, true, skin_id, "")
-	_audio = AUDIO.new()
+	# A place in the world, or everything it plays would come from the middle of the map.
+	_audio = Node3D.new()
+	_audio.set_script(AUDIO)
+	_audio.position = Vector3(0.0, 1.35, 0.0)
 	if humanized:
 		_audio.spatial=true
 		_audio.spatial_movement=true

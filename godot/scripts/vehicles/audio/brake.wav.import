@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://bqbumtqj08o1a"
-path="res://.godot/imported/engine.wav-b2bdf71f5d70c391af65242a1a9e1624.sample"
+uid="uid://d3bk8r3b02iwr"
+path="res://.godot/imported/brake.wav-172ba99e2a6fc9e1b302dea1acba0382.sample"
 
 [deps]
 
-source_file="res://scripts/vehicles/audio/engine.wav"
-dest_files=["res://.godot/imported/engine.wav-b2bdf71f5d70c391af65242a1a9e1624.sample"]
+source_file="res://scripts/vehicles/audio/brake.wav"
+dest_files=["res://.godot/imported/brake.wav-172ba99e2a6fc9e1b302dea1acba0382.sample"]
 
 [params]
 

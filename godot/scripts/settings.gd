@@ -470,7 +470,7 @@ func _binding_issue(action: String, token: String, draft: Dictionary) -> String:
 	var e := _event_for(token)
 	if e == null:
 		return "Use a key or mouse button."
-	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_M, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F4, KEY_F10]:
+	if e is InputEventKey and e.physical_keycode in [KEY_ESCAPE, KEY_TAB, KEY_M, KEY_T, KEY_ENTER, KEY_KP_ENTER, KEY_F2, KEY_F4, KEY_F10]:
 		return "That key is reserved for menus or chat."
 	if e is InputEventMouseButton and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] \
 			and action not in ["weapon_next", "weapon_prev"]:
@@ -679,6 +679,7 @@ func open_menu(return_focus: Control = null) -> void:
 	_before_menu = {"mouse": Input.mouse_mode, "map": Boot.map_open}
 	_menu_layer = CanvasLayer.new()
 	_menu_layer.layer = 30
+	_menu_layer.add_to_group(&"over_the_hud")  # See hud_curtain.gd.
 	_menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var menu: Control = load(MENU_PATH).new()
 	menu.in_game = true
@@ -689,6 +690,12 @@ func open_menu(return_focus: Control = null) -> void:
 	menu.dismissed.connect(_close_menu.bind(return_focus))
 	_hold_controls()
 	menu.open()
+
+
+## Closes the settings as its own button does, so unsaved changes are still asked about.
+func close_menu() -> void:
+	if menu_open():
+		_menu_layer.get_child(0).request_close()
 
 
 func _close_menu(return_focus: Control) -> void:

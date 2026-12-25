@@ -98,6 +98,11 @@ func ui_open() -> bool:
 	return _open != ""
 
 
+## Cash and Scrap, for the corner they share with other widgets.
+func money_chips() -> Array:
+	return [_chip, _scrap_chip]
+
+
 func chip_text() -> String:
 	return "%s\n%s" % [_chip.text if _chip else "", _scrap_chip.text if _scrap_chip else ""]
 

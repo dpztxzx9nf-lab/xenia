@@ -59,6 +59,9 @@ const BOB_STRIDE := 2.34  # radians of bob for each metre run: twice round for a
 
 var target: CharacterBody3D
 var first_person := false
+## What Escape or Start does here when nothing nearer wanted it, and whether it used the press.
+## Without one it leaves for the lobby.
+var on_escape := Callable()
 var _default_near := 0.05
 var _is_crouching := false
 var _is_aiming := false
@@ -188,6 +191,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			target.look_yaw = yaw
 			_apply_look((Basis(_up, yaw) * _heading).normalized())
 	elif event.is_action_pressed("ui_cancel"):
+		if on_escape.is_valid():
+			if on_escape.call():
+				get_viewport().set_input_as_handled()
+			return
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 

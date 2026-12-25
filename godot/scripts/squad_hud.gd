@@ -4,6 +4,14 @@ extends CanvasLayer
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PLATE := Vector2(228.0, 46.0)
 const GAP := 8.0
+const LEFT := 36.0  # In line with the health bar.
+const TALL := 280.0
+## From the bottom of the screen to the top of the health block in play.gd, at the normal size.
+const HEALTH_TOP := 116.0
+const HEALTH_FOOT := 24.0
+const BOUNTIES := 64.0  # How far below the middle the bounty list reaches. See trading_hud.gd.
+const MORE := 18.0
+const COLUMNS := 2
 const INK := Color("FFF4D6")
 const SLATE := Color(0.07, 0.09, 0.12, 0.82)
 const TEAL := Color("3FD6C2")
@@ -27,10 +35,9 @@ func _ready() -> void:
 	_root = Control.new()
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_root.offset_left = 22.0
-	_root.offset_bottom = -22.0
-	_root.offset_top = -280.0
-	_root.offset_right = 260.0
+	_root.offset_left = LEFT
+	_root.offset_right = LEFT + PLATE.x
+	_root.pivot_offset = Vector2(0.0, TALL)  # Grows up and away from the health bar.
 	_root.draw.connect(_draw_plates)
 	add_child(_root)
 	_apply_settings()
@@ -42,7 +49,37 @@ func refresh() -> void:
 	_plates = plates()
 	visible = not Boot.map_open and not _plates.is_empty()
 	if _root:
+		_place()
 		_root.queue_redraw()
+
+
+## Stand clear of the health block and of whatever gear is shown over it.
+func _place() -> void:
+	var screen := _root.get_viewport_rect().size.y
+	var top := HEALTH_FOOT + HEALTH_TOP * HUD_PREFS.hud_scale()
+	for pill: Control in get_tree().get_nodes_in_group(&"above_health"):
+		if pill.is_visible_in_tree():
+			top = maxf(top, screen - pill.get_global_rect().position.y)
+	_root.offset_bottom = -top - GAP
+	_root.offset_top = _root.offset_bottom - TALL
+
+
+## Plates to a column, under the bounty list.
+func _rows(spare := 0.0) -> int:
+	var room := (_root.get_viewport_rect().size.y * 0.5 - BOUNTIES + _root.offset_bottom) / _root.scale.y
+	return maxi(1, floori((room - spare + GAP) / (PLATE.y + GAP)))
+
+
+## In a crowd: this player, then the downed, then the nearest.
+func _fitting() -> Array[Dictionary]:
+	if _plates.size() <= _rows() * COLUMNS:
+		return _plates
+	var allies := _plates.slice(1)
+	allies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["gap"] < b["gap"] if a["downed"] == b["downed"] else a["downed"])
+	var shown: Array[Dictionary] = [_plates[0]]
+	shown.append_array(allies.slice(0, _rows(MORE) * COLUMNS - 1))
+	return shown
 
 
 func plates() -> Array[Dictionary]:
@@ -100,10 +137,18 @@ func _draw_plates() -> void:
 	if _root == null:
 		return
 	var font := _root.get_theme_default_font()
-	var y := _root.size.y - PLATE.y
-	for row in _plates:
-		_draw_plate(font, Vector2(0.0, y), row)
-		y -= PLATE.y + GAP
+	var shown := _fitting()
+	var crowded := shown.size() < _plates.size()
+	var rows := _rows(MORE if crowded else 0.0)
+	for i in shown.size():
+		_draw_plate(font, plate_at(i, rows), shown[i])
+	if crowded:
+		_root.draw_string(font, plate_at(rows - 1, rows) - Vector2(-2.0, GAP), "+%d MORE" % (_plates.size() - shown.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+
+
+## Up from the health bar, then up again beside that.
+func plate_at(index: int, rows: int) -> Vector2:
+	return Vector2(floori(index / float(rows)) * (PLATE.x + GAP), _root.size.y - PLATE.y - (index % rows) * (PLATE.y + GAP))
 
 
 func _draw_plate(font: Font, at: Vector2, row: Dictionary) -> void:

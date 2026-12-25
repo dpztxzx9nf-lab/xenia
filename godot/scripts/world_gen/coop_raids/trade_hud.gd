@@ -34,6 +34,7 @@ var _filling := false
 
 func _ready() -> void:
 	name = "TradeHud"
+	add_to_group(&"pointer_panels")  # See world_hud.gd.
 	layer = 12
 	visible = false
 	var dim := ColorRect.new()

@@ -37,6 +37,7 @@ func _ready() -> void:
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)
+	_pill.add_to_group(&"above_health")  # The squad plates start over it.
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
 

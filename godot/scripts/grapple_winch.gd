@@ -627,6 +627,7 @@ func _build_hud() -> void:
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)
+	_pill.add_to_group(&"above_health")  # The squad plates start over it.
 	_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_mark.draw.connect(_draw_mark)

@@ -122,6 +122,7 @@ func _build(tint: Color) -> void:
 		shape.shape = box
 		shape.position = part[1]
 		add_child(shape)
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	model.name = "Model"
 	add_child(model)
 	Meshes.piece(model, Meshes.skiff(tint), "Hull", 520.0)

@@ -389,6 +389,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
+	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1686,6 +1687,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
+		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "", key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

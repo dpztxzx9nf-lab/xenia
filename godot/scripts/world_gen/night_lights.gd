@@ -16,6 +16,8 @@ const HALO_WIDE := 3.0
 
 ## How far the lamps are up, from 0 by day to 1 at night.
 var power := 0.0
+## Optional. Called with a place in world metres, says whether the power is on there.
+var fed: Callable
 
 var _zone: Node3D
 var _player: Node3D
@@ -65,7 +67,7 @@ func _process(delta: float) -> void:
 	var turn: float = fposmod(_zone.atmosphere._seconds, BEAM_TURN) / BEAM_TURN * TAU
 	_beams = _beams.filter(func(beam: Variant) -> bool: return is_instance_valid(beam))
 	for beam in _beams:
-		beam.visible = power > 0.02
+		beam.visible = power > 0.02 and _is_fed(beam.global_position)
 		beam.rotation.y = turn
 
 
@@ -93,10 +95,34 @@ func refresh() -> void:
 		if not detail.has_node(^"NightGlow"):
 			_dress(detail)
 		for lamp: OmniLight3D in detail.get_node(^"NightGlow").get_meta(&"lamps"):
-			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.7, power)
-		for head: Vector3 in detail.get_meta(&"lamp_heads", PackedVector3Array()):
-			heads.append(detail.global_transform * head)
+			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.7, power) * float(_is_fed(lamp.global_position))
+		var spots: PackedVector3Array = detail.get_meta(&"lamp_heads", PackedVector3Array())
+		for i in spots.size():
+			var head := detail.global_transform * spots[i]
+			var on := _is_fed(head)
+			_switch(detail.get_node(^"NightGlow"), spots, i, on)
+			if on:
+				heads.append(head)
 	_light_nearest(heads)
+
+
+func _is_fed(at: Vector3) -> bool:
+	return not fed.is_valid() or bool(fed.call(_zone.to_local(at)))
+
+
+## Take the painted glow off one streetlamp, or put it back.
+func _switch(glow: Node, spots: PackedVector3Array, i: int, on: bool) -> void:
+	var out: Dictionary = glow.get_meta(&"out", {})
+	if out.has(i) != on:
+		return
+	if on:
+		out.erase(i)
+	else:
+		out[i] = true
+	glow.set_meta(&"out", out)
+	for crowd: Node in glow.get_children():
+		var size := Basis.IDENTITY if on else Basis.from_scale(Vector3.ONE * 0.0001)
+		crowd.multimesh.set_instance_transform(i, Transform3D(size, spots[i] + crowd.get_meta(&"off")))
 
 
 func _light_nearest(heads: Array[Vector3]) -> void:
@@ -141,6 +167,7 @@ static func _crowd(mesh: Mesh, spots: PackedVector3Array, off: Vector3, paint: M
 		many.set_instance_transform(i, Transform3D(Basis.IDENTITY, spots[i] + off))
 	var crowd := MultiMeshInstance3D.new()
 	crowd.multimesh = many
+	crowd.set_meta(&"off", off)
 	crowd.material_override = paint
 	crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return crowd

@@ -62,9 +62,8 @@ func head() -> Vector3:
 	return transform * Meshes.LENS_AT[Post]
 
 
-func mend() -> void:
-	super()
-	_lens.material_override = _bulb
+func _lit_glass() -> StandardMaterial3D:
+	return _bulb
 
 
 static func shine(power: float) -> void:

@@ -10,8 +10,16 @@ const YAW_LIMIT := 2.5
 const PITCH_LOW := -1.15
 const PITCH_HIGH := 1.0
 const RECENTRE_AFTER := 1.6
-const SPEED_FOV := 7.0
-const BOOST_FOV := 5.0
+const SPEED_FOV := 8.0
+const BOOST_FOV := 7.0
+const KICK_FOV := 4.0  # On top of that, for the moment the boost cuts in.
+## The chase view
+const TURN_WITH := 6.5  # How quickly it swings round behind the vehicle.
+const TURN_ADRIFT := 3.4  # And while the tail is out.
+const STEP_OUT := 0.075  # Metres to the side for each metre a second of slide.
+const STEP_MOST := 0.7
+const SOAK := 7.0  # How quickly it catches up with a bump. Lower is softer.
+const SOAK_MOST := 0.45
 const BOOST_KICK := 0.022  # Radians, upwards.
 const LOOKING_AT_DASH := 0.30  # Radians from the middle of the dashboard.
 
@@ -34,6 +42,15 @@ var _chase_reach := 1.0
 var _pad_armed := false
 var _clock := 0.0
 var _lean := Vector2.ZERO
+var _slide := 0.0  # The drift, eased.
+var _aside := 0.0
+var _climb := 0.0  # The steady part of the way up or down, which is a hill and not a bump.
+var _heave := 0.0  # How far the view is behind the vehicle's own bobbing.
+var _dip := 0.0
+var _dip_rate := 0.0
+var _ball := SphereShape3D.new()
+var _sweep := PhysicsShapeQueryParameters3D.new()
+var _pedals: Array = [0.0, 0.0, 0.0, false, false]
 
 
 func _ready() -> void:
@@ -43,6 +60,10 @@ func _ready() -> void:
 	_hands = Hands.new()
 	_hands.model = buggy.model
 	buggy.model.hub.add_child(_hands)
+	_ball.radius = 0.25
+	_sweep.shape = _ball
+	_sweep.collision_mask = 1
+	_sweep.exclude = [buggy.get_rid()]
 	set_process_input(false)
 
 
@@ -57,6 +78,7 @@ func begin(who: Node3D, at: int) -> void:
 	_pad_armed = false
 	_fov = 0.0
 	_kick = 0.0
+	_calm()
 	var before := get_viewport().get_camera_3d()
 	if before and before != camera:
 		camera.cull_mask = before.cull_mask
@@ -81,6 +103,15 @@ func end() -> void:
 	buggy.model.let_go()
 	camera.current = false
 	player = null
+
+
+func _calm() -> void:
+	_slide = 0.0
+	_aside = 0.0
+	_climb = 0.0
+	_heave = 0.0
+	_dip = 0.0
+	_dip_rate = 0.0
 
 
 ## Gives the view back to the walking camera, facing the way the buggy faced.
@@ -125,7 +156,12 @@ func read_pedals() -> Array:
 		# The left stick only steers; pushing it up a little in a turn is not the throttle.
 		gas = maxf(gas, Input.get_action_strength("move_forward"))
 		stop = maxf(stop, Input.get_action_strength("move_back"))
-	return [gas if gas > 0.05 else 0.0, stop if stop > 0.05 else 0.0, Input.get_axis("move_left", "move_right"), Input.is_action_pressed("jump"), boost]
+	_pedals[0] = gas if gas > 0.05 else 0.0
+	_pedals[1] = stop if stop > 0.05 else 0.0
+	_pedals[2] = Input.get_axis("move_left", "move_right")
+	_pedals[3] = Input.is_action_pressed("jump")
+	_pedals[4] = boost
+	return _pedals
 
 
 func jolt(speed: float) -> void:
@@ -136,6 +172,11 @@ func jolt(speed: float) -> void:
 ## The push in the back when the boost cuts in.
 func kick() -> void:
 	_kick = 1.0
+
+
+## Down on its wheels again, at this speed. The view dips and comes back.
+func land(speed: float) -> void:
+	_dip_rate -= minf(speed, 11.0) * 0.20 * float(Settings.get_value("shake"))
 
 
 func looking_at_dash() -> bool:
@@ -161,6 +202,7 @@ func toggle_view() -> void:
 	_chase = -buggy.global_basis.z
 	_chase_reach = 0.0
 	_fov = 0.0
+	_calm()
 	_show_body()
 
 
@@ -287,14 +329,25 @@ func finish_frame() -> void:
 	_jolt = lerpf(_jolt, 0.0, 1.0 - exp(-delta * 8.0))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 5.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
-	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0), 5.0, 130.0)
-	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * 4.0))
+	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
+	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov else 3.0)))
 	camera.fov = _fov
+	_soak_bumps(minf(delta, 0.05))
 	_hands.visible = first_person and driving
 	if first_person:
 		_sit()
 	else:
 		_follow(delta)
+
+
+## Works out how much of the bumping to take out. Speeds are used and not places, so the floating
+## origin can move without the view jumping.
+func _soak_bumps(delta: float) -> void:
+	var rising: float = buggy.velocity.dot(buggy.up_way())
+	_climb = lerpf(_climb, rising, 1.0 - exp(-delta * 2.5))
+	_heave = clampf((_heave - (rising - _climb) * delta) * exp(-delta * SOAK), -SOAK_MOST, SOAK_MOST)
+	_dip_rate += (-_dip * 170.0 - _dip_rate * 18.0) * delta
+	_dip = clampf(_dip + _dip_rate * delta, -0.35, 0.10)
 
 
 func _sit() -> void:
@@ -305,8 +358,9 @@ func _sit() -> void:
 	_lean = _lean.lerp(lean, 1.0 - exp(-get_process_delta_time() * 14.0))
 	var steady := 0.65 - 0.25 * bob
 	var neck := Basis(Vector3.BACK, _lean.y * steady) * Basis(Vector3.RIGHT, -_lean.x * steady)
-	var eye: Vector3 = buggy.model.eye(seat) + buggy.model.hub.transform.origin
-	eye += Vector3(_lean.y * 0.10, 0, _lean.x * 0.12) * bob
+	var eye: Vector3 = buggy.model.hub.transform * buggy.model.eye(seat)
+	# The neck takes the edge off a bump, but the head stays in the cabin.
+	eye += Vector3(_lean.y * 0.10, clampf(_heave * 0.12, -0.03, 0.03) + _dip * 0.18, _lean.x * 0.12) * bob
 	var pace: float = buggy.top_speed_share()
 	var buzz := shake * (_jolt * absf(sin(_clock * 47.0)) + 0.0011 * smoothstep(0.55, 1.0, pace) * sin(_clock * 61.0))
 	# Glance a little into the corner.
@@ -323,22 +377,26 @@ func _follow(delta: float) -> void:
 	var here: Vector3 = buggy.model.global_position
 	var up: Vector3 = buggy.up_way()
 	var nose: Vector3 = (-buggy.model.global_basis.z).slide(up).normalized()
-	_chase = _chase.slide(up).normalized().lerp(nose, 1.0 - exp(-delta * 5.5)).normalized() if _chase.dot(nose) > -0.98 else nose
+	_slide = lerpf(_slide, buggy.drift_amount() if buggy.grounded() else 0.0, 1.0 - exp(-delta * 6.0))
+	# In a slide it looks part of the way along the road, and lets the tail swing across the view.
+	var aim := nose
+	var going: Vector3 = buggy.velocity.slide(up)
+	if _slide > 0.02 and buggy.speed > 3.0 and going.length() > 4.0:
+		aim = nose.lerp(going.normalized(), 0.5 * _slide).normalized()
+	_chase = _chase.slide(up).normalized()
+	_chase = _chase.lerp(aim, 1.0 - exp(-delta * lerpf(TURN_WITH, TURN_ADRIFT, _slide))).normalized() if _chase.dot(aim) > -0.98 else aim
 	var way := _chase.rotated(up, _yaw)
 	var right := way.cross(up).normalized()
 	var facing := way.rotated(right, _pitch)
 	var away: Vector2 = buggy.profile["chase"]
+	var goal_aside := clampf(-float(buggy.slip) * STEP_OUT, -STEP_MOST, STEP_MOST) * _slide
+	_aside = lerpf(_aside, goal_aside, 1.0 - exp(-delta * 4.0))
+	var back: float = away.x * (1.0 + 0.06 * buggy.top_speed_share() + 0.05 * _kick)
 	var pivot := here + up * away.y
-	var goal := pivot - facing * away.x + up * 0.25
-	var ball := SphereShape3D.new()
-	ball.radius = 0.25
-	var sweep := PhysicsShapeQueryParameters3D.new()
-	sweep.shape = ball
-	sweep.collision_mask = 1
-	sweep.exclude = [buggy.get_rid()]
-	sweep.transform = Transform3D(Basis.IDENTITY, pivot)
-	sweep.motion = goal - pivot
-	var reach := get_world_3d().direct_space_state.cast_motion(sweep)[0]
+	var goal: Vector3 = pivot - facing * back + up * (0.25 + _heave + _dip) + nose.cross(up) * _aside
+	_sweep.transform = Transform3D(Basis.IDENTITY, pivot)
+	_sweep.motion = goal - pivot
+	var reach := get_world_3d().direct_space_state.cast_motion(_sweep)[0]
 	_chase_reach = minf(reach, lerpf(_chase_reach, reach, 1.0 - exp(-delta * 10.0)))
 	camera.global_position = pivot.lerp(goal, _chase_reach)
 	var buzz := float(Settings.get_value("shake")) * (_jolt * sin(_clock * 47.0) + _kick * BOOST_KICK)

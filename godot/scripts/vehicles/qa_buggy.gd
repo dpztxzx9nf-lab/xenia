@@ -318,7 +318,21 @@ func _check_boost() -> void:
 		top = maxf(top, _buggy.velocity.length())
 	_key(KEY_SHIFT, false)
 	_key(KEY_W, false)
-	_check("flat out it stays inside the world's speed limit", top > 39.0 and top < 44.0, "%.1f m/s" % top)
+	_check("flat out it stays inside the world's speed limit", top > 43.0 and top < Profiles.limit_of("dune_buggy") + Highway.SPEED_ROOM, "%.1f m/s" % top)
+	await _seconds(12.0)
+	_key(KEY_W, true)
+	_key(KEY_SHIFT, true)
+	await _seconds(0.4)
+	_check("the flame burns while it boosts", _buggy._flames.visible and _buggy._flames.burn > 0.9 and _buggy.hud.boost_label() == "ACTIVE")
+	_key(KEY_SHIFT, false)
+	await _steps(4)
+	var left := _buggy.boost
+	_check("then it cools down first", _buggy.hud.boost_label() == "COOLDOWN" and not _buggy.boost_ready() and left < 0.9, "%.2f" % left)
+	await _seconds(0.2)
+	_check("without filling", _buggy.boost == left and not _buggy._flames.visible)
+	await _seconds(1.0)
+	_check("and fills after that", _buggy.boost > left and _buggy.hud.boost_label() == "READY")
+	_key(KEY_W, false)
 	# Hold a slide with the throttle, then steer into it.
 	await _put(Vector3(0, 0, 400))
 	_key(KEY_W, true)
@@ -357,6 +371,7 @@ func _check_extras() -> void:
 	_check("H sounds the horn", _buggy._sound._horn.playing and _buggy._horn_left > 0.0)
 	_check("and other games are told", int(_buggy.get_network_state().get("x", 0)) & Sync.HORN != 0)
 	await _seconds(0.6)
+	_check("standing still the cluster shows N", _buggy.hud.gear_label() == "N", _buggy.gear)
 	_check("once", _buggy._horn_left == 0.0 and not _buggy.get_network_state().has("x"))
 
 
@@ -407,6 +422,9 @@ func _check_obstacles() -> void:
 	_key(KEY_W, true)
 	await _seconds(2.5)
 	_key(KEY_W, false)
+	_check("a crash shows on the health bar", _buggy.health < 80.0 and _buggy.health >= Buggy.HEALTH_LEAST, _buggy.health)
+	var bits := int(_buggy.get_network_state().get("x", 0))
+	_check("and in the messages", (bits & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT == ceili((100.0 - _buggy.health) * 0.07), bits)
 	_check("a glancing hit slides along the wall", _buggy.global_position.x > 0.0 and _buggy.global_position.z > -59.0, _buggy.global_position - Vector3(0, GROUND, 0))
 	wall.queue_free()
 	var walker := CharacterBody3D.new()
@@ -565,6 +583,7 @@ func _check_getting_out() -> void:
 	_check("stepping out does not shove the buggy", absf(_buggy.global_position.x) < 0.01, _buggy.global_position.x)
 	_check("everything is given back", _player.is_physics_processing() and _player.weapon == "ak" and _player.collision_layer == 1 and _player.collision_mask == 1 and not _player.match_controls_locked)
 	_check("the walking camera is back", _rig.camera.current and _rig.visible and _rig.is_physics_processing())
+	_check("the cluster is gone", _buggy.hud._seat == -1 and _buggy.hud._shown == 0.0)
 	_check("facing the way the buggy faced", _player.cam_forward.dot(-_buggy.global_basis.z) > 0.99)
 	var from := _player.global_position
 	_key(KEY_W, true)
@@ -689,6 +708,14 @@ func _check_bad_messages(a: Buggy, b: Buggy) -> void:
 	_check("a state survives JSON", not Sync.checked(good).is_empty())
 	var refused := 0
 	var tried := 0
+	var before := [a.gear, a.health]
+	for title: String in ["R", "4", "5", "6"]:
+		a.gear = title
+		a.health = 50.0
+		var told: Dictionary = JSON.parse_string(JSON.stringify(a.get_network_state()))
+		_check("gear %s reaches the other game" % title, told["g"] in ["R", "4"] and b.apply_network_state(told) and b.gear == title and absf(b.health - 50.0) < 15.0, [told["g"], b.gear, b.health])
+	a.gear = before[0]
+	a.health = before[1]
 	for key: String in good:
 		for junk: Variant in [null, "x", NAN, INF, -1e17, [], {}, [NAN, 0, 0], [1e9, 0, 0, 0], true]:
 			var bad := good.duplicate(true)
@@ -739,6 +766,8 @@ func _check_classes() -> void:
 	var drop := {}
 	var bend := {}
 	var shapes := {}
+	var slides := {}
+	var sways := {}
 	for kind: String in Profiles.CLASSES:
 		_buggy = Buggy.new()
 		_buggy.flat_ground = true
@@ -755,11 +784,30 @@ func _check_classes() -> void:
 		_check("%s rests on its springs" % kind, _buggy.grounded() and range(rest.size()).all(func(i: int) -> bool: return rest[i] > 0.01 and rest[i] < body.travel[i]), rest)
 
 		_buggy.autopilot = [1.0, 0.0, 0.0, false]
+		var highest := 0
 		for tick in 1500:
 			await get_tree().physics_frame
+			highest = maxi(highest, body.gear)
 			if not sprint.has(kind) and _mph() >= 50.0:
 				sprint[kind] = tick / 60.0
 		top[kind] = _mph()
+		_check("%s uses its whole gearbox" % kind, highest == _buggy.gear_count(), highest)
+		_buggy.autopilot = [1.0, 0.0, 0.0, false, true]
+		await _seconds(1.7)
+		_check("%s surges on the boost" % kind, _mph() > top[kind] + 8.0 and _buggy.velocity.length() < Profiles.limit_of(kind) + Highway.SPEED_ROOM, "%.0f to %.0f mph" % [top[kind], _mph()])
+
+		# A handbrake turn, then hands off: it must come back by itself.
+		await _put(Vector3(0, 0, 0))
+		for tick in 900:
+			_buggy.autopilot = [1.0, 0.0, 0.0, false]
+			await get_tree().physics_frame
+			if _buggy.speed > 21.0:
+				break
+		await _hold([0.8, 0.0, 1.0, true], 0.9)
+		var out := absf(atan2(_buggy.slip, _buggy.speed))
+		await _hold([0.8, 0.0, 0.0, false], 1.6)
+		slides[kind] = out
+		_check("%s slides on the handbrake and recovers" % kind, out > 0.12 and out < 1.1 and absf(_buggy.slip) < 1.0 and _buggy.speed > 8.0, "%.0f degrees, then %.1f m/s sideways" % [rad_to_deg(out), _buggy.slip])
 
 		await _put(Vector3(0, 0, 0))
 		for tick in 600:
@@ -784,11 +832,14 @@ func _check_classes() -> void:
 			flew = flew or _buggy.wheels_down == 0
 			for at: float in body.squash:
 				squash = maxf(squash, at)
+			sways[kind] = maxf(sways.get(kind, 0.0), _buggy._sway.z)
 		drop[kind] = [flew, squash, rest.max(), _buggy.global_basis.y.y, _buggy.grounded()]
 		_check("%s squats when it lands, then settles" % kind, flew and squash > rest.max() * 1.3 and _buggy.grounded() and _buggy.global_basis.y.y > 0.97, drop[kind])
 		_buggy.queue_free()
 		await _steps(2)
 
+	_check("the muscle car slides the furthest of the cars", slides["muscle_car"] > slides["pickup_truck"], slides)
+	_check("the buggy sinks the most on landing", sways["dune_buggy"] == sways.values().max() and sways["dirt_bike"] == 0.0, sways)
 	_check("no two classes share a model", shapes.size() == Profiles.CLASSES.size())
 	_check("the muscle car is the fastest and quickest", top["muscle_car"] == top.values().max() and sprint["muscle_car"] == sprint.values().min(), [top, sprint])
 	_check("the pickup is the slowest", top["pickup_truck"] == top.values().min() and sprint["pickup_truck"] == sprint.values().max())

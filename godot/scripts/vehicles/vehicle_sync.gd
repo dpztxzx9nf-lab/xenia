@@ -21,6 +21,12 @@ const VARIANTS: Array[String] = ["town_patrol", "mountain_trail", "desert_baja",
 const HORN := 1
 const BOOST := 2
 const HIGH_BEAM := 4
+## "g" stops at fourth, because servers and games from before the longer gearboxes refuse more.
+const FIFTH := 8
+const SIXTH := 16
+## The top three bits are how damaged it is, from 0 to 7.
+const DAMAGE_SHIFT := 5
+const DAMAGE := 7 << DAMAGE_SHIFT
 
 var buggy: Node3D
 var vehicle_id := ""

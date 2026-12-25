@@ -13,6 +13,8 @@ extends Node
 ##
 ## Without a display it does the same maths, which is what a server and the checks use.
 
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
+
 signal state_changed(state: State)
 ## A flash was just seen, this many metres off. Its thunder is still on the way.
 signal lightning(distance: float)
@@ -91,6 +93,12 @@ var sight_scale := 1.0
 ## Where the last flash was, from the player. Level.
 var flash_way := Vector3.FORWARD
 var strikes := 0
+## Storm-hazard lifts mixed in before measurement and painting. Zero leaves the clock alone.
+var hazard_rain := 0.0
+var hazard_fog := 0.0
+var hazard_storm := 0.0
+var hazard_wind := 0.0
+var hazard_haze_end := 12000.0
 
 var _now := PackedFloat32Array()
 var _from := PackedFloat32Array()
@@ -154,7 +162,13 @@ static func state_name(which: State) -> String:
 # Pure answers, the same on every machine
 
 static func state_at(seconds: float) -> State:
-	return ROUND[posmod(floori(seconds / SLOT), ROUND.size())]
+	var slot: float = SLOT * Weekly.storm_slot_scale()
+	var state: State = ROUND[posmod(floori(seconds / slot), ROUND.size())]
+	if Weekly.storm_boost() and state == State.OVERCAST:
+		return State.THUNDERSTORM
+	if Weekly.storm_boost() and state == State.CLEAR and posmod(floori(seconds / slot), 5) == 0:
+		return State.LIGHT_RAIN
+	return state
 
 
 ## Seconds between the flash and its thunder.
@@ -191,6 +205,16 @@ static func _dice(turn: int, which: int) -> float:
 
 func part(which: Part) -> float:
 	return _now[which]
+
+
+## Hold extra rain, fog, storm, wind and a nearer haze until the next call. Used by storm hazards
+## so a squall still paints when the shared clock is clear.
+func set_hazard_weather(rain: float, fog: float, storm: float, wind: float, haze_end: float) -> void:
+	hazard_rain = clampf(rain, 0.0, 1.0)
+	hazard_fog = clampf(fog, 0.0, 1.0)
+	hazard_storm = clampf(storm, 0.0, 1.0)
+	hazard_wind = maxf(wind, 0.0)
+	hazard_haze_end = maxf(haze_end, 8.0)
 
 
 ## `region` is the weather this one is mixed into, if any.
@@ -259,10 +283,11 @@ func _mix() -> void:
 
 func _measure(region: RegionalWeather) -> void:
 	rain_intensity = region.part(RegionalWeather.Part.RAIN) if region else _now[Part.RAIN]
-	fog_intensity = _now[Part.FOG]
-	storm_intensity = _now[Part.STORM]
+	rain_intensity = maxf(rain_intensity, hazard_rain)
+	fog_intensity = maxf(_now[Part.FOG], hazard_fog)
+	storm_intensity = maxf(_now[Part.STORM], hazard_storm)
 	# Snow on the high pass hides as much as the rain it replaces.
-	sight_scale = sight_in(fog_intensity, maxf(rain_intensity, _now[Part.RAIN]))
+	sight_scale = sight_in(fog_intensity, maxf(rain_intensity, maxf(_now[Part.RAIN], hazard_rain)))
 
 
 ## What one number of a region's weather becomes under this sky.
@@ -271,25 +296,25 @@ func over(which: RegionalWeather.Part, here: float, snow: float) -> float:
 	var cold := smoothstep(0.1, 0.6, snow)
 	match which:
 		RegionalWeather.Part.CLOUD:
-			return maxf(here, _now[Part.CLOUD])
+			return maxf(here, maxf(_now[Part.CLOUD], hazard_storm))
 		RegionalWeather.Part.GLOOM:
-			return maxf(here, _now[Part.GLOOM])
+			return maxf(here, maxf(_now[Part.GLOOM], hazard_storm * 0.85))
 		RegionalWeather.Part.RAIN:
-			return maxf(here, _now[Part.RAIN] * (1.0 - cold))
+			return maxf(here, maxf(_now[Part.RAIN], hazard_rain) * (1.0 - cold))
 		RegionalWeather.Part.SNOW:
-			return maxf(here, _now[Part.RAIN] * cold)
+			return maxf(here, maxf(_now[Part.RAIN], hazard_rain) * cold)
 		RegionalWeather.Part.DUST:
-			return here * (1.0 - maxf(_now[Part.RAIN], _now[Part.FOG]))
+			return here * (1.0 - maxf(maxf(_now[Part.RAIN], hazard_rain), maxf(_now[Part.FOG], hazard_fog)))
 		RegionalWeather.Part.WARMTH:
-			return here * (1.0 - 0.7 * _now[Part.GLOOM])
+			return here * (1.0 - 0.7 * maxf(_now[Part.GLOOM], hazard_storm * 0.85))
 		RegionalWeather.Part.MIST:
-			return maxf(here, _now[Part.FOG])
+			return maxf(here, maxf(_now[Part.FOG], hazard_fog))
 		RegionalWeather.Part.WIND:
-			return maxf(here, _now[Part.WIND])
+			return maxf(here, maxf(_now[Part.WIND], hazard_wind))
 		RegionalWeather.Part.HAZE_BEGIN:
 			return minf(here, _now[Part.HAZE_BEGIN])
 		RegionalWeather.Part.HAZE_END:
-			return minf(here, exp(_now[Part.HAZE_END]))
+			return minf(here, minf(exp(_now[Part.HAZE_END]), hazard_haze_end))
 	return here
 
 

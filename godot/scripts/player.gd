@@ -147,6 +147,7 @@ var _strike_in := -1.0  # seconds until the swing under way lands
 var _how := Melee.How.SWING  # What kind of blow is landing.
 var _hurt_lean_prev := false
 var _landing_air := 0.0
+var _land_slow := 0.0
 ## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
 var traversal: Node3D
 var _holstered := ""
@@ -226,6 +227,10 @@ func _ready() -> void:
 	brawl = Brawl.new()
 	brawl.setup(self)
 	add_child(brawl)
+	if SkillTrees.live():
+		SkillTrees.live().apply_to_player(self)
+		if not SkillTrees.live().changed.is_connected(_on_skills_changed):
+			SkillTrees.live().changed.connect(_on_skills_changed)
 	grapple = GrappleWinch.new()
 	grapple.setup(self)
 	add_child(grapple)
@@ -245,6 +250,15 @@ func enable_field_moves() -> void:
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	movement_tech.parkour.shift_world(by)
+
+
+func _tac_pool() -> float:
+	return TAC_SPRINT_TIME * SkillTrees.modifier("sprint_stamina_mult")
+
+
+func _on_skills_changed() -> void:
+	if SkillTrees.live():
+		SkillTrees.live().apply_to_player(self)
 
 
 func _on_weapon_build_changed() -> void:
@@ -393,6 +407,7 @@ func respawn() -> void:
 
 func _clear_landing() -> void:
 	_landing_air = 0.0
+	_land_slow = 0.0
 	if humanoid:
 		humanoid.clear_landing()
 	if camera_rig:
@@ -437,9 +452,10 @@ func _track_landing(delta: float, approach: float, aiming: bool) -> void:
 	# Ignore spawn contact and one-frame floor gaps on the globe.
 	if _landing_air >= LAND_MIN_AIR and approach >= LAND_MIN_SPEED:
 		var weight := smoothstep(LAND_MIN_SPEED, 8.5, approach)
+		_land_slow = weight * SkillTrees.modifier("fall_slow_mult")
 		WorldSfx.play_land(global_position, approach, WorldSfx.surface_under(self))
 		if camera_rig:
-			camera_rig.land(weight, aiming)
+			camera_rig.land(weight * SkillTrees.modifier("fall_slow_mult"), aiming)
 		if survival and survival.has_method("on_land"):
 			survival.on_land(approach)
 	_landing_air = 0.0
@@ -544,7 +560,7 @@ func add_armor(amount: float) -> float:
 func heal(amount: float) -> float:
 	var had := health
 	if health > 0.0:
-		health = maxf(health, minf(health + amount, max_health))
+		health = maxf(health, minf(health + amount * SkillTrees.modifier("heal_mult"), max_health))
 	return health - had
 
 
@@ -553,8 +569,8 @@ func drink_tonic(seconds: float) -> bool:
 	if health <= 0.0:
 		return false
 	tonic_left = maxf(tonic_left, seconds)
-	_tac_left = TAC_SPRINT_TIME
-	brawl.stamina = brawl.MAX_STAMINA
+	_tac_left = _tac_pool()
+	brawl.stamina = brawl.max_stamina()
 	return true
 
 
@@ -567,7 +583,7 @@ func grant_round_ammo(pistol: String) -> void:
 
 
 func reload_time() -> float:
-	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale()
+	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale() / maxf(SkillTrees.modifier("reload_speed_mult"), 0.05)
 
 
 func reload_phase() -> float:
@@ -578,6 +594,8 @@ const ROCKET_DENT := 7.0  # An engine takes a rocket this many times harder than
 
 
 func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
+	damage *= SkillTrees.modifier("blast_damage_mult")
+	splash *= SkillTrees.modifier("blast_radius_mult")
 	if _audio and _audio.has_method("play_blast"):
 		_audio.play_blast()
 	if camera_rig and camera_rig.has_method("add_shake"):
@@ -1177,7 +1195,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var end := _shot_end(best, from, dir, reach)
 	var dealt := 0.0
 	if best != null:
-		dealt = _hurt_combat_target(best, float(gun["damage"]), _picked_zone)
+		dealt = _hurt_combat_target(best, float(gun["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
 	_show_shot(muzzle, [end], float(gun["flash"]))
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)
@@ -1213,7 +1231,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 			if along > falloff_start:
 				var t := clampf((along - falloff_start) / maxf(reach - falloff_start, 0.01), 0.0, 1.0)
 				dmg *= lerpf(1.0, 0.18, t)
-			var dealt := _hurt_combat_target(best, dmg, _picked_zone)
+			var dealt := _hurt_combat_target(best, dmg * BallisticsManager.keep_before(self, (end - from).dot(pellet_dir)), _picked_zone)
 			if dealt > 0.0:
 				_show_body_hit(best, end, pellet_dir)
 				total += dealt
@@ -1333,6 +1351,7 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	while glass.size() < 6 and not _wall_hit.is_empty() and (_wall_hit["collider"] as Node).is_in_group("glass_panes"):
 		glass.append(_wall_hit)
 		_wall_hit = _world_hit(from, dir, reach, glass)
+	_wall_hit = BallisticsManager.continue_shot(self, from, dir, reach, _wall_hit, glass)
 	var wall_along: float = reach if _wall_hit.is_empty() else (_wall_hit["position"] - from).dot(dir)
 	var end := from + dir * wall_along
 	for node in combat_targets():
@@ -1475,6 +1494,8 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		node.hit_at = _contact
 	_contact = Vector3.ZERO
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
+	if zone == Zombie.Zone.MELEE:
+		amount *= SkillTrees.modifier("melee_damage_mult")
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
 	_went_through = felt >= amount
@@ -1498,9 +1519,9 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 
 func _apply_kick(gun: Dictionary) -> void:
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale())
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult"))
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale()
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult")
 		var recovery := float(gun["recover"])
 		if practice_range and weapon == "m4":
 			# Let the M4 pose and impact convey the shot rather than shaking the whole view.
@@ -1625,7 +1646,7 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 	elif pressed and not double_tap:
 		_sprint_latched = not _sprint_latched
 	# Out of breath, the second press keeps the ordinary sprint going.
-	if double_tap and _tac_left >= TAC_LEAST:
+	if double_tap and _tac_left >= TAC_LEAST * SkillTrees.modifier("sprint_stamina_mult"):
 		tactical = true
 	if pressed:
 		_shift_tap_age = 0.0
@@ -1646,7 +1667,7 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		var recover := 1.0
 		if survival and survival.has_method("tac_recover"):
 			recover = float(survival.tac_recover())
-		_tac_left = minf(_tac_left + delta * TAC_SPRINT_TIME / TAC_RECOVER_TIME * recover, TAC_SPRINT_TIME)
+		_tac_left = minf(_tac_left + delta * _tac_pool() / (TAC_RECOVER_TIME / SkillTrees.modifier("sprint_regen_mult")) * recover, _tac_pool())
 	return eligible and requested
 
 
@@ -1913,6 +1934,9 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED
 	if survival and survival.has_method("move_scale"):
 		speed *= float(survival.move_scale(sprinting or tactical))
+	if _land_slow > 0.0:
+		speed *= 1.0 - 0.28 * _land_slow
+		_land_slow = maxf(0.0, _land_slow - delta * 2.4)
 	var forward := cam_forward - up * cam_forward.dot(up)
 	if forward.length() < 0.001:
 		forward = -global_transform.basis.z

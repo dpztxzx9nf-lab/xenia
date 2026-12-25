@@ -24,7 +24,8 @@ func _init(player: CharacterBody3D) -> void:
 
 func _process(delta: float) -> void:
 	var brawl: Node = _player.brawl
-	var left: float = brawl.stamina / brawl.MAX_STAMINA
+	var pool: float = brawl.max_stamina() if brawl.has_method("max_stamina") else brawl.MAX_STAMINA
+	var left: float = brawl.stamina / pool
 	_trail = maxf(left, _trail - delta * 0.9)
 	_shown = move_toward(_shown, 1.0 if left < 0.999 or brawl.refused_ago < 0.5 else 0.0, delta * (8.0 if left < 0.999 else 2.5))
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
@@ -35,13 +36,14 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var brawl: Node = _player.brawl
-	var left: float = brawl.stamina / brawl.MAX_STAMINA
+	var pool: float = brawl.max_stamina() if brawl.has_method("max_stamina") else brawl.MAX_STAMINA
+	var left: float = brawl.stamina / pool
 	var scaled := Prefs.hud_scale()
 	draw_set_transform(Vector2(36.0, size.y - 24.0), 0.0, Vector2.ONE * scaled)
 	var box := Rect2(0.0, -64.0, LONG, THICK)
 	draw_rect(box, Color(BACK, BACK.a * _shown))
 	draw_rect(Rect2(box.position, Vector2(LONG * _trail, THICK)), Color(1.0, 1.0, 1.0, 0.30 * _shown))
-	var tint := LOW if left * brawl.MAX_STAMINA < brawl.KICK_COST else FILL
+	var tint := LOW if left * pool < brawl.KICK_COST else FILL
 	if brawl.refused_ago < 0.35 and not Prefs.reduced_flashes():
 		tint = tint.lerp(Color.WHITE, 0.6 * (1.0 - brawl.refused_ago / 0.35))
 	draw_rect(Rect2(box.position, Vector2(LONG * left, THICK)), Color(tint, _shown))

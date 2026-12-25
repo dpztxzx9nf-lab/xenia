@@ -18,6 +18,7 @@ const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Botany := preload("res://scripts/world_gen/tycoon/botanical_market.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const REACH := 2.7
 const TILL_REACH := 2.1
@@ -61,9 +62,10 @@ const SELL: Dictionary = {
 	"barricade": 18,
 	"roadblock": 24,
 	"road_flare": 12,
-	"ammo": 10,
 	"weapon": 48,
 }
+## Ammo sells by the round, in cents. Even two 100-round belts, the biggest Ammo Pack, stay below its price.
+const AMMO_CENTS := 10
 ## What the counter pays for in Scrap instead of Cash, one at a time out of the field pack.
 const SCRAP_BUYS := {"ingot": {"label": "Trade Ingot", "price": 45}}
 
@@ -315,7 +317,8 @@ func note_kill(variant: int, night: bool) -> void:
 
 
 func note_loot() -> void:
-	earn(4, "Loot")
+	earn(SkillTrees.scaled_loot(Weekly.scaled_int(4, Weekly.salvage_scale())), "Loot")
+	add_cash(SkillTrees.scaled_loot(4, true), "Loot")
 	_advance("loot", 1)
 
 
@@ -393,15 +396,14 @@ func sell_slot(slot: int) -> bool:
 		_deny("Nothing to sell")
 		return false
 	var item: Dictionary = pack.slots[slot]
-	var price := _sell_price(item)
-	if price <= 0:
+	if _payout(item) <= 0:
 		_deny("The post will not buy that")
 		return false
 	var taken: Dictionary = pack.take(slot, int(item["n"]))
 	if taken.is_empty():
 		return false
 	last_sell = String(taken["id"])
-	add_cash(price * maxi(1, int(taken["n"])) if String(taken["id"]) != "weapon" else price, "Sold")
+	add_cash(_payout(taken), "Sold")
 	if player and player.get("_audio"):
 		player._audio.play_cue("buy")
 	if hud:
@@ -417,11 +419,9 @@ func sell_rows() -> Array[Dictionary]:
 		return rows
 	for i in pack.slots.size():
 		var item: Dictionary = pack.slots[i]
-		var price := _sell_price(item)
-		if price <= 0:
+		var pay := _payout(item)
+		if pay <= 0:
 			continue
-		var n := maxi(1, int(item["n"]))
-		var pay := price if String(item["id"]) == "weapon" else price * n
 		rows.append({"slot": i, "label": Trunk.label_of(item), "price": pay})
 	return rows
 
@@ -627,14 +627,17 @@ func _good(id: String) -> Dictionary:
 	return {}
 
 
-func _sell_price(item: Dictionary) -> int:
+## What the post pays for a whole slot, in Cash. 0 is for what it will not buy.
+static func _payout(item: Dictionary) -> int:
 	var id := String(item.get("id", ""))
+	var n := maxi(1, int(item.get("n", 1)))
+	if id == "ammo":
+		return maxi(1, roundi(n * AMMO_CENTS / 100.0))
 	if not SELL.has(id):
 		return 0
-	var price := int(SELL[id])
 	if id == "weapon":
-		price += int(item.get("rarity", 0)) * 18
-	return price
+		return int(SELL[id]) + int(item.get("rarity", 0)) * 18
+	return int(SELL[id]) * n
 
 
 func _advance(id: String, amount: int) -> void:

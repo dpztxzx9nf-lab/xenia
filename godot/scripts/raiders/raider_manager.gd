@@ -146,6 +146,7 @@ func threats() -> Array[Node3D]:
 	var all: Array = world._bodies()
 	all.append_array(get_tree().get_nodes_in_group("settlers"))
 	all.append_array(world._zombies.values())
+	all.append_array(get_tree().get_nodes_in_group(&"recon_drones"))
 	for body: Variant in all:
 		if is_threat(body) and _gap_to_raiders(body.global_position) < (Npc.INFECTED_SIGHT * 1.7 if body is Zombie else 90.0):
 			_threats.append(body)
@@ -428,7 +429,7 @@ func take_spared(raider: Npc) -> void:
 func trace(raider: Npc, from: Vector3, way: Vector3, reach: float) -> Vector3:
 	var to := from + way * reach
 	var skip: Array[RID] = [raider.get_rid()]
-	var foes := threats()
+	var foes := threats().filter(func(body: Node3D) -> bool: return not body.is_in_group(&"recon_drones"))  # That one the ray itself meets.
 	# People are asked about below, by how wide they are and not by the capsule they walk in.
 	for body in foes:
 		if body is CollisionObject3D:

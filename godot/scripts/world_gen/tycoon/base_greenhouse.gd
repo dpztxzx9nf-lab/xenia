@@ -142,7 +142,7 @@ func next_upgrade() -> int:
 
 
 func upgrade_cost(i: int) -> int:
-	return UPGRADE_SCRAP[units[i].tier - 1]
+	return SkillTrees.scaled_cost(UPGRADE_SCRAP[units[i].tier - 1])
 
 
 func _shop() -> Node:
@@ -455,7 +455,7 @@ func repair(i: int, slot: int) -> String:
 	var pane := units[i].panes[slot]
 	if not _clan.is_mine(i) or not pane.broken:
 		return "Nothing to repair"
-	if _shop() == null or not _shop().spend(PANE_SCRAP):
+	if _shop() == null or not _shop().spend(SkillTrees.scaled_cost(PANE_SCRAP)):
 		return "Not enough Scrap"
 	units[i].mend(pane)
 	save()

@@ -17,6 +17,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
+const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
 
 const BALL := 7900.0  # World metres to the globe's radius.
 const REACH := 8200.0  # Metres from the middle to the edge of the open world's own picture.
@@ -43,6 +44,7 @@ const DRAG := 6.0
 const HIT := 17.0
 const SPIN_FADE := 2.6
 const KEY_SPIN := 1.3
+const DRAINS_FROM := 1.3  # As the plates of unclaimed bases.
 const LARGEST_VIEW := 1920.0
 
 const AMBER := Color("FFB52E")
@@ -66,6 +68,7 @@ var _convoy: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
+var _drains: Array[Dictionary] = []
 var _raids: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
 var _trade: Dictionary
@@ -73,6 +76,8 @@ var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
 var _pings: Array[Dictionary] = []
+var _grid: Array[Dictionary] = []
+var _grid_lines: MeshInstance3D
 var _sun := Vector3.UP
 
 var _look := Vector2.ZERO  # Longitude east and latitude north of what is in the middle.
@@ -129,6 +134,7 @@ func _ready() -> void:
 	add_child(_signs)
 	visibility_changed.connect(_on_shown)
 	_build()
+	Heatmaps.attach_toggles(self, Vector2(18, 72))
 	if DisplayServer.get_name() != "headless":
 		if _textures.is_empty():
 			survey()
@@ -196,6 +202,9 @@ func _build() -> void:
 	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
 	_trade = _pin(world, Pins.TRADE, &"gem", 8.0, 42.0, 52.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
+	_grid_lines = MeshInstance3D.new()
+	_grid_lines.name = "GridCorridors"
+	world.add_child(_grid_lines)
 
 
 func _shell(world: Node3D, named: StringName, radius: float, around: int, rings: int) -> MeshInstance3D:
@@ -721,6 +730,14 @@ func _tend_pins() -> void:
 			(pin["light"] as ShaderMaterial).set_shader_parameter("tint", vaults[i]["tint"])
 			(pin["light"] as ShaderMaterial).set_shader_parameter("beat", beat * (2.4 if vaults[i]["phase"] == 2 else 0.9) + i * 0.17)
 		_settle(pin, i < vaults.size())
+	# Small and low, and only once the globe is close enough to tell them apart.
+	var drains := map.drain_rows()
+	while _drains.size() < drains.size():
+		_drains.append(_pin(_ball.get_parent(), drains[0]["tint"], &"gem", 3.4, 12.0, 0.0))
+	for i in _drains.size():
+		if i < drains.size():
+			_plant(_drains[i], drains[i]["at"])
+		_settle(_drains[i], i < drains.size() and _far < DRAINS_FROM)
 	var held := map.base_marks()
 	while _bases.size() < held.size():
 		_bases.append(_pin(_ball.get_parent(), Pins.CLAN, &"gem", 6.0, 24.0, 40.0))
@@ -775,7 +792,51 @@ func _tend_pins() -> void:
 				tint = pings[i][2]
 			(_pings[i]["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
 		_settle(_pings[i], i < pings.size())
+	_tend_grid(beat)
 
+
+func _tend_grid(beat: float) -> void:
+	if map == null:
+		return
+	var rows: Array[Dictionary] = map.grid_rows() if map.has_method("grid_rows") else []
+	while _grid.size() < rows.size():
+		_grid.append(_pin(_ball.get_parent(), Color("2FBF6A"), &"gem", 6.0, 22.0, 28.0))
+	for i in _grid.size():
+		var pin := _grid[i]
+		if i < rows.size():
+			_plant(pin, rows[i]["at"])
+			var on: bool = rows[i]["online"]
+			var tint := Color("2FBF6A") if on else Color("E23A3A")
+			((pin["head"] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", tint)
+			(pin["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
+			(pin["light"] as ShaderMaterial).set_shader_parameter("pool", 1.6 if on else 0.25)
+			(pin["light"] as ShaderMaterial).set_shader_parameter("beat", beat * (1.4 if on else 0.4) + i * 0.11)
+		_settle(pin, i < rows.size())
+	_draw_corridors()
+
+
+func _draw_corridors() -> void:
+	if _grid_lines == null or map == null or not map.has_method("grid_corridors"):
+		return
+	var mesh := ImmediateMesh.new()
+	var live_paint := StandardMaterial3D.new()
+	live_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	live_paint.albedo_color = Color("7CFFB2")
+	live_paint.emission_enabled = true
+	live_paint.emission = Color("7CFFB2")
+	var dark_paint := StandardMaterial3D.new()
+	dark_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dark_paint.albedo_color = Color("5A2424")
+	for row in map.grid_corridors():
+		mesh.surface_begin(Mesh.PRIMITIVE_LINES, live_paint if row["live"] else dark_paint)
+		mesh.surface_add_vertex(_on_ball(row["from"]))
+		mesh.surface_add_vertex(_on_ball(row["to"]))
+		mesh.surface_end()
+	_grid_lines.mesh = mesh
+
+
+func _on_ball(spot: Vector2) -> Vector3:
+	return way_of(spot) * _radius(_land(spot))
 
 # The view
 
@@ -845,6 +906,8 @@ func _process(delta: float) -> void:
 	_paints[&"clouds"].set_shader_parameter("shown", high)
 	_paints[&"space"].set_shader_parameter("moon", -_sun)
 	_tend_pins()
+	if Heatmaps.live:
+		Heatmaps.live.paint_globe(self)
 	hovered = _place_at(_pointer) if _pointer.is_finite() and not _dragged else &""
 	_signs.queue_redraw()
 
@@ -1029,6 +1092,7 @@ func _draw_signs() -> void:
 		_words(size * 0.5, "CHARTING PLANET XENIA", 20, Pins.INK, true)
 		return
 	_taken.clear()
+	Heatmaps.draw_header(_signs, Vector2(18, 28))
 	for id in _places:
 		_keep_clear(_places[id])
 	_keep_clear(_me)

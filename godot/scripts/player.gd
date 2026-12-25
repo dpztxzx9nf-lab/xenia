@@ -1177,7 +1177,7 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 	var end := _shot_end(best, from, dir, reach)
 	var dealt := 0.0
 	if best != null:
-		dealt = _hurt_combat_target(best, float(gun["damage"]), _picked_zone)
+		dealt = _hurt_combat_target(best, float(gun["damage"]) * BallisticsManager.keep_before(self, (_picked_contact - from).dot(dir)), _picked_zone)
 	_show_shot(muzzle, [end], float(gun["flash"]))
 	if dealt > 0.0:
 		_show_body_hit(best, end, dir)
@@ -1213,7 +1213,7 @@ func _fire_pellets(gun: Dictionary) -> void:
 			if along > falloff_start:
 				var t := clampf((along - falloff_start) / maxf(reach - falloff_start, 0.01), 0.0, 1.0)
 				dmg *= lerpf(1.0, 0.18, t)
-			var dealt := _hurt_combat_target(best, dmg, _picked_zone)
+			var dealt := _hurt_combat_target(best, dmg * BallisticsManager.keep_before(self, (end - from).dot(pellet_dir)), _picked_zone)
 			if dealt > 0.0:
 				_show_body_hit(best, end, pellet_dir)
 				total += dealt
@@ -1333,6 +1333,7 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	while glass.size() < 6 and not _wall_hit.is_empty() and (_wall_hit["collider"] as Node).is_in_group("glass_panes"):
 		glass.append(_wall_hit)
 		_wall_hit = _world_hit(from, dir, reach, glass)
+	_wall_hit = BallisticsManager.continue_shot(self, from, dir, reach, _wall_hit, glass)
 	var wall_along: float = reach if _wall_hit.is_empty() else (_wall_hit["position"] - from).dot(dir)
 	var end := from + dir * wall_along
 	for node in combat_targets():

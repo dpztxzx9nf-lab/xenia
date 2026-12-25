@@ -685,6 +685,7 @@ func open_menu(return_focus: Control = null) -> void:
 	_menu_layer.add_child(menu)
 	# Last in the scene, so it hears input before the game does.
 	scene.add_child(_menu_layer)
+	preload("res://scripts/world_gen/weekly_modifiers.gd").show_pause_badge(_menu_layer)
 	menu.dismissed.connect(_close_menu.bind(return_focus))
 	_hold_controls()
 	menu.open()

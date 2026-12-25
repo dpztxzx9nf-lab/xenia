@@ -288,6 +288,7 @@ func scan_alerts() -> Array[Dictionary]:
 	_add_public(rows, here)
 	_add_extracts(rows, here)
 	_add_night_siege(rows, here)
+	_add_grid(rows, here)
 	return rows
 
 
@@ -550,6 +551,16 @@ func _is_night() -> bool:
 	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night"):
 		return zone.atmosphere.is_night()
 	return PublicEvents.get_night_loot_bonus() > 1.0
+
+
+func _add_grid(rows: Array[Dictionary], here: Vector3) -> void:
+	var grid: Variant = world.get("reclamation_grid") if world else null
+	if grid == null and ReclamationGrid.live:
+		grid = ReclamationGrid.live
+	if grid == null or not grid.has_method("distress_alerts"):
+		return
+	for row in grid.distress_alerts(here):
+		rows.append(row)
 
 
 func _add_night_siege(rows: Array[Dictionary], here: Vector3) -> void:

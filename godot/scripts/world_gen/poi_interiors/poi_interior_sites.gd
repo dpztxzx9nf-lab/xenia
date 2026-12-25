@@ -19,7 +19,7 @@ const BUILDINGS: Array[Array] = [
 const GRATES: Array[Array] = [
 	[&"main_street", 9.6, -16.0, 0.0],
 	[&"main_street", 9.6, 16.0, 0.0],
-	[&"camp", 10.0, 8.0, 90.0],
+	[&"camp", 11.0, 10.5, 90.0],  # Clear of the stash locker and the bench, which want the same key.
 	[&"timber_lodge", 14.0, -10.0, 0.0],
 	[&"fire_lookout", 8.0, 10.0, 0.0],
 	[&"desert_rose_motel", 9.0, 10.0, 0.0],

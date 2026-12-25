@@ -13,6 +13,7 @@ const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 ## Things within this many metres show at the rim, to say which way they are.
 const SIGHT := 170.0
 const FRIEND_SIGHT := 1200.0
+const DRAIN_SIGHT := 160.0
 const FADE := 25.0  # Metres over which a sign at the rim comes and goes.
 const BAR := 22.0  # The name of the region, along the bottom.
 const RIM := 18.0
@@ -277,6 +278,14 @@ func _draw_icons() -> void:
 		for vault: Dictionary in play_root.bunkers.map_rows():
 			if _place_sign(_spot(zone.to_global(Vector3(vault["at"].x, here.y, vault["at"].y))), SIGHT, 12.0, vault["tint"]):
 				Pins.hatch(_icons, Vector2.ZERO, 5.0, vault["tint"])
+			_icons.draw_set_transform(Vector2.ZERO)
+	var drains := play_root.get_node_or_null(^"StormDrains")
+	if drains and zone:
+		var here := zone.to_local(_origin)
+		for row: Dictionary in drains.map_rows():
+			# Those further off are not shown at the rim: there are too many of them.
+			if Vector2(here.x, here.z).distance_to(row["at"]) < DRAIN_SIGHT and _place_sign(_spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y))), SIGHT, 10.0, row["tint"]):
+				Pins.drain(_icons, Vector2.ZERO, 4.5, row["tint"])
 			_icons.draw_set_transform(Vector2.ZERO)
 	if play_root.get("clan_bases") and zone:
 		var here := zone.to_local(_origin)

@@ -55,6 +55,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	kind = what
 	weapon = gun
 	rarity = _tier_for(what, gun, tier)
+	add_to_group("loot")
 	_from = from
 	_to = to
 	_facing = facing

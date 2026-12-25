@@ -379,6 +379,8 @@ func _draw_pings() -> void:
 				tint = Color("3FD6FF")
 			"objective":
 				tint = Color("5CDB6A")
+		if row.size() > 2 and row[2] is Color:
+			tint = row[2]
 		_sheet.draw_circle(at, 8.0, Color("141B22"), true, -1.0, true)
 		_sheet.draw_circle(at, 5.5, tint, true, -1.0, true)
 
@@ -567,7 +569,7 @@ func ping_spots() -> Array:
 		return spots
 	for row in pings.listed_marks():
 		var local: Vector3 = zone.to_local(row["at"])
-		spots.append([Vector2(local.x, local.z), String(row.get("kind", "move"))])
+		spots.append([Vector2(local.x, local.z), String(row.get("kind", "move")), row.get("tint", Color("F4F7FA"))])
 	return spots
 
 

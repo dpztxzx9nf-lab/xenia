@@ -355,6 +355,8 @@ func _draw_pings() -> void:
 				tint = Color("3FD6FF")
 			"objective":
 				tint = Color("5CDB6A")
+		if row.get("tint") is Color:
+			tint = row["tint"]
 		if kind == "hostile" or kind == "danger":
 			Pins.diamond(_strip, Vector2(x, SIGN_Y), 6.0, Color(tint, fade))
 		else:

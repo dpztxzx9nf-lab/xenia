@@ -309,6 +309,8 @@ func _draw_pings() -> void:
 				tint = Color("3FD6FF")
 			"objective":
 				tint = Color("5CDB6A")
+		if row.get("tint") is Color:
+			tint = row["tint"]
 		if _place_sign(_spot(row["at"]), FRIEND_SIGHT, 12.0, tint):
 			if kind == "hostile" or kind == "danger":
 				Pins.diamond(_icons, Vector2.ZERO, 5.5, tint)

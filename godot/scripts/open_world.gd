@@ -294,6 +294,8 @@ func _furnish() -> void:
 	add_child(live_pings)
 	squad_dbno = SquadDbno.new()
 	squad_dbno.setup(self, player)
+	if "--squad-dbno" in OS.get_cmdline_args() or "--squad-dbno" in OS.get_cmdline_user_args():
+		squad_dbno.force_squad = true
 	add_child(squad_dbno)
 	squad_hud = SquadHud.new()
 	squad_hud.setup(self, player)

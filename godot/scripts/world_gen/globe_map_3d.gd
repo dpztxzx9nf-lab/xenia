@@ -718,6 +718,8 @@ func _tend_pins() -> void:
 					tint = Color("3FD6FF")
 				"objective":
 					tint = Color("5CDB6A")
+			if pings[i].size() > 2 and pings[i][2] is Color:
+				tint = pings[i][2]
 			(_pings[i]["light"] as ShaderMaterial).set_shader_parameter("tint", tint)
 		_settle(_pings[i], i < pings.size())
 

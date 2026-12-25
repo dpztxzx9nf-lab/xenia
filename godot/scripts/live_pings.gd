@@ -4,6 +4,8 @@ extends Node3D
 ## replaces that player's previous ping. A second tap inside the double-tap window
 ## upgrades that ping to Danger. Latency packets still use op "ping".
 
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+
 const RANGE := 250.0
 const LIFE := 8.0
 const DANGER_LIFE := 10.0
@@ -145,7 +147,8 @@ func classify(at: Vector3, collider: Variant = null) -> String:
 func place_at(at: Vector3, kind: String, who: int, title: String, hear: bool = false) -> Node3D:
 	kind = clean_kind(kind)
 	_drop(who)
-	var mark := _make_mark(kind, title)
+	var tint := _tint_for(kind, at)
+	var mark := _make_mark(kind, title, tint)
 	add_child(mark)
 	mark.global_position = at
 	mark.set_meta("kind", kind)
@@ -153,6 +156,7 @@ func place_at(at: Vector3, kind: String, who: int, title: String, hear: bool = f
 	mark.set_meta("title", title)
 	mark.set_meta("life", DANGER_LIFE if kind == "danger" else LIFE)
 	mark.set_meta("shared", _to_shared(at))
+	mark.set_meta("tint", tint)
 	_marks[who] = mark
 	if hear:
 		_play_chime()
@@ -208,6 +212,7 @@ func listed_marks() -> Array[Dictionary]:
 			"kind": String(mark.get_meta("kind", "move")),
 			"title": String(mark.get_meta("title", "")),
 			"life": float(mark.get_meta("life", 0.0)),
+			"tint": mark.get_meta("tint", TINTS.get(String(mark.get_meta("kind", "move")), TINTS["move"])),
 		})
 	return rows
 
@@ -299,7 +304,7 @@ func _tick_marks(delta: float) -> void:
 func _paint_mark(mark: Node3D, left: float) -> void:
 	var fade := 1.0 if left > FADE else clampf(left / FADE, 0.0, 1.0)
 	var kind := String(mark.get_meta("kind", "move"))
-	var tint: Color = TINTS.get(kind, TINTS["move"])
+	var tint: Color = mark.get_meta("tint", TINTS.get(kind, TINTS["move"]))
 	var pulse := 1.0
 	if kind == "danger":
 		pulse = 0.72 + 0.28 * sin(Time.get_ticks_msec() * 0.012)
@@ -321,10 +326,9 @@ func _paint_mark(mark: Node3D, left: float) -> void:
 			pill.outline_modulate = Color(0.08, 0.09, 0.11, fade)
 
 
-func _make_mark(kind: String, title: String) -> Node3D:
+func _make_mark(kind: String, title: String, tint: Color) -> Node3D:
 	var mark := Node3D.new()
 	mark.name = "Ping_%s" % title
-	var tint: Color = TINTS.get(kind, TINTS["move"])
 	var ring := MeshInstance3D.new()
 	ring.name = "Ring"
 	var torus := TorusMesh.new()
@@ -483,7 +487,7 @@ func _is_zombie(collider: Variant) -> bool:
 
 
 func _is_loot(collider: Variant) -> bool:
-	return _in_group(collider, "loot") or _named_like(collider, ["crate", "loot", "stash", "wreck", "container"])
+	return _in_group(collider, "loot") or _named_like(collider, ["crate", "loot", "stash", "wreck", "container", "locker", "toolbox", "dumpster"])
 
 
 func _is_vehicle(collider: Variant) -> bool:
@@ -617,7 +621,7 @@ func _draw_screen() -> void:
 		if screen.x < -40.0 or screen.y < -40.0 or screen.x > view.x + 40.0 or screen.y > view.y + 40.0:
 			continue
 		var kind := String(row["kind"])
-		var tint: Color = TINTS.get(kind, TINTS["move"])
+		var tint: Color = row.get("tint", TINTS.get(kind, TINTS["move"]))
 		_draw_glyph(_screen, screen, kind, tint)
 		var gap := player.global_position.distance_to(row["at"])
 		var text := "%s  %dm" % [LABELS.get(kind, "MOVE HERE"), int(round(gap))]
@@ -639,6 +643,30 @@ func _draw_glyph(into: Control, at: Vector2, kind: String, tint: Color) -> void:
 		into.draw_circle(at + Vector2(5, 5), 2.2, Color(0.06, 0.07, 0.09, 0.9))
 	else:
 		into.draw_rect(Rect2(at + Vector2(-6, -6), Vector2(12, 12)), tint)
+
+
+func _tint_for(kind: String, at: Vector3) -> Color:
+	if kind != "loot":
+		return TINTS.get(kind, TINTS["move"])
+	var tree := get_tree()
+	if tree == null:
+		return TINTS["loot"]
+	var best := TINTS["loot"]
+	var nearest := LOOT_NEAR
+	for node in tree.get_nodes_in_group("loot"):
+		if not (node is Node3D):
+			continue
+		var gap := (node as Node3D).global_position.distance_to(at)
+		if gap > nearest:
+			continue
+		var tier: Variant = node.get("rarity")
+		if tier == null and node.has_meta("rarity"):
+			tier = node.get_meta("rarity")
+		if tier == null:
+			continue
+		nearest = gap
+		best = Rarity.color_of(int(tier))
+	return best
 
 
 func _play_chime() -> void:

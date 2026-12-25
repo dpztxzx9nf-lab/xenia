@@ -166,7 +166,7 @@ func refresh() -> void:
 			child.queue_free()
 	for what: Dictionary in keeper.RECIPES:
 		var why: String = keeper.hindrance(base, what["id"])
-		var takes := "%d salvage" % what["salvage"] + (" + %d steel" % what["steel"] if what["steel"] > 0 else "")
+		var takes := "%d salvage" % keeper.salvage_need(what) + (" + %d steel" % what["steel"] if what["steel"] > 0 else "")
 		var locked: bool = row["tier"] < what["tier"]
 		var words := "%s\n%s" % [what["label"], why if locked else "%s   ·   %d s" % [takes, ceili(what["seconds"] / float(plan["speed"]))]]
 		var button := _button(_makes, words, keeper.enqueue.bind(base, what["id"]), "make_" + String(what["id"]), why != "")
@@ -184,7 +184,7 @@ func refresh() -> void:
 	_button(_foot, "Open the Fire" if row["banked"] else "Bank the Fire", keeper.set_banked.bind(base, not row["banked"]), "bank", false)
 	var next: Dictionary = keeper.next_plan(base)
 	if not next.is_empty():
-		_button(_foot, "Upgrade: %s (%d Scrap)" % [next["name"], next["cost"]], keeper.upgrade.bind(base), "upgrade", keeper.scrap() < next["cost"])
+		_button(_foot, "Upgrade: %s (%d Scrap)" % [next["name"], SkillTrees.scaled_cost(int(next["cost"]))], keeper.upgrade.bind(base), "upgrade", keeper.scrap() < SkillTrees.scaled_cost(int(next["cost"])))
 	_button(_foot, "Take All", keeper.collect_all.bind(base), "all", tray.used() < 1)
 	_button(_foot, "Close", close, "close", false)
 	_show_work()

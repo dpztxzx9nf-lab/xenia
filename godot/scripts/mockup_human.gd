@@ -276,6 +276,10 @@ func clear_landing() -> void:
 	_land_left = 0.0
 
 
+## Swimming, or sitting in a boat: a loop that takes the place of standing and walking.
+var pose_clip := ""
+
+
 func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouching: bool = false, holding: bool = false) -> void:
 	if _downed:
 		return
@@ -326,6 +330,9 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 		want = _first_clip(["Pistol_Idle_Loop", "Pistol_Aim_Neutral", "Sword_Idle"])
 		if want.is_empty():
 			want = "Idle_Loop"
+	if pose_clip != "":
+		want = pose_clip
+		loop = true
 	if want != _clip:
 		_play_clip(want, loop)
 

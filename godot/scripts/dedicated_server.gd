@@ -23,6 +23,7 @@ const Fortifications := preload("res://scripts/world_gen/fortification_system.gd
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd")
+const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -75,6 +76,7 @@ var forts: Fortifications
 var _gens
 var _extract
 var bunkers: Node3D
+var drains: Node3D  # The tunnels under the street grates.
 
 
 func _enter_tree() -> void:
@@ -194,6 +196,8 @@ func _build_world() -> void:
 	forts.setup_server(self, zone)
 	add_child(forts)
 	bunkers = BunkerVaults.serve(self, zone, func(data: Dictionary) -> void: _link.broadcast(data, true))
+	drains = StormDrains.serve(self, zone)
+	add_child(drains)
 
 
 func _spawn_point(slot: int) -> Vector3:
@@ -708,6 +712,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"ow_bunker":
 			if rec.get("body"):
 				bunkers.handle(data, rec["body"])
+		"ow_drain":
+			drains.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
 		"ow_travel":
@@ -730,6 +736,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_radio(rec, data)
 		"ow_callout":
 			_accept_callout(rec, data)
+		"ow_jobs":
+			_accept_jobs(from, rec, data)
 		"fort_place", "fort_hit", "fort_repair", "fort_pack", "fort_hello":
 			if forts:
 				forts.handle_server(rec, data)
@@ -1066,6 +1074,13 @@ func _accept_callout(rec: Dictionary, data: Dictionary) -> void:
 	if packet.is_empty():
 		return
 	_link.broadcast(packet, true)
+
+
+func _accept_jobs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var rows: Variant = data.get("j", [])
+	if typeof(rows) != TYPE_ARRAY or rows.size() > 80:
+		return
+	_link.broadcast({"op": "ow_jobs", "id": rec["id"], "j": rows}, true, from)
 
 
 func _feed(kind: String, data: Dictionary, skip: ENetPacketPeer = null) -> void:

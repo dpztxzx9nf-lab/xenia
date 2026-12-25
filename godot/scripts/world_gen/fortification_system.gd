@@ -43,6 +43,8 @@ var _hurt_seen := 0.0
 var _use_wait := 0.0
 var _solids_only := false
 var _from_kit := false
+## Whoever knows what can be cooked. The wildlife sets it.
+var kitchen: Node
 
 
 func setup(host: Node, body: Node3D, ground: Node3D, as_server := false) -> void:
@@ -113,8 +115,13 @@ func prompt(key: String) -> String:
 	if node.is_in_group("barricades") and float(node.get("hp")) < float(node.get("max_hp")) - 0.5:
 		return "%s  REPAIR BARRICADE" % key
 	if node.is_in_group("campfires"):
-		return "%s  PACK UP CAMPFIRE" % key
+		return "%s  %s" % [key, _fire_words().to_upper() if _fire_words() != "" else "PACK UP CAMPFIRE"]
 	return "%s  PACK UP BARRICADE" % key
+
+
+# Something to cook or to eat comes before packing up.
+func _fire_words() -> String:
+	return kitchen.fire_words() if is_instance_valid(kitchen) else ""
 
 
 func use_near() -> bool:
@@ -124,6 +131,8 @@ func use_near() -> bool:
 	if node == null:
 		return false
 	_use_wait = 0.35
+	if node.is_in_group("campfires") and _fire_words() != "":
+		return kitchen.use_fire()
 	var id := int(node.get("fort_id"))
 	if node.is_in_group("barricades") and float(node.get("hp")) < float(node.get("max_hp")) - 0.5:
 		_repair(id)

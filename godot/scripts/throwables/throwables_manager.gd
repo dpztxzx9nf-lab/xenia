@@ -613,6 +613,9 @@ func _hurt(zombie: Node, amount: float, zone: int) -> bool:
 
 ## Everything a blast does, at a place in the scene.
 func explode(at: Vector3, plan: Dictionary) -> void:
+	plan = plan.duplicate()
+	plan["radius"] = float(plan["radius"]) * SkillTrees.modifier("blast_radius_mult")
+	plan["damage"] = float(plan["damage"]) * SkillTrees.modifier("blast_damage_mult")
 	var radius: float = plan["radius"]
 	var free: Blast = _blasts[0]
 	for blast in _blasts:
@@ -687,6 +690,11 @@ func _hurt_near(at: Vector3, plan: Dictionary) -> void:
 		var amount: float = plan["damage"] * share
 		if _hurt(zombie, amount, Zombie.Zone.BLAST):
 			total += amount
+	for animal: Node3D in get_tree().get_nodes_in_group("wildlife"):
+		var share := falloff(animal.global_position.distance_to(at), radius, plan["edge"])
+		animal.set("hit_from", at)
+		if share > 0.0 and _hurt(animal, float(plan["damage"]) * share, Zombie.Zone.BLAST):
+			total += float(plan["damage"]) * share
 	if total > 0.0:
 		_player._mark_hit(Zombie.Zone.BLAST, total)
 

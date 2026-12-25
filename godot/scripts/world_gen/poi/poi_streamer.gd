@@ -285,12 +285,15 @@ static func _make_tier(b: PoiBuilder, part: int) -> Node3D:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.bins[key].arrays())
 		mesh.surface_set_material(0, PoiMaterials.skin(skin))
 		var piece := MeshInstance3D.new()
-		piece.name = ["Matte", "Glow", "Glass"][skin]
+		piece.name = ["Matte", "Glow", "Glass", "Pane"][skin]
 		piece.mesh = mesh
 		if skin != PoiMaterials.Coat.MATTE:
 			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(piece)
+	if part == PoiBuilder.DRAW_SKYLINE:
+		node.set_meta(&"beacons", b.beacons)
 	if part == PoiBuilder.DRAW_DETAIL:
+		node.set_meta(&"lamp_heads", b.heads)
 		for lamp in b.lamps:
 			var light := OmniLight3D.new()
 			light.position = lamp["at"]

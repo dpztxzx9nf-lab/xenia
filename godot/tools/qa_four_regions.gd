@@ -9,7 +9,7 @@ const Regions := preload("res://scripts/world_regions.gd")
 func _ready() -> void:
 	Engine.max_fps = 0
 	seed(3)
-	p = load("res://scenes/play.tscn").instantiate()
+	p = load("res://tools/classic_world.tscn").instantiate()
 	add_child(p)
 	await ticks(50)
 	clear_all()

@@ -73,14 +73,20 @@ func _ready() -> void:
 		add_child(voice)
 		_voices.append(voice)
 		_waits.append(randf_range(3.0, accent["every"].y))
-	for region in Regions.all():
-		for place: Dictionary in region["pois"]:
-			_places[place["id"]] = place["at"]
+	if Regions.live:
+		for id: String in Regions.Live.SOUND_SPOTS:
+			_places[id] = Regions.Live.flat(Regions.Live.SOUND_SPOTS[id])
+	else:
+		for region in Regions.all():
+			for place: Dictionary in region["pois"]:
+				_places[place["id"]] = place["at"]
 	set_process(true)
 
 
 ## How much of each region belongs in the mix at a spot. The shares add up to 1.
 static func shares(spot: Vector2) -> Dictionary:
+	if Regions.live:
+		return Regions.Live.shares(spot)
 	var found := {}
 	var away := 0.0
 	for region in Regions.all():

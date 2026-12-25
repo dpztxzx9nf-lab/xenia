@@ -97,7 +97,10 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 			b.box(back, Vector3(r.size.x, r.size.y, 0.06), P.PANE_WARM)
 			b.skin = Coat.MATTE
 		else:
+			# Two rooms in three have a light on after dark.
+			b.skin = Coat.PANE if posmod(roundi(mid.x * 3.0) + roundi(mid.y * 5.0), 3) > 0 else Coat.MATTE
 			b.box(back, Vector3(r.size.x, r.size.y, 0.06), P.PANE)
+			b.skin = Coat.MATTE
 			# One bold slanted glint, the way the art style draws glass.
 			var was := b.use(Tier.DETAIL)
 			var lean := minf(r.size.x, r.size.y) * 0.3
@@ -391,6 +394,7 @@ static func streetlamp(b: PoiBuilder, x: float, z: float, yaw := 0.0, tint := P.
 	b.box(Vector3(0, 5.05, 1.25), Vector3(0.42, 0.14, 0.75), tint)
 	b.skin = Coat.GLOW
 	b.box(Vector3(0, 4.95, 1.25), Vector3(0.32, 0.08, 0.6), P.WARM)
+	b.lamp_head(Vector3(0, 4.9, 1.25))
 	b.skin = Coat.MATTE
 	b.use(was)
 	b.pop()

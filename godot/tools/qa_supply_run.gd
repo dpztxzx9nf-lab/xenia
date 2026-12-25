@@ -4,6 +4,7 @@ extends Node
 # need more than one person. Offline: godot --path godot res://tools/qa_supply_run.tscn -- --no-signin
 
 const Run := preload("res://scripts/supply_run.gd")
+const Regions := preload("res://scripts/world_regions.gd")
 
 var p
 var fails := 0
@@ -20,8 +21,9 @@ func ticks(count: int) -> void:
 
 
 func put(spot: Vector3) -> void:
-	p.player.global_position = p.zone.to_global(spot)
+	p.player.global_position = p._open_ground(spot)
 	p.player.velocity = Vector3.ZERO
+	p._snap_footing()
 
 
 func tap(action: String, frames := 3) -> void:
@@ -32,6 +34,7 @@ func tap(action: String, frames := 3) -> void:
 
 
 func _ready() -> void:
+	Regions.live = true
 	_rules()
 	await _alone()
 	print("DONE fails=", fails)
@@ -51,12 +54,10 @@ func _alone() -> void:
 	await ticks(12)
 	ok("a run starts, with a light, a waypoint and a message", view._beam.visible and view._goal.visible and view._big.text == "SUPPLY RUN", view._goal._label.text)
 	var site: Vector3 = Run.drop_spot(p._run.site)
-	ok("the crate is well away from camp", Vector2(site.x - Run.CAMP.x, site.z - Run.CAMP.z).length() > 100.0, site)
+	ok("the crate is well away from camp", Vector2(site.x - Run.camp().x, site.z - Run.camp().z).length() > 100.0, site)
 	await tap("interact")
 	ok("out of reach from camp", p._run.phase == Run.Phase.FIND)
 	put(Vector3(site.x + 1.8, p.zone.height_at(site.x + 1.8, site.z) + 0.2, site.z))
-	if p.zone.streamer:
-		p.zone.streamer.flush()
 	await ticks(10)
 	ok("offers the crate up close", p._prompt.text.contains("PICK UP"), p._prompt.text)
 	await tap("interact")
@@ -78,10 +79,10 @@ func _alone() -> void:
 	await tap("interact")
 	var before: int = p._runs_done
 	p.player._ammo["m4"]["mag"] = 1
-	put(Run.GATE + Vector3(3, 0.2, 0))
+	put(Run.gate() + Vector3(3, 0.2, 0))
 	await ticks(12)
 	ok("not home until it is inside the gate", p._run.phase == Run.Phase.CARRY)
-	put(Run.CAMP + Vector3(17, 0.2, 0))
+	put(Run.camp() + Vector3(17, 0.2, 5))
 	await ticks(12)
 	ok("home and rewarded", p._run.phase == Run.Phase.REST and p._runs_done == before + 1 and p.player.health == 100.0 and p.player._ammo["m4"]["mag"] > 1, view._small.text)
 	await ticks(60)
@@ -102,7 +103,7 @@ func _alone() -> void:
 ## The parts that need several people, without a network.
 func _rules() -> void:
 	var run := Run.new()
-	var people := {1: [Vector3(0, 0, 0), true], 2: [Vector3(0, 0, 0), true], 3: [Run.CAMP, true]}
+	var people := {1: [Vector3(0, 0, 0), true], 2: [Vector3(0, 0, 0), true], 3: [Run.camp(), true]}
 	run.left = 0.0
 	run.tick(0.1, people)
 	var site: Vector3 = run.at
@@ -120,7 +121,7 @@ func _rules() -> void:
 	# Someone new takes charge halfway.
 	var after := Run.new()
 	after.adopt(Run.unpack(JSON.parse_string(JSON.stringify(run.pack()))))
-	people[2][0] = Run.CAMP + Vector3(5, 0, 0)
+	people[2][0] = Run.camp() + Vector3(5, 0, 0)
 	ok("survives a change of host", after.tick(0.1, people) and after.phase == Run.Phase.REST)
 	ok("rewards the helpers, not whoever stayed in camp or left", after.crew.keys() == [2], after.crew)
 	ok("ignores what it can't read", Run.unpack(null).is_empty() and Run.unpack([1, 2]).is_empty() and Run.unpack([1, 1, "a", 0, 0, 0, 0, 0, []]).is_empty())
@@ -136,14 +137,14 @@ func _rules() -> void:
 		sites[last] = true
 	ok("never the same place twice running", not twice and sites.size() == Run.drop_count(), sites.size())
 	ok("drops cover all four regions", _regions_in_drops() == 4, _regions_in_drops())
-	var far := Run.unpack([1, 1, 878.0, 0.03, 72.0, 0, 0, 10, []])
-	ok("a desert crate stays in the desert", not far.is_empty() and far["at"].distance_to(Vector3(878, 0.03, 72)) < 0.05, far.get("at", Vector3.ZERO))
-	var harbor := Run.unpack([1, 1, -189.5, 8.95, 1165.0, 0, 0, 14, []])
-	ok("a lighthouse crate stays at the harbor", not harbor.is_empty() and harbor["at"].z > 1100.0, harbor.get("at", Vector3.ZERO))
+	for i: int in [10, 14]:
+		var there: Vector3 = Run.drop_spot(i)
+		var back := Run.unpack([1, 1, there.x, there.y, there.z, 0, 0, i, []])
+		ok("a crate at the %s stays there" % String(Run.drops()[i]["cache"]).to_lower(), not back.is_empty() and back["at"].distance_to(there) < 0.05, back.get("at", Vector3.ZERO))
 
 
 func _regions_in_drops() -> int:
 	var seen := {}
-	for drop in Run.DROPS:
+	for drop in Run.drops():
 		seen[drop["region"]] = true
 	return seen.size()

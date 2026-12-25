@@ -52,6 +52,9 @@ var at := Transform3D.IDENTITY
 var bins: Dictionary[int, Bin] = {}
 var solids: Array[Dictionary] = []  # {group, xf, and size | radius + height | points}
 var lamps: Array[Dictionary] = []
+## Where the light comes out of each streetlamp and lighthouse, for whoever runs the night.
+var heads := PackedVector3Array()
+var beacons := PackedVector3Array()
 ## Every foundation, leg and piling: {group, spots (world x, z), top, foot, floor}.
 var footings: Array[Dictionary] = []
 
@@ -320,6 +323,16 @@ func ring_sign(text: String, y: float, radius: float, tall: float, tint: Color, 
 func lamp(spot: Vector3, reach: float, energy := 1.0, tint := PoiMaterials.WARM) -> void:
 	if wants & DRAW_DETAIL:
 		lamps.append({"at": at * spot, "reach": reach, "energy": energy, "tint": tint})
+
+
+func lamp_head(spot: Vector3) -> void:
+	if wants & DRAW_DETAIL:
+		heads.append(at * spot)
+
+
+func beacon(spot: Vector3) -> void:
+	if wants & DRAW_SKYLINE:
+		beacons.append(at * spot)
 
 
 # Meeting the ground

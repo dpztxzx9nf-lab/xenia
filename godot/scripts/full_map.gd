@@ -1,7 +1,9 @@
 extends Control
 
-# Full globe map. Drag pans, wheel zooms, click marks, right click or click a mark removes it.
+# Full map. Drag pans, wheel zooms, click marks, right click or click a mark removes it.
+# The live open world shows its real country, in world_map.gd. Other places are on the globe.
 
+const WorldMap := preload("res://scripts/world_gen/world_map.gd")
 const MINI_RADIUS := 1.0
 const MIN_ZOOM := 1.28
 const MAX_ZOOM := 6.8
@@ -12,6 +14,7 @@ var zone: Node3D
 var buggies: Dictionary = {}
 var _roads: Control
 var _ways: Control
+var _world: WorldMap  # Only in the live open world.
 var _pivot: Node3D
 var _cam: Camera3D
 var _vp: SubViewport
@@ -42,6 +45,12 @@ func _add_stars() -> void:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	if Boot.flat_world:
+		_world = WorldMap.new()
+		_world.name = "RoadMap"
+		_world.play_root = play_root
+		add_child(_world)
+		return
 
 	var space := ColorRect.new()
 	space.color = Color(0.02, 0.02, 0.05, 1.0)
@@ -128,6 +137,10 @@ func _fit_view() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _world:
+		_world.zone = zone
+		_world.buggies = buggies
+		return
 	_fit_view()
 	if play_root == null:
 		return
@@ -148,6 +161,10 @@ func _process(_delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if _world:
+		_world.handle(event)
+		accept_event()
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
 			_zoom = clamp(_zoom - 0.28, MIN_ZOOM, MAX_ZOOM)

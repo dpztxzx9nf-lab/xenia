@@ -1,0 +1,300 @@
+extends RefCounted
+## Where things are in the live open world: the camp in Main Town Plaza, who waits where, the
+## vehicles, the supply drops and the names on the map. The ground itself is WorldField; this
+## only says what stands on it. The game, the dedicated server and the tests share this file.
+##
+## Places are written as [pad, x, z], in metres from that pad's middle, and come out as world
+## metres with north towards -z. world_regions.gd, highway_buggies.gd and supply_run.gd hand
+## these out while the live world is the one being played.
+
+const HOME := "rural_highway"
+const PASS := "rocky_mountain_pass"
+const DESERT := "desert_airfield"
+const HARBOR := "coastal_harbor"
+## In the order of WorldField.biome_weights().
+const BIOME_REGIONS: Array[String] = [HOME, PASS, DESERT, HARBOR]
+
+## The hours pass from here when a server or a lone game starts: 09:00.
+const FIRST_CLOCK := 1080.0
+## The lamps are lit from here on, as WorldAtmosphere.get_light_trigger_factor() counts.
+const LAMPS_AT := 0.35
+
+const CAMP_SIZE := 21.0
+const CAMP_AT := Vector2(-18.5, 0.0)
+const SUPPLIES_AT := Vector2(-24.4, 7.4)
+## Clear spots on the paving, off the fountain, the planters and the benches.
+const ARRIVALS: Array[Vector2] = [
+	Vector2(-12.6, 2.6), Vector2(-13.0, -3.4), Vector2(-12.4, -6.4), Vector2(-19.0, 11.0),
+	Vector2(-19.0, 7.0), Vector2(-23.5, 3.0), Vector2(-23.5, -4.0), Vector2(-19.0, -9.0),
+]
+
+## The name on the screen, the region it belongs to, and how it looks on the map. A place
+## whose name already says where it is leaves "biome" out.
+const PLACES: Dictionary[StringName, Dictionary] = {
+	&"main_street": {"name": "Main Town", "biome": "Valley", "region": HOME, "icon": "house", "tint": Color("FFF4D6")},
+	&"camp": {"name": "Trail Camp", "biome": "Valley", "region": HOME, "icon": "tent", "tint": Color("8FD18A")},
+	&"timber_lodge": {"name": "Timber Lodge", "biome": "Rocky Mountains", "region": PASS, "icon": "house", "tint": Color("F2A65A")},
+	&"fire_lookout": {"name": "Fire Lookout", "biome": "Rocky Mountains", "region": PASS, "icon": "tower", "tint": Color("FF7A4D")},
+	&"desert_rose_motel": {"name": "Desert Rose Motel", "biome": "Red Mesa Desert", "region": DESERT, "icon": "house", "tint": Color("E89A84")},
+	&"airfield": {"name": "Red Mesa Airfield", "biome": "", "region": DESERT, "icon": "tower", "tint": Color("F0C987")},
+	&"kelp_bay_port": {"name": "Kelp Bay Harbor", "biome": "", "region": HARBOR, "icon": "bridge", "tint": Color("7FD0D8")},
+	&"lighthouse": {"name": "Kelp Bay Lighthouse", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("F4F0E0")},
+}
+## The country between the places, by region.
+const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
+
+## Paving that stands a little proud of the ground: [pad, area, height over the pad].
+const SLABS: Array[Array] = [
+	[&"main_street", Rect2(-27.5, -17, 18, 32), 0.1],
+	[&"main_street", Rect2(-36, 29.5, 27, 27), 0.1],
+	[&"airfield", Rect2(-126, -138, 212, 100), 0.06],
+	[&"airfield", Rect2(-300, -187, 600, 34), 0.06],
+	[&"kelp_bay_port", Rect2(14, 52, 44, 42), 0.08],
+]
+## The quay is built up from the sea floor, so its top is a height over the sea.
+const QUAY := Rect2(-72, 266, 134, 66)
+const QUAY_TOP := 3.5
+
+## The same fourteen vehicles as ever. Forward is (-sin yaw, 0, -cos yaw).
+const VEHICLES := {
+	"town_hub": {"class": "pickup_truck", "spot": [&"main_street", -19.5, -20.2], "yaw": -PI * 0.5, "label": "TOWN PLAZA"},
+	"gas": {"class": "muscle_car", "spot": [&"main_street", -12.5, 43.0], "yaw": 0.0, "label": "XENIA GAS"},
+	"crossroads": {"class": "muscle_car", "spot": [&"main_street", -8.0, 20.0], "yaw": 0.0, "label": "MAIN STREET"},
+	"barn": {"class": "pickup_truck", "spot": [&"main_street", 28.0, 50.0], "yaw": PI * 0.5, "label": "DINER LOT"},
+	"lodge": {"class": "pickup_truck", "spot": [&"timber_lodge", 10.0, -30.0], "yaw": 0.0, "label": "TIMBER LODGE"},
+	"pass_outpost": {"class": "dirt_bike", "spot": [&"timber_lodge", -20.0, -20.0], "yaw": 0.0, "label": "MOUNTAIN PASS"},
+	"desert_hangar": {"class": "dune_buggy", "spot": [&"airfield", -68.0, -90.0], "yaw": 0.0, "label": "HANGAR 2"},
+	"desert_gas": {"class": "dune_buggy", "spot": [&"airfield", 44.0, -50.0], "yaw": 0.0, "label": "FUEL DEPOT"},
+	"desert_motel": {"class": "dirt_bike", "spot": [&"airfield", 14.0, 20.0], "yaw": 0.0, "label": "MESA CAFE"},
+	"desert_pad": {"class": "dirt_bike", "spot": [&"airfield", 10.0, -84.0], "yaw": PI * 0.5, "label": "AIRFIELD APRON"},
+	"harbor_gate": {"class": "pickup_truck", "spot": [&"kelp_bay_port", 8.0, -10.0], "yaw": 0.0, "label": "PORT GATE"},
+	"harbor_yard": {"class": "dune_buggy", "spot": [&"kelp_bay_port", 34.0, 71.0], "yaw": PI * 0.5, "label": "PORT YARD"},
+	"harbor_quay": {"class": "dune_buggy", "spot": [&"kelp_bay_port", -20.0, 300.0], "yaw": PI * 0.5, "label": "QUAY"},
+	"harbor_light": {"class": "pickup_truck", "spot": [&"kelp_bay_port", -10.0, 30.0], "yaw": 0.0, "label": "HARBOR OFFICE"},
+}
+
+const WAYPOINTS: Array[Dictionary] = [
+	{"id": "town_hub", "region": HOME, "name": "MAIN TOWN PLAZA", "spot": [&"main_street", -13.0, -9.6], "yaw": 0.0, "start": true},
+	{"id": "pass_outpost", "region": PASS, "name": "MOUNTAIN PASS", "spot": [&"timber_lodge", -10.0, -20.0], "yaw": PI, "start": false},
+	{"id": "desert_pad", "region": DESERT, "name": "RED MESA AIRFIELD", "spot": [&"airfield", 20.0, -72.0], "yaw": PI * 0.5, "start": false},
+	{"id": "harbor_gate", "region": HARBOR, "name": "KELP BAY HARBOR", "spot": [&"kelp_bay_port", 10.0, 6.0], "yaw": PI, "start": false},
+]
+
+## Every drop, town first, then the other three regions, as in supply_run.gd.
+const DROPS: Array[Dictionary] = [
+	{"spot": [&"main_street", -52.0, 104.0], "region": HOME, "contract": "MAIN TOWN", "cache": "GAS STATION"},
+	{"spot": [&"main_street", 114.0, -62.0], "region": HOME, "contract": "MAIN TOWN", "cache": "EAST HOUSES"},
+	{"spot": [&"main_street", -124.0, -20.0], "region": HOME, "contract": "MAIN TOWN", "cache": "RIVER MEADOW"},
+	{"spot": [&"main_street", 60.0, -92.0], "region": HOME, "contract": "MAIN TOWN", "cache": "POST OFFICE"},
+	{"spot": [&"main_street", 70.0, 110.0], "region": HOME, "contract": "MAIN TOWN", "cache": "MOTEL"},
+	{"spot": [&"main_street", -30.0, 130.0], "region": HOME, "contract": "MAIN TOWN", "cache": "SOUTH MEADOW"},
+	{"spot": [&"main_street", 130.0, 60.0], "region": HOME, "contract": "MAIN TOWN", "cache": "SOUTH HOUSES"},
+	{"spot": [&"main_street", -104.0, 92.0], "region": HOME, "contract": "MAIN TOWN", "cache": "WEST HOUSES"},
+	{"spot": [&"timber_lodge", -40.0, -20.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "TIMBER LODGE"},
+	{"spot": [&"timber_lodge", 36.0, -50.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "TIMBER RIDGE"},
+	{"spot": [&"airfield", -50.0, -92.0], "region": DESERT, "contract": "RED MESA", "cache": "AIRFIELD HANGAR"},
+	{"spot": [&"airfield", 24.0, -90.0], "region": DESERT, "contract": "RED MESA", "cache": "CONTROL TOWER"},
+	{"spot": [&"kelp_bay_port", -60.0, 20.0], "region": HARBOR, "contract": "KELP BAY", "cache": "KELP BAY PORT"},
+	{"spot": [&"kelp_bay_port", -50.0, 290.0], "region": HARBOR, "contract": "KELP BAY", "cache": "PIER CARGO"},
+	{"spot": [&"lighthouse", 60.0, 60.0], "region": HARBOR, "contract": "KELP BAY", "cache": "LIGHTHOUSE"},
+]
+
+## Zombie packs around the places: [pad, x, z, spread, count].
+const PACKS: Array[Array] = [
+	[&"main_street", -52.0, 86.0, 8.0, 4], [&"main_street", -30.0, 126.0, 9.0, 3], [&"main_street", 44.0, -64.0, 7.0, 3],
+	[&"main_street", 112.0, -62.0, 9.0, 4], [&"main_street", -100.0, -22.0, 9.0, 4], [&"main_street", 60.0, -94.0, 9.0, 3],
+	[&"main_street", 74.0, 106.0, 9.0, 4], [&"main_street", 130.0, 58.0, 9.0, 4], [&"main_street", -94.0, 88.0, 9.0, 3],
+	[&"main_street", -84.0, -104.0, 9.0, 3], [&"main_street", 20.0, -130.0, 8.0, 4], [&"main_street", 150.0, 12.0, 8.0, 4],
+	[&"main_street", 24.0, 146.0, 9.0, 3],
+	[&"camp", -30.0, 32.0, 7.0, 4], [&"camp", 40.0, 22.0, 8.0, 4], [&"camp", -28.0, -34.0, 7.0, 3],
+	[&"timber_lodge", 46.0, 22.0, 8.0, 4], [&"timber_lodge", -52.0, -34.0, 8.0, 4], [&"timber_lodge", 30.0, -58.0, 8.0, 4],
+	[&"fire_lookout", 2.0, 8.0, 6.0, 4],
+	[&"desert_rose_motel", 34.0, 34.0, 8.0, 5], [&"desert_rose_motel", -40.0, 26.0, 7.0, 4], [&"desert_rose_motel", 10.0, -62.0, 8.0, 4],
+	[&"airfield", -50.0, -108.0, 8.0, 6], [&"airfield", 30.0, -108.0, 9.0, 5], [&"airfield", -104.0, -16.0, 8.0, 4],
+	[&"airfield", 96.0, -26.0, 8.0, 4], [&"airfield", 170.0, -170.0, 11.0, 6], [&"airfield", -210.0, -170.0, 11.0, 5],
+	[&"airfield", 50.0, 56.0, 8.0, 4],
+	[&"kelp_bay_port", -66.0, 16.0, 8.0, 4], [&"kelp_bay_port", 66.0, 40.0, 7.0, 4], [&"kelp_bay_port", -40.0, -40.0, 8.0, 4],
+	[&"kelp_bay_port", -52.0, 300.0, 9.0, 5], [&"kelp_bay_port", 10.0, 298.0, 9.0, 5], [&"kelp_bay_port", 34.0, 116.0, 8.0, 4],
+	[&"lighthouse", 56.0, 64.0, 8.0, 4], [&"lighthouse", -20.0, 40.0, 8.0, 4],
+]
+## And a few along every road between them.
+const ROAD_PACK_EVERY := 1100.0
+const ROAD_PACK_ASIDE := 13.0
+const ROAD_PACK_CLEAR := 260.0
+
+## Where the ambience in region_ambience.gd finds its sounds.
+const SOUND_SPOTS := {
+	"town": [&"main_street", -24.0, -50.0], "gas": [&"main_street", -20.0, 43.0], "barn": [&"main_street", 40.0, 78.0],
+	"desert_hangar": [&"airfield", -68.0, -58.0], "desert_tower": [&"airfield", 8.0, -58.0],
+	"freighter": [&"kelp_bay_port", 4.0, 322.0], "container_port": [&"kelp_bay_port", -20.0, 372.0],
+	"shed_4": [&"kelp_bay_port", 34.0, 282.0], "lighthouse": [&"lighthouse", 94.0, 76.0],
+}
+
+static var _field: WorldField
+static var _regions: Array[Dictionary] = []
+static var _waypoints: Array[Dictionary] = []
+static var _drops: Array[Dictionary] = []
+static var _camp := Vector3.INF
+
+
+## The one description of the ground that everything in this process shares.
+static func field() -> WorldField:
+	if _field == null:
+		_field = WorldField.new()
+	return _field
+
+
+# Places
+
+## World x and z of a [pad, x, z] spot.
+static func flat(spot: Array) -> Vector2:
+	var pad := field().poi(spot[0])
+	return Vector2(pad["x"] + spot[1], pad["z"] + spot[2])
+
+
+## The same, standing on whatever ground or paving is there.
+static func stand(spot: Array) -> Vector3:
+	var at := flat(spot)
+	return Vector3(at.x, height_at(at.x, at.y), at.y)
+
+
+## What a foot or a tyre rests on: the field, or the paving laid over it.
+static func height_at(x: float, z: float) -> float:
+	var ground := field().height_at(x, z)
+	for slab in SLABS:
+		var pad := field().poi(slab[0])
+		if (slab[1] as Rect2).has_point(Vector2(x - pad["x"], z - pad["z"])):
+			return maxf(ground, pad["height"] + slab[2])
+	var port := field().poi(&"kelp_bay_port")
+	if QUAY.has_point(Vector2(x - port["x"], z - port["z"])):
+		return maxf(ground, QUAY_TOP)
+	return ground
+
+
+static func camp() -> Vector3:
+	if not _camp.is_finite():
+		_camp = stand([&"main_street", CAMP_AT.x, CAMP_AT.y])
+	return _camp
+
+
+static func supplies() -> Vector3:
+	return stand([&"main_street", SUPPLIES_AT.x, SUPPLIES_AT.y])
+
+
+## Where the carrier of a crate is sent: the plaza's edge on Main Street.
+static func gate() -> Vector3:
+	return camp() + Vector3(CAMP_SIZE, 0, 0)
+
+
+static func arrival(slot: int) -> Vector3:
+	var step := ARRIVALS[posmod(slot, ARRIVALS.size())]
+	return stand([&"main_street", step.x, step.y])
+
+
+# Regions
+
+static func regions() -> Array[Dictionary]:
+	if _regions.is_empty():
+		for id: String in BIOME_REGIONS:
+			var pois: Array[Dictionary] = []
+			for pad: StringName in PLACES:
+				var place := PLACES[pad]
+				if place["region"] == id:
+					pois.append({"id": String(pad), "name": String(place["name"]).to_upper(), "icon": place["icon"], "at": flat([pad, 0.0, 0.0]), "tint": place["tint"]})
+			_regions.append({"id": id, "name": COUNTRY[id], "home": id == HOME, "pois": pois})
+	return _regions
+
+
+## The place whose grounds this is, or an empty name out in the country.
+static func place_at(x: float, z: float) -> StringName:
+	for pad in field().pads:
+		if Vector2(x - pad["x"], z - pad["z"]).length() < _grounds(pad) and PLACES.has(pad["id"]):
+			return pad["id"]
+	return &""
+
+
+static func _grounds(pad: Dictionary) -> float:
+	# The port runs a long way down its harbour road, and the summit is small.
+	return 400.0 if pad["id"] == &"kelp_bay_port" else maxf(pad["inner"] * 1.25, 90.0)
+
+
+static func region_at(spot: Vector2) -> Dictionary:
+	var place := place_at(spot.x, spot.y)
+	var id: String = PLACES[place]["region"] if place != &"" else BIOME_REGIONS[field().primary_biome(spot.x, spot.y)]
+	return regions()[BIOME_REGIONS.find(id)]
+
+
+## How much of each region is heard at a spot. The shares add up to 1.
+static func shares(spot: Vector2) -> Dictionary:
+	var weights := field().biome_weights(spot.x, spot.y)
+	var place := place_at(spot.x, spot.y)
+	var found := {}
+	for i in 4:
+		found[BIOME_REGIONS[i]] = weights[i] if place == &"" else float(PLACES[place]["region"] == BIOME_REGIONS[i])
+	return found
+
+
+## What the screen calls a spot, such as "Fire Lookout · Rocky Mountains".
+static func title_at(x: float, z: float) -> String:
+	var place := place_at(x, z)
+	if place == &"":
+		return COUNTRY[BIOME_REGIONS[field().primary_biome(x, z)]]
+	var row := PLACES[place]
+	return row["name"] if row["biome"] == "" else "%s · %s" % [row["name"], row["biome"]]
+
+
+static func waypoints() -> Array[Dictionary]:
+	if _waypoints.is_empty():
+		for row in WAYPOINTS:
+			var point := row.duplicate()
+			point["at"] = flat(row["spot"])
+			_waypoints.append(point)
+	return _waypoints
+
+
+static func drops() -> Array[Dictionary]:
+	if _drops.is_empty():
+		for row in DROPS:
+			var drop := row.duplicate()
+			# To the centimetre, as it is sent.
+			drop["at"] = stand(row["spot"]).snappedf(0.01)
+			_drops.append(drop)
+	return _drops
+
+
+## [x, y, z, spread, count] for every pack, in the order games number them.
+static func packs() -> Array[Array]:
+	var found: Array[Array] = []
+	for row in PACKS:
+		var at := stand([row[0], row[1], row[2]])
+		found.append([at.x, at.y, at.z, row[3], row[4]])
+	var roads := field().roads
+	for line in roads.lines:
+		var gone := 0.0
+		var side := 1.0
+		for i in range(line["first"] + 1, line["first"] + line["count"] - 1):
+			gone += WorldRoadSplines.STEP
+			if gone < ROAD_PACK_EVERY:
+				continue
+			var way := roads.side(i)
+			var x := roads.px[i] + way.x * side * ROAD_PACK_ASIDE
+			var z := roads.pz[i] + way.z * side * ROAD_PACK_ASIDE
+			if _near_a_pad(x, z) or field().slope_at(x, z) > 0.4 or height_at(x, z) < 1.0:
+				continue
+			gone = 0.0
+			side = -side
+			found.append([x, height_at(x, z), z, 7.0, 3])
+	return found
+
+
+static func _near_a_pad(x: float, z: float) -> bool:
+	for pad in field().pads:
+		if Vector2(x - pad["x"], z - pad["z"]).length() < pad["inner"] + ROAD_PACK_CLEAR:
+			return true
+	return false
+
+
+# The clock
+
+static func lamps_lit(clock: float, day_length: float) -> bool:
+	return WorldAtmosphere.light_trigger_at(WorldAtmosphere.compute_time_of_day_from_clock(clock, day_length)) > LAMPS_AT

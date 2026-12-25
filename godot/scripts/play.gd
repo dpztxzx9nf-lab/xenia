@@ -429,6 +429,8 @@ func _set_map_open(open: bool) -> void:
 		_corner_map.visible = not open
 	if _map_hint:
 		_map_hint.visible = not open
+	if _net_label:
+		_net_label.visible = not open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Boot.gameplay_mouse_mode()
 
 

@@ -77,7 +77,7 @@ func _process(_delta: float) -> void:
 	var player := play_root.get("player") as Node3D
 	if player == null:
 		return
-	var up := player.global_position.normalized()
+	var up := Boot.surface_up(player.global_position)
 	var look_up := -player.global_transform.basis.z
 	look_up = look_up - up * look_up.dot(up)
 	if look_up.length() < 0.001:
@@ -101,7 +101,7 @@ func _draw_icons() -> void:
 	if player == null:
 		return
 	var origin := player.global_position
-	var up := origin.normalized()
+	var up := Boot.surface_up(origin)
 	var look := -player.global_transform.basis.z
 	look = look - up * look.dot(up)
 	if look.length() < 0.001:
@@ -160,7 +160,7 @@ func _sync_zombies(player: Node3D) -> void:
 		if i < zombies.size() and is_instance_valid(zombies[i]):
 			var near: bool = player.global_position.distance_to(zombies[i].global_position) < LOCAL_SIZE
 			_zombie_pins[i].visible = near and zombies[i].get("asleep") != true  # Nobody can tell it from a body.
-			_zombie_pins[i].global_position = zombies[i].global_position + zombies[i].global_position.normalized() * 3.0
+			_zombie_pins[i].global_position = zombies[i].global_position + Boot.surface_up(zombies[i].global_position) * 3.0
 		else:
 			_zombie_pins[i].visible = false
 
@@ -181,7 +181,12 @@ func _sync_marks() -> void:
 		if i >= Boot.location_marks.size():
 			_mark_nodes[i].visible = false
 			continue
-		var dir: Vector3 = Boot.location_marks[i]
-		_mark_nodes[i].global_position = dir * (Boot.PLANET_RADIUS + 2.0)
+		var mark: Vector3 = Boot.location_marks[i]
+		if Boot.flat_world:
+			_mark_nodes[i].visible = false
+			if zone and player:
+				_mark_nodes[i].global_position = zone.to_global(Vector3(mark.x, zone.to_local(player.global_position).y + 4.0, mark.z))
+		else:
+			_mark_nodes[i].global_position = mark * (Boot.PLANET_RADIUS + 2.0)
 		var near := player != null and player.global_position.distance_to(_mark_nodes[i].global_position) < LOCAL_SIZE
 		_mark_nodes[i].visible = near

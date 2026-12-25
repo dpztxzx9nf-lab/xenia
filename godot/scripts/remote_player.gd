@@ -20,6 +20,8 @@ var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
 var _audio: Node
 var got_state := false
+## What their places have over the ones in this scene. The live world's origin floats.
+var frame := Vector3.ZERO
 var net_crouching := false
 var net_speed := 0.0
 
@@ -103,6 +105,10 @@ static func _v(a) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
 
 
+func _here(a) -> Vector3:
+	return _v(a) - frame
+
+
 func _process(delta: float) -> void:
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
@@ -121,8 +127,8 @@ func _process(delta: float) -> void:
 	if _buf.size() == 1:
 		w = 1.0
 		b = a
-	var pa := _v(a.get("p"))
-	var pb := _v(b.get("p"))
+	var pa := _here(a.get("p"))
+	var pb := _here(b.get("p"))
 	if pa.distance_to(pb) > 40.0:
 		pa = pb
 	var stride := (pb - pa) / span if span > 0.0001 else Vector3.ZERO
@@ -185,7 +191,7 @@ func _visual_anchor() -> Dictionary:
 
 
 func _render_shot(data: Dictionary) -> void:
-	var from := _v(data.get("from"))
+	var from := _here(data.get("from"))
 	var ends: Array = data.get("ends", [])
 	if bool(data.get("swing", false)):
 		if humanoid and humanoid.has_method("swing"):
@@ -198,18 +204,18 @@ func _render_shot(data: Dictionary) -> void:
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
-			visual_ends.append(_v(at))
+			visual_ends.append(_here(at))
 		_visual_shots.enqueue(visual_ends, WeaponHandling.flash_size(_weapon), _weapon, _weapon not in ["rpg", "crossbow"])
 	if _weapon == "crossbow" and not ends.is_empty() and get_parent():
 		var bolt := Bolt.new()
 		get_parent().add_child(bolt)
-		bolt.launch_remote(_visual_anchor().get("position", from), _v(ends[0]))
+		bolt.launch_remote(_visual_anchor().get("position", from), _here(ends[0]))
 	if _weapon == "rpg":
 		if not ends.is_empty() and get_parent():
 			var rocket := Node3D.new()
 			rocket.set_script(load("res://scripts/rocket.gd"))
 			get_parent().add_child(rocket)
-			var dir := (_v(ends[0]) - from).normalized()
+			var dir := (_here(ends[0]) - from).normalized()
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
 

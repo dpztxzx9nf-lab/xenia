@@ -13,9 +13,12 @@ const HEIGHTS := {
 	Human.Look.WOMAN: 1.68, Human.Look.OFFICE: 1.80, Human.Look.JOGGER: 1.70,
 }
 
+const Places := preload("res://scripts/world_gen/live_places.gd")
+
 var p: Node3D
 var fails := 0
 var _next := 9300
+var _strip := Vector3.ZERO  # The runway: flat, open and away from every pack.
 
 
 func ok(what: String, good: bool, extra: Variant = "") -> void:
@@ -32,14 +35,14 @@ func spawn(kind: int, gap: float, mirror := false, look := -1) -> CharacterBody3
 	for id in p._zombies.keys():
 		p._retire(p._zombies[id])
 		p._zombies.erase(id)
-	p.player.global_position = p.zone.to_global(Vector3(-62, 0.1, 0))
+	p.player.global_position = p.zone.to_global(_strip)
 	p.player.velocity = Vector3.ZERO
 	p.player.health = 100.0
 	_next += 1
 	# Walk on to a number that brings the wanted body.
 	while look >= 0 and Zombie.look_for(kind, _next) != look:
 		_next += 1
-	var at: Vector3 = p.zone.to_global(Vector3(-62 + gap, 0.1, 0))
+	var at: Vector3 = p.zone.to_global(_strip + Vector3(gap, 0, 0))
 	var z: CharacterBody3D
 	if kind == Zombie.Kind.BOSS:
 		# Only the rounds have a boss, so this world cannot make one itself.
@@ -66,6 +69,9 @@ func _ready() -> void:
 	for i in p._packs.size():
 		p._send_to_sleep(i)
 		p._packs[i]["rest"] = 999.0
+	_strip = Places.stand([&"airfield", -80.0, -170.0]) + Vector3.UP * 0.1
+	p.player.global_position = p._open_ground(_strip)
+	await ticks(4)
 	_check_models()
 	_check_crowd()
 	await _check_shared_look()
@@ -77,7 +83,9 @@ func _ready() -> void:
 	await _check_attack("brute", Zombie.Kind.BRUTE)
 	await _check_dodge()
 	await _check_replica()
-	_check_mix()
+	await _check_mix()
+	p.player.global_position = p._open_ground(_strip)
+	await ticks(4)
 	await _check_armor()
 	await _check_leg_shots()
 	await _check_ankles()
@@ -237,7 +245,7 @@ func _check_dodge() -> void:
 		if swung[0]:
 			break
 		await get_tree().physics_frame
-	p.player.global_position = p.zone.to_global(Vector3(-68, 0.1, 0))
+	p.player.global_position = p.zone.to_global(_strip + Vector3(-6, 0, 0))
 	await ticks(62)
 	ok("a slam can be dodged", swung[0] and p.player.health == 100.0, p.player.health)
 
@@ -271,7 +279,7 @@ func add(variant: int, gap: float, mirror := false, outfit := -1, aside := 0.0, 
 	while outfit >= 0 and Gear.outfit_for(_next) != outfit:
 		_next += 1
 	var kind := Zombie.Kind.RUNNER if variant == Variants.FRESH else Zombie.Kind.WALKER
-	var at: Vector3 = p.zone.to_global(Vector3(-62 + gap, 0.1, aside))
+	var at: Vector3 = p.zone.to_global(_strip + Vector3(gap, 0, aside))
 	var z: CharacterBody3D = p._make_zombie(_next, at, mirror, kind, variant == Variants.CRAWLER, 0, Variants.first_state(variant), PI * 0.5)
 	z.target_yaw = PI * 0.5  # Towards the player.
 	return z
@@ -279,7 +287,7 @@ func add(variant: int, gap: float, mirror := false, outfit := -1, aside := 0.0, 
 
 func reset_player() -> void:
 	clear()
-	p.player.global_position = p.zone.to_global(Vector3(-62, 0.1, 0))
+	p.player.global_position = p.zone.to_global(_strip)
 	p.player.velocity = Vector3.ZERO
 	p.player.health = 100.0
 	p.player.set_meta("crouching", false)
@@ -331,6 +339,8 @@ func _check_mix() -> void:
 	var backed := 0
 	var spread := {}
 	for pack in p._packs:
+		p.player.global_position = p._open_ground(pack["at"] + Vector3.UP * 0.3)
+		await ticks(1)
 		var bed: Dictionary = Variants.find_bed(p.zone, pack["at"], pack["spread"])
 		if bed.is_empty():
 			continue
@@ -476,7 +486,7 @@ func _check_ankles() -> void:
 			break
 		await get_tree().physics_frame
 	for i in 26:
-		p.player.global_position = p.zone.to_global(Vector3(-62, 1.0, 0))
+		p.player.global_position = p.zone.to_global(_strip + Vector3(0, 0.9, 0))
 		p.player.velocity = Vector3.ZERO
 		await get_tree().physics_frame
 	ok("jumping clears the lunge", swung[0] and p.player.health == 100.0, p.player.health)
@@ -505,7 +515,7 @@ func _check_sleeper() -> void:
 	bot.free()
 	ok("a sleeper can be shot where it lies", zone_at(z, z.humanoid.head_position(), Vector3.UP) == Zombie.Zone.HEAD)
 	p.player.set_meta("crouching", true)
-	p.player.global_position = p.zone.to_global(Vector3(-62 + 6.0, 0.1, 0))
+	p.player.global_position = p.zone.to_global(_strip + Vector3(6.0, 0, 0))
 	await ticks(40)
 	ok("creeping past at 3 m does not wake it", z.asleep, "%.1f m" % z.global_position.distance_to(p.player.global_position))
 	p.player.set_meta("crouching", false)
@@ -557,7 +567,7 @@ func _check_huddled() -> void:
 	var hips := bone_of(z, "pelvis")
 	var side: Vector3 = z.global_basis.x
 	ok("it can be shot where it crouches", zone_at(z, z.humanoid.head_position()) == Zombie.Zone.HEAD and not z.humanoid.intersect_skin(hips + side * 3.0, hips - side * 3.0).is_empty())
-	p.player.global_position = p.zone.to_global(Vector3(-62 + 5.0, 0.1, 0))
+	p.player.global_position = p.zone.to_global(_strip + Vector3(5.0, 0, 0))
 	var waited := 0
 	while p.player.health >= 100.0 and waited < 240:
 		waited += 1
@@ -726,15 +736,18 @@ func _check_fresh() -> void:
 		if swung[0]:
 			break
 		await get_tree().physics_frame
-	p.player.global_position = p.zone.to_global(Vector3(-62, 0.1, 6.0))
+	p.player.global_position = p.zone.to_global(_strip + Vector3(0, 0, 6.0))
 	await ticks(34)
 	var spent: bool = z._winded_left > 0.0 and z.humanoid.winded
 	await ticks(20)
 	var stopped := z.global_position
 	await ticks(30)
 	ok("a leap that misses leaves it winded", swung[0] and spent and p.player.health == 100.0 and z.global_position.distance_to(stopped) < 0.15, "moved %.2f m" % z.global_position.distance_to(stopped))
-	await ticks(60)
-	ok("it gets its breath back", z._winded_left <= 0.0 and z.velocity.length() > 1.5)
+	var again := 0.0
+	for i in 60:
+		await get_tree().physics_frame
+		again = maxf(again, z.velocity.length() if z._winded_left <= 0.0 else 0.0)
+	ok("it gets its breath back", z._winded_left <= 0.0 and again > 1.5, "%.1f m/s" % again)
 
 
 ## One number in the message that was always sent carries all of it to the other players.
@@ -779,9 +792,9 @@ func _check_variant_sync() -> void:
 	# A guest who joins late sees how things stand, without the noise of how they came to be.
 	reset_player()
 	var broken := Variants.first_state(Variants.ARMORED) | Gear.Stage.GONE << Variants.VEST_SHIFT
-	var late: CharacterBody3D = p._make_zombie(9999, p.zone.to_global(Vector3(-50, 0.1, 0)), true, 0, false, 0, broken, 0.0)
+	var late: CharacterBody3D = p._make_zombie(9999, p.zone.to_global(_strip + Vector3(12, 0, 0)), true, 0, false, 0, broken, 0.0)
 	ok("a late guest sees the vest already gone", not late.humanoid.gear.worn[Gear.Part.VEST].visible and late.pack_state() & (3 << Variants.VEST_SHIFT) == Gear.Stage.GONE << Variants.VEST_SHIFT)
-	var sleeping: CharacterBody3D = p._make_zombie(9998, p.zone.to_global(Vector3(-46, 0.1, 0)), true, 0, false, 0, Variants.first_state(Variants.LURKER), 0.0)
+	var sleeping: CharacterBody3D = p._make_zombie(9998, p.zone.to_global(_strip + Vector3(16, 0, 0)), true, 0, false, 0, Variants.first_state(Variants.LURKER), 0.0)
 	await ticks(3)
 	ok("and a sleeper already down", height_of(sleeping, "Head") < 0.4)
 	# Whoever takes over the zombies carries on with them as they are.

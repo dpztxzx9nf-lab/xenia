@@ -4,6 +4,10 @@ extends RefCounted
 ##
 ## Places are Vector2(x, z) in the zone's space, with north towards -z.
 
+## `live` picks the live world's regions from live_places.gd, laid over WorldField. Without it
+## these are the ones built around the old zone, which the region checks still use.
+const Live := preload("res://scripts/world_gen/live_places.gd")
+
 const HOME_ID := "rural_highway"
 const PASS_ID := "rocky_mountain_pass"
 const DESERT_ID := "desert_airfield"
@@ -151,12 +155,15 @@ const REGIONS: Array[Dictionary] = [
 ]
 
 
+static var live := false
+
+
 static func all() -> Array[Dictionary]:
-	return REGIONS
+	return Live.regions() if live else REGIONS
 
 
 static func by_id(id: String) -> Dictionary:
-	for region in REGIONS:
+	for region in all():
 		if region["id"] == id:
 			return region
 	return {}
@@ -170,6 +177,8 @@ static func depth(region: Dictionary, spot: Vector2) -> float:
 
 
 static func region_at(spot: Vector2) -> Dictionary:
+	if live:
+		return Live.region_at(spot)
 	for region in REGIONS:
 		if not region["home"] and depth(region, spot) > 0.0:
 			return region
@@ -193,18 +202,18 @@ static func in_kit(spot: Vector2) -> bool:
 
 
 static func waypoints() -> Array[Dictionary]:
-	return WAYPOINTS
+	return Live.waypoints() if live else WAYPOINTS
 
 
 static func waypoint_by_id(id: String) -> Dictionary:
-	for point in WAYPOINTS:
+	for point in waypoints():
 		if String(point["id"]) == id:
 			return point
 	return {}
 
 
 static func waypoint_for_region(region_id: String) -> Dictionary:
-	for point in WAYPOINTS:
+	for point in waypoints():
 		if String(point["region"]) == region_id:
 			return point
 	return {}

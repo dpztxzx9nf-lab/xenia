@@ -3,6 +3,7 @@ extends Node
 ## godot --headless --path godot res://tools/qa_highway_buggies.tscn -- --no-signin
 
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 
 var p: Node3D
 var fails := 0
@@ -48,9 +49,9 @@ func _check_spawns() -> void:
 	ok("the minimap lists the buggies", p._corner_map.buggies.size() == Highway.IDS.size())
 	ok("the full map has a road panel", p._full_map.get_node_or_null("RoadMap") != null)
 	var gas: Vector3 = p.zone.to_local(p.buggies["gas"].global_position)
-	ok("the gas buggy is on the forecourt", p.zone.on_deck(Vector2(gas.x, gas.z)), gas)
-	var barn: Vector3 = p.zone.to_local(p.buggies["barn"].global_position)
-	ok("the barn buggy is off the pavement", not p.zone.on_deck(Vector2(barn.x, barn.z)), barn)
+	ok("the gas buggy is on the forecourt", p.zone.is_paved(p.buggies["gas"].global_position), gas)
+	var lodge: Vector3 = p.zone.to_local(p.buggies["pass_outpost"].global_position)
+	ok("the mountain bike is off the pavement", not p.zone.is_paved(p.buggies["pass_outpost"].global_position), lodge)
 
 
 func _check_ride() -> void:
@@ -64,19 +65,22 @@ func _check_ride() -> void:
 	buggy.work("ignition", buggy.sync.my_id())
 	await ticks(70)
 	ok("the engine catches", buggy.engine == buggy.Engine_.ON, buggy.engine)
-	# Put it on the north road and open the throttle.
-	buggy.global_transform = Transform3D(Basis(Vector3.UP, 0.0), p.zone.to_global(Vector3(-50, p.zone.height_at(-50, 236) + 0.05, 236)))
+	# Put it at the end of the runway, the one long dead straight, and open the throttle.
+	var from := Places.stand([&"airfield", 285.0, -170.0])
+	var line := from.z
+	p._open_ground(from)
+	buggy.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), p.zone.to_global(from + Vector3.UP * 0.05))
 	buggy.settle()
 	buggy.handbrake = false
 	var top := 0.0
 	for i in 1800:
 		var local: Vector3 = p.zone.to_local(buggy.global_position)
-		var steer := 0.0 if absf(local.x + 50.0) < 1.2 else clampf((-50.0 - local.x) * 0.08, -0.35, 0.35)
+		var steer := 0.0 if absf(local.z - line) < 1.2 else clampf((line - local.z) * -0.08, -0.35, 0.35)
 		buggy.autopilot = [1.0, 0.0, steer, false]
 		await get_tree().physics_frame
 		top = maxf(top, absf(buggy.speed) * 2.23694)
 		local = p.zone.to_local(buggy.global_position)
-		if top >= 85.0 or local.z < -240.0:
+		if top >= 85.0 or local.x < from.x - 480.0:
 			break
 	buggy.autopilot = [0.0, 1.0, 0.0, false]
 	var ended: Vector3 = p.zone.to_local(buggy.global_position)
@@ -90,7 +94,7 @@ func _check_ride() -> void:
 	await ticks(4)
 	ok("getting out gives the gun and walking back", p.player.weapon == held and p.player.is_physics_processing() and not p.player.match_controls_locked)
 	var out: Vector3 = p.zone.to_local(p.player.global_position)
-	ok("the driver is standing clear of the buggy", p.player.global_position.distance_to(buggy.global_position) > 0.9 and out.y > -1.0, out)
+	ok("the driver is standing clear of the buggy", p.player.global_position.distance_to(buggy.global_position) > 0.9 and absf(out.y - Places.height_at(out.x, out.z)) < 0.6, out)
 	ok("the passenger seat is free", buggy.enter_seat(p.player, 1))
 	ok("the passenger can look from the seat", buggy.view != null and buggy.view.seat == 1 and buggy.local_seat() == 1)
 	ok("the passenger still cannot fire", p.player.match_controls_locked and p.player.weapon == "")
@@ -102,7 +106,7 @@ func _check_roadkill() -> void:
 	var buggy: Node3D = p.buggies["crossroads"]
 	p.player.global_position = buggy.global_position + Vector3.UP * 0.2
 	await ticks(4)
-	buggy.global_transform = Transform3D(Basis(Vector3.UP, 0.0), p.zone.to_global(Vector3(-50, p.zone.height_at(-50, 20) + 0.05, 20)))
+	buggy.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), p.zone.to_global(Places.stand([&"airfield", 40.0, -170.0]) + Vector3.UP * 0.05))
 	buggy.settle()
 	p.player.global_position = buggy.global_position + Vector3.UP * 0.2
 	await ticks(4)

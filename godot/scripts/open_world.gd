@@ -1,13 +1,22 @@
 extends "res://scripts/play.gd"
 
-## The shared open world: the first zone, with one set of zombies for everyone in it.
+## The shared open world: WorldField's sixteen kilometres of valley, mountains, desert and
+## coast, with one set of zombies for everyone in it.
+##
+## The scene floats: every kilometre or so its origin moves to where the player is, so what is
+## near them stays exact. Everything sent to other games is in shared world places instead.
+## `_frame` is the difference; see live_zone.gd.
 ##
 ## One player's game (the keeper) moves the zombies and sends them to the others, who send
 ## back their hits. Each player's own game keeps that player's health. If the keeper leaves
 ## or goes quiet, the next player in line carries on with the zombies they already see. A
 ## takeover raises the term, and everyone follows the highest term, so there is only ever one.
 
-const Zone := preload("res://scripts/zone_map.gd")
+const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const NightLights := preload("res://scripts/world_gen/night_lights.gd")
+const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
+const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
@@ -19,7 +28,6 @@ const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
 
 const PROTOCOL := 1
-const Kit := preload("res://scripts/map_kit.gd")
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
 # Positions this far from the planet's centre are only exact to about 2 mm, so bodies need
 # more room than the default or they catch on level ground.
@@ -45,6 +53,10 @@ const GIVE_UP_AFTER := 1.5
 const SET_DOWN_TIME := 0.7
 const PROGRESS := "user://world_progress.cfg"
 const REFILL_RANGE := 3.4
+const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
+const GROUND_EVERY := 0.15
+const VEHICLE_SIGHT := 900.0
+const CLOCK_SLACK := 0.6  # Seconds. Less than this is only the network, and the sun may not jitter.
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
 
@@ -88,13 +100,17 @@ var _last_tick := 0
 var buggies: Dictionary = {}  # id -> buggy
 var _road_hit: Dictionary = {}
 var _ride_lock := false
+var _frame := Vector3.ZERO
+var _ground_wait := 0.0
+var _marks_before: Array[Vector3] = []
+var _lamps_lit := false
+var field_hud: FieldHud
+var night_lights: NightLights
 
 
 func _ready() -> void:
-	for spot in Zone.PACKS:
-		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
-	for spot in Regions.extra_packs():
-		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
+	for spot in _pack_spots():
+		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	super._ready()
 	player.safe_margin = COLLISION_MARGIN
 	_build_footing()
@@ -102,8 +118,7 @@ func _ready() -> void:
 	player.match_hit = _on_player_hit
 	player.net_shot.connect(_on_own_shot)
 	add_child(preload("res://scripts/zombie_warmup.gd").new())
-	# Look down Main Street on arrival.
-	player.camera_rig.yaw = -PI * 0.5
+	player.camera_rig.yaw = _arrival_yaw()
 	player.look_yaw = player.camera_rig.yaw
 	_build_prompt()
 	player._audio.ready_world()
@@ -115,6 +130,7 @@ func _ready() -> void:
 	_run_view.player = player
 	_run_view.body_of = func(id: int) -> Node3D: return remotes.get(id)
 	_run_view.name_of = _survivor_name
+	_furnish()
 	add_child(_run_view)
 	_waypoints = Waypoints.new()
 	_waypoints.zone = zone
@@ -133,11 +149,13 @@ func _ready() -> void:
 	elif Net.peers.is_empty():
 		_become_keeper()
 	_spawn_buggies()
+	_tick_ground()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
 
 
 func _enter_tree() -> void:
+	_choose_world(true)
 	# Clean edges on far roofs, wires and people. Put back on the way out.
 	_view = get_viewport()
 	_msaa_before = _view.msaa_3d
@@ -147,6 +165,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	super._exit_tree()
+	_choose_world(false)
 	if is_instance_valid(_view) and _msaa_before < Viewport.MSAA_2X and _view.msaa_3d == Viewport.MSAA_2X:
 		_view.msaa_3d = _msaa_before
 	if Net.peer_joined.is_connected(_update_net_label):
@@ -157,20 +176,57 @@ func _exit_tree() -> void:
 		Net.world_event.disconnect(_on_dedicated_event)
 
 
+## The tables, the way up and the marks on the map belong to the world being played.
+func _choose_world(live: bool) -> void:
+	Regions.live = live
+	Boot.flat_world = live
+	var other := _marks_before
+	_marks_before = Boot.location_marks
+	Boot.location_marks = other
+
+
 func _make_world() -> void:
-	super._make_world()
-	zone = Node3D.new()
-	zone.set_script(Zone)
+	zone = LiveZone.new()
 	zone.name = "Zone"
-	zone.position.y = Boot.PLANET_RADIUS + Zone.LIFT
 	add_child(zone)
 	zone.build()
-	Kit.hold_effects(zone)
+	# All of it, before anyone is put down in it.
+	var at := Places.arrival(Net.slot)
+	zone.look_from(at.x, at.z)
+	zone.hold_solid([Vector2(at.x, at.z)] as Array[Vector2])
+	zone.load_all()
+	preload("res://scripts/map_kit.gd").hold_effects(zone)
+
+
+## What only this world has: the camp's supplies, the lamps after dark and the compass.
+func _furnish() -> void:
+	var supplies := CampSupplies.new()
+	add_child(supplies)
+	supplies.global_position = zone.to_global(Places.supplies())
+	night_lights = NightLights.new()
+	add_child(night_lights)
+	night_lights.setup(zone, player)
+	field_hud = FieldHud.new()
+	field_hud.setup(zone, player)
+	add_child(field_hud)
+	_run_view.top = FieldHud.BELOW
+
+
+func _pack_spots() -> Array[Array]:
+	return Places.packs()
 
 
 func _initial_spawn() -> Vector3:
-	var step: Vector2 = Zone.ARRIVALS[posmod(Net.slot, Zone.ARRIVALS.size())]
-	return zone.to_global(Zone.CAMP + Vector3(step.x, 0.12, step.y))
+	return zone.to_global(Places.arrival(Net.slot) + Vector3.UP * 0.05)
+
+
+## Towards the town hall and the water tower.
+func _arrival_yaw() -> float:
+	return PI * 0.3
+
+
+func _supplies() -> Vector3:
+	return Places.supplies()
 
 
 func _place_offset() -> void:
@@ -245,6 +301,7 @@ func _process(delta: float) -> void:
 			_become_keeper()
 		_send_hits(delta)
 	_catch_fall()
+	_tick_place()
 	_tick_own_life(delta)
 	_tick_ride()
 	if _riding() or _ride_lock:
@@ -259,6 +316,12 @@ func _process(delta: float) -> void:
 	_tick_waypoints(delta)
 	_ease_far_poses()
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
+
+
+func _tick_place() -> void:
+	var here: Vector3 = zone.to_local(player.global_position)
+	zone.look_from(here.x, here.z)
+	_tick_lamps()
 
 
 func _ease_far_poses() -> void:
@@ -317,7 +380,7 @@ func _tick_packs(step: float) -> void:
 			elif pack["left"] <= 0 and pack.get("due", 0) <= 0:
 				pack["awake"] = false
 				pack["rest"] = CLEAR_TIME
-			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room:
+			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and _ground_ready(pack["at"]):
 				# One at a time, so a new pack never costs a slow frame.
 				born = true
 				pack["due"] -= 1
@@ -458,7 +521,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack()})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send()})
 	_deaths = _deaths.slice(20)
 
 
@@ -579,9 +642,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				_accept_travel(from, String(data.get("id", "")))
 		"travel":
 			if int(data.get("id", 0)) == Net.local_id:
-				_land_travel(WorldNet.vec3(data.get("p")), float(data.get("yaw", player.rotation.y)))
+				_land_travel(WorldNet.vec3(data.get("p")) - _frame, float(data.get("yaw", player.rotation.y)))
 			elif remotes.has(int(data.get("id", 0))):
-				remotes[int(data.get("id", 0))].global_position = WorldNet.vec3(data.get("p"))
+				remotes[int(data.get("id", 0))].global_position = WorldNet.vec3(data.get("p")) - _frame
 		"ow_road":
 			if is_keeper and not Net.using_dedicated:
 				_accept_roadkill(from, data)
@@ -609,6 +672,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		return
 	_follow(from, term)
 	_note_packs(data.get("packs"))
+	_follow_clock(data.get("clock"))
 	_show_run(data.get("run"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
@@ -622,7 +686,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		if not _numbers(row, 10):
 			continue
 		var id := int(row[0])
-		var spot: Vector3 = zone.to_global(Vector3(row[1], row[2], row[3]).limit_length(Zone.RADIUS))
+		var spot: Vector3 = zone.to_global(Vector3(row[1], row[2], row[3]).limit_length(WORLD_EDGE))
 		var flags := int(row[8])
 		var zombie: CharacterBody3D = _zombies.get(id)
 		if zombie == null:
@@ -719,9 +783,9 @@ func _update_net_label() -> void:
 		_net_label.text = "ONLINE WORLD    " + ("YOU ARE THE ONLY SURVIVOR HERE" if others == 0 else "%d SURVIVORS HERE" % (others + 1))
 
 
-## Feet catch on a triangle mesh this far from the planet's middle, where positions are only
+## Feet catch on a triangle mesh this far from the planet's middle, where heights are only
 ## good to a few millimetres. The player walks on a flat plane instead, laid along the
-## triangle they are about to stand on. Shots and zombies still use the mesh.
+## triangle they are about to stand on. Shots, tyres and zombies still use the mesh.
 func _build_footing() -> void:
 	_footing = StaticBody3D.new()
 	_footing.name = "ZoneFooting"
@@ -732,33 +796,174 @@ func _build_footing() -> void:
 	_footing.add_child(shape)
 	add_child(_footing)
 	player.collision_mask |= FOOTING_LAYER
-	player.add_collision_exception_with(zone.ground_body)
-	for region: Node3D in zone.streamer.regions:
-		region.walk_on_footing(player)
+	_walk_on_footing()
+	_snap_footing()
+
+
+func _walk_on_footing() -> void:
+	for body: Node in zone.terrain.get_children():
+		_spare_ground(body)
+	zone.terrain.child_entered_tree.connect(_spare_ground)
+
+
+func _spare_ground(body: Node) -> void:
+	if body is StaticBody3D:
+		player.add_collision_exception_with(body)
+		body.tree_exiting.connect(player.remove_collision_exception_with.bind(body))
 
 
 func _physics_process(delta: float) -> void:
-	var spot: Vector3 = zone.to_local(player.global_position + player.velocity * delta)
-	var inside: bool = Vector2(spot.x, spot.z).length() < Zone.RADIUS - Zone.GRID or zone.region_over(spot.x, spot.z) != null
-	_footing.collision_layer = FOOTING_LAYER if inside and spot.y > -30.0 else 0
-	if not inside:
-		return
+	_ground_wait -= delta
+	var here: Vector3 = zone.to_local(player.global_position)
+	_move_origin(here)
+	if _ground_wait <= 0.0 or not _ground_ready(here):
+		_tick_ground()
+	_lay_footing(zone.to_local(player.global_position + player.velocity * delta))
+
+
+## Keep the ground solid under everyone this game has to move.
+func _tick_ground() -> void:
+	_ground_wait = GROUND_EVERY
+	var here: Vector3 = zone.to_local(player.global_position)
+	var spots: Array[Vector2] = [Vector2(here.x, here.z)]
+	if is_keeper and not Net.using_dedicated:
+		for body in _bodies():
+			if body != player:
+				var there: Vector3 = zone.to_local(body.global_position)
+				spots.append(Vector2(there.x, there.z))
+		for pack in _packs:
+			if pack["awake"]:
+				spots.append(Vector2(pack["at"].x, pack["at"].z))
+	zone.hold_solid(spots)
+	if not _ground_ready(here):
+		zone.load_solid()
+	_rest_vehicles()
+
+
+func _ground_ready(at: Vector3) -> bool:
+	return zone.is_solid(at.x, at.z)
+
+
+## A vehicle nobody is in waits, frozen, until the ground it stands on is there.
+func _rest_vehicles() -> void:
+	for buggy: Node3D in buggies.values():
+		var there: Vector3 = zone.to_local(buggy.global_position)
+		var awake: bool = buggy.following or buggy.occupant(0) != null or buggy.occupant(1) != null or _ground_ready(there)
+		buggy.process_mode = Node.PROCESS_MODE_INHERIT if awake else Node.PROCESS_MODE_DISABLED
+		buggy.model.visible = buggy.global_position.distance_to(player.global_position) < VEHICLE_SIGHT
+
+
+func _move_origin(here: Vector3) -> void:
+	var by: Vector3 = zone.recentre(here.x, here.z)
+	if by != Vector3.ZERO:
+		_shift_world(by)
+
+
+## The origin moved. Take along everything that is not part of the ground, and every place
+## that something here remembers.
+func _shift_world(by: Vector3) -> void:
+	_frame = zone.frame
+	for child in get_children():
+		if child == zone or child is not Node3D:
+			continue
+		if child.has_method("shift_world"):
+			child.shift_world(by)
+		else:
+			(child as Node3D).global_position += by
+		if child is CollisionObject3D:
+			(child as Node3D).force_update_transform()
+		_shift_loose(child, by)
+	player.spawn_point += by
+	player.camera_rig._follow += by
+	for zombie: CharacterBody3D in _zombies.values():
+		zombie.home += by
+		zombie.target_position += by
+		zombie.hit_from += by
+		zombie._flank_from += by
+		zombie._enter_from += by
+		for i in zombie._path.size():
+			zombie._path[i] += by
+	for friend: Node3D in remotes.values():
+		friend.frame = _frame
+	for buggy: Node3D in buggies.values():
+		buggy.frame = _frame
+
+
+## Parts that do not hang from their parent have to be moved themselves.
+func _shift_loose(under: Node, by: Vector3) -> void:
+	for child in under.get_children():
+		if child is Node3D and (child as Node3D).top_level:
+			(child as Node3D).global_position += by
+		_shift_loose(child, by)
+
+
+## Get a far place ready to stand in, and say where in the scene it is.
+func _open_ground(spot: Vector3) -> Vector3:
+	_move_origin(spot)
+	zone.look_from(spot.x, spot.z)
+	zone.hold_solid([Vector2(spot.x, spot.z)] as Array[Vector2])
+	zone.load_solid()
+	zone.atmosphere.snap()
+	_ground_wait = 0.0
+	return zone.to_global(spot)
+
+
+func _go_home() -> void:
+	player.spawn_point = _open_ground(Places.arrival(Net.slot) + Vector3.UP * 0.05)
+	player.respawn()
+	_snap_footing()
+
+
+func _lay_footing(spot: Vector3) -> void:
 	var under: Plane = zone.footing(spot)
 	var side := under.normal.cross(Vector3.BACK).normalized()
+	_footing.collision_layer = FOOTING_LAYER
 	_footing.global_transform = zone.global_transform * Transform3D(Basis(side, under.normal, side.cross(under.normal)), under.project(spot))
 	# Now, not next tick: after a respawn far below, the old plane would throw the player up.
 	_footing.force_update_transform()
 
 
-## A slow frame can drop someone through the ground, onto the bare planet just below it.
+func _snap_footing() -> void:
+	if _footing and zone and player:
+		_lay_footing(zone.to_local(player.global_position))
+
+
+## A slow frame can drop someone through the ground.
 func _catch_fall() -> void:
 	var spot: Vector3 = zone.to_local(player.global_position)
-	if Vector2(spot.x, spot.z).length() > 340.0 and zone.region_over(spot.x, spot.z) == null:
-		return
 	var ground: float = zone._on_plane(zone.footing(spot), spot.x, spot.z)
 	if spot.y < ground - 0.7:
 		player.global_position = zone.to_global(Vector3(spot.x, ground + 0.4, spot.z))
 		player.velocity = Vector3.ZERO
+
+
+# The hour
+
+func _clock_to_send() -> float:
+	return snappedf(zone.atmosphere._seconds, 0.01)
+
+
+## Whoever runs the zombies runs the clock, so the same sun sets on everyone.
+func _follow_clock(clock: Variant) -> void:
+	if typeof(clock) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(clock)) or float(clock) < 0.0:
+		return
+	var off := absf(float(clock) - zone.atmosphere._seconds)
+	if off < CLOCK_SLACK:
+		return
+	zone.atmosphere.sync_clock(float(clock))
+	if off > 5.0:
+		zone.atmosphere.snap()
+
+
+## The headlights come on at dusk and go off at dawn. In between the switch is the driver's.
+func _tick_lamps() -> void:
+	var lit: bool = zone.atmosphere.get_light_trigger_factor() > Places.LAMPS_AT
+	if lit == _lamps_lit:
+		return
+	_lamps_lit = lit
+	for buggy: Node3D in buggies.values():
+		if not buggy.following:
+			buggy.set_lights(lit)
 
 
 func _help_near() -> bool:
@@ -785,7 +990,7 @@ func _tick_own_life(delta: float) -> void:
 		_bleed_left -= delta
 	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
 	if not Net.using_dedicated and (_bleed_left <= 0.0 or give_up):
-		player.respawn()
+		_go_home()
 
 
 func _tick_interact(delta: float) -> void:
@@ -824,7 +1029,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s  PICK UP THE CRATE" % key
 			if pressed:
 				_ask_run("take")
-		elif zone.to_local(player.global_position).distance_to(Zone.SUPPLIES) < REFILL_RANGE:
+		elif zone.to_local(player.global_position).distance_to(_supplies()) < REFILL_RANGE:
 			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
 			if pressed and _refill_wait <= 0.0:
 				_refill_wait = 1.5
@@ -861,8 +1066,19 @@ func _tick_interact(delta: float) -> void:
 
 
 func _add_to_state(st: Dictionary) -> void:
+	st["p"] = WorldNet.pack_vec3(player.global_position + _frame)
 	if _reviving != 0:
 		st["rv"] = _reviving
+
+
+func _on_local_shot(from: Vector3, ends: Array) -> void:
+	super._on_local_shot(from + _frame, ends.map(func(end: Vector3) -> Vector3: return end + _frame))
+
+
+func _remote_for(id: int) -> Node3D:
+	var friend := super._remote_for(id)
+	friend.frame = _frame
+	return friend
 
 
 # Supply runs
@@ -1012,8 +1228,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 	match op:
 		"welcome":
 			if player and data.has("spawn"):
-				player.global_position = WorldNet.vec3(data.get("spawn"))
+				player.global_position = _open_shared(data.get("spawn"))
 				player.spawn_point = player.global_position
+				_follow_clock(data.get("clock"))
 		"hurt":
 			if player and not stale:
 				var left := float(data.get("health", player.health))
@@ -1034,18 +1251,24 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				_run_view.announce("BACK ON YOUR FEET", "%s revived you" % _survivor_name(int(data.get("by", 0))), SupplyView.HOME, "revive")
 		"respawn":
 			if player:
-				player.spawn_point = WorldNet.vec3(data.get("p"))
+				player.spawn_point = _open_shared(data.get("p"))
 				player.respawn()
+				_snap_footing()
 				player.health = float(data.get("health", 100.0))
 		"correct":
 			if player:
-				player.global_position = WorldNet.vec3(data.get("p"))
+				player.global_position = WorldNet.vec3(data.get("p")) - _frame
 		"travel":
 			if player and int(data.get("id", Net.local_id)) == Net.local_id:
-				_land_travel(WorldNet.vec3(data.get("p")), float(data.get("yaw", player.rotation.y)))
+				_land_travel(WorldNet.vec3(data.get("p")) - _frame, float(data.get("yaw", player.rotation.y)))
 		"kill":
 			if player:
 				player.kills = int(data.get("kills", player.kills))
+
+
+## A place as it was sent, made ready to stand in.
+func _open_shared(sent: Variant) -> Vector3:
+	return _open_ground(zone.to_local(WorldNet.vec3(sent) - _frame))
 
 
 func _riding() -> bool:
@@ -1091,8 +1314,11 @@ func _spawn_buggies() -> void:
 		buggy.settle()
 		buggy.local_player = player
 		buggy.seat_card_top = 268.0
-		buggy.is_paved = func(at: Vector3) -> bool: return zone.on_deck(Vector2(at.x, at.z))
-		buggy.ground_like = func(at: Vector3) -> String: return Highway.variant_at(Vector2(at.x, at.z))
+		buggy.frame = _frame
+		buggy.is_paved = _paved
+		buggy.ground_like = func(at: Vector3) -> String:
+			var local: Vector3 = zone.to_local(at)
+			return Highway.variant_at(Vector2(local.x, local.z))
 		buggy.hunt = _prey
 		buggy.bumped.connect(_on_buggy_bumped.bind(id))
 		buggy.sync.local_id = Net.local_id if Net.local_id != 0 else 0
@@ -1104,6 +1330,10 @@ func _spawn_buggies() -> void:
 	if _full_map:
 		_full_map.buggies = buggies
 		_full_map.zone = zone
+
+
+func _paved(at: Vector3) -> bool:
+	return zone.is_paved(at)
 
 
 func _body_of(id: int) -> Node3D:
@@ -1256,25 +1486,24 @@ func _accept_travel(who: int, id: String) -> void:
 	elif remotes.has(who):
 		remotes[who].global_position = zone.to_global(stand)
 	if is_keeper and not Net.peers.is_empty():
-		Net.send({"t": "travel", "id": who, "p": WorldNet.pack_vec3(zone.to_global(stand)), "yaw": yaw})
+		Net.send({"t": "travel", "id": who, "p": WorldNet.pack_vec3(zone.to_global(stand) + _frame), "yaw": yaw})
 
 
 func _land_travel(at: Vector3, yaw: float) -> void:
 	var buggy := _ridden()
 	if buggy and buggy.has_method("exit_vehicle"):
 		buggy.exit_vehicle(player)
+	at = _open_ground(zone.to_local(at))
 	player.global_position = at
 	player.velocity = Vector3.ZERO
 	player.rotation.y = yaw
 	if player.camera_rig:
 		player.camera_rig.yaw = yaw
 		player.look_yaw = yaw
-	if zone and zone.streamer:
-		zone.streamer.flush()
 	_snap_footing()
 	if Boot.map_open:
 		_set_map_open(false)
-	var here: Vector3 = zone.to_local(at) if zone else at
+	var here: Vector3 = zone.to_local(at)
 	var found := _waypoints.discover(here) if _waypoints else ""
 	if found != "":
 		var point: Dictionary = Regions.waypoint_by_id(found)
@@ -1283,20 +1512,8 @@ func _land_travel(at: Vector3, yaw: float) -> void:
 		_run_view.announce("FAST TRAVEL", String(Regions.region_at(Vector2(here.x, here.z)).get("name", "")).to_upper(), SupplyView.HOME)
 
 
-func _snap_footing() -> void:
-	if _footing == null or zone == null or player == null:
-		return
-	var spot: Vector3 = zone.to_local(player.global_position)
-	var under: Plane = zone.footing(spot)
-	var side := under.normal.cross(Vector3.BACK).normalized()
-	_footing.collision_layer = FOOTING_LAYER
-	_footing.global_transform = zone.global_transform * Transform3D(Basis(side, under.normal, side.cross(under.normal)), under.project(spot))
-	_footing.force_update_transform()
-
-
-func _nav_area_for(at: Vector3) -> Rect2:
-	if Zone.NAV_AREA.has_point(Vector2(at.x, at.z)):
-		return Rect2(Zone.NAV_AREA)
+## Nothing here has a baked way through it, so zombies come straight on.
+func _nav_area_for(_at: Vector3) -> Rect2:
 	return Rect2()
 
 

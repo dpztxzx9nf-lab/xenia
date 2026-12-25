@@ -4,7 +4,8 @@ extends Node3D
 # Start with:
 #   godot --headless --path godot -- --dedicated
 
-const Zone := preload("res://scripts/zone_map.gd")
+const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
@@ -26,6 +27,7 @@ const DEATH_SENDS := 6  # Snapshots can get lost, so each death goes out this ma
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
 const COLLISION_MARGIN := 0.006
+const DAY_CLOCK_GRAIN := 0.01
 
 var bind_ip := "*"
 var port := WorldNet.DEFAULT_PORT
@@ -55,6 +57,12 @@ var _pending_auth: Dictionary = {}
 var _restart_in := -1  # Seconds left in a restart countdown, or -1.
 var _buggies: Dictionary = {}  # id -> {claim, n, runner, state, heard, home}
 var _road_hit: Dictionary = {}  # zombie id -> msec when it may be struck again
+var _lamps_lit := false
+
+
+func _enter_tree() -> void:
+	Regions.live = true
+	Boot.flat_world = true
 
 
 func _ready() -> void:
@@ -65,10 +73,8 @@ func _ready() -> void:
 	_http.timeout = 8.0
 	add_child(_http)
 	_http.request_completed.connect(_on_auth_http)
-	for spot in Zone.PACKS:
-		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
-	for spot in Regions.extra_packs():
-		_packs.append({"at": Vector3(spot[0], 0, spot[1]), "spread": spot[2], "count": spot[3], "left": 0, "rest": 0.0, "awake": false})
+	for spot in Places.packs():
+		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	_build_world()
 	var tls := _server_tls()
 	if tls == null and not insecure:
@@ -86,6 +92,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	Regions.live = false
+	Boot.flat_world = false
 	_link.close()
 
 
@@ -143,23 +151,67 @@ func _server_tls() -> TLSOptions:
 	return TLSOptions.server(key, cert)
 
 
+## The same ground the games stand on, solid only where somebody needs it. The origin never
+## moves here, so a place in this scene is the place that is sent.
 func _build_world() -> void:
-	var world := Node3D.new()
-	world.set_script(load("res://scripts/globe.gd"))
-	world.dedicated = true
-	add_child(world)
-	zone = Node3D.new()
-	zone.set_script(Zone)
+	zone = LiveZone.new()
 	zone.name = "Zone"
-	zone.position.y = Boot.PLANET_RADIUS + Zone.LIFT
 	add_child(zone)
-	zone.build()
+	zone.build(true)
+	_hold_ground()
+	zone.load_solid()
 	_park_buggies()
 
 
 func _spawn_point(slot: int) -> Vector3:
-	var step: Vector2 = Zone.ARRIVALS[posmod(slot, Zone.ARRIVALS.size())]
-	return zone.to_global(Zone.CAMP + Vector3(step.x, 0.12, step.y))
+	return zone.to_global(Places.arrival(slot) + Vector3.UP * 0.05)
+
+
+## Solid ground under every player and every pack that is up, and always in the plaza.
+func _hold_ground() -> void:
+	var camp := Places.camp()
+	var spots: Array[Vector2] = [Vector2(camp.x, camp.z)]
+	for body in _bodies():
+		var here: Vector3 = zone.to_local(body.global_position)
+		spots.append(Vector2(here.x, here.z))
+	for pack in _packs:
+		if pack["awake"]:
+			spots.append(Vector2(pack["at"].x, pack["at"].z))
+	zone.hold_solid(spots)
+
+
+# The hour
+
+## Seconds on the world's clock. It runs on the server's own ticks and nothing else, so every
+## game that hears it has the same sunrise, the same night and the same weather.
+func world_clock() -> float:
+	return Places.FIRST_CLOCK + float(_tick) / WorldNet.TICK_HZ
+
+
+func world_time_hours() -> float:
+	return WorldAtmosphere.compute_time_of_day_from_clock(world_clock(), zone.atmosphere.day_length_seconds)
+
+
+## Dusk and dawn work the headlights of every vehicle that nobody drives. A driver's own game
+## works theirs.
+func _tick_lamps() -> void:
+	zone.atmosphere.sync_clock(world_clock())
+	var lit := Places.lamps_lit(world_clock(), zone.atmosphere.day_length_seconds)
+	if lit == _lamps_lit:
+		return
+	_lamps_lit = lit
+	for id: String in _buggies:
+		var row: Dictionary = _buggies[id]
+		if int(row["state"]["o"][0]) != 0:
+			continue
+		row["state"] = _with_lamps(row["state"])
+		row["n"] = int(row["n"]) + 1
+		_link.broadcast(_buggy_packet(id, true), true)
+
+
+func _with_lamps(state: Dictionary) -> Dictionary:
+	state["b"] = (int(state["b"]) & ~1) | int(_lamps_lit)
+	return state
 
 
 func _physics_process(delta: float) -> void:
@@ -171,6 +223,7 @@ func _physics_process(delta: float) -> void:
 		_broadcast_snapshots()
 	if _tick % WorldNet.TICK_HZ == 0:
 		_tick_restart()
+		_tick_lamps()
 	_flush_auth_queue()
 
 
@@ -202,6 +255,7 @@ func _simulate(delta: float) -> void:
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
+		_hold_ground()
 		_tick_packs(0.2)
 		_pick_targets()
 
@@ -329,7 +383,7 @@ func _tick_packs(step: float) -> void:
 			elif pack["left"] <= 0 and pack.get("due", 0) <= 0:
 				pack["awake"] = false
 				pack["rest"] = CLEAR_TIME
-			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room:
+			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and zone.is_solid(pack["at"].x, pack["at"].z):
 				born = true
 				pack["due"] -= 1
 				_spawn_from(index)
@@ -607,6 +661,8 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"id": id,
 		"slot": rec["slot"],
 		"tick": _tick,
+		"clock": snappedf(world_clock(), DAY_CLOCK_GRAIN),
+		"world_time_hours": snappedf(world_time_hours(), 0.001),
 		"name": player_name,
 		"spawn": WorldNet.pack_vec3(body.global_position),
 		"peers": others,
@@ -707,7 +763,7 @@ func _handle_revive(rec: Dictionary, data: Dictionary) -> void:
 func _handle_supply(rec: Dictionary) -> void:
 	if rec.get("downed", false):
 		return
-	if zone.to_local(rec["body"].global_position).distance_to(Zone.SUPPLIES) > 3.4:
+	if zone.to_local(rec["body"].global_position).distance_to(Places.supplies()) > 3.4:
 		return
 	rec["health"] = 100.0
 	_link.send_to(rec["peer"], {"op": "supply", "health": 100.0, "tick": _tick}, true)
@@ -761,7 +817,7 @@ func _broadcast_snapshots() -> void:
 			"tick": _tick,
 			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "left": snappedf(rec.get("down_left", 0.0), 0.1)},
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN)},
 		}, false)
 
 
@@ -797,7 +853,7 @@ func _park_buggies() -> void:
 	for id in Highway.IDS:
 		_buggies[id] = {
 			"claim": 0, "n": 1, "driver_n": 0, "runner": 0,
-			"state": Highway.parked_state(zone, id),
+			"state": _with_lamps(Highway.parked_state(zone, id)),
 			"heard": Time.get_ticks_msec(),
 			"home": Highway.place(zone, id).origin,
 		}
@@ -1021,7 +1077,7 @@ func _rest_abandoned() -> void:
 		var at := Sync._vector(state["p"])
 		if at.distance_to(row["home"]) < Highway.HOME_RANGE and float(state["f"]) > 8.0:
 			continue
-		row["state"] = Highway.parked_state(zone, id)
+		row["state"] = _with_lamps(Highway.parked_state(zone, id))
 		row["claim"] = int(row["claim"]) + 1
 		row["n"] = int(row["n"]) + 1
 		row["driver_n"] = 0
@@ -1052,9 +1108,8 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 	return packed
 
 
-func _nav_area_for(at: Vector3) -> Rect2:
-	if Zone.NAV_AREA.has_point(Vector2(at.x, at.z)):
-		return Rect2(Zone.NAV_AREA)
+## Nothing here has a baked way through it, so zombies come straight on.
+func _nav_area_for(_at: Vector3) -> Rect2:
 	return Rect2()
 
 

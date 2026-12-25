@@ -293,6 +293,7 @@ func place(state: Dictionary) -> void:
 		_buffer.pop_front()
 
 
+## The states wait in shared places, so the floating origin can move while they do.
 ## Moves the buggy to where it was a moment ago in the other game.
 func carry(_delta: float) -> void:
 	if _buffer.is_empty():
@@ -316,6 +317,7 @@ func carry(_delta: float) -> void:
 		spot = a["p"] + a["l"] * ahead
 		turn = a["q"]
 		buggy.velocity = a["l"] if now - a["when"] < GUESS_AHEAD * 2.0 else Vector3.ZERO
+	spot -= buggy.frame
 	var before: Quaternion = buggy.global_basis.get_rotation_quaternion()
 	buggy.yaw_rate = -(turn * before.inverse()).get_euler().dot(buggy.up_way()) / maxf(_delta, 0.001) if _delta > 0.0 else 0.0
 	var far: bool = spot.distance_to(buggy.global_position) > JUMP

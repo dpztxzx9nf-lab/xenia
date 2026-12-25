@@ -6,13 +6,14 @@ extends Node
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
-const PLACE := Vector3(-62, 0.1, 0)
+const Places := preload("res://scripts/world_gen/live_places.gd")
 
 var fails := 0
 var _server: Node
 var _a := Guest.new()
 var _b := Guest.new()
 var _next := 600
+var _strip := Vector3.ZERO  # The runway: flat, open and away from every pack.
 
 
 func ok(what: String, good: bool, extra: Variant = "") -> void:
@@ -39,7 +40,7 @@ func add(variant: int, gap: float, outfit := -1, aside := 0.0) -> CharacterBody3
 	while outfit >= 0 and Gear.outfit_for(_next) != outfit:
 		_next += 1
 	var kind := Zombie.Kind.RUNNER if variant == Variants.FRESH else Zombie.Kind.WALKER
-	return _server._make_zombie(_next, _server.zone.to_global(PLACE + Vector3(gap, 0, aside)), kind, variant == Variants.CRAWLER, 0, Variants.first_state(variant), PI * 0.5)
+	return _server._make_zombie(_next, _server.zone.to_global(_strip + Vector3(gap, 0, aside)), kind, variant == Variants.CRAWLER, 0, Variants.first_state(variant), PI * 0.5)
 
 
 func clear() -> void:
@@ -71,6 +72,7 @@ func agree(z: CharacterBody3D) -> bool:
 
 func _ready() -> void:
 	seed(5)
+	_strip = Places.stand([&"airfield", -80.0, -170.0]) + Vector3.UP * 0.1
 	_server = load("res://scripts/dedicated_server.gd").new()
 	add_child(_server)
 	_a.title = "Ann"
@@ -88,8 +90,8 @@ func _ready() -> void:
 		pack["awake"] = false
 		pack["rest"] = 9999.0
 	clear()
-	stand(_a, PLACE)
-	stand(_b, PLACE + Vector3(-3, 0, 1))
+	stand(_a, _strip)
+	stand(_b, _strip + Vector3(-3, 0, 1))
 
 	var z := add(Variants.ARMORED, 30.0, Gear.Outfit.RIOT)
 	z.notice_range = 0.0
@@ -120,8 +122,8 @@ func _ready() -> void:
 	ok("both see it die", not _server._zombies.has(z.arena_id) and _a.died.has(z.arena_id) and _b.died.has(z.arena_id))
 
 	clear()
-	stand(_a, PLACE, true)
-	stand(_b, PLACE + Vector3(-3, 0, 1), true)
+	stand(_a, _strip, true)
+	stand(_b, _strip + Vector3(-3, 0, 1), true)
 	await news()
 	z = add(Variants.LURKER, 22.0)
 	var close := add(Variants.LURKER, 3.4)
@@ -136,8 +138,8 @@ func _ready() -> void:
 	ok("shots reach the other players again", _a.shots == 1 and _b.shots == 1, [_a.shots, _b.shots])
 
 	clear()
-	stand(_a, PLACE)
-	stand(_b, PLACE + Vector3(-3, 0, 1))
+	stand(_a, _strip)
+	stand(_b, _strip + Vector3(-3, 0, 1))
 	z = add(Variants.HOWLER, 18.0)
 	var other := add(Variants.PLAIN, 46.0)
 	other.notice_range = 4.0
@@ -164,7 +166,7 @@ func _ready() -> void:
 		if z._swing_in > 0.0 and z._swing_in < 0.1 and i > dodged:
 			# Out of the way at the last moment.
 			dodged = i + 30
-			var away := PLACE + Vector3(0, 0, 9.0 if _a.at.distance_to(_server.zone.to_global(PLACE)) < 3.0 else 0.0)
+			var away := _strip + Vector3(0, 0, 9.0 if _a.at.distance_to(_server.zone.to_global(_strip)) < 3.0 else 0.0)
 			stand(_a, away)
 			stand(_b, away + Vector3(-3, 0, 1))
 	ok("a guest sees the sprint and the stumble", burst and spent, [burst, spent])

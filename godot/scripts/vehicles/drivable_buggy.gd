@@ -62,6 +62,8 @@ const REST_AFTER := 0.8
 var local_player: Node3D
 var flat_ground := false  # As in player.gd: up is Vector3.UP, not away from the planet.
 var has_key := true
+## What the places it sends have over the ones in this scene. The live world's origin floats.
+var frame := Vector3.ZERO
 ## Called with a global position, returns true on a paved road. Without it, ground in the
 ## group "offroad", or that WorldSfx would call grass or dirt by group, is not paved.
 var is_paved: Callable
@@ -180,6 +182,24 @@ func settle() -> void:
 	yaw_rate = 0.0
 	_lost = Vector3.ZERO
 	model.global_transform = _now
+
+
+## The floating origin moved. The same drive goes on, at the same speed, somewhere else.
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	_before.origin += by
+	_now.origin += by
+	force_update_transform()
+
+
+## Dusk and dawn work the switch. After that it is the driver's again.
+func set_lights(on: bool) -> void:
+	if lights_on == on:
+		return
+	lights_on = on
+	high_beam = false
+	model.show_lights(on, false)
+	_tail_state = -1
 
 
 func set_variant(wanted: String) -> void:
@@ -587,7 +607,7 @@ func get_network_state() -> Dictionary:
 		flags |= int(bits[i]) << i
 	var state := {
 		"v": Sync.VERSION,
-		"p": Sync.pack(global_position, 0.001), "q": Sync.pack_turn(global_basis), "l": Sync.pack(velocity, 0.01),
+		"p": Sync.pack(global_position + frame, 0.001), "q": Sync.pack_turn(global_basis), "l": Sync.pack(velocity, 0.01),
 		"st": snappedf(steer, 0.01), "th": snappedf(throttle, 0.01), "g": gear, "r": roundi(rpm),
 		"e": engine, "f": snappedf(fuel, 0.1), "b": flags,
 		"k": key_holder, "o": [int(_seats[0].get("id", 0)), int(_seats[1].get("id", 0))],

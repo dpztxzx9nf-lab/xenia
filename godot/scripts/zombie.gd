@@ -540,6 +540,8 @@ func show_hit(zone: int) -> void:
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
 	if variant == Variants.FRESH and not _blow(zone).is_empty():
 		WorldSfx.zombie_cue("fresh_gasp", at)
+	elif not dead and randf() < 0.6:
+		WorldSfx.zombie_cue("zombie_hurt", humanoid.head_position())
 	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else 1.0)
 
 
@@ -1132,6 +1134,8 @@ func _tick_moves(delta: float, pace: float) -> void:
 			WorldSfx.zombie_cue("flanker_rustle", global_position)
 		return
 	if variant != Variants.FRESH:
+		if landed and pace > 0.2 and kind != Kind.BRUTE and kind != Kind.BOSS:  # Those two stomp.
+			WorldSfx.zombie_cue("zombie_shuffle", global_position)
 		return
 	var winded := _winded_left > 0.0
 	if winded and not _was_winded:

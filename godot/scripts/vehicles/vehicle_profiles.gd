@@ -35,7 +35,7 @@ const PROFILES := {
 		"hull": [[Vector3(1.52, 0.72, 3.16), Vector3(0, 0.80, -0.06)], [Vector3(1.24, 0.82, 1.42), Vector3(0, 1.57, 0.22)]],
 		"half_width": 0.76, "nose": 1.64, "tail": 1.52, "door": 1.25,
 		"plough": 0.88, "knock": 1.0, "brute_kill": 1.0,
-		"dial_top": 100.0, "chase": Vector2(5.0, 1.75), "engine_pitch": 1.0, "engine_db": 0.0,
+		"dial_top": 100.0, "chase": Vector2(5.0, 1.75), "engine_db": 0.0,
 	},
 	"pickup_truck": {
 		"title": "4X4 PICKUP TRUCK", "seats": 2, "two_wheeled": false,
@@ -57,7 +57,7 @@ const PROFILES := {
 		"hull": [[Vector3(1.80, 0.66, 4.62), Vector3(0, 1.02, 0.02)], [Vector3(1.60, 0.74, 1.40), Vector3(0, 1.70, -0.08)]],
 		"half_width": 0.97, "nose": 2.45, "tail": 2.48, "door": 1.48,
 		"plough": 0.97, "knock": 1.9, "brute_kill": 0.70,
-		"dial_top": 100.0, "chase": Vector2(7.0, 2.25), "engine_pitch": 0.68, "engine_db": 2.0,
+		"dial_top": 100.0, "chase": Vector2(7.0, 2.25), "engine_db": 2.0,
 	},
 	"muscle_car": {
 		"title": "MUSCLE CAR", "seats": 2, "two_wheeled": false,
@@ -79,7 +79,7 @@ const PROFILES := {
 		"hull": [[Vector3(1.80, 0.48, 4.24), Vector3(0, 0.68, 0.0)], [Vector3(1.30, 0.40, 1.70), Vector3(0, 1.10, 0.25)]],
 		"half_width": 0.95, "nose": 2.18, "tail": 2.18, "door": 1.45,
 		"plough": 0.92, "knock": 1.15, "brute_kill": 0.95,
-		"dial_top": 140.0, "chase": Vector2(5.9, 1.45), "engine_pitch": 0.80, "engine_db": 2.5,
+		"dial_top": 140.0, "chase": Vector2(5.9, 1.45), "engine_db": 2.5,
 	},
 	"dirt_bike": {
 		"title": "DIRT BIKE", "seats": 1, "two_wheeled": true,
@@ -101,7 +101,7 @@ const PROFILES := {
 		"hull": [[Vector3(0.46, 0.62, 1.90), Vector3(0, 0.86, 0.0)], [Vector3(0.46, 0.55, 0.60), Vector3(0, 1.45, 0.10)]],
 		"half_width": 0.36, "nose": 1.09, "tail": 1.06, "door": 0.85,
 		"plough": 0.78, "knock": 0.7, "brute_kill": 1.25,
-		"dial_top": 100.0, "chase": Vector2(4.0, 1.60), "gaze": -0.27, "engine_pitch": 1.55, "engine_db": -1.0,
+		"dial_top": 100.0, "chase": Vector2(4.0, 1.60), "gaze": -0.27, "engine_db": -1.0,
 	},
 }
 

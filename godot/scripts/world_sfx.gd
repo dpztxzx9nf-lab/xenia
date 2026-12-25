@@ -1,12 +1,16 @@
 extends Node
 
-## Foley and world audio. Weapon shots and reloads stay in gun_audio.gd.
+## Foley, hit feedback, course cues and world audio. Weapon shots and reloads stay in gun_audio.gd.
 
+const COURSE_AUDIO := preload("res://scripts/course_audio.gd")
 const FOLDER := "res://audio/sfx/"
+## Made by make_soundscape.py in that folder.
+const SOUNDSCAPE := "res://audio/soundscape/"
 const ZOMBIE_FOLDER := "res://assets/audio/zombies/"
 const POOL_3D := 18
 const POOL_2D := 8
 const POOL_MOVES := 10
+const POOL_FEET := 6  # The players' own steps, which no crowd can cut off.
 const PITCH_MIN := 0.93
 const PITCH_MAX := 1.07
 const GROAN_GAP_MS := 420
@@ -20,40 +24,79 @@ const OUTDOOR_SCENES := [
 ]
 
 const CLIPS := [
-	"ambience_field", "gunsmith_snap", "impact_dirt", "impact_flesh", "impact_headshot",
-	"impact_steel", "jump_land", "pickup_item", "shell_clink", "step_dirt", "step_grass",
-	"step_metal", "step_wood", "swing_heavy", "swing_light", "ui_click", "ui_hover", "zombie_aggro", "zombie_death",
-	"zombie_groan", "zombie_howl", "armor_kevlar", "armor_helmet", "armor_break",
-	"shot_rifle_556", "shot_rifle_762", "shot_smg", "shot_pistol", "shot_revolver",
-	"shot_shotgun", "shot_sniper", "shot_crossbow", "shot_suppressed",
-	"reload_mag_out", "reload_mag_in", "dry_fire_click",
+	"ambience_field", "gunsmith_snap", "impact_dirt", "impact_steel", "pickup_item", "shell_clink",
+	"swing_heavy", "swing_light", "ui_click", "ui_hover", "armor_kevlar", "armor_helmet", "armor_break",
 	"melee_swing_light", "melee_swing_heavy", "melee_hit_blade", "melee_hit_wood_bat",
 	"melee_hit_metal_crowbar", "melee_hit_axe_chop",
 ]
+
+## Sounds heard often enough to need several takes. Whoever plays one never gets the same take twice running.
+const TAKES := {
+	"step_dirt": 5, "step_grass": 5, "step_concrete": 5, "step_metal": 5, "step_wood": 5,
+	"land_dirt": 2, "land_grass": 2, "land_concrete": 2, "land_metal": 2, "land_wood": 2, "jump": 2,
+	"impact_flesh": 4, "impact_headshot": 3,
+	"zombie_groan": 5, "zombie_aggro": 3, "zombie_death": 3, "zombie_hurt": 4, "zombie_howl": 2, "zombie_shuffle": 5,
+	"mark_hit": 3, "mark_headshot": 3, "mark_armor": 3, "mark_kill": 2,
+}
+
+## What a player's own shot did. Each has a voice to itself, so full-auto fire can neither cut one
+## off nor pile them up: loudness in dB, and the shortest gap in ms, which joins the pellets of a shell.
+const MARKS := {
+	"hit": {"db": -3.0, "gap": 30},
+	"headshot": {"db": -3.0, "gap": 60},
+	"armor": {"db": -3.5, "gap": 45},
+	"kill": {"db": -2.0, "gap": 90},
+}
+
+const COURSE_CUES := [
+	"course_count", "course_go", "course_gate", "course_ahead", "course_behind", "course_fault",
+	"course_finish", "course_expired", "medal_bronze", "medal_silver", "medal_gold",
+]
+const COURSE_DB := -10.0
+const COURSE_SCENES := [
+	"res://scenes/gun_range.tscn", "res://scenes/parkour_rush.tscn", "res://scenes/timed_challenge.tscn",
+]
+
+## What the ground of a map is made of, where nothing on the ground itself says so.
+const MAP_FLOORS := {
+	"canals_map.gd": "concrete", "courtyard_map.gd": "concrete", "crossover_map.gd": "concrete", "crown_map.gd": "concrete",
+	"depot_map.gd": "concrete", "drydock_map.gd": "concrete", "duel_arcade_map.gd": "wood", "duel_courier_yard_map.gd": "concrete",
+	"duel_skybridge_map.gd": "metal", "foundry_map.gd": "concrete", "harbor_map.gd": "concrete", "metro_map.gd": "concrete",
+	"parkour_rush.gd": "concrete", "pillars_map.gd": "concrete", "substation_map.gd": "concrete", "team_map.gd": "concrete",
+	"terminal_map.gd": "concrete",
+}
 
 ## What sets each kind of zombie apart, and what its armor does: loudness in dB, how far it
 ## is heard, how far it carries, and the shortest gap in ms before any other may do the same,
 ## so a crowd stays readable. "moves" have their own voices and never cut a shot or a scream.
 const ZOMBIE_CUES := {
-	"howler_shriek": {"db": -7.0, "reach": 90.0, "size": 16.0, "gap": 200},
+	"howler_shriek": {"db": -13.0, "reach": 90.0, "size": 16.0, "gap": 200},
 	"lurker_snarl": {"db": -7.0, "reach": 42.0, "size": 9.0, "gap": 150},
 	"fresh_breath": {"db": -9.0, "reach": 22.0, "size": 5.0, "gap": 170, "moves": true},
 	"fresh_gasp": {"db": -6.0, "reach": 28.0, "size": 6.0, "gap": 400},
 	"step_dirt": {"db": -13.0, "reach": 20.0, "size": 4.2, "gap": 75, "moves": true},
 	"crawler_drag": {"db": -9.0, "reach": 20.0, "size": 4.5, "gap": 110, "moves": true},
+	"zombie_shuffle": {"db": -14.0, "reach": 18.0, "size": 4.0, "gap": 70, "moves": true},
+	"zombie_hurt": {"db": -9.0, "reach": 36.0, "size": 8.0, "gap": 180},
 	"leg_cripple": {"db": -5.0, "reach": 42.0, "size": 8.0, "gap": 80},
 	"flanker_rustle": {"db": -12.0, "reach": 16.0, "size": 4.0, "gap": 90, "moves": true},
 	"plate_ricochet": {"db": -7.0, "reach": 54.0, "size": 9.0, "gap": 70},
 	"plate_crack": {"db": -4.0, "reach": 50.0, "size": 9.0, "gap": 40},
 	"plate_shatter": {"db": -2.0, "reach": 64.0, "size": 11.0, "gap": 40},
 }
-const TICK := "headshot_tick"
-const TICK_GAP_MS := 60  # One tick for all the pellets of a shell.
 
 ## No screen means no one to hear: a server, or an automated check. Nothing is loaded then.
 var silent := DisplayServer.get_name() == "headless" or OS.has_feature("dedicated_server") \
 		or "--dedicated" in OS.get_cmdline_user_args()
 var _streams: Dictionary = {}
+var _takes: Dictionary = {}
+var _last_take: Dictionary = {}
+var _marks: Dictionary = {}
+var _course: Array[AudioStreamPlayer] = []
+var _next_course := 0
+var _pool_feet: Array[AudioStreamPlayer3D] = []
+var _next_foot := 0
+var _stride := 1.0
 var _pool_moves: Array[AudioStreamPlayer3D] = []
 var _next_move := 0
 var _cue_ms: Dictionary = {}
@@ -68,12 +111,14 @@ var _groan_playing := 0
 var _last_impact_ms := -10000
 var _last_shell_ms := -10000
 var _scene_path := ""
+var _course_scene: Node
 
 
 func _ready() -> void:
 	if silent:
 		set_process(false)
 		return
+	guard_mix()
 	_load_clips()
 	_build_pools()
 	_ambience = AudioStreamPlayer.new()
@@ -85,17 +130,46 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_watch_course()
 	_groan_playing = 0
 	for voice in _pool_3d:
-		if voice.playing and voice.stream == _streams.get("zombie_groan"):
+		if voice.playing and voice.stream in _takes["zombie_groan"]:
 			_groan_playing += 1
 	_sync_ambience()
+
+
+## A ceiling on the effects and one on the whole mix, so that no crowd of sounds can clip. They come
+## after the player's volume settings and the night mix, and do nothing until something is too loud.
+func guard_mix() -> void:
+	for wanted: Array in [["Effects", -1.5], ["Master", -1.0]]:
+		var bus := AudioServer.get_bus_index(wanted[0])
+		var title := "Xenia %s Safety" % wanted[0]
+		if bus < 0 or range(AudioServer.get_bus_effect_count(bus)).any(
+				func(i: int) -> bool: return AudioServer.get_bus_effect(bus, i).resource_name == title):
+			continue
+		var limiter := AudioEffectHardLimiter.new()
+		limiter.resource_name = title
+		limiter.ceiling_db = wanted[1]
+		AudioServer.add_bus_effect(bus, limiter)
+
+
+## The sound by that name, or one of its takes.
+func _pick(clip: String) -> AudioStream:
+	if not _takes.has(clip):
+		return _streams.get(clip)
+	var takes: Array = _takes[clip]
+	var last: int = _last_take.get(clip, -1)
+	var next := randi() % takes.size()
+	if next == last:
+		next = (next + 1) % takes.size()
+	_last_take[clip] = next
+	return takes[next]
 
 
 func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: float = 42.0, unit_size: float = 8.0) -> void:
 	if silent:
 		return
-	var stream: AudioStream = _streams.get(clip)
+	var stream := _pick(clip)
 	if stream == null:
 		return
 	_start_3d(_take_3d(), stream, at, volume_db, max_distance, unit_size)
@@ -114,7 +188,7 @@ func _start_3d(voice: AudioStreamPlayer3D, stream: AudioStream, at: Vector3, vol
 func play_2d(clip: String, volume_db: float = -10.0, bus: StringName = &"Effects") -> void:
 	if silent:
 		return
-	var stream: AudioStream = _streams.get(clip)
+	var stream := _pick(clip)
 	if stream == null:
 		return
 	var voice := _take_2d()
@@ -137,19 +211,36 @@ func play_pickup(at: Vector3 = Vector3.ZERO) -> void:
 
 
 func play_footstep(at: Vector3, surface: String, pace: float, crouching: bool, sprinting: bool) -> void:
-	var clip := "step_" + surface if surface in ["dirt", "grass", "wood", "metal"] else "step_dirt"
 	var gain := -16.0
 	if crouching:
 		gain = -22.0
 	elif sprinting:
 		gain = lerpf(-13.5, -11.0, smoothstep(5.8, 10.0, pace))
 	gain += lerpf(-3.0, 0.0, smoothstep(0.55, 2.0, pace))
-	play_3d(clip, at, gain, 22.0, 4.2)
+	# Nobody lands evenly on both feet, and a faster foot lands sharper.
+	_stride = -_stride
+	_tread("step_", surface, at, gain, 22.0, 4.2, lerpf(0.96, 1.05, smoothstep(0.8, 10.0, pace)) + 0.018 * _stride)
 
 
-func play_land(at: Vector3, fall_speed: float) -> void:
+func play_jump(at: Vector3) -> void:
+	_tread("", "jump", at, -18.0, 18.0, 4.0, 1.0)
+
+
+func play_land(at: Vector3, fall_speed: float, surface: String = "dirt") -> void:
 	var weight := smoothstep(2.4, 8.5, fall_speed)
-	play_3d("jump_land", at, lerpf(-16.0, -9.0, weight), 26.0, 5.0)
+	_tread("land_", surface, at, lerpf(-16.0, -9.0, weight), 26.0, 5.0, lerpf(1.06, 0.94, weight))
+
+
+func _tread(what: String, surface: String, at: Vector3, volume_db: float, reach: float, size: float, pitch: float) -> void:
+	if silent:
+		return
+	var clip := what + surface
+	if not _takes.has(clip):
+		clip = what + "dirt"
+	_next_foot = (_next_foot + 1) % POOL_FEET
+	var voice := _pool_feet[_next_foot]
+	_start_3d(voice, _pick(clip), at, volume_db, reach, size)
+	voice.pitch_scale = pitch * randf_range(0.97, 1.03)
 
 
 func play_melee_swing(kind: String, at: Vector3) -> void:
@@ -211,7 +302,7 @@ func zombie_groan(at: Vector3) -> bool:
 
 
 func zombie_aggro(at: Vector3) -> void:
-	play_3d("zombie_aggro", at, -8.0, 40.0, 9.0)
+	play_3d("zombie_aggro", at, -12.0, 40.0, 9.0)
 
 
 func zombie_death(at: Vector3) -> void:
@@ -220,7 +311,7 @@ func zombie_death(at: Vector3) -> void:
 
 ## One of ZOMBIE_CUES. Says whether it was played: nothing out of earshot takes up a voice.
 func zombie_cue(cue: String, at: Vector3) -> bool:
-	if silent or not _streams.has(cue):
+	if silent or not (_streams.has(cue) or _takes.has(cue)):
 		return false
 	var spec: Dictionary = ZOMBIE_CUES[cue]
 	var now := Time.get_ticks_msec()
@@ -230,7 +321,7 @@ func zombie_cue(cue: String, at: Vector3) -> bool:
 	if camera and camera.global_position.distance_to(at) > float(spec["reach"]):
 		return false
 	_cue_ms[cue] = now
-	_start_3d(_take_move() if spec.has("moves") else _take_3d(), _streams[cue], at, spec["db"], spec["reach"], spec["size"])
+	_start_3d(_take_move() if spec.has("moves") else _take_3d(), _pick(cue), at, spec["db"], spec["reach"], spec["size"])
 	return true
 
 
@@ -246,13 +337,36 @@ func armor_broke(at: Vector3, off: bool) -> void:
 	play_3d("armor_break", at, -8.0 if off else -14.0, 46.0, 9.0)
 
 
-## The player's own shot met a head. Sits on top of the hit marker's tone.
-func headshot_tick() -> void:
-	var now := Time.get_ticks_msec()
-	if now - int(_cue_ms.get(TICK, -10000)) < TICK_GAP_MS:
+## One of MARKS: the player's own shot landed. Modes and the player both report the same shot; it is heard once.
+func mark(kind: String) -> void:
+	if silent:
 		return
-	_cue_ms[TICK] = now
-	play_2d(TICK, -9.0)
+	var spec: Dictionary = MARKS[kind]
+	var now := Time.get_ticks_msec()
+	if now - int(_cue_ms.get(kind, -10000)) < int(spec["gap"]):
+		return
+	_cue_ms[kind] = now
+	var voice: AudioStreamPlayer = _marks[kind]
+	voice.stream = _pick("mark_" + kind)
+	voice.volume_db = float(spec["db"]) + randf_range(-0.8, 0.4)
+	voice.pitch_scale = randf_range(0.98, 1.02)
+	voice.play()
+
+
+## The player's own shot met a head.
+func headshot_tick() -> void:
+	mark("headshot")
+
+
+## One of COURSE_CUES, for the timed challenges. They are tuned to each other, so nothing varies them.
+func play_course(cue: String) -> void:
+	if silent or not _streams.has(cue):
+		return
+	_next_course = (_next_course + 1) % _course.size()
+	var voice := _course[_next_course]
+	voice.stream = _streams[cue]
+	voice.volume_db = COURSE_DB
+	voice.play()
 
 
 func surface_under(body: CharacterBody3D) -> String:
@@ -284,7 +398,7 @@ func _classify(collider: Variant, at: Vector3) -> String:
 		return ""
 	var node := collider as Node
 	while node:
-		for group in ["step_grass", "step_wood", "step_metal", "step_dirt"]:
+		for group in ["step_grass", "step_wood", "step_metal", "step_concrete", "step_dirt"]:
 			if node.is_in_group(group):
 				return group.trim_prefix("step_")
 		var label := String(node.name).to_lower()
@@ -294,10 +408,15 @@ func _classify(collider: Variant, at: Vector3) -> String:
 			return "wood"
 		if "metal" in label or "steel" in label:
 			return "metal"
+		if "concrete" in label or "asphalt" in label or "pave" in label or "tarmac" in label:
+			return "concrete"
 		if "dirt" in label or "soil" in label or "earth" in label or "rangefloor" in label:
 			return "dirt"
 		if node.is_in_group("range_targets"):
 			return "metal"
+		var made: Script = node.get_script()
+		if made and MAP_FLOORS.has(made.resource_path.get_file()):
+			return MAP_FLOORS[made.resource_path.get_file()]
 		node = node.get_parent()
 	return _open_world_surface(at)
 
@@ -307,6 +426,8 @@ func _open_world_surface(at: Vector3) -> String:
 	if scene == null or not ("zone" in scene) or scene.zone == null:
 		return "dirt"
 	var zone: Node = scene.zone
+	if zone.has_method("is_paved") and zone.is_paved(at) or zone.has_method("on_deck") and zone.on_deck(Vector2(at.x, at.z)):
+		return "concrete"
 	if zone.has_method("footstep_surface"):
 		return String(zone.footstep_surface(at))
 	return "dirt"
@@ -324,13 +445,18 @@ func _load_clips() -> void:
 			wav.loop_end = int(wav.get_length() * wav.mix_rate)
 		if stream:
 			_streams[clip_name] = stream
-	for clip_name: String in ZOMBIE_CUES.keys() + [TICK]:
-		if not _streams.has(clip_name):
+	for clip_name: String in TAKES:
+		_takes[clip_name] = range(1, TAKES[clip_name] + 1).map(
+				func(i: int) -> AudioStream: return load("%s%s_%d.wav" % [SOUNDSCAPE, clip_name, i]))
+	for cue: String in COURSE_CUES:
+		_streams[cue] = load(SOUNDSCAPE + cue + ".wav")
+	for clip_name: String in ZOMBIE_CUES:
+		if not _takes.has(clip_name):
 			_streams[clip_name] = load(ZOMBIE_FOLDER + clip_name + ".wav")
 
 
 func _build_pools() -> void:
-	for i in POOL_3D + POOL_MOVES:
+	for i in POOL_3D + POOL_MOVES + POOL_FEET:
 		var voice := AudioStreamPlayer3D.new()
 		voice.name = "WorldSfx3D_%d" % i
 		voice.bus = effects_bus()
@@ -340,13 +466,24 @@ func _build_pools() -> void:
 		voice.max_db = 0.0
 		voice.panning_strength = 0.85
 		add_child(voice)
-		(_pool_3d if i < POOL_3D else _pool_moves).append(voice)
+		(_pool_3d if i < POOL_3D else (_pool_moves if i < POOL_3D + POOL_MOVES else _pool_feet)).append(voice)
 	for i in POOL_2D:
 		var voice := AudioStreamPlayer.new()
 		voice.name = "WorldSfx2D_%d" % i
 		voice.bus = effects_bus()
 		add_child(voice)
 		_pool_2d.append(voice)
+	for kind: String in MARKS:
+		_marks[kind] = AudioStreamPlayer.new()
+		_marks[kind].name = "Mark" + kind.capitalize()
+		_marks[kind].bus = effects_bus()
+		add_child(_marks[kind])
+	for i in 3:
+		var voice := AudioStreamPlayer.new()
+		voice.name = "Course_%d" % i
+		voice.bus = effects_bus()
+		add_child(voice)
+		_course.append(voice)
 
 
 func _take_3d() -> AudioStreamPlayer3D:
@@ -383,6 +520,15 @@ func _take_2d() -> AudioStreamPlayer:
 
 func effects_bus() -> StringName:
 	return &"Effects" if AudioServer.get_bus_index("Effects") >= 0 else &"Master"
+
+
+## The timed challenges run themselves. A listener follows each one and voices what happens.
+func _watch_course() -> void:
+	var scene := get_tree().current_scene
+	if scene and scene != _course_scene:
+		_course_scene = scene
+		if scene.scene_file_path in COURSE_SCENES:
+			scene.add_child(COURSE_AUDIO.new())
 
 
 func _sync_ambience() -> void:

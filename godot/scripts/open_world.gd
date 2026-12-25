@@ -30,6 +30,7 @@ const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
+const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -139,6 +140,7 @@ var _events: WorldEvents
 var public_events: PublicWorldEvents
 var poi_gens
 var extract_beacons
+var benches
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -309,6 +311,10 @@ func _furnish() -> void:
 	extract_beacons.setup(zone, player)
 	extract_beacons.stash = stash
 	add_child(extract_beacons)
+	benches = WeaponBenches.new()
+	benches.setup(zone, player)
+	benches.generators = poi_gens
+	add_child(benches)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -1428,7 +1434,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif stash and stash.ui_open():
+	elif (stash and stash.ui_open()) or (benches and benches.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1526,9 +1532,22 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if stash.ui_open():
 			stash_free = true
 		stash.tick(stash_free, key, pressed)
+	if benches:
+		var bench_free := free
+		if loot and loot.hud and loot.hud.offered() != "":
+			bench_free = false
+		if wrecks and wrecks.offered() != "":
+			bench_free = false
+		if stash and (stash.ui_open() or stash.offered() != ""):
+			bench_free = false
+		if benches.ui_open():
+			bench_free = true
+		benches.tick(bench_free, key, pressed)
 	if landmarks:
 		var marks_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
 		if stash and (stash.ui_open() or stash.offered() != ""):
+			marks_free = false
+		if benches and (benches.ui_open() or benches.offered() != ""):
 			marks_free = false
 		landmarks.tick(marks_free, key, pressed)
 

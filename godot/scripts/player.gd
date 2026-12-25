@@ -170,6 +170,8 @@ func _ready() -> void:
 	humanoid.setup(Boot.player_female, practice_range, Boot.player_skin, Boot.player_tint)
 	if humanoid.get("_rifle"):
 		humanoid._rifle.use_saved_build = true
+	if not WeaponBuild.changed.is_connected(_on_weapon_build_changed):
+		WeaponBuild.changed.connect(_on_weapon_build_changed)
 
 	_audio = Node.new()
 	_audio.set_script(load("res://scripts/gun_audio.gd"))
@@ -197,6 +199,15 @@ func _ready() -> void:
 	movement_tech.set_script(load("res://scripts/player_movement_tech.gd"))
 	add_child(movement_tech)
 	movement_tech.setup(self)
+
+
+func _on_weapon_build_changed() -> void:
+	if humanoid and humanoid.has_method("refresh_weapon"):
+		humanoid.refresh_weapon()
+	if weapon != "" and _ammo.has(weapon):
+		var bag: Dictionary = _ammo[weapon]
+		bag["mag"] = mini(int(bag["mag"]), mag_capacity(weapon))
+		_ammo[weapon] = bag
 
 
 func take_damage(amount: float) -> void:
@@ -961,8 +972,8 @@ func _shoot(gun: Dictionary) -> void:
 		bag["mag"] = int(bag["mag"]) - 1
 		_ammo[weapon] = bag
 	if _audio:
-		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon))
-	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self)
+		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon))
+	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon))
 	var mode := String(gun["mode"])
 	if mode == "rocket":
 		_shot_left = 0.12

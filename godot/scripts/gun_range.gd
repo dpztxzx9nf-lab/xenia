@@ -95,6 +95,7 @@ var _round_active := false
 var _free_bay := -2
 var _free_directory: Label
 var _gunsmith_prompt: Label
+var _attach_overlay: CanvasLayer
 enum { USE_NONE = -1, USE_START = -2, USE_CANCEL = -3 }  # Zero and up is a slot on the weapon wall.
 var _gunsmith_bench := Vector3(-4.4, 0.0, 3.4)
 const GUNSMITH_REACH := 2.15
@@ -263,9 +264,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_set_loadout(not _loadout.visible)
 		return
+	if _attach_overlay and _attach_overlay.is_open():
+		if event.is_action_pressed("interact") or event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_attach_overlay.close()
+		return
 	if _mode == "free" and not _loadout.visible and event.is_action_pressed("interact") and _near_gunsmith():
 		get_viewport().set_input_as_handled()
-		_open_gunsmith()
+		_open_attach_overlay()
 		return
 	if _mode == "free" and not _loadout.visible and _use != USE_NONE and event.is_action_pressed("interact"):
 		get_viewport().set_input_as_handled()
@@ -1088,6 +1094,8 @@ func _build_ui() -> void:
 		_top_hud.add_child(_gunsmith_prompt)
 		_hud_labels.append(_gunsmith_prompt)
 		_gunsmith_prompt.hide()
+		_attach_overlay = preload("res://scripts/weapon_attach_overlay.gd").new()
+		add_child(_attach_overlay)
 		_hud_labels.append_array(_drill.build_hud(hud))
 		_build_use_prompt(hud)
 
@@ -1206,7 +1214,7 @@ func _update_gunsmith_prompt() -> void:
 	_gunsmith_prompt.visible = near
 	if near:
 		var use := Settings.pad_binding_label("interact", Settings.values) if not Input.get_connected_joypads().is_empty() else Settings.binding_label("interact", Settings.values)
-		_gunsmith_prompt.text = "%s   USE GUNSMITH" % use.to_upper()
+		_gunsmith_prompt.text = "%s   USE WEAPON BENCH" % use.to_upper()
 
 
 func _open_gunsmith() -> void:
@@ -1214,6 +1222,13 @@ func _open_gunsmith() -> void:
 	Boot.map_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
+
+
+func _open_attach_overlay() -> void:
+	if _attach_overlay == null:
+		_attach_overlay = preload("res://scripts/weapon_attach_overlay.gd").new()
+		add_child(_attach_overlay)
+	_attach_overlay.open_for(player)
 
 
 func _build_gunsmith_bench() -> void:
@@ -1224,8 +1239,8 @@ func _build_gunsmith_bench() -> void:
 	_box(at + Vector3(0.0, 1.34, -0.30), Vector3(1.56, 0.56, 0.05), Boot.matte(Color("20272E")))
 	for x in [-0.62, 0.62]:
 		_box(at + Vector3(x, 1.02, -0.30), Vector3(0.06, 0.12, 0.04), Boot.matte(Color("3A3328")))
-	_world_label("GUNSMITH", at + Vector3(0.0, 1.43, -0.26), Color("9BE7B0"), 56, 0.0046)
-	_world_label("CUSTOMIZE YOUR WEAPON", at + Vector3(0.0, 1.19, -0.26), Color("E6ECF0"), 28, 0.0036)
+	_world_label("WEAPON BENCH", at + Vector3(0.0, 1.43, -0.26), Color("9BE7B0"), 56, 0.0046)
+	_world_label("FIT ATTACHMENTS", at + Vector3(0.0, 1.19, -0.26), Color("E6ECF0"), 28, 0.0036)
 
 
 func _label(value: String, font_size: int) -> Label:

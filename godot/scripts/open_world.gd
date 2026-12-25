@@ -20,6 +20,7 @@ const LiveSocial := preload("res://scripts/live_social.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
+const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -111,6 +112,7 @@ var _marks_before: Array[Vector3] = []
 var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
+var loot: LootCrates
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
@@ -219,7 +221,8 @@ func _make_world() -> void:
 	preload("res://scripts/map_kit.gd").hold_effects(zone)
 
 
-## What only this world has: the camp's supplies, the lamps after dark and the compass.
+## What only this world has: the camp's supplies, the lamps after dark, the compass and the
+## loot crates.
 func _furnish() -> void:
 	var supplies := CampSupplies.new()
 	add_child(supplies)
@@ -241,6 +244,9 @@ func _furnish() -> void:
 	player_emotes.setup(self, player)
 	add_child(player_emotes)
 	_run_view.top = FieldHud.BELOW
+	loot = LootCrates.new()
+	loot.setup(zone, player, not Net.using_dedicated)
+	add_child(loot)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -352,6 +358,7 @@ func _process(delta: float) -> void:
 	if _riding() or _ride_lock:
 		_prompt.text = ""
 		_hold_back.visible = false
+		_tick_loot(false, "", false)
 	else:
 		_tick_interact(delta)
 	_ride_lock = _riding()
@@ -1263,6 +1270,21 @@ func _tick_interact(delta: float) -> void:
 	_prompt.text = text
 	_hold_back.visible = hold >= 0.0
 	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
+	_tick_loot(text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _seat_near(), key, pressed)
+
+
+## A world that furnishes itself differently has no crates.
+func _tick_loot(free: bool, key: String, pressed: bool) -> void:
+	if loot:
+		loot.tick(free, key, pressed)
+
+
+## A vehicle in reach has the same key and a prompt of its own.
+func _seat_near() -> bool:
+	for buggy: Node3D in buggies.values():
+		if buggy.seat_in_reach(player) >= 0:
+			return true
+	return false
 
 
 func _add_to_state(st: Dictionary) -> void:

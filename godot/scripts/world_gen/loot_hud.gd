@@ -1,0 +1,138 @@
+extends CanvasLayer
+## What the loot crates say on the screen: the key to press at a crate or a weapon, and a
+## short stack of notes for what was just picked up.
+
+const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+
+const INK := Color("FFF4D6")
+const GOLD := Color("F7B317")
+const PLATE := Color(0.045, 0.07, 0.10, 0.80)
+## Under the crosshair, and under the crate itself for someone standing at it.
+const OFFER_AT := 214.0
+const HOLD := 2.6
+const MOST := 3
+
+var _offer: PanelContainer
+var _key: Label
+var _words: Label
+var _notes: VBoxContainer
+var _place: Control
+
+
+func _init() -> void:
+	name = "LootHud"
+	layer = 7
+	_place = _anchor(Control.PRESET_CENTER)
+	_offer = _plate(GOLD)
+	_offer.visible = false
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	_offer.add_child(line)
+	_key = _label(line, 22, GOLD)
+	_words = _label(line, 22, INK)
+	_place.add_child(_offer)
+	_centre(_offer, OFFER_AT)
+	_notes = VBoxContainer.new()
+	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notes.alignment = BoxContainer.ALIGNMENT_END
+	_notes.add_theme_constant_override("separation", 6)
+	var low := _anchor(Control.PRESET_CENTER_BOTTOM)
+	low.add_child(_notes)
+	_notes.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_notes.position = Vector2(0, -120)
+
+
+func _ready() -> void:
+	_apply_settings()
+	Settings.changed.connect(_apply_settings)
+
+
+func _process(_delta: float) -> void:
+	visible = not Boot.map_open
+
+
+## "" for the key puts the prompt away.
+func offer(key: String, words: String) -> void:
+	_offer.visible = key != ""
+	if key != "":
+		_key.text = "[%s]" % key
+		_words.text = words
+
+
+func offered() -> String:
+	return "%s %s" % [_key.text, _words.text] if _offer.visible else ""
+
+
+func toast(words: String, tint: Color) -> void:
+	while _notes.get_child_count() >= MOST:
+		var oldest := _notes.get_child(0)
+		_notes.remove_child(oldest)
+		oldest.queue_free()
+	var note := _plate(tint)
+	note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var label := _label(note, 24, INK)
+	label.text = words
+	HUD_PREFS.contrast_label(label)
+	_notes.add_child(note)
+	note.modulate.a = 0.0
+	var fade := note.create_tween()
+	fade.tween_property(note, "modulate:a", 1.0, 0.12)
+	fade.tween_interval(HOLD)
+	fade.tween_property(note, "modulate:a", 0.0, 0.35)
+	fade.tween_callback(note.queue_free)
+
+
+## What the notes say now, oldest first.
+func toasts() -> PackedStringArray:
+	var said := PackedStringArray()
+	for note in _notes.get_children():
+		if not note.is_queued_for_deletion():
+			said.append((note.get_child(0) as Label).text)
+	return said
+
+
+func _anchor(preset: Control.LayoutPreset) -> Control:
+	var group := Control.new()
+	group.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	group.set_anchors_preset(preset)
+	add_child(group)
+	return group
+
+
+func _centre(what: Control, down: float) -> void:
+	what.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	what.position = Vector2(0, down)
+
+
+## A dark plate with a bar of colour down its left side.
+static func _plate(tint: Color) -> PanelContainer:
+	var plate := PanelContainer.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = PLATE
+	skin.set_corner_radius_all(8)
+	skin.border_width_left = 5
+	skin.border_color = tint
+	skin.content_margin_left = 18
+	skin.content_margin_right = 16
+	skin.content_margin_top = 5
+	skin.content_margin_bottom = 6
+	plate.add_theme_stylebox_override("panel", skin)
+	return plate
+
+
+static func _label(into: Control, size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", tint)
+	into.add_child(label)
+	return label
+
+
+func _apply_settings() -> void:
+	for group: Control in [_place, _notes.get_parent()]:
+		group.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	for label: Label in [_key, _words]:
+		HUD_PREFS.contrast_label(label)

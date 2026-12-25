@@ -1,0 +1,47 @@
+extends RefCounted
+## Where the loot crates stand: two to four at each of the eight places.
+##
+## [pad, kind, x, y, z, yaw]: metres from the pad's middle, y only near enough to say which
+## floor is meant (the crate finds the floor itself) or NAN for whatever is outdoors there, yaw in degrees with the front to +z at 0.
+## Behind each there must be room for the lid; tools/qa_loot_crates.gd checks all of it.
+
+const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
+
+const SUPPLY := Meshes.Kind.SUPPLY
+const MED := Meshes.Kind.MED
+const AMMO := Meshes.Kind.AMMO
+
+const SPOTS: Array[Array] = [
+	# The plaza behind the bench, the town hall's floor, the food mart at the pumps.
+	[&"main_street", SUPPLY, -20.6, 0.1, -15.4, 0.0],
+	[&"main_street", MED, -42.0, 0.1, 5.4, 90.0],
+	[&"main_street", AMMO, -27.6, 0.1, 37.0, 0.0],
+	# Under the shelter, on the store's porch, by the fire.
+	[&"camp", SUPPLY, 22.4, 0.1, 12.0, -90.0],
+	[&"camp", MED, 18.2, 0.1, -16.4, -90.0],
+	[&"camp", AMMO, -1.6, 0.0, 34.6, 135.0],
+	# Inside the great lodge, on its deck, beside the helipad.
+	[&"timber_lodge", SUPPLY, -34.0, 0.1, -11.6, 0.0],
+	[&"timber_lodge", MED, -25.7, 0.1, -2.8, 90.0],
+	[&"timber_lodge", AMMO, 38.0, 0.0, 14.0, -90.0],
+	# Up on the lookout's deck, by the rangers' door, at the helipad.
+	[&"fire_lookout", SUPPLY, 1.6, 13.0, -18.3, 0.0],
+	[&"fire_lookout", MED, 33.1, 0.1, 1.3, 135.0],
+	[&"fire_lookout", AMMO, 14.0, 0.0, 24.0, -90.0],
+	# The motel's upper walkway, the gas station's mart, the shade of the rest stop.
+	[&"desert_rose_motel", MED, -40.4, 3.3, -37.8, 90.0],
+	[&"desert_rose_motel", SUPPLY, 28.0, 0.0, -30.0, 0.0],
+	[&"desert_rose_motel", AMMO, -28.4, 0.1, 35.0, 0.0],
+	# Outside hangar 2, the control tower's deck, the fuel depot.
+	[&"airfield", SUPPLY, -57.4, 0.1, -40.0, 0.0],
+	[&"airfield", AMMO, -55.4, 0.1, -40.0, 0.0],
+	[&"airfield", MED, 3.6, 19.2, -62.4, 0.0],
+	# The upper yard, the net loft's dock, the quay, the shelter at the end of the pier.
+	[&"kelp_bay_port", SUPPLY, 38.0, 0.1, 64.4, 0.0],
+	[&"kelp_bay_port", MED, -44.0, 1.1, 58.0, 180.0],
+	[&"kelp_bay_port", AMMO, -40.0, NAN, 292.0, 0.0],
+	# At the foot of the light, on the keeper's porch, under the picnic shelter.
+	[&"lighthouse", SUPPLY, 89.4, 0.1, 80.6, -45.0],
+	[&"lighthouse", MED, 27.0, 0.1, 51.0, 210.0],
+	[&"lighthouse", AMMO, -0.4, 0.1, 47.8, 10.0],
+]

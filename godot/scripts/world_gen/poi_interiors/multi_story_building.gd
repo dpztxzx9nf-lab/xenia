@@ -23,6 +23,8 @@ const PARAPET := 0.95
 const DOOR := Vector2(1.35, 2.2)
 const WINDOW := Vector2(1.45, 1.35)
 const HATCH := 1.05
+## A flanking hole on the +x wall, filled by a breachable masonry panel until it is blown.
+const BREACH_SIDE := Rect2(1.7, 0.0, 1.3, 2.25)
 
 var pad := &""
 var title := ""
@@ -147,9 +149,11 @@ func _outer_walls() -> void:
 		Rect2(-0.7, 0.95, WINDOW.x, WINDOW.y),
 		Rect2(-0.7, STOREY + 0.95, WINDOW.x, WINDOW.y),
 	]
+	var breach_holes: Array[Rect2] = side_holes.duplicate()
+	breach_holes.append(BREACH_SIDE)
 	_facade(_shell, Vector3(0, 0, DEEP * 0.5), 0.0, WIDE, tall, front_holes, tint)
 	_facade(_shell, Vector3(0, 0, -DEEP * 0.5), PI, WIDE, tall, back_holes, tint)
-	_facade(_shell, Vector3(WIDE * 0.5, 0, 0), PI * 0.5, DEEP, tall, side_holes, tint)
+	_facade(_shell, Vector3(WIDE * 0.5, 0, 0), PI * 0.5, DEEP, tall, breach_holes, tint)
 	_facade(_shell, Vector3(-WIDE * 0.5, 0, 0), -PI * 0.5, DEEP, tall, side_holes, tint)
 
 

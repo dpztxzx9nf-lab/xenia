@@ -630,6 +630,9 @@ func explode(at: Vector3, plan: Dictionary) -> void:
 	_light_barrels(at, radius)
 	_wear_vehicles(at, radius, plan["wear"])
 	_hurt_near(at, plan)
+	var wreck: Variant = _world.get_node_or_null("WorldDestruction") if _world else null
+	if is_instance_valid(wreck) and wreck.has_method("try_breach_at"):
+		wreck.try_breach_at(at, radius, float(plan["damage"]))
 
 
 func _break_near(at: Vector3, radius: float, damage: float) -> void:

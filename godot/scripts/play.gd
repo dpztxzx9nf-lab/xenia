@@ -21,6 +21,7 @@ var _crosshair: Control
 var _weapon_label: Label
 var _ammo_label: Label
 var _action_hint: Label
+var _kick_key := "V"
 var _world_chat: Control
 var _chat_hint: Label
 var _chat_previous_mouse: Input.MouseMode = Boot.gameplay_mouse_mode()
@@ -108,6 +109,7 @@ func _setup_online() -> void:
 	Net.peer_left.connect(_on_peer_left)
 	player.net_shot.connect(_on_local_shot)
 	player.net_swing.connect(_on_local_swing)
+	player.net_kick.connect(_on_local_kick)
 	# Later arrivals start a few steps to the side so players do not stand in one spot.
 	if Net.slot > 0 and Net.mmo_spawn_dir == Vector3.ZERO:
 		_spawn_offset = SPAWN_OFFSETS[(Net.slot - 1) % SPAWN_OFFSETS.size()]
@@ -232,6 +234,12 @@ func _on_local_swing() -> void:
 		Net.send({"t": "shot", "swing": true})
 
 
+## A game from before the kick shows it as a swing.
+func _on_local_kick() -> void:
+	if Net.is_online():
+		Net.send({"t": "shot", "swing": true, "kick": true})
+
+
 func _online_tick(delta: float) -> void:
 	if player == null:
 		return
@@ -352,7 +360,8 @@ func _process(_delta: float) -> void:
 		_ammo_label.visible = ammo != "" and not Boot.map_open
 	if _action_hint:
 		var swings: bool = String(player.weapon) == "" or Weapons.is_melee(player.weapon)
-		_action_hint.text = "WHEEL SWITCH    SWING" if swings else "WHEEL SWITCH    FIRE    R RELOAD"
+		var does := "TAP SWING    HOLD SMASH" if player.weapon != "" and swings else ("SWING" if swings else "FIRE    R RELOAD")
+		_action_hint.text = "WHEEL SWITCH    %s    %s KICK" % [does, _kick_key]
 		_action_hint.visible = not Boot.map_open
 
 
@@ -546,8 +555,8 @@ func _build_hud() -> void:
 
 	_action_hint = Label.new()
 	_action_hint.text = "LEFT CLICK  -  SWING"
-	_action_hint.position = Vector2(-400, -56)
-	_action_hint.size.x = 400
+	_action_hint.position = Vector2(-640, -56)
+	_action_hint.size.x = 640
 	_action_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_action_hint.add_theme_font_size_override("font_size", 16)
 	_action_hint.add_theme_color_override("font_color", Color.WHITE)
@@ -571,11 +580,13 @@ func _build_hud() -> void:
 	_hud_right.add_child(_ammo_label)
 
 	layer.add_child(preload("res://scripts/combat_hud.gd").new(player))
+	layer.add_child(preload("res://scripts/stamina_bar.gd").new(player))
 	Settings.changed.connect(_apply_hud_settings)
 	_apply_hud_settings()
 
 
 func _apply_hud_settings() -> void:
+	_kick_key = Settings.binding_label("kick", Settings.values).to_upper()
 	var size_factor := HUD_PREFS.hud_scale()
 	for group: Control in [_hud_left, _hud_right, _map_hud, _net_label, _chat_hint]:
 		if is_instance_valid(group):

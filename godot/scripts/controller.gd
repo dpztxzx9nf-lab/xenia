@@ -7,6 +7,8 @@ const BUTTONS := {
 	&"sprint": JOY_BUTTON_LEFT_STICK, &"pad_context": JOY_BUTTON_BACK,
 	&"pad_back": JOY_BUTTON_B, &"toggle_camera_view": JOY_BUTTON_RIGHT_STICK,
 	&"swap_camera_shoulder": JOY_BUTTON_RIGHT_SHOULDER,
+	# The same button: it kicks, and swaps shoulders while aiming.
+	&"kick": JOY_BUTTON_RIGHT_SHOULDER,
 	&"interact": JOY_BUTTON_DPAD_UP,
 }
 const UI_BUTTONS := {
@@ -57,6 +59,6 @@ func _set_button(action: StringName, button: JoyButton) -> void:
 func consume_gameplay_button(event: InputEvent) -> void:
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
 		return
-	for action in ["jump", "crouch", "reload", "weapon_next", "weapon_prev", "sprint", "weapon_aim", "attack", "toggle_camera_view", "swap_camera_shoulder"]:
+	for action in ["jump", "crouch", "reload", "weapon_next", "weapon_prev", "sprint", "weapon_aim", "attack", "toggle_camera_view", "swap_camera_shoulder", "kick"]:
 		if event.is_action_pressed(action):
 			Input.action_release(action)

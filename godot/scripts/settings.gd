@@ -12,14 +12,18 @@ const BIND_ACTIONS := {
 	"jump": "Jump", "sprint": "Sprint", "crouch": "Crouch",
 	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload", "interact": "Use / Revive",
 	"weapon_next": "Next slot", "weapon_prev": "Previous slot",
-	"toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder",
+	"toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder", "kick": "Kick / Shove",
 }
 const PAD_BIND_ACTIONS := {
 	"jump": "Jump", "sprint": "Sprint", "crouch": "Crouch",
 	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload",
 	"weapon_next": "Next slot", "weapon_prev": "Previous slot",
-	"pad_context": "Map / Range loadout", "toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder",
+	"pad_context": "Map / Range loadout", "toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder (aiming)",
+	"kick": "Kick / Shove",
 }
+## These may sit on the same key or button as the kick. On foot it kicks. In a vehicle or a menu,
+## or while aiming with a controller, it does the other.
+const SHARED_WITH_KICK := ["toggle_camera_view", "swap_camera_shoulder"]
 const PAD_BUTTON_LABELS := {
 	JOY_BUTTON_A: "A / Cross", JOY_BUTTON_B: "B / Circle", JOY_BUTTON_X: "X / Square",
 	JOY_BUTTON_Y: "Y / Triangle", JOY_BUTTON_BACK: "View / Create",
@@ -448,6 +452,19 @@ func _event_for(token: String) -> InputEvent:
 	return null
 
 
+static func _may_share(action: String, other: String) -> bool:
+	return action == "kick" and other in SHARED_WITH_KICK or other == "kick" and action in SHARED_WITH_KICK
+
+
+# The kick came later than the bindings some players had already saved. Whatever they put on its
+# key, or on the new one for the view, stays theirs alone.
+func _is_taken(action: String, event: InputEvent, custom: Dictionary, is_pad: bool) -> bool:
+	if action not in ["kick", "toggle_camera_view"]:
+		return false
+	var token := _pad_token_for(event) if is_pad else _token_for(event)
+	return custom.keys().any(func(other: String) -> bool: return other != action and custom[other] == token and not _may_share(action, other))
+
+
 func _binding_issue(action: String, token: String, draft: Dictionary) -> String:
 	var e := _event_for(token)
 	if e == null:
@@ -459,7 +476,7 @@ func _binding_issue(action: String, token: String, draft: Dictionary) -> String:
 		return "Use a key or mouse button for this action."
 	var custom: Dictionary = draft.get("binds", {})
 	for other in _input_defaults:
-		if String(other) == action:
+		if String(other) == action or _may_share(action, String(other)):
 			continue
 		if custom.has(String(other)):
 			if custom[String(other)] == token:
@@ -535,7 +552,7 @@ func _pad_binding_issue(action: String, token: String, draft: Dictionary) -> Str
 		return "Pick a button other than A or B so you can still navigate menus."
 	var custom: Dictionary = draft.get("pad_binds", {})
 	for other in PAD_BIND_ACTIONS:
-		if other == action:
+		if other == action or _may_share(action, other):
 			continue
 		if custom.has(other):
 			if custom[other] == token:
@@ -617,6 +634,8 @@ func _apply_bindings() -> void:
 		var name := String(action)
 		for event: InputEvent in _input_defaults.get(action, []):
 			var is_pad := event is InputEventJoypadMotion or event is InputEventJoypadButton
+			if _is_taken(name, event, pad if is_pad else keys, is_pad):
+				continue
 			if (is_pad and not pad.has(name)) or (not is_pad and not keys.has(name)):
 				InputMap.action_add_event(action, event)
 		if keys.has(name):

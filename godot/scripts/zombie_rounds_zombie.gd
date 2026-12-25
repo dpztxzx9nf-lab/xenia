@@ -60,6 +60,10 @@ func _pierced(zone: int) -> bool:
 	return not is_commander() and super._pierced(zone)
 
 
+func _cleft() -> bool:
+	return not is_commander() and super._cleft()
+
+
 func _through(part: int) -> float:
 	return COMMAND_THROUGH[part] if is_commander() else super._through(part)
 

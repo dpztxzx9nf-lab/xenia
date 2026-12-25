@@ -81,7 +81,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	var used := with if with != "" else ("rpg" if zone == Zombie.Zone.BLAST else weapon)
 	var dealt := super._hurt_combat_target(node, amount * float(Upgrades.DAMAGE[tier_of(used)]), zone, with)
 	# One round counts once, however many pellets or zombies that was.
-	if dealt > 0.0 and used not in ["", "chainsaw"] and not Weapons.is_melee(used) and _last_hit != rounds_fired:
+	if dealt > 0.0 and used not in ["", "chainsaw", "kick"] and not Weapons.is_melee(used) and _last_hit != rounds_fired:
 		_last_hit = rounds_fired
 		rounds_hit += 1
 	return dealt

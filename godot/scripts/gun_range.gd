@@ -1107,6 +1107,7 @@ func _build_ui() -> void:
 	_crosshair=DYNAMIC_RETICLE.new()
 	_crosshair.player=player
 	hud.add_child(_crosshair)
+	hud.add_child(preload("res://scripts/stamina_bar.gd").new(player))
 	var combat: Control = preload("res://scripts/combat_hud.gd").new(player)
 	hud.add_child(combat)
 	player.hit_damage.disconnect(combat._on_damage)

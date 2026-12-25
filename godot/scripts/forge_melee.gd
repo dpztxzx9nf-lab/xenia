@@ -49,10 +49,20 @@ static func camp_hatchet(m: Kit) -> void:
 		[brush, brush, forged, forged, forged, forged, brush, bright])
 
 
+## Paint that has been outdoors: deeper than new red, so sun and glow do not bleach it.
+const WORN_RED := Color(0.460, 0.022, 0.018, 1.5 / 16.0)
+const SATIN := Color(0.150, 0.158, 0.178, 2.5 / 16.0)
+
+
 static func crowbar(m: Kit) -> void:
-	m.ink("red")
-	m.bar([[-0.135, 0.0, 0.0118, 0.0118], [0.335, 0.0, 0.0118, 0.0118]], 6, 2.0, true)
-	m.paint = Color(0.150, 0.158, 0.178, 2.5 / 16.0)
+	m.paint = WORN_RED
+	m.bar([[-0.118, 0.0, 0.0118, 0.0118], [0.318, 0.0, 0.0118, 0.0118]], 6, 2.0, true)
+	# Rubbed through to bare steel where it is gripped and where it bites, with one long scrape.
+	m.paint = Color(0.290, 0.300, 0.325, 2.5 / 16.0)
+	m.bar([[-0.135, 0.0, 0.0113, 0.0113], [-0.117, 0.0, 0.0113, 0.0113]], 6, 2.0, true)
+	m.bar([[0.317, 0.0, 0.0113, 0.0113], [0.335, 0.0, 0.0113, 0.0113]], 6, 2.0, true)
+	m.box(Vector3(0.236, 0.0, 0.0), Vector3(0.052, 0.0060, 0.0211), 0.0004)
+	m.paint = SATIN
 	# The tail flattens into a chisel that is bent a little forward.
 	m.bar([[-0.232, -0.0170, 0.0012, 0.0185], [-0.215, -0.0125, 0.0042, 0.0180], [-0.185, -0.0050, 0.0080, 0.0150], [-0.158, 0.0, 0.0112, 0.0122], [-0.134, 0.0, 0.0112, 0.0112]], 6, 2.0, true)
 	var round_line := [[0.334, 0.0, 0.0112, 0.0112]]
@@ -73,8 +83,11 @@ static func crowbar(m: Kit) -> void:
 static func baseball_bat(m: Kit) -> void:
 	m.ink("ash")
 	m.lathe([Vector2(-0.150, 0.0), Vector2(-0.150, 0.0170), Vector2(-0.147, 0.0225), Vector2(-0.142, 0.0245), Vector2(-0.136, 0.0235), Vector2(-0.130, 0.0165)], 28)
-	m.ink("blue")
+	# Sports tape, greyed by hands, with a dark band to finish it.
+	m.paint = Color(0.440, 0.430, 0.400, 5.5 / 16.0)
 	m.wound([[-0.131, 0.0, 0.0140, 0.0140], [-0.060, 0.0, 0.0132, 0.0132], [0.060, 0.0, 0.0134, 0.0134], [0.125, 0.0, 0.0142, 0.0142]], 0.0105, 0.0011, 20)
+	m.ink("rubber")
+	m.lathe([Vector2(0.112, 0.0140), Vector2(0.112, 0.0156), Vector2(0.128, 0.0158), Vector2(0.128, 0.0138)], 24)
 	m.ink("ash")
 	var body := Kit.eased([[0.124, 0.0, 0.0138, 0.0138], [0.190, 0.0, 0.0152, 0.0152], [0.270, 0.0, 0.0190, 0.0190], [0.350, 0.0, 0.0250, 0.0250], [0.430, 0.0, 0.0310, 0.0310],
 		[0.510, 0.0, 0.0340, 0.0340], [0.600, 0.0, 0.0345, 0.0345], [0.655, 0.0, 0.0335, 0.0335], [0.674, 0.0, 0.0290, 0.0290], [0.683, 0.0, 0.0200, 0.0200], [0.686, 0.0, 0.0060, 0.0060]], 3)
@@ -167,14 +180,14 @@ static func fire_axe(m: Kit) -> void:
 	m.wound([[-0.300, 0.0000, 0.0172, 0.0132], [-0.200, 0.0060, 0.0172, 0.0132]], 0.0110, 0.0011, 20)
 	m.ink("steel")
 	m.box(Vector3(0.4710, 0.0, 0.0), Vector3(0.0022, 0.0270, 0.0036), 0.0005)
-	var red: Color = Kit.INK["red"]
-	var bright: Color = Kit.INK["edge"]
+	var red := WORN_RED
+	var bright := Color(0.500, 0.515, 0.550, 2.5 / 16.0)
 	var steel: Color = Kit.INK["steel"]
-	# The bit: a red cheek that flares to a wide bright edge.
+	# The bit: a red cheek that flares through bare steel to a wide ground edge.
 	m.axe([
 		[0.0240, 0.4000, 0.4540, 0.0180, 0.0], [-0.0220, 0.4000, 0.4540, 0.0180, 0.0], [-0.0360, 0.3980, 0.4560, 0.0130, 0.0], [-0.0720, 0.3880, 0.4640, 0.0085, -0.0010],
 		[-0.1000, 0.3720, 0.4740, 0.0062, -0.0040], [-0.1190, 0.3580, 0.4820, 0.0046, -0.0080], [-0.1380, 0.3460, 0.4880, 0.0004, -0.0120]],
-		[red, red, red, red, red, bright])
+		[red, red, red, red, steel, bright])
 	# The pick, drooping toward the hand.
 	m.axe([
 		[0.0230, 0.4020, 0.4520, 0.0180, 0.0], [0.0340, 0.4040, 0.4480, 0.0150, 0.0], [0.0700, 0.4030, 0.4330, 0.0105, 0.0], [0.0980, 0.3980, 0.4190, 0.0078, 0.0],

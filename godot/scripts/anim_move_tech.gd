@@ -162,19 +162,25 @@ func _prone(w: float, diving: bool) -> void:
 func _vault(w: float, mantle: bool) -> void:
 	var t := clampf(phase, 0.0, 1.0)
 	var over := sin(t * PI)  # 0 at take-off and landing, 1 over the ledge.
-	var lean := -0.70 if not mantle else -0.45
+	# Athletic forward lean over the obstacle, about 35 degrees.
+	var lean := -0.50 if not mantle else -0.38
 	turn("pelvis", right, lean * over * w)
-	turn("spine_01", right, -0.16 * over * w)
-	turn("spine_02", right, -0.10 * over * w)
-	turn("neck_01", right, 0.40 * over * w)
-	turn("Head", right, 0.30 * over * w)
-	# Lead knee comes up and over, trailing leg tucks behind.
-	var lead := at(0.12, 0.62 * over + 0.08, 0.30 + 0.10 * over)
-	var trail := at(-0.14, 0.50 * over + 0.08, -0.34)
-	leg("l", lead, at(0.16, 1.0, 1.0), over * w)
-	leg("r", trail, at(-0.2, 0.9, -1.0), over * w)
-	# Support hand plants down on the ledge.
-	arm("l", at(0.27, 0.30, 0.40), at(0.75, 0.55, 0.05), over * w)
+	turn("spine_01", right, -0.12 * over * w)
+	turn("spine_02", right, -0.08 * over * w)
+	# Head stays up and looks ahead over the landing zone.
+	turn("neck_01", right, 0.34 * over * w)
+	turn("Head", right, 0.26 * over * w)
+	# Lead leg (left): hip flexed forward, knee bent backward so the shin hangs down and back,
+	# ready to land past the ledge. The knee pole stays ahead, so the knee never bends forward.
+	var lead := at(0.12, 0.50 + 0.02 * over, 0.30 + 0.12 * over)
+	leg("l", lead, at(0.16, 1.0, 1.2), over * w)
+	# Trailing leg (right): thigh angled down and back, knee bent backward so the heel
+	# tucks up behind the thigh. Pole ahead of the knee keeps the bend anatomical.
+	var trail := at(-0.15, 0.86, -0.62)
+	leg("r", trail, at(-0.18, 0.55, 0.9), over * w)
+	point_foot("r", -fwd - up * 0.6, over * w)
+	# Support hand (left) reaches down and out to the left, clear of the lead shin, toward the ledge top.
+	arm("l", at(-0.34, 0.50, 0.22), at(-0.9, 0.9, -0.2), over * w)
 
 
 func _follow_gun(shoulder_before: Vector3, kind: String, w: float) -> void:

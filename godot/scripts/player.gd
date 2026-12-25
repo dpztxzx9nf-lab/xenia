@@ -25,7 +25,7 @@ const MELEE_RANGE := 2.3
 const MELEE_DAMAGE := 1.0
 const MELEE_COOLDOWN := 0.38
 const SPAWN_PAD := 0.05
-const MAX_CASINGS := 24
+const MAX_CASINGS := 36
 const HEADSHOT := 2.0
 const ATTACKER_NOTE_MS := 100
 const ATTACKER_REACH := 5.0
@@ -106,6 +106,7 @@ var _shot_dir := Vector3.ZERO
 var _picked_zone := 0
 var _wall_hit: Dictionary = {}
 var _casings: Array[MeshInstance3D] = []
+var _next_casing := 0
 var tactical := false
 var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
@@ -1100,6 +1101,7 @@ func _trace_combat_shot(from: Vector3, dir: Vector3, reach: float) -> Dictionary
 
 
 var _picked_contact := Vector3.ZERO
+var _contact := Vector3.ZERO  # Where the bullet now landing met the body, for its flinch.
 func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: float) -> Node:
 	var best: Node = null
 	var best_along := reach
@@ -1155,6 +1157,7 @@ func _world_hit(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 
 
 func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3:
+	_contact = _picked_contact if best != null else Vector3.ZERO
 	if best != null:
 		return _picked_contact
 	if _wall_hit.is_empty():
@@ -1165,10 +1168,16 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 
 ## Without a collider, the effect looks for what is at that point itself.
 func show_impact(at: Vector3, normal: Vector3, collider: Object = null, incoming: Vector3 = _shot_dir) -> void:
-	# A shotgun blast should cost at most two sprays, even at point blank.
+	# A shotgun blast should cost at most two sprays, even at point blank. Every pellet
+	# leaves its hole, though. The range keeps marks of its own, and blades leave none.
+	var marks := not practice_range and not Weapons.is_melee(weapon)
+	if not marks and _impact_count >= 2:
+		return
+	var surface := FX.surface_at(get_parent(), at, normal, collider)
+	if marks:
+		FX.mark(get_parent(), at, normal, surface, collider, weapon)
 	if _impact_count < 2:
 		_impact_count += 1
-		var surface := FX.surface_at(get_parent(), at, normal, collider)
 		FX.burst(get_parent(), at, normal, surface, incoming)
 		if not practice_range:
 			WorldSfx.play_impact("steel" if surface == "metal" else "dirt", at)
@@ -1220,6 +1229,8 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	_struck_ms = Time.get_ticks_msec()
 	if node is Zombie:
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
+		node.hit_at = _contact
+	_contact = Vector3.ZERO
 	amount *= damage_scale * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
@@ -1265,13 +1276,9 @@ func _tick_casing(delta: float) -> void:
 func _eject_casing(nth: int = -1) -> void:
 	if not WeaponHandling.PORTS.has(weapon) or humanoid == null:
 		return
-	var shell: MeshInstance3D = null
-	for spare in _casings:
-		if not spare.visible:
-			shell = spare
-			break
-	if shell == null:
-		return
+	# The one thrown longest ago, whether or not it is still lying about.
+	var shell := _casings[_next_casing]
+	_next_casing = (_next_casing + 1) % _casings.size()
 	shell.again()
 	var port: Array = WeaponHandling.PORTS[weapon]
 	shell.shape(float(port[1]), float(port[2]), bool(port[3]))

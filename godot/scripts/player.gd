@@ -183,6 +183,8 @@ func _ready() -> void:
 	motion_mode = MOTION_MODE_GROUNDED
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	Career.ensure_overlay()
+	Career.reset_travel()
 	movement_tech = Node.new()
 	movement_tech.set_script(load("res://scripts/player_movement_tech.gd"))
 	add_child(movement_tech)
@@ -565,7 +567,7 @@ func _tick_combat(delta: float) -> void:
 		_strike_in -= delta
 		if _strike_in < 0.0:
 			_strike()
-	if chat_controls_locked:
+	if chat_controls_locked or overlay_locked:
 		_pending_shot = false
 		_stop_saw()
 		return
@@ -729,7 +731,7 @@ func _bite(weight: float) -> void:
 
 
 func _tick_saw(delta: float, gun: Dictionary) -> void:
-	var held := Input.is_action_pressed("attack") and not _reloading and health > 0.0
+	var held := Input.is_action_pressed("attack") and not _reloading and health > 0.0 and not chat_controls_locked and not overlay_locked
 	if not held:
 		_stop_saw(not _reloading and health > 0.0 and float(_ammo[weapon]["mag"]) > 0.0)
 		_dry_held = false
@@ -792,7 +794,7 @@ func _stop_saw(ticking_over: bool = false) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or match_controls_locked or dying:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying:
 		return
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion \
 			or event is InputEventMouseButton or event is InputEventKey):
@@ -832,7 +834,7 @@ func _update_modal_release_gate() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
 	if event.is_action_pressed("reload"):
@@ -1259,6 +1261,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
+		Career.note_kill(weapon, zone == Zombie.Zone.HEAD)
 	return felt if not bool(node.get("dead")) or killed else 0.0
 
 
@@ -1354,7 +1357,7 @@ func _clear_control_latches() -> void:
 func is_aiming() -> bool:
 	if practice_movement_only:
 		return false
-	if Boot.map_open or match_controls_locked or chat_controls_locked or dying \
+	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
 	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")
@@ -1363,22 +1366,22 @@ func is_aiming() -> bool:
 func _update_stance_inputs() -> bool:
 	var aim_toggle := bool(Settings.get_value("toggle_aim"))
 	var crouch_toggle := bool(Settings.get_value("toggle_crouch"))
-	if not aim_toggle or chat_controls_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
+	if not aim_toggle or chat_controls_locked or overlay_locked or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		_aim_latched = false
 	elif Input.is_action_just_pressed("weapon_aim"):
 		_aim_latched = not _aim_latched
-	if not crouch_toggle or chat_controls_locked or _fixed_practice_stance():
+	if not crouch_toggle or chat_controls_locked or overlay_locked or _fixed_practice_stance():
 		_crouch_latched = false
 	elif Input.is_action_just_pressed("crouch") and not _modal_held_actions.has(&"crouch"):
 		_crouch_latched = not _crouch_latched
-	return not chat_controls_locked and not _fixed_practice_stance() \
+	return not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() \
 			and (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch")))
 
 
 func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -> bool:
-	var eligible := moving and not crouching and not aiming and not chat_controls_locked
+	var eligible := moving and not crouching and not aiming and not chat_controls_locked and not overlay_locked
 	var toggle := bool(Settings.get_value("toggle_sprint"))
-	var pressed := not chat_controls_locked and Input.is_action_just_pressed("sprint")
+	var pressed := not chat_controls_locked and not overlay_locked and Input.is_action_just_pressed("sprint")
 	_shift_tap_age += delta
 	# A quick second press upgrades an active sprint instead of switching it off.
 	var double_tap := pressed and eligible and not tactical and _shift_tap_age <= TAC_DOUBLE_TAP
@@ -1488,7 +1491,7 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
@@ -1527,7 +1530,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if not is_on_floor():
 			radial -= GRAVITY * delta
-		elif not chat_controls_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
+		elif not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
 				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()):
 			radial = JUMP_VELOCITY
 			WorldSfx.play_jump(global_position)
@@ -1542,6 +1545,7 @@ func _physics_process(delta: float) -> void:
 	velocity = tangent + up * radial
 	if not skip_slide:
 		move_and_slide()
+	Career.note_travel(self)
 	if movement_tech:
 		movement_tech.after_move(delta, up)
 	_track_landing(delta, -radial, aiming_pose)
@@ -1552,7 +1556,7 @@ func _physics_process(delta: float) -> void:
 	var planar := velocity - up * velocity.dot(up)
 	var camera := get_viewport().get_camera_3d()
 	var view_dir := -camera.global_basis.z if camera else forward
-	var shooting := not chat_controls_locked and (Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
+	var shooting := not chat_controls_locked and not overlay_locked and (Input.is_action_pressed("attack") or _pending_shot or _fire_cd > 0.0)
 	# In shoulder view the camera sets aim, not the direction the feet travel.
 	# Keep the existing free turn during a sprint until the player raises the weapon.
 	var shoulder_aim := camera != null and weapon != "" and (not sprinting or shooting or aiming_pose)

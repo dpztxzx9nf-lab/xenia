@@ -34,7 +34,7 @@ const CLEARANCE := 0.045
 ## Wide enough that the camera is inside it at the furthest zoom on the longest rifle.
 const ROOM := 12.0
 ## The finishes with a swatch, in the order they are laid out.
-const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "standard"]
+const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "standard", "bronze", "tactical_black", "titanium", "desert_gold"]
 
 const INK := Color("F4F7FA")
 const ACCENT := Color("9BE7B0")
@@ -504,6 +504,8 @@ func _build_swatches(root: Control) -> void:
 		chip.icon = Finish.chip(finish, Vector2i(48, 48))
 		chip.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		chip.add_theme_constant_override("h_separation", 0)
+		if Career.is_mastery_finish(finish):
+			chip.disabled = not Career.finish_unlocked(_kind, finish)
 		_swatches.add_child(chip)
 
 
@@ -617,6 +619,9 @@ func _fill_tray(category: String) -> void:
 
 func _pick_part(part: String) -> void:
 	_whole = false
+	if _category == "finish" and Career.is_mastery_finish(part) and not Career.finish_unlocked(_kind, part):
+		_say("LOCKED  %s" % _finish_label(part))
+		return
 	if String(WeaponBuild.working(_kind)[_category]) != part:
 		WorldSfx.play_2d("gunsmith_snap", -7.0)
 	WeaponBuild.set_draft(_kind, _category, part)
@@ -628,6 +633,9 @@ func _pick_part(part: String) -> void:
 
 
 func _pick_finish(finish: String) -> void:
+	if Career.is_mastery_finish(finish) and not Career.finish_unlocked(_kind, finish):
+		_say("LOCKED  %s" % _finish_label(finish))
+		return
 	if String(WeaponBuild.working(_kind)["finish"]) != finish:
 		WorldSfx.play_2d("gunsmith_snap", -7.0)
 	WeaponBuild.set_draft(_kind, "finish", finish)
@@ -693,11 +701,15 @@ func _mark_choices() -> void:
 	for tab: Button in _tabs.get_children():
 		_mark(tab, tab.name == _category)
 	for card: Button in _cards.get_children():
+		if _category == "finish" and Career.is_mastery_finish(card.name):
+			card.disabled = not Career.finish_unlocked(_kind, card.name)
 		_mark(card, card.name == String(build[_category]))
 	for slot: Node in _slots.get_children():
 		if slot is Button:
 			_mark(slot, slot.name == "Slot%d" % int(build["side_slot"]))
 	for chip: Button in _swatches.get_children():
+		if Career.is_mastery_finish(chip.name):
+			chip.disabled = not Career.finish_unlocked(_kind, chip.name)
 		_mark(chip, chip.name == String(build["finish"]))
 	_finish_name.text = "FINISH   " + _finish_label(String(build["finish"]))
 	for kind: String in _weapon_buttons:

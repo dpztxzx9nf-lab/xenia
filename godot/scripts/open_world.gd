@@ -181,6 +181,7 @@ func _ready() -> void:
 	_build_footing()
 	player.manual_respawn = true
 	player.downed_crawl = true
+	player.enable_field_moves()
 	player.match_hit = _on_player_hit
 	player.net_shot.connect(_on_own_shot)
 	add_child(preload("res://scripts/zombie_warmup.gd").new())

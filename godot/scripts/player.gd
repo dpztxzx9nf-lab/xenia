@@ -39,6 +39,7 @@ const Melee := preload("res://scripts/melee.gd")
 const Brawl := preload("res://scripts/melee_combat.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Casing := preload("res://scripts/casing.gd")
+const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 
 signal practice_round_fired
 signal hit_damage(amount: float, tint: Color)
@@ -68,6 +69,7 @@ var humanoid: Node3D
 var camera_rig: Node3D
 var movement_tech: Node
 var brawl: Brawl  # Stamina, the smash and the kick.
+var grapple: GrappleWinch
 var health := MAX_HEALTH
 var max_health := MAX_HEALTH
 ## Plates from the open world's loot crates. They take a hit before health does.
@@ -214,6 +216,22 @@ func _ready() -> void:
 	brawl = Brawl.new()
 	brawl.setup(self)
 	add_child(brawl)
+	grapple = GrappleWinch.new()
+	grapple.setup(self)
+	add_child(grapple)
+
+
+## The open world's extra ways of getting about: the winch, and vaulting out of a sprint.
+## Matches, courses and practice keep the movement they were built around.
+func enable_field_moves() -> void:
+	grapple.enabled = true
+	movement_tech.auto_vault = true
+
+
+## Called by the open world when its origin moves.
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	movement_tech.parkour.shift_world(by)
 
 
 func _on_weapon_build_changed() -> void:
@@ -312,6 +330,8 @@ func _begin_death() -> void:
 	if traversal:
 		let_go(Vector3.ZERO)
 		_drop_to_floor()
+	if grapple:
+		grapple.stow()
 	velocity = Vector3.ZERO
 	_stop_saw()
 	_reloading = false

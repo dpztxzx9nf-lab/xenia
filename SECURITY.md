@@ -11,4 +11,4 @@ Please include enough detail for us to reproduce the issue (what you did, what h
 
 We’ll confirm we’ve received the report and work on a fix before any public disclosure.
 
-Download the official Windows and Mac builds only from [the Xenia download page](https://dl.thinkcore.io/xenia/).
+Download the official Windows and Mac builds only from [the Xenia download page](https://dl.thinkcore.io/xenia/). The Windows `Xenia.exe` launcher and the Mac `Xenia.app` launcher both verify signed updates on launch and can start the last verified version offline.

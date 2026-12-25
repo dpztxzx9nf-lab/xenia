@@ -3,10 +3,14 @@ on:
   pull_request:
     paths:
       - 'scripts/windows-updater/**'
+      - 'scripts/macos-updater/**'
       - 'scripts/release_package.py'
+      - 'scripts/macos_release.py'
       - 'scripts/publish-windows.py'
+      - 'scripts/publish-macos.py'
       - 'scripts/test_*version.py'
       - 'scripts/test_release_package.py'
+      - 'scripts/test_macos_release.py'
       - '.github/workflows/publish-windows.yml'
       - '.github/workflows/test-windows-updater.yml'
 permissions:
@@ -29,3 +33,14 @@ jobs:
           python scripts/test_release_package.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/test_download_version.py
+  macos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+      - name: Compile universal macOS launcher and run signed update tests
+        run: ./scripts/macos-updater/build.sh "$RUNNER_TEMP/xenia-macos-launcher" --run-tests
+      - name: Test macOS packaging without production credentials
+        run: python3 scripts/test_macos_release.py

@@ -24,8 +24,24 @@ jobs:
           name: xenia-launcher
           path: ${{ runner.temp }}/xenia-launcher/XeniaLauncher.exe
           retention-days: 1
+  macos-launcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+      - name: Compile and test universal macOS launcher
+        run: ./scripts/macos-updater/build.sh "$RUNNER_TEMP/xenia-macos-launcher" --run-tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xenia-macos-launcher
+          path: |
+            ${{ runner.temp }}/xenia-macos-launcher/Xenia
+            ${{ runner.temp }}/xenia-macos-launcher/Xenia.icns
+          retention-days: 1
   publish:
-    needs: launcher
+    needs: [launcher, macos-launcher]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +49,10 @@ jobs:
         with:
           name: xenia-launcher
           path: ${{ runner.temp }}/xenia-launcher
+      - uses: actions/download-artifact@v4
+        with:
+          name: xenia-macos-launcher
+          path: ${{ runner.temp }}/xenia-macos-launcher
       - name: Cache Godot 4.8 Linux binary
         uses: actions/cache@v4
         with:
@@ -74,6 +94,7 @@ jobs:
           "$GODOT" --version
           test -d "$HOME/.local/share/godot/export_templates/4.8.stable"
           test -s "$XENIA_LAUNCHER"
+          test -s "${{ runner.temp }}/xenia-macos-launcher/Xenia"
           smoke_home="$(mktemp -d)"
           HOME="$smoke_home" XDG_DATA_HOME="$smoke_home/data" XDG_CONFIG_HOME="$smoke_home/config" XDG_CACHE_HOME="$smoke_home/cache" \
             "$GODOT" --headless --path godot --editor --import --quit
@@ -93,6 +114,9 @@ jobs:
       - name: Publish the universal macOS download
         env:
           GODOT: ${{ github.workspace }}/Godot_v4.8-stable_linux.x86_64
+          XENIA_MACOS_LAUNCHER: ${{ runner.temp }}/xenia-macos-launcher/Xenia
+          XENIA_MACOS_ICON: ${{ runner.temp }}/xenia-macos-launcher/Xenia.icns
+          XENIA_UPDATE_SIGNING_KEY: ${{ secrets.XENIA_UPDATE_SIGNING_KEY }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

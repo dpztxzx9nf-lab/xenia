@@ -633,7 +633,7 @@ func _spend(amount: int) -> bool:
 	var trade = _trade()
 	if trade == null:
 		return false
-	return trade.spend(amount)
+	return trade.spend(SkillTrees.scaled_cost(amount))
 
 
 func _trade():

@@ -193,12 +193,12 @@ static func gun_radius(weapon: String, quiet := false, loud := false) -> float:
 
 static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object = null, prone := false) -> void:
 	var reach := PRONE_RADIUS if prone else (CREEP_RADIUS if crouching else (RUN_RADIUS if sprinting else WALK_RADIUS))
-	sound(Kind.FOOTSTEP, at, reach * step_scale(), by)
+	sound(Kind.FOOTSTEP, at, reach * step_scale() * SkillTrees.modifier("footstep_noise_mult"), by)
 
 
 ## A jump or a landing. As loud as a sprint, so sleepers and patrols hear it.
 static func jumped(at: Vector3, by: Object = null) -> void:
-	sound(Kind.FOOTSTEP, at, JUMP_RADIUS * step_scale(), by)
+	sound(Kind.FOOTSTEP, at, JUMP_RADIUS * step_scale() * SkillTrees.modifier("footstep_noise_mult"), by)
 
 
 ## A thrown rock, can or wind-up noisemaker striking the ground.

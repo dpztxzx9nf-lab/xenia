@@ -38,6 +38,7 @@ const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const Ambience := preload("res://scripts/region_ambience.gd")
+const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 
 const PROTOCOL := 1
@@ -127,6 +128,7 @@ var stash: StashLockers
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
+var forts: Fortifications
 var field_kit: FieldKit
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
@@ -193,6 +195,9 @@ func _ready() -> void:
 	Career.reset_travel()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
+		Net.send({"op": "fort_hello", "t": "fort_hello"})
+	elif Net.is_online():
+		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 
 
@@ -266,6 +271,9 @@ func _furnish() -> void:
 	player_emotes = PlayerEmotes.new()
 	player_emotes.setup(self, player)
 	add_child(player_emotes)
+	forts = Fortifications.new()
+	forts.setup(self, player, zone)
+	add_child(forts)
 	_give_field_kit()
 	_run_view.top = FieldHud.BELOW
 	loot = LootCrates.new()
@@ -451,6 +459,8 @@ func _process(delta: float) -> void:
 					Net.send({"t": "poi_gen", "i": i, "on": false, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
 		poi_gens.present(delta)
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
+	if forts:
+		forts.tick(delta)
 
 
 func _tick_career(delta: float) -> void:
@@ -899,6 +909,12 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				var gesture := data.duplicate()
 				gesture["id"] = from
 				player_emotes.accept(gesture)
+		"fort_hello":
+			if forts and is_keeper and not Net.using_dedicated:
+				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
+		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
+			if forts and not Net.using_dedicated:
+				forts.accept(data)
 		_:
 			super._on_net_message(from, data)
 
@@ -1409,6 +1425,10 @@ func _tick_interact(delta: float) -> void:
 			text = String(offer.get("text", ""))
 			if pressed and String(offer.get("act", "")) != "":
 				_ask_gen(String(offer["act"]), int(offer["i"]))
+		elif forts and forts.near_own():
+			text = forts.prompt(key)
+			if pressed:
+				forts.use_near()
 		elif _carrying():
 			_carried_for += delta
 			# Said once, not all the way home.
@@ -1869,6 +1889,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)
+		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
+			if forts:
+				forts.accept(data)
 		"peer":
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("join", data)

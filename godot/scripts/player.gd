@@ -54,6 +54,8 @@ var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
 var overlay_locked := false
+## Open-world build mode holds fire, reload and aim so Y / R / LMB can place forts.
+var fortify_lock := false
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -605,7 +607,7 @@ func _mag() -> int:
 
 
 func _tick_combat(delta: float) -> void:
-	if practice_movement_only:
+	if practice_movement_only or fortify_lock:
 		return
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
@@ -898,7 +900,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
-	if event.is_action_pressed("reload"):
+	if event.is_action_pressed("reload") and not fortify_lock:
 		_start_reload()
 
 
@@ -1239,6 +1241,10 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 	if _wall_hit.is_empty():
 		return from + dir * reach
 	show_impact(_wall_hit["position"], _wall_hit["normal"], _wall_hit["collider"], dir)
+	var host := get_parent()
+	if host and host.get("forts") and host.forts and host.forts.has_method("note_shot"):
+		var gun: Dictionary = Weapons.spec(weapon)
+		host.forts.note_shot(_wall_hit["collider"], float(gun.get("damage", 1.0)))
 	return _wall_hit["position"]
 
 
@@ -1418,7 +1424,7 @@ func _clear_control_latches() -> void:
 func is_aiming() -> bool:
 	if practice_movement_only:
 		return false
-	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying \
+	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
 	return _aim_latched if bool(Settings.get_value("toggle_aim")) else Input.is_action_pressed("weapon_aim")

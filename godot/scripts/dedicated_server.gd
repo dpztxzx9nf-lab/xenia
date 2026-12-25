@@ -15,6 +15,7 @@ const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const Fortifications := preload("res://scripts/world_gen/fortification_system.gd")
 const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 
 const PROTOCOL := 1
@@ -63,6 +64,7 @@ var _buggies: Dictionary = {}  # id -> {claim, n, runner, state, heard, home}
 var _road_hit: Dictionary = {}  # zombie id -> msec when it may be struck again
 var _lamps_lit := false
 var _events := WorldEvents.new()
+var forts: Fortifications
 var _gens
 
 
@@ -171,6 +173,9 @@ func _build_world() -> void:
 	_hold_ground()
 	zone.load_solid()
 	_park_buggies()
+	forts = Fortifications.new()
+	forts.setup_server(self, zone)
+	add_child(forts)
 
 
 func _spawn_point(slot: int) -> Vector3:
@@ -265,6 +270,8 @@ func _simulate(delta: float) -> void:
 			_tick_player(rec, delta)
 	_tick_run(delta)
 	_tick_events(delta)
+	if forts:
+		forts.server_tick(delta, _by_id.values())
 	_tick_gens(delta)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
@@ -283,6 +290,7 @@ func _tick_player(rec: Dictionary, delta: float) -> void:
 		if float(rec["down_left"]) <= 0.0:
 			_respawn_player(rec)
 	rec["fire_cd"] = maxf(float(rec.get("fire_cd", 0.0)) - delta, 0.0)
+	rec["hurt_age"] = float(rec.get("hurt_age", 99.0)) + delta
 	rec["packets_window"] = float(rec.get("packets_window", 0.0)) + delta
 	if float(rec["packets_window"]) >= 1.0:
 		if int(rec.get("packets", 0)) > WorldNet.MAX_PACKETS_PER_SEC:
@@ -593,6 +601,7 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		rec["shield"] = shield - soaked
 		left -= soaked
 	rec["health"] = maxf(float(rec["health"]) - left, 0.0)
+	rec["hurt_age"] = 0.0
 	_link.send_to(rec["peer"], {"op": "hurt", "health": rec["health"], "shield": rec.get("shield", 0.0), "tick": _tick}, true)
 	if float(rec["health"]) <= 0.0:
 		rec["downed"] = true
@@ -655,6 +664,9 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_mark(rec, data)
 		"ow_emote":
 			_accept_emote(rec, data)
+		"fort_place", "fort_hit", "fort_repair", "fort_pack", "fort_hello":
+			if forts:
+				forts.handle_server(rec, data)
 		"look", "hello":
 			if op == "hello":
 				# A new arrival also needs to know how everyone already here looks.
@@ -662,6 +674,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 					if other != rec:
 						_link.send_to(from, {"op": "look", "id": other["id"], "look": other.get("look", {}), "name": other["name"]}, true)
 				_send_buggies(from)
+				if forts:
+					_link.send_to(from, {"op": "fort_all", "rows": forts.pack_all()}, true)
 			var look = data.get("look", {})
 			if typeof(look) == TYPE_DICTIONARY:
 				rec["look"] = look
@@ -1266,6 +1280,14 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 
 
 ## Nothing here has a baked way through it, so zombies come straight on.
+func broadcast_fort(data: Dictionary) -> void:
+	_link.broadcast(data, true)
+
+
+func send_forts(rec: Dictionary, rows: Array) -> void:
+	_link.send_to(rec["peer"], {"op": "fort_all", "rows": rows}, true)
+
+
 func _nav_area_for(_at: Vector3) -> Rect2:
 	return Rect2()
 

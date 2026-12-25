@@ -104,7 +104,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## On foot, on their feet, and not busy with a menu, the map or the chat.
 func can_use() -> bool:
-	return is_carried() and not Boot.map_open and not player.chat_controls_locked and not player.match_controls_locked and not player.overlay_locked
+	return is_carried() and not Boot.map_open and not player.chat_controls_locked and not player.match_controls_locked and not player.overlay_locked and not bool(player.get("fortify_lock"))
 
 
 ## False in a vehicle and while down. The light goes out and comes back by itself.

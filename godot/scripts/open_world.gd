@@ -374,6 +374,7 @@ func _furnish() -> void:
 	radio.setup(self, player, zone)
 	add_child(radio)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)

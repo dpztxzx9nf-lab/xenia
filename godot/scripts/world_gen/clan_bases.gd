@@ -351,7 +351,7 @@ func _fall_silent(i: int) -> void:
 		market.blackout(i)
 	# Nothing stays open without power.
 	if benches and benches.ui_open() and _inside == i:
-		benches.overlay.close()
+		benches.close_ui()
 	if stash and stash.ui_open() and stash._open_i == i:
 		stash.close_ui()
 

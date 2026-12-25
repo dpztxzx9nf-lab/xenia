@@ -1039,6 +1039,10 @@ func _broadcast_snapshots() -> void:
 				"drops": int(other.get("drops", 0)), "ping": _peer_ping(other),
 				"em": String(other.get("emote", "")),
 			})
+			# Tactical moves (slide, dive, prone, vault, mantle) pass through as sent.
+			for key: String in ["mt", "mw", "mp", "pr"]:
+				if pose.has(key):
+					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {
 			"op": "snap",
 			"tick": _tick,

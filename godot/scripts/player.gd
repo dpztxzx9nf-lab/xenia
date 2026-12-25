@@ -2119,5 +2119,27 @@ func net_state() -> Dictionary:
 		"w": weapon,
 		"dn": dying,
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
-	}
+	}.merged(_move_tech_net())
+
+
+## The tactical move being shown (slide, dive, prone, vault, mantle) and how far into it,
+## so other players see the same pose. Left out while standing, as older builds sent it.
+func _move_tech_net() -> Dictionary:
+	var kind := ""
+	var weight := 0.0
+	if movement_tech != null:
+		kind = String(movement_tech.pose_kind)
+		weight = float(movement_tech.pose_weight)
+	if kind == "" and stealth != null and stealth.is_prone():
+		kind = "prone"
+		weight = float(stealth.prone_weight)
+	if dying or kind == "" or weight <= 0.01:
+		return {}
+	var made := {"mt": kind, "mw": snappedf(clampf(weight, 0.0, 1.0), 0.01)}
+	if kind in ["vault", "mantle"] and movement_tech != null and movement_tech.parkour != null:
+		var parkour: Object = movement_tech.parkour
+		var span := float(parkour.get("_time"))
+		if span > 0.001:
+			made["mp"] = snappedf(clampf(float(parkour.get("_age")) / span, 0.0, 1.0), 0.01)
+	return made
 

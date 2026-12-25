@@ -38,7 +38,7 @@ func _build_face() -> void:
 	_part(SKULL, HEAD, false)
 
 
-func _part(outline: Array[Vector2], color: Color, centred: bool) -> void:
+func _part(outline: Array[Vector2], color: Color, centred: bool, stem := Color.TRANSPARENT) -> void:
 	var kit := Kit.new()
 	kit.ground_shade = false
 	# The kit raises flat shapes upward; turn that to face the shooter.
@@ -50,6 +50,8 @@ func _part(outline: Array[Vector2], color: Color, centred: bool) -> void:
 	kit.frame = Transform3D.IDENTITY
 	if centred:
 		kit.tube(Vector3(0, 0.12, HALF_DEPTH), Vector3(0, 0.12, HALF_DEPTH + 0.008), 0.16, CENTRE, 24)
+	if stem.a > 0.0:
+		kit.box(Vector3(0, -0.53, 0), Vector3(0.20, 0.18, 0.05), stem, Basis.IDENTITY, 0.0)
 	var paint := Kit.painted()
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	paint.emission_enabled = true

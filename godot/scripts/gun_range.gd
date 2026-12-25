@@ -13,6 +13,11 @@ const RACK := preload("res://scripts/range_rack.gd")
 const RAIL := preload("res://scripts/range_rail.gd")
 const GONG := preload("res://scripts/range_gong.gd")
 const TELEMETRY := preload("res://scripts/range_telemetry.gd")
+const PAPER := preload("res://scripts/range_paper.gd")
+const POPUP := preload("res://scripts/range_popup.gd")
+const BUTTON := preload("res://scripts/range_button.gd")
+const DRILL := preload("res://scripts/gun_range_drill.gd")
+const WALL := preload("res://scripts/gun_range_wall.gd")
 const BEST_FILE := "user://local_game_bests.cfg"
 const COURSE_LIMIT := 90.0
 const RUN_PLATES: Array[Vector3] = [
@@ -33,13 +38,30 @@ const MAX_MARKS := 40
 const HEAD_TINT := Color("FFC23D")
 const ROUND_LENGTH := 30.0
 const FREE_BAYS := [
-	["close", "01", "PLATES + KNOCKDOWN RACK", Color("4FC98A")],
-	["flick", "02", "SWITCHING PLATES", Color("FF9A4D")],
-	["standard", "03", "RACK + RAIL TARGET", Color("FFC93C")],
+	["close", "01", "PAPER + KNOCKDOWN RACK", Color("4FC98A")],
+	["flick", "02", "SWITCHING + POP-UP STEEL", Color("FF9A4D")],
+	["standard", "03", "30 S DRILL + RACK + RAIL", Color("FFC93C")],
 	["track", "04", "MOVING RAIL TARGETS", Color("3FB4F0")],
 	["long", "05", "GONGS OUT TO 180 M", Color("B58CF2")],
 ]
 const BAY_WIDTH := 18.0
+## The bay with the drill console, and where the weapon wall stands.
+const DRILL_BAY := 2
+const WEAPON_WALL := Vector3(0.0, 0.0, 11.76)
+## Paper silhouettes and pop-up steel in each bay, as (across, down the lane). Each has its own
+## line from the middle of the firing line, so nothing hides anything else.
+const PAPER_SPOTS := {
+	"close": [Vector2(-7.3, -7.4), Vector2(7.3, -7.4)],
+	"flick": [Vector2(-7.4, -7.6), Vector2(7.4, -7.6)],
+	"standard": [Vector2(-7.2, -11.0), Vector2(7.2, -11.0)],
+	"track": [Vector2(-7.6, -7.6), Vector2(7.6, -7.6)],
+	"long": [Vector2(-4.4, -15.0), Vector2(-2.2, -35.0), Vector2(-1.6, -75.0)],
+}
+const POPUP_SPOTS := {
+	"flick": [Vector2(-5.6, -9.0), Vector2(5.6, -9.0), Vector2(-4.6, -10.9), Vector2(4.6, -10.9)],
+	"track": [Vector2(-6.2, -7.4), Vector2(6.2, -7.4)],
+	"long": [Vector2(3.6, -35.0), Vector2(-5.0, -118.0)],
+}
 const MODE_NAMES := {
 	"free": "GUN RANGE",
 	"standard": "STANDARD RANGE",
@@ -73,6 +95,7 @@ var _round_active := false
 var _free_bay := -2
 var _free_directory: Label
 var _gunsmith_prompt: Label
+enum { USE_NONE = -1, USE_START = -2, USE_CANCEL = -3 }  # Zero and up is a slot on the weapon wall.
 var _gunsmith_bench := Vector3(-4.4, 0.0, 3.4)
 const GUNSMITH_REACH := 2.15
 var _free_time := 0.0
@@ -94,13 +117,26 @@ var _retry: Button
 var _challenge_target: TARGET
 var _next_flick := false
 var _flick_index := 0
+## Bullet marks are made once each and then reused, oldest first.
 var _marks: Array[MeshInstance3D] = []
+var _next_mark := 0
 var _mark_mesh: CylinderMesh
 var _plate_mark: StandardMaterial3D
 var _wall_mark: StandardMaterial3D
 var _boards: Array[TELEMETRY] = []
 var _racks: Array[RACK] = []
 var _rails: Array[RAIL] = []
+var _popups: Array[POPUP] = []
+var _drill: DRILL
+var _weapon_wall: WALL
+var _shots_seen := 0
+var _swings := 0
+## A shot at a paddle is not a miss.
+var _paddle_shot := false
+var _shown_weapon := "?"
+var _use := USE_NONE
+var _use_panel: PanelContainer
+var _use_text: Label
 var _sparks: Array[CPUParticles3D] = []
 var _next_spark := 0
 # What the current trigger pull is really worth, with headshots and shotgun falloff.
@@ -231,6 +267,14 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_open_gunsmith()
 		return
+	if _mode == "free" and not _loadout.visible and _use != USE_NONE and event.is_action_pressed("interact"):
+		get_viewport().set_input_as_handled()
+		_use_station()
+		return
+	# With a full magazine there is nothing to reload, so the same press clears the board instead.
+	# The press itself is left alone: the player still sees every one.
+	if _mode == "free" and not _loadout.visible and event.is_action_pressed("reload") and _magazine_full():
+		_reset_board(_player_bay())
 	var pad_modal_back := event.is_action_pressed("pad_back") and (_loadout.visible or (_is_challenge and _results.visible))
 	if not event.is_action_pressed("ui_cancel") and not pad_modal_back:
 		return
@@ -447,7 +491,7 @@ func _free_spots(mode: String) -> Array[Vector3]:
 		]
 	# Set between the distance boards, so every one can be read from the line.
 	return [
-		Vector3(5.4, 1.55, -16.0), Vector3(3.8, 1.92, -23.0), Vector3(-5.4, 2.40, -29.0),
+		Vector3(5.4, 1.55, -16.0), Vector3(3.8, 1.92, -23.0), Vector3(-4.3, 2.40, -29.0),
 		Vector3(6.9, 1.67, -35.5), Vector3(-4.6, 1.47, -43.0), Vector3(1.6, 2.40, -50.0),
 	]
 
@@ -486,7 +530,16 @@ func _build_free_practice() -> void:
 		else:
 			for at in _free_spots(mode):
 				_add_target(Vector3.RIGHT * x + at, ping)
-		_add_board(bay, mode in ["close", "standard"])
+		for at: Vector2 in PAPER_SPOTS.get(mode, []):
+			var paper := PAPER.new()
+			_add_silhouette(paper, Vector3(x + at.x, paper.height, at.y))
+		for at: Vector2 in POPUP_SPOTS.get(mode, []):
+			var popup := POPUP.new()
+			popup.tint = spec[3]
+			popup.ping = ping
+			_add_silhouette(popup, Vector3(x + at.x, popup.height, at.y))
+			_popups.append(popup)
+		_add_board(bay, mode in ["close", "standard"], ping)
 		match mode:
 			"close":
 				_add_rack(bay, Vector3(x, 0, -8.5), ping)
@@ -500,9 +553,27 @@ func _build_free_practice() -> void:
 				_add_gong(Vector3(x, 2.6, -180.0), 1.5, ping)
 	_build_sparks()
 	_build_gunsmith_bench()
+	_drill = DRILL.new()
+	_drill.ping = ping
+	_drill.position = Vector3(_free_bay_x(DRILL_BAY), FLOOR_Y, 0)
+	add_child(_drill)
+	for popup in _drill.popups:
+		popup.damaged.connect(_log_hit.bind(popup))
+	_drill.started.connect(_clear_drill_bay)
+	_drill.ended.connect(func(_completed: bool) -> void: _stand_drill_rack())
+	_weapon_wall = WALL.new()
+	_weapon_wall.position = WEAPON_WALL + Vector3.UP * FLOOR_Y
+	_weapon_wall.rotation.y = PI
+	add_child(_weapon_wall)
 
 
-func _add_board(bay: int, has_rack: bool) -> void:
+func _add_silhouette(target: TARGET, at: Vector3) -> void:
+	target.position = at + Vector3.UP * FLOOR_Y
+	target.damaged.connect(_log_hit.bind(target))
+	add_child(target)
+
+
+func _add_board(bay: int, has_rack: bool, ping: AudioStreamWAV) -> void:
 	var board := TELEMETRY.new()
 	board.bay = bay
 	board.tint = FREE_BAYS[bay][3]
@@ -512,6 +583,14 @@ func _add_board(bay: int, has_rack: bool) -> void:
 	board.scale = Vector3.ONE * YARD.BOARD_SCALE
 	add_child(board)
 	_boards.append(board)
+	var paddle := BUTTON.new()
+	paddle.label = "CLEAR\nSTATS"
+	paddle.tint = Color("2C74C9")
+	paddle.ping = ping
+	paddle.position = Vector3(_free_bay_x(bay), FLOOR_Y, 0) + YARD.BOARD_RESET
+	paddle.rotation.x = YARD.BOARD_TILT
+	paddle.struck.connect(_reset_board.bind(bay))
+	add_child(paddle)
 
 
 func _add_rack(bay: int, at: Vector3, ping: AudioStreamWAV) -> void:
@@ -584,6 +663,8 @@ func _update_free_practice(delta: float) -> void:
 	if not is_instance_valid(player):
 		return
 	_update_gunsmith_prompt()
+	_update_use()
+	_count_shots()
 	if not Boot.map_open:
 		_free_time += delta
 		if _next_flick:
@@ -594,12 +675,18 @@ func _update_free_practice(delta: float) -> void:
 			rack.advance(delta)
 		for rail in _rails:
 			rail.advance(_free_time)
+		for popup in _popups:
+			popup.advance(delta)
+		_drill.advance(delta)
 		_free_track.position.x = _free_bay_x(3) + 3.65 * sin(_free_time * 1.5)
 		_free_track.position.y = FLOOR_Y + 1.80 + 0.44 * sin(_free_time * 2.35)
-	var gun := Weapons.spec(String(player.weapon))
 	for board in _boards:
 		board.tick(_free_time)
-		board.show_weapon(String(gun.get("label", "")), float(gun.get("range", 0.0)))
+	if _shown_weapon != player.weapon:
+		_shown_weapon = player.weapon
+		var gun := Weapons.spec(_shown_weapon)
+		for board in _boards:
+			board.show_weapon(String(gun.get("label", "")), float(gun.get("range", 0.0)))
 	var bay := -1
 	if player.position.z < 0.60:
 		bay = clampi(roundi(player.position.x / BAY_WIDTH) + 2, 0, FREE_BAYS.size() - 1)
@@ -608,6 +695,134 @@ func _update_free_practice(delta: float) -> void:
 	_free_bay = bay
 	_free_directory.visible = bay < 0
 	_hit_count.text = "FREE PRACTICE  /  WALK TO ANY BAY" if bay < 0 else "%s  /  NO TIMER" % MODE_NAMES[FREE_BAYS[bay][0]]
+
+
+func _player_bay() -> int:
+	return clampi(roundi(player.position.x / BAY_WIDTH) + 2, 0, FREE_BAYS.size() - 1)
+
+
+## Rounds since the last tick go to the bay the player stands in, and to a drill if one is on.
+func _count_shots() -> void:
+	var fired: int = player.shots_fired - _shots_seen + _swings
+	_shots_seen = player.shots_fired
+	_swings = 0
+	if _paddle_shot:
+		_paddle_shot = false
+		fired -= 1
+	if fired <= 0:
+		return
+	_boards[_player_bay()].count_shots(fired)
+	_drill.count_shots(fired)
+
+
+func _magazine_full() -> bool:
+	if Boot.map_open or player._reloading:
+		return false
+	var size := WeaponBuild.mag_size(player.weapon, int(Weapons.spec(player.weapon).get("mag", 0)))
+	return size > 0 and player._mag() >= size
+
+
+func _reset_board(bay: int) -> void:
+	_boards[bay].reset()
+
+
+func _clear_drill_bay() -> void:
+	_reset_board(DRILL_BAY)
+	_stand_drill_rack()
+
+
+func _stand_drill_rack() -> void:
+	for rack in _racks:
+		if absf(rack.position.x - _free_bay_x(DRILL_BAY)) < 1.0:
+			rack.stand_up()
+
+
+# --- Things to walk up to and use -----------------------------------------------------------------
+
+func _update_use() -> void:
+	if _use_panel == null:
+		return
+	var found := USE_NONE
+	if not Boot.map_open and not _loadout.visible and not _near_gunsmith():
+		var camera := get_viewport().get_camera_3d()
+		if camera:
+			found = _weapon_wall.pick(player.global_position, camera.global_position, -camera.global_basis.z)
+		if found == USE_NONE:
+			if _drill.running():
+				found = USE_CANCEL
+			elif _drill.near(player.global_position):
+				found = USE_START
+	if found != _use:
+		_use = found
+		_show_use()
+
+
+## The reload action has a second, unnamed event for other layouts. One name is enough here.
+func _first_name(binding: String) -> String:
+	return binding.get_slice(" / ", 0).to_upper()
+
+
+func _use_key() -> String:
+	return (Settings.pad_binding_label("interact", Settings.values) if not Input.get_connected_joypads().is_empty() else Settings.binding_label("interact", Settings.values)).to_upper()
+
+
+func _show_use() -> void:
+	# On the firing line the drill panel names the cancel key, so nothing covers the lane.
+	_use_panel.visible = _use != USE_NONE and _use != USE_CANCEL
+	if not _use_panel.visible:
+		return
+	var action := "START 30 S DRILL"
+	if _use >= 0:
+		var kind: String = _weapon_wall.kinds[_use]
+		var label := String(Weapons.spec(kind)["label"])
+		if kind != player.weapon:
+			action = "TAKE " + label
+		elif Weapons.is_melee(kind):
+			action = label + " IN HAND"
+		else:
+			action = "REFILL %s" % label
+	_use_text.text = "%s    %s" % [_use_key(), action]
+
+
+func _use_station() -> void:
+	match _use:
+		USE_START:
+			_drill.cancel_key = _use_key()
+			_drill.start()
+		USE_CANCEL:
+			_drill.cancel()
+		_:
+			# Fresh from the rack, a weapon is always loaded. Its saved build and finish come with it.
+			player.equip_weapon(_weapon_wall.kinds[_use])
+			player.resupply_practice_ammo()
+			WorldSfx.play_pickup(player.global_position)
+	_show_use()
+
+
+func _build_use_prompt(hud: CanvasLayer) -> void:
+	var middle := CenterContainer.new()
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(middle)
+	middle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	middle.anchor_top = 0.62
+	middle.anchor_bottom = 0.76
+	_use_panel = PanelContainer.new()
+	_use_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(Color("172636"), 0.90)
+	style.set_corner_radius_all(6)
+	style.border_width_left = 5
+	style.border_color = HEAD_TINT
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 9
+	style.content_margin_bottom = 9
+	_use_panel.add_theme_stylebox_override("panel", style)
+	middle.add_child(_use_panel)
+	_use_text = _label("", 22)
+	_use_panel.add_child(_use_text)
+	_hud_labels.append(_use_text)
+	_use_panel.hide()
 
 
 func _add_target(at: Vector3, ping: AudioStreamWAV, stand: bool = true) -> TARGET:
@@ -662,14 +877,19 @@ func _trace_practice_shot(from: Vector3, direction: Vector3, reach: float, amoun
 	var at: Vector3 = hit["position"]
 	var normal: Vector3 = hit["normal"]
 	var target := hit["collider"] as TARGET
+	if _mode == "free":
+		_paddle_shot = _paddle_shot or target is BUTTON
+		if Weapons.is_melee(String(player.weapon)):
+			_swings += 1
 	if target:
 		var head := target.zone_at(at) == "HEADSHOT"
 		var worth := _shot_worth(amount, from.distance_to(at)) * (float(player.HEADSHOT) if head else 1.0)
 		_shot_total += worth
 		_shot_head = _shot_head or head
 		target.strike(at, worth)
-		_spark(at, normal)
-		WorldSfx.play_impact("steel", at)
+		if target.surface == "steel":
+			_spark(at, normal)
+		WorldSfx.play_impact("steel" if target.surface == "steel" else "dirt", at)
 	else:
 		WorldSfx.play_impact("dirt", at)
 	_add_impact_mark(at, normal, target)
@@ -743,28 +963,48 @@ func _add_impact_mark(at: Vector3, normal: Vector3, target: TARGET) -> void:
 		_mark_mesh.radial_segments = 9
 		_plate_mark = Boot.unshaded(Color("F8D996"))
 		_wall_mark = Boot.matte(Color("202833"))
-	if _marks.size() >= MAX_MARKS:
-		_marks.pop_front().queue_free()
-	var mark := MeshInstance3D.new()
-	mark.mesh = _mark_mesh
-	mark.material_override = _plate_mark if target else _wall_mark
-	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var steel := target != null and target.surface == "steel"
+	var mark := _take_mark()
+	mark.material_override = _plate_mark if steel else _wall_mark
 	if target:
 		target.place_impact(mark, at, normal)
 	else:
 		mark.position = at + normal * 0.012
 		mark.quaternion = Quaternion(Vector3.UP, normal)
 		add_child(mark)
-	_marks.append(mark)
-	var fade := mark.create_tween()
-	fade.tween_interval(0.30 if target else 4.0)
-	fade.tween_property(mark, "scale", Vector3(0.04, 0.04, 0.04), 0.20)
-	fade.tween_callback(_remove_mark.bind(mark))
+	mark.fade = mark.create_tween()
+	mark.fade.tween_interval(target.mark_time if target else 4.0)
+	mark.fade.tween_property(mark, "scale", Vector3(0.04, 0.04, 0.04), 0.20)
+	mark.fade.tween_callback(mark.hide)
 
 
-func _remove_mark(mark: MeshInstance3D) -> void:
-	_marks.erase(mark)
-	mark.queue_free()
+class Mark extends MeshInstance3D:
+	var fade: Tween
+
+
+## A new mark until there are enough, then the oldest one again, lifted off whatever it was on.
+func _take_mark() -> Mark:
+	var mark: Mark = null
+	if _marks.size() >= MAX_MARKS:
+		_next_mark = (_next_mark + 1) % MAX_MARKS
+		if is_instance_valid(_marks[_next_mark]):
+			mark = _marks[_next_mark]
+	if mark:
+		if mark.fade:
+			mark.fade.kill()
+		mark.get_parent().remove_child(mark)
+		mark.transform = Transform3D.IDENTITY
+		mark.show()
+		return mark
+	mark = Mark.new()
+	mark.mesh = _mark_mesh
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _marks.size() < MAX_MARKS:
+		_marks.append(mark)
+		_next_mark = _marks.size() - 1
+	else:
+		_marks[_next_mark] = mark
+	return mark
 
 
 func _make_plate_ping() -> AudioStreamWAV:
@@ -848,6 +1088,8 @@ func _build_ui() -> void:
 		_top_hud.add_child(_gunsmith_prompt)
 		_hud_labels.append(_gunsmith_prompt)
 		_gunsmith_prompt.hide()
+		_hud_labels.append_array(_drill.build_hud(hud))
+		_build_use_prompt(hud)
 
 	if _is_challenge:
 		_round_label = _label("30s    0% ACCURACY", 20)
@@ -869,8 +1111,8 @@ func _build_ui() -> void:
 	_ammo = _label("", 24)
 	footer.add_child(_ammo)
 	var show_pad := not Input.get_connected_joypads().is_empty()
-	var keyboard_hint := "ESC  LOCAL GAMES" if _is_challenge else "TAB  LOADOUT     %s  GUNSMITH     ESC  LOBBY" % Settings.binding_label("interact", Settings.values).to_upper()
-	var pad_hint := "MENU  LOCAL GAMES" if _is_challenge else "%s  LOADOUT     %s  GUNSMITH     MENU  LOBBY" % [Settings.pad_binding_label("pad_context", Settings.values).to_upper(), Settings.pad_binding_label("interact", Settings.values).to_upper()]
+	var keyboard_hint := "ESC  LOCAL GAMES" if _is_challenge else "TAB  LOADOUT     %s  USE     %s (FULL MAG)  CLEAR STATS     ESC  LOBBY" % [Settings.binding_label("interact", Settings.values).to_upper(), _first_name(Settings.binding_label("reload", Settings.values))]
+	var pad_hint := "MENU  LOCAL GAMES" if _is_challenge else "%s  LOADOUT     %s  USE     %s (FULL MAG)  CLEAR STATS     MENU  LOBBY" % [Settings.pad_binding_label("pad_context", Settings.values).to_upper(), Settings.pad_binding_label("interact", Settings.values).to_upper(), Settings.pad_binding_label("reload", Settings.values).to_upper()]
 	var range_help := _label(pad_hint if show_pad else keyboard_hint, 17)
 	footer.add_child(range_help)
 	_hud_labels.append_array([_ammo, range_help])
@@ -920,6 +1162,8 @@ func _build_ui() -> void:
 func _apply_range_hud_settings() -> void:
 	_top_hud.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_bottom_hud.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	if _drill:
+		_drill.hud.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	for label in _hud_labels:
 		HUD_PREFS.contrast_label(label)
 

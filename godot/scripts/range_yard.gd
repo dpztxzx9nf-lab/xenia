@@ -10,8 +10,10 @@ const BAYS: Array = [
 ]
 ## Where each telemetry board hangs, from the middle of its firing line. Right of centre, so
 ## the text in the top left of the screen never covers it.
-const BOARD := Vector3(1.05, 3.02, -2.0)
-const BOARD_SCALE := 0.85
+const BOARD := Vector3(1.05, 3.20, -2.0)
+## The paddle that clears it, hanging off its right-hand side.
+const BOARD_RESET := Vector3(3.10, 3.12, -1.98)
+const BOARD_SCALE := 0.78
 const BOARD_TILT := 0.20
 ## The front face of the entrance sign, from the same place.
 const SIGN := Vector3(0, 4.50, 3.48)
@@ -32,7 +34,12 @@ const SAND_B := Color("CFAB67")
 const OLIVE := Color("5F7A3C")
 const NAVY := Color("172636")
 const WHITE := Color("FFF8E8")
-const YARDS := [15, 30, 50, 100, 200]
+const YARDS: Array[int] = [15, 35, 75, 120, 200]
+## A lane that stops between two of those gets a board on its own backstop.
+const BACKSTOP_YARD := {-29.75: 30}
+const RUBBER := Color("33424F")
+const TYRE := Color("28323B")
+const LAMP := Color("FFF6DC")
 const TRUSSES := [-4.35, 0.0, 4.35]
 const BENCHES := [-6.65, -2.95, 2.95, 6.65]
 const EAVE := 4.42
@@ -60,6 +67,16 @@ func _sun(way: Vector3, tint: Color, energy: float, reach: float) -> Directional
 	return sun
 
 
+func _yards(end: float) -> Array[int]:
+	var out: Array[int] = []
+	for yard in YARDS:
+		if -yard >= end - 0.5:
+			out.append(yard)
+	if BACKSTOP_YARD.has(end):
+		out.append(BACKSTOP_YARD[end])
+	return out
+
+
 func _floor() -> void:
 	_kit.batch = "floor"
 	_kit.ground_shade = false
@@ -79,8 +96,13 @@ func _floor() -> void:
 		_flat(x - 9.0, -2.4, x + 9.0, 0.5, 0.0, SOIL)
 		_flat(x - 8.7, -0.52, x + 8.7, -0.36, 0.014, WHITE)
 		_flat(x - 8.7, 0.44, x + 8.7, 0.62, 0.014, tint)
+		for s: float in [0.0, -4.8, 4.8]:
+			# A rubber mat at each shooting position, with a pale edge.
+			var wide := 1.45 if s == 0.0 else 0.35
+			_flat(x + s - wide - 0.05, -0.31, x + s + wide + 0.05, 0.40, 0.016, WHITE)
+			_flat(x + s - wide, -0.26, x + s + wide, 0.35, 0.020, RUBBER)
 		_words("FIRING LINE", Vector3(x, 0.02, -0.72), 0.0, 60, WHITE, true)
-		for yard: int in YARDS:
+		for yard in _yards(end):
 			if -yard > end + 2.0:
 				_flat(x - 8.7, -yard - 0.07, x + 8.7, -yard + 0.07, 0.012, WHITE)
 	_kit.ground_shade = true
@@ -115,10 +137,9 @@ func _pumpkin(at: Vector3, r: float) -> void:
 func _bay(x: float, end: float, tint: Color, number: int) -> void:
 	_kit.batch = "main"
 	_bales(x - 9.0, x + 9.0, end, 4.4)
-	_berm(x, end, 2.5 if end > -50.0 else 3.2)
-	for yard: int in YARDS:
-		if -yard >= end - 0.5:
-			_yard_marker(x, end, yard, tint)
+	_berm(x, end, 2.5 if end > -50.0 else 3.2, tint)
+	for yard in _yards(end):
+		_yard_marker(x, end, yard, tint)
 	# The entrance sign faces the concourse from the back eave, clear of the view downrange.
 	_brick(Vector3(x - 4.5, SIGN.y - 0.70, SIGN.z - 0.16), Vector3(x + 4.5, SIGN.y + 0.70, SIGN.z), NAVY, 0.02)
 	_brick(Vector3(x - 4.5, SIGN.y - 0.80, SIGN.z - 0.18), Vector3(x + 4.5, SIGN.y - 0.68, SIGN.z + 0.06), tint, 0.0)
@@ -129,7 +150,7 @@ func _bay(x: float, end: float, tint: Color, number: int) -> void:
 
 
 ## Packed earth in front of the end wall: a steep face you can put a round into, turf on top.
-func _berm(x: float, end: float, tall: float) -> void:
+func _berm(x: float, end: float, tall: float, tint: Color) -> void:
 	var deep := tall * 0.95
 	var shelf := 0.7
 	var side := Vector3(8.8, 0, 0)
@@ -149,6 +170,23 @@ func _berm(x: float, end: float, tall: float) -> void:
 			_kit.quad(Vector3(x0, tall * a, za), Vector3(x1, tall * a, za), Vector3(x1, tall * b, zb), Vector3(x0, tall * b, zb), Vector3(0, 1, 1), [SOIL_C, SOIL_B, SOIL][r])
 		_brick(Vector3(x0, tall - 0.02, end), Vector3(x1, tall + 0.10 + 0.07 * ((k * 5) % 3), end + shelf + 0.10), TURF if k % 2 else GRASS_B, 0.05)
 	_kit.ground_shade = true
+	# Railway sleepers hold the foot of the slope, pinned with steel, and tyres fill the corners.
+	var toe := end + deep + shelf
+	for k in 6:
+		var a := x - 8.8 + k * 17.6 / 6.0
+		var b := a + 17.6 / 6.0
+		for r in 2:
+			_brick(Vector3(a + 0.03, r * 0.19, toe - 0.12 - r * 0.05), Vector3(b - 0.03, r * 0.19 + 0.18, toe + 0.16 - r * 0.05), TIMBER if (k + r) % 2 else TIMBER_B, 0.03)
+		_brick(Vector3(a + 0.42, 0, toe + 0.15), Vector3(a + 0.52, 0.46, toe + 0.21), STEEL, 0.0)
+		_brick(Vector3(b - 0.52, 0, toe + 0.15), Vector3(b - 0.42, 0.46, toe + 0.21), STEEL, 0.0)
+	_block(Vector3(x - 8.8, 0, toe - 0.15), Vector3(x + 8.8, 0.38, toe + 0.15))
+	for s: float in [-1.0, 1.0]:
+		var foot := Vector3(x + s * 8.22, 0, toe + 0.62)
+		for r in 4:
+			_kit.tube(foot + Vector3(0.03 * (r % 2), r * 0.21 + 0.01, 0), foot + Vector3(0.03 * (r % 2), r * 0.21 + 0.20, 0), 0.40, TYRE.lightened(0.05 * (r % 2)), 16)
+		_kit.tube(foot + Vector3.UP * 0.84, foot + Vector3.UP * 0.86, 0.22, SOIL_C, 14)
+		_kit.tube(foot + Vector3.UP * 0.86, foot + Vector3.UP * 0.87, 0.10, tint, 12)
+		_pillar(foot, 0.40, 0.86)
 
 
 ## Distance boards on the left of the lane. They grow with range so each reads from the line.
@@ -162,20 +200,61 @@ func _yard_marker(x: float, end: float, yard: int, tint: Color) -> void:
 		foot = 2.5 if end > -50.0 else 3.2
 	var low := foot + (1.05 + yard * 0.018 if foot == 0.0 else 0.35)
 	var wide := size * 0.92
+	var leg := 0.05 + size * 0.03
 	for s: float in [-0.6, 0.6]:
-		_brick(at + Vector3(s * wide - 0.05, foot, -0.12), at + Vector3(s * wide + 0.05, low + size, -0.03), STEEL, 0.0)
-	_brick(at + Vector3(-wide, low, -0.05), at + Vector3(wide, low + size, 0.04), NAVY, 0.0)
-	_brick(at + Vector3(-wide, low, 0.02), at + Vector3(wide, low + size * 0.13, 0.06), tint, 0.0)
-	var words := _words("%dm" % yard, at + Vector3(0, low + size * 0.56, 0.07), 0.0, 128, WHITE)
-	words.pixel_size = size * 0.0053
+		_brick(at + Vector3(s * wide - leg, foot, -0.10 - leg * 2.0), at + Vector3(s * wide + leg, low + size, -0.08), STEEL, 0.02)
+		if foot == 0.0:
+			_kit.tube(at + Vector3(s * wide, 0, -0.08 - leg), at + Vector3(s * wide, 0.16 + size * 0.05, -0.08 - leg), leg * 4.2, TURF, 12, leg * 1.8)
+	# A thick board in the bay's colour with the dark face let into it.
+	var rim := size * 0.075
+	_brick(at + Vector3(-wide, low, -0.08), at + Vector3(wide, low + size, 0.05), tint, 0.03)
+	_brick(at + Vector3(-wide + rim, low + size * 0.16, 0.0), at + Vector3(wide - rim, low + size - rim, 0.075), NAVY, 0.0)
+	var words := _words("%dm" % yard, at + Vector3(0, low + size * 0.54, 0.09), 0.0, 128, WHITE)
+	words.pixel_size = size * 0.0050
+	if foot > 0.0:
+		return
+	# Banded posts on both edges carry the same line across the lane.
+	for s: float in [-1.0, 1.0]:
+		var post := Vector3(x + s * 8.45, 0, at.z)
+		var tall := 0.85 + yard * 0.012
+		var r := 0.10 + yard * 0.0011
+		_kit.tube(post, post + Vector3.UP * tall, r, WHITE, 12)
+		for band: float in [0.52, 0.80]:
+			_kit.tube(post + Vector3.UP * tall * band, post + Vector3.UP * tall * (band + 0.13), r * 1.12, tint, 12)
+		_kit.tube(post + Vector3.UP * tall, post + Vector3.UP * (tall + r * 0.7), r, NAVY, 12, r * 0.45)
 
 
 func _divider(x: float, tint: Color) -> void:
-	_mass(Vector3(x - 0.05, 0.22, -1.25), Vector3(x + 0.05, 1.30, 1.55), TIMBER, 0.0)
-	_brick(Vector3(x - 0.07, 1.30, -1.30), Vector3(x + 0.07, 1.42, 1.60), tint, 0.0)
-	_brick(Vector3(x - 0.06, 0.70, -1.26), Vector3(x + 0.06, 0.78, 1.56), TIMBER_B, 0.0)
-	for z: float in [-1.27, 1.57]:
-		_brick(Vector3(x - 0.07, 0, z - 0.05), Vector3(x + 0.07, 1.36, z + 0.05), STEEL, 0.0)
+	# Tall by the shooter's shoulder, sloping down towards the lane. Points are (forward, up).
+	var side := PackedVector2Array([Vector2(1.60, 0.16), Vector2(1.60, 2.02), Vector2(0.62, 2.02), Vector2(-1.30, 1.22), Vector2(-1.30, 0.16)])
+	_slab(x, side, 0.055, TIMBER)
+	var hull := PackedVector3Array()
+	for p in side:
+		hull.append(Vector3(x - 0.055, p.y, p.x))
+		hull.append(Vector3(x + 0.055, p.y, p.x))
+	_hull(hull)
+	# A raised panel in the bay's colour on both faces, then steel kick plates and uprights.
+	_slab(x, PackedVector2Array([Vector2(1.36, 0.92), Vector2(1.36, 1.80), Vector2(0.64, 1.80), Vector2(-1.08, 1.08), Vector2(-1.08, 0.92)]), 0.072, tint)
+	_brick(Vector3(x - 0.07, 0.10, -1.28), Vector3(x + 0.07, 0.46, 1.58), STEEL, 0.0)
+	for y: float in [0.66, 0.80]:
+		_brick(Vector3(x - 0.062, y, -1.26), Vector3(x + 0.062, y + 0.03, 1.56), TIMBER_B, 0.0)
+	_bar(Vector3(x, 2.05, 1.68), Vector3(x, 2.05, 0.58), 0.09, STEEL)
+	_bar(Vector3(x, 2.05, 0.62), Vector3(x, 1.235, -1.33), 0.09, STEEL)
+	_brick(Vector3(x - 0.08, 0, -1.37), Vector3(x + 0.08, 1.26, -1.25), STEEL, 0.02)
+	_brick(Vector3(x - 0.08, 0, 1.55), Vector3(x + 0.08, 2.09, 1.67), STEEL, 0.02)
+
+
+## An upright panel cut to an outline of (forward, up) points, drawn on both faces.
+func _slab(x: float, outline: PackedVector2Array, half: float, color: Color) -> void:
+	var held := _kit.frame
+	_kit.frame = held * Transform3D(Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP), Vector3(x, 0, 0))
+	_kit.plate(outline, -half, half, color)
+	var turned := PackedVector2Array()
+	for p in outline:
+		turned.append(Vector2(p.y, p.x))
+	_kit.frame = held * Transform3D(Basis(Vector3.UP, Vector3.LEFT, Vector3.BACK), Vector3(x, 0, 0))
+	_kit.plate(turned, -half, half, color, false)
+	_kit.frame = held
 
 
 func _bench(x: float, tint: Color, kind: int) -> void:
@@ -262,7 +341,15 @@ func _canopy() -> void:
 		# The telemetry board hangs from the front rafter line.
 		_brick(Vector3(x - 4.35, EAVE - 0.42, -2.08), Vector3(x + 4.35, EAVE - 0.24, -1.92), TIMBER, 0.0)
 		for s: float in [BOARD.x - 1.4, BOARD.x + 1.4]:
-			_kit.tube(Vector3(x + s, BOARD.y + 0.42, -1.92), Vector3(x + s, EAVE - 0.4, -1.98), 0.03, STEEL, 6)
+			_kit.tube(Vector3(x + s, BOARD.y + 0.55, -1.92), Vector3(x + s, EAVE - 0.4, -1.98), 0.03, STEEL, 6)
+		_kit.tube(Vector3(x + BOARD_RESET.x, BOARD_RESET.y + 0.2, -2.0), Vector3(x + BOARD_RESET.x, EAVE - 0.4, -2.0), 0.03, STEEL, 6)
+		# Strip lights in steel housings under the ties, one row over the bench and one behind it.
+		for z: float in [-1.15, 1.35]:
+			for s: float in [-6.6, -2.2, 2.2, 6.6]:
+				_brick(Vector3(x + s - 1.30, EAVE - 0.25, z - 0.13), Vector3(x + s + 1.30, EAVE - 0.13, z + 0.13), STEEL, 0.0)
+				_kit.batch = "glow"
+				_brick(Vector3(x + s - 1.22, EAVE - 0.285, z - 0.08), Vector3(x + s + 1.22, EAVE - 0.25, z + 0.08), LAMP, 0.0)
+				_kit.batch = "main"
 	for k in BAYS.size() + 1:
 		var x := -45.0 + k * 18.0
 		x = clampf(x, -44.6, 44.6)

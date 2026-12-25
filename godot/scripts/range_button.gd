@@ -1,9 +1,12 @@
 extends "res://scripts/range_target.gd"
-## The green paddle beside a rack. Shoot it to stand every plate back up.
+## A paddle to shoot: beside a rack it stands every plate back up, beside a board it clears the numbers.
 
 const Kit := preload("res://scripts/map_kit.gd")
 const SIZE := 0.24
 const GO := Color("3FB56B")
+
+var label := "RESET"
+var tint := GO
 
 
 func _build_shape() -> void:
@@ -20,7 +23,7 @@ func _build_face() -> void:
 	add_child(_plate)
 	var kit := Kit.new()
 	kit.ground_shade = false
-	kit.box(Vector3.ZERO, Vector3(SIZE * 2.0, SIZE * 2.0, 0.06), GO, Basis.IDENTITY, 0.0)
+	kit.box(Vector3.ZERO, Vector3(SIZE * 2.0, SIZE * 2.0, 0.06), tint, Basis.IDENTITY, 0.0)
 	var paint := Kit.painted()
 	paint.emission_enabled = true
 	paint.emission = Color("B8FFD0")
@@ -28,7 +31,7 @@ func _build_face() -> void:
 	_face_materials.append(paint)
 	kit.commit(_plate, paint)
 	var word := Label3D.new()
-	word.text = "RESET"
+	word.text = label
 	word.font_size = 64
 	word.pixel_size = 0.0021
 	word.outline_size = 0

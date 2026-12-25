@@ -10,6 +10,9 @@ const FLASH_COLORS := [Color("FFB450"), Color("FFF3D0"), Color("FFE093")]
 
 var ping: AudioStreamWAV
 var show_stand := true
+## "steel" rings and sparks. Paper does neither, and keeps its holes for longer.
+var surface := "steel"
+var mark_time := 0.30
 var _plate: Node3D
 var _face_materials: Array[StandardMaterial3D] = []
 var _flash: Tween

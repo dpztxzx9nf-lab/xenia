@@ -2,10 +2,10 @@ class_name TacticalCallouts
 extends Node3D
 ## Quick-tap world pings and a hold-to-open tactical callout wheel.
 ##
-## [`] tap drops a contextual ping at the crosshair: Enemy if a zombie or raider
+## [/] tap drops a contextual ping at the crosshair: Enemy if a zombie or raider
 ## is under the aim, Loot if a container or wreck is, otherwise a waypoint.
-## Hold [`] opens the six-slice wheel. [V] stays kick and camera, and middle-click
-## stays the existing live ping, so these binds do not collide.
+## Hold [/] opens the six-slice wheel. [V] stays kick and camera, middle-click
+## stays the existing live ping, and [`] stays the stealth decoy throw.
 ##
 ## Each callout leaves a 3D marker with a distance readout for ten seconds, plays
 ## a short radio click, and tells nearby online teammates. Solo and offline play
@@ -14,7 +14,7 @@ extends Node3D
 const Wheel := preload("res://scripts/comms/callout_wheel.gd")
 const Sounds := preload("res://scripts/comms/callout_sounds.gd")
 
-const CALL_KEY := KEY_QUOTELEFT
+const CALL_KEY := KEY_SLASH
 const HOLD := 0.28
 const RANGE := 250.0
 const LIFE := 10.0

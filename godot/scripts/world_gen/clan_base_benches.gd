@@ -15,6 +15,7 @@ func _ready() -> void:
 	add_child(hud)
 	overlay = Overlay.new()
 	add_child(overlay)
+	_raise_mod_bench()
 	for i in clan.bases.size():
 		benches.append(_raise(i, []))
 

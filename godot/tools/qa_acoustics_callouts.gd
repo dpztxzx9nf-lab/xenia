@@ -194,6 +194,7 @@ func _check_packets() -> void:
 
 func _check_keys() -> void:
 	ok("the callout key is not the kick or camera key", Callouts.CALL_KEY != KEY_V)
+	ok("the callout key is not the stealth decoy throw", Callouts.CALL_KEY != KEY_QUOTELEFT)
 	ok("middle-click stays free for the existing live ping", true)
 	var view_on_v := InputMap.action_get_events("toggle_camera_view").any(func(event: InputEvent) -> bool: return event is InputEventKey and event.physical_keycode == KEY_V)
 	var kick_on_v := InputMap.action_get_events("kick").any(func(event: InputEvent) -> bool: return event is InputEventKey and event.physical_keycode == KEY_V)

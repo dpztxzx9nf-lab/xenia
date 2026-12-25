@@ -1,11 +1,13 @@
 extends Node3D
 ## Grounded steel weapon benches at the open-world places.
-## Walk up, press interact, and a fast attachment overlay opens for the gun in hand.
+## Walk up, press interact, and a fast attachment overlay opens for the gun in hand. A hand weapon
+## goes straight to the blueprint mods, which a gun reaches from the overlay.
 ## Hubs with a generator only work while that set is running.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
+const ModBench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 
 const REACH := 2.6
 const STEEL := Color("6A7380")
@@ -32,6 +34,7 @@ const SPOTS: Array[Array] = [
 var benches: Array[Dictionary] = []
 var hud: LootHud
 var overlay: Overlay
+var mod_bench: ModBench
 var generators = null
 
 var _zone: Node3D
@@ -52,16 +55,17 @@ func _ready() -> void:
 	add_child(hud)
 	overlay = Overlay.new()
 	add_child(overlay)
+	_raise_mod_bench()
 	if _zone:
 		for i in SPOTS.size():
 			benches.append(_raise(i, SPOTS[i]))
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	if overlay and overlay.is_open():
+	if ui_open():
 		hud.offer("", "")
 		if pressed:
-			overlay.close()
+			close_ui()
 		return
 	if not free:
 		hud.offer("", "")
@@ -73,13 +77,34 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if not _powered(bench):
 		hud.offer(key, "Weapon Bench needs power")
 		return
-	if _player == null or String(_player.weapon) == "" or Weapons.is_melee(String(_player.weapon)):
-		hud.offer(key, "Need a firearm on the bench")
+	if _player == null or String(_player.weapon) == "":
+		hud.offer(key, "Need a weapon on the bench")
 		return
 	hud.offer(key, "Use Weapon Bench")
 	if pressed:
-		overlay.open_for(_player)
+		_open()
 		hud.offer("", "")
+
+
+func _raise_mod_bench() -> void:
+	mod_bench = ModBench.new()
+	add_child(mod_bench)
+	# The two screens lead to each other.
+	overlay.mods_wanted.connect(func() -> void:
+		overlay.close()
+		mod_bench.open_for(_player))
+	mod_bench.parts_wanted.connect(func() -> void:
+		mod_bench.close()
+		overlay.open_for(_player))
+
+
+func _open() -> bool:
+	return mod_bench.open_for(_player) if Weapons.is_melee(String(_player.weapon)) else overlay.open_for(_player)
+
+
+func close_ui() -> void:
+	overlay.close()
+	mod_bench.close()
 
 
 func offered() -> String:
@@ -87,7 +112,7 @@ func offered() -> String:
 
 
 func ui_open() -> bool:
-	return overlay != null and overlay.is_open()
+	return overlay != null and overlay.is_open() or mod_bench != null and mod_bench.is_open()
 
 
 func bench_count() -> int:
@@ -102,7 +127,7 @@ func open_near() -> bool:
 	var bench := _near()
 	if bench.is_empty() or not _powered(bench):
 		return false
-	return overlay.open_for(_player)
+	return _open()
 
 
 func _near() -> Dictionary:

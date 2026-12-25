@@ -338,7 +338,15 @@ static func eject_delay(kind: String) -> float:
 			return length * 0.46
 		"pump":
 			return length * 0.36
+		"auto", "semi":
+			# As the bolt or slide nears the end of its travel, not before it has moved.
+			return _open_time(length) * 0.85
 	return 0.0
+
+
+# How long a self-loading action takes to come fully back.
+static func _open_time(length: float) -> float:
+	return minf(length * 0.32, 0.030)
 
 
 ## Where the moving parts are after a shot. All values run from 0 (closed) to 1 (fully back).
@@ -357,7 +365,7 @@ static func cycle(kind: String, elapsed: float) -> Dictionary:
 			state["pump"] = smoothstep(0.24, 0.38, u) * (1.0 - smoothstep(0.46, 0.60, u))
 			state["action"] = state["pump"]
 		"auto", "semi":
-			var open := minf(length * 0.32, 0.030)
+			var open := _open_time(length)
 			var shut := minf(length * 0.82, 0.095)
 			state["action"] = smoothstep(0.0, open, elapsed) * (1.0 - smoothstep(open * 1.25, shut, elapsed))
 	return state

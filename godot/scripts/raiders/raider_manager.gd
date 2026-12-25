@@ -606,6 +606,7 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if raider.replica:
 		var key := [raider.raider_id, zone_hit]
 		_hits[key] = minf(float(_hits.get(key, 0.0)) + amount, MAX_HIT)
+		raider.hit_from = player.global_position
 		raider.show_hit(zone_hit)
 		return true
 	hurt_raider(raider, amount, zone_hit, player)

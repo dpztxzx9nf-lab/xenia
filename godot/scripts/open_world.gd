@@ -137,6 +137,7 @@ var _saw_feed := false
 var _seen_peers: Dictionary = {}
 var _career_crates: Dictionary = {}
 var _career_wrecks: Dictionary = {}
+var _career_public_event := false
 
 
 func _ready() -> void:
@@ -476,6 +477,12 @@ func _tick_career(delta: float) -> void:
 				Career.note_loot("wreck")
 			elif not bool(wreck.get("searched", false)):
 				_career_wrecks.erase(id)
+	if public_events and public_events.phase == PublicWorldEvents.Phase.DONE:
+		if not _career_public_event:
+			_career_public_event = true
+			Career.note_event()
+	else:
+		_career_public_event = false
 
 
 func _tick_place() -> void:

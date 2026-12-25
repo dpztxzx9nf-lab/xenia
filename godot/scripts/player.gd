@@ -101,6 +101,7 @@ var hit_marker := 0.0
 var hit_marker_tint := Color.WHITE
 ## What the hit HUD shows. Each count goes up once per event, so a new one restarts its mark.
 var hit_was_head := false
+var _went_through := false  # The last shot met gear that did not stop it.
 var hits_marked := 0
 var kills_marked := 0
 var armor_breaks := 0
@@ -1297,10 +1298,11 @@ func _mark_hit(zone: int, amount: float) -> void:
 	hit_marker = 0.14
 	hit_was_head = zone == Zombie.Zone.HEAD
 	hits_marked += 1
-	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else (ARMOR_TINT if zone >= Zombie.Zone.VEST else Color.WHITE)
+	var stopped := zone >= Zombie.Zone.VEST and not _went_through
+	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else (ARMOR_TINT if stopped else Color.WHITE)
 	hit_damage.emit(amount, hit_marker_tint)
 	if _audio:
-		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else ("armor" if zone >= Zombie.Zone.VEST else "hit"))
+		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else ("armor" if stopped else "hit"))
 
 
 func confirm_kill() -> void:
@@ -1333,6 +1335,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT if zone == Zombie.Zone.HEAD else 1.0)
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount
+	_went_through = felt >= amount
 	if match_hit.is_valid():
 		var plates := float(node.get_meta("pillar_armor", 0.0))
 		if not match_hit.call(node, amount, zone):
@@ -1807,5 +1810,6 @@ func net_state() -> Dictionary:
 		"pitch": snappedf(net_pitch, 0.01),
 		"w": weapon,
 		"dn": dying,
+		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
 	}
 

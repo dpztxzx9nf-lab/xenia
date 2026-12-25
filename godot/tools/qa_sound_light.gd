@@ -432,6 +432,7 @@ func _check_open_world() -> void:
 		ok("open world: the list moves with it", WorldStimuli.strongest(live[0].global_position).position.distance_to(before + Vector3(7, 0, 0)) < 0.01)
 		WorldStimuli.shift(Vector3(-7, 0, 0))
 	WorldStimuli._lures.clear()
+	player.owned_weapons.append("ak")  # They only set out with a pistol.
 	player._set_weapon("ak")
 	player._shoot(Weapons.spec("ak"))
 	var shot := WorldStimuli.strongest(player.global_position + Vector3(60, 0, 0))

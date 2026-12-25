@@ -531,7 +531,7 @@ func _check_armor() -> void:
 			var name_of: String = title + (" vest" if part == Gear.Part.VEST else " helmet")
 			z.health = 50.0
 			z.take_hit(1.0, hit)
-			ok(name_of + " stops most of a rifle round", is_equal_approx(50.0 - z.health, Gear.THROUGH[outfit][part]), "%.2f of 1.00" % (50.0 - z.health))
+			ok(name_of + (" stops most of a rifle round" if part == Gear.Part.VEST else " lets a shot at the head through"), is_equal_approx(50.0 - z.health, Gear.THROUGH[outfit][part]), "%.2f of 1.00" % (50.0 - z.health))
 			var shots := 1
 			var cracked := 0
 			while z.armor_stage[part] < Gear.Stage.GONE and shots < 40:

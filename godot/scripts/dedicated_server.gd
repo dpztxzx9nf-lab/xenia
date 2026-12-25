@@ -901,6 +901,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	rec["pose_at"] = now
 	body.set_meta("downed", rec.get("downed", false))
 	body.set_meta("crouching", data.get("cr", false) == true)
+	body.set_meta("lamp", data.get("lamp", false) == true)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 
 

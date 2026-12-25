@@ -3,6 +3,8 @@ extends RefCounted
 ## took them. Both games that can run the open world, a player's own and the dedicated
 ## server, share these rules, so a zombie behaves the same whoever runs it.
 
+const Places := preload("res://scripts/world_gen/live_places.gd")
+
 ## The order is sent to other players, so only ever add to the end.
 enum { PLAIN, ARMORED, CRAWLER, LURKER, HOWLER, FLANKER, FRESH }
 const NAMES := ["PLAIN", "ARMORED", "CRAWLER", "LURKER", "HOWLER", "FLANKER", "FRESH"]
@@ -10,6 +12,36 @@ const NAMES := ["PLAIN", "ARMORED", "CRAWLER", "LURKER", "HOWLER", "FLANKER", "F
 # Out of every hundred walkers. The rest are plain. Half of all runners are freshly turned.
 const WALKERS := {ARMORED: 10, CRAWLER: 8, LURKER: 10, HOWLER: 5, FLANKER: 10}
 const FRESH_SHARE := 0.5
+
+## What sort of place a pack belongs to. It decides who is likely to have turned there.
+enum Setting { ROAD, TOWN, LODGING, MILITARY, INDUSTRIAL, OUTPOST, INTERIOR }
+const SETTINGS: Dictionary[StringName, Setting] = {
+	&"main_street": Setting.TOWN, &"desert_rose_motel": Setting.LODGING, &"timber_lodge": Setting.LODGING,
+	&"airfield": Setting.MILITARY, &"kelp_bay_port": Setting.INDUSTRIAL,
+	&"camp": Setting.OUTPOST, &"fire_lookout": Setting.OUTPOST, &"lighthouse": Setting.OUTPOST,
+}
+## WALKERS again for each of those, and the share of runners that are freshly turned there.
+const LOCALS := {
+	Setting.ROAD: {ARMORED: 5, CRAWLER: 8, LURKER: 7, HOWLER: 8, FLANKER: 16},
+	Setting.TOWN: {ARMORED: 7, CRAWLER: 8, LURKER: 10, HOWLER: 8, FLANKER: 14},
+	Setting.LODGING: {ARMORED: 4, CRAWLER: 8, LURKER: 17, HOWLER: 5, FLANKER: 9},
+	Setting.MILITARY: {ARMORED: 26, CRAWLER: 7, LURKER: 13, HOWLER: 4, FLANKER: 6},
+	Setting.INDUSTRIAL: {ARMORED: 17, CRAWLER: 8, LURKER: 14, HOWLER: 5, FLANKER: 8},
+	Setting.OUTPOST: {ARMORED: 7, CRAWLER: 8, LURKER: 12, HOWLER: 7, FLANKER: 10},
+	Setting.INTERIOR: {ARMORED: 9, CRAWLER: 10, LURKER: 38, HOWLER: 2, FLANKER: 4},
+}
+const LOCAL_FRESH := {
+	Setting.ROAD: 0.5, Setting.TOWN: 0.75, Setting.LODGING: 0.75, Setting.MILITARY: 0.35,
+	Setting.INDUSTRIAL: 0.4, Setting.OUTPOST: 0.6, Setting.INTERIOR: 0.4,
+}
+## After sunset more of them lie in wait, hunt and scream.
+const AT_NIGHT := {LURKER: 1.25, HOWLER: 1.5, FLANKER: 1.3}
+## Dark halls near a pack, where its sleepers would rather lie: [pad, x, z, spread].
+const LAIRS: Array[Array] = [
+	[&"airfield", -104.0, -58.0, 11.0], [&"airfield", -68.0, -58.0, 11.0], [&"airfield", -32.0, -58.0, 11.0],
+]
+const LAIR_REACH := 75.0
+const ROOF_WITHIN := 14.0
 # Where this differs from the usual pace of its kind.
 const PACE := {FLANKER: 4.2, FRESH: 3.7}
 
@@ -36,22 +68,54 @@ const MOST_ASLEEP := 5
 # A weapon light held on a sleeper wakes it: how far, how close to the middle of the beam.
 const LAMP_RANGE := 14.0
 const LAMP_ANGLE := 0.40
+const BEAM_WAKES := 22.0  # The same for any other beam: headlights, or a friend's lamp.
 const NO_MESH := 60.0  # Nothing to walk on for this many meters: the region was never baked.
 const HOWL_RANGE := 45.0
 const HOWL_HOLD := 13.0  # Seconds the others keep coming, however far away that is.
 
 
-static func pick(kind: int) -> int:
+## `setting` is one of Setting, or -1 for the usual mix.
+static func pick(kind: int, setting := -1, night := false) -> int:
 	if kind == 1:
-		return FRESH if randf() < FRESH_SHARE else PLAIN
+		return FRESH if randf() < float(LOCAL_FRESH.get(setting, FRESH_SHARE)) else PLAIN
 	if kind != 0:
 		return PLAIN
+	var shares: Dictionary = LOCALS.get(setting, WALKERS)
 	var roll := randf() * 100.0
-	for variant: int in WALKERS:
-		roll -= WALKERS[variant]
+	for variant: int in shares:
+		roll -= float(shares[variant]) * (float(AT_NIGHT.get(variant, 1.0)) if night else 1.0)
 		if roll < 0.0:
 			return variant
 	return PLAIN
+
+
+## What sort of place this is, in metres of the live world.
+static func setting_of(x: float, z: float) -> int:
+	return SETTINGS.get(Places.place_at(x, z), Setting.ROAD)
+
+
+## The same for a spot in a zone, which may also have a roof over it.
+static func setting_at(zone: Node3D, at: Vector3) -> int:
+	return Setting.INTERIOR if _roofed(zone, zone.to_global(at)) else setting_of(at.x, at.z)
+
+
+static func _roofed(zone: Node3D, at: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.0, at + Vector3.UP * ROOF_WITHIN, 1)
+	return not zone.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+# A place to lie in one of the dark halls within reach of the pack, or nothing.
+static func _find_lair(zone: Node3D, middle: Vector3) -> Dictionary:
+	var near: Array[Vector4] = []
+	for lair in LAIRS:
+		var at := Places.stand(lair.slice(0, 3))
+		if Vector2(at.x - middle.x, at.z - middle.z).length() < LAIR_REACH:
+			near.append(Vector4(at.x, at.y, at.z, lair[3]))
+	if near.is_empty():
+		return {}
+	var hall: Vector4 = near.pick_random()
+	var bed := find_bed(zone, Vector3(hall.x, hall.y, hall.z), hall.w)
+	return bed if not bed.is_empty() and _roofed(zone, bed["at"]) else {}
 
 
 static func of(flags: int) -> int:
@@ -63,12 +127,14 @@ static func of(flags: int) -> int:
 ## place to lie, and only so many may wait at once, because nobody is chasing the player
 ## in their stead.
 static func arrival(kind: int, spot: Vector3, zone: Node3D, middle: Vector3, spread: float, others: Array) -> Dictionary:
-	var variant := pick(kind)
+	var variant := pick(kind, setting_at(zone, middle), PublicWorldEvents.alertness_scale() > 1.0)
 	var plan := {"variant": variant, "at": spot, "yaw": 0.0}
 	if variant != LURKER:
 		return plan
 	var waiting := others.filter(func(other: Node) -> bool: return other.asleep).size()
-	var bed := find_bed(zone, middle, spread) if waiting < MOST_ASLEEP else {}
+	var bed := _find_lair(zone, middle) if waiting < MOST_ASLEEP else {}
+	if bed.is_empty() and waiting < MOST_ASLEEP:
+		bed = find_bed(zone, middle, spread)
 	if bed.is_empty():
 		plan["variant"] = PLAIN
 	else:
@@ -119,15 +185,22 @@ static func facing(body: Node3D, host: Node) -> Vector3:
 	return Basis(spin.normalized()) * Vector3.FORWARD if spin.length() > 0.5 else Vector3.ZERO
 
 
-## Whether someone's weapon light rests on this spot. Only the game that draws the weapon
-## knows about its light, so on the dedicated server this is never so.
-static func lit_by(body: Node3D, spot: Vector3, world: World3D) -> bool:
+## Whether someone has a light on, in the hand or on the weapon. Their own game sees it. Others
+## go by the pose they sent, and one from an older game just never says so.
+static func lamp_lit(body: Node3D) -> bool:
+	if body.get_meta("lamp", false) == true:
+		return true
+	return body.find_children("Flashlight", "SpotLight3D", true, false).any(func(lamp: Node) -> bool: return lamp.is_visible_in_tree())
+
+
+## Whether that light rests on this spot. `host` is whoever runs the zombies.
+static func lit_by(body: Node3D, spot: Vector3, world: World3D, host: Node = null) -> bool:
 	var eye := body.global_position + body.global_basis.y * 1.5
 	var gap := spot - eye
-	if gap.length() > LAMP_RANGE or facing(body, null).angle_to(gap) > LAMP_ANGLE:
+	if gap.length() > LAMP_RANGE:
 		return false
-	var lamps := body.find_children("Flashlight", "SpotLight3D", true, false)
-	if not lamps.any(func(lamp: Node) -> bool: return lamp.is_visible_in_tree()):
+	var view := facing(body, host)
+	if view == Vector3.ZERO or view.angle_to(gap) > LAMP_ANGLE or not lamp_lit(body):
 		return false
 	var query := PhysicsRayQueryParameters3D.create(eye, spot, 1)
 	if body is CollisionObject3D:

@@ -37,6 +37,7 @@ const LAMP_CONE := 19.0
 const LAMP_ENERGY := 9.0
 const LINE_FOR := 2.6
 const LINE_RANGE := 55.0
+const SPARE_FOR := 25.0  # Seconds that one who went down can still be talked to.
 
 ## `health` and `body` are in the units of the player's guns: an M4 round is 0.95. `person` is
 ## what one round takes from someone with 100 health, `infected` from a walker with 3.
@@ -58,6 +59,7 @@ var role: int = Role.RIFLEMAN
 var number := 0
 var replica := false
 var dead := false
+var spare_left := 0.0  # Down, but able to be spared or bought. See settlement_manager.gd.
 var asleep := false  # Never. Whatever goes through the "zombies" group may ask.
 var health := 6.5
 var max_health := 6.5
@@ -308,8 +310,17 @@ func die() -> void:
 	WorldSfx.play_impact("flesh", global_position + Vector3.UP)
 
 
+## Down for good as a fighter, but not gone yet.
+func give_up() -> void:
+	spare_left = SPARE_FOR
+	_line.text = "Don't shoot. I'm done."
+	_line.position.y = 0.85
+
+
 func _tick_body(delta: float) -> void:
 	_dead_for += delta
+	spare_left = maxf(0.0, spare_left - delta)
+	_line.visible = spare_left > 0.0 and manager.gap_to_player(global_position) < 18.0
 	# Those who fall on a slope or off a ledge come to rest on the ground.
 	if _dead_for < 2.0:
 		var under := _ray(global_position + Vector3.UP * 0.5, global_position + Vector3.DOWN * 6.0)

@@ -288,6 +288,10 @@ func scan_alerts() -> Array[Dictionary]:
 	_add_public(rows, here)
 	_add_extracts(rows, here)
 	_add_night_siege(rows, here)
+	var settlement: Node = world.get_node_or_null("Settlement") if world else null
+	if settlement:
+		for at: Vector3 in settlement.flares():
+			rows.append(alert_row("SURVIVOR FLARE", here, at, "Needs an escort"))
 	return rows
 
 

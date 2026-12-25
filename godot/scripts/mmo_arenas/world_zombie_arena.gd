@@ -227,7 +227,12 @@ func _spawn_wave(number: int) -> void:
 		zombie.set_script(Zombie)
 		zombie.arena_id = _next_id
 		_next_id += 1
-		zombie.kind = Zombie.Kind.RUNNER if n % 3 == 0 else (Zombie.Kind.BRUTE if number >= 4 and n == 0 else Zombie.Kind.WALKER)
+		if number >= 4 and n == 0:
+			zombie.kind = Zombie.Kind.BRUTE
+		elif n % 3 == 0:
+			zombie.kind = Zombie.Kind.RUNNER
+		else:
+			zombie.kind = Zombie.Kind.WALKER
 		zombie.health = 3.0 if zombie.kind == Zombie.Kind.WALKER else (2.4 if zombie.kind == Zombie.Kind.RUNNER else 8.0)
 		zombie.full_health = zombie.health
 		add_child(zombie)
@@ -239,6 +244,21 @@ func _spawn_wave(number: int) -> void:
 		if player:
 			zombie.player = player
 		pack.append(zombie)
+
+
+func shift_pack(by: Vector3) -> void:
+	for zombie: Variant in pack:
+		if not is_instance_valid(zombie):
+			continue
+		zombie.home += by
+		zombie.target_position += by
+		zombie.hit_from += by
+		if zombie._lure != Vector3.INF:
+			zombie._lure += by
+		zombie._flank_from += by
+		zombie._enter_from += by
+		for i in zombie._path.size():
+			zombie._path[i] += by
 
 
 func _clear_pack() -> void:

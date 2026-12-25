@@ -154,6 +154,24 @@ func _check_zombies() -> void:
 		if is_instance_valid(zombie):
 			human = human and zombie.get("humanoid") != null and int(zombie.get("kind")) != 3
 	ok("the wave is human-proportioned zombies", human, yard.pack.size())
+	yard._begin_round(4)
+	await ticks(8)
+	var brutes := 0
+	for zombie: Variant in yard.pack:
+		if is_instance_valid(zombie) and int(zombie.get("kind")) == 2:
+			brutes += 1
+	ok("round 4 sends a brute", brutes > 0, brutes)
+	var home_was: Vector3 = yard.pack[0].home
+	var lure_was: Vector3 = yard.pack[0]._lure
+	yard.pack[0]._lure = home_was + Vector3(3, 0, 0)
+	var by := Vector3(12, 0, 0)
+	arenas.shift_world(by)
+	ok("origin shift moves yard zombie home", yard.pack[0].home.is_equal_approx(home_was + by), [home_was, yard.pack[0].home])
+	ok("origin shift moves yard zombie lure", yard.pack[0]._lure.is_equal_approx(home_was + Vector3(3, 0, 0) + by), yard.pack[0]._lure)
+	arenas.shift_world(-by)
+	yard.pack[0]._lure = lure_was
+	yard._begin_round(1)
+	await ticks(8)
 	var prey: Node = yard.pack[0]
 	var health_was := float(prey.get("health"))
 	ok("yard zombies take open-world hits", p.player.match_hit.call(prey, 1.0, 0) and float(prey.get("health")) < health_was, [health_was, prey.get("health")])

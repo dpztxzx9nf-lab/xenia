@@ -16,6 +16,7 @@ const Till := preload("res://scripts/world_gen/cash_register.gd")
 const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const Botany := preload("res://scripts/world_gen/tycoon/botanical_market.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 
 const REACH := 2.7
@@ -63,6 +64,8 @@ const SELL: Dictionary = {
 	"ammo": 10,
 	"weapon": 48,
 }
+## What the counter pays for in Scrap instead of Cash, one at a time out of the field pack.
+const SCRAP_BUYS := {"ingot": {"label": "Trade Ingot", "price": 45}}
 
 const CATALOG: Array[Dictionary] = [
 	{"id": "armored", "title": "Eliminate 5 Armored Infected", "need": 5, "cash": 130, "scrap": 18, "xp": 80},
@@ -88,6 +91,7 @@ var last_buy := ""
 var last_sell := ""
 var last_claim := ""
 var last_crack := 0
+var botany_page := false  # The counter shows the harvest instead of the supplies.
 
 var _trade: Node3D
 var _board: Node3D
@@ -227,7 +231,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if trade_gap <= REACH and trade_gap <= board_gap:
 		prompt.offer(key, "Trade at the Trading Post")
 		if pressed:
-			hud.open_shop(player, cash, scrap, stock())
+			botany_page = false
+			hud.open_shop(player, cash, scrap, goods())
 			_took = true
 		return
 	if board_gap <= REACH:
@@ -330,7 +335,37 @@ func note_night(seconds: float) -> void:
 	_advance("night_hold", maxi(1, int(round(seconds))))
 
 
+## The rows on the counter now. Without clan bases there is nobody to buy a harvest from.
+func goods() -> Array[Dictionary]:
+	var market := _market()
+	if market == null:
+		return stock()
+	return market.rows(scrap) if botany_page else stock()
+
+
+func _market() -> Botany:
+	var bases: Variant = world.get("clan_bases") if world else null
+	return bases.greenhouses.market if is_instance_valid(bases) else null
+
+
+func _trade_botany(id: String) -> bool:
+	if id == Botany.PAGE or id == Botany.BACK:
+		botany_page = id == Botany.PAGE
+	else:
+		var why: String = _market().trade(id, self)
+		if why != "":
+			_deny(why)
+			return false
+		if player.get("_audio"):
+			player._audio.play_cue("buy")
+		hud.note("Done")
+	_refresh_hud()
+	return true
+
+
 func buy(id: String) -> bool:
+	if Botany.owns(id) and _market() != null:
+		return _trade_botany(id)
 	var good := _good(id)
 	if good.is_empty() or player == null:
 		return false
@@ -348,7 +383,7 @@ func buy(id: String) -> bool:
 	WorldSfx.play_pickup(player.global_position)
 	if hud:
 		hud.note("Bought %s" % String(good["label"]))
-		hud.refresh_shop(cash, scrap, stock())
+		hud.refresh_shop(cash, scrap, goods())
 	return true
 
 
@@ -371,7 +406,7 @@ func sell_slot(slot: int) -> bool:
 		player._audio.play_cue("buy")
 	if hud:
 		hud.note("Sold %s" % Trunk.label_of(taken))
-		hud.refresh_shop(cash, scrap, stock())
+		hud.refresh_shop(cash, scrap, goods())
 	return true
 
 
@@ -400,7 +435,7 @@ func exchange() -> bool:
 	add_cash(EXCHANGE_CASH, "Exchange")
 	if hud:
 		hud.note("Exchanged %d Scrap for $%d" % [EXCHANGE_SCRAP, EXCHANGE_CASH])
-		hud.refresh_shop(cash, scrap, stock())
+		hud.refresh_shop(cash, scrap, goods())
 	return true
 
 
@@ -410,6 +445,27 @@ func crack(till: Till) -> bool:
 	last_crack = till.payout
 	_play(till.cue(), till.global_position)
 	add_cash(till.payout, till.title())
+	return true
+
+
+## How many of these the player has on them to sell.
+func pack_stock(id: String) -> int:
+	var pack = _pack()
+	return pack.count(id) if pack else 0
+
+
+func sell_for_scrap(id: String) -> bool:
+	var pack = _pack()
+	if not SCRAP_BUYS.has(id) or pack == null or not pack.spend(id):
+		_deny("Nothing of that in your field pack")
+		return false
+	world.logistics._changed()
+	last_sell = id
+	earn(int(SCRAP_BUYS[id]["price"]), "Sold")
+	if player and player.get("_audio"):
+		player._audio.play_cue("buy")
+	if hud:
+		hud.note("Sold a %s for %d Scrap" % [SCRAP_BUYS[id]["label"], SCRAP_BUYS[id]["price"]])
 	return true
 
 
@@ -777,7 +833,7 @@ func _refresh_hud() -> void:
 	if hud:
 		hud.refresh_tracker(board_rows())
 		if hud.ui_open():
-			hud.refresh_shop(cash, scrap, stock())
+			hud.refresh_shop(cash, scrap, goods())
 			hud.refresh_board(board_rows())
 
 

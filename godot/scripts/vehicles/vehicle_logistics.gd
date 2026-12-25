@@ -257,7 +257,7 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 		if pack.room_for({"id": supply.item, "n": 1}) < 1:
 			hud.offer(key, "Field Pack Full", DULL, "Stow something in a trunk to take the %s" % label)
 		else:
-			hud.offer(key, "Pick Up " + label, GOLD, "Field Pack %d/%d" % [pack.used(), pack.capacity])
+			hud.offer(key, "Pick Up " + label + ("  ×%d" % supply.amount if supply.amount > 1 else ""), GOLD, "Field Pack %d/%d" % [pack.used(), pack.capacity])
 			if pressed:
 				collect(supply)
 		return true
@@ -278,11 +278,14 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 
 
 func collect(supply: Supplies.Supply) -> bool:
-	if not supply.waiting() or pack.add(supply.item) < 1:
+	if not supply.waiting():
 		return false
-	supplies.collect(supply)
+	var got := pack.add(supply.item, supply.amount)
+	if got < 1:
+		return false
+	supplies.collect(supply, got)
 	WorldSfx.play_pickup(_player.global_position)
-	hud.toast("+1 %s" % Trunk.ITEMS[supply.item]["label"], GOLD)
+	hud.toast("+%d %s" % [got, Trunk.ITEMS[supply.item]["label"]], GOLD)
 	hud.offer("", "")
 	_changed()
 	return true

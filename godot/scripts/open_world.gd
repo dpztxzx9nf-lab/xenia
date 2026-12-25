@@ -374,6 +374,8 @@ func _furnish() -> void:
 	radio = RadioSystem.new()
 	radio.setup(self, player, zone)
 	add_child(radio)
+	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
+	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -953,6 +955,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_bases":
 			if clan_bases:
 				clan_bases.accept(from, data.get("b"))
+		"ow_foundry":
+			if clan_bases:
+				clan_bases.foundry.accept(from, data.get("f"))
 		"ow_base_flip":
 			if clan_bases and remotes.has(from) and remotes[from].got_state:
 				clan_bases.accept_flip(data, zone.to_local(remotes[from].global_position), from == _keeper)
@@ -1664,6 +1669,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
+		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 
 
 ## True if a gas pump wants the key.

@@ -16,6 +16,9 @@ const ITEMS := {
 	"barricade": {"label": "Wood Barricade", "stack": 2},
 	"roadblock": {"label": "Metal Roadblock", "stack": 2},
 	"road_flare": {"label": "Road Flare", "stack": 3},
+	"salvage": {"label": "Raw Salvage", "stack": 12},
+	"steel": {"label": "Refined Steel", "stack": 6},
+	"ingot": {"label": "Trade Ingot", "stack": 4},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

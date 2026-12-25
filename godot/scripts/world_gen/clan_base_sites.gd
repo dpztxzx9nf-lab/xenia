@@ -160,7 +160,7 @@ static func _draw_farm(b: PoiBuilder) -> void:
 	for k in 5:
 		b.turned([Vector2(1.7, k * 1.15 + 0.6), Vector2(1.76, k * 1.15 + 0.6), Vector2(1.76, k * 1.15 + 0.72), Vector2(1.7, k * 1.15 + 0.72)], 14, [P.STEEL_DARK], Vector3(8.4, 0, 5.8))
 	b.use(was)
-	for spot: Vector3 in [Vector3(-9.6, 0.42, -2.0), Vector3(-9.6, 0.42, -3.4), Vector3(-9.6, 1.22, -2.7)]:
+	for spot: Vector3 in [Vector3(8.0, 0.42, -7.4), Vector3(8.0, 0.42, -8.8), Vector3(8.0, 1.22, -8.1)]:
 		b.block(spot, Vector3(1.5, 0.84, 1.1), P.MUSTARD.darkened(0.16))
 		b.box(spot, Vector3(0.1, 0.87, 1.13), P.TIMBER_DARK)
 
@@ -207,7 +207,7 @@ static func _draw_mast(b: PoiBuilder) -> void:
 
 
 static func _draw_cargo(b: PoiBuilder) -> void:
-	var stack: Array[Array] = [[Vector3(8.7, 1.2, 5.5), P.RUST], [Vector3(-9.4, 1.2, -3.0), P.TEAL]]
+	var stack: Array[Array] = [[Vector3(8.7, 1.2, 5.5), P.RUST], [Vector3(8.1, 1.2, -8.0), P.TEAL]]
 	for row in stack:
 		var at: Vector3 = row[0]
 		var tint: Color = row[1]
@@ -230,6 +230,6 @@ static func _draw_mill(b: PoiBuilder) -> void:
 			b.turned([Vector2(0, -2.4), Vector2(0.36, -2.4), Vector2(0.36, 2.4), Vector2(0, 2.4)], 10, [P.TIMBER_LIGHT, P.TIMBER_DARK, P.TIMBER_LIGHT], at, Basis(Vector3.RIGHT, PI * 0.5))
 	b.solid_box(Vector3(8.6, 0.9, 5.6), Vector3(2.9, 1.8, 4.8))
 	# The saw bench.
-	b.block(Vector3(-9.3, 0.45, -3.0), Vector3(1.3, 0.9, 3.4), P.TIMBER)
-	b.turned([Vector2(0, -0.02), Vector2(0.62, -0.02), Vector2(0.62, 0.02), Vector2(0, 0.02)], 18, [P.STEEL], Vector3(-9.3, 1.0, -3.0), Basis(Vector3.BACK, PI * 0.5))
-	b.box(Vector3(-9.75, 1.02, -2.2), Vector3(0.3, 0.22, 2.4), P.TIMBER_LIGHT)
+	b.block(Vector3(8.2, 0.45, -8.0), Vector3(1.3, 0.9, 3.4), P.TIMBER)
+	b.turned([Vector2(0, -0.02), Vector2(0.62, -0.02), Vector2(0.62, 0.02), Vector2(0, 0.02)], 18, [P.STEEL], Vector3(8.2, 1.0, -8.0), Basis(Vector3.BACK, PI * 0.5))
+	b.box(Vector3(7.75, 1.02, -7.2), Vector3(0.3, 0.22, 2.4), P.TIMBER_LIGHT)

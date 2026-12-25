@@ -260,6 +260,17 @@ func _ladder(id: StringName, b: PoiBuilder, foot: Vector3, top: float, yaw: floa
 	ladders[id] = ladder
 
 
+## A ladder that belongs to something else, set in world metres. It is climbed like the ones here.
+func add_ladder(id: StringName, foot: Transform3D, tall: float, land: Vector3) -> Ladder:
+	var ladder := Ladder.new()
+	ladder.name = "Ladder" + String(id).to_pascal_case()
+	ladder.setup(foot, tall, land)
+	add_child(ladder)
+	ladders[id] = ladder
+	_bodies.append_array(ladder.find_children("*", "StaticBody3D", true, false))
+	return ladder
+
+
 ## The height, in the builder's current and perhaps tilted space, at which this spot meets the ground.
 func _ground_under(b: PoiBuilder, x: float, z: float) -> float:
 	var y := 0.0

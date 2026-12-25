@@ -73,8 +73,12 @@ func _ready() -> void:
 	face(Vector3.LEFT)
 	await ticks(60)
 	ok("steps up the kerb", here().x < -9.6 and here().y > street - 0.13, here())
-	# Into the hardware store.
+	# Into the hardware store, whose door has to be opened first.
 	put(town(-16.0, -43.6, 0.4))
+	await ticks(20)
+	for door in p.no_fake.doors:
+		if door.gap_to(p.zone.to_global(town(-18.5, -43.6))) < 1.5:
+			door.open(p.player.global_position)
 	face(Vector3.LEFT)
 	await ticks(75)
 	ok("walks in through a shop door", here().x < -20.0, here())

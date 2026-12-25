@@ -7,17 +7,17 @@ extends RefCounted
 ## Every place is a scene position. When the open world's floating origin moves, `shift` moves
 ## these along with it.
 
-enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, HOWL }
+enum Kind { FOOTSTEP, SWING, ENGINE, GUNSHOT, HORN, FLARE, CRASH, HOWL }
 
 ## A higher number always wins. Between equals, the louder one does.
-const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5}
+const PRIORITY := {Kind.FOOTSTEP: 1, Kind.SWING: 1, Kind.ENGINE: 2, Kind.GUNSHOT: 3, Kind.CRASH: 3, Kind.HOWL: 3, Kind.HORN: 4, Kind.FLARE: 5}
 ## From here up, it can pull a zombie off someone it is already after.
 const LURES: int = PRIORITY[Kind.HORN]
 ## Seconds that a noise is remembered.
-const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.HOWL: 7.0}
+const HOLD := {Kind.FOOTSTEP: 1.2, Kind.SWING: 1.2, Kind.ENGINE: 1.5, Kind.GUNSHOT: 5.0, Kind.HORN: 7.0, Kind.FLARE: 20.0, Kind.CRASH: 5.0, Kind.HOWL: 7.0}
 ## How much of its usual reach each still has with one that plays dead. A howl loses nothing.
 const STIRS := {
-	Kind.FOOTSTEP: 0.375, Kind.SWING: 0.4, Kind.ENGINE: 0.35, Kind.GUNSHOT: 0.42,
+	Kind.FOOTSTEP: 0.375, Kind.SWING: 0.4, Kind.ENGINE: 0.35, Kind.GUNSHOT: 0.42, Kind.CRASH: 0.42,
 	Kind.HORN: 0.5, Kind.FLARE: 0.35, Kind.HOWL: 1.0,
 }
 const MOST_SOUNDS := 40
@@ -151,6 +151,11 @@ static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object =
 
 static func horn(at: Vector3, by: Object = null) -> void:
 	sound(Kind.HORN, at, HORN_RADIUS, by)
+
+
+## Glass, planks or a door giving way. As pressing as a shot, though it carries less far.
+static func crash(at: Vector3, radius: float, by: Object = null) -> void:
+	sound(Kind.CRASH, at, radius, by)
 
 
 ## A howler's scream. It is heard from where the howler stands, and sends them to `prey`.

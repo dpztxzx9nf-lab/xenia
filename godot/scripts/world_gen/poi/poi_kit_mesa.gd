@@ -244,10 +244,12 @@ static func _atc_cab(b: PoiBuilder, y: float) -> void:
 			b.hull([a * low, c * low, c * (low - 0.2), a * (low - 0.2), a * low + up * sill, c * low + up * sill, c * (low - 0.2) + up * sill, a * (low - 0.2) + up * sill], P.WHITE)
 			var pane: Array[Vector3] = [a * low + up * sill, c * low + up * sill, c * (low - 0.1) + up * sill, a * (low - 0.1) + up * sill,
 				a * high + up * head, c * high + up * head, c * (high - 0.1) + up * head, a * (high - 0.1) + up * head]
-			b.skin = Coat.GLASS
-			b.hull(pane, P.TEAL.darkened(0.35))
-			b.skin = Coat.MATTE
-		b.bar(a * low + up * (sill if k > 1 else 0.0), a * high + up * head, 0.2, 0.2, P.CHARCOAL)
+			var middle := (a + c) * 0.5 * (low + high) * 0.5 + up * sill
+			var corners := PackedVector3Array()
+			for corner in pane:
+				corners.append(corner - middle)
+			b.opening(&"pane", middle, Vector2(a.distance_to(c) * low, head - sill), P.TEAL.darkened(0.35), {"corners": corners})
+		b.bar(a * low + up * (sill if k > 1 else 0.0), a * high + up * head, 0.2, 0.2, P.CHARCOAL, true)
 	b.push(0, head, 0, 22.5)
 	b.turned([Vector2(0, 0), Vector2(high + 0.9, 0), Vector2(high + 0.9, 0.42), Vector2(high + 0.3, 0.72), Vector2(0, 0.95)], 8, [P.CHARCOAL, P.WHITE, P.RUST, P.RUST])
 	b.pop()

@@ -23,11 +23,17 @@ static func clear_window(x: float, y: float, w: float, h: float) -> Dictionary:
 	return {"kind": &"window", "at": Rect2(x - w * 0.5, y, w, h), "lit": false, "clear": true}
 
 
-static func door(x: float, w := 1.1, h := 2.2, tint := P.TEAL) -> Dictionary:
-	return {"kind": &"door", "at": Rect2(x - w * 0.5, 0, w, h), "tint": tint}
+## A window onto a room nobody can enter, whose glass still breaks.
+static func room_window(x: float, y: float, w: float, h: float, lit := false) -> Dictionary:
+	return {"kind": &"window", "at": Rect2(x - w * 0.5, y, w, h), "lit": lit, "clear": false, "breaks": true}
 
 
-## A doorway standing open.
+## A door that never opens, sealed with "boards" or a welded "steel" plate.
+static func door(x: float, w := 1.1, h := 2.2, tint := P.TEAL, seal := &"boards") -> Dictionary:
+	return {"kind": &"door", "at": Rect2(x - w * 0.5, 0, w, h), "tint": tint, "seal": seal}
+
+
+## A way in. The live world hangs a door in it.
 static func doorway(x: float, w := 1.5, h := 2.4, tint := P.TEAL) -> Dictionary:
 	return {"kind": &"doorway", "at": Rect2(x - w * 0.5, 0, w, h), "tint": tint}
 
@@ -87,12 +93,14 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 	var kind: StringName = hole["kind"]
 	if kind == &"window":
 		var back := Vector3(mid.x, mid.y, -0.2)
+		if hole["clear"] or hole.get("breaks", false):
+			b.opening(&"pane", Vector3(mid.x, r.position.y, -0.15), r.size, P.PANE_LIGHT, {"trim": trim})
+			_surround(b, r, trim, true)
+			if not hole["clear"]:
+				_dark_room(b, r, hole["lit"])
+			return
 		b.solid_box(back, Vector3(r.size.x, r.size.y, 0.06))
-		if hole["clear"]:
-			b.skin = Coat.GLASS
-			b.box(back, Vector3(r.size.x, r.size.y, 0.03), P.PANE_LIGHT)
-			b.skin = Coat.MATTE
-		elif hole["lit"]:
+		if hole["lit"]:
 			b.skin = Coat.GLOW
 			b.box(back, Vector3(r.size.x, r.size.y, 0.06), P.PANE_WARM)
 			b.skin = Coat.MATTE
@@ -123,14 +131,62 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 		b.box(Vector3(mid.x, r.position.y + r.size.y * 0.24, -0.15), Vector3(r.size.x * 0.6, r.size.y * 0.26, 0.05), (hole["tint"] as Color).darkened(0.18))
 		b.box(Vector3(r.end.x - 0.14, r.position.y + r.size.y * 0.46, -0.11), Vector3(0.07, 0.18, 0.09), P.MUSTARD)
 		b.use(was)
+		_seal(b, r, hole["seal"])
 	elif kind == &"doorway":
 		_surround(b, r, trim, false)
-		# The leaf stands open against the inside.
-		var was := b.use(Tier.DETAIL)
-		var leaf := Vector3(r.end.x - 0.04, mid.y, -WALL - r.size.x * 0.3)
-		b.box(leaf, Vector3(0.07, r.size.y - 0.06, r.size.x * 0.6), hole["tint"])
-		b.box(leaf + Vector3(-0.03, 0.35, 0), Vector3(0.07, r.size.y * 0.42, r.size.x * 0.42), P.PANE_LIGHT)
-		b.use(was)
+		b.opening(&"door", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"])
+
+
+## What is behind the glass of a room nobody can enter: a dim wall and half-drawn curtains.
+## After dark the lamp in there shows, as it does in the other windows.
+static func _dark_room(b: PoiBuilder, r: Rect2, lit: bool) -> void:
+	var mid := r.get_center()
+	b.solid_box(Vector3(mid.x, mid.y, -0.27), Vector3(r.size.x, r.size.y, 0.06))
+	b.skin = Coat.GLOW if lit else Coat.PANE
+	b.box(Vector3(mid.x, mid.y, -0.27), Vector3(r.size.x, r.size.y, 0.06), P.PANE_WARM if lit else P.NAVY.darkened(0.35))
+	b.skin = Coat.MATTE
+	var was := b.use(Tier.DETAIL)
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(mid.x + way * r.size.x * 0.4, mid.y, -0.22), Vector3(r.size.x * 0.2, r.size.y, 0.03), P.CREAM.darkened(0.12))
+	b.use(was)
+
+
+## Seen from across the street, this door is not a way in: planks nailed over it, or a steel
+## plate welded to its frame.
+static func _seal(b: PoiBuilder, r: Rect2, how: StringName) -> void:
+	var mid := r.get_center()
+	b.opening(&"sealed", Vector3(mid.x, r.position.y, 0.0), r.size, P.STEEL if how == &"steel" else P.TIMBER, {"seal": how})
+	var was := b.use(Tier.DETAIL)
+	if how == &"steel":
+		var plate := Vector2(r.size.x + 0.34, r.size.y - 0.3)
+		var y := r.position.y + 0.12 + plate.y * 0.5
+		b.box(Vector3(mid.x, y, 0.1), Vector3(plate.x, plate.y, 0.05), P.STEEL)
+		for part: float in [-0.3, 0.3]:
+			b.box(Vector3(mid.x, y + plate.y * part, 0.14), Vector3(plate.x + 0.12, 0.16, 0.05), P.STEEL_DARK)
+			for way: float in [-1.0, 1.0]:
+				b.box(Vector3(mid.x + way * plate.x * 0.44, y + plate.y * part, 0.175), Vector3(0.07, 0.07, 0.04), P.CHARCOAL)
+		# The weld, in burnt beads all the way round.
+		for k in 9:
+			var part := (k + 0.5) / 9.0 - 0.5
+			for way: float in [-1.0, 1.0]:
+				b.box(Vector3(mid.x + way * plate.x * 0.5, y + part * plate.y, 0.11), Vector3(0.05, 0.13, 0.06), P.RUST)
+				if k % 2 == 0:
+					b.box(Vector3(mid.x + part * plate.x, y + way * plate.y * 0.5, 0.11), Vector3(0.1, 0.05, 0.06), P.RUST)
+		b.box(Vector3(mid.x, y, -WALL - 0.03), Vector3(r.size.x + 0.3, 0.3, 0.05), P.STEEL)
+	else:
+		var tints: Array[Color] = [P.TIMBER_LIGHT, P.TIMBER, P.TIMBER_LIGHT, P.TIMBER_DARK.lightened(0.12)]
+		var leans: Array[float] = [6.0, -9.0, 8.0, -4.0]
+		for k in 4:
+			var spot := Vector3(mid.x, r.position.y + r.size.y * (0.18 + 0.22 * k), 0.12 + 0.012 * k)
+			var turn := Basis(Vector3.BACK, deg_to_rad(leans[k]))
+			b.box(spot, Vector3(r.size.x + 0.5, 0.21, 0.05), tints[k], turn)
+			for way: float in [-1.0, 1.0]:
+				for up: float in [-0.05, 0.05]:
+					b.box(spot + turn * Vector3(way * (r.size.x * 0.5 + 0.15), up, 0.03), Vector3(0.035, 0.035, 0.02), P.CHARCOAL, turn)
+		# And two on the inside, for whoever tries it from there.
+		for k: int in [1, 2]:
+			b.box(Vector3(mid.x, r.position.y + r.size.y * (0.18 + 0.22 * k), -WALL - 0.03), Vector3(r.size.x + 0.4, 0.21, 0.05), tints[k], Basis(Vector3.BACK, deg_to_rad(-leans[k])))
+	b.use(was)
 
 
 static func _surround(b: PoiBuilder, r: Rect2, trim: Color, sill: bool) -> void:

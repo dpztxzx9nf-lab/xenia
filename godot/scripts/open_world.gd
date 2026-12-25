@@ -22,6 +22,7 @@ const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const InteractiveProps := preload("res://scripts/world_gen/interactive_props/world_interactive_props.gd")
+const NoFakeProps := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
 const StashLockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
@@ -129,6 +130,7 @@ var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
 var props: InteractiveProps
+var no_fake: NoFakeProps
 var wrecks: SearchableWrecks
 var landmarks: Landmarks
 var stash: StashLockers
@@ -298,6 +300,11 @@ func _furnish() -> void:
 	props.setup(zone, player)
 	props.hurt = _on_player_hit
 	add_child(props)
+	no_fake = NoFakeProps.new()
+	no_fake.setup(zone, player, loot, not Net.using_dedicated)
+	add_child(no_fake)
+	for barrel in props.barrels:
+		barrel.burst.connect(func(gone: Node3D) -> void: no_fake.blast(gone.aim_center(), InteractiveProps.BLAST_RADIUS))
 	wrecks = SearchableWrecks.new()
 	wrecks.setup(zone, player, not Net.using_dedicated)
 	wrecks.loot = loot
@@ -1557,6 +1564,13 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if benches and (benches.ui_open() or benches.offered() != ""):
 			marks_free = false
 		landmarks.tick(marks_free, key, pressed)
+	if no_fake:
+		# Doors and containers come last of all.
+		var taken := loot != null and loot.hud != null and loot.hud.offered() != "" or wrecks != null and wrecks.offered() != ""
+		taken = taken or stash != null and (stash.ui_open() or stash.offered() != "")
+		taken = taken or benches != null and (benches.ui_open() or benches.offered() != "")
+		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
+		no_fake.tick(free and not taken, key, pressed)
 
 
 ## True if a gas pump wants the key.

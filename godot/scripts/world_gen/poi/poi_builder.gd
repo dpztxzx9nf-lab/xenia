@@ -57,6 +57,10 @@ var heads := PackedVector3Array()
 var beacons := PackedVector3Array()
 ## Every foundation, leg and piling: {group, spots (world x, z), top, foot, floor}.
 var footings: Array[Dictionary] = []
+## What the live world hangs or glazes itself, see no_fake_props.gd: {kind, xf, size, tint,
+## group} and whatever else its kind needs. `xf` is the middle of its foot, facing out along
+## +z. The kinds are "door", "sealed" and "pane". Always noted, whatever tiers are asked for.
+var openings: Array[Dictionary] = []
 
 var _field: WorldField
 var _pad_x := 0.0
@@ -157,6 +161,26 @@ func block(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> 
 func solid_box(mid: Vector3, size: Vector3, turn := Basis.IDENTITY) -> void:
 	if wants & SOLID:
 		solids.append({"group": _group, "xf": at * Transform3D(turn, mid), "size": size})
+
+
+## Leave a place for a live door or pane, or note a door that is sealed for good.
+func opening(kind: StringName, foot: Vector3, size: Vector2, tint: Color, more := {}) -> void:
+	var made := {"kind": kind, "xf": at * Transform3D(Basis.IDENTITY, foot), "size": size, "tint": tint, "group": _group}
+	made.merge(more)
+	openings.append(made)
+
+
+## For a game that has walls but no live glass, such as the server's: every pane as a solid.
+func fix_panes() -> void:
+	for made in openings:
+		if made["kind"] != &"pane":
+			continue
+		var xf: Transform3D = made["xf"]
+		if made.has("corners"):
+			solids.append({"group": made["group"], "xf": Transform3D.IDENTITY, "points": xf * (made["corners"] as PackedVector3Array)})
+		else:
+			var size: Vector2 = made["size"]
+			solids.append({"group": made["group"], "xf": xf.translated_local(Vector3.UP * size.y * 0.5), "size": Vector3(size.x, size.y, 0.06)})
 
 
 ## A square bar between two places.

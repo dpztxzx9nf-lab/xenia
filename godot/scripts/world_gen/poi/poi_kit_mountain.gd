@@ -105,11 +105,8 @@ static func _cab(b: PoiBuilder, y: float) -> void:
 		b.block(Vector3(0, head + 0.15, half - 0.08), Vector3(half * 2.0, 0.3, 0.16), P.WHITE)
 		b.block(Vector3(half - 0.09, (sill + head) * 0.5, half - 0.09), Vector3(0.2, head - sill, 0.2), P.WHITE)
 		b.box(Vector3(0, sill, half), Vector3(half * 2.0 + 0.1, 0.09, 0.22), P.TIMBER_DARK) if not open else b.box(Vector3(1.0, sill, half), Vector3(2.8, 0.09, 0.22), P.TIMBER_DARK)
-		b.skin = Coat.GLASS
 		var from := -0.4 if open else -half + 0.2
-		b.box(Vector3((from + half - 0.2) * 0.5, (sill + head) * 0.5, half - 0.08), Vector3(half - 0.2 - from, head - sill, 0.04), P.PANE_LIGHT)
-		b.skin = Coat.MATTE
-		b.solid_box(Vector3((from + half - 0.2) * 0.5, (sill + head) * 0.5, half - 0.08), Vector3(half - 0.2 - from, head - sill, 0.08))
+		b.opening(&"pane", Vector3((from + half - 0.2) * 0.5, sill, half - 0.08), Vector2(half - 0.2 - from, head - sill), P.PANE_LIGHT)
 		if open:
 			b.box(Vector3(-0.36, head * 0.5, half - 0.08), Vector3(0.12, head, 0.18), P.TIMBER_DARK)
 			b.box(Vector3(-1.54, head * 0.5, half - 0.08), Vector3(0.12, head, 0.18), P.TIMBER_DARK)
@@ -187,6 +184,8 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 	for end: float in [front, -front]:
 		b.push(0, 0, end, 0.0 if end > 0.0 else 180.0)
 		cut_wall(b, outline, Rect2(-door_wide * 0.5, 0, door_wide, 2.3) if end > 0.0 else Rect2(), timber)
+		if end > 0.0:
+			b.opening(&"door", Vector3(0, 0, -0.15), Vector2(door_wide, 2.3), P.TIMBER_DARK)
 		_a_frame_glass(b, half, tall, end > 0.0, door_wide)
 		b.pop()
 	if deck > 0.0:

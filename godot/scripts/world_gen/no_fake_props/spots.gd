@@ -1,0 +1,132 @@
+extends RefCounted
+## Where the fences and the containers stand. Doors and panes are not here: the building kits
+## say where those go, see PoiBuilder.openings.
+##
+## Everything is written in the frame of a building, front to +z, as the kits draw it.
+## tools/qa_no_fake_props.gd checks that nothing here stands in a wall, a road or a doorway.
+
+const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+
+const LOCKER := Searchable.Kind.LOCKER
+const TOOLBOX := Searchable.Kind.TOOLBOX
+const DUMPSTER := Searchable.Kind.DUMPSTER
+const RED := P.RED
+const GREY := P.STEEL_DARK
+
+## The pad, then x, z and yaw in degrees from its middle, as the kits push them.
+const BUILDINGS: Dictionary[StringName, Array] = {
+	&"town": [&"main_street", 0.0, 0.0, 0.0],
+	&"town_hall": [&"main_street", -37.0, -2.0, 90.0],
+	&"general_store": [&"main_street", -24.5, -31.0, 90.0],
+	&"hardware": [&"main_street", -24.5, -43.6, 90.0],
+	&"hotel": [&"main_street", -24.5, -56.2, 90.0],
+	&"post_office": [&"main_street", 25.5, -62.5, -90.0],
+	&"diner": [&"main_street", 30.0, 28.0, -90.0],
+	&"gas_station": [&"main_street", -20.0, 43.0, 90.0],
+	&"home_1": [&"main_street", 76.0, -28.0, 0.0],
+	&"home_2": [&"main_street", 102.0, -31.0, 0.0],
+	&"home_3": [&"main_street", 66.0, 34.0, 180.0],
+	&"home_4": [&"main_street", 94.0, 38.0, 180.0],
+	&"home_5": [&"main_street", -66.0, 24.0, 90.0],
+	&"home_6": [&"main_street", -68.0, 52.0, 90.0],
+	&"camp_store": [&"camp", 24.0, -12.0, -90.0],
+	&"lodge": [&"timber_lodge", -36.0, -6.0, 90.0],
+	&"cabin_1": [&"timber_lodge", -30.0, -44.0, 60.0],
+	&"cabin_2": [&"timber_lodge", -8.0, -54.0, 20.0],
+	&"cabin_3": [&"timber_lodge", 16.0, -50.0, -10.0],
+	&"cabin_4": [&"timber_lodge", -34.0, 34.0, 90.0],
+	&"rangers": [&"fire_lookout", 27.0, 4.0, 135.0],
+	&"flight_office": [&"airfield", -15.1, -52.0, 90.0],
+	&"mesa": [&"airfield", 0.0, 0.0, 0.0],
+	&"mesa_cafe": [&"airfield", 2.0, 36.0, 180.0],
+	&"rose_gas": [&"desert_rose_motel", -22.0, 27.0, 180.0],
+	&"trading_post": [&"desert_rose_motel", 24.0, 30.0, 180.0],
+	&"harbor_office": [&"kelp_bay_port", -27.0, 1.0, 90.0],
+	&"fish_market": [&"kelp_bay_port", 26.5, 24.0, -90.0],
+	&"net_loft": [&"kelp_bay_port", -38.0, 52.0, 0.0],
+	&"port": [&"kelp_bay_port", 0.0, 0.0, 0.0],
+	&"keeper": [&"lighthouse", 30.0, 56.0, 210.0],
+}
+
+## [building, kind, x, z, yaw, how far over the ground to look for what it stands on, paint].
+const CONTAINERS: Array[Array] = [
+	[&"town_hall", LOCKER, 0.0, -5.92, 0.0, 0.1, RED],
+	[&"general_store", LOCKER, -5.6, -4.92, 0.0, 0.1, RED],
+	[&"hardware", TOOLBOX, -3.2, -3.1, 0.0, 0.9, RED],
+	[&"hotel", LOCKER, -5.6, -4.92, 0.0, 0.1, RED],
+	[&"post_office", LOCKER, -5.6, -4.92, 0.0, 0.1, RED],
+	[&"diner", TOOLBOX, -2.6, -1.2, 0.0, 0.9, GREY],
+	[&"gas_station", LOCKER, 6.6, -13.92, 0.0, 0.1, RED],
+	[&"home_1", TOOLBOX, 1.7, -3.2, 0.0, 0.9, RED],
+	[&"home_5", TOOLBOX, 1.7, -3.2, 0.0, 0.9, GREY],
+	[&"town", DUMPSTER, -31.4, -29.0, -90.0, 0.1, RED],
+	[&"town", DUMPSTER, -31.4, -53.4, -90.0, 0.1, RED],
+	[&"town", DUMPSTER, 35.5, 30.0, 90.0, 0.1, RED],
+	[&"camp_store", TOOLBOX, 2.4, -3.7, 0.0, 0.9, GREY],
+	[&"lodge", LOCKER, 2.4, -8.92, 0.0, 0.1, RED],
+	[&"cabin_2", LOCKER, 0.0, -3.66, 0.0, 0.1, RED],
+	[&"cabin_3", TOOLBOX, 1.2, -3.6, 0.0, 0.1, RED],
+	[&"rangers", LOCKER, 1.0, -4.92, 0.0, 0.1, RED],
+	[&"flight_office", LOCKER, -2.6, -2.42, 0.0, 0.1, RED],
+	[&"flight_office", TOOLBOX, 0.5, -1.2, 0.0, 0.9, RED],
+	[&"mesa_cafe", LOCKER, -5.2, -3.42, 0.0, 0.1, RED],
+	[&"mesa_cafe", DUMPSTER, -4.9, -5.0, 180.0, 0.1, RED],
+	[&"mesa", TOOLBOX, 46.0, -60.0, 90.0, 0.1, RED],
+	[&"rose_gas", LOCKER, 6.6, -13.92, 0.0, 0.1, RED],
+	[&"trading_post", TOOLBOX, -1.6, -1.8, 0.0, 0.9, GREY],
+	[&"trading_post", DUMPSTER, -4.9, -5.0, 180.0, 0.1, RED],
+	[&"harbor_office", LOCKER, -6.0, -4.92, 0.0, 0.1, RED],
+	[&"fish_market", TOOLBOX, -4.4, -3.1, 0.0, 0.9, RED],
+	[&"net_loft", LOCKER, 5.0, -7.92, 0.0, 1.0, RED],
+	[&"port", DUMPSTER, 50.0, 296.0, 180.0, 0.1, RED],
+	[&"port", DUMPSTER, 12.6, 88.0, -90.0, 0.1, RED],
+	[&"keeper", TOOLBOX, 2.1, -3.45, 0.0, 0.9, RED],
+]
+
+const FENCE_LONG := 2.4
+const CREAM := Color("d9cfb4")
+const WEATHERED := Color("93704c")
+const REDWOOD := Color("9a5236")
+
+## [building, style, paint, the lines it follows]. Each line is cut into lengths.
+const FENCES: Array[Array] = [
+	[&"home_1", &"picket", CREAM, [[Vector2(-1.8, 10.5), Vector2(-9, 10.5), Vector2(-9, 0.9)], [Vector2(1.8, 10.5), Vector2(9, 10.5), Vector2(9, 0.9)]]],
+	[&"home_2", &"picket", CREAM, [[Vector2(-1.8, 10.5), Vector2(-9, 10.5), Vector2(-9, 0.9)], [Vector2(1.8, 10.5), Vector2(9, 10.5), Vector2(9, 0.9)]]],
+	[&"home_3", &"picket", CREAM, [[Vector2(-1.8, 10.5), Vector2(-9, 10.5), Vector2(-9, 0.9)], [Vector2(1.8, 10.5), Vector2(9, 10.5), Vector2(9, 0.9)]]],
+	[&"home_4", &"picket", CREAM, [[Vector2(-1.8, 10.5), Vector2(-9, 10.5), Vector2(-9, 0.9)], [Vector2(1.8, 10.5), Vector2(9, 10.5), Vector2(9, 0.9)]]],
+	[&"home_5", &"picket", CREAM, [[Vector2(-1.8, 10.5), Vector2(-9, 10.5), Vector2(-9, 0.9)], [Vector2(1.8, 10.5), Vector2(9, 10.5), Vector2(9, 0.9)]]],
+	[&"camp_store", &"plank", WEATHERED, [[Vector2(-9.5, 4.8), Vector2(-9.5, -7.2), Vector2(2.5, -7.2)]]],
+	[&"cabin_1", &"plank", WEATHERED, [[Vector2(-2.0, 9.6), Vector2(-7.0, 9.6), Vector2(-7.0, 0.0)]]],
+	[&"cabin_3", &"plank", WEATHERED, [[Vector2(2.0, 9.6), Vector2(7.0, 9.6), Vector2(7.0, 4.8)]]],
+	[&"rangers", &"plank", WEATHERED, [[Vector2(-8.4, 6.0), Vector2(-8.4, -8.4), Vector2(3.6, -8.4)]]],
+	[&"mesa_cafe", &"plank", REDWOOD, [[Vector2(-8.6, -4.6), Vector2(-8.6, -11.8), Vector2(5.8, -11.8)]]],
+	[&"trading_post", &"plank", REDWOOD, [[Vector2(-7.6, -6.6), Vector2(-7.6, -13.0), Vector2(6.8, -13.0)]]],
+	[&"fish_market", &"plank", WEATHERED, [[Vector2(-10.6, 3.6), Vector2(-10.6, -8.4), Vector2(3.8, -8.4)]]],
+	[&"port", &"plank", WEATHERED, [[Vector2(16.0, 97.0), Vector2(40.0, 97.0)]]],
+	[&"keeper", &"picket", CREAM, [[Vector2(-1.8, 10.8), Vector2(-9.6, 10.8), Vector2(-9.6, 1.2)], [Vector2(1.8, 10.8), Vector2(9.6, 10.8), Vector2(9.6, 1.2)]]],
+]
+
+
+## A place in a building's frame, as x and z from its pad's middle.
+static func from_pad(building: StringName, x: float, z: float) -> Vector2:
+	var row := BUILDINGS[building]
+	var turned := Basis(Vector3.UP, deg_to_rad(row[3])) * Vector3(x, 0, z)
+	return Vector2(row[1] + turned.x, row[2] + turned.z)
+
+
+static func yaw_of(building: StringName, yaw: float) -> float:
+	return deg_to_rad((BUILDINGS[building][3] as float) + yaw)
+
+
+## Every length of one row of FENCES: [from, to, whether it is the last of its line].
+static func lengths(row: Array) -> Array[Array]:
+	var found: Array[Array] = []
+	for line: Array in row[3]:
+		for i in line.size() - 1:
+			var a := from_pad(row[0], line[i].x, line[i].y)
+			var b := from_pad(row[0], line[i + 1].x, line[i + 1].y)
+			var count := maxi(roundi(a.distance_to(b) / FENCE_LONG), 1)
+			for k in count:
+				found.append([a.lerp(b, float(k) / count), a.lerp(b, float(k + 1) / count), i == line.size() - 2 and k == count - 1])
+	return found

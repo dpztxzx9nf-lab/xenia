@@ -403,6 +403,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/raiders/raider_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1373,6 +1374,8 @@ func _tick_ground() -> void:
 			var drop_spot: Vector2 = _drop_view.drop_map_spot()
 			if drop_spot.is_finite():
 				spots.append(drop_spot)
+	if has_node(^"AerialGear"):
+		spots.append_array(get_node(^"AerialGear").solid_spots())
 	zone.hold_solid(spots)
 	if not _ground_ready(here):
 		zone.load_solid()

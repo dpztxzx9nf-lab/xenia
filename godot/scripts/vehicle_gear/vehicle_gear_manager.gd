@@ -449,7 +449,8 @@ func _ground(local: Vector3) -> Vector3:
 	if zone and zone.has_method("to_global"):
 		var at: Vector3 = zone.to_global(local)
 		if zone.has_method("height_at"):
-			at.y = float(zone.height_at(at)) + 0.05
+			var spot: Vector3 = zone.to_local(at)
+			at.y = zone.global_position.y + float(zone.height_at(spot.x, spot.z)) + 0.05
 		return at
 	return local
 

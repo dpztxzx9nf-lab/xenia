@@ -377,6 +377,7 @@ func _furnish() -> void:
 	add_child(radio)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	add_child(preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -824,6 +825,8 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if props and props.owns(node):
 		props.strike(node, amount, zone_hit)
 		return true
+	if node.is_in_group("wildlife"):
+		return get_node("Wildlife").strike(node, amount, zone_hit)
 	if not _zombies.has(node.arena_id):
 		return false
 	if is_keeper and not Net.using_dedicated:
@@ -1671,6 +1674,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
+		get_node("Wildlife").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

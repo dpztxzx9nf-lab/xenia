@@ -22,9 +22,8 @@ const STEPS := 4  # Each physics step is worked out in this many parts.
 const RAY_TOP := 0.80
 const BUMP_STOP := 6.0  # How much stiffer the last of the travel is than the spring.
 const KERB_RATE := 4.5  # Metres a second. A tyre rolls up a kerb; it does not jump onto it.
-const DRIFT_ANGLE := 0.95  # Radians. The tail resists swinging out further than this.
 const CATCH := 1.1  # How hard a slide pulls the nose back into line.
-const COUNTER := 1.5  # And how much harder when steering into it.
+const KICK_TIME := 0.30  # The handbrake throws the tail out if the wheel is turned this soon.
 const SHIFT_TIME := 0.16
 const MAX_SPIN := 9.0
 
@@ -54,6 +53,11 @@ var steer_angle := 0.0  # At the front wheels, to the right.
 var surface := "asphalt"  # Under most of the wheels.
 var skid := 0.0  # How far past their grip the tyres are, 0 to 1.
 
+## What step() worked out: how far the body's origin moved, its new basis and its new velocity.
+var moved := Vector3.ZERO
+var basis := Basis.IDENTITY
+var velocity := Vector3.ZERO
+
 ## Inputs for the next step.
 var throttle := 0.0
 var brake := 0.0
@@ -75,6 +79,9 @@ var _base := 1.0
 var _sink: Array[float] = []
 var _shift_left := 0.0
 var _grip: Array[float] = []
+var _arms: Array[Vector3] = []  # From the centre of mass to where each tyre touches.
+var _pulled := false  # The handbrake was on in the last step.
+var _kick_left := 0.0
 
 
 func setup(kind: String) -> void:
@@ -90,6 +97,8 @@ func setup(kind: String) -> void:
 	for list: Array in [squash, load, wheel_spin, droop, travel, _sink, _grip]:
 		list.resize(count)
 		list.fill(0.0)
+	_arms.resize(count)
+	gear = 1
 	var weight := _mass * GRAVITY
 	var front_share := (_wheel(count - 1).z - _com.z) / _base
 	for i in count:
@@ -107,6 +116,8 @@ func rest() -> void:
 	spin = Vector3.ZERO
 	drift = 0.0
 	skid = 0.0
+	_pulled = false
+	_kick_left = 0.0
 	for i in count:
 		squash[i] = droop[i]
 		load[i] = droop[i] * float(profile["spring"][_end(i)])
@@ -127,9 +138,9 @@ func height(i: int) -> float:
 
 
 ## The lean away from the ground's own slope: x is nose up, y is to the right.
-func lean(basis: Basis, up: Vector3) -> Vector2:
+func lean(of: Basis, up: Vector3) -> Vector2:
 	var ground := ground_normal(up)
-	return Vector2(asin(clampf((-basis.z).dot(ground), -1.0, 1.0)), -asin(clampf(basis.x.dot(ground), -1.0, 1.0)))
+	return Vector2(asin(clampf((-of.z).dot(ground), -1.0, 1.0)), -asin(clampf(of.x.dot(ground), -1.0, 1.0)))
 
 
 func ground_normal(up: Vector3) -> Vector3:
@@ -148,32 +159,37 @@ func _engine(along: float, delta: float) -> float:
 	var gears: Array = profile["gears"]
 	var radius := _wheel(count - 1).y
 	var pace := absf(along)
-	var turning := func(g: int) -> float: return pace / radius * float(gears[g - 1]) * float(profile["final"]) * 60.0 / TAU
+	var turning := pace / radius * float(profile["final"]) * 60.0 / TAU  # In a gear of one to one.
 	if along > 0.0 and _shift_left <= 0.0:
-		if gear < gears.size() and turning.call(gear) > profile["upshift"]:
+		if gear < gears.size() and turning * float(gears[gear - 1]) > profile["upshift"]:
 			gear += 1
 			_shift_left = SHIFT_TIME
-		elif gear > 1 and turning.call(gear) < profile["downshift"] and turning.call(gear - 1) < float(profile["upshift"]) * 0.92:
+		elif gear > 1 and turning * float(gears[gear - 1]) < profile["downshift"] and turning * float(gears[gear - 2]) < float(profile["upshift"]) * 0.92:
 			gear -= 1
 	if pace < 0.6:
 		gear = 1
 	var redline: float = profile["redline"]
 	var want := 0.0
 	if running:
-		var revs: float = turning.call(gear) if along > -0.3 else lerpf(float(profile["idle"]), redline * 0.75, minf(1.0, pace / float(profile["reverse_speed"])))
+		var revs: float = turning * float(gears[gear - 1]) if along > -0.3 else lerpf(float(profile["idle"]), redline * 0.75, minf(1.0, pace / float(profile["reverse_speed"])))
 		# The clutch slips while pulling away.
 		want = clampf(revs, float(profile["idle"]) * (1.0 + throttle), redline)
 	rpm = lerpf(rpm, want, 1.0 - exp(-delta * 9.0))
 	if not running or throttle <= 0.0 or along < -0.5:
 		return 0.0
 	var push := Profiles.torque_at(profile, want) * float(gears[gear - 1]) * float(profile["final"]) / radius
-	return push * throttle * (0.25 if _shift_left > 0.0 else 1.0) * clampf((float(profile["top_speed"]) + 1.0 - along) * 0.5, 0.0, 1.0)
+	# The boost also lets the engine pull past its own top speed.
+	var most: float = profile["boost_top" if boosting else "top_speed"]
+	return push * throttle * (0.25 if _shift_left > 0.0 else 1.0) * clampf((most + 1.0 - along) * 0.5, 0.0, 1.0)
 
 
 # One physics step
 
-## Moves the body. Returns [how far its origin moved, its new basis, its new velocity].
-func step(delta: float, basis: Basis, velocity: Vector3, up: Vector3) -> Array:
+## Moves the body, and leaves the outcome in moved, basis and velocity.
+func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
+	basis = from
+	velocity = pace
+	moved = Vector3.ZERO
 	var ground := ground_normal(up)
 	_settle_kerbs(delta)
 	var flat_nose := (-basis.z).slide(ground).normalized()
@@ -184,35 +200,29 @@ func step(delta: float, basis: Basis, velocity: Vector3, up: Vector3) -> Array:
 	_read_surface()
 	var push := _engine(along, delta)
 	_loosen(along, across, on_ground, delta)
+	_kick_out(along, on_ground, delta)
 	var grip_share: float = _mean(_grip) / float(profile["grip"]["asphalt"])
 	var lean_now := lean(basis, up).y
 	var turn := _want_yaw(along, across, lean_now, grip_share, on_ground)
 	var tilt := _want_lean(along, grip_share) if two_wheeled else 0.0
 
 	var h := delta / STEPS
-	var moved := Vector3.ZERO
-	var speed_left := Vector3.ZERO
 	for part in STEPS:
-		speed_left = velocity
-		var out := _part(h, basis, velocity, up, ground, moved, push, turn, tilt)
-		moved = out[0]
-		basis = out[1]
-		velocity = out[2]
+		_part(h, up, ground, push, turn, tilt)
 	down = 0
 	for i in count:
 		down += int(load[i] > 0.0)
-	_turn_wheels(-basis.z, velocity, push, delta)
-	return [moved, basis.orthonormalized(), velocity]
+	_turn_wheels(-basis.z, push, delta)
+	basis = basis.orthonormalized()
 
 
-func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vector3, moved: Vector3, push: float, turn: float, tilt: float) -> Array:
+func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, tilt: float) -> void:
 	var top := basis.y
 	var nose := -basis.z
 	var right := basis.x
 	var arm_com := basis * _com
 	var force := Vector3.ZERO
 	var torque := Vector3.ZERO
-	var arms: Array[Vector3] = []
 	var flying := true
 
 	# Springs and dampers.
@@ -224,13 +234,13 @@ func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vecto
 		load[i] = 0.0
 		if not contact.hit or facing < 0.3:
 			squash[i] = 0.0
-			arms.append(Vector3.ZERO)
+			_arms[i] = Vector3.ZERO
 			continue
 		var rise := (contact.at - moved - hang).dot(contact.normal) / facing
 		var squeeze := rise + droop[i]
 		squash[i] = maxf(0.0, squeeze)
 		var arm := hang + top * rise - arm_com
-		arms.append(arm)
+		_arms[i] = arm
 		if squeeze <= 0.0:
 			continue
 		flying = false
@@ -256,13 +266,13 @@ func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vecto
 			var hold := contacts[i].normal * load[i]
 			carried += load[i]
 			force += hold
-			torque += arms[i].cross(hold)
+			torque += _arms[i].cross(hold)
 
 	force -= up * _mass * GRAVITY * (float(profile["air_gravity"]) if flying else 1.0)
 	if not flying:
 		force += up.slide(ground) * _mass * (GRAVITY - SLOPE_PULL)
 		if boosting:
-			var gain := clampf((float(profile["boost_top"]) - velocity.dot(nose)) / 8.0, 0.0, 1.0)
+			var gain := clampf((float(profile["boost_top"]) - velocity.dot(nose)) / 3.0, 0.0, 1.0)
 			force += nose.slide(ground).normalized() * _mass * float(profile["boost_pull"]) * gain * _mean(_grip) / float(profile["grip"]["asphalt"])
 	force -= velocity * velocity.length() * float(profile["drag"]) * _mass
 
@@ -278,7 +288,7 @@ func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vecto
 		var way := nose.rotated(top, -steer_angle) if end == 0 else nose
 		way = way.slide(normal).normalized()
 		var side := way.cross(normal)
-		var here := soon + spin.cross(arms[i])
+		var here := soon + spin.cross(_arms[i])
 		var forward := here.dot(way)
 		var sideways := here.dot(side)
 		var share := _mass * load[i] / carried
@@ -296,7 +306,7 @@ func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vecto
 		var push_side := side * corner
 		force += push_way + push_side
 		# Links in the suspension take part of these pushes, so the springs see less of them.
-		torque += (arms[i] + top * float(profile["anti_pitch"])).cross(push_way) + (arms[i] + top * float(profile["roll_centre"])).cross(push_side)
+		torque += (_arms[i] + top * float(profile["anti_pitch"])).cross(push_way) + (_arms[i] + top * float(profile["roll_centre"])).cross(push_side)
 	skid = lerpf(skid, slipping, minf(1.0, h * 12.0))
 
 	# Steering help, balance and standing upright.
@@ -304,7 +314,7 @@ func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vecto
 	var yaw_in := _inertia.y
 	torque += top * yaw_in * (-turn - spin.dot(top)) * float(profile["yaw_aid"]) * firm
 	if two_wheeled:
-		torque = _balance(torque, basis, flying, up if flying else ground, tilt)
+		torque = _balance(torque, flying, up if flying else ground, tilt)
 	else:
 		var upright := up if flying else ground
 		var tipped := top.angle_to(upright)
@@ -324,12 +334,12 @@ func _part(h: float, basis: Basis, velocity: Vector3, up: Vector3, ground: Vecto
 	var rolling := nose * spin.dot(nose) if two_wheeled and not flying else Vector3.ZERO
 	var about := _turned(basis, spin - rolling, h)
 	moved -= about * _com - arm_com
-	return [moved, _turned(about, rolling, h), velocity]
+	basis = _turned(about, rolling, h)
 
 
-static func _turned(basis: Basis, rate: Vector3, h: float) -> Basis:
+static func _turned(from: Basis, rate: Vector3, h: float) -> Basis:
 	var angle := rate.length() * h
-	return basis if angle < 0.0000001 else Basis(rate.normalized(), angle) * basis
+	return from if angle < 0.0000001 else Basis(rate.normalized(), angle) * from
 
 
 ## Drive and brakes at one wheel, in newtons along the way it rolls.
@@ -367,8 +377,21 @@ func _loosen(along: float, across: float, on_ground: bool, delta: float) -> void
 	var power: float = profile["power_slide"]
 	if power > 0.0 and throttle > 0.8 and along > 6.0:
 		want = maxf(want, power * smoothstep(0.75, 1.0, absf(steer)) * (1.0 - smoothstep(17.0, 24.0, along)))
-	var back := 1.0 if absf(across) > 2.5 else 2.2
-	drift = move_toward(drift, want, delta * (6.0 if want > drift else back))
+	# Slowly while it still slides, so the grip does not come back with a snap, then quickly.
+	var out: Array = profile["drift_out"]
+	var back := lerpf(out[1], out[0], smoothstep(1.0, 4.5, absf(across)))
+	drift = move_toward(drift, want, delta * (float(profile["drift_in"]) if want > drift else back))
+
+
+## Pulling the handbrake with the wheel turned throws the tail out at once.
+func _kick_out(along: float, on_ground: bool, delta: float) -> void:
+	_kick_left = maxf(0.0, _kick_left - delta)
+	if handbrake and not _pulled:
+		_kick_left = KICK_TIME
+	_pulled = handbrake
+	if handbrake and _kick_left > 0.0 and absf(steer) > 0.35 and on_ground and along > 7.0:
+		_kick_left = 0.0
+		spin -= basis.y * signf(steer) * float(profile["drift_kick"])
 
 
 # Steering
@@ -412,8 +435,9 @@ func _catch(want: float, across: float, along: float) -> float:
 	var angle := atan2(across, along)
 	var ease := 0.0
 	if want * angle < 0.0:
-		ease = -want * smoothstep(DRIFT_ANGLE * 0.55, DRIFT_ANGLE, absf(angle))
-	return ease + angle * drift * (CATCH + (COUNTER * absf(steer) if steer * angle > 0.0 else 0.0))
+		var most: float = profile["drift_angle"]
+		ease = -want * smoothstep(most * 0.55, most, absf(angle))
+	return ease + angle * drift * (CATCH + (float(profile["counter"]) * absf(steer) if steer * angle > 0.0 else 0.0))
 
 
 ## The lean that a two-wheeler's rider goes for, to the right.
@@ -426,7 +450,7 @@ func _want_lean(along: float, grip_share: float) -> float:
 
 
 ## The rider and the turning wheels hold it up. Tyres and springs only pitch and yaw it.
-func _balance(torque: Vector3, basis: Basis, flying: bool, upright: Vector3, tilt: float) -> Vector3:
+func _balance(torque: Vector3, flying: bool, upright: Vector3, tilt: float) -> Vector3:
 	var nose := -basis.z
 	torque = torque.slide(nose)
 	var now := -asin(clampf(basis.x.dot(upright), -1.0, 1.0))
@@ -459,16 +483,15 @@ func _settle_kerbs(delta: float) -> void:
 
 
 func _read_surface() -> void:
-	var seen := {}
-	for i in count:
-		var contact := contacts[i]
-		if contact.hit:
-			seen[contact.surface] = int(seen.get(contact.surface, 0)) + 1
-			_grip[i] = profile["grip"][contact.surface]
 	var most := 0
-	for kind: String in Profiles.SURFACES:
-		if int(seen.get(kind, 0)) > most:
-			most = seen[kind]
+	for kind in Profiles.SURFACES:
+		var seen := 0
+		for i in count:
+			if contacts[i].hit and contacts[i].surface == kind:
+				seen += 1
+				_grip[i] = profile["grip"][kind]
+		if seen > most:
+			most = seen
 			surface = kind
 	for i in count:
 		if not contacts[i].hit:
@@ -483,7 +506,7 @@ static func bump_at(kind: String, x: float, z: float) -> float:
 	return rough * (sin(x * 1.31 + z * 0.47) + 0.7 * sin(z * 2.17 - x * 0.83) + 0.45 * sin(x * 3.9 + z * 3.1))
 
 
-func _turn_wheels(nose: Vector3, velocity: Vector3, push: float, delta: float) -> void:
+func _turn_wheels(nose: Vector3, push: float, delta: float) -> void:
 	var forward := velocity.dot(nose)
 	for i in count:
 		var end := _end(i)

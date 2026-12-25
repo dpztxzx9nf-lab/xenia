@@ -238,8 +238,8 @@ func pose_wheels(heights: Array[float], steer: float, spins: Array[float]) -> vo
 
 func pose_dash(rim_turn: float, speed: float, fuel: float) -> void:
 	rim.rotation.z = -rim_turn
-	for i in 2:
-		_needles[i].rotation.z = NEEDLE_FROM - NEEDLE_SWEEP * clampf([speed, fuel][i], 0.0, 1.0)
+	_needles[0].rotation.z = NEEDLE_FROM - NEEDLE_SWEEP * clampf(speed, 0.0, 1.0)
+	_needles[1].rotation.z = NEEDLE_FROM - NEEDLE_SWEEP * clampf(fuel, 0.0, 1.0)
 
 
 func show_lights(on: bool, braking: bool, bright := false) -> void:
@@ -250,8 +250,13 @@ func show_lights(on: bool, braking: bool, bright := false) -> void:
 	_glow(_lens, (Color("FFFFFF") if bright else Color("FFEDB0")) if on else Color("CFCBC0"), on)
 	_glow(_tail, Color("FF2A2A") if braking else (Color("C01038") if on else Color("7A1230")), on or braking)
 	_glow(_marker_paint, Color.WHITE if on else Color(0.80, 0.80, 0.80), on)
-	_brake_glow.visible = braking
 	_dial_paint.set_shader_parameter("lit", 1.0 if on else 0.0)
+
+
+## The brake light on the road, from 0 to 1. It swells with the pedal.
+func pose_glow(amount: float) -> void:
+	_brake_glow.visible = amount > 0.02
+	_brake_glow.light_energy = 1.7 * amount
 
 
 ## Nobody is on it and it stands still. Only a bike shows the difference.
@@ -475,9 +480,10 @@ func _build_lamps() -> void:
 	_markers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_brake_glow.position = tail_at  # Low and behind, so it lights the road and not the paint.
 	_brake_glow.light_color = Color("FF2A2A")
-	_brake_glow.light_energy = 0.5
+	_brake_glow.light_energy = 0.0
+	_brake_glow.visible = false
 	_brake_glow.light_specular = 0.0
-	_brake_glow.omni_range = 2.3
+	_brake_glow.omni_range = 3.2
 	_brake_glow.distance_fade_enabled = true
 	_brake_glow.distance_fade_begin = 45.0
 	_brake_glow.distance_fade_length = 10.0

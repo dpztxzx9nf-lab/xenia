@@ -1,96 +1,172 @@
 extends Node3D
-## Dust and grit thrown up behind the rear wheels: a few soft, flat puffs that swell and fade.
-## A car sliding on pavement leaves white tyre smoke instead.
+## What the tyres throw up, for each rear wheel by the ground that wheel is on: white smoke from a
+## tyre sliding on pavement, and dust and clods from anything softer. Every emitter is made once,
+## with the vehicle, and only switched on and steered. One material serves them all.
 
-## What the ground gives off, by the region's buggy variant: tint, puff size, lift and fall.
+## The dust of each surface: tint, puff size, lift, and how it falls.
 const GROUND := {
-	"town_patrol": {"tint": Color("85827F"), "size": 0.65, "rise": 0.5, "fall": -0.4},
-	"mountain_trail": {"tint": Color("8A7355"), "size": 0.9, "rise": 1.3, "fall": -3.6},
-	"desert_baja": {"tint": Color("C08A58"), "size": 1.35, "rise": 1.0, "fall": 0.3},
-	"harbor_utility": {"tint": Color("B9C7CC"), "size": 0.7, "rise": 1.5, "fall": -4.5},
+	"dirt": {"tint": Color("A08257"), "clod": Color("6B4E33"), "size": 1.0, "rise": 1.2, "fall": -1.2},
+	"sand": {"tint": Color("CF9C66"), "clod": Color("A9743F"), "size": 1.35, "rise": 1.0, "fall": 0.2},
+	"grass": {"tint": Color("9A8F62"), "clod": Color("4F7A35"), "size": 0.8, "rise": 0.8, "fall": -1.4},
+	"rock": {"tint": Color("A39A8F"), "clod": Color("77706A"), "size": 0.75, "rise": 1.0, "fall": -1.8},
 }
-const SMOKE := {"tint": Color("E9EAEE"), "size": 1.7, "rise": 0.9, "fall": 1.1}
-const PUFFS := 20  # For each wheel.
-const FAST := 13.0
+const HARBOR := {"tint": Color("B9C7CC"), "clod": Color("8B9698"), "size": 0.8, "rise": 1.5, "fall": -3.4}
+const SMOKE := {"tint": Color("F0F1F4"), "size": 1.45, "rise": 0.8, "fall": 0.9}
+const SMOKE_PUFFS := 44  # For each wheel.
+const DUST_PUFFS := 34
+const CLODS := 12
+const ROLLING := 7.0  # Metres a second before a rolling wheel raises dust.
 const SLIDING := 2.6
 const FAR := 95.0
-const DRAGGED := 0.45  # How much of the buggy's speed the dust is carried along at.
+const DRAGGED := 0.45  # How much of the vehicle's speed the dust is carried along at.
 
-var ground := ""
-var _trails: Array[CPUParticles3D] = []
-var _paint: StandardMaterial3D
+static var _puff: ArrayMesh
+static var _clod: BoxMesh
+
+var _smoke: Array[CPUParticles3D] = []
+var _dust: Array[CPUParticles3D] = []
+var _clods: Array[CPUParticles3D] = []
+var _looks: Array[Dictionary] = [{}, {}]  # What each wheel's dust is tinted for.
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or not _smoke.is_empty():
 		return
-	_paint = Boot.matte(Color.WHITE)
-	_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_paint.vertex_color_use_as_albedo = true  # The fade.
-	var bit := SphereMesh.new()
-	bit.radius = 0.19
-	bit.height = 0.38
-	bit.radial_segments = 14
-	bit.rings = 7
-	bit.material = _paint
+	if _puff == null:
+		_make_meshes()
 	var swell := Curve.new()
-	swell.max_value = 1.4
-	swell.add_point(Vector2(0.0, 0.45))
+	swell.max_value = 1.6
+	swell.add_point(Vector2(0.0, 0.40))
 	swell.add_point(Vector2(0.28, 1.0))
-	swell.add_point(Vector2(1.0, 1.35))
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.50))
-	fade.set_color(1, Color(1, 1, 1, 0.0))
+	swell.add_point(Vector2(1.0, 1.55))
+	var shrink := Curve.new()
+	shrink.add_point(Vector2(0.0, 1.0))
+	shrink.add_point(Vector2(0.7, 0.9))
+	shrink.add_point(Vector2(1.0, 0.0))
+	var thin := Gradient.new()
+	thin.set_color(0, Color(1, 1, 1, 0.42))
+	thin.set_color(1, Color(1, 1, 1, 0.0))
 	for i in 2:
-		var trail := CPUParticles3D.new()
-		trail.emitting = false
-		trail.mesh = bit
-		trail.amount = PUFFS
-		trail.lifetime = 0.6
-		trail.spread = 13.0
-		trail.scale_amount_curve = swell
-		trail.color_ramp = fade
-		trail.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		trail.emission_sphere_radius = 0.14
-		trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(trail)
-		_trails.append(trail)
+		var smoke := _emitter(_puff, SMOKE_PUFFS, 0.85, swell, thin)
+		smoke.color = SMOKE["tint"]
+		_smoke.append(smoke)
+		_dust.append(_emitter(_puff, DUST_PUFFS, 0.70, swell, thin))
+		var clods := _emitter(_clod, CLODS, 0.55, shrink, null)
+		clods.spread = 22.0
+		clods.particle_flag_rotate_y = true
+		clods.angle_max = 360.0
+		clods.scale_amount_min = 0.5
+		clods.scale_amount_max = 1.3
+		_clods.append(clods)
+
+
+static func _make_meshes() -> void:
+	var soft := Boot.matte(Color.WHITE)
+	soft.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	soft.vertex_color_use_as_albedo = true
+	soft.vertex_color_is_srgb = true
+	var ball := SphereMesh.new()
+	ball.radius = 0.24
+	ball.height = 0.42
+	ball.radial_segments = 12
+	ball.rings = 6
+	# Lit almost evenly from above, so puffs melt into one flat cloud and do not look like balls.
+	var parts := ball.get_mesh_arrays()
+	var normals: PackedVector3Array = parts[Mesh.ARRAY_NORMAL]
+	for i in normals.size():
+		normals[i] = (normals[i] * 0.22 + Vector3.UP).normalized()
+	parts[Mesh.ARRAY_NORMAL] = normals
+	parts[Mesh.ARRAY_TANGENT] = null
+	_puff = ArrayMesh.new()
+	_puff.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, parts)
+	_puff.surface_set_material(0, soft)
+	var hard := Boot.matte(Color.WHITE)
+	hard.vertex_color_use_as_albedo = true
+	hard.vertex_color_is_srgb = true
+	_clod = BoxMesh.new()
+	_clod.size = Vector3(0.07, 0.05, 0.06)
+	_clod.material = hard
+
+
+func _emitter(mesh: Mesh, amount: int, lifetime: float, size: Curve, fade: Gradient) -> CPUParticles3D:
+	var made := CPUParticles3D.new()
+	made.emitting = false
+	made.mesh = mesh
+	made.amount = amount
+	made.lifetime = lifetime
+	made.spread = 13.0
+	made.scale_amount_curve = size
+	made.color_ramp = fade
+	made.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	made.emission_sphere_radius = 0.14
+	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(made)
+	return made
 
 
 func follow(buggy: Node3D) -> void:
-	if _trails.is_empty():
+	if _smoke.is_empty():
 		return
 	var pace := absf(buggy.speed)
-	var sliding: bool = absf(buggy.slip) > SLIDING or buggy.drifting()
-	var going: bool = buggy.grounded() and pace > 2.0 and (sliding or pace > FAST or (buggy.boosting and pace > 3.0))
-	if going:
+	var slide: float = maxf(smoothstep(SLIDING, SLIDING + 5.0, absf(buggy.slip)), buggy.drift_amount() * 0.8 if buggy.drifting() else 0.0)
+	# The driven tyres also slip when they pull harder than they grip, and when the handbrake holds them.
+	var spinning: bool = buggy.throttle > 0.7 and pace < 16.0 and (buggy.boosting or buggy.body.skid > 0.25) and pace > 0.8
+	var locked: bool = buggy.handbrake and pace > 4.0
+	var near := false
+	if pace > 0.8 and buggy.grounded() and (slide > 0.0 or spinning or locked or pace > ROLLING):
 		var eye := get_viewport().get_camera_3d()
-		going = eye != null and eye.global_position.distance_to(global_position) < FAR
-	for trail in _trails:
-		if trail.emitting != going:
-			trail.emitting = going
-	if not going:
-		return
-	var smoking: bool = buggy.paved and buggy.drifting() and buggy.seat_count() > 1
-	var kind: String = "smoke" if smoking else buggy.ground_kind()
-	var look: Dictionary = SMOKE if smoking else GROUND.get(kind, GROUND["town_patrol"])
-	if kind != ground:
-		ground = kind
-		_paint.albedo_color = look["tint"]
-	# Thin on pavement, thick on dirt or in a slide.
-	var thick: float = look["size"] * (1.0 if sliding or buggy.boosting else 0.7) * (0.75 if buggy.paved and not smoking else 1.0)
-	var up: Vector3 = buggy.up_way()
+		near = eye != null and eye.global_position.distance_squared_to(global_position) < FAR * FAR
 	var wheels: Array[Vector3] = buggy.model.wheels
 	for i in 2:
-		var trail := _trails[i]
 		# A bike has one rear wheel for both.
-		var wheel := maxi(wheels.size() - 2 + i, wheels.size() / 2)
-		trail.position = wheels[wheel] * Vector3(1, 0, 1) + Vector3(0, buggy.wheel_heights[wheel] + 0.08, 0.30)
-		# Directions are in the buggy's own space; the pull is in the world's.
-		var throw := Vector3(buggy.slip * DRAGGED, look["rise"] * 1.6, 1.6 - pace * DRAGGED)
-		trail.direction = throw.normalized()
-		trail.initial_velocity_min = throw.length() * 0.75
-		trail.initial_velocity_max = throw.length() * 1.15
-		trail.scale_amount_min = thick * 0.6
-		trail.scale_amount_max = thick * 1.4
-		trail.gravity = up * look["fall"]
+		var wheel := wheels.size() - 2 + i
+		var there := near and wheel * 2 >= wheels.size() and bool(buggy.body.contacts[wheel].hit)
+		var hard: bool = there and buggy.body.contacts[wheel].surface == "asphalt"
+		var smoking := hard and (slide > 0.0 or spinning or locked)
+		var dusty := there and not hard and (slide > 0.0 or spinning or locked or pace > ROLLING)
+		var digging: bool = dusty and (slide > 0.15 or spinning or locked or (buggy.throttle > 0.7 and pace > ROLLING))
+		_switch(_smoke[i], smoking)
+		_switch(_dust[i], dusty)
+		_switch(_clods[i], digging)
+		if not smoking and not dusty:
+			continue
+		var at := Vector3(wheels[wheel].x, buggy.wheel_heights[wheel] + 0.08, wheels[wheel].z + 0.30)
+		var up: Vector3 = buggy.up_way()
+		var force := maxf(slide, 0.7 if spinning or locked else 0.0)
+		if smoking:
+			# Smoke hangs where it was made.
+			_aim(_smoke[i], at, SMOKE, 0.65 + 0.5 * force, Vector3(buggy.slip * 0.2, 1.1, 1.2 - pace * 0.2), up)
+			continue
+		var surface: String = buggy.body.contacts[wheel].surface
+		var look: Dictionary = HARBOR if surface == "sand" and buggy.ground_kind() == "harbor_utility" else GROUND.get(surface, GROUND["dirt"])
+		if not is_same(look, _looks[i]):
+			_looks[i] = look
+			_dust[i].color = look["tint"]
+			_clods[i].color = look["clod"]
+		var thick := lerpf(0.55, 0.85, clampf(pace / 25.0, 0.0, 1.0)) + 0.4 * force
+		_aim(_dust[i], at, look, thick, Vector3(buggy.slip * DRAGGED, float(look["rise"]) * 1.6, 1.6 - pace * DRAGGED), up)
+		if digging:
+			var clods := _clods[i]
+			clods.position = at
+			var throw := Vector3(buggy.slip * 0.5, 2.6 + force, 3.0 - pace * 0.55)
+			clods.direction = throw.normalized()
+			clods.initial_velocity_min = throw.length() * 0.7
+			clods.initial_velocity_max = throw.length() * 1.2
+			clods.gravity = up * -14.0
+
+
+static func _switch(emitter: CPUParticles3D, on: bool) -> void:
+	if emitter.emitting != on:
+		emitter.emitting = on
+
+
+## Directions are in the vehicle's own space; the pull is in the world's.
+static func _aim(emitter: CPUParticles3D, at: Vector3, look: Dictionary, thick: float, throw: Vector3, up: Vector3) -> void:
+	var size: float = look["size"] * thick
+	emitter.position = at
+	emitter.direction = throw.normalized()
+	emitter.initial_velocity_min = throw.length() * 0.75
+	emitter.initial_velocity_max = throw.length() * 1.15
+	emitter.scale_amount_min = size * 0.6
+	emitter.scale_amount_max = size * 1.4
+	emitter.gravity = up * float(look["fall"])

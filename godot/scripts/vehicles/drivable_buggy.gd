@@ -34,6 +34,7 @@ const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 const Hud := preload("res://scripts/vehicles/vehicle_hud.gd")
 const Sound := preload("res://scripts/vehicles/vehicle_audio.gd")
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
+const Flames := preload("res://scripts/vehicles/vehicle_flames.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 
 const MPH := 2.23694
@@ -48,6 +49,8 @@ const RIM_LOCK := 1.25  # Radians at the steering wheel.
 const BOOST_TIME := 1.8  # Seconds from full to empty.
 const BOOST_REFILL := 7.0
 const BOOST_LEAST := 0.25  # It needs this much to start again.
+const BOOST_REST := 0.35  # Seconds before it starts to fill again.
+const BOOST_SPENT := 0.9  # The same after running it dry.
 const HORN_TIME := 0.45
 
 const FUEL_IDLE := 0.02  # Percent a second.
@@ -57,6 +60,15 @@ const START_TIME := 0.7
 const REACH := 2.0
 const STEP_OUT_SPEED := 4.0
 const REST_AFTER := 0.8
+const GEAR_NAMES: Array[String] = ["1", "2", "3", "4", "5", "6"]
+## What each kind of regional ground is made of. See vehicle_profiles.gd.
+const SOIL := {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": "sand", "harbor_utility": "sand"}
+## Damage only shows on the dashboard: it never slows or stops the vehicle, and mends by itself.
+const DENT_FROM := 5.0  # Metres a second into something solid.
+const DENT := 2.2  # Percent for each metre a second above that.
+const HEALTH_LEAST := 5.0
+const MEND_AFTER := 10.0
+const MEND := 5.0  # Percent a second.
 
 ## Setup, before or after adding it to the map.
 var local_player: Node3D
@@ -83,6 +95,8 @@ var lights_on := false
 var high_beam := false
 var boost := 1.0  # What is left, from 0 to 1.
 var boosting := false
+var boost_wait := 0.0  # Seconds until it starts to fill again.
+var health := 100.0
 var locked := false
 var radio_on := false
 var hotwired := false
@@ -117,6 +131,7 @@ var hunt: Callable
 
 var _sound: Sound
 var _dust := Dust.new()
+var _flames := Flames.new()
 var _seats: Array[Dictionary] = [{}, {}]
 var _spins: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _drift := 0.0
@@ -137,6 +152,14 @@ var _horn_left := 0.0
 var _horn_heard := false
 var _crash_left := 0.0
 var _blocked := 0  # Ticks in a row that something has held it still.
+var _mend_wait := 0.0
+var _want: Array = [0.0, 0.0, 0.0, false, false]  # The controls when nobody is at them.
+var _push := Vector3.ZERO  # Smoothed acceleration in the body's own axes.
+var _old_velocity := Vector3.ZERO
+var _falling := 0.0  # How fast it was coming down when it was last in the air.
+var _sway := Vector3.ZERO  # The body over its springs: nose up, to the left, and down.
+var _sway_rate := Vector3.ZERO
+var _glow := 0.0
 
 
 func _init() -> void:
@@ -181,6 +204,11 @@ func settle() -> void:
 	lean = Vector2.ZERO
 	yaw_rate = 0.0
 	_lost = Vector3.ZERO
+	_push = Vector3.ZERO
+	_old_velocity = Vector3.ZERO
+	_falling = 0.0
+	_sway = Vector3.ZERO
+	_sway_rate = Vector3.ZERO
 	model.global_transform = _now
 
 
@@ -226,9 +254,9 @@ func set_class(kind: String) -> bool:
 		if view:
 			view.queue_free()
 			view = null
-		for part: Node3D in [_sound, _dust]:
-			if part and part.get_parent() == old:
-				old.remove_child(part)
+		for part: Node3D in [_sound, _dust, _flames]:
+			if part and part.get_parent():
+				part.get_parent().remove_child(part)
 	if is_node_ready():
 		_build_hull()
 		_show_model()
@@ -272,6 +300,8 @@ func _show_model() -> void:
 	_sound.position = Vector3(0, 0.8, 0.8)
 	model.add_child(_sound)
 	model.add_child(_dust)
+	model.hub.add_child(_flames)
+	_flames.fit(profile["exhausts"], profile["flame"])
 
 
 ## Which region's ground is under the wheels.
@@ -281,6 +311,20 @@ func ground_kind() -> String:
 
 func drifting() -> bool:
 	return _drift > 0.35 and absf(slip) > 1.5 and grounded()
+
+
+## How far the tail has let go, from 0 to 1.
+func drift_amount() -> float:
+	return _drift
+
+
+func gear_count() -> int:
+	return (profile["gears"] as Array).size()
+
+
+## Asked for now, the boost would start.
+func boost_ready() -> bool:
+	return boost >= BOOST_LEAST and boost_wait <= 0.0
 
 
 ## At least half of the wheels carry weight.
@@ -608,11 +652,12 @@ func get_network_state() -> Dictionary:
 	var state := {
 		"v": Sync.VERSION,
 		"p": Sync.pack(global_position + frame, 0.001), "q": Sync.pack_turn(global_basis), "l": Sync.pack(velocity, 0.01),
-		"st": snappedf(steer, 0.01), "th": snappedf(throttle, 0.01), "g": gear, "r": roundi(rpm),
+		"st": snappedf(steer, 0.01), "th": snappedf(throttle, 0.01), "g": "4" if gear in ["5", "6"] else gear, "r": roundi(rpm),
 		"e": engine, "f": snappedf(fuel, 0.1), "b": flags,
 		"k": key_holder, "o": [int(_seats[0].get("id", 0)), int(_seats[1].get("id", 0))],
 	}
 	var extra := Sync.HORN * int(_horn_left > 0.0) + Sync.BOOST * int(boosting) + Sync.HIGH_BEAM * int(high_beam)
+	extra += Sync.FIFTH * int(gear == "5") + Sync.SIXTH * int(gear == "6") + (ceili((100.0 - health) * 0.07) << Sync.DAMAGE_SHIFT)
 	if extra != 0:
 		state["x"] = extra
 	if not variant_fixed:
@@ -650,7 +695,7 @@ func apply_network_state(state: Dictionary) -> bool:
 	throttle = clean["th"]
 	steer = clean["st"]
 	if following:
-		_hear_extra(int(clean.get("x", 0)) if clean["o"][0] != 0 else int(clean.get("x", 0)) & Sync.HIGH_BEAM)
+		_hear_extra(int(clean.get("x", 0)) if clean["o"][0] != 0 else int(clean.get("x", 0)) & (Sync.HIGH_BEAM | Sync.DAMAGE))
 	high_beam = high_beam and lights_on
 	if not variant_fixed and clean.has("w") and Sync.VARIANTS[clean["w"]] != model.variant:
 		set_variant(Sync.VARIANTS[clean["w"]])
@@ -666,6 +711,9 @@ func _hear_extra(bits: int) -> void:
 	_horn_heard = horn
 	boosting = bits & Sync.BOOST != 0
 	high_beam = bits & Sync.HIGH_BEAM != 0
+	health = 100.0 - ((bits & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07
+	if gear == "4" and bits & (Sync.FIFTH | Sync.SIXTH) != 0:
+		gear = "5" if bits & Sync.FIFTH != 0 else "6"
 
 
 ## This game takes the wheel from here on.
@@ -673,7 +721,7 @@ func take_over() -> void:
 	if following:
 		following = false
 		boosting = false
-		body.gear = clampi(int(gear), 1, 4) if gear.is_valid_int() else 1
+		body.gear = clampi(int(gear), 1, gear_count()) if gear.is_valid_int() else 1
 		body.rpm = rpm
 		body.spin = Vector3.ZERO
 		_wake()
@@ -738,13 +786,17 @@ func _physics_process(delta: float) -> void:
 	_before = _now
 	if following:
 		_follow(delta)
+		_feel_push(delta)
 		return
+	_mend(delta)
 	_read_controls(delta)
 	_tick_engine(delta)
 	# A parked buggy costs almost nothing.
 	if _rest > REST_AFTER and engine == Engine_.OFF:
+		_push = Vector3.ZERO
 		return
 	_drive(delta)
+	_feel_push(delta)
 	_strike_prey()
 	_now = global_transform.orthonormalized()
 	_tick_bob()
@@ -753,7 +805,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _read_controls(delta: float) -> void:
-	var want := [0.0, 0.0, 0.0, false, false]
+	var want := _want
+	want[1] = 0.0
 	if not autopilot.is_empty():
 		want = autopilot
 	elif local_seat() == DRIVER and view.controls_free():
@@ -765,9 +818,13 @@ func _read_controls(delta: float) -> void:
 	handbrake = want[3]
 	_tick_boost(want.size() > 4 and want[4], delta)
 	# Turn in briskly when slow and calmly when fast; let go and it centres.
-	var rate := lerpf(5.0, 2.6, top_speed_share())
+	var quick: Array = profile["steer_in"]
+	var rate := lerpf(quick[0], quick[1], smoothstep(0.0, 0.9, top_speed_share()))
 	if absf(want[2]) < absf(steer) or want[2] * steer < 0.0:
-		rate *= 1.7
+		rate *= float(profile["steer_back"])
+	# Catching a slide cannot wait for the steering to come round.
+	if _drift > 0.15 and float(want[2]) * slip > 0.0:
+		rate *= 1.0 + 0.6 * _drift
 	steer = move_toward(steer, want[2], delta * rate)
 
 
@@ -777,7 +834,7 @@ func _tick_boost(wanted: bool, delta: float) -> void:
 		_boost_ready = true
 	if boosting:
 		boosting = wanted and able and boost > 0.0
-	elif wanted and able and _boost_ready and boost >= BOOST_LEAST and grounded():
+	elif wanted and able and _boost_ready and boost_ready() and grounded():
 		boosting = true
 		_boost_ready = false
 		body.spin += global_basis.x * 0.22  # The nose lifts.
@@ -787,7 +844,13 @@ func _tick_boost(wanted: bool, delta: float) -> void:
 
 
 func _spend_boost(delta: float) -> void:
-	boost = clampf(boost - delta / BOOST_TIME if boosting else boost + delta / BOOST_REFILL, 0.0, 1.0)
+	if boosting:
+		boost = maxf(0.0, boost - delta / BOOST_TIME)
+		boost_wait = BOOST_REST if boost > 0.0 else BOOST_SPENT
+	elif boost_wait > 0.0:
+		boost_wait = maxf(0.0, boost_wait - delta)
+	else:
+		boost = minf(1.0, boost + delta / BOOST_REFILL)
 
 
 func _drive(delta: float) -> void:
@@ -805,12 +868,12 @@ func _drive(delta: float) -> void:
 	body.reversing = brake > 0.05 and along <= 0.6 and body.running and crewed and not handbrake
 	body.brake = brake
 	body.held = absf(along) < 0.35 and throttle < 0.05 and not body.reversing
-	var out := body.step(delta, global_basis.orthonormalized(), velocity, up)
-	velocity = out[2]
-	global_basis = out[1]
+	body.step(delta, global_basis.orthonormalized(), velocity, up)
+	velocity = body.velocity
+	global_basis = body.basis
 	wheels_down = body.down
 	_drift = body.drift
-	_move(up, out[0], delta)
+	_move(up, body.moved, delta)
 	_read_motion(up)
 	rpm = body.rpm
 	_name_gear()
@@ -826,6 +889,35 @@ func _read_motion(up: Vector3) -> void:
 	yaw_rate = -body.spin.dot(global_basis.y)
 	_read_slip(nose.cross(ground))
 	lean = body.lean(global_basis, up)
+
+
+## Which way the body is being thrown, and how hard it lands. Followers work it out the same way.
+func _feel_push(delta: float) -> void:
+	var up := up_way()
+	var change := (velocity - _old_velocity) / delta
+	_old_velocity = velocity
+	var local := (global_basis.inverse() * change).limit_length(25.0) if grounded() else Vector3.ZERO
+	_push = _push.lerp(local, 1.0 - exp(-delta * 16.0))
+	if wheels_down == 0:
+		_falling = maxf(0.0, -velocity.dot(up))
+	elif _falling > 0.0:
+		if _falling > 1.5:
+			_sway_rate.z += minf(_falling, 12.0) * float(profile["sway"][4]) * 10.0
+			if view:
+				view.land(_falling)
+		_falling = 0.0
+
+
+func _mend(delta: float) -> void:
+	if _mend_wait > 0.0:
+		_mend_wait -= delta
+	elif health < 100.0:
+		health = minf(100.0, health + MEND * delta)
+
+
+func _dent(speed_in: float) -> void:
+	health = clampf(health - maxf(0.0, speed_in - DENT_FROM) * DENT, HEALTH_LEAST, 100.0)
+	_mend_wait = MEND_AFTER
 
 
 ## Sideways speed at the back axle, where a car that only turns has none.
@@ -905,7 +997,7 @@ func _surface_at(hit: Dictionary, up: Vector3) -> String:
 	var region := ground_kind()
 	if region in ["mountain_trail", "desert_baja"] and (hit["normal"] as Vector3).dot(up) < 0.93:
 		return "rock"
-	return {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": "sand", "harbor_utility": "sand"}.get(region, "dirt")
+	return SOIL.get(region, "dirt")
 
 
 func _name_gear() -> void:
@@ -915,7 +1007,7 @@ func _name_gear() -> void:
 	elif pace < 0.6:
 		gear = "D" if engine == Engine_.ON and not handbrake and occupant(DRIVER) else "P"
 	else:
-		gear = str(body.gear)
+		gear = GEAR_NAMES[body.gear - 1]
 
 
 func _ease_wheels(delta: float) -> void:
@@ -955,6 +1047,8 @@ func _spare(other: Node3D) -> void:
 
 
 func _tick_spared(delta: float) -> void:
+	if _spared.is_empty():
+		return
 	for other: Variant in _spared.keys():
 		_spared[other] -= delta
 		if not is_instance_valid(other):
@@ -1010,6 +1104,7 @@ func _move(up: Vector3, way: Vector3, delta: float) -> void:
 	if worst > 3.0 and (_crash_left <= 0.0 or worst > 8.0):
 		_crash_left = 0.5
 		_sound.crash(worst)
+		_dent(worst)
 		if view:
 			view.jolt(worst)
 		crashed.emit(worst)
@@ -1060,11 +1155,29 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _process(_delta: float) -> void:
+## The body rolls out of bends, squats under power, dives on the brakes and sinks on landing.
+func _tick_sway(delta: float) -> void:
+	var feel: Array = profile["sway"]
+	var goal := Vector3(-_push.z * float(feel[0]), _push.x * float(feel[1]), 0.0).limit_length(0.055)
+	var h := minf(delta, 0.05) * 0.5
+	for i in 2:
+		_sway_rate += ((goal - _sway) * float(feel[2]) - _sway_rate * float(feel[3])) * h
+		_sway += _sway_rate * h
+	_sway.z = clampf(_sway.z, -0.05, 0.12)
+
+
+func _hub_place() -> Transform3D:
+	var turn := Basis(Vector3.RIGHT, _sway.x) * Basis(Vector3.BACK, _sway.y)
+	var about := Vector3(0, (profile["wheels"][0] as Vector3).y, 0)
+	return Transform3D(turn, about - turn * about + Vector3(0, _bob - _sway.z, 0))
+
+
+func _process(delta: float) -> void:
 	# Between two physics steps, show the place in between.
 	var shown := _before.interpolate_with(_now, Engine.get_physics_interpolation_fraction())
 	model.global_transform = shown
-	model.hub.transform = Transform3D(Basis.IDENTITY, Vector3(0, _bob, 0))
+	_tick_sway(delta)
+	model.hub.transform = _hub_place()
 	model.pose_wheels(wheel_heights, _front_angle(), _spins)
 	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / 100.0)
 	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
@@ -1075,9 +1188,13 @@ func _process(_delta: float) -> void:
 		model.show_lights(lights_on, braking, high_beam)
 		model.show_radio(radio_on)
 		model.show_ignition(has_key, hotwired)
+	var press := maxf(brake, 0.8 if handbrake else 0.45) if braking else 0.0
+	_glow = lerpf(_glow, press, 1.0 - exp(-delta * 16.0))
+	model.pose_glow(_glow)
 	model.show_parked(occupant(DRIVER) == null and absf(speed) < 1.0)
 	_sound.follow(self)
 	_dust.follow(self)
+	_flames.follow(boosting, delta)
 	for i in 2:
 		var who := occupant(i)
 		if who:

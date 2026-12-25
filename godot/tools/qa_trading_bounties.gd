@@ -91,7 +91,7 @@ func _rules() -> void:
 		shop.note_kill(Variants.ARMORED, false)
 	ok("five Armored kills finish that bounty", _done(shop, "armored"), shop.progress_of("armored"))
 	ok("a finished bounty can be claimed", shop.claim(0) and shop.last_claim == "armored", shop.last_claim)
-	ok("claiming pays Scrap and Career XP", shop.scrap > 0 and Career.bounty_xp >= 80, [shop.scrap, Career.bounty_xp])
+	ok("claiming pays Cash, bonus Scrap and Career XP", shop.cash > 0 and shop.scrap > 0 and Career.bounty_xp >= 80, [shop.cash, shop.scrap, Career.bounty_xp])
 	ok("claiming rotates a new bounty onto the board", shop.bounties.size() == 3 and not shop.has_bounty("armored"), _ids(shop))
 	ok("claimed rotation stays at three live jobs", _ids(shop).size() == 3)
 	var packed := shop.pack_state()
@@ -132,10 +132,10 @@ func _solo() -> void:
 	await tap()
 	await ticks(4)
 	ok("[E] opens the Trading Post", p.trading.ui_open())
-	p.trading.scrap = 0
-	p.trading.earn(400, "QA")
+	p.trading.cash = 0
+	p.trading.add_cash(800, "QA")
 	var pack = p.logistics.pack
-	ok("buying a Jerry Can spends Scrap and fills the pack", _buy_into_pack("fuel_can") and pack.count("fuel_can") >= 1 and p.trading.last_buy == "fuel_can", pack.count("fuel_can"))
+	ok("buying a Jerry Can spends Cash and fills the pack", _buy_into_pack("fuel_can") and pack.count("fuel_can") >= 1 and p.trading.last_buy == "fuel_can", pack.count("fuel_can"))
 	ok("buying a Repair Kit delivers it", _buy_into_pack("repair_kit") and pack.count("repair_kit") >= 1)
 	ok("buying Road Flares delivers them", _buy_into_pack("road_flare") and pack.count("road_flare") >= 1)
 	ok("buying a Barricade Kit delivers it", _buy_into_pack("barricade") and pack.count("barricade") >= 1)
@@ -143,10 +143,10 @@ func _solo() -> void:
 	ok("buying an Ammo Pack delivers ammo", _buy_into_pack("ammo") and pack.count("ammo") >= 1)
 	ok("buying a Rare Weapon Supply Crate delivers a Rare gun", _buy_into_pack("crate_rare") and pack.count("weapon") >= 1)
 	ok("buying an Epic Weapon Supply Crate delivers a gun", _buy_into_pack("crate_epic") and pack.count("weapon") >= 1, pack.count("weapon"))
-	var held: int = p.trading.scrap
-	p.trading.scrap = 0
-	ok("a broke purchase is refused", not p.trading.buy("medkit") and p.trading.scrap == 0)
-	p.trading.scrap = held
+	var held: int = p.trading.cash
+	p.trading.cash = 0
+	ok("a broke purchase is refused", not p.trading.buy("medkit") and p.trading.cash == 0)
+	p.trading.cash = held
 	p.trading.close_ui()
 	await ticks(2)
 	var board: Vector3 = p.trading.board_at()
@@ -167,9 +167,9 @@ func _solo() -> void:
 	p.trading.note_night(120)
 	ok("surviving two minutes at night finishes that bounty", p.trading.progress_of("night_hold") >= 120)
 	ok("the completion banner shows", "BOUNTY COMPLETE" in p.trading.hud.showing_banner() or "BOUNTY COMPLETE" in p.trading.hud._big.text, p.trading.hud._big.text)
-	var before: int = p.trading.scrap
+	var before: int = p.trading.cash
 	var xp_before: int = Career.bounty_xp
-	ok("claiming the loot bounty pays out", p.trading.claim(0) and p.trading.scrap > before and Career.bounty_xp > xp_before, [p.trading.scrap, Career.bounty_xp])
+	ok("claiming the loot bounty pays out", p.trading.claim(0) and p.trading.cash > before and Career.bounty_xp > xp_before, [p.trading.cash, Career.bounty_xp])
 	ok("the claimed slot rotated", not p.trading.has_bounty("loot") and p.trading.bounties.size() == 3, _ids(p.trading))
 	ok("PLAY save keeps Scrap and the board", p.trading.save())
 	var kept_scrap: int = p.trading.scrap

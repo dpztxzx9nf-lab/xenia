@@ -1,10 +1,14 @@
 extends CanvasLayer
-## Scrap chip, live bounty strip, completion banner, and the Trading Post / Bounties overlays.
+## Cash and Scrap chips, live bounty strip, completion banner, and the Trading Post / Bounties overlays.
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const INK := Color("FFF4D6")
 const GOLD := Color("F7B317")
+const CASH := Color("E8C547")
+const EMERALD := Color("3DDC97")
+const SCRAP := Color("D4A054")
+const STEEL := Color("9AA7B8")
 const GREEN := Color("6FE07F")
 const AMBER := Color("FFB03A")
 const MUTED := Color("B4BDC8")
@@ -13,6 +17,7 @@ const PLATE := Color(0.045, 0.07, 0.10, 0.94)
 
 var keeper: Node
 var _chip: Label
+var _scrap_chip: Label
 var _strip: VBoxContainer
 var _banner: Control
 var _big: Label
@@ -35,10 +40,14 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_chip = _label(16, GOLD)
+	_chip = _label(16, CASH)
 	_chip.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_chip.position = Vector2(18, 18)
 	add_child(_chip)
+	_scrap_chip = _label(16, SCRAP)
+	_scrap_chip.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_scrap_chip.position = Vector2(18, 40)
+	add_child(_scrap_chip)
 	_strip = VBoxContainer.new()
 	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_strip.set_anchors_preset(Control.PRESET_CENTER_LEFT)
@@ -63,8 +72,8 @@ func _ready() -> void:
 	_banner.add_child(_small)
 	_shop = _panel()
 	_board = _panel()
-	_shop_rows = _shop.get_node("Body/Rows")
-	_board_rows = _board.get_node("Body/Rows")
+	_shop_rows = _shop.get_node("Body/Scroll/Rows")
+	_board_rows = _board.get_node("Body/Scroll/Rows")
 	_shop_note = _shop.get_node("Body/Note")
 	_board_note = _board.get_node("Body/Note")
 	_scrap_shop = _shop.get_node("Body/Head")
@@ -75,11 +84,18 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	visible = not Boot.map_open
 	if keeper:
-		_chip.text = "SCRAP  %d" % int(keeper.scrap)
+		_chip.text = "$  %d" % int(keeper.cash)
+		_chip.add_theme_color_override("font_color", EMERALD if int(keeper.cash) > 0 else CASH)
+		_scrap_chip.text = "SCRAP  %d" % int(keeper.scrap)
+		_scrap_chip.add_theme_color_override("font_color", SCRAP if int(keeper.scrap) > 0 else STEEL)
 
 
 func ui_open() -> bool:
 	return _open != ""
+
+
+func chip_text() -> String:
+	return "%s\n%s" % [_chip.text if _chip else "", _scrap_chip.text if _scrap_chip else ""]
 
 
 func showing_banner() -> String:
@@ -119,11 +135,11 @@ func announce(title: String, note: String) -> void:
 	_fade.tween_property(_banner, "modulate:a", 0.0, 0.45)
 
 
-func open_shop(who: Node, scrap: int, goods: Array) -> void:
+func open_shop(who: Node, cash: int, scrap: int, goods: Array) -> void:
 	_open_panel("shop", who)
-	_scrap_shop.text = "TRADING POST    SCRAP  %d" % scrap
-	_shop_note.text = "1-8 buy    E or ESC close"
-	_fill_shop(goods, scrap)
+	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
+	_shop_note.text = "1-8 buy    9 exchange Scrap    E or ESC close"
+	_fill_shop(goods, cash, scrap)
 
 
 func open_board(who: Node, rows: Array) -> void:
@@ -145,11 +161,11 @@ func close() -> void:
 	Input.mouse_mode = _was_mouse
 
 
-func refresh_shop(scrap: int, goods: Array) -> void:
+func refresh_shop(cash: int, scrap: int, goods: Array) -> void:
 	if _open != "shop":
 		return
-	_scrap_shop.text = "TRADING POST    SCRAP  %d" % scrap
-	_fill_shop(goods, scrap)
+	_scrap_shop.text = "TRADING POST    $ %d    SCRAP  %d" % [cash, scrap]
+	_fill_shop(goods, cash, scrap)
 
 
 func refresh_board(rows: Array) -> void:
@@ -175,18 +191,32 @@ func _open_panel(which: String, who: Node) -> void:
 		who.overlay_locked = true
 
 
-func _fill_shop(goods: Array, scrap: int) -> void:
+func _fill_shop(goods: Array, cash: int, scrap: int) -> void:
 	for child in _shop_rows.get_children():
 		child.queue_free()
 	for i in goods.size():
 		var item: Dictionary = goods[i]
 		var row := Button.new()
-		row.text = "%d   %s    %d scrap" % [i + 1, String(item["label"]), int(item["price"])]
-		row.disabled = scrap < int(item["price"])
+		row.text = "%d   %s    $%d" % [i + 1, String(item["label"]), int(item["price"])]
+		row.disabled = cash < int(item["price"])
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var id := String(item["id"])
 		row.pressed.connect(func() -> void: keeper.buy(id))
 		_shop_rows.add_child(row)
+	var swap := Button.new()
+	swap.text = "9   Exchange %d Scrap for $%d" % [keeper.EXCHANGE_SCRAP, keeper.EXCHANGE_CASH]
+	swap.disabled = scrap < int(keeper.EXCHANGE_SCRAP)
+	swap.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	swap.pressed.connect(func() -> void: keeper.exchange())
+	_shop_rows.add_child(swap)
+	if keeper.has_method("sell_rows"):
+		for offer: Dictionary in keeper.sell_rows():
+			var sell := Button.new()
+			sell.text = "Sell  %s    $%d" % [String(offer["label"]), int(offer["price"])]
+			sell.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			var slot := int(offer["slot"])
+			sell.pressed.connect(func() -> void: keeper.sell_slot(slot))
+			_shop_rows.add_child(sell)
 
 
 func _fill_board(rows: Array) -> void:
@@ -195,13 +225,14 @@ func _fill_board(rows: Array) -> void:
 	for i in rows.size():
 		var item: Dictionary = rows[i]
 		var row := Button.new()
-		var state := "CLAIM" if bool(item.get("done", false)) else String(item.get("line", ""))
-		row.text = "%d   %s" % [i + 1, state if bool(item.get("done", false)) else String(item.get("title", ""))]
 		if not bool(item.get("done", false)):
 			row.text = "%d   %s" % [i + 1, String(item.get("line", item.get("title", "")))]
 			row.disabled = true
 		else:
-			row.text = "%d   CLAIM  %s    +%d scrap  +%d XP" % [i + 1, String(item.get("title", "")), int(item.get("scrap", 0)), int(item.get("xp", 0))]
+			var extra := ""
+			if int(item.get("scrap", 0)) > 0:
+				extra = "  +%d Scrap" % int(item["scrap"])
+			row.text = "%d   CLAIM  %s    +$%d  +%d XP%s" % [i + 1, String(item.get("title", "")), int(item.get("cash", 0)), int(item.get("xp", 0)), extra]
 		var slot := i
 		row.pressed.connect(func() -> void: keeper.claim(slot))
 		_board_rows.add_child(row)
@@ -222,16 +253,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif _open == "board":
 				keeper.claim(n)
 			get_viewport().set_input_as_handled()
+		elif n == 8 and _open == "shop":
+			keeper.exchange()
+			get_viewport().set_input_as_handled()
 
 
 func _panel() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.visible = false
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -280
-	panel.offset_right = 280
-	panel.offset_top = -220
-	panel.offset_bottom = 220
+	panel.offset_left = -300
+	panel.offset_right = 300
+	panel.offset_top = -280
+	panel.offset_bottom = 280
 	var style := StyleBoxFlat.new()
 	style.bg_color = PLATE
 	style.set_corner_radius_all(8)
@@ -247,10 +281,16 @@ func _panel() -> PanelContainer:
 	var head := _label(20, GOLD)
 	head.name = "Head"
 	body.add_child(head)
+	var scroll := ScrollContainer.new()
+	scroll.name = "Scroll"
+	scroll.custom_minimum_size = Vector2(0, 360)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(scroll)
 	var rows := VBoxContainer.new()
 	rows.name = "Rows"
 	rows.add_theme_constant_override("separation", 6)
-	body.add_child(rows)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
 	var note := _label(14, MUTED)
 	note.name = "Note"
 	body.add_child(note)
@@ -267,5 +307,6 @@ func _label(size: int, tint: Color) -> Label:
 
 func _apply_settings() -> void:
 	HUD_PREFS.contrast_label(_chip)
+	HUD_PREFS.contrast_label(_scrap_chip)
 	HUD_PREFS.contrast_label(_big)
 	HUD_PREFS.contrast_label(_small)

@@ -191,8 +191,8 @@ func note_distance(kind: String, meters: float) -> void:
 func note_travel(body: Node3D) -> void:
 	if body == null:
 		return
-	# The rider is glued to the buggy; driven metres come from the vehicle itself.
-	if travel_mode == "drive" and body.get("look_yaw") != null:
+	# The rider is glued to the vehicle; driven or flown metres come from the vehicle itself.
+	if (travel_mode == "drive" or travel_mode == "fly") and body.get("look_yaw") != null:
 		_travel_at = Vector3.INF
 		return
 	var here := body.global_position
@@ -202,7 +202,7 @@ func note_travel(body: Node3D) -> void:
 			var kind := "foot"
 			if travel_mode == "drive":
 				kind = "drive"
-			elif body is CharacterBody3D and not (body as CharacterBody3D).is_on_floor():
+			elif travel_mode == "fly" or (body is CharacterBody3D and not (body as CharacterBody3D).is_on_floor()):
 				kind = "fly"
 			note_distance(kind, gap)
 	_travel_at = here

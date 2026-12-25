@@ -31,6 +31,7 @@ var _tracers: Array[MeshInstance3D] = []
 var _tracer_left := 0.0
 var _queued_shots: Array[Dictionary] = []
 var _reload_phase := -1.0
+var _smooth_stride := Vector3.ZERO
 var _audio: Node
 var got_state := false
 ## What their places have over the ones in this scene. The live world's origin floats.
@@ -240,6 +241,7 @@ func _process(delta: float) -> void:
 	if pa.distance_to(pb) > 40.0:
 		pa = pb
 	var stride := (pb - pa) / span if span > 0.0001 else Vector3.ZERO
+	_smooth_stride = _smooth_stride.lerp(stride, 1.0 - exp(-14.0 * delta))
 	global_position = pa.lerp(pb, w)
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
@@ -266,7 +268,7 @@ func _process(delta: float) -> void:
 	set_meta("lamp", b.get("lamp", false) == true)
 	net_crouching = crouching
 	net_speed = speed
-	humanoid.set_player_stance(crouching, stride, kind != "" and grounded and (not sprinting or raising))
+	humanoid.set_player_stance(crouching, _smooth_stride, grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_apply_move_tech(a, b, w)
 	if humanoid.has_method("_apply_pose"):

@@ -178,6 +178,8 @@ func _handle_lobby_back(allow_quit: bool) -> void:
 		_wallpapers.close()
 	elif _notice_box.visible:
 		_hide_notice()
+	elif Career.overlay_open():
+		Career.close_overlay()
 	elif allow_quit:
 		get_tree().quit()
 
@@ -504,8 +506,9 @@ func _build_ui() -> void:
 	_private_btn = _nav_card("LOCAL GAMES", "Challenges, survival & bot matches", "grid", false, _on_private)
 	var gun_range := _nav_card("GUN RANGE", "Practice at your own pace", "target", false, _on_gun_range)
 	var gunsmith := _nav_card("GUNSMITH", "Build and finish your weapons", "wrench", false, _open_gunsmith)
+	var career := _nav_card("CAREER", "Weapon mastery and service record", "target", false, _open_career)
 	_skins_btn = _nav_card("SKINS", "Choose your character", "person", false, _toggle_skins)
-	var nav: Array[Button] = [_play_btn, _private_btn, gun_range, gunsmith, _skins_btn]
+	var nav: Array[Button] = [_play_btn, _private_btn, gun_range, gunsmith, career, _skins_btn]
 	for card in nav:
 		stack.add_child(card)
 	var last_row := HBoxContainer.new()
@@ -1297,6 +1300,14 @@ func _open_gunsmith() -> void:
 		return
 	WeaponBuild.open_from("lobby")
 	get_tree().change_scene_to_file("res://scenes/gunsmith.tscn")
+
+
+func _open_career() -> void:
+	var overlay := Career.ensure_overlay()
+	if overlay.is_node_ready():
+		overlay.show_career()
+	else:
+		overlay.ready.connect(overlay.show_career, CONNECT_ONE_SHOT)
 
 
 func _on_private() -> void:
@@ -2162,7 +2173,8 @@ func _make_profile_button() -> Button:
 
 
 func _refresh_account_badge() -> void:
-	_account_label.text = Account.player_name
+	var worn := Career.equipped_title_label()
+	_account_label.text = Account.player_name if worn == "" else "%s  ·  %s" % [Account.player_name, worn]
 	_profile_name.text = Account.player_name
 	_profile_initial.text = Account.player_name.substr(0, 1).to_upper() if not Account.player_name.is_empty() else "?"
 

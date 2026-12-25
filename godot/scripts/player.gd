@@ -179,6 +179,8 @@ func _ready() -> void:
 	motion_mode = MOTION_MODE_GROUNDED
 	up_direction = _movement_up()
 	Boot.align_to_up(self, up_direction)
+	Career.ensure_overlay()
+	Career.reset_travel()
 
 
 func take_damage(amount: float) -> void:
@@ -1233,6 +1235,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if killed:
 		confirm_kill.call_deferred()
 		kills += 1
+		Career.note_kill(weapon, zone == Zombie.Zone.HEAD)
 	return felt if not bool(node.get("dead")) or killed else 0.0
 
 
@@ -1501,6 +1504,7 @@ func _physics_process(delta: float) -> void:
 
 	velocity = tangent + up * radial
 	move_and_slide()
+	Career.note_travel(self)
 	_track_landing(delta, -radial, aiming_pose)
 	_tick_footsteps(delta, sprinting, crouching)
 

@@ -22,6 +22,7 @@ Account="*res://scripts/account_social.gd"
 FriendsRecords="*res://scripts/friends_records.gd"
 WorldSfx="*res://scripts/world_sfx.gd"
 WeaponBuild="*res://scripts/weapon_build.gd"
+Career="*res://scripts/career_milestones.gd"
 
 [display]
 

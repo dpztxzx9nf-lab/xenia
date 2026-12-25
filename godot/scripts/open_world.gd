@@ -126,6 +126,8 @@ var _drops_claimed := 0
 var _board: Dictionary = {}  # id -> scoreboard row
 var _saw_feed := false
 var _seen_peers: Dictionary = {}
+var _career_crates: Dictionary = {}
+var _career_wrecks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -173,6 +175,8 @@ func _ready() -> void:
 		_become_keeper()
 	_spawn_buggies()
 	_tick_ground()
+	Career.ensure_overlay()
+	Career.reset_travel()
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
 
@@ -373,7 +377,37 @@ func _process(delta: float) -> void:
 	_mark_fallen()
 	_tick_waypoints(delta)
 	_ease_far_poses()
+	_tick_career(delta)
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
+
+
+func _tick_career(delta: float) -> void:
+	Career.travel_mode = "drive" if _riding() else ""
+	if _riding():
+		var buggy := _ridden()
+		if buggy:
+			Career.note_travel(buggy)
+	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night() and player and not player.dying:
+		Career.note_night(delta)
+	if loot:
+		for crate in loot.crates:
+			var id := crate.get_instance_id()
+			if crate.is_open and not _career_crates.has(id):
+				_career_crates[id] = true
+				Career.note_loot("crate")
+			elif not crate.is_open:
+				_career_crates.erase(id)
+	if wrecks:
+		for wreck: Dictionary in wrecks.wrecks:
+			var node: Node = wreck.get("node")
+			if node == null:
+				continue
+			var id := node.get_instance_id()
+			if bool(wreck.get("searched", false)) and not _career_wrecks.has(id):
+				_career_wrecks[id] = true
+				Career.note_loot("wreck")
+			elif not bool(wreck.get("searched", false)):
+				_career_wrecks.erase(id)
 
 
 func _tick_place() -> void:
@@ -638,7 +672,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	_packs[zombie.get_meta("pack")]["left"] -= 1
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
 	if by == Net.local_id:
-		_count_kill()
+		_count_kill(zone_hit)
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 	if not Net.peers.is_empty():
@@ -647,12 +681,14 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 	return true
 
 
-func _count_kill() -> void:
+func _count_kill(zone_hit: int = -1) -> void:
 	if not Net.using_dedicated:
 		player.kills += 1  # That server keeps the count itself.
 		_zombie_kills += 1
 		if social:
 			social.push_kind("kill", {"name": _local_title()})
+	var head: bool = zone_hit == Zombie.Zone.HEAD if zone_hit >= 0 else player._picked_zone == Zombie.Zone.HEAD
+	Career.note_kill(player.weapon, head)
 	player.confirm_kill.call_deferred()
 
 
@@ -715,11 +751,14 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 					player.health = player.max_health
 					player.world_shield = WorldEvents.SHIELD
 				player.kills += WorldEvents.DROP_SCORE
+				Career.note_loot("crate")
+				Career.note_event()
 				if _drop_view:
 					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
 		"hotspot":
 			if player:
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
+				Career.note_event()
 			if _drop_view:
 				_drop_view.announce("HOTSPOT CLEARED", String(data.get("poi", "The area")) + " is quiet for now", Color("6FE07F"), "extract")
 		"ow_travel":
@@ -824,7 +863,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:
-		_count_kill()
+		_count_kill(zone_hit)
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 
@@ -1385,6 +1424,8 @@ func _grant_drop(id: int) -> void:
 			player.world_shield = WorldEvents.SHIELD
 		player.kills += WorldEvents.DROP_SCORE
 		_drops_claimed += 1
+		Career.note_loot("crate")
+		Career.note_event()
 		if social:
 			social.push_kind("drop", {"name": _local_title(), "poi": _events.poi_title(_events.drop_poi)})
 		if _drop_view:
@@ -1409,6 +1450,7 @@ func _note_hotspot_clear(pack_index: int) -> void:
 			continue
 		if body == player:
 			player.kills += WorldEvents.HOTSPOT_SCORE
+			Career.note_event()
 		else:
 			for other: int in remotes:
 				if remotes[other] == body:
@@ -1444,6 +1486,8 @@ func _show_run(row: Variant) -> void:
 	if not player.dying and not Net.using_dedicated:
 		player.health = player.max_health
 	_runs_done += 1
+	Career.note_loot("crate")
+	Career.note_event()
 	var file := ConfigFile.new()
 	file.load(PROGRESS)
 	file.set_value("runs", "done", _runs_done)
@@ -1627,6 +1671,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))
 				player.resupply_match_ammo()
+				Career.note_loot("crate")
+				Career.note_event()
 				if _drop_view:
 					_drop_view.announce("SUPPLIES CLAIMED", "Ammo, health and shield restored", Color("6FE07F"), "pickup")
 		"hotspot":
@@ -1634,6 +1680,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				player.kills = int(data.get("kills", player.kills))
 			elif player and data.has("score"):
 				player.kills += int(data.get("score", WorldEvents.HOTSPOT_SCORE))
+			if player:
+				Career.note_event()
 			if _drop_view:
 				_drop_view.announce("HOTSPOT CLEARED", String(data.get("poi", "The area")) + " is quiet for now", Color("6FE07F"), "extract")
 		"downed":

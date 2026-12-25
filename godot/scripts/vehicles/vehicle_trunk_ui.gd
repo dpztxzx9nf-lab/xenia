@@ -189,7 +189,7 @@ func _list_hands(trunk: Trunk) -> void:
 
 func _usable(slot: Dictionary) -> bool:
 	match slot["id"]:
-		"weapon", "ammo":
+		"weapon", "ammo", "salvage", "steel", "ingot":
 			return false
 		"medkit", "armor":
 			return keeper.own_health()

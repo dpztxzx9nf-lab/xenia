@@ -7,6 +7,9 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+## Someone has just been through one, and it is empty now.
+signal search_done(wreck: Dictionary)
+
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
@@ -217,6 +220,7 @@ func search(wreck: Dictionary) -> bool:
 	else:
 		hud.toast(said, [Color("c4b48a"), Color("e9e4d6"), Color("8aa0b8")][find])
 	_maybe_gun(wreck)
+	search_done.emit(wreck)
 	return true
 
 

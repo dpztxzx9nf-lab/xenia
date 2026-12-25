@@ -10,6 +10,7 @@ const MILESTONES: Array[Dictionary] = [
 	{"id": "zombies_50", "label": "50 Zombies Cleared", "trim": "zombie_badge", "tint": Color("2F9F5B")},
 	{"id": "supply_drop", "label": "First Supply Drop Claimed", "trim": "drop_trim", "tint": Color("F2B632")},
 	{"id": "coop_raid", "label": "First Co-op Raid Cleared", "trim": "raid_badge", "tint": Color("8A5CC7")},
+	{"id": "world_boss", "label": "World Boss Brought Down", "trim": "boss_badge", "tint": Color("E23A3A")},
 ]
 
 static var path := PATH

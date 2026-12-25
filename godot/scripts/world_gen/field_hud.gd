@@ -30,6 +30,7 @@ const FINE := 5  # Degrees from one tick to the next.
 var found: Dictionary[StringName, bool] = {}
 var drop_at := Vector2.INF
 var hotspots: Array[Vector2] = []
+var event_at := Vector2.INF
 
 var _zone: Node3D
 var _player: Node3D
@@ -136,7 +137,7 @@ func _process(delta: float) -> void:
 	_found_left = maxf(0.0, _found_left - delta)
 	_place.modulate = INK.lerp(GOLD, minf(_found_left, 1.0))
 	# Standing still costs nothing.
-	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()))
+	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()) + (0.5 if event_at.is_finite() else 0.0))
 	var mark := Pins.waypoint() if Pins.has_waypoint() else Vector3.ZERO
 	if absf(now.x - _drawn.x) > 0.0005 or absf(now.y - _drawn.y) + absf(now.z - _drawn.z) > 0.2 or now.w != _drawn.w or mark != _drawn_mark:
 		_drawn = now
@@ -269,6 +270,16 @@ func _draw_markers(font: Font) -> void:
 				_strip.draw_circle(Vector2(x, SIGN_Y), 5.5, Color(Pins.DROP, fade), true, -1.0, true)
 				if fade > 0.3:
 					_foot(font, x, Pins.metres(drop_gap.length()), 13, Color(Pins.DROP, fade))
+	if event_at.is_finite():
+		var event_gap := event_at - here
+		if event_gap.length() > 8.0:
+			var x := _across(heading_of(Vector3(event_gap.x, 0, event_gap.y)))
+			var fade := _fade(x)
+			if fade > 0.05:
+				_strip.draw_circle(Vector2(x, SIGN_Y), 7.5, Color(Pins.SLATE, fade), true, -1.0, true)
+				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color("FFB03A", fade), true, -1.0, true)
+				if fade > 0.3:
+					_foot(font, x, Pins.metres(event_gap.length()), 13, Color("FFB03A", fade))
 	for spot: Vector2 in hotspots:
 		var hot_gap := spot - here
 		var hot_far := hot_gap.length()

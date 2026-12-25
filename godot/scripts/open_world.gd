@@ -23,6 +23,7 @@ const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -119,6 +120,7 @@ var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
 var _events: WorldEvents
+var public_events: PublicWorldEvents
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -132,6 +134,7 @@ func _ready() -> void:
 	for spot in _pack_spots():
 		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	_events = WorldEvents.new()
+	_packs.append(PublicWorldEvents.new().pack_row())
 	_events.append_hotspot_packs(_packs)
 	super._ready()
 	player.safe_margin = COLLISION_MARGIN
@@ -256,6 +259,9 @@ func _furnish() -> void:
 	_drop_view.zone = zone
 	_drop_view.player = player
 	add_child(_drop_view)
+	public_events = PublicWorldEvents.new()
+	public_events.setup(zone, player, self)
+	add_child(public_events)
 	if _full_map:
 		_full_map.play_root = self
 	if _corner_map:
@@ -358,6 +364,8 @@ func _process(delta: float) -> void:
 		_send_hits(delta)
 	_catch_fall()
 	_tick_place()
+	if public_events:
+		public_events.tick(delta)
 	_tick_own_life(delta)
 	_tick_ride()
 	if _riding() or _ride_lock:
@@ -422,6 +430,7 @@ func _keep(delta: float) -> void:
 		_send_snapshot()
 	_tick_run(delta)
 	_tick_events(delta)
+	_bind_public_event_pack()
 
 
 func _tick_packs(step: float) -> void:
@@ -510,8 +519,8 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
 		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
-		zombie.notice_range = 26.0
-		zombie.lose_range = 48.0
+		zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
+		zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
 		zombie.home = zone.to_global(_packs[pack]["at"])
 		zombie.home_range = float(_packs[pack]["spread"]) + 5.0
 		zombie.nav_map = zone.nav_map
@@ -649,7 +658,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int) -> bool:
 
 func _count_kill() -> void:
 	if not Net.using_dedicated:
-		player.kills += 1  # That server keeps the count itself.
+		player.kills += PublicWorldEvents.score_for(1)  # That server keeps the count itself.
 		_zombie_kills += 1
 		if social:
 			social.push_kind("kill", {"name": _local_title()})
@@ -1318,6 +1327,14 @@ func _remote_for(id: int) -> Node3D:
 
 
 # Field supply drops and POI hotspots
+
+func _bind_public_event_pack() -> void:
+	if public_events == null:
+		return
+	var index := public_events.bind_pack(_packs)
+	if index >= 0 and not public_events.live() and _packs[index].get("awake", false):
+		_send_to_sleep(index)
+
 
 func _tick_events(delta: float) -> void:
 	if _events == null:

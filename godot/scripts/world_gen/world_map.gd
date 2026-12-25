@@ -281,6 +281,7 @@ func _draw_sheet() -> void:
 	for id in Places.PLACES:
 		_draw_place(id, me)
 	_draw_drop()
+	_draw_public_event()
 	_draw_vehicles()
 	if me.is_finite():
 		var at := place_on(me)
@@ -308,6 +309,18 @@ func _draw_hotspots() -> void:
 		var radius := maxf(18.0, 90.0 * scale_now())
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.22), true, -1.0, true)
 		_sheet.draw_circle(at, radius, Color("C4453A", 0.82), false, 2.2, true)
+
+
+func _draw_public_event() -> void:
+	var spot := Vector2.INF
+	if play_root and play_root.get("public_events"):
+		spot = play_root.public_events.map_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.5, Color("FFB03A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "EVENT", 13, Color("FFD2A8"), false)
 
 
 func _draw_drop() -> void:

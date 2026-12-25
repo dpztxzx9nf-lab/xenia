@@ -15,6 +15,7 @@ const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
+const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -62,6 +63,7 @@ var _buggies: Dictionary = {}  # id -> {claim, n, runner, state, heard, home}
 var _road_hit: Dictionary = {}  # zombie id -> msec when it may be struck again
 var _lamps_lit := false
 var _events := WorldEvents.new()
+var public_events: PublicWorldEvents
 
 
 func _enter_tree() -> void:
@@ -79,8 +81,13 @@ func _ready() -> void:
 	_http.request_completed.connect(_on_auth_http)
 	for spot in Places.packs():
 		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
+	_packs.append(PublicWorldEvents.new().pack_row())
 	_events.append_hotspot_packs(_packs)
 	_build_world()
+	public_events = PublicWorldEvents.new()
+	public_events.setup(zone, null, null, false)
+	add_child(public_events)
+	public_events.bind_pack(_packs)
 	var tls := _server_tls()
 	if tls == null and not insecure:
 		push_error("Dedicated server needs --tls-cert/--tls-key, or --insecure for local tests.")
@@ -260,6 +267,11 @@ func _simulate(delta: float) -> void:
 			_tick_player(rec, delta)
 	_tick_run(delta)
 	_tick_events(delta)
+	if public_events:
+		public_events.tick(delta)
+		var event_pack := public_events.bind_pack(_packs)
+		if event_pack >= 0 and not public_events.live() and _packs[event_pack].get("awake", false):
+			_send_to_sleep(event_pack)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
@@ -501,8 +513,8 @@ func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int, st
 	zombie.set_meta("pack", pack)
 	zombie.safe_margin = COLLISION_MARGIN
 	zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
-	zombie.notice_range = 26.0
-	zombie.lose_range = 48.0
+	zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
+	zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
 	zombie.home = zone.to_global(_packs[pack]["at"])
 	zombie.home_range = float(_packs[pack]["spread"]) + 5.0
 	zombie.nav_map = zone.nav_map
@@ -818,7 +830,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int) -> void:
 	_zombies.erase(id)
 	_packs[int(zombie.get_meta("pack"))]["left"] -= 1
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
-	rec["kills"] = int(rec.get("kills", 0)) + 1
+	rec["kills"] = int(rec.get("kills", 0)) + PublicWorldEvents.score_for(1)
 	rec["zombie_kills"] = int(rec.get("zombie_kills", 0)) + 1
 	_deaths.append([[id, rec["id"], zone_hit, int(zombie.died_hard)], DEATH_SENDS])
 	_link.send_to(rec["peer"], {"op": "kill", "kills": rec["kills"]}, true)

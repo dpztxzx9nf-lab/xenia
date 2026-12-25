@@ -449,6 +449,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_bosses/world_boss_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/social_hub/social_hub_manager.gd").boot(self, zone, player, trading))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)

@@ -247,10 +247,11 @@ func _tick_input() -> void:
 	if _riding():
 		_leave()
 		return
-	if Input.is_physical_key_pressed(KEY_X) and not _held_x:
+	var cycle_down := Input.is_physical_key_pressed(KEY_X) or _pad_build_pressed()
+	if cycle_down and not _held_x:
 		_held_x = true
 		_cycle()
-	elif not Input.is_physical_key_pressed(KEY_X):
+	elif not cycle_down:
 		_held_x = false
 	if mode == Mode.NONE:
 		return
@@ -374,7 +375,7 @@ func _tick_hud() -> void:
 		return
 	var title := "WOOD BARRICADE" if mode == Mode.WOOD else ("METAL ROADBLOCK" if mode == Mode.METAL else "CAMPFIRE")
 	var cap := "  ·  %d/%d" % [qa_count(_local_id(), mode == Mode.FIRE), MAX_FIRES if mode == Mode.FIRE else MAX_BARRICADES]
-	_pill.text = "%s%s    [X] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel" % [title, cap]
+	_pill.text = "%s%s    [X / D-Down] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel" % [title, cap]
 
 
 func _tick_scrap(delta: float) -> void:
@@ -448,6 +449,8 @@ func _accept_place(data: Dictionary) -> void:
 	var id := int(row.get("id", 0))
 	var who := int(row.get("o", 0))
 	var at := _scene_of(row.get("p"))
+	if id > 0 and _placed.has(id) and is_instance_valid(_placed[id]):
+		return
 	_enforce_cap(who, kind == "fire")
 	_spawn(kind, id, who, at, float(row.get("yaw", 0.0)), float(row.get("hp", 0.0)))
 
@@ -573,8 +576,12 @@ func _server_place(rec: Dictionary, data: Dictionary) -> void:
 	var at := _scene_of(row.get("p"))
 	if body and body.global_position.distance_to(at) > PLACE_FAR + 2.0:
 		return
-	_enforce_cap(who, kind == "fire")
 	var id := int(row.get("id", 0))
+	if id > 0 and _placed.has(id) and is_instance_valid(_placed[id]):
+		if world and world.has_method("broadcast_fort"):
+			world.broadcast_fort({"op": "fort_place", "row": _row_of(_placed[id])})
+		return
+	_enforce_cap(who, kind == "fire")
 	if id <= 0:
 		id = _claim_id(who)
 		row["id"] = id
@@ -680,6 +687,13 @@ func _prune() -> void:
 			dead.append(id)
 	for id in dead:
 		_forget(id)
+
+
+func _pad_build_pressed() -> bool:
+	for device in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(device, JOY_BUTTON_DPAD_DOWN):
+			return true
+	return false
 
 
 func _riding() -> bool:

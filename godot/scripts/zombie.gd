@@ -1062,7 +1062,10 @@ func _blocking_barricade() -> Node:
 		query.exclude.append(player.get_rid())
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("barricades"):
-		return hit["collider"]
+		var contact: Vector3 = hit.get("position", global_position)
+		if global_position.distance_to(contact) <= HIT_REACH + 0.55:
+			return hit["collider"]
+		return null
 	for node in get_tree().get_nodes_in_group("barricades"):
 		if node is Node3D and global_position.distance_to(node.global_position) <= HIT_REACH + 0.55:
 			var gap: Vector3 = (player.global_position - global_position).slide(up)

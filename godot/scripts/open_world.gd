@@ -180,6 +180,8 @@ func _ready() -> void:
 	if Net.using_dedicated:
 		Net.send({"op": "vehicle_hello", "t": "vehicle_hello"})
 		Net.send({"op": "fort_hello", "t": "fort_hello"})
+	elif Net.is_online():
+		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 
 
@@ -794,6 +796,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				var gesture := data.duplicate()
 				gesture["id"] = from
 				player_emotes.accept(gesture)
+		"fort_hello":
+			if forts and is_keeper and not Net.using_dedicated:
+				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
 		"fort_place", "fort_hit", "fort_hp", "fort_repair", "fort_pack", "fort_gone", "fort_all":
 			if forts and not Net.using_dedicated:
 				forts.accept(data)

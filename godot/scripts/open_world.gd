@@ -21,6 +21,7 @@ const LivePings := preload("res://scripts/live_pings.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const CampSupplies := preload("res://scripts/world_gen/camp_supplies.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
+const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -113,6 +114,7 @@ var _lamps_lit := false
 var field_hud: FieldHud
 var night_lights: NightLights
 var loot: LootCrates
+var wrecks: SearchableWrecks
 var social: LiveSocial
 var live_pings: LivePings
 var player_emotes: PlayerEmotes
@@ -221,8 +223,8 @@ func _make_world() -> void:
 	preload("res://scripts/map_kit.gd").hold_effects(zone)
 
 
-## What only this world has: the camp's supplies, the lamps after dark, the compass and the
-## loot crates.
+## What only this world has: the camp's supplies, the lamps after dark, the compass, the
+## loot crates and the junk wrecks.
 func _furnish() -> void:
 	var supplies := CampSupplies.new()
 	add_child(supplies)
@@ -247,6 +249,9 @@ func _furnish() -> void:
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
+	wrecks = SearchableWrecks.new()
+	wrecks.setup(zone, player, not Net.using_dedicated)
+	add_child(wrecks)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -1277,6 +1282,11 @@ func _tick_interact(delta: float) -> void:
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	if loot:
 		loot.tick(free, key, pressed)
+	if wrecks:
+		var wreck_free := free
+		if loot and loot.hud and loot.hud.offered() != "":
+			wreck_free = false
+		wrecks.tick(wreck_free, key, pressed)
 
 
 ## A vehicle in reach has the same key and a prompt of its own.

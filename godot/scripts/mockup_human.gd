@@ -3,6 +3,7 @@ extends Node3D
 # Playable Quaternius Superhero body.
 
 const Melee := preload("res://scripts/melee.gd")
+const FootPlant := preload("res://scripts/foot_plant.gd")
 const UAL_PATH := "res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf"
 const MALE_PATH := "res://mockup_assets/quaternius_superhero_male.glb"
 const FEMALE_PATH := "res://mockup_assets/quaternius_superhero_female.gltf"
@@ -59,8 +60,12 @@ var _shown_rot: Dictionary = {}
 var _shown_pos := Vector3.ZERO
 const BLEND_TIME := 0.16
 const SETTLE_TIME := 0.24
+const CROUCH_TIME := 0.26  # The hips have half a meter to go.
 var _blend_time := BLEND_TIME
-const GAIT_SPEED := {"Walk_Loop": 2.5, "Jog_Fwd_Loop": 4.2, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 1.15}
+# How fast the ground passes under the planted foot of each clip at its normal rate.
+const GAIT_SPEED := {"Walk_Loop": 1.15, "Jog_Fwd_Loop": 4.2, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 0.75}
+# How much longer or shorter a stride may get, so that steps are neither rushed nor slow.
+const STRIDE := {"Walk_Loop": Vector2(0.7, 1.25), "Jog_Fwd_Loop": Vector2(0.6, 1.0), "Sprint_Loop": Vector2(0.7, 1.15), "Crouch_Fwd_Loop": Vector2(0.8, 1.35)}
 # Normalized left/right contact phases sampled from the existing leg clips.
 # When traversed backwards, the forward clip's toe-off becomes touchdown.
 const STEP_CONTACTS := {
@@ -76,8 +81,8 @@ var _step_cooldown := 0.0
 const GAIT_START := 0.35
 const GAIT_STOP := 0.16
 # Above a brisk walk the legs change to a jog. The gap keeps them from flickering between the two.
-const JOG_START := 3.05
-const JOG_STOP := 2.70
+const JOG_START := 2.10
+const JOG_STOP := 1.80
 # 0 = ready hold, 1 = sprint carry. Eased so the gun lowers into the carry instead of popping.
 var _carry := 0.0
 var _carry_want := 0.0
@@ -318,7 +323,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 
 
 func _jogs(speed: float) -> bool:
-	return _player_stance and not _raise_gun and not _step_backwards and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
+	return _player_stance and speed > (JOG_STOP if _clip == "Jog_Fwd_Loop" else JOG_START)
 
 
 func _play_attack() -> void:
@@ -437,7 +442,7 @@ func _has_long_gun_pose() -> bool:
 	return LONG_GUNS.has(_weapon)
 
 
-func _pose_long_gun() -> void:
+func _pose_long_gun(delta: float) -> void:
 	if _dst == null or _hit_left > 0.0:
 		return
 	var body := get_parent() as Node3D
@@ -502,23 +507,28 @@ func _pose_long_gun() -> void:
 		origin = origin.lerp(pose[0], tac)
 		basis = _blend_gun_basis(basis, pose[1], tac)
 	_rifle.global_transform = Transform3D(basis.scaled(Vector3.ONE * size), origin)
+	# Clear of the body, but eased, because the way out can change from one frame to the next.
+	var push := Vector3.ZERO
 	if steady < 1.0 or saw:
 		_resolve_weapon_collision(body, up)
+		push = axes.inverse() * (_rifle.global_position - origin)
+	_gun_push = _gun_push.lerp(push, 1.0 - exp(-delta / 0.07))
+	_rifle.global_position = origin + axes * _gun_push
+	if not saw:
+		_bring_in_reach(points, size, up, smoothstep(0.0, 1.0, steady), 1.0 - smoothstep(0.0, 0.72, tac))
+		shoulder_r = _bone_pos("upperarm_r")
+		shoulder_l = _bone_pos("upperarm_l")
 	var gun := _rifle.global_transform
 
 	var right_wrist := gun * (_on_gun(points[1]) + GRIP_TO_WRIST / size)
 	right_wrist = _right_reach(right_wrist, gun, size)
-	var left_wrist: Vector3 = gun * (_on_gun(points[2]) + _rifle.pump_offset() + Vector3(0.0, 0.0, SUPPORT_SIDE / size))
+	var left_wrist := gun * _support_wrist(points, size)
 	var right_basis := Basis(-basis.z, basis.x, basis.y)
 	var left_basis := Basis(basis.y, basis.x, basis.z) * Basis(Vector3.RIGHT, -0.55)
 	# A fitted foregrip is held like the launcher's front grip.
 	var foregrip: bool = _rifle.has_meta("grip_hold")
 	if launcher or foregrip:
-		var front: Vector3 = _rifle.get_meta("grip_hold") if foregrip else _on_gun(points[2])
-		left_wrist = gun * (front + Vector3(GRIP_TO_WRIST.x, GRIP_TO_WRIST.y, -GRIP_TO_WRIST.z) / size)
 		left_basis = right_basis
-	elif _rifle.has_meta("grip_rest"):
-		left_wrist = gun * ((_rifle.get_meta("grip_rest") as Vector3) + (CRADLE_TO_WRIST + Vector3(0.0, 0.0, SUPPORT_SIDE)) / size)
 	elif saw:
 		# Palm down over the front handle.
 		left_wrist = gun * (_on_gun(points[2]) + Vector3(-0.075, 0.030, 0.02))
@@ -549,6 +559,41 @@ func _pose_long_gun() -> void:
 		var held: Array = _rifle.left_hand()
 		var grasp := lerpf(1.0 if held[0] is Vector3 else 0.0, 1.0 if held[1] is Vector3 else 0.0, held[2])
 		_pose_pistol_fingers("l", SUPPORT_FINGERS, grasp)
+
+
+# Where the left wrist belongs on a long gun at rest, in the gun's own space.
+func _support_wrist(points: Array, size: float) -> Vector3:
+	if _weapon == "rpg" or _rifle.has_meta("grip_hold"):
+		var front: Vector3 = _rifle.get_meta("grip_hold", _on_gun(points[2]))
+		return front + Vector3(GRIP_TO_WRIST.x, GRIP_TO_WRIST.y, -GRIP_TO_WRIST.z) / size
+	if _rifle.has_meta("grip_rest"):
+		return (_rifle.get_meta("grip_rest") as Vector3) + (CRADLE_TO_WRIST + Vector3(0.0, 0.0, SUPPORT_SIDE)) / size
+	return _on_gun(points[2]) + _rifle.pump_offset() + Vector3(0.0, 0.0, SUPPORT_SIDE / size)
+
+
+# The running clips swing the left shoulder away from the gun. Shouldered, the chest turns
+# until that hand reaches again, with the stock still on its pad. Carried, the gun comes in.
+func _bring_in_reach(points: Array, size: float, up: Vector3, shouldered: float, weight: float) -> void:
+	if weight <= 0.0:
+		return
+	var wrist := _support_wrist(points, size)
+	var chest := _dst.find_bone("spine_03")
+	var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
+	var arm := _arm_length("l")
+	for attempt in 4:
+		var shoulder := _bone_pos("upperarm_l")
+		var way := shoulder - _rifle.global_transform * wrist
+		var short := way.length() - arm
+		if short < 0.001:
+			return
+		var pad := _bone_pos("upperarm_r")
+		_rotate_bone_global(chest, Quaternion(rig_up, -clampf(short / 0.34, 0.0, 0.30) * shouldered * weight))
+		_rifle.global_position += (_bone_pos("upperarm_r") - pad) + way.normalized() * short * (1.0 - shouldered) * weight
+
+
+func _arm_length(side: String) -> float:
+	var elbow := _bone_pos("lowerarm_" + side)
+	return (_bone_pos("upperarm_" + side).distance_to(elbow) + elbow.distance_to(_bone_pos("hand_" + side))) * 0.985
 
 
 func _on_gun(point: Vector2) -> Vector3:
@@ -841,9 +886,12 @@ var _step_backwards := false
 var _player_pace := 0.0
 var _player_grounded := false
 var _gait_rate := 0.0
-var _contact_side := ""
-var _contact_ankle := Vector3.ZERO
-var _contact_age := 0.0
+var _feet: FootPlant
+var _gun_push := Vector3.ZERO
+var _stride := 1.0
+var _travel_yaw := 0.0  # The way travelled, on the same side of the body as `_step_yaw`.
+var _travel_yaw_blend := 0.0
+const HIP_BOB := 0.45  # The clips bounce more than a person does.
 
 
 func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> void:
@@ -851,6 +899,7 @@ func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> 
 	_player_crouch = crouching
 	if not steer_stride:
 		_step_yaw = 0.0
+		_travel_yaw = 0.0
 		_step_backwards = false
 		return
 	var up := global_basis.y.normalized()
@@ -867,9 +916,11 @@ func set_player_stance(crouching: bool, stride: Vector3, steer_stride: bool) -> 
 			_step_backwards = absf(angle_difference(_step_yaw_blend, turn)) > PI * 0.5
 		if _step_backwards:
 			travel = -travel
-		_step_yaw = clampf(facing.signed_angle_to(travel, up), deg_to_rad(-55.0), deg_to_rad(55.0))
+		_travel_yaw = facing.signed_angle_to(travel, up)
+		_step_yaw = clampf(_travel_yaw, deg_to_rad(-55.0), deg_to_rad(55.0))
 	elif _player_pace < GAIT_STOP or _sprinting:
 		_step_yaw = 0.0
+		_travel_yaw = 0.0
 		_step_backwards = false
 
 
@@ -913,6 +964,7 @@ func _process(delta: float) -> void:
 		return
 	_player_crouch_blend = move_toward(_player_crouch_blend, 1.0 if _player_crouch else 0.0, delta / 0.14)
 	_step_yaw_blend = lerpf(_step_yaw_blend, _step_yaw, 1.0 - exp(-17.0 * delta))
+	_travel_yaw_blend = lerpf(_travel_yaw_blend, _travel_yaw, 1.0 - exp(-17.0 * delta))
 	if _dst and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
 		var rig_up := (_dst.global_basis.orthonormalized().inverse() * global_basis.y).normalized()
 		for name in ["thigh_l", "thigh_r"]:
@@ -920,6 +972,7 @@ func _process(delta: float) -> void:
 			if bone >= 0:
 				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
 	_ease_posture(delta)
+	_plant_feet(delta)
 	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
 		_apply_landing_compression()
 	if _using_range_mesh or _has_skin_mesh:
@@ -931,14 +984,13 @@ func _process(delta: float) -> void:
 		_pistol_hand_attach()
 	elif _has_long_gun_pose() and _rifle and _rifle.visible:
 		_stand_armed_sprint(0.30, 0.45)
-		_pose_long_gun()
+		_pose_long_gun(delta)
 	elif Melee.has(_weapon) and _rifle and _rifle.visible:
 		_stand_armed_sprint(0.30, 0.45)
 		_pose_melee()
-	_apply_sprint_lean()
+	_apply_sprint_lean(delta)
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
-	_plant_stopping_foot(delta)
 
 
 # --- Posture --------------------------------------------------------------------------
@@ -1123,6 +1175,8 @@ func _play_clip(clip: String, loop: bool = true) -> void:
 			_blend_time = 0.095
 		elif _player_stance and GAIT_SPEED.has(_clip) and clip.ends_with("Idle_Loop"):
 			_blend_time = SETTLE_TIME
+		if _player_stance and clip.begins_with("Crouch") != _clip.begins_with("Crouch"):
+			_blend_time = CROUCH_TIME
 	var phase := -1.0
 	if _player_stance and GAIT_SPEED.has(_clip) and GAIT_SPEED.has(clip):
 		phase = _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01)
@@ -1148,21 +1202,25 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 
 
 
-func _apply_sprint_lean() -> void:
+func _apply_sprint_lean(delta: float) -> void:
 	# Long guns are run with the whole body pitched into it, more so in a tactical sprint.
 	# Pistols: no whole-body lean; tactical sprint runs upright like the COD references.
 	var want := 0.0
 	if _sprinting and not is_pistol():
 		want = TAC_LEAN if _tactical else (SPRINT_LEAN if _has_long_gun_pose() else 0.0)
-	rotation.x = lerpf(rotation.x, want, 0.15)
+	rotation.x = lerpf(rotation.x, want, 1.0 - exp(-9.75 * delta))
 
 
 func _update_gait(delta: float) -> void:
 	if _anim == null:
 		return
 	if _player_stance and GAIT_SPEED.has(_clip):
-		var native_speed: float = GAIT_SPEED[_clip]
-		var want := clampf(_player_pace / native_speed, 0.0, 1.65)
+		# Quicker steps and longer ones share the work.
+		var want := _player_pace / float(GAIT_SPEED[_clip])
+		var limits: Vector2 = STRIDE[_clip]
+		var stride := clampf(sqrt(want), limits.x, limits.y)
+		_stride = lerpf(_stride, stride, 1.0 - exp(-12.0 * delta))
+		want = clampf(want / stride, 0.0, 2.2)
 		if _step_backwards and not _sprinting:
 			want = -want
 		_gait_rate = move_toward(_gait_rate, want, delta * 17.0)
@@ -1237,40 +1295,19 @@ func _land_leg(side: String, ankle: int, pose: Transform3D) -> void:
 	_rotate_bone_global(ankle, pose.basis.get_rotation_quaternion() * current.inverse())
 
 
-func _plant_stopping_foot(delta: float) -> void:
+# Hold each foot where it came down, whatever way the body goes over it.
+func _plant_feet(delta: float) -> void:
 	if not _player_stance or _dst == null:
 		return
-	if not _player_grounded or _hit_left > 0.0 or _swing_left > 0.0 or _land_left > 0.0:
-		_contact_side = ""
+	if _feet == null:
+		_feet = FootPlant.new(_dst, self)
+	if _hit_left > 0.0 or _swing_left > 0.0:
+		_feet.reset()
 		return
-	var up := global_basis.y.normalized()
-	if GAIT_SPEED.has(_clip) and _player_pace > GAIT_START:
-		var left := _bone_pos("foot_l")
-		var right := _bone_pos("foot_r")
-		_contact_side = "l" if (left - right).dot(up) < 0.0 else "r"
-		_contact_ankle = left if _contact_side == "l" else right
-		_contact_age = 0.0
-		return
-	if _contact_side.is_empty() or GAIT_SPEED.has(_clip):
-		return
-	_contact_age += delta
-	var foot := _bone_pos("foot_" + _contact_side)
-	var shift := (_contact_ankle - foot).slide(up)
-	if _contact_age >= 0.24 or _player_pace > GAIT_START:
-		_contact_side = ""
-		return
-	# Briefly keep the last support ankle in place as the idle pose blends.
-	# Bound the correction so the leg can never reach across a large step.
-	var weight := (1.0 - smoothstep(0.08, 0.32, shift.length())) * (1.0 - smoothstep(0.04, 0.24, _contact_age))
-	if weight <= 0.001 or shift.length_squared() < 0.000001:
-		return
-	var ankle := _dst.find_bone("foot_" + _contact_side)
-	var ankle_rotation := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
-	var knee := _dst.find_bone("calf_" + _contact_side)
-	_reach_limb(_dst.find_bone("thigh_" + _contact_side), knee, ankle,
-		foot + shift.limit_length(0.10) * weight, _dst.global_transform * _dst.get_bone_global_pose(knee).origin)
-	var corrected := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
-	_rotate_bone_global(ankle, ankle_rotation * corrected.inverse())
+	var gait: bool = GAIT_SPEED.has(_clip)
+	# The thighs only turn part of the way. The feet go the rest.
+	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend)
+	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, _stride, HIP_BOB, _clip in ["Jog_Fwd_Loop", "Sprint_Loop"])
 
 
 func _apply_pose(_delta: float = 0.0) -> void:
@@ -1692,6 +1729,10 @@ func _pistol_ready_arm(exchange: float) -> void:
 	ready = ready.lerp(wrist, clip_weight)
 	ready -= forward * _rifle.recoil().x * 0.8
 	var pole := shoulder + side * 0.20 - up * 0.29 - forward * 0.18
+	# Hold it no further out than the support hand can follow.
+	var support := ready - side * 0.075 - up * 0.03 + forward * 0.045
+	var way := _bone_pos("upperarm_l") - support
+	ready += way.normalized() * maxf(way.length() - _arm_length("l"), 0.0) * (1.0 - exchange) * (1.0 - _tac)
 	_reach_arm("upperarm_r", "lowerarm_r", "hand_r", ready, pole)
 	var pitch := lerpf(-0.23, _aim_pitch, _pose_aim_weight)
 	pitch = lerpf(pitch, -0.52 + stride * 0.055, _carry)
@@ -1749,7 +1790,7 @@ func _stand_armed_sprint(normal_weight: float, tac_weight: float) -> void:
 	if _dst == null or (_carry <= 0.001 and _tac <= 0.001):
 		return
 	var body := get_parent() as Node3D
-	var up := body.global_position.normalized()
+	var up := body.global_basis.y.normalized()
 	var forward := -body.global_transform.basis.z
 	forward = (forward - up * forward.dot(up)).normalized()
 	var right := forward.cross(up).normalized()

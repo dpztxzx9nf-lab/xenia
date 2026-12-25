@@ -14,6 +14,7 @@ enum Look { SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER }
 enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
 const Gear := preload("res://scripts/zombie_gear.gd")
+const FootPlant := preload("res://scripts/foot_plant.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
 const BODIES := {
@@ -57,9 +58,24 @@ const HAIR_TINTS: Array[Color] = [
 # How long each attack plays, and when in it the blow lands.
 const ATTACK_TIME := {Gait.SHAMBLER: 0.72, Gait.RUNNER: 0.78, Gait.BRUTE: 1.55, Gait.BOSS: 1.55}
 const ATTACK_LANDS := {Gait.SHAMBLER: 0.34, Gait.RUNNER: 0.34, Gait.BRUTE: 0.85, Gait.BOSS: 0.85}
-# Ground speed that matches each clip at its normal rate.
-const WALK_PACE := {Gait.SHAMBLER: 1.55, Gait.RUNNER: 1.9, Gait.BRUTE: 2.0, Gait.BOSS: 2.0}
-const SPRINT_PACE := 5.6
+# How fast the ground passes under the planted foot of each clip at its normal rate.
+const WALK_PACE := {Gait.SHAMBLER: 0.95, Gait.RUNNER: 1.0, Gait.BRUTE: 1.0, Gait.BOSS: 1.0}
+const SPRINT_PACE := 4.6
+const LONGEST_WALK := 1.5  # How far a stride may be stretched before the steps must hurry.
+const LONGEST_RUN := 1.2
+const BLEND_TIME := 0.20
+const STRIDES: Array[String] = ["Walk_Loop", "Sprint_Loop"]
+const CRAWL_TIME := 0.8  # From the feet to the belly.
+# A pull along the ground: how far ahead of the shoulder a hand comes down, how far the
+# body passes over it, and the share of each cycle that it holds on for.
+const PULL_AHEAD := 0.36
+const PULL := 0.46
+const PULL_HOLDS := 0.56
+const PULL_LIFT := 0.09
+const WRIST_HEIGHT := 0.036
+const LEAP_AT := 0.13  # Seconds into its attack a runner leaves the ground, and for how long.
+const LEAP_TIME := 0.28
+const LEAP_HEIGHT := 0.09
 const FLASH_TIME := 0.13
 const HOWL_TIME := 1.75
 const HOWL_STARTS := 0.50  # The breath before it.
@@ -127,6 +143,13 @@ var _legs: Array = []
 var _attack_side := 1.0
 var _crawl := 0.0
 var _crawl_phase := 0.0
+var _feet: FootPlant
+var _stride := 1.0
+var _on_ground := true
+var _hands_at: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # Where each hand last held the ground.
+var _leap_from := 0.0
+var _pulled_from := Vector3.ZERO
+var _hands_down: Array[bool] = [false, false]
 var _posture := 1.0
 var _haste := 0.0
 var _clock := 0.0
@@ -275,21 +298,22 @@ func settle() -> void:
 	_gasp = 1.0 if winded else 0.0
 
 
-func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> void:
+func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> void:
 	if dead:
 		return
+	_on_ground = on_floor
 	_speed = speed
 	_attack_left = maxf(_attack_left - delta, 0.0)
 	if _slam_due and ATTACK_TIME[gait] - _attack_left >= ATTACK_LANDS[gait]:
 		_slam_due = false
 		slammed.emit()
-	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / 0.6)
+	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / CRAWL_TIME)
 	_down = move_toward(_down, 1.0 if lying else 0.0, delta / rise_time())
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
 	_gasp = move_toward(_gasp, 1.0 if winded else 0.0, delta / 0.28)
 	if _howl >= 0.0:
 		_howl = _howl + delta if _howl < HOWL_TIME else -1.0
-	_crawl_phase = fmod(_crawl_phase + delta * (1.2 + speed * 3.4), TAU)
+	_crawl_phase = fmod(_crawl_phase + delta * minf(0.6 + speed * TAU * PULL_HOLDS / PULL, 16.0), TAU)
 	_moving = move_toward(_moving, 1.0 if speed > 0.15 else 0.0, delta / 0.25)
 	var running := sprinting and speed > (2.4 if gait == Gait.RUNNER else 0.15) and gait < Gait.BRUTE
 	_haste = move_toward(_haste, 1.0 if running else 0.0, delta / 0.22)
@@ -298,10 +322,14 @@ func animate(delta: float, speed: float, sprinting: bool, _on_floor: bool) -> vo
 	if speed > 0.15 and not crawling:
 		want = "Sprint_Loop" if running else "Walk_Loop"
 		# Match the feet to the ground speed so faster zombies do not slide.
-		pace = clampf(speed / (SPRINT_PACE if running else float(WALK_PACE[gait])), 0.45, 1.9)
+		pace = speed / (SPRINT_PACE if running else float(WALK_PACE[gait]))
+		# Longer strides and quicker ones share the work.
+		var stride := clampf(sqrt(pace), 0.7, LONGEST_RUN if running else LONGEST_WALK)
+		_stride = lerpf(_stride, stride, 1.0 - exp(-10.0 * delta))
+		pace = clampf(pace / stride, 0.3, 2.0)
 		if gait == Gait.SHAMBLER and not running:
 			# The good leg hurries and the lame one drags.
-			pace *= 1.0 + 0.38 * sin(_gait * TAU + (0.0 if _tilt > 0.0 else PI))
+			pace *= 1.0 + 0.22 * sin(_gait * TAU + (0.0 if _tilt > 0.0 else PI))
 	if want != _clip:
 		_play_clip(want)
 	# Whoever plays dead does not breathe.
@@ -427,7 +455,7 @@ func _process(delta: float) -> void:
 		_jolt += _jolt_speed * step
 		left -= step
 	if dead and crawling:
-		_crawl = move_toward(_crawl, 1.0, delta / 0.6)
+		_crawl = move_toward(_crawl, 1.0, delta / CRAWL_TIME)
 	if _fall >= 0.0:
 		_fall += delta
 		rotation.y += _fall_turn * minf(delta / 0.35, 1.0) if _fall < 0.35 else 0.0
@@ -519,6 +547,7 @@ func _apply_pose(delta: float) -> void:
 			_crouch(1.15 * sin(_crawl * PI), 0.0)
 	if _crawl > 0.0:
 		_drag(smoothstep(0.0, 1.0, _crawl))
+	var falling := 1.0 - pow(_crawl, 4.0) if _crawl > 0.0 and delta > 0.0 and not dead else 0.0
 	for i in _order.size():
 		var base := _src.get_bone_global_pose(_from[i]).basis.get_rotation_quaternion() * _fit[i]
 		var up := _above[i]
@@ -528,14 +557,26 @@ func _apply_pose(delta: float) -> void:
 			now = Quaternion.IDENTITY.slerp(swing, _aim_weight[i]) * now
 		_final[i] = now
 		_carry[i] = now * base.inverse()
-		_dst.set_bone_pose_rotation(_to[i], (now if up < 0 else _final[up].inverse() * now).normalized())
+		var local := (now if up < 0 else _final[up].inverse() * now).normalized()
+		if falling > 0.0:
+			# Every joint lags a little on the way down, so none of them flicks round.
+			local = _dst.get_bone_pose_rotation(_to[i]).slerp(local, lerpf(1.0, 1.0 - exp(-delta / 0.05), falling))
+		_dst.set_bone_pose_rotation(_to[i], local)
 	var hips := _hip_rest.origin + (_src.get_bone_global_pose(_from[0]).origin - _hip_source) * _hip_scale
 	if _crawl > 0.0:
 		hips = _keep_grounded(hips).lerp(Vector3(0.0, 0.15, -0.55), smoothstep(0.0, 1.0, _crawl))
+		if falling > 0.0:
+			hips = _dst.get_bone_pose_position(_to[0]).lerp(hips, lerpf(1.0, 1.0 - exp(-delta / 0.14), falling))
 	else:
 		hips = _keep_grounded(hips)
 	_dst.transform.basis = Basis.IDENTITY.slerp(slope, _down) if _down > 0.0 else Basis.IDENTITY
+	# In the air the hips sail on at their own height, whatever the legs do under them.
+	var leap := _leap()
+	if leap <= 0.0:
+		_leap_from = lerpf(_leap_from, hips.y, 1.0 - exp(-delta / 0.15)) if _leap_from > 0.0 else hips.y
+	hips.y = lerpf(hips.y, _leap_from, smoothstep(0.0, 1.0, leap)) + leap * LEAP_HEIGHT
 	_dst.set_bone_pose_position(_to[0], hips)
+	_plant(delta)
 	if _hair >= 0:
 		# Long hair falls half way between the head and the back it rests on.
 		var head_turn: Quaternion = _final[_slot["Head"]] * _head_rest.inverse()
@@ -552,6 +593,67 @@ func _apply_pose(delta: float) -> void:
 		gape += gaping + 0.10 * _gasp * (1.0 + sin(_clock * 9.0))
 	gape = lerpf(gape, 0.46, _shriek())
 	_dst.set_bone_pose_rotation(_jaw, _jaw_rest * Quaternion(Vector3.RIGHT, gape))
+
+
+# How high a runner is in the dive of its attack, from 0 to 1.
+func _leap() -> float:
+	if gait != Gait.RUNNER or crawling or dead or _attack_left <= 0.0:
+		return 0.0
+	var through: float = (ATTACK_TIME[gait] - _attack_left - LEAP_AT) / LEAP_TIME
+	return sin(through * PI) if through > 0.0 and through < 1.0 else 0.0
+
+
+# Hold the feet, or the hands of one that crawls, where they came down.
+func _plant(delta: float) -> void:
+	# Far off nobody sees it, and those on the ground or thrown about have no footing.
+	var walks := not dead and _crawl <= 0.0 and _down <= 0.25 and pose_every == 1 and delta > 0.0
+	if walks:
+		if _feet == null:
+			_feet = FootPlant.new(_dst, self)
+		_feet.grip = 1.0 - minf(_leap() * 2.5, 1.0)
+		_feet.solve(delta, _speed, _on_ground and _leap() <= 0.0, _clip != "Idle_Loop", 0.0, lerpf(1.0, _stride, _moving), 0.6, _clip == "Sprint_Loop")
+	elif _feet:
+		_feet.reset()
+	if _crawl > 0.0 and not dead and pose_every == 1:
+		_pull_along(smoothstep(0.6, 1.0, _crawl), delta)
+	else:
+		_hands_down = [false, false]
+
+
+# Hand over hand: each palm stays put while the body is hauled past it.
+func _pull_along(weight: float, delta: float) -> void:
+	var rig := _dst.global_transform
+	var inverse := rig.affine_inverse()
+	var up := global_basis.y.normalized()
+	var ahead := -global_basis.z.normalized()
+	var aside := global_basis.x.normalized()
+	var carried := FootPlant.jump(global_position - _pulled_from, ahead, _speed, delta)
+	_pulled_from = global_position
+	for i in 2:
+		var tag := "_r" if i == 0 else "_l"
+		var side := 1.0 if i == 0 else -1.0
+		var shoulder := _dst.get_bone_global_pose(_to[_slot["upperarm" + tag]]).origin
+		var over := rig * shoulder
+		var front := over - up * ((over - global_position).dot(up) - WRIST_HEIGHT) + aside * side * 0.07 + ahead * PULL_AHEAD
+		_hands_at[i] += carried
+		var at := fposmod(_crawl_phase / TAU + 0.5 * i, 1.0)
+		var goal := front
+		if at < PULL_HOLDS:
+			if not _hands_down[i] or _hands_at[i].distance_to(over) > 1.0:
+				_hands_at[i] = front
+			_hands_down[i] = true
+			goal = _hands_at[i]
+		else:
+			_hands_down[i] = false
+			var through := (at - PULL_HOLDS) / (1.0 - PULL_HOLDS)
+			goal = _hands_at[i].lerp(front, smoothstep(0.0, 1.0, through)) + up * sin(through * PI) * PULL_LIFT
+		# A hand that strikes lets go of the ground.
+		var blow := _blow(0.16, ATTACK_LANDS[gait], 0.50)
+		var hold := weight * (1.0 - clampf(blow.x + blow.y, 0.0, 1.0))
+		var wrist := _dst.get_bone_global_pose(_to[_slot["hand" + tag]]).origin
+		var above := _dst.get_bone_global_pose(_dst.get_bone_parent(_to[_slot["upperarm" + tag]])).basis.get_rotation_quaternion()
+		FootPlant.bend(_dst, _to[_slot["upperarm" + tag]], _to[_slot["lowerarm" + tag]], _to[_slot["hand" + tag]], wrist.lerp(inverse * goal, hold), above,
+				inverse.basis * (aside * side + up * 0.7 - ahead * 0.4), hold)
 
 
 # Raise or lower the hips so the lowest part of the body rests on the ground. Bent
@@ -634,7 +736,8 @@ func _hunt(w: float) -> void:
 		upper = upper.lerp(Vector3(side * 0.66, -0.25, -0.72), blow.x).lerp(Vector3(side * 0.20, 0.16, 1.0), blow.y)
 		lower = lower.lerp(Vector3(side * 0.38, 0.30, 0.85), blow.x).lerp(Vector3(-side * 0.12, -0.10, 1.0), blow.y)
 		_arm(tag, upper, lower, lower + Vector3(0.0, -0.45, 0.0), 0.92 * w)
-	_crouch((0.34 * (1.0 - run) * (1.0 - blow.y) + 0.30 * blow.x) * w, 0.55 * blow.y * w)
+	# At a run it only dips before the dive. Squatting right down would stop it dead.
+	_crouch((0.34 * (1.0 - _haste) * (1.0 - blow.y) + lerpf(0.30, 0.18, _haste) * blow.x) * w, lerpf(0.55, 0.42, _haste) * blow.y * w)
 
 
 # A slow, wide roll from foot to foot. The attack heaves both fists overhead, holds
@@ -856,10 +959,16 @@ func _point(bone: String, want: Vector3, weight: float) -> void:
 func _play_clip(clip: String, loop: bool = true) -> void:
 	if not _anim.has_animation(clip):
 		return
+	# From a walk into a run and back, the same foot stays in front.
+	var phase := -1.0
+	if clip in STRIDES and _clip in STRIDES:
+		phase = _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01)
 	_clip = clip
 	_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	_anim.speed_scale = 1.0
-	_anim.play(clip, 0.12)
+	_anim.play(clip, BLEND_TIME)
+	if phase >= 0.0:
+		_anim.seek(phase * _anim.get_animation(clip).length)
 
 
 ## The same number gives the same colors on every machine.

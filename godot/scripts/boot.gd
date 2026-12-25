@@ -62,6 +62,8 @@ func _ready() -> void:
 			set_process(false)  # The server counts down for its players instead.
 			call_deferred("_start_dedicated")
 			return
+		if arg == "--anim-lab" and OS.is_debug_build():
+			call_deferred("_start_anim_lab")  # Developers only: the animation Measure Court.
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
@@ -105,6 +107,10 @@ func _ready() -> void:
 
 func _start_dedicated() -> void:
 	get_tree().change_scene_to_file("res://scenes/dedicated_server.tscn")
+
+
+func _start_anim_lab() -> void:
+	get_tree().change_scene_to_file("res://scenes/anim_lab.tscn")
 
 
 func gameplay_mouse_mode() -> Input.MouseMode:

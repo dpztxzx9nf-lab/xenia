@@ -83,3 +83,17 @@ func _tune(node: Node) -> void:
 		var reach: Vector2 = node.get_meta(BASE) * float(preset["detail"])
 		node.visibility_range_begin = reach.x
 		node.visibility_range_end = reach.y
+
+
+## Ends the sight of a piece at `far` metres, unless it ends sooner already. The preset in use
+## then scales that like any other range.
+func limit_sight(piece: GeometryInstance3D, far: float, slack: float) -> void:
+	var built: Vector2 = piece.get_meta(BASE, Vector2(piece.visibility_range_begin, piece.visibility_range_end))
+	if built.y > 0.0 and built.y <= far:
+		return
+	piece.remove_meta(BASE)
+	piece.visibility_range_begin = built.x
+	piece.visibility_range_end = far
+	piece.visibility_range_end_margin = slack
+	if level != "High":
+		_tune(piece)

@@ -309,6 +309,14 @@ func place(state: Dictionary) -> void:
 		_buffer.pop_front()
 
 
+## The other game has said nothing but that it stands where it is.
+func stands_still() -> bool:
+	for state in _buffer:
+		if state["l"].length_squared() > 0.0025 or state["p"].distance_squared_to(_buffer[0]["p"]) > 0.0001 or not state["q"].is_equal_approx(_buffer[0]["q"]):
+			return false
+	return _buffer.is_empty() or (_buffer[0]["p"] - buggy.frame).distance_squared_to(buggy.global_position) < 0.01
+
+
 ## The states wait in shared places, so the floating origin can move while they do.
 ## Moves the buggy to where it was a moment ago in the other game.
 func carry(_delta: float) -> void:

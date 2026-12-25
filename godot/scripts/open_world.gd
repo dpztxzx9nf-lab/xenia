@@ -92,6 +92,7 @@ const REFILL_RANGE := 3.4
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
 const VEHICLE_SIGHT := 900.0
+const PARKED_SIGHT := 320.0
 const CLOCK_SLACK := 0.6  # Seconds. Less than this is only the network, and the sun may not jitter.
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.3, Zombie.Kind.RUNNER: 4.9, Zombie.Kind.BRUTE: 2.0}
@@ -264,6 +265,7 @@ func _ready() -> void:
 		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 	hud = WorldHud.boot(self)
+	add_child(preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player))
 
 
 func _enter_tree() -> void:
@@ -1547,7 +1549,7 @@ func _rest_vehicles() -> void:
 		var there: Vector3 = zone.to_local(buggy.global_position)
 		var awake: bool = buggy.following or buggy.occupant(0) != null or buggy.occupant(1) != null or _ground_ready(there)
 		buggy.process_mode = Node.PROCESS_MODE_INHERIT if awake else Node.PROCESS_MODE_DISABLED
-		buggy.model.visible = buggy.global_position.distance_to(player.global_position) < VEHICLE_SIGHT
+		buggy.model.visible = buggy.global_position.distance_to(player.global_position) < (PARKED_SIGHT if buggy.is_parked() else VEHICLE_SIGHT)
 
 
 func _move_origin(here: Vector3) -> void:

@@ -64,6 +64,7 @@ const START_TIME := 0.7
 const REACH := 2.0
 const STEP_OUT_SPEED := 4.0
 const REST_AFTER := 0.8
+const PARKED_EVERY := 0.2  # How often a vehicle that nobody uses and that stands still is looked at.
 const GEAR_NAMES: Array[String] = ["1", "2", "3", "4", "5", "6"]
 ## What each kind of regional ground is made of. See vehicle_profiles.gd.
 const SOIL := {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": "sand", "harbor_utility": "sand"}
@@ -162,6 +163,9 @@ var _clock := 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
 var _spared: Dictionary = {}  # body -> seconds left before it can be hit again
 var _tail_state := -1
+var _parked_step := 0.0  # Time a parked vehicle has yet to live through.
+var _parked_frame := 0.0
+var _drawn := Transform3D()
 var _boost_ready := true  # The button has been let go since the last burst.
 var _horn_left := 0.0
 var _horn_heard := false
@@ -894,7 +898,26 @@ func _wake() -> void:
 	_rest = 0.0
 
 
+## Empty, switched off and standing still. Nothing about it changes by itself, so it is looked
+## at a few times a second. Taking a seat, a push, a shift of the origin or news of it moving
+## ends this in the same step.
+func is_parked() -> bool:
+	if not _seats[0].is_empty() or not _seats[1].is_empty() or not autopilot.is_empty() or _coast:
+		return false
+	if engine != Engine_.OFF or _horn_left > 0.0 or _crash_left > 0.0 or not _spared.is_empty():
+		return false
+	if following:
+		return velocity.length_squared() < 0.0001 and sync.stands_still()
+	return _rest > REST_AFTER and global_position.distance_squared_to(_now.origin) <= 0.01
+
+
 func _physics_process(delta: float) -> void:
+	if is_parked():
+		_parked_step += delta
+		if _parked_step < PARKED_EVERY:
+			return
+		delta = _parked_step
+	_parked_step = 0.0
 	_clock += delta
 	_horn_left = maxf(0.0, _horn_left - delta)
 	_crash_left = maxf(0.0, _crash_left - delta)
@@ -1303,6 +1326,14 @@ func _hub_place() -> Transform3D:
 
 func _process(delta: float) -> void:
 	# Between two physics steps, show the place in between.
+	# Lamps and paint can still be worked from outside, so those are always looked at.
+	if _drawn == _now and _tail_state == _tail_now(false) and is_parked():
+		_parked_frame += delta
+		if _parked_frame < PARKED_EVERY:
+			return
+		delta = _parked_frame
+	_parked_frame = 0.0
+	_drawn = _now
 	var shown := _before.interpolate_with(_now, Engine.get_physics_interpolation_fraction())
 	model.global_transform = shown
 	_tick_sway(delta)
@@ -1311,7 +1342,7 @@ func _process(delta: float) -> void:
 	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / maxf(fuel_max, 1.0))
 	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
 	var braking := (brake > 0.05 or handbrake or gear == "R") and (occupant(DRIVER) != null or not autopilot.is_empty())
-	var tail := int(lights_on) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
+	var tail := _tail_now(braking)
 	if tail != _tail_state:
 		_tail_state = tail
 		model.show_lights(lights_on, braking, high_beam)
@@ -1334,6 +1365,10 @@ func _process(delta: float) -> void:
 				human.transform = Transform3D.IDENTITY  # A hit tips a standing body back.
 	if hud == null and local_player != null and is_instance_valid(local_player) and _near(local_player):
 		_make_hud()
+
+
+func _tail_now(braking: bool) -> int:
+	return int(lights_on) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
 
 
 ## Where the front wheels point. A follower works it out from how the vehicle turns.

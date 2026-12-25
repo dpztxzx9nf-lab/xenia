@@ -27,6 +27,14 @@ static func paint(tint: Color, glow := false) -> StandardMaterial3D:
 	return skin
 
 
+## Paint a lamp only when its colour changes: these are asked every frame.
+static func repaint(lamp: MeshInstance3D, tint: Color, glow := false) -> void:
+	var want := [tint, glow]
+	if lamp and lamp.get_meta(&"painted", []) != want:
+		lamp.set_meta(&"painted", want)
+		lamp.material_override = paint(tint, glow)
+
+
 static func box(into: Node3D, at: Vector3, size: Vector3, tint: Color, glow := false) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
@@ -141,7 +149,7 @@ static func set_status(root: Node3D, kind: String) -> void:
 	var ring := root.get_node_or_null(^"Zone") as MeshInstance3D
 	if ring:
 		var tint := LIVE if live_on else (ALERT if kind == "abort" else IDLE)
-		ring.material_override = paint(tint, live_on or idle_on)
+		repaint(ring, tint, live_on or idle_on)
 		ring.visible = kind != "cool"
 	var tag := root.get_node_or_null(^"Tag") as Label3D
 	if tag:
@@ -177,4 +185,4 @@ static func _led(leds: Node3D, path: NodePath, tint: Color, on: bool) -> void:
 		return
 	var lamp := leds.get_node_or_null(path) as MeshInstance3D
 	if lamp:
-		lamp.material_override = paint(tint, on)
+		repaint(lamp, tint, on)

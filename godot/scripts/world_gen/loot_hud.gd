@@ -56,12 +56,23 @@ func _ready() -> void:
 	Settings.changed.connect(_apply_settings)
 
 
+## There are dozens of these, one for each kind of thing with a prompt. Only those that are
+## saying something are awake.
 func _process(_delta: float) -> void:
 	visible = not Boot.map_open
+	if not _offer.visible and _notes.get_child_count() == 0:
+		set_process(false)
+
+
+func _wake() -> void:
+	visible = not Boot.map_open
+	set_process(true)
 
 
 ## "" for the key puts the prompt away. `detail` is the rarity stat line on a pickup card.
 func offer(key: String, words: String, tint := GOLD, detail := "") -> void:
+	if key != "":
+		_wake()
 	_offer.visible = key != ""
 	if key == "":
 		_detail.visible = false
@@ -96,6 +107,7 @@ func toast(words: String, tint: Color) -> void:
 	label.text = words
 	HUD_PREFS.contrast_label(label)
 	_notes.add_child(note)
+	_wake()
 	note.modulate.a = 0.0
 	var fade := note.create_tween()
 	fade.tween_property(note, "modulate:a", 1.0, 0.12)

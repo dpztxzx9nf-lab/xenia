@@ -17,6 +17,7 @@ var buggy: Node3D
 
 var _engine_wait := 0.0
 var _haze: Array[MeshInstance3D] = []
+var _driven := false
 var _greet := false  # A driver has sat down, and their game has yet to look at the hour.
 
 
@@ -35,10 +36,14 @@ func _physics_process(delta: float) -> void:
 		_greet = false
 		if buggy.is_dark.is_valid() and bool(buggy.is_dark.call()):
 			buggy.set_lights(true)
-	_hang_haze()
 	var driven: bool = buggy.occupant(0) != null
-	_shine(driven)
 	_engine_wait -= delta
+	# Nobody at the wheel gives off nothing, so half a second is soon enough to look again.
+	if not driven and not _driven and _engine_wait > 0.0:
+		return
+	_driven = driven
+	_hang_haze()
+	_shine(driven)
 	if _engine_wait <= 0.0:
 		_engine_wait = ENGINE_EVERY
 		var effort := maxf(buggy.throttle, buggy.top_speed_share())

@@ -203,8 +203,10 @@ func _raise(index: int, row: Array) -> Dictionary:
 func _process(_delta: float) -> void:
 	for bench: Dictionary in benches:
 		var lamp := bench.get("lamp") as MeshInstance3D
-		if lamp:
-			lamp.material_override = _lamp_paint(_powered(bench))
+		var on := _powered(bench)
+		if lamp and bench.get("shown") != on:
+			bench["shown"] = on
+			lamp.material_override = _lamp_paint(on)
 
 
 func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:

@@ -85,6 +85,7 @@ func open() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# The keys that walk and use things belong to the pad for now.
 	add_to_group(&"holds_interact")
+	eye.add_to_group(&"world_eyes")  # world_perf_culler.gd shows what it looks at.
 	var view := get_viewport().get_visible_rect().size
 	_pad.scale = Vector2.ONE * minf(minf(view.x / (SHOWN.x + 120.0), view.y / (SHOWN.y + 150.0)), 1.6)
 	_pad.position = view * 0.5
@@ -102,6 +103,7 @@ func close() -> void:
 	set_process(false)
 	feed.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	remove_from_group(&"holds_interact")
+	eye.remove_from_group(&"world_eyes")
 	_watch()
 	if is_instance_valid(_player):
 		_player.overlay_locked = false

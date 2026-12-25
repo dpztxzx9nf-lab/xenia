@@ -97,6 +97,7 @@ func _ready() -> void:
 	add_child(hud)
 	for i in nodes.size():
 		views.append(_raise(i))
+	_place_views()
 	_paint_all()
 	_bind_poles()
 
@@ -116,7 +117,6 @@ func shift_world(_by: Vector3) -> void:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	present(0.0)
 	if hud == null:
 		return
 	if not free or player == null or (player.get("dying") == true) or Boot.map_open:
@@ -146,7 +146,6 @@ func present(delta: float) -> void:
 	_watch_escort()
 	if not _shown:
 		return
-	_place_views()
 	_paint_all()
 	_pulse()
 	_bind_poles()
@@ -880,6 +879,10 @@ func _paint_all() -> void:
 func _paint(i: int) -> void:
 	var view := views[i]
 	var on: bool = nodes[i]["online"]
+	_tend_hum(view, on)
+	if view.get_meta(&"painted", not on) == on:
+		return
+	view.set_meta(&"painted", on)
 	var beacon := view.find_child("Beacon", true, false) as MeshInstance3D
 	var indicator := view.find_child("Indicator", true, false) as MeshInstance3D
 	var dock_lamp := view.find_child("DockLamp", true, false) as MeshInstance3D
@@ -890,6 +893,9 @@ func _paint(i: int) -> void:
 	var lamp := view.get_node_or_null(^"TownFeed") as OmniLight3D
 	if lamp:
 		lamp.light_energy = 1.6 if on else 0.0
+
+
+func _tend_hum(view: Node3D, on: bool) -> void:
 	var hum := view.get_node_or_null(^"Hum") as AudioStreamPlayer3D
 	if hum:
 		var near := player != null and view.global_position.distance_to(player.global_position) < HUM_REACH

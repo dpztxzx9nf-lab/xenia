@@ -19,6 +19,7 @@ func _ready() -> void:
 	var eye := Camera3D.new()
 	add_child(eye)
 	eye.global_position = under + Vector3(0, 1.0, 10.0)
+	eye.far = 30.0  # Only the bodies here, not the whole world above them once more.
 	eye.current = true
 	for look: int in HUMAN.Look.values():
 		var body := Node3D.new()

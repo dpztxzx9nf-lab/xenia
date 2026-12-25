@@ -34,7 +34,10 @@ const LOW_SUN := 18.0
 const NIGHT_SUN := -12.0
 const LAMPS_FROM := 2.0
 
-const SHADOW_REACH := 320.0
+## Each split draws every caster in it once more, so the sun's shadows are the dearest thing in
+## the world. They end where they could no longer be made out, and near and far share two splits.
+const SHADOW_REACH := 120.0
+const NEAR_SPLIT := 0.22
 ## The lowest the light may lie, as the height of its direction: 7.5 degrees. Any lower and
 ## long shadows are cut off where they leave a shadow split.
 const LOWEST_LIGHT := 0.13
@@ -348,6 +351,8 @@ func _make_light() -> void:
 	key_light.name = "KeyLight"
 	key_light.shadow_enabled = true
 	key_light.directional_shadow_max_distance = SHADOW_REACH
+	key_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	key_light.directional_shadow_split_1 = NEAR_SPLIT
 	add_child(key_light)
 	rim_light = DirectionalLight3D.new()
 	rim_light.name = "RimLight"

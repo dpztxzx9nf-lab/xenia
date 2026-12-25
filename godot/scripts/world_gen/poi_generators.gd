@@ -284,7 +284,10 @@ func present(delta: float) -> void:
 		if i >= views.size():
 			break
 		var view := views[i]
-		view.global_position = zone.to_global(rows[i]["at"])
+		var stands: Vector3 = zone.to_global(rows[i]["at"])
+		# Setting it again would move everything that hangs from it.
+		if view.global_position.distance_squared_to(stands) > 0.0001:
+			view.global_position = stands
 		var on: bool = rows[i]["on"]
 		if on and not _heard[i]:
 			_crank_at(view.global_position)

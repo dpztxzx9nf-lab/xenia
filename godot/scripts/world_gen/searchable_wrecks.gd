@@ -10,6 +10,7 @@ extends Node3D
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
 const RESPAWN_SECONDS := 120.0
 const SEARCH_REACH := 2.6
@@ -46,9 +47,11 @@ const BARE := Color("5a5348")
 
 var wrecks: Array[Dictionary] = []
 var hud: LootHud
+var loot: Loot
 var own_health := true
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
+var rarity_dice := RandomNumberGenerator.new()
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -65,6 +68,7 @@ func setup(zone: Node3D, player: CharacterBody3D, keeps_health := true) -> void:
 	_player = player
 	own_health = keeps_health
 	dice.randomize()
+	rarity_dice.randomize()
 
 
 func _ready() -> void:
@@ -212,7 +216,17 @@ func search(wreck: Dictionary) -> bool:
 		hud.toast(["Ammo already full", "Health already full", "Armor already full"][find], Color("9AA7B8"))
 	else:
 		hud.toast(said, [Color("c4b48a"), Color("e9e4d6"), Color("8aa0b8")][find])
+	_maybe_gun(wreck)
 	return true
+
+
+func _maybe_gun(wreck: Dictionary) -> void:
+	if loot == null or rarity_dice.randf() > 0.34:
+		return
+	var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
+	var gun: String = Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()]
+	var at: Vector3 = wreck["node"].position + Basis(Vector3.UP, wreck["yaw"]) * Vector3(2.4, 0.0, 0.6)
+	loot.drop_weapon(at, gun, Rarity.roll("wreck", rarity_dice, night))
 
 
 func _grant(find: int) -> String:

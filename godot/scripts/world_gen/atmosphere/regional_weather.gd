@@ -29,11 +29,14 @@ const PASS_FULL := 230.0
 ## Seconds for most of a change to arrive.
 const EASE := 3.5
 const LOOK_EVERY := 0.25
+const ROOF_WITHIN := 25.0
 const WIND_WAY := Vector3(0.86, 0.0, 0.51)
 
 ## Showers in Kelp Bay: by the clock, never, or now.
 var shower_mode := Shower.AUTO
 var field: WorldField
+## The weather that passes over every region alike. It is mixed in wherever a part is read.
+var climate: WorldWeather
 
 var _now := PackedFloat32Array()
 var _target := PackedFloat32Array()
@@ -42,6 +45,9 @@ var _z := 0.0
 var _placed := false
 var _wait := 0.0
 var _falling: Array[WeatherParticles] = []
+var _roof := 0.0  # 1 when there is something overhead.
+var _roof_target := 0.0
+var _roof_wait := 0.0
 
 
 func setup(world: WorldField, draws: bool) -> void:
@@ -85,19 +91,41 @@ func advance(delta: float, seconds: float) -> void:
 func paint(delta: float, light: Color) -> void:
 	if _falling.is_empty():
 		return
-	var wind := WIND_WAY * _now[Part.WIND]
-	_falling[0].advance(delta, _now[Part.SNOW], wind, light)
-	_falling[1].advance(delta, _now[Part.RAIN], wind, light)
-	_falling[2].advance(delta, _now[Part.DUST], wind, light * Color(1.0, 0.80, 0.52))
+	var blow := wind()
+	_look_up(delta)
+	_falling[0].advance(delta, part(Part.SNOW), blow, light, _roof)
+	_falling[1].advance(delta, part(Part.RAIN), blow, light, _roof)
+	_falling[2].advance(delta, part(Part.DUST), blow, light * Color(1.0, 0.80, 0.52))
 
 
 ## The eased weather now.
 func part(which: Part) -> float:
-	return _now[which]
+	return climate.over(which, _now[which], _now[Part.SNOW]) if climate else _now[which]
 
 
 func wind() -> Vector3:
-	return WIND_WAY * _now[Part.WIND]
+	return WIND_WAY * part(Part.WIND)
+
+
+## From 0 under the open sky to 1 with a roof over the camera.
+func shelter() -> float:
+	return _roof
+
+
+# Nothing falls right around a camera that has a roof over it, only beyond.
+func _look_up(delta: float) -> void:
+	_roof = move_toward(_roof, _roof_target, delta * 3.0)
+	_roof_wait -= delta
+	if _roof_wait > 0.0:
+		return
+	_roof_wait = LOOK_EVERY
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or part(Part.RAIN) + part(Part.SNOW) <= WeatherParticles.HIDDEN:
+		_roof_target = 0.0
+		return
+	var eye := camera.global_position
+	var up := PhysicsRayQueryParameters3D.create(eye, eye + Vector3.UP * ROOF_WITHIN, 1)
+	_roof_target = float(not camera.get_world_3d().direct_space_state.intersect_ray(up).is_empty())
 
 
 # Pure answers, the same on every machine

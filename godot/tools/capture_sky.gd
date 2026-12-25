@@ -3,6 +3,7 @@ extends Node3D
 ## godot --path godot res://tools/capture_sky.tscn -- --out=<folder> [--only=midday,night]
 ##   [--hour=20.5,5.5] [--size=640x360] [--eye=x,up,z,look x,y,z,fov]
 ##   [--weather=300]   seconds on the weather's own clock: 300 is clear, 1130 a passing overcast
+##   [--state=3]       one of WorldWeather.State, held; [--flash=0.03] seconds into a lightning flash
 ##
 ## `at` is a world place with y measured from the ground; `look` is a plain world place.
 
@@ -16,6 +17,7 @@ const SHOTS: Array[Dictionary] = [
 
 var zone: Zone
 var camera: Camera3D
+var _flash := -1.0
 
 
 func _ready() -> void:
@@ -25,6 +27,8 @@ func _ready() -> void:
 	var size := Vector2i(1280, 720)
 	var weather := 300.0
 	var eye := PackedFloat64Array()
+	var held := -1
+	var flash := -1.0
 	for arg in OS.get_cmdline_user_args():
 		var part := arg.split("=")
 		match part[0]:
@@ -33,6 +37,8 @@ func _ready() -> void:
 			"--hour": hours = part[1].split_floats(",")
 			"--size": size = Vector2i(int(part[1].get_slice("x", 0)), int(part[1].get_slice("x", 1)))
 			"--weather": weather = float(part[1])
+			"--state": held = int(part[1])
+			"--flash": flash = float(part[1])
 			"--eye": eye = part[1].split_floats(",")
 	if out == "" or DisplayServer.get_name() == "headless":
 		push_error("Give --out=<folder> and run it with a display.")
@@ -47,6 +53,9 @@ func _ready() -> void:
 	zone.build()
 	zone.atmosphere.paused = true
 	zone.atmosphere.sync_clock(weather)
+	if held >= 0:
+		zone.atmosphere.climate.force_state(held as WorldWeather.State, 0.0)
+	_flash = flash
 	camera = Camera3D.new()
 	camera.near = 0.3
 	camera.far = 20000.0
@@ -83,6 +92,14 @@ func _still(view: Dictionary, lamps: Node3D, size: Vector2i, out: String) -> boo
 	lamps.refresh()
 	for i in 6:
 		await get_tree().process_frame
+	if _flash >= 0.0:
+		var sky: WorldAtmosphere = zone.atmosphere
+		sky.set_process(false)
+		sky.climate.strike(400.0)
+		sky.climate.flash_way = ((view["look"] - at) * Vector3(1, 0, 1)).normalized()
+		sky.advance(_flash)
+		await get_tree().process_frame
+		sky.set_process(true)
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	var file := out.path_join(view["name"] + ".png")

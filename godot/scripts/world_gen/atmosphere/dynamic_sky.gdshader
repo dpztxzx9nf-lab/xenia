@@ -25,6 +25,10 @@ uniform float low_sun = 0.0;
 uniform float gloom = 0.0;
 uniform float mist = 0.0;
 uniform vec2 cloud_drift;
+// Lightning: how bright, from where, and which of many bolts.
+uniform float flash = 0.0;
+uniform vec3 flash_way = vec3(0.0, 0.0, -1.0);
+uniform float flash_seed = 0.0;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -141,6 +145,17 @@ void sky() {
 				paint += glow * pow(facing, 14.0) * (1.0 - smoothstep(edge + 0.02, edge + 0.07, thick)) * glow_power * open * 0.35;
 				c = mix(c, paint, body * far * 0.95);
 			}
+		}
+		if (flash > 0.0 && up > -0.02) {
+			vec2 flat_way = normalize(d.xz + vec2(0.0001));
+			float near = max(dot(flat_way, flash_way.xz), 0.0);
+			float lumps = noise(d.xz / (up + 0.24) * 2.2 + flash_seed * 3.7);
+			c += vec3(0.50, 0.62, 0.95) * flash * (0.10 + 0.55 * pow(near, 6.0) * (0.35 + lumps)) * (1.0 - 0.5 * smoothstep(0.2, 0.9, up));
+			// The bolt itself, low over the horizon and down to it.
+			float aside = flat_way.x * flash_way.z - flat_way.y * flash_way.x;
+			float bend = (noise(vec2(up * 26.0, flash_seed)) - 0.5) * 0.10 + (noise(vec2(up * 90.0, flash_seed + 7.0)) - 0.5) * 0.025;
+			float bolt = 1.0 - smoothstep(0.0009, 0.0026, abs(aside - bend));
+			c += vec3(0.85, 0.92, 1.0) * 1.8 * bolt * step(0.5, near) * smoothstep(0.34, 0.20, up) * smoothstep(0.12, 0.45, flash);
 		}
 		// Break up the bands an 8 bit screen would show in the dark.
 		c += (hash(floor(FRAGCOORD.xy)) - 0.5) * 0.009 * sqrt(max(c, vec3(0.0)));

@@ -62,6 +62,14 @@ class Beam:
 	var exclude: Array[RID] = []  # What the light comes from, so that does not block it.
 
 
+## The weather, told every frame by whichever WorldWeather is running. Without one it is dry,
+## quiet and clear.
+const RAIN_HUSH := 0.35  # The share of a footstep's reach that a downpour swallows.
+const THUNDER_HUSH := 0.75  # And that a clap right overhead takes from a shot.
+static var rain := 0.0
+static var thunder := 0.0
+static var sight := 1.0  # How far zombies see, as a share of clear weather.
+
 ## Optional. Called with a place, returns true where noises and lights draw nobody: the camp.
 static var hushed: Callable
 
@@ -78,6 +86,23 @@ static func reset() -> void:
 	_beams.clear()
 	hushed = Callable()
 	_skipped = 0.0
+	clear_weather()
+
+
+static func clear_weather() -> void:
+	rain = 0.0
+	thunder = 0.0
+	sight = 1.0
+
+
+## How much of its usual reach a footstep has in this rain.
+static func step_scale() -> float:
+	return 1.0 - RAIN_HUSH * clampf(rain, 0.0, 1.0)
+
+
+## And a shot, under this thunder.
+static func shot_scale() -> float:
+	return 1.0 - THUNDER_HUSH * clampf(thunder, 0.0, 1.0)
 
 
 static func now() -> float:
@@ -130,7 +155,10 @@ static func sound(kind: Kind, at: Vector3, radius: float, by: Object = null) -> 
 
 ## A shot, or the swing of a hand weapon.
 static func gunshot(weapon: String, at: Vector3, quiet: bool, by: Object = null, loud := false) -> void:
-	sound(Kind.SWING if Weapons.is_melee(weapon) else Kind.GUNSHOT, at, gun_radius(weapon, quiet, loud), by)
+	if Weapons.is_melee(weapon):
+		sound(Kind.SWING, at, gun_radius(weapon, quiet, loud), by)
+	else:
+		sound(Kind.GUNSHOT, at, gun_radius(weapon, quiet, loud) * shot_scale(), by)
 
 
 static func gun_radius(weapon: String, quiet := false, loud := false) -> float:
@@ -146,7 +174,7 @@ static func gun_radius(weapon: String, quiet := false, loud := false) -> float:
 
 
 static func footstep(at: Vector3, crouching: bool, sprinting: bool, by: Object = null) -> void:
-	sound(Kind.FOOTSTEP, at, CREEP_RADIUS if crouching else (RUN_RADIUS if sprinting else WALK_RADIUS), by)
+	sound(Kind.FOOTSTEP, at, (CREEP_RADIUS if crouching else (RUN_RADIUS if sprinting else WALK_RADIUS)) * step_scale(), by)
 
 
 static func horn(at: Vector3, by: Object = null) -> void:

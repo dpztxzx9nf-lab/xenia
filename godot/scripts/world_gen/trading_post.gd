@@ -18,6 +18,7 @@ const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Botany := preload("res://scripts/world_gen/tycoon/botanical_market.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const REACH := 2.7
 const TILL_REACH := 2.1
@@ -315,7 +316,7 @@ func note_kill(variant: int, night: bool) -> void:
 
 
 func note_loot() -> void:
-	earn(SkillTrees.scaled_loot(4), "Loot")
+	earn(SkillTrees.scaled_loot(Weekly.scaled_int(4, Weekly.salvage_scale())), "Loot")
 	add_cash(SkillTrees.scaled_loot(4, true), "Loot")
 	_advance("loot", 1)
 

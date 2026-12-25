@@ -1,4 +1,5 @@
 extends Node3D
+const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 ## Solar, wind and batteries for a claimed clan base.
 ##
 ## A fresh claim still starts on the loud gas generator. Scrap spent at the yard Power Upgrade
@@ -147,7 +148,7 @@ func wind_watts(i: int) -> float:
 	if tier <= 0:
 		return 0.0
 	var blow := wind_ms() / 12.0
-	return WIND[tier] * clampf(blow, 0.08, 1.35) * (1.0 + 0.45 * storm()) * SkillTrees.modifier("power_output_mult")
+	return WIND[tier] * clampf(blow, 0.08, 1.35) * (1.0 + 0.45 * storm()) * SkillTrees.modifier("power_output_mult") * Weekly.turbine_scale()
 
 
 func generator_watts(i: int) -> float:

@@ -25,6 +25,7 @@ var _look_applied := false
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
+const MoveTech := preload("res://scripts/anim_move_tech.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
@@ -39,6 +40,8 @@ var frame := Vector3.ZERO
 var net_crouching := false
 var _move_tech_shown := ""
 var _move_tech_shown_weight := 0.0
+var _ledge := {}  # What they are climbing, if their game says so.
+var _ledge_phase := 0.0
 var net_speed := 0.0
 var emote := ""
 var _emote_t := 0.0
@@ -278,6 +281,8 @@ func _process(delta: float) -> void:
 		# This runs after the body's own frame, so pose it again on top of the fresh clip:
 		# otherwise the clip copy above wipes the weapon hold and the tactical move poses.
 		humanoid._process(delta)
+		if not _ledge.is_empty():
+			humanoid.warp_climb(_ledge, _ledge_phase)
 	_tick_emote(delta, sprinting, raising)
 	_render_queued_shots(now)
 	refresh_tag()
@@ -392,6 +397,14 @@ const MOVE_TECH_KINDS: Array[String] = ["slide", "dive", "prone", "vault", "mant
 func _apply_move_tech(a: Dictionary, b: Dictionary, w: float) -> void:
 	if not humanoid.has_method("set_move_tech_pose"):
 		return
+	# The body is still on its way between the two, so a climb runs from its very start to its end.
+	var before := MoveTech.read_ledge(a.get("ml"), frame, global_position)
+	_ledge = MoveTech.read_ledge(b.get("ml"), frame, global_position)
+	if before.is_empty() and not _ledge.is_empty():
+		a = a.merged({"mt": b.get("mt", ""), "mw": 1.0, "mp": 0.0}, true)
+	elif _ledge.is_empty() and not before.is_empty() and b.get("dn", false) != true:
+		b = b.merged({"mt": a.get("mt", ""), "mw": 0.0, "mp": 1.0}, true)
+		_ledge = before
 	var kind := String(b.get("mt", ""))
 	var weight := float(b.get("mw", 1.0)) if typeof(b.get("mw", 1.0)) in [TYPE_INT, TYPE_FLOAT] else 1.0
 	if kind == "" and b.get("pr", false) == true:
@@ -411,6 +424,15 @@ func _apply_move_tech(a: Dictionary, b: Dictionary, w: float) -> void:
 			_move_tech_shown = ""
 	_move_tech_shown_weight = weight
 	if kind in ["vault", "mantle"] and humanoid.has_method("set_move_tech_phase"):
-		var phase := float(b.get("mp", 0.5)) if typeof(b.get("mp", 0.5)) in [TYPE_INT, TYPE_FLOAT] else 0.5
+		# Once it is over, it eases out from where it got to.
+		var sent: Variant = b.get("mp", 0.5 if b.has("mt") else _ledge_phase)
+		var phase := float(sent) if typeof(sent) in [TYPE_INT, TYPE_FLOAT] else 0.5
+		if String(a.get("mt", "")) == kind and typeof(a.get("mp")) in [TYPE_INT, TYPE_FLOAT] and float(a["mp"]) <= phase:
+			phase = lerpf(float(a["mp"]), phase, w)
 		humanoid.set_move_tech_phase(phase)
+		_ledge_phase = phase
+		if not _ledge.is_empty():
+			weight *= smoothstep(0.0, 0.15, phase)  # As quickly as they got into it themselves.
+	else:
+		_ledge = {}
 	humanoid.set_move_tech_pose(kind, weight)

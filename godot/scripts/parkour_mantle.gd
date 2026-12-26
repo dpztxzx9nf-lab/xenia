@@ -9,6 +9,7 @@ extends Node
 const VAULT_MIN := 0.55
 const VAULT_MAX := 1.25
 const MANTLE_MAX := 2.25
+const LEEWAY := 0.02  # The body rests a hair over or into the ground.
 const REACH := 0.95
 const LOOK_AHEAD := 0.11  # Seconds of running added to the reach, so a vault starts in stride.
 const RUNNING := 5.0
@@ -23,6 +24,7 @@ const FEELERS: Array[float] = [0.45, 0.85, 1.2, 1.6, 1.95, 2.18]
 const VAULT_FEELERS: Array[float] = [0.4, 0.65, 0.95]
 const HOIST_PART := 0.55  # Of a mantle's time. The rest is the step up.
 const ARMS_UP := 0.95  # The feet under the top with the arms straight down on it.
+const HANG := 1.75  # And with the arms straight up to it. A higher edge is jumped for first.
 const EXIT_LEAST := 3.2
 const MOVED_BY_OTHERS := 0.05
 const RATE := 22050
@@ -102,7 +104,7 @@ func probe(up: Vector3, forward: Vector3, speed := 0.0, over_only := false, reac
 		if top.is_empty():
 			return {}
 		height = ((top["position"] as Vector3) - feet).dot(up)
-	if height < VAULT_MIN or height > MANTLE_MAX:
+	if height < VAULT_MIN - LEEWAY or height > MANTLE_MAX + LEEWAY:
 		return {}
 	var found := {"height": height, "top": top["position"], "face": foot + up * height}
 	if height <= VAULT_MAX:
@@ -186,8 +188,9 @@ func _find_stand(face: Vector3, up: Vector3, into: Vector3, height: float) -> Di
 		var ground := _ray(spot + up * 0.5, spot - up * minf(1.3, maxf(height - 0.4, 0.35)))
 		if ground.is_empty() or (ground["normal"] as Vector3).dot(up) < FLAT:
 			continue
-		var land: Vector3 = ground["position"] + up * 0.05
-		if _fits(land + up * 0.02, up):
+		# Right on a level top. A round body needs some room over a slope.
+		var land: Vector3 = ground["position"] + up * (0.015 if (ground["normal"] as Vector3).dot(up) > 0.98 else 0.05)
+		if _fits(land + up * 0.055, up):
 			return {"at": land, "in": deep}
 	return {}
 
@@ -298,14 +301,15 @@ func advance(delta: float) -> Vector3:
 func _vault_at(t: float) -> Vector3:
 	var whole := maxf((_land - _from).dot(_way), 0.01)
 	var near := clampf((_face - _from).dot(_way) / whole, 0.0, 0.9)
-	# From close in, the lift needs a moment before the way is clear.
+	# From close in, the lift needs a moment before the way is clear. It comes late enough for a
+	# hand to be planted on the near edge on the way up.
 	var rise := maxf(near, 0.34)
 	var part := near * t / rise if t < rise else lerpf(near, 1.0, (t - rise) / (1.0 - rise))
 	var leave := clampf(near + (_far - 0.1) / whole, near, 0.86)
 	var crest := _top + 0.05
 	var high := crest
 	if t < rise:
-		high = crest * sin(t / rise * PI * 0.5)
+		high = crest * smoothstep(0.12, 1.0, t / rise)
 	elif part > leave:
 		var fall := (part - leave) / (1.0 - leave)
 		high = lerpf(crest, (_land - _from).dot(_up), fall * fall)
@@ -319,9 +323,10 @@ func _mantle_at(t: float) -> Vector3:
 	var end := (_land - _from).dot(_up)
 	if t < HOIST_PART:
 		var pull := t / HOIST_PART
-		var lift := smoothstep(0.14, 1.0, pull)
-		var sink := 0.05 * sin(clampf(pull / 0.28, 0.0, 1.0) * PI)
-		return _from.lerp(beside, smoothstep(0.0, 0.5, pull)) + _up * (chest * lift - sink)
+		var hang := clampf(_top - HANG, 0.0, chest)
+		var lift := hang * smoothstep(0.0, 0.24, pull) + (chest - hang) * smoothstep(0.2, 1.0, pull)
+		var sink := 0.05 * sin(clampf(pull / 0.28, 0.0, 1.0) * PI) if hang == 0.0 else 0.0
+		return _from.lerp(beside, smoothstep(0.0, 0.5, pull)) + _up * (lift - sink)
 	var step := (t - HOIST_PART) / (1.0 - HOIST_PART)
 	var crest := maxf(_top + 0.05, end)
 	var high := lerpf(chest, crest, sin(minf(step / 0.62, 1.0) * PI * 0.5))
@@ -348,21 +353,21 @@ func _process(_delta: float) -> void:
 	if not active or body == null:
 		return
 	var rig: Node3D = body.humanoid
-	if rig == null or not rig.visible or not rig.has_method("_reach_arm") or rig.get("_dst") == null:
+	if rig == null or not rig.visible or not rig.has_method("warp_climb"):
 		return
-	var t := _age / _time
-	if t > (0.75 if last_over else HOIST_PART + 0.1):
-		return
-	var right := _way.cross(_up).normalized()
-	var on := _face + _way * 0.06 + _up * 0.02
-	_hand(rig, "l", on - right * 0.21, right * -0.35)
-	# The other one has the weapon, or on a vault is thrown wide for balance.
-	if not last_over and String(body.weapon) == "":
-		_hand(rig, "r", on + right * 0.21, right * 0.35)
+	rig.warp_climb(ledge(), progress())
 
 
-func _hand(rig: Node3D, side: String, at: Vector3, out: Vector3) -> void:
-	rig._reach_arm("upperarm_" + side, "lowerarm_" + side, "hand_" + side, at, at + out - _way * 0.4 - _up * 0.5)
+## How far through the move, 0 to 1.
+func progress() -> float:
+	return clampf(_age / _time, 0.0, 1.0)
+
+
+## What the body is fitted to, and what other players' games are sent: the lip, the way over it,
+## whether the move ends past it, how far past the lip the far edge or the place to stand is, and
+## how high the lip was from where this began.
+func ledge() -> Dictionary:
+	return {"lip": _face, "way": _way, "over": last_over, "deep": _far if last_over else (_land - _face).dot(_way), "top": _top}
 
 
 func _play(kind: String) -> void:

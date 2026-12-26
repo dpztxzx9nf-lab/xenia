@@ -2044,6 +2044,9 @@ func _seat_near() -> bool:
 
 func _add_to_state(st: Dictionary) -> void:
 	st["p"] = WorldNet.pack_vec3(player.global_position + _frame)
+	if st.has("ml"):
+		for k in 3:
+			st["ml"][k] += _frame[k]
 	st["hp"] = snappedf(player.health, 0.1)
 	st["kills"] = player.kills
 	if _reviving != 0:

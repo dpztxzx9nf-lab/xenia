@@ -1379,6 +1379,15 @@ func set_move_tech_phase(value: float) -> void:
 	_move_tech_phase = clampf(value, 0.0, 1.0)
 
 
+## Fit the climb that is being shown to a real ledge. Called once the body has been posed.
+func warp_climb(ledge: Dictionary, progress: float) -> void:
+	if _dst == null or _move_tech_kind not in ["vault", "mantle"] or _hit_left > 0.0 or _downed:
+		return
+	if _move_tech_poser == null:
+		_move_tech_poser = MoveTech.new(self)
+	_move_tech_poser.warp(ledge, progress)
+
+
 func _is_mocap_move_tech() -> bool:
 	return _src2 != null and _anim2 != null and _move_tech_weight > 0.001 and _move_tech_kind in ["slide", "vault", "mantle"] and _hit_left <= 0.0 and not _downed
 

@@ -23,6 +23,7 @@ const DIVE_UP := 2.85
 const DIVE_SKID := 0.35
 const DIVE_RECOVER := 0.25
 const DIVE_POSE_IN := 0.10  # Seconds from the stride into the flying pose.
+const CLIMB_POSE_IN := 0.07
 const DUST_LIFE := 0.42
 const Parkour := preload("res://scripts/parkour_mantle.gd")
 
@@ -544,7 +545,7 @@ func _start_climb(ledge: Dictionary) -> void:
 	_consumed_jump = true
 	_slide_after_vault = false
 	pose_kind = "mantle" if state == Move.MANTLE else "vault"
-	pose_weight = 1.0
+	pose_weight = 0.0
 	low_stance = false
 	_set_capsule(STAND_HEIGHT)
 
@@ -554,7 +555,10 @@ func _tick_climb(delta: float) -> Dictionary:
 	var velocity := parkour.advance(delta)
 	_ease_camera(delta, parkour.camera_drop, parkour.camera_roll)
 	pose_kind = "mantle" if state == Move.MANTLE else "vault"
-	pose_weight = 1.0
+	# In from the stride, and out of it again to stand on the top.
+	pose_weight = move_toward(pose_weight, 1.0, delta / CLIMB_POSE_IN)
+	if not parkour.last_over:
+		pose_weight = minf(pose_weight, 1.0 - smoothstep(0.78, 1.0, parkour.progress()))
 	if not parkour.active:
 		state = Move.NONE
 		_block_sprint = false
@@ -610,6 +614,8 @@ func _apply_pose() -> void:
 		return
 	if body.humanoid.has_method("set_move_tech_pose"):
 		body.humanoid.set_move_tech_pose(pose_kind, pose_weight)
+		if climbing():
+			body.humanoid.set_move_tech_phase(parkour.progress())
 
 
 func _build_dust() -> void:

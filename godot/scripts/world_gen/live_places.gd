@@ -73,11 +73,14 @@ const VEHICLES := {
 	"harbor_light": {"class": "pickup_truck", "spot": [&"kelp_bay_port", -10.0, 30.0], "yaw": 0.0, "label": "HARBOR OFFICE"},
 }
 
+## The doorsteps of the tunnel vaults, in the order of the regions. See vault_sites.gd.
 const WAYPOINTS: Array[Dictionary] = [
-	{"id": "town_hub", "region": HOME, "name": "MAIN TOWN PLAZA", "spot": [&"main_street", -13.0, -9.6], "yaw": 0.0, "start": true},
-	{"id": "pass_outpost", "region": PASS, "name": "MOUNTAIN PASS", "spot": [&"timber_lodge", -10.0, -20.0], "yaw": PI, "start": false},
-	{"id": "desert_pad", "region": DESERT, "name": "RED MESA AIRFIELD", "spot": [&"airfield", 20.0, -72.0], "yaw": PI * 0.5, "start": false},
-	{"id": "harbor_gate", "region": HARBOR, "name": "KELP BAY HARBOR", "spot": [&"kelp_bay_port", 10.0, 6.0], "yaw": PI, "start": false},
+	{"id": "town_hub", "region": HOME, "name": "HIGHWAY HUB", "spot": [&"main_street", 45.0, 30.0], "yaw": PI * 0.5, "start": true},
+	{"id": "pass_outpost", "region": PASS, "name": "TIMBER RIDGE", "spot": [&"timber_lodge", -24.0, 15.0], "yaw": -PI * 0.5, "start": false},
+	{"id": "desert_pad", "region": DESERT, "name": "RED MESA AIRFIELD", "spot": [&"airfield", 12.0, -21.0], "yaw": PI, "start": false},
+	{"id": "harbor_gate", "region": HARBOR, "name": "KELP BAY HARBOR", "spot": [&"kelp_bay_port", 33.0, -30.0], "yaw": PI * 0.5, "start": false},
+	{"id": "trail_camp", "region": HOME, "name": "TRAIL CAMP", "spot": [&"camp", -27.0, 0.0], "yaw": -PI * 0.5, "start": false},
+	{"id": "lighthouse_point", "region": HARBOR, "name": "LIGHTHOUSE POINT", "spot": [&"lighthouse", 6.0, 33.0], "yaw": PI, "start": false},
 ]
 
 ## Open ground at each of the eight landmarks, for a field supply drop or a hotspot pack.

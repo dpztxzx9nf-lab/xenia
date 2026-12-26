@@ -372,4 +372,4 @@ func _check_water() -> void:
 	craft.autopilot = []
 	p.fast_travel("town_hub")
 	await ticks(30)
-	ok("fast travel leaves it behind", air.flown() == null and p.player.is_on_floor(), here())
+	ok("fast travel is for the tunnels, not the air", air.flown() == craft, here())

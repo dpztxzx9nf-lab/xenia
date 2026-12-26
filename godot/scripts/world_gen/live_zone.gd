@@ -12,6 +12,7 @@ extends Node3D
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const TERRAIN_LAYER := 1 << 6  # As well as layer 1, so a ray can ask for the ground alone.
 ## Closer than WorldOrigin's own limit, so shared bodies never lean by more than a few degrees.
 const RECENTRE := 1000.0
@@ -141,8 +142,15 @@ func floor_at(spot: Vector3) -> float:
 
 # A floor under the ground, or a plane without a normal.
 func _under_ground(spot: Vector3) -> Plane:
-	var below := Drains.footing(spot)
+	var below := Vaults.footing(spot)
+	if below.normal == Vector3.ZERO:
+		below = Drains.footing(spot)
 	return below if below.normal != Vector3.ZERO else Bunkers.footing(spot)
+
+
+## Whether a place in world metres has a roof of earth: a bunker, a drain or a tunnel.
+func is_underground(spot: Vector3) -> bool:
+	return _under_ground(spot).normal != Vector3.ZERO
 
 
 ## The plane of the ground under a spot: the very triangle, once that ground is loaded. In a
@@ -183,7 +191,7 @@ func ground_plane(x: float, z: float) -> Plane:
 ## Asphalt or paving, as a tyre feels it. Takes a place in the scene.
 func is_paved(at: Vector3) -> bool:
 	var spot := to_local(at)
-	if Bunkers.inside(spot) >= 0 or Drains.inside(spot):
+	if Bunkers.inside(spot) >= 0 or Drains.inside(spot) or Vaults.inside(spot):
 		return true
 	if on_deck(Vector2(spot.x, spot.z)):
 		return true
@@ -209,6 +217,10 @@ func footstep_surface(at: Vector3) -> String:
 	return "grass" if Places.BIOME_REGIONS[field.primary_biome(spot.x, spot.z)] in [Places.HOME, Places.PASS] else "dirt"
 
 
+## Where nothing hunts anybody: the plaza and the tunnel vaults.
 func in_camp(at: Vector3) -> bool:
-	var gap := to_local(at) - Places.camp()
+	var spot := to_local(at)
+	if Vaults.inside(spot):
+		return true
+	var gap := spot - Places.camp()
 	return Vector2(gap.x, gap.z).length() < Places.CAMP_SIZE + 1.5

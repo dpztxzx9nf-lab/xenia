@@ -47,6 +47,31 @@ static func hatch(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	on.draw_line(at - Vector2(reach * 0.6, 0), at + Vector2(reach * 0.6, 0), SLATE, maxf(1.6, reach * 0.22))
 
 
+## A hatch of the tunnel vaults: an arrow down into a bored tunnel.
+static func vault(on: Object, at: Vector2, reach: float, tint: Color) -> void:
+	on.draw_circle(at, reach + 2.0, Color(SLATE, tint.a), true, -1.0, true)
+	on.draw_circle(at, reach, tint, true, -1.0, true)
+	var ink := Color(SLATE, tint.a)
+	on.draw_line(at + Vector2(0, -reach * 0.6), at + Vector2(0, reach * 0.2), ink, maxf(1.4, reach * 0.28))
+	solid(on, PackedVector2Array([at + Vector2(-reach * 0.5, reach * 0.05), at + Vector2(reach * 0.5, reach * 0.05), at + Vector2(0, reach * 0.65)]), ink)
+
+
+## The player's own camp.
+static func tent(on: Object, at: Vector2, size: float, tint: Color) -> void:
+	for grown: float in [1.4, 1.0]:
+		var r := size * grown
+		solid(on, PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, r * 0.8), at + Vector2(-r, r * 0.8)]), Color(SLATE, tint.a) if grown > 1.0 else tint)
+	solid(on, PackedVector2Array([at + Vector2(0, -size * 0.1), at + Vector2(size * 0.34, size * 0.8), at + Vector2(-size * 0.34, size * 0.8)]), Color(SLATE, tint.a))
+
+
+## The clan base that is the player's main home.
+static func home(on: Object, at: Vector2, size: float, tint: Color) -> void:
+	for grown: float in [1.35, 1.0]:
+		var r := size * grown
+		solid(on, PackedVector2Array([at + Vector2(-r, 0), at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(r * 0.7, r * 0.9), at + Vector2(-r * 0.7, r * 0.9)]), Color(SLATE, tint.a) if grown > 1.0 else tint)
+	on.draw_rect(Rect2(at + Vector2(-size * 0.2, size * 0.15), Vector2(size * 0.4, size * 0.75)), Color(SLATE, tint.a))
+
+
 ## A storm-drain entrance: a round grate with its bars.
 static func drain(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	on.draw_circle(at, reach + 2.0, SLATE, true, -1.0, true)

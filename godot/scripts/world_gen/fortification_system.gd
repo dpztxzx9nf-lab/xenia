@@ -8,6 +8,9 @@ const Campfire := preload("res://scripts/world_gen/placeable_campfire.gd")
 ## This player packed up a wall of theirs, or put one up from a kit: "wood" or "metal".
 signal packed(kind: String)
 signal kit_used(kind: String)
+## This player lit a campfire or packed one up, at a place in the scene.
+signal fire_placed(at: Vector3)
+signal fire_packed(at: Vector3)
 
 enum Mode { NONE, WOOD, METAL, FIRE }
 
@@ -139,11 +142,32 @@ func use_near() -> bool:
 		_send({"t": "fort_repair", "op": "fort_repair", "id": id})
 		return true
 	var was := String(node.get("kind")) if node.is_in_group("barricades") else ""
+	var fire := node.is_in_group("campfires")
+	var at := node.global_position
 	_pack(id)
 	_send({"t": "fort_pack", "op": "fort_pack", "id": id})
+	if fire:
+		fire_packed.emit(at)
 	if was != "":
 		packed.emit(was)
 	return true
+
+
+func has_own_fire(at: Vector3, reach: float) -> bool:
+	_prune()
+	for node: Node3D in _placed.values():
+		if node.is_in_group("campfires") and int(node.get("owner_id")) == _local_id() and node.global_position.distance_to(at) < reach:
+			return true
+	return false
+
+
+## The fire of a camp that is there already, without a ghost.
+func relight(at: Vector3) -> void:
+	var who := _local_id()
+	_enforce_cap(who, true)
+	var node := _spawn("fire", _claim_id(who), who, at, 0.0, 0.0)
+	if node:
+		_send({"t": "fort_place", "op": "fort_place", "row": _row_of(node)})
 
 
 ## Straight to placing one wall, for a kit out of a pack or a trunk.
@@ -322,6 +346,8 @@ func _place_here() -> void:
 		return
 	_send({"t": "fort_place", "op": "fort_place", "row": _row_of(node)})
 	WorldSfx.play_3d("gunsmith_snap", node.global_position, -5.0, 24.0, 6.0)
+	if kind == "fire":
+		fire_placed.emit(node.global_position)
 	if _from_kit:
 		_leave()
 		kit_used.emit(kind)
@@ -402,7 +428,7 @@ func _tick_hud() -> void:
 	_pill.visible = mode != Mode.NONE
 	if mode == Mode.NONE:
 		return
-	var title := "WOOD BARRICADE" if mode == Mode.WOOD else ("METAL ROADBLOCK" if mode == Mode.METAL else "CAMPFIRE")
+	var title := "WOOD BARRICADE" if mode == Mode.WOOD else ("METAL ROADBLOCK" if mode == Mode.METAL else "CAMP")
 	var cap := "  ·  %d/%d" % [qa_count(_local_id(), mode == Mode.FIRE), MAX_FIRES if mode == Mode.FIRE else MAX_BARRICADES]
 	_pill.text = "%s%s    [Y / D-Down] Switch  [R] Rotate  [LMB] Place  [RMB] Cancel" % [title, cap]
 

@@ -24,6 +24,7 @@ const PoiGenerators := preload("res://scripts/world_gen/poi_generators.gd")
 const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd")
 const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
+const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -77,6 +78,7 @@ var _gens
 var _extract
 var bunkers: Node3D
 var drains: Node3D  # The tunnels under the street grates.
+var vaults: Node3D  # The hub that people arrive in, and its hatches.
 
 
 func _enter_tree() -> void:
@@ -198,10 +200,13 @@ func _build_world() -> void:
 	bunkers = BunkerVaults.serve(self, zone, func(data: Dictionary) -> void: _link.broadcast(data, true))
 	drains = StormDrains.serve(self, zone)
 	add_child(drains)
+	vaults = TunnelVaults.serve(self, zone)
+	add_child(vaults)
 
 
-func _spawn_point(slot: int) -> Vector3:
-	return zone.to_global(Places.arrival(slot) + Vector3.UP * 0.05)
+## In the tunnels, or where they asked to wake up. An older game is sent to the plaza.
+func _spawn_point(rec: Dictionary) -> Vector3:
+	return zone.to_global(TunnelVaults.spawn_for(rec))
 
 
 ## Solid ground under every player and every pack that is up, and always in the plaza.
@@ -312,7 +317,7 @@ func _simulate(delta: float) -> void:
 func _tick_player(rec: Dictionary, delta: float) -> void:
 	if rec.get("downed", false):
 		if not _help_near(rec):
-			rec["down_left"] = minf(float(rec["down_left"]), 2.0)
+			rec["down_left"] = minf(float(rec["down_left"]), TunnelVaults.CHOOSE_TIME if rec.get("choosing", false) else 2.0)
 		if not rec.get("helped", false):
 			rec["down_left"] = float(rec["down_left"]) - delta
 		if float(rec["down_left"]) <= 0.0:
@@ -507,6 +512,9 @@ func _handle_run(rec: Dictionary, data: Dictionary) -> void:
 
 func _handle_travel(rec: Dictionary, data: Dictionary) -> void:
 	if rec.get("downed", false):
+		return
+	# Only a game from before the tunnels still jumps from anywhere.
+	if rec.get("vaults", false) and not zone.is_underground(zone.to_local(rec["body"].global_position)):
 		return
 	var point: Dictionary = Regions.waypoint_by_id(String(data.get("id", "")))
 	if point.is_empty():
@@ -724,6 +732,10 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 				bunkers.handle(data, rec["body"])
 		"ow_drain":
 			drains.handle(rec, data)
+		"ow_vault":
+			vaults.handle(rec, data)
+		"ow_home":
+			vaults.handle_home(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
 		"ow_travel":
@@ -784,6 +796,7 @@ func _begin_auth(from: ENetPacketPeer, data: Dictionary) -> void:
 	rec["pending_name"] = String(data.get("name", "")).substr(0, 16)
 	rec["look"] = data.get("look", {}) if typeof(data.get("look", {})) == TYPE_DICTIONARY else {}
 	rec["ticket"] = String(data.get("ticket", ""))
+	rec["vaults"] = data.has("vaults")
 	if String(data.get("world", "")) != Net.SHARED_WORLD:
 		# Its map is not this one. The game tries the relay next, where it finds its own kind.
 		_finish_auth(from, false, "", "Update Xenia to join this world.")
@@ -861,7 +874,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 	var body := Node3D.new()
 	body.name = "Player%d" % id
 	add_child(body)
-	body.global_position = _spawn_point(int(rec["slot"]))
+	body.global_position = _spawn_point(rec)
 	body.set_meta("downed", false)
 	rec["body"] = body
 	rec["last_pose"] = body.global_position
@@ -883,6 +896,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"spawn": WorldNet.pack_vec3(body.global_position),
 		"peers": others,
 		"vehicles": 1,
+		"vaults": 1,
 		"gen": _gens.pack() if _gens else [],
 		"lift": _extract.pack() if _extract else [],
 	}, true)
@@ -1010,7 +1024,7 @@ func _respawn_player(rec: Dictionary) -> void:
 	rec["health"] = 100.0
 	rec["shield"] = 0.0
 	var body: Node3D = rec["body"]
-	body.global_position = _spawn_point(int(rec.get("slot", 0)))
+	body.global_position = _spawn_point(rec)
 	rec["last_pose"] = body.global_position
 	body.set_meta("downed", false)
 	_link.send_to(rec["peer"], {"op": "respawn", "p": WorldNet.pack_vec3(body.global_position), "health": 100.0, "tick": _tick}, true)

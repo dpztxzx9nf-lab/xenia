@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal confirmed(base: int, tag: String, colour: int)
 signal released(base: int)
+signal homed(base: int)
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
@@ -17,6 +18,8 @@ const DEFAULT_TAG := "CLAN"
 ## For a controller, which has no keys to type a tag with.
 const READY_MADE: Array[String] = ["CLAN", "WOLF", "HAWK", "IRON", "DUSK", "NOVA", "RUST", "ONYX", "BOLT", "ECHO"]
 
+## Says whether a base is where the player wakes up. tunnel_vaults.gd sets it.
+var main_home: Callable
 var base := -1
 var colour := 0
 
@@ -27,6 +30,7 @@ var _note: Label
 var _tag: LineEdit
 var _go: Button
 var _leave: Button
+var _home: Button
 var _swatches: Array[Button] = []
 var _sure := false
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
@@ -92,6 +96,7 @@ func _ready() -> void:
 	var ending := _row(column)
 	_go = _button(ending, "", confirm)
 	_leave = _button(ending, "", _let_go)
+	_home = _button(ending, "", _make_home)
 	_button(ending, "Close", close)
 	_label(column, 13, DIM).text = "Esc closes the terminal"
 
@@ -100,11 +105,15 @@ func open_for(which: int, title: String, tag: String, tint: int, claimed: bool) 
 	base = which
 	_title.text = title.to_upper()
 	_note.text = "Your clan holds this base. Throw the breaker beside this terminal for full power." if claimed \
-			else "Nobody holds this base. Claim it to raise your banner and unlock the breaker."
+			else "Nobody holds this base. Claim it to raise your banner, unlock the breaker and wake up here."
 	_tag.text = tag if tag != "" else DEFAULT_TAG
 	_go.text = "Save" if claimed else "Claim Base"
 	_leave.visible = claimed
 	_leave.text = "Give Up Base"
+	var main: bool = claimed and main_home.is_valid() and main_home.call(which)
+	_home.visible = claimed and main_home.is_valid()
+	_home.disabled = main
+	_home.text = "Main Home" if main else "Make Main Home"
 	_sure = false
 	choose(tint)
 	_was_mouse = Input.mouse_mode
@@ -160,6 +169,11 @@ func confirm() -> void:
 	confirmed.emit(base, tag, colour)
 
 
+func _make_home() -> void:
+	close()
+	homed.emit(base)
+
+
 ## Asked twice, as the banner comes down for good.
 func _let_go() -> void:
 	if not _sure:
@@ -200,7 +214,7 @@ static func _label(into: Control, size: int, tint: Color) -> Label:
 static func _button(into: Control, words: String, call: Callable) -> Button:
 	var button := Button.new()
 	button.text = words
-	for state: Array in [["normal", 0.16], ["hover", 0.3], ["pressed", 0.42], ["focus", 0.3]]:
+	for state: Array in [["normal", 0.16], ["disabled", 0.06], ["hover", 0.3], ["pressed", 0.42], ["focus", 0.3]]:
 		var skin := StyleBoxFlat.new()
 		skin.bg_color = Color(AMBER, state[1])
 		skin.set_corner_radius_all(6)

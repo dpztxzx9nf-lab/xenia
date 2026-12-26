@@ -60,6 +60,7 @@ var _place_wait := 0.0
 var _pois: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
 var _drains: Array[Dictionary] = []
+var _hatches: Array[Dictionary] = []  # Of the tunnel vaults.
 var _bases: Array[Dictionary] = []
 # This frame's view of the ground: where the player is, and what is right and ahead on the map.
 var _origin := Vector3.ZERO
@@ -268,6 +269,8 @@ func _sync_places(here: Vector2) -> void:
 	_vaults = _near_rows(bunkers.map_rows(), here) if bunkers else _none()
 	var drains := play_root.get_node_or_null(^"StormDrains")
 	_drains = _near_rows(drains.map_rows(), here) if drains else _none()
+	var hatches := play_root.get_node_or_null(^"TunnelVaults")
+	_hatches = _near_rows(hatches.map_rows(), here) if hatches else _none()
 	var clans: Variant = play_root.get("clan_bases")
 	_bases = _near_rows(clans.markers(), here) if clans else _none()
 
@@ -353,6 +356,12 @@ func _draw_icons() -> void:
 			# Those further off are not shown at the rim: there are too many of them.
 			if Vector2(here.x, here.z).distance_to(row["at"]) < DRAIN_SIGHT and _place_sign(_spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y))), SIGHT, 10.0, row["tint"]):
 				Pins.drain(_ink, Vector2.ZERO, 4.5, row["tint"])
+			_ink.draw_set_transform(Vector2.ZERO)
+	if zone and not _hatches.is_empty():
+		var here := zone.to_local(_origin)
+		for row in _hatches:
+			if _place_sign(_spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y))), SIGHT, 12.0, row["tint"]):
+				Pins.vault(_ink, Vector2.ZERO, 6.0, row["tint"])
 			_ink.draw_set_transform(Vector2.ZERO)
 	if zone and not _bases.is_empty():
 		var here := zone.to_local(_origin)

@@ -291,6 +291,14 @@ func _hear_ask(from: int, wish: String) -> void:
 		"mend":
 			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
 				buggy.repair_vehicle(Condition.KIT)
+		"wrench":
+			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
+				buggy.health = buggy.health_max
+				if buggy.has_method("apply_tires_mask"):
+					buggy.apply_tires_mask(0)
+				if buggy.get("_stalled") == true and buggy.fuel > 0.0:
+					buggy.engine = buggy.Engine_.ON
+					buggy._stalled = false
 		_:
 			return
 	_send_state()
@@ -383,7 +391,7 @@ static func checked(state: Dictionary) -> Dictionary:
 		var number: Variant = state.get(part[0])
 		if not _is_number(number, MAX_ID) or number < part[1] or number > part[2]:
 			return {}
-	for extra: String in ["x", "w", "c"]:
+	for extra: String in ["x", "w", "c", "t"]:
 		if state.has(extra) and (not _is_number(state[extra], 255.0) or state[extra] < 0):
 			return {}
 	if not state.get("g") is String or not state["g"] in GEARS:
@@ -410,6 +418,9 @@ static func checked(state: Dictionary) -> Dictionary:
 	# And so is a vehicle class.
 	if state.has("c") and int(state["c"]) < Profiles.CLASSES.size():
 		clean["c"] = int(state["c"])
+	# Blown tyres, one bit each. Older games leave the field out.
+	if state.has("t"):
+		clean["t"] = int(state["t"]) & 15
 	if state.get("_at") is float:
 		clean["_at"] = state["_at"]
 	return clean

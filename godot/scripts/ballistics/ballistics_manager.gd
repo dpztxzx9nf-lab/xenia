@@ -111,7 +111,11 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 		damage = float(verdict["damage"])
 		last_hits.append({"position": at, "penetrated": true, "keep": damage / maxf(before, 0.0001), "collider": collider, "carried": before})
 		if collider is Node and (collider as Node).has_method("shot_hit"):
-			(collider as Node).shot_hit(damage)
+			var struck := collider as Node
+			if struck.is_in_group("vehicles") or struck.is_in_group("aircraft"):
+				struck.shot_hit(damage, at)
+			else:
+				struck.shot_hit(damage)
 		if wall.has("rid"):
 			skip.append(wall["rid"])
 		var exit_at: Vector3 = PenetrationSolver.exit_point(space, collider, at, heading, thick, skip, 1)

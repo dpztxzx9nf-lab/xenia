@@ -12,11 +12,13 @@ const LOOKS := {
 	Condition.Smoke.LIGHT: {"tint": Color(0.70, 0.71, 0.73, 0.55), "size": Vector2(0.45, 0.85), "rise": Vector2(0.7, 1.3)},
 	Condition.Smoke.HEAVY: {"tint": Color(0.13, 0.125, 0.13, 0.95), "size": Vector2(0.8, 1.45), "rise": Vector2(1.1, 2.0)},
 }
+const STEAM := {"tint": Color(0.86, 0.88, 0.90, 0.42), "size": Vector2(0.32, 0.62), "rise": Vector2(0.55, 1.05)}
 const PUFFS := 26
 const SPARKS := 7
 const SPARK := Color("FFB648")
 
 var level := Condition.Smoke.CLEAR
+var steaming := false
 var sparked := 0  # How many times it has thrown sparks. Tests read it.
 var coughs := 0
 
@@ -36,10 +38,12 @@ func smoking() -> bool:
 ## Once a frame. Mending clears it in the same frame, puffs in the air included.
 func follow(health: float, up: Vector3, delta: float) -> void:
 	var now := Condition.smoke_of(health)
-	if now != level:
+	var steam := Condition.steaming(health)
+	if now != level or steam != steaming:
 		level = now
+		steaming = steam
 		_show_level()
-	if level == Condition.Smoke.CLEAR:
+	if level == Condition.Smoke.CLEAR and not steaming:
 		return
 	_seen -= delta
 	if _seen <= 0.0:
@@ -77,15 +81,17 @@ func cough() -> void:
 
 
 func _show_level() -> void:
-	if level == Condition.Smoke.CLEAR:
-		_smoke.emitting = false
-		_smoke.visible = false
-		_sparks.emitting = false
-		_sparks.visible = false
+	if level == Condition.Smoke.CLEAR and not steaming:
+		if _smoke:
+			_smoke.emitting = false
+			_smoke.visible = false
+		if _sparks:
+			_sparks.emitting = false
+			_sparks.visible = false
 		return
 	if _smoke == null:
 		_build()
-	var look: Dictionary = LOOKS[level]
+	var look: Dictionary = STEAM if steaming and level == Condition.Smoke.CLEAR else LOOKS[level]
 	_smoke.color = look["tint"]
 	_smoke.scale_amount_min = look["size"].x
 	_smoke.scale_amount_max = look["size"].y
@@ -98,6 +104,7 @@ func _show_level() -> void:
 	_smoke.visible = true
 	_smoke.emitting = true
 	_sparks.visible = level == Condition.Smoke.HEAVY
+	_smoke.emitting = true
 
 
 func _build() -> void:

@@ -16,6 +16,8 @@ var _offer: PanelContainer
 var _key: Label
 var _words: Label
 var _detail: Label
+var _hold_bar: ColorRect
+var _hold_fill: ColorRect
 var _notes: VBoxContainer
 var _place: Control
 var _offer_skin: StyleBoxFlat
@@ -38,6 +40,15 @@ func _init() -> void:
 	_words = _label(line, 22, INK)
 	_detail = _label(stack, 15, Color("B4BDC8"))
 	_detail.visible = false
+	_hold_bar = ColorRect.new()
+	_hold_bar.color = Color(1, 1, 1, 0.16)
+	_hold_bar.custom_minimum_size = Vector2(220, 8)
+	_hold_bar.visible = false
+	_hold_fill = ColorRect.new()
+	_hold_fill.color = GOLD
+	_hold_fill.size = Vector2(0, 8)
+	_hold_bar.add_child(_hold_fill)
+	stack.add_child(_hold_bar)
 	_place.add_child(_offer)
 	_centre(_offer, OFFER_AT)
 	_notes = VBoxContainer.new()
@@ -76,6 +87,7 @@ func offer(key: String, words: String, tint := GOLD, detail := "") -> void:
 	_offer.visible = key != ""
 	if key == "":
 		_detail.visible = false
+		_hold_bar.visible = false
 		return
 	_key.text = "[%s]" % key
 	_words.text = words
@@ -86,6 +98,18 @@ func offer(key: String, words: String, tint := GOLD, detail := "") -> void:
 	_detail.text = detail
 	_detail.visible = detail != ""
 	_detail.add_theme_color_override("font_color", tint)
+	if _hold_bar:
+		_hold_bar.visible = false
+
+
+## A hold-to-work bar under the prompt, from 0 to 1. Negative hides it.
+func progress(share: float) -> void:
+	if _hold_bar == null:
+		return
+	_hold_bar.visible = share >= 0.0 and _offer.visible
+	_hold_fill.size = Vector2(220.0 * clampf(share, 0.0, 1.0), 8.0)
+	if share >= 0.0:
+		_wake()
 
 
 func offered() -> String:

@@ -7,10 +7,12 @@ extends RefCounted
 
 const LOW := 15.0  # Percent. Below this it warns and sputters.
 const FULL := 99.5
-const SMOKES := 40.0  # Engine health in percent: light smoke below this,
-const BURNS := 20.0  # and dark smoke with sparks below this.
-const HEALTH_LEAST := 5.0  # Damage alone never finishes an engine off.
-const HIT_MOST := 40.0  # Nor does any single knock take more than this.
+const STEAMS := 50.0  # Engine health in percent: light hood steam below this,
+const SMOKES := 40.0  # light smoke below this,
+const BURNS := 25.0  # and dark smoke with sparks below this.
+const HEALTH_LEAST := 0.0  # A wrecked engine stops, and a wrench can still bring it back.
+const HIT_MOST := 40.0  # No single knock takes more than this.
+const DEAD := 0.5  # At or below this the engine is disabled.
 
 ## What one can or one kit is worth, in percent.
 const CAN := 38.0
@@ -41,8 +43,16 @@ static func smoke_of(health: float) -> Smoke:
 	return Smoke.LIGHT if health < SMOKES else Smoke.CLEAR
 
 
+static func steaming(health: float) -> bool:
+	return health < STEAMS and health >= SMOKES
+
+
+static func dead(health: float) -> bool:
+	return health <= DEAD
+
+
 static func worn(health: float, amount: float) -> float:
-	return maxf(minf(health, HEALTH_LEAST), health - clampf(amount, 0.0, HIT_MOST))
+	return maxf(HEALTH_LEAST, health - clampf(amount, 0.0, HIT_MOST))
 
 
 ## Once a physics step with the engine running. True when it has just missed a beat.
@@ -73,10 +83,14 @@ func power() -> float:
 func status(fuel: float, health: float) -> String:
 	if fuel <= 0.0:
 		return "OUT OF FUEL"
+	if dead(health):
+		return "ENGINE DEAD"
 	if missing > 0.0:
 		return "SPUTTERING"
 	if health < BURNS:
 		return "ENGINE FAILING"
 	if fuel < LOW:
 		return "LOW FUEL"
-	return "ENGINE DAMAGED" if health < SMOKES else ""
+	if health < SMOKES:
+		return "ENGINE DAMAGED"
+	return "ENGINE STEAMING" if health < STEAMS else ""

@@ -342,7 +342,9 @@ func _light_others(from: Barrel, at: Vector3) -> void:
 func _hurt_near(at: Vector3) -> void:
 	for vehicle: Node in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
 		var away: float = (vehicle as Node3D).global_position.distance_to(at)
-		if away < _blast_radius() and vehicle.has_method("apply_vehicle_damage"):
+		if away < _blast_radius() and vehicle.has_method("blast_hit"):
+			vehicle.blast_hit(BLAST_WEAR * (1.0 - 0.7 * away / _blast_radius()), at)
+		elif away < _blast_radius() and vehicle.has_method("apply_vehicle_damage"):
 			vehicle.apply_vehicle_damage(BLAST_WEAR * (1.0 - 0.7 * away / _blast_radius()))
 	var total := 0.0
 	for zombie: Node in get_tree().get_nodes_in_group("zombies"):

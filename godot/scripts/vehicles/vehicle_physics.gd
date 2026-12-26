@@ -68,6 +68,10 @@ var boosting := false
 var reversing := false
 var held := false  # Nobody wants it to move, so the brakes hold it still.
 var ridden := true
+## Per-wheel grip left after a blow-out, from 0 to 1. Empty means every tyre is whole.
+var tire_grip: Array[float] = []
+var tire_speed := 1.0  # Share of top speed still available.
+var pull := 0.0  # Extra steer toward a blown side, -1 to 1.
 
 ## Set up from the profile.
 var droop: Array[float] = []  # How far each wheel hangs below its resting place.
@@ -179,7 +183,7 @@ func _engine(along: float, delta: float) -> float:
 		return 0.0
 	var push := Profiles.torque_at(profile, want) * float(gears[gear - 1]) * float(profile["final"]) / radius
 	# The boost also lets the engine pull past its own top speed.
-	var most: float = profile["boost_top" if boosting else "top_speed"]
+	var most: float = float(profile["boost_top" if boosting else "top_speed"]) * tire_speed
 	return push * throttle * (0.25 if _shift_left > 0.0 else 1.0) * clampf((most + 1.0 - along) * 0.5, 0.0, 1.0)
 
 
@@ -203,7 +207,10 @@ func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
 	_kick_out(along, on_ground, delta)
 	var grip_share: float = _mean(_grip) / float(profile["grip"]["asphalt"])
 	var lean_now := lean(basis, up).y
+	var held := steer
+	steer = clampf(steer + pull, -1.0, 1.0)
 	var turn := _want_yaw(along, across, lean_now, grip_share, on_ground)
+	steer = held
 	var tilt := _want_lean(along, grip_share) if two_wheeled else 0.0
 
 	var h := delta / STEPS
@@ -489,13 +496,17 @@ func _read_surface() -> void:
 		for i in count:
 			if contacts[i].hit and contacts[i].surface == kind:
 				seen += 1
-				_grip[i] = profile["grip"][kind]
+				_grip[i] = float(profile["grip"][kind]) * _tire(i)
 		if seen > most:
 			most = seen
 			surface = kind
 	for i in count:
 		if not contacts[i].hit:
-			_grip[i] = profile["grip"][surface]
+			_grip[i] = float(profile["grip"][surface]) * _tire(i)
+
+
+func _tire(i: int) -> float:
+	return tire_grip[i] if i < tire_grip.size() else 1.0
 
 
 ## How much a rough surface lifts a wheel here. The same place always gives the same bump.

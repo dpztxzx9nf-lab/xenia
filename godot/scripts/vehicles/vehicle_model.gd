@@ -222,14 +222,17 @@ func driver_limbs() -> Array:
 
 # What it shows
 
-## Heights are how far each wheel sits above its resting place.
-func pose_wheels(heights: Array[float], steer: float, spins: Array[float]) -> void:
+## Heights are how far each wheel sits above its resting place. `flats` squashes a blown tyre.
+func pose_wheels(heights: Array[float], steer: float, spins: Array[float], flats: Array = []) -> void:
 	for i in wheels.size():
 		var side := signf(wheels[i].x)
-		var centre := wheels[i] + Vector3(0, heights[i] + tyre_radius - wheels[0].y, 0)
+		var squash := float(flats[i]) if i < flats.size() else 1.0
+		var centre := wheels[i] + Vector3(0, heights[i] + tyre_radius * squash - wheels[0].y, 0)
 		_wheels[i].position = centre
 		_wheels[i].rotation = Vector3(0, -steer if i < 2 else 0.0, 0)
-		_wheels[i].get_child(0).rotation.x = -spins[i] * side
+		var tyre := _wheels[i].get_child(0) as Node3D
+		tyre.rotation.x = -spins[i] * side
+		tyre.scale = Vector3(1.0, squash, lerpf(1.0, 0.9, 1.0 - squash))
 		# The arm and spring reach from the body to the wheel, so they show the travel.
 		var knuckle := hub.transform.affine_inverse() * (centre - Vector3(side * knuckle_in, 0, 0))
 		_stretch(_arms[i], Vector3(side * arm_from.x, arm_from.y, wheels[i].z), knuckle)

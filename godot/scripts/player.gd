@@ -646,7 +646,9 @@ func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 	if not practice_range:
 		for vehicle: Node3D in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
 			var gap := vehicle.global_position.distance_to(at)
-			if gap <= splash and vehicle.has_method("shot_hit"):
+			if gap <= splash and vehicle.has_method("blast_hit"):
+				vehicle.blast_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55), at)
+			elif gap <= splash and vehicle.has_method("shot_hit"):
 				vehicle.shot_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55))
 	if total > 0.0:
 		_mark_hit(Zombie.Zone.BLAST, total)
@@ -1456,7 +1458,7 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 	show_impact(_wall_hit["position"], _wall_hit["normal"], _wall_hit["collider"], dir)
 	var struck: Object = _wall_hit["collider"]
 	if struck is Node and struck.has_method("shot_hit") and (struck.is_in_group("vehicles") or struck.is_in_group("aircraft")):
-		struck.shot_hit(float(Weapons.spec(weapon).get("damage", 1.0)))
+		struck.shot_hit(float(Weapons.spec(weapon).get("damage", 1.0)), _wall_hit["position"])
 	var host := get_parent()
 	if host and host.get("forts") and host.forts and host.forts.has_method("note_shot"):
 		var gun: Dictionary = Weapons.spec(weapon)

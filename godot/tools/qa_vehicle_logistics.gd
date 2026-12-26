@@ -107,7 +107,7 @@ func key(code: Key, down: bool) -> void:
 
 func tap(code: Key) -> void:
 	key(code, true)
-	await frames()
+	await frames(1)
 	key(code, false)
 	await frames()
 
@@ -134,6 +134,8 @@ func until(what: Callable, most: int) -> bool:
 func _fill(vehicle: Node3D, fuel := 100.0, health := 100.0) -> void:
 	vehicle.fuel = fuel
 	vehicle.health = health
+	if vehicle.has_method("apply_tires_mask"):
+		vehicle.apply_tires_mask(0)
 
 
 ## A clear stretch of runway with one vehicle on it.
@@ -556,7 +558,8 @@ func _check_damage() -> void:
 		vehicle.apply_vehicle_damage(30.0)
 		vehicle.apply_vehicle_damage(29.0)
 		await frames()
-		ok("%s: 41%% still runs clean" % title, is_equal_approx(vehicle.health, 41.0) and not fx.smoking(), vehicle.health)
+		ok("%s: 41%% still runs without smoke" % title, is_equal_approx(vehicle.health, 41.0) and not fx.smoking(), vehicle.health)
+		ok("%s: hood steam around half health" % title, fx.steaming, [vehicle.health, fx.steaming])
 		vehicle.apply_vehicle_damage(6.0)
 		await frames()
 		ok("%s: light smoke under 40%%" % title, fx.level == Condition.Smoke.LIGHT and fx._smoke.visible and not fx._sparks.visible, vehicle.health)
@@ -567,7 +570,7 @@ func _check_damage() -> void:
 		var sparks: int = fx.sparked
 		ok("%s: and sparks now and then" % title, await until(func() -> bool: return fx.sparked > sparks, 600))
 		vehicle.apply_vehicle_damage(1000.0)
-		ok("%s: damage never finishes it off" % title, vehicle.health == Condition.HEALTH_LEAST, vehicle.health)
+		ok("%s: damage can finish the engine, and it stays repairable" % title, vehicle.health == Condition.HEALTH_LEAST and vehicle.health <= Condition.DEAD, vehicle.health)
 		vehicle.repair_vehicle(100.0)
 		await frames(2)
 		ok("%s: mended, the smoke is gone at once" % title, vehicle.get_engine_health_pct() == 100.0 and not fx.smoking() and not fx._smoke.visible and not fx._sparks.visible)

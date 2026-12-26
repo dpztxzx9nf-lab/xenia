@@ -47,6 +47,7 @@ var _player: CharacterBody3D
 var _took := false
 var _pressing: Node3D
 var _held := 0.0
+var _wrenching: Node3D
 ## A can or kit on its way into a vehicle that another game runs: {vehicle, item, source, before, left}.
 var _pending: Dictionary = {}
 var _saved: Dictionary = {}
@@ -134,6 +135,16 @@ func offered() -> String:
 	return hud.offered()
 
 
+## A hurt hood or wheel is under the player's hands, so the key should mend rather than board.
+func wants_care() -> bool:
+	if _player == null or ui.is_open():
+		return false
+	for craft: Node3D in vehicles().values():
+		if _at_rest(craft) and craft.has_method("care_first") and craft.care_first(_player):
+			return true
+	return _wrenching != null
+
+
 ## Every frame. `free` says that nothing else wants the key just now. True if this does.
 func tick(free: bool, key: String, pressed: bool) -> bool:
 	if _took:
@@ -147,11 +158,15 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 		return true
 	if not free or not _pending.is_empty():
 		hud.offer("", "")
+		hud.progress(-1.0)
 		_pressing = null
+		_stop_wrench()
 		return false
 	var job := job_near()
 	if job.is_empty():
 		_pressing = null
+		_stop_wrench()
+		hud.progress(-1.0)
 		return _tick_pickups(key, pressed)
 	_offer_job(key, job)
 	var act: String = job["act"]
@@ -159,15 +174,60 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 		return true
 	if act == "trunk":
 		_pressing = null
+		_stop_wrench()
 		if pressed:
 			open_trunk(job["vehicle"])
 		return true
+	if act == "wrench":
+		_tick_wrench(job, pressed)
+		return true
+	_stop_wrench()
+	hud.progress(-1.0)
 	if pressed:
 		_pressing = job["vehicle"]
 		_held = 0.0
 	elif _pressing != null:
 		_tick_press(job)
 	return true
+
+
+func _tick_wrench(job: Dictionary, pressed: bool) -> void:
+	var craft: Node3D = job["vehicle"]
+	if pressed:
+		_wrenching = craft
+		_held = 0.0
+	if _wrenching != craft:
+		return
+	if not Input.is_action_pressed("interact"):
+		_stop_wrench()
+		hud.progress(-1.0)
+		return
+	if craft.get("following") == true:
+		_held += get_process_delta_time()
+		hud.progress(clampf(_held / 2.8, 0.0, 1.0))
+		if _held >= 2.8:
+			craft.sync.ask("wrench")
+			_held = 0.0
+			_stop_wrench()
+			hud.toast("Field repair sent", GOOD)
+		return
+	var share: float = craft.field_repair_step(get_process_delta_time()) if craft.has_method("field_repair_step") else 0.0
+	hud.progress(share if share < 1.0 else 1.0)
+	if share >= 1.0 or (craft.has_method("needs_care") and not craft.needs_care()):
+		_play("repair", craft.global_position)
+		hud.toast("Vehicle repaired", GOOD)
+		_stop_wrench()
+		hud.progress(-1.0)
+		_changed()
+
+
+func _stop_wrench() -> void:
+	if _wrenching == null:
+		return
+	if is_instance_valid(_wrenching) and _wrenching.has_method("stop_field_repair"):
+		_wrenching.stop_field_repair()
+	_wrenching = null
+	_held = 0.0
 
 
 ## A tap does the job. Holding the key opens the trunk instead.
@@ -193,9 +253,15 @@ func job_near() -> Dictionary:
 			continue
 		var gap: float = craft.hull_gap(_player)
 		var cargo: bool = craft.at_cargo(_player)
-		if gap >= least or not (cargo or gap < HULL_REACH) or not cargo and _boards(craft):
+		var care: bool = craft.has_method("care_first") and craft.care_first(_player)
+		if gap >= least and not care:
+			continue
+		if not care and (not (cargo or gap < HULL_REACH) or not cargo and _boards(craft)):
 			continue
 		var act := _act_for(craft)
+		if care:
+			act = "wrench"
+			gap = craft.care_gap(_player) if craft.has_method("care_gap") else gap
 		if act == "" and cargo:
 			act = "locked" if _locked(craft) else "trunk"
 		if act != "":
@@ -244,6 +310,10 @@ func _offer_job(key: String, job: Dictionary) -> void:
 			hud.offer(key, "Refuel with Jerry Can", GOLD, "Fuel %d%%" % ceili(craft.fuel) + _or_hold(key, trunk, job["cargo"]))
 		"mend":
 			hud.offer(key, "Use Repair Kit", GOLD, "Engine %d%%" % roundi(craft.health) + _or_hold(key, trunk, job["cargo"]))
+		"wrench":
+			var tires := "   ·   Flat tire" if craft.has_method("tires_mask") and int(craft.tires_mask()) != 0 else ""
+			hud.offer(key, "Hold to Field Repair", GOLD, "Engine %d%%%s" % [roundi(craft.health), tires])
+			hud.progress(craft.repair_progress if craft.get("repair_progress") != null else 0.0)
 
 
 static func _or_hold(key: String, trunk: String, cargo: bool) -> String:
@@ -472,7 +542,7 @@ func use_on(craft: Node3D, item: String, source: Trunk) -> bool:
 	if not is_instance_valid(craft) or source.count(item) < 1 or not _pending.is_empty():
 		return false
 	var fuel := item == "fuel_can"
-	if craft.is_fuel_full() if fuel else craft.health >= Condition.FULL:
+	if craft.is_fuel_full() if fuel else (craft.health >= Condition.FULL and not (craft.has_method("needs_care") and craft.needs_care())):
 		return _refuse("The tank is full" if fuel else "The engine is sound")
 	if craft.get("following") == true:
 		# Another game or the server runs it. The can is only used up once they say it went in.
@@ -580,6 +650,8 @@ func save() -> void:
 		if _own_wear(craft):
 			row["fuel"] = snappedf(craft.fuel, 0.1)
 			row["health"] = snappedf(craft.health, 0.1)
+			if craft.has_method("tires_mask"):
+				row["tires"] = craft.tires_mask()
 		rows[id] = row
 	var data := {"vehicles": rows, "pack": pack.pack_rows()}
 	if data != _saved and Save.write(Save.owner_key(owner_name), data):
@@ -601,6 +673,8 @@ func restore() -> void:
 		if _own_wear(craft):
 			craft.fuel = minf(Save.percent(row.get("fuel"), craft.fuel), float(craft.get("fuel_max")) if craft.get("fuel_max") != null else 100.0)
 			craft.health = Save.percent(row.get("health"), craft.health, Condition.HEALTH_LEAST)
+			if craft.has_method("apply_tires_mask") and (row.get("tires") is float or row.get("tires") is int):
+				craft.apply_tires_mask(int(row.get("tires")))
 	_show_pack()
 
 

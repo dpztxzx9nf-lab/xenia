@@ -17,6 +17,9 @@ const DEFAULT_RELAY := "wss://xenia-relay.thinkcore.io/ws"
 const SHARED_WORLD := "FIELD1"
 const CONNECT_TIMEOUT := 6.0
 const DEDICATED_TIMEOUT := 2.8
+## The link is kept by its own thread until this many frames in a row went by without a stall.
+const CALM_FRAMES := 60
+const CALM_FRAME := 0.2
 
 var relay_url := DEFAULT_RELAY
 var play_host := WorldNet.DEFAULT_HOST
@@ -47,6 +50,8 @@ var _try_dedicated := false
 var _dedicated_failed := false
 var _auth_sent := false
 var _look_provider: Callable
+var _world_open := false  # The world that was joined stands. Only its first frames are left to stall.
+var _calm := 0
 
 # Builder checks only.
 var auto_action := ""  # play, lobby, private_host, private_join, private_solo
@@ -110,6 +115,25 @@ func _ready() -> void:
 			play_host = parts[0]
 			if parts.size() > 1:
 				play_port = int(parts[1])
+
+
+func _exit_tree() -> void:
+	_link.close()
+
+
+## The world that was joined has been built.
+func world_ready() -> void:
+	_world_open = true
+	_calm = 0
+
+
+func _tick_hold(delta: float) -> void:
+	if not _world_open or not _link.holding():
+		return
+	_calm = _calm + 1 if delta < CALM_FRAME else 0
+	if _calm >= CALM_FRAMES:
+		_link.release()
+		_link.set_patience(_link.peer, false)
 
 
 func is_online() -> bool:
@@ -291,6 +315,7 @@ func _fallback_from_dedicated() -> void:
 func _process(delta: float) -> void:
 	if _try_dedicated or using_dedicated or _link.connecting or _link.ready:
 		_link.poll()
+		_tick_hold(delta)
 		if _entering and _try_dedicated:
 			_enter_wait += delta
 			if _link.ready and not _auth_sent:
@@ -350,6 +375,7 @@ func _on_dedicated_lost(_who: ENetPacketPeer) -> void:
 		_fallback_from_dedicated()
 		return
 	if using_dedicated and connected:
+		_link.release()
 		connected = false
 		using_dedicated = false
 		peers.clear()
@@ -373,6 +399,9 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 			using_dedicated = true
 			_entering = false
 			_try_dedicated = false
+			# Building the world keeps the main thread for many seconds.
+			_world_open = false
+			_link.hold()
 			peers.clear()
 			peer_names.clear()
 			local_id = int(data.get("id", 0))

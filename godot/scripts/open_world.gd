@@ -286,7 +286,9 @@ func _ready() -> void:
 	hud = WorldHud.boot(self)
 	_culler = preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player)
 	add_child(_culler)
+	add_child(preload("res://scripts/hud/idle_layers.gd").new())
 	warmup.add_hidden(self)
+	Net.world_ready()
 
 
 func _enter_tree() -> void:

@@ -14,6 +14,7 @@ const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 
 const REACH := 1.9
 const BAY_REACH := 4.6
+const LIFTS_EVERY := 0.2
 const HELI_REACH := 5.4
 const BAY_MAX := 3
 const BAY_COST: Array[int] = [0, 0, 45, 90]
@@ -38,6 +39,7 @@ var _player: CharacterBody3D
 var _bays: Array[Dictionary] = []
 var _held: Dictionary = {}  # base id -> {level}
 var _fits: Dictionary = {}  # vehicle id -> {armor, fuel, trunk}
+var _lift_wait := 0.0
 var _job: Dictionary = {}  # {craft, base, left, total}
 var _took := false
 
@@ -101,7 +103,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func present(delta: float) -> void:
 	_tick_job(delta)
-	_tick_lifts()
+	_lift_wait -= delta
+	if _lift_wait <= 0.0:
+		_lift_wait = LIFTS_EVERY
+		_tick_lifts()
 
 
 func relight() -> void:

@@ -21,6 +21,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const PACK_SLOTS := 4
+const WORK_SIGHT := 20.0  # Nobody reaches a vehicle whose middle is further off.
 const HULL_REACH := 1.3  # How near the bodywork a can or a kit can be used from.
 const HOLD := 0.38  # Seconds on the key that open the trunk when a can would be poured.
 const STILL := 1.0  # Metres a second. Anything faster is leaving.
@@ -249,7 +250,7 @@ func job_near() -> Dictionary:
 	var best := {}
 	var least := INF
 	for craft: Node3D in vehicles().values():
-		if not _at_rest(craft):
+		if craft.global_position.distance_squared_to(_player.global_position) > WORK_SIGHT * WORK_SIGHT or not _at_rest(craft):
 			continue
 		var gap: float = craft.hull_gap(_player)
 		var cargo: bool = craft.at_cargo(_player)

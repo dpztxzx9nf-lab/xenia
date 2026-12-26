@@ -936,6 +936,8 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 		_link.send_to(rec["peer"], {"op": "correct", "p": WorldNet.pack_vec3(last)}, true)
 		return
 	body.global_position = pos
+	if not rec.has("pose_at"):
+		_link.set_patience(rec["peer"], false)  # Their world has loaded.
 	rec["last_pose"] = pos
 	rec["pose"] = data
 	rec["pose_at"] = now

@@ -1,8 +1,18 @@
-Lobby wallpapers. All eight scenes were modelled, lit and rendered for Xenia; no third-party art is used.
+Lobby and loading screen wallpapers. All eight are real in-game screenshots of Xenia: places a player
+can walk to, drawn by the running game itself. Nothing is painted, generated or from a third party.
+
+  highway_dusk     Xenia Gas, the clock tower and the water tower in the hub town
+  golden_overpass  the broken bridge on the road into town
+  harbor_docks     the harbor crane, the pier and the lighthouse
+  desert_airfield  the control tower and hangars of the desert airfield
+  mountain_pass    the lodge and cabins of Rocky Mountain Pass
+  pine_overlook    the fire lookout on the snowy summit
+  night_outpost    the camp store and shelter at night, with road flares burning
+  gun_range        the practice range
 
   <id>.webp        the picture, from the lobby camera (see lobby_view.gd); see-through where the sky shows
   <id>_sky.webp    the sky behind it, 10% wider so the clouds can drift
   <id>_depth.webp  red: nearness (2.5 / metres), green: water
   <id>_thumb.webp  the tile in the wallpaper drawer
 
-A replacement must keep the lobby camera: 50 degrees tall, at (0.86, 1.28, 3.30), looking at (0.86, 1.02, 0).
+To take them again, run tools/capture_wallpapers.tscn (not headless). It keeps the lobby camera's lens.

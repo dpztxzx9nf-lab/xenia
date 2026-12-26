@@ -23,6 +23,7 @@ FriendsRecords="*res://scripts/friends_records.gd"
 WorldSfx="*res://scripts/world_sfx.gd"
 WeaponBuild="*res://scripts/weapon_build.gd"
 Career="*res://scripts/career_milestones.gd"
+Joining="*res://scripts/hud/joining_screen.gd"
 
 [display]
 

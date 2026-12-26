@@ -64,7 +64,13 @@ var match_hit: Callable
 var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
-var overlay_locked := false
+var joining_locked := false
+var _overlay_locked := false
+var overlay_locked: bool:
+	get:
+		return _overlay_locked or joining_locked
+	set(value):
+		_overlay_locked = value
 ## Set while this player is a passenger who can still aim and fire from the seat.
 var ride_vehicle: Node3D = null
 ## Fast-rope landings skip any leftover fall hurt.
@@ -1969,7 +1975,7 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()

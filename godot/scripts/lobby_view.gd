@@ -109,8 +109,6 @@ var _materials: Array[ShaderMaterial] = []
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _extras: Node3D
-var _lamps: Array[Dictionary] = []
-var _cars: Array[Dictionary] = []
 var _glow: Texture2D
 var _wanted := ""
 var _loading := ""
@@ -212,7 +210,6 @@ func _process(delta: float) -> void:
 			_next = ""
 			_fade = 0.0
 			_arrive(arrived)
-	_animate_extras()
 
 
 func _load_next() -> void:
@@ -247,21 +244,12 @@ func _arrive(id: String) -> void:
 	_clear_extras()
 	_extras = Node3D.new()
 	add_child(_extras)
-	for lamp: Dictionary in entry.get("lamps", []):
-		var node := _glow_quad(lamp["color"], lamp["size"])
-		node.position = lamp["at"]
-		_lamps.append({"node": node, "lamp": lamp})
-	for lane: Dictionary in entry.get("traffic", []):
-		for i in int(lane["count"]):
-			_cars.append({"node": _glow_quad(lane["color"], 1.0), "lane": lane, "start": (i + 0.37 * sin(i * 2.4)) / float(lane["count"])})
 	if entry.has("motes"):
 		_add_motes(entry["motes"])
 	shown.emit(entry)
 
 
 func _clear_extras() -> void:
-	_lamps.clear()
-	_cars.clear()
 	if is_instance_valid(_extras):
 		_extras.queue_free()
 	_extras = null
@@ -306,29 +294,6 @@ func _follow_pointer(delta: float) -> void:
 	_set_all("sway", _sway)
 
 
-func _animate_extras() -> void:
-	var steady := bool(Settings.get_value("reduced_flashes"))
-	for item in _lamps:
-		var lamp: Dictionary = item["lamp"]
-		var strength := 1.0
-		if lamp.get("blink", false):
-			strength = 0.7 if steady else pow(0.5 + 0.5 * sin(_age * 2.1 + float(lamp.get("phase", 0.0))), 3.0)
-		elif not steady:
-			strength = 0.90 + 0.06 * sin(_age * 2.3 + item["node"].position.x) + 0.04 * sin(_age * 7.1)
-		_glow_strength(item["node"], lamp["color"], strength)
-	for item in _cars:
-		var lane: Dictionary = item["lane"]
-		var path: PackedVector3Array = lane["path"]
-		var way := fposmod(float(item["start"]) + _age / float(lane["seconds"]), 1.0)
-		var along := way * (path.size() - 1)
-		var index := mini(int(along), path.size() - 2)
-		var node: MeshInstance3D = item["node"]
-		node.position = path[index].lerp(path[index + 1], along - index)
-		# Far traffic is smaller than a pixel, so it never shrinks below a visible glint.
-		node.scale = Vector3.ONE * maxf(1.2, absf(node.position.z) * float(lane["size"]))
-		_glow_strength(node, lane["color"], smoothstep(0.0, 0.18, way) * smoothstep(1.0, 0.82, way))
-
-
 func _glow_quad(color: Color, size: float) -> MeshInstance3D:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * size
@@ -346,12 +311,6 @@ func _glow_quad(color: Color, size: float) -> MeshInstance3D:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_extras.add_child(node)
 	return node
-
-
-func _glow_strength(node: MeshInstance3D, color: Color, strength: float) -> void:
-	var lit := color
-	lit.a *= strength
-	((node.mesh as QuadMesh).material as StandardMaterial3D).albedo_color = lit
 
 
 ## Specks of dust or pollen hanging in the air around the character.

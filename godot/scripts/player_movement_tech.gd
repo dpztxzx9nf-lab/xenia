@@ -22,6 +22,7 @@ const DIVE_HOLD := 0.18
 const DIVE_UP := 2.85
 const DIVE_SKID := 0.35
 const DIVE_RECOVER := 0.25
+const DIVE_POSE_IN := 0.10  # Seconds from the stride into the flying pose.
 const DUST_LIFE := 0.42
 const Parkour := preload("res://scripts/parkour_mantle.gd")
 
@@ -457,7 +458,7 @@ func _start_dive() -> void:
 	_burst_dust(6, 0.35)
 	_play("dive")
 	pose_kind = "dive"
-	pose_weight = 1.0
+	pose_weight = 0.0
 
 
 func _tick_dive_air(delta: float, up: Vector3) -> Dictionary:
@@ -469,7 +470,7 @@ func _tick_dive_air(delta: float, up: Vector3) -> Dictionary:
 	_ease_camera(delta, EYE_HEIGHT * (1.0 - DIVE_EYE), 0.0)
 	low_stance = true
 	pose_kind = "dive"
-	pose_weight = 1.0
+	pose_weight = move_toward(pose_weight, 1.0, delta / DIVE_POSE_IN)
 	if _dive_age > 1.15:
 		_land_dive(up)
 	return {"override": true, "tangent": planar, "radial": radial, "crouching": true, "sprinting": false}
@@ -519,17 +520,17 @@ func _tick_dive_recover(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 	if held:
 		_set_capsule_toward(SLIDE_HEIGHT, delta, 12.0)
 		_ease_camera(delta, 0.30, 0.0)
-		pose_kind = "slide"
 		low_stance = true
 		_force_crouch = true
 	else:
 		if _can_stand():
 			_set_capsule_toward(STAND_HEIGHT, delta, 10.0 * SkillTrees.modifier("slide_recovery_mult"))
 		_ease_camera(delta, 0.0, 0.0)
-		pose_kind = ""
-		pose_weight = move_toward(pose_weight, 0.0, delta / 0.14)
 		low_stance = false
 		_force_crouch = false
+	# Up off the belly into a crouch or a stand, never by way of the slide's kicked-out legs.
+	pose_kind = "prone"
+	pose_weight = move_toward(pose_weight, 0.0, delta / DIVE_RECOVER)
 	if _dive_age >= DIVE_RECOVER:
 		state = Move.NONE
 		if not held and _can_stand():

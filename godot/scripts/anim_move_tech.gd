@@ -13,6 +13,9 @@ const SLIDE_SPINE_BACK := 0.10
 const PRONE_PELVIS_Y := 0.24
 const PRONE_PITCH := -1.50  # Pelvis turned forward until the chest faces the ground.
 const DIVE_PITCH := -1.30
+const DIVE_PELVIS_Y := 0.36
+const LAND_TIME := 0.10  # From the flying pose down onto the belly.
+const LEG_REACH := 0.988  # Of the leg's length: long, with a soft knee.
 
 var h: Node3D
 var sk: Skeleton3D
@@ -21,6 +24,9 @@ var fwd := Vector3.FORWARD
 var right := Vector3.RIGHT
 var origin := Vector3.ZERO
 var phase := 0.5
+var _flat := 0.0  # 0 flying, 1 lying down
+var _shown_at := -10  # The frame a dive or prone pose was last shown.
+var _leg_long := {}
 
 
 func _init(human: Node3D) -> void:
@@ -60,6 +66,11 @@ func apply(kind: String, weight: float, move_phase: float) -> void:
 func bone(bone_name: String) -> Vector3:
 	var i := sk.find_bone(bone_name)
 	return sk.to_global(sk.get_bone_global_pose(i).origin)
+
+
+## Which way a side of the body lies along `right`.
+static func out(side: String) -> float:
+	return -1.0 if side == "l" else 1.0
 
 
 ## A point by metres right, up from the feet and ahead of the body's origin.
@@ -114,7 +125,10 @@ func point_foot(side: String, dir: Vector3, w: float) -> void:
 		return
 	var from := bone("ball_" + side) - bone("foot_" + side)
 	var want := from.normalized().slerp(dir.normalized(), w)
-	h._aim_bone(f, from, want)
+	# _aim_bone works in the skeleton's own space. World directions would twist the ankle by
+	# however far the body has turned.
+	var rig := sk.global_basis.orthonormalized().inverse()
+	h._aim_bone(f, rig * from, rig * want)
 
 
 func arm(side: String, hand: Vector3, pole: Vector3, w: float) -> void:
@@ -135,28 +149,85 @@ func _slide(w: float) -> void:
 	turn("neck_01", right, -0.26 * w)
 	turn("Head", right, -0.22 * w)
 	# Lead leg (left) stretched out ahead, knee a little bent, heel on the ground.
-	leg("l", at(0.11, 0.08, 0.78), at(0.16, 0.9, 1.3), w)
+	leg("l", at(-0.11, 0.08, 0.78), at(-0.16, 0.9, 1.3), w)
 	# Trailing leg folded under: knee down in front of the hip, shin tucked back.
-	leg("r", at(-0.16, 0.09, -0.22), at(-0.28, 0.02, 0.50), w)
+	leg("r", at(0.16, 0.09, -0.22), at(0.28, 0.02, 0.50), w)
 
 
 func _prone(w: float, diving: bool) -> void:
+	_settle(diving)
+	# Where the clip underneath stands and holds its hands, before the hips carry them off.
+	var before := {}
+	for side: String in ["l", "r"]:
+		before[side] = [bone("foot_" + side), bone("hand_" + side)]
 	var pelvis := bone("pelvis")
-	var want := PRONE_PELVIS_Y + (0.12 if diving else 0.0)
+	var want := lerpf(DIVE_PELVIS_Y, PRONE_PELVIS_Y, _flat)
+	var pitch := lerpf(DIVE_PITCH, PRONE_PITCH, _flat)
 	var target := pelvis + up * (want - height_of(pelvis))
 	move_pelvis_to(target, w)
-	turn("pelvis", right, (DIVE_PITCH if diving else PRONE_PITCH) * w)
+	turn("pelvis", right, pitch * w)
 	turn("spine_01", right, 0.08 * w)
 	turn("spine_02", right, 0.06 * w)
 	# Lift the head to look forward, sharing the bend between neck and head.
 	turn("neck_01", right, 0.62 * w)
 	turn("Head", right, 0.55 * w)
-	var kick := sin(phase * TAU) * 0.06 if diving else 0.0
-	leg("l", at(0.13, 0.17 + kick, -0.84), at(0.16, -0.6, -0.5), w)
-	leg("r", at(-0.13, 0.17 - kick, -0.80), at(-0.16, -0.6, -0.5), w)
-	# Toes pointed back, tops of the feet up.
-	point_foot("l", -fwd + up * 0.12, w)
-	point_foot("r", -fwd + up * 0.12, w)
+	# The way the front of the hips faces. Knees only ever bend that way, down or getting up.
+	var front := fwd.rotated(right, pitch * w)
+	for side: String in ["l", "r"]:
+		_trail_leg(side, before[side][0], front, w)
+		if String(h.get("_weapon")) == "":
+			_dive_arm(side, before[side][1], w)
+
+
+## Ease from flying to lying. A pose that has only just begun starts where it belongs.
+func _settle(diving: bool) -> void:
+	var frame := Engine.get_process_frames()
+	var goal := 0.0 if diving else 1.0
+	if frame - _shown_at > 8:
+		_flat = goal
+	elif frame != _shown_at:  # Other players' bodies are posed twice in one frame.
+		_flat = move_toward(_flat, goal, h.get_process_delta_time() / LAND_TIME)
+	_shown_at = frame
+
+
+## Forget the running or jumping stride underneath. Aiming a bent, half-turned limb straight
+## back would carry its twist along and wring the skin at the hip and knee.
+func _straighten(bones: Array[String], w: float) -> void:
+	for named in bones:
+		var i := sk.find_bone(named)
+		if i >= 0:
+			var rest := sk.get_bone_rest(i).basis.get_rotation_quaternion()
+			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(rest, w))
+
+
+## One leg stretched out behind its own hip.
+func _trail_leg(side: String, before: Vector3, front: Vector3, w: float) -> void:
+	_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w)
+	var hip := bone("thigh_" + side)
+	if not _leg_long.has(side):
+		_leg_long[side] = hip.distance_to(bone("calf_" + side)) + bone("calf_" + side).distance_to(bone("foot_" + side))
+	var lift := lerpf(0.31 + 0.03 * out(side), 0.085, _flat)
+	var aside := lerpf(0.12, 0.17, _flat)
+	var drop := height_of(hip) - lift
+	var long: float = float(_leg_long[side]) * (LEG_REACH - (0.02 * (1.0 - _flat) if side == "r" else 0.0))
+	var back := sqrt(maxf(long * long - drop * drop, 0.01))
+	var foot := at(aside * out(side), lift, (hip - origin).dot(fwd) - back)
+	var target := before.lerp(foot, w)
+	reach("thigh_" + side, "calf_" + side, "foot_" + side, target, hip.lerp(target, 0.5) + front * 0.7, 1.0)
+	# Toes pointed back, tops of the feet to the ground.
+	point_foot(side, -fwd - up * lerpf(0.45, 0.18, _flat), w)
+
+
+## Empty hands reach ahead in the air and lie beside the shoulders on the ground.
+func _dive_arm(side: String, before: Vector3, w: float) -> void:
+	_straighten(["upperarm_" + side, "lowerarm_" + side, "hand_" + side], w)
+	var shoulder := bone("upperarm_" + side)
+	var way := right * out(side)
+	var flying := shoulder + fwd * 0.44 + way * 0.05 + up * 0.02
+	var lying := shoulder + fwd * 0.20 + way * 0.10
+	lying += up * (0.05 - height_of(lying))
+	var pole := shoulder + way * 0.6 - up * 0.25
+	reach("upperarm_" + side, "lowerarm_" + side, "hand_" + side, before.lerp(flying.lerp(lying, _flat), w), pole, 1.0)
 
 
 func _vault(w: float, mantle: bool) -> void:
@@ -172,12 +243,12 @@ func _vault(w: float, mantle: bool) -> void:
 	turn("Head", right, 0.26 * over * w)
 	# Lead leg (left): hip flexed forward, knee bent backward so the shin hangs down and back,
 	# ready to land past the ledge. The knee pole stays ahead, so the knee never bends forward.
-	var lead := at(0.12, 0.50 + 0.02 * over, 0.30 + 0.12 * over)
-	leg("l", lead, at(0.16, 1.0, 1.2), over * w)
+	var lead := at(-0.12, 0.50 + 0.02 * over, 0.30 + 0.12 * over)
+	leg("l", lead, at(-0.16, 1.0, 1.2), over * w)
 	# Trailing leg (right): thigh angled down and back, knee bent backward so the heel
 	# tucks up behind the thigh. Pole ahead of the knee keeps the bend anatomical.
-	var trail := at(-0.15, 0.86, -0.62)
-	leg("r", trail, at(-0.18, 0.55, 0.9), over * w)
+	var trail := at(0.15, 0.86, -0.62)
+	leg("r", trail, at(0.18, 0.55, 0.9), over * w)
 	point_foot("r", -fwd - up * 0.6, over * w)
 	# Support hand (left) reaches down and out to the left, clear of the lead shin, toward the ledge top.
 	arm("l", at(-0.34, 0.50, 0.22), at(-0.9, 0.9, -0.2), over * w)

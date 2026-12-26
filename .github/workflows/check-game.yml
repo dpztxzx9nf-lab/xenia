@@ -4,6 +4,7 @@ on:
     paths:
       - 'godot/**'
       - 'scripts/check-game.py'
+      - 'scripts/optimize-glb.py'
       - '.github/workflows/check-game.yml'
       - '.github/workflows/publish-windows.yml'
 permissions:

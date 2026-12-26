@@ -53,6 +53,7 @@ func _ready() -> void:
 	_check_scene_height()
 	_check_climate_lift()
 	_check_reduced_flashes()
+	_check_recentre_and_fade()
 	print("%s  qa_storm_hazards  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
 
@@ -189,6 +190,10 @@ func _check_lightning() -> void:
 	ok("thunderclap lands on WorldStimuli", bolt.thunder_fired and WorldStimuli.strongest(dummy.global_position) != null, WorldStimuli.thunder)
 	var heard := WorldStimuli.strongest(dummy.global_position + Vector3(40, 0, 0))
 	ok("the clap carries far enough to stir a horde", heard != null and heard.kind == WorldStimuli.Kind.CRASH and heard.radius >= 120.0, heard.radius if heard else 0.0)
+	ok("nearby thunder still lets the bolt fade", bolt._bolt_age > 0.15, bolt._bolt_age)
+	WorldStimuli.thunder = 0.0
+	manager._after_weather(FRAME)
+	ok("physical thunder masking survives climate measurement", WorldStimuli.thunder > 0.5, WorldStimuli.thunder)
 
 	# Roofed shelter: same strike, no damage.
 	dummy.global_position = Vector3(12, 0.1, 0)
@@ -270,3 +275,18 @@ func _check_reduced_flashes() -> void:
 	ok("reduced flashes still keeps the bolt above AgX", LightningStrike.bolt_glow() > 1.2, LightningStrike.bolt_glow())
 	draft["reduced_flashes"] = was
 	Settings.preview(draft)
+
+
+func _check_recentre_and_fade() -> void:
+	dummy.global_position = Vector3(0.0, 0.1, 0.0)
+	dummy.health = 100.0
+	dummy.hits = 0
+	var bolt: LightningStrike = manager.strike_at(dummy.global_position, dummy)
+	bolt.set_physics_process(false)
+	var by := Vector3(800.0, 0.0, 0.0)
+	manager.shift_world(by)
+	dummy.global_position += by
+	pass_time(1.4)
+	ok("a recentred warning still hits the exposed target", dummy.hits == 1 and bolt.world_pos.distance_to(dummy.global_position) < 0.3, [dummy.hits, bolt.world_pos, dummy.global_position])
+	dummy.global_position = Vector3(0.0, 0.1, 0.0)
+	manager.shift_world(-by)

@@ -62,6 +62,12 @@ func watch(who: Node3D) -> void:
 		_targets.append(who)
 
 
+## The floating origin moved. The node itself already rode with its parent.
+func shift_world(by: Vector3) -> void:
+	world_pos += by
+	listener += by
+
+
 func begin() -> void:
 	phase = Phase.WARNING
 	warning_age = 0.0
@@ -104,6 +110,7 @@ func advance(delta: float) -> void:
 				_thunder()
 		Phase.DONE:
 			_flash_age += delta
+			_bolt_age += delta
 			if draws:
 				_fade_bolt()
 			if _flash_age > 1.4:

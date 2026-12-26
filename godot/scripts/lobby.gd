@@ -197,6 +197,8 @@ func _build_world() -> void:
 	_backdrop = preload("res://scripts/lobby_view.gd").new()
 	world_root.add_child(_backdrop)
 	_backdrop.show_wallpaper(Wallpapers.for_this_visit())
+	Joining.close()  # In case the way into the world led back here.
+	Joining.prepare(_backdrop.current)
 
 	_stage = Stage.new()
 	world_root.add_child(_stage)
@@ -1319,24 +1321,33 @@ func _on_play() -> void:
 	if _online_busy:
 		return
 	_online_busy = true
+	# The answer to the click comes first. Everything after this may take its time.
+	Joining.open()
+	await Joining.drawn()
+	if not is_inside_tree():
+		return
 	if Account.signed_in and not Account.account_id.is_empty() and Net.auto_action != "play":
 		var identity := Account.account_id
 		var result := await Account.social_request("social", {"place":"menu", "partyLaunch":1})
 		if not is_inside_tree() or identity != Account.account_id:
 			_online_busy = false
+			Joining.close()
 			return
 		if not result.get("ok",false) and not _party_state.is_empty():
 			_online_busy = false
+			Joining.close()
 			_show_notice("Couldn't check your party. Try again, or use Local Games offline.")
 			return
 		var state: Variant = result.get("body",{}).get("party")
 		if state is Dictionary and state.get("members",[]).size() > 1:
 			_online_busy = false
+			Joining.close()
 			if str(state.get("leader","")) != identity:
 				_show_notice("Your party leader chooses the game. Stay in the lobby to join together.")
 			else:
 				_launch_party("mmo")
 			return
+	Joining.tell(Joining.Stage.CONNECTING)
 	if _online_status:
 		_online_status.text = "Joining the online world..."
 	if Net.auto_action == "play" and not Account.checked and Account.has_saved_session():
@@ -1551,8 +1562,10 @@ func _connect_party(launch: Dictionary) -> void:
 	Net.entered.connect(_on_party_entered)
 	if mode == "zombies":
 		Net.enter_party(launch)
-	else:
-		Net.enter_shared()
+		return
+	Joining.open(Joining.Stage.CONNECTING)
+	await Joining.drawn()
+	Net.enter_shared()
 
 
 func _on_party_entered(online: bool) -> void:
@@ -1573,6 +1586,7 @@ func _on_party_entered(online: bool) -> void:
 	_notice_back.disabled = false
 	_private_set_busy(false)
 	if not online:
+		Joining.close()
 		Net.leave()
 		if launch.get("host",false):
 			Account.social_request("party/launch", {"op":"cancel","id":launch.get("id","")})
@@ -1582,7 +1596,10 @@ func _on_party_entered(online: bool) -> void:
 	if launch.get("host",false):
 		Net.party_launch_owner = identity
 	Account.social_request("social", {"place":"world"})
-	get_tree().change_scene_to_file("res://scenes/private_match.tscn" if mode == "zombies" else "res://scenes/play.tscn")
+	if mode == "zombies":
+		get_tree().change_scene_to_file("res://scenes/private_match.tscn")
+	else:
+		_enter_world()
 
 
 func _start_private(code: String, host: bool) -> void:
@@ -1737,11 +1754,26 @@ func _on_entered(online: bool) -> void:
 	if online and not await Net.prepare_mmo_spawn():
 		Net.leave()
 		_online_busy = false
+		Joining.close()
 		_show_notice("Could not load your MMO spawn. Try again so you return to the right place.")
 		return
 	if not is_inside_tree():
 		return
-	get_tree().change_scene_to_file("res://scenes/play.tscn")
+	_enter_world()
+
+
+## Over to the online world, behind the loading screen. play.tscn takes the screen down itself.
+func _enter_world() -> void:
+	Joining.open(Joining.Stage.LOADING)
+	await Joining.drawn()
+	if not is_inside_tree():
+		return
+	if get_tree().change_scene_to_file("res://scenes/play.tscn") == OK:
+		return
+	Joining.close()
+	Net.leave()
+	_online_busy = false
+	_show_notice("Could not open the online world. Try again.")
 
 
 func _lobby_shot() -> void:

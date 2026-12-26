@@ -224,6 +224,7 @@ func _ready() -> void:
 	_packs.append(PublicWorldEvents.new().pack_row())
 	_events.append_hotspot_packs(_packs)
 	super._ready()
+	Joining.beat(0.64)
 	player.safe_margin = COLLISION_MARGIN
 	_build_footing()
 	player.manual_respawn = true
@@ -267,6 +268,7 @@ func _ready() -> void:
 		_keeper = 1
 	elif Net.peers.is_empty():
 		_become_keeper()
+	Joining.beat(0.92)
 	_spawn_buggies()
 	if clan_bases and clan_bases.garage:
 		clan_bases.garage.apply_all()
@@ -290,6 +292,7 @@ func _ready() -> void:
 	add_child(preload("res://scripts/hud/idle_layers.gd").new())
 	warmup.add_hidden(self)
 	Net.world_ready()
+	Joining.enter(self)
 
 
 func _enter_tree() -> void:
@@ -333,12 +336,15 @@ func _make_world() -> void:
 	zone = LiveZone.new()
 	zone.name = "Zone"
 	add_child(zone)
+	Joining.beat(0.40)
 	zone.build()
+	Joining.beat(0.48)
 	# All of it, before anyone is put down in it.
 	var at := Places.arrival(Net.slot)
 	zone.look_from(at.x, at.z)
 	zone.hold_solid([Vector2(at.x, at.z)] as Array[Vector2])
 	zone.load_all()
+	Joining.beat(0.58)
 	preload("res://scripts/map_kit.gd").hold_effects(zone)
 
 
@@ -386,6 +392,7 @@ func _furnish() -> void:
 	add_child(forts)
 	_give_field_kit()
 	_run_view.top = FieldHud.BELOW
+	Joining.beat(0.70)
 	loot = LootCrates.new()
 	loot.setup(zone, player, not Net.using_dedicated)
 	add_child(loot)
@@ -405,6 +412,7 @@ func _furnish() -> void:
 	wrecks.setup(zone, player, not Net.using_dedicated)
 	wrecks.loot = loot
 	add_child(wrecks)
+	Joining.beat(0.75)
 	landmarks = Landmarks.new()
 	landmarks.setup(zone, player, not Net.using_dedicated)
 	add_child(landmarks)
@@ -432,6 +440,7 @@ func _furnish() -> void:
 	trading.setup(self, zone, player)
 	add_child(trading)
 	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
+	Joining.beat(0.80)
 	throwables = Throwables.install(self, zone, player)
 	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
 	preload("res://scripts/train/freight_train_manager.gd").install(self, zone, player)
@@ -456,6 +465,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
+	Joining.beat(0.84)
 	raids = preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player)
 	add_child(raids)
 	add_child(preload("res://scripts/weapon_mods/weapon_mod_system.gd").boot(self, zone, player))
@@ -479,6 +489,7 @@ func _furnish() -> void:
 		skill_trees.changed.connect(player._on_skills_changed)
 	add_child(preload("res://scripts/world_bosses/world_boss_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
+	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/settlement/settlement_manager.gd").boot(self, zone, player))

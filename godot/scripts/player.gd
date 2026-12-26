@@ -1969,7 +1969,7 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()

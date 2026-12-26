@@ -37,13 +37,13 @@ const NEAREST := 0.4
 const FARTHEST := 3.6
 const ORBIT := 2.8
 const CLOSE := 0.62
+const OPENING := 0.85  # Where the globe settles over the player when it opens.
+const OPENING_FROM := 1.3
 const MOST_NORTH := 1.35
 const TILT := 0.98
-const LEAN_BACK := 0.3  # Look from a little south, so the pins stand up.
 const DRAG := 6.0
 const HIT := 17.0
 const SPIN_FADE := 2.6
-const KEY_SPIN := 1.3
 const DRAINS_FROM := 1.3  # As the plates of unclaimed bases.
 const LARGEST_VIEW := 1920.0
 
@@ -856,14 +856,16 @@ func _on_shown() -> void:
 	hovered = &""
 	if not on or map == null:
 		return
-	# Come in from a little further out and to the west, and settle over the player.
+	# Open right over the player, close enough to know the place, and settle a little nearer.
 	var me := map.player_spot()
 	_spin = Vector2.ZERO
-	_goal = look_of(way_of(me if me.is_finite() else Vector2.ZERO)) * 0.55 - Vector2(0, LEAN_BACK)
-	_look = _goal - Vector2(0.55, 0.0)
-	_going = true
-	_want_far = ORBIT
-	_far = FARTHEST
+	_moved = Vector2.ZERO
+	_goal = look_of(way_of(me if me.is_finite() else Vector2.ZERO))
+	_look = _goal
+	_going = false
+	_want_far = OPENING
+	_far = OPENING_FROM
+	_ground = _land(spot_of(_front()))
 
 
 ## Turn to a world place and come close.
@@ -931,18 +933,8 @@ func _fit() -> void:
 	_vp.scaling_3d_scale = get_tree().root.scaling_3d_scale
 
 
+## Only the mouse turns and zooms the globe; the keys and sticks that walk leave it alone.
 func _steer(delta: float) -> void:
-	var push := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
-	var pads := Input.get_connected_joypads()
-	if not pads.is_empty():
-		var stick := Vector2(Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X), -Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y))
-		push += stick if stick.length() > 0.2 else Vector2.ZERO
-		var pull := Input.get_joy_axis(pads[0], JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(pads[0], JOY_AXIS_TRIGGER_LEFT)
-		if absf(pull) > 0.1:
-			_want_far = clampf(_want_far * exp(-pull * delta * 1.6), NEAREST, FARTHEST)
-	if push != Vector2.ZERO:
-		_going = false
-		_spin = _spin.lerp(push * KEY_SPIN * minf(_far * 0.6, 1.0), 1.0 - exp(-delta * 9.0))
 	_far = lerpf(_far, _want_far, 1.0 - exp(-delta * 6.5))
 	if _pressing:
 		_look += _moved

@@ -92,6 +92,10 @@ func apply(delta: float) -> void:
 		_last_frame = frame
 		_sample_and_smooth(delta, origin, up)
 
+	# Lying or flying, the feet point backwards and so would the knees. Let go at once.
+	if float(h.get("_move_tech_weight")) > 0.01 and str(h.get("_move_tech_kind")) in ["dive", "prone"]:
+		_weight = 0.0
+
 	if _weight <= 0.001:
 		return
 

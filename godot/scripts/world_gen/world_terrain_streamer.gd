@@ -23,7 +23,10 @@ const SOLID_REACH := 150.0
 ## Solid tiles stay this much longer, so walking a border does not rebuild them.
 const SOLID_KEEP := 60.0
 const RETHINK := 24.0
-const BUDGET_USEC := 2500
+const BUDGET_USEC := 1200
+## A slope less than this is never steep enough to throw a shadow, however low the sun stands: see
+## LOWEST_LIGHT in world_atmosphere.gd. Along a diagonal the ground may be steeper than either way.
+const SHADES_FROM := 0.09
 const SIGHT := 10000.0
 
 var field: WorldField
@@ -346,12 +349,12 @@ func _make_tile(tile: WorldTile) -> Node3D:
 	var node := Node3D.new()
 	node.name = "Ring%d_%d_%d" % [tile.level, tile.ix, tile.iz]
 	node.visible = false
-	_add_mesh(node, "Land", tile.land, _land_paint, tile.level == 0)
+	_add_mesh(node, "Land", tile.land, _land_paint, tile.level == 0 and tile.steep > SHADES_FROM)
 	_add_mesh(node, "Road", tile.road, _road_paint, false)
 	_add_mesh(node, "Sea", tile.water, _water_paint, false)
 	_add_mesh(node, "River", tile.river, _water_paint, false)
-	_add_mesh(node, "Standing", tile.standing, WorldShapes.paint(), true)
-	_add_mesh(node, "Strewn", tile.strewn, WorldShapes.paint(), false)
+	_add_mesh(node, "Standing", tile.standing, WorldShapes.paint(), true, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	_add_mesh(node, "Strewn", tile.strewn, WorldShapes.paint(), false, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	if tile.props.has(&"wires"):
 		var wires := MeshInstance3D.new()
 		wires.name = "Wires"
@@ -366,11 +369,11 @@ func _make_tile(tile: WorldTile) -> Node3D:
 	return node
 
 
-static func _add_mesh(into: Node3D, named: String, arrays: Array, paint: Material, shadow: bool) -> void:
+static func _add_mesh(into: Node3D, named: String, arrays: Array, paint: Material, shadow: bool, packed := 0) -> void:
 	if arrays.is_empty():
 		return
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, packed)
 	mesh.surface_set_material(0, paint)
 	var piece := MeshInstance3D.new()
 	piece.name = named

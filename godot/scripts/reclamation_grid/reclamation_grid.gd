@@ -21,6 +21,7 @@ const DOCK_REACH := 4.0
 const TRAIN_DOCK := 38.0
 const ESCORT_REACH := 42.0
 const HUM_REACH := 28.0
+const HUM_ROUND := 0.8
 const GLOW_REACH := 36.0
 const COST := {Sites.Kind.SUBSTATION: 10, Sites.Kind.REPEATER: 7, Sites.Kind.SWITCH: 5, Sites.Kind.DOCK: 0, Sites.Kind.POLE: 6}
 const ESCORT_PAY := 85
@@ -52,7 +53,8 @@ var radio_static: Dictionary = {}  # town id -> true while its feed is cut
 var _shown := true
 var _offer := ""
 var _storm_wait := STORM_EVERY
-var _hum_wait := 0.0
+var _hum_due := 0.0  # how many sites are owed their hum
+var _hum_next := 0
 var _bound_poles := false
 var _rules := false
 var _held_train := false
@@ -140,14 +142,13 @@ func offered() -> String:
 
 func present(delta: float) -> void:
 	_storm_wait = maxf(0.0, _storm_wait - delta)
-	_hum_wait = maxf(0.0, _hum_wait - delta)
 	_watch_storm()
 	_watch_train()
 	_watch_escort()
 	if not _shown:
 		return
 	_paint_all()
-	_pulse()
+	_pulse(delta)
 	_bind_poles()
 
 
@@ -906,11 +907,14 @@ func _tend_hum(view: Node3D, on: bool) -> void:
 			hum.stop()
 
 
-func _pulse() -> void:
-	if _hum_wait > 0.0:
-		return
-	_hum_wait = 0.8
-	for i in mini(views.size(), nodes.size()):
+## Every site hums afresh each HUM_ROUND seconds, a few of them each frame.
+func _pulse(delta: float) -> void:
+	var sites := mini(views.size(), nodes.size())
+	_hum_due = minf(_hum_due + delta * sites / HUM_ROUND, sites)
+	while _hum_due >= 1.0:
+		_hum_due -= 1.0
+		_hum_next = (_hum_next + 1) % sites
+		var i := _hum_next
 		if not bool(nodes[i]["online"]):
 			WorldStimuli.silence(views[i])
 			continue

@@ -27,6 +27,10 @@ const PowerFeed := preload("res://scripts/world_gen/poi_power_feed.gd")
 const SEARCH_REACH := 2.1
 const STREAM_EVERY := 0.2
 const NEAR := 24.0  # From the middle of a place: nothing in it is in reach from further off.
+## What stands in an open shell of the kits is put away from this far off, and back once nearer than
+## the other. Nothing of it but the boards over the openings can be made out from outside by then.
+const ROOM_GONE := 90.0
+const ROOM_BACK := 78.0
 const LIVE := 130.0  # Rooms further off than this tell nobody of their light.
 ## Real lights inside, all places together. The rest of the lit ones only look it.
 const REAL_LIGHTS := 5
@@ -55,6 +59,7 @@ var _no_fake: Node3D
 var dice := RandomNumberGenerator.new()
 var _feed: PowerFeed
 var _was_busy := false
+var _away: Dictionary[Room, bool] = {}
 
 
 static func boot(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> Node3D:
@@ -94,6 +99,10 @@ func _ready() -> void:
 			_wire_door(door)
 	for room in rooms:
 		_wire_room(room)
+		# The sun does not shine in here, so nothing inside throws a shadow of it.
+		for piece: GeometryInstance3D in room.find_children("*", "GeometryInstance3D", true, false):
+			if not room.barriers.any(func(board: Node3D) -> bool: return board.is_ancestor_of(piece)):
+				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _no_fake:
 		_no_fake.rival = _rival
 	var gens: Variant = get_parent().get("poi_gens")
@@ -104,6 +113,7 @@ func _ready() -> void:
 		_player.net_swing.connect(_on_swing)
 	if lod and _player:
 		lod.stream(_player.global_position)
+		_put_away_rooms()
 
 
 func _wire_door(door: Door) -> void:
@@ -149,10 +159,26 @@ func _process(delta: float) -> void:
 	if _stream_wait <= 0.0 and lod and _player:
 		_stream_wait = STREAM_EVERY
 		lod.stream(_player.global_position)
+		_put_away_rooms()
 		_share_light()
 	elif _player and _feed and (_feed.busy() or _was_busy):
 		_share_light()
 	_was_busy = _feed != null and _feed.busy()
+
+
+## The rooms of the two-storey buildings go with their other insides, see world_lod_streamer.gd.
+func _put_away_rooms() -> void:
+	for room in rooms:
+		if room.get_parent() != self:
+			continue
+		var was: bool = _away.get(room, false)
+		var gone := room.global_position.distance_to(_player.global_position) > (ROOM_BACK if was else ROOM_GONE)
+		if gone == was:
+			continue
+		_away[room] = gone
+		for part in room.get_children():
+			if part is Node3D and part is not Room.Barrier:
+				(part as Node3D).visible = not gone
 
 
 ## The main breaker was thrown home. Whatever the wall switches said, the place lights up.

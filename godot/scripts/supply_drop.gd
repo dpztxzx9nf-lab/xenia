@@ -32,15 +32,20 @@ func build_cargo(ground: Callable) -> void:
 func _chute(ground: Callable) -> void:
 	# Heights of the cloth from the middle outwards, with slack folds between the cords.
 	var rings := [[0.12, 0.62], [0.45, 0.7], [0.8, 0.34], [1.0, 0.03]]
+	# Every corner of the cloth is shared by four pieces, and asking for the ground is slow.
+	var cloth: Dictionary[Vector2i, Vector3] = {}
+	for ring_at in rings.size():
+		for gore in GORES:
+			cloth[Vector2i(ring_at, gore)] = _cloth(rings[ring_at], gore, ground)
 	for gore in GORES:
 		var tint := ORANGE if gore % 2 == 0 else CREAM
 		for ring_at in rings.size() - 1:
 			var corners: Array[Vector3] = []
 			for step: Array in [[ring_at + 1, gore + 1], [ring_at + 1, gore], [ring_at, gore], [ring_at, gore + 1]]:
-				corners.append(_cloth(rings[step[0]], step[1], ground))
+				corners.append(cloth[Vector2i(step[0], step[1] % GORES)])
 			quad("canvas", corners[0], corners[1], corners[2], corners[3], tint)
 	for gore in range(0, GORES, 3):
-		var edge := _cloth(rings[-1], gore, ground) + Vector3(0, 0.03, 0)
+		var edge := cloth[Vector2i(rings.size() - 1, gore)] + Vector3(0, 0.03, 0)
 		rod("flat", edge, Vector3(-0.78, 1.0, 0.4 if gore % 2 else -0.4), 0.012, 0.012, Color("D8CFB8"), 4, false)
 
 

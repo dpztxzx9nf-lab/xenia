@@ -1084,6 +1084,8 @@ func _tick_sleep(delta: float) -> void:
 	if _lamp_wait <= 0.0 and _stir():
 		return
 	if player == null:
+		if _lamp_wait <= 0.0:
+			_lamp_wait = LAMP_EVERY
 		return
 	var reach := Variants.WAKE_WALK * WorldStimuli.step_scale()
 	if Variants.creeping(player):

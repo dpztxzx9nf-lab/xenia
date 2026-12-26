@@ -8,6 +8,8 @@ const GEAR := preload("res://scripts/zombie_gear.gd")
 const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
 const BELOW := 400.0
 
+const TWIN := 0.4  # Metres. How large anything else is shown here.
+
 var raiders := false  # Whether raiders walk this world too.
 var _frames := 0
 
@@ -51,6 +53,49 @@ func _ready() -> void:
 		GEAR.strap_pack(body._dst, look, true)
 	if raiders:
 		preload("res://scripts/raiders/raider_mesh.gd").warm_up(self, under + Vector3(-3.0, -2.2, -3.0))
+
+
+## Draws one of everything in the world that is put away for now, as the cargo of a supply run is,
+## small and out of sight. The first time each kind of paint is drawn its shader is made, and that
+## has to be now and not on the frame a run starts.
+func add_hidden(world: Node3D) -> void:
+	var seen: Dictionary[Array, bool] = {}
+	var under := Vector3.UP * (Boot.PLANET_RADIUS - BELOW)
+	for piece: MeshInstance3D in world.find_children("*", "MeshInstance3D", true, false):
+		if piece.mesh == null or piece.skin != null or piece.is_visible_in_tree() or is_ancestor_of(piece) or piece.get_viewport() != world.get_viewport():
+			continue
+		var long := piece.get_aabb().get_longest_axis_size()
+		if long <= 0.0:
+			continue
+		var fresh := false
+		for i in piece.mesh.get_surface_count():
+			var key := _kind(piece.get_active_material(i))
+			if not key.is_empty() and not seen.has(key):
+				seen[key] = true
+				fresh = true
+		if not fresh:
+			continue
+		var twin := MeshInstance3D.new()
+		twin.mesh = piece.mesh
+		twin.material_override = piece.material_override
+		for i in piece.mesh.get_surface_count():
+			twin.set_surface_override_material(i, piece.get_surface_override_material(i))
+		twin.scale = Vector3.ONE * (TWIN / long)
+		add_child(twin)
+		var place := seen.size() - 1
+		twin.global_position = under + Vector3((place % 16) * 0.5 - 4.0, 4.0 + (place / 16) * 0.5, 0) - twin.scale * piece.get_aabb().get_center()
+
+
+## What decides which shader a paint needs. Two of the same colours are two kinds only if that differs.
+static func _kind(coat: Material) -> Array:
+	if coat is ShaderMaterial:
+		return [(coat as ShaderMaterial).shader]
+	var plain := coat as BaseMaterial3D
+	if plain == null:
+		return []
+	return [plain.shading_mode, plain.transparency, plain.blend_mode, plain.cull_mode, plain.billboard_mode, plain.specular_mode, plain.texture_filter,
+		plain.vertex_color_use_as_albedo, plain.vertex_color_is_srgb, plain.emission_enabled, plain.normal_enabled, plain.rim_enabled, plain.clearcoat_enabled,
+		plain.no_depth_test, plain.fixed_size, plain.disable_receive_shadows, plain.uv1_triplanar, plain.grow, plain.distance_fade_mode, plain.next_pass != null]
 
 
 func _process(_delta: float) -> void:

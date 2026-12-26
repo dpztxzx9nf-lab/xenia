@@ -15,10 +15,14 @@ const Quality := preload("res://scripts/graphics_quality.gd")
 const WIDEST := 45.0  # A prop larger than this is joined in the parts it consists of.
 const FEWEST := 2
 const CELL := 24.0  # What lies about in a wide place is joined by squares of this size.
+const CROWD_CELL := 40.0  # The same for what stands about in crowds.
 const REJOIN := 1.0
 const WATCHED_EACH_FRAME := 16
 const WATCH_REACH := 60.0
 const LISTED_EVERY := 0.5
+const BUDGET_USEC := 1000  # What joining may take of a frame. All at once it was a stall of 50 ms and more.
+## Set by world_perf_culler.gd on a piece whose shadow it holds back: what the piece casts up close.
+const HELD := &"held_shadow"
 
 ## The branches of the world that are looked through.
 const BRANCHES: Array[StringName] = [
@@ -46,6 +50,7 @@ class Batch extends RefCounted:
 	var pieces: Array[MeshInstance3D] = []
 	var stands: Array[Transform3D] = []  # Where each piece is, seen from the root.
 	var layers: PackedInt32Array = []
+	var casts: PackedInt32Array = []
 	var coats: Array[Material] = []
 	var tints: PackedColorArray = []
 	var reach := 0.0
@@ -59,6 +64,13 @@ var _batch_of: Dictionary[int, Batch] = {}
 var _banned: Dictionary[int, bool] = {}
 var _roots: Dictionary[int, bool] = {}  # Nodes that come and go by themselves.
 var _waiting: Dictionary[Node3D, float] = {}
+## What is being joined a little each frame: what is still to be looked through, what was found
+## fit, and then the groups that become a mesh each.
+var _top: Node3D
+var _unseen: Array[Node] = []
+var _found: Array[MeshInstance3D] = []
+var _jobs: Array[Array] = []  # [root, pieces]
+var _slow := false  # Whether _join() leaves its work for later.
 var _paints: Dictionary[Array, StandardMaterial3D] = {}
 var _looks: Dictionary[Material, Array] = {}
 var _shapes: Dictionary[Mesh, Array] = {}
@@ -102,18 +114,66 @@ func _again(top: Node3D) -> void:
 		_waiting[top] = REJOIN
 
 
-## Join what can be joined under `top`, prop by prop.
+## Begin to join what is under `top`, and do some more of it on each frame.
+func _begin(top: Node3D) -> void:
+	_top = top
+	_unseen.assign([top])
+	_found.clear()
+
+
+## True as long as there is something left to do.
+func _work_on() -> bool:
+	var until := Time.get_ticks_usec() + BUDGET_USEC
+	while Time.get_ticks_usec() < until:
+		if not _jobs.is_empty():
+			var job: Array = _jobs.pop_back()
+			if is_instance_valid(job[0]) and (job[0] as Node3D).is_inside_tree():
+				var left: Array[MeshInstance3D] = []
+				for piece: Variant in job[1]:
+					# It may have been broken or put away since it was found.
+					if is_instance_valid(piece) and piece.is_inside_tree() and job[0].is_ancestor_of(piece) and _fits(piece, job[0]) \
+							and piece.is_visible_in_tree() == job[0].is_visible_in_tree():
+						left.append(piece)
+				_join_now(job[0], left)
+			continue
+		if not is_instance_valid(_top) or not _top.is_inside_tree():
+			_top = null
+			_unseen.clear()
+			_found.clear()
+			_looks.clear()
+			_shapes.clear()
+			return false
+		if not _unseen.is_empty():
+			var node: Variant = _unseen.pop_back()
+			if is_instance_valid(node):
+				_unseen.append_array(node.get_children())
+				if node is MeshInstance3D and node != _top and _fits(node, _top):
+					_found.append(node)
+			continue
+		_slow = true
+		_sort_out(_top, _found.filter(func(piece: Variant) -> bool: return is_instance_valid(piece) and piece.is_inside_tree()))
+		_slow = false
+		_found.clear()
+		_top = null
+	return true
+
+
+## Join what can be joined under `top` now, prop by prop. For the loading screen.
 func join(top: Node3D) -> void:
 	var found: Array[MeshInstance3D] = []
 	for node: MeshInstance3D in top.find_children("*", "MeshInstance3D", true, false):
 		if _fits(node, top):
 			found.append(node)
+	_sort_out(top, found)
+	_looks.clear()
+	_shapes.clear()
+
+
+func _sort_out(top: Node3D, found: Array[MeshInstance3D]) -> void:
 	if top.name in CROWDS:
 		_square_up(top, found.filter(func(piece: MeshInstance3D) -> bool: return piece.is_visible_in_tree()))
 	elif found.size() >= FEWEST:
 		_part(top, found)
-	_looks.clear()
-	_shapes.clear()
 
 
 ## A piece that was made after the world was: its prop is joined once it has been left alone a while.
@@ -141,8 +201,11 @@ func _process(delta: float) -> void:
 			continue
 		_waiting[root] -= delta
 		if _waiting[root] <= 0.0:
-			_waiting.erase(root)
-			join(root)
+			if _top == null and _jobs.is_empty():
+				_waiting.erase(root)
+				_begin(root)
+	if _top != null or not _jobs.is_empty():
+		_work_on()
 	_near_wait -= delta
 	if _near_wait <= 0.0:
 		_near_wait = LISTED_EVERY
@@ -264,8 +327,9 @@ func _part(root: Node3D, found: Array[MeshInstance3D]) -> void:
 func _square_up(root: Node3D, found: Array[MeshInstance3D]) -> void:
 	var home := root.global_transform.affine_inverse()
 	var cells: Dictionary[Vector3i, Array] = {}
+	var wide := CROWD_CELL if root.name in CROWDS else CELL
 	for piece in found:
-		cells.get_or_add(Vector3i((home * piece.global_position / CELL).floor()), []).append(piece)
+		cells.get_or_add(Vector3i((home * piece.global_position / wide).floor()), []).append(piece)
 	for cell in cells:
 		var close: Array[MeshInstance3D] = []
 		close.assign(cells[cell])
@@ -277,11 +341,25 @@ func _square_up(root: Node3D, found: Array[MeshInstance3D]) -> void:
 func _join(root: Node3D, found: Array[MeshInstance3D]) -> void:
 	if found.size() < FEWEST:
 		return
+	if _slow:
+		_jobs.append([root, found])
+	else:
+		_join_now(root, found)
+
+
+## What a piece casts when it is near enough to.
+static func _casts(piece: GeometryInstance3D) -> GeometryInstance3D.ShadowCastingSetting:
+	return piece.get_meta(HELD, piece.cast_shadow)
+
+
+func _join_now(root: Node3D, found: Array[MeshInstance3D]) -> void:
+	if found.size() < FEWEST:
+		return
 	var sorts: Dictionary[Array, Array] = {}
 	for piece in found:
 		var look := _look(piece.get_active_material(0))
 		# Painted with the colours of its corners or in one colour: the joined mesh is the same.
-		sorts.get_or_add([look.slice(0, 5), piece.cast_shadow, piece.layers, piece.visibility_range_end <= 0.0], []).append(piece)
+		sorts.get_or_add([look.slice(0, 5), _casts(piece), piece.layers, piece.visibility_range_end <= 0.0], []).append(piece)
 	var batch := Batch.new()
 	batch.root = root
 	var home := root.global_transform.affine_inverse()
@@ -294,6 +372,8 @@ func _join(root: Node3D, found: Array[MeshInstance3D]) -> void:
 	for piece in batch.pieces:
 		_batch_of[piece.get_instance_id()] = batch
 		piece.layers = 0
+		piece.remove_meta(HELD)
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # The joined mesh throws it.
 		piece.visibility_changed.connect(_on_seen.bind(piece))
 		piece.tree_exiting.connect(_on_gone.bind(piece))
 
@@ -324,6 +404,7 @@ func _merge(batch: Batch, home: Transform3D, sort: Array, found: Array) -> void:
 		batch.pieces.append(piece)
 		batch.stands.append(stand)
 		batch.layers.append(piece.layers)
+		batch.casts.append(_casts(piece))
 		batch.coats.append(coat)
 		batch.tints.append(coat.albedo_color)
 	var arrays := []
@@ -430,6 +511,7 @@ func _break(batch: Batch, why: MeshInstance3D) -> void:
 		piece.visibility_changed.disconnect(_on_seen)
 		piece.tree_exiting.disconnect(_on_gone)
 		piece.layers = batch.layers[i]
+		piece.cast_shadow = batch.casts[i] as GeometryInstance3D.ShadowCastingSetting
 	batches.erase(batch)
 	_near.erase(batch)
 	if is_instance_valid(why):
@@ -440,11 +522,15 @@ func _break(batch: Batch, why: MeshInstance3D) -> void:
 
 func _list_near() -> void:
 	_near.clear()
-	batches = batches.filter(func(batch: Batch) -> bool: return is_instance_valid(batch.root))
 	var camera := _world.get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	for batch in batches:
-		if is_instance_valid(batch.root) and batch.root.is_visible_in_tree() \
-				and batch.shown[0].global_position.distance_to(camera.global_position) < WATCH_REACH + batch.reach:
+	var here := camera.global_position
+	for i in range(batches.size() - 1, -1, -1):
+		var batch := batches[i]
+		if not is_instance_valid(batch.root):
+			batches.remove_at(i)
+			continue
+		var far := WATCH_REACH + batch.reach
+		if batch.shown[0].global_position.distance_squared_to(here) < far * far and batch.root.is_visible_in_tree():
 			_near.append(batch)

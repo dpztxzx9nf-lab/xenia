@@ -32,6 +32,51 @@ static func give(body: MeshInstance3D) -> MeshInstance3D:
 	return double
 
 
+## A coarse copy of something that is not skinned, for its shadow only: nowhere further from the
+## shape than `within` metres. Null if the mesh cannot be made much simpler.
+static func thin(mesh: ArrayMesh, within := 0.03) -> ArrayMesh:
+	if mesh == null or mesh.get_surface_count() != 1:
+		return null
+	if _slim.has(mesh):
+		return _slim[mesh]
+	_slim[mesh] = null
+	var full := mesh.surface_get_arrays(0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = full[Mesh.ARRAY_VERTEX]
+	arrays[Mesh.ARRAY_NORMAL] = full[Mesh.ARRAY_NORMAL]
+	arrays[Mesh.ARRAY_INDEX] = full[Mesh.ARRAY_INDEX]
+	if arrays[Mesh.ARRAY_INDEX] == null:
+		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()))
+	var tool := ImporterMesh.new()
+	tool.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	tool.generate_lods(60.0, 25.0, [])
+	var order := PackedInt32Array()
+	for level in tool.get_surface_lod_count(0):
+		if tool.get_surface_lod_size(0, level) <= within:
+			order = tool.get_surface_lod_indices(0, level)
+	if order.is_empty():
+		return null
+	# Only the corners that are left.
+	var from: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var place: Dictionary[int, int] = {}
+	var points := PackedVector3Array()
+	for i in order.size():
+		var corner := order[i]
+		if not place.has(corner):
+			place[corner] = points.size()
+			points.append(from[corner])
+		order[i] = place[corner]
+	var kept := []
+	kept.resize(Mesh.ARRAY_MAX)
+	kept[Mesh.ARRAY_VERTEX] = points
+	kept[Mesh.ARRAY_INDEX] = order
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, kept)
+	_slim[mesh] = made
+	return made
+
+
 ## One of the coarser levels the mesh was imported with, with only the corners that it uses.
 static func _coarse(mesh: ArrayMesh) -> ArrayMesh:
 	if mesh == null or mesh.get_surface_count() != 1 or mesh.get_blend_shape_count() > 0:

@@ -179,7 +179,8 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 		_using_range_mesh = preload("res://scripts/range_character_look.gd").apply(body, _dst, female)
 	for node in body.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
-		mi.extra_cull_margin = maxf(mi.extra_cull_margin, 2.0)
+		# No wider: a camera within the margin gets the finest level of the mesh, however small it is drawn.
+		mi.extra_cull_margin = maxf(mi.extra_cull_margin, 0.6)
 		if _has_skin_mesh and mi.is_in_group(&"skin_visible_surface"):
 			preload("res://scripts/shadow_double.gd").give(mi)
 	_pairs.clear()

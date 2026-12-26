@@ -80,6 +80,7 @@ var _query := PhysicsRayQueryParameters3D.new()
 var _pressing := false
 var _held := 0.0
 var _asked := false  # Whether anyone asked for the key since the last frame.
+var _listening := 0  # Which flocks listen in this frame.
 var _loose := true  # Off, nothing wild is raised by itself. For checks.
 
 
@@ -507,13 +508,18 @@ func _raise_perch() -> void:
 
 
 ## Crows hear for each other: one goes, and the others are off just behind it.
+## Each flock listens every fourth frame.
 func _mind_flocks() -> void:
-	for flock in flocks:
+	_listening = (_listening + 1) % 4
+	for i in flocks.size():
+		var flock := flocks[i]
 		var at: Vector3 = flock["at"]
 		if is_instance_valid(flock["fence"]) and flock["fence"].broken:
 			for bird: Bird in flock["birds"]:
 				bird.homeless = true
 				bird.startle(at + Vector3(1, 0, 0), 0.01)
+			continue
+		if i % 4 != _listening:
 			continue
 		if not (flock["birds"] as Array).any(func(bird: Bird) -> bool: return bird.mood == Bird.Mood.PERCHED):
 			continue
@@ -526,8 +532,8 @@ func _mind_flocks() -> void:
 				if (who[0] as Vector3).distance_to(at) < [3.0, 5.0, 13.0][who[1]]:
 					from = who[0]
 		if from.is_finite():
-			for i in flock["birds"].size():
-				flock["birds"][i].startle(from, 0.02 + i * dice.randf_range(0.06, 0.2))
+			for n in flock["birds"].size():
+				flock["birds"][n].startle(from, 0.02 + n * dice.randf_range(0.06, 0.2))
 
 
 # The key

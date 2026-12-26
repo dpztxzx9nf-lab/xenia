@@ -64,7 +64,13 @@ var match_hit: Callable
 var manual_respawn := false
 var match_controls_locked := false
 var chat_controls_locked := false
-var overlay_locked := false
+var joining_locked := false
+var _overlay_locked := false
+var overlay_locked: bool:
+	get:
+		return _overlay_locked or joining_locked
+	set(value):
+		_overlay_locked = value
 ## Set while this player is a passenger who can still aim and fire from the seat.
 var ride_vehicle: Node3D = null
 ## Fast-rope landings skip any leftover fall hurt.

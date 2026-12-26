@@ -74,6 +74,7 @@ var _seconds := 0.0
 var _last := 0
 var _wanted: Array[String] = []  # Files on their way.
 var _covers_3d := false
+var _locked_player: WeakRef
 var _turn := 0  # Goes up whenever the screen opens or closes, so an old wait knows it is over.
 
 
@@ -101,6 +102,9 @@ func open(now := Stage.JOINING) -> void:
 	if active:
 		tell(now)
 		return
+	# A retry or a party launch reopens the screen after close() released its picture.
+	if _wanted.is_empty():
+		prepare()
 	_turn += 1
 	active = true
 	_part = 0.0
@@ -155,6 +159,7 @@ func enter(world: Node) -> void:
 	if not active:
 		return
 	tell(Stage.ENTERING)
+	hold_player(world.get("player"))
 	_to_front.call_deferred()
 	var turn := _turn
 	_cover_3d(false)
@@ -168,6 +173,7 @@ func enter(world: Node) -> void:
 		if not is_instance_valid(world) or not world.is_inside_tree():
 			close()
 			return
+		hold_player(world.get("player"))
 		var now := Time.get_ticks_msec()
 		steady = steady + 1 if now - before < STEADY * 1000.0 and is_instance_valid(world.get("player")) else 0
 		before = now
@@ -185,6 +191,7 @@ func close() -> void:
 		return
 	_turn += 1
 	active = false
+	_release_player()
 	_goal = 0.0
 	_cover_3d(false)
 	hide()
@@ -194,6 +201,28 @@ func close() -> void:
 	for key: String in ["plate", "sky"]:
 		_picture.set_shader_parameter(key, null)
 	closed.emit()
+
+
+## The world keeps running behind the picture; only the local player's controls wait.
+func hold_player(body: Variant) -> void:
+	if not active or not is_instance_valid(body) or body.get("joining_locked") == null:
+		return
+	if _locked_player != null and _locked_player.get_ref() == body:
+		return
+	_release_player()
+	_locked_player = weakref(body)
+	body.set("joining_locked", true)
+
+
+func _release_player() -> void:
+	if _locked_player == null:
+		return
+	var body: Variant = _locked_player.get_ref()
+	_locked_player = null
+	if is_instance_valid(body):
+		body.set("_pending_shot", false)
+		body.set("_resume_from_modal", true)
+		body.set("joining_locked", false)
 
 
 func _process(_delta: float) -> void:

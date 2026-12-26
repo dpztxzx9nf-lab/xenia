@@ -51,6 +51,7 @@ func _ready() -> void:
 	player = load("res://scenes/player.tscn").instantiate()
 	player.name = "Player"
 	player.position = _initial_spawn()
+	Joining.hold_player(player)
 	add_child(player)
 	player.spawn_point = player.position
 	player.up_direction = Boot.surface_up(player.position)

@@ -40,6 +40,8 @@ const Headlights := preload("res://scripts/vehicles/vehicle_headlights.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
+const Tires := preload("res://scripts/vehicles/vehicle_tires.gd")
+const Wrench := preload("res://scripts/vehicles/vehicle_wrench.gd")
 const GarageKit := preload("res://scripts/world_gen/base_garage_mesh.gd")
 const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 
@@ -68,8 +70,8 @@ const PARKED_EVERY := 0.2  # How often a vehicle that nobody uses and that stand
 const GEAR_NAMES: Array[String] = ["1", "2", "3", "4", "5", "6"]
 ## What each kind of regional ground is made of. See vehicle_profiles.gd.
 const SOIL := {"town_patrol": "grass", "mountain_trail": "dirt", "desert_baja": "sand", "harbor_utility": "sand"}
-## Damage shows on the dashboard and as smoke. It never slows or stops the vehicle, and stays until
-## a repair kit or a gas station mends it.
+## Damage shows on the dashboard, as steam and smoke, and on the lamps. A wrecked engine stops
+## giving power until a repair kit, a field wrench or a gas station mends it.
 const DENT_FROM := 5.0  # Metres a second into something solid.
 const DENT := 2.2  # Percent for each metre a second above that.
 const HEALTH_LEAST := Condition.HEALTH_LEAST
@@ -109,6 +111,8 @@ var boost := 1.0  # What is left, from 0 to 1.
 var boosting := false
 var boost_wait := 0.0  # Seconds until it starts to fill again.
 var health := 100.0  # Of the engine.
+var tire_hp: Array[float] = []
+var repair_progress := 0.0  # 0 to 1 while a field wrench is working.
 var condition := Condition.new()
 var trunk := Trunk.new()
 ## Set where someone answers the key at the tail. Without it the whole vehicle is for getting in.
@@ -173,6 +177,11 @@ var _crash_left := 0.0
 var _blocked := 0  # Ticks in a row that something has held it still.
 var _stalled := false  # It ran dry, and starts by itself once there is fuel.
 var _damage := DamageFx.new()
+var _tires := Tires.new()
+var _wrench := Wrench.new()
+var _wrenching := false
+var _lamp_flicker := 0.0
+var _hurt_miss := 0.0
 var _want: Array = [0.0, 0.0, 0.0, false, false]  # The controls when nobody is at them.
 var _push := Vector3.ZERO  # Smoothed acceleration in the body's own axes.
 var _old_velocity := Vector3.ZERO
@@ -279,6 +288,7 @@ func set_class(kind: String) -> bool:
 	if has_meta(&"garage_fit") and (get_meta(&"garage_fit") as Dictionary).get("trunk") == true:
 		trunk.capacity += 4
 	body.setup(kind)
+	_reset_tires()
 	var old := model
 	model = MODELS[kind].new()
 	model.kind = kind
@@ -287,7 +297,7 @@ func set_class(kind: String) -> bool:
 		if view:
 			view.queue_free()
 			view = null
-		for part: Node3D in [_sound, _dust, _flames, _damage]:
+		for part: Node3D in [_sound, _dust, _flames, _damage, _tires, _wrench]:
 			if part and part.get_parent():
 				part.get_parent().remove_child(part)
 	if is_node_ready():
@@ -338,6 +348,9 @@ func _show_model() -> void:
 	_flames.fit(profile["exhausts"], profile["flame"])
 	_damage.position = profile["engine_at"]
 	model.hub.add_child(_damage)
+	_tires.setup(body.count)
+	model.add_child(_tires)
+	model.add_child(_wrench)
 
 
 ## Which region's ground is under the wheels.
@@ -715,24 +728,144 @@ func get_engine_health_pct() -> float:
 	return health
 
 
-## Percent of engine health. No single hit takes more than Condition.HIT_MOST, and none finishes it.
+## Percent of engine health. No single hit takes more than Condition.HIT_MOST.
 func apply_vehicle_damage(amount: float) -> void:
 	if not following:
 		health = Condition.worn(health, amount * damage_scale)
+		if Condition.dead(health):
+			_kill_engine()
 
 
 func repair_vehicle(amount: float) -> float:
 	var had := health
 	health = clampf(health + maxf(0.0, amount) * SkillTrees.modifier("repair_mult"), 0.0, health_max)
+	_mend_tires()
+	if _stalled and health > Condition.DEAD and fuel > 0.0 and occupant(DRIVER) != null:
+		engine = Engine_.ON
+		_stalled = false
 	return health - had
 
 
-## A bullet that met the bodywork.
-func shot_hit(amount: float) -> void:
+## A bullet that met the bodywork. `at` is the world hit, used to pick a tyre.
+func shot_hit(amount: float, at: Vector3 = Vector3.INF) -> void:
 	apply_vehicle_damage(amount * SHOT_DENT)
+	if at.is_finite():
+		hurt_tire_at(at, amount * Tires.SHOT)
+
+
+## A blast near the body. Nearby tyres take the worst of it.
+func blast_hit(amount: float, at: Vector3) -> void:
+	apply_vehicle_damage(amount)
+	if following:
+		return
+	for i in body.count:
+		var gap := _wheel_world(i).distance_to(at)
+		if gap < 2.4:
+			hurt_tire(i, Tires.BLAST * (1.0 - gap / 2.4) + amount * 0.35)
+
+
+func hurt_tire_at(at: Vector3, amount: float) -> void:
+	var best := -1
+	var least := 0.52
+	for i in body.count:
+		var gap := _wheel_world(i).distance_to(at)
+		if gap < least:
+			least = gap
+			best = i
+	if best >= 0:
+		hurt_tire(best, amount)
+
+
+func hurt_tire(index: int, amount: float) -> void:
+	if following or index < 0 or index >= tire_hp.size() or _tires.popped[index]:
+		return
+	tire_hp[index] = maxf(0.0, tire_hp[index] - maxf(0.0, amount))
+	if tire_hp[index] <= 0.0:
+		_pop_tire(index)
+
+
+func tires_mask() -> int:
+	return _tires.mask()
+
+
+func apply_tires_mask(bits: int) -> void:
+	_tires.apply_mask(bits)
+	for i in tire_hp.size():
+		tire_hp[i] = 0.0 if _tires.popped[i] else Tires.TIRE_HP
+	_fit_tires()
+
+
+func needs_care() -> bool:
+	return health < Condition.FULL or _tires.any()
+
+
+func care_gap(player: Node3D) -> float:
+	var hull := hull_gap(player)
+	var hood := hood_gap(player)
+	var wheel := wheel_gap(player)
+	return minf(hull, minf(hood, wheel))
+
+
+func hood_gap(player: Node3D) -> float:
+	var spot := global_transform.affine_inverse() * player.global_position
+	if absf(spot.y) > 1.8:
+		return INF
+	var nose := Vector3(0.0, 0.7, -float(profile["nose"]) + 0.35)
+	return Vector2(spot.x - nose.x, spot.z - nose.z).length()
+
+
+func wheel_gap(player: Node3D) -> float:
+	var least := INF
+	for i in body.count:
+		least = minf(least, player.global_position.distance_to(_wheel_world(i)))
+	return least
+
+
+func near_care(player: Node3D) -> bool:
+	return care_gap(player) < 1.55 or hull_gap(player) < 1.3
+
+
+## True when the player is closer to a hurt hood or wheel than to a seat, so E mends instead of boarding.
+func care_first(player: Node3D) -> bool:
+	if player == null or not needs_care() or at_cargo(player):
+		return false
+	var work := minf(hood_gap(player), wheel_gap(player))
+	if work > 1.25:
+		return hull_gap(player) < 1.15 and seat_in_reach(player) < 0
+	var seat := seat_in_reach(player)
+	if seat < 0:
+		return true
+	return work + 0.12 < player.global_position.distance_to(_seat_place(seat).origin)
+
+
+## Hold-to-mend with a field wrench. Returns 0 to 1 progress. Dedicated servers apply the finish.
+func field_repair_step(delta: float) -> float:
+	if following or not needs_care():
+		repair_progress = 0.0
+		_wrenching = false
+		return 0.0
+	_wrenching = true
+	repair_progress = minf(1.0, repair_progress + delta / 2.8)
+	health = minf(health_max, health + delta * 28.0 * SkillTrees.modifier("repair_mult"))
+	if repair_progress >= 1.0:
+		health = health_max
+		_mend_tires()
+		repair_progress = 0.0
+		_wrenching = false
+		return 1.0
+	if health >= Condition.FULL and _tires.any() and repair_progress > 0.55:
+		_mend_tires()
+	return repair_progress
+
+
+func stop_field_repair() -> void:
+	_wrenching = false
+	repair_progress = 0.0
 
 
 func status_label() -> String:
+	if _tires.any():
+		return "FLAT TIRE"
 	return condition.status(fuel, health)
 
 
@@ -778,6 +911,8 @@ func _tick_engine(delta: float) -> void:
 		if occupant(DRIVER) != null or not autopilot.is_empty():
 			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta / maxf(SkillTrees.modifier("fuel_economy_mult"), 0.05))
 			_miss(delta)
+			if Condition.dead(health) or health < Condition.BURNS:
+				_miss_hurt(delta)
 		if fuel <= 0.0:
 			engine = Engine_.OFF
 			_stalled = true
@@ -785,8 +920,15 @@ func _tick_engine(delta: float) -> void:
 			_damage.cough()
 			if hud and local_seat() >= 0:
 				hud.note("OUT OF FUEL")
+		elif Condition.dead(health):
+			_kill_engine()
+			if hud and local_seat() >= 0:
+				hud.note("ENGINE DEAD")
 	else:
 		condition.rest()
+		if _stalled and health > Condition.DEAD and fuel > 0.0 and occupant(DRIVER) != null:
+			engine = Engine_.ON
+			_stalled = false
 
 
 ## Short of fuel, the engine drops a beat. Every game that sees the vehicle works out its own.
@@ -813,6 +955,8 @@ func get_network_state() -> Dictionary:
 	extra += Sync.FIFTH * int(gear == "5") + Sync.SIXTH * int(gear == "6") + (ceili((100.0 - health) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
 	if extra != 0:
 		state["x"] = extra
+	if _tires.any():
+		state["t"] = _tires.mask()
 	if not variant_fixed:
 		state["w"] = Sync.VARIANTS.find(model.variant)
 	if not class_fixed:
@@ -849,6 +993,7 @@ func apply_network_state(state: Dictionary) -> bool:
 	steer = clean["st"]
 	if following:
 		_hear_extra(int(clean.get("x", 0)) if clean["o"][0] != 0 else int(clean.get("x", 0)) & (Sync.HIGH_BEAM | Sync.DAMAGE))
+		apply_tires_mask(int(clean.get("t", 0)))
 	high_beam = high_beam and lights_on
 	if not variant_fixed and clean.has("w") and Sync.VARIANTS[clean["w"]] != model.variant:
 		set_variant(Sync.VARIANTS[clean["w"]])
@@ -966,6 +1111,7 @@ func _physics_process(delta: float) -> void:
 	if _rest > REST_AFTER and engine == Engine_.OFF:
 		_push = Vector3.ZERO
 		return
+	_fit_tires()
 	_drive(delta)
 	_feel_push(delta)
 	_strike_prey()
@@ -1030,9 +1176,10 @@ func _drive(delta: float) -> void:
 	_feel_ground(up, delta)
 	_lift_off_stops()
 	var along := velocity.dot(-global_basis.z)
-	body.running = engine == Engine_.ON
+	body.running = engine == Engine_.ON and not Condition.dead(health)
 	body.throttle = throttle * condition.power()
 	body.steer = steer
+	_fit_tires()
 	body.handbrake = handbrake
 	body.boosting = boosting and condition.missing <= 0.0
 	body.ridden = crewed
@@ -1081,6 +1228,8 @@ func _feel_push(delta: float) -> void:
 
 func _dent(speed_in: float) -> void:
 	apply_vehicle_damage(maxf(0.0, speed_in - DENT_FROM) * DENT)
+	if speed_in >= Tires.CRASH:
+		_pop_crash_tire()
 
 
 ## Sideways speed at the back axle, where a car that only turns has none.
@@ -1276,6 +1425,7 @@ func _move(up: Vector3, way: Vector3, delta: float) -> void:
 ## Follow someone else's driving. vehicle_sync.gd moves the body; this works out the rest.
 func _follow(delta: float) -> void:
 	sync.carry(delta)
+	_fit_tires()
 	if engine == Engine_.ON and occupant(DRIVER) != null:
 		_miss(delta)
 	else:
@@ -1314,6 +1464,8 @@ func _input(event: InputEvent) -> void:
 	var seat := seat_in_reach(local_player)
 	if seat < 0 or Boot.map_open or local_player.get("chat_controls_locked") == true or local_player.get("match_controls_locked") == true or local_player.get("overlay_locked") == true:
 		return
+	if needs_care() and care_first(local_player):
+		return
 	if enter_seat(local_player, seat):
 		get_viewport().set_input_as_handled()
 	elif locked:
@@ -1342,7 +1494,7 @@ func _hub_place() -> Transform3D:
 func _process(delta: float) -> void:
 	# Between two physics steps, show the place in between.
 	# Lamps and paint can still be worked from outside, so those are always looked at.
-	if _drawn == _now and _tail_state == _tail_now(false) and is_parked():
+	if _drawn == _now and _tail_state == _tail_now(false) and is_parked() and not needs_care() and not _wrenching:
 		_parked_frame += delta
 		if _parked_frame < PARKED_EVERY:
 			return
@@ -1353,14 +1505,14 @@ func _process(delta: float) -> void:
 	model.global_transform = shown
 	_tick_sway(delta)
 	model.hub.transform = _hub_place()
-	model.pose_wheels(wheel_heights, _front_angle(), _spins)
+	model.pose_wheels(wheel_heights, _front_angle(), _spins, _flat_shares())
 	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / maxf(fuel_max, 1.0))
 	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
 	var braking := (brake > 0.05 or handbrake or gear == "R") and (occupant(DRIVER) != null or not autopilot.is_empty())
 	var tail := _tail_now(braking)
 	if tail != _tail_state:
 		_tail_state = tail
-		model.show_lights(lights_on, braking, high_beam)
+		model.show_lights(_lamps_lit(), braking, high_beam)
 		model.show_radio(radio_on)
 		model.show_ignition(has_key, hotwired)
 	var press := maxf(brake, 0.8 if handbrake else 0.45) if braking else 0.0
@@ -1371,6 +1523,9 @@ func _process(delta: float) -> void:
 	_dust.follow(self)
 	_flames.follow(boosting, delta)
 	_damage.follow(health, up_way(), delta)
+	_tires.follow(_tire_nodes(), speed, delta)
+	_wrench.follow(_wrenching, _care_point(), delta)
+	_lamp_flicker += delta
 	for i in 2:
 		var who := occupant(i)
 		if who:
@@ -1384,7 +1539,7 @@ func _process(delta: float) -> void:
 
 
 func _tail_now(braking: bool) -> int:
-	return int(lights_on) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
+	return int(_lamps_lit()) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
 
 
 ## Where the front wheels point. A follower works it out from how the vehicle turns.
@@ -1474,6 +1629,104 @@ func _make_hud() -> void:
 		hud = Hud.new()
 		hud.buggy = self
 		add_child(hud)
+
+
+func _reset_tires() -> void:
+	tire_hp.clear()
+	for i in body.count:
+		tire_hp.append(Tires.TIRE_HP)
+	_tires.setup(body.count)
+	_fit_tires()
+
+
+func _pop_tire(index: int) -> void:
+	if index < 0 or index >= _tires.popped.size() or _tires.popped[index]:
+		return
+	_tires.popped[index] = true
+	tire_hp[index] = 0.0
+	_tires.burst(index)
+	_fit_tires()
+	_wake()
+
+
+func _mend_tires() -> void:
+	_tires.mend()
+	for i in tire_hp.size():
+		tire_hp[i] = Tires.TIRE_HP
+	_fit_tires()
+
+
+func _fit_tires() -> void:
+	body.tire_grip.resize(body.count)
+	for i in body.count:
+		body.tire_grip[i] = _tires.grip_of(i)
+	body.tire_speed = _tires.speed_share()
+	body.pull = _tires.pull(profile["wheels"])
+
+
+func _flat_shares() -> Array:
+	var flats: Array = []
+	for i in body.count:
+		flats.append(_tires.flatten(i))
+	return flats
+
+
+func _wheel_world(i: int) -> Vector3:
+	var wheel: Vector3 = profile["wheels"][i]
+	return global_transform * Vector3(wheel.x, wheel.y, wheel.z)
+
+
+func _tire_nodes() -> Array[Node3D]:
+	var nodes: Array[Node3D] = []
+	if model == null:
+		return nodes
+	for i in body.count:
+		if i < model._wheels.size():
+			nodes.append(model._wheels[i])
+	return nodes
+
+
+func _lamps_lit() -> bool:
+	if not lights_on:
+		return false
+	if health < Condition.BURNS:
+		return false
+	if health < Condition.STEAMS:
+		return fmod(_lamp_flicker * 7.0, 1.0) > 0.28
+	return true
+
+
+func _kill_engine() -> void:
+	if engine == Engine_.ON or engine == Engine_.STARTING:
+		engine = Engine_.OFF
+		_stalled = true
+		condition.rest()
+		_damage.cough()
+
+
+func _miss_hurt(delta: float) -> void:
+	_hurt_miss -= delta
+	if _hurt_miss > 0.0:
+		return
+	_hurt_miss = 0.55 if Condition.dead(health) else 1.4
+	condition.missing = Condition.MISS_TIME
+	_damage.cough()
+
+
+func _pop_crash_tire() -> void:
+	var nearest := 0
+	var least := INF
+	var nose := global_transform * Vector3(0.0, 0.3, -float(profile["nose"]))
+	for i in body.count:
+		var gap := _wheel_world(i).distance_squared_to(nose)
+		if gap < least:
+			least = gap
+			nearest = i
+	hurt_tire(nearest, Tires.TIRE_HP)
+
+
+func _care_point() -> Vector3:
+	return global_transform * Vector3(0.0, 0.9, -float(profile["nose"]) * 0.45)
 
 
 ## Runs once a frame after mockup_human.gd (priority 80) has posed everyone.

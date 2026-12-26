@@ -464,8 +464,31 @@ func repair_vehicle(amount: float) -> float:
 	return health - had
 
 
-func shot_hit(amount: float) -> void:
+func shot_hit(amount: float, _at: Vector3 = Vector3.INF) -> void:
 	apply_vehicle_damage(amount * SHOT_DENT)
+
+
+func needs_care() -> bool:
+	return health < Condition.FULL
+
+
+func near_care(player: Node3D) -> bool:
+	return hull_gap(player) < 1.6
+
+
+func care_first(player: Node3D) -> bool:
+	return needs_care() and not at_cargo(player) and hull_gap(player) < 1.45
+
+
+func field_repair_step(delta: float) -> float:
+	if not needs_care():
+		return 0.0
+	health = minf(health_max, health + delta * 28.0)
+	return 1.0 if health >= health_max else health / health_max
+
+
+func stop_field_repair() -> void:
+	pass
 
 
 func status_label() -> String:

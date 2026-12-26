@@ -426,6 +426,8 @@ func _check_obstacles() -> void:
 	var bits := int(_buggy.get_network_state().get("x", 0))
 	_check("and in the messages", (bits & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT == ceili((100.0 - _buggy.health) * 0.07), bits)
 	_check("a glancing hit slides along the wall", _buggy.global_position.x > 0.0 and _buggy.global_position.z > -59.0, _buggy.global_position - Vector3(0, GROUND, 0))
+	_buggy.apply_tires_mask(0)
+	_buggy.health = 100.0
 	wall.queue_free()
 	var walker := CharacterBody3D.new()
 	var shape := CollisionShape3D.new()

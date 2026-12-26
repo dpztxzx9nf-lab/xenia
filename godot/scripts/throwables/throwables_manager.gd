@@ -661,7 +661,9 @@ func _light_barrels(at: Vector3, radius: float) -> void:
 func _wear_vehicles(at: Vector3, radius: float, wear: float) -> void:
 	for vehicle: Node3D in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
 		var gap := vehicle.global_position.distance_to(at)
-		if gap < radius and vehicle.has_method("apply_vehicle_damage"):
+		if gap < radius and vehicle.has_method("blast_hit"):
+			vehicle.blast_hit(wear * (1.0 - 0.7 * gap / radius), at)
+		elif gap < radius and vehicle.has_method("apply_vehicle_damage"):
 			vehicle.apply_vehicle_damage(wear * (1.0 - 0.7 * gap / radius))
 
 

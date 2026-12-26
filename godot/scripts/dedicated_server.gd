@@ -1267,16 +1267,22 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 			state["b"] = flags
 			if wish == "lock":
 				state["k"] = me if ((flags >> 1) & 1) == 1 else 0
-		"fuel", "mend":
+		"fuel", "mend", "wrench":
 			# A driver's own game knows better. This is for one that nobody drives.
 			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
 				return
 			if wish == "fuel":
 				state["f"] = snappedf(minf(Sync.FUEL_MAX, float(state["f"]) + Condition.CAN), 0.1)
+			elif wish == "wrench":
+				var extra := int(state.get("x", 0))
+				state["x"] = extra & ~Sync.DAMAGE
+				state.erase("t")
 			else:
 				var extra := int(state.get("x", 0))
 				var mended := minf(100.0, 100.0 - ((extra & Sync.DAMAGE) >> Sync.DAMAGE_SHIFT) / 0.07 + Condition.KIT)
 				state["x"] = (extra & ~Sync.DAMAGE) | (ceili((100.0 - mended) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
+				if mended >= Condition.FULL:
+					state.erase("t")
 		_:
 			return
 	state["o"] = [int(seats[0]), int(seats[1])]
@@ -1397,6 +1403,10 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 		packed["c"] = clean["c"]
 	if clean.has("x"):
 		packed["x"] = clean["x"]  # Horn, boost and high beam.
+	if clean.has("t"):
+		packed["t"] = clean["t"]  # Blown tyres. Older games leave it out.
+	if clean.has("w"):
+		packed["w"] = clean["w"]
 	return packed
 
 

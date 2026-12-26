@@ -88,7 +88,7 @@ func driver_limbs() -> Array:
 
 # What moves
 
-func pose_wheels(heights: Array[float], steer: float, spins: Array[float]) -> void:
+func pose_wheels(heights: Array[float], steer: float, spins: Array[float], flats: Array = []) -> void:
 	_forks.transform = _straight * Transform3D(Basis(Vector3.UP, -steer), Vector3.ZERO)
 	# The front wheel slides along the forks, so it moves back as it comes up.
 	var axle := _straight.affine_inverse() * (wheels[0] + Vector3(0, heights[0], heights[0] * tan(RAKE)))
@@ -98,7 +98,10 @@ func pose_wheels(heights: Array[float], steer: float, spins: Array[float]) -> vo
 	var rear := wheels[1] + Vector3(0, heights[1], 0)
 	_wheels[1].position = rear
 	for i in 2:
-		_wheels[i].get_child(0).rotation.x = -spins[i]
+		var tyre := _wheels[i].get_child(0) as Node3D
+		var squash := float(flats[i]) if i < flats.size() else 1.0
+		tyre.rotation.x = -spins[i]
+		tyre.scale = Vector3(1.0, squash, lerpf(1.0, 0.9, 1.0 - squash))
 	_span(_swing, PIVOT, rear)
 	_span(_shock, SHOCK, PIVOT.lerp(rear, 0.42) + Vector3(0, 0.05, 0))
 	cabin.transform = _forks.transform * _straight.affine_inverse() * cockpit

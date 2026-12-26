@@ -185,19 +185,12 @@ func _same_mesh(path: String, a: MeshInstance3D, b: MeshInstance3D) -> void:
 	for i in one.get_surface_count():
 		var at := "%s surface %d" % [path, i]
 		_same_material(at, one.surface_get_material(i), two.surface_get_material(i))
-		if one.surface_get_primitive_type(i) != two.surface_get_primitive_type(i):
-			_bad.append(at + ": primitive type")
+		if one.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES or two.surface_get_primitive_type(i) != Mesh.PRIMITIVE_TRIANGLES:
+			_bad.append(at + ": only plain triangles can be compared")
 			continue
-		var bones_a := _names(a)
-		var bones_b := _names(b)
-		_same_surface(at, one.surface_get_arrays(i), two.surface_get_arrays(i), bones_a, bones_b)
-		var shapes_a := one.surface_get_blend_shape_arrays(i)
-		var shapes_b := two.surface_get_blend_shape_arrays(i)
-		for k in mini(shapes_a.size(), shapes_b.size()):
-			# Blend shapes have no triangles of their own. Borrow the surface's.
-			shapes_a[k][Mesh.ARRAY_INDEX] = one.surface_get_arrays(i)[Mesh.ARRAY_INDEX]
-			shapes_b[k][Mesh.ARRAY_INDEX] = two.surface_get_arrays(i)[Mesh.ARRAY_INDEX]
-			_same_surface("%s blend shape %d" % [at, k], shapes_a[k], shapes_b[k], [], [])
+		# Blend shapes move the same corners, so each corner is compared in all of them at once.
+		_same_surface(at, [one.surface_get_arrays(i)] + one.surface_get_blend_shape_arrays(i),
+			[two.surface_get_arrays(i)] + two.surface_get_blend_shape_arrays(i), _names(a), _names(b))
 
 
 func _names(mesh: MeshInstance3D) -> Array:
@@ -218,30 +211,40 @@ func _same_skin(path: String, a: MeshInstance3D, b: MeshInstance3D) -> void:
 		_expect(other >= 0 and _same_place(a.skin.get_bind_pose(i), b.skin.get_bind_pose(other)), "%s: bind of %s" % [path, one[i]])
 
 
-## The order of vertices and triangles may change, and doubles may go. Every corner must have
-## its twin in the other mesh, with the same place, normal, UVs, colour and weights.
+## The order of vertices and triangles may change, doubles may go, and a triangle may start at
+## another corner. Every triangle must have its own twin in the other mesh, facing the same way,
+## with the same place, normal, UVs, colour and weights at each corner. The first of the arrays is
+## the surface, the others are its blend shapes.
 func _same_surface(at: String, a: Array, b: Array, bones_a: Array, bones_b: Array) -> void:
-	for kind in Mesh.ARRAY_MAX:
-		if kind != Mesh.ARRAY_INDEX:
-			_expect((a[kind] == null) == (b[kind] == null), "%s: vertex data %d" % [at, kind])
-	if not _bad.is_empty():
+	if a.size() != b.size():
+		return  # Already reported as different blend shapes.
+	for layer in a.size():
+		for kind in Mesh.ARRAY_MAX:
+			if kind != Mesh.ARRAY_INDEX and (a[layer][kind] == null) != (b[layer][kind] == null):
+				_bad.append("%s: vertex data %d" % [at, kind])
+				return
+	var one := _order(a[0])
+	var two := _order(b[0])
+	if one.size() != two.size():
+		_bad.append("%s: %d triangles, was %d" % [at, two.size() / 3, one.size() / 3])
 		return
-	var one := _area(a)
-	var two := _area(b)
-	_expect(one[0] == two[0], "%s: %d triangles, was %d" % [at, two[0], one[0]])
-	_expect(absf(one[1] - two[1]) <= maxf(one[1] * 0.001, 0.000001), at + ": surface area")
-	var lost := _strays(a, b, bones_a, bones_b)
-	var added := _strays(b, a, bones_b, bones_a)
-	_expect(lost + added == 0, "%s: %d corners without a twin" % [at, lost + added])
+	var cell := NEAR * 4.0
+	var spots: PackedVector3Array = b[0][Mesh.ARRAY_VERTEX]
+	var free: Dictionary[Vector3i, PackedInt32Array] = {}  # Triangles without a twin yet, by their middle.
+	for k in range(0, two.size(), 3):
+		var key := Vector3i((_middle(spots, two, k) / cell).floor())
+		if not free.has(key):
+			free[key] = PackedInt32Array()
+		free[key].append(k)
+	var mine: PackedVector3Array = a[0][Mesh.ARRAY_VERTEX]
+	var strays := 0
+	for i in range(0, one.size(), 3):
+		strays += int(not _take_twin(a, one, i, b, two, free, _middle(mine, one, i), cell, bones_a, bones_b))
+	_expect(strays == 0, "%s: %d triangles without a twin facing the same way" % [at, strays])
 
 
-func _area(a: Array) -> Array:
-	var spots: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
-	var order := _order(a)
-	var sum := 0.0
-	for i in range(0, order.size() - 2, 3):
-		sum += (spots[order[i + 1]] - spots[order[i]]).cross(spots[order[i + 2]] - spots[order[i]]).length()
-	return [order.size() / 3, sum]
+func _middle(spots: PackedVector3Array, order: PackedInt32Array, i: int) -> Vector3:
+	return (spots[order[i]] + spots[order[i + 1]] + spots[order[i + 2]]) / 3.0
 
 
 func _order(a: Array) -> PackedInt32Array:
@@ -250,31 +253,53 @@ func _order(a: Array) -> PackedInt32Array:
 	return PackedInt32Array(range(a[Mesh.ARRAY_VERTEX].size()))
 
 
-func _strays(from: Array, into: Array, bones_from: Array, bones_into: Array) -> int:
-	var cell := NEAR * 4.0
-	var spots: PackedVector3Array = into[Mesh.ARRAY_VERTEX]
-	var grid: Dictionary[Vector3i, PackedInt32Array] = {}
-	for i in spots.size():
-		var key := Vector3i((spots[i] / cell).floor())
-		if not grid.has(key):
-			grid[key] = PackedInt32Array()
-		grid[key].append(i)
-	var strays := 0
-	var mine: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
-	for i in mine.size():
-		var low := Vector3i(((mine[i] - Vector3.ONE * NEAR) / cell).floor())
-		var high := Vector3i(((mine[i] + Vector3.ONE * NEAR) / cell).floor())
-		var met := false
-		for x in range(low.x, high.x + 1):
-			for y in range(low.y, high.y + 1):
-				for z in range(low.z, high.z + 1):
-					for k in grid.get(Vector3i(x, y, z), PackedInt32Array()):
-						met = met or _twins(from, i, into, k, bones_from, bones_into)
-		strays += int(not met)
-	return strays
+## Finds the twin of one triangle and takes it out of `free`, so that no other can have it too.
+## Some triangles are smaller than NEAR, so it takes the closest one that fits, not the first.
+func _take_twin(a: Array, one: PackedInt32Array, i: int, b: Array, two: PackedInt32Array, free: Dictionary[Vector3i, PackedInt32Array], middle: Vector3, cell: float, bones_a: Array, bones_b: Array) -> bool:
+	var low := Vector3i(((middle - Vector3.ONE * NEAR) / cell).floor())
+	var high := Vector3i(((middle + Vector3.ONE * NEAR) / cell).floor())
+	var mine: PackedVector3Array = a[0][Mesh.ARRAY_VERTEX]
+	var spots: PackedVector3Array = b[0][Mesh.ARRAY_VERTEX]
+	var best := INF
+	var best_key := Vector3i.ZERO
+	var best_at := -1
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			for z in range(low.z, high.z + 1):
+				var key := Vector3i(x, y, z)
+				if not free.has(key):
+					continue
+				var near := free[key]
+				for n in near.size():
+					for turn in 3:
+						var gap := 0.0
+						for corner in 3:
+							gap += mine[one[i + corner]].distance_to(spots[two[near[n] + (corner + turn) % 3]])
+						if gap >= best or gap > NEAR * 3.0:
+							continue
+						var met := true
+						for corner in 3:
+							met = met and _twins(a, one[i + corner], b, two[near[n] + (corner + turn) % 3], bones_a, bones_b)
+						if met:
+							best = gap
+							best_key = key
+							best_at = n
+	if best_at < 0:
+		return false
+	var left := free[best_key]
+	left.remove_at(best_at)
+	free[best_key] = left
+	return true
 
 
 func _twins(a: Array, i: int, b: Array, k: int, bones_a: Array, bones_b: Array) -> bool:
+	for layer in a.size():
+		if not _same_corner(a[layer], i, b[layer], k, bones_a, bones_b):
+			return false
+	return true
+
+
+func _same_corner(a: Array, i: int, b: Array, k: int, bones_a: Array, bones_b: Array) -> bool:
 	if a[Mesh.ARRAY_VERTEX][i].distance_to(b[Mesh.ARRAY_VERTEX][k]) > NEAR:
 		return false
 	if a[Mesh.ARRAY_NORMAL] != null and a[Mesh.ARRAY_NORMAL][i].distance_to(b[Mesh.ARRAY_NORMAL][k]) > 0.02:
@@ -418,6 +443,12 @@ def header(path):
     return json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
 
 
+def outside_files(gltf):
+    """The files a GLB needs besides itself."""
+    uris = [part["uri"] for kind in ("buffers", "images") for part in gltf.get(kind, []) if "uri" in part]
+    return [uri for uri in uris if not uri.startswith("data:")]
+
+
 def settings(model):
     """The model's own import settings, without the paths and id that belong to the real file."""
     source = Path(f"{model}.import")
@@ -449,6 +480,11 @@ def main():
     parser.add_argument("models", nargs="+", type=Path)
     parser.add_argument("--write", action="store_true", help="replace the models that passed")
     args = parser.parse_args()
+    for model in args.models:
+        outside = outside_files(header(model))
+        if outside:
+            raise SystemExit(f"{model.name} needs other files ({', '.join(outside)}). Export it again as one "
+                             "self-contained GLB with its textures inside. Nothing was changed.")
     program = gltfpack()
     failed = False
     with tempfile.TemporaryDirectory() as tmp:

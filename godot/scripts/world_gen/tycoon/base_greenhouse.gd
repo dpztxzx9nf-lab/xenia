@@ -509,6 +509,8 @@ func use_bandage() -> String:
 		return "The server looks after your health here"
 	if player.heal(Crops.BANDAGE_HEALS) <= 0.0:
 		return "Health already full"
+	if player and player.has_method("act"):
+		player.act("wrap")
 	satchel.take_crops("med_herb", Crops.BANDAGE_HERBS)
 	save()
 	return ""

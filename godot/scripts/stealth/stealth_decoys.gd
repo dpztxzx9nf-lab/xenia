@@ -109,6 +109,8 @@ func throw_now(kind := "") -> Decoy:
 	var skip: Array[RID] = [_player.get_rid()]
 	body.launch(from + aim * 0.4, aim * THROW_SPEED + _player.up_direction * 2.4, _ground_at(), skip)
 	thrown.append(body)
+	if _player and _player.has_method("act"):
+		_player.act("throw")
 	if count_of(selected) < 1:
 		selected = _first_held()
 	return body

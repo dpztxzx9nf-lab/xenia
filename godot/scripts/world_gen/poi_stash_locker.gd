@@ -140,6 +140,8 @@ func open_locker(i: int) -> void:
 	if not _powered(lockers[i]):
 		return
 	_swing(lockers[i], true)
+	if _player and _player.has_method("act"):
+		_player.act("loot")
 	_play(lockers[i]["node"].position + Vector3.UP * 1.1)
 	_open_i = i
 	_show_ui()

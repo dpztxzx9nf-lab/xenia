@@ -209,6 +209,8 @@ func open(row: Dictionary) -> void:
 	if crate.is_open:
 		return
 	crate.open(9999.0)
+	if _player and _player.has_method("act"):
+		_player.act("loot")
 	if row["beam"]:
 		row["beam"].queue_free()
 		row["beam"] = null

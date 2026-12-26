@@ -261,6 +261,8 @@ func open(crate: Crate) -> void:
 	if crate.is_open or not crate.grounded:
 		return
 	crate.open(respawn_seconds)
+	if _player and _player.has_method("act"):
+		_player.act("loot")
 	_play("open", crate.mouth())
 	_shine(crate)
 	var loot := roll(crate.kind, crate.pad)
@@ -381,6 +383,8 @@ func take(pickup: Pickup) -> bool:
 			var healed: float = _player.heal(HEAL)
 			if healed > 0.0:
 				said = "+%d Medkit" % ceili(healed)
+				if _player.has_method("act"):
+					_player.act("wrap")
 	if said == "":
 		if not pickup.refused:
 			pickup.refused = true

@@ -710,6 +710,8 @@ func take(pack: Loot) -> Dictionary:
 	var found := pack.search()
 	if found.is_empty():
 		return found
+	if player and player.has_method("act"):
+		player.act("loot")
 	var at := pack.global_position
 	Sounds.play("search", at)
 	if world.trading:

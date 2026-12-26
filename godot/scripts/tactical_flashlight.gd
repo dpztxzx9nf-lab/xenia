@@ -144,6 +144,8 @@ func throw_flare() -> RoadFlare:
 	var flare := put_flare(from, velocity)
 	WorldSfx.play_3d("melee_swing_light", from, -14.0, 20.0)
 	flare_thrown.emit(from, velocity)
+	if player and player.has_method("act"):
+		player.act("throw")
 	return flare
 
 

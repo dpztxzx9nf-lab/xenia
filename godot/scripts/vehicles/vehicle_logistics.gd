@@ -451,6 +451,8 @@ func use_item(source: Trunk, index: int) -> bool:
 			if good <= 0.0:
 				return _refuse("Health already full" if item == "medkit" else "Armor already full")
 			source.take(index)
+			if item == "medkit" and _player.has_method("act"):
+				_player.act("wrap")
 			WorldSfx.play_pickup(_player.global_position)
 			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
 			_changed()

@@ -271,6 +271,8 @@ func _process(delta: float) -> void:
 	humanoid.set_player_stance(crouching, _smooth_stride, grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_apply_move_tech(a, b, w)
+	if humanoid.actions:
+		humanoid.actions.follow(b)
 	if humanoid.has_method("_apply_pose"):
 		humanoid._apply_pose(delta)
 		# This runs after the body's own frame, so pose it again on top of the fresh clip:

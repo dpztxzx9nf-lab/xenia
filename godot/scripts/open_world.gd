@@ -463,6 +463,7 @@ func _furnish() -> void:
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
+	preload("res://scripts/anim_action_mocap.gd").follow_searches(self, player)
 	if _full_map:
 		_full_map.play_root = self
 	if _corner_map:

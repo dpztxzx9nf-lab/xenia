@@ -371,6 +371,8 @@ func search_near(here: Vector3) -> Dictionary:
 func _pay(haul: Dictionary) -> void:
 	if haul.is_empty():
 		return
+	if player and player.has_method("act"):
+		player.act("loot")
 	var cash := int(haul.get("cash", 0))
 	var scrap := int(haul.get("scrap", 0))
 	if trading and trading.has_method("add_cash"):

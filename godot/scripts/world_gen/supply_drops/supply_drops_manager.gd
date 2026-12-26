@@ -212,20 +212,29 @@ func _use() -> void:
 	if drop and drop.near(here) and not drop.opened:
 		if drop.phase == Drop.Phase.LANDED:
 			drop.begin_unlock()
+			_reach_in()
 		return
 	if convoy and convoy.live:
 		if convoy.near_cargo(here) and not convoy.cargo_open:
 			if convoy.open_cargo():
 				_pay_cargo()
+				_reach_in()
 			return
 		if convoy.near_truck(here) and not convoy.truck_searched:
 			if convoy.search_truck():
 				_pay_search("truck")
+				_reach_in()
 			return
 		if convoy.near_wreck(here) and not convoy.wreck_searched:
 			if convoy.search_wreck():
 				_pay_search("wreck")
+				_reach_in()
 			return
+
+
+func _reach_in() -> void:
+	if player and player.has_method("act"):
+		player.act("loot")
 
 
 func _pay_drop() -> void:

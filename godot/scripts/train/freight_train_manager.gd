@@ -216,6 +216,8 @@ func search_crate(crate: Dictionary) -> Dictionary:
 	if loot.is_empty():
 		return {}
 	_pay(loot)
+	if player and player.has_method("act"):
+		player.act("loot")
 	return loot
 
 

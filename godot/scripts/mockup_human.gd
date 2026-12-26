@@ -6,6 +6,7 @@ const Melee := preload("res://scripts/melee.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const AnimTurnEquip := preload("res://scripts/anim_turn_equip.gd")
 const AnimFootIK := preload("res://scripts/anim_foot_ik.gd")
+const AnimActionMocap := preload("res://scripts/anim_action_mocap.gd")
 const UAL_PATH := "res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf"
 const UAL2_PATH := "res://mockup_assets/ual/UAL2_Standard.glb"
 const MALE_PATH := "res://mockup_assets/quaternius_superhero_male.glb"
@@ -31,6 +32,7 @@ const BONE_MAP := {
 }
 
 var female := false
+var actions: AnimActionMocap  # Throws, searching, healing and heavy hits.
 var _src: Skeleton3D
 var _src2: Skeleton3D
 var _hold_src: Skeleton3D
@@ -200,6 +202,7 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 		var src2_hip := _global_rest(_src2, _src2.find_bone("pelvis")).origin.y
 		_hip_scale2 = dst_hip / maxf(src2_hip, 0.001)
 	_loco = AnimLocomotionBlend.new(self)
+	actions = AnimActionMocap.new(self)
 	_attach_rifle()
 	_play_hold_clip()
 	_play_clip("Idle_Loop")
@@ -321,7 +324,7 @@ func react_hit() -> bool:
 
 
 func is_reacting() -> bool:
-	return _hit_left > 0.0
+	return _hit_left > 0.0 or (actions != null and actions.is_hit())
 
 
 func clear_landing() -> void:
@@ -1072,6 +1075,8 @@ func _process(delta: float) -> void:
 	_kick = maxf(_kick - delta, 0.0)
 	_tick_swing(delta)
 	_tick_mocap_move_tech(delta)
+	if actions:
+		actions.tick(delta)
 	_tick_locomotion_blend(delta)
 	_apply_pose(delta)
 	if _downed:
@@ -1097,6 +1102,8 @@ func _process(delta: float) -> void:
 		_apply_landing_compression()
 	if _using_range_mesh or _has_skin_mesh:
 		_fit_range_neck()
+	if actions:
+		actions.apply_hit()
 	if _rifle and _rifle.visible:
 		_rifle.animate(delta, _reload_phase if _hit_left <= 0.0 else -1.0, _saw_running)
 	if is_pistol() and _rifle and _rifle.visible:
@@ -1112,6 +1119,8 @@ func _process(delta: float) -> void:
 			_stand_armed_sprint(0.30, 0.45)
 		_pose_melee()
 	_apply_sprint_lean(delta)
+	if actions:
+		actions.apply_action()
 	_apply_move_tech_pose()
 	_apply_turn_in_place()
 	_apply_foot_ik(delta)

@@ -519,11 +519,7 @@ static func campfire(b: PoiBuilder, x: float, z: float) -> void:
 	for k in 4:
 		var way := Vector2.from_angle(k * PI * 0.5 + 0.4) * 0.5
 		b.bar(Vector3(way.x, 0.0, way.y), Vector3(0, 0.75, 0), 0.14, 0.14, P.TIMBER_DARK)
-	b.skin = Coat.GLOW
-	b.turned([Vector2(0.34, 0.1), Vector2(0.3, 0.45), Vector2(0, 1.25)], 6, [Color("ff8a2a")])
-	b.turned([Vector2(0.2, 0.1), Vector2(0.18, 0.4), Vector2(0, 0.85)], 6, [Color("ffd84f")], Vector3(0.12, 0.05, 0.1))
-	b.skin = Coat.MATTE
-	b.lamp(Vector3(0, 1.2, 0), 7.0, 1.2, Color("ffa050"))
+	b.fire(Vector3.ZERO)
 	for k in 5:
 		var turn := Basis(Vector3.UP, k * TAU / 5.0)
 		var spot := turn * Vector3(0, 0, 3.2)

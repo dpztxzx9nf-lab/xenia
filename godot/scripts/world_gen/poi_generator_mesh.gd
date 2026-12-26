@@ -173,6 +173,44 @@ static func bench() -> Node3D:
 	return root
 
 
+## A landmark's main breaker: a grey roadside cabinet with a big red handle on its face and a
+## lamp over it, green while the breaker is in.
+static func breaker_box() -> Node3D:
+	var root := Node3D.new()
+	root.name = "BreakerBox"
+	box(root, Vector3(0, 0.08, 0), Vector3(1.06, 0.16, 0.56), Color("7f7e79"))
+	box(root, Vector3(0, 0.86, 0), Vector3(0.92, 1.42, 0.42), SLATE)
+	box(root, Vector3(0, 1.61, 0.02), Vector3(1.02, 0.08, 0.54), SLATE_DARK)
+	box(root, Vector3(0, 0.86, 0.22), Vector3(0.80, 1.28, 0.03), STEEL)
+	box(root, Vector3(0, 0.36, 0.24), Vector3(0.70, 0.12, 0.02), YELLOW)
+	for x: float in [-0.21, 0.0, 0.21]:
+		box(root, Vector3(x, 0.36, 0.252), Vector3(0.09, 0.12, 0.01), RUBBER)
+	box(root, Vector3(0, 0.98, 0.25), Vector3(0.30, 0.62, 0.04), SLATE_DARK)
+	drum(root, Vector3(0.40, 2.0, -0.12), 0.04, 0.72, STEEL)
+	var lever := Node3D.new()
+	lever.name = "Lever"
+	lever.position = Vector3(0, 0.98, 0.29)
+	root.add_child(lever)
+	box(lever, Vector3(0, 0.0, 0.0), Vector3(0.20, 0.09, 0.07), STEEL)
+	box(lever, Vector3(0, 0.14, 0.05), Vector3(0.07, 0.30, 0.05), STEEL)
+	box(lever, Vector3(0, 0.29, 0.07), Vector3(0.24, 0.08, 0.09), RED)
+	var pip := ball(root, Vector3(0, 1.44, 0.25), 0.05, GREEN, true)
+	pip.name = "Pip"
+	solid(root, Vector3(0, 0.82, 0), Vector3(1.02, 1.64, 0.52))
+	words(root, "MAIN BREAKER", Vector3(0, 1.92, 0), CREAM)
+	set_breaker(root, true, INF)
+	return root
+
+
+## The handle swings over quickly: up is in, down is out.
+static func set_breaker(root: Node3D, closed: bool, delta: float) -> void:
+	var lever := root.get_node(^"Lever") as Node3D
+	var rest := 0.0 if closed else 2.5
+	if not is_equal_approx(lever.rotation.x, rest):
+		lever.rotation.x = move_toward(lever.rotation.x, rest, 16.0 * delta)
+	repaint(root.get_node(^"Pip") as MeshInstance3D, GREEN if closed else RED, true)
+
+
 static func set_beacon(root: Node3D, on: bool) -> void:
 	var beacon := root.get_node_or_null(^"Beacon") as MeshInstance3D
 	if beacon:
@@ -205,14 +243,22 @@ static func set_exhaust(root: Node3D, on: bool, t: float) -> void:
 			bit.scale = Vector3.ONE * (0.7 + rise * 0.8)
 
 
-static func set_flood(root: Node3D, on: bool, night: float, near: bool) -> void:
+## `glow` is how much light it gives just now, while it strikes or dies away.
+static func set_flood(root: Node3D, on: bool, night: float, near: bool, glow := 1.0) -> void:
 	var lamp := root.get_node_or_null(^"Lamp") as MeshInstance3D
 	if lamp:
 		repaint(lamp, WARM if on else Color("3A3324"), on)
+		var glass := lamp.material_override as StandardMaterial3D
+		if on and glass and not is_equal_approx(float(lamp.get_meta(&"glow", 1.0)), glow):
+			lamp.set_meta(&"glow", glow)
+			glass.albedo_color = WARM.darkened(0.75 * (1.0 - glow))
+			glass.emission_energy_multiplier = 1.4 * glow
+		elif not on:
+			lamp.set_meta(&"glow", 1.0)
 	var beam := root.get_node_or_null(^"Beam") as SpotLight3D
 	if beam:
-		beam.visible = on and near
-		beam.light_energy = (2.4 + 3.2 * night) if on and near else 0.0
+		beam.visible = glow > 0.01 and near
+		beam.light_energy = (2.4 + 3.2 * night) * glow if near else 0.0
 
 
 static func set_bench(root: Node3D, on: bool) -> void:

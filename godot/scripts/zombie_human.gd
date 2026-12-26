@@ -15,6 +15,7 @@ enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
 const Gear := preload("res://scripts/zombie_gear.gd")
 const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
+const Eyes := preload("res://scripts/zombie_eyes.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
@@ -109,6 +110,8 @@ var tints := {}
 var crawling := false
 var dead := false
 var _ragdoll: Node = null
+## The catchlight in them, after dark.
+var eyes: Eyes
 var _src: Skeleton3D
 var _dst: Skeleton3D
 var _anim: AnimationPlayer
@@ -267,6 +270,9 @@ func setup(which: int, seed_value: int = 0, camera_fade: bool = false, moves_lik
 	for part: String in tints:
 		mesh_node.set_instance_shader_parameter(part, tints[part])
 	_shot_surface.setup(mesh_node, _dst)
+	eyes = Eyes.new()
+	eyes.setup(look)
+	_dst.add_child(eyes)
 	_link_bones()
 	_pose_fingers()
 	_play_clip("Idle_Loop")
@@ -358,6 +364,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 		return
 	_on_ground = on_floor
 	_speed = speed
+	eyes.tick(delta, lying)
 	_attack_left = maxf(_attack_left - delta, 0.0)
 	if _slam_due and ATTACK_TIME[gait] - _attack_left >= ATTACK_LANDS[gait]:
 		_slam_due = false
@@ -422,6 +429,7 @@ func attack() -> void:
 ## ahead snaps it back, and one to the legs drops it on its knees.
 func die(away: Vector3 = Vector3.ZERO, force: float = 1.0, head: bool = false, legs: bool = false, at: Vector3 = Vector3.ZERO) -> void:
 	dead = true
+	eyes.close()
 	_slam_due = false
 	_attack_left = 0.0
 	flash(at)
@@ -470,6 +478,7 @@ func lose_head() -> void:
 	if _head_gone or _dst == null:
 		return
 	_head_gone = true
+	eyes.lose()
 	if gear:
 		gear.show_stage(Gear.Part.HELMET, Gear.Stage.GONE)
 	var head := _dst.find_bone("Head")
@@ -490,6 +499,7 @@ func start_ragdoll(params: Dictionary) -> bool:
 	if _dst == null or not Ragdoll.can_simulate():
 		return false
 	dead = true
+	eyes.close()
 	_slam_due = false
 	_attack_left = 0.0
 	_howl = -1.0

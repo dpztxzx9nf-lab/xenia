@@ -52,6 +52,8 @@ var at := Transform3D.IDENTITY
 var bins: Dictionary[int, Bin] = {}
 var solids: Array[Dictionary] = []  # {group, xf, and size | radius + height | points}
 var lamps: Array[Dictionary] = []
+## Campfires, which burn whether there is any power or not.
+var fires := PackedVector3Array()
 ## Where the light comes out of each streetlamp and lighthouse, for whoever runs the night.
 var heads := PackedVector3Array()
 var beacons := PackedVector3Array()
@@ -347,6 +349,11 @@ func ring_sign(text: String, y: float, radius: float, tall: float, tint: Color, 
 func lamp(spot: Vector3, reach: float, energy := 1.0, tint := PoiMaterials.WARM) -> void:
 	if wants & DRAW_DETAIL:
 		lamps.append({"at": at * spot, "reach": reach, "energy": energy, "tint": tint})
+
+
+func fire(spot: Vector3) -> void:
+	if wants & DRAW_DETAIL:
+		fires.append(at * spot)
 
 
 func lamp_head(spot: Vector3) -> void:

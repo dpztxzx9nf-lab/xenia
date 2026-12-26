@@ -9,7 +9,9 @@ uniform bool facing = false;
 
 void vertex() {
 	if (facing) {
-		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+		// Its size is kept: night_lights.gd shrinks the glow of a lamp without power to nothing.
+		float size = length(MODEL_MATRIX[0].xyz);
+		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * size, INV_VIEW_MATRIX[1] * size, INV_VIEW_MATRIX[2] * size, MODEL_MATRIX[3]);
 	}
 }
 

@@ -431,9 +431,19 @@ func _handle_gen(rec: Dictionary, data: Dictionary) -> void:
 		ok = _gens.start(i, spot, PoiGenerators.REACH + 1.4)
 	elif act == "refuel":
 		ok = _gens.refuel(i, spot, PoiGenerators.REACH + 1.4)
+	elif act == "stop":
+		ok = _gens.stop(i, spot, PoiGenerators.REACH + 1.4)
+	elif act == "flip":
+		ok = _gens.flip(i, spot, PoiGenerators.BOX_REACH + 1.4)
 	if not ok:
 		return
-	_link.broadcast({"op": "poi_gen", "i": i, "on": true, "do": act, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
+	if act != "refuel":
+		# The zombies are run from here, so this is where they hear the relay.
+		WorldStimuli.breaker(rec["body"].global_position + Vector3.UP, rec["body"])
+	if act == "flip":
+		_link.broadcast({"op": "poi_gen", "i": -1, "box": i, "on": not _gens.is_cut(i), "do": act, "gen": _gens.pack(), "tick": _tick}, true)
+		return
+	_link.broadcast({"op": "poi_gen", "i": i, "on": _gens.powered(i), "do": act, "poi": _gens.rows[i]["name"], "gen": _gens.pack(), "tick": _tick}, true)
 
 
 func _handle_gen_supply(rec: Dictionary, data: Dictionary) -> void:

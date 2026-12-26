@@ -22,6 +22,8 @@ const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 
+const PowerFeed := preload("res://scripts/world_gen/poi_power_feed.gd")
+
 const SEARCH_REACH := 2.1
 const STREAM_EVERY := 0.2
 const NEAR := 24.0  # From the middle of a place: nothing in it is in reach from further off.
@@ -51,6 +53,8 @@ var _stream_wait := 0.0
 var _mend_wait := 0.0
 var _no_fake: Node3D
 var dice := RandomNumberGenerator.new()
+var _feed: PowerFeed
+var _was_busy := false
 
 
 static func boot(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> Node3D:
@@ -92,6 +96,10 @@ func _ready() -> void:
 		_wire_room(room)
 	if _no_fake:
 		_no_fake.rival = _rival
+	var gens: Variant = get_parent().get("poi_gens")
+	if gens:
+		_feed = gens.feed
+		_feed.flooded.connect(_on_flooded)
 	if _player.has_signal(&"net_swing"):
 		_player.net_swing.connect(_on_swing)
 	if lod and _player:
@@ -142,6 +150,18 @@ func _process(delta: float) -> void:
 		_stream_wait = STREAM_EVERY
 		lod.stream(_player.global_position)
 		_share_light()
+	elif _player and _feed and (_feed.busy() or _was_busy):
+		_share_light()
+	_was_busy = _feed != null and _feed.busy()
+
+
+## The main breaker was thrown home. Whatever the wall switches said, the place lights up.
+func _on_flooded(id: StringName) -> void:
+	for room in rooms:
+		if room.pad == id:
+			for circuit in room.circuits:
+				circuit.on = true
+				circuit.refresh()
 
 
 func _physics_process(delta: float) -> void:
@@ -167,6 +187,8 @@ func _share_light() -> void:
 		for circuit in room.circuits:
 			circuit.set_powered(_has_power(room))
 			for fixture in circuit.fixtures:
+				if _feed:
+					fixture.feed(_feed.share(room.pad, fixture.get_index() + circuit.get_index() * 7))
 				var gap := fixture.global_position.distance_to(here) if near and fixture.lit else INF
 				if gap < SHINE_END:
 					lit.append([gap, fixture])
@@ -179,6 +201,10 @@ func _share_light() -> void:
 
 ## A town whose power is out has none in here either, as with its other lamps.
 func _has_power(room: Room) -> bool:
+	if _feed and not _feed.live(room.pad):
+		return false
+	if _feed and _feed.backed(room.pad):
+		return true
 	if ReclamationGrid.live and not ReclamationGrid.live.town_powered(room.pad):
 		return false
 	var lamps: Variant = get_parent().get("night_lights")

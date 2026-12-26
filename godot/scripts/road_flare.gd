@@ -3,6 +3,8 @@ extends Node3D
 ## A road flare: thrown, bounces, comes to rest and burns red for twenty seconds. Zombies come
 ## to look at it. Only a few burn at once; one more puts the oldest to use again.
 
+const Fire := preload("res://scripts/fire_glow.gd")
+
 const BURN := 20.0
 const FADE := 1.6
 const MOST := 4
@@ -23,7 +25,9 @@ const RED := Color("E3261F")
 const DEEP_RED := Color("8E1512")
 const BLACK := Color("17181C")
 const STEEL := Color("B9BEC6")
-const GLOW := Color("FF1A14")
+const GLOW := Color("FF3A1C")  # Red, with the warmth of the burning tip in it.
+const LIGHT_ENERGY := 7.5
+const LIGHT_RANGE := 18.0
 
 var settled := false
 var burn_left := BURN
@@ -43,6 +47,11 @@ var _stick := MeshInstance3D.new()
 var _ember := MeshInstance3D.new()
 var _halo := MeshInstance3D.new()
 var _light := OmniLight3D.new()
+var _sparks: CPUParticles3D
+var _may := true  # Among the few fires that may light things up just now.
+var _share := 1.0
+var _rank_wait := 0.0
+var _seed := randf() * 20.0
 var _smoke := MultiMeshInstance3D.new()
 var _voice := AudioStreamPlayer3D.new()
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -118,7 +127,7 @@ func _ready() -> void:
 		add_child(part[0])
 
 	_light.light_color = GLOW
-	_light.omni_range = 17.0
+	_light.omni_range = LIGHT_RANGE
 	_light.omni_attenuation = 0.9
 	_light.light_specular = 0.25
 	_light.shadow_enabled = false
@@ -126,6 +135,10 @@ func _ready() -> void:
 	_light.distance_fade_begin = 90.0
 	_light.distance_fade_length = 25.0
 	add_child(_light)
+	_sparks = Fire.embers(12, 0.9, 0.03, Color(1.0, 0.42, 0.16))
+	_sparks.initial_velocity_max = 2.2
+	_sparks.spread = 38.0
+	add_child(_sparks)
 
 	var cloud := MultiMesh.new()
 	cloud.transform_format = MultiMesh.TRANSFORM_3D
@@ -149,7 +162,12 @@ func _ready() -> void:
 	add_child(_voice)
 
 
+func _enter_tree() -> void:
+	Fire.enlist(_light)
+
+
 func _exit_tree() -> void:
+	Fire.dismiss(_light)
 	_lit.erase(self)
 	WorldStimuli.drop_lure(get_instance_id())
 
@@ -255,12 +273,19 @@ func _process(delta: float) -> void:
 		_lit.erase(self)
 		WorldStimuli.drop_lure(get_instance_id())
 	var strength := clampf(1.0 + burn_left / FADE, 0.0, 1.0) * clampf((BURN - burn_left) * 5.0, 0.0, 1.0)
-	var waver := 0.06 if _calm else 0.20
-	var flicker := 1.0 + waver * (0.6 * sin(_clock * 23.0) + 0.4 * sin(_clock * 41.0 + 1.3)) * (0.7 + 0.3 * sin(_clock * 5.1))
+	var flicker := Fire.waver(_clock * 1.6, _seed, _calm)
+	_rank_wait -= delta
+	if _rank_wait <= 0.0:
+		_rank_wait = Fire.RANK_EVERY
+		_may = Fire.may_shine(_light)
+	_share = move_toward(_share, float(_may), delta / Fire.FADE_TIME)
 	var tip := _stick.basis.y * (LONG * 0.5 + 0.012)
 	_light.position = tip + _up * 0.45
-	_light.light_energy = 7.0 * strength * flicker
-	_light.visible = strength > 0.01
+	_light.light_energy = LIGHT_ENERGY * strength * flicker * _share
+	_light.omni_range = LIGHT_RANGE * (0.7 + 0.3 * flicker)
+	_light.visible = strength * _share > 0.01
+	_sparks.position = tip
+	_sparks.emitting = burn_left > 0.0
 	_ember.position = tip
 	_ember.scale = Vector3.ONE * maxf(0.001, 0.26 * strength * flicker)
 	_halo.position = tip + _up * 0.34

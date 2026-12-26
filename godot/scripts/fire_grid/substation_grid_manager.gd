@@ -66,6 +66,8 @@ var _worked := false  # This press of the key has done its work.
 var _heard: Dictionary[int, int] = {}
 var _homes: Callable  # Returns the nodes of the buildings that have windows, as [node, place].
 var _night_lights: Node3D
+var _landmarks: Node3D  # poi_generators.gd, whose main breakers stand between the lines and the lamps.
+var _was_busy := false
 var _climate: WorldWeather
 
 static var _dark: Array[StandardMaterial3D] = []
@@ -244,6 +246,12 @@ func delay_to(id: String, at: Vector3) -> float:
 	return WAVE_TIME * sqrt(clampf(_flat_gap(stations[id].position, at) / _reach[id], 0.0, 1.0))
 
 
+## Whether a lamp at a place in here is lit: what the lines bring, and what the landmark's own
+## breaker and generator make of it.
+func carries(at: Vector3) -> bool:
+	return _landmarks.carries(at, is_powered(at)) if is_instance_valid(_landmarks) else is_powered(at)
+
+
 ## Put a lamp on the grid. It has set_powered(on), or is a Light3D. `at` is its place in here, or
 ## left out for where it now is.
 func connect_light(light: Node3D, at := Vector3.INF) -> void:
@@ -254,7 +262,7 @@ func connect_light(light: Node3D, at := Vector3.INF) -> void:
 	var full := (light as Light3D).light_energy if light is Light3D else 0.0
 	_lights.append({"node": light, "at": spot, "station": id, "on": true, "full": full})
 	_reach[id] = maxf(_reach[id], _flat_gap(stations[id].position, spot))
-	if not is_powered(spot):
+	if not carries(spot):
 		_switch(_lights[-1], false)
 
 
@@ -287,6 +295,8 @@ func bind_world(world: Node, zone: Node3D) -> void:
 	_night_lights = world.get("night_lights")
 	if _night_lights:
 		_night_lights.fed = is_powered
+		_night_lights.redim = _dim_windows
+	_landmarks = world.get("poi_gens")
 	_homes = func() -> Array:
 		var found := []
 		for id: StringName in Places.PLACES:
@@ -406,6 +416,9 @@ func advance(delta: float) -> void:
 	if moving and _switch_wait <= 0.0:
 		_switch_wait = SWITCH_EVERY
 		_switch_all()
+	elif _landmarks_busy() and _switch_wait <= 0.0:
+		_switch_wait = SWITCH_EVERY
+		_switch_lamps()
 	elif _look_wait <= 0.0:
 		_look_wait = LOOK_EVERY
 		# Buildings are raised and struck as the player travels.
@@ -421,18 +434,30 @@ func advance(delta: float) -> void:
 				break
 
 
+## While a landmark's lamps strike or fade, and once more when they have settled.
+func _landmarks_busy() -> bool:
+	var busy: bool = is_instance_valid(_landmarks) and _landmarks.feed.busy()
+	var look := busy or _was_busy
+	_was_busy = busy
+	return look
+
+
 func _switch_all() -> void:
+	_switch_lamps()
+	if is_instance_valid(_night_lights):
+		_night_lights.refresh()
+	_dim_windows()
+
+
+func _switch_lamps() -> void:
 	for i in range(_lights.size() - 1, -1, -1):
 		var row := _lights[i]
 		if not is_instance_valid(row["node"]):
 			_lights.remove_at(i)
 			continue
-		var on := is_powered(row["at"])
+		var on := carries(row["at"])
 		if on != row["on"]:
 			_switch(row, on)
-	if is_instance_valid(_night_lights):
-		_night_lights.refresh()
-	_dim_windows()
 
 
 func _switch(row: Dictionary, on: bool) -> void:
@@ -455,7 +480,9 @@ func _dim_windows() -> void:
 			paint.albedo_color = Color(0.34, 0.35, 0.4) if kind == P.Coat.GLOW else paint.albedo_color
 			_dark.append(paint)
 	for place: Node3D in _homes.call():
-		var on := is_powered(to_local(place.global_position))
+		if place.has_meta(&"own_panes"):
+			continue  # Its breaker is out, and night_lights.gd paints it.
+		var on := carries(to_local(place.global_position))
 		for tier in place.get_children():
 			if tier.name not in [&"Skyline", &"Shell", &"Detail"]:
 				continue

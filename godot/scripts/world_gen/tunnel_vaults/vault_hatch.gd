@@ -4,6 +4,7 @@ extends Node3D
 ## light that shows from kilometres away at night. All of them share their meshes and materials.
 
 const Kit := preload("res://scripts/map_kit.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 
 const CONCRETE := Color("A9A99F")
@@ -11,6 +12,9 @@ const CONCRETE_DARK := Color("85867F")
 const STEEL := Color("5D6870")
 const STEEL_DARK := Color("333B42")
 const HAZARD := Color("E2A92A")
+const KINDS: Dictionary[Color, int] = {
+	CONCRETE: Surface.Kind.FORMED, CONCRETE_DARK: Surface.Kind.AGED, STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL,
+}
 const INK := Color("FFF4D6")
 const AMBER := Color("FF9A2E")
 
@@ -28,7 +32,7 @@ const GLOW_SEEN := 2400.0
 const LIT := 45.0
 
 static var _meshes: Dictionary[StringName, Mesh] = {}
-static var _coat: StandardMaterial3D
+static var _coat: ShaderMaterial
 static var _glass: ShaderMaterial
 static var _glow: ShaderMaterial
 
@@ -39,6 +43,7 @@ var _swing: Tween
 static func clear() -> void:
 	_meshes.clear()
 	_coat = null
+	Surface.clear()
 	_glass = null
 	_glow = null
 
@@ -153,7 +158,7 @@ func _make_solid() -> void:
 
 
 static func _paint() -> void:
-	_coat = Kit.painted()
+	_coat = Surface.painted()
 	_glass = ShaderMaterial.new()
 	_glass.shader = load("res://scripts/world_gen/tunnel_vaults/vault_lamp.gdshader")
 	_glow = ShaderMaterial.new()
@@ -163,6 +168,7 @@ static func _paint() -> void:
 
 static func _model() -> void:
 	var kit := Kit.new()
+	kit.kinds = KINDS
 	kit.batch = "house"
 	var wide := 1.65
 	var back := -1.9

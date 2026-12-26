@@ -81,6 +81,8 @@ static func coat(kind: Coat) -> Material:
 	if _matte == null:
 		_matte = ShaderMaterial.new()
 		_matte.shader = load("res://scripts/world_gen/poi/poi_matte.gdshader")
+		_matte.set_shader_parameter(&"surface_paint", load("res://assets/surfaces/surface_albedo_rough.webp"))
+		_matte.set_shader_parameter(&"surface_bump", load("res://assets/surfaces/surface_normal.webp"))
 	return _matte
 
 

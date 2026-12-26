@@ -6,16 +6,20 @@ render_mode diffuse_lambert, specular_disabled, ambient_light_disabled, fog_disa
 // flash come on top of that. UV is metres along the bore and round it, for the joints between
 // the cast segments; the smaller parts have none and set `joints` to 0.
 
+#include "res://scripts/world_gen/surfaces/surface_pbr.gdshaderinc"
+
 uniform float joints = 1.0;
 
 const float GATE_EVERY = 18.0;
 
 varying vec3 here;
 varying vec3 way;
+varying flat int kind;
 
 void vertex() {
 	here = VERTEX;
 	way = NORMAL;
+	kind = surface_kind(COLOR.a);
 }
 
 float hash(vec2 p) {
@@ -45,10 +49,14 @@ float line_of_light(vec2 at, vec2 facing, vec2 lamp) {
 void fragment() {
 	vec3 stone = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb));
 	vec3 n = normalize(way);
+	vec3 flat_n = n;
+	// The lining is laid out along the bore and round it, so nothing stretches over the curve.
+	vec3 spot = joints > 0.5 ? vec3(UV.x, UV.y, 0.0) : here;
+	surface(kind, spot, joints > 0.5 ? vec3(0.0, 0.0, 1.0) : n, length(VERTEX), here, stone, n);
 	if (joints > 0.5) {
 		float dirt = cloud(UV * 0.7) * 0.6 + cloud(UV * 3.1) * 0.4;
 		stone *= 0.84 + 0.26 * dirt;
-		if (n.y > 0.9) {
+		if (flat_n.y > 0.9) {
 			stone *= 1.0 - 0.45 * max(seam(UV.x, 3.0, 0.012), seam(UV.y - 1.5, 3.0, 0.012));
 		} else {
 			float ring = floor(UV.x / 1.5);
@@ -71,7 +79,7 @@ void fragment() {
 	bore *= 1.0 - smoothstep(2.4, 4.5, abs(here.z - gate));
 	// Corners are darker where little light bounces into them.
 	float corner = mix(0.72, 1.0, smoothstep(0.0, 0.9, here.y));
-	corner = n.y > 0.9 ? 1.0 : corner;
+	corner = flat_n.y > 0.9 ? 1.0 : corner;
 	vec3 lit = vec3(0.30, 0.33, 0.37) + vec3(1.0, 0.95, 0.87) * hall * 0.95 + vec3(1.0, 0.88, 0.70) * bore * 1.15;
 	ALBEDO = stone * 0.4;
 	EMISSION = stone * lit * corner;

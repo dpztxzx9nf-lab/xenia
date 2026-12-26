@@ -6,6 +6,7 @@ extends RefCounted
 
 const Sites := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
 const CONCRETE := Color("8D9089")
 const CONCRETE_DARK := Color("6C716E")
@@ -17,6 +18,11 @@ const PIPE := Color("7A5A3C")
 const CABLE := Color("2B3036")
 const HAZARD := Color("E2A92A")
 const BLACK := Color("23272C")
+const FLOOR_LIGHT := Color("696E6C")
+const KINDS: Dictionary[Color, int] = {
+	CONCRETE: Surface.Kind.FORMED, CONCRETE_DARK: Surface.Kind.FORMED, FLOOR: Surface.Kind.AGED, FLOOR_LIGHT: Surface.Kind.AGED,
+	STEP: Surface.Kind.AGED, STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL, PIPE: Surface.Kind.STEEL,
+}
 
 const D := Sites.DEPTH
 const ROOF := -Sites.DEPTH + Sites.TALL
@@ -38,11 +44,10 @@ static func shown() -> Node3D:
 		_shown = Node3D.new()
 		var kit := Kit.new()
 		kit.ground_shade = false
+		kit.kinds = KINDS
 		_shell(kit)
 		_dress(kit)
-		var paint := Kit.painted()
-		paint.roughness = 0.94
-		var parts := kit.commit(_shown, paint)
+		var parts := kit.commit(_shown, Surface.painted())
 		for part: String in parts:
 			parts[part].visibility_range_end = SEEN_FROM if part == "hood" else 90.0
 	var copy := _shown.duplicate() as Node3D
@@ -75,6 +80,7 @@ static func solid() -> StaticBody3D:
 
 ## Let go of the shared meshes.
 static func clear() -> void:
+	Surface.clear()
 	if _shown:
 		_shown.free()
 		_shown = null
@@ -175,7 +181,7 @@ static func _shell(kit: Kit) -> void:
 	_wall(kit, -5.3, -1.3, 35.0, 35.6, -D, ROOF, STEEL)
 	_wall(kit, 1.3, 5.3, 35.0, 35.6, -D, ROOF, STEEL)
 	_wall(kit, -1.3, 1.3, 35.0, 35.6, -D + 2.6, ROOF, STEEL)
-	_slab(kit, Vector3(0, -D - 0.2, 39.8), Vector3(10.6, 0.4, 9.0), FLOOR.lightened(0.08), Basis.IDENTITY, SUNK)
+	_slab(kit, Vector3(0, -D - 0.2, 39.8), Vector3(10.6, 0.4, 9.0), FLOOR_LIGHT, Basis.IDENTITY, SUNK)
 	_slab(kit, Vector3(0, ROOF + 0.15, 39.8), Vector3(10.6, 0.3, 9.0), CONCRETE_DARK)
 	_wall(kit, -5.3, -5.0, 35.6, 44.3)
 	_wall(kit, 5.0, 5.3, 35.6, 44.3)

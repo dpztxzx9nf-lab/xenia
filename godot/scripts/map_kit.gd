@@ -11,6 +11,8 @@ var ground_shade := true
 var shade_floor := 0.0
 ## Moves and turns everything drawn, so a prop or half a map can be built once and placed twice.
 var frame := Transform3D.IDENTITY
+## Colours that are a real material when drawn with surface_pbr.gd's painted(), by its Kind.
+var kinds: Dictionary[Color, int] = {}
 
 var _verts: Dictionary = {}
 var _normals: Dictionary = {}
@@ -73,6 +75,8 @@ func _point(at: Vector3, normal: Vector3, color: Color) -> void:
 	at = frame * at
 	_verts[batch].append(at)
 	_normals[batch].append(frame.basis * normal)
+	if kinds.has(color):
+		color.a = 1.0 - kinds[color] / 16.0  # As in surface_pbr.gd.
 	var lift := at.y - shade_floor
 	if ground_shade and lift < 1.6:
 		color = color.darkened(0.26 * (1.0 - clampf(lift / 1.6, 0.0, 1.0)))

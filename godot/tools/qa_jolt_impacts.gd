@@ -322,9 +322,6 @@ func say_all() -> void:
 	p._drop_view._small.text = "It lands in the hills"
 	p._drop_view._banner.modulate.a = 1.0
 	p.extract_beacons.hud.announce("AIRLIFT INBOUND", "Hold the pad")
-	p.trading.hud._big.text = "BOUNTY COMPLETE"
-	p.trading.hud._small.text = "Paid in cash"
-	p.trading.hud._banner.modulate.a = 1.0
 
 
 func _check_hud() -> void:
@@ -349,7 +346,7 @@ func _check_hud() -> void:
 				ok("nothing lies over anything at HUD size %.2f" % size, found.is_empty(), found)
 				break
 		var rows := TopBanners.shown()
-		ok("and nothing is left out", rows.size() >= 9, rows.map(func(row: Array) -> String: return TopBanners.Row.find_key(row[0])))
+		ok("and nothing is left out", rows.size() >= 8, rows.map(func(row: Array) -> String: return TopBanners.Row.find_key(row[0])))
 		var view: Rect2 = p._run_view._panel.get_viewport_rect()
 		ok("it stays in the middle, off the sights", rows.all(func(row: Array) -> bool: return absf(row[1].get_center().x - view.size.x * 0.5) < 3.0 and row[1].end.y < view.size.y * 0.5), rows.back()[1])
 		ok("it follows the HUD size", p._run_view._panel.scale.x <= size + 0.001 and p._run_view._panel.scale.x >= minf(size, 1.0) * TopBanners.LEAST - 0.001, p._run_view._panel.scale.x)

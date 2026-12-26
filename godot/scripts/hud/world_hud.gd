@@ -47,15 +47,9 @@ func paused() -> bool:
 	return pause != null and pause.is_open
 
 
-func in_photo_mode() -> bool:
-	var photo := _world.get_node_or_null("PhotoMode")
-	return photo != null and photo.active
-
-
 func _fill_dock() -> void:
-	var trade: CanvasLayer = _world.trading.hud
 	dock.add_row([_world.get_node_or_null("DevModeBadge/DevModeLabel")])
-	dock.add_row(trade.money_chips())
+	dock.add_row(_world.trading.hud.money_chips())
 	_world._net_label.add_theme_font_size_override("font_size", 16)  # One line at the normal size.
 	dock.add_row([_world._net_label])
 	dock.add_row([_world.field_hud.get_node_or_null("WeeklyJoinBadge")])
@@ -73,7 +67,7 @@ func _on_map_changed() -> void:
 
 ## An open panel closes on the same key by itself, and may not have heard it yet.
 func _on_escape() -> bool:
-	if _panel_open() or in_photo_mode():
+	if _panel_open():
 		return false
 	pause.open()
 	return pause.is_open

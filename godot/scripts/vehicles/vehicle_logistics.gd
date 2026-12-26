@@ -34,6 +34,7 @@ const GOOD := Color("4ED8C8")
 const GOLD := Color("F7B317")
 const DULL := Color("9AA7B8")
 const KITS := {"barricade": "wood", "roadblock": "metal"}
+const MELTS := {"ingot": 45, "marine_part": 15}  # The Scrap that one of these comes to.
 
 var pack := Trunk.new(PACK_SLOTS)
 var hud: LootHud
@@ -534,6 +535,14 @@ func use_item(source: Trunk, index: int) -> bool:
 				return false
 			close_trunk()
 			forts.begin_kit(KITS[item])
+			return true
+		"ingot", "marine_part":
+			var wallet: Variant = _world.get("trading")
+			if not is_instance_valid(wallet):
+				return false
+			source.take(index)
+			wallet.add_scrap(MELTS[item])
+			_changed()
 			return true
 	return false
 

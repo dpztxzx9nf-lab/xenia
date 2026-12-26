@@ -38,7 +38,7 @@ var events_completed := 0
 var extract_xp := 0
 var dawns_held := 0
 var dawn_xp := 0
-var bounty_xp := 0
+var bounty_xp := 0  # From the old bounty board. Kept in the save, though nothing adds to it now.
 var foot_m := 0.0
 var driven_m := 0.0
 var flown_m := 0.0
@@ -188,13 +188,6 @@ func note_dawn(xp: int) -> void:
 	dawns_held += 1
 	dawn_xp += xp
 	events_completed += 1
-	_touch()
-
-
-func note_bounty(xp: int) -> void:
-	if xp <= 0:
-		return
-	bounty_xp += xp
 	_touch()
 
 

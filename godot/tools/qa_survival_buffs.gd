@@ -120,17 +120,17 @@ func _check_food() -> void:
 	ok("berries give a short health burst", player.health > 61.0, player.health)
 	ok("berries give a brief movement pep", kit.move_scale(false) > 1.1, kit.move_scale(false))
 	kit.grant("greenhouse_greens")
-	ok("greenhouse greens can be eaten", kit.eat("greenhouse_greens"))
+	ok("greens can be eaten", kit.eat("greenhouse_greens"))
 	await ticks(2)
 	ok("the hud shows the active buffs", kit.hud.badge_count() >= 4, kit.hud.badge_count())
-	kit.qa_crops = {"stamina_root": 1, "med_herb": 2, "sun_hemp": 1}
-	ok("a campfire cooks hearty stew from crops", kit.cook("hearty_stew") and kit.satchel.food["hearty_stew"] == 1)
-	ok("a campfire cooks herbal tea", kit.cook("herbal_tea") and kit.satchel.food["herbal_tea"] == 1)
-	ok("a campfire cooks spiced jerky", kit.cook("spiced_jerky") and kit.satchel.food["spiced_jerky"] == 1)
-	kit.on_greenhouse_harvest("golden_blossom", 2)
-	ok("a greenhouse harvest adds greens", kit.satchel.food["greenhouse_greens"] >= 1, kit.satchel.food)
-	kit._on_foraged("med_herb", 2, Vector3.ZERO)
-	ok("foraging adds fresh berries", kit.satchel.food["fresh_berries"] >= 1, kit.satchel.food)
+	kit.satchel.clear()
+	ok("an empty satchel cooks nothing", not kit.cook("hearty_stew") and not kit.cook("herbal_tea"))
+	kit.grant("greenhouse_greens", 2)
+	kit.grant("fresh_berries", 1)
+	ok("a campfire cooks hearty stew from greens and berries", kit.cook("hearty_stew") and kit.satchel.food["hearty_stew"] == 1 and kit.satchel.food["fresh_berries"] == 0, kit.satchel.food)
+	ok("a campfire cooks herbal tea from greens", kit.cook("herbal_tea") and kit.satchel.food["herbal_tea"] == 1 and kit.satchel.food["greenhouse_greens"] == 0, kit.satchel.food)
+	var Finds := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
+	ok("a searched cooler holds both", "greenhouse_greens" in Finds.EATS[&"cooler"] and "fresh_berries" in Finds.EATS[&"cooler"])
 
 
 func _check_timers() -> void:

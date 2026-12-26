@@ -764,7 +764,6 @@ func open_pad() -> void:
 
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
-	hud._offer.position.y = LootHud.OFFER_AT + (58.0 if rappel.holds(_player) or _at_terminal() else 0.0)
 	var what := ""
 	if viewer.is_open() or _busy():
 		pass

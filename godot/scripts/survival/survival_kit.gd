@@ -1,7 +1,7 @@
 extends Node3D
 ## Food buffs, bleeding, field bandages, hard-fall recovery and weather chill for the open world.
 ##
-## [F] eats the chosen meal, or cooks at a lit campfire, or eats greenhouse greens at a bed.
+## [F] eats the chosen meal, or cooks found greens and berries at a lit campfire.
 ## Hold [F] to pick the next meal. [H] wraps a Field Bandage when bleeding, or when no medkit
 ## is in the pack. A medkit still uses [H] while the player is not bleeding.
 
@@ -24,7 +24,6 @@ const FALL_SCALE := 0.62
 const CHILL_GAIN := 0.045
 const CHILL_WARM := 0.22
 const COOK_REACH := 3.4
-const GREEN_REACH := 2.4
 const SAVE_EVERY := 15.0
 const BASE_MAX := 100.0
 
@@ -51,8 +50,6 @@ var forced_shelter := -1
 var forced_campfire := -1
 var forced_powered := -1
 var listen_keys := true
-## Isolated checks can spend these crops when no greenhouse is in the scene.
-var qa_crops: Dictionary = {}
 
 var _hold := 0.0
 var _held := false
@@ -95,10 +92,6 @@ func _bind_world() -> void:
 	if zone and zone.get("atmosphere"):
 		_atmosphere = zone.atmosphere
 		_climate = zone.atmosphere.climate
-	if world and world.get("clan_bases") and world.clan_bases and world.clan_bases.greenhouses:
-		var wild = world.clan_bases.greenhouses.wild
-		if wild and not wild.foraged.is_connected(_on_foraged):
-			wild.foraged.connect(_on_foraged)
 
 
 func _physics_process(delta: float) -> void:
@@ -279,58 +272,22 @@ func eat_chosen() -> bool:
 
 
 func cook(id: String) -> bool:
-	if not Catalog.RECIPES.has(id):
-		return false
-	var crops := _crops()
-	if crops.is_empty() or not Catalog.recipe_ready(id, crops):
+	if not Catalog.recipe_ready(id, satchel.food):
 		_play(Sounds.deny())
 		return false
-	var needs: Dictionary = Catalog.RECIPES[id]["needs"]
-	if not qa_crops.is_empty():
-		for crop: String in needs:
-			qa_crops[crop] = int(qa_crops.get(crop, 0)) - int(needs[crop])
-	else:
-		var bag = _greenhouse()
-		if bag == null:
-			return false
-		for crop: String in needs:
-			if not bag.satchel.take_crops(crop, int(needs[crop])):
-				return false
+	var needs: Dictionary = Catalog.RECIPES[id]
+	for raw: String in needs:
+		satchel.add(raw, -int(needs[raw]))
 	satchel.add(id, 1)
 	_play(Sounds.cook())
 	save()
 	return true
 
 
-func eat_greens() -> bool:
-	if satchel.food["greenhouse_greens"] > 0:
-		return eat("greenhouse_greens")
-	var bag = _greenhouse()
-	if bag == null:
-		return false
-	for crop: String in ["golden_blossom", "sun_hemp", "stamina_root", "med_herb"]:
-		if bag.satchel.crops.get(crop, 0) > 0 and bag.satchel.take_crops(crop, 1):
-			satchel.add("greenhouse_greens", 1)
-			return eat("greenhouse_greens")
-	_play(Sounds.deny())
-	return false
-
-
 func use_field() -> bool:
 	if _near_campfire() and _cook_next():
 		return true
-	if _near_greenhouse() and (satchel.food["greenhouse_greens"] > 0 or _has_crop()):
-		return eat_greens()
 	return eat_chosen()
-
-
-func craft_bandage() -> bool:
-	var bag = _greenhouse()
-	if bag == null or not bag.satchel.take_crops("med_herb", Catalog.BANDAGE_HERBS):
-		return false
-	satchel.add_bandages(1)
-	save()
-	return true
 
 
 func _apply_food(id: String) -> void:
@@ -532,16 +489,6 @@ func _powered_base() -> bool:
 	return i >= 0 and bases.powered(i)
 
 
-func _near_greenhouse() -> bool:
-	var bag = _greenhouse()
-	if bag == null or player == null:
-		return false
-	var where: Array = bag._where()
-	if int(where[0]) < 0:
-		return false
-	return bag.units[int(where[0])].inside(where[1])
-
-
 # Body scales
 
 func _apply_body() -> void:
@@ -563,41 +510,13 @@ func _drop_combat_states() -> void:
 
 # World helpers
 
-func _greenhouse():
-	if world and world.get("clan_bases") and world.clan_bases:
-		return world.clan_bases.greenhouses
-	return null
-
-
-func _crops() -> Dictionary:
-	if not qa_crops.is_empty():
-		return qa_crops
-	var bag = _greenhouse()
-	return bag.satchel.crops if bag else {}
-
-
-func _has_crop() -> bool:
-	var crops := _crops()
-	for crop: String in crops:
-		if int(crops[crop]) > 0:
-			return true
-	return false
-
-
 func _can_cook_any() -> bool:
-	var crops := _crops()
-	if crops.is_empty():
-		return false
-	for id in Catalog.COOKED:
-		if Catalog.recipe_ready(id, crops):
-			return true
-	return false
+	return Catalog.RECIPES.keys().any(func(id: String) -> bool: return Catalog.recipe_ready(id, satchel.food))
 
 
 func _cook_next() -> bool:
-	var crops := _crops()
-	for id in Catalog.COOKED:
-		if Catalog.recipe_ready(id, crops):
+	for id: String in Catalog.RECIPES:
+		if Catalog.recipe_ready(id, satchel.food):
 			return cook(id)
 	return false
 
@@ -614,17 +533,6 @@ func _sprinting() -> bool:
 
 func _firing() -> bool:
 	return player != null and (Input.is_action_pressed("attack") or player._fire_cd > 0.0)
-
-
-func _on_foraged(_crop: String, _seeds: int, _at: Vector3) -> void:
-	satchel.add("fresh_berries", 1)
-	save()
-
-
-func on_greenhouse_harvest(_crop: String, many: int) -> void:
-	if many > 0:
-		satchel.add("greenhouse_greens", 1)
-		save()
 
 
 func _play(stream: AudioStreamWAV) -> void:

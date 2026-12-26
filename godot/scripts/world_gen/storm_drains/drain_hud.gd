@@ -1,5 +1,5 @@
 extends "res://scripts/world_gen/loot_hud.gd"
-## The prompts of the storm drains, in the look of the loot prompt, and the black that covers
+## The voice of the storm drains in the shared prompt, and the black that covers
 ## the climb between a street and its tunnel.
 
 const FADE := 0.24
@@ -18,8 +18,10 @@ func _init() -> void:
 	_black.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_black.modulate.a = 0.0
 	_black.visible = false
-	add_child(_black)
-	move_child(_black, 0)
+	var layer := CanvasLayer.new()
+	layer.layer = 6  # Under the prompt.
+	add_child(layer)
+	layer.add_child(_black)
 
 
 ## Ends when it is as dark or as clear as asked.

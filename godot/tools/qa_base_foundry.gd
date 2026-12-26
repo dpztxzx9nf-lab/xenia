@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The clan base foundry: raw salvage out of wrecks and lockers into the pack and into trunks, the
-## three tiers, the line of jobs, the glow and the noise, all five goods, selling Trade Ingots at
-## the plaza, and what is kept on disk.
+## three tiers, the line of jobs, the glow and the noise, all five goods, melting Trade
+## Ingots down for Scrap, and what is kept on disk.
 ## godot --headless --path godot res://tools/qa_base_foundry.tscn -- --no-signin
 ##
 ## It keeps every file apart from the player's own, and removes them all.
@@ -11,7 +11,7 @@ const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Foundry := preload("res://scripts/world_gen/base_foundry.gd")
 const Station := preload("res://scripts/world_gen/base_foundry_station.gd")
 const FoundrySave := preload("res://scripts/world_gen/base_foundry_save.gd")
-const TradeSave := preload("res://scripts/world_gen/trading_save.gd")
+const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Kind := WorldStimuli.Kind
@@ -59,7 +59,7 @@ func _ready() -> void:
 		await stand(0, Foundry.FRONT)
 		await _check_tiers()
 		await _check_goods()
-		await _check_trade()
+		_check_melt()
 		_check_disk()
 		_check_friends()
 		await _check_origin()
@@ -164,9 +164,6 @@ func _check_places() -> void:
 			var box := (node.global_transform.affine_inverse() * shape.global_transform) * shape.shape.get_debug_mesh().get_aabb()
 			if mine.intersects(box):
 				crowd += " %s" % shape.get_parent().get_parent().name
-		var pad := into.affine_inverse() * Bases.Market.PAD
-		if Vector2(maxf(absf(pad.x) - 2.25, 0.0), maxf(absf(pad.z) - 1.2, 0.0)).length() < Bases.Market.PAD_RADIUS + 0.25:
-			crowd += " Helipad"
 		var at: Vector3 = node.position
 		ok("%s: the foundry stands clear on level ground" % c.bases[i]["name"], crowd == "" and absf(Places.height_at(at.x, at.z) - at.y) < 0.12 and c.base_at(at) == i, crowd)
 	finished += 1
@@ -266,7 +263,7 @@ func _check_trunks() -> void:
 		while craft.trunk.used() > 0 and p.logistics.withdraw(craft.trunk, 0):
 			pass
 		ok("and gives them back", pack.count("salvage") == 20 and pack.count("steel") == 4 and pack.count("ingot") == 2, pack.slots)
-	ok("nobody is offered to use up raw metal", not p.logistics.ui._usable({"id": "salvage", "n": 1}) and not p.logistics.ui._usable({"id": "ingot", "n": 1}))
+	ok("nobody is offered to use up salvage, though an ingot can be melted", not p.logistics.ui._usable({"id": "salvage", "n": 1}) and p.logistics.ui._usable({"id": "ingot", "n": 1}))
 	pack.slots.clear()
 	finished += 1
 
@@ -497,32 +494,18 @@ func _check_goods() -> void:
 	finished += 1
 
 
-# The Trading Post
+# Melting ingots down
 
-func _check_trade() -> void:
+func _check_melt() -> void:
 	pack.slots.clear()
 	pack.add("ingot", 2)
-	var at: Vector3 = p.trading.trade_at()
-	p.player.global_position = p._open_ground(at + Vector3(0.4, 0.12, 0.2))
-	p.player.velocity = Vector3.ZERO
-	await both(8)
-	await press_interact()
-	ok("the Trading Post opens", p.trading.ui_open(), p.trading.offered())
-	var sell: Button = null
-	for row: Button in p.trading.hud._shop_rows.get_children():
-		if row.text.contains("Trade Ingot"):
-			sell = row
-	ok("it buys Trade Ingots", sell != null and sell.text.contains("2 held") and not sell.disabled, sell.text if sell else "")
-	await both(4)
-	ok("its rows stay put long enough to be clicked", is_instance_valid(sell) and not sell.is_queued_for_deletion())
+	pack.add("steel", 1)
 	var had: int = p.trading.scrap
-	await press_key(KEY_I)
-	ok("key I sells one for Scrap", p.trading.scrap == had + 45 and pack.count("ingot") == 1, [had, p.trading.scrap])
-	ok("and so does the button", p.trading.sell_for_scrap("ingot") and p.trading.scrap == had + 90 and pack.count("ingot") == 0)
-	ok("with none left there is no sale", not p.trading.sell_for_scrap("ingot") and not p.trading.sell_for_scrap("steel") and p.trading.scrap == had + 90)
+	ok("a Trade Ingot melts down for Scrap", p.logistics.use_item(pack, 0) and p.trading.scrap == had + 45 and pack.count("ingot") == 1, [had, p.trading.scrap])
+	ok("and so does the last one", p.logistics.use_item(pack, 0) and p.trading.scrap == had + 90 and pack.count("ingot") == 0)
+	ok("steel does not", not p.logistics.use_item(pack, 0) and p.trading.scrap == had + 90 and pack.count("steel") == 1)
 	ok("the Scrap is on disk", FileAccess.get_file_as_string(FILES[2]).contains("%d" % p.trading.scrap))
-	p.trading.close_ui()
-	await both(2)
+	pack.slots.clear()
 	finished += 1
 
 

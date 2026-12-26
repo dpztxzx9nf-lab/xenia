@@ -1,5 +1,5 @@
 extends Node
-## The open world's HUD layout, what hides behind photo mode, the map and the pause menu, the
+## The open world's HUD layout, what hides behind the map and the pause menu, the
 ## pause menu itself, the Career key, and the click that brings the player back to the window.
 ## godot --headless --path godot res://tools/qa_hud_controls.tscn -- --no-signin
 ## Add --part=layout, --part=screens, --part=pause or --part=clicks to run a part of it, side by
@@ -46,7 +46,6 @@ func _ready() -> void:
 	if _part("layout"):
 		await _check_layout()
 	if _part("screens"):
-		await _check_photo()
 		await _check_map()
 	if _part("pause"):
 		await _check_pause()
@@ -210,43 +209,11 @@ func changed(before: Dictionary, after: Dictionary) -> Array:
 	return before.keys().filter(func(at: Variant) -> bool: return after.get(at) != before[at]).map(func(at: Node) -> String: return str(at.get_path()))
 
 
-func _check_photo() -> void:
-	w._map_hint.visible = false  # Hidden by the player's own doing, so it has to stay hidden.
-	w.survival.chill = 0.6
-	await frames(3)
-	var before := wanted()
-	ok("the HUD is up before photo mode", words_shown().size() > 10)
-	await tap(KEY_P)
-	await frames(3)
-	var photo: Node = w.get_node("PhotoMode")
-	ok("P opens photo mode", photo.active)
-	ok("photo mode hides every gameplay word", words_shown().is_empty(), words_shown().keys())
-	ok("the photo controls show", HudCurtain.is_shown(photo.hud._hint) and HudCurtain.is_shown(photo.hud._filter))
-	await shot("photo")
-	await tap(KEY_M)
-	ok("M waits while photo mode is on", photo.active and not Boot.map_open and not w._full_map.visible)
-	await tap(KEY_F2)
-	ok("so does Career", not Career.ensure_overlay().open)
-	var late := CanvasLayer.new()
-	var word := Label.new()
-	word.text = "LATE"
-	late.add_child(word)
-	w.add_child(late)
-	ok("a widget made meanwhile is hidden too", not HudCurtain.is_shown(word))
-	late.free()
-	await tap(KEY_ESCAPE)
-	ok("Esc leaves photo mode and nothing else", not photo.active and not w.hud.paused() and get_tree().current_scene == w)
-	await frames(3)
-	var off := changed(before, wanted())
-	ok("leaving puts back exactly what was there", off.is_empty(), off)
-	ok("the player has their controls back", not w.player.overlay_locked and not w.player.chat_controls_locked)
-	w._map_hint.visible = true
-
-
 func _check_map() -> void:
 	w.survival.chill = 0.6
 	await frames(3)
 	var before := wanted()
+	ok("the HUD is up before the map", words_shown().size() > 5)
 	await tap(KEY_M)
 	await frames(3)
 	var map: Control = w._full_map
@@ -255,8 +222,6 @@ func _check_map() -> void:
 	ok("no gameplay word is left over the map", over.is_empty(), over.keys())
 	ok("the pills on the map can be clicked", map._globe.is_visible_in_tree() and map.mouse_behavior_recursive == Control.MOUSE_BEHAVIOR_INHERITED)
 	await shot("map")
-	await tap(KEY_P)
-	ok("P waits while the map is open", not w.get_node("PhotoMode").active)
 	await tap(KEY_ESCAPE)
 	ok("Esc closes the map without pausing", not Boot.map_open and not w.hud.paused())
 	await frames(3)
@@ -309,13 +274,6 @@ func _check_pause() -> void:
 	await pad(JOY_BUTTON_START)
 	await pad(JOY_BUTTON_START)
 	ok("Start resumes", not pause.is_open)
-	await pad(JOY_BUTTON_START)
-	Settings.open_menu(pause._settings)
-	await frames(2)
-	w.get_node("PhotoMode")._pause_layer.get_child(0).pressed.emit()
-	await frames(2)
-	ok("Photo Mode from the settings closes both menus", w.get_node("PhotoMode").active and not pause.is_open and not Settings.menu_open())
-	await tap(KEY_P)
 
 
 func _check_career() -> void:

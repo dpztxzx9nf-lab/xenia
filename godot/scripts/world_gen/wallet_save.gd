@@ -1,12 +1,12 @@
 extends RefCounted
-## Outpost Market Dock tiers, beacon switches and unpaid supply payouts, kept per signed-in name
-## and per clan base.
+## Cash and Scrap, kept per signed-in name, in the file the old Trading Post used.
 ##
 ## A run without a screen is a test or a server, never a player, so it neither reads nor writes
 ## the real file. A test that wants to see something saved names a file of its own.
+## Older files that only stored Scrap still load: missing Cash is treated as zero.
 
 const QuietSave := preload("res://scripts/quiet_save.gd")
-const PATH := "user://xenia_base_market_dock.json"
+const PATH := "user://xenia_trading_post.json"
 const VERSION := 1
 
 static var path := PATH

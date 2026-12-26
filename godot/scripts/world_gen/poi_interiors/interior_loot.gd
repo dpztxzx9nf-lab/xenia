@@ -1,6 +1,6 @@
 extends RefCounted
 ## What comes out of each container of poi_container.gd, and how the player gets it: straight
-## into their stores, as from a wreck. Scrap and Cash go to the trading post, ammo to the gun in
+## into their stores, as from a wreck. Scrap and Cash go to the wallet, ammo to the gun in
 ## hand, food and bandages to the survival satchel, and the rest to the field pack.
 
 const Satchel := preload("res://scripts/survival/food_catalog.gd")
@@ -121,7 +121,6 @@ static func give(found: Array[Array], world: Node, player: CharacterBody3D, drop
 	if survival and (got.has("bandage") or got.has("food")):
 		survival.save()
 	if trading:
-		# The bounties count it as they count any other box.
 		trading.note_loot()
 		trading.add_scrap(scrap, "Searched")
 		trading.add_cash(cash, "Searched")

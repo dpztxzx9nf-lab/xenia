@@ -314,8 +314,7 @@ func weather_bulletin() -> String:
 	var front := String(sky.get("front", "Clear skies"))
 	var now := String(sky.get("now", "Clear"))
 	var poi := String(recon.get("poi", "No powered POI in range"))
-	var trade := String(recon.get("trade", "Trading Post silent"))
-	return "%s. Now: %s. %s. %s." % [front, now, poi, trade]
+	return "%s. Now: %s. %s." % [front, now, poi]
 
 
 static func format_alert(row: Dictionary) -> String:
@@ -653,12 +652,7 @@ func _recon_now() -> Dictionary:
 				named = "%s powered, %s %d m" % [String(gens.rows[i].get("name", "POI")), bearing_of(here, at), int(round(gap))]
 		if named != "":
 			poi = named
-	var trade := "Trading Post silent"
-	var post: Variant = world.get("trading") if world else null
-	if post and post.has_method("trade_at"):
-		var at: Vector3 = post.trade_at()
-		trade = "Trading Post open, %s %d m" % [bearing_of(here, at), int(round(distance_of(here, at)))]
-	return {"poi": poi, "trade": trade}
+	return {"poi": poi}
 
 
 func _here() -> Vector3:

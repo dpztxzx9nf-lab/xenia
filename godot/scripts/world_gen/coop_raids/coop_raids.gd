@@ -9,7 +9,6 @@ extends Node3D
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const MeshKit := preload("res://scripts/world_gen/coop_raids/raid_mesh.gd")
 const Hud := preload("res://scripts/world_gen/coop_raids/raid_hud.gd")
-const Trade := preload("res://scripts/world_gen/coop_raids/p2p_trading.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -48,7 +47,6 @@ var zone: Node3D
 var player: CharacterBody3D
 var hud: Hud
 var prompt: LootHud
-var trading: Trade
 var rows: Array[Dictionary] = []
 var views: Array[Node3D] = []
 var last_stimuli := 0
@@ -84,18 +82,12 @@ func boot_rules() -> void:
 	name = "CoopRaids"
 	_shown = false
 	_fill_sites()
-	trading = Trade.new()
-	trading.boot_rules()
 
 
 func _ready() -> void:
 	if rows.is_empty():
 		_fill_sites()
 	_dice.randomize()
-	if trading == null:
-		trading = Trade.new()
-		trading.setup(world, zone, player, _shown)
-		add_child(trading)
 	if _shown:
 		prompt = LootHud.new()
 		prompt.name = "RaidPrompt"
@@ -607,22 +599,12 @@ func _announce(i: int, big: String, small: String, kind: String) -> void:
 func _handle_input() -> void:
 	if prompt == null or player == null or zone == null:
 		return
-	if trading and trading.ui_open():
-		prompt.offer("", "")
-		return
 	var key := _key_name()
 	var pressed := Input.is_action_just_pressed("interact")
 	if _took:
 		_took = false
 		pressed = false
 	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true
-	if trading:
-		trading.tick(hands_free, key, pressed)
-		if trading.offered() != "":
-			prompt.offer("", "")
-			if pressed:
-				_took = true
-			return
 	if not hands_free:
 		prompt.offer("", "")
 		return

@@ -104,8 +104,6 @@ func _ready() -> void:
 	hud = LootHud.new()
 	add_child(hud)
 	hud.name = "NoFakeHud"
-	# "Open Door [E]": here the words come first.
-	hud._key.get_parent().move_child(hud._key, -1)
 	debris = Debris.new()
 	debris.name = "Debris"
 	add_child(debris)
@@ -306,8 +304,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "")
 		_offered = null
 		return
-	hud.offer("[%s]" % key, words_for(target))
-	hud._key.text = "[%s]" % key
+	hud.offer(key, words_for(target))
 	# Only what was already on offer: a press that has just opened a crate, and so taken its
 	# prompt away, is not for the door behind it as well.
 	if pressed and target == _offered:
@@ -319,7 +316,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 
 func offered() -> String:
-	return "%s %s" % [hud._words.text, hud._key.text] if hud and hud._offer.visible else ""
+	return hud.offered() if hud else ""
 
 
 func words_for(target: Node3D) -> String:

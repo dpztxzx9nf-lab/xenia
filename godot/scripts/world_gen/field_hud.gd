@@ -44,7 +44,6 @@ var bases: Array[Dictionary] = []:
 		bases = rows
 		if _strip:
 			_strip.queue_redraw()
-var trade_at := Vector2.INF
 
 var _zone: Node3D
 var _player: Node3D
@@ -154,7 +153,7 @@ func _process(delta: float) -> void:
 	_found_left = maxf(0.0, _found_left - delta)
 	_place.modulate = INK.lerp(GOLD, minf(_found_left, 1.0))
 	# Standing still costs nothing.
-	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()) + (0.5 if event_at.is_finite() else 0.0) + 0.25 * float(extracts.size()) + (0.12 if trade_at.is_finite() else 0.0))
+	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()) + (0.5 if event_at.is_finite() else 0.0) + 0.25 * float(extracts.size()))
 	var mark := Pins.waypoint() if Pins.has_waypoint() else Vector3.ZERO
 	_drawn_age += delta
 	# The events set their own marks, so it is also drawn afresh now and then.
@@ -342,17 +341,6 @@ func _draw_markers(font: Font) -> void:
 				Pins.base_sign(_strip, Vector2(x, SIGN_Y), 6.5, row, fade)
 				if fade > 0.3:
 					_foot(font, x, "%s %s" % [row["tag"], Pins.metres(base_far)], 13, Color((row["tint"] as Color).lightened(0.25), fade))
-	if trade_at.is_finite():
-		var trade_gap := trade_at - here
-		var trade_far := trade_gap.length()
-		if trade_far > 6.0 and trade_far < SIGHT:
-			var x := _across(heading_of(Vector3(trade_gap.x, 0, trade_gap.y)))
-			var fade := _fade(x)
-			if fade > 0.05:
-				_strip.draw_circle(Vector2(x, SIGN_Y), 7.5, Color(Pins.SLATE, fade), true, -1.0, true)
-				_strip.draw_circle(Vector2(x, SIGN_Y), 5.8, Color(Pins.TRADE, fade), true, -1.0, true)
-				if fade > 0.3:
-					_foot(font, x, Pins.metres(trade_far), 13, Color(Pins.TRADE, fade))
 	for spot: Vector2 in raids:
 		var raid_gap := spot - here
 		var raid_far := raid_gap.length()

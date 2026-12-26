@@ -1,10 +1,8 @@
 extends RefCounted
 ## Cooked and foraged food of the open world: what each is called, how long its buff lasts,
-## and what it does while it lasts. Cooking turns greenhouse crops into the longer meals.
+## and what it does while it lasts. Cooking turns found greens and berries into the longer meals.
 
 const IDS: Array[String] = ["hearty_stew", "herbal_tea", "spiced_jerky", "fresh_berries", "greenhouse_greens"]
-const COOKED: Array[String] = ["hearty_stew", "herbal_tea", "spiced_jerky"]
-const RAW: Array[String] = ["fresh_berries", "greenhouse_greens"]
 
 ## `seconds` is how long the buff stays. `burst` is the short pep of berries and greens.
 const FOOD := {
@@ -38,7 +36,7 @@ const FOOD := {
 		"tint": Color("D24B6A"),
 	},
 	"greenhouse_greens": {
-		"label": "Greenhouse Greens",
+		"label": "Fresh Greens",
 		"seconds": 12.0,
 		"burst": 8.0,
 		"burst_seconds": 4.0,
@@ -47,14 +45,13 @@ const FOOD := {
 	},
 }
 
-## Campfire recipes. Each spends greenhouse crops and leaves a cooked meal.
+## Campfire recipes, best first: what each spends of the raw food in the satchel. Jerky takes
+## days to dry, so that is only ever found.
 const RECIPES := {
-	"hearty_stew": {"needs": {"stamina_root": 1, "med_herb": 1}, "label": "Hearty Stew"},
-	"herbal_tea": {"needs": {"med_herb": 1}, "label": "Herbal Tea"},
-	"spiced_jerky": {"needs": {"sun_hemp": 1}, "label": "Spiced Jerky"},
+	"hearty_stew": {"fresh_berries": 1, "greenhouse_greens": 1},
+	"herbal_tea": {"greenhouse_greens": 1},
 }
 
-const BANDAGE_HERBS := 1
 const MOST := 99
 
 
@@ -74,11 +71,11 @@ static func is_food(id: String) -> bool:
 	return FOOD.has(id)
 
 
-static func recipe_ready(id: String, crops: Dictionary) -> bool:
+static func recipe_ready(id: String, food: Dictionary) -> bool:
 	if not RECIPES.has(id):
 		return false
-	var needs: Dictionary = RECIPES[id]["needs"]
-	for crop: String in needs:
-		if int(crops.get(crop, 0)) < int(needs[crop]):
+	var needs: Dictionary = RECIPES[id]
+	for raw: String in needs:
+		if int(food.get(raw, 0)) < int(needs[raw]):
 			return false
 	return true

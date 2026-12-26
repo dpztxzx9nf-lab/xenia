@@ -1,17 +1,17 @@
 extends Node3D
 ## The living settlement: the people in this player's compounds, how they get there and what keeps
 ## them there. A beacon on the shortwave brings survivors in on foot along the road, or has them
-## light a flare for somebody to fetch them. Each gets one of five jobs, a bunk, a share of the
-## larder and pay. Raiders who go down can be spared or bought and brought home too.
+## light a flare for somebody to fetch them. Each takes up the job that is most wanted, and gets a
+## bunk and pay. Raiders who go down can be spared and brought home too. There is nothing to manage
+## but the key: it leads people, heals them, plates them and switches the beacon.
 ##
-## This is kept by each player's own game, as its bases, foundries and greenhouses are. Friends do
+## This is kept by each player's own game, as its bases, foundries and garages are. Friends do
 ## not see each other's people. Guards only shoot in the game that runs the infected, and never on
 ## the dedicated server, which keeps its own.
 
 const Survivor := preload("res://scripts/settlement/settlement_survivor.gd")
 const Stations := preload("res://scripts/settlement/settlement_stations.gd")
 const Beacon := preload("res://scripts/settlement/settlement_beacon.gd")
-const Roster := preload("res://scripts/settlement/settlement_roster_hud.gd")
 const Sounds := preload("res://scripts/settlement/settlement_sounds.gd")
 const Save := preload("res://scripts/settlement/settlement_save.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -21,7 +21,6 @@ const FX := preload("res://scripts/combat_fx.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Slots := preload("res://scripts/world_gen/base_fortifications/fort_slots.gd")
-const Catalog := preload("res://scripts/survival/food_catalog.gd")
 
 const Role := Stations.Role
 const State := Survivor.State
@@ -43,23 +42,19 @@ const FLARE_WITHIN := 260.0
 const FLARE_EVERY := 24.0
 const GIVES_UP := 420.0
 
-const MEAL_EVERY := 300.0
 const PAY_EVERY := 600.0
 const WAGE := 6
-const STOCK := 4  # Rations in one of the player's meals.
 const TIRES := 100.0 / 480.0
 const SLEEPS := {"bunk": 100.0 / 80.0, "dark": 100.0 / 160.0, "ground": 100.0 / 260.0}
 const WALKS_OUT := 4.0
-const START_RATIONS := 6
 
 const REVIVE_TIME := 2.5
 const REVIVE_REACH := 2.3
 const TALK_REACH := 2.4
+const HURT := 85.0  # Below this somebody is offered a bandage.
 const SPARE_REACH := 2.4
 const SET_REACH := 1.35
-const BUYOUT := 120
 const SPARED_MORALE := 38.0
-const BOUGHT_MORALE := 72.0
 const MAX_HIT := 40.0
 const GRABS := 40.0  # An infected further off than this does not go for a settler.
 const SPOTTED_EVERY := 14.0
@@ -80,15 +75,13 @@ var player: CharacterBody3D
 var clan: Node3D
 var stations: Stations
 var hud: LootHud
-var roster: Roster
 var settlers: Array[Survivor] = []
 var havens: Dictionary[int, Beacon] = {}
 var dice := RandomNumberGenerator.new()
-var earned := 0  # What quartermasters have taken in since the start.
 var owner_name := ""
 var answers := true  # Off in a check that wants nobody to turn up by themselves.
 
-var _larders: Dictionary[int, Dictionary] = {}  # Base -> {rations, crops, meal, pay, answer}.
+var _clocks: Dictionary[int, Dictionary] = {}  # Base -> seconds until {pay, answer}.
 var _grids: Dictionary[int, Dictionary] = {}
 var _serial := 0
 var _owner := ""
@@ -121,11 +114,7 @@ func _ready() -> void:
 	hud = LootHud.new()
 	add_child(hud)
 	hud.name = "SettlementPrompt"
-	roster = Roster.new()
-	roster.town = self
-	add_child(roster)
 	clan.changed.connect(_mind_havens)
-	clan.terminal.roster_asked.connect(func(base: int) -> void: roster.open_for(base))
 	clan.terminal.released.connect(_on_given_up)
 	_mind_havens()
 	restore()
@@ -226,7 +215,7 @@ func _mind_havens() -> void:
 			add_child(haven)
 			havens[base] = haven
 			_grids.erase(base)
-			larder(base)
+			clock(base)
 		elif not clan.is_mine(base) and havens.has(base):
 			havens[base].queue_free()
 			havens.erase(base)
@@ -236,56 +225,14 @@ func _mind_havens() -> void:
 func _on_given_up(base: int) -> void:
 	for who in people(base):
 		_send_off(who)
-	_larders.erase(base)
+	_clocks.erase(base)
 	save()
 
 
-func larder(base: int) -> Dictionary:
-	if not _larders.has(base):
-		_larders[base] = {"rations": START_RATIONS, "crops": {}, "meal": MEAL_EVERY, "pay": PAY_EVERY, "answer": dice.randf_range(FIRST_ANSWER.x, FIRST_ANSWER.y)}
-	return _larders[base]
-
-
-func store_crop(base: int, crop: String, many: int) -> void:
-	var crops: Dictionary = larder(base)["crops"]
-	crops[crop] = int(crops.get(crop, 0)) + many
-	_dirty = true
-
-
-## Meals there are, greens among them.
-func rations(base: int) -> int:
-	var all := int(larder(base)["rations"])
-	for crop: String in Stations.EDIBLE:
-		all += int(larder(base)["crops"].get(crop, 0))
-	return all
-
-
-func _eat_one(base: int) -> bool:
-	var store := larder(base)
-	if store["rations"] > 0:
-		store["rations"] -= 1
-		return true
-	for crop: String in Stations.EDIBLE:
-		if int(store["crops"].get(crop, 0)) > 0:
-			store["crops"][crop] -= 1
-			return true
-	return false
-
-
-## Puts one of the player's meals into the larder.
-func stock_meal(base: int) -> bool:
-	var kit: Variant = world.survival
-	if kit == null:
-		return false
-	for id: String in Catalog.IDS:
-		if kit.satchel.take(id):
-			larder(base)["rations"] += STOCK
-			kit.save()
-			toast("+%d rations in the larder" % STOCK, GREEN)
-			_dirty = true
-			return true
-	toast("No cooked meals on you", RED)
-	return false
+func clock(base: int) -> Dictionary:
+	if not _clocks.has(base):
+		_clocks[base] = {"pay": PAY_EVERY, "answer": dice.randf_range(FIRST_ANSWER.x, FIRST_ANSWER.y)}
+	return _clocks[base]
 
 
 # People
@@ -429,7 +376,9 @@ func came_in(who: Survivor) -> void:
 	if fresh:
 		who.morale = maxf(who.morale, 62.0) if who.origin in ["road", "flare"] else who.morale
 		Sounds.play("join", who.global_position + Vector3.UP)
-		toast("%s joined the compound%s" % [who.full_name, "" if who.role != Role.NONE else ". Give them a job"], GREEN)
+		if who.role == Role.NONE:
+			employ(who)
+		toast("%s joined the compound as %s" % [who.full_name, who.title()], GREEN)
 	_dirty = true
 
 
@@ -443,9 +392,10 @@ func _send_off(who: Survivor) -> void:
 	_dirty = true
 
 
-func dismiss(who: Survivor) -> void:
-	toast("%s left the compound" % who.full_name, GOLD)
-	_send_off(who)
+## Gives them the job that nobody here does yet.
+func employ(who: Survivor) -> void:
+	who.assign(Stations.wanted(expected(who.base).filter(func(one: Survivor) -> bool: return one != who).map(func(one: Survivor) -> int: return one.role)))
+	_renumber(who.base)
 
 
 func assign(who: Survivor, role: int) -> void:
@@ -527,22 +477,18 @@ func bunk_seat(who: Survivor) -> Transform3D:
 
 ## How quickly somebody works, by how they are.
 func zeal(who: Survivor) -> float:
-	return lerpf(0.55, 1.2, who.morale / 100.0) * (1.0 if who.fed else 0.7) * (1.0 if who.paid else 0.8)
+	return lerpf(0.55, 1.2, who.morale / 100.0) * (1.0 if who.paid else 0.8)
 
 
 func _keep_house(step: float) -> void:
 	for base: int in havens:
 		var here := people(base)
-		var store := larder(base)
+		var store := clock(base)
 		var haven: Beacon = havens[base]
 		if haven.on_air:
 			_listen_for_answers(base, store, step)
 		if here.is_empty():
 			continue
-		store["meal"] -= step
-		if store["meal"] <= 0.0:
-			store["meal"] = MEAL_EVERY
-			serve_meal(base)
 		store["pay"] -= step
 		if store["pay"] <= 0.0:
 			store["pay"] = PAY_EVERY
@@ -561,29 +507,17 @@ func _wear_on(who: Survivor, step: float) -> void:
 			who.stamina = minf(100.0, who.stamina + step * float(SLEEPS["bunk" if bunk and power else "dark" if bunk else "ground"]))
 			who.health = minf(100.0, who.health + step * 0.35)
 	elif who.role != Role.NONE:
-		who.stamina = maxf(0.0, who.stamina - step * TIRES * (1.0 if who.fed else 1.4))
+		who.stamina = maxf(0.0, who.stamina - step * TIRES)
 		if who.stamina < who.TIRED and not is_instance_valid(who.target):
 			who.rest()
 	else:
 		who.stamina = minf(100.0, who.stamina + step * 0.2)
-	if who.fed:
-		who.health = minf(100.0, who.health + step * 0.08)
-	var wants := 40.0 + (18.0 if who.fed else -32.0) + (18.0 if who.paid else -22.0) + (16.0 if bunk and power else 6.0 if bunk else -12.0)
+	who.health = minf(100.0, who.health + step * 0.08)
+	var wants := 58.0 + (18.0 if who.paid else -22.0) + (16.0 if bunk and power else 6.0 if bunk else -12.0)
 	who.morale = move_toward(who.morale, clampf(wants, 0.0, 100.0), step * 0.12)
 	if who.morale <= WALKS_OUT:
 		toast("%s has had enough and is leaving" % who.full_name, RED)
 		_send_off(who)
-
-
-func serve_meal(base: int) -> int:
-	var short := 0
-	for who in people(base):
-		who.fed = _eat_one(base)
-		short += int(not who.fed)
-	if short > 0:
-		toast("The larder is empty: %d went hungry" % short, RED)
-	_dirty = true
-	return short
 
 
 func pay_wages(base: int) -> int:
@@ -1048,23 +982,21 @@ func _home() -> int:
 	return best
 
 
-## Lets a downed raider live, for nothing or for Cash, and takes them on. Says why not, or "".
-func turn_raider(raider: Node3D, role: int, pay: bool) -> String:
+## Lets a downed raider live and takes them on. Says why not, or "".
+func turn_raider(raider: Node3D) -> String:
 	if not is_instance_valid(raider) or raider.spare_left <= 0.0:
 		return "Too late for this one"
 	var base := _home()
 	if base < 0:
 		return "You need a compound with room for them"
-	if pay and (world.trading == null or not world.trading.spend_cash(BUYOUT)):
-		return "You need $%d" % BUYOUT
 	var at: Vector3 = raider.global_position
 	var look: String = RaiderLooks.outfit(raider.role, raider.number)["skin"]
 	world.get_node("Raiders").take_spared(raider)
 	var who := enlist(base, floor_at(at), "", look)
-	who.origin = "bought" if pay else "spared"
-	who.role = role
+	who.origin = "spared"
+	employ(who)
 	who.health = 45.0
-	who.morale = BOUGHT_MORALE if pay else SPARED_MORALE
+	who.morale = SPARED_MORALE
 	who.stamina = 70.0
 	who.wear()
 	if in_yard(base, at):
@@ -1072,7 +1004,7 @@ func turn_raider(raider: Node3D, role: int, pay: bool) -> String:
 	else:
 		who.follow()
 		toast("%s will follow you home" % who.full_name, GREEN)
-	Sounds.play("coins" if pay else "bandage", at + Vector3.UP * 0.5)
+	Sounds.play("bandage", at + Vector3.UP * 0.5)
 	_dirty = true
 	return ""
 
@@ -1117,7 +1049,6 @@ func treat(who: Survivor) -> bool:
 		return false
 	var used := _spend_medicine()
 	if used == "":
-		toast("No bandage or medkit on you", RED)
 		return false
 	who.health = minf(100.0, who.health + (30.0 if used == "bandage" else 70.0))
 	Sounds.play("bandage", who.global_position + Vector3.UP)
@@ -1130,7 +1061,6 @@ func give_plate(who: Survivor) -> bool:
 	if who.plated:
 		return false
 	if int(clan.stash.supplies.get("armor", 0)) < 1:
-		toast("No armor in the Clan Stash", RED)
 		return false
 	clan.stash.supplies["armor"] = int(clan.stash.supplies["armor"]) - 1
 	clan.stash.save_stash()
@@ -1153,10 +1083,6 @@ func set_beacon(base: int, on: bool) -> bool:
 
 
 # The key
-
-func ui_open() -> bool:
-	return roster.visible
-
 
 func offered() -> String:
 	return hud.offered()
@@ -1188,12 +1114,6 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 	if _took:
 		_took = false
 		pressed = false
-	if roster.visible:
-		hud.offer("", "")
-		_helping = null
-		if pressed:
-			roster.close()
-		return true
 	if not free or player.dying or player.health <= 0.0:
 		hud.offer("", "")
 		_helping = null
@@ -1214,7 +1134,9 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 	if beaten and raiders.pack_near() == null:
 		hud.offer(key, "Spare %s   %d s" % [beaten.title(), ceili(beaten.spare_left)], GOLD)
 		if pressed:
-			roster.open_raider(beaten)
+			var why := turn_raider(beaten)
+			if why != "":
+				toast(why, RED)
 		return true
 	var waiting := _nearest(TALK_REACH + 0.4, func(who: Survivor) -> bool: return who.state == State.DISTRESS)
 	if waiting:
@@ -1225,21 +1147,34 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 			toast("%s follows you. Get them to the compound" % waiting.full_name, GREEN)
 		return true
 	# Somebody at work is only in the way of the station when really looked at.
-	var near := _nearest(TALK_REACH, func(who: Survivor) -> bool: return (who.resident() or who.state == State.ESCORT) and _facing(who.global_position, 0.93))
+	var near := _nearest(TALK_REACH, func(who: Survivor) -> bool: return (who.resident() or who.state == State.ESCORT and in_yard(who.base, who.global_position)) and _facing(who.global_position, 0.93))
 	if near:
-		hud.offer(key, "Talk to %s  ·  %s" % [near.full_name, near.title()], Stations.job(near.role)["tint"].lightened(0.3))
+		var act := _order_for(near)
+		hud.offer(key, act[0], Stations.job(near.role)["tint"].lightened(0.3), "%s  ·  %s" % [near.title(), near.condition()])
 		if pressed:
-			roster.open_person(near)
+			(act[1] as Callable).call()
 		return true
 	for base: int in havens:
 		var desk: Vector3 = havens[base].desk()
 		if gap_to_player(desk) < SET_REACH and _facing(havens[base].radio.global_position, 0.7):
-			hud.offer(key, "Shortwave Radio  ·  %s" % ("ON AIR" if havens[base].on_air else "Compound Roster"), GOLD)
+			hud.offer(key, "Shortwave Radio  ·  %s" % ("Stop the Beacon" if havens[base].on_air else "Start the Beacon"), GOLD)
 			if pressed:
-				roster.open_for(base)
+				set_beacon(base, not havens[base].on_air)
 			return true
 	hud.offer("", "")
 	return false
+
+
+## What the key does for somebody who is looked at, as [words, what to call]: what they need, and
+## otherwise come along or stay.
+func _order_for(who: Survivor) -> Array:
+	if who.health < HURT and medicine() != "":
+		return ["Treat %s  (%s)" % [who.full_name, medicine()], treat.bind(who)]
+	if who.role == Role.GUARD and not who.plated and int(clan.stash.supplies.get("armor", 0)) > 0:
+		return ["Give %s an Armor Plate" % who.full_name, give_plate.bind(who)]
+	if who.state != State.ESCORT:
+		return ["Lead %s along" % who.full_name, who.follow]
+	return ["Send %s back to work" % who.full_name, came_in.bind(who)]
 
 
 func _process(delta: float) -> void:
@@ -1271,7 +1206,7 @@ func _change_owner() -> void:
 	for who in settlers.duplicate():
 		who.queue_free()
 	settlers.clear()
-	_larders.clear()
+	_clocks.clear()
 	_mind_havens()
 	restore()
 
@@ -1288,13 +1223,13 @@ func pack_state() -> Dictionary:
 			continue
 		rows.append({"name": who.full_name, "skin": who.skin, "role": Stations.job(who.role)["key"], "base": String(clan.bases[who.base]["id"]),
 			"health": snappedf(who.health, 0.1), "stamina": snappedf(who.stamina, 0.1), "morale": snappedf(who.morale, 0.1),
-			"plated": who.plated, "fed": who.fed, "paid": who.paid, "origin": who.origin})
+			"plated": who.plated, "paid": who.paid, "origin": who.origin})
 	var stores := {}
-	for base: int in _larders:
-		var kept: Dictionary = _larders[base].duplicate(true)
+	for base: int in _clocks:
+		var kept: Dictionary = _clocks[base].duplicate(true)
 		kept["on_air"] = havens.has(base) and havens[base].on_air
 		stores[String(clan.bases[base]["id"])] = kept
-	return {"people": rows, "larders": stores}
+	return {"people": rows, "clocks": stores}
 
 
 func restore() -> void:
@@ -1304,21 +1239,16 @@ func restore() -> void:
 
 ## Nothing in a file is taken on trust.
 func load_state(data: Dictionary) -> void:
-	var stores: Variant = data.get("larders")
+	var stores: Variant = data.get("clocks", data.get("larders"))  # As older files call it.
 	if stores is Dictionary:
 		for id: Variant in stores:
 			var base: int = clan.index_of(StringName(str(id)))
 			if base < 0 or not clan.is_mine(base) or stores[id] is not Dictionary:
 				continue
 			var from: Dictionary = stores[id]
-			var store := larder(base)
-			store["rations"] = int(Save.number(from, "rations", START_RATIONS, 0, 999))
-			store["meal"] = Save.number(from, "meal", MEAL_EVERY, 1.0, MEAL_EVERY)
+			var store := clock(base)
 			store["pay"] = Save.number(from, "pay", PAY_EVERY, 1.0, PAY_EVERY)
 			store["answer"] = Save.number(from, "answer", ANSWER.x, 1.0, ANSWER.y)
-			if from.get("crops") is Dictionary:
-				for crop: String in Stations.Crops.IDS:
-					store["crops"][crop] = int(Save.number(from["crops"], crop, 0, 0, 999))
 			if from.get("on_air") == true and havens.has(base):
 				havens[base].broadcast(true)
 	var rows: Variant = data.get("people")
@@ -1340,9 +1270,10 @@ func load_state(data: Dictionary) -> void:
 		who.stamina = Save.number(row, "stamina", 100.0, 0.0, 100.0)
 		who.morale = Save.number(row, "morale", 60.0, 10.0, 100.0)
 		who.plated = row.get("plated") == true
-		who.fed = row.get("fed") != false
 		who.paid = row.get("paid") != false
 		who.origin = str(row.get("origin", "road")).left(10)
 		who.set_meta(&"home", true)
 		who.settle()
+		if who.role == Role.NONE:
+			employ(who)  # Also those whose old job is gone.
 		_renumber(base)

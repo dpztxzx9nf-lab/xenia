@@ -9,7 +9,6 @@ const TALL := 280.0
 ## From the bottom of the screen to the top of the health block in play.gd, at the normal size.
 const HEALTH_TOP := 116.0
 const HEALTH_FOOT := 24.0
-const BOUNTIES := 64.0  # How far below the middle the bounty list reaches. See trading_hud.gd.
 const MORE := 18.0
 const COLUMNS := 2
 const READ_EVERY := 0.1
@@ -92,9 +91,9 @@ func _place() -> void:
 	_root.offset_top = _root.offset_bottom - TALL
 
 
-## Plates to a column, under the bounty list.
+## Plates to a column, from the left edge.
 func _rows(spare := 0.0) -> int:
-	var room := (_root.get_viewport_rect().size.y * 0.5 - BOUNTIES + _root.offset_bottom) / _root.scale.y
+	var room := (_root.get_viewport_rect().size.y * 0.5 + _root.offset_bottom) / _root.scale.y
 	return maxi(1, floori((room - spare + GAP) / (PLATE.y + GAP)))
 
 

@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## One person of the settlement: comes in from the road or is fetched from beside a flare, works a
-## station, tires, eats, sleeps, can be hurt and can be got back on their feet. Everybody walks on
+## station, tires, sleeps, can be hurt and can be got back on their feet. Everybody walks on
 ## the ground that is there. Far from the player, where the ground has no collision, they go on
 ## along the same way without it.
 ##
@@ -62,7 +62,6 @@ var max_health := FULL
 var stamina := FULL
 var morale := 60.0
 var plated := false
-var fed := true
 var paid := true
 var origin := "road"  # Or "flare", "spared", "bought".
 var down := false
@@ -235,7 +234,7 @@ func title() -> String:
 	return Stations.title(role)
 
 
-## In a word or two, for the roster.
+## In a word or two.
 func condition() -> String:
 	if down:
 		return "BLEEDING OUT %ds" % ceili(bleed_left)
@@ -541,14 +540,14 @@ func _work(delta: float, think: bool) -> void:
 			_play(row["clip"])
 	if why == "" and _cycle >= float(row["cycle"]):
 		_cycle = 0.0
-		var said: String = manager.stations.work(base, role, self)
+		var said: String = manager.stations.work(base, role)
 		rounds_done += 1
 		if said != "":
 			_said_left = 4.0
 			status = said
-			Sounds.play("harvest" if said.contains("larder") else row["cue"], global_position + Vector3.UP)
+			Sounds.play(row["cue"], global_position + Vector3.UP)
 			manager.produced(self, said)
-		# On to the next bed, or round to another side of the vehicle.
+		# Round to another side of the vehicle.
 		_arrived = false
 		_goal = Vector3.INF
 

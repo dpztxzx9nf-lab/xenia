@@ -3,7 +3,7 @@ extends Node
 ## godot --headless --path godot res://tools/qa_boats_swimming.tscn -- --no-signin
 
 const Sea := preload("res://scripts/water/sea.gd")
-const TradeSave := preload("res://scripts/world_gen/trading_save.gd")
+const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
 ## The tests' own files, never the player's.
 const SAVES: Array[String] = ["user://qa_boats_trading.json", "user://qa_boats_logistics.json"]
@@ -469,7 +469,7 @@ func check_salvage() -> void:
 	first["left"] = 0.01
 	await ticks(150)
 	ok("in time it fills again, lid shut and beacon lit", not first["looted"] and first["lid"].rotation.x > -0.05)
-	ok("marine parts can be sold", preload("res://scripts/world_gen/trading_post.gd").SELL.has("marine_part"))
+	ok("marine parts melt down for Scrap", preload("res://scripts/vehicles/vehicle_logistics.gd").MELTS.has("marine_part"))
 
 
 ## The nearest dry or shallow place beside a hull that has a clear floor.

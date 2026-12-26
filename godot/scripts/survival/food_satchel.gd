@@ -1,6 +1,6 @@
 extends RefCounted
-## What the player carries to eat and to wrap a wound: cooked meals, foraged berries,
-## greenhouse greens and field bandages.
+## What the player carries to eat and to wrap a wound: cooked meals, berries, greens
+## and field bandages.
 
 signal changed
 

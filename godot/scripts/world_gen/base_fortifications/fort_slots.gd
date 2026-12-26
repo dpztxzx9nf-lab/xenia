@@ -33,7 +33,7 @@ const WIRES: Array[Dictionary] = [
 const GATE := Vector3(0.0, 0.0, 10.55)
 const GATE_WIDE := 5.2
 const GATE_TALL := 2.55
-## Back-left corner, clear of the house, the greenhouse, the banner and the stations.
+## Back-left corner, clear of the house, the banner and the stations.
 const TOWER := Vector3(-10.25, 0.0, -8.75)
 const TOWER_TALL := 5.4
 const BAGS: Array[Vector3] = [Vector3(-7.35, 0.0, 8.85), Vector3(7.35, 0.0, 8.85)]

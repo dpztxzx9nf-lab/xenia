@@ -1,9 +1,8 @@
 extends Node
-## Co-op POI raids and player-to-player trading.
-## godot --headless --path godot res://tools/qa_coop_raids_trading.tscn -- --no-signin
+## Co-op POI raids.
+## godot --headless --path godot res://tools/qa_coop_raids.tscn -- --no-signin
 
 const Raids := preload("res://scripts/world_gen/coop_raids/coop_raids.gd")
-const Trade := preload("res://scripts/world_gen/coop_raids/p2p_trading.gd")
 const MeshKit := preload("res://scripts/world_gen/coop_raids/raid_mesh.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
@@ -25,7 +24,6 @@ func ticks(count: int) -> void:
 
 func _ready() -> void:
 	_raid_rules()
-	_trade_rules()
 	await _play_hooks()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
@@ -44,7 +42,7 @@ func _raid_rules() -> void:
 		ok("%s starts idle" % raids.rows[i]["name"], raids.phase_of(i) == Raids.Phase.IDLE)
 	ok("beacon glow sits above the AgX cut", MeshKit.LED_GLOW > WorldGrade.GLOW_FROM and MeshKit.LED_GLOW > 1.2, MeshKit.LED_GLOW)
 	ok("lock strobe glow sits above 1.2", MeshKit.STROBE_GLOW > 1.2, MeshKit.STROBE_GLOW)
-	ok("trade crate glow sits above 1.2", MeshKit.CRATE_GLOW > 1.2, MeshKit.CRATE_GLOW)
+	ok("cache crate glow sits above 1.2", MeshKit.CRATE_GLOW > 1.2, MeshKit.CRATE_GLOW)
 	ok("a far breach is refused", not raids.start(1, raids.site_at(1) + Vector3(24, 0, 0)))
 	ok("standing at Red Mesa starts Stage 1", raids.start(1, raids.site_at(1)) and raids.phase_of(1) == Raids.Phase.PERIMETER, raids.phase_of(1))
 	ok("Stage 1 holds a defending pack", raids.remaining_of(1) == Raids.PACK, raids.remaining_of(1))
@@ -93,99 +91,6 @@ func _raid_rules() -> void:
 	WorldStimuli.reset()
 
 
-func _trade_rules() -> void:
-	var trade := Trade.new()
-	trade.boot_rules()
-	var a := Trade.empty_bag()
-	a["cash"] = 120
-	a["scrap"] = 40
-	a["ammo"] = 30
-	a["medkit"] = 2
-	a["supplies"] = {"fuel_can": 1, "road_flare": 2}
-	var b := Trade.empty_bag()
-	b["cash"] = 50
-	b["scrap"] = 10
-	b["ammo"] = 8
-	b["medkit"] = 1
-	b["supplies"] = {"repair_kit": 1}
-	trade.set_bag(1, a)
-	trade.set_bag(2, b)
-	ok("loopback trade opens between two player states", trade.begin_loopback(1, 2) and trade.last_result == "open")
-	var offer_a := Trade.empty_bag()
-	offer_a["cash"] = 40
-	offer_a["scrap"] = 8
-	offer_a["ammo"] = 10
-	offer_a["medkit"] = 1
-	offer_a["supplies"] = {"road_flare": 1}
-	var offer_b := Trade.empty_bag()
-	offer_b["cash"] = 15
-	offer_b["scrap"] = 4
-	offer_b["ammo"] = 3
-	offer_b["supplies"] = {"repair_kit": 1}
-	ok("both sides can post an offer", trade.offer_loopback(1, offer_a) and trade.offer_loopback(2, offer_b))
-	ok("ready escrows the offered goods", trade.ready_loopback(1) and trade.ready_loopback(2)
-		and int(trade.bag_of(1)["cash"]) == 80 and int(trade.bag_of(2)["cash"]) == 35, [trade.bag_of(1)["cash"], trade.bag_of(2)["cash"]])
-	ok("the first confirm waits for the other side", trade.confirm_loopback(1) and trade.last_result == "confirm" and trade.session.get("live", false) == true)
-	ok("the second confirm swaps atomically", trade.confirm_loopback(2) and trade.last_result == "swap")
-	ok("player A received B's offer with no duplication",
-		int(trade.bag_of(1)["cash"]) == 95 and int(trade.bag_of(1)["scrap"]) == 36
-		and int(trade.bag_of(1)["ammo"]) == 23 and int(trade.bag_of(1)["medkit"]) == 1
-		and int(trade.bag_of(1)["supplies"].get("repair_kit", 0)) == 1
-		and int(trade.bag_of(1)["supplies"].get("road_flare", 0)) == 1,
-		trade.bag_of(1))
-	ok("player B received A's offer with no duplication",
-		int(trade.bag_of(2)["cash"]) == 75 and int(trade.bag_of(2)["scrap"]) == 14
-		and int(trade.bag_of(2)["ammo"]) == 15 and int(trade.bag_of(2)["medkit"]) == 2
-		and int(trade.bag_of(2)["supplies"].get("road_flare", 0)) == 1
-		and int(trade.bag_of(2)["supplies"].get("fuel_can", 0)) == 0,
-		trade.bag_of(2))
-	var cash_sum := int(trade.bag_of(1)["cash"]) + int(trade.bag_of(2)["cash"])
-	var scrap_sum := int(trade.bag_of(1)["scrap"]) + int(trade.bag_of(2)["scrap"])
-	ok("Cash and Scrap totals stay the same after the swap", cash_sum == 170 and scrap_sum == 50, [cash_sum, scrap_sum])
-
-	trade.set_bag(1, a)
-	trade.set_bag(2, b)
-	trade.begin_loopback(1, 2)
-	trade.offer_loopback(1, offer_a)
-	trade.offer_loopback(2, offer_b)
-	trade.ready_loopback(1)
-	trade.cancel_loopback()
-	ok("cancel rolls escrow back with no leftover debit",
-		int(trade.bag_of(1)["cash"]) == 120 and int(trade.bag_of(1)["scrap"]) == 40
-		and int(trade.bag_of(2)["cash"]) == 50 and int(trade.bag_of(2)["medkit"]) == 1
-		and trade.last_result == "cancel",
-		[trade.bag_of(1), trade.bag_of(2)])
-
-	var short := Trade.empty_bag()
-	short["cash"] = 4
-	trade.set_bag(1, short)
-	trade.set_bag(2, b)
-	trade.begin_loopback(1, 2)
-	trade.offer_loopback(1, offer_a)
-	ok("an offer larger than the bag is refused", not trade.ready_loopback(1) and int(trade.bag_of(1)["cash"]) == 4)
-
-	var snap_a := Trade.copy_bag(a)
-	var snap_b := Trade.copy_bag(b)
-	ok("a direct bag swap is atomic", Trade.swap_bags(snap_a, snap_b, offer_a, offer_b)
-		and int(snap_a["cash"]) == 95 and int(snap_b["cash"]) == 75)
-	var bad := Trade.copy_bag(a)
-	var keep := Trade.copy_bag(b)
-	var before := int(bad["cash"])
-	ok("a refused swap leaves both bags unchanged", not Trade.swap_bags(bad, keep, offer_a, {"cash": 999})
-		and int(bad["cash"]) == before and int(keep["cash"]) == 50)
-
-	trade.set_bag(1, Trade.copy_bag(a))
-	var crate: Node3D = trade.drop_satchel(1, offer_a, Vector3.ZERO)
-	ok("a trade satchel escrows the dropped goods", crate != null and int(trade.bag_of(1)["cash"]) == 80, trade.bag_of(1)["cash"])
-	trade.set_bag(2, Trade.copy_bag(b))
-	ok("a squadmate can accept the satchel", trade.accept_satchel(2, crate) and int(trade.bag_of(2)["cash"]) == 90
-		and int(trade.bag_of(1)["cash"]) == 80, [trade.bag_of(1)["cash"], trade.bag_of(2)["cash"]])
-	trade.set_bag(1, Trade.copy_bag(a))
-	var back: Node3D = trade.drop_satchel(1, offer_a, Vector3(1, 0, 0))
-	ok("the owner can reclaim an unused satchel", trade.reclaim_satchel(1, back) and int(trade.bag_of(1)["cash"]) == 120, trade.bag_of(1)["cash"])
-	trade.free()
-
-
 func _play_hooks() -> void:
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
@@ -196,7 +101,6 @@ func _play_hooks() -> void:
 		for i in 3:
 			ok("%s breach is grounded in PLAY" % raids.rows[i]["name"], raids.grounded(i), raids.site_at(i))
 			ok("%s beacon LEDs glow above 1.2" % raids.rows[i]["name"], raids.led_energy(i) > 1.2, raids.led_energy(i))
-		ok("PLAY also raises player-to-player trading", raids.trading != null)
 		ok("the maps can read the three raid markers", raids.map_spots().size() == 3, raids.map_spots())
 	if p.get("_full_map") and p._full_map.get("play_root") == null:
 		p._full_map.play_root = p

@@ -27,7 +27,7 @@ const HELD := &"held_shadow"
 ## The branches of the world that are looked through.
 const BRANCHES: Array[StringName] = [
 	&"CampSupplies", &"PoiInteriors", &"PoiGenerators", &"PoiStashLockers", &"PoiExtractBeacons", &"WorldWeaponBenches",
-	&"TradingPost", &"BunkerVaults", &"SearchableWrecks", &"ReclamationGrid", &"WorldDestruction", &"CoopRaids",
+	&"Wallet", &"BunkerVaults", &"SearchableWrecks", &"ReclamationGrid", &"WorldDestruction", &"CoopRaids",
 	&"VehicleGear", &"MmoArenas", &"SocialHub", &"ClanBases", &"FreightTrain",
 ]
 ## Those whose parts each move, but as a whole.

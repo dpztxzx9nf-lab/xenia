@@ -88,14 +88,9 @@ static func _chest(skin: TriangleMesh, chest: Vector3, role_key: String, tint: C
 		Tailor._sheet(tool, skin, chest, [chest.y - 0.16, chest.y - 0.05, under, lerpf(under, top, 0.5), top], -0.70, 0.70, 14, off + 0.004, 0.24, tint)
 		kit.box(Vector3(0, chest.y - 0.08, front + 0.010), Vector3(0.17, 0.10, 0.02), dark, Basis.IDENTITY, 0.01)
 		match role_key:
-			"botanist":
-				kit.box(Vector3(0.05, chest.y - 0.03, front + 0.014), Vector3(0.018, 0.09, 0.014), Color("7BC96F"), Basis.IDENTITY, 0.0)
-				kit.box(Vector3(0.025, chest.y - 0.02, front + 0.014), Vector3(0.03, 0.05, 0.012), Color("4F9E57"), Basis(Vector3.BACK, 0.5), 0.0)
 			"machinist", "mechanic":
 				kit.box(Vector3(-0.05, chest.y - 0.03, front + 0.016), Vector3(0.016, 0.11, 0.014), STEEL, Basis.IDENTITY, 0.0)
 				kit.box(Vector3(-0.02, chest.y - 0.035, front + 0.016), Vector3(0.022, 0.09, 0.014), RED, Basis.IDENTITY, 0.0)
-			"quartermaster":
-				kit.box(Vector3(0.06, chest.y + 0.05, front + 0.010), Vector3(0.06, 0.035, 0.010), LINEN, Basis.IDENTITY, 0.0)
 	for side: float in [-1.0, 1.0]:
 		_strap(kit, skin, chest, side, dark, off)
 	return Tailor._merge(tool, kit)
@@ -151,10 +146,6 @@ static func _head(skin: TriangleMesh, head: Vector3, role_key: String, tint: Col
 	Tailor._dome(tool, middle, wide, tall, tint)
 	Tailor._ring(tool, middle - Vector3.UP * 0.006, wide + Vector3.ONE * 0.006, 0.030, tint.darkened(0.25))
 	match role_key:
-		"botanist":
-			# A straw brim all the way round.
-			Tailor._ring(tool, middle, wide + Vector3(0.075, 0, 0.075), 0.010, tint.lightened(0.08))
-			Tailor._ring(tool, middle, wide + Vector3(0.040, 0, 0.040), 0.012, tint)
 		"none":
 			pass
 		_:
@@ -168,11 +159,6 @@ static func _tool(role_key: String) -> Mesh:
 	if not _tools.has(role_key):
 		var kit := Tailor._new_kit()
 		match role_key:
-			"botanist":
-				kit.tube(Vector3(0, -0.10, 0.06), Vector3(0, 0.09, 0.06), 0.075, Color("3E9A8B"), 12)
-				kit.tube(Vector3(0, -0.04, 0.12), Vector3(0, 0.12, 0.27), 0.014, Color("3E9A8B"), 8)
-				kit.tube(Vector3(0, 0.12, 0.27), Vector3(0, 0.135, 0.285), 0.032, Color("2F7A6E"), 10)
-				kit.box(Vector3(0, 0.0, -0.035), Vector3(0.02, 0.16, 0.02), Color("2F7A6E"))
 			"machinist":
 				kit.tube(Vector3(0, 0, -0.12), Vector3(0, 0, 0.17), 0.015, TIMBER, 8)
 				kit.box(Vector3(0, 0, 0.18), Vector3(0.045, 0.12, 0.05), STEEL)
@@ -180,10 +166,6 @@ static func _tool(role_key: String) -> Mesh:
 				kit.box(Vector3(0, 0, 0.03), Vector3(0.024, 0.012, 0.24), STEEL)
 				kit.box(Vector3(0.018, 0, 0.165), Vector3(0.018, 0.014, 0.05), STEEL, Basis(Vector3.UP, 0.3))
 				kit.box(Vector3(-0.018, 0, 0.165), Vector3(0.018, 0.014, 0.05), STEEL, Basis(Vector3.UP, -0.3))
-			"quartermaster":
-				kit.box(Vector3(0, 0.02, 0.08), Vector3(0.21, 0.29, 0.014), TIMBER)
-				kit.box(Vector3(0, 0.01, 0.089), Vector3(0.18, 0.24, 0.006), LINEN, Basis.IDENTITY, 0.0)
-				kit.box(Vector3(0, 0.145, 0.092), Vector3(0.08, 0.025, 0.014), STEEL, Basis.IDENTITY, 0.0)
 		var holder := Node3D.new()
 		_tools[role_key] = kit.commit(holder, null)["main"].mesh
 		holder.free()

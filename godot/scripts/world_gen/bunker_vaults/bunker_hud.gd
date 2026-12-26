@@ -1,5 +1,5 @@
 extends "res://scripts/world_gen/loot_hud.gd"
-## The prompt of the bunkers, in the look of the loot prompt, and the clock of a breach.
+## The voice of the bunkers in the shared prompt, and the clock of a breach.
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 
@@ -11,7 +11,13 @@ var _bar: ProgressBar
 func _init() -> void:
 	super._init()
 	name = "BunkerHud"
-	var top := _anchor(Control.PRESET_CENTER_TOP)
+	var layer := CanvasLayer.new()
+	layer.layer = 7
+	add_child(layer)
+	var top := Control.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	layer.add_child(top)
 	_breach = _plate(Color("FF6A3D"))
 	_breach.visible = false
 	top.add_child(_breach)

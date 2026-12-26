@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Stage tracker for a live POI raid: perimeter, lock hold, vault claim.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const INK := Color("FFF4D6")
@@ -38,6 +39,7 @@ func _ready() -> void:
 	style.set_content_margin_all(10)
 	_panel.add_theme_stylebox_override("panel", style)
 	add_child(_panel)
+	TopBanners.join(_panel, TopBanners.Row.RAID, false)
 	var lines := VBoxContainer.new()
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(lines)
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_banner.offset_top = 86.0
 	_banner.modulate.a = 0.0
 	add_child(_banner)
+	TopBanners.join(_banner, TopBanners.Row.RAID_NEWS)
 	_big = _label(26, GOLD)
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big.position = Vector2(-360, 0)

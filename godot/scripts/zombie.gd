@@ -5,6 +5,8 @@ extends CharacterBody3D
 
 signal swung
 
+const BlastWave := preload("res://scripts/blast_wave.gd")
+const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Melee := preload("res://scripts/melee.gd")
 const Humanoid := preload("res://scripts/zombie_human.gd")
@@ -80,6 +82,7 @@ const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
 const CORPSE_TIME := 5.0
 const SINK_TIME := 1.2  # The last of that, spent going under.
+const RAM_COUNTS := 900  # Milliseconds a vehicle's hit still counts, for the server's word to arrive.
 const MAX_CORPSES := 14  # Beyond this the oldest goes under early.
 const CORPSE_STEP := 0.16  # A drop in the ground smaller than this is walked down, not fallen.
 # What a bullet of each class does besides its damage. `add` is the shove of one bullet or
@@ -207,6 +210,8 @@ var _corpse_floor := 0.0
 var _stained := false
 var _stagger_wait := 0.0
 var _reeled_ms := -10000
+var _ram := Vector3.ZERO  # How the vehicle that hit it last was going...
+var _ram_ms := -10000  # ...and when.
 
 static var _corpses: Array[Node3D] = []  # Oldest first.
 ## Nobody looks at a dedicated server, so its dead leave at once.
@@ -743,6 +748,7 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		return
 	_die_t = CORPSE_TIME
 	_corpses.append(self)
+	add_to_group(&"fallen_zombies")
 	if _corpses.size() > MAX_CORPSES:
 		var oldest: Node3D = _corpses.pop_front()
 		oldest._die_t = minf(oldest._die_t, SINK_TIME)
@@ -789,7 +795,10 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	var weapon_class := "rifle"
 	if not Weapons.spec(hit_by).is_empty():
 		weapon_class = FX.tracer_class(hit_by)
+	var launched := _launched(zone)
 	var ragdoll_ok: bool = humanoid.start_ragdoll({
+		"launch": launched[0],
+		"launch_by": launched[1],
 		"away": away,
 		"up": up,
 		"zone": zone,
@@ -808,6 +817,36 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 
 func _exit_tree() -> void:
 	_corpses.erase(self)
+
+
+## A vehicle going this way has just hit it. If that kills it, or the server soon says so, the
+## body is thrown the way the vehicle went.
+func rammed(going: Vector3) -> void:
+	if going.is_finite():
+		_ram = going
+		_ram_ms = Time.get_ticks_msec()
+
+
+## How the last hit throws the body, on top of what any death does: [speed, "vehicle" or "blast"].
+func _launched(zone: int) -> Array:
+	if zone != Zone.BLAST:
+		return [Vector3.ZERO, ""]
+	if Time.get_ticks_msec() - _ram_ms < RAM_COUNTS:
+		return [Ragdoll.launch_of(_ram, _movement_up()), "vehicle"]
+	return [BlastWave.throw_of(aim_center(), Ragdoll.BLAST_THROW), "blast"]
+
+
+## Dead long enough to be on its way under the ground.
+func sinking() -> bool:
+	return _die_t < SINK_TIME + 0.4
+
+
+func lies_at() -> Vector3:
+	return humanoid.ragdoll_ground_spot() if is_instance_valid(humanoid) else global_position
+
+
+func thrown_by_blast(at: Vector3, radius: float, power: float) -> void:
+	humanoid.shock_ragdoll(at, radius, power)
 
 
 # How high the ground is under the body, and which way it slopes.

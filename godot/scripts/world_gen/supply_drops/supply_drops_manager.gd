@@ -3,6 +3,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
@@ -383,6 +384,7 @@ func _build_banner() -> void:
 	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_banner.offset_top = 128.0
 	_layer.add_child(_banner)
+	TopBanners.join(_banner, TopBanners.Row.SUPPLY_DROP)
 	_big = Label.new()
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big.add_theme_font_size_override("font_size", 28)

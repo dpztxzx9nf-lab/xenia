@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Job Board overlay and the live contract tracker.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Jobs := preload("res://scripts/social_hub/job_board_system.gd")
 
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_track.add_theme_font_size_override("font_size", 18)
 	_track.add_theme_color_override("font_color", GOLD)
 	add_child(_track)
+	TopBanners.join(_track, TopBanners.Row.JOB)
 	_panel = PanelContainer.new()
 	_panel.visible = false
 	_panel.set_anchors_preset(Control.PRESET_CENTER)

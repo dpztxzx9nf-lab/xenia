@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Photo-mode overlay: fly hints, filter name, snap, gallery and a toast.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
+
 signal snap_pressed
 signal gallery_pressed
 signal filter_pressed
@@ -61,6 +63,7 @@ func _ready() -> void:
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast.visible = false
 	add_child(_toast)
+	TopBanners.join(_toast, TopBanners.Row.PHOTO)
 	visible = false
 
 

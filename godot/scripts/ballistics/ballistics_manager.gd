@@ -109,7 +109,7 @@ static func continue_shot(shooter: Node, from: Vector3, dir: Vector3, reach: flo
 			return wall
 		budget = float(verdict["budget"])
 		damage = float(verdict["damage"])
-		last_hits.append({"position": at, "penetrated": true, "keep": damage / maxf(before, 0.0001)})
+		last_hits.append({"position": at, "penetrated": true, "keep": damage / maxf(before, 0.0001), "collider": collider, "carried": before})
 		if collider is Node and (collider as Node).has_method("shot_hit"):
 			var struck := collider as Node
 			if struck.is_in_group("vehicles") or struck.is_in_group("aircraft"):

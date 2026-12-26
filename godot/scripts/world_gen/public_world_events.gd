@@ -9,6 +9,7 @@ extends Node3D
 ##
 ##   PublicWorldEvents.get_night_loot_bonus()  # 1.0 by day, 2.0 after sunset until dawn
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
@@ -639,6 +640,7 @@ func _build_hud() -> void:
 	_toast.offset_left = -260.0
 	_toast.offset_right = 260.0
 	_layer.add_child(_toast)
+	TopBanners.join(_toast, TopBanners.Row.EVENT)
 	_toast_big = Label.new()
 	_toast_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_big.add_theme_font_size_override("font_size", 22)
@@ -668,6 +670,7 @@ func _build_hud() -> void:
 	_pill.text = "NIGHT BONUS  ×2.0"
 	_pill.visible = false
 	_layer.add_child(_pill)
+	TopBanners.join(_pill, TopBanners.Row.NIGHT)
 
 
 func _announce(big: String, small: String) -> void:

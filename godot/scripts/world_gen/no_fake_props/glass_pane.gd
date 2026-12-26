@@ -15,6 +15,7 @@ var group := &""
 var size := Vector2.ONE
 var tint := P.PANE_LIGHT
 var broken := false
+var broken_by := &""  # What broke it, see no_fake_props.gd.
 ## Seconds until it may be replaced.
 var left := 0.0
 
@@ -64,10 +65,11 @@ func aim_center() -> Vector3:
 	return global_transform * Vector3(0, size.y * 0.5, 0)
 
 
-func strike(at: Vector3, way: Vector3, amount: float, _blow: StringName) -> void:
+func strike(at: Vector3, way: Vector3, amount: float, how: StringName) -> void:
 	if broken or not is_finite(amount) or amount <= 0.0:
 		return
 	broken = true
+	broken_by = how
 	# At once, so that a shot can look past it in the same breath.
 	collision_layer = 0
 	remove_from_group(&"breakable")

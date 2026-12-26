@@ -23,6 +23,7 @@ var spot := Vector3.ZERO
 var long := 2.4
 var grounded := false
 var broken := false
+var broken_by := &""  # What did it, see no_fake_props.gd.
 var health := HEALTH
 var left := 0.0
 
@@ -107,6 +108,7 @@ func strike(at: Vector3, way: Vector3, amount: float, blow: StringName) -> void:
 		knocked.emit(self, at)
 		return
 	broken = true
+	broken_by = blow
 	_stand(false)
 	_shown.mesh = stub_mesh()
 	splintered.emit(self, at, way)

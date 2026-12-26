@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## A short live-event toast when a POI generator comes up or goes dark.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const INK := Color("FFF4D6")
@@ -23,6 +24,7 @@ func _ready() -> void:
 	_banner.offset_top = 118.0
 	_banner.modulate.a = 0.0
 	add_child(_banner)
+	TopBanners.join(_banner, TopBanners.Row.POWER)
 	_big = Label.new()
 	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

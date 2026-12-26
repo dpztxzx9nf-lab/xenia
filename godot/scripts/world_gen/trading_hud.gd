@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Cash and Scrap chips, live bounty strip, completion banner, and the Trading Post / Bounties overlays.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const INK := Color("FFF4D6")
@@ -65,6 +66,7 @@ func _ready() -> void:
 	_banner.offset_top = 86.0
 	_banner.modulate.a = 0.0
 	add_child(_banner)
+	TopBanners.join(_banner, TopBanners.Row.TRADE)
 	_big = _label(26, GOLD)
 	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_big.position = Vector2(-360, 0)

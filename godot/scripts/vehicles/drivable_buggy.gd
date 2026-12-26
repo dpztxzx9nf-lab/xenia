@@ -1352,6 +1352,14 @@ func _strike_prey() -> void:
 		_spare(prey)
 
 
+## A body went under the bumper: a thud, and a knock through the frame for whoever is on board.
+func feel_body(pace: float) -> void:
+	_sound.thud(pace)
+	if view:
+		view.thump(pace)
+	_sway_rate.x += minf(pace, 20.0) * 0.012
+
+
 ## Passes through someone for a moment, so they are neither hit again nor pushed along.
 func _spare(other: Node3D) -> void:
 	add_collision_exception_with(other)

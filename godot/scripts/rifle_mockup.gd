@@ -107,6 +107,7 @@ var _mag: MeshInstance3D
 var _round: MeshInstance3D
 var _parts := {}
 var _since_shot := -1.0
+var _roll_side := 1.0
 var _phase := -1.0
 var _chain := 0.0
 ## The last shot emptied it, so a bolt or slide that locks open stays back.
@@ -279,6 +280,7 @@ static func material_for(kind: String) -> ShaderMaterial:
 ## The gun has just gone off.
 func fire() -> void:
 	_since_shot = 0.0
+	_roll_side = -_roll_side
 	loaded = false
 
 
@@ -401,9 +403,9 @@ func _turned(pivot: Vector3, turn: Basis) -> Transform3D:
 	return Transform3D(turn, pivot - turn * pivot)
 
 
-## Recoil right now: push back, muzzle rise, roll.
+## Recoil right now: push back, muzzle rise, roll. It rolls the other way each shot.
 func recoil() -> Vector3:
-	return WeaponHandling.recoil(_kind, _since_shot)
+	return WeaponHandling.recoil(_kind, _since_shot) * Vector3(1.0, 1.0, _roll_side)
 
 
 ## Where each hand is going: [from, to, how far]. A place is a point on the gun,

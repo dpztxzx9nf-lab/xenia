@@ -80,6 +80,17 @@ static func muzzle_smoke(host: Node, at: Vector3, along: Vector3, weapon: String
 		pool.smoke(at + along * 0.04 * i, along * randf_range(1.8, 4.2) + drift, Color("F1ECE2"), randf_range(0.050, 0.075) * weight, randf_range(0.20, 0.32), 0.30)
 
 
+## One thread of the smoke that goes on curling out of a warm barrel. `warmth` is from 0 to 1.
+static func muzzle_wisp(host: Node, at: Vector3, along: Vector3, drift: Vector3, warmth: float) -> void:
+	var pool := Pool.of(host)
+	if pool == null or warmth <= 0.0:
+		return
+	var up := _up(at)
+	var side := along.cross(up).normalized()
+	var way := up * randf_range(0.35, 0.65) + along * randf_range(0.05, 0.30) + side * randf_range(-0.18, 0.18) + drift * 0.5
+	pool.smoke(at + along * 0.02, way, Color("D9D6D0"), randf_range(0.045, 0.075), randf_range(0.65, 1.0), lerpf(0.07, 0.20, warmth), 0.9)
+
+
 ## A flat stain that spreads under a body, then fades with it.
 static func stain(host: Node, at: Vector3, width: float, seconds: float) -> void:
 	var up := Boot.surface_up(at)

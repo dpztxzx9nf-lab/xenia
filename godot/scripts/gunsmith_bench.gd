@@ -47,6 +47,7 @@ var _lamp: SpotLight3D
 
 func _ready() -> void:
 	_flash = Flash.new()
+	_flash.glow_scale = 0.5
 	add_child(_flash)
 	_audio = GunAudio.new()
 	add_child(_audio)

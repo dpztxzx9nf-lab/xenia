@@ -50,6 +50,9 @@ static func of(host: Node) -> Node3D:
 
 
 func _init() -> void:
+	# The instances are flight data for the shaders, and blending them between ticks would mix two
+	# effects into one.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var streak := _flat([Vector2(-1, 0), Vector2(0.35, 1), Vector2(1, 0), Vector2(0.35, -1)])
 	var star := _star()
 	var disc := QuadMesh.new()
@@ -133,10 +136,11 @@ func piece(kind: Kind, from: Vector3, velocity: Vector3, color: Color, size: flo
 	_throw(kind, from, velocity, Vector3(_now, seconds, size), Vector3(gravity, drag, randf() * TAU), tint, seconds)
 
 
-func smoke(from: Vector3, velocity: Vector3, color: Color, size: float, seconds: float, alpha: float) -> void:
+## `lift` is how fast it rises, in metres a second squared.
+func smoke(from: Vector3, velocity: Vector3, color: Color, size: float, seconds: float, alpha: float, lift: float = 0.6) -> void:
 	var tint := color
 	tint.a = alpha
-	_throw(Kind.SMOKE, from, velocity, Vector3(_now, seconds, size), Vector3(-0.6, 5.0, 0.0), tint, seconds)
+	_throw(Kind.SMOKE, from, velocity, Vector3(_now, seconds, size), Vector3(-lift, 5.0, 0.0), tint, seconds)
 
 
 ## A streak that crosses `flight` in `seconds`. It starts `skip` metres out from the muzzle.

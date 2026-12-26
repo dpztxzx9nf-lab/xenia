@@ -28,7 +28,8 @@ const MELEE_RANGE := 2.3
 const MELEE_DAMAGE := 1.0
 const MELEE_COOLDOWN := 0.38
 const SPAWN_PAD := 0.05
-const MAX_CASINGS := 36
+const MAX_CASINGS := 48  # On the ground and in the air, from every gun in sight.
+const CASE_FAR_SIZE := 1.35
 const HEAVY_HIT := 20.0  # A brute, a boss, a blast or a big round. Less than this only flinches.
 const HEAVY_SHOVE := 4.0
 const HEADSHOT := 2.0
@@ -44,6 +45,7 @@ const Melee := preload("res://scripts/melee.gd")
 const Brawl := preload("res://scripts/melee_combat.gd")
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
 const Casing := preload("res://scripts/casing.gd")
+const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 
@@ -122,7 +124,9 @@ var hit_marker := 0.0
 var hit_marker_tint := Color.WHITE
 ## What the hit HUD shows. Each count goes up once per event, so a new one restarts its mark.
 var hit_was_head := false
+var hit_kind := HitFeedback.Kind.BODY  # The last thing reported with report_hit().
 var _went_through := false  # The last shot met gear that did not stop it.
+var _plates_held := false  # Arena plates took all of the last shot.
 var hits_marked := 0
 var kills_marked := 0
 var armor_breaks := 0
@@ -210,6 +214,7 @@ func _ready() -> void:
 	humanoid.foot_contact.connect(_on_foot_contact)
 	_visual_shots = VISUAL_SHOTS.new()
 	_visual_shots.provider = _visual_anchor
+	_visual_shots.sheds = false  # This player times their own cases, by the gun in view.
 	add_child(_visual_shots)
 	for i in MAX_CASINGS:
 		var shell := MeshInstance3D.new()
@@ -219,6 +224,7 @@ func _ready() -> void:
 		add_child(shell)
 		shell.put_away()
 		_casings.append(shell)
+	VISUAL_SHOTS.brass = self
 
 	floor_snap_length = 0.35
 	motion_mode = MOTION_MODE_GROUNDED
@@ -1492,19 +1498,29 @@ func _show_body_hit(node: Node, at: Vector3, dir: Vector3) -> void:
 	FX.blood(get_parent(), at, _movement_up() * 0.35 - dir, 11 if _picked_zone == Zombie.Zone.HEAD else 6)
 
 
-const ARMOR_TINT := Color("9FB4C4")  # A hit that gear took most of.
-
-
 func _mark_hit(zone: int, amount: float) -> void:
-	hit_marker = 0.14
-	hit_was_head = zone == Zombie.Zone.HEAD
-	hits_marked += 1
-	var stopped := zone >= Zombie.Zone.VEST and not _went_through
-	hit_marker_tint = Color("FFC23D") if zone == Zombie.Zone.HEAD else (ARMOR_TINT if stopped else Color.WHITE)
+	var stopped := _plates_held or (zone >= Zombie.Zone.VEST and not _went_through)
+	report_hit(HitFeedback.of(zone, stopped))
 	hit_damage.emit(amount, hit_marker_tint)
+
+
+## Everything this player is told about their own shots goes through here: the mark on the
+## HUD, the tint of the reticle and the cue. `kind` is one of HitFeedback.Kind.
+func report_hit(kind: HitFeedback.Kind) -> void:
+	hit_kind = kind
+	hit_marker = maxf(hit_marker, HitFeedback.HOLD[kind])
+	hit_marker_tint = HitFeedback.TINTS[kind]
+	match kind:
+		HitFeedback.Kind.KILL:
+			kills_marked += 1
+		HitFeedback.Kind.CRACK:
+			armor_breaks += 1
+		_:
+			hit_was_head = kind == HitFeedback.Kind.HEAD
+			hits_marked += 1
 	if _audio:
-		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else ("armor" if stopped else "hit"))
-	if zone == Zombie.Zone.HEAD:
+		_audio.play_cue(HitFeedback.CUES[kind])
+	if kind == HitFeedback.Kind.HEAD:
 		headshot_felt()
 
 
@@ -1515,18 +1531,13 @@ func headshot_felt() -> void:
 
 
 func confirm_kill() -> void:
-	hit_marker = 0.24
-	hit_marker_tint = Color("F0402E")
-	kills_marked += 1
-	if _audio:
-		_audio.play_cue("kill")
+	report_hit(HitFeedback.Kind.KILL)
 
 
 ## A plate or helmet came apart. Only the player who just shot that body is told.
 func armor_broken(body: Node) -> void:
 	if body.get_instance_id() == _struck and Time.get_ticks_msec() - _struck_ms <= ARMOR_BREAK_MS:
-		armor_breaks += 1
-		hit_marker = maxf(hit_marker, 0.2)
+		report_hit(HitFeedback.Kind.CRACK)
 
 
 func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY, with: String = "") -> float:
@@ -1535,6 +1546,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 	if practice_range:
 		node.take_hit(amount)
 		return amount
+	_plates_held = false
 	_struck = node.get_instance_id()
 	_struck_ms = Time.get_ticks_msec()
 	if node is Zombie:
@@ -1559,6 +1571,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		var plates := float(node.get_meta("pillar_armor", 0.0))
 		if not match_hit.call(node, amount, zone):
 			return 0.0
+		_plates_held = plates >= amount
 		if plates > 0.0 and float(node.get_meta("pillar_armor", 0.0)) <= 0.0:
 			FX.armor_shatter(get_parent(), combat_target_center(node), -_shot_dir)
 			armor_broken(node)
@@ -1604,29 +1617,38 @@ func _tick_casing(delta: float) -> void:
 func _eject_casing(nth: int = -1) -> void:
 	if not WeaponHandling.PORTS.has(weapon) or humanoid == null:
 		return
-	# The one thrown longest ago, whether or not it is still lying about.
-	var shell := _casings[_next_casing]
-	_next_casing = (_next_casing + 1) % _casings.size()
-	shell.again()
 	var port: Array = WeaponHandling.PORTS[weapon]
-	shell.shape(float(port[1]), float(port[2]), bool(port[3]))
 	var ahead: Vector3 = (port[0] as Vector3) + Vector3.RIGHT
 	var at: Vector3 = humanoid.gun_point(port[0])
 	var front: Vector3 = humanoid.gun_point(ahead)
 	if camera_rig and camera_rig.has_method("view_gun_point"):
 		at = camera_rig.view_gun_point(port[0], at)
 		front = camera_rig.view_gun_point(ahead, front)
-	var up := Boot.surface_up(global_position)
-	var barrel := (front - at).normalized()
+	throw_case(weapon, at, front - at, velocity, self, nth)
+
+
+## Throw one empty case of this gun from its port, for whoever fired it. All of them share the
+## same few cases, so no fight can fill the street with brass. `nth` is as in _eject_casing.
+func throw_case(kind: String, at: Vector3, along: Vector3, drift: Vector3, who: Node3D, nth: int = -1) -> void:
+	var port: Array = WeaponHandling.PORTS[kind]
+	# The one thrown longest ago, whether or not it is still lying about.
+	var shell := _casings[_next_casing]
+	_next_casing = (_next_casing + 1) % _casings.size()
+	shell.again()
+	shell.thrower = (who as CollisionObject3D).get_rid() if who is CollisionObject3D else RID()
+	# Over the shoulder a case is a few pixels long, so there it is drawn a little larger.
+	var near: bool = who == self and camera_rig != null and camera_rig.has_method("in_eye_view") and camera_rig.in_eye_view()
+	shell.shape(float(port[1]), float(port[2]), bool(port[3]), 1.0 if near else CASE_FAR_SIZE)
+	var up := Boot.surface_up(at)
+	var barrel := along.normalized()
 	var right := barrel.cross(up)
 	right = right.normalized() if right.length() > 0.001 else global_transform.basis.x
-	shell.global_basis = Basis(right, barrel, right.cross(barrel))
-	shell.global_position = at
-	shell.vel = right * randf_range(1.6, 2.6) + up * randf_range(1.2, 2.0) - barrel * randf_range(0.1, 0.6) + velocity
+	var push: Vector3 = right * randf_range(1.9, 2.8) + up * randf_range(1.3, 2.1) - barrel * randf_range(0.2, 0.8)
 	if nth >= 0:
 		var turn := TAU * nth / 6.0
-		shell.global_position += right * cos(turn) * 0.012 + up * sin(turn) * 0.012
-		shell.vel = right * cos(turn) * randf_range(0.1, 0.4) - barrel * randf_range(0.7, 1.2) - up * randf_range(0.0, 0.5) + velocity
+		at += right * cos(turn) * 0.012 + up * sin(turn) * 0.012
+		push = right * cos(turn) * randf_range(0.1, 0.4) - barrel * randf_range(0.7, 1.2) - up * randf_range(0.0, 0.5)
+	shell.throw(Transform3D(Basis(right, barrel, right.cross(barrel)), at), push + drift)
 
 
 # Only the visual source changes; game hit/score and network data remain intact.

@@ -52,6 +52,7 @@ const SHOTS_FELT := 6
 const JOLT_SPRING := Vector2(TAU * 8.5, 0.42)  # radians per second, and damping
 const PUSH_MOST := Vector2(0.130, 0.045)  # metres a kick can bring the gun back: at the hip, and aimed
 const DRAW_TIME := 0.24
+const RAISE_LEAD := 0.8  # Below 1 the sights leave the hip faster than they arrive.
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
 
@@ -535,7 +536,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var aiming := aim and reload_phase < 0.0 and WeaponSights.has(_kind)
 	# Lowering is a little quicker than raising.
 	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.8)))
-	_steady = smoothstep(0.0, 1.0, _raise)
+	# Off the mark at once, and settled softly on the eye line.
+	_steady = smoothstep(0.0, 1.0, pow(_raise, RAISE_LEAD))
 	var pistol := _kind in PISTOLS
 	var movement := clampf(float(player.get("net_speed")) * 0.14, 0.0, 1.0)
 	_clock += delta * (2.5 + movement * 8.0)
@@ -585,7 +587,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var own := WeaponHandling.feel(_kind)
 	var shove := Vector4.ZERO
 	for shot in _kicks:
-		shove += WeaponHandling.kick(_kind, shot.x, shot.y)
+		shove += WeaponHandling.kick(_kind, shot.x, shot.y, _steady)
 	shove *= WeaponBuild.recoil_scale(_kind)
 	var held := lerpf(1.0, float(own["aim_climb"]), _steady)
 	# Fast fire adds up, but the stock never comes back through the eye.
@@ -594,7 +596,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	push = most * tanh(push / most)
 	_model.position += Vector3(0.0, -shove.y * 0.06 * held, push)
 	_model.rotation += Vector3(shove.z, shove.w, shove.y) * held
-	var felt := _jolt * (1.0 - 0.85 * _steady)
+	var felt := _jolt * (1.0 - 0.90 * _steady)
 	_model.position += Vector3(0.0, felt.y, felt.z)
 	_model.rotation += Vector3(felt.x * 7.0, 0.0, felt.y * 3.5 + felt.z * 1.5)
 	if sawing:

@@ -528,7 +528,7 @@ func _advance_framing(delta: float) -> void:
 	# Aim direction is deliberately not filtered by this transition.
 	var offset := _framing - _framing_goal
 	# Let magnification track the sight promptly, without accelerating crouch movement.
-	var response := Vector2(FRAMING_RESPONSE, 34.0)
+	var response := Vector2(FRAMING_RESPONSE, 42.0)
 	if offset.y * _framing_velocity.y > 0.0:
 		_framing_velocity.y = 0.0
 	var step := (_framing_velocity + response * offset) * delta

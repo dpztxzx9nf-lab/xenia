@@ -94,7 +94,8 @@ func _draw()->void:
 	if not is_instance_valid(player) or ads_hidden():
 		return
 	var center:=size*0.5
-	var ink:=Color("72E59A") if hit_tint else HUD_PREFS.reticle_color()
+	# A hit lends the cross the tint of its mark. See hit_feedback.gd.
+	var ink:Color=player.hit_marker_tint if hit_tint else HUD_PREFS.reticle_color()
 	ink.a=(1.0 if hit_tint else _ink_alpha)*(1.0-_sights)
 	var outline:=Color(0.025,0.038,0.055,0.82*ink.a)
 	var scale_factor:=HUD_PREFS.reticle_scale()

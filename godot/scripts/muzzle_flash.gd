@@ -4,11 +4,16 @@ extends Node3D
 const SHADER := preload("res://shaders/muzzle_flash.gdshader")
 const SECONDS := 0.055
 const POINTS := 7
-# The light outlasts the flame by a frame or two and stands just above the muzzle, so the top
-# of the barrel and the hands catch it.
-const LIGHT_SECONDS := 0.085
+# One light, made with the flash and used again for every shot. It stands just above the muzzle,
+# so the barrel, the hands and the face catch it, and it reaches the walls and the street.
+const LIGHT_SECONDS := 0.065
+const LIGHT_FADE := 0.019  # It falls to a third in this time: gone in three or four frames.
+const LIGHT_REACH := Vector2(3.0, 9.0)  # Metres, suppressed and not. A big gun adds up to 3 more.
+# How it thins out with distance. Below 1 it is even: strong on a far wall without burning out
+# the weapon beside it.
+const LIGHT_THIN := 0.75
 const LIGHT_AT := Vector3(-0.05, 0.0, -0.14)  # along the barrel, right and down
-const LIGHT_PUNCH := 2.9
+const LIGHT_PUNCH := 5.2
 
 static var _star_mesh: ArrayMesh
 
@@ -21,10 +26,14 @@ var _light_left := 0.0
 var _bright := 1.0
 var _star_size := 0.1
 var _strength := 1.0
+## How much of the light is let out. A small studio wants less than a street.
+var glow_scale := 1.0
 
 
 func _ready() -> void:
 	top_level = true
+	# It is moved every frame, to where the gun is drawn. Smoothing would only trail behind.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_burst = _sheet(true)
 	for i in 2:
 		_tongues.append(_sheet(false))
@@ -33,8 +42,9 @@ func _ready() -> void:
 	_star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_star)
 	_light = OmniLight3D.new()
-	_light.light_color = Color(1.0, 0.66, 0.34)
+	_light.light_color = Color(1.0, 0.62, 0.27)
 	_light.shadow_enabled = false
+	_light.omni_attenuation = LIGHT_THIN
 	_light.light_specular = 0.25
 	_light.position = LIGHT_AT
 	add_child(_light)
@@ -112,7 +122,7 @@ func burst(from: Vector3, along: Vector3, size: float) -> void:
 	_star.rotation.x = randf() * TAU
 	# Room-filling for a shotgun or a .50, a flicker for a pistol, and next to nothing suppressed.
 	_strength = clampf(size / 0.13, 0.15, 1.7)
-	_light.omni_range = 2.0 + 2.0 * _strength
+	_light.omni_range = lerpf(LIGHT_REACH.x, LIGHT_REACH.y, smoothstep(0.35, 0.70, _strength)) + 3.0 * smoothstep(0.8, 1.7, _strength)
 	_left = SECONDS
 	_light_left = LIGHT_SECONDS
 	_fade()
@@ -152,6 +162,11 @@ func _fade() -> void:
 		(piece.material_override as ShaderMaterial).set_shader_parameter("heat", now)
 	# The star is full size at once and folds in fast.
 	_star.scale = Vector3.ONE * maxf(0.001, _star_size * sqrt(open))
-	# A hard punch of light that has mostly gone by the next frame or two.
-	var glow := clampf(_light_left / LIGHT_SECONDS, 0.0, 1.0)
-	_light.light_energy = LIGHT_PUNCH * _strength * _bright * glow * glow
+	_light.light_energy = LIGHT_PUNCH * _strength * _bright * glow_scale * glow_at(LIGHT_SECONDS - _light_left)
+
+
+## How much of the light is left this long after the shot, from 1 down to 0. A hard punch that
+## has mostly gone by the next frame or two, and ends exactly at nothing.
+static func glow_at(age: float) -> float:
+	var end := exp(-LIGHT_SECONDS / LIGHT_FADE)
+	return clampf((exp(-maxf(age, 0.0) / LIGHT_FADE) - end) / (1.0 - end), 0.0, 1.0)

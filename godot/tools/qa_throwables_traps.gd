@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The gadgets of the open world, played alone: molotovs and their fire, frag grenades, C4 on
 ## walls, doors, barrels and cars, tripwire flares, and the pouch they are carried in, with its
-## keys, its save, the loot and the Trading Post.
+## keys, its save and the loot.
 ## godot --headless --path godot res://tools/qa_throwables_traps.tscn -- --no-signin
 ## Add --part=pouch, molotov, frag, c4, tripwire, loot or net to run one part of it.
 
@@ -15,7 +15,6 @@ const Frag := preload("res://scripts/throwables/frag_grenade.gd")
 const Charge := preload("res://scripts/throwables/c4_charge.gd")
 const Tripwire := preload("res://scripts/throwables/tripwire_flare.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
-const Trade := preload("res://scripts/world_gen/trading_post.gd")
 const CrateMeshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 
 const SAVE := "user://qa_throwables.json"
@@ -696,29 +695,6 @@ func _check_loot() -> void:
 		crate.shut()
 		await until(func() -> bool: return not t._open_crates.has(crate), 1.0)
 	ok("so does opening a loot crate", t.pickups.size() == 1, t.pickups.size())
-	# Buying them with Cash at the Trading Post.
-	tidy()
-	var rows := Trade.stock()
-	ok("the Trading Post lists all four after its own goods", rows.size() == Trade.GOODS.size() + 4 and rows.slice(-4).map(func(row: Dictionary) -> String: return row["id"]) == Array(Gadgets.ORDER), rows.size())
-	put(p.trading.trade_at() + Vector3(0.4, 0.12, 0.2))
-	await ticks(10)
-	p.trading.cash = 1000
-	for id in Gadgets.ORDER:
-		var had: int = p.trading.cash
-		var price: int = Gadgets.SPECS[id]["price"]
-		ok("a %s costs $%d" % [Gadgets.label_of(id), price], p.trading.buy(id) and t.counts[id] == 1 and p.trading.cash == had - price, [t.counts[id], had - p.trading.cash])
-	t.counts["c4"] = Gadgets.most_of("c4")
-	var purse: int = p.trading.cash
-	ok("a full pouch costs nothing", not p.trading.buy("c4") and p.trading.cash == purse)
-	p.trading.cash = 3
-	ok("neither does an empty purse buy one", not p.trading.buy("frag") and p.trading.cash == 3 and t.counts["frag"] == 1)
-	p.trading.cash = 500
-	p.trading.hud.open_shop(p.player, 500, 0, Trade.stock())
-	await key(KEY_0)
-	ok("its key buys it at the counter", t.counts["frag"] == 2, t.counts)
-	await key(KEY_5)
-	ok("and 5 there is still a medkit, not the next gadget", p.logistics.pack.count("medkit") > 0, p.trading.last_buy)
-	p.trading.close_ui()
 
 
 # Friends

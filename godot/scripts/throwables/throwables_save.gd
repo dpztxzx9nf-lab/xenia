@@ -6,7 +6,7 @@ extends RefCounted
 
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
-const Owners := preload("res://scripts/world_gen/trading_save.gd")
+const Owners := preload("res://scripts/world_gen/wallet_save.gd")
 const PATH := "user://xenia_throwables.json"
 const VERSION := 1
 

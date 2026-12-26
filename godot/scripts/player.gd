@@ -142,8 +142,6 @@ var _casings: Array[MeshInstance3D] = []
 var _next_casing := 0
 var tactical := false
 var _tac_left := TAC_SPRINT_TIME
-## Seconds of a Stamina Tonic still to come: tactical sprints that do not tire, and cheaper swings and kicks.
-var tonic_left := 0.0
 var _shift_tap_age := 99.0
 var _aim_latched := false
 var _crouch_latched := false
@@ -599,17 +597,6 @@ func heal(amount: float) -> float:
 	if health > 0.0:
 		health = maxf(health, minf(health + amount * SkillTrees.modifier("heal_mult"), max_health))
 	return health - had
-
-
-## Full stamina at once, and little lost for this long.
-func drink_tonic(seconds: float) -> bool:
-	if health <= 0.0:
-		return false
-	tonic_left = maxf(tonic_left, seconds)
-	act("consume")
-	_tac_left = _tac_pool()
-	brawl.stamina = brawl.max_stamina()
-	return true
 
 
 ## Between rounds: a spare magazine for every gun, and a full pistol.
@@ -1733,11 +1720,10 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 		_sprint_latched = true
 		requested = true
 	if tactical:
-		if tonic_left <= 0.0:
-			var drain := 1.0
-			if survival and survival.has_method("sprint_drain"):
-				drain = float(survival.sprint_drain())
-			_tac_left -= delta * drain
+		var drain := 1.0
+		if survival and survival.has_method("sprint_drain"):
+			drain = float(survival.sprint_drain())
+		_tac_left -= delta * drain
 		if _tac_left <= 0.0 or not eligible or not requested or \
 				(not weapon.is_empty() and Input.is_action_pressed("attack")):
 			tactical = false
@@ -1894,7 +1880,6 @@ func _tick_passenger_ride(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_melee_cd = max(_melee_cd - delta, 0.0)
-	tonic_left = maxf(tonic_left - delta, 0.0) if health > 0.0 else 0.0
 	hurt_flash = max(hurt_flash - delta, 0.0)
 	hurt_react = max(hurt_react - delta, 0.0)
 	if humanoid:

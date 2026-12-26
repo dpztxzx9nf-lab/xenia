@@ -3,10 +3,10 @@ extends RefCounted
 
 const ORDER: Array[String] = ["molotov", "frag", "c4", "tripwire"]
 const SPECS := {
-	"molotov": {"label": "Molotov Cocktail", "verb": "Throw", "most": 4, "price": 14, "tint": Color("FF8A2E")},
-	"frag": {"label": "Frag Grenade", "verb": "Throw", "most": 4, "price": 20, "tint": Color("A9C46A")},
-	"c4": {"label": "C4 Charge", "verb": "Stick", "most": 6, "price": 30, "tint": Color("FF4A3D")},
-	"tripwire": {"label": "Tripwire Flare", "verb": "Place", "most": 3, "price": 16, "tint": Color("FFC23D")},
+	"molotov": {"label": "Molotov Cocktail", "verb": "Throw", "most": 4, "tint": Color("FF8A2E")},
+	"frag": {"label": "Frag Grenade", "verb": "Throw", "most": 4, "tint": Color("A9C46A")},
+	"c4": {"label": "C4 Charge", "verb": "Stick", "most": 6, "tint": Color("FF4A3D")},
+	"tripwire": {"label": "Tripwire Flare", "verb": "Place", "most": 3, "tint": Color("FFC23D")},
 }
 
 ## How often a container has one of these besides its usual find, and then which, by weight.
@@ -33,14 +33,6 @@ static func most_of(id: String) -> int:
 
 static func tint_of(id: String) -> Color:
 	return SPECS[id]["tint"]
-
-
-## The rows the Trading Post sells them from.
-static func goods() -> Array[Dictionary]:
-	var rows: Array[Dictionary] = []
-	for id in ORDER:
-		rows.append({"id": id, "label": SPECS[id]["label"], "price": SPECS[id]["price"]})
-	return rows
 
 
 ## What a container of this kind also holds this time, or "" for nothing.

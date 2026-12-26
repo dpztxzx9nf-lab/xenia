@@ -3,7 +3,6 @@ extends CanvasLayer
 
 signal confirmed(base: int, tag: String, colour: int)
 signal released(base: int)
-signal roster_asked(base: int)
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
@@ -28,7 +27,6 @@ var _note: Label
 var _tag: LineEdit
 var _go: Button
 var _leave: Button
-var _people: Button
 var _swatches: Array[Button] = []
 var _sure := false
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
@@ -94,9 +92,6 @@ func _ready() -> void:
 	var ending := _row(column)
 	_go = _button(ending, "", confirm)
 	_leave = _button(ending, "", _let_go)
-	_people = _button(ending, "Roster", func() -> void:
-		close()
-		roster_asked.emit(base))
 	_button(ending, "Close", close)
 	_label(column, 13, DIM).text = "Esc closes the terminal"
 
@@ -109,7 +104,6 @@ func open_for(which: int, title: String, tag: String, tint: int, claimed: bool) 
 	_tag.text = tag if tag != "" else DEFAULT_TAG
 	_go.text = "Save" if claimed else "Claim Base"
 	_leave.visible = claimed
-	_people.visible = claimed
 	_leave.text = "Give Up Base"
 	_sure = false
 	choose(tint)

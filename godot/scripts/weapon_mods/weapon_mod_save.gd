@@ -7,7 +7,7 @@ extends RefCounted
 
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
-const Owners := preload("res://scripts/world_gen/trading_save.gd")
+const Owners := preload("res://scripts/world_gen/wallet_save.gd")
 const PATH := "user://xenia_weapon_mods.json"
 const VERSION := 1
 

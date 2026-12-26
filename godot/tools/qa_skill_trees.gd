@@ -4,7 +4,7 @@ extends Node
 
 const Trees := preload("res://scripts/progression/skill_trees.gd")
 const SkillUi := preload("res://scripts/progression/skill_panel.gd")
-const Trade := preload("res://scripts/world_gen/trading_post.gd")
+const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const Barricade := preload("res://scripts/world_gen/placeable_barricade.gd")
 const SAVE := "user://qa_skill_trees.json"
 
@@ -14,7 +14,7 @@ const VANGUARD: Array[String] = ["quick_hands", "steady_aim", "heavy_hitter", "p
 
 var fails := 0
 var trees: Trees
-var shop: Trade
+var shop: Wallet
 var body: CharacterBody3D
 
 
@@ -29,7 +29,7 @@ func _ready() -> void:
 	trees = Trees.new()
 	add_child(trees)
 	trees.wipe()
-	shop = Trade.new()
+	shop = Wallet.new()
 	shop.boot_rules()
 	add_child(shop)
 	body = load("res://scenes/player.tscn").instantiate()

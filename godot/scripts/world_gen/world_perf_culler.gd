@@ -53,7 +53,7 @@ const FURNISHED: Array[StringName] = [
 	&"ClanBases", &"PoiInteriors", &"NoFakeProps", &"WorldDensity", &"BunkerVaults", &"StormDrains",
 	&"SearchableWrecks", &"SocialHub", &"WorldDestruction", &"MmoArenas", &"InteractiveProps",
 	&"ReclamationGrid", &"VehicleGear", &"PoiGenerators", &"PoiExtractBeacons", &"PoiStashLockers",
-	&"WorldWeaponBenches", &"LootCrates", &"TradingPost", &"CoopRaids", &"Settlement", &"FireGrid",
+	&"WorldWeaponBenches", &"LootCrates", &"Wallet", &"CoopRaids", &"Settlement", &"FireGrid",
 	&"VehicleLogistics", &"CoastalWaters",
 ]
 ## What drives about is seen this many times as far as a prop of its size.

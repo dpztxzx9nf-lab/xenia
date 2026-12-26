@@ -36,7 +36,9 @@ const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd"
 const WeaponBenches := preload("res://scripts/world_gen/world_weapon_bench.gd")
 const MeleeFinds := preload("res://scripts/world_gen/melee_finds.gd")
 const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
-const TradingPost := preload("res://scripts/world_gen/trading_post.gd")
+const Wallet := preload("res://scripts/world_gen/wallet.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -96,7 +98,7 @@ const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less 
 const SCAN_EVERY := 0.1  # how far off each body is
 const KEY_EVERY := 1.0 / 30.0  # The prompts, while nobody touches the key.
 const FAR_EVERY := 0.1  # What stands too far off for anyone to see it move.
-const LEDGER_EVERY := 0.1  # For the career, the skills and the trading post.
+const LEDGER_EVERY := 0.1  # For the career, the skills and the wallet.
 const VEHICLE_SIGHT := 900.0
 const PARKED_SIGHT := 320.0
 const CLOCK_SLACK := 0.6  # Seconds. Less than this is only the network, and the sun may not jitter.
@@ -125,9 +127,7 @@ var _bleed_left := 0.0
 var _revive_left := REVIVE_TIME
 var _revive_wait := 0.0
 var _refill_wait := 0.0
-var _prompt: Label
-var _hold_back: ColorRect
-var _hold_fill: ColorRect
+var _prompt: LootHud  # The voice of the world itself in the shared prompt.
 var _footing: StaticBody3D
 var _run: SupplyRun  # Only in the game that runs the world.
 var _run_clock := 0.0
@@ -187,7 +187,7 @@ var poi_gens
 var extract_beacons
 var benches
 var clan_bases: ClanBases
-var trading
+var trading: Wallet  # Cash and Scrap, for every reward and price.
 var bunkers  # The vaults under the landmarks.
 var throwables: Throwables
 var skill_trees: SkillTrees
@@ -217,6 +217,7 @@ var hud: WorldHud
 
 
 func _ready() -> void:
+	add_to_group(InteractPrompt.HOST)
 	for spot in _pack_spots():
 		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	_events = WorldEvents.new()
@@ -427,7 +428,7 @@ func _furnish() -> void:
 	clan_bases.setup(zone, player, no_fake, landmarks)
 	clan_bases.changed.connect(func() -> void: field_hud.bases = clan_bases.markers().filter(func(row: Dictionary) -> bool: return row["claimed"]))
 	add_child(clan_bases)
-	trading = TradingPost.new()
+	trading = Wallet.new()
 	trading.setup(self, zone, player)
 	add_child(trading)
 	bunkers = preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd").raise(self, zone, player)
@@ -462,7 +463,6 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/vehicle_gear/vehicle_gear_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/world_gen/weekly_modifiers.gd").boot(self))
 	add_child(preload("res://scripts/world_gen/globe_heatmaps.gd").boot(self, zone))
-	add_child(preload("res://scripts/photo_mode/photo_mode_manager.gd").boot(self, zone, player))
 	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
 	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
@@ -640,7 +640,6 @@ func _process(delta: float) -> void:
 	if _key_due(riding):
 		if riding or _ride_lock:
 			_prompt.text = ""
-			_hold_back.visible = false
 			_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
 			logistics.tick(false, "", false)
 			_tick_loot(false, "", false)
@@ -690,8 +689,6 @@ func _process(delta: float) -> void:
 	if trading and ledger and _ledger_turn == 2:
 		trading.tick_world(_trade_wait)
 		_trade_wait = 0.0
-		if field_hud:
-			field_hud.trade_at = trading.map_spot()
 	if ledger:
 		_ledger_wait = 0.0
 	if scan:
@@ -1529,11 +1526,6 @@ func _input(event: InputEvent) -> void:
 	super._input(event)
 
 
-func _set_map_open(open: bool) -> void:
-	if not (open and hud and hud.in_photo_mode()):
-		super._set_map_open(open)
-
-
 ## A press of the use key, unless the pause menu is up.
 func _use_pressed() -> bool:
 	return Input.is_action_just_pressed("interact") and not (hud and hud.paused())
@@ -1835,7 +1827,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (trading and trading.ui_open()) or (skill_panel and skill_panel.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1906,13 +1898,12 @@ func _tick_interact(delta: float) -> void:
 			Net.send({"op": "reviving", "id": helping})
 		_reviving = helping
 	_prompt.text = text
-	_hold_back.visible = hold >= 0.0
-	_hold_fill.size.x = 220.0 * clampf(hold, 0.0, 1.0)
+	_prompt.progress(hold)
 	var care: bool = logistics.wants_care()
 	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and (not _seat_near() or care) and not logistics.ui_open()
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()) and not (skill_panel and skill_panel.ui_open()), key, pressed)
+	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (skill_panel and skill_panel.ui_open()), key, pressed)
 	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
@@ -1920,12 +1911,9 @@ func _tick_interact(delta: float) -> void:
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	free = free and player.traversal == null
 	var settlement := get_node_or_null("Settlement")
-	if settlement and settlement.tick(free and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (trading and trading.ui_open()), key, pressed):
+	if settlement and settlement.tick(free and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()), key, pressed):
 		free = false
 		pressed = false
-	if trading and trading.ui_open():
-		trading.tick(true, key, pressed)
-		return
 	if loot:
 		loot.tick(free, key, pressed)
 	if wrecks:
@@ -1986,7 +1974,7 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		taken = taken or benches != null and (benches.ui_open() or benches.offered() != "")
 		taken = taken or clan_bases != null and (clan_bases.ui_open() or clan_bases.offered() != "")
 		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
-		taken = taken or trading != null and (trading.ui_open() or trading.offered() != "")
+		taken = taken or trading != null and trading.offered() != ""
 		no_fake.tick(free and not taken, key, pressed)
 		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
 		var destruction := get_node_or_null("WorldDestruction")
@@ -2740,33 +2728,9 @@ func _key_name() -> String:
 
 
 func _build_prompt() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 7
-	add_child(layer)
-	_prompt = Label.new()
-	_prompt.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt.offset_left = -420
-	_prompt.offset_right = 420
-	_prompt.offset_top = 92
-	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt.add_theme_font_size_override("font_size", 22)
-	layer.add_child(_prompt)
-	_hold_back = ColorRect.new()
-	_hold_back.color = Color(0.05, 0.05, 0.07, 0.7)
-	_hold_back.set_anchors_preset(Control.PRESET_CENTER)
-	_hold_back.offset_left = -110
-	_hold_back.offset_right = 110
-	_hold_back.offset_top = 130
-	_hold_back.offset_bottom = 140
-	_hold_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(_hold_back)
-	_hold_fill = ColorRect.new()
-	_hold_fill.color = Color("7BD66B")
-	_hold_fill.size = Vector2(0, 10)
-	_hold_back.add_child(_hold_fill)
-	_apply_prompt_settings()
-	Settings.changed.connect(_apply_prompt_settings)
+	_prompt = LootHud.new()
+	_prompt.name = "WorldPrompt"
+	add_child(_prompt)
 
 
 func _tick_waypoints(delta: float) -> void:
@@ -2840,9 +2804,3 @@ func _land_travel(at: Vector3, yaw: float) -> void:
 ## Nothing here has a baked way through it, so zombies come straight on.
 func _nav_area_for(_at: Vector3) -> Rect2:
 	return Rect2()
-
-
-func _apply_prompt_settings() -> void:
-	_prompt.pivot_offset = Vector2(420, 0)
-	_prompt.scale = Vector2.ONE * HUD_PREFS.hud_scale()
-	HUD_PREFS.contrast_label(_prompt)

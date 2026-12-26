@@ -1,6 +1,6 @@
 extends Node
-## Hides the gameplay HUD while something else owns the screen: photo mode, the full map or the
-## pause menu. It never touches `visible`, which many widgets write every frame. It takes their
+## Hides the gameplay HUD while something else owns the screen: the full map or the pause
+## menu. It never touches `visible`, which many widgets write every frame. It takes their
 ## canvas items out of the drawn layers instead, so lifting the curtain shows exactly what each
 ## widget wants shown by then, and what was hidden before stays hidden.
 

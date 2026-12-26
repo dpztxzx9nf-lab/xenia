@@ -72,7 +72,6 @@ var _drains: Array[Dictionary] = []
 var _raids: Array[Dictionary] = []
 var _bosses: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
-var _trade: Dictionary
 var _flag: Dictionary
 var _packs: Array[Dictionary] = []
 var _cars: Array[Dictionary] = []
@@ -204,7 +203,6 @@ func _build() -> void:
 	_air_drop = _pin(world, Color("FF8A2A"), &"gem", 9.0, 48.0, 58.0)
 	_convoy = _pin(world, Color("E23A3A"), &"gem", 9.0, 48.0, 58.0)
 	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
-	_trade = _pin(world, Pins.TRADE, &"gem", 8.0, 42.0, 52.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
 	_grid_lines = MeshInstance3D.new()
 	_grid_lines.name = "GridCorridors"
@@ -703,12 +701,6 @@ func _tend_pins() -> void:
 		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
 	_settle(_event, live_event.is_finite())
 	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
-	var trade := map.trade_spot()
-	if trade.is_finite():
-		_plant(_trade, trade)
-		(_trade["head"] as Node3D).rotation.y = _seconds * 1.2
-	_settle(_trade, trade.is_finite())
-	(_trade["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.1)
 	var bosses: Array[Vector2] = map.world_boss_spots() if map.has_method("world_boss_spots") else []
 	while _bosses.size() < bosses.size():
 		_bosses.append(_pin(_ball.get_parent(), Color("FF6A2A"), &"gem", 9.0, 48.0, 58.0))
@@ -738,7 +730,7 @@ func _tend_pins() -> void:
 		(_extracts[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.2)
 	var vaults := map.vault_rows()
 	while _vaults.size() < vaults.size():
-		_vaults.append(_pin(_ball.get_parent(), Pins.TRADE, &"gem", 6.0, 24.0, 34.0))
+		_vaults.append(_pin(_ball.get_parent(), Pins.VAULT, &"gem", 6.0, 24.0, 34.0))
 	for i in _vaults.size():
 		var pin := _vaults[i]
 		if i < vaults.size():

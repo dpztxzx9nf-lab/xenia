@@ -29,7 +29,7 @@ const FINDS: Array[Array] = [
 var counts: Dictionary[String, int] = {"rock": 1, "can": 1, "noisemaker": 0}
 var selected := "rock"
 var thrown: Array[Decoy] = []
-## For checks that have no Trading Post.
+## For checks that have no wallet.
 var scrap_override := -1
 
 var _world: Node

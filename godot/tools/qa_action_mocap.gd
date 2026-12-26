@@ -321,8 +321,6 @@ func _check_triggers() -> void:
 	decoys.throw_now("rock")
 	ok("a decoy is thrown", human.actions.kind == "throw")
 	await _calm("m4")
-	player.drink_tonic(5.0)
-	ok("a tonic is drunk", human.actions.kind == "consume")
 	decoys.queue_free()
 	world.queue_free()
 	await _calm()

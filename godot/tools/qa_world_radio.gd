@@ -107,11 +107,11 @@ func _check_distress() -> void:
 
 func _check_weather() -> void:
 	radio.forced_weather = {"front": "Storm approaching", "now": "Heavy Thunderstorm", "fog": 0.1}
-	radio.forced_recon = {"poi": "Main Town powered, N 42 m", "trade": "Trading Post open, W 18 m"}
+	radio.forced_recon = {"poi": "Main Town powered, N 42 m"}
 	radio.power_on(2)
 	var first := radio.weather_bulletin()
 	ok("weather reports an incoming storm", "Storm approaching" in first and "Heavy Thunderstorm" in first, first)
-	ok("recon names the nearest powered POI and trading post", "Main Town powered" in first and "Trading Post open" in first, first)
+	ok("recon names the nearest powered POI", "Main Town powered" in first, first)
 	radio.forced_weather = {"front": "Fog rolling in", "now": "Mist / Fog", "fog": 0.9}
 	radio.power_on(2)
 	var fog := radio.weather_bulletin()
@@ -150,11 +150,11 @@ func _check_squad() -> void:
 
 func _check_readout() -> void:
 	radio.forced_weather = {"front": "Storm approaching", "now": "Heavy Thunderstorm", "fog": 0.1}
-	radio.forced_recon = {"poi": "Main Town powered, N 42 m", "trade": "Trading Post open, W 18 m"}
+	radio.forced_recon = {"poi": "Main Town powered, N 42 m"}
 	radio.power_on(2)
 	var pages: PackedStringArray = radio.hud.bulletin_pages()
 	var shown := " ".join(pages)
-	ok("the weather readout keeps the full bulletin", "Storm approaching" in shown and "Trading Post open" in shown and "Main Town powered" in shown, shown)
+	ok("the weather readout keeps the full bulletin", "Storm approaching" in shown and "Main Town powered" in shown, shown)
 	ok("the weather readout is split instead of cut at 42 characters", pages.size() >= 2, pages.size())
 	radio.forced_alerts = [
 		Radio.alert_row("SUPPLY DROP INBOUND", body.global_position, body.global_position + Vector3(0.0, 0.0, -240.0), "Main Town"),
@@ -285,7 +285,7 @@ func _check_open_world() -> void:
 		live.cycle_channel()
 		ok("the live set can tune weather", live.channel == 2 and "MHz" in live.frequency_label())
 		var weather: String = live.weather_bulletin()
-		ok("the live weather bulletin names a front and the trading post", weather != "" and ("Trading Post" in weather or "powered" in weather or "Clear" in weather or "Storm" in weather or "Fog" in weather), weather)
+		ok("the live weather bulletin names a front", weather != "" and ("powered" in weather or "Clear" in weather or "Storm" in weather or "Fog" in weather), weather)
 		live.cycle_channel()
 		live._next_ok_ms = 0
 		ok("the live squad net can send all clear", live.send_callout("clear") and live.last_callout == "All clear")

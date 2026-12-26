@@ -5,7 +5,7 @@ extends Node3D
 ## they are searched. It goes into the field pack and from there into any trunk, like a fuel can.
 ## At a base of the clan's own it is fed to the foundry, which works through a line of jobs in real
 ## time and puts what it makes in a tray. Scrap makes the foundry bigger: faster, with a longer
-## line, a deeper hopper and more it can make. Trade Ingots sell for Scrap at the Trading Post.
+## line, a deeper hopper and more it can make. A Trade Ingot melts down for Scrap out of the pack.
 ##
 ## The blower and the press run off the base's own breaker. While they do, the fire glows and roars
 ## and WorldStimuli hears of both, so what comes to look finds its way as it does to the floodlights.
@@ -43,7 +43,7 @@ const RECIPES: Array[Dictionary] = [
 	{"id": "ingot", "label": "High-Value Trade Ingot", "tier": 3, "salvage": 2, "steel": 3, "seconds": 60.0},
 ]
 const TRAY_SLOTS := 8
-const AMMO_MAGS := 2  # Magazines in one Ammo Pack, as at the Trading Post.
+const AMMO_MAGS := 2  # Magazines in one Ammo Pack.
 const MOST_SALVAGE := 200  # More than any hopper, for what a cancelled job gives back.
 ## What each kind of search leaves lying there, least and most.
 const FROM_WRECK := Vector2i(5, 8)

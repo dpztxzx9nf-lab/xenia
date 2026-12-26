@@ -34,6 +34,8 @@ const STORM_SLOT := 0.62
 
 static var live: WeeklyModifiers
 static var _forced := -1
+static var _week := 0  # The present week, looked up once a second. It is asked for many times a frame.
+static var _week_until := -1
 
 var host: Node
 
@@ -79,7 +81,13 @@ static func week_index(unix := -1) -> int:
 
 
 static func kind_for_week(unix := -1) -> int:
-	return posmod(week_index(unix), Kind.size())
+	if unix >= 0:
+		return posmod(week_index(unix), Kind.size())
+	var now := Time.get_ticks_msec()
+	if now >= _week_until:
+		_week = week_index()
+		_week_until = now + 1000
+	return posmod(_week, Kind.size())
 
 
 static func kind_now() -> int:

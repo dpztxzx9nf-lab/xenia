@@ -53,6 +53,7 @@ var wires: Array[MeshInstance3D] = []
 var _zone: Node3D
 var _player: Node3D
 var _crowds: Array[Array] = []  # The MultiMeshInstance3Ds that share a crowd's transforms.
+var _since := 0.0  # Since the broken lamps were last looked at.
 var _wait := 0.0
 
 
@@ -80,15 +81,16 @@ func _process(delta: float) -> void:
 			if pole["state"] == State.LEANING and float(pole["fall"]) < 1.0:
 				pole["fall"] = minf(float(pole["fall"]) + delta / TOPPLE_TIME, 1.0)
 				_tilt(pole["index"], lerpf(LEAN, TOPPLE, float(pole["fall"])))
-	for lamp in lamps:
-		if lamp.broken:
-			lamp.left -= delta
-			if lamp.left <= 0.0 and poles[lamp.get_meta(&"pole")]["state"] == State.STANDING and poles[lamp.get_meta(&"pole")]["powered"]:
-				lamp.mend()
-				_wait = 0.0
+	_since += delta
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = LOOK_EVERY
+		for lamp in lamps:
+			if lamp.broken:
+				lamp.left -= _since
+				if lamp.left <= 0.0 and poles[lamp.get_meta(&"pole")]["state"] == State.STANDING and poles[lamp.get_meta(&"pole")]["powered"]:
+					lamp.mend()
+		_since = 0.0
 		refresh_lamps()
 
 
@@ -280,6 +282,8 @@ func refresh_lamps() -> void:
 	near.resize(mini(near.size(), REAL_LIGHTS))
 	for lamp in lamps:
 		var gap := lamp.position.distance_to(here)
+		if gap >= LAMPS_SEEN and not lamp.visible:
+			continue  # It is brought up to the hour when it comes back in sight.
 		lamp.visible = gap < LAMPS_SEEN
 		var live: bool = poles[lamp.get_meta(&"pole")]["powered"]
 		lamp.glow(power if live else 0.0, live and lamp in near, 1.0 - smoothstep(REAL_REACH * 0.7, REAL_REACH, gap))

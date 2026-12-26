@@ -596,7 +596,8 @@ func _process(delta: float) -> void:
 	if not lying:
 		_clock += delta
 	# A stiff, damped sway back to balance, in small steps so a slow frame cannot blow it up.
-	var left := minf(delta, 0.1)
+	# One that nothing has hit is at rest already.
+	var left := minf(delta, 0.1) if dead or not _at_rest() else 0.0
 	while left > 0.0:
 		var step := minf(left, 0.02)
 		_jolt_speed += (-_jolt * 150.0 - _jolt_speed * 15.0) * step
@@ -623,6 +624,12 @@ func _process(delta: float) -> void:
 			# Nothing about it moves now, so it costs nothing more than drawing it.
 			_anim.active = false
 			set_process(false)
+
+
+## Whether the sway of the last hit has died away, to less than anyone could see.
+func _at_rest() -> bool:
+	return absf(_twist) + absf(_twist_speed) < 0.0001 and _jolt.length_squared() + _jolt_speed.length_squared() \
+			+ _snap.length_squared() + _snap_speed.length_squared() < 0.00000001
 
 
 # A body on its feet is a pole on its end: it goes over slowly, then ever faster, and the

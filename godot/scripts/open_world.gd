@@ -91,6 +91,7 @@ const PROGRESS := "user://world_progress.cfg"
 const REFILL_RANGE := 3.4
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
+const UNSEEN_FAR := 40.0  # Behind the camera and further than this, less often still.
 const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less often from here.
 const SCAN_EVERY := 0.1  # how far off each body is
 const KEY_EVERY := 1.0 / 30.0  # The prompts, while nobody touches the key.
@@ -231,6 +232,8 @@ func _ready() -> void:
 	player.net_shot.connect(_on_own_shot)
 	var warmup := preload("res://scripts/zombie_warmup.gd").new()
 	warmup.raiders = true
+	warmup.rim = zone.atmosphere.rim_light
+	warmup.lamp_on = player
 	add_child(warmup)
 	player.camera_rig.yaw = _arrival_yaw()
 	player.look_yaw = player.camera_rig.yaw
@@ -861,11 +864,11 @@ func _ease_far_poses() -> void:
 	for zombie: CharacterBody3D in _zombies.values():
 		var gap := zombie.global_position.distance_to(player.global_position)
 		var every := 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
-		if every < 3 and gap > UNSEEN_FROM and camera and not zombie.dead:
+		if gap > UNSEEN_FROM and camera and not zombie.dead:
 			# Well behind the camera, where not even its shadow is likely to be in view.
 			var out := zombie.global_position - eye
 			if out.dot(ahead) < -0.1 * out.length():
-				every = 3
+				every = maxi(every, 6 if gap > UNSEEN_FAR else 3)
 		zombie.humanoid.pose_every = every
 	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
 		var gap := raider.global_position.distance_to(player.global_position)

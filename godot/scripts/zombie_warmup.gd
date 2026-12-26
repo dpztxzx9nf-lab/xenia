@@ -2,15 +2,26 @@ extends SubViewport
 ## Draws every zombie look once, out of sight, while a survival match loads. Their
 ## textures, shaders and meshes are then ready, so the first of each kind to walk in
 ## no longer stalls a frame. Nothing here can be seen, heard, hit or counted.
+##
+## The Compatibility renderer also builds each shader again for whether an unshadowed sun and
+## whether a lamp reaches a piece. The first lightning, which borrows the rim light, used to build
+## them all in one frame, seconds into the game. Here every mix is drawn while the world opens.
 
 const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
 const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
 const BELOW := 400.0
 
+const LAMP_REACH := 1000.0
+## Whether the rim light and the lamp are on, for each frame that is drawn.
+const MIXES: Array[Vector2i] = [Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 0)]
+
 const TWIN := 0.4  # Metres. How large anything else is shown here.
 
 var raiders := false  # Whether raiders walk this world too.
+var rim: DirectionalLight3D  # The world's light without shadows, if it has one.
+var lamp_on: Node3D  # Who holds the lamp that reaches everything. It gives no light.
+var _lamp: OmniLight3D
 var _frames := 0
 
 
@@ -51,6 +62,12 @@ func _ready() -> void:
 		body.global_position = under + Vector3((look - 3) * 1.5, -2.2, 0)
 		body.setup(look, look, true)
 		GEAR.strap_pack(body._dst, look, true)
+	if lamp_on:
+		_lamp = OmniLight3D.new()
+		_lamp.name = "WarmupLamp"
+		_lamp.omni_range = LAMP_REACH
+		_lamp.light_energy = 0.0
+		lamp_on.add_child(_lamp)
 	if raiders:
 		preload("res://scripts/raiders/raider_mesh.gd").warm_up(self, under + Vector3(-3.0, -2.2, -3.0))
 
@@ -100,5 +117,16 @@ static func _kind(coat: Material) -> Array:
 
 func _process(_delta: float) -> void:
 	_frames += 1
-	if _frames > 4:
+	if _frames > MIXES.size():
 		queue_free()
+		return
+	# After the sky has set its lights for this frame, and it sets them again on the next.
+	if is_instance_valid(rim):
+		rim.visible = MIXES[_frames - 1].x == 1
+	if is_instance_valid(_lamp):
+		_lamp.visible = MIXES[_frames - 1].y == 1
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_lamp):
+		_lamp.queue_free()

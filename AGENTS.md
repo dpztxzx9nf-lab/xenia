@@ -8,6 +8,7 @@
 - Never interrupt a running game. An authorized restart uses the in-game restart countdown; otherwise the next normal launch loads updates.
 - Prioritize readable art, believable human proportions, visible animated-body hit registration, responsive controls, audio, and stable frame times. Preserve both perspectives and keyboard/mouse and controller support. Keep the shared online world, local modes, practice, and email sign-in distinct. Change balance, rules, roster, or features only when requested.
 - Before opening a pull request that changes `godot/`, run `GODOT=<Godot 4.8> python3 scripts/check-game.py`. Pull requests and the publish step run it too, because an export can succeed with a broken script. For a quick smoke test, run `godot --headless --path godot --editor --import --quit` and `godot --headless --path godot --quit-after 2` with Godot 4.8. Use isolated saves; test relevant gameplay on Windows and report actual results and limits. Prefer current settings and code over historical `godot/README.md` details.
+- Before committing a new GLB, run `GODOT=<Godot 4.8> python3 scripts/optimize-glb.py --write <file>`. It shrinks the file with gltfpack only if Godot still imports the same nodes, materials, skins, animations and collision. Never use gltfpack's compression or quantization: Godot 4.8 cannot load them.
 
 ## Privacy and release
 - Local first. Open PRs when requested; merge or publish only with explicit owner approval. Never force-push, rewrite history, change visibility, deploy unrelated services, or reconnect Cloudflare for the download.

@@ -9,6 +9,7 @@ extends RefCounted
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
 const CONCRETE := Color("8F928B")
 const VAULT := Color("7E827D")
@@ -21,6 +22,10 @@ const RUST_DARK := Color("6E3A24")
 const STEEL := Color("78838C")
 const STEEL_DARK := Color("3A424A")
 const HAZARD := Color("E2A92A")
+const KINDS: Dictionary[Color, int] = {
+	CONCRETE: Surface.Kind.AGED, VAULT: Surface.Kind.AGED, RIB: Surface.Kind.AGED, WALK: Surface.Kind.AGED, TRAY: Surface.Kind.AGED, DAMP: Surface.Kind.AGED,
+	RUST: Surface.Kind.STEEL, RUST_DARK: Surface.Kind.STEEL, STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL,
+}
 const HALF := Sites.HALF
 const THICK := 0.4
 ## A solid floor lies this far under the one that is drawn, because the player walks on the
@@ -40,6 +45,7 @@ func _init(draw: bool) -> void:
 	if draw:
 		kit = Kit.new()
 		kit.ground_shade = false
+		kit.kinds = KINDS
 	for i in Sites.runs().size():
 		_batch("run_%d" % i)
 		_tunnel(Sites.runs()[i])
@@ -64,9 +70,7 @@ func body() -> StaticBody3D:
 
 
 func commit(into: Node3D) -> void:
-	var paint := Kit.painted()
-	paint.roughness = 0.92
-	var parts := kit.commit(into, paint)
+	var parts := kit.commit(into, Surface.painted())
 	for part: String in parts:
 		parts[part].visibility_range_end = SEEN_FROM
 

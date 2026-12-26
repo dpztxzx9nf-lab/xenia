@@ -17,6 +17,7 @@ extends Node3D
 signal ground_ready(tile: Vector2i)
 
 ## A tile splits into the next ring when the focus is closer than this.
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const SPLIT: Array[float] = [0.0, 200.0, 1300.0, 3700.0]
 const VIEW := 9200.0
 const SOLID_REACH := 150.0
@@ -65,6 +66,7 @@ func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> vo
 	_land_paint.set_shader_parameter("snowline", WorldField.SNOWLINE)
 	_road_paint = ShaderMaterial.new()
 	_road_paint.shader = load("res://scripts/world_gen/world_road.gdshader")
+	Surface.dress(_road_paint)
 	_water_paint = ShaderMaterial.new()
 	_water_paint.shader = load("res://scripts/world_gen/world_water.gdshader")
 

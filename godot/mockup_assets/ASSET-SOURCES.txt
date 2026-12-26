@@ -99,3 +99,6 @@ Mesh2Motion Human Locomotion & Rifle Animations (locomotion/*.glb)
 
 NVIDIA SimReady Assets, CC BY 4.0 (https://huggingface.co/datasets/nvidia/simready-assets) — converted/modified GLB derivatives via codepawl/simready-glb
    Files: godot/assets/props/simready/*.glb
+
+Open world concrete, asphalt, metal and wood (assets/surfaces/*.webp)
+   NVIDIA PhysicalAI-SimReady-Materials v0.2.0, MIT-0, and one CC0 wood from Poly Haven. Details in assets/surfaces/SOURCES.txt.

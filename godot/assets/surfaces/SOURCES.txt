@@ -1,0 +1,25 @@
+Surface textures for concrete, asphalt, metal and wood in the open world.
+
+  surface_albedo_rough.webp  colour, with roughness in the alpha
+  surface_normal.webp        normal map, OpenGL style (green is up)
+
+Each file is five 1024 px squares from top to bottom, imported as a 2D texture array:
+
+  1  Concrete_Wall_Aged          NVIDIA PhysicalAI-SimReady-Materials v0.2.0, Concrete.zip
+  2  Concrete_Formed             NVIDIA PhysicalAI-SimReady-Materials v0.2.0, Concrete.zip
+  3  Asphalt_Fine                NVIDIA PhysicalAI-SimReady-Materials v0.2.0, Ground.zip
+  4  Iron_Scratched_Dirty_Rough  NVIDIA PhysicalAI-SimReady-Materials v0.2.0, Metal.zip
+  5  rough_wood                  Poly Haven
+
+Layers 1 to 4
+  Source: https://github.com/NVIDIA-Omniverse/PhysicalAI-SimReady-Materials/releases/tag/v0.2.0
+  License: MIT-0 (MIT No Attribution), Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES.
+  License file: NVIDIA-SIMREADY-MATERIALS-MIT-0-LICENSE.txt
+Layer 5 (that NVIDIA release has no wood category, so this one is not NVIDIA's)
+  Source: https://polyhaven.com/a/rough_wood
+  License: CC0 1.0 Universal
+
+Changes: made smaller from 4096 px (concrete, asphalt), 2048 px (iron) and 1024 px (wood); colours
+scaled so each layer has the same average brightness, because the game multiplies them into its
+own paint; the wide stains of layers 1 and 5 evened out, so its repeat does not show; the overall tilt taken out of the normal maps; packed and saved as WebP.
+Drawn by scripts/world_gen/surfaces/surface_pbr.gdshaderinc.

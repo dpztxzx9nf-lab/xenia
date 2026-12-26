@@ -7,6 +7,7 @@ extends RefCounted
 
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
 const LINING := Color("B9BAB4")
 const PORTAL := Color("A3A6A2")
@@ -18,6 +19,11 @@ const HAZARD := Color("E2A92A")
 const RUST := Color("9A5A34")
 const LAMP := Color("FFF1D6")
 const WARM := Color("FFCB82")
+
+const KINDS: Dictionary[Color, int] = {
+	LINING: Surface.Kind.AGED, PORTAL: Surface.Kind.FORMED, FLOOR: Surface.Kind.AGED,
+	STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL, RUST: Surface.Kind.STEEL,
+}
 
 const THICK := 0.4
 const SUNK := 0.015  # As in drain_build.gd.
@@ -41,6 +47,7 @@ func _init(draw: bool) -> void:
 	if draw:
 		kit = Kit.new()
 		kit.ground_shade = false
+		kit.kinds = KINDS
 		kit.batch = "parts"
 	_hub()
 	for i in Sites.STATIONS.size():
@@ -89,7 +96,7 @@ static func _paint(joints: float) -> ShaderMaterial:
 	var coat := ShaderMaterial.new()
 	coat.shader = load("res://scripts/world_gen/tunnel_vaults/vault_concrete.gdshader")
 	coat.set_shader_parameter(&"joints", joints)
-	return coat
+	return Surface.dress(coat)
 
 
 func _stand_in(where: Transform3D) -> void:
@@ -111,7 +118,7 @@ func _panel(corners: Array[Vector3], facing: Array[Vector3], marks: Array[Vector
 		for k: int in order:
 			_points.append(frame * corners[k])
 			_normals.append((frame.basis * facing[k]).normalized())
-			_colors.append(tint)
+			_colors.append(Surface.marked(tint, KINDS.get(tint, 0)))
 			_marks.append(marks[k])
 	var hull := PackedVector3Array()
 	for k in 4:

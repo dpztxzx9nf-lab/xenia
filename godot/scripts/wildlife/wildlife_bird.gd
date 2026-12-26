@@ -114,8 +114,12 @@ func _sit(delta: float) -> void:
 	if _shuffle <= 0.0:
 		_shuffle = randf_range(1.2, 5.0)
 		facing += randf_range(-0.5, 0.5)
-	rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-9.0 * delta))
-	rotation.x = 0.07 * maxf(0.0, sin(_clock * 0.8) - 0.6) * sin(_clock * 9.0)
+	# Most of the time it only sits there, and then it need not be moved at all.
+	if absf(angle_difference(rotation.y, facing)) > 0.002:
+		rotation.y = lerp_angle(rotation.y, facing, 1.0 - exp(-9.0 * delta))
+	var nod := 0.07 * maxf(0.0, sin(_clock * 0.8) - 0.6) * sin(_clock * 9.0)
+	if absf(nod - rotation.x) > 0.0005 or nod == 0.0 and rotation.x != 0.0:
+		rotation.x = nod
 
 
 func _take_off() -> void:

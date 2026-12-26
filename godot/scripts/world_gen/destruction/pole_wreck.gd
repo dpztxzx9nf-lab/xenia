@@ -230,7 +230,7 @@ func _ram(_delta: float) -> void:
 
 
 func _downed_near(at: Vector3) -> int:
-	if line == null:
+	if line == null or line.leaning == 0:
 		return -1
 	var local := line.to_local(at)
 	var best := -1

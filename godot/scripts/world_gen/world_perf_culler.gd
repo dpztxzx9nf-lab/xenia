@@ -1,10 +1,11 @@
 extends Node
 ## Keeps the open world inside what a modest computer can draw.
 ##
-## Three things, none of them every frame:
+## Four things, none of them every frame:
 ##   pieces  Every mesh of the furnished world gets an end to its sight by its size, and only the
 ##           large ones cast a shadow. Done once for each, as it arrives.
 ##   groups  Whole yards and hubs are put away once nothing in them could be made out.
+##   still   The boxes that a prop is made of are drawn as one, see still_batches.gd.
 ##   lights  Of all the lamps in the world, the renderer is only given the nearest few.
 ##
 ## What a script says about its own lamp or prop is never changed. A lamp that is out of the
@@ -22,9 +23,12 @@ const DARK := 0.01
 const SIGHT: Array[Vector2] = [Vector2(0.6, 45.0), Vector2(1.8, 65.0), Vector2(4.0, 110.0), Vector2(12.0, 180.0), Vector2(60.0, 260.0)]
 const SMALL := 1.8  # Anything smaller throws no shadow.
 const SLACK := 4.0
+## Below this many metres a ball or a ring needs no more sides than this. The engine's own have 64.
+const ROUND: Array[Vector2] = [Vector2(0.25, 16.0), Vector2(0.8, 24.0), Vector2(2.0, 32.0)]
 ## Pieces at least this long are on the corner map's picture of the ground.
 const MAPPED := 4.0
 const Minimap := preload("res://scripts/minimap.gd")
+const Still := preload("res://scripts/world_gen/still_batches.gd")
 
 ## The furnished parts of the world. The ground, the landmarks on the horizon, people, vehicles
 ## and the signals of events keep the ranges they were made with.
@@ -52,6 +56,7 @@ const GROUPS: Array[Array] = [
 ]
 const GROUP_KEEP := 8.0
 
+var still: Still
 ## How many lamps the renderer has now.
 var lights_on := 0
 
@@ -80,6 +85,9 @@ func _ready() -> void:
 		_take(node)
 	for row: Array in GROUPS:
 		_gather(row)
+	still = Still.new()
+	still.setup(_world)
+	add_child(still)
 	get_tree().node_added.connect(_on_added)
 	_tick_groups()
 	_tick_lights()
@@ -125,12 +133,16 @@ func _take(node: Node) -> void:
 			_known[node.get_instance_id()] = true
 			node.shadow_enabled = false
 			_lights.append(node)
-	elif node is GeometryInstance3D:
+	elif node is GeometryInstance3D and not node.has_meta(&"joined"):
+		if node is MeshInstance3D and (node as MeshInstance3D).mesh is PrimitiveMesh:
+			_round_off(node.mesh, node.get_aabb().get_longest_axis_size() * node.global_basis.get_scale().abs()[node.global_basis.get_scale().abs().max_axis_index()])
 		var branch := _branch(node)
 		if branch in GROUND or branch in FURNISHED and branch not in BURIED:
 			_map(node)
 		if branch in FURNISHED:
 			_fit(node, branch)
+			if still and node is MeshInstance3D:
+				still.note(node, branch)
 
 
 ## The name of the part of the world a node is in.
@@ -172,6 +184,29 @@ func _fit(piece: GeometryInstance3D, branch: StringName) -> void:
 		if side < row.x:
 			Settings.limit_sight(piece, row.y, SLACK)
 			return
+
+
+## The engine makes every ball of four thousand triangles, also one for the bulb of a lamp.
+static func _round_off(mesh: Mesh, side: float) -> void:
+	var sides := 0
+	for row in ROUND:
+		if side < row.x:
+			sides = int(row.y)
+			break
+	if sides == 0:
+		return
+	if mesh is SphereMesh and (mesh as SphereMesh).radial_segments > sides:
+		(mesh as SphereMesh).radial_segments = sides
+		(mesh as SphereMesh).rings = mini((mesh as SphereMesh).rings, sides / 2)
+	elif mesh is TorusMesh and (mesh as TorusMesh).rings > sides:
+		(mesh as TorusMesh).rings = sides
+		(mesh as TorusMesh).ring_segments = mini((mesh as TorusMesh).ring_segments, 12)
+	elif mesh is CylinderMesh and (mesh as CylinderMesh).radial_segments > sides:
+		(mesh as CylinderMesh).radial_segments = sides
+		(mesh as CylinderMesh).rings = 1
+	elif mesh is CapsuleMesh and (mesh as CapsuleMesh).radial_segments > sides:
+		(mesh as CapsuleMesh).radial_segments = sides
+		(mesh as CapsuleMesh).rings = mini((mesh as CapsuleMesh).rings, 6)
 
 
 # Groups

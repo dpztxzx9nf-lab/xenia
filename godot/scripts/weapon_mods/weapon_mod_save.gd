@@ -5,6 +5,7 @@ extends RefCounted
 ## A run without a screen is a test or a server, never a player, so it neither reads nor writes
 ## the real file. A test that wants to see something saved names a file of its own.
 
+const QuietSave := preload("res://scripts/quiet_save.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Owners := preload("res://scripts/world_gen/trading_save.gd")
 const PATH := "user://xenia_weapon_mods.json"
@@ -53,14 +54,7 @@ static func write(owner: String, unlocked: Array, crafted: Dictionary, equipped:
 		return false
 	var owners := _owners()
 	owners[owner] = {"unlocked": unlocked, "crafted": crafted, "equipped": equipped}
-	# Written beside the old one first, so a crash half way cannot lose both.
-	var draft := path + ".tmp"
-	var file := FileAccess.open(draft, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify({"version": VERSION, "owners": owners}, "\t"))
-	file.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(draft), ProjectSettings.globalize_path(path)) == OK
+	return QuietSave.put(path, JSON.stringify({"version": VERSION, "owners": owners}, "\t"))
 
 
 static func _list(raw: Variant) -> Array:

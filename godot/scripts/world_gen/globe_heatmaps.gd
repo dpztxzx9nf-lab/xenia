@@ -22,6 +22,7 @@ const LAYER_HINTS: Array[String] = [
 const CELL := 420.0
 const HALF_LIFE := 48.0
 const LIVE_HOLD := 2.4
+const READ_EVERY := 0.25
 const MOST_CELLS := 72
 const GLOW := 1.55
 const AMBER := Color("FFB52E")
@@ -40,6 +41,7 @@ var _combat: Dictionary = {}
 var _threat: Dictionary = {}
 var _power: Dictionary = {}
 var _clock := 0.0
+var _unread := 0.0
 var _globe_root: Node3D
 var _globe_cells: Array[MeshInstance3D] = []
 var _disc: Mesh
@@ -71,7 +73,11 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
-	decay(delta)
+	_unread += delta
+	if _unread < READ_EVERY:
+		return
+	decay(_unread)
+	_unread = 0.0
 	if host:
 		harvest()
 

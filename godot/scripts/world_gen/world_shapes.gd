@@ -17,7 +17,10 @@ const STEEL := Color("c3c9cf")
 const SIGN := Color("1f8a55")
 const CREAM := Color("f4efe0")
 
+const KINDS: Array[StringName] = [&"pine", &"pine_far", &"oak", &"oak_far", &"cactus", &"bush", &"sage", &"rock", &"red_rock", &"tuft", &"pole", &"rail", &"fence", &"sign"]
+
 static var _made: Dictionary[StringName, Mesh] = {}
+static var _arrays: Dictionary[StringName, Array] = {}
 static var _paint: StandardMaterial3D
 
 
@@ -41,9 +44,23 @@ static func mesh(id: StringName) -> Mesh:
 	return _made[id]
 
 
+## The corners, normals and colours of a shape, three corners to a triangle. Safe on a worker thread
+## once warm_up() has been called.
+static func arrays(id: StringName) -> Array:
+	if not _arrays.has(id):
+		_arrays[id] = mesh(id).surface_get_arrays(0)
+	return _arrays[id]
+
+
+static func warm_up() -> void:
+	for id in KINDS:
+		arrays(id)
+
+
 ## Let go of the shared meshes, so nothing outlives the renderer at exit.
 static func clear() -> void:
 	_made.clear()
+	_arrays.clear()
 	_paint = null
 
 

@@ -45,6 +45,8 @@ var burst_rate := 0.0
 var forced_rain := -1.0
 var forced_storm := -1.0
 var forced_night := -1
+var _warm_until := 0
+var _warm_seen := false
 var forced_shelter := -1
 var forced_campfire := -1
 var forced_powered := -1
@@ -474,7 +476,12 @@ func _warming() -> bool:
 		return true
 	if forced_campfire == 0 and forced_shelter == 0 and forced_powered == 0:
 		return false
-	return _near_campfire() or _under_roof() or _powered_base()
+	# A roof does not come and go: it is looked for a few times a second, not twice a step.
+	var now := Time.get_ticks_msec()
+	if now >= _warm_until:
+		_warm_until = now + 200
+		_warm_seen = _near_campfire() or _under_roof() or _powered_base()
+	return _warm_seen
 
 
 func _rain() -> float:

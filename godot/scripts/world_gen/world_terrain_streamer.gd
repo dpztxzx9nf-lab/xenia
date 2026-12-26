@@ -46,6 +46,7 @@ var _solid_from: Array[Vector2] = []
 var _land_paint: ShaderMaterial
 var _road_paint: ShaderMaterial
 var _water_paint: ShaderMaterial
+var _thread: StandardMaterial3D
 
 
 func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> void:
@@ -55,6 +56,7 @@ func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> vo
 	origin.recentered.connect(_on_recentered)
 	if collision_only:
 		return
+	WorldShapes.warm_up()
 	_land_paint = ShaderMaterial.new()
 	_land_paint.shader = load("res://scripts/world_gen/world_ground.gdshader")
 	_land_paint.set_shader_parameter("snowline", WorldField.SNOWLINE)
@@ -348,28 +350,18 @@ func _make_tile(tile: WorldTile) -> Node3D:
 	_add_mesh(node, "Road", tile.road, _road_paint, false)
 	_add_mesh(node, "Sea", tile.water, _water_paint, false)
 	_add_mesh(node, "River", tile.river, _water_paint, false)
-	for id in tile.props:
-		if id == &"wires":
-			var wires := MeshInstance3D.new()
-			wires.name = "Wires"
-			wires.mesh = WorldRoadside.wire_mesh(tile.props[id])
-			var thread := WorldShapes.paint().duplicate() as StandardMaterial3D
-			thread.cull_mode = BaseMaterial3D.CULL_DISABLED
-			wires.material_override = thread
-			wires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(wires)
-			continue
-		var many := MultiMesh.new()
-		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.mesh = WorldShapes.mesh(id)
-		many.instance_count = tile.props[id].size()
-		many.buffer = tile.crowds[id]
-		var crowd := MultiMeshInstance3D.new()
-		crowd.name = String(id).to_pascal_case()
-		crowd.multimesh = many
-		if tile.level > 0 or id == &"tuft":
-			crowd.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.add_child(crowd)
+	_add_mesh(node, "Standing", tile.standing, WorldShapes.paint(), true)
+	_add_mesh(node, "Strewn", tile.strewn, WorldShapes.paint(), false)
+	if tile.props.has(&"wires"):
+		var wires := MeshInstance3D.new()
+		wires.name = "Wires"
+		wires.mesh = WorldRoadside.wire_mesh(tile.props[&"wires"])
+		if _thread == null:
+			_thread = WorldShapes.paint().duplicate()
+			_thread.cull_mode = BaseMaterial3D.CULL_DISABLED
+		wires.material_override = _thread
+		wires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(wires)
 	_place(node, tile)
 	return node
 

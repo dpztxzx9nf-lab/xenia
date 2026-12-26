@@ -8,6 +8,7 @@ const GEAR := preload("res://scripts/zombie_gear.gd")
 const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
 const BELOW := 400.0
 
+var raiders := false  # Whether raiders walk this world too.
 var _frames := 0
 
 
@@ -48,6 +49,8 @@ func _ready() -> void:
 		body.global_position = under + Vector3((look - 3) * 1.5, -2.2, 0)
 		body.setup(look, look, true)
 		GEAR.strap_pack(body._dst, look, true)
+	if raiders:
+		preload("res://scripts/raiders/raider_mesh.gd").warm_up(self, under + Vector3(-3.0, -2.2, -3.0))
 
 
 func _process(_delta: float) -> void:

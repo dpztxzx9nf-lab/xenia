@@ -6,6 +6,7 @@ signal knocked(fence: StaticBody3D, at: Vector3)
 signal splintered(fence: StaticBody3D, at: Vector3, way: Vector3)
 
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
+const Still := preload("res://scripts/world_gen/still_batches.gd")
 
 ## In the weapons' own damage, about 1 for a rifle round.
 const HEALTH := 2.6
@@ -70,6 +71,7 @@ func ground(from: Vector3, to: Vector3) -> void:
 	_shown.mesh = whole_mesh()
 	grounded = true
 	visible = true
+	Still.arrived(self)
 	_stand(true)
 
 
@@ -110,6 +112,7 @@ func strike(at: Vector3, way: Vector3, amount: float, blow: StringName) -> void:
 	broken = true
 	broken_by = blow
 	_stand(false)
+	Still.let_go(_shown)
 	_shown.mesh = stub_mesh()
 	splintered.emit(self, at, way)
 

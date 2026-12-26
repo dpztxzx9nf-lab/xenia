@@ -46,6 +46,8 @@ var range_pants_chosen := false
 var location_marks: Array[Vector3] = []
 ## The live open world is level country, not a ball: up is the same way everywhere.
 var flat_world := false
+const RESTART_LOOK := 0.25  # Asking Windows for a file on every frame adds up.
+var _restart_look := 0.0
 var _restart_armed := false
 var _restart_left := 0.0
 var _restart_n := 5
@@ -155,7 +157,12 @@ func _process(delta: float) -> void:
 		_server_notice_left -= delta
 		if _server_notice_left <= 0.0:
 			_server_notice.hide()
-	var path := ProjectSettings.globalize_path("res://restart-warning")
+	if not _restart_armed:
+		_restart_look -= delta
+		if _restart_look > 0.0:
+			return
+		_restart_look = RESTART_LOOK
+	var path := ProjectSettings.globalize_path("res://restart-warning") if not _restart_armed else ""
 	if not _restart_armed and FileAccess.file_exists(path):
 		_restart_armed = true
 		DirAccess.remove_absolute(path)

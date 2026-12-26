@@ -5,6 +5,7 @@ extends StaticBody3D
 signal shattered(pane: StaticBody3D, at: Vector3, way: Vector3)
 
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
+const Still := preload("res://scripts/world_gen/still_batches.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
 const SEEN_FROM := 190.0
@@ -74,6 +75,7 @@ func strike(at: Vector3, way: Vector3, amount: float, how: StringName) -> void:
 	collision_layer = 0
 	remove_from_group(&"breakable")
 	remove_from_group(&"glass_panes")
+	Still.let_go(_shown)
 	_shown.mesh = _teeth
 	shattered.emit(self, at, way)
 

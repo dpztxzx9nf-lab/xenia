@@ -143,14 +143,13 @@ func _raise() -> void:
 func _follow() -> void:
 	if zone == null:
 		return
-	if gun_range:
-		gun_range.global_position = zone.to_global(gun_range.site)
-	if parkour:
-		parkour.global_position = zone.to_global(parkour.site)
-	if highway:
-		highway.global_position = zone.to_global(highway.site)
-	if zombies:
-		zombies.global_position = zone.to_global(zombies.site)
+	for arena: Node3D in [gun_range, parkour, highway, zombies]:
+		if arena == null:
+			continue
+		var stands: Vector3 = zone.to_global(arena.site)
+		# Setting it again would move the hundreds of parts and bodies that hang from it.
+		if arena.global_position.distance_squared_to(stands) > 0.0001:
+			arena.global_position = stands
 
 
 func _range_site() -> Vector3:

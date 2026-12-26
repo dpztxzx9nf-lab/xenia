@@ -16,6 +16,7 @@ const UpgradePanel := preload("res://scripts/world_gen/tycoon/clean_power_panel.
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 
 const REACH := 1.9
+const SIMULATE_EVERY := 0.2
 const LOAD := 7.5  # What a powered base draws, in the same units as the charge rates.
 const QUIET_FROM := 0.04  # Share of the bank that still counts as Quiet Power.
 const SOLAR := [0.0, 9.0, 15.0, 22.0]
@@ -36,6 +37,7 @@ var prompt: LootHud
 var _player: CharacterBody3D
 var _near := -1
 var _save_wait := 0.0
+var _unspent := 0.0
 
 
 func setup(bases: Node3D, player: CharacterBody3D) -> void:
@@ -92,7 +94,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 
 func present(delta: float) -> void:
-	simulate(delta)
+	_unspent += delta
+	if _unspent >= SIMULATE_EVERY:
+		simulate(_unspent)
+		_unspent = 0.0
 	_save_wait -= delta
 	if _save_wait <= 0.0:
 		_save_wait = 4.0
@@ -102,7 +107,6 @@ func present(delta: float) -> void:
 		var kit: Dictionary = clan.bases[i]["clean"]
 		if here.distance_to(clan.bases[i]["at"]) < 220.0:
 			Look.spin_turbine(kit["wind"], delta, spin_rate(i))
-			_paint_battery(i)
 
 
 ## Charge, drain and decide Quiet Power. Checks call this with a made-up span of seconds.

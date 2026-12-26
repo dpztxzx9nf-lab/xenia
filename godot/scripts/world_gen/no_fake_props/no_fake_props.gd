@@ -32,6 +32,7 @@ const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
+const MEND_EVERY := 0.25  # Repairs are counted down this often: they take minutes.
 const BUILD_EACH := 6  # Doors and panes made in one step, so a place never costs a slow frame.
 const SEARCH_REACH := 2.1
 const RAM_SPEED := 3.0
@@ -81,6 +82,7 @@ var _zone: Node3D
 var _player: CharacterBody3D
 var _own_health := true
 var _settle_wait := 0.0
+var _mend_wait := 0.0
 var _solid_since: Dictionary[Node3D, int] = {}
 var _built: Dictionary[StringName, int] = {}  # How many openings of each place are done.
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -148,6 +150,11 @@ func _warm_up() -> void:
 
 
 func _process(delta: float) -> void:
+	_mend_wait += delta
+	if _mend_wait < MEND_EVERY:
+		return
+	delta = _mend_wait
+	_mend_wait = 0.0
 	for thing: Node3D in broken():
 		thing.left -= delta
 		if thing.left <= 0.0:

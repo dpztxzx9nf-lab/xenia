@@ -5,6 +5,7 @@ extends RefCounted
 ## the real file. A test that wants to see something saved names a file of its own.
 ## Older files that only stored Scrap still load: missing Cash is treated as zero.
 
+const QuietSave := preload("res://scripts/quiet_save.gd")
 const PATH := "user://xenia_trading_post.json"
 const VERSION := 1
 
@@ -35,13 +36,7 @@ static func write(owner: String, data: Dictionary) -> bool:
 	var owners := _owners(all)
 	owners[owner] = data
 	all["owners"] = owners
-	var draft := path + ".tmp"
-	var file := FileAccess.open(draft, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify(all, "\t"))
-	file.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(draft), ProjectSettings.globalize_path(path)) == OK
+	return QuietSave.put(path, JSON.stringify(all, "\t"))
 
 
 static func _owners(all: Dictionary) -> Dictionary:

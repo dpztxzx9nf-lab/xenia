@@ -91,15 +91,21 @@ func offer(key: String, words: String, tint := GOLD, detail := "") -> void:
 		return
 	_key.text = "[%s]" % key
 	_words.text = words
-	_key.add_theme_color_override("font_color", tint)
-	_words.add_theme_color_override("font_color", tint if detail != "" else INK)
-	if _offer_skin:
+	_tint(_key, tint)
+	_tint(_words, tint if detail != "" else INK)
+	if _offer_skin and _offer_skin.border_color != tint:
 		_offer_skin.border_color = tint
 	_detail.text = detail
 	_detail.visible = detail != ""
-	_detail.add_theme_color_override("font_color", tint)
+	_tint(_detail, tint)
 	if _hold_bar:
 		_hold_bar.visible = false
+
+
+## Setting a theme colour lays the label out again, even when it is the one it has.
+static func _tint(label: Label, tint: Color) -> void:
+	if label.get_theme_color("font_color") != tint:
+		label.add_theme_color_override("font_color", tint)
 
 
 ## A hold-to-work bar under the prompt, from 0 to 1. Negative hides it.

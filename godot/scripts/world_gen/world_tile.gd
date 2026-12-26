@@ -46,8 +46,10 @@ var road: Array = []
 var water: Array = []
 var river: Array = []
 var props: Dictionary[StringName, Array] = {}
-## The same transforms packed for a MultiMesh, twelve numbers each.
-var crowds: Dictionary[StringName, PackedFloat32Array] = {}
+## All of it as two meshes, because every kind has the same paint: what throws a shadow on the
+## nearest ring, and the grass or anything further off.
+var standing: Array = []
+var strewn: Array = []
 
 var _heights := PackedFloat32Array()  # with BORDER more cells all round
 var _wide := 0
@@ -97,18 +99,34 @@ func measure(field: WorldField, solid: bool, drawn: bool) -> void:
 			var beside := WorldRoadside.furnish(field, segments, middle_x, middle_z)
 			for id in beside:
 				props[id] = beside[id]
-		for id in props:
-			if id != &"wires":
-				crowds[id] = _packed(props[id])
+		standing = _joined(func(id: StringName) -> bool: return level == 0 and id != &"tuft")
+		strewn = _joined(func(id: StringName) -> bool: return level > 0 or id == &"tuft")
 
 
-static func _packed(spots: Array) -> PackedFloat32Array:
-	var packed := PackedFloat32Array()
-	for spot: Transform3D in spots:
-		var turn := spot.basis
-		packed.append_array([turn.x.x, turn.y.x, turn.z.x, spot.origin.x,
-			turn.x.y, turn.y.y, turn.z.y, spot.origin.y, turn.x.z, turn.y.z, turn.z.z, spot.origin.z])
-	return packed
+## The shapes of those kinds, each where it stands.
+func _joined(wanted: Callable) -> Array:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	for id in props:
+		if id == &"wires" or not wanted.call(id):
+			continue
+		var shape := WorldShapes.arrays(id)
+		var corners: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
+		var faced: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
+		var tints: PackedColorArray = shape[Mesh.ARRAY_COLOR]
+		for spot: Transform3D in props[id]:
+			points.append_array(spot * corners)
+			normals.append_array(Transform3D(spot.basis.inverse().transposed(), Vector3.ZERO) * faced)
+			colors.append_array(tints)
+	if points.is_empty():
+		return []
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	return arrays
 
 
 func _sample(field: WorldField, border: bool) -> void:

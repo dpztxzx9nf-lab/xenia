@@ -77,6 +77,8 @@ var _roll_rate := 0.0
 var _push := 0.0
 var _before := Transform3D.IDENTITY
 var _now := Transform3D.IDENTITY
+var _drawn := Transform3D(Basis.IDENTITY, Vector3.INF)  # Where the last frame showed it, once it lay still.
+var _drawn_rudder := INF
 var _told: Dictionary = {}
 var _noise_wait := 0.0
 var _outboard: Node3D
@@ -616,6 +618,11 @@ func come_to_rest() -> void:
 
 ## Every frame, after the bodies have been posed.
 func show_frame(delta: float) -> void:
+	# A boat that lies still with its engine off already looks as it should.
+	if _seat < 0 and not engine_on and _trail.is_empty() and _before == _now and _drawn == _now and _drawn_rudder == rudder:
+		return
+	_drawn = _now if _before == _now else Transform3D(Basis.IDENTITY, Vector3.INF)
+	_drawn_rudder = rudder
 	# Between two physics steps, show the place in between.
 	var shown := _before.interpolate_with(_now, Engine.get_physics_interpolation_fraction())
 	model.transform = transform.affine_inverse() * shown

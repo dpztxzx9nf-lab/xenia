@@ -40,6 +40,8 @@ var middle_z := 0.0
 
 var low := INF
 var high := -INF
+## The steepest slope in it, as rise over run. Ground flatter than the lowest sun shades nothing.
+var steep := 0.0
 var faces := PackedVector3Array()
 var land: Array = []
 var road: Array = []
@@ -108,6 +110,7 @@ func _joined(wanted: Callable) -> Array:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var order := PackedInt32Array()
 	for id in props:
 		if id == &"wires" or not wanted.call(id):
 			continue
@@ -115,7 +118,11 @@ func _joined(wanted: Callable) -> Array:
 		var corners: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
 		var faced: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
 		var tints: PackedColorArray = shape[Mesh.ARRAY_COLOR]
+		var turns: PackedInt32Array = shape[Mesh.ARRAY_INDEX]
 		for spot: Transform3D in props[id]:
+			var first := points.size()
+			for i in turns:
+				order.append(first + i)
 			points.append_array(spot * corners)
 			normals.append_array(Transform3D(spot.basis.inverse().transposed(), Vector3.ZERO) * faced)
 			colors.append_array(tints)
@@ -126,6 +133,7 @@ func _joined(wanted: Callable) -> Array:
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = order
 	return arrays
 
 
@@ -217,6 +225,8 @@ func _draw_land(field: WorldField) -> void:
 			var wx := x + i * step
 			var wz := z + j * step
 			var weights := field.biome_weights(wx, wz)
+			steep = maxf(steep, absf(_heights[here + 1] - _heights[here]) / step)
+			steep = maxf(steep, absf(_heights[here + _wide] - _heights[here]) / step)
 			spots.append(_spot(i, j))
 			normals.append(normal)
 			tints.append(_soil_tint(field, wx, wz, _heights[here], 1.0 - normal.y, weights))

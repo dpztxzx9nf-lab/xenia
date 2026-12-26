@@ -6,6 +6,7 @@ extends Node3D
 ## Each class has its own file that sculpts its body. Each region has its own paint and load for
 ## every class: dress() changes one into another.
 
+const ShadowDouble := preload("res://scripts/shadow_double.gd")
 const Shapes := preload("res://scripts/vehicles/vehicle_mesh.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const PAINT := preload("res://scripts/vehicles/vehicle_paint.gdshader")
@@ -62,6 +63,7 @@ var knuckle_in := 0.13
 var _paint := ShaderMaterial.new()
 var _body: MeshInstance3D
 var _shadow: MeshInstance3D
+var _shade_apart := false
 var _glass: MeshInstance3D
 var _needles: Array[MeshInstance3D] = []
 var _dials: MeshInstance3D
@@ -169,7 +171,11 @@ func dress(wanted: String) -> void:
 		return  # Not built yet; _ready() comes back here.
 	tyre_radius = wheels[0].y + (_look.get("tyre", Vector2.ZERO) as Vector2).x
 	_body.mesh = _part("Body", _draw_body)
-	_shadow.mesh = _body.mesh
+	# The sun draws the body once more for each stretch of shadows, and needs far less of it.
+	var coarse := ShadowDouble.thin(_body.mesh as ArrayMesh)
+	_shadow.mesh = coarse if coarse else _body.mesh
+	_shade_apart = coarse != null
+	_shade(_is_held)
 	rim.mesh = _part("SteeringWheel", _draw_rim)
 	_markers.mesh = _part("Markers", _draw_markers) if _has_markers() else null
 	for i in _tyres.size():
@@ -313,9 +319,15 @@ func rim_point(angle: float) -> Transform3D:
 func _set_held(on: bool) -> void:
 	for piece in _held:
 		(piece.material_override as ShaderMaterial).set_shader_parameter("held", on)
-	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_shadow.visible = on
+	_shade(on)
 	_glass.visible = not on
+
+
+## Whether the body throws its own shadow or its stand-in does.
+func _shade(held: bool) -> void:
+	var apart := held or _shade_apart
+	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if apart else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shadow.visible = apart
 
 
 static func _glow(paint: StandardMaterial3D, color: Color, on: bool) -> void:

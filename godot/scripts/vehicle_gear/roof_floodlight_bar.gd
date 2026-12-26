@@ -22,6 +22,7 @@ var _bar: Node3D
 var _lenses: Array[MeshInstance3D] = []
 var _spots: Array[SpotLight3D] = []
 var _glow_id := 0
+var _glowing := false
 
 
 func setup(vehicle: Node3D) -> void:
@@ -157,9 +158,12 @@ func _show_headlights(bright: bool) -> void:
 
 func _report() -> void:
 	if craft == null or not is_instance_valid(craft) or mode == Mode.OFF:
-		WorldStimuli.end_beam(_glow_id)
-		WorldStimuli.silence(self)
+		if _glowing:
+			_glowing = false
+			WorldStimuli.end_beam(_glow_id)
+			WorldStimuli.silence(self)
 		return
+	_glowing = true
 	var reach := glow_radius()
 	WorldStimuli.sound(WorldStimuli.Kind.GLOW, craft.global_position + Vector3.UP * 1.4, reach, self)
 	if mode == Mode.FLOOD and not _spots.is_empty():

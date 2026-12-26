@@ -91,6 +91,7 @@ const PROGRESS := "user://world_progress.cfg"
 const REFILL_RANGE := 3.4
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
+const SCAN_EVERY := 0.1  # how far off each body is
 const LEDGER_EVERY := 0.1  # For the career, the skills and the trading post.
 const VEHICLE_SIGHT := 900.0
 const PARKED_SIGHT := 320.0
@@ -142,7 +143,10 @@ var logistics: Logistics  # Trunks, fuel cans and repair kits.
 var _road_hit: Dictionary = {}
 var _ride_lock := false
 var _culler: Node
+var _scan_wait := 0.0
 var _ledger_wait := 0.0
+var _ledger_turn := 0
+var _trade_wait := 0.0
 var _frame := Vector3.ZERO
 var _ground_wait := 0.0
 var _marks_before: Array[Vector3] = []
@@ -272,6 +276,7 @@ func _ready() -> void:
 	hud = WorldHud.boot(self)
 	_culler = preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player)
 	add_child(_culler)
+	warmup.add_hidden(self)
 
 
 func _enter_tree() -> void:
@@ -631,13 +636,22 @@ func _process(delta: float) -> void:
 	_tick_social()
 	_mark_fallen()
 	_tick_waypoints(delta)
-	_ease_far_poses()
+	_scan_wait -= delta
+	var scan := _scan_wait <= 0.0
+	if scan:
+		_scan_wait = SCAN_EVERY
+		_ease_far_poses()
 	_tick_career(delta)
 	_ledger_wait += delta
 	var ledger := _ledger_wait >= LEDGER_EVERY
 	if ledger:
-		_note_career()
-		_tick_skills()
+		# Each of these goes through every crate and wreck there is, so they take turns.
+		_ledger_turn = (_ledger_turn + 1) % 3
+		_trade_wait += _ledger_wait
+		if _ledger_turn == 0:
+			_note_career()
+		elif _ledger_turn == 1:
+			_tick_skills()
 	if poi_gens:
 		if not Net.using_dedicated and is_keeper:
 			for i in poi_gens.tick_fuel(delta):
@@ -654,13 +668,15 @@ func _process(delta: float) -> void:
 			field_hud.extracts = extract_beacons.map_spots()
 	if clan_bases:
 		clan_bases.present(delta)
-	if trading and ledger:
-		trading.tick_world(_ledger_wait)
+	if trading and ledger and _ledger_turn == 2:
+		trading.tick_world(_trade_wait)
+		_trade_wait = 0.0
 		if field_hud:
 			field_hud.trade_at = trading.map_spot()
 	if ledger:
 		_ledger_wait = 0.0
-	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
+	if scan:
+		_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
 	if reclamation_grid:

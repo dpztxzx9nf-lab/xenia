@@ -368,6 +368,8 @@ func _light(foot: Vector3, tint: Color) -> void:
 
 
 func _ground(x: float, z: float) -> float:
+	if zone.has_method("height_at"):
+		return zone.height_at(x, z)  # The slope costs four times as much, and the plane meets this very spot.
 	var under: Plane = zone.ground_plane(x, z)
 	return (under.d - under.normal.x * x - under.normal.z * z) / under.normal.y
 

@@ -1,15 +1,18 @@
 extends Node
 ## Keeps the open world inside what a modest computer can draw.
 ##
-## Four things, none of them every frame:
+## Six things, a little of them on each frame at most:
 ##   pieces  Every mesh of the furnished world gets an end to its sight by its size, and only the
 ##           large ones cast a shadow. Done once for each, as it arrives.
 ##   groups  Whole yards and hubs are put away once nothing in them could be made out.
 ##   still   The boxes that a prop is made of are drawn as one, see still_batches.gd.
 ##   lights  Of all the lamps in the world, the renderer is only given the nearest few.
+##   dusk    Fixed lamps far off are hidden altogether, and come back long before they can shine
+##           on anything in sight.
+##   shadows Whatever stands too far off for its shadow to reach the ground that is shaded casts none.
 ##
-## What a script says about its own lamp or prop is never changed. A lamp that is out of the
-## budget is only held back from the renderer, so `visible` still says whether it is lit, for
+## What a script says about its own lamp or prop is never changed close by. A lamp that is out of
+## the budget is only held back from the renderer, so `visible` still says whether it is lit, for
 ## the zombies it draws, for its switch and for whoever shot it out.
 
 const LIGHTS_MOST := 8
@@ -18,6 +21,20 @@ const LIGHTS_EVERY := 0.2
 const GROUPS_EVERY := 0.25
 const KEPT := 0.8  # A lamp that shines already counts as this much nearer, so two never take turns.
 const DARK := 0.01
+## A lamp further off than this is hidden, and shown again once it is nearer than the other.
+const LAMP_GONE := 85.0
+const LAMP_BACK := 72.0
+## These are asked whether they are lit from any distance.
+const LAMPS_KEPT: Array[StringName] = [&"Headlamp"]
+
+const Atmosphere := preload("res://scripts/world_gen/atmosphere/world_atmosphere.gd")
+const SHADOWS_EACH_FRAME := 48
+const SHADOW_LONG := 7.7  # How many times its height the longest shadow is: the sun stops at LOWEST_LIGHT.
+const SHADOW_MOST := 90.0
+const SHADOW_KEEP := 6.0
+## A piece smaller than this throws its shadow only close by. Further off it is a smudge.
+const SHADOW_SMALL := 2.3
+const SHADOW_SMALL_REACH := 45.0
 
 ## The longest side of a piece, and how far off it is still drawn.
 const SIGHT: Array[Vector2] = [Vector2(0.6, 45.0), Vector2(1.8, 65.0), Vector2(4.0, 110.0), Vector2(12.0, 180.0), Vector2(60.0, 260.0)]
@@ -39,6 +56,10 @@ const FURNISHED: Array[StringName] = [
 	&"WorldWeaponBenches", &"LootCrates", &"TradingPost", &"CoopRaids", &"Settlement", &"FireGrid",
 	&"VehicleLogistics", &"CoastalWaters",
 ]
+## What drives about is seen this many times as far as a prop of its size.
+const VEHICLES: Array[StringName] = [&"FreightTrain"]
+const VEHICLE_SIGHT := 1.8
+const VEHICLE_WHOLE := 4.0  # A train's larger pieces are seen from as far off as they always were.
 ## The rest of what stands still.
 const GROUND: Array[StringName] = [&"Zone", &"HorizonLandmarks"]
 ## Never seen from above.
@@ -67,6 +88,9 @@ var _known: Dictionary[int, bool] = {}
 var _shining: Dictionary[int, bool] = {}
 var _groups: Array[Array] = []  # [node, metres]
 var _fresh: Array[Node] = []
+var _hidden_lamps: Dictionary[int, bool] = {}
+var _casters: Array[GeometryInstance3D] = []
+var _caster := 0
 var _light_wait := 0.0
 var _group_wait := 0.0
 
@@ -91,6 +115,7 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_added)
 	_tick_groups()
 	_tick_lights()
+	_tick_shadows(_casters.size())
 
 
 func _exit_tree() -> void:
@@ -109,6 +134,7 @@ func _process(delta: float) -> void:
 	if _light_wait <= 0.0:
 		_light_wait = LIGHTS_EVERY
 		_tick_lights()
+	_tick_shadows(SHADOWS_EACH_FRAME)
 
 
 # Pieces
@@ -133,7 +159,10 @@ func _take(node: Node) -> void:
 			_known[node.get_instance_id()] = true
 			node.shadow_enabled = false
 			_lights.append(node)
-	elif node is GeometryInstance3D and not node.has_meta(&"joined"):
+		return
+	if node is GeometryInstance3D and node.get_viewport() == _world.get_viewport():
+		_note_caster(node)
+	if node is GeometryInstance3D and not node.has_meta(&"joined"):
 		if node is MeshInstance3D and (node as MeshInstance3D).mesh is PrimitiveMesh:
 			_round_off(node.mesh, node.get_aabb().get_longest_axis_size() * node.global_basis.get_scale().abs()[node.global_basis.get_scale().abs().max_axis_index()])
 		var branch := _branch(node)
@@ -143,6 +172,8 @@ func _take(node: Node) -> void:
 			_fit(node, branch)
 			if still and node is MeshInstance3D:
 				still.note(node, branch)
+		elif branch in VEHICLES or String(branch).begins_with("Buggy_"):
+			_fit_vehicle(node, branch)
 
 
 ## The name of the part of the world a node is in.
@@ -183,6 +214,22 @@ func _fit(piece: GeometryInstance3D, branch: StringName) -> void:
 	for row in SIGHT:
 		if side < row.x:
 			Settings.limit_sight(piece, row.y, SLACK)
+			return
+
+
+## The small parts of a vehicle go first, and the whole of it at a third of a kilometre, where it
+## is a few dots wide.
+func _fit_vehicle(piece: GeometryInstance3D, branch: StringName) -> void:
+	if piece is not MeshInstance3D or (piece as MeshInstance3D).skin or piece.visibility_range_begin > 0.0:
+		return
+	var long := (piece.get_aabb().size * piece.global_basis.get_scale()).abs()
+	var side := maxf(long.x, maxf(long.y, long.z))
+	if side <= 0.0 or branch in VEHICLES and side > VEHICLE_WHOLE:
+		return
+	for row in SIGHT:
+		if side < row.x:
+			# Dials and knobs behind the glass need no longer reach than any other small thing.
+			Settings.limit_sight(piece, row.y * (VEHICLE_SIGHT if side > SMALL else 1.0), SLACK)
 			return
 
 
@@ -262,6 +309,52 @@ func _tick_groups() -> void:
 		_tick_lights()  # What was put away comes back with all its lamps.
 
 
+# Shadows
+
+func _note_caster(piece: GeometryInstance3D) -> void:
+	# A body's coarse double and what follows a skeleton change by their own rules.
+	if piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or piece is MeshInstance3D and (piece as MeshInstance3D).skin \
+			or piece is GPUParticles3D or piece is CPUParticles3D or _player.is_ancestor_of(piece):
+		return
+	_casters.append(piece)
+
+
+## Looks at the next few pieces. What is held back keeps what it was in Still.HELD.
+func _tick_shadows(count: int) -> void:
+	if _casters.is_empty():
+		return
+	var eyes := _eyes()
+	for i in mini(count, _casters.size()):
+		if _caster >= _casters.size():
+			_caster = 0
+		var piece: Variant = _casters[_caster]
+		if not is_instance_valid(piece):
+			_casters[_caster] = _casters[-1]
+			_casters.pop_back()
+			if _casters.is_empty():
+				return
+			continue
+		_caster += 1
+		if piece.layers == 0 or not piece.is_inside_tree():
+			continue  # Joined with others: see still_batches.gd.
+		var held: bool = piece.has_meta(Still.HELD)
+		if not held and piece.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			continue
+		var box: AABB = piece.global_transform * piece.get_aabb()
+		var reach := Atmosphere.SHADOW_REACH + minf(box.size.y * SHADOW_LONG, SHADOW_MOST) + (SHADOW_KEEP if not held else 0.0)
+		if box.get_longest_axis_size() < SHADOW_SMALL:
+			reach = SHADOW_SMALL_REACH + (SHADOW_KEEP if not held else 0.0)
+		var gap := INF
+		for eye in eyes:
+			gap = minf(gap, eye.distance_to(eye.clamp(box.position, box.end)))
+		if gap > reach:
+			piece.set_meta(Still.HELD, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif held:
+			piece.cast_shadow = piece.get_meta(Still.HELD)
+			piece.remove_meta(Still.HELD)
+
+
 # Lights
 
 func _tick_lights() -> void:
@@ -273,9 +366,19 @@ func _tick_lights() -> void:
 		if not is_instance_valid(light):
 			_lights.remove_at(i)
 			continue
-		if not light.is_inside_tree() or not light.is_visible_in_tree():
+		if not light.is_inside_tree():
 			continue
+		var id: int = light.get_instance_id()
 		var gap := _gap(eyes, light.global_position)
+		if _hidden_lamps.has(id) and (gap < LAMP_BACK * LAMP_BACK or light.visible):
+			_hidden_lamps.erase(id)
+			light.visible = true
+		if not light.is_visible_in_tree():
+			continue
+		if gap > LAMP_GONE * LAMP_GONE and light.name not in LAMPS_KEPT:
+			_hidden_lamps[id] = true
+			light.visible = false
+			continue
 		if gap > most or light.light_energy <= DARK:
 			_give(light, false)
 		else:

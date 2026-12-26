@@ -105,7 +105,9 @@ var _box := StyleBoxFlat.new()
 static var _strips: Array[Array] = []
 static var _images: Array[Image] = []
 static var _textures: Array[ImageTexture] = []
+static var _sheets: Array[ImageTexture] = []  # Those handed over so far.
 static var _grain: ImageTexture
+static var _grain_picture: Image
 static var _stop := false
 static var _shapes: Dictionary[StringName, Mesh] = {}
 
@@ -156,6 +158,7 @@ func _exit_tree() -> void:
 	if _textures.is_empty():
 		_strips.clear()
 		_images.clear()
+		_sheets.clear()
 
 
 # The planet
@@ -257,14 +260,7 @@ static func _star_mesh() -> Mesh:
 ## Hand the finished pictures to the planet.
 func _dress() -> void:
 	if _grain == null:
-		var noise := FastNoiseLite.new()
-		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		noise.seed = 77
-		noise.frequency = 0.016
-		noise.fractal_octaves = 5
-		var picture := noise.get_seamless_image(256, 256)
-		picture.generate_mipmaps()
-		_grain = ImageTexture.create_from_image(picture)
+		_grain = ImageTexture.create_from_image(_grain_picture)
 	for named: StringName in [&"surface", &"clouds", &"space"]:
 		_paints[named].set_shader_parameter("grain", _grain)
 	var names: Array[String] = ["land", "relief", "planet", "planet_relief"]
@@ -293,10 +289,13 @@ func _finish_survey() -> void:
 	elif _joining >= 0 and WorkerThreadPool.is_task_completed(_joining):
 		WorkerThreadPool.wait_for_task_completion(_joining)
 		_joining = -1
-		for image in _images:
-			_textures.append(ImageTexture.create_from_image(image))
-		_images.clear()
-		_dress()
+	elif _joining < 0 and not _images.is_empty():
+		# One a frame: each is megabytes on their way to the graphics card.
+		_sheets.append(ImageTexture.create_from_image(_images.pop_front()))
+		if _images.is_empty():
+			_textures.assign(_sheets)
+			_sheets.clear()
+			_dress()
 
 
 static func _join() -> void:
@@ -311,6 +310,14 @@ static func _join() -> void:
 			image.generate_mipmaps()
 		_images.append(image)
 	_strips.clear()
+	if _grain_picture == null:
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.seed = 77
+		noise.frequency = 0.016
+		noise.fractal_octaves = 5
+		_grain_picture = noise.get_seamless_image(256, 256)
+		_grain_picture.generate_mipmaps()
 
 
 static func _paint_strip(strip: int) -> void:

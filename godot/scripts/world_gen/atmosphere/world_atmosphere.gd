@@ -36,8 +36,8 @@ const LAMPS_FROM := 2.0
 
 ## Each split draws every caster in it once more, so the sun's shadows are the dearest thing in
 ## the world. They end where they could no longer be made out, and near and far share two splits.
-const SHADOW_REACH := 120.0
-const NEAR_SPLIT := 0.22
+const SHADOW_REACH := 96.0
+const NEAR_SPLIT := 0.27  # Shadows within 26 metres are the fine ones.
 ## The lowest the light may lie, as the height of its direction: 7.5 degrees. Any lower and
 ## long shadows are cut off where they leave a shadow split.
 const LOWEST_LIGHT := 0.13

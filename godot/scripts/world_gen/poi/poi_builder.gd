@@ -23,6 +23,9 @@ const EVERYTHING := 15
 ## How far every foundation goes into the ground.
 const BURY := 0.6
 const SAMPLE := 2.5
+## A mesh of more triangles than this is cut into squares this wide.
+const SQUARED_FROM := 6000
+const SQUARE := 64.0
 
 
 ## The vertices of one tier in one material.
@@ -42,6 +45,34 @@ class Bin:
 		made[Mesh.ARRAY_INDEX] = order
 		return made
 
+	## The same thing cut into squares of the ground, so that a street behind the camera or out of
+	## reach of the shadows is not drawn along with the house in front.
+	func squares(wide: float, least: int) -> Array[Array]:
+		if order.size() < least * 3:
+			return [arrays()]
+		var found: Dictionary[Vector2i, Bin] = {}
+		var moved: Dictionary[Vector2i, Dictionary] = {}
+		for i in range(0, order.size(), 3):
+			var mid := (spots[order[i]] + spots[order[i + 1]] + spots[order[i + 2]]) / 3.0
+			var key := Vector2i(floori(mid.x / wide), floori(mid.z / wide))
+			if not found.has(key):
+				found[key] = Bin.new()
+				moved[key] = {}
+			var into := found[key]
+			var at: Dictionary = moved[key]
+			for k in 3:
+				var corner := order[i + k]
+				if not at.has(corner):
+					at[corner] = into.spots.size()
+					into.spots.append(spots[corner])
+					into.normals.append(normals[corner])
+					into.tints.append(tints[corner])
+				into.order.append(at[corner])
+		var made: Array[Array] = []
+		for key in found:
+			made.append(found[key].arrays())
+		return made
+
 
 var wants := EVERYTHING
 var tier := Tier.SHELL
@@ -50,6 +81,8 @@ var at := Transform3D.IDENTITY
 
 ## What came out. Bins are keyed by tier * 4 + skin.
 var bins: Dictionary[int, Bin] = {}
+## The same as meshes are made of it: several arrays for a large one. See cut().
+var cuts: Dictionary[int, Array] = {}
 var solids: Array[Dictionary] = []  # {group, xf, and size | radius + height | points}
 var lamps: Array[Dictionary] = []
 ## Campfires, which burn whether there is any power or not.
@@ -70,6 +103,13 @@ var _pad_y := 0.0
 var _pad_z := 0.0
 var _group := &"Grounds"
 var _stack: Array[Transform3D] = []
+
+
+## Get every bin ready for its meshes. Meant for the worker thread that built it.
+func cut() -> void:
+	for key in bins:
+		if not cuts.has(key) and not bins[key].order.is_empty():
+			cuts[key] = bins[key].squares(SQUARE, SQUARED_FROM)
 
 
 func _init(field: WorldField, pad: Dictionary, what := EVERYTHING) -> void:

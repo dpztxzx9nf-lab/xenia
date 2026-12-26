@@ -505,7 +505,22 @@ func capture_binding(action: String, event: InputEvent, draft: Dictionary) -> St
 	return error
 
 
+## The HUD asks for the same few keys many times a frame, and looking one up in the keyboard's
+## layout is slow. An answer is kept for a second, or until the key is bound anew.
+var _labels: Dictionary[String, Array] = {}  # action -> [bound to, until when, words]
+
+
 func binding_label(action: String, draft: Dictionary) -> String:
+	var bound := String((draft.get("binds", {}) as Dictionary).get(action, ""))
+	var known: Array = _labels.get(action, [])
+	if not known.is_empty() and known[0] == bound and Time.get_ticks_msec() < int(known[1]):
+		return known[2]
+	var words := _binding_words(action, draft)
+	_labels[action] = [bound, Time.get_ticks_msec() + 1000, words]
+	return words
+
+
+func _binding_words(action: String, draft: Dictionary) -> String:
 	var bindings: Dictionary = draft.get("binds", {})
 	var list: Array = [_event_for(String(bindings[action]))] if bindings.has(action) else _input_defaults.get(action, [])
 	var names: PackedStringArray = []

@@ -44,11 +44,14 @@ static func mesh(id: StringName) -> Mesh:
 	return _made[id]
 
 
-## The corners, normals and colours of a shape, three corners to a triangle. Safe on a worker thread
-## once warm_up() has been called.
+## The corners, normals, colours and order of a shape, with no corner in it twice. Safe on a worker
+## thread once warm_up() has been called.
 static func arrays(id: StringName) -> Array:
 	if not _arrays.has(id):
-		_arrays[id] = mesh(id).surface_get_arrays(0)
+		var tool := SurfaceTool.new()
+		tool.create_from(mesh(id), 0)
+		tool.index()
+		_arrays[id] = tool.commit_to_arrays()
 	return _arrays[id]
 
 

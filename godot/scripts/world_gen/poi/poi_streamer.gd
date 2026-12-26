@@ -237,6 +237,8 @@ func _work(site: Site, wants: int) -> void:
 	site.built = PoiKits.build(field, site.pad, wants)
 	if collision_only:
 		site.built.fix_panes()
+	else:
+		site.built.cut()
 
 
 func _collect(site: Site) -> void:
@@ -286,19 +288,21 @@ static func _make_tier(b: PoiBuilder, part: int) -> Node3D:
 	var tier := roundi(log(part) / log(2.0))
 	var node := Node3D.new()
 	node.name = ["Skyline", "Shell", "Detail"][tier]
+	b.cut()
 	for skin: PoiMaterials.Coat in PoiMaterials.Coat.values():
 		var key := tier * 4 + skin
 		if not b.bins.has(key) or b.bins[key].order.is_empty():
 			continue
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.bins[key].arrays())
-		mesh.surface_set_material(0, PoiMaterials.coat(skin))
-		var piece := MeshInstance3D.new()
-		piece.name = ["Matte", "Glow", "Glass", "Pane"][skin]
-		piece.mesh = mesh
-		if skin != PoiMaterials.Coat.MATTE:
-			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.add_child(piece)
+		for i in b.cuts[key].size():
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.cuts[key][i])
+			mesh.surface_set_material(0, PoiMaterials.coat(skin))
+			var piece := MeshInstance3D.new()
+			piece.name = ["Matte", "Glow", "Glass", "Pane"][skin] + (str(i + 1) if i > 0 else "")
+			piece.mesh = mesh
+			if skin != PoiMaterials.Coat.MATTE:
+				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(piece)
 	if part == PoiBuilder.DRAW_SKYLINE:
 		node.set_meta(&"beacons", b.beacons)
 	if part == PoiBuilder.DRAW_DETAIL:

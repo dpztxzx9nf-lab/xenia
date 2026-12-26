@@ -39,6 +39,7 @@ var _held_r := false
 var _held_l := false
 var _held_e := false
 var _scan_wait := 0.0
+var _offer_wait := 0.0
 var _note := ""
 
 
@@ -77,7 +78,10 @@ func _physics_process(delta: float) -> void:
 	for flood: Flood in floods.values():
 		if is_instance_valid(flood):
 			flood.tick()
-	_offer()
+	_offer_wait -= delta
+	if _offer_wait <= 0.0:
+		_offer_wait = 0.1
+		_offer()
 
 
 func _input(event: InputEvent) -> void:

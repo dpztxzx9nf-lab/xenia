@@ -74,8 +74,8 @@ func go(spot: Vector3) -> void:
 
 func _check_spawn() -> void:
 	var first := here()
-	var plaza: float = Places.height_at(first.x, first.z)
-	ok("arrives on the plaza's paving", absf(first.y - plaza) < 0.1, [first, plaza])
+	var plaza: float = p.VaultSites.HUB.y
+	ok("arrives on the floor of the vault hub", p.vaults.inside() and absf(first.y - plaza) < 0.1, [first, plaza])
 	var low := INF
 	var high := -INF
 	for i in 90:
@@ -84,7 +84,7 @@ func _check_spawn() -> void:
 		high = maxf(high, here().y)
 	ok("stands still from the first step", low > plaza - 0.03 and high < plaza + 0.08, [low - plaza, high - plaza])
 	ok("is standing", p.player.is_on_floor() and p.zone.in_camp(p.player.global_position))
-	ok("zombies near on arrival", p._zombies.size() > 0, p._zombies.size())
+	ok("no zombies near on arrival", p._zombies.is_empty(), p._zombies.size())
 	clear_all()
 
 
@@ -165,7 +165,7 @@ func _check_origin() -> void:
 	# One crossing, looked at closely.
 	go(Vector3(970, Places.height_at(970, 40) + 0.05, 40))
 	await ticks(5)
-	var post: Node3D = p._waypoints.get_node("town_hub")
+	var post: Node3D = p.vaults.hatches[0]
 	var car: Node3D = p.buggies["gas"]
 	var marks := [p.zone.to_local(post.global_position), p.zone.to_local(car.global_position), p.zone.to_local(p.player.spawn_point), p.zone.to_local(p.player.camera_rig._follow)]
 	var was: float = p.zone.origin.origin_x
@@ -175,7 +175,7 @@ func _check_origin() -> void:
 	var after := [p.zone.to_local(post.global_position), p.zone.to_local(car.global_position), p.zone.to_local(p.player.spawn_point)]
 	ok("crossed", p.zone.origin.origin_x != was, [was, p.zone.origin.origin_x])
 	for i in 3:
-		ok("%s stayed in the world" % ["the waypoint post", "a parked car", "the spawn point"][i], (after[i] as Vector3).distance_to(marks[i]) < 0.01, (after[i] as Vector3).distance_to(marks[i]))
+		ok("%s stayed in the world" % ["a vault hatch", "a parked car", "the spawn point"][i], (after[i] as Vector3).distance_to(marks[i]) < 0.01, (after[i] as Vector3).distance_to(marks[i]))
 	ok("what is sent is the shared place", (WorldNet.vec3(_state()["p"]) - Vector3(0, Boot.PLANET_RADIUS, 0)).distance_to(here()) < 0.02, _state()["p"])
 
 
@@ -243,10 +243,12 @@ func _check_drive() -> void:
 	ok("gets out onto the ground", p.player.is_on_floor() and absf(here().y - below(here())["y"]) < 0.06, [here().y, below(here())["y"]])
 	p.player.take_damage(500)
 	await ticks(170)
-	ok("dying out here ends in the plaza", not p.player.dying and p.zone.in_camp(p.player.global_position) and absf(here().y - Places.height_at(here().x, here().z)) < 0.08, here())
+	ok("dying out here ends in the vault hub", not p.player.dying and p.vaults.inside() and absf(here().y - p.VaultSites.HUB.y) < 0.08, here())
 
 
 func _check_hour() -> void:
+	put(Places.arrival(0) + Vector3.UP * 0.05)
+	p.zone.load_all()
 	var sky: WorldAtmosphere = p.zone.atmosphere
 	sky.set_time_of_day(12.0)
 	await ticks(20)

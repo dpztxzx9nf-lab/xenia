@@ -425,6 +425,7 @@ func _paint(delta: float) -> void:
 func _paint_shade() -> void:
 	var open := 1.0 - clampf(shade, 0.0, 1.0)
 	environment.fog_light_energy = open
+	weather.open = open
 	if shade <= 0.0:
 		return
 	environment.ambient_light_energy *= lerpf(0.045, 1.0, open)

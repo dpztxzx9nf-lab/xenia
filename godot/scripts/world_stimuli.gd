@@ -30,6 +30,7 @@ const STIRS := {
 const CARRY := {Kind.GLOW: Vector2(0.3, 1.5), Kind.FLARE: Vector2(1.0, 1.4), Kind.HOWL: Vector2.ONE}
 const NOISE_CARRY := Vector2(1.0, 1.25)
 const MOST_SOUNDS := 40
+const ALARMS: Array[Kind] = [Kind.GUNSHOT, Kind.CRASH]
 const BEAM_STALE := 0.5  # A lamp that stops reporting is off.
 
 const HORN_RADIUS := 90.0
@@ -274,6 +275,19 @@ static func silence(by: Object) -> void:
 	for noise in _sounds:
 		if noise.source == source:
 			noise.until = -INF
+
+
+## Fills `into` with the shots, the crashes and the burning flares of just now, for the compass.
+## The list is the caller's own, so that asking makes nothing new.
+static func recent_alarms(into: Array[Stimulus]) -> void:
+	into.clear()
+	var time := now()
+	for noise in _sounds:
+		if noise.until > time and noise.kind in ALARMS:
+			into.append(noise)
+	for id in _lures:
+		if _lures[id].until > time:
+			into.append(_lures[id])
 
 
 # Flares

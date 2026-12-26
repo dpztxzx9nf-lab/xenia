@@ -45,6 +45,7 @@ var _z := 0.0
 var _placed := false
 var _wait := 0.0
 var _falling: Array[WeatherParticles] = []
+var open := 1.0  # 0 deep under the ground, where none of it falls. world_atmosphere.gd sets it.
 var _roof := 0.0  # 1 when there is something overhead.
 var _roof_target := 0.0
 var _roof_wait := 0.0
@@ -93,9 +94,9 @@ func paint(delta: float, light: Color) -> void:
 		return
 	var blow := wind()
 	_look_up(delta)
-	_falling[0].advance(delta, part(Part.SNOW), blow, light, _roof)
-	_falling[1].advance(delta, part(Part.RAIN), blow, light, _roof)
-	_falling[2].advance(delta, part(Part.DUST), blow, light * Color(1.0, 0.80, 0.52))
+	_falling[0].advance(delta, part(Part.SNOW) * open, blow, light, _roof)
+	_falling[1].advance(delta, part(Part.RAIN) * open, blow, light, _roof)
+	_falling[2].advance(delta, part(Part.DUST) * open, blow, light * Color(1.0, 0.80, 0.52))
 
 
 ## The eased weather now.

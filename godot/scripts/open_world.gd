@@ -45,6 +45,8 @@ const Variants := preload("res://scripts/zombie_variants.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
+const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
+const VaultSites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -133,6 +135,7 @@ var _run: SupplyRun  # Only in the game that runs the world.
 var _run_clock := 0.0
 var _run_view: SupplyView
 var _waypoints: Waypoints
+var vaults: TunnelVaults  # Where everybody arrives, and how they get about.
 var _runs_done := 0
 var _travel_wait := 0.0
 var _reviving := 0  # Who this player is helping up.
@@ -253,7 +256,9 @@ func _ready() -> void:
 	_waypoints = Waypoints.new()
 	_waypoints.zone = zone
 	add_child(_waypoints)
-	_waypoints.build()
+	# The hatches are the landmarks. The posts are for a server that has none.
+	if not TunnelVaults.are_open():
+		_waypoints.build()
 	var saved := ConfigFile.new()
 	if saved.load(PROGRESS) == OK:
 		_runs_done = maxi(0, int(saved.get_value("runs", "done", 0)))
@@ -335,7 +340,7 @@ func _make_world() -> void:
 	add_child(zone)
 	zone.build()
 	# All of it, before anyone is put down in it.
-	var at := Places.arrival(Net.slot)
+	var at := _arrival()
 	zone.look_from(at.x, at.z)
 	zone.hold_solid([Vector2(at.x, at.z)] as Array[Vector2])
 	zone.load_all()
@@ -454,6 +459,8 @@ func _furnish() -> void:
 	BallisticsManager.install(self, player)
 	add_child(preload("res://scripts/world_gen/poi_interiors/poi_interiors_manager.gd").boot(zone, player, loot))
 	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
+	vaults = TunnelVaults.boot(self, zone, player)
+	add_child(vaults)
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	raids = preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player)
@@ -531,13 +538,18 @@ func _pack_spots() -> Array[Array]:
 	return Places.packs()
 
 
+## Down in the tunnels, but for a server from before they were dug.
+func _arrival() -> Vector3:
+	return VaultSites.arrival(Net.slot) if TunnelVaults.are_open() else Places.arrival(Net.slot) + Vector3.UP * 0.05
+
+
 func _initial_spawn() -> Vector3:
-	return zone.to_global(Places.arrival(Net.slot) + Vector3.UP * 0.05)
+	return zone.to_global(_arrival())
 
 
-## Towards the town hall and the water tower.
+## Along the hub, or towards the town hall and the water tower.
 func _arrival_yaw() -> float:
-	return PI * 0.3
+	return 0.0 if TunnelVaults.are_open() else PI * 0.3
 
 
 func _supplies() -> Vector3:
@@ -1719,9 +1731,15 @@ func _open_ground(spot: Vector3) -> Vector3:
 
 
 func _go_home() -> void:
-	player.spawn_point = _open_ground(Places.arrival(Net.slot) + Vector3.UP * 0.05)
+	player.spawn_point = _open_ground(vaults.wake_spot(Net.slot))
+	_wake()
+
+
+func _wake() -> void:
 	player.respawn()
 	_snap_footing()
+	if vaults.inside():
+		vaults.face(_arrival_yaw())
 
 
 func _lay_footing(spot: Vector3) -> void:
@@ -1787,6 +1805,7 @@ func _help_near() -> bool:
 
 
 func _tick_own_life(delta: float) -> void:
+	vaults.tick_down(player.dying)
 	if not player.dying:
 		_bleed_left = BLEED_TIME
 		_died_label.text = "You died"
@@ -1797,8 +1816,8 @@ func _tick_own_life(delta: float) -> void:
 		if give_up:
 			Net.send({"op": "giveup"})
 	elif not _help_near():
-		# With nobody close enough to help, go straight back to camp.
-		_bleed_left = minf(_bleed_left, 2.0)
+		# With nobody close enough to help, there is only where to wake up to settle.
+		_bleed_left = minf(_bleed_left, TunnelVaults.CHOOSE_TIME if vaults.has_choice() else 2.0)
 	if _helper() == 0:
 		_bleed_left -= delta
 	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
@@ -1826,7 +1845,7 @@ func _tick_interact(delta: float) -> void:
 		if helper != 0:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
-			text = "A SURVIVOR CAN REVIVE YOU    /    %s  RETURN TO CAMP" % key
+			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
 	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
@@ -1985,11 +2004,12 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
+		vaults.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		if reclamation_grid:
 			var grid_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == "") and get_node("StormDrains").offered() == ""
 			reclamation_grid.tick(grid_free, key, pressed)
 		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
-		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains"]:
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults"]:
 			var other := get_node_or_null(other_path)
 			if other and other.has_method("offered") and other.offered() != "":
 				wildlife_free = false
@@ -2553,8 +2573,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"respawn":
 			if player:
 				player.spawn_point = _open_shared(data.get("p"))
-				player.respawn()
-				_snap_footing()
+				_wake()
 				player.health = float(data.get("health", 100.0))
 		"correct":
 			if player:
@@ -2735,7 +2754,7 @@ func _build_prompt() -> void:
 
 func _tick_waypoints(delta: float) -> void:
 	_travel_wait = maxf(0.0, _travel_wait - delta)
-	if _waypoints == null or player == null or zone == null or player.dying:
+	if _waypoints == null or player == null or zone == null or player.dying or TunnelVaults.are_open():
 		return
 	var found := _waypoints.discover(zone.to_local(player.global_position))
 	if found == "":
@@ -2744,9 +2763,20 @@ func _tick_waypoints(delta: float) -> void:
 	_run_view.announce("WAYPOINT UNLOCKED", String(point.get("name", "FAST TRAVEL")), SupplyView.HOME, "run_start")
 
 
-## Clicked on the full map. Dedicated worlds wait for the server to place the player.
+## Whether a click on the map would take the player there now: from the tunnels alone.
+func can_travel(id: String) -> bool:
+	if TunnelVaults.are_open():
+		return vaults != null and VaultSites.by_way(id) >= 0 and vaults.inside()
+	return _waypoints != null and _waypoints.is_unlocked(id)
+
+
+## Clicked on the full map. It leads through the tunnel vaults. On a server without them it is
+## the old jump from post to post, and the server places the player.
 func fast_travel(id: String) -> void:
 	if player == null or zone == null or player.dying or _carrying() or _travel_wait > 0.0:
+		return
+	if TunnelVaults.are_open():
+		vaults.travel(id)
 		return
 	if _waypoints == null or not _waypoints.is_unlocked(id):
 		if _run_view:
@@ -2793,7 +2823,7 @@ func _land_travel(at: Vector3, yaw: float) -> void:
 	if Boot.map_open:
 		_set_map_open(false)
 	var here: Vector3 = zone.to_local(at)
-	var found := _waypoints.discover(here) if _waypoints else ""
+	var found := _waypoints.discover(here) if _waypoints and not TunnelVaults.are_open() else ""
 	if found != "":
 		var point: Dictionary = Regions.waypoint_by_id(found)
 		_run_view.announce("WAYPOINT UNLOCKED", String(point.get("name", "FAST TRAVEL")), SupplyView.HOME, "run_start")

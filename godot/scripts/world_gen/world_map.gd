@@ -629,7 +629,7 @@ func place_note(id: StringName) -> String:
 		note = "HERE" if gap < 150.0 else "%.1f km" % (gap / 1000.0)
 	var way := waypoint_at(id)
 	if way != "":
-		note += ("    CLICK TO TRAVEL" if id == selected else "    TRAVEL") if is_open(way) else "    WAYPOINT LOCKED"
+		note += ("    CLICK TO TRAVEL" if id == selected else "    TRAVEL") if is_open(way) else ("    VAULT HATCH" if not Net.using_dedicated or Net.vaults else "    WAYPOINT LOCKED")
 	return note
 
 
@@ -804,8 +804,7 @@ static func waypoint_at(id: StringName) -> String:
 
 
 func is_open(way: String) -> bool:
-	var ways: Variant = play_root.get("_waypoints") if play_root else null
-	return is_instance_valid(ways) and ways.is_unlocked(way)
+	return play_root != null and play_root.has_method("can_travel") and play_root.can_travel(way)
 
 
 func _text(on: Control, at: Vector2, text: String, size_px: int, tint: Color, centred: bool) -> void:

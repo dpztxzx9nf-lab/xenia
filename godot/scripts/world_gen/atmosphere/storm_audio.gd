@@ -59,7 +59,7 @@ func _process(_delta: float) -> void:
 		if not WorkerThreadPool.is_task_completed(_task):
 			return
 		_finish()
-	var falls := _climate.rain_intensity
+	var falls := _climate.rain_intensity * _region.open
 	if falls < 0.02:
 		if _rain.playing:
 			_rain.stop()

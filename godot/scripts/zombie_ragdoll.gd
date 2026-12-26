@@ -271,11 +271,11 @@ func _apply_impulse_now() -> void:
 		_kick("upperarm_l", (launch + away.cross(up) * 1.8) * 0.8)
 		_kick("upperarm_r", (launch - away.cross(up) * 1.8) * 0.8)
 	elif zone == 1:
-		# Headshot: crisp head & upper chest snap-back so the body crumples backward.
-		var snap := (6.4 if hard else 5.2) * scale
-		_kick("Head", away * snap * 1.75 + up * 1.0 * scale)
-		_kick("spine_02", away * snap * 1.15 + up * 0.35 * scale)
-		_kick("pelvis", away * snap * 0.45)
+		# Headshot: the skull snaps up and back, and the chest follows so the body crumples.
+		var snap := (6.8 if hard else 5.6) * scale
+		_kick("Head", away * snap * 1.85 + up * 2.6 * scale)
+		_kick("spine_02", away * snap * 1.20 + up * 0.95 * scale)
+		_kick("pelvis", away * snap * 0.50 + up * 0.25 * scale)
 	elif zone == 2:
 		# Leg shot: legs swept backward while torso pitches forward over buckled knees.
 		var left_dist := _bone_dist("thigh_l", hit_at)
@@ -288,12 +288,14 @@ func _apply_impulse_now() -> void:
 		_kick("spine_02", (-away * 2.6 - up * 1.2) * scale)
 		_kick("Head", (-away * 3.2 - up * 1.0) * scale)
 	elif zone == 3:
-		# Melee / kick: weighty Dying Light shove proportional to weapon knock.
-		var shove := clampf(3.4 + melee_knock * 0.6, 3.6, 7.6) * scale
-		var lift := (1.0 if hard or melee_knock >= 4.0 else 0.4) * scale
-		_kick("spine_02", away * shove * 1.2 + up * lift)
-		_kick("Head", away * shove * 1.3 + up * lift * 0.8)
-		_kick("pelvis", away * shove * 0.8 + up * lift * 0.45)
+		# Melee / kick: weighty shove along the swing, launching the killing blow cleanly.
+		var shove := clampf(4.0 + melee_knock * 0.7, 4.2, 8.4) * scale
+		var lift := (1.25 if hard or melee_knock >= 4.0 else 0.55) * scale
+		_kick("spine_02", away * shove * 1.25 + up * lift)
+		_kick("Head", away * shove * 1.35 + up * lift * 0.9)
+		_kick("pelvis", away * shove * 0.9 + up * lift * 0.50)
+		_kick("thigh_l", away * shove * 0.35)
+		_kick("thigh_r", away * shove * 0.35)
 	else:
 		# Gunfire body kill: scaled by weapon class (shotgun/marksman blast harder than pistol).
 		var push := 3.2

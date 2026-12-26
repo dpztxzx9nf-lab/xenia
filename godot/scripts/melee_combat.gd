@@ -224,10 +224,18 @@ func is_plated(node: Node) -> bool:
 ## A blow has landed on somebody.
 func struck(node: Node, how: int, plated: bool, first: bool) -> void:
 	var at: Vector3 = _player.combat_target_center(node)
+	var up: Vector3 = _player._movement_up()
+	var along := _ahead()
 	if plated:
-		var toward: Vector3 = (_player.global_position - node.global_position).slide(_player._movement_up()).normalized()
-		FX.armor_spark(_player.get_parent(), at + toward * 0.24, toward + _player._movement_up() * 0.35)
+		var toward: Vector3 = (_player.global_position - node.global_position).slide(up).normalized()
+		FX.armor_spark(_player.get_parent(), at + toward * 0.24, toward + up * 0.35)
 		sparks += 1
+	elif node is Node3D:
+		var feet: Vector3 = (node as Node3D).global_position
+		var metal: bool = _player.weapon in ["crowbar", "iron_club", "camp_hatchet", "fire_axe"]
+		FX.melee_impact(_player.get_parent(), feet + up * 0.04, along + up * 0.25, metal)
+		if first:
+			_sound("crunch", at)
 	if first:
 		if plated:
 			_sound("smash_metal" if how == Melee.How.SMASH else "clang", at)

@@ -960,6 +960,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0)
 	zombie.hit_from = rec["body"].global_position
 	zombie.hit_by = String(rec.get("pose", {}).get("w", ""))
 	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.SLAM)
+	zombie.hit_dir = Zombie.blow_dir(rec["body"]) if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):
 		zombie.provoke(rec["body"])
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):

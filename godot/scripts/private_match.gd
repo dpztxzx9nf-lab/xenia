@@ -484,6 +484,7 @@ func _local_hit(node: Node, amount: float, zone: int) -> bool:
 		node.hit_from = player.global_position
 		node.hit_by = player.weapon
 		node.struck_how = how
+		node.hit_dir = Zombie.blow_dir(player) if zone == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(player.weapon) else Vector3.ZERO
 		node.show_hit(zone)
 	return true
 
@@ -516,6 +517,7 @@ func _host_hit(by: int, id: int, amount: float, zone: int, how := 0) -> bool:
 		z.hit_from = attacker.global_position
 	z.hit_by = _weapon_of(by)
 	z.struck_how = clampi(how, 0, Zombie.Melee.How.SLAM)
+	z.hit_dir = Zombie.blow_dir(attacker) if attacker and (zone == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(z.hit_by)) else Vector3.ZERO
 	amount = minf(amount, MAX_HIT)
 	var who := _member(by)
 	who["points"] += ceili(minf(amount, z.health) * 10.0)
@@ -910,6 +912,7 @@ func _guest_death(id: int, by: int, zone: int, hard: bool) -> void:
 	if killer and zone != Zombie.Zone.BLAST:
 		z.hit_from = killer.global_position
 	z.hit_by = _weapon_of(by)
+	z.hit_dir = Zombie.blow_dir(killer) if killer and (zone == Zombie.Zone.MELEE or Weapons.is_melee(z.hit_by)) else Vector3.ZERO
 	z._die(zone, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:

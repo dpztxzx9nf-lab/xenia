@@ -40,6 +40,10 @@ const ANKLE_HEIGHT := 0.7
 const ANKLE_SPEED := 4.4
 const KNOCK_DOWN := 0.9  # Seconds before one whose legs gave way starts to crawl.
 const LEGS_LEAVE := 0.35  # The share of health left to one that a leg shot would have killed.
+# A shot that does not yet drop them still buckles a knee and leaves them limping.
+const CRIPPLE_TIME := 1.45
+const CRIPPLE_PACE := 0.46
+const CRIPPLE_BUCKLE := 0.26
 # Freshly turned: short sprints, a long clumsy leap, and a rest when that leap misses.
 const FRESH_LEAP := 3.6
 const FRESH_LEAP_SPEED := 8.4
@@ -151,6 +155,8 @@ var hit_by := "":
 var struck_how := Melee.How.SWING
 ## Where the bullet met the skin, if this game fired it. Good for one hit.
 var hit_at := Vector3.ZERO
+## Swing or camera direction of a melee blow. Empty for gunfire, which shoves away from the shooter.
+var hit_dir := Vector3.ZERO
 ## One of Variants, and the packed state to begin in. Both are set before it enters the tree.
 var variant := Variants.PLAIN
 var start_state := 0
@@ -194,6 +200,7 @@ var died_hard := false
 var _enter_from := Vector3.ZERO
 var _enter_left := 0.0
 var _leg_damage := 0.0
+var _cripple := 0.0  # Seconds left of a limp after a leg shot that did not drop them.
 var _wander_dir := Vector3.FORWARD
 var _wander_t := 0.0
 var _chasing := false
@@ -515,6 +522,7 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 		_leg_damage = full_health
 	if health <= 0.0:
 		_die(zone, health <= -0.45 * amount or zone == Zone.BLAST)
+		hit_dir = Vector3.ZERO
 		return true
 	if not crawling and kind < Kind.BRUTE and (zone == Zone.LEGS or zone == Zone.BLAST):
 		_leg_damage += amount
@@ -523,8 +531,19 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 			WorldSfx.zombie_cue("leg_cripple", global_position)
 			_stunned = maxf(_stunned, KNOCK_DOWN)
 			_swing_in = -1.0
+			_cripple = 0.0
+		elif zone == Zone.LEGS:
+			_cripple_leg()
 	_flinch(zone)
+	hit_dir = Vector3.ZERO
 	return false
+
+
+## A knee buckles, then they limp until the leg takes weight again.
+func _cripple_leg() -> void:
+	_cripple = CRIPPLE_TIME
+	_stunned = maxf(_stunned, CRIPPLE_BUCKLE)
+	_swing_in = -1.0
 
 
 # The night makes all of them keener. Zombie rounds have an hour of their own.
@@ -653,8 +672,11 @@ func show_hit(zone: int) -> void:
 		WorldSfx.zombie_cue("fresh_gasp", at)
 	elif not dead and randf() < 0.6:
 		WorldSfx.zombie_cue("zombie_hurt", humanoid.head_position())
-	humanoid.react_hit(zone == Zone.HEAD, away, 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else float(shove["flinch"]), zone == Zone.LEGS, at)
-	if (heavy or zone == Zone.HEAD and _reels()) and not dead and not _low():
+	var power := 1.5 if zone == Zone.MELEE or zone == Zone.BLAST else float(shove["flinch"])
+	if zone == Zone.HEAD:
+		power = maxf(power, 1.35) * 1.15
+	humanoid.react_hit(zone == Zone.HEAD, away, power, zone == Zone.LEGS, at)
+	if (heavy or zone == Zone.HEAD and _reels() or zone == Zone.BODY and float(shove["flinch"]) >= 1.0) and not dead and not _low():
 		humanoid.stumble()
 
 
@@ -680,11 +702,25 @@ func _reels() -> bool:
 
 func _away() -> Vector3:
 	var up := _movement_up()
+	if hit_dir.length_squared() > 0.001:
+		var along := hit_dir.slide(up)
+		if along.length() > 0.001:
+			return along.normalized()
 	var from := hit_from
 	if from == Vector3.ZERO:
 		from = player.global_position if player else global_position + global_basis.z
 	var away := (global_position - from).slide(up)
 	return away.normalized() if away.length() > 0.001 else global_basis.z
+
+
+## Which way a melee blow travels: the camera or the swing, never a random shove.
+static func blow_dir(shooter: Node3D) -> Vector3:
+	if shooter == null:
+		return Vector3.ZERO
+	var along: Variant = shooter.get("cam_forward")
+	if along is Vector3 and (along as Vector3).length() > 0.1:
+		return along
+	return -shooter.global_basis.z
 
 
 func _flinch(zone: int) -> void:
@@ -770,6 +806,11 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		if zone == Zone.LEGS:
 			# The legs fold, and the rest comes down on top of them.
 			push *= 0.45
+		elif zone == Zone.HEAD:
+			# The skull snaps up and back, and the body follows.
+			push = maxf(push, float(shove["throw"]) * 1.2)
+			lift = maxf(lift, 1.8)
+			force = maxf(force, 1.35)
 		elif hard:
 			push = maxf(push, 3.6)
 			lift = 1.4
@@ -941,6 +982,7 @@ func _physics_process(delta: float) -> void:
 	_hit_cd = maxf(_hit_cd - delta, 0.0)
 	_flinch_t = maxf(_flinch_t - delta, 0.0)
 	_stunned = maxf(_stunned - delta, 0.0)
+	_cripple = maxf(_cripple - delta, 0.0)
 	_stagger_wait = maxf(_stagger_wait - delta, 0.0)
 	_called_left = maxf(_called_left - delta, 0.0)
 	_rising = maxf(_rising - delta, 0.0)
@@ -998,6 +1040,9 @@ func _physics_process(delta: float) -> void:
 		wish = _wander_dir.slide(up)
 	if _winded_left > 0.0:
 		speed = REEL_SPEED if _reeling else 0.0
+	if _cripple > 0.0 and not crawling:
+		# Recover toward a full stride as the limp wears off, so a charging runner is slowed.
+		speed *= lerpf(CRIPPLE_PACE, 1.0, 1.0 - _cripple / CRIPPLE_TIME)
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO

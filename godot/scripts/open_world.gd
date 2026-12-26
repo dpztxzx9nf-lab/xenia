@@ -91,7 +91,10 @@ const PROGRESS := "user://world_progress.cfg"
 const REFILL_RANGE := 3.4
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
+const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less often from here.
 const SCAN_EVERY := 0.1  # how far off each body is
+const KEY_EVERY := 1.0 / 30.0  # The prompts, while nobody touches the key.
+const FAR_EVERY := 0.1  # What stands too far off for anyone to see it move.
 const LEDGER_EVERY := 0.1  # For the career, the skills and the trading post.
 const VEHICLE_SIGHT := 900.0
 const PARKED_SIGHT := 320.0
@@ -144,6 +147,10 @@ var _road_hit: Dictionary = {}
 var _ride_lock := false
 var _culler: Node
 var _scan_wait := 0.0
+var _key_wait := 0.0
+var _key_held := false  # The key was down when the prompts were last asked.
+var _key_at := Vector3.INF  # Where the player stood then.
+var _far_waits: Dictionary[StringName, float] = {}  # What each quiet part of the world is owed.
 var _ledger_wait := 0.0
 var _ledger_turn := 0
 var _trade_wait := 0.0
@@ -619,17 +626,24 @@ func _process(delta: float) -> void:
 		public_events.tick(delta)
 	_tick_own_life(delta)
 	if squad_hud:
-		squad_hud.refresh()
-	_tick_ride()
-	if _riding() or _ride_lock:
-		_prompt.text = ""
-		_hold_back.visible = false
-		_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
-		logistics.tick(false, "", false)
-		_tick_loot(false, "", false)
-	else:
-		_tick_interact(delta)
-	_ride_lock = _riding()
+		squad_hud.tick(delta)
+	var riding := _riding()
+	if riding:
+		# Seats are settled by each buggy. This only keeps a rider from walking off the map.
+		player.velocity = Vector3.ZERO
+	_key_wait += delta
+	if _key_due(riding):
+		if riding or _ride_lock:
+			_prompt.text = ""
+			_hold_back.visible = false
+			_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
+			logistics.tick(false, "", false)
+			_tick_loot(false, "", false)
+		else:
+			_tick_interact(_key_wait)
+		_key_wait = 0.0
+		riding = _riding()  # The key may have put the player in a seat or out of one.
+	_ride_lock = riding
 	if _ride_lock:
 		_hide_ride_hud()
 	_name_survivors()
@@ -641,7 +655,7 @@ func _process(delta: float) -> void:
 	if scan:
 		_scan_wait = SCAN_EVERY
 		_ease_far_poses()
-	_tick_career(delta)
+	_tick_career(delta, riding)
 	_ledger_wait += delta
 	var ledger := _ledger_wait >= LEDGER_EVERY
 	if ledger:
@@ -658,16 +672,16 @@ func _process(delta: float) -> void:
 				poi_gens.toast(i, false)
 				if not Net.peers.is_empty():
 					Net.send({"t": "poi_gen", "i": i, "on": false, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
-		poi_gens.present(delta)
+		_present(&"poi_gens", poi_gens, poi_gens.stirs, delta)
 	if extract_beacons:
 		if not Net.using_dedicated and is_keeper:
 			extract_beacons.tick(delta, _extract_bodies())
 			_spawn_extract_waves()
-		extract_beacons.present(delta)
+		_present(&"extracts", extract_beacons, extract_beacons.stirs, delta)
 		if field_hud:
 			field_hud.extracts = extract_beacons.map_spots()
 	if clan_bases:
-		clan_bases.present(delta)
+		_present(&"bases", clan_bases, clan_bases.stirs, delta)
 	if trading and ledger and _ledger_turn == 2:
 		trading.tick_world(_trade_wait)
 		_trade_wait = 0.0
@@ -680,12 +694,39 @@ func _process(delta: float) -> void:
 	if forts:
 		forts.tick(delta)
 	if reclamation_grid:
-		reclamation_grid.present(delta)
+		_present(&"grid", reclamation_grid, false, delta)
 
 
-func _tick_career(delta: float) -> void:
-	var heli: Node3D = aircraft.flown() if aircraft else null
-	var buggy := _ridden()
+## The prompts are asked at once when the key goes down, in every frame while it is held and when
+## it is let go, and after a jump to another place. In between a few dozen times a second is as good
+## to the eye.
+func _key_due(riding: bool) -> bool:
+	var held := Input.is_action_pressed("interact")
+	var due := held or _key_held or Input.is_action_just_pressed("interact") or riding != _ride_lock or _key_wait >= KEY_EVERY \
+			or player.global_position.distance_squared_to(_key_at) > 1.0
+	_key_held = held
+	if due:
+		_key_at = player.global_position
+	return due
+
+
+## Bring a part of the world up to date: in every frame while something in it stirs near the player,
+## and otherwise now and then, with all the time that has passed. They take turns.
+func _present(what: StringName, part: Node, stirs: bool, delta: float) -> void:
+	if not _far_waits.has(what):
+		_far_waits[what] = FAR_EVERY * 0.25 * _far_waits.size()
+		part.present(delta)
+		return
+	var owed := _far_waits[what] + delta
+	if stirs or owed >= FAR_EVERY:
+		part.present(owed)
+		owed = 0.0
+	_far_waits[what] = owed
+
+
+func _tick_career(delta: float, riding: bool) -> void:
+	var heli: Node3D = aircraft.flown() if riding and aircraft else null
+	var buggy: Node3D = _ridden() if riding else null
 	if heli:
 		Career.travel_mode = "fly"
 		Career.note_travel(heli)
@@ -814,9 +855,18 @@ func _tick_place() -> void:
 
 
 func _ease_far_poses() -> void:
+	var camera := get_viewport().get_camera_3d()
+	var eye := camera.global_position if camera else player.global_position
+	var ahead := -camera.global_basis.z if camera else Vector3.ZERO
 	for zombie: CharacterBody3D in _zombies.values():
 		var gap := zombie.global_position.distance_to(player.global_position)
-		zombie.humanoid.pose_every = 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
+		var every := 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
+		if every < 3 and gap > UNSEEN_FROM and camera and not zombie.dead:
+			# Well behind the camera, where not even its shadow is likely to be in view.
+			var out := zombie.global_position - eye
+			if out.dot(ahead) < -0.1 * out.length():
+				every = 3
+		zombie.humanoid.pose_every = every
 	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
 		var gap := raider.global_position.distance_to(player.global_position)
 		raider.humanoid.pose_every = 1 if gap < 60.0 or raider.dead else (2 if gap < 110.0 else 3)
@@ -2556,12 +2606,6 @@ func _hide_ride_hud() -> void:
 		_ammo_label.visible = false
 	if _action_hint:
 		_action_hint.visible = false
-
-
-func _tick_ride() -> void:
-	# Seats are settled by each buggy. This only keeps a rider from walking off the map.
-	if player and _riding():
-		player.velocity = Vector3.ZERO
 
 
 func _spawn_buggies() -> void:

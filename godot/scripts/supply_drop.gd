@@ -10,11 +10,14 @@ const CREAM := Color("E9DEC4")
 const OLIVE := Color("5F6644")
 ## Where the case sits on the cargo.
 const CASE_SPOT := Vector3(0.25, 1.09, 0.05)
+## From the middle of the cloth outwards: [how far out, how high], with slack folds between the cords.
+const RINGS: Array[Vector2] = [Vector2(0.12, 0.62), Vector2(0.45, 0.7), Vector2(0.8, 0.34), Vector2(1.0, 0.03)]
+
+var _cloth_at := PackedVector3Array()  # Ring by ring. Every corner is shared by four pieces.
 
 
-## A strapped container on a pallet, with its parachute lying where the wind left it.
-## `ground` gives the height of the ground at a spot around it.
-func build_cargo(ground: Callable) -> void:
+## A strapped container on a pallet. It is the same wherever it comes down.
+func build_cargo() -> void:
 	for x: float in [-0.75, 0.0, 0.75]:
 		box("boards", Vector3(x, 0.06, 0), Vector3(0.12, 0.14, 1.3), Color("8A6A45"))
 	for i in 7:
@@ -25,31 +28,42 @@ func build_cargo(ground: Callable) -> void:
 	for side: float in [-1.0, 1.0]:
 		box("flat", Vector3(0, 0.66, side * 0.563), Vector3(0.62, 0.36, 0.012), CREAM)
 		words("SUPPLY", Vector3(0, 0.66, side * 0.572), 0.17, Color("2A2F22"), 0.0 if side > 0.0 else 180.0)
-	_chute(ground)
 	finish()
 
 
-func _chute(ground: Callable) -> void:
-	# Heights of the cloth from the middle outwards, with slack folds between the cords.
-	var rings := [[0.12, 0.62], [0.45, 0.7], [0.8, 0.34], [1.0, 0.03]]
-	# Every corner of the cloth is shared by four pieces, and asking for the ground is slow.
-	var cloth: Dictionary[Vector2i, Vector3] = {}
-	for ring_at in rings.size():
-		for gore in GORES:
-			cloth[Vector2i(ring_at, gore)] = _cloth(rings[ring_at], gore, ground)
-	for gore in GORES:
-		var tint := ORANGE if gore % 2 == 0 else CREAM
-		for ring_at in rings.size() - 1:
-			var corners: Array[Vector3] = []
-			for step: Array in [[ring_at + 1, gore + 1], [ring_at + 1, gore], [ring_at, gore], [ring_at, gore + 1]]:
-				corners.append(cloth[Vector2i(step[0], step[1] % GORES)])
-			quad("canvas", corners[0], corners[1], corners[2], corners[3], tint)
-	for gore in range(0, GORES, 3):
-		var edge := cloth[Vector2i(rings.size() - 1, gore)] + Vector3(0, 0.03, 0)
+## How many steps the parachute takes: one for each corner and each gore, and one to finish.
+static func chute_steps() -> int:
+	return RINGS.size() * GORES + GORES + 1
+
+
+## One small step of the parachute, lying where the wind left it. Asking for the ground is slow, so
+## whoever builds it spreads the steps, from 0 on, over a few frames. `ground` gives the height of
+## the ground at a spot around the cargo.
+func build_chute(step: int, ground: Callable) -> void:
+	var corners := RINGS.size() * GORES
+	if step < corners:
+		if step == 0:
+			_cloth_at.clear()
+		_cloth_at.append(_cloth(RINGS[step / GORES], step % GORES, ground))
+	elif step < corners + GORES:
+		_gore(step - corners)
+	else:
+		finish()
+
+
+func _gore(gore: int) -> void:
+	var tint := ORANGE if gore % 2 == 0 else CREAM
+	var next := (gore + 1) % GORES
+	for ring_at in RINGS.size() - 1:
+		var inner := ring_at * GORES
+		var outer := inner + GORES
+		quad("canvas", _cloth_at[outer + next], _cloth_at[outer + gore], _cloth_at[inner + gore], _cloth_at[inner + next], tint)
+	if gore % 3 == 0:
+		var edge := _cloth_at[(RINGS.size() - 1) * GORES + gore] + Vector3(0, 0.03, 0)
 		rod("flat", edge, Vector3(-0.78, 1.0, 0.4 if gore % 2 else -0.4), 0.012, 0.012, Color("D8CFB8"), 4, false)
 
 
-func _cloth(ring_spot: Array, gore: int, ground: Callable) -> Vector3:
+func _cloth(ring_spot: Vector2, gore: int, ground: Callable) -> Vector3:
 	var turn := TAU * float(gore % GORES) / GORES
 	var out: float = ring_spot[0] * CHUTE_SIZE * (1.0 + 0.1 * sin(turn * 3.0 + 1.0))
 	var spot := CHUTE_AT + Vector3(cos(turn) * out * 1.15, 0, sin(turn) * out)

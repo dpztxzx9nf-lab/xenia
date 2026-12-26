@@ -12,6 +12,7 @@ const CRATE := Color("FF6A1E")
 const HOME := Color("6FE07F")
 const DOWN := Color("FF5A4A")
 const TALL := 140.0
+const CHUTE_STEPS := 6  # Of the parachute, in each frame.
 const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
 const EDGE := Vector2(80, 120)
 const RING_COVER := 1 << 5  # The layer only the player walks on, see open_world.gd.
@@ -88,6 +89,9 @@ var _seen_phase := -1
 var _down_at := -10000
 var _cargo: Node3D
 var _cargo_site := -1
+var _chute: Node3D
+var _chute_step := 0
+var _chute_ground: Callable
 var _cover: StaticBody3D
 var _case: Node3D
 var _case_rest := Transform3D.IDENTITY
@@ -121,6 +125,7 @@ func _ready() -> void:
 	_build_hud()
 	# Made ahead of time, so no run starts with a slow frame.
 	_place_cargo(0)
+	_build_chute(Drop.chute_steps())
 	_cargo.visible = false
 	_cover.process_mode = Node.PROCESS_MODE_DISABLED
 
@@ -319,6 +324,7 @@ func _process(_delta: float) -> void:
 		return
 	if state["site"] != _cargo_site:
 		_place_cargo(state["site"])
+	_build_chute(CHUTE_STEPS)
 	_show_cargo(true)
 	var camera := get_viewport().get_camera_3d()
 	var mine: bool = phase == Run.Phase.CARRY and state["carrier"] == Net.local_id
@@ -376,15 +382,21 @@ func _ground(x: float, z: float) -> float:
 
 func _place_cargo(site: int) -> void:
 	_cargo_site = site
-	if _cargo:
-		_cargo.queue_free()
+	if _cargo == null:
+		_cargo = Node3D.new()
+		_cargo.set_script(Drop)
+		add_child(_cargo)
+		_cargo.build_cargo()
+	if _chute:
+		_chute.queue_free()
 	var spot: Vector3 = Run.drop_spot(site)
 	spot.y = _ground(spot.x, spot.z) - 0.02
-	_cargo = Node3D.new()
-	_cargo.set_script(Drop)
-	add_child(_cargo)
 	_cargo.global_position = zone.to_global(spot)
-	_cargo.build_cargo(func(at: Vector3) -> float: return _ground(spot.x + at.x, spot.z + at.z) - spot.y)
+	_chute = Node3D.new()
+	_chute.set_script(Drop)
+	_cargo.add_child(_chute)
+	_chute_step = 0
+	_chute_ground = func(at: Vector3) -> float: return _ground(spot.x + at.x, spot.z + at.z) - spot.y
 	_case_rest = Transform3D(Basis(Vector3.UP, 0.3), _cargo.global_position + Drop.CASE_SPOT)
 	_case_at = Vector3.INF
 	if _cover == null:
@@ -399,6 +411,13 @@ func _place_cargo(site: int) -> void:
 		_cover.add_child(shape)
 		add_child(_cover)
 	_cover.global_position = _cargo.global_position
+
+
+## The cloth has to follow the ground it fell on, which takes too long for a single frame.
+func _build_chute(steps: int) -> void:
+	for i in mini(steps, Drop.chute_steps() - _chute_step):
+		_chute.build_chute(_chute_step, _chute_ground)
+		_chute_step += 1
 
 
 func _show_cargo(on: bool) -> void:

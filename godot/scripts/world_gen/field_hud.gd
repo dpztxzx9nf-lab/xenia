@@ -64,6 +64,7 @@ var _near: Array[Array] = []  # [distance, bearing, landmark], nearest first.
 var _taken: Array[Vector2] = []  # The stretches of the bottom line that hold a distance.
 var _drawn := Vector4.INF  # Heading, place and waypoint as last drawn.
 var _drawn_mark := Vector3.INF
+var _drawn_age := 0.0
 
 
 func setup(zone: Node3D, player: Node3D) -> void:
@@ -155,9 +156,12 @@ func _process(delta: float) -> void:
 	# Standing still costs nothing.
 	var now := Vector4(_heading, _here.x, _here.z, float(Pins.has_waypoint()) + (0.5 if event_at.is_finite() else 0.0) + 0.25 * float(extracts.size()) + (0.12 if trade_at.is_finite() else 0.0))
 	var mark := Pins.waypoint() if Pins.has_waypoint() else Vector3.ZERO
-	if absf(now.x - _drawn.x) > 0.0005 or absf(now.y - _drawn.y) + absf(now.z - _drawn.z) > 0.2 or now.w != _drawn.w or mark != _drawn_mark:
+	_drawn_age += delta
+	# The events set their own marks, so it is also drawn afresh now and then.
+	if _drawn_age > 0.2 or absf(now.x - _drawn.x) > 0.0005 or absf(now.y - _drawn.y) + absf(now.z - _drawn.z) > 0.2 or now.w != _drawn.w or mark != _drawn_mark:
 		_drawn = now
 		_drawn_mark = mark
+		_drawn_age = 0.0
 		_strip.queue_redraw()
 	elif not _ping_rows().is_empty():
 		_strip.queue_redraw()

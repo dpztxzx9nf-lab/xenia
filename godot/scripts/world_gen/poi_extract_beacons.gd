@@ -37,6 +37,8 @@ var hold_seconds := HOLD
 var abort_out := ABORT_OUT
 var cooldown := COOLDOWN
 var zone: Node3D
+## Something near the player moves by itself, so present() is wanted in every frame.
+var stirs := true
 var player: Node3D
 var stash
 var hud
@@ -216,6 +218,7 @@ func present(delta: float) -> void:
 		_refresh_hud()
 		return
 	var here := player.global_position if player else Vector3.ZERO
+	stirs = false
 	for i in rows.size():
 		if i >= views.size():
 			break
@@ -230,6 +233,7 @@ func present(delta: float) -> void:
 			_pulse(i)
 		_klaxon_at(view, active(i), view.global_position.distance_to(here) < 48.0)
 		_flare_tick(view, delta, active(i))
+		stirs = stirs or active(i) or float(view.get_node(^"Flare").get_meta("life", 0.0)) > 0.0
 	_refresh_hud()
 
 

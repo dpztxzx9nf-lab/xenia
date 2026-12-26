@@ -23,6 +23,7 @@ const REACH := 3.4
 const BENCH_REACH := 3.4
 const RESUPPLY_COOLDOWN := 45.0
 const LIGHT_SIGHT := 90.0
+const STIRS_NEAR := 110.0
 
 ## [pad, generator x, z, bench dx, dz, flood A dx, dz, flood B dx, dz, yaw]
 const SITES: Array[Array] = [
@@ -53,6 +54,8 @@ const DARK_FROM := 0.25
 ## Seconds a full tank lasts. A check can shorten this.
 var fuel_full := FUEL_FULL
 var zone: Node3D
+## Something near the player moves by itself, so present() is wanted in every frame.
+var stirs := true
 var player: Node3D
 var hud
 var rows: Array[Dictionary] = []
@@ -469,6 +472,7 @@ func present(delta: float) -> void:
 	if zone.get("atmosphere"):
 		night = WorldAtmosphere.light_trigger_at(zone.atmosphere.time_of_day)
 	_tell_feed(delta)
+	stirs = feed.busy()
 	for n in box_views.size():
 		var stands: Vector3 = zone.to_global(boxes[n]["at"])
 		if box_views[n].global_position.distance_squared_to(stands) > 0.0001:
@@ -492,7 +496,9 @@ func present(delta: float) -> void:
 		MeshKit.set_beacon(body, on)
 		MeshKit.set_fuel(body, float(rows[i]["fuel"]) / maxf(fuel_full, 0.01) if on else 0.0)
 		MeshKit.set_exhaust(body, on, _clock)
-		var near := view.global_position.distance_to(here) < LIGHT_SIGHT
+		var gap := view.global_position.distance_to(here)
+		var near := gap < LIGHT_SIGHT
+		stirs = stirs or gap < STIRS_NEAR
 		var id: StringName = rows[i]["id"]
 		var fed := on and not is_cut(box_of(id))
 		for k in 2:

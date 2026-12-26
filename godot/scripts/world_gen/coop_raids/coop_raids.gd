@@ -655,7 +655,10 @@ func _maps() -> void:
 		return
 	var field = world.get("field_hud")
 	if field:
-		field.set("raids", live_spots())
+		var spots := live_spots()
+		if field.get("raids") == spots:
+			return
+		field.set("raids", spots)
 		if field.get("_strip"):
 			field._strip.queue_redraw()
 

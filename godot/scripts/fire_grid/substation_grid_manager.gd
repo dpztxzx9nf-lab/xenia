@@ -32,6 +32,7 @@ const WAVE_TIME := 1.6  # Seconds for the dark to reach the last lamp.
 const LEAST_REACH := 60.0
 const SWITCH_EVERY := 0.05
 const LOOK_EVERY := 1.0
+const DIMMED_EACH_FRAME := 4  # Buildings whose windows are looked at in one frame.
 const BOOM_RADIUS := 95.0
 const TRIP_WEAR := 25.0  # What a forced blackout or a surge burns off every coil.
 const BOLT_WEAR := 45.0
@@ -64,6 +65,8 @@ var _look_wait := 0.0
 var _hold := 0.0
 var _worked := false  # This press of the key has done its work.
 var _heard: Dictionary[int, int] = {}
+var _undimmed: Array = []  # Buildings whose windows are still to be looked at.
+var _dim_again := false
 var _homes: Callable  # Returns the nodes of the buildings that have windows, as [node, place].
 var _night_lights: Node3D
 var _landmarks: Node3D  # poi_generators.gd, whose main breakers stand between the lines and the lamps.
@@ -405,6 +408,7 @@ func _process(delta: float) -> void:
 
 ## Move the waves on. Checks may call this themselves to let time pass.
 func advance(delta: float) -> void:
+	_dim_some(delta)
 	var moving := false
 	for id in _waves:
 		var waves := _waves[id]
@@ -470,8 +474,19 @@ func _switch(row: Dictionary, on: bool) -> void:
 
 
 ## Lit windows and signs share one paint for the whole world, so a dark building wears another.
+## There are many buildings, so they take turns over the next few frames.
 func _dim_windows() -> void:
 	if not _homes.is_valid():
+		return
+	if not _undimmed.is_empty():
+		_dim_again = true  # Those already seen to are due once more.
+		return
+	_undimmed = _homes.call()
+
+
+## A long step, as in a check, does all of them.
+func _dim_some(delta: float) -> void:
+	if _undimmed.is_empty():
 		return
 	if _dark.is_empty():
 		for kind: P.Coat in [P.Coat.GLOW, P.Coat.PANE]:
@@ -479,7 +494,10 @@ func _dim_windows() -> void:
 			paint.emission_enabled = false
 			paint.albedo_color = Color(0.34, 0.35, 0.4) if kind == P.Coat.GLOW else paint.albedo_color
 			_dark.append(paint)
-	for place: Node3D in _homes.call():
+	for turn in (_undimmed.size() if delta > 0.1 else mini(DIMMED_EACH_FRAME, _undimmed.size())):
+		var place: Variant = _undimmed.pop_back()
+		if not is_instance_valid(place):
+			continue
 		if place.has_meta(&"own_panes"):
 			continue  # Its breaker is out, and night_lights.gd paints it.
 		var on := carries(to_local(place.global_position))
@@ -490,6 +508,9 @@ func _dim_windows() -> void:
 				var piece := tier.get_node_or_null([^"Glow", ^"Pane"][k]) as MeshInstance3D
 				if piece:
 					piece.material_override = null if on else _dark[k]
+	if _undimmed.is_empty() and _dim_again:
+		_dim_again = false
+		_undimmed = _homes.call()
 
 
 # The key

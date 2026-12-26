@@ -109,10 +109,11 @@ func covers() -> Rect2:
 
 
 static func _arrange(delta: float) -> void:
-	_up = _seen_now()
+	_up = 0
 	var up: Array[Node] = []
 	for one in _all:
 		if one.is_up():
+			_up |= 1 << one.row
 			up.append(one)
 		else:
 			one._y = INF

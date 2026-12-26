@@ -15,6 +15,7 @@ const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 const SIGHT := 170.0
 const FRIEND_SIGHT := 1200.0
 const DRAIN_SIGHT := 160.0
+const LOOK_ROOM := 25.0  # Metres further than SIGHT to look for them, for what is left behind by then.
 const FADE := 25.0  # Metres over which a sign at the rim comes and goes.
 const BAR := 22.0  # The name of the region, along the bottom.
 const RIM := 18.0
@@ -55,6 +56,11 @@ var _icons_at := Vector3.INF
 var _icons_look := Vector3.ZERO
 var _region: Label
 var _place_wait := 0.0
+# What stands still and is near enough to show, looked up again with the name of the region.
+var _pois: Array[Dictionary] = []
+var _vaults: Array[Dictionary] = []
+var _drains: Array[Dictionary] = []
+var _bases: Array[Dictionary] = []
 # This frame's view of the ground: where the player is, and what is right and ahead on the map.
 var _origin := Vector3.ZERO
 var _right := Vector3.RIGHT
@@ -163,6 +169,7 @@ func _process(delta: float) -> void:
 		var local: Vector3 = zone.to_local(_origin)
 		_region.text = String(Regions.region_at(Vector2(local.x, local.z))["name"]).to_upper()
 		_sync_roads(Vector2(local.x, local.z))
+		_sync_places(Vector2(local.x, local.z))
 	# Up to 60 times a second while something turns or walks, and rarely while nothing does.
 	_icons_age += delta
 	var still := _origin.distance_squared_to(_icons_at) < 0.0004 and _look.dot(_icons_look) > 0.999999
@@ -251,6 +258,29 @@ func _sync_zombies(player: Node3D) -> void:
 		pack[2].append(zombie)
 
 
+## The landmarks, bunkers, drains and bases near by. To list them all takes longer than to draw them.
+func _sync_places(here: Vector2) -> void:
+	_pois.clear()
+	for region in Regions.all():
+		for poi: Dictionary in region["pois"]:
+			if here.distance_to(poi["at"]) < SIGHT + LOOK_ROOM:
+				_pois.append(poi)
+	var bunkers: Variant = play_root.get("bunkers")
+	_vaults = _near_rows(bunkers.map_rows(), here) if bunkers else _none()
+	var drains := play_root.get_node_or_null(^"StormDrains")
+	_drains = _near_rows(drains.map_rows(), here) if drains else _none()
+	var clans: Variant = play_root.get("clan_bases")
+	_bases = _near_rows(clans.markers(), here) if clans else _none()
+
+
+static func _none() -> Array[Dictionary]:
+	return []
+
+
+static func _near_rows(rows: Array[Dictionary], here: Vector2) -> Array[Dictionary]:
+	return rows.filter(func(row: Dictionary) -> bool: return here.distance_to(row["at"]) < SIGHT + LOOK_ROOM)
+
+
 ## The roads near by, worked out again only when the player has gone some way.
 func _sync_roads(here: Vector2) -> void:
 	var tile := (here / ROAD_TILE).floor() * ROAD_TILE
@@ -288,13 +318,10 @@ func _draw_icons() -> void:
 	_draw_cone()
 	if zone:
 		var here := zone.to_local(_origin)
-		for region in Regions.all():
-			for poi: Dictionary in region["pois"]:
-				var place: Vector2 = poi["at"]
-				if place.distance_squared_to(Vector2(here.x, here.z)) > SIGHT * SIGHT:
-					continue
-				if _place_sign(_spot(zone.to_global(Vector3(place.x, here.y, place.y))), SIGHT, 15.0, poi["tint"]):
-					FullMap.badge(_ink, poi["icon"], Vector2.ZERO, poi["tint"])
+		for poi in _pois:
+			var place: Vector2 = poi["at"]
+			if _place_sign(_spot(zone.to_global(Vector3(place.x, here.y, place.y))), SIGHT, 15.0, poi["tint"]):
+				FullMap.badge(_ink, poi["icon"], Vector2.ZERO, poi["tint"])
 	_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("_drop_view") and zone:
 		var drop: Vector2 = play_root._drop_view.drop_map_spot()
@@ -323,23 +350,22 @@ func _draw_icons() -> void:
 				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
 				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_ink.draw_set_transform(Vector2.ZERO)
-	if play_root.get("bunkers") and zone:
+	if zone and not _vaults.is_empty():
 		var here := zone.to_local(_origin)
-		for vault: Dictionary in play_root.bunkers.map_rows():
+		for vault in _vaults:
 			if _place_sign(_spot(zone.to_global(Vector3(vault["at"].x, here.y, vault["at"].y))), SIGHT, 12.0, vault["tint"]):
 				Pins.hatch(_ink, Vector2.ZERO, 5.0, vault["tint"])
 			_ink.draw_set_transform(Vector2.ZERO)
-	var drains := play_root.get_node_or_null(^"StormDrains")
-	if drains and zone:
+	if zone and not _drains.is_empty():
 		var here := zone.to_local(_origin)
-		for row: Dictionary in drains.map_rows():
+		for row in _drains:
 			# Those further off are not shown at the rim: there are too many of them.
 			if Vector2(here.x, here.z).distance_to(row["at"]) < DRAIN_SIGHT and _place_sign(_spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y))), SIGHT, 10.0, row["tint"]):
 				Pins.drain(_ink, Vector2.ZERO, 4.5, row["tint"])
 			_ink.draw_set_transform(Vector2.ZERO)
-	if play_root.get("clan_bases") and zone:
+	if zone and not _bases.is_empty():
 		var here := zone.to_local(_origin)
-		for row: Dictionary in play_root.clan_bases.markers():
+		for row in _bases:
 			var spot := _spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y)))
 			if _place_sign(spot, SIGHT, 12.0, row["tint"]):
 				Pins.base_sign(_ink, Vector2.ZERO, 7.0, row)

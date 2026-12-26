@@ -1067,7 +1067,7 @@ func _broadcast_snapshots() -> void:
 				"em": String(other.get("emote", "")),
 			})
 			# Tactical moves (slide, dive, prone, vault, mantle) and gestures pass through as sent.
-			for key: String in ["mt", "mw", "mp", "pr", "ac", "an"]:
+			for key: String in ["mt", "mw", "mp", "ml", "pr", "ac", "an"]:
 				if pose.has(key):
 					players[-1][key] = pose[key]
 		_link.send_to(rec["peer"], {

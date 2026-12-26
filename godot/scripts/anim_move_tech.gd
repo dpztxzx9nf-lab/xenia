@@ -254,6 +254,189 @@ func _vault(w: float, mantle: bool) -> void:
 	arm("l", at(-0.34, 0.50, 0.22), at(-0.9, 0.9, -0.2), over * w)
 
 
+# --- Climbs fitted to the ledge -------------------------------------------------------
+# The clip climbs one height of ledge. This bends the body until the palms lie on the lip that is
+# really there, and leads the feet clear of it and down onto the top. Everything is worked out
+# from the ledge and how far the move has come, so it comes out the same for other players' bodies.
+
+const HOIST := 0.55  # HOIST_PART of parkour_mantle.gd: until then the arms do the work.
+const GRIP := Vector3(0.21, 0.06, 0.035)  # Of a wrist from the middle of the lip: aside, in, up.
+const ARM_REACH := 0.97
+const BEND := 1.05  # The furthest the chest leans down to a low lip, in radians.
+const SINK := 0.42  # And the hips come down.
+const HIPS_LEAST := 0.42
+const STEP_SINK := 0.24  # A deep step up, so the leading foot reaches the top.
+const FOOT_ASIDE := 0.12
+const LEDGE_FAR := 4.0
+const ARMS_DOWN := 0.95  # ARMS_UP of parkour_mantle.gd: a lower lip is stepped up to from the ground.
+
+var _lip := Vector3.ZERO
+var _in := Vector3.FORWARD
+var _aside := Vector3.RIGHT
+
+
+func warp(ledge: Dictionary, t: float) -> void:
+	up = h.global_basis.orthonormalized().y
+	origin = h.global_position
+	_lip = ledge["lip"]
+	_in = (ledge["way"] as Vector3).slide(up).normalized()
+	_aside = _in.cross(up)
+	fwd = _in
+	right = _aside
+	var gun_before := _shoulder_mid()
+	var over: bool = ledge["over"]
+	var into := (origin - _lip).dot(_in)
+	var step := clampf((t - HOIST) / (1.0 - HOIST), 0.0, 1.0)
+	# How firmly the hands hold, and how deep the step up is.
+	var hold := smoothstep(0.0, 0.10, t)
+	var sink := 0.0
+	if over:
+		hold *= 1.0 - smoothstep(-0.10, 0.25, into)
+	else:
+		hold *= 1.0 - smoothstep(0.22, 0.55, step)
+		sink = STEP_SINK * sin(clampf((step - 0.05) / 0.9, 0.0, 1.0) * PI)
+	# The other one has the weapon, or on a vault is thrown wide for balance.
+	var hands: Array[String] = ["l"]
+	if not over and String(h.get("_weapon")) == "":
+		hands.append("r")
+	var clear := {}
+	for side: String in ["l", "r"]:
+		clear[side] = _on_lip(bone("foot_" + side))
+	_reach_down(hold, sink, hands)
+	if not over and hands.size() == 1:
+		# The hand on the weapon goes where the shoulders do. Keep it out of the wall.
+		var held := _on_lip(bone("hand_r") + _shoulder_mid() - gun_before)
+		shift_pelvis(-_in * maxf(minf(held.y, -held.z), 0.0))
+	for side in hands:
+		_grip(side, hold)
+	for side: String in ["l", "r"]:
+		if over:
+			_clear_foot(side, clear[side], float(ledge["deep"]))
+		else:
+			_climb_foot(side, clear[side], t, step, ledge)
+	_follow_gun(gun_before, "mantle", 1.0)
+
+
+## Metres aside, in past the face and over the top.
+func _on_lip(p: Vector3) -> Vector3:
+	return Vector3((p - _lip).dot(_aside), (p - _lip).dot(_in), (p - _lip).dot(up))
+
+
+func _from_lip(p: Vector3) -> Vector3:
+	return _lip + _aside * p.x + _in * p.y + up * p.z
+
+
+func _palm(side: String) -> Vector3:
+	return _from_lip(Vector3(out(side) * GRIP.x, GRIP.y, GRIP.z))
+
+
+func _arm_long(side: String) -> float:
+	return bone("upperarm_" + side).distance_to(bone("lowerarm_" + side)) + bone("lowerarm_" + side).distance_to(bone("hand_" + side))
+
+
+## Lean and sink until the arms reach the lip. Does nothing for a lip already within reach.
+func _reach_down(hold: float, sink: float, hands: Array[String]) -> void:
+	var long := _arm_long("l") * ARM_REACH
+	var over_lip := _on_lip(_shoulder_mid() if hands.size() > 1 else bone("upperarm_l")).z - GRIP.z
+	var lean := smoothstep(0.0, 1.0, (over_lip - long * 0.75) / 0.5) * BEND * hold
+	turn("pelvis", right, -lean * 0.55)
+	turn("spine_01", right, -lean * 0.25)
+	turn("spine_02", right, -lean * 0.20)
+	turn("neck_01", right, lean * 0.40)
+	turn("Head", right, lean * 0.30)
+	var down := sink
+	for side in hands:
+		var gap := _palm(side) - bone("upperarm_" + side)
+		var level := minf(gap.slide(up).length(), long)
+		down = maxf(down, clampf(-gap.dot(up) - sqrt(long * long - level * level), 0.0, SINK) * hold)
+	down = minf(down, maxf(height_of(bone("pelvis")) - HIPS_LEAST, 0.0))
+	shift_pelvis(-up * down)
+
+
+func _grip(side: String, hold: float) -> void:
+	var shoulder := bone("upperarm_" + side)
+	var palm := _palm(side)
+	var long := _arm_long(side)
+	# Let go of what is out of reach.
+	hold *= 1.0 - smoothstep(long * 1.02, long * 1.3, shoulder.distance_to(palm))
+	# Up in front of the face, not through it.
+	var at_lip := _on_lip(bone("hand_" + side).lerp(palm, hold))
+	var inside := at_lip.z < 0.0 and _on_lip(origin).y < 0.0
+	if inside:
+		at_lip.y = minf(at_lip.y, lerpf(-0.05, GRIP.y, smoothstep(-0.10, 0.0, at_lip.z)))
+	elif hold <= 0.001:
+		return
+	arm(side, _from_lip(at_lip), shoulder.lerp(palm, 0.5) + _aside * out(side) * 0.45 - _in * 0.25, 1.0)
+	# The palm flat on the top, the fingers over the lip and in.
+	var hand := sk.find_bone("hand_" + side)
+	var knuckle := bone("middle_01_" + side) - bone("hand_" + side)
+	var rig := sk.global_basis.orthonormalized().inverse()
+	h._aim_bone(hand, rig * knuckle, rig * knuckle.normalized().slerp((_in - up * 0.12).normalized(), hold))
+
+
+## Going over in one stride: tucked up as far as it takes to clear the lip and the far edge.
+func _clear_foot(side: String, from: Vector3, deep: float) -> void:
+	var sole := _sole(side)
+	var near := smoothstep(-0.55, -0.20, from.y) * (1.0 - smoothstep(deep + 0.12, deep + 0.45, from.y))
+	var least := lerpf(_on_lip(origin).z, 0.05, near) + sole
+	_put_foot(side, Vector3(from.x, from.y, maxf(from.z, least)), _in * 0.6 + up * 0.25, 1.0)
+
+
+## Up onto the top: braced on the face while the arms pull, then the right foot over the lip and
+## down where it will stand, and the left one after it.
+func _climb_foot(side: String, from: Vector3, t: float, step: float, ledge: Dictionary) -> void:
+	var sole := _sole(side)
+	var feet := _on_lip(origin)
+	var leads := side == "r"
+	var off_ground := smoothstep(0.02, 0.30, float(ledge["top"]) - ARMS_DOWN)
+	var brace := Vector3(out(side) * 0.15, minf(feet.y + 0.10, -0.24), feet.z + sole)
+	brace = brace.lerp(Vector3(out(side) * 0.17, -0.17, minf(feet.z + (0.40 if leads else 0.16), -0.16)), off_ground)
+	var stand := Vector3(out(side) * FOOT_ASIDE, float(ledge["deep"]) + (-0.06 if leads else 0.04), sole)
+	var part := smoothstep(0.0, 0.52, step) if leads else smoothstep(0.38, 0.95, step)
+	# Up first, then in, then down.
+	var goal := Vector3(lerpf(brace.x, stand.x, part), lerpf(brace.y, stand.y, smoothstep(0.30, 1.0, part)), lerpf(brace.z, stand.z, smoothstep(0.0, 0.42, part)) + 0.10 * sin(part * PI))
+	var knee := (_in * 0.25 + _aside * out(side) * 0.45).lerp(_in * 0.6 + up * 0.3, part)
+	_put_foot(side, from.lerp(goal, smoothstep(0.0, 0.12, t)), knee, 1.0)
+	var toes := (_in * 0.35 + up).lerp(_toes_flat(side), 1.0 - off_ground * (1.0 - part))
+	point_foot(side, toes, smoothstep(0.0, 0.12, t))
+
+
+func _put_foot(side: String, at_lip: Vector3, knee: Vector3, w: float) -> void:
+	var foot := _from_lip(at_lip)
+	leg(side, foot, bone("thigh_" + side).lerp(foot, 0.5) + knee, w)
+
+
+## The height of an ankle over the ground when standing.
+func _sole(side: String) -> float:
+	return h._global_rest(sk, sk.find_bone("foot_" + side)).origin.y
+
+
+## From the ankle to the ball of a foot standing flat.
+func _toes_flat(side: String) -> Vector3:
+	var gap: Vector3 = h._global_rest(sk, sk.find_bone("ball_" + side)).origin - h._global_rest(sk, sk.find_bone("foot_" + side)).origin
+	return _in * Vector2(gap.x, gap.z).length() + up * gap.y
+
+
+# Sharing it: [lip, way in, 1 for over, metres past the lip, height of the lip from the start].
+
+static func pack_ledge(ledge: Dictionary) -> Array:
+	var lip: Vector3 = ledge["lip"]
+	var way: Vector3 = ledge["way"]
+	var sent: Array = [lip.x, lip.y, lip.z, way.x, way.y, way.z, float(ledge["over"]), ledge["deep"], ledge["top"]]
+	return sent.map(func(part: float) -> float: return snappedf(part, 0.01))
+
+
+## Empty if it is nonsense, or not about a ledge right there.
+static func read_ledge(sent: Variant, frame: Vector3, near: Vector3) -> Dictionary:
+	if typeof(sent) != TYPE_ARRAY or sent.size() != 9 or sent.any(func(part: Variant) -> bool: return typeof(part) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(part)):
+		return {}
+	var lip := Vector3(sent[0], sent[1], sent[2]) - frame
+	var way := Vector3(sent[3], sent[4], sent[5])
+	if lip.distance_to(near) > LEDGE_FAR or absf(way.length() - 1.0) > 0.1:
+		return {}
+	return {"lip": lip, "way": way.normalized(), "over": float(sent[6]) > 0.5, "deep": clampf(sent[7], 0.0, LEDGE_FAR), "top": clampf(sent[8], 0.0, LEDGE_FAR)}
+
+
 func _follow_gun(shoulder_before: Vector3, kind: String, w: float) -> void:
 	var rifle: Node3D = h.get("_rifle")
 	var weapon := String(h.get("_weapon"))

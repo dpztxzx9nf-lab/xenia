@@ -48,6 +48,7 @@ const Casing := preload("res://scripts/casing.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
+const MoveTech := preload("res://scripts/anim_move_tech.gd")
 
 signal practice_round_fired
 signal hit_damage(amount: float, tint: Color)
@@ -2201,8 +2202,8 @@ func _move_tech_net() -> Dictionary:
 	var made := {"mt": kind, "mw": snappedf(clampf(weight, 0.0, 1.0), 0.01)}
 	if kind in ["vault", "mantle"] and movement_tech != null and movement_tech.parkour != null:
 		var parkour: Object = movement_tech.parkour
-		var span := float(parkour.get("_time"))
-		if span > 0.001:
-			made["mp"] = snappedf(clampf(float(parkour.get("_age")) / span, 0.0, 1.0), 0.01)
+		made["mp"] = snappedf(parkour.progress(), 0.01)
+		if parkour.active:
+			made["ml"] = MoveTech.pack_ledge(parkour.ledge())
 	return made
 

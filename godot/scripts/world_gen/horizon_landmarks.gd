@@ -11,6 +11,7 @@ extends Node3D
 ## This node lies over the zone, so a place in here is a place in world metres.
 
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
+const StepLadder := preload("res://scripts/world_gen/simready/step_ladder.gd")
 const Zipline := preload("res://scripts/world_gen/rooftop_zipline.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Crates := preload("res://scripts/world_gen/world_loot_crates.gd")
@@ -265,6 +266,19 @@ func add_ladder(id: StringName, foot: Transform3D, tall: float, land: Vector3) -
 	var ladder := Ladder.new()
 	ladder.name = "Ladder" + String(id).to_pascal_case()
 	ladder.setup(foot, tall, land)
+	return _keep_ladder(id, ladder)
+
+
+## A step ladder whose middle stands here, in world metres, front to +z.
+func add_step_ladder(id: StringName, stand: Transform3D) -> StepLadder:
+	var ladder := StepLadder.new()
+	ladder.name = "StepLadder" + String(id).to_pascal_case()
+	ladder.plant(stand)
+	_keep_ladder(id, ladder)
+	return ladder
+
+
+func _keep_ladder(id: StringName, ladder: Ladder) -> Ladder:
 	add_child(ladder)
 	ladders[id] = ladder
 	_bodies.append_array(ladder.find_children("*", "StaticBody3D", true, false))

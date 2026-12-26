@@ -43,6 +43,11 @@ const BARRELS: Array[Array] = [
 	[&"desert_rose_motel", -46.0, 36.2, 0.0], [&"desert_rose_motel", -45.2, 35.7, 70.0],
 	[&"desert_rose_motel", 34.0, 33.0, 25.0],
 ]
+## The plastic ones, written the same way: at the gas station, and in a corner of the farm's yard.
+const PLASTIC_BARRELS: Array[Array] = [
+	[&"main_street", -31.2, 55.6, 10.0], [&"main_street", -30.5, 55.0, 70.0],
+	[&"main_street", 128.2, 97.4, 30.0], [&"main_street", 128.4, 96.7, 100.0],
+]
 ## The same, then any pumps nearby that belong to the place itself: [x, z] of each.
 const STATIONS: Array[Array] = [
 	[&"main_street", -17.0, 54.3, 0.0, [[-16.0, 40.6], [-16.0, 45.4]]],
@@ -115,9 +120,9 @@ func _ready() -> void:
 	hud = LootHud.new()
 	add_child(hud)
 	hud.name = "PropHud"
-	for row in BARRELS:
+	for row in BARRELS + PLASTIC_BARRELS:
 		var barrel := Barrel.new()
-		barrel.setup(row[0], Places.stand([row[0], row[1], row[2]]), deg_to_rad(row[3]))
+		barrel.setup(row[0], Places.stand([row[0], row[1], row[2]]), deg_to_rad(row[3]), row in PLASTIC_BARRELS)
 		barrel.struck.connect(_on_barrel_struck)
 		barrel.burst.connect(_on_barrel_burst)
 		add_child(barrel)

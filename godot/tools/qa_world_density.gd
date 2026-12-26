@@ -443,8 +443,8 @@ func _check_barrels(stop: Dictionary) -> void:
 	for i in 3:
 		var hit := hit_with(from, first.aim_center())
 		struck = hit if hit in barrels else struck
-	ok("%s: shots at the red barrels land" % stop["id"], struck != null, struck)
-	ok("%s: and they all go up" % stop["id"], barrels.size() == 3 and await until(func() -> bool: return barrels.all(func(one: Barrel) -> bool: return one.dead), 2.0), barrels.map(func(one: Barrel) -> bool: return one.dead))
+	ok("%s: shots at the barrels land" % stop["id"], struck != null, struck)
+	ok("%s: and they all go up" % stop["id"], barrels.size() == 5 and await until(func() -> bool: return barrels.all(func(one: Barrel) -> bool: return one.dead), 2.0), barrels.map(func(one: Barrel) -> bool: return one.dead))
 	for one: Barrel in barrels:
 		one.respawn()
 

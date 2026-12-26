@@ -40,3 +40,7 @@ The Mac build is universal, so the same download runs on Apple Silicon and Intel
 The game is a Godot 4.8 project in `godot/`. Open `godot/project.godot` and press Play. Build rules are in `AGENTS.md`.
 
 </details>
+
+## Credits
+
+NVIDIA SimReady Assets, CC BY 4.0 (https://huggingface.co/datasets/nvidia/simready-assets) — converted/modified GLB derivatives via codepawl/simready-glb

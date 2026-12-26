@@ -82,6 +82,14 @@ func title() -> String:
 	return TITLES[kind]
 
 
+func cue() -> String:
+	return CUES[kind]
+
+
+func size_of() -> Vector3:
+	return SIZES[kind]
+
+
 ## In the parent's space.
 func mouth() -> Vector3:
 	return transform * MOUTHS[kind]

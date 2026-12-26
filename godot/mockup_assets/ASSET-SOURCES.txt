@@ -96,3 +96,6 @@ Mesh2Motion Human Locomotion & Rifle Animations (locomotion/*.glb)
    License: CC0 1.0 Universal
    License file: MESH2MOTION-CC0-LICENSE.txt
    Decoded from EXT_meshopt_compression to standard uncompressed glTF binary (.glb) via gltf-transform for native Godot 4.8 loading. Retargeted 1-to-1 onto Xenia's 65-bone player skeleton and driven by an AnimationTree BlendSpace2D (scripts/anim_locomotion_blend.gd).
+
+NVIDIA SimReady Assets, CC BY 4.0 (https://huggingface.co/datasets/nvidia/simready-assets) — converted/modified GLB derivatives via codepawl/simready-glb
+   Files: godot/assets/props/simready/*.glb

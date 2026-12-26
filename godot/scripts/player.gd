@@ -681,12 +681,12 @@ func try_attack() -> void:
 	_break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE)
 
 
-## What a blow meets at the height of the chest or the hips, if it is something that can be
+## What a blow meets at the height of the chest, the hips or the shins, if it is something that can be
 ## broken: a door, a pane or a fence. Says what and where, or nothing.
 func _break_ahead(ahead: Vector3, reach: float, amount: float) -> Dictionary:
 	if practice_range:
 		return {}
-	for height: float in [1.3, 0.75]:
+	for height: float in [1.3, 0.75, 0.2]:
 		var hit := _world_hit(global_position + _movement_up() * height, ahead, reach)
 		if not hit.is_empty() and _strike_breakable(hit, ahead, amount, &"melee"):
 			return hit

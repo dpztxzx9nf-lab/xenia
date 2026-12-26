@@ -22,6 +22,7 @@ signal changed
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
+const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
 const Generator := preload("res://scripts/world_gen/clan_base_generator.gd")
 const Stash := preload("res://scripts/world_gen/clan_base_stash.gd")
 const Benches := preload("res://scripts/world_gen/clan_base_benches.gd")
@@ -830,6 +831,10 @@ func _raise(i: int) -> Dictionary:
 	if site["id"] == &"watchtower" and _landmarks:
 		var foot := Transform3D(Basis(Vector3.UP, deg_to_rad(-90.0)), Vector3(Sites.TOWER.x - 2.14, 0, Sites.TOWER.z))
 		_landmarks.add_ladder(&"clan_watchtower", frame * foot, Sites.TOWER.y, Vector3(0, Sites.TOWER.y, -1.3))
+	if site["id"] == &"farmhouse" and _landmarks:
+		for row in Spots.STEP_LADDERS:
+			var stand := Transform3D(Basis(Vector3.UP, Spots.yaw_of(row[0], row[3])), Places.stand([site["pad"], Spots.from_pad(row[0], row[1], row[2]).x, Spots.from_pad(row[0], row[1], row[2]).y]))
+			_landmarks.add_step_ladder(&"farm_step", stand)
 	return _fit_out(site, root, frame, at)
 
 

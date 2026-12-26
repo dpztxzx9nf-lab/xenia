@@ -1,5 +1,5 @@
 extends StaticBody3D
-## A red fuel drum. Two rifle shots, or one from a shotgun or a sniper rifle, set it off; what
+## A red fuel drum, or a plastic one with a red band. Two rifle shots, or one from a shotgun or a sniper rifle, set it off; what
 ## is left stands burnt out until it is replaced. world_interactive_props.gd sets it down and
 ## settles what a blast does.
 ##
@@ -11,12 +11,16 @@ signal burst(barrel: StaticBody3D)
 
 const Meshes := preload("res://scripts/world_gen/interactive_props/prop_meshes.gd")
 
+const Models := preload("res://scripts/world_gen/simready/simready_models.gd")
+
 const HEALTH := 58.0
 ## Weapons count damage in zombie health, about 1 for a rifle round.
 const HEALTH_PER_DAMAGE := 32.0
 const RESPAWN_SECONDS := 120.0
 const LEAK_SECONDS := 1.5
 const SEEN_FROM := 150.0
+## Half the width and the height of the plastic one.
+const PLASTIC := Vector2(0.25, 0.96)
 
 var pad := &""
 ## Where it goes, in world metres, and which way it is turned.
@@ -33,17 +37,25 @@ var left := 0.0
 var leaking := 0.0
 var leak_at := Vector3.UP * 0.5
 
+## How tall and how wide the whole one is.
+var tall := Meshes.DRUM_HEIGHT
+var wide := Meshes.DRUM_RADIUS
+
 var _shape: CollisionShape3D
-var _whole: MeshInstance3D
+var _whole: Node3D
 var _husk: MeshInstance3D
 var _soot: MeshInstance3D
 var _met := Vector3.INF
 
 static var _scorch: Material
+static var _band: CylinderMesh
 
 
-func setup(place: StringName, at: Vector3, facing: float) -> void:
+func setup(place: StringName, at: Vector3, facing: float, plastic := false) -> void:
 	name = "FuelBarrel"
+	if plastic:
+		tall = PLASTIC.y
+		wide = PLASTIC.x
 	pad = place
 	spot = at
 	yaw = facing
@@ -55,9 +67,10 @@ func setup(place: StringName, at: Vector3, facing: float) -> void:
 	_shape.shape = CylinderShape3D.new()
 	_shape.disabled = true
 	add_child(_shape)
-	_size(Meshes.DRUM_HEIGHT)
-	_whole = _piece(Meshes.drum(), Meshes.paint())
+	_size(tall)
+	_whole = _plastic_drum() if plastic else _piece(Meshes.drum(), Meshes.paint())
 	_husk = _piece(Meshes.husk(), Meshes.paint())
+	_husk.scale = Vector3(wide / Meshes.DRUM_RADIUS, 1.0, wide / Meshes.DRUM_RADIUS)
 	if _scorch == null:
 		_scorch = Meshes.scorch()
 	var sheet := PlaneMesh.new()
@@ -69,6 +82,34 @@ func setup(place: StringName, at: Vector3, facing: float) -> void:
 	_soot.visible = false
 
 
+## The red band says what is in it: it goes up just as the red drums do.
+func _plastic_drum() -> Node3D:
+	var drum := Node3D.new()
+	add_child(drum)
+	Models.show_all(drum, &"barrel")
+	if _band == null:
+		_band = CylinderMesh.new()
+		_band.top_radius = PLASTIC.x + 0.004
+		_band.bottom_radius = PLASTIC.x + 0.004
+		_band.height = 0.2
+		_band.radial_segments = 32
+		_band.rings = 1
+		_band.cap_top = false
+		_band.cap_bottom = false
+		var red := StandardMaterial3D.new()
+		red.albedo_color = Meshes.RED
+		red.roughness = 0.5
+		_band.material = red
+	var band := MeshInstance3D.new()
+	band.name = "Band"
+	band.mesh = _band
+	band.position.y = 0.5
+	band.visibility_range_end = Models.MODELS[&"barrel"]["sight"]
+	band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drum.add_child(band)
+	return drum
+
+
 func _piece(mesh: Mesh, coat: Material) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	piece.mesh = mesh
@@ -78,11 +119,11 @@ func _piece(mesh: Mesh, coat: Material) -> MeshInstance3D:
 	return piece
 
 
-func _size(tall: float) -> void:
+func _size(height: float) -> void:
 	var can := _shape.shape as CylinderShape3D
-	can.radius = Meshes.DRUM_RADIUS + 0.015
-	can.height = tall
-	_shape.position.y = tall * 0.5
+	can.radius = wide + 0.015
+	can.height = height
+	_shape.position.y = height * 0.5
 
 
 ## Stand it on the floor found under it, square to that floor, and make it solid.
@@ -98,7 +139,7 @@ func ground(at: Vector3, up: Vector3) -> void:
 
 ## The middle of it, in the scene.
 func aim_center() -> Vector3:
-	return global_transform * Vector3(0, Meshes.DRUM_HEIGHT * 0.5, 0)
+	return global_transform * Vector3(0, tall * 0.5, 0)
 
 
 ## 0 if this line meets the drum, or -1. The same shape as the one that is solid.
@@ -106,16 +147,16 @@ func zone_on_ray(from: Vector3, dir: Vector3, _radius: float) -> int:
 	var turn := global_transform.affine_inverse()
 	var a := turn * from
 	var way := turn.basis * dir
-	var r := Meshes.DRUM_RADIUS + 0.03
+	var r := wide + 0.03
 	var enter := 0.0
 	var leave := INF
 	# Between the two lids...
 	if absf(way.y) < 0.00001:
-		if a.y < 0.0 or a.y > Meshes.DRUM_HEIGHT:
+		if a.y < 0.0 or a.y > tall:
 			return -1
 	else:
 		var low := -a.y / way.y
-		var high := (Meshes.DRUM_HEIGHT - a.y) / way.y
+		var high := (tall - a.y) / way.y
 		enter = maxf(enter, minf(low, high))
 		leave = minf(leave, maxf(low, high))
 	# ...and inside the wall.
@@ -192,5 +233,5 @@ func respawn() -> void:
 	_whole.visible = true
 	_husk.visible = false
 	_soot.visible = false
-	_size(Meshes.DRUM_HEIGHT)
+	_size(tall)
 	add_to_group("barrels")

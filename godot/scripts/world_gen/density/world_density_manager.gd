@@ -46,7 +46,7 @@ func _ready() -> void:
 			# The flash, the falling glass and the sound are the town lamps' own.
 			lamp.shattered.connect(_world.props._on_lamp_shattered)
 	stops = Stops.new()
-	stops.setup(_zone, plan, _world.no_fake, _world.props, _world.wrecks)
+	stops.setup(_zone, plan, _world.no_fake, _world.props, _world.wrecks, _world.landmarks)
 	add_child(stops)
 
 

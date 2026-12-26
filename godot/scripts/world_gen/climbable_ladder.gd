@@ -272,12 +272,22 @@ func _process(_delta: float) -> void:
 	for side in 2:
 		var tag := "l" if side == 0 else "r"
 		var x := -0.17 if side == 0 else 0.17
-		var hand := _rung_near(climbed + 1.42, side)
-		var foot := _rung_near(climbed + 0.22, 1 - side)
+		var hand := _hand_rung(side)
+		var foot := _foot_rung(side)
 		var middle := global_transform * Vector3(x * 2.4, climbed + 1.0, STAND_OFF)
-		body._reach_arm("upperarm_" + tag, "lowerarm_" + tag, "hand_" + tag, global_transform * Vector3(x, hand, 0.07), middle)
+		if is_finite(hand):
+			body._reach_arm("upperarm_" + tag, "lowerarm_" + tag, "hand_" + tag, global_transform * Vector3(x, hand, 0.07), middle)
 		body._reach_arm("thigh_" + tag, "calf_" + tag, "foot_" + tag, global_transform * Vector3(x * 0.7, foot + 0.09, 0.13),
 			global_transform * Vector3(x * 1.6, climbed + 0.8, -0.2))
+
+
+## How high up the rails a hand holds, or INF if there is nothing there to hold.
+func _hand_rung(side: int) -> float:
+	return _rung_near(climbed + 1.42, side)
+
+
+func _foot_rung(side: int) -> float:
+	return _rung_near(climbed + 0.22, 1 - side)
 
 
 ## The even or the odd rungs around this height, with a short swing from one to the next.

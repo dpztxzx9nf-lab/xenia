@@ -19,6 +19,10 @@ const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+const SimBox := preload("res://scripts/world_gen/simready/simready_container.gd")
+const Breakable := preload("res://scripts/world_gen/simready/simready_breakable.gd")
+const Loose := preload("res://scripts/world_gen/simready/simready_loose.gd")
+const Models := preload("res://scripts/world_gen/simready/simready_models.gd")
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/no_fake_props/break_sounds.gd")
 const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
@@ -36,7 +40,7 @@ const MEND_EVERY := 0.25  # Repairs are counted down this often: they take minut
 const BUILD_EACH := 6  # Doors and panes made in one step, so a place never costs a slow frame.
 const SEARCH_REACH := 2.1
 const RAM_SPEED := 3.0
-const RAM_KEEPS := {"fence": 0.93, "door": 0.86, "glass": 0.96}
+const RAM_KEEPS := {"fence": 0.93, "door": 0.86, "glass": 0.96, "furniture": 0.95}
 ## How fast the pieces of a pane or a fence leave, by what broke it. A vehicle's go at a share of
 ## its own speed instead.
 const THROWN := {&"shot": 3.6, &"melee": 3.0, &"bite": 2.2, &"blast": 10.0}
@@ -68,6 +72,8 @@ var doors: Array[Door] = []
 var panes: Array[Pane] = []
 var fences: Array[Fence] = []
 var containers: Array[Searchable] = []
+## Pallets, tables, buckets and sofas: simready_breakable.gd and simready_loose.gd.
+var furniture: Array[Node3D] = []
 var debris: Debris
 var hud: LootHud
 ## Where what comes out of a container goes, so it is picked up like anything else.
@@ -117,6 +123,9 @@ func _ready() -> void:
 		container.setup(row[1], pad["id"], _stand(pad, Spots.from_pad(row[0], row[2], row[3])) + Vector3.UP * (row[5] as float), Spots.yaw_of(row[0], row[4]), row[6])
 		add_child(container)
 		containers.append(container)
+	for row in Spots.SIMREADY:
+		var pad: Dictionary = _zone.field.poi(Spots.BUILDINGS[row[0]][0])
+		put_simready(row[1], pad["id"], _stand(pad, Spots.from_pad(row[0], row[2], row[3])) + Vector3.UP * (row[5] as float), Spots.yaw_of(row[0], row[4]))
 	if not WorldSfx.silent:
 		for cue: String in Sounds.CUES:
 			Sounds.cue(cue)
@@ -137,7 +146,8 @@ static func _stand(pad: Dictionary, spot: Vector2) -> Vector3:
 func _warm_up() -> void:
 	var speck := QuadMesh.new()
 	speck.size = Vector2(0.004, 0.004)
-	for coat: Material in [Meshes.wood(), Meshes.metal(), Meshes.glass(), Debris._coat(P.TIMBER, false), Debris._coat(Color(P.PANE_LIGHT, 0.55), true)]:
+	var coats: Array[Material] = [Meshes.wood(), Meshes.metal(), Meshes.glass(), Debris._coat(P.TIMBER, false), Debris._coat(Color(P.PANE_LIGHT, 0.55), true)]
+	for coat: Material in coats + Models.coats():
 		var shown := MeshInstance3D.new()
 		shown.mesh = speck
 		shown.material_override = coat
@@ -173,6 +183,9 @@ func broken() -> Array[Node3D]:
 	for fence in fences:
 		if fence.broken:
 			found.append(fence)
+	for thing in furniture:
+		if thing.broken:
+			found.append(thing)
 	return found
 
 
@@ -190,7 +203,7 @@ func _physics_process(delta: float) -> void:
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	force_update_transform()
-	for list: Array in [doors, panes, fences, containers]:
+	for list: Array in [doors, panes, fences, containers, furniture]:
 		for body: Node3D in list:
 			body.force_update_transform()
 
@@ -206,6 +219,33 @@ func put_fence(id: StringName, style: StringName, paint: Color, from: Vector3, t
 	add_child(fence)
 	fences.append(fence)
 	return fence
+
+
+## One SimReady prop of the kinds that belong here, at a place in here. It is set down on the
+## floor under that place when anyone comes near.
+func put_simready(what: StringName, id: StringName, at: Vector3, facing: float) -> Node3D:
+	if SimBox.STYLES.has(what):
+		var box := SimBox.new()
+		box.furnish(what, id, at, facing)
+		add_child(box)
+		containers.append(box)
+		return box
+	var thing: Node3D
+	if Breakable.PLANS.has(what):
+		var wood := Breakable.new()
+		wood.setup(what, id, at, facing)
+		wood.splintered.connect(_on_furniture_splintered)
+		wood.knocked.connect(func(_wood: Node3D, where: Vector3) -> void: _play("knock", where))
+		thing = wood
+	else:
+		var solid := Loose.new()
+		solid.setup(what, id, at, facing)
+		solid.knocked.connect(_on_furniture_knocked)
+		solid.shed.connect(_on_cushion_shed)
+		thing = solid
+	add_child(thing)
+	furniture.append(thing)
+	return thing
 
 
 ## Hang a door in every doorway and glaze every window of the places that are near.
@@ -257,7 +297,7 @@ func fit(id: StringName, row: Dictionary, base: Transform3D, number: int) -> Nod
 ## anyone is near.
 func _settle() -> void:
 	var here := to_local(_player.global_position)
-	for list: Array in [fences, containers]:
+	for list: Array in [fences, containers, furniture]:
 		for prop: Node3D in list:
 			if prop.grounded or here.distance_to(prop.spot) > SETTLE_RANGE:
 				continue
@@ -359,7 +399,7 @@ func _in_reach() -> Node3D:
 		var out: Vector3 = container.global_position - at
 		if absf(out.y) > 1.6:
 			continue
-		var gap := maxf(Vector2(out.x, out.z).length() - Searchable.SIZES[container.kind].x * 0.25, 0.0)
+		var gap := maxf(Vector2(out.x, out.z).length() - container.size_of().x * 0.25, 0.0)
 		var score := gap - _facing(ahead, at, container.global_position)
 		if gap < SEARCH_REACH and score < best_score and _in_sight(container):
 			best_score = score
@@ -495,6 +535,43 @@ func _on_fence_splintered(fence: Fence, at: Vector3, way: Vector3) -> void:
 			pool.piece(Pool.Kind.CHIP, at + _any_way() * 0.3, push * randf_range(1.0, 4.0) + _any_way() * 2.2, P.TIMBER_LIGHT.lightened(0.1 * (i % 3)), randf_range(0.015, 0.04), randf_range(0.5, 0.9), 10.0, 0.6, 2.4)
 
 
+# Furniture
+
+func _on_furniture_splintered(thing: Breakable, at: Vector3, way: Vector3) -> void:
+	thing.left = MEND_SECONDS
+	_play("splinter", at)
+	WorldStimuli.crash(at, NOISE["splinter"], thing)
+	var push := _push(way, thing.global_basis.z)
+	var force := _force(way, thing.global_basis.z, thing.broken_by)
+	var kinds := thing.planks()
+	for i in 7:
+		var spot := thing.aim_center() + thing.global_basis * (Vector3(randf_range(-0.4, 0.4), randf_range(-0.3, 0.4), randf_range(-0.2, 0.4)) * thing.size)
+		debris.toss(Transform3D(_any_turn(), spot), kinds[i % kinds.size()], thing.tint.darkened(0.08 * (i % 3)), _piece_speed(force, spot, at) + _any_way() * 1.2 + Vector3.UP * randf_range(0.6, 2.2))
+	_dust(at, push, 4)
+	_crumbs(at, push, 14, thing.tint.lightened(0.15))
+
+
+## A bucket or a sofa was hit.
+func _on_furniture_knocked(thing: Loose, at: Vector3) -> void:
+	thing.left = MEND_SECONDS
+	_play("knock", at)
+	WorldStimuli.crash(at, NOISE["door_bash"], thing)
+	if thing.id == &"sofa":
+		_crumbs(at, thing.global_basis.z, 8, Loose.FOAM)
+
+
+func _on_cushion_shed(thing: Loose, at: Vector3, way: Vector3) -> void:
+	debris.toss(Transform3D(thing.global_basis, at), Vector3(0.62, 0.14, 0.5), Loose.LEATHER, _push(way, thing.global_basis.z) * 1.6 + Vector3.UP * 2.6)
+	_crumbs(at, Vector3.UP, 16, Loose.FOAM)
+
+
+func _crumbs(at: Vector3, push: Vector3, amount: int, tint: Color) -> void:
+	var pool := Pool.of(get_parent())
+	if pool:
+		for i in amount:
+			pool.piece(Pool.Kind.CHIP, at + _any_way() * 0.12, push * randf_range(0.5, 2.6) + _any_way() * 1.8, tint, randf_range(0.015, 0.04), randf_range(0.5, 0.9), 8.0, 0.6, 2.4)
+
+
 # Vehicles and blasts
 
 ## A vehicle at speed goes through all of these. They have to give way just before it touches
@@ -517,6 +594,9 @@ func _ram(delta: float) -> void:
 			var wide: float = thing.long if thing is Fence else thing.size.x
 			for k in 7:
 				var spot := thing.global_transform * Vector3((k / 6.0 - 0.5) * wide, 0.7 if thing is not Pane else thing.size.y * 0.3, 0)
+				if thing is Loose:
+					# It may lie on its side by now.
+					spot = thing.aim_center() + thing.global_basis.x * (k / 6.0 - 0.5) * wide
 				var at := into * spot
 				if absf(at.x) < half and at.z > -nose and at.z < tail and at.y > -0.4 and at.y < 2.0 and (spot - body.global_position).dot(body.velocity) > 0.0:
 					_run_down(thing, spot, body)
@@ -529,7 +609,7 @@ func _run_down(thing: Node3D, at: Vector3, body: CharacterBody3D) -> void:
 		thing.hurt(Door.HEALTH, way, at)
 	else:
 		thing.strike(at, way, 10.0, &"ram")
-	body.velocity *= float(RAM_KEEPS["fence" if thing is Fence else ("door" if thing is Door else "glass")])
+	body.velocity *= float(RAM_KEEPS["fence" if thing is Fence else ("door" if thing is Door else ("furniture" if thing in furniture else "glass"))])
 
 
 ## An explosion at a place in the scene, such as a fuel barrel's.
@@ -546,7 +626,7 @@ func blast(at: Vector3, radius: float) -> void:
 func search(container: Searchable) -> bool:
 	if not container.search():
 		return false
-	_play(Searchable.CUES[container.kind], container.to_global(Searchable.MOUTHS[container.kind]))
+	_play(container.cue(), to_global(container.mouth()))
 	hud.toast("Searched %s" % container.title(), Color("9AA7B8"))
 	if loot == null:
 		return true
@@ -579,7 +659,7 @@ func roll(kind: Searchable.Kind) -> Array[Array]:
 
 func _drop(container: Searchable, what: Array, index: int, count: int) -> void:
 	var side := 0.0 if count == 1 else index * 1.1 - 0.55
-	var out := Searchable.SIZES[container.kind].z * 0.5 + 0.7
+	var out := container.size_of().z * 0.5 + 0.7
 	# On the floor in front. Something on a counter drops its find beside it instead.
 	var to := container.transform * Vector3(side, 0.3, out)
 	var under := floor_under(to)

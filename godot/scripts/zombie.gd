@@ -1318,6 +1318,14 @@ func _blocking_barricade() -> Node:
 	# A shut door, a pane or a fence that is right in the way, or the door it is standing beside.
 	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("breakable"):
 		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
+	# A table or a pallet is lower than that. Only looked for right beside one.
+	for low in get_tree().get_nodes_in_group("low_cover"):
+		if low.global_position.distance_squared_to(global_position) < 4.0:
+			query.from = global_position + up * 0.2
+			query.to = goal + up * 0.2
+			hit = get_world_3d().direct_space_state.intersect_ray(query)
+			if hit.get("collider") == low and global_position.distance_to(hit["position"]) <= HIT_REACH:
+				return low
 	for door in get_tree().get_nodes_in_group("hinged_doors"):
 		if door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, goal):
 			return door

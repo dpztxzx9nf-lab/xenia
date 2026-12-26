@@ -84,7 +84,7 @@ func _check_places() -> void:
 	# The stops along the highways have their own check, qa_world_density.gd.
 	var barrels := props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.pad != &"roadside")
 	var stations := props.stations.filter(func(station: Station) -> bool: return station.pad != &"roadside")
-	ok("sixteen to twenty barrels", barrels.size() >= 16 and barrels.size() <= 20, barrels.size())
+	ok("sixteen to twenty-four barrels", barrels.size() >= 16 and barrels.size() <= 24, barrels.size())
 	ok("three or four pump stations", stations.size() in [3, 4], stations.size())
 	ok("twelve to sixteen lamps", props.lamps.size() >= 12 and props.lamps.size() <= 16, props.lamps.size())
 	var pairs := 0

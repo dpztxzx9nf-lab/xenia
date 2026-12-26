@@ -30,23 +30,25 @@ const HOUSE_APART := 20.5
 
 
 var plan: Plan
-## {id, kind, title, at, frame, node, doors, panes, fences, containers, barrels, station, wrecks}
+## {id, kind, title, at, frame, node, doors, panes, fences, containers, barrels, furniture, ladders, station, wrecks}
 var stops: Array[Dictionary] = []
 
 var _zone: Node3D
 var _no_fake: Node3D
 var _props: Node3D
 var _wrecks: Node3D
+var _landmarks: Node3D  # Every ladder is climbed through it.
 var _now: Dictionary  # The stop being put up.
 
 
-func setup(zone: Node3D, layout: Plan, no_fake: Node3D, props: Node3D, wrecks: Node3D) -> void:
+func setup(zone: Node3D, layout: Plan, no_fake: Node3D, props: Node3D, wrecks: Node3D, landmarks: Node3D) -> void:
 	name = "RoadsideStops"
 	_zone = zone
 	plan = layout
 	_no_fake = no_fake
 	_props = props
 	_wrecks = wrecks
+	_landmarks = landmarks
 
 
 func _ready() -> void:
@@ -68,7 +70,7 @@ func _raise(row: Dictionary) -> void:
 	root.position = at
 	add_child(root)
 	_now = {"id": row["id"], "kind": row["kind"], "title": row["title"], "at": at, "frame": frame, "road_point": row["road_point"], "node": root,
-		"doors": [], "panes": [], "fences": [], "containers": [], "barrels": [], "station": null, "wrecks": []}
+		"doors": [], "panes": [], "fences": [], "containers": [], "barrels": [], "furniture": [], "ladders": [], "station": null, "wrecks": []}
 	var b := PoiBuilder.new(_zone.field, {"x": at.x, "z": at.z, "height": at.y})
 	b.at = Transform3D(frame.basis, Vector3.ZERO)
 	b.group(&"Building")
@@ -122,9 +124,20 @@ func _container(b: PoiBuilder, kind: Searchable.Kind, spot: Vector3, yaw := 0.0,
 	_now["containers"].append(made)
 
 
-func _barrel(b: PoiBuilder, x: float, y: float, z: float, yaw: float) -> void:
+## A SimReady crate, locker, cabinet or trash can to search, or a pallet, table, bucket or sofa.
+func _simready(b: PoiBuilder, what: StringName, spot: Vector3, yaw := 0.0) -> void:
+	var made: Node3D = _no_fake.put_simready(what, PAD, _world(b, spot), _yaw(b, yaw))
+	(_now["containers"] if made is Searchable else _now["furniture"]).append(made)
+
+
+## The floor has to be right: a ladder is not let down onto it like the rest.
+func _step_ladder(b: PoiBuilder, spot: Vector3, yaw: float) -> void:
+	_now["ladders"].append(_landmarks.add_step_ladder(StringName("%s_step" % _now["id"]), Transform3D(Basis(Vector3.UP, _yaw(b, yaw)), _world(b, spot))))
+
+
+func _barrel(b: PoiBuilder, x: float, y: float, z: float, yaw: float, plastic := false) -> void:
 	var made := Barrel.new()
-	made.setup(PAD, _world(b, Vector3(x, y, z)), _yaw(b, yaw))
+	made.setup(PAD, _world(b, Vector3(x, y, z)), _yaw(b, yaw), plastic)
 	made.struck.connect(_props._on_barrel_struck)
 	made.burst.connect(_props._on_barrel_burst)
 	made.burst.connect(func(gone: Node3D) -> void: _no_fake.blast(gone.aim_center(), _props.BLAST_RADIUS))
@@ -195,6 +208,18 @@ func _gas(b: PoiBuilder, row: Dictionary) -> void:
 	_pumps(b, Vector3(-11.3, FLOOR, 3.0), -90.0, [Vector3(-2.4, 0.2, 4.0), Vector3(2.4, 0.2, 4.0)])
 	for spot: Array in [[-10.8, -13.4, 20.0], [-11.7, -12.9, 75.0], [-10.9, -12.4, 140.0]]:
 		_barrel(b, spot[0], FLOOR, spot[1], spot[2])
+	for spot: Array in [[-12.6, -11.2, 10.0], [-12.0, -10.5, 70.0]]:
+		_barrel(b, spot[0], FLOOR, spot[1], spot[2], true)
+	_simready(b, &"crate", Vector3(-8.5, FLOOR, -7.6), -90.0)
+	_simready(b, &"pallet", Vector3(-7.85, FLOOR, -13.75), -90.0)
+	_simready(b, &"trash_can", Vector3(6.5, FLOOR, -5.6))
+	if row["id"] in [&"valley_gas", &"mesa_gas"]:
+		_simready(b, &"locker", Vector3(-8.1, FLOOR, -10.9), -90.0)
+	else:
+		_simready(b, &"bucket", Vector3(-7.2, FLOOR, 4.6), 30.0)
+	if row["id"] != &"mesa_gas":
+		# From its top one steps over onto the dumpster.
+		_step_ladder(b, Vector3(9.2, FLOOR, -14.6), -90.0)
 	_container(b, LOCKER, Vector3(6.6, FLOOR, -13.92))
 	_container(b, TOOLBOX, Vector3(4.6, FLOOR + 0.9, -11.9), -90.0)
 	_container(b, DUMPSTER, Vector3(10.6, FLOOR, -14.6))
@@ -297,6 +322,14 @@ func _houses(b: PoiBuilder, row: Dictionary) -> void:
 		var top := maxf(b.survey(Rect2(-5.55, -4.3, 11.1, 11.2)).y, 0.0) + 0.1  # Where cottage() lays its floor.
 		PoiKitTown.cottage(b, 10.5, 8.0, paint[0], paint[1], paint[2])
 		_container(b, TOOLBOX, Vector3(1.7, top + 0.9, -3.2), 0.0, P.RED if k != 1 else P.STEEL_DARK)
+		if k != 1:
+			_simready(b, &"sofa", Vector3(-4.6, top, 0.6), 90.0)
+			_simready(b, &"table", Vector3(-3.3, top, 0.6), 90.0)
+		if k != 0:
+			_simready(b, &"cabinet", Vector3(0.45, top, -3.4))
+		if k != 2:
+			_simready(b, &"bucket", Vector3(4.6, top, -2.3), 20.0)
+			_simready(b, &"trash_can", Vector3(6.5, b.ground(6.5, 2.8) + 0.1, 2.8), 90.0)
 		_fence(b, &"picket", CREAM, [Vector2(-1.8, 10.5), Vector2(-9, 10.5), Vector2(-9, 0.9)])
 		_fence(b, &"picket", CREAM, [Vector2(1.8, 10.5), Vector2(9, 10.5), Vector2(9, 0.9)])
 		b.path([Vector2(0, 7.4), Vector2(0, 14.6)] as Array[Vector2], 1.8, P.PAVING)

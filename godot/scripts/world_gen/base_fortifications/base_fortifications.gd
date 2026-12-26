@@ -15,6 +15,7 @@ const Save := preload("res://scripts/world_gen/base_fortifications/base_fortific
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 
 const REACH := 1.9
+const YARD_REACH := 100.0  # Metres from the gate. No part of a yard is further off.
 const WALL_COST: Array[int] = [18, 36, 54]
 const WALL_STEEL: Array[int] = [0, 0, 2]
 const WIRE_COST := 10
@@ -256,6 +257,8 @@ func _nearest() -> Dictionary:
 	for i in yards.size():
 		var yard: Dictionary = yards[i]
 		var gate: Gate = yard["gate"]
+		if gate.global_position.distance_squared_to(_player.global_position) > YARD_REACH * YARD_REACH:
+			continue
 		var far := gate.gap_to(_player.global_position)
 		if far < gap:
 			gap = far

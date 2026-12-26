@@ -505,6 +505,22 @@ func start_ragdoll(params: Dictionary) -> bool:
 	return _ragdoll != null
 
 
+## A blast on a body that is already down. One that has come to rest gets up its physics again,
+## from the way it lies.
+func shock_ragdoll(at: Vector3, radius: float, power: float) -> void:
+	if not has_ragdoll():
+		return
+	if not _ragdoll.is_simulating():
+		var again: Node = Ragdoll.activate(_dst, {
+			"head_gone": _head_gone, "heavy": gait >= Gait.BRUTE, "owner_root": get_parent(), "resting": true,
+		})
+		if again == null:
+			return
+		_ragdoll.queue_free()
+		_ragdoll = again
+	_ragdoll.shock(at, radius, power)
+
+
 func has_ragdoll() -> bool:
 	return _ragdoll != null and is_instance_valid(_ragdoll)
 

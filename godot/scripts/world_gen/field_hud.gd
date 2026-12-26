@@ -4,6 +4,7 @@ extends CanvasLayer
 ## with their distance, and so does the player's own waypoint, which waits at the end of the
 ## strip while it is out of view. A place says so the first time anyone reaches it.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
@@ -79,6 +80,7 @@ func _ready() -> void:
 	_group.offset_top = 14.0
 	_group.offset_bottom = 14.0
 	add_child(_group)
+	TopBanners.join(_group, TopBanners.Row.COMPASS, false)
 	_strip = Control.new()
 	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_strip.position = Vector2(-WIDE * 0.5, 0)

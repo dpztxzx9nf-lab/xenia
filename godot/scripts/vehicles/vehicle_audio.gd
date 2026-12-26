@@ -21,6 +21,7 @@ var silent: bool = WorldSfx.silent
 var _loops: Dictionary = {}
 var _once := AudioStreamPlayer3D.new()
 var _knock := AudioStreamPlayer3D.new()
+var _thud := AudioStreamPlayer3D.new()
 var _crank: AudioStream
 var _horn := AudioStreamPlayer3D.new()
 var _kind := ""
@@ -42,13 +43,14 @@ func _ready() -> void:
 		add_child(voice)
 		_loops[title] = voice
 	_crank = load(FOLDER + "starter.wav")
-	for voice: AudioStreamPlayer3D in [_once, _knock, _horn]:
+	for voice: AudioStreamPlayer3D in [_once, _knock, _thud, _horn]:
 		voice.unit_size = NEAR
 		voice.max_distance = 60.0
 		voice.bus = _bus("Effects")
 		add_child(voice)
 	_horn.max_distance = 120.0
 	_knock.stream = load("res://audio/sfx/impact_steel.wav")
+	_thud.stream = load("res://audio/sfx/impact_dirt.wav")
 	_set_kind(Profiles.DEFAULT)
 
 
@@ -147,6 +149,13 @@ func crash(speed: float) -> void:
 	_knock.volume_db = _from_here(lerpf(-14.0, 0.0, clampf(speed / 22.0, 0.0, 1.0)))
 	_knock.pitch_scale = randf_range(0.5, 0.65) * (1.35 if _kind == "dirt_bike" else 1.0)
 	_knock.play()
+
+
+## A body against the bumper: the same knock, low and dull, so it is felt more than heard.
+func thud(speed: float) -> void:
+	_thud.volume_db = _from_here(lerpf(-10.0, 1.0, clampf(speed / 18.0, 0.0, 1.0)))
+	_thud.pitch_scale = randf_range(0.52, 0.64) * (1.25 if _kind == "dirt_bike" else 1.0)
+	_thud.play()
 
 
 func _level(title: String, db: float, pitch: float) -> void:

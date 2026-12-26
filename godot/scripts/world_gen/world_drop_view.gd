@@ -2,6 +2,7 @@ extends Node3D
 ## What a field supply drop looks like: a sculpted crate under a parachute, a tall smoke
 ## column, a night beacon, and the banner that tells the world where it is coming down.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
@@ -390,6 +391,7 @@ func _build_hud() -> void:
 	_banner.offset_top = 118.0
 	_banner.offset_bottom = 118.0
 	_layer.add_child(_banner)
+	TopBanners.join(_banner, TopBanners.Row.AIR_DROP)
 	_big = _words(0, 40, Color.WHITE)
 	_small = _words(48, 20, Color("FFF4D6"))
 	_banner.modulate.a = 0.0

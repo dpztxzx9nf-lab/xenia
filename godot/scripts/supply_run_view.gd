@@ -3,6 +3,7 @@ extends Node3D
 ## Everything a player sees and hears of a supply run: the cargo and its column of light,
 ## the case on someone's back, waypoints, the objective line, messages and sounds.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Run := preload("res://scripts/supply_run.gd")
 const Drop := preload("res://scripts/supply_drop.gd")
@@ -175,6 +176,8 @@ func _build_hud() -> void:
 	_big = _words(_banner, 0, 44, Color.WHITE)
 	_small = _words(_banner, 54, 22, Color("FFF4D6"))
 	_banner.modulate.a = 0.0
+	TopBanners.join(_panel, TopBanners.Row.OBJECTIVE)
+	TopBanners.join(_banner, TopBanners.Row.RUN)
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
 

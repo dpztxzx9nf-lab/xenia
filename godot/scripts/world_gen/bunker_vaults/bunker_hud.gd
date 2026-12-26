@@ -1,6 +1,8 @@
 extends "res://scripts/world_gen/loot_hud.gd"
 ## The prompt of the bunkers, in the look of the loot prompt, and the clock of a breach.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
+
 var _breach: PanelContainer
 var _clock: Label
 var _bar: ProgressBar
@@ -33,6 +35,7 @@ func _init() -> void:
 	stack.add_child(_bar)
 	_breach.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_breach.position = Vector2(0, 176)
+	TopBanners.join(top, TopBanners.Row.VAULT, false)
 
 
 ## Less than 0 seconds puts it away.

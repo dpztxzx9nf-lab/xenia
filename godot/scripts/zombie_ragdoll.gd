@@ -6,6 +6,8 @@ extends Node
 ## simulations, and freezes settled corpses back onto the skeleton so ongoing
 ## physics cost drops to zero.
 
+const BlastWave := preload("res://scripts/blast_wave.gd")
+
 const MAX_ACTIVE := 12
 const MIN_SIM_TIME := 0.45
 const SETTLE_HOLD := 0.18
@@ -15,6 +17,12 @@ const SETTLE_LINEAR := 0.35
 const SETTLE_ANGULAR := 0.65
 const LINEAR_DAMP := 1.15
 const ANGULAR_DAMP := 2.80
+## A body thrown by a vehicle or a blast. No bone ever goes faster than this, whatever it met.
+const MOST_SPEED := 17.0
+const MOST_RISE := 7.5
+const FLIGHT_DAMP := 0.25
+const MAX_FLIGHT := 3.6  # Seconds, for one that is still in the air when its time is up.
+const BLAST_THROW := 11.5
 
 # Parent bones always precede children so pose capture and joint binding stay in order.
 # Each entry: bone name, child bone used to measure length ("" for leaf), capsule radius,
@@ -48,6 +56,18 @@ var _max_sim_time := MAX_SIM_TIME
 var _still_time := 0.0
 var _pending_impulse: Dictionary = {}
 var _impulse_applied := false
+var _thrown := false
+
+
+## The speed at which a vehicle going this fast throws whoever it hits: its own way, up over the
+## hood, and never faster than MOST_SPEED.
+static func launch_of(vehicle: Vector3, up := Vector3.UP) -> Vector3:
+	var flat := vehicle.slide(up)
+	var pace := flat.length()
+	if not vehicle.is_finite() or pace < 0.5:
+		return Vector3.ZERO
+	var rise := clampf(1.4 + pace * 0.24, 1.6, MOST_RISE)
+	return (flat / pace * minf(pace * 0.85, 15.0) + up * rise).limit_length(MOST_SPEED)
 
 
 static func can_simulate() -> bool:
@@ -110,6 +130,9 @@ func _setup(skeleton: Skeleton3D, params: Dictionary) -> bool:
 	_up = up.normalized() if up.length_squared() > 0.01 else Vector3.UP
 	var zone: int = int(params.get("zone", 0))
 	_max_sim_time = MAX_BLAST_SIM_TIME if zone == 4 else MAX_SIM_TIME
+	_thrown = (params.get("launch", Vector3.ZERO) as Vector3).length_squared() > 0.01
+	if _thrown:
+		_max_sim_time = MAX_BLAST_SIM_TIME
 	var heavy: bool = bool(params.get("heavy", false))
 	var mass_scale := 1.45 if heavy else 1.0
 	var width_scale := 1.12 if heavy else 1.0
@@ -147,7 +170,7 @@ func _setup(skeleton: Skeleton3D, params: Dictionary) -> bool:
 		pb.name = "PB_" + bname
 		pb.bone_name = bname
 		pb.mass = float(spec["mass"]) * mass_scale
-		pb.linear_damp = LINEAR_DAMP
+		pb.linear_damp = FLIGHT_DAMP if _thrown else LINEAR_DAMP
 		pb.angular_damp = float(spec.get("damp", ANGULAR_DAMP))
 		pb.friction = 0.95
 		pb.bounce = 0.02
@@ -197,7 +220,6 @@ func _apply_6dof_limits(pb: PhysicalBone3D, lim: Array) -> void:
 		pb.set("joint_constraints/%s/angular_limit_enabled" % a, true)
 		pb.set("joint_constraints/%s/angular_limit_lower" % a, deg_to_rad(float(lim[i * 2])))
 		pb.set("joint_constraints/%s/angular_limit_upper" % a, deg_to_rad(float(lim[i * 2 + 1])))
-		pb.set("joint_constraints/%s/angular_limit_softness" % a, 0.40)
 
 
 func _apply_impulse_now() -> void:
@@ -219,6 +241,12 @@ func _apply_impulse_now() -> void:
 	var melee_knock: float = float(params.get("melee_knock", 0.0))
 	var hit_at: Vector3 = params.get("hit_at", Vector3.ZERO)
 	var pre_vel: Vector3 = params.get("pre_velocity", Vector3.ZERO)
+
+	if bool(params.get("resting", false)):
+		return  # It already lies there. Whoever woke it gives the shove.
+	if _thrown:
+		_launch((params["launch"] as Vector3) * (0.62 if heavy else 1.0), String(params.get("launch_by", "")) == "vehicle")
+		return
 
 	# Inherit damped pre-death movement velocity so running zombies carry momentum.
 	var carry := pre_vel.limit_length(6.0) * 0.45
@@ -298,6 +326,57 @@ func _apply_impulse_now() -> void:
 		_kick("Head", away * push * 0.95 + up * lift * 0.40)
 
 
+## The whole body goes at once. A bumper takes the legs from under it, so the head comes down on
+## the hood; a blast from the ground turns it over the other way.
+func _launch(speed: Vector3, scooped: bool) -> void:
+	var flat := speed.slide(_up)
+	var side := _up.cross(flat).normalized() if flat.length() > 0.1 else Vector3.RIGHT
+	var spin := side * clampf(flat.length() * 0.22, 0.6, 3.2) * (-1.0 if scooped else 1.0) + _up * randf_range(-0.9, 0.9)
+	var middle := pelvis_world_position()
+	for bname: String in _bones:
+		var pb: PhysicalBone3D = _bones[bname]
+		var loose := 1.0 if bname in ["pelvis", "spine_02", "Head"] else randf_range(0.85, 1.12)
+		_kick(bname, (speed * loose + spin.cross(pb.global_position - middle)).limit_length(MOST_SPEED))
+
+
+## A blast nearby, while it is still moving. `power` is 1 in the open and less behind a wall.
+func shock(at: Vector3, radius: float, power: float) -> void:
+	if not is_simulating():
+		return
+	_thrown = true
+	_still_time = 0.0
+	_max_sim_time = _sim_time + MAX_BLAST_SIM_TIME
+	for bname: String in _bones:
+		var pb: PhysicalBone3D = _bones[bname]
+		pb.linear_damp = FLIGHT_DAMP
+		# Each part by its own distance, which is what turns the body over.
+		_kick(bname, BlastWave.speed_at(pb.global_position, at, radius, BLAST_THROW * power))
+
+
+## A vehicle or a wall can squeeze a body out at any speed. Nothing leaves faster than this.
+func _hold_back() -> void:
+	for pb: PhysicalBone3D in _bones.values():
+		var speed := pb.linear_velocity
+		var rise := speed.dot(_up)
+		if rise > MOST_RISE + 1.0:
+			speed -= _up * (rise - MOST_RISE - 1.0)
+		speed = speed.limit_length(MOST_SPEED)
+		if speed != pb.linear_velocity:
+			pb.linear_velocity = speed
+
+
+func fastest() -> float:
+	var most := 0.0
+	for pb: PhysicalBone3D in _bones.values():
+		most = maxf(most, pb.linear_velocity.length())
+	return most
+
+
+func _in_flight() -> bool:
+	var pelvis: PhysicalBone3D = _bones.get("pelvis")
+	return pelvis != null and pelvis.linear_velocity.length() > 1.6
+
+
 func _kick(bname: String, velocity_delta: Vector3) -> void:
 	if not _bones.has(bname):
 		return
@@ -317,7 +396,9 @@ func _physics_process(delta: float) -> void:
 	if not _simulating or _frozen:
 		return
 	_sim_time += delta
-	if _sim_time >= _max_sim_time:
+	if _thrown:
+		_hold_back()
+	if _sim_time >= _max_sim_time and not (_thrown and _sim_time < MAX_FLIGHT and _in_flight()):
 		freeze()
 		return
 	if _sim_time >= MIN_SIM_TIME:

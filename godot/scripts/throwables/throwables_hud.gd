@@ -2,6 +2,7 @@ extends CanvasLayer
 ## The gadget in hand on the screen: its picture, its name, how many there are and the keys for
 ## it. Over it, how many C4 charges are armed. And when a tripwire goes, where that was.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Sounds := preload("res://scripts/throwables/throwables_sounds.gd")
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_banner.size = BANNER
 	_banner.draw.connect(_draw_banner)
 	_high.add_child(_banner)
+	TopBanners.join(_high, TopBanners.Row.BREACH, false)
 	_voice.bus = WorldSfx.effects_bus()
 	_voice.volume_db = -8.0
 	add_child(_voice)

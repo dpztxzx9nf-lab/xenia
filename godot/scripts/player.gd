@@ -1420,6 +1420,10 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	for pane in glass:
 		if (pane["position"] - from).dot(dir) < best_along:
 			_strike_breakable(pane, dir, 1.0, &"shot")
+	# Planks a round goes through are hit by it all the same.
+	for cover in BallisticsManager.last_hits:
+		if cover.has("collider") and (cover["position"] - from).dot(dir) < best_along:
+			_strike_breakable(cover, dir, float(Weapons.spec(weapon).get("damage", 1.0)) * float(cover["carried"]), &"shot")
 	return best
 
 

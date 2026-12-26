@@ -2,6 +2,7 @@ extends CanvasLayer
 ## The mods on the weapon in hand: a badge with a picture and a name for each, over the place of
 ## the gadgets. And a banner for a blueprint that has just been found.
 
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Icons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
@@ -44,6 +45,7 @@ func _ready() -> void:
 	_banner.draw.connect(_draw_banner)
 	_banner.hide()
 	_high.add_child(_banner)
+	TopBanners.join(_high, TopBanners.Row.BLUEPRINT, false)
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
 

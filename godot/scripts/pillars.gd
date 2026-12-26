@@ -247,6 +247,8 @@ func _try_item(actor: CharacterBody3D, index: int, aim: Vector3) -> bool:
 	var item: String = items[index]
 	if not _gear.use_item("grapple" if item == "grappler" else item,actor,aim,_alive_fighters(),centers):
 		return false
+	if actor == player and item in ["medkit", "smoke"]:
+		player.act("wrap" if item == "medkit" else "throw")
 	items.remove_at(index)
 	if actor == player:
 		_selected = clampi(_selected,0,maxi(0,items.size()-1))

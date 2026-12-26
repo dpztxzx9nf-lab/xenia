@@ -695,6 +695,7 @@ func _bought(item: String) -> void:
 		player.resupply_match_ammo()
 	elif item == "medkit":
 		player.health = player.max_health
+		player.act("wrap")
 	elif item == "armor":
 		player.health = minf(player.health + 30.0, player.max_health)
 	_life[Net.local_id] = player.health

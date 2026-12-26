@@ -262,6 +262,8 @@ func eat(id: String) -> bool:
 		_play(Sounds.deny())
 		return false
 	_apply_food(id)
+	if player and player.has_method("act"):
+		player.act("consume")
 	_play(Sounds.drink() if id == "herbal_tea" else Sounds.eat())
 	save()
 	return true
@@ -390,6 +392,8 @@ func start_wrap() -> bool:
 		return false
 	wrap_left = WRAP_TIME / maxf(SkillTrees.modifier("heal_mult"), 0.05)
 	_play(Sounds.wrap())
+	if player and player.has_method("act"):
+		player.act("wrap", wrap_left)
 	return true
 
 
@@ -397,6 +401,8 @@ func cancel_wrap() -> void:
 	if wrap_left <= 0.0:
 		return
 	wrap_left = 0.0
+	if player and player.get("humanoid") and player.humanoid.get("actions"):
+		player.humanoid.actions.cancel("wrap")
 	_play(Sounds.deny())
 
 

@@ -335,6 +335,8 @@ func _on_world_event(data: Dictionary) -> void:
 func search(cache: Cache) -> void:
 	if not cache.search():
 		return
+	if _player and _player.has_method("act"):
+		_player.act("loot")
 	var cash := dice.randi_range(CASH.x, CASH.y)
 	var scrap := dice.randi_range(SCRAP.x, SCRAP.y)
 	last_haul = {"cash": cash, "scrap": scrap, "ammo": 1, "medkit": 0}

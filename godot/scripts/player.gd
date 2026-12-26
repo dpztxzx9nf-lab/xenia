@@ -29,6 +29,8 @@ const MELEE_DAMAGE := 1.0
 const MELEE_COOLDOWN := 0.38
 const SPAWN_PAD := 0.05
 const MAX_CASINGS := 36
+const HEAVY_HIT := 20.0  # A brute, a boss, a blast or a big round. Less than this only flinches.
+const HEAVY_SHOVE := 4.0
 const HEADSHOT := 2.0
 const ATTACKER_NOTE_MS := 100
 const ATTACKER_REACH := 5.0
@@ -279,6 +281,7 @@ func _on_weapon_build_changed() -> void:
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
+	var blow := amount
 	if world_shield > 0.0:
 		var soaked := minf(amount, world_shield)
 		world_shield -= soaked
@@ -302,8 +305,8 @@ func take_damage(amount: float) -> void:
 	if survival and survival.has_method("on_hurt"):
 		survival.on_hurt(amount)
 	if humanoid:
-		var reacted := false
-		if humanoid.has_method("react_hit"):
+		var reacted := blow >= HEAVY_HIT and act("hit")
+		if not reacted and humanoid.has_method("react_hit"):
 			reacted = humanoid.react_hit()
 		if not reacted:
 			humanoid.rotation.x = -0.38
@@ -349,6 +352,16 @@ func shove(push: Vector3) -> void:
 	velocity += push
 	if camera_rig:
 		camera_rig.add_shake(0.030, 0.012, 9.0)
+	if push.length() >= HEAVY_SHOVE:
+		act("hit")
+
+
+## Show a gesture on the body: "throw", "loot", "consume", "wrap" or "hit" (anim_action_mocap.gd).
+## Cosmetic only, and refused while seated, climbing or down.
+func act(kind: String, seconds := 0.0) -> bool:
+	if dying or health <= 0.0 or traversal or is_instance_valid(ride_vehicle) or not is_physics_processing():
+		return false
+	return humanoid != null and humanoid.actions != null and humanoid.actions.begin(kind, seconds)
 
 
 ## Down on the ground, when someone else's game says so.
@@ -587,6 +600,7 @@ func drink_tonic(seconds: float) -> bool:
 	if health <= 0.0:
 		return false
 	tonic_left = maxf(tonic_left, seconds)
+	act("consume")
 	_tac_left = _tac_pool()
 	brawl.stamina = brawl.max_stamina()
 	return true
@@ -2131,7 +2145,7 @@ func net_state() -> Dictionary:
 		"w": weapon,
 		"dn": dying,
 		"lamp": Zombie.Variants.lamp_lit(self),  # Sleepers wake to it, whoever runs them.
-	}.merged(_move_tech_net())
+	}.merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
 
 
 ## The tactical move being shown (slide, dive, prone, vault, mantle) and how far into it,

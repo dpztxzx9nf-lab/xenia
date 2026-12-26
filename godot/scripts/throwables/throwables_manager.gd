@@ -326,6 +326,8 @@ func _launch(thing: Node3D, speed: float, lift: float, way: Vector3) -> void:
 	var aim := way if way != Vector3.ZERO else _aim()
 	thing.launch(_hand(), aim.normalized() * speed + Vector3.UP * lift + _player.velocity * 0.5, _ground_at, skip)
 	WorldSfx.play_3d("melee_swing_light", _hand(), -14.0, 20.0)
+	if _player and _player.has_method("act"):
+		_player.act("throw")
 
 
 func throw_molotov(way := Vector3.ZERO) -> Molotov:

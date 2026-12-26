@@ -718,6 +718,8 @@ func use_fire() -> bool:
 		say("Venison cooked  x%d" % cooked_meat, MEAT_TINT)
 	elif cooked_meat > 0 and own_health and player.heal(COOKED_HEALS) > 0.0:
 		cooked_meat -= 1
+		if player and player.has_method("act"):
+			player.act("consume")
 		WorldSfx.play_pickup(player.global_position)
 		say("That was good", GREEN)
 	else:

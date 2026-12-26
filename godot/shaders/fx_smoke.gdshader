@@ -31,5 +31,5 @@ void vertex() {
 void fragment() {
 	float from_middle = length(UV * 2.0 - 1.0);
 	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a * faded * (1.0 - smoothstep(0.55, 1.0, from_middle));
+	ALPHA = COLOR.a * faded * pow(1.0 - smoothstep(0.10, 1.0, from_middle), 1.3);
 }

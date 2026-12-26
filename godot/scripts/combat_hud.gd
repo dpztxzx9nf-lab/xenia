@@ -3,6 +3,7 @@ extends Control
 ## Shared by the range and live play: hit marks, damage numbers, the reload bar and where
 ## incoming damage came from. Draw in reticle space without spawning labels or tweens.
 const Prefs = preload("res://scripts/hud_preferences.gd")
+const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const LIFE := 0.46
 const INK := Color("17141D")
 const GOLD := Color("FFC23D")
@@ -11,9 +12,11 @@ const BLUE := Color("1FA8FF")
 const CRIMSON := Color("DC143C")
 const ICE := Color("8CF4FF")
 const HEAD_BEAT := 0.055  # Seconds from the first tick of a headshot to the second.
-const BODY_TIME := 0.20
+const BODY_TIME := 0.18
+const ARMOR_TIME := 0.24
 const HEAD_TIME := 0.32
 const KILL_TIME := 0.46
+const KILL_GAUGE := 3.6  # Pixels each of the two bars of a kill stands off the diagonal.
 const KILL_BEAT := 0.08  # And between the two pulses of a kill, as in the sound of one.
 const BREAK_TIME := 0.42
 const EDGE := 1.4  # Pixels of dark edge, so a mark is as clear on snow as in a cellar.
@@ -129,12 +132,21 @@ func _follow_marks(delta: float) -> void:
 
 
 func marking() -> bool:
-	return _hit_age < (HEAD_TIME if _headshot() else BODY_TIME) or _kill_age < KILL_TIME or _break_age < BREAK_TIME
+	return _hit_age < _hit_time() or _kill_age < KILL_TIME or _break_age < BREAK_TIME
 
 
 # The range decides on a headshot after the hit is marked, and says so with the tint.
 func _headshot() -> bool:
 	return _player.hit_was_head or _player.hit_marker_tint == GOLD
+
+
+## Gear or a shield took the last hit.
+func _stopped() -> bool:
+	return not _headshot() and _player.hit_marker_tint == HitFeedback.TINTS[HitFeedback.Kind.ARMOR]
+
+
+func _hit_time() -> float:
+	return HEAD_TIME if _headshot() else (ARMOR_TIME if _stopped() else BODY_TIME)
 
 
 func _draw() -> void:
@@ -145,7 +157,7 @@ func _draw() -> void:
 		_draw_break(quiet)
 	if _kill_age < KILL_TIME and (_kill_age < 0.25 or _kill_age <= _hit_age + 0.05):
 		_draw_kill(quiet)
-	elif _hit_age < (HEAD_TIME if _headshot() else BODY_TIME):
+	elif _hit_age < _hit_time():
 		_draw_hit(quiet)
 	elif _player.hit_marker > 0.0 and _kill_age >= KILL_TIME and _break_age >= BREAK_TIME:
 		# A saw holds the mark open for as long as it cuts.
@@ -193,12 +205,17 @@ func _draw_hit(quiet: bool) -> void:
 			var again := 1.0 if quiet else punch(beat, 0.55)
 			_ticks(12.0 + 15.0 * again, 9.0, 5.4, _faded(CRIMSON, alpha))
 		return
-	var jump := 1.0 if quiet else punch(_hit_age, 0.40)
-	_ticks(9.0 * jump, 12.0, 3.6, _faded(_player.hit_marker_tint, (1.0 - smoothstep(0.55, 1.0, _hit_age / BODY_TIME)) * (0.65 if quiet else 1.0)))
+	var stopped := _stopped()
+	var jump := 1.0 if quiet else punch(_hit_age, 0.50)
+	var solid := (1.0 - smoothstep(0.45, 1.0, _hit_age / _hit_time())) * (0.65 if quiet else 1.0)
+	_ticks(9.0 * jump, 9.0 if stopped else 12.0, 3.6, _faded(_player.hit_marker_tint, solid))
+	if stopped:
+		# Each tick runs into a plate, so it is told from a plain hit by shape as well as colour.
+		_plates(21.5 * jump, 15.0, 3.4, _faded(_player.hit_marker_tint, solid))
 
 
-## Long red ticks that slam in from outside twice, with gold at the tips, and a thin ring that
-## leaves them on the second beat. Heavier than any hit. Reduced flashes holds them still.
+## Long double bars of red that slam in from outside twice, with gold at the tips, and a thin
+## ring that leaves them on the second beat. Heavier than any hit. Reduced flashes holds them still.
 func _draw_kill(quiet: bool) -> void:
 	var pulse := kill_pulse(_kill_age)
 	var close := 1.0 if quiet else pulse.x
@@ -207,8 +224,8 @@ func _draw_kill(quiet: bool) -> void:
 	if not quiet and ring > 0.0 and ring < 1.0:
 		var out := 1.0 - pow(1.0 - ring, 3.0)
 		draw_arc(Vector2.ZERO, lerpf(14.0, 38.0, out), 0.0, TAU, 40, _faded(RED, 0.60 * (1.0 - ring)), lerpf(3.0, 1.0, out), true)
-	_ticks(8.0 * close, 16.0, 5.4, _faded(RED, alpha))
-	_ticks(8.0 * close + 18.5, 5.5, 5.4, _faded(GOLD, alpha))
+	_ticks(8.0 * close, 19.0, 4.4, _faded(RED, alpha), KILL_GAUGE)
+	_ticks(8.0 * close + 21.5, 5.5, 4.4, _faded(GOLD, alpha), KILL_GAUGE)
 	if _kill_was_head:
 		for side in SIDES:
 			_shard(side * (24.0 * close), side, 5.0, _faded(GOLD, alpha))
@@ -233,18 +250,31 @@ func _draw_break(quiet: bool) -> void:
 				draw_line(side * 25.0 + flank * turn * 3.0, side * 19.0 + flank * turn * 15.0, _faded(ICE, whole), 2.6, true)
 
 
-## Four diagonal ticks, wide at the reticle and narrow at the tip.
-func _ticks(gap: float, length: float, width: float, color: Color) -> void:
+## Four diagonal ticks, wide at the reticle and narrow at the tip. With a gauge each is a pair
+## of bars, that far to either side.
+func _ticks(gap: float, length: float, width: float, color: Color, gauge: float = 0.0) -> void:
 	var dark := Color(INK, color.a * 0.6)
 	for ray in CORNERS:
-		_tick(ray, gap - EDGE, length + EDGE * 2.0, width + EDGE * 2.0, dark)
-		_tick(ray, gap, length, width, color)
+		_tick(ray, gap - EDGE, length + EDGE * 2.0, width + EDGE * 2.0, dark, gauge)
+		if gauge > 0.0:
+			_tick(ray, gap - EDGE, length + EDGE * 2.0, width + EDGE * 2.0, dark, -gauge)
+			_tick(ray, gap, length, width, color, -gauge)
+		_tick(ray, gap, length, width, color, gauge)
 
 
-func _tick(ray: Vector2, gap: float, length: float, width: float, color: Color) -> void:
+## A short bar across the end of every tick.
+func _plates(gap: float, across: float, width: float, color: Color) -> void:
+	var dark := Color(INK, color.a * 0.6)
+	for ray in CORNERS:
+		var flank := ray.orthogonal() * across * 0.5
+		draw_line(ray * gap - flank * 1.12, ray * gap + flank * 1.12, dark, width + EDGE * 2.0, true)
+		draw_line(ray * gap - flank, ray * gap + flank, color, width, true)
+
+
+func _tick(ray: Vector2, gap: float, length: float, width: float, color: Color, aside: float = 0.0) -> void:
 	var flank := ray.orthogonal() * width * 0.5
-	var near := ray * gap
-	var far := ray * (gap + length)
+	var near := ray * gap + ray.orthogonal() * aside
+	var far := ray * (gap + length) + ray.orthogonal() * aside
 	_quad[0] = near + flank
 	_quad[1] = far + flank * 0.55
 	_quad[2] = far - flank * 0.55

@@ -11,15 +11,14 @@ func _ready() -> void:
 
 
 ## The same case in a darker, shinier brass, because here it is seen from close up.
-func shape(radius: float, length: float, shotgun: bool) -> void:
-	super(radius, length, shotgun)
+func shape(radius: float, length: float, shotgun: bool, size: float = 1.0) -> void:
+	super(radius, length, shotgun, size)
 	var brass := StandardMaterial3D.new()
 	brass.albedo_color = Color("A87A34")
 	brass.metallic = 0.35
 	brass.roughness = 0.38
-	for piece: MeshInstance3D in [self, get_child(0)]:
-		if piece != self or not shotgun:
-			piece.material_override = brass
+	brass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	set_surface_override_material(0, brass)
 
 
 func _physics_process(delta: float) -> void:
@@ -36,14 +35,13 @@ func _physics_process(delta: float) -> void:
 	var turn := basis.orthonormalized()
 	turn = turn * Basis(Vector3.RIGHT, delta * _spin.x) * Basis(Vector3.UP, delta * _spin.y) * Basis(Vector3.FORWARD, delta * _spin.z)
 	basis = turn.scaled(scale)
-	var lying := _radius()
+	var lying := girth
 	if position.y > lying or vel.y > 0.0:
 		return
 	position.y = lying
-	if not _clinked:
-		_clinked = true
-		WorldSfx.play_shell(global_position)
 	_bounces += 1
+	if _bounces == 1:
+		WorldSfx.play_shell(global_position, hull, girth)
 	var hit := -vel.y
 	_resting = _bounces > 3 or hit < 0.45
 	vel = Vector3(vel.x * 0.55, hit * 0.36, vel.z * 0.55)
@@ -54,7 +52,3 @@ func _physics_process(delta: float) -> void:
 		along.y = 0.0
 		along = along.normalized() if along.length() > 0.01 else Vector3.RIGHT
 		basis = Basis(along.cross(Vector3.UP), along, Vector3.UP)
-
-
-func _radius() -> float:
-	return (mesh as CylinderMesh).bottom_radius if mesh is CylinderMesh else 0.005

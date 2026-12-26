@@ -36,7 +36,8 @@ const TAKES := {
 	"land_dirt": 2, "land_grass": 2, "land_concrete": 2, "land_metal": 2, "land_wood": 2, "jump": 2,
 	"impact_flesh": 4, "impact_headshot": 3,
 	"zombie_groan": 5, "zombie_aggro": 3, "zombie_death": 3, "zombie_hurt": 4, "zombie_howl": 2, "zombie_shuffle": 5,
-	"mark_hit": 3, "mark_headshot": 3, "mark_armor": 3, "mark_kill": 2,
+	"mark_hit": 3, "mark_headshot": 3, "mark_armor": 3, "mark_crack": 3, "mark_kill": 2,
+	"shell_hull": 3,
 }
 
 ## What a player's own shot did. Each has a voice to itself, so full-auto fire can neither cut one
@@ -45,6 +46,7 @@ const MARKS := {
 	"hit": {"db": -3.0, "gap": 30},
 	"headshot": {"db": -3.0, "gap": 60},
 	"armor": {"db": -3.5, "gap": 45},
+	"crack": {"db": -2.5, "gap": 90},
 	"kill": {"db": -2.0, "gap": 90},
 }
 
@@ -166,13 +168,15 @@ func _pick(clip: String) -> AudioStream:
 	return takes[next]
 
 
-func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: float = 42.0, unit_size: float = 8.0) -> void:
+func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: float = 42.0, unit_size: float = 8.0) -> AudioStreamPlayer3D:
 	if silent:
-		return
+		return null
 	var stream := _pick(clip)
 	if stream == null:
-		return
-	_start_3d(_take_3d(), stream, at, volume_db, max_distance, unit_size)
+		return null
+	var voice := _take_3d()
+	_start_3d(voice, stream, at, volume_db, max_distance, unit_size)
+	return voice
 
 
 ## A sound worked out by the game itself rather than loaded.
@@ -290,12 +294,15 @@ func play_impact(kind: String, at: Vector3) -> void:
 			play_3d("impact_dirt", at, -11.0, 36.0, 7.0)
 
 
-func play_shell(at: Vector3) -> void:
+## An empty case landing. A plastic hull knocks instead of ringing, and a fat case sounds lower.
+func play_shell(at: Vector3, hull: bool = false, girth: float = 0.005, again: bool = false) -> void:
 	var now := Time.get_ticks_msec()
 	if now - _last_shell_ms < SHELL_GAP_MS:
 		return
 	_last_shell_ms = now
-	play_3d("shell_clink", at, -18.5, 16.0, 3.4)
+	var voice := play_3d("shell_hull" if hull else "shell_clink", at, (-16.5 if hull else -18.5) - (6.0 if again else 0.0), 16.0, 3.4)
+	if voice:
+		voice.pitch_scale *= (1.0 if hull else clampf(pow(0.005 / maxf(girth, 0.001), 0.35), 0.72, 1.10)) * (1.08 if again else 1.0)
 
 
 func zombie_groan(at: Vector3) -> bool:

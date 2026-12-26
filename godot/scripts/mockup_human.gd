@@ -570,7 +570,7 @@ func _pose_long_gun(delta: float) -> void:
 		pad = shoulder_r + up * 0.075 + forward * 0.02 + side * 0.005
 	# Recoil is mostly a pivot against the pad. The stock gives only a little.
 	var shove: Vector3 = _rifle.recoil()
-	pad -= forward * shove.x * 0.35
+	pad -= forward * shove.x * 0.50
 	pad -= forward * change * float(WeaponHandling.DEFS[_weapon].get("back", 0.0))
 	var angle := lerpf(-0.055, _aim_pitch, aim) + shove.y * 0.7 - change * 0.18
 	var barrel := forward * cos(angle) + up * sin(angle)

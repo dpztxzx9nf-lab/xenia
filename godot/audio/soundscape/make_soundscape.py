@@ -256,6 +256,19 @@ def weapons():
             save(title, out, -4.0, 1.3)
 
 
+# Spent hulls. Brass has a recording of its own in ../sfx.
+
+def hulls():
+    for title in takes("shell_hull", 3):
+        # Hollow plastic on the ground, and the faint tick of its brass head.
+        t = clock(0.16)
+        root = near(620, 0.07)
+        out = ring(t, [(root, 0.9, 0.011), (root * 1.94, 0.5, 0.007), (root * 3.3, 0.2, 0.004)]) + noise(len(t), 700, 3600) * np.exp(-t / 0.0035) * 0.4
+        tick = clock(0.05)
+        put(out, ring(tick, [(near(3900, 0.04), 0.16, 0.009), (near(6100, 0.04), 0.09, 0.006)]), near(0.012, 0.3))
+        save(title, out, -5.0, 1.1)
+
+
 # What the player's own shots tell them
 
 def feedback():
@@ -278,9 +291,21 @@ def feedback():
         out = ring(t, [(root, 0.8, 0.030), (root * 1.71, 0.65, 0.024), (root * 2.63, 0.45, 0.017), (root * 4.09, 0.28, 0.010)])
         out += noise(len(t), 900, 6500) * np.exp(-t / 0.005) * 0.55 + drop(t, 260, 130, 0.01, 0.022) * 0.8
         save(title, out, -4.5, 1.5)
+    for title in takes("mark_crack", 3):
+        # The plate gives way: a dry snap, then a bright split a moment later and bits falling.
+        t = clock(0.30)
+        out = noise(len(t), 1800, 12000) * np.exp(-t / 0.0024) * 0.9 + drop(t, 340, 150, 0.008, 0.024) * 0.8
+        split = clock(0.22)
+        root = near(1760, 0.03)
+        glass = ring(split, [(root, 0.7, 0.040), (root * 1.53, 0.6, 0.032), (root * 2.31, 0.45, 0.022), (root * 3.47, 0.28, 0.013)])
+        glass += noise(len(split), 3000, 13000) * np.exp(-split / 0.004) * 0.7 + grains(len(split), 3500, 11000, 16, 0.035) * 0.22
+        put(out, glass * np.minimum(1, split / 0.0004), near(0.022, 0.1), 0.85)
+        save(title, out, -4.0, 1.4)
     for title in takes("mark_kill", 2):
         t = clock(0.42)
-        out = drop(t, 240, 118, 0.012, 0.030) * 0.8 + noise(len(t), 900, 5000) * np.exp(-t / 0.004) * 0.3
+        # A short low thump under it, felt more than heard.
+        out = drop(t, 132, 58, 0.020, 0.060) * 0.75
+        out += drop(t, 240, 118, 0.012, 0.030) * 0.8 + noise(len(t), 900, 5000) * np.exp(-t / 0.004) * 0.3
         for at, hz, level in ((0.028, 587.3, 0.42), (0.092, 880.0, 0.60)):
             tone = clock(0.32)
             put(out, ring(tone, [(hz, 1.0, 0.075), (hz * 2.0, 0.28, 0.040), (hz * 2.76, 0.16, 0.022), (hz * 5.4, 0.05, 0.010)]) * np.minimum(1, tone / 0.0015), at, level)
@@ -498,6 +523,7 @@ def dead():
 
 if __name__ == "__main__":
     weapons()
+    hulls()
     feedback()
     course()
     feet()

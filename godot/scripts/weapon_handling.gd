@@ -67,6 +67,8 @@ const RECOIL := {
 }
 
 const LIFT := -1.12
+## Seen from outside the gun comes back level with hardly a dip, so the arms never wobble.
+const BODY_DAMP := 0.76
 const BOLT_START := 0.12
 const BOLT_END := 0.95
 
@@ -378,60 +380,69 @@ static func flash_size(kind: String) -> float:
 
 ## Recoil at this moment: [push back, muzzle rise, roll].
 static func recoil(kind: String, elapsed: float) -> Vector3:
-	var feel: Array = RECOIL.get(kind, [0.02, 0.02, 0.0, 0.12])
-	if elapsed < 0.0 or elapsed > float(feel[3]) * 3.0:
+	var gun: Array = RECOIL.get(kind, [0.02, 0.02, 0.0, 0.12])
+	if elapsed < 0.0 or elapsed > float(gun[3]) * 3.0:
 		return Vector3.ZERO
-	# A sharp hit, then a slower return. The push peaks first and the muzzle climbs just after it.
-	var settle := float(feel[3])
-	var push := _pulse(elapsed, settle * 0.14)
-	var rise := _pulse(elapsed, settle * 0.24)
-	return Vector3(float(feel[0]) * push, float(feel[1]) * rise, float(feel[2]) * rise)
+	# A sharp hit and a quick return. The push peaks first and the muzzle climbs just after it.
+	var settle := float(gun[3])
+	var push := _spring(elapsed, settle * 0.18, BODY_DAMP)
+	var rise := _spring(elapsed, settle * 0.24, BODY_DAMP)
+	return Vector3(float(gun[0]) * push, float(gun[1]) * rise, float(gun[2]) * rise)
 
 
 ## The character of each kind of gun's kick in first person. This moves the picture only.
 ## push, climb, roll: how much harder it hits than the body shows it. turn: how far it wanders
-## to the side. damp: how soon the spring dies out; a low one dips past level and rocks back.
+## to the side. snap: how much faster than its RECOIL time it is thrown back and returns.
+## damp: how soon the spring dies out; a low one dips past level and rocks back.
 ## jolt: how much of a bolt, slide or magazine slamming home is felt in the hands.
 ## aim_push, aim_climb: what is left of the push and of the climb behind the sights.
+## aim_damp: the damping there, high enough that the sight bounces once and is back on.
 ## The rest is the view itself. attack: how fast it takes up a shot (per second).
 ## tail: how much faster it comes back once firing stops. tilt: how far it rolls, as a share
 ## of the climb. tilt_rate, tilt_damp: the spring that levels it again (Hz, damping).
 const FEEL := {
-	"pistol": {"push": 1.15, "climb": 1.12, "roll": 1.10, "turn": 0.28, "damp": 0.46, "jolt": 0.95, "aim_push": 0.60, "aim_climb": 0.44,
-		"attack": 170.0, "tail": 1.65, "tilt": 0.20, "tilt_rate": 6.5, "tilt_damp": 0.55},
-	"smg": {"push": 1.25, "climb": 1.10, "roll": 1.35, "turn": 0.70, "damp": 0.62, "jolt": 0.85, "aim_push": 0.55, "aim_climb": 0.36,
-		"attack": 170.0, "tail": 1.90, "tilt": 0.24, "tilt_rate": 7.5, "tilt_damp": 0.62},
-	"rifle": {"push": 1.30, "climb": 1.18, "roll": 1.15, "turn": 0.42, "damp": 0.54, "jolt": 1.05, "aim_push": 0.55, "aim_climb": 0.38,
-		"attack": 150.0, "tail": 1.75, "tilt": 0.20, "tilt_rate": 6.0, "tilt_damp": 0.58},
-	"shotgun": {"push": 1.40, "climb": 1.30, "roll": 1.40, "turn": 0.20, "damp": 0.42, "jolt": 1.50, "aim_push": 0.50, "aim_climb": 0.42,
-		"attack": 130.0, "tail": 1.65, "tilt": 0.18, "tilt_rate": 4.0, "tilt_damp": 0.46},
-	"sniper": {"push": 1.35, "climb": 1.28, "roll": 1.10, "turn": 0.14, "damp": 0.48, "jolt": 1.35, "aim_push": 0.50, "aim_climb": 0.40,
-		"attack": 110.0, "tail": 1.65, "tilt": 0.13, "tilt_rate": 3.4, "tilt_damp": 0.52},
-	"heavy": {"push": 1.45, "climb": 1.05, "roll": 1.55, "turn": 0.55, "damp": 0.70, "jolt": 1.40, "aim_push": 0.60, "aim_climb": 0.34,
-		"attack": 130.0, "tail": 1.65, "tilt": 0.22, "tilt_rate": 4.6, "tilt_damp": 0.72},
+	"pistol": {"push": 1.20, "climb": 1.15, "roll": 1.10, "turn": 0.26, "snap": 1.35, "damp": 0.56, "jolt": 0.95, "aim_push": 0.62, "aim_climb": 0.38, "aim_damp": 0.80,
+		"attack": 230.0, "tail": 2.00, "tilt": 0.20, "tilt_rate": 8.0, "tilt_damp": 0.62},
+	"smg": {"push": 1.30, "climb": 1.10, "roll": 1.35, "turn": 0.62, "snap": 1.25, "damp": 0.68, "jolt": 0.85, "aim_push": 0.58, "aim_climb": 0.30, "aim_damp": 0.86,
+		"attack": 230.0, "tail": 2.25, "tilt": 0.24, "tilt_rate": 9.0, "tilt_damp": 0.70},
+	"rifle": {"push": 1.36, "climb": 1.18, "roll": 1.15, "turn": 0.38, "snap": 1.28, "damp": 0.62, "jolt": 1.05, "aim_push": 0.58, "aim_climb": 0.32, "aim_damp": 0.84,
+		"attack": 205.0, "tail": 2.10, "tilt": 0.20, "tilt_rate": 7.4, "tilt_damp": 0.66},
+	"shotgun": {"push": 1.48, "climb": 1.34, "roll": 1.40, "turn": 0.20, "snap": 1.20, "damp": 0.50, "jolt": 1.50, "aim_push": 0.54, "aim_climb": 0.38, "aim_damp": 0.74,
+		"attack": 180.0, "tail": 1.90, "tilt": 0.18, "tilt_rate": 5.0, "tilt_damp": 0.54},
+	"dmr": {"push": 1.38, "climb": 1.24, "roll": 1.10, "turn": 0.18, "snap": 1.28, "damp": 0.58, "jolt": 1.15, "aim_push": 0.54, "aim_climb": 0.34, "aim_damp": 0.82,
+		"attack": 180.0, "tail": 2.00, "tilt": 0.15, "tilt_rate": 5.4, "tilt_damp": 0.62},
+	"sniper": {"push": 1.42, "climb": 1.30, "roll": 1.10, "turn": 0.14, "snap": 1.16, "damp": 0.54, "jolt": 1.35, "aim_push": 0.54, "aim_climb": 0.36, "aim_damp": 0.78,
+		"attack": 150.0, "tail": 1.85, "tilt": 0.13, "tilt_rate": 4.2, "tilt_damp": 0.58},
+	"heavy": {"push": 1.50, "climb": 1.05, "roll": 1.55, "turn": 0.50, "snap": 1.15, "damp": 0.74, "jolt": 1.40, "aim_push": 0.62, "aim_climb": 0.30, "aim_damp": 0.86,
+		"attack": 175.0, "tail": 1.90, "tilt": 0.22, "tilt_rate": 5.6, "tilt_damp": 0.76},
+	# Launchers, the crossbow, and anything not named below.
+	"special": {"push": 1.30, "climb": 1.10, "roll": 1.20, "turn": 0.25, "snap": 1.10, "damp": 0.64, "jolt": 1.35, "aim_push": 0.55, "aim_climb": 0.36, "aim_damp": 0.80,
+		"attack": 150.0, "tail": 1.80, "tilt": 0.16, "tilt_rate": 4.6, "tilt_damp": 0.64},
 }
 const FEEL_OF := {
+	"m4": "rifle", "ak": "rifle", "scar": "rifle",
 	"rattler": "smg", "uzi": "smg", "mpx": "smg", "glock": "pistol", "deagle": "pistol", "revolver": "pistol",
-	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "svch": "sniper", "bolt": "sniper", "cal50": "sniper",
-	"lmg_tan": "heavy", "rpg": "heavy", "crossbow": "sniper",
+	"mossberg": "shotgun", "mac1014": "shotgun", "sawed_off": "shotgun", "svch": "dmr", "bolt": "sniper", "cal50": "sniper",
+	"lmg_tan": "heavy",
 }
 
 
 static func feel(kind: String) -> Dictionary:
-	return FEEL[FEEL_OF.get(kind, "rifle")]
+	return FEEL[FEEL_OF.get(kind, "special")]
 
 
 ## One shot's kick in first person at this age: push back, muzzle rise, roll and turn.
-## `side` is from -1 to 1 and says which way this shot wanders.
-static func kick(kind: String, age: float, side: float) -> Vector4:
+## `side` is from -1 to 1 and says which way this shot wanders. `aimed` is how far the sights are
+## up, from 0 to 1: behind them the spring is stiffer, so the sight is soon back on.
+static func kick(kind: String, age: float, side: float, aimed: float = 0.0) -> Vector4:
 	var gun: Array = RECOIL.get(kind, [0.02, 0.02, 0.0, 0.12])
-	var settle := float(gun[3])
-	if age < 0.0 or age > settle * 4.0:
+	if age < 0.0 or age > float(gun[3]) * 4.0:
 		return Vector4.ZERO
 	var own := feel(kind)
-	var damp := float(own["damp"])
+	var settle := float(gun[3]) / float(own["snap"])
+	var damp := lerpf(float(own["damp"]), float(own["aim_damp"]), aimed)
 	# The push lands first and is held; the muzzle climbs just after it and rocks back past level.
-	var push := _spring(age, settle * 0.14, minf(damp + 0.20, 0.85)) * float(gun[0]) * float(own["push"])
+	var push := _spring(age, settle * 0.14, clampf(damp + 0.20, 0.0, 0.88)) * float(gun[0]) * float(own["push"])
 	var rise := _spring(age, settle * 0.24, damp)
 	var climb := rise * float(gun[1]) * float(own["climb"])
 	return Vector4(push, climb, rise * float(gun[2]) * float(own["roll"]) * side, climb * float(own["turn"]) * side)
@@ -465,11 +476,6 @@ const JOLTS := {
 	"cylinder_open": Vector3(-0.005, 0.0, 0.0), "cylinder_eject": Vector3(0.0, 0.004, 0.006), "cylinder_close": Vector3(0.006, 0.002, 0.0), "cylinder_load": Vector3(0.0, 0.0, -0.005),
 	"crossbow_latch": Vector3(0.0, 0.0, 0.009), "crossbow_seat": Vector3(0.0, 0.0, 0.004), "rocket_lock": Vector3(0.003, 0.0, 0.008),
 }
-
-
-static func _pulse(elapsed: float, peak: float) -> float:
-	var t := (elapsed + 0.004) / peak
-	return t * exp(1.0 - t)
 
 
 static func sample(track: Array, at: float, fallback: float = 0.0) -> float:

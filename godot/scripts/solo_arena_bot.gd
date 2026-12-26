@@ -242,5 +242,6 @@ func _make_shot_fx()->void:
 
 
 func _draw_shot(_from:Vector3,to:Vector3)->void:
+	humanoid.fire()
 	if _visual_shots:
 		_visual_shots.enqueue([to],WeaponHandling.flash_size(weapon_id),weapon_id)

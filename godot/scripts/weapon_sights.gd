@@ -66,10 +66,15 @@ static func scoped(kind: String) -> bool:
 	return not spec.is_empty() and spec["type"] == "scope"
 
 
+## Every weapon's sights come up this much sooner than its own time says. One number, so the
+## lighter guns stay quicker than the heavy ones by as much as ever.
+const RAISE_PACE := 0.82
+
+
 ## Seconds to bring the sights up.
 static func raise_time(kind: String) -> float:
 	var spec := gun(kind)
-	return float(spec["time"]) if not spec.is_empty() else 0.2
+	return float(spec["time"]) * RAISE_PACE if not spec.is_empty() else 0.2
 
 
 static func zoom(kind: String) -> float:

@@ -38,7 +38,8 @@ var _send: Callable  # On the server: hand a message to everyone.
 var _was_keeper := false
 var _send_wait := 0.0
 var _klaxon_wait := 0.0
-var _asked_at := -1
+const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
+var _unasked := 0.0
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _hum: AudioStreamPlayer3D
@@ -310,7 +311,9 @@ func _process(delta: float) -> void:
 	_tick_hum(near)
 	var alarm: bool = near >= 0 and rules.rows[near]["phase"] == Phase.BREACHING and Sites.into(near, spot).distance_to(Sites.MIDDLE) < 60.0
 	hud.show_breach(rules.rows[near]["left"] if alarm else -1.0, rules.breach_time, inside == near)
-	if _asked_at < Engine.get_process_frames() - 1:
+	# The world asks some thirty times a second. One slow frame is not a silence.
+	_unasked += minf(delta, 0.05)
+	if _unasked > UNASKED:
 		hud.offer("", "")
 
 
@@ -328,7 +331,7 @@ func _tick_hum(near: int) -> void:
 
 ## Every frame that nothing before this wants the key. True if this wants it.
 func tick(free: bool, key: String, pressed: bool) -> bool:
-	_asked_at = Engine.get_process_frames()
+	_unasked = 0.0
 	if not free or _host._riding() or _player.traversal != null or _host.loot and _host.loot._weapon_near():
 		hud.offer("", "")
 		return false

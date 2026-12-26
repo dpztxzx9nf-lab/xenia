@@ -33,6 +33,7 @@ const MOST_DEER := 12
 const MOST_WOLVES := 5
 const MOST_FLOCKS := 14
 const REGROW := 900.0  # Seconds before a hunted herd is whole again.
+const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
 const LOOK_EVERY := 0.5
 const REACH := 2.4
 const DOG_REACH := 2.1
@@ -79,7 +80,7 @@ var _fire_wait := 0.0
 var _query := PhysicsRayQueryParameters3D.new()
 var _pressing := false
 var _held := 0.0
-var _asked := false  # Whether anyone asked for the key since the last frame.
+var _unasked := 0.0  # Seconds since anyone asked for the key.
 var _listening := 0  # Which flocks listen in this frame.
 var _loose := true  # Off, nothing wild is raised by itself. For checks.
 
@@ -123,10 +124,11 @@ func shift_world(by: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
-	if not _asked:
+	# The world asks some thirty times a second. One slow frame is not a silence.
+	_unasked += minf(delta, 0.05)
+	if _unasked > UNASKED:
 		prompt.offer("", "")
 		_pressing = false
-	_asked = false
 	advance(delta)
 	cue.present(delta, here, player_view())
 	_save_wait -= delta
@@ -548,7 +550,7 @@ func say(words: String, tint := GREEN) -> void:
 
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
-	_asked = true
+	_unasked = 0.0
 	here = to_local(player.global_position)
 	var target := _target() if free else []
 	if target.is_empty():

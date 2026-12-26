@@ -54,6 +54,7 @@ const YARD := 20.0  # From the middle, everything within the walls.
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const LIGHTS_NEAR := 120.0
 const DRAWN_NEAR := 220.0
+const STIRS_NEAR := 145.0  # WorldPerfCuller puts the yards away before this.
 const SHELL_SEEN := 1200.0
 const DETAIL_SEEN := 240.0
 const RAISE_SECONDS := 2.4
@@ -89,6 +90,8 @@ var dressing: Dressing
 var watch: Dictionary = {}
 
 var _marks: Array[Dictionary] = []
+## Something near the player moves by itself, so present() is wanted in every frame.
+var stirs := true
 var _zone: Node3D
 var _player: CharacterBody3D
 var _no_fake: Node3D
@@ -494,9 +497,11 @@ func present(delta: float) -> void:
 	var night: float = _zone.atmosphere.get_light_trigger_factor()
 	WorldStimuli.darkness = night
 	var here := to_local(_player.global_position)
+	stirs = false
 	for i in bases.size():
 		var base := bases[i]
 		var gap := here.distance_to(base["at"])
+		stirs = stirs or gap < STIRS_NEAR
 		var lit: bool = gap < LIGHTS_NEAR and powered(i)
 		if lit != base["lit"] or lit and absf(night - float(base["night"])) > 0.01:
 			_light(i)

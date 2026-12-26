@@ -32,7 +32,7 @@ var _player: CharacterBody3D
 var _zone: Node3D
 var _landmarks: Node3D
 var _save_wait := SAVE_EVERY
-var _repair_wait := 0.0
+var _repair_at := 0  # When the next stroke of a held repair may fall.
 var _bodies: Array[Node3D] = []
 
 
@@ -68,7 +68,6 @@ func offered() -> String:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	_repair_wait = maxf(_repair_wait - get_process_delta_time(), 0.0)
 	if not free or _player == null:
 		prompt.offer("", "")
 		return
@@ -85,10 +84,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	prompt.offer(key, String(hit["words"]))
 	var holding := Input.is_action_pressed("interact")
-	if pressed or (holding and hit["kind"] == &"repair" and _repair_wait <= 0.0):
+	if pressed or (holding and hit["kind"] == &"repair" and Time.get_ticks_msec() >= _repair_at):
 		_use(hit)
 		if hit["kind"] == &"repair":
-			_repair_wait = 0.35
+			_repair_at = Time.get_ticks_msec() + 350
 		prompt.offer("", "")
 
 

@@ -12,6 +12,7 @@ const HEALTH_FOOT := 24.0
 const BOUNTIES := 64.0  # How far below the middle the bounty list reaches. See trading_hud.gd.
 const MORE := 18.0
 const COLUMNS := 2
+const READ_EVERY := 0.1
 const INK := Color("FFF4D6")
 const SLATE := Color(0.07, 0.09, 0.12, 0.82)
 const TEAL := Color("3FD6C2")
@@ -22,6 +23,8 @@ var world: Node
 var player: Node3D
 var _root: Control
 var _plates: Array[Dictionary] = []
+var _wait := 0.0
+var _drawn: Array = []
 
 
 func setup(host: Node, body: Node3D) -> void:
@@ -45,12 +48,37 @@ func _ready() -> void:
 		Settings.changed.connect(_apply_settings)
 
 
+## Every frame. The plates are read a few times a second, and drawn again only when they differ.
+func tick(delta: float) -> void:
+	visible = not Boot.map_open and not _plates.is_empty()
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	_wait = READ_EVERY
+	var before := _drawn
+	_read()
+	if _drawn != before:
+		_root.queue_redraw()
+
+
+## Now, whatever has changed.
 func refresh() -> void:
+	_read()
+	if _root:
+		_root.queue_redraw()
+
+
+func _read() -> void:
 	_plates = plates()
 	visible = not Boot.map_open and not _plates.is_empty()
-	if _root:
-		_place()
-		_root.queue_redraw()
+	if _root == null:
+		return
+	_place()
+	# All that shows: names, health to a pixel of the bar, metres, and the room there is.
+	var shown: Array = [_root.offset_bottom, _root.scale.y, _root.get_viewport_rect().size.y]
+	for row in _plates:
+		shown.append_array([row["id"], row["name"], roundi(float(row["hp"]) * 1.5), row["downed"], roundi(float(row["gap"])), float(row["gap"]) > 0.5])
+	_drawn = shown
 
 
 ## Stand clear of the health block and of whatever gear is shown over it.

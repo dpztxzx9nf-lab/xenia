@@ -60,8 +60,10 @@ func seat_of(player: Node3D) -> int:
 		return -1
 	if craft and craft.pilot == player:
 		return 0
+	# Asked many times in a frame, so it looks at the seats itself.
 	for i in range(1, seats.size()):
-		if occupant(i) == player:
+		var who: Variant = seats[i].get("player")
+		if is_instance_valid(who) and who == player:
 			return i
 	return -1
 

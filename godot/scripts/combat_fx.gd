@@ -261,6 +261,19 @@ static func dust(host: Node, at: Vector3, size: float) -> void:
 	_kick_up(host, at, 5 + int(size * 6.0), 0.9 + size * 1.6, size)
 
 
+## Grounded melee contact: dirt at the feet, and a few sparks when the weapon is metal.
+static func melee_impact(host: Node, at: Vector3, away: Vector3, metal: bool = false) -> void:
+	dust(host, at, 0.28 if metal else 0.38)
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var near := _legible(host, at)
+	if metal:
+		_sparks(pool, at, away, 4 if _quiet() else 7, 4.4, SPARK, near, 0.55)
+	else:
+		_puffs(pool, at, away, 3, 1.1, DUST, 0.038 * near)
+
+
 ## Dirt thrown out in a ring where two fists hit the ground.
 static func slam(host: Node, at: Vector3, radius: float) -> void:
 	if host == null:

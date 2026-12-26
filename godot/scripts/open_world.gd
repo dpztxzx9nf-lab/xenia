@@ -1011,6 +1011,7 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	node.hit_from = player.global_position
 	node.hit_by = player.weapon
 	node.struck_how = how
+	node.hit_dir = Zombie.blow_dir(player) if zone_hit == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(player.weapon) else Vector3.ZERO
 	node.show_hit(zone_hit)
 	if zone_hit == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
@@ -1041,6 +1042,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0) -> bool
 		zombie.hit_from = shooter.global_position
 	zombie.hit_by = _weapon_of(by)
 	zombie.struck_how = clampi(how, 0, Zombie.Melee.How.SLAM)
+	zombie.hit_dir = Zombie.blow_dir(shooter) if shooter and (zone_hit == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(zombie.hit_by)) else Vector3.ZERO
 	if shooter and not zone.in_camp(shooter.global_position):
 		zombie.provoke(shooter)
 	if not zombie.take_hit(minf(amount, MAX_HIT), zone_hit):
@@ -1305,6 +1307,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	elif by != Net.local_id:
 		_note_traffic(zombie)
 	zombie.hit_by = _weapon_of(by)
+	zombie.hit_dir = Zombie.blow_dir(killer) if killer and (zone_hit == Zombie.Zone.MELEE or Weapons.is_melee(zombie.hit_by)) else Vector3.ZERO
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:

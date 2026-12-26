@@ -979,7 +979,10 @@ func _bite(weight: float) -> void:
 		humanoid.catch_swing(held)
 	if camera_rig and camera_rig.has_method("add_shake"):
 		var punch := stick * weight * (0.95 if _how == Melee.How.SMASH else 0.55)
-		camera_rig.add_shake(punch, punch * 0.75 * (1.0 if humanoid.swing_side() % 2 == 0 else -1.0), 11.0)
+		var side := 1.0 if humanoid.swing_side() % 2 == 0 else -1.0
+		camera_rig.add_shake(punch, punch * 0.75 * side, 11.0)
+		# Follow-through: the view keeps travelling with the swing for a beat after contact.
+		camera_rig.add_shake(punch * 0.35, punch * 1.05 * side, 7.0)
 
 
 func _tick_saw(delta: float, gun: Dictionary) -> void:
@@ -1499,6 +1502,14 @@ func _mark_hit(zone: int, amount: float) -> void:
 	hit_damage.emit(amount, hit_marker_tint)
 	if _audio:
 		_audio.play_cue("headshot" if zone == Zombie.Zone.HEAD else ("armor" if stopped else "hit"))
+	if zone == Zombie.Zone.HEAD:
+		headshot_felt()
+
+
+## Distinct headshot feedback: a short camera hitch on top of the gold hit mark.
+func headshot_felt() -> void:
+	if camera_rig and camera_rig.has_method("add_shake"):
+		camera_rig.add_shake(0.014, 0.006, 16.0)
 
 
 func confirm_kill() -> void:
@@ -1528,6 +1539,13 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		node.hit_by = "" if zone == Zombie.Zone.BLAST else (with if with != "" else weapon)
 		node.struck_how = _how
 		node.hit_at = _contact
+		node.hit_from = global_position
+		var melee_blow := zone == Zombie.Zone.MELEE or with == "kick" or Weapons.is_melee(weapon)
+		if melee_blow:
+			var aim := _aim()
+			node.hit_dir = aim["dir"] if not aim.is_empty() else cam_forward
+		else:
+			node.hit_dir = Vector3.ZERO
 	_contact = Vector3.ZERO
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
 	if zone == Zombie.Zone.MELEE:

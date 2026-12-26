@@ -89,6 +89,8 @@ static var sight := 1.0  # How far zombies see, as a share of clear weather.
 static var hushed: Callable
 ## 0 by day and 1 at full night. Only a world with an hour of its own sets it.
 static var darkness := 0.0
+## Optional. Called with a place, returns true under the ground, where it is always night.
+static var buried: Callable
 
 static var _sounds: Array[Stimulus] = []
 static var _lures: Dictionary[int, Stimulus] = {}
@@ -102,6 +104,7 @@ static func reset() -> void:
 	_lures.clear()
 	_beams.clear()
 	hushed = Callable()
+	buried = Callable()
 	darkness = 0.0
 	_skipped = 0.0
 	clear_weather()
@@ -111,6 +114,11 @@ static func clear_weather() -> void:
 	rain = 0.0
 	thunder = 0.0
 	sight = 1.0
+
+
+## How dark it is at a place, from 0 to 1.
+static func gloom_at(spot: Vector3) -> float:
+	return 1.0 if darkness < 1.0 and buried.is_valid() and bool(buried.call(spot)) else darkness
 
 
 ## How much of its usual reach a footstep has in this rain.

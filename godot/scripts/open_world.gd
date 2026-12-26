@@ -387,6 +387,7 @@ func _furnish() -> void:
 	poi_gens = PoiGenerators.new()
 	poi_gens.setup(zone, player)
 	add_child(poi_gens)
+	night_lights.feed = poi_gens.feed
 	stash = StashLockers.new()
 	stash.setup(zone, player)
 	stash.generators = poi_gens
@@ -474,6 +475,10 @@ func _furnish() -> void:
 func _give_field_kit() -> void:
 	WorldStimuli.reset()
 	WorldStimuli.hushed = zone.in_camp
+	# In a bunker or a drain it is dark at noon as well.
+	WorldStimuli.buried = func(at: Vector3) -> bool:
+		var spot: Vector3 = zone.to_local(at)
+		return spot.y < zone.height_at(spot.x, spot.z) - 1.0
 	field_kit = FieldKit.new()
 	field_kit.world = self
 	field_kit.chat_has_key = func() -> bool: return _world_chat != null and _world_chat.active
@@ -1948,6 +1953,11 @@ func _ask_gen(act: String, i: int) -> void:
 	if poi_gens == null or player == null:
 		return
 	var here: Vector3 = zone.to_local(player.global_position)
+	if act == "flip" and not is_keeper and not poi_gens.shares_breakers:
+		# Whoever keeps this world knows of no breakers yet, so this one is the player's own.
+		if poi_gens.flip(i, here):
+			poi_gens.toast_box(i)
+		return
 	if Net.using_dedicated:
 		if act == "resupply":
 			Net.send({"op": "poi_resupply", "i": i})
@@ -1987,9 +1997,14 @@ func _apply_gen(act: String, i: int, spot: Vector3, mine: bool) -> void:
 		return
 	if not poi_gens.apply(act, i, spot):
 		return
-	poi_gens.toast(i, true)
+	if act == "flip":
+		poi_gens.toast_box(i)
+		if not Net.peers.is_empty():
+			Net.send({"t": "poi_gen", "i": -1, "box": i, "on": not poi_gens.is_cut(i), "do": act, "gen": poi_gens.pack()})
+		return
+	poi_gens.toast(i, poi_gens.powered(i), act)
 	if not Net.peers.is_empty():
-		Net.send({"t": "poi_gen", "i": i, "on": true, "do": act, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
+		Net.send({"t": "poi_gen", "i": i, "on": poi_gens.powered(i), "do": act, "poi": poi_gens.rows[i]["name"], "gen": poi_gens.pack()})
 
 
 func _extract_bodies() -> Array:
@@ -2051,7 +2066,10 @@ func _hear_gen(data: Dictionary) -> void:
 	if data.has("gen"):
 		poi_gens.follow(data.get("gen"))
 	var i := int(data.get("i", -1))
-	poi_gens.toast(i, data.get("on", false) == true)
+	if data.has("box"):
+		poi_gens.toast_box(int(data.get("box", -1)))
+		return
+	poi_gens.toast(i, data.get("on", false) == true, String(data.get("do", "")))
 
 
 # Field supply drops and POI hotspots
@@ -2362,6 +2380,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				_names[Net.local_id] = mine
 			if poi_gens and data.has("gen"):
 				poi_gens.follow(data.get("gen"))
+				poi_gens.settle()
 			if extract_beacons and data.has("lift"):
 				extract_beacons.follow(data.get("lift"))
 		"poi_gen":

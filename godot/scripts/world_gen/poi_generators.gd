@@ -5,10 +5,17 @@ extends Node3D
 ## floodlights and field bench come on for everyone. Fuel burns down unless someone
 ## refuels. The dedicated server, a keeper on the relay, and a lone game all keep
 ## the same packed state.
+##
+## Each of the eight landmarks also has a main breaker in a box of its own. Thrown, it blacks
+## out every lamp there, inside and out, and thrown home it floods the place with light. A
+## generator works through the same breaker: starting one throws it home and carries the lamps
+## even while the town's lines are down, and shutting one down by hand takes the place dark.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const MeshKit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 const Hud := preload("res://scripts/world_gen/poi_generator_hud.gd")
+const Feed := preload("res://scripts/world_gen/poi_power_feed.gd")
+const Audio := preload("res://scripts/fire_grid/fire_grid_audio.gd")
 
 const FUEL_FULL := 300.0
 const FUEL_LOW := 50.0
@@ -25,22 +32,50 @@ const SITES: Array[Array] = [
 	[&"kelp_bay_port", 8.0, 278.0, 3.3, 0.4, -3.4, -3.2, 3.2, 3.8, 90.0],
 ]
 
+## The main breakers: [pad, x, z, yaw], front to +z at yaw 0. Each stands on open level ground,
+## out of reach of anything else that wants the same key.
+const BOXES: Array[Array] = [
+	[&"main_street", -11.0, -25.0, 0.0],
+	[&"camp", 10.0, -28.0, 0.0],
+	[&"timber_lodge", -10.0, 11.0, 0.0],
+	[&"fire_lookout", 5.0, -16.0, 0.0],
+	[&"desert_rose_motel", -8.0, -24.0, 0.0],
+	[&"airfield", -49.0, -37.0, 0.0],
+	[&"kelp_bay_port", 5.0, 99.0, 0.0],
+	[&"lighthouse", 94.0, 84.0, 0.0],
+]
+const BOX_REACH := 2.2
+const FLIP_AGAIN := 1200  # Milliseconds before the same switch moves again, so none can strobe.
+const BOX_TOLD := 320.0  # Word of a breaker reaches those who could see its lamps.
+const FLOOD_GLOW := 34.0  # How far a place that lights up at night is noticed.
+const DARK_FROM := 0.25
+
 ## Seconds a full tank lasts. A check can shorten this.
 var fuel_full := FUEL_FULL
 var zone: Node3D
 var player: Node3D
 var hud
 var rows: Array[Dictionary] = []
+var boxes: Array[Dictionary] = []  # {id, name, at, yaw, cut, moved}
+var box_views: Array[Node3D] = []
+## What the lamps get of all this, moment by moment.
+var feed := Feed.new()
+var audio: Audio
+## False while whoever keeps the shared state is from before there were breakers. Then each
+## player has breakers of their own.
+var shares_breakers := true
 var views: Array[Node3D] = []
 var resupply_wait := 0.0
 var supply_ready_at: Dictionary = {}  # survivor id -> msec when they may resupply again
 
 var _shown := false
+var _ran: Dictionary[int, bool] = {}
 var _hum: AudioStream
 var _crank: AudioStream
 var _clock := 0.0
 var _was_on: Array[bool] = []
 var _heard: Array[bool] = []
+var _started: Dictionary[int, int] = {}
 
 
 func setup(live_zone: Node3D, who: Node3D, with_view := true) -> void:
@@ -67,8 +102,13 @@ func _ready() -> void:
 		return
 	hud = Hud.new()
 	add_child(hud)
+	audio = Audio.new()
+	audio.setup(["relay_on", "relay_off"], 3)
+	add_child(audio)
 	for i in rows.size():
 		views.append(_raise(i))
+	for n in boxes.size():
+		box_views.append(_raise_box(n))
 	_paint_all()
 
 
@@ -90,6 +130,9 @@ func _fill_sites() -> void:
 		})
 		_was_on.append(false)
 		_heard.append(false)
+	for box in BOXES:
+		boxes.append({"id": box[0], "name": Places.place_name(box[0]), "at": Places.stand([box[0], box[1], box[2]]), "yaw": float(box[3]), "cut": false, "moved": -FLIP_AGAIN})
+	feed.setup(boxes.map(func(box: Dictionary) -> StringName: return box["id"]))
 
 
 func site_count() -> int:
@@ -149,7 +192,77 @@ func start(i: int, spot: Vector3, reach := REACH) -> bool:
 		return false
 	rows[i]["on"] = true
 	rows[i]["fuel"] = fuel_full
+	_set_cut(rows[i]["id"], false)
+	_started[i] = Time.get_ticks_msec()
 	return true
+
+
+## Shut a running set down by hand. The breaker opens with it, so the whole place goes dark.
+func stop(i: int, spot: Vector3, reach := REACH) -> bool:
+	if i < 0 or i >= rows.size() or not rows[i]["on"] or not _near(spot, rows[i]["at"], reach):
+		return false
+	if Time.get_ticks_msec() - int(_started.get(i, -FLIP_AGAIN)) < FLIP_AGAIN:
+		return false
+	rows[i]["on"] = false
+	rows[i]["fuel"] = 0.0
+	_set_cut(rows[i]["id"], true)
+	return true
+
+
+## Throw a main breaker the other way.
+func flip(n: int, spot: Vector3, reach := BOX_REACH) -> bool:
+	if n < 0 or n >= boxes.size() or not _near(spot, boxes[n]["at"], reach):
+		return false
+	var now := Time.get_ticks_msec()
+	if now - int(boxes[n]["moved"]) < FLIP_AGAIN:
+		return false
+	boxes[n]["moved"] = now
+	boxes[n]["cut"] = not boxes[n]["cut"]
+	return true
+
+
+func _set_cut(id: StringName, cut: bool) -> void:
+	var n := box_of(id)
+	if n >= 0:
+		boxes[n]["cut"] = cut
+
+
+func box_of(id: StringName) -> int:
+	for n in boxes.size():
+		if boxes[n]["id"] == id:
+			return n
+	return -1
+
+
+func is_cut(n: int) -> bool:
+	return n >= 0 and n < boxes.size() and bool(boxes[n]["cut"])
+
+
+func box_at(n: int) -> Vector3:
+	return boxes[n]["at"] if n >= 0 and n < boxes.size() else Vector3.ZERO
+
+
+func near_box(spot: Vector3, reach := BOX_REACH) -> int:
+	for n in boxes.size():
+		if _near(spot, boxes[n]["at"], reach):
+			return n
+	return -1
+
+
+## The landmark that a place in world metres belongs to, or "".
+func pad_at(at: Vector3) -> StringName:
+	for id: StringName in PoiKits.SITES:
+		var pad := Places.field().poi(id)
+		var middle: Vector2 = PoiKits.SITES[id]["middle"]
+		if Vector2(at.x - pad["x"] - middle.x, at.z - pad["z"] - middle.y).length() < float(PoiKits.SITES[id]["reach"]):
+			return id
+	return &""
+
+
+## Whether a lamp at a place in world metres is lit, given what the town's lines bring there.
+func carries(at: Vector3, mains: bool) -> bool:
+	var id := pad_at(at)
+	return mains if id == &"" else feed.carries(id, mains, hash(at.snapped(Vector3.ONE)))
 
 
 func refuel(i: int, spot: Vector3, reach := REACH) -> bool:
@@ -204,6 +317,11 @@ func offer(spot: Vector3, key: String) -> Dictionary:
 		if resupply_wait > 0.0:
 			return {"text": "RESUPPLY READY IN %d" % ceili(resupply_wait), "act": "", "i": bench}
 		return {"text": "%s  Resupply Ammo & Meds" % key, "act": "resupply", "i": bench}
+	if gen >= 0 and shares_breakers:
+		return {"text": "%s  Shut Down Generator" % key, "act": "stop", "i": gen}
+	var box := near_box(spot)
+	if box >= 0:
+		return {"text": "%s  %s" % [key, "Restore Main Breaker" if is_cut(box) else "Cut Main Breaker"], "act": "flip", "i": box}
 	return {}
 
 
@@ -213,6 +331,10 @@ func apply(act: String, i: int, spot: Vector3) -> bool:
 			return start(i, spot)
 		"refuel":
 			return refuel(i, spot)
+		"stop":
+			return stop(i, spot)
+		"flip":
+			return flip(i, spot)
 		"resupply":
 			if not can_resupply(i, spot, resupply_wait):
 				return false
@@ -225,7 +347,23 @@ func pack() -> Array:
 	var packed: Array = []
 	for row in rows:
 		packed.append([1 if row["on"] else 0, snappedf(float(row["fuel"]), 0.1)])
+	# The breakers that are open, as one number in a row of its own. Older games only read the
+	# rows of the generators.
+	var open := 0
+	for n in boxes.size():
+		open |= int(is_cut(n)) << n
+	packed.append([open])
 	return packed
+
+
+## The open breakers in a payload, or -1 where it does not speak of any.
+static func unpack_breakers(payload: Variant) -> int:
+	if typeof(payload) != TYPE_ARRAY or payload.size() <= SITES.size():
+		return -1
+	var row: Variant = payload[SITES.size()]
+	if typeof(row) != TYPE_ARRAY or row.is_empty() or typeof(row[0]) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(row[0])):
+		return -1
+	return int(row[0]) & ((1 << BOXES.size()) - 1)
 
 
 static func unpack(payload: Variant) -> Array[Dictionary]:
@@ -246,7 +384,15 @@ static func unpack(payload: Variant) -> Array[Dictionary]:
 
 func follow(payload: Variant) -> void:
 	var next := unpack(payload)
+	if next.is_empty():
+		return
+	var open := unpack_breakers(payload)
+	shares_breakers = open >= 0
+	for n in boxes.size() if shares_breakers else 0:
+		boxes[n]["cut"] = open & 1 << n != 0
 	for i in mini(rows.size(), next.size()):
+		if next[i]["on"] and not rows[i]["on"] and not shares_breakers:
+			_set_cut(rows[i]["id"], false)
 		rows[i]["on"] = next[i]["on"]
 		rows[i]["fuel"] = next[i]["fuel"]
 		if not rows[i]["on"]:
@@ -256,7 +402,7 @@ func follow(payload: Variant) -> void:
 		_heard[i] = rows[i]["on"]
 
 
-func toast(i: int, on: bool) -> void:
+func toast(i: int, on: bool, act := "") -> void:
 	if i < 0 or i >= rows.size():
 		return
 	if on:
@@ -267,7 +413,50 @@ func toast(i: int, on: bool) -> void:
 	if on:
 		hud.announce("%s Power Restored!" % title, "Floodlights and the field bench are live", "on")
 	else:
-		hud.announce("%s Power Lost" % title, "The generator ran dry", "off")
+		hud.announce("%s Power Lost" % title, "The generator was shut down" if act == "stop" else "The generator ran dry", "off")
+
+
+## Word of a main breaker, for those near enough to see what it did.
+func toast_box(n: int) -> void:
+	if hud == null or player == null or n < 0 or n >= boxes.size() or zone.to_local(player.global_position).distance_to(boxes[n]["at"]) > BOX_TOLD:
+		return
+	if is_cut(n):
+		hud.announce("%s Blackout" % boxes[n]["name"], "The main breaker is open", "off")
+	else:
+		hud.announce("%s Breaker Restored" % boxes[n]["name"], "The main breaker is home", "on")
+
+
+## Take the lamps as they stand, with no show made of it: for someone who has only now arrived.
+func settle() -> void:
+	for n in boxes.size():
+		var id: StringName = boxes[n]["id"]
+		feed.settle(id, not is_cut(n), powered(index_of(id)))
+
+
+## Pass on what has changed, with a clunk of the relay and a call to whoever is out there.
+func _tell_feed(delta: float) -> void:
+	feed.advance(delta)
+	for n in boxes.size():
+		var id: StringName = boxes[n]["id"]
+		var gen := index_of(id)
+		var ran: bool = gen >= 0 and _ran.get(gen, false)
+		var runs := powered(gen)
+		var closed := not is_cut(n)
+		if gen >= 0:
+			_ran[gen] = runs
+		if not feed.tell(id, closed, runs):
+			continue
+		# At the generator when that is what was started or stopped.
+		var from: Node3D = views[gen] if runs != ran else box_views[n]
+		var at := from.global_position + Vector3.UP
+		audio.play("relay_on" if closed else "relay_off", at)
+		if not closed or not runs and ran:
+			WorldStimuli.silence(from)
+			WorldStimuli.sound(WorldStimuli.Kind.BREAKER, at, WorldStimuli.BREAKER_RADIUS, from)
+		else:
+			WorldStimuli.breaker(at, from)
+			if WorldStimuli.darkness >= DARK_FROM:
+				WorldStimuli.sound(WorldStimuli.Kind.GLOW, at, FLOOD_GLOW, from)
 
 
 func present(delta: float) -> void:
@@ -279,6 +468,12 @@ func present(delta: float) -> void:
 	var night := 0.0
 	if zone.get("atmosphere"):
 		night = WorldAtmosphere.light_trigger_at(zone.atmosphere.time_of_day)
+	_tell_feed(delta)
+	for n in box_views.size():
+		var stands: Vector3 = zone.to_global(boxes[n]["at"])
+		if box_views[n].global_position.distance_squared_to(stands) > 0.0001:
+			box_views[n].global_position = stands
+		MeshKit.set_breaker(box_views[n], not is_cut(n), delta)
 	var here := player.global_position if player else Vector3.ZERO
 	for i in rows.size():
 		if i >= views.size():
@@ -298,8 +493,11 @@ func present(delta: float) -> void:
 		MeshKit.set_fuel(body, float(rows[i]["fuel"]) / maxf(fuel_full, 0.01) if on else 0.0)
 		MeshKit.set_exhaust(body, on, _clock)
 		var near := view.global_position.distance_to(here) < LIGHT_SIGHT
-		MeshKit.set_flood(view.get_node(^"FloodA"), on, night, near)
-		MeshKit.set_flood(view.get_node(^"FloodB"), on, night, near)
+		var id: StringName = rows[i]["id"]
+		var fed := on and not is_cut(box_of(id))
+		for k in 2:
+			var glow := feed.share(id, i * 2 + k) if feed.backed(id) else 0.0
+			MeshKit.set_flood(view.get_node([^"FloodA", ^"FloodB"][k]), fed, night, near, glow)
 		MeshKit.set_bench(view.get_node(^"Bench"), on)
 		_hum_at(view, on, near)
 	_remember()
@@ -310,6 +508,8 @@ func shift_world(_by: Vector3) -> void:
 		return
 	for i in views.size():
 		views[i].global_position = zone.to_global(rows[i]["at"])
+	for n in box_views.size():
+		box_views[n].global_position = zone.to_global(boxes[n]["at"])
 
 
 func grounded(i: int) -> bool:
@@ -352,7 +552,19 @@ func _raise(i: int) -> Node3D:
 	return root
 
 
+func _raise_box(n: int) -> Node3D:
+	var box := MeshKit.breaker_box()
+	box.name = "PoiHubBreaker%d" % n
+	add_child(box)
+	box.global_position = zone.to_global(boxes[n]["at"])
+	box.rotation.y = deg_to_rad(boxes[n]["yaw"])
+	return box
+
+
 func _paint_all() -> void:
+	settle()
+	for i in rows.size():
+		_ran[i] = powered(i)
 	for i in views.size():
 		_was_on[i] = rows[i]["on"]
 		_heard[i] = rows[i]["on"]

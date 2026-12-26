@@ -10,8 +10,19 @@ const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const CONE_PAINT := preload("res://shaders/light_cone.gdshader")
 const REACH := 42.0
 const CONE := 21.0  # Degrees from the middle to the edge.
+## How bright it is in full daylight and in the dark, and how much of the beam hangs in the air.
+const DAY_ENERGY := 2.4
 const ENERGY := 6.5
-const HAZE := 0.34
+const DAY_HAZE := 0.035
+const HAZE := 0.40
+## The tight bright middle of the beam. The wide lamp round it is its soft edge.
+const SPOT_CONE := 8.5
+const SPOT_ENERGY := 5.5
+const HAZE_LONG := 7.0
+const INDOORS := 0.7  # How dark a room counts by day.
+const ROOF := 9.0
+const ROOF_EVERY := 0.3
+const EASE := 2.5  # How fast it follows from sun to shade, as a share of the whole each second.
 const WARM := Color("FFF1E2")
 const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
@@ -35,8 +46,14 @@ var world: Node
 var player: CharacterBody3D
 ## Named as the weapon light is, so that it wakes sleepers just the same. See zombie_variants.gd.
 var spot := SpotLight3D.new()
+var hotspot := SpotLight3D.new()
+## 0 in full daylight and 1 in the dark, where the light shows best.
+var gloom := 0.0
 
 var _haze: MeshInstance3D
+var _roof_wait := 0.0
+var _roofed := false
+var _fresh := true  # Just switched on: take on the light of the place at once.
 var _layer := CanvasLayer.new()
 var _group: Control
 var _pill := Control.new()
@@ -69,8 +86,18 @@ func _ready() -> void:
 	spot.shadow_enabled = false  # A shadowed lamp draws everything it touches once more.
 	spot.visible = false
 	add_child(spot)
-	_haze = make_haze(0.03, 2.1, 7.0, HAZE)
+	hotspot.name = "Hotspot"
+	hotspot.light_color = spot.light_color
+	hotspot.light_specular = 0.35
+	hotspot.spot_range = REACH
+	hotspot.spot_angle = SPOT_CONE
+	hotspot.spot_attenuation = 0.3
+	hotspot.spot_angle_attenuation = 0.3
+	hotspot.shadow_enabled = false
+	spot.add_child(hotspot)
+	_haze = make_haze(0.03, 2.1, HAZE_LONG, HAZE)
 	spot.add_child(_haze)
+	_shade(0.0)
 	_ray.collision_mask = 1 | 2
 	_click_on = _make_click(1.0)
 	_click_off = _make_click(0.78)
@@ -158,6 +185,10 @@ func put_flare(from: Vector3, velocity: Vector3) -> RoadFlare:
 func _process(delta: float) -> void:
 	flare_wait = maxf(0.0, flare_wait - delta)
 	_follow()
+	if spot.visible:
+		_shade(delta)
+	else:
+		_fresh = true
 	_refresh_pill()
 	_show_specimen()
 
@@ -207,6 +238,31 @@ func _follow() -> void:
 	var side := up if absf(aim.dot(up)) < 0.98 else eye.basis.y
 	spot.global_transform = Transform3D(Basis.looking_at(aim, side), from)
 	WorldStimuli.beam(get_instance_id(), from, aim, REACH, deg_to_rad(CONE), skip)
+
+
+## How dark it is where the player stands: the hour, a roof overhead, or under the ground.
+func darkness_here() -> float:
+	var head := player.global_position + player.up_direction * 1.5
+	return maxf(WorldStimuli.gloom_at(head), INDOORS if _roofed else 0.0)
+
+
+## Strong and hazy in the dark, plain and pale in the sun.
+func _shade(delta: float) -> void:
+	_roof_wait -= delta
+	if _roof_wait <= 0.0 and player and spot.visible:
+		_roof_wait = ROOF_EVERY
+		var head := player.global_position + player.up_direction * 1.5
+		var skip: Array[RID] = [player.get_rid()]
+		_ray.exclude = skip
+		_ray.from = head
+		_ray.to = head + player.up_direction * ROOF
+		_roofed = not get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+	if player:
+		gloom = darkness_here() if _fresh else move_toward(gloom, darkness_here(), EASE * delta)
+	_fresh = _fresh and not spot.visible
+	spot.light_energy = lerpf(DAY_ENERGY, ENERGY, gloom)
+	hotspot.light_energy = SPOT_ENERGY * lerpf(0.25, 1.0, gloom)
+	set_haze(_haze, lerpf(DAY_HAZE, HAZE, gloom))
 
 
 # The first flare would otherwise hold up a frame while its paint is made ready.
@@ -284,8 +340,31 @@ func _draw_item(font: Font, x: float, key: String, title: String, tint: Color, l
 	_pill.draw_circle(Vector2(x + 76, 15), 3.5, tint if lit else Color(tint, 0.45))
 
 
-## A faint cone hanging in the air in front of a lamp that shines along -z.
+## A faint cone hanging in the air in front of a lamp that shines along -z: a soft veil with
+## dust in it, and a tight core inside that.
 static func make_haze(near: float, far: float, long: float, strength: float) -> MeshInstance3D:
+	var haze := _cone(near, far, long)
+	haze.name = "Haze"
+	haze.rotation.x = PI * 0.5
+	haze.position.z = -long * 0.5
+	var veil := haze.material_override as ShaderMaterial
+	veil.set_shader_parameter("dust", 0.5)
+	var core := _cone(near * 0.7, far * 0.40, long * 0.86)
+	core.name = "Core"
+	core.position.y = long * 0.07
+	(core.material_override as ShaderMaterial).set_shader_parameter("edge", 2.4)
+	haze.add_child(core)
+	set_haze(haze, strength)
+	return haze
+
+
+## How much of a beam from make_haze() can be seen in the air.
+static func set_haze(haze: MeshInstance3D, strength: float) -> void:
+	(haze.material_override as ShaderMaterial).set_shader_parameter("strength", strength * 0.8)
+	((haze.get_node(^"Core") as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", strength * 0.65)
+
+
+static func _cone(near: float, far: float, long: float) -> MeshInstance3D:
 	var cone := CylinderMesh.new()
 	cone.top_radius = near
 	cone.bottom_radius = far
@@ -296,15 +375,11 @@ static func make_haze(near: float, far: float, long: float, strength: float) -> 
 	cone.cap_bottom = false
 	var paint := ShaderMaterial.new()
 	paint.shader = CONE_PAINT
-	paint.set_shader_parameter("strength", strength)
-	var haze := MeshInstance3D.new()
-	haze.name = "Haze"
-	haze.mesh = cone
-	haze.material_override = paint
-	haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	haze.rotation.x = PI * 0.5
-	haze.position.z = -long * 0.5
-	return haze
+	var made := MeshInstance3D.new()
+	made.mesh = cone
+	made.material_override = paint
+	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return made
 
 
 ## A small switch: a sharp tick, the spring behind it, and a second tick as it seats.

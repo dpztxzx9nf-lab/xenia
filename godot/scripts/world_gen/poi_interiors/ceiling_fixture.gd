@@ -15,6 +15,7 @@ const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const WARM := Color("ffe3a3")
 const COLD := Color("e4f1ff")
 const GLOW := 1.65  # Over where world_grade.gd starts to bloom.
+const LENS_FROM := 0.35  # Its glass looks lit from this much on.
 const HEARD := 22.0
 const FAR := 86.0
 const ROOMY := {&"strip": Vector3(1.3, 0.16, 0.34), &"bay": Vector3(1.0, 0.42, 1.0)}
@@ -27,6 +28,8 @@ var lit := false
 ## Seconds until a broken one may be replaced.
 var left := 0.0
 var energy := 1.35
+## How much of the current reaches it while its place strikes up or goes dark, from 0 to 1.
+var fed := 1.0
 
 var _rod := 0.0
 var _lens: MeshInstance3D
@@ -98,14 +101,24 @@ static func _coat(colour: Color) -> StandardMaterial3D:
 
 func set_lit(on: bool) -> void:
 	lit = on and not broken
-	_lens.material_override = _coat(Shapes.SOOT if broken else (tint if lit else Shapes.OPAL))
+	_lens.material_override = _coat(Shapes.SOOT if broken else (tint if lit and fed > LENS_FROM else Shapes.OPAL))
 	if not lit:
 		shine(0.0)
 
 
+## Called while its place strikes up or goes dark. It takes effect with the next shine().
+func feed(level: float) -> void:
+	if level == fed:
+		return
+	var glows := fed > LENS_FROM
+	fed = level
+	if lit and glows != (fed > LENS_FROM):
+		_lens.material_override = _coat(tint if fed > LENS_FROM else Shapes.OPAL)
+
+
 ## How much of its real light it may give, from 0 to 1.
 func shine(share: float) -> void:
-	var gives := share if lit else 0.0
+	var gives := share * fed if lit else 0.0
 	_lamp.visible = gives > 0.01
 	_lamp.light_energy = energy * gives
 

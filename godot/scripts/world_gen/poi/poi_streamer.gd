@@ -19,6 +19,8 @@ signal lod_changed(id: StringName, level: Lod)
 ## The bodies of a place are in the world. Spawns can wait for this.
 signal solid_ready(id: StringName)
 
+const Fire := preload("res://scripts/fire_glow.gd")
+
 enum Lod { NEAR, MID, FAR, UNLOADED }
 
 ## Metres from the edge of a place at which each level ends, and how much further out a
@@ -311,6 +313,10 @@ static func _make_tier(b: PoiBuilder, part: int) -> Node3D:
 			light.distance_fade_begin = 60.0
 			light.distance_fade_length = 20.0
 			node.add_child(light)
+		for spot in b.fires:
+			var fire := Fire.new()
+			fire.position = spot
+			node.add_child(fire)
 	return node
 
 

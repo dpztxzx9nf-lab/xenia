@@ -2,6 +2,8 @@ extends Node3D
 ## A placed campfire: stone ring, crossed logs, warm flicker, sparks, and a crackle nearby.
 ## Standing close after a short rest slowly puts health back.
 
+const Fire := preload("res://scripts/fire_glow.gd")
+
 const STONE := Color("6A6560")
 const STONE_DARK := Color("4A4642")
 const LOG := Color("6B4226")
@@ -9,6 +11,9 @@ const LOG_DARK := Color("3E2616")
 const EMBER := Color("FF7A2A")
 const FLAME := Color("FFC15A")
 const HEAL_RANGE := 5.5
+const DAY_ENERGY := 1.55
+const NIGHT_ENERGY := 3.8
+const REACH := 12.0
 
 var owner_id := 0
 var fort_id := 0
@@ -17,7 +22,12 @@ var lit := true
 
 var _light: OmniLight3D
 var _flame: MeshInstance3D
+var _core: MeshInstance3D
 var _sparks: CPUParticles3D
+var _calm := false
+var _may := true  # Among the few fires that may light things up just now.
+var _share := 1.0
+var _rank_wait := 0.0
 var _voice: AudioStreamPlayer3D
 var _phase := 0.0
 var _cover: StaticBody3D
@@ -58,15 +68,34 @@ func _process(delta: float) -> void:
 	if ghost or not lit:
 		return
 	_phase += delta
-	var flicker := 0.82 + 0.18 * sin(_phase * 11.0) + 0.08 * sin(_phase * 23.0)
+	_rank_wait -= delta
+	if _rank_wait <= 0.0 and _light:
+		_rank_wait = Fire.RANK_EVERY
+		_may = Fire.may_shine(_light)
+		_calm = bool(Settings.get_value("reduced_flashes"))
+	_share = move_toward(_share, float(_may), delta / Fire.FADE_TIME)
+	var flicker := Fire.waver(_phase, float(fort_id), _calm)
 	if _light:
-		_light.light_energy = 1.55 * flicker
-		_light.omni_range = 8.4 + flicker * 0.6
+		_light.light_energy = lerpf(DAY_ENERGY, NIGHT_ENERGY, WorldStimuli.gloom_at(global_position)) * flicker * _share
+		_light.omni_range = REACH * (0.6 + 0.4 * flicker)
+		_light.visible = _share > 0.01
+	if _core:
+		_core.scale = Vector3.ONE * (0.85 + 0.25 * Fire.waver(_phase * 0.6, float(fort_id) + 9.0, _calm))
 	if _flame:
-		_flame.scale = Vector3(0.9 + flicker * 0.12, 0.85 + flicker * 0.28, 0.9 + flicker * 0.12)
+		_flame.scale = Vector3(0.88 + flicker * 0.14, 0.4 + flicker * 0.75, 0.88 + flicker * 0.14)
 		_flame.rotation.y += delta * 1.4
 	if _voice and not _voice.playing:
 		_voice.play()
+
+
+func _exit_tree() -> void:
+	if _light:
+		Fire.dismiss(_light)
+
+
+func _enter_tree() -> void:
+	if _light:
+		Fire.enlist(_light)
 
 
 func _build() -> void:
@@ -100,8 +129,15 @@ func _build() -> void:
 	core.position = Vector3(0, 0.22, 0)
 	core.material_override = glow
 	add_child(core)
+	_core = core
 	if ghost:
 		return
+	# The heart of it is hotter than the flame round it, and both glow.
+	glow.albedo_color = WorldGrade.hot(FLAME, 1.35)
+	var heart := StandardMaterial3D.new()
+	heart.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	heart.albedo_color = WorldGrade.hot(Color("FFE7A6"), 1.8)
+	core.material_override = heart
 	_cover = StaticBody3D.new()
 	_cover.collision_layer = 1
 	_cover.collision_mask = 0
@@ -113,36 +149,16 @@ func _build() -> void:
 	_cover.add_child(shape)
 	add_child(_cover)
 	_light = OmniLight3D.new()
-	_light.light_color = Color("FFB15A")
-	_light.light_energy = 1.6
-	_light.omni_range = 8.8
-	_light.omni_attenuation = 1.4
+	_light.light_color = Fire.WARM
+	_light.light_energy = DAY_ENERGY
+	_light.omni_range = REACH
+	_light.omni_attenuation = 1.1
 	_light.shadow_enabled = false
 	_light.position = Vector3(0, 0.55, 0)
 	add_child(_light)
-	_sparks = CPUParticles3D.new()
-	_sparks.amount = 14
-	_sparks.lifetime = 0.9
-	_sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	_sparks.emission_sphere_radius = 0.12
-	_sparks.direction = Vector3.UP
-	_sparks.spread = 18.0
-	_sparks.gravity = Vector3(0, 0.6, 0)
-	_sparks.initial_velocity_min = 0.35
-	_sparks.initial_velocity_max = 0.9
-	_sparks.scale_amount_min = 0.4
-	_sparks.scale_amount_max = 0.9
-	var puff := QuadMesh.new()
-	puff.size = Vector2(0.05, 0.05)
-	var paint := StandardMaterial3D.new()
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	paint.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	paint.vertex_color_use_as_albedo = true
-	paint.albedo_color = Color(1.0, 0.62, 0.22, 0.85)
-	puff.material = paint
-	_sparks.mesh = puff
+	if is_inside_tree():
+		Fire.enlist(_light)
+	_sparks = Fire.embers(18, 1.6, 0.12)
 	_sparks.position = Vector3(0, 0.28, 0)
 	add_child(_sparks)
 	_voice = AudioStreamPlayer3D.new()

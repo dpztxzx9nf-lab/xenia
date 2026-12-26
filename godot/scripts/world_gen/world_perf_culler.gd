@@ -329,7 +329,10 @@ func _tick_shadows(count: int) -> void:
 			_caster = 0
 		var piece: Variant = _casters[_caster]
 		if not is_instance_valid(piece):
-			_casters[_caster] = _casters[-1]
+			# The last piece may be freed too, and a freed object can never be written into this typed array.
+			var last: Variant = _casters[-1]
+			if _caster < _casters.size() - 1 and is_instance_valid(last):
+				_casters[_caster] = last
 			_casters.pop_back()
 			if _casters.is_empty():
 				return

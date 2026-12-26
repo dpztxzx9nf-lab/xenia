@@ -36,6 +36,11 @@ const BUILD_EACH := 6  # Doors and panes made in one step, so a place never cost
 const SEARCH_REACH := 2.1
 const RAM_SPEED := 3.0
 const RAM_KEEPS := {"fence": 0.93, "door": 0.86, "glass": 0.96}
+## How fast the pieces of a pane or a fence leave, by what broke it. A vehicle's go at a share of
+## its own speed instead.
+const THROWN := {&"shot": 3.6, &"melee": 3.0, &"bite": 2.2, &"blast": 10.0}
+const RAM_THROW := 0.62
+const RAM_MOST := 13.0
 const NOISE := {"glass": 38.0, "splinter": 32.0, "door_bash": 24.0, "door_burst": 38.0}
 ## Broken things are put back after this long, and only while nobody is near to see it.
 const MEND_SECONDS := 300.0
@@ -451,6 +456,7 @@ func _on_pane_shattered(pane: Pane, at: Vector3, way: Vector3) -> void:
 	_play("glass", at)
 	WorldStimuli.crash(at, NOISE["glass"], pane)
 	var push := _push(way, pane.global_basis.z)
+	var force := _force(way, pane.global_basis.z, pane.broken_by)
 	var half := pane.size * 0.5
 	var pool := Pool.of(get_parent())
 	if pool:
@@ -460,7 +466,7 @@ func _on_pane_shattered(pane: Pane, at: Vector3, way: Vector3) -> void:
 			pool.piece(Pool.Kind.CHIP, spot, push * randf_range(1.0, 6.0) * near + _any_way() * 1.4, Color("9CCBD6") if i % 3 else Color("CFE6EA"), randf_range(0.02, 0.06), randf_range(0.6, 1.1), 10.0, 0.4, 1.8)
 	for i in clampi(int(pane.size.x * pane.size.y * 2.5), 5, 12):
 		var spot := pane.global_transform * Vector3(randf_range(-half.x, half.x) * 0.9, randf_range(0.1, 0.95) * pane.size.y, 0)
-		debris.toss(Transform3D(_any_turn(), spot), [Vector3(0.2, 0.26, 0.012), Vector3(0.12, 0.17, 0.012), Vector3(0.28, 0.12, 0.012)][i % 3], Color(P.PANE_LIGHT, 0.55), push * randf_range(0.6, 2.6) + _any_way() * 0.8, true)
+		debris.toss(Transform3D(_any_turn(), spot), [Vector3(0.2, 0.26, 0.012), Vector3(0.12, 0.17, 0.012), Vector3(0.28, 0.12, 0.012)][i % 3], Color(P.PANE_LIGHT, 0.55), _piece_speed(force, spot, at) + _any_way() * 0.8, true)
 
 
 # Fences
@@ -470,13 +476,14 @@ func _on_fence_splintered(fence: Fence, at: Vector3, way: Vector3) -> void:
 	_play("splinter", at)
 	WorldStimuli.crash(at, NOISE["splinter"], fence)
 	var push := _push(way, fence.global_basis.z)
+	var force := _force(way, fence.global_basis.z, fence.broken_by)
 	var tall := fence.tall()
 	var planks := 7
 	for i in planks:
 		var spot := fence.global_transform * Vector3(((i + 0.5) / planks - 0.5) * fence.long, tall * randf_range(0.4, 0.75), 0)
-		debris.toss(Transform3D(fence.global_basis * Basis(Vector3.BACK, randf_range(-0.4, 0.4)), spot), [Vector3(0.14, 0.8, 0.04), Vector3(0.14, 0.5, 0.04)][i % 2], fence.tint.darkened(0.06 * (i % 3)), push * randf_range(2.2, 5.0) + _any_way() * 1.4 + Vector3.UP * randf_range(1.4, 3.6))
+		debris.toss(Transform3D(fence.global_basis * Basis(Vector3.BACK, randf_range(-0.4, 0.4)), spot), [Vector3(0.14, 0.8, 0.04), Vector3(0.14, 0.5, 0.04)][i % 2], fence.tint.darkened(0.06 * (i % 3)), _piece_speed(force, spot, at) + _any_way() * 1.4 + Vector3.UP * randf_range(0.6, 2.4))
 	for part: float in [-0.25, 0.25]:
-		debris.toss(fence.global_transform * Transform3D(Basis.IDENTITY, Vector3(fence.long * part, tall * 0.7, -0.05)), Vector3(1.05, 0.1, 0.05), fence.tint.darkened(0.14), push * randf_range(1.6, 3.6) + Vector3.UP * randf_range(1.0, 2.6))
+		debris.toss(fence.global_transform * Transform3D(Basis.IDENTITY, Vector3(fence.long * part, tall * 0.7, -0.05)), Vector3(1.05, 0.1, 0.05), fence.tint.darkened(0.14), _piece_speed(force, at, at) * 0.8 + Vector3.UP * randf_range(0.6, 2.0))
 	_dust(at, push, 5)
 	var pool := Pool.of(get_parent())
 	if pool:
@@ -585,6 +592,25 @@ func _drop(container: Searchable, what: Array, index: int, count: int) -> void:
 static func _push(way: Vector3, out: Vector3) -> Vector3:
 	var flat := way.slide(Vector3.UP)
 	return flat.normalized() if flat.length() > 0.05 else out
+
+
+## The speed the blow gives the pieces right where it lands. A blast's way is as long as it was
+## far off, a vehicle's is its velocity.
+static func _force(way: Vector3, out: Vector3, how: StringName) -> Vector3:
+	var push := _push(way, out)
+	match how:
+		&"ram":
+			return push * clampf(way.length() * RAM_THROW, 2.5, RAM_MOST) + Vector3.UP * clampf(way.length() * 0.1, 0.4, 2.5)
+		&"blast":
+			return (push + Vector3.UP * 0.35) * float(THROWN[how]) * clampf(1.15 - way.length() / 8.0, 0.3, 1.0)
+	return push * float(THROWN.get(how, 3.0))
+
+
+## A bullet or a fist throws what is near it and the rest only falls. A vehicle or a blast takes
+## all of it along.
+static func _piece_speed(force: Vector3, spot: Vector3, at: Vector3) -> Vector3:
+	var wide := force.length() > 5.0
+	return force * randf_range(0.65, 1.15) * (1.0 if wide else 1.0 / (1.0 + spot.distance_to(at)))
 
 
 static func _any_way() -> Vector3:

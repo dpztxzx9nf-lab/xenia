@@ -13,6 +13,7 @@ const RECENTRE_AFTER := 1.6
 const SPEED_FOV := 8.0
 const BOOST_FOV := 7.0
 const KICK_FOV := 4.0  # On top of that, for the moment the boost cuts in.
+const CATCH_FOV := 2.6
 ## The chase view
 const TURN_WITH := 6.5  # How quickly it swings round behind the vehicle.
 const TURN_ADRIFT := 3.4  # And while the tail is out.
@@ -36,6 +37,7 @@ var _untouched := 0.0
 var _jolt := 0.0
 var _jolt_way := Vector2.ONE
 var _kick := 0.0
+var _catch := 0.0  # What is left of the last body off the bumper.
 var _fov := 0.0
 var _chase := Vector3.FORWARD
 var _chase_reach := 1.0
@@ -170,6 +172,16 @@ func read_pedals() -> Array:
 func jolt(speed: float) -> void:
 	_jolt = clampf(_jolt + speed * 0.006, 0.0, 0.09)
 	_jolt_way = Vector2([-1.0, 1.0].pick_random(), [-1.0, 1.0].pick_random())
+
+
+## A body off the bumper. The view gives a little and catches itself: for an instant it hangs
+## back, which reads as the weight of it. The shake setting turns it down.
+func thump(speed: float) -> void:
+	var weight := clampf(speed / 18.0, 0.15, 1.0)
+	_jolt = clampf(_jolt + 0.024 * weight, 0.0, 0.06)
+	_jolt_way = Vector2([-1.0, 1.0].pick_random(), 1.0)
+	_catch = maxf(_catch, weight)
+	_dip_rate -= 0.55 * weight * float(Settings.get_value("shake"))
 
 
 ## The push in the back when the boost cuts in.
@@ -338,13 +350,14 @@ func finish_frame() -> void:
 		_pitch = lerpf(_pitch, _rest_pitch(), ease_back)
 	_jolt = lerpf(_jolt, 0.0, 1.0 - exp(-delta * 8.0))
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-delta * 5.0))
+	_catch = lerpf(_catch, 0.0, 1.0 - exp(-delta * 11.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
 	var aiming: bool = not driving and player != null and player.has_method("is_aiming") and player.is_aiming()
 	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
 	if aiming:
 		want *= 0.72
 	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov else 3.0)))
-	camera.fov = _fov
+	camera.fov = _fov - CATCH_FOV * _catch * float(Settings.get_value("shake"))
 	_soak_bumps(minf(delta, 0.05))
 	_hands.visible = first_person and driving
 	if first_person:

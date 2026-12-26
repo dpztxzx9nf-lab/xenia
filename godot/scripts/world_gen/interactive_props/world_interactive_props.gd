@@ -13,6 +13,7 @@ const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.g
 const Station := preload("res://scripts/world_gen/interactive_props/gas_pump_station.gd")
 const Lamp := preload("res://scripts/world_gen/interactive_props/shootable_light.gd")
 const Blast := preload("res://scripts/world_gen/interactive_props/prop_blast.gd")
+const BlastWave := preload("res://scripts/blast_wave.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/prop_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -323,6 +324,7 @@ func _on_barrel_burst(barrel: Barrel) -> void:
 	_play("boom", at)
 	_shake(at)
 	_light_others(barrel, at)
+	BlastWave.push(self, at, _blast_radius())
 	_hurt_near(at)
 
 

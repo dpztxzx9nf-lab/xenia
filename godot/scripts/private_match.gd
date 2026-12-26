@@ -618,6 +618,7 @@ func _burst_barrel(index: int) -> void:
 	var drum: Node3D = depot.barrels[index]
 	depot.barrels.erase(index)
 	FX.explosion(self, drum.aim_center(), BLAST_RADIUS)
+	preload("res://scripts/blast_wave.gd").push(self, drum.aim_center(), BLAST_RADIUS)
 	drum.remove()
 	if drum.global_position.distance_to(player.global_position) < 45.0:
 		player._audio.play_blast()

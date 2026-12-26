@@ -1302,6 +1302,8 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 	var killer: Node3D = player if by == Net.local_id else remotes.get(by)
 	if killer and zone_hit != Zombie.Zone.BLAST:
 		zombie.hit_from = killer.global_position
+	elif by != Net.local_id:
+		_note_traffic(zombie)
 	zombie.hit_by = _weapon_of(by)
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
@@ -1309,6 +1311,15 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 		_count_kill(zone_hit, int(zombie.variant))
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
+
+
+## Someone else's vehicle may have done it. The news says only that the zombie is dead, so look at
+## who is driving through that spot.
+func _note_traffic(zombie: CharacterBody3D) -> void:
+	for buggy: Node3D in buggies.values():
+		if buggy.velocity.length() * Highway.MPH >= Highway.SLOW_MPH and buggy.global_position.distance_to(zombie.global_position) < 5.0:
+			zombie.rammed(buggy.velocity)
+			return
 
 
 # Names, going down and getting back up
@@ -2557,6 +2568,8 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	if float(blow["damage"]) <= 0.0:
 		return
 	body.hit_from = buggies[vehicle].global_position
+	body.rammed(buggies[vehicle].velocity)
+	buggies[vehicle].feel_body(speed)
 	body.show_hit(Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)
 	WorldSfx.play_impact("flesh", body.global_position)
 	WorldSfx.play_3d("impact_steel", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
@@ -2598,6 +2611,8 @@ func _accept_roadkill(from: int, data: Dictionary) -> void:
 		return
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS
 	zombie.hit_from = buggy.global_position
+	if from != Net.local_id:
+		zombie.rammed(buggy.velocity)
 	if not blow["kill"]:
 		zombie.velocity += (zombie.global_position - buggy.global_position).slide(Vector3.UP).normalized() * float(blow["knock"])
 	_land_hit(from, zombie_id, float(blow["damage"]), Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)

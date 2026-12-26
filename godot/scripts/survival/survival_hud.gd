@@ -130,7 +130,9 @@ func _paint_badges() -> void:
 			pill.text = String(row["label"])
 		else:
 			pill.text = "%s  %ds" % [row["label"], ceili(float(row["left"]))]
-		pill.add_theme_color_override("font_color", row["tint"])
+		# Even the same colour again would lay the label out anew.
+		if not pill.has_theme_color_override("font_color") or pill.get_theme_color("font_color") != row["tint"]:
+			pill.add_theme_color_override("font_color", row["tint"])
 
 
 func _paint_wrap() -> void:

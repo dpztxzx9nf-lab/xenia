@@ -162,7 +162,6 @@ func _process(delta: float) -> void:
 		_take_picture(up)
 	_ground.position = _spot(_taken_at) - _ground.pivot_offset
 	_ground.rotation = Vector2(_taken_right.dot(_right), -_taken_right.dot(_look)).angle()
-	_sync_zombies(player)
 	_place_wait -= delta
 	if zone and _place_wait <= 0.0:
 		_place_wait = 0.25
@@ -312,6 +311,7 @@ func _draw_icons() -> void:
 	var player := play_root.get("player") as Node3D
 	if player == null:
 		return
+	_sync_zombies(player)
 	_draw_roads()
 	_draw_hordes()
 	_ink.flush()

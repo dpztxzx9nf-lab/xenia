@@ -1339,6 +1339,12 @@ func _on_play() -> void:
 			return
 	if _online_status:
 		_online_status.text = "Joining the online world..."
+	if Net.auto_action == "play" and not Account.checked and Account.has_saved_session():
+		# Started from the command line, so the sign-in box never asked. The dedicated world only
+		# lets in a signed-in player.
+		await Account.restore()
+		if not is_inside_tree():
+			return
 	Net.entered.connect(_on_entered)
 	Net.enter_shared()
 

@@ -117,6 +117,11 @@ static func _message(res: Dictionary) -> String:
 	return "Something went wrong. Try again."
 
 
+## Whether this device has a session that restore() can bring back.
+func has_saved_session() -> bool:
+	return not _refresh.is_empty()
+
+
 # On launch: trade the saved device token for a fresh ticket. Returns true when signed in.
 func restore() -> bool:
 	if _refresh == "":

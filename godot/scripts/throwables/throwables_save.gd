@@ -4,6 +4,7 @@ extends RefCounted
 ## A run without a screen is a test or a server, never a player, so it neither reads nor writes
 ## the real file. A test that wants to see something saved names a file of its own.
 
+const QuietSave := preload("res://scripts/quiet_save.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Owners := preload("res://scripts/world_gen/trading_save.gd")
 const PATH := "user://xenia_throwables.json"
@@ -41,14 +42,7 @@ static func write(owner: String, counts: Dictionary, selected: String) -> bool:
 		return false
 	var owners := _owners()
 	owners[owner] = {"counts": counts, "selected": selected}
-	# Written beside the old one first, so a crash half way cannot lose both.
-	var draft := path + ".tmp"
-	var file := FileAccess.open(draft, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify({"version": VERSION, "owners": owners}, "\t"))
-	file.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(draft), ProjectSettings.globalize_path(path)) == OK
+	return QuietSave.put(path, JSON.stringify({"version": VERSION, "owners": owners}, "\t"))
 
 
 static func _owners() -> Dictionary:

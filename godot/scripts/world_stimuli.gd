@@ -389,9 +389,8 @@ static func strongest(ear: Vector3, least_priority := 0) -> Stimulus:
 static func rousing(ear: Vector3, keen := 1.0) -> Stimulus:
 	var best: Stimulus = null
 	var time := now()
-	var going: Array[Stimulus] = _sounds.duplicate()
-	going.append_array(_lures.values())
-	for what in going:
+	for i in _sounds.size() + _lures.size():
+		var what: Stimulus = _sounds[i] if i < _sounds.size() else _lures.values()[i - _sounds.size()]
 		if what.until > time and ear.distance_to(what.position) <= what.radius * float(STIRS[what.kind]) * maxf(keen, carry(what.kind)) \
 				and (best == null or what.priority > best.priority):
 			best = what

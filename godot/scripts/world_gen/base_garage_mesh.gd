@@ -93,7 +93,9 @@ static func lamp_hdr(bay_root: Node3D) -> float:
 
 static func set_lift(bay_root: Node3D, up: bool) -> void:
 	var pad := bay_root.get_node(^"Pad") as Node3D
-	pad.position.y = LIFT if up else 0.0
+	var high := LIFT if up else 0.0
+	if not is_equal_approx(pad.position.y, high):
+		pad.position.y = high
 
 
 static func lifted(bay_root: Node3D) -> bool:

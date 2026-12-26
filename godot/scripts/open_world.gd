@@ -91,6 +91,7 @@ const PROGRESS := "user://world_progress.cfg"
 const REFILL_RANGE := 3.4
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
+const LEDGER_EVERY := 0.1  # For the career, the skills and the trading post.
 const VEHICLE_SIGHT := 900.0
 const PARKED_SIGHT := 320.0
 const CLOCK_SLACK := 0.6  # Seconds. Less than this is only the network, and the sun may not jitter.
@@ -140,6 +141,8 @@ var water: Node3D
 var logistics: Logistics  # Trunks, fuel cans and repair kits.
 var _road_hit: Dictionary = {}
 var _ride_lock := false
+var _culler: Node
+var _ledger_wait := 0.0
 var _frame := Vector3.ZERO
 var _ground_wait := 0.0
 var _marks_before: Array[Vector3] = []
@@ -215,7 +218,9 @@ func _ready() -> void:
 	player.enable_field_moves()
 	player.match_hit = _on_player_hit
 	player.net_shot.connect(_on_own_shot)
-	add_child(preload("res://scripts/zombie_warmup.gd").new())
+	var warmup := preload("res://scripts/zombie_warmup.gd").new()
+	warmup.raiders = true
+	add_child(warmup)
 	player.camera_rig.yaw = _arrival_yaw()
 	player.look_yaw = player.camera_rig.yaw
 	_build_prompt()
@@ -265,7 +270,8 @@ func _ready() -> void:
 		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 	hud = WorldHud.boot(self)
-	add_child(preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player))
+	_culler = preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player)
+	add_child(_culler)
 
 
 func _enter_tree() -> void:
@@ -619,14 +625,19 @@ func _process(delta: float) -> void:
 	else:
 		_tick_interact(delta)
 	_ride_lock = _riding()
-	_hide_ride_hud()
+	if _ride_lock:
+		_hide_ride_hud()
 	_name_survivors()
 	_tick_social()
 	_mark_fallen()
 	_tick_waypoints(delta)
 	_ease_far_poses()
 	_tick_career(delta)
-	_tick_skills()
+	_ledger_wait += delta
+	var ledger := _ledger_wait >= LEDGER_EVERY
+	if ledger:
+		_note_career()
+		_tick_skills()
 	if poi_gens:
 		if not Net.using_dedicated and is_keeper:
 			for i in poi_gens.tick_fuel(delta):
@@ -643,10 +654,12 @@ func _process(delta: float) -> void:
 			field_hud.extracts = extract_beacons.map_spots()
 	if clan_bases:
 		clan_bases.present(delta)
-	if trading:
-		trading.tick_world(delta)
+	if trading and ledger:
+		trading.tick_world(_ledger_wait)
 		if field_hud:
 			field_hud.trade_at = trading.map_spot()
+	if ledger:
+		_ledger_wait = 0.0
 	_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
@@ -667,6 +680,10 @@ func _tick_career(delta: float) -> void:
 		Career.travel_mode = ""
 	if zone and zone.get("atmosphere") and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night() and player and not player.dying:
 		Career.note_night(delta)
+
+
+## What was opened, searched and lived through since the last look.
+func _note_career() -> void:
 	if loot:
 		for crate in loot.crates:
 			var id := crate.get_instance_id()
@@ -784,6 +801,9 @@ func _ease_far_poses() -> void:
 	for zombie: CharacterBody3D in _zombies.values():
 		var gap := zombie.global_position.distance_to(player.global_position)
 		zombie.humanoid.pose_every = 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
+	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
+		var gap := raider.global_position.distance_to(player.global_position)
+		raider.humanoid.pose_every = 1 if gap < 60.0 or raider.dead else (2 if gap < 110.0 else 3)
 
 
 func _near_count() -> int:
@@ -1594,6 +1614,8 @@ func _shift_world(by: Vector3) -> void:
 			(child as Node3D).force_update_transform()
 		(child as Node3D).reset_physics_interpolation()
 		_shift_loose(child, by)
+	if _culler:
+		_culler.still.realign()
 	Zombie.FX.shift_world(self, by)
 	player.spawn_point += by
 	player.camera_rig._follow += by
@@ -2507,8 +2529,6 @@ func _ridden() -> Node3D:
 
 
 func _hide_ride_hud() -> void:
-	if not _riding():
-		return
 	# Passengers keep the gun HUD so they can aim and fire from the seat.
 	if player and is_instance_valid(player.get("ride_vehicle")) and not player.match_controls_locked:
 		return

@@ -4,6 +4,7 @@ extends Node
 ## Posting escrows the poster's Cash. Cancelling an unclaimed contract refunds it.
 ## Completing a claimed contract pays Cash and Scrap. Boards persist per signed-in name.
 
+const QuietSave := preload("res://scripts/quiet_save.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sounds := preload("res://scripts/social_hub/social_hub_audio.gd")
 
@@ -312,13 +313,7 @@ func save() -> bool:
 	var owners: Dictionary = all.get("owners", {}) if all.get("owners") is Dictionary else {}
 	owners[_owner()] = {"next_id": next_id, "active_id": active_id, "contracts": pack(true)}
 	all["owners"] = owners
-	var draft := path + ".tmp"
-	var file := FileAccess.open(draft, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify(all, "\t"))
-	file.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(draft), ProjectSettings.globalize_path(path)) == OK
+	return QuietSave.put(path, JSON.stringify(all, "\t"))
 
 
 func tick_save(delta: float) -> void:

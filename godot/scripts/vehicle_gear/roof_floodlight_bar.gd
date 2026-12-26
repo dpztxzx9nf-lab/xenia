@@ -97,7 +97,8 @@ func tick() -> void:
 		WorldStimuli.end_beam(_glow_id)
 		WorldStimuli.silence(self)
 		return
-	global_transform = craft.global_transform
+	if global_transform != craft.global_transform:
+		global_transform = craft.global_transform
 	_report()
 
 

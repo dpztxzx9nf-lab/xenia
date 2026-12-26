@@ -9,6 +9,7 @@ const LOCAL_SIZE := 90.0
 const Regions := preload("res://scripts/world_regions.gd")
 const FullMap := preload("res://scripts/vehicles/highway_map.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
+const Ink := preload("res://scripts/world_gen/map_ink.gd")
 const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 ## Things within this many metres show at the rim, to say which way they are.
 const SIGHT := 170.0
@@ -48,6 +49,10 @@ var _taken_right := Vector3.RIGHT
 var _taken_up := Vector3.UP
 var _taken_age := INF
 var _icons: Control
+var _ink: Ink  # What the small signs are drawn on.
+var _icons_age := 1.0
+var _icons_at := Vector3.INF
+var _icons_look := Vector3.ZERO
 var _region: Label
 var _place_wait := 0.0
 # This frame's view of the ground: where the player is, and what is right and ahead on the map.
@@ -100,6 +105,7 @@ func _ready() -> void:
 	_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_icons.clip_contents = true
 	_icons.size = Vector2(VIEW, VIEW)
+	_ink = Ink.new(_icons)
 	_icons.draw.connect(_draw_icons)
 	add_child(_icons)
 
@@ -157,7 +163,14 @@ func _process(delta: float) -> void:
 		var local: Vector3 = zone.to_local(_origin)
 		_region.text = String(Regions.region_at(Vector2(local.x, local.z))["name"]).to_upper()
 		_sync_roads(Vector2(local.x, local.z))
-	_icons.queue_redraw()
+	# Up to 60 times a second while something turns or walks, and rarely while nothing does.
+	_icons_age += delta
+	var still := _origin.distance_squared_to(_icons_at) < 0.0004 and _look.dot(_icons_look) > 0.999999
+	if _icons_age >= (0.1 if still else 0.0155):
+		_icons_age = 0.0
+		_icons_at = _origin
+		_icons_look = _look
+		_icons.queue_redraw()
 
 
 func _take_picture(up: Vector3) -> void:
@@ -202,9 +215,9 @@ func _place_sign(spot: Vector2, sight: float, reach: float, tint: Color) -> bool
 		# The arrowhead grows as the thing leaves the view, so nothing pops.
 		size *= lerpf(1.0, 0.85, minf(out / 20.0, 1.0))
 		var way := (spot - at).normalized()
-		_icons.draw_set_transform(at, 0.0, Vector2.ONE * size)
-		Pins.chevron(_icons, way * reach, way, 4.5 * minf(out / 12.0, 1.0), tint)
-	_icons.draw_set_transform(at, 0.0, Vector2.ONE * size)
+		_ink.draw_set_transform(at, 0.0, Vector2.ONE * size)
+		Pins.chevron(_ink, way * reach, way, 4.5 * minf(out / 12.0, 1.0), tint)
+	_ink.draw_set_transform(at, 0.0, Vector2.ONE * size)
 	return true
 
 
@@ -271,6 +284,7 @@ func _draw_icons() -> void:
 		return
 	_draw_roads()
 	_draw_hordes()
+	_ink.flush()
 	_draw_cone()
 	if zone:
 		var here := zone.to_local(_origin)
@@ -280,69 +294,69 @@ func _draw_icons() -> void:
 				if place.distance_squared_to(Vector2(here.x, here.z)) > SIGHT * SIGHT:
 					continue
 				if _place_sign(_spot(zone.to_global(Vector3(place.x, here.y, place.y))), SIGHT, 15.0, poi["tint"]):
-					FullMap.badge(_icons, poi["icon"], Vector2.ZERO, poi["tint"])
-	_icons.draw_set_transform(Vector2.ZERO)
+					FullMap.badge(_ink, poi["icon"], Vector2.ZERO, poi["tint"])
+	_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("_drop_view") and zone:
 		var drop: Vector2 = play_root._drop_view.drop_map_spot()
 		if drop.is_finite():
 			var here := zone.to_local(_origin)
 			var spot := _spot(zone.to_global(Vector3(drop.x, here.y, drop.y)))
 			if _place_sign(spot, SIGHT, 12.0, Pins.DROP):
-				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.DROP, true, -1.0, true)
-				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
-			_icons.draw_set_transform(Vector2.ZERO)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.DROP, true, -1.0, true)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("trading") and zone:
 		var trade: Vector2 = play_root.trading.map_spot()
 		if trade.is_finite():
 			var here := zone.to_local(_origin)
 			var spot := _spot(zone.to_global(Vector3(trade.x, here.y, trade.y)))
 			if _place_sign(spot, SIGHT, 12.0, Pins.TRADE):
-				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.TRADE, true, -1.0, true)
-				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
-			_icons.draw_set_transform(Vector2.ZERO)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.TRADE, true, -1.0, true)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("extract_beacons") and zone:
 		var lifts: Array = play_root.extract_beacons.map_spots()
 		var here := zone.to_local(_origin)
 		for drop: Vector2 in lifts:
 			var spot := _spot(zone.to_global(Vector3(drop.x, here.y, drop.y)))
 			if _place_sign(spot, SIGHT, 12.0, Pins.EXTRACT):
-				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
-				_icons.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
-			_icons.draw_set_transform(Vector2.ZERO)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("bunkers") and zone:
 		var here := zone.to_local(_origin)
 		for vault: Dictionary in play_root.bunkers.map_rows():
 			if _place_sign(_spot(zone.to_global(Vector3(vault["at"].x, here.y, vault["at"].y))), SIGHT, 12.0, vault["tint"]):
-				Pins.hatch(_icons, Vector2.ZERO, 5.0, vault["tint"])
-			_icons.draw_set_transform(Vector2.ZERO)
+				Pins.hatch(_ink, Vector2.ZERO, 5.0, vault["tint"])
+			_ink.draw_set_transform(Vector2.ZERO)
 	var drains := play_root.get_node_or_null(^"StormDrains")
 	if drains and zone:
 		var here := zone.to_local(_origin)
 		for row: Dictionary in drains.map_rows():
 			# Those further off are not shown at the rim: there are too many of them.
 			if Vector2(here.x, here.z).distance_to(row["at"]) < DRAIN_SIGHT and _place_sign(_spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y))), SIGHT, 10.0, row["tint"]):
-				Pins.drain(_icons, Vector2.ZERO, 4.5, row["tint"])
-			_icons.draw_set_transform(Vector2.ZERO)
+				Pins.drain(_ink, Vector2.ZERO, 4.5, row["tint"])
+			_ink.draw_set_transform(Vector2.ZERO)
 	if play_root.get("clan_bases") and zone:
 		var here := zone.to_local(_origin)
 		for row: Dictionary in play_root.clan_bases.markers():
 			var spot := _spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y)))
 			if _place_sign(spot, SIGHT, 12.0, row["tint"]):
-				Pins.base_sign(_icons, Vector2.ZERO, 7.0, row)
+				Pins.base_sign(_ink, Vector2.ZERO, 7.0, row)
 				if row["claimed"]:
 					var font := get_theme_default_font()
 					var wide := font.get_string_size(row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-					_icons.draw_string(font, Vector2(-wide * 0.5, 19), row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Pins.INK)
-			_icons.draw_set_transform(Vector2.ZERO)
+					_ink.draw_string(font, Vector2(-wide * 0.5, 19), row["tag"], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Pins.INK)
+			_ink.draw_set_transform(Vector2.ZERO)
 	for buggy: Variant in buggies.values():
 		if is_instance_valid(buggy) and buggy.local_seat() < 0 and _place_sign(_spot(buggy.global_position), SIGHT, 12.0, Pins.VEHICLE):
 			_draw_vehicle(_heading_on_map(buggy))
-	_icons.draw_set_transform(Vector2.ZERO)
+	_ink.draw_set_transform(Vector2.ZERO)
 	for zombie in _zombies:
 		if is_instance_valid(zombie):
 			var at := _spot(zombie.global_position)
-			_icons.draw_circle(at, 4.6, Pins.SLATE, true, -1.0, true)
-			_icons.draw_circle(at, 3.2, Pins.ZOMBIE, true, -1.0, true)
+			_ink.draw_circle(at, 4.6, Pins.SLATE, true, -1.0, true)
+			_ink.draw_circle(at, 3.2, Pins.ZOMBIE, true, -1.0, true)
 	var friends: Variant = play_root.get("remotes")
 	if friends is Dictionary:
 		for friend: Variant in friends.values():
@@ -353,6 +367,7 @@ func _draw_icons() -> void:
 	_draw_pings()
 	_draw_player()
 	_draw_waypoint()
+	_ink.flush()
 
 
 func _draw_pings() -> void:
@@ -377,10 +392,10 @@ func _draw_pings() -> void:
 			tint = row["tint"]
 		if _place_sign(_spot(row["at"]), FRIEND_SIGHT, 12.0, tint):
 			if kind == "hostile" or kind == "danger":
-				Pins.diamond(_icons, Vector2.ZERO, 5.5, tint)
+				Pins.diamond(_ink, Vector2.ZERO, 5.5, tint)
 			else:
-				_icons.draw_circle(Vector2.ZERO, 5.0, tint, true, -1.0, true)
-		_icons.draw_set_transform(Vector2.ZERO)
+				_ink.draw_circle(Vector2.ZERO, 5.0, tint, true, -1.0, true)
+		_ink.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_roads() -> void:
@@ -415,22 +430,22 @@ func _draw_hordes() -> void:
 			continue
 		var spot := _spot(sum / count)
 		var wide := clampf(reach * 0.7 + 4.0, 8.0, HORDE_WIDE) * SCALE
-		_icons.draw_set_transform(Vector2.ZERO)
-		_icons.draw_circle(spot, wide, Color(Pins.ZOMBIE, 0.2), true, -1.0, true)
-		_icons.draw_circle(spot, wide, Color(Pins.ZOMBIE, 0.8), false, 1.5, true)
+		_ink.draw_set_transform(Vector2.ZERO)
+		_ink.draw_circle(spot, wide, Color(Pins.ZOMBIE, 0.2), true, -1.0, true)
+		_ink.draw_circle(spot, wide, Color(Pins.ZOMBIE, 0.8), false, 1.5, true)
 		# In view the zombies themselves say it.
 		if not INNER.has_point(spot) and _place_sign(spot, SIGHT, 13.0, Pins.ZOMBIE):
-			_icons.draw_circle(Vector2.ZERO, 9.0, Pins.SLATE, true, -1.0, true)
-			_icons.draw_circle(Vector2.ZERO, 9.0, Pins.ZOMBIE, false, 1.8, true)
+			_ink.draw_circle(Vector2.ZERO, 9.0, Pins.SLATE, true, -1.0, true)
+			_ink.draw_circle(Vector2.ZERO, 9.0, Pins.ZOMBIE, false, 1.8, true)
 			_draw_skull()
-	_icons.draw_set_transform(Vector2.ZERO)
+	_ink.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_skull() -> void:
-	_icons.draw_circle(Vector2(0, -1.2), 4.6, Pins.ZOMBIE, true, -1.0, true)
-	_icons.draw_rect(Rect2(-2.6, 1.6, 5.2, 3.6), Pins.ZOMBIE)
+	_ink.draw_circle(Vector2(0, -1.2), 4.6, Pins.ZOMBIE, true, -1.0, true)
+	_ink.draw_rect(Rect2(-2.6, 1.6, 5.2, 3.6), Pins.ZOMBIE)
 	for side: float in [-1.0, 1.0]:
-		_icons.draw_circle(Vector2(side * 1.8, -1.0), 1.3, Pins.SLATE, true, -1.0, true)
+		_ink.draw_circle(Vector2(side * 1.8, -1.0), 1.3, Pins.SLATE, true, -1.0, true)
 
 
 ## A car from above, nose first.
@@ -441,19 +456,19 @@ func _draw_vehicle(way: Vector2) -> void:
 		var nose := way * (8.0 + grow)
 		var tail := -way * (7.0 + grow)
 		var wide := side * (4.4 + grow)
-		Pins.solid(_icons, PackedVector2Array([nose - wide * 0.6, nose + wide * 0.6, way * 4.0 + wide, tail + wide, tail - wide, way * 4.0 - wide]), Pins.SLATE if step == 0 else Pins.VEHICLE)
-	_icons.draw_line(way * 2.2 - side * 2.8, way * 2.2 + side * 2.8, Pins.SLATE, 2.4)
-	_icons.draw_line(-way * 4.2 - side * 2.6, -way * 4.2 + side * 2.6, Pins.SLATE, 1.6)
+		Pins.solid(_ink, PackedVector2Array([nose - wide * 0.6, nose + wide * 0.6, way * 4.0 + wide, tail + wide, tail - wide, way * 4.0 - wide]), Pins.SLATE if step == 0 else Pins.VEHICLE)
+	_ink.draw_line(way * 2.2 - side * 2.8, way * 2.2 + side * 2.8, Pins.SLATE, 2.4)
+	_ink.draw_line(-way * 4.2 - side * 2.6, -way * 4.2 + side * 2.6, Pins.SLATE, 1.6)
 
 
 func _draw_friend(way: Vector2, down: bool, tint: Color) -> void:
 	if not down:
-		Pins.chevron(_icons, way * 6.5, way, 4.0, tint)
-	_icons.draw_circle(Vector2.ZERO, 7.0, Pins.SLATE, true, -1.0, true)
-	_icons.draw_circle(Vector2.ZERO, 5.2, tint, true, -1.0, true)
+		Pins.chevron(_ink, way * 6.5, way, 4.0, tint)
+	_ink.draw_circle(Vector2.ZERO, 7.0, Pins.SLATE, true, -1.0, true)
+	_ink.draw_circle(Vector2.ZERO, 5.2, tint, true, -1.0, true)
 	if down:
-		_icons.draw_line(Vector2(-3, 0), Vector2(3, 0), Pins.INK, 2.0)
-		_icons.draw_line(Vector2(0, -3), Vector2(0, 3), Pins.INK, 2.0)
+		_ink.draw_line(Vector2(-3, 0), Vector2(3, 0), Pins.INK, 2.0)
+		_ink.draw_line(Vector2(0, -3), Vector2(0, 3), Pins.INK, 2.0)
 
 
 ## What the camera sees, which on foot need not be the way the body faces.
@@ -470,11 +485,11 @@ func _draw_cone() -> void:
 
 
 func _draw_player() -> void:
-	_icons.draw_set_transform(MID)
+	_ink.draw_set_transform(MID)
 	for step in 2:
 		var size := 1.0 if step else 1.3
-		Pins.solid(_icons, PackedVector2Array([Vector2(0, -10) * size, Vector2(7.5, 7.5) * size, Vector2(0, 3.5), Vector2(-7.5, 7.5) * size]), Pins.HERE if step else Pins.INK)
-	_icons.draw_set_transform(Vector2.ZERO)
+		Pins.solid(_ink, PackedVector2Array([Vector2(0, -10) * size, Vector2(7.5, 7.5) * size, Vector2(0, 3.5), Vector2(-7.5, 7.5) * size]), Pins.HERE if step else Pins.INK)
+	_ink.draw_set_transform(Vector2.ZERO)
 
 
 func _draw_waypoint() -> void:
@@ -495,12 +510,12 @@ func _draw_waypoint() -> void:
 	var at := to_rim(spot)
 	_place_sign(spot, INF, 13.0, Pins.GOLD)
 	if spot.distance_to(at) > 0.5:
-		_icons.draw_circle(Vector2.ZERO, 10.0, Pins.SLATE, true, -1.0, true)
-		_icons.draw_circle(Vector2.ZERO, 10.0, Pins.GOLD, false, 2.0, true)
-		Pins.diamond(_icons, Vector2.ZERO, 5.0, Pins.GOLD)
+		_ink.draw_circle(Vector2.ZERO, 10.0, Pins.SLATE, true, -1.0, true)
+		_ink.draw_circle(Vector2.ZERO, 10.0, Pins.GOLD, false, 2.0, true)
+		Pins.diamond(_ink, Vector2.ZERO, 5.0, Pins.GOLD)
 	else:
-		Pins.pin(_icons, Vector2.ZERO, 7.0)
-	_icons.draw_set_transform(Vector2.ZERO)
+		Pins.pin(_ink, Vector2.ZERO, 7.0)
+	_ink.draw_set_transform(Vector2.ZERO)
 	# The distance goes on the inner side of the sign.
 	var foot := at + Vector2(0, 21.0 if at.y < MID.y else (-21.0 if spot != at else -32.0))
-	Pins.plate(_icons, get_theme_default_font(), foot, Pins.metres(far), 13, Rect2(3, 3, VIEW - 6.0, VIEW - BAR - 6.0))
+	Pins.plate(_ink, get_theme_default_font(), foot, Pins.metres(far), 13, Rect2(3, 3, VIEW - 6.0, VIEW - BAR - 6.0))

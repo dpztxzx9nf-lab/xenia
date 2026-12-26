@@ -46,6 +46,7 @@ const LENGTHS := 8
 var plan: Plan
 ## {index, at, frame, body, state, health, lamp, crowd, slot, powered, fall, fallen}
 var poles: Array[Dictionary] = []
+var leaning := 0  # How many of them are down now.
 var lamps: Array[Lamp] = []
 var wires: Array[MeshInstance3D] = []
 
@@ -74,10 +75,11 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	for pole in poles:
-		if pole["state"] == State.LEANING and float(pole["fall"]) < 1.0:
-			pole["fall"] = minf(float(pole["fall"]) + delta / TOPPLE_TIME, 1.0)
-			_tilt(pole["index"], lerpf(LEAN, TOPPLE, float(pole["fall"])))
+	if leaning > 0:
+		for pole in poles:
+			if pole["state"] == State.LEANING and float(pole["fall"]) < 1.0:
+				pole["fall"] = minf(float(pole["fall"]) + delta / TOPPLE_TIME, 1.0)
+				_tilt(pole["index"], lerpf(LEAN, TOPPLE, float(pole["fall"])))
 	for lamp in lamps:
 		if lamp.broken:
 			lamp.left -= delta
@@ -316,6 +318,7 @@ func knock_pole(i: int, way := Vector3.ZERO) -> bool:
 	var flat := way.slide(Vector3.UP)
 	flat = flat.normalized() if flat.length() > 0.05 else -(plan.poles[i]["out"] as Vector3)
 	pole["state"] = State.LEANING
+	leaning += 1
 	pole["health"] = 0.0
 	pole["fall"] = 0.0
 	pole["fallen"] = flat
@@ -339,6 +342,7 @@ func mend_pole(i: int) -> void:
 		_restore_feeders()
 		return
 	pole["state"] = State.STANDING
+	leaning -= 1
 	pole["fall"] = 0.0
 	pole["fallen"] = Vector3.ZERO
 	var out: Vector3 = plan.poles[i]["out"]

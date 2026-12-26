@@ -92,9 +92,15 @@ func _process(_delta: float) -> void:
 	visible = not Boot.map_open
 	if keeper:
 		_chip.text = "$  %d" % int(keeper.cash)
-		_chip.add_theme_color_override("font_color", EMERALD if int(keeper.cash) > 0 else CASH)
+		_tint(_chip, EMERALD if int(keeper.cash) > 0 else CASH)
 		_scrap_chip.text = "SCRAP  %d" % int(keeper.scrap)
-		_scrap_chip.add_theme_color_override("font_color", SCRAP if int(keeper.scrap) > 0 else STEEL)
+		_tint(_scrap_chip, SCRAP if int(keeper.scrap) > 0 else STEEL)
+
+
+## Setting a theme colour lays the label out again, even when it is the one it has.
+static func _tint(label: Label, tint: Color) -> void:
+	if label.get_theme_color("font_color") != tint:
+		label.add_theme_color_override("font_color", tint)
 
 
 func ui_open() -> bool:

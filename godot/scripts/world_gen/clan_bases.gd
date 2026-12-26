@@ -51,6 +51,7 @@ const BENCH_NOISE := 22.0
 const PULSE := 0.4  # Seconds between two reports.
 const HEEDED := 260.0  # Nobody awake is further from a player than this, so nobody could notice.
 const YARD := 20.0  # From the middle, everything within the walls.
+const QuietSave := preload("res://scripts/quiet_save.gd")
 const LIGHTS_NEAR := 120.0
 const DRAWN_NEAR := 220.0
 const SHELL_SEEN := 1200.0
@@ -800,11 +801,8 @@ func save_claims() -> void:
 	blob[_power_key()] = kits
 	if dressing:
 		blob[_dress_key()] = dressing.pack()
-	var file := FileAccess.open(save_path, FileAccess.WRITE)
-	if file == null:
+	if not QuietSave.put(save_path, JSON.stringify(blob, "\t"), false):
 		push_warning("Could not save the clan bases")
-		return
-	file.store_string(JSON.stringify(blob, "\t"))
 
 
 func _power_key() -> String:

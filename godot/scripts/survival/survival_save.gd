@@ -1,17 +1,14 @@
 extends RefCounted
 ## Food, bandages and leftover chill kept on this computer.
 
+const QuietSave := preload("res://scripts/quiet_save.gd")
 const PATH := "user://xenia_survival.json"
 
 static var path := PATH
 
 
 static func write(data: Dictionary) -> bool:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null:
-		return false
-	file.store_string(JSON.stringify(data))
-	return true
+	return QuietSave.put(path, JSON.stringify(data), false)
 
 
 static func read() -> Dictionary:

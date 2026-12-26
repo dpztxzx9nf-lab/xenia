@@ -147,6 +147,7 @@ static var _regions: Array[Dictionary] = []
 static var _waypoints: Array[Dictionary] = []
 static var _drops: Array[Dictionary] = []
 static var _camp := Vector3.INF
+static var _stood: Dictionary[Vector2, float] = {}  # The ground never changes, and the same places are asked for every frame.
 
 
 ## The one description of the ground that everything in this process shares.
@@ -167,7 +168,11 @@ static func flat(spot: Array) -> Vector2:
 ## The same, standing on whatever ground or paving is there.
 static func stand(spot: Array) -> Vector3:
 	var at := flat(spot)
-	return Vector3(at.x, height_at(at.x, at.y), at.y)
+	if not _stood.has(at):
+		if _stood.size() > 4096:
+			_stood.clear()
+		_stood[at] = height_at(at.x, at.y)
+	return Vector3(at.x, _stood[at], at.y)
 
 
 ## What a foot or a tyre rests on: the field, or the paving laid over it.

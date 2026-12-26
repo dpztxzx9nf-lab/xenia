@@ -75,6 +75,9 @@ func _init(human: Node3D) -> void:
 	_setup()
 
 
+static var _lib: AnimationLibrary
+
+
 func _setup() -> void:
 	var base_root: Node = h._load_gltf(LOCO_DIR + CLIPS["Rifle_Idle"])
 	if base_root == null:
@@ -90,9 +93,10 @@ func _setup() -> void:
 		_src_root = null
 		return
 
-	var lib := AnimationLibrary.new()
-	var loaded := 0
-	for clip_name in CLIPS:
+	# The clips are only ever played, so everybody shares one set.
+	var lib := _lib if _lib else AnimationLibrary.new()
+	var loaded := lib.get_animation_list().size()
+	for clip_name: String in CLIPS if _lib == null else {}:
 		var anim: Animation = null
 		if clip_name == "Rifle_Idle":
 			if _anim_player.has_animation(clip_name):
@@ -131,10 +135,11 @@ func _setup() -> void:
 
 	# Build a neutral 0-deg forward-facing center stance for BlendSpace2D (0,0) from Rifle_Walk's
 	# symmetric mid-stance average so rapid A-D reversals crossing center never whip the hips -38 deg.
-	if lib.has_animation("Rifle_Walk"):
+	if lib.has_animation("Rifle_Walk") and _lib == null:
 		var center_anim := _build_neutral_center(lib.get_animation("Rifle_Walk"))
 		if center_anim != null:
 			lib.add_animation("Combat_Center", center_anim)
+	_lib = lib
 
 	if _anim_player.has_animation_library(""):
 		_anim_player.remove_animation_library("")

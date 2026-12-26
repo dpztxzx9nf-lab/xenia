@@ -349,9 +349,9 @@ func _process(_delta: float) -> void:
 			var tier: int = player.loot_rarity_of(held)
 			if tier > 0:
 				_weapon_label.text += "  [%s]" % player.LootRarity.tier_name(tier)
-				_weapon_label.add_theme_color_override("font_color", player.LootRarity.color_of(tier))
+				_tint_weapon(player.LootRarity.color_of(tier))
 			else:
-				_weapon_label.add_theme_color_override("font_color", Color.WHITE)
+				_tint_weapon(Color.WHITE)
 		_weapon_label.visible = not Boot.map_open
 	if _ammo_label:
 		var ammo := ""
@@ -364,6 +364,12 @@ func _process(_delta: float) -> void:
 		var does := "TAP SWING    HOLD SMASH" if player.weapon != "" and swings else ("SWING" if swings else "FIRE    R RELOAD")
 		_action_hint.text = "WHEEL SWITCH    %s    %s KICK" % [does, _kick_key]
 		_action_hint.visible = not Boot.map_open
+
+
+## Setting a theme colour lays the label out again, even when it is the one it has.
+func _tint_weapon(tint: Color) -> void:
+	if _weapon_label.get_theme_color("font_color") != tint:
+		_weapon_label.add_theme_color_override("font_color", tint)
 
 
 ## What this player is holding, here or in their own game.

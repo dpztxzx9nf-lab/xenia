@@ -1,6 +1,7 @@
 extends RefCounted
 ## The player's own waypoint and the small signs that the full map, the corner map and the
 ## compass draw alike. There is one waypoint at a time, kept in Boot.location_marks.
+## What they are drawn `on` is a CanvasItem, or a map_ink.gd that collects for one.
 
 const INK := Color("FFF4D6")
 const SLATE := Color("141B22")
@@ -38,7 +39,7 @@ static func clear_waypoint() -> void:
 
 
 ## A bunker's blast doors: a square with a dark seam down it.
-static func hatch(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> void:
+static func hatch(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	var half := Vector2.ONE * reach
 	on.draw_rect(Rect2(at - half - Vector2.ONE * 2.5, half * 2.0 + Vector2.ONE * 5.0), SLATE)
 	on.draw_rect(Rect2(at - half, half * 2.0), tint)
@@ -47,7 +48,7 @@ static func hatch(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> voi
 
 
 ## A storm-drain entrance: a round grate with its bars.
-static func drain(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> void:
+static func drain(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	on.draw_circle(at, reach + 2.0, SLATE, true, -1.0, true)
 	on.draw_circle(at, reach, tint, true, -1.0, true)
 	for k: float in [-0.45, 0.0, 0.45]:
@@ -57,7 +58,7 @@ static func drain(on: CanvasItem, at: Vector2, reach: float, tint: Color) -> voi
 
 ## A clan base: a small house in the clan's colour, with a lit doorway while it has power. `row` is
 ## one of clan_bases.gd's markers.
-static func base_sign(on: CanvasItem, at: Vector2, size: float, row: Dictionary, fade := 1.0) -> void:
+static func base_sign(on: Object, at: Vector2, size: float, row: Dictionary, fade := 1.0) -> void:
 	var tint: Color = row["tint"]
 	for grown: float in [1.32, 1.0]:
 		var r := size * grown
@@ -70,7 +71,7 @@ static func base_sign(on: CanvasItem, at: Vector2, size: float, row: Dictionary,
 
 
 ## A small clan emblem on a claimed base pin.
-static func _emblem_mark(on: CanvasItem, at: Vector2, reach: float, emblem: String, tint: Color) -> void:
+static func _emblem_mark(on: Object, at: Vector2, reach: float, emblem: String, tint: Color) -> void:
 	match emblem:
 		"wolf":
 			solid(on, PackedVector2Array([at + Vector2(0, -reach), at + Vector2(reach, reach * 0.7), at + Vector2(-reach, reach * 0.7)]), tint)
@@ -92,33 +93,33 @@ static func metres(gap: float) -> String:
 
 
 ## A filled shape with soft edges.
-static func solid(on: CanvasItem, shape: PackedVector2Array, tint: Color) -> void:
+static func solid(on: Object, shape: PackedVector2Array, tint: Color) -> void:
 	on.draw_colored_polygon(shape, tint)
 	shape.append(shape[0])
 	on.draw_polyline(shape, tint, 1.0, true)
 
 
 ## A map pin whose point rests on `tip`.
-static func pin(on: CanvasItem, tip: Vector2, size: float) -> void:
+static func pin(on: Object, tip: Vector2, size: float) -> void:
 	_drop(on, tip + Vector2(0, 2), size + 2.0, SLATE)
 	_drop(on, tip, size, GOLD)
 	on.draw_circle(tip + Vector2(0, -size * 2.0), size * 0.42, SLATE, true, -1.0, true)
 
 
-static func _drop(on: CanvasItem, tip: Vector2, size: float, tint: Color) -> void:
+static func _drop(on: Object, tip: Vector2, size: float, tint: Color) -> void:
 	var head := tip + Vector2(0, -size * 2.0)
 	on.draw_circle(head, size, tint, true, -1.0, true)
 	solid(on, PackedVector2Array([head + Vector2(-size * 0.88, size * 0.48), head + Vector2(size * 0.88, size * 0.48), tip]), tint)
 
 
-static func diamond(on: CanvasItem, at: Vector2, size: float, tint: Color) -> void:
+static func diamond(on: Object, at: Vector2, size: float, tint: Color) -> void:
 	for step in 2:
 		var reach := size + 2.0 if step == 0 else size
 		solid(on, PackedVector2Array([at + Vector2(0, -reach), at + Vector2(reach, 0), at + Vector2(0, reach), at + Vector2(-reach, 0)]), SLATE if step == 0 else tint)
 
 
 ## A small arrowhead at `at`, pointing along `way`.
-static func chevron(on: CanvasItem, at: Vector2, way: Vector2, size: float, tint: Color) -> void:
+static func chevron(on: Object, at: Vector2, way: Vector2, size: float, tint: Color) -> void:
 	var side := way.orthogonal()
 	for step in 2:
 		var reach := size + 1.8 if step == 0 else size
@@ -126,7 +127,7 @@ static func chevron(on: CanvasItem, at: Vector2, way: Vector2, size: float, tint
 
 
 ## A distance on a dark plate whose middle is at `at`, kept inside `room`.
-static func plate(on: CanvasItem, font: Font, at: Vector2, text: String, size: int, room: Rect2) -> void:
+static func plate(on: Object, font: Font, at: Vector2, text: String, size: int, room: Rect2) -> void:
 	var box := Vector2(font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + 10.0, size + 5.0)
 	var from := (at - box * 0.5).clamp(room.position, room.end - box)
 	on.draw_rect(Rect2(from, box), Color(SLATE, 0.92))

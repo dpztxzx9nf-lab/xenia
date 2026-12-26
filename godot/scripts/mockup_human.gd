@@ -168,9 +168,11 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 			mesh.visible = false
 	for mesh in hold_root.find_children("*", "MeshInstance3D", true, false):
 		mesh.visible = false
-	_dress(body)
+	_dress(body, skin_id != "drift")
 	if skin_id == "drift":
 		_has_skin_mesh = preload("res://scripts/crew_skin.gd").apply(body, tint)
+		if not _has_skin_mesh:
+			_dress(body)
 	elif skin_id == "pace":
 		_has_skin_mesh = preload("res://scripts/pace_skin.gd").apply(body, _dst)
 	if range_look and not _has_skin_mesh:
@@ -178,6 +180,8 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 	for node in body.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		mi.extra_cull_margin = maxf(mi.extra_cull_margin, 2.0)
+		if _has_skin_mesh and mi.is_in_group(&"skin_visible_surface"):
+			preload("res://scripts/shadow_double.gd").give(mi)
 	_pairs.clear()
 	_hold_pairs.clear()
 	for src_name in BONE_MAP:
@@ -1059,7 +1063,19 @@ func set_weapon_pose(reload_phase: float, pitch: float) -> void:
 		_hold_anim.seek(reload_phase * _hold_anim.current_animation_length, true)
 
 
+## Far off, a pose every other frame looks the same. The time in between is not lost.
+var pose_every := 1
+var _unposed := 0.0
+var _posed := false  # The first pose never waits.
+
+
 func _process(delta: float) -> void:
+	_unposed += delta
+	if _posed and pose_every > 1 and (Engine.get_process_frames() + get_instance_id()) % pose_every != 0:
+		return
+	_posed = true
+	delta = _unposed
+	_unposed = 0.0
 	_tick_flash(delta)
 	_blend = minf(_blend + delta / _blend_time, 1.0)
 	var sprint_carry := _holding and _sprinting and _hit_left <= 0.0 and not _raise_gun and _reload_phase < 0.0
@@ -1656,7 +1672,8 @@ func _apply_pose(_delta: float = 0.0) -> void:
 				_shown_pos = blended_pos
 
 
-func _dress(body: Node) -> void:
+## `clothed` is false for a body whose mesh is about to be swapped for one with its own clothes.
+func _dress(body: Node, clothed := true) -> void:
 	var hair := Color("3A2418")
 	var eyes := Color("1A1210")
 	for node in body.find_children("*", "MeshInstance3D", true, false):
@@ -1668,7 +1685,8 @@ func _dress(body: Node) -> void:
 		if label.contains("brow") or label.contains("face") or label.contains("hair"):
 			mesh_inst.material_override = _matte(hair)
 			continue
-		_split_outfit(mesh_inst)
+		if clothed:
+			_split_outfit(mesh_inst)
 
 
 func _split_outfit(mesh_inst: MeshInstance3D) -> void:
@@ -1771,11 +1789,32 @@ func _matte(color: Color) -> StandardMaterial3D:
 	return m
 
 
+## The skeletons and clips are the same for everybody, and reading one takes tens of milliseconds.
+## So each file is read once, and whoever walks in later gets a copy.
+static var _read: Dictionary[String, PackedScene] = {}
+
+
 func _load_gltf(path: String) -> Node:
-	# Exports keep Godot's imported scene, not the original glTF file.
-	if not FileAccess.file_exists(path):
-		var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
-		return packed.instantiate() if packed != null else null
+	var packed: PackedScene = _read.get(path)
+	if packed == null:
+		if FileAccess.file_exists(path):
+			var made := _read_gltf(path)
+			if made == null:
+				return null
+			packed = PackedScene.new()
+			if packed.pack(made) != OK:
+				return made
+			made.free()
+		else:
+			# Exports keep Godot's imported scene, not the original glTF file.
+			packed = ResourceLoader.load(path, "PackedScene") as PackedScene
+		if packed == null:
+			return null
+		_read[path] = packed
+	return packed.instantiate()
+
+
+func _read_gltf(path: String) -> Node:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
 	var err := doc.append_from_file(path, state)

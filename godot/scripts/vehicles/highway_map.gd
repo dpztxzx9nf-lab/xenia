@@ -150,7 +150,7 @@ func _place(poi: Dictionary) -> void:
 
 
 ## The round sign for a place, here and on the corner map.
-static func badge(on: CanvasItem, kind: String, at: Vector2, tint: Color) -> void:
+static func badge(on: Object, kind: String, at: Vector2, tint: Color) -> void:
 	on.draw_circle(at, 11.0, PAPER, true, -1.0, true)
 	on.draw_circle(at, 11.0, tint, false, 2.0, true)
 	match kind:

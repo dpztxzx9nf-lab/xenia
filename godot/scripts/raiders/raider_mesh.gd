@@ -41,6 +41,27 @@ static func outfit(role: int, number: int) -> Dictionary:
 	return choices[posmod(number, choices.size())]
 
 
+## The look of every raider there is, held on to once it has been read. A squad coming over the
+## hill must not wait for the disk.
+static var _worn: Array[Resource] = []
+
+
+## Builds each kind of raider once under `host`, out of sight, while the world loads.
+static func warm_up(host: Node, at: Vector3) -> void:
+	var human := preload("res://scripts/mockup_human.gd")
+	for role: int in OUTFITS:
+		for number in OUTFITS[role].size():
+			var body := Node3D.new()
+			body.set_script(human)
+			host.add_child(body)
+			body.global_position = at + Vector3(role * 1.4 + number * 0.7, 0, 0)
+			body.setup(true, true, "drift", outfit(role, number)["skin"])
+			dress(body, role, number)
+			for part: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
+				if part.is_in_group(Crew.GROUP) and _worn.size() < 12:
+					_worn.append_array([part.mesh, part.get_surface_override_material(0)])
+
+
 static func paint() -> StandardMaterial3D:
 	if _paint == null:
 		_paint = Kit.painted()

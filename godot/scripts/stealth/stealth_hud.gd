@@ -38,7 +38,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_aware = _nearest_state()
-	_see = senses.factor() if senses else 1.0
+	_see = senses.last if senses else 1.0
 	_noise = senses.noise_share() if senses else 0.0
 	var want := _wanted()
 	_shown = move_toward(_shown, 1.0 if want else 0.0, delta * FADE)

@@ -79,6 +79,9 @@ const LEAP_AT := 0.13  # Seconds into its attack a runner leaves the ground, and
 const LEAP_TIME := 0.28
 const LEAP_HEIGHT := 0.09
 const FLASH_TIME := 0.13
+const HIP_SHOVE := 0.12  # Meters for each radian that the chest is thrown.
+const STEP_SHOVE := 0.05
+const MOST_SHOVE := 0.10
 const HOWL_TIME := 1.75
 const HOWL_STARTS := 0.50  # The breath before it.
 const TIP_PULL := 15.0  # Gravity over the length of a body, as fast as things fall here.
@@ -142,6 +145,10 @@ var _jolt := Vector2.ZERO  # Where the last hit is still throwing the body: side
 var _jolt_speed := Vector2.ZERO
 var _snap := Vector2.ZERO  # The same for the head alone, which is lighter and quicker.
 var _snap_speed := Vector2.ZERO
+var _lag := 0.0  # 1 when the chest was hit and the head is left behind for a moment.
+var _hit_way := Vector2.ZERO  # Which way the last hit went, in the same terms.
+var _buckle_way := Vector2.ZERO
+var _stumble_way := Vector2.ZERO
 var _twist := 0.0  # Turned by a hit to one side of the middle.
 var _twist_speed := 0.0
 var _buckle := 0.0  # 1 when a leg was just shot, back to 0 as it straightens.
@@ -193,6 +200,16 @@ var _down := 0.0
 var _sneak := 0.0
 var _gasp := 0.0
 var _howl := -1.0  # Seconds into a howl.
+# How a variant carries itself, on top of its gait. See BEARING in zombie_variants.gd.
+var _bear_back := 0.0
+var _bear_neck := 0.0
+var _bear_cock := 0.0
+var _bear_list := 0.0
+var _bear_shoulders := 0.0
+var _bear_knees := 0.0
+var _bear_sway := 0.0
+var _bear_twitch := 0.0
+var _limp := 0.22  # How much the good leg hurries and the lame one drags.
 # How this one was broken: which arm reaches, how the head hangs.
 var _reach := Vector2(0.5, 0.5)
 var _tilt := 0.0
@@ -270,6 +287,8 @@ func setup(which: int, seed_value: int = 0, camera_fade: bool = false, moves_lik
 	for part: String in tints:
 		mesh_node.set_instance_shader_parameter(part, tints[part])
 	_shot_surface.setup(mesh_node, _dst)
+	if Ragdoll.can_simulate():
+		Gear.tailor(look, mesh_node, _dst)
 	eyes = Eyes.new()
 	eyes.setup(look)
 	_dst.add_child(eyes)
@@ -278,6 +297,20 @@ func setup(which: int, seed_value: int = 0, camera_fade: bool = false, moves_lik
 	_play_clip("Idle_Loop")
 	_anim.seek(dice.randf() * _anim.get_animation("Idle_Loop").length, true)
 	_apply_pose(0.0)
+
+
+## Take on the bearing of a variant. The sides it leans to are its own, from the shared number.
+func carry_self(bearing: Dictionary) -> void:
+	var side := signf(_tilt)
+	_bear_back = bearing.get("back", 0.0)
+	_bear_neck = bearing.get("neck", 0.0)
+	_bear_cock = float(bearing.get("cock", 0.0)) * side
+	_bear_list = float(bearing.get("list", 0.0)) * side
+	_bear_shoulders = bearing.get("shoulders", 0.0)
+	_bear_knees = bearing.get("knees", 0.0)
+	_bear_sway = bearing.get("sway", 0.0)
+	_bear_twitch = bearing.get("twitch", 0.0)
+	_limp = bearing.get("limp", _limp)
 
 
 ## Shake from a hit. `away` is the direction in the world the hit pushes towards, and `at`
@@ -291,17 +324,24 @@ func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 
 	var push := Vector2(-local.x, -local.z).normalized()
 	var stout := 0.45 if gait >= Gait.BRUTE else 1.0
 	var side := _side_of(at)
+	_hit_way = push
+	_lag = 0.0 if head or legs else 1.0
+	# Part of it shows in the very first frame, so the body answers together with the sound.
 	if head:
+		_snap = (_snap + push * 0.16 * minf(power, 1.6) * stout).limit_length(0.8)
 		_snap_speed = (_snap_speed + push * 27.0 * power * stout).limit_length(38.0)
 	elif legs:
 		_buckle = maxf(_buckle, minf(power, 1.2) * stout)
 		_buckle_side = side
+		_buckle_way = push
+	else:
+		_jolt = (_jolt + push * 0.05 * minf(power, 1.6) * stout).limit_length(0.5)
 	# A push on the left shoulder from ahead turns it to the left, and so on.
 	_twist_speed = clampf(_twist_speed - side * push.y * 5.0 * power * stout * (0.4 if head or legs else 1.0), -9.0, 9.0)
 	var shove := push * (1.1 if head else (0.6 if legs else 1.0)) * power
 	if gait >= Gait.BRUTE:
 		shove *= 0.45
-	_jolt_speed = (_jolt_speed + shove * 7.5).limit_length(11.0)
+	_jolt_speed = (_jolt_speed + shove * (7.5 if head or legs else 10.5)).limit_length(14.0)
 	return true
 
 
@@ -320,7 +360,9 @@ func is_attacking() -> bool:
 func stumble() -> void:
 	if not dead and _stumble < 0.3:
 		_stumble = 1.0
-		_stumble_side = -_stumble_side
+		_stumble_way = _hit_way
+		# The foot on the side it is thrown to is the one that catches it.
+		_stumble_side = signf(_hit_way.x) if absf(_hit_way.x) > 0.5 else -_stumble_side
 
 
 ## A short pale flash, so every hit can be seen to land: faint over the body and clear only
@@ -391,7 +433,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 		pace = clampf(pace / stride, 0.3, 2.0)
 		if gait == Gait.SHAMBLER and not running:
 			# The good leg hurries and the lame one drags.
-			pace *= 1.0 + 0.22 * sin(_gait * TAU + (0.0 if _tilt > 0.0 else PI))
+			pace *= 1.0 + _limp * sin(_gait * TAU + (0.0 if _tilt > 0.0 else PI))
 	if want != _clip:
 		_play_clip(want)
 	# Whoever plays dead does not breathe.
@@ -510,6 +552,7 @@ func start_ragdoll(params: Dictionary) -> bool:
 	var rag_params := params.duplicate()
 	rag_params["head_gone"] = _head_gone
 	rag_params["heavy"] = gait >= Gait.BRUTE
+	rag_params["low"] = crawling or _down > 0.3
 	rag_params["owner_root"] = get_parent()
 	_ragdoll = Ragdoll.activate(_dst, rag_params)
 	return _ragdoll != null
@@ -609,8 +652,8 @@ func _process(delta: float) -> void:
 		if dead:
 			_tick_fall(step)
 		left -= step
-	_buckle = maxf(_buckle - delta / 0.34, 0.0)
-	_stumble = maxf(_stumble - delta / 0.36, 0.0)
+	_buckle = maxf(_buckle - delta / 0.40, 0.0)
+	_stumble = maxf(_stumble - delta / 0.40, 0.0)
 	if dead and crawling:
 		_crawl = move_toward(_crawl, 1.0, delta / CRAWL_TIME)
 	if _fall >= 0.0:
@@ -768,6 +811,10 @@ func _apply_pose(delta: float) -> void:
 	var leap := _leap()
 	if leap <= 0.0:
 		_leap_from = lerpf(_leap_from, hips.y, 1.0 - exp(-delta / 0.15)) if _leap_from > 0.0 else hips.y
+	if not dead and _crawl <= 0.0 and _down <= 0.0:
+		# The hips go with the blow while the feet still stand where they stood.
+		var shove := (_jolt * HIP_SHOVE + _stumble_way * (sin(_stumble * PI) * STEP_SHOVE)).limit_length(MOST_SHOVE)
+		hips += Vector3(shove.x, 0.0, shove.y)
 	hips.y = lerpf(hips.y, _leap_from, smoothstep(0.0, 1.0, leap)) + leap * LEAP_HEIGHT
 	_dst.set_bone_pose_position(_to[0], hips)
 	_plant(delta)
@@ -966,6 +1013,7 @@ func _shriek() -> float:
 
 # What a variant adds to the gait it was given.
 func _act_out(w: float) -> void:
+	_bear(w)
 	if gear and gear.has(Gear.Part.HELMET):
 		# Peering out from under the brim, which leaves the face open.
 		_lean("Head", Vector3(-0.30, 0.0, -_tilt * 0.4), w)
@@ -1010,6 +1058,27 @@ func _act_out(w: float) -> void:
 			_pull("lowerarm" + ("_r" if side < 0.0 else "_l"), Vector3(side * 0.18, -0.72, 0.62), scream)
 
 
+# The habits of its variant: a stoop or a stiff back, a head that hangs to one side, shoulders
+# drawn up. They give way to whatever it does with purpose.
+func _bear(w: float) -> void:
+	if _bear_back == 0.0 and _bear_cock == 0.0:
+		return
+	var calm := w * (1.0 - 0.6 * _haste) * (0.35 if _attack_left > 0.0 else 1.0) * (1.0 - _shriek())
+	var sway := _bear_sway * sin(_gait * TAU) * _moving
+	# A tic: still for a while, and then two or three quick jerks.
+	var tic := _bear_twitch * sin(_clock * 17.0) * smoothstep(0.80, 0.95, sin(_clock * 0.9))
+	_lean("pelvis", Vector3(0.0, 0.0, _bear_list * 0.4 + sway), calm)
+	_lean("spine_01", Vector3(_bear_back * 0.4, 0.0, _bear_list * 0.6 - sway), calm)
+	_lean("spine_02", Vector3(_bear_back * 0.6, 0.0, -sway * 0.7), calm)
+	_lean("neck_01", Vector3(_bear_neck * 0.5, tic * 0.5, _bear_cock * 0.45), calm)
+	_lean("Head", Vector3(_bear_neck * 0.5 - _bear_back * 0.6, tic, _bear_cock * 0.55), calm)
+	if _bear_shoulders != 0.0:
+		_lean("clavicle_l", Vector3(0.0, 0.0, _bear_shoulders), calm)
+		_lean("clavicle_r", Vector3(0.0, 0.0, -_bear_shoulders), calm)
+	if _bear_knees != 0.0:
+		_crouch(_bear_knees * calm, 0.0)
+
+
 func _lean(bone: String, angles: Vector3, weight: float) -> void:
 	var i: int = _slot[bone]
 	_turn[i] = Quaternion.from_euler(angles * weight) * _turn[i]
@@ -1028,28 +1097,37 @@ func _sway(w: float) -> void:
 		# In fast and out slowly.
 		var give := smoothstep(0.0, 0.7, _buckle) * (1.0 - smoothstep(0.82, 1.0, _buckle)) * w
 		var hurt := "_l" if _buckle_side > 0.0 else "_r"
-		_crouch(0.30 * give, 0.0)
-		_add_bend("thigh" + hurt, -0.30 * give)
-		_add_bend("calf" + hurt, 0.60 * give)
-		_lean("pelvis", Vector3(0.10, 0.0, -0.16 * _buckle_side), give)
-		_lean("spine_02", Vector3(0.16, 0.0, 0.10 * _buckle_side), give)
+		# From ahead the leg is knocked back from under it, from behind the knee folds forwards,
+		# and either way the chest comes down over it.
+		_crouch(0.26 * give, 0.0)
+		_add_bend("thigh" + hurt, (-0.22 - 0.36 * _buckle_way.y) * give)
+		_add_bend("calf" + hurt, 0.44 * give)
+		_lean("thigh" + hurt, Vector3(0.0, 0.0, -0.22 * _buckle_way.x), give)
+		_lean("pelvis", Vector3(0.14, 0.0, -0.18 * _buckle_side), give)
+		_lean("spine_02", Vector3(0.24, 0.0, 0.10 * _buckle_side), give)
+		_lean("Head", Vector3(0.12, 0.0, 0.0), give)
 	if _stumble > 0.0:
-		var back := sin(_stumble * PI) * w
-		_crouch(0.16 * back, 0.0)
-		var behind := "_l" if _stumble_side > 0.0 else "_r"
-		_add_bend("thigh" + behind, 0.42 * back)
-		_add_bend("calf" + behind, 0.18 * back)
+		var back := sin(_stumble * PI) * w * (0.6 if _buckle > 0.0 else 1.0)
+		_crouch(0.14 * back, 0.0)
+		# One foot goes out the way the body is thrown, to get under it again.
+		var under := "_l" if _stumble_side > 0.0 else "_r"
+		_add_bend("thigh" + under, -0.44 * _stumble_way.y * back)
+		_add_bend("calf" + under, (0.18 + 0.22 * maxf(_stumble_way.y, 0.0)) * back)
+		_lean("thigh" + under, Vector3(0.0, 0.0, 0.30 * _stumble_way.x), back)
+		_lean("spine_01", Vector3(_stumble_way.y, 0.0, -_stumble_way.x) * 0.12, back)
 	if _snap.length_squared() > 0.0001:
 		var whip := _snap.limit_length(0.85) * w
-		_lean("neck_01", Vector3(whip.y, 0.0, -whip.x), 0.40)
-		_lean("Head", Vector3(whip.y, 0.0, -whip.x), 0.60)
+		_lean("spine_03", Vector3(whip.y, 0.0, -whip.x), 0.16)
+		_lean("neck_01", Vector3(whip.y, 0.0, -whip.x), 0.42)
+		_lean("Head", Vector3(whip.y, 0.0, -whip.x), 0.64)
 	if absf(_twist) > 0.01:
 		for row: Array in [["pelvis", 0.15], ["spine_01", 0.25], ["spine_03", 0.45]]:
 			_lean(row[0], Vector3(0.0, _twist * float(row[1]), 0.0), w)
 	if _jolt.length_squared() < 0.0001:
 		return
 	var push := _jolt * w
-	for row: Array in [["pelvis", 0.25], ["spine_01", 0.35], ["spine_02", 0.45], ["spine_03", 0.55], ["Head", 0.75]]:
+	# Hit in the chest, it folds round the blow: the chest goes, and the head stays where it was.
+	for row: Array in [["pelvis", 0.25], ["spine_01", 0.35], ["spine_02", 0.45], ["spine_03", 0.55], ["Head", lerpf(0.75, -0.95, _lag)]]:
 		var i: int = _slot[row[0]]
 		_turn[i] = Quaternion.from_euler(Vector3(push.y, 0.0, -push.x) * float(row[1])) * _turn[i]
 	var fling := clampf(push.length(), 0.0, 0.8)
@@ -1188,13 +1266,15 @@ func _add_bend(bone: String, angle: float) -> void:
 func _drag(w: float) -> void:
 	# Face down with dead legs, dragging along on alternating arms.
 	var sway := 0.0 if dead else sin(_crawl_phase)
-	var flat := Quaternion(Vector3.UP, sway * 0.10) * Quaternion(Vector3.RIGHT, 1.45)
+	var flat := Quaternion(Vector3.UP, sway * 0.10) * Quaternion(Vector3.RIGHT, 1.45) * Quaternion(Vector3.UP, 0.0 if dead else _bear_list + _twist * 0.4)
 	_turn[0] = Quaternion.IDENTITY.slerp(flat, w)
 	var lift := 0.0 if dead else 0.32
 	_point("spine_02", Vector3(0.0, lift * 0.55, 1.0), w)
 	_point("spine_03", Vector3(0.0, lift, 1.0), w)
 	_point("neck_01", Vector3(0.0, lift * 1.5, 1.0), w)
-	_point("Head", Vector3(_tilt * 0.6, 0.12 if dead else 1.0, 1.0), w)
+	# On the ground only the head and the shoulders have room to give.
+	var struck := (_snap + _jolt * 0.6).limit_length(0.8)
+	_point("Head", Vector3(_tilt * 0.6 + _bear_cock + struck.x, (0.12 if dead else 1.0) - struck.y * 1.2, 1.0), w)
 	for side: float in [-1.0, 1.0]:
 		var tag := "_r" if side < 0.0 else "_l"
 		var pull := 0.4 if dead else sin(_crawl_phase + (0.0 if side < 0.0 else PI))

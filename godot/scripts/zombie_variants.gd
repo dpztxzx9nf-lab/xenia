@@ -45,6 +45,20 @@ const ROOF_WITHIN := 14.0
 # Where this differs from the usual pace of its kind.
 const PACE := {FLANKER: 4.2, FRESH: 3.7}
 
+## How each carries itself, on top of the gait of its kind, so that one can be told from another
+## by its outline alone. In radians, and small: `back` stoops (or straightens, below 0), `neck`
+## drops the chin, `cock` hangs the head to one side, `list` drops one hip, `shoulders` draws them
+## up, `knees` bends them, `sway` rolls with each step and `twitch` jerks the head. `limp` is the
+## unevenness of its stride. None of it changes how fast one moves.
+const BEARING := {
+	ARMORED: {"back": 0.10, "neck": -0.07, "cock": 0.05, "list": 0.03, "shoulders": -0.06, "knees": 0.05, "sway": 0.06, "limp": 0.12},
+	CRAWLER: {"back": 0.06, "neck": 0.0, "cock": 0.22, "list": 0.14, "limp": 0.30},
+	LURKER: {"back": 0.20, "neck": 0.16, "cock": 0.20, "list": 0.05, "shoulders": 0.12, "knees": 0.07, "sway": 0.02, "limp": 0.16},
+	HOWLER: {"back": -0.20, "neck": -0.10, "cock": 0.34, "list": 0.09, "shoulders": -0.08, "sway": 0.05, "limp": 0.34},
+	FLANKER: {"back": 0.05, "neck": 0.04, "cock": -0.16, "list": -0.04, "shoulders": 0.10, "twitch": 0.10, "limp": 0.08},
+	FRESH: {"back": -0.14, "neck": -0.02, "cock": 0.12, "list": 0.07, "shoulders": 0.04, "twitch": 0.22, "limp": 0.06},
+}
+
 # How a zombie's state is packed into the one number that has always been sent for it.
 # Games from before the variants read the first two bits and leave the rest alone.
 const CRAWLS := 1

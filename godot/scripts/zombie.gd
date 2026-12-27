@@ -290,6 +290,10 @@ func _ready() -> void:
 
 # What can be seen of a variant from a distance.
 func _dress(number: int) -> void:
+	if Variants.BEARING.has(variant) and kind < Kind.BRUTE:
+		humanoid.carry_self(Variants.BEARING[variant])
+		if not _unseen:
+			Gear.wear_and_tear(humanoid._dst, humanoid.look, variant, arena_id >= 0)
 	match variant:
 		Variants.ARMORED:
 			var outfit := Gear.outfit_for(number)
@@ -300,6 +304,9 @@ func _dress(number: int) -> void:
 					_armor[part] = Gear.HOLDS[outfit][part]
 		Variants.CRAWLER:
 			humanoid.wound_legs(1.0)
+			# Dragged through every ditch on the way.
+			humanoid.tint("coat_tint", humanoid.tints["coat_tint"] * Vector3(0.74, 0.70, 0.64))
+			humanoid.tint("grime", maxf(humanoid.tints["grime"], 0.26))
 		Variants.LURKER:
 			humanoid.huddled = Variants.huddles(number)
 			# Dust and charcoal, to be lost in the dark of a doorway.
@@ -316,6 +323,8 @@ func _dress(number: int) -> void:
 			# Not yet gray, and not yet dirty.
 			humanoid.tint("skin_tint", humanoid.tints["skin_tint"] * Vector3(1.20, 1.07, 1.02))
 			humanoid.tint("grime", humanoid.tints["grime"] * 0.15)
+			# What they put on that morning was plain enough.
+			humanoid.tint("coat_tint", humanoid.tints["coat_tint"] * Vector3(0.66, 0.60, 0.56))
 			if Gear.carries_pack(number) and not _unseen:
 				Gear.strap_pack(humanoid._dst, number, arena_id >= 0)
 
@@ -659,6 +668,9 @@ func show_hit(zone: int) -> void:
 			FX.blood(get_parent(), spot, away * -0.5 + up * 0.35, 4 if shove["flinch"] < 0.5 else 7)
 			WorldSfx.play_impact("flesh", spot)
 		humanoid.react_hit(part == Gear.Part.HELMET, away, (1.0 if hurt else 0.6) * float(shove["flinch"]), false, met if met != Vector3.ZERO else spot)
+		if heavy and not dead and not _low():
+			# Plates stop a shell, but not the push behind it.
+			humanoid.stumble()
 		return
 	var at: Vector3 = humanoid.head_position() if zone == Zone.HEAD else aim_center()
 	if zone == Zone.LEGS:
@@ -676,7 +688,7 @@ func show_hit(zone: int) -> void:
 	if zone == Zone.HEAD:
 		power = maxf(power, 1.35) * 1.15
 	humanoid.react_hit(zone == Zone.HEAD, away, power, zone == Zone.LEGS, at)
-	if (heavy or zone == Zone.HEAD and _reels() or zone == Zone.BODY and float(shove["flinch"]) >= 1.0) and not dead and not _low():
+	if (heavy or zone == Zone.HEAD and _reels() or zone == Zone.LEGS and kind < Kind.BRUTE or zone == Zone.BODY and float(shove["flinch"]) >= 1.0) and not dead and not _low():
 		humanoid.stumble()
 
 
@@ -849,6 +861,8 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		"melee_knock": float(_blow(zone).get("knock", 0.0)),
 		"hit_at": met,
 		"pre_velocity": pre_vel,
+		"dive": _dive(zone, met),
+		"struck_how": struck_how,
 	})
 	if not ragdoll_ok:
 		humanoid.die(away, force, zone == Zone.HEAD, zone == Zone.LEGS, met)
@@ -858,6 +872,16 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 
 func _exit_tree() -> void:
 	_corpses.erase(self)
+
+
+# How steeply the killing shot came down, from -1 straight down to 1 straight up. A blow by hand
+# says that by the way it is struck.
+func _dive(zone: int, met: Vector3) -> float:
+	if zone == Zone.MELEE or zone == Zone.BLAST or hit_from == Vector3.ZERO:
+		return 0.0
+	var up := _movement_up()
+	var along := (met if met != Vector3.ZERO else aim_center()) - (hit_from + up * 1.5)
+	return along.normalized().dot(up) if along.length() > 1.0 else 0.0
 
 
 ## A vehicle going this way has just hit it. If that kills it, or the server soon says so, the

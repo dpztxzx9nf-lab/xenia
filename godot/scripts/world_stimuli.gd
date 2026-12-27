@@ -27,7 +27,7 @@ const STIRS := {
 ## How far each kind carries, as a share of its radius, at noon and at midnight. A lamp is lost in
 ## daylight and seen for miles in the dark, and still night air carries sound. Anything not listed
 ## goes by NOISE_CARRY. A howl is already made keener by whoever hears it.
-const CARRY := {Kind.GLOW: Vector2(0.3, 1.5), Kind.FLARE: Vector2(1.0, 1.4), Kind.HOWL: Vector2.ONE}
+const CARRY := {Kind.GLOW: Vector2(0.3, 1.55), Kind.FLARE: Vector2(1.0, 1.5), Kind.HOWL: Vector2.ONE}
 const NOISE_CARRY := Vector2(1.0, 1.25)
 const MOST_SOUNDS := 40
 const ALARMS: Array[Kind] = [Kind.GUNSHOT, Kind.CRASH]

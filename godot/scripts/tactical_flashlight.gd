@@ -24,6 +24,12 @@ const ROOF := 9.0
 const ROOF_EVERY := 0.3
 const EASE := 2.5  # How fast it follows from sun to shade, as a share of the whole each second.
 const WARM := Color("FFF1E2")
+## Cool LED core inside the warm spill, so the beam falls off from white to amber.
+const CORE := Color("E8F2FF")
+const VEIL := Color("FFE6C4")
+const SWAY := 10.0  # How fast the beam catches the look, as a share of the gap each second.
+const GLOW_DAY := 10.0
+const GLOW_NIGHT := 28.0
 const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
 const GOLD := Color("F7B317")
@@ -54,6 +60,8 @@ var _haze: MeshInstance3D
 var _roof_wait := 0.0
 var _roofed := false
 var _fresh := true  # Just switched on: take on the light of the place at once.
+var _aim := Vector3.FORWARD
+var _aimed := false
 var _layer := CanvasLayer.new()
 var _group: Control
 var _pill := Control.new()
@@ -81,21 +89,23 @@ func _ready() -> void:
 	spot.light_specular = 0.3
 	spot.spot_range = REACH
 	spot.spot_angle = CONE
-	spot.spot_attenuation = 0.35
-	spot.spot_angle_attenuation = 0.55
+	spot.spot_attenuation = 0.52
+	spot.spot_angle_attenuation = 0.62
 	spot.shadow_enabled = false  # A shadowed lamp draws everything it touches once more.
 	spot.visible = false
 	add_child(spot)
 	hotspot.name = "Hotspot"
-	hotspot.light_color = spot.light_color
+	hotspot.light_color = CORE
 	hotspot.light_specular = 0.35
 	hotspot.spot_range = REACH
 	hotspot.spot_angle = SPOT_CONE
-	hotspot.spot_attenuation = 0.3
-	hotspot.spot_angle_attenuation = 0.3
+	hotspot.spot_attenuation = 0.22
+	hotspot.spot_angle_attenuation = 0.28
 	hotspot.shadow_enabled = false
 	spot.add_child(hotspot)
 	_haze = make_haze(0.03, 2.1, HAZE_LONG, HAZE)
+	(_haze.material_override as ShaderMaterial).set_shader_parameter("tint", VEIL)
+	((_haze.get_node(^"Core") as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", CORE)
 	spot.add_child(_haze)
 	_shade(0.0)
 	_ray.collision_mask = 1 | 2
@@ -110,6 +120,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	WorldStimuli.end_beam(get_instance_id())
+	WorldStimuli.silence(self)
 	RoadFlare.let_go()
 
 
@@ -184,7 +195,7 @@ func put_flare(from: Vector3, velocity: Vector3) -> RoadFlare:
 
 func _process(delta: float) -> void:
 	flare_wait = maxf(0.0, flare_wait - delta)
-	_follow()
+	_follow(delta)
 	if spot.visible:
 		_shade(delta)
 	else:
@@ -200,11 +211,13 @@ func _view() -> Transform3D:
 
 ## From the eyes it shines beside the gun. Over the shoulder it is held at the chest and
 ## crosses the middle of the screen where the camera does.
-func _follow() -> void:
+func _follow(delta := 0.0) -> void:
 	var lit := on and is_carried()
 	spot.visible = lit
 	if not lit:
+		_aimed = false
 		WorldStimuli.end_beam(get_instance_id())
+		WorldStimuli.silence(self)
 		return
 	var up := player.up_direction
 	var eye := _view()
@@ -227,6 +240,13 @@ func _follow() -> void:
 	if aim.length() < 2.0 or aim.dot(ahead) < 0.8 * aim.length():
 		aim = ahead
 	aim = aim.normalized()
+	# A little lag, so the beam feels held rather than welded to the camera.
+	if delta > 0.0 and _aimed:
+		_aim = _aim.slerp(aim, 1.0 - exp(-SWAY * delta)).normalized()
+	else:
+		_aim = aim
+		_aimed = true
+	aim = _aim
 	# Clear of the player's own gun and hands, but never through a wall.
 	var clear := 0.8 if own_eyes else 0.45
 	_ray.from = from
@@ -238,6 +258,7 @@ func _follow() -> void:
 	var side := up if absf(aim.dot(up)) < 0.98 else eye.basis.y
 	spot.global_transform = Transform3D(Basis.looking_at(aim, side), from)
 	WorldStimuli.beam(get_instance_id(), from, aim, REACH, deg_to_rad(CONE), skip)
+	WorldStimuli.sound(WorldStimuli.Kind.GLOW, from, lerpf(GLOW_DAY, GLOW_NIGHT, darkness_here()), self)
 
 
 ## How dark it is where the player stands: the hour, a roof overhead, or under the ground.
@@ -262,6 +283,8 @@ func _shade(delta: float) -> void:
 	_fresh = _fresh and not spot.visible
 	spot.light_energy = lerpf(DAY_ENERGY, ENERGY, gloom)
 	hotspot.light_energy = SPOT_ENERGY * lerpf(0.25, 1.0, gloom)
+	spot.light_color = WARM.lerp(CORE, 0.12 * gloom)
+	hotspot.light_color = CORE.lerp(WARM, 0.18 * (1.0 - gloom))
 	set_haze(_haze, lerpf(DAY_HAZE, HAZE, gloom))
 
 

@@ -10,6 +10,7 @@ const FADE := 1.6
 const MOST := 4
 const COOLDOWN := 3.0
 const LURE_RADIUS := 60.0
+const GLOW_RADIUS := 28.0
 const THROW_SPEED := 13.0
 const THROW_LIFT := 3.6
 
@@ -26,8 +27,9 @@ const DEEP_RED := Color("8E1512")
 const BLACK := Color("17181C")
 const STEEL := Color("B9BEC6")
 const GLOW := Color("FF3A1C")  # Red, with the warmth of the burning tip in it.
-const LIGHT_ENERGY := 7.5
+const LIGHT_ENERGY := 8.4
 const LIGHT_RANGE := 18.0
+const POOL_WIDE := 7.2
 
 var settled := false
 var burn_left := BURN
@@ -46,6 +48,7 @@ var _calm := false
 var _stick := MeshInstance3D.new()
 var _ember := MeshInstance3D.new()
 var _halo := MeshInstance3D.new()
+var _pool := MeshInstance3D.new()
 var _light := OmniLight3D.new()
 var _sparks: CPUParticles3D
 var _may := true  # Among the few fires that may light things up just now.
@@ -119,17 +122,27 @@ func _ready() -> void:
 	_ember.mesh = disc
 	_halo.mesh = disc
 	# The hot tip is small. Its glow hangs higher, so the ground does not cut it in half.
-	for part: Array in [[_ember, Color(1.0, 0.62, 0.45)], [_halo, Color(0.85, 0.13, 0.09)]]:
+	for part: Array in [[_ember, Color(1.0, 0.62, 0.45)], [_halo, Color(0.92, 0.16, 0.08)]]:
 		var shine := _paint(true)
-		shine.albedo_color = WorldGrade.hot(part[1], 1.8) if part[0] == _ember else part[1]
+		shine.albedo_color = WorldGrade.hot(part[1], 2.05) if part[0] == _ember else WorldGrade.hot(part[1], 1.35)
 		part[0].material_override = shine
 		part[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(part[0])
+	var blot := PlaneMesh.new()
+	blot.size = Vector2.ONE * POOL_WIDE
+	_pool.mesh = blot
+	var pool_paint := _paint(true)
+	pool_paint.billboard_mode = BaseMaterial3D.BILLBOARD_DISABLED
+	pool_paint.albedo_color = WorldGrade.hot(Color(0.95, 0.18, 0.08), 1.25)
+	_pool.material_override = pool_paint
+	_pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pool.rotation.x = 0.0
+	add_child(_pool)
 
 	_light.light_color = GLOW
 	_light.omni_range = LIGHT_RANGE
-	_light.omni_attenuation = 0.9
-	_light.light_specular = 0.25
+	_light.omni_attenuation = 0.78
+	_light.light_specular = 0.28
 	_light.shadow_enabled = false
 	_light.distance_fade_enabled = true
 	_light.distance_fade_begin = 90.0
@@ -170,6 +183,7 @@ func _exit_tree() -> void:
 	Fire.dismiss(_light)
 	_lit.erase(self)
 	WorldStimuli.drop_lure(get_instance_id())
+	WorldStimuli.silence(self)
 
 
 func _fly(from: Vector3, velocity: Vector3, up: Vector3) -> void:
@@ -199,6 +213,7 @@ func _physics_process(delta: float) -> void:
 			_look_wait = LOOK_AGAIN
 			# Whatever it lay on, such as a car, may have driven off.
 			settled = not _below(0.12).is_empty() or _under_ground(global_position - _up * 0.12)
+		_call_out()
 		return
 	_flight += delta
 	_velocity -= _up * GRAVITY * delta
@@ -259,10 +274,14 @@ func _lie_down(normal: Vector3) -> void:
 	_stick.basis = Basis(side, axis, side.cross(axis))
 
 
-# Only a flare that burns draws anyone.
+# Only a flare that burns draws anyone. The lure is the distraction; the glow is the light.
 func _call_out() -> void:
 	if burn_left > 0.0:
 		WorldStimuli.lure(get_instance_id(), global_position, LURE_RADIUS, burn_left)
+		WorldStimuli.sound(WorldStimuli.Kind.GLOW, global_position, GLOW_RADIUS, self)
+	else:
+		WorldStimuli.drop_lure(get_instance_id())
+		WorldStimuli.silence(self)
 
 
 func _process(delta: float) -> void:
@@ -272,6 +291,7 @@ func _process(delta: float) -> void:
 	if was > 0.0 and burn_left <= 0.0:
 		_lit.erase(self)
 		WorldStimuli.drop_lure(get_instance_id())
+		WorldStimuli.silence(self)
 	var strength := clampf(1.0 + burn_left / FADE, 0.0, 1.0) * clampf((BURN - burn_left) * 5.0, 0.0, 1.0)
 	var flicker := Fire.waver(_clock * 1.6, _seed, _calm)
 	_rank_wait -= delta
@@ -287,11 +307,15 @@ func _process(delta: float) -> void:
 	_sparks.position = tip
 	_sparks.emitting = burn_left > 0.0
 	_ember.position = tip
-	_ember.scale = Vector3.ONE * maxf(0.001, 0.26 * strength * flicker)
+	_ember.scale = Vector3.ONE * maxf(0.001, 0.30 * strength * flicker)
 	_halo.position = tip + _up * 0.34
-	_halo.scale = Vector3.ONE * maxf(0.001, 1.5 * strength * flicker)
+	_halo.scale = Vector3.ONE * maxf(0.001, 1.85 * strength * flicker)
+	_pool.position = _up * 0.04
+	_pool.scale = Vector3.ONE * maxf(0.001, strength * flicker)
+	_pool.visible = settled and strength > 0.02
 	_voice.volume_db = -13.0 + linear_to_db(maxf(strength, 0.001))
 	_tick_smoke(delta, tip)
+	_call_out()
 
 
 func _tick_smoke(delta: float, tip: Vector3) -> void:
@@ -319,7 +343,7 @@ func _draw_smoke() -> void:
 		cloud.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * lerpf(0.30, 1.7, sqrt(part))), _puff_at[i]))
 		# Lit red from below, and gray once it has risen out of the glow.
 		var tint := Color(1.0, 0.30, 0.22).lerp(Color(0.56, 0.52, 0.55), smoothstep(0.05, 0.75, part))
-		tint.a = 0.85 * smoothstep(0.0, 0.10, part) * (1.0 - part)
+		tint.a = 0.92 * smoothstep(0.0, 0.10, part) * (1.0 - part)
 		cloud.set_instance_color(i, tint)
 
 

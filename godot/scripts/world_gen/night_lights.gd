@@ -13,8 +13,10 @@ const REAL_REACH := 52.0
 const LOOK_EVERY := 0.25
 const BEAM_LONG := 320.0
 const BEAM_TURN := 11.0  # Seconds for a whole turn.
-const POOL_WIDE := 15.0
-const HALO_WIDE := 3.0
+const POOL_WIDE := 16.5
+const HALO_WIDE := 3.4
+## Sodium streetlight, warmer than the pale lamp glass so a pool reads across open ground.
+const SODIUM := Color("ffc46b")
 
 ## How far the lamps are up, from 0 by day to 1 at night.
 var power := 0.0
@@ -44,12 +46,15 @@ func setup(zone: Node3D, player: Node3D) -> void:
 	_player = player
 	_pool_paint = _paint("lamp_glow")
 	_halo_paint = _paint("lamp_glow")
+	_pool_paint.set_shader_parameter("tint", SODIUM)
+	_halo_paint.set_shader_parameter("tint", SODIUM)
 	_halo_paint.set_shader_parameter("facing", true)
 	_beam_paint = _paint("light_beam")
 	for i in REAL_LIGHTS:
 		var light := OmniLight3D.new()
-		light.light_color = PoiMaterials.WARM
-		light.omni_range = 13.0
+		light.light_color = SODIUM
+		light.omni_range = 15.0
+		light.shadow_enabled = false
 		light.visible = false
 		add_child(light)
 		_lights.append(light)
@@ -86,11 +91,11 @@ func _process(delta: float) -> void:
 func refresh() -> void:
 	power = _zone.atmosphere.get_light_trigger_factor()
 	# Lit signs and lamp glass are only pale by day.
-	var glow := lerpf(0.74, 1.3, power)
+	var glow := lerpf(0.74, 1.38, power)
 	PoiMaterials.skin(PoiMaterials.Coat.GLOW).albedo_color = Color(glow, glow, glow)
-	PoiMaterials.skin(PoiMaterials.Coat.PANE).emission_energy_multiplier = power * 0.85
-	_pool_paint.set_shader_parameter("power", power * 0.42)
-	_halo_paint.set_shader_parameter("power", power * 1.3)
+	PoiMaterials.skin(PoiMaterials.Coat.PANE).emission_energy_multiplier = power * 0.92
+	_pool_paint.set_shader_parameter("power", power * 0.56)
+	_halo_paint.set_shader_parameter("power", power * 1.52)
 	_beam_paint.set_shader_parameter("power", power)
 	var heads: Array[Array] = []  # [place, how much of its light it gives]
 	for id: StringName in Places.PLACES:
@@ -107,7 +112,7 @@ func refresh() -> void:
 		if not detail.has_node(^"NightGlow"):
 			_dress(detail)
 		for lamp: OmniLight3D in detail.get_node(^"NightGlow").get_meta(&"lamps"):
-			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.7, power) * share_at(id, lamp.global_position, lamp.get_index())
+			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.85, power) * share_at(id, lamp.global_position, lamp.get_index())
 		var spots: PackedVector3Array = detail.get_meta(&"lamp_heads", PackedVector3Array())
 		for i in spots.size():
 			var head := detail.global_transform * spots[i]
@@ -182,7 +187,7 @@ func _light_nearest(heads: Array[Array]) -> void:
 		_lights[i].visible = power > 0.02 and gap < REAL_REACH
 		if _lights[i].visible:
 			_lights[i].global_position = heads[i][0] + Vector3.DOWN * 0.4
-			_lights[i].light_energy = 1.7 * power * float(heads[i][1]) * (1.0 - smoothstep(REAL_REACH * 0.55, REAL_REACH, gap))
+			_lights[i].light_energy = 1.95 * power * float(heads[i][1]) * (1.0 - smoothstep(REAL_REACH * 0.55, REAL_REACH, gap))
 
 
 ## A halo round each streetlamp and a pool of light under it.

@@ -4,10 +4,32 @@ extends Node
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_fight_readability.tscn -- --no-signin
 ## On a real display it films instead:
 ## xvfb-run godot --path godot --fixed-fps 60 res://tools/qa_fight_readability.tscn -- --no-signin --shots=<folder> [--only=storm]
+##
+## Everything it saves goes into files of its own, which it removes again. The few files whose
+## place is fixed are put back as they were.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const HurtEdge := preload("res://scripts/hurt_edge.gd")
 const Hud := preload("res://scripts/combat_hud.gd")
+const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
+const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
+const SAVES := {
+	"bases": preload("res://scripts/player_bases/player_base_save.gd"),
+	"run_skills": preload("res://scripts/skill_tree/run_skill_save.gd"),
+	"mods": preload("res://scripts/weapon_mods/weapon_mod_save.gd"),
+	"life": preload("res://scripts/wildlife/wildlife_save.gd"),
+	"cash": preload("res://scripts/world_gen/wallet_save.gd"),
+	"pack": preload("res://scripts/vehicles/logistics_save.gd"),
+	"kits": preload("res://scripts/survival/dropped_kit_save.gd"),
+	"survival": preload("res://scripts/survival/survival_save.gd"),
+	"throwables": preload("res://scripts/throwables/throwables_save.gd"),
+	"vaults": preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd"),
+	"drains": preload("res://scripts/world_gen/storm_drains/drain_save.gd"),
+}
+const NAME := "qa_fight_readability"
+const OLD_SKILLS := "user://qa_fight_readability_old_skills.json"
+const BUILDS := "user://qa_fight_readability_builds.cfg"
+const FIXED: Array[String] = ["user://world_progress.cfg", "user://world_loadout.cfg"]
 const SKIES := {
 	"day": [11.0, WorldWeather.State.CLEAR],
 	"night": [23.5, WorldWeather.State.CLEAR],
@@ -20,6 +42,7 @@ var p: CharacterBody3D
 var shots := ""
 var only := ""
 var fails := 0
+var _kept: Dictionary[String, PackedByteArray] = {}
 
 
 func ok(what: String, good: bool, note: Variant = "") -> void:
@@ -33,6 +56,46 @@ func frames(count: int) -> void:
 		await get_tree().process_frame
 
 
+func _file(id: String) -> String:
+	return "user://%s_%s.json" % [NAME, id]
+
+
+func _clean_up() -> void:
+	var made: Array = [OLD_SKILLS, BUILDS, "user://xenia_career_%s.json" % NAME]
+	made.append_array(SAVES.keys().map(_file))
+	made.append(_file("clan_bases"))
+	for path: String in made:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func _own_saves() -> void:
+	_clean_up()
+	for path in FIXED:
+		if FileAccess.file_exists(path):
+			_kept[path] = FileAccess.get_file_as_bytes(path)
+	ClanBases.save_path = _file("clan_bases")
+	Career.use_qa_account(NAME)
+	WeaponBuild._path = BUILDS
+	WeaponBuild._load()
+	for id: String in SAVES:
+		SAVES[id].path = _file(id)
+	RunSkills.save_override = _file("run_skills")
+	SkillTrees.save_override = OLD_SKILLS
+
+
+func _leave() -> void:
+	w.queue_free()
+	await frames(3)
+	_clean_up()
+	for path in FIXED:
+		if _kept.has(path):
+			FileAccess.open(path, FileAccess.WRITE).store_buffer(_kept[path])
+		elif FileAccess.file_exists(path):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	get_tree().quit(mini(fails, 1))
+
+
 func _ready() -> void:
 	if get_tree().current_scene == self:
 		get_tree().root.add_child.call_deferred(get_script().new())
@@ -42,6 +105,7 @@ func _ready() -> void:
 			shots = arg.trim_prefix("--shots=")
 		if arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=")
+	_own_saves()
 	RenderingServer.render_loop_enabled = false  # Needs --fixed-fps. Only the pictures are drawn.
 	Boot.player_skin = "imani"
 	get_tree().change_scene_to_file("res://scenes/play.tscn")
@@ -63,7 +127,7 @@ func _ready() -> void:
 	if shots == "":
 		await _check()
 		print("%s  qa_fight_readability, %d failed" % ["PASS" if fails == 0 else "FAIL", fails])
-		get_tree().quit(mini(fails, 1))
+		await _leave()
 		return
 	for sky: String in SKIES:
 		if only != "" and only != sky:
@@ -73,7 +137,7 @@ func _ready() -> void:
 		for first: bool in [false, true]:
 			p.camera_rig.set_first_person(first)
 			await _film("%s_%s" % [sky, "first" if first else "third"], sky.begins_with("storm"))
-	get_tree().quit()
+	await _leave()
 
 
 func _first(kind: Script) -> Node:

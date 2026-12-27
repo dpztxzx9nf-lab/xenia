@@ -60,8 +60,14 @@ var _land_left := 0.0
 var _land_depth := 0.0
 var _air_time := 0.0
 var _off_floor := 0.0
+const HIT_RIM := preload("res://shaders/hit_rim.gdshader")
+const FLASH_TIME := 0.32
+const FLASH_POWER := 0.6
 var _flash_left := 0.0
-var _flash_mats: Array = []
+var _flash_power := 0.0
+var _flash_paint: ShaderMaterial
+var _flash_meshes: Array[MeshInstance3D] = []
+var _skin_root: Node
 var _kick := 0.0
 var _saw_running := false
 var _weapon := ""
@@ -154,6 +160,7 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 		add_child(ual2_root)
 	add_child(hold_root)
 	add_child(body)
+	_skin_root = body
 	# The Quaternius rest pose faces the opposite way from the player.
 	body.rotation.y = PI
 	_src = _find_skel(anim_root)
@@ -984,20 +991,20 @@ func force_clip(clip: String, at: float) -> void:
 	_apply_pose(0.0)
 
 
-func flash(seconds: float) -> void:
-	if _flash_left > 0.0:
-		_flash_left = seconds
+## The outline of the body warms for a moment after a hit. Its own colours and the gun stay.
+func flash(power := FLASH_POWER) -> void:
+	if _flash_paint == null:
+		_flash_paint = ShaderMaterial.new()
+		_flash_paint.shader = HIT_RIM
+	_flash_left = FLASH_TIME
+	_flash_power = power
+	_flash_paint.set_shader_parameter("strength", power)
+	if not _flash_meshes.is_empty():
 		return
-	_flash_left = seconds
-	_flash_mats.clear()
-	var glow := Boot.matte(Color("FFF4D6"))
-	glow.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for node in find_children("*", "MeshInstance3D", true, false):
-		var mesh := node as MeshInstance3D
-		if not mesh.visible:
-			continue
-		_flash_mats.append([mesh, mesh.material_override])
-		mesh.material_override = glow
+	for mesh: MeshInstance3D in _skin_root.find_children("*", "MeshInstance3D", true, false):
+		if mesh.visible and mesh.material_overlay == null and mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+			mesh.material_overlay = _flash_paint
+			_flash_meshes.append(mesh)
 
 
 var _reload_phase := -1.0
@@ -1378,12 +1385,12 @@ func _tick_flash(delta: float) -> void:
 	if _flash_left <= 0.0:
 		return
 	_flash_left = maxf(_flash_left - delta, 0.0)
+	_flash_paint.set_shader_parameter("strength", _flash_power * _flash_left / FLASH_TIME)
 	if _flash_left <= 0.0:
-		for pair in _flash_mats:
-			var mesh = pair[0]  # May be freed after a weapon change.
+		for mesh in _flash_meshes:
 			if is_instance_valid(mesh):
-				mesh.material_override = pair[1]
-		_flash_mats.clear()
+				mesh.material_overlay = null
+		_flash_meshes.clear()
 
 
 # The larger original neck proportions look stretched in the shoulder camera.

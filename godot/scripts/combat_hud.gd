@@ -23,6 +23,7 @@ const EDGE := 1.4  # Pixels of dark edge, so a mark is as clear on snow as in a 
 const CORNERS: Array[Vector2] = [Vector2(0.7071, 0.7071), Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071), Vector2(-0.7071, 0.7071)]
 const SIDES: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 const NEVER := 99.0
+const EMPTY_AT := 58.0  # Pixels below the reticle, where the reload bar comes next.
 
 ## Incoming damage: an arc on a ring around the reticle, turned toward whoever dealt it.
 const ARC_TIME := 1.25
@@ -62,7 +63,7 @@ func _init(player: CharacterBody3D) -> void:
 func _on_damage(amount: float, tint: Color) -> void:
 	if _numbers.size() == 3:
 		_numbers.pop_back()
-	_numbers.push_front({"text": "%.2f" % amount, "color": tint, "age": 0.0})
+	_numbers.push_front({"text": Weapons.damage_words(amount), "color": tint, "age": 0.0})
 
 
 func _on_hurt_from(at: Vector3, amount: float) -> void:
@@ -110,7 +111,7 @@ func _process(delta: float) -> void:
 			_arcs.remove_at(i)
 	_follow_marks(delta)
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0)
+			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "")
 	if visible:
 		queue_redraw()
 
@@ -167,6 +168,8 @@ func _draw() -> void:
 	if phase >= 0.0:
 		draw_rect(Rect2(-34, 40, 68, 6), INK)
 		draw_rect(Rect2(-33, 41, 66 * phase, 4), Prefs.reticle_color())
+	elif _player.empty_gun() != "":
+		_draw_empty(_player.empty_gun() == "reload")
 	for i in _numbers.size():
 		var number := _numbers[i]
 		var age: float = number.age / LIFE
@@ -176,6 +179,22 @@ func _draw() -> void:
 		var font := get_theme_default_font()
 		draw_string_outline(font, pos, number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(INK, color.a))
 		draw_string(font, pos, number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
+
+
+## An empty gun says so by the reticle, with the key that fills it.
+func _draw_empty(spare: bool) -> void:
+	var words := "[%s]  RELOAD" % _reload_key() if spare else "NO AMMO"
+	var font := get_theme_default_font()
+	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	var at := Vector2(-wide * 0.5, EMPTY_AT)
+	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, INK)
+	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, GOLD if spare else Color("FF6A5C"))
+
+
+static func _reload_key() -> String:
+	if not Input.get_connected_joypads().is_empty():
+		return Settings.pad_binding_label("reload", Settings.values)
+	return Settings.binding_label("reload", Settings.values)
 
 
 ## How far the ticks have jumped out: from close in, past their place, and back to it.

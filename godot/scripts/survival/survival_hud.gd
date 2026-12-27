@@ -1,5 +1,12 @@
 extends CanvasLayer
-## Active food-buff badges, the bandage wrap bar, the crimson bleed pulse and the chill frost.
+## Active food-buff badges, the bandage wrap bar, and the edge of the screen while bleeding or cold.
+
+const ScreenEdge := preload("res://scripts/screen_edge.gd")
+const Prefs := preload("res://scripts/hud_preferences.gd")
+const BLOOD := Color(0.58, 0.02, 0.05)
+const FROST := Color(0.80, 0.91, 1.0)
+const HOTBAR_TOP := 80.0  # How tall the hotbar is, at a HUD scale of 1, and the gap under it.
+const HOTBAR_GAP := 18.0
 
 var kit: Node
 
@@ -8,8 +15,9 @@ var _pills: Array[Label] = []
 var _wrap_back: ColorRect
 var _wrap_fill: ColorRect
 var _wrap_label: Label
-var _bleed: ColorRect
-var _frost: ColorRect
+var _edge: ScreenEdge
+var _bleed := 0.0  # How strong each is now. Blood is the more urgent, so it hides the frost.
+var _frost := 0.0
 var _hint: Label
 var _pulse := 0.0
 
@@ -21,8 +29,8 @@ func setup(owner: Node) -> void:
 
 
 func _ready() -> void:
-	_bleed = _edge(Color(0.62, 0.05, 0.08, 0.0))
-	_frost = _edge(Color(0.72, 0.86, 0.98, 0.0))
+	_edge = ScreenEdge.new(0.74)
+	add_child(_edge)
 	_badges = HBoxContainer.new()
 	_badges.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badges.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -74,6 +82,19 @@ func _ready() -> void:
 	_hint.add_theme_font_size_override("font_size", 13)
 	_hint.add_theme_color_override("font_color", Color("D7E4C8"))
 	add_child(_hint)
+	Settings.changed.connect(_fit)
+	_fit()
+
+
+## The hotbar is drawn over this layer, so what matters in a fight stands clear above it.
+func _fit() -> void:
+	var over := HOTBAR_TOP * Prefs.hud_scale() + HOTBAR_GAP
+	_badges.offset_top = -over - 32.0
+	_badges.offset_bottom = -over - 4.0
+	_wrap_back.offset_top = -over - 54.0
+	_wrap_back.offset_bottom = -over - 38.0
+	_wrap_label.offset_top = -over - 76.0
+	_wrap_label.offset_bottom = -over - 56.0
 
 
 func _process(delta: float) -> void:
@@ -82,8 +103,7 @@ func _process(delta: float) -> void:
 	_pulse += delta
 	_paint_badges()
 	_paint_wrap()
-	_paint_bleed()
-	_paint_frost()
+	_paint_edge(delta)
 	_hint.text = kit.hint_words()
 
 
@@ -100,23 +120,24 @@ func wrap_visible() -> bool:
 
 
 func bleed_alpha() -> float:
-	return _bleed.color.a if _bleed else 0.0
+	return _bleed
 
 
 func frost_alpha() -> float:
-	return _frost.color.a if _frost else 0.0
+	return _frost
 
 
 func _paint_badges() -> void:
 	var rows: Array = kit.badge_rows()
 	if kit.bleeding:
-		rows.append({"label": "BLEEDING", "left": 0.0, "tint": Color("E24B4B"), "bleed": true})
+		rows.append({"label": "BLEEDING    [H] BANDAGE" if kit.satchel.bandages > 0 else "BLEEDING", "left": 0.0, "tint": Color("FF7466"), "bleed": true})
 	if kit.chill > 0.18:
 		rows.append({"label": "CHILL  %d%%" % roundi(kit.chill * 100.0), "left": 0.0, "tint": Color("B9D7F2"), "chill": true})
 	while _pills.size() < rows.size():
 		var pill := Label.new()
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pill.add_theme_font_size_override("font_size", 13)
+		pill.add_theme_font_size_override("font_size", 15)
+		Prefs.contrast_label(pill)
 		_badges.add_child(pill)
 		_pills.append(pill)
 	for i in _pills.size():
@@ -146,23 +167,13 @@ func _paint_wrap() -> void:
 		_wrap_label.text = "FIELD BANDAGE"
 
 
-func _paint_bleed() -> void:
+func _paint_edge(delta: float) -> void:
 	if kit.bleeding:
-		_bleed.color.a = 0.16 + 0.10 * (0.5 + 0.5 * sin(_pulse * 5.2))
+		_bleed = 0.38 if Prefs.reduced_flashes() else 0.38 + 0.10 * sin(_pulse * 5.2)
 	else:
-		_bleed.color.a = move_toward(_bleed.color.a, 0.0, 0.08)
-	_bleed.visible = _bleed.color.a > 0.0  # A clear sheet over the whole screen still takes time.
-
-
-func _paint_frost() -> void:
-	_frost.color.a = clampf(kit.chill * 0.38, 0.0, 0.38)
-	_frost.visible = _frost.color.a > 0.0
-
-
-func _edge(tint: Color) -> ColorRect:
-	var rect := ColorRect.new()
-	rect.color = tint
-	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(rect)
-	return rect
+		_bleed = move_toward(_bleed, 0.0, delta * 1.5)
+	_frost = smoothstep(0.12, 1.0, kit.chill) * 0.55
+	if _bleed > 0.0:
+		_edge.show_edge(BLOOD, _bleed)
+	else:
+		_edge.show_edge(FROST, _frost)

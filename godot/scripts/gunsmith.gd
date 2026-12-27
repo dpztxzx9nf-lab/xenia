@@ -703,7 +703,7 @@ func _stats_of(kind: String, build: Dictionary) -> Dictionary:
 	var single := rounds == 1
 	var pace := 60.0 / (Weapons.cycle_time(kind) + (float(gun["reload"]) if single else 0.0))
 	return {
-		"DAMAGE": ["%.2f" % damage if pellets == 1 else "%d × %.2f" % [pellets, damage], damage * pellets],
+		"DAMAGE": [Weapons.damage_words(damage) if pellets == 1 else "%d × %s" % [pellets, Weapons.damage_words(damage)], damage * pellets],
 		"FIRE RATE": ["SINGLE" if single else "%d RPM" % roundi(pace), pace],
 		"MAGAZINE": [str(rounds), float(rounds)],
 		"RANGE": ["%d M" % roundi(float(gun["range"])), float(gun["range"])],

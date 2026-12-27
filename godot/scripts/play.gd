@@ -15,7 +15,6 @@ var _count_label: Label
 var _full_map: Control
 var _corner_map: Control
 var _map_hint: Label
-var _hurt_screen: ColorRect
 var _died_label: Label
 var _crosshair: Control
 var _weapon_label: Label
@@ -289,10 +288,6 @@ func _process(_delta: float) -> void:
 	var ratio: float = clamp(player.health / player.max_health, 0.0, 1.0)
 	_health_fill.size.x = 280.0 * ratio
 	_health_fill.color = Color("E11851") if player.hurt_flash > 0.0 and not HUD_PREFS.reduced_flashes() else Color("F56B1A")
-	if _hurt_screen:
-		var fade: float = clamp(player.hurt_flash / 0.25, 0.0, 1.0)
-		_hurt_screen.color = Color(0.92, 0.12, 0.16, (0.09 if HUD_PREFS.reduced_flashes() else 0.42) * fade)
-		_hurt_screen.visible = fade > 0.0
 	_health_label.text = "HEALTH  %d" % int(round(player.health)) if player.world_shield <= 0.5 else "HEALTH  %d    SHIELD  %d" % [int(round(player.health)), int(round(player.world_shield))]
 	_plate_label.visible = player.armor > 0.0
 	_plate_label.text = "ARMOR  %d" % ceili(player.armor)
@@ -497,13 +492,6 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 
-	_hurt_screen = ColorRect.new()
-	_hurt_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hurt_screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hurt_screen.color = Color(0.92, 0.12, 0.16, 0.0)
-	_hurt_screen.visible = false
-	layer.add_child(_hurt_screen)
-
 	_died_label = Label.new()
 	_died_label.text = "You died"
 	_died_label.visible = false
@@ -587,7 +575,9 @@ func _build_hud() -> void:
 	_ammo_label.visible = false
 	_hud_right.add_child(_ammo_label)
 
-	layer.add_child(preload("res://scripts/combat_hud.gd").new(player))
+	var combat := preload("res://scripts/combat_hud.gd").new(player)
+	layer.add_child(combat)
+	add_child(preload("res://scripts/hurt_edge.gd").new(player, combat))
 	layer.add_child(preload("res://scripts/stamina_bar.gd").new(player))
 	Settings.changed.connect(_apply_hud_settings)
 	_apply_hud_settings()

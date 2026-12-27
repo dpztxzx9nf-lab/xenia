@@ -30,6 +30,7 @@ var _heat:=0.0
 var _bloom:=0.0
 var _sights:=0.0  # 0 at the hip, 1 once the sights have taken over
 var _kind:=""
+var _look:=[]  # As it was last drawn.
 
 func _ready()->void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -75,7 +76,12 @@ func _process(delta:float)->void:
 	_sights=move_toward(_sights,1.0 if sighted else 0.0,delta/(RAISE_FADE if sighted else LOWER_FADE))
 	var alpha_goal:=1.0 if ready and grounded else (0.38 if not ready else 0.70)
 	_ink_alpha=lerpf(_ink_alpha,alpha_goal,1.0-exp(-18.0*delta))
-	queue_redraw()
+	# Only when it would come out different by something the eye could tell.
+	var look:=[snappedf(maxf(radius_pixels,3.0)+_bloom,0.05),snappedf(_pulse,0.01),snappedf(_hit_pop,0.01),snappedf(_sights,0.005),snappedf(_ink_alpha,0.004),
+			marked,player.hit_marker_tint if marked else HUD_PREFS.reticle_color(),HUD_PREFS.reticle_scale(),_kind,player.hit_kind,radius_pixels<=0.0001]
+	if look!=_look:
+		_look=look
+		queue_redraw()
 
 ## Pixels the arms stand out past the real spread.
 func _bloom_goal(grounded:bool)->float:

@@ -141,7 +141,7 @@ func shift_world(by: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
-	# The world asks some thirty times a second. One slow frame is not a silence.
+	# The world asks some twenty times a second. One slow frame is not a silence.
 	_unasked += minf(delta, 0.05)
 	if _unasked > UNASKED:
 		prompt.offer("", "")

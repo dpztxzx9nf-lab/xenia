@@ -56,7 +56,9 @@ func _process(delta: float) -> void:
 	_note_left -= delta
 	if _note_left <= 0.0:
 		note = ""
-	_marks.queue_redraw()
+	_marks.visible = not tags.is_empty() or prompt != "" or note != ""
+	if _marks.visible:
+		_marks.queue_redraw()
 	_pill.visible = pill != ""
 	if pill != _drawn:
 		_drawn = pill

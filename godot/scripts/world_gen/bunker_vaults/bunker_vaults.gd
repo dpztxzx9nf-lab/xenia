@@ -311,7 +311,7 @@ func _process(delta: float) -> void:
 	_tick_hum(near)
 	var alarm: bool = near >= 0 and rules.rows[near]["phase"] == Phase.BREACHING and Sites.into(near, spot).distance_to(Sites.MIDDLE) < 60.0
 	hud.show_breach(rules.rows[near]["left"] if alarm else -1.0, rules.breach_time, inside == near)
-	# The world asks some thirty times a second. One slow frame is not a silence.
+	# The world asks some twenty times a second. One slow frame is not a silence.
 	_unasked += minf(delta, 0.05)
 	if _unasked > UNASKED:
 		hud.offer("", "")

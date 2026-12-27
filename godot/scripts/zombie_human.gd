@@ -836,12 +836,15 @@ func _apply_pose(delta: float) -> void:
 	for i in _order.size():
 		var base := _src.get_bone_global_pose(_from[i]).basis.get_rotation_quaternion() * _fit[i]
 		var up := _above[i]
-		var now := _turn[i] * (base if up < 0 else _carry[up] * base)
+		var carried := _turn[i] if up < 0 else _turn[i] * _carry[up]
+		var now := carried * base
 		if _aim_weight[i] > 0.0:
 			var swing := Quaternion((now * Vector3.UP).normalized(), _aim[i].normalized())
-			now = Quaternion.IDENTITY.slerp(swing, _aim_weight[i]) * now
+			swing = Quaternion.IDENTITY.slerp(swing, _aim_weight[i])
+			now = swing * now
+			carried = swing * carried
 		_final[i] = now
-		_carry[i] = now * base.inverse()
+		_carry[i] = carried
 		var local := (now if up < 0 else _final[up].inverse() * now).normalized()
 		if falling > 0.0:
 			# Every joint lags a little on the way down, so none of them flicks round.

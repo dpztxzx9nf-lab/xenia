@@ -151,10 +151,12 @@ func _paint_bleed() -> void:
 		_bleed.color.a = 0.16 + 0.10 * (0.5 + 0.5 * sin(_pulse * 5.2))
 	else:
 		_bleed.color.a = move_toward(_bleed.color.a, 0.0, 0.08)
+	_bleed.visible = _bleed.color.a > 0.0  # A clear sheet over the whole screen still takes time.
 
 
 func _paint_frost() -> void:
 	_frost.color.a = clampf(kit.chill * 0.38, 0.0, 0.38)
+	_frost.visible = _frost.color.a > 0.0
 
 
 func _edge(tint: Color) -> ColorRect:

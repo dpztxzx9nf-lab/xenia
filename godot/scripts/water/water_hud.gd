@@ -79,7 +79,9 @@ func refresh(delta: float, eyes_under: bool) -> void:
 	_shown = move_toward(_shown, 1.0 if want else 0.0, delta * (7.0 if want else 2.5))
 	visible = not Boot.map_open
 	_tint.visible = eyes_under
-	_face.queue_redraw()
+	_face.visible = _shown > 0.0 or boat != null or _note_left > 0.0
+	if _face.visible:
+		_face.queue_redraw()
 
 
 func _draw_all() -> void:

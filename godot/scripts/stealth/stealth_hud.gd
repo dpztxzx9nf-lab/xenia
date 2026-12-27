@@ -18,6 +18,7 @@ var _shown := 0.0
 var _noise := 0.0
 var _see := 1.0
 var _aware := 0
+var _drawn := Vector4.INF
 
 
 func setup(body: CharacterBody3D, pose: Stance, feel: Senses) -> void:
@@ -43,7 +44,11 @@ func _process(delta: float) -> void:
 	var want := _wanted()
 	_shown = move_toward(_shown, 1.0 if want else 0.0, delta * FADE)
 	if _draw:
-		_draw.queue_redraw()
+		_draw.visible = _shown > 0.02
+		var look := Vector4(_shown, _noise, _see, _aware)
+		if _draw.visible and not look.is_equal_approx(_drawn):
+			_drawn = look
+			_draw.queue_redraw()
 
 
 func shown() -> float:

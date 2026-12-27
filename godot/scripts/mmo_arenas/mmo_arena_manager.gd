@@ -212,7 +212,7 @@ func _riding() -> bool:
 func _handle_input() -> void:
 	if hud == null or player == null:
 		return
-	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true
+	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true and player.get("overlay_locked") != true
 	if not hands_free:
 		hud.offer("", "")
 		_offer = ""

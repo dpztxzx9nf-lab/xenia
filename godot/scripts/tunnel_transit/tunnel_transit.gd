@@ -110,6 +110,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "")
 		_from = i
 		hud.show_board(i)
+		_player.overlay_locked = true
 
 
 func travel_to(id: String) -> void:
@@ -124,9 +125,22 @@ func travel_to(id: String) -> void:
 	_ride(here, dest)
 
 
+## The board and the ride take the whole screen, so nothing else hears the keys meanwhile.
+func _close_board() -> void:
+	hud.hide_board()
+	hud.offer("", "")
+	_player.overlay_locked = false
+
+
+func _input(event: InputEvent) -> void:
+	if hud and hud.board_open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
+		_close_board()
+		get_viewport().set_input_as_handled()
+
+
 func _confirm_board() -> void:
 	var dest := hud.chosen()
-	hud.hide_board()
+	_close_board()
 	hud.offer("", "")
 	if dest == _from:
 		hud.toast("Already at %s" % Sites.name_of(_from), RED)
@@ -142,6 +156,7 @@ func _ride(here: int, dest: int) -> void:
 			hud.toast("Step off and set the crate down first", RED)
 		return
 	busy = true
+	_player.overlay_locked = true
 	view.swing(here, true)
 	_play("door")
 	await get_tree().create_timer(0.32).timeout
@@ -160,6 +175,7 @@ func _ride(here: int, dest: int) -> void:
 			if hud:
 				hud.hide_ride()
 				hud.toast("The pod will not leave", RED)
+			_player.overlay_locked = false
 			busy = false
 			return
 	if not _player.dying:
@@ -168,6 +184,7 @@ func _ride(here: int, dest: int) -> void:
 		_play("door")
 		if hud:
 			hud.toast("%s  ·  doors open" % Sites.name_of(dest), CYAN)
+	_player.overlay_locked = false
 	if hud:
 		hud.hide_ride()
 	await get_tree().create_timer(0.45).timeout
@@ -200,9 +217,8 @@ func _process(_delta: float) -> void:
 			hud.move_pick(-1)
 		elif Input.is_action_just_pressed("move_right") or Input.is_action_just_pressed("move_back"):
 			hud.move_pick(1)
-		if Input.is_action_just_pressed("crouch"):
-			hud.hide_board()
-			hud.offer("", "")
+		if Input.is_action_just_pressed("crouch") or _player.dying or Boot.map_open:
+			_close_board()
 
 
 func handle(rec: Dictionary, data: Dictionary) -> void:

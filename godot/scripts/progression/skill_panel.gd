@@ -114,7 +114,7 @@ func ui_open() -> bool:
 func _can_hotkey() -> bool:
 	if trees == null or not _in_play() or Boot.map_open:
 		return false
-	if player != null and (player.get("dying") == true or player.get("chat_controls_locked") == true):
+	if player != null and (player.get("dying") == true or player.get("chat_controls_locked") == true or player.get("overlay_locked") == true):
 		return false
 	return true
 

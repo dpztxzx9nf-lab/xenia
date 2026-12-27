@@ -174,7 +174,7 @@ func _build() -> void:
 	_armor_card.size = Vector2(116, 90)
 	_armor_card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	for i in Bag.PACK:
+	for i in Bag.MOST:
 		var tile := _tile(PACK_TILE)
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
 		tile.gui_input.connect(_on_pack_input.bind(i))
@@ -284,7 +284,7 @@ func _fit() -> void:
 	var sheet: Panel = _pack_root.get_node("Sheet")
 	sheet.size = Vector2(760, 490)
 	sheet.position = (screen - sheet.size) * 0.5
-	for i in Bag.PACK:
+	for i in Bag.MOST:
 		var col := i % 8
 		var row := i / 8
 		_pack_tiles[i].position = Vector2(24 + col * (PACK_TILE.x + 8), 176 + row * (PACK_TILE.y + 8))
@@ -309,7 +309,7 @@ func _process(_delta: float) -> void:
 func _refresh(force: bool) -> void:
 	bag.sync()
 	var view := bag.hotbar_view()
-	var key := str(bag.active) + str(bag.open) + str(view) + str(bag.tiles) + str(bag.cash())
+	var key := str(bag.active) + str(bag.open) + str(view) + str(bag.tiles) + str(bag.room()) + str(bag.cash())
 	if not force and key == _paint:
 		return
 	_paint = key
@@ -327,8 +327,9 @@ func _refresh(force: bool) -> void:
 	_paint_card(1, bag.secondary)
 	var armor := float(player.get("armor")) if player else 0.0
 	_armor_card.text = "ARMOR / RIG\n%d\n%s" % [ceili(armor), "Plate ready" if bag._find_id(Bag.HEAL_IDS) >= 0 else "No spare plate"]
-	for i in Bag.PACK:
+	for i in Bag.MOST:
 		var item := bag.tile(i)
+		_pack_tiles[i].visible = i < bag.room() or not item.is_empty()
 		if item.is_empty():
 			_pack_name[i].text = ""
 			_pack_n[i].text = ""
@@ -399,6 +400,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if player.overlay_locked and not bag.open:
 		return  # Another menu, such as a market stall, has the keys.
+	if _keys_elsewhere():
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode in [KEY_TAB, KEY_I] or event.is_action_pressed("inventory_toggle"):
 			_toggle_pack()
@@ -410,6 +413,8 @@ func _input(event: InputEvent) -> void:
 			return
 		if bag.open:
 			return
+		if is_instance_valid(player.get("ride_vehicle")):
+			return  # A passenger's numbers are the seats.
 		for i in Bag.SLOTS:
 			if event.is_action_pressed("hotbar_%d" % (i + 1)) or event.physical_keycode == KEY_1 + i:
 				bag.select(i)
@@ -426,6 +431,21 @@ func _input(event: InputEvent) -> void:
 		bag.cycle(-1)
 		_refresh(true)
 		get_viewport().set_input_as_handled()
+
+
+## The recon drone has the wheel for its zoom, a driver the numbers for the seats, and an open
+## dashboard the wheel for its list. The backpack stays shut for as long.
+func _keys_elsewhere() -> bool:
+	if bag.open:
+		return false
+	var gear: Node = world.get_node_or_null(^"AerialGear") if world else null
+	if gear and gear.piloting():
+		return true
+	var ride: Variant = player.get("ride_vehicle")
+	if not is_instance_valid(ride):
+		return world != null and world.has_method("_riding") and world._riding()
+	var dash: Variant = ride.get("hud")
+	return is_instance_valid(dash) and dash.get("is_open") == true
 
 
 func _toggle_pack() -> void:

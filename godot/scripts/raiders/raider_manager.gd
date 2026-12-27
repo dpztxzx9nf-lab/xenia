@@ -693,7 +693,7 @@ func pack_near() -> Loot:
 
 
 ## Called by the world after everything else that wants the key.
-func tick_loot(free: bool, key: String, pressed: bool) -> void:
+func tick(free: bool, key: String, pressed: bool) -> void:
 	var pack := pack_near() if free else null
 	hud.offer(key if pack else "", "Search Raider Pack")
 	if pack and pressed:

@@ -20,7 +20,8 @@ const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_mes
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
-const PACK_SLOTS := 4
+const PACK_SLOTS := 16
+const PACK_MOST := 24
 const WORK_SIGHT := 20.0  # Nobody reaches a vehicle whose middle is further off.
 const HULL_REACH := 1.3  # How near the bodywork a can or a kit can be used from.
 const HOLD := 0.38  # Seconds on the key that open the trunk when a can would be poured.
@@ -672,7 +673,10 @@ func restore() -> void:
 	_saved = Save.read(Save.owner_key(owner_name))
 	if _saved.get("vehicles") is not Dictionary:
 		_saved["vehicles"] = {}
+	# Perks that add slots are only counted later on, and nothing may be lost before they are.
+	pack.capacity = PACK_MOST
 	pack.load_rows(_saved.get("pack"))
+	pack.capacity = PACK_SLOTS
 	var all := vehicles()
 	for id: String in all:
 		var row: Variant = _saved["vehicles"].get(id)

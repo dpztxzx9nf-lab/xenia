@@ -2,13 +2,15 @@ extends Node3D
 
 ## The Gunsmith studio. Pick a weapon on the left, fit parts from the tray, then save. Every
 ## weapon changed since the last save is saved together. The bar over the tray pulls the
-## weapon apart, fires it, and turns its laser or light on and off.
+## weapon apart, fires it, and turns its laser or light on and off. The four live skins are
+## equipped and saved the moment they are picked.
 
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Sockets := preload("res://scripts/weapon_sockets.gd")
 const Finish := preload("res://scripts/weapon_finish.gd")
 const Explode := preload("res://scripts/gunsmith_explode.gd")
 const Bench := preload("res://scripts/gunsmith_bench.gd")
+const Callouts := preload("res://scripts/gunsmith_callouts.gd")
 const GRID := preload("res://shaders/studio_grid.gdshader")
 const BACKDROP := preload("res://shaders/studio_backdrop.gdshader")
 const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
@@ -20,24 +22,33 @@ const PITCH_MAX := 1.30
 const ZOOM_MIN := 0.70
 const ZOOM_MAX := 2.60
 const FOV := 34.0
+## How quickly the view catches up with the mouse.
+const TURN_EASE := 16.0
 ## The parts of the screen the panels cover, in pixels of the 900-high layout.
 const LIST_EDGE := 236.0
 const TRAY_EDGE := 208.0
 const HEAD_EDGE := 112.0
 ## The bar of bench controls on top of the tray.
 const BAR_EDGE := 60.0
-## The finish swatches, beside the tray.
-const SWATCH_EDGE := 348.0
+## The skins and finish swatches, beside the tray and the bar.
+const SWATCH_EDGE := 376.0
+const SWATCH_COLUMNS := 6
+## The numbers of the weapon on show, under the way out.
+const STATS := Rect2(-296.0, 84.0, 272.0, 116.0)
 ## The studio floor, and how far above it the weapon hangs.
 const BENCH_TOP := 0.0
 const CLEARANCE := 0.045
 ## Wide enough that the camera is inside it at the furthest zoom on the longest rifle.
 const ROOM := 12.0
-## The finishes with a swatch, in the order they are laid out.
-const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "standard", "bronze", "ember_pulse", "tactical_black", "cobalt_arc", "titanium", "verdant_volt", "desert_gold"]
+## The skins with a big button of their own. Picking one equips it at once.
+const LIVE_SKINS: Array[String] = ["standard", "ember_pulse", "cobalt_arc", "verdant_volt"]
+## The other finishes, in the order their swatches are laid out. They are saved with the build.
+const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "bronze", "tactical_black", "titanium", "desert_gold"]
 
 const INK := Color("F4F7FA")
 const ACCENT := Color("9BE7B0")
+const AMBER := Color("FFC46B")
+const MUTED := Color("93A0AC")
 
 var _kind := ""
 var _category := "optic"
@@ -46,6 +57,7 @@ var _model: Node3D
 var _mount: Node3D
 var _explode: Explode
 var _bench: Bench
+var _callouts: Callouts
 var _trigger := false
 var _pad_trigger := false
 var _shoot := false
@@ -55,6 +67,10 @@ var _camera: Camera3D
 var _yaw := YAW_DEFAULT
 var _pitch := PITCH_DEFAULT
 var _zoom := 1.0
+## Where the view is turning and zooming to.
+var _yaw_goal := YAW_DEFAULT
+var _pitch_goal := PITCH_DEFAULT
+var _zoom_goal := 1.0
 var _dragging := false
 ## The weapon's size put together and pulled apart, and the one the camera is framing.
 var _closed_bounds := AABB()
@@ -67,6 +83,8 @@ var _reach_goal := 1.0
 var _leave_armed := false
 ## A weapon is shown whole until a part of it is picked.
 var _whole := true
+## A locked skin being looked at. It is never fitted or saved.
+var _peek := ""
 
 var _status: Label
 var _title: Label
@@ -76,15 +94,24 @@ var _slots: HBoxContainer
 var _cards: HBoxContainer
 var _card_scroll: ScrollContainer
 var _swatches: GridContainer
+var _skins: GridContainer
 var _finish_name: Label
 var _explode_button: Button
 var _fire_button: Button
 var _device_button: Button
+var _prev_button: Button
+var _next_button: Button
+## [value label, bar], by stat.
+var _stat_rows := {}
+var _best := {}
 var _weapon_buttons := {}
 var _fonts: Dictionary = {}
 
 
 func _ready() -> void:
+	# Everything here moves once a frame. Smoothing between physics ticks would only make the view
+	# lag behind the mouse, and the callouts behind the view.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Boot.map_open = true
 	WeaponBuild.reset_drafts()
@@ -98,13 +125,17 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var pad := Vector2(Input.get_axis("pad_look_left", "pad_look_right"), Input.get_axis("pad_look_up", "pad_look_down"))
 	if pad.length() > 0.18:
-		_yaw = wrapf(_yaw - pad.x * delta * 2.0, -PI, PI)
-		_pitch = clampf(_pitch - pad.y * delta * 1.5, PITCH_MIN, PITCH_MAX)
+		_turn(-pad.x * delta * 2.0, -pad.y * delta * 1.5)
+	var swing := 1.0 - exp(-TURN_EASE * delta)
+	_yaw = lerpf(_yaw, _yaw_goal, swing)
+	_pitch = lerpf(_pitch, _pitch_goal, swing)
+	_zoom = lerpf(_zoom, _zoom_goal, swing)
 	var ease := 1.0 - exp(-8.0 * delta)
 	_look = _look.lerp(_look_goal, ease)
 	_reach = lerpf(_reach, _reach_goal, ease)
 	_run_bench(delta)
 	_aim_camera()
+	_follow_callouts(delta)
 
 
 func _notification(what: int) -> void:
@@ -163,12 +194,31 @@ func _input(event: InputEvent) -> void:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_dragging = event.pressed and free
 		elif event.pressed and free and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_zoom = clampf(_zoom * 1.08, ZOOM_MIN, ZOOM_MAX)
+			_zoom_goal = clampf(_zoom_goal * 1.10, ZOOM_MIN, ZOOM_MAX)
 		elif event.pressed and free and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_zoom = clampf(_zoom / 1.08, ZOOM_MIN, ZOOM_MAX)
+			_zoom_goal = clampf(_zoom_goal / 1.10, ZOOM_MIN, ZOOM_MAX)
 	elif event is InputEventMouseMotion and _dragging:
-		_yaw = wrapf(_yaw - event.relative.x * 0.007, -PI, PI)
-		_pitch = clampf(_pitch + event.relative.y * 0.007, PITCH_MIN, PITCH_MAX)
+		_turn(-event.relative.x * 0.007, event.relative.y * 0.007)
+
+
+## Turn the view around the weapon. It goes round as often as it is dragged, so both ends are
+## brought back by a whole turn together.
+func _turn(around: float, over: float) -> void:
+	_yaw_goal += around
+	_pitch_goal = clampf(_pitch_goal + over, PITCH_MIN, PITCH_MAX)
+	if absf(_yaw_goal) > TAU:
+		var whole := TAU * signf(_yaw_goal)
+		_yaw_goal -= whole
+		_yaw -= whole
+
+
+func _reset_view() -> void:
+	_yaw_goal = YAW_DEFAULT
+	_pitch_goal = PITCH_DEFAULT
+	_zoom_goal = 1.0
+	_yaw = _yaw_goal
+	_pitch = _pitch_goal
+	_zoom = _zoom_goal
 
 
 # --- The bench --------------------------------------------------------------
@@ -180,18 +230,29 @@ func _build_world() -> void:
 	look.background_color = Color("12151A")
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = Color("AEBBCB")
-	look.ambient_light_energy = 0.50
+	look.ambient_light_energy = 0.42
 	env.environment = look
 	add_child(env)
 
 	# A warm key from the front, a soft fill, and two cool rims from behind that draw the
 	# outline of the weapon against the dark.
-	var key := _add_light(Vector3(-48, -30, 0), Color("FFF3E4"), 1.45)
+	var key := _add_light(Vector3(-48, -30, 0), Color("FFF3E4"), 0.95)
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 6.0
 	_add_light(Vector3(-10, 26, 0), Color("DCE6F0"), 0.34)
 	_add_light(Vector3(-24, 152, 0), Color("A9CBF5"), 1.15)
 	_add_light(Vector3(-30, -142, 0), Color("C4D8F2"), 0.80)
+	# One spotlight overhead puts the weapon in a soft pool of light. The key casts the shadow.
+	var spot := SpotLight3D.new()
+	spot.name = "Spotlight"
+	spot.light_color = Color("FFF1DC")
+	spot.light_energy = 1.5
+	spot.spot_range = 4.5
+	spot.spot_angle = 24.0
+	spot.spot_angle_attenuation = 1.6
+	spot.position = Vector3(0.0, 2.3, 0.55)
+	spot.rotation_degrees.x = -78.0
+	add_child(spot)
 
 	var ground := PlaneMesh.new()
 	ground.size = Vector2.ONE * ROOM
@@ -221,6 +282,8 @@ func _build_world() -> void:
 
 func _refresh_weapon() -> void:
 	var build := WeaponBuild.working(_kind)
+	if _peek != "":
+		build["finish"] = _peek
 	_model.preview_spec = build
 	_model.preview_active = _category
 	_model.show_kind(_kind)
@@ -228,7 +291,9 @@ func _refresh_weapon() -> void:
 	_explode.attach(_model, _kind, build)
 	_bench.attach(_model, _kind, build)
 	_measure()
+	_callouts.attach(_explode, _kind, build)
 	_mark_device()
+	_show_stats(build)
 
 
 func _measure() -> void:
@@ -296,6 +361,8 @@ func _frame() -> void:
 	var tall := tan(deg_to_rad(FOV) * 0.5) * 2.0
 	var wide := tall * view.x / view.y
 	_reach_goal = 1.12 * close * maxf(_bounds.size.x / (wide * (view.x - LIST_EDGE) / view.x), _bounds.size.y / (tall * (view.y - TRAY_EDGE - BAR_EDGE - HEAD_EDGE) / view.y)) + _bounds.size.z
+	if _explode.open:
+		_reach_goal *= 1.10  # room for the names of the pieces
 
 
 func _aim_camera() -> void:
@@ -337,8 +404,16 @@ func _toggle_explode() -> void:
 	if _explode.open:
 		WorldSfx.play_2d("gunsmith_snap", -9.0)
 	_measure()
+	_callouts.attach(_explode, _kind, WeaponBuild.working(_kind))
 	_mark(_explode_button, _explode.open)
-	_explode_button.text = "ASSEMBLE  [E]" if _explode.open else "EXPLODE  [E]"
+	_explode_button.text = "ASSEMBLE  [E]" if _explode.open else "EXPLODE VIEW  [E]"
+
+
+func _follow_callouts(delta: float) -> void:
+	var view := get_viewport().get_visible_rect().size
+	_callouts.area = Rect2(LIST_EDGE + 12.0, HEAD_EDGE - 26.0, view.x - LIST_EDGE - 36.0, view.y - HEAD_EDGE - TRAY_EDGE - BAR_EDGE + 26.0)
+	_callouts.keep_clear = Rect2(view.x + STATS.position.x, STATS.position.y, STATS.size.x, STATS.size.y)
+	_callouts.follow(_camera, _explode.amount(), delta)
 
 
 ## Hold or let go of the trigger. A weapon that is in pieces is put together first.
@@ -381,6 +456,10 @@ func _build_ui() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(root)
+	_callouts = Callouts.new()
+	_callouts.font = _font(700)
+	_callouts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(_callouts)
 
 	var heading := _label("GUNSMITH", 34, INK, 800)
 	heading.position = Vector2(28, 18)
@@ -472,27 +551,45 @@ func _build_ui() -> void:
 	_card_scroll.add_child(_cards)
 	_build_swatches(root)
 	_build_bar(root)
+	_build_stats(root)
 
 
-## One press on a swatch paints the weapon, whichever part is being changed.
+## The four live skins, and a swatch for every other finish. One press paints the weapon,
+## whichever part is being changed.
 func _build_swatches(root: Control) -> void:
 	var box := PanelContainer.new()
 	box.name = "Finishes"
 	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	box.offset_left = -SWATCH_EDGE - 20
 	box.offset_right = -20
-	box.offset_top = -TRAY_EDGE + 8
+	box.offset_top = -TRAY_EDGE - BAR_EDGE - 32
 	box.offset_bottom = -18
 	box.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.94), Color("2E3842"), 10, 12))
 	root.add_child(box)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 9)
+	column.add_theme_constant_override("separation", 8)
 	box.add_child(column)
+	column.add_child(_label("WEAPON SKINS", 13, INK, 700))
+	_skins = GridContainer.new()
+	_skins.name = "Skins"
+	_skins.columns = 2
+	_skins.add_theme_constant_override("h_separation", 8)
+	_skins.add_theme_constant_override("v_separation", 8)
+	column.add_child(_skins)
+	for skin in LIVE_SKINS:
+		var pick := _button("", _pick_finish.bind(skin), 12, 4)
+		pick.name = skin
+		pick.custom_minimum_size = Vector2(168, 52)
+		pick.clip_text = true
+		pick.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		pick.icon = Finish.chip(skin, Vector2i(30, 36))
+		pick.add_theme_constant_override("h_separation", 8)
+		_skins.add_child(pick)
 	_finish_name = _label("", 13, ACCENT, 700)
 	column.add_child(_finish_name)
 	_swatches = GridContainer.new()
 	_swatches.name = "Swatches"
-	_swatches.columns = 5
+	_swatches.columns = SWATCH_COLUMNS
 	_swatches.add_theme_constant_override("h_separation", 8)
 	_swatches.add_theme_constant_override("v_separation", 8)
 	column.add_child(_swatches)
@@ -500,8 +597,8 @@ func _build_swatches(root: Control) -> void:
 		var chip := _button("", _pick_finish.bind(finish), 12, 3)
 		chip.name = finish
 		chip.tooltip_text = _finish_label(finish)
-		chip.custom_minimum_size = Vector2(58, 58)
-		chip.icon = Finish.chip(finish, Vector2i(48, 48))
+		chip.custom_minimum_size = Vector2(50, 38)
+		chip.icon = Finish.chip(finish, Vector2i(36, 28))
 		chip.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		chip.add_theme_constant_override("h_separation", 0)
 		if Career.is_mastery_finish(finish):
@@ -516,12 +613,12 @@ func _build_bar(root: Control) -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bar.offset_left = LIST_EDGE
-	bar.offset_right = -20
+	bar.offset_right = -SWATCH_EDGE - 28
 	bar.offset_top = -TRAY_EDGE - BAR_EDGE + 8
 	bar.offset_bottom = -TRAY_EDGE - 4
 	bar.add_theme_constant_override("separation", 10)
 	root.add_child(bar)
-	_explode_button = _button("EXPLODE  [E]", _toggle_explode)
+	_explode_button = _button("EXPLODE VIEW  [E]", _toggle_explode)
 	_explode_button.name = "Explode"
 	_fire_button = _button("TEST FIRE  [SPACE]", Callable())
 	_fire_button.name = "TestFire"
@@ -529,12 +626,91 @@ func _build_bar(root: Control) -> void:
 	_fire_button.button_up.connect(_pull.bind(false))
 	_device_button = _button("LASER / LIGHT  [F]", _toggle_device)
 	_device_button.name = "Device"
-	for button: Button in [_explode_button, _fire_button, _device_button]:
-		button.custom_minimum_size = Vector2(190, 48)
+	_prev_button = _button("‹  PREV  [Q]", _step_weapon.bind(-1))
+	_prev_button.name = "PrevWeapon"
+	_next_button = _button("NEXT  [R]  ›", _step_weapon.bind(1))
+	_next_button.name = "NextWeapon"
+	for button: Button in _bar_buttons():
+		button.custom_minimum_size = Vector2(124 if button in [_prev_button, _next_button] else 190, 48)
 		bar.add_child(button)
 	_fire_button.add_theme_stylebox_override("normal", _panel(Color("4A2318"), Color("FF9A62"), 8, 8))
 	_fire_button.add_theme_stylebox_override("hover", _panel(Color("6A3020"), Color("FFB88E"), 8, 8))
 	_fire_button.add_theme_stylebox_override("pressed", _panel(Color("9A4322"), Color("FFD9C2"), 8, 8))
+
+
+func _bar_buttons() -> Array[Button]:
+	return [_prev_button, _explode_button, _fire_button, _device_button, _next_button]
+
+
+func _build_stats(root: Control) -> void:
+	var box := PanelContainer.new()
+	box.name = "Stats"
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	box.offset_left = STATS.position.x
+	box.offset_right = STATS.end.x
+	box.offset_top = STATS.position.y
+	box.offset_bottom = STATS.end.y
+	box.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.86), Color("2E3842"), 10, 10))
+	root.add_child(box)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_theme_constant_override("separation", 5)
+	box.add_child(column)
+	for stat: String in ["DAMAGE", "FIRE RATE", "MAGAZINE", "RANGE"]:
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(row)
+		var title := _label(stat, 13, MUTED, 650)
+		title.custom_minimum_size.x = 82
+		row.add_child(title)
+		var track := ColorRect.new()
+		track.color = Color("232B33")
+		track.custom_minimum_size = Vector2(70, 4)
+		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(track)
+		var bar := ColorRect.new()
+		bar.color = ACCENT
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		track.add_child(bar)
+		var value := _label("", 14, INK, 700)
+		value.name = "Value"
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(value)
+		_stat_rows[stat] = [value, bar]
+	for kind in WeaponBuild.weapons():
+		var numbers := _stats_of(kind, WeaponBuild.defaults(kind))
+		for stat: String in numbers:
+			_best[stat] = maxf(float(_best.get(stat, 0.0)), numbers[stat][1])
+
+
+## What the game's own numbers say about a weapon with this build: [words, amount] by stat.
+func _stats_of(kind: String, build: Dictionary) -> Dictionary:
+	var gun := Weapons.spec(kind)
+	var damage := float(gun["damage"])
+	var pellets := int(gun["pellets"])
+	var rounds := int(gun["mag"])
+	if String(build["magazine"]) == "extended":
+		rounds = WeaponBuild.extended_size(rounds)
+	# A weapon that holds one round is as fast as it is reloaded.
+	var single := rounds == 1
+	var pace := 60.0 / (Weapons.cycle_time(kind) + (float(gun["reload"]) if single else 0.0))
+	return {
+		"DAMAGE": ["%.2f" % damage if pellets == 1 else "%d × %.2f" % [pellets, damage], damage * pellets],
+		"FIRE RATE": ["SINGLE" if single else "%d RPM" % roundi(pace), pace],
+		"MAGAZINE": [str(rounds), float(rounds)],
+		"RANGE": ["%d M" % roundi(float(gun["range"])), float(gun["range"])],
+	}
+
+
+func _show_stats(build: Dictionary) -> void:
+	var numbers := _stats_of(_kind, build)
+	for stat: String in numbers:
+		(_stat_rows[stat][0] as Label).text = numbers[stat][0]
+		# The square root keeps the light weapons readable beside the heaviest.
+		(_stat_rows[stat][1] as ColorRect).size = Vector2(70.0 * sqrt(clampf(float(numbers[stat][1]) / float(_best[stat]), 0.0, 1.0)), 4.0)
 
 
 func _finish_label(finish: String) -> String:
@@ -558,9 +734,8 @@ func _show_weapon(kind: String) -> void:
 	_shoot = false
 	_bench.clear()
 	WeaponBuild.bench = kind
-	_yaw = YAW_DEFAULT
-	_pitch = PITCH_DEFAULT
-	_zoom = 1.0
+	_peek = ""
+	_reset_view()
 	_clear(_tabs)
 	for spec: Dictionary in WeaponBuild.CATEGORIES:
 		if spec["id"] in WeaponBuild.slots(kind):
@@ -612,9 +787,14 @@ func _fill_tray(category: String) -> void:
 		_cards.add_child(card)
 	_refresh_weapon()
 	_mark_choices()
-	var chosen := _cards.get_node_or_null(String(WeaponBuild.working(_kind)[category])) as Control
+	_reveal_chosen.call_deferred()
+
+
+## Looked up when it runs, as the cards may have been changed again by then.
+func _reveal_chosen() -> void:
+	var chosen := _cards.get_node_or_null(String(WeaponBuild.working(_kind)[_category])) as Control
 	if chosen:
-		_card_scroll.ensure_control_visible.call_deferred(chosen)
+		_card_scroll.ensure_control_visible(chosen)
 
 
 func _pick_part(part: String) -> void:
@@ -622,6 +802,10 @@ func _pick_part(part: String) -> void:
 	if _category == "finish" and Career.is_mastery_finish(part) and not Career.finish_unlocked(_kind, part):
 		_say("LOCKED  %s" % _finish_label(part))
 		return
+	if _category == "finish" and part in LIVE_SKINS:
+		_pick_finish(part)
+		return
+	_peek = ""
 	if String(WeaponBuild.working(_kind)[_category]) != part:
 		WorldSfx.play_2d("gunsmith_snap", -7.0)
 	WeaponBuild.set_draft(_kind, _category, part)
@@ -633,15 +817,58 @@ func _pick_part(part: String) -> void:
 
 
 func _pick_finish(finish: String) -> void:
+	if finish in LIVE_SKINS:
+		_pick_skin(finish)
+		return
 	if Career.is_mastery_finish(finish) and not Career.finish_unlocked(_kind, finish):
 		_say("LOCKED  %s" % _finish_label(finish))
 		return
+	_peek = ""
 	if String(WeaponBuild.working(_kind)["finish"]) != finish:
 		WorldSfx.play_2d("gunsmith_snap", -7.0)
 	WeaponBuild.set_draft(_kind, "finish", finish)
 	_refresh_weapon()
 	_mark_choices()
 	_say("FINISH  %s" % _finish_label(finish))
+
+
+## Equip a live skin and save it at once, so the next hand to hold this weapon has it. A locked
+## one is only shown.
+func _pick_skin(finish: String) -> void:
+	WorldSfx.play_2d("gunsmith_snap", -7.0)
+	var words := ""
+	if Career.finish_unlocked(_kind, finish):
+		_peek = ""
+		var done := WeaponBuild.equip_finish(_kind, finish)
+		words = "EQUIPPED  %s" % _finish_label(finish) if done else "COULD NOT SAVE. NOTHING WAS CHANGED."
+	else:
+		_peek = finish
+		words = "PREVIEW ONLY.  %s UNLOCKS AT %d KILLS WITH THIS WEAPON" % [_finish_label(finish), _kills_for(finish)]
+	_refresh_weapon()
+	_mark_choices()
+	_say(words)
+
+
+func _kills_for(finish: String) -> int:
+	for tier: Dictionary in Career.TIERS:
+		if tier["id"] == finish:
+			return int(tier["kills"])
+	return 0
+
+
+func _mark_skins(fitted: String) -> void:
+	var worn := WeaponBuild.finish_of(_kind)
+	for pick: Button in _skins.get_children():
+		var finish := String(pick.name)
+		var locked := not Career.finish_unlocked(_kind, finish)
+		var note := "EQUIPPED" if finish == worn else "EQUIP"
+		if locked:
+			note = "LOCKED  %d / %d" % [mini(Career.weapon_kills(_kind), _kills_for(finish)), _kills_for(finish)]
+		pick.text = "%s\n%s" % [_finish_label(finish), note]
+		_mark(pick, finish == fitted and _peek == "")
+		if finish == _peek:
+			pick.add_theme_stylebox_override("normal", _panel(Color("3A2C14"), AMBER, 8, 4))
+		pick.add_theme_color_override("font_color", MUTED if locked and finish != _peek else INK)
 
 
 func _pick_slot(slot: int) -> void:
@@ -675,24 +902,32 @@ func _link_focus() -> void:
 			button.focus_neighbor_top = button.get_path_to(tab if row == _cards else _explode_button)
 			button.focus_neighbor_bottom = button.get_path_to(button if row == _cards else card)
 		if not buttons.is_empty() and row != _tabs:
-			(buttons[-1] as Button).focus_neighbor_right = buttons[-1].get_path_to(_swatches.get_child(4 if row == _cards else 0))
+			(buttons[-1] as Button).focus_neighbor_right = buttons[-1].get_path_to(_swatches.get_child(SWATCH_COLUMNS if row == _cards else 0))
 	(_tabs.get_child(0) as Button).focus_neighbor_left = _tabs.get_child(0).get_path_to(weapon)
 	(_cards.get_child(0) as Button).focus_neighbor_left = NodePath(".")
 	var last := _tabs.get_child(-1) as Button
 	var slot := _slots.get_node_or_null("Slot0") as Button
 	last.focus_neighbor_right = last.get_path_to(slot if slot else _swatches.get_child(0))
 	# The bar sits between the weapons, the way out and the tray.
-	for button: Button in [_explode_button, _fire_button, _device_button]:
+	for button in _bar_buttons():
 		button.focus_neighbor_top = button.get_path_to(_save_button)
 		button.focus_neighbor_bottom = button.get_path_to(tab)
-	_explode_button.focus_neighbor_left = _explode_button.get_path_to(weapon)
-	_device_button.focus_neighbor_right = _device_button.get_path_to(_swatches.get_child(0))
+	_prev_button.focus_neighbor_left = _prev_button.get_path_to(weapon)
+	_next_button.focus_neighbor_right = _next_button.get_path_to(_skins.get_child(0))
+	for i in _skins.get_child_count():
+		var pick := _skins.get_child(i) as Button
+		if i % 2 == 0:
+			pick.focus_neighbor_left = pick.get_path_to(_next_button)
+		if i < 2:
+			pick.focus_neighbor_top = pick.get_path_to(_save_button)
+		else:
+			pick.focus_neighbor_bottom = pick.get_path_to(_swatches.get_child(0 if i == 2 else SWATCH_COLUMNS / 2))
 	for i in _swatches.get_child_count():
 		var chip := _swatches.get_child(i) as Button
-		if i % 5 == 0:
+		if i % SWATCH_COLUMNS == 0:
 			chip.focus_neighbor_left = chip.get_path_to(last if i == 0 else card)
-		if i < 5:
-			chip.focus_neighbor_top = chip.get_path_to(_device_button)
+		if i < SWATCH_COLUMNS:
+			chip.focus_neighbor_top = chip.get_path_to(_skins.get_child(2 if i < SWATCH_COLUMNS / 2 else 3))
 
 
 ## Light up what is chosen, in place, so the button that was pressed keeps its focus.
@@ -711,13 +946,14 @@ func _mark_choices() -> void:
 		if Career.is_mastery_finish(chip.name):
 			chip.disabled = not Career.finish_unlocked(_kind, chip.name)
 		_mark(chip, chip.name == String(build["finish"]))
+	_mark_skins(String(build["finish"]))
 	_finish_name.text = "FINISH   " + _finish_label(String(build["finish"]))
 	for kind: String in _weapon_buttons:
 		var button := _weapon_buttons[kind] as Button
 		button.text = String(Weapons.spec(kind)["label"]) + ("  •" if WeaponBuild.unsaved(kind) else "")
 		_mark(button, kind == _kind)
 	var changed := WeaponBuild.unsaved(_kind)
-	_title.text = "%s%s" % [Weapons.spec(_kind)["label"], "  /  NOT SAVED YET" if changed else ""]
+	_title.text = "%s%s" % [Weapons.spec(_kind)["label"], "  /  PREVIEW ONLY" if _peek != "" else ("  /  NOT SAVED YET" if changed else "")]
 	_save_button.text = "SAVE" if WeaponBuild.unsaved() else "SAVED"
 	_mark(_save_button, WeaponBuild.unsaved())
 	_link_focus()

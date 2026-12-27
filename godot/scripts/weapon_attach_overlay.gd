@@ -4,6 +4,8 @@ extends CanvasLayer
 
 ## Someone wants the blueprint mods instead. Only the benches of the open world listen.
 signal mods_wanted
+## Someone wants the full Gunsmith studio. Only the bench at the Gun Range listens.
+signal studio_wanted
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
@@ -28,6 +30,7 @@ var _stats: Label
 var _rows: VBoxContainer
 var _close: Button
 var _mods: Button
+var _studio: Button
 
 
 func _init() -> void:
@@ -60,6 +63,8 @@ func open_for(who: Node) -> bool:
 	if player.get("overlay_locked") != null:
 		player.overlay_locked = true
 	_refresh()
+	if _studio.visible and not Input.get_connected_joypads().is_empty():
+		_studio.grab_focus()
 	return true
 
 
@@ -118,6 +123,12 @@ func _build() -> void:
 	_mods.custom_minimum_size.y = 36
 	_mods.pressed.connect(func() -> void: mods_wanted.emit())
 	stack.add_child(_mods)
+	_studio = Button.new()
+	_studio.name = "OpenStudio"
+	_studio.text = "GUNSMITH STUDIO  ·  INSPECT AND SKINS"
+	_studio.custom_minimum_size.y = 44
+	_studio.pressed.connect(func() -> void: studio_wanted.emit())
+	stack.add_child(_studio)
 	_close = Button.new()
 	_close.text = "CLOSE"
 	_close.custom_minimum_size.y = 36
@@ -133,6 +144,7 @@ func _refresh() -> void:
 	_title.text = "%s  ·  WEAPON BENCH" % String(gun.get("label", kind)).to_upper()
 	_stats.text = _stat_line()
 	_mods.visible = not mods_wanted.get_connections().is_empty()
+	_studio.visible = not studio_wanted.get_connections().is_empty()
 	for child in _rows.get_children():
 		child.queue_free()
 	for field: Dictionary in FIELD:

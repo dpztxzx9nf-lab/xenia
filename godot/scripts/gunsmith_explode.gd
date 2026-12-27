@@ -71,11 +71,13 @@ var progress := 0.0
 var _rifle: Node3D
 var _kind := ""
 var _build := {}
-## Pieces to move: [node, travel, resting place, whether the weapon poses it every frame].
+## Pieces to move: [node, travel, resting place, whether the weapon poses it every frame, group].
 var _movers: Array[Array] = []
 ## The uncut meshes, and the cut pieces that stand in for them.
 var _whole: Array[MeshInstance3D] = []
 var _pieces: Array[MeshInstance3D] = []
+## What everything else comes away from. It stays where it is.
+var _core: Array[MeshInstance3D] = []
 
 
 ## Take hold of a weapon that has just been built. It keeps the view it was in.
@@ -86,16 +88,17 @@ func attach(rifle: Node3D, kind: String, build: Dictionary) -> void:
 	_movers.clear()
 	_whole.clear()
 	_pieces.clear()
+	_core.clear()
 	var model := rifle.get_node("Model") as Node3D
 	var parts: Dictionary = rifle.get("_parts")
 	for title: String in parts:
 		var way: Vector3 = LOOSE[title] if LOOSE.has(title) else travel(title)
 		if way != Vector3.ZERO:
-			_movers.append([parts[title], way, Vector3.ZERO, true])
+			_movers.append([parts[title], way, Vector3.ZERO, true, title])
 	for node: Node in model.get_children() + model.get_node("Attachments").get_children():
 		var group := _group_of(node)
 		if group != "":
-			_movers.append([node, travel(group), (node as Node3D).position, false])
+			_movers.append([node, travel(group), (node as Node3D).position, false, group])
 	if progress > 0.0:
 		_split()
 
@@ -113,6 +116,18 @@ func amount() -> float:
 
 func travel(group: String) -> Vector3:
 	return (OWN.get(_kind, {}) as Dictionary).get(group, TRAVEL.get(group, Vector3.ZERO))
+
+
+## The nodes of every piece the weapon is in, by group.
+func groups() -> Dictionary:
+	var made := {}
+	if not _core.is_empty():
+		made["receiver"] = _core.duplicate()
+	for mover in _movers:
+		if not made.has(mover[4]):
+			made[mover[4]] = []
+		(made[mover[4]] as Array).append(mover[0])
+	return made
 
 
 ## Run after the weapon has posed its own moving parts for this frame.
@@ -183,9 +198,13 @@ func _split() -> void:
 			piece.material_override = _solid(source.material_override)
 			piece.visible = false
 			model.add_child(piece)
+			# A skin is set on each mesh, so a cut piece takes over the one its body wears.
+			piece.set_instance_shader_parameter("skin", source.get_instance_shader_parameter("skin"))
 			_pieces.append(piece)
-			if group != "receiver":
-				_movers.append([piece, travel(group), Vector3.ZERO, false])
+			if group == "receiver":
+				_core.append(piece)
+			else:
+				_movers.append([piece, travel(group), Vector3.ZERO, false, group])
 
 
 ## The boxes that take pieces out of the body, in the order they are cut.

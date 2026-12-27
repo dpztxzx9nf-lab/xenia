@@ -1094,8 +1094,7 @@ func _build_ui() -> void:
 		_top_hud.add_child(_gunsmith_prompt)
 		_hud_labels.append(_gunsmith_prompt)
 		_gunsmith_prompt.hide()
-		_attach_overlay = preload("res://scripts/weapon_attach_overlay.gd").new()
-		add_child(_attach_overlay)
+		_raise_attach_overlay()
 		_hud_labels.append_array(_drill.build_hud(hud))
 		_build_use_prompt(hud)
 
@@ -1227,9 +1226,16 @@ func _open_gunsmith() -> void:
 
 func _open_attach_overlay() -> void:
 	if _attach_overlay == null:
-		_attach_overlay = preload("res://scripts/weapon_attach_overlay.gd").new()
-		add_child(_attach_overlay)
-	_attach_overlay.open_for(player)
+		_raise_attach_overlay()
+	# A weapon the overlay has no parts for goes straight to the studio.
+	if not _attach_overlay.open_for(player):
+		_open_gunsmith()
+
+
+func _raise_attach_overlay() -> void:
+	_attach_overlay = preload("res://scripts/weapon_attach_overlay.gd").new()
+	_attach_overlay.studio_wanted.connect(_open_gunsmith)
+	add_child(_attach_overlay)
 
 
 func _build_gunsmith_bench() -> void:

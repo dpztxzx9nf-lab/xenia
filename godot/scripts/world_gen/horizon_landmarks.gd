@@ -130,6 +130,7 @@ func _ready() -> void:
 	_raise(&"summit_launch", Vector2(SUMMIT_LAUNCH.x, SUMMIT_LAUNCH.z), _draw_launch.bind(SUMMIT_LAUNCH, MEADOW), &"step_metal")
 	_raise(&"meadow_landing", MEADOW, _draw_meadow, &"step_concrete")
 	_roof_ladders()
+	_poi_ladders()
 	_string(&"radar_to_hangar", &"radar", &"hangar", "Blast Hangar")
 	_string(&"town_to_overpass", &"town_launch", &"overpass", "Broken Overpass")
 	_string(&"harbor_to_freighter", &"harbor_launch", &"ship", "Freighter")
@@ -202,9 +203,17 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				best_gap = gap
 				best = line
 	if best == null:
+		if free:
+			for ladder: Ladder in ladders.values():
+				if ladder.try_walk_up(_player):
+					hud.offer(_jump_name(), "Let Go")
+					return
 		hud.offer("", "")
 		return
 	hud.offer(key, best.title())
+	if best is Ladder and (best as Ladder).try_walk_up(_player):
+		hud.offer(_jump_name(), "Let Go")
+		return
 	if pressed and best.attach(_player):
 		hud.offer(_jump_name(), "Let Go")
 
@@ -315,6 +324,42 @@ func _roof_ladders() -> void:
 		b.push(row[1], 0, row[2], row[3])
 		# Behind the building, so the wall faces its -z. The cornice stands out a little.
 		_ladder(StringName("%s_roof_%d" % [row[0], i]), b, Vector3(row[5], row[6], -float(row[4]) - 0.42), row[6] + row[7] + row[8] + 0.14, 180.0, 1.35, float(row[8]) - 0.1)
+
+
+## Climbable ladders on gas stations, motels, water towers and fuel tanks. The kits leave the
+## walls and legs bare; these are the live rungs.
+func _poi_ladders() -> void:
+	# [id, pad, building x, z, yaw, then a push into the building, foot, top, ladder yaw, over, drop]
+	_pad_ladder(&"main_street_gas_roof", &"main_street", -20.0, 43.0, 90.0, Vector3(6.4, 0.1, -14.92), 5.24, 180.0, 1.35, 0.9)
+	_pad_ladder(&"desert_rose_gas_roof", &"desert_rose_motel", -22.0, 27.0, 180.0, Vector3(6.4, 0.1, -14.92), 5.24, 180.0, 1.35, 0.9)
+	_pad_ladder(&"main_street_motel_roof", &"main_street", 40.0, 78.0, -90.0, Vector3(-8.0, 0.1, -3.92), 6.96, 180.0, 1.25, 0.12)
+	_pad_ladder(&"desert_rose_motel_roof", &"desert_rose_motel", -26.0, -42.0, 0.0, Vector3(-10.0, 0.1, -3.92), 6.96, 180.0, 1.25, 0.12)
+	_tower_ladder(&"main_street_water_tower", &"main_street", -58.0, -62.0, 25.0, 5.6)
+	_tower_ladder(&"desert_rose_water_tower", &"desert_rose_motel", 34.0, -50.0, 15.0, 3.2)
+	_tower_ladder(&"camp_water_tower", &"camp", 44.0, -34.0, 13.0, 2.7)
+	_pad_ladder(&"airfield_fuel_tank", &"airfield", 62.0, -58.0, 0.0, Vector3(10.72, 0.12, -4.6), 7.46, 90.0, 1.15, 0.08)
+	_pad_ladder(&"desert_rose_fuel_tank", &"desert_rose_motel", -50.0, 34.0, 0.0, Vector3(2.62, 0.15, 0.0), 5.29, 90.0, 1.1, 0.08)
+
+
+func _pad_ladder(id: StringName, pad_id: StringName, x: float, z: float, yaw: float, foot: Vector3, top: float, face: float, over: float, drop: float) -> void:
+	var pad: Dictionary = _zone.field.poi(pad_id)
+	var b := PoiBuilder.new(_zone.field, pad)
+	_origin = Vector3(pad["x"], pad["height"], pad["z"])
+	b.push(x, 0, z, yaw)
+	_ladder(id, b, foot, top, face, over, drop)
+
+
+func _tower_ladder(id: StringName, pad_id: StringName, x: float, z: float, tall: float, radius: float) -> void:
+	var count := 6 if radius > 3.0 else 4
+	var way := Vector2.from_angle(TAU * 0.5 / float(count))
+	# Outside the walkway and the splayed legs, landing on the deck and clear of the tank.
+	var stand := radius + 1.25 + 0.58
+	if radius > 3.0:
+		stand = maxf(stand, radius * 1.25 + 0.72)
+	var land_r := radius + 0.62
+	var foot := Vector3(x + way.x * stand, 0.08, z + way.y * stand)
+	var face := rad_to_deg(atan2(way.x, way.y))
+	_pad_ladder(id, pad_id, 0.0, 0.0, 0.0, foot, tall + 0.5, face, stand - land_r, 0.06)
 
 
 ## A warning light that can be found from the far side of the map.

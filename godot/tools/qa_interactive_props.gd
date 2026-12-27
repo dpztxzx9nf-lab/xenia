@@ -313,11 +313,14 @@ func _check_station(station: Station) -> void:
 	await frames(2)
 	ok("%s: a vehicle by the pump is noticed" % title, props.hud.offered().begins_with("[") and props.hud.offered().ends_with("] Refuel & Repair Vehicle"), [props.hud.offered(), car.seat_in_reach(p.player)])
 	Boot.map_open = true
-	await frames(3)
+	await until(func() -> bool: return props.hud.offered() == "" and props._at_station == null, 1.0)
 	ok("%s: put away while the map is open" % title, props.hud.offered() == "" and props._at_station == null, props.hud.offered())
 	Boot.map_open = false
-	await frames(3)
+	await until(func() -> bool: return props.hud.offered().ends_with("] Refuel & Repair Vehicle"), 1.0)
 	await press()
+	ok("%s: the pump starts rather than filling at once" % title, props._filling and car.fuel < 90.0, [props._filling, car.fuel])
+	await until(func() -> bool: return _is_fresh(car) and not props._filling, 12.0)
+	await frames(3)
 	ok("%s: it is filled up and mended on foot" % title, _is_fresh(car), [car.fuel, car.boost, car.health])
 	ok("%s: and says so" % title, "Vehicle Refueled & Repaired" in props.hud.toasts(), props.hud.toasts())
 	# At the wheel the same key also gets the driver out, but the pump comes first.
@@ -327,6 +330,8 @@ func _check_station(station: Station) -> void:
 	await frames(4)
 	ok("%s: offered at the wheel" % title, props.hud.offered().ends_with("] Refuel & Repair Vehicle"), props.hud.offered())
 	await press()
+	await until(func() -> bool: return _is_fresh(car) and not props._filling, 12.0)
+	await frames(3)
 	ok("%s: E at the wheel fills it up, and the driver stays in" % title, _is_fresh(car) and car.seat_of(p.player) == 0, [car.fuel, car.boost, car.health, car.seat_of(p.player)])
 	ok("%s: then the key is the driver's again" % title, props.hud.offered() == "", props.hud.offered())
 	await press()

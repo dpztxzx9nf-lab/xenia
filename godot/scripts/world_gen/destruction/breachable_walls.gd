@@ -117,7 +117,7 @@ func _on_sealed_doors() -> void:
 		var base := Transform3D(Basis.IDENTITY, Vector3(pad["x"], pad["height"], pad["z"]))
 		var taken := 0
 		for row: Dictionary in openings[id]:
-			if row.get("kind") != &"sealed" or taken >= 2:
+			if row.get("kind") != &"sealed" or row.get("live", false) or taken >= 2:
 				continue
 			var at: Transform3D = base * (row["xf"] as Transform3D)
 			var scene := _zone.to_global(at.origin + at.basis.z * 0.06)

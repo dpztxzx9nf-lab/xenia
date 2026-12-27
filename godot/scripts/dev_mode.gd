@@ -89,6 +89,16 @@ static func remember(kind: String) -> void:
 	save()
 
 
+## A dropped kit takes looted guns with it, so they stay gone until the pack is recovered.
+static func forget(kind: String) -> void:
+	load_saved()
+	kind = Weapons.resolve(kind)
+	if kind == "" or kind not in _looted:
+		return
+	_looted.erase(kind)
+	save()
+
+
 static func give_weapon(player: Node, kind: String) -> void:
 	if player == null:
 		return

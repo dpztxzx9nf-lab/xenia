@@ -1,10 +1,11 @@
 extends "res://tools/qa_open_world.gd"
-## Airborne supply drops and highway convoy ambushes.
+## Airborne supply drops, highway convoy ambushes, and horizon distress flares.
 ## godot --headless --path godot res://tools/qa_supply_drops.tscn -- --no-signin
 
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
+const Finish := preload("res://scripts/weapon_finish.gd")
 
 var events: Node3D
 
@@ -13,6 +14,7 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	seed(11)
 	WorldStimuli.reset()
+	Career.use_qa_account("qa_supply_drops")
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	for pack in p._packs:
@@ -28,6 +30,8 @@ func _ready() -> void:
 	events.fast = true
 	_check_glow_rules()
 	await _check_drop()
+	await _check_flare()
+	await _check_cleanup()
 	await _check_convoy()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
@@ -37,6 +41,8 @@ func _check_glow_rules() -> void:
 	ok("smoke glow sits above the AgX threshold", Meshes.GLOW_SMOKE > 1.2 and Meshes.GLOW_SMOKE > WorldGrade.GLOW_FROM, Meshes.GLOW_SMOKE)
 	ok("beacon glow sits above the AgX threshold", Meshes.GLOW_BEACON > 1.2, Meshes.GLOW_BEACON)
 	ok("flare fire glow sits above the AgX threshold", Meshes.GLOW_FIRE > 1.2, Meshes.GLOW_FIRE)
+	ok("sky flare glow sits above the AgX threshold", Meshes.GLOW_SKY > 1.2, Meshes.GLOW_SKY)
+	ok("the three animated skins are named", Finish.is_skin("ember_pulse") and Finish.is_skin("cobalt_arc") and Finish.is_skin("verdant_volt"))
 
 
 func _check_drop() -> void:
@@ -44,9 +50,11 @@ func _check_drop() -> void:
 	site.x += 10.0
 	site.z -= 8.0
 	site.y = Places.height_at(site.x, site.z)
+	WorldStimuli.darkness = 0.0
 	events.force_drop(site)
 	ok("the flyover starts", events.drop.phase == Drop.Phase.FLYOVER, events.drop.phase)
 	ok("the HUD/radio announce the inbound drop", "AIRBORNE SUPPLY DROP" in events.announced, events.announced)
+	ok("radio chatter names the drop", "AIRBORNE SUPPLY DROP" in events.radio_line, events.radio_line)
 	ok("a live drop pin is on the map", events.map_spot().is_finite(), events.map_spot())
 	await ticks(2)
 	ok("the compass can read the live drop", p.field_hud.air_drop_at.is_finite(), p.field_hud.air_drop_at)
@@ -65,18 +73,31 @@ func _check_drop() -> void:
 	ok("the crate lands on the terrain", events.drop.phase == Drop.Phase.LANDED and events.drop.landed_thud, [events.drop.phase, events.drop.crate_local()])
 	var ground := Places.height_at(events.drop.site.x, events.drop.site.z)
 	ok("the landed crate sits on the ground", absf(events.drop.crate_local().y - ground) < 0.35, [events.drop.crate_local().y, ground])
+	ok("daylight raises a tall smoke column", events.drop.smoke_on and events.drop.get_node_or_null("Smoke") != null and events.drop.get_node("Smoke").visible, events.drop.glow_energy())
 	ok("orange smoke and a blinking beacon light", events.drop.smoke_on and events.drop.beacon_on and events.drop.glow_energy() > 1.2, events.drop.glow_energy())
 	ok("landing raises WorldStimuli sound and light", events.drop.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
 	var heard := WorldStimuli.strongest(p.zone.to_global(events.drop.site) + Vector3(12, 0, 0))
 	ok("nearby zombies can be drawn to the drop", heard != null, heard.kind if heard else -1)
+	ok("a contested zombie siege holds the drop", events.drop.guard_count() >= 4, events.drop.guard_count())
+	WorldStimuli.darkness = 1.0
+	events.drop.tick(0.05)
+	ok("night hides the smoke and pulses a sky flare", events.drop.night_mark and not events.drop.get_node("Smoke").visible and events.drop.get_node_or_null("SkyFlare") != null, events.drop.night_mark)
+	WorldStimuli.darkness = 0.0
+	events.drop.tick(0.05)
+	ok("daylight brings the smoke column back", events.drop.get_node("Smoke").visible)
 	var cash_was: int = p.trading.cash
 	var scrap_was: int = p.trading.scrap
+	var gun: String = String(p.player.weapon) if String(p.player.weapon) != "" else "m4"
+	ok("Ember Pulse starts locked on the held gun", not Career.finish_unlocked(gun, "ember_pulse") or gun == "", gun)
 	put(events.drop.site + Vector3(0.4, 0.15, 0.6))
 	await ticks(8)
 	events.tick(true, "E", false)
 	ok("[E] offers the security latch", "Unlock Supply Crate" in events.offered(), events.offered())
 	events.tick(true, "E", true)
 	ok("the latch starts a timed unlock", events.drop.phase == Drop.Phase.UNLOCKING, events.drop.phase)
+	events.drop.tick(0.12)
+	events.tick(true, "E", false)
+	ok("the pry shows a progress bar", events.hud.share > 0.0, events.hud.share)
 	waited = 0.0
 	while events.drop.phase == Drop.Phase.UNLOCKING and waited < 2.0:
 		events.drop.tick(0.1)
@@ -84,10 +105,55 @@ func _check_drop() -> void:
 		await ticks(2)
 		waited += 0.1
 	ok("the crate pops open after the latch", events.drop.opened and events.drop.phase == Drop.Phase.OPENED, events.drop.phase)
+	events.tick(true, "E", false)
 	await ticks(4)
 	ok("opening pays Cash", p.trading.cash > cash_was, [cash_was, p.trading.cash, events.last_reward])
 	ok("opening pays Scrap", p.trading.scrap > scrap_was, [scrap_was, p.trading.scrap])
 	ok("the drop reward includes a high-tier gun", events.last_reward.get("drop", {}).get("gun", "") != "", events.last_reward.get("drop", {}))
+	var granted := String(events.last_reward.get("drop", {}).get("skin", ""))
+	ok("the crate can grant an animated weapon skin", granted in ["ember_pulse", "cobalt_arc", "verdant_volt"], granted)
+	if granted != "":
+		ok("the granted skin is owned", Career.finish_unlocked(gun, granted) or Career.finish_unlocked(String(p.player.weapon), granted), [gun, p.player.weapon, granted])
+
+
+func _check_flare() -> void:
+	var site: Vector3 = Places.field_site(&"camp")
+	site.x += 16.0
+	site.z -= 11.0
+	site.y = Places.height_at(site.x, site.z)
+	events.force_flare(site, false)
+	ok("a horizon scavenger flare is live", events.flare.live, events.flare.site)
+	ok("the radio names the flare", "FLARE" in events.radio_line, events.radio_line)
+	ok("the sky streak glows past 1.2", events.flare.glow_energy() > 1.2, events.flare.glow_energy())
+	ok("the flare pin is on the compass", events.flare_map_spot().is_finite(), events.flare_map_spot())
+	await ticks(2)
+	ok("the compass can read the live flare", p.field_hud.flare_at.is_finite(), p.field_hud.flare_at)
+	ok("the flare marks a loot stash", events.flare.kind == "stash" and events.flare.get_node_or_null("Crate") != null)
+	ok("the flare draws zombies with WorldStimuli", events.flare.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
+	var cash_was: int = p.trading.cash
+	put(events.flare.site + Vector3(0.3, 0.15, 0.4))
+	await ticks(8)
+	events.tick(true, "E", false)
+	ok("[E] offers the distress stash", "Search Distress Stash" in events.offered(), events.offered())
+	events.tick(true, "E", true)
+	ok("opening the flare stash pays Cash", events.flare.stash_open and p.trading.cash > cash_was, [cash_was, p.trading.cash])
+	events.force_flare(site + Vector3(22, 0, 8), true)
+	ok("a distress flare can mark a zombie cluster", events.flare.kind == "cluster" and events.flare.guard_count() >= 3, events.flare.guard_count())
+
+
+func _check_cleanup() -> void:
+	var before: int = events.live_count()
+	ok("live events stay capped", before <= 3, before)
+	events.expire_live()
+	ok("expired crates, convoys and flares clear", events.live_count() == 0 and events.drop.phase == Drop.Phase.IDLE and not events.flare.live, events.live_count())
+	ok("the drop pin leaves the compass", not events.map_spot().is_finite() and not events.flare_map_spot().is_finite())
+	ok("cleared drop guards do not linger", events.drop.guard_count() == 0, events.drop.guard_count())
+	ok("cleared flare guards do not linger", events.flare.guard_count() == 0, events.flare.guard_count())
+	var kids := 0
+	for child in events.drop.get_children():
+		if child.name != "AudioStreamPlayer3D" and not (child is AudioStreamPlayer3D):
+			kids += 1
+	ok("the drop node keeps only its voice after cleanup", kids == 0, kids)
 
 
 func _check_convoy() -> void:

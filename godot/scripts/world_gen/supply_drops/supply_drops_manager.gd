@@ -1,12 +1,17 @@
 extends Node3D
-## Periodic airborne supply drops and highway convoy ambushes for the open world.
+## Periodic airborne supply drops, highway convoy ambushes, and horizon distress flares
+## for the open world.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
+## Dedicated and peer games share the atmosphere clock, so the same slot lands in the
+## same clearing. Each player's game draws the crate and keeps that player's salvage.
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
+const Flare := preload("res://scripts/world_gen/supply_drops/horizon_flare.gd")
+const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -18,21 +23,37 @@ const FIRST_DROP := 80.0
 const DROP_EVERY := 220.0
 const FIRST_CONVOY := 120.0
 const CONVOY_EVERY := 280.0
+const FIRST_FLARE := 55.0
+const FLARE_EVERY := 150.0
+const DROP_LINGER := 42.0
+const DROP_LIFE := 170.0
+const CONVOY_LIFE := 210.0
 const DROP_CASH := 180
 const DROP_SCRAP := 45
 const SEARCH_CASH := 40
 const SEARCH_SCRAP := 12
 const CARGO_CASH := 260
 const CARGO_SCRAP := 70
+const FLARE_CASH := 70
+const FLARE_SCRAP := 18
 const INK := Color("FFF4D6")
 const ORANGE := Color("FF8A2A")
 const GOLD := Color("F7B317")
+const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
+const SKIN_LABEL := {
+	"ember_pulse": "Ember Pulse",
+	"cobalt_arc": "Cobalt Arc",
+	"verdant_volt": "Verdant Volt",
+}
 
 const DROP_SITES: Array[StringName] = [
 	&"main_street", &"camp", &"timber_lodge", &"desert_rose_motel", &"airfield", &"kelp_bay_port",
 ]
 const HIGHWAYS: Array[StringName] = [
 	&"valley_highway", &"scrubland_highway", &"bay_highway", &"coast_highway", &"red_mesa_highway",
+]
+const FLARE_SITES: Array[StringName] = [
+	&"camp", &"timber_lodge", &"fire_lookout", &"desert_rose_motel", &"airfield", &"lighthouse",
 ]
 
 var host: Node
@@ -43,6 +64,7 @@ var trading: Node
 var hud: LootHud
 var drop: Drop
 var convoy: Convoy
+var flare: Flare
 var fast := false
 var last_reward: Dictionary = {}
 var announced := ""
@@ -50,14 +72,20 @@ var radio_line := ""
 
 var _drop_wait := FIRST_DROP
 var _convoy_wait := FIRST_CONVOY
+var _flare_wait := FIRST_FLARE
 var _drop_n := 0
 var _convoy_n := 0
+var _flare_n := 0
+var _drop_linger := 0.0
+var _drop_life := 0.0
+var _convoy_life := 0.0
 var _offer := ""
 var _layer: CanvasLayer
 var _banner: Control
 var _big: Label
 var _small: Label
 var _toast_left := 0.0
+var _radio_voice: AudioStreamPlayer
 var dice := RandomNumberGenerator.new()
 
 
@@ -77,6 +105,7 @@ func setup(owner_play: Node, world: Node3D, who: Node3D, crates: Node, trade: No
 	dice.randomize()
 	_drop_wait = FIRST_DROP * Weekly.event_wait_scale()
 	_convoy_wait = FIRST_CONVOY * Weekly.event_wait_scale()
+	_flare_wait = FIRST_FLARE * Weekly.event_wait_scale()
 
 
 func _ready() -> void:
@@ -91,6 +120,13 @@ func _ready() -> void:
 	convoy = Convoy.new()
 	convoy.setup(zone, _convoy_site(0), 0.0)
 	add_child(convoy)
+	flare = Flare.new()
+	flare.setup(zone, Places.field_site(&"camp"))
+	add_child(flare)
+	_radio_voice = AudioStreamPlayer.new()
+	_radio_voice.name = "DropRadio"
+	_radio_voice.bus = &"Effects" if AudioServer.get_bus_index("Effects") >= 0 else &"Master"
+	add_child(_radio_voice)
 	if DisplayServer.get_name() != "headless":
 		_build_banner()
 
@@ -98,16 +134,22 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if drop:
 		drop.tick(delta)
-		if drop.phase == Drop.Phase.OPENED and not last_reward.get("drop_paid", false):
-			_pay_drop()
+		_maybe_pay_drop()
+		_tick_drop_life(delta)
 	if convoy:
 		convoy.tick(delta)
+		_tick_convoy_life(delta)
+	if flare:
+		flare.tick(delta)
 	_drop_wait -= delta
 	_convoy_wait -= delta
+	_flare_wait -= delta
 	if drop and drop.phase == Drop.Phase.IDLE and _drop_wait <= 0.0:
 		force_drop()
 	if convoy and not convoy.live and _convoy_wait <= 0.0:
 		force_convoy()
+	if flare and not flare.live and _flare_wait <= 0.0:
+		force_flare()
 	_tick_banner(delta)
 	_paint_maps()
 
@@ -117,6 +159,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	if not free or player == null:
 		hud.offer("", "")
+		hud.progress(-1.0)
 		_offer = ""
 		if drop and drop.phase == Drop.Phase.UNLOCKING:
 			drop.cancel_unlock()
@@ -124,25 +167,36 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	var words := _offer_words()
 	if words == "":
 		hud.offer("", "")
+		hud.progress(-1.0)
 		_offer = ""
 		if drop and drop.phase == Drop.Phase.UNLOCKING:
 			drop.cancel_unlock()
 		return
 	var detail := ""
 	if drop and drop.phase == Drop.Phase.UNLOCKING:
-		detail = "Latch  %.1fs" % maxf(drop.unlock_seconds - drop.unlocking, 0.0)
+		detail = "Pry  %.1fs" % maxf(drop.unlock_seconds - drop.unlocking, 0.0)
 	hud.offer(key, words, GOLD, detail)
+	if drop and drop.phase == Drop.Phase.UNLOCKING:
+		hud.progress(drop.unlock_share())
+	else:
+		hud.progress(-1.0)
 	_offer = words
 	if pressed:
 		_use()
+	_maybe_pay_drop()
 
 
 func offered() -> String:
 	return hud.offered() if hud else ""
 
 
+func _maybe_pay_drop() -> void:
+	if drop and drop.phase == Drop.Phase.OPENED and not last_reward.get("drop_paid", false):
+		_pay_drop()
+
+
 func force_drop(at := Vector3.INF) -> void:
-	var site := at if at.is_finite() else _drop_site(_drop_n)
+	var site := at if at.is_finite() else _drop_site(_slot(_drop_n, DROP_EVERY))
 	_drop_n += 1
 	_drop_wait = 8.0 if fast else DROP_EVERY * Weekly.event_wait_scale()
 	drop.fly_seconds = 1.2 if fast else 7.5
@@ -153,19 +207,41 @@ func force_drop(at := Vector3.INF) -> void:
 		drop.site.y = Places.height_at(drop.site.x, drop.site.z)
 	drop.start()
 	last_reward.erase("drop_paid")
+	_drop_linger = 0.0
+	_drop_life = 12.0 if fast else DROP_LIFE
 	_announce("AIRBORNE SUPPLY DROP", "Flyover inbound near %s" % Places.title_at(site.x, site.z))
 	radio_line = "AIRBORNE SUPPLY DROP near %s" % Places.title_at(site.x, site.z)
+	_radio_chatter(radio_line)
+	_paint_maps()
 
 
 func force_convoy(at := Vector3.INF, facing := INF) -> void:
-	var site := at if at.is_finite() else _convoy_site(_convoy_n)
+	var site := at if at.is_finite() else _convoy_site(_slot(_convoy_n, CONVOY_EVERY))
 	var yaw := facing if is_finite(facing) else _convoy_yaw(_convoy_n)
 	_convoy_n += 1
 	_convoy_wait = 10.0 if fast else CONVOY_EVERY * Weekly.event_wait_scale()
 	convoy.setup(zone, site, yaw)
 	convoy.raise()
+	_convoy_life = 14.0 if fast else CONVOY_LIFE
 	_announce("HIGHWAY CONVOY AMBUSH", "Disabled supply truck near %s" % Places.title_at(site.x, site.z))
 	radio_line = "CONVOY AMBUSH near %s" % Places.title_at(site.x, site.z)
+	_radio_chatter(radio_line)
+	_paint_maps()
+
+
+func force_flare(at := Vector3.INF, pack := false) -> void:
+	var site := at if at.is_finite() else _flare_site(_slot(_flare_n, FLARE_EVERY))
+	var cluster := pack or (_flare_n % 2 == 1)
+	_flare_n += 1
+	_flare_wait = 9.0 if fast else FLARE_EVERY * Weekly.event_wait_scale()
+	flare.setup(zone, site)
+	flare.raise(8.0 if fast else Flare.LIFE, cluster)
+	var where := Places.title_at(site.x, site.z)
+	var title := "DISTRESS FLARE" if cluster else "SCAVENGER FLARE"
+	_announce(title, "Sky flare over %s" % where)
+	radio_line = "%s over %s" % [title, where]
+	_radio_chatter(radio_line)
+	_paint_maps()
 
 
 func map_spot() -> Vector2:
@@ -176,9 +252,61 @@ func convoy_map_spot() -> Vector2:
 	return convoy.map_spot() if convoy else Vector2.INF
 
 
+func flare_map_spot() -> Vector2:
+	return flare.map_spot() if flare else Vector2.INF
+
+
+func live_count() -> int:
+	var n := 0
+	if drop and drop.phase != Drop.Phase.IDLE:
+		n += 1
+	if convoy and convoy.live:
+		n += 1
+	if flare and flare.live:
+		n += 1
+	return n
+
+
+func expire_live() -> void:
+	if drop:
+		drop.clear()
+	if convoy:
+		convoy.clear()
+	if flare:
+		flare.clear()
+	_drop_linger = 0.0
+	_drop_life = 0.0
+	_convoy_life = 0.0
+	_paint_maps()
+
+
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	force_update_transform()
+
+
+func _tick_drop_life(delta: float) -> void:
+	if drop.phase == Drop.Phase.IDLE:
+		return
+	if drop.phase == Drop.Phase.OPENED:
+		_drop_linger += delta
+		var wait := 1.6 if fast else DROP_LINGER
+		if _drop_linger >= wait:
+			drop.clear()
+		return
+	if drop.phase >= Drop.Phase.LANDED:
+		_drop_life -= delta
+		if _drop_life <= 0.0:
+			drop.clear()
+
+
+func _tick_convoy_life(delta: float) -> void:
+	if not convoy.live:
+		return
+	_convoy_life -= delta
+	var spent := convoy.cargo_open and convoy.truck_searched and convoy.wreck_searched
+	if _convoy_life <= 0.0 or (spent and _convoy_life <= (CONVOY_LIFE - (2.0 if fast else 36.0))):
+		convoy.clear()
 
 
 func _offer_words() -> String:
@@ -192,6 +320,8 @@ func _offer_words() -> String:
 			return "Unlocking Supply Crate"
 		if drop.phase == Drop.Phase.LANDED:
 			return "Unlock Supply Crate"
+	if flare and flare.near_stash(here):
+		return "Search Distress Stash"
 	if convoy and convoy.live:
 		if convoy.near_cargo(here) and not convoy.cargo_open:
 			return "Open Cargo Doors"
@@ -213,6 +343,11 @@ func _use() -> void:
 	if drop and drop.near(here) and not drop.opened:
 		if drop.phase == Drop.Phase.LANDED:
 			drop.begin_unlock()
+			_reach_in()
+		return
+	if flare and flare.near_stash(here):
+		if flare.open_stash():
+			_pay_flare()
 			_reach_in()
 		return
 	if convoy and convoy.live:
@@ -249,10 +384,30 @@ func _pay_drop() -> void:
 	var gun: String = Pickup.RARE[dice.randi() % Pickup.RARE.size()]
 	var tier := Rarity.roll("supply_drop", dice, bonus > 1.0)
 	_grant_gun(gun, tier)
-	last_reward["drop"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier}
+	var skin := _grant_drop_skin()
+	last_reward["drop"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier, "skin": skin}
 	if hud:
-		hud.toast("+$%d   +%d Scrap   %s" % [cash, scrap, Rarity.tier_name(tier)], ORANGE)
+		var line := "+$%d   +%d Scrap   %s" % [cash, scrap, Rarity.tier_name(tier)]
+		if skin != "":
+			line += "   %s" % String(SKIN_LABEL.get(skin, skin))
+		hud.toast(line, ORANGE)
+	_play_chime()
 	_announce("SUPPLY DROP OPENED", "+$%d  +%d Scrap  high-tier kit" % [cash, scrap])
+	if skin != "":
+		_announce("WEAPON SKIN UNLOCKED", String(SKIN_LABEL.get(skin, skin)))
+
+
+func _pay_flare() -> void:
+	var bonus := Events.get_night_loot_bonus()
+	var cash := int(round(FLARE_CASH * bonus))
+	var scrap := int(round(FLARE_SCRAP * bonus))
+	_grant_cash(cash)
+	_grant_scrap(scrap)
+	_grant_kit(bonus)
+	last_reward["flare"] = {"cash": cash, "scrap": scrap}
+	if hud:
+		hud.toast("+$%d   +%d Scrap   flare stash" % [cash, scrap], GOLD)
+	_announce("DISTRESS STASH OPEN", "+$%d  +%d Scrap" % [cash, scrap])
 
 
 func _pay_search(which: String) -> void:
@@ -303,6 +458,28 @@ func _grant_gun(gun: String, tier: int) -> void:
 		player.take_weapon(gun, tier)
 
 
+func _grant_drop_skin() -> String:
+	var kind := "m4"
+	if player and String(player.get("weapon")) != "":
+		kind = String(player.weapon)
+	if not WeaponBuild.can_finish(kind):
+		kind = "m4"
+	for skin in DROP_SKINS:
+		if Career.finish_unlocked(kind, skin):
+			continue
+		if Career.grant_finish(kind, skin):
+			return skin
+	for other: String in Weapons.ORDER:
+		if other == "" or other == kind or not WeaponBuild.can_finish(other):
+			continue
+		for skin in DROP_SKINS:
+			if Career.finish_unlocked(other, skin):
+				continue
+			if Career.grant_finish(other, skin):
+				return skin
+	return ""
+
+
 func _grant_cash(amount: int) -> void:
 	if trading and trading.has_method("add_cash"):
 		trading.add_cash(amount, "supply")
@@ -315,11 +492,34 @@ func _grant_scrap(amount: int) -> void:
 	last_reward["scrap"] = int(last_reward.get("scrap", 0)) + amount
 
 
+func _slot(fallback: int, every: float) -> int:
+	if fast:
+		return fallback
+	return int(floor(_world_seconds() / maxf(every, 1.0)))
+
+
+func _world_seconds() -> float:
+	if zone and zone.get("atmosphere"):
+		return float(zone.atmosphere._seconds)
+	return float(_drop_n + _convoy_n + _flare_n)
+
+
 func _drop_site(which: int) -> Vector3:
 	var id: StringName = DROP_SITES[posmod(which, DROP_SITES.size())]
 	var at := Places.field_site(id)
 	at.x += 8.0 if which % 2 == 0 else -6.0
 	at.z += -5.0 if which % 3 == 0 else 7.0
+	at.y = Places.height_at(at.x, at.z)
+	return at
+
+
+func _flare_site(which: int) -> Vector3:
+	if which % 2 == 0:
+		return _convoy_site(which)
+	var id: StringName = FLARE_SITES[posmod(which, FLARE_SITES.size())]
+	var at := Places.field_site(id)
+	at.x += 14.0 if which % 3 == 0 else -11.0
+	at.z += 9.0 if which % 2 == 0 else -13.0
 	at.y = Places.height_at(at.x, at.z)
 	return at
 
@@ -361,6 +561,7 @@ func _paint_maps() -> void:
 	if field_hud:
 		field_hud.air_drop_at = map_spot()
 		field_hud.convoy_at = convoy_map_spot()
+		field_hud.flare_at = flare_map_spot()
 
 
 func _announce(big: String, small: String) -> void:
@@ -372,6 +573,24 @@ func _announce(big: String, small: String) -> void:
 		_toast_left = 4.0
 	if player and player.get("_audio"):
 		player._audio.play_cue("run_start")
+
+
+func _radio_chatter(line: String) -> void:
+	if _radio_voice and not WorldSfx.silent:
+		_radio_voice.stream = Sounds.cue("radio")
+		_radio_voice.volume_db = -8.0
+		_radio_voice.play()
+	var radio: Variant = host.get("radio") if host else null
+	if radio and radio.has_method("hear_world"):
+		radio.hear_world(line)
+
+
+func _play_chime() -> void:
+	if _radio_voice == null or WorldSfx.silent:
+		return
+	_radio_voice.stream = Sounds.cue("chime")
+	_radio_voice.volume_db = -7.0
+	_radio_voice.play()
 
 
 func _build_banner() -> void:

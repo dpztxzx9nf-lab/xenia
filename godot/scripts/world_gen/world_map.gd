@@ -340,6 +340,7 @@ func _draw_sheet() -> void:
 	_draw_drop()
 	_draw_air_drop()
 	_draw_convoy()
+	_draw_flare()
 	_draw_world_bosses()
 	_draw_public_event()
 	_draw_bases()
@@ -494,6 +495,16 @@ func _draw_convoy() -> void:
 	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
 	_sheet.draw_circle(at, 8.0, Color("E23A3A"), true, -1.0, true)
 	_text(_sheet, at + Vector2(12, 4), "CONVOY", 13, Color("FFB0A8"), false)
+
+
+func _draw_flare() -> void:
+	var spot := flare_spot()
+	if not spot.is_finite():
+		return
+	var at := place_on(spot)
+	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
+	_sheet.draw_circle(at, 8.0, Color("FF3A1A"), true, -1.0, true)
+	_text(_sheet, at + Vector2(12, 4), "FLARE", 13, Color("FFB0A8"), false)
 
 
 func _draw_world_bosses() -> void:
@@ -672,6 +683,15 @@ func convoy_spot() -> Vector2:
 		var drops: Node = play_root.get_node_or_null("SupplyDrops")
 		if drops and drops.has_method("convoy_map_spot"):
 			return drops.convoy_map_spot()
+	return Vector2.INF
+
+
+## Where the live horizon distress flare is, or Vector2.INF.
+func flare_spot() -> Vector2:
+	if play_root:
+		var drops: Node = play_root.get_node_or_null("SupplyDrops")
+		if drops and drops.has_method("flare_map_spot"):
+			return drops.flare_map_spot()
 	return Vector2.INF
 
 

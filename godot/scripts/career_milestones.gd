@@ -278,10 +278,47 @@ func is_mastery_finish(finish: String) -> bool:
 func finish_unlocked(kind: String, finish: String) -> bool:
 	if not is_mastery_finish(finish):
 		return true
+	if finish in granted_finishes(kind):
+		return true
 	for tier in TIERS:
 		if String(tier["id"]) == finish:
 			return weapon_kills(kind) >= int(tier["kills"])
 	return false
+
+
+func granted_finishes(kind: String) -> Array[String]:
+	var made: Array[String] = []
+	var listed: Variant = (weapons.get(kind, {}) as Dictionary).get("granted", [])
+	if typeof(listed) == TYPE_ARRAY:
+		for id: Variant in listed:
+			var finish := String(id)
+			if finish != "" and finish not in made:
+				made.append(finish)
+	return made
+
+
+## A supply crate or other field find can hand over a mastery skin before the kill count.
+func grant_finish(kind: String, finish: String) -> bool:
+	if kind == "" or not is_mastery_finish(finish) or finish_unlocked(kind, finish):
+		return false
+	if not WeaponBuild.can_finish(kind):
+		return false
+	var row: Dictionary = weapons.get(kind, {"kills": 0, "headshots": 0, "finish": ""})
+	var granted := granted_finishes(kind)
+	granted.append(finish)
+	row["granted"] = granted
+	weapons[kind] = row
+	_grant("finish", "%s:%s" % [kind, finish], "%s  %s" % [_weapon_name(kind), _finish_label(finish)], true)
+	_touch()
+	save()
+	return true
+
+
+func _finish_label(finish: String) -> String:
+	for tier in TIERS:
+		if String(tier["id"]) == finish:
+			return String(tier["label"])
+	return finish.replace("_", " ").capitalize()
 
 
 func title_unlocked(id: String) -> bool:
@@ -472,10 +509,18 @@ func _read(data: Dictionary) -> void:
 			var row: Variant = raw[kind]
 			if typeof(row) != TYPE_DICTIONARY:
 				continue
+			var granted: Array[String] = []
+			var stored_granted: Variant = row.get("granted", [])
+			if typeof(stored_granted) == TYPE_ARRAY:
+				for id: Variant in stored_granted:
+					var finish := String(id)
+					if finish != "" and finish not in granted:
+						granted.append(finish)
 			weapons[String(kind)] = {
 				"kills": maxi(0, int(row.get("kills", 0))),
 				"headshots": maxi(0, int(row.get("headshots", 0))),
 				"finish": String(row.get("finish", "")),
+				"granted": granted,
 			}
 	titles = []
 	var listed: Variant = data.get("titles", [])

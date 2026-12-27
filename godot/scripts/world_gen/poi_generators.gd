@@ -24,6 +24,8 @@ const BENCH_REACH := 3.4
 const RESUPPLY_COOLDOWN := 45.0
 const LIGHT_SIGHT := 90.0
 const STIRS_NEAR := 110.0
+const HUM_RADIUS := 55.0
+const HUM_PULSE := 0.4
 
 ## [pad, generator x, z, bench dx, dz, flood A dx, dz, flood B dx, dz, yaw]
 const SITES: Array[Array] = [
@@ -79,6 +81,8 @@ var _clock := 0.0
 var _was_on: Array[bool] = []
 var _heard: Array[bool] = []
 var _started: Dictionary[int, int] = {}
+var _pulse_at := 0.0
+var _crank_voice: AudioStreamPlayer3D
 
 
 func setup(live_zone: Node3D, who: Node3D, with_view := true) -> void:
@@ -108,6 +112,14 @@ func _ready() -> void:
 	audio = Audio.new()
 	audio.setup(["relay_on", "relay_off"], 3)
 	add_child(audio)
+	_crank_voice = AudioStreamPlayer3D.new()
+	_crank_voice.name = "Crank"
+	_crank_voice.stream = _crank
+	_crank_voice.max_distance = 42.0
+	_crank_voice.unit_size = 8.0
+	_crank_voice.volume_db = -8.0
+	_crank_voice.bus = &"Effects" if AudioServer.get_bus_index(&"Effects") >= 0 else &"Master"
+	add_child(_crank_voice)
 	for i in rows.size():
 		views.append(_raise(i))
 	for n in boxes.size():
@@ -151,6 +163,18 @@ func index_of(id: StringName) -> int:
 
 func powered(i: int) -> bool:
 	return i >= 0 and i < rows.size() and bool(rows[i]["on"])
+
+
+## True while WorldStimuli still holds this set's running hum.
+func humming(i: int) -> bool:
+	if i < 0 or i >= views.size():
+		return false
+	var source := views[i].get_instance_id()
+	var time := WorldStimuli.now()
+	for noise in WorldStimuli._sounds:
+		if noise.source == source and noise.kind == WorldStimuli.Kind.HUM and noise.until > time:
+			return true
+	return false
 
 
 func fuel_of(i: int) -> float:
@@ -465,7 +489,11 @@ func _tell_feed(delta: float) -> void:
 func present(delta: float) -> void:
 	resupply_wait = maxf(0.0, resupply_wait - delta)
 	_clock += delta
-	if not _shown or zone == null:
+	if zone == null:
+		_remember()
+		return
+	if not _shown:
+		_report_runs()
 		_remember()
 		return
 	var night := 0.0
@@ -496,9 +524,10 @@ func present(delta: float) -> void:
 		MeshKit.set_beacon(body, on)
 		MeshKit.set_fuel(body, float(rows[i]["fuel"]) / maxf(fuel_full, 0.01) if on else 0.0)
 		MeshKit.set_exhaust(body, on, _clock)
+		MeshKit.set_motion(body, on, _clock)
 		var gap := view.global_position.distance_to(here)
 		var near := gap < LIGHT_SIGHT
-		stirs = stirs or gap < STIRS_NEAR
+		stirs = stirs or gap < STIRS_NEAR or on
 		var id: StringName = rows[i]["id"]
 		var fed := on and not is_cut(box_of(id))
 		for k in 2:
@@ -506,6 +535,7 @@ func present(delta: float) -> void:
 			MeshKit.set_flood(view.get_node([^"FloodA", ^"FloodB"][k]), fed, night, near, glow)
 		MeshKit.set_bench(view.get_node(^"Bench"), on)
 		_hum_at(view, on, near)
+	_report_runs()
 	_remember()
 
 
@@ -592,17 +622,34 @@ func _flat(spot: Vector3, at: Vector3) -> float:
 
 
 func _crank_at(at: Vector3) -> void:
-	if DisplayServer.get_name() == "headless" or _crank == null:
+	if DisplayServer.get_name() == "headless" or _crank == null or _crank_voice == null:
 		return
-	var voice := AudioStreamPlayer3D.new()
-	voice.stream = _crank
-	voice.max_distance = 42.0
-	voice.unit_size = 8.0
-	voice.volume_db = -8.0
-	add_child(voice)
-	voice.global_position = at
-	voice.finished.connect(voice.queue_free)
-	voice.play()
+	if _crank_voice.playing:
+		_crank_voice.stop()
+	_crank_voice.global_position = at
+	_crank_voice.play()
+
+
+## Keep a running set humming for WorldStimuli, and hush it the moment it stops.
+func _report_runs() -> void:
+	var due := WorldStimuli.now() >= _pulse_at
+	if due:
+		_pulse_at = WorldStimuli.now() + HUM_PULSE
+	for i in rows.size():
+		var src: Object = views[i] if i < views.size() else self
+		var at: Vector3 = views[i].global_position + Vector3.UP * 0.7 if i < views.size() else (zone.to_global(rows[i]["at"]) if zone else rows[i]["at"])
+		if rows[i]["on"]:
+			stirs = true
+			if due:
+				WorldStimuli.sound(WorldStimuli.Kind.HUM, at, HUM_RADIUS, src)
+				if WorldStimuli.darkness >= DARK_FROM:
+					WorldStimuli.sound(WorldStimuli.Kind.GLOW, at, FLOOD_GLOW, src)
+		else:
+			WorldStimuli.silence(src)
+			if i < views.size():
+				var hum := views[i].get_node_or_null(^"Hum") as AudioStreamPlayer3D
+				if hum and hum.playing:
+					hum.stop()
 
 
 func _hum_at(view: Node3D, on: bool, near: bool) -> void:
@@ -614,6 +661,7 @@ func _hum_at(view: Node3D, on: bool, near: bool) -> void:
 			hum.play()
 	elif hum.playing:
 		hum.stop()
+		hum.stream_paused = false
 
 
 func _tone(seconds: float, freq: float, grit: float, loop: bool) -> AudioStreamWAV:

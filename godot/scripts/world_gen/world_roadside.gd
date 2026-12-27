@@ -3,6 +3,9 @@ extends RefCounted
 ## What people leave beside a road. Signs and fences are thick near a settlement and thin out
 ## to nothing in the wilds; guardrails stand wherever the ground drops away. The power line
 ## along the highways is density/power_pole_network.gd's.
+##
+## These pieces stay cheap: vertex colour only, no texture files, and each kind has a cull
+## distance. Nothing here is a parked car or any other fake vehicle.
 
 const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 
@@ -15,6 +18,9 @@ const RAIL_OFF := 0.75
 const RAIL_FALL := 1.6
 const WIRE := Color("2c2f36")
 const TOWNS: Array[StringName] = [&"main_street", &"desert_rose_motel", &"airfield", &"kelp_bay_port"]
+## How far each roadside kind is drawn. Far tiles keep the land and drop these.
+const SEEN := {&"rail": 420.0, &"fence": 280.0, &"sign": 520.0, &"wires": 640.0}
+const KINDS: Array[StringName] = [&"rail", &"fence", &"sign", &"wires"]
 
 
 ## Transforms by mesh name, plus wire ends under `wires`, for the road stretches a tile
@@ -47,7 +53,17 @@ static func furnish(field: WorldField, segments: PackedInt32Array, middle_x: flo
 	return found
 
 
+static func seen_from(id: StringName) -> float:
+	return float(SEEN.get(id, 0.0))
+
+
+static func roadside_kind(id: StringName) -> bool:
+	return id in KINDS
+
+
 static func _add(found: Dictionary[StringName, Array], id: StringName, what: Variant) -> void:
+	if not roadside_kind(id):
+		return
 	if not found.has(id):
 		found[id] = []
 	found[id].append(what)

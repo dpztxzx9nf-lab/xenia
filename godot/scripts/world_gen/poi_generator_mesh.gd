@@ -112,6 +112,13 @@ static func generator() -> Node3D:
 	fuel.name = "FuelBar"
 	drum(root, Vector3(0.58, 1.42, -0.22), 0.09, 0.62, STEEL)
 	drum(root, Vector3(0.58, 1.76, -0.22), 0.12, 0.08, SLATE_DARK)
+	var fly := Node3D.new()
+	fly.name = "Flywheel"
+	fly.position = Vector3(-0.78, 0.62, 0.0)
+	root.add_child(fly)
+	var wheel := drum(fly, Vector3.ZERO, 0.22, 0.08, STEEL)
+	wheel.rotation_degrees = Vector3(0, 0, 90)
+	drum(fly, Vector3(0.02, 0, 0), 0.06, 0.12, SLATE_DARK).rotation_degrees = Vector3(0, 0, 90)
 	var beacon := ball(root, Vector3(-0.58, 1.28, 0.28), 0.09, RED, true)
 	beacon.name = "Beacon"
 	box(root, Vector3(-0.58, 1.16, 0.28), Vector3(0.16, 0.08, 0.16), SLATE_DARK)
@@ -215,6 +222,10 @@ static func set_beacon(root: Node3D, on: bool) -> void:
 	var beacon := root.get_node_or_null(^"Beacon") as MeshInstance3D
 	if beacon:
 		repaint(beacon, GREEN if on else RED, true)
+		var skin := beacon.material_override as StandardMaterial3D
+		if skin:
+			skin.emission = WARM if on else RED
+			skin.emission_energy_multiplier = 1.8 if on else 1.4
 
 
 static func set_fuel(root: Node3D, share: float) -> void:
@@ -241,6 +252,25 @@ static func set_exhaust(root: Node3D, on: bool, t: float) -> void:
 			var rise := fposmod(t * 0.55 + float(i) * 0.28, 0.9)
 			bit.position = Vector3(sin(t * 2.1 + i) * 0.04, 0.08 + rise, cos(t * 1.7 + i) * 0.04)
 			bit.scale = Vector3.ONE * (0.7 + rise * 0.8)
+			repaint(bit, WARM.lerp(Color("C5C8C4"), rise), true)
+		else:
+			repaint(bit, Color("C5C8C4"), false)
+
+
+## Flywheel spin and a small housing shake while the set is running. Rest pose when it stops.
+static func set_motion(root: Node3D, on: bool, t: float) -> void:
+	var fly := root.get_node_or_null(^"Flywheel") as Node3D
+	if fly:
+		fly.rotation.x = t * 14.0 if on else 0.0
+	if on:
+		root.position = Vector3(sin(t * 71.0) * 0.007, absf(sin(t * 53.0)) * 0.006, cos(t * 63.0) * 0.005)
+	elif root.position != Vector3.ZERO:
+		root.position = Vector3.ZERO
+	var beacon := root.get_node_or_null(^"Beacon") as MeshInstance3D
+	if beacon and on:
+		var skin := beacon.material_override as StandardMaterial3D
+		if skin:
+			skin.emission_energy_multiplier = 1.4 + 0.5 * (0.5 + 0.5 * sin(t * 6.0))
 
 
 ## `glow` is how much light it gives just now, while it strikes or dies away.

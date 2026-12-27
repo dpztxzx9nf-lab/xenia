@@ -1,9 +1,11 @@
 extends Node3D
 ## Junk wrecks left on the shoulders and yards of the open world.
 ##
-## Every one is visibly wrecked: rusted and charred, sitting on a missing or tilted wheel,
-## with the hood already up. Walking near one offers [E] Search Wreck. A search grants
-## supplies, marks the wreck empty, and fills it again after a cooldown.
+## Every one is visibly wrecked: rusted and charred, sitting on a missing or tilted wheel.
+## An unsearched wreck keeps a faint hazard blink and a thin coolant breath so it can be
+## picked out from the shoulder. Walking near one offers [E] Search Wreck through the shared
+## prompt. A search pops the hood and trunk, grants ammo, a bandage or scrap, and leaves the
+## lids open until the wreck fills again after a cooldown.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
@@ -22,10 +24,17 @@ const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const AMMO := 40
 const HEAL := 25.0
-const PLATE := 25.0
+const SCRAP := 8
 const SEEN_FROM := 140.0
+const CUE_SEEN := 90.0
+const HOOD_REST := -38.0
+const HOOD_OPEN := -72.0
+const TRUNK_REST := 10.0
+const TRUNK_OPEN := 54.0
+const HAZARD := Color("E2B02A")
+const STEAM := Color("C5C8C4")
 
-enum Find { AMMO, MEDKIT, ARMOR }
+enum Find { AMMO, MEDKIT, SCRAP, ARMOR = SCRAP }
 
 ## [pad, x, z, yaw degrees]. Shoulders and yards, clear of the loot crates and the parked rides.
 const SPOTS: Array[Array] = [
@@ -64,6 +73,8 @@ var _solid_since: Dictionary = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _sound: AudioStreamWAV
+var _clock := 0.0
+var _swing: Dictionary = {}  # wreck id -> Tween
 
 
 func setup(zone: Node3D, player: CharacterBody3D, keeps_health := true) -> void:
@@ -97,11 +108,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_clock += delta
 	for wreck in wrecks:
 		if wreck["searched"]:
 			wreck["left"] = float(wreck["left"]) - delta
 			if wreck["left"] <= 0.0:
 				_refill(wreck)
+		_show_cues(wreck)
 
 
 func _physics_process(delta: float) -> void:
@@ -216,10 +229,11 @@ func search(wreck: Dictionary) -> bool:
 	var said := _grant(find)
 	wreck["searched"] = true
 	wreck["left"] = respawn_seconds
+	_cues(wreck, false)
 	if said == "":
-		hud.toast(["Ammo already full", "Health already full", "Armor already full"][find], Color("9AA7B8"))
+		hud.toast(["Ammo already full", "Nothing more to take", "Scrap already counted"][mini(find, 2)], Color("9AA7B8"))
 	else:
-		hud.toast(said, [Color("c4b48a"), Color("e9e4d6"), Color("8aa0b8")][find])
+		hud.toast(said, [Color("c4b48a"), Color("e9e4d6"), Color("8aa0b8")][mini(find, 2)])
 	_maybe_gun(wreck)
 	search_done.emit(wreck)
 	return true
@@ -242,18 +256,44 @@ func _grant(find: int) -> String:
 			if int(got["amount"]) > 0:
 				return "Found +%d %s in Wreck" % [got["amount"], Loot.ammo_name(got["weapon"])]
 		Find.MEDKIT:
-			if not own_health:
-				return ""
-			var healed: float = _player.heal(HEAL * Weekly.salvage_scale())
-			if healed > 0.0:
-				return "Found +%d Medkit in Wreck" % ceili(healed)
-		Find.ARMOR:
-			if not own_health:
-				return ""
-			var plate: float = _player.add_armor(PLATE * Weekly.salvage_scale())
-			if plate > 0.0:
-				return "Found +%d Armor Plate in Wreck" % ceili(plate)
+			return _grant_care()
+		Find.SCRAP:
+			var got := _add_scrap(Weekly.scaled_int(SCRAP, Weekly.salvage_scale()))
+			if got > 0:
+				return "Found +%d Scrap in Wreck" % got
 	return ""
+
+
+func _grant_care() -> String:
+	var kit := _kit()
+	if kit != null and kit.has_method("grant_bandage"):
+		kit.grant_bandage(1)
+		if own_health:
+			_player.heal(HEAL * Weekly.salvage_scale())
+		return "Found a Field Bandage in Wreck"
+	if not own_health:
+		return ""
+	var healed: float = _player.heal(HEAL * Weekly.salvage_scale())
+	if healed > 0.0:
+		return "Found +%d Medkit in Wreck" % ceili(healed)
+	return ""
+
+
+func _kit() -> Node:
+	var host := get_parent()
+	return host.get("survival") as Node if host else null
+
+
+func _add_scrap(want: int) -> int:
+	if want <= 0:
+		return 0
+	var host := get_parent()
+	var purse: Variant = host.get("trading") if host else null
+	if purse != null and purse.has_method("add_scrap"):
+		var had := int(purse.scrap)
+		purse.add_scrap(want, "Wreck")
+		return maxi(0, int(purse.scrap) - had)
+	return want
 
 
 func _add_ammo(want: int) -> Dictionary:
@@ -279,6 +319,7 @@ func _refill(wreck: Dictionary) -> void:
 	wreck["left"] = 0.0
 	wreck["find"] = _roll()
 	_shut(wreck)
+	_cues(wreck, true)
 
 
 func _roll() -> int:
@@ -325,15 +366,27 @@ func _raise(index: int, pad: StringName, at: Vector3, yaw: float) -> Dictionary:
 	var hood := Node3D.new()
 	hood.name = "Hood"
 	hood.position = Vector3(0, 0.86, 0.95)
-	hood.rotation.x = deg_to_rad(-38.0)
+	hood.rotation.x = deg_to_rad(HOOD_REST)
 	_box(hood, Vector3(0, 0.04, 0.55), Vector3(1.52, 0.08, 1.15), rust)
 	node.add_child(hood)
 	var trunk := Node3D.new()
 	trunk.name = "Trunk"
 	trunk.position = Vector3(0, 0.78, -1.55)
-	trunk.rotation.x = deg_to_rad(16.0)
+	trunk.rotation.x = deg_to_rad(TRUNK_REST)
 	_box(trunk, Vector3(0, 0.04, -0.38), Vector3(1.48, 0.08, 0.78), dark)
 	node.add_child(trunk)
+	var hazards: Array[MeshInstance3D] = []
+	for x: float in [-0.72, 0.72]:
+		hazards.append(_lamp(node, Vector3(x, 0.78, 2.08), HAZARD))
+	var steam := Node3D.new()
+	steam.name = "Steam"
+	steam.position = Vector3(0.18, 0.92, 1.15)
+	node.add_child(steam)
+	var breaths: Array[MeshInstance3D] = []
+	for i in 3:
+		breaths.append(_puff(steam, Vector3(0, 0.08 * i, 0), 0.05 + 0.015 * i))
+	var spark := _lamp(node, Vector3(-0.22, 0.7, 1.42), Color("F0C36A"))
+	spark.name = "Spark"
 	var body := StaticBody3D.new()
 	body.name = "Solid"
 	var shape := CollisionShape3D.new()
@@ -353,6 +406,10 @@ func _raise(index: int, pad: StringName, at: Vector3, yaw: float) -> Dictionary:
 		"hood": hood,
 		"trunk": trunk,
 		"body": body,
+		"hazards": hazards,
+		"steam": steam,
+		"breaths": breaths,
+		"spark": spark,
 		"grounded": false,
 		"searched": false,
 		"left": 0.0,
@@ -398,21 +455,119 @@ func _wheel(into: Node3D, at: Vector3, rubber: Material, hub: Material, lean: fl
 	into.add_child(cap)
 
 
+func lids_open(wreck: Dictionary) -> bool:
+	if wreck.is_empty():
+		return false
+	return wreck["hood"].rotation.x <= deg_to_rad(HOOD_OPEN + 8.0) and wreck["trunk"].rotation.x >= deg_to_rad(TRUNK_OPEN - 8.0)
+
+
+func cue_lit(wreck: Dictionary) -> bool:
+	if wreck.is_empty() or wreck["searched"] or not wreck["grounded"]:
+		return false
+	var hazards: Array = wreck.get("hazards", [])
+	return not hazards.is_empty() and (hazards[0] as MeshInstance3D).visible
+
+
 func _pop_open(wreck: Dictionary) -> void:
+	_kill_swing(wreck)
 	var hood: Node3D = wreck["hood"]
 	var trunk: Node3D = wreck["trunk"]
 	var swing := create_tween().set_parallel()
-	swing.tween_property(hood, "rotation:x", deg_to_rad(-62.0), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	swing.tween_property(trunk, "rotation:x", deg_to_rad(48.0), 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	swing.tween_property(hood, "rotation:x", deg_to_rad(HOOD_OPEN), 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	swing.tween_property(trunk, "rotation:x", deg_to_rad(TRUNK_OPEN), 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_swing[wreck["id"]] = swing
+	_cues(wreck, false)
 	_flash(wreck["node"])
 
 
 func _shut(wreck: Dictionary) -> void:
+	_kill_swing(wreck)
 	var hood: Node3D = wreck["hood"]
 	var trunk: Node3D = wreck["trunk"]
 	var swing := create_tween().set_parallel()
-	swing.tween_property(hood, "rotation:x", deg_to_rad(-38.0), 0.25)
-	swing.tween_property(trunk, "rotation:x", deg_to_rad(16.0), 0.25)
+	swing.tween_property(hood, "rotation:x", deg_to_rad(HOOD_REST), 0.25)
+	swing.tween_property(trunk, "rotation:x", deg_to_rad(TRUNK_REST), 0.25)
+	_swing[wreck["id"]] = swing
+
+
+func _kill_swing(wreck: Dictionary) -> void:
+	var swing: Variant = _swing.get(wreck["id"])
+	if swing is Tween and (swing as Tween).is_valid():
+		(swing as Tween).kill()
+	_swing.erase(wreck["id"])
+
+
+func _cues(wreck: Dictionary, on: bool) -> void:
+	for lamp: MeshInstance3D in wreck.get("hazards", []):
+		lamp.visible = on
+	var steam: Node3D = wreck.get("steam")
+	if steam:
+		steam.visible = on
+	var spark: MeshInstance3D = wreck.get("spark")
+	if spark:
+		spark.visible = on
+
+
+func _show_cues(wreck: Dictionary) -> void:
+	var live: bool = wreck["grounded"] and not wreck["searched"]
+	_cues(wreck, live)
+	if not live:
+		return
+	var blink := fposmod(_clock * 1.6 + float(wreck["id"]) * 0.37, 1.0) < 0.55
+	for lamp: MeshInstance3D in wreck.get("hazards", []):
+		lamp.visible = blink
+		var skin := lamp.material_override as StandardMaterial3D
+		if skin:
+			skin.emission_energy_multiplier = 1.6 if blink else 0.2
+	var breaths: Array = wreck.get("breaths", [])
+	for i in breaths.size():
+		var bit := breaths[i] as MeshInstance3D
+		var rise := fposmod(_clock * 0.42 + float(i) * 0.28, 0.72)
+		bit.position = Vector3(sin(_clock * 1.7 + i) * 0.03, 0.06 + rise, cos(_clock * 1.3 + i) * 0.03)
+		bit.scale = Vector3.ONE * (0.7 + rise * 0.7)
+	var spark: MeshInstance3D = wreck.get("spark")
+	if spark:
+		spark.visible = fposmod(_clock * 3.1 + float(wreck["id"]), 1.0) < 0.18
+
+
+func _lamp(into: Node3D, at: Vector3, tint: Color) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.045
+	mesh.height = 0.09
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	piece.mesh = mesh
+	piece.position = at
+	var skin := Boot.matte(tint)
+	skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	skin.emission_enabled = true
+	skin.emission = tint
+	skin.emission_energy_multiplier = 1.2
+	piece.material_override = skin
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.visibility_range_end = CUE_SEEN
+	into.add_child(piece)
+	return piece
+
+
+func _puff(into: Node3D, at: Vector3, radius: float) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	piece.mesh = mesh
+	piece.position = at
+	var skin := Boot.matte(STEAM)
+	skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	skin.albedo_color = Color(STEAM, 0.38)
+	piece.material_override = skin
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	piece.visibility_range_end = CUE_SEEN
+	into.add_child(piece)
+	return piece
 
 
 func _flash(node: Node3D) -> void:

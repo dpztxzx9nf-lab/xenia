@@ -17,12 +17,16 @@ const STEEL := Color("77828B")
 const STEEL_DARK := Color("414A52")
 const HAZARD := Color("E2A92A")
 const RUST := Color("9A5A34")
+const FRAME := Color("7A8791")  # The posts of the gates, the racks and the hoops.
+const COPPER := Color("A8683E")
+const PANEL_GREEN := Color("8C9A88")
 const LAMP := Color("FFF1D6")
 const WARM := Color("FFCB82")
 
 const KINDS: Dictionary[Color, int] = {
 	LINING: Surface.Kind.AGED, PORTAL: Surface.Kind.FORMED, FLOOR: Surface.Kind.AGED,
 	STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL, RUST: Surface.Kind.STEEL,
+	FRAME: Surface.Kind.STEEL, COPPER: Surface.Kind.STEEL, PANEL_GREEN: Surface.Kind.STEEL,
 }
 
 const THICK := 0.4
@@ -32,10 +36,14 @@ const RECESS := 1.5
 const SEEN_FROM := 120.0
 ## Where the lining ends and a gate's flat wall begins, along the hub.
 const BAYS: Array[float] = [-30.0, -21.0, -15.0, -3.0, 3.0, 15.0, 21.0, 30.0]
+const POST := Vector3(0.34, 3.0, 0.22)  # Either side of a gate, standing out from its wall.
+const POST_AT := 2.82
 
 var kit: Kit
 var solids: Array[PackedVector3Array] = []
 var frame := Transform3D.IDENTITY
+## What the lining and the smaller parts are painted with, for vault_lights.gd.
+var coats: Array[ShaderMaterial] = []
 
 var _points := PackedVector3Array()
 var _normals := PackedVector3Array()
@@ -55,6 +63,7 @@ func _init(draw: bool) -> void:
 	for z in Sites.TERMINALS:
 		_stand_in(Transform3D.IDENTITY)
 		_block(Vector3(-0.42, 0, z - 0.3), Vector3(0.42, 1.5, z + 0.3))
+	_fittings()
 
 
 func body() -> StaticBody3D:
@@ -84,10 +93,11 @@ func commit(into: Node3D) -> void:
 	var lining := MeshInstance3D.new()
 	lining.name = "Lining"
 	lining.mesh = mesh
-	lining.material_override = _paint(1.0)
+	coats = [_paint(1.0), _paint(0.0)]
+	lining.material_override = coats[0]
 	lining.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	into.add_child(lining)
-	var parts := kit.commit(into, _paint(0.0), ["parts", "lamps"])
+	var parts := kit.commit(into, coats[1], ["parts", "lamps"])
 	if parts.has("lamps"):
 		(parts["lamps"] as MeshInstance3D).material_override = Kit.glowing(1.5)
 
@@ -211,30 +221,93 @@ func _hub() -> void:
 	if kit == null:
 		_block(Vector3(-4.4, 0, -long), Vector3(4.4, 6.9, -long + 1.7))
 		return
-	# Ribs where one length of the lining meets the next, and either side of every gate.
-	for z in BAYS:
-		var at := clampf(z, -long + 0.2, long - 0.2)
-		for k in 12:
-			_rib(lerpf(brow, PI - brow, k / 12.0), lerpf(brow, PI - brow, (k + 1) / 12.0), at)
-	# Fixtures in two rows, with the trays that feed them.
+	# A steel hoop at both ends and in the middle of every length of the lining, down to the floor.
+	for k in range(0, BAYS.size() - 1, 2):
+		for z: float in [BAYS[k] + 0.16, (BAYS[k] + BAYS[k + 1]) * 0.5, BAYS[k + 1] - 0.16]:
+			for n in 12:
+				_rib(lerpf(brow, PI - brow, n / 12.0), lerpf(brow, PI - brow, (n + 1) / 12.0), z)
+			for n in 5:
+				_rib(lerpf(foot, brow, n / 5.0), lerpf(foot, brow, (n + 1) / 5.0), z)
+				_rib(lerpf(PI - brow, PI - foot, n / 5.0), lerpf(PI - brow, PI - foot, (n + 1) / 5.0), z)
+	_overhead(long)
+	for k in range(0, BAYS.size() - 1, 2):
+		_wall_pipes(BAYS[k], BAYS[k + 1])
+	_cutter()
+
+
+# What hangs under the crown: the lights in their cages, the trays that feed them and the air main.
+func _overhead(long: float) -> void:
+	for at in Sites.strips().slice(0, Sites.STRIPS * 2):
+		_housing(at.origin, Basis.IDENTITY, 0.3)
 	for side: float in [-1.0, 1.0]:
+		var x := side * 3.25
+		_box(Vector3(x, 5.36, 0), Vector3(0.4, 0.03, long * 2.0), STEEL_DARK)
+		for edge: float in [-0.2, 0.2]:
+			_box(Vector3(x + edge, 5.4, 0), Vector3(0.025, 0.12, long * 2.0), FRAME)
+		for k in 4:
+			var at := x + (k - 1.5) * 0.085
+			_tube(Vector3(at, 5.415, -long), Vector3(at, 5.415, long), 0.032, [DARK, COPPER, DARK, HAZARD.darkened(0.35)][k], 6)
 		for k in 20:
 			var z := -long + 1.5 + k * 3.0
-			_box(Vector3(side * 1.7, 6.47, z), Vector3(0.34, 0.12, 2.5), STEEL_DARK)
-			_lamp(Vector3(side * 1.7, 6.39, z), Vector3(0.2, 0.05, 2.3))
-		_box(Vector3(side * 3.25, 5.36, 0), Vector3(0.36, 0.06, long * 2.0), STEEL_DARK)
-		for k in 3:
-			_tube(Vector3(side * (3.14 + k * 0.1), 5.43, -long), Vector3(side * (3.14 + k * 0.1), 5.43, long), 0.035, [HAZARD.darkened(0.35), DARK, RUST][k], 6)
+			_box(Vector3(x, 5.335, z), Vector3(0.46, 0.035, 0.07), FRAME)
+			_tube(Vector3(x, 5.35, z), Vector3(x, 5.63, z), 0.014, FRAME, 5)
+		# From the tray to the row of lights, under the lining.
+		for at in Sites.strips().slice(0, Sites.STRIPS):
+			_hoop(4.72, acos(3.2 / 4.72), acos(1.7 / 4.72), at.origin.z + 0.8, 0.02, DARK, side)
 		_box(Vector3(side * (Sites.HALF - 0.13), 0.004, 0), Vector3(0.1, 0.008, long * 2.0), HAZARD)
-	_tube(Vector3(0, 6.68, -long), Vector3(0, 6.68, long), 0.17, STEEL, 12)
-	_cutter()
+	_tube(Vector3(0, 6.6, -long), Vector3(0, 6.6, long), 0.17, STEEL, 12)
+	for k in 12:
+		var z := -long + 2.5 + k * 5.0
+		_tube(Vector3(0, 6.6, z - 0.05), Vector3(0, 6.6, z + 0.05), 0.22, FRAME, 12)
+
+
+# A caged light: `at` is the middle of its glass.
+func _housing(at: Vector3, turn: Basis, rods: float) -> void:
+	_box(at + Vector3.UP * 0.06, Vector3(0.36, 0.12, 2.0), FRAME, turn)
+	for side: float in [-1.0, 1.0]:
+		_box(at + turn * Vector3(side * 0.165, -0.03, 0), Vector3(0.03, 0.1, 1.96), STEEL_DARK, turn)
+		_box(at + turn * Vector3(0, -0.02, side * 0.95), Vector3(0.36, 0.14, 0.1), HAZARD.darkened(0.2), turn)
+		_tube(at + turn * Vector3(0, 0.1, side * 0.7), at + turn * Vector3(0, 0.1 + rods, side * 0.7), 0.014, STEEL_DARK, 5)
+	for k in 5:
+		_box(at + turn * Vector3(0, -0.085, (k - 2) * 0.36), Vector3(0.34, 0.016, 0.02), STEEL_DARK, turn)
+
+
+# Two pipes and a bundle of conduit along each side, high enough to walk under.
+func _wall_pipes(z0: float, z1: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		for row: Array in [[3.98, 0.085, RUST], [3.72, 0.055, STEEL], [3.56, 0.03, COPPER], [3.48, 0.03, DARK]]:
+			var x := side * (_lining_at(row[0]) - 0.05 - 0.09)
+			_tube(Vector3(x, row[0], z0), Vector3(x, row[0], z1), row[1], row[2], 10 if row[1] > 0.05 else 6)
+		var count := roundi((z1 - z0) / 3.0)
+		for k in count:
+			var z := z0 + (k + 0.5) * (z1 - z0) / count
+			var low := Vector3(side * (_lining_at(3.42) - 0.05), 3.42, z)
+			var high := Vector3(side * (_lining_at(4.1) - 0.05), 4.1, z)
+			_box((low + high) * 0.5, Vector3(0.05, low.distance_to(high), 0.1), FRAME, Basis(Vector3.BACK, -(high - low).signed_angle_to(Vector3.UP, Vector3.BACK)))
+
+
+## How far from the middle the lining is at some height.
+static func _lining_at(y: float) -> float:
+	return sqrt(Sites.RADIUS * Sites.RADIUS - (y - Sites.RISE) * (y - Sites.RISE))
+
+
+# A thin pipe round the lining between two angles, on one side or the other.
+func _hoop(radius: float, from: float, to: float, z: float, thick: float, tint: Color, side: float) -> void:
+	for k in 6:
+		var a := lerpf(from, to, k / 6.0)
+		var b := lerpf(from, to, (k + 1) / 6.0)
+		_tube(Vector3(side * cos(a) * radius, Sites.RISE + sin(a) * radius, z), Vector3(side * cos(b) * radius, Sites.RISE + sin(b) * radius, z), thick, tint, 5)
+
+
+func _rivet(at: Vector3, out: Vector3, tint := STEEL) -> void:
+	_tube(at, at + out * 0.022, 0.026, tint, 6)
 
 
 func _rib(a: float, b: float, z: float) -> void:
 	var radius := Sites.RADIUS - 0.05
 	var one := Vector3(cos(a) * radius, Sites.RISE + sin(a) * radius, z)
 	var two := Vector3(cos(b) * radius, Sites.RISE + sin(b) * radius, z)
-	_box((one + two) * 0.5, Vector3(one.distance_to(two) + 0.05, 0.12, 0.3), STEEL_DARK, Basis(Vector3.BACK, (two - one).angle_to(Vector3.RIGHT) * signf(two.y - one.y)))
+	_box((one + two) * 0.5, Vector3(one.distance_to(two) + 0.05, 0.12, 0.26), FRAME, Basis(Vector3.BACK, (two - one).angle_to(Vector3.RIGHT) * signf(two.y - one.y)))
 
 
 # A round wall that stands on the floor.
@@ -329,6 +402,8 @@ func _gate(i: int) -> void:
 		_flat(bulk + one * DOOR, bulk + two * DOOR, bulk + two * (Sites.GATE_RISE / -sin(b)), bulk + one * (Sites.GATE_RISE / -sin(a)), Vector3.FORWARD, STEEL)
 	# Nobody walks through the hatch: the climb begins at it.
 	_block(Vector3(-1.0, 0, long + 0.02), Vector3(1.0, 2.2, long + 0.4))
+	for side: float in [-1.0, 1.0]:
+		_block(Vector3(side * POST_AT - POST.x * 0.5, 0, -POST.z), Vector3(side * POST_AT + POST.x * 0.5, POST.y, 0.1))
 	if kit == null:
 		return
 	# A steel collar round the mouth in the colour of the place, and one round the hatch.
@@ -338,15 +413,133 @@ func _gate(i: int) -> void:
 		_collar(TAU * k / 20.0, TAU * (k + 1) / 20.0, DOOR + 0.1, 0.18, long - 0.06, 0.12, HAZARD if k % 2 else DARK)
 	for r in 3:
 		for k in turns.size() - 1:
-			_collar(turns[k], turns[k + 1], Sites.GATE_RADIUS - 0.04, 0.1, 3.0 + r * 3.0, 0.24, STEEL_DARK)
-	for k in 5:
-		var z := 1.3 + k * 2.35
-		_box(Vector3(0, 3.57, z), Vector3(0.3, 0.1, 1.75), STEEL_DARK)
-		_lamp(Vector3(0, 3.5, z), Vector3(0.18, 0.05, 1.55), WARM)
+			_collar(turns[k], turns[k + 1], Sites.GATE_RADIUS - 0.04, 0.1, 3.0 + r * 3.0, 0.24, FRAME)
+	_blast_frame(tint)
+	for k in Sites.BORE_STRIPS:
+		_housing(Vector3(0, Sites.BORE_STRIP_UP, Sites.BORE_STRIP_FROM + k * Sites.BORE_STRIP_EVERY), Basis.IDENTITY, 0.14)
 	_tube(Vector3(1.75, 2.86, 0), Vector3(1.75, 2.86, long), 0.06, RUST, 8)
 	_tube(Vector3(-1.75, 2.86, 0), Vector3(-1.75, 2.86, long), 0.04, DARK, 6)
 	_line(i, tint)
 	_shaft(tint)
+
+
+# The steel round a mouth: two posts, two shoulders and a lintel, riveted to the wall, with a
+# band in the colour of the place and stripes at the foot. The hub is towards -z.
+func _blast_frame(tint: Color) -> void:
+	var face := -POST.z
+	var out := Vector3.FORWARD
+	for side: float in [-1.0, 1.0]:
+		var x := side * POST_AT
+		_box(Vector3(x, POST.y * 0.5, face * 0.5), Vector3(POST.x, POST.y, POST.z), FRAME)
+		_box(Vector3(x, 0.07, face * 0.5 - 0.02), Vector3(POST.x + 0.02, 0.14, POST.z + 0.04), STEEL_DARK)
+		_box(Vector3(x, 1.98, face - 0.012), Vector3(0.1, 1.5, 0.024), tint)
+		# Warning stripes, from the foot to the hip.
+		_box(Vector3(x, 0.62, face - 0.006), Vector3(POST.x - 0.06, 0.9, 0.012), HAZARD)
+		for k in 4:
+			var y := 0.2 + k * 0.22
+			var half := POST.x * 0.5 - 0.03
+			kit.quad(Vector3(x - half, y, face - 0.016), Vector3(x + half, y + 0.14, face - 0.016), Vector3(x + half, y + 0.25, face - 0.016), Vector3(x - half, y + 0.11, face - 0.016), out, DARK)
+		for k in 7:
+			for edge: float in [-0.12, 0.12]:
+				_rivet(Vector3(x + edge, 1.2 + k * 0.27, face), out)
+		var foot := Vector3(side * POST_AT, 2.9, face * 0.5)
+		var top := Vector3(side * 1.72, 3.78, face * 0.5)
+		var lean := Basis(Vector3.BACK, (top - foot).angle_to(Vector3.LEFT * side) * -side)
+		_box((foot + top) * 0.5, Vector3(foot.distance_to(top) + 0.16, 0.28, POST.z - 0.02), FRAME, lean)
+		for k in 5:
+			var along := foot.lerp(top, 0.14 + k * 0.18)
+			_rivet(Vector3(along.x, along.y, face + 0.01), out)
+		# What the amber lamp sits on.
+		_box(Vector3(side * Sites.BEACON_AT.x, Sites.BEACON_AT.y, face - 0.015), Vector3(0.26, 0.26, 0.05), STEEL_DARK)
+	_box(Vector3(0, 3.79, face * 0.5), Vector3(3.6, 0.2, POST.z), FRAME)
+	for k in 11:
+		_rivet(Vector3((k - 5) * 0.32, 3.79, face), out)
+	# The sill.
+	_box(Vector3(0, 0.006, -0.12), Vector3(4.6, 0.012, 0.42), STEEL_DARK)
+	for k in 12:
+		_box(Vector3((k - 5.5) * 0.37, 0.0135, -0.12), Vector3(0.17, 0.003, 0.36), HAZARD)
+
+
+# What stands and hangs along the walls. All of it is solid from the floor up, so nobody can
+# wedge themselves in under it.
+func _fittings() -> void:
+	for row in Sites.BOARDS:
+		_stand_in(Sites.stood(row[0], row[1]))
+		_block(Vector3(-Sites.BOARD.x * 0.5 - 0.08, -row[0].y, -0.5), Vector3(Sites.BOARD.x * 0.5 + 0.08, Sites.BOARD.y * 0.5 + 0.08, 0.17))
+		if kit:
+			_bezel()
+	_stand_in(Sites.stood(Sites.RACK, Sites.RACK_YAW))
+	_block(Vector3(-Sites.RACK_WIDE * 0.5, 0, -0.5), Vector3(Sites.RACK_WIDE * 0.5, 2.3, 0.5))
+	if kit:
+		_rack()
+	for row in Sites.SWITCHES:
+		_stand_in(Sites.stood(row[1], row[2]))
+		var size := Sites.SWITCH_SIZE
+		_block(Vector3(-size.x * 0.5, -row[1].y, -0.4), Vector3(size.x * 0.5, size.y * 0.5, size.z))
+		if kit:
+			_switch_box(row[0] == &"mains")
+	for row in Sites.CONTAINERS:
+		_stand_in(Sites.stood(Vector3(row[1].x, 0, row[1].z), row[2]))
+		if row[0]:
+			_block(Vector3(-Sites.LEDGE.x * 0.5, 0, -0.7), Vector3(Sites.LEDGE.x * 0.5, Sites.LEDGE.y, Sites.LEDGE.z * 0.5 - 0.09))
+			if kit:
+				_ledge()
+	_stand_in(Transform3D.IDENTITY)
+
+
+# The steel edge of a map board and the two posts that carry it.
+func _bezel() -> void:
+	var half := Sites.BOARD * 0.5
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(side * (half.x + 0.03), 0, 0.07), Vector3(0.1, Sites.BOARD.y + 0.16, 0.2), FRAME)
+		_box(Vector3(0, side * (half.y + 0.03), 0.07), Vector3(Sites.BOARD.x, 0.1, 0.2), FRAME)
+		_box(Vector3(side * half.x * 0.7, -half.y - 0.4, 0.0), Vector3(0.12, 0.76, 0.1), STEEL_DARK)
+		for k in 6:
+			_rivet(Vector3(side * (half.x + 0.03), (k - 2.5) * 0.46, 0.17), Vector3.BACK)
+		for k in 10:
+			_rivet(Vector3((k - 4.5) * 0.54, side * (half.y + 0.03), 0.17), Vector3.BACK)
+
+
+func _rack() -> void:
+	var half := Sites.RACK_WIDE * 0.5
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(side * (half - 0.05), 1.15, 0.1), Vector3(0.1, 2.3, 0.14), FRAME)
+		_box(Vector3(side * (half - 0.05), 0.06, 0.24), Vector3(0.12, 0.12, 0.5), STEEL_DARK)
+		for k in 5:
+			_rivet(Vector3(side * (half - 0.05), 0.4 + k * 0.42, 0.17), Vector3.BACK)
+	_box(Vector3(0, 1.22, 0.06), Vector3(Sites.RACK_WIDE - 0.2, 1.66, 0.04), PANEL_GREEN)
+	# The sheet is pressed into ridges.
+	for k in 7:
+		_box(Vector3((k - 3) * 0.34, 1.22, 0.085), Vector3(0.05, 1.6, 0.02), PANEL_GREEN.lightened(0.1))
+	_box(Vector3(0, 0.44, 0.27), Vector3(Sites.RACK_WIDE - 0.1, 0.06, 0.42), FRAME)
+	_box(Vector3(0, 0.5, 0.465), Vector3(Sites.RACK_WIDE - 0.1, 0.1, 0.03), HAZARD)
+	_box(Vector3(0, 0.22, 0.12), Vector3(Sites.RACK_WIDE - 0.2, 0.4, 0.04), STEEL_DARK)
+	for k in Sites.RACK_GUNS.size():
+		# A padded fork for the barrel.
+		var x := (k - (Sites.RACK_GUNS.size() - 1) * 0.5) * Sites.RACK_EVERY
+		for side: float in [-1.0, 1.0]:
+			_box(Vector3(x + side * 0.1, 1.3, 0.2), Vector3(0.03, 0.05, 0.24), DARK)
+
+
+func _switch_box(mains: bool) -> void:
+	var size := Sites.SWITCH_SIZE
+	_box(Vector3(0, 0, size.z * 0.5 - 0.1), Vector3(size.x, size.y, size.z), PANEL_GREEN if mains else HAZARD.darkened(0.12))
+	_box(Vector3(0, -0.02, size.z - 0.09), Vector3(size.x - 0.1, size.y - 0.22, 0.02), STEEL_DARK)
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			_rivet(Vector3(x * (size.x * 0.5 - 0.035), y * (size.y * 0.5 - 0.035), size.z - 0.1), Vector3.BACK)
+	# Its cable goes up into the pipes along the wall.
+	_tube(Vector3(0, size.y * 0.5, 0.0), Vector3(0, 2.14, 0.0), 0.028, COPPER, 6)
+	_box(Vector3(0, size.y * 0.5 + 0.7, 0.0), Vector3(0.12, 0.06, 0.07), FRAME)
+
+
+func _ledge() -> void:
+	var size := Sites.LEDGE
+	_box(Vector3(0, size.y - 0.03, -0.06), Vector3(size.x, 0.06, size.z), FRAME)
+	_box(Vector3(0, size.y - 0.1, size.z * 0.5 - 0.07), Vector3(size.x, 0.1, 0.03), HAZARD)
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(side * (size.x * 0.5 - 0.06), size.y * 0.5 - 0.03, 0.12), Vector3(0.08, size.y - 0.06, 0.08), STEEL_DARK)
+	_box(Vector3(0, 0.24, 0.12), Vector3(size.x - 0.1, 0.05, 0.06), STEEL_DARK)
 
 
 func _collar(a: float, b: float, radius: float, wide: float, z: float, deep: float, tint: Color) -> void:

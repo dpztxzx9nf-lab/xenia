@@ -2,8 +2,9 @@ extends Node3D
 ## Armoured stash lockers at the eight open-world places.
 ##
 ## Walk up, press the interact key, and a metal door swings open on a personal stash.
-## Weapons keep the rarity they were found with. The stash lives in user://xenia_stash.json,
-## scoped to the signed-in name when there is one.
+## Once opened, the door stays swung and the fresh-loot lamp goes dark, so a searched locker
+## reads as used from a distance. Weapons keep the rarity they were found with. The stash
+## lives in user://xenia_stash.json, scoped to the signed-in name when there is one.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -139,6 +140,7 @@ func open_locker(i: int) -> void:
 		return
 	if not _powered(lockers[i]):
 		return
+	_mark_searched(lockers[i])
 	_swing(lockers[i], true)
 	if _player and _player.has_method("act"):
 		_player.act("loot")
@@ -156,7 +158,7 @@ func close_ui() -> void:
 	if _player:
 		_player.overlay_locked = false
 	Input.mouse_mode = _was_mouse
-	if _open_i >= 0 and _open_i < lockers.size():
+	if _open_i >= 0 and _open_i < lockers.size() and not lockers[_open_i].get("searched", false):
 		_swing(lockers[_open_i], false)
 	_open_i = -1
 	save_stash()
@@ -413,7 +415,9 @@ func _raise(index: int, row: Array) -> Dictionary:
 	glow.emission = AMBER
 	glow.emission_energy_multiplier = 1.3
 	lamp.material_override = glow
+	lamp.name = "Lamp"
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lamp.visibility_range_end = SEEN_FROM
 	node.add_child(lamp)
 	var body := StaticBody3D.new()
 	body.name = "Solid"
@@ -424,7 +428,7 @@ func _raise(index: int, row: Array) -> Dictionary:
 	shape.position.y = 1.02
 	body.add_child(shape)
 	node.add_child(body)
-	return {"id": index, "pad": row[0], "spot": at, "yaw": deg_to_rad(float(row[3])), "node": node, "door": hinge, "open": false}
+	return {"id": index, "pad": row[0], "spot": at, "yaw": deg_to_rad(float(row[3])), "node": node, "door": hinge, "lamp": lamp, "open": false, "searched": false}
 
 
 func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
@@ -438,10 +442,31 @@ func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
 	into.add_child(piece)
 
 
+func door_open(i: int) -> bool:
+	if i < 0 or i >= lockers.size():
+		return false
+	return bool(lockers[i]["open"]) and absf(lockers[i]["door"].rotation.y) > 1.0
+
+
+func _mark_searched(locker: Dictionary) -> void:
+	locker["searched"] = true
+	var lamp: MeshInstance3D = locker.get("lamp")
+	if lamp:
+		lamp.visible = false
+		var glow := lamp.material_override as StandardMaterial3D
+		if glow:
+			glow.emission_enabled = false
+			glow.emission_energy_multiplier = 0.0
+
+
 func _swing(locker: Dictionary, open: bool) -> void:
 	locker["open"] = open
 	var door: Node3D = locker["door"]
+	var prior: Variant = locker.get("swing")
+	if prior is Tween and (prior as Tween).is_valid():
+		(prior as Tween).kill()
 	var tween := create_tween()
+	locker["swing"] = tween
 	tween.tween_property(door, "rotation:y", -OPEN_ANGLE if open else 0.0, OPEN_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 

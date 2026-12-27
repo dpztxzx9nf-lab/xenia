@@ -314,10 +314,7 @@ static func fuel_depot(b: PoiBuilder) -> void:
 	b.pipe(Vector3(5.0, 0.4, 5.6), Vector3(9.0, 0.4, 5.6), 0.14, P.STEEL_DARK)
 	b.turned([Vector2(0.34, 0), Vector2(0.34, 0.07), Vector2(0.24, 0.07)], 10, [P.RED], Vector3(5.0, 0.75, 2.0))
 	b.pipe(Vector3(5.0, 0.4, 2.0), Vector3(5.0, 0.8, 2.0), 0.05, P.STEEL_DARK)
-	for k in 16:
-		b.box(Vector3(7.6, 0.5 + k * 0.44, -1.82), Vector3(0.5, 0.05, 0.05), P.MUSTARD)
-	for x: float in [7.33, 7.87]:
-		b.box(Vector3(x, 3.9, -1.8), Vector3(0.06, 7.6, 0.06), P.MUSTARD)
+	# The live world hangs a climbable ladder on the standing tank.
 	b.block(Vector3(9.4, 0.75, 5.6), Vector3(1.2, 1.5, 0.8), P.RED)
 	b.box(Vector3(9.4, 1.1, 6.02), Vector3(0.7, 0.4, 0.05), P.WHITE)
 	b.use(tier)

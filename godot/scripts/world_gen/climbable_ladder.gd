@@ -119,6 +119,18 @@ func gap_to(player: Node3D) -> float:
 	return best if best < REACH else INF
 
 
+## Walking into the rungs with forward held takes hold, the same as the key.
+func try_walk_up(player: CharacterBody3D) -> bool:
+	if player.traversal or gap_to(player) > 0.58:
+		return false
+	if not Input.is_action_pressed("move_forward"):
+		return false
+	var toward := -global_basis.z
+	if player.velocity.slide(Vector3.UP).dot(toward) < 0.35:
+		return false
+	return attach(player)
+
+
 func attach(player: CharacterBody3D) -> bool:
 	if gap_to(player) == INF or not player.hold_to(self):
 		return false

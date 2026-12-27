@@ -86,9 +86,15 @@ const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const BLASTS := 4
 const OFFER := "Refuel & Repair Vehicle"
+const CAN_OFFER := "Fill Fuel Can"
+const STOP := "Stop Pumping"
 const DONE := "Vehicle Refueled & Repaired"
+const CAN_DONE := "Fuel Can Filled"
+const FILL_RATE := 28.0  # Percent of a tank a second.
+const CAN_SECONDS := 1.15
+const GLUG_EVERY := 0.36
 ## Loudness, how far it carries, and how large it sounds.
-const VOLUMES := {"clank": [-6.0, 60.0, 8.0], "hiss": [-9.0, 30.0, 6.0], "boom": [2.0, 260.0, 22.0], "pump": [-4.0, 40.0, 8.0], "glass": [-3.0, 70.0, 9.0]}
+const VOLUMES := {"clank": [-6.0, 60.0, 8.0], "hiss": [-9.0, 30.0, 6.0], "boom": [2.0, 260.0, 22.0], "pump": [-4.0, 40.0, 8.0], "glug": [-7.0, 28.0, 6.0], "glass": [-3.0, 70.0, 9.0]}
 
 var barrels: Array[Barrel] = []
 var stations: Array[Station] = []
@@ -113,6 +119,10 @@ var _at_vehicle: Node3D
 var _took := false
 ## Vehicles already seen to on this visit. The key is theirs again until they drive off.
 var _served: Dictionary[Node3D, bool] = {}
+var _filling := false
+var _fill_can := false
+var _fill_left := 0.0
+var _glug_wait := 0.0
 
 
 func setup(zone: Node3D, player: CharacterBody3D) -> void:
@@ -210,6 +220,8 @@ func _physics_process(delta: float) -> void:
 	if _settle_wait <= 0.0:
 		_settle_wait = SETTLE_EVERY
 		_settle()
+	if _filling:
+		_pump(delta)
 
 
 ## The floating origin moved. The solid parts have to be there in this very step.
@@ -457,29 +469,47 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 		# The press was already dealt with, before the vehicle could hear it.
 		_took = false
 		pressed = false
+	if _filling:
+		if pressed:
+			_stop_fill()
+		if _filling:
+			hud.offer(key, STOP)
+			hud.progress(_fill_share())
+			return true
+		hud.progress(-1.0)
 		hud.offer("", "")
-		_at_station = null
 		return true
 	_forget_served()
 	_at_station = null
 	_at_vehicle = null
+	_fill_can = false
 	if free:
 		_find_work()
-	hud.offer(key if _at_station else "", OFFER)
+	var words := CAN_OFFER if _fill_can else OFFER
+	hud.offer(key if _at_station else "", words)
+	hud.progress(-1.0)
 	if _at_station == null:
 		return false
 	if pressed:
-		_serve()
-		hud.offer("", "")
+		_begin_fill()
 	return true
 
 
 ## A driver's own key gets them out. Beside a pump it fills up first, so this has to hear the
 ## key before the vehicle does; the world keeps this node last among its children for that.
 func _input(event: InputEvent) -> void:
-	if _at_station == null or not is_instance_valid(_at_vehicle) or event.is_echo() or not event.is_action_pressed("interact"):
+	if event.is_echo() or not event.is_action_pressed("interact"):
 		return
-	_serve()
+	if _filling:
+		_stop_fill()
+		_took = true
+		get_viewport().set_input_as_handled()
+		return
+	if _at_station == null:
+		return
+	if not _fill_can and not is_instance_valid(_at_vehicle):
+		return
+	_begin_fill()
 	_took = true
 	get_viewport().set_input_as_handled()
 
@@ -510,14 +540,121 @@ func _find_work() -> void:
 				_at_vehicle = vehicle
 		if aboard:
 			return
+	if walking and _at_station == null:
+		_find_can()
 
 
-func _serve() -> void:
-	Station.service(_at_vehicle)
-	_served[_at_vehicle] = true
+func _find_can() -> void:
+	var pack: Variant = _pack()
+	if pack == null or pack.room_for({"id": "fuel_can", "n": 1}) < 1:
+		return
+	var here := to_local(_player.global_position)
+	var best := INF
+	for station in stations:
+		var gap := station.gap_to(here)
+		if gap <= Station.WALK_REACH and gap < best:
+			best = gap
+			_at_station = station
+			_at_vehicle = null
+			_fill_can = true
+
+
+func _pack() -> Variant:
+	var world := get_parent()
+	var logistics: Variant = world.get("logistics") if world else null
+	return logistics.pack if logistics else null
+
+
+func _begin_fill() -> void:
+	if _at_station == null:
+		return
+	_filling = true
+	_glug_wait = 0.0
 	_play("pump", _at_station.global_position + Vector3.UP * 1.3)
-	hud.toast(DONE, Color("4ED8C8"))
+	if _fill_can:
+		_fill_left = CAN_SECONDS
+		return
+	if not is_instance_valid(_at_vehicle):
+		_stop_fill()
+		return
+	_at_vehicle.repair_vehicle(100.0)
+	if _at_vehicle.get("boost") != null:
+		_at_vehicle.boost = 1.0
+		_at_vehicle.boost_wait = 0.0
+	if Station.is_tipped(_at_vehicle):
+		var up: Vector3 = _at_vehicle.up_way()
+		_at_vehicle.global_position += up * 0.6
+		Boot.align_to_up(_at_vehicle, up)
+		_at_vehicle.settle()
+	if float(_at_vehicle.fuel) >= 99.0:
+		_finish_fill()
+
+
+func _pump(delta: float) -> void:
+	if _at_station == null or not _at_station.grounded:
+		_stop_fill()
+		return
+	if _fill_can:
+		if _at_station.gap_to(to_local(_player.global_position)) > Station.WALK_REACH + 0.6:
+			_stop_fill()
+			return
+		_fill_left -= delta
+		_glug(delta)
+		if _fill_left <= 0.0:
+			_finish_fill()
+		return
+	if not is_instance_valid(_at_vehicle):
+		_stop_fill()
+		return
+	var at := to_local((_at_vehicle as Node3D).global_position)
+	if _at_station.gap_to(at) > Station.reach_for(_at_vehicle) + 2.5 or (_at_vehicle.velocity as Vector3).length() > Station.MOST_SPEED + 2.0:
+		_stop_fill()
+		return
+	_at_vehicle.add_fuel(FILL_RATE * delta)
+	_glug(delta)
+	if float(_at_vehicle.fuel) >= 99.0:
+		_finish_fill()
+
+
+func _glug(delta: float) -> void:
+	_glug_wait -= delta
+	if _glug_wait > 0.0 or _at_station == null:
+		return
+	_glug_wait = GLUG_EVERY
+	_play("glug", _at_station.global_position + Vector3.UP * 1.1)
+
+
+func _fill_share() -> float:
+	if _fill_can:
+		return 1.0 - clampf(_fill_left / CAN_SECONDS, 0.0, 1.0)
+	if is_instance_valid(_at_vehicle):
+		return clampf(float(_at_vehicle.fuel) / 100.0, 0.0, 1.0)
+	return 0.0
+
+
+func _finish_fill() -> void:
+	if _fill_can:
+		var pack: Variant = _pack()
+		if pack:
+			pack.add("fuel_can")
+		hud.toast(CAN_DONE, Color("4ED8C8"))
+	elif is_instance_valid(_at_vehicle):
+		_at_vehicle.add_fuel(100.0)
+		_served[_at_vehicle] = true
+		hud.toast(DONE, Color("4ED8C8"))
+	_filling = false
+	_fill_can = false
 	_at_station = null
+	_at_vehicle = null
+	hud.progress(-1.0)
+	hud.offer("", "")
+
+
+func _stop_fill() -> void:
+	_filling = false
+	_fill_can = false
+	hud.progress(-1.0)
+	hud.offer("", "")
 
 
 func _forget_served() -> void:
@@ -544,5 +681,5 @@ func _play(cue: String, at: Vector3) -> void:
 	voice.volume_db = plan[0]
 	voice.max_distance = plan[1]
 	voice.unit_size = plan[2]
-	voice.pitch_scale = 1.0 if cue == "pump" else randf_range(0.93, 1.06)
+	voice.pitch_scale = 1.0 if cue in ["pump", "glug"] else randf_range(0.93, 1.06)
 	voice.play()

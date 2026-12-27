@@ -35,6 +35,9 @@ const LIP_UP := 2.4
 const LET_GO_FLAT := 7.0
 const LET_GO_UP := 3.2
 const LET_GO_DOWN := 6.0
+const DROP_IDLE := 3.4  # A drop with no input stays a settle, not a catapult.
+const DROP_MOVE := 6.4  # Holding a direction carries a run off the cable.
+const DROP_SPRINT := 7.8
 const LOOK_EVERY := 0.08
 const RATE := 22050
 const STEEL := Color("8b97a3")
@@ -455,17 +458,50 @@ func _finish(how: String) -> void:
 	if pulling and player.traversal == self:
 		var push := Vector3.ZERO
 		if how == "cancel":
-			push = _tamed(player.velocity, LET_GO_FLAT)
+			push = _hand_off(player.velocity, LET_GO_FLAT, false)
 		elif how == "drop":
-			push = _tamed(player.velocity, 2.5)
+			push = _drop_hand_off()
 		player.let_go(push)
 		_say("release")
 
 
-## Nobody leaves the cable faster than they could have run or jumped.
-func _tamed(velocity: Vector3, flat_most: float) -> Vector3:
+## Carry the pull into a sprint, a jump or a short drop. Never faster than a run or a jump.
+func _drop_hand_off() -> Vector3:
+	var sprinting := Input.is_action_pressed("sprint")
+	var moving := Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.15
+	var cap := DROP_IDLE
+	if sprinting:
+		cap = float(player.TAC_SPRINT_SPEED) if player.get("tactical") == true else DROP_SPRINT
+	elif moving:
+		cap = DROP_MOVE
+	var hopped: bool = Input.is_action_pressed("jump") and not player._modal_held_actions.has(&"jump")
+	return _hand_off(player.velocity, cap, hopped)
+
+
+func _hand_off(velocity: Vector3, flat_most: float, hopped: bool) -> Vector3:
 	var up := player.up_direction
-	return velocity.slide(up).limit_length(flat_most) + up * clampf(velocity.dot(up), -LET_GO_DOWN, LET_GO_UP)
+	var planar: Vector3 = velocity.slide(up)
+	var wish := _wish_flat(up)
+	if wish.length() > 0.15 and planar.length() > 0.4:
+		planar = planar.lerp(wish.normalized() * planar.length(), 0.35)
+	planar = planar.limit_length(flat_most)
+	var radial: float = clampf(velocity.dot(up), -LET_GO_DOWN, LET_GO_UP)
+	if hopped:
+		radial = maxf(radial, minf(float(player.JUMP_VELOCITY) * 0.55, LET_GO_UP))
+	return planar + up * radial
+
+
+func _wish_flat(up: Vector3) -> Vector3:
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if input.length() < 0.12:
+		return Vector3.ZERO
+	var forward: Vector3 = player.cam_forward.slide(up)
+	if forward.length() < 0.001:
+		forward = (-player.global_basis.z).slide(up)
+	forward = forward.normalized()
+	var right := forward.cross(up).normalized()
+	var wish := right * input.x + forward * (-input.y)
+	return wish.normalized() if wish.length() > 1.0 else wish
 
 
 # What it looks like

@@ -21,6 +21,7 @@ var broken_by := &""  # What broke it, see no_fake_props.gd.
 var left := 0.0
 
 var _shown: MeshInstance3D
+var _shape: CollisionShape3D
 var _whole: Mesh
 var _teeth: Mesh
 
@@ -32,7 +33,8 @@ func setup(place: StringName, row: Dictionary, number: int) -> void:
 	size = row["size"]
 	tint = row["tint"]
 	set_meta(&"surface", "metal")
-	var shape := CollisionShape3D.new()
+	_shape = CollisionShape3D.new()
+	var shape := _shape
 	_shown = MeshInstance3D.new()
 	_shown.visibility_range_end = SEEN_FROM
 	if row.has("corners"):
@@ -73,6 +75,8 @@ func strike(at: Vector3, way: Vector3, amount: float, how: StringName) -> void:
 	broken_by = how
 	# At once, so that a shot can look past it in the same breath.
 	collision_layer = 0
+	collision_mask = 0
+	_shape.disabled = true
 	remove_from_group(&"breakable")
 	remove_from_group(&"glass_panes")
 	Still.let_go(_shown)
@@ -88,6 +92,8 @@ func mend() -> void:
 	broken = false
 	left = 0.0
 	collision_layer = 1
+	collision_mask = 1
+	_shape.disabled = false
 	add_to_group(&"breakable")
 	add_to_group(&"glass_panes")
 	_shown.mesh = _whole

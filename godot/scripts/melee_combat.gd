@@ -422,13 +422,18 @@ func _land_kick() -> void:
 	if solid:
 		_player._mark_hit(Zombie.Zone.MELEE, total)
 	else:
-		var hit: Dictionary = _player._break_ahead(ahead, KICK_REACH - 0.3, KICK_FORCE)
-		if hit.is_empty():
-			hit = _player._world_hit(_player.global_position + up * 0.9, ahead, 1.2)
-		if not hit.is_empty():
+		if _player._strike_barrel_ahead(_player.global_position + up * 0.7, ahead, KICK_REACH, KICK_FORCE):
 			solid = true
-			_sound("kick_thud", hit["position"])
-			FX.dust(_player.get_parent(), hit["position"], 0.25)
+			_sound("kick_thud", _player.global_position + ahead * 0.8)
+			FX.dust(_player.get_parent(), _player.global_position + ahead * 0.8, 0.25)
+		else:
+			var hit: Dictionary = _player._break_ahead(ahead, KICK_REACH - 0.3, KICK_FORCE)
+			if hit.is_empty():
+				hit = _player._world_hit(_player.global_position + up * 0.9, ahead, 1.2)
+			if not hit.is_empty():
+				solid = true
+				_sound("kick_thud", hit["position"])
+				FX.dust(_player.get_parent(), hit["position"], 0.25)
 	if solid:
 		_kick_held = hitstop(0.045)
 		if _player.camera_rig and _player.camera_rig.has_method("add_shake"):

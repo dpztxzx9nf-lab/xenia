@@ -297,7 +297,12 @@ func owns(node: Node) -> bool:
 	for boss in bosses:
 		if boss.is_ancestor_of(node):
 			return true
-	return node.get_parent() == convoy or bosses.has(node)
+	if convoy != null and node.get_parent() == convoy:
+		return true
+	for boss in bosses:
+		if boss == node:
+			return true
+	return false
 
 
 func strike(node: Node, amount: float, zone_hit: int = 0) -> bool:

@@ -103,6 +103,7 @@ const BONE_MAP := {
 const FINGERS := ["index", "middle", "ring", "pinky"]
 
 static var _materials: Dictionary = {}
+static var _clips: Dictionary[AnimationLibrary, AnimationLibrary] = {}  # as it came -> only what _apply_pose reads
 static var _stump: ArrayMesh
 
 var _camera_fade := false
@@ -279,6 +280,7 @@ func setup(which: int, seed_value: int = 0, camera_fade: bool = false, moves_lik
 	add_child(body)
 	_src = library.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	_anim = library.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	_trim_clips()
 	_dst = body.get_node("Skeleton") as Skeleton3D
 	var mesh_node := _dst.get_node("Body") as MeshInstance3D
 	mesh_node.set_surface_override_material(0, _material())
@@ -612,12 +614,53 @@ func chest_position() -> Vector3:
 ## Far away, a new pose every few frames looks the same and costs much less.
 var pose_every := 1:
 	set(value):
-		if value == pose_every:
-			return
 		pose_every = value
-		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if value == 1 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_drive_clips()
+## The most poses a second, or 0 for one in every frame. A game that runs slower than this skips none.
+var pose_rate := 0.0:
+	set(value):
+		pose_rate = value
+		_drive_clips()
 var _unposed := 0.0
 var _frame := randi() % 12
+var _pose_wait := randf() * 0.03  # Not all of a crowd in the same frame.
+
+
+## Whoever skips frames moves the clips on by itself.
+func _drive_clips() -> void:
+	var mode := AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE if pose_every == 1 and pose_rate <= 0.0 else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	if _anim.callback_mode_process != mode:
+		_anim.callback_mode_process = mode
+
+
+## Only the turns of the bones in BONE_MAP and the way of the hips are ever read. The library also
+## moves every finger, which cost more than all the rest.
+func _trim_clips() -> void:
+	var turns := {}
+	for source: String in BONE_MAP:
+		var bone := _src.find_bone(source)
+		while bone >= 0:
+			turns[_src.get_bone_name(bone)] = true
+			bone = _src.get_bone_parent(bone)
+	var ways := {}
+	var hip := _src.find_bone("DEF-hips")
+	while hip >= 0:
+		ways[_src.get_bone_name(hip)] = true
+		hip = _src.get_bone_parent(hip)
+	for title in _anim.get_animation_library_list():
+		var whole := _anim.get_animation_library(title)
+		if not _clips.has(whole):
+			var trimmed := AnimationLibrary.new()
+			for clip in whole.get_animation_list():
+				var copy: Animation = whole.get_animation(clip).duplicate()
+				for track in range(copy.get_track_count() - 1, -1, -1):
+					var bone := String(copy.track_get_path(track).get_concatenated_subnames())
+					if not (ways if copy.track_get_type(track) == Animation.TYPE_POSITION_3D else turns).has(bone):
+						copy.remove_track(track)
+				trimmed.add_animation(clip, copy)
+			_clips[whole] = trimmed
+		_anim.remove_animation_library(title)
+		_anim.add_animation_library(title, _clips[whole])
 
 
 func _process(delta: float) -> void:
@@ -628,11 +671,17 @@ func _process(delta: float) -> void:
 		if _flash_left <= 0.0:
 			set_process(false)
 		return
-	if pose_every > 1:
+	if pose_every > 1 or pose_rate > 0.0:
 		_unposed += delta
 		_frame += 1
-		if _frame % pose_every != 0:
-			return
+		if pose_every > 1:
+			if _frame % pose_every != 0:
+				return
+		elif not dead:
+			_pose_wait -= delta
+			if _pose_wait > 0.0:
+				return
+			_pose_wait = maxf(_pose_wait + 1.0 / pose_rate, 0.0)
 		delta = _unposed
 		_anim.advance(delta)
 	_unposed = 0.0

@@ -14,6 +14,9 @@ var hold: Holdouts
 
 func _ready() -> void:
 	Engine.max_fps = 0
+	# Three times as fast, in the same steps of a sixtieth.
+	Engine.time_scale = 3.0
+	Engine.physics_ticks_per_second = 180
 	seed(19)
 	WorldStimuli.reset()
 	Career.use_qa_account("qa_poi_holdouts")
@@ -37,12 +40,14 @@ func _ready() -> void:
 	await _check_waves()
 	await _check_crate()
 	await _check_exit()
+	for i in range(Sites.SITES.size(), hold.site_count()):
+		await _check_post(i)
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
 
 func _check_rules() -> void:
-	ok("eight major POIs have a holdout generator", hold.site_count() == 8 and Sites.SITES.size() == 8, hold.site_count())
+	ok("eight major POIs and five checkpoints have a holdout generator", hold.site_count() == 13 and Sites.SITES.size() == 8 and Sites.posts().size() == 5, hold.site_count())
 	ok("a holdout is three to five waves", hold.waves_total >= 3 and hold.waves_total <= 5, hold.waves_total)
 	ok("GL Compatibility is untouched", ProjectSettings.get_setting("rendering/renderer/rendering_method") == "gl_compatibility")
 	for i in hold.site_count():
@@ -137,6 +142,71 @@ func _check_exit() -> void:
 	ok("walking out of the POI resets the holdout", hold.phase == Holdouts.Phase.IDLE and hold.alive() == 0, [hold.phase, hold.alive()])
 	ok("exit leaves no crate behind", not hold.crate_at().is_finite())
 	ok("exit quiets the generator", not hold.flood_lit() and not hold.humming())
+
+
+## A checkpoint: it stands on the yard with room round it, the key starts it, every wave gets in
+## to it from outside, and its crate can be opened.
+func _check_post(i: int) -> void:
+	var title := Sites.title_of(i)
+	var at: Vector3 = hold.generator_at(i)
+	var turn := Basis(Vector3.UP, Sites.yaw_of(i))
+	put(at + turn * Vector3(0.0, 0.15, -1.6))
+	await ticks(20)
+	var space: PhysicsDirectSpaceState3D = p.get_world_3d().direct_space_state
+	for spot: Vector3 in [at, Sites.crate_of(i)]:
+		var down := PhysicsRayQueryParameters3D.create(p.zone.to_global(spot + Vector3.UP * 0.6), p.zone.to_global(spot + Vector3.DOWN * 0.6), 1)
+		var hit := space.intersect_ray(down)
+		ok("%s: it stands on the yard" % title, not hit.is_empty() and absf(p.zone.to_local(hit["position"]).y - spot.y) < 0.06, hit.get("position"))
+	ok("%s: nothing stands in it" % title, _room(at, Vector3(1.6, 1.6, 1.1), turn) and _room(Sites.crate_of(i), Vector3(1.2, 0.8, 0.8), turn))
+	for n in Sites.POST_WAYS.size():
+		ok("%s: way in %d is open" % [title, n], _room(Sites.way_in(i, n, 8), Vector3(0.7, 1.4, 0.7), turn))
+	face(p.zone.to_global(at) - p.player.global_position)
+	await ticks(6)
+	ok("%s: the key is for the generator" % title, hold.offered().ends_with("START HOLDOUT GENERATOR"), hold.offered())
+	await press()
+	ok("%s: and starts it" % title, hold.running() and hold.active == i and hold.flood_lit(), hold.phase)
+	while hold.running():
+		if hold.phase == Holdouts.Phase.LIVE and hold.wave in [1, 4]:
+			await _let_in(title)
+		if hold.phase == Holdouts.Phase.LIVE:
+			hold.clear_wave()
+		await ticks(6)
+	ok("%s: it is held after four waves" % title, hold.phase == Holdouts.Phase.DONE, [hold.phase, hold.wave])
+	ok("%s: the crate has army kit" % title, hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "armor") and hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "rounds"), hold.crate_loot)
+	put(hold.crate_at() + turn * Vector3(0.0, 0.15, -1.3))
+	await ticks(10)
+	var cash_before: int = p.trading.cash
+	await press()
+	await ticks(6)
+	ok("%s: the crate opens and it is quiet again" % title, p.trading.cash > cash_before and hold.phase == Holdouts.Phase.IDLE, [hold.phase, p.trading.cash - cash_before])
+
+
+## Waits for the whole wave to get to somebody at the generator.
+func _let_in(title: String) -> void:
+	var came := {}
+	var all: Array = hold.pack + hold.infected
+	for step in 45 * 60:
+		p.player.health = 100.0
+		for zombie: Variant in all:
+			if is_instance_valid(zombie) and not zombie.dead and zombie.global_position.distance_to(p.player.global_position) < 3.4:
+				came[zombie] = true
+		if came.size() == all.size():
+			break
+		await get_tree().physics_frame
+	var lost := all.filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and not came.has(zombie)).map(func(zombie: Node3D) -> Vector3: return Basis(Vector3.UP, -Sites.yaw_of(hold.active)) * (p.zone.to_local(zombie.global_position) - hold.generator_at(hold.active)) + Sites.POST_AT)
+	ok("%s: all of wave %d gets in" % [title, hold.wave], came.size() == all.size(), lost)
+
+
+## Nothing solid in a box that stands on this spot.
+func _room(at: Vector3, size: Vector3, turn: Basis) -> bool:
+	var box := BoxShape3D.new()
+	box.size = size
+	var look := PhysicsShapeQueryParameters3D.new()
+	look.shape = box
+	look.collision_mask = 1
+	look.exclude = [p.player.get_rid()]
+	look.transform = Transform3D(turn, p.zone.to_global(at + Vector3.UP * (size.y * 0.5 + 0.35)))
+	return p.get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty()
 
 
 func press() -> void:

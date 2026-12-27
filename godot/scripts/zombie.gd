@@ -66,6 +66,8 @@ const FLANK_ROUNDS := 2
 const AMBUSH_RANGE := 16.0
 const AMBUSH_SPEED := 5.4
 const AMBUSH_TIME := 1.6  # At least. From further off it runs for as long as it takes.
+const DOORS_EVERY := 12  # Physics steps between looks at which doors are near.
+const DOORS_WITHIN := 6.0  # Three metres, and what the quickest covers in that time.
 const STUCK_AFTER := 0.7  # Seconds of walking into something before it steps round.
 const SIDESTEP := 0.9  # The first time. A parked car takes longer than a crate.
 const SIDESTEP_MOST := 3.0
@@ -123,6 +125,8 @@ const LOOKS := {
 
 const LEAN := [Humanoid.Look.JOGGER, Humanoid.Look.RUNNER]
 
+var _doors: Array[Node3D] = []
+var _doors_due := 0
 var player: Node3D
 var kind := Kind.WALKER
 var arena_speed := 0.0
@@ -1350,8 +1354,8 @@ func _blocking_barricade() -> Node:
 			hit = get_world_3d().direct_space_state.intersect_ray(query)
 			if hit.get("collider") == low and global_position.distance_to(hit["position"]) <= HIT_REACH:
 				return low
-	for door in get_tree().get_nodes_in_group("hinged_doors"):
-		if door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, goal):
+	for door: Variant in _doors_near():
+		if is_instance_valid(door) and door.is_inside_tree() and door.global_position.distance_squared_to(global_position) < 9.0 and door.stands_between(global_position, goal):
 			return door
 	for node in get_tree().get_nodes_in_group("barricades"):
 		if node is Node3D and global_position.distance_to(node.global_position) <= HIT_REACH + 0.55:
@@ -1360,6 +1364,18 @@ func _blocking_barricade() -> Node:
 			if gap.length() > 0.2 and to_wall.length() > 0.05 and gap.normalized().dot(to_wall.normalized()) > 0.35:
 				return node
 	return null
+
+
+## The doors it could come to before it looks again. There are dozens in the world, and it asks in every step.
+func _doors_near() -> Array[Node3D]:
+	var now := Engine.get_physics_frames()
+	if now >= _doors_due:
+		_doors_due = now + DOORS_EVERY + randi() % 4
+		_doors.clear()
+		for door: Node3D in get_tree().get_nodes_in_group("hinged_doors"):
+			if door.global_position.distance_squared_to(global_position) < DOORS_WITHIN * DOORS_WITHIN:
+				_doors.append(door)
+	return _doors
 
 
 func _can_reach(reach: float) -> bool:

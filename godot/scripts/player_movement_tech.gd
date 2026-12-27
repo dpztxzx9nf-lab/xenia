@@ -17,15 +17,31 @@ const SLIDE_END_SPEED := 2.15
 const SLIDE_TIME_FLAT := 0.86
 const SLIDE_TIME_MIN := 0.75
 const SLIDE_TIME_MAX := 0.95
-const SLIDE_CANCEL_LOCK := 0.08
+const SLIDE_CANCEL_LOCK := 0.05
+const SLIDE_FOV_DIP := 3.1
 const DIVE_HOLD := 0.18
 const DIVE_UP := 2.85
-const DIVE_SKID := 0.35
-const DIVE_RECOVER := 0.25
+const DIVE_SKID := 0.32
+const DIVE_RECOVER := 0.22
+const DIVE_RECOVER_MOVE := 0.12
+const DIVE_FOV_DIP := 2.2
 const DIVE_POSE_IN := 0.10  # Seconds from the stride into the flying pose.
 const CLIMB_POSE_IN := 0.07
+const CAMERA_DIP_IN := 20.0
+const CAMERA_RISE := 11.0
+const FOV_IN := 16.0
+const FOV_OUT := 9.0
 const DUST_LIFE := 0.42
 const Parkour := preload("res://scripts/parkour_mantle.gd")
+const Surface := preload("res://scripts/surface_kind.gd")
+const DUST_TINT := {
+	"dirt": Color(0.55, 0.46, 0.32, 0.74),
+	"grass": Color(0.42, 0.48, 0.28, 0.70),
+	"concrete": Color(0.62, 0.62, 0.60, 0.68),
+	"wood": Color(0.50, 0.38, 0.24, 0.72),
+	"metal": Color(0.58, 0.60, 0.62, 0.55),
+	"flesh": Color(0.55, 0.48, 0.36, 0.60),
+}
 
 enum Move { NONE, SLIDE, DIVE_AIR, DIVE_SKID, DIVE_RECOVER, VAULT, MANTLE }
 
@@ -33,9 +49,11 @@ var body: CharacterBody3D
 var state := Move.NONE
 var camera_drop := 0.0
 var camera_roll := 0.0
+var fov_dip := 0.0
 var pose_kind := ""
 var pose_weight := 0.0
 var low_stance := false
+var slide_surface := "dirt"
 var parkour := Parkour.new()
 ## A sprint goes over low obstacles by itself, without the jump key.
 var auto_vault := false
@@ -58,6 +76,9 @@ var _consumed_jump := false
 var _force_crouch := false
 var _block_sprint := false
 var _stand_until_crouch_up := false
+var _cancel_hold := 0.0
+var _dust_mat: StandardMaterial3D
+var _fov_applied := 0.0
 
 
 func setup(player: CharacterBody3D) -> void:
@@ -70,6 +91,7 @@ func setup(player: CharacterBody3D) -> void:
 	_build_dust()
 	_build_audio()
 	_ensure_dive_action()
+	process_priority = 120
 
 
 func reset() -> void:
@@ -84,13 +106,17 @@ func reset() -> void:
 	_force_crouch = false
 	_block_sprint = false
 	_stand_until_crouch_up = false
+	_cancel_hold = 0.0
 	camera_drop = 0.0
 	camera_roll = 0.0
+	fov_dip = 0.0
 	pose_kind = ""
 	pose_weight = 0.0
 	low_stance = false
+	slide_surface = "dirt"
 	_set_capsule(STAND_HEIGHT)
 	_apply_pose()
+	_restore_fov()
 
 
 func busy() -> bool:
@@ -98,7 +124,9 @@ func busy() -> bool:
 
 
 func blocks_sprint() -> bool:
-	return _block_sprint or state in [Move.SLIDE, Move.DIVE_AIR, Move.DIVE_SKID, Move.DIVE_RECOVER, Move.VAULT, Move.MANTLE]
+	if state == Move.DIVE_RECOVER:
+		return not _dive_recover_can_sprint()
+	return _block_sprint or state in [Move.SLIDE, Move.DIVE_AIR, Move.DIVE_SKID, Move.VAULT, Move.MANTLE]
 
 
 func wants_crouch() -> bool:
@@ -117,10 +145,13 @@ func filter_crouch(delta: float, crouch_held: bool, sprinting: bool, locked: boo
 		_crouch_was = crouch_held
 		return crouch_held
 	if _stand_until_crouch_up:
-		if not crouch_held:
+		# A cancel stands the player. Holding crouch after a short beat is ordinary crouch,
+		# so the key never sticks them upright.
+		if not crouch_held or _cancel_hold <= 0.0:
 			_stand_until_crouch_up = false
-		_crouch_was = crouch_held
-		return false
+		else:
+			_crouch_was = crouch_held
+			return false
 	if state == Move.SLIDE:
 		if crouch_held and not _crouch_was and _slide_age >= SLIDE_CANCEL_LOCK:
 			_cancel_slide(false)
@@ -164,7 +195,9 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 			reset()
 		return {}
 	_recover_left = maxf(_recover_left - delta, 0.0)
-	_block_sprint = _recover_left > 0.0 or state in [Move.DIVE_AIR, Move.DIVE_SKID, Move.DIVE_RECOVER, Move.VAULT, Move.MANTLE]
+	_cancel_hold = maxf(_cancel_hold - delta, 0.0)
+	_block_sprint = _recover_left > 0.0 or state in [Move.DIVE_AIR, Move.DIVE_SKID, Move.VAULT, Move.MANTLE] \
+			or (state == Move.DIVE_RECOVER and not _dive_recover_can_sprint())
 	if state == Move.NONE and not locked:
 		_try_dive_key(forward)
 		_try_climb(up, forward, wish)
@@ -179,18 +212,19 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 		Move.DIVE_AIR:
 			handled = _tick_dive_air(delta, up)
 		Move.DIVE_SKID:
-			handled = _tick_dive_skid(delta, up)
+			handled = _tick_dive_skid(delta, up, wish)
 		Move.DIVE_RECOVER:
 			handled = _tick_dive_recover(delta, up, wish)
 		Move.VAULT, Move.MANTLE:
 			handled = _tick_climb(delta)
 		_:
 			_ease_camera(delta, 0.0, 0.0)
+			_ease_fov(delta, 0.0)
 			if not _stealth_holds_capsule():
-				_set_capsule_toward(STAND_HEIGHT, delta, 14.0 * SkillTrees.modifier("slide_recovery_mult"))
+				_set_capsule_toward(STAND_HEIGHT, delta, 16.0 * SkillTrees.modifier("slide_recovery_mult"))
 			low_stance = false
 			pose_kind = ""
-			pose_weight = move_toward(pose_weight, 0.0, delta / 0.12)
+			pose_weight = move_toward(pose_weight, 0.0, delta / 0.10)
 	_apply_pose()
 	return handled
 
@@ -211,6 +245,10 @@ func after_move(delta: float, up: Vector3) -> void:
 	_update_dust(delta)
 	if body.camera_rig and body.camera_rig.has_method("set_move_tech"):
 		body.camera_rig.set_move_tech(camera_drop, camera_roll)
+
+
+func _process(_delta: float) -> void:
+	_apply_fov()
 
 
 func jump_cancel_wanted() -> bool:
@@ -358,9 +396,9 @@ func _start_slide() -> void:
 	low_stance = true
 	_force_crouch = false
 	_set_capsule(SLIDE_HEIGHT)
+	_read_slide_surface()
 	_burst_dust(10, 0.55)
 	_play("slide")
-	_ease_camera(0.0, EYE_HEIGHT * (1.0 - SLIDE_EYE), SLIDE_ROLL)
 
 
 func _cancel_slide(jumped: bool) -> void:
@@ -383,12 +421,11 @@ func _cancel_slide(jumped: bool) -> void:
 	_force_crouch = false
 	_pending_sprint_crouch = false
 	_stand_until_crouch_up = not jumped
+	_cancel_hold = 0.10 if not jumped else 0.0
 	if _can_stand():
 		_set_capsule(STAND_HEIGHT)
-	camera_drop = 0.0
-	camera_roll = 0.0
+	# Leave the dip in place so the camera and FOV rise with the body.
 	pose_kind = ""
-	pose_weight = 0.0
 	_apply_pose()
 
 
@@ -402,7 +439,6 @@ func _end_slide(keep_crouch: bool) -> void:
 		_set_capsule(SLIDE_HEIGHT)
 	else:
 		_set_capsule(STAND_HEIGHT)
-	camera_roll = 0.0
 
 
 func _tick_slide(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
@@ -431,11 +467,13 @@ func _tick_slide(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 		radial -= gravity * delta
 	else:
 		radial = minf(radial, 0.0)
-	_set_capsule_toward(SLIDE_HEIGHT, delta, 18.0)
+	_set_capsule_toward(SLIDE_HEIGHT, delta, 20.0)
 	_ease_camera(delta, EYE_HEIGHT * (1.0 - SLIDE_EYE), SLIDE_ROLL)
+	_ease_fov(delta, SLIDE_FOV_DIP)
+	_read_slide_surface()
 	low_stance = true
 	pose_kind = "slide"
-	pose_weight = move_toward(pose_weight, 1.0, delta / 0.08)
+	pose_weight = move_toward(pose_weight, 1.0, delta / 0.07)
 	if _slide_age >= 0.18 and (planar.length() <= SLIDE_END_SPEED or _slide_age >= SLIDE_TIME_MAX + 0.35):
 		var held := Input.is_action_pressed("crouch")
 		_end_slide(held)
@@ -456,6 +494,7 @@ func _start_dive() -> void:
 	_dive_age = 0.0
 	low_stance = true
 	_set_capsule(DIVE_HEIGHT)
+	_read_slide_surface()
 	_burst_dust(6, 0.35)
 	_play("dive")
 	pose_kind = "dive"
@@ -469,6 +508,7 @@ func _tick_dive_air(delta: float, up: Vector3) -> Dictionary:
 	var radial: float = body.velocity.dot(up) - float(body.GRAVITY) * delta
 	_set_capsule_toward(DIVE_HEIGHT, delta, 16.0)
 	_ease_camera(delta, EYE_HEIGHT * (1.0 - DIVE_EYE), 0.0)
+	_ease_fov(delta, DIVE_FOV_DIP)
 	low_stance = true
 	pose_kind = "dive"
 	pose_weight = move_toward(pose_weight, 1.0, delta / DIVE_POSE_IN)
@@ -492,51 +532,60 @@ func _land_dive(up: Vector3) -> void:
 		body.camera_rig.add_shake(0.028, 0.016, 10.0)
 
 
-func _tick_dive_skid(delta: float, up: Vector3) -> Dictionary:
+func _tick_dive_skid(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 	_dive_age += delta
 	var planar: Vector3 = body.velocity.slide(up)
 	planar = planar.move_toward(Vector3.ZERO, (float(body.SPRINT_SPEED) / DIVE_SKID) * delta)
 	var radial: float = 0.0 if body.is_on_floor() else body.velocity.dot(up) - float(body.GRAVITY) * delta
 	_set_capsule_toward(DIVE_HEIGHT, delta, 18.0)
 	_ease_camera(delta, EYE_HEIGHT * (1.0 - DIVE_EYE), 0.0)
+	_ease_fov(delta, DIVE_FOV_DIP * 0.55)
 	low_stance = true
 	pose_kind = "prone"
 	pose_weight = 1.0
-	if _dive_age >= DIVE_SKID:
+	var moving := wish.length() > 0.18
+	if _dive_age >= DIVE_SKID or (moving and _dive_age >= 0.16):
 		state = Move.DIVE_RECOVER
 		_dive_age = 0.0
-		_recover_left = DIVE_RECOVER
-		_block_sprint = true
+		_recover_left = DIVE_RECOVER_MOVE if moving else DIVE_RECOVER
+		_block_sprint = not moving
 	return {"override": true, "tangent": planar, "radial": radial, "crouching": true, "sprinting": false}
 
 
 func _tick_dive_recover(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 	_dive_age += delta
 	var held := Input.is_action_pressed("crouch")
+	var moving := wish.length() > 0.18
+	var sprinting := moving and not held and Input.is_action_pressed("sprint") and _dive_recover_can_sprint()
 	var planar: Vector3 = body.velocity.slide(up)
-	var speed: float = body.CROUCH_SPEED if held else body.WALK_SPEED
+	var speed: float = body.CROUCH_SPEED if held else (body.SPRINT_SPEED if sprinting else body.WALK_SPEED)
 	var target := wish * speed
 	planar = planar.move_toward(target, float(body.ACCEL) * delta)
 	var radial: float = 0.0 if body.is_on_floor() else body.velocity.dot(up) - float(body.GRAVITY) * delta
 	if held:
-		_set_capsule_toward(SLIDE_HEIGHT, delta, 12.0)
+		_set_capsule_toward(SLIDE_HEIGHT, delta, 14.0)
 		_ease_camera(delta, 0.30, 0.0)
+		_ease_fov(delta, 0.6)
 		low_stance = true
 		_force_crouch = true
 	else:
 		if _can_stand():
-			_set_capsule_toward(STAND_HEIGHT, delta, 10.0 * SkillTrees.modifier("slide_recovery_mult"))
+			_set_capsule_toward(STAND_HEIGHT, delta, 12.0 * SkillTrees.modifier("slide_recovery_mult"))
 		_ease_camera(delta, 0.0, 0.0)
+		_ease_fov(delta, 0.0)
 		low_stance = false
 		_force_crouch = false
 	# Up off the belly into a crouch or a stand, never by way of the slide's kicked-out legs.
 	pose_kind = "prone"
-	pose_weight = move_toward(pose_weight, 0.0, delta / DIVE_RECOVER)
-	if _dive_age >= DIVE_RECOVER:
+	var recover_for := DIVE_RECOVER_MOVE if moving or held else DIVE_RECOVER
+	pose_weight = move_toward(pose_weight, 0.0, delta / recover_for)
+	if _dive_age >= recover_for or (sprinting and _dive_age >= 0.08 and pose_weight < 0.35):
 		state = Move.NONE
+		_recover_left = 0.0
+		_block_sprint = false
 		if not held and _can_stand():
 			_set_capsule(STAND_HEIGHT)
-	return {"override": true, "tangent": planar, "radial": radial, "crouching": held, "sprinting": false}
+	return {"override": true, "tangent": planar, "radial": radial, "crouching": held, "sprinting": sprinting}
 
 
 func _start_climb(ledge: Dictionary) -> void:
@@ -554,6 +603,7 @@ func _tick_climb(delta: float) -> Dictionary:
 	var up: Vector3 = body.up_direction
 	var velocity := parkour.advance(delta)
 	_ease_camera(delta, parkour.camera_drop, parkour.camera_roll)
+	_ease_fov(delta, 0.0)
 	pose_kind = "mantle" if state == Move.MANTLE else "vault"
 	# In from the stride, and out of it again to stand on the top.
 	pose_weight = move_toward(pose_weight, 1.0, delta / CLIMB_POSE_IN)
@@ -600,13 +650,79 @@ func _set_capsule_toward(height: float, delta: float, rate: float) -> void:
 	_set_capsule(lerpf(_capsule.height, height, 1.0 - exp(-rate * delta)))
 
 
+func _dive_recover_can_sprint() -> bool:
+	if state != Move.DIVE_RECOVER or body == null:
+		return false
+	if Input.is_action_pressed("crouch"):
+		return false
+	return Input.is_action_pressed("sprint") and Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.15 \
+			and _dive_age >= 0.05
+
+
 func _ease_camera(delta: float, drop: float, roll: float) -> void:
 	if delta <= 0.0:
 		camera_drop = drop
 		camera_roll = roll
 		return
-	camera_drop = lerpf(camera_drop, drop, 1.0 - exp(-16.0 * delta))
+	var drop_rate := CAMERA_DIP_IN if drop > camera_drop else CAMERA_RISE
+	camera_drop = lerpf(camera_drop, drop, 1.0 - exp(-drop_rate * delta))
 	camera_roll = lerpf(camera_roll, roll, 1.0 - exp(-14.0 * delta))
+
+
+func _ease_fov(delta: float, dip: float) -> void:
+	if delta <= 0.0:
+		fov_dip = dip
+		return
+	var rate := FOV_IN if dip > fov_dip else FOV_OUT
+	fov_dip = lerpf(fov_dip, dip, 1.0 - exp(-rate * delta))
+
+
+func _camera_node() -> Camera3D:
+	if body == null or body.camera_rig == null:
+		return null
+	var cam: Variant = body.camera_rig.get("camera")
+	return cam as Camera3D if cam is Camera3D else null
+
+
+func _apply_fov() -> void:
+	var cam := _camera_node()
+	if cam == null:
+		return
+	# The orbit camera writes the framed FOV first. This only dips it for the slide.
+	if fov_dip <= 0.02:
+		_fov_applied = 0.0
+		return
+	if body.has_method("is_aiming") and body.is_aiming():
+		_fov_applied = 0.0
+		return
+	_fov_applied = fov_dip
+	cam.fov = clampf(cam.fov - fov_dip, 5.0, 130.0)
+
+
+func _restore_fov() -> void:
+	_fov_applied = 0.0
+
+
+func _read_slide_surface() -> void:
+	if body == null:
+		return
+	var up: Vector3 = body.up_direction
+	var space := body.get_world_3d().direct_space_state
+	var from := body.global_position + up * 0.35
+	var to := body.global_position - up * 0.45
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	query.exclude = [body.get_rid()]
+	var hit := space.intersect_ray(query)
+	var collider: Object = hit.get("collider") if not hit.is_empty() else null
+	var normal: Vector3 = hit.get("normal", up) if not hit.is_empty() else up
+	slide_surface = Surface.read(collider, normal, up)
+	_tint_dust()
+
+
+func _tint_dust() -> void:
+	if _dust_mat == null:
+		return
+	_dust_mat.albedo_color = DUST_TINT.get(slide_surface, DUST_TINT["dirt"])
 
 
 func _apply_pose() -> void:
@@ -637,19 +753,21 @@ func _build_dust() -> void:
 	mesh.radius = 0.045
 	mesh.height = 0.09
 	_dust.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.48, 0.36, 0.72)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_dust.material_override = mat
+	_dust_mat = StandardMaterial3D.new()
+	_dust_mat.albedo_color = DUST_TINT["dirt"]
+	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dust.material_override = _dust_mat
 	add_child(_dust)
 
 
 func _burst_dust(amount: int, energy: float) -> void:
 	if _dust == null or body == null:
 		return
+	_tint_dust()
 	_dust.amount = amount
 	_dust.initial_velocity_max = 1.2 + energy
+	_dust.spread = 36.0 if slide_surface in ["concrete", "metal"] else 52.0
 	_dust.global_position = body.global_position + body.up_direction * 0.08
 	_dust.restart()
 	_dust.emitting = true
@@ -657,6 +775,8 @@ func _burst_dust(amount: int, energy: float) -> void:
 
 func _update_dust(_delta: float) -> void:
 	if _dust and body and state in [Move.SLIDE, Move.DIVE_SKID] and _planar_speed() > 2.4:
+		if state == Move.SLIDE:
+			_read_slide_surface()
 		if not _dust.emitting:
 			_burst_dust(8, 0.4)
 

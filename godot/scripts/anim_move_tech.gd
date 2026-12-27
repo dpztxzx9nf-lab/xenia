@@ -163,6 +163,10 @@ func _prone(w: float, diving: bool) -> void:
 	var pelvis := bone("pelvis")
 	var want := lerpf(DIVE_PELVIS_Y, PRONE_PELVIS_Y, _flat)
 	var pitch := lerpf(DIVE_PITCH, PRONE_PITCH, _flat)
+	# Getting up keeps the belly-down legs from the dive fix, and lifts the hips first.
+	if not diving:
+		want += (1.0 - w) * 0.16
+		pitch = lerpf(pitch, -0.55, (1.0 - w) * 0.45)
 	var target := pelvis + up * (want - height_of(pelvis))
 	move_pelvis_to(target, w)
 	turn("pelvis", right, pitch * w)

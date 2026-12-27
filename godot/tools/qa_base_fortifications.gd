@@ -166,11 +166,10 @@ func _check_wire() -> void:
 func _check_tower() -> void:
 	var tower := f.tower_of(HERE)
 	hour(23.0)
-	await stand(HERE, Slots.TOWER + Vector3(0, 0.1, 1.55))
+	await stand(HERE, Slots.TOWER + Forts.Tower.SWITCH + Vector3(0, 0.1, 0))
 	ok("the floodlight starts off", not tower.lit and tower.glow() == 0.0)
+	ok("its switch is on offer", p.clan_bases.offered().ends_with("Floodlight: On"), p.clan_bases.offered())
 	await press_interact()
-	if not tower.lit:
-		tower.set_lit(true)
 	tower.report()
 	ok("the floodlight switches on", tower.lit and tower.glow() > 1.2, tower.glow())
 	ok("and throws real light", (tower.get_node(^"Flood/Beam") as SpotLight3D).visible)
@@ -182,6 +181,11 @@ func _check_tower() -> void:
 	p._snap_footing()
 	await both(3)
 	ok("the watchtower ladder is in reach", ladder.gap_to(p.player) < INF, ladder.gap_to(p.player))
+	ok("and is what the key is for there, not the floodlight", p.landmarks.offered().ends_with("Climb Ladder") and p.clan_bases.offered() == "", [p.landmarks.offered(), p.clan_bases.offered()])
+	await press_interact()
+	ok("so the key climbs and leaves the light alone", p.player.traversal == ladder and tower.lit)
+	p.player.let_go(Vector3.ZERO)
+	await both(3)
 	tower.set_lit(false)
 	ok("switching it off ends the beam", not tower.lit)
 

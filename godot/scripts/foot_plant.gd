@@ -245,10 +245,11 @@ static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: 
 		knee_way = knee_way.normalized().slerp(elbow.slide(way).normalized(), firm)
 	else:
 		# A leg close to straight hardly shows which way its knee goes, so tell it: it hinges
-		# about the line through the hips, ahead of a hanging leg and on top of a raised one.
+		# about the thigh's own axis, ahead of a hanging leg and on top of a raised one.
 		var bent := knee_way.length()
 		if bent < 0.05:
-			knee_way += way.cross(Vector3.RIGHT) * (0.05 - bent)
+			var hinge := thigh.basis * (skeleton.get_bone_global_rest(first).basis.inverse() * Vector3.RIGHT)
+			knee_way += way.cross(hinge) * (0.05 - bent)
 	if knee_way.length_squared() < 0.000001:
 		return reaches
 	var knee := thigh.origin + way * along + knee_way.normalized() * sqrt(maxf(upper * upper - along * along, 0.0))

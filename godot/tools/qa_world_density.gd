@@ -222,7 +222,20 @@ func _check_layout() -> void:
 	var stops := d.stops.stops
 	var gas := stops.filter(func(stop: Dictionary) -> bool: return stop["kind"] == Plan.Stop.GAS)
 	ok("three or four filling stations", gas.size() in [3, 4], gas.size())
-	ok("four to six diners, motels and rows of houses", stops.size() - gas.size() in [4, 5, 6], stops.size() - gas.size())
+	for kind: int in Plan.Stop.values():
+		var some := stops.filter(func(stop: Dictionary) -> bool: return stop["kind"] == kind)
+		ok("%s: at least two" % Plan.Stop.keys()[kind].to_lower(), some.size() >= 2, some.size())
+	var reached := {}
+	for stop in d.plan.stops:
+		reached[stop["road"]] = true
+	ok("some beside every road", reached.size() == field.roads.lines.size(), reached.keys())
+	# From every side of every pole, so across the edges of the squares they are looked up in too.
+	var missed := 0
+	for pole in d.plan.poles:
+		for turn in 8:
+			var off := Vector2.from_angle(turn * TAU / 8.0) * (Plan.MOST_ASKED + 0.4)
+			missed += int(not d.plan.is_taken(pole["at"].x + off.x, pole["at"].z + off.y, Plan.MOST_ASKED))
+	ok("the widest radius asked for finds every pole", missed == 0, missed)
 	var spawn: Vector3 = p.zone.to_local(p.player.spawn_point)
 	for stop in stops:
 		var area: Rect2 = Plan.GROUNDS[stop["kind"]]
@@ -365,7 +378,7 @@ func _check_stop(stop: Dictionary) -> void:
 	# In through the front door.
 	var door: Door = near(stop["doors"], frame * Vector3(0, 1, 6))
 	await stand(door, 0.0, 1.3)
-	ok("%s: the door has the key" % id, n.offered().begins_with("Open Door"), n.offered())
+	ok("%s: the door has the key" % id, n.offered().ends_with("Open Door"), n.offered())
 	await press()
 	ok("%s: and opens" % id, await until(func() -> bool: return door.swung() > 1.5, 1.5), door.swung())
 	Input.action_press("move_forward")
@@ -427,6 +440,7 @@ func _check_pump(stop: Dictionary) -> void:
 	await frames(2)
 	var offered: String = p.props.hud.offered()
 	await press()
+	await until(func() -> bool: return car.fuel > 99.0, 12.0)
 	ok("%s: and fills up and mends a vehicle on the key" % stop["id"], offered.ends_with("] Refuel & Repair Vehicle") and car.fuel > 99.0 and car.health == 100.0, [offered, car.fuel, car.health])
 	car.global_position += turn * Vector3(0, 0, 30.0)
 	car.settle()

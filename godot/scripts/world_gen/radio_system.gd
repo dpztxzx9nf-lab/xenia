@@ -4,7 +4,7 @@ extends Node3D
 ##
 ## [N] tap powers the set and cycles Off → 121.5 → 162.4 → 146.5 → Off.
 ## Hold [N] switches Speaker (loud, zombies hear the squelch) and Earpiece (quiet).
-## On the squad channel, [J] [K] [U] [I] send Need backup, Moving to extract,
+## On the squad channel, [J] [K] ['] [I] send Need backup, Moving to extract,
 ## Hostiles spotted and All clear.
 
 const Hud := preload("res://scripts/world_gen/radio_hud.gd")
@@ -15,7 +15,7 @@ const Extract := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 
 const RADIO_KEY := KEY_N
 const HOLD := 0.42
-const CALLOUT_KEYS := {KEY_J: "backup", KEY_K: "extract", KEY_U: "hostiles", KEY_I: "clear"}
+const CALLOUT_KEYS := {KEY_J: "backup", KEY_K: "extract", KEY_APOSTROPHE: "hostiles", KEY_I: "clear"}
 const CALLOUTS := {
 	"backup": "Need backup",
 	"extract": "Moving to extract",
@@ -117,7 +117,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Someone who has put one of their own controls on N, J, K, U or I keeps it.
+## Someone who has put one of their own controls on N, J, K, ' or I keeps it.
 func _is_bound(event: InputEvent) -> bool:
 	if event is InputEventKey and (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
 		return true
@@ -457,7 +457,7 @@ func _refresh_bulletin(force_squelch: bool) -> void:
 			traffic = "RX"
 		3:
 			if squad_line == "":
-				next = "146.5 standing by — [J] backup  [K] extract  [U] hostiles  [I] clear"
+				next = "146.5 standing by — [J] backup  [K] extract  ['] hostiles  [I] clear"
 				traffic = "STATIC"
 			else:
 				next = squad_line

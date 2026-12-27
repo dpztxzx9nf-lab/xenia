@@ -14,7 +14,7 @@ const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Rally := preload("res://scripts/world_activities/rally_route.gd")
 const Substations := preload("res://scripts/fire_grid/substation_mesh.gd")
 
-enum Stop { GAS, DINER, MOTEL, HOUSES }
+enum Stop { GAS, DINER, MOTEL, HOUSES, SCRAPYARD, CHECKPOINT, FARM, RANGER, SHOP }
 
 # The railway
 
@@ -76,12 +76,41 @@ const STOPS: Array[Array] = [
 	[&"bay_gas", Stop.GAS, "BAY GAS", &"bay_highway", 214, [P.TEAL]],
 	[&"bay_houses", Stop.HOUSES, "", &"bay_highway", 324, [[P.WHITE, P.BRICK, P.NAVY], [P.MUSTARD, P.SLATE, P.WHITE], [P.WHITE, P.GREEN, P.RED]]],
 	[&"coast_diner", Stop.DINER, "KELP DINER", &"coast_highway", 64, []],
+	[&"valley_checkpoint", Stop.CHECKPOINT, "CHECKPOINT 1", &"valley_highway", 30, []],
+	[&"valley_farm", Stop.FARM, "", &"valley_highway", 148, [P.BRICK, P.SLATE, P.CREAM, P.TEAL]],
+	[&"valley_shop", Stop.SHOP, "PINE GOODS", &"valley_highway", 202, [P.CREAM, P.GREEN]],
+	[&"valley_yard", Stop.SCRAPYARD, "VALLEY SCRAP", &"valley_highway", 284, [P.ORANGE]],
+	[&"valley_ranger", Stop.RANGER, "RANGERS", &"valley_highway", 175, []],
+	[&"scrub_farm", Stop.FARM, "", &"scrubland_highway", 40, [P.ADOBE, P.BRICK, P.WHITE, P.NAVY]],
+	[&"scrub_yard", Stop.SCRAPYARD, "ROUTE SALVAGE", &"scrubland_highway", 72, [P.TEAL]],
+	[&"scrub_clinic", Stop.SHOP, "CLINIC", &"scrubland_highway", 103, [P.WHITE, P.RED]],
+	[&"scrub_checkpoint", Stop.CHECKPOINT, "CHECKPOINT 2", &"scrubland_highway", 364, []],
+	[&"mesa_shop", Stop.SHOP, "MESA PARTS", &"red_mesa_highway", 54, [P.ADOBE, P.TEAL]],
+	[&"mesa_yard", Stop.SCRAPYARD, "MESA SCRAP", &"red_mesa_highway", 119, [P.RED]],
+	[&"mesa_checkpoint", Stop.CHECKPOINT, "CHECKPOINT 3", &"red_mesa_highway", 228, []],
+	[&"bay_farm", Stop.FARM, "", &"bay_highway", 46, [P.RED, P.SLATE, P.WHITE, P.GREEN]],
+	[&"bay_shop", Stop.SHOP, "BAY OUTFITTERS", &"bay_highway", 86, [P.SKY, P.NAVY]],
+	[&"bay_ranger", Stop.RANGER, "RANGERS", &"bay_highway", 179, []],
+	[&"bay_clinic", Stop.SHOP, "CLINIC", &"bay_highway", 252, [P.WHITE, P.TEAL]],
+	[&"bay_yard", Stop.SCRAPYARD, "BAY SCRAP", &"bay_highway", 285, [P.NAVY]],
+	[&"bay_checkpoint", Stop.CHECKPOINT, "CHECKPOINT 4", &"bay_highway", 364, []],
+	[&"harbor_farm", Stop.FARM, "", &"bay_highway", 410, [P.SAGE, P.SLATE, P.CREAM, P.ORANGE]],
+	[&"coast_ranger", Stop.RANGER, "RANGERS", &"coast_highway", 25, []],
+	[&"camp_farm", Stop.FARM, "", &"camp_road", 58, [P.TIMBER, P.GREEN, P.MUSTARD, P.BRICK]],
+	[&"camp_ranger", Stop.RANGER, "RANGERS", &"camp_road", 143, []],
+	[&"camp_shop", Stop.SHOP, "TRAIL SUPPLY", &"camp_road", 190, [P.TIMBER_LIGHT, P.GREEN]],
+	[&"timber_checkpoint", Stop.CHECKPOINT, "CHECKPOINT 5", &"timber_road", 220, []],
+	[&"lookout_ranger", Stop.RANGER, "RANGERS", &"lookout_fire_road", 22, []],
 ]
 ## How far the middle of a stop is from the edge of the paving, and the ground it takes up.
-const SETBACK: Array[float] = [16.0, 17.6, 16.4, 15.4]
-const GROUNDS: Array[Rect2] = [Rect2(-18.5, -18.0, 34.0, 31.0), Rect2(-15.0, -13.0, 28.0, 27.5), Rect2(-15.5, -11.0, 31.0, 24.0), Rect2(-31.0, -13.0, 62.0, 26.0)]
+const SETBACK: Array[float] = [16.0, 17.6, 16.4, 15.4, 17.0, 17.0, 17.0, 17.0, 17.0]
+const YARD := Rect2(-18.6, -14.6, 37.2, 27.6)
+const GROUNDS: Array[Rect2] = [Rect2(-18.5, -18.0, 34.0, 31.0), Rect2(-15.0, -13.0, 28.0, 27.5), Rect2(-15.5, -11.0, 31.0, 24.0), Rect2(-31.0, -13.0, 62.0, 26.0),
+	YARD, YARD, YARD, YARD, YARD]
 
 const CELL := 32.0
+## The widest radius anyone may ask is_taken() with.
+const MOST_ASKED := 6.0
 
 ## The railway's points, closed: the last joins the first. `bed` is the top of the sleepers.
 var rail_x := PackedFloat64Array()
@@ -138,7 +167,7 @@ func is_taken(x: float, z: float, radius := 0.0) -> bool:
 
 func _claim(x: float, z: float, radius: float) -> void:
 	# In every square it reaches, with room for whoever asks with a radius of their own.
-	var reach := radius + 4.0
+	var reach := radius + MOST_ASKED
 	for j in range(floori((z - reach) / CELL), floori((z + reach) / CELL) + 1):
 		for i in range(floori((x - reach) / CELL), floori((x + reach) / CELL) + 1):
 			var cell := Vector2i(i, j)

@@ -13,11 +13,14 @@ const TRAVEL_CAP := 28.0
 
 const TIERS: Array[Dictionary] = [
 	{"kills": 15, "id": "bronze", "label": "Bronze"},
+	{"kills": 25, "id": "ember_pulse", "label": "Ember Pulse"},
 	{"kills": 40, "id": "tactical_black", "label": "Matte Tactical Black"},
+	{"kills": 60, "id": "cobalt_arc", "label": "Cobalt Arc"},
 	{"kills": 80, "id": "titanium", "label": "Brushed Titanium"},
+	{"kills": 100, "id": "verdant_volt", "label": "Verdant Volt"},
 	{"kills": 150, "id": "desert_gold", "label": "Desert Gold"},
 ]
-const MASTERY_FINISHES: Array[String] = ["bronze", "tactical_black", "titanium", "desert_gold"]
+const MASTERY_FINISHES: Array[String] = ["bronze", "ember_pulse", "tactical_black", "cobalt_arc", "titanium", "verdant_volt", "desert_gold"]
 const TITLES: Array[Dictionary] = [
 	{"id": "scavenger", "label": "Scavenger", "need": "loot", "count": 12},
 	{"id": "sharpshooter", "label": "Sharpshooter", "need": "headshots", "count": 25},
@@ -308,10 +311,13 @@ func equip_title(id: String) -> bool:
 func equip_finish(kind: String, finish: String) -> bool:
 	if kind == "" or not finish_unlocked(kind, finish):
 		return false
-	if not WeaponBuild.supports(kind):
+	if not WeaponBuild.can_finish(kind):
 		return false
-	WeaponBuild.set_draft(kind, "finish", finish)
-	if not WeaponBuild.save_drafts():
+	if WeaponBuild.supports(kind):
+		WeaponBuild.set_draft(kind, "finish", finish)
+		if not WeaponBuild.save_drafts():
+			return false
+	elif not WeaponBuild.apply_finish(kind, finish):
 		return false
 	var row: Dictionary = weapons.get(kind, {"kills": 0, "headshots": 0, "finish": ""})
 	row["finish"] = finish

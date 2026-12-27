@@ -27,14 +27,14 @@ const HEAD_EDGE := 112.0
 ## The bar of bench controls on top of the tray.
 const BAR_EDGE := 60.0
 ## The finish swatches, beside the tray.
-const SWATCH_EDGE := 292.0
+const SWATCH_EDGE := 348.0
 ## The studio floor, and how far above it the weapon hangs.
 const BENCH_TOP := 0.0
 const CLEARANCE := 0.045
 ## Wide enough that the camera is inside it at the furthest zoom on the longest rifle.
 const ROOM := 12.0
 ## The finishes with a swatch, in the order they are laid out.
-const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "standard", "bronze", "tactical_black", "titanium", "desert_gold"]
+const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "standard", "bronze", "ember_pulse", "tactical_black", "cobalt_arc", "titanium", "verdant_volt", "desert_gold"]
 
 const INK := Color("F4F7FA")
 const ACCENT := Color("9BE7B0")
@@ -492,7 +492,7 @@ func _build_swatches(root: Control) -> void:
 	column.add_child(_finish_name)
 	_swatches = GridContainer.new()
 	_swatches.name = "Swatches"
-	_swatches.columns = 4
+	_swatches.columns = 5
 	_swatches.add_theme_constant_override("h_separation", 8)
 	_swatches.add_theme_constant_override("v_separation", 8)
 	column.add_child(_swatches)
@@ -540,7 +540,7 @@ func _build_bar(root: Control) -> void:
 func _finish_label(finish: String) -> String:
 	for part: Dictionary in WeaponBuild.PARTS["finish"]:
 		if part["id"] == finish:
-			return "FACTORY" if finish == "standard" else String(part["label"])
+			return "DEFAULT TACTICAL" if finish == "standard" else String(part["label"])
 	return ""
 
 
@@ -607,7 +607,7 @@ func _fill_tray(category: String) -> void:
 		card.name = String(part["id"])
 		card.custom_minimum_size = Vector2(186, 82)
 		card.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if category == "finish" and Finish.PAINT.has(part["id"]):
+		if category == "finish" and (Finish.PAINT.has(part["id"]) or Finish.is_skin(String(part["id"])) or String(part["id"]) == "standard"):
 			card.icon = Finish.chip(String(part["id"]), Vector2i(26, 44))
 		_cards.add_child(card)
 	_refresh_weapon()
@@ -689,9 +689,9 @@ func _link_focus() -> void:
 	_device_button.focus_neighbor_right = _device_button.get_path_to(_swatches.get_child(0))
 	for i in _swatches.get_child_count():
 		var chip := _swatches.get_child(i) as Button
-		if i % 4 == 0:
+		if i % 5 == 0:
 			chip.focus_neighbor_left = chip.get_path_to(last if i == 0 else card)
-		if i < 4:
+		if i < 5:
 			chip.focus_neighbor_top = chip.get_path_to(_device_button)
 
 

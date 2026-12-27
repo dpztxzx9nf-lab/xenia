@@ -230,23 +230,28 @@ func _build_world() -> void:
 	look.background_color = Color("12151A")
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = Color("AEBBCB")
-	look.ambient_light_energy = 0.42
+	look.ambient_light_energy = 1.0
+	# Pale paint and bare steel roll off here instead of clipping to white.
+	look.tonemap_mode = Environment.TONE_MAPPER_REINHARDT
+	look.tonemap_white = 4.0
 	env.environment = look
 	add_child(env)
 
+	# Broad ambient light lifts the dark polymer, so the direct lights can stay low. The key most
+	# of all: it casts a shadow, so Compatibility adds it after the roll-off, where it can still clip.
 	# A warm key from the front, a soft fill, and two cool rims from behind that draw the
 	# outline of the weapon against the dark.
-	var key := _add_light(Vector3(-48, -30, 0), Color("FFF3E4"), 0.95)
+	var key := _add_light(Vector3(-48, -30, 0), Color("FFF3E4"), 0.15)
 	key.shadow_enabled = true
 	key.directional_shadow_max_distance = 6.0
-	_add_light(Vector3(-10, 26, 0), Color("DCE6F0"), 0.34)
-	_add_light(Vector3(-24, 152, 0), Color("A9CBF5"), 1.15)
-	_add_light(Vector3(-30, -142, 0), Color("C4D8F2"), 0.80)
+	_add_light(Vector3(-10, 26, 0), Color("DCE6F0"), 0.40)
+	_add_light(Vector3(-24, 152, 0), Color("A9CBF5"), 0.46)
+	_add_light(Vector3(-30, -142, 0), Color("C4D8F2"), 0.38)
 	# One spotlight overhead puts the weapon in a soft pool of light. The key casts the shadow.
 	var spot := SpotLight3D.new()
 	spot.name = "Spotlight"
 	spot.light_color = Color("FFF1DC")
-	spot.light_energy = 1.5
+	spot.light_energy = 0.40
 	spot.spot_range = 4.5
 	spot.spot_angle = 24.0
 	spot.spot_angle_attenuation = 1.6

@@ -53,17 +53,20 @@ const PAINT: Array[Array] = [
 	[4.5, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
 	[5.3, Color("24409a"), Color("7a68c0"), Color("ee8fa0"), Color("ff8f70"), Color("cdb4ea"), 0.26, Color("9f9ce0"), 0.47],
 	[6.2, Color("2f68c8"), Color("c79cd0"), Color("ffb08c"), Color("ffa84e"), Color("ffa672"), 0.80, Color("b0a4e0"), 0.44],
-	[7.4, Color("1a68d2"), Color("6cacf0"), Color("ffd2a0"), Color("ffd07a"), Color("ffd294"), 0.88, Color("9cb0ee"), 0.45],
-	[9.0, Color("105cd0"), Color("3c98f0"), Color("a6dcfa"), Color("fff0c0"), Color("ffebc0"), 0.84, Color("90b6f2"), 0.46],
-	[12.0, Color("0a54cc"), Color("2c8cee"), Color("98d6fb"), Color("fff2cc"), Color("fff0cc"), 0.80, Color("8ab4f2"), 0.45],
-	[15.2, Color("105cd0"), Color("3c96ee"), Color("aedcf6"), Color("ffe8b0"), Color("ffe6b2"), 0.86, Color("90b6f2"), 0.46],
-	[16.6, Color("2468cc"), Color("8caee8"), Color("ffd08e"), Color("ffc04e"), Color("ffc268"), 0.98, Color("aaa8e6"), 0.46],
+	[7.4, Color("1a68d2"), Color("6cacf0"), Color("ffd2a0"), Color("ffd07a"), Color("ffd294"), 0.92, Color("b2bee6"), 0.44],
+	[9.0, Color("105cd0"), Color("3c98f0"), Color("a6dcfa"), Color("fff0c0"), Color("ffeac2"), 0.90, Color("bccce4"), 0.44],
+	[12.0, Color("0a54cc"), Color("2c8cee"), Color("98d6fb"), Color("fff2cc"), Color("fff0d0"), 0.88, Color("bccde4"), 0.44],
+	[15.2, Color("105cd0"), Color("3c96ee"), Color("aedcf6"), Color("ffe8b0"), Color("ffe6b6"), 0.91, Color("bccce4"), 0.44],
+	[16.6, Color("2468cc"), Color("8caee8"), Color("ffd08e"), Color("ffc04e"), Color("ffc26c"), 1.00, Color("b6b2e0"), 0.45],
 	[17.4, Color("2c55b8"), Color("d088b4"), Color("ff9f62"), Color("ffa030"), Color("ff983e"), 1.08, Color("ac9ee2"), 0.50],
 	[18.1, Color("2c3f98"), Color("a25ca8"), Color("ff7862"), Color("ff6a3c"), Color("ff7c4c"), 0.56, Color("a296e0"), 0.50],
 	[18.8, Color("121c62"), Color("3c3488"), Color("9a5494"), Color("e05862"), Color("9aa4f2"), 0.32, Color("8490e0"), 0.42],
 	[19.6, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
 	[24.0, Color("070d38"), Color("122458"), Color("2c549c"), Color("3e68b4"), Color("a8c6ff"), 0.46, Color("6e90ea"), 0.40],
 ]
+## How the haze thickens with distance. Lower comes on sooner.
+const HAZE_CURVE := 1.1
+const DAY_HAZE_CURVE := 0.88
 const OVERCAST_DAY := Color("6c8cae")
 const OVERCAST_NIGHT := Color("1a325c")
 
@@ -359,7 +362,7 @@ func _make_light() -> void:
 	environment.fog_light_energy = 1.0
 	environment.fog_sky_affect = 0.0
 	environment.fog_density = 1.0
-	environment.fog_depth_curve = 1.1
+	environment.fog_depth_curve = HAZE_CURVE
 	var holder := WorldEnvironment.new()
 	holder.environment = environment
 	add_child(holder)
@@ -403,11 +406,14 @@ func _paint(delta: float) -> void:
 	environment.ambient_light_color = look.ambient
 	environment.ambient_light_energy = look.ambient_energy
 	environment.fog_light_color = look.haze
+	# By day the air already shows at middle distance, so the land steps back towards the horizon.
+	environment.fog_depth_curve = lerpf(HAZE_CURVE, DAY_HAZE_CURVE, daylight_at(hour))
 	# Only thick fog and storms cover the sky as well. Elsewhere the haze stops at the horizon.
 	environment.fog_sky_affect = 0.9 * climate.fog_intensity
 	environment.tonemap_exposure = lerpf(WorldGrade.EXPOSURE, WorldGrade.NIGHT_EXPOSURE, dark)
 	environment.tonemap_agx_contrast = lerpf(WorldGrade.CONTRAST, WorldGrade.NIGHT_CONTRAST, dark)
-	environment.adjustment_saturation = lerpf(WorldGrade.DAY_SATURATION, WorldGrade.NIGHT_SATURATION, dark) \
+	var rich := lerpf(WorldGrade.LOW_SUN_SATURATION, WorldGrade.DAY_SATURATION, daylight_at(hour))
+	environment.adjustment_saturation = lerpf(rich, WorldGrade.NIGHT_SATURATION, dark) \
 		* (1.0 - 0.12 * maxf(climate.storm_intensity, climate.fog_intensity))
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
 	# Moonlight keeps a faint scatter so distant shapes stay in the air instead of vanishing.

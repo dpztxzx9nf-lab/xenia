@@ -13,7 +13,9 @@ const CONTRAST := 1.25
 const SATURATION := 1.2
 ## The open world's bright sky and grass need more. By moonlight the blues are rich enough,
 ## while a little extra contrast keeps distant silhouettes readable against the sky.
-const DAY_SATURATION := 1.35
+const DAY_SATURATION := 1.26
+## With the sun near the horizon, before the daylight colours of the land come in.
+const LOW_SUN_SATURATION := 1.35
 const NIGHT_SATURATION := 1.16
 const NIGHT_EXPOSURE := 1.14
 const NIGHT_CONTRAST := 1.32

@@ -1558,6 +1558,9 @@ func _on_peer_joined_feed() -> void:
 func _input(event: InputEvent) -> void:
 	if social and not Boot.map_open and not (_world_chat and _world_chat.visible):
 		if event is InputEventKey and not event.echo and (event.physical_keycode == KEY_TAB or event.keycode == KEY_TAB):
+			# Tab opens the backpack. The scoreboard stays on the same hold only before that HUD is up.
+			if player and player.has_meta("tactical_hotbar"):
+				return
 			social.set_board_held(event.pressed)
 			if event.pressed:
 				social.show_rows(_board_rows())

@@ -13,7 +13,7 @@ enum Phase { IDLE, FLYING, PULLING }
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const FOOTING_LAYER := 1 << 5  # The aim in orbit_camera.gd leaves this one out as well.
-const WINCH_KEY := KEY_5
+const WINCH_KEY := KEY_U  # 1 to 6 are the hotbar's.
 const WINCH_PADS: Array[int] = [JOY_BUTTON_MISC1, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_PADDLE1]
 const REACH := 30.0
 const NEAREST := 4.0
@@ -131,7 +131,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-# Someone who has put one of their own controls on 5 keeps it.
+# Someone who has put one of their own controls on it keeps it.
 func _is_bound(event: InputEvent) -> bool:
 	for action in InputMap.get_actions():
 		if not String(action).begins_with("ui_") and event.is_action(action):

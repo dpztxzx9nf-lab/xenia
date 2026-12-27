@@ -14,7 +14,8 @@ const REACH := 1.85
 const MARKET := Vector3(1750.0, 40.0, 260.0)
 const MARKET_RADIUS := 5.4
 const MARKET_RISE := 3.4
-const HUB_TERMINAL := Vector3(-3.15, 0.0, 0.0)
+## Between two gates: in front of one it would stand in the way out.
+const HUB_TERMINAL := Vector3(-3.15, 0.0, 11.5)
 
 ## Public stations only. `kind` is hub, surface or market.
 const STATIONS: Array[Dictionary] = [
@@ -66,7 +67,7 @@ static func arrival_of(i: int) -> Vector3:
 	var row := STATIONS[i]
 	match String(row["kind"]):
 		"hub":
-			return Vaults.HUB + Vector3(-1.7, 0.05, 0.0)
+			return Vaults.HUB + Vector3(-1.7, 0.05, HUB_TERMINAL.z)
 		"market":
 			return MARKET + Vector3(0.0, 0.05, 0.4)
 		_:

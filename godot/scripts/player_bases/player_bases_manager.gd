@@ -18,6 +18,8 @@ const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
 const TURRET_SCAN := 0.2
 const VAULT_STEP := 40
+const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
+const STILL := 0.6  # Seconds of standing still before the core is offered.
 
 var owner_id := "local"
 var clan_tag := ""
@@ -46,7 +48,8 @@ var _root: Node3D
 var _core: Node3D
 var _payout_wait := 0.0
 var _turret_wait := 0.0
-var _vault_mode := ""
+var _held := -1.0  # How long the key has been down on what it is held for, or -1.
+var _still := 0.0
 var _who := "local"
 var _qa_clan := ""
 
@@ -89,6 +92,7 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	_still = _still + delta if _player and _player.velocity.length_squared() < 0.04 else 0.0
 	_payout_wait -= delta
 	_turret_wait -= delta
 	if _planted and _payout_wait <= 0.0:
@@ -102,7 +106,7 @@ func _process(delta: float) -> void:
 
 
 func ui_open() -> bool:
-	return (builder != null and builder.ui_open()) or (overlay != null and overlay.has_method("is_open") and overlay.is_open()) or _vault_mode != ""
+	return (builder != null and builder.ui_open()) or (overlay != null and overlay.has_method("is_open") and overlay.is_open())
 
 
 func offered() -> String:
@@ -374,7 +378,8 @@ func wipe() -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if builder and builder.ui_open():
 		prompt.offer("", "")
-		if pressed:
+		# On a controller the interact button is also "up", which moves through the list.
+		if pressed and Input.get_connected_joypads().is_empty():
 			builder.close()
 		return
 	if overlay and overlay.has_method("is_open") and overlay.is_open():
@@ -382,13 +387,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		if pressed:
 			overlay.close()
 		return
-	if _vault_mode != "":
-		prompt.offer(key, "Close Vault")
-		if pressed:
-			_vault_mode = ""
-			prompt.offer("", "")
-		return
 	if not free or _player == null or _zone == null:
+		_held = -1.0
 		prompt.offer("", "")
 		return
 	var here := _zone.to_local(_player.global_position)
@@ -411,15 +411,33 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				toggle_gate()
 			return
-	if not _planted:
-		var check := valid_surface(here)
-		if bool(check["ok"]):
-			prompt.offer(key, "Plant Base Core")
-			if pressed:
-				if not plant_core(here):
-					prompt.toast(last_error, Color("FF5A4A"))
-			return
+	# Nearly all the land is a fit place for one, so it is only offered to somebody who has stopped,
+	# and a tap meant for something else never plants it.
+	if not _planted and _still >= STILL and bool(valid_surface(here)["ok"]):
+		prompt.offer(key, "Hold to Plant Base Core")
+		if _hold(pressed) == &"held" and not plant_core(here):
+			prompt.toast(last_error, Color("FF5A4A"))
+		return
+	_held = -1.0
 	prompt.offer("", "")
+
+
+## &"held" once the key has been down for long enough, &"tap" when it is let go before that.
+func _hold(pressed: bool) -> StringName:
+	if pressed:
+		_held = 0.0
+	elif _held >= 0.0:
+		if not Input.is_action_pressed("interact"):
+			_held = -1.0
+			prompt.progress(-1.0)
+			return &"tap"
+		_held += get_process_delta_time()
+		if _held >= HOLD:
+			_held = -1.0
+			prompt.progress(-1.0)
+			return &"held"
+	prompt.progress(_held / HOLD if _held > 0.15 else -1.0)
+	return &""
 
 
 func use_qa_player(who: String, clan := "") -> void:
@@ -568,17 +586,25 @@ func _offer_station(kind: String, key: String, pressed: bool) -> void:
 				else:
 					prompt.toast("Need a weapon on the bench", Color("FFBA73"))
 		"vault":
-			prompt.offer(key, "Open Storage Vault")
-			if pressed:
-				_use_vault()
+			prompt.offer(key, "Store $%d and %d Scrap" % [VAULT_STEP, VAULT_STEP], LootHud.GOLD, "Hold to take out $%d and %d scrap" % [stash_cash, stash_scrap])
+			match _hold(pressed):
+				&"tap":
+					_use_vault()
+				&"held":
+					if stash_cash + stash_scrap > 0 and not withdraw_vault(stash_cash, stash_scrap):
+						prompt.toast("Vault locked", Color("FF5A4A"))
 		"garage":
 			prompt.offer(key, "Repair and Refuel")
 			if pressed:
 				_use_garage()
 		"generator":
-			prompt.offer(key, "Tycoon Rig  T%d" % tier_of("generator"))
+			prompt.offer(key, "Tycoon Rig  T%d" % tier_of("generator"), LootHud.GOLD, "Open the builder")
+			if pressed and can_build():
+				builder.show_builder()
 		"turret":
-			prompt.offer(key, "Auto-Turret Nest  T%d" % tier_of("turret"))
+			prompt.offer(key, "Auto-Turret Nest  T%d" % tier_of("turret"), LootHud.GOLD, "Open the builder")
+			if pressed and can_build():
+				builder.show_builder()
 		_:
 			prompt.offer(key, kind.capitalize())
 
@@ -590,23 +616,14 @@ func _use_vault() -> void:
 	var room := int(Catalog.tier_stat("vault", "room", maxi(1, tier_of("vault")), 400.0))
 	if trade == null:
 		return
-	# First press deposits a step of cash and scrap; a second press withdraws.
-	if _vault_mode == "":
-		var put_cash := mini(VAULT_STEP, int(trade.cash))
-		var put_scrap := mini(VAULT_STEP, int(trade.scrap))
-		put_cash = mini(put_cash, room - stash_cash)
-		put_scrap = mini(put_scrap, room - stash_scrap)
-		if put_cash > 0:
-			trade.spend_cash(put_cash)
-			stash_cash += put_cash
-		if put_scrap > 0:
-			trade.spend_scrap(put_scrap)
-			stash_scrap += put_scrap
-		_vault_mode = "open"
-		save_state()
-		prompt.toast("Vault  $%d  /  %d scrap" % [stash_cash, stash_scrap], Color("F7B317"))
-	else:
-		_vault_mode = ""
+	var put_cash := clampi(room - stash_cash, 0, mini(VAULT_STEP, int(trade.cash)))
+	var put_scrap := clampi(room - stash_scrap, 0, mini(VAULT_STEP, int(trade.scrap)))
+	if put_cash > 0 and trade.spend_cash(put_cash):
+		stash_cash += put_cash
+	if put_scrap > 0 and trade.spend_scrap(put_scrap):
+		stash_scrap += put_scrap
+	save_state()
+	prompt.toast("Vault  $%d  /  %d scrap" % [stash_cash, stash_scrap], Color("F7B317"))
 
 
 func withdraw_vault(cash: int, scrap: int) -> bool:

@@ -11,12 +11,12 @@ const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const SLOTS := 6
-const PACK := 16
+const PACK := 16  # The least there ever is. Pack perks add tiles up to MOST.
+const MOST := 24
 const ROLES: Array[String] = ["PRIMARY", "SECONDARY", "MELEE", "HEAL", "THROW", "KIT"]
 const PISTOLS: Array[String] = ["glock", "deagle", "revolver"]
 const KIT_IDS: Array[String] = ["fuel_can", "repair_kit", "barricade", "roadblock", "road_flare"]
 const HEAL_IDS: Array[String] = ["medkit", "armor"]
-const PACK_CAP := 16
 
 var world: Node
 var player: Node
@@ -52,14 +52,19 @@ func setup(host: Node, who: Node, box: Trunk = null) -> void:
 		if logistics == null:
 			logistics = host.get("logistics")
 	if pack:
-		pack.capacity = maxi(pack.capacity, PACK_CAP)
+		pack.capacity = maxi(pack.capacity, PACK)
 	_blank()
 	sync()
 
 
+## How many tiles there are to put things in just now.
+func room() -> int:
+	return clampi(pack.capacity, PACK, MOST) if pack else PACK
+
+
 func _blank() -> void:
 	tiles.clear()
-	for i in PACK:
+	for i in MOST:
 		tiles.append({})
 
 
@@ -97,7 +102,7 @@ func close() -> void:
 
 
 func tile(index: int) -> Dictionary:
-	if index < 0 or index >= PACK:
+	if index < 0 or index >= MOST:
 		return {}
 	return tiles[index]
 
@@ -180,7 +185,7 @@ func put(item: Dictionary) -> int:
 		return 0
 	var left := int(clean.get("n", 1))
 	var stack_n := Trunk.stack_of(clean) if Trunk.ITEMS.has(String(clean.get("id", ""))) else 1
-	for i in PACK:
+	for i in room():
 		if left <= 0:
 			break
 		if _alike(tiles[i], clean):
@@ -189,7 +194,7 @@ func put(item: Dictionary) -> int:
 			if add > 0:
 				tiles[i]["n"] = int(tiles[i]["n"]) + add
 				left -= add
-	for i in PACK:
+	for i in room():
 		if left <= 0:
 			break
 		if tiles[i].is_empty():
@@ -419,7 +424,7 @@ func _take_ammo(index: int) -> bool:
 
 
 func _stash(item: Dictionary) -> bool:
-	for i in PACK:
+	for i in room():
 		if tiles[i].is_empty():
 			tiles[i] = item
 			return true
@@ -435,20 +440,17 @@ func _read_pack() -> void:
 	if _same_rows(mine, live):
 		return
 	_blank()
-	for i in mini(PACK, live.size()):
+	for i in mini(MOST, live.size()):
 		tiles[i] = live[i].duplicate(true)
 
 
 func _write_pack() -> void:
 	if pack == null:
 		return
-	pack.capacity = maxi(pack.capacity, PACK_CAP)
 	pack.slots.clear()
 	for tile_row in tiles:
 		if tile_row.is_empty():
 			continue
-		if pack.slots.size() >= pack.capacity:
-			break
 		pack.slots.append(tile_row.duplicate(true))
 
 
@@ -573,7 +575,7 @@ func _kit_tile() -> Dictionary:
 
 
 func _find_id(ids: Array[String]) -> int:
-	for i in PACK:
+	for i in MOST:
 		if not tiles[i].is_empty() and String(tiles[i].get("id", "")) in ids:
 			return i
 	return -1
@@ -629,4 +631,4 @@ func _alike(a: Dictionary, b: Dictionary) -> bool:
 
 
 func _in_pack(index: int) -> bool:
-	return index >= 0 and index < PACK
+	return index >= 0 and (index < room() or index < MOST and not tiles[index].is_empty())

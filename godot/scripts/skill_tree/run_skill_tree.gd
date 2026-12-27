@@ -9,7 +9,7 @@ const Save := preload("res://scripts/skill_tree/run_skill_save.gd")
 
 const BASE_LEVEL_XP := 50
 const LEVEL_XP_STEP := 25
-const PACK_BASE := 4
+const PACK_BASE := 16  # As vehicle_logistics.gd has it.
 
 const XP := {
 	"kill": 12,
@@ -103,6 +103,7 @@ var _player: Node
 var _kills := 0
 var _hides := 0
 var _meat := 0
+var _hunt_seen := false
 var _reload_base := 1.0
 var _reload_seen := false
 var _pack_base := PACK_BASE
@@ -290,6 +291,12 @@ func _tick_hunt() -> void:
 		return
 	var hides := int(wildlife.get("hides")) if wildlife.get("hides") != null else 0
 	var meat := int(wildlife.get("raw_meat")) if wildlife.get("raw_meat") != null else 0
+	if not _hunt_seen:
+		# What was saved from another day is not a new hunt.
+		_hunt_seen = true
+		_hides = hides
+		_meat = meat
+		return
 	var gained := maxi(0, hides - _hides) + maxi(0, meat - _meat)
 	if gained > 0:
 		award("hunt")
@@ -315,10 +322,6 @@ func _apply_player() -> void:
 		_reload_base = float(_player.reload_scale)
 		_reload_seen = true
 	_player.reload_scale = _reload_base / maxf(get_modifier("reload_speed_mult"), 0.05)
-	if _player.get("damage_scale") != null:
-		pass
-	_player.set_meta("run_ads_sway_mult", get_modifier("ads_sway_mult"))
-	_player.set_meta("run_recoil_mult", get_modifier("recoil_mult"))
 
 
 func _apply_pack() -> void:

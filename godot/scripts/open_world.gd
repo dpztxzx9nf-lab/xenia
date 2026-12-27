@@ -202,6 +202,8 @@ var salvage_eye: SalvageEye
 var player_bases: Node3D
 var run_skills: Node
 var run_skill_panel: CanvasLayer
+var _key_users: Array[Node] = []
+var _had_screen := false
 var raids: Node
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -1886,7 +1888,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()) or (player_bases and player_bases.ui_open()) or (run_skill_panel and run_skill_panel.ui_open()):
+	elif _screen_open():
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -1959,107 +1961,59 @@ func _tick_interact(delta: float) -> void:
 	_prompt.text = text
 	_prompt.progress(hold)
 	var care: bool = logistics.wants_care()
-	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and (not _seat_near() or care) and not logistics.ui_open()
+	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _screen_open() and (not _seat_near() or care)
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()) and not (skill_panel and skill_panel.ui_open()), key, pressed)
+	var hauling := logistics.tick(free and not pumping, key, pressed)
 	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
-## A world that furnishes itself differently has no crates.
+## Everything else on foot that has a use for the key, most wanted first. Exactly one of them makes
+## an offer, and a press goes to that one alone.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
-	free = free and player.traversal == null
-	if loot:
-		loot.tick(free, key, pressed)
-	if wrecks:
-		var wreck_free := free
-		if loot and loot.hud and loot.hud.offered() != "":
-			wreck_free = false
-		wrecks.tick(wreck_free, key, pressed)
-	if stash:
-		var stash_free := free
-		if loot and loot.hud and loot.hud.offered() != "":
-			stash_free = false
-		if wrecks and wrecks.offered() != "":
-			stash_free = false
-		if stash.ui_open():
-			stash_free = true
-		stash.tick(stash_free, key, pressed)
-	if benches:
-		var bench_free := free
-		if loot and loot.hud and loot.hud.offered() != "":
-			bench_free = false
-		if wrecks and wrecks.offered() != "":
-			bench_free = false
-		if stash and (stash.ui_open() or stash.offered() != ""):
-			bench_free = false
-		if benches.ui_open():
-			bench_free = true
-		benches.tick(bench_free, key, pressed)
-	if clan_bases:
-		var base_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
-		base_free = base_free and not (stash and (stash.ui_open() or stash.offered() != "")) and not (benches and (benches.ui_open() or benches.offered() != ""))
-		clan_bases.tick(base_free, key, pressed)
-	if landmarks:
-		var marks_free := free and (loot == null or loot.hud.offered() == "") and (wrecks == null or wrecks.offered() == "")
-		if stash and (stash.ui_open() or stash.offered() != ""):
-			marks_free = false
-		if benches and (benches.ui_open() or benches.offered() != ""):
-			marks_free = false
-		if clan_bases and (clan_bases.ui_open() or clan_bases.offered() != ""):
-			marks_free = false
-		landmarks.tick(marks_free, key, pressed)
-	if trading:
-		var trade_free := free
-		if loot and loot.hud and loot.hud.offered() != "":
-			trade_free = false
-		if wrecks and wrecks.offered() != "":
-			trade_free = false
-		if stash and (stash.ui_open() or stash.offered() != ""):
-			trade_free = false
-		if benches and (benches.ui_open() or benches.offered() != ""):
-			trade_free = false
-		if landmarks and (landmarks.offered() != "" or landmarks.stores.hud.offered() != ""):
-			trade_free = false
-		trading.tick(trade_free, key, pressed)
-	if no_fake:
-		# Doors and containers come last of all.
-		var taken := loot != null and loot.hud != null and loot.hud.offered() != "" or wrecks != null and wrecks.offered() != ""
-		taken = taken or stash != null and (stash.ui_open() or stash.offered() != "")
-		taken = taken or benches != null and (benches.ui_open() or benches.offered() != "")
-		taken = taken or clan_bases != null and (clan_bases.ui_open() or clan_bases.offered() != "")
-		taken = taken or landmarks != null and (landmarks.offered() != "" or landmarks.stores.hud.offered() != "")
-		taken = taken or trading != null and trading.offered() != ""
-		no_fake.tick(free and not taken, key, pressed)
-		get_node("PoiInteriors").tick(free and not taken and no_fake.offered() == "", key, pressed)
-		var destruction := get_node_or_null("WorldDestruction")
-		if destruction:
-			destruction.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
-		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
-		var holdouts := get_node_or_null("PoiHoldouts")
-		if holdouts:
-			holdouts.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
-		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == ""), key, pressed)
-		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == ""), key, pressed)
-		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
-		get_node("StormDrains").tick(free and not taken, key, pressed)
-		if tunnel_transit:
-			tunnel_transit.tick((free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "") or tunnel_transit.ui_open(), key, pressed)
-		var transit_busy: bool = tunnel_transit != null and (tunnel_transit.ui_open() or tunnel_transit.offered() != "")
-		vaults.tick(free and not taken and not transit_busy and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
-		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == "")
-		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults", ^"TunnelTransit", ^"PoiHoldouts"]:
-			var other := get_node_or_null(other_path)
-			if other and other.has_method("offered") and other.offered() != "":
-				wildlife_free = false
-		get_node("Wildlife").tick(wildlife_free, key, pressed)
-		if dropped_kits:
-			dropped_kits.tick(free and dropped_kits.offered() == "", key, pressed)
-		if player_bases:
-			var bases_free: bool = free and not taken and no_fake.offered() == "" and get_node("Wildlife").offered() == "" and (dropped_kits == null or dropped_kits.offered() == "")
-			if player_bases.ui_open():
-				bases_free = true
-			player_bases.tick(bases_free, key, pressed)
+	free = free and player.traversal == null and not vaults.busy
+	if _key_users.is_empty():
+		_list_key_users()
+	# An open screen keeps the key until it is shut.
+	var screen: Node = null
+	for each in _key_users:
+		if each.has_method("ui_open") and each.ui_open():
+			screen = each
+			break
+	var taken := screen != null
+	if screen:
+		screen.tick(true, key, pressed)
+	# The press that shut a screen is spent.
+	var press := pressed and not taken and not _had_screen
+	_had_screen = screen != null
+	for each in _key_users:
+		if each == screen:
+			continue
+		each.tick(free and not taken, key, false)
+		if each.offered() != "" and not taken:
+			taken = true
+			if press:
+				each.tick(free, key, true)
+
+
+## A world that furnishes itself differently has no crates.
+func _list_key_users() -> void:
+	var siege := get_node_or_null(^"SiegeTactics")
+	# A ladder comes before the floodlight on the tower that it goes up.
+	var found: Array = [dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
+	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
+		found.append(get_node_or_null(path))
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases])
+	for each: Variant in found:
+		if is_instance_valid(each):
+			_key_users.append(each)
+
+
+## A screen over the game has the keys and the pointer.
+func _screen_open() -> bool:
+	if player.overlay_locked or logistics.ui_open():
+		return true
+	return _key_users.any(func(each: Node) -> bool: return each.has_method("ui_open") and each.ui_open())
 
 
 ## True if a gas pump or a bunker wants the key.

@@ -569,7 +569,7 @@ func _check_hud_and_sound() -> void:
 	ok("the pill counts the recharge down", _winch().status() == "3.2 s" or _winch().status() == "3.3 s", _winch().status())
 	_winch().wait = 0.0
 	player.brawl.stamina = player.brawl.MAX_STAMINA
-	ok("the pill says when it is ready, with its key", _winch().status() == "Grapple" and Winch.key_name() == "5", Winch.key_name())
+	ok("the pill says when it is ready, with its key", _winch().status() == "Grapple" and Winch.key_name() == "U", Winch.key_name())
 	for kind in ["launch", "bite", "motor", "deny", "release", "grab", "rustle", "plant"]:
 		var wave: AudioStreamWAV = Winch.make_wave(kind) if kind in ["launch", "bite", "motor", "deny", "release"] else Parkour.make_wave(kind)
 		var loudest := 0

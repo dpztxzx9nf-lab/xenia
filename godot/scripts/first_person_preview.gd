@@ -5,6 +5,7 @@ const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Crew = preload("res://scripts/crew_skin.gd")
 const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
+const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 const Melee := preload("res://scripts/melee.gd")
 const KickBoot := preload("res://scripts/kick_boot.gd")
 const PISTOLS := ["glock", "deagle", "revolver"]
@@ -543,7 +544,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_clock += delta * (2.5 + movement * 8.0)
 	var bob := float(Settings.get_value("bob"))
 	var loose := 1.0 - _steady * 0.985
-	var move_amount := lerpf(0.0032, 0.016, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") if aiming else 1.0)
+	var move_amount := lerpf(0.0032, 0.016, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") * RunSkills.modifier("ads_sway_mult") if aiming else 1.0)
 	# Side to side with the stride, with a quick dip as each foot lands.
 	var sway := Vector3(sin(_clock) * move_amount, (0.35 - absf(cos(_clock))) * move_amount * 1.1, 0.0)
 	# A slow breath while standing still. Behind the sights it stays well under the reticle.

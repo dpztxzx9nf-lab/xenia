@@ -251,7 +251,7 @@ func _show_wheel(on: bool) -> void:
 func _can_open() -> bool:
 	if player == null:
 		return false
-	if Boot.map_open or player.chat_controls_locked or player.match_controls_locked or player.dying:
+	if Boot.map_open or player.chat_controls_locked or player.match_controls_locked or player.dying or player.overlay_locked:
 		return false
 	if world and world.get("social") and world.social and world.social.board_open:
 		return false

@@ -59,9 +59,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		toggle()
 		get_viewport().set_input_as_handled()
-	elif open and event.is_action_pressed("ui_cancel"):
+	elif open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
 		close()
 		get_viewport().set_input_as_handled()
+
+
+func _process(_delta: float) -> void:
+	if open and (Boot.map_open or player.dying):
+		close()
 
 
 func toggle() -> void:
@@ -77,15 +82,17 @@ func show_panel() -> void:
 	_prior_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()
-	add_to_group(&"holds_interact")
+	player.overlay_locked = true
 
 
 func close() -> void:
+	if not open:
+		return
 	open = false
 	visible = false
-	Input.mouse_mode = _prior_mouse
-	if is_in_group(&"holds_interact"):
-		remove_from_group(&"holds_interact")
+	player.overlay_locked = false
+	if not Boot.map_open:
+		Input.mouse_mode = _prior_mouse
 
 
 func _blocked() -> bool:

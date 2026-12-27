@@ -420,7 +420,7 @@ func _check_trunks() -> void:
 	car.trunk.add("fuel_can", car.trunk.capacity)
 	kit.pack.add("repair_kit")
 	ok("a full trunk turns things away", not kit.stow(car.trunk, 0) and kit.pack.count("repair_kit") == 1)
-	kit.pack.add("repair_kit", 3)
+	kit.pack.add("repair_kit", kit.pack.capacity)
 	ok("and so does a full pack", not kit.withdraw(car.trunk, 0) and car.trunk.count("fuel_can") == car.trunk.capacity)
 	car.trunk.slots.clear()
 	kit.pack.slots.clear()
@@ -693,11 +693,11 @@ func _check_supplies() -> void:
 	await frames()
 	ok("and it is gone from there", kit.supplies.near() != one)
 	kit.pack.slots.clear()
-	kit.pack.add("fuel_can", 4)
+	kit.pack.add("fuel_can", kit.pack.capacity)
 	one.left = 0.0
 	one.visible = true
 	await tap(KEY_E)
-	ok("a full pack leaves it standing", one.waiting() and kit.pack.used() == 4)
+	ok("a full pack leaves it standing", one.waiting() and kit.pack.used() == kit.pack.capacity)
 	_ended += 1
 
 

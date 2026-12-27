@@ -219,7 +219,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 
 func offered() -> String:
-	return hud.offered() if hud else ""
+	if hud and hud.offered() != "":
+		return hud.offered()
+	return stores.hud.offered() if stores and stores.hud else ""
 
 
 static func _jump_name() -> String:

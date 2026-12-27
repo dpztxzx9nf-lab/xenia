@@ -190,6 +190,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "")
 
 
+func offered() -> String:
+	return hud.offered() if hud else ""
+
+
 func _crate_near() -> Crate:
 	var here := to_local(_player.global_position)
 	var best: Crate = null

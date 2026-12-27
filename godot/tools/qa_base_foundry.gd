@@ -233,7 +233,7 @@ func _check_containers() -> void:
 		ok("a %s leaves raw salvage too" % box.title(), good and p.logistics.collect(pile) and pack.count("salvage") >= span.x, pack.slots)
 	# More than fits.
 	pack.slots.clear()
-	pack.add("fuel_can", 3)
+	pack.add("fuel_can", pack.capacity - 1)
 	pack.add("salvage", 10)
 	var heap = f.leave_salvage(p.player.global_position, 7, Vector3.ZERO)
 	ok("a nearly full pack takes what fits", p.logistics.collect(heap) and pack.count("salvage") == 12 and heap.amount == 5, [pack.slots, heap.amount])

@@ -43,9 +43,14 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if open and event.is_action_pressed("ui_cancel"):
+	if open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
 		close()
 		get_viewport().set_input_as_handled()
+
+
+func _process(_delta: float) -> void:
+	if open and (Boot.map_open or keeper._player.dying):
+		close()
 
 
 func show_builder() -> void:
@@ -55,16 +60,18 @@ func show_builder() -> void:
 	bay = -1
 	_prior_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	add_to_group(&"holds_interact")
+	keeper._player.overlay_locked = true
 	refresh()
 
 
 func close() -> void:
+	if not open:
+		return
 	open = false
 	visible = false
-	Input.mouse_mode = _prior_mouse
-	if is_in_group(&"holds_interact"):
-		remove_from_group(&"holds_interact")
+	keeper._player.overlay_locked = false
+	if not Boot.map_open:
+		Input.mouse_mode = _prior_mouse
 
 
 func refresh() -> void:

@@ -604,7 +604,7 @@ func _handle_input() -> void:
 	if _took:
 		_took = false
 		pressed = false
-	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true
+	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true and player.get("overlay_locked") != true
 	if not hands_free:
 		prompt.offer("", "")
 		return

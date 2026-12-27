@@ -109,7 +109,7 @@ func _check_ground() -> void:
 			var into: Vector3 = (solid["xf"] as Transform3D).affine_inverse() * Vector3(at.x, (solid["xf"] as Transform3D).origin.y, at.y)
 			good = good and not (absf(into.x) < size.x * 0.5 + 2.2 and absf(into.z) < size.z * 0.5 + 2.2)
 		ok("the stall at %s stands on clear, level ground" % each[0], good, each)
-	ok("one in the vault hub, and several out in the open", m.stalls.size() == Sites.SURFACE.size() + 1 and Sites.SURFACE.size() >= 3, m.stalls.size())
+	ok("one in the vault hub, one at the pod station, and several out in the open", m.stalls.size() == Sites.SURFACE.size() + 2 and Sites.SURFACE.size() >= 3, m.stalls.size())
 
 
 func _check_stalls() -> void:

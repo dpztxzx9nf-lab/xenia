@@ -63,7 +63,7 @@ var _world: Node3D
 var _batch_of: Dictionary[int, Batch] = {}
 var _banned: Dictionary[int, bool] = {}
 var _roots: Dictionary[int, bool] = {}  # Nodes that come and go by themselves.
-var _waiting: Dictionary[Node3D, float] = {}
+var _waiting: Dictionary[int, float] = {}  # instance id -> seconds. A freed key could not be taken out.
 ## What is being joined a little each frame: what is still to be looked through, what was found
 ## fit, and then the groups that become a mesh each.
 var _top: Node3D
@@ -111,7 +111,7 @@ static func arrived(thing: Node3D) -> void:
 
 func _again(top: Node3D) -> void:
 	if top:
-		_waiting[top] = REJOIN
+		_waiting[top.get_instance_id()] = REJOIN
 
 
 ## Begin to join what is under `top`, and do some more of it on each frame.
@@ -186,8 +186,8 @@ func note(piece: Node, branch: StringName) -> void:
 	var prop := piece.get_parent() as Node3D
 	while prop and prop != top and prop.get_parent() != top:
 		prop = prop.get_parent() as Node3D
-	if prop:
-		_waiting[prop] = REJOIN
+	if prop and prop is not CharacterBody3D:  # The zombies of a holdout stand among its props.
+		_waiting[prop.get_instance_id()] = REJOIN
 
 
 func _exit_tree() -> void:
@@ -195,14 +195,15 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	for root: Variant in _waiting.keys():
-		if not is_instance_valid(root):
-			_waiting.erase(root)
+	for id: int in _waiting.keys():
+		var root := instance_from_id(id) as Node3D
+		if root == null:
+			_waiting.erase(id)
 			continue
-		_waiting[root] -= delta
-		if _waiting[root] <= 0.0:
+		_waiting[id] -= delta
+		if _waiting[id] <= 0.0:
 			if _top == null and _jobs.is_empty():
-				_waiting.erase(root)
+				_waiting.erase(id)
 				_begin(root)
 	if _top != null or not _jobs.is_empty():
 		_work_on()
@@ -517,7 +518,7 @@ func _break(batch: Batch, why: MeshInstance3D) -> void:
 	if is_instance_valid(why):
 		_banned[why.get_instance_id()] = true
 	if is_instance_valid(batch.root) and batch.root.is_inside_tree():
-		_waiting[batch.root] = REJOIN
+		_waiting[batch.root.get_instance_id()] = REJOIN
 
 
 func _list_near() -> void:

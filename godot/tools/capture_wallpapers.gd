@@ -1,6 +1,6 @@
 extends Node
-## Takes the lobby's wallpapers: real screenshots of places in the live open world and of the
-## Gun Range, each with the sky behind it and how near everything in it is (see lobby_view.gd):
+## Takes the lobby's wallpapers: real screenshots of places in the live open world,
+## each with the sky behind it and how near everything in it is (see lobby_view.gd):
 ## godot --path godot res://tools/capture_wallpapers.tscn -- --no-signin --out=<folder>
 ##   [--only=harbor_docks,gun_range] [--draft]   small pictures without the sky and the depth
 ##
@@ -21,7 +21,7 @@ const SHOTS: Array[Dictionary] = [
 	{"id": "pine_overlook", "pad": &"fire_lookout", "at": Vector3(2, 4, 21), "look": Vector3(8, 7.5, -20), "hour": 18.2},
 	{"id": "night_outpost", "pad": &"camp", "at": Vector3(-16, 3, 26), "look": Vector3(8, 4.4, 2), "hour": 19.2,
 		"flares": [Vector2(-8, 13), Vector2(-3, 18), Vector2(5, 12)]},
-	{"id": "gun_range", "at": Vector3(1.5, 3.2, -7.5), "look": Vector3(5.0, 5.2, -40)},
+	{"id": "gun_range", "pad": &"airfield", "at": Vector3(129.5, 3.2, 70.5), "look": Vector3(133.0, 5.2, 38.0), "hour": 16.8},
 ]
 const DEPTH := """
 shader_type spatial;
@@ -74,19 +74,13 @@ func _ready() -> void:
 	_plain.background_mode = Environment.BG_COLOR
 	_plain.background_color = Color.BLACK
 	_build_view()
-	var range_wanted := false
 	for shot in SHOTS:
 		if not only.is_empty() and shot["id"] not in only:
-			continue
-		if shot["id"] == "gun_range":
-			range_wanted = true
 			continue
 		if world == null:
 			_open_world()
 		await _in_world(shot)
 		await _take(shot)
-	if range_wanted:
-		await _in_range()
 	get_tree().quit()
 
 
@@ -160,24 +154,6 @@ func _in_world(shot: Dictionary) -> void:
 	var ahead := (-_eye.global_basis.z).slide(Vector3.UP).normalized()
 	print("%s  toward the sun from the lobby: %s" % [shot["id"], Basis.looking_at(ahead).inverse() * WorldAtmosphere.sun_direction(shot["hour"])])
 	(_gauge.material_override as ShaderMaterial).set_shader_parameter("sea", zone.to_global(Vector3(0, WorldField.SEA + 0.1, 0)).y if shot.get("water", false) else -100000.0)
-
-
-func _in_range() -> void:
-	if world:
-		world.queue_free()
-		await get_tree().process_frame
-	Boot.range_mode = "free"
-	world = load("res://scenes/gun_range.tscn").instantiate()
-	add_child(world)
-	world.player.set_physics_process(false)
-	world.player.hide()
-	(_gauge.material_override as ShaderMaterial).set_shader_parameter("sea", -100000.0)
-	var shot: Dictionary = SHOTS.filter(func(row: Dictionary) -> bool: return row["id"] == "gun_range")[0]
-	var floor_at := Vector3(0, world.FLOOR_Y, 0)
-	for i in 12:
-		_aim(floor_at + shot["at"], floor_at + shot["look"])
-		await get_tree().process_frame
-	await _take(shot)
 
 
 ## The lobby camera's own lens, so the ground agrees with the deck the character stands on.

@@ -40,16 +40,30 @@ func _ready() -> void:
 	_check(not _hits(idle, chest + Vector3.RIGHT * .72, cam), "Empty space beside body misses")
 	lobby.queue_free()
 	await get_tree().process_frame
-	Boot.range_mode = "free"
 	Boot.camera_first_person = false
-	var training := preload("res://scenes/gun_range.tscn").instantiate()
-	add_child(training)
+	var stage := Node3D.new()
+	add_child(stage)
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(24, 1, 24)
+	floor_shape.shape = floor_box
+	floor_body.add_child(floor_shape)
+	floor_body.position = Vector3(0, -0.5, 0)
+	stage.add_child(floor_body)
+	var walker := preload("res://scenes/player.tscn").instantiate()
+	stage.add_child(walker)
+	walker.position = Vector3(0, 0.05, 0)
+	var range_cam := Camera3D.new()
+	range_cam.position = Vector3(0, 1.65, 3.4)
+	stage.add_child(range_cam)
+	range_cam.look_at(Vector3(0, 1.45, 0))
+	range_cam.make_current()
 	await get_tree().create_timer(.45).timeout
-	var actor = training.player.humanoid
-	_check(actor._has_skin_mesh, "The actual Gun Range player loads Drift")
+	var actor = walker.humanoid
+	_check(actor._has_skin_mesh, "The live player loads Drift")
 	var standing := _bone(actor, "Head") + Vector3.UP * .068
-	var range_cam := get_viewport().get_camera_3d()
-	_check(_hits(actor, standing, range_cam), "Armed standing head registers in Gun Range")
+	_check(_hits(actor, standing, range_cam), "Armed standing head registers on the player")
 	await _capture("Xenia-Drift-Range.png")
 	Input.action_press("crouch")
 	await get_tree().create_timer(.5).timeout
@@ -59,11 +73,11 @@ func _ready() -> void:
 	_check(not _hits(actor, standing, range_cam), "The former standing head position now misses")
 	await _capture("Xenia-Drift-Crouch.png")
 	Input.action_release("crouch")
-	var start: Vector3 = training.player.global_position
+	var start: Vector3 = walker.global_position
 	Input.action_press("move_forward")
 	await get_tree().create_timer(.45).timeout
 	Input.action_release("move_forward")
-	_check(training.player.global_position.distance_to(start) > .25, "Movement still works with Drift equipped")
+	_check(walker.global_position.distance_to(start) > .25, "Movement still works with Drift equipped")
 	var remote := Node3D.new()
 	remote.set_script(preload("res://scripts/remote_player.gd"))
 	add_child(remote)

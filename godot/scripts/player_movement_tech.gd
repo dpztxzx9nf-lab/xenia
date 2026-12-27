@@ -29,8 +29,8 @@ const DIVE_POSE_IN := 0.24  # Seconds from the stride into the flying pose.
 const DIVE_GRAVITY := 0.78  # Of ordinary gravity, so the stretch hangs a little longer.
 const Clearance := preload("res://scripts/stance_clearance.gd")
 const CLIMB_POSE_IN := 0.07
-const CAMERA_DIP_IN := 20.0
-const CAMERA_RISE := 11.0
+const CAMERA_DIP_IN := 22.0
+const CAMERA_RISE := 13.0
 const FOV_IN := 16.0
 const FOV_OUT := 9.0
 const DUST_LIFE := 0.42
@@ -228,9 +228,9 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 				pose_kind = "prone"
 				pose_weight = 1.0
 			else:
-				pose_kind = ""
-				pose_weight = move_toward(pose_weight, 0.0, delta / 0.12)
+				pose_weight = move_toward(pose_weight, 0.0, delta / 0.14)
 				if pose_weight <= 0.001:
+					pose_kind = ""
 					pose_weight = 0.0
 	_apply_pose()
 	return handled
@@ -430,8 +430,7 @@ func _cancel_slide(jumped: bool) -> void:
 	if _can_stand():
 		_set_capsule(STAND_HEIGHT)
 	# Leave the dip in place so the camera and FOV rise with the body.
-	pose_kind = ""
-	pose_weight = 0.0
+	# Keep the slide pose fading out so the stand-up never snaps the legs.
 	_apply_pose()
 
 
@@ -441,8 +440,6 @@ func _end_slide(keep_crouch: bool) -> void:
 	state = Move.NONE
 	low_stance = keep_crouch
 	_force_crouch = keep_crouch
-	pose_kind = ""
-	pose_weight = 0.0
 	if keep_crouch:
 		_set_capsule(SLIDE_HEIGHT)
 		if body.stealth and body.stealth.has_method("try_crouch"):
@@ -488,7 +485,7 @@ func _tick_slide(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 	_read_slide_surface()
 	low_stance = true
 	pose_kind = "slide"
-	pose_weight = move_toward(pose_weight, 1.0, delta / 0.07)
+	pose_weight = move_toward(pose_weight, 1.0, delta / 0.09)
 	if _slide_age >= 0.18 and (planar.length() <= SLIDE_END_SPEED or _slide_age >= SLIDE_TIME_MAX + 0.35):
 		var held := Input.is_action_pressed("crouch")
 		_end_slide(held)

@@ -25,6 +25,7 @@ const ExtractBeacons := preload("res://scripts/world_gen/poi_extract_beacons.gd"
 const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaults.gd")
 const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
+const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -79,6 +80,7 @@ var _extract
 var bunkers: Node3D
 var drains: Node3D  # The tunnels under the street grates.
 var vaults: Node3D  # The hub that people arrive in, and its hatches.
+var tunnel_transit: Node3D
 
 
 func _enter_tree() -> void:
@@ -202,6 +204,8 @@ func _build_world() -> void:
 	add_child(drains)
 	vaults = TunnelVaults.serve(self, zone)
 	add_child(vaults)
+	tunnel_transit = TunnelTransit.serve(self, zone)
+	add_child(tunnel_transit)
 
 
 ## In the tunnels, or where they asked to wake up. An older game is sent to the plaza.
@@ -734,6 +738,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			drains.handle(rec, data)
 		"ow_vault":
 			vaults.handle(rec, data)
+		"ow_transit":
+			tunnel_transit.handle(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
 		"poi_resupply":

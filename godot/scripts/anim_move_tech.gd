@@ -30,6 +30,7 @@ var _shown_at := -10  # The frame a dive or prone pose was last shown.
 var _leg_long := {}
 var _crawl := 0.0
 var _crawl_frame := -1
+var _crawl_sideways := false
 
 
 func _init(human: Node3D) -> void:
@@ -223,7 +224,12 @@ func _crawl_body(before: Dictionary, front: Vector3, w: float, local: Vector2, a
 	var amp := 0.55 if aiming else 1.0
 	var forward := local.y
 	var side := local.x
-	var along := 1.0 if absf(forward) >= absf(side) else 0.0
+	# Hold the last crawl axis through a shallow diagonal so the limbs never snap sideways.
+	if _crawl_sideways:
+		_crawl_sideways = absf(side) + 0.10 >= absf(forward)
+	else:
+		_crawl_sideways = absf(side) > absf(forward) + 0.10
+	var along := 0.0 if _crawl_sideways else 1.0
 	var dir := signf(forward) if along > 0.5 else 0.0
 	if along < 0.5:
 		dir = 0.0

@@ -16,6 +16,7 @@ const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Raiders := preload("res://scripts/raiders/raider_manager.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const SAVE := "user://world_progress.cfg"
 ## How far down the screen this reaches at the normal size. The objective line starts under it.
 const BELOW := 78.0
@@ -192,6 +193,9 @@ func _read_place() -> void:
 	_time.text = clock_text(_zone.atmosphere.time_of_day)
 	if Vaults.inside(_here):
 		_place.text = "Vault Hub  ·  Tunnel Network"
+		return
+	if Transit.inside_market(_here):
+		_place.text = "Black Market Station  ·  Tunnel Network"
 		return
 	var title := Places.title_at(_here.x, _here.z)
 	var id := Places.place_at(_here.x, _here.z)

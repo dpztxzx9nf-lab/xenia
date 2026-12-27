@@ -50,7 +50,7 @@ const ZAP_NOISE := 16.0
 const SNAG_AFTER := 0.75  # A barbed smash tears free this much later, and stops them again.
 const SNAG_HURT := 0.10
 const FX_WITHIN := 90.0
-const RAIL_KEY := KEY_O
+const RAIL_KEY := KEY_BRACKETLEFT  # O opens the skill tree.
 
 var unlocked: Array[String] = []
 var crafted: Dictionary = {}  # weapon -> [id]
@@ -194,7 +194,7 @@ func switch_rail(state: bool) -> void:
 	RailSwitch.throw(get_tree(), _player, state)
 
 
-## O on the keyboard. On a controller the D-pad button of the flashlight switches the lights on
+## [ on the keyboard. On a controller the D-pad button of the flashlight switches the lights on
 ## the weapon along with it.
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo() or not has_rail_device():

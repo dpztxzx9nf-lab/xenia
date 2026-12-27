@@ -70,6 +70,15 @@ func press() -> void:
 	await ticks(2)
 
 
+func tap(code: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.pressed = down
+		Input.parse_input_event(event)
+		await ticks(2)
+
+
 ## Stand where a customer does, looking at the stall.
 func go_to(stall: Stall) -> void:
 	put(p.zone.to_local(stall.front()) + Vector3.UP * 0.1)
@@ -137,6 +146,10 @@ func _check_key() -> void:
 	ok("the screen names the Cash and the pages", m.ui._purse.text == "$ 5000" and m.ui._tabs.size() == 5 and m.ui.buttons.size() == Catalog.PART_PRICES.size(), [m.ui._purse.text, m.ui.buttons.keys()])
 	var tills: String = p.trading.prompt.offered()
 	ok("nothing else wants the key meanwhile", tills == "" and p.trading.offered() == "Trading", [tills, p.trading.offered()])
+	var held: String = p.player.weapon
+	for code: Key in [KEY_TAB, KEY_O, KEY_2]:
+		await tap(code)
+	ok("the backpack, the skill tree and the hotbar wait until it is closed", m.ui.is_open() and p.player.overlay_locked and not p.hud.kit.bag.open and not p.run_skill_panel.open and p.player.weapon == held, [p.hud.kit.bag.open, p.run_skill_panel.open, p.player.weapon])
 
 
 func _check_parts() -> void:

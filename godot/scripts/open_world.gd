@@ -500,6 +500,7 @@ func _furnish() -> void:
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -2009,13 +2010,16 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if destruction:
 			destruction.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		get_node("SupplyDrops").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
-		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
-		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		var holdouts := get_node_or_null("PoiHoldouts")
+		if holdouts:
+			holdouts.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_tree().call_group(&"raider_manager", &"tick_loot", free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == ""), key, pressed)
+		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
 		vaults.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
-		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
-		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults"]:
+		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == "")
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults", ^"PoiHoldouts"]:
 			var other := get_node_or_null(other_path)
 			if other and other.has_method("offered") and other.offered() != "":
 				wildlife_free = false

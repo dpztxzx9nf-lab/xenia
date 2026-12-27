@@ -1,0 +1,663 @@
+extends Node3D
+## In-world CoD-style holdouts at the major open-world POIs.
+##
+## A grounded generator stands in each live place. [E] fires it up: a hum, a warm worklight,
+## then escalating waves of human-scale zombies and infected hounds or wolves press the
+## building. Between waves there is a short breather. Each wave pays cash; finishing the
+## holdout also drops an unlocked high-impact supply crate beside the generator.
+##
+## Each player's own game keeps its own holdout, as it keeps that player's crates. This node
+## lies over the zone, so a place in here is a place in world metres.
+
+const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
+const MeshKit := preload("res://scripts/poi_holdouts/holdout_mesh.gd")
+const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")
+const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
+const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
+
+const REACH := 3.2
+const CRATE_REACH := 2.4
+const HOLD_RANGE := 38.0
+const LEAVE_RANGE := 52.0
+const BETWEEN := 8.0
+const WAVES := 4
+const HUM_RADIUS := 58.0
+const LIGHT_RANGE := 22.0
+const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
+const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.BRUTE: 1.85}
+
+enum Phase { IDLE, LIVE, BREAK, DONE }
+
+var host: Node
+var zone: Node3D
+var player: Node3D
+var hud: Hud
+var phase := Phase.IDLE
+var wave := 0
+var waves_total := WAVES
+var active := -1
+var cash_paid := 0
+var last_cash := 0
+var crate_open := false
+var crate_loot: Array[Array] = []
+var fast := false
+var pack: Array = []
+var infected: Array = []
+var views: Array[Node3D] = []
+var sites: Array[Vector3] = []
+
+var _world_hit: Callable
+var _offer := ""
+var _break_left := 0.0
+var _clock := 0.0
+var _hum_wait := 0.0
+var _next_id := 92000
+var _crate: Node3D
+var _flood: OmniLight3D
+var _hum: AudioStreamPlayer3D
+var _voice: AudioStreamPlayer3D
+var dice := RandomNumberGenerator.new()
+
+
+static func boot(owner_play: Node, world: Node3D, who: Node3D) -> Node3D:
+	var made := new()
+	made.setup(owner_play, world, who)
+	return made
+
+
+func setup(owner_play: Node, world: Node3D, who: Node3D) -> void:
+	name = "PoiHoldouts"
+	host = owner_play
+	zone = world
+	player = who
+	dice.randomize()
+
+
+func _ready() -> void:
+	if zone:
+		global_transform = zone.global_transform
+	hud = Hud.new()
+	add_child(hud)
+	_raise_sites()
+	_flood = OmniLight3D.new()
+	_flood.name = "HoldoutWorkLight"
+	_flood.light_color = Color("FFE3A3")
+	_flood.light_energy = 0.0
+	_flood.omni_range = LIGHT_RANGE
+	_flood.shadow_enabled = false
+	_flood.visible = false
+	add_child(_flood)
+	_hum = _voice3d("HoldoutHum")
+	_voice = _voice3d("HoldoutVoice")
+	if player:
+		_world_hit = player.match_hit
+		player.match_hit = _on_player_hit
+
+
+func _exit_tree() -> void:
+	if player and player.match_hit == _on_player_hit:
+		player.match_hit = _world_hit
+	_silence()
+
+
+func _process(delta: float) -> void:
+	_follow()
+	_clock += delta
+	if phase == Phase.LIVE:
+		_watch_wave()
+		_keep_targets()
+		_pulse_stimuli()
+	elif phase == Phase.BREAK:
+		_break_left -= delta
+		if _break_left <= 0.0:
+			_begin_wave(wave + 1)
+	if phase != Phase.IDLE:
+		_check_leave()
+	_paint()
+
+
+func tick(free: bool, key: String, pressed: bool) -> void:
+	if hud == null:
+		return
+	if not free or player == null or zone == null:
+		hud.offer("", "")
+		_offer = ""
+		return
+	var words := _offer_words()
+	if words == "":
+		hud.offer("", "")
+		_offer = ""
+		return
+	hud.offer(key, words)
+	_offer = words
+	if pressed:
+		_use()
+
+
+func offered() -> String:
+	return hud.offered() if hud else ""
+
+
+func site_count() -> int:
+	return Sites.count()
+
+
+func generator_at(i: int) -> Vector3:
+	return sites[i] if i >= 0 and i < sites.size() else Vector3.INF
+
+
+func crate_at() -> Vector3:
+	if _crate == null or not is_instance_valid(_crate):
+		return Vector3.INF
+	return to_local(_crate.global_position)
+
+
+func running() -> bool:
+	return phase == Phase.LIVE or phase == Phase.BREAK
+
+
+func flood_lit() -> bool:
+	if _flood == null or _flood.light_energy <= 1.0:
+		return false
+	if active < 0 or active >= views.size():
+		return false
+	var flood := views[active].get_node_or_null("Flood") as MeshInstance3D
+	return flood != null and flood.material_override != null and (flood.material_override as StandardMaterial3D).emission_enabled
+
+
+func humming() -> bool:
+	return _hum != null and _hum.playing
+
+
+func alive() -> int:
+	var n := 0
+	for zombie: Variant in pack:
+		if is_instance_valid(zombie) and zombie.get("dead") != true:
+			n += 1
+	for beast: Variant in infected:
+		if _beast_pressing(beast):
+			n += 1
+	return n
+
+
+func owns(node: Node) -> bool:
+	if node == null:
+		return false
+	for zombie: Variant in pack:
+		if zombie == node:
+			return true
+	return false
+
+
+func start(i: int, here: Vector3) -> bool:
+	if i < 0 or i >= sites.size():
+		return false
+	if phase != Phase.IDLE and phase != Phase.DONE:
+		return false
+	if _flat(here, sites[i]) > REACH:
+		return false
+	_clear_crate()
+	active = i
+	wave = 0
+	cash_paid = 0
+	last_cash = 0
+	crate_open = false
+	crate_loot.clear()
+	phase = Phase.LIVE
+	_light_up(true)
+	_play("crank")
+	_begin_wave(1)
+	if hud:
+		hud.announce("HOLDOUT  ·  %s" % Sites.title_of(i).to_upper(), "Generator live. Hold the building.", "wave")
+	return true
+
+
+func open_crate(here: Vector3) -> bool:
+	if _crate == null or crate_open or phase != Phase.DONE:
+		return false
+	if _flat(here, crate_at()) > CRATE_REACH:
+		return false
+	crate_open = true
+	_play("latch")
+	_give_crate()
+	if hud:
+		hud.announce("SUPPLY CRATE OPEN", "Cash, kit and a rare find.", "clear")
+	_clear_crate()
+	_reset_idle()
+	return true
+
+
+func reset(why := "exit") -> void:
+	if phase == Phase.IDLE and _crate == null:
+		return
+	_clear_pack()
+	_clear_crate()
+	_light_up(false)
+	_play("reset")
+	if hud:
+		hud.announce("HOLDOUT ENDED", "The generator is quiet." if why == "exit" else "Holdout complete.", "reset")
+	_reset_idle()
+
+
+func clear_wave() -> void:
+	for zombie: Variant in pack:
+		if is_instance_valid(zombie) and zombie.has_method("take_hit"):
+			zombie.take_hit(999.0, Zombie.Zone.BODY)
+	for beast: Variant in infected:
+		if is_instance_valid(beast) and beast.has_method("take_hit") and beast.get("dead") != true:
+			beast.take_hit(999.0, Zombie.Zone.BODY)
+	_watch_wave()
+
+
+func grounded(i: int) -> bool:
+	if i < 0 or i >= views.size() or views[i] == null:
+		return false
+	return absf(views[i].position.y - sites[i].y) < 0.2
+
+
+func human_scale() -> bool:
+	for zombie: Variant in pack:
+		if not is_instance_valid(zombie):
+			continue
+		if zombie.scale.distance_to(Vector3.ONE) > 0.01:
+			return false
+		if int(zombie.kind) == Zombie.Kind.BOSS:
+			return false
+		var hull := zombie.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if hull == null:
+			hull = zombie.get("_hull") as CollisionShape3D
+		if hull and hull.shape is CapsuleShape3D and not bool(zombie.get("crawling")):
+			var tall := (hull.shape as CapsuleShape3D).height
+			if tall < 1.5 or tall > 2.05:
+				return false
+	return true
+
+
+func _raise_sites() -> void:
+	sites.clear()
+	views.clear()
+	for i in Sites.count():
+		var at := Sites.stand_of(i)
+		sites.append(at)
+		var view := MeshKit.generator()
+		view.position = at
+		view.rotation.y = Sites.yaw_of(i)
+		add_child(view)
+		views.append(view)
+		MeshKit.set_running(view, false)
+
+
+func _follow() -> void:
+	if zone == null:
+		return
+	if global_transform != zone.global_transform:
+		global_transform = zone.global_transform
+
+
+func _offer_words() -> String:
+	var here := zone.to_local(player.global_position)
+	if _crate != null and not crate_open and _flat(here, crate_at()) <= CRATE_REACH:
+		return "OPEN HIGH-IMPACT SUPPLY CRATE"
+	var near := _nearest(here)
+	if near < 0:
+		return ""
+	if phase == Phase.IDLE or phase == Phase.DONE:
+		if near == active and phase == Phase.DONE and _crate != null:
+			return "OPEN HIGH-IMPACT SUPPLY CRATE"
+		return "START HOLDOUT GENERATOR"
+	if near != active:
+		return ""
+	if phase == Phase.BREAK:
+		return "WAVE %d CLEAR  ·  %d LEFT  ·  RELOAD" % [wave, ceili(_break_left)]
+	return "WAVE %d / %d   %d LEFT" % [wave, waves_total, alive()]
+
+
+func _use() -> void:
+	var here := zone.to_local(player.global_position)
+	if _crate != null and not crate_open and _flat(here, crate_at()) <= CRATE_REACH:
+		open_crate(here)
+		return
+	var near := _nearest(here)
+	if near < 0:
+		return
+	if phase == Phase.IDLE or (phase == Phase.DONE and _crate == null):
+		start(near, here)
+
+
+func _nearest(here: Vector3) -> int:
+	var best := -1
+	var gap := REACH
+	for i in sites.size():
+		var d := _flat(here, sites[i])
+		if d <= gap:
+			gap = d
+			best = i
+	return best
+
+
+func _begin_wave(number: int) -> void:
+	wave = number
+	phase = Phase.LIVE
+	_clear_pack()
+	_spawn_wave(number)
+	_play("sting")
+	if hud:
+		hud.announce("WAVE %d" % number, "%s  ·  %d incoming" % [Sites.title_of(active), _wave_count(number)], "wave")
+
+
+func _wave_count(number: int) -> int:
+	return mini(3 + number, 8)
+
+
+func _spawn_wave(number: int) -> void:
+	var count := _wave_count(number)
+	var home := sites[active]
+	for n in count:
+		var out := Vector2.from_angle(float(n) / float(count) * TAU + 0.35) * (9.0 + float(n % 3) * 1.6)
+		var local := home + Vector3(out.x, 0.05, out.y)
+		local.y = Places.height_at(local.x, local.z) + 0.05
+		var kind := Zombie.Kind.WALKER
+		if number >= 4 and n == 0:
+			kind = Zombie.Kind.BRUTE
+		elif n % 3 == 0 and number >= 2:
+			kind = Zombie.Kind.RUNNER
+		_make_zombie(local, kind)
+	if number >= 2:
+		_spawn_infected(home, number >= 3)
+
+
+func _make_zombie(local: Vector3, kind: int) -> void:
+	var zombie := CharacterBody3D.new()
+	zombie.name = "HoldoutZombie%d" % _next_id
+	zombie.set_script(Zombie)
+	zombie.arena_id = _next_id
+	_next_id += 1
+	zombie.kind = kind
+	zombie.health = float(TOUGHNESS[kind])
+	zombie.full_health = zombie.health
+	zombie.chase_speed = float(PACE[kind])
+	zombie.notice_range = 42.0
+	zombie.lose_range = 64.0
+	add_child(zombie)
+	zombie.position = local
+	zombie.home = to_global(local)
+	zombie.home_range = HOLD_RANGE
+	if zone and zone.get("nav_map") != null:
+		zombie.nav_map = zone.nav_map
+	if player:
+		zombie.player = player
+	pack.append(zombie)
+
+
+func _spawn_infected(home: Vector3, wolves: bool) -> void:
+	var wildlife := host.get_node_or_null("Wildlife") if host else null
+	if wildlife == null or not wildlife.has_method("add_infected"):
+		return
+	var spots := 1 if not wolves else 2
+	for n in spots:
+		var out := Vector2.from_angle(float(n) * 2.2 + 1.1) * 12.0
+		var at := home + Vector3(out.x, 0.0, out.y)
+		at.y = Places.height_at(at.x, at.z)
+		var beast: Node3D = wildlife.add_infected(at, n == 0, float(n) * 1.4)
+		if beast:
+			beast.set_meta(&"holdout", true)
+			infected.append(beast)
+
+
+func _watch_wave() -> void:
+	if phase != Phase.LIVE:
+		return
+	if alive() > 0:
+		return
+	_pay_wave(wave)
+	_play("clear")
+	if wave >= waves_total:
+		_finish()
+		return
+	phase = Phase.BREAK
+	_break_left = 0.25 if fast else BETWEEN
+	if hud:
+		hud.announce("WAVE %d CLEAR" % wave, "+$%d   ·   reload and re-barricade" % last_cash, "clear")
+
+
+func _pay_wave(number: int) -> void:
+	last_cash = Loot.wave_cash(number)
+	cash_paid += last_cash
+	_add_cash(last_cash, "Holdout")
+
+
+func _finish() -> void:
+	last_cash = Loot.FINISH_CASH
+	cash_paid += last_cash
+	_add_cash(last_cash, "Holdout")
+	phase = Phase.DONE
+	_spawn_crate()
+	_light_up(true)
+	if hud:
+		hud.announce("HOLDOUT HELD", "+$%d   ·   supply crate unlocked" % cash_paid, "clear")
+
+
+func _spawn_crate() -> void:
+	_clear_crate()
+	_crate = MeshKit.crate()
+	var at := sites[active] + Vector3(1.7, 0.0, 0.4)
+	at.y = Places.height_at(at.x, at.z)
+	_crate.position = at
+	add_child(_crate)
+	crate_open = false
+	var known: Array = []
+	var mods := host.get_node_or_null("WeaponMods") if host else null
+	if mods and mods.get("unlocked") is Array:
+		known = mods.unlocked
+	crate_loot = Loot.crate_finds(dice, known)
+
+
+func _give_crate() -> void:
+	var trading: Variant = host.get("trading") if host else null
+	var logistics: Variant = host.get("logistics") if host else null
+	var mods := host.get_node_or_null("WeaponMods") if host else null
+	var words := PackedStringArray()
+	for row in crate_loot:
+		var what: String = row[0]
+		var count: int = row[1]
+		match what:
+			"cash":
+				_add_cash(count, "Holdout crate")
+				words.append("+$%d" % count)
+			"scrap":
+				if trading and trading.has_method("add_scrap"):
+					trading.add_scrap(count, "Holdout crate")
+					words.append("+%d Scrap" % count)
+			"blueprint":
+				var id: String = row[2]
+				if mods and mods.has_method("unlock") and mods.unlock(id):
+					words.append(Registry.SPECS[id]["short"])
+				else:
+					_add_cash(80, "Holdout crate")
+					words.append("+$80")
+			_:
+				if logistics and logistics.get("pack") and logistics.pack.add(what, count) > 0:
+					words.append("+%d %s" % [count, Trunk.ITEMS[what]["label"]])
+					if logistics.has_method("_changed"):
+						logistics._changed()
+				elif what == "medkit" and player and player.has_method("heal"):
+					player.heal(35.0)
+					words.append("+Medkit")
+	if trading and trading.get("prompt") and not words.is_empty():
+		trading.prompt.toast("  ·  ".join(words), Color("8FE3C8"))
+
+
+func _add_cash(amount: int, why: String) -> void:
+	var trading: Variant = host.get("trading") if host else null
+	if trading and trading.has_method("add_cash"):
+		trading.add_cash(amount, why)
+
+
+func _check_leave() -> void:
+	if player == null or zone == null or active < 0:
+		return
+	var here := zone.to_local(player.global_position)
+	if phase == Phase.DONE:
+		return
+	if _flat(here, sites[active]) > LEAVE_RANGE:
+		reset("exit")
+
+
+func _keep_targets() -> void:
+	if player == null:
+		return
+	var prey := _nearest_survivor()
+	for zombie: Variant in pack:
+		if is_instance_valid(zombie) and zombie.get("dead") != true:
+			zombie.player = prey
+
+
+func _nearest_survivor() -> Node3D:
+	var best: Node3D = player
+	var gap := INF
+	if player:
+		gap = 0.0
+		best = player
+	if host and host.get("remotes") is Dictionary:
+		for friend: Variant in host.remotes.values():
+			if not is_instance_valid(friend) or friend.get("got_state") != true:
+				continue
+			if friend.has_method("is_down") and friend.is_down():
+				continue
+			var d: float = friend.global_position.distance_squared_to(player.global_position)
+			if best == player or d < gap:
+				# Prefer whoever is closer to the generator so co-op holdouts press the building.
+				var to_gen: float = friend.global_position.distance_squared_to(to_global(sites[active]))
+				if to_gen < HOLD_RANGE * HOLD_RANGE:
+					best = friend
+					gap = d
+	return best
+
+
+func _beast_pressing(beast: Variant) -> bool:
+	if not is_instance_valid(beast) or beast.get("dead") == true:
+		return false
+	if active < 0:
+		return false
+	var at: Vector3 = beast.position if beast.get("life") != null else zone.to_local(beast.global_position)
+	return _flat(at, sites[active]) <= LEAVE_RANGE
+
+
+func _clear_pack() -> void:
+	for zombie: Variant in pack:
+		if is_instance_valid(zombie):
+			zombie.queue_free()
+	pack.clear()
+	var wildlife := host.get_node_or_null("Wildlife") if host else null
+	for beast: Variant in infected:
+		if is_instance_valid(beast) and beast.get("dead") != true and beast.has_method("take_hit"):
+			beast.take_hit(999.0, 0)
+		if wildlife and wildlife.get("infected") is Array:
+			wildlife.infected.erase(beast)
+		if is_instance_valid(beast):
+			beast.queue_free()
+	infected.clear()
+
+
+func _clear_crate() -> void:
+	if _crate and is_instance_valid(_crate):
+		_crate.queue_free()
+	_crate = null
+
+
+func _reset_idle() -> void:
+	phase = Phase.IDLE
+	wave = 0
+	active = -1
+	_break_left = 0.0
+	_light_up(false)
+
+
+func _light_up(on: bool) -> void:
+	if active >= 0 and active < views.size():
+		MeshKit.set_running(views[active], on)
+		if on:
+			_flood.position = sites[active] + Vector3(0, 2.15, 0)
+	_flood.visible = on
+	_flood.light_energy = 5.4 if on else 0.0
+	if on:
+		_hum.stream = Sounds.cue("hum")
+		_hum.position = sites[active] + Vector3.UP * 0.7
+		if not _hum.playing:
+			_hum.play()
+	else:
+		_silence()
+		for i in views.size():
+			MeshKit.set_running(views[i], false)
+
+
+func _pulse_stimuli() -> void:
+	_hum_wait -= get_process_delta_time()
+	if _hum_wait > 0.0 or active < 0:
+		return
+	_hum_wait = 0.45
+	var at := to_global(sites[active] + Vector3.UP * 0.8)
+	WorldStimuli.hum(at, self)
+	WorldStimuli.sound(WorldStimuli.Kind.GLOW, to_global(sites[active] + Vector3.UP * 2.1), 34.0, self)
+
+
+func _paint() -> void:
+	var lit := running() or phase == Phase.DONE
+	if _flood:
+		_flood.light_energy = 5.4 if lit else 0.0
+		if lit and active >= 0:
+			_flood.position = sites[active] + Vector3(0, 2.15, 0)
+			if player and zone and _flat(zone.to_local(player.global_position), sites[active]) < HOLD_RANGE:
+				_flood.visible = true
+		elif not lit:
+			_flood.visible = false
+	if active >= 0 and active < views.size():
+		MeshKit.set_running(views[active], lit)
+
+
+func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
+	if owns(node):
+		if node.get("dead") == true:
+			return false
+		if player:
+			node.set("hit_from", player.global_position)
+			node.set("hit_by", player.get("weapon"))
+		node.take_hit(amount, zone_hit)
+		_watch_wave()
+		return true
+	if _world_hit.is_valid():
+		return bool(_world_hit.call(node, amount, zone_hit))
+	return false
+
+
+func _play(named: String) -> void:
+	if _voice == null:
+		return
+	_voice.stream = Sounds.cue(named)
+	if active >= 0:
+		_voice.position = sites[active] + Vector3.UP * 0.8
+	_voice.play()
+
+
+func _silence() -> void:
+	if _hum and _hum.playing:
+		_hum.stop()
+	WorldStimuli.silence(self)
+
+
+func _voice3d(named: String) -> AudioStreamPlayer3D:
+	var voice := AudioStreamPlayer3D.new()
+	voice.name = named
+	voice.max_distance = 48.0
+	voice.unit_size = 8.0
+	voice.bus = &"Effects" if AudioServer.get_bus_index("Effects") >= 0 else &"Master"
+	add_child(voice)
+	return voice
+
+
+func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()

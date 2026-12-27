@@ -106,8 +106,8 @@ void fragment() {
 	// Corners are darker where little light bounces into them.
 	float corner = mix(0.72, 1.0, smoothstep(0.0, 0.9, here.y));
 	corner = flat_n.y > 0.9 ? 1.0 : corner;
-	vec3 lit = mix(vec3(0.125, 0.125, 0.14), vec3(0.24, 0.265, 0.30), max(mains, smoothstep(5.0, 7.0, out_there)));
-	lit += vec3(1.0, 0.95, 0.87) * hall * 1.02 + vec3(1.0, 0.84, 0.62) * bore * 1.15 + vec3(1.0, 0.46, 0.10) * amber * mix(3.0, 1.3, mains);
+	vec3 lit = mix(vec3(0.16, 0.125, 0.08), vec3(0.33, 0.265, 0.175), max(mains, smoothstep(5.0, 7.0, out_there)));
+	lit += vec3(1.0, 0.90, 0.70) * hall * 1.14 + vec3(1.0, 0.84, 0.62) * bore * 1.18 + vec3(1.0, 0.46, 0.10) * amber * mix(3.0, 1.3, mains);
 	ALBEDO = stone * 0.4;
 	EMISSION = stone * lit * corner;
 	ROUGHNESS = 1.0;

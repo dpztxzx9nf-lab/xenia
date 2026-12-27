@@ -50,10 +50,13 @@ const RACK_WIDE := 2.7
 const RACK_GUNS: Array[String] = ["mpx", "mossberg", "uzi"]
 const RACK_EVERY := 0.84
 ## The boxes with a lever for the lights: what it works, where it hangs and which way it looks.
+## Overhead zones start ON. Warning lamps stay their own circuit.
 const SWITCHES: Array[Array] = [
-	[&"mains", Vector3(4.5, 1.4, -4.0), -90.0], [&"beacons", Vector3(-4.5, 1.4, -4.0), 90.0],
-	[&"mains", Vector3(-4.5, 1.4, 22.2), 90.0],
+	[&"chamber", Vector3(4.5, 1.4, -4.0), -90.0], [&"beacons", Vector3(-4.5, 1.4, -4.0), 90.0],
+	[&"bunks", Vector3(-4.5, 1.4, 22.2), 90.0], [&"exits", Vector3(4.5, 1.4, -22.2), -90.0],
 ]
+## Hub strips at or beyond this |z| belong to the bunks or the exits. The rest is the chamber.
+const ZONE_SPLIT := 12.0
 const SWITCH_SIZE := Vector3(0.42, 0.62, 0.2)
 ## To be searched, once: [is it a toolbox, place, which way it looks]. Toolboxes stand on ledges.
 const LEDGE := Vector3(0.96, 0.84, 0.62)

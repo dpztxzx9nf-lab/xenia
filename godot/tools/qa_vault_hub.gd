@@ -1,7 +1,7 @@
 extends "res://tools/qa_open_world.gd"
 ## The fittings of the vault hub, used in the live world with real input: the signs and the map
-## boards tell the truth, the levers work the lights, every lamp can be shot out, the rack arms
-## whoever comes, the lockers and toolboxes open for good, and all of it is solid.
+## boards tell the truth, the wall switches work the lights, every lamp can be shot out, the rack
+## arms whoever comes, the lockers and toolboxes open for good, and all of it is solid.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_vault_hub.tscn -- --no-signin
 ## Add --part=signs, solid, levers, rack, search, boards or lamps to run one part. With a display,
 ## --shots=<folder> takes pictures of the live player down there instead.
@@ -126,29 +126,58 @@ func _check_solid() -> void:
 			ok("gate %d: its post is solid" % (i + 1), not hit.is_empty() and ray.from.distance_to(hit["position"]) < 1.85)
 
 
+func _lamp_of(circuit: StringName) -> int:
+	if circuit == &"beacons":
+		return Sites.strips().size()
+	if circuit == &"exits":
+		return 0
+	if circuit == &"bunks":
+		return 8
+	return 5
+
+
 func _check_levers() -> void:
 	var lights := v.view.lights
+	ok("overhead zones start on", lights.is_on(&"bunks") and lights.is_on(&"chamber") and lights.is_on(&"exits") and lights.is_on(&"beacons"))
+	ok("hub strips and gate strips burn", lights.glow(0) > 0.99 and lights.glow(5) > 0.99 and lights.glow(8) > 0.99 and lights.glow(lights.HALL) > 0.99)
+	ok("the chamber fill is warm and bright", lights._hall[2].light_energy > 2.4 and lights._hall[2].light_color.r > lights._hall[2].light_color.b, [lights._hall[2].light_energy, lights._hall[2].light_color])
+	ok("the bunks and the exits are lit too", lights._hall[0].light_energy > 2.4 and lights._hall[4].light_energy > 2.4, [lights._hall[0].light_energy, lights._hall[4].light_energy])
+	ok("the walls take the warm fill", float(lights._coats[0].get_shader_parameter(&"mains")) > 0.99)
 	for k in Sites.SWITCHES.size():
 		var row := Sites.SWITCHES[k]
 		var circuit: StringName = row[0]
-		var title := "Main Lights" if circuit == &"mains" else "Warning Lamps"
+		var title: String = v.props.title_of(circuit)
 		await _before(row[1], row[2])
-		ok("lever %d asks for the key" % k, _prompts() == "[E] %s: Switch Off" % title or v.offered().ends_with("%s: Switch Off" % title), _prompts())
-		ok("lever %d: one prompt on the screen" % k, v.hud.Prompt.of(v.hud).shown().size() == 1, _prompts())
-		var first := 0 if circuit == &"mains" else Sites.strips().size()
+		ok("switch %d asks for the key" % k, _prompts() == "[E] %s: Switch Off" % title or v.offered().ends_with("%s: Switch Off" % title), _prompts())
+		ok("switch %d: one prompt on the screen" % k, v.hud.Prompt.of(v.hud).shown().size() == 1, _prompts())
+		var first := _lamp_of(circuit)
 		var lever: Node3D = v.props.levers[k]["lever"]
 		var up := lever.rotation.x
 		await _tap("interact")
 		await ticks(40)
-		ok("lever %d puts them out" % k, not lights.is_on(circuit) and lights.glow(first) < 0.01, lights.glow(first))
-		ok("lever %d is thrown over" % k, absf(lever.rotation.x - up) > 1.0)
-		if circuit == &"mains":
-			ok("the walls go dark with them", float(v.view.lights._coats[0].get_shader_parameter(&"mains")) < 0.01)
-			ok("the gates stay lit", lights.glow(lights.HALL) > 0.99 and lights._bores[0].visible)
+		ok("switch %d puts them out" % k, not lights.is_on(circuit) and lights.glow(first) < 0.01, lights.glow(first))
+		ok("switch %d is thrown over" % k, absf(lever.rotation.x - up) > 1.0)
+		if circuit != &"beacons":
+			for other: StringName in [&"bunks", &"chamber", &"exits"]:
+				if other != circuit:
+					ok("%s stays lit while %s is off" % [other, circuit], lights.is_on(other) and lights.glow(_lamp_of(other)) > 0.99)
+		if circuit == &"exits":
+			ok("the gate strips go dark with the exits", lights.glow(lights.HALL) < 0.01 and not lights._bores[0].visible)
+		if circuit == &"chamber":
+			ok("the rack fill goes with the chamber", lights._rack.light_energy < 0.05)
+			ok("the gates stay lit while the chamber is off", lights.glow(lights.HALL) > 0.99 and lights._bores[0].visible)
 		ok("and says how to undo it", v.offered().ends_with("%s: Switch On" % title), v.offered())
 		await _tap("interact")
 		await ticks(40)
-		ok("lever %d lights them again" % k, lights.is_on(circuit) and lights.glow(first) > 0.99)
+		ok("switch %d lights them again" % k, lights.is_on(circuit) and lights.glow(first) > 0.99)
+	for circuit: StringName in [&"bunks", &"chamber", &"exits"]:
+		lights.flip(circuit)
+	await ticks(40)
+	ok("every overhead zone can go dark together", float(lights._coats[0].get_shader_parameter(&"mains")) < 0.01 and lights.glow(0) < 0.01 and lights.glow(5) < 0.01 and lights.glow(8) < 0.01)
+	for circuit: StringName in [&"bunks", &"chamber", &"exits"]:
+		lights.flip(circuit)
+	await ticks(40)
+	ok("and come back on together", lights.glow(0) > 0.99 and lights.glow(5) > 0.99 and lights.glow(8) > 0.99 and float(lights._coats[0].get_shader_parameter(&"mains")) > 0.99)
 
 
 func _check_rack() -> void:
@@ -255,7 +284,9 @@ func _take_shots(folder: String, only: String) -> void:
 			continue
 		var row: Array = SHOTS[id]
 		if id == "dark":
-			v.props.flip(v.props.levers[0])
+			for lever in v.props.levers:
+				if lever["circuit"] != &"beacons" and v.view.lights.is_on(lever["circuit"]):
+					v.props.flip(lever)
 		await _stand(row[0], row[1])
 		p.player.camera_rig.pitch = row[2]
 		await get_tree().create_timer(1.0).timeout

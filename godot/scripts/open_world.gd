@@ -197,6 +197,9 @@ var throwables: Throwables
 var skill_trees: SkillTrees
 var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
+var player_bases: Node3D
+var run_skills: Node
+var run_skill_panel: CanvasLayer
 var raids: Node
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -326,6 +329,10 @@ func _exit_tree() -> void:
 		Net.world_event.disconnect(_on_dedicated_event)
 	if skill_trees:
 		skill_trees.save()
+	if run_skills and run_skills.has_method("save"):
+		run_skills.save()
+	if player_bases and player_bases.has_method("save_state"):
+		player_bases.save_state()
 	DevMode.end_open_world()
 
 
@@ -495,6 +502,12 @@ func _furnish() -> void:
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
+	player_bases = preload("res://scripts/player_bases/player_bases_manager.gd").boot(self, zone, player)
+	run_skills = preload("res://scripts/skill_tree/run_skill_tree.gd").boot(self, player)
+	add_child(run_skills)
+	run_skill_panel = preload("res://scripts/skill_tree/run_skill_panel.gd").new()
+	run_skill_panel.setup(self, run_skills, player)
+	add_child(run_skill_panel)
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
@@ -790,6 +803,8 @@ func _note_career() -> void:
 
 
 func _tick_skills() -> void:
+	if run_skills and run_skills.has_method("tick_world"):
+		run_skills.tick_world()
 	if skill_trees == null:
 		return
 	if not _skill_seeded:
@@ -1740,7 +1755,10 @@ func _open_ground(spot: Vector3) -> Vector3:
 
 
 func _go_home() -> void:
-	player.spawn_point = _open_ground(vaults.wake_spot(Net.slot))
+	if player_bases and player_bases.has_method("has_bunk") and player_bases.has_bunk():
+		player.spawn_point = _open_ground(player_bases.bunk_spot())
+	else:
+		player.spawn_point = _open_ground(vaults.wake_spot(Net.slot))
 	_wake()
 
 
@@ -1859,7 +1877,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()) or (player_bases and player_bases.ui_open()) or (run_skill_panel and run_skill_panel.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -2022,6 +2040,11 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_node("Wildlife").tick(wildlife_free, key, pressed)
 		if dropped_kits:
 			dropped_kits.tick(free and dropped_kits.offered() == "", key, pressed)
+		if player_bases:
+			var bases_free: bool = free and not taken and no_fake.offered() == "" and get_node("Wildlife").offered() == "" and (dropped_kits == null or dropped_kits.offered() == "")
+			if player_bases.ui_open():
+				bases_free = true
+			player_bases.tick(bases_free, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

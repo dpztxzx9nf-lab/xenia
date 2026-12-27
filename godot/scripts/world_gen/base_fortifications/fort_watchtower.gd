@@ -8,8 +8,8 @@ const Slots := preload("res://scripts/world_gen/base_fortifications/fort_slots.g
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 
 const GLOW_REACH := 70.0
-const SWITCH := Vector3(0.0, 0.0, 1.55)
-const REACH := 1.8
+const SWITCH := Vector3(1.6, 0.0, 0.7)  # By the box on the front leg, clear of the ladder's foot.
+const REACH := 1.2
 
 var lit := false
 var ladder: Ladder
@@ -23,6 +23,8 @@ func setup() -> void:
 	name = "FortWatchtower"
 	Look.tower(self, Slots.TOWER_TALL)
 	Kit.solid(self, Vector3(0, Slots.TOWER_TALL, 0), Vector3(2.7, 0.16, 2.7))
+	Kit.box(self, Vector3(1.29, 1.2, 1.15), Vector3(0.12, 0.34, 0.22), Look.STEEL_DARK)
+	Kit.box(self, Vector3(1.38, 1.24, 1.15), Vector3(0.10, 0.05, 0.05), Color("E2B02A"))
 	var head := Node3D.new()
 	head.name = "Flood"
 	head.position = Vector3(0, Slots.TOWER_TALL + 0.2, -1.15)

@@ -12,6 +12,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const NEAR := 45.0  # Closer than this, the floor is asked for by a ray.
+const UNDER_LAND := 3.0  # Further down than this is a tunnel, not a dip in the ground.
 const SEEN_FROM := 230.0
 const FEEL_EVERY := 0.18
 const CARCASS_TIME := 240.0
@@ -58,6 +59,7 @@ func _ready() -> void:
 	add_child(rig)
 	rig.setup(coat)
 	rig.shown.visibility_range_end = SEEN_FROM
+	away = position.distance_to(life.here)  # So that the first floor asked for can be indoors.
 	_settle(true)
 
 
@@ -141,7 +143,9 @@ func floor_y(at: Vector3) -> float:
 		var hit: Dictionary = life.ray(at + Vector3.UP * 0.9, at + Vector3.DOWN * 1.8)
 		if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.4:
 			return life.to_local(hit["position"]).y
-	return Places.height_at(at.x, at.z)
+	# Down in the tunnels or a bunker the land is overhead, so it stays on the level it is on.
+	var land := Places.height_at(at.x, at.z)
+	return at.y if at.y < land - UNDER_LAND else land
 
 
 ## How far to turn aside, for a wall, a car or water in front.

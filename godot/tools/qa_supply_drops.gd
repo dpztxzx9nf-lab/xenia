@@ -107,6 +107,9 @@ func _check_drop() -> void:
 	ok("the crate pops open after the latch", events.drop.opened and events.drop.phase == Drop.Phase.OPENED, events.drop.phase)
 	events.tick(true, "E", false)
 	await ticks(4)
+	# It is paid in a drawn frame, and several steps can go into one of those.
+	await get_tree().process_frame
+	await get_tree().process_frame
 	ok("opening pays Cash", p.trading.cash > cash_was, [cash_was, p.trading.cash, events.last_reward])
 	ok("opening pays Scrap", p.trading.scrap > scrap_was, [scrap_was, p.trading.scrap])
 	ok("the drop reward includes a high-tier gun", events.last_reward.get("drop", {}).get("gun", "") != "", events.last_reward.get("drop", {}))

@@ -367,6 +367,9 @@ func _check_fences() -> void:
 # Containers
 
 func _check_containers() -> void:
+	# The till on the same counter as a toolbox goes first until it is empty.
+	for till in p.trading.registers:
+		till.looted = true
 	for kind: int in Searchable.Kind.values():
 		var container: Searchable = n.containers.filter(func(one: Searchable) -> bool: return one.kind == kind and one.pad == &"main_street")[0]
 		var title: String = Searchable.TITLES[kind]

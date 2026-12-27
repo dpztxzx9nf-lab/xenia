@@ -477,6 +477,8 @@ func _check_models() -> void:
 		var kind := "crowbar" if Registry.SPECS[id]["melee"] else "m4"
 		p.player.equip_weapon(kind)
 		await ticks(4)
+		# The old weapon stays in hand while it dips away.
+		ok("%s: the %s comes up" % [Registry.label_of(id), kind], await until(func() -> bool: return p.player.humanoid._weapon == kind, 2.0))
 		var plain := _count(body)
 		var want: Array[String] = [Meshes.NODES[id]]
 		if id == Registry.DRUM:
@@ -555,7 +557,7 @@ func _check_save() -> void:
 	ok("blueprints, builds and what is fitted are all saved", m.unlocked.size() == 4 and m.crafted.size() == 2 and m.equipped["machete"] == ([Registry.BARBS] as Array[String]) and m.equipped["scar"].size() == 2, [kept, m.equipped])
 	ok("and work again at once", WeaponBuild.mag_size("scar", 20) == 28 and m.built("machete", Registry.TORCH), WeaponBuild.mag_size("scar", 20))
 	p.player.equip_weapon("scar")
-	await ticks(3)
+	await until(func() -> bool: return p.player.humanoid._weapon == "scar", 2.0)
 	ok("the model has them too", _pieces(p.player.humanoid._rifle).size() == 3, _pieces(p.player.humanoid._rifle))
 	var owner := Save.owner_key()
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)

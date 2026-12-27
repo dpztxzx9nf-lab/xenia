@@ -193,7 +193,15 @@ static func shop(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 # Parts
 
 static func _yard(s: Stops, b: PoiBuilder, tint: Color) -> void:
-	b.plinth(YARD, FLOOR, tint, tint.darkened(0.12), 0.5, 1.4)
+	# The ground falls away on some sides. The banks go down to it, no steeper than one can walk.
+	var drop := 0.5
+	for k in 9:
+		for way: float in [-1.0, 1.0]:
+			var mid := YARD.get_center()
+			var along := (k - 4.0) / 4.0
+			drop = maxf(drop, FLOOR - b.ground(mid.x + along * (YARD.size.x * 0.5 + 2.0), mid.y + way * (YARD.size.y * 0.5 + 2.0)) + 0.1)
+			drop = maxf(drop, FLOOR - b.ground(mid.x + way * (YARD.size.x * 0.5 + 2.0), mid.y + along * (YARD.size.y * 0.5 + 2.0)) + 0.1)
+	b.plinth(YARD, FLOOR, tint, tint.darkened(0.12), drop, maxf(1.4, drop * 1.5))
 	s._driveway(b, 0.0, YARD.end.y, FLOOR, 7.0)
 	b.group(&"Yard")
 

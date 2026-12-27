@@ -1,11 +1,12 @@
 extends RefCounted
-## Where the holdout generators stand in the major open-world places.
+## Where the holdout generators stand in the major open-world places and at the road checkpoints.
 ##
 ## Places are [pad, x, z, yaw] in metres from the pad's middle, front to +z at yaw 0.
 ## Each sits on the level pad, clear of the power generators, extract beacons, benches,
 ## stash lockers, storm-drain grates and the marked drop caches.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 
 ## Eight live POIs. Walking up and pressing the interact key starts a holdout there.
 const SITES: Array[Array] = [
@@ -20,22 +21,67 @@ const SITES: Array[Array] = [
 ]
 
 
+## The army's checkpoints along the roads come after those. In a checkpoint's own space, +z to the
+## road: behind the sandbags, with the crate beside it.
+const POST_FLOOR := 0.1
+const POST_AT := Vector3(6.2, POST_FLOOR, -0.4)
+const POST_CRATE := Vector3(4.4, POST_FLOOR, -0.6)
+## Where a wave comes in, the hounds from the last of them: either side of the drive, through the gap in the back fence, and at both sides.
+const POST_WAYS: Array[Vector2] = [Vector2(-6.0, 15.5), Vector2(0.0, -17.0), Vector2(21.0, 6.5), Vector2(-21.0, 6.5), Vector2(6.5, 15.5), Vector2(4.0, -18.0), Vector2(22.0, 8.5), Vector2(-4.0, -18.0), Vector2(-22.0, 8.5)]
+
+
 static func count() -> int:
-	return SITES.size()
+	return SITES.size() + posts().size()
+
+
+## The checkpoints, as density_plan.gd lays them out.
+static func posts() -> Array:
+	return Density.of(Places.field()).stops.filter(func(stop: Dictionary) -> bool: return stop["kind"] == Density.Stop.CHECKPOINT)
+
+
+static func is_post(i: int) -> bool:
+	return i >= SITES.size()
+
+
+static func _post_frame(i: int) -> Transform3D:
+	return posts()[i - SITES.size()]["frame"]
 
 
 static func pad_of(i: int) -> StringName:
-	return SITES[i][0]
+	return posts()[i - SITES.size()]["id"] if is_post(i) else SITES[i][0]
 
 
 static func title_of(i: int) -> String:
-	return Places.place_name(pad_of(i))
+	return String(posts()[i - SITES.size()]["title"]).capitalize() if is_post(i) else Places.place_name(pad_of(i))
 
 
 static func stand_of(i: int) -> Vector3:
+	if is_post(i):
+		return _post_frame(i) * POST_AT
 	var row: Array = SITES[i]
 	return Places.stand([row[0], row[1], row[2]])
 
 
 static func yaw_of(i: int) -> float:
-	return deg_to_rad(float(SITES[i][3]))
+	return _post_frame(i).basis.get_euler().y if is_post(i) else deg_to_rad(float(SITES[i][3]))
+
+
+static func crate_of(i: int) -> Vector3:
+	if is_post(i):
+		return _post_frame(i) * POST_CRATE
+	var at := stand_of(i) + Vector3(1.7, 0.0, 0.4)
+	at.y = Places.height_at(at.x, at.z)
+	return at
+
+
+## Where number `n` of a wave of `count` comes from.
+static func way_in(i: int, n: int, count_in: int) -> Vector3:
+	var at: Vector3
+	if is_post(i):
+		var way := POST_WAYS[n % POST_WAYS.size()]
+		at = _post_frame(i) * Vector3(way.x, 0.0, way.y)
+	else:
+		var out := Vector2.from_angle(float(n) / float(count_in) * TAU + 0.35) * (9.0 + float(n % 3) * 1.6)
+		at = stand_of(i) + Vector3(out.x, 0.0, out.y)
+	at.y = Places.height_at(at.x, at.z) + 0.05
+	return at

@@ -1,5 +1,5 @@
 extends Node3D
-## In-world CoD-style holdouts at the major open-world POIs.
+## In-world CoD-style holdouts at the major open-world POIs and the road checkpoints.
 ##
 ## A grounded generator stands in each live place. [E] fires it up: a hum, a warm worklight,
 ## then escalating waves of human-scale zombies and infected hounds or wolves press the
@@ -357,9 +357,7 @@ func _spawn_wave(number: int) -> void:
 	var count := _wave_count(number)
 	var home := sites[active]
 	for n in count:
-		var out := Vector2.from_angle(float(n) / float(count) * TAU + 0.35) * (9.0 + float(n % 3) * 1.6)
-		var local := home + Vector3(out.x, 0.05, out.y)
-		local.y = Places.height_at(local.x, local.z) + 0.05
+		var local := Sites.way_in(active, n, count)
 		var kind := Zombie.Kind.WALKER
 		if number >= 4 and n == 0:
 			kind = Zombie.Kind.BRUTE
@@ -402,6 +400,8 @@ func _spawn_infected(home: Vector3, wolves: bool) -> void:
 		var out := Vector2.from_angle(float(n) * 2.2 + 1.1) * 12.0
 		var at := home + Vector3(out.x, 0.0, out.y)
 		at.y = Places.height_at(at.x, at.z)
+		if Sites.is_post(active):
+			at = Sites.way_in(active, Sites.POST_WAYS.size() - 1 - n, spots)
 		var beast: Node3D = wildlife.add_infected(at, n == 0, float(n) * 1.4)
 		if beast:
 			beast.set_meta(&"holdout", true)
@@ -444,9 +444,8 @@ func _finish() -> void:
 func _spawn_crate() -> void:
 	_clear_crate()
 	_crate = MeshKit.crate()
-	var at := sites[active] + Vector3(1.7, 0.0, 0.4)
-	at.y = Places.height_at(at.x, at.z)
-	_crate.position = at
+	_crate.position = Sites.crate_of(active)
+	_crate.rotation.y = views[active].rotation.y if Sites.is_post(active) else 0.0
 	add_child(_crate)
 	crate_open = false
 	var known: Array = []
@@ -454,6 +453,8 @@ func _spawn_crate() -> void:
 	if mods and mods.get("unlocked") is Array:
 		known = mods.unlocked
 	crate_loot = Loot.crate_finds(dice, known)
+	if Sites.is_post(active):
+		crate_loot.append_array(Loot.ARMY)
 
 
 func _give_crate() -> void:
@@ -472,6 +473,11 @@ func _give_crate() -> void:
 				if trading and trading.has_method("add_scrap"):
 					trading.add_scrap(count, "Holdout crate")
 					words.append("+%d Scrap" % count)
+			"rounds":
+				if player and player.has_method("add_ammo"):
+					var got: Dictionary = player.add_ammo()
+					if got["amount"] > 0:
+						words.append("+%d Rounds" % got["amount"])
 			"blueprint":
 				var id: String = row[2]
 				if mods and mods.has_method("unlock") and mods.unlock(id):

@@ -160,10 +160,14 @@ func _weigh() -> void:
 		if mood != Mood.HUNT or not night():
 			mood = Mood.DRAWN
 			prey = null if not night() else prey
-	var sight := SIGHT_NIGHT if night() else SIGHT_DAY
+	# One that comes with a holdout's wave is on its side, and as keen by day.
+	var pressing := has_meta(&"holdout")
+	var sight := SIGHT_NIGHT if night() or pressing else SIGHT_DAY
 	var best: Node3D = null
 	var best_gap := INF
 	for body: Node3D in life.wolf_prey():
+		if pressing and body is Zombie:
+			continue
 		var gap := position.distance_to(life.to_local(body.global_position))
 		if gap > sight:
 			continue
@@ -178,7 +182,7 @@ func _weigh() -> void:
 		prey = null
 		return
 	# By day it hangs back unless somebody is already close. After dark it comes in.
-	if not night() and best_gap > SIGHT_DAY * 0.55 and mood != Mood.HUNT:
+	if not night() and not pressing and best_gap > SIGHT_DAY * 0.55 and mood != Mood.HUNT:
 		if mood != Mood.DRAWN:
 			mood = Mood.PATROL
 		prey = null

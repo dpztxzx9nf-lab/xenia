@@ -90,6 +90,9 @@ func stub_mesh() -> Mesh:
 
 func _stand(up: bool) -> void:
 	collision_layer = 1 if up else 0
+	collision_mask = 1 if up else 0
+	if _shape:
+		_shape.disabled = not up
 	if up:
 		add_to_group(&"breakable")
 	else:

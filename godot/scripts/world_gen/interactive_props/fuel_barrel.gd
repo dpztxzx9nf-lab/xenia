@@ -1,7 +1,7 @@
 extends StaticBody3D
-## A red fuel drum, or a plastic one with a red band. Two rifle shots, or one from a shotgun or a sniper rifle, set it off; what
-## is left stands burnt out until it is replaced. world_interactive_props.gd sets it down and
-## settles what a blast does.
+## A red fuel drum, or a plastic one with a red band. Two rifle shots, a swing, or one from a
+## shotgun or a sniper rifle, set it off; what is left stands burnt out until it is replaced.
+## world_interactive_props.gd sets it down and settles what a blast does.
 ##
 ## It is in the group "barrels", so every gun, bolt and rocket already knows how to meet it.
 

@@ -11,7 +11,7 @@ const Station := preload("res://scripts/world_gen/interactive_props/gas_pump_sta
 const Lamp := preload("res://scripts/world_gen/interactive_props/shootable_light.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/prop_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
-const PLACES_USED: Array[StringName] = [&"main_street", &"airfield", &"kelp_bay_port", &"desert_rose_motel"]
+const PLACES_USED: Array[StringName] = [&"main_street", &"airfield", &"kelp_bay_port", &"desert_rose_motel", &"camp"]
 
 var props: Props
 
@@ -84,7 +84,8 @@ func _check_places() -> void:
 	# The stops along the highways have their own check, qa_world_density.gd.
 	var barrels := props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.pad != &"roadside")
 	var stations := props.stations.filter(func(station: Station) -> bool: return station.pad != &"roadside")
-	ok("sixteen to twenty-four barrels", barrels.size() >= 16 and barrels.size() <= 24, barrels.size())
+	ok("sixteen to twenty-eight barrels", barrels.size() >= 16 and barrels.size() <= 28, barrels.size())
+	ok("the camp has barrels that can chain", props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.pad == &"camp").size() >= 2)
 	ok("three or four pump stations", stations.size() in [3, 4], stations.size())
 	ok("twelve to sixteen lamps", props.lamps.size() >= 12 and props.lamps.size() <= 16, props.lamps.size())
 	var pairs := 0
@@ -187,7 +188,7 @@ func dummy(id: int, at: Vector3, kind := 0) -> CharacterBody3D:
 func _check_barrels() -> void:
 	var first: Barrel = props.barrels[0]
 	var pair: Array = Array(props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.spot.distance_to(first.spot) < 2.0), TYPE_NIL, "", null)
-	await visit(first, Vector3(6.0, 0.3, 0.4))
+	await visit(first, Vector3(8.5, 0.3, 0.4))
 	ok("a barrel is solid and can be shot", first.grounded and first.is_in_group("barrels") and first.collision_layer & 1 == 1)
 	var eye: Vector3 = p.player.global_position + Vector3.UP * 1.5
 	var ray := PhysicsRayQueryParameters3D.create(eye, first.aim_center(), 1)
@@ -230,7 +231,7 @@ func _check_barrels() -> void:
 	p.player.global_position = hit.global_position + Vector3(0.6, 0.6, 0)
 	await frames(8)
 	ok("but not under somebody's feet", hit.dead)
-	put(first.spot + Vector3(6.0, 0.3, 0.4))
+	put(first.spot + Vector3(8.5, 0.3, 0.4))
 	await until(func() -> bool: return not hit.dead, 1.0)
 	ok("it comes back whole", not hit.dead and hit.health == Barrel.HEALTH and hit._whole.visible and not hit._husk.visible and hit.is_in_group("barrels"))
 	for barrel: Barrel in others:

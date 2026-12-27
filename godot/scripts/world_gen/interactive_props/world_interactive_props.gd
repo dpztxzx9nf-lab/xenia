@@ -42,6 +42,8 @@ const BARRELS: Array[Array] = [
 	# By the motel's fuel tank, and beside the trading post.
 	[&"desert_rose_motel", -46.0, 36.2, 0.0], [&"desert_rose_motel", -45.2, 35.7, 70.0],
 	[&"desert_rose_motel", 34.0, 33.0, 25.0],
+	# Behind the camp store, close enough that one takes the others with it.
+	[&"camp", 33.6, -20.4, 15.0], [&"camp", 34.4, -20.0, 70.0], [&"camp", 33.9, -21.2, 130.0],
 ]
 ## The plastic ones, written the same way: at the gas station, and in a corner of the farm's yard.
 const PLASTIC_BARRELS: Array[Array] = [
@@ -71,6 +73,10 @@ const BLAST_DAMAGE := 8.0  # A walker has 3, a brute 13.
 const BLAST_EDGE := 0.3  # What is left of that at the rim.
 const BLAST_PUSH := 9.0
 const BLAST_WEAR := 32.0  # Percent of the engine of a vehicle right beside it.
+const BLAST_PLAYER := 42.0  # Of a player's 100, right beside it.
+const BLAST_NOISE := 110.0  # Metres a boom carries, so a pack far off comes to look.
+const BLAST_GLOW := 52.0
+const BLAST_LIT := 7.0  # Seconds the fireball still draws them after the bang.
 const CHAIN_DELAY := 0.15
 const CHAIN_STEP := 0.05
 const REAL_LIGHTS := 3
@@ -328,6 +334,9 @@ func _on_barrel_burst(barrel: Barrel) -> void:
 	free.fire(at + Vector3.UP * 0.35, _blast_radius())
 	_play("boom", at)
 	_shake(at)
+	WorldStimuli.crash(at, BLAST_NOISE, barrel)
+	WorldStimuli.sound(WorldStimuli.Kind.GLOW, at + Vector3.UP * 0.6, BLAST_GLOW, barrel)
+	WorldStimuli.lure(barrel.get_instance_id(), at + Vector3.UP * 0.5, BLAST_GLOW, BLAST_LIT)
 	_light_others(barrel, at)
 	BlastWave.push(self, at, _blast_radius())
 	_hurt_near(at)
@@ -373,6 +382,27 @@ func _hurt_near(at: Vector3) -> void:
 			total += amount
 	if total > 0.0 and _player.has_method("_mark_hit"):
 		_player._mark_hit(Zombie.Zone.BLAST, total)
+	_hurt_player(at)
+
+
+## The player, if they stand inside the blast.
+func _hurt_player(at: Vector3) -> void:
+	if not is_instance_valid(_player) or _player.get("dying") == true or float(_player.get("health")) <= 0.0:
+		return
+	var gap: Vector3 = _player.global_position + Vector3.UP * 0.6 - at
+	if gap.length() > _blast_radius():
+		return
+	var share := lerpf(1.0, BLAST_EDGE, gap.length() / _blast_radius())
+	if _player.has_method("note_attacker"):
+		_player.note_attacker(at)
+	if _player.has_method("take_damage"):
+		_player.take_damage(BLAST_PLAYER * SkillTrees.modifier("blast_damage_mult") * share)
+	if is_instance_valid(_player.get("ride_vehicle")):
+		return
+	if _player.has_method("shove"):
+		var away := gap.slide(Vector3.UP)
+		away = away.normalized() if away.length() > 0.05 else Vector3.RIGHT
+		_player.shove((away + Vector3.UP * 0.35) * BLAST_PUSH * (1.0 - 0.6 * gap.length() / _blast_radius()))
 
 
 func _shake(at: Vector3) -> void:

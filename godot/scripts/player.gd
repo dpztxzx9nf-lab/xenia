@@ -685,7 +685,9 @@ func try_attack() -> void:
 			var dealt := _hurt_combat_target(node, MELEE_DAMAGE * _stealth_scale(node), Zombie.Zone.MELEE)
 			if dealt > 0.0:
 				_mark_hit(Zombie.Zone.MELEE, dealt)
-	_break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE)
+	var eye := global_position + _movement_up() * 1.2
+	if not _strike_barrel_ahead(eye, forward, MELEE_RANGE, MELEE_DAMAGE):
+		_break_ahead(forward, MELEE_RANGE, MELEE_DAMAGE)
 
 
 ## What a blow meets at the height of the chest, the hips or the shins, if it is something that can be
@@ -698,6 +700,64 @@ func _break_ahead(ahead: Vector3, reach: float, amount: float) -> Dictionary:
 		if not hit.is_empty() and _strike_breakable(hit, ahead, amount, &"melee"):
 			return hit
 	return {}
+
+
+## A fuel drum along this swing. Lamps share the barrels group so shots find them; they are left.
+## The camera ray is tried first, then the body's own reach, so a drum at the feet still counts.
+func _strike_barrel_ahead(from: Vector3, dir: Vector3, reach: float, amount: float) -> bool:
+	if practice_range or dir.length() < 0.001:
+		return false
+	var best := _barrel_on_line(from, dir, reach)
+	if best == null:
+		var up := _movement_up()
+		var ahead := dir.slide(up)
+		ahead = ahead.normalized() if ahead.length() > 0.001 else -global_basis.z
+		best = _barrel_in_front(ahead, reach)
+	if best == null:
+		return false
+	if best.has_method("zone_on_ray"):
+		best.zone_on_ray(from, dir, 0.22)
+	_hurt_combat_target(best, amount, Zombie.Zone.BODY)
+	return true
+
+
+func _barrel_on_line(from: Vector3, dir: Vector3, reach: float) -> Node:
+	var best: Node = null
+	var nearest := reach + 0.45
+	for node in get_tree().get_nodes_in_group("barrels"):
+		if not _live_fuel(node):
+			continue
+		if node.zone_on_ray(from, dir, 0.22) < 0:
+			continue
+		var gap: float = node.global_position.distance_to(global_position)
+		if gap > nearest:
+			continue
+		best = node
+		nearest = gap
+	return best
+
+
+func _barrel_in_front(ahead: Vector3, reach: float) -> Node:
+	var best: Node = null
+	var nearest := reach + 0.45
+	var up := _movement_up()
+	for node in get_tree().get_nodes_in_group("barrels"):
+		if not _live_fuel(node):
+			continue
+		var gap: Vector3 = node.global_position - global_position
+		var flat := gap.slide(up)
+		if flat.length() > nearest or absf(gap.dot(up)) > 1.6:
+			continue
+		if flat.length() > 0.05 and ahead.dot(flat.normalized()) < 0.2:
+			continue
+		best = node
+		nearest = flat.length()
+	return best
+
+
+func _live_fuel(node: Node) -> bool:
+	return is_instance_valid(node) and node.get("dead") != true and node.get("light") is not Light3D \
+		and node.has_method("zone_on_ray") and node.has_method("aim_center") and node.has_method("take_hit")
 
 
 ## True if this hit was on something of the open world that can be broken. It is told.
@@ -918,8 +978,14 @@ func _strike() -> void:
 		WorldSfx.play_melee_hit(weapon, global_position + _movement_up() * 1.2)
 		if smash:
 			# With that much behind it, it does not stop at the first thing in the way.
+			_strike_barrel_ahead(from, dir, reach, power)
 			_break_ahead(ahead, reach, power)
 		_bite(1.0)
+		_how = Melee.How.SWING
+		return
+	if _strike_barrel_ahead(from, dir, reach, power):
+		WorldSfx.play_melee_hit(weapon, global_position + _movement_up() * 1.2)
+		_bite(0.6)
 		_how = Melee.How.SWING
 		return
 	var wall := _world_hit(from, dir, reach + maxf(0.0, (global_position - from).dot(dir)))

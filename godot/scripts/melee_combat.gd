@@ -39,6 +39,8 @@ const KICK_FORCE := 1.6
 const KICK_LUNGE := 0.10
 
 const HITSTOP := Vector2(0.030, 0.050)
+## Heavy connects: a grounded micro-freeze. Never Engine.time_scale, never the tree pause.
+const HEAVY_HITSTOP := Vector2(0.025, 0.045)
 
 const FLIGHT := 0.75  # Seconds that someone knocked away is followed.
 const SLAM_BEFORE := 0.45
@@ -58,6 +60,8 @@ var refused_ago := 99.0
 # Told as counts, for the bar and the checks.
 var hitstops := 0
 var last_hitstop := 0.0
+## True while the last hit-stop left the game clock and the tree running.
+var hitstop_safe := true
 var punches := 0
 var sparks := 0
 var slams := 0
@@ -240,7 +244,9 @@ func struck(node: Node, how: int, plated: bool, first: bool) -> void:
 			_sound("smash_metal" if how == Melee.How.SMASH else "clang", at)
 		elif how != Melee.How.SWING:
 			_sound("smash_flesh" if how == Melee.How.SMASH else "kick_thud", at)
+			_sound("heavy_thud", at)
 	if how != Melee.How.SWING and node is Zombie:
+		_heavy_connect(node, along)
 		_follow(node, how)
 
 
@@ -256,11 +262,61 @@ func met(hit: Dictionary, how: int) -> void:
 
 
 ## How long a hit holds the swing still. Always short enough to be felt rather than seen.
+## Heavy blows sit in 25–45 ms. The clock and the network loop keep running.
 func hitstop(seconds: float) -> float:
-	last_hitstop = clampf(seconds, HITSTOP.x, HITSTOP.y)
+	var span := HEAVY_HITSTOP if _heavy_blow() else HITSTOP
+	last_hitstop = clampf(seconds, span.x, span.y)
 	hitstops += 1
 	punches += 1  # player._bite shakes the view along with it.
+	hitstop_safe = is_equal_approx(Engine.time_scale, 1.0) and not get_tree().paused
+	_dip_swing(last_hitstop)
 	return last_hitstop
+
+
+func _heavy_blow() -> bool:
+	return is_instance_valid(_player) and int(_player._how) != Melee.How.SWING
+
+
+## Local animation dip only: the swing crawls for the hit-stop, then returns. Physics stays live.
+func _dip_swing(seconds: float) -> void:
+	if not is_instance_valid(_player) or _player.humanoid == null:
+		return
+	var body: Node = _player.humanoid
+	if body.has_method("catch_swing"):
+		body.catch_swing(seconds)
+	var anim: Variant = body.get("_anim")
+	if anim is AnimationPlayer:
+		var player := anim as AnimationPlayer
+		var was := player.speed_scale
+		player.speed_scale = minf(was, 0.18)
+		get_tree().create_timer(seconds).timeout.connect(func() -> void:
+			if is_instance_valid(player):
+				player.speed_scale = was if was > 0.01 else 1.0
+		)
+
+
+## Directional camera punch and a readable stagger on a heavy connect. Knock and damage stay
+## with the blow that already landed.
+func _heavy_connect(node: Node, along: Vector3) -> void:
+	var up: Vector3 = _player._movement_up()
+	var away := along.slide(up)
+	if away.length_squared() < 0.0001:
+		away = _ahead()
+	else:
+		away = away.normalized()
+	var side := 1.0
+	if node is Node3D:
+		var right := away.cross(up)
+		side = 1.0 if (node as Node3D).global_position.dot(right) >= _player.global_position.dot(right) else -1.0
+	_punch(0.020, 0.016 * side, 12.0)
+	var rig: Variant = _player.camera_rig
+	if rig != null and rig.get("_punch") != null and rig._punch.has_method("strike_impact"):
+		rig._punch.strike_impact(1.15)
+	if node is Zombie and not node.dead:
+		if node.hit_dir.length_squared() < 0.001:
+			node.hit_dir = away
+		if node.humanoid and node.humanoid.has_method("stumble"):
+			node.humanoid.stumble()
 
 
 func _punch(pitch: float, yaw: float, recover: float) -> void:
@@ -373,11 +429,11 @@ func _land_kick() -> void:
 			solid = true
 			_sound("kick_thud", hit["position"])
 			FX.dust(_player.get_parent(), hit["position"], 0.25)
-	_player._how = Melee.How.SWING
 	if solid:
 		_kick_held = hitstop(0.045)
 		if _player.camera_rig and _player.camera_rig.has_method("add_shake"):
 			_player.camera_rig.add_shake(0.030, -0.010, 10.0)
+	_player._how = Melee.How.SWING
 
 
 # Whoever has been knocked away

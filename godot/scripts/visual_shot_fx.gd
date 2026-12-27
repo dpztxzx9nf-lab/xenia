@@ -46,6 +46,9 @@ func _ready()->void:
 	add_child(flash)
 	# Build the shared effects now rather than on the first shot.
 	FX.Pool.of(self)
+	# Warm the surface impact streams so the first wall hit does not hitch.
+	for kind: String in ["metal", "wood", "concrete", "flesh", "dirt"]:
+		FX.Surface.impact_clip(kind)
 
 func enqueue(ends:Array,size:float,token:String,traces:bool=true)->void:
 	if ends.is_empty():

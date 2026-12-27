@@ -5,6 +5,7 @@ extends Node
 ## made by make_soundscape.py there. Hit feedback, steps and the world are in world_sfx.gd.
 
 const MIX := 22050
+const HitFeedback := preload("res://scripts/hit_feedback.gd")
 
 const FOLDER := "res://audio/weapons/"
 const SFX_FOLDER := "res://audio/sfx/"
@@ -204,8 +205,27 @@ func play_cue(name: String) -> void:
 	if WorldSfx.MARKS.has(name):
 		if not spatial:
 			WorldSfx.mark(name)
+			_play_confirm(name)
 		return
 	_play(name, 0.6, randf_range(0.98, 1.02))
+
+
+## A short procedural confirm on top of the recorded mark, so body, armor, headshot and kill
+## stay distinct even when several land in one burst.
+func _play_confirm(name: String) -> void:
+	if silent:
+		return
+	var kind: int = HitFeedback.kind_of_cue(name)
+	var clip: AudioStreamWAV = HitFeedback.confirm_clip(kind)
+	var level := -11.5
+	match kind:
+		HitFeedback.Kind.HEAD:
+			level = -9.5
+		HitFeedback.Kind.ARMOR, HitFeedback.Kind.CRACK:
+			level = -10.0
+		HitFeedback.Kind.KILL:
+			level = -8.5
+	_start(_next_voice(), clip, level, randf_range(0.98, 1.02))
 
 
 func blast_clip() -> AudioStream:

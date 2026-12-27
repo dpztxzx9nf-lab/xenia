@@ -1,58 +1,52 @@
-extends Node3D
+extends "res://scripts/player_bases/player_base_compound.gd"
 ## Drop-anywhere modular tycoon compounds. Plant a Base Core on valid surface terrain,
 ## then snap functional stations into bays. Hidden from the public tunnel map.
+##
+## This is the player's own base, and the way to everybody else's: `guests` has the ones that
+## stand in the same shared world. shared_base_rules.gd says who may do what in them.
 
-const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
-const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
+const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
+const Guest := preload("res://scripts/player_bases/guest_base.gd")
+const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
-const DRAWN_NEAR := 190.0
-const LIGHTS_NEAR := 90.0
 const TURRET_SCAN := 0.2
 const VAULT_STEP := 40
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STILL := 0.6  # Seconds of standing still before the core is offered.
+const TELL_EVERY := 0.25
+const GOOD := Color("3DDC97")
+const BAD := Color("FF5A4A")
+const AMBER := Color("FFBA73")
 
-var owner_id := "local"
-var clan_tag := ""
-var shared := false
-var banner := false
-var trim_i := 0
-var accent_i := 0
-var gate_locked := true
-var walls_tier := 0
-var stash_cash := 0
-var stash_scrap := 0
-var last_error := ""
-var trade: Node
 var builder: Builder
 var overlay: Overlay
 var prompt: LootHud
+var guests: Dictionary[int, Guest] = {}  # peer -> their base
+## Who would like to be let into the clan: ClanPass uid -> {name, peer}.
+var wishes: Dictionary = {}
 
 var _world: Node
-var _zone: Node3D
-var _player: CharacterBody3D
-var _planted := false
-var _at := Vector3.ZERO
-var _yaw := 0.0
-var _bays: Dictionary = {}  # "0" -> {kind, tier}
-var _root: Node3D
-var _core: Node3D
 var _payout_wait := 0.0
 var _turret_wait := 0.0
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
 var _still := 0.0
 var _who := "local"
 var _qa_clan := ""
+var _me := 0  # Who we were in the world that heard of this base.
+var _told := ""
+var _tell_wait := 0.0
+var _asked: Dictionary[int, Dictionary] = {}  # number -> what was asked of whom, and paid for it
+var _next_ask := 1
+var _crowded := false
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -104,6 +98,7 @@ func _process(delta: float) -> void:
 		_tick_turrets()
 	_cull()
 	_hold_bunk()
+	_tick_shared(delta)
 
 
 func ui_open() -> bool:
@@ -116,32 +111,6 @@ func offered() -> String:
 
 func planted() -> bool:
 	return _planted
-
-
-func core_at() -> Vector3:
-	return _at
-
-
-func bay_of(i: int) -> Dictionary:
-	return _bays.get(str(i), {})
-
-
-func tier_of(kind: String) -> int:
-	if kind == "walls":
-		return walls_tier
-	for key: String in _bays:
-		var row: Dictionary = _bays[key]
-		if String(row.get("kind", "")) == kind:
-			return int(row.get("tier", 0))
-	return 0
-
-
-func priced_cash(kind: String, tier: int) -> int:
-	return RunSkills.scaled_cost(Catalog.cost_cash(kind, tier))
-
-
-func priced_scrap(kind: String, tier: int) -> int:
-	return RunSkills.scaled_cost(Catalog.cost_scrap(kind, tier))
 
 
 func markers() -> Array:
@@ -190,6 +159,9 @@ func valid_surface(spot: Vector3) -> Dictionary:
 		return {"ok": false, "why": "Too close to a roadside place or the railway"}
 	if _planted and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
 		return {"ok": false, "why": "A compound already stands here"}
+	for guest: Guest in guests.values():
+		if Vector2(local.x - guest._at.x, local.z - guest._at.z).length() < Catalog.MIN_GAP:
+			return {"ok": false, "why": "%s already has a compound here" % guest.owner_id}
 	return {"ok": true, "why": "", "at": Vector3(local.x, height, local.z)}
 
 
@@ -229,41 +201,21 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	if not can_build():
 		last_error = "No build permission"
 		return false
-	if Catalog.spec(kind).is_empty():
-		last_error = "Unknown station"
+	var next := next_tier(kind, bay)
+	if next == 0 or not _pay(priced_cash(kind, next), priced_scrap(kind, next)):
 		return false
-	if kind == "walls":
-		return _upgrade_walls()
-	if bay < 0 or bay >= Catalog.BAYS:
-		last_error = "Pick a bay"
-		return false
-	var held: Dictionary = bay_of(bay)
-	if held.is_empty():
-		if tier_of(kind) > 0:
-			last_error = "That station already stands in another bay"
-			return false
-		return _place_station(kind, bay, 1)
-	if String(held.get("kind", "")) != kind:
-		last_error = "That bay is taken"
-		return false
-	var next := int(held.get("tier", 1)) + 1
-	if next > Catalog.max_tier(kind):
-		last_error = "Already max tier"
-		return false
-	return _place_station(kind, bay, next)
+	_set_station(kind, bay, next)
+	_award_build()
+	return true
 
 
-func snap_bay_for(kind: String) -> int:
+func _set_station(kind: String, bay: int, tier: int) -> void:
 	if kind == "walls":
-		return -1
-	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if not held.is_empty() and String(held.get("kind", "")) == kind:
-			return i
-	for i in Catalog.BAYS:
-		if bay_of(i).is_empty():
-			return i
-	return -1
+		walls_tier = tier
+	else:
+		_bays[str(bay)] = {"kind": kind, "tier": tier}
+	_raise()
+	save_state()
 
 
 func cycle_trim() -> void:
@@ -290,7 +242,25 @@ func toggle_share() -> void:
 
 
 func set_clan(tag: String) -> void:
-	clan_tag = tag.strip_edges().to_upper().substr(0, 8)
+	clan_tag = Terminal.clean_tag(tag)
+	if banner:
+		_raise()
+	save_state()
+
+
+## Let in somebody who asked.
+func accept_wish(uid: String) -> void:
+	if not wishes.has(uid) or crew.size() >= Rules.MOST_CREW:
+		return
+	crew[uid] = wishes[uid]["name"]
+	wishes.erase(uid)
+	shared = true
+	save_state()
+
+
+func drop_mate(uid: String) -> void:
+	crew.erase(uid)
+	wishes.erase(uid)
 	save_state()
 
 
@@ -312,10 +282,6 @@ func has_bunk() -> bool:
 	return bool(permissions_for(_who, _clan_of_player())["respawn"])
 
 
-func bunk_spot() -> Vector3:
-	return _at + Vector3(2.4, 0.1, 2.4)
-
-
 func save_state() -> void:
 	var bays := {}
 	for key: String in _bays:
@@ -335,6 +301,7 @@ func save_state() -> void:
 		"bays": bays,
 		"stash_cash": stash_cash,
 		"stash_scrap": stash_scrap,
+		"crew": crew,
 	})
 
 
@@ -356,6 +323,11 @@ func load_state() -> void:
 	_yaw = float(data.get("yaw", 0.0))
 	stash_cash = maxi(0, int(data.get("stash_cash", 0)))
 	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
+	crew = {}
+	if data.get("crew") is Dictionary:
+		for uid: Variant in data["crew"]:
+			if ClanPass.is_uid(uid):
+				crew[uid] = ClanPass.clean_name(data["crew"][uid])
 	_bays.clear()
 	var raw: Variant = data.get("bays", {})
 	if raw is Dictionary:
@@ -375,6 +347,7 @@ func wipe() -> void:
 	clan_tag = ""
 	shared = false
 	banner = false
+	crew = {}
 	Save.wipe()
 
 
@@ -382,7 +355,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if builder and builder.ui_open():
 		prompt.offer("", "")
 		# On a controller the interact button is also "up", which moves through the list.
-		if pressed and Input.get_connected_joypads().is_empty():
+		if pressed and Input.get_connected_joypads().is_empty() and not builder.typing():
 			builder.close()
 		return
 	if overlay and overlay.has_method("is_open") and overlay.is_open():
@@ -395,24 +368,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		prompt.offer("", "")
 		return
 	var here := _zone.to_local(_player.global_position)
-	if _planted and here.distance_to(_at) <= Catalog.CORE_REACH:
-		if can_build():
-			prompt.offer(key, "Open Base Builder")
-			if pressed:
-				builder.show_builder()
-				prompt.offer("", "")
-		else:
-			prompt.offer(key, "Compound held by %s" % owner_id)
+	if _planted and _tick_base(self, here, key, pressed):
 		return
-	if _planted:
-		var used := _station_near(here)
-		if used != "":
-			_offer_station(used, key, pressed)
-			return
-		if walls_tier > 0 and _near_gate(here):
-			prompt.offer(key, "Unlock Gate" if gate_locked else "Lock Gate")
-			if pressed:
-				toggle_gate()
+	for guest: Guest in guests.values():
+		if guest._planted and here.distance_to(guest._at) < Rules.REACH and _tick_base(guest, here, key, pressed):
 			return
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who has stopped,
 	# and a tap meant for something else never plants it.
@@ -423,6 +382,38 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	_held = -1.0
 	prompt.offer("", "")
+
+
+## True if something in this base wants the key: the player's own, or a guest's.
+func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
+	var mine := base == self
+	var allowed: bool = base.can_build()
+	if here.distance_to(base._at) <= Catalog.CORE_REACH:
+		if allowed:
+			prompt.offer(key, "Open Base Builder")
+			if pressed:
+				builder.show_builder(base)
+				prompt.offer("", "")
+		elif mine or base.clan_tag == "" or not base.shared:
+			prompt.offer(key, "Compound held by %s" % base.owner_id)
+		else:
+			prompt.offer(key, "Ask %s to Join [%s]" % [base.owner_id, base.clan_tag])
+			if pressed:
+				ask(base.peer, "join", {})
+				prompt.toast("Asked %s. They can let you in at a Base Core" % base.owner_id, AMBER)
+		return true
+	if not mine and not allowed:
+		return false
+	var used: String = base._station_near(here)
+	if used != "":
+		_offer_station(base, used, key, pressed)
+		return true
+	if base.walls_tier > 0 and base._near_gate(here):
+		prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
+		if pressed:
+			base.toggle_gate()
+		return true
+	return false
 
 
 ## &"held" once the key has been down for long enough, &"tap" when it is let go before that.
@@ -448,10 +439,6 @@ func use_qa_player(who: String, clan := "") -> void:
 	_qa_clan = clan
 
 
-func powered() -> bool:
-	return tier_of("generator") > 0
-
-
 func turret_damage() -> float:
 	var tier := tier_of("turret")
 	if tier <= 0:
@@ -472,114 +459,7 @@ func wall_hp() -> float:
 	return Catalog.tier_stat("walls", "hp", walls_tier) * RunSkills.modifier("wall_hp_mult")
 
 
-func _upgrade_walls() -> bool:
-	var next := walls_tier + 1
-	if next > Catalog.max_tier("walls"):
-		last_error = "Walls already max tier"
-		return false
-	if not _pay(priced_cash("walls", next), priced_scrap("walls", next)):
-		return false
-	walls_tier = next
-	_raise()
-	save_state()
-	_award_build()
-	return true
-
-
-func _place_station(kind: String, bay: int, tier: int) -> bool:
-	if not _pay(priced_cash(kind, tier), priced_scrap(kind, tier)):
-		return false
-	_bays[str(bay)] = {"kind": kind, "tier": tier}
-	_raise()
-	save_state()
-	_award_build()
-	return true
-
-
-func _pay(cash: int, scrap: int) -> bool:
-	if trade == null:
-		trade = _world.get("trading") if _world else null
-	if cash <= 0 and scrap <= 0:
-		return true
-	if trade == null:
-		last_error = "No wallet"
-		return false
-	if cash > 0 and int(trade.cash) < cash:
-		last_error = "Need $%d" % cash
-		return false
-	if scrap > 0 and int(trade.scrap) < scrap:
-		last_error = "Need %d scrap" % scrap
-		return false
-	if cash > 0 and not trade.spend_cash(cash):
-		last_error = "Need $%d" % cash
-		return false
-	if scrap > 0 and not trade.spend_scrap(scrap):
-		if cash > 0:
-			trade.add_cash(cash)
-		last_error = "Need %d scrap" % scrap
-		return false
-	return true
-
-
-func _raise() -> void:
-	_clear_view()
-	if not _planted or _zone == null:
-		return
-	_root = Node3D.new()
-	_root.name = "Compound"
-	_root.position = _at
-	_root.rotation.y = _yaw
-	add_child(_root)
-	var trim: Color = Catalog.TRIM[trim_i]
-	var accent: Color = Catalog.ACCENT[accent_i]
-	_core = Look.raise_core(trim, accent)
-	_root.add_child(_core)
-	for i in Catalog.BAYS:
-		_root.add_child(Look.raise_bay_pad(i, trim))
-		var held := bay_of(i)
-		if held.is_empty():
-			continue
-		var station := Look.raise_station(String(held["kind"]), int(held["tier"]), trim, accent)
-		station.position = Catalog.bay_offset(i)
-		station.set_meta("kind", String(held["kind"]))
-		station.set_meta("bay", i)
-		_root.add_child(station)
-	if walls_tier > 0:
-		_root.add_child(Look.raise_walls(walls_tier, trim, accent, gate_locked))
-	if banner:
-		var flag := Look.raise_banner(trim, accent, clan_tag)
-		flag.position = Vector3(-3.2, 0, -3.2)
-		_root.add_child(flag)
-	var bunk := Look.raise_bunk(trim)
-	bunk.position = Vector3(2.4, 0, 2.4)
-	_root.add_child(bunk)
-	_payout_wait = _rig_period()
-
-
-func _clear_view() -> void:
-	if _root and is_instance_valid(_root):
-		_root.queue_free()
-	_root = null
-	_core = null
-
-
-func _station_near(here: Vector3) -> String:
-	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if held.is_empty():
-			continue
-		var pad := _at + Catalog.bay_offset(i).rotated(Vector3.UP, _yaw)
-		if here.distance_to(pad) <= Catalog.STATION_REACH:
-			return String(held["kind"])
-	return ""
-
-
-func _near_gate(here: Vector3) -> bool:
-	var gate := _at + Vector3(0, 0, Catalog.COMPOUND).rotated(Vector3.UP, _yaw)
-	return here.distance_to(gate) <= Catalog.GATE_REACH
-
-
-func _offer_station(kind: String, key: String, pressed: bool) -> void:
+func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> void:
 	match kind:
 		"gunsmith":
 			prompt.offer(key, "Use Gunsmith Bay")
@@ -589,34 +469,34 @@ func _offer_station(kind: String, key: String, pressed: bool) -> void:
 				else:
 					prompt.toast("Need a weapon on the bench", Color("FFBA73"))
 		"vault":
-			prompt.offer(key, "Store $%d and %d Scrap" % [VAULT_STEP, VAULT_STEP], LootHud.GOLD, "Hold to take out $%d and %d scrap" % [stash_cash, stash_scrap])
+			prompt.offer(key, "Store $%d and %d Scrap" % [VAULT_STEP, VAULT_STEP], LootHud.GOLD, "Hold to take out $%d and %d scrap" % [base.stash_cash, base.stash_scrap])
 			match _hold(pressed):
 				&"tap":
-					_use_vault()
+					base.use_vault()
 				&"held":
-					if stash_cash + stash_scrap > 0 and not withdraw_vault(stash_cash, stash_scrap):
+					if base.stash_cash + base.stash_scrap > 0 and not base.withdraw_vault(base.stash_cash, base.stash_scrap):
 						prompt.toast("Vault locked", Color("FF5A4A"))
 		"garage":
 			prompt.offer(key, "Repair and Refuel")
 			if pressed:
-				_use_garage()
+				_use_garage(base)
 		"generator":
-			prompt.offer(key, "Tycoon Rig  T%d" % tier_of("generator"), LootHud.GOLD, "Open the builder")
-			if pressed and can_build():
-				builder.show_builder()
+			prompt.offer(key, "Tycoon Rig  T%d" % base.tier_of("generator"), LootHud.GOLD, "Open the builder")
+			if pressed and base.can_build():
+				builder.show_builder(base)
 		"turret":
-			prompt.offer(key, "Auto-Turret Nest  T%d" % tier_of("turret"), LootHud.GOLD, "Open the builder")
-			if pressed and can_build():
-				builder.show_builder()
+			prompt.offer(key, "Auto-Turret Nest  T%d" % base.tier_of("turret"), LootHud.GOLD, "Open the builder")
+			if pressed and base.can_build():
+				builder.show_builder(base)
 		_:
 			prompt.offer(key, kind.capitalize())
 
 
-func _use_vault() -> void:
+func use_vault() -> void:
 	if not bool(permissions_for(_who, _clan_of_player())["storage"]):
 		prompt.toast("Vault locked", Color("FF5A4A"))
 		return
-	var room := int(Catalog.tier_stat("vault", "room", maxi(1, tier_of("vault")), 400.0))
+	var room := vault_room()
 	if trade == null:
 		return
 	var put_cash := clampi(room - stash_cash, 0, mini(VAULT_STEP, int(trade.cash)))
@@ -645,14 +525,14 @@ func withdraw_vault(cash: int, scrap: int) -> bool:
 	return true
 
 
-func _use_garage() -> void:
+func _use_garage(base: Node3D) -> void:
 	if _world == null:
 		return
-	var craft := _vehicle_on_pad()
+	var craft := _vehicle_on_pad(base._garage_pad())
 	if craft == null:
 		prompt.toast("Park a vehicle on the pad", Color("FFBA73"))
 		return
-	var tier := maxi(1, tier_of("garage"))
+	var tier := maxi(1, base.tier_of("garage"))
 	if craft.has_method("repair_vehicle"):
 		craft.repair_vehicle(Catalog.tier_stat("garage", "mend", tier))
 	if craft.has_method("add_fuel"):
@@ -660,8 +540,7 @@ func _use_garage() -> void:
 	prompt.toast("Pad serviced the vehicle", Color("3DDC97"))
 
 
-func _vehicle_on_pad() -> Node3D:
-	var pad := _garage_pad()
+func _vehicle_on_pad(pad: Vector3) -> Node3D:
 	if pad == Vector3.INF:
 		return null
 	var buggies: Variant = _world.get("buggies")
@@ -671,14 +550,6 @@ func _vehicle_on_pad() -> Node3D:
 			if craft and _zone.to_local(craft.global_position).distance_to(pad) < 5.5:
 				return craft
 	return null
-
-
-func _garage_pad() -> Vector3:
-	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if String(held.get("kind", "")) == "garage":
-			return _at + Catalog.bay_offset(i).rotated(Vector3.UP, _yaw)
-	return Vector3.INF
 
 
 func _pay_rig() -> void:
@@ -728,27 +599,14 @@ func _tick_turrets() -> void:
 		if d < best_d:
 			best_d = d
 			best = z
-	if best and best.has_method("take_hit"):
-		best.take_hit(damage, Zombie.Zone.BODY)
-
-
-func _turret_at() -> Vector3:
-	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if String(held.get("kind", "")) == "turret":
-			return _at + Catalog.bay_offset(i).rotated(Vector3.UP, _yaw)
-	return Vector3.INF
-
-
-func _cull() -> void:
-	if _root == null or _player == null or _zone == null:
+	if best == null or not best.has_method("take_hit"):
 		return
-	var far := _zone.to_local(_player.global_position).distance_to(_at) > DRAWN_NEAR
-	_root.visible = not far
-	var lamp := _core.get_node_or_null("CoreLamp") if _core else null
-	if lamp is OmniLight3D:
-		var near := _zone.to_local(_player.global_position).distance_to(_at) <= LIGHTS_NEAR
-		(lamp as OmniLight3D).visible = near and powered()
+	if best.get("replica") == true:
+		# Somebody else runs this zombie, so it is told like any other hit.
+		var key := [best.arena_id, Zombie.Zone.BODY, 0]
+		_world._pending_hits[key] = minf(float(_world._pending_hits.get(key, 0.0)) + damage, _world.MAX_HIT)
+	else:
+		best.take_hit(damage, Zombie.Zone.BODY)
 
 
 func _hold_bunk() -> void:
@@ -781,3 +639,268 @@ func _award_build() -> void:
 	var skills: Node = RunSkills.live()
 	if skills and skills.has_method("award"):
 		skills.award("build")
+
+
+# In a shared world
+
+func _shares() -> bool:
+	return Net.is_online()
+
+
+func pack() -> Dictionary:
+	if not _planted:
+		return {}
+	return Rules.clean({
+		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "crew": crew,
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap,
+	})
+
+
+## The bases this player may wake up in, for the choice of where to: their own first.
+func bunks() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	if has_bunk():
+		found.append({"kind": "bunk", "i": Net.local_id, "name": "Your Base", "at": bunk_spot()})
+	for peer: int in guests:
+		if guests[peer]._planted and guests[peer].lets_me_in():
+			found.append({"kind": "bunk", "i": peer, "name": "%s's Base" % guests[peer].owner_id, "at": guests[peer].bunk_spot()})
+	return found
+
+
+## Everybody in a clan with this player, by ClanPass uid. They may open each other's dropped kits.
+func mates() -> Array[String]:
+	var found: Array[String] = []
+	var me := ClanPass.uid()
+	var rows: Array = guests.values().map(func(guest: Guest) -> Dictionary: return guest.row)
+	rows.append({"uid": me, "shared": shared, "crew": crew} if _planted else {})
+	for row: Dictionary in rows:
+		if row.is_empty() or not Rules.lets_in(row, me):
+			continue
+		for uid: String in [row["uid"]] + ((row["crew"] as Dictionary).keys() if row["shared"] else []):
+			if uid != me and uid not in found:
+				found.append(uid)
+	return found
+
+
+## Ask the owner of a base for something. What was paid for it comes back if they say no.
+func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0) -> void:
+	var number := _next_ask
+	_next_ask += 1
+	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap}
+	var words := about.duplicate()
+	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
+	_send_to(peer, words)
+
+
+func accept(from: int, data: Dictionary) -> void:
+	match data.get("do"):
+		"row":
+			_follow_guest(from, Rules.clean(data.get("row")))
+		"gone":
+			_forget_guest(from)
+		"hello":
+			if _planted:
+				_send_to(from, {"do": "row", "row": pack()})
+		"ask":
+			# The server has turned their secret into a uid. On the relay it comes straight to us.
+			var uid: String = str(data.get("uid", "")) if Net.using_dedicated else ClanPass.uid_of(data.get("k"))
+			if ClanPass.is_uid(uid) and data.get("what") in Rules.ASKS and ClanPass.number(data.get("n")):
+				_send_to(from, _answer(from, uid, data))
+		"answer":
+			_hear_answer(from, data)
+
+
+func _tick_shared(delta: float) -> void:
+	if _me != Net.local_id or not _shares():
+		for peer: int in guests.keys():
+			_forget_guest(peer)
+		wishes.clear()
+		_told = ""
+		_me = Net.local_id if _shares() else 0
+		if _shares():
+			_send({"do": "hello", "k": ClanPass.secret()} if Net.using_dedicated else {"do": "hello"})
+	if not _shares():
+		return
+	for peer: int in guests.keys():
+		if not Net.peers.has(peer):
+			_forget_guest(peer)
+		else:
+			guests[peer]._cull()
+	for number: int in _asked.keys():
+		if not Net.peers.has(_asked[number]["peer"]):
+			_refund(_asked[number]["cash"], _asked[number]["scrap"])
+			_asked.erase(number)
+	for uid: String in wishes.keys():
+		if not Net.peers.has(wishes[uid]["peer"]):
+			wishes.erase(uid)
+	_tell_wait -= delta
+	if _tell_wait > 0.0:
+		return
+	_tell_wait = TELL_EVERY
+	var row := pack()
+	var words := JSON.stringify(row) if not row.is_empty() else ""
+	if words == _told:
+		return
+	_told = words
+	_settle_guests()
+	_send({"do": "row", "row": row} if words != "" else {"do": "gone"})
+
+
+func _follow_guest(peer: int, row: Dictionary) -> void:
+	if row.is_empty() or peer == Net.local_id:
+		return
+	var guest: Guest = guests.get(peer)
+	var fresh := guest == null
+	if fresh:
+		guest = Guest.new()
+		guest.setup(self, peer)
+		add_child(guest)
+		guests[peer] = guest
+	var was_in := not fresh and guest.lets_me_in()
+	guest.follow(row)
+	if not fresh and guest.lets_me_in() and not was_in:
+		prompt.toast("You can build in %s's base now%s" % [guest.owner_id, "  [%s]" % guest.clan_tag if guest.clan_tag != "" else ""], GOOD)
+	_settle_guests()
+	if builder.keeper == guest and builder.ui_open():
+		if guest.lets_me_in():
+			builder.refresh()
+		else:
+			builder.close()
+
+
+func _forget_guest(peer: int) -> void:
+	if not guests.has(peer):
+		return
+	if builder.keeper == guests[peer]:
+		builder.close()
+		builder.keeper = self
+	guests[peer].queue_free()
+	guests.erase(peer)
+	_settle_guests()
+
+
+## Two saves can hold the same spot. This player's own base stands here in any case, and of two
+## others the one whose owner came first.
+func _settle_guests() -> void:
+	var standing: Array[Vector3] = []
+	if _planted:
+		standing.append(_at)
+	var order := guests.keys()
+	order.sort()
+	for peer: int in order:
+		var guest := guests[peer]
+		var free := standing.all(func(at: Vector3) -> bool: return Vector2(at.x - guest._at.x, at.z - guest._at.z).length() >= Rules.APART)
+		if free:
+			standing.append(guest._at)
+		elif not _crowded and _planted and Vector2(_at.x - guest._at.x, _at.z - guest._at.z).length() < Rules.APART:
+			_crowded = true
+			prompt.toast("%s's base is on the same ground as yours, so you cannot see it" % guest.owner_id, AMBER)
+		guest.stand(free)
+
+
+## Somebody asks something of this base. Everything is checked here, whatever their game believes.
+func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
+	var what: String = data["what"]
+	var reply := {"do": "answer", "n": int(data["n"]), "ok": false, "why": "", "cash": 0, "scrap": 0}
+	if not _planted:
+		return reply
+	var title: String = _world._survivor_name(from) if _world and _world.has_method("_survivor_name") else "Survivor"
+	if what == "join":
+		if shared and clan_tag != "" and not crew.has(uid):
+			if not wishes.has(uid):
+				prompt.toast("%s asks to join [%s]. Let them in at your Base Core" % [title, clan_tag], AMBER)
+			wishes[uid] = {"name": title, "peer": from}
+			reply["ok"] = true
+		return reply
+	if not shared or not crew.has(uid):
+		reply["why"] = "You are not in this clan"
+		return reply
+	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
+	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
+	match what:
+		"leave":
+			drop_mate(uid)
+			prompt.toast("%s left the clan" % title, AMBER)
+			reply["ok"] = true
+		"gate":
+			if walls_tier > 0:
+				gate_locked = data.get("locked") == true
+				_raise()
+				save_state()
+				reply["ok"] = true
+		"build":
+			if data.get("kind") is String and ClanPass.number(data.get("bay")) and ClanPass.number(data.get("tier")):
+				var kept := last_error
+				if next_tier(data["kind"], int(data["bay"])) == int(data["tier"]):
+					_set_station(data["kind"], int(data["bay"]), int(data["tier"]))
+					prompt.toast("%s built %s" % [title, String(Catalog.spec(data["kind"])["title"]).capitalize()], GOOD)
+					reply["ok"] = true
+				else:
+					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
+				last_error = kept
+		"put":
+			if tier_of("vault") > 0:
+				reply["cash"] = mini(cash, maxi(0, vault_room() - stash_cash))
+				reply["scrap"] = mini(scrap, maxi(0, vault_room() - stash_scrap))
+				stash_cash += reply["cash"]
+				stash_scrap += reply["scrap"]
+				save_state()
+				reply["ok"] = true
+		"take":
+			if tier_of("vault") > 0:
+				reply["cash"] = mini(cash, stash_cash)
+				reply["scrap"] = mini(scrap, stash_scrap)
+				stash_cash -= reply["cash"]
+				stash_scrap -= reply["scrap"]
+				save_state()
+				reply["ok"] = true
+	if builder.ui_open() and builder.keeper == self:
+		builder.refresh()
+	return reply
+
+
+func _hear_answer(from: int, data: Dictionary) -> void:
+	var number := int(data["n"]) if ClanPass.number(data.get("n")) else 0
+	var asked: Dictionary = _asked.get(number, {})
+	if asked.is_empty() or asked["peer"] != from:
+		return
+	_asked.erase(number)
+	var ok: bool = data.get("ok") == true
+	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
+	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
+	match asked["what"]:
+		"take":
+			_refund(cash, scrap)
+		"put":
+			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
+		"build":
+			if ok:
+				_award_build()
+			else:
+				_refund(asked["cash"], asked["scrap"])
+	if not ok and data.get("why") is String and data["why"] != "":
+		prompt.toast(String(data["why"]).left(60), BAD)
+
+
+func _refund(cash: int, scrap: int) -> void:
+	if trade == null:
+		return
+	if cash > 0:
+		trade.add_cash(cash)
+	if scrap > 0:
+		trade.add_scrap(scrap)
+
+
+func _title() -> String:
+	return _world._local_title() if _world and _world.has_method("_local_title") and _world._local_title() != "You" else ClanPass.clean_name(Account.player_name)
+
+
+func _send(words: Dictionary) -> void:
+	words.merge({"t": "ow_base", "op": "ow_base"})
+	Net.send(words)
+
+
+func _send_to(peer: int, words: Dictionary) -> void:
+	words.merge({"t": "ow_base", "op": "ow_base", "to": peer})
+	Net.send_to(peer, words)

@@ -6,11 +6,15 @@ extends Node3D
 ## building. Between waves there is a short breather. Each wave pays cash; finishing the
 ## holdout also drops an unlocked high-impact supply crate beside the generator.
 ##
-## Each player's own game keeps its own holdout, as it keeps that player's crates. This node
-## lies over the zone, so a place in here is a place in world metres.
+## In a shared world everybody at the generator holds it together. Whoever runs the zombies runs
+## the waves too, see holdout_rules.gd, and this follows along: it tells the player how it goes,
+## pays them, and gives them a crate of their own. Alone, or in a world from before this, the
+## player's own game keeps the holdout. This node lies over the zone, so a place in here is
+## a place in world metres.
 
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const MeshKit := preload("res://scripts/poi_holdouts/holdout_mesh.gd")
+const Rules := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")
 const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
 const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
@@ -29,6 +33,8 @@ const HUM_RADIUS := 58.0
 const LIGHT_RANGE := 22.0
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.BRUTE: 1.85}
+
+const PATIENCE := 2.5  # Seconds. A world from before this never answers.
 
 enum Phase { IDLE, LIVE, BREAK, DONE }
 
@@ -50,7 +56,20 @@ var infected: Array = []
 var views: Array[Node3D] = []
 var sites: Array[Vector3] = []
 
+## The holdouts of the shared world, while this game is the one that runs its zombies.
+var rules := Rules.new()
+
 var _world_hit: Callable
+var _heard: Array = []  # What there is in the shared world, as Rules.pack() tells it.
+var _following := false  # The holdout at `active` is one of those.
+var _left := 0
+var _fought := 0  # The last wave that this player was there for.
+var _me := 0  # Who we were in the world that heard our hello.
+var _teller := 0  # Who runs the zombies, on the relay.
+var _knows := false  # They answered.
+var _hush := 0.0
+var _asked := -1  # The generator we asked them to start.
+var _ask_wait := 0.0
 var _offer := ""
 var _break_left := 0.0
 var _clock := 0.0
@@ -75,6 +94,7 @@ func setup(owner_play: Node, world: Node3D, who: Node3D) -> void:
 	zone = world
 	player = who
 	dice.randomize()
+	rules.setup(owner_play, world)
 
 
 func _ready() -> void:
@@ -107,7 +127,11 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_follow()
 	_clock += delta
-	if phase == Phase.LIVE:
+	_tick_shared(delta)
+	if _following:
+		if phase == Phase.LIVE:
+			_pulse_stimuli()
+	elif phase == Phase.LIVE:
 		_watch_wave()
 		_keep_targets()
 		_pulse_stimuli()
@@ -115,7 +139,7 @@ func _process(delta: float) -> void:
 		_break_left -= delta
 		if _break_left <= 0.0:
 			_begin_wave(wave + 1)
-	if phase != Phase.IDLE:
+	if phase != Phase.IDLE and not _following:
 		_check_leave()
 	_paint()
 
@@ -174,6 +198,8 @@ func humming() -> bool:
 
 
 func alive() -> int:
+	if _following:
+		return _left
 	var n := 0
 	for zombie: Variant in pack:
 		if is_instance_valid(zombie) and zombie.get("dead") != true:
@@ -200,6 +226,20 @@ func start(i: int, here: Vector3) -> bool:
 		return false
 	if _flat(here, sites[i]) > REACH:
 		return false
+	if not Net.is_online():
+		_start_alone(i)
+	elif _runs_world():
+		if not rules.start(i, here):
+			return false
+		_spread()
+	elif _asked < 0:
+		_asked = i
+		_ask_wait = PATIENCE
+		_send({"do": "start", "i": i}, 0 if Net.using_dedicated else _teller)
+	return true
+
+
+func _start_alone(i: int) -> void:
 	_clear_crate()
 	active = i
 	wave = 0
@@ -213,11 +253,10 @@ func start(i: int, here: Vector3) -> bool:
 	_begin_wave(1)
 	if hud:
 		hud.announce("HOLDOUT  ·  %s" % Sites.title_of(i).to_upper(), "Generator live. Hold the building.", "wave")
-	return true
 
 
 func open_crate(here: Vector3) -> bool:
-	if _crate == null or crate_open or phase != Phase.DONE:
+	if _crate == null or crate_open:
 		return false
 	if _flat(here, crate_at()) > CRATE_REACH:
 		return false
@@ -227,7 +266,8 @@ func open_crate(here: Vector3) -> bool:
 	if hud:
 		hud.announce("SUPPLY CRATE OPEN", "Cash, kit and a rare find.", "clear")
 	_clear_crate()
-	_reset_idle()
+	if not running():
+		_reset_idle()
 	return true
 
 
@@ -235,15 +275,19 @@ func reset(why := "exit") -> void:
 	if phase == Phase.IDLE and _crate == null:
 		return
 	_clear_pack()
-	_clear_crate()
+	if not _following:
+		_clear_crate()
+	_following = false
 	_light_up(false)
 	_play("reset")
 	if hud:
-		hud.announce("HOLDOUT ENDED", "The generator is quiet." if why == "exit" else "Holdout complete.", "reset")
+		hud.announce("HOLDOUT ENDED", {"exit": "The generator is quiet.", "left": "You left the generator."}.get(why, "Holdout complete."), "reset")
 	_reset_idle()
 
 
 func clear_wave() -> void:
+	if _following:
+		return
 	for zombie: Variant in pack:
 		if is_instance_valid(zombie) and zombie.has_method("take_hit"):
 			zombie.take_hit(999.0, Zombie.Zone.BODY)
@@ -251,6 +295,166 @@ func clear_wave() -> void:
 		if is_instance_valid(beast) and beast.has_method("take_hit") and beast.get("dead") != true:
 			beast.take_hit(999.0, Zombie.Zone.BODY)
 	_watch_wave()
+
+
+# In a shared world
+
+## On the relay one of the players does. The dedicated server has rules of its own.
+func _runs_world() -> bool:
+	return Net.is_online() and not Net.using_dedicated and host != null and host.get("is_keeper") == true
+
+
+## This game has just become the one that runs the zombies.
+func take_over() -> void:
+	if not Net.is_online():
+		return
+	rules.adopt(_heard)
+	_spread()
+
+
+func accept(from: int, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			if _runs_world():
+				_send({"rows": rules.pack()}, from)
+		"start":
+			if not _runs_world() or not ClanPass.number(data.get("i")):
+				return
+			var body: Variant = host.remotes.get(from)
+			if is_instance_valid(body) and not body.is_down() and rules.start(int(data["i"]), zone.to_local(body.global_position), 1.4):
+				_spread()
+		_:
+			if data.get("rows") is Array and (Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]):
+				_knows = true
+				_hear(data["rows"])
+
+
+func _spread() -> void:
+	var told := rules.pack()
+	_send({"rows": told})
+	_hear(told)
+
+
+func _hear(told: Array) -> void:
+	_heard = Rules.checked(told)
+	for i in views.size():
+		MeshKit.set_running(views[i], _is_running(i))
+	if _is_running(_asked):
+		_asked = -1
+
+
+func _is_running(i: int) -> bool:
+	return _is_told(i) or i >= 0 and i == active and phase != Phase.IDLE
+
+
+func _send(words: Dictionary, to := 0) -> void:
+	words.merge({"t": "ow_hold", "op": "ow_hold"})
+	if to != 0:
+		Net.send_to(to, words)
+	else:
+		Net.send(words)
+
+
+func _tick_shared(delta: float) -> void:
+	var me := Net.local_id if Net.is_online() else 0
+	var teller: int = int(host.get("_keeper")) if me != 0 and not Net.using_dedicated else 0
+	if me != _me:
+		_me = me
+		_teller = teller
+		_asked = -1
+		_knows = false
+		rules.forget()
+		_hear([])
+		if me != 0:
+			_send({"do": "hello"})
+	elif teller != _teller:
+		# Somebody else runs the zombies now. If their game knows nothing of this, it is over.
+		_teller = teller
+		_knows = false
+		_hush = PATIENCE
+		if teller != 0 and teller != me:
+			_send({"do": "hello"}, teller)
+	if _runs_world():
+		_knows = true
+		rules.between = 0.25 if fast else BETWEEN
+		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))):
+			_spread()
+	elif me != 0 and not _knows and not _heard.is_empty():
+		_hush -= delta
+		if _hush <= 0.0:
+			_hear([])
+	if _asked >= 0:
+		_ask_wait -= delta
+		if _ask_wait <= 0.0:
+			var i := _asked
+			_asked = -1
+			if not _knows and not running() and player and _flat(zone.to_local(player.global_position), sites[i]) <= REACH:
+				_start_alone(i)
+	_break_left -= delta if _following else 0.0
+	_keep_up()
+
+
+## Whatever the shared holdout around this player does next.
+func _keep_up() -> void:
+	if player == null or zone == null or not _following and running():
+		return
+	var here := zone.to_local(player.global_position)
+	var row: Array = []
+	for each: Array in _heard:
+		if _flat(here, sites[each[0]]) <= LEAVE_RANGE:
+			row = each
+	if row.is_empty() or _following and row[0] != active:
+		if _following and running():
+			reset("left" if _is_told(active) else "exit")
+		_following = false
+		return
+	if not _following:
+		if row[1] == Phase.DONE:
+			return
+		_following = true
+		active = row[0]
+		wave = 0
+		_fought = 0
+		cash_paid = 0
+		last_cash = 0
+		phase = Phase.IDLE
+		_light_up(true)
+		_play("crank")
+		if hud:
+			hud.announce("HOLDOUT  ·  %s" % Sites.title_of(active).to_upper(), "Generator live. Hold the building.", "wave")
+	_left = row[3]
+	if phase == row[1] and wave == row[2]:
+		return
+	wave = row[2]
+	phase = row[1]
+	match phase:
+		Phase.LIVE:
+			_fought = wave
+			_play("sting")
+			if hud:
+				hud.announce("WAVE %d" % wave, "%s  ·  %d incoming" % [Sites.title_of(active), _left], "wave")
+		Phase.BREAK:
+			_break_left = row[4]
+			if _fought == wave:
+				_pay_wave(wave)
+				_play("clear")
+				if hud:
+					hud.announce("WAVE %d CLEAR" % wave, "+$%d   ·   reload and re-barricade" % last_cash, "clear")
+		Phase.DONE:
+			_following = false
+			if _fought == wave:
+				_pay_wave(wave)
+				_play("clear")
+				if _crate != null and not crate_open:
+					# The one from last time was never opened.
+					_give_crate()
+				_finish()
+			else:
+				_reset_idle()
+
+
+func _is_told(i: int) -> bool:
+	return _heard.any(func(row: Array) -> bool: return row[0] == i)
 
 
 func grounded(i: int) -> bool:
@@ -598,7 +802,7 @@ func _light_up(on: bool) -> void:
 	else:
 		_silence()
 		for i in views.size():
-			MeshKit.set_running(views[i], false)
+			MeshKit.set_running(views[i], _is_told(i))
 
 
 func _pulse_stimuli() -> void:

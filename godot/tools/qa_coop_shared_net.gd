@@ -1,0 +1,258 @@
+extends Node
+## A real world server with three guests on one machine: somebody with a base, a friend they let in
+## and a stranger. Who sees and may use the base, who gets a dropped kit, and one holdout for all.
+## godot --headless --path godot res://tools/qa_coop_shared_net.tscn -- --insecure --port=7798
+
+const Enet := preload("res://scripts/enet_link.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
+const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
+
+var fails := 0
+var _server: Node
+var _owner := Guest.new("a")
+var _friend := Guest.new("b")
+var _stranger := Guest.new("c")
+
+
+func ok(what: String, good: bool, extra: Variant = "") -> void:
+	print("PASS " if good else "FAIL ", what, "  ", extra)
+	fails += 0 if good else 1
+
+
+func ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+		for guest: Guest in [_owner, _friend, _stranger]:
+			guest.link.poll()
+			if guest.id > 0 and i % 3 == 0:
+				guest.pose()
+
+
+func rec(guest: Guest) -> Dictionary:
+	return _server._by_id[guest.id]
+
+
+func put(guest: Guest, spot: Vector3) -> void:
+	guest.at = _server.zone.to_global(spot)
+	rec(guest)["body"].global_position = guest.at
+	rec(guest)["last_pose"] = guest.at
+
+
+func _ready() -> void:
+	_server = load("res://scripts/dedicated_server.gd").new()
+	_server.insecure = true
+	_server.auth_mode = "local"
+	_server.port = 7798
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--port="):
+			_server.port = int(arg.trim_prefix("--port="))
+	add_child(_server)
+	await ticks(8)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.open(_server.port)
+		for i in 240:
+			await ticks(1)
+			if guest.id > 0:
+				break
+		guest.say("ow_base", {"do": "hello", "k": guest.secret})
+		guest.say("ow_pack", {"do": "hello"})
+	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
+	await _bases()
+	await _kits()
+	await _holdout()
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.close()
+	print("DONE fails=", fails)
+	get_tree().quit(mini(fails, 1))
+
+
+func _bases() -> void:
+	var at := Places.stand([&"camp", 160.0, 120.0])
+	var row := {"uid": _owner.uid(), "owner": "Ann", "clan": "WOLF", "shared": true, "banner": true, "gate_locked": true, "trim": 1, "accent": 1, "walls": 2,
+		"at": WorldNet.pack_vec3(at), "yaw": 0.5, "bays": {"0": {"kind": "vault", "tier": 1}}, "crew": {_friend.uid(): "Bo"}, "stash_cash": 50, "stash_scrap": 5}
+	_stranger.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	ok("nobody can pass off a base as somebody else's", _friend.heard("ow_base", "row").is_empty())
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	var seen := _stranger.heard("ow_base", "row")
+	ok("everybody hears of a base", seen.size() == 1 and _friend.heard("ow_base", "row").size() == 1 and int(seen[0]["id"]) == _owner.id)
+	ok("just as it is", not seen.is_empty() and JSON.stringify(Rules.clean(seen[0]["row"])) == JSON.stringify(Rules.clean(row)))
+	_stranger.say("ow_base", {"do": "hello"})
+	await ticks(12)
+	ok("somebody new hears of it too", _stranger.heard("ow_base", "row").size() == 2)
+	_friend.say("ow_base", {"do": "ask", "what": "gate", "n": 1, "to": _owner.id, "k": _friend.secret, "locked": false})
+	await ticks(12)
+	ok("nothing is done in it from far away", _owner.heard("ow_base", "ask").is_empty() and _friend.heard("ow_base", "answer").size() == 1)
+	put(_friend, at + Vector3(4, 0, 0))
+	_friend.say("ow_base", {"do": "ask", "what": "gate", "n": 2, "to": _owner.id, "k": _friend.secret, "locked": false})
+	await ticks(12)
+	var asked := _owner.heard("ow_base", "ask")
+	ok("the owner is asked, and told who it is but never their secret", asked.size() == 1 and asked[0]["uid"] == _friend.uid() and not _friend.secret in JSON.stringify(asked[0]), asked)
+	_owner.say("ow_base", {"do": "answer", "n": 2, "ok": true, "to": _friend.id, "cash": 0, "scrap": 0})
+	await ticks(12)
+	ok("the answer comes back", _friend.heard("ow_base", "answer").size() == 2)
+	var bunk := Rules.bunk_of(Rules.clean(row))
+	await _wake(_friend, func(spot: Vector3) -> bool: return spot.distance_to(bunk) < 1.0, "the friend wakes up in the base")
+	await _wake(_stranger, func(spot: Vector3) -> bool: return spot.distance_to(bunk) > 20.0, "the stranger does not")
+
+
+func _wake(guest: Guest, there: Callable, words: String) -> void:
+	var who := rec(guest)
+	who["health"] = 0.0
+	who["downed"] = true
+	who["down_left"] = 5.0
+	guest.say("ow_home", {"kind": "bunk", "i": _owner.id, "of": 3})
+	await ticks(12)
+	who["down_left"] = 0.05
+	await ticks(20)
+	ok(words, not who["downed"] and there.call(_server.zone.to_local(who["body"].global_position)))
+
+
+func _kits() -> void:
+	var at := Places.stand([&"camp", 200.0, 60.0])
+	var kit := {"weapons": [{"kind": "ak", "rarity": 2, "mag": 11, "reserve": 40}], "bandages": 3}
+	var row := {"id": "kqa_1", "uid": _owner.uid(), "owner": "Ann", "mates": [_friend.uid()], "p": WorldNet.pack_vec3(at), "age": 30, "kit": kit}
+	put(_owner, at)
+	put(_friend, at + Vector3(60, 0, 0))
+	put(_stranger, at + Vector3(1, 0, 0))
+	_owner.say("ow_pack", {"do": "drop", "row": row})
+	await ticks(12)
+	var seen := _stranger.heard("ow_pack", "drop")
+	ok("everybody hears of a dropped kit, but not what is in it", seen.size() == 1 and not seen[0]["row"].has("kit") and _friend.heard("ow_pack", "drop").size() == 1)
+	_stranger.say("ow_pack", {"do": "take", "id": "kqa_1"})
+	_friend.say("ow_pack", {"do": "take", "id": "kqa_1"})
+	await ticks(12)
+	ok("a stranger has to wait their ten minutes", _stranger.heard("ow_pack", "no").size() == 1 and _stranger.heard("ow_pack", "no")[0]["why"] == "locked")
+	ok("and a friend has to be there", _friend.heard("ow_pack", "no").size() == 1 and _friend.heard("ow_pack", "no")[0]["why"] == "far")
+	put(_friend, at + Vector3(0, 0, 1))
+	_friend.say("ow_pack", {"do": "take", "id": "kqa_1"})
+	await ticks(6)
+	_owner.say("ow_pack", {"do": "take", "id": "kqa_1"})
+	await ticks(12)
+	var got := _friend.heard("ow_pack", "got")
+	ok("then the friend gets it, all of it", got.size() == 1 and int(got[0]["kit"]["weapons"][0]["mag"]) == 11 and int(got[0]["kit"]["bandages"]) == 3)
+	ok("and only the friend", _owner.heard("ow_pack", "got").is_empty() and _owner.heard("ow_pack", "no")[0]["why"] == "gone")
+	ok("everybody hears that it is gone", _stranger.heard("ow_pack", "gone").size() == 1 and _owner.heard("ow_pack", "gone").size() == 1)
+	_owner.say("ow_pack", {"do": "drop", "row": row})
+	await ticks(12)
+	ok("the same kit cannot come back", _owner.heard("ow_pack", "gone").size() == 2 and _stranger.heard("ow_pack", "drop").size() == 1)
+	row["id"] = "kqa_2"
+	row["age"] = 700
+	_owner.say("ow_pack", {"do": "drop", "row": row})
+	await ticks(12)
+	_stranger.say("ow_pack", {"do": "take", "id": "kqa_2"})
+	await ticks(12)
+	ok("after ten minutes anybody may have it", _stranger.heard("ow_pack", "got").size() == 1)
+
+
+func _holdout() -> void:
+	var rules: Holdouts = _server.shared.holdouts
+	rules.between = 0.5
+	var site := 0
+	var at := Sites.stand_of(site)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		put(guest, at + Vector3(30, 0, 0))
+	_owner.say("ow_hold", {"do": "start", "i": site})
+	await ticks(12)
+	ok("a generator does not start from afar", rules.rows.is_empty())
+	put(_owner, at + Vector3(1.5, 0, 0))
+	put(_friend, at + Vector3(0, 0, 2))
+	put(_stranger, at + Vector3(400, 0, 0))
+	await ticks(30)
+	_owner.say("ow_hold", {"do": "start", "i": site})
+	await ticks(12)
+	ok("it does from right there, and everybody is told", _phase(_friend) == [Holdouts.Phase.LIVE, 1] and _phase(_stranger) == [Holdouts.Phase.LIVE, 1])
+	_friend.say("ow_hold", {"do": "start", "i": site})
+	var most := 0
+	for number in range(1, Holdouts.WAVES + 1):
+		var wanted := Holdouts.wave_of(site, number, 2).size()
+		ok("wave %d comes for two people" % number, rules.rows[site]["wave"] == number and rules.left_of(site) == wanted, [rules.left_of(site), wanted])
+		for i in 600:
+			await ticks(1)
+			most = maxi(most, _server._zombies.size())
+			if rules.rows[site]["due"].is_empty() or number > 1:
+				break
+		var held: Array = rules.rows[site]["held"].keys()
+		if number == 1:
+			await ticks(30)
+			ok("the zombies are in the world's own updates", held.all(func(id: int) -> bool: return _server._zombies.has(id)))
+			ok("and hunt whoever holds it", held.all(func(id: int) -> bool: return _server._zombies[id].player in [rec(_owner)["body"], rec(_friend)["body"]]))
+		for i in 900:
+			rec(_owner)["health"] = 100.0
+			rec(_friend)["health"] = 100.0
+			most = maxi(most, _server._zombies.size())
+			for id: int in rules.rows[site]["held"].keys():
+				_server._land_hit(rec(_owner if id % 2 == 0 else _friend), id, 99.0, 0)
+			await ticks(1)
+			if _phase(_friend) != [Holdouts.Phase.LIVE, number]:
+				break
+		ok("and is over for both at once", _phase(_owner) == _phase(_friend) and _phase(_friend)[0] == (Holdouts.Phase.DONE if number == Holdouts.WAVES else Holdouts.Phase.BREAK), _phase(_friend))
+		await ticks(40)
+	ok("never more zombies than an update can hold", most <= Holdouts.ROOM + 1, most)
+	await ticks(220)
+	ok("then the generator is quiet again", rules.rows.is_empty() and _friend.holdouts.is_empty(), _friend.holdouts)
+	put(_owner, at + Vector3(1.5, 0, 0))
+	_owner.say("ow_hold", {"do": "start", "i": site})
+	await ticks(90)
+	var out: Array = rules.rows[site]["held"].keys()
+	put(_owner, at + Vector3(300, 0, 0))
+	put(_friend, at + Vector3(300, 0, 0))
+	await ticks(130)
+	ok("it ends when everybody has left, and its zombies with it", rules.rows.is_empty() and not out.is_empty() and not out.any(func(id: int) -> bool: return _server._zombies.has(id)))
+
+
+func _phase(guest: Guest) -> Array:
+	return [int(guest.holdouts[0][1]), int(guest.holdouts[0][2])] if not guest.holdouts.is_empty() else []
+
+
+class Guest:
+	var link := Enet.new()
+	var secret := ""
+	var id := 0
+	var at := Vector3.ZERO
+	var log: Array[Dictionary] = []
+	var holdouts: Array = []
+
+	func _init(letter: String) -> void:
+		secret = letter.repeat(48)
+
+	func uid() -> String:
+		return ClanPass.uid_of(secret)
+
+	func say(op: String, words: Dictionary) -> void:
+		words["op"] = op
+		link.send(words, true)
+
+	func heard(op: String, what: String) -> Array:
+		return log.filter(func(data: Dictionary) -> bool: return data["op"] == op and data.get("do") == what)
+
+	func open(port: int) -> void:
+		link.connected.connect(func(_who: ENetPacketPeer) -> void:
+			link.send({"op": "auth", "world": Net.SHARED_WORLD, "name": "QA", "ticket": "", "look": {}, "vaults": 1}, true))
+		link.received.connect(_on_packet)
+		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
+
+	func pose() -> void:
+		link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}, false)
+
+	func close() -> void:
+		if link.peer:
+			link.peer.peer_disconnect_now()
+		for i in 6:
+			link.poll()
+		link.close()
+
+	func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
+		match data.get("op"):
+			"welcome":
+				id = int(data["id"])
+				at = WorldNet.vec3(data["spawn"])
+			"respawn", "correct":
+				at = WorldNet.vec3(data["p"])
+			"ow_hold":
+				holdouts = data["rows"]
+			"ow_base", "ow_pack":
+				log.append(data)

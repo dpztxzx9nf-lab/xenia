@@ -411,12 +411,15 @@ func main_home() -> int:
 	return first
 
 
-## Everywhere this player could wake up, best first: {kind, i, name}.
+## Everywhere this player could wake up, best first: {kind, i, name}, and `at` for a bunk.
 func choices() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	if not are_open():
 		return found
 	var bases: Node = _host.clan_bases
+	var own: Variant = _host.get("player_bases")
+	if is_instance_valid(own):
+		found.append_array(own.bunks())
 	var main := main_home()
 	if main >= 0:
 		found.append({"kind": "base", "i": main, "name": bases.bases[main]["name"]})
@@ -484,7 +487,7 @@ func wake_spot(slot: int) -> Vector3:
 	var row: Dictionary = _choices[_choice] if _choice < _choices.size() else {}
 	if row.is_empty():
 		row = choices()[0]
-	return _spot_for(String(row["kind"]), int(row["i"]), camp, slot)
+	return _spot_for(String(row["kind"]), int(row["i"]), row.get("at", camp), slot)
 
 
 static func _spot_for(kind: String, i: int, at: Vector3, slot: int) -> Vector3:
@@ -497,6 +500,8 @@ static func _spot_for(kind: String, i: int, at: Vector3, slot: int) -> Vector3:
 			var land := Places.height_at(beside.x, beside.z) + 0.05
 			# On open ground it is the ground there that counts, on a roof it is the roof.
 			return Vector3(beside.x, land if at.y - land < 1.0 else beside.y, beside.z)
+		"bunk":
+			return at + Vector3.UP * 0.05
 	return Sites.arrival(slot)
 
 
@@ -551,6 +556,12 @@ func handle_home(rec: Dictionary, data: Dictionary) -> void:
 			var i := _whole(data.get("i"), Sites.Bases.SITES.size())
 			if i >= 0:
 				rec["home"] = {"kind": "base", "i": i}
+		"bunk":
+			# In a base of their own, or one whose owner lets them in. It may be gone by the time
+			# they get up, and then it is still a place to stand.
+			var at: Vector3 = _host.shared.bunk_for(rec, _whole(data.get("i"), 1 << 30))
+			if at.is_finite():
+				rec["home"] = {"kind": "bunk", "at": at}
 		"camp":
 			var sent: Variant = data.get("p")
 			if not sent is Array or sent.size() != 3 or not sent.all(func(part: Variant) -> bool: return typeof(part) in [TYPE_INT, TYPE_FLOAT] and is_finite(part)):

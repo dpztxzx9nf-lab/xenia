@@ -4,6 +4,10 @@ extends Node3D
 ## A death in the open world snapshots non-starter kit, leaves a pack at that spot, and keeps
 ## the Unix clock running across logout. Minutes 0–10 belong to the owner and their clan.
 ## Minutes 10–20 open the pack to anyone. At 20:00 it despawns.
+##
+## In a shared world everybody sees the packs of everybody else. One of the games there has the
+## last word on who took a pack, so that nothing is ever taken twice: the dedicated server, or on
+## the relay the player who runs the zombies. Only this player's own packs are kept on disk.
 
 const Pack := preload("res://scripts/survival/dropped_kit_pack.gd")
 const Save := preload("res://scripts/survival/dropped_kit_save.gd")
@@ -11,9 +15,13 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
+const Ledger := preload("res://scripts/survival/kit_ledger.gd")
+
 const STARTER := "glock"
-const LOCK_SEC := 600
-const LIFE_SEC := 1200
+const LOCK_SEC := Ledger.LOCK_SEC
+const LIFE_SEC := Ledger.LIFE_SEC
+const RELAY_ROOM := 3900  # Letters. The relay passes on no more than 4096.
+const PATIENCE := 2.5  # Seconds. An older world never answers.
 const REACH := Pack.REACH
 const NOTICE_SEC := 6.5
 const POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
@@ -43,6 +51,9 @@ var _notice_left := 0.0
 var _said_wake := false
 var _next_id := 1
 var _tick_wait := 0.0
+var _me := 0  # Who we were in the world that heard of these packs.
+var _asked: Dictionary[String, float] = {}  # id -> how much longer to wait for a word on it
+var _gone: Dictionary[String, int] = {}  # id -> when it may be forgotten that it was taken
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
@@ -73,6 +84,7 @@ func _physics_process(delta: float) -> void:
 		_live_kit = snapshot_kit()
 		if zone:
 			_live_at = zone.to_local(player.global_position)
+	_tick_shared(delta)
 	_tick_wait -= delta
 	if _tick_wait <= 0.0:
 		_tick_wait = 0.25
@@ -105,7 +117,7 @@ func map_rows() -> Array[Dictionary]:
 	for id: String in _rows:
 		var row: Dictionary = _rows[id]
 		var phase := phase_of(int(row["died"]))
-		if phase == Phase.EXPIRED:
+		if phase == Phase.EXPIRED or not can_loot(id, _who()):
 			continue
 		var at: Vector3 = row["at"]
 		rows.append({
@@ -125,10 +137,9 @@ func map_spots() -> Array[Vector2]:
 
 
 func active_own() -> Dictionary:
-	var mine := _owner_key()
 	for id: String in _rows:
 		var row: Dictionary = _rows[id]
-		if String(row.get("owner", "")) == mine and phase_of(int(row["died"])) != Phase.EXPIRED:
+		if _is_mine(row) and phase_of(int(row["died"])) != Phase.EXPIRED:
 			return row
 	return {}
 
@@ -149,7 +160,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "Clan kit locked", GOLD)
 		return
 	hud.offer(key, _prompt_for(pack, who), GOLD)
-	if pressed:
+	if pressed and not _asked.has(pack.kit_id):
 		try_loot(pack.kit_id, who)
 
 
@@ -161,11 +172,13 @@ func drop_on_death() -> String:
 		_strip_kit(kit)
 		return ""
 	var at := _live_at if _live_at.is_finite() else zone.to_local(player.global_position)
-	var id := "k%d_%d" % [now(), _next_id]
+	var id := "k%s_%d_%d" % [ClanPass.uid().left(6), now(), _next_id]
 	_next_id += 1
 	var row := {
 		"id": id,
+		"uid": ClanPass.uid(),
 		"owner": _owner_key(),
+		"mates": _mates(),
 		"peer": Net.local_id,
 		"clan": _own_clan(),
 		"died": now(),
@@ -177,7 +190,7 @@ func drop_on_death() -> String:
 	_strip_kit(kit)
 	_spawn_pack(row)
 	persist()
-	_tell({"do": "drop", "row": _pack_row(row)})
+	_announce(row)
 	_live_kit = {}
 	return id
 
@@ -203,7 +216,7 @@ func restore() -> void:
 	if kept is Array:
 		for item: Variant in kept:
 			var row := _clean_row(item)
-			if row.is_empty():
+			if row.is_empty() or not _adopt(row):
 				continue
 			_rows[String(row["id"])] = row
 			_next_id = maxi(_next_id, int(row.get("n", 1)) + 1)
@@ -225,7 +238,8 @@ func restore() -> void:
 func persist() -> bool:
 	var kits: Array = []
 	for id: String in _rows:
-		kits.append(_pack_row(_rows[id]))
+		if _is_mine(_rows[id]):
+			kits.append(_pack_row(_rows[id]))
 	return Save.write({"kits": kits, "next": _next_id})
 
 
@@ -238,7 +252,7 @@ func can_loot(id: String, who: Dictionary) -> bool:
 		return false
 	if phase == Phase.PUBLIC_OPEN:
 		return true
-	return _is_owner(row, who) or _same_clan(row, who)
+	return _is_owner(row, who) or _same_clan(row, who) or Ledger.may_take(row, String(who.get("uid", "")), now() - int(row["died"]))
 
 
 func try_loot(id: String, who: Dictionary = {}) -> bool:
@@ -246,36 +260,151 @@ func try_loot(id: String, who: Dictionary = {}) -> bool:
 		who = _who()
 	if not can_loot(id, who):
 		return false
-	var row: Dictionary = _rows[id]
-	_grant_kit(row.get("kit", {}))
-	_forget(id)
-	_tell({"do": "take", "id": id})
-	if hud:
-		hud.toast("Recovered dropped kit" if _is_owner(row, who) else "Looted dropped pack", GOLD)
+	if not _shares() or _has_last_word():
+		_take(id, who)
+		return true
+	# The server or the keeper decides. What they say comes to `accept`.
+	_asked[id] = PATIENCE
+	_send({"do": "take", "id": id, "k": ClanPass.secret()}, 0 if Net.using_dedicated else int(world._keeper))
 	return true
 
 
-func accept(_from: int, data: Dictionary) -> void:
-	var act := String(data.get("do", ""))
-	match act:
-		"drop":
-			var row := _clean_row(data.get("row"))
-			if row.is_empty() or _rows.has(String(row["id"])):
-				return
-			if String(row.get("owner", "")) == _owner_key():
-				return
-			_rows[String(row["id"])] = row
-			if phase_of(int(row["died"])) != Phase.EXPIRED:
-				_spawn_pack(row)
-		"take", "gone":
-			var id := String(data.get("id", ""))
-			if id != "" and _rows.has(id) and String(_rows[id].get("owner", "")) != _owner_key():
+func _take(id: String, who: Dictionary) -> void:
+	var row: Dictionary = _rows[id]
+	_grant_kit(row.get("kit", {}))
+	_note_gone(id)
+	_forget(id)
+	_send({"do": "gone", "id": id, "by": _title()})
+	if hud:
+		hud.toast("Recovered dropped kit" if _is_owner(row, who) else "Looted dropped pack", GOLD)
+
+
+# In a shared world
+
+func _shares() -> bool:
+	return Net.is_online()
+
+
+## On the relay whoever runs the zombies has it.
+func _has_last_word() -> bool:
+	return not Net.using_dedicated and world != null and (world.get("is_keeper") == true or int(world.get("_keeper")) == 0)
+
+
+func _mates() -> Array[String]:
+	var bases: Variant = world.get("player_bases") if world else null
+	return bases.mates() if is_instance_valid(bases) and bases.has_method("mates") else [] as Array[String]
+
+
+func _title() -> String:
+	return world._local_title() if world and world.has_method("_local_title") and world._local_title() != "You" else ClanPass.clean_name(Account.player_name)
+
+
+func _note_gone(id: String) -> void:
+	_gone[id] = now() + LIFE_SEC
+
+
+func _announce(row: Dictionary) -> void:
+	if not _shares():
+		return
+	var words := Ledger.told(row, now(), true)
+	words["owner"] = _title()
+	if Net.using_dedicated:
+		_send({"do": "drop", "row": words, "k": ClanPass.secret()})
+	elif JSON.stringify(words).length() < RELAY_ROOM:
+		# One that is too much for the relay stays between this player and their own game.
+		_send({"do": "drop", "row": words})
+
+
+## Everybody who comes into a world says what they left lying in it and hears what the others did.
+func _tick_shared(delta: float) -> void:
+	var me := Net.local_id if _shares() else 0
+	if me != _me:
+		_me = me
+		_asked.clear()
+		for id: String in _rows.keys():
+			if not _is_mine(_rows[id]):
 				_forget(id, false)
-		"all":
-			var kept: Variant = data.get("kits", [])
-			if kept is Array:
-				for item: Variant in kept:
-					accept(_from, {"do": "drop", "row": item})
+		if me != 0:
+			_send({"do": "hello"})
+			for id: String in _rows:
+				if phase_of(int(_rows[id]["died"])) != Phase.EXPIRED:
+					_announce(_rows[id])
+	for id: String in _asked.keys():
+		_asked[id] -= delta
+		if _asked[id] > 0.0:
+			continue
+		_asked.erase(id)
+		# This world knows nothing of shared packs, so nobody else can have taken it.
+		if _rows.has(id) and _is_mine(_rows[id]):
+			_take(id, _who())
+
+
+func accept(from: int, data: Dictionary) -> void:
+	var id := String(data["id"]) if data.get("id") is String else ""
+	match data.get("do"):
+		"hello":
+			if _has_last_word():
+				for each: String in _rows:
+					if not _is_mine(_rows[each]) or phase_of(int(_rows[each]["died"])) != Phase.EXPIRED:
+						_send({"do": "drop", "row": Ledger.told(_rows[each], now(), true)}, from)
+		"drop":
+			var row := Ledger.clean(data.get("row"), now())
+			if row.is_empty() or _rows.has(row["id"]) or _is_mine(row):
+				return
+			if _gone.has(row["id"]):
+				if _has_last_word():
+					_send({"do": "gone", "id": row["id"]}, from)
+				return
+			_rows[row["id"]] = row
+			_spawn_pack(row)
+		"take":
+			if _has_last_word() and _rows.has(id):
+				_hand_over(from, id, data)
+			elif _has_last_word():
+				_send({"do": "no", "id": id, "why": "gone"}, from)
+		"got":
+			if not _rows.has(id) or not _asked.has(id):
+				return
+			_asked.erase(id)
+			if data.get("kit") is Dictionary:
+				_rows[id]["kit"] = data["kit"]
+			var own := _is_mine(_rows[id])
+			_grant_kit(_rows[id]["kit"])
+			_note_gone(id)
+			_forget(id)
+			if hud:
+				hud.toast("Recovered dropped kit" if own else "Looted dropped pack", GOLD)
+		"gone":
+			_asked.erase(id)
+			if id == "":
+				return
+			_note_gone(id)
+			if not _rows.has(id):
+				return
+			var mine := _is_mine(_rows[id])
+			_forget(id)
+			if mine and hud:
+				hud.toast("%s picked up your dropped kit" % ClanPass.clean_name(data.get("by")), GOLD)
+		"no":
+			_asked.erase(id)
+			if _rows.has(id) and data.get("why") == "unknown" and _is_mine(_rows[id]):
+				_take(id, _who())
+			elif _rows.has(id) and data.get("why") in ["gone", "unknown"]:
+				_note_gone(id)
+				_forget(id)
+
+
+## The relay has nobody else to ask, so the keeper checks what the server would.
+func _hand_over(to: int, id: String, data: Dictionary) -> void:
+	var row: Dictionary = _rows[id]
+	var body: Variant = world.remotes.get(to)
+	var near: bool = is_instance_valid(body) and zone.to_local(body.global_position).distance_to(row["at"]) <= Ledger.REACH
+	if not near or body.is_down() or not Ledger.may_take(row, ClanPass.uid_of(data.get("k")), now() - int(row["died"])):
+		_send({"do": "no", "id": id, "why": "locked"}, to)
+		return
+	_send({"do": "got", "id": id, "kit": row["kit"]}, to)
+	_send({"do": "gone", "id": id, "by": world._survivor_name(to)})
+	accept(to, {"do": "gone", "id": id, "by": world._survivor_name(to)})
 
 
 func snapshot_kit() -> Dictionary:
@@ -416,20 +545,16 @@ func _refresh_phases() -> void:
 		if _packs.has(id) and is_instance_valid(_packs[id]):
 			(_packs[id] as Pack).present(phase)
 	for id in gone:
-		var own := String(_rows[id].get("owner", "")) == _owner_key()
 		_forget(id, false)
-		if own:
-			_tell({"do": "gone", "id": id})
 	if not gone.is_empty():
 		persist()
 
 
 func _expired_notice() -> bool:
-	var mine := _owner_key()
 	var found := false
 	for id: String in _rows.keys():
 		var row: Dictionary = _rows[id]
-		if String(row.get("owner", "")) != mine:
+		if not _is_mine(row):
 			continue
 		if phase_of(int(row["died"])) != Phase.EXPIRED:
 			continue
@@ -498,12 +623,25 @@ func _prompt_for(pack: Pack, who: Dictionary) -> String:
 func _who() -> Dictionary:
 	if not viewer.is_empty():
 		return viewer
-	return {"id": _owner_key(), "peer": Net.local_id, "clan": _own_clan()}
+	return {"id": _owner_key(), "uid": ClanPass.uid(), "peer": Net.local_id, "clan": _own_clan()}
+
+
+func _is_mine(row: Dictionary) -> bool:
+	return row.get("uid", "") == ClanPass.uid()
+
+
+## A pack from a save. Those from before packs had a uid are this player's if the name says so.
+func _adopt(row: Dictionary) -> bool:
+	if row["uid"] == "" and (row["owner"] == _owner_key() or String(row["owner"]).begins_with("local_")):
+		row["uid"] = ClanPass.uid()
+	return _is_mine(row)
 
 
 func _is_owner(row: Dictionary, who: Dictionary) -> bool:
 	if row.is_empty():
 		return false
+	if String(row.get("uid", "")) != "":
+		return String(who.get("uid", "")) == String(row["uid"])
 	if String(who.get("id", "")) != "" and String(who.get("id", "")) == String(row.get("owner", "")):
 		return true
 	return int(who.get("peer", 0)) != 0 and int(who.get("peer", 0)) == int(row.get("peer", 0))
@@ -607,22 +745,24 @@ func _build_notice() -> void:
 	pill.add_child(_pill)
 
 
-func _tell(data: Dictionary) -> void:
-	if not Net.is_online():
+## To one player on the relay, or to everyone. A game from before this knew "ow_kit", and had
+## nobody who decides, so that name is not used any more.
+func _send(words: Dictionary, to := 0) -> void:
+	if not _shares():
 		return
-	var packet := data.duplicate(true)
-	packet["t"] = "ow_kit"
-	packet["op"] = "ow_kit"
-	if Net.using_dedicated:
-		Net.send(packet)
+	words.merge({"t": "ow_pack", "op": "ow_pack"})
+	if to != 0:
+		Net.send_to(to, words)
 	else:
-		Net.send(packet)
+		Net.send(words)
 
 
 func _pack_row(row: Dictionary) -> Dictionary:
 	var at: Vector3 = row["at"]
 	return {
 		"id": row["id"],
+		"uid": row.get("uid", ""),
+		"mates": row.get("mates", []),
 		"owner": row.get("owner", ""),
 		"peer": int(row.get("peer", 0)),
 		"clan": row.get("clan", ""),
@@ -650,6 +790,8 @@ func _clean_row(raw: Variant) -> Dictionary:
 		return {}
 	return {
 		"id": id,
+		"uid": String(raw.get("uid", "")),
+		"mates": raw.get("mates", []) if raw.get("mates") is Array else [],
 		"owner": String(raw.get("owner", "")),
 		"peer": int(raw.get("peer", 0)),
 		"clan": String(raw.get("clan", "")),

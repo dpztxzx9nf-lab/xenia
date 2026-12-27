@@ -9,6 +9,8 @@ const STATION_REACH := 2.2
 const GATE_REACH := 2.6
 const COMPOUND := 14.0
 const MIN_GAP := 42.0
+const BUNK := Vector3(2.4, 0.0, 2.4)
+const BUNK_SIDE := Vector3(2.4, 0.1, 3.7)  # Where somebody stands who wakes up in it.
 const SEA_CLEAR := 0.65
 const SLOPE_MAX := 1.35
 

@@ -26,6 +26,7 @@ const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaul
 const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
+const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -81,6 +82,7 @@ var bunkers: Node3D
 var drains: Node3D  # The tunnels under the street grates.
 var vaults: Node3D  # The hub that people arrive in, and its hatches.
 var tunnel_transit: Node3D
+var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
 
 func _enter_tree() -> void:
@@ -206,6 +208,8 @@ func _build_world() -> void:
 	add_child(vaults)
 	tunnel_transit = TunnelTransit.serve(self, zone)
 	add_child(tunnel_transit)
+	shared = SharedDesk.serve(self, zone)
+	add_child(shared)
 
 
 ## In the tunnels, or where they asked to wake up. An older game is sent to the plaza.
@@ -310,6 +314,7 @@ func _simulate(delta: float) -> void:
 		forts.server_tick(delta, _by_id.values())
 	_tick_gens(delta)
 	_tick_extract(delta)
+	shared.tick(delta)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
@@ -649,33 +654,49 @@ func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int, st
 	return zombie
 
 
+## A holdout sends one of its zombies in from here, in world metres.
+func raise_held(spot: Vector3, kind: int, pack: int) -> CharacterBody3D:
+	var id := _next_zombie
+	_next_zombie += 1
+	return _make_zombie(id, zone.to_global(spot), kind, false, pack)
+
+
+func hold_ready(spot: Vector3) -> bool:
+	return zone.is_solid(spot.x, spot.z)
+
+
+## One of the holdouts is in the camp, and there its waves do go for people.
 func _pick_targets() -> void:
 	var open: Array[Node3D] = []
+	var pressed: Array[Node3D] = []
 	for rec in _by_id.values():
 		if rec.get("downed", false):
 			continue
 		var body: Node3D = rec["body"]
-		if zone.in_camp(body.global_position):
+		if not zone.in_camp(body.global_position):
+			open.append(body)
+		elif not shared.holdouts.presses(zone.to_local(body.global_position)):
 			continue
-		open.append(body)
+		pressed.append(body)
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
 		var best_gap := INF
-		for body in open:
+		var prey := pressed if shared.holdouts.owns(zombie.arena_id) else open
+		for body in prey:
 			var gap := body.global_position.distance_squared_to(zombie.global_position)
 			if body == zombie.player:
 				gap *= 0.7
 			if gap < best_gap:
 				best_gap = gap
 				best = body
-		zombie.player = Variants.prey(zombie, open, best)
+		zombie.player = Variants.prey(zombie, prey, best)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
 	var rec := _record_for_body(target)
 	if rec.is_empty() or rec.get("downed", false):
 		return
-	if zone.in_camp(target.global_position):
+	if zone.in_camp(target.global_position) and not shared.holdouts.presses(zone.to_local(target.global_position)):
 		return
 	var left := damage
 	var shield := float(rec.get("shield", 0.0))
@@ -742,6 +763,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
+		"ow_base", "ow_pack", "ow_hold":
+			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
 		"ow_travel":

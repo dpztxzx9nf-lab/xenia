@@ -36,6 +36,6 @@ void fragment() {
 	float graze = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 	float pool = exp(-dot(place.xz, place.xz) * 2.2);
 	vec3 sheen = vec3(0.70, 0.84, 1.0) * (0.120 * graze + 0.030) * pool;
-	EMISSION = horizon * far + (sheen + ink * mark * 0.05) * (1.0 - far);
+	EMISSION = horizon * far + (sheen + ink * mark * 0.12) * (1.0 - far);
 	ROUGHNESS = 0.6;
 }

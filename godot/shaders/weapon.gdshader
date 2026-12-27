@@ -244,12 +244,27 @@ void fragment() {
 	EMISSION = emit;
 }
 
+// Strong sun would wash the metal out to silver and stain it brown. Above the strength of moonlight
+// it rolls off and turns to a plain, slightly cool white, and pale paint takes less of it than dark
+// paint, so gunmetal stays gunmetal and tan stays tan. Lamps and the moon pass as they are.
+const float MOON = 1.46;
+
 void light() {
+	vec3 lit = LIGHT_COLOR;
+	float pale = 1.0;
+	float peak = max(lit.r, max(lit.g, lit.b));
+	if (LIGHT_IS_DIRECTIONAL && peak > MOON) {
+		float over = peak - MOON;
+		lit *= (MOON + 0.4 * over / (0.4 + over)) / peak;
+		float strong = over / (0.3 + over);
+		lit = mix(lit, dot(lit, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.96, 1.0, 1.07), strong);
+		pale = 1.0 - 0.55 * strong * smoothstep(0.10, 0.55, dot(ALBEDO, vec3(0.2126, 0.7152, 0.0722)));
+	}
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	// Four crisp bands, with a little wrap so night silhouettes stay readable.
 	float stepped = clamp(floor(ndl * 3.0 + 0.18) / 3.0, 0.10, 1.0);
 	float shade = mix(ndl, stepped, 0.74);
-	DIFFUSE_LIGHT += shade * ATTENUATION * LIGHT_COLOR;
+	DIFFUSE_LIGHT += shade * ATTENUATION * lit * pale;
 	float spec = pow(clamp(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0, 1.0), mix(10.0, 56.0, 1.0 - ROUGHNESS));
-	SPECULAR_LIGHT += spec * ATTENUATION * LIGHT_COLOR * (1.0 - ROUGHNESS) * (0.18 + METALLIC);
+	SPECULAR_LIGHT += spec * ATTENUATION * lit * (1.0 - ROUGHNESS) * (0.18 + METALLIC);
 }

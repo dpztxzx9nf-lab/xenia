@@ -8,8 +8,8 @@ render_mode cull_back, diffuse_burley, specular_disabled;
 // How far the sun is up, 0 to 1. WorldAtmosphere sets it.
 uniform float day = 0.0;
 
-const vec3 CROWN = vec3(1.14, 1.05, 0.92);
-const vec3 BELLY = vec3(0.72, 0.80, 0.96);
+const vec3 CROWN = vec3(1.20, 1.10, 0.86);
+const vec3 BELLY = vec3(0.70, 0.84, 0.98);
 const vec3 COOL = vec3(0.92, 0.90, 1.10);
 const vec3 WARM = vec3(1.12, 0.98, 1.04);
 

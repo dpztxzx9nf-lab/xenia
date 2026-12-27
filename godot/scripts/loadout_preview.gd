@@ -358,13 +358,16 @@ func _build_studio() -> void:
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("E4DFD8")
-	env.ambient_light_energy = 0.68
+	env.ambient_light_energy = 1.08
+	# Pale paint and bare steel roll off here instead of clipping to white.
+	env.tonemap_mode = Environment.TONE_MAPPER_REINHARDT
+	env.tonemap_white = 4.0
 	light_world.environment = env
 	_viewport.add_child(light_world)
 
-	_add_light(Vector3(-36, -30, 0), Color("FFF1E2"), 1.10)
-	_add_light(Vector3(-21, 149, -16), Color("DDE5F3"), 0.80)
-	_add_light(Vector3(35, 34, 0), Color("E8EBF0"), 0.34)
+	_add_light(Vector3(-36, -30, 0), Color("FFF1E2"), 0.46)
+	_add_light(Vector3(-21, 149, -16), Color("DDE5F3"), 0.46)
+	_add_light(Vector3(35, 34, 0), Color("E8EBF0"), 0.31)
 
 	_rig = Node3D.new()
 	_viewport.add_child(_rig)

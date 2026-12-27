@@ -42,13 +42,16 @@ float patches(vec2 p, float cells) {
 // Sunlit soil: deeper and cleaner than by moonlight, in broad flat strokes of a cooler and a
 // warmer tone. The small strokes are only there close by, before they could shimmer.
 vec3 sunlit(vec3 c, float far) {
-	c *= mix(vec3(0.47), vec3(1.0), c);
-	// The picture grade adds a lot of colour. Hold some back, or the grass turns neon.
-	c = mix(vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.96, 1.0, 0.84), c, 0.64);
+	c *= mix(vec3(0.54), vec3(1.0), c);
+	float green = c.g - c.r;
+	// The picture grade adds a lot of colour. Hold some back, or the grass turns neon. Bare soil keeps more.
+	c = mix(vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(1.0, 1.0, 0.86), c, mix(0.90, 0.68, smoothstep(-0.10, 0.06, green)));
 	float broad = patches(place, 32.0) * 0.65 + patches(place + 211.0, 128.0) * 0.35;
 	broad += (patches(place + 77.0, 512.0) - 0.5) * 0.12 * (1.0 - smoothstep(30.0, 110.0, far));
-	// Grass turns bluer in the cool strokes. Sand and gravel would only turn to mud.
-	vec3 cool = mix(vec3(0.92, 0.86, 0.84), vec3(0.80, 0.90, 0.92), smoothstep(-0.12, 0.04, c.g - c.r));
+	// Grass turns bluer in the cool strokes, and thin turf creeps over the gravel round the towns.
+	// Desert sand would only turn to mud, so it just deepens.
+	vec3 cool = mix(vec3(0.92, 0.86, 0.84), vec3(0.64, 0.93, 0.74), smoothstep(-0.28, -0.14, green));
+	cool = mix(cool, vec3(0.80, 0.90, 0.92), smoothstep(-0.05, 0.05, green));
 	vec3 tone = mix(cool, vec3(1.0), smoothstep(0.37, 0.40, broad));
 	return c * mix(tone, vec3(1.10, 1.07, 0.94), smoothstep(0.58, 0.61, broad));
 }

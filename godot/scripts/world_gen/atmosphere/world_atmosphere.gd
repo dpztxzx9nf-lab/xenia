@@ -44,9 +44,10 @@ const LOWEST_LIGHT := 0.13
 
 ## The day's paint by the hour. Between two rows everything is mixed.
 ## hour, zenith, middle, horizon, glow, light, light energy, ambient, ambient energy
+## Night stays moonlit and blue, with a darker zenith so sodium lamps and flares read as pools.
 const PAINT: Array[Array] = [
-	[0.0, Color("0a1246"), Color("162c74"), Color("2f58a2"), Color("4a72c0"), Color("a6c2ff"), 0.42, Color("7092ee"), 0.36],
-	[4.5, Color("0c164c"), Color("1c3078"), Color("3c5ca4"), Color("5f64b0"), Color("a6c2ff"), 0.40, Color("7092ee"), 0.36],
+	[0.0, Color("070d38"), Color("122458"), Color("2c549c"), Color("3e68b4"), Color("a8c6ff"), 0.46, Color("6e90ea"), 0.40],
+	[4.5, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
 	[5.3, Color("24409a"), Color("7a68c0"), Color("ee8fa0"), Color("ff8f70"), Color("cdb4ea"), 0.26, Color("9f9ce0"), 0.47],
 	[6.2, Color("2f68c8"), Color("c79cd0"), Color("ffb08c"), Color("ffa84e"), Color("ffa672"), 0.80, Color("b0a4e0"), 0.44],
 	[7.4, Color("2070d4"), Color("7db4ee"), Color("ffd6ac"), Color("ffd07a"), Color("ffd69a"), 0.84, Color("a4b2ec"), 0.45],
@@ -56,12 +57,12 @@ const PAINT: Array[Array] = [
 	[16.6, Color("2468cc"), Color("8caee8"), Color("ffd08e"), Color("ffc04e"), Color("ffc268"), 0.98, Color("aaa8e6"), 0.46],
 	[17.4, Color("2c55b8"), Color("d088b4"), Color("ff9f62"), Color("ffa030"), Color("ff983e"), 1.08, Color("ac9ee2"), 0.50],
 	[18.1, Color("2c3f98"), Color("a25ca8"), Color("ff7862"), Color("ff6a3c"), Color("ff7c4c"), 0.56, Color("a296e0"), 0.50],
-	[18.8, Color("162270"), Color("4a3e9a"), Color("b0609c"), Color("f0606a"), Color("a0a0f0"), 0.30, Color("8a92e4"), 0.43],
-	[19.6, Color("0c164c"), Color("1a2e78"), Color("365aa4"), Color("5c5cac"), Color("a6c2ff"), 0.40, Color("7092ee"), 0.36],
-	[24.0, Color("0a1246"), Color("162c74"), Color("2f58a2"), Color("4a72c0"), Color("a6c2ff"), 0.42, Color("7092ee"), 0.36],
+	[18.8, Color("121c62"), Color("3c3488"), Color("9a5494"), Color("e05862"), Color("9aa4f2"), 0.32, Color("8490e0"), 0.42],
+	[19.6, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
+	[24.0, Color("070d38"), Color("122458"), Color("2c549c"), Color("3e68b4"), Color("a8c6ff"), 0.46, Color("6e90ea"), 0.40],
 ]
 const OVERCAST_DAY := Color("6c8cae")
-const OVERCAST_NIGHT := Color("203a6c")
+const OVERCAST_NIGHT := Color("1a325c")
 
 
 ## Everything needed to paint one moment.
@@ -280,7 +281,7 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.cloud_lit = Color.WHITE.lerp(look.light, 0.55).lerp(look.middle.lightened(0.26), dark)
 	# Undersides see the sky instead of the sun, so they are cool while the edges are warm.
 	look.cloud_shade = look.ambient.lerp(look.middle, 0.35).lerp(look.cloud_lit, 0.22).lerp(look.middle.lightened(0.10), dark)
-	look.rim_energy = look.light_energy * low * lerpf(0.20, 0.24, dark)
+	look.rim_energy = look.light_energy * low * lerpf(0.20, 0.28, dark)
 	# Overcast pulls the whole sky together and takes the sun away, not the visibility.
 	var grey := OVERCAST_DAY.lerp(OVERCAST_NIGHT, dark)
 	grey = grey.lerp(look.horizon, 0.18)
@@ -297,7 +298,8 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.ambient_energy *= 1.0 - 0.10 * gloom
 	look.rim_energy *= 1.0 - gloom
 	# A little bluer than the horizon, so a far ridge still stands out against the sky.
-	look.haze = look.horizon.lerp(look.middle, 0.22)
+	# At night the haze leans further into the middle band, keeping moonlit silhouettes.
+	look.haze = look.horizon.lerp(look.middle, lerpf(0.22, 0.34, dark))
 	var night_dark: float = Weekly.night_dark_scale()
 	if night_dark < 0.999 and dark > 0.55:
 		look.light_energy *= night_dark
@@ -384,10 +386,14 @@ func _paint(delta: float) -> void:
 	environment.fog_light_color = look.haze
 	# Only thick fog and storms cover the sky as well. Elsewhere the haze stops at the horizon.
 	environment.fog_sky_affect = 0.9 * climate.fog_intensity
+	environment.tonemap_exposure = lerpf(WorldGrade.EXPOSURE, WorldGrade.NIGHT_EXPOSURE, dark)
+	environment.tonemap_agx_contrast = lerpf(WorldGrade.CONTRAST, WorldGrade.NIGHT_CONTRAST, dark)
 	environment.adjustment_saturation = lerpf(WorldGrade.DAY_SATURATION, WorldGrade.NIGHT_SATURATION, dark) \
 		* (1.0 - 0.12 * maxf(climate.storm_intensity, climate.fog_intensity))
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
-	environment.fog_sun_scatter = lerpf(0.05, 0.22, 1.0 - smoothstep(6.0, 24.0, absf(sun_elevation(hour)))) * (1.0 - gloom)
+	# Moonlight keeps a faint scatter so distant shapes stay in the air instead of vanishing.
+	var scatter := lerpf(0.05, 0.22, 1.0 - smoothstep(6.0, 24.0, absf(sun_elevation(hour))))
+	environment.fog_sun_scatter = maxf(scatter, 0.08 * dark) * (1.0 - gloom)
 	environment.fog_depth_begin = weather.part(RegionalWeather.Part.HAZE_BEGIN)
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
 	var wind := weather.wind()

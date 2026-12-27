@@ -11,9 +11,12 @@ const EXPOSURE := 1.22
 const WHITE := 2.0
 const CONTRAST := 1.25
 const SATURATION := 1.2
-## The open world's bright sky and grass need more. By moonlight the blues are rich enough.
+## The open world's bright sky and grass need more. By moonlight the blues are rich enough,
+## while a little extra contrast keeps distant silhouettes readable against the sky.
 const DAY_SATURATION := 1.35
-const NIGHT_SATURATION := 1.1
+const NIGHT_SATURATION := 1.16
+const NIGHT_EXPOSURE := 1.14
+const NIGHT_CONTRAST := 1.32
 
 ## Only what is brighter than a sunlit white wall glows.
 const GLOW_FROM := 1.15

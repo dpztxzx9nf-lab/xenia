@@ -110,7 +110,7 @@ void sky() {
 			shine += starfield(at_star, 58.0, 0.10 + 0.45 * river) * 0.55;
 			float moonlight = max(to_moon, 0.0);
 			c += shine * high * (1.0 - smoothstep(0.990, 0.997, to_moon));
-			c += moon_paint * vec3(0.55, 0.75, 1.0) * (pow(moonlight, 500.0) * 0.55 + pow(moonlight, 70.0) * 0.20 + pow(moonlight, 9.0) * 0.045) * stars * open;
+			c += moon_paint * vec3(0.55, 0.75, 1.0) * (pow(moonlight, 500.0) * 0.55 + pow(moonlight, 70.0) * 0.22 + pow(moonlight, 9.0) * 0.062) * stars * open;
 			vec3 across = normalize(cross(moon_way, vec3(0.0, 1.0, 0.0)));
 			vec2 face = vec2(dot(d, across), dot(d, cross(across, moon_way))) * 40.0;
 			float seas = smoothstep(0.50, 0.55, noise(face * 1.5 + 4.0));

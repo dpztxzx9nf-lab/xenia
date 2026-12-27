@@ -51,7 +51,9 @@ func tick(delta: float) -> void:
 	_sync_allies()
 	_sync_revive()
 	if _ring:
-		_ring.queue_redraw()
+		_ring.visible = revive_progress > 0.0
+		if _ring.visible:
+			_ring.queue_redraw()
 
 
 ## QA / local test: put this player into the downed crawl.

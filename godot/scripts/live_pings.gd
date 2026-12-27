@@ -86,7 +86,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_tick_marks(delta)
 	if _screen:
-		_screen.queue_redraw()
+		# Hidden, its layer costs nothing. See idle_layers.gd.
+		_screen.visible = not _marks.is_empty()
+		if _screen.visible:
+			_screen.queue_redraw()
 
 
 func try_place() -> bool:

@@ -18,6 +18,7 @@ const STAMINA := Color("F4D35E")
 const TILE := Vector2(92, 80)
 const PACK_TILE := Vector2(78, 74)
 const GAP := 8.0
+const LOOK_EVERY := 0.1
 
 var bag: Bag
 var world: Node
@@ -53,6 +54,8 @@ var _drop_btn: Button
 var _picked := -1
 var _hover_pack := -1
 var _paint := ""
+var _hands := ""  # What is held and what is left in it.
+var _look_wait := 0.0
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
 var _open_nodes := 0
 
@@ -290,7 +293,7 @@ func _fit() -> void:
 		_pack_tiles[i].position = Vector2(24 + col * (PACK_TILE.x + 8), 176 + row * (PACK_TILE.y + 8))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var hide := player == null or Boot.map_open or bool(player.get("dying")) \
 			or bool(player.get("chat_controls_locked")) or bool(player.get("match_controls_locked"))
 	visible = not hide
@@ -300,14 +303,19 @@ func _process(_delta: float) -> void:
 		if bag.open:
 			_close_pack()
 		return
-	_refresh(false)
+	# What is in the hands shows at once. The rest is only looked over a few times a second.
+	_look_wait -= delta
+	var hands := "%s %s %d" % [player.get("weapon"), player.ammo_text() if player.has_method("ammo_text") else "", bag.active]
+	if hands != _hands or bag.open or _look_wait <= 0.0:
+		_hands = hands
+		_look_wait = LOOK_EVERY
+		_refresh(false)
 	_paint_vitals()
 	if bag.open:
 		_tip.position = get_viewport().get_mouse_position() + Vector2(16, 18)
 
 
 func _refresh(force: bool) -> void:
-	bag.sync()
 	var view := bag.hotbar_view()
 	var key := str(bag.active) + str(bag.open) + str(view) + str(bag.tiles) + str(bag.room()) + str(bag.cash())
 	if not force and key == _paint:

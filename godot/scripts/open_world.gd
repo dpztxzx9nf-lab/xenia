@@ -102,7 +102,7 @@ const UNSEEN_FROM := 12.0  # Metres. One behind the camera moves its limbs less 
 const UNSEEN_NEAR := 3.0  # And no more than thirty times a second from here, however fast the game runs.
 const POSED_WHOLE := 10.0  # Nearer than this, everyone in view moves in every frame.
 const SCAN_EVERY := 0.1  # how far off each body is
-const KEY_EVERY := 1.0 / 30.0  # The prompts, while nobody touches the key.
+const KEY_EVERY := 1.0 / 20.0  # The prompts, while nobody touches the key.
 const FAR_EVERY := 0.1  # What stands too far off for anyone to see it move.
 const LEDGER_EVERY := 0.1  # For the career, the skills and the wallet.
 const VEHICLE_SIGHT := 900.0
@@ -742,7 +742,7 @@ func _process(delta: float) -> void:
 
 
 ## The prompts are asked at once when the key goes down, in every frame while it is held and when
-## it is let go, and after a jump to another place. In between a few dozen times a second is as good
+## it is let go, and after a jump to another place. In between some twenty times a second is as good
 ## to the eye.
 func _key_due(riding: bool) -> bool:
 	var held := Input.is_action_pressed("interact")
@@ -904,7 +904,20 @@ func _ease_far_poses() -> void:
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera else player.global_position
 	var ahead := -camera.global_basis.z if camera else Vector3.ZERO
+	# From the middle of the picture to its corner, and some more for the width of a body.
+	var beside := -1.0
+	if camera:
+		var tall := tan(deg_to_rad(camera.fov) * 0.5)
+		var view := get_viewport().get_visible_rect().size
+		beside = cos(minf(atan(tall * Vector2(view.aspect(), 1.0).length()) + 0.35, PI * 0.5))
+	# Those of a holdout and the like are in the group only, and the fallen of the packs no longer are.
+	var bodies := {}
 	for zombie: CharacterBody3D in _zombies.values():
+		bodies[zombie] = true
+	for zombie in get_tree().get_nodes_in_group(&"zombies"):
+		if zombie is Zombie:
+			bodies[zombie] = true
+	for zombie: Zombie in bodies:
 		var gap := zombie.global_position.distance_to(player.global_position)
 		var every := 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
 		# Between two poses a foot is carried along by a pixel or so at these distances.
@@ -912,7 +925,10 @@ func _ease_far_poses() -> void:
 		if gap > UNSEEN_NEAR and camera and not zombie.dead:
 			# Well behind the camera, where not even its shadow is likely to be in view.
 			var out := zombie.global_position - eye
-			if out.dot(ahead) < -0.1 * out.length():
+			var facing := out.dot(ahead) / maxf(out.length(), 0.01)
+			if facing < beside and gap < POSED_WHOLE:
+				rate = 60.0  # Out of the picture to the side, where only its shadow may be seen.
+			if facing < -0.1:
 				rate = 30.0
 				if gap > UNSEEN_FROM:
 					every = maxi(every, 6 if gap > UNSEEN_FAR else 3)

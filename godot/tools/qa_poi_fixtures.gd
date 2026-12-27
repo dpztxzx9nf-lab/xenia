@@ -195,6 +195,11 @@ func _check_ladder() -> void:
 	await ticks(24)
 	ok("the climb rings the rungs", ladder.rungs_rung > sounds, ladder.rungs_rung - sounds)
 	ok("and sets the climber on the roof", p.player.traversal == null and p.player.is_on_floor(), [p.player.traversal, here()])
+	face((-ladder.global_basis.z).slide(Vector3.UP))
+	Input.action_press("move_forward")
+	await ticks(20)
+	Input.action_release("move_forward")
+	ok("walking off the roof does not grab the ladder", p.player.traversal == null, p.player.traversal)
 	# Jump off from part way up.
 	put(foot + Vector3.UP * 0.05)
 	await ticks(12)
@@ -241,3 +246,15 @@ func _check_pump() -> void:
 	ok("the gauge climbs while it pumps", car.fuel > started + 2.0 and car.fuel < 99.0, [started, car.fuel])
 	await until(func() -> bool: return car.fuel > 99.0 and not props._filling, 12.0)
 	ok("and the tank ends full", car.fuel > 99.0 and car.health == 100.0, [car.fuel, car.health])
+	car.global_position += Vector3(0, 0, 40)
+	car.settle()
+	while p.logistics.pack.spend("fuel_can"):
+		pass
+	p.player.global_position = props.to_global(station.position + Basis(Vector3.UP, station.yaw) * Vector3(0.0, 0.3, -1.3))
+	p.player.velocity = Vector3.ZERO
+	await until(func() -> bool: return props.hud.offered().ends_with("] Fill Fuel Can"), 2.0)
+	ok("a pump offers to fill a can", props.hud.offered().ends_with("] Fill Fuel Can"), props.hud.offered())
+	await press()
+	await until(func() -> bool: return p.logistics.pack.count("fuel_can") > 0 and not props._filling, 4.0)
+	ok("the filled can is in the pack", p.logistics.pack.count("fuel_can") == 1, p.logistics.pack.slots)
+	ok("and the pack chip shows it", p.logistics._chip_words.text.contains("Fuel Can"), p.logistics._chip_words.text)

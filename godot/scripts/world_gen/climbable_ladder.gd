@@ -120,8 +120,12 @@ func gap_to(player: Node3D) -> float:
 
 
 ## Walking into the rungs with forward held takes hold, the same as the key.
+## The landing is the far side of the rails, so walking off the roof stays a walk.
 func try_walk_up(player: CharacterBody3D) -> bool:
 	if player.traversal or gap_to(player) > 0.58:
+		return false
+	var spot := global_transform.affine_inverse() * player.global_position
+	if spot.z < 0.12:
 		return false
 	if not Input.is_action_pressed("move_forward"):
 		return false

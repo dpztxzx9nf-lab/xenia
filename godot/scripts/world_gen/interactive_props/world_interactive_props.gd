@@ -559,9 +559,13 @@ func _find_can() -> void:
 			_fill_can = true
 
 
-func _pack() -> Variant:
+func _logistics() -> Variant:
 	var world := get_parent()
-	var logistics: Variant = world.get("logistics") if world else null
+	return world.get("logistics") if world else null
+
+
+func _pack() -> Variant:
+	var logistics: Variant = _logistics()
 	return logistics.pack if logistics else null
 
 
@@ -634,10 +638,11 @@ func _fill_share() -> float:
 
 func _finish_fill() -> void:
 	if _fill_can:
-		var pack: Variant = _pack()
-		if pack:
-			pack.add("fuel_can")
-		hud.toast(CAN_DONE, Color("4ED8C8"))
+		var logistics: Variant = _logistics()
+		var pack: Variant = logistics.pack if logistics else null
+		if pack and int(pack.add("fuel_can")) > 0:
+			logistics._changed()
+			hud.toast(CAN_DONE, Color("4ED8C8"))
 	elif is_instance_valid(_at_vehicle):
 		_at_vehicle.add_fuel(100.0)
 		_served[_at_vehicle] = true

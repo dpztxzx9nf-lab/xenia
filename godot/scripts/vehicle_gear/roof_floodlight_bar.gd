@@ -153,7 +153,7 @@ func _paint() -> void:
 func _show_headlights(bright: bool) -> void:
 	var model: Variant = craft.get("model") if craft else null
 	if model != null and model.has_method("show_lights"):
-		model.show_lights(true, false, bright)
+		model.show_lights(true, false, bright, true)
 
 
 func _report() -> void:

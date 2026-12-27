@@ -34,7 +34,7 @@ func _exit_tree() -> void:
 func _physics_process(delta: float) -> void:
 	if _greet and not buggy.following:
 		_greet = false
-		if buggy.is_dark.is_valid() and bool(buggy.is_dark.call()):
+		if after_dark():
 			buggy.set_lights(true)
 	var driven: bool = buggy.occupant(0) != null
 	_engine_wait -= delta
@@ -47,8 +47,16 @@ func _physics_process(delta: float) -> void:
 	if _engine_wait <= 0.0:
 		_engine_wait = ENGINE_EVERY
 		var effort := maxf(buggy.throttle, buggy.top_speed_share())
-		if driven and buggy.engine == buggy.Engine_.ON and effort > LOW:
+		var moving: bool = absf(buggy.speed) > 1.2 or buggy.throttle > 0.12
+		if driven and buggy.engine == buggy.Engine_.ON and effort > LOW and moving:
 			WorldStimuli.engine(buggy.global_position, effort, buggy)
+
+
+## True after dark. A map can say so itself; otherwise the world's own night is used.
+func after_dark() -> bool:
+	if buggy.is_dark.is_valid():
+		return bool(buggy.is_dark.call())
+	return WorldStimuli.darkness >= 0.45
 
 
 ## The beams show faintly in the night air. From behind the wheel they would only be a veil.

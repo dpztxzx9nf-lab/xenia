@@ -63,6 +63,7 @@ func _park(at: Vector3, key: bool) -> Buggy:
 	made.has_key = key
 	made.local_player = player
 	made.is_paved = on_road
+	made.is_dark = func() -> bool: return night
 	add_child(made)
 	made.global_position = at
 	made.settle()

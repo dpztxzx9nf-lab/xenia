@@ -251,13 +251,14 @@ func pose_dash(rim_turn: float, speed: float, fuel: float) -> void:
 	_needles[1].rotation.z = NEEDLE_FROM - NEEDLE_SWEEP * clampf(fuel, 0.0, 1.0)
 
 
-func show_lights(on: bool, braking: bool, bright := false) -> void:
+func show_lights(on: bool, braking: bool, bright := false, tails := false) -> void:
 	for beam in _beams:
 		beam.visible = on
 		beam.light_energy = 11.0 if bright else 7.0
 		beam.spot_range = 78.0 if bright else 46.0
 	_glow(_lens, (Color("FFFFFF") if bright else Color("FFEDB0")) if on else Color("CFCBC0"), on)
-	_glow(_tail, Color("FF2A2A") if braking else (Color("C01038") if on else Color("7A1230")), on or braking)
+	var tail_on := on or braking or tails
+	_glow(_tail, Color("FF2A2A") if braking else (Color("C01038") if tail_on else Color("7A1230")), tail_on)
 	_glow(_marker_paint, Color.WHITE if on else Color(0.80, 0.80, 0.80), on)
 	_dial_paint.set_shader_parameter("lit", 1.0 if on else 0.0)
 
@@ -265,7 +266,7 @@ func show_lights(on: bool, braking: bool, bright := false) -> void:
 ## The brake light on the road, from 0 to 1. It swells with the pedal.
 func pose_glow(amount: float) -> void:
 	_brake_glow.visible = amount > 0.02
-	_brake_glow.light_energy = 1.7 * amount
+	_brake_glow.light_energy = 2.15 * amount
 
 
 ## Nobody is on it and it stands still. Only a bike shows the difference.

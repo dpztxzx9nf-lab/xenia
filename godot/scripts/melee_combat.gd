@@ -332,9 +332,9 @@ func _sound(cue: String, at: Vector3) -> void:
 
 # The kick
 
-## Where kicks are allowed. Timed challenges and the sprint course have none.
+## Where kicks are allowed.
 func has_kick() -> bool:
-	return not _player.practice_challenge and not _player.practice_movement_only
+	return true
 
 
 ## True if this press is a kick, whatever else shares its key. With a controller the button

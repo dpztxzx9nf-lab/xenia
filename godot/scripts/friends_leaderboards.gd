@@ -1,11 +1,10 @@
 extends Control
-## A separate gallery destination, leaving existing mode cards and launch paths alone.
+## Friends leaderboards for private Zombie Rounds.
 const ROTATION := preload("res://scripts/map_rotation.gd")
 const FEEDBACK := preload("res://scripts/menu_feedback.gd")
 const GOLD := Color("FFBA73")
 const INK := Color("FFF3E0")
 const MUTED := Color("D1BEC3")
-var _mode: OptionButton
 var _map: OptionButton
 var _metric: Label
 var _local: Label
@@ -24,9 +23,8 @@ func _ready() -> void:
 	FEEDBACK.install(self)
 	FriendsRecords.changed.connect(_update_local)
 	Account.changed.connect(_load_board)
-	_mode.select(0)
-	_mode_changed(0)
-	_mode.grab_focus()
+	_fill_maps()
+	_map.grab_focus()
 
 func _label(value: String, size_px: int, color: Color = INK) -> Label:
 	var label := Label.new()
@@ -83,17 +81,6 @@ func _build() -> void:
 	var filters := HBoxContainer.new()
 	filters.add_theme_constant_override("separation",12)
 	page.add_child(filters)
-	_mode = OptionButton.new()
-	_mode.name = "Mode"
-	_mode.accessibility_name = "Game mode"
-	_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mode.add_theme_font_size_override("font_size",20)
-	_mode.custom_minimum_size.y = 48
-	for entry in FriendsRecords.MODE_TITLES:
-		_mode.add_item(entry[1])
-		_mode.set_item_metadata(_mode.item_count-1,entry[0])
-	filters.add_child(_mode)
-	_mode.item_selected.connect(_mode_changed)
 	_map = OptionButton.new()
 	_map.name = "Map"
 	_map.accessibility_name = "Map"
@@ -148,23 +135,16 @@ func _build() -> void:
 	footer.add_child(_share)
 
 func _id() -> String:
-	if _mode.selected < 0 or _map.selected < 0:
+	if _map.selected < 0:
 		return ""
-	return FriendsRecords.board(str(_mode.get_item_metadata(_mode.selected)),str(_map.get_item_metadata(_map.selected)))
+	return FriendsRecords.board("zombies",str(_map.get_item_metadata(_map.selected)))
 
-func _mode_changed(_i:int) -> void:
+func _fill_maps() -> void:
 	_map.clear()
-	var mode := str(_mode.get_item_metadata(_mode.selected))
-	var family := ROTATION.family_for(mode)
-	if family.is_empty():
-		_map.add_item("Standard course")
-		_map.set_item_metadata(0,"fixed")
-	else:
-		for entry in ROTATION.maps_for(family):
-			_map.add_item(entry.title)
-			_map.set_item_metadata(_map.item_count-1,entry.id)
+	for entry in ROTATION.maps_for(ROTATION.family_for("zombies")):
+		_map.add_item(entry.title)
+		_map.set_item_metadata(_map.item_count-1,entry.id)
 	_map.select(0)
-	_map.disabled = family.is_empty()
 	_load_board()
 
 func _update_local() -> void:
@@ -253,7 +233,7 @@ func _back() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
-		if _mode.get_popup().visible or _map.get_popup().visible:
+		if _map.get_popup().visible:
 			return
 		get_viewport().set_input_as_handled()
 		_back()

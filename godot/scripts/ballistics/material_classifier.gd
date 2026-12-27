@@ -17,7 +17,6 @@ const GROUPS := {
 	&"step_wood": Surface.WOOD,
 	&"zone_trunks": Surface.WOOD,
 	&"step_metal": Surface.SHEET_METAL,
-	&"range_targets": Surface.SHEET_METAL,
 	&"barrels": Surface.SHEET_METAL,
 	&"step_dirt": Surface.DIRT,
 	&"step_grass": Surface.DIRT,

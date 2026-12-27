@@ -144,7 +144,7 @@ func _local_player() -> Node:
 
 func _wall_ahead(next: Vector3) -> Dictionary:
 	var local := _local_player()
-	if local == null or local.practice_range:
+	if local == null:
 		return {}
 	var query := PhysicsRayQueryParameters3D.create(global_position, next, 1)
 	query.exclude = [local.get_rid()]
@@ -181,7 +181,7 @@ func _hits_target(at: Vector3) -> bool:
 	if local == null:
 		return false
 	for node in local.combat_targets():
-		if not is_instance_valid(node) or (not local.practice_range and node.get("dead")):
+		if not is_instance_valid(node) or node.get("dead"):
 			continue
 		var aim: Vector3 = local.combat_target_center(node)
 		if aim.distance_to(at) <= HIT_RADIUS:

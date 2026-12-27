@@ -18,7 +18,7 @@ const PAD_BIND_ACTIONS := {
 	"jump": "Jump", "sprint": "Sprint", "crouch": "Crouch",
 	"attack": "Primary action", "weapon_aim": "Aim", "reload": "Reload",
 	"weapon_next": "Next slot", "weapon_prev": "Previous slot",
-	"pad_context": "Map / Range loadout", "toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder (aiming)",
+	"pad_context": "Map", "toggle_camera_view": "Switch perspective", "swap_camera_shoulder": "Swap shoulder (aiming)",
 	"kick": "Kick / Shove",
 }
 ## These may sit on the same key or button as the kick. On foot it kicks. In a vehicle or a menu,

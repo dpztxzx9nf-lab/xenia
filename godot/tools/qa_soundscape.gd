@@ -164,47 +164,10 @@ func _marks() -> void:
 	_finished += 1
 
 
-## A course that is played by hand.
-class Course extends Node:
-	const BEST_FILE := "user://qa-soundscape-none.cfg"
-	const COURSE_LIMIT := 90.0
-	class Panel_:
-		var visible := false
-	class Route:
-		var reached := 0
-	var _is_challenge := true
-	var _mode := "sprint"
-	var _count_in := 3.0
-	var _elapsed := 0.0
-	var _hits := 0
-	var _shots := 0
-	var _results := Panel_.new()
-	var _route := Route.new()
-
-
 func _course() -> void:
-	var course := Course.new()
-	add_child(course)
-	var watcher: Node = SFX.COURSE_AUDIO.new()
-	course.add_child(watcher)
-	watcher.set_process(false)
-	for left: float in [2.9, 2.0, 1.0]:
-		course._count_in = left
-		watcher._process(0.0)
-	_check("the count lights three times", watcher._lit == 3)
-	course._count_in = 0.0
-	watcher._process(0.0)
-	_check("the run starts", watcher._running)
-	course._route.reached = 1
-	_check("a gate without splits", watcher._pace() == "course_gate" and watcher._reached() == 1)
-	course._elapsed = 9.0
-	_check("a first finish earns the fanfare", watcher._ending().begins_with("medal_") or watcher._ending() == "course_finish")
-	course._elapsed = 90.0
-	_check("time ran out", watcher._ending() == "course_expired")
-	course._results.visible = true
-	watcher._process(0.0)
-	_check("the run ends once", watcher._over and not watcher._running)
-	course.queue_free()
+	_sfx.play_course("course_gate")
+	var gate: Vector2 = await _listen(0.6)
+	_check("trial gate: peak %.1f dB" % gate.x, gate.x < -6.0 and gate.x > -28.0)
 	_sfx.play_course("medal_gold")
 	var heard: Vector2 = await _listen(1.0)
 	_check("fanfare: peak %.1f dB" % heard.x, heard.x < -6.0 and heard.x > -25.0)

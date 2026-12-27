@@ -7,6 +7,11 @@ const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Surface := preload("res://scripts/surface_kind.gd")
 const Kind := Pool.Kind
 
+## Last surface family a burst routed, for tests. Audio uses the same family.
+static var last_impact_family := ""
+static var _impact_ms := -10000
+const IMPACT_GAP_MS := 28
+
 const BLOOD := Color("86121A")
 const BLOOD_BRIGHT := Color("D3202C")
 const SPARK := Color("FFB62E")
@@ -168,24 +173,38 @@ static func burst(host: Node, at: Vector3, normal: Vector3, surface: String, inc
 	at += normal * 0.02
 	var near := _legible(host, at)
 	var few := 0.5 if _quiet() else 1.0
-	match surface:
+	var family := Surface.family(surface)
+	last_impact_family = family
+	if pool.has_method("note_surface"):
+		pool.note_surface(family)
+	match family:
 		"metal":
 			if not _quiet():
-				pool.piece(Kind.STAR, at, Vector3.ZERO, SPARK, randf_range(0.24, 0.30) * near, 0.11, 0.0, 1.0)
-			_sparks(pool, at, out, int(18 * few), 8.5, SPARK, near)
+				pool.piece(Kind.STAR, at, Vector3.ZERO, SPARK, randf_range(0.26, 0.34) * near, 0.10, 0.0, 1.0)
+			_sparks(pool, at, out, int(20 * few), 9.2, SPARK, near)
 			_chips(pool, at, normal, 2, 2.6, Color("4A4F57"), 0.012 * near)
 		"wood":
-			_chips(pool, at, out, int(9 * few), 3.6, Color("E2A35A"), 0.019 * near, 3.6)
-			_chips(pool, at, out, int(4 * few), 2.8, Color("8A5226"), 0.021 * near, 2.4)
+			_chips(pool, at, out, int(11 * few), 3.8, Color("E2A35A"), 0.019 * near, 3.8)
+			_chips(pool, at, out, int(5 * few), 2.8, Color("8A5226"), 0.021 * near, 2.6)
 			_puffs(pool, at, normal, 5, 2.4, Color("E6C596"), 0.085 * near)
 		"flesh":
 			blood(host, at, out, 7)
 		"concrete":
-			_puffs(pool, at, normal, int(9 * few), 3.4, Color("E4E0D6"), 0.115 * near)
-			_chips(pool, at, out, int(8 * few), 4.4, Color("8E8A84"), 0.026 * near)
+			_puffs(pool, at, normal, int(11 * few), 3.6, Color("E4E0D6"), 0.120 * near)
+			_chips(pool, at, out, int(9 * few), 4.6, Color("8E8A84"), 0.026 * near)
 		_:
 			_puffs(pool, at, normal, int(9 * few), 3.2, Color("C98F52"), 0.115 * near)
 			_chips(pool, at, normal, int(9 * few), 4.2, Color("6FA63A") if surface == "grass" else Color("7D4E2A"), 0.026 * near, 1.8 if surface == "grass" else 1.0)
+	_voice_impact(at, family)
+
+
+## Surface ping, chip, thud or flesh, from a stream made once. Headless stays silent.
+static func _voice_impact(at: Vector3, family: String) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _impact_ms < IMPACT_GAP_MS:
+		return
+	_impact_ms = now
+	WorldSfx.play_made(Surface.impact_clip(family), at, Surface.impact_db(family), Surface.impact_reach(family), 8.0)
 
 
 ## A bullet caught by a vest or a heavy coat: a tuft of torn cloth and a little dust.

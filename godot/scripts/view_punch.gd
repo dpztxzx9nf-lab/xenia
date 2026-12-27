@@ -22,6 +22,11 @@ func strike(climb: float, held: float) -> void:
 	_speed += minf(climb * PER_KICK, FOV_MOST) * held * _start
 
 
+## A heavier, shorter punch for a melee connect. Still along the line of sight, so the aim stays put.
+func strike_impact(weight: float) -> void:
+	strike(0.011 * clampf(weight, 0.35, 1.5), 1.0)
+
+
 func advance(delta: float) -> void:
 	if _at == 0.0 and _speed == 0.0:
 		return

@@ -19,6 +19,8 @@ static var _pools: Dictionary = {}
 
 ## How many of each kind were ever thrown. Tests read it.
 var thrown := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
+## How many bursts of each surface family this pool has drawn. Tests read it.
+var routed := {"metal": 0, "wood": 0, "concrete": 0, "flesh": 0, "dirt": 0}
 ## Bullet holes. They stay for a while, on a clock of their own.
 var marks := Marks.new()
 var _nodes: Array[MultiMeshInstance3D] = []
@@ -153,6 +155,24 @@ func vapor(from: Vector3, flight: Vector3, color: Color, width: float, travel: f
 	var tint := color
 	tint.a = color.a
 	_throw(Kind.VAPOR, from, flight, Vector3(_now, travel, 0.0), Vector3(width, skip, seconds), tint, seconds)
+
+
+## Count a surface burst without adding a node. The pieces themselves still go through piece().
+func note_surface(family: String) -> void:
+	if routed.has(family):
+		routed[family] = int(routed[family]) + 1
+	else:
+		routed["dirt"] = int(routed["dirt"]) + 1
+
+
+## True while every MultiMesh still has the room it was made with.
+func rooms_hold() -> bool:
+	if _nodes.size() != ROOM.size():
+		return false
+	for kind in _nodes.size():
+		if _nodes[kind].multimesh.instance_count != ROOM[kind]:
+			return false
+	return true
 
 
 func clear() -> void:

@@ -5,6 +5,7 @@ extends Control
 ## settled the shooter is; it does not change where shots go.
 ## Size preference changes the stroke, not the meaning of the gap.
 const HUD_PREFS:=preload("res://scripts/hud_preferences.gd")
+const HitFeedback:=preload("res://scripts/hit_feedback.gd")
 const MOVE_BLOOM:=1.7  # pixels for each metre per second
 const MOVE_MOST:=14.0
 const AIR_BLOOM:=13.0
@@ -22,6 +23,8 @@ var radius_pixels:=0.0
 var hit_tint:=false
 var _shot_count:=0
 var _pulse:=0.0
+var _hit_pop:=0.0
+var _hit_shown:=false
 var _ink_alpha:=1.0
 var _heat:=0.0
 var _bloom:=0.0
@@ -59,6 +62,11 @@ func _process(delta:float)->void:
 			_pulse=1.0
 	_shot_count=current
 	_pulse=move_toward(_pulse,0.0,delta*9.0)
+	var marked:=showing_hit()
+	if marked and not _hit_shown and not HUD_PREFS.reduced_flashes():
+		_hit_pop=1.0
+	_hit_shown=marked
+	_hit_pop=move_toward(_hit_pop,0.0,delta*16.0)
 	var ready:bool=not player._reloading and player._raise_left<=0.0 and not player.net_sprinting and not player.dying
 	var grounded:bool=player.is_on_floor()
 	var goal:=_bloom_goal(grounded)
@@ -90,17 +98,33 @@ func ads_hidden()->bool:
 	return _sights>=1.0
 
 
+## Live play never assigns hit_tint; the player's own mark still tints the cross. Reduced
+## flashes keep the reticle in its resting colour, as the range and challenges already do.
+func showing_hit()->bool:
+	if HUD_PREFS.reduced_flashes():
+		return false
+	if hit_tint:
+		return true
+	return is_instance_valid(player) and player.hit_marker>0.0
+
+
+func hit_pop()->float:
+	return _hit_pop
+
+
 func _draw()->void:
 	if not is_instance_valid(player) or ads_hidden():
 		return
 	var center:=size*0.5
 	# A hit lends the cross the tint of its mark. See hit_feedback.gd.
-	var ink:Color=player.hit_marker_tint if hit_tint else HUD_PREFS.reticle_color()
-	ink.a=(1.0 if hit_tint else _ink_alpha)*(1.0-_sights)
+	var marked:=showing_hit()
+	var ink:Color=player.hit_marker_tint if marked else HUD_PREFS.reticle_color()
+	ink.a=(1.0 if marked else _ink_alpha)*(1.0-_sights)
 	var outline:=Color(0.025,0.038,0.055,0.82*ink.a)
 	var scale_factor:=HUD_PREFS.reticle_scale()
 	var thick:=maxf(1.0,1.8*scale_factor)
-	var length:=(7.5+_pulse*3.0)*scale_factor
+	var pop:=0.0 if HUD_PREFS.reduced_flashes() else _hit_pop*HitFeedback.pop_of(player.hit_kind)
+	var length:=(7.5+_pulse*3.0+pop)*scale_factor
 	var gap:=maxf(radius_pixels,3.0)+_bloom*(1.0-_sights)
 	if player.weapon.is_empty() or radius_pixels<=0.0001:
 		draw_circle(center,2.3*scale_factor,outline)

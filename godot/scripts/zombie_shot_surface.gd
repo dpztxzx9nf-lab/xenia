@@ -4,6 +4,8 @@ extends RefCounted
 ## into small patches once. A posed vertex is a blend of what each of its bones
 ## does to it, so boxes carried by those bones always contain the whole patch.
 
+## A shot that met this posed mesh is flesh, for impact routing.
+const SURFACE := "flesh"
 const PATCH_TRIANGLES := 48
 const REACH := 1.6  # nothing on a body is further than this from its hips
 const SLACK := 0.004

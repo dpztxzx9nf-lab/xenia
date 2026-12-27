@@ -3,7 +3,7 @@ extends Node3D
 ## belongs to the nearest one. When it trips, the dark runs outwards from it, lamp by lamp, and
 ## when it is mended the light comes back the same way.
 ##
-## For the systems that build on the grid, such as the Reclamation Grid and the Freight Train:
+## For the systems that build on the town substations:
 ##
 ##   grid_state_changed(substation_id, online)     a substation has just gone off or come back
 ##   get_substation_states() -> Dictionary         all of them, by id

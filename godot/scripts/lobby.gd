@@ -15,8 +15,6 @@ var _notice_box: PanelContainer
 var _settings_menu: Control
 var _settings_btn: Button
 var _play_btn: Button
-var _private_btn: Button
-var _records_btn: Button
 var _notice_back: Button
 var _online_copy: Button
 var _world: Node3D
@@ -60,16 +58,9 @@ var _skin_state_box: StyleBoxFlat
 var _online_box: PanelContainer
 var _online_status: Label
 var _online_busy := false
-var _private_box: PanelContainer
-var _private_status: Label
-var _private_host: Button
-var _private_invite: Button
-var _private_back: Button
 var _party_launch: Dictionary = {}
 var _party_state: Dictionary = {}
 var _party_badges := 0
-var _private_solo: Button
-var _private_pending_host := false
 
 var _root: Control
 var _signin_box: PanelContainer
@@ -141,7 +132,7 @@ func _ready() -> void:
 	ZombieProgress.load_saved()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for arg in OS.get_cmdline_user_args():
-		if arg == "--no-signin" or arg.begins_with("--online-") or arg.begins_with("--private-") or arg.begins_with("--shot-dir="):
+		if arg == "--no-signin" or arg.begins_with("--online-") or arg.begins_with("--shot-dir="):
 			_signin_skip = true
 	_build_world()
 	_build_ui()
@@ -169,9 +160,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _handle_lobby_back(allow_quit: bool) -> void:
-	if _private_box and _private_box.visible:
-		_close_private()
-	elif _online_box and _online_box.visible:
+	if _online_box and _online_box.visible:
 		_close_online()
 	elif _loadout.visible:
 		_loadout.hide()
@@ -363,7 +352,7 @@ func _grab_direction_focus(control: Control, scope: Control) -> void:
 
 
 func _controller_focus_scope() -> Control:
-	for panel: Control in [_signin_box, _party_panel, _profile_box, _notice_box, _private_box, _online_box, _loadout, _customize_box, _wallpapers]:
+	for panel: Control in [_signin_box, _party_panel, _profile_box, _notice_box, _online_box, _loadout, _customize_box, _wallpapers]:
 		if is_instance_valid(panel) and panel.visible:
 			return panel
 	return _root
@@ -392,7 +381,7 @@ func _end_preview_drag() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_body) or not is_instance_valid(_preview_hit):
 		return
-	var clear_view := not (_signin_box.visible or _private_box.visible or _online_box.visible
+	var clear_view := not (_signin_box.visible or _online_box.visible
 			or _notice_box.visible or _loadout.visible or (_settings_menu != null and _settings_menu.visible))
 	_profile_btn.visible = clear_view and Account.signed_in and not _signin_skip
 	if not _profile_btn.visible and _profile_box.visible and not _profile_busy:
@@ -508,12 +497,10 @@ func _build_ui() -> void:
 	_nav_stack = stack
 
 	_play_btn = _nav_card("PLAY", "Online MMO  •  Explore together", "globe", true, _on_play)
-	_private_btn = _nav_card("PRIVATE MATCH", "Zombie rounds with friends", "grid", false, _on_private)
 	var gunsmith := _nav_card("GUNSMITH", "Build and finish your weapons", "wrench", false, _open_gunsmith)
 	var career := _nav_card("CAREER", "Weapon mastery and service record", "target", false, _open_career)
 	_skins_btn = _nav_card("SKINS", "Choose your character", "person", false, _toggle_skins)
-	_records_btn = _nav_card("RECORDS", "Friends leaderboards", "target", false, _open_records)
-	var nav: Array[Button] = [_play_btn, _private_btn, gunsmith, career, _skins_btn, _records_btn]
+	var nav: Array[Button] = [_play_btn, gunsmith, career, _skins_btn]
 	for card in nav:
 		stack.add_child(card)
 	var last_row := HBoxContainer.new()
@@ -623,7 +610,6 @@ func _build_ui() -> void:
 		if arg == "customize-open":
 			_open_customize()
 	_build_online(root)
-	_build_private(root)
 	_build_account_badge(root)
 	_build_party_panel(root)
 	_build_signin(root)
@@ -631,7 +617,7 @@ func _build_ui() -> void:
 	_settings_menu = preload("res://scripts/settings_menu.gd").new()
 	root.add_child(_settings_menu)
 	_settings_menu.dismissed.connect(func() -> void: _settings_btn.grab_focus())
-	MENU_FEEDBACK.install(_root, [_customize_box, _wallpapers, _notice_box, _online_box, _private_box, _profile_box, _signin_box, _party_panel, _loadout])
+	MENU_FEEDBACK.install(_root, [_customize_box, _wallpapers, _notice_box, _online_box, _profile_box, _signin_box, _party_panel, _loadout])
 	if not _signin_skip and not Account.signed_in:
 		_start_signin()
 	elif not Input.get_connected_joypads().is_empty() and _controller_focus_scope() == _root:
@@ -643,8 +629,6 @@ func _build_ui() -> void:
 		_on_play()
 	elif Net.auto_action == "lobby":
 		_open_online()
-	elif Net.auto_action in ["private_host", "private_join", "private_solo"]:
-		_auto_private.call_deferred()
 	if Net.auto_action in ["play", "lobby"] and Net.shot_dir != "":
 		_lobby_shot()
 
@@ -1157,7 +1141,7 @@ func _refresh_gallery() -> void:
 		pick.add_theme_stylebox_override("pressed", _portrait_frame(fill.lightened(0.16), Color("FFB45E"), 3))
 		if shown:
 			_skin_title.text = String(skin["name"])
-			_skin_note.text = String(skin["note"]) if open else "%s in Zombie Rounds to unlock" % ("Reach round %d" % int(skin["round"]) if int(skin["round"]) > 0 else "Get %d kills" % int(skin["kills"]))
+			_skin_note.text = String(skin["note"]) if open else String(skin["note"])
 			_skin_swatch.bg_color = _outfit_color(id)
 			_skin_state.text = "EQUIPPED" if equipped else "LOCKED"
 			_skin_state.add_theme_color_override("font_color", Color("33202A") if equipped else Color("FFF3E0"))
@@ -1304,7 +1288,6 @@ func _exit_tree() -> void:
 
 
 func _on_play() -> void:
-	_close_private()
 	# ONLINE MMO is the shared online globe world. If the online server is not reachable,
 	# the same globe still opens, solo.
 	if _online_busy:
@@ -1325,7 +1308,7 @@ func _on_play() -> void:
 		if not result.get("ok",false) and not _party_state.is_empty():
 			_online_busy = false
 			Joining.close()
-			_show_notice("Couldn't check your party. Try again, or play a private match offline.")
+			_show_notice("Couldn't check your party. Try again.")
 			return
 		var state: Variant = result.get("body",{}).get("party")
 		if state is Dictionary and state.get("members",[]).size() > 1:
@@ -1364,123 +1347,8 @@ func _open_career() -> void:
 		overlay.ready.connect(overlay.show_career, CONNECT_ONE_SHOT)
 
 
-func _on_private() -> void:
-	if not _online_busy:
-		_open_private()
-
-
-func _open_records() -> void:
-	if _online_busy:
-		return
-	get_tree().change_scene_to_file("res://scenes/friends_leaderboards.tscn")
-
-
-func _open_private() -> void:
-	if _online_busy:
-		return
-	_hide_notice()
-	_close_customize()
-	_close_online()
-	_private_box.show()
-	_private_host.grab_focus()
-
-
-func _close_private() -> void:
-	if _private_box == null or not _private_box.visible or (_online_busy and _private_back.disabled):
-		return
-	if Net.entered.is_connected(_on_private_entered):
-		Net.entered.disconnect(_on_private_entered)
-		Net.leave()
-		_private_set_busy(false)
-	_private_box.hide()
-	_private_status.text = _private_intro()
-	_private_btn.grab_focus()
-
-
-func _build_private(root: Control) -> void:
-	_private_box = PanelContainer.new()
-	_private_box.set_anchors_preset(Control.PRESET_CENTER)
-	_private_box.offset_left = -260
-	_private_box.offset_top = -180
-	_private_box.offset_right = 260
-	_private_box.offset_bottom = 180
-	_private_box.hide()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Boot.PANEL
-	style.set_corner_radius_all(12)
-	style.content_margin_left = 24
-	style.content_margin_right = 24
-	style.content_margin_top = 20
-	style.content_margin_bottom = 20
-	_private_box.add_theme_stylebox_override("panel", style)
-	root.add_child(_private_box)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	_private_box.add_child(col)
-	var title := Label.new()
-	title.text = "ZOMBIE ROUNDS"
-	title.add_theme_font_size_override("font_size", 24)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(title)
-	_private_status = Label.new()
-	_private_status.text = _private_intro()
-	_private_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_private_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_private_status)
-	_private_solo = _menu_button("PLAY SOLO", Vector2(0, 53), 18, true, _solo_private)
-	col.add_child(_private_solo)
-	_private_host = _menu_button("PLAY WITH PARTY", Vector2(0, 48), 18, false, _host_private)
-	col.add_child(_private_host)
-	_private_invite = _menu_button("INVITE FRIENDS / PARTY", Vector2(0, 45), 16, false, _invite_from_private)
-	col.add_child(_private_invite)
-	_private_back = _menu_button("BACK", Vector2(0, 43), 16, false, _close_private)
-	col.add_child(_private_back)
-
-
-func _private_intro() -> String:
-	var best := "Best round %d. " % ZombieProgress.best_round if ZombieProgress.best_round > 0 else ""
-	return best + "Choose a solo map, or invite friends in the lobby and have your party leader launch co-op on Depot."
-
-
-func _private_set_busy(busy: bool) -> void:
-	_online_busy = busy
-	_private_host.disabled = busy
-	_private_invite.disabled = busy
-	_private_solo.disabled = busy
-	_private_back.disabled = busy
-
-
-func _auto_private() -> void:
-	_open_private()
-	if Net.auto_action == "private_solo":
-		_solo_private()
-	else:
-		var valid := RegEx.new()
-		valid.compile("^[A-Z0-9]{8}$")
-		if valid.search(Net.auto_room) != null:
-			_start_private(Net.auto_room, Net.auto_action == "private_host")
-
-
-func _invite_from_private() -> void:
-	if _online_busy:
-		return
-	_private_box.hide()
-	if Account.signed_in and not Account.account_id.is_empty():
-		_party_panel.active = true
-		_party_panel.open()
-	else:
-		_open_online()
-
-
-func _host_private() -> void:
-	_launch_party("zombies")
-
-
 func _party_feedback(text: String) -> void:
-	if _private_box.visible:
-		_private_status.text = text
-	else:
-		_show_notice(text)
+	_show_notice(text)
 
 
 func _launch_party(mode: String) -> void:
@@ -1490,22 +1358,21 @@ func _launch_party(mode: String) -> void:
 		_party_feedback("Sign in and invite friends from the lobby first.")
 		return
 	var identity := Account.account_id
-	_private_set_busy(true)
+	_online_busy = true
 	_party_feedback("Preparing the party match...")
-	if not _private_box.visible:
-		_notice_back.disabled = true
+	_notice_back.disabled = true
 	var response := await Account.social_request("party/launch", {"op":"start","mode":mode})
 	if not is_inside_tree():
 		return
 	_notice_back.disabled = false
 	if identity != Account.account_id:
-		_private_set_busy(false)
+		_online_busy = false
 		return
 	if not response.get("ok",false):
-		_private_set_busy(false)
+		_online_busy = false
 		var reason := str(response.get("body",{}).get("error",""))
 		match reason:
-			"not_leader": _party_feedback("Invite a friend or let your party leader choose Play with Party.")
+			"not_leader": _party_feedback("Invite a friend or let your party leader choose Play.")
 			"no_party": _party_feedback("Invite at least one friend into the lobby first.")
 			"party_not_ready": _party_feedback("One of your party members is away or in a game. Wait for everyone to return to the lobby.")
 			_: _party_feedback("Party matchmaking isn't available yet. Solo games still work.")
@@ -1514,7 +1381,7 @@ func _launch_party(mode: String) -> void:
 	if launch is Dictionary and launch.get("host",false):
 		_connect_party(launch)
 	else:
-		_private_set_busy(false)
+		_online_busy = false
 		_party_feedback("Could not prepare the party. Try again.")
 
 
@@ -1529,22 +1396,18 @@ func _party_launch_received(launch: Dictionary) -> void:
 func _connect_party(launch: Dictionary) -> void:
 	var id := str(launch.get("id",""))
 	var mode := str(launch.get("mode",""))
-	if id.length() != 32 or mode not in ["mmo","zombies"] or int(launch.get("expected",0)) < 2 or int(launch.get("expected",0)) > 4:
-		_private_set_busy(false)
+	if id.length() != 32 or mode != "mmo" or int(launch.get("expected",0)) < 2 or int(launch.get("expected",0)) > 4:
+		_online_busy = false
 		_party_feedback("Invalid party match. Try again from the lobby.")
 		return
 	Net.remember_party_attempt(id)
 	_party_launch = launch.duplicate()
-	_private_set_busy(true)
+	_online_busy = true
 	if _party_panel.visible:
 		_party_panel.dismiss()
 	_party_feedback("Joining your party...")
-	if not _private_box.visible:
-		_notice_back.disabled = true
+	_notice_back.disabled = true
 	Net.entered.connect(_on_party_entered)
-	if mode == "zombies":
-		Net.enter_party(launch)
-		return
 	Joining.open(Joining.Stage.CONNECTING)
 	await Joining.drawn()
 	Net.enter_shared()
@@ -1566,7 +1429,7 @@ func _on_party_entered(online: bool) -> void:
 		return
 	_party_launch.clear()
 	_notice_back.disabled = false
-	_private_set_busy(false)
+	_online_busy = false
 	if not online:
 		Joining.close()
 		Net.leave()
@@ -1578,48 +1441,7 @@ func _on_party_entered(online: bool) -> void:
 	if launch.get("host",false):
 		Net.party_launch_owner = identity
 	Account.social_request("social", {"place":"world"})
-	if mode == "zombies":
-		get_tree().change_scene_to_file("res://scenes/private_match.tscn")
-	else:
-		_enter_world()
-
-
-func _start_private(code: String, host: bool) -> void:
-	if _online_busy:
-		return
-	_private_pending_host = host
-	_private_set_busy(true)
-	_private_status.text = "Connecting to private match..."
-	Net.entered.connect(_on_private_entered)
-	Net.enter_private(code, host)
-
-
-func _on_private_entered(online: bool) -> void:
-	Net.entered.disconnect(_on_private_entered)
-	_private_set_busy(false)
-	if not online:
-		_private_status.text = Net.status
-		Net.leave()
-		return
-	if _private_pending_host != Net.peers.is_empty():
-		if _private_pending_host:
-			_private_status.text = "Could not open the private test session."
-		else:
-			_private_status.text = "No host found for the private test session."
-		Net.leave()
-		return
-	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
-
-
-func _solo_private() -> void:
-	if _online_busy:
-		return
-	Net.leave()
-	var rotation := preload("res://scripts/map_rotation.gd")
-	rotation.pending_mode="zombies"
-	if Net.auto_action=="private_solo":
-		rotation.choose("depot")
-	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
+	_enter_world()
 
 
 func _on_settings() -> void:
@@ -1640,7 +1462,7 @@ func _on_invite() -> void:
 
 func _can_open_chat() -> bool:
 	return _chat_btn.visible and not (_party_panel.visible or _signin_box.visible
-			or _customize_box.visible or _profile_box.visible or _private_box.visible
+			or _customize_box.visible or _profile_box.visible
 			or _online_box.visible or _loadout.visible or _notice_box.visible)
 
 

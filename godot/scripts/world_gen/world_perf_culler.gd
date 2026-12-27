@@ -51,13 +51,13 @@ const Still := preload("res://scripts/world_gen/still_batches.gd")
 ## and the signals of events keep the ranges they were made with.
 const FURNISHED: Array[StringName] = [
 	&"ClanBases", &"PoiInteriors", &"NoFakeProps", &"WorldDensity", &"BunkerVaults", &"StormDrains",
-	&"SearchableWrecks", &"SocialHub", &"WorldDestruction", &"MmoArenas", &"InteractiveProps",
-	&"ReclamationGrid", &"VehicleGear", &"PoiGenerators", &"PoiExtractBeacons", &"PoiStashLockers",
-	&"WorldWeaponBenches", &"LootCrates", &"Wallet", &"CoopRaids", &"Settlement", &"FireGrid",
+	&"SearchableWrecks", &"WorldDestruction", &"MmoArenas", &"InteractiveProps",
+	&"VehicleGear", &"PoiGenerators", &"PoiExtractBeacons", &"PoiStashLockers",
+	&"WorldWeaponBenches", &"LootCrates", &"Wallet", &"CoopRaids", &"FireGrid",
 	&"VehicleLogistics", &"CoastalWaters",
 ]
 ## What drives about is seen this many times as far as a prop of its size.
-const VEHICLES: Array[StringName] = [&"FreightTrain"]
+const VEHICLES: Array[StringName] = []
 const VEHICLE_SIGHT := 1.8
 const VEHICLE_WHOLE := 4.0  # A train's larger pieces are seen from as far off as they always were.
 ## The rest of what stands still.
@@ -71,9 +71,7 @@ const SHADELESS: Array[StringName] = [&"BunkerVaults", &"StormDrains", &"WorldDe
 const GROUPS: Array[Array] = [
 	[^"ClanBases", "*/Yard", 130.0],
 	[^"PoiGenerators", "PoiHub*", 130.0],
-	[^"ReclamationGrid", "GridNode*", 130.0],
 	[^"CoopRaids", "RaidSite*", 130.0],
-	[^"SocialHub/HangoutProps", "*", 110.0],
 ]
 const GROUP_KEEP := 8.0
 

@@ -130,8 +130,6 @@ func share_at(id: StringName, at: Vector3, number := 0) -> float:
 	var share := feed.share(id, number) if feed else 1.0
 	if share <= 0.0 or feed and feed.backed(id):
 		return share
-	if ReclamationGrid.live and not ReclamationGrid.live.town_powered(id):
-		return 0.0
 	return share if _is_fed(at) else 0.0
 
 

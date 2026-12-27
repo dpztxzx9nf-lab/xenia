@@ -2,7 +2,7 @@ extends RefCounted
 class_name DevMode
 
 ## Open-world starter kit, looted weapons, and the owner-only Dev Mode switch.
-## Gun Range, Skin Gallery preview, and Zombie Rounds keep their own loadouts.
+## Gun Range and Skin Gallery preview keep their own loadouts.
 
 const OWNER := "kneczi"
 const STARTER := "glock"

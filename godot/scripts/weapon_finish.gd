@@ -25,6 +25,17 @@ const PAINT := {
 	"titanium": {"body": Color(0.560, 0.575, 0.590), "trim": Color(0.220, 0.226, 0.234), "steel": Color(0.620, 0.630, 0.645), "metal": 2},
 	"desert_gold": {"body": Color(0.620, 0.500, 0.240), "trim": Color(0.380, 0.300, 0.140), "steel": Color(0.700, 0.580, 0.280), "metal": 2},
 }
+# Animated skins keep the factory mesh. The weapon shader paints them from `skin`.
+const SKINS := {
+	"ember_pulse": 1,
+	"cobalt_arc": 2,
+	"verdant_volt": 3,
+}
+const SKIN_CHIP := {
+	"ember_pulse": Color(0.92, 0.42, 0.10),
+	"cobalt_arc": Color(0.18, 0.62, 0.95),
+	"verdant_volt": Color(0.18, 0.78, 0.32),
+}
 const POLYMER := 0
 const COATED := 1
 const STEEL := 2
@@ -151,9 +162,11 @@ static func tint(ink: Color, look: String, finish: String) -> Color:
 static func chip(finish: String, size: Vector2i) -> Texture2D:
 	var image := Image.create(size.x, size.y, false, Image.FORMAT_RGB8)
 	# A little darker than the paint, which is how it looks on a shaded weapon.
-	var flat := Color("4A505A")
+	var flat := Color("3A4048")
 	if PAINT.has(finish):
 		flat = ((PAINT[finish]["body"] as Color) * 0.62).linear_to_srgb()
+	elif SKIN_CHIP.has(finish):
+		flat = Color(0.08, 0.085, 0.09)
 	flat.a = 1.0
 	for x in size.x:
 		for y in size.y:
@@ -164,8 +177,33 @@ static func chip(finish: String, size: Vector2i) -> Texture2D:
 				ink = Color.from_hsv(fposmod(0.50 + 0.42 * t, 1.0), 0.72, 0.80)
 			elif finish == "standard" and x + size.y - y > (size.x + size.y) / 2:
 				ink = ink.darkened(0.45)
+			elif SKIN_CHIP.has(finish):
+				var glow: Color = SKIN_CHIP[finish]
+				var vein := absf(sin((float(x) * 0.28 + float(y) * 0.11)))
+				ink = flat.lerp(glow, smoothstep(0.62, 0.96, vein) * 0.85)
 			image.set_pixel(x, y, ink)
 	return ImageTexture.create_from_image(image)
+
+
+static func skin_id(finish: String) -> int:
+	return int(SKINS.get(finish, 0))
+
+
+static func is_skin(finish: String) -> bool:
+	return SKINS.has(finish)
+
+
+## Put the chosen skin on every weapon-shader piece under this model. Geometry stays as it is.
+static func dress_skin(root: Node, finish: String) -> void:
+	if root == null:
+		return
+	var look := skin_id(finish)
+	var shader: Shader = preload("res://shaders/weapon.gdshader")
+	for piece: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var paint := piece.material_override as ShaderMaterial
+		if paint == null or paint.shader != shader:
+			continue
+		piece.set_instance_shader_parameter("skin", look)
 
 
 static func _with(color: Color, kind: int) -> Color:

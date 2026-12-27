@@ -1,7 +1,9 @@
 extends Control
 
-## Read-only inspection of the existing game models. No equipped loadout is changed.
+## Inspection of the existing game models. Weapon skins save with the Gunsmith finish.
 const WeaponModel = preload("res://scripts/rifle_mockup.gd")
+const Finish := preload("res://scripts/weapon_finish.gd")
+const SKINS: Array[String] = ["standard", "ember_pulse", "cobalt_arc", "verdant_volt"]
 const DEFAULT_YAW := -0.30
 const DEFAULT_PITCH := -0.16
 const ZOOM_MIN := 0.72
@@ -33,6 +35,7 @@ var _pitch := DEFAULT_PITCH
 var _zoom := 1.0
 var _dragging := false
 var _opening_pointer := false
+var _skin_buttons: Array[Button] = []
 
 
 func _ready() -> void:
@@ -221,6 +224,21 @@ func _ready() -> void:
 	var hint := _label("Drag or use the orbit buttons  •  Scroll or use + / − to zoom", 14, Color("D4BEC5"))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	showcase.add_child(hint)
+	var skins := HBoxContainer.new()
+	skins.name = "SkinRow"
+	skins.add_theme_constant_override("separation", 8)
+	showcase.add_child(skins)
+	skins.add_child(_label("SKIN", 13, Color("FFD0A3"), 700))
+	var skin_group := ButtonGroup.new()
+	for finish: String in SKINS:
+		var chip := _button(_skin_label(finish), _pick_skin.bind(finish))
+		chip.name = "Skin_" + finish
+		chip.toggle_mode = true
+		chip.button_group = skin_group
+		chip.custom_minimum_size = Vector2(148, 36)
+		chip.icon = Finish.chip(finish, Vector2i(28, 28))
+		skins.add_child(chip)
+		_skin_buttons.append(chip)
 	_build_studio()
 	_wire_focus()
 	visibility_changed.connect(_sync_visibility)
@@ -250,6 +268,7 @@ func _set_selection(index: int) -> void:
 	_position_label.text = "%02d / %02d" % [index + 1, _catalog.size()]
 	for i in _catalog_buttons.size():
 		_catalog_buttons[i].set_pressed_no_signal(i == index)
+	_mark_skins()
 	_wire_focus()
 
 
@@ -374,6 +393,7 @@ func _select_weapon(index: int) -> void:
 	_rig.add_child(model)
 	model.use_saved_build = true
 	model.show_kind(_catalog[index])
+	_mark_skins()
 	var bounds := _mesh_bounds(model, Transform3D.IDENTITY)
 	model.position = -bounds.get_center()
 	_display_bounds = AABB(-bounds.size * 0.5, bounds.size)
@@ -525,6 +545,43 @@ func _button(value: String, action: Callable) -> Button:
 	button.add_theme_stylebox_override("focus", focus)
 	button.pressed.connect(action)
 	return button
+
+
+func _skin_label(finish: String) -> String:
+	match finish:
+		"ember_pulse":
+			return "EMBER PULSE"
+		"cobalt_arc":
+			return "COBALT ARC"
+		"verdant_volt":
+			return "VERDANT VOLT"
+	return "DEFAULT TACTICAL"
+
+
+func _pick_skin(finish: String) -> void:
+	if _selected_index < 0:
+		return
+	var kind := _catalog[_selected_index]
+	if Career.is_mastery_finish(finish) and not Career.finish_unlocked(kind, finish):
+		_mark_skins()
+		return
+	WeaponBuild.apply_finish(kind, finish)
+	if is_instance_valid(_model):
+		_model.show_kind(kind)
+	_mark_skins()
+	_request_frame()
+
+
+func _mark_skins() -> void:
+	if _selected_index < 0:
+		return
+	var kind := _catalog[_selected_index]
+	var worn := WeaponBuild.finish_of(kind)
+	for chip: Button in _skin_buttons:
+		var finish := chip.name.trim_prefix("Skin_")
+		var locked: bool = Career.is_mastery_finish(finish) and not Career.finish_unlocked(kind, finish)
+		chip.disabled = locked
+		chip.set_pressed_no_signal(finish == worn and not locked)
 
 
 func _label(value: String, font_size: int, tint: Color, weight := 500) -> Label:

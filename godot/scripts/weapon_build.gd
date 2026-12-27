@@ -60,7 +60,7 @@ const PARTS := {
 		{"id": "tactical", "label": "TACTICAL", "blurb": "Cheek pad, less kick."},
 	],
 	"finish": [
-		{"id": "standard", "label": "STANDARD", "blurb": "Factory colours."},
+		{"id": "standard", "label": "DEFAULT TACTICAL", "blurb": "Grounded charcoal, gunmetal, FDE, and steel."},
 		{"id": "fde", "label": "FDE TAN", "blurb": "Flat dark earth."},
 		{"id": "black", "label": "MATTE BLACK", "blurb": "Black all over."},
 		{"id": "silver", "label": "BRUSHED SILVER", "blurb": "Bare brushed metal."},
@@ -69,8 +69,11 @@ const PARTS := {
 		{"id": "cobalt", "label": "COBALT", "blurb": "Deep blue anodise."},
 		{"id": "prisma", "label": "PRISMA", "blurb": "Colour turns with the light."},
 		{"id": "bronze", "label": "BRONZE", "blurb": "Weapon mastery. 15 kills."},
+		{"id": "ember_pulse", "label": "EMBER PULSE", "blurb": "Weapon mastery. 25 kills. Molten rails."},
 		{"id": "tactical_black", "label": "MATTE TACTICAL BLACK", "blurb": "Weapon mastery. 40 kills."},
+		{"id": "cobalt_arc", "label": "COBALT ARC", "blurb": "Weapon mastery. 60 kills. Electric veins."},
 		{"id": "titanium", "label": "BRUSHED TITANIUM", "blurb": "Weapon mastery. 80 kills."},
+		{"id": "verdant_volt", "label": "VERDANT VOLT", "blurb": "Weapon mastery. 100 kills. Emerald glow."},
 		{"id": "desert_gold", "label": "DESERT GOLD", "blurb": "Weapon mastery. 150 kills."},
 	],
 }
@@ -111,6 +114,8 @@ var bench := PRIMARY
 var _saved := {}
 var _drafts := {}
 var _sights := {}
+## Finish-only records for live weapons that never go on the Gunsmith bench.
+var _loose := {}
 var _path := PATH
 
 
@@ -122,6 +127,30 @@ func _ready() -> void:
 
 func supports(kind: String) -> bool:
 	return Sockets.has(kind)
+
+
+## Guns on the bench, plus RPG, chainsaw, and hand weapons that still take a finish.
+func can_finish(kind: String) -> bool:
+	return kind != "" and kind in Weapons.ORDER
+
+
+func finish_ids() -> Array[String]:
+	var made: Array[String] = []
+	for part: Dictionary in PARTS["finish"]:
+		made.append(String(part["id"]))
+	return made
+
+
+func valid_finish(finish: String) -> bool:
+	return finish in finish_ids()
+
+
+## The finish this weapon is wearing, or Default Tactical.
+func finish_of(kind: String) -> String:
+	if supports(kind):
+		return worn_id(kind, "finish")
+	var finish := String(_loose.get(kind, "standard"))
+	return finish if valid_finish(finish) else "standard"
 
 
 ## Every weapon that can go on the bench, in the order they are listed everywhere else.
@@ -254,6 +283,8 @@ func _write_saved() -> bool:
 	for kind: String in _saved:
 		for key: String in _saved[kind]:
 			cfg.set_value(kind, key, _saved[kind][key])
+	for kind: String in _loose:
+		cfg.set_value(kind, "finish", _loose[kind])
 	return cfg.save(_path) == OK
 
 
@@ -347,6 +378,22 @@ func report_db(kind: String, build: Dictionary = {}) -> float:
 
 
 ## Fit one part and write it to disk. Used by the field benches.
+## Save a finish on any live weapon. Bench guns keep it with the rest of the build.
+func apply_finish(kind: String, finish: String) -> bool:
+	if not can_finish(kind) or not valid_finish(finish):
+		return false
+	if Career.is_mastery_finish(finish) and not Career.finish_unlocked(kind, finish):
+		return false
+	if supports(kind):
+		return apply_part(kind, "finish", finish)
+	_loose[kind] = finish
+	if not _write_saved():
+		return false
+	revision += 1
+	changed.emit()
+	return true
+
+
 func apply_part(kind: String, category: String, value: String) -> bool:
 	if not supports(kind):
 		return false
@@ -435,20 +482,25 @@ func _load() -> void:
 	_saved.clear()
 	_drafts.clear()
 	_sights.clear()
+	_loose.clear()
 	var cfg := ConfigFile.new()
 	if cfg.load(_path) != OK:
 		return
 	for section in cfg.get_sections():
 		var kind := Weapons.resolve(section)
 		# A build for a retired weapon moves to its replacement, unless that has its own.
-		if not supports(kind) or (kind != section and (cfg.has_section(kind) or _saved.has(kind))):
+		if kind != section and (cfg.has_section(kind) or _saved.has(kind) or _loose.has(kind)):
 			continue
 		var raw := {}
 		if Weapons.RETIRED_FINISH.has(section):
 			raw["finish"] = Weapons.RETIRED_FINISH[section]
 		for key in cfg.get_section_keys(section):
 			raw[key] = cfg.get_value(section, key)
-		_saved[kind] = _validated(kind, raw)
+		if supports(kind):
+			_saved[kind] = _validated(kind, raw)
+		elif can_finish(kind):
+			var finish := str(raw.get("finish", "standard"))
+			_loose[kind] = finish if valid_finish(finish) else "standard"
 
 
 func _validated(kind: String, raw: Dictionary) -> Dictionary:

@@ -5,6 +5,7 @@ extends Node3D
 # Magazines that move during a reload are separate meshes in the same space.
 
 const Attachments := preload("res://scripts/weapon_attachments.gd")
+const Finish := preload("res://scripts/weapon_finish.gd")
 const Forge := preload("res://scripts/weapon_forge.gd")
 const Guns := preload("res://scripts/forge_guns.gd")
 const Mods := preload("res://scripts/weapon_mods/weapon_mod_meshes.gd")
@@ -169,6 +170,7 @@ func show_kind(kind: String) -> void:
 	if build.is_empty():
 		if use_saved_build:
 			Mods.fit_melee(model, kind)
+		_dress_skin(model, kind, build)
 		return
 	Attachments.fit(self, model, kind, build, _parts)
 	if build.has("mods"):
@@ -178,6 +180,19 @@ func show_kind(kind: String) -> void:
 	if _mag:
 		_rounds = _mag.get_node_or_null("Rounds")
 	_magnifier = model.get_node_or_null("Attachments/MagnifierMount/Magnifier")
+	_dress_skin(model, kind, build)
+
+
+## Shader skin only. The mesh, cuts, and attachment layout stay as they were.
+func _dress_skin(model: Node3D, kind: String, build: Dictionary) -> void:
+	var finish := "standard"
+	if not build.is_empty():
+		finish = String(build.get("finish", "standard"))
+	elif not preview_spec.is_empty():
+		finish = String(preview_spec.get("finish", "standard"))
+	elif use_saved_build:
+		finish = WeaponBuild.finish_of(kind)
+	Finish.dress_skin(self, finish)
 
 
 func _add_part(model: Node3D, title: String, file: String, build: Dictionary) -> MeshInstance3D:

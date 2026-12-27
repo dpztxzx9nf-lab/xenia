@@ -19,9 +19,16 @@ const CREAM := Color("f4efe0")
 
 const KINDS: Array[StringName] = [&"pine", &"pine_far", &"oak", &"oak_far", &"cactus", &"bush", &"sage", &"rock", &"red_rock", &"tuft", &"pole", &"rail", &"fence", &"sign"]
 
+## What grows green, and so changes with the daylight. See world_foliage.gdshader.
+const LEAVES: Array[Color] = [PINE, PINE_LIGHT, LEAF, LEAF_LIGHT, CACTUS, SAGE]
+const TONES := 4
+const LEAF_TOP := 0.75  # The alpha of the warmest tone. Whatever is no leaf has 1.
+
 static var _made: Dictionary[StringName, Mesh] = {}
 static var _arrays: Dictionary[StringName, Array] = {}
 static var _paint: StandardMaterial3D
+static var _foliage: ShaderMaterial
+static var _tones: Dictionary[StringName, Array] = {}
 
 
 static func paint() -> StandardMaterial3D:
@@ -32,6 +39,14 @@ static func paint() -> StandardMaterial3D:
 		_paint.roughness = 1.0
 		_paint.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return _paint
+
+
+## The same paint for whole tiles of plants, with stepped leaves by day.
+static func foliage() -> ShaderMaterial:
+	if _foliage == null:
+		_foliage = ShaderMaterial.new()
+		_foliage.shader = load("res://scripts/world_gen/world_foliage.gdshader")
+	return _foliage
 
 
 static func mesh(id: StringName) -> Mesh:
@@ -55,16 +70,35 @@ static func arrays(id: StringName) -> Array:
 	return _arrays[id]
 
 
+## The colours of a shape for one of TONES plants, with the tone of its leaves in alpha. As safe as arrays().
+static func toned(id: StringName, tone: int) -> PackedColorArray:
+	if not _tones.has(id):
+		var leaves: Array[int] = []
+		for leaf in LEAVES:
+			leaves.append(leaf.to_rgba32())
+		var made: Array[PackedColorArray] = []
+		for k in TONES:
+			var tints: PackedColorArray = arrays(id)[Mesh.ARRAY_COLOR].duplicate()
+			for i in tints.size():
+				if tints[i].to_rgba32() in leaves:
+					tints[i].a = LEAF_TOP * k / (TONES - 1)
+			made.append(tints)
+		_tones[id] = made
+	return _tones[id][tone]
+
+
 static func warm_up() -> void:
 	for id in KINDS:
-		arrays(id)
+		toned(id, 0)
 
 
 ## Let go of the shared meshes, so nothing outlives the renderer at exit.
 static func clear() -> void:
 	_made.clear()
 	_arrays.clear()
+	_tones.clear()
 	_paint = null
+	_foliage = null
 
 
 static func _draw(tool: SurfaceTool, id: StringName) -> void:

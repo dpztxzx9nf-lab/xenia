@@ -14,13 +14,43 @@ uniform vec3 strata_b : source_color = vec3(0.91, 0.52, 0.27);
 uniform vec3 strata_c : source_color = vec3(0.62, 0.22, 0.14);
 uniform vec3 strata_d : source_color = vec3(0.96, 0.70, 0.43);
 uniform float snowline = 345.0;
+// How far the sun is up, 0 to 1. WorldAtmosphere sets it; at 0 the soil is COLOR as it comes.
+uniform float day = 0.0;
 
 varying float height;
 varying vec3 up;
+varying vec2 place;
 
 void vertex() {
 	height = VERTEX.y;
 	up = NORMAL;
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
+// Repeats every 1024 metres, which is how far the floating origin jumps, so nothing slides.
+float patches(vec2 p, float cells) {
+	p *= cells / 1024.0;
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	vec4 at = mod(vec4(i, i + 1.0), cells);
+	vec4 h = fract(vec4(at.xz, at.xz) * 0.1031 + at.yyww * 0.11369 + 0.137);
+	h = fract(h * (h + 33.33) * 17.17);
+	return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+
+// Sunlit soil: deeper and cleaner than by moonlight, in broad flat strokes of a cooler and a
+// warmer tone. The small strokes are only there close by, before they could shimmer.
+vec3 sunlit(vec3 c, float far) {
+	c *= mix(vec3(0.47), vec3(1.0), c);
+	// The picture grade adds a lot of colour. Hold some back, or the grass turns neon.
+	c = mix(vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.96, 1.0, 0.84), c, 0.64);
+	float broad = patches(place, 32.0) * 0.65 + patches(place + 211.0, 128.0) * 0.35;
+	broad += (patches(place + 77.0, 512.0) - 0.5) * 0.12 * (1.0 - smoothstep(30.0, 110.0, far));
+	// Grass turns bluer in the cool strokes. Sand and gravel would only turn to mud.
+	vec3 cool = mix(vec3(0.92, 0.86, 0.84), vec3(0.80, 0.90, 0.92), smoothstep(-0.12, 0.04, c.g - c.r));
+	vec3 tone = mix(cool, vec3(1.0), smoothstep(0.37, 0.40, broad));
+	return c * mix(tone, vec3(1.10, 1.07, 0.94), smoothstep(0.58, 0.61, broad));
 }
 
 vec3 strata(float h) {
@@ -38,6 +68,9 @@ void fragment() {
 	float wobble = UV2.x;
 	float steep = 1.0 - n.y;
 	vec3 c = COLOR.rgb;
+	if (day > 0.0) {
+		c = mix(c, sunlit(c, -VERTEX.z), day);
+	}
 	// Bare rock where nothing can hold on.
 	float rock = smoothstep(0.17, 0.2, steep + wobble * 0.05 + UV.y * 0.035);
 	vec3 stone = mix(cliff, cliff_dark, smoothstep(0.30, 0.33, steep + wobble * 0.08));

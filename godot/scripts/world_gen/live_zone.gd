@@ -58,6 +58,8 @@ func build(solids_only := false) -> void:
 	atmosphere.setup(field, solids_only)
 	atmosphere.sync_clock(Places.FIRST_CLOCK)
 	if not terrain.collision_only:
+		for paint in terrain.daylit_paints():
+			atmosphere.add_daylit(paint)
 		atmosphere.climate.add_road(terrain.road_paint())
 		atmosphere.climate.add_road(PoiMaterials.coat(PoiMaterials.Coat.MATTE) as ShaderMaterial)
 	_ray.collision_mask = TERRAIN_LAYER

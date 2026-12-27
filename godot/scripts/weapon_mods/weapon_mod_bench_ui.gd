@@ -88,7 +88,7 @@ func offer(id: String) -> Array:
 	var spec: Dictionary = Registry.SPECS[id]
 	if not Registry.fits(kind, id):
 		return ["DOES NOT FIT THIS WEAPON", false]
-	if not _mods.knows(id):
+	if not _mods.knows(id) and not _mods.built(kind, id):
 		return ["BUY BLUEPRINT   $%d + %d SCRAP" % spec["price"], _mods.can_pay(spec["price"])]
 	if not _mods.built(kind, id):
 		return ["BUILD   $%d + %d SCRAP" % spec["craft"], _mods.can_pay(spec["craft"])]
@@ -97,7 +97,7 @@ func offer(id: String) -> Array:
 
 func press(id: String) -> bool:
 	var done := false
-	if not _mods.knows(id):
+	if not _mods.knows(id) and not _mods.built(kind, id):
 		done = Registry.fits(kind, id) and _mods.buy(id)
 	elif not _mods.built(kind, id):
 		done = _mods.craft(kind, id)
@@ -109,6 +109,11 @@ func press(id: String) -> bool:
 		player._audio.play_cue("buy" if done else "deny")
 	_refresh()
 	return done
+
+
+## The Black Market parts that this weapon already has.
+func bought() -> Array[String]:
+	return Registry.MARKET.filter(func(id: String) -> bool: return _mods.built(kind, id))
 
 
 func _build() -> void:
@@ -135,8 +140,13 @@ func _build() -> void:
 	stack.add_child(_purse)
 	_cards = VBoxContainer.new()
 	_cards.add_theme_constant_override("separation", 10)
-	_cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stack.add_child(_cards)
+	_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.add_child(_cards)
+	stack.add_child(scroll)
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 10)
 	stack.add_child(foot)
@@ -150,7 +160,7 @@ func _deal() -> void:
 	for old in _cards.get_children():
 		_cards.remove_child(old)
 		old.queue_free()
-	for id in Registry.for_weapon(kind):
+	for id: String in Registry.for_weapon(kind) + bought():
 		var spec: Dictionary = Registry.SPECS[id]
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", _skin(CARD, spec["tint"], 12))

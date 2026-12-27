@@ -126,7 +126,7 @@ func pose(delta: float) -> void:
 	var trot := smoothstep(1.7, 2.6, going) * (1.0 - smoothstep(5.0, 7.0, going))
 	var gallop := smoothstep(5.0, 7.0, going)
 	var walk := 1.0 - trot - gallop
-	var stride := clampf(0.95 * tall + 0.36 * going, 0.5, 4.6 * tall)
+	var stride := clampf(0.95 * tall + 0.36 * going, 0.5, maxf(0.5, 4.6 * tall * float(plan["stride"])))
 	_phase = fposmod(_phase + going * delta / stride, 1.0)
 	var moving := smoothstep(0.04, 0.35, going)
 	var down := DUTY.dot(Vector3(walk, trot, gallop))

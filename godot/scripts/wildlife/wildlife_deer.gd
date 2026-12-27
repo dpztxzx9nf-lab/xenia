@@ -146,6 +146,10 @@ func hurt_by(from: Vector3) -> void:
 	life.startle_herd(self, life.to_local(from))
 
 
+func called() -> String:
+	return "Deer"
+
+
 ## What dressing it gives.
 func yields() -> Dictionary:
-	return {"venison": 4 if coat == "buck" else 3, "scrap": 14 if coat == "buck" else 10, "hide": "Deer Hide"}
+	return {"venison": 4 if coat == "buck" else 3, "scrap": 14 if coat == "buck" else 10, "hide": "Deer Hide", "pelt": "deer_hide"}

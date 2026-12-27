@@ -31,6 +31,19 @@ static func draw(on: CanvasItem, id: String, at: Vector2, r: float, tint: Color)
 			for x: float in [-0.05, 0.45]:
 				on.draw_line(at + Vector2(x, -0.42) * r, at + Vector2(x, 0.42) * r, Color("16202B"), 0.12 * r)
 
+		Registry.ACOG:
+			_shape(on, at, r, tint, [Vector2(-1, -0.4), Vector2(-0.35, -0.3), Vector2(0.35, -0.3), Vector2(1, -0.5), Vector2(1, 0.35), Vector2(-1, 0.25)])
+			_shape(on, at, r, tint, [Vector2(-0.4, 0.25), Vector2(0.4, 0.25), Vector2(0.5, 0.75), Vector2(-0.5, 0.75)])
+			on.draw_circle(at + Vector2(0, -0.02) * r, 0.14 * r, Color("16202B"))
+		Registry.RAIL:
+			_shape(on, at, r, tint, [Vector2(-1, -0.15), Vector2(-0.2, -0.15), Vector2(0.1, -0.5), Vector2(0.1, 0.5), Vector2(-0.2, 0.15), Vector2(-1, 0.15)])
+			for y: float in [-0.55, 0.0, 0.55]:
+				on.draw_line(at + Vector2(0.3, y * 0.6) * r, at + Vector2(1, y) * r, tint, 0.14 * r)
+		Registry.LONG_MAG:
+			_shape(on, at, r, tint, [Vector2(-0.35, -1), Vector2(0.3, -1), Vector2(0.5, 0.95), Vector2(-0.15, 0.95)])
+			for y: float in [-0.3, 0.35]:
+				on.draw_line(at + Vector2(-0.3 + y * 0.1, y) * r, at + Vector2(0.42 + y * 0.1, y) * r, Color("16202B"), 0.12 * r)
+
 
 static func _shape(on: CanvasItem, at: Vector2, r: float, tint: Color, points: Array) -> void:
 	var line := PackedVector2Array()

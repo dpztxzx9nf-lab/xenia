@@ -397,6 +397,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if _emote_open():
 		return
+	if player.overlay_locked and not bag.open:
+		return  # Another menu, such as a market stall, has the keys.
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode in [KEY_TAB, KEY_I] or event.is_action_pressed("inventory_toggle"):
 			_toggle_pack()

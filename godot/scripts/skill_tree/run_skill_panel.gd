@@ -91,6 +91,8 @@ func close() -> void:
 func _blocked() -> bool:
 	if Boot.map_open:
 		return true
+	if not open and player != null and player.get("overlay_locked") == true:
+		return true
 	if player != null and player.get("chat_controls_locked") and player.chat_controls_locked:
 		return true
 	if world != null and world.get("hud") != null and world.hud != null and world.hud.has_method("paused") and world.hud.paused():

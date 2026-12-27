@@ -15,6 +15,7 @@ const SIDES := 9
 const DARK := Color("1E1A1C")
 const HOOF := Color("2B2320")
 const ANTLER := Color("D9C39A")
+const TUSK := Color("E9DFC4")
 
 ## Coats: back, belly, legs, face, muzzle, ears, tail and what is under the tail.
 const COATS := {
@@ -23,6 +24,9 @@ const COATS := {
 	"wolf": {"top": Color("5F6670"), "under": Color("C9C3B4"), "leg": Color("A89F8E"), "face": Color("7B8088"), "muzzle": Color("D5CFC0"), "ear": Color("4A4F58"), "tail": Color("5F6670"), "flag": Color("9A968C")},
 	"blight": {"top": Color("3A3C40"), "under": Color("6A6760"), "leg": Color("4A4742"), "face": Color("4E4C48"), "muzzle": Color("5C5852"), "ear": Color("2C2E32"), "tail": Color("3A3C40"), "flag": Color("5A5854")},
 	"hound": {"top": Color("4A3C32"), "under": Color("6B5A4C"), "leg": Color("3F332C"), "face": Color("534338"), "muzzle": Color("3A2E28"), "ear": Color("3A2E28"), "tail": Color("4A3C32"), "flag": Color("5C4A3C")},
+	"bear": {"top": Color("2B2627"), "under": Color("231F20"), "leg": Color("231F20"), "face": Color("2B2627"), "muzzle": Color("8A6242"), "jaw": Color("2B2627"), "ear": Color("1F1B1C"), "tail": Color("2B2627"), "flag": Color("231F20")},
+	"boar": {"top": Color("4A3B30"), "under": Color("67533F"), "leg": Color("2E2622"), "face": Color("44362B"), "muzzle": Color("6E5648"), "ear": Color("352A23"), "tail": Color("2E2622"), "flag": Color("2E2622")},
+	"rabbit": {"top": Color("8E7558"), "under": Color("D9CDB6"), "leg": Color("9C8364"), "face": Color("8E7558"), "muzzle": Color("B9A588"), "jaw": Color("CDBFA6"), "ear": Color("7C6448"), "tail": Color("A58F72"), "flag": Color("F6F2E8")},
 	"shepherd": {"top": Color("2F2826"), "under": Color("D08A3E"), "leg": Color("C98337"), "face": Color("C98337"), "muzzle": Color("2F2826"), "ear": Color("2F2826"), "tail": Color("2F2826"), "flag": Color("B87530")},
 	"lab": {"top": Color("E3B25C"), "under": Color("F2D596"), "leg": Color("E3B25C"), "face": Color("E3B25C"), "muzzle": Color("EFCD88"), "ear": Color("C48F3D"), "tail": Color("E3B25C"), "flag": Color("F2D596")},
 	"husky": {"top": Color("4B5666"), "under": Color("F4F2EC"), "leg": Color("F4F2EC"), "face": Color("4B5666"), "muzzle": Color("F4F2EC"), "ear": Color("3B4452"), "tail": Color("4B5666"), "flag": Color("F4F2EC")},
@@ -53,7 +57,18 @@ static func clear() -> void:
 ## `body`, `neck` and `head` are rings of [z, y, half width, half height].
 static func plan(coat: String) -> Dictionary:
 	if not _plans.has(coat):
-		var made := _deer(coat == "buck") if coat in ["doe", "buck"] else _canine(coat)
+		var made: Dictionary
+		match coat:
+			"doe", "buck":
+				made = _deer(coat == "buck")
+			"bear":
+				made = _bear()
+			"boar":
+				made = _boar()
+			"rabbit":
+				made = _rabbit()
+			_:
+				made = _canine(coat)
 		made["coat"] = coat
 		_plans[coat] = made
 	return _plans[coat]
@@ -71,6 +86,54 @@ static func _deer(antlers: bool) -> Dictionary:
 		"fore": {"hip": Vector3(0.092, 0.80, -0.40), "a": 0.215, "b": 0.31, "c": 0.31, "foot": -0.31, "tilt": 0.0},
 		"hind": {"hip": Vector3(0.095, 0.84, 0.37), "a": 0.28, "b": 0.32, "c": 0.36, "foot": 0.46, "tilt": 0.08},
 		"thick": 1.0, "hoofed": true, "antlers": antlers, "stride": 1.0, "half": 0.16,
+	}
+
+
+## A grown black bear: some 1.7 m from nose to tail and just over 0.9 m at the shoulder.
+static func _bear() -> Dictionary:
+	return {
+		"root": Vector3(0, 0.65, 0), "neck_at": Vector3(0, 0.72, -0.48), "head_at": Vector3(0, 0.80, -0.72),
+		"body": [[0.68, 0.66, 0.06, 0.08], [0.60, 0.64, 0.19, 0.21], [0.36, 0.65, 0.235, 0.26], [0.06, 0.63, 0.24, 0.265], [-0.24, 0.65, 0.23, 0.265], [-0.46, 0.69, 0.185, 0.23], [-0.60, 0.71, 0.09, 0.12]],
+		"neck": [[-0.40, 0.72, 0.170, 0.205], [-0.57, 0.76, 0.145, 0.165], [-0.71, 0.80, 0.122, 0.130]],
+		"head": [[-0.65, 0.82, 0.070, 0.075], [-0.73, 0.825, 0.122, 0.118], [-0.83, 0.810, 0.112, 0.106], [-0.90, 0.775, 0.074, 0.074], [-0.98, 0.755, 0.060, 0.058], [-1.02, 0.750, 0.044, 0.044]],
+		"eye": Vector3(0.074, 0.838, -0.868), "nose": Vector3(0, 0.776, -1.018),
+		"ear": [Vector3(0.080, 0.905, -0.735), Vector3(0.102, 0.955, -0.730), Vector3(0.106, 0.976, -0.730)], "ear_wide": 0.054, "ear_tip": 0.70,
+		"tail": [Vector3(0, 0.72, 0.65), Vector3(0, 0.67, 0.71), Vector3(0, 0.61, 0.72)], "tail_wide": 0.045,
+		"fore": {"hip": Vector3(0.150, 0.62, -0.40), "a": 0.24, "b": 0.245, "c": 0.155, "foot": -0.375, "tilt": 0.0},
+		"hind": {"hip": Vector3(0.155, 0.64, 0.38), "a": 0.27, "b": 0.255, "c": 0.165, "foot": 0.46, "tilt": 0.25},
+		"thick": 2.0, "big": 1.75, "hoofed": false, "antlers": false, "stride": 1.0, "half": 0.24,
+	}
+
+
+## A wild boar: high in the shoulder, low behind, and a third of it is head.
+static func _boar() -> Dictionary:
+	return {
+		"root": Vector3(0, 0.53, 0), "neck_at": Vector3(0, 0.60, -0.38), "head_at": Vector3(0, 0.57, -0.57),
+		"body": [[0.57, 0.60, 0.05, 0.06], [0.50, 0.57, 0.12, 0.15], [0.29, 0.55, 0.155, 0.20], [0.02, 0.55, 0.165, 0.225], [-0.22, 0.58, 0.165, 0.250], [-0.40, 0.60, 0.130, 0.210], [-0.50, 0.60, 0.070, 0.120]],
+		"neck": [[-0.32, 0.60, 0.125, 0.200], [-0.46, 0.59, 0.115, 0.165], [-0.57, 0.57, 0.100, 0.130]],
+		"head": [[-0.51, 0.585, 0.060, 0.075], [-0.58, 0.585, 0.100, 0.115], [-0.68, 0.555, 0.085, 0.095], [-0.77, 0.510, 0.060, 0.065], [-0.86, 0.475, 0.047, 0.048], [-0.90, 0.465, 0.043, 0.044]],
+		"eye": Vector3(0.069, 0.602, -0.690), "nose": Vector3(0, 0.468, -0.898),
+		"ear": [Vector3(0.060, 0.68, -0.570), Vector3(0.086, 0.745, -0.575), Vector3(0.102, 0.805, -0.590)], "ear_wide": 0.036,
+		"tail": [Vector3(0, 0.63, 0.54), Vector3(0, 0.53, 0.60), Vector3(0, 0.40, 0.61)], "tail_wide": 0.016,
+		"fore": {"hip": Vector3(0.095, 0.50, -0.30), "a": 0.17, "b": 0.19, "c": 0.16, "foot": -0.265, "tilt": 0.0},
+		"hind": {"hip": Vector3(0.100, 0.54, 0.32), "a": 0.20, "b": 0.20, "c": 0.19, "foot": 0.40, "tilt": 0.12},
+		"thick": 1.12, "big": 1.2, "hoofed": true, "antlers": false, "tusks": true, "stride": 1.0, "half": 0.17,
+	}
+
+
+## A cottontail: 0.35 m long, and 0.3 m to the tips of its ears.
+static func _rabbit() -> Dictionary:
+	return {
+		"root": Vector3(0, 0.115, 0), "neck_at": Vector3(0, 0.13, -0.09), "head_at": Vector3(0, 0.155, -0.12),
+		"body": [[0.155, 0.110, 0.015, 0.020], [0.130, 0.108, 0.050, 0.060], [0.060, 0.115, 0.066, 0.080], [-0.020, 0.112, 0.060, 0.070], [-0.080, 0.115, 0.047, 0.056], [-0.115, 0.120, 0.025, 0.030]],
+		"neck": [[-0.070, 0.122, 0.040, 0.048], [-0.100, 0.140, 0.035, 0.040], [-0.122, 0.155, 0.030, 0.034]],
+		"head": [[-0.100, 0.165, 0.018, 0.020], [-0.125, 0.168, 0.034, 0.036], [-0.155, 0.163, 0.031, 0.034], [-0.180, 0.152, 0.022, 0.025], [-0.195, 0.147, 0.013, 0.015]],
+		"eye": Vector3(0.0285, 0.172, -0.152), "nose": Vector3(0, 0.153, -0.194),
+		"ear": [Vector3(0.014, 0.205, -0.120), Vector3(0.021, 0.240, -0.106), Vector3(0.025, 0.292, -0.092)], "ear_wide": 0.019, "ear_tip": 0.45,
+		"tail": [Vector3(0, 0.125, 0.140), Vector3(0, 0.140, 0.170), Vector3(0, 0.150, 0.186)], "tail_wide": 0.027,
+		"fore": {"hip": Vector3(0.028, 0.095, -0.075), "a": 0.042, "b": 0.045, "c": 0.028, "foot": -0.070, "tilt": 0.0},
+		"hind": {"hip": Vector3(0.040, 0.100, 0.070), "a": 0.060, "b": 0.075, "c": 0.060, "foot": 0.075, "tilt": 0.55},
+		"thick": 0.40, "big": 0.55, "hoofed": false, "antlers": false, "stride": 3.2, "half": 0.065,
 	}
 
 
@@ -217,10 +280,10 @@ func _draw(made: Dictionary, tint: Dictionary) -> Mesh:
 	for i in heads.size():
 		var ring: Array = heads[i]
 		var snout := i >= heads.size() - 3
-		rings.append(_ring(Vector3(0, ring[1], ring[0]), ring[2], ring[3], Bone.HEAD, tint["muzzle"] if snout else tint["face"], tint["muzzle"] if canine else under))
+		rings.append(_ring(Vector3(0, ring[1], ring[0]), ring[2], ring[3], Bone.HEAD, tint["muzzle"] if snout else tint["face"], tint.get("jaw", tint["muzzle"]) if canine else under))
 	_tube(rings)
 
-	var big := 1.26 if made["coat"] in ["wolf", "blight"] else (1.08 if made["coat"] == "hound" else (1.25 if made["hoofed"] else 1.0))
+	var big: float = made["big"] if made.has("big") else 1.26 if made["coat"] in ["wolf", "blight"] else (1.08 if made["coat"] == "hound" else (1.25 if made["hoofed"] else 1.0))
 	var nose: Vector3 = made["nose"]
 	_blob(nose, Vector3(0.017, 0.013, 0.016) * big, Bone.HEAD, DARK)
 	for way: float in [-1.0, 1.0]:
@@ -232,10 +295,19 @@ func _draw(made: Dictionary, tint: Dictionary) -> Mesh:
 		_tube([
 			_ring(ear[0] * turned - Vector3(0, 0.012, 0), wide * 0.7, wide * 0.35, bone, tint["ear"], tint["ear"]),
 			_ring(ear[1] * turned, wide, wide * 0.32, bone, tint["ear"], tint["ear"]),
-			_ring(ear[2] * turned, wide * 0.16, wide * 0.1, bone, tint["ear"], tint["ear"]),
+			_ring(ear[2] * turned, wide * float(made.get("ear_tip", 0.16)), wide * 0.1, bone, tint["ear"], tint["ear"]),
 		])
 		if made["antlers"]:
 			_antler(turned)
+		if made.has("tusks"):
+			_tube([_ring(Vector3(0.040, 0.462, -0.835) * turned, 0.011, 0.011, Bone.HEAD, TUSK, TUSK), _ring(Vector3(0.062, 0.500, -0.855) * turned, 0.009, 0.009, Bone.HEAD, TUSK, TUSK),
+				_ring(Vector3(0.063, 0.545, -0.842) * turned, 0.003, 0.003, Bone.HEAD, TUSK, TUSK)], 5)
+	if made.has("tusks"):
+		# The bristles along its back.
+		var crest: Array[Dictionary] = []
+		for at: Vector2 in [Vector2(0.30, 0.715), Vector2(0.04, 0.757), Vector2(-0.20, 0.812), Vector2(-0.40, 0.790)]:
+			crest.append(_ring(Vector3(0, at.y, at.x), 0.022, 0.030, Bone.ROOT, tint["leg"], tint["leg"]))
+		_tube(crest, 5)
 
 	var tail: Array = made["tail"]
 	var bushy: float = made["tail_wide"]
@@ -248,7 +320,7 @@ func _draw(made: Dictionary, tint: Dictionary) -> Mesh:
 
 	var spots := joints(made)
 	for i in 4:
-		_leg(made, i, spots, tint, thick if canine else 1.0)
+		_leg(made, i, spots, tint, thick)
 	_tool.set_material(paint())
 	return _tool.commit()
 

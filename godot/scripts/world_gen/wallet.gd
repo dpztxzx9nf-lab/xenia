@@ -31,6 +31,8 @@ var cash := 0
 var registers: Array[Till] = []
 var owner_name := ""
 var last_crack := 0
+## The stalls that are paid out of this. They get the key before the tills do.
+var market: Node3D
 
 var _seen_crates: Dictionary = {}
 var _seen_wrecks: Dictionary = {}
@@ -78,6 +80,8 @@ func _exit_tree() -> void:
 
 
 func offered() -> String:
+	if is_instance_valid(market) and market.offered() != "":
+		return market.offered()
 	return prompt.offered() if prompt else ""
 
 
@@ -96,6 +100,9 @@ func tick_world(delta: float) -> void:
 
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
+	if is_instance_valid(market):
+		market.tick(free, key, pressed)
+		free = free and market.offered() == ""
 	var till := _till_in_reach(zone.to_local(player.global_position)) if free and player and zone else null
 	if till == null:
 		prompt.offer("", "")

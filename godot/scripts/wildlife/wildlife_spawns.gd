@@ -9,6 +9,9 @@ const Roadside := preload("res://scripts/world_gen/world_roadside.gd")
 const HERD_CELL := 260.0
 const PACK_CELL := 620.0
 const INFECTED_CELL := 480.0
+const BEAR_CELL := 700.0
+const BOAR_CELL := 380.0
+const RABBIT_CELL := 190.0
 const PERCH_CELL := 96.0  # As the tiles that draw the poles, the fences and the trees.
 const SEED := 51817
 
@@ -61,7 +64,27 @@ static func infected_near(here: Vector2, reach: float) -> Array[Dictionary]:
 		return luck < share and open_ground(spot.x, spot.y, 18.0, 70.0))
 
 
-static func _near(here: Vector2, reach: float, cell: float, sort: int, good: Callable) -> Array[Dictionary]:
+## A bear has a piece of the woods to itself, well away from people.
+static func bears_near(here: Vector2, reach: float) -> Array[Dictionary]:
+	return _near(here, reach, BEAR_CELL, 4, func(spot: Vector2, luck: float) -> bool:
+		var share: float = [0.45, 0.8, 0.0, 0.18][Places.field().primary_biome(spot.x, spot.y)]
+		return luck < share and open_ground(spot.x, spot.y, 36.0, 130.0), 1, 1)
+
+
+## Boars root about in the brush, not far from the roads.
+static func sounders_near(here: Vector2, reach: float) -> Array[Dictionary]:
+	return _near(here, reach, BOAR_CELL, 5, func(spot: Vector2, luck: float) -> bool:
+		var share: float = [0.6, 0.45, 0.2, 0.3][Places.field().primary_biome(spot.x, spot.y)]
+		return luck < share and open_ground(spot.x, spot.y, 20.0, 60.0))
+
+
+static func rabbits_near(here: Vector2, reach: float) -> Array[Dictionary]:
+	return _near(here, reach, RABBIT_CELL, 6, func(spot: Vector2, luck: float) -> bool:
+		var share: float = [0.75, 0.5, 0.55, 0.5][Places.field().primary_biome(spot.x, spot.y)]
+		return luck < share and open_ground(spot.x, spot.y, 10.0, 16.0))
+
+
+static func _near(here: Vector2, reach: float, cell: float, sort: int, good: Callable, least := 2, most := 3) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var low := Vector2i(floori((here.x - reach) / cell), floori((here.y - reach) / cell))
 	var high := Vector2i(floori((here.x + reach) / cell), floori((here.y + reach) / cell))
@@ -73,7 +96,7 @@ static func _near(here: Vector2, reach: float, cell: float, sort: int, good: Cal
 			var spot := Vector2((cx + dice.randf_range(0.12, 0.88)) * cell, (cz + dice.randf_range(0.12, 0.88)) * cell)
 			if spot.distance_to(here) > reach or not good.call(spot, luck):
 				continue
-			found.append({"key": Vector3i(cx, cz, sort), "spot": spot, "count": dice.randi_range(2, 3), "seed": dice.randi()})
+			found.append({"key": Vector3i(cx, cz, sort), "spot": spot, "count": dice.randi_range(least, most), "seed": dice.randi()})
 	return found
 
 

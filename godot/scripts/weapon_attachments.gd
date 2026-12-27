@@ -7,6 +7,7 @@ extends RefCounted
 const PartMesh := preload("res://scripts/part_mesh.gd")
 const Sockets := preload("res://scripts/weapon_sockets.gd")
 const Finish := preload("res://scripts/weapon_finish.gd")
+const RailSwitch := preload("res://scripts/weapon_mods/rail_switch.gd")
 const LASER := preload("res://scripts/weapon_laser.gd")
 const WINDOW := preload("res://shaders/mag_window.gdshader")
 
@@ -396,19 +397,27 @@ static func _fit_side(rifle: Node3D, root: Node3D, gun: Dictionary, side: String
 		beam.name = "Laser"
 		beam.set_script(LASER)
 		beam.position = Vector3(0.0375, -0.0165, -0.0085)
+		RailSwitch.join(beam)
 		piece.add_child(beam)
 		return
+	add_lamp(rifle, root, where, k)
+
+
+## The light itself. Bright enough to search a dark room or a night road by.
+static func add_lamp(rifle: Node3D, root: Node3D, where: Transform3D, k: float) -> void:
 	var lamp := SpotLight3D.new()
 	lamp.name = "Flashlight"
 	lamp.light_color = Color("FFF4D2")
-	lamp.light_energy = 3.4
-	lamp.spot_range = 18.0
-	lamp.spot_angle = 28.0
+	lamp.light_energy = 5.0
+	lamp.spot_range = 28.0
+	lamp.spot_angle = 26.0
+	lamp.spot_attenuation = 0.7
 	lamp.shadow_enabled = false
 	# The beam starts level with the muzzle, so it does not light the weapon's own barrel.
 	var muzzle: Vector3 = rifle.get_meta("muzzle_local")
 	lamp.position = Vector3(maxf(where.origin.x + 0.056 * k, muzzle.x + 0.010), where.origin.y, where.origin.z)
 	lamp.rotation.y = -PI * 0.5
+	RailSwitch.join(lamp)
 	root.add_child(lamp)
 
 

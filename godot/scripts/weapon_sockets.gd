@@ -230,4 +230,6 @@ static func rail(kind: String) -> Array:
 static func seat(kind: String, optic: String) -> Vector2:
 	var line := rail(kind)
 	var seats: Dictionary = of(kind).get("seats", {})
+	if optic == "acog":
+		optic = "scope"  # They share a body.
 	return Vector2(float(seats.get(optic, (float(line[1]) + float(line[2])) * 0.5)), float(line[0]))

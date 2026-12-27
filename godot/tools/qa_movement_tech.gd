@@ -62,6 +62,9 @@ func _tech() -> Node:
 
 func _place(at: Vector3, facing: Vector3) -> void:
 	_tech().reset()
+	if player.stealth:
+		player.stealth.force(-1)
+		player.stealth.try_stand()
 	player.global_position = at
 	player.velocity = Vector3.ZERO
 	player.cam_forward = facing
@@ -156,12 +159,13 @@ func _check_dive() -> void:
 			break
 	ok("dive arcs forward", from.z - player.global_position.z > 0.7, from.z - player.global_position.z)
 	ok("dive stays in a believable hop", peak - _floor_y < 1.15, peak)
-	await ticks(28)
+	await ticks(40)
 	ok("dive lands on the floor", player.global_position.y > -0.08 and player.global_position.y < 0.35, player.global_position.y)
 	ok("dive recovers out of the air state", _tech().state_name() in ["dive_skid", "dive_recover", "none"], _tech().state_name())
-	await ticks(24)
-	ok("dive recovery clears", _tech().state_name() == "none", _tech().state_name())
+	await ticks(50)
+	ok("dive lands into prone and stays there", player.stealth.is_prone() and _tech().state_name() == "none", [_tech().state_name(), player.stealth.stance])
 	ok("dive does not clip through terrain", player.global_position.y >= -0.05, player.global_position.y)
+	ok("prone can stand on open ground", player.stealth.try_stand() and not player.stealth.is_prone(), player.stealth.stance)
 	_tech().reset()
 	await ticks(6)
 

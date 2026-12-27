@@ -54,7 +54,7 @@ const FURNISHED: Array[StringName] = [
 	&"SearchableWrecks", &"WorldDestruction", &"MmoArenas", &"InteractiveProps",
 	&"VehicleGear", &"PoiGenerators", &"PoiExtractBeacons", &"PoiStashLockers",
 	&"WorldWeaponBenches", &"LootCrates", &"Wallet", &"CoopRaids", &"FireGrid",
-	&"VehicleLogistics", &"CoastalWaters",
+	&"VehicleLogistics", &"CoastalWaters", &"PoiHoldouts", &"BlackMarket",
 ]
 ## What drives about is seen this many times as far as a prop of its size.
 const VEHICLES: Array[StringName] = []

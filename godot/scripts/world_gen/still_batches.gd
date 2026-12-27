@@ -28,7 +28,7 @@ const HELD := &"held_shadow"
 const BRANCHES: Array[StringName] = [
 	&"CampSupplies", &"PoiInteriors", &"PoiGenerators", &"PoiStashLockers", &"PoiExtractBeacons", &"WorldWeaponBenches",
 	&"Wallet", &"BunkerVaults", &"SearchableWrecks", &"WorldDestruction", &"CoopRaids",
-	&"VehicleGear", &"MmoArenas", &"ClanBases",
+	&"VehicleGear", &"MmoArenas", &"ClanBases", &"PoiHoldouts", &"BlackMarket",
 ]
 ## Those whose parts each move, but as a whole.
 const MOVING: Array[StringName] = []

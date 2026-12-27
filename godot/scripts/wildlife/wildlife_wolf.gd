@@ -1,4 +1,4 @@
-extends "res://scripts/wildlife/wildlife_animal.gd"
+extends "res://scripts/wildlife/wild_animal.gd"
 ## A wolf. It roams the deep country with its pack, follows whoever comes into it at a distance,
 ## low and slow, and goes in when they look away. It fights zombies as readily, and will not
 ## come near an open fire.

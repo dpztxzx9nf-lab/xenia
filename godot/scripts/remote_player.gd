@@ -54,6 +54,7 @@ func _ready() -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
+	humanoid.set_process(false)  # Posed from here, once its latest state is known.
 	humanoid.setup(false)
 	_audio = Node3D.new()
 	_audio.set_script(load("res://scripts/gun_audio.gd"))
@@ -191,6 +192,7 @@ func apply_look(look: Dictionary) -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
+	humanoid.set_process(false)  # Posed from here, once its latest state is known.
 	var skin_id := String(look.get("skin", ""))
 	if skin_id not in ["drift", "pace"]:
 		skin_id = ""
@@ -276,13 +278,9 @@ func _process(delta: float) -> void:
 	_apply_move_tech(a, b, w)
 	if humanoid.actions:
 		humanoid.actions.follow(b)
-	if humanoid.has_method("_apply_pose"):
-		humanoid._apply_pose(delta)
-		# This runs after the body's own frame, so pose it again on top of the fresh clip:
-		# otherwise the clip copy above wipes the weapon hold and the tactical move poses.
-		humanoid._process(delta)
-		if not _ledge.is_empty():
-			humanoid.warp_climb(_ledge, _ledge_phase)
+	humanoid._process(delta)
+	if not _ledge.is_empty():
+		humanoid.warp_climb(_ledge, _ledge_phase)
 	_tick_emote(delta, sprinting, raising)
 	_render_queued_shots(now)
 	refresh_tag()

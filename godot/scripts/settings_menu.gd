@@ -1139,7 +1139,7 @@ func _build_pad_legend() -> void:
 		["Actions", "A: Jump   /   B: Crouch   /   X: Reload   /   Y: Next slot"],
 		["Shoulders & triggers", "LB: Previous slot   /   LT: Aim   /   RT: Primary action"],
 		["Menus", "D-pad: Navigate   /   A: Confirm   /   B: Back   /   Menu: Menu or exit"],
-		["View", "Open-world map or Gun Range loadout."],
+		["View", "Open-world map."],
 		["R3", "Switch between first and third person."],
 		["RB / R1", "Swap which shoulder the third-person camera looks over."],
 		["PlayStation equivalents", "A: Cross   /   B: Circle   /   X: Square   /   Y: Triangle   /   LB, LT, RT: L1, L2, R2   /   View: Create or Share"]

@@ -32,7 +32,7 @@ static var _impacts: Dictionary = {}
 const META: Array[StringName] = [&"surface", &"surface_type", &"surface_material"]
 const GROUPS := {
 	&"step_metal": "metal", &"step_wood": "wood", &"step_dirt": "dirt", &"step_grass": "grass",
-	&"range_targets": "metal", &"barrels": "metal", &"zone_trunks": "wood", &"zombies": "flesh",
+	&"barrels": "metal", &"zone_trunks": "wood", &"zombies": "flesh",
 }
 ## Whole words only: "environment" is not iron.
 const WORDS := {
@@ -45,7 +45,7 @@ const WORDS := {
 	"concrete": "concrete", "stone": "concrete", "brick": "concrete", "rock": "concrete",
 	"cement": "concrete", "plaster": "concrete", "marble": "concrete", "tile": "concrete", "asphalt": "concrete",
 	"dirt": "dirt", "soil": "dirt", "earth": "dirt", "sand": "dirt", "mud": "dirt", "gravel": "dirt",
-	"rangefloor": "dirt", "ground": "dirt", "terrain": "dirt",
+	"ground": "dirt", "terrain": "dirt",
 	"grass": "grass", "turf": "grass", "lawn": "grass", "hedge": "grass",
 	"flesh": "flesh", "zombie": "flesh",
 }

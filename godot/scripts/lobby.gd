@@ -70,7 +70,6 @@ var _party_state: Dictionary = {}
 var _party_badges := 0
 var _private_solo: Button
 var _private_pending_host := false
-var _private_from_local_games := false
 
 var _root: Control
 var _signin_box: PanelContainer
@@ -646,11 +645,6 @@ func _build_ui() -> void:
 		_open_online()
 	elif Net.auto_action in ["private_host", "private_join", "private_solo"]:
 		_auto_private.call_deferred()
-	elif Boot.local_zombie_menu_pending:
-		Boot.local_zombie_menu_pending = false
-		if _signin_skip or Account.signed_in:
-			_private_from_local_games = true
-			_open_private()
 	if Net.auto_action in ["play", "lobby"] and Net.shot_dir != "":
 		_lobby_shot()
 
@@ -1310,8 +1304,6 @@ func _exit_tree() -> void:
 
 
 func _on_play() -> void:
-	if _private_from_local_games and _private_box.visible:
-		return
 	_close_private()
 	# ONLINE MMO is the shared online globe world. If the online server is not reachable,
 	# the same globe still opens, solo.
@@ -1390,7 +1382,7 @@ func _open_private() -> void:
 	_close_customize()
 	_close_online()
 	_private_box.show()
-	(_private_solo if _private_from_local_games else _private_host).grab_focus()
+	_private_host.grab_focus()
 
 
 func _close_private() -> void:
@@ -1472,7 +1464,6 @@ func _auto_private() -> void:
 func _invite_from_private() -> void:
 	if _online_busy:
 		return
-	_private_from_local_games = false
 	_private_box.hide()
 	if Account.signed_in and not Account.account_id.is_empty():
 		_party_panel.active = true

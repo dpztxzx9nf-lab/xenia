@@ -8,7 +8,6 @@ const ROTATION := preload("res://scripts/map_rotation.gd")
 const MODE_TITLES := [
 	["zombies","Zombie Rounds"],
 ]
-const TEAM_TARGETS := {}
 const LOWER: Array[String] = []
 var _file := ConfigFile.new()
 var _syncing := false
@@ -97,12 +96,6 @@ func record(id: String, value: int) -> void:
 		_file.set_value(section,"pending",pending)
 		_sync.call_deferred()
 	_save()
-
-func standard_team(mode: String, rules: Dictionary) -> bool:
-	return TEAM_TARGETS.has(mode) and int(rules.get("target",0)) == int(TEAM_TARGETS[mode]) and float(rules.get("seconds",0)) == (90.0 if mode == "search_destroy" else 300.0) and int(rules.get("difficulty",-1)) == 1 and rules.get("loadout","") == "m4"
-
-func standard_duel(rules: Dictionary) -> bool:
-	return rules.get("style","") == "rounds" and int(rules.get("target",0)) == 5 and float(rules.get("seconds",0)) == 45.0 and int(rules.get("difficulty",-1)) == 1 and rules.get("loadout","") == "m4"
 
 func set_sharing(value: bool) -> void:
 	var id := account()

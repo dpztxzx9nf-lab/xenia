@@ -51,17 +51,11 @@ const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 const StanceHud := preload("res://scripts/stance_hud.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
 
-signal practice_round_fired
 signal hit_damage(amount: float, tint: Color)
 ## Hurt by something at this place. Not sent when nobody knows where it came from.
 signal hurt_from(at: Vector3, amount: float)
 
 var flat_ground := false
-var practice_range := false
-var practice_challenge := false
-var practice_mobile_challenge := false
-var practice_movement_only := false
-var practice_shot: Callable
 var match_hit: Callable
 var manual_respawn := false
 var match_controls_locked := false
@@ -209,7 +203,7 @@ func _ready() -> void:
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
 	add_child(humanoid)
-	humanoid.setup(Boot.player_female, practice_range, Boot.player_skin, Boot.player_tint)
+	humanoid.setup(Boot.player_female, false, Boot.player_skin, Boot.player_tint)
 	if humanoid.get("_rifle"):
 		humanoid._rifle.use_saved_build = true
 	if not WeaponBuild.changed.is_connected(_on_weapon_build_changed):
@@ -527,7 +521,7 @@ func _stealth_scale(node: Node) -> float:
 
 
 func combat_targets() -> Array[Node]:
-	var found := get_tree().get_nodes_in_group("range_targets" if practice_range else "zombies")
+	var found := get_tree().get_nodes_in_group("zombies")
 	if match_hit.is_valid():
 		found.append_array(get_tree().get_nodes_in_group("barrels"))
 		found.append_array(get_tree().get_nodes_in_group("wildlife"))
@@ -535,18 +529,7 @@ func combat_targets() -> Array[Node]:
 
 
 func combat_target_center(node: Node3D) -> Vector3:
-	if practice_range:
-		return node.global_position
 	return node.aim_center()
-
-
-func resupply_practice_ammo() -> void:
-	if not practice_range:
-		return
-	_ammo.clear()
-	_reloading = false
-	_reload_left = 0.0
-	_ensure_ammo(weapon)
 
 
 func resupply_match_ammo() -> void:
@@ -641,20 +624,19 @@ func rocket_exploded(at: Vector3, damage: float, splash: float) -> void:
 		camera_rig.add_shake(kick, randf_range(-kick, kick) * 0.45, 7.0)
 	var total := 0.0
 	for node in combat_targets():
-		if not is_instance_valid(node) or (not practice_range and node.get("dead")):
+		if not is_instance_valid(node) or node.get("dead"):
 			continue
-		var dist: float = (combat_target_center(node) if practice_range else node.global_position).distance_to(at)
+		var dist: float = node.global_position.distance_to(at)
 		if dist > splash:
 			continue
 		var falloff := 1.0 - (dist / splash) * 0.55
 		total += _hurt_combat_target(node, damage * falloff, Zombie.Zone.BLAST)
-	if not practice_range:
-		for vehicle: Node3D in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
-			var gap := vehicle.global_position.distance_to(at)
-			if gap <= splash and vehicle.has_method("blast_hit"):
-				vehicle.blast_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55), at)
-			elif gap <= splash and vehicle.has_method("shot_hit"):
-				vehicle.shot_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55))
+	for vehicle: Node3D in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
+		var gap := vehicle.global_position.distance_to(at)
+		if gap <= splash and vehicle.has_method("blast_hit"):
+			vehicle.blast_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55), at)
+		elif gap <= splash and vehicle.has_method("shot_hit"):
+			vehicle.shot_hit(damage * ROCKET_DENT * (1.0 - (gap / splash) * 0.55))
 	if total > 0.0:
 		_mark_hit(Zombie.Zone.BLAST, total)
 	for thing in get_tree().get_nodes_in_group("breakable"):
@@ -674,7 +656,7 @@ func try_attack() -> void:
 	var forward := -global_transform.basis.z
 	forward = (forward - up * forward.dot(up)).normalized()
 	for node in combat_targets():
-		if not is_instance_valid(node) or node.is_in_group("barrels") or (not practice_range and node.get("dead")):
+		if not is_instance_valid(node) or node.is_in_group("barrels") or node.get("dead"):
 			continue
 		var to_z: Vector3 = node.global_position - global_position
 		if to_z.length() > MELEE_RANGE:
@@ -698,8 +680,6 @@ func try_attack() -> void:
 ## What a blow meets at the height of the chest, the hips or the shins, if it is something that can be
 ## broken: a door, a pane or a fence. Says what and where, or nothing.
 func _break_ahead(ahead: Vector3, reach: float, amount: float) -> Dictionary:
-	if practice_range:
-		return {}
 	for height: float in [1.3, 0.75, 0.2]:
 		var hit := _world_hit(global_position + _movement_up() * height, ahead, reach)
 		if not hit.is_empty() and _strike_breakable(hit, ahead, amount, &"melee"):
@@ -710,7 +690,7 @@ func _break_ahead(ahead: Vector3, reach: float, amount: float) -> Dictionary:
 ## A fuel drum along this swing. Lamps share the barrels group so shots find them; they are left.
 ## The camera ray is tried first, then the body's own reach, so a drum at the feet still counts.
 func _strike_barrel_ahead(from: Vector3, dir: Vector3, reach: float, amount: float) -> bool:
-	if practice_range or dir.length() < 0.001:
+	if dir.length() < 0.001:
 		return false
 	var best := _barrel_on_line(from, dir, reach)
 	if best == null:
@@ -849,7 +829,7 @@ func _mag() -> int:
 
 
 func _tick_combat(delta: float) -> void:
-	if practice_movement_only or fortify_lock:
+	if fortify_lock:
 		return
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
@@ -944,10 +924,6 @@ func _strike() -> void:
 	var reach := float(gun["range"]) + (0.15 if smash else 0.0)
 	var from: Vector3 = aim["from"]
 	var dir: Vector3 = aim["dir"]
-	if practice_shot.is_valid():
-		_strike_plate(from, dir, reach, power)
-		_how = Melee.How.SWING
-		return
 	var up := _movement_up()
 	var ahead := dir.slide(up)
 	ahead = ahead.normalized() if ahead.length() > 0.001 else -global_basis.z
@@ -1005,32 +981,6 @@ func _strike() -> void:
 		brawl.met(wall, _how)
 		_bite(0.6)
 	_how = Melee.How.SWING
-
-
-# On the range, the plate within reach nearest the aim. Otherwise whatever is straight ahead.
-func _strike_plate(from: Vector3, dir: Vector3, reach: float, amount: float) -> void:
-	var eye := global_position + _movement_up() * 1.5
-	var best := deg_to_rad(float(Melee.of(weapon)["arc"]) * 0.5)
-	var line := dir
-	var length := reach + maxf(0.0, (eye - from).dot(dir))
-	for node in combat_targets():
-		if not is_instance_valid(node) or not node is Node3D:
-			continue
-		var to_plate: Vector3 = node.global_position - eye
-		var off := dir.angle_to(to_plate)
-		if to_plate.length() <= reach + 0.35 and off < best:
-			best = off
-			from = eye
-			line = to_plate.normalized()
-			length = to_plate.length() + 0.1
-	var struck: Dictionary = practice_shot.call(from, line, length, amount)
-	if struck["hit"]:
-		_mark_hit(Zombie.Zone.BODY, amount)
-		WorldSfx.play_melee_hit(weapon, struck.get("position", global_position))
-		_bite(1.0)
-	elif (struck["position"] as Vector3).distance_to(from) < length - 0.02:
-		WorldSfx.play_melee_hit(weapon, struck["position"])
-		_bite(0.6)
 
 
 func _behind_wall(node: Node3D) -> bool:
@@ -1095,7 +1045,7 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 	var reach := float(gun["range"])
 	var cut := false
 	for node in combat_targets():
-		if not is_instance_valid(node) or node.is_in_group("barrels") or (not practice_range and node.get("dead")):
+		if not is_instance_valid(node) or node.is_in_group("barrels") or node.get("dead"):
 			continue
 		var to_z: Vector3 = node.global_position - global_position
 		if to_z.length() > reach:
@@ -1164,7 +1114,7 @@ func _update_modal_release_gate() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0 or practice_challenge:
+	if Boot.map_open or chat_controls_locked or overlay_locked or match_controls_locked or dying or health <= 0.0:
 		return
 	# Read the press event so quick taps do not depend on physics polling.
 	if event.is_action_pressed("reload") and not fortify_lock:
@@ -1215,12 +1165,9 @@ func _finish_reload() -> void:
 
 func _shoot(gun: Dictionary) -> void:
 	_impact_count = 0
-	if practice_challenge:
-		practice_round_fired.emit()
-	if not practice_challenge:
-		var bag: Dictionary = _ammo[weapon]
-		bag["mag"] = int(bag["mag"]) - 1
-		_ammo[weapon] = bag
+	var bag: Dictionary = _ammo[weapon]
+	bag["mag"] = int(bag["mag"]) - 1
+	_ammo[weapon] = bag
 	if _audio:
 		_audio.play_shot(weapon, WeaponBuild.suppressed(weapon), WeaponBuild.compensated(weapon))
 	WorldStimuli.gunshot(weapon, global_position, WeaponBuild.suppressed(weapon), self, WeaponBuild.compensated(weapon), WeaponBuild.Mods.hush(weapon))
@@ -1292,12 +1239,6 @@ func _fire_hitscan(gun: Dictionary, extra_spread: float) -> void:
 		dir = _spread_dir(dir, spread)
 	_shot_dir = dir
 	var reach := float(gun["range"])
-	if practice_shot.is_valid():
-		var impact: Dictionary = practice_shot.call(from, dir, reach, float(gun["damage"]))
-		_show_shot(_muzzle(), [impact["position"]], float(gun["flash"]))
-		if impact["hit"]:
-			_mark_hit(Zombie.Zone.BODY, float(gun["damage"]))
-		return
 	var best := _pick_combat_target(from, dir, reach, float(gun["aim"]))
 	var muzzle := _muzzle()
 	var end := _shot_end(best, from, dir, reach)
@@ -1325,12 +1266,6 @@ func _fire_pellets(gun: Dictionary) -> void:
 	for i in pellets:
 		var pellet_dir := _spread_dir(dir, float(gun["spread"]) * loot_spread_scale())
 		_shot_dir = pellet_dir
-		if practice_shot.is_valid():
-			var impact: Dictionary = practice_shot.call(from, pellet_dir, reach, float(gun["damage"]))
-			ends.append(impact["position"])
-			if impact["hit"]:
-				total += float(gun["damage"])
-			continue
 		var best := _pick_combat_target(from, pellet_dir, reach, float(gun["aim"]))
 		var end := _shot_end(best, from, pellet_dir, reach)
 		if best != null:
@@ -1388,14 +1323,6 @@ func bolt_path(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	var gun := Weapons.spec("crossbow")
 	_impact_count = 0
 	_shot_dir = dir
-	if practice_shot.is_valid():
-		var impact: Dictionary = practice_shot.call(from, dir, reach, float(gun["damage"]))
-		if impact["hit"]:
-			_mark_hit(Zombie.Zone.BODY, float(gun["damage"]))
-		elif (impact["position"] as Vector3).distance_to(from) > reach - 0.001:
-			return {}
-		var plate: Node3D = impact.get("target")
-		return {"position": impact["position"], "sticks": true, "holder": plate.get("_plate") if plate else null}
 	var best := _pick_combat_target(from, dir, reach, float(gun["aim"]))
 	if best == null and _wall_hit.is_empty():
 		return {}
@@ -1463,7 +1390,7 @@ func _pick_combat_target(from: Vector3, dir: Vector3, reach: float, aim_radius: 
 	var wall_along: float = reach if _wall_hit.is_empty() else (_wall_hit["position"] - from).dot(dir)
 	var end := from + dir * wall_along
 	for node in combat_targets():
-		if not is_instance_valid(node) or (not practice_range and node.get("dead")):
+		if not is_instance_valid(node) or node.get("dead"):
 			continue
 		var point := combat_target_center(node)
 		var zone := Zombie.Zone.BODY
@@ -1541,8 +1468,8 @@ func _shot_end(best: Node, from: Vector3, dir: Vector3, reach: float) -> Vector3
 ## Without a collider, the effect looks for what is at that point itself.
 func show_impact(at: Vector3, normal: Vector3, collider: Object = null, incoming: Vector3 = _shot_dir) -> void:
 	# A shotgun blast should cost at most two sprays, even at point blank. Every pellet
-	# leaves its hole, though. The range keeps marks of its own, and blades leave none.
-	var marks := not practice_range and not Weapons.is_melee(weapon)
+	# leaves its hole, though. Blades leave none.
+	var marks := not Weapons.is_melee(weapon)
 	if not marks and _impact_count >= 2:
 		return
 	var surface := FX.surface_at(get_parent(), at, normal, collider)
@@ -1551,13 +1478,12 @@ func show_impact(at: Vector3, normal: Vector3, collider: Object = null, incoming
 	if _impact_count < 2:
 		_impact_count += 1
 		FX.burst(get_parent(), at, normal, surface, incoming)
-		if not practice_range:
-			WorldSfx.play_impact("steel" if surface == "metal" else "dirt", at)
+		WorldSfx.play_impact("steel" if surface == "metal" else "dirt", at)
 
 
 ## Zombies bleed and spark by themselves. A rival in the arenas shows the hit here.
 func _show_body_hit(node: Node, at: Vector3, dir: Vector3) -> void:
-	if practice_range or node == null or node is Zombie or node.is_in_group("barrels") or _impact_count >= 2:
+	if node == null or node is Zombie or node.is_in_group("barrels") or _impact_count >= 2:
 		return
 	_impact_count += 1
 	FX.blood(get_parent(), at, _movement_up() * 0.35 - dir, 11 if _picked_zone == Zombie.Zone.HEAD else 6)
@@ -1608,9 +1534,6 @@ func armor_broken(body: Node) -> void:
 func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY, with: String = "") -> float:
 	if node == null or not node.has_method("take_hit"):
 		return 0.0
-	if practice_range:
-		node.take_hit(amount)
-		return amount
 	_plates_held = false
 	_struck = node.get_instance_id()
 	_struck_ms = Time.get_ticks_msec()
@@ -1657,10 +1580,6 @@ func _apply_kick(gun: Dictionary) -> void:
 	if camera_rig and camera_rig.has_method("add_recoil"):
 		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult")
 		var recovery := float(gun["recover"])
-		if practice_range and weapon == "m4":
-			# Let the M4 pose and impact convey the shot rather than shaking the whole view.
-			view_kick *= 0.58
-			recovery *= 1.35
 		shot_side = randf_range(-1.0, 1.0)
 		camera_rig.add_recoil(view_kick, shot_side * 0.35 * view_kick, recovery, WeaponHandling.feel(weapon))
 		if is_instance_valid(ride_vehicle):
@@ -1754,8 +1673,6 @@ func _clear_control_latches() -> void:
 
 
 func is_aiming() -> bool:
-	if practice_movement_only:
-		return false
 	if Boot.map_open or match_controls_locked or chat_controls_locked or overlay_locked or dying or fortify_lock \
 			or weapon.is_empty() or weapon == "chainsaw" or Weapons.is_melee(weapon) or _reloading:
 		return false
@@ -1769,11 +1686,11 @@ func _update_stance_inputs() -> bool:
 		_aim_latched = false
 	elif Input.is_action_just_pressed("weapon_aim"):
 		_aim_latched = not _aim_latched
-	if not crouch_toggle or chat_controls_locked or overlay_locked or _fixed_practice_stance():
+	if not crouch_toggle or chat_controls_locked or overlay_locked:
 		_crouch_latched = false
 	elif Input.is_action_just_pressed("crouch") and not _modal_held_actions.has(&"crouch"):
 		_crouch_latched = not _crouch_latched
-	return not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() \
+	return not chat_controls_locked and not overlay_locked \
 			and (_crouch_latched if crouch_toggle else (Input.is_action_pressed("crouch") and not _modal_held_actions.has(&"crouch")))
 
 
@@ -1811,10 +1728,6 @@ func _update_sprint(delta: float, moving: bool, crouching: bool, aiming: bool) -
 			recover = float(survival.tac_recover())
 		_tac_left = minf(_tac_left + delta * _tac_pool() / (TAC_RECOVER_TIME / SkillTrees.modifier("sprint_regen_mult")) * recover, _tac_pool())
 	return eligible and requested
-
-
-func _fixed_practice_stance() -> bool:
-	return practice_challenge and not practice_mobile_challenge
 
 
 ## Both hands on a ladder or a zipline: the weapon is put away until they let go.
@@ -2047,7 +1960,7 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	if _stand_hold:
 		if crouching:
@@ -2056,7 +1969,7 @@ func _physics_process(delta: float) -> void:
 			_stand_hold = false
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
-	var locked_move: bool = chat_controls_locked or overlay_locked or _fixed_practice_stance()
+	var locked_move: bool = chat_controls_locked or overlay_locked
 	if movement_tech:
 		crouching = movement_tech.filter_crouch(delta, crouching, net_sprinting, locked_move)
 	if stealth:
@@ -2114,7 +2027,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if not is_on_floor():
 			radial -= GRAVITY * delta
-		elif not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
+		elif not chat_controls_locked and not overlay_locked and not _modal_held_actions.has(&"jump") \
 				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()) \
 				and not stood_from_prone and not (stealth and stealth.blocks_jump()):
 			radial = JUMP_VELOCITY
@@ -2163,8 +2076,6 @@ func _physics_process(delta: float) -> void:
 		else:
 			_turning_from_sprint = false
 			Boot.face_direction(self, up, aim_forward)
-	elif _fixed_practice_stance():
-		Boot.face_direction(self, up, forward)
 	elif planar.length() > 0.2:
 		_ease_facing(up, planar, delta)
 	else:
@@ -2214,10 +2125,6 @@ func give_weapon(kind: String) -> void:
 
 
 func _set_weapon(kind: String) -> void:
-	if practice_movement_only and not kind.is_empty():
-		return
-	if practice_challenge and kind != "m4":
-		return
 	if kind == weapon or not has_weapon(kind):
 		return
 	_reloading = false

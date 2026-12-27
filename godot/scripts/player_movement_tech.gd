@@ -330,8 +330,6 @@ func _ensure_dive_action() -> void:
 func _jump_blocked() -> bool:
 	if body.get("chat_controls_locked") == true:
 		return true
-	if body.has_method("_fixed_practice_stance") and body._fixed_practice_stance():
-		return true
 	return body.get("_modal_held_actions") is Array and body._modal_held_actions.has(&"jump")
 
 

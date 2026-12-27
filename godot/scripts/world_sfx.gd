@@ -2,7 +2,6 @@ extends Node
 
 ## Foley, hit feedback, course cues and world audio. Weapon shots and reloads stay in gun_audio.gd.
 
-const COURSE_AUDIO := preload("res://scripts/course_audio.gd")
 const FOLDER := "res://audio/sfx/"
 ## Made by make_soundscape.py in that folder.
 const SOUNDSCAPE := "res://audio/soundscape/"
@@ -55,7 +54,6 @@ const COURSE_CUES := [
 	"course_finish", "course_expired", "medal_bronze", "medal_silver", "medal_gold",
 ]
 const COURSE_DB := -10.0
-const COURSE_SCENES: Array[String] = []
 
 ## What the ground of a map is made of, where nothing on the ground itself says so.
 const MAP_FLOORS := {
@@ -111,7 +109,6 @@ var _pool_surface: Array[AudioStreamPlayer3D] = []
 var _next_surface := 0
 var _casing_clips: Dictionary = {}
 var _scene_path := ""
-var _course_scene: Node
 
 
 func _ready() -> void:
@@ -131,7 +128,6 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_watch_course()
 	_groan_playing = 0
 	for voice in _pool_3d:
 		if voice.playing and voice.stream in _takes["zombie_groan"]:
@@ -392,7 +388,7 @@ func headshot_tick() -> void:
 	mark("headshot")
 
 
-## One of COURSE_CUES, for the timed challenges. They are tuned to each other, so nothing varies them.
+## One of COURSE_CUES, for the open-world trial courses. They are tuned to each other, so nothing varies them.
 func play_course(cue: String) -> void:
 	if silent or not _streams.has(cue):
 		return
@@ -444,10 +440,8 @@ func _classify(collider: Variant, at: Vector3) -> String:
 			return "metal"
 		if "concrete" in label or "asphalt" in label or "pave" in label or "tarmac" in label:
 			return "concrete"
-		if "dirt" in label or "soil" in label or "earth" in label or "rangefloor" in label:
+		if "dirt" in label or "soil" in label or "earth" in label:
 			return "dirt"
-		if node.is_in_group("range_targets"):
-			return "metal"
 		var made: Script = node.get_script()
 		if made and MAP_FLOORS.has(made.resource_path.get_file()):
 			return MAP_FLOORS[made.resource_path.get_file()]
@@ -696,15 +690,6 @@ func _wav_from(wave: PackedFloat32Array) -> AudioStreamWAV:
 	made.mix_rate = MIX
 	made.data = bytes
 	return made
-
-
-## The timed challenges run themselves. A listener follows each one and voices what happens.
-func _watch_course() -> void:
-	var scene := get_tree().current_scene
-	if scene and scene != _course_scene:
-		_course_scene = scene
-		if scene.scene_file_path in COURSE_SCENES:
-			scene.add_child(COURSE_AUDIO.new())
 
 
 func _sync_ambience() -> void:

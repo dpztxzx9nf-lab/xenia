@@ -9,14 +9,18 @@ const SHOULDER := 0.88
 const AIM_SHOULDER := 0.97
 const AIM_PIVOT_DROP := 0.02
 const TILT_MOST := 0.030  # radians
-const LAG := 18.0
+const FOLLOW_FLAT := 34.0
+const FOLLOW_UP := 15.0
+const FOLLOW_SNAP := 2.6
 const AIM_LAG := 10.0
 const FRAMING_RESPONSE := 24.0
 const CROUCH_DROP := 0.30
 const DOWNED_DROP := 0.78
-const LANDING_SETTLE := 0.32
+const LANDING_SETTLE := 0.36
+const TECH_DROP_LAG := 26.0
 const NORMAL_FOV := 80.0
 const AIM_FOV := 66.0
+const SPRINT_FOV := 82.5
 const TAC_SPRINT_FOV := 86.0
 const MOUSE_SENSITIVITY := 0.0025
 const REMOTE_EDGE_MARGIN := 24.0
@@ -36,7 +40,7 @@ const MIN_CAMERA_CLEARANCE := 0.32
 const WORLD_COLLISION_MASK := 1
 const PLAYER_ONLY_LAYER := 1 << 5  # keeps players off a ledge; shots pass, so aim does too
 const CAMERA_CLEARANCE_RADIUS := 0.30
-const CAMERA_RETURN_SPEED := 14.0
+const CAMERA_RETURN_SPEED := 12.0
 const AVATAR_HIDE_DISTANCE := 1.02
 const AVATAR_SHOW_DISTANCE := 1.20
 const AVATAR_HIDE_REACH := 0.54
@@ -106,6 +110,8 @@ var _landing_amplitude := 0.0
 var _landing_drop := 0.0
 var _tech_drop := 0.0
 var _tech_roll := 0.0
+var _tech_drop_goal := 0.0
+var _tech_roll_goal := 0.0
 ## Leaning out of cover, set by ads_lean_controller.gd: metres in the scene, and radians.
 var lean_offset := Vector3.ZERO
 var lean_roll := 0.0
@@ -464,8 +470,8 @@ func _reframe() -> void:
 
 
 func set_move_tech(drop: float, roll: float) -> void:
-	_tech_drop = maxf(drop, 0.0)
-	_tech_roll = roll
+	_tech_drop_goal = maxf(drop, 0.0)
+	_tech_roll_goal = roll
 
 
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
@@ -492,7 +498,12 @@ func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 			_framing.y = maxf(_framing.y, WeaponSights.zoomed(float(Settings.get_value("fov_first")), 1.6))
 			_framing_velocity.y = 0.0
 	else:
-		fov += (AIM_FOV if aiming else (TAC_SPRINT_FOV if tactical_sprint else NORMAL_FOV)) - NORMAL_FOV
+		if aiming:
+			fov += AIM_FOV - NORMAL_FOV
+		elif tactical_sprint:
+			fov += TAC_SPRINT_FOV - NORMAL_FOV
+		elif target and target.get("net_sprinting") == true:
+			fov += SPRINT_FOV - NORMAL_FOV
 	fov = clampf(fov, 5.0, 130.0)
 	if eyes:
 		# The weapon is held right up to the eye, so draw closer things while aiming.
@@ -537,7 +548,7 @@ func _advance_framing(delta: float) -> void:
 	_framing_velocity = (_framing_velocity - response * step) * decay
 	camera.fov = _punched_fov()
 	_landing_age = minf(_landing_age + delta, LANDING_SETTLE)
-	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.055, _landing_age) * (1.0 - smoothstep(0.055, LANDING_SETTLE, _landing_age))
+	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.048, _landing_age) * (1.0 - smoothstep(0.070, LANDING_SETTLE, _landing_age))
 
 
 func _process(delta: float) -> void:
@@ -563,7 +574,9 @@ func _physics_process(delta: float) -> void:
 	_shake_pitch = lerpf(_shake_pitch, 0.0, settle_shake)
 	_shake_yaw = lerpf(_shake_yaw, 0.0, settle_shake)
 	var want := target.global_position
-	_follow = _follow.lerp(want, 1.0 - exp(-LAG * delta))
+	_follow_target(want, delta)
+	_tech_drop = lerpf(_tech_drop, _tech_drop_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
+	_tech_roll = lerpf(_tech_roll, _tech_roll_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
 	var want_aim := 1.0 if _is_aiming and String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
@@ -673,6 +686,18 @@ func _shoulder_point(heading: Vector3, look_pitch: float, blend: float) -> Vecto
 	# Do not let the armed/crouched orbit put the lens under the player's floor.
 	var clearance := (spot - (target.global_position if target else _follow)).dot(_up)
 	return spot + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
+
+
+func _follow_target(want: Vector3, delta: float) -> void:
+	# Planar follow stays tight so strafing never trails. Vertical follow eases stairs and slopes.
+	if delta <= 0.0 or _follow.distance_squared_to(want) > FOLLOW_SNAP * FOLLOW_SNAP:
+		_follow = want
+		return
+	var offset := want - _follow
+	var rise := _up * offset.dot(_up)
+	var flat := offset - rise
+	_follow += flat * (1.0 - exp(-FOLLOW_FLAT * delta))
+	_follow += rise * (1.0 - exp(-FOLLOW_UP * delta))
 
 
 func _transport_up(new_up: Vector3) -> void:

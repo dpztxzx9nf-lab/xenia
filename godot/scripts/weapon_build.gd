@@ -394,6 +394,24 @@ func apply_finish(kind: String, finish: String) -> bool:
 	return true
 
 
+## Save a finish from the bench at once. Other parts that are not saved yet stay as they are.
+func equip_finish(kind: String, finish: String) -> bool:
+	var before := current(kind)
+	var draft := working(kind)
+	var drafted := _drafts.has(kind)
+	var done := apply_finish(kind, finish)
+	if not supports(kind):
+		return done
+	if done:
+		draft["finish"] = finish
+	else:
+		_saved[kind] = before
+	if drafted and draft != current(kind):
+		_drafts[kind] = draft
+		changed.emit()
+	return done
+
+
 func apply_part(kind: String, category: String, value: String) -> bool:
 	if not supports(kind):
 		return false

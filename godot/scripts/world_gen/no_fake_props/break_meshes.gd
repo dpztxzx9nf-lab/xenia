@@ -8,7 +8,7 @@ extends RefCounted
 const Kit := preload("res://scripts/map_kit.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
-const FENCE_TALL := {&"picket": 1.1, &"plank": 1.45}
+const FENCE_TALL := {&"picket": 1.1, &"plank": 1.45, &"split": 1.2, &"field": 1.3}
 const LOCKER := Vector3(0.92, 1.9, 0.5)
 const TOOLBOX := Vector3(0.64, 0.34, 0.32)
 const DUMPSTER := Vector3(1.9, 1.24, 1.1)
@@ -180,6 +180,9 @@ static func fence(style: StringName, long: float, tint: Color, last: bool) -> Me
 
 static func _draw_fence(kit: Kit, style: StringName, long: float, tint: Color, last: bool) -> void:
 	var half := long * 0.5
+	if style in [&"split", &"field"]:
+		_draw_rails(kit, style, long, tint, last)
+		return
 	var tall: float = FENCE_TALL[style]
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 5
@@ -206,6 +209,20 @@ static func _draw_fence(kit: Kit, style: StringName, long: float, tint: Color, l
 		else:
 			var high := tall - dice.randf_range(0.0, 0.14)
 			kit.box(Vector3(x, high * 0.5 + 0.03, 0), Vector3(wide, high - 0.06, 0.04), tint.darkened(dice.randf_range(0.0, 0.2)), Basis(Vector3.BACK, dice.randf_range(-0.025, 0.025)))
+
+
+## The open kinds of the countryside, two rails between posts, as in world_prop_shapes.gd.
+static func _draw_rails(kit: Kit, style: StringName, long: float, tint: Color, last: bool) -> void:
+	var half := long * 0.5
+	var split := style == &"split"
+	var wide := 0.2 if split else 0.14
+	var posts: Array[float] = [-half + (0.15 if split else 0.0)]
+	if split or last:
+		posts.append(half - (0.15 if split else 0.0))
+	for x in posts:
+		kit.box(Vector3(x, 0.3 if split else 0.45, 0), Vector3(wide, 1.8 if split else 1.7, wide), P.TIMBER_DARK if split else P.TIMBER)
+	for y: float in [0.48, 0.93] if split else [0.5, 1.05]:
+		kit.box(Vector3(0, y, 0), Vector3(long, 0.17 if split else 0.13, 0.12 if split else 0.06), tint)
 
 
 ## The posts snapped off, and a few planks still standing knee-high.

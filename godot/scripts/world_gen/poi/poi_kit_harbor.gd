@@ -76,6 +76,8 @@ static func _upper_yard(b: PoiBuilder) -> void:
 	for k in 6:
 		container(b, 22.0 + (k % 3) * 13.2, 0.08, 62.0 + floori(k / 3.0) * 18.0, 0.0 if k % 2 else 90.0, tints[k])
 	container(b, 22, 2.72, 62, 90, P.CREAM)
+	for x: float in [66.0, 70.0]:
+		container(b, x, b.survey(Rect2(x - 1.3, 56.0, 2.6, 12.0)).y - 0.05, 62.0, 90.0, P.RUST if x < 68.0 else P.TEAL)
 	b.group(&"Trees")
 	for spot: Vector2 in [Vector2(-44, -10), Vector2(-46, 14), Vector2(42, 6), Vector2(48, 30), Vector2(-20, 104), Vector2(18, 110)]:
 		PoiParts.tree(b, spot.x, spot.y, 1.1)
@@ -125,9 +127,9 @@ static func _quay(b: PoiBuilder) -> void:
 	container(b, -60, top, 288, 8, tints[7])
 	container(b, -42, top, 284, 90, tints[1])
 	for k in 5:
-		PoiParts.crate(b, -46.0 + k * 1.7, top, 318.0 + (k % 2) * 1.2, 1.2, P.TIMBER_LIGHT if k % 2 else P.TIMBER, k * 13.0)
+		PoiParts.crate(b, -46.0 + k * 1.7, top, 318.0 + (k % 2) * 1.2, k * 13.0)
 	for k in 4:
-		PoiParts.barrel(b, 24.0 + k * 0.8, top, 320.0, P.SKY if k % 2 else P.RED)
+		PoiParts.barrel(b, 24.0 + k * 0.8, top, 320.0, k * 50.0)
 	_lobster_pots(b, -34, top, 322)
 	for x: float in [-50.0, 12.0, 56.0]:
 		b.push(0, top, 0)
@@ -180,8 +182,8 @@ static func warehouse(b: PoiBuilder, title: String, accent: Color) -> void:
 		front.append(PoiParts.gap(x, 5.2, 4.2))
 	var back := [PoiParts.gap(0, 5.2, 4.2)]
 	for x: float in [-11.0, -6.6, 6.6, 11.0]:
-		back.append(PoiParts.window(x, 3.4, 2.2, 1.4))
-	var side := [PoiParts.window(-4.4, 3.4, 2.2, 1.4), PoiParts.window(4.4, 3.4, 2.2, 1.4)]
+		back.append(PoiParts.clear_window(x, 3.4, 2.2, 1.4))
+	var side := [PoiParts.clear_window(-4.4, 3.4, 2.2, 1.4), PoiParts.clear_window(4.4, 3.4, 2.2, 1.4)]
 	PoiParts.walls(b, wide, deep, tall, accent, front, back, side, side, P.WHITE)
 	b.push(0, tall, 0)
 	PoiParts.gable(b, wide, deep, 4.0, P.STEEL_DARK, accent, P.WHITE, 0.9)
@@ -208,9 +210,9 @@ static func warehouse(b: PoiBuilder, title: String, accent: Color) -> void:
 		b.skin = Coat.MATTE
 	b.use(was)
 	for k in 3:
-		PoiParts.crate(b, -12.5, 0, -6.0 + k * 1.9, 1.5, P.TIMBER_LIGHT, k * 7.0)
-		PoiParts.crate(b, 12.4, 0, -5.0 + k * 1.9, 1.4, P.TIMBER, -k * 9.0)
-	PoiParts.crate(b, -12.5, 1.5, -5.0, 1.3, P.TEAL, 14)
+		PoiParts.crate(b, -12.5, 0, -6.0 + k * 1.9, k * 7.0)
+		PoiParts.crate(b, 12.4, 0, -5.0 + k * 1.9, -k * 9.0)
+	PoiParts.crate(b, -12.5, PoiParts.CRATE, -5.0, 14)
 	b.pop()
 	# Ramps up to the dock at one end, and to the back door.
 	var slope := dock / 0.3
@@ -234,11 +236,17 @@ static func _bay(b: PoiBuilder, x: float, z: float, yaw: float, raised: float) -
 	b.pop()
 
 
-## A shipping container, 12 m long, with ribbed sides and doors at +x.
+## A shipping container, 12 m long, with ribbed sides. The live world hangs the doors at +x,
+## with an empty bay behind them.
 static func container(b: PoiBuilder, x: float, y: float, z: float, yaw: float, tint: Color) -> void:
 	b.push(x, y, z, yaw)
-	b.box(Vector3(0, 1.32, 0), Vector3(12.0, 2.5, 2.4), tint)
-	b.solid_box(Vector3(0, 1.32, 0), Vector3(12.2, 2.64, 2.5))
+	b.box(Vector3(-0.85, 1.32, 0), Vector3(10.3, 2.5, 2.4), tint)
+	b.solid_box(Vector3(-0.9, 1.32, 0), Vector3(10.4, 2.64, 2.5))
+	for part: Array in [[Vector3(5.2, 1.32, 1.15), Vector3(1.8, 2.5, 0.1)], [Vector3(5.2, 1.32, -1.15), Vector3(1.8, 2.5, 0.1)],
+			[Vector3(5.2, 2.53, 0), Vector3(1.8, 0.1, 2.3)], [Vector3(5.2, 0.13, 0), Vector3(1.8, 0.12, 2.3)]]:
+		b.block(part[0], part[1], tint)
+	b.box(Vector3(4.33, 1.32, 0), Vector3(0.04, 2.3, 2.2), P.CHARCOAL)
+	b.hang(&"shipping", Vector3(6.02, 0.19, 0), 90.0, [[Vector3(0, 1.14, 0), Vector3(2.2, 2.28, 0.12)]], {"tint": tint})
 	for px: float in [-5.95, 5.95]:
 		for pz: float in [-1.17, 1.17]:
 			b.box(Vector3(px, 1.32, pz), Vector3(0.2, 2.64, 0.2), tint.darkened(0.25))
@@ -249,9 +257,6 @@ static func container(b: PoiBuilder, x: float, y: float, z: float, yaw: float, t
 	for k in 19:
 		for pz: float in [-1.0, 1.0]:
 			b.box(Vector3(-5.4 + k * 0.6, 1.32, pz * 1.22), Vector3(0.28, 2.2, 0.08), tint.lightened(0.07))
-	for pz: float in [-0.85, -0.25, 0.25, 0.85]:
-		b.box(Vector3(6.05, 1.32, pz), Vector3(0.06, 2.3, 0.07), P.STEEL)
-	b.box(Vector3(6.02, 1.32, 0), Vector3(0.06, 2.3, 0.05), tint.darkened(0.35))
 	b.use(was)
 	b.pop()
 
@@ -316,7 +321,7 @@ static func _pier_head(b: PoiBuilder, top: float) -> void:
 		b.push(0, top, 0)
 		_quay_lamp(b, PIER_X + spot.x, z + spot.y)
 		b.pop()
-	PoiParts.crate(b, PIER_X - 9, top, z + 2.6, 1.1, P.TIMBER, 20)
+	PoiParts.crate(b, PIER_X - 9, top, z + 2.6, 20)
 	_lobster_pots(b, PIER_X - 7, top, z - 2.8)
 
 
@@ -358,8 +363,10 @@ static func crane(b: PoiBuilder) -> void:
 	b.push(0, 6.9, 0, 28)
 	b.block(Vector3(0, 1.3, -0.8), Vector3(2.6, 2.6, 3.6), P.MUSTARD)
 	b.block(Vector3(1.9, 1.3, 0.7), Vector3(1.4, 2.0, 1.8), P.WHITE)
-	b.box(Vector3(1.9, 1.6, 1.62), Vector3(1.2, 1.1, 0.06), P.PANE)
-	b.box(Vector3(2.62, 1.6, 0.7), Vector3(0.06, 1.1, 1.4), P.PANE)
+	PoiParts.shallow_window(b, Vector3(1.9, 1.05, 1.6), Vector2(1.2, 1.1))
+	b.push(2.6, 0, 0.7, 90)
+	PoiParts.shallow_window(b, Vector3(0, 1.05, 0), Vector2(1.4, 1.1))
+	b.pop()
 	b.block(Vector3(0, 1.0, -3.2), Vector3(2.8, 1.8, 1.4), P.CHARCOAL)
 	var tip := Vector3(0, 12.0, 15.0)
 	for way: float in [-1.0, 1.0]:
@@ -460,16 +467,18 @@ static func lighthouse(b: PoiBuilder, tall: float, radius: float, stripe: Color,
 	b.solid_box(Vector3(0, 1.4, radius + 0.35), Vector3(1.9, 2.8, 1.3))
 	b.use(Tier.DETAIL)
 	b.box(Vector3(0, 1.15, radius + 1.0), Vector3(1.15, 2.2, 0.1), P.NAVY)
-	b.box(Vector3(0, 1.75, radius + 1.05), Vector3(0.7, 0.6, 0.06), P.PANE_WARM)
 	b.box(Vector3(0, 2.9, radius + 0.45), Vector3(2.2, 0.2, 1.7), stripe)
-	b.box(Vector3(0.42, 1.1, radius + 1.07), Vector3(0.08, 0.18, 0.08), P.MUSTARD)
+	b.pop()
+	# Nobody gets in, and it says so: a plate is welded over the door.
+	b.push(0, 0, radius + 1.03)
+	PoiParts.nail_shut(b, Rect2(-0.575, 0.05, 1.15, 2.2), &"steel")
 	b.pop()
 	for k in 3:
 		var part := 0.28 + k * 0.24
 		var out := lerpf(radius, neck, pow(part, 0.8))
 		b.push(0, lerpf(plinth_top, tall, part), 0, k * 90.0)
 		b.box(Vector3(0, 0, out - 0.05), Vector3(0.95, 1.4, 0.34), P.STONE_LIGHT)
-		b.box(Vector3(0, 0, out + 0.08), Vector3(0.66, 1.1, 0.14), P.PANE)
+		PoiParts.shallow_window(b, Vector3(0, -0.55, out + 0.12), Vector2(0.66, 1.1))
 		b.pop()
 	b.lamp(Vector3(0, y + 0.6 + glass * 0.5, 0), 12.0, 1.4)
 	b.beacon(Vector3(0, y + 0.6 + glass * 0.5, 0))

@@ -62,6 +62,8 @@ var origin: WorldOrigin
 var collision_only := false
 ## The doors and panes of every place worked out so far, as PoiBuilder.openings.
 var openings: Dictionary[StringName, Array] = {}
+## And its crates, drums and the like, as PoiBuilder.live.
+var live: Dictionary[StringName, Array] = {}
 
 var _sites: Array[Site] = []
 var _view := Vector2.INF
@@ -244,6 +246,7 @@ func _work(site: Site, wants: int) -> void:
 func _collect(site: Site) -> void:
 	site.task = -1
 	openings[site.pad["id"]] = site.built.openings
+	live[site.pad["id"]] = site.built.live
 	# Whoever asked may have moved on while it was being worked out.
 	site.waiting = site.asked & site.wants & ~site.has()
 	if site.waiting == 0:

@@ -25,6 +25,8 @@ var spot := Vector3.ZERO
 var yaw := 0.0
 var grounded := false
 var looted := false
+## How likely there is anything in it at all.
+var spare := 1.0
 
 var _hinge: Node3D
 

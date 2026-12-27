@@ -92,6 +92,8 @@ var landmarks: Dictionary[StringName, Node3D] = {}
 var ladders: Dictionary[StringName, Ladder] = {}
 var ziplines: Dictionary[StringName, Zipline] = {}
 var stores: Stores
+## Optional. Puts up the crates and drums of the landmarks: no_fake_props.gd.
+var no_fake: Node3D
 var hud: LootHud
 var dish: Node3D
 
@@ -254,6 +256,8 @@ func _raise(id: StringName, at: Vector2, draw: Callable, step: StringName) -> vo
 	for body: Node in solids.get_children():
 		body.add_to_group(step)
 	root.add_child(solids)
+	if no_fake:
+		no_fake.hang_all(id, b, _origin)
 
 
 ## A place in the builder's current space, in world metres.
@@ -441,7 +445,7 @@ func _draw_radar(b: PoiBuilder) -> void:
 		for yaw: float in [0.0, 90.0, 270.0]:
 			b.push(0, y, 0, yaw)
 			b.box(Vector3(0, 0, 3.03), Vector3(1.3, 1.7, 0.16), P.WHITE)
-			b.box(Vector3(0, 0, 3.09), Vector3(1.0, 1.4, 0.12), P.PANE)
+			PoiParts.shallow_window(b, Vector3(0, -0.7, 3.12), Vector2(1.0, 1.4))
 			b.pop()
 	b.use(Tier.SKYLINE)
 	b.block(Vector3(0, top - 0.2, 2.75), Vector3(13, 0.4, 11.5), P.CONCRETE)
@@ -563,12 +567,12 @@ func _draw_hangar(b: PoiBuilder) -> void:
 	for x: float in [-10.65, -7.35]:
 		b.box(Vector3(x, 1.6, -7.05), Vector3(0.3, 3.2, 0.12), P.MUSTARD.darkened(0.25))
 	b.use(Tier.SHELL)
-	PoiParts.crate(b, 13.6, 0.08, -4.6, 1.6, P.TIMBER_DARK, 8)
-	PoiParts.crate(b, 13.4, 0.08, -2.4, 1.3, P.TIMBER_DARK, -14)
-	PoiParts.crate(b, -13.6, 0.08, 8.6, 1.5, P.TIMBER_DARK, 20)
-	PoiParts.crate(b, 6.0, 0.08, -12.0, 1.5, P.TIMBER_DARK, 33)
+	PoiParts.crate(b, 13.6, 0.08, -4.6, 8)
+	PoiParts.crate(b, 13.4, 0.08, -2.4, -14)
+	PoiParts.crate(b, -13.6, 0.08, 8.6, 20)
+	PoiParts.crate(b, 6.0, 0.08, -12.0, 33)
 	for k in 3:
-		PoiParts.barrel(b, 14.6, 0.08, 4.0 + k * 0.9, P.RUST)
+		PoiParts.barrel(b, 14.6, 0.08, 4.0 + k * 0.9, k * 50.0)
 	_store(b, CrateMesh.Kind.SUPPLY, Vector3(1.0, 0.1, -19.4), 0.0)
 	_store(b, CrateMesh.Kind.AMMO, Vector3(-3.0, 0.1, -19.4), 0.0)
 	_store(b, CrateMesh.Kind.MED, Vector3(13.6, 0.1, -14.0), -90.0)
@@ -620,8 +624,8 @@ func _draw_freighter(b: PoiBuilder) -> void:
 	PoiKitHarbor.container(b, -5.3, deck, 9.0, 90.0, P.RED)
 	PoiKitHarbor.container(b, -5.3, deck + 2.64, 9.4, 90.0, P.CREAM)
 	_open_box(b, 0.0, deck, 9.0, P.GREEN)
-	PoiParts.crate(b, 4.4, deck, 3.4, 1.2, P.TIMBER_LIGHT, 12)
-	PoiParts.crate(b, 2.6, deck, -26.4, 1.3, P.TIMBER, -20)
+	PoiParts.crate(b, 4.4, deck, 3.4, 12)
+	PoiParts.crate(b, 2.7, deck, -23.3, -20)
 	b.use(Tier.SKYLINE)
 	for z: float in [-28.0, 17.0]:
 		b.drum(Vector3(-2.2, deck - 0.3, z), 0.42, 15.0, P.ORANGE, 10)
@@ -823,8 +827,8 @@ func _pocket(b: PoiBuilder, top: float, wide: float) -> void:
 	b.box(Vector3(-43.95, foot + tall * 0.5, 0), Vector3(0.12, tall, wide * 2.0 - 1.0), LINING)
 	b.box(Vector3(-37.5, foot + tall * 0.5, wide - 0.53), Vector3(13.0, tall, 0.06), LINING)
 	b.box(Vector3(-37.5, foot + tall * 0.5, -wide + 0.53), Vector3(13.0, tall, 0.06), LINING)
-	PoiParts.barrel(b, -28.4, b.ground(-28.4, -3.6), -3.6, P.RUST)
-	PoiParts.crate(b, -26.6, b.ground(-26.6, -3.8), -3.8, 1.2, P.TIMBER_DARK, 16)
+	PoiParts.barrel(b, -28.4, b.ground(-28.4, -3.6), -3.6)
+	PoiParts.crate(b, -26.6, b.ground(-26.6, -3.8), -3.8, 16)
 	_store(b, CrateMesh.Kind.SUPPLY, Vector3(-41.6, b.ground(-41.6, -1.5), -1.5), 90.0)
 
 

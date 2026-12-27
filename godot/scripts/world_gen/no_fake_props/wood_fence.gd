@@ -75,6 +75,11 @@ func ground(from: Vector3, to: Vector3) -> void:
 	_stand(true)
 
 
+## Whether its own planks are drawn, or somebody else draws them until it breaks.
+func draw(on: bool) -> void:
+	_shown.visible = on
+
+
 func tall() -> float:
 	return Meshes.FENCE_TALL[style]
 

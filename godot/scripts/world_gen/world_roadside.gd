@@ -34,13 +34,9 @@ static func furnish(field: WorldField, segments: PackedInt32Array, middle_x: flo
 		var step: int = i - road["first"]
 		var last: int = road["count"] - 1
 		var here := roads.point(i)
-		var away := _to_town(field, here)
 		for way: float in [-1.0, 1.0]:
 			if kind != WorldRoadSplines.Kind.GRAVEL and roads.pullout_at(i) == 0.0 and _drops(field, i, way):
 				_span(found, &"rail", field, i, way * (roads.half[i] + RAIL_OFF), middle_x, middle_z, false)
-			# Fences stop short of the town itself.
-			elif kind != WorldRoadSplines.Kind.FIRE_ROAD and away > 210.0 and away < FENCE_REACH and step % 40 < 33 and _farmland(field, here):
-				_span(found, &"fence", field, i, way * (roads.half[i] + FENCE_OFF), middle_x, middle_z, true)
 		if kind != WorldRoadSplines.Kind.HIGHWAY:
 			continue
 		if (step % SIGN_EVERY == 40) or step == last - 30:
@@ -51,6 +47,26 @@ static func furnish(field: WorldField, segments: PackedInt32Array, middle_x: flo
 			var front := Vector3(-out.z, 0, out.x)
 			_add(found, &"sign", Transform3D(Basis(Vector3.UP.cross(front), Vector3.UP, front), Vector3(x - middle_x, field.soil_at(x, z), z - middle_z)))
 	return found
+
+
+## The field fences along every road, in world metres, for WorldPropLayout. They stop short of
+## the town itself, and of wherever there is a guardrail.
+static func fences(field: WorldField) -> Array:
+	var found: Dictionary[StringName, Array] = {}
+	var roads := field.roads
+	for road in roads.lines:
+		if road["kind"] == WorldRoadSplines.Kind.FIRE_ROAD:
+			continue
+		for step in range(0, road["count"] - 1):
+			var i: int = road["first"] + step
+			var here := roads.point(i)
+			var away := _to_town(field, here)
+			if away <= 210.0 or away >= FENCE_REACH or step % 40 >= 33 or not _farmland(field, here):
+				continue
+			for way: float in [-1.0, 1.0]:
+				if road["kind"] == WorldRoadSplines.Kind.GRAVEL or roads.pullout_at(i) != 0.0 or not _drops(field, i, way):
+					_span(found, &"fence", field, i, way * (roads.half[i] + FENCE_OFF), 0.0, 0.0, true)
+	return found.get(&"fence", [])
 
 
 static func seen_from(id: StringName) -> float:

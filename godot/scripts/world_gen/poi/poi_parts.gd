@@ -7,6 +7,7 @@ extends RefCounted
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
 const Coat := PoiMaterials.Coat
+const DARK := Color("1a2e48")  # A room with no light on.
 const WALL := 0.3
 ## Stairs climb at this rise over run; a character can stand on 1.0.
 const STAIR := 0.72
@@ -14,6 +15,7 @@ const STAIR := 0.72
 
 # Openings, in the plane of a wall: x from its middle, y from its foot.
 
+## A window onto a room nobody can enter. Its glass breaks like any other.
 static func window(x: float, y: float, w: float, h: float, lit := false) -> Dictionary:
 	return {"kind": &"window", "at": Rect2(x - w * 0.5, y, w, h), "lit": lit, "clear": false}
 
@@ -21,11 +23,6 @@ static func window(x: float, y: float, w: float, h: float, lit := false) -> Dict
 ## A window you can see through, for a place with an inside.
 static func clear_window(x: float, y: float, w: float, h: float) -> Dictionary:
 	return {"kind": &"window", "at": Rect2(x - w * 0.5, y, w, h), "lit": false, "clear": true}
-
-
-## A window onto a room nobody can enter, whose glass still breaks.
-static func room_window(x: float, y: float, w: float, h: float, lit := false) -> Dictionary:
-	return {"kind": &"window", "at": Rect2(x - w * 0.5, y, w, h), "lit": lit, "clear": false, "breaks": true}
 
 
 ## A door that never opens, sealed with "boards" or a welded "steel" plate.
@@ -92,37 +89,10 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 	var mid := r.get_center()
 	var kind: StringName = hole["kind"]
 	if kind == &"window":
-		var back := Vector3(mid.x, mid.y, -0.2)
-		if hole["clear"] or hole.get("breaks", false):
-			b.opening(&"pane", Vector3(mid.x, r.position.y, -0.15), r.size, P.PANE_LIGHT, {"trim": trim})
-			_surround(b, r, trim, true)
-			if not hole["clear"]:
-				_dark_room(b, r, hole["lit"])
-			return
-		b.solid_box(back, Vector3(r.size.x, r.size.y, 0.06))
-		if hole["lit"]:
-			b.skin = Coat.GLOW
-			b.box(back, Vector3(r.size.x, r.size.y, 0.06), P.PANE_WARM)
-			b.skin = Coat.MATTE
-		else:
-			# Two rooms in three have a light on after dark.
-			b.skin = Coat.PANE if posmod(roundi(mid.x * 3.0) + roundi(mid.y * 5.0), 3) > 0 else Coat.MATTE
-			b.box(back, Vector3(r.size.x, r.size.y, 0.06), P.PANE)
-			b.skin = Coat.MATTE
-			# One bold slanted glint, the way the art style draws glass.
-			var was := b.use(Tier.DETAIL)
-			var lean := minf(r.size.x, r.size.y) * 0.3
-			var x := r.position.x + r.size.x * 0.22
-			b.face([Vector3(x, r.position.y, -0.165), Vector3(x + r.size.x * 0.2, r.position.y, -0.165),
-				Vector3(x + r.size.x * 0.2 + lean, r.end.y, -0.165), Vector3(x + lean, r.end.y, -0.165)], back + Vector3.FORWARD, P.PANE_LIGHT)
-			b.use(was)
+		b.opening(&"pane", Vector3(mid.x, r.position.y, -0.15), r.size, P.PANE_LIGHT, {"trim": trim})
 		_surround(b, r, trim, true)
-		var was_tier := b.use(Tier.DETAIL)
-		for k in range(1, maxi(roundi(r.size.x / 1.3), 1)):
-			b.box(Vector3(r.position.x + r.size.x * k / maxi(roundi(r.size.x / 1.3), 1), mid.y, -0.13), Vector3(0.07, r.size.y, 0.08), trim)
-		if r.size.y > 1.1:
-			b.box(Vector3(mid.x, r.position.y + r.size.y * 0.62, -0.13), Vector3(r.size.x, 0.07, 0.08), trim)
-		b.use(was_tier)
+		if not hole["clear"]:
+			_dark_room(b, r, hole["lit"])
 	elif kind == &"door":
 		_surround(b, r, trim, false)
 		if live_seal(b):
@@ -141,13 +111,19 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 		b.opening(&"door", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"])
 
 
+## A window set on the face of a solid wall: glass that breaks, and a dark room painted behind it.
+static func shallow_window(b: PoiBuilder, foot: Vector3, size: Vector2, lit := false) -> void:
+	b.box(foot + Vector3(0, size.y * 0.5, 0.01), Vector3(size.x, size.y, 0.02), P.PANE_WARM if lit else DARK)
+	b.opening(&"pane", foot + Vector3(0, 0, 0.06), size, P.PANE_LIGHT)
+
+
 ## What is behind the glass of a room nobody can enter: a dim wall and half-drawn curtains.
 ## After dark the lamp in there shows, as it does in the other windows.
 static func _dark_room(b: PoiBuilder, r: Rect2, lit: bool) -> void:
 	var mid := r.get_center()
 	b.solid_box(Vector3(mid.x, mid.y, -0.27), Vector3(r.size.x, r.size.y, 0.06))
 	b.skin = Coat.GLOW if lit else Coat.PANE
-	b.box(Vector3(mid.x, mid.y, -0.27), Vector3(r.size.x, r.size.y, 0.06), P.PANE_WARM if lit else P.NAVY.darkened(0.35))
+	b.box(Vector3(mid.x, mid.y, -0.27), Vector3(r.size.x, r.size.y, 0.06), P.PANE_WARM if lit else DARK)
 	b.skin = Coat.MATTE
 	var was := b.use(Tier.DETAIL)
 	for way: float in [-1.0, 1.0]:
@@ -166,6 +142,12 @@ static func live_seal(b: PoiBuilder) -> bool:
 static func _seal(b: PoiBuilder, r: Rect2, how: StringName) -> void:
 	var mid := r.get_center()
 	b.opening(&"sealed", Vector3(mid.x, r.position.y, 0.0), r.size, P.STEEL if how == &"steel" else P.TIMBER, {"seal": how})
+	nail_shut(b, r, how)
+
+
+## The planks or the plate by themselves.
+static func nail_shut(b: PoiBuilder, r: Rect2, how: StringName) -> void:
+	var mid := r.get_center()
 	var was := b.use(Tier.DETAIL)
 	if how == &"steel":
 		var plate := Vector2(r.size.x + 0.34, r.size.y - 0.3)
@@ -509,22 +491,16 @@ static func tree(b: PoiBuilder, x: float, z: float, size := 1.0) -> void:
 	b.pop()
 
 
-static func crate(b: PoiBuilder, x: float, y: float, z: float, size := 1.0, tint := P.TIMBER_LIGHT, yaw := 0.0) -> void:
-	b.push(x, y, z, yaw)
-	var was := b.use(Tier.DETAIL)
-	b.block(Vector3(0, size * 0.5, 0), Vector3(size, size, size), tint)
-	for edge: float in [0.08, 0.92]:
-		b.box(Vector3(0, size * edge, 0), Vector3(size + 0.06, size * 0.14, size + 0.06), tint.darkened(0.22))
-	b.use(was)
-	b.pop()
+const CRATE := 1.02  # How tall one is, for the next to stand on.
+
+## A crate to pry open, about a metre each way.
+static func crate(b: PoiBuilder, x: float, y: float, z: float, yaw := 0.0) -> void:
+	b.hang(&"crate", Vector3(x, y, z), yaw, [[Vector3(0, CRATE * 0.5, 0), Vector3(1.0, CRATE, 1.0)]])
 
 
-static func barrel(b: PoiBuilder, x: float, y: float, z: float, tint := P.SKY) -> void:
-	var was := b.use(Tier.DETAIL)
-	b.drum(Vector3(x, y, z), 0.32, 0.95, tint, 10)
-	for h: float in [0.28, 0.62]:
-		b.turned([Vector2(0.32, 0), Vector2(0.355, 0.03), Vector2(0.32, 0.06)], 10, [tint.darkened(0.2)], Vector3(x, y + h, z))
-	b.use(was)
+## A fuel drum.
+static func barrel(b: PoiBuilder, x: float, y: float, z: float, yaw := 0.0) -> void:
+	b.hang(&"drum", Vector3(x, y, z), yaw, [[Vector3(0, 0.47, 0), Vector3(0.6, 0.94, 0.6)]])
 
 
 static func bollard(b: PoiBuilder, x: float, z: float, y := 0.0, tint := P.MUSTARD) -> void:

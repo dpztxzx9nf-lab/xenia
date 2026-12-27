@@ -112,7 +112,8 @@ func _check_where() -> void:
 
 
 func _check_search() -> void:
-	for box: SimBox in boxes():
+	# What the places themselves leave may be empty; qa_usable_props.gd looks at those.
+	for box: SimBox in boxes().filter(func(one: SimBox) -> bool: return one.spare >= 1.0 and one.style != &"toolbox"):
 		var named := "%s at %s %s" % [box.style, box.pad, box.spot.snappedf(0.1)]
 		await arrive(box)
 		await stand(box, 0.0, box.size_of().z * 0.5 + 0.8)

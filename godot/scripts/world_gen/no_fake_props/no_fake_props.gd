@@ -1,7 +1,7 @@
 extends Node3D
 ## What makes the open world's places answer back: doors that swing and can be broken down,
 ## boarded doors that have to be pried, windows that shatter, wooden fences that splinter, and
-## lockers, toolboxes and dumpsters to search.
+## lockers, crates, shipping containers and the like to search.
 ##
 ## Each player's own game keeps its own, as with the loot crates and the barrels, and nothing
 ## is sent. A friend walking up to a door that is shut here has already opened theirs, so this
@@ -20,6 +20,8 @@ const Boarded := preload("res://scripts/world_gen/no_fake_props/boarded_door.gd"
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+const KitBox := preload("res://scripts/world_gen/no_fake_props/kit_container.gd")
+const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
 const SimBox := preload("res://scripts/world_gen/simready/simready_container.gd")
 const Breakable := preload("res://scripts/world_gen/simready/simready_breakable.gd")
 const Loose := preload("res://scripts/world_gen/simready/simready_loose.gd")
@@ -57,7 +59,7 @@ const VOLUMES := {
 	"door_open": [-9.0, 30.0, 6.0], "door_shut": [-6.0, 40.0, 7.0], "door_bash": [-3.0, 60.0, 9.0], "door_burst": [0.0, 90.0, 12.0],
 	"glass": [-1.0, 90.0, 11.0], "splinter": [-1.0, 90.0, 11.0], "knock": [-6.0, 45.0, 7.0],
 	"locker": [-6.0, 32.0, 7.0], "toolbox": [-8.0, 26.0, 6.0], "dumpster": [-4.0, 44.0, 8.0],
-	"switch": [-9.0, 18.0, 5.0], "bulb": [-3.0, 60.0, 9.0],
+	"flap": [-9.0, 22.0, 5.0], "switch": [-9.0, 18.0, 5.0], "bulb": [-3.0, 60.0, 9.0],
 }
 ## What comes out of each kind of container, as [pickup, weight].
 const FINDS: Array[Array] = [
@@ -67,6 +69,8 @@ const FINDS: Array[Array] = [
 ]
 ## How often a weapon lies in there too, and the table of loot_rarity.gd it is rolled from.
 const GUN_CHANCE: Array[float] = [0.3, 0.1, 0.22]
+## What the kits leave about in heaps often has nothing in it, by the odds that it does.
+const SPARE: Dictionary[StringName, float] = {&"crate": 0.45, &"shipping": 0.75, &"ice_chest": 0.6, &"tent": 0.8, &"mailbox": 0.4, &"toolbox": 1.0}
 const GUN_TABLE: Array[String] = ["poi_crate", "poi_crate", "wreck"]
 
 var doors: Array[Door] = []
@@ -80,6 +84,8 @@ var debris: Debris
 var hud: LootHud
 ## Where what comes out of a container goes, so it is picked up like anything else.
 var loot: LootCrates
+## The keeper of the fuel drums, world_interactive_props.gd.
+var props: Node3D
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
 ## Optional. Called with where the player stands and the way they look, says how well something
@@ -93,6 +99,7 @@ var _settle_wait := 0.0
 var _mend_wait := 0.0
 var _solid_since: Dictionary[Node3D, int] = {}
 var _built: Dictionary[StringName, int] = {}  # How many openings of each place are done.
+var _hung: Dictionary[StringName, bool] = {}  # The places whose crates and drums stand.
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _offered: Node3D  # What the prompt was for on the last frame.
@@ -138,6 +145,7 @@ func _ready() -> void:
 			_voices.append(voice)
 	_warm_up()
 	_raise_openings(10000)
+	_hang_near()
 
 
 static func _stand(pad: Dictionary, spot: Vector2) -> Vector3:
@@ -199,6 +207,7 @@ func _physics_process(delta: float) -> void:
 	if _settle_wait <= 0.0:
 		_settle_wait = SETTLE_EVERY
 		_raise_openings(BUILD_EACH)
+		_hang_near()
 		_settle()
 		_mind_doors()
 	_ram(delta)
@@ -216,12 +225,12 @@ func shift_world(by: Vector3) -> void:
 # Putting it all up
 
 ## One length of fence between two places in here. It is set down when anyone comes near.
-func put_fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: Vector3, last: bool) -> Fence:
+func put_fence(id: StringName, style: StringName, paint: Color, from: Vector3, to: Vector3, last: bool, into: Node3D = self) -> Fence:
 	var fence := Fence.new()
 	fence.setup(id, style, paint, from, to, last)
 	fence.knocked.connect(func(_fence: Fence, at: Vector3) -> void: _play("knock", at))
 	fence.splintered.connect(_on_fence_splintered)
-	add_child(fence)
+	into.add_child(fence)
 	fences.append(fence)
 	return fence
 
@@ -272,6 +281,54 @@ func _raise_openings(most: int) -> void:
 			most -= 1
 			fit(id, row, base, done)
 		_built[id] = done
+
+
+## What a kit left to stand about in the places that are near, a place at a time.
+func _hang_near() -> void:
+	var here := to_local(_player.global_position)
+	var ready: Dictionary = _zone.pois.live
+	for id: StringName in ready:
+		if _hung.has(id) or _zone.pois.distance_to(id, here.x, here.z) > SETTLE_RANGE:
+			continue
+		_hung[id] = true
+		var pad: Dictionary = _zone.field.poi(id)
+		for row: Dictionary in ready[id]:
+			hang(id, row, Vector3(pad["x"], pad["height"], pad["z"]))
+
+
+## Everything that one kit left to stand about. `at` is where its middle is in here.
+func hang_all(id: StringName, b: PoiBuilder, at: Vector3) -> Array[Node3D]:
+	var made: Array[Node3D] = []
+	for row in b.live:
+		made.append(hang(id, row, at))
+	return made
+
+
+## One of them, exactly where the kit wants it: one crate may stand on another.
+func hang(id: StringName, row: Dictionary, at: Vector3) -> Node3D:
+	return put_at(id, row["kind"], Transform3D(Basis.IDENTITY, at) * (row["xf"] as Transform3D), row.get("tint", P.RED))
+
+
+func put_at(id: StringName, kind: StringName, stand: Transform3D, tint := P.RED, into: Node3D = self) -> Node3D:
+	var facing := stand.basis.get_euler().y
+	if kind == &"drum":
+		return props.put_barrel(id, stand, false, self, into)
+	var box: Searchable
+	if KitBox.STYLES.has(kind):
+		box = KitBox.new()
+		box.furnish(kind, id, stand, tint)
+	elif kind == &"toolbox":
+		box = Searchable.new()
+		box.setup(Searchable.Kind.TOOLBOX, id, stand.origin, facing, tint)
+	else:
+		box = SimBox.new()
+		box.furnish(kind, id, stand.origin, facing)
+	box.transform = stand
+	box.spare = SPARE[kind]
+	box.ground(stand.origin)
+	into.add_child(box)
+	containers.append(box)
+	return box
 
 
 ## Put the live door or pane into one opening that a building kit left. `base` is where the kit's
@@ -674,6 +731,9 @@ func search(container: Searchable) -> bool:
 	if not container.search():
 		return false
 	_play(container.cue(), to_global(container.mouth()))
+	if container.spare < 1.0 and dice.randf() > container.spare:
+		hud.toast("%s: Empty" % container.title(), Color("9AA7B8"))
+		return true
 	hud.toast("Searched %s" % container.title(), Color("9AA7B8"))
 	if loot == null:
 		return true

@@ -115,6 +115,7 @@ func _raise(row: Dictionary) -> void:
 		if opening["kind"] == &"sealed":
 			continue  # Pried or shot off like those in town.
 		(_now["doors"] if opening["kind"] == &"door" else _now["panes"]).append(live)
+	_now["containers"].append_array(_no_fake.hang_all(PAD, b, at))
 	stops.append(_now)
 	_now = {}
 

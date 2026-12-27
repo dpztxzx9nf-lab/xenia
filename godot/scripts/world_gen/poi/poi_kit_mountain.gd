@@ -224,7 +224,12 @@ static func _a_frame_glass(b: PoiBuilder, half: float, tall: float, front: bool,
 	var high := tall * 0.86
 	var low_half: float = room.call(low)
 	var high_half := maxf(room.call(high), 0.08)
-	b.prism([Vector2(-low_half, low), Vector2(low_half, low), Vector2(high_half, high), Vector2(-high_half, high)], 0.0, z, P.PANE, false)
+	b.prism([Vector2(-low_half, low), Vector2(low_half, low), Vector2(high_half, high), Vector2(-high_half, high)], 0.0, 0.015, PoiParts.DARK, false)
+	var corners := PackedVector3Array()
+	for part: Array in [[0.0, low_half], [high - low, high_half]]:
+		for spot: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(1, -0.03), Vector2(-1, -0.03)]:
+			corners.append(Vector3(spot.x * (part[1] as float), part[0], spot.y))
+	b.opening(&"pane", Vector3(0, low, z), Vector2(low_half * 2.0, high - low), P.PANE_LIGHT, {"corners": corners})
 	b.use(Tier.DETAIL)
 	b.box(Vector3(0, (low + high) * 0.5, z + 0.02), Vector3(0.16, high - low, 0.12), P.CREAM)
 	b.box(Vector3(0, low, z + 0.03), Vector3(low_half * 2.0 + 0.3, 0.18, 0.18), P.CREAM)
@@ -233,7 +238,6 @@ static func _a_frame_glass(b: PoiBuilder, half: float, tall: float, front: bool,
 		if low_half > 1.9:
 			var x := way * low_half * 0.5
 			b.box(Vector3(x, (low + tall * (1.0 - (absf(x) + 0.55) / half)) * 0.5, z + 0.02), Vector3(0.12, tall * (1.0 - (absf(x) + 0.55) / half) - low, 0.1), P.CREAM)
-			b.face([Vector3(x - 0.5, low + 0.1, z + 0.012), Vector3(x + 0.1, low + 0.1, z + 0.012), Vector3(x + 0.35, low + 1.3, z + 0.012), Vector3(x - 0.05, low + 1.3, z + 0.012)], Vector3.ZERO, P.PANE_LIGHT)
 	var mid := lerpf(low, high, 0.5)
 	b.box(Vector3(0, mid, z + 0.02), Vector3((room.call(mid) as float) * 2.0, 0.12, 0.1), P.CREAM)
 	if front:
@@ -241,7 +245,7 @@ static func _a_frame_glass(b: PoiBuilder, half: float, tall: float, front: bool,
 			b.box(Vector3(way * (door_wide * 0.5 + 0.09), 1.15, 0.03), Vector3(0.18, 2.3, 0.2), P.CREAM)
 			if half > 4.0:
 				b.box(Vector3(way * half * 0.42, 1.45, 0.02), Vector3(1.3, 1.2, 0.1), P.CREAM)
-				b.box(Vector3(way * half * 0.42, 1.45, 0.05), Vector3(1.08, 0.98, 0.08), P.PANE_WARM)
+				PoiParts.shallow_window(b, Vector3(way * half * 0.42, 0.96, 0.07), Vector2(1.08, 0.98), true)
 		b.box(Vector3(0, 2.4, 0.03), Vector3(door_wide + 0.36, 0.2, 0.22), P.CREAM)
 	b.use(Tier.SHELL)
 

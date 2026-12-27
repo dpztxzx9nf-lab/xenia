@@ -19,6 +19,7 @@ const LIGHTS_NEAR := 90.0
 const TURRET_SCAN := 0.2
 const VAULT_STEP := 40
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
+const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STILL := 0.6  # Seconds of standing still before the core is offered.
 
 var owner_id := "local"
@@ -185,6 +186,8 @@ func valid_surface(spot: Vector3) -> Dictionary:
 	var slope := _slope(local.x, local.z)
 	if slope > Catalog.SLOPE_MAX:
 		return {"ok": false, "why": "Ground is too steep"}
+	if _zone and _zone.get("field") is WorldField and Places.Density.clears(_zone.field, local.x, local.z, STOP_CLEAR):
+		return {"ok": false, "why": "Too close to a roadside place or the railway"}
 	if _planted and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
 		return {"ok": false, "why": "A compound already stands here"}
 	return {"ok": true, "why": "", "at": Vector3(local.x, height, local.z)}

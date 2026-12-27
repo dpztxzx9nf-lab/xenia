@@ -1,5 +1,6 @@
 extends Node3D
-## The stops along the highways: filling stations, diners, motels and little rows of houses.
+## The stops along the roads: filling stations, diners, motels and little rows of houses here, and
+## the larger places in roadside_places.gd.
 ##
 ## The buildings are drawn with the same kits as the towns'. What answers back is not made here:
 ## doors, glass, fences and containers are handed to no_fake_props.gd, pumps and fuel barrels to
@@ -14,6 +15,7 @@ const Station := preload("res://scripts/world_gen/interactive_props/gas_pump_sta
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
+const Yards := preload("res://scripts/world_gen/density/roadside_places.gd")
 
 const PAD := &"roadside"
 const LOCKER := Searchable.Kind.LOCKER
@@ -83,6 +85,16 @@ func _raise(row: Dictionary) -> void:
 			_motel(b, row)
 		Plan.Stop.HOUSES:
 			_houses(b, row)
+		Plan.Stop.SCRAPYARD:
+			Yards.scrapyard(self, b, row)
+		Plan.Stop.CHECKPOINT:
+			Yards.checkpoint(self, b, row)
+		Plan.Stop.FARM:
+			Yards.farm(self, b, row)
+		Plan.Stop.RANGER:
+			Yards.ranger(self, b, row)
+		Plan.Stop.SHOP:
+			Yards.shop(self, b, row)
 	for part: int in [PoiBuilder.DRAW_SKYLINE, PoiBuilder.DRAW_SHELL, PoiBuilder.DRAW_DETAIL]:
 		var tier := PoiStreamer._make_tier(b, part)
 		for piece in tier.get_children():
@@ -97,9 +109,11 @@ func _raise(row: Dictionary) -> void:
 	var base := Transform3D(Basis.IDENTITY, at)
 	for k in b.openings.size():
 		var opening := b.openings[k]
-		if opening["kind"] == &"sealed":
+		if opening["kind"] == &"sealed" and not opening.get("live", false):
 			continue
 		var live: Node3D = _no_fake.fit(PAD, opening, base, k)
+		if opening["kind"] == &"sealed":
+			continue  # Pried or shot off like those in town.
 		(_now["doors"] if opening["kind"] == &"door" else _now["panes"]).append(live)
 	stops.append(_now)
 	_now = {}
@@ -158,22 +172,23 @@ func _pumps(b: PoiBuilder, spot: Vector3, yaw: float, bays: Array[Vector3]) -> v
 
 
 ## A burnt-out car to search. There is no other kind: nothing here looks as if it would drive.
-func _wreck(b: PoiBuilder, x: float, z: float, yaw: float) -> void:
-	var made: Dictionary = _wrecks._raise(_wrecks.wrecks.size(), PAD, _world(b, Vector3(x, b.ground(x, z), z)), _yaw(b, yaw))
+func _wreck(b: PoiBuilder, x: float, z: float, yaw: float, floor_at := NAN) -> void:
+	var y := b.ground(x, z) if is_nan(floor_at) else floor_at
+	var made: Dictionary = _wrecks._raise(_wrecks.wrecks.size(), PAD, _world(b, Vector3(x, y, z)), _yaw(b, yaw))
 	# _raise() rolls its find; from here on it is refilled like the rest.
 	made["spot"].y += 0.2
 	_wrecks.wrecks.append(made)
 	_now["wrecks"].append(made)
 
 
-func _fence(b: PoiBuilder, style: StringName, tint: Color, line: Array[Vector2]) -> void:
+func _fence(b: PoiBuilder, style: StringName, tint: Color, line: Array[Vector2], floor_at := NAN) -> void:
 	for i in line.size() - 1:
 		var count := maxi(roundi(line[i].distance_to(line[i + 1]) / FENCE_LONG), 1)
 		for k in count:
 			var ends: Array[Vector3] = []
 			for part: int in [k, k + 1]:
 				var spot := line[i].lerp(line[i + 1], float(part) / count)
-				ends.append(_world(b, Vector3(spot.x, b.ground(spot.x, spot.y), spot.y)))
+				ends.append(_world(b, Vector3(spot.x, b.ground(spot.x, spot.y) if is_nan(floor_at) else floor_at, spot.y)))
 			_now["fences"].append(_no_fake.put_fence(PAD, style, tint, ends[0], ends[1], i == line.size() - 2 and k == count - 1))
 
 

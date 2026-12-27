@@ -51,14 +51,14 @@ func _ready() -> void:
 
 func _check_keys() -> void:
 	ok("radio uses N, not reload R, ping Z, light F, globe M or interact E", Radio.RADIO_KEY == KEY_N)
-	ok("squad callouts sit on unused J K U I", _same_keys())
+	ok("squad callouts sit on J K ' I, clear of the grapple winch", _same_keys())
 	ok("channel 1 is the distress watch", is_equal_approx(float(Radio.CHANNELS[0]["mhz"]), 121.5))
 	ok("channel 2 is weather and recon", is_equal_approx(float(Radio.CHANNELS[1]["mhz"]), 162.4))
 	ok("channel 3 is the squad frequency", is_equal_approx(float(Radio.CHANNELS[2]["mhz"]), 146.5))
 
 
 func _same_keys() -> bool:
-	return Radio.CALLOUT_KEYS.has(KEY_J) and Radio.CALLOUT_KEYS.has(KEY_K) and Radio.CALLOUT_KEYS.has(KEY_U) and Radio.CALLOUT_KEYS.has(KEY_I) and Radio.CALLOUT_KEYS.size() == 4
+	return Radio.CALLOUT_KEYS.has(KEY_J) and Radio.CALLOUT_KEYS.has(KEY_K) and Radio.CALLOUT_KEYS.has(KEY_APOSTROPHE) and not Radio.CALLOUT_KEYS.has(preload("res://scripts/grapple_winch.gd").WINCH_KEY) and Radio.CALLOUT_KEYS.has(KEY_I) and Radio.CALLOUT_KEYS.size() == 4
 
 
 func _check_power_and_cycle() -> void:

@@ -7,6 +7,8 @@ extends RefCounted
 ## metres with north towards -z. world_regions.gd, highway_buggies.gd and supply_run.gd hand
 ## these out while the live world is the one being played.
 
+const Density := preload("res://scripts/world_gen/density/density_plan.gd")
+
 const HOME := "rural_highway"
 const PASS := "rocky_mountain_pass"
 const DESERT := "desert_airfield"
@@ -136,6 +138,7 @@ const PACKS: Array[Array] = [
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0
 const ROAD_PACK_CLEAR := 260.0
+const STOP_PACK_ASIDE := 41.0
 
 ## Where the ambience in region_ambience.gd finds its sounds.
 const SOUND_SPOTS := {
@@ -320,6 +323,17 @@ static func packs() -> Array[Array]:
 			gone = 0.0
 			side = -side
 			found.append([x, height_at(x, z), z, 7.0, 3])
+	# The larger stops along the roads each have some behind the back fence. These come last, so
+	# that the packs before them keep their numbers.
+	for stop in Density.STOPS:
+		if stop[1] < Density.Stop.SCRAPYARD:
+			continue
+		var i: int = roads.line(stop[3])["first"] + int(stop[4])
+		var out := roads.side(i) * (roads.half[i] + STOP_PACK_ASIDE)
+		var x := roads.px[i] + out.x
+		var z := roads.pz[i] + out.z
+		if field().slope_at(x, z) < 0.4 and height_at(x, z) > 1.0:
+			found.append([x, height_at(x, z), z, 5.0, 5 if stop[1] == Density.Stop.CHECKPOINT else 4])
 	return found
 
 

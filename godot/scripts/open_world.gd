@@ -47,6 +47,7 @@ const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const VaultSites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -137,6 +138,7 @@ var _run_clock := 0.0
 var _run_view: SupplyView
 var _waypoints: Waypoints
 var vaults: TunnelVaults  # Where everybody arrives, and how they get about.
+var tunnel_transit: TunnelTransit  # Public pod rides between stations.
 var _runs_done := 0
 var _travel_wait := 0.0
 var _reviving := 0  # Who this player is helping up.
@@ -471,6 +473,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
 	vaults = TunnelVaults.boot(self, zone, player)
 	add_child(vaults)
+	tunnel_transit = TunnelTransit.boot(self, zone, player)
+	add_child(tunnel_transit)
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	Joining.beat(0.84)
@@ -2013,9 +2017,12 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
-		vaults.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
+		if tunnel_transit:
+			tunnel_transit.tick((free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "") or tunnel_transit.ui_open(), key, pressed)
+		var transit_busy: bool = tunnel_transit != null and (tunnel_transit.ui_open() or tunnel_transit.offered() != "")
+		vaults.tick(free and not taken and not transit_busy and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
-		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults"]:
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults", ^"TunnelTransit"]:
 			var other := get_node_or_null(other_path)
 			if other and other.has_method("offered") and other.offered() != "":
 				wildlife_free = false

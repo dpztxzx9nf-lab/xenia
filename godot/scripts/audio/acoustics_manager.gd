@@ -4,6 +4,7 @@ extends Node3D
 const BunkerSites := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const VaultSites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const DrainSites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const TransitSites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 ## Listens to the space around the player camera and eases the mix to match.
 ##
 ## A few short rays — up, the four walls, then a second look above any roof —
@@ -103,7 +104,7 @@ func classify_at(eye: Vector3) -> int:
 	roofed = false
 	walls = 0
 	buried = false
-	if _in_bunker(eye) or _in_tunnel(eye) or _in_drain(eye):
+	if _in_bunker(eye) or _in_tunnel(eye) or _in_drain(eye) or TransitSites.inside_market(_site_spot(eye)):
 		buried = true
 		roofed = true
 		return Zone.UNDERGROUND

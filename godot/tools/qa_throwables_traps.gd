@@ -156,7 +156,7 @@ func _check_pouch() -> void:
 	# The keys, against everything the game already listens for.
 	var clash := PackedStringArray()
 	for action in InputMap.get_actions():
-		if not String(action).begins_with("ui_"):
+		if not String(action).begins_with("ui_") and action != &"hotbar_5":  # The throwables' own slot.
 			for event in InputMap.action_get_events(action):
 				if event is InputEventKey and event.physical_keycode in [Manager.USE_KEY, Manager.CYCLE_KEY, Manager.BLOW_KEY]:
 					clash.append(action)
@@ -177,6 +177,8 @@ func _check_pouch() -> void:
 	await frames(3)
 	ok("the first one found is the one in hand", t.selected == "frag")
 	ok("the screen names it, counts it and shows the keys", t.hud.is_shown() and "Frag Grenade ×4" in t.hud.status() and "[G] Throw" in t.hud.status() and "[5] Next" in t.hud.status(), t.hud.status())
+	await key(KEY_5)
+	ok("the first 5 brings that slot to hand and changes nothing in it", t.selected == "frag", t.selected)
 	var seen: Array[String] = [t.selected]
 	for i in 3:
 		await key(KEY_5)

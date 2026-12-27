@@ -105,8 +105,8 @@ func _build() -> void:
 		tile.gui_input.connect(_on_hotbar_input.bind(i))
 		_hotbar.add_child(tile)
 		_slots.append(tile)
-		_slot_key.append(_label(tile, 12, GOLD, Vector2(6, 4)))
-		_slot_role.append(_label(tile, 11, Color("D5DEE8"), Vector2(6, 18)))
+		_slot_key.append(_label(tile, 12, GOLD, Vector2(6, 1)))
+		_slot_role.append(_label(tile, 11, Color("D5DEE8"), Vector2(6, 19)))
 		_slot_name.append(_label(tile, 12, INK, Vector2(6, 36)))
 		_slot_ammo.append(_label(tile, 14, INK, Vector2(6, 54)))
 		_slot_key[i].size = Vector2(TILE.x - 12, 16)
@@ -433,11 +433,13 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## The recon drone has the wheel for its zoom, a driver the numbers for the seats, and an open
+## Whoever types in the chat or lies bleeding changes nothing. The recon drone has the wheel for its zoom, a driver the numbers for the seats, and an open
 ## dashboard the wheel for its list. The backpack stays shut for as long.
 func _keys_elsewhere() -> bool:
 	if bag.open:
 		return false
+	if player.dying or player.chat_controls_locked:
+		return true
 	var gear: Node = world.get_node_or_null(^"AerialGear") if world else null
 	if gear and gear.piloting():
 		return true

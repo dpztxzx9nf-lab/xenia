@@ -138,6 +138,11 @@ func piloting() -> bool:
 	return is_instance_valid(drone) and drone.piloted
 
 
+func _gadgets_want_pad() -> bool:
+	var gadgets: Variant = world.get("throwables")
+	return is_instance_valid(gadgets) and gadgets.wants_pad_cycle()
+
+
 func _can_use() -> bool:
 	return player.is_physics_processing() and not player.dying and player.health > 0.0 and not Boot.map_open \
 			and not player.chat_controls_locked and not player.match_controls_locked and not player.overlay_locked \
@@ -172,7 +177,7 @@ func _input(event: InputEvent) -> void:
 			_held = 0.0
 			get_viewport().set_input_as_handled()
 	elif event is InputEventJoypadButton and event.button_index == DRONE_PAD and event.pressed \
-			and Input.is_action_pressed("weapon_aim") and _can_use():
+			and Input.is_action_pressed("weapon_aim") and _can_use() and not _gadgets_want_pad():
 		press_drone()
 		get_viewport().set_input_as_handled()
 

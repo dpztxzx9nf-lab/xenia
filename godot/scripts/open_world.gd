@@ -1997,7 +1997,8 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if each == screen:
 			continue
 		each.tick(free and not taken, key, false)
-		if each.offered() != "" and not taken:
+		# "[Space] Let Go", on a rope or a ladder, is another key's.
+		if each.offered() != "" and not taken and not (each.offered().begins_with("[") and not each.offered().begins_with("[%s]" % key)):
 			taken = true
 			if press:
 				each.tick(free, key, true)

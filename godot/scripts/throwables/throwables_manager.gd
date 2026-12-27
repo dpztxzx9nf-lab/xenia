@@ -268,10 +268,16 @@ func _pad(event: InputEventJoypadButton) -> bool:
 	if event.button_index == PAD_USE and total() > 0:
 		use()
 		return true
-	if event.button_index == PAD_CYCLE:
+	if event.button_index == PAD_CYCLE and wants_pad_cycle():
 		_pad_held = 0.0
 		return true
 	return false
+
+
+## Whether aiming and left on the D-pad is for these: to change kinds, or to set off a charge.
+## Otherwise it is the scout drone's.
+func wants_pad_cycle() -> bool:
+	return armed() > 0 or counts.values().filter(func(count: int) -> bool: return count > 0).size() > 1
 
 
 # Someone who has put one of their own controls on G, 5 or J keeps it.

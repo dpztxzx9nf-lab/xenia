@@ -565,6 +565,11 @@ func _check_disk() -> void:
 	await ticks(10)
 	w = p.get_node("Wildlife")
 	ok("the next session begins with it at the player's side", w.companion != null and w.companion.dog_name == name_was and w.companion.position.distance_to(w.here) < 30.0)
+	ok("on the same floor, down in the vault hub", p.vaults.inside() and absf(w.companion.position.y - w.here.y) < 1.0, [w.companion.position, w.here])
+	if w.companion.order == Dog.Order.STAY:
+		w.companion.toggle_order()
+	await ticks(90)
+	ok("and it stays down there with them", absf(w.companion.position.y - w.here.y) < 1.0 and w.companion.position.distance_to(w.here) < 14.0, [w.companion.position, w.here])
 	var file := FileAccess.open(FILES[0], FileAccess.WRITE)
 	file.store_string("{\"owners\": {\"local\": {\"dog\": {\"coat\": \"lab\", \"name\": 5, \"at\": [\"x\"], \"health\": \"no\", \"site\": 900}, \"raw\": -4}}}")
 	file.close()

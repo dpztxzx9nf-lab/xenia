@@ -33,6 +33,8 @@ const TURN := deg_to_rad(-28.0)
 const LOW_SUN := 18.0
 const NIGHT_SUN := -12.0
 const LAMPS_FROM := 2.0
+## The land takes on its full daylight colours here, starting where the lamps go out.
+const FULL_DAY := 14.0
 
 ## Each split draws every caster in it once more, so the sun's shadows are the dearest thing in
 ## the world. They end where they could no longer be made out, and near and far share two splits.
@@ -44,16 +46,17 @@ const LOWEST_LIGHT := 0.13
 
 ## The day's paint by the hour. Between two rows everything is mixed.
 ## hour, zenith, middle, horizon, glow, light, light energy, ambient, ambient energy
+## From the 17.4 to the 6.2 row is dusk, night and dawn. Retouch the day only between those two.
 ## Night stays moonlit and blue, with a darker zenith so sodium lamps and flares read as pools.
 const PAINT: Array[Array] = [
 	[0.0, Color("070d38"), Color("122458"), Color("2c549c"), Color("3e68b4"), Color("a8c6ff"), 0.46, Color("6e90ea"), 0.40],
 	[4.5, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
 	[5.3, Color("24409a"), Color("7a68c0"), Color("ee8fa0"), Color("ff8f70"), Color("cdb4ea"), 0.26, Color("9f9ce0"), 0.47],
 	[6.2, Color("2f68c8"), Color("c79cd0"), Color("ffb08c"), Color("ffa84e"), Color("ffa672"), 0.80, Color("b0a4e0"), 0.44],
-	[7.4, Color("2070d4"), Color("7db4ee"), Color("ffd6ac"), Color("ffd07a"), Color("ffd69a"), 0.84, Color("a4b2ec"), 0.45],
-	[9.0, Color("1769d6"), Color("4da2f0"), Color("bce6fa"), Color("fff0c0"), Color("ffeec8"), 0.77, Color("93b8f2"), 0.46],
-	[12.0, Color("0f60d4"), Color("3a98f0"), Color("aee0fb"), Color("fff6d8"), Color("fff4d6"), 0.72, Color("8db6f4"), 0.46],
-	[15.2, Color("1769d6"), Color("4da0ee"), Color("c4e4f4"), Color("ffe8b0"), Color("ffe9ba"), 0.79, Color("93b8f2"), 0.46],
+	[7.4, Color("1a68d2"), Color("6cacf0"), Color("ffd2a0"), Color("ffd07a"), Color("ffd294"), 0.88, Color("9cb0ee"), 0.45],
+	[9.0, Color("105cd0"), Color("3c98f0"), Color("a6dcfa"), Color("fff0c0"), Color("ffebc0"), 0.84, Color("90b6f2"), 0.46],
+	[12.0, Color("0a54cc"), Color("2c8cee"), Color("98d6fb"), Color("fff2cc"), Color("fff0cc"), 0.80, Color("8ab4f2"), 0.45],
+	[15.2, Color("105cd0"), Color("3c96ee"), Color("aedcf6"), Color("ffe8b0"), Color("ffe6b2"), 0.86, Color("90b6f2"), 0.46],
 	[16.6, Color("2468cc"), Color("8caee8"), Color("ffd08e"), Color("ffc04e"), Color("ffc268"), 0.98, Color("aaa8e6"), 0.46],
 	[17.4, Color("2c55b8"), Color("d088b4"), Color("ff9f62"), Color("ffa030"), Color("ff983e"), 1.08, Color("ac9ee2"), 0.50],
 	[18.1, Color("2c3f98"), Color("a25ca8"), Color("ff7862"), Color("ff6a3c"), Color("ff7c4c"), 0.56, Color("a296e0"), 0.50],
@@ -112,6 +115,7 @@ var _spell_seconds := 0.0  # The weather's clock, which a changed hour does not 
 var _phase := Phase.NIGHT
 var _sky: ShaderMaterial
 var _cloud_drift := Vector2.ZERO
+var _daylit: Array[ShaderMaterial] = []
 ## From 0 in the open to 1 deep underground, where no daylight reaches.
 var shade := 0.0
 
@@ -150,6 +154,12 @@ func advance(delta: float) -> void:
 		climate.advance(delta, _spell_seconds, weather)
 	if key_light:
 		_paint(delta)
+
+
+## Keep the `day` of a material with the sun: the land and what grows on it.
+func add_daylit(paint: ShaderMaterial) -> void:
+	if paint and paint not in _daylit:
+		_daylit.append(paint)
 
 
 # The clock
@@ -247,6 +257,11 @@ static func phase_at(hour: float) -> Phase:
 
 static func light_trigger_at(hour: float) -> float:
 	return 1.0 - smoothstep(NIGHT_SUN, LAMPS_FROM, sun_elevation(hour))
+
+
+## 0 from sunset to sunrise, 1 once the sun is well up. Never above 0 while any lamp is on.
+static func daylight_at(hour: float) -> float:
+	return smoothstep(LAMPS_FROM, FULL_DAY, sun_elevation(hour))
 
 
 ## The paint for an hour under a sky this grey and air this warm, each 0 to 1.
@@ -368,6 +383,10 @@ func _paint(delta: float) -> void:
 	var gloom := weather.part(RegionalWeather.Part.GLOOM)
 	var look := look_at_hour(hour, gloom, weather.part(RegionalWeather.Part.WARMTH))
 	var dark := light_trigger_at(hour)
+	# Under a grey sky the land keeps more of its paler colours, because the light is gone already.
+	var day := daylight_at(hour) * (1.0 - 0.6 * gloom)
+	for paint in _daylit:
+		paint.set_shader_parameter("day", day)
 	climate.tint(look, dark)
 	# Shadows stop growing just above the horizon, where the light is almost gone anyway.
 	var way := look.light_way
@@ -405,7 +424,7 @@ func _paint(delta: float) -> void:
 	_sky.set_shader_parameter("glow", look.glow)
 	_sky.set_shader_parameter("sun_paint", Color.WHITE.lerp(look.light, 0.18))
 	# The tone mapper takes a little off plain white, so sunlit cloud starts above it.
-	_sky.set_shader_parameter("cloud_lit", WorldGrade.hot(look.cloud_lit, lerpf(1.12, 1.0, dark)))
+	_sky.set_shader_parameter("cloud_lit", WorldGrade.hot(look.cloud_lit, lerpf(1.12, 1.0, dark) + 0.05 * day))
 	_sky.set_shader_parameter("cloud_shade", look.cloud_shade)
 	_sky.set_shader_parameter("sun_way", sun_direction(hour))
 	_sky.set_shader_parameter("moon_way", moon_direction(hour))

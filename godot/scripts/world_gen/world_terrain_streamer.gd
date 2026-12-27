@@ -76,6 +76,14 @@ func road_paint() -> ShaderMaterial:
 	return _road_paint
 
 
+## What changes with the daylight, or nothing where nothing is drawn. See WorldAtmosphere.add_daylit().
+func daylit_paints() -> Array[ShaderMaterial]:
+	var paints: Array[ShaderMaterial] = []
+	if not collision_only:
+		paints.assign([_land_paint, WorldShapes.foliage()])
+	return paints
+
+
 ## Look from this world place. Cheap to call every frame.
 func set_view(x: float, z: float) -> void:
 	if collision_only or absf(x - _view_x) + absf(z - _view_z) < RETHINK:
@@ -355,8 +363,8 @@ func _make_tile(tile: WorldTile) -> Node3D:
 	_add_mesh(node, "Road", tile.road, _road_paint, false)
 	_add_mesh(node, "Sea", tile.water, _water_paint, false)
 	_add_mesh(node, "River", tile.river, _water_paint, false)
-	_add_mesh(node, "Standing", tile.standing, WorldShapes.paint(), true, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	_add_mesh(node, "Strewn", tile.strewn, WorldShapes.paint(), false, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	_add_mesh(node, "Standing", tile.standing, WorldShapes.foliage(), true, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	_add_mesh(node, "Strewn", tile.strewn, WorldShapes.foliage(), false, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	if tile.props.has(&"wires"):
 		var wires := MeshInstance3D.new()
 		wires.name = "Wires"

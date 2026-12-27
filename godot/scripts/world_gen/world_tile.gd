@@ -117,7 +117,6 @@ func _joined(wanted: Callable) -> Array:
 		var shape := WorldShapes.arrays(id)
 		var corners: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
 		var faced: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
-		var tints: PackedColorArray = shape[Mesh.ARRAY_COLOR]
 		var turns: PackedInt32Array = shape[Mesh.ARRAY_INDEX]
 		for spot: Transform3D in props[id]:
 			var first := points.size()
@@ -125,7 +124,9 @@ func _joined(wanted: Callable) -> Array:
 				order.append(first + i)
 			points.append_array(spot * corners)
 			normals.append_array(Transform3D(spot.basis.inverse().transposed(), Vector3.ZERO) * faced)
-			colors.append_array(tints)
+			# By its place in the world, so a tree keeps its tone when a finer ring takes over.
+			var tone := posmod(hash(Vector2i(roundi(middle_x + spot.origin.x), roundi(middle_z + spot.origin.z))), WorldShapes.TONES)
+			colors.append_array(WorldShapes.toned(id, tone))
 	if points.is_empty():
 		return []
 	var arrays := []

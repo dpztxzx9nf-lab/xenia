@@ -18,7 +18,22 @@ const VIEWS: Array[Dictionary] = [
 	{"file": "04_coastal_rain_mist.png", "hour": 14.5, "road": &"coast_highway", "along": 0.8, "side": 12.0, "up": 15.0,
 		"look": Vector3(-100, -60, 3900), "fov": 60.0, "rain": true, "truck": -52.0},
 ]
-const CHECKS := 25
+const CHECKS := 32
+## The paint from dusk to dawn as the night work left it: zenith, middle, horizon, light and its
+## energy, ambient and its energy. Retouching the day must not move any of it.
+const NIGHT_KEPT: Dictionary[float, Array] = {
+	0.0: ["070d38", "122458", "2c549c", "a8c6ff", 0.46, "6e90ea", 0.40],
+	4.5: ["091240", "16285c", "345898", "a8c6ff", 0.44, "6e90ea", 0.40],
+	5.3: ["24409a", "7a68c0", "ee8fa0", "cdb4ea", 0.26, "9f9ce0", 0.47],
+	6.2: ["2f68c8", "c79cd0", "ffb08c", "ffa672", 0.80, "b0a4e0", 0.44],
+	17.4: ["2c55b8", "d088b4", "ff9f62", "ff983e", 1.08, "ac9ee2", 0.50],
+	18.1: ["2c3f98", "a25ca8", "ff7862", "ff7c4c", 0.56, "a296e0", 0.50],
+	18.8: ["121c62", "3c3488", "9a5494", "9aa4f2", 0.32, "8490e0", 0.42],
+	19.6: ["091240", "16285c", "345898", "a8c6ff", 0.44, "6e90ea", 0.40],
+	24.0: ["070d38", "122458", "2c549c", "a8c6ff", 0.46, "6e90ea", 0.40],
+}
+## Noon before it was retouched.
+const PALE_NOON := {"zenith": Color("0f60d4"), "middle": Color("3a98f0"), "horizon": Color("aee0fb"), "key": 0.72 / 0.46}
 const LAMP_LIGHT := Color("ffc46b")
 
 var field: WorldField
@@ -68,6 +83,8 @@ func _ready() -> void:
 	atmosphere = WorldAtmosphere.new()
 	add_child(atmosphere)
 	atmosphere.setup(field)
+	for paint in streamer.daylit_paints():
+		atmosphere.add_daylit(paint)
 	camera = Camera3D.new()
 	camera.near = 0.5
 	camera.far = 20000.0
@@ -324,6 +341,7 @@ func _check() -> void:
 	_check_lamps()
 	_check_signals()
 	_check_paint()
+	_check_daylight()
 	_check_regions()
 	_check_journey()
 	await _check_server()
@@ -445,6 +463,67 @@ func _check_paint() -> void:
 		and night.horizon.get_luminance() < noon.horizon.get_luminance() * 0.5, "darkest ambient %.3f" % black)
 	var golden := WorldAtmosphere.look_at_hour(17.2)
 	_verify("golden hour is amber with long shadows", golden.light.r > golden.light.b * 1.8 and golden.light_way.y < 0.2 and golden.light_way.y > 0.1, "shadows %.1f times as long as things are tall" % (1.0 / tan(asin(golden.light_way.y))))
+
+
+## The painterly day: richer than it was, gone before the lamps come on, and no dearer to draw.
+func _check_daylight() -> void:
+	var noon := WorldAtmosphere.look_at_hour(12.0)
+	_verify("the noon sky is deeper and cleaner than it was", noon.zenith.get_luminance() < PALE_NOON["zenith"].get_luminance()
+		and noon.middle.s > PALE_NOON["middle"].s and noon.horizon.s > PALE_NOON["horizon"].s
+		and noon.zenith.get_luminance() < noon.middle.get_luminance() and noon.middle.get_luminance() < noon.horizon.get_luminance())
+	_verify("a warm sun stands out from a cool sky fill", noon.light_energy / noon.ambient_energy > PALE_NOON["key"] * 1.05
+		and noon.light.r > noon.light.b and noon.ambient.b > noon.ambient.r and noon.ambient_energy > 0.4,
+		"%.2f to 1" % (noon.light_energy / noon.ambient_energy))
+	var kept := WorldAtmosphere.PAINT.filter(func(row: Array) -> bool: return row[0] <= 6.2 or row[0] >= 17.4)
+	var same := kept.size() == NIGHT_KEPT.size()
+	for row: Array in kept:
+		var want: Array = NIGHT_KEPT.get(row[0], [])
+		same = same and want.size() == 7 and row[1] == Color(want[0]) and row[2] == Color(want[1]) and row[3] == Color(want[2]) \
+			and row[5] == Color(want[3]) and row[6] == want[4] and row[7] == Color(want[5]) and row[8] == want[6]
+	_verify("dusk, night and dawn keep their paint", same and WorldGrade.NIGHT_EXPOSURE == 1.14 and WorldGrade.NIGHT_CONTRAST == 1.32
+		and WorldGrade.NIGHT_SATURATION == 1.16)
+	var apart := true
+	for minute in 1440:
+		var hour := minute / 60.0
+		apart = apart and (WorldAtmosphere.daylight_at(hour) == 0.0 or WorldAtmosphere.light_trigger_at(hour) == 0.0)
+	_verify("daylight colours never meet the lamps", apart and WorldAtmosphere.daylight_at(12.0) == 1.0 and WorldAtmosphere.daylight_at(0.0) == 0.0)
+	# The land's own shaders: no texture to read, and as they were until told of the day.
+	var plain := true
+	for path: String in ["res://scripts/world_gen/world_ground.gdshader", "res://scripts/world_gen/world_foliage.gdshader"]:
+		var shader: Shader = load(path)
+		var names := shader.get_shader_uniform_list().map(func(row: Dictionary) -> String: return row["name"])
+		plain = plain and "day" in names and not shader.code.contains("sampler") and not shader.code.contains("for (") \
+			and shader.code.contains("uniform float day = 0.0;")
+	_verify("land and leaves use no texture and start out as at night", plain)
+	var green := WorldShapes.LEAVES.map(func(leaf: Color) -> int: return leaf.to_rgba32())
+	var leaves := true
+	for id in WorldShapes.KINDS:
+		var before: PackedColorArray = WorldShapes.arrays(id)[Mesh.ARRAY_COLOR]
+		for tone in WorldShapes.TONES:
+			var after := WorldShapes.toned(id, tone)
+			leaves = leaves and after.size() == before.size()
+			for i in after.size():
+				# Only alpha may differ, and only on leaves: opaque paint does not draw it.
+				leaves = leaves and Color(after[i], 1.0) == before[i] and (after[i].a == 1.0) != (before[i].to_rgba32() in green)
+	_verify("plants gain a tone and not one more corner", leaves)
+	var sky := WorldAtmosphere.new()
+	add_child(sky)
+	sky.setup(field, true)
+	sky.set_process(false)
+	sky._make_light()
+	var paint := ShaderMaterial.new()
+	paint.shader = load("res://scripts/world_gen/world_foliage.gdshader")
+	sky.add_daylit(paint)
+	sky.climate.force_state(WorldWeather.State.CLEAR, 0.0)
+	var told: Array[float] = []
+	for hour: float in [12.0, 0.0]:
+		sky.set_time_of_day(hour)
+		sky.snap()
+		told.append(paint.get_shader_parameter("day"))
+	_verify("the sun drives the land, with the shadows it always had", told[0] > 0.6 and told[1] == 0.0
+		and sky.key_light.directional_shadow_max_distance == 96.0 and not sky.rim_light.shadow_enabled
+		and sky.key_light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, str(told))
+	sky.free()
 
 
 static func _numbers(look: WorldAtmosphere.Look) -> PackedFloat32Array:

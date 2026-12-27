@@ -6,15 +6,10 @@ signal changed
 const PATH := "user://local_game_friends_records.cfg"
 const ROTATION := preload("res://scripts/map_rotation.gd")
 const MODE_TITLES := [
-	["zombies","Zombie Rounds"], ["last_stand","Last Stand"], ["solo_arena","Solo Arena"],
-	["gun_game","Gun Game"], ["extraction","Extraction"], ["parkour_rush","Parkour Rush"],
-	["pillars","Pillars"], ["flick","Flick Switch"], ["track","Moving Targets"],
-	["steel","Steel Clear"], ["crown_chase","Crown Chase"], ["runshot","Shoot & Sprint"],
-	["team_deathmatch","Team Deathmatch"], ["domination","Domination"], ["hardpoint","Hardpoint"],
-	["kill_confirmed","Kill Confirmed"], ["search_destroy","Search & Destroy"], ["capture_flag","Capture the Flag"]
+	["zombies","Zombie Rounds"],
 ]
-const TEAM_TARGETS := {"team_deathmatch":50,"domination":100,"hardpoint":100,"kill_confirmed":50,"search_destroy":5,"capture_flag":3}
-const LOWER := ["steel","runshot","parkour_rush","crown_chase"]
+const TEAM_TARGETS := {}
+const LOWER: Array[String] = []
 var _file := ConfigFile.new()
 var _syncing := false
 var _unavailable := false
@@ -70,13 +65,7 @@ func valid(id: String, value: int) -> bool:
 			return false
 	match mode:
 		"zombies": return value >= 1 and value <= 10000
-		"last_stand","extraction": return value >= 1 and value <= 1000000
-		"steel","runshot","parkour_rush": return value >= 1 and value <= 3600000
-		"crown_chase": return value >= 1 and value <= 180000
-		"solo_arena": return value >= 1 and value <= 5
-		"gun_game": return value >= 0 and value <= 4
-		"pillars": return value >= 0 and value <= 100
-		_: return value >= 0 and value <= 10000
+		_: return false
 
 func best(id: String) -> int:
 	return int((_file.get_value(_section(),"bests",{}) as Dictionary).get(id,-1))
@@ -195,17 +184,7 @@ func fetch_board(id: String) -> Dictionary:
 func metric(id: String) -> String:
 	match mode_of(id):
 		"zombies": return "Highest round • solo only"
-		"last_stand": return "Best score • successful defense"
-		"extraction": return "Best score • successful extraction"
-		"flick","track": return "Most hits • 30 seconds"
-		"steel","runshot","parkour_rush": return "Fastest completed time • penalties included"
-		"solo_arena": return "Win margin • 5 rounds / 45s / Normal / M4"
-		"gun_game": return "Win margin • standard ladder"
-		"crown_chase": return "Fastest 45-second crown win • Normal"
-		"pillars": return "Health remaining on victory • Normal"
-		_: 
-			var mode := mode_of(id)
-			return "Most personal eliminations in a win • %d target / %s / Normal / M4" % [TEAM_TARGETS.get(mode,0),"90s rounds" if mode == "search_destroy" else "5 min"]
+		_: return "Personal best"
 
 func format_record(id: String, value: int) -> String:
 	if value < 0:
@@ -214,6 +193,4 @@ func format_record(id: String, value: int) -> String:
 		return "%.2f s" % (value / 1000.0)
 	if mode_of(id) == "zombies":
 		return "Round %d" % value
-	if mode_of(id) == "pillars":
-		return "%d%% HP" % value
 	return str(value)

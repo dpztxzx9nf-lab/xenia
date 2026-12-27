@@ -16,7 +16,7 @@ var _settings_menu: Control
 var _settings_btn: Button
 var _play_btn: Button
 var _private_btn: Button
-static var _return_from_local_games := false
+var _records_btn: Button
 var _notice_back: Button
 var _online_copy: Button
 var _world: Node3D
@@ -509,12 +509,12 @@ func _build_ui() -> void:
 	_nav_stack = stack
 
 	_play_btn = _nav_card("PLAY", "Online MMO  •  Explore together", "globe", true, _on_play)
-	_private_btn = _nav_card("LOCAL GAMES", "Challenges, survival & bot matches", "grid", false, _on_private)
-	var gun_range := _nav_card("GUN RANGE", "Practice at your own pace", "target", false, _on_gun_range)
+	_private_btn = _nav_card("PRIVATE MATCH", "Zombie rounds with friends", "grid", false, _on_private)
 	var gunsmith := _nav_card("GUNSMITH", "Build and finish your weapons", "wrench", false, _open_gunsmith)
 	var career := _nav_card("CAREER", "Weapon mastery and service record", "target", false, _open_career)
 	_skins_btn = _nav_card("SKINS", "Choose your character", "person", false, _toggle_skins)
-	var nav: Array[Button] = [_play_btn, _private_btn, gun_range, gunsmith, career, _skins_btn]
+	_records_btn = _nav_card("RECORDS", "Friends leaderboards", "target", false, _open_records)
+	var nav: Array[Button] = [_play_btn, _private_btn, gunsmith, career, _skins_btn, _records_btn]
 	for card in nav:
 		stack.add_child(card)
 	var last_row := HBoxContainer.new()
@@ -635,9 +635,6 @@ func _build_ui() -> void:
 	MENU_FEEDBACK.install(_root, [_customize_box, _wallpapers, _notice_box, _online_box, _private_box, _profile_box, _signin_box, _party_panel, _loadout])
 	if not _signin_skip and not Account.signed_in:
 		_start_signin()
-	elif _return_from_local_games and not Boot.local_zombie_menu_pending and _controller_focus_scope() == _root:
-		_return_from_local_games = false
-		_private_btn.grab_focus()
 	elif not Input.get_connected_joypads().is_empty() and _controller_focus_scope() == _root:
 		_play_btn.grab_focus()
 	# Coming back from an online game ends the session.
@@ -1336,7 +1333,7 @@ func _on_play() -> void:
 		if not result.get("ok",false) and not _party_state.is_empty():
 			_online_busy = false
 			Joining.close()
-			_show_notice("Couldn't check your party. Try again, or use Local Games offline.")
+			_show_notice("Couldn't check your party. Try again, or play a private match offline.")
 			return
 		var state: Variant = result.get("body",{}).get("party")
 		if state is Dictionary and state.get("members",[]).size() > 1:
@@ -1360,13 +1357,6 @@ func _on_play() -> void:
 	Net.enter_shared()
 
 
-func _on_gun_range() -> void:
-	if _online_busy:
-		return
-	Boot.range_mode = "free"
-	get_tree().change_scene_to_file("res://scenes/gun_range.tscn")
-
-
 func _open_gunsmith() -> void:
 	if _online_busy:
 		return
@@ -1384,8 +1374,13 @@ func _open_career() -> void:
 
 func _on_private() -> void:
 	if not _online_busy:
-		_return_from_local_games = true
-		get_tree().change_scene_to_file("res://scenes/range_select.tscn")
+		_open_private()
+
+
+func _open_records() -> void:
+	if _online_busy:
+		return
+	get_tree().change_scene_to_file("res://scenes/friends_leaderboards.tscn")
 
 
 func _open_private() -> void:
@@ -1407,11 +1402,7 @@ func _close_private() -> void:
 		_private_set_busy(false)
 	_private_box.hide()
 	_private_status.text = _private_intro()
-	if _private_from_local_games:
-		_private_from_local_games = false
-		get_tree().change_scene_to_file("res://scenes/range_select.tscn")
-	else:
-		_private_btn.grab_focus()
+	_private_btn.grab_focus()
 
 
 func _build_private(root: Control) -> void:
@@ -1637,9 +1628,7 @@ func _solo_private() -> void:
 	rotation.pending_mode="zombies"
 	if Net.auto_action=="private_solo":
 		rotation.choose("depot")
-		get_tree().change_scene_to_file("res://scenes/private_match.tscn")
-		return
-	get_tree().change_scene_to_file("res://scenes/map_select.tscn")
+	get_tree().change_scene_to_file("res://scenes/private_match.tscn")
 
 
 func _on_settings() -> void:

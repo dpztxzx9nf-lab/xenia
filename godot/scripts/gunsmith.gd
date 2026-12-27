@@ -479,7 +479,7 @@ func _build_ui() -> void:
 	_save_button.name = "SaveBuild"
 	_save_button.custom_minimum_size = Vector2(150, 48)
 	corner.add_child(_save_button)
-	var leave := _button("BACK TO RANGE" if WeaponBuild.gunsmith_return == "range" else "BACK", _leave)
+	var leave := _button("BACK", _leave)
 	leave.name = "LeaveGunsmith"
 	leave.custom_minimum_size = Vector2(170, 48)
 	corner.add_child(leave)
@@ -974,11 +974,7 @@ func _leave() -> void:
 		return
 	WeaponBuild.reset_drafts()
 	Boot.map_open = false
-	if WeaponBuild.gunsmith_return == "range":
-		Boot.range_mode = "free"
-		get_tree().change_scene_to_file("res://scenes/gun_range.tscn")
-	else:
-		get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 
 func _say(text: String) -> void:

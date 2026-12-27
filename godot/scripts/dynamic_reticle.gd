@@ -16,8 +16,8 @@ const HEAT_MOST:=22.0
 const HEAT_COOL:=6.5  # per second
 const OPEN_RATE:=30.0  # opens at once, closes a little slower
 const CLOSE_RATE:=15.0
-const RAISE_FADE:=0.07  # seconds to pull in and go as the sights come up
-const LOWER_FADE:=0.11
+const RAISE_FADE:=0.06  # seconds to pull in and go as the sights come up
+const LOWER_FADE:=0.09
 var player:CharacterBody3D
 var radius_pixels:=0.0
 var hit_tint:=false
@@ -61,12 +61,12 @@ func _process(delta:float)->void:
 		if not HUD_PREFS.reduced_flashes():
 			_pulse=1.0
 	_shot_count=current
-	_pulse=move_toward(_pulse,0.0,delta*9.0)
+	_pulse=move_toward(_pulse,0.0,delta*11.0)
 	var marked:=showing_hit()
 	if marked and not _hit_shown and not HUD_PREFS.reduced_flashes():
 		_hit_pop=1.0
 	_hit_shown=marked
-	_hit_pop=move_toward(_hit_pop,0.0,delta*16.0)
+	_hit_pop=move_toward(_hit_pop,0.0,delta*20.0)
 	var ready:bool=not player._reloading and player._raise_left<=0.0 and not player.net_sprinting and not player.dying
 	var grounded:bool=player.is_on_floor()
 	var goal:=_bloom_goal(grounded)

@@ -57,13 +57,13 @@ const DEFS := {
 	"ak": {
 		"label": "AK-47", "mode": "auto", "rpm": 600.0, "damage": 1.05, "range": 64.0,
 		"aim": 0.70, "mag": 30, "reserve": 90, "reload": 2.45, "recoil": 0.042,
-		"recover": 7.2, "kick": 0.13, "sound": "rifle", "pellets": 1, "spread": 0.014,
+		"recover": 8.0, "kick": 0.13, "sound": "rifle", "pellets": 1, "spread": 0.014,
 		"casing": true, "flash": 0.14,
 	},
 	"m4": {
 		"label": "M4", "mode": "auto", "rpm": 800.0, "damage": 0.95, "range": 66.0,
 		"aim": 0.68, "mag": 30, "reserve": 90, "reload": 2.25, "recoil": 0.032,
-		"recover": 8.0, "kick": 0.11, "sound": "rifle", "pellets": 1, "spread": 0.011,
+		"recover": 8.8, "kick": 0.11, "sound": "rifle", "pellets": 1, "spread": 0.011,
 		"casing": true, "flash": 0.13,
 	},
 	"scar": {
@@ -87,7 +87,7 @@ const DEFS := {
 	"mpx": {
 		"label": "MPX", "mode": "auto", "rpm": 850.0, "damage": 0.50, "range": 38.0,
 		"aim": 0.76, "mag": 30, "reserve": 90, "reload": 2.00, "recoil": 0.022,
-		"recover": 9.2, "kick": 0.08, "sound": "smg", "pellets": 1, "spread": 0.020,
+		"recover": 10.0, "kick": 0.08, "sound": "smg", "pellets": 1, "spread": 0.020,
 		"casing": true, "flash": 0.12,
 	},
 	"lmg_tan": {
@@ -99,7 +99,7 @@ const DEFS := {
 	"glock": {
 		"label": "GLOCK", "mode": "semi", "cycle": 0.15, "damage": 0.62, "range": 32.0,
 		"aim": 0.74, "mag": 17, "reserve": 51, "reload": 1.45, "recoil": 0.022,
-		"recover": 10.0, "kick": 0.07, "sound": "pistol", "pellets": 1, "spread": 0.016,
+		"recover": 10.8, "kick": 0.07, "sound": "pistol", "pellets": 1, "spread": 0.016,
 		"casing": true, "flash": 0.12,
 	},
 	"deagle": {
@@ -117,7 +117,7 @@ const DEFS := {
 	"bolt": {
 		"label": "BOLT ACTION", "mode": "bolt", "cycle": 1.35, "damage": 3.10, "range": 140.0,
 		"aim": 0.50, "mag": 5, "reserve": 25, "reload": 3.20, "recoil": 0.074,
-		"recover": 5.0, "kick": 0.19, "sound": "boom", "pellets": 1, "spread": 0.005,
+		"recover": 5.6, "kick": 0.19, "sound": "boom", "pellets": 1, "spread": 0.005,
 		"casing": true, "flash": 0.15,
 	},
 	"cal50": {
@@ -129,7 +129,7 @@ const DEFS := {
 	"mossberg": {
 		"label": "MOSSBERG", "mode": "pump", "cycle": 0.88, "damage": 0.52, "range": 20.0,
 		"aim": 0.95, "mag": 6, "reserve": 24, "reload": 4.20, "recoil": 0.088,
-		"recover": 4.6, "kick": 0.22, "sound": "boom", "pellets": 8, "spread": 0.055,
+		"recover": 5.2, "kick": 0.22, "sound": "boom", "pellets": 8, "spread": 0.055,
 		"casing": true, "flash": 0.15, "falloff": 8.0,
 	},
 	"mac1014": {

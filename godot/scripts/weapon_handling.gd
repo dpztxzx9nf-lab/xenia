@@ -68,7 +68,7 @@ const RECOIL := {
 
 const LIFT := -1.12
 ## Seen from outside the gun comes back level with hardly a dip, so the arms never wobble.
-const BODY_DAMP := 0.76
+const BODY_DAMP := 0.80
 const BOLT_START := 0.12
 const BOLT_END := 0.95
 
@@ -342,7 +342,7 @@ static func eject_delay(kind: String) -> float:
 			return length * 0.36
 		"auto", "semi":
 			# As the bolt or slide nears the end of its travel, not before it has moved.
-			return _open_time(length) * 0.85
+			return _open_time(length) * 0.78
 	return 0.0
 
 
@@ -401,23 +401,34 @@ static func recoil(kind: String, elapsed: float) -> Vector3:
 ## tail: how much faster it comes back once firing stops. tilt: how far it rolls, as a share
 ## of the climb. tilt_rate, tilt_damp: the spring that levels it again (Hz, damping).
 const FEEL := {
-	"pistol": {"push": 1.20, "climb": 1.15, "roll": 1.10, "turn": 0.26, "snap": 1.35, "damp": 0.56, "jolt": 0.95, "aim_push": 0.62, "aim_climb": 0.38, "aim_damp": 0.80,
-		"attack": 230.0, "tail": 2.00, "tilt": 0.20, "tilt_rate": 8.0, "tilt_damp": 0.62},
-	"smg": {"push": 1.30, "climb": 1.10, "roll": 1.35, "turn": 0.62, "snap": 1.25, "damp": 0.68, "jolt": 0.85, "aim_push": 0.58, "aim_climb": 0.30, "aim_damp": 0.86,
-		"attack": 230.0, "tail": 2.25, "tilt": 0.24, "tilt_rate": 9.0, "tilt_damp": 0.70},
-	"rifle": {"push": 1.36, "climb": 1.18, "roll": 1.15, "turn": 0.38, "snap": 1.28, "damp": 0.62, "jolt": 1.05, "aim_push": 0.58, "aim_climb": 0.32, "aim_damp": 0.84,
-		"attack": 205.0, "tail": 2.10, "tilt": 0.20, "tilt_rate": 7.4, "tilt_damp": 0.66},
-	"shotgun": {"push": 1.48, "climb": 1.34, "roll": 1.40, "turn": 0.20, "snap": 1.20, "damp": 0.50, "jolt": 1.50, "aim_push": 0.54, "aim_climb": 0.38, "aim_damp": 0.74,
-		"attack": 180.0, "tail": 1.90, "tilt": 0.18, "tilt_rate": 5.0, "tilt_damp": 0.54},
-	"dmr": {"push": 1.38, "climb": 1.24, "roll": 1.10, "turn": 0.18, "snap": 1.28, "damp": 0.58, "jolt": 1.15, "aim_push": 0.54, "aim_climb": 0.34, "aim_damp": 0.82,
-		"attack": 180.0, "tail": 2.00, "tilt": 0.15, "tilt_rate": 5.4, "tilt_damp": 0.62},
-	"sniper": {"push": 1.42, "climb": 1.30, "roll": 1.10, "turn": 0.14, "snap": 1.16, "damp": 0.54, "jolt": 1.35, "aim_push": 0.54, "aim_climb": 0.36, "aim_damp": 0.78,
-		"attack": 150.0, "tail": 1.85, "tilt": 0.13, "tilt_rate": 4.2, "tilt_damp": 0.58},
-	"heavy": {"push": 1.50, "climb": 1.05, "roll": 1.55, "turn": 0.50, "snap": 1.15, "damp": 0.74, "jolt": 1.40, "aim_push": 0.62, "aim_climb": 0.30, "aim_damp": 0.86,
-		"attack": 175.0, "tail": 1.90, "tilt": 0.22, "tilt_rate": 5.6, "tilt_damp": 0.76},
+	"pistol": {"push": 1.24, "climb": 1.18, "roll": 1.12, "turn": 0.24, "snap": 1.50, "damp": 0.62, "jolt": 1.05, "aim_push": 0.58, "aim_climb": 0.32, "aim_damp": 0.86,
+		"attack": 260.0, "tail": 2.25, "tilt": 0.18, "tilt_rate": 9.0, "tilt_damp": 0.70},
+	"smg": {"push": 1.32, "climb": 1.12, "roll": 1.38, "turn": 0.66, "snap": 1.40, "damp": 0.72, "jolt": 0.92, "aim_push": 0.54, "aim_climb": 0.26, "aim_damp": 0.90,
+		"attack": 255.0, "tail": 2.45, "tilt": 0.22, "tilt_rate": 10.0, "tilt_damp": 0.76},
+	"rifle": {"push": 1.40, "climb": 1.20, "roll": 1.16, "turn": 0.40, "snap": 1.42, "damp": 0.68, "jolt": 1.12, "aim_push": 0.54, "aim_climb": 0.28, "aim_damp": 0.88,
+		"attack": 240.0, "tail": 2.30, "tilt": 0.18, "tilt_rate": 8.2, "tilt_damp": 0.72},
+	"shotgun": {"push": 1.52, "climb": 1.36, "roll": 1.42, "turn": 0.18, "snap": 1.32, "damp": 0.56, "jolt": 1.58, "aim_push": 0.50, "aim_climb": 0.34, "aim_damp": 0.80,
+		"attack": 205.0, "tail": 2.10, "tilt": 0.16, "tilt_rate": 5.6, "tilt_damp": 0.60},
+	"dmr": {"push": 1.40, "climb": 1.26, "roll": 1.10, "turn": 0.16, "snap": 1.36, "damp": 0.62, "jolt": 1.20, "aim_push": 0.50, "aim_climb": 0.30, "aim_damp": 0.86,
+		"attack": 200.0, "tail": 2.15, "tilt": 0.14, "tilt_rate": 6.0, "tilt_damp": 0.68},
+	"sniper": {"push": 1.46, "climb": 1.32, "roll": 1.10, "turn": 0.12, "snap": 1.26, "damp": 0.60, "jolt": 1.42, "aim_push": 0.50, "aim_climb": 0.30, "aim_damp": 0.84,
+		"attack": 175.0, "tail": 2.05, "tilt": 0.12, "tilt_rate": 4.8, "tilt_damp": 0.64},
+	"heavy": {"push": 1.52, "climb": 1.06, "roll": 1.55, "turn": 0.48, "snap": 1.22, "damp": 0.76, "jolt": 1.46, "aim_push": 0.58, "aim_climb": 0.28, "aim_damp": 0.88,
+		"attack": 190.0, "tail": 2.05, "tilt": 0.20, "tilt_rate": 6.2, "tilt_damp": 0.80},
 	# Launchers, the crossbow, and anything not named below.
-	"special": {"push": 1.30, "climb": 1.10, "roll": 1.20, "turn": 0.25, "snap": 1.10, "damp": 0.64, "jolt": 1.35, "aim_push": 0.55, "aim_climb": 0.36, "aim_damp": 0.80,
-		"attack": 150.0, "tail": 1.80, "tilt": 0.16, "tilt_rate": 4.6, "tilt_damp": 0.64},
+	"special": {"push": 1.32, "climb": 1.12, "roll": 1.20, "turn": 0.24, "snap": 1.18, "damp": 0.68, "jolt": 1.40, "aim_push": 0.52, "aim_climb": 0.32, "aim_damp": 0.84,
+		"attack": 170.0, "tail": 1.95, "tilt": 0.15, "tilt_rate": 5.0, "tilt_damp": 0.70},
+}
+## Core guns keep their class spring, then take a small extra of climb and side wander so an
+## AK still walks more than an M4, and a Glock still snaps more than an MPX.
+const GUN_KICK := {
+	"glock": {"climb": 1.06, "turn": 0.92},
+	"m4": {"climb": 0.94, "turn": 0.86},
+	"ak": {"climb": 1.10, "turn": 1.18},
+	"mpx": {"climb": 0.92, "turn": 1.06},
+	"uzi": {"climb": 1.04, "turn": 1.14},
+	"mossberg": {"climb": 1.08, "turn": 0.90},
+	"bolt": {"climb": 1.04, "turn": 0.84},
 }
 const FEEL_OF := {
 	"m4": "rifle", "ak": "rifle", "scar": "rifle",
@@ -444,8 +455,9 @@ static func kick(kind: String, age: float, side: float, aimed: float = 0.0) -> V
 	# The push lands first and is held; the muzzle climbs just after it and rocks back past level.
 	var push := _spring(age, settle * 0.14, clampf(damp + 0.20, 0.0, 0.88)) * float(gun[0]) * float(own["push"])
 	var rise := _spring(age, settle * 0.24, damp)
-	var climb := rise * float(gun[1]) * float(own["climb"])
-	return Vector4(push, climb, rise * float(gun[2]) * float(own["roll"]) * side, climb * float(own["turn"]) * side)
+	var extra: Dictionary = GUN_KICK.get(kind, {})
+	var climb := rise * float(gun[1]) * float(own["climb"]) * float(extra.get("climb", 1.0))
+	return Vector4(push, climb, rise * float(gun[2]) * float(own["roll"]) * side, climb * float(own["turn"]) * float(extra.get("turn", 1.0)) * side)
 
 
 ## A struck spring: up to 1 at `peak` seconds, then back through level, less each time.
@@ -467,11 +479,11 @@ static func jolt(cue: String) -> Vector3:
 
 
 const JOLTS := {
-	"mag_out": Vector3(0.002, -0.004, 0.0), "mag_in": Vector3(-0.003, 0.010, 0.0),
-	"charge_back": Vector3(0.002, 0.0, 0.008), "charge_forward": Vector3(-0.002, 0.002, -0.010),
-	"bolt_open": Vector3(0.004, 0.003, 0.005), "bolt_close": Vector3(-0.004, -0.002, -0.008),
-	"pump_back": Vector3(0.002, -0.003, 0.010), "pump_forward": Vector3(-0.002, 0.003, -0.012),
-	"shell_in": Vector3(0.001, 0.005, 0.0), "round_in": Vector3(0.001, -0.004, 0.0),
+	"mag_out": Vector3(0.002, -0.005, 0.0), "mag_in": Vector3(-0.004, 0.012, 0.0),
+	"charge_back": Vector3(0.002, 0.0, 0.009), "charge_forward": Vector3(-0.003, 0.002, -0.012),
+	"bolt_open": Vector3(0.004, 0.003, 0.006), "bolt_close": Vector3(-0.005, -0.002, -0.010),
+	"pump_back": Vector3(0.002, -0.003, 0.012), "pump_forward": Vector3(-0.003, 0.003, -0.014),
+	"shell_in": Vector3(0.001, 0.006, 0.0), "round_in": Vector3(0.001, -0.005, 0.0),
 	"cover_open": Vector3(0.003, 0.004, 0.0), "cover_close": Vector3(0.0, -0.009, 0.0), "belt": Vector3(-0.002, -0.003, 0.0),
 	"cylinder_open": Vector3(-0.005, 0.0, 0.0), "cylinder_eject": Vector3(0.0, 0.004, 0.006), "cylinder_close": Vector3(0.006, 0.002, 0.0), "cylinder_load": Vector3(0.0, 0.0, -0.005),
 	"crossbow_latch": Vector3(0.0, 0.0, 0.009), "crossbow_seat": Vector3(0.0, 0.0, 0.004), "rocket_lock": Vector3(0.003, 0.0, 0.008),
@@ -505,4 +517,4 @@ static func hand(track: Array, at: float, home: String) -> Array:
 static func reload_weight(phase: float) -> float:
 	if phase < 0.0:
 		return 0.0
-	return smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.88, 1.0, phase))
+	return smoothstep(0.0, 0.09, phase) * (1.0 - smoothstep(0.90, 1.0, phase))

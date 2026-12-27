@@ -235,7 +235,7 @@ func _play_confirm(name: String) -> void:
 	var level := -11.5
 	match kind:
 		HitFeedback.Kind.HEAD:
-			level = -9.5
+			level = -8.4
 		HitFeedback.Kind.ARMOR, HitFeedback.Kind.CRACK:
 			level = -10.0
 		HitFeedback.Kind.KILL:

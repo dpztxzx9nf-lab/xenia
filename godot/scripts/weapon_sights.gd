@@ -11,28 +11,28 @@ class_name WeaponSights
 # scope: the look of a full scope view, from SCOPES.
 
 const DEFS := {
-	"m4": {"type": "holo", "rear": Vector2(0.130, 0.2370), "front": Vector2(0.600, 0.2370), "eye": 0.115, "zoom": 1.35, "time": 0.23,
+	"m4": {"type": "holo", "rear": Vector2(0.130, 0.2370), "front": Vector2(0.600, 0.2370), "eye": 0.115, "zoom": 1.35, "time": 0.21,
 		"optic": ["optic_holo", Vector2(0.115, 0.2045)], "glass": [Vector2(0.020, 0.0330), 0.0322, 0.0248, 0.0035], "mark": ["holo", 0.0165, Color(1.0, 0.06, 0.03)]},
 	"rattler": {"type": "dot", "rear": Vector2(0.060, 0.2140), "front": Vector2(0.450, 0.2140), "eye": 0.105, "zoom": 1.25, "time": 0.20,
 		"optic": ["optic_reflex", Vector2(0.050, 0.1815)], "glass": [Vector2(0.0158, 0.0322), 0.0274, 0.0210, 0.0065], "mark": ["dot", 0.0048, Color(1.0, 0.06, 0.03)]},
-	"mpx": {"type": "dot", "rear": Vector2(0.060, 0.2715), "front": Vector2(0.430, 0.2715), "eye": 0.110, "zoom": 1.25, "time": 0.19,
+	"mpx": {"type": "dot", "rear": Vector2(0.060, 0.2715), "front": Vector2(0.430, 0.2715), "eye": 0.110, "zoom": 1.25, "time": 0.17,
 		"optic": ["optic_tube", Vector2(0.060, 0.2355)], "glass": [Vector2(0.012, 0.0360), 0.0300, 0.0300, 0.0150], "mark": ["dot", 0.0040, Color(1.0, 0.06, 0.03)]},
-	"mossberg": {"type": "dot", "rear": Vector2(0.060, 0.0850), "front": Vector2(0.700, 0.0850), "eye": 0.105, "zoom": 1.18, "time": 0.25,
+	"mossberg": {"type": "dot", "rear": Vector2(0.060, 0.0850), "front": Vector2(0.700, 0.0850), "eye": 0.105, "zoom": 1.18, "time": 0.23,
 		"glass": [Vector2(0.0610, 0.0850), 0.0212, 0.0128, 0.0030], "mark": ["dot", 0.0062, Color(0.25, 1.0, 0.20)]},
-	"ak": {"type": "iron", "rear": Vector2(0.1685, 0.1162), "front": Vector2(0.553, 0.1145), "eye": 0.110, "zoom": 1.32, "time": 0.25},
+	"ak": {"type": "iron", "rear": Vector2(0.1685, 0.1162), "front": Vector2(0.553, 0.1145), "eye": 0.110, "zoom": 1.32, "time": 0.23},
 	"scar": {"type": "iron", "rear": Vector2(-0.022, 0.264), "front": Vector2(0.425, 0.264), "eye": 0.068, "zoom": 1.38, "time": 0.26},
 	"svch": {"type": "iron", "rear": Vector2(-0.003, 0.153), "front": Vector2(0.4035, 0.153), "eye": 0.064, "zoom": 1.70, "time": 0.29},
 	"lmg_tan": {"type": "iron", "rear": Vector2(-0.018, 0.250), "front": Vector2(0.527, 0.250), "eye": 0.070, "zoom": 1.38, "time": 0.36},
 	"uzi": {"type": "iron", "rear": Vector2(-0.188, 0.2085), "front": Vector2(0.276, 0.2085), "eye": 0.075, "zoom": 1.22, "time": 0.18},
 	"rpg": {"type": "iron", "rear": Vector2(-0.1175, 0.166), "front": Vector2(0.1445, 0.166), "eye": 0.115, "zoom": 1.45, "time": 0.38},
-	"glock": {"type": "iron", "rear": Vector2(-0.044, 0.2155), "front": Vector2(0.3225, 0.2145), "eye": 0.135, "zoom": 1.18, "time": 0.15},
+	"glock": {"type": "iron", "rear": Vector2(-0.044, 0.2155), "front": Vector2(0.3225, 0.2145), "eye": 0.135, "zoom": 1.18, "time": 0.14},
 	"deagle": {"type": "iron", "rear": Vector2(-0.019, 0.2615), "front": Vector2(0.403, 0.2635), "eye": 0.150, "zoom": 1.22, "time": 0.19},
 	"revolver": {"type": "iron", "rear": Vector2(0.0032, 0.1046), "front": Vector2(0.1995, 0.1046), "eye": 0.330, "zoom": 1.24, "time": 0.20},
 	"crossbow": {"type": "iron", "rear": Vector2(-0.0460, 0.1640), "front": Vector2(0.4560, 0.1640), "eye": 0.075, "zoom": 1.45, "time": 0.28},
 	"mac1014": {"type": "iron", "rear": Vector2(0.087, 0.1740), "front": Vector2(0.771, 0.1680), "eye": 0.100, "zoom": 1.18, "time": 0.25},
 	"sawed_off": {"type": "bead", "rear": Vector2(0.160, 0.0850), "front": Vector2(0.6415, 0.0845), "eye": 0.190, "zoom": 1.10, "time": 0.19},
 	"cal50": {"type": "scope", "rear": Vector2(-0.030, 0.163), "front": Vector2(0.257, 0.163), "eye": 0.090, "zoom": 5.0, "time": 0.40, "scope": "posts"},
-	"bolt": {"type": "scope", "rear": Vector2(0.030, 0.1120), "front": Vector2(0.330, 0.1120), "eye": 0.090, "zoom": 3.5, "time": 0.32, "scope": "duplex",
+	"bolt": {"type": "scope", "rear": Vector2(0.030, 0.1120), "front": Vector2(0.330, 0.1120), "eye": 0.090, "zoom": 3.5, "time": 0.29, "scope": "duplex",
 		"optic": ["optic_hunt", Vector2(0.135, 0.0835)]},
 }
 # Each scope: which reticle, how much of the view the glass fills, how thick the shadow at its
@@ -68,7 +68,7 @@ static func scoped(kind: String) -> bool:
 
 ## Every weapon's sights come up this much sooner than its own time says. One number, so the
 ## lighter guns stay quicker than the heavy ones by as much as ever.
-const RAISE_PACE := 0.82
+const RAISE_PACE := 0.74
 
 
 ## Seconds to bring the sights up.

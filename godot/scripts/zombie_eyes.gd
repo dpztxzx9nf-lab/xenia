@@ -18,6 +18,8 @@ const DARK_FROM := 0.15
 const FIRE_REACH := 14.0
 const MOST := 0.85  # Under where world_grade.gd starts to bloom: a glint, not a lamp.
 const FIRE_SHARE := 0.6
+const EMBER := Color(0.94, 0.62, 0.38)  # By firelight, which is redder than any lamp.
+const FACES := 0.1  # How nearly it must look towards a light.
 const LOOK_EVERY := 0.12
 const REST_EVERY := 0.5
 const RISE := 5.0  # A second, when light falls on it...
@@ -34,6 +36,8 @@ var _shut := false
 var _ray := PhysicsRayQueryParameters3D.new()
 
 static var _paint: ShaderMaterial
+static var _ember: ShaderMaterial  # The same, for the light of a fire or a flare.
+var _by_fire := false
 static var _meshes: Dictionary[int, ArrayMesh] = {}
 
 
@@ -44,6 +48,9 @@ func setup(look: int) -> void:
 	if _paint == null:
 		_paint = ShaderMaterial.new()
 		_paint.shader = Paint
+		_ember = ShaderMaterial.new()
+		_ember.shader = Paint
+		_ember.set_shader_parameter(&"tint", EMBER)
 	if not _meshes.has(look):
 		_meshes[look] = _pair(EYES[look])
 	glint.mesh = _meshes[look]
@@ -101,37 +108,46 @@ func tick(delta: float, closed: bool) -> void:
 		set_process(true)
 
 
-## How much light the eyes throw back at someone here, from 0 to 1.
+## How much light the eyes throw back at someone here, from 0 to 1. A lamp counts first. When it
+## does not reach them, or only from behind, the nearest fire they face may.
 func caught(viewer: Vector3) -> float:
 	var at := place()
-	var ahead := global_basis.z.normalized()
 	var night := smoothstep(DARK_FROM, 0.6, WorldStimuli.gloom_at(at))
-	var skip: Array[RID] = []
-	var from := Vector3.INF
-	var strength := 0.0
+	if night <= 0.0:
+		return 0.0
+	var ahead := global_basis.z.normalized()
 	var beam := WorldStimuli.beam_on(at)
 	if beam:
-		from = beam.origin
-		skip = beam.exclude
-		strength = 1.0 - 0.55 * from.distance_to(at) / beam.reach
-	else:
-		var gap := FIRE_REACH
-		for fire in Fire.lights:
-			if fire.is_inside_tree() and fire.is_visible_in_tree() and fire.global_position.distance_to(at) < gap:
-				gap = fire.global_position.distance_to(at)
-				from = fire.global_position
-		strength = FIRE_SHARE * (1.0 - gap / FIRE_REACH)
-	if strength <= 0.0 or ahead.dot((from - at).normalized()) < 0.1:
+		var share := _thrown_back(beam.origin, at, ahead, viewer, 1.0 - 0.55 * beam.origin.distance_to(at) / beam.reach, beam.exclude)
+		if share > 0.0:
+			_by_fire = false
+			return clampf(share * night, 0.0, 1.0)
+	var gap := FIRE_REACH
+	var from := Vector3.INF
+	for fire in Fire.lights:
+		if not fire.is_inside_tree() or not fire.is_visible_in_tree():
+			continue
+		var far := fire.global_position.distance_to(at)
+		if far < gap and ahead.dot(fire.global_position - at) > FACES * far:
+			gap = far
+			from = fire.global_position
+	if gap >= FIRE_REACH:
+		return 0.0
+	_by_fire = true
+	return clampf(_thrown_back(from, at, ahead, viewer, FIRE_SHARE * (1.0 - gap / FIRE_REACH), []) * night, 0.0, 1.0)
+
+
+# The share of one light that comes back, or 0 when the head is turned from it or something is in the way.
+func _thrown_back(from: Vector3, at: Vector3, ahead: Vector3, viewer: Vector3, strength: float, skip: Array[RID]) -> float:
+	var out := (from - at).normalized()
+	if strength <= 0.0 or ahead.dot(out) < FACES:
 		return 0.0
 	# It goes back the way it came, so it is bright from beside the lamp and faint from aside.
-	var back := (from - at).normalized().dot((viewer - at).normalized())
-	strength *= lerpf(0.3, 1.0, smoothstep(0.55, 0.97, back))
+	strength *= lerpf(0.3, 1.0, smoothstep(0.55, 0.97, out.dot((viewer - at).normalized())))
 	_ray.from = from
 	_ray.to = at
 	_ray.exclude = skip
-	if not get_world_3d().direct_space_state.intersect_ray(_ray).is_empty():
-		return 0.0
-	return clampf(strength * night, 0.0, 1.0)
+	return strength if get_world_3d().direct_space_state.intersect_ray(_ray).is_empty() else 0.0
 
 
 ## It is dead: what light there was goes out of them.
@@ -161,4 +177,7 @@ func _show(value: float) -> void:
 	shine = value
 	glint.visible = value > 0.01
 	if glint.visible:
+		var paint := _ember if _by_fire else _paint
+		if glint.material_override != paint:
+			glint.material_override = paint
 		glint.set_instance_shader_parameter(&"shine", value * MOST)

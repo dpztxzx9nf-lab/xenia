@@ -53,7 +53,7 @@ func apply(kind: String, weight: float, move_phase: float) -> void:
 	right = basis.x
 	origin = h.global_position
 	phase = move_phase
-	var gun_before := _shoulder_mid() if kind == "slide" else bone("upperarm_r")
+	var gun_before := bone("upperarm_r") if kind in ["dive", "prone"] else _shoulder_mid()
 	var w := smoothstep(0.0, 1.0, weight)
 	match kind:
 		"slide":

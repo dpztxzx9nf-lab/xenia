@@ -3,6 +3,7 @@ extends Node3D
 # Playable Quaternius Superhero body.
 
 const Melee := preload("res://scripts/melee.gd")
+const BodyFrame := preload("res://scripts/body_frame.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const AnimTurnEquip := preload("res://scripts/anim_turn_equip.gd")
 const AnimFootIK := preload("res://scripts/anim_foot_ik.gd")
@@ -46,8 +47,9 @@ var _hold_pairs: Dictionary = {}
 var _hip_scale := 1.0
 var _hip_scale2 := 1.0
 var _use_ual2 := false
-var _mocap_tech_kind := ""
-var _mocap_tech_time := 0.0
+const FALL_SPEED := 1.35
+var _limp := {}  # The arms of a body lying where it fell.
+var _climb_clip := false
 var _getup_left := 0.0
 var _clip := ""
 var _downed := false
@@ -206,7 +208,6 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 	if _src2:
 		var src2_hip := _global_rest(_src2, _src2.find_bone("pelvis")).origin.y
 		_hip_scale2 = dst_hip / maxf(src2_hip, 0.001)
-	_loco = AnimLocomotionBlend.new(self)
 	actions = AnimActionMocap.new(self)
 	_attach_rifle()
 	_play_hold_clip()
@@ -241,6 +242,9 @@ func set_weapon(kind: String) -> void:
 
 func _commit_weapon(kind: String) -> void:
 	_begin_blend()
+	if _dst and not _shown_rot.is_empty():
+		_fade_from_here(SWAP_FADE, true)
+		_fade_hands.clear()  # The new gun starts where the hand is, not where the old one was.
 	_reload_phase = -1.0
 	if _l_ik:
 		_l_ik.active = false
@@ -304,7 +308,8 @@ func set_downed(on: bool) -> void:
 	_swing_left = 0.0
 	if on:
 		_getup_left = 0.0
-		_play_clip("Death01", false)
+		_watch_posture()
+		_fall()
 	else:
 		_begin_blend()
 		if _anim2 and _anim2.has_animation("LayToIdle"):
@@ -314,6 +319,34 @@ func set_downed(on: bool) -> void:
 			_play_clip("Idle_Loop")
 	if _rifle:
 		_rifle.visible = not on
+
+
+# The clip falls with its fists up. The arms go limp instead, on their way to how they end up lying.
+func _fall() -> void:
+	_play_clip("Death01", false)
+	if _anim.assigned_animation != "Death01":
+		return
+	_anim.speed_scale = FALL_SPEED
+	if _limp.is_empty():
+		var was: Array[Quaternion] = []
+		for i in _dst.get_bone_count():
+			was.append(_dst.get_bone_pose_rotation(i))
+		_blend = 1.0
+		_anim.seek(_anim.current_animation_length, true)
+		_apply_pose()
+		for i in _dst.get_bone_count():
+			if HOLD_BONES.has(_dst.get_bone_name(i)):
+				_limp[i] = _dst.get_bone_pose_rotation(i)
+		for i in was.size():
+			_dst.set_bone_pose_rotation(i, was[i])
+		_anim.play("Death01")
+		_anim.seek(0.0, true)
+
+
+func _go_limp() -> void:
+	if _clip == "Death01":
+		for i: int in _limp:
+			_dst.set_bone_pose_rotation(i, _limp[i])
 
 
 func react_hit() -> bool:
@@ -977,7 +1010,6 @@ var _aim_pitch := 0.0
 # Used by the local player and replicated avatars, not NPC animation.
 var _player_stance := false
 var _player_crouch := false
-var _player_crouch_blend := 0.0
 var _move_tech_kind := ""
 var _move_tech_weight := 0.0
 var _step_yaw := 0.0
@@ -992,7 +1024,6 @@ var _stride := 1.0
 var _travel_yaw := 0.0  # The way travelled, on the same side of the body as `_step_yaw`.
 var _travel_yaw_blend := 0.0
 var _local_move := Vector2.ZERO  # Aim-relative horizontal velocity: x = right, y = forward (m/s).
-var _loco: RefCounted
 const HIP_BOB := 0.45  # The clips bounce more than a person does.
 
 
@@ -1001,7 +1032,10 @@ func set_move_tech_pose(kind: String, weight: float) -> void:
 		_move_tech_kind = ""
 		_move_tech_weight = 0.0
 		return
-	_move_tech_kind = kind
+	if kind in ["prone", "slide"]:
+		# Either is held in full or not at all. The way down and up again is a fade.
+		weight = roundf(weight)
+	_move_tech_kind = kind if weight > 0.0 else ""
 	_move_tech_weight = clampf(weight, 0.0, 1.0)
 
 
@@ -1044,12 +1078,10 @@ func supports_aim_pose() -> bool:
 	return is_pistol() or _has_long_gun_pose()
 
 
-func get_locomotion_blend_pos() -> Vector2:
-	return _loco.blend_pos if _loco != null else Vector2.ZERO
-
-
-func get_locomotion_weight() -> float:
-	return _loco.weight if _loco != null else 0.0
+## Whoever this body belongs to. The local player's is drawn through a frame of its own.
+func bearer() -> Node3D:
+	var over := get_parent_node_3d()
+	return over.get_parent() as Node3D if over is BodyFrame else over
 
 
 func set_weapon_pose(reload_phase: float, pitch: float) -> void:
@@ -1095,29 +1127,28 @@ func _process(delta: float) -> void:
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
 	_tick_swing(delta)
-	_tick_mocap_move_tech(delta)
+	_tick_mocap_move_tech()
 	if actions:
 		actions.tick(delta)
-	_tick_locomotion_blend(delta)
+	_tick_turn_equip(delta)
+	_watch_posture()
 	_apply_pose(delta)
 	if _downed:
+		_go_limp()
+		_ease_from_last(delta)
+		_gun_drawn = false
 		return
 	var mocap_tech := _is_mocap_move_tech()
-	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
-	_player_crouch_blend = move_toward(_player_crouch_blend, 1.0 if _player_crouch else 0.0, delta / 0.14)
-	if _loco != null and loco_w > 0.001 and _player_crouch_blend > 0.001 and not mocap_tech and _hit_left <= 0.0:
-		_loco.apply_crouch_overlay(_player_crouch_blend)
 	_step_yaw_blend = lerpf(_step_yaw_blend, _step_yaw, 1.0 - exp(-17.0 * delta))
 	_travel_yaw_blend = lerpf(_travel_yaw_blend, _travel_yaw, 1.0 - exp(-17.0 * delta))
-	var legacy_twist := _step_yaw_blend * (1.0 - loco_w)
-	if _dst and not mocap_tech and absf(legacy_twist) > 0.001 and _hit_left <= 0.0:
+	if _dst and not mocap_tech and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
 		var rig_up := (_dst.global_basis.orthonormalized().inverse() * global_basis.y).normalized()
 		for name in ["thigh_l", "thigh_r"]:
 			var bone := _dst.find_bone(name)
 			if bone >= 0:
-				_rotate_bone_global(bone, Quaternion(rig_up, legacy_twist))
-	_tick_turn_equip(delta)
+				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
 	_ease_posture(delta)
+	_shape_flight(delta)
 	_plant_feet(delta)
 	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
 		_apply_landing_compression()
@@ -1147,6 +1178,8 @@ func _process(delta: float) -> void:
 	_apply_foot_ik(delta)
 	_apply_shell_belt()
 	_pose_kick(delta)
+	_ease_from_last(delta)
+	_gun_drawn = _rifle != null and _rifle.visible and _rifle.is_inside_tree()
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
 
@@ -1174,6 +1207,8 @@ var _stand := 0.0  # 0 = the clip's own legs, 1 = the settled stance
 var _loose := 0.0  # 0 = the clip's own arms, 1 = hanging at the sides
 var _run := 0.0
 var _jog := 0.0
+var _low := 0.0
+const CROUCH_BOW := 0.42  # How far the chest leans in a crouch. The clips hide the face in the knees.
 
 
 func _ease_posture(delta: float) -> void:
@@ -1185,6 +1220,7 @@ func _ease_posture(delta: float) -> void:
 	_stand = move_toward(_stand, 1.0 if standing else 0.0, delta / STAND_TIME)
 	_loose = move_toward(_loose, 1.0 if standing and empty else 0.0, delta / STAND_TIME)
 	_run = move_toward(_run, 1.0 if empty and _clip == "Sprint_Loop" else 0.0, delta / STAND_TIME)
+	_low = move_toward(_low, 1.0 if _clip.begins_with("Crouch") else 0.0, delta / CROUCH_TIME)
 	_jog = move_toward(_jog, 1.0 if _clip == "Jog_Fwd_Loop" else 0.0, delta / BLEND_TIME)
 	if not free or not (_clip.ends_with("Idle_Loop") or _clip == "Pistol_Aim_Neutral" or GAIT_SPEED.has(_clip)):
 		return
@@ -1197,15 +1233,12 @@ func _ease_posture(delta: float) -> void:
 		for bone: String in ["spine_01", "spine_02", "spine_03"]:
 			_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, RUN_UPRIGHT * _run / 3.0))
 		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -RUN_UPRIGHT * _run * 0.6))
-	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
-	var leg_ease := 1.0 - loco_w
-	if _jog > 0.0 and leg_ease > 0.001:
-		_shorten_jog(_jog * leg_ease)
+	if _jog > 0.0:
+		_shorten_jog(_jog)
 	if _stand > 0.0:
 		_rotate_bone_global(_dst.find_bone("spine_01"), Quaternion(side, STAND_UPRIGHT * _stand))
 		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -STAND_UPRIGHT * _stand * 0.7))
-		if leg_ease > 0.001:
-			_settle_legs(smoothstep(0.0, 1.0, _stand) * leg_ease)
+		_settle_legs(smoothstep(0.0, 1.0, _stand))
 	var aim := _pose_aim_weight * clampf(_aim_pitch, -0.7, 0.7) * AIM_BEND if supports_aim_pose() else 0.0
 	if absf(aim) > 0.001:
 		# Lean the upper back a little with the sights. The neck then straightens back
@@ -1219,9 +1252,53 @@ func _ease_posture(delta: float) -> void:
 	_rotate_bone_global(_dst.find_bone("clavicle_r"), Quaternion(ahead, SHOULDER_DROP))
 	if _loose > 0.0:
 		_hang_arms(smoothstep(0.0, 1.0, _loose))
+	if _low > 0.0:
+		_raise_chest(side, ahead, smoothstep(0.0, 1.0, _low))
 	if empty:
 		for hand: String in ["l", "r"]:
 			_pose_pistol_fingers(hand, RELAXED_FINGERS, 0.85)
+
+
+# Off the ground the one jumping pose becomes three: long legs on the way up, knees tucked at the
+# top, and the feet reaching down for the landing.
+const RISES := 3.4  # Meters a second at which the legs are all the way there.
+const FALLS := 4.5
+var _aloft := 0.0
+var _climb_rate := 0.0
+var _was_at := Vector3.ZERO
+
+
+func _shape_flight(delta: float) -> void:
+	var up := global_basis.y.normalized()
+	var moved := (global_position - _was_at).dot(up)
+	_was_at = global_position
+	_aloft = move_toward(_aloft, 1.0 if _clip == "Jump_Loop" and _player_stance else 0.0, delta / 0.14)
+	if _aloft <= 0.0 or delta <= 0.0:
+		_climb_rate = 0.0
+		return
+	if absf(moved) < 1.0:  # More is a new place, not a fall.
+		_climb_rate = lerpf(_climb_rate, moved / delta, 1.0 - exp(-delta / 0.05))
+	var rises := smoothstep(0.4, RISES, _climb_rate) * _aloft
+	var falls := smoothstep(0.4, FALLS, -_climb_rate) * _aloft
+	var side := (_dst.global_basis.orthonormalized().inverse() * global_basis.x).normalized()
+	for leg: String in ["l", "r"]:
+		var lead := 1.0 if leg == "l" else -1.0
+		for part: String in ["thigh_", "calf_", "foot_"]:
+			var bone := _dst.find_bone(part + leg)
+			_dst.set_bone_pose_rotation(bone, _dst.get_bone_pose_rotation(bone).slerp(_dst.get_bone_rest(bone).basis.get_rotation_quaternion(), 0.80 * maxf(rises, falls)))
+		_rotate_bone_global(_dst.find_bone("thigh_" + leg), Quaternion(side, rises * (-0.16 + 0.20 * lead) + falls * (0.34 + 0.12 * lead)))
+		_rotate_bone_global(_dst.find_bone("calf_" + leg), Quaternion(side, -rises * 0.14 - falls * 0.52))
+		_rotate_bone_global(_dst.find_bone("foot_" + leg), Quaternion(side, -rises * 0.55 + falls * 0.10))
+	for part: String in ["spine_01", "spine_02"]:
+		_rotate_bone_global(_dst.find_bone(part), Quaternion(side, rises * 0.05 - falls * 0.07))
+
+
+func _raise_chest(side: Vector3, ahead: Vector3, weight: float) -> void:
+	var spine := _dst.get_bone_global_pose(_dst.find_bone("neck_01")).origin - _dst.get_bone_global_pose(_dst.find_bone("pelvis")).origin
+	var over := maxf(atan2(spine.dot(ahead), spine.dot(side.cross(ahead))) - CROUCH_BOW, 0.0) * weight
+	for bone: String in ["spine_01", "spine_02", "spine_03"]:
+		_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, over / 3.0))
+	_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -over * 0.7))
 
 
 # Bring the feet under the hips, lift the pelvis to suit, and keep both soles flat.
@@ -1242,6 +1319,11 @@ func _settle_legs(weight: float) -> void:
 		var turn := TOE_OUT if leg == "l" else -TOE_OUT
 		var knee := _bone_pos("thigh_" + leg).lerp(feet[leg], 0.5) - global_basis.z.normalized().rotated(up, turn) * 0.4
 		var sole := _dst.get_bone_global_pose(ankle).basis.get_rotation_quaternion()
+		# From the way the knee faces now, or stopping mid-stride would flick it round.
+		var hip := _bone_pos("thigh_" + leg)
+		var bent := (_bone_pos("calf_" + leg) - hip).slide((_bone_pos("foot_" + leg) - hip).normalized())
+		bent += (knee - hip) * 0.02
+		knee = hip + bent.normalized().slerp((knee - hip).normalized(), weight) * 0.4
 		_reach_limb(thigh, _dst.find_bone("calf_" + leg), ankle, feet[leg], knee)
 		var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
 		var flat := Quaternion(rig_up, turn) * _global_rest(_dst, ankle).basis.get_rotation_quaternion()
@@ -1373,7 +1455,6 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 
 
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
-const AnimLocomotionBlend := preload("res://scripts/anim_locomotion_blend.gd")
 var _move_tech_phase := 0.5
 var _move_tech_poser: RefCounted
 
@@ -1393,48 +1474,26 @@ func warp_climb(ledge: Dictionary, progress: float) -> void:
 
 
 func _is_mocap_move_tech() -> bool:
-	# Slide stays on the procedural pose: the UAL2 slide clip drops the pelvis onto the floor.
-	return _src2 != null and _anim2 != null and _move_tech_weight > 0.001 and _move_tech_kind in ["vault", "mantle"] and _hit_left <= 0.0 and not _downed
+	# Only a mantle. The UAL2 slide clip drops the pelvis onto the floor, and its climb is far too
+	# slow and deep a fold for going over a wall in one stride.
+	return _src2 != null and _anim2 != null and _move_tech_weight > 0.001 and _move_tech_kind == "mantle" and _hit_left <= 0.0 and not _downed
 
 
-func _tick_mocap_move_tech(delta: float) -> void:
+func _tick_mocap_move_tech() -> void:
 	if not _is_mocap_move_tech():
-		if _mocap_tech_kind != "" and _anim2:
+		if _climb_clip:
+			_climb_clip = false
 			_anim2.speed_scale = 1.0
-		_mocap_tech_kind = ""
-		_mocap_tech_time = 0.0
 		return
-	if _move_tech_kind != _mocap_tech_kind:
-		_mocap_tech_kind = _move_tech_kind
-		_mocap_tech_time = 0.0
-	_mocap_tech_time += delta
-	match _move_tech_kind:
-		"slide":
-			var enter_dur := 0.36
-			if _mocap_tech_time < enter_dur and _anim2.has_animation("Slide_Start"):
-				var start_anim := _anim2.get_animation("Slide_Start")
-				start_anim.loop_mode = Animation.LOOP_NONE
-				if _anim2.assigned_animation != "Slide_Start":
-					_anim2.play("Slide_Start")
-				_anim2.speed_scale = 0.0
-				_anim2.seek(clampf(_mocap_tech_time / enter_dur, 0.0, 1.0) * start_anim.length, true)
-			elif _anim2.has_animation("Slide_Loop"):
-				var loop_anim := _anim2.get_animation("Slide_Loop")
-				loop_anim.loop_mode = Animation.LOOP_LINEAR
-				if _anim2.assigned_animation != "Slide_Loop":
-					_anim2.play("Slide_Loop")
-				_anim2.speed_scale = 0.0
-				_anim2.seek(fposmod(maxf(_mocap_tech_time - enter_dur, 0.0), maxf(loop_anim.length, 0.01)), true)
-		"vault", "mantle":
-			if _anim2.has_animation("ClimbUp_1m"):
-				var climb := _anim2.get_animation("ClimbUp_1m")
-				climb.loop_mode = Animation.LOOP_NONE
-				if _anim2.assigned_animation != "ClimbUp_1m":
-					_anim2.play("ClimbUp_1m")
-				_anim2.speed_scale = 0.0
-				var lo := 0.08 if _move_tech_kind == "vault" else 0.02
-				var hi := 0.92 if _move_tech_kind == "vault" else 0.98
-				_anim2.seek(lerpf(lo, hi, clampf(_move_tech_phase, 0.0, 1.0)) * climb.length, true)
+	if not _anim2.has_animation("ClimbUp_1m"):
+		return
+	_climb_clip = true
+	var climb := _anim2.get_animation("ClimbUp_1m")
+	climb.loop_mode = Animation.LOOP_NONE
+	if _anim2.assigned_animation != "ClimbUp_1m":
+		_anim2.play("ClimbUp_1m")
+	_anim2.speed_scale = 0.0
+	_anim2.seek(lerpf(0.02, 0.98, clampf(_move_tech_phase, 0.0, 1.0)) * climb.length, true)
 
 
 func _apply_move_tech_pose() -> void:
@@ -1445,7 +1504,10 @@ func _apply_move_tech_pose() -> void:
 	if _move_tech_kind in ["slide", "dive", "prone", "vault", "mantle"] and _hit_left <= 0.0 and not _downed:
 		if _move_tech_poser == null:
 			_move_tech_poser = MoveTech.new(self)
+		var hand := _bone_xf_world("hand_r")
 		_move_tech_poser.apply(_move_tech_kind, _move_tech_weight, _move_tech_phase)
+		if Melee.has(_weapon):
+			_keep_in_hand(hand)
 		return
 	var w := _move_tech_weight
 	var up := global_basis.y.normalized()
@@ -1470,6 +1532,161 @@ func _apply_move_tech_pose() -> void:
 			_turn_tech_bone("spine_01", Quaternion(rig_side, 0.12 * w))
 		_:
 			pass
+
+
+# --- From one posture to the next -------------------------------------------------------
+# Lying down, climbing, falling and getting up each have a pose of their own. Whenever one takes
+# over from another, the body is led there from exactly how it was last drawn, gun and all.
+const POSTURE_TIME := {"belly": 0.40, "climb": 0.11, "slide": 0.20, "down": 0.34, "getup": 0.34, "": 0.24}
+const DIVE_TIME := 0.20
+const SWAP_FADE := 0.18  # The upper body, from one weapon to the next.
+const RISE_TIME := 0.34  # Off the belly and back onto the feet.
+var _posture := ""
+var _fade := 1.0
+var _fade_time := 0.2
+var _fade_upper := false
+var _fade_pistol := false  # Both hands were on a pistol, and stay on it.
+var _fade_rot: Array[Quaternion] = []
+var _fade_hips := Vector3.ZERO
+const LIMBS := [["thigh_l", "calf_l", "foot_l"], ["thigh_r", "calf_r", "foot_r"], ["upperarm_l", "lowerarm_l", "hand_l"], ["upperarm_r", "lowerarm_r", "hand_r"]]
+var _fade_limbs: Array = [[], [], [], []]  # Where each knee or elbow and foot or hand was.
+var _gun_drawn := false  # In the hands in the last frame, so this one starts from there.
+var _fade_gun := Transform3D.IDENTITY
+var _fade_hands: Array[Transform3D] = []  # Left and right, in the gun's space.
+
+
+func _posture_now() -> String:
+	if _downed:
+		return "down"
+	if _getup_left > 0.0:
+		return "getup"
+	if _move_tech_weight > 0.001:
+		match _move_tech_kind:
+			"dive", "prone":
+				return "belly"
+			"vault", "mantle":
+				return "climb"
+			"slide":
+				return "slide"
+	return ""
+
+
+func _watch_posture() -> void:
+	var now := _posture_now()
+	if now == _posture or _dst == null:
+		return
+	var time := float(POSTURE_TIME[now])
+	if _posture == "belly" and now == "":
+		time = RISE_TIME
+	elif _move_tech_kind == "dive":
+		time = DIVE_TIME
+	_posture = now
+	_fade_from_here(time)
+
+
+func _fade_from_here(time: float, upper := false) -> void:
+	if _fade < 1.0:
+		upper = upper and _fade_upper
+	_fade_time = time
+	_fade_upper = upper
+	_fade = 0.0
+	_fade_rot.resize(_dst.get_bone_count())
+	for i in _fade_rot.size():
+		_fade_rot[i] = _dst.get_bone_pose_rotation(i)
+	_fade_hips = _dst.get_bone_pose_position(_dst.find_bone("pelvis"))
+	for i in LIMBS.size():
+		_fade_limbs[i] = [to_local(_bone_pos(LIMBS[i][1])), to_local(_bone_pos(LIMBS[i][2]))]
+	_fade_pistol = _gun_drawn and is_pistol()
+	_fade_hands.clear()
+	if _gun_drawn and _carries_long_gun():
+		_fade_gun = _rifle.transform
+		_fade_hands = _hands_on_gun()
+
+
+func _carries_long_gun() -> bool:
+	return _rifle != null and _rifle.visible and _rifle.get_parent() == self and _has_long_gun_pose()
+
+
+func _hands_on_gun() -> Array[Transform3D]:
+	var inverse := _rifle.global_transform.affine_inverse()
+	return [inverse * _bone_xf_world("hand_l"), inverse * _bone_xf_world("hand_r")]
+
+
+func _ease_from_last(delta: float) -> void:
+	if _fade >= 1.0 or _dst == null:
+		return
+	_fade = minf(_fade + delta / _fade_time, 1.0)
+	var w := smoothstep(0.0, 1.0, _fade)
+	var armed := _carries_long_gun()
+	var hand := _bone_xf_world("hand_r")
+	var hands: Array[Transform3D] = []
+	if armed:
+		hands = _hands_on_gun()
+	var limbs := []
+	for limb: Array in LIMBS:
+		limbs.append([to_local(_bone_pos(limb[1])), to_local(_bone_pos(limb[2]))])
+	for i in _fade_rot.size():
+		if not _fade_upper or not _is_leg(i):
+			_dst.set_bone_pose_rotation(i, _fade_rot[i].slerp(_dst.get_bone_pose_rotation(i), w))
+	if not _fade_upper:
+		var pelvis := _dst.find_bone("pelvis")
+		_dst.set_bone_pose_position(pelvis, _fade_hips.lerp(_dst.get_bone_pose_position(pelvis), w))
+	if is_pistol() and _l_ik and not _fade_pistol:
+		_l_ik.influence *= w
+	# Feet and hands go straight to their new places. Turned joint by joint they would swing wide.
+	for i in range(2 if _fade_upper else 0, LIMBS.size()):
+		_ease_limb(i, to_global((_fade_limbs[i][1] as Vector3).lerp(limbs[i][1], w)), to_global((_fade_limbs[i][0] as Vector3).lerp(limbs[i][0], w)))
+	if not armed:
+		_keep_in_hand(hand)
+		return
+	if _fade_hands.is_empty() and (_fade_upper or _posture == "getup"):
+		# A new gun, or one picked back up. It comes with the hand, already pointing its own way.
+		_rifle.global_position += _bone_pos("hand_r") - _rifle.global_transform * hands[1].origin
+		_ease_limb(2, _bone_pos("hand_l").lerp(_rifle.global_transform * hands[0].origin, w), _bone_pos("lowerarm_l"))
+		return
+	if _fade_hands.is_empty():
+		# It was put away. It comes back in the hand that fires it.
+		_rifle.global_transform = _bone_xf_world("hand_r") * hands[1].affine_inverse()
+		var fore := _bone_pos("hand_l").lerp(_rifle.global_transform * hands[0].origin, w)
+		_ease_limb(2, fore, _bone_pos("lowerarm_l"))
+		return
+	var size := absf(_rifle.scale.x)
+	var turned := _blend_gun_basis(_fade_gun.basis, _rifle.transform.basis, w)
+	_rifle.transform = Transform3D(turned.scaled(Vector3.ONE * size), _fade_gun.origin.lerp(_rifle.position, w))
+	for i in 2:
+		_ease_limb(2 + i, _rifle.global_transform * _fade_hands[i].origin.lerp(hands[i].origin, w), _bone_pos("lowerarm_" + ("l" if i == 0 else "r")))
+
+
+# What sits in the right hand goes where that hand has gone, and so does the hand held around it.
+func _keep_in_hand(hand_was: Transform3D) -> void:
+	if _rifle == null or not _rifle.visible:
+		return
+	var moved := _bone_xf_world("hand_r") * hand_was.affine_inverse()
+	if Melee.has(_weapon):
+		_rifle.global_transform = moved * _rifle.global_transform
+	elif is_pistol() and _l_target:
+		_l_target.global_position = moved * _l_target.global_position
+		var rig := _dst.global_basis.orthonormalized()
+		_support_rotation = (rig.inverse() * moved.basis.orthonormalized() * rig).get_rotation_quaternion() * _support_rotation
+
+
+func _is_leg(bone: int) -> bool:
+	return _dst.get_bone_name(bone).get_slice("_", 0) in ["root", "pelvis", "thigh", "calf", "foot", "ball"]
+
+
+func _ease_limb(limb: int, end: Vector3, middle: Vector3) -> void:
+	# A middle joint in line with the ends says nothing about which way to bend. Ask the joint itself.
+	var start := _bone_pos(LIMBS[limb][0])
+	var way := (end - start).normalized()
+	var aside := (middle - start).slide(way) + (_bone_pos(LIMBS[limb][1]) - start).slide(way) * 0.25
+	if limb < 2:
+		var thigh := _dst.find_bone(LIMBS[limb][0])
+		var kneecap := _dst.get_bone_global_pose(thigh).basis * (_dst.get_bone_global_rest(thigh).basis.inverse() * Vector3.BACK)
+		aside += (_dst.global_basis * kneecap).slide(way) * 0.12
+	var last := _dst.find_bone(LIMBS[limb][2])
+	var held := _dst.get_bone_global_pose(last).basis.get_rotation_quaternion()
+	_reach_arm(LIMBS[limb][0], LIMBS[limb][1], LIMBS[limb][2], end, start + aside.normalized() * 0.5)
+	_rotate_bone_global(last, held * _dst.get_bone_global_pose(last).basis.get_rotation_quaternion().inverse())
 
 
 func _turn_tech_bone(bone_name: String, turn: Quaternion) -> void:
@@ -1511,12 +1728,6 @@ func _sample_foot_contacts(delta: float) -> void:
 	if not foot_contact.has_connections():
 		return
 	_step_cooldown = maxf(0.0, _step_cooldown - delta)
-	if _loco != null and _loco.weight > 0.5:
-		var loco_step: int = _loco.consume_step()
-		if loco_step >= 0 and _step_cooldown <= 0.0 and _land_left <= PLAYER_LAND_TIME - 0.11:
-			_step_cooldown = 0.12
-			foot_contact.emit(loco_step == 0)
-		return
 	if _anim == null or not STEP_CONTACTS.has(_clip) or not _player_grounded or _player_pace < 0.55:
 		_step_sample_clip = ""
 		return
@@ -1586,26 +1797,10 @@ func _plant_feet(delta: float) -> void:
 	if _hit_left > 0.0 or _swing_left > 0.0 or _is_mocap_move_tech() or pose_clip != "":
 		_feet.reset()
 		return
-	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
-	if loco_w > 0.01:
-		# Directional strafe mocap owns the lower body; reset FootPlant so stale foot holds
-		# and pole-less IK never fight rapid A-D reversals or twist knees.
-		_feet.grip = 0.0
-		if loco_w > 0.4:
-			_feet.reset()
-		return
 	_feet.grip = move_toward(_feet.grip, 1.0, delta / 0.12)
 	var gait: bool = GAIT_SPEED.has(_clip)
 	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend)
 	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, _stride, HIP_BOB, _clip in ["Jog_Fwd_Loop", "Sprint_Loop"])
-
-
-func _tick_locomotion_blend(delta: float) -> void:
-	if _loco == null:
-		return
-	var blocked := not _player_stance or _downed or _hit_left > 0.0 or _swing_left > 0.0 or _getup_left > 0.0 or pose_clip != "" or _is_mocap_move_tech()
-	var has_long_gun := _has_long_gun_pose() and _rifle != null and _rifle.visible
-	_loco.tick(delta, _local_move, _player_pace, _player_grounded, _sprinting, _player_crouch, has_long_gun, blocked)
 
 
 func _apply_pose(_delta: float = 0.0) -> void:
@@ -1617,12 +1812,9 @@ func _apply_pose(_delta: float = 0.0) -> void:
 	var active_hip_scale := _hip_scale2 if use2 else _hip_scale
 	var overlay := _overlay_hold() and not use2
 	var blend_weight := smoothstep(0.0, 1.0, _blend) if _blend_time == SETTLE_TIME else _blend
-	var loco_full: bool = _loco != null and _loco.weight >= 0.999 and not use2 and not overlay
 	for pair in active_pairs:
 		var s: int = pair[0]
 		var d: int = pair[1]
-		if loco_full and _loco.covers_bone(d):
-			continue
 		var src_skel := active_src
 		var src_index := s
 		var bone_name := _dst.get_bone_name(d)
@@ -1657,8 +1849,6 @@ func _apply_pose(_delta: float = 0.0) -> void:
 				local_origin = _blend_pos.lerp(local_origin, blend_weight)
 			_dst.set_bone_pose_position(d, local_origin)
 			_shown_pos = local_origin
-	if _loco != null and _loco.weight > 0.001 and not _use_ual2:
-		_shown_pos = _loco.apply_pose(_shown_rot, _shown_pos)
 	if _is_mocap_move_tech():
 		var mw := smoothstep(0.0, 1.0, _move_tech_weight)
 		for pair in _pairs2:
@@ -2380,9 +2570,8 @@ func _tick_turn_equip(delta: float) -> void:
 	var up := global_basis.y.normalized()
 	var forward := (-global_basis.z).slide(up)
 	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.ZERO
-	var loco_w: float = float(_loco.weight) if _loco != null else 0.0
 	var allowed: bool = not _downed and _hit_left <= 0.0 and _swing_left <= 0.0 and pose_clip == "" \
-		and not _player_crouch and _move_tech_weight <= 0.01 and loco_w <= 0.05 and rotation.x > -0.05
+		and not _player_crouch and _move_tech_weight <= 0.01 and rotation.x > -0.05
 	_turn_twist = _turn_equip.update_turn(delta, forward, up, _player_pace, _player_grounded, allowed)
 	# Aiming down sights or firing during a swap blends it straight back to the ready pose.
 	var interrupt: bool = (_raise_gun and not _swap_was_raising) or _kick > 0.0 or _hit_left > 0.0 or _downed

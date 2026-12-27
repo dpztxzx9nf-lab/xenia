@@ -145,7 +145,7 @@ func _check_moving_throw() -> void:
 		human.actions.weight = weight
 		human.actions._frame = -1
 		pace = player.net_speed
-	ok("a throw on the move leaves the legs to the strafe", worst < 0.03 and human.get_locomotion_weight() > 0.9, worst)
+	ok("a throw on the move leaves the legs to the strafe", worst < 0.03 and human._clip in human.GAIT_SPEED, worst)
 	ok("while the arm throws", arm > 0.8, arm)
 	ok("and does not slow the player", pace > 3.4, pace)
 	Input.action_release("move_left")
@@ -264,8 +264,9 @@ func _check_refused() -> void:
 
 func _check_hits() -> void:
 	await _calm("m4")
+	var hits: int = human.actions._seq
 	player.take_damage(8.0)
-	ok("a light hit only flinches", not human.actions.is_hit() and human._hit_left > 0.0)
+	ok("a light hit only flinches", human.actions.is_hit() and human.actions._hit_force < 0.5 and human.actions._seq == hits)
 	await _calm("m4")
 	var gap := _grip_gap("r")
 	var head := _bone("Head")

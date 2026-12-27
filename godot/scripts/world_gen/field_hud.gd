@@ -58,6 +58,7 @@ var found: Dictionary[StringName, bool] = {}
 var drop_at := Vector2.INF
 var air_drop_at := Vector2.INF
 var convoy_at := Vector2.INF
+var flare_at := Vector2.INF
 var boss_at := Vector2.INF
 var hotspots: Array[Vector2] = []
 var event_at := Vector2.INF
@@ -287,6 +288,7 @@ func _gather_marks() -> void:
 	_put(Sign.DOT, drop_at, Pins.DROP)
 	_put(Sign.DOT, air_drop_at, Pins.DROP)
 	_put(Sign.DOT, convoy_at, Color("E23A3A"))
+	_put(Sign.DOT, flare_at, Color("FF3A1A"))
 	_put(Sign.DOT, boss_at, Color("FF6A2A"))
 	_put(Sign.DOT, event_at, Color("FFB03A"))
 	for row in bases:

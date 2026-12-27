@@ -524,6 +524,24 @@ func _add_air_drop(rows: Array[Dictionary], here: Vector3) -> void:
 	if drops.has_method("convoy_map_spot") and drops.convoy_map_spot().is_finite():
 		var site: Vector3 = drops.convoy.site if drops.get("convoy") else Vector3.ZERO
 		rows.append(alert_row("HIGHWAY CONVOY AMBUSH", here, site, "Roadside wreck"))
+	if drops.has_method("flare_map_spot") and drops.flare_map_spot().is_finite():
+		var mark: Vector3 = drops.flare.site if drops.get("flare") else Vector3.ZERO
+		var hint := String(drops.get("radio_line"))
+		rows.append(alert_row("HORIZON DISTRESS FLARE", here, mark, hint))
+
+
+## A world event crackles in even if the set is off; powering it on then shows the same line.
+func hear_world(line: String) -> void:
+	if line.strip_edges() == "":
+		return
+	last_callout = line
+	if not powered:
+		return
+	bulletin = line
+	traffic = "RX"
+	_squelch_left = 0.7
+	squelches += 1
+	_play(_squelch, -8.0 if speaker else -18.0)
 
 
 func _add_world_bosses(rows: Array[Dictionary], here: Vector3) -> void:

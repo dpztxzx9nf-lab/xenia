@@ -24,6 +24,9 @@ const GLASS := Color("2C3844")
 const GLOW_SMOKE := 2.6
 const GLOW_BEACON := 2.8
 const GLOW_FIRE := 3.1
+const GLOW_SKY := 3.4
+const NIGHT_FLARE := Color("FF3A1A")
+const SKY_AMBER := Color("FFB03A")
 
 
 static func matte(tint: Color) -> StandardMaterial3D:
@@ -133,9 +136,9 @@ static func aircraft() -> Node3D:
 	return root
 
 
-static func smoke_column(tall := 42.0, wide := 1.7) -> MeshInstance3D:
+static func smoke_column(tall := 86.0, wide := 2.15) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
-	mesh.top_radius = wide * 0.55
+	mesh.top_radius = wide * 0.62
 	mesh.bottom_radius = wide * 0.22
 	mesh.height = tall
 	mesh.radial_segments = 10
@@ -152,6 +155,28 @@ static func beacon_lamp() -> MeshInstance3D:
 	var lamp := box(Vector3(0.22, 0.22, 0.22), BEACON, true, GLOW_BEACON)
 	lamp.name = "BeaconLed"
 	return lamp
+
+
+static func night_flare() -> MeshInstance3D:
+	var lamp := cyl(0.16, 0.42, NIGHT_FLARE, true, GLOW_FIRE)
+	lamp.name = "NightFlare"
+	return lamp
+
+
+## A tall unshaded streak that reads from the far side of a valley. No textures.
+static func sky_flare(tall := 118.0, tint := SKY_AMBER) -> MeshInstance3D:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.55
+	mesh.bottom_radius = 1.35
+	mesh.height = tall
+	mesh.radial_segments = 8
+	var piece := MeshInstance3D.new()
+	piece.name = "SkyFlare"
+	piece.mesh = mesh
+	piece.position.y = tall * 0.5 + 2.4
+	piece.material_override = glow(tint, GLOW_SKY)
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return piece
 
 
 static func armored_truck() -> Node3D:

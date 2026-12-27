@@ -1,0 +1,632 @@
+extends RefCounted
+## The Fortnite-style hotbar and the 16-tile field pack behind Tab / I.
+##
+## Slots 1–6 are Primary, Secondary, Melee, Heal, Throwable and Kit. The pack is a fixed grid:
+## click or drag swaps, matching stacks merge, a gun equips, and Drop leaves the item in the world.
+## The live pack in vehicle_logistics.gd stays the save; this only grows it to sixteen tiles.
+
+const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Gadgets := preload("res://scripts/throwables/gadgets.gd")
+const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+
+const SLOTS := 6
+const PACK := 16
+const ROLES: Array[String] = ["PRIMARY", "SECONDARY", "MELEE", "HEAL", "THROW", "KIT"]
+const PISTOLS: Array[String] = ["glock", "deagle", "revolver"]
+const KIT_IDS: Array[String] = ["fuel_can", "repair_kit", "barricade", "roadblock", "road_flare"]
+const HEAL_IDS: Array[String] = ["medkit", "armor"]
+const PACK_CAP := 16
+
+var world: Node
+var player: Node
+var pack: Trunk
+var throwables: Variant
+var logistics: Variant
+
+var active := 0
+var open := false
+var tiles: Array[Dictionary] = []
+var dropped: Array[Dictionary] = []  # QA reads what left the pack when there is no world.
+var primary := ""
+var secondary := ""
+var melee := ""
+
+var _held_primary := ""
+var _held_secondary := ""
+var _held_melee := ""
+var _seen_weapon := ""
+
+
+func setup(host: Node, who: Node, box: Trunk = null) -> void:
+	world = host
+	player = who
+	pack = box
+	if pack == null and host:
+		var logistics_node: Variant = host.get("logistics")
+		if logistics_node:
+			logistics = logistics_node
+			pack = logistics_node.get("pack")
+	if host:
+		throwables = host.get("throwables")
+		if logistics == null:
+			logistics = host.get("logistics")
+	if pack:
+		pack.capacity = maxi(pack.capacity, PACK_CAP)
+	_blank()
+	sync()
+
+
+func _blank() -> void:
+	tiles.clear()
+	for i in PACK:
+		tiles.append({})
+
+
+func sync() -> void:
+	_read_pack()
+	_read_guns()
+
+
+func select(slot: int) -> bool:
+	if slot < 0 or slot >= SLOTS:
+		return false
+	var again := active == slot
+	active = slot
+	_apply_slot(again)
+	return true
+
+
+func cycle(step: int) -> int:
+	if step == 0:
+		return active
+	active = posmod(active + step, SLOTS)
+	_apply_slot(false)
+	return active
+
+
+func toggle() -> bool:
+	open = not open
+	if open:
+		sync()
+	return open
+
+
+func close() -> void:
+	open = false
+
+
+func tile(index: int) -> Dictionary:
+	if index < 0 or index >= PACK:
+		return {}
+	return tiles[index]
+
+
+func swap(a: int, b: int) -> bool:
+	if not _in_pack(a) or not _in_pack(b) or a == b:
+		return false
+	if _can_stack(tiles[a], tiles[b]):
+		return stack(a, b)
+	var hold := tiles[a]
+	tiles[a] = tiles[b]
+	tiles[b] = hold
+	_write_pack()
+	return true
+
+
+func stack(a: int, b: int) -> bool:
+	if not _in_pack(a) or not _in_pack(b) or a == b:
+		return false
+	if not _can_stack(tiles[a], tiles[b]):
+		return false
+	var room := Trunk.stack_of(tiles[b]) - int(tiles[b]["n"])
+	if room <= 0:
+		return swap_force(a, b)
+	var move := mini(room, int(tiles[a]["n"]))
+	tiles[b]["n"] = int(tiles[b]["n"]) + move
+	tiles[a]["n"] = int(tiles[a]["n"]) - move
+	if int(tiles[a]["n"]) <= 0:
+		tiles[a] = {}
+	_write_pack()
+	return true
+
+
+func swap_force(a: int, b: int) -> bool:
+	if not _in_pack(a) or not _in_pack(b) or a == b:
+		return false
+	var hold := tiles[a]
+	tiles[a] = tiles[b]
+	tiles[b] = hold
+	_write_pack()
+	return true
+
+
+func drop(index: int) -> Dictionary:
+	if not _in_pack(index) or tiles[index].is_empty():
+		return {}
+	var item := tiles[index].duplicate(true)
+	tiles[index] = {}
+	_write_pack()
+	_leave_in_world(item)
+	dropped.append(item)
+	sync()
+	return item
+
+
+func equip(index: int) -> bool:
+	if not _in_pack(index) or tiles[index].is_empty():
+		return false
+	var item := tiles[index]
+	match String(item.get("id", "")):
+		"weapon":
+			return _equip_gun(index)
+		"medkit", "armor":
+			active = 3
+			return _use_heal(index)
+		"ammo":
+			return _take_ammo(index)
+		_:
+			if String(item.get("id", "")) in KIT_IDS:
+				active = 5
+			return true
+	return false
+
+
+func put(item: Dictionary) -> int:
+	var clean := Trunk.checked(item) if item.get("id", "") != "" else {}
+	if clean.is_empty() and item.get("id", "") != "":
+		clean = item.duplicate(true)
+	if clean.is_empty():
+		return 0
+	var left := int(clean.get("n", 1))
+	var stack_n := Trunk.stack_of(clean) if Trunk.ITEMS.has(String(clean.get("id", ""))) else 1
+	for i in PACK:
+		if left <= 0:
+			break
+		if _alike(tiles[i], clean):
+			var room := stack_n - int(tiles[i]["n"])
+			var add := mini(room, left)
+			if add > 0:
+				tiles[i]["n"] = int(tiles[i]["n"]) + add
+				left -= add
+	for i in PACK:
+		if left <= 0:
+			break
+		if tiles[i].is_empty():
+			var fresh := clean.duplicate(true)
+			fresh["n"] = mini(left, stack_n)
+			tiles[i] = fresh
+			left -= int(fresh["n"])
+	_write_pack()
+	sync()
+	return int(clean.get("n", 1)) - left
+
+
+func hotbar_view() -> Array[Dictionary]:
+	sync()
+	var rows: Array[Dictionary] = []
+	rows.append(_gun_tile(primary, "PRIMARY"))
+	rows.append(_gun_tile(secondary, "SECONDARY"))
+	rows.append(_gun_tile(melee if melee != "" else "", "MELEE"))
+	rows.append(_heal_tile())
+	rows.append(_throw_tile())
+	rows.append(_kit_tile())
+	return rows
+
+
+func short_name(item: Dictionary) -> String:
+	if item.is_empty():
+		return ""
+	match String(item.get("id", "")):
+		"weapon":
+			return String(Weapons.spec(String(item.get("weapon", ""))).get("label", item.get("weapon", "")))
+		"ammo":
+			return "%s Ammo" % Weapons.spec(String(item.get("weapon", ""))).get("label", "")
+		_:
+			if Trunk.ITEMS.has(String(item.get("id", ""))):
+				var named := String(Trunk.ITEMS[item["id"]]["label"])
+				return "Steel" if named == "Refined Steel" else named
+			return String(item.get("label", item.get("id", "")))
+	return ""
+
+
+func tooltip(item: Dictionary) -> Dictionary:
+	if item.is_empty():
+		return {"title": "", "line": "", "value": ""}
+	var title := Trunk.label_of(item) if Trunk.ITEMS.has(String(item.get("id", ""))) else String(item.get("label", item.get("id", "")))
+	var line := ""
+	var value := ""
+	match String(item.get("id", "")):
+		"weapon":
+			var gun := String(item.get("weapon", ""))
+			var spec: Dictionary = Weapons.spec(gun)
+			title = String(spec.get("label", gun))
+			line = "%s   DMG %s   MAG %d" % [
+				Rarity.tier_name(int(item.get("rarity", 0))),
+				str(spec.get("damage", "")),
+				int(spec.get("mag", 0)),
+			]
+			value = Rarity.tier_name(int(item.get("rarity", 0)))
+		"ammo":
+			line = "Spare rounds for %s" % Weapons.spec(String(item.get("weapon", ""))).get("label", "")
+			value = "×%d" % int(item.get("n", 0))
+		"medkit":
+			line = "Restores health"
+			value = "×%d" % int(item.get("n", 1))
+		"armor":
+			line = "Adds an armor plate"
+			value = "×%d" % int(item.get("n", 1))
+		_:
+			line = "Field pack"
+			value = "×%d" % int(item.get("n", 1))
+	return {"title": title, "line": line, "value": value}
+
+
+func cash() -> int:
+	if world == null:
+		return 0
+	var wallet: Variant = world.get("trading")
+	return int(wallet.cash) if wallet else 0
+
+
+func rarity_of(kind: String) -> int:
+	if player and player.has_method("loot_rarity_of"):
+		return int(player.loot_rarity_of(kind))
+	return 0
+
+
+func ammo_of(kind: String) -> String:
+	if kind == "" or player == null:
+		return ""
+	if Weapons.is_melee(kind):
+		return ""
+	if String(player.get("weapon")) == kind and player.has_method("ammo_text"):
+		return String(player.ammo_text())
+	var bags: Variant = player.get("_ammo")
+	if bags is Dictionary and bags.has(kind):
+		var bag: Dictionary = bags[kind]
+		return "%d / %d" % [int(bag.get("mag", 0)), int(bag.get("reserve", 0))]
+	return ""
+
+
+func mods_of(kind: String) -> Array[Dictionary]:
+	var chips: Array[Dictionary] = []
+	if kind == "" or Weapons.is_melee(kind) or not WeaponBuild.supports(kind):
+		return chips
+	var build: Dictionary = WeaponBuild.current(kind)
+	for pair: Array in [["optic", "OPTIC"], ["muzzle", "MUZZLE"], ["magazine", "MAG"], ["underbarrel", "GRIP"], ["side", "LIGHT"]]:
+		var id := String(pair[0])
+		if id not in WeaponBuild.slots(kind) and id != "side":
+			continue
+		var part := String(build.get(id, ""))
+		chips.append({"slot": String(pair[1]), "part": part if part != "" else "—"})
+	return chips
+
+
+func _apply_slot(again: bool) -> void:
+	match active:
+		0:
+			_equip_kind(primary)
+		1:
+			_equip_kind(secondary)
+		2:
+			_equip_kind(melee)
+		3:
+			if again:
+				_use_heal(_find_id(HEAL_IDS))
+		4:
+			if again and throwables and throwables.has_method("cycle"):
+				throwables.cycle()
+			elif throwables and throwables.get("selected"):
+				pass
+		5:
+			if again:
+				var kit := _find_id(KIT_IDS)
+				if kit >= 0 and logistics and logistics.has_method("use_item") and pack:
+					var live := _live_index(kit)
+					if live >= 0:
+						logistics.use_item(pack, live)
+						sync()
+
+
+func _equip_kind(kind: String) -> void:
+	if player == null:
+		return
+	if kind == "":
+		if player.has_method("equip_weapon"):
+			player.equip_weapon("")
+		return
+	if player.has_method("has_weapon") and not player.has_weapon(kind):
+		return
+	if player.has_method("equip_weapon"):
+		player.equip_weapon(kind)
+	elif player.get("weapon") != null:
+		player.weapon = kind
+
+
+func _equip_gun(index: int) -> bool:
+	var item := tiles[index]
+	var kind := String(item.get("weapon", ""))
+	if kind == "" or player == null:
+		return false
+	var previous := String(player.get("weapon"))
+	if player.has_method("take_weapon"):
+		player.take_weapon(kind, int(item.get("rarity", 0)))
+	else:
+		_equip_kind(kind)
+	tiles[index] = {}
+	if previous != "" and previous != kind:
+		var back := {"id": "weapon", "n": 1, "weapon": previous, "rarity": rarity_of(previous), "mag": 0, "reserve": 0}
+		if not _stash(back):
+			tiles[index] = item
+			_equip_kind(previous)
+			_write_pack()
+			return false
+	_write_pack()
+	sync()
+	if Weapons.is_melee(kind):
+		active = 2
+	elif kind in PISTOLS:
+		active = 1
+	else:
+		active = 0
+	return true
+
+
+func _use_heal(index: int) -> bool:
+	if index < 0:
+		return false
+	if logistics and logistics.has_method("use_item") and pack:
+		var live := _live_index(index)
+		if live >= 0 and logistics.use_item(pack, live):
+			sync()
+			return true
+	var item := tiles[index]
+	if player == null:
+		return false
+	if String(item.get("id", "")) == "medkit" and player.has_method("heal"):
+		if player.heal(35.0) <= 0.0:
+			return false
+	elif String(item.get("id", "")) == "armor" and player.has_method("add_armor"):
+		if player.add_armor(50.0) <= 0.0:
+			return false
+	else:
+		return false
+	item["n"] = int(item["n"]) - 1
+	if int(item["n"]) <= 0:
+		tiles[index] = {}
+	_write_pack()
+	sync()
+	return true
+
+
+func _take_ammo(index: int) -> bool:
+	var item := tiles[index]
+	var kind := String(item.get("weapon", ""))
+	if player == null or kind == "":
+		return false
+	if player.has_method("_ensure_ammo"):
+		player._ensure_ammo(kind)
+		var bags: Variant = player.get("_ammo")
+		if bags is Dictionary and bags.has(kind):
+			bags[kind]["reserve"] = int(bags[kind].get("reserve", 0)) + int(item.get("n", 0))
+	elif player.has_method("add_ammo"):
+		player.add_ammo()
+	tiles[index] = {}
+	_write_pack()
+	sync()
+	return true
+
+
+func _stash(item: Dictionary) -> bool:
+	for i in PACK:
+		if tiles[i].is_empty():
+			tiles[i] = item
+			return true
+	return false
+
+
+func _read_pack() -> void:
+	if pack == null:
+		return
+	# Keep holes the player made. Fill from the live pack only when the live pack grew from loot.
+	var live: Array = pack.slots
+	var mine := _compact()
+	if _same_rows(mine, live):
+		return
+	_blank()
+	for i in mini(PACK, live.size()):
+		tiles[i] = live[i].duplicate(true)
+
+
+func _write_pack() -> void:
+	if pack == null:
+		return
+	pack.capacity = maxi(pack.capacity, PACK_CAP)
+	pack.slots.clear()
+	for tile_row in tiles:
+		if tile_row.is_empty():
+			continue
+		if pack.slots.size() >= pack.capacity:
+			break
+		pack.slots.append(tile_row.duplicate(true))
+
+
+func _compact() -> Array:
+	var rows: Array = []
+	for tile_row in tiles:
+		if not tile_row.is_empty():
+			rows.append(tile_row)
+	return rows
+
+
+func _same_rows(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if str(a[i]) != str(b[i]):
+			return false
+	return true
+
+
+func _read_guns() -> void:
+	if player == null:
+		return
+	var owned: Array = player.get("owned_weapons") if player.get("owned_weapons") != null else []
+	var guns: Array[String] = []
+	if owned.is_empty():
+		for kind: String in Weapons.ORDER:
+			if kind != "":
+				guns.append(kind)
+	else:
+		for kind: Variant in owned:
+			guns.append(String(kind))
+	var held := String(player.get("weapon"))
+	var next_primary := _held_primary
+	var next_secondary := _held_secondary
+	var next_melee := _held_melee
+	if next_primary != "" and next_primary not in guns:
+		next_primary = ""
+	if next_secondary != "" and next_secondary not in guns:
+		next_secondary = ""
+	if next_melee != "" and next_melee not in guns:
+		next_melee = ""
+	for kind in guns:
+		if Weapons.is_melee(kind):
+			if next_melee == "":
+				next_melee = kind
+		elif kind in PISTOLS:
+			if next_secondary == "":
+				next_secondary = kind
+		elif next_primary == "":
+			next_primary = kind
+		elif next_secondary == "":
+			next_secondary = kind
+	if held != _seen_weapon:
+		_seen_weapon = held
+		if held != "":
+			if Weapons.is_melee(held):
+				next_melee = held
+				active = 2
+			elif held in PISTOLS:
+				next_secondary = held
+				if active < 3:
+					active = 1
+			else:
+				next_primary = held
+				if active < 3:
+					active = 0
+	elif held != "":
+		if Weapons.is_melee(held):
+			next_melee = held
+		elif held in PISTOLS:
+			next_secondary = held
+		else:
+			next_primary = held
+	primary = next_primary
+	secondary = next_secondary
+	melee = next_melee
+	_held_primary = primary
+	_held_secondary = secondary
+	_held_melee = melee
+
+
+func _gun_tile(kind: String, role: String) -> Dictionary:
+	if kind == "":
+		return {"role": role, "id": "", "label": "—", "ammo": "", "rarity": 0, "kind": ""}
+	var spec: Dictionary = Weapons.spec(kind)
+	return {
+		"role": role,
+		"id": "weapon",
+		"kind": kind,
+		"label": String(spec.get("label", kind)),
+		"ammo": ammo_of(kind),
+		"rarity": rarity_of(kind),
+	}
+
+
+func _heal_tile() -> Dictionary:
+	var index := _find_id(HEAL_IDS)
+	if index < 0:
+		return {"role": "HEAL", "id": "", "label": "—", "ammo": "", "rarity": 0}
+	var item := tiles[index]
+	return {"role": "HEAL", "id": item["id"], "label": Trunk.label_of(item), "ammo": "×%d" % int(item["n"]), "rarity": 1}
+
+
+func _throw_tile() -> Dictionary:
+	if throwables == null:
+		return {"role": "THROW", "id": "", "label": "—", "ammo": "", "rarity": 0}
+	var id := String(throwables.get("selected"))
+	var counts: Variant = throwables.get("counts")
+	var n := int(counts.get(id, 0)) if counts is Dictionary else 0
+	if n <= 0:
+		return {"role": "THROW", "id": "", "label": "—", "ammo": "", "rarity": 0}
+	return {"role": "THROW", "id": id, "label": Gadgets.label_of(id), "ammo": "×%d" % n, "rarity": 2}
+
+
+func _kit_tile() -> Dictionary:
+	var index := _find_id(KIT_IDS)
+	if index < 0:
+		return {"role": "KIT", "id": "", "label": "—", "ammo": "", "rarity": 0}
+	var item := tiles[index]
+	return {"role": "KIT", "id": item["id"], "label": Trunk.label_of(item), "ammo": "×%d" % int(item["n"]), "rarity": 1}
+
+
+func _find_id(ids: Array[String]) -> int:
+	for i in PACK:
+		if not tiles[i].is_empty() and String(tiles[i].get("id", "")) in ids:
+			return i
+	return -1
+
+
+func _live_index(tile_index: int) -> int:
+	if pack == null or not _in_pack(tile_index) or tiles[tile_index].is_empty():
+		return -1
+	var want := tiles[tile_index]
+	for i in pack.slots.size():
+		if str(pack.slots[i]) == str(want):
+			return i
+	return pack.find(String(want.get("id", "")))
+
+
+func _leave_in_world(item: Dictionary) -> void:
+	if world == null or player == null:
+		return
+	var at: Vector3 = player.global_position + Vector3(0.7, 0.0, 0.7)
+	var loot: Variant = world.get("loot")
+	var id := String(item.get("id", ""))
+	if loot and id in ["weapon", "ammo", "armor", "medkit"]:
+		var pickup := Pickup.new()
+		loot.add_child(pickup)
+		var kind := Pickup.Kind.AMMO
+		var gun := String(item.get("weapon", ""))
+		match id:
+			"weapon":
+				kind = Pickup.Kind.WEAPON
+			"armor":
+				kind = Pickup.Kind.ARMOR
+			"medkit":
+				kind = Pickup.Kind.MEDKIT
+		var local: Vector3 = loot.to_local(at)
+		var hover := local + Vector3.UP * Pickup.HOVER
+		pickup.setup(kind, gun, hover, hover, Pickup.HOVER, 0.0, int(item.get("rarity", 0)))
+		if loot.get("loose") is Array:
+			loot.loose.append(pickup)
+		return
+	var supplies: Variant = logistics.get("supplies") if logistics else null
+	if supplies and supplies.has_method("leave") and id in Trunk.ITEMS:
+		supplies.leave(id, int(item.get("n", 1)), at)
+
+
+func _can_stack(a: Dictionary, b: Dictionary) -> bool:
+	return not a.is_empty() and not b.is_empty() and _alike(a, b) and String(a.get("id", "")) != "weapon"
+
+
+func _alike(a: Dictionary, b: Dictionary) -> bool:
+	if a.is_empty() or b.is_empty():
+		return false
+	return a.get("id") == b.get("id") and a.get("id") != "weapon" and a.get("weapon", "") == b.get("weapon", "")
+
+
+func _in_pack(index: int) -> bool:
+	return index >= 0 and index < PACK

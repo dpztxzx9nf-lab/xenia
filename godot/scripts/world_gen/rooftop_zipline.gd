@@ -8,6 +8,7 @@ extends Node3D
 ## The parent's space is world metres. This node stays at its middle, and places in here are
 ## small, so the ride is smooth however far out the cable hangs.
 
+const Climb := preload("res://scripts/anim_climb.gd")
 const HANG := 2.5  # From the cable down to the feet.
 const CABLE_OVER := 2.72  # The cable over the floor at both portals.
 const AHEAD := 1.0  # The rider starts this far down the cable,
@@ -59,7 +60,7 @@ func setup(from_floor: Vector3, to_floor: Vector3, where_to: String) -> void:
 	length = _start.distance_to(_end)
 	_way = (_end - _start) / length
 	top_speed = clampf(SLOWEST + maxf(-_way.y, 0.0) * 32.0, SLOWEST, FASTEST)
-	process_priority = 20
+	process_priority = 20  # Before the rider's body is posed.
 	set_process(false)
 	_build()
 
@@ -244,14 +245,13 @@ func _process(delta: float) -> void:
 		_whirr.volume_db = lerpf(_whirr.volume_db, lerpf(-20.0, -7.0, fast), ease_in)
 		_wind.pitch_scale = lerpf(0.7, 1.35, fast)
 		_wind.volume_db = lerpf(_wind.volume_db, lerpf(-30.0, -9.0, fast), ease_in)
-	var body: Node3D = _player.humanoid
-	if body == null or not body.visible or not body.has_method("_reach_arm"):
-		return
-	for side in 2:
-		var tag := "l" if side == 0 else "r"
-		var x := -0.22 if side == 0 else 0.22
-		body._reach_arm("upperarm_" + tag, "lowerarm_" + tag, "hand_" + tag, _trolley.global_transform * Vector3(x, -0.48, 0.02),
-			_trolley.global_transform * Vector3(x * 3.0, -0.9, 0.1))
+	if _player.humanoid:
+		_player.humanoid.hold_on("zip", fast)
+
+
+## What other players' games need to show the same hold.
+func net_pose() -> Dictionary:
+	return {"mt": "zip", "mw": 1.0, "mp": snappedf(clampf(speed / FASTEST, 0.0, 1.0), 0.01)}
 
 
 ## A second of the pulley running, or of wind, that joins up with its own beginning.

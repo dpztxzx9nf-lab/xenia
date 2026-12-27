@@ -10,7 +10,8 @@ extends Node3D
 
 const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
 
-const RUNG := 0.3
+const Climb := preload("res://scripts/anim_climb.gd")
+const RUNG := Climb.RUNG
 const HALF_WIDE := 0.3
 const STAND_OFF := 0.44  # From the rungs to the middle of the climber.
 const HANDRAIL := 1.05  # The rails go on this far over the landing.
@@ -55,8 +56,7 @@ func setup(foot: Transform3D, tall: float, land: Vector3) -> void:
 	transform = foot
 	height = tall
 	landing = land
-	# After the climber's own body has been posed, so the hands reach for the real rungs.
-	process_priority = 20
+	process_priority = 20  # Before the climber's body is posed.
 	set_process(false)
 	_build()
 
@@ -274,6 +274,15 @@ func footed() -> bool:
 	return true
 
 
+func hold_kind() -> String:
+	return "ladder"
+
+
+## What other players' games need to show the same hold.
+func net_pose() -> Dictionary:
+	return {"mt": hold_kind(), "mw": 1.0, "mp": snappedf(fposmod(climbed / (Climb.RUNG * 2.0), 1.0), 0.01)} if phase == Phase.CLIMB else {}
+
+
 func _process(_delta: float) -> void:
 	if not is_instance_valid(_player) or _player.traversal != self:
 		# They went down, or something else took them.
@@ -281,33 +290,8 @@ func _process(_delta: float) -> void:
 		_player = null
 		set_process(false)
 		return
-	var body: Node3D = _player.humanoid
-	if phase != Phase.CLIMB or body == null or not body.visible or not body.has_method("_reach_arm"):
+	if phase == Phase.STEP_OVER or _player.humanoid == null:
 		return
-	# Hands and feet go up by turns, each two rungs at a time.
-	for side in 2:
-		var tag := "l" if side == 0 else "r"
-		var x := -0.17 if side == 0 else 0.17
-		var hand := _hand_rung(side)
-		var foot := _foot_rung(side)
-		var middle := global_transform * Vector3(x * 2.4, climbed + 1.0, STAND_OFF)
-		if is_finite(hand):
-			body._reach_arm("upperarm_" + tag, "lowerarm_" + tag, "hand_" + tag, global_transform * Vector3(x, hand, 0.07), middle)
-		body._reach_arm("thigh_" + tag, "calf_" + tag, "foot_" + tag, global_transform * Vector3(x * 0.7, foot + 0.09, 0.13),
-			global_transform * Vector3(x * 1.6, climbed + 0.8, -0.2))
-
-
-## How high up the rails a hand holds, or INF if there is nothing there to hold.
-func _hand_rung(side: int) -> float:
-	return _rung_near(climbed + 1.42, side)
-
-
-func _foot_rung(side: int) -> float:
-	return _rung_near(climbed + 0.22, 1 - side)
-
-
-## The even or the odd rungs around this height, with a short swing from one to the next.
-func _rung_near(at: float, odd: int) -> float:
-	var steps := at / (RUNG * 2.0) + odd * 0.5
-	var whole := floorf(steps)
-	return (whole - odd * 0.5 + smoothstep(0.55, 1.0, steps - whole)) * RUNG * 2.0
+	# Where the body is drawn, which is between two steps of the physics.
+	var at := (global_transform.affine_inverse() * _player.get_global_transform_interpolated().origin).y
+	_player.humanoid.hold_on(hold_kind(), fposmod(at / (Climb.RUNG * 2.0), 1.0), floorf(height / RUNG) * RUNG - at)

@@ -266,6 +266,16 @@ static func contact(kind: String, side: int = 0) -> float:
 	return Weapons.cycle_time(kind) * float(DEFS[kind]["contact"])
 
 
+## How far drawn back a swing is, and how far the weight has gone in behind it, both from 0 to 1.
+static func effort(kind: String, at: float, side: int = 0) -> Vector2:
+	if at < 0.0:
+		return Vector2.ZERO
+	var cocked := float(_path(kind, side)[2][0])
+	var lands := contact(kind, side) / cycle(kind, side)
+	var thrown := smoothstep(cocked, lands, at)
+	return Vector2(smoothstep(0.0, cocked, at) * (1.0 - thrown), thrown * (1.0 - smoothstep(0.70, 1.0, at)))
+
+
 static func _path(kind: String, side: int) -> Array:
 	side = HEAVY if side < 0 else side % (DEFS[kind]["swings"] as Array).size()
 	var key := "%s%d" % [kind, side]

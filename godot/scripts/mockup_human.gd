@@ -240,6 +240,14 @@ func set_weapon(kind: String) -> void:
 	_commit_weapon(kind)
 
 
+## Out of the hands at once, for when they are needed on something else.
+func put_away() -> void:
+	if _turn_equip and _turn_equip.pending and _swap_queued == "":
+		_turn_equip.cancel_swap()
+		_swap_queued = ""
+		_commit_weapon("")
+
+
 func _commit_weapon(kind: String) -> void:
 	_begin_blend()
 	if _dst and not _shown_rot.is_empty():
@@ -398,7 +406,9 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 	if _getup_left > 0.0 and speed > 0.5:
 		_getup_left = 0.0
 	var off_floor_before := _off_floor
-	_off_floor = 0.0 if on_floor else _off_floor + delta
+	# Someone climbing holds on to something. They don't fall underneath it, or land after it.
+	var climbing := _move_tech_kind in ["vault", "mantle"] and _move_tech_weight > 0.01
+	_off_floor = 0.0 if on_floor or climbing else _off_floor + delta
 	# Keep the grounded pose across brief gaps in contact on the sphere.
 	var grounded := on_floor or _off_floor < (0.09 if _player_stance else 0.14)
 	if grounded:
@@ -1176,6 +1186,9 @@ func _process(delta: float) -> void:
 	_apply_move_tech_pose()
 	_apply_turn_in_place()
 	_apply_foot_ik(delta)
+	if _hold_kind != "":
+		Climb.hold(self, _hold_kind, _hold_phase, _hold_top)
+		_hold_kind = ""
 	_apply_shell_belt()
 	_pose_kick(delta)
 	_ease_from_last(delta)
@@ -1537,7 +1550,7 @@ func _apply_move_tech_pose() -> void:
 # --- From one posture to the next -------------------------------------------------------
 # Lying down, climbing, falling and getting up each have a pose of their own. Whenever one takes
 # over from another, the body is led there from exactly how it was last drawn, gun and all.
-const POSTURE_TIME := {"belly": 0.40, "climb": 0.11, "slide": 0.20, "down": 0.34, "getup": 0.34, "": 0.24}
+const POSTURE_TIME := {"belly": 0.40, "climb": 0.11, "hold": 0.20, "slide": 0.20, "down": 0.34, "getup": 0.34, "": 0.24}
 const DIVE_TIME := 0.20
 const SWAP_FADE := 0.18  # The upper body, from one weapon to the next.
 const RISE_TIME := 0.34  # Off the belly and back onto the feet.
@@ -1555,6 +1568,20 @@ var _fade_gun := Transform3D.IDENTITY
 var _fade_hands: Array[Transform3D] = []  # Left and right, in the gun's space.
 
 
+const Climb := preload("res://scripts/anim_climb.gd")
+var _hold_kind := ""
+var _hold_phase := 0.0
+var _hold_top := INF
+
+
+## Hands and feet on a ladder, a rope or a zipline (anim_climb.gd) in the next pose. Whoever is
+## held says so again every frame.
+func hold_on(kind: String, phase: float, top := INF) -> void:
+	_hold_kind = kind
+	_hold_phase = phase
+	_hold_top = top
+
+
 func _posture_now() -> String:
 	if _downed:
 		return "down"
@@ -1568,7 +1595,7 @@ func _posture_now() -> String:
 				return "climb"
 			"slide":
 				return "slide"
-	return ""
+	return "hold" if _hold_kind != "" else ""
 
 
 func _watch_posture() -> void:
@@ -2488,8 +2515,12 @@ func _pose_melee() -> void:
 	var body := global_basis.orthonormalized()
 	if _hit_left <= 0.0:
 		# Turn the chest with the arms: back for the windup, then through with the swing.
-		var turn := clampf(((gun["hold"][0] as Vector3).x - held.x) * 1.5, -0.35, 0.60)
-		var bend := clampf(((gun["hold"][0] as Vector3).y - held.y) * 0.9, -0.22, 0.16) if at >= 0.0 else 0.0
+		var effort := Melee.effort(_weapon, at, _melee_side)
+		var turn := clampf(((gun["hold"][0] as Vector3).x - held.x) * 2.4, -0.60, 0.75)
+		var bend := clampf(((gun["hold"][0] as Vector3).y - held.y) * 1.2, -0.30, 0.24) if at >= 0.0 else 0.0
+		_drive_hips(turn * 0.45, effort)
+		bend += effort.y * (0.26 if gun.has("left") else 0.12)
+		turn *= 0.7
 		var rig := _dst.global_basis.orthonormalized().inverse()
 		var rig_up := (rig * body.y).normalized()
 		var rig_side := (rig * body.x).normalized()
@@ -2499,6 +2530,8 @@ func _pose_melee() -> void:
 		_rotate_bone_global(_dst.find_bone("Head"), Quaternion(rig_up, -turn * 0.6) * Quaternion(rig_side, bend))
 		var eye := Transform3D(body * Basis(Vector3.RIGHT, _aim_pitch * (0.7 if at >= 0.0 else 0.25)), _bone_pos("Head") + body.y * 0.05 - body.z * 0.04)
 		var shoulder_r := _bone_pos("upperarm_r")
+		# Between swings the elbows are bent, not out at arm's length as they are for the view.
+		eye.origin += body * (MELEE_REST * (1.0 - smoothstep(0.0, 0.5, effort.x + effort.y)) * (1.0 - run))
 		var fist := eye * Melee.fist(tool, held)
 		_reach_arm("upperarm_r", "lowerarm_r", "hand_r", fist.origin, shoulder_r - body.y * 0.30 + body.x * 0.22 + body.z * 0.06)
 		_set_wrist_basis("hand_r", fist.basis)
@@ -2520,6 +2553,28 @@ func _pose_melee() -> void:
 	var shown := _held_tool(tool, held)
 	# The body's weapon node is mirrored.
 	_rifle.global_transform = Transform3D(Basis(shown.basis.x, shown.basis.y, -shown.basis.z), shown.origin)
+
+
+const MELEE_REST := Vector3(0.0, -0.09, 0.15)
+
+## The hips open for the windup and drive through behind the blow, over feet that stay put.
+func _drive_hips(turn: float, effort: Vector2) -> void:
+	if effort == Vector2.ZERO or not _player_grounded:
+		return
+	var pelvis := _dst.find_bone("pelvis")
+	var ankles := [_dst.find_bone("foot_l"), _dst.find_bone("foot_r")]
+	var feet := ankles.map(func(ankle: int) -> Transform3D: return _dst.get_bone_global_pose(ankle))
+	var standing := 1.0 - 0.6 * smoothstep(0.5, 2.5, _player_pace)
+	var body := global_basis.orthonormalized()
+	var push := body * Vector3(0.0, -0.03 * effort.x - 0.06 * effort.y, 0.06 * effort.x - 0.14 * effort.y) * standing
+	var parent := _dst.get_bone_parent(pelvis)
+	var rig := _dst.global_basis.inverse()
+	if parent >= 0:
+		rig = _dst.get_bone_global_pose(parent).basis.inverse() * rig
+	_dst.set_bone_pose_position(pelvis, _dst.get_bone_pose_position(pelvis) + rig * push)
+	_rotate_bone_global(pelvis, Quaternion((_dst.global_basis.orthonormalized().inverse() * body.y).normalized(), turn * standing))
+	_land_leg("l", ankles[0], feet[0])
+	_land_leg("r", ankles[1], feet[1])
 
 
 ## Where the tool is when it sits in the right hand as the arm has really been posed.

@@ -300,6 +300,8 @@ func board_pilot(player: Node3D) -> bool:
 	player.collision_mask = 0
 	player.velocity = Vector3.ZERO
 	player._set_weapon("")
+	if player.humanoid:
+		player.humanoid.put_away()
 	player.match_controls_locked = true
 	for stale: String in ["net_speed", "net_sprinting", "net_tactical", "net_crouching", "net_raising"]:
 		player.set(stale, 0.0 if stale == "net_speed" else false)

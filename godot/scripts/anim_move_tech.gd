@@ -62,10 +62,8 @@ func apply(kind: String, weight: float, move_phase: float) -> void:
 			_prone(w, true)
 		"prone":
 			_prone(w, false)
-		"vault":
-			_vault(w, false)
-		"mantle":
-			_vault(w, true)
+		"vault", "mantle":
+			_vault(w)
 		_:
 			return
 	_follow_gun(gun_before, kind, w)
@@ -305,28 +303,43 @@ func _straighten(bones: Array[String], w: float) -> void:
 			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(rest, w))
 
 
-func _vault(w: float, mantle: bool) -> void:
+# A speed vault. The hips skim the top, the chest tips over the planted left hand, the right leg
+# goes ahead and the left one follows folded up. Each foot has a path of its own, since the stride
+# underneath runs on at full speed and would whip the legs round.
+# Metres aside, up and ahead, at take-off, half way and landing.
+const VAULT_LEAD: Array[Vector3] = [Vector3(0.13, 0.30, 0.24), Vector3(0.24, 0.44, 0.62), Vector3(0.12, 0.12, 0.34)]
+const VAULT_TRAIL: Array[Vector3] = [Vector3(-0.11, 0.14, -0.44), Vector3(0.02, 0.26, -0.34), Vector3(-0.10, 0.30, -0.16)]
+const VAULT_HIPS := 0.44
+const VAULT_TIP := 0.62  # Radians to the side.
+const VAULT_BOW := 0.42
+
+
+func _along(path: Array[Vector3], t: float) -> Vector3:
+	var spot := path[0].lerp(path[1], smoothstep(0.0, 0.5, t)).lerp(path[2], smoothstep(0.62, 1.0, t))
+	return at(spot.x, spot.y, spot.z)
+
+
+func _vault(w: float) -> void:
 	var t := clampf(phase, 0.0, 1.0)
-	var over := smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(0.55, 1.0, t))  # 0 at take-off and landing, 1 over the ledge.
-	# Athletic forward lean over the obstacle, about 35 degrees.
-	var lean := -0.50 if not mantle else -0.38
-	turn("pelvis", right, lean * over * w)
-	turn("spine_01", right, -0.12 * over * w)
-	turn("spine_02", right, -0.08 * over * w)
-	# Head stays up and looks ahead over the landing zone.
-	turn("neck_01", right, 0.34 * over * w)
-	turn("Head", right, 0.26 * over * w)
-	# Lead leg (left): hip flexed forward, knee bent backward so the shin hangs down and back,
-	# ready to land past the ledge. The knee pole stays ahead, so the knee never bends forward.
-	var lead := at(-0.12, 0.50 + 0.02 * over, 0.30 + 0.12 * over)
-	leg("l", lead, at(-0.16, 1.0, 1.2), over * w)
-	# Trailing leg (right): thigh angled down and back, knee bent backward so the heel
-	# tucks up behind the thigh. Pole ahead of the knee keeps the bend anatomical.
-	var trail := at(0.15, 0.58, -0.40)
-	leg("r", trail, at(0.18, 0.55, 0.9), over * w)
-	point_foot("r", -fwd * 0.5 - up, over * w)
-	# Support hand (left) reaches down and out to the left, clear of the lead shin, toward the ledge top.
-	arm("l", at(-0.34, 0.50, 0.22), at(-0.9, 0.9, -0.2), over * w)
+	var over := smoothstep(0.0, 0.42, t) * (1.0 - smoothstep(0.50, 1.0, t)) * w  # 1 with the hips over the ledge.
+	_square_up(w)
+	for side: String in ["l", "r"]:
+		_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w)
+	var hips := bone("pelvis")
+	move_pelvis_to(at(0.0, lerpf(height_of(hips), VAULT_HIPS, over), 0.0), w)
+	for part: Array in [["pelvis", 0.5], ["spine_01", 0.25], ["spine_02", 0.25]]:
+		turn(part[0], fwd, -VAULT_TIP * over * float(part[1]))
+		turn(part[0], right, -VAULT_BOW * over * float(part[1]))
+	# The head stays level and looks ahead.
+	for part: String in ["neck_01", "Head"]:
+		turn(part, fwd, VAULT_TIP * 0.4 * over)
+		turn(part, right, VAULT_BOW * 0.45 * over)
+	var lead := _along(VAULT_LEAD, t)
+	var trail := _along(VAULT_TRAIL, t)
+	leg("r", lead, bone("thigh_r").lerp(lead, 0.5) + up * 0.5 + fwd * 0.2, w)
+	leg("l", trail, bone("thigh_l").lerp(trail, 0.5) + fwd * 0.5 - right * 0.2 * over, w)
+	point_foot("r", fwd * 0.9 + up * 0.5 * over, w)
+	point_foot("l", fwd * 0.4 - up * 0.8, w)
 
 
 # --- Climbs fitted to the ledge -------------------------------------------------------
@@ -339,6 +352,7 @@ const GRIP := Vector3(0.21, 0.06, 0.035)  # Of a wrist from the middle of the li
 const ARM_REACH := 0.97
 const BEND := 1.05  # The furthest the chest leans down to a low lip, in radians.
 const MOST_BOWED := 1.0  # From upright.
+const BOWED_TO_KNEES := 1.25  # For a lip as low as the knees.
 const SINK := 0.42  # And the hips come down.
 const HIPS_LEAST := 0.42
 const STEP_SINK := 0.24  # A deep step up, so the leading foot reaches the top.
@@ -379,18 +393,35 @@ func warp(ledge: Dictionary, t: float) -> void:
 	for side: String in ["l", "r"]:
 		clear[side] = _on_lip(bone("foot_" + side))
 	_reach_down(hold, sink, hands)
+	if not over:
+		# The feet are on the top before the hips are over them. Bend until both legs reach.
+		var short := 0.0
+		for side: String in ["l", "r"]:
+			var hip := _on_lip(bone("thigh_" + side))
+			var stand := _standing(side, ledge)
+			var long: float = (h._global_rest(sk, sk.find_bone("thigh_" + side)).origin.y - stand.z) * 0.985
+			var away := minf(Vector2(hip.x - stand.x, hip.y - stand.y).length(), long)
+			short = maxf(short, hip.z - stand.z - sqrt(long * long - away * away))
+		shift_pelvis(-up * minf(short, 0.25) * smoothstep(0.55, 0.85, step))
 	if not over and hands.size() == 1:
 		# The hand on the weapon goes where the shoulders do. Keep it out of the wall.
 		var held := _on_lip(bone("hand_r") + _shoulder_mid() - gun_before)
-		shift_pelvis(-_in * maxf(minf(held.y, -held.z) + 0.02, 0.0))
+		shift_pelvis(-_in * maxf(minf(held.y, -held.z) + 0.03, 0.0))
+	var planted := 0.0
 	for side in hands:
-		_grip(side, hold)
+		planted = _grip(side, hold)
 	for side: String in ["l", "r"]:
 		if over:
 			_clear_foot(side, clear[side], float(ledge["deep"]))
 		else:
 			_climb_foot(side, clear[side], t, step, ledge)
 	_follow_gun(gun_before, "mantle", 1.0)
+	if h.is_pistol() and h.get("_l_ik"):
+		# Off the pistol and onto the lip.
+		var hand := sk.get_bone_global_pose(sk.find_bone("hand_l"))
+		h._l_target.global_position = h._l_target.global_position.lerp(sk.to_global(hand.origin), planted)
+		h._support_rotation = h._support_rotation.slerp(hand.basis.get_rotation_quaternion(), planted)
+		h._l_ik.influence = maxf(h._l_ik.influence, planted)
 
 
 ## Metres aside, in past the face and over the top.
@@ -425,9 +456,10 @@ func _reach_down(hold: float, sink: float, hands: Array[String]) -> void:
 	# The clip may already be bowing. Never fold over further than a back does.
 	var spine := bone("neck_01") - bone("pelvis")
 	var bowed := atan2(spine.dot(_in), spine.dot(up))
-	if bowed > MOST_BOWED:
-		turn("pelvis", right, bowed - MOST_BOWED)
-		turn("neck_01", right, minf(MOST_BOWED - bowed, 0.0) * 0.5)
+	var most := lerpf(BOWED_TO_KNEES, MOST_BOWED, smoothstep(0.5, 0.8, -_on_lip(origin).z))
+	if bowed > most:
+		turn("pelvis", right, bowed - most)
+		turn("neck_01", right, (most - bowed) * 0.5)
 	var down := sink
 	for side in hands:
 		var gap := _palm(side) - bone("upperarm_" + side)
@@ -437,7 +469,8 @@ func _reach_down(hold: float, sink: float, hands: Array[String]) -> void:
 	shift_pelvis(-up * down)
 
 
-func _grip(side: String, hold: float) -> void:
+## Returns how firmly it holds in the end.
+func _grip(side: String, hold: float) -> float:
 	var shoulder := bone("upperarm_" + side)
 	var palm := _palm(side)
 	var long := _arm_long(side)
@@ -449,13 +482,14 @@ func _grip(side: String, hold: float) -> void:
 	if inside:
 		at_lip.y = minf(at_lip.y, lerpf(-0.05, GRIP.y, smoothstep(-0.10, 0.0, at_lip.z)))
 	elif hold <= 0.001:
-		return
+		return 0.0
 	arm(side, _from_lip(at_lip), shoulder.lerp(palm, 0.5) + _aside * out(side) * 0.45 - _in * 0.25, 1.0)
 	# The palm flat on the top, the fingers over the lip and in.
 	var hand := sk.find_bone("hand_" + side)
 	var knuckle := bone("middle_01_" + side) - bone("hand_" + side)
 	var rig := sk.global_basis.orthonormalized().inverse()
 	h._aim_bone(hand, rig * knuckle, rig * knuckle.normalized().slerp((_in - up * 0.12).normalized(), hold))
+	return hold
 
 
 ## Going over in one stride: tucked up as far as it takes to clear the lip and the far edge.
@@ -475,7 +509,7 @@ func _climb_foot(side: String, from: Vector3, t: float, step: float, ledge: Dict
 	var off_ground := smoothstep(0.02, 0.30, float(ledge["top"]) - ARMS_DOWN)
 	var brace := Vector3(out(side) * 0.15, minf(feet.y + 0.10, -0.24), feet.z + sole)
 	brace = brace.lerp(Vector3(out(side) * 0.17, -0.17, minf(feet.z + (0.40 if leads else 0.16), -0.16)), off_ground)
-	var stand := Vector3(out(side) * FOOT_ASIDE, float(ledge["deep"]) + (-0.06 if leads else 0.04), sole)
+	var stand := _standing(side, ledge)
 	var part := smoothstep(0.0, 0.52, step) if leads else smoothstep(0.38, 0.95, step)
 	# Up first, then in, then down.
 	var goal := Vector3(lerpf(brace.x, stand.x, part), lerpf(brace.y, stand.y, smoothstep(0.30, 1.0, part)), lerpf(brace.z, stand.z, smoothstep(0.0, 0.42, part)) + 0.10 * sin(part * PI))
@@ -483,6 +517,11 @@ func _climb_foot(side: String, from: Vector3, t: float, step: float, ledge: Dict
 	_put_foot(side, from.lerp(goal, smoothstep(0.0, 0.12, t)), knee, 1.0)
 	var toes := (_in * 0.35 + up).lerp(_toes_flat(side), 1.0 - off_ground * (1.0 - part))
 	point_foot(side, toes, smoothstep(0.0, 0.12, t))
+
+
+## Where an ankle ends up on the top.
+func _standing(side: String, ledge: Dictionary) -> Vector3:
+	return Vector3(out(side) * FOOT_ASIDE, float(ledge["deep"]) + (-0.06 if side == "r" else 0.04), _sole(side))
 
 
 func _put_foot(side: String, at_lip: Vector3, knee: Vector3, w: float) -> void:
@@ -550,7 +589,7 @@ func _follow_gun(shoulder_before: Vector3, kind: String, w: float) -> void:
 	var sr := bone("upperarm_r")
 	var sl := bone("upperarm_l")
 	h._reach_arm("upperarm_r", "lowerarm_r", "hand_r", right_wrist, sr - up * 0.28 + right * 0.14)
-	if kind in ["vault", "mantle"]:
+	if kind == "mantle":
 		return  # The support hand is planted on the ledge.
 	# Too far to reach, it takes hold further back along the gun.
 	var long := _arm_long("l") * ARM_REACH

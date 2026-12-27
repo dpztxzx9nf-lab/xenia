@@ -111,6 +111,18 @@ static func _title(i: int) -> String:
 	return String(Sites.STATIONS[i]["name"]).to_upper()
 
 
+static func _switch_plate(circuit: StringName) -> String:
+	match circuit:
+		&"bunks":
+			return "BUNK\nLIGHTS"
+		&"chamber":
+			return "CHAMBER\nLIGHTS"
+		&"exits":
+			return "EXIT\nLIGHTS"
+		_:
+			return "WARNING\nLAMPS"
+
+
 # A lit box over the mouth of a gate, and a plate over the hatch at the end of it.
 func _gate_sign(kit: Kit, i: int) -> void:
 	var tint := Sites.tint_of(i)
@@ -152,7 +164,7 @@ func _labels(kit: Kit) -> void:
 		kit.frame = box
 		var up := Sites.SWITCH_SIZE.y * 0.5 + 0.16
 		kit.box(Vector3(0, up, 0.04), Vector3(0.62, 0.24, 0.03), BOARD, Basis.IDENTITY, 0.0)
-		_write("MAIN\nLIGHTS" if row[0] == &"mains" else "WARNING\nLAMPS", box * Transform3D(Basis.IDENTITY, Vector3(0, up, 0.06)), 22, INK).line_spacing = -12.0
+		_write(_switch_plate(row[0]), box * Transform3D(Basis.IDENTITY, Vector3(0, up, 0.06)), 22, INK).line_spacing = -12.0
 	# Stencilled on the lining.
 	for row: Array in [[Vector3(-4.5, 2.45, -11.9), 90.0, "VAULT HUB", 190], [Vector3(-4.5, 1.75, -11.9), 90.0, "LEVEL  -40 M   ·   SAFE ZONE", 62],
 			[Vector3(-4.5, 2.45, 9.0), 90.0, "VAULT HUB", 190], [Vector3(-4.5, 1.75, 9.0), 90.0, "SIX GATES   ·   SIX WAYS UP", 62],

@@ -1,8 +1,8 @@
 extends Node3D
-## The lamps of the tunnel vaults: strip lights over the hub and down the gates, and an amber
+## The lamps of the tunnel vaults: warm strip lights over the hub and down the gates, and an amber
 ## warning lamp on either post of every gate. Any of them can be shot out, and is put back after
-## a while. The levers on the walls work the hub's strips and the amber lamps; the gates have a
-## supply of their own, so there is always a lit way out.
+## a while. Wall switches work the bunks, the chamber, the exits and the amber lamps. Every
+## overhead zone starts ON, so the hub is a lit sanctuary until somebody flips a switch.
 ##
 ## All the glass is two MultiMeshes. The walls work out the light of each lamp by themselves, see
 ## vault_concrete.gdshader, and only a few real lights stand in for them on whoever is down here.
@@ -14,7 +14,6 @@ const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 
-const COLD := Color("FFF1D6")
 const WARM := Color("FFCB82")
 const AMBER := Color("FF8A1E")
 const SOOT := Color("2B2A28")
@@ -24,9 +23,10 @@ const HEARD := 22.0
 const FADE := 0.35
 const HALL := 24  # How many of the strips are the hub's.
 
-var mains := true
 var emergency := true
 var lamps: Array[Lamp] = []  # The strips, then the amber ones.
+## Overhead zones, all ON until a wall switch says otherwise.
+var zones := {&"bunks": true, &"chamber": true, &"exits": true}
 
 var _coats: Array[ShaderMaterial] = []  # What the walls are painted with.
 var _glass: MultiMeshInstance3D
@@ -35,7 +35,9 @@ var _dome_coat: ShaderMaterial
 var _stencils: Dictionary[Label3D, Color] = {}
 var _hall: Array[OmniLight3D] = []
 var _bores: Array[OmniLight3D] = []
-var _level := 1.0  # Of the hub's light, while it goes on or off.
+var _rack: OmniLight3D
+var _zone_level := {&"bunks": 1.0, &"chamber": 1.0, &"exits": 1.0}
+var _level := 1.0  # Average of the hub's overhead zones, for bounce fill.
 var _amber := 1.0
 var _fade: Tween
 
@@ -92,7 +94,7 @@ func setup(coats: Array[ShaderMaterial]) -> void:
 	_coats = coats
 	for at in Sites.strips():
 		_add(at, false)
-	_glass = _panes(_strip_glass(), Sites.strips(), 1.5, 0.0)
+	_glass = _panes(_strip_glass(), Sites.strips(), 1.7, 0.0)
 	for at in Sites.beacons():
 		_add(at, true)
 	_domes = _panes(_dome(), Sites.beacons(), 1.7, 1.0)
@@ -103,9 +105,9 @@ func setup(coats: Array[ShaderMaterial]) -> void:
 	for i in Sites.STATIONS.size():
 		_bores.append(_shine(Sites.gate_of(i) * Vector3(0, 3.0, 8.2), 8.5))
 	# The lit sign over the rack, for the weapons under it.
-	var over := _shine(Sites.stood(Sites.RACK, Sites.RACK_YAW) * Vector3(0, 1.9, 1.1), 2.8)
-	over.light_energy = 1.5
-	over.light_color = COLD
+	_rack = _shine(Sites.stood(Sites.RACK, Sites.RACK_YAW) * Vector3(0, 1.9, 1.1), 3.2)
+	_rack.light_energy = 1.7
+	_rack.light_color = WARM
 	_refresh()
 
 
@@ -188,24 +190,51 @@ func _fade_paint() -> void:
 # The levers
 
 func is_on(circuit: StringName) -> bool:
-	return mains if circuit == &"mains" else emergency
+	if circuit == &"beacons":
+		return emergency
+	return bool(zones.get(circuit, false))
 
 
 func flip(circuit: StringName) -> void:
-	if circuit == &"mains":
-		mains = not mains
-	else:
+	if circuit == &"beacons":
 		emergency = not emergency
+	elif zones.has(circuit):
+		zones[circuit] = not bool(zones[circuit])
+	else:
+		return
 	if _fade:
 		_fade.kill()
 	_fade = create_tween()
-	_fade.tween_method(_go, Vector2(_level, _amber), Vector2(float(mains), float(emergency)), FADE)
+	_fade.tween_method(_go, _now(), _want(), FADE)
 
 
-func _go(now: Vector2) -> void:
-	_level = now.x
-	_amber = now.y
+func _now() -> Vector4:
+	return Vector4(float(_zone_level[&"bunks"]), float(_zone_level[&"chamber"]), float(_zone_level[&"exits"]), _amber)
+
+
+func _want() -> Vector4:
+	return Vector4(float(zones[&"bunks"]), float(zones[&"chamber"]), float(zones[&"exits"]), float(emergency))
+
+
+func _go(now: Vector4) -> void:
+	_zone_level[&"bunks"] = now.x
+	_zone_level[&"chamber"] = now.y
+	_zone_level[&"exits"] = now.z
+	_amber = now.w
+	_level = (now.x + now.y + now.z) / 3.0
 	_refresh()
+
+
+## Which overhead circuit a strip belongs to. Gate bores share the exits.
+func zone_of(k: int) -> StringName:
+	if k >= HALL:
+		return &"exits"
+	var z := lamps[k].position.z
+	if z >= Sites.ZONE_SPLIT:
+		return &"bunks"
+	if z <= -Sites.ZONE_SPLIT:
+		return &"exits"
+	return &"chamber"
 
 
 ## How brightly a lamp burns, from 0 to 1.
@@ -215,7 +244,7 @@ func glow(k: int) -> float:
 		return 0.0
 	if lamp.amber:
 		return _amber
-	return _level if k < HALL else 1.0
+	return float(_zone_level[zone_of(k)])
 
 
 func _refresh() -> void:
@@ -225,7 +254,7 @@ func _refresh() -> void:
 		var lamp := lamps[k]
 		var level := glow(k)
 		(beacons if lamp.amber else strips).append(level)
-		var tint := AMBER if lamp.amber else (COLD if k < HALL else WARM)
+		var tint := AMBER if lamp.amber else WARM
 		var dull := SOOT if lamp.broken else (AMBER.darkened(0.72) if lamp.amber else OPAL.darkened(0.45))
 		(_domes if lamp.amber else _glass).multimesh.set_instance_color(k - (Sites.strips().size() if lamp.amber else 0), dull.lerp(tint, level))
 	for coat in _coats:
@@ -242,17 +271,20 @@ func _refresh() -> void:
 				share += strips[k]
 				count += 1
 		share /= maxf(count, 1.0)
-		_hall[n].light_energy = lerpf(0.25 + 0.85 * _amber, 2.4, share)
-		_hall[n].light_color = Color("FFA048").lerp(COLD, share)
+		_hall[n].light_energy = lerpf(0.28 + 0.9 * _amber, 2.75, share)
+		_hall[n].light_color = Color("FFA048").lerp(WARM, share)
 		_hall[n].visible = _hall[n].light_energy > 0.01
 	for i in _bores.size():
 		var share := 0.0
 		for k in range(HALL, strips.size()):
 			if lamps[k].position.distance_to(_bores[i].position) < 7.0:
 				share += strips[k] / 3.0
-		_bores[i].light_energy = 2.0 * share
+		_bores[i].light_energy = 2.15 * share
 		_bores[i].light_color = WARM
 		_bores[i].visible = share > 0.01
+	if _rack:
+		_rack.light_energy = 1.7 * float(_zone_level[&"chamber"])
+		_rack.visible = _rack.light_energy > 0.01
 
 
 # Broken glass
@@ -270,7 +302,7 @@ func _process(delta: float) -> void:
 
 
 func _on_broke(lamp: Lamp) -> void:
-	var live := lamp.amber and emergency or not lamp.amber and (mains or lamp.number >= HALL)
+	var live := lamp.amber and emergency or not lamp.amber and is_on(zone_of(lamp.number))
 	_refresh()
 	WorldStimuli.crash(lamp.aim_center(), HEARD, lamp)
 	burst.emit(lamp.position)

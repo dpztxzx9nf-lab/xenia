@@ -1,7 +1,7 @@
 extends Node3D
-## What a player can use in the vault hub besides its gates: the levers for the lights, a rack of
-## starter weapons, lockers and toolboxes to search, and the map boards. vault_sites.gd says where
-## they are and vault_build.gd makes the steel round them.
+## What a player can use in the vault hub besides its gates: the wall switches for the lights, a
+## rack of starter weapons, lockers and toolboxes to search, and the map boards. vault_sites.gd
+## says where they are and vault_build.gd makes the steel round them.
 ##
 ## Each player's own game keeps its own, as with every locker and crate elsewhere. The lockers and
 ## toolboxes are handed to no_fake_props.gd, so they open, pay and stay open like all the others.
@@ -164,11 +164,22 @@ func words_for(row: Dictionary, player: CharacterBody3D) -> Array:
 	if row.has("board"):
 		return ["Transit Map: Pick a Station", AMBER, ""]
 	if row.has("circuit"):
-		var mains: bool = row["circuit"] == &"mains"
-		return ["%s: Switch %s" % ["Main Lights" if mains else "Warning Lamps", "Off" if lights.is_on(row["circuit"]) else "On"], AMBER, ""]
+		return ["%s: Switch %s" % [title_of(row["circuit"]), "Off" if lights.is_on(row["circuit"]) else "On"], AMBER, ""]
 	var kind: String = row["kind"]
 	var owned: bool = kind in player.owned_weapons
 	return ["%s %s" % ["Restock" if owned else "Take", Weapons.spec(kind)["label"]], Rarity.color_of(player.loot_rarity_of(kind) if owned else 0), "Starter gear"]
+
+
+static func title_of(circuit: StringName) -> String:
+	match circuit:
+		&"bunks":
+			return "Bunk Lights"
+		&"chamber":
+			return "Chamber Lights"
+		&"exits":
+			return "Exit Lights"
+		_:
+			return "Warning Lamps"
 
 
 func flip(row: Dictionary) -> void:

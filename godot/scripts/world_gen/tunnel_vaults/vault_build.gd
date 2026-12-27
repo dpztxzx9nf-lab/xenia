@@ -477,7 +477,7 @@ func _fittings() -> void:
 		var size := Sites.SWITCH_SIZE
 		_block(Vector3(-size.x * 0.5, -row[1].y, -0.4), Vector3(size.x * 0.5, size.y * 0.5, size.z))
 		if kit:
-			_switch_box(row[0] == &"mains")
+			_switch_box(row[0] != &"beacons")
 	for row in Sites.CONTAINERS:
 		_stand_in(Sites.stood(Vector3(row[1].x, 0, row[1].z), row[2]))
 		if row[0]:

@@ -37,7 +37,7 @@ signal arrived(station: int, down: bool)
 var view: View
 var hatches: Array[Hatch] = []
 var hud: Hud
-var props: Props  # The levers, the rack, the lockers and the map boards.
+var props: Props  # The wall switches, the rack, the lockers and the map boards.
 var busy := false
 ## This player's camp in world metres, or infinite.
 var camp := Vector3.INF

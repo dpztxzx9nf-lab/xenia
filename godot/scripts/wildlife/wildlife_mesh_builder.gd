@@ -21,6 +21,8 @@ const COATS := {
 	"doe": {"top": Color("B5713A"), "under": Color("EAD9BC"), "leg": Color("A5642F"), "face": Color("B5713A"), "muzzle": Color("5B3A26"), "ear": Color("9A5C2C"), "tail": Color("B5713A"), "flag": Color("F6F0E2")},
 	"buck": {"top": Color("9C5E2E"), "under": Color("E3D0B0"), "leg": Color("8C5327"), "face": Color("8C5327"), "muzzle": Color("4A2F20"), "ear": Color("85502A"), "tail": Color("9C5E2E"), "flag": Color("F6F0E2")},
 	"wolf": {"top": Color("5F6670"), "under": Color("C9C3B4"), "leg": Color("A89F8E"), "face": Color("7B8088"), "muzzle": Color("D5CFC0"), "ear": Color("4A4F58"), "tail": Color("5F6670"), "flag": Color("9A968C")},
+	"blight": {"top": Color("3A3C40"), "under": Color("6A6760"), "leg": Color("4A4742"), "face": Color("4E4C48"), "muzzle": Color("5C5852"), "ear": Color("2C2E32"), "tail": Color("3A3C40"), "flag": Color("5A5854")},
+	"hound": {"top": Color("4A3C32"), "under": Color("6B5A4C"), "leg": Color("3F332C"), "face": Color("534338"), "muzzle": Color("3A2E28"), "ear": Color("3A2E28"), "tail": Color("4A3C32"), "flag": Color("5C4A3C")},
 	"shepherd": {"top": Color("2F2826"), "under": Color("D08A3E"), "leg": Color("C98337"), "face": Color("C98337"), "muzzle": Color("2F2826"), "ear": Color("2F2826"), "tail": Color("2F2826"), "flag": Color("B87530")},
 	"lab": {"top": Color("E3B25C"), "under": Color("F2D596"), "leg": Color("E3B25C"), "face": Color("E3B25C"), "muzzle": Color("EFCD88"), "ear": Color("C48F3D"), "tail": Color("E3B25C"), "flag": Color("F2D596")},
 	"husky": {"top": Color("4B5666"), "under": Color("F4F2EC"), "leg": Color("F4F2EC"), "face": Color("4B5666"), "muzzle": Color("F4F2EC"), "ear": Color("3B4452"), "tail": Color("4B5666"), "flag": Color("F4F2EC")},
@@ -96,11 +98,15 @@ static func _canine(coat: String) -> Dictionary:
 			made["ear"] = [Vector3(0.047, 0.775, -0.42), Vector3(0.052, 0.825, -0.425), Vector3(0.053, 0.868, -0.43)]
 			made["tail"] = [Vector3(0, 0.54, 0.33), Vector3(0, 0.67, 0.42), Vector3(0, 0.74, 0.30)]
 			made["tail_wide"] = 0.05
-		"wolf":
+		"wolf", "blight":
 			made["thick"] = 0.98
 			made["neck"] = [[-0.20, 0.53, 0.105, 0.14], [-0.31, 0.61, 0.102, 0.122], [-0.40, 0.70, 0.076, 0.085]]
 			made["tail_wide"] = 0.05
 			_grow(made, 1.26)
+		"hound":
+			made["thick"] = 1.04
+			made["ear"] = [Vector3(0.058, 0.775, -0.425), Vector3(0.078, 0.742, -0.432), Vector3(0.082, 0.688, -0.440)]
+			_grow(made, 1.08)
 	return made
 
 
@@ -214,7 +220,7 @@ func _draw(made: Dictionary, tint: Dictionary) -> Mesh:
 		rings.append(_ring(Vector3(0, ring[1], ring[0]), ring[2], ring[3], Bone.HEAD, tint["muzzle"] if snout else tint["face"], tint["muzzle"] if canine else under))
 	_tube(rings)
 
-	var big := 1.26 if made["coat"] == "wolf" else (1.25 if made["hoofed"] else 1.0)
+	var big := 1.26 if made["coat"] in ["wolf", "blight"] else (1.08 if made["coat"] == "hound" else (1.25 if made["hoofed"] else 1.0))
 	var nose: Vector3 = made["nose"]
 	_blob(nose, Vector3(0.017, 0.013, 0.016) * big, Bone.HEAD, DARK)
 	for way: float in [-1.0, 1.0]:

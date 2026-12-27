@@ -1,7 +1,7 @@
-extends "res://scripts/wildlife/wildlife_animal.gd"
-## A dog. As a stray it waits by a camp or a barn until somebody feeds it or wins it over. From
-## then on it goes where its person goes, by the way they went; it barks at what hides nearby,
-## flies at whatever comes too close, and lies down hurt rather than ever being lost.
+extends "res://scripts/wildlife/wild_animal.gd"
+## A dog. As a stray it wanders by a camp, a barn or a roadside until somebody feeds it or wins
+## it over. From then on it goes where its person goes, by the way they went; it barks at what
+## hides nearby, flies at whatever comes too close, and lies down hurt rather than ever being lost.
 
 signal warned(at: Vector3, gap: float, what: String)
 signal changed
@@ -19,6 +19,9 @@ const TRAIL_STEP := 0.7
 const TRAIL_MOST := 120
 const LOST := 48.0
 const RADAR := 26.0
+const NIGHT_RADAR := 36.0
+const WANDER := 3.2
+const FIRE_PULL := 18.0
 const SENSE_EVERY := 0.3
 const BARKS_EACH := 4  # For one thing. After that it only stares and growls.
 const GUARD := 8.5  # Whatever is awake and this close to its person is fought off.
@@ -41,6 +44,7 @@ var foe: Node3D
 var barks := 0
 var bites := 0
 var pets := 0
+var home := Vector3.ZERO
 
 var _trail: Array[Vector3] = []
 var _on_trail := false
@@ -71,6 +75,7 @@ func setup(manager: Node3D, kind: String, at: Vector3, yaw: float) -> void:
 func _ready() -> void:
 	super()
 	add_to_group(&"dogs")
+	home = position
 	if order == Order.STRAY:
 		rig.sit = 1.0
 	else:
@@ -143,19 +148,44 @@ func think(delta: float) -> void:
 
 func _wait_for_someone() -> void:
 	var gap := position.distance_to(life.here)
-	wanted_speed = 0.0
 	var seen := gap < 11.0
-	rig.sit = 0.0 if seen and gap < 4.5 or _petted > 0.0 else 1.0
+	rig.sit = 0.0 if seen and gap < 4.5 or _petted > 0.0 else (0.0 if wanted_speed > 0.2 else 1.0)
 	rig.wag = 1.0 if _petted > 0.0 else (0.45 + trust * 0.4 if seen else 0.0)
 	rig.ears = 0.6 if seen else 0.0
 	rig.neck = 0.15 if seen else 0.0
 	rig.tail = 0.45 if seen else 0.0
 	if seen:
+		wanted_speed = 0.0
 		head_for(life.here)
 		watch(life.here)
+	else:
+		_wander()
 	if seen and _voice_wait <= 0.0:
 		_voice_wait = life.dice.randf_range(7.0, 13.0)
 		Audio.play("whine", global_position + Vector3.UP * 0.6)
+
+
+## Near its camp, a fire, or somebody carrying meat.
+func _wander() -> void:
+	var pull := home
+	var fire: Vector3 = life.fire_near(position, FIRE_PULL)
+	if fire.is_finite():
+		pull = fire
+	elif life.raw_meat + life.cooked_meat > 0 and position.distance_to(life.here) < 14.0:
+		pull = life.here
+	if flat_gap(pull) > 1.4 and flat_gap(home) < WANDER + 4.0:
+		head_for(pull)
+		wanted_speed = 1.15
+		rig.sit = 0.0
+		return
+	if flat_gap(home) > WANDER:
+		head_for(home)
+		wanted_speed = 1.05
+		rig.sit = 0.0
+		return
+	wanted_speed = 0.0
+	if _voice_wait <= 0.0:
+		heading = heading.rotated(Vector3.UP, life.dice.randf_range(-0.8, 0.8))
 
 
 ## Where its person walked, so that it finds the same doors and stairs.
@@ -287,7 +317,7 @@ func _hold_itself(mine: Vector3, delta: float) -> void:
 
 func _sense() -> void:
 	var best: Node3D = null
-	var best_gap := RADAR
+	var best_gap := NIGHT_RADAR if WorldStimuli.darkness >= 0.45 else RADAR
 	for body: Node3D in life.dog_foes():
 		var gap := position.distance_to(life.to_local(body.global_position))
 		if body == foe:
@@ -314,7 +344,12 @@ func bark_at(body: Node3D) -> void:
 	Audio.play("bark", global_position + Vector3.UP * 0.6)
 	var at: Vector3 = life.to_local(body.global_position)
 	head_for(at)
-	warned.emit(at, position.distance_to(at), "WOLF" if body.is_in_group(&"wildlife") else "INFECTED")
+	var what := "INFECTED"
+	if body.is_in_group(&"infected_predators"):
+		what = "HOUND" if body.get("coat") == "hound" else "WOLF"
+	elif body.is_in_group(&"wildlife"):
+		what = "WOLF"
+	warned.emit(at, position.distance_to(at), what)
 
 
 ## It goes for whatever is awake and near its person. One that plays dead it only points out.

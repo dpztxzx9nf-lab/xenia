@@ -8,6 +8,7 @@ const Roadside := preload("res://scripts/world_gen/world_roadside.gd")
 
 const HERD_CELL := 260.0
 const PACK_CELL := 620.0
+const INFECTED_CELL := 480.0
 const PERCH_CELL := 96.0  # As the tiles that draw the poles, the fences and the trees.
 const SEED := 51817
 
@@ -52,6 +53,14 @@ static func packs_near(here: Vector2, reach: float) -> Array[Dictionary]:
 		return luck < share and open_ground(spot.x, spot.y, 40.0, 300.0))
 
 
+## Infected predators keep to forested edges: nearer the roads and the rural places than wolves,
+## still off the asphalt and the town pads.
+static func infected_near(here: Vector2, reach: float) -> Array[Dictionary]:
+	return _near(here, reach, INFECTED_CELL, 3, func(spot: Vector2, luck: float) -> bool:
+		var share: float = [0.62, 0.7, 0.0, 0.28][Places.field().primary_biome(spot.x, spot.y)]
+		return luck < share and open_ground(spot.x, spot.y, 18.0, 70.0))
+
+
 static func _near(here: Vector2, reach: float, cell: float, sort: int, good: Callable) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var low := Vector2i(floori((here.x - reach) / cell), floori((here.y - reach) / cell))
@@ -64,7 +73,7 @@ static func _near(here: Vector2, reach: float, cell: float, sort: int, good: Cal
 			var spot := Vector2((cx + dice.randf_range(0.12, 0.88)) * cell, (cz + dice.randf_range(0.12, 0.88)) * cell)
 			if spot.distance_to(here) > reach or not good.call(spot, luck):
 				continue
-			found.append({"key": Vector3i(cx, cz, sort), "spot": spot, "count": dice.randi_range(2, 4) if sort == 1 else dice.randi_range(2, 3), "seed": dice.randi()})
+			found.append({"key": Vector3i(cx, cz, sort), "spot": spot, "count": dice.randi_range(2, 3), "seed": dice.randi()})
 	return found
 
 

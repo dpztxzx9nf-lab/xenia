@@ -1,4 +1,4 @@
-extends "res://scripts/wildlife/wildlife_animal.gd"
+extends "res://scripts/wildlife/wild_animal.gd"
 ## A deer. It grazes with its head down, looks up at whatever it hears or sees, and bolts away
 ## from anything loud or close with its white tail up.
 

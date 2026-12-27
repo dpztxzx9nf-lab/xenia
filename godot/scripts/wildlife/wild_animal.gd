@@ -1,6 +1,7 @@
 extends Node3D
 ## What every four-legged animal has in common: walking over the ground, being hit, lying dead
-## until it is dressed, and thinking less the further off it is.
+## until it is dressed, and thinking less the further off it is. Deer, wolves, dogs and the
+## infected predators all stand on this.
 ##
 ## Its place is in the space of the wildlife node, which lies over the zone, so `position` is a
 ## place in world metres and stays right when the floating origin moves.

@@ -2,18 +2,18 @@ extends Node3D
 ## One frame or two of burning gas at the muzzle, and the light it throws.
 
 const SHADER := preload("res://shaders/muzzle_flash.gdshader")
-const SECONDS := 0.055
+const SECONDS := 0.048
 const POINTS := 7
 # One light, made with the flash and used again for every shot. It stands just above the muzzle,
 # so the barrel, the hands and the face catch it, and it reaches the walls and the street.
-const LIGHT_SECONDS := 0.065
-const LIGHT_FADE := 0.019  # It falls to a third in this time: gone in three or four frames.
+const LIGHT_SECONDS := 0.052
+const LIGHT_FADE := 0.015  # It falls to a third in this time: gone in two or three frames.
 const LIGHT_REACH := Vector2(3.0, 9.0)  # Metres, suppressed and not. A big gun adds up to 3 more.
 # How it thins out with distance. Below 1 it is even: strong on a far wall without burning out
 # the weapon beside it.
 const LIGHT_THIN := 0.75
 const LIGHT_AT := Vector3(-0.05, 0.0, -0.14)  # along the barrel, right and down
-const LIGHT_PUNCH := 5.2
+const LIGHT_PUNCH := 6.0
 
 static var _star_mesh: ArrayMesh
 

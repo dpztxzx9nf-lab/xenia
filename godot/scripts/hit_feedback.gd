@@ -30,16 +30,16 @@ const CUES := {
 }
 ## Seconds that the reticle keeps the tint.
 const HOLD := {
-	Kind.BODY: 0.14,
-	Kind.HEAD: 0.14,
+	Kind.BODY: 0.12,
+	Kind.HEAD: 0.13,
 	Kind.ARMOR: 0.14,
 	Kind.CRACK: 0.20,
 	Kind.KILL: 0.24,
 }
 ## Extra pixels the reticle arms grow on the confirm pop. Kept small so the cross stays readable.
 const POP := {
-	Kind.BODY: 1.5,
-	Kind.HEAD: 2.3,
+	Kind.BODY: 1.8,
+	Kind.HEAD: 2.7,
 	Kind.ARMOR: 1.9,
 	Kind.CRACK: 2.5,
 	Kind.KILL: 2.8,
@@ -48,8 +48,8 @@ const POP := {
 const MIX := 22050
 ## Crisp procedural confirms, distinct from the recorded marks. Tests compare the streams.
 const CONFIRMS := {
-	Kind.BODY: {"long": 0.055, "tones": [[0.0, 920.0, 640.0, 48.0, 0.42, 0.0]], "noises": [[0.0, 90.0, 0.28, 0.35, 0.0]]},
-	Kind.HEAD: {"long": 0.090, "tones": [[0.0, 1480.0, 1180.0, 28.0, 0.38, 0.0], [0.012, 2210.0, 1960.0, 36.0, 0.22, 0.0]], "noises": [[0.0, 110.0, 0.22, 0.12, 0.0]]},
+	Kind.BODY: {"long": 0.048, "tones": [[0.0, 980.0, 680.0, 56.0, 0.46, 0.0]], "noises": [[0.0, 100.0, 0.30, 0.28, 0.0]]},
+	Kind.HEAD: {"long": 0.078, "tones": [[0.0, 1680.0, 1320.0, 34.0, 0.44, 0.0], [0.010, 2480.0, 2140.0, 42.0, 0.26, 0.0]], "noises": [[0.0, 130.0, 0.24, 0.10, 0.0]]},
 	Kind.ARMOR: {"long": 0.080, "tones": [[0.0, 1760.0, 1740.0, 22.0, 0.28, 0.0], [0.0, 3120.0, 3090.0, 30.0, 0.16, 0.0], [0.0, 240.0, 140.0, 40.0, 0.30, 0.0]], "noises": [[0.0, 120.0, 0.34, 0.08, 0.0]]},
 	Kind.CRACK: {"long": 0.110, "tones": [[0.0, 980.0, 620.0, 18.0, 0.34, 0.0], [0.018, 1640.0, 1210.0, 24.0, 0.22, 0.0]], "noises": [[0.0, 70.0, 0.40, 0.18, 0.0], [0.02, 55.0, 0.22, 0.30, 0.0]]},
 	Kind.KILL: {"long": 0.160, "tones": [[0.0, 520.0, 390.0, 16.0, 0.36, 0.0], [0.055, 780.0, 620.0, 18.0, 0.32, 0.0]], "noises": [[0.0, 60.0, 0.20, 0.40, 0.0]]},

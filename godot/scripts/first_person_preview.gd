@@ -52,7 +52,7 @@ const SHOTS_FELT := 6
 const JOLT_SPRING := Vector2(TAU * 8.5, 0.42)  # radians per second, and damping
 const PUSH_MOST := Vector2(0.130, 0.045)  # metres a kick can bring the gun back: at the hip, and aimed
 const DRAW_TIME := 0.24
-const RAISE_LEAD := 0.8  # Below 1 the sights leave the hip faster than they arrive.
+const RAISE_LEAD := 0.72  # Below 1 the sights leave the hip faster than they arrive.
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
 
@@ -72,7 +72,7 @@ var _scope: CanvasLayer
 var _scope_glass: ColorRect
 var _shots_seen := 0
 var _resting := 0.0
-var _settle_rate := 34.0  # how quickly the reload pose is taken up and let go
+var _settle_rate := 40.0  # how quickly the reload pose is taken up and let go
 var _work_at := Vector3.ZERO  # the heave of a reload, and the lean that goes with it
 var _work_turn := Vector3.ZERO
 var _hands: Array[MeshInstance3D] = []
@@ -331,9 +331,9 @@ func _tick_feel(phase: float, delta: float) -> void:
 			if float(cue[0]) > _phase_seen and float(cue[0]) <= phase:
 				_strike(String(cue[1]))
 	if phase >= 0.0:
-		_settle_rate = 34.0
+		_settle_rate = 40.0
 	elif _phase_seen >= 0.0 and _phase_seen < 0.9:
-		_settle_rate = 14.0  # Cut short with the gun still canted: lower it, do not drop it.
+		_settle_rate = 16.0  # Cut short with the gun still canted: lower it, do not drop it.
 	_phase_seen = phase
 	# Small steps, so it settles the same at any frame rate.
 	var left := minf(delta, 0.1)
@@ -535,17 +535,20 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_model.show_rounds(1.0 if reload_phase > 0.40 else float(player.call("_mag")) / maxf(1.0, full))
 	var aiming := aim and reload_phase < 0.0 and WeaponSights.has(_kind)
 	# Lowering is a little quicker than raising.
-	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.8)))
+	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.74)))
 	# Off the mark at once, and settled softly on the eye line.
 	_steady = smoothstep(0.0, 1.0, pow(_raise, RAISE_LEAD))
 	var pistol := _kind in PISTOLS
 	var movement := clampf(float(player.get("net_speed")) * 0.14, 0.0, 1.0)
 	_clock += delta * (2.5 + movement * 8.0)
 	var bob := float(Settings.get_value("bob"))
-	var loose := 1.0 - _steady * 0.97
-	var move_amount := lerpf(0.0025, 0.015, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") if aiming else 1.0)
+	var loose := 1.0 - _steady * 0.985
+	var move_amount := lerpf(0.0032, 0.016, movement * bob) * loose * (1.0 - _run) * (SkillTrees.modifier("ads_sway_mult") if aiming else 1.0)
 	# Side to side with the stride, with a quick dip as each foot lands.
 	var sway := Vector3(sin(_clock) * move_amount, (0.35 - absf(cos(_clock))) * move_amount * 1.1, 0.0)
+	# A slow breath while standing still. Behind the sights it stays well under the reticle.
+	var breath := sin(_clock * 0.38) * 0.0015 * loose * (1.0 - movement)
+	sway.y += breath
 	_tick_sprint(player, tactical, aim or reload_phase >= 0.0, delta)
 	var held_at := Vector3(0.205, -0.285, -0.50) if _kind == "glock" else Vector3(0.22, -0.28, -0.48)
 	var tilt := Vector3(-0.04, _facing, -0.10) if _kind == "glock" else Vector3(0.0, _facing, -0.06)
@@ -553,7 +556,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		# A reload is worked further out, where the magazine and both hands are in view.
 		held_at = _hip_place().lerp(Vector3(0.22, -0.28, -0.63), _resting)
 		tilt = Vector3(0.0, _facing, 0.0) + HIP_TILT.lerp(Vector3(0.0, 0.0, -0.06), _resting)
-	tilt.x += sin(_clock) * move_amount * 1.6
+	tilt.x += sin(_clock) * move_amount * 1.6 + breath * 0.40
 	var carried := _carried(held_at, tilt, pistol)
 	held_at = carried[0]
 	tilt = carried[1]

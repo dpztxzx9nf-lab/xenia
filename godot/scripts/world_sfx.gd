@@ -42,8 +42,8 @@ const TAKES := {
 ## What a player's own shot did. Each has a voice to itself, so full-auto fire can neither cut one
 ## off nor pile them up: loudness in dB, and the shortest gap in ms, which joins the pellets of a shell.
 const MARKS := {
-	"hit": {"db": -3.0, "gap": 30},
-	"headshot": {"db": -3.0, "gap": 60},
+	"hit": {"db": -3.2, "gap": 28},
+	"headshot": {"db": -2.2, "gap": 55},
 	"armor": {"db": -3.5, "gap": 45},
 	"crack": {"db": -2.5, "gap": 90},
 	"kill": {"db": -2.0, "gap": 90},

@@ -11,10 +11,10 @@ const RED := Color("F0302E")
 const BLUE := Color("1FA8FF")
 const CRIMSON := Color("DC143C")
 const ICE := Color("8CF4FF")
-const HEAD_BEAT := 0.055  # Seconds from the first tick of a headshot to the second.
-const BODY_TIME := 0.18
-const ARMOR_TIME := 0.24
-const HEAD_TIME := 0.32
+const HEAD_BEAT := 0.042  # Seconds from the first tick of a headshot to the second.
+const BODY_TIME := 0.16
+const ARMOR_TIME := 0.22
+const HEAD_TIME := 0.28
 const KILL_TIME := 0.46
 const KILL_GAUGE := 3.6  # Pixels each of the two bars of a kill stands off the diagonal.
 const KILL_BEAT := 0.08  # And between the two pulses of a kill, as in the sound of one.
@@ -180,9 +180,9 @@ func _draw() -> void:
 
 ## How far the ticks have jumped out: from close in, past their place, and back to it.
 static func punch(age: float, strength: float) -> float:
-	if age < 0.03:
-		return lerpf(0.75, 1.0 + strength, age / 0.03)
-	return 1.0 + strength * (1.0 - smoothstep(0.03, 0.12, age))
+	if age < 0.024:
+		return lerpf(0.72, 1.0 + strength, age / 0.024)
+	return 1.0 + strength * (1.0 - smoothstep(0.024, 0.10, age))
 
 
 ## The two beats of a kill: how far out its ticks stand, 1 at rest, and how solid they are.

@@ -3,7 +3,8 @@ extends RefCounted
 ## Raycasts downward under each foot against world ground geometry (layer 1), smoothly drops
 ## the pelvis to the lower foot so the downhill leg never stretches or floats, bends the
 ## uphill knee with an anatomical forward knee pole (preventing backward hyper-extension),
-## and subtly aligns each ankle's pitch and roll to the ground normal.
+## and subtly aligns each ankle's pitch and roll to the ground normal. On the move the feet
+## follow the slope the body stands on instead, which needs no rays.
 
 const GROUND_MASK := 1
 const RAY_UP := 0.55
@@ -26,8 +27,10 @@ const BLEND_OUT_TIME := 0.10
 const MAX_IK_DIST := 28.0
 const TELEPORT_DIST := 1.5
 const ACTIVE_MOVE_CUTOFF_SPEED := 1.35
-const LOCO_CUTOFF_WEIGHT := 0.25
+const FOLLOW_TIME := 0.15  # Seconds to change between the ground under each foot and the slope.
+const FOLLOW_DROP := 0.5  # Share of the drop to the lower foot that a striding body takes.
 
+const FootPlant := preload("res://scripts/foot_plant.gd")
 const SIDES: Array[String] = ["l", "r"]
 
 var h: Node3D
@@ -42,6 +45,7 @@ var _weight := 0.0
 var _offsets: Array[float] = [0.0, 0.0]
 var _normals: Array[Vector3] = [Vector3.UP, Vector3.UP]
 var _pelvis_drop := 0.0
+var _follow := 0.0  # 1 while the feet follow the slope.
 var _last_origin := Vector3.ZERO
 var _has_origin := false
 var _last_frame := -1
@@ -76,14 +80,15 @@ func apply(delta: float) -> void:
 		return
 	if _thigh[0] < 0 or _thigh[1] < 0 or _calf[0] < 0 or _calf[1] < 0 or _foot[0] < 0 or _foot[1] < 0:
 		return
-	var basis := h.global_basis.orthonormalized()
+	# A sprint leans the body. The ground under it does not lean.
+	var stands: Node3D = h.bearer()
+	var basis := (stands if stands else h).global_basis.orthonormalized()
 	var up := basis.y
 	var body_fwd := (-basis.z).slide(up)
 	if body_fwd.length_squared() < 0.0004:
 		body_fwd = -basis.z
 	else:
 		body_fwd = body_fwd.normalized()
-	var body_right := body_fwd.cross(up).normalized()
 	var origin := h.global_position
 
 	# Advance sampling and smoothing only once per process frame (remote players may be posed twice).
@@ -105,11 +110,9 @@ func apply(delta: float) -> void:
 
 	var pre_foot_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var pre_ball_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
-	var pre_foot_rot: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	for i in 2:
 		pre_foot_pos[i] = _bone_world(_foot[i])
 		pre_ball_pos[i] = _bone_world(_ball[i]) if _ball[i] >= 0 else (pre_foot_pos[i] + body_fwd * 0.14)
-		pre_foot_rot[i] = sk.get_bone_global_pose(_foot[i]).basis.get_rotation_quaternion()
 
 	var applied_drop: float = _pelvis_drop * _weight
 	if absf(applied_drop) > 0.0005:
@@ -123,27 +126,11 @@ func apply(delta: float) -> void:
 
 	for i in 2:
 		var target: Vector3 = pre_foot_pos[i] + up * (_offsets[i] * _weight)
-		var thigh_pos := _bone_world(_thigh[i])
-
-		# Anatomical knee pole strictly in front of the leg so knees never hyper-extend backward.
+		# The knee keeps facing the way it does, and so does the sole.
+		var above := sk.get_bone_global_pose(sk.get_bone_parent(_thigh[i])).basis.get_rotation_quaternion()
+		FootPlant.bend(sk, _thigh[i], _calf[i], _foot[i], sk.to_local(target), above)
 		var foot_fwd := (pre_ball_pos[i] - pre_foot_pos[i]).slide(up)
-		if foot_fwd.length_squared() > 0.0004:
-			foot_fwd = foot_fwd.normalized()
-		else:
-			foot_fwd = body_fwd
-		var knee_fwd := foot_fwd.lerp(body_fwd, 0.30).slide(up)
-		if knee_fwd.length_squared() < 0.0004:
-			knee_fwd = body_fwd
-		else:
-			knee_fwd = knee_fwd.normalized()
-		var side_sign := -1.0 if i == 0 else 1.0
-		var pole := thigh_pos.lerp(target, 0.5) + knee_fwd * 0.65 + body_right * (side_sign * 0.06)
-
-		h._reach_limb(_thigh[i], _calf[i], _foot[i], target, pole)
-
-		# Keep the foot's animation orientation, then subtly align sole pitch/roll to ground normal.
-		var cur_q := sk.get_bone_global_pose(_foot[i]).basis.get_rotation_quaternion()
-		h._rotate_bone_global(_foot[i], pre_foot_rot[i] * cur_q.inverse())
+		foot_fwd = foot_fwd.normalized() if foot_fwd.length_squared() > 0.0004 else body_fwd
 
 		var anim_lift: float = (pre_foot_pos[i] - origin).dot(up) - _foot_rest_y[i]
 		var contact_w := 1.0 - smoothstep(0.03, 0.11, anim_lift)
@@ -182,6 +169,20 @@ func _sample_and_smooth(delta: float, origin: Vector3, up: Vector3) -> void:
 			_offsets[i] = lerpf(_offsets[i], 0.0, off_alpha)
 			_normals[i] = _normals[i].lerp(up, norm_alpha).normalized()
 		_pelvis_drop = lerpf(_pelvis_drop, 0.0, pelv_alpha)
+		return
+
+	var walker := h.bearer() as CharacterBody3D
+	var moving := walker != null and _strides()
+	_follow = move_toward(_follow, 1.0 if moving else 0.0, dt / FOLLOW_TIME)
+	if moving:
+		var slope := walker.get_floor_normal() if walker.is_on_floor() else up
+		if slope.dot(up) < MIN_NORMAL_DOT:
+			slope = up
+		for i in 2:
+			_normals[i] = _normals[i].lerp(slope, norm_alpha).normalized()
+			var out := (_bone_world(_foot[i]) - origin).slide(up)
+			_offsets[i] = lerpf(_offsets[i], -out.dot(_normals[i]) / _normals[i].dot(up), lerpf(off_alpha, 1.0, _follow))
+		_pelvis_drop = lerpf(_pelvis_drop, minf(minf(_offsets[0], _offsets[1]), 0.0) * FOLLOW_DROP, pelv_alpha)
 		return
 
 	var world := h.get_world_3d()
@@ -235,17 +236,15 @@ func _should_run(origin: Vector3) -> bool:
 		return false
 	if float(h.get("_move_tech_weight")) > 0.01 or h._is_mocap_move_tech():
 		return false
-	if str(h.get("pose_clip")) != "" or h.rotation.x < -0.05:
+	if str(h.get("pose_clip")) != "" or h.rotation.x < (-0.2 if _strides() else -0.05):
 		return false
 	if float(h.get("_hit_left")) > 0.0 or float(h.get("_kick_at")) >= 0.0:
 		return false
-	if float(h.get("_player_pace")) > ACTIVE_MOVE_CUTOFF_SPEED:
+	if str(h.get("_clip")) in ["Driving_Loop", "Sitting_Idle_Loop"]:
 		return false
-	if h.has_method("get_locomotion_weight") and float(h.call("get_locomotion_weight")) > LOCO_CUTOFF_WEIGHT:
+	var parent: Node3D = h.bearer()
+	if _strides() and not parent is CharacterBody3D:
 		return false
-	if str(h.get("_clip")) in ["Sprint_Loop", "Driving_Loop", "Sitting_Idle_Loop"]:
-		return false
-	var parent := h.get_parent()
 	if parent != null:
 		var ride: Variant = parent.get("ride_vehicle")
 		if ride != null and is_instance_valid(ride):
@@ -261,11 +260,15 @@ func _should_run(origin: Vector3) -> bool:
 	return true
 
 
+func _strides() -> bool:
+	return float(h.get("_player_pace")) > ACTIVE_MOVE_CUTOFF_SPEED
+
+
 func _exclude_rids() -> Array[RID]:
 	var out: Array[RID] = []
 	if h is CollisionObject3D:
 		out.append((h as CollisionObject3D).get_rid())
-	var parent := h.get_parent()
+	var parent: Node3D = h.bearer()
 	if parent is CollisionObject3D:
 		out.append((parent as CollisionObject3D).get_rid())
 	return out

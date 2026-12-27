@@ -197,7 +197,7 @@ func _check_dive_prone() -> void:
 	Input.action_press("jump")
 	await ticks(2)
 	Input.action_release("jump")
-	await ticks(16)
+	await ticks(24)
 	ok("jump stands the player out of prone", not player.stealth.is_prone(), player.stealth.stance)
 	ok("stand after prone is not a stuck lunge", _pelvis_up() > 0.70 and String(player.humanoid.get("_move_tech_kind")) == "", [_pelvis_up(), player.humanoid.get("_move_tech_kind")])
 	_release()
@@ -238,7 +238,7 @@ func _crawl_case(tag: String, action: String, aim: bool) -> void:
 	ok("%s crawl has no script pose leak" % tag, String(player.humanoid.get("_move_tech_kind")) == "prone", player.humanoid.get("_move_tech_kind"))
 	_release()
 	player.stealth.try_stand()
-	await ticks(16)
+	await ticks(24)
 	ok("%s stands after the crawl" % tag, not player.stealth.is_low() and _pelvis_up() > 0.70, [_pelvis_up(), player.stealth.stance])
 
 

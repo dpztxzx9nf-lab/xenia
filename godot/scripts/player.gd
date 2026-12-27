@@ -15,6 +15,10 @@ const TAC_TO_FIRE := 0.38
 const CROUCH_SPEED := 1.7
 const CRAWL_SPEED := 1.15
 const JUMP_VELOCITY := 7.6
+const BODY_RADIUS := 0.32
+const STEP_HIGHEST := 0.32  # Anything more takes a jump or a vault.
+const STEP_LEAST := 0.03
+const STEP_IN := 0.11  # Far enough onto a step for the round foot of the capsule to rest on it.
 const LAND_MIN_AIR := 0.14
 const LAND_MIN_SPEED := 2.4
 const GRAVITY := 9.8 * 1.85
@@ -77,6 +81,7 @@ var fortify_lock := false
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
+var _body_frame: BodyFrame
 var camera_rig: Node3D
 var movement_tech: Node
 var brawl: Brawl  # Stamina, the smash and the kick.
@@ -103,12 +108,12 @@ const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 var kills := 0
 var _melee_cd := 0.0
 var hurt_flash := 0.0
-var hurt_react := 0.0
 var dying := false
 ## Open-world DBNO: slow crawl while downed, instead of freezing in place.
 var downed_crawl := false
 var _die_left := 0.0
 var weapon := ""
+const BodyFrame := preload("res://scripts/body_frame.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash_view_layer := 1
@@ -157,7 +162,6 @@ var _raise_left := 0.0
 var _pending_shot := false
 var _strike_in := -1.0  # seconds until the swing under way lands
 var _how := Melee.How.SWING  # What kind of blow is landing.
-var _hurt_lean_prev := false
 var _landing_air := 0.0
 var _land_slow := 0.0
 ## The ladder or zipline that has hold of this player. It moves them itself until it lets go.
@@ -195,7 +199,7 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.32
+	capsule.radius = BODY_RADIUS
 	capsule.height = 1.8
 	shape.shape = capsule
 	shape.position = Vector3(0.0, 0.9, 0.0)
@@ -203,7 +207,8 @@ func _ready() -> void:
 
 	humanoid = Node3D.new()
 	humanoid.set_script(load("res://scripts/mockup_human.gd"))
-	add_child(humanoid)
+	_body_frame = BodyFrame.new(humanoid)
+	add_child(_body_frame)
 	humanoid.setup(Boot.player_female, false, Boot.player_skin, Boot.player_tint)
 	if humanoid.get("_rifle"):
 		humanoid._rifle.use_saved_build = true
@@ -311,16 +316,12 @@ func take_damage(amount: float) -> void:
 			return
 	health = max(health - amount, 0.0)
 	hurt_flash = 0.25
-	hurt_react = 0.32
 	_report_hurt(amount)
 	if survival and survival.has_method("on_hurt"):
 		survival.on_hurt(amount)
 	if humanoid:
-		var reacted := blow >= HEAVY_HIT and act("hit")
-		if not reacted and humanoid.has_method("react_hit"):
-			reacted = humanoid.react_hit()
-		if not reacted:
-			humanoid.rotation.x = -0.38
+		if humanoid.actions:
+			humanoid.actions.jolt(blow / HEAVY_HIT)
 		if not bool(Settings.get_value("reduced_flashes")) and humanoid.has_method("flash"):
 			humanoid.flash(0.36)
 	if health <= 0.0:
@@ -430,7 +431,6 @@ func respawn() -> void:
 	health = max_health
 	world_shield = 0.0
 	hurt_flash = 0.0
-	hurt_react = 0.0
 	if humanoid:
 		humanoid.set_downed(false)
 	global_position = spawn_point
@@ -456,6 +456,26 @@ func _clear_landing() -> void:
 func _on_foot_contact(_left: bool) -> void:
 	# Footstep audio follows grounded travel cadence in _tick_footsteps.
 	pass
+
+
+# A curb, a doorstep or a stair stops a capsule dead. Walk up onto it, if there is room on top.
+func _step_up(tangent: Vector3, up: Vector3, delta: float) -> void:
+	var motion := tangent * delta
+	var hit := KinematicCollision3D.new()
+	if tangent.length_squared() < 0.04 or not test_move(global_transform, motion, hit) or hit.get_angle(0, up) <= floor_max_angle:
+		return
+	var ahead := tangent.normalized()
+	var over := global_position + ahead * (BODY_RADIUS + 0.08)
+	var ray := PhysicsRayQueryParameters3D.create(over + up * (STEP_HIGHEST + 0.02), over + up * STEP_LEAST, collision_mask, [get_rid()])
+	var top := get_world_3d().direct_space_state.intersect_ray(ray)
+	if top.is_empty() or top.collider is CharacterBody3D or top.collider is RigidBody3D or (top.normal as Vector3).angle_to(up) > floor_max_angle:
+		return
+	var rise := up * ((top.position as Vector3) - global_position).dot(up) + up * 0.01
+	var onto := ahead * STEP_IN
+	if test_move(global_transform, rise) or test_move(global_transform.translated(rise), onto + motion):
+		return
+	global_position += rise + onto
+	_body_frame.trail(rise + onto)
 
 
 func _tick_footsteps(delta: float, sprinting: bool, crouching: bool, prone := false) -> void:
@@ -1875,16 +1895,6 @@ func _tick_passenger_ride(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_melee_cd = max(_melee_cd - delta, 0.0)
 	hurt_flash = max(hurt_flash - delta, 0.0)
-	hurt_react = max(hurt_react - delta, 0.0)
-	if humanoid:
-		var reacting: bool = humanoid.has_method("is_reacting") and humanoid.is_reacting()
-		if reacting:
-			humanoid.rotation.x = 0.0
-		elif hurt_react > 0.0:
-			humanoid.rotation.x = -0.38 * (hurt_react / 0.32)
-		elif _hurt_lean_prev:
-			humanoid.rotation.x = 0.0
-		_hurt_lean_prev = hurt_react > 0.0
 	if dying:
 		_strike_in = -1.0
 		_die_left -= delta
@@ -2053,6 +2063,8 @@ func _physics_process(delta: float) -> void:
 
 	velocity = tangent + up * radial
 	if not skip_slide:
+		if is_on_floor() and radial <= 0.0:
+			_step_up(tangent, up, delta)
 		move_and_slide()
 	Career.note_travel(self)
 	if movement_tech:

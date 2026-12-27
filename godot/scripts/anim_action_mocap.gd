@@ -43,6 +43,7 @@ const HIT_FROM := 0.05
 const HIT_TO := 0.15
 const HIT_SNAP := 0.09
 const HIT_AGAIN := 0.25  # A slam shoves and hurts at once. That is one hit.
+const HIT_LEAST := 0.4  # Of a heavy hit, for the lightest one.
 const HIT_SHOWS := 0.62
 const HIT_SHOWS_AIMING := 0.28
 const HIT_KNEES := 0.07
@@ -73,6 +74,7 @@ var _was_reloading := false
 var _frame := -1
 
 var _hit_age := -1.0
+var _hit_force := 1.0
 var _hit_turns: Array[Quaternion] = []
 
 var _seq := 0
@@ -114,6 +116,15 @@ func begin(what: String, seconds := 0.0) -> bool:
 	return true
 
 
+## Struck. A light blow only shakes the shoulders and leaves the hands at what they were doing.
+func jolt(force: float) -> void:
+	if force >= 1.0:
+		begin("hit")
+	elif _can_show("hit") and (_hit_age < 0.0 or _hit_age >= HIT_AGAIN):
+		_hit_age = 0.0
+		_hit_force = clampf(force, HIT_LEAST, 1.0)
+
+
 ## Let go of an action, or of whichever one is showing.
 func cancel(what := "") -> void:
 	if what != "" and what != kind and what != _next:
@@ -148,6 +159,7 @@ func _start(what: String, seconds: float) -> void:
 
 
 func _start_hit() -> void:
+	_hit_force = 1.0
 	_seq = (_seq + 1) % 100000
 	_sent = "hit"
 	cancel()
@@ -172,7 +184,7 @@ func _can_show(what: String) -> bool:
 		return false
 	if float(h.get("_move_tech_weight")) > 0.01:
 		return false
-	var body := h.get_parent()
+	var body: Node3D = h.bearer()
 	if body != null:
 		var ride: Variant = body.get("ride_vehicle")
 		if ride != null and is_instance_valid(ride) or body.get("_seated") == true:
@@ -369,7 +381,7 @@ func apply_hit() -> void:
 	if _hit_age < 0.0 or _hit_turns.is_empty():
 		return
 	var shows := smoothstep(0.0, HIT_IN, _hit_age) * (1.0 - smoothstep(HIT_SNAP + 0.03, HIT_TIME, _hit_age))
-	shows *= HIT_SHOWS_AIMING if h.get("_raise_gun") else HIT_SHOWS
+	shows *= (HIT_SHOWS_AIMING if h.get("_raise_gun") else HIT_SHOWS) * _hit_force
 	var arms := shows if String(h.get("_weapon")) == "" else 0.0
 	_lay(_hit_turns, [0.0, shows, shows * 0.7, arms * 0.6, arms * 0.6])
 

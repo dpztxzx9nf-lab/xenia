@@ -4,23 +4,29 @@ extends RefCounted
 ## Bones are only turned and the pelvis only moved, so every bone keeps its length.
 
 # Slide: pelvis low, hips rolled back so the seat slides, torso leaned back.
-const SLIDE_PELVIS_Y := 0.40  # Height of the pelvis over the feet while sliding.
-const SLIDE_BACK := 0.10  # Metres the pelvis goes back.
-const SLIDE_HIP_ROLL := 0.55  # Radians the pelvis turns back (negative leans the chest back).
-const SLIDE_SPINE_BACK := 0.10
+const SLIDE_PELVIS_Y := 0.34  # Height of the pelvis over the feet while sliding.
+const SLIDE_BACK := 0.16  # Metres the pelvis is behind the feet's middle.
+const SLIDE_ARMS_DOWN := 0.8
+const SLIDE_HIP_ROLL := 0.46  # Radians the pelvis turns back (negative leans the chest back).
+const SLIDE_SPINE_BACK := -0.06
 
 # Dive / prone: belly down, body level, legs back.
-const PRONE_PELVIS_Y := 0.24
-const PRONE_PITCH := -1.50  # Pelvis turned forward until the chest faces the ground.
+const PRONE_PELVIS_Y := 0.155
+const PRONE_PITCH := -1.54  # Pelvis turned forward until the chest faces the ground.
 const DIVE_PITCH := -1.30
 const DIVE_PELVIS_Y := 0.36
 const LAND_TIME := 0.24  # From the flying pose down onto the belly.
 const LEG_REACH := 0.988  # Of the leg's length: long, with a soft knee.
-const CRAWL_STRIDE := 0.62  # Metres of travel per full elbow-knee cycle.
+const STIR_TIME := 0.22
+const CRAWL_STRIDE := 0.86  # Metres of travel per full elbow-knee cycle.
+# How far the back arches, up on the elbows with a gun and lower without, from the hips up.
+const PROPPED := [0.12, 0.20, 0.20]
+const LOW := [0.05, 0.10, 0.12]
 
 var h: Node3D
 var sk: Skeleton3D
 var up := Vector3.UP
+const LOW_GRIP := 0.16  # The lowest a gripping hand is off the ground, lying down.
 var fwd := Vector3.FORWARD
 var right := Vector3.RIGHT
 var origin := Vector3.ZERO
@@ -29,7 +35,7 @@ var _flat := 0.0  # 0 flying, 1 lying down
 var _shown_at := -10  # The frame a dive or prone pose was last shown.
 var _leg_long := {}
 var _crawl := 0.0
-var _crawl_frame := -1
+var _stir := 0.0  # 0 lying still, 1 crawling
 var _crawl_sideways := false
 
 
@@ -47,7 +53,7 @@ func apply(kind: String, weight: float, move_phase: float) -> void:
 	right = basis.x
 	origin = h.global_position
 	phase = move_phase
-	var gun_before := _shoulder_mid()
+	var gun_before := bone("upperarm_r") if kind in ["dive", "prone"] else _shoulder_mid()
 	var w := smoothstep(0.0, 1.0, weight)
 	match kind:
 		"slide":
@@ -113,8 +119,7 @@ func height_of(p: Vector3) -> float:
 
 ## Two-bone reach that keeps the limb's lengths. The target is blended in by weight.
 func reach(upper: String, lower: String, end: String, target: Vector3, pole: Vector3, w: float) -> void:
-	var now := bone(end)
-	h._reach_limb(sk.find_bone(upper), sk.find_bone(lower), sk.find_bone(end), now.lerp(target, w), pole)
+	h._reach_limb(sk.find_bone(upper), sk.find_bone(lower), sk.find_bone(end), bone(end).lerp(target, w), pole)
 
 
 func leg(side: String, foot: Vector3, pole: Vector3, w: float) -> void:
@@ -142,155 +147,140 @@ func arm(side: String, hand: Vector3, pole: Vector3, w: float) -> void:
 # --- Poses ----------------------------------------------------------------------------
 
 func _slide(w: float) -> void:
-	var pelvis := bone("pelvis")
-	# An absolute height, so a crouch clip underneath does not sink the slide into the floor.
-	var target := pelvis - fwd * SLIDE_BACK + up * (SLIDE_PELVIS_Y - height_of(pelvis))
-	move_pelvis_to(target, w)
+	# Nothing is left of the stride or crouch underneath, which changes while the slide lasts.
+	_square_up(w)
+	for side: String in ["l", "r"]:
+		_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w)
+	move_pelvis_to(at(0.0, SLIDE_PELVIS_Y, -SLIDE_BACK), w)
 	turn("pelvis", right, SLIDE_HIP_ROLL * w)
 	turn("spine_01", right, SLIDE_SPINE_BACK * w)
-	turn("spine_02", right, SLIDE_SPINE_BACK * 0.6 * w)
+	turn("spine_02", right, SLIDE_SPINE_BACK * w)
+	if h._has_long_gun_pose():
+		# The support arm comes forward, as it does standing.
+		var across := -float(h.LONG_GUNS[h.get("_weapon")][3]) * 0.8 * w
+		turn("spine_03", up, across)
+		turn("neck_01", up, -across)
+	elif not h.is_pistol():
+		# Arms with nothing to aim, or something to swing, don't go back with the body.
+		for side: String in ["l", "r"]:
+			turn("upperarm_" + side, right, -SLIDE_ARMS_DOWN * w)
 	# Head stays level and looks ahead.
-	turn("neck_01", right, -0.26 * w)
-	turn("Head", right, -0.22 * w)
+	var back := SLIDE_HIP_ROLL + SLIDE_SPINE_BACK * 2.0
+	turn("neck_01", right, -back * 0.5 * w)
+	turn("Head", right, -back * 0.4 * w)
 	# Lead leg (left) stretched out ahead, knee a little bent, heel on the ground.
-	leg("l", at(-0.11, 0.08, 0.78), at(-0.16, 0.9, 1.3), w)
+	leg("l", at(-0.11, 0.09, 0.70), at(-0.16, 0.9, 1.3), w)
 	# Trailing leg folded under: knee down in front of the hip, shin tucked back.
 	leg("r", at(0.16, 0.09, -0.22), at(0.28, 0.02, 0.50), w)
+	point_foot("l", fwd * 0.45 + up * 0.8, w)
+	point_foot("r", -fwd * 0.6 - up * 0.5, w)
 
 
 func _prone(w: float, diving: bool) -> void:
 	_settle(diving)
-	_advance_crawl()
+	_advance_crawl(diving)
 	# Where the clip underneath stands and holds its hands, before the hips carry them off.
 	var before := {}
 	for side: String in ["l", "r"]:
 		before[side] = [bone("foot_" + side), bone("hand_" + side)]
-	var pelvis := bone("pelvis")
+	var armed := String(h.get("_weapon")) != ""
 	var aiming := _aiming() and not diving and _flat > 0.55
 	var local: Vector2 = h.get("_local_move") if h.get("_local_move") is Vector2 else Vector2.ZERO
-	var pace: float = float(h.get("_player_pace"))
-	var crawling := not diving and _flat > 0.7 and pace > 0.08
-	var want := lerpf(DIVE_PELVIS_Y, PRONE_PELVIS_Y, _flat)
-	var pitch := lerpf(DIVE_PITCH, PRONE_PITCH, _flat)
-	if aiming:
-		want += 0.035
-		pitch = lerpf(pitch, -1.28, 0.55)
-	# Getting up keeps the belly-down legs from the dive fix, and lifts the hips first.
-	if not diving:
-		want += (1.0 - w) * 0.16
-		pitch = lerpf(pitch, -0.55, (1.0 - w) * 0.45)
-	var sway := 0.0
+	var crawling := not diving and _flat > 0.7 and local.length() > 0.08
+	_stir = move_toward(_stir, 1.0 if crawling else 0.0, h.get_process_delta_time() / STIR_TIME)
 	if crawling:
-		sway = sin(_crawl * TAU) * (0.018 if aiming else 0.032)
-	var target := pelvis + up * (want - height_of(pelvis)) + right * sway
-	move_pelvis_to(target, w)
+		# Keep to the last way through a shallow diagonal, so the limbs never snap sideways.
+		_crawl_sideways = absf(local.x) > absf(local.y) + (-0.10 if _crawl_sideways else 0.10)
+	# The clip underneath may stand, crouch or run. Lying down starts from a straight back.
+	_square_up(w)
+	var pitch := lerpf(DIVE_PITCH, PRONE_PITCH, _flat)
+	var beat := sin(_crawl * TAU) * _stir
+	var pelvis := bone("pelvis")
+	move_pelvis_to(pelvis + up * (lerpf(DIVE_PELVIS_Y, PRONE_PELVIS_Y, _flat) - height_of(pelvis)) + right * beat * 0.018, w)
 	turn("pelvis", right, pitch * w)
-	turn("spine_01", right, (0.12 if aiming else 0.08) * w)
-	turn("spine_02", right, (0.10 if aiming else 0.06) * w)
-	# Lift the head to look forward, sharing the bend between neck and head.
-	turn("neck_01", right, (0.78 if aiming else 0.62) * w)
-	turn("Head", right, (0.70 if aiming else 0.55) * w)
+	turn("pelvis", fwd, beat * 0.09 * w)
+	var arch: Array = PROPPED if armed else LOW
+	var bent := pitch
+	for part in 3:
+		var share := lerpf(0.05, float(arch[part]), _flat)
+		bent += share
+		turn("spine_0%d" % (part + 1), right, share * w)
+	# The chest works against the hips as they crawl.
+	turn("spine_03", up, -beat * 0.10 * w)
+	# Eyes ahead, with the bend shared between neck and head.
+	turn("neck_01", right, -bent * 0.42 * w)
+	turn("Head", right, -bent * 0.52 * w)
 	# The way the front of the hips faces. Knees only ever bend that way, down or getting up.
 	var front := fwd.rotated(right, pitch * w)
-	if crawling:
-		_crawl_body(before, front, w, local, aiming)
-	else:
-		for side: String in ["l", "r"]:
-			_trail_leg(side, before[side][0], front, w)
-			if String(h.get("_weapon")) == "":
-				_dive_arm(side, before[side][1], w)
-			elif aiming:
-				_prone_aim_arm(side, before[side][1], w)
+	for i in 2:
+		var side := "l" if i == 0 else "r"
+		var pull := maxf(sin((_crawl + 0.5 * i) * TAU), 0.0) * (0.55 if aiming else 1.0) * _stir
+		_lying_leg(side, before[side][0], front, w, pull, local.x)
+		if not armed or aiming:
+			_lying_arm(side, before[side][1], w, pull, local, aiming)
 
 
 func _aiming() -> bool:
 	return bool(h.get("_raise_gun")) or float(h.get("_pose_aim_weight")) > 0.35
 
 
-func _advance_crawl() -> void:
-	var frame := Engine.get_process_frames()
-	if frame == _crawl_frame:
-		return
-	_crawl_frame = frame
+func _advance_crawl(diving: bool) -> void:
 	var pace: float = float(h.get("_player_pace"))
-	if pace < 0.05 or _flat < 0.55:
-		return
-	var dt: float = h.get_process_delta_time()
-	_crawl = fposmod(_crawl + pace * dt / CRAWL_STRIDE, 1.0)
+	if not diving and pace > 0.05 and _flat > 0.55:
+		_crawl = fposmod(_crawl + pace * h.get_process_delta_time() / CRAWL_STRIDE, 1.0)
 
 
-func _crawl_body(before: Dictionary, front: Vector3, w: float, local: Vector2, aiming: bool) -> void:
-	var cycle := _crawl
-	var amp := 0.55 if aiming else 1.0
-	var forward := local.y
-	var side := local.x
-	# Hold the last crawl axis through a shallow diagonal so the limbs never snap sideways.
+## One leg stretched out behind its own hip. Crawling, one knee after the other is drawn up along
+## the ground, out to its side.
+func _lying_leg(side: String, before: Vector3, front: Vector3, w: float, pull: float, sideways: float) -> void:
+	_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w)
+	var hip := bone("thigh_" + side)
+	var way := right * out(side)
+	var lift := lerpf(0.31 + 0.03 * out(side), 0.08, _flat)
+	var drop := height_of(hip) - lift
+	var long := _leg_length(side) * (LEG_REACH - (0.02 * (1.0 - _flat) if side == "r" else 0.0))
+	var back := lerpf(sqrt(maxf(long * long - drop * drop, 0.01)), 0.68 if _crawl_sideways else 0.50, pull)
+	var aside := lerpf(0.12, 0.17, _flat) + (0.11 * signf(sideways) * out(side) if _crawl_sideways else 0.09) * pull
+	var target := before.lerp(at(aside * out(side), lift, (hip - origin).dot(fwd) - back), w)
+	leg(side, target, hip.lerp(target, 0.5) + front.slerp((way - up * 0.15).normalized(), _stir) * 0.6, 1.0)
+	# Toes pointed back, tops of the feet to the ground.
+	point_foot(side, -fwd + way * 0.45 * pull - up * lerpf(0.45, 0.17, _flat), w)
+
+
+## Empty hands reach ahead in the air, lie beside the shoulders on the ground, and pull along it.
+func _lying_arm(side: String, before: Vector3, w: float, pull: float, local: Vector2, aiming: bool) -> void:
+	_straighten(["upperarm_" + side, "lowerarm_" + side, "hand_" + side], w)
+	var shoulder := bone("upperarm_" + side)
+	var way := right * out(side)
+	var flying := shoulder + fwd * 0.44 + way * 0.05 + up * 0.02
+	var reach := (0.16 if aiming else 0.20) + (0.10 if aiming else 0.26) * pull * (0.0 if _crawl_sideways else (1.0 if local.y >= 0.0 else -0.4))
+	var lying := shoulder + fwd * reach + way * (0.08 if aiming else 0.12)
 	if _crawl_sideways:
-		_crawl_sideways = absf(side) + 0.10 >= absf(forward)
-	else:
-		_crawl_sideways = absf(side) > absf(forward) + 0.10
-	var along := 0.0 if _crawl_sideways else 1.0
-	var dir := signf(forward) if along > 0.5 else 0.0
-	if along < 0.5:
-		dir = 0.0
-	for i in 2:
-		var side_name := "l" if i == 0 else "r"
-		var lead := 0.0 if i == 0 else 0.5
-		var wave := sin((cycle + lead) * TAU)
-		var pull := maxf(wave, 0.0) * amp
-		if along > 0.5:
-			_crawl_leg(side_name, before[side_name][0], front, w, pull, dir)
-			if String(h.get("_weapon")) == "" or aiming:
-				_crawl_arm(side_name, before[side_name][1], w, pull, dir, aiming)
-		else:
-			_strafe_leg(side_name, before[side_name][0], front, w, pull, signf(side), aiming)
-			if String(h.get("_weapon")) == "" or aiming:
-				_strafe_arm(side_name, before[side_name][1], w, pull, signf(side), aiming)
+		lying += right * signf(local.x) * 0.12 * pull
+	lying += up * ((0.07 if aiming else 0.05) - height_of(lying) + 0.03 * pull)
+	arm(side, before.lerp(flying.lerp(lying, _flat), w), shoulder + way * 0.55 - up * 0.12, 1.0)
+	_palm_down(side, w)
 
 
-func _crawl_leg(side: String, before: Vector3, front: Vector3, w: float, pull: float, dir: float) -> void:
-	_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w * 0.35)
-	var hip := bone("thigh_" + side)
-	var reach := 0.10 + 0.16 * pull
-	var ahead := (-0.42 + reach) * (1.0 if dir >= 0.0 else -1.0)
-	if dir < 0.0:
-		ahead = -0.28 - 0.12 * pull
-	var foot := at(0.16 * out(side), 0.07 + 0.05 * pull, (hip - origin).dot(fwd) + ahead)
-	leg(side, before.lerp(foot, w), hip.lerp(foot, 0.45) + front * 0.55 + up * 0.08, 1.0)
-	point_foot(side, -fwd * (1.0 if dir >= 0.0 else -0.4) - up * 0.16, w)
+func _palm_down(side: String, w: float) -> void:
+	var fingers := (fwd - right * out(side) * 0.15).normalized()
+	var thumb := (-right * out(side)).slide(fingers).normalized()
+	h._set_wrist_basis("hand_" + side, Basis(fingers.cross(thumb), fingers, thumb), w)
 
 
-func _crawl_arm(side: String, before: Vector3, w: float, pull: float, dir: float, aiming: bool) -> void:
-	_straighten(["upperarm_" + side, "lowerarm_" + side, "hand_" + side], w * 0.4)
-	var shoulder := bone("upperarm_" + side)
-	var way := right * out(side)
-	var reach := (0.16 if aiming else 0.22) + (0.10 if aiming else 0.16) * pull * (1.0 if dir >= 0.0 else -0.7)
-	var hand := shoulder + fwd * reach + way * (0.08 if aiming else 0.12)
-	hand += up * ((0.07 if aiming else 0.05) - height_of(hand) + 0.02 * pull)
-	var pole := shoulder + way * 0.55 - up * 0.22 + fwd * 0.08
-	arm(side, before.lerp(hand, w), pole, 1.0)
+func _leg_length(side: String) -> float:
+	if not _leg_long.has(side):
+		_leg_long[side] = bone("thigh_" + side).distance_to(bone("calf_" + side)) + bone("calf_" + side).distance_to(bone("foot_" + side))
+	return _leg_long[side]
 
 
-func _strafe_leg(side: String, before: Vector3, front: Vector3, w: float, pull: float, dir: float, aiming: bool) -> void:
-	var hip := bone("thigh_" + side)
-	var outward := out(side) * dir
-	var step := (0.06 if aiming else 0.11) * pull * outward
-	var foot := at(0.18 * out(side) + step, 0.07 + 0.03 * pull, (hip - origin).dot(fwd) - 0.38)
-	leg(side, before.lerp(foot, w), hip.lerp(foot, 0.5) + front * 0.5, 1.0)
-	point_foot(side, -fwd - up * 0.14, w)
-
-
-func _strafe_arm(side: String, before: Vector3, w: float, pull: float, dir: float, aiming: bool) -> void:
-	var shoulder := bone("upperarm_" + side)
-	var way := right * out(side)
-	var step := (0.05 if aiming else 0.10) * pull * (out(side) * dir)
-	var hand := shoulder + fwd * (0.14 if aiming else 0.18) + way * (0.10 + step)
-	hand += up * ((0.06 if aiming else 0.05) - height_of(hand))
-	arm(side, before.lerp(hand, w), shoulder + way * 0.5 - up * 0.2, 1.0)
-
-
-func _prone_aim_arm(side: String, before: Vector3, w: float) -> void:
-	_crawl_arm(side, before, w, 0.15, 1.0, true)
+## The hips level and facing ahead, and a straight back and neck.
+func _square_up(w: float) -> void:
+	var pelvis := sk.find_bone("pelvis")
+	var now := sk.get_bone_global_pose(pelvis).basis.get_rotation_quaternion()
+	var still: Quaternion = h._global_rest(sk, pelvis).basis.get_rotation_quaternion()
+	h._rotate_bone_global(pelvis, now.slerp(still, w) * now.inverse())
+	_straighten(["spine_01", "spine_02", "spine_03", "neck_01", "Head"], w)
 
 
 ## Ease from flying to lying. A pose that has only just begun starts where it belongs.
@@ -299,7 +289,8 @@ func _settle(diving: bool) -> void:
 	var goal := 0.0 if diving else 1.0
 	if frame - _shown_at > 8:
 		_flat = goal
-	elif frame != _shown_at:  # Other players' bodies are posed twice in one frame.
+		_stir = 0.0
+	else:
 		_flat = move_toward(_flat, goal, h.get_process_delta_time() / LAND_TIME)
 	_shown_at = frame
 
@@ -314,39 +305,9 @@ func _straighten(bones: Array[String], w: float) -> void:
 			sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(rest, w))
 
 
-## One leg stretched out behind its own hip.
-func _trail_leg(side: String, before: Vector3, front: Vector3, w: float) -> void:
-	_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w)
-	var hip := bone("thigh_" + side)
-	if not _leg_long.has(side):
-		_leg_long[side] = hip.distance_to(bone("calf_" + side)) + bone("calf_" + side).distance_to(bone("foot_" + side))
-	var lift := lerpf(0.31 + 0.03 * out(side), 0.085, _flat)
-	var aside := lerpf(0.12, 0.17, _flat)
-	var drop := height_of(hip) - lift
-	var long: float = float(_leg_long[side]) * (LEG_REACH - (0.02 * (1.0 - _flat) if side == "r" else 0.0))
-	var back := sqrt(maxf(long * long - drop * drop, 0.01))
-	var foot := at(aside * out(side), lift, (hip - origin).dot(fwd) - back)
-	var target := before.lerp(foot, w)
-	reach("thigh_" + side, "calf_" + side, "foot_" + side, target, hip.lerp(target, 0.5) + front * 0.7, 1.0)
-	# Toes pointed back, tops of the feet to the ground.
-	point_foot(side, -fwd - up * lerpf(0.45, 0.18, _flat), w)
-
-
-## Empty hands reach ahead in the air and lie beside the shoulders on the ground.
-func _dive_arm(side: String, before: Vector3, w: float) -> void:
-	_straighten(["upperarm_" + side, "lowerarm_" + side, "hand_" + side], w)
-	var shoulder := bone("upperarm_" + side)
-	var way := right * out(side)
-	var flying := shoulder + fwd * 0.44 + way * 0.05 + up * 0.02
-	var lying := shoulder + fwd * 0.20 + way * 0.10
-	lying += up * (0.05 - height_of(lying))
-	var pole := shoulder + way * 0.6 - up * 0.25
-	reach("upperarm_" + side, "lowerarm_" + side, "hand_" + side, before.lerp(flying.lerp(lying, _flat), w), pole, 1.0)
-
-
 func _vault(w: float, mantle: bool) -> void:
 	var t := clampf(phase, 0.0, 1.0)
-	var over := sin(t * PI)  # 0 at take-off and landing, 1 over the ledge.
+	var over := smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(0.55, 1.0, t))  # 0 at take-off and landing, 1 over the ledge.
 	# Athletic forward lean over the obstacle, about 35 degrees.
 	var lean := -0.50 if not mantle else -0.38
 	turn("pelvis", right, lean * over * w)
@@ -361,9 +322,9 @@ func _vault(w: float, mantle: bool) -> void:
 	leg("l", lead, at(-0.16, 1.0, 1.2), over * w)
 	# Trailing leg (right): thigh angled down and back, knee bent backward so the heel
 	# tucks up behind the thigh. Pole ahead of the knee keeps the bend anatomical.
-	var trail := at(0.15, 0.86, -0.62)
+	var trail := at(0.15, 0.58, -0.40)
 	leg("r", trail, at(0.18, 0.55, 0.9), over * w)
-	point_foot("r", -fwd - up * 0.6, over * w)
+	point_foot("r", -fwd * 0.5 - up, over * w)
 	# Support hand (left) reaches down and out to the left, clear of the lead shin, toward the ledge top.
 	arm("l", at(-0.34, 0.50, 0.22), at(-0.9, 0.9, -0.2), over * w)
 
@@ -377,6 +338,7 @@ const HOIST := 0.55  # HOIST_PART of parkour_mantle.gd: until then the arms do t
 const GRIP := Vector3(0.21, 0.06, 0.035)  # Of a wrist from the middle of the lip: aside, in, up.
 const ARM_REACH := 0.97
 const BEND := 1.05  # The furthest the chest leans down to a low lip, in radians.
+const MOST_BOWED := 1.0  # From upright.
 const SINK := 0.42  # And the hips come down.
 const HIPS_LEAST := 0.42
 const STEP_SINK := 0.24  # A deep step up, so the leading foot reaches the top.
@@ -420,7 +382,7 @@ func warp(ledge: Dictionary, t: float) -> void:
 	if not over and hands.size() == 1:
 		# The hand on the weapon goes where the shoulders do. Keep it out of the wall.
 		var held := _on_lip(bone("hand_r") + _shoulder_mid() - gun_before)
-		shift_pelvis(-_in * maxf(minf(held.y, -held.z), 0.0))
+		shift_pelvis(-_in * maxf(minf(held.y, -held.z) + 0.02, 0.0))
 	for side in hands:
 		_grip(side, hold)
 	for side: String in ["l", "r"]:
@@ -451,6 +413,8 @@ func _arm_long(side: String) -> float:
 ## Lean and sink until the arms reach the lip. Does nothing for a lip already within reach.
 func _reach_down(hold: float, sink: float, hands: Array[String]) -> void:
 	var long := _arm_long("l") * ARM_REACH
+	# Not before the lip is near enough to touch.
+	hold *= 1.0 - smoothstep(long * 0.9, long * 1.7, (_palm("l") - bone("upperarm_l")).slide(up).length())
 	var over_lip := _on_lip(_shoulder_mid() if hands.size() > 1 else bone("upperarm_l")).z - GRIP.z
 	var lean := smoothstep(0.0, 1.0, (over_lip - long * 0.75) / 0.5) * BEND * hold
 	turn("pelvis", right, -lean * 0.55)
@@ -458,6 +422,12 @@ func _reach_down(hold: float, sink: float, hands: Array[String]) -> void:
 	turn("spine_02", right, -lean * 0.20)
 	turn("neck_01", right, lean * 0.40)
 	turn("Head", right, lean * 0.30)
+	# The clip may already be bowing. Never fold over further than a back does.
+	var spine := bone("neck_01") - bone("pelvis")
+	var bowed := atan2(spine.dot(_in), spine.dot(up))
+	if bowed > MOST_BOWED:
+		turn("pelvis", right, bowed - MOST_BOWED)
+		turn("neck_01", right, minf(MOST_BOWED - bowed, 0.0) * 0.5)
 	var down := sink
 	for side in hands:
 		var gap := _palm(side) - bone("upperarm_" + side)
@@ -561,7 +531,7 @@ func _follow_gun(shoulder_before: Vector3, kind: String, w: float) -> void:
 		return
 	if not h._has_long_gun_pose():
 		return
-	var moved := (_shoulder_mid() - shoulder_before) * 1.0
+	var moved := (bone("upperarm_r") if kind in ["dive", "prone"] else _shoulder_mid()) - shoulder_before
 	rifle.global_position += moved
 	var gun := rifle.global_transform
 	var points: Array = h.LONG_GUNS.get(weapon, [])
@@ -570,9 +540,22 @@ func _follow_gun(shoulder_before: Vector3, kind: String, w: float) -> void:
 	var size := gun.basis.get_scale().abs().x
 	var right_wrist: Vector3 = gun * (h._on_gun(points[1]) + h.GRIP_TO_WRIST / size)
 	var left_wrist: Vector3 = gun * h._support_wrist(points, size)
+	if kind in ["dive", "prone"]:
+		# What hangs from the arms when standing, like the saw, is held out in front instead.
+		var under := maxf(LOW_GRIP - height_of(right_wrist), 0.0) * w
+		var clear := up * under + fwd * under * 0.6
+		rifle.global_position += clear
+		right_wrist += clear
+		left_wrist += clear
 	var sr := bone("upperarm_r")
 	var sl := bone("upperarm_l")
 	h._reach_arm("upperarm_r", "lowerarm_r", "hand_r", right_wrist, sr - up * 0.28 + right * 0.14)
 	if kind in ["vault", "mantle"]:
 		return  # The support hand is planted on the ledge.
+	# Too far to reach, it takes hold further back along the gun.
+	var long := _arm_long("l") * ARM_REACH
+	var barrel := gun.basis.x.normalized()
+	var ahead := (left_wrist - sl).dot(barrel)
+	var off := ((left_wrist - sl) - barrel * ahead).length()
+	left_wrist -= barrel * maxf(ahead - sqrt(maxf(long * long - off * off, 0.0)), 0.0)
 	h._reach_arm("upperarm_l", "lowerarm_l", "hand_l", left_wrist, sl - up * 0.28 - right * 0.16)

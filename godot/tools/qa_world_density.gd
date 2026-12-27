@@ -229,6 +229,13 @@ func _check_layout() -> void:
 	for stop in d.plan.stops:
 		reached[stop["road"]] = true
 	ok("some beside every road", reached.size() == field.roads.lines.size(), reached.keys())
+	# From every side of every pole, so across the edges of the squares they are looked up in too.
+	var missed := 0
+	for pole in d.plan.poles:
+		for turn in 8:
+			var off := Vector2.from_angle(turn * TAU / 8.0) * (Plan.MOST_ASKED + 0.4)
+			missed += int(not d.plan.is_taken(pole["at"].x + off.x, pole["at"].z + off.y, Plan.MOST_ASKED))
+	ok("the widest radius asked for finds every pole", missed == 0, missed)
 	var spawn: Vector3 = p.zone.to_local(p.player.spawn_point)
 	for stop in stops:
 		var area: Rect2 = Plan.GROUNDS[stop["kind"]]

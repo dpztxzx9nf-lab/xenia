@@ -109,6 +109,8 @@ const GROUNDS: Array[Rect2] = [Rect2(-18.5, -18.0, 34.0, 31.0), Rect2(-15.0, -13
 	YARD, YARD, YARD, YARD, YARD]
 
 const CELL := 32.0
+## The widest radius anyone may ask is_taken() with.
+const MOST_ASKED := 6.0
 
 ## The railway's points, closed: the last joins the first. `bed` is the top of the sleepers.
 var rail_x := PackedFloat64Array()
@@ -165,7 +167,7 @@ func is_taken(x: float, z: float, radius := 0.0) -> bool:
 
 func _claim(x: float, z: float, radius: float) -> void:
 	# In every square it reaches, with room for whoever asks with a radius of their own.
-	var reach := radius + 4.0
+	var reach := radius + MOST_ASKED
 	for j in range(floori((z - reach) / CELL), floori((z + reach) / CELL) + 1):
 		for i in range(floori((x - reach) / CELL), floori((x + reach) / CELL) + 1):
 			var cell := Vector2i(i, j)

@@ -7,6 +7,7 @@ const Satchel := preload("res://scripts/survival/food_catalog.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
 const TINT := Color("8FE3C8")
 const HEAL := 35.0
@@ -15,16 +16,18 @@ const SCRAP_FOR := {"ammo": 4, "armor": 4, "medkit": 6, "fuel_can": 5, "repair_k
 
 ## Each find is [what, chance, least, most]. "food" is that many of whatever is in "eats". The
 ## first find of every row is a sure one, so nothing is ever searched for nothing.
+## POI containers pay high-impact kit only: cash, scrap, fuel, barricades, medkits and rare
+## gunsmith blueprints. Raw salvage is left out so a find changes the next few minutes.
 const FINDS := {
-	&"med_cabinet": [["bandage", 1.0, 1, 2], ["medkit", 0.45, 1, 1]],
-	&"med_cart": [["medkit", 1.0, 1, 1], ["bandage", 0.7, 1, 3], ["food", 0.3, 1, 1]],
-	&"pantry": [["food", 1.0, 2, 3], ["cash", 0.35, 4, 12]],
-	&"cooler": [["food", 1.0, 1, 3], ["bandage", 0.15, 1, 1]],
-	&"tool_chest": [["scrap", 1.0, 6, 14], ["repair_kit", 0.35, 1, 1], ["ammo", 0.25, 1, 1]],
-	&"parts_crate": [["scrap", 1.0, 5, 12], ["fuel_can", 0.4, 1, 1], ["salvage", 0.45, 1, 3], ["ammo", 0.2, 1, 1]],
-	&"gear_locker": [["ammo", 1.0, 1, 1], ["armor", 0.6, 25, 40], ["cash", 0.4, 8, 22], ["bandage", 0.35, 1, 1]],
-	&"armory_case": [["ammo", 1.0, 2, 2], ["armor", 0.5, 30, 50], ["gun", 0.4, 1, 1]],
-	&"supply_crate": [["scrap", 1.0, 4, 10], ["barricade", 0.5, 1, 1], ["salvage", 0.5, 2, 4], ["ammo", 0.4, 1, 1], ["steel", 0.2, 1, 1]],
+	&"med_cabinet": [["bandage", 1.0, 1, 2], ["medkit", 0.55, 1, 1]],
+	&"med_cart": [["medkit", 1.0, 1, 1], ["bandage", 0.7, 1, 3], ["cash", 0.35, 18, 36]],
+	&"pantry": [["food", 1.0, 2, 3], ["cash", 0.7, 18, 40]],
+	&"cooler": [["food", 1.0, 1, 3], ["bandage", 0.25, 1, 1], ["cash", 0.3, 12, 24]],
+	&"tool_chest": [["scrap", 1.0, 10, 18], ["repair_kit", 0.45, 1, 1], ["fuel_can", 0.3, 1, 1], ["ammo", 0.25, 1, 1]],
+	&"parts_crate": [["scrap", 1.0, 10, 18], ["fuel_can", 0.55, 1, 1], ["barricade", 0.4, 1, 1], ["cash", 0.45, 22, 48], ["ammo", 0.2, 1, 1]],
+	&"gear_locker": [["ammo", 1.0, 1, 1], ["armor", 0.6, 25, 40], ["cash", 0.7, 24, 52], ["blueprint", 0.16, 1, 1]],
+	&"armory_case": [["ammo", 1.0, 2, 2], ["armor", 0.5, 30, 50], ["gun", 0.4, 1, 1], ["blueprint", 0.22, 1, 1]],
+	&"supply_crate": [["scrap", 1.0, 12, 22], ["barricade", 0.7, 1, 1], ["fuel_can", 0.5, 1, 1], ["cash", 0.65, 30, 70], ["medkit", 0.35, 1, 1], ["steel", 0.25, 1, 1]],
 }
 const EATS := {
 	&"med_cart": ["herbal_tea"], &"pantry": ["spiced_jerky", "hearty_stew", "herbal_tea"],
@@ -101,6 +104,22 @@ static func give(found: Array[Array], world: Node, player: CharacterBody3D, drop
 			"gun":
 				given = count
 				drop.call()
+			"blueprint":
+				var mods: Node = world.get_node_or_null("WeaponMods") if world else null
+				var known: Array = mods.unlocked if mods and mods.get("unlocked") is Array else []
+				var unknown: Array[String] = []
+				for id: String in Registry.ORDER:
+					if id not in known:
+						unknown.append(id)
+				if mods and mods.has_method("unlock") and not unknown.is_empty():
+					var pick: String = unknown[randi() % unknown.size()]
+					if mods.unlock(pick):
+						given = 1
+						words.append(Registry.SPECS[pick]["short"])
+				if given == 0:
+					cash += 60
+					given = 1
+					words.append("+$60")
 			_:
 				if logistics:
 					given = logistics.pack.add(what, count)

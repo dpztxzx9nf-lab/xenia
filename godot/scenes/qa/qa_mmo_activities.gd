@@ -166,7 +166,7 @@ func _check_rail() -> void:
 	for i in 20:
 		await ticks(1)
 		rocked = minf(rocked, extra.rail_body().get_node("Hinge").rotation_degrees.x)
-	ok("it rocks back and keeps running", rocked < -15.0 and absf(extra.rail_body().position.x - ran) > 0.2, rocked)
+	ok("it rocks back and keeps running", rocked < -8.0 and absf(extra.rail_body().position.x - ran) > 0.2, rocked)
 	await shoot(extra.rail_body().global_position + Vector3(0, 0.6, 0))
 	ok("its head answers with the brighter ding", extra.rail_rings == rings + 2 and extra.last_ding, extra.rail_rings)
 

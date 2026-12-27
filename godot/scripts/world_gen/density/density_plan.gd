@@ -11,6 +11,7 @@ extends RefCounted
 ## so that no tree, fence or crate stands in any of it.
 
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Rally := preload("res://scripts/world_activities/rally_route.gd")
 const Substations := preload("res://scripts/fire_grid/substation_mesh.gd")
 
 enum Stop { GAS, DINER, MOTEL, HOUSES }
@@ -156,6 +157,8 @@ func _lay_out(field: WorldField) -> void:
 		_claim(crossing["at"].x, crossing["at"].z, CROSSING_CLEAR)
 	for row in STOPS:
 		stops.append(_stop(row))
+	for spot in Rally.lane(field):
+		_claim(spot.x, spot.y, Rally.LANE_CLEAR)
 	_yards.append_array(Substations.yards(field))
 	_lay_poles()
 

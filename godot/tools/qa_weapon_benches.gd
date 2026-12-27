@@ -124,11 +124,11 @@ func _check_attachments() -> void:
 
 
 func _check_benches() -> void:
-	ok("eight places have a weapon bench planned", Benches.SPOTS.size() == 8)
+	ok("eight places and the gun range have a weapon bench planned", Benches.SPOTS.size() == 9)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(30)
-	ok("PLAY raises the weapon benches", p.benches != null and p.benches.bench_count() == 8, p.benches.bench_count() if p.benches else 0)
+	ok("PLAY raises the weapon benches", p.benches != null and p.benches.bench_count() == 9, p.benches.bench_count() if p.benches else 0)
 	if p.benches == null:
 		return
 	p.player.equip_weapon("m4")

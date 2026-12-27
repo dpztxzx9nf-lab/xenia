@@ -1,11 +1,17 @@
 extends Node3D
-## Two physical start/finish courses in the open world: a rooftop-and-yard parkour sprint
-## and a highway/dirt vehicle time trial. Start kiosks run the countdown, splits and medals.
+## Two physical courses in the open world: a rooftop-and-yard parkour sprint and a highway and
+## dirt rally ring. Running or driving through the start arch starts the clock; the kiosk beside
+## it still gives a counted start. world_trial_courses.gd builds what stands here.
 
 const MeshKit := preload("res://scripts/mmo_arenas/arena_mesh.gd")
+const Courses := preload("res://scripts/world_activities/world_trial_courses.gd")
 
 const REACH := 2.6
-const GATE := 3.4
+const RING_REACH := 2.2
+const LEAP := 25.0  # Further than this in one frame is a respawn or a waypoint, not a run.
+const WATCHED := 150.0
+const LOST_AFTER := 8.0
+const PAINT_EVERY := 0.2
 const COUNT := 3.0
 const SAVE := "user://mmo_arena_bests.cfg"
 
@@ -15,13 +21,20 @@ enum Phase { IDLE, COUNTDOWN, LIVE, DONE }
 const COURSES := {
 	Kind.PARKOUR: {
 		"id": "parkour",
+		# The times of the short course that stood here before stay under "id", untouched.
+		"record": "parkour_rooftop_loop",
 		"title": "ROOFTOP & YARD SPRINT",
-		"medals": [45.0, 70.0, 100.0],
+		"medals": [32.0, 45.0, 70.0],
+		"limit": 180.0,
+		"stray": 90.0,
 		"pay": [[220, 36], [140, 22], [80, 12], [40, 6]],
 	},
 	Kind.HIGHWAY: {
 		"id": "highway",
-		"title": "HIGHWAY & DIRT TRIAL",
+		"record": "highway_rally_ring",
+		"title": "HIGHWAY & DIRT RALLY",
+		"limit": 300.0,
+		"stray": 420.0,
 		"medals": [40.0, 65.0, 95.0],
 		"pay": [[240, 40], [150, 24], [90, 14], [45, 8]],
 	},
@@ -43,13 +56,26 @@ var paid := false
 var best := 0.0
 var require_vehicle := false
 var count_seconds := COUNT
+## Every checkpoint after the start, in metres from the site: where, which way through, and half
+## the width of its arch. A ring to run through has no width.
 var gates: Array[Vector3] = []
+var ways: Array[Vector3] = []
+var halves: Array[float] = []
+var start_at := Vector3.ZERO
+var start_way := Vector3.FORWARD
+var start_half := 3.0
+var best_splits: PackedFloat32Array = PackedFloat32Array()
+var last_cue := ""
+var tint := MeshKit.TEAL
+var lit: Array[StandardMaterial3D] = []
 var player: Node3D
 
 var _kiosk_at := Vector3.ZERO
 var _board: Label3D
 var _lamps: Array[MeshInstance3D] = []
-var _rings: Array[Node3D] = []
+var _was := Vector3.INF
+var _astray := 0.0
+var _paint_wait := 0.0
 
 
 func setup(which: int, at: Vector3, facing: float, who: Node3D) -> void:
@@ -61,12 +87,18 @@ func setup(which: int, at: Vector3, facing: float, who: Node3D) -> void:
 	name = "WorldTimeTrialParkour" if which == Kind.PARKOUR else "WorldTimeTrialHighway"
 	position = at
 	rotation.y = facing
-	best = _load_best()
+	tint = MeshKit.TEAL if which == Kind.PARKOUR else MeshKit.ORANGE
+	_load_best()
 
 
 func _ready() -> void:
-	_build()
+	Courses.raise(self)
+	MeshKit.kiosk(self, _kiosk_at, tint, "START")
 	_paint()
+
+
+func running() -> bool:
+	return phase == Phase.LIVE
 
 
 func kiosk_at() -> Vector3:
@@ -94,6 +126,21 @@ func start() -> bool:
 		return false
 	phase = Phase.COUNTDOWN
 	count_left = count_seconds
+	_clear_run()
+	_cue("course_count")
+	_paint()
+	return true
+
+
+## The clock runs from here: through the arch, or at the end of the count.
+func _go() -> void:
+	phase = Phase.LIVE
+	_clear_run()
+	_cue("course_go")
+	_paint()
+
+
+func _clear_run() -> void:
 	clock = 0.0
 	next_gate = 0
 	splits = PackedFloat32Array()
@@ -102,45 +149,79 @@ func start() -> bool:
 	last_cash = 0
 	last_scrap = 0
 	paid = false
-	_paint()
-	return true
+	_astray = 0.0
 
 
 func tick(delta: float, here: Vector3, riding: bool) -> void:
+	if phase != Phase.LIVE and phase != Phase.COUNTDOWN and here.distance_squared_to(site) > WATCHED * WATCHED:
+		_was = Vector3.INF
+		return
+	var was := _was if _was.is_finite() and _was.distance_to(here) < LEAP else here
+	_was = here
+	var fit := (riding or not require_vehicle) if kind == Kind.HIGHWAY else not riding
+	# On the ring the start is the finish too, once every checkpoint is behind.
+	var home := phase == Phase.LIVE and next_gate == gates.size() - 1 and gates[-1].is_equal_approx(start_at)
+	if fit and not home and _crossed(start_at, start_way, start_half, was, here):
+		_go()
+		return
 	if phase == Phase.COUNTDOWN:
+		var second := ceili(count_left)
 		count_left -= delta
 		if count_left <= 0.0:
-			phase = Phase.LIVE
-			clock = 0.0
-		_paint()
+			_go()
+		elif ceili(count_left) < second:
+			_cue("course_count")
+			_paint()
 		return
 	if phase != Phase.LIVE:
 		return
 	clock += delta
-	if require_vehicle and not riding:
-		_paint()
+	if fit and next_gate < gates.size() and _passed(next_gate, was, here):
+		_pass_gate()
 		return
-	if next_gate < gates.size() and _near_gate(here, _world(gates[next_gate])):
-		splits.append(clock)
-		next_gate += 1
-		if next_gate >= gates.size():
-			_finish()
-	_paint()
+	_astray = _astray + delta if here.distance_to(_world(gates[next_gate])) > float(COURSES[kind]["stray"]) else 0.0
+	if _astray > LOST_AFTER or clock > float(COURSES[kind]["limit"]):
+		_give_up()
+		return
+	_paint_wait -= delta
+	if _paint_wait <= 0.0:
+		_paint_wait = PAINT_EVERY
+		_paint()
 
 
 func force_gate() -> bool:
 	if phase == Phase.COUNTDOWN:
-		phase = Phase.LIVE
-		clock = 0.0
-		count_left = 0.0
+		_go()
 	if phase != Phase.LIVE or next_gate >= gates.size():
 		return false
+	_pass_gate()
+	return true
+
+
+func _pass_gate() -> void:
 	splits.append(clock)
 	next_gate += 1
 	if next_gate >= gates.size():
 		_finish()
+		return
+	if best_splits.size() != gates.size():
+		_cue("course_gate")
+	else:
+		_cue("course_ahead" if clock <= best_splits[next_gate - 1] else "course_behind")
 	_paint()
-	return true
+
+
+## Wandered off, or far too slow. The arch is there for another go.
+func _give_up() -> void:
+	phase = Phase.IDLE
+	_clear_run()
+	_cue("course_expired")
+	_paint()
+
+
+func _cue(cue: String) -> void:
+	last_cue = cue
+	WorldSfx.play_course(cue)
 
 
 func medal_name(tier := -1) -> String:
@@ -157,7 +238,9 @@ func _finish() -> void:
 	last_scrap = int(pay[1])
 	if best <= 0.0 or last_time < best:
 		best = last_time
+		best_splits = splits.duplicate()
 		_save_best()
+	_cue(["medal_gold", "medal_silver", "medal_bronze", "course_finish"][last_medal])
 	_paint()
 
 
@@ -169,65 +252,28 @@ func _medal(seconds: float) -> int:
 	return 3
 
 
-func _build() -> void:
-	_kiosk_at = Vector3(0, 0, 2.4)
-	MeshKit.kiosk(self, _kiosk_at, MeshKit.TEAL if kind == Kind.PARKOUR else MeshKit.ORANGE, "START")
-	if kind == Kind.PARKOUR:
-		_build_parkour()
-	else:
-		_build_highway()
-	_board = MeshKit.label(self, String(COURSES[kind]["title"]), Vector3(0, 3.8, 2.4), 28, MeshKit.CREAM)
-
-
-func _build_parkour() -> void:
-	MeshKit.slab(self, Vector3(0, 0.05, -8.0), Vector3(10.0, 0.1, 22.0), MeshKit.CONCRETE)
-	MeshKit.slab(self, Vector3(-3.2, 0.55, -4.0), Vector3(2.4, 1.1, 2.4), MeshKit.CONCRETE_DARK)
-	MeshKit.slab(self, Vector3(3.0, 1.15, -8.5), Vector3(2.6, 2.3, 2.6), MeshKit.SAND)
-	MeshKit.slab(self, Vector3(0.2, 1.85, -13.2), Vector3(3.2, 0.22, 3.2), MeshKit.STEEL)
-	MeshKit.box(self, Vector3(0.2, 2.55, -13.2), Vector3(3.0, 0.12, 0.18), MeshKit.AMBER)
-	MeshKit.post(self, Vector3(-2.4, 0, -10.4), 3.4, MeshKit.STEEL_DARK, 0.09)
-	MeshKit.post(self, Vector3(2.6, 0, -16.0), 3.6, MeshKit.STEEL_DARK, 0.09)
-	var spots: Array[Vector3] = [
-		Vector3(0, 1.4, -3.2), Vector3(-2.6, 1.8, -6.4), Vector3(2.4, 2.6, -10.0),
-		Vector3(0.2, 2.8, -13.2), Vector3(0, 1.5, -18.4),
-	]
-	for i in spots.size():
-		gates.append(spots[i])
-		var tint := MeshKit.GREEN if i == spots.size() - 1 else MeshKit.TEAL
-		_rings.append(MeshKit.ring(self, spots[i], tint, 1.25 if i < spots.size() - 1 else 1.55))
-		_lamps.append(MeshKit.box(self, spots[i] + Vector3(0, 1.5, 0), Vector3(0.18, 0.18, 0.18), tint, true, MeshKit.GLOW_GATE))
-	MeshKit.gate(self, Vector3(0, 0, -18.6), 0.0, MeshKit.GREEN, "FINISH", 3.6, 3.0)
-
-
-func _build_highway() -> void:
-	MeshKit.slab(self, Vector3(0, 0.04, -28.0), Vector3(12.0, 0.08, 64.0), MeshKit.ASPHALT)
-	MeshKit.slab(self, Vector3(7.4, 0.03, -40.0), Vector3(6.0, 0.06, 28.0), MeshKit.SAND)
-	var spots: Array[Vector3] = [
-		Vector3(0, 0, -8.0), Vector3(0, 0, -20.0), Vector3(6.2, 0, -34.0),
-		Vector3(6.2, 0, -46.0), Vector3(0, 0, -58.0),
-	]
-	for i in spots.size():
-		gates.append(spots[i])
-		var finish := i == spots.size() - 1
-		var tint := MeshKit.GREEN if finish else MeshKit.ORANGE
-		var title := "FINISH" if finish else "GATE %d" % (i + 1)
-		MeshKit.gate(self, spots[i], 0.0, tint, title, 6.4, 4.2)
-		_lamps.append(MeshKit.box(self, spots[i] + Vector3(0, 4.5, 0.2), Vector3(0.28, 0.28, 0.1), tint, true, MeshKit.GLOW_GATE))
-
-
+## Letters the board at the finish, and lights the waypoint that is due.
 func _paint() -> void:
+	Courses.light(self)
 	if _board == null:
 		return
+	var medals: Array = COURSES[kind]["medals"]
+	var said := "BEST  --"
+	if best > 0.0:
+		said = "BEST  %s  %s" % [_clock_text(best), medal_name(_medal(best))]
+	var now := "THROUGH THE ARCH TO START"
 	match phase:
 		Phase.COUNTDOWN:
-			_board.text = "COUNTDOWN  %d" % ceili(count_left)
+			now = "READY  %d" % ceili(count_left)
 		Phase.LIVE:
-			_board.text = "%s   GATE %d/%d" % [_clock_text(clock), mini(next_gate + 1, gates.size()), gates.size()]
+			now = "RUN  %.1f   GATE %d/%d" % [clock, mini(next_gate + 1, gates.size()), gates.size()]
 		Phase.DONE:
-			_board.text = "%s  %s   +$%d  +%d SCRAP" % [medal_name(), _clock_text(last_time), last_cash, last_scrap]
-		_:
-			var best_text := "NO BEST" if best <= 0.0 else "BEST %s" % _clock_text(best)
-			_board.text = "%s   %s" % [COURSES[kind]["title"], best_text]
+			now = "LAST  %s  %s" % [_clock_text(last_time), medal_name()]
+	_board.text = "%s\n%s\n%s\nGOLD %d   SILVER %d   BRONZE %d" % [COURSES[kind]["title"], said, now, medals[0], medals[1], medals[2]]
+
+
+func board_text() -> String:
+	return _board.text if _board else ""
 
 
 func _clock_text(seconds: float) -> String:
@@ -243,20 +289,40 @@ func _near(here: Vector3, at: Vector3) -> bool:
 	return Vector2(here.x - at.x, here.z - at.z).length() <= REACH and absf(here.y - at.y) < 3.4
 
 
-func _near_gate(here: Vector3, at: Vector3) -> bool:
-	var reach := GATE if kind == Kind.HIGHWAY else 1.8
-	return Vector2(here.x - at.x, here.z - at.z).length() <= reach and absf(here.y - at.y) < 3.8
+## Went through an arch between two frames, the right way round.
+func _crossed(at: Vector3, way: Vector3, half: float, from: Vector3, to: Vector3) -> bool:
+	var on := way.rotated(Vector3.UP, yaw)
+	var middle := _world(at)
+	var before := (from - middle).dot(on)
+	var after := (to - middle).dot(on)
+	if before >= 0.0 or after < 0.0:
+		return false
+	var through := from.lerp(to, before / (before - after)) - middle
+	return absf(through.dot(Vector3(on.z, 0, -on.x))) <= half and through.y > -1.5 and through.y < 4.5
 
 
-func _load_best() -> float:
+func _passed(gate: int, from: Vector3, to: Vector3) -> bool:
+	if halves[gate] > 0.0:
+		return _crossed(gates[gate], ways[gate], halves[gate], from, to)
+	var middle := _world(gates[gate])
+	var near := Geometry3D.get_closest_point_to_segment(middle + Vector3.DOWN * 0.9, from, to)
+	return Vector2(near.x - middle.x, near.z - middle.z).length() <= RING_REACH and absf(near.y + 0.9 - middle.y) < 1.9
+
+
+func _load_best() -> void:
 	var data := ConfigFile.new()
 	if data.load(SAVE) != OK:
-		return 0.0
-	return float(data.get_value("best", String(COURSES[kind]["id"]), 0.0))
+		return
+	best = float(data.get_value("best", String(COURSES[kind]["record"]), 0.0))
+	var kept: Variant = data.get_value("splits", String(COURSES[kind]["record"]), PackedFloat32Array())
+	if kept is PackedFloat32Array:
+		best_splits = kept
 
 
 func _save_best() -> void:
 	var data := ConfigFile.new()
 	data.load(SAVE)
-	data.set_value("best", String(COURSES[kind]["id"]), best)
-	data.save(SAVE)
+	data.set_value("best", String(COURSES[kind]["record"]), best)
+	data.set_value("splits", String(COURSES[kind]["record"]), best_splits)
+	if data.save(SAVE) != OK:
+		push_warning("Could not save the course time")

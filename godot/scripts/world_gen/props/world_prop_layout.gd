@@ -68,7 +68,7 @@ const HUB_PROPS: Array[Array] = [
 	[&"airfield", &"drums", 104.0, -78.0, 0.0], [&"airfield", &"drums", 107.0, -78.6, 90.0], [&"airfield", &"crates", 104.0, -84.0, 30.0], [&"airfield", &"pallets", 107.4, -84.0, 15.0],
 	[&"airfield", &"jersey", -22.0, -31.0, 0.0], [&"airfield", &"jersey", -25.3, -31.0, 0.0], [&"airfield", &"jersey", -2.0, -31.0, 0.0], [&"airfield", &"jersey", 1.3, -31.0, 0.0],
 	[&"airfield", &"cone", -19.6, -31.0, 0.0], [&"airfield", &"cone", -4.4, -31.0, 0.0],
-	[&"airfield", &"saguaros", -70.0, 40.0, 0.0], [&"airfield", &"saguaros", 90.0, 34.0, 80.0], [&"airfield", &"red_boulders", -120.0, 0.0, 30.0], [&"airfield", &"red_boulders", 130.0, 10.0, 190.0],
+	[&"airfield", &"saguaros", -70.0, 40.0, 0.0], [&"airfield", &"saguaros", 90.0, 34.0, 80.0], [&"airfield", &"red_boulders", -120.0, 0.0, 30.0], [&"airfield", &"red_boulders", 146.0, 10.0, 190.0],
 	[&"kelp_bay_port", &"box_rust", 66.0, 62.0, 90.0], [&"kelp_bay_port", &"box_teal", 70.0, 62.0, 90.0], [&"kelp_bay_port", &"buoys", 40.0, 16.0, 0.0], [&"kelp_bay_port", &"buoys", 40.0, 20.0, 60.0],
 	[&"kelp_bay_port", &"crates", 40.0, 27.0, 90.0], [&"kelp_bay_port", &"drums", -14.0, 84.0, 90.0], [&"kelp_bay_port", &"pallets", -14.0, 80.0, 20.0],
 	[&"kelp_bay_port", &"jersey", 11.0, -14.0, 0.0], [&"kelp_bay_port", &"jersey", 14.3, -14.0, 0.0], [&"kelp_bay_port", &"jersey", -13.0, -23.0, 0.0],

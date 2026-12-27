@@ -479,11 +479,6 @@ func _ignite_dry(at: Vector3) -> void:
 func _trip_grid(at: Vector3) -> void:
 	if not is_inside_tree():
 		return
-	for node in get_tree().get_nodes_in_group("reclamation_grid"):
-		if node.has_method("trip_blackout"):
-			node.trip_blackout()
-		elif node.has_method("blackout"):
-			node.blackout()
 	for node in get_tree().get_nodes_in_group("town_substations"):
 		if node.has_method("trip_blackout"):
 			node.trip_blackout()

@@ -4,7 +4,7 @@ extends Node
 signal changed
 
 const PATH := "user://local_game_friends_records.cfg"
-const ROTATION := preload("res://scripts/map_rotation.gd")
+const SURVIVAL_MAPS: Array[String] = ["depot", "substation", "drydock"]
 const MODE_TITLES := [
 	["zombies","Zombie Rounds"],
 ]
@@ -45,23 +45,14 @@ func valid(id: String, value: int) -> bool:
 		return false
 	var mode := mode_of(id)
 	var map := map_of(id)
-	var family := ROTATION.family_for(mode)
 	var known := false
 	for entry in MODE_TITLES:
 		if entry[0] == mode:
 			known = true
 	if not known:
 		return false
-	if family.is_empty():
-		if map != "fixed":
-			return false
-	else:
-		var recognized := false
-		for entry in ROTATION.maps_for(family):
-			if entry.id == map:
-				recognized = true
-		if not recognized:
-			return false
+	if map not in SURVIVAL_MAPS:
+		return false
 	match mode:
 		"zombies": return value >= 1 and value <= 10000
 		_: return false

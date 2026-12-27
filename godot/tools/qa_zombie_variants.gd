@@ -7,7 +7,6 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const Commander := preload("res://scripts/zombie_rounds_zombie.gd")
 const SIX: Array[int] = [Variants.ARMORED, Variants.CRAWLER, Variants.LURKER, Variants.HOWLER, Variants.FLANKER, Variants.FRESH]
 const Setting := Variants.Setting
 
@@ -209,14 +208,6 @@ func _check_armor() -> void:
 		for zone: int in [Zombie.Zone.HEAD, Zombie.Zone.HELMET, Zombie.Zone.BODY, Zombie.Zone.LEGS]:
 			all = all and is_equal_approx(_dealt(zombie, "glock", zone, 0.2), 0.2)
 		ok(title + ": head and limbs take it all, even from a pistol", all)
-	await _clear()
-	var boss := CharacterBody3D.new()
-	boss.set_script(Commander)
-	boss.arena_id = 9000
-	boss.kind = Zombie.Kind.BOSS
-	boss.variant = Variants.ARMORED
-	stage.add_child(boss)
-	ok("the Riot Commander's plates still stop even the .50", _dealt(boss, "cal50", Zombie.Zone.VEST) < 0.3)
 
 
 # Crawling

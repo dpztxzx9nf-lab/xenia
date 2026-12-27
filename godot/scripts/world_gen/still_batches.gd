@@ -27,19 +27,19 @@ const HELD := &"held_shadow"
 ## The branches of the world that are looked through.
 const BRANCHES: Array[StringName] = [
 	&"CampSupplies", &"PoiInteriors", &"PoiGenerators", &"PoiStashLockers", &"PoiExtractBeacons", &"WorldWeaponBenches",
-	&"Wallet", &"BunkerVaults", &"SearchableWrecks", &"ReclamationGrid", &"WorldDestruction", &"CoopRaids",
-	&"VehicleGear", &"MmoArenas", &"SocialHub", &"ClanBases", &"FreightTrain",
+	&"Wallet", &"BunkerVaults", &"SearchableWrecks", &"WorldDestruction", &"CoopRaids",
+	&"VehicleGear", &"MmoArenas", &"ClanBases",
 ]
 ## Those whose parts each move, but as a whole.
-const MOVING: Array[StringName] = [&"FreightTrain"]
+const MOVING: Array[StringName] = []
 ## Those whose parts are a piece each, all over the world. Neighbours are joined.
 const CROWDS: Array[StringName] = [&"NoFakeProps"]
 ## Parts that turn or slide with everything on them.
 const HINGED: Array[StringName] = [&"Hinge", &"Lever", &"Wheel", &"Leaf", &"Lid"]
 ## What these make for themselves stands still, or moves as a whole.
 const MAKERS: Array[String] = [
-	"breachable_walls.gd", "breach_panel.gd", "multi_story_building.gd", "poi_room.gd", "cash_register.gd", "hangout_props.gd", "world_gun_range.gd",
-	"world_time_trial.gd", "world_zombie_arena.gd", "bunker_view.gd", "roof_floodlight_bar.gd", "freight_train_car.gd",
+	"breachable_walls.gd", "breach_panel.gd", "multi_story_building.gd", "poi_room.gd", "cash_register.gd", "world_gun_range.gd",
+	"world_time_trial.gd", "world_zombie_arena.gd", "bunker_view.gd", "roof_floodlight_bar.gd",
 	"wood_fence.gd", "glass_pane.gd", "fort_watchtower.gd", "fort_sandbags.gd", "clan_base_generator.gd", "storm_drain_grates.gd",
 ]
 

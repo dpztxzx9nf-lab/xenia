@@ -43,7 +43,7 @@ godot --headless --path godot --quit-after 2
 
 ## What runs
 
-- Lobby with XENIA, PLAY, PRIVATE MATCH, GUN RANGE, Customize, SETTINGS, QUIT on the left, and INVITE on the right
+- Lobby with XENIA, PLAY, GUNSMITH, CAREER, SKINS, SETTINGS, QUIT on the left, and INVITE on the right
 - GUN RANGE opens a picker for Standard, Close, and Long Range practice. All three keep the current character and full weapon roster. Tab opens loadout and resupply. Flick Switch and Moving Targets are 30-second challenges with hits, accuracy, and a retry button. Escape returns to the range picker, then to the lobby. Both playable characters use the refined casual outfits in the range; colors picked in Customize still apply.
 - PLAY loads a spherical planet of radius 18000, still walkable all the way around
 - A restart-warning file next to project.godot starts a centered countdown, then quits
@@ -59,7 +59,7 @@ godot --headless --path godot --quit-after 2
 
 ## Placeholder
 
-- PRIVATE MATCH, SETTINGS, and INVITE open a short notice. They are not wired to matchmaking, options, or friends.
+- SETTINGS and INVITE open the options and party panels.
 - The player is the Quaternius Superhero Male or Female body, chosen in the lobby.
 
 To regenerate the range character meshes after an art change, run the Godot executable with "--headless --path godot res://tools/bake_range_characters.tscn" from the repository root.
@@ -82,16 +82,6 @@ The game and the dedicated server each build the map from the same seed, so both
 
 After changing anything solid, bake the walking area again: `godot --headless --path godot res://tools/bake_zone_nav.tscn`. To check the open world alone: `godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin`, and the same with `qa_supply_run.tscn` for supply runs and `qa_highway.tscn` for the roads, buildings and zombie positions.
 
-## Zombie rounds
+## Skins
 
-Local Games opens Zombie Rounds, solo offline or with an online room code. The host runs the round and guests send their hits.
-
-- Start with a pistol and 500 points. Hits, kills, headshots, melee kills, revives, and cleared rounds earn points
-- Use (E, or D-pad up) at the supply counter buys guns, ammo, health, and upgrades. It also opens the loading bay and the upper deck, and holding it revives a downed friend
-- Round 1 sends walkers and the freshly turned. Flankers and lurkers join in round 2, howlers and crawlers in round 3, armored and heavier zombies in round 4, and the Foreman every fifth round. A howl speeds up the zombies near the howler for a few seconds. Zombies follow a navigation mesh that is rebuilt when a door opens
-- Weapon racks on the walls sell one gun each, swap to it once you own it, and refill its ammo for less. An ammo crate refills every gun. The armor stand sells plates, which take hits before health, and refills them. Plates also refill at the start of a round
-- `scripts/zombie_rounds.gd` is the mode, on top of the `private_match.gd` that Last Stand and Extraction share. Waves are in `zombie_rounds_waves.gd`, and the place of every station on each map in `zombie_rounds_stations.gd`
-- To check the mode alone: `godot --headless --path godot res://tools/qa_zombie_rounds.tscn -- --no-signin --map=depot`, and the same with `substation` and `drydock`
-- Red drums explode when shot, hurt anyone close, and come back each round
-- Best round, kills, and unlocked jackets are saved on this PC in `user://zombie_progress.cfg`
-- Everyone in a room needs the same game version. A mismatch ends the match with a message
+Best round, kills, and unlocked jackets stay on this PC in `user://zombie_progress.cfg`. The gallery in the lobby still reads that save.

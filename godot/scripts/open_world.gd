@@ -184,7 +184,6 @@ var dropped_kits: DroppedKits
 var acoustics: AcousticsManager
 var callouts: TacticalCallouts
 var stealth: Node
-var reclamation_grid: ReclamationGrid
 var _flare_ok: Dictionary = {}  # id -> when their next flare may come
 var _events: WorldEvents
 var public_events: PublicWorldEvents
@@ -450,8 +449,6 @@ func _furnish() -> void:
 	Joining.beat(0.80)
 	throwables = Throwables.install(self, zone, player)
 	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
-	preload("res://scripts/train/freight_train_manager.gd").install(self, zone, player)
-	reclamation_grid = preload("res://scripts/reclamation_grid/reclamation_grid.gd").boot(self, zone, player)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player
@@ -498,13 +495,10 @@ func _furnish() -> void:
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
-	add_child(preload("res://scripts/world_bosses/world_boss_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
-	add_child(preload("res://scripts/settlement/settlement_manager.gd").boot(self, zone, player))
-	add_child(preload("res://scripts/social_hub/social_hub_manager.gd").boot(self, zone, player, trading))
 	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
@@ -722,8 +716,6 @@ func _process(delta: float) -> void:
 		_count_label.text = "ZOMBIES NEARBY  %d    KILLS  %d" % [_near_count(), player.kills]
 	if forts:
 		forts.tick(delta)
-	if reclamation_grid:
-		_present(&"grid", reclamation_grid, false, delta)
 
 
 ## The prompts are asked at once when the key goes down, in every frame while it is held and when
@@ -1062,7 +1054,6 @@ func _pick_targets() -> void:
 				best = body
 		zombie.player = Variants.prey(zombie, open, best)
 	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
-	get_tree().call_group(&"settlement", &"retarget", _zombies)
 
 
 func _on_own_shot(_from: Vector3, _ends: Array) -> void:
@@ -1951,10 +1942,6 @@ func _tick_interact(delta: float) -> void:
 ## A world that furnishes itself differently has no crates.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 	free = free and player.traversal == null
-	var settlement := get_node_or_null("Settlement")
-	if settlement and settlement.tick(free and not (stash and stash.ui_open()) and not (benches and benches.ui_open()) and not (clan_bases and clan_bases.ui_open()), key, pressed):
-		free = false
-		pressed = false
 	if loot:
 		loot.tick(free, key, pressed)
 	if wrecks:
@@ -2027,16 +2014,11 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
 		vaults.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
-		if reclamation_grid:
-			var grid_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (destruction == null or destruction.offered() == "") and get_node("StormDrains").offered() == ""
-			reclamation_grid.tick(grid_free, key, pressed)
 		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (destruction == null or destruction.offered() == "")
 		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults"]:
 			var other := get_node_or_null(other_path)
 			if other and other.has_method("offered") and other.offered() != "":
 				wildlife_free = false
-		if reclamation_grid and reclamation_grid.offered() != "":
-			wildlife_free = false
 		get_node("Wildlife").tick(wildlife_free, key, pressed)
 		if dropped_kits:
 			dropped_kits.tick(free and dropped_kits.offered() == "", key, pressed)

@@ -55,9 +55,7 @@ var _world_open := false  # The world that was joined stands. Only its first fra
 var _calm := 0
 
 # Builder checks only.
-var auto_action := ""  # play, lobby, private_host, private_join, private_solo
-var auto_room := ""
-var auto_start := false
+var auto_action := ""  # play, lobby
 var shot_dir := ""
 var drive := false
 var label := ""
@@ -81,16 +79,6 @@ func _ready() -> void:
 			auto_action = "play"
 		elif arg == "--online-lobby":
 			auto_action = "lobby"
-		elif arg.begins_with("--private-host="):
-			auto_action = "private_host"
-			auto_room = arg.trim_prefix("--private-host=").to_upper()
-		elif arg.begins_with("--private-join="):
-			auto_action = "private_join"
-			auto_room = arg.trim_prefix("--private-join=").to_upper()
-		elif arg == "--private-solo":
-			auto_action = "private_solo"
-		elif arg == "--private-start":
-			auto_start = true
 		elif arg.begins_with("--shot-dir="):
 			shot_dir = arg.trim_prefix("--shot-dir=")
 		elif arg.begins_with("--label="):
@@ -160,15 +148,6 @@ func enter_shared() -> void:
 	status_changed.emit()
 	_try_dedicated = true
 	_connect_dedicated()
-
-
-func enter_private(code: String, host: bool) -> void:
-	leave()
-	private_intent = "host" if host else "join"
-	world = code
-	status = "Connecting to private match..."
-	status_changed.emit()
-	_connect_world(code, "private")
 
 
 # Party credentials stay in a TLS WebSocket header, never a typed or copied code.

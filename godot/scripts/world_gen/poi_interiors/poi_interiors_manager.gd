@@ -231,8 +231,6 @@ func _has_power(room: Room) -> bool:
 		return false
 	if _feed and _feed.backed(room.pad):
 		return true
-	if ReclamationGrid.live and not ReclamationGrid.live.town_powered(room.pad):
-		return false
 	var lamps: Variant = get_parent().get("night_lights")
 	return lamps == null or lamps._is_fed(room.global_position)
 

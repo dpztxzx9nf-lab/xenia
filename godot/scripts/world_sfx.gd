@@ -56,9 +56,7 @@ const COURSE_CUES := [
 const COURSE_DB := -10.0
 
 ## What the ground of a map is made of, where nothing on the ground itself says so.
-const MAP_FLOORS := {
-	"depot_map.gd": "concrete", "drydock_map.gd": "concrete", "substation_map.gd": "concrete",
-}
+const MAP_FLOORS := {}
 
 ## What sets each kind of zombie apart, and what its armor does: loudness in dB, how far it
 ## is heard, how far it carries, and the shortest gap in ms before any other may do the same,

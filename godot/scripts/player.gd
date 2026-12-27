@@ -1819,7 +1819,9 @@ func _tick_passenger_ride(delta: float) -> void:
 		_resume_from_modal = true
 	else:
 		_update_modal_release_gate()
-		if Input.is_action_just_pressed("weapon_unarmed"):
+		if _hotbar_owns_slot_keys():
+			pass  # The open-world hotbar takes 1–6 and the wheel.
+		elif Input.is_action_just_pressed("weapon_unarmed"):
 			_set_weapon("")
 		elif Input.is_action_just_pressed("weapon_ak"):
 			_set_weapon("ak")
@@ -1910,6 +1912,8 @@ func _physics_process(delta: float) -> void:
 		_update_modal_release_gate()
 		if traversal:
 			pass  # Hands full.
+		elif _hotbar_owns_slot_keys():
+			pass  # The open-world hotbar takes 1–6 and the wheel.
 		elif Input.is_action_just_pressed("weapon_unarmed"):
 			_set_weapon("")
 		elif Input.is_action_just_pressed("weapon_ak"):
@@ -2147,6 +2151,16 @@ func _set_weapon(kind: String) -> void:
 
 func has_weapon(kind: String) -> bool:
 	return kind == "" or owned_weapons.is_empty() or kind in owned_weapons
+
+
+## Open-world hotbar: 1–6 and the wheel belong to hud/tactical_hud.gd.
+func _hotbar_owns_slot_keys() -> bool:
+	if not bool(get_meta("tactical_hotbar", false)):
+		return false
+	for i in 6:
+		if Input.is_action_just_pressed("hotbar_%d" % (i + 1)):
+			return true
+	return Input.is_action_just_pressed("weapon_next") or Input.is_action_just_pressed("weapon_prev")
 
 
 func _cycle_weapon(step: int) -> void:

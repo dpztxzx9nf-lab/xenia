@@ -22,13 +22,16 @@ const STAND_REF_SPEED := 4.1
 const CROUCH_REF_SPEED := 2.3
 const STRAFE_REF_SPEED := 3.4
 const BACK_REF_SPEED := 2.9
-const MOVE_START_SPEED := 0.24
-const MOVE_STOP_SPEED := 0.12
-const MOVE_HOLD_TIME := 0.18
-const BLEND_IN_TIME := 0.11
-const BLEND_OUT_TIME := 0.12
-const POS_SMOOTH := 10.5
-const MAX_POS_RATE := 7.5
+const MOVE_START_SPEED := 0.18
+const MOVE_STOP_SPEED := 0.10
+const MOVE_HOLD_TIME := 0.16
+const BLEND_IN_TIME := 0.08
+const BLEND_OUT_TIME := 0.14
+const POS_SMOOTH := 13.0
+const MAX_POS_RATE := 8.4
+const RATE_SMOOTH := 14.0
+const RATE_MIN := 0.38
+const RATE_MAX := 1.55
 const CROUCH_PELVIS_DROP := 0.26
 const CROUCH_SPINE_LEAN := 0.15
 const MIN_FOOT_CLEARANCE_X := 0.045  # Keep L foot on +X side and R foot on -X side (no crossover).
@@ -355,7 +358,9 @@ func tick(
 	weight = move_toward(weight, target_w, maxf(ramp, 0.0))
 
 	if weight <= 0.001:
-		blend_pos = Vector2.ZERO
+		blend_pos = blend_pos.lerp(Vector2.ZERO, 1.0 - exp(-POS_SMOOTH * maxf(delta, 0.0)))
+		if blend_pos.length_squared() < 0.0004:
+			blend_pos = Vector2.ZERO
 		return
 
 	var target_pos := norm if speed > MOVE_STOP_SPEED else Vector2.ZERO
@@ -371,19 +376,21 @@ func tick(
 		blend_pos = target_pos
 
 	# Direction-matched cadence so feet match ground travel across forward, strafe, and backpedal.
-	var dir_ref := STAND_REF_SPEED
+	var want_rate := 0.85
 	if speed > MOVE_STOP_SPEED and norm.length_squared() > 0.0004:
 		var dir_n := norm.normalized()
 		var lat := absf(dir_n.x)
 		var back := maxf(-dir_n.y, 0.0)
 		var fwd := maxf(dir_n.y, 0.0)
 		var sum := maxf(lat + back + fwd, 0.001)
-		dir_ref = (fwd * STAND_REF_SPEED + lat * STRAFE_REF_SPEED + back * BACK_REF_SPEED) / sum
+		var dir_ref := (fwd * STAND_REF_SPEED + lat * STRAFE_REF_SPEED + back * BACK_REF_SPEED) / sum
 		if crouching:
 			dir_ref *= 0.72
-		_time_scale = clampf(speed / maxf(dir_ref, 0.5), 0.65, 1.55)
+		want_rate = clampf(speed / maxf(dir_ref, 0.5), RATE_MIN, RATE_MAX)
+	if delta > 0.0:
+		_time_scale = lerpf(_time_scale, want_rate, 1.0 - exp(-RATE_SMOOTH * delta))
 	else:
-		_time_scale = 0.85
+		_time_scale = want_rate
 
 	_tree.set(&"parameters/locomotion/blend_position", blend_pos)
 	_tree.set(&"parameters/rate/scale", _time_scale)

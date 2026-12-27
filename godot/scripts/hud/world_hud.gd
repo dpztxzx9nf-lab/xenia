@@ -6,12 +6,14 @@ const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
 const HudDock := preload("res://scripts/hud/hud_dock.gd")
 const PauseMenu := preload("res://scripts/hud/pause_menu.gd")
 const FocusClickGuard := preload("res://scripts/hud/focus_click_guard.gd")
+const TacticalHud := preload("res://scripts/hud/tactical_hud.gd")
 ## A panel that frees the pointer without locking the player's controls joins this.
 const POINTER_PANELS := &"pointer_panels"
 
 var dock: HudDock
 var pause: PauseMenu
 var guard: FocusClickGuard
+var kit: TacticalHud
 
 var _world: Node
 var _map: Control
@@ -37,6 +39,9 @@ func _ready() -> void:
 	pause = PauseMenu.new()
 	pause.setup(_world)
 	_world.add_child.call_deferred(pause)
+	kit = TacticalHud.new()
+	kit.setup(_world)
+	_world.add_child.call_deferred(kit)
 	_world.player.camera_rig.on_escape = _on_escape
 	_map = _world._full_map
 	_map.add_to_group(HudCurtain.KEEP)

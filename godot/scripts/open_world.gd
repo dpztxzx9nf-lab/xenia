@@ -47,6 +47,7 @@ const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const VaultSites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
 const Aircraft := preload("res://scripts/aircraft/world_aircraft.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -137,6 +138,7 @@ var _run_clock := 0.0
 var _run_view: SupplyView
 var _waypoints: Waypoints
 var vaults: TunnelVaults  # Where everybody arrives, and how they get about.
+var tunnel_transit: TunnelTransit  # Public pod rides between stations.
 var _runs_done := 0
 var _travel_wait := 0.0
 var _reviving := 0  # Who this player is helping up.
@@ -197,6 +199,9 @@ var throwables: Throwables
 var skill_trees: SkillTrees
 var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
+var player_bases: Node3D
+var run_skills: Node
+var run_skill_panel: CanvasLayer
 var raids: Node
 var _drop_view: DropView
 var _claim_wait := 0.0
@@ -326,6 +331,10 @@ func _exit_tree() -> void:
 		Net.world_event.disconnect(_on_dedicated_event)
 	if skill_trees:
 		skill_trees.save()
+	if run_skills and run_skills.has_method("save"):
+		run_skills.save()
+	if player_bases and player_bases.has_method("save_state"):
+		player_bases.save_state()
 	DevMode.end_open_world()
 
 
@@ -471,6 +480,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/world_gen/storm_drains/storm_drains.gd").boot(self, zone, player))
 	vaults = TunnelVaults.boot(self, zone, player)
 	add_child(vaults)
+	tunnel_transit = TunnelTransit.boot(self, zone, player)
+	add_child(tunnel_transit)
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
 	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
 	Joining.beat(0.84)
@@ -495,6 +506,12 @@ func _furnish() -> void:
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
+	player_bases = preload("res://scripts/player_bases/player_bases_manager.gd").boot(self, zone, player)
+	run_skills = preload("res://scripts/skill_tree/run_skill_tree.gd").boot(self, player)
+	add_child(run_skills)
+	run_skill_panel = preload("res://scripts/skill_tree/run_skill_panel.gd").new()
+	run_skill_panel.setup(self, run_skills, player)
+	add_child(run_skill_panel)
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
@@ -791,6 +808,8 @@ func _note_career() -> void:
 
 
 func _tick_skills() -> void:
+	if run_skills and run_skills.has_method("tick_world"):
+		run_skills.tick_world()
 	if skill_trees == null:
 		return
 	if not _skill_seeded:
@@ -1540,6 +1559,9 @@ func _on_peer_joined_feed() -> void:
 func _input(event: InputEvent) -> void:
 	if social and not Boot.map_open and not (_world_chat and _world_chat.visible):
 		if event is InputEventKey and not event.echo and (event.physical_keycode == KEY_TAB or event.keycode == KEY_TAB):
+			# Tab opens the backpack. The scoreboard stays on the same hold only before that HUD is up.
+			if player and player.has_meta("tactical_hotbar"):
+				return
 			social.set_board_held(event.pressed)
 			if event.pressed:
 				social.show_rows(_board_rows())
@@ -1741,7 +1763,10 @@ func _open_ground(spot: Vector3) -> Vector3:
 
 
 func _go_home() -> void:
-	player.spawn_point = _open_ground(vaults.wake_spot(Net.slot))
+	if player_bases and player_bases.has_method("has_bunk") and player_bases.has_bunk():
+		player.spawn_point = _open_ground(player_bases.bunk_spot())
+	else:
+		player.spawn_point = _open_ground(vaults.wake_spot(Net.slot))
 	_wake()
 
 
@@ -1860,7 +1885,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
-	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()):
+	elif (stash and stash.ui_open()) or logistics.ui_open() or (benches and benches.ui_open()) or (clan_bases and clan_bases.ui_open()) or (skill_panel and skill_panel.ui_open()) or (player_bases and player_bases.ui_open()) or (run_skill_panel and run_skill_panel.ui_open()):
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -2017,15 +2042,23 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		get_node("FireGrid").tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == ""), key, pressed)
 		get_tree().call_group(&"siege_tactics", &"tick", free and not taken, key, pressed)
 		get_node("StormDrains").tick(free and not taken, key, pressed)
-		vaults.tick(free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
+		if tunnel_transit:
+			tunnel_transit.tick((free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "") or tunnel_transit.ui_open(), key, pressed)
+		var transit_busy: bool = tunnel_transit != null and (tunnel_transit.ui_open() or tunnel_transit.offered() != "")
+		vaults.tick(free and not taken and not transit_busy and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "", key, pressed)
 		var wildlife_free: bool = free and not taken and no_fake.offered() == "" and get_node("PoiInteriors").offered() == "" and get_node("SupplyDrops").offered() == "" and get_node("Raiders").offered() == "" and (holdouts == null or holdouts.offered() == "") and (destruction == null or destruction.offered() == "")
-		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults", ^"PoiHoldouts"]:
+		for other_path: NodePath in [^"FireGrid", ^"SiegeTactics", ^"StormDrains", ^"TunnelVaults", ^"TunnelTransit", ^"PoiHoldouts"]:
 			var other := get_node_or_null(other_path)
 			if other and other.has_method("offered") and other.offered() != "":
 				wildlife_free = false
 		get_node("Wildlife").tick(wildlife_free, key, pressed)
 		if dropped_kits:
 			dropped_kits.tick(free and dropped_kits.offered() == "", key, pressed)
+		if player_bases:
+			var bases_free: bool = free and not taken and no_fake.offered() == "" and get_node("Wildlife").offered() == "" and (dropped_kits == null or dropped_kits.offered() == "")
+			if player_bases.ui_open():
+				bases_free = true
+			player_bases.tick(bases_free, key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

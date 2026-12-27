@@ -424,6 +424,7 @@ func _furnish() -> void:
 	add_child(props)
 	no_fake = NoFakeProps.new()
 	no_fake.setup(zone, player, loot, not Net.using_dedicated)
+	no_fake.props = props
 	add_child(no_fake)
 	for barrel in props.barrels:
 		barrel.burst.connect(func(gone: Node3D) -> void: no_fake.blast(gone.aim_center(), InteractiveProps.BLAST_RADIUS))
@@ -434,6 +435,7 @@ func _furnish() -> void:
 	Joining.beat(0.75)
 	landmarks = Landmarks.new()
 	landmarks.setup(zone, player, not Net.using_dedicated)
+	landmarks.no_fake = no_fake
 	add_child(landmarks)
 	poi_gens = PoiGenerators.new()
 	poi_gens.setup(zone, player)
@@ -462,6 +464,9 @@ func _furnish() -> void:
 	Joining.beat(0.80)
 	throwables = Throwables.install(self, zone, player)
 	preload("res://scripts/world_gen/density/world_density_manager.gd").install(self, zone, player)
+	var beside := preload("res://scripts/world_gen/props/roadside_live.gd").new()
+	beside.setup(zone, player, no_fake, props)
+	add_child(beside)
 	_drop_view = DropView.new()
 	_drop_view.zone = zone
 	_drop_view.player = player

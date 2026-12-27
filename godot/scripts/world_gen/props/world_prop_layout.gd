@@ -64,12 +64,12 @@ const HUB_PROPS: Array[Array] = [
 	[&"fire_lookout", &"crates", 13.0, -22.0, 20.0], [&"fire_lookout", &"boulders", -22.0, -6.0, 60.0], [&"fire_lookout", &"boulders", 18.0, -27.0, 160.0],
 	[&"desert_rose_motel", &"saguaros", 58.0, 13.0, 30.0], [&"desert_rose_motel", &"saguaros", -60.0, 4.0, 200.0], [&"desert_rose_motel", &"red_boulders", 60.0, -26.0, 0.0],
 	[&"desert_rose_motel", &"red_boulders", -62.0, -26.0, 90.0], [&"desert_rose_motel", &"drums", -43.0, 36.0, 90.0], [&"desert_rose_motel", &"crates", 39.0, 40.0, 80.0],
-	[&"airfield", &"box_rust", 108.0, -64.0, 90.0], [&"airfield", &"box_teal", 112.0, -64.0, 90.0], [&"airfield", &"box_rust", 118.0, -84.0, 20.0],
+	
 	[&"airfield", &"drums", 104.0, -78.0, 0.0], [&"airfield", &"drums", 107.0, -78.6, 90.0], [&"airfield", &"crates", 104.0, -84.0, 30.0], [&"airfield", &"pallets", 107.4, -84.0, 15.0],
 	[&"airfield", &"jersey", -22.0, -31.0, 0.0], [&"airfield", &"jersey", -25.3, -31.0, 0.0], [&"airfield", &"jersey", -2.0, -31.0, 0.0], [&"airfield", &"jersey", 1.3, -31.0, 0.0],
 	[&"airfield", &"cone", -19.6, -31.0, 0.0], [&"airfield", &"cone", -4.4, -31.0, 0.0],
 	[&"airfield", &"saguaros", -70.0, 40.0, 0.0], [&"airfield", &"saguaros", 90.0, 34.0, 80.0], [&"airfield", &"red_boulders", -120.0, 0.0, 30.0], [&"airfield", &"red_boulders", 146.0, 10.0, 190.0],
-	[&"kelp_bay_port", &"box_rust", 66.0, 62.0, 90.0], [&"kelp_bay_port", &"box_teal", 70.0, 62.0, 90.0], [&"kelp_bay_port", &"buoys", 40.0, 16.0, 0.0], [&"kelp_bay_port", &"buoys", 40.0, 20.0, 60.0],
+	[&"kelp_bay_port", &"buoys", 40.0, 16.0, 0.0], [&"kelp_bay_port", &"buoys", 40.0, 20.0, 60.0],
 	[&"kelp_bay_port", &"crates", 40.0, 27.0, 90.0], [&"kelp_bay_port", &"drums", -14.0, 84.0, 90.0], [&"kelp_bay_port", &"pallets", -14.0, 80.0, 20.0],
 	[&"kelp_bay_port", &"jersey", 11.0, -14.0, 0.0], [&"kelp_bay_port", &"jersey", 14.3, -14.0, 0.0], [&"kelp_bay_port", &"jersey", -13.0, -23.0, 0.0],
 	[&"lighthouse", &"buoys", 18.0, 58.0, 30.0], [&"lighthouse", &"crates", 38.0, 64.0, 30.0], [&"lighthouse", &"boulders", 36.0, 6.0, 0.0], [&"lighthouse", &"boulders", -30.0, 30.0, 90.0],
@@ -134,6 +134,7 @@ func work_out() -> void:
 	_camp_line()
 	for road in _roads.lines:
 		_beside(road)
+	near[&"field_fence"] = WorldRoadside.fences(_field)
 
 
 # Room
@@ -303,11 +304,11 @@ func _hubs() -> void:
 	for row in HUB_PROPS:
 		var pad := _field.poi(row[0])
 		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(row[4])), Vector3(pad["x"] + row[2], 0, pad["z"] + row[3]))
-		var size: Vector2 = SIZES.get(row[1], Vector2(1.3, 6.1))
+		var size: Vector2 = SIZES[row[1]]
 		var under := _ground(place, size)
 		place.origin.y = under.x - 0.03 if under.y - under.x < 0.3 else (under.x + under.y) * 0.5
 		_claim(place.origin.x, place.origin.z, size.y)
-		_put(tall if String(row[1]).begins_with("box_") else near, row[1], place)
+		_put(near, row[1], place)
 
 
 # Bends and drops

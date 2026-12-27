@@ -35,6 +35,9 @@ static func airfield(b: PoiBuilder) -> void:
 	b.push(62, 0, -58)
 	fuel_depot(b)
 	b.pop()
+	b.group(&"Cargo")
+	for spot: Array in [[108.0, -64.0, 90.0, P.RUST], [112.0, -64.0, 90.0, P.TEAL], [118.0, -84.0, 20.0, P.RUST]]:
+		PoiKitHarbor.container(b, spot[0], b.survey(Rect2(spot[0] - 3.0, spot[1] - 3.0, 6.0, 6.0)).y - 0.05, spot[1], spot[2], spot[3])
 	b.group(&"Windsock")
 	windsock(b, 40, -138)
 	b.group(&"RestStop")
@@ -140,7 +143,7 @@ static func hangar(b: PoiBuilder, accent: Color, number: String, office: bool) -
 		for k in 4:
 			var x := -5.4 + k * 3.6
 			if absf(x) > 2.0:
-				b.box(Vector3(x, 8.1, 0.02), Vector3(1.9, 1.0, 0.08), P.PANE)
+				PoiParts.shallow_window(b, Vector3(x, 7.6, 0.03), Vector2(1.9, 1.0))
 		b.use(Tier.SHELL)
 		b.pop()
 	b.skin = Coat.GLOW
@@ -148,14 +151,14 @@ static func hangar(b: PoiBuilder, accent: Color, number: String, office: bool) -
 		b.box(Vector3(0, HANGAR_TALL - 0.9, z), Vector3(1.6, 0.14, 0.7), P.WARM)
 	b.skin = Coat.MATTE
 	b.lamp(Vector3(0, 8.0, 0), 18.0, 0.8)
-	PoiParts.crate(b, -11.0, 0, -9.0, 1.4)
-	PoiParts.crate(b, -10.8, 0, -6.8, 1.1, P.TEAL, 20)
-	PoiParts.crate(b, -11.0, 1.4, -9.0, 1.0, P.RED, 12)
+	PoiParts.crate(b, -11.0, 0, -9.0)
+	PoiParts.crate(b, -10.8, 0, -6.8, 20)
+	PoiParts.crate(b, -11.0, PoiParts.CRATE, -9.0, 12)
 	for k in 4:
-		PoiParts.barrel(b, 11.2, 0, 4.0 + k * 0.85, P.RED if k % 2 else P.SKY)
+		PoiParts.barrel(b, 11.2, 0, 4.0 + k * 0.85, k * 50.0)
 	b.use(Tier.DETAIL)
 	b.block(Vector3(11.3, 0.5, -6.0), Vector3(1.0, 1.0, 4.4), P.TIMBER_LIGHT)
-	b.box(Vector3(11.3, 1.25, -7.0), Vector3(0.6, 0.45, 0.9), P.RED)
+	b.hang(&"toolbox", Vector3(11.2, 1.0, -7.0), -90.0, [], {"tint": P.RED})
 	b.use(Tier.SHELL)
 	if office:
 		_hangar_office(b, accent)
@@ -205,7 +208,7 @@ static func control_tower(b: PoiBuilder) -> void:
 		for yaw: float in [0.0, 180.0, 270.0]:
 			b.push(0, y, 0, yaw)
 			b.box(Vector3(0, 0, r - 0.02), Vector3(0.9, 1.5, 0.24), P.WHITE)
-			b.box(Vector3(0, 0, r + 0.06), Vector3(0.66, 1.26, 0.14), P.PANE)
+			PoiParts.shallow_window(b, Vector3(0, -0.63, r + 0.11), Vector2(0.66, 1.26))
 			b.pop()
 	b.use(Tier.SKYLINE)
 	var deck := 5.4
@@ -267,10 +270,9 @@ static func _atc_cab(b: PoiBuilder, y: float) -> void:
 	b.use(Tier.DETAIL)
 	b.block(Vector3(0, 0.5, -2.3), Vector3(3.6, 1.0, 0.8), P.CHARCOAL)
 	b.block(Vector3(-2.35, 0.5, -0.4), Vector3(0.8, 1.0, 2.6), P.CHARCOAL)
-	b.skin = Coat.GLOW
+	# The screens have been dead for a long time.
 	for k in 4:
-		b.box(Vector3(-1.3 + k * 0.85, 1.12, -2.3), Vector3(0.6, 0.26, 0.4), Color("7fe0a0") if k % 2 else Color("7fc8ff"))
-	b.skin = Coat.MATTE
+		b.box(Vector3(-1.3 + k * 0.85, 1.12, -2.3), Vector3(0.6, 0.26, 0.4), P.CHARCOAL.lightened(0.06))
 	b.drum(Vector3(0.4, 0, -1.0), 0.3, 0.55, P.RUST, 8)
 	b.lamp(Vector3(0, 2.6, 0), 7.0, 0.6)
 	b.use(Tier.SKYLINE)
@@ -312,11 +314,14 @@ static func fuel_depot(b: PoiBuilder) -> void:
 	var tier := b.use(Tier.DETAIL)
 	b.pipe(Vector3(5.0, 0.4, -5.2), Vector3(5.0, 0.4, 5.6), 0.14, P.STEEL_DARK)
 	b.pipe(Vector3(5.0, 0.4, 5.6), Vector3(9.0, 0.4, 5.6), 0.14, P.STEEL_DARK)
-	b.turned([Vector2(0.34, 0), Vector2(0.34, 0.07), Vector2(0.24, 0.07)], 10, [P.RED], Vector3(5.0, 0.75, 2.0))
-	b.pipe(Vector3(5.0, 0.4, 2.0), Vector3(5.0, 0.8, 2.0), 0.05, P.STEEL_DARK)
 	# The live world hangs a climbable ladder on the standing tank.
+	# The pump fills up from here too: a bay of the station in world_interactive_props.gd.
 	b.block(Vector3(9.4, 0.75, 5.6), Vector3(1.2, 1.5, 0.8), P.RED)
 	b.box(Vector3(9.4, 1.1, 6.02), Vector3(0.7, 0.4, 0.05), P.WHITE)
+	b.box(Vector3(9.4, 1.12, 6.05), Vector3(0.5, 0.2, 0.03), P.CHARCOAL)
+	b.box(Vector3(10.05, 1.05, 5.75), Vector3(0.1, 0.34, 0.12), P.CHARCOAL)
+	for part: Array in [[Vector3(10.08, 0.9, 5.75), Vector3(10.16, 0.3, 5.8)], [Vector3(10.16, 0.3, 5.8), Vector3(10.1, 0.24, 5.4)], [Vector3(10.1, 0.24, 5.4), Vector3(10.0, 0.5, 5.35)]]:
+		b.pipe(part[0], part[1], 0.035, P.CHARCOAL, 6)
 	b.use(tier)
 	b.pop()
 
@@ -350,7 +355,7 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 	b.push(0, 0.1, 0)
 	var tall := 3.7
 	PoiParts.walls(b, wide, deep, tall, P.ADOBE, [PoiParts.doorway(0, 1.6, 2.4, P.TEAL), PoiParts.clear_window(-3.9, 0.9, 2.4, 1.5), PoiParts.clear_window(3.9, 0.9, 2.4, 1.5)],
-		[PoiParts.door(3.0, 1.1, 2.2, P.TEAL), PoiParts.window(-2.0, 1.2, 1.4, 1.0)], [PoiParts.clear_window(0, 1.0, 1.8, 1.3)], [PoiParts.clear_window(0, 1.0, 1.8, 1.3)], P.TEAL)
+		[PoiParts.door(3.0, 1.1, 2.2, P.TEAL), PoiParts.clear_window(-2.0, 1.2, 1.4, 1.0)], [PoiParts.clear_window(0, 1.0, 1.8, 1.3)], [PoiParts.clear_window(0, 1.0, 1.8, 1.3)], P.TEAL)
 	b.push(0, tall, 0)
 	PoiParts.parapet(b, wide, deep, 0.9, P.ADOBE, P.RUST)
 	b.pop()
@@ -363,7 +368,7 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 	PoiParts.porch(b, 0, deep * 0.5, wide - 0.4, 3.0, 2.5, P.RUST, P.TIMBER_DARK)
 	PoiParts.counter(b, 0, -1.8, 6.0, 0.0, P.RUST)
 	PoiParts.shelves(b, 0, -deep * 0.5 + 0.6, 7.0)
-	PoiParts.barrel(b, -5.6, 0, deep * 0.5 + 0.8, P.RUST)
+	PoiParts.barrel(b, -5.6, 0, deep * 0.5 + 0.8)
 	PoiParts.bench(b, 3.8, deep * 0.5 + 0.7)
 	b.lamp(Vector3(0, 3.0, 0), 8.0, 0.7)
 	b.pop()

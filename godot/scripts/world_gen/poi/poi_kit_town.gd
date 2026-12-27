@@ -269,11 +269,7 @@ static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := fa
 	PoiParts.counter(b, 4.6, -1.4, 3.6, -90, accent)
 	PoiParts.shelves(b, -2.4, -deep * 0.5 + 0.7, 8.0)
 	PoiParts.shelves(b, -3.4, 0.2, 4.0)
-	was = b.use(Tier.DETAIL)
-	b.block(Vector3(-6.6, 0.95, deep * 0.5 + 0.55), Vector3(1.3, 1.9, 0.85), P.SKY)
-	b.box(Vector3(-6.6, 1.1, deep * 0.5 + 0.99), Vector3(1.05, 1.2, 0.05), P.WHITE)
-	b.letter("ICE", Vector3(-6.6, 1.2, deep * 0.5 + 1.04), 0.42, P.NAVY)
-	b.use(was)
+	b.hang(&"ice_chest", Vector3(-6.6, 0, deep * 0.5 + 0.55), 0.0, [[Vector3(0, 0.95, 0), Vector3(1.3, 1.9, 0.85)]])
 	b.pop()
 	# The canopy hangs out to both sides of one line of columns.
 	b.push(0, 0, 4.0)
@@ -396,7 +392,7 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 		for floor_at in 2:
 			var paint := accent if (k + floor_at) % 2 == 0 else other
 			var way := PoiParts.door(x - 1.1, 1.0, 2.15, paint, &"steel" if (k + floor_at * 2) % 4 == 3 else &"boards")
-			var pane := PoiParts.room_window(x + 0.75, 0.85, 1.9, 1.3, (k * 3 + floor_at) % 5 == 0)
+			var pane := PoiParts.window(x + 0.75, 0.85, 1.9, 1.3, (k * 3 + floor_at) % 5 == 0)
 			way["at"] = Rect2((way["at"] as Rect2).position + Vector2(0, floor_at * storey), (way["at"] as Rect2).size)
 			pane["at"] = Rect2((pane["at"] as Rect2).position + Vector2(0, floor_at * storey), (pane["at"] as Rect2).size)
 			front.append(way)
@@ -534,7 +530,6 @@ static func tent(b: PoiBuilder, x: float, z: float, yaw: float, tint: Color) -> 
 	b.box(Vector3(0, 2.1, -0.1), Vector3(0.12, 0.08, 4.0), P.CREAM)
 	var was := b.use(Tier.DETAIL)
 	b.face([Vector3(-0.75, 0.02, 1.62), Vector3(0.75, 0.02, 1.62), Vector3(0, 1.6, 1.62)], Vector3.ZERO, P.CHARCOAL)
-	for way: float in [-1.0, 1.0]:
-		b.face([Vector3(way * 0.75, 0.02, 1.64), Vector3(way * 1.15, 0.02, 1.9), Vector3(0, 1.6, 1.64)], Vector3.ZERO, P.CREAM)
 	b.use(was)
+	b.hang(&"tent", Vector3(0, 0.02, 1.64))
 	b.pop()

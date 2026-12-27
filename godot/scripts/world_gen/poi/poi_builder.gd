@@ -98,6 +98,10 @@ var footings: Array[Dictionary] = []
 ## group} and whatever else its kind needs. `xf` is the middle of its foot, facing out along
 ## +z. The kinds are "door", "sealed" and "pane". Always noted, whatever tiers are asked for.
 var openings: Array[Dictionary] = []
+## Crates, drums and whatever else stands about and is used, for the live world to put here:
+## {kind, xf, group, solids} and what its kind needs. See no_fake_props.gd's hang(). `solids` is
+## [middle, size] of each box it fills. Always noted, like the openings.
+var live: Array[Dictionary] = []
 
 var _field: WorldField
 var _pad_x := 0.0
@@ -231,8 +235,19 @@ func opening(kind: StringName, foot: Vector3, size: Vector2, tint: Color, more :
 	openings.append(made)
 
 
-## For a game that has walls but no live glass, such as the server's: every pane as a solid.
+## Leave a place for something live that stands about. Its front is +z at a yaw of 0.
+func hang(kind: StringName, foot: Vector3, yaw := 0.0, boxes: Array = [], more := {}) -> void:
+	var made := {"kind": kind, "xf": at * Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), foot), "group": _group, "solids": boxes}
+	made.merge(more)
+	live.append(made)
+
+
+## For a game that has walls but no live glass, such as the server's: every pane as a solid,
+## and every crate and drum.
 func fix_panes() -> void:
+	for made in live:
+		for part: Array in made["solids"]:
+			solids.append({"group": made["group"], "xf": (made["xf"] as Transform3D).translated_local(part[0]), "size": part[1]})
 	for made in openings:
 		if made["kind"] != &"pane":
 			continue

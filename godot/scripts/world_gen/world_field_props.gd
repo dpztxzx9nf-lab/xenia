@@ -22,6 +22,7 @@ const TALL := [384.0, 900.0, 120.0]
 const SIGN_REACH := 2400.0
 const BEACON_REACH := 5500.0
 const RAISES := 2  # squares a look, so that travelling never stutters
+const NOWHERE := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 const DARK_BULB := Color("8d8672")
 
 ## How far the lamps are up, from 0 by day to 1 at night.
@@ -35,6 +36,8 @@ var _task := -1
 var _wait := 0.0
 var _meshes: Dictionary[StringName, Mesh] = {}
 var _squares: Array[Dictionary] = []
+var _where: Dictionary[Array, Array] = {}  # [kind, number] of a near thing: its square and place in it.
+var _out: Dictionary[Array, bool] = {}
 var _lights: Array[OmniLight3D] = []
 var _lamp_bulb: StandardMaterial3D
 var _beacon_bulb: StandardMaterial3D
@@ -47,7 +50,10 @@ var _beacon_paint: ShaderMaterial
 func setup(stage: Node3D, field: WorldField, origin: WorldOrigin, atmosphere: WorldAtmosphere) -> void:
 	name = "Props"
 	stage.add_child(self)
+	_layout = WorldPropLayout.new(field)
 	if DisplayServer.get_name() == "headless":
+		# Nothing to look at, but roadside_live.gd still wants to know what stands where.
+		_task = WorkerThreadPool.add_task(_layout.work_out)
 		set_process(false)
 		return
 	_origin = origin
@@ -70,7 +76,6 @@ func setup(stage: Node3D, field: WorldField, origin: WorldOrigin, atmosphere: Wo
 		light.visible = false
 		add_child(light)
 		_lights.append(light)
-	_layout = WorldPropLayout.new(field)
 	_task = WorkerThreadPool.add_task(_work.bind(field))
 
 
@@ -96,6 +101,36 @@ static func _glow_paint(named: String) -> ShaderMaterial:
 	var paint := ShaderMaterial.new()
 	paint.shader = load("res://scripts/world_gen/%s.gdshader" % named)
 	return paint
+
+
+## What stands where, once that has been worked out, and null until then.
+func layout() -> WorldPropLayout:
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return null
+		if _origin:
+			_collect()
+		else:
+			WorkerThreadPool.wait_for_task_completion(_task)
+			_task = -1
+	return _layout
+
+
+## Leave out one of the `near` things, or put it back: the real one stands there instead.
+func leave_out(kind: StringName, number: int, out: bool) -> void:
+	var key := [kind, number]
+	if out:
+		_out[key] = true
+	else:
+		_out.erase(key)
+	if not _where.has(key):
+		return
+	var square: Dictionary = _squares[_where[key][0]]
+	if square["node"]:
+		var crowd := (square["node"] as Node).get_node(String(kind).to_pascal_case()) as MultiMeshInstance3D
+		var index: int = _where[key][1]
+		var place: Transform3D = square["things"][kind][index]
+		crowd.multimesh.set_instance_transform(index, NOWHERE if out else Transform3D(place.basis, place.origin - square["middle"]))
 
 
 func _process(delta: float) -> void:
@@ -150,15 +185,24 @@ func _collect() -> void:
 
 func _cut(crowds: Dictionary, how: Array) -> void:
 	var found: Dictionary[Vector2i, Dictionary] = {}
+	var homes: Dictionary[Array, Array] = {}
 	for kind: StringName in crowds:
-		for thing: Variant in crowds[kind]:
+		for number: int in crowds[kind].size():
+			var thing: Variant = crowds[kind][number]
 			var spot: Vector3 = (thing[0] if kind == &"wires" else thing).origin
 			var key := Vector2i(floori(spot.x / how[0]), floori(spot.z / how[0]))
 			if not found.has(key):
 				found[key] = {}
 			if not found[key].has(kind):
 				found[key][kind] = []
+			homes[[kind, number]] = [key, found[key][kind].size()]
 			found[key][kind].append(thing)
+	if how == NEAR:
+		var order: Dictionary[Vector2i, int] = {}
+		for key in found:
+			order[key] = _squares.size() + order.size()
+		for home in homes:
+			_where[home] = [order[homes[home][0]], homes[home][1]]
 	for key in found:
 		_squares.append({"things": found[key], "how": how, "node": null,
 			"middle": Vector3((key.x + 0.5) * how[0], 0.0, (key.y + 0.5) * how[0])})
@@ -212,6 +256,9 @@ func _raise(square: Dictionary) -> void:
 			crowd.add_to_group(&"night_glow")
 			crowd.visible = power > 0.02
 		node.add_child(crowd)
+	for key: Array in _out:
+		if _where.has(key) and is_same(_squares[_where[key][0]], square):
+			leave_out(key[0], key[1], true)
 
 
 static func _crowd(mesh: Mesh, things: Array, middle: Vector3) -> MultiMeshInstance3D:

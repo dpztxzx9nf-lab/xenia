@@ -11,11 +11,20 @@ const STEEL_LAMP := Vector3(0, 6.55, 2.25)
 const TIMBER_LAMP := Vector3(0, 3.95, 0.95)
 ## Where the light comes out of each kind of lamp.
 const HEADS: Dictionary[StringName, Vector3] = {&"lamp": STEEL_LAMP, &"timber_lamp": TIMBER_LAMP}
+## How a pile of crates and a few drums stand. Up close they are the real ones: roadside_live.gd.
+const CRATES: Array[Transform3D] = [
+	Transform3D(Basis(Vector3(0.995, 0, -0.0998), Vector3.UP, Vector3(0.0998, 0, 0.995)), Vector3(-0.62, 0, 0)),
+	Transform3D(Basis(Vector3(0.9902, 0, 0.1395), Vector3.UP, Vector3(-0.1395, 0, 0.9902)), Vector3(0.62, 0, 0.1)),
+	Transform3D(Basis(Vector3(0.9211, 0, -0.3894), Vector3.UP, Vector3(0.3894, 0, 0.9211)), Vector3(-0.35, 1.02, 0.02)),
+]
+const DRUMS: Array[Transform3D] = [
+	Transform3D(Basis.IDENTITY, Vector3(-0.68, 0, 0)), Transform3D(Basis.IDENTITY, Vector3(0, 0, -0.32)), Transform3D(Basis.IDENTITY, Vector3(0.62, 0, 0.1)),
+]
 const KINDS: Array[StringName] = [
 	&"lamp", &"timber_lamp", &"lamp_bulb", &"timber_lamp_bulb", &"beacon", &"beacon_bulb",
 	&"chevron", &"bend", &"bend_left", &"limit", &"route", &"log_rail",
-	&"jersey", &"sawhorse", &"cone", &"crates", &"pallets", &"drums", &"box_teal", &"box_rust",
-	&"hay", &"mailbox", &"logs", &"split_fence", &"boulders", &"red_boulders", &"saguaros", &"buoys",
+	&"jersey", &"sawhorse", &"cone", &"crates", &"pallets", &"drums",
+	&"hay", &"mailbox", &"logs", &"split_fence", &"field_fence", &"boulders", &"red_boulders", &"saguaros", &"buoys",
 ]
 
 
@@ -114,9 +123,8 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 			b.box(Vector3(0, 0.03, 0), Vector3(0.46, 0.14, 0.46), P.ORANGE.darkened(0.15))
 			b.turned([Vector2(0.18, 0.1), Vector2(0.135, 0.3), Vector2(0.09, 0.52), Vector2(0.04, 0.78), Vector2(0, 0.78)], 8, [P.ORANGE, P.WHITE, P.ORANGE, P.ORANGE])
 		&"crates":
-			_crate(b, Vector3(-0.62, 0, 0), 1.1, P.TIMBER_LIGHT, 0.1)
-			_crate(b, Vector3(0.62, 0, 0.1), 1.0, P.TIMBER, -0.14)
-			_crate(b, Vector3(-0.35, 1.1, 0.02), 0.86, P.TIMBER_LIGHT, 0.4)
+			for stand in CRATES:
+				_crate(b, stand, PoiParts.CRATE, P.TIMBER_LIGHT)
 		&"pallets":
 			for k in 4:
 				var turn := Basis(Vector3.UP, 0.08 * (k % 3 - 1))
@@ -125,25 +133,14 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 				for x in 5:
 					b.box(Vector3(0, 0.125 + k * 0.17, 0) + turn * Vector3(-0.5 + x * 0.25, 0, 0), Vector3(0.18, 0.045, 1.12), P.TIMBER_LIGHT, turn)
 		&"drums":
-			_drum(b, Vector3(-0.68, 0, 0.0), P.RED)
-			_drum(b, Vector3(0.0, 0, -0.32), P.SKY)
-			_drum(b, Vector3(0.62, 0, 0.1), P.MUSTARD)
-			b.push(0.1, 0.29, 0.78)
-			_drum(b, Vector3.ZERO, P.RUST, Basis(Vector3.BACK, PI * 0.5).rotated(Vector3.UP, 0.4))
-			b.pop()
-		&"box_teal":
-			PoiKitHarbor.container(b, 0, 0, 0, 0, P.TEAL)
-		&"box_rust":
-			PoiKitHarbor.container(b, 0, 0, 0, 0, P.RUST)
+			for stand in DRUMS:
+				_drum(b, stand.origin, P.RED)
 		&"hay":
 			for bale: Array in [[Vector3(-1.1, 0.72, 0), 0.2], [Vector3(1.0, 0.72, 0.4), -0.5]]:
 				var turn := Basis(Vector3.UP, bale[1]) * Basis(Vector3.BACK, PI * 0.5)
 				b.turned([Vector2(0, -0.75), Vector2(0.5, -0.75), Vector2(0.8, -0.75), Vector2(0.8, 0.75), Vector2(0.5, 0.75), Vector2(0, 0.75)], 12, [HAY.darkened(0.25), HAY.darkened(0.1), HAY, HAY.darkened(0.1), HAY.darkened(0.25)], bale[0], turn)
 		&"mailbox":
-			b.box(Vector3(0, 0.3, 0), Vector3(0.14, 1.7, 0.14), P.TIMBER)
-			b.box(Vector3(0, 1.22, 0.05), Vector3(0.34, 0.26, 0.66), P.SKY)
-			b.turned([Vector2(0.17, -0.33), Vector2(0.17, 0.33), Vector2(0, 0.33)], 10, [P.SKY], Vector3(0, 1.35, 0.05), Basis(Vector3.RIGHT, PI * 0.5))
-			b.box(Vector3(0.2, 1.5, -0.05), Vector3(0.03, 0.34, 0.16), P.RED)
+			draw_mailbox(b, true)
 		&"logs":
 			for row in 3:
 				for k in 4 - row:
@@ -158,6 +155,12 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 			b.box(Vector3(1.5, 0.3, 0), Vector3(0.2, 1.8, 0.2), P.TIMBER_DARK)
 			for y: float in [0.45, 0.9]:
 				b.bar(Vector3(-1.65, y, 0.03), Vector3(1.65, y + 0.07, -0.03), 0.12, 0.17, P.TIMBER_LIGHT)
+		&"field_fence":
+			# One step along z, stretched to meet its neighbours.
+			b.box(Vector3(0, 0.45, 0), Vector3(0.14, 1.7, 0.018), P.TIMBER)
+			b.box(Vector3(0, 0.45, -0.49), Vector3(0.14, 1.7, 0.018), P.TIMBER)
+			for y: float in [0.5, 1.05]:
+				b.box(Vector3(0, y, 0), Vector3(0.06, 0.13, 1.0), P.CREAM)
 		&"boulders":
 			_rocks(b, P.STONE, P.STONE_LIGHT)
 		&"red_boulders":
@@ -176,6 +179,23 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 				b.turned([Vector2(0.0, -0.32), Vector2(0.24, -0.2), Vector2(0.3, 0.05), Vector2(0.22, 0.32), Vector2(0.06, 0.4), Vector2(0.06, 0.6), Vector2(0, 0.6)], 9, [spot[1], spot[1], P.WHITE if spot[1] != P.WHITE else P.NAVY, spot[1], P.CHARCOAL], spot[0])
 
 
+## The open end shows what is inside, unless the door is on.
+static func draw_mailbox(b: PoiBuilder, shut: bool) -> void:
+	b.box(Vector3(0, 0.3, 0), Vector3(0.14, 1.7, 0.14), P.TIMBER)
+	b.box(Vector3(0, 1.22, 0.05), Vector3(0.34, 0.26, 0.66), P.SKY)
+	b.turned([Vector2(0.17, -0.33), Vector2(0.17, 0.33), Vector2(0, 0.33)], 10, [P.SKY], Vector3(0, 1.35, 0.05), Basis(Vector3.RIGHT, PI * 0.5))
+	b.box(Vector3(0.2, 1.5, -0.05), Vector3(0.03, 0.34, 0.16), P.RED)
+	b.box(Vector3(0, 1.25, 0.381), Vector3(0.28, 0.28, 0.01), P.CHARCOAL)
+	if shut:
+		draw_mail_door(b, Vector3(0, 1.1, 0.4))
+
+
+## Its foot, where it hinges, is here.
+static func draw_mail_door(b: PoiBuilder, foot: Vector3) -> void:
+	b.box(foot + Vector3(0, 0.2, 0), Vector3(0.36, 0.4, 0.03), P.SKY.darkened(0.12))
+	b.box(foot + Vector3(0, 0.34, 0.03), Vector3(0.1, 0.05, 0.04), P.CHARCOAL)
+
+
 static func _post(b: PoiBuilder, x: float, foot: float) -> void:
 	b.box(Vector3(x, foot + 0.1, 0), Vector3(0.1, foot * 2.0 + 0.8, 0.08), P.STEEL_DARK)
 
@@ -190,9 +210,9 @@ static func _jersey(b: PoiBuilder) -> void:
 		b.box(Vector3(-1.2 + k * 0.6, 0.78, 0), Vector3(0.32, 0.2, 0.31), P.RED if k % 2 else P.WHITE)
 
 
-static func _crate(b: PoiBuilder, foot: Vector3, size: float, tint: Color, yaw: float) -> void:
-	var turn := Basis(Vector3.UP, yaw)
-	var mid := foot + Vector3.UP * size * 0.5
+static func _crate(b: PoiBuilder, stand: Transform3D, size: float, tint: Color) -> void:
+	var turn := stand.basis
+	var mid := stand.origin + Vector3.UP * size * 0.5
 	b.box(mid, Vector3.ONE * size * 0.94, tint, turn)
 	for y: float in [-0.44, 0.44]:
 		b.box(mid + Vector3.UP * y * size, Vector3(size, size * 0.13, size), P.TIMBER_DARK, turn)

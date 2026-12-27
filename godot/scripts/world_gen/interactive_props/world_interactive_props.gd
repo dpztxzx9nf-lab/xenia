@@ -54,7 +54,7 @@ const PLASTIC_BARRELS: Array[Array] = [
 const STATIONS: Array[Array] = [
 	[&"main_street", -17.0, 54.3, 0.0, [[-16.0, 40.6], [-16.0, 45.4]]],
 	[&"desert_rose_motel", -10.8, 27.0, 90.0, [[-19.6, 23.0], [-24.4, 23.0]]],
-	[&"airfield", 40.0, -62.0, 90.0, []],
+	[&"airfield", 40.0, -62.0, 90.0, [[71.4, -52.4]]],
 	[&"kelp_bay_port", 27.0, 312.0, 0.0, []],
 ]
 const LAMPS: Array[Array] = [
@@ -230,6 +230,19 @@ func shift_world(by: Vector3) -> void:
 	force_update_transform()
 	for body: Node in find_children("*", "StaticBody3D", true, false):
 		(body as Node3D).force_update_transform()
+
+
+## A drum exactly here, in world metres. `others` hears its blast too: no_fake_props.gd.
+func put_barrel(id: StringName, stand: Transform3D, plastic: bool, others: Node3D, into: Node3D = self) -> Barrel:
+	var barrel := Barrel.new()
+	barrel.setup(id, stand.origin, stand.basis.get_euler().y, plastic)
+	barrel.struck.connect(_on_barrel_struck)
+	barrel.burst.connect(_on_barrel_burst)
+	barrel.burst.connect(func(gone: Node3D) -> void: others.blast(gone.aim_center(), BLAST_RADIUS))
+	into.add_child(barrel)
+	barrel.ground(stand.origin, stand.basis.y)
+	barrels.append(barrel)
+	return barrel
 
 
 # Standing on the ground
@@ -574,7 +587,7 @@ func _begin_fill() -> void:
 		return
 	_filling = true
 	_glug_wait = 0.0
-	_play("pump", _at_station.global_position + Vector3.UP * 1.3)
+	_play("pump", _pump_at() + Vector3.UP * 1.3)
 	if _fill_can:
 		_fill_left = CAN_SECONDS
 		return
@@ -625,7 +638,12 @@ func _glug(delta: float) -> void:
 	if _glug_wait > 0.0 or _at_station == null:
 		return
 	_glug_wait = GLUG_EVERY
-	_play("glug", _at_station.global_position + Vector3.UP * 1.1)
+	_play("glug", _pump_at() + Vector3.UP * 1.1)
+
+
+## The pump of the station that is in use, in the scene.
+func _pump_at() -> Vector3:
+	return to_global(_at_station.nearest(to_local(_player.global_position)))
 
 
 func _fill_share() -> float:

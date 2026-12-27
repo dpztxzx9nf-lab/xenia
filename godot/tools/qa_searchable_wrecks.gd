@@ -102,11 +102,23 @@ func press() -> void:
 	await get_tree().process_frame
 
 
+## Take whatever the last search left lying here.
+func _pick_up() -> void:
+	p.logistics.pack.slots.clear()
+	await ticks(2)
+	for i in 4:
+		if not p.logistics.offered().contains("Pick Up"):
+			return
+		await press()
+		await ticks(4)
+
+
 func named(wreck: Dictionary) -> String:
 	return "%s wreck %d" % [wreck["pad"], wreck["id"]]
 
 
 func _check_wreck(wreck: Dictionary) -> void:
+	p.logistics.pack.slots.clear()
 	await visit(wreck)
 	ok("%s finds its floor" % named(wreck), wreck["grounded"] and wreck["node"].visible, wreck["node"].position - wreck["spot"])
 	if not wreck["grounded"]:
@@ -120,6 +132,9 @@ func _check_wreck(wreck: Dictionary) -> void:
 	await press()
 	ok("%s searches on the key" % named(wreck), wreck["searched"], wrecks.hud.toasts())
 	await ticks(4)
+	# Salvage falls out of it too, and has the key until it is picked up.
+	ok("%s leaves salvage to pick up" % named(wreck), p.logistics.offered().contains("Pick Up"), p.logistics.offered())
+	await _pick_up()
 	ok("%s is empty afterwards" % named(wreck), wrecks.offered().ends_with("] Empty Wreck"), wrecks.offered())
 	await press()
 	ok("%s stays empty when checked again" % named(wreck), wreck["searched"] and "Empty Wreck" in wrecks.hud.toasts(), wrecks.hud.toasts())
@@ -139,11 +154,12 @@ func _check_supplies() -> void:
 	wrecks._refill(wreck)
 	wreck["find"] = Wrecks.Find.MEDKIT
 	wrecks.search(wreck)
-	ok("a wreck grants a medkit", p.player.health == 65.0 and "Found +25 Medkit in Wreck" in wrecks.hud.toasts(), [p.player.health, wrecks.hud.toasts()])
+	ok("a wreck grants a bandage and patches the player up", p.player.health == 65.0 and "Found a Field Bandage in Wreck" in wrecks.hud.toasts(), [p.player.health, wrecks.hud.toasts()])
 	wrecks._refill(wreck)
-	wreck["find"] = Wrecks.Find.ARMOR
+	wreck["find"] = Wrecks.Find.SCRAP
+	var scrap: int = p.trading.scrap
 	wrecks.search(wreck)
-	ok("a wreck grants an armor plate", p.player.armor == 25.0 and "Found +25 Armor Plate in Wreck" in wrecks.hud.toasts(), [p.player.armor, wrecks.hud.toasts()])
+	ok("a wreck grants scrap", p.trading.scrap == scrap + 8 and "Found +8 Scrap in Wreck" in wrecks.hud.toasts(), [p.trading.scrap - scrap, wrecks.hud.toasts()])
 	wrecks._refill(wreck)
 
 
@@ -151,10 +167,12 @@ func _check_respawn() -> void:
 	var wreck: Dictionary = wrecks.wrecks[0]
 	wrecks.respawn_seconds = 1.4
 	await visit(wreck)
+	await _pick_up()
 	wreck["find"] = Wrecks.Find.AMMO
 	p.player._ammo["m4"]["reserve"] = 20
 	await press()
 	ok("searched before the wait", wreck["searched"])
+	await _pick_up()
 	await get_tree().create_timer(1.8).timeout
 	ok("fills again when its time is up", not wreck["searched"], wreck["left"])
 	await ticks(6)

@@ -86,6 +86,15 @@ func gap_to(at: Vector3) -> float:
 	return best
 
 
+## The nearest of the pumps here, in world metres.
+func nearest(at: Vector3) -> Vector3:
+	var best := position
+	for bay in bays:
+		if bay.distance_squared_to(at) < best.distance_squared_to(at):
+			best = bay
+	return best
+
+
 static func reach_for(vehicle: Node3D) -> float:
 	return HELICOPTER_REACH if vehicle.is_in_group("aircraft") else VEHICLE_REACH
 

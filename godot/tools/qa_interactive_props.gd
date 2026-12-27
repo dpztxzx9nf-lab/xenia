@@ -81,21 +81,22 @@ func press() -> void:
 # Where they stand
 
 func _check_places() -> void:
-	# The stops along the highways have their own check, qa_world_density.gd.
-	var barrels := props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.pad != &"roadside")
+	# The stops along the highways have their own check, qa_world_density.gd, and the drums that the
+	# places and the roads leave have theirs, qa_usable_props.gd.
+	var barrels := props.barrels.slice(0, props.BARRELS.size() + props.PLASTIC_BARRELS.size())
 	var stations := props.stations.filter(func(station: Station) -> bool: return station.pad != &"roadside")
 	ok("sixteen to twenty-eight barrels", barrels.size() >= 16 and barrels.size() <= 28, barrels.size())
 	ok("the camp has barrels that can chain", props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.pad == &"camp").size() >= 2)
 	ok("three or four pump stations", stations.size() in [3, 4], stations.size())
 	ok("twelve to sixteen lamps", props.lamps.size() >= 12 and props.lamps.size() <= 16, props.lamps.size())
 	var pairs := 0
-	for barrel in props.barrels:
-		pairs += int(props.barrels.any(func(other: Barrel) -> bool: return other != barrel and other.spot.distance_to(barrel.spot) < 1.6))
+	for barrel: Barrel in barrels:
+		pairs += int(barrels.any(func(other: Barrel) -> bool: return other != barrel and other.spot.distance_to(barrel.spot) < 1.6))
 	ok("some barrels stand close enough to chain", pairs >= 6, pairs)
 	for id in PLACES_USED:
 		var pad: Dictionary = p.zone.field.poi(id)
 		var made := PoiKits.build(p.zone.field, pad)
-		for prop: Node3D in props.barrels + props.stations + props.lamps:
+		for prop: Node3D in barrels + props.stations + props.lamps:
 			if prop.pad == id:
 				await _check_place(prop, pad, made)
 
@@ -210,7 +211,8 @@ func _check_barrels() -> void:
 	shoot(eye, first.aim_center())
 	ok("the second is one too many", hit.health <= 0.0 and hit.fuse >= 0.0, hit.health)
 	await until(func() -> bool: return hit.dead, 1.0)
-	var began := Time.get_ticks_msec()
+	# Counted in the game's own time: a busy computer catches several ticks up at once.
+	var began := Engine.get_physics_frames()
 	ok("it goes off and leaves a husk", hit.dead and hit._husk.visible and not hit._whole.visible and not hit.is_in_group("barrels"))
 	ok("with a fireball and a flash", props._blasts.any(func(blast: Node3D) -> bool: return blast.busy and blast.light.visible and blast.global_position.distance_to(hit.aim_center()) < 1.0))
 	ok("a zombie beside it is killed", not is_instance_valid(near) or near.dead, near.health if is_instance_valid(near) else "gone")
@@ -220,7 +222,7 @@ func _check_barrels() -> void:
 	var others := pair.filter(func(barrel: Barrel) -> bool: return barrel != hit)
 	ok("the next barrels wait a moment", others.size() >= 1 and others.all(func(barrel: Barrel) -> bool: return not barrel.dead and barrel.fuse > 0.0), others.map(func(barrel: Barrel) -> float: return barrel.fuse))
 	await until(func() -> bool: return others.all(func(barrel: Barrel) -> bool: return barrel.dead), 2.0)
-	var took := Time.get_ticks_msec() - began
+	var took := (Engine.get_physics_frames() - began) * 1000 / Engine.physics_ticks_per_second
 	ok("and then go off too", others.all(func(barrel: Barrel) -> bool: return barrel.dead) and took >= 100, "%d ms" % took)
 	ok("those out of reach do not", props.barrels.filter(func(barrel: Barrel) -> bool: return barrel.dead).size() == pair.size())
 	ok("the player is not hurt by it", p.player.health == hp, p.player.health)

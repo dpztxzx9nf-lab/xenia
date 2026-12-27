@@ -14,8 +14,9 @@ const PRONE_PELVIS_Y := 0.24
 const PRONE_PITCH := -1.50  # Pelvis turned forward until the chest faces the ground.
 const DIVE_PITCH := -1.30
 const DIVE_PELVIS_Y := 0.36
-const LAND_TIME := 0.10  # From the flying pose down onto the belly.
+const LAND_TIME := 0.24  # From the flying pose down onto the belly.
 const LEG_REACH := 0.988  # Of the leg's length: long, with a soft knee.
+const CRAWL_STRIDE := 0.62  # Metres of travel per full elbow-knee cycle.
 
 var h: Node3D
 var sk: Skeleton3D
@@ -27,6 +28,8 @@ var phase := 0.5
 var _flat := 0.0  # 0 flying, 1 lying down
 var _shown_at := -10  # The frame a dive or prone pose was last shown.
 var _leg_long := {}
+var _crawl := 0.0
+var _crawl_frame := -1
 
 
 func _init(human: Node3D) -> void:
@@ -156,31 +159,132 @@ func _slide(w: float) -> void:
 
 func _prone(w: float, diving: bool) -> void:
 	_settle(diving)
+	_advance_crawl()
 	# Where the clip underneath stands and holds its hands, before the hips carry them off.
 	var before := {}
 	for side: String in ["l", "r"]:
 		before[side] = [bone("foot_" + side), bone("hand_" + side)]
 	var pelvis := bone("pelvis")
+	var aiming := _aiming() and not diving and _flat > 0.55
+	var local: Vector2 = h.get("_local_move") if h.get("_local_move") is Vector2 else Vector2.ZERO
+	var pace: float = float(h.get("_player_pace"))
+	var crawling := not diving and _flat > 0.7 and pace > 0.08
 	var want := lerpf(DIVE_PELVIS_Y, PRONE_PELVIS_Y, _flat)
 	var pitch := lerpf(DIVE_PITCH, PRONE_PITCH, _flat)
+	if aiming:
+		want += 0.035
+		pitch = lerpf(pitch, -1.28, 0.55)
 	# Getting up keeps the belly-down legs from the dive fix, and lifts the hips first.
 	if not diving:
 		want += (1.0 - w) * 0.16
 		pitch = lerpf(pitch, -0.55, (1.0 - w) * 0.45)
-	var target := pelvis + up * (want - height_of(pelvis))
+	var sway := 0.0
+	if crawling:
+		sway = sin(_crawl * TAU) * (0.018 if aiming else 0.032)
+	var target := pelvis + up * (want - height_of(pelvis)) + right * sway
 	move_pelvis_to(target, w)
 	turn("pelvis", right, pitch * w)
-	turn("spine_01", right, 0.08 * w)
-	turn("spine_02", right, 0.06 * w)
+	turn("spine_01", right, (0.12 if aiming else 0.08) * w)
+	turn("spine_02", right, (0.10 if aiming else 0.06) * w)
 	# Lift the head to look forward, sharing the bend between neck and head.
-	turn("neck_01", right, 0.62 * w)
-	turn("Head", right, 0.55 * w)
+	turn("neck_01", right, (0.78 if aiming else 0.62) * w)
+	turn("Head", right, (0.70 if aiming else 0.55) * w)
 	# The way the front of the hips faces. Knees only ever bend that way, down or getting up.
 	var front := fwd.rotated(right, pitch * w)
-	for side: String in ["l", "r"]:
-		_trail_leg(side, before[side][0], front, w)
-		if String(h.get("_weapon")) == "":
-			_dive_arm(side, before[side][1], w)
+	if crawling:
+		_crawl_body(before, front, w, local, aiming)
+	else:
+		for side: String in ["l", "r"]:
+			_trail_leg(side, before[side][0], front, w)
+			if String(h.get("_weapon")) == "":
+				_dive_arm(side, before[side][1], w)
+			elif aiming:
+				_prone_aim_arm(side, before[side][1], w)
+
+
+func _aiming() -> bool:
+	return bool(h.get("_raise_gun")) or float(h.get("_pose_aim_weight")) > 0.35
+
+
+func _advance_crawl() -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _crawl_frame:
+		return
+	_crawl_frame = frame
+	var pace: float = float(h.get("_player_pace"))
+	if pace < 0.05 or _flat < 0.55:
+		return
+	var dt: float = h.get_process_delta_time()
+	_crawl = fposmod(_crawl + pace * dt / CRAWL_STRIDE, 1.0)
+
+
+func _crawl_body(before: Dictionary, front: Vector3, w: float, local: Vector2, aiming: bool) -> void:
+	var cycle := _crawl
+	var amp := 0.55 if aiming else 1.0
+	var forward := local.y
+	var side := local.x
+	var along := 1.0 if absf(forward) >= absf(side) else 0.0
+	var dir := signf(forward) if along > 0.5 else 0.0
+	if along < 0.5:
+		dir = 0.0
+	for i in 2:
+		var side_name := "l" if i == 0 else "r"
+		var lead := 0.0 if i == 0 else 0.5
+		var wave := sin((cycle + lead) * TAU)
+		var pull := maxf(wave, 0.0) * amp
+		if along > 0.5:
+			_crawl_leg(side_name, before[side_name][0], front, w, pull, dir)
+			if String(h.get("_weapon")) == "" or aiming:
+				_crawl_arm(side_name, before[side_name][1], w, pull, dir, aiming)
+		else:
+			_strafe_leg(side_name, before[side_name][0], front, w, pull, signf(side), aiming)
+			if String(h.get("_weapon")) == "" or aiming:
+				_strafe_arm(side_name, before[side_name][1], w, pull, signf(side), aiming)
+
+
+func _crawl_leg(side: String, before: Vector3, front: Vector3, w: float, pull: float, dir: float) -> void:
+	_straighten(["thigh_" + side, "calf_" + side, "foot_" + side, "ball_" + side], w * 0.35)
+	var hip := bone("thigh_" + side)
+	var reach := 0.10 + 0.16 * pull
+	var ahead := (-0.42 + reach) * (1.0 if dir >= 0.0 else -1.0)
+	if dir < 0.0:
+		ahead = -0.28 - 0.12 * pull
+	var foot := at(0.16 * out(side), 0.07 + 0.05 * pull, (hip - origin).dot(fwd) + ahead)
+	leg(side, before.lerp(foot, w), hip.lerp(foot, 0.45) + front * 0.55 + up * 0.08, 1.0)
+	point_foot(side, -fwd * (1.0 if dir >= 0.0 else -0.4) - up * 0.16, w)
+
+
+func _crawl_arm(side: String, before: Vector3, w: float, pull: float, dir: float, aiming: bool) -> void:
+	_straighten(["upperarm_" + side, "lowerarm_" + side, "hand_" + side], w * 0.4)
+	var shoulder := bone("upperarm_" + side)
+	var way := right * out(side)
+	var reach := (0.16 if aiming else 0.22) + (0.10 if aiming else 0.16) * pull * (1.0 if dir >= 0.0 else -0.7)
+	var hand := shoulder + fwd * reach + way * (0.08 if aiming else 0.12)
+	hand += up * ((0.07 if aiming else 0.05) - height_of(hand) + 0.02 * pull)
+	var pole := shoulder + way * 0.55 - up * 0.22 + fwd * 0.08
+	arm(side, before.lerp(hand, w), pole, 1.0)
+
+
+func _strafe_leg(side: String, before: Vector3, front: Vector3, w: float, pull: float, dir: float, aiming: bool) -> void:
+	var hip := bone("thigh_" + side)
+	var outward := out(side) * dir
+	var step := (0.06 if aiming else 0.11) * pull * outward
+	var foot := at(0.18 * out(side) + step, 0.07 + 0.03 * pull, (hip - origin).dot(fwd) - 0.38)
+	leg(side, before.lerp(foot, w), hip.lerp(foot, 0.5) + front * 0.5, 1.0)
+	point_foot(side, -fwd - up * 0.14, w)
+
+
+func _strafe_arm(side: String, before: Vector3, w: float, pull: float, dir: float, aiming: bool) -> void:
+	var shoulder := bone("upperarm_" + side)
+	var way := right * out(side)
+	var step := (0.05 if aiming else 0.10) * pull * (out(side) * dir)
+	var hand := shoulder + fwd * (0.14 if aiming else 0.18) + way * (0.10 + step)
+	hand += up * ((0.06 if aiming else 0.05) - height_of(hand))
+	arm(side, before.lerp(hand, w), shoulder + way * 0.5 - up * 0.2, 1.0)
+
+
+func _prone_aim_arm(side: String, before: Vector3, w: float) -> void:
+	_crawl_arm(side, before, w, 0.15, 1.0, true)
 
 
 ## Ease from flying to lying. A pose that has only just begun starts where it belongs.

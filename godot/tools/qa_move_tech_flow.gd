@@ -56,6 +56,9 @@ func _place(at: Vector3, facing := Vector3.FORWARD) -> void:
 	_release()
 	_winch().stow()
 	_tech().reset()
+	if player.stealth:
+		player.stealth.force(-1)
+		player.stealth.try_stand()
 	player.global_position = at
 	player.velocity = Vector3.ZERO
 	player.cam_forward = facing
@@ -144,17 +147,22 @@ func _check_dive_recover() -> void:
 		if _tech().state_name() in ["dive_skid", "dive_recover", "none"] and player.is_on_floor():
 			break
 	ok("dive lands without clipping", player.global_position.y >= -0.05, player.global_position.y)
+	for i in 40:
+		await ticks(1)
+		if player.stealth.is_prone() and _tech().state_name() == "none":
+			break
+	ok("dive settles into prone", player.stealth.is_prone(), [player.stealth.stance, _tech().state_name()])
+	ok("dive stays grounded in prone", player.global_position.y >= -0.05 and player.is_on_floor(), player.global_position.y)
+	ok("dive never swaps in a slide pose", String(_tech().pose_kind) != "slide", _tech().pose_kind)
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	var recovered_in := 0
 	for i in 36:
 		await ticks(1)
 		recovered_in += 1
-		if _tech().state_name() == "none":
+		if not player.stealth.is_prone() and _tech().state_name() == "none":
 			break
-	ok("movement input recovers the dive", _tech().state_name() == "none", [_tech().state_name(), recovered_in])
-	ok("dive recovery stays grounded", player.global_position.y >= -0.05 and player.is_on_floor(), player.global_position.y)
-	ok("dive recovery never swaps in a slide pose", String(_tech().pose_kind) != "slide", _tech().pose_kind)
+	ok("sprint stands the player out of prone", not player.stealth.is_prone() and _tech().state_name() == "none", [player.stealth.stance, recovered_in])
 	await ticks(8)
 	ok("sprint is available after dive recovery", not _tech().blocks_sprint() or player.net_sprinting, [player.net_sprinting, _speed()])
 	_release()
@@ -167,13 +175,16 @@ func _check_dive_recover() -> void:
 		await ticks(1)
 		if _tech().state_name() in ["dive_skid", "dive_recover"]:
 			break
-	Input.action_press("crouch")
 	for i in 40:
 		await ticks(1)
-		if _tech().state_name() in ["dive_recover", "none"]:
+		if player.stealth.is_prone() or _tech().state_name() == "none":
 			break
 	await ticks(8)
-	ok("held crouch recovers into a crouch", _tech().wants_crouch() or player.net_crouching or _tech().capsule_height() < 1.35, [_tech().state_name(), _tech().capsule_height()])
+	ok("dive stays prone until a stand input", player.stealth.is_prone() or player.net_prone, [player.stealth.stance, _tech().state_name()])
+	Input.action_press("crouch")
+	await ticks(8)
+	ok("crouch from prone rises to a crouch", player.stealth.is_crouch() or player.net_crouching, [player.stealth.stance, player.net_crouching])
+	Input.action_release("crouch")
 	_release()
 	_tech().reset()
 	await ticks(8)

@@ -48,6 +48,7 @@ const Casing := preload("res://scripts/casing.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
+const StanceHud := preload("res://scripts/stance_hud.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
 
 signal practice_round_fired
@@ -152,6 +153,7 @@ var _tac_left := TAC_SPRINT_TIME
 var _shift_tap_age := 99.0
 var _aim_latched := false
 var _crouch_latched := false
+var _stand_hold := false
 var _sprint_latched := false
 var _stance_input_devices: Dictionary = {}
 var _resume_from_modal := false
@@ -254,6 +256,9 @@ func _ready() -> void:
 	stealth = StealthStance.new()
 	stealth.setup(self)
 	add_child(stealth)
+	var stance_hud := StanceHud.new()
+	stance_hud.setup(self)
+	add_child(stance_hud)
 
 
 ## The open world's extra ways of getting about: the winch, and vaulting out of a sprint.
@@ -2044,6 +2049,11 @@ func _physics_process(delta: float) -> void:
 
 	var input := Vector2.ZERO if _fixed_practice_stance() or chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
+	if _stand_hold:
+		if crouching:
+			crouching = false
+		else:
+			_stand_hold = false
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
 	var locked_move: bool = chat_controls_locked or overlay_locked or _fixed_practice_stance()
@@ -2052,6 +2062,16 @@ func _physics_process(delta: float) -> void:
 	if stealth:
 		crouching = stealth.filter_crouch(delta, crouching, locked_move)
 	var proning: bool = stealth != null and stealth.is_prone()
+	var stood_from_prone := false
+	if stealth and stealth.is_low() and not locked_move:
+		var want_stand := (Input.is_action_just_pressed("jump") and not _modal_held_actions.has(&"jump")) \
+				or (Input.is_action_just_pressed("sprint") and moving and not _modal_held_actions.has(&"sprint"))
+		if want_stand and stealth.try_stand():
+			stood_from_prone = proning
+			crouching = false
+			proning = false
+			_crouch_latched = false
+			_stand_hold = true
 	var sprinting := _update_sprint(delta, moving, crouching, aiming_pose)
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
@@ -2061,7 +2081,7 @@ func _physics_process(delta: float) -> void:
 		tactical = false
 	var speed := WALK_SPEED
 	if proning:
-		speed = stealth.crawl_speed()
+		speed = stealth.ads_crawl_speed() if aiming_pose else stealth.crawl_speed()
 	elif crouching:
 		speed = CROUCH_SPEED
 	elif tactical:
@@ -2096,7 +2116,7 @@ func _physics_process(delta: float) -> void:
 			radial -= GRAVITY * delta
 		elif not chat_controls_locked and not overlay_locked and not _fixed_practice_stance() and not _modal_held_actions.has(&"jump") \
 				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()) \
-				and not (stealth and stealth.blocks_jump()):
+				and not stood_from_prone and not (stealth and stealth.blocks_jump()):
 			radial = JUMP_VELOCITY
 			WorldSfx.play_jump(global_position)
 			WorldStimuli.jumped(global_position, self)
@@ -2173,7 +2193,7 @@ func _physics_process(delta: float) -> void:
 	net_pitch = pitch
 	if camera_rig:
 		var tech_owns_drop: bool = movement_tech != null and movement_tech.camera_drop > 0.04
-		camera_rig.set_framing(pose_crouch and not tech_owns_drop, aiming_pose, tactical and sprinting)
+		camera_rig.set_framing(pose_crouch and not proning and not tech_owns_drop, aiming_pose, tactical and sprinting)
 		if movement_tech and camera_rig.has_method("set_move_tech"):
 			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll)
 		if stealth and stealth.is_prone() and camera_rig.has_method("set_move_tech"):

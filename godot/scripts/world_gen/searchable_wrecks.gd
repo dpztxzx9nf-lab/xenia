@@ -27,6 +27,7 @@ const HEAL := 25.0
 const SCRAP := 8
 const SEEN_FROM := 140.0
 const CUE_SEEN := 90.0
+const CUE_NEAR := CUE_SEEN + 10.0  # They are not in the middle of the wreck.
 const HOOD_REST := -38.0
 const HOOD_OPEN := -72.0
 const TRUNK_REST := 10.0
@@ -109,12 +110,16 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	var camera := get_viewport().get_camera_3d()
+	var eye := to_local(camera.global_position if camera else _player.global_position)
 	for wreck in wrecks:
 		if wreck["searched"]:
 			wreck["left"] = float(wreck["left"]) - delta
 			if wreck["left"] <= 0.0:
 				_refill(wreck)
-		_show_cues(wreck)
+		# Lamps and steam are not drawn from further off.
+		if eye.distance_squared_to(wreck["spot"]) < CUE_NEAR * CUE_NEAR:
+			_show_cues(wreck)
 
 
 func _physics_process(delta: float) -> void:

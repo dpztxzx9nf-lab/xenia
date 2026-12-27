@@ -243,6 +243,19 @@ func _check_windows() -> void:
 			else:
 				pane.mend()
 		ok("%s: and a shot breaks it" % id, missed.is_empty() and tried >= mini(high.size(), 8), [tried, missed])
+	# The landmarks on the horizon are raised apart from the places.
+	for id: StringName in [&"radar_tower", &"beached_freighter"]:
+		var own: Array = n.panes.filter(func(one: Pane) -> bool: return one.pad == id)
+		ok("%s has glass" % id, own.size() >= 3, own.size())
+		var pane: Pane = own[0]
+		put(n.to_local(pane.global_position))
+		await ticks(3)
+		var middle := Vector3(0, pane.size.y * 0.5, 0)
+		var out := pane.global_transform * (middle + Vector3(0, 0, 0.9))
+		p.player.global_position = out
+		shoot(out, pane.aim_center())
+		ok("%s: and a shot breaks it" % id, pane.broken)
+		pane.mend()
 
 
 # The depot

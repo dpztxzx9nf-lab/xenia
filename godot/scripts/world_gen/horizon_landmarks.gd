@@ -258,6 +258,10 @@ func _raise(id: StringName, at: Vector2, draw: Callable, step: StringName) -> vo
 	root.add_child(solids)
 	if no_fake:
 		no_fake.hang_all(id, b, _origin)
+		# Their doorways stand open.
+		for k in b.openings.size():
+			if b.openings[k]["kind"] == &"pane":
+				no_fake.fit(id, b.openings[k], Transform3D(Basis.IDENTITY, _origin), k)
 
 
 ## A place in the builder's current space, in world metres.

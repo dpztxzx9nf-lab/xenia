@@ -22,8 +22,8 @@ const STEPS := 4  # Each physics step is worked out in this many parts.
 const RAY_TOP := 0.80
 const BUMP_STOP := 6.0  # How much stiffer the last of the travel is than the spring.
 const KERB_RATE := 4.5  # Metres a second. A tyre rolls up a kerb; it does not jump onto it.
-const CATCH := 1.1  # How hard a slide pulls the nose back into line.
-const KICK_TIME := 0.30  # The handbrake throws the tail out if the wheel is turned this soon.
+const CATCH := 1.22  # How hard a slide pulls the nose back into line.
+const KICK_TIME := 0.34  # The handbrake throws the tail out if the wheel is turned this soon.
 const SHIFT_TIME := 0.16
 const MAX_SPIN := 9.0
 

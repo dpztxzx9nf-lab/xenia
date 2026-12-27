@@ -285,7 +285,7 @@ func _draw_card(screen: Vector2) -> void:
 	# Fuel.
 	var tone := fuel_tone(buggy.fuel / maxf(buggy.fuel_max, 1.0) * 100.0)
 	if buggy.is_fuel_low():
-		tone.a = maxf(pulse, 0.6)
+		tone.a = maxf(pulse, 0.72)
 	_pump_icon(Vector2(right - 134, middle), tone)
 	_bar(Rect2(right - 114, middle - 5, 62, 10), buggy.fuel / maxf(buggy.fuel_max, 1.0), tone)
 	var percent := ceili(buggy.fuel)

@@ -189,6 +189,8 @@ var _falling := 0.0  # How fast it was coming down when it was last in the air.
 var _sway := Vector3.ZERO  # The body over its springs: nose up, to the left, and down.
 var _sway_rate := Vector3.ZERO
 var _glow := 0.0
+var _fuel_warned := false
+var _hurt_warned := false
 
 
 func _init() -> void:
@@ -705,6 +707,8 @@ func get_fuel_pct() -> float:
 func add_fuel(amount: float) -> float:
 	var had := fuel
 	fuel = clampf(fuel + maxf(0.0, amount), 0.0, fuel_max)
+	if not is_fuel_low():
+		_fuel_warned = false
 	if fuel > 0.0 and _stalled and not following:
 		_stalled = false
 		if engine == Engine_.OFF and occupant(DRIVER):
@@ -732,6 +736,7 @@ func get_engine_health_pct() -> float:
 func apply_vehicle_damage(amount: float) -> void:
 	if not following:
 		health = Condition.worn(health, amount * damage_scale)
+		_warn_care()
 		if Condition.dead(health):
 			_kill_engine()
 
@@ -739,6 +744,8 @@ func apply_vehicle_damage(amount: float) -> void:
 func repair_vehicle(amount: float) -> float:
 	var had := health
 	health = clampf(health + maxf(0.0, amount) * SkillTrees.modifier("repair_mult"), 0.0, health_max)
+	if health >= Condition.SMOKES:
+		_hurt_warned = false
 	_mend_tires()
 	if _stalled and health > Condition.DEAD and fuel > 0.0 and occupant(DRIVER) != null:
 		engine = Engine_.ON
@@ -847,6 +854,8 @@ func field_repair_step(delta: float) -> float:
 	_wrenching = true
 	repair_progress = minf(1.0, repair_progress + delta / 2.8)
 	health = minf(health_max, health + delta * 28.0 * SkillTrees.modifier("repair_mult"))
+	if health >= Condition.SMOKES:
+		_hurt_warned = false
 	if repair_progress >= 1.0:
 		health = health_max
 		_mend_tires()
@@ -911,6 +920,7 @@ func _tick_engine(delta: float) -> void:
 		if occupant(DRIVER) != null or not autopilot.is_empty():
 			fuel = maxf(0.0, fuel - Condition.burn(profile, throttle, boosting) * delta / maxf(SkillTrees.modifier("fuel_economy_mult"), 0.05))
 			_miss(delta)
+			_warn_care()
 			if Condition.dead(health) or health < Condition.BURNS:
 				_miss_hurt(delta)
 		if fuel <= 0.0:
@@ -1135,14 +1145,23 @@ func _read_controls(delta: float) -> void:
 	handbrake = want[3]
 	_tick_boost(want.size() > 4 and want[4], delta)
 	# Turn in briskly when slow and calmly when fast; let go and it centres.
-	var quick: Array = profile["steer_in"]
-	var rate := lerpf(quick[0], quick[1], smoothstep(0.0, 0.9, top_speed_share()))
+	var rate := steer_follow_rate()
 	if absf(want[2]) < absf(steer) or want[2] * steer < 0.0:
 		rate *= float(profile["steer_back"])
 	# Catching a slide cannot wait for the steering to come round.
 	if _drift > 0.15 and float(want[2]) * slip > 0.0:
-		rate *= 1.0 + 0.6 * _drift
+		rate *= 1.0 + 0.75 * _drift
 	steer = move_toward(steer, want[2], delta * rate)
+
+
+## How fast the wheel follows the keys, from the class and the speed just now.
+func steer_follow_rate() -> float:
+	var quick: Array = profile["steer_in"]
+	var share := top_speed_share()
+	# The first stretch of speed stays lively; the last third calms down faster.
+	var ease := smoothstep(0.06, 0.94, share)
+	ease = lerpf(ease, ease * ease, 0.35)
+	return lerpf(float(quick[0]), float(quick[1]), ease)
 
 
 func _tick_boost(wanted: bool, delta: float) -> void:
@@ -1485,7 +1504,10 @@ func _input(event: InputEvent) -> void:
 ## The body rolls out of bends, squats under power, dives on the brakes and sinks on landing.
 func _tick_sway(delta: float) -> void:
 	var feel: Array = profile["sway"]
-	var goal := Vector3(-_push.z * float(feel[0]), _push.x * float(feel[1]), 0.0).limit_length(0.055)
+	var goal := Vector3(-_push.z * float(feel[0]), _push.x * float(feel[1]), 0.0)
+	# A little extra roll with the turn, so the body sits into a bend even before the shove builds.
+	goal.y += yaw_rate * absf(speed) * float(feel[1]) * 0.10
+	goal = goal.limit_length(0.058)
 	var h := minf(delta, 0.05) * 0.5
 	for i in 2:
 		_sway_rate += ((goal - _sway) * float(feel[2]) - _sway_rate * float(feel[3])) * h
@@ -1520,10 +1542,12 @@ func _process(delta: float) -> void:
 	var tail := _tail_now(braking)
 	if tail != _tail_state:
 		_tail_state = tail
-		model.show_lights(_lamps_lit(), braking, high_beam)
+		model.show_lights(_lamps_lit(), braking, high_beam, _tails_on())
 		model.show_radio(radio_on)
 		model.show_ignition(has_key, hotwired)
-	var press := maxf(brake, 0.8 if handbrake else 0.45) if braking else 0.0
+	var press := 0.0
+	if braking:
+		press = 1.0 if brake > 0.55 or gear == "R" else maxf(brake, 0.8 if handbrake else 0.45)
 	_glow = lerpf(_glow, press, 1.0 - exp(-delta * 16.0))
 	model.pose_glow(_glow)
 	model.show_parked(occupant(DRIVER) == null and absf(speed) < 1.0)
@@ -1547,7 +1571,7 @@ func _process(delta: float) -> void:
 
 
 func _tail_now(braking: bool) -> int:
-	return int(_lamps_lit()) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired)
+	return int(_lamps_lit()) + 2 * int(braking) + 32 * int(high_beam) + 4 * int(radio_on) + 8 * int(has_key) + 16 * int(hotwired) + 64 * int(_tails_on())
 
 
 ## Where the front wheels point. A follower works it out from how the vehicle turns.
@@ -1702,6 +1726,36 @@ func _lamps_lit() -> bool:
 	if health < Condition.STEAMS:
 		return fmod(_lamp_flicker * 7.0, 1.0) > 0.28
 	return true
+
+
+## After dark an occupied vehicle keeps its tail lamps on, even if the driver turns the beams off.
+func _tails_on() -> bool:
+	if _lamps_lit():
+		return true
+	if occupant(DRIVER) == null and autopilot.is_empty():
+		return false
+	return after_dark()
+
+
+func after_dark() -> bool:
+	var lamps := get_node_or_null("VehicleHeadlights")
+	if lamps != null and lamps.has_method("after_dark"):
+		return bool(lamps.after_dark())
+	if is_dark.is_valid():
+		return bool(is_dark.call())
+	return WorldStimuli.darkness >= 0.45
+
+
+## One short dash note when the tank or the engine first asks for care. The card already names it.
+func _warn_care() -> void:
+	if hud == null or local_seat() < 0:
+		return
+	if is_fuel_low() and not is_fuel_empty() and not _fuel_warned:
+		_fuel_warned = true
+		hud.note("LOW FUEL")
+	elif health < Condition.SMOKES and health > Condition.DEAD and not _hurt_warned:
+		_hurt_warned = true
+		hud.note("ENGINE DAMAGED")
 
 
 func _kill_engine() -> void:

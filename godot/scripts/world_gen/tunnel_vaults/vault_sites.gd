@@ -27,6 +27,42 @@ const GATE_LONG := 12.0
 
 const TERMINALS: Array[float] = [-9.0, 9.0]  # Along the hub.
 
+# The fittings. Whatever sticks out from a wall is solid too: see vault_build.gd.
+
+## Two rows of strip lights over the hub and one down every gate's bore, and an amber lamp on
+## either post of every gate.
+const STRIPS := 12  # In a row.
+const STRIP_EVERY := 5.0
+const STRIP_AT := Vector2(1.7, 6.2)  # From the middle, and over the floor.
+const BORE_STRIPS := 3
+const BORE_STRIP_FROM := 2.2
+const BORE_STRIP_EVERY := 3.8
+const BORE_STRIP_UP := 3.4
+const BEACON_AT := Vector3(2.84, 3.12, -0.3)  # In a gate's own space, on its +x side.
+
+## The map boards: where the middle of each is at the wall, and which way it looks.
+const BOARDS: Array[Array] = [[Vector3(4.46, 2.05, -11.92), -90.0], [Vector3(0, 2.3, 29.9), 180.0]]
+const BOARD := Vector2(5.2, 2.6)
+## The rack with the starter weapons, from the middle of its foot.
+const RACK := Vector3(4.5, 0.0, -6.2)
+const RACK_YAW := -90.0
+const RACK_WIDE := 2.7
+const RACK_GUNS: Array[String] = ["mpx", "mossberg", "uzi"]
+const RACK_EVERY := 0.84
+## The boxes with a lever for the lights: what it works, where it hangs and which way it looks.
+const SWITCHES: Array[Array] = [
+	[&"mains", Vector3(4.5, 1.4, -4.0), -90.0], [&"beacons", Vector3(-4.5, 1.4, -4.0), 90.0],
+	[&"mains", Vector3(-4.5, 1.4, 22.2), 90.0],
+]
+const SWITCH_SIZE := Vector3(0.42, 0.62, 0.2)
+## To be searched, once: [is it a toolbox, place, which way it looks]. Toolboxes stand on ledges.
+const LEDGE := Vector3(0.96, 0.84, 0.62)
+const CONTAINERS: Array[Array] = [
+	[false, Vector3(-4.02, 0, -5.12), 90.0], [false, Vector3(-4.02, 0, -6.08), 90.0], [false, Vector3(-4.02, 0, -7.04), 90.0],
+	[true, Vector3(-4.2, LEDGE.y, -8.12), 90.0],
+	[false, Vector3(-4.02, 0, 23.4), 90.0], [false, Vector3(4.02, 0, 23.4), -90.0], [true, Vector3(4.2, LEDGE.y, 24.6), -90.0],
+]
+
 ## From the middle of a headhouse, along the way that its doors look.
 const DOORSTEP := 2.0
 const EXIT := 3.0
@@ -60,6 +96,26 @@ static func by_way(way: String) -> int:
 		if STATIONS[i]["way"] == way:
 			return i
 	return -1
+
+
+## How far from the hub its hatch comes up, in metres as the crow flies, and which way that is.
+static func distance_of(i: int) -> float:
+	return _out_to(i).length()
+
+
+static func bearing_of(i: int) -> String:
+	var out := _out_to(i)
+	return ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][posmod(roundi(atan2(out.x, -out.y) / (PI * 0.25)), 8)]
+
+
+## As the signs have it.
+static func far_words(i: int) -> String:
+	return "%.1f KM %s" % [distance_of(i) / 1000.0, bearing_of(i)]
+
+
+static func _out_to(i: int) -> Vector2:
+	var row := STATIONS[i]
+	return Places.flat([row["pad"], row["at"].x, row["at"].y]) - Vector2(HUB.x, HUB.z)
 
 
 # On the surface, in world metres
@@ -120,6 +176,36 @@ static func inside(spot: Vector3) -> bool:
 ## The floor under a place in world metres. Its normal is zero where there is only the land.
 static func footing(spot: Vector3) -> Plane:
 	return Plane(Vector3.UP, HUB) if inside(spot) else Plane()
+
+
+# Fittings, from the middle of the hub's floor
+
+## Something that hangs or stands at a wall: +z looks away from it.
+static func stood(at: Vector3, yaw: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), at)
+
+
+## Every strip light: the hub's rows first, +x before -x, then the gates by [z, side].
+static func strips() -> Array[Transform3D]:
+	var all: Array[Transform3D] = []
+	for side: float in [1.0, -1.0]:
+		for k in STRIPS:
+			all.append(Transform3D(Basis.IDENTITY, Vector3(side * STRIP_AT.x, STRIP_AT.y, (k + 0.5) * STRIP_EVERY - LONG)))
+	for g in 3:
+		for side: float in [1.0, -1.0]:
+			for k in BORE_STRIPS:
+				all.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(side * (PANEL + BORE_STRIP_FROM + k * BORE_STRIP_EVERY), BORE_STRIP_UP, (g - 1) * 18.0)))
+	return all
+
+
+## Every amber lamp, by [z of the gate, side, north or south post]. +z looks into the hub.
+static func beacons() -> Array[Transform3D]:
+	var all: Array[Transform3D] = []
+	for g in 3:
+		for side: float in [1.0, -1.0]:
+			for post: float in [-1.0, 1.0]:
+				all.append(stood(Vector3(side * (PANEL + BEACON_AT.z), BEACON_AT.y, (g - 1) * 18.0 + post * BEACON_AT.x), -90.0 * side))
+	return all
 
 
 # Waking up again

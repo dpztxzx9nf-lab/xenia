@@ -14,7 +14,10 @@ const Hatch := preload("res://scripts/world_gen/tunnel_vaults/vault_hatch.gd")
 const CampKit := preload("res://scripts/world_gen/tunnel_vaults/camp_kit.gd")
 const Hud := preload("res://scripts/world_gen/tunnel_vaults/vault_hud.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
+const Props := preload("res://scripts/world_gen/tunnel_vaults/vault_props.gd")
 const Sounds := preload("res://scripts/world_gen/storm_drains/drain_sounds.gd")
+const PropSounds := preload("res://scripts/world_gen/no_fake_props/break_sounds.gd")
+const LootSounds := preload("res://scripts/world_gen/loot_sounds.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 
 const RED := Color("F2776B")
@@ -34,6 +37,7 @@ signal arrived(station: int, down: bool)
 var view: View
 var hatches: Array[Hatch] = []
 var hud: Hud
+var props: Props  # The levers, the rack, the lockers and the map boards.
 var busy := false
 ## This player's camp in world metres, or infinite.
 var camp := Vector3.INF
@@ -94,7 +98,15 @@ func _ready() -> void:
 		return
 	hud = Hud.new()
 	add_child(hud)
+	props = Props.new()
+	props.setup(view.lights)
+	add_child(props)
+	props.said.connect(hud.toast)
+	props.used.connect(func(cue: String, at: Vector3) -> void: _play(Sites.HUB + at, -6.0, cue))
+	view.lights.burst.connect(func(at: Vector3) -> void: _play(Sites.HUB + at, -3.0, "bulb"))
+	_furnish()
 	Settings.changed.connect(_apply_settings)
+	_apply_settings()
 	Net.world_event.connect(_on_world_event)
 	var forts: Node = _host.forts
 	forts.fire_placed.connect(_on_fire_placed)
@@ -104,7 +116,7 @@ func _ready() -> void:
 	_host.clan_bases.terminal.main_home = func(i: int) -> bool: return main_home() == i
 	if not WorldSfx.silent:
 		Sounds.cue("grate")
-		for k in 2:
+		for k in 3:
 			var voice := AudioStreamPlayer3D.new()
 			voice.bus = WorldSfx.effects_bus()
 			voice.max_distance = 45.0
@@ -122,6 +134,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if not _serves:
 		Hatch.clear()
+		Props.clear()
+		View.clear()
 
 
 func shift_world(by: Vector3) -> void:
@@ -130,7 +144,23 @@ func shift_world(by: Vector3) -> void:
 
 
 func _apply_settings() -> void:
-	Hatch.hold_steady(bool(Settings.get_value("reduced_flashes")))
+	var calm := bool(Settings.get_value("reduced_flashes"))
+	Hatch.hold_steady(calm)
+	view.lights.hold_steady(calm)
+
+
+# The lockers go with all the others. Those ask here whether something of the hub's own suits the
+# key better, on top of whoever they asked before.
+func _furnish() -> void:
+	var no_fake: Node3D = _host.no_fake
+	if no_fake == null:
+		return
+	props.furnish(no_fake)
+	var before: Callable = no_fake.rival
+	no_fake.rival = func(at: Vector3, ahead: Vector3) -> float:
+		var other := float(before.call(at, ahead)) if before.is_valid() else INF
+		var spot: Vector3 = _zone.to_local(at)
+		return minf(other, float(props.best(spot - Sites.HUB, ahead)[1])) if Sites.inside(spot) else other
 
 
 func _process(delta: float) -> void:
@@ -139,6 +169,8 @@ func _process(delta: float) -> void:
 	var spot: Vector3 = _zone.to_local(_player.global_position)
 	var inside := Sites.inside(spot)
 	view.present(inside)
+	props.visible = inside
+	props.mind(spot - Sites.HUB)
 	# bunker_vaults.gd has already set this for the bunkers.
 	if inside:
 		_zone.atmosphere.shade = 1.0
@@ -178,6 +210,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			use(above, true)
 		return
 	var here := spot - Sites.HUB
+	if _tick_props(here, key, pressed):
+		return
 	for z in Sites.TERMINALS:
 		if _flat(here, Vector3(0, 0, z)) < TERMINAL_REACH:
 			hud.offer(key, "Transit Map: Pick a Station", Pins.VAULT)
@@ -193,6 +227,24 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				use(i, false)
 			return
 	hud.offer("", "")
+
+
+# True if the key is for something on the walls.
+func _tick_props(here: Vector3, key: String, pressed: bool) -> bool:
+	var row: Dictionary = props.best(here, Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD)[0]
+	if row.is_empty():
+		return false
+	var words := props.words_for(row, _player)
+	hud.offer(key, words[0], words[1], words[2])
+	if pressed:
+		hud.offer("", "")
+		if row.has("board"):
+			_host._set_map_open(true)
+		elif row.has("circuit"):
+			props.flip(row)
+		else:
+			props.take(row, _player)
+	return true
 
 
 func offered() -> String:
@@ -533,13 +585,20 @@ func map_rows() -> Array[Dictionary]:
 	return rows
 
 
-func _play(place: Vector3, level: float) -> void:
+func _play(place: Vector3, level: float, cue := "grate") -> void:
 	if _voices.is_empty():
 		return
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
-	voice.stream = Sounds.cue("grate")
 	voice.position = place
 	voice.volume_db = level
-	voice.pitch_scale = randf_range(0.7, 0.8)  # Heavier than a street grate.
+	voice.pitch_scale = randf_range(0.95, 1.05)
+	match cue:
+		"grate":
+			voice.stream = Sounds.cue(cue)
+			voice.pitch_scale = randf_range(0.7, 0.8)  # Heavier than a street grate.
+		"weapon":
+			voice.stream = LootSounds.cue(cue)
+		_:
+			voice.stream = PropSounds.cue(cue)
 	voice.play()

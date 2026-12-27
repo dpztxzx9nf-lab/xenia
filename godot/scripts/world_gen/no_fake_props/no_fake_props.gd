@@ -1,7 +1,7 @@
 extends Node3D
 ## What makes the open world's places answer back: doors that swing and can be broken down,
-## windows that shatter, wooden fences that splinter, and lockers, toolboxes and dumpsters to
-## search.
+## boarded doors that have to be pried, windows that shatter, wooden fences that splinter, and
+## lockers, toolboxes and dumpsters to search.
 ##
 ## Each player's own game keeps its own, as with the loot crates and the barrels, and nothing
 ## is sent. A friend walking up to a door that is shut here has already opened theirs, so this
@@ -16,6 +16,7 @@ extends Node3D
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
+const Boarded := preload("res://scripts/world_gen/no_fake_props/boarded_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Fence := preload("res://scripts/world_gen/no_fake_props/wood_fence.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
@@ -69,6 +70,7 @@ const GUN_CHANCE: Array[float] = [0.3, 0.1, 0.22]
 const GUN_TABLE: Array[String] = ["poi_crate", "poi_crate", "wreck"]
 
 var doors: Array[Door] = []
+var boarded: Array[Boarded] = []
 var panes: Array[Pane] = []
 var fences: Array[Fence] = []
 var containers: Array[Searchable] = []
@@ -177,6 +179,9 @@ func broken() -> Array[Node3D]:
 	for door in doors:
 		if door.state == Door.State.BROKEN:
 			found.append(door)
+	for door in boarded:
+		if not door.sealed:
+			found.append(door)
 	for pane in panes:
 		if pane.broken:
 			found.append(pane)
@@ -203,7 +208,7 @@ func _physics_process(delta: float) -> void:
 func shift_world(by: Vector3) -> void:
 	global_position += by
 	force_update_transform()
-	for list: Array in [doors, panes, fences, containers, furniture]:
+	for list: Array in [doors, boarded, panes, fences, containers, furniture]:
 		for body: Node3D in list:
 			body.force_update_transform()
 
@@ -262,8 +267,8 @@ func _raise_openings(most: int) -> void:
 		while done < rows.size() and most > 0:
 			var row: Dictionary = rows[done]
 			done += 1
-			if row["kind"] == &"sealed":
-				continue  # The kit has already nailed that one up.
+			if row["kind"] == &"sealed" and not row.get("live", false):
+				continue  # Motel rooms and the fog-signal hut keep their kit seals.
 			most -= 1
 			fit(id, row, base, done)
 		_built[id] = done
@@ -284,6 +289,15 @@ func fit(id: StringName, row: Dictionary, base: Transform3D, number: int) -> Nod
 		add_child(door)
 		doors.append(door)
 		return door
+	if row["kind"] == &"sealed":
+		var shut := Boarded.new()
+		shut.setup(id, row)
+		shut.transform = at
+		shut.bashed.connect(_on_boarded_bashed)
+		shut.burst.connect(_on_boarded_burst)
+		add_child(shut)
+		boarded.append(shut)
+		return shut
 	var pane := Pane.new()
 	pane.setup(id, row, number)
 	pane.transform = at
@@ -362,12 +376,16 @@ func offered() -> String:
 func words_for(target: Node3D) -> String:
 	if target is Door:
 		return "Close Door" if target.state == Door.State.OPEN else "Open Door"
+	if target is Boarded:
+		return (target as Boarded).words()
 	return "Search " + (target as Searchable).title()
 
 
 func use(target: Node3D) -> void:
 	if target is Searchable:
 		search(target)
+	elif target is Boarded:
+		(target as Boarded).pry()
 	elif target.state == Door.State.OPEN:
 		if not _someone_under(target):
 			target.close()
@@ -388,6 +406,16 @@ func _in_reach() -> Node3D:
 		var gap := door.gap_to(at)
 		# Walking through it is not a wish to shut it.
 		if gap > Door.REACH or (door.state == Door.State.OPEN and door.is_under(at)):
+			continue
+		var score := gap - _facing(ahead, at, door.global_position)
+		if score < best_score:
+			best_score = score
+			best = door
+	for door in boarded:
+		if not door.sealed or door.global_position.distance_squared_to(at) > 16.0:
+			continue
+		var gap := door.gap_to(at)
+		if gap > Boarded.REACH:
 			continue
 		var score := gap - _facing(ahead, at, door.global_position)
 		if score < best_score:
@@ -443,6 +471,23 @@ func _on_door_burst(door: Door, way: Vector3) -> void:
 		var spot := door.global_transform * Vector3(randf_range(-0.4, 0.4) * door.size.x, door.size.y * (i + 0.5) / 9.0, 0)
 		debris.toss(Transform3D(_any_turn(), spot), [Vector3(0.62, 0.17, 0.05), Vector3(0.4, 0.24, 0.05), Vector3(0.8, 0.1, 0.05)][i % 3], door.tint.darkened(0.08 * (i % 3)), push * randf_range(2.0, 4.6) + _any_way() * 1.2 + Vector3.UP * randf_range(0.6, 2.4))
 	_dust(at, push, 6)
+
+
+func _on_boarded_bashed(door: Boarded, at: Vector3) -> void:
+	_play("door_bash", at)
+	WorldStimuli.crash(at, NOISE["door_bash"], door)
+
+
+func _on_boarded_burst(door: Boarded, way: Vector3) -> void:
+	door.left = MEND_SECONDS
+	var at := door.aim_center()
+	_play("splinter" if not door.steel else "door_burst", at)
+	WorldStimuli.crash(at, NOISE["door_burst"], door)
+	var push := _push(way, door.global_basis.z)
+	for i in 8:
+		var spot := door.global_transform * Vector3(randf_range(-0.4, 0.4) * door.size.x, door.size.y * (i + 0.5) / 8.0, 0.08)
+		debris.toss(Transform3D(_any_turn(), spot), [Vector3(0.7, 0.16, 0.05), Vector3(0.5, 0.12, 0.05)][i % 2], (P.STEEL if door.steel else door.tint).darkened(0.08 * (i % 3)), push * randf_range(2.0, 4.4) + _any_way() * 1.1 + Vector3.UP * randf_range(0.6, 2.2))
+	_dust(at, push, 5)
 
 
 ## Doors that somebody whom this game does not steer is coming through.
@@ -607,6 +652,8 @@ func _run_down(thing: Node3D, at: Vector3, body: CharacterBody3D) -> void:
 	var way := body.velocity
 	if thing is Door:
 		thing.hurt(Door.HEALTH, way, at)
+	elif thing is Boarded:
+		thing.hurt(Boarded.HEALTH_STEEL, way, at)
 	else:
 		thing.strike(at, way, 10.0, &"ram")
 	body.velocity *= float(RAM_KEEPS["fence" if thing is Fence else ("door" if thing is Door else ("furniture" if thing in furniture else "glass"))])

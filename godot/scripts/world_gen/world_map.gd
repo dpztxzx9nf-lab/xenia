@@ -345,6 +345,7 @@ func _draw_sheet() -> void:
 	_draw_public_event()
 	_draw_bases()
 	_draw_extracts()
+	_draw_kits()
 	_draw_vaults()
 	_draw_drains()
 	_draw_raids()
@@ -409,6 +410,14 @@ func _draw_extracts() -> void:
 		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
 		_sheet.draw_circle(at, 8.5, Pins.EXTRACT, true, -1.0, true)
 		_text(_sheet, at + Vector2(12, 4), "EXTRACT", 13, Color("B8F4FF"), false)
+
+
+func _draw_kits() -> void:
+	for row in kit_rows():
+		var at := place_on(row["at"])
+		_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
+		_sheet.draw_circle(at, 7.5, row["tint"], true, -1.0, true)
+		_text(_sheet, at + Vector2(12, 4), "KIT", 13, row["tint"], false)
 
 
 func _draw_vaults() -> void:
@@ -725,6 +734,14 @@ func raid_spots() -> Array[Vector2]:
 	if raids and raids.has_method("map_spots"):
 		spots = raids.map_spots()
 	return spots
+
+
+## Dropped tactical packs still inside their twenty-minute clock.
+func kit_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if play_root and play_root.get("dropped_kits"):
+		rows = play_root.dropped_kits.map_rows()
+	return rows
 
 
 ## Active extraction beacons, as world x and z.

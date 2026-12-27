@@ -1,6 +1,7 @@
 extends Node3D
-## The animals of the open world: deer in the meadows, wolves in the deep country, crows along
-## the fences and the wires, and the stray dogs, one of which may come along for good.
+## The animals of the open world: deer in the meadows, wolves in the deep country, infected
+## predators along the forested edges, crows along the fences and the wires, and the stray dogs,
+## one of which may come along for good.
 ##
 ## Each player's own game keeps its own, as with the crates and the wild plants, and nothing is
 ## sent. Only the game that runs the zombies lets wolves hurt them. Animals are raised round the
@@ -10,11 +11,12 @@ extends Node3D
 ## makes it, asks it for the key, and passes on what the player's weapons hit.
 
 const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
-const Animal := preload("res://scripts/wildlife/wildlife_animal.gd")
+const Animal := preload("res://scripts/wildlife/wild_animal.gd")
 const Deer := preload("res://scripts/wildlife/wildlife_deer.gd")
 const Wolf := preload("res://scripts/wildlife/wildlife_wolf.gd")
+const Infected := preload("res://scripts/wildlife/wildlife_infected.gd")
 const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
-const Dog := preload("res://scripts/wildlife/dog_companion.gd")
+const Dog := preload("res://scripts/wildlife/companion_dog.gd")
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Save := preload("res://scripts/wildlife/wildlife_save.gd")
@@ -31,6 +33,7 @@ const BIRD_SLEEP := 240.0
 const STRAY_WAKE := 150.0
 const MOST_DEER := 12
 const MOST_WOLVES := 5
+const MOST_INFECTED := 4
 const MOST_FLOCKS := 14
 const REGROW := 900.0  # Seconds before a hunted herd is whole again.
 const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
@@ -59,6 +62,7 @@ var dice := RandomNumberGenerator.new()
 var here := Vector3.ZERO
 var deer: Array[Node3D] = []
 var wolves: Array[Node3D] = []
+var infected: Array[Node3D] = []
 var flocks: Array[Dictionary] = []  # {key, birds, fence}
 var strays: Array[Node3D] = []
 var carcasses: Array[Node3D] = []
@@ -148,7 +152,7 @@ func advance(delta: float) -> void:
 		_bird_wait = 0.12
 		_raise_perch()
 		_mind_flocks()
-	for herd: Array[Node3D] in [deer, wolves, carcasses, strays]:
+	for herd: Array[Node3D] in [deer, wolves, infected, carcasses, strays]:
 		for i in range(herd.size() - 1, -1, -1):
 			var animal: Variant = herd[i]
 			if not is_instance_valid(animal) or animal.is_queued_for_deletion():
@@ -281,6 +285,9 @@ func dog_foes() -> Array[Node3D]:
 	for wolf: Variant in wolves:
 		if is_instance_valid(wolf) and not wolf.dead and wolf.mood != Wolf.Mood.FLEE:
 			found.append(wolf)
+	for beast: Variant in infected:
+		if is_instance_valid(beast) and not beast.dead and beast.mood != Infected.Mood.FLEE:
+			found.append(beast)
 	return found
 
 
@@ -353,6 +360,7 @@ func startle_herd(hurt: Node3D, from: Vector3) -> void:
 func note_death(animal: Node3D) -> void:
 	deer.erase(animal)
 	wolves.erase(animal)
+	infected.erase(animal)
 	carcasses.append(animal)
 	if animal is Deer:
 		startle_herd(animal, to_local(animal.hit_from))
@@ -367,7 +375,7 @@ func _mind_cars() -> void:
 	var car: Node3D = world._ridden() if world.has_method("_ridden") else null
 	if car == null or car.velocity.length() < RAM_SPEED:
 		return
-	for herd: Array[Node3D] in [deer, wolves]:
+	for herd: Array[Node3D] in [deer, wolves, infected]:
 		for animal: Node3D in herd.duplicate():
 			if not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
 				animal.hit_from = car.global_position
@@ -390,6 +398,14 @@ func add_wolf(at: Vector3, yaw := 0.0) -> Wolf:
 	one.setup(self, "wolf", at, yaw)
 	add_child(one)
 	wolves.append(one)
+	return one
+
+
+func add_infected(at: Vector3, hound := false, yaw := 0.0) -> Infected:
+	var one := Infected.new()
+	one.setup(self, "hound" if hound else "blight", at, yaw)
+	add_child(one)
+	infected.append(one)
 	return one
 
 
@@ -445,6 +461,10 @@ func _raise_near() -> void:
 		for row in Spawns.packs_near(flat, WAKE):
 			if _raise_group(row, MOST_WOLVES - wolves.size()):
 				return
+	if infected.size() < MOST_INFECTED:
+		for row in Spawns.infected_near(flat, WAKE):
+			if _raise_group(row, MOST_INFECTED - infected.size()):
+				return
 
 
 func _raise_group(row: Dictionary, room: int) -> bool:
@@ -463,7 +483,13 @@ func _raise_group(row: Dictionary, room: int) -> bool:
 		var x: float = row["spot"].x + out.x
 		var z: float = row["spot"].y + out.y
 		var at := Vector3(x, Places.height_at(x, z), z)
-		var one: Node3D = add_deer(at, i == 0 and its.randf() < 0.6, its.randf() * TAU) if key.z == 1 else add_wolf(at, its.randf() * TAU)
+		var one: Node3D
+		if key.z == 1:
+			one = add_deer(at, i == 0 and its.randf() < 0.6, its.randf() * TAU)
+		elif key.z == 3:
+			one = add_infected(at, i == 1 or its.randf() < 0.4, its.randf() * TAU)
+		else:
+			one = add_wolf(at, its.randf() * TAU)
 		one.set_meta(&"group", key)
 		members.append(one)
 	if members.is_empty():
@@ -565,7 +591,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				revive_dog()
 		&"dress":
 			var gives: Dictionary = node.yields()
-			prompt.offer(key, "Dress the %s" % ("Deer" if node is Deer else "Wolf"), MEAT_TINT, "Venison and hide" if gives["venison"] > 0 else "Pelt")
+			prompt.offer(key, "Dress the %s" % ("Deer" if node is Deer else ("Hound" if node is Infected and node.coat == "hound" else ("Blighted Wolf" if node is Infected else "Wolf"))), MEAT_TINT, "Venison and hide" if gives["venison"] > 0 else "Pelt")
 			if pressed:
 				dress(node)
 		&"stray":

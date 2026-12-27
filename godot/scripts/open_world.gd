@@ -58,6 +58,7 @@ const FieldKit := preload("res://scripts/tactical_flashlight.gd")
 const Throwables := preload("res://scripts/throwables/throwables_manager.gd")
 const RadioSystem := preload("res://scripts/world_gen/radio_system.gd")
 const SurvivalKit := preload("res://scripts/survival/survival_kit.gd")
+const DroppedKits := preload("res://scripts/survival/dropped_kit_system.gd")
 const SkillTrees := preload("res://scripts/progression/skill_trees.gd")
 const SkillPanel := preload("res://scripts/progression/skill_panel.gd")
 const SalvageEye := preload("res://scripts/progression/salvage_eye.gd")
@@ -179,6 +180,7 @@ var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
 var survival: SurvivalKit
+var dropped_kits: DroppedKits
 var acoustics: AcousticsManager
 var callouts: TacticalCallouts
 var stealth: Node
@@ -463,6 +465,8 @@ func _furnish() -> void:
 	survival = SurvivalKit.new()
 	survival.setup(self, player, zone)
 	add_child(survival)
+	dropped_kits = DroppedKits.boot(self, zone, player)
+	add_child(dropped_kits)
 	stealth = StealthKit.install(self, zone, player)
 	player.takedown = stealth.takedown
 	BallisticsManager.install(self, player)
@@ -1344,6 +1348,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
+		"ow_kit":
+			if dropped_kits:
+				dropped_kits.accept(from, data)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
 				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
@@ -1747,10 +1754,14 @@ func _go_home() -> void:
 
 
 func _wake() -> void:
+	if dropped_kits and player.dying:
+		dropped_kits.drop_on_death()
 	player.respawn()
 	_snap_footing()
 	if vaults.inside():
 		vaults.face(_arrival_yaw())
+	if dropped_kits:
+		dropped_kits.note_wake()
 
 
 func _lay_footing(spot: Vector3) -> void:
@@ -2027,6 +2038,8 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 		if reclamation_grid and reclamation_grid.offered() != "":
 			wildlife_free = false
 		get_node("Wildlife").tick(wildlife_free, key, pressed)
+		if dropped_kits:
+			dropped_kits.tick(free and dropped_kits.offered() == "", key, pressed)
 
 
 ## True if a gas pump or a bunker wants the key.

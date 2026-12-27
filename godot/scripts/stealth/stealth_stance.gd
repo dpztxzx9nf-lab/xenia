@@ -13,6 +13,7 @@ const PRONE_SPEED := 0.92
 const HOLD_TO_PRONE := 0.38
 const EYE_PRONE := 1.18
 const Sounds := preload("res://scripts/stealth/stealth_sounds.gd")
+const Clearance := preload("res://scripts/stance_clearance.gd")
 
 enum Stance { STAND, CROUCH, PRONE }
 
@@ -25,6 +26,8 @@ var _capsule: CapsuleShape3D
 var _hold := 0.0
 var _z_was := false
 var _crouch_was := false
+## After a dive the body stays prone until crouch, jump or sprint asks to rise.
+var prone_latched := false
 ## QA and scripted drops. Below zero, input owns the stance.
 var forced := -1
 
@@ -56,8 +59,45 @@ func crawl_speed() -> float:
 	return PRONE_SPEED
 
 
+func ads_crawl_speed() -> float:
+	return PRONE_SPEED * 0.52
+
+
 func blocks_jump() -> bool:
-	return stance == Stance.PRONE
+	return false
+
+
+func enter_prone(latch := true) -> void:
+	_go(Stance.PRONE)
+	if stance == Stance.PRONE:
+		prone_latched = latch
+
+
+func try_stand() -> bool:
+	if stance == Stance.STAND:
+		prone_latched = false
+		return true
+	if not _can_rise(STAND_HEIGHT):
+		return false
+	_go(Stance.STAND)
+	if stance == Stance.STAND:
+		prone_latched = false
+	return stance == Stance.STAND
+
+
+func try_crouch() -> bool:
+	if stance == Stance.CROUCH:
+		prone_latched = false
+		return true
+	if stance == Stance.PRONE and not _can_rise(CROUCH_HEIGHT):
+		return false
+	if stance == Stance.STAND:
+		_go(Stance.CROUCH)
+		return true
+	_go(Stance.CROUCH)
+	if stance == Stance.CROUCH:
+		prone_latched = false
+	return stance == Stance.CROUCH
 
 
 func blocks_sprint() -> bool:
@@ -73,8 +113,8 @@ func filter_crouch(delta: float, crouching: bool, locked: bool) -> bool:
 	_crouch_was = crouching
 	if locked or body.dying or body.traversal or is_instance_valid(body.ride_vehicle):
 		_hold = 0.0
-		if stance != Stance.STAND and _can_rise(STAND_HEIGHT):
-			_go(Stance.STAND)
+		if stance != Stance.STAND:
+			try_stand()
 		return crouching
 	if forced >= 0:
 		if forced < stance and not _can_rise(CROUCH_HEIGHT if forced == Stance.CROUCH else STAND_HEIGHT):
@@ -90,12 +130,11 @@ func filter_crouch(delta: float, crouching: bool, locked: bool) -> bool:
 	if stance == Stance.PRONE:
 		_hold = 0.0
 		if tapped or z_tap:
-			if _can_rise(CROUCH_HEIGHT):
-				_go(Stance.CROUCH)
-		elif not crouching and not toggle and _can_rise(STAND_HEIGHT):
-			_go(Stance.STAND)
-		elif toggle and z_tap == false and not crouching and _can_rise(STAND_HEIGHT):
-			_go(Stance.STAND)
+			try_crouch()
+		elif not prone_latched and not crouching and not toggle:
+			try_stand()
+		elif not prone_latched and toggle and not crouching:
+			try_stand()
 		return stance != Stance.STAND
 	if crouching:
 		_hold += delta
@@ -112,8 +151,8 @@ func filter_crouch(delta: float, crouching: bool, locked: bool) -> bool:
 		return true
 	if stance == Stance.PRONE and not _can_rise(CROUCH_HEIGHT):
 		return true
-	_go(Stance.STAND)
-	return false
+	try_stand()
+	return stance != Stance.STAND
 
 
 func after_move(delta: float) -> void:
@@ -129,19 +168,26 @@ func after_move(delta: float) -> void:
 		goal = CROUCH_HEIGHT
 	_set_capsule_toward(goal, delta, 14.0)
 	prone_weight = move_toward(prone_weight, 1.0 if stance == Stance.PRONE else 0.0, delta / 0.16)
-	if body.humanoid and body.humanoid.has_method("set_move_tech_pose") and prone_weight > 0.01:
-		if body.movement_tech == null or String(body.movement_tech.pose_kind) == "":
+	if body.humanoid and body.humanoid.has_method("set_move_tech_pose"):
+		var tech_kind := "" if body.movement_tech == null else String(body.movement_tech.pose_kind)
+		if prone_weight > 0.01 and tech_kind == "":
 			body.humanoid.set_move_tech_pose("prone", prone_weight)
+		elif prone_weight <= 0.01 and tech_kind == "" and stance != Stance.PRONE:
+			body.humanoid.set_move_tech_pose("", 0.0)
 	if body.camera_rig and body.camera_rig.has_method("set_move_tech") and stance == Stance.PRONE:
 		body.camera_rig.set_move_tech(EYE_PRONE, 0.0)
 
 
 func force(next: int) -> void:
 	forced = next
+	if next < 0:
+		return
 	if next < stance and not _can_rise(CROUCH_HEIGHT if next == Stance.CROUCH else STAND_HEIGHT):
 		return
 	var was := stance
 	stance = next
+	if next != Stance.PRONE:
+		prone_latched = false
 	if next == Stance.PRONE and was != Stance.PRONE:
 		Sounds.play("prone", body.global_position if body else Vector3.ZERO)
 
@@ -157,20 +203,14 @@ func _go(next: int) -> void:
 		return
 	var was := stance
 	stance = next
+	if next != Stance.PRONE:
+		prone_latched = false
 	if next == Stance.PRONE and was != Stance.PRONE and body:
 		Sounds.play("prone", body.global_position)
 
 
 func _can_rise(height: float) -> bool:
-	if body == null or not body.is_inside_tree():
-		return true
-	var up: Vector3 = body.up_direction
-	var space := body.get_world_3d().direct_space_state
-	var from := body.global_position + up * (maxf(capsule_height(), 0.4) * 0.45)
-	var to := body.global_position + up * (height + 0.04)
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-	query.exclude = [body.get_rid()]
-	return space.intersect_ray(query).is_empty()
+	return Clearance.can_rise(body, height)
 
 
 func _find_shape() -> void:

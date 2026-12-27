@@ -344,6 +344,16 @@ func _draw_icons() -> void:
 				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.EXTRACT, true, -1.0, true)
 				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
 			_ink.draw_set_transform(Vector2.ZERO)
+	if play_root.get("dropped_kits") and zone:
+		var kits: Array = play_root.dropped_kits.map_rows()
+		var here := zone.to_local(_origin)
+		for row: Dictionary in kits:
+			var tint: Color = row["tint"]
+			var spot := _spot(zone.to_global(Vector3(row["at"].x, here.y, row["at"].y)))
+			if _place_sign(spot, FRIEND_SIGHT, 12.0, tint):
+				_ink.draw_circle(Vector2.ZERO, 6.0, tint, true, -1.0, true)
+				_ink.draw_circle(Vector2.ZERO, 6.0, Pins.INK, false, 1.4, true)
+			_ink.draw_set_transform(Vector2.ZERO)
 	if zone and not _vaults.is_empty():
 		var here := zone.to_local(_origin)
 		for vault in _vaults:

@@ -77,7 +77,7 @@ func _build() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation",14)
 	margin.add_child(page)
-	page.add_child(_label("XENIA   /   LOCAL GAMES",16,GOLD))
+	page.add_child(_label("XENIA   /   FRIENDS",16,GOLD))
 	page.add_child(_label("FRIENDS LEADERBOARDS",44))
 	page.add_child(_label("Beat your friends’ personal bests, even when they’re offline.",21,MUTED))
 	var filters := HBoxContainer.new()
@@ -131,13 +131,13 @@ func _build() -> void:
 	_status = _label("",17,MUTED)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(_status)
-	var privacy := _label("Friends-only • Scores are reported by local games, not verified competitive rankings. No rewards.",15,MUTED)
+	var privacy := _label("Friends-only • Scores are reported by private matches, not verified competitive rankings. No rewards.",15,MUTED)
 	privacy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	page.add_child(privacy)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation",10)
 	page.add_child(footer)
-	var back := _button("<  Local Games")
+	var back := _button("<  Lobby")
 	back.pressed.connect(_back)
 	footer.add_child(back)
 	var spacer := Control.new()
@@ -249,7 +249,7 @@ func _load_board() -> void:
 		_status.text += "  •  Removal pending"
 
 func _back() -> void:
-	get_tree().change_scene_to_file("res://scenes/range_select.tscn")
+	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):

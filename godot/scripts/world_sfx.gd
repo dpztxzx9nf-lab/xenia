@@ -21,9 +21,7 @@ const SURFACE_VOICES := 6
 const MIX := 22050
 const AMBIENCE_DB := -24.0
 # The open world has its own, in region_ambience.gd.
-const OUTDOOR_SCENES := [
-	"res://scenes/gun_range.tscn",
-]
+const OUTDOOR_SCENES: Array[String] = []
 
 const CLIPS := [
 	"ambience_field", "gunsmith_snap", "impact_dirt", "impact_steel", "pickup_item", "shell_clink",
@@ -57,17 +55,11 @@ const COURSE_CUES := [
 	"course_finish", "course_expired", "medal_bronze", "medal_silver", "medal_gold",
 ]
 const COURSE_DB := -10.0
-const COURSE_SCENES := [
-	"res://scenes/gun_range.tscn", "res://scenes/parkour_rush.tscn", "res://scenes/timed_challenge.tscn",
-]
+const COURSE_SCENES: Array[String] = []
 
 ## What the ground of a map is made of, where nothing on the ground itself says so.
 const MAP_FLOORS := {
-	"canals_map.gd": "concrete", "courtyard_map.gd": "concrete", "crossover_map.gd": "concrete", "crown_map.gd": "concrete",
-	"depot_map.gd": "concrete", "drydock_map.gd": "concrete", "duel_arcade_map.gd": "wood", "duel_courier_yard_map.gd": "concrete",
-	"duel_skybridge_map.gd": "metal", "foundry_map.gd": "concrete", "harbor_map.gd": "concrete", "metro_map.gd": "concrete",
-	"parkour_rush.gd": "concrete", "pillars_map.gd": "concrete", "substation_map.gd": "concrete", "team_map.gd": "concrete",
-	"terminal_map.gd": "concrete",
+	"depot_map.gd": "concrete", "drydock_map.gd": "concrete", "substation_map.gd": "concrete",
 }
 
 ## What sets each kind of zombie apart, and what its armor does: loudness in dB, how far it

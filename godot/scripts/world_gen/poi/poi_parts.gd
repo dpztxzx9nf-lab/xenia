@@ -124,14 +124,18 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 			b.box(Vector3(mid.x, r.position.y + r.size.y * 0.62, -0.13), Vector3(r.size.x, 0.07, 0.08), trim)
 		b.use(was_tier)
 	elif kind == &"door":
-		b.block(Vector3(mid.x, mid.y, -0.2), Vector3(r.size.x, r.size.y, 0.08), hole["tint"])
 		_surround(b, r, trim, false)
-		var was := b.use(Tier.DETAIL)
-		b.box(Vector3(mid.x, r.position.y + r.size.y * 0.7, -0.15), Vector3(r.size.x * 0.6, r.size.y * 0.32, 0.04), P.PANE)
-		b.box(Vector3(mid.x, r.position.y + r.size.y * 0.24, -0.15), Vector3(r.size.x * 0.6, r.size.y * 0.26, 0.05), (hole["tint"] as Color).darkened(0.18))
-		b.box(Vector3(r.end.x - 0.14, r.position.y + r.size.y * 0.46, -0.11), Vector3(0.07, 0.18, 0.09), P.MUSTARD)
-		b.use(was)
-		_seal(b, r, hole["seal"])
+		if live_seal(b):
+			# The live world hangs boards or a welded plate that can be pried off.
+			b.opening(&"sealed", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"], {"seal": hole["seal"], "live": true})
+		else:
+			b.block(Vector3(mid.x, mid.y, -0.2), Vector3(r.size.x, r.size.y, 0.08), hole["tint"])
+			var was := b.use(Tier.DETAIL)
+			b.box(Vector3(mid.x, r.position.y + r.size.y * 0.7, -0.15), Vector3(r.size.x * 0.6, r.size.y * 0.32, 0.04), P.PANE)
+			b.box(Vector3(mid.x, r.position.y + r.size.y * 0.24, -0.15), Vector3(r.size.x * 0.6, r.size.y * 0.26, 0.05), (hole["tint"] as Color).darkened(0.18))
+			b.box(Vector3(r.end.x - 0.14, r.position.y + r.size.y * 0.46, -0.11), Vector3(0.07, 0.18, 0.09), P.MUSTARD)
+			b.use(was)
+			_seal(b, r, hole["seal"])
 	elif kind == &"doorway":
 		_surround(b, r, trim, false)
 		b.opening(&"door", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"])
@@ -149,6 +153,12 @@ static func _dark_room(b: PoiBuilder, r: Rect2, lit: bool) -> void:
 	for way: float in [-1.0, 1.0]:
 		b.box(Vector3(mid.x + way * r.size.x * 0.4, mid.y, -0.22), Vector3(r.size.x * 0.2, r.size.y, 0.03), P.CREAM.darkened(0.12))
 	b.use(was)
+
+
+## Motel rooms and the fog-signal hut have no inside, so their seals stay part of the kit.
+## Every other sealed door is hung live, and can be pried or shot off.
+static func live_seal(b: PoiBuilder) -> bool:
+	return b.current_group() not in [&"Motel", &"FogSignal"]
 
 
 ## Seen from across the street, this door is not a way in: planks nailed over it, or a steel
@@ -578,19 +588,16 @@ static func water_tower(b: PoiBuilder, x: float, z: float, tall: float, radius: 
 	b.turned([Vector2(radius * 0.9, 0), Vector2(radius + 1.25, 0), Vector2(radius + 1.25, 0.14), Vector2(radius * 0.9, 0.14)], 20, [P.STEEL_DARK], Vector3(0, tall + 0.3, 0))
 	b.drum(Vector3(0, tall + 0.3, 0), radius + 1.2, 0.14, P.STEEL_DARK, 12, true)
 	b.use(Tier.SHELL)
-	ring_rail(b, tall + 0.44, radius + 1.2, 16, P.MUSTARD)
+	# A gap in the rail where the live ladder meets the walkway.
+	var sides := 16
+	var ang := TAU * 0.5 / float(count)
+	var nearest := posmod(roundi(ang / TAU * float(sides)), sides)
+	var skip: Array[int] = [nearest, posmod(nearest - 1, sides)]
+	ring_rail(b, tall + 0.44, radius + 1.2, sides, P.MUSTARD, skip)
 	b.ring_sign(title, tall + 0.5 + body * 0.52, radius, body * 0.34, P.NAVY, yaw)
 	b.ring_sign(title, tall + 0.5 + body * 0.52, radius, body * 0.34, P.NAVY, yaw + 180.0)
 	b.use(Tier.DETAIL)
-	# A caged ladder up one leg.
-	var climb := feet[0].lerp(tops[0], 1.0) - feet[0]
-	var side := climb.cross(Vector3.UP).normalized() * 0.25
-	var out := Vector3(feet[0].x, 0, feet[0].z).normalized() * 0.4
-	for way: float in [-1.0, 1.0]:
-		b.bar(feet[0] + out + side * way, tops[0] + out + side * way + Vector3.UP, 0.06, 0.06, P.MUSTARD)
-	for k in roundi(tall / 0.45):
-		var spot := feet[0] + out + climb * (k * 0.45 / tall)
-		b.bar(spot - side, spot + side, 0.04, 0.04, P.MUSTARD)
+	# The live world hangs a climbable ladder on this first leg.
 	b.pop()
 	b.use(was)
 

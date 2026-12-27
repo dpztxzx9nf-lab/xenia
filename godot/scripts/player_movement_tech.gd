@@ -20,12 +20,14 @@ const SLIDE_TIME_MAX := 0.95
 const SLIDE_CANCEL_LOCK := 0.05
 const SLIDE_FOV_DIP := 3.1
 const DIVE_HOLD := 0.18
-const DIVE_UP := 2.85
-const DIVE_SKID := 0.32
+const DIVE_UP := 2.18
+const DIVE_SKID := 0.52
 const DIVE_RECOVER := 0.22
 const DIVE_RECOVER_MOVE := 0.12
 const DIVE_FOV_DIP := 2.2
-const DIVE_POSE_IN := 0.10  # Seconds from the stride into the flying pose.
+const DIVE_POSE_IN := 0.24  # Seconds from the stride into the flying pose.
+const DIVE_GRAVITY := 0.78  # Of ordinary gravity, so the stretch hangs a little longer.
+const Clearance := preload("res://scripts/stance_clearance.gd")
 const CLIMB_POSE_IN := 0.07
 const CAMERA_DIP_IN := 20.0
 const CAMERA_RISE := 11.0
@@ -124,9 +126,7 @@ func busy() -> bool:
 
 
 func blocks_sprint() -> bool:
-	if state == Move.DIVE_RECOVER:
-		return not _dive_recover_can_sprint()
-	return _block_sprint or state in [Move.SLIDE, Move.DIVE_AIR, Move.DIVE_SKID, Move.VAULT, Move.MANTLE]
+	return _block_sprint or state in [Move.SLIDE, Move.DIVE_AIR, Move.DIVE_SKID, Move.DIVE_RECOVER, Move.VAULT, Move.MANTLE]
 
 
 func wants_crouch() -> bool:
@@ -214,7 +214,7 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 		Move.DIVE_SKID:
 			handled = _tick_dive_skid(delta, up, wish)
 		Move.DIVE_RECOVER:
-			handled = _tick_dive_recover(delta, up, wish)
+			handled = _tick_dive_skid(delta, up, wish)
 		Move.VAULT, Move.MANTLE:
 			handled = _tick_climb(delta)
 		_:
@@ -223,8 +223,15 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 			if not _stealth_holds_capsule():
 				_set_capsule_toward(STAND_HEIGHT, delta, 16.0 * SkillTrees.modifier("slide_recovery_mult"))
 			low_stance = false
-			pose_kind = ""
-			pose_weight = move_toward(pose_weight, 0.0, delta / 0.10)
+			_force_crouch = false
+			if _stealth_prone():
+				pose_kind = "prone"
+				pose_weight = 1.0
+			else:
+				pose_kind = ""
+				pose_weight = move_toward(pose_weight, 0.0, delta / 0.12)
+				if pose_weight <= 0.001:
+					pose_weight = 0.0
 	_apply_pose()
 	return handled
 
@@ -426,6 +433,7 @@ func _cancel_slide(jumped: bool) -> void:
 		_set_capsule(STAND_HEIGHT)
 	# Leave the dip in place so the camera and FOV rise with the body.
 	pose_kind = ""
+	pose_weight = 0.0
 	_apply_pose()
 
 
@@ -435,10 +443,19 @@ func _end_slide(keep_crouch: bool) -> void:
 	state = Move.NONE
 	low_stance = keep_crouch
 	_force_crouch = keep_crouch
-	if keep_crouch or not _can_stand():
+	pose_kind = ""
+	pose_weight = 0.0
+	if keep_crouch:
 		_set_capsule(SLIDE_HEIGHT)
-	else:
+		if body.stealth and body.stealth.has_method("try_crouch"):
+			body.stealth.try_crouch()
+	elif _can_stand():
 		_set_capsule(STAND_HEIGHT)
+	else:
+		_set_capsule(SLIDE_HEIGHT)
+		if body.stealth and body.stealth.has_method("try_crouch"):
+			body.stealth.try_crouch()
+	_apply_pose()
 
 
 func _tick_slide(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
@@ -505,14 +522,14 @@ func _tick_dive_air(delta: float, up: Vector3) -> Dictionary:
 	_dive_age += delta
 	var planar: Vector3 = body.velocity.slide(up)
 	planar = planar.limit_length(float(body.TAC_SPRINT_SPEED))
-	var radial: float = body.velocity.dot(up) - float(body.GRAVITY) * delta
-	_set_capsule_toward(DIVE_HEIGHT, delta, 16.0)
+	var radial: float = body.velocity.dot(up) - float(body.GRAVITY) * DIVE_GRAVITY * delta
+	_set_capsule_toward(DIVE_HEIGHT, delta, 11.0)
 	_ease_camera(delta, EYE_HEIGHT * (1.0 - DIVE_EYE), 0.0)
 	_ease_fov(delta, DIVE_FOV_DIP)
 	low_stance = true
 	pose_kind = "dive"
 	pose_weight = move_toward(pose_weight, 1.0, delta / DIVE_POSE_IN)
-	if _dive_age > 1.15:
+	if _dive_age > 1.35:
 		_land_dive(up)
 	return {"override": true, "tangent": planar, "radial": radial, "crouching": true, "sprinting": false}
 
@@ -537,19 +554,29 @@ func _tick_dive_skid(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
 	var planar: Vector3 = body.velocity.slide(up)
 	planar = planar.move_toward(Vector3.ZERO, (float(body.SPRINT_SPEED) / DIVE_SKID) * delta)
 	var radial: float = 0.0 if body.is_on_floor() else body.velocity.dot(up) - float(body.GRAVITY) * delta
-	_set_capsule_toward(DIVE_HEIGHT, delta, 18.0)
+	_set_capsule_toward(DIVE_HEIGHT, delta, 12.0)
 	_ease_camera(delta, EYE_HEIGHT * (1.0 - DIVE_EYE), 0.0)
 	_ease_fov(delta, DIVE_FOV_DIP * 0.55)
 	low_stance = true
 	pose_kind = "prone"
 	pose_weight = 1.0
-	var moving := wish.length() > 0.18
-	if _dive_age >= DIVE_SKID or (moving and _dive_age >= 0.16):
-		state = Move.DIVE_RECOVER
-		_dive_age = 0.0
-		_recover_left = DIVE_RECOVER_MOVE if moving else DIVE_RECOVER
-		_block_sprint = not moving
+	if _dive_age >= DIVE_SKID:
+		_enter_prone_from_dive()
 	return {"override": true, "tangent": planar, "radial": radial, "crouching": true, "sprinting": false}
+
+
+func _enter_prone_from_dive() -> void:
+	state = Move.NONE
+	_recover_left = 0.0
+	_block_sprint = false
+	low_stance = false
+	_force_crouch = false
+	pose_kind = "prone"
+	pose_weight = 1.0
+	_set_capsule(DIVE_HEIGHT)
+	if body and body.stealth and body.stealth.has_method("enter_prone"):
+		body.stealth.enter_prone()
+	_apply_pose()
 
 
 func _tick_dive_recover(delta: float, up: Vector3, wish: Vector3) -> Dictionary:
@@ -625,15 +652,14 @@ func _stealth_holds_capsule() -> bool:
 
 
 func _can_stand() -> bool:
+	return Clearance.can_rise(body, STAND_HEIGHT)
+
+
+func _stealth_prone() -> bool:
 	if body == null:
-		return true
-	var up: Vector3 = body.up_direction
-	var space := body.get_world_3d().direct_space_state
-	var from := body.global_position + up * (SLIDE_HEIGHT * 0.5)
-	var to := body.global_position + up * (STAND_HEIGHT + 0.04)
-	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-	query.exclude = [body.get_rid()]
-	return space.intersect_ray(query).is_empty()
+		return false
+	var pose: Variant = body.get("stealth")
+	return pose != null and pose.has_method("is_prone") and bool(pose.is_prone())
 
 
 func _set_capsule(height: float) -> void:

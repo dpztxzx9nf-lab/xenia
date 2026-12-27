@@ -150,6 +150,9 @@ func leak() -> Dictionary:
 			continue
 		if way is Pane:
 			_weigh(best, 1.0 if way.broken else THROUGH_GLASS, way.aim_center(), planks)
+		elif way.get("sealed") != null:
+			if not way.sealed:
+				_weigh(best, 1.0, way.aim_center(), planks)
 		elif way.state != Door.State.SHUT:
 			_weigh(best, 1.0, way.aim_center(), planks)
 	return best

@@ -290,10 +290,20 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	var target := _in_reach() if free else null
 	if target == null:
+		if free:
+			for building in buildings:
+				if building.ladder and building.ladder.try_walk_up(_player):
+					hud.offer(_jump_name(), "Let Go")
+					_offered = building.ladder
+					return
 		hud.offer("", "")
 		_offered = null
 		return
 	hud.offer(key, words_for(target))
+	if target is Ladder and (target as Ladder).try_walk_up(_player):
+		hud.offer(_jump_name(), "Let Go")
+		_offered = target
+		return
 	if pressed and target == _offered:
 		use(target)
 		hud.offer("", "")
@@ -369,7 +379,7 @@ func _raise_shells() -> void:
 		var fake: Variant = get_parent().get("no_fake")
 		if fake:
 			for circuit in room.circuits:
-				circuit.watch([fake.panes, fake.doors])
+				circuit.watch([fake.panes, fake.doors, fake.boarded])
 
 
 ## A charge took a piece this wide out of an inside wall.

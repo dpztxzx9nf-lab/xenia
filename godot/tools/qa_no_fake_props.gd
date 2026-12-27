@@ -173,6 +173,8 @@ var _seals := {&"boards": 0, &"steel": 0}
 
 func _check_seal(id: StringName, built: PoiBuilder, row: Dictionary) -> void:
 	_seals[row["seal"]] += 1
+	if row.get("live", false):
+		return  # The live world hangs the boards or the plate.
 	var into: Transform3D = (row["xf"] as Transform3D).affine_inverse()
 	var size: Vector2 = row["size"]
 	# Corners of planks and plate that stand proud of the door, by how high they are.

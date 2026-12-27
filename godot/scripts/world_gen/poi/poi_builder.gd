@@ -139,6 +139,11 @@ func group(named: StringName) -> void:
 	_group = named
 
 
+## The name of what is being drawn now.
+func current_group() -> StringName:
+	return _group
+
+
 ## Switch tier and say which one it was, to put it back afterwards.
 func use(next: Tier) -> Tier:
 	var was := tier
@@ -237,6 +242,12 @@ func fix_panes() -> void:
 		else:
 			var size: Vector2 = made["size"]
 			solids.append({"group": made["group"], "xf": xf.translated_local(Vector3.UP * size.y * 0.5), "size": Vector3(size.x, size.y, 0.06)})
+	for made in openings:
+		if made["kind"] != &"sealed" or not made.get("live", false):
+			continue
+		var xf: Transform3D = made["xf"]
+		var size: Vector2 = made["size"]
+		solids.append({"group": made["group"], "xf": xf.translated_local(Vector3.UP * size.y * 0.5), "size": Vector3(size.x, size.y, 0.12)})
 
 
 ## A square bar between two places.

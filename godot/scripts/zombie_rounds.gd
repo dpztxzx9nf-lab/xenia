@@ -735,7 +735,7 @@ func _show_summary(over: bool) -> void:
 		_menu.offset_bottom = box.y * 0.5
 		_summary.visible = over
 		_menu_detail.visible = not over
-		_back_button.text = "BACK TO LOBBY" if not over or Net.is_online() else "[ESC]   BACK TO LOCAL GAMES"
+		_back_button.text = "BACK TO LOBBY" if not over or Net.is_online() else "[ESC]   BACK TO LOBBY"
 	if not over:
 		return
 	_menu_title.text = "RUN SUMMARY"
@@ -765,7 +765,7 @@ func _leave_match() -> void:
 	Net.leave()
 	Boot.map_open = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file("res://scenes/range_select.tscn")
+	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
 
 
 func _phase_text() -> String:

@@ -997,6 +997,10 @@ const HIP_BOB := 0.45  # The clips bounce more than a person does.
 
 
 func set_move_tech_pose(kind: String, weight: float) -> void:
+	if kind == "" or weight <= 0.001:
+		_move_tech_kind = ""
+		_move_tech_weight = 0.0
+		return
 	_move_tech_kind = kind
 	_move_tech_weight = clampf(weight, 0.0, 1.0)
 
@@ -1389,11 +1393,14 @@ func warp_climb(ledge: Dictionary, progress: float) -> void:
 
 
 func _is_mocap_move_tech() -> bool:
-	return _src2 != null and _anim2 != null and _move_tech_weight > 0.001 and _move_tech_kind in ["slide", "vault", "mantle"] and _hit_left <= 0.0 and not _downed
+	# Slide stays on the procedural pose: the UAL2 slide clip drops the pelvis onto the floor.
+	return _src2 != null and _anim2 != null and _move_tech_weight > 0.001 and _move_tech_kind in ["vault", "mantle"] and _hit_left <= 0.0 and not _downed
 
 
 func _tick_mocap_move_tech(delta: float) -> void:
 	if not _is_mocap_move_tech():
+		if _mocap_tech_kind != "" and _anim2:
+			_anim2.speed_scale = 1.0
 		_mocap_tech_kind = ""
 		_mocap_tech_time = 0.0
 		return

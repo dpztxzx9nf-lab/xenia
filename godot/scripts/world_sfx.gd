@@ -17,6 +17,8 @@ const GROAN_GAP_MS := 420
 const GROAN_VOICES := 3
 const IMPACT_GAP_MS := 35
 const SHELL_GAP_MS := 28
+const SURFACE_VOICES := 6
+const MIX := 22050
 const AMBIENCE_DB := -24.0
 # The open world has its own, in region_ambience.gd.
 const OUTDOOR_SCENES := [
@@ -112,6 +114,10 @@ var _last_groan_ms := -10000
 var _groan_playing := 0
 var _last_impact_ms := -10000
 var _last_shell_ms := -10000
+var _surface_clips: Dictionary = {}
+var _pool_surface: Array[AudioStreamPlayer3D] = []
+var _next_surface := 0
+var _casing_clips: Dictionary = {}
 var _scene_path := ""
 var _course_scene: Node
 
@@ -123,6 +129,7 @@ func _ready() -> void:
 	guard_mix()
 	_load_clips()
 	_build_pools()
+	_warm_surface()
 	_ambience = AudioStreamPlayer.new()
 	_ambience.name = "FieldAmbience"
 	_ambience.bus = effects_bus()
@@ -278,8 +285,18 @@ func play_impact(kind: String, at: Vector3) -> void:
 		return
 	_last_impact_ms = now
 	match kind:
-		"steel":
-			play_3d("impact_steel", at, -7.0, 56.0, 10.0)
+		"steel", "metal":
+			_play_surface("metal", at, -7.0, 56.0, 10.0)
+		"wood":
+			_play_surface("wood", at, -9.0, 38.0, 7.0)
+		"concrete":
+			_play_surface("concrete", at, -8.5, 42.0, 8.0)
+		"asphalt":
+			_play_surface("asphalt", at, -8.2, 44.0, 8.0)
+		"glass":
+			_play_surface("glass", at, -7.4, 48.0, 9.0)
+		"grass":
+			_play_surface("grass", at, -12.0, 30.0, 6.0)
 		"flesh":
 			play_3d("impact_flesh", at, -8.5, 38.0, 7.0)
 		"kevlar":
@@ -291,18 +308,30 @@ func play_impact(kind: String, at: Vector3) -> void:
 		"headshot":
 			play_3d("impact_headshot", at, -6.5, 42.0, 7.5)
 		_:
-			play_3d("impact_dirt", at, -11.0, 36.0, 7.0)
+			_play_surface("dirt", at, -11.0, 36.0, 7.0)
 
 
 ## An empty case landing. A plastic hull knocks instead of ringing, and a fat case sounds lower.
 func play_shell(at: Vector3, hull: bool = false, girth: float = 0.005, again: bool = false) -> void:
+	if silent:
+		return
 	var now := Time.get_ticks_msec()
 	if now - _last_shell_ms < SHELL_GAP_MS:
 		return
 	_last_shell_ms = now
-	var voice := play_3d("shell_hull" if hull else "shell_clink", at, (-16.5 if hull else -18.5) - (6.0 if again else 0.0), 16.0, 3.4)
-	if voice:
-		voice.pitch_scale *= (1.0 if hull else clampf(pow(0.005 / maxf(girth, 0.001), 0.35), 0.72, 1.10)) * (1.08 if again else 1.0)
+	var ground := _shell_surface(at)
+	var clip := _casing_clip(hull, ground, again)
+	var voice := _take_surface()
+	_start_3d(voice, clip, at, (-16.5 if hull else -18.5) - (6.0 if again else 0.0), 16.0, 3.4)
+	voice.pitch_scale *= (1.0 if hull else clampf(pow(0.005 / maxf(girth, 0.001), 0.35), 0.72, 1.10)) * (1.08 if again else 1.0)
+
+
+func surface_clip(kind: String) -> AudioStreamWAV:
+	return _surface_stream(kind)
+
+
+func casing_clip(hull: bool = false, ground: String = "concrete") -> AudioStreamWAV:
+	return _casing_clip(hull, ground, false)
 
 
 func zombie_groan(at: Vector3) -> bool:
@@ -480,6 +509,14 @@ func _build_pools() -> void:
 		voice.panning_strength = 0.85
 		add_child(voice)
 		(_pool_3d if i < POOL_3D else (_pool_moves if i < POOL_3D + POOL_MOVES else _pool_feet)).append(voice)
+	for i in SURFACE_VOICES:
+		var voice := AudioStreamPlayer3D.new()
+		voice.name = "WorldSfxSurface_%d" % i
+		voice.bus = effects_bus()
+		voice.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		voice.max_db = 0.0
+		add_child(voice)
+		_pool_surface.append(voice)
 	for i in POOL_2D:
 		var voice := AudioStreamPlayer.new()
 		voice.name = "WorldSfx2D_%d" % i
@@ -533,6 +570,140 @@ func _take_2d() -> AudioStreamPlayer:
 
 func effects_bus() -> StringName:
 	return &"Effects" if AudioServer.get_bus_index("Effects") >= 0 else &"Master"
+
+
+func _play_surface(kind: String, at: Vector3, volume_db: float, reach: float, size: float) -> void:
+	if silent:
+		return
+	_start_3d(_take_surface(), _surface_stream(kind), at, volume_db, reach, size)
+
+
+func _take_surface() -> AudioStreamPlayer3D:
+	if _pool_surface.is_empty():
+		for i in SURFACE_VOICES:
+			var voice := AudioStreamPlayer3D.new()
+			voice.name = "WorldSfxSurface_%d" % i
+			voice.bus = effects_bus()
+			add_child(voice)
+			_pool_surface.append(voice)
+	for i in SURFACE_VOICES:
+		var index := (_next_surface + i) % SURFACE_VOICES
+		if not _pool_surface[index].playing:
+			_next_surface = (index + 1) % SURFACE_VOICES
+			return _pool_surface[index]
+	var stolen := _pool_surface[_next_surface]
+	_next_surface = (_next_surface + 1) % SURFACE_VOICES
+	stolen.stop()
+	return stolen
+
+
+func _warm_surface() -> void:
+	for kind in ["metal", "wood", "concrete", "asphalt", "glass", "dirt", "grass"]:
+		_surface_stream(kind)
+	_casing_clip(false, "concrete", false)
+	_casing_clip(true, "dirt", false)
+
+
+func _surface_stream(kind: String) -> AudioStreamWAV:
+	var look := kind if kind in ["metal", "wood", "concrete", "asphalt", "glass", "dirt", "grass"] else "dirt"
+	if not _surface_clips.has(look):
+		_surface_clips[look] = _make_surface(look)
+	return _surface_clips[look]
+
+
+func _casing_clip(hull: bool, ground: String, again: bool) -> AudioStreamWAV:
+	var key := "%s_%s_%s" % ["hull" if hull else "brass", ground, "again" if again else "first"]
+	if not _casing_clips.has(key):
+		_casing_clips[key] = _make_casing(hull, ground, again)
+	return _casing_clips[key]
+
+
+func _shell_surface(at: Vector3) -> String:
+	var space := get_viewport().get_world_3d().direct_space_state if get_viewport() and get_viewport().get_world_3d() else null
+	if space:
+		var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.12, at - Vector3.UP * 0.8, 1)
+		var ray := space.intersect_ray(query)
+		if not ray.is_empty():
+			var found := _classify(ray.get("collider"), at)
+			if found != "":
+				return found
+	return _open_world_surface(at)
+
+
+func _make_surface(kind: String) -> AudioStreamWAV:
+	var plan := {
+		"metal": {"long": 0.28, "tones": [[1980.0, 0.34, 12.0], [3260.0, 0.16, 16.0], [240.0, 0.22, 20.0]], "noise": [0.28, 0.10, 70.0]},
+		"wood": {"long": 0.20, "tones": [[188.0, 0.48, 16.0], [430.0, 0.18, 24.0]], "noise": [0.52, 0.38, 50.0]},
+		"concrete": {"long": 0.18, "tones": [[230.0, 0.34, 18.0], [1380.0, 0.14, 32.0]], "noise": [0.62, 0.18, 56.0]},
+		"asphalt": {"long": 0.16, "tones": [[270.0, 0.28, 20.0], [1640.0, 0.16, 36.0]], "noise": [0.66, 0.14, 62.0]},
+		"glass": {"long": 0.30, "tones": [[3420.0, 0.22, 16.0], [4580.0, 0.14, 18.0], [2740.0, 0.10, 14.0]], "noise": [0.58, 0.05, 40.0]},
+		"dirt": {"long": 0.16, "tones": [[88.0, 0.34, 18.0]], "noise": [0.62, 0.72, 36.0]},
+		"grass": {"long": 0.15, "tones": [[74.0, 0.24, 20.0]], "noise": [0.56, 0.80, 32.0]},
+	}
+	var spec: Dictionary = plan[kind]
+	var count := int(float(spec["long"]) * MIX)
+	var wave := PackedFloat32Array()
+	wave.resize(count)
+	for tone: Array in spec["tones"]:
+		var pitch: float = tone[0]
+		var loud: float = tone[1]
+		var fade := exp(-float(tone[2]) / MIX)
+		var turn := 0.0
+		for i in count:
+			wave[i] += sin(turn) * loud
+			turn += TAU * pitch / MIX
+			loud *= fade
+			if loud < 0.0004:
+				break
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 70 + kind.hash()
+	var noise: Array = spec["noise"]
+	var held := 0.0
+	var n_loud: float = noise[0]
+	var dull: float = noise[1]
+	var n_fade := exp(-float(noise[2]) / MIX)
+	for i in count:
+		held = lerpf(dice.randf_range(-1.0, 1.0), held, dull)
+		wave[i] += held * n_loud
+		n_loud *= n_fade
+	return _wav_from(wave)
+
+
+func _make_casing(hull: bool, ground: String, again: bool) -> AudioStreamWAV:
+	var hard := ground in ["metal", "concrete", "asphalt"]
+	var seconds := 0.16 if again else 0.12
+	var count := int(seconds * MIX)
+	var wave := PackedFloat32Array()
+	wave.resize(count)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 19 + ground.hash() + int(hull) * 7 + int(again)
+	var ping := 0.0 if hull else (2480.0 if hard else 1640.0)
+	var thud := 180.0 if hull else (420.0 if hard else 140.0)
+	var held := 0.0
+	for i in count:
+		var t := float(i) / float(MIX)
+		held = lerpf(dice.randf_range(-1.0, 1.0), held, 0.2 if hull else 0.08)
+		var ring := 0.0 if hull else sin(t * ping * TAU) * exp(-t * (18.0 if hard else 26.0)) * 0.34
+		var knock := sin(t * thud * TAU) * exp(-t * 28.0) * (0.42 if hull else 0.22)
+		var grit := held * exp(-t * (22.0 if hard else 16.0)) * (0.28 if hard else 0.40)
+		wave[i] = ring + knock + grit
+	return _wav_from(wave)
+
+
+func _wav_from(wave: PackedFloat32Array) -> AudioStreamWAV:
+	var bytes := PackedByteArray()
+	bytes.resize(wave.size() * 2)
+	var peak := 0.0
+	for sample in wave:
+		peak = maxf(peak, absf(sample))
+	var gain := minf(1.0, 0.9 / maxf(peak, 0.001))
+	for i in wave.size():
+		bytes.encode_s16(i * 2, int(wave[i] * gain * minf(float(wave.size() - i) / 80.0, 1.0) * 32767.0))
+	var made := AudioStreamWAV.new()
+	made.format = AudioStreamWAV.FORMAT_16_BITS
+	made.mix_rate = MIX
+	made.data = bytes
+	return made
 
 
 ## The timed challenges run themselves. A listener follows each one and voices what happens.

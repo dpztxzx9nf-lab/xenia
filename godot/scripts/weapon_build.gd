@@ -104,6 +104,8 @@ const OPTICS := {
 	"magnifier": {"model": "optic_holo", "line": 0.0325, "span": Vector2(-0.125, 0.400), "eye": 0.072, "zoom": 2.4, "time": 0.29, "type": "holo",
 		"glass": [Vector2(0.0200, 0.0330), 0.0322, 0.0248, 0.0035], "mark": ["holo", 0.0165, Color(1.0, 0.06, 0.03)]},
 	"scope": {"model": "optic_hunt", "line": 0.0285, "span": Vector2(-0.105, 0.195), "eye": 0.090, "zoom": 4.0, "time": 0.34, "type": "scope", "scope": "duplex"},
+	# Only the Black Market sells this one, so it is not among the parts of the bench.
+	"acog": {"model": "optic_hunt", "line": 0.0285, "span": Vector2(-0.057, 0.078), "eye": 0.090, "zoom": 3.5, "time": 0.28, "type": "scope", "scope": "horseshoe"},
 	"marksman": {"model": "optic_long", "line": 0.0345, "span": Vector2(-0.045, 0.345), "eye": 0.090, "zoom": 6.0, "time": 0.42, "type": "scope", "scope": "fine"},
 }
 
@@ -303,12 +305,16 @@ func extended_size(base: int) -> int:
 
 
 func mag_size(kind: String, base: int) -> int:
+	if Mods.has(kind, Mods.LONG_MAG):
+		return maxi(base + 2, roundi(base * Mods.LONG_MAG_SIZE))
 	if worn_id(kind, "magazine") != "extended" and not Mods.has(kind, Mods.DRUM):
 		return base
 	return extended_size(base)
 
 
 func reload_scale(kind: String) -> float:
+	if Mods.has(kind, Mods.LONG_MAG):
+		return Mods.LONG_MAG_RELOAD
 	return 1.08 if worn_id(kind, "magazine") == "extended" else 1.0
 
 
@@ -338,7 +344,7 @@ func spread_scale(kind: String) -> float:
 			scale *= 0.88
 		"angled":
 			scale *= 0.96
-	if part_id(kind, "side") == "laser":
+	if worn_id(kind, "side") == "laser":
 		scale *= 0.94
 	return scale
 

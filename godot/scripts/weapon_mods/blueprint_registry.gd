@@ -1,5 +1,6 @@
 extends RefCounted
-## The six weapon blueprints: what each costs, what it bolts onto, which parts of the weapon it
+## The six weapon blueprints, and the rare parts that only a Black Market stall sells ready
+## built: what each costs, what it bolts onto, which parts of the weapon it
 ## takes the place of and what it does. Nothing here knows the player, so anything can ask it.
 ##
 ## `fitted` is what the player of the open world has on their weapons right now. Only
@@ -16,6 +17,14 @@ const OPTIC := "thermal_optic"
 const CAN := "suppressor_can"
 
 const ORDER: Array[String] = [COIL, TORCH, BARBS, DRUM, OPTIC, CAN]
+
+const ACOG := "acog_sight"
+const RAIL := "rail_combo"
+const LONG_MAG := "long_mag"
+
+## No blueprint teaches these, and no bench builds them.
+const MARKET: Array[String] = [ACOG, RAIL, LONG_MAG]
+const ALL: Array[String] = [COIL, TORCH, BARBS, DRUM, OPTIC, CAN, ACOG, RAIL, LONG_MAG]
 
 ## `price` buys the blueprint, `craft` builds the part for one weapon. Both are [Cash, Scrap].
 ## `takes` are the places on the weapon it needs. Two mods cannot share one.
@@ -44,16 +53,32 @@ const SPECS := {
 		"takes": ["muzzle"], "price": [200, 32], "craft": [90, 26],
 		"blurb": "A thick can of matte steel.",
 		"effect": "Zombies hear shots from only a fifth of the distance."},
+	ACOG: {"label": "ACOG Combat Optic", "short": "ACOG 3.5X", "tint": Color("7FD0FF"), "melee": false,
+		"takes": ["optic"], "price": [0, 0], "craft": [0, 0],
+		"blurb": "A short fixed scope with a lit horseshoe.",
+		"effect": "3.5x zoom with a clean, lit reticle. Raises faster than a full scope."},
+	RAIL: {"label": "Rail Light & Laser", "short": "LIGHT + LASER", "tint": Color("8CFF9E"), "melee": false,
+		"takes": ["side"], "price": [0, 0], "craft": [0, 0],
+		"blurb": "A weapon light and a green laser on one mount.",
+		"effect": "Lights dark rooms and tightens hip fire. O switches it off."},
+	LONG_MAG: {"label": "Smuggler's Long Magazine", "short": "LONG MAG", "tint": Color("E6C36A"), "melee": false,
+		"takes": ["magazine"], "price": [0, 0], "craft": [0, 0],
+		"blurb": "A magazine with a welded double extension.",
+		"effect": "+60% magazine. Reloads 15% slower."},
 }
 
 const RECOIL := 0.78  # On top of what a compensator does.
 const AIM_TIME := 0.70
 const HEADSHOT := 1.25
 const HUSH := 0.5  # Of what is left behind an ordinary suppressor.
+const LONG_MAG_SIZE := 1.6
+const LONG_MAG_RELOAD := 1.15
+const LONG_MAG_REACH := 1.75  # Against an ordinary extended magazine.
 const AMBER := Color(1.0, 0.36, 0.04)
 
 ## The Gunsmith part each stands in for, so that the model makes room for it.
-const STANDS_FOR := {DRUM: {"muzzle": "compensator", "magazine": "standard"}, CAN: {"muzzle": "suppressor"}}
+const STANDS_FOR := {DRUM: {"muzzle": "compensator", "magazine": "standard"}, CAN: {"muzzle": "suppressor"},
+	ACOG: {"optic": "acog"}, RAIL: {"side": "laser"}, LONG_MAG: {"magazine": "extended"}}
 const SIGHTS: Array[String] = ["holo", "reflex", "red_dot"]
 
 ## Weapon -> the ids fitted to it.
@@ -86,6 +111,12 @@ static func fits(kind: String, id: String) -> bool:
 			return "muzzle" in gun["slots"] and gun.has("mag")
 		CAN:
 			return "muzzle" in gun["slots"]
+		ACOG:
+			return "scope" in gun["optics"]
+		RAIL:
+			return gun.has("side")
+		LONG_MAG:
+			return gun.has("mag")
 	return sight_for(kind) != ""
 
 

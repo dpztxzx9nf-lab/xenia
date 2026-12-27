@@ -216,5 +216,9 @@ func hurt_by(from: Vector3) -> void:
 	Audio.play("whine", global_position + Vector3.UP * 0.6)
 
 
+func called() -> String:
+	return "Hound" if coat == "hound" else "Blighted Wolf"
+
+
 func yields() -> Dictionary:
-	return {"venison": 2 if coat == "hound" else 1, "scrap": 8, "hide": "Infected Pelt"}
+	return {"venison": 2 if coat == "hound" else 1, "scrap": 8, "hide": "Infected Pelt", "pelt": "infected_pelt"}

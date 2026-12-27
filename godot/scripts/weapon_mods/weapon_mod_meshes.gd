@@ -13,6 +13,7 @@ const GLOW := preload("res://scripts/weapon_mods/mod_glow.gdshader")
 const NODES := {
 	Registry.COIL: "BatteryCoil", Registry.TORCH: "TorchEdge", Registry.BARBS: "BarbedRig",
 	Registry.DRUM: "HeavyCompensator", Registry.OPTIC: "ThermalOptic", Registry.CAN: "SuppressorCanister",
+	Registry.ACOG: "AcogHousing", Registry.RAIL: "RailLight", Registry.LONG_MAG: "LongMagazine",
 }
 const DRUM_NODE := "ExtendedDrum"
 
@@ -99,6 +100,12 @@ static func fit_gun(rifle: Node3D, model: Node3D, kind: String, build: Dictionar
 				_fit_muzzle(rifle, root, kind, gun, id)
 			Registry.OPTIC:
 				_fit_hood(parts["action"] if gun.get("slide", false) else root, kind, gun, String(build["optic"]))
+			Registry.ACOG:
+				_fit_acog(root, kind, gun)
+			Registry.RAIL:
+				_fit_rail_light(rifle, root, gun, int(build["side_slot"]))
+			Registry.LONG_MAG:
+				_fit_long_mag(root, kind, gun, build, parts.get("mag"))
 
 
 static func _take_off(root: Node3D, what: NodePath) -> void:
@@ -564,3 +571,80 @@ static func _emitter(m: Kit, glass: Array) -> void:
 	var w := float(glass[1]) * 0.5 + 0.0050
 	m.box(Vector3(c.x + 0.0152, c.y * 0.62, w + 0.0072), Vector3(0.0012, 0.0070, 0.0050), 0.0003)
 	m.box(Vector3(c.x - 0.0152, c.y * 0.62, w + 0.0090), Vector3(0.0012, 0.0036, 0.0036), 0.0003)
+
+
+# --- What the Black Market sells ----------------------------------------------
+
+## A short prism scope in place of the long one whose seat it takes. Its axis is where that one's
+## was, so the eye still looks straight down it.
+static func _fit_acog(root: Node3D, kind: String, gun: Dictionary) -> void:
+	_take_off(root.get_parent() as Node3D, ^"Optic")
+	var seat := Sockets.seat(kind, "acog")
+	var shell := _solid(root, NODES[Registry.ACOG], _made("acog", _acog), Vector3(seat.x, seat.y, 0.0), float(gun["scale"]))
+	_hot(shell, "Fibre", _made("fibre", _fibre), RED, HOOD_GLOW)
+
+
+static func _acog(m: Kit) -> void:
+	const AXIS := 0.0285
+	# The clamp on the rail, then the forged body that everything sits in.
+	m.paint = MATTE
+	m.box(Vector3(0.0, 0.0030, 0.0), Vector3(0.0620, 0.0100, 0.0300), 0.0014)
+	m.box(Vector3(0.0, 0.0130, 0.0), Vector3(0.0460, 0.0120, 0.0150), 0.0016)
+	m.box(Vector3(-0.0060, AXIS, 0.0), Vector3(0.0560, 0.0320, 0.0300), 0.0050)
+	m.paint = BRIGHT
+	for x: float in [-0.0190, 0.0190]:
+		_rod(m, Vector3(x, 0.0030, 0.0140), Vector3(x, 0.0030, 0.0225), 0.0052, 0.0048, 12)
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, AXIS, 0.0))
+	m.paint = MATTE
+	m.lathe([Vector2(0.0180, 0.0130), Vector2(0.0300, 0.0178), Vector2(0.0700, 0.0194), Vector2(0.0760, 0.0194), Vector2(0.0780, 0.0180), Vector2(0.0780, 0.0164)], 28)
+	m.lathe([Vector2(0.0780, 0.0164), Vector2(0.0650, 0.0160)], 28)
+	m.lathe([Vector2(-0.0570, 0.0130), Vector2(-0.0560, 0.0150), Vector2(-0.0420, 0.0150), Vector2(-0.0320, 0.0138)], 28)
+	m.lathe([Vector2(-0.0500, 0.0118), Vector2(-0.0570, 0.0130)], 28)
+	m.paint = Kit.LENS
+	m.lathe([Vector2(0.0650, 0.0160), Vector2(0.0660, 0.0)], 24)
+	m.lathe([Vector2(-0.0510, 0.0), Vector2(-0.0500, 0.0118)], 24)
+	m.place = Transform3D.IDENTITY
+	# Caps over the two adjusting screws.
+	m.paint = Kit.SLATE
+	_rod(m, Vector3(-0.0130, AXIS + 0.0150, 0.0), Vector3(-0.0130, AXIS + 0.0230, 0.0), 0.0074, 0.0068, 14)
+	_rod(m, Vector3(-0.0130, AXIS, 0.0145), Vector3(-0.0130, AXIS, 0.0220), 0.0070, 0.0064, 14)
+
+
+## The strip along the top that lights the reticle.
+static func _fibre(m: Kit) -> void:
+	m.box(Vector3(0.0210, 0.0466, 0.0), Vector3(0.0380, 0.0030, 0.0040), 0.0008)
+
+
+## A small light under the laser that stands in for the pair, on the same mount.
+static func _fit_rail_light(rifle: Node3D, root: Node3D, gun: Dictionary, slot: int) -> void:
+	var laser := root.get_node_or_null(^"LaserModule") as Node3D
+	if laser == null:
+		return
+	_solid(laser, NODES[Registry.RAIL], _made("rail_light", _rail_light), Vector3.ZERO)
+	Attachments.add_lamp(rifle, root, Attachments.side_place(gun, slot), float(gun["scale"]))
+
+
+static func _rail_light(m: Kit) -> void:
+	m.paint = MATTE
+	m.box(Vector3(-0.004, -0.0325, 0.0), Vector3(0.0300, 0.0090, 0.0150), 0.0014)
+	m.place = Transform3D(Basis.IDENTITY, Vector3(0.0, -0.0425, 0.0))
+	m.paint = Kit.SLATE
+	m.lathe([Vector2(-0.0340, 0.0), Vector2(-0.0340, 0.0090), Vector2(-0.0320, 0.0104), Vector2(0.0140, 0.0104), Vector2(0.0230, 0.0138), Vector2(0.0350, 0.0138), Vector2(0.0364, 0.0126), Vector2(0.0364, 0.0112)], 24)
+	m.paint = BRIGHT
+	m.lathe([Vector2(0.0364, 0.0112), Vector2(0.0300, 0.0080)], 20)
+	m.paint = Kit.LAMP
+	m.lathe([Vector2(0.0300, 0.0080), Vector2(0.0306, 0.0)], 16)
+	m.place = Transform3D.IDENTITY
+
+
+## The extension that stood in for it, but nearly twice as long. It leaves and comes back with
+## the magazine on a reload.
+static func _fit_long_mag(root: Node3D, kind: String, gun: Dictionary, build: Dictionary, mag: MeshInstance3D) -> void:
+	var holder: Node3D = mag if mag else root
+	_take_off(holder, ^"Extension")
+	var shape: Dictionary = (gun["mag"] as Dictionary).duplicate()
+	shape["reach"] = float(shape["reach"]) * Registry.LONG_MAG_REACH
+	var key := "long_mag" + kind
+	if not _meshes.has(key):
+		_meshes[key] = Attachments._extension(shape, float(gun["scale"]))
+	Attachments._add(holder, NODES[Registry.LONG_MAG], Attachments._painted(_meshes[key], kind, build))

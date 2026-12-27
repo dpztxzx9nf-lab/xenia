@@ -500,6 +500,7 @@ func _furnish() -> void:
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
+	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)

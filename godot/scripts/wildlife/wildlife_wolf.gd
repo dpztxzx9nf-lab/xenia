@@ -245,4 +245,4 @@ func hurt_by(from: Vector3) -> void:
 
 
 func yields() -> Dictionary:
-	return {"venison": 0, "scrap": 9, "hide": "Wolf Pelt"}
+	return {"venison": 0, "scrap": 9, "hide": "Wolf Pelt", "pelt": "wolf_pelt"}

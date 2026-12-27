@@ -28,7 +28,7 @@ static func read(owner: String) -> Dictionary:
 	var row: Variant = _owners().get(owner)
 	var data: Dictionary = row if row is Dictionary else {}
 	var unlocked: Array[String] = []
-	for id in Registry.ORDER:
+	for id in Registry.ALL:
 		if id in _list(data.get("unlocked")):
 			unlocked.append(id)
 	var crafted := {}
@@ -36,7 +36,7 @@ static func read(owner: String) -> Dictionary:
 	for kind in Weapons.ORDER:
 		var built: Array[String] = []
 		var worn: Array[String] = []
-		for id in Registry.ORDER:
+		for id in Registry.ALL:
 			if not Registry.fits(kind, id) or id not in _of(data.get("crafted"), kind):
 				continue
 			built.append(id)

@@ -87,6 +87,11 @@ func tick(delta: float) -> void:
 		rig.pose(delta)
 
 
+## What the prompt calls it.
+func called() -> String:
+	return coat.capitalize()
+
+
 ## The mind of each kind.
 func think(_delta: float) -> void:
 	pass

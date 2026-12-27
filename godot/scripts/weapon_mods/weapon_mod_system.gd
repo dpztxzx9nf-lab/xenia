@@ -14,6 +14,7 @@ const Meshes := preload("res://scripts/weapon_mods/weapon_mod_meshes.gd")
 const Blueprint := preload("res://scripts/weapon_mods/blueprint_pickup.gd")
 const Hud := preload("res://scripts/weapon_mods/weapon_mod_hud.gd")
 const Spark := preload("res://scripts/weapon_mods/spark_arc.gd")
+const RailSwitch := preload("res://scripts/weapon_mods/rail_switch.gd")
 const CrateMeshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
@@ -49,6 +50,7 @@ const ZAP_NOISE := 16.0
 const SNAG_AFTER := 0.75  # A barbed smash tears free this much later, and stops them again.
 const SNAG_HURT := 0.10
 const FX_WITHIN := 90.0
+const RAIL_KEY := KEY_O
 
 var unlocked: Array[String] = []
 var crafted: Dictionary = {}  # weapon -> [id]
@@ -107,6 +109,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	RailSwitch.on = true
 	# The mods stay in the open world.
 	if is_same(Registry.fitted, equipped):
 		Registry.fitted = {}
@@ -168,6 +171,45 @@ func craft(kind: String, id: String) -> bool:
 	crafted[kind].append(id)
 	Sounds.play("build", _player.global_position)
 	return fit(kind, id)
+
+
+## A part that somebody else has built and been paid for, bolted straight on.
+func grant_built(kind: String, id: String) -> bool:
+	if built(kind, id) or not Registry.fits(kind, id):
+		return false
+	if not crafted.has(kind):
+		crafted[kind] = [] as Array[String]
+	crafted[kind].append(id)
+	Sounds.play("build", _player.global_position)
+	return fit(kind, id)
+
+
+## Whether the weapon in hand carries a laser or a light.
+func has_rail_device() -> bool:
+	var side := WeaponBuild.worn_id(String(_player.weapon), "side")
+	return side != "" and side != "none"
+
+
+func switch_rail(state: bool) -> void:
+	RailSwitch.throw(get_tree(), _player, state)
+
+
+## O on the keyboard. On a controller the D-pad button of the flashlight switches the lights on
+## the weapon along with it.
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo() or not has_rail_device():
+		return
+	var kit := _player.get_node_or_null(^"TacticalFlashlight") as TacticalFlashlight
+	if kit == null or not kit.can_use():
+		return
+	if event is InputEventKey and event.physical_keycode == RAIL_KEY and not (event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
+		switch_rail(not RailSwitch.on)
+		if not WorldSfx.silent:
+			kit._voice.stream = kit._click_on if RailSwitch.on else kit._click_off
+			kit._voice.play()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_DPAD_RIGHT and not Input.is_action_pressed("weapon_aim"):
+		switch_rail(not kit.on)  # The flashlight itself is about to be turned.
 
 
 ## Bolt on something that has been built. Whatever is in its place comes off.

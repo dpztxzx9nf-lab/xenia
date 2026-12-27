@@ -1,6 +1,6 @@
 extends Node3D
 ## The animals of the open world: deer in the meadows, wolves in the deep country, infected
-## predators along the forested edges, crows along the fences and the wires, and the stray dogs,
+## predators along the forested edges, bears in the woods, boars in the brush, rabbits, crows along the fences and the wires, and the stray dogs,
 ## one of which may come along for good.
 ##
 ## Each player's own game keeps its own, as with the crates and the wild plants, and nothing is
@@ -15,6 +15,10 @@ const Animal := preload("res://scripts/wildlife/wild_animal.gd")
 const Deer := preload("res://scripts/wildlife/wildlife_deer.gd")
 const Wolf := preload("res://scripts/wildlife/wildlife_wolf.gd")
 const Infected := preload("res://scripts/wildlife/wildlife_infected.gd")
+const Bear := preload("res://scripts/wildlife/wildlife_bear.gd")
+const Boar := preload("res://scripts/wildlife/wildlife_boar.gd")
+const Rabbit := preload("res://scripts/wildlife/wildlife_rabbit.gd")
+const Goods := preload("res://scripts/wildlife/hunt_goods.gd")
 const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
 const Dog := preload("res://scripts/wildlife/companion_dog.gd")
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
@@ -34,6 +38,10 @@ const STRAY_WAKE := 150.0
 const MOST_DEER := 12
 const MOST_WOLVES := 5
 const MOST_INFECTED := 4
+const MOST_BEARS := 2
+const MOST_BOARS := 4
+const MOST_RABBITS := 6
+const SMALL_WAKE := 95.0  # Nobody sees a rabbit further off than this.
 const MOST_FLOCKS := 14
 const REGROW := 900.0  # Seconds before a hunted herd is whole again.
 const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
@@ -63,6 +71,9 @@ var here := Vector3.ZERO
 var deer: Array[Node3D] = []
 var wolves: Array[Node3D] = []
 var infected: Array[Node3D] = []
+var bears: Array[Node3D] = []
+var boars: Array[Node3D] = []
+var rabbits: Array[Node3D] = []
 var flocks: Array[Dictionary] = []  # {key, birds, fence}
 var strays: Array[Node3D] = []
 var carcasses: Array[Node3D] = []
@@ -70,6 +81,8 @@ var companion: Dog
 var raw_meat := 0
 var cooked_meat := 0
 var hides := 0
+var pelts: Dictionary[String, int] = {}  # Those not sold yet, by their name in hunt_goods.gd.
+var mixed_meat := false  # Some of it is not venison.
 var prompt: LootHud
 var cue: Cue
 
@@ -152,7 +165,7 @@ func advance(delta: float) -> void:
 		_bird_wait = 0.12
 		_raise_perch()
 		_mind_flocks()
-	for herd: Array[Node3D] in [deer, wolves, infected, carcasses, strays]:
+	for herd: Array[Node3D] in [deer, wolves, infected, bears, boars, rabbits, carcasses, strays]:
 		for i in range(herd.size() - 1, -1, -1):
 			var animal: Variant = herd[i]
 			if not is_instance_valid(animal) or animal.is_queued_for_deletion():
@@ -288,6 +301,9 @@ func dog_foes() -> Array[Node3D]:
 	for beast: Variant in infected:
 		if is_instance_valid(beast) and not beast.dead and beast.mood != Infected.Mood.FLEE:
 			found.append(beast)
+	for beast: Variant in bears + boars:
+		if is_instance_valid(beast) and not beast.dead and beast.mood in ([Bear.Mood.WARN, Bear.Mood.CHARGE] if beast is Bear else [Boar.Mood.WARN, Boar.Mood.CHARGE, Boar.Mood.PAST]):
+			found.append(beast)
 	return found
 
 
@@ -361,6 +377,9 @@ func note_death(animal: Node3D) -> void:
 	deer.erase(animal)
 	wolves.erase(animal)
 	infected.erase(animal)
+	bears.erase(animal)
+	boars.erase(animal)
+	rabbits.erase(animal)
 	carcasses.append(animal)
 	if animal is Deer:
 		startle_herd(animal, to_local(animal.hit_from))
@@ -375,7 +394,7 @@ func _mind_cars() -> void:
 	var car: Node3D = world._ridden() if world.has_method("_ridden") else null
 	if car == null or car.velocity.length() < RAM_SPEED:
 		return
-	for herd: Array[Node3D] in [deer, wolves, infected]:
+	for herd: Array[Node3D] in [deer, wolves, infected, bears, boars, rabbits]:
 		for animal: Node3D in herd.duplicate():
 			if not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
 				animal.hit_from = car.global_position
@@ -409,6 +428,25 @@ func add_infected(at: Vector3, hound := false, yaw := 0.0) -> Infected:
 	return one
 
 
+func add_bear(at: Vector3, yaw := 0.0) -> Bear:
+	return _add(Bear.new(), "bear", bears, at, yaw)
+
+
+func add_boar(at: Vector3, yaw := 0.0) -> Boar:
+	return _add(Boar.new(), "boar", boars, at, yaw)
+
+
+func add_rabbit(at: Vector3, yaw := 0.0) -> Rabbit:
+	return _add(Rabbit.new(), "rabbit", rabbits, at, yaw)
+
+
+func _add(one: Animal, coat: String, herd: Array[Node3D], at: Vector3, yaw: float) -> Animal:
+	one.setup(self, coat, at, yaw)
+	add_child(one)
+	herd.append(one)
+	return one
+
+
 func add_flock(key: Variant, tops: Array[Vector3], fence: Node3D = null) -> Dictionary:
 	var birds: Array[Bird] = []
 	for i in tops.size():
@@ -436,7 +474,8 @@ func add_stray(i: int) -> Dog:
 func _raise_near() -> void:
 	for key: Vector3i in _groups.keys():
 		var left := _groups[key].filter(func(one: Variant) -> bool: return is_instance_valid(one) and not one.dead)
-		if left.any(func(one: Node3D) -> bool: return one.position.distance_to(here) < SLEEP):
+		var sleep := SMALL_WAKE + 45.0 if key.z == 6 else SLEEP
+		if left.any(func(one: Node3D) -> bool: return one.position.distance_to(here) < sleep):
 			continue
 		for one: Node3D in left:
 			one.queue_free()
@@ -465,6 +504,18 @@ func _raise_near() -> void:
 		for row in Spawns.infected_near(flat, WAKE):
 			if _raise_group(row, MOST_INFECTED - infected.size()):
 				return
+	if bears.size() < MOST_BEARS:
+		for row in Spawns.bears_near(flat, WAKE):
+			if _raise_group(row, MOST_BEARS - bears.size()):
+				return
+	if boars.size() < MOST_BOARS:
+		for row in Spawns.sounders_near(flat, WAKE):
+			if _raise_group(row, MOST_BOARS - boars.size()):
+				return
+	if rabbits.size() < MOST_RABBITS:
+		for row in Spawns.rabbits_near(flat, SMALL_WAKE):
+			if _raise_group(row, MOST_RABBITS - rabbits.size()):
+				return
 
 
 func _raise_group(row: Dictionary, room: int) -> bool:
@@ -488,6 +539,12 @@ func _raise_group(row: Dictionary, room: int) -> bool:
 			one = add_deer(at, i == 0 and its.randf() < 0.6, its.randf() * TAU)
 		elif key.z == 3:
 			one = add_infected(at, i == 1 or its.randf() < 0.4, its.randf() * TAU)
+		elif key.z == 4:
+			one = add_bear(at, its.randf() * TAU)
+		elif key.z == 5:
+			one = add_boar(at, its.randf() * TAU)
+		elif key.z == 6:
+			one = add_rabbit(at, its.randf() * TAU)
 		else:
 			one = add_wolf(at, its.randf() * TAU)
 		one.set_meta(&"group", key)
@@ -591,7 +648,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				revive_dog()
 		&"dress":
 			var gives: Dictionary = node.yields()
-			prompt.offer(key, "Dress the %s" % ("Deer" if node is Deer else ("Hound" if node is Infected and node.coat == "hound" else ("Blighted Wolf" if node is Infected else "Wolf"))), MEAT_TINT, "Venison and hide" if gives["venison"] > 0 else "Pelt")
+			prompt.offer(key, "Dress the %s" % node.called(), MEAT_TINT, "Pelt" if int(gives["venison"]) <= 0 else ("Meat and hide" if gives.has("meat") else "Venison and hide"))
 			if pressed:
 				dress(node)
 		&"stray":
@@ -630,7 +687,7 @@ func _offer_stray(dog: Dog, key: String, pressed: bool) -> void:
 	if is_instance_valid(companion):
 		prompt.offer(key, "Pet the Stray %s" % dog.coat.capitalize())
 	elif raw_meat + cooked_meat > 0:
-		prompt.offer(key, "Feed the Stray %s" % dog.coat.capitalize(), GREEN, "Venison wins it over at once")
+		prompt.offer(key, "Feed the Stray %s" % dog.coat.capitalize(), GREEN, "%s wins it over at once" % meat_words())
 	else:
 		prompt.offer(key, "Pet the Stray %s" % dog.coat.capitalize(), GREEN, "Trust %d%%" % roundi(dog.trust * 100.0))
 	if not pressed or dog._petted > Dog.PETTING - 0.5:
@@ -709,9 +766,12 @@ func dress(animal: Node3D) -> Dictionary:
 	var gives: Dictionary = animal.yields()
 	var fits := mini(int(gives["venison"]), MOST_MEAT - raw_meat)
 	raw_meat += fits
+	mixed_meat = mixed_meat or fits > 0 and gives.has("meat")
 	hides += 1
+	var pelt: String = gives["pelt"]
+	pelts[pelt] = mini(int(pelts.get(pelt, 0)) + 1, Goods.MOST_PELTS)
 	if fits > 0:
-		say("+%d Raw Venison" % fits, MEAT_TINT)
+		say("+%d Raw %s" % [fits, gives.get("meat", "Venison")], MEAT_TINT)
 	elif int(gives["venison"]) > 0:
 		say("No room for more meat", MEAT_TINT)
 	# Hides are worth Scrap, like everything else that is any use.
@@ -723,6 +783,33 @@ func dress(animal: Node3D) -> Dictionary:
 	return gives
 
 
+func meat_words() -> String:
+	return "Game Meat" if mixed_meat else "Venison"
+
+
+## Take one kind of pelt, or some of the meat, out of the pack to be sold. "raw" and "cooked"
+## are the meat. Returns how many there were to take.
+func hand_over(what: String, count: int) -> int:
+	var had := raw_meat if what == "raw" else (cooked_meat if what == "cooked" else int(pelts.get(what, 0)))
+	var given := clampi(count, 0, had)
+	if given <= 0:
+		return 0
+	match what:
+		"raw":
+			raw_meat -= given
+		"cooked":
+			cooked_meat -= given
+		_:
+			pelts[what] -= given
+	_mind_label()
+	save()
+	return given
+
+
+func _mind_label() -> void:
+	mixed_meat = mixed_meat and raw_meat + cooked_meat > 0
+
+
 ## Something for the dog: raw first, since it does not mind.
 func take_meat() -> bool:
 	if raw_meat > 0:
@@ -731,6 +818,7 @@ func take_meat() -> bool:
 		cooked_meat -= 1
 	else:
 		return false
+	_mind_label()
 	save()
 	return true
 
@@ -738,9 +826,9 @@ func take_meat() -> bool:
 ## What a fire is good for just now, or "". fortification_system.gd asks this as well.
 func fire_words() -> String:
 	if raw_meat > 0:
-		return "Cook Venison  x%d" % raw_meat
+		return "Cook %s  x%d" % [meat_words(), raw_meat]
 	if cooked_meat > 0 and own_health and player.health < player.max_health - 1.0:
-		return "Eat Venison  +%d Health" % int(COOKED_HEALS)
+		return "Eat %s  +%d Health" % [meat_words(), int(COOKED_HEALS)]
 	return ""
 
 
@@ -749,13 +837,14 @@ func use_fire() -> bool:
 		cooked_meat = mini(MOST_MEAT, cooked_meat + raw_meat)
 		raw_meat = 0
 		WorldSfx.play_pickup(player.global_position)
-		say("Venison cooked  x%d" % cooked_meat, MEAT_TINT)
+		say("%s cooked  x%d" % [meat_words(), cooked_meat], MEAT_TINT)
 	elif cooked_meat > 0 and own_health and player.heal(COOKED_HEALS) > 0.0:
 		cooked_meat -= 1
 		if player and player.has_method("act"):
 			player.act("consume")
 		WorldSfx.play_pickup(player.global_position)
 		say("That was good", GREEN)
+		_mind_label()
 	else:
 		return false
 	save()
@@ -765,13 +854,22 @@ func use_fire() -> bool:
 # Keeping
 
 func pack_state() -> Dictionary:
-	return {"dog": companion.pack_state() if is_instance_valid(companion) else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides}
+	return {"dog": companion.pack_state() if is_instance_valid(companion) else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides, "pelts": pelts, "mixed": mixed_meat}
 
 
 func load_state(data: Dictionary) -> void:
 	raw_meat = int(Save.number(data.get("raw"), 0, 0, MOST_MEAT))
 	cooked_meat = int(Save.number(data.get("cooked"), 0, 0, MOST_MEAT))
 	hides = int(Save.number(data.get("hides"), 0, 0, 99999))
+	pelts.clear()
+	var kept_pelts: Variant = data.get("pelts")
+	if kept_pelts is Dictionary:
+		for id: String in Goods.PELTS:
+			var count := int(Save.number(kept_pelts.get(id), 0, 0, Goods.MOST_PELTS))
+			if count > 0:
+				pelts[id] = count
+	mixed_meat = data.get("mixed") == true
+	_mind_label()
 	if is_instance_valid(companion):
 		companion.queue_free()
 	companion = null

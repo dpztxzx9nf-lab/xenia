@@ -1,14 +1,24 @@
 extends Node3D
 ## Walkable Red Mesa gun range in the shared open world: concrete bays, steel pop-up
-## silhouettes at 15/30/50/75 m, a drill console, a live LED scoreboard and a free ammo bench.
+## silhouettes at 15/35/65/100 m, a drill console, a live LED scoreboard and a free ammo bench.
+## mmo_gun_range_upgrade.gd adds the moving rail, the reset lever and the telemetry board.
+
+## One round, or one shell, fired at the range: a {away, head, pellets} for each thing it rang.
+signal shot_judged(landed: Array[Dictionary])
 
 const MeshKit := preload("res://scripts/mmo_arenas/arena_mesh.gd")
+const Build := preload("res://scripts/world_activities/activity_build.gd")
 const Sounds := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
 
 const REACH := 2.4
 const RESET := 1.6
 const DRILL := 30.0
-const DISTANCES: Array[float] = [15.0, 30.0, 50.0, 75.0]
+const DISTANCES: Array[float] = [15.0, 35.0, 65.0, 100.0]
+## Set apart so that from every bay all four can be seen past one another.
+const LANES: Array[float] = [-7.0, 7.0, -5.0, 2.0]
+const LENGTH := 108.0
+const HALF := 9.0
+const EARSHOT := 170.0  # Shots from further off than this are none of the range's business.
 const BODY_POINTS := 100
 const HEAD_POINTS := 150
 
@@ -37,6 +47,9 @@ var _clock := 0.0
 var _shown_shots := 0
 var _shot_scored := false
 var player: Node3D
+## Asked about each impact that is on none of the steel here: (end, collider) -> {} or {head, body}.
+var other_steel: Callable
+var _landed: Array[Dictionary] = []
 
 
 func setup(at: Vector3, facing: float, who: Node3D) -> void:
@@ -51,8 +64,8 @@ func setup(at: Vector3, facing: float, who: Node3D) -> void:
 func _ready() -> void:
 	_build()
 	_paint_board()
-	if player and player.has_signal("net_shot") and not player.net_shot.is_connected(_on_net_shot):
-		player.net_shot.connect(_on_net_shot)
+	if player and player.has_signal("net_shot") and not player.net_shot.is_connected(_on_player_shot):
+		player.net_shot.connect(_on_player_shot)
 
 
 func console_at() -> Vector3:
@@ -141,7 +154,12 @@ func hit_target(index: int, head := false) -> bool:
 	var row: Dictionary = targets[index]
 	if not bool(row["up"]):
 		return false
-	_flip(index)
+	_flip(index, head)
+	count_hit(head)
+	return true
+
+
+func count_hit(head: bool) -> void:
 	hits += 1
 	if head:
 		heads += 1
@@ -150,7 +168,22 @@ func hit_target(index: int, head := false) -> bool:
 		score += BODY_POINTS
 	last_clang = true
 	_paint_board()
+
+
+## Everything upright and the count at nothing, unless a drill is on.
+func reset_targets() -> bool:
+	if mode == Mode.LIVE or mode == Mode.COUNT:
+		return false
+	start_free()
 	return true
+
+
+func status() -> String:
+	return _note.text if _note else ""
+
+
+func in_earshot() -> bool:
+	return player != null and global_position.distance_squared_to(player.global_position) < EARSHOT * EARSHOT
 
 
 func note_shot() -> void:
@@ -198,29 +231,36 @@ func present() -> void:
 
 
 func _build() -> void:
-	MeshKit.slab(self, Vector3(0, 0.06, -38.0), Vector3(18.0, 0.12, 92.0), MeshKit.CONCRETE)
+	var build := Build.new()
+	build.block(Vector3(0, -0.04, (4.8 - LENGTH) * 0.5), Vector3(HALF * 2.0 + 0.4, 0.2, LENGTH + 4.8), MeshKit.CONCRETE)
 	for bay in 4:
 		var x := -6.0 + float(bay) * 4.0
-		MeshKit.slab(self, Vector3(x, 0.14, 2.2), Vector3(3.2, 0.08, 3.4), MeshKit.CONCRETE_DARK)
-		MeshKit.box(self, Vector3(x, 0.55, 3.7), Vector3(3.2, 0.9, 0.16), MeshKit.STEEL_DARK)
-	MeshKit.slab(self, Vector3(0, 1.3, 4.6), Vector3(18.2, 2.6, 0.28), MeshKit.SAND)
+		build.block(Vector3(x, 0.05, 2.2), Vector3(3.2, 0.06, 3.0), MeshKit.CONCRETE_DARK, false)
+		# The firing line. The gaps between the counters lead down the range.
+		build.block(Vector3(x, 0.55, 0.45), Vector3(3.2, 0.9, 0.4), MeshKit.STEEL_DARK)
+		build.block(Vector3(x, 1.03, 0.45), Vector3(3.26, 0.07, 0.5), MeshKit.RUST, false)
+	# Open in the middle, so that it can be walked into.
+	for side: float in [-1.0, 1.0]:
+		build.block(Vector3(side * 5.25, 1.3, 4.6), Vector3(7.7, 2.6, 0.28), MeshKit.SAND)
+		build.block(Vector3(side * 5.25, 2.64, 4.6), Vector3(7.8, 0.12, 0.4), MeshKit.STEEL_DARK, false)
+		build.block(Vector3(side * 4.2, 2.4, 5.4), Vector3(0.22, 4.8, 0.22), MeshKit.STEEL_DARK)
+		build.fence(Vector3(side * HALF, 0, 4.7), Vector3(side * HALF, 0, -LENGTH), 1.8)
+	build.block(Vector3(0, 1.8, -LENGTH), Vector3(HALF * 2.0 + 0.4, 3.6, 0.5), MeshKit.SAND)
 	for i in DISTANCES.size():
 		_raise_target(i, DISTANCES[i])
+		var post := Vector3(signf(LANES[i]) * (HALF - 0.12), 0, -DISTANCES[i])
+		build.block(post + Vector3.UP * 1.5, Vector3(0.12, 3.0, 0.12), MeshKit.STEEL_DARK, false)
+		build.block(post + Vector3(-signf(LANES[i]) * 0.55, 2.6, 0), Vector3(1.5, 0.8, 0.08), MeshKit.CHAR, false)
+		Build.lettering(self, "%d m" % int(DISTANCES[i]), post + Vector3(-signf(LANES[i]) * 0.55, 2.6, 0.06), Basis.IDENTITY, 0.55, MeshKit.CREAM, 160.0)
+	build.commit(self, "concrete")
 	_console_at = Vector3(-2.4, 0.0, 3.4)
 	_bench_at = Vector3(2.6, 0.0, 3.4)
 	MeshKit.kiosk(self, _console_at, MeshKit.AMBER, "RANGE")
 	MeshKit.kiosk(self, _bench_at, MeshKit.TEAL, "AMMO")
-	var gantry := Node3D.new()
-	gantry.position = Vector3(0, 0, 5.4)
-	add_child(gantry)
-	MeshKit.slab(gantry, Vector3(-4.2, 2.4, 0), Vector3(0.22, 4.8, 0.22), MeshKit.STEEL_DARK)
-	MeshKit.slab(gantry, Vector3(4.2, 2.4, 0), Vector3(0.22, 4.8, 0.22), MeshKit.STEEL_DARK)
-	_led = MeshKit.box(gantry, Vector3(0, 4.55, 0), Vector3(7.6, 1.15, 0.12), MeshKit.NAVY, true, MeshKit.GLOW_BOARD)
-	_board = MeshKit.label(gantry, "RED MESA RANGE", Vector3(0, 4.7, 0.12), 36, MeshKit.LED)
-	_note = MeshKit.label(gantry, "FREE FIRE READY", Vector3(0, 4.28, 0.12), 22, MeshKit.CREAM)
-	MeshKit.fence_run(self, Vector3(-9.0, 0, 5.2), Vector3(-9.0, 0, -82.0), 1.8)
-	MeshKit.fence_run(self, Vector3(9.0, 0, 5.2), Vector3(9.0, 0, -82.0), 1.8)
-	MeshKit.slab(self, Vector3(0, 1.6, -83.0), Vector3(18.4, 3.2, 0.4), MeshKit.SAND)
+	# Over the way in. From the bays the telemetry board says the same.
+	_led = MeshKit.box(self, Vector3(0, 4.5, 5.4), Vector3(8.2, 1.25, 0.12), MeshKit.NAVY, true, MeshKit.GLOW_BOARD)
+	_board = Build.lettering(self, "", Vector3(0, 4.74, 5.48), Basis.IDENTITY, 0.42, MeshKit.LED, 90.0)
+	_note = Build.lettering(self, "", Vector3(0, 4.2, 5.48), Basis.IDENTITY, 0.3, MeshKit.CREAM, 90.0)
 
 
 func _raise_target(index: int, metres: float) -> void:
@@ -228,7 +268,8 @@ func _raise_target(index: int, metres: float) -> void:
 	body.name = "Steel%d" % int(metres)
 	body.collision_layer = 1
 	body.collision_mask = 0
-	body.position = Vector3((-1.5 + float(index) * 1.0), 0.95, -metres)
+	body.position = Vector3(LANES[index], 0.95, -metres)
+	body.set_meta(&"surface_material", "reinforced_steel")
 	add_child(body)
 	var hinge := Node3D.new()
 	hinge.name = "Hinge"
@@ -243,24 +284,28 @@ func _raise_target(index: int, metres: float) -> void:
 	shape.position = Vector3(0, 0.18, 0)
 	body.add_child(shape)
 	var voice := AudioStreamPlayer3D.new()
-	voice.stream = Sounds.cue("clank")
+	voice.stream = Sounds.cue("steel_ring")
 	voice.bus = "Effects"
-	voice.unit_size = 10.0
-	voice.max_distance = 70.0
+	voice.unit_size = 24.0
+	voice.max_distance = 150.0
 	body.add_child(voice)
 	targets.append({"body": body, "hinge": hinge, "shape": shape, "voice": voice, "up": true, "wait": 0.0, "metres": metres})
 
 
-func _flip(index: int) -> void:
+func _flip(index: int, head := false) -> void:
 	var row: Dictionary = targets[index]
 	row["up"] = false
 	row["wait"] = RESET
 	(row["shape"] as CollisionShape3D).disabled = true
 	var hinge: Node3D = row["hinge"]
-	var tween := create_tween()
-	tween.tween_property(hinge, "rotation:x", deg_to_rad(-86.0), 0.16)
+	# Knocked flat, and it bounces once off its stop.
+	var tween := _swing(row)
+	tween.tween_property(hinge, "rotation:x", deg_to_rad(-88.0), 0.13).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(hinge, "rotation:x", deg_to_rad(-74.0), 0.07)
+	tween.tween_property(hinge, "rotation:x", deg_to_rad(-86.0), 0.08)
 	var voice: AudioStreamPlayer3D = row["voice"]
 	if voice:
+		voice.stream = Sounds.cue("steel_ding" if head else "steel_ring")
 		voice.play()
 	targets[index] = row
 
@@ -271,9 +316,17 @@ func _stand(index: int) -> void:
 	row["wait"] = 0.0
 	(row["shape"] as CollisionShape3D).disabled = false
 	var hinge: Node3D = row["hinge"]
-	var tween := create_tween()
-	tween.tween_property(hinge, "rotation:x", 0.0, 0.18)
+	_swing(row).tween_property(hinge, "rotation:x", 0.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 	targets[index] = row
+
+
+## Whatever it was doing before, it does this now.
+func _swing(row: Dictionary) -> Tween:
+	var before: Tween = row.get("tween")
+	if before:
+		before.kill()
+	row["tween"] = create_tween()
+	return row["tween"]
 
 
 func _watch_resets(delta: float) -> void:
@@ -317,13 +370,23 @@ func _watch_player_shots() -> void:
 		_shown_shots = n
 		return
 	_shown_shots = n
+	if not in_earshot():
+		_shot_scored = false
+		return
 	if mode == Mode.IDLE or mode == Mode.DONE:
 		start_free()
 	note_shot()
 	if _shot_scored:
 		_shot_scored = false
 		return
+	_landed = []
 	_trace_actual_shot()
+	shot_judged.emit(_landed)
+
+
+func _on_player_shot(from: Vector3, ends: Array) -> void:
+	if in_earshot():
+		_on_net_shot(from, ends)
 
 
 func _on_net_shot(from: Vector3, ends: Array) -> void:
@@ -332,8 +395,26 @@ func _on_net_shot(from: Vector3, ends: Array) -> void:
 	if mode == Mode.IDLE or mode == Mode.DONE:
 		start_free()
 	_shot_scored = true
+	_landed = []
 	for end: Variant in ends:
 		_score_impact(from, end as Vector3)
+	shot_judged.emit(_landed)
+
+
+## Notes what a round rang. The pellets of one shell on the same steel are one hit.
+func _land(steel: Object, head: bool, from: Vector3, at: Vector3) -> bool:
+	for row in _landed:
+		if row["steel"] == steel:
+			row["pellets"] += 1
+			row["head"] = row["head"] or head
+			return false
+	_landed.append({"steel": steel, "head": head, "away": from.distance_to(at), "pellets": 1})
+	return true
+
+
+func _strike(index: int, local: Vector3, from: Vector3, at: Vector3) -> void:
+	if _land(targets[index]["body"], local.y > 0.42, from, at):
+		hit_target(index, local.y > 0.42)
 
 
 func _score_impact(from: Vector3, end: Vector3) -> void:
@@ -341,20 +422,23 @@ func _score_impact(from: Vector3, end: Vector3) -> void:
 	if span.length() < 0.35:
 		return
 	for i in targets.size():
-		if not bool(targets[i]["up"]):
-			continue
 		var body: Node3D = targets[i]["body"]
+		# One that this same shell has just knocked over still takes the rest of it.
+		if not bool(targets[i]["up"]) and not _landed.any(func(row: Dictionary) -> bool: return row["steel"] == body):
+			continue
 		var local: Vector3 = body.to_local(end)
 		if absf(local.x) <= 0.34 and local.y >= -0.42 and local.y <= 0.78 and absf(local.z) <= 0.16:
-			hit_target(i, local.y > 0.42)
+			_strike(i, local, from, end)
 			return
+	if _strike_other(end, null, from):
+		return
 	var query := PhysicsRayQueryParameters3D.create(from, end + span.normalized() * 0.12, 1)
 	if player is CollisionObject3D:
 		query.exclude = [(player as CollisionObject3D).get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
-	_score_collider(hit.get("collider"), hit.get("position", end))
+	_score_collider(hit.get("collider"), hit.get("position", end), from)
 
 
 func _trace_actual_shot() -> void:
@@ -382,15 +466,27 @@ func _trace_actual_shot() -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
 		return
-	_score_collider(hit.get("collider"), hit.get("position", from))
+	_score_collider(hit.get("collider"), hit.get("position", from), from)
 
 
-func _score_collider(collider: Object, at: Vector3) -> void:
+func _score_collider(collider: Object, at: Vector3, from: Vector3) -> void:
 	for i in targets.size():
 		if collider == targets[i]["body"]:
-			var local: Vector3 = (targets[i]["body"] as Node3D).to_local(at)
-			hit_target(i, local.y > 0.42)
+			if bool(targets[i]["up"]):
+				_strike(i, (targets[i]["body"] as Node3D).to_local(at), from, at)
 			return
+	_strike_other(at, collider, from)
+
+
+func _strike_other(at: Vector3, collider: Object, from: Vector3) -> bool:
+	if not other_steel.is_valid():
+		return false
+	var found: Dictionary = other_steel.call(at, collider)
+	if found.is_empty():
+		return false
+	if _land(found["body"], found["head"], from, at):
+		count_hit(found["head"])
+	return true
 
 
 func _paint_board() -> void:
@@ -405,9 +501,9 @@ func _paint_board() -> void:
 		Mode.DONE:
 			_note.text = "DRILL DONE   DPS %.0f   ACC %d%%" % [dps, int(round(accuracy() * 100.0))]
 		Mode.FREE:
-			_note.text = "FREE FIRE   DPS %.0f" % dps
+			_note.text = "FREE FIRE   ACC %d%%" % int(round(minf(accuracy(), 1.0) * 100.0))
 		_:
-			_note.text = "RED MESA RANGE"
+			_note.text = "RED MESA RANGE   OPEN"
 
 
 func _near(here: Vector3, at: Vector3) -> bool:

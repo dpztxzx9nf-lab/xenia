@@ -140,7 +140,7 @@ static func ring(into: Node3D, at: Vector3, tint: Color, radius := 1.35) -> Node
 	into.add_child(root)
 	var hoop := MeshInstance3D.new()
 	var mesh := TorusMesh.new()
-	mesh.inner_radius = radius - 0.08
+	mesh.inner_radius = radius - 0.15
 	mesh.outer_radius = radius
 	mesh.rings = 16
 	mesh.ring_segments = 12

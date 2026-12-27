@@ -6,6 +6,8 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const GunRange := preload("res://scripts/mmo_arenas/world_gun_range.gd")
 const TimeTrial := preload("res://scripts/mmo_arenas/world_time_trial.gd")
 const ZombieArena := preload("res://scripts/mmo_arenas/world_zombie_arena.gd")
+const RangeUpgrade := preload("res://scripts/world_activities/mmo_gun_range_upgrade.gd")
+const Rally := preload("res://scripts/world_activities/rally_route.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const MeshKit := preload("res://scripts/mmo_arenas/arena_mesh.gd")
 
@@ -17,6 +19,7 @@ var player: Node3D
 var trading: Node
 var hud: LootHud
 var gun_range: GunRange
+var range_upgrade: RangeUpgrade
 var parkour: TimeTrial
 var highway: TimeTrial
 var zombies: ZombieArena
@@ -128,6 +131,9 @@ func _raise() -> void:
 	gun_range = GunRange.new()
 	gun_range.setup(_range_site(), 0.0, player)
 	add_child(gun_range)
+	range_upgrade = RangeUpgrade.new()
+	range_upgrade.setup(gun_range, player)
+	gun_range.add_child(range_upgrade)
 	parkour = TimeTrial.new()
 	parkour.setup(TimeTrial.Kind.PARKOUR, _parkour_site(), 0.0, player)
 	add_child(parkour)
@@ -157,7 +163,8 @@ func _range_site() -> Vector3:
 
 
 func _parkour_site() -> Vector3:
-	return _ground(Places.stand([&"main_street", 96.0, -52.0]))
+	# North of the camp road, which the old finish stood on.
+	return _ground(Places.stand([&"main_street", 74.0, -94.0]))
 
 
 func _yard_site() -> Vector3:
@@ -165,27 +172,19 @@ func _yard_site() -> Vector3:
 
 
 func _highway_site() -> Vector3:
-	var field := Places.field()
-	if field and field.roads:
-		var line: Dictionary = field.roads.line(&"red_mesa_highway")
-		if not line.is_empty():
-			var i := int(line["first"]) + int(int(line["count"]) * 0.42)
-			var way: Vector3 = field.roads.side(i)
-			var x: float = field.roads.px[i] + way.x * 14.0
-			var z: float = field.roads.pz[i] + way.z * 14.0
-			return _ground(Vector3(x, Places.height_at(x, z), z))
-	return _ground(Places.stand([&"desert_rose_motel", 42.0, -28.0]))
+	var i := Rally.start_point(Places.field())
+	if i < 0:
+		return _ground(Places.stand([&"desert_rose_motel", 42.0, -28.0]))
+	var roads := Places.field().roads
+	var way := roads.side(i)
+	return _ground(Vector3(roads.px[i] + way.x * 14.0, 0.0, roads.pz[i] + way.z * 14.0))
 
 
 func _highway_yaw() -> float:
-	var field := Places.field()
-	if field == null or field.roads == null:
+	var i := Rally.start_point(Places.field())
+	if i < 0:
 		return 0.0
-	var line: Dictionary = field.roads.line(&"red_mesa_highway")
-	if line.is_empty():
-		return 0.0
-	var i := int(line["first"]) + int(int(line["count"]) * 0.42)
-	var way: Vector3 = field.roads.side(i)
+	var way := Places.field().roads.side(i)
 	return atan2(way.x, way.z)
 
 
@@ -201,7 +200,13 @@ func _here() -> Vector3:
 
 
 func _riding() -> bool:
-	return player != null and is_instance_valid(player.get("ride_vehicle"))
+	# ride_vehicle is only the seat of a passenger who can shoot. Whoever drives is asked for by name.
+	if player == null:
+		return false
+	var ride: Variant = player.get("ride_vehicle")
+	if is_instance_valid(ride):
+		return not (ride as Node).is_in_group("aircraft")
+	return world != null and world.has_method("_ridden") and world._ridden() != null
 
 
 func _handle_input() -> void:
@@ -227,6 +232,11 @@ func _handle_input() -> void:
 
 
 func _offer_at(here: Vector3, key: String) -> Dictionary:
+	if range_upgrade:
+		var lever_offer := range_upgrade.offer(here)
+		if not lever_offer.is_empty():
+			lever_offer["who"] = "lever"
+			return lever_offer
 	if gun_range:
 		var range_offer := gun_range.offer(here, key)
 		if not range_offer.is_empty():
@@ -254,6 +264,8 @@ func _act(act: String, who: String) -> void:
 	match who:
 		"range":
 			gun_range.use(act)
+		"lever":
+			range_upgrade.pull()
 		"parkour":
 			if act == "start":
 				parkour.start()

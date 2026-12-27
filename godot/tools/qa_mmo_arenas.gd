@@ -54,7 +54,7 @@ func _check_sites() -> void:
 		ok("landmark is away from spawn", Vector2(at.x - spawn.x, at.z - spawn.z).length() >= 70.0, at)
 	ok("parkour course has checkpoint rings", arenas.parkour.gates.size() >= 4, arenas.parkour.gates.size())
 	ok("highway course has vehicle gates", arenas.highway.gates.size() >= 4, arenas.highway.gates.size())
-	ok("gun range has steel at 15/30/50/75 m", arenas.gun_range.targets.size() == 4, arenas.gun_range.targets.size())
+	ok("gun range has steel at 15/35/65/100 m", arenas.gun_range.targets.size() == 4, arenas.gun_range.targets.size())
 	ok("range scoreboard is lit", arenas.gun_range.glow_energy() > 1.2, arenas.gun_range.glow_energy())
 	ok("trial gates are lit", arenas.parkour.glow_energy() > 1.2 and arenas.highway.glow_energy() > 1.2)
 

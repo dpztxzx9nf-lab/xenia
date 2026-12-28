@@ -50,6 +50,8 @@ var _move_tech_shown_weight := 0.0
 var _ledge := {}  # What they are climbing, if their game says so.
 var _ledge_phase := 0.0
 var net_speed := 0.0
+## In how many frames, and how many times a second at most, they are posed. See open_world.gd.
+var pose_pace := Vector2(1, 0)
 var emote := ""
 var _emote_t := 0.0
 var _emote_rifle := true
@@ -293,6 +295,10 @@ func _process(delta: float) -> void:
 	if humanoid.actions:
 		humanoid.actions.follow(b)
 	_hold_on(a, b, w)
+	# What is laid over a pose afterwards needs a fresh one under it in every frame.
+	var whole: bool = emote != "" or not _ledge.is_empty() or is_down()
+	humanoid.pose_every = 1 if whole else int(pose_pace.x)
+	humanoid.pose_rate = 0.0 if whole else pose_pace.y
 	humanoid._process(delta)
 	if not _ledge.is_empty():
 		humanoid.warp_climb(_ledge, _ledge_phase)

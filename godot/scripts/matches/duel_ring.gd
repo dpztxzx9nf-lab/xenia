@@ -1,16 +1,19 @@
 extends Node3D
-## The ring around a duel: a chalk line that lies on whatever is there, with a low light standing on it.
+## The ring around a duel: a chalk line that lies on whatever is there, with a low wall of light standing on it.
 ## It is only drawn. The referee knows where it is by itself.
 
 const PARTS := 120
-const LINE := 0.16
-const TALL := 0.55
+const LINE := 0.3
+const TALL := 1.15  # Up to the hips, so it stands out over a kerb and against bright ground.
+const ROPE := 0.07  # A line along the top, for sand that has the colour of the light.
 const LIFT := 0.035
 const LOOK := 6.0  # How far up and down the ground is looked for.
 
 const CHALK := Color("F4EAD0")
 const GLOW := Color("FFB02E")
 const WARN := Color("FF4632")
+const CHALK_GLOW := 0.7
+const LIGHT := 0.8
 
 var _chalk: StandardMaterial3D
 var _light: StandardMaterial3D
@@ -49,17 +52,20 @@ func lay(at: Vector3, radius: float, skip: Array[RID]) -> void:
 		for corner: Array in [[a, 1.0], [b, 1.0], [b + up, 0.0], [a, 1.0], [b + up, 0.0], [a + up, 0.0]]:
 			wall.set_color(Color(1, 1, 1, corner[1]))
 			wall.add_vertex(corner[0])
+		var rope := Vector3.UP * ROPE
+		for spot: Vector3 in [a + up, b + up, b + up - rope, a + up, b + up - rope, a + up - rope]:
+			line.set_normal(Vector3.UP)
+			line.add_vertex(spot)
 	_chalk = StandardMaterial3D.new()
 	_chalk.albedo_color = CHALK
 	_chalk.roughness = 1.0
 	_chalk.emission_enabled = true
 	_chalk.emission = GLOW
-	_chalk.emission_energy_multiplier = 0.35
+	_chalk.emission_energy_multiplier = CHALK_GLOW
 	_chalk.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_light = StandardMaterial3D.new()
 	_light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_light.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_light.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_light.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_light.vertex_color_use_as_albedo = true
 	_light.albedo_color = Color(GLOW, 0.0)
@@ -92,7 +98,7 @@ func fade() -> void:
 func _process(delta: float) -> void:
 	_shown = move_toward(_shown, _goal, delta * 2.0)
 	if _light:
-		_light.albedo_color.a = 0.42 * _shown
-		_chalk.emission_energy_multiplier = 0.35 * _shown
+		_light.albedo_color.a = LIGHT * _shown
+		_chalk.emission_energy_multiplier = CHALK_GLOW * _shown
 	if _goal == 0.0 and _shown == 0.0:
 		queue_free()

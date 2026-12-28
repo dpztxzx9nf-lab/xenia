@@ -20,6 +20,7 @@ const DEDICATED_TIMEOUT := 2.8
 ## The link is kept by its own thread until this many frames in a row went by without a stall.
 const CALM_FRAMES := 60
 const CALM_FRAME := 0.2
+const ON_YOUR_OWN := "Connection lost. Press PLAY in the lobby to go back online."
 
 var relay_url := DEFAULT_RELAY
 var play_host := WorldNet.DEFAULT_HOST
@@ -326,6 +327,7 @@ func _process(delta: float) -> void:
 			connected = false
 			peers.clear()
 			status = "Disconnected from the online world."
+			Boot.show_server_notice(ON_YOUR_OWN, 8.0)
 			status_changed.emit()
 			peer_left.emit()
 
@@ -362,8 +364,7 @@ func _on_dedicated_lost(_who: ENetPacketPeer) -> void:
 		using_dedicated = false
 		peers.clear()
 		status = "Disconnected from the online world."
-		if _restart_told:
-			Boot.show_server_notice("The online world restarted. Press PLAY in the lobby to go back.", 8.0)
+		Boot.show_server_notice("The online world restarted. Press PLAY in the lobby to go back." if _restart_told else ON_YOUR_OWN, 8.0)
 		_restart_told = false
 		status_changed.emit()
 		peer_left.emit()

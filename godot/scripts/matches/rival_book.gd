@@ -44,6 +44,12 @@ func of(uid: String) -> Vector2i:
 	return Vector2i(row["won"], row["lost"]) if not row.is_empty() else Vector2i.ZERO
 
 
+## The same as a sentence: "You lead 4 to 1".
+func line(uid: String) -> String:
+	var said := words(uid).to_lower()
+	return said.left(1).to_upper() + said.substr(1)
+
+
 ## "YOU LEAD 4 TO 1", or "" for somebody new.
 func words(uid: String) -> String:
 	var score := of(uid)

@@ -686,7 +686,7 @@ func _pick_targets() -> void:
 	var open: Array[Node3D] = []
 	var pressed: Array[Node3D] = []
 	for rec in _by_id.values():
-		if rec.get("downed", false) or shared.matches.fighting(int(rec["id"])):
+		if rec.get("downed", false) or shared.matches.spared(int(rec["id"])):
 			continue
 		var body: Node3D = rec["body"]
 		if not zone.in_camp(body.global_position):
@@ -716,7 +716,7 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		target.take_bite(damage)  # A machine in somebody's base.
 		return
 	var rec := _record_for_body(target)
-	if rec.is_empty() or rec.get("downed", false) or shared.matches.fighting(int(rec["id"])):
+	if rec.is_empty() or rec.get("downed", false) or shared.matches.spared(int(rec["id"])):
 		return
 	if zone.in_camp(target.global_position) and not shared.holdouts.presses(zone.to_local(target.global_position)):
 		return

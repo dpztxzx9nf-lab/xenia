@@ -936,25 +936,33 @@ func _ease_far_poses() -> void:
 		if zombie is Zombie:
 			bodies[zombie] = true
 	for zombie: Zombie in bodies:
-		var gap := zombie.global_position.distance_to(player.global_position)
-		var every := 1 if gap < 40.0 or zombie.dead else (2 if gap < 75.0 else 4)
-		# Between two poses a foot is carried along by a pixel or so at these distances.
-		var rate := 0.0 if gap < POSED_WHOLE or zombie.dead else (60.0 if gap < 25.0 else 40.0)
-		if gap > UNSEEN_NEAR and camera and not zombie.dead:
-			# Well behind the camera, where not even its shadow is likely to be in view.
-			var out := zombie.global_position - eye
-			var facing := out.dot(ahead) / maxf(out.length(), 0.01)
-			if facing < beside and gap < POSED_WHOLE:
-				rate = 60.0  # Out of the picture to the side, where only its shadow may be seen.
-			if facing < -0.1:
-				rate = 30.0
-				if gap > UNSEEN_FROM:
-					every = maxi(every, 6 if gap > UNSEEN_FAR else 3)
-		zombie.humanoid.pose_every = every
-		zombie.humanoid.pose_rate = rate
+		var pace := Vector2(1, 0) if zombie.dead else _pose_pace(zombie.global_position, eye, ahead, beside)
+		zombie.humanoid.pose_every = int(pace.x)
+		zombie.humanoid.pose_rate = pace.y
+	for id: int in remotes:
+		remotes[id].pose_pace = _pose_pace(remotes[id].global_position, eye, ahead, beside)
 	for raider: CharacterBody3D in get_tree().get_nodes_in_group(&"raiders"):
 		var gap := raider.global_position.distance_to(player.global_position)
 		raider.humanoid.pose_every = 1 if gap < 60.0 or raider.dead else (2 if gap < 110.0 else 3)
+
+
+## How often somebody there is posed: in every so many frames, and at most so many times a second.
+func _pose_pace(at: Vector3, eye: Vector3, ahead: Vector3, beside: float) -> Vector2:
+	var gap := at.distance_to(player.global_position)
+	var every := 1 if gap < 40.0 else (2 if gap < 75.0 else 4)
+	# Between two poses a foot is carried along by a pixel or so at these distances.
+	var rate := 0.0 if gap < POSED_WHOLE else (60.0 if gap < 25.0 else 40.0)
+	if gap > UNSEEN_NEAR and ahead != Vector3.ZERO:
+		# Well behind the camera, where not even its shadow is likely to be in view.
+		var out := at - eye
+		var facing := out.dot(ahead) / maxf(out.length(), 0.01)
+		if facing < beside and gap < POSED_WHOLE:
+			rate = 60.0  # Out of the picture to the side, where only its shadow may be seen.
+		if facing < -0.1:
+			rate = 30.0
+			if gap > UNSEEN_FROM:
+				every = maxi(every, 6 if gap > UNSEEN_FAR else 3)
+	return Vector2(every, rate)
 
 
 func _near_count() -> int:
@@ -1172,7 +1180,8 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 	if not is_keeper:
 		return
 	if target == player:
-		player.take_damage(damage)
+		if not (matches and matches.busy(player)):
+			player.take_damage(damage)
 		return
 	if target.has_method("take_bite"):
 		target.take_bite(damage)

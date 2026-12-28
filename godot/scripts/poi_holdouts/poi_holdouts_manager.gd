@@ -182,6 +182,11 @@ func offered() -> String:
 	return hud.offered() if hud else ""
 
 
+## Whether there is a generator or a crate here to use.
+func wants_key() -> bool:
+	return player != null and zone != null and _offer_words() != ""
+
+
 func site_count() -> int:
 	return Sites.count()
 

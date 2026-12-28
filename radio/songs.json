@@ -468,19 +468,6 @@
   "gain": -3.9
  },
  {
-  "song": "cc12238",
-  "station": "block",
-  "title": "beeKoo mix",
-  "artist": "Lasswell",
-  "say": "This is Lasswell, Bee Koo.",
-  "license": "CC BY 3.0",
-  "page": "https://ccmixter.org/files/lazztunes07/12238",
-  "source": "https://ccmixter.org/content/lazztunes07/lazztunes07_-_beeKoo_mix.mp3",
-  "start": 0.22,
-  "seconds": 250.91,
-  "gain": -4.4
- },
- {
   "song": "cc36122",
   "station": "block",
   "title": "Good Day",
@@ -585,19 +572,6 @@
   "gain": -0.3
  },
  {
-  "song": "cc33345",
-  "station": "block",
-  "title": "Urbana-Metronica (wooh-yeah mix)",
-  "artist": "spinningmerkaba",
-  "say": "Coming up, Urbana Metronica, by Spinning Merkaba.",
-  "license": "CC BY 3.0",
-  "page": "https://ccmixter.org/files/jlbrock44/33345",
-  "source": "https://ccmixter.org/content/jlbrock44/jlbrock44_-_Urbana-Metronica_(wooh-yeah_mix).mp3",
-  "start": 0,
-  "seconds": 207.28,
-  "gain": -6.3
- },
- {
   "song": "cc31467",
   "station": "block",
   "title": "Money Buys Results",
@@ -689,19 +663,6 @@
   "gain": -3.6
  },
  {
-  "song": "cc33397",
-  "station": "block",
-  "title": "Move Like This",
-  "artist": "spinningmerkaba",
-  "say": "You know what this needs? Move Like This, by Spinning Merkaba.",
-  "license": "CC BY 3.0",
-  "page": "https://ccmixter.org/files/jlbrock44/33397",
-  "source": "https://ccmixter.org/content/jlbrock44/jlbrock44_-_Move_Like_This.mp3",
-  "start": 0.97,
-  "seconds": 221.89,
-  "gain": -7.3
- },
- {
   "song": "cc42770",
   "station": "block",
   "title": "Perpetual Motion",
@@ -767,6 +728,19 @@
   "gain": -3.3
  },
  {
+  "song": "cc66281",
+  "station": "block",
+  "title": "Black Impala",
+  "artist": "Robbero",
+  "say": "You know what this needs? Black Impala, by Robbero.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Robbero/66281",
+  "source": "https://ccmixter.org/content/Robbero/Robbero_-_Black_Impala.mp3",
+  "start": 0,
+  "seconds": 134.46,
+  "gain": -4.6
+ },
+ {
   "song": "cc56677",
   "station": "block",
   "title": "Lucid",
@@ -778,6 +752,32 @@
   "start": 0.39,
   "seconds": 139.97,
   "gain": -3.9
+ },
+ {
+  "song": "cc43060",
+  "station": "block",
+  "title": "On My Way",
+  "artist": "donnieozone and MagMaVander",
+  "say": "Coming up, On My Way, by Magma Vander.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/magmavander/43060",
+  "source": "https://ccmixter.org/content/magmavander/magmavander_-_donnieozone_and_mag_On_My_Way.mp3",
+  "start": 0,
+  "seconds": 191.77,
+  "gain": -6.1
+ },
+ {
+  "song": "cc24458",
+  "station": "block",
+  "title": "PARIS",
+  "artist": "Bocrew",
+  "say": "Coming up, Paris, by Bo Crew.",
+  "license": "CC BY 2.5",
+  "page": "https://ccmixter.org/files/BOCrew/24458",
+  "source": "https://ccmixter.org/content/BOCrew/BOCrew_-_PARIS.mp3",
+  "start": 0,
+  "seconds": 202.53,
+  "gain": -5.4
  },
  {
   "song": "cc28448",
@@ -858,6 +858,32 @@
   "gain": 1.6
  },
  {
+  "song": "cc30344",
+  "station": "neon",
+  "title": "Art Now",
+  "artist": "Alex Beroza",
+  "say": "Up next. Alex. Art Now.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/AlexBeroza/30344",
+  "source": "https://ccmixter.org/content/AlexBeroza/AlexBeroza_-_Art_Now.mp3",
+  "start": 0,
+  "seconds": 236.13,
+  "gain": -9.8
+ },
+ {
+  "song": "cc30513",
+  "station": "neon",
+  "title": "The New Music",
+  "artist": "Alex Beroza",
+  "say": "The New Music. Alex. Begin.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/AlexBeroza/30513",
+  "source": "https://ccmixter.org/content/AlexBeroza/AlexBeroza_-_The_New_Music.mp3",
+  "start": 0,
+  "seconds": 214.88,
+  "gain": -10.0
+ },
+ {
   "song": "cc29630",
   "station": "neon",
   "title": "Straight To The Light",
@@ -869,6 +895,19 @@
   "start": 0,
   "seconds": 206.6,
   "gain": -9.9
+ },
+ {
+  "song": "cc28062",
+  "station": "neon",
+  "title": "Put The Needle Down",
+  "artist": "Alex Beroza",
+  "say": "Up next. Alex. Put The Needle Down.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/AlexBeroza/28062",
+  "source": "https://ccmixter.org/content/AlexBeroza/AlexBeroza_-_Put_The_Needle_Down.mp3",
+  "start": 0,
+  "seconds": 220.95,
+  "gain": -7.5
  },
  {
   "song": "cc14073",
@@ -884,6 +923,19 @@
   "gain": -9.1
  },
  {
+  "song": "cc15924",
+  "station": "neon",
+  "title": "Hornet",
+  "artist": "George Ellinas",
+  "say": "Hornet. George Ellinas. Begin.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/George_Ellinas/15924",
+  "source": "https://ccmixter.org/content/George_Ellinas/George_Ellinas_-_Hornet.mp3",
+  "start": 0,
+  "seconds": 279.46,
+  "gain": -7.0
+ },
+ {
   "song": "cc32423",
   "station": "neon",
   "title": "Spinnin'",
@@ -895,6 +947,19 @@
   "start": 0,
   "seconds": 212.39,
   "gain": -9.5
+ },
+ {
+  "song": "cc30328",
+  "station": "neon",
+  "title": "pROgraM vs. Us3R",
+  "artist": "morgantj",
+  "say": "Now loading. Program versus User, by Morgan T J.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/morgantj/30328",
+  "source": "https://ccmixter.org/content/morgantj/morgantj_-_pROgraM_vs._Us3R.mp3",
+  "start": 0,
+  "seconds": 175.32,
+  "gain": -5.1
  },
  {
   "song": "cc31990",
@@ -923,6 +988,45 @@
   "gain": -9.1
  },
  {
+  "song": "cc34746",
+  "station": "neon",
+  "title": "Brake Dance",
+  "artist": "Alex Beroza",
+  "say": "Brake Dance. Alex. Begin.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/AlexBeroza/34746",
+  "source": "https://ccmixter.org/content/AlexBeroza/AlexBeroza_-_Brake_Dance.mp3",
+  "start": 0,
+  "seconds": 215.64,
+  "gain": -9.7
+ },
+ {
+  "song": "cc42806",
+  "station": "neon",
+  "title": "On My Way",
+  "artist": "Alex Beroza",
+  "say": "On My Way. Alex. Begin.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/AlexBeroza/42806",
+  "source": "https://ccmixter.org/content/AlexBeroza/AlexBeroza_-_On_My_Way.mp3",
+  "start": 0,
+  "seconds": 236.69,
+  "gain": -9.0
+ },
+ {
+  "song": "cc48180",
+  "station": "neon",
+  "title": "Electro Deluxe",
+  "artist": "My Free Mickey",
+  "say": "Track found. Electro Deluxe, by My Free Mickey.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/myfreemickey/48180",
+  "source": "https://ccmixter.org/content/myfreemickey/myfreemickey_-_Electro_Deluxe.mp3",
+  "start": 0,
+  "seconds": 321.78,
+  "gain": -5.7
+ },
+ {
   "song": "cc55486",
   "station": "neon",
   "title": "Who We Are",
@@ -934,6 +1038,45 @@
   "start": 0.85,
   "seconds": 320.8,
   "gain": -7.6
+ },
+ {
+  "song": "cc29664",
+  "station": "neon",
+  "title": "Lifted Up.The Alex Beroza / Loveshadow Filter Fest",
+  "artist": "loveshadow",
+  "say": "Up next. Loveshadow. Lifted Up.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Loveshadow/29664",
+  "source": "https://ccmixter.org/content/Loveshadow/Loveshadow_-_Lifted_Up.The_Alex_Beroza_Loveshadow_Filter_Fest.mp3",
+  "start": 0,
+  "seconds": 296.92,
+  "gain": -6.1
+ },
+ {
+  "song": "cc35396",
+  "station": "neon",
+  "title": "Flyer",
+  "artist": "Madam Snowflake",
+  "say": "Now loading. Flyer, by Madam Snowflake.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/snowflake/35396",
+  "source": "https://ccmixter.org/content/snowflake/snowflake_-_Flyer.mp3",
+  "start": 0.49,
+  "seconds": 207.71,
+  "gain": -4.6
+ },
+ {
+  "song": "cc33696",
+  "station": "neon",
+  "title": "In Peace, The Love & Happiness Mix",
+  "artist": "J.Lang",
+  "say": "Track found. In Peace, by J Lang.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/djlang59/33696",
+  "source": "https://ccmixter.org/content/djlang59/djlang59_-_In_Peace_The_Love_Happiness_Mix.mp3",
+  "start": 0.62,
+  "seconds": 237.91,
+  "gain": -4.4
  },
  {
   "song": "cc43098",
@@ -960,6 +1103,45 @@
   "start": 0,
   "seconds": 235.5,
   "gain": -4.4
+ },
+ {
+  "song": "cc41686",
+  "station": "neon",
+  "title": "Soul sister",
+  "artist": "Robbero",
+  "say": "Lights on. Robbero. Soul sister.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Robbero/41686",
+  "source": "https://ccmixter.org/content/Robbero/Robbero_-_Soul_sister.mp3",
+  "start": 0,
+  "seconds": 196.43,
+  "gain": -7.3
+ },
+ {
+  "song": "cc50723",
+  "station": "neon",
+  "title": "Hurricane (with MissJudged)",
+  "artist": "Mana Junkie",
+  "say": "Now loading. Hurricane, by Mana Junkie.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/mana_junkie/50723",
+  "source": "https://ccmixter.org/content/mana_junkie/mana_junkie_-_Hurricane_(with_MissJudged).mp3",
+  "start": 0,
+  "seconds": 206.11,
+  "gain": -0.5
+ },
+ {
+  "song": "cc33272",
+  "station": "neon",
+  "title": "No Time",
+  "artist": "Vidian",
+  "say": "Up next. Vidian. No Time.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Vidian/33272",
+  "source": "https://ccmixter.org/content/Vidian/Vidian_-_No_Time_2.mp3",
+  "start": 0,
+  "seconds": 162.77,
+  "gain": -5.3
  },
  {
   "song": "km_neon_laser_horizon",
@@ -1118,6 +1300,45 @@
   "gain": -0.9
  },
  {
+  "song": "cc22870",
+  "station": "dust",
+  "title": "Winter Sunlight",
+  "artist": "unreal dm",
+  "say": "Unreal D M now. A tune called Winter Sunlight.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/22870",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_Winter_Sunlight.mp3",
+  "start": 2.57,
+  "seconds": 209.38,
+  "gain": -5.0
+ },
+ {
+  "song": "cc24664",
+  "station": "dust",
+  "title": "Recycle This",
+  "artist": "unreal dm",
+  "say": "Unreal D M now. A tune called Recycle This.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/24664",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_Recycle_This.mp3",
+  "start": 2.6,
+  "seconds": 289.33,
+  "gain": -7.4
+ },
+ {
+  "song": "cc28114",
+  "station": "dust",
+  "title": "The Remixin' Blues",
+  "artist": "unreal dm",
+  "say": "Here's Unreal D M, with The Remixin' Blues.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/28114",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_The_Remixin_Blues.mp3",
+  "start": 1.98,
+  "seconds": 205.89,
+  "gain": -6.0
+ },
+ {
   "song": "cc28135",
   "station": "dust",
   "title": "The Remixin' Latino Blues",
@@ -1157,6 +1378,32 @@
   "gain": 2.2
  },
  {
+  "song": "cc30468",
+  "station": "dust",
+  "title": "Slippin' & Slidin",
+  "artist": "unreal dm",
+  "say": "Here's Unreal D M, with Slippin' & Slidin.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/30468",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_Slippin_Slidin.mp3",
+  "start": 2.1,
+  "seconds": 336.78,
+  "gain": -4.6
+ },
+ {
+  "song": "cc29316",
+  "station": "dust",
+  "title": "Fading Things",
+  "artist": "unreal dm",
+  "say": "This is Fading Things, by Unreal D M.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/29316",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_Fading_Things.mp3",
+  "start": 1.96,
+  "seconds": 183.66,
+  "gain": -3.8
+ },
+ {
   "song": "cc25184",
   "station": "dust",
   "title": "Amen (Last Laugh)",
@@ -1168,6 +1415,19 @@
   "start": 2.14,
   "seconds": 187.83,
   "gain": -5.6
+ },
+ {
+  "song": "cc39470",
+  "station": "dust",
+  "title": "Mock the Afflicted",
+  "artist": "Hans Atom",
+  "say": "This is Mock the Afflicted, by Hans Atom.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/hansatom/39470",
+  "source": "https://ccmixter.org/content/hansatom/hansatom_-_Mock_the_Afflicted.mp3",
+  "start": 0,
+  "seconds": 204.91,
+  "gain": -7.1
  },
  {
   "song": "cc57766",
@@ -1220,19 +1480,6 @@
   "start": 0,
   "seconds": 144.01,
   "gain": -1.0
- },
- {
-  "song": "cc35724",
-  "station": "dust",
-  "title": "Blue Like Venus",
-  "artist": "spinningmerkaba",
-  "say": "Spinning Merkaba now. A tune called Blue Like Venus.",
-  "license": "CC BY 3.0",
-  "page": "https://ccmixter.org/files/jlbrock44/35724",
-  "source": "https://ccmixter.org/content/jlbrock44/jlbrock44_-_Blue_Like_Venus_1.mp3",
-  "start": 3.11,
-  "seconds": 269.5,
-  "gain": -0.4
  },
  {
   "song": "km_whiskey_on_the_mississippi",

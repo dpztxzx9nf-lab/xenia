@@ -609,7 +609,7 @@ func _spawn_from(index: int) -> void:
 		var spot: Vector3 = zone.to_global(pack["at"] + Vector3(out.x, 0, out.y))
 		var down := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 30.0, spot - Vector3.UP * 20.0, 1)
 		var hit := space.intersect_ray(down)
-		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3:
+		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3 or shared.walls.inside(zone.to_local(hit["position"])):
 			continue
 		var roll := randf()
 		var kind := Zombie.Kind.WALKER
@@ -620,6 +620,8 @@ func _spawn_from(index: int) -> void:
 		var id := _next_zombie
 		_next_zombie += 1
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
+		if shared.walls.inside(zone.to_local(plan["at"])):
+			continue  # A sleeper picks its own bed.
 		_make_zombie(id, plan["at"], kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
 		pack["left"] += 1
 		return

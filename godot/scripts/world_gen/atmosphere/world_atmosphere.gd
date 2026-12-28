@@ -324,9 +324,9 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.cloud_lit = look.cloud_lit.lerp(cloud_grey.lightened(0.10), gloom)
 	look.cloud_shade = look.cloud_shade.lerp(cloud_grey.darkened(0.20), gloom)
 	look.light = look.light.lerp(grey.lightened(0.5), gloom * 0.7)
-	look.light_energy *= 1.0 - 0.52 * gloom
+	look.light_energy *= 1.0 - 0.60 * gloom
 	look.ambient = look.ambient.lerp(grey.lightened(0.25), gloom * 0.6)
-	look.ambient_energy *= 1.0 + lerpf(0.36, -0.08, dark) * gloom
+	look.ambient_energy *= 1.0 + lerpf(0.24, -0.08, dark) * gloom
 	look.rim_energy *= 1.0 - gloom
 	# A little bluer than the horizon, so a far ridge still stands out against the sky.
 	# At night the haze leans further into the middle band, keeping moonlit silhouettes.

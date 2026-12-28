@@ -31,6 +31,7 @@ func _ready() -> void:
 		await _check_prompt()
 		await _check_round_trip()
 		await _check_market()
+		await _check_arrivals()
 		_check_no_bases()
 		_check_real_gear()
 	if FileAccess.file_exists(Save.path):
@@ -108,6 +109,24 @@ func _check_market() -> void:
 	await _stand_terminal(Sites.by_id("highway_depot"))
 	net.travel_to("canyon_outpost")
 	ok("Canyon Outpost is a public stop", await settled(func() -> bool: return not net.busy) and here().distance_to(Sites.arrival_of(Sites.by_id("canyon_outpost"))) < 2.8, here())
+
+
+## Friends step out beside each other, and the camera has room behind whoever arrives.
+func _check_arrivals() -> void:
+	for i in Sites.STATIONS.size():
+		var stood: Array[Vector3] = []
+		for k in Sites.SEATS.size():
+			stood.append(Sites.arrival_of(i, Sites.free_seat(i, stood)))
+		var least := INF
+		for a in stood.size():
+			for b in a:
+				least = minf(least, stood[a].distance_to(stood[b]))
+		ok("%s: a full group steps out side by side" % Sites.name_of(i), least > 0.9, least)
+		put(Sites.arrival_of(i) + Vector3.UP * 0.05)
+		await ticks(6)
+		var eye := Sites.arrival_of(i) + Vector3.UP * 1.6
+		var ask := PhysicsRayQueryParameters3D.create(p.zone.to_global(eye), p.zone.to_global(eye - Sites.look_of(i) * 2.4), 1)
+		ok("%s: nothing stands in the camera's place" % Sites.name_of(i), p.get_world_3d().direct_space_state.intersect_ray(ask).is_empty())
 
 
 func _check_no_bases() -> void:

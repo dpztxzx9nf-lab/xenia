@@ -11,8 +11,8 @@ const Guest := preload("res://scripts/player_bases/guest_base.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
+const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
-const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const CORE_COST_CASH := 0
@@ -21,6 +21,9 @@ const TURRET_SCAN := 0.2
 const VAULT_STEP := 40
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
+const ROAD_CLEAR := 1.5
+const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls.
+const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
 const STILL := 0.6  # Seconds of standing still before the core is offered.
 const TELL_EVERY := 0.25
 const GOOD := Color("3DDC97")
@@ -29,6 +32,7 @@ const AMBER := Color("FFBA73")
 
 var builder: Builder
 var overlay: Overlay
+var preview: Preview
 var prompt: LootHud
 var guests: Dictionary[int, Guest] = {}  # peer -> their base
 ## Who would like to be let into the clan: ClanPass uid -> {name, peer}.
@@ -47,6 +51,8 @@ var _tell_wait := 0.0
 var _asked: Dictionary[int, Dictionary] = {}  # number -> what was asked of whom, and paid for it
 var _next_ask := 1
 var _crowded := false
+var _way_asked := []
+var _way_told := ""
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -75,6 +81,8 @@ func _ready() -> void:
 	add_child(builder)
 	overlay = Overlay.new()
 	add_child(overlay)
+	preview = Preview.new()
+	add_child(preview)
 	_who = _account()
 	owner_id = _who
 	load_state()
@@ -84,6 +92,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	save_state()
+	super()
+	Look.clear()
 
 
 func _process(delta: float) -> void:
@@ -97,7 +107,9 @@ func _process(delta: float) -> void:
 		_turret_wait = TURRET_SCAN
 		_tick_turrets()
 	_cull()
+	_aim(delta, _world.get("_zombies") if _world else null)
 	_hold_bunk()
+	_show_preview()
 	_tick_shared(delta)
 
 
@@ -162,7 +174,90 @@ func valid_surface(spot: Vector3) -> Dictionary:
 	for guest: Guest in guests.values():
 		if Vector2(local.x - guest._at.x, local.z - guest._at.z).length() < Catalog.MIN_GAP:
 			return {"ok": false, "why": "%s already has a compound here" % guest.owner_id}
+	var why := _in_the_way(Vector3(local.x, height, local.z), _facing())
+	if why != "":
+		return {"ok": false, "why": why}
 	return {"ok": true, "why": "", "at": Vector3(local.x, height, local.z)}
+
+
+## Which way a base would be turned that is planted now.
+func _facing() -> float:
+	return _player.look_yaw if _player and _player.get("look_yaw") != null else 0.0
+
+
+## Why the walls of a compound would not fit here, or nothing. This is asked every frame while
+## somebody chooses a place, so the answer is kept until they have moved or turned.
+func _in_the_way(at: Vector3, yaw: float) -> String:
+	var asked := [at.snappedf(0.2), snappedf(yaw, 0.05), Time.get_ticks_msec() / 400]
+	if asked != _way_asked:
+		_way_asked = asked
+		_way_told = _measure_site(at, yaw)
+	return _way_told
+
+
+func _measure_site(at: Vector3, yaw: float) -> String:
+	var field := Places.field()
+	var half := Catalog.COMPOUND
+	var low := INF
+	var high := -INF
+	for i in 7:
+		for j in 7:
+			var spot := at + Vector3(lerpf(-half, half, i / 6.0), 0, lerpf(-half, half, j / 6.0)).rotated(Vector3.UP, yaw)
+			if field.roads and field.roads.gap_at(spot.x, spot.z) < ROAD_CLEAR:
+				return "Too close to a road"
+			var h := field.height_at(spot.x, spot.z)
+			low = minf(low, h)
+			high = maxf(high, h)
+	if low < Catalog.SEA_CLEAR:
+		return "Too close to the water"
+	if high - low > MOST_RISE:
+		return "Ground is too steep"
+	return "Something already stands here" if _built_on(at, yaw, low, high) else ""
+
+
+## Whether a building, a wall or anything else of some size stands inside the walls.
+func _built_on(at: Vector3, yaw: float, low: float, high: float) -> bool:
+	if _zone == null or not _zone.is_inside_tree():
+		return false
+	var room := BoxShape3D.new()
+	room.size = Vector3(Catalog.COMPOUND * 2.0 + 0.6, high - low + 3.0, Catalog.COMPOUND * 2.0 + 0.6)
+	var ask := PhysicsShapeQueryParameters3D.new()
+	ask.shape = room
+	ask.collision_mask = 1
+	ask.transform = _zone.global_transform * Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, low + 0.3 + room.size.y * 0.5, at.z))
+	for hit in _zone.get_world_3d().direct_space_state.intersect_shape(ask, 64):
+		var body := hit["collider"] as StaticBody3D
+		# The tiles of the land know their middle. Nothing else does.
+		if body == null or body.has_meta(&"middle"):
+			continue
+		if _breadth(body, hit["shape"]) > SMALL:
+			return true
+	return false
+
+
+static func _breadth(body: StaticBody3D, index: int) -> float:
+	var shape := body.shape_owner_get_shape(body.shape_find_owner(index), 0)
+	if shape is BoxShape3D:
+		return (shape as BoxShape3D).size[(shape as BoxShape3D).size.max_axis_index()]
+	if shape is CylinderShape3D:
+		return maxf(shape.radius * 2.0, shape.height)
+	if shape is CapsuleShape3D:
+		return shape.height
+	if shape is SphereShape3D:
+		return shape.radius * 2.0
+	return INF if shape is not ConvexPolygonShape3D else shape.get_debug_mesh().get_aabb().get_longest_axis_size()
+
+
+## The outline of the base on the ground, for as long as somebody is choosing where it goes.
+func _show_preview() -> void:
+	var choosing: bool = not _planted and _player != null and not _player.dying and get(&"placing") == true
+	if not choosing:
+		preview.hide()
+		return
+	var at := _zone.to_local(_player.global_position)
+	var check := valid_surface(at)
+	at.y = Places.height_at(at.x, at.z)
+	preview.present(at, _facing(), bool(check["ok"]))
 
 
 func plant_core(spot: Vector3 = Vector3.INF) -> bool:
@@ -180,9 +275,7 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	if not _pay(CORE_COST_CASH, CORE_COST_SCRAP):
 		return false
 	_at = check["at"]
-	_yaw = 0.0
-	if _player:
-		_yaw = _player.look_yaw if _player.get("look_yaw") != null else 0.0
+	_yaw = _facing()
 	_planted = true
 	owner_id = _who
 	_raise()
@@ -727,6 +820,7 @@ func _tick_shared(delta: float) -> void:
 			_forget_guest(peer)
 		else:
 			guests[peer]._cull()
+			guests[peer]._aim(delta, _world.get("_zombies") if _world else null)
 	for number: int in _asked.keys():
 		if not Net.peers.has(_asked[number]["peer"]):
 			_refund(_asked[number]["cash"], _asked[number]["scrap"])

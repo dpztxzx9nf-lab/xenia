@@ -15,14 +15,21 @@ const MARKET := Vector3(1750.0, 40.0, 260.0)
 const MARKET_RADIUS := 5.4
 const MARKET_RISE := 3.4
 ## Between two gates: in front of one it would stand in the way out.
-const HUB_TERMINAL := Vector3(-3.15, 0.0, 11.5)
+const HUB_TERMINAL := Vector3(-2.7, 0.0, 12.9)
+## The pod stands behind the terminal, in the space of frame_of(): +z is the way out.
+const POD := Vector3(0.0, 0.0, -1.25)
+const POD_RADIUS := 0.95
+const POD_TALL := 2.55
+## Riders who arrive together step out side by side: across the way out, and along it.
+const SEATS: Array[Vector2] = [Vector2(0, 0), Vector2(1.1, 0), Vector2(-1.1, 0), Vector2(0.55, 1.1), Vector2(-0.55, 1.1), Vector2(1.65, 1.1), Vector2(-1.65, 1.1), Vector2(0, 2.1)]
+const SEAT_ROOM := 0.8
 
 ## Public stations only. `kind` is hub, surface or market.
 const STATIONS: Array[Dictionary] = [
 	{"id": "vault_hub", "name": "Tunnel Vault Hub", "kind": "hub"},
 	{"id": "town_center", "name": "Town Center", "kind": "surface", "pad": &"main_street", "at": Vector2(40.0, 22.0), "yaw": -90.0},
 	{"id": "highway_depot", "name": "Highway Depot", "kind": "surface", "pad": &"main_street", "at": Vector2(22.0, 48.0), "yaw": 180.0},
-	{"id": "red_mesa_range", "name": "Red Mesa Range", "kind": "surface", "pad": &"airfield", "at": Vector2(118.0, 70.0), "yaw": 0.0},
+	{"id": "red_mesa_range", "name": "Red Mesa Range", "kind": "surface", "pad": &"airfield", "at": Vector2(114.5, 70.0), "yaw": 0.0},
 	{"id": "canyon_outpost", "name": "Canyon Outpost", "kind": "surface", "pad": &"airfield", "at": Vector2(-208.0, 28.0), "yaw": 90.0},
 	{"id": "black_market", "name": "Black Market Station", "kind": "market"},
 ]
@@ -62,19 +69,26 @@ static func terminal_of(i: int) -> Vector3:
 			return Places.stand([row["pad"], row["at"].x, row["at"].y])
 
 
-## Where a rider stands after the doors open, looking out of the station.
-static func arrival_of(i: int) -> Vector3:
-	var row := STATIONS[i]
-	match String(row["kind"]):
-		"hub":
-			return Vaults.HUB + Vector3(-1.7, 0.05, HUB_TERMINAL.z)
-		"market":
-			return MARKET + Vector3(0.0, 0.05, 0.4)
-		_:
-			var stand := terminal_of(i)
-			var yaw := deg_to_rad(float(row["yaw"]))
-			var out := stand + Vector3(sin(yaw), 0.0, cos(yaw)) * 2.3
-			return Vector3(out.x, Places.height_at(out.x, out.z) + 0.05, out.z)
+## Where a rider stands after the doors open, looking out of the station. Far enough from the pod
+## for the camera to fit in between.
+static func arrival_of(i: int, seat := 0) -> Vector3:
+	var out := look_of(i)
+	var at := terminal_of(i) + out * (2.8 if kind_of(i) == "market" else 2.5)
+	var place := SEATS[posmod(seat, SEATS.size())]
+	at += out * place.y + out.cross(Vector3.UP) * place.x
+	if kind_of(i) == "surface":
+		at.y = Places.height_at(at.x, at.z)
+	return at + Vector3.UP * 0.05
+
+
+## The first place to step out to, from `first` on, that nobody in `others` stands in.
+static func free_seat(i: int, others: Array[Vector3], first := 0) -> int:
+	for k in SEATS.size():
+		var seat := posmod(first + k, SEATS.size())
+		var at := arrival_of(i, seat)
+		if others.all(func(other: Vector3) -> bool: return Vector2(other.x - at.x, other.z - at.z).length() > SEAT_ROOM or absf(other.y - at.y) > 2.5):
+			return seat
+	return posmod(first, SEATS.size())
 
 
 static func look_of(i: int) -> Vector3:
@@ -92,9 +106,9 @@ static func look_of(i: int) -> Vector3:
 static func frame_of(i: int) -> Transform3D:
 	var row := STATIONS[i]
 	if String(row["kind"]) == "hub":
-		return Transform3D(Basis(Vector3.UP, -PI * 0.5), terminal_of(i))
+		return Transform3D(Basis(Vector3.UP, PI * 0.5), terminal_of(i))
 	if String(row["kind"]) == "market":
-		return Transform3D(Basis.IDENTITY, MARKET)
+		return Transform3D(Basis.IDENTITY, terminal_of(i))
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(float(row["yaw"]))), terminal_of(i))
 
 

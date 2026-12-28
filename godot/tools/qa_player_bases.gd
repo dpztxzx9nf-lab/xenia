@@ -48,6 +48,7 @@ func _ready() -> void:
 	ok("compounds stay off the public tunnel map", bases != null and not bases.on_tunnel_map() and bases.markers().is_empty())
 	_check_surface()
 	await _check_plant()
+	await _check_look()
 	_check_bays()
 	_check_tiers()
 	_check_clan()
@@ -104,6 +105,69 @@ func _check_plant() -> void:
 	ok("the core sits on the chosen pad", Vector2(bases.core_at().x, bases.core_at().z).distance_to(Vector2(spot.x, spot.z)) < 1.5, [bases.core_at(), spot])
 	ok("the compound mesh is in the world", bases.get_node_or_null("Compound") != null)
 	ok("the core is a physical solid", bases.find_children("*", "StaticBody3D", true, false).size() >= 2)
+
+
+## A place is refused for what stands in it, and a base on a slope stands on that slope.
+func _check_look() -> void:
+	var roads: WorldRoadSplines = Places.field().roads
+	var at := bases.core_at()
+	bases._planted = false
+	bases._raise()
+	await ticks(3)
+	var k := 0
+	for i in roads.px.size():
+		if Vector2(roads.px[i], roads.pz[i]).distance_to(Vector2(at.x, at.z)) < Vector2(roads.px[k], roads.pz[k]).distance_to(Vector2(at.x, at.z)):
+			k = i
+	var beside := Vector3(roads.px[k], roads.py[k], roads.pz[k]) + roads.side(k) * (roads.half[k] + 9.0)
+	ok("walls that would cross a road are refused", bases._measure_site(beside, 0.0).contains("road"), bases._measure_site(beside, 0.0))
+	var hut := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(4, 3, 4)
+	hut.add_child(shape)
+	p.zone.add_child(hut)
+	hut.position = at + Vector3(9, 1.5, 0)
+	await ticks(3)
+	ok("a building inside the walls is refused", bases._measure_site(at, 0.0) != "", bases._measure_site(at, 0.0))
+	hut.free()
+	await ticks(3)
+	ok("and the same place is free without it", bases._measure_site(at, 0.0) == "", bases._measure_site(at, 0.0))
+	bases._planted = true
+	bases._at = at
+	# On a slope, from land that has one.
+	var slope := Vector3.INF
+	for x in range(-600, 600, 40):
+		for z in range(-700, 700, 40):
+			var spot := Vector3(x, Places.height_at(x, z), z)
+			if spot.y > 3.0 and slope == Vector3.INF and bases._slope(x, z) > 0.45 and bases._measure_site(spot, 0.0) == "":
+				slope = spot
+	ok("there is a slope that a base fits on", slope.is_finite())
+	if slope.is_finite():
+		bases._at = slope
+		bases.walls_tier = 1
+		bases._raise()
+		var sunk := 0
+		for i in Catalog.BAYS:
+			var pad := bases.bay_spot(i)
+			sunk += 1 if pad.y < Places.height_at(pad.x, pad.z) - 0.05 or pad.y > Places.height_at(pad.x, pad.z) + 1.8 else 0
+		ok("every pad stands on the ground there", sunk == 0, sunk)
+		var gate: Node3D = bases._root.get_node(^"Perimeter/Gate")
+		var shut := (gate.get_node(^"Right") as Node3D).position.x
+		bases.gate_locked = false
+		bases._raise()
+		await get_tree().create_timer(1.0).timeout
+		ok("an open gate stands open", (bases._root.get_node(^"Perimeter/Gate/Right") as Node3D).position.x > shut + 1.5, shut)
+		bases.gate_locked = true
+	var tile := WorldTile.new(0, floori(-520.0 / 96.0), floori(-300.0 / 96.0))
+	tile.measure(Places.field(), false, true)
+	var trees := func(it: WorldTile) -> int: return it.props.get(&"pine", []).size() + it.props.get(&"oak", []).size()
+	var bare := WorldTile.new(0, tile.ix, tile.iz)
+	bare.bare = [[tile.middle_x, tile.middle_z, Catalog.COMPOUND, 0.4]]
+	bare.measure(Places.field(), false, true)
+	ok("no tree stands inside the walls", trees.call(bare) < trees.call(tile), [trees.call(tile), trees.call(bare)])
+	bases._at = at
+	bases.walls_tier = 0
+	bases._raise()
 
 
 func _fund() -> void:

@@ -636,6 +636,8 @@ func _become_keeper() -> void:
 		_retire(shown)
 		var live := _make_zombie(id, shown.target_position, false, shown.kind, shown.crawling, shown.get_meta("pack"), shown.pack_state(), shown.target_yaw)
 		live.health = maxf(0.1, shown.health)
+		if shown.get_meta(&"knows", false):
+			live.wits = null
 		_next_id = maxi(_next_id, id + 1)
 		_packs[live.get_meta("pack")]["left"] += 1
 		_packs[live.get_meta("pack")]["awake"] = true
@@ -1208,7 +1210,7 @@ func _send_snapshot() -> void:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
 		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
-		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS
+		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS | int(zombie.wits == null) * Variants.KNOWS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
 	# Whoever takes over must know which packs were just cleared.
@@ -1528,6 +1530,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		zombie.target_speed = clampf(float(row[5]), 0.0, 12.0)
 		zombie.health = float(row[6]) * zombie.full_health
 		zombie.show_state(flags)
+		zombie.set_meta(&"knows", flags & Variants.KNOWS != 0)
 		if flags & Variants.SWINGS:
 			zombie.swing_out()
 		seen[id] = true

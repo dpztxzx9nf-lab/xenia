@@ -188,12 +188,12 @@ func owns(id: int) -> bool:
 
 ## For everyone: [whose, phase, what drew them, which way they come from in eighths of a turn from the
 ## east, how many are left, how near they are or in the end how many came, who they are,
-## how many are still walking here].
+## those still walking here as [pack, how many, how many it misses, metres, side]].
 func pack() -> Array:
 	var told: Array = []
 	for whose: int in rows:
 		var row := rows[whose]
-		told.append([whose, row["phase"], row["cause"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), left_of(whose), roundi(row["near"]) if row["phase"] < Phase.HELD else int(row["came"]), row["held"].keys(), draw.coming(whose)])
+		told.append([whose, row["phase"], row["cause"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), left_of(whose), roundi(row["near"]) if row["phase"] < Phase.HELD else int(row["came"]), row["held"].keys(), draw.told(whose)])
 	return told
 
 
@@ -214,10 +214,11 @@ func adopt(told: Array) -> void:
 			row["due"].append([Zombie.Kind.WALKER, row["side"]])
 		row["came"] = left_in(row)
 		rows[each[0]] = row
-		if each[7] > 0:
-			# Those still on their way are only a distance, and keep walking.
-			draw.packs = host._packs
-			draw.take_over(each[0], _pack_near(standing[each[0]].core_at()), each[2], each[7], float(each[5]) if each[1] == Phase.WARN else NEAR, row["side"])
+		# Those still on their way are only a distance, and keep walking.
+		draw.packs = host._packs
+		for group: Array in each[7]:
+			if group[0] < host._packs.size():
+				draw.take_over(each[0], each[2], group)
 
 
 func forget() -> void:
@@ -235,12 +236,12 @@ static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return clean
 	for each: Variant in (told as Array).slice(0, MOST_AT_ONCE):
-		if each is not Array or (each as Array).size() != 8 or not (each as Array).slice(0, 6).all(ClanPass.number) or each[6] is not Array or not ClanPass.number(each[7]):
+		if each is not Array or (each as Array).size() != 8 or not (each as Array).slice(0, 6).all(ClanPass.number) or each[6] is not Array or each[7] is not Array:
 			continue
 		if int(each[1]) < 0 or int(each[1]) > Phase.LEFT:
 			continue
 		var ids: Array = (each[6] as Array).slice(0, MOST_COMING).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id))
-		clean.append([int(each[0]), int(each[1]), clampi(int(each[2]), 0, Draw.Cause.size() - 1), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, MOST_COMING), clampi(int(each[5]), 0, 999), ids, clampi(int(each[7]), 0, MOST_COMING)])
+		clean.append([int(each[0]), int(each[1]), clampi(int(each[2]), 0, Draw.Cause.size() - 1), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, MOST_COMING), clampi(int(each[5]), 0, 999), ids, Draw.checked(each[7], MOST_COMING)])
 	return clean
 
 

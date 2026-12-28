@@ -376,11 +376,12 @@ func _check_handed_over() -> void:
 	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 2400)
 	watch.attacks.forget()
 	send(4, 112.0)
+	draw().groups[-1].merge({"pack": 3, "took": 2}, true)
 	await until(func() -> bool: return not watch.attacks.rows.is_empty(), 300)
 	var told: Array = JSON.parse_string(JSON.stringify(watch.attacks.pack()))
 	var gap := float(draw().groups[-1]["gap"])
 	watch.attacks.adopt(told)
-	ok("whoever takes over keeps those on their way", draw().groups.size() == 1 and draw().groups[0]["n"] == 4 and absf(draw().groups[0]["gap"] - gap) < 6.0 and watch.attacks.rows.size() == 1, [told, draw().groups])
+	ok("whoever takes over keeps those on their way", draw().groups.size() == 1 and draw().groups[0]["n"] == 4 and draw().groups[0]["pack"] == 3 and draw().groups[0]["took"] == 2 and absf(draw().groups[0]["gap"] - gap) < 6.0 and watch.attacks.rows.size() == 1, [told, draw().groups])
 	ok("and they still arrive", await until(func() -> bool: return attackers().size() >= 4, int(60.0 * 60.0)), attackers().size())
 	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 3600)
 	var pack := {"count": 8, "gone": 5.5, "woke": 3, "had": 2.5}

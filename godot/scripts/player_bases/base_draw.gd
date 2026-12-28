@@ -121,9 +121,20 @@ func set_out(whose: int, base: Node3D, going: Dictionary, many: int) -> void:
 	groups.append({"whose": whose, "pack": going["pack"], "cause": going["cause"], "n": many, "took": going["n"], "gap": Vector2(off.x, off.z).length(), "side": atan2(off.z, off.x), "lost": 0.0})
 
 
-## A group that was on its way when another game ran the zombies.
-func take_over(whose: int, pack: int, cause: int, many: int, gap: float, side: float) -> void:
-	groups.append({"whose": whose, "pack": pack, "cause": cause, "n": many, "took": many, "gap": gap, "side": side, "lost": 0.0})
+## The groups on their way to this base, for whoever runs the zombies next.
+func told(whose: int) -> Array:
+	return groups.filter(func(group: Dictionary) -> bool: return group["whose"] == whose).map(func(group: Dictionary) -> Array:
+		return [group["pack"], group["n"], group["took"], roundi(group["gap"]), snappedf(group["side"], 0.01)])
+
+
+static func checked(rows: Array, most: int) -> Array:
+	return rows.slice(0, most).filter(func(row: Variant) -> bool: return row is Array and row.size() == 5 and row.all(ClanPass.number)).map(func(row: Array) -> Array:
+		return [maxi(0, int(row[0])), clampi(int(row[1]), 1, most), clampf(float(row[2]), 0.0, most), clampf(float(row[3]), 0.0, 999.0), clampf(float(row[4]), -TAU, TAU)])
+
+
+## One of those rows, once checked: a group that was on its way when another game ran the zombies.
+func take_over(whose: int, cause: int, row: Array) -> void:
+	groups.append({"whose": whose, "pack": row[0], "cause": cause, "n": row[1], "took": row[2], "gap": row[3], "side": row[4], "lost": 0.0})
 
 
 ## They walk. Those who have not heard or seen anything for a while go home again.

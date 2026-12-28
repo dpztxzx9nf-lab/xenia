@@ -939,7 +939,9 @@ func _check_variant_sync() -> void:
 	await ticks(3)
 	ok("and a sleeper already down", height_of(sleeping, "Head") < 0.4)
 	# Whoever takes over the zombies carries on with them as they are.
+	late.set_meta(&"knows", true)  # As the last host said of one that came for somebody.
 	p._become_keeper()
 	var kept: CharacterBody3D = p._zombies[9999]
 	ok("a new host keeps variants, broken gear and sleep", kept.variant == Variants.ARMORED and kept.armor_stage[Gear.Part.VEST] == Gear.Stage.GONE and p._zombies[9998].asleep and not kept.replica)
+	ok("and one that knew where people were still does, while others go by their senses", kept.wits == null and p._zombies[9998].wits != null)
 	reset_player()

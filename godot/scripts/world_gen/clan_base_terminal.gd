@@ -5,13 +5,13 @@ signal confirmed(base: int, tag: String, colour: int)
 signal released(base: int)
 signal homed(base: int)
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
 
-const AMBER := Color("E2B02A")
-const INK := Color("FFF4D6")
-const DIM := Color("9AA7B8")
-const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+const AMBER := UiKit.AMBER
+const INK := UiKit.INK
+const DIM := UiKit.MUTED
 const LONGEST := 5
 const SHORTEST := 2
 const DEFAULT_TAG := "CLAN"
@@ -55,7 +55,7 @@ func _ready() -> void:
 	layer = 12
 	visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.05, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -65,13 +65,7 @@ func _ready() -> void:
 	_panel.offset_top = -140
 	_panel.offset_bottom = 140
 	_panel.pivot_offset = Vector2(270, 140)
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(10)
-	skin.border_width_left = 5
-	skin.border_color = AMBER
-	skin.set_content_margin_all(18)
-	_panel.add_theme_stylebox_override("panel", skin)
+	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
@@ -214,17 +208,6 @@ static func _label(into: Control, size: int, tint: Color) -> Label:
 static func _button(into: Control, words: String, call: Callable) -> Button:
 	var button := Button.new()
 	button.text = words
-	for state: Array in [["normal", 0.16], ["disabled", 0.06], ["hover", 0.3], ["pressed", 0.42], ["focus", 0.3]]:
-		var skin := StyleBoxFlat.new()
-		skin.bg_color = Color(AMBER, state[1])
-		skin.set_corner_radius_all(6)
-		skin.set_border_width_all(2 if state[0] == "focus" else 0)
-		skin.border_color = AMBER
-		skin.content_margin_left = 14
-		skin.content_margin_right = 14
-		skin.content_margin_top = 6
-		skin.content_margin_bottom = 6
-		button.add_theme_stylebox_override(state[0], skin)
 	button.pressed.connect(call)
 	into.add_child(button)
 	return button

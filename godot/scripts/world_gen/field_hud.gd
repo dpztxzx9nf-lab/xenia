@@ -9,6 +9,7 @@ extends CanvasLayer
 ## What hangs there is looked over a few times a second and kept in a list that is used again
 ## and again. The strip is only drawn when that list or the heading has changed.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -32,14 +33,14 @@ const HATCH_SIGHT := 1500.0  # Further off, the landmark that it belongs to stan
 const AHEAD := 13.0  # How near the middle a sign has to be to say how far it is.
 const LOOK_EVERY := 0.2
 const FOUND_FOR := 5.0
-const INK := Color("FFF4D6")
+const INK := UiKit.INK
 const NORTH := Color("FF8A4D")
-const GOLD := Color("F7B317")
+const GOLD := UiKit.AMBER
 const POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const FINE := 5  # Degrees from one tick to the next.
 const HEARD_FROM := 6.0  # Nearer than this it is the player's own noise.
-const SHOT := Color("FF5A4A")
-const CRASH := Color("FFB03A")
+const SHOT := UiKit.BAD
+const CRASH := UiKit.AMBER
 const FLARE := Color("FF7BA8")
 
 enum Sign { PLACE, DOT, RING, DIAMOND, BASE, HATCH, CAMP, HOME, BLIP }
@@ -125,7 +126,8 @@ func _ready() -> void:
 	line.add_theme_constant_override("separation", 14)
 	_group.add_child(line)
 	_place = _words(line, 14, INK)
-	_time = _words(line, 14, Color("BFE3EA"))
+	_time = _words(line, 14, UiKit.MUTED)
+	preload("res://scripts/hud_backing.gd").behind([_place, _time], true, Vector2(10, 1))
 	var saved := ConfigFile.new()
 	if saved.load(SAVE) == OK:
 		for id: String in saved.get_value("places", "found", PackedStringArray()):
@@ -294,7 +296,7 @@ func _gather_marks() -> void:
 	_put(Sign.DOT, convoy_at, Color("E23A3A"))
 	_put(Sign.DOT, flare_at, Color("FF3A1A"))
 	_put(Sign.DOT, boss_at, Color("FF6A2A"))
-	_put(Sign.DOT, event_at, Color("FFB03A"))
+	_put(Sign.DOT, event_at, UiKit.AMBER)
 	for row in bases:
 		if row["at"] != home_at:
 			_put(Sign.BASE, row["at"], row["tint"], 20.0, SIGHT, "", row)
@@ -426,7 +428,7 @@ static func _ping_tint(kind: String, row: Dictionary) -> Color:
 		"hostile", "danger":
 			return Color("FF3B3B")
 		"loot":
-			return Color("F7B317")
+			return UiKit.AMBER
 		"vehicle":
 			return Color("3FD6FF")
 		"objective":

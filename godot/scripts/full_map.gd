@@ -6,6 +6,7 @@ extends Control
 # world_map.gd, as the player likes. G or the switch at the top changes over. Both share the
 # list of places. Other places are on the small globe below.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const WorldMap := preload("res://scripts/world_gen/world_map.gd")
 const GlobeMap := preload("res://scripts/world_gen/globe_map_3d.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
@@ -161,7 +162,7 @@ func _build_world_maps() -> void:
 		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 			var on := state.ends_with("pressed")
 			var box := StyleBoxFlat.new()
-			box.bg_color = Pins.GOLD if on else (Color("2C3944") if state == "hover" else Color("1E2831"))
+			box.bg_color = Pins.GOLD if on else (UiKit.CARD_HOT if state == "hover" else UiKit.CARD)
 			box.corner_radius_top_left = 0 if i else 6
 			box.corner_radius_bottom_left = 0 if i else 6
 			box.corner_radius_top_right = 6 if i else 0
@@ -410,7 +411,7 @@ func _intersect_sphere(from: Vector3, dir: Vector3, radius: float):
 
 func _sync_places() -> void:
 	while _place_marks.size() < Boot.location_marks.size():
-		var mark := _dot(Color("F7B317"), 0.055)
+		var mark := _dot(UiKit.AMBER, 0.055)
 		_pivot.add_child(mark)
 		_place_marks.append(mark)
 	for i in _place_marks.size():

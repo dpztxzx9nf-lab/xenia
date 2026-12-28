@@ -2,14 +2,15 @@ extends CanvasLayer
 ## Wave banners, short holdout notes, and the wave and the infected left for as long as it lasts.
 ## Drawn in the shared top column.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const GREEN := Color("6FE07F")
-const RED := Color("FF5A4A")
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const GREEN := UiKit.GOOD
+const RED := UiKit.BAD
 
 var prompt: LootHud
 var last_banner := ""

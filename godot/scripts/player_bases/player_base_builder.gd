@@ -3,17 +3,18 @@ extends CanvasLayer
 ## The same drawer serves the player's own compound and those of clan mates. Only the owner gets
 ## the paint and the clan.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const SLATE := Color("1B212C")
-const CREAM := Color("FFF3E6")
-const TEAL := Color("3FD6C2")
-const AMBER := Color("FFBA73")
-const MUTED := Color("AEBBC9")
-const GOOD := Color("6FE07F")
-const BAD := Color("FF5A4A")
+const CREAM := UiKit.INK
+const AMBER := UiKit.AMBER
+const MUTED := UiKit.MUTED
+const GOOD := UiKit.GOOD
+const BAD := UiKit.BAD
+## What fits on a bay.
+const SHORT := {"generator": "POWER", "turret": "TURRET", "gunsmith": "GUNS", "vault": "VAULT", "garage": "GARAGE"}
 
 var host: Node  # player_bases_manager.gd
 var keeper: Node  # The compound that is being built on.
@@ -25,6 +26,7 @@ var _dim: ColorRect
 var _drawer: PanelContainer
 var _cash: Label
 var _note: Label
+var _go: Button
 var _kinds: VBoxContainer
 var _bays: GridContainer
 var _title: Label
@@ -115,6 +117,10 @@ func refresh() -> void:
 		_tag.text = String(keeper.clan_tag)
 	_list_people()
 	_note.text = _hint()
+	_note.add_theme_color_override("font_color", MUTED)
+	var built: bool = pick == "walls" and keeper.tier_of("walls") > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
+	_go.text = "TIER UP" if built else "PLACE"
+	_go.disabled = pick == ""
 
 
 ## Who asks to be let in, and who is in.
@@ -168,73 +174,92 @@ func _hint() -> String:
 
 func _build() -> void:
 	_dim = ColorRect.new()
-	_dim.color = Color(0.02, 0.03, 0.05, 0.58)
+	_dim.color = Color(UiKit.NIGHT, 0.58)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_dim)
 	_drawer = PanelContainer.new()
 	_drawer.set_anchors_preset(Control.PRESET_CENTER)
-	_drawer.offset_left = -610
-	_drawer.offset_right = 610
-	_drawer.offset_top = -270
-	_drawer.offset_bottom = 270
-	var style := StyleBoxFlat.new()
-	style.bg_color = SLATE
-	style.border_color = AMBER
-	style.set_border_width_all(2)
-	style.set_content_margin_all(16)
-	_drawer.add_theme_stylebox_override("panel", style)
+	_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_drawer.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_drawer.custom_minimum_size = Vector2(1180, 600)
+	_drawer.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_drawer)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	var col := _column(12)
 	_drawer.add_child(col)
-	_title = Label.new()
-	var title := _title
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", CREAM)
-	HUD_PREFS.contrast_label(title)
-	col.add_child(title)
-	_cash = Label.new()
-	_cash.add_theme_color_override("font_color", AMBER)
-	col.add_child(_cash)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 24)
+	col.add_child(top)
+	_title = _label("", 26, CREAM)
+	HUD_PREFS.contrast_label(_title)
+	top.add_child(_title)
+	_cash = _label("", 17, AMBER)
+	_cash.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_cash.clip_text = true
+	top.add_child(_cash)
+	top.add_child(_action("CLOSE", close))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 24)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(row)
-	_kinds = VBoxContainer.new()
-	_kinds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_kinds.add_theme_constant_override("separation", 4)
+	_kinds = _column(6)
+	_kinds.custom_minimum_size.x = 440
 	row.add_child(_kinds)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 6)
-	row.add_child(right)
-	var bay_title := Label.new()
-	bay_title.text = "BAYS"
-	bay_title.add_theme_color_override("font_color", TEAL)
-	right.add_child(bay_title)
-	_bays = GridContainer.new()
-	_bays.columns = 4
-	right.add_child(_bays)
-	right.add_child(_action("PLACE / TIER UP", _place))
-	for each: Button in [
-		_action("CYCLE TRIM COLOR", func() -> void: keeper.cycle_trim(); refresh()),
-		_action("CYCLE ACCENT LIGHT", func() -> void: keeper.cycle_accent(); refresh()),
-		_action("TOGGLE CLAN BANNER", func() -> void: keeper.toggle_banner(); refresh()),
-	]:
-		right.add_child(each)
-		_owner_only.append(each)
-	right.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
-	_clan = VBoxContainer.new()
-	_clan.custom_minimum_size.x = 330
-	_clan.add_theme_constant_override("separation", 6)
+	row.add_child(_build_bays())
+	_clan = _build_clan()
 	row.add_child(_clan)
 	_owner_only.append(_clan)
-	var clan_title := Label.new()
-	clan_title.text = "CLAN"
-	clan_title.add_theme_color_override("font_color", TEAL)
-	_clan.add_child(clan_title)
+
+
+func _build_bays() -> Control:
+	var part := _column(8)
+	part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	part.add_child(_label("BAYS", 15, MUTED))
+	_bays = GridContainer.new()
+	_bays.columns = 4
+	_bays.add_theme_constant_override("h_separation", 6)
+	_bays.add_theme_constant_override("v_separation", 6)
+	part.add_child(_bays)
+	_note = _label("", 16, MUTED)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.custom_minimum_size.y = 48
+	part.add_child(_note)
+	_go = _action("PLACE", _place)
+	_go.custom_minimum_size.y = 46
+	UiKit.main_action(_go)
+	part.add_child(_go)
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	part.add_child(gap)
+	part.add_child(_label("LOOK AND GATE", 15, MUTED))
+	var looks := GridContainer.new()
+	looks.columns = 2
+	looks.add_theme_constant_override("h_separation", 6)
+	looks.add_theme_constant_override("v_separation", 6)
+	part.add_child(looks)
+	for each: Button in [
+		_action("TRIM COLOR", func() -> void: keeper.cycle_trim(); refresh()),
+		_action("ACCENT LIGHT", func() -> void: keeper.cycle_accent(); refresh()),
+		_action("CLAN BANNER", func() -> void: keeper.toggle_banner(); refresh()),
+	]:
+		looks.add_child(each)
+		_owner_only.append(each)
+	looks.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
+	for each: Button in looks.get_children():
+		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_guest = _column(6)
+	part.add_child(_guest)
+	_guest.add_child(_action("LEAVE THIS CLAN", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
+	return part
+
+
+func _build_clan() -> VBoxContainer:
+	var part := _column(8)
+	part.custom_minimum_size.x = 290
+	part.add_child(_label("CLAN", 15, MUTED))
 	var naming := HBoxContainer.new()
-	_clan.add_child(naming)
+	naming.add_theme_constant_override("separation", 6)
+	part.add_child(naming)
 	_tag = LineEdit.new()
 	_tag.placeholder_text = "TAG"
 	_tag.max_length = Terminal.LONGEST
@@ -248,40 +273,54 @@ func _build() -> void:
 	# A controller has no keys to type one with.
 	naming.add_child(_action("NEXT NAME", func() -> void: _tag.text = Terminal.READY_MADE[(Terminal.READY_MADE.find(_tag.text) + 1) % Terminal.READY_MADE.size()]; _set_tag()))
 	_share = _action("SHARE WITH CLAN", func() -> void: keeper.toggle_share(); refresh())
-	_clan.add_child(_share)
+	part.add_child(_share)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_clan.add_child(scroll)
-	_people = VBoxContainer.new()
+	part.add_child(scroll)
+	_people = _column(6)
 	_people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_people)
-	_guest = VBoxContainer.new()
-	right.add_child(_guest)
-	_guest.add_child(_action("LEAVE THIS CLAN", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
-	_note = Label.new()
-	_note.add_theme_color_override("font_color", MUTED)
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(_note)
-	var close_btn := _action("CLOSE", close)
-	col.add_child(close_btn)
+	return part
 
 
+## A station: what it is and does on the left, what the next tier costs on the right.
 func _kind_button(kind: String) -> Button:
 	var spec: Dictionary = Catalog.spec(kind)
 	var tier: int = keeper.tier_of(kind)
 	var btn := Button.new()
+	btn.custom_minimum_size.y = 78
+	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UiKit.choose(btn, pick == kind)
+	var inside := HBoxContainer.new()
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inside.offset_left = 14
+	inside.offset_right = -14
+	inside.add_theme_constant_override("separation", 14)
+	btn.add_child(inside)
+	var words := _column(2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	inside.add_child(words)
+	words.add_child(_label(String(spec["title"]), 17, CREAM))
+	var blurb := _label(String(spec["blurb"]), 13, MUTED)
+	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(blurb)
+	var price := _column(2)
+	price.alignment = BoxContainer.ALIGNMENT_CENTER
+	price.custom_minimum_size.x = 84
+	inside.add_child(price)
 	var next := tier + 1
-	var label := String(spec["title"])
-	if tier > 0:
-		label += "  T%d" % tier
+	var lines: Array[Label] = []
 	if next <= Catalog.max_tier(kind):
-		label += "   $%d / %d scrap" % [keeper.priced_cash(kind, next), keeper.priced_scrap(kind, next)]
-	else:
-		label += "   MAX"
-	btn.text = label
-	btn.tooltip_text = String(spec["blurb"])
-	btn.modulate = TEAL if pick == kind else CREAM
+		lines = [_label("$%d" % keeper.priced_cash(kind, next), 17, AMBER), _label("%d scrap" % keeper.priced_scrap(kind, next), 13, MUTED)]
+	if tier > 0:
+		lines.append(_label("TIER %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else " MAX"], 13, GOOD))
+	for line in lines:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		price.add_child(line)
+	for each: Control in inside.find_children("*", "Control", true, false) + [inside]:
+		each.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.pressed.connect(func() -> void:
 		pick = kind
 		if kind == "walls":
@@ -294,13 +333,17 @@ func _kind_button(kind: String) -> Button:
 func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(88, 40)
+	btn.custom_minimum_size = Vector2(0, 56)
+	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.clip_text = true
+	UiKit.choose(btn, bay == i)
 	if held.is_empty():
 		btn.text = "BAY %d" % (i + 1)
-		btn.modulate = AMBER if bay == i else MUTED
+		btn.add_theme_color_override("font_color", CREAM if bay == i else MUTED)
 	else:
-		btn.text = "%s T%d" % [String(held.get("kind", "")).substr(0, 4).to_upper(), int(held.get("tier", 1))]
-		btn.modulate = GOOD
+		btn.text = "%s\nTIER %d" % [String(SHORT.get(held.get("kind", ""), "")), int(held.get("tier", 1))]
+		btn.add_theme_color_override("font_color", GOOD)
 	btn.pressed.connect(func() -> void:
 		bay = i
 		if not held.is_empty():
@@ -310,14 +353,28 @@ func _bay_button(i: int) -> Button:
 	return btn
 
 
+static func _column(gap: int) -> VBoxContainer:
+	var made := VBoxContainer.new()
+	made.add_theme_constant_override("separation", gap)
+	return made
+
+
+static func _label(words: String, size: int, tint: Color) -> Label:
+	var made := Label.new()
+	made.text = words
+	made.add_theme_font_size_override("font_size", size)
+	made.add_theme_color_override("font_color", tint)
+	return made
+
+
 func _place() -> void:
 	if keeper == null or pick == "":
 		_note.text = "Pick a station first."
 		_note.add_theme_color_override("font_color", BAD)
 		return
 	var ok: bool = keeper.place_or_upgrade(pick, bay)
-	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
 	refresh()
+	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
 	if not ok:
 		_note.text = String(keeper.last_error)
 

@@ -1,12 +1,13 @@
 extends Node
 ## Cash and Scrap as two short lines. hud/hud_dock.gd gives them their place in the corner.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const CASH := Color("E8C547")
-const EMERALD := Color("3DDC97")
+const EMERALD := UiKit.GOOD
 const SCRAP := Color("D4A054")
-const STEEL := Color("9AA7B8")
+const STEEL := UiKit.MUTED
 
 var keeper: Node
 var _cash := _label()

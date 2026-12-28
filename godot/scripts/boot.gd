@@ -15,7 +15,7 @@ const SHIRT := Color("1AA6B8")
 const PANTS := Color("2A1C2D")
 const BOOTS := Color("7B4742")
 const PLAY_ORANGE := Color("F56B1A")
-const PANEL := Color(0.05, 0.06, 0.09, 0.92)
+const PANEL := Color("1F1828F0")
 const TEXT := Color(0.93, 0.95, 0.98)
 const HILL := Color("D44E12")
 const ROCK := Color("912A0B")
@@ -64,6 +64,7 @@ func _ready() -> void:
 			return
 		if arg == "--anim-lab" and OS.is_debug_build():
 			call_deferred("_start_anim_lab")  # Developers only: the animation Measure Court.
+	preload("res://scripts/hud/ui_kit.gd").dress_everything()
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)

@@ -6,6 +6,8 @@ extends Node3D
 ## reads as used from a distance. Weapons keep the rarity they were found with. The stash
 ## lives in user://xenia_stash.json, scoped to the signed-in name when there is one.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -33,9 +35,8 @@ const SPOTS: Array[Array] = [
 const STEEL := Color("6A7380")
 const STEEL_DARK := Color("3A424C")
 const STEEL_LIGHT := Color("8B95A2")
-const AMBER := Color("E2B02A")
-const INK := Color("FFF4D6")
-const PLATE := Color(0.045, 0.07, 0.10, 0.92)
+const AMBER := UiKit.AMBER
+const INK := UiKit.INK
 
 var lockers: Array[Dictionary] = []
 var hud: LootHud
@@ -391,17 +392,7 @@ func _raise(index: int, row: Array) -> Dictionary:
 	_box(hinge, Vector3(0.38, 0, 0.02), Vector3(0.76, 1.68, 0.05), STEEL_LIGHT)
 	_box(hinge, Vector3(0.62, 0.0, 0.06), Vector3(0.08, 0.18, 0.06), AMBER)
 	_box(hinge, Vector3(0.38, 0.62, 0.055), Vector3(0.42, 0.10, 0.02), AMBER)
-	var tag := Label3D.new()
-	tag.text = "STASH"
-	tag.font_size = 42
-	tag.pixel_size = 0.007
-	tag.position = Vector3(0, 2.22, 0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = INK
-	tag.outline_modulate = Color(0, 0, 0, 0.8)
-	tag.outline_size = 8
-	tag.visibility_range_end = 40.0
-	node.add_child(tag)
+	WorldTag.over(node, "STASH", Vector3(0, 2.22, 0))
 	var lamp := MeshInstance3D.new()
 	var bulb := SphereMesh.new()
 	bulb.radius = 0.045
@@ -512,7 +503,7 @@ func _build_ui() -> void:
 	_ui.visible = false
 	add_child(_ui)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.05, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_ui.add_child(dim)
@@ -522,16 +513,7 @@ func _build_ui() -> void:
 	_panel.offset_right = 280
 	_panel.offset_top = -230
 	_panel.offset_bottom = 230
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(10)
-	skin.border_width_left = 5
-	skin.border_color = AMBER
-	skin.content_margin_left = 18
-	skin.content_margin_right = 18
-	skin.content_margin_top = 14
-	skin.content_margin_bottom = 14
-	_panel.add_theme_stylebox_override("panel", skin)
+	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	_ui.add_child(_panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
@@ -550,7 +532,7 @@ func _build_ui() -> void:
 	col.add_child(_list)
 	_note = Label.new()
 	_note.add_theme_font_size_override("font_size", 15)
-	_note.add_theme_color_override("font_color", Color("B4BDC8"))
+	_note.add_theme_color_override("font_color", UiKit.MUTED)
 	col.add_child(_note)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -562,7 +544,7 @@ func _build_ui() -> void:
 	var hint := Label.new()
 	hint.text = "E or Esc closes the locker"
 	hint.add_theme_font_size_override("font_size", 13)
-	hint.add_theme_color_override("font_color", Color("9AA7B8"))
+	hint.add_theme_color_override("font_color", UiKit.MUTED)
 	col.add_child(hint)
 
 
@@ -602,7 +584,7 @@ func _refresh_ui() -> void:
 	if stash.is_empty():
 		var empty := Label.new()
 		empty.text = "No weapons stashed"
-		empty.add_theme_color_override("font_color", Color("9AA7B8"))
+		empty.add_theme_color_override("font_color", UiKit.MUTED)
 		_list.add_child(empty)
 	else:
 		for i in stash.size():

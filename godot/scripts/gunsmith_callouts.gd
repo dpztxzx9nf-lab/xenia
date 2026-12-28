@@ -3,6 +3,7 @@ extends Control
 ## The names of a weapon's pieces while the Gunsmith has it apart. Each piece gets a small
 ## label in a row above or below the weapon, and a thin line from the label to the piece.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Explode := preload("res://scripts/gunsmith_explode.gd")
 
 const NAMES := {
@@ -33,9 +34,9 @@ const SLOT := {"muzzle": "muzzle", "under": "underbarrel", "side": "side"}
 ## Pieces named in the row under the weapon. The rest are named above it.
 const BELOW := ["receiver", "mag", "under", "side", "pump", "crane"]
 
-const INK := Color("E9F0F5")
-const LINE := Color(0.61, 0.91, 0.69, 0.80)
-const PLATE := Color(0.035, 0.043, 0.055, 0.86)
+const INK := UiKit.INK
+const LINE := Color(UiKit.AMBER, 0.80)
+const PLATE := Color(UiKit.PLATE, 0.86)
 const LIFT := 40.0
 const GAP := 14.0
 ## How many corners of a piece are tried for the end of its line.

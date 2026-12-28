@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
-const AT := Vector2(18, 14)
+const AT := Vector2(28, 19)
 const GAP := 16.0  # Clear of the compass.
 const WIDEST := 460.0
 const NARROWEST := 200.0
@@ -18,7 +18,7 @@ func _init() -> void:
 	_column = VBoxContainer.new()
 	_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_column.position = AT
-	_column.add_theme_constant_override("separation", 6)
+	_column.add_theme_constant_override("separation", 14)
 	add_child(_column)
 
 

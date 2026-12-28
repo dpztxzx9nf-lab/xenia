@@ -2,16 +2,16 @@ extends CanvasLayer
 ## The skill tree's screen: three branches of two lanes, XP, unlock clicks, and a Cash respec.
 ## [O] opens and closes it.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Trees := preload("res://scripts/progression/skill_trees.gd")
 
-const SLATE := Color("1B212C")
-const CREAM := Color("FFF3E6")
-const TEAL := Color("3FD6C2")
-const AMBER := Color("FFBA73")
-const MUTED := Color("AEBBC9")
-const GOOD := Color("6FE07F")
-const LOCKED := Color("7C8896")
-const LINK := Color("3A4658")
+const SLATE := UiKit.PLATE
+const CREAM := UiKit.INK
+const AMBER := UiKit.AMBER
+const MUTED := UiKit.MUTED
+const GOOD := UiKit.GOOD
+const LOCKED := UiKit.FAINT
+const LINK := UiKit.LINE
 const SIZE := Vector2(1480.0, 780.0)
 const TOAST_LIFE := 2.6
 const KEY := KEY_O
@@ -175,7 +175,7 @@ func _paint_perks() -> void:
 		var owned := trees.has_perk(id)
 		var ready := trees.can_unlock(id)
 		# Not disabled, so that a controller can still walk over it. A press on it does nothing.
-		var fill := Color("1F3A2C") if owned else (Color("3A3020") if ready else Color("161B24"))
+		var fill := UiKit.AMBER_DEEP if owned else (UiKit.CARD_HOT if ready else UiKit.WELL)
 		var edge := GOOD if owned else (AMBER if ready else LINK)
 		var plain := _plate(fill, edge, 2, 0)
 		var lit := _plate(fill.lightened(0.1), CREAM if ready else edge, 2, 0)
@@ -216,7 +216,7 @@ func _try_respec() -> void:
 
 func _build() -> void:
 	_dim = ColorRect.new()
-	_dim.color = Color(0.02, 0.03, 0.05, 0.66)
+	_dim.color = Color(UiKit.NIGHT, 0.66)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.visible = false
@@ -233,7 +233,7 @@ func _build() -> void:
 	_drawer.offset_top = -SIZE.y * 0.5
 	_drawer.offset_bottom = SIZE.y * 0.5
 	_drawer.visible = false
-	_drawer.add_theme_stylebox_override("panel", _plate(Color("12161E"), Color("3A4658"), 2, 24))
+	_drawer.add_theme_stylebox_override("panel", _plate(UiKit.PLATE, UiKit.LINE, 2, 24))
 	add_child(_drawer)
 
 	var body := VBoxContainer.new()
@@ -266,8 +266,8 @@ func _build() -> void:
 	_xp_bar.custom_minimum_size.y = 10.0
 	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_xp_bar.add_theme_stylebox_override("background", _plate(Color("2A3342"), Color("2A3342"), 0, 0))
-	_xp_bar.add_theme_stylebox_override("fill", _plate(TEAL, TEAL, 0, 0))
+	_xp_bar.add_theme_stylebox_override("background", _plate(UiKit.CARD, UiKit.CARD, 0, 0))
+	_xp_bar.add_theme_stylebox_override("fill", _plate(AMBER, AMBER, 0, 0))
 	progress.add_child(_xp_bar)
 
 	var columns := HBoxContainer.new()
@@ -294,7 +294,7 @@ func _build() -> void:
 	_toast.offset_bottom = 96
 	_toast.visible = false
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast.add_theme_stylebox_override("panel", _plate(Color("1C2430"), AMBER, 1, 12))
+	_toast.add_theme_stylebox_override("panel", _plate(UiKit.PLATE, AMBER, 1, 12))
 	add_child(_toast)
 	var toast_col := VBoxContainer.new()
 	toast_col.add_theme_constant_override("separation", 2)
@@ -308,11 +308,11 @@ func _build() -> void:
 func _make_branch(tree: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", _plate(SLATE, Color("2C3646"), 1, 14))
+	card.add_theme_stylebox_override("panel", _plate(SLATE, UiKit.LINE, 1, 14))
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	card.add_child(col)
-	col.add_child(_label(String(tree["title"]), 20, TEAL))
+	col.add_child(_label(String(tree["title"]), 20, AMBER))
 	col.add_child(_label(String(tree["blurb"]), 13, MUTED))
 	var lanes := HBoxContainer.new()
 	lanes.add_theme_constant_override("separation", 12)

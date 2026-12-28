@@ -3,16 +3,17 @@ extends CanvasLayer
 ## right, and the tank and the engine above them. It only shows and asks; vehicle_logistics.gd
 ## does the moving. Mouse, keyboard and controller all work the same buttons.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Gauges := preload("res://scripts/vehicles/vehicle_hud.gd")  # For the colours of its bars.
 
-const INK := Color("FFF4D6")
-const AMBER := Color("E2B02A")
-const DULL := Color("9AA7B8")
-const PLATE := Color(0.045, 0.07, 0.10, 0.92)
+const INK := UiKit.INK
+const AMBER := UiKit.AMBER
+const DULL := UiKit.MUTED
+const PLATE := Color(UiKit.PLATE, 0.92)
 const WIDE := 820.0
 const TALL := 470.0
 
@@ -43,7 +44,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.05, 0.45)
+	dim.color = Color(UiKit.NIGHT, 0.45)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -53,14 +54,7 @@ func _ready() -> void:
 	_panel.offset_top = -TALL * 0.5
 	_panel.offset_bottom = TALL * 0.5
 	_panel.pivot_offset = Vector2(WIDE, TALL) * 0.5
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(10)
-	skin.border_width_left = 5
-	skin.border_color = AMBER
-	for side in 4:
-		skin.set_content_margin(side, 18.0)
-	_panel.add_theme_stylebox_override("panel", skin)
+	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)

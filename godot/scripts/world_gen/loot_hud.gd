@@ -61,6 +61,11 @@ func asking() -> bool:
 	return words != ""
 
 
+## Another voice already asks for this key, and a press can only do one of the two.
+func key_is_wanted(button: String) -> bool:
+	return is_inside_tree() and Prompt.of(self).wants(button, self)
+
+
 func offered() -> String:
 	return "[%s] %s" % [key, words] if key != "" else words
 

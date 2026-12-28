@@ -1480,7 +1480,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		zombie.health = float(row[6]) * zombie.full_health
 		zombie.show_state(flags)
 		if flags & Variants.SWINGS:
-			zombie.humanoid.attack()
+			zombie.swing_out()
 		seen[id] = true
 	for id: int in _zombies.keys():
 		if not seen.has(id):

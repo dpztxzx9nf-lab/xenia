@@ -110,6 +110,10 @@ var _pad_z := 0.0
 var _group := &"Grounds"
 var _stack: Array[Transform3D] = []
 var _kinds: Dictionary[Color, int] = {}  # What each colour so far is made of.
+## What every solid sounds like underfoot, while its colour cannot tell: a painted container.
+var tread := &""
+var _treads: Dictionary[Color, StringName] = {}
+var _paint := Color.WHITE  # The colour of the last shape drawn, which the next solid stands for.
 
 
 ## Get every bin ready for its meshes. Meant for the worker thread that built it.
@@ -187,10 +191,28 @@ func _made_of(tint: Color, grain := 1) -> Color:
 	return Surface.marked(tint, kind + grain if kind == Surface.Kind.WOOD else kind)
 
 
+## What walking on that colour sounds like, for WorldSfx.
+func _tread() -> StringName:
+	if tread != &"":
+		return tread
+	if not _treads.has(_paint):
+		var kind := Surface.of_landmark(_paint)
+		var made := &"concrete"
+		if kind == Surface.Kind.WOOD:
+			made = &"wood"
+		elif kind == Surface.Kind.STEEL or _paint == PoiMaterials.RUST or _paint == PoiMaterials.CHARCOAL:
+			made = &"metal"
+		elif _paint == PoiMaterials.SOIL:
+			made = &"dirt"
+		_treads[_paint] = made
+	return _treads[_paint]
+
+
 # Shapes
 
 ## A box that is only seen.
 func box(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> void:
+	_paint = tint
 	if not _drawn():
 		return
 	var bin := _bin()
@@ -225,7 +247,7 @@ func block(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> 
 
 func solid_box(mid: Vector3, size: Vector3, turn := Basis.IDENTITY) -> void:
 	if wants & SOLID:
-		solids.append({"group": _group, "xf": at * Transform3D(turn, mid), "size": size})
+		solids.append({"group": _group, "xf": at * Transform3D(turn, mid), "size": size, "tread": _tread()})
 
 
 ## Leave a place for a live door or pane, or note a door that is sealed for good.
@@ -292,6 +314,7 @@ func pipe(from: Vector3, to: Vector3, radius: float, tint: Color, sides := 8) ->
 ## A profile of (radius, height) turned around y. One colour, or one for each band.
 ## Ten sides or more are shaded round.
 func turned(profile: Array[Vector2], sides: int, tints: Array[Color], mid := Vector3.ZERO, turn := Basis.IDENTITY) -> void:
+	_paint = tints[-1]
 	if not _drawn():
 		return
 	var bin := _bin()
@@ -323,7 +346,7 @@ func turned(profile: Array[Vector2], sides: int, tints: Array[Color], mid := Vec
 func drum(foot: Vector3, radius: float, tall: float, tint: Color, sides := 12, solid := true) -> void:
 	turned([Vector2(0, 0), Vector2(radius, 0), Vector2(radius, tall), Vector2(0, tall)], sides, [tint], foot)
 	if solid and wants & SOLID:
-		solids.append({"group": _group, "xf": at * Transform3D(Basis.IDENTITY, foot + Vector3.UP * tall * 0.5), "radius": radius, "height": tall})
+		solids.append({"group": _group, "xf": at * Transform3D(Basis.IDENTITY, foot + Vector3.UP * tall * 0.5), "radius": radius, "height": tall, "tread": _tread()})
 
 
 ## One flat face, turned to look away from `inside`.
@@ -368,6 +391,7 @@ func hull(corners: Array[Vector3], tint: Color, solid := true, cap := Color.TRAN
 	for k in 4:
 		var next := (k + 1) % 4
 		face([corners[k], corners[next], corners[next + 4], corners[k + 4]], inside, tint)
+	_paint = tint if cap.a == 0.0 else cap
 	if solid:
 		solid_hull(corners)
 
@@ -377,13 +401,13 @@ func solid_hull(corners: Array[Vector3]) -> void:
 		var points := PackedVector3Array()
 		for spot in corners:
 			points.append(at * spot)
-		solids.append({"group": _group, "xf": Transform3D.IDENTITY, "points": points})
+		solids.append({"group": _group, "xf": Transform3D.IDENTITY, "points": points, "tread": _tread()})
 
 
 ## Any convex cloud of corners, solid but not drawn.
 func solid_points(points: PackedVector3Array) -> void:
 	if wants & SOLID:
-		solids.append({"group": _group, "xf": Transform3D.IDENTITY, "points": at * points})
+		solids.append({"group": _group, "xf": Transform3D.IDENTITY, "points": at * points, "tread": _tread()})
 
 
 static func corners_of(low: Rect2, y0: float, high: Rect2, y1: float) -> Array[Vector3]:
@@ -410,6 +434,7 @@ func prism(outline: Array[Vector2], z0: float, z1: float, tint: Color, solid := 
 	for k in outline.size():
 		var next := (k + 1) % outline.size()
 		face([back[k], back[next], front[next], front[k]], inside, tint)
+	_paint = tint
 	if solid:
 		solid_hull(back + front)
 

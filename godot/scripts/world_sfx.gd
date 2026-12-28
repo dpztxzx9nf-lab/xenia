@@ -14,6 +14,22 @@ const PITCH_MIN := 0.93
 const PITCH_MAX := 1.07
 const GROAN_GAP_MS := 420
 const GROAN_VOICES := 3
+const GROAN_REACH := 34.0
+const GROAN_NEAR := 13.0  # Closer than this, one more may groan, and sooner after the last.
+## Other people's steps carry further than your own: they are news.
+const OTHERS_REACH := 30.0
+const STEP_LEAST := 0.55
+## Metres from one step to the next: crouching, walking, sprinting, as player.gd has them.
+const STRIDES := [1.28, 1.72, 2.08]
+## What comes from behind the listener loses some edge, and what is behind a wall loses most of it.
+const BEHIND := &"Behind"
+const WALLED := &"Walled"
+const WALLED_DB := -4.0
+const WALL_NEAR := 0.7  # Struck this close to the sound, it was the thing itself or its floor.
+const HARD_FLOORS: Array[String] = ["concrete", "metal", "wood", "gravel"]
+const FAR_SHOT_FROM := 200.0
+const FAR_SHOT_REACH := 1100.0
+const FAR_SHOT_AT := 40.0
 const IMPACT_GAP_MS := 35
 const SHELL_GAP_MS := 28
 const SURFACE_VOICES := 6
@@ -32,9 +48,12 @@ const CLIPS := [
 ## Sounds heard often enough to need several takes. Whoever plays one never gets the same take twice running.
 const TAKES := {
 	"step_dirt": 5, "step_grass": 5, "step_concrete": 5, "step_metal": 5, "step_wood": 5,
+	"step_gravel": 5, "step_sand": 5, "step_snow": 5, "step_water": 5,
+	"land_gravel": 2, "land_sand": 2, "land_snow": 2, "land_water": 2,
 	"land_dirt": 2, "land_grass": 2, "land_concrete": 2, "land_metal": 2, "land_wood": 2, "jump": 2,
 	"impact_flesh": 4, "impact_headshot": 3,
 	"zombie_groan": 5, "zombie_aggro": 3, "zombie_death": 3, "zombie_hurt": 4, "zombie_howl": 2, "zombie_shuffle": 5,
+	"zombie_scrape": 5, "zombie_idle": 4, "zombie_sleep": 3, "zombie_lunge": 3, "far_shots": 5,
 	"mark_hit": 3, "mark_headshot": 3, "mark_armor": 3, "mark_crack": 3, "mark_kill": 2,
 	"shell_hull": 3,
 }
@@ -68,7 +87,11 @@ const ZOMBIE_CUES := {
 	"fresh_gasp": {"db": -6.0, "reach": 28.0, "size": 6.0, "gap": 400},
 	"step_dirt": {"db": -13.0, "reach": 20.0, "size": 4.2, "gap": 75, "moves": true},
 	"crawler_drag": {"db": -9.0, "reach": 20.0, "size": 4.5, "gap": 110, "moves": true},
-	"zombie_shuffle": {"db": -14.0, "reach": 18.0, "size": 4.0, "gap": 70, "moves": true},
+	"zombie_shuffle": {"db": -13.0, "reach": 22.0, "size": 4.2, "gap": 70, "moves": true},
+	"zombie_scrape": {"db": -13.0, "reach": 24.0, "size": 4.2, "gap": 70, "moves": true},
+	"zombie_idle": {"db": -10.0, "reach": 16.0, "size": 4.0, "gap": 380, "moves": true},
+	"zombie_sleep": {"db": -12.0, "reach": 10.0, "size": 3.2, "gap": 700, "moves": true},
+	"zombie_lunge": {"db": -5.0, "reach": 26.0, "size": 7.0, "gap": 110},
 	"zombie_hurt": {"db": -9.0, "reach": 36.0, "size": 8.0, "gap": 180},
 	"leg_cripple": {"db": -5.0, "reach": 42.0, "size": 8.0, "gap": 80},
 	"flanker_rustle": {"db": -12.0, "reach": 16.0, "size": 4.0, "gap": 90, "moves": true},
@@ -99,7 +122,7 @@ var _next_2d := 0
 var _ambience: AudioStreamPlayer
 var _ambience_wanted := false
 var _last_groan_ms := -10000
-var _groan_playing := 0
+var _wall_ray := PhysicsRayQueryParameters3D.new()
 var _last_impact_ms := -10000
 var _last_shell_ms := -10000
 var _surface_clips: Dictionary = {}
@@ -114,6 +137,7 @@ func _ready() -> void:
 		set_process(false)
 		return
 	guard_mix()
+	_build_ears()
 	_load_clips()
 	_build_pools()
 	_warm_surface()
@@ -126,11 +150,51 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_groan_playing = 0
-	for voice in _pool_3d:
-		if voice.playing and voice.stream in _takes["zombie_groan"]:
-			_groan_playing += 1
 	_sync_ambience()
+
+
+## The two ways a voice can reach the player other than straight from in front. Both run into
+## the effects, so the player's volume and the night mix still decide how loud they are.
+func _build_ears() -> void:
+	for named: StringName in [BEHIND, WALLED]:
+		if AudioServer.get_bus_index(named) >= 0:
+			continue
+		var bus := AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(bus, named)
+		AudioServer.set_bus_send(bus, effects_bus())
+		if named == BEHIND:
+			var shelf := AudioEffectHighShelfFilter.new()
+			shelf.cutoff_hz = 1100.0
+			shelf.gain = 0.42
+			AudioServer.add_bus_effect(bus, shelf)
+		else:
+			var wall := AudioEffectLowPassFilter.new()
+			wall.cutoff_hz = 600.0
+			wall.db = AudioEffectFilter.FILTER_12DB
+			AudioServer.add_bus_effect(bus, wall)
+			AudioServer.set_bus_volume_db(bus, WALLED_DB)
+
+
+## Which way a sound from there comes to the player's ears. One ray, asked once as it starts.
+func ear_bus(at: Vector3) -> StringName:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return effects_bus()
+	var ear := camera.global_position
+	_wall_ray.from = ear
+	_wall_ray.to = at
+	_wall_ray.collision_mask = 1
+	var hit := camera.get_world_3d().direct_space_state.intersect_ray(_wall_ray)
+	if not hit.is_empty() and (hit["position"] as Vector3).distance_to(at) > WALL_NEAR:
+		return WALLED
+	return BEHIND if (at - ear).normalized().dot(-camera.global_basis.z) < -0.2 else effects_bus()
+
+
+## Metres from the ear, or none where nothing listens.
+func _gap(at: Vector3) -> float:
+	var camera := get_viewport().get_camera_3d()
+	return camera.global_position.distance_to(at) if camera else 0.0
 
 
 ## A ceiling on the effects and one on the whole mix, so that no crowd of sounds can clip. They come
@@ -168,6 +232,7 @@ func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: f
 	if stream == null:
 		return null
 	var voice := _take_3d()
+	voice.bus = effects_bus()
 	_start_3d(voice, stream, at, volume_db, max_distance, unit_size)
 	return voice
 
@@ -175,7 +240,9 @@ func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: f
 ## A sound worked out by the game itself rather than loaded.
 func play_made(stream: AudioStream, at: Vector3, volume_db: float, max_distance: float, unit_size: float) -> void:
 	if not silent and stream:
-		_start_3d(_take_3d(), stream, at, volume_db, max_distance, unit_size)
+		var voice := _take_3d()
+		voice.bus = effects_bus()
+		_start_3d(voice, stream, at, volume_db, max_distance, unit_size)
 
 
 func _start_3d(voice: AudioStreamPlayer3D, stream: AudioStream, at: Vector3, volume_db: float, max_distance: float, unit_size: float) -> void:
@@ -214,15 +281,70 @@ func play_pickup(at: Vector3 = Vector3.ZERO) -> void:
 
 
 func play_footstep(at: Vector3, surface: String, pace: float, crouching: bool, sprinting: bool) -> void:
-	var gain := -16.0
+	var gain := -13.5
 	if crouching:
-		gain = -22.0
+		gain = -20.5
 	elif sprinting:
-		gain = lerpf(-13.5, -11.0, smoothstep(5.8, 10.0, pace))
+		gain = lerpf(-11.5, -9.5, smoothstep(5.8, 10.0, pace))
 	gain += lerpf(-3.0, 0.0, smoothstep(0.55, 2.0, pace))
 	# Nobody lands evenly on both feet, and a faster foot lands sharper.
 	_stride = -_stride
 	_tread("step_", surface, at, gain, 22.0, 4.2, lerpf(0.96, 1.05, smoothstep(0.8, 10.0, pace)) + 0.018 * _stride)
+
+
+## A step of anybody but the player: a friend, a raider. It says where they are.
+func other_step(at: Vector3, surface: String, pace: float, crouching: bool, sprinting: bool) -> void:
+	if silent or _gap(at) > OTHERS_REACH:
+		return
+	var gain := -18.0 if crouching else (-7.0 if sprinting else -10.5)
+	_other_tread("step_", surface, at, gain, lerpf(0.96, 1.05, smoothstep(0.8, 10.0, pace)))
+
+
+func other_land(at: Vector3, fall_speed: float, surface: String) -> void:
+	if not silent and _gap(at) <= OTHERS_REACH:
+		_other_tread("land_", surface, at, lerpf(-11.0, -6.0, smoothstep(2.4, 8.5, fall_speed)), 1.0)
+
+
+func _other_tread(what: String, surface: String, at: Vector3, volume_db: float, pitch: float) -> void:
+	var clip := what + surface
+	var voice := _take_move()
+	voice.bus = ear_bus(at + Vector3.UP * 0.4)
+	_start_3d(voice, _pick(clip if _takes.has(clip) else what + "dirt"), at, volume_db, OTHERS_REACH, 4.6)
+	voice.pitch_scale = pitch * randf_range(0.97, 1.03)
+
+
+## The steps of someone whose feet nobody else counts. Give back what it returns the next time.
+func walk(walked: float, at: Vector3, pace: float, delta: float, crouching: bool, sprinting: bool) -> float:
+	if silent or pace < STEP_LEAST:
+		return 0.0
+	walked += pace * delta
+	var stride: float = STRIDES[0 if crouching else (2 if sprinting else 1)]
+	if walked < stride:
+		return walked
+	if _gap(at) <= OTHERS_REACH:
+		other_step(at, ground_at(at), pace, crouching, sprinting)
+	return fmod(walked, stride)
+
+
+## Gunfire too far off for the gun's own sound: from the right way, and as faint as it is far.
+func far_shots(at: Vector3, burst := true) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	if silent or camera == null:
+		return false
+	var way := at - camera.global_position
+	var gap := way.length()
+	if gap < FAR_SHOT_FROM or gap > FAR_SHOT_REACH:
+		return false
+	var now := Time.get_ticks_msec()
+	if now - int(_cue_ms.get("far_shots", -10000)) < 260:
+		return false
+	_cue_ms["far_shots"] = now
+	var voice := _take_move()
+	voice.bus = effects_bus()
+	# Put close by, so that the loudness is only what is worked out here.
+	_start_3d(voice, _pick("far_shots") if burst else _takes["far_shots"][0], camera.global_position + way / gap * FAR_SHOT_AT,
+			lerpf(-13.0, -25.0, inverse_lerp(FAR_SHOT_FROM, FAR_SHOT_REACH, gap)), 0.0, FAR_SHOT_AT)
+	return true
 
 
 func play_jump(at: Vector3) -> void:
@@ -321,41 +443,83 @@ func casing_clip(hull: bool = false, ground: String = "concrete") -> AudioStream
 
 
 func zombie_groan(at: Vector3) -> bool:
+	if silent:
+		return false
+	# One out of earshot must not use up the turn of one that is close.
+	var gap := _gap(at)
+	if gap > GROAN_REACH:
+		return false
+	var near := gap < GROAN_NEAR
 	var now := Time.get_ticks_msec()
-	if now - _last_groan_ms < GROAN_GAP_MS or _groan_playing >= GROAN_VOICES:
+	if now - _last_groan_ms < (GROAN_GAP_MS >> 1 if near else GROAN_GAP_MS):
+		return false
+	var groaning := 0
+	for voice in _pool_3d:
+		if voice.playing and voice.stream in _takes["zombie_groan"]:
+			groaning += 1
+	if groaning >= GROAN_VOICES + int(near):
 		return false
 	_last_groan_ms = now
-	play_3d("zombie_groan", at, -11.0, 34.0, 8.0)
+	_dead_voice("zombie_groan", at, -11.0, GROAN_REACH, 8.0)
 	return true
 
 
 func zombie_aggro(at: Vector3) -> void:
-	play_3d("zombie_aggro", at, -12.0, 40.0, 9.0)
+	_dead_voice("zombie_aggro", at, -12.0, 40.0, 9.0)
 
 
 func zombie_death(at: Vector3) -> void:
-	play_3d("zombie_death", at, -7.5, 42.0, 9.0)
+	_dead_voice("zombie_death", at, -7.5, 42.0, 9.0)
+
+
+func _dead_voice(clip: String, at: Vector3, volume_db: float, reach: float, size: float) -> void:
+	if silent or _gap(at) > reach:
+		return
+	var bus := ear_bus(at)
+	var voice := _take_3d()
+	voice.bus = bus
+	_start_3d(voice, _pick(clip), at, volume_db, reach, size)
+
+
+## The foot of an infected comes down: dragged, or set down as a runner's. It takes on the floor.
+func zombie_step(at: Vector3, dragged: bool) -> bool:
+	var cue := "zombie_shuffle" if dragged else "step_dirt"
+	if silent or not _may_cue(cue, at):
+		return false
+	var ground := ground_at(at)
+	if dragged and ground in HARD_FLOORS:
+		_cue_ms[cue] = Time.get_ticks_msec()  # They share one turn, or a crowd on concrete never waits.
+		return _say_cue("zombie_scrape", "zombie_scrape", at)
+	if dragged and ground != "water":
+		return _say_cue(cue, cue, at)
+	return _say_cue(cue, "step_" + ground, at)
 
 
 ## One of ZOMBIE_CUES. Says whether it was played: nothing out of earshot takes up a voice.
 func zombie_cue(cue: String, at: Vector3) -> bool:
 	if silent or not (_streams.has(cue) or _takes.has(cue)):
 		return false
+	return _may_cue(cue, at) and _say_cue(cue, cue, at)
+
+
+func _may_cue(cue: String, at: Vector3) -> bool:
 	var spec: Dictionary = ZOMBIE_CUES[cue]
-	var now := Time.get_ticks_msec()
-	if now - int(_cue_ms.get(cue, -10000)) < int(spec["gap"]):
-		return false
-	var camera := get_viewport().get_camera_3d()
-	if camera and camera.global_position.distance_to(at) > float(spec["reach"]):
-		return false
-	_cue_ms[cue] = now
-	_start_3d(_take_move() if spec.has("moves") else _take_3d(), _pick(cue), at, spec["db"], spec["reach"], spec["size"])
+	return Time.get_ticks_msec() - int(_cue_ms.get(cue, -10000)) >= int(spec["gap"]) and _gap(at) <= float(spec["reach"])
+
+
+func _say_cue(cue: String, clip: String, at: Vector3) -> bool:
+	var spec: Dictionary = ZOMBIE_CUES[cue]
+	_cue_ms[cue] = Time.get_ticks_msec()
+	var bus := ear_bus(at + Vector3.UP * 0.4)
+	var voice := _take_move() if spec.has("moves") else _take_3d()
+	voice.bus = bus
+	_start_3d(voice, _pick(clip), at, spec["db"], spec["reach"], spec["size"])
 	return true
 
 
 ## The scream that calls the others: the long howl underneath, a torn human voice on top.
 func zombie_howl(at: Vector3) -> void:
-	play_3d("zombie_howl", at, -3.0, 90.0, 16.0)
+	_dead_voice("zombie_howl", at, -3.0, 90.0, 16.0)
 	zombie_cue("howler_shriek", at)
 
 
@@ -405,36 +569,48 @@ func surface_under(body: CharacterBody3D) -> String:
 		var hit := body.get_slide_collision(i)
 		if hit.get_normal().dot(up) < 0.45:
 			continue
-		var found := _classify(hit.get_collider(), body.global_position)
+		var found := _classify(hit.get_collider(), body.global_position, hit.get_collider_shape())
 		if found != "":
 			return found
-	var space := body.get_world_3d().direct_space_state if body.get_world_3d() else null
-	if space:
-		var from := body.global_position + up * 0.35
-		var query := PhysicsRayQueryParameters3D.create(from, from - up * 1.4, body.collision_mask)
-		query.exclude = [body.get_rid()]
-		var ray := space.intersect_ray(query)
+	return ground_at(body.global_position, up, body.collision_mask, [body.get_rid()])
+
+
+## What the floor under a pair of feet is made of.
+func ground_at(at: Vector3, up := Vector3.UP, mask := 1, skip: Array[RID] = []) -> String:
+	var world := get_viewport().get_world_3d() if is_inside_tree() else null
+	if world and world.direct_space_state:
+		var from := at + up * 0.35
+		var ray := world.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - up * 1.4, mask, skip))
 		if not ray.is_empty():
-			var found := _classify(ray.get("collider"), body.global_position)
+			var body := ray["collider"] as CollisionObject3D
+			var shape: Object = null
+			if body and body.get_shape_owners().size() > 0:
+				shape = body.shape_owner_get_owner(body.shape_find_owner(ray["shape"]))
+			var found := _classify(ray["collider"], at, shape)
 			if found != "":
 				return found
-	return _open_world_surface(body.global_position)
+	return _open_world_surface(at)
 
 
-func _classify(collider: Variant, at: Vector3) -> String:
+## `shape` is the part of the collider that was touched: one body can have floors of all kinds.
+func _classify(collider: Variant, at: Vector3, shape: Object = null) -> String:
 	if collider == null or not (collider is Node):
 		return ""
+	if shape and shape.has_meta(&"tread"):
+		return shape.get_meta(&"tread")
 	var node := collider as Node
+	var named := 0  # The body and what holds it. Further out is a whole place, such as Timber Lodge.
 	while node:
 		for group in ["step_grass", "step_wood", "step_metal", "step_concrete", "step_dirt"]:
 			if node.is_in_group(group):
 				return group.trim_prefix("step_")
-		var label := String(node.name).to_lower()
+		var label := String(node.name).to_lower() if named < 2 else ""
+		named += 1
 		if "grass" in label:
 			return "grass"
 		if "wood" in label or "timber" in label or "plank" in label or "board" in label:
 			return "wood"
-		if "metal" in label or "steel" in label:
+		if "metal" in label or "steel" in label or "vehicle" in label or "buggy" in label or "container" in label:
 			return "metal"
 		if "concrete" in label or "asphalt" in label or "pave" in label or "tarmac" in label:
 			return "concrete"
@@ -452,6 +628,8 @@ func _open_world_surface(at: Vector3) -> String:
 	if scene == null or not ("zone" in scene) or scene.zone == null:
 		return "dirt"
 	var zone: Node = scene.zone
+	if zone.has_method("ground_kind"):
+		return zone.ground_kind(at)
 	if zone.has_method("is_paved") and zone.is_paved(at) or zone.has_method("on_deck") and zone.on_deck(Vector2(at.x, at.z)):
 		return "concrete"
 	if zone.has_method("footstep_surface"):
@@ -490,7 +668,7 @@ func _build_pools() -> void:
 		voice.attenuation_filter_cutoff_hz = 4200.0
 		voice.attenuation_filter_db = -18.0
 		voice.max_db = 0.0
-		voice.panning_strength = 0.85
+		voice.panning_strength = 1.7 if i < POOL_3D + POOL_MOVES else 0.85  # Half of this reaches the ears.
 		add_child(voice)
 		(_pool_3d if i < POOL_3D else (_pool_moves if i < POOL_3D + POOL_MOVES else _pool_feet)).append(voice)
 	for i in SURFACE_VOICES:

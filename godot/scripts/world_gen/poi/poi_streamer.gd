@@ -340,6 +340,8 @@ static func _make_solids(b: PoiBuilder) -> Node3D:
 		var holder := CollisionShape3D.new()
 		holder.shape = shape_of(solid)
 		holder.transform = solid["xf"]
+		if solid.has("tread"):
+			holder.set_meta(&"tread", String(solid["tread"]))
 		bodies[named].add_child(holder)
 	for named in bodies:
 		node.add_child(bodies[named])

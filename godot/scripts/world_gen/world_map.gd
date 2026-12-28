@@ -416,7 +416,7 @@ func _draw_kits() -> void:
 		var at := place_on(row["at"])
 		_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
 		_sheet.draw_circle(at, 7.5, row["tint"], true, -1.0, true)
-		_text(_sheet, at + Vector2(12, 4), "KIT", 13, row["tint"], false)
+		_text(_sheet, at + Vector2(14, 4), "%s  ·  %s" % [row["name"], row["note"]] if row["mine"] else "KIT", 15 if row["mine"] else 13, row["tint"], false)
 
 
 func _draw_vaults() -> void:

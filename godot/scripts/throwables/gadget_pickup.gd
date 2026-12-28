@@ -1,5 +1,5 @@
 extends Node3D
-## A gadget out of a container. It jumps out, hovers over a ring of light, and goes to whoever
+## A gadget out of a container, as big as when it is thrown. It jumps out, hovers over a ring of light, and goes to whoever
 ## walks up to it with room for one more.
 
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
@@ -8,7 +8,7 @@ const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const HOVER := 0.75
 const STAYS := 300.0
-const SIZES := {"molotov": 1.7, "frag": 3.0, "c4": 1.9, "tripwire": 1.3}
+const RING := 0.7
 
 var id := ""
 var age := 0.0
@@ -30,11 +30,10 @@ func setup(what: String, from: Vector3, to: Vector3) -> void:
 	_to = to + Vector3.UP * HOVER
 	position = from
 	_model = Meshes.shown(id)
-	_model.scale = Vector3.ONE * SIZES[id]
 	add_child(_model)
 	_ring = MeshInstance3D.new()
 	var sheet := PlaneMesh.new()
-	sheet.size = Vector2.ONE
+	sheet.size = Vector2.ONE * RING
 	_ring.mesh = sheet
 	_ring.material_override = Pickup.ring_of(Gadgets.tint_of(id))
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

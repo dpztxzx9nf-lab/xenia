@@ -12,6 +12,10 @@ extends Node3D
 const Pack := preload("res://scripts/survival/dropped_kit_pack.gd")
 const Save := preload("res://scripts/survival/dropped_kit_save.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const TopBanners := preload("res://scripts/hud/top_banners.gd")
+const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
+const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
@@ -24,6 +28,8 @@ const RELAY_ROOM := 3900  # Letters. The relay passes on no more than 4096.
 const PATIENCE := 2.5  # Seconds until we ask again, or give up on a world too old to answer.
 const REACH := Pack.REACH
 const NOTICE_SEC := 6.5
+const MARK_EDGE := Vector2(130, 170)  # Inside the ring of the supply run's arrows.
+const MARK_FROM := 4.0  # Metres. Any nearer and the pack itself is in view.
 const POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const LOCKED_TINT := Color("3EC8D8")
 const OPEN_TINT := Color("E0A04A")
@@ -47,6 +53,8 @@ var _rows: Dictionary = {}  # id -> record
 var _packs: Dictionary = {}  # id -> Pack
 var _notice: CanvasLayer
 var _pill: Label
+var _mark: Waypoint
+var _mark_kit: Dictionary = {}
 var _notice_left := 0.0
 var _said_wake := false
 var _next_id := 1
@@ -74,6 +82,7 @@ func _ready() -> void:
 	hud.name = "DroppedKitPrompt"
 	add_child(hud)
 	_build_notice()
+	_build_mark()
 	restore()
 
 
@@ -91,10 +100,61 @@ func _physics_process(delta: float) -> void:
 	if _tick_wait <= 0.0:
 		_tick_wait = 0.25
 		_refresh_phases()
+		_mark_kit = _nearest_own()
 	if _notice_left > 0.0:
 		_notice_left = maxf(0.0, _notice_left - delta)
 		if _notice:
 			_notice.visible = _notice_left > 0.0
+
+
+func _process(_delta: float) -> void:
+	_point_mark()
+
+
+## Over this player's own pack, or at the edge of the screen towards it, until it is picked up.
+func _point_mark() -> void:
+	var camera := get_viewport().get_camera_3d()
+	_mark.visible = false
+	if _mark_kit.is_empty() or not _rows.has(_mark_kit["id"]) or camera == null or zone == null or player == null or player.dying or Boot.map_open:
+		return
+	var here := zone.to_local(player.global_position)
+	var at: Vector3 = _mark_kit["at"]
+	var gap := here.distance_to(at)
+	if gap < MARK_FROM or Vaults.inside(here):
+		return
+	_mark.point(camera, zone.to_global(at) + Vector3.UP * 1.1, "YOUR KIT  %d m  ·  %d min" % [roundi(gap), minutes_left(_mark_kit)], GOLD)
+
+
+func marked() -> bool:
+	return _mark != null and _mark.visible
+
+
+func minutes_left(row: Dictionary) -> int:
+	return maxi(1, ceili((LIFE_SEC - (now() - int(row["died"]))) / 60.0))
+
+
+func _nearest_own() -> Dictionary:
+	var best: Dictionary = {}
+	if player == null or zone == null:
+		return best
+	var here := zone.to_local(player.global_position)
+	for id: String in _rows:
+		var row: Dictionary = _rows[id]
+		if _is_mine(row) and phase_of(int(row["died"])) != Phase.EXPIRED and (best.is_empty() or here.distance_squared_to(row["at"]) < here.distance_squared_to(best["at"])):
+			best = row
+	return best
+
+
+func _build_mark() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 4
+	add_child(layer)
+	_mark = Waypoint.new()
+	_mark.edge = MARK_EDGE
+	layer.add_child(_mark)
+	var fit := func() -> void: _mark.scale = Vector2.ONE * HUD_PREFS.hud_scale()
+	fit.call()
+	Settings.changed.connect(fit)
 
 
 func now() -> int:
@@ -124,7 +184,9 @@ func map_rows() -> Array[Dictionary]:
 		var at: Vector3 = row["at"]
 		rows.append({
 			"at": Vector2(at.x, at.z),
-			"name": "DROPPED KIT",
+			"name": "YOUR KIT" if _is_mine(row) else "DROPPED KIT",
+			"note": "%d min left" % minutes_left(row),
+			"mine": _is_mine(row),
 			"tint": OPEN_TINT if phase == Phase.PUBLIC_OPEN else LOCKED_TINT,
 			"id": id,
 		})
@@ -703,8 +765,7 @@ func clan_of_peer(peer: int) -> String:
 
 
 func _wake_words(row: Dictionary) -> String:
-	var left := maxi(0, LIFE_SEC - (now() - int(row["died"])))
-	var mins := maxi(1, ceili(float(left) / 60.0))
+	var mins := minutes_left(row)
 	var here := zone.to_local(player.global_position) if zone and player else Vector3.ZERO
 	var at: Vector3 = row["at"]
 	var delta := Vector2(at.x - here.x, at.z - here.z)
@@ -728,8 +789,6 @@ func _show_notice(words: String) -> void:
 	if _notice:
 		_notice.visible = true
 	_notice_left = NOTICE_SEC
-	if hud:
-		hud.toast(words, INK)
 
 
 func _build_notice() -> void:
@@ -737,13 +796,6 @@ func _build_notice() -> void:
 	_notice.layer = 24
 	_notice.visible = false
 	add_child(_notice)
-	var wrap := MarginContainer.new()
-	wrap.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	wrap.offset_top = 86.0
-	wrap.offset_left = -280.0
-	wrap.offset_right = 280.0
-	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_notice.add_child(wrap)
 	var pill := PanelContainer.new()
 	var paint := StyleBoxFlat.new()
 	paint.bg_color = Color("141B22", 0.88)
@@ -757,7 +809,11 @@ func _build_notice() -> void:
 	paint.content_margin_bottom = 6
 	pill.add_theme_stylebox_override("panel", paint)
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrap.add_child(pill)
+	pill.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	pill.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pill.offset_top = 86.0
+	_notice.add_child(pill)
+	TopBanners.join(pill, TopBanners.Row.KIT_NEWS, false)
 	_pill = Label.new()
 	_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pill.add_theme_color_override("font_color", INK)

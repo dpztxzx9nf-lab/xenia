@@ -15,6 +15,7 @@ var is_open := false
 var _world: Node
 var _resume: Button
 var _settings: Button
+var _core: Button
 
 
 func setup(world: Node) -> void:
@@ -48,6 +49,7 @@ func _ready() -> void:
 	_words(stack, "The world keeps going while you are here", 15, MUTED)
 	_resume = _button(stack, "RESUME", resume)
 	_settings = _button(stack, "SETTINGS", func() -> void: Settings.open_menu(_settings))
+	_core = _button(stack, "PLACE BASE CORE", _place_core)
 	_button(stack, "RETURN TO LOBBY", return_to_lobby)
 	preload("res://scripts/menu_feedback.gd").install(middle)
 
@@ -63,6 +65,8 @@ func open() -> void:
 		return
 	is_open = true
 	visible = true
+	var bases: Variant = _world.get("player_bases")
+	_core.visible = is_instance_valid(bases) and not bases.planted() and not _world.player.dying
 	# Last in the world, so it hears input before the game does.
 	_world.move_child(self, -1)
 	# F10 opens the settings from here, but only while this is up.
@@ -81,6 +85,11 @@ func resume() -> void:
 	HudCurtain.of(_world).release(&"pause")
 	Boot.map_open = false
 	Input.mouse_mode = Boot.gameplay_mouse_mode()
+
+
+func _place_core() -> void:
+	resume()
+	_world.player_bases.start_placing()
 
 
 func return_to_lobby() -> void:

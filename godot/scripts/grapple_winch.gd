@@ -12,6 +12,7 @@ extends Node3D
 enum Phase { IDLE, FLYING, PULLING }
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const GearPills := preload("res://scripts/hud/gear_pills.gd")
 const FOOTING_LAYER := 1 << 5  # The aim in orbit_camera.gd leaves this one out as well.
 const WINCH_KEY := KEY_U  # 1 to 6 are the hotbar's.
 const WINCH_PADS: Array[int] = [JOY_BUTTON_MISC1, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_PADDLE1]
@@ -656,10 +657,9 @@ func _draw_cable() -> void:
 func _build_hud() -> void:
 	_layer.layer = 3
 	add_child(_layer)
-	# Beside the light and the flares. See tactical_flashlight.gd.
 	_group = HUD_PREFS.anchored_group(_layer, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pill.position = Vector2(214, -156)
+	_pill.position = Vector2(0, -156)
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)
@@ -698,6 +698,8 @@ func hud_shown() -> bool:
 
 func _refresh_hud() -> void:
 	_layer.visible = is_carried() and not Boot.map_open
+	# Nothing to say while it hangs ready on the belt.
+	GearPills.present(_pill, 1, _layer.visible and (phase != Phase.IDLE or wait > 0.0))
 	if not _layer.visible:
 		return
 	var aimed: bool = phase == Phase.IDLE and not target.is_empty() and not player.is_aiming()

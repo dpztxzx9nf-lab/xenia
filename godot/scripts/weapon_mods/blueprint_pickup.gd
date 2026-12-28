@@ -9,6 +9,9 @@ const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const HOVER := 0.62
 const TRIM_GLOW := 1.6
+## The models are drawn large. A folder is really about as big as a sheet of paper.
+const LIFE := 0.78
+const RING := 0.8
 
 const PAPER := Color("1F5FC4")
 const PAPER_LIGHT := Color("3D86E8")
@@ -41,6 +44,7 @@ func setup(what: String, from: Vector3, to: Vector3) -> void:
 	body.name = "Tube" if rolled else "Folder"
 	body.mesh = _mesh("tube" if rolled else "folder")
 	body.material_override = Kit.painted()
+	_model.scale = Vector3.ONE * LIFE
 	_model.add_child(body)
 	var trim := MeshInstance3D.new()
 	trim.name = "Trim"
@@ -50,7 +54,7 @@ func setup(what: String, from: Vector3, to: Vector3) -> void:
 	_model.add_child(trim)
 	add_child(_model)
 	var sheet := PlaneMesh.new()
-	sheet.size = Vector2.ONE * 1.1
+	sheet.size = Vector2.ONE * RING
 	_ring.mesh = sheet
 	_ring.material_override = Pickup.ring_of(Registry.tint_of(id))
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

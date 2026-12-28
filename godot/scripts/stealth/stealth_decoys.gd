@@ -7,6 +7,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sounds := preload("res://scripts/stealth/stealth_sounds.gd")
 
 const THROW_KEY := KEY_QUOTELEFT
+const NEWS_FOR := 5000  # Milliseconds.
 const PAD_THROW := JOY_BUTTON_DPAD_DOWN
 const THROW_SPEED := 13.5
 const PICK_REACH := 1.7
@@ -38,6 +39,8 @@ var _player: CharacterBody3D
 var _finds: Array[Node3D] = []
 var _throw_was := false
 var _label: Label
+var _news := "?"
+var _news_until := 0
 
 
 func setup(world: Node, zone: Node3D, player: CharacterBody3D) -> void:
@@ -228,8 +231,17 @@ func _refresh_hud() -> void:
 		return
 	var held := _first_held()
 	if held == "":
-		_label.text = "SCRAP %d   `  MAKE NOISEMAKER" % _scrap() if _scrap() >= CRAFT_COST else ""
-		_label.visible = _label.text != ""
+		_say("SCRAP %d   `  MAKE NOISEMAKER" % _scrap() if _scrap() >= CRAFT_COST else "", "make" if _scrap() >= CRAFT_COST else "")
 		return
-	_label.visible = true
-	_label.text = "DECOY  %s  %d    `" % [held.to_upper(), count_of(held)]
+	_say("DECOY  %s  %d    `" % [held.to_upper(), count_of(held)], "%s %d" % [held, count_of(held)])
+
+
+## Up for a moment when what is carried changes, and out of the way otherwise.
+func _say(words: String, news: String) -> void:
+	if news != _news:
+		if _news != "?":
+			_news_until = Time.get_ticks_msec() + NEWS_FOR
+		_news = news
+	_label.visible = words != "" and Time.get_ticks_msec() < _news_until
+	if _label.visible and _label.text != words:
+		_label.text = words

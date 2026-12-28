@@ -125,7 +125,7 @@ func _check_stalls() -> void:
 		var after: Vector3 = stall.to_local(p.player.global_position)
 		ok("%s: the table is solid" % stall.title, after.z > 0.75 and absf(after.y) < 0.5, [before, after])
 	var stall := m.stalls[0]
-	ok("it has a lantern, a sign and weapons on its rack", stall.get_node_or_null(^"Lantern") is OmniLight3D and stall.get_node_or_null(^"Sign") != null and stall.find_children("Rack_*", "", false, false).size() == 2)
+	ok("it has a lantern, a sign and weapons on its rack", stall.get_node_or_null(^"Lantern") is OmniLight3D and stall.get_node_or_null(^"Sign") != null and stall.find_children("Rack_*", "", false, false).size() == Stall.GUNS.size())
 	ok("the lantern is one the world can put out", not (stall.get_node(^"Lantern") as OmniLight3D).shadow_enabled)
 	var tris := 0
 	for piece: MeshInstance3D in [stall.get_child(0), stall.get_child(1)]:

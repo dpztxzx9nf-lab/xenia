@@ -3,6 +3,7 @@ extends CanvasLayer
 ## health has its bar right below, so they get no plate.
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
 const PLATE := Vector2(228.0, 46.0)
 const GAP := 8.0
 const LEFT := 36.0  # In line with the health bar.
@@ -42,6 +43,8 @@ func _ready() -> void:
 	_root.offset_right = LEFT + PLATE.x
 	_root.pivot_offset = Vector2(0.0, TALL)  # Grows up and away from the health bar.
 	_root.draw.connect(_draw_plates)
+	_root.set_meta(Waypoint.HUD_BLOCK, covers)
+	_root.add_to_group(Waypoint.HUD_BLOCK)
 	add_child(_root)
 	_apply_settings()
 	if Settings.changed.is_connected(_apply_settings) == false:
@@ -176,6 +179,17 @@ func _draw_plates() -> void:
 ## Up from the health bar, then up again beside that.
 func plate_at(index: int, rows: int) -> Vector2:
 	return Vector2(floori(index / float(rows)) * (PLATE.x + GAP), _root.size.y - PLATE.y - (index % rows) * (PLATE.y + GAP))
+
+
+## The part of the screen the plates take.
+func covers() -> Rect2:
+	var all := Rect2()
+	var shown := _fitting().size()
+	var rows := _rows(MORE if shown < _plates.size() else 0.0)
+	for i in shown:
+		var plate := Rect2(plate_at(i, rows), PLATE)
+		all = plate if i == 0 else all.merge(plate)
+	return _root.get_global_transform() * all
 
 
 func _draw_plate(font: Font, at: Vector2, row: Dictionary) -> void:

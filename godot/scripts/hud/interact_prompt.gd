@@ -14,6 +14,10 @@ const PLATE := Color(0.045, 0.07, 0.10, 0.80)
 const OFFER_AT := 214.0
 const ROWS := 2
 const NOTES := 4
+const NOTES_AT := -120.0  # Their foot, from the bottom of the screen.
+const NOTE_GAP := 6
+const ROOM := 8.0  # Between the prompts and the notes.
+const HURRY := 2.0  # How much sooner a note goes while others wait for its place.
 const FADE_IN := 0.12
 const HOLD := 2.6
 const FADE_OUT := 0.35
@@ -26,6 +30,8 @@ var _voices: Array[Node] = []  # Those asking for the key now, in the order they
 var _rows: Array[Dictionary] = []
 var _place: Control
 var _low: Control
+var _column: VBoxContainer
+var _crowded := false  # Some notes wait.
 var _notes: VBoxContainer
 
 
@@ -48,6 +54,7 @@ func _init() -> void:
 	process_priority = 100  # After everyone has said what they want this frame.
 	_place = _anchor(Control.PRESET_CENTER)
 	var column := VBoxContainer.new()
+	_column = column
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 8)
 	column.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -59,10 +66,10 @@ func _init() -> void:
 	_notes = VBoxContainer.new()
 	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_notes.alignment = BoxContainer.ALIGNMENT_END
-	_notes.add_theme_constant_override("separation", 6)
+	_notes.add_theme_constant_override("separation", NOTE_GAP)
 	_notes.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_notes.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_notes.position = Vector2(0, -120)
+	_notes.position = Vector2(0, NOTES_AT)
 	_low.add_child(_notes)
 
 
@@ -76,8 +83,11 @@ func _process(delta: float) -> void:
 	visible = not Boot.map_open
 	for i in ROWS:
 		_fill(_rows[i], _voices[i] if i < _voices.size() else null)
+	_make_room()
 	for note: Control in _notes.get_children():
-		var age: float = note.get_meta(&"age") + delta
+		if not note.visible:
+			continue
+		var age: float = note.get_meta(&"age") + delta * (HURRY if _crowded else 1.0)
 		note.set_meta(&"age", age)
 		note.modulate.a = minf(age / FADE_IN, 1.0) * clampf((FADE_IN + HOLD + FADE_OUT - age) / FADE_OUT, 0.0, 1.0)
 		if age >= FADE_IN + HOLD + FADE_OUT:
@@ -85,6 +95,27 @@ func _process(delta: float) -> void:
 			note.queue_free()
 	if _voices.is_empty() and _notes.get_child_count() == 0:
 		set_process(false)
+
+
+## The notes grow up towards the prompts. What has no room below those waits its turn, and the
+## prompts move up when not even one note has.
+func _make_room() -> void:
+	var cards := _notes.get_children()
+	var free := INF
+	_column.position.y = OFFER_AT
+	if not cards.is_empty() and _rows.any(func(row: Dictionary) -> bool: return row["card"].visible):
+		var scale_now := _low.scale.y
+		free = (_low.global_position.y - _place.global_position.y) / scale_now + NOTES_AT - OFFER_AT - _column.get_combined_minimum_size().y - ROOM
+		var least: float = cards[0].get_combined_minimum_size().y
+		if free < least:
+			_column.position.y -= least - free
+			free = least
+	_crowded = false
+	for card: Control in cards:
+		free -= card.get_combined_minimum_size().y
+		card.visible = not _crowded and free >= 0.0 or card == cards[0]
+		_crowded = _crowded or not card.visible
+		free -= NOTE_GAP
 
 
 ## `voice` began, changed or ended its prompt.

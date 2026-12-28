@@ -6,6 +6,7 @@ extends Node
 const Enet := preload("res://scripts/enet_link.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
+const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
@@ -197,6 +198,7 @@ func _holdout() -> void:
 		var held: Array = rules.rows[site]["held"].keys()
 		if number == 1:
 			await ticks(30)
+			ok("and all of them come in on open ground", held.all(func(id: int) -> bool: return Ways._ground(_server.zone.to_local(_server._zombies[id].global_position), _server.zone).is_finite()))
 			ok("the zombies are in the world's own updates", held.all(func(id: int) -> bool: return _server._zombies.has(id)))
 			ok("and everybody knows which they are", _friend.holdouts[0][5].size() == held.size(), _friend.holdouts[0])
 			ok("and hunt whoever holds it", held.all(func(id: int) -> bool: return _server._zombies[id].player in [rec(_owner)["body"], rec(_friend)["body"]]))

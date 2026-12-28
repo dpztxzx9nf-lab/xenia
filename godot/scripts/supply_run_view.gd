@@ -21,8 +21,12 @@ const RING_COVER := 1 << 5  # The layer only the player walks on, see open_world
 
 ## A diamond over something in the world, or an arrow at the edge of the screen towards it.
 class Waypoint extends Control:
+	const WORDS_AT := 16.0
+	const LINE := 24.0
+	const HUD_BLOCK := &"waypoints_clear_of"  # Whoever is in it says what it covers, in the meta of that name.
 	var tint := Color.WHITE
 	var edge := EDGE  # How far from the sides of the screen the arrow stays.
+	static var _all: Array[Waypoint] = []  # Those made first keep their place.
 	var _label := Label.new()
 	var _away := false
 	var _angle := 0.0
@@ -30,14 +34,42 @@ class Waypoint extends Control:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		visible = false
-		_label.position = Vector2(-110, 16)
-		_label.size = Vector2(220, 24)
+		_label.position = Vector2(-110, WORDS_AT)
+		_label.size = Vector2(220, LINE)
 		_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_label.add_theme_font_size_override("font_size", 17)
 		_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 		_label.add_theme_constant_override("shadow_offset_y", 1)
 		add_child(_label)
+
+	func _enter_tree() -> void:
+		_all.append(self)
+
+	func _exit_tree() -> void:
+		_all.erase(self)
+
+	## What the words cover, without the empty ends of the label.
+	func words_rect() -> Rect2:
+		var wide := _label.get_theme_font(&"font").get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.get_theme_font_size(&"font_size")).x
+		return Rect2(position + Vector2(-wide * 0.5, _label.position.y) * scale, Vector2(wide, LINE) * scale)
+
+	## Above whatever part of the HUD stands there, and with its words clear of the other waypoints'.
+	func _keep_clear() -> void:
+		_label.position.y = WORDS_AT
+		for part: Control in get_tree().get_nodes_in_group(HUD_BLOCK):
+			if part.is_visible_in_tree():
+				var box: Rect2 = part.get_meta(HUD_BLOCK).call()
+				var words := words_rect()
+				if box.has_area() and box.intersects(words.merge(Rect2(position - Vector2(15, 15) * scale, Vector2(30, 30) * scale))):
+					position.y -= words.end.y - box.position.y + 6.0
+		for tries in _all.size():
+			var words := words_rect()
+			var over := _all.filter(func(other: Waypoint) -> bool: return other != self and other.is_visible_in_tree() and other._label.text != "" and other.words_rect().intersects(words))
+			over = over.filter(func(other: Waypoint) -> bool: return _all.find(other) < _all.find(self))
+			if over.is_empty():
+				return
+			_label.position.y += (over[0].words_rect().end.y - words.position.y) / maxf(scale.y, 0.01) + 1.0
 
 	func _draw() -> void:
 		var shape := PackedVector2Array([Vector2(0, -11), Vector2(9, 0), Vector2(0, 11), Vector2(-9, 0)])
@@ -75,6 +107,7 @@ class Waypoint extends Control:
 		modulate.a = 0.6 if not away and off.length() < 70.0 else 1.0
 		if _label.text != text:
 			_label.text = text
+		_keep_clear()
 
 
 var zone: Node3D

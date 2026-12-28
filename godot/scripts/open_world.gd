@@ -1841,6 +1841,7 @@ func _go_home() -> void:
 func _wake() -> void:
 	if dropped_kits and player.dying:
 		dropped_kits.drop_on_death()
+		player.ready_gun(DroppedKits.STARTER)
 	player.respawn()
 	_snap_footing()
 	if vaults.inside():

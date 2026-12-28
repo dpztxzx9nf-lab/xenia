@@ -1445,9 +1445,15 @@ func _try_hit_player(delta: float) -> void:
 	_hit_cd = HIT_COOLDOWN[kind]
 	_swing_in = Humanoid.ATTACK_LANDS[kind]
 	_bashing = _lure_left > 0.0
-	humanoid.attack()
-	_play_aggro()
+	swing_out()
 	swung.emit()
+
+
+## The blow starts, here and on every other screen: the arm goes back, and it can be heard.
+func swing_out() -> void:
+	humanoid.attack()
+	WorldSfx.zombie_cue("zombie_lunge", humanoid.head_position())
+	_aggro_wait = maxf(_aggro_wait, 1.0)
 
 
 ## The fists of a slam reach the ground. Every game shows this for itself, and each one
@@ -1607,7 +1613,13 @@ func _tick_voice(delta: float, pace: float) -> void:
 	_was_chasing = _chasing
 	if not (dead or asleep or WorldSfx.silent):
 		_tick_moves(delta, pace)
-	if dead or asleep or pace < 0.2 or _groan_wait > 0.0:
+	if dead or _groan_wait > 0.0:
+		return
+	if asleep or pace < 0.2:
+		# Standing about or lying in wait, it still breathes. A flanker holds its breath.
+		_groan_wait = randf_range(2.6, 5.4)
+		if variant != Variants.FLANKER:
+			WorldSfx.zombie_cue("zombie_sleep" if asleep else "zombie_idle", global_position + _movement_up() * (0.4 if asleep else 1.35))
 		return
 	if variant == Variants.FLANKER or variant == Variants.CRAWLER and randf() < 0.6:
 		# These are heard late.
@@ -1635,7 +1647,7 @@ func _tick_moves(delta: float, pace: float) -> void:
 		return
 	if variant != Variants.FRESH:
 		if landed and pace > 0.2 and kind != Kind.BRUTE and kind != Kind.BOSS:  # Those two stomp.
-			WorldSfx.zombie_cue("zombie_shuffle", global_position)
+			WorldSfx.zombie_step(global_position, true)
 		return
 	var winded := _winded_left > 0.0
 	if winded and not _was_winded:
@@ -1644,7 +1656,7 @@ func _tick_moves(delta: float, pace: float) -> void:
 	if pace < CHASE_SPEED:
 		return
 	if landed:
-		WorldSfx.zombie_cue("step_dirt", global_position)
+		WorldSfx.zombie_step(global_position, false)
 	_breath_wait -= delta
 	if _breath_wait <= 0.0 and WorldSfx.zombie_cue("fresh_breath", humanoid.head_position()):
 		_breath_wait = randf_range(0.80, 0.98)

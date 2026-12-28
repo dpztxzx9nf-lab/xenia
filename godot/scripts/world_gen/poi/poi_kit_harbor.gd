@@ -240,6 +240,7 @@ static func _bay(b: PoiBuilder, x: float, z: float, yaw: float, raised: float) -
 ## with an empty bay behind them.
 static func container(b: PoiBuilder, x: float, y: float, z: float, yaw: float, tint: Color) -> void:
 	b.push(x, y, z, yaw)
+	b.tread = &"metal"
 	b.box(Vector3(-0.85, 1.32, 0), Vector3(10.3, 2.5, 2.4), tint)
 	b.solid_box(Vector3(-0.9, 1.32, 0), Vector3(10.4, 2.64, 2.5))
 	for part: Array in [[Vector3(5.2, 1.32, 1.15), Vector3(1.8, 2.5, 0.1)], [Vector3(5.2, 1.32, -1.15), Vector3(1.8, 2.5, 0.1)],
@@ -258,6 +259,7 @@ static func container(b: PoiBuilder, x: float, y: float, z: float, yaw: float, t
 		for pz: float in [-1.0, 1.0]:
 			b.box(Vector3(-5.4 + k * 0.6, 1.32, pz * 1.22), Vector3(0.28, 2.2, 0.08), tint.lightened(0.07))
 	b.use(was)
+	b.tread = &""
 	b.pop()
 
 

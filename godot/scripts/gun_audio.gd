@@ -200,13 +200,13 @@ func _parts_pitch(kind: String) -> float:
 func play_footstep(_left: bool, pace: float, crouching: bool, sprinting: bool) -> void:
 	var walker := get_parent() as CharacterBody3D
 	if walker and spatial_movement:
-		WorldSfx.play_footstep(walker.global_position, WorldSfx.surface_under(walker), pace, crouching, sprinting)
+		WorldSfx.other_step(walker.global_position, WorldSfx.surface_under(walker), pace, crouching, sprinting)
 
 
 func play_landing(weight: float) -> void:
 	var walker := get_parent() as CharacterBody3D
 	if walker and spatial_movement:
-		WorldSfx.play_land(walker.global_position, lerpf(3.0, 8.5, weight), WorldSfx.surface_under(walker))
+		WorldSfx.other_land(walker.global_position, lerpf(3.0, 8.5, weight), WorldSfx.surface_under(walker))
 
 
 func play_dry() -> void:

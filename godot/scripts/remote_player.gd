@@ -47,6 +47,8 @@ var net_speed := 0.0
 var emote := ""
 var _emote_t := 0.0
 var _emote_rifle := true
+var _walked := 0.0
+var _air_from := NAN  # The highest they have been since they left the ground.
 
 
 func _ready() -> void:
@@ -283,6 +285,7 @@ func _process(delta: float) -> void:
 	humanoid._process(delta)
 	if not _ledge.is_empty():
 		humanoid.warp_climb(_ledge, _ledge_phase)
+	_tick_steps(delta, b, grounded, crouching, sprinting)
 	_tick_emote(delta, sprinting, raising)
 	_render_queued_shots(now)
 	refresh_tag()
@@ -370,6 +373,7 @@ func _render_shot(data: Dictionary) -> void:
 		humanoid.fire()
 	if _weapon != "" and _weapon != "chainsaw":
 		_audio.play_shot(_weapon)
+		WorldSfx.far_shots(global_position, false)
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
@@ -388,6 +392,26 @@ func _render_shot(data: Dictionary) -> void:
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
 
+
+
+# Their feet on the floor. A ladder, a seat or the water has no steps in it.
+func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool, sprinting: bool) -> void:
+	if WorldSfx.silent:
+		return
+	if pose.get("dn", false) == true or String(pose.get("mt", "")) != "":
+		_walked = 0.0
+		_air_from = NAN
+		return
+	if not grounded:
+		_air_from = global_position.y if is_nan(_air_from) else maxf(_air_from, global_position.y)
+		return
+	if not is_nan(_air_from):
+		var fell := _air_from - global_position.y
+		_air_from = NAN
+		if fell > 0.35:
+			WorldSfx.other_land(global_position, sqrt(2.0 * 9.8 * fell), WorldSfx.ground_at(global_position))
+	var low: bool = crouching or pose.get("pr", false) == true
+	_walked = WorldSfx.walk(_walked, global_position, _smooth_stride.slide(Vector3.UP).length(), delta, low, sprinting)
 
 
 ## Hands and feet on the same ladder, rope or zipline as theirs.

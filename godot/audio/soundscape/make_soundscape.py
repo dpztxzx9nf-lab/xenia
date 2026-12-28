@@ -374,6 +374,24 @@ def step(surface, weight=1.0):
         elif surface == "concrete":
             hit = drop(t, 260 * low, 128 * low, 0.006, 0.012 * weight) * 0.85 + noise(n, 1300, 5200) * np.exp(-t / 0.0045) * 0.55
             hit += noise(n, 320, 1300) * np.exp(-t / 0.013) * 0.40 + grains(n, 3000, 9000, 26, 0.030) * 0.13
+        elif surface == "gravel":
+            # Small stones rolling over each other: many separate knocks, and little thud.
+            hit = drop(t, 180 * low, 92 * low, 0.008, 0.014 * weight) * 0.55
+            hit += grains(n, 900, 3400, 46, 0.034) * 0.62 + grains(n, 2600, 8200, 70, 0.042) * 0.34
+        elif surface == "sand":
+            # It gives way: a soft push with a dry hiss after it, and no edge at all.
+            hit = drop(t, 112 * low, 66 * low, 0.014, 0.022 * weight) * 0.62
+            hit += noise(n, 500, 3600, 1.0) * np.exp(-((t - 0.030) / near(0.026, 0.2)) ** 2) * 0.36
+            hit += noise(n, 2400, 7000, 1.2) * np.exp(-((t - 0.052) / 0.034) ** 2) * 0.10
+        elif surface == "snow":
+            # The crust breaks, then the snow under it is packed: a creak made of small cracks.
+            hit = drop(t, 124 * low, 70 * low, 0.012, 0.020 * weight) * 0.45
+            press = np.exp(-((t - 0.048) / near(0.034, 0.15)) ** 2)
+            hit += noise(n, 700, 3000, 1.6) * press * (1 + 0.8 * wander(n, 170)) * 0.42 + grains(n, 1300, 4600, 80, 0.045) * 0.30
+        elif surface == "water":
+            hit = drop(t, 150 * low, 84 * low, 0.012, 0.020 * weight) * 0.40
+            hit += noise(n, 420, 4200, 1.0) * np.exp(-((t - 0.028) / near(0.030, 0.2)) ** 2) * 0.55
+            hit += drips(n, 9, 0.055) * 0.50
         elif surface == "metal":
             root = near(212, 0.06) / weight ** 0.4
             hit = drop(t, 240 * low, 110 * low, 0.008, 0.016) * 0.6 + noise(n, 1500, 6500) * np.exp(-t / 0.004) * 0.38
@@ -382,7 +400,7 @@ def step(surface, weight=1.0):
             root = near(168, 0.07) / weight ** 0.4
             hit = ring(t, [(root, 0.95, 0.026), (root * 2.05, 0.52, 0.018), (root * 3.4, 0.26, 0.011)]) + noise(n, 700, 3000) * np.exp(-t / 0.0055) * 0.38
         put(out, hit * np.minimum(1, t / 0.0012), at, near(level, 0.15))
-    if surface != "concrete":
+    if surface not in ("concrete", "gravel", "sand", "snow", "water"):  # These have no recording.
         layer = take("step_" + surface, near(1.0, 0.09) / weight ** 0.35, length)
         put(out, eq(layer, 60) / np.abs(layer).max(), 0, 0.85)
     if heavy:
@@ -402,8 +420,19 @@ def grains(count, low, high, many, spread):
     return noise(count, low, high) * gate
 
 
+def drips(count, many, spread):
+    """Drops landing in water: each a short tone that climbs as its bubble closes."""
+    out = np.zeros(count)
+    for at in rng.exponential(spread, many):
+        size = clock(0.045)
+        hz = rng.uniform(620, 1900)
+        drip = np.sin(2 * np.pi * (hz * size + hz * 5.5 * size ** 2)) * np.exp(-size / rng.uniform(0.006, 0.013)) * np.minimum(1, size / 0.001)
+        put(out, drip, at, rng.uniform(0.2, 0.7))
+    return out
+
+
 def feet():
-    for surface in ("dirt", "grass", "concrete", "metal", "wood"):
+    for surface in ("dirt", "grass", "concrete", "metal", "wood", "gravel", "sand", "snow", "water"):
         for title in takes("step_" + surface, 5):
             save(title, step(surface), -4.0, 0, 0.05, 15.0)
         for title in takes("land_" + surface, 2):
@@ -503,6 +532,37 @@ def dead():
         out += grains(n, 1200, 4800, 60, 0.07) * 0.16
         put(out, drop(clock(0.16), 135, near(74, 0.08), 0.012, 0.024), near(0.13, 0.12), 0.9)
         save(title, out, -5.0, 0, 0.06, 13.5, True)
+    for title in takes("zombie_scrape", 5):
+        # The same dragged foot on something hard: a sole rasping over grit, then its heel.
+        t = clock(0.34)
+        n = len(t)
+        out = noise(n, 1100, near(5200, 0.15), 1.0) * np.exp(-((t - 0.085) / near(0.050, 0.2)) ** 2) * 0.24 * (1 + 0.7 * wander(n, 110))
+        out += grains(n, 2200, 8000, 80, 0.07) * 0.17
+        put(out, drop(clock(0.10), 270, near(130, 0.08), 0.006, 0.013) + noise(int(RATE * 0.10), 1200, 5000) * np.exp(-clock(0.10) / 0.005) * 0.4, near(0.14, 0.12), 0.8)
+        save(title, out, -5.0, 0, 0.06, 14.5, True)
+    # Standing about: air dragged through a wet chest, with the voice only just catching in it.
+    breaths = [([66, 60, 54], ["uh", "er"]), ([58, 62, 52], ["er", "uh"]), ([72, 64, 56], ["oh", "uh"]), ([54, 58, 50], ["uh", "oh"])]
+    for title, (pitch, path) in zip(takes("zombie_idle", 4), breaths):
+        made = throat(1.35, pitch, 1.0, path, 1.7, 0.8) * swell(int(RATE * 1.35), 0.30, 0.55)
+        n = len(made)
+        made += eq(noise(n, 350, 2200, 1.0) * (0.6 + 0.4 * wander(n, 22)), 0, 3000) * swell(n, 0.35, 0.5) * 0.35
+        save(title, eq(made, 70, 3200), -6.0, 1.0, 0.08, None, True)
+    for title in takes("zombie_sleep", 3):
+        # In through the nose, a stop, and out again. Slow, and nearly all air.
+        n = int(RATE * 2.3)
+        t = clock(2.3)
+        out = noise(n, 420, near(1500, 0.1), 1.2) * np.exp(-((t - 0.50) / 0.26) ** 2) * (0.7 + 0.3 * wander(n, 26))
+        out += noise(n, 220, near(900, 0.1), 1.2) * np.exp(-((t - 1.45) / 0.36) ** 2) * 0.9
+        rattle = throat(0.8, [46, 50, 42], 1.0, ["uh", "er"], 0.6, 0.7) * swell(int(RATE * 0.8), 0.4, 0.5)
+        put(out, rattle, 1.08, 0.55)
+        save(title, eq(out, 60, 2400), -7.0, 0.8, 0.12, None, True)
+    # The effort of a swing: short, open and hard, so an arm on its way is heard from behind.
+    swings = [([150, 205, 120], ["ah", "uh"]), ([128, 182, 108], ["er", "ah"]), ([164, 190, 112], ["ah", "oh"])]
+    for title, (pitch, path) in zip(takes("zombie_lunge", 3), swings):
+        made = throat(0.52, pitch, 0.6, path, 0.9, 1.7) * swell(int(RATE * 0.52), 0.06, 0.6)
+        n = len(made)
+        cloth = noise(n, 500, 3200, 1.2) * np.exp(-((clock(0.52)[:n] - 0.20) / 0.07) ** 2) * 0.35
+        save(title, eq(made + cloth, 80, 4200), -3.0, 1.3, 0.06, None, True)
     for title in takes("impact_flesh", 4):
         t = clock(0.26)
         n = len(t)
@@ -521,6 +581,129 @@ def dead():
         save(title, out, -3.0, 0, 0.06, 14.5)
 
 
+# The country around
+
+def endless(name, sound, loudness):
+    """A loop. Noise made whole from its spectrum meets its own start, so nothing here may cut it."""
+    if ONLY and not name.startswith(ONLY):
+        return
+    sound = sound - sound.mean()
+    freqs = np.fft.rfftfreq(len(sound), 1 / RATE)
+    spectrum = np.fft.rfft(sound) / (1 + (freqs / 9000) ** 12)
+    sound = np.fft.irfft(spectrum, len(sound))[::2]
+    sound *= 10 ** (loudness / 20) / np.sqrt(np.mean(sound ** 2))
+    with wave.open(str(HERE / (name + ".wav")), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE // 2)
+        out.writeframes(np.round(np.clip(sound, -0.97, 0.97) * 32767).astype("<i2").tobytes())
+
+
+def around(count, waves, least=0.0):
+    """A slow swell that meets its own start: [times round, share] for each wave."""
+    place = np.arange(count) / count * 2 * np.pi
+    made = sum(level * np.sin(turns * place + rng.random() * 6.28) for turns, level in waves)
+    return least + (1 - least) * (made - made.min()) / (made.max() - made.min())
+
+
+def country():
+    global rng
+    rng = np.random.default_rng(zlib.crc32(b"air"))
+    n = RATE * 11
+    # Wind that rises and sinks: a low body, and a thinner edge that only the strong part has.
+    push = around(n, ((2, 1.0), (3, 0.7), (7, 0.35)), 0.25)
+    endless("air_wind", noise(n, 70, 420, 1.0) * push + noise(n, 380, 1300, 1.3) * push ** 2.2 * 0.42, -20.0)
+    # Field crickets: each its own pitch, its own beat and its own place in the loop.
+    night = np.zeros(n)
+    for _ in range(9):
+        hz = rng.uniform(3900, 4900)
+        chirps = int(rng.integers(13, 24))
+        far = rng.uniform(0.15, 1.0)
+        first = rng.random()
+        for k in range(chirps):
+            if rng.random() < 0.10:
+                continue
+            for pulse in range(3):
+                size = clock(0.017)
+                note = np.sin(2 * np.pi * hz * size) * np.sin(np.pi * size / size[-1]) ** 1.5
+                at = int(((first + k) / chirps * 11 + pulse * 0.030 + rng.uniform(0, 0.012)) * RATE)
+                night[(at + np.arange(len(note))) % n] += note * far * (0.6, 0.85, 1.0)[pulse]
+    endless("air_night", night / night.std() + noise(n, 2600, 6200, 1.5) * around(n, ((2, 1.0), (5, 0.5)), 0.6) * 0.22, -23.0)
+
+    def whistle(notes, length):
+        """Birdsong: [start, seconds, from Hz, to Hz, loudness, trill in Hz, how wide]."""
+        out = np.zeros(int(RATE * length))
+        for at, seconds, a, b, level, trill, wide in notes:
+            t = clock(seconds)
+            hz = a + (b - a) * (t / seconds) + wide * np.sin(2 * np.pi * trill * t)
+            turn = 2 * np.pi * np.cumsum(hz) / RATE
+            put(out, (np.sin(turn) + 0.10 * np.sin(2 * turn)) * np.sin(np.pi * np.minimum(t / seconds, 1)) ** 0.7, at, level)
+        return out
+
+    def outside(sound, late, level):
+        """What comes back off trees and slopes."""
+        out = sound.copy()
+        for _ in range(7):
+            put(out, eq(sound, 0, 3200), rng.uniform(late * 0.3, late), level * rng.uniform(0.3, 1.0))
+        return out
+
+    songs = {
+        # A clear falling pair, a slow sweet whistle, a trill, a climbing run, and one flat scolding note.
+        1: [(0.00, 0.30, 3950, 3850, 1.0, 0, 0), (0.42, 0.42, 3300, 3230, 0.9, 0, 0)],
+        2: [(0.00, 0.34, 4300, 4250, 0.8, 0, 0), (0.44, 0.30, 3600, 3620, 1.0, 0, 0), (0.80, 0.13, 3650, 3500, 0.7, 0, 0), (0.97, 0.13, 3650, 3500, 0.6, 0, 0)],
+        3: [(0.05 + k * 0.074, 0.058, 4700, 3900, 0.5 + 0.03 * k, 0, 0) for k in range(14)],
+        4: [(0.00, 0.12, 2700, 3200, 0.8, 0, 0), (0.17, 0.12, 3000, 3700, 0.9, 0, 0), (0.33, 0.24, 3500, 4600, 1.0, 38, 160), (0.62, 0.16, 4200, 3300, 0.6, 0, 0)],
+        5: [(0.00, 0.10, 2500, 2350, 1.0, 95, 420), (0.18, 0.10, 2500, 2350, 0.9, 95, 420), (0.36, 0.13, 2450, 2250, 0.8, 95, 420)],
+    }
+    for title in takes("bird", 5):
+        save(title, outside(whistle(songs[int(title[-1])], 1.5), 0.16, 0.16), -6.0, 0, 0.12, None, True)
+    # Great horned owl: low, soft and nearly pure, in its own rhythm.
+    for title, hoots in zip(takes("owl", 2), (((0.0, 0.20), (0.36, 0.13), (0.56, 0.40), (1.28, 0.36), (1.90, 0.36)), ((0.0, 0.34), (0.62, 0.34), (1.30, 0.44)))):
+        out = np.zeros(int(RATE * 2.9))
+        base = near(318, 0.06)
+        for at, seconds in hoots:
+            t = clock(seconds)
+            turn = 2 * np.pi * np.cumsum(base * (1 + 0.05 * np.sin(np.pi * t / seconds))) / RATE
+            call = np.sin(turn) + 0.16 * np.sin(2 * turn) + noise(len(t), 250, 700) * 0.05
+            put(out, call * np.sin(np.pi * t / seconds) ** 0.8, at, 1.0)
+        save(title, outside(out, 0.30, 0.20), -6.0, 0, 0.2, None, True)
+    # Coyotes a long way off: one long climbing howl, and the yips of the others under it.
+    for title in takes("coyote", 2):
+        length = 3.6
+        out = np.zeros(int(RATE * length))
+        for voice_at in range(3):
+            seconds = near(1.5, 0.15) if voice_at else 2.1
+            t = clock(seconds)
+            place = t / seconds
+            top = near(980, 0.12)
+            hz = np.interp(place, [0, 0.12, 0.3, 0.75, 1], [top * 0.55, top * 0.92, top, top * 0.95, top * 0.6]) * (1 + 0.012 * np.sin(2 * np.pi * 6.1 * t))
+            turn = 2 * np.pi * np.cumsum(hz) / RATE
+            call = np.sin(turn) + 0.35 * np.sin(2 * turn) + 0.14 * np.sin(3 * turn)
+            put(out, call * np.minimum(1, place / 0.1) * np.minimum(1, (1 - place) / 0.3), voice_at * near(0.55, 0.2), 1.0 / (1 + voice_at))
+        for _ in range(9):
+            t = clock(near(0.13, 0.2))
+            top = rng.uniform(900, 1500)
+            turn = 2 * np.pi * np.cumsum(np.linspace(top, top * 0.55, len(t))) / RATE
+            put(out, (np.sin(turn) + 0.4 * np.sin(2 * turn)) * np.sin(np.pi * t / t[-1]), rng.uniform(1.4, 3.1), rng.uniform(0.15, 0.4))
+        save(title, eq(outside(out, 0.45, 0.30), 200, 2600), -6.0, 0, 0.3, None, True)
+    # Gunfire over the hills. Distance leaves the thump and the roll, and takes the crack.
+    beats = {1: [0.0], 2: [0.0, 0.62], 3: [0.0, 0.105, 0.21, 0.318], 4: [0.0, 0.10, 0.205, 0.80, 0.905, 1.0], 5: [0.0, 0.48, 0.86, 1.40]}
+    for title in takes("far_shots", 5):
+        length = 3.4
+        out = np.zeros(int(RATE * length))
+        for at in beats[int(title[-1])]:
+            at *= near(1, 0.03)
+            t = clock(0.30)
+            put(out, drop(t, near(170, 0.06), 70, 0.018, 0.045) + noise(len(t), 180, 1100, 1.0) * np.exp(-t / 0.026) * 0.8, at, near(1, 0.12))
+            roll = clock(1.7)
+            wash = noise(len(roll), 90, 620, 1.0) * np.exp(-roll / 0.42) * np.minimum(1, roll / 0.07) * 0.30
+            for _ in range(5):
+                bump = clock(0.30)
+                put(wash, noise(len(bump), 110, 700, 1.0) * np.exp(-((bump - 0.10) / 0.045) ** 2), rng.uniform(0.12, 1.1), rng.uniform(0.05, 0.22))
+            put(out, wash, at, 1.0)
+        save(title, eq(out, 60, 1500), -3.0, 1.2, 0.4, None, True)
+
+
 if __name__ == "__main__":
     weapons()
     hulls()
@@ -528,3 +711,4 @@ if __name__ == "__main__":
     course()
     feet()
     dead()
+    country()

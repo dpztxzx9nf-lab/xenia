@@ -17,6 +17,12 @@ const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const TERRAIN_LAYER := 1 << 6  # As well as layer 1, so a ray can ask for the ground alone.
 ## Closer than WorldOrigin's own limit, so shared bodies never lean by more than a few degrees.
 const RECENTRE := 1000.0
+const WADES_FROM := -0.10  # Feet this far under the water splash.
+const RIVER_REACH := 60.0
+const VERGE := 1.4  # Loose stones along the edge of the paving.
+const SNOW_FROM := 331.0
+const BEACH := 3.2
+const BUILT_UP := 0.45  # Standing this far over the land is standing on something built.
 const HOME_GROUND := &"main_street"
 
 var origin := WorldOrigin.new()
@@ -215,11 +221,35 @@ func on_deck(spot: Vector2) -> bool:
 	return field.roads.kind_at(spot.x, spot.y) == WorldRoadSplines.Kind.HIGHWAY
 
 
-func footstep_surface(at: Vector3) -> String:
+## What a foot comes down on here, where nothing built says so: see TAKES in world_sfx.gd.
+func ground_kind(at: Vector3) -> String:
 	var spot := to_local(at)
-	if field.roads.gap_at(spot.x, spot.z) <= 0.5 or is_paved(at):
-		return "dirt"
-	return "grass" if Places.BIOME_REGIONS[field.primary_biome(spot.x, spot.z)] in [Places.HOME, Places.PASS] else "dirt"
+	if Drains.inside(spot):
+		return "water" if spot.y < Drains.HUB.y - 0.13 + WADES_FROM else "concrete"
+	if is_underground(spot):
+		return "concrete"
+	var sea := WorldField.SEA if not WorldField.has_river(spot.z) or absf(spot.x - field.river_x(spot.z)) > RIVER_REACH else field.river_level(spot.z)
+	if spot.y < sea + WADES_FROM:
+		return "water"
+	if spot.y > height_at(spot.x, spot.z) + BUILT_UP:
+		return "concrete"
+	var road := field.roads.kind_at(spot.x, spot.z)
+	if road == WorldRoadSplines.Kind.HIGHWAY or is_paved(at):
+		return "concrete"
+	if road >= 0 or field.roads.gap_at(spot.x, spot.z) <= VERGE:
+		return "gravel"
+	var shares := field.biome_weights(spot.x, spot.z)
+	var slope := 1.0 - field.normal_at(spot.x, spot.z).y
+	# The same lines that world_ground.gdshader draws, without its wobble.
+	if shares.y > 0.45 and slope < 0.3 and spot.y > SNOW_FROM + slope * 130.0:
+		return "snow"
+	if shares.z > 0.5:
+		return "concrete" if slope > 0.17 else "sand"
+	if slope > 0.18:
+		return "gravel"
+	if shares.w > 0.15 and spot.y < BEACH:
+		return "sand"
+	return "grass"
 
 
 ## Where nothing hunts anybody: the plaza and the tunnel vaults.

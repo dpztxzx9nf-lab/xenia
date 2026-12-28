@@ -86,6 +86,11 @@ func _exit_tree() -> void:
 		Net.message.disconnect(_on_net_message)
 
 
+## Whether this game walks the squads itself. In any other, only those nearby are where they seem.
+func leads() -> bool:
+	return _leads
+
+
 # Places. Squads think in world metres; bodies are where the scene has them.
 
 func flat(at: Vector3) -> Vector2:

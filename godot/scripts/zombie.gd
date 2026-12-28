@@ -89,10 +89,10 @@ const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
 const REPLICA_JUMP := 6.0  # Metres between two updates. Nothing on foot is that fast.
-const CORPSE_TIME := 5.0
+const CORPSE_TIME := 8.0
 const SINK_TIME := 1.2  # The last of that, spent going under.
 const RAM_COUNTS := 900  # Milliseconds a vehicle's hit still counts, for the server's word to arrive.
-const MAX_CORPSES := 14  # Beyond this the oldest goes under early.
+const MAX_CORPSES := 22  # Beyond this the oldest goes under early.
 const CORPSE_STEP := 0.16  # A drop in the ground smaller than this is walked down, not fallen.
 # What a bullet of each class does besides its damage. `add` is the shove of one bullet or
 # pellet and `most` where that stops adding up. `stop` is how long the zombie has to catch

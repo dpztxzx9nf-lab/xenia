@@ -58,6 +58,8 @@ func _ready() -> void:
 				break
 		guest.say("ow_base", {"do": "hello", "k": guest.secret})
 		guest.say("ow_pack", {"do": "hello"})
+	await ticks(12)
+	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
 	await _bases()
 	await _kits()

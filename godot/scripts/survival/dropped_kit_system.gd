@@ -21,7 +21,7 @@ const STARTER := "glock"
 const LOCK_SEC := Ledger.LOCK_SEC
 const LIFE_SEC := Ledger.LIFE_SEC
 const RELAY_ROOM := 3900  # Letters. The relay passes on no more than 4096.
-const PATIENCE := 2.5  # Seconds. An older world never answers.
+const PATIENCE := 2.5  # Seconds until we ask again, or give up on a world too old to answer.
 const REACH := Pack.REACH
 const NOTICE_SEC := 6.5
 const POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
@@ -52,6 +52,8 @@ var _said_wake := false
 var _next_id := 1
 var _tick_wait := 0.0
 var _me := 0  # Who we were in the world that heard of these packs.
+var _teller := 0  # Who has the last word, on the relay.
+var _knows := false  # Whoever has it has said so. Then their silence is only a slow line.
 var _asked: Dictionary[String, float] = {}  # id -> how much longer to wait for a word on it
 var _gone: Dictionary[String, int] = {}  # id -> when it may be forgotten that it was taken
 
@@ -264,9 +266,13 @@ func try_loot(id: String, who: Dictionary = {}) -> bool:
 		_take(id, who)
 		return true
 	# The server or the keeper decides. What they say comes to `accept`.
+	_ask_for(id)
+	return true
+
+
+func _ask_for(id: String) -> void:
 	_asked[id] = PATIENCE
 	_send({"do": "take", "id": id, "k": ClanPass.secret()}, 0 if Net.using_dedicated else int(world._keeper))
-	return true
 
 
 func _take(id: String, who: Dictionary) -> void:
@@ -318,8 +324,16 @@ func _announce(row: Dictionary) -> void:
 ## Everybody who comes into a world says what they left lying in it and hears what the others did.
 func _tick_shared(delta: float) -> void:
 	var me := Net.local_id if _shares() else 0
+	var teller := int(world.get("_keeper")) if me != 0 and not Net.using_dedicated and world else 0
+	if me == _me and teller != _teller:
+		_teller = teller
+		_knows = false
+		if teller != 0 and teller != me:
+			_send({"do": "hello"}, teller)
 	if me != _me:
 		_me = me
+		_teller = teller
+		_knows = false
 		_asked.clear()
 		for id: String in _rows.keys():
 			if not _is_mine(_rows[id]):
@@ -334,6 +348,9 @@ func _tick_shared(delta: float) -> void:
 		if _asked[id] > 0.0:
 			continue
 		_asked.erase(id)
+		if _rows.has(id) and _knows and not _has_last_word():
+			_ask_for(id)
+			continue
 		# This world knows nothing of shared packs, so nobody else can have taken it.
 		if _rows.has(id) and _is_mine(_rows[id]):
 			_take(id, _who())
@@ -344,9 +361,12 @@ func accept(from: int, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
 			if _has_last_word():
+				_send({"do": "here"}, from)
 				for each: String in _rows:
 					if not _is_mine(_rows[each]) or phase_of(int(_rows[each]["died"])) != Phase.EXPIRED:
 						_send({"do": "drop", "row": Ledger.told(_rows[each], now(), true)}, from)
+		"here":
+			_knows = _knows or Net.using_dedicated or from == int(world._keeper)
 		"drop":
 			var row := Ledger.clean(data.get("row"), now())
 			if row.is_empty() or _rows.has(row["id"]) or _is_mine(row):

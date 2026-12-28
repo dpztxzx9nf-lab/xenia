@@ -94,6 +94,7 @@ func _handle_kit(rec: Dictionary, data: Dictionary) -> void:
 	var id := String(data["id"]) if data.get("id") is String else ""
 	match data.get("do"):
 		"hello":
+			_tell(rec, {"op": "ow_pack", "do": "here"})
 			kits.sweep(now)
 			for row: Dictionary in kits.rows.values():
 				_tell(rec, {"op": "ow_pack", "do": "drop", "row": Ledger.told(row, now, false)})

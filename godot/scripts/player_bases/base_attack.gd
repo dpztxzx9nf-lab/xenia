@@ -174,6 +174,45 @@ func _set_out(whose: int, base: Node3D, going: Dictionary) -> void:
 		_brief(base, zombie)
 
 
+## The bases that a horde may come upon now, and how many more can go for each.
+func open_bases() -> Array:
+	var found: Array = []
+	var standing: Dictionary = bases.call()
+	for whose: int in standing:
+		var base: Node3D = standing[whose]
+		var given := draw.signals(whose, base)
+		if given.is_empty() or base.worth() <= 0 or not home(whose, base) or rows.has(whose) and rows[whose]["phase"] >= Phase.HELD or not rows.has(whose) and rows.size() >= MOST_AT_ONCE:
+			continue
+		var loudest: int = given.keys().reduce(func(a: int, b: int) -> int: return a if given[a] >= given[b] else b)
+		found.append({"whose": whose, "at": base.core_at(), "reach": given[loudest], "why": loudest, "room": MOST_COMING - draw.coming(whose) - left_of(whose)})
+	return found
+
+
+## So many of a horde leave it for this base. Returns how many did.
+func join(whose: int, index: int, many: int, cause: int) -> int:
+	var base: Node3D = bases.call().get(whose)
+	if not is_instance_valid(base):
+		return 0
+	var horde: Dictionary = host._packs[index]
+	# From now on they belong to whoever lives nearest, where those who give up will stay.
+	var home_pack := _pack_near(base.core_at())
+	if horde["awake"]:
+		var before: Array = rows[whose]["held"].keys() if rows.has(whose) else []
+		_set_out(whose, base, {"pack": index, "cause": cause, "n": many})
+		var went: Array = rows[whose]["held"].keys().filter(func(id: int) -> bool: return id not in before) if rows.has(whose) else []
+		for id: int in went:
+			host._zombies[id].set_meta("pack", home_pack)
+			if host._zombies[id].wits:
+				host._zombies[id].wits.march_to = Vector3.INF
+		horde["left"] -= went.size()
+		host._packs[home_pack]["left"] += went.size()
+		return went.size()
+	var off: Vector3 = horde["at"] - base.core_at()
+	draw.packs = host._packs
+	draw.groups.append({"whose": whose, "pack": home_pack, "cause": cause, "n": many, "took": many, "gap": Vector2(off.x, off.z).length(), "side": atan2(off.z, off.x), "lost": 0.0})
+	return many
+
+
 func left_of(whose: int) -> int:
 	return left_in(rows[whose]) if rows.has(whose) else 0
 

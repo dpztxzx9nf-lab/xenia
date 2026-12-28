@@ -585,6 +585,8 @@ static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: 
 	b.pop()
 	var was := b.use(Tier.DETAIL)
 	# Panelled shutters, corner boards, and a porch floor of separate boards.
+	var logs := tint == P.TIMBER
+	b.push(0, 0, 0.06 if logs else 0.0)
 	for x: float in [-wide * 0.3, wide * 0.3]:
 		for way: float in [-1.0, 1.0]:
 			b.box(Vector3(x + way * 1.17, 1.6, deep * 0.5 + 0.03), Vector3(0.44, 1.5, 0.06), accent.darkened(0.14))
@@ -594,9 +596,13 @@ static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: 
 				b.box(Vector3(x + way * 1.17 + part * 0.185, 1.6, deep * 0.5 + 0.055), Vector3(0.07, 1.5, 0.06), accent)
 				for k in 5:
 					b.box(Vector3(x + way * 1.17, 1.6 + part * 0.355 + (k - 2) * 0.12, deep * 0.5 + 0.055), Vector3(0.3, 0.02, 0.085), accent, Basis(Vector3.RIGHT, 0.6))
+	b.pop()
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			b.box(Vector3(x * (wide * 0.5 - 0.1), tall * 0.5, z * (deep * 0.5 - 0.1)), Vector3(0.28, tall, 0.28), P.WHITE)
+			if logs:
+				PoiParts.log_corner(b, x * wide * 0.5, z * deep * 0.5, tall)
+			else:
+				b.box(Vector3(x * (wide * 0.5 - 0.1), tall * 0.5, z * (deep * 0.5 - 0.1)), Vector3(0.28, tall, 0.28), P.WHITE)
 	var boards := roundi(wide / 0.17)
 	for k in boards:
 		b.box(Vector3(lerpf(-wide * 0.5, wide * 0.5, (k + 0.5) / boards), 0.0, deep * 0.5 + 1.42), Vector3(wide / boards - 0.012, 0.03, 2.8), P.TIMBER_LIGHT if k % 3 else P.TIMBER)
@@ -654,7 +660,19 @@ static func timber_sign(b: PoiBuilder, title: String) -> void:
 		b.leg(way * wide * 0.5, 0, b.ground(way * wide * 0.5, 0) + 2.6, 0.3, P.TIMBER_DARK)
 	var y := b.ground(0, 0) + 1.7
 	b.block(Vector3(0, y, 0), Vector3(wide, 1.1, 0.16), P.TIMBER)
-	b.box(Vector3(0, y + 0.72, 0), Vector3(wide + 1.0, 0.16, 0.7), P.GREEN)
+	# A frame, a little gabled roof along the top, and stones round the posts.
+	for up: float in [-0.53, 0.5]:
+		b.box(Vector3(0, y + up, 0), Vector3(wide, 0.11, 0.24), P.TIMBER_DARK)
+	b.push(0, y + 0.62, 0, 90)
+	for way: float in [-1.0, 1.0]:
+		b.hull([Vector3(0, 0.3, -wide * 0.5 - 0.5), Vector3(way * 0.5, 0.02, -wide * 0.5 - 0.5), Vector3(way * 0.5, 0.02, wide * 0.5 + 0.5), Vector3(0, 0.3, wide * 0.5 + 0.5),
+			Vector3(0, 0.38, -wide * 0.5 - 0.5), Vector3(way * 0.5, 0.1, -wide * 0.5 - 0.5), Vector3(way * 0.5, 0.1, wide * 0.5 + 0.5), Vector3(0, 0.38, wide * 0.5 + 0.5)], P.GREEN, false)
+	b.pop()
+	for way: float in [-1.0, 1.0]:
+		for k in 4:
+			var out := Vector2.from_angle(k * PI * 0.5 + 0.5) * 0.3
+			var px := way * wide * 0.5 + out.x
+			b.boulder(Vector3(px, b.ground(px, out.y) + 0.06, out.y), Vector3(0.24, 0.2, 0.22), P.STONE, P.STONE_LIGHT, k + 11 + int(way))
 	b.letter(title, Vector3(0, y, 0.09), 0.42, P.CREAM)
 	b.letter(title, Vector3(0, y, -0.09), 0.42, P.CREAM, false, Basis(Vector3.UP, PI))
 
@@ -665,7 +683,7 @@ static func campfire(b: PoiBuilder, x: float, z: float) -> void:
 	b.solid_box(Vector3(0, 0.1, 0), Vector3(1.4, 0.5, 1.4))
 	for k in 10:
 		var way := Vector2.from_angle(k * TAU / 10.0) * 0.85
-		b.box(Vector3(way.x, 0.1, way.y), Vector3(0.42, 0.44, 0.36), P.STONE if k % 2 else P.STONE_LIGHT, Basis(Vector3.UP, -k * TAU / 10.0))
+		b.boulder(Vector3(way.x, 0.08, way.y), Vector3(0.27, 0.22 + 0.03 * (k % 3), 0.24), P.STONE if k % 2 else P.STONE_LIGHT, P.STONE_LIGHT, k * 7 + 3)
 	for k in 4:
 		var way := Vector2.from_angle(k * PI * 0.5 + 0.4) * 0.5
 		b.bar(Vector3(way.x, 0.0, way.y), Vector3(0, 0.75, 0), 0.14, 0.14, P.TIMBER_DARK)
@@ -673,7 +691,11 @@ static func campfire(b: PoiBuilder, x: float, z: float) -> void:
 	for k in 5:
 		var turn := Basis(Vector3.UP, k * TAU / 5.0)
 		var spot := turn * Vector3(0, 0, 3.2)
-		b.block(Vector3(spot.x, b.ground(spot.x, spot.z) + 0.15, spot.z), Vector3(2.2, 0.7, 0.5), P.TIMBER, turn)
+		var y := b.ground(spot.x, spot.z)
+		b.solid_box(Vector3(spot.x, y + 0.15, spot.z), Vector3(2.2, 0.7, 0.5), turn)
+		# A log, sawn at both ends and flattened to sit on.
+		b.turned([Vector2(0, 0), Vector2(0.23, 0), Vector2(0.27, 0.05), Vector2(0.26, 1.1), Vector2(0.28, 2.15), Vector2(0.24, 2.2), Vector2(0, 2.2)], 10, [P.TIMBER_LIGHT, P.TIMBER_LIGHT, P.TIMBER_DARK, P.TIMBER_DARK, P.TIMBER_LIGHT, P.TIMBER_LIGHT], Vector3(spot.x, y + 0.23, spot.z) - turn.x * 1.1, turn * Basis(Vector3.FORWARD, PI * 0.5))
+		b.box(Vector3(spot.x, y + 0.47, spot.z), Vector3(2.1, 0.06, 0.3), P.TIMBER_LIGHT, turn)
 	b.use(was)
 	b.pop()
 

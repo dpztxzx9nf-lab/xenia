@@ -39,7 +39,7 @@ vec3 style_paint(vec3 c, float keep, float sharp, float own) {
 		all += w;
 	}
 	vec3 near = sum / all;
-	near *= mix(1.0, clamp(light / max((near.r + near.g + near.b) / 3.0, 0.05), 0.55, 1.4), own);
+	near *= mix(1.0, clamp(light / max((near.r + near.g + near.b) / 3.0, 0.05), 0.62, 1.9), own);
 	return clamp(mix(c, near, keep), 0.0, 1.0);
 }
 

@@ -189,6 +189,11 @@ func _fade_paint() -> void:
 
 # The levers
 
+## How brightly the hub is lit overall, 0 to 1.
+func brightness() -> float:
+	return _level
+
+
 func is_on(circuit: StringName) -> bool:
 	if circuit == &"beacons":
 		return emergency

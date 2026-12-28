@@ -172,6 +172,7 @@ func _process(delta: float) -> void:
 	props.visible = inside
 	props.mind(spot - Sites.HUB)
 	# bunker_vaults.gd has already set this for the bunkers.
+	_zone.atmosphere.bounce = view.lights.brightness() if inside else 0.0
 	if inside:
 		_zone.atmosphere.shade = 1.0
 	_look_wait -= delta

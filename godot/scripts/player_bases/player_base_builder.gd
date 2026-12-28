@@ -28,6 +28,7 @@ var _cash: Label
 var _note: Label
 var _go: Button
 var _mend: Button
+var _fighting := false  # When the repair button was last drawn.
 var _kinds: VBoxContainer
 var _bays: GridContainer
 var _title: Label
@@ -66,6 +67,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	if open and (Boot.map_open or host._player.dying or host._player.in_match):
 		close()
+	# A wave can begin or end while the drawer is open.
+	if open and is_instance_valid(keeper) and host.watch.fighting(keeper) != _fighting:
+		_show_mend()
 
 
 func show_builder(base: Node = null) -> void:
@@ -121,12 +125,17 @@ func refresh() -> void:
 	_note.add_theme_color_override("font_color", MUTED)
 	var built: bool = pick == "walls" and keeper.tier_of("walls") > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
 	_go.text = "TIER UP" if built else "PLACE"
-	var price: Vector2i = keeper.mend_price()
-	var fighting: bool = host.watch.fighting(keeper)
-	_mend.visible = not keeper.wear.is_empty()
-	_mend.disabled = fighting
-	_mend.text = "REPAIR AFTER THIS WAVE" if fighting else "REPAIR EVERYTHING  $%d  AND %d SCRAP" % [price.x, price.y]
+	_show_mend()
 	_go.disabled = pick == ""
+
+
+## Nothing is repaired in the middle of a wave, but between two of them it is.
+func _show_mend() -> void:
+	var price: Vector2i = keeper.mend_price()
+	_fighting = host.watch.fighting(keeper)
+	_mend.visible = not keeper.wear.is_empty()
+	_mend.disabled = _fighting
+	_mend.text = "REPAIR AFTER THIS WAVE" if _fighting else "REPAIR EVERYTHING  $%d  AND %d SCRAP" % [price.x, price.y]
 
 
 ## Who asks to be let in, and who is in.

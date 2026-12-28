@@ -34,7 +34,7 @@ const COPPER := Color("C9652E")
 
 static var _bodies: Dictionary[int, Mesh] = {}
 static var _lids: Dictionary[int, Mesh] = {}
-static var _paint: StandardMaterial3D
+static var _paint: ShaderMaterial
 
 
 static func body(kind: Kind) -> Mesh:
@@ -50,11 +50,9 @@ static func lid(kind: Kind) -> Mesh:
 
 
 ## A clean satin coat over the colours of the mesh.
-static func paint() -> StandardMaterial3D:
+static func paint() -> ShaderMaterial:
 	if _paint == null:
-		_paint = Kit.painted()
-		_paint.roughness = 0.62
-		_paint.metallic_specular = 0.35
+		_paint = WorldStyle.loose(0.62)
 	return _paint
 
 

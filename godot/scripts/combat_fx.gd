@@ -407,6 +407,10 @@ static func _smoke(host: Node, at: Vector3, drift: Vector3, radius: float) -> vo
 	var ink := Boot.matte(Color("3B332F"))
 	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	ink.albedo_color.a = 0.8
+	# A crisp light side and shadow side, like the clouds.
+	ink.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	ink.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	ink.roughness = 0.1
 	puff.material_override = ink
 	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(puff)

@@ -19,16 +19,13 @@ const RUST_DARK := Color("6E3420")
 const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5)}
 
 static var _meshes: Dictionary[String, Mesh] = {}
-static var _coat: StandardMaterial3D
+static var _coat: ShaderMaterial
 
 
 ## Painted pressed steel: a soft sheen, no mirror and no light of its own.
-static func paint() -> StandardMaterial3D:
+static func paint() -> ShaderMaterial:
 	if _coat == null:
-		_coat = Kit.painted()
-		_coat.roughness = 0.46
-		_coat.metallic = 0.12
-		_coat.metallic_specular = 0.42
+		_coat = WorldStyle.loose(0.46, 0.12)
 	return _coat
 
 

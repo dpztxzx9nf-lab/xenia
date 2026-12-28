@@ -62,7 +62,16 @@ static func _cabinet(kit: Kit, s: Vector3, tint: Color) -> void:
 	# Bottles and boxes, to be seen once it is open.
 	for row: Array in [[-0.22, 0.03, 0.09, 0.2, P.ORANGE], [-0.08, 0.03, 0.09, 0.15, P.WHITE], [0.12, 0.03, 0.18, 0.12, P.SKY],
 			[-0.16, 0.43, 0.2, 0.13, CROSS], [0.1, 0.43, 0.09, 0.19, P.TEAL], [0.22, 0.43, 0.08, 0.15, P.ORANGE]]:
-		kit.box(Vector3(row[0], row[1] + row[3] * 0.5, -0.02), Vector3(row[2], row[3], 0.09), row[4])
+		if row[2] < 0.1:
+			_bottle(kit, Vector3(row[0], row[1], -0.02), row[2] * 0.5, row[3], row[4])
+		else:
+			kit.box(Vector3(row[0], row[1] + row[3] * 0.5, -0.02), Vector3(row[2], row[3], 0.09), row[4])
+
+
+static func _bottle(kit: Kit, foot: Vector3, wide: float, tall: float, tint: Color) -> void:
+	kit.tube(foot, foot + Vector3.UP * tall * 0.66, wide, tint, 12)
+	kit.tube(foot + Vector3.UP * tall * 0.66, foot + Vector3.UP * tall * 0.84, wide, tint, 12, wide * 0.42, false)
+	kit.tube(foot + Vector3.UP * tall * 0.84, foot + Vector3.UP * tall, wide * 0.46, P.CREAM, 10)
 
 
 static func _cabinet_door(kit: Kit, s: Vector3, tint: Color) -> void:
@@ -79,7 +88,18 @@ static func _cupboard(kit: Kit, s: Vector3, tint: Color) -> void:
 		var y := 0.08 + row * 0.58
 		kit.box(Vector3(-s.x * 0.25, y, -0.01), Vector3(s.x * 0.46, 0.03, s.z - 0.08), Break.SHELF)
 		for k in 3:
-			kit.box(Vector3(-s.x * 0.42 + k * 0.155, y + 0.12, -0.02), Vector3(0.12, 0.2 + 0.03 * ((k + row) % 2), 0.2), goods[(k + row * 2) % goods.size()])
+			var tint_of := goods[(k + row * 2) % goods.size()]
+			var spot := Vector3(-s.x * 0.42 + k * 0.155, y + 0.015, -0.02)
+			match (k + row) % 3:
+				0:
+					kit.box(spot + Vector3(0, 0.115, 0), Vector3(0.12, 0.23, 0.2), tint_of)
+				1:
+					_bottle(kit, spot, 0.05, 0.24, tint_of)
+				2:
+					# Two tins, one on the other.
+					for n in 2:
+						kit.tube(spot + Vector3.UP * (0.105 * n), spot + Vector3.UP * (0.105 * n + 0.1), 0.055, tint_of.darkened(0.12 * n), 12)
+						kit.tube(spot + Vector3.UP * (0.105 * n + 0.1), spot + Vector3.UP * (0.105 * n + 0.105), 0.058, P.STEEL, 12)
 	# The other leaf stays shut.
 	_leaf(kit, Vector3(0.01, 0.05, s.z * 0.5 - 0.02), Vector2(s.x * 0.5 - 0.03, s.y - 0.1), tint)
 

@@ -43,6 +43,7 @@ const DamageFx := preload("res://scripts/vehicles/vehicle_damage_fx.gd")
 const Tires := preload("res://scripts/vehicles/vehicle_tires.gd")
 const Wrench := preload("res://scripts/vehicles/vehicle_wrench.gd")
 const GarageKit := preload("res://scripts/world_gen/base_garage_mesh.gd")
+const Rider := preload("res://scripts/vehicles/bike_rider.gd")
 const Passenger := preload("res://scripts/vehicles/passenger_combat.gd")
 
 const MPH := 2.23694
@@ -60,6 +61,8 @@ const BOOST_LEAST := 0.25  # It needs this much to start again.
 const BOOST_REST := 0.35  # Seconds before it starts to fill again.
 const BOOST_SPENT := 0.9  # The same after running it dry.
 const HORN_TIME := 0.45
+const BARS_SHOWN := 0.10  # Radians. Fast, a bike's bars hardly turn, so they are shown turned a little more.
+const LAND_HEARD := 2.5  # Metres a second downwards before a bike's landing thuds and throws up dirt.
 
 const HOTWIRE_TIME := 2.6
 const START_TIME := 0.7
@@ -188,6 +191,7 @@ var _old_velocity := Vector3.ZERO
 var _falling := 0.0  # How fast it was coming down when it was last in the air.
 var _sway := Vector3.ZERO  # The body over its springs: nose up, to the left, and down.
 var _sway_rate := Vector3.ZERO
+var _rider := Rider.new()  # Only a bike moves its rider about.
 var _glow := 0.0
 var _fuel_warned := false
 var _hurt_warned := false
@@ -244,6 +248,7 @@ func settle() -> void:
 	_falling = 0.0
 	_sway = Vector3.ZERO
 	_sway_rate = Vector3.ZERO
+	_rider.rest()
 	model.global_transform = _now
 
 
@@ -1194,6 +1199,8 @@ func _drive(delta: float) -> void:
 	var crewed := occupant(DRIVER) != null or not autopilot.is_empty()
 	_feel_ground(up, delta)
 	_lift_off_stops()
+	if body.two_wheeled:
+		_look_for_landing(up)
 	var along := velocity.dot(-global_basis.z)
 	body.running = engine == Engine_.ON and not Condition.dead(health)
 	body.throttle = throttle * condition.power()
@@ -1225,7 +1232,7 @@ func _read_motion(up: Vector3) -> void:
 	speed = velocity.dot(nose)
 	yaw_rate = -body.spin.dot(global_basis.y)
 	_read_slip(nose.cross(ground))
-	lean = body.lean(global_basis, up)
+	lean = body.balance_lean(global_basis, up) if body.two_wheeled else body.lean(global_basis, up)
 
 
 ## Which way the body is being thrown, and how hard it lands. Followers work it out the same way.
@@ -1242,6 +1249,11 @@ func _feel_push(delta: float) -> void:
 			_sway_rate.z += minf(_falling, 12.0) * float(profile["sway"][4]) * 10.0
 			if view:
 				view.land(_falling)
+			if body.two_wheeled:
+				_rider.land(_falling)
+				if _falling > LAND_HEARD:
+					_sound.land(_falling)
+					_dust.land(_falling)
 		_falling = 0.0
 
 
@@ -1288,6 +1300,25 @@ func _feel_ground(up: Vector3, delta: float) -> void:
 		on_road += int(contact.surface == "asphalt")
 	if touching > 0:
 		paved = on_road * 2 >= touching
+
+
+## In the air, where the jump will end: a bike turns its wheels to meet that slope.
+func _look_for_landing(up: Vector3) -> void:
+	body.landing = up
+	body.landing_in = INF
+	if wheels_down > 0:
+		return
+	# The path bends down, so look along where it will be half a second from now.
+	var ahead := velocity - up * Physics.GRAVITY * 0.25
+	if ahead.dot(up) >= -0.5:
+		return
+	_ray.from = global_position + global_basis.y.normalized() * 0.4
+	_ray.to = _ray.from + ahead * 0.8
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
+	if hit.is_empty() or (hit["normal"] as Vector3).dot(up) < 0.6:
+		return
+	body.landing = hit["normal"]
+	body.landing_in = _ray.from.distance_to(hit["position"]) / ahead.length()
 
 
 ## The springs are fully squashed and more: lift the body instead.
@@ -1535,6 +1566,9 @@ func _process(delta: float) -> void:
 	model.global_transform = shown
 	_tick_sway(delta)
 	model.hub.transform = _hub_place()
+	if body.two_wheeled:
+		_rider.follow(delta, model.HIPS, lean.y, absf(speed), _push.z, wheels_down == 0, not paved)
+		model.rider = _rider.place
 	model.pose_wheels(wheel_heights, _front_angle(), _spins, _flat_shares())
 	model.pose_dash(steer * RIM_LOCK + (sin(_clock * 31.0) * 0.02 if engine == Engine_.HOTWIRING else 0.0), absf(speed) * MPH / float(profile["dial_top"]), fuel / maxf(fuel_max, 1.0))
 	# Someone has to be pressing the pedal: an empty buggy holds its own brakes with the lamps out.
@@ -1576,11 +1610,14 @@ func _tail_now(braking: bool) -> int:
 
 ## Where the front wheels point. A follower works it out from how the vehicle turns.
 func _front_angle() -> float:
-	if not following:
-		return body.steer_angle
 	var lock: float = profile["lock"]
-	var angle := atan(yaw_rate * float(profile["wheelbase"]) / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * lock
-	return clampf(lerpf(angle, steer * 0.3, _drift), -lock, lock)
+	var angle := body.steer_angle
+	if following:
+		angle = atan(yaw_rate * float(profile["wheelbase"]) / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * lock
+		angle = lerpf(angle, steer * 0.3, _drift)
+	if body.two_wheeled:
+		angle += steer * BARS_SHOWN * smoothstep(4.0, 12.0, absf(speed))
+	return clampf(angle, -lock, lock)
 
 
 func _seat_place(seat: int) -> Transform3D:
@@ -1628,6 +1665,8 @@ func _finish_frame() -> void:
 			var hub := model.global_transform * model.hub.transform
 			for limb: Array in model.driver_limbs():
 				human._reach_arm(limb[0], limb[1], limb[2], hub * (limb[3] as Vector3), hub * (limb[4] as Vector3))
+			if body.two_wheeled:
+				_rider.look(human, up_way())
 	if view and local_seat() >= 0:
 		view.finish_frame()
 

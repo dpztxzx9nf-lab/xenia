@@ -38,7 +38,9 @@ func install(craft: Node3D) -> bool:
 		old.free()
 	var nose := _nose_of(craft)
 	var half := _half_of(craft)
-	hub.add_child(MeshKit.ram_bar(nose, half))
+	var bar := MeshKit.crash_bars() if _on_two(craft) else MeshKit.ram_bar(nose, half)
+	bar.name = "RamBar"
+	hub.add_child(bar)
 	var sparks := MeshKit.sparks()
 	sparks.position = Vector3(0, 0.42, -nose - 0.2)
 	hub.add_child(sparks)
@@ -122,8 +124,8 @@ func _burst(craft: Node3D) -> void:
 		return
 	_crash_wait[id] = now + HIT_GAP
 	Sounds.play(self, "crunch", craft.global_position - craft.global_basis.z * _nose_of(craft), -4.0)
-	var sparks: GPUParticles3D = _sparks.get(id)
-	if sparks and is_instance_valid(sparks):
+	var sparks: Variant = _sparks.get(id)
+	if is_instance_valid(sparks):  # They go with the old body when the class changes.
 		sparks.restart()
 		sparks.emitting = true
 
@@ -158,6 +160,11 @@ func _hub_of(craft: Node3D) -> Node3D:
 	if model is Node3D and (model as Node3D).get("hub") is Node3D:
 		return (model as Node3D).hub
 	return craft.get_node_or_null(^"Hub") as Node3D
+
+
+func _on_two(craft: Node3D) -> bool:
+	var profile: Variant = craft.get("profile")
+	return profile is Dictionary and (profile as Dictionary).get("two_wheeled") == true
 
 
 func _nose_of(craft: Node3D) -> float:

@@ -107,12 +107,19 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_step(delta)
 	# Fog banks close the view after the atmosphere has painted this frame.
-	call_deferred("_after_weather")
+	call_deferred("_after_weather", delta)
 
 
 func advance(delta: float) -> void:
 	_step(delta)
-	_after_weather()
+	_after_weather(delta)
+
+
+## The floating origin moved. Cached strike and bank places have to follow.
+func shift_world(by: Vector3) -> void:
+	global_position += by
+	if live_strike and is_instance_valid(live_strike):
+		live_strike.shift_world(by)
 
 
 func force_state(wanted: State, seconds := EASE) -> void:
@@ -190,14 +197,15 @@ func _step(delta: float) -> void:
 	_mix()
 	_tick_banks(delta)
 	_tick_strikes(delta)
-	_tick_thunder(delta)
 	_sample_fog()
 	_feed_climate()
 	if audio:
 		audio.set_fog_bed(fog_factor)
 
 
-func _after_weather() -> void:
+func _after_weather(delta: float = 0.0) -> void:
+	# Climate measurement replaces WorldStimuli.thunder, so the physical clap is published after it.
+	_tick_thunder(delta)
 	_overlay_world()
 
 

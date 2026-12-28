@@ -7,8 +7,8 @@ extends RefCounted
 ##     driving, braking and cornering
 ##   - the body pitches, rolls, heaves and yaws from those pushes alone, and flies without them
 ##
-## A two-wheeler is balanced by its rider: it leans to the angle that holds the turn, and its front
-## wheel points out of the corner for a moment while the lean builds.
+## A two-wheeler is balanced by its rider. It stands against gravity and not against the slope it is
+## on, it starts to turn the way it is steered at once, and it leans to the angle that holds the turn.
 ##
 ## There is no randomness and no clock, so the same inputs always give the same motion. Everything
 ## is worked out relative to where the body started the step, because the world is so far from the
@@ -26,6 +26,10 @@ const CATCH := 1.22  # How hard a slide pulls the nose back into line.
 const KICK_TIME := 0.34  # The handbrake throws the tail out if the wheel is turned this soon.
 const SHIFT_TIME := 0.16
 const MAX_SPIN := 9.0
+const TURN_IN := 0.55  # How much of a bike's turn comes from the bars at once, before the lean is there.
+const EDGE := 0.95  # The furthest a bike leans from the ground under it. Further, and it lies down.
+const BACK_LEAN := 0.17  # On its side stand.
+const LAND_SOON := 0.65  # Seconds before touching down that the rider starts to match the ground.
 
 ## Where one wheel's ray met the ground, relative to the body's own position.
 class Contact:
@@ -72,6 +76,9 @@ var ridden := true
 var tire_grip: Array[float] = []
 var tire_speed := 1.0  # Share of top speed still available.
 var pull := 0.0  # Extra steer toward a blown side, -1 to 1.
+## Where a flying bike will come down: the slope there, and how many seconds away it is.
+var landing := Vector3.UP
+var landing_in := INF
 
 ## Set up from the profile.
 var droop: Array[float] = []  # How far each wheel hangs below its resting place.
@@ -147,6 +154,11 @@ func lean(of: Basis, up: Vector3) -> Vector2:
 	return Vector2(asin(clampf((-of.z).dot(ground), -1.0, 1.0)), -asin(clampf(of.x.dot(ground), -1.0, 1.0)))
 
 
+## The same for a two-wheeler, but its lean is from upright: a bike crossing a slope stands straight.
+func balance_lean(of: Basis, up: Vector3) -> Vector2:
+	return Vector2(lean(of, up).x, -asin(clampf(of.x.dot(up), -1.0, 1.0)))
+
+
 func ground_normal(up: Vector3) -> Vector3:
 	var sum := Vector3.ZERO
 	for contact in contacts:
@@ -206,7 +218,7 @@ func step(delta: float, from: Basis, pace: Vector3, up: Vector3) -> void:
 	_loosen(along, across, on_ground, delta)
 	_kick_out(along, on_ground, delta)
 	var grip_share: float = _mean(_grip) / float(profile["grip"]["asphalt"])
-	var lean_now := lean(basis, up).y
+	var lean_now := (balance_lean(basis, up) if two_wheeled else lean(basis, up)).y
 	var held := steer
 	steer = clampf(steer + pull, -1.0, 1.0)
 	var turn := _want_yaw(along, across, lean_now, grip_share, on_ground)
@@ -231,6 +243,8 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 	var force := Vector3.ZERO
 	var torque := Vector3.ZERO
 	var flying := true
+	# A bike tips over the line where it touches, so tipping does not drag its tyres sideways.
+	var turning := spin - nose * spin.dot(nose) if two_wheeled else spin
 
 	# Springs and dampers.
 	for i in count:
@@ -252,7 +266,7 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 			continue
 		flying = false
 		var end := _end(i)
-		var closing := -(velocity + spin.cross(arm)).dot(contact.normal) / facing
+		var closing := -(velocity + turning.cross(arm)).dot(contact.normal) / facing
 		var stiff: float = profile["spring"][end]
 		var hold := stiff * squeeze + closing * float(profile["damper_bump" if closing > 0.0 else "damper_rebound"][end])
 		if squeeze > travel[i]:
@@ -275,7 +289,7 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 			force += hold
 			torque += _arms[i].cross(hold)
 
-	force -= up * _mass * GRAVITY * (float(profile["air_gravity"]) if flying else 1.0)
+	force -= up * _mass * GRAVITY * (_fall(up) if flying else 1.0)
 	if not flying:
 		force += up.slide(ground) * _mass * (GRAVITY - SLOPE_PULL)
 		if boosting:
@@ -295,7 +309,7 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 		var way := nose.rotated(top, -steer_angle) if end == 0 else nose
 		way = way.slide(normal).normalized()
 		var side := way.cross(normal)
-		var here := soon + spin.cross(_arms[i])
+		var here := soon + turning.cross(_arms[i])
 		var forward := here.dot(way)
 		var sideways := here.dot(side)
 		var share := _mass * load[i] / carried
@@ -319,9 +333,11 @@ func _part(h: float, up: Vector3, ground: Vector3, push: float, turn: float, til
 	# Steering help, balance and standing upright.
 	var firm := clampf(carried / (_mass * GRAVITY), 0.0, 1.0)
 	var yaw_in := _inertia.y
-	torque += top * yaw_in * (-turn - spin.dot(top)) * float(profile["yaw_aid"]) * firm
+	# A leaning bike turns about the way up, which is no longer its own.
+	var swing := -turn * (up.dot(top) if two_wheeled else 1.0)
+	torque += top * yaw_in * (swing - spin.dot(top)) * float(profile["yaw_aid"]) * firm
 	if two_wheeled:
-		torque = _balance(torque, flying, up if flying else ground, tilt)
+		torque = _balance(torque, flying, up, ground, tilt, turn)
 	else:
 		var upright := up if flying else ground
 		var tipped := top.angle_to(upright)
@@ -409,14 +425,15 @@ func _want_yaw(along: float, across: float, lean_now: float, grip_share: float, 
 	var pace := absf(along)
 	var lock := tan(float(profile["lock"]))
 	if two_wheeled:
-		# A leaning bike turns as hard as its lean holds; near a standstill the bars do it.
-		var by_lean := GRAVITY * tan(lean_now) / maxf(pace, 2.0)
-		var by_bars := steer * pace / _base * lock * 0.55
-		var turn := lerpf(by_bars, by_lean, smoothstep(2.5, 6.5, pace)) * (signf(along) if pace > 0.5 else 1.0)
-		var path := atan(_base * turn / maxf(pace, 2.0)) if pace > 1.5 else steer * float(profile["lock"]) * 0.6
-		# Counter-steer: while the lean is short of what is wanted, the bars point the other way.
-		var short := _want_lean(along, grip_share) - lean_now
-		steer_angle = clampf(path - short * 0.42 * smoothstep(5.0, 11.0, pace) + drift * atan2(across, maxf(pace, 3.0)) * 0.7, -float(profile["lock"]), float(profile["lock"]))
+		# Near a standstill the bars set the turn. Faster, it turns as hard as its lean holds, and
+		# starts on the turn that is asked for before the lean is all there.
+		var ahead := signf(along) if pace > 0.5 else 1.0
+		var by_lean := GRAVITY * tan(lerpf(lean_now, _want_lean(along, grip_share), TURN_IN)) / maxf(pace, 2.0)
+		var by_bars := steer * pace / _base * lock * 0.55 * ahead
+		var turn := lerpf(by_bars, by_lean, smoothstep(2.5, 6.5, pace) if along > 0.0 else 0.0)
+		# The bars always point the way it is steered, in reverse too.
+		var path := atan(_base * turn / maxf(pace, 2.0)) * ahead if pace > 1.5 else steer * float(profile["lock"]) * 0.6
+		steer_angle = clampf(path + drift * atan2(across, maxf(pace, 3.0)) * 0.7, -float(profile["lock"]), float(profile["lock"]))
 		if drift > 0.0 and along > 3.0:
 			turn *= 1.0 + 0.4 * drift
 			# It has no second front wheel to save it, so the rider catches it sooner.
@@ -447,32 +464,52 @@ func _catch(want: float, across: float, along: float) -> float:
 	return ease + angle * drift * (CATCH + (float(profile["counter"]) * absf(steer) if steer * angle > 0.0 else 0.0))
 
 
-## The lean that a two-wheeler's rider goes for, to the right.
+## The lean from upright that a two-wheeler's rider goes for, to the right.
 func _want_lean(along: float, grip_share: float) -> float:
 	if not ridden and absf(along) < 1.0:
-		return -0.17  # On its side stand.
+		return -BACK_LEAN
+	if along <= 0.0:
+		return 0.0  # Walked backwards, it stays upright.
 	var most := minf(float(profile["lean"]), atan(float(profile["turn"]) * grip_share / GRAVITY * 1.12))
-	var by_bars := atan(along * along / _base * tan(float(profile["lock"])) / GRAVITY)
+	var by_bars := atan(along * along / _base * tan(float(profile["lock"])) * 0.55 / GRAVITY)
 	return steer * minf(most, by_bars) * (1.0 - 0.35 * drift)
 
 
+## The pull on a flying vehicle, as a share of gravity. A bike hangs a little at the top of a jump
+## and then comes down with its whole weight.
+func _fall(up: Vector3) -> float:
+	var light: float = profile["air_gravity"]
+	return lerpf(light, float(profile.get("air_drop", light)), smoothstep(1.0, -3.0, velocity.dot(up)))
+
+
 ## The rider and the turning wheels hold it up. Tyres and springs only pitch and yaw it.
-func _balance(torque: Vector3, flying: bool, upright: Vector3, tilt: float) -> Vector3:
+func _balance(torque: Vector3, flying: bool, up: Vector3, ground: Vector3, tilt: float, turn: float) -> Vector3:
 	var nose := -basis.z
-	torque = torque.slide(nose)
-	var now := -asin(clampf(basis.x.dot(upright), -1.0, 1.0))
-	var goal := tilt * (0.45 if flying else 1.0)
-	torque += nose * _inertia.z * ((goal - now) * 120.0 - spin.dot(nose) * 17.0)
-	var pitch := asin(clampf(nose.dot(upright), -1.0, 1.0))
 	var right := basis.x
+	torque = torque.slide(nose)
+	var now := -asin(clampf(right.dot(up), -1.0, 1.0))
+	var goal := tilt * (0.45 if flying else 1.0)
+	if not flying:
+		# How far the ground itself tips to the right, across the bike.
+		var bank := asin(clampf(ground.dot(nose.cross(up).normalized()), -1.0, 1.0))
+		goal = clampf(goal, bank - EDGE, bank + EDGE)
+	torque += nose * _inertia.z * ((goal - now) * 150.0 - spin.dot(nose) * 21.0)
 	if flying:
-		# In the air the rider shifts back and forth: throttle lifts the nose, the brake drops it.
-		var aim := 0.12 + 0.22 * throttle - 0.30 * brake
-		torque += right * _inertia.x * ((aim - pitch) * float(profile["air_level"]) - spin.dot(right) * 1.8)
+		# In the air the nose follows the jump over, then meets the slope it will land on. The rider
+		# shifts back and forth: throttle lifts the nose, the brake drops it.
+		var way := nose.slide(up).normalized()
+		var arc := clampf(atan2(velocity.dot(up), maxf(velocity.dot(way), 4.0)) * 0.6, -0.45, 0.45)
+		var slope := asin(clampf(-way.dot(landing), -0.6, 0.6)) + 0.05
+		var aim := lerpf(slope, arc, smoothstep(LAND_SOON * 0.35, LAND_SOON, landing_in))
+		aim += 0.14 * throttle - 0.26 * brake
+		var pitch := asin(clampf(nose.dot(up), -1.0, 1.0))
+		torque += right * _inertia.x * ((aim - pitch) * float(profile["air_level"]) * 7.0 - spin.dot(right) * 9.0)
 	else:
 		# A wheelie is held short of going over, and so is the opposite.
-		var over := pitch - clampf(pitch, -0.30, 0.42)
-		torque += right * _inertia.x * (-over * 90.0 - spin.dot(right) * (7.0 if over != 0.0 else 0.6))
+		var pitch := asin(clampf(nose.dot(ground), -1.0, 1.0))
+		var over := pitch - clampf(pitch, -0.22, 0.36)
+		var rate := spin.dot(right) + turn * up.dot(right)
+		torque += right * _inertia.x * (-over * 90.0 - rate * (9.0 if over != 0.0 else float(profile.get("pitch_calm", 0.6))))
 	return torque
 
 

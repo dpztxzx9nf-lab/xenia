@@ -22,6 +22,8 @@ const STEP_MOST := 0.7
 const SOAK := 7.0  # How quickly it catches up with a bump. Lower is softer.
 const SOAK_MOST := 0.45
 const BOOST_KICK := 0.022  # Radians, upwards.
+const BIKE_LEVEL := 0.68  # Share of a bike's lean that the first-person view takes back out.
+const BIKE_LEAN := 0.13  # Share of a bike's lean that the chase view leans with it.
 const LOOKING_AT_DASH := 0.30  # Radians from the middle of the dashboard.
 
 var buggy: Node3D
@@ -383,6 +385,8 @@ func _sit() -> void:
 	var lean: Vector2 = buggy.lean
 	_lean = _lean.lerp(lean, 1.0 - exp(-get_process_delta_time() * 14.0))
 	var steady := 0.65 - 0.25 * bob
+	if buggy.body.two_wheeled:
+		steady = BIKE_LEVEL  # A bike leans much further than a car, and the rider keeps their eyes level.
 	var neck := Basis(Vector3.BACK, _lean.y * steady) * Basis(Vector3.RIGHT, -_lean.x * steady)
 	var eye: Vector3 = buggy.model.hub.transform * buggy.model.eye(seat)
 	# The neck takes the edge off a bump, but the head stays in the cabin.
@@ -426,4 +430,8 @@ func _follow(delta: float) -> void:
 	_chase_reach = minf(reach, lerpf(_chase_reach, reach, 1.0 - exp(-delta * 10.0)))
 	camera.global_position = pivot.lerp(goal, _chase_reach)
 	var buzz := float(Settings.get_value("shake")) * (_jolt * sin(_clock * 47.0) + _kick * BOOST_KICK)
-	camera.look_at(camera.global_position + facing.rotated(right, buzz), up)
+	var top := up
+	if buggy.body.two_wheeled:
+		_lean = _lean.lerp(buggy.lean, 1.0 - exp(-delta * 7.0))
+		top = up.rotated(way, _lean.y * BIKE_LEAN)
+	camera.look_at(camera.global_position + facing.rotated(right, buzz), top)

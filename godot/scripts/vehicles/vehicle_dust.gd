@@ -26,6 +26,7 @@ static var _clod: BoxMesh
 var _smoke: Array[CPUParticles3D] = []
 var _dust: Array[CPUParticles3D] = []
 var _clods: Array[CPUParticles3D] = []
+var _landed := 0.0  # What is left of the puff from a landing.
 var _looks: Array[Dictionary] = [{}, {}]  # What each wheel's dust is tinted for.
 
 
@@ -104,11 +105,18 @@ func _emitter(mesh: Mesh, amount: int, lifetime: float, size: Curve, fade: Gradi
 	return made
 
 
+## Wheels that come down hard throw up a puff of whatever they land on.
+func land(speed: float) -> void:
+	_landed = clampf(speed / 9.0, 0.2, 1.0)
+
+
 func follow(buggy: Node3D) -> void:
 	if _smoke.is_empty():
 		return
+	_landed = maxf(0.0, _landed - get_process_delta_time() * 4.0)
 	var pace := absf(buggy.speed)
 	var slide: float = maxf(smoothstep(SLIDING, SLIDING + 5.0, absf(buggy.slip)), buggy.drift_amount() * 0.8 if buggy.drifting() else 0.0)
+	slide = maxf(slide, _landed)
 	# The driven tyres also slip when they pull harder than they grip, and when the handbrake holds them.
 	var spinning: bool = buggy.throttle > 0.7 and pace < 16.0 and (buggy.boosting or buggy.body.skid > 0.25) and pace > 0.8
 	var locked: bool = buggy.handbrake and pace > 4.0

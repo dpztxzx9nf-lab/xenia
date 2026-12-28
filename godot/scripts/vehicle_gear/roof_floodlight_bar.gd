@@ -1,6 +1,7 @@
 extends Node3D
 ## Roof LED lightbar. [L] cycles Off -> Low Headlights -> Full Roof Floodlights.
 ## Flood beams punch farther and leave a larger WorldStimuli glow.
+## A dirt bike has no roof, so it gets no bar: its third setting is the headlight's high beam.
 
 const MeshKit := preload("res://scripts/vehicle_gear/vehicle_gear_mesh.gd")
 const Sounds := preload("res://scripts/vehicle_gear/vehicle_gear_sounds.gd")
@@ -9,6 +10,7 @@ enum Mode { OFF, LOW, FLOOD }
 
 const LOW_GLOW := 18.0
 const FLOOD_GLOW := 62.0
+const HIGH_GLOW := 26.0
 const LOW_BEAM := 46.0
 const FLOOD_BEAM := 92.0
 const LOW_ENERGY := 7.0
@@ -19,6 +21,7 @@ var craft: Node3D
 var mode := Mode.OFF
 
 var _bar: Node3D
+var _built := ""  # The class of vehicle the bar was made for.
 var _lenses: Array[MeshInstance3D] = []
 var _spots: Array[SpotLight3D] = []
 var _glow_id := 0
@@ -72,7 +75,7 @@ func glow_radius() -> float:
 		Mode.LOW:
 			return LOW_GLOW
 		Mode.FLOOD:
-			return FLOOD_GLOW
+			return HIGH_GLOW if _spots.is_empty() else FLOOD_GLOW
 		_:
 			return 0.0
 
@@ -94,20 +97,33 @@ func spots_on() -> bool:
 
 
 func tick() -> void:
-	if craft == null or not is_instance_valid(craft):
-		WorldStimuli.end_beam(_glow_id)
-		WorldStimuli.silence(self)
-		return
+	if str(craft.get("vehicle_class")) != _built:
+		_build()
+		_paint()
 	if global_transform != craft.global_transform:
 		global_transform = craft.global_transform
 	_report()
 
 
+func has_bar() -> bool:
+	return _bar != null
+
+
 func _build() -> void:
+	_built = str(craft.get("vehicle_class")) if craft else ""
+	if _bar:
+		_bar.queue_free()
+		_bar = null
+	for lamp in _spots:
+		lamp.queue_free()
+	_lenses.clear()
+	_spots.clear()
 	var half := 0.9
 	var roof := 1.62
 	var profile: Variant = craft.get("profile") if craft else null
 	if profile is Dictionary:
+		if (profile as Dictionary).get("two_wheeled") == true:
+			return
 		half = float((profile as Dictionary).get("half_width", 0.9))
 		var hull: Variant = (profile as Dictionary).get("hull", [])
 		if hull is Array and not (hull as Array).is_empty():
@@ -116,11 +132,9 @@ func _build() -> void:
 				roof = (top[1] as Vector3).y + (top[0] as Vector3).y * 0.5 + 0.04
 	_bar = MeshKit.floodlight_bar(half, roof)
 	add_child(_bar)
-	_lenses.clear()
 	for child in _bar.get_children():
 		if child is MeshInstance3D and String(child.name).begins_with("Lens"):
 			_lenses.append(child)
-	_spots.clear()
 	for x: float in [-half * 0.38, half * 0.38]:
 		var lamp := SpotLight3D.new()
 		lamp.name = "FloodL" if x < 0.0 else "FloodR"

@@ -4,6 +4,7 @@ extends Node3D
 ## [V] at a bumper, or from the cab at a hookable body within 22 m, pays out the cable.
 ## [R] or a second [V] reels or lets go. [L] cycles Off, Low Headlights, then Roof Floodlights.
 ## Scrap fits a ram bar at the bumper, or at a Garage Lift pad.
+## A dirt bike has neither a roof nor a bumper: no light bar and no winch, and crash bars for a ram bar.
 
 const Winch := preload("res://scripts/vehicle_gear/winch_cable.gd")
 const Ram := preload("res://scripts/vehicle_gear/ram_bar_system.gd")
@@ -75,9 +76,14 @@ func _physics_process(delta: float) -> void:
 		_scan_vehicles()
 	_tick_cables(delta)
 	ram.tick(delta)
-	for flood: Flood in floods.values():
-		if is_instance_valid(flood):
+	for id: int in floods.keys():
+		var flood: Flood = floods[id]
+		# A vehicle that is gone must not leave its light bar hanging in the air.
+		if is_instance_valid(flood.craft):
 			flood.tick()
+		else:
+			flood.queue_free()
+			floods.erase(id)
 	_offer_wait -= delta
 	if _offer_wait <= 0.0:
 		_offer_wait = 0.1
@@ -119,7 +125,7 @@ func flood_of(craft: Node3D) -> Flood:
 
 
 func attach_winch(craft: Node3D, target: Node3D, rear := false) -> Winch:
-	if craft == null or target == null:
+	if craft == null or target == null or not has_winch(craft):
 		return null
 	var had := cable_of(craft)
 	if had:
@@ -153,6 +159,12 @@ func cycle_lights(craft: Node3D) -> int:
 	if flood == null:
 		return 0
 	return int(flood.cycle())
+
+
+## A dirt bike has nowhere to bolt a winch. It can still be towed.
+func has_winch(craft: Node3D) -> bool:
+	var profile: Variant = craft.get("profile") if craft else null
+	return not (profile is Dictionary and (profile as Dictionary).get("two_wheeled") == true)
 
 
 func bumper_local(craft: Node3D, rear: bool) -> Vector3:
@@ -229,7 +241,7 @@ func _fit_flood(craft: Node3D) -> void:
 
 func _fit_drum(craft: Node3D) -> void:
 	var hub := _hub_of(craft)
-	if hub == null or hub.get_node_or_null(^"WinchDrum"):
+	if hub == null or not has_winch(craft) or hub.get_node_or_null(^"WinchDrum"):
 		return
 	var drum := MeshKit.winch_drum()
 	drum.position = bumper_local(craft, false) + Vector3(0, 0.12, 0.18)
@@ -260,6 +272,8 @@ func _tick_cables(delta: float) -> void:
 func _use_winch() -> bool:
 	var craft := _driven()
 	if craft:
+		if not has_winch(craft):
+			return false
 		var cable := cable_of(craft)
 		if cable:
 			cable.detach()
@@ -297,11 +311,12 @@ func _use_lights() -> bool:
 	if craft == null:
 		return false
 	var mode := cycle_lights(craft)
+	var roof: bool = flood_of(craft).has_bar()
 	match mode:
 		Flood.Mode.LOW:
 			_toast("HEADLIGHTS LOW")
 		Flood.Mode.FLOOD:
-			_toast("ROOF FLOODLIGHTS")
+			_toast("ROOF FLOODLIGHTS" if roof else "HIGH BEAM")
 		_:
 			_toast("LIGHTS OFF")
 	return true
@@ -315,10 +330,10 @@ func _use_fit() -> bool:
 		return false
 	var cost := Ram.GARAGE_COST if _on_garage(craft) else Ram.FIELD_COST
 	if not spend(cost):
-		_toast("NEED %d SCRAP FOR RAM BAR" % cost)
+		_toast("NEED %d SCRAP FOR %s" % [cost, _ram_name(craft).to_upper()])
 		return true
 	ram.install(craft)
-	_toast("RAM BAR FITTED")
+	_toast("%s FITTED" % _ram_name(craft).to_upper())
 	return true
 
 
@@ -334,11 +349,11 @@ func _offer() -> void:
 		if cable:
 			hud.offer("R", "Reel winch    V  release    %.0f m" % cable.length())
 			return
-		var target := find_hook(craft.global_position, craft, HOOK_REACH)
+		var target := find_hook(craft.global_position, craft, HOOK_REACH) if has_winch(craft) else null
 		if target:
 			hud.offer("V", "Winch to %s" % _label_of(target))
 			return
-		hud.offer("L", "Lights  ·  Off / Low / Flood")
+		hud.offer("L", "Lights  ·  Off / Low / %s" % ("Flood" if has_winch(craft) else "High"))
 		return
 	var near := _vehicle_near_bumper(player.global_position)
 	if near:
@@ -350,7 +365,7 @@ func _offer() -> void:
 	var fit := _vehicle_near_front(player.global_position)
 	if fit and not ram.fitted(fit):
 		var cost := Ram.GARAGE_COST if _on_garage(fit) else Ram.FIELD_COST
-		hud.offer("E", "Fit ram bar    %d scrap" % cost)
+		hud.offer("E", "Fit %s    %d scrap" % [_ram_name(fit), cost])
 		return
 	hud.offer("", "")
 
@@ -377,7 +392,7 @@ func _vehicle_near_bumper(at: Vector3) -> Node3D:
 	var best: Node3D = null
 	var gap := BUMPER_REACH
 	for craft: Node3D in get_tree().get_nodes_in_group("vehicles"):
-		if near_bumper(craft, at):
+		if has_winch(craft) and near_bumper(craft, at):
 			var far := at.distance_to(craft.global_position)
 			if far < gap + 2.0:
 				gap = far
@@ -480,6 +495,10 @@ func _hub_of(craft: Node3D) -> Node3D:
 	if model is Node3D and (model as Node3D).get("hub") is Node3D:
 		return (model as Node3D).hub
 	return craft.get_node_or_null(^"Hub") as Node3D
+
+
+func _ram_name(craft: Node3D) -> String:
+	return "ram bar" if has_winch(craft) else "crash bars"
 
 
 func _label_of(body: Node3D) -> String:

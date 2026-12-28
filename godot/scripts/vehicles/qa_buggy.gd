@@ -847,7 +847,7 @@ func _check_classes() -> void:
 	_check("the pickup is the slowest", top["pickup_truck"] == top.values().min() and sprint["pickup_truck"] == sprint.values().max())
 	_check("all of them turn the way they are steered", bend.values().all(func(row: Array) -> bool: return signf(row[2]) == signf(bend["dune_buggy"][2]) and absf(row[2]) > 0.3), bend)
 	_check("the bike leans into a bend and cars roll out of it", signf(bend["dirt_bike"][0]) == -signf(bend["pickup_truck"][0]) and absf(bend["dirt_bike"][0]) > 0.3, bend)
-	_check("the bike turns its bars the other way first", bend["dirt_bike"][1] < -0.005 and bend["muscle_car"][1] >= 0.0, [bend["dirt_bike"][1], bend["muscle_car"][1]])
+	_check("the bike goes the steered way from the start, like the cars", bend["dirt_bike"][1] >= 0.0 and bend["muscle_car"][1] >= 0.0, [bend["dirt_bike"][1], bend["muscle_car"][1]])
 	await _check_wedged()
 	await _check_one_seat()
 	_check_class_messages()

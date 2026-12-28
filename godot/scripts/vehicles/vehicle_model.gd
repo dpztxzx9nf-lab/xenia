@@ -237,12 +237,16 @@ func pose_wheels(heights: Array[float], steer: float, spins: Array[float], flats
 		_wheels[i].position = centre
 		_wheels[i].rotation = Vector3(0, -steer if i < 2 else 0.0, 0)
 		var tyre := _wheels[i].get_child(0) as Node3D
-		tyre.rotation.x = -spins[i] * side
-		tyre.scale = Vector3(1.0, squash, lerpf(1.0, 0.9, 1.0 - squash))
+		tyre.basis = _rolled(-spins[i], squash) * Basis(Vector3.UP, PI if side < 0.0 else 0.0)
 		# The arm and spring reach from the body to the wheel, so they show the travel.
 		var knuckle := hub.transform.affine_inverse() * (centre - Vector3(side * knuckle_in, 0, 0))
 		_stretch(_arms[i], Vector3(side * arm_from.x, arm_from.y, wheels[i].z), knuckle)
 		_stretch(_springs[i], Vector3(side * spring_from.x, spring_from.y, wheels[i].z + spring_from.z * (1.0 if i < 2 else -1.0)), knuckle + Vector3(-side * 0.03, 0.03, 0))
+
+
+## A tyre turned this far. A flat one is squashed where it meets the ground, and not round with the wheel.
+static func _rolled(angle: float, squash: float) -> Basis:
+	return Basis.from_scale(Vector3(1.0, squash, lerpf(1.0, 0.9, 1.0 - squash))) * Basis(Vector3.RIGHT, angle)
 
 
 func pose_dash(rim_turn: float, speed: float, fuel: float) -> void:
@@ -535,7 +539,6 @@ func _build_wheels() -> void:
 		turning.material_override = _paint
 		_tyres.append(turning)
 		if wheels[i].x < 0.0:
-			turning.rotation_order = EULER_ORDER_YXZ
 			turning.rotation.y = PI
 	for z: float in [-0.14, 0.14]:
 		kit.tube(Vector3(0, 0, z), Vector3(0, 1, z * 0.25), 0.022, TRIM, 8)

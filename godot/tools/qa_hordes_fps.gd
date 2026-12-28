@@ -79,7 +79,6 @@ func ticks(count: int) -> void:
 
 func _measure(what: String) -> void:
 	await ticks(60)
-	Engine.max_fps = 0  # The game's settings put their own limit back.
 	var times: Array[float] = []
 	var last := Time.get_ticks_usec()
 	var ends := last + int(LOOK * 1e6)

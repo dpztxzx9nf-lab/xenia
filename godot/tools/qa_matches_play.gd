@@ -50,6 +50,8 @@ func _ready() -> void:
 		await _duel()
 	if _wanted("pit"):
 		await _pit()
+	if _wanted("hunt"):
+		await _hunt()
 	if _wanted("guest") and not _server:
 		await _guest()
 	if _wanted("building") and not _server:  # Whose zombies would be in the way.
@@ -295,6 +297,44 @@ func _pit() -> void:
 	ok("and gives everything back", str(before) == str(after), [before, after])
 	ok("without saving a lent gun", not DevMode.carried().has("revolver"))
 	ok("that counts against them", m.book.of(friend.uid()).y == lost + 1, m.book.rows)
+
+
+## Whoever has hunted has their own gun in hand again for the next round.
+func _hunt() -> void:
+	place(Site.middle() + Vector3(Site.BOARD.x, 0.2, 10.4))
+	friend.at = Site.middle() + Vector3(1.0, 0.05, 11.0)
+	await ticks(90)
+	p.player.equip_weapon("m4")
+	await wait_for(func() -> bool: return m._state["bouts"].is_empty(), 12.0)  # The last one is still on the boards.
+	m.ask_board("join")
+	await ticks(20)
+	friend.say({"do": "join"})
+	await ticks(20)
+	for more: Dictionary in [{"game": Games.Game.HUNT}, {"guns": 0}]:
+		m.ask_board("set", more)
+		await ticks(20)
+	m.ask_board("start")
+	ok("the hunt begins", await wait_for(func() -> bool: return not mine().is_empty() and mine()["game"] == Games.Game.HUNT), m.lobby())
+	var turns := {}
+	for i in 2:
+		if not await wait_for(func() -> bool: return not mine().is_empty() and mine()["round"] == i + 1 and mine()["phase"] == Phase.LIVE, 12.0):
+			break
+		await ticks(5)
+		var hunts: bool = mine()["hunter"] == Net.local_id
+		turns[hunts] = p.player.weapon
+		friend.at = them()["mark"]
+		for k in 60:
+			if mine()["phase"] != Phase.LIVE:
+				break
+			if hunts:
+				m._ask({"do": "hit", "to": friend.id, "d": 5.0, "z": 0})
+			else:
+				friend.say({"do": "hit", "to": Net.local_id, "d": 5.0, "z": 0})
+			await ticks(15)
+	ok("the hunter has a blade, and everybody else what they came with", turns.get(true) == Games.HUNTER_GUNS[0] and turns.get(false) == "m4" and p.player.owned_weapons.has("m4"), [turns, mine().get("round")])
+	m._ask({"do": "leave"})
+	await wait_for(func() -> bool: return not p.player.in_match)
+	await ticks(20)
 
 
 ## The other game keeps the world, and this one has only its word for what goes on.

@@ -420,8 +420,9 @@ func _arm(me: Dictionary) -> void:
 	if guns.is_empty():
 		player.owned_weapons.assign(_kit["owned"])
 		player.loot_rarity = _kit["rarity"].duplicate()
-		if player.weapon == "" and not player.owned_weapons.is_empty():
-			player._set_weapon(player.owned_weapons[0])
+		# After a turn as the hunter it is still the hunter's blade that they hold.
+		if player.weapon == "" or player.weapon not in player.owned_weapons:
+			player._set_weapon(_kit["weapon"] if _kit["weapon"] != "" or player.owned_weapons.is_empty() else player.owned_weapons[0])
 		return
 	if player.owned_weapons != guns:
 		player.owned_weapons.assign(guns)

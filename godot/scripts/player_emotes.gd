@@ -340,8 +340,8 @@ func _build_wheel() -> void:
 	hint.set_anchors_preset(Control.PRESET_CENTER)
 	hint.offset_left = -220
 	hint.offset_right = 220
-	hint.offset_top = 78
-	hint.offset_bottom = 102
+	hint.offset_top = 106
+	hint.offset_bottom = 130
 	_root.add_child(hint)
 	_pills["wave"] = _pill("1   WAVE", Vector2(0, -78))
 	_pills["salute"] = _pill("2   SALUTE", Vector2(-132, 0))

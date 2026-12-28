@@ -68,7 +68,7 @@ func _ready() -> void:
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 58
-	label.pixel_size = 0.0054
+	label.pixel_size = 0.0036
 	label.modulate = TAG_CREAM
 	label.outline_size = 10
 	label.outline_modulate = Color(0.07, 0.08, 0.11, 0.92)
@@ -78,7 +78,8 @@ func _ready() -> void:
 	_hp_back = _bar_mesh(Color(0.08, 0.10, 0.13, 0.78), BAR_WIDE)
 	_hp_fill = _bar_mesh(TAG_WELL, BAR_WIDE)
 	_hp_back.position = Vector3(0.0, 2.02, 0.0)
-	_hp_fill.position = Vector3(0.0, 2.02, 0.01)
+	_hp_fill.position = _hp_back.position
+	(_hp_fill.material_override as StandardMaterial3D).render_priority = 1  # Over the dark bar.
 	add_child(_hp_back)
 	add_child(_hp_fill)
 	_paint_health()
@@ -167,8 +168,10 @@ func _paint_health() -> void:
 	if _hp_fill == null:
 		return
 	var ratio := clampf(_health / 100.0, 0.0, 1.0)
-	_hp_fill.scale.x = maxf(ratio, 0.04)
-	_hp_fill.position.x = -BAR_WIDE * 0.5 * (1.0 - ratio)
+	# In the mesh, because a billboard turns to the eye and leaves out the scale of its node.
+	var bar := _hp_fill.mesh as QuadMesh
+	bar.size.x = BAR_WIDE * maxf(ratio, 0.04)
+	bar.center_offset.x = (bar.size.x - BAR_WIDE) * 0.5
 	var tint := TAG_WELL if ratio > 0.5 else (TAG_AMBER if ratio > 0.25 else TAG_CORAL)
 	_fade_bar(_hp_fill, Color(tint, _tag_fade))
 

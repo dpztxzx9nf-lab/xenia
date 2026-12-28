@@ -138,7 +138,7 @@ func _paint_badges() -> void:
 		var pill := Label.new()
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_theme_font_size_override("font_size", 15)
-		Prefs.contrast_label(pill)
+		pill.add_theme_stylebox_override("normal", UiKit.box(Color(UiKit.PLATE, 0.72), Color.TRANSPARENT, 0, UiKit.ROUND, Vector2(10, 4)))
 		_badges.add_child(pill)
 		_pills.append(pill)
 	for i in _pills.size():

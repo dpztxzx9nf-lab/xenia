@@ -5,9 +5,9 @@ extends CanvasLayer
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
-const PLATE := Vector2(228.0, 46.0)
+const PLATE := Vector2(240.0, 46.0)
 const GAP := 8.0
-const LEFT := 36.0  # In line with the health bar.
+const LEFT := 18.0  # In line with the plate of the health bar.
 const TALL := 280.0
 ## From the bottom of the screen to the top of the health block in play.gd, at the normal size.
 const HEALTH_TOP := 116.0

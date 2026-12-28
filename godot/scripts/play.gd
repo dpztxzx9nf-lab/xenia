@@ -1,5 +1,7 @@
 extends Node3D
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Backing := preload("res://scripts/hud_backing.gd")
 const HUD_PREFS = preload("res://scripts/hud_preferences.gd")
 var _hud_left: Control
 var _hud_right: Control
@@ -496,15 +498,17 @@ func _build_hud() -> void:
 	add_child(layer)
 
 	_died_label = Label.new()
-	_died_label.text = "You died"
+	_died_label.text = "YOU DIED"
 	_died_label.visible = false
 	_died_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_died_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_died_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_died_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_died_label.add_theme_font_size_override("font_size", 72)
-	_died_label.add_theme_color_override("font_color", Color.WHITE)
+	_died_label.add_theme_font_size_override("font_size", 32)
+	_died_label.add_theme_color_override("font_color", UiKit.INK)
+	_died_label.offset_bottom = -300.0  # Over the body, not on it.
 	layer.add_child(_died_label)
+	Backing.behind([_died_label], false, Vector2(26, 12))
 
 	_crosshair = DYNAMIC_RETICLE.new()
 	_crosshair.player = player

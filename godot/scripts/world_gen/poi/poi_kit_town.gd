@@ -390,43 +390,37 @@ static func diner(b: PoiBuilder, title: String) -> void:
 	var front := [PoiParts.doorway(0, 1.6, 2.4, P.RED)]
 	for x: float in [-6.4, -3.6, 3.6, 6.4]:
 		front.append(PoiParts.clear_window(x, 1.05, 2.4, 1.5))
-	PoiParts.walls(b, wide, deep, tall, P.STEEL, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.WHITE, Surface.Kind.PLAIN)
+	PoiParts.walls(b, wide, deep, tall, P.WHITE, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.STEEL, Surface.Kind.PLAIN)
 	b.block(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.0, 0.28, deep + 1.0), P.WHITE)
-	b.box(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.12, 0.12, deep + 1.12), P.RED)
-	b.hull(PoiBuilder.corners_of(Rect2(-wide * 0.5, -deep * 0.5, wide, deep), tall + 0.28, Rect2(-wide * 0.5 + 0.8, -deep * 0.5 + 1.2, wide - 1.6, deep - 2.4), tall + 1.0), P.STEEL_DARK)
+	# A railway car's roof: a low vault from end to end.
+	var vault: Array[Vector2] = []
+	for k in 9:
+		var angle := PI * k / 8.0
+		vault.append(Vector2(cos(angle) * (deep * 0.5 - 0.35), tall + 0.28 + sin(angle) * 0.95))
+	b.push(0, 0, 0, 90)
+	b.prism(vault, -wide * 0.5 + 0.5, wide * 0.5 - 0.5, P.STEEL_DARK)
+	b.pop()
 	var was := b.use(Tier.DETAIL)
-	for y: float in [0.45, 0.72]:
-		for way: float in [-1.0, 1.0]:
-			for x: float in [-4.7, 4.7]:
-				b.box(Vector3(x, y, way * (deep * 0.5 + 0.02)), Vector3(7.6, 0.13, 0.08), P.RED)
-			b.box(Vector3(way * (wide * 0.5 + 0.02), y, 0), Vector3(0.08, 0.13, deep), P.RED)
-	# Fluted steel above the windows, and round corners.
-	var plain := b.clad(Surface.Kind.PLAIN)
-	var rib: Array[Vector2] = [Vector2(0, 0), Vector2(0.06, 0.03), Vector2(0.03, 0.115), Vector2(0, 0.12)]
-	for side in 4:
-		var far := (deep if side % 2 == 0 else wide) * 0.5
-		var long := (wide if side % 2 == 0 else deep) - 0.6
-		b.push(0, 0, 0, side * 90.0)
-		for row in 5:
-			PoiParts.moulding(b, Vector3(0, 2.94 + row * 0.165, far), long, rib, P.STEEL.lightened(0.2))
-		b.pop()
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			b.turned([Vector2(0.24, 0), Vector2(0.24, tall)], 12, [P.STEEL], Vector3(x * (wide * 0.5 - 0.16), 0, z * (deep * 0.5 - 0.16)))
-	b.clad(plain)
-	b.skin = Coat.GLOW
-	b.box(Vector3(0, tall + 0.33, 0), Vector3(wide + 1.04, 0.07, deep + 1.04), Color("ff9ec0"))
-	b.skin = Coat.MATTE
+	for k in 7:
+		var x := -wide * 0.5 + 1.4 + k * (wide - 2.8) / 6.0
+		for part in 8:
+			b.bar(Vector3(x, vault[part].y + 0.02, vault[part].x), Vector3(x, vault[part + 1].y + 0.02, vault[part + 1].x), 0.07, 0.05, P.STEEL)
+	_diner_steel(b, wide, deep, tall)
+	_diner_edge(b, wide + 1.0, deep + 1.0, tall)
+	_diner_entrance(b, deep * 0.5)
 	b.use(was)
-	PoiParts.roof_vent(b, Vector3(-4.5, tall + 0.95, 0))
-	PoiParts.roof_box(b, Vector3(4.5, tall + 0.98, -0.4))
-	# The name, standing on the roof's edge.
+	PoiParts.roof_vent(b, Vector3(-4.5, tall + 1.16, 0))
+	PoiParts.roof_box(b, Vector3(4.5, tall + 1.16, -0.4))
+	# The name, standing on the roof's edge between stepped fins.
 	b.block(Vector3(0, tall + 1.35, deep * 0.5 - 0.2), Vector3(11.4, 1.7, 0.3), P.TEAL)
 	b.box(Vector3(0, tall + 2.24, deep * 0.5 - 0.2), Vector3(11.7, 0.14, 0.44), P.WHITE)
 	b.box(Vector3(0, tall + 0.5, deep * 0.5 - 0.2), Vector3(11.7, 0.1, 0.44), P.WHITE)
 	for way: float in [-1.0, 1.0]:
 		b.box(Vector3(way * 5.76, tall + 1.35, deep * 0.5 - 0.2), Vector3(0.14, 1.8, 0.44), P.WHITE)
 		b.bar(Vector3(way * 4.6, tall + 0.7, deep * 0.5 - 1.7), Vector3(way * 4.6, tall + 2.0, deep * 0.5 - 0.35), 0.1, 0.1, P.STEEL_DARK)
+		for k in 3:
+			var high := 1.4 - k * 0.38
+			b.box(Vector3(way * (6.02 + k * 0.38), tall + 0.28 + high * 0.5, deep * 0.5 - 0.2), Vector3(0.38, high, 0.26 - k * 0.04), P.RED if k % 2 == 0 else P.WHITE)
 	b.letter(title, Vector3(0, tall + 1.35, deep * 0.5 - 0.02), 0.95, P.WARM, true)
 	PoiParts.counter(b, 0, -1.2, 11.0, 0.0, P.RED)
 	was = b.use(Tier.DETAIL)
@@ -443,6 +437,89 @@ static func diner(b: PoiBuilder, title: String) -> void:
 	b.use(was)
 	PoiParts.bench(b, -4.6, deep * 0.5 + 1.0)
 	PoiParts.planter(b, 4.6, deep * 0.5 + 1.2, 3.0, 1.0)
+
+
+## What a diner's walls wear: fluted steel under the sills and over the windows, two red belts,
+## a hood that shades the glass, and rounded corners that carry it all the way round.
+static func _diner_steel(b: PoiBuilder, wide: float, deep: float, tall: float) -> void:
+	var plain := b.clad(Surface.Kind.PLAIN)
+	var flute: Array[Vector2] = [Vector2(0, 0), Vector2(0.05, 0.015), Vector2(0.075, 0.055), Vector2(0.05, 0.095), Vector2(0, 0.11)]
+	var belt: Array[Vector2] = [Vector2(0, 0), Vector2(0.1, 0.02), Vector2(0.1, 0.1), Vector2(0, 0.12)]
+	var hood: Array[Vector2] = [Vector2(0, 0.06), Vector2(0.34, 0), Vector2(0.36, 0.05), Vector2(0, 0.24)]
+	# Where the steel runs on each side, left to right as you face it: x from, x to.
+	var skirts := [[Vector2(-8.2, -2.35), Vector2(2.35, 8.2)], [Vector2(-3.7, 3.7)], [Vector2(-8.2, 4.3), Vector2(5.7, 8.2)], [Vector2(-3.7, 3.7)]]
+	var hoods := [[Vector2(-7.8, -2.3), Vector2(2.3, 7.8)], [Vector2(-1.95, 1.95)], [], [Vector2(-1.95, 1.95)]]
+	for side in 4:
+		var far := (deep if side % 2 == 0 else wide) * 0.5
+		var long := (wide if side % 2 == 0 else deep) - 0.6
+		b.push(0, 0, 0, side * 90.0)
+		for run: Vector2 in skirts[side]:
+			var mid := (run.x + run.y) * 0.5
+			for row in 6:
+				if row in [2, 5]:
+					PoiParts.moulding(b, Vector3(mid, 0.2 + row * 0.12, far), run.y - run.x, belt, P.RED)
+				else:
+					PoiParts.moulding(b, Vector3(mid, 0.2 + row * 0.12, far), run.y - run.x, flute, P.STEEL)
+		for row in 6:
+			PoiParts.moulding(b, Vector3(0, 3.06 + row * 0.12, far), long, flute, P.STEEL)
+		for run: Vector2 in hoods[side]:
+			PoiParts.moulding(b, Vector3((run.x + run.y) * 0.5, 2.74, far), run.y - run.x, hood, P.RED)
+		b.pop()
+	# The corners, in the same bands as the walls.
+	var post: Array[Vector2] = [Vector2(0.27, 0), Vector2(0.27, 0.44), Vector2(0.29, 0.44), Vector2(0.29, 0.56), Vector2(0.27, 0.56), Vector2(0.27, 0.8), Vector2(0.29, 0.8), Vector2(0.29, 0.92), Vector2(0.27, 0.92), Vector2(0.27, tall)]
+	var paints: Array[Color] = [P.STEEL, P.RED, P.RED, P.RED, P.STEEL, P.RED, P.RED, P.RED, P.STEEL]
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.turned(post, 16, paints, Vector3(x * (wide * 0.5 - 0.18), 0, z * (deep * 0.5 - 0.18)))
+	b.clad(plain)
+
+
+## The rounded edge of a diner's roof: red over white over red, with a tube of light under it.
+static func _diner_edge(b: PoiBuilder, wide: float, deep: float, tall: float) -> void:
+	var plain := b.clad(Surface.Kind.PLAIN)
+	var paints: Array[Color] = [P.RED, P.WHITE, P.RED]
+	for row in 3:
+		var foot := tall - 0.08 + row * 0.14
+		var bulge: Array[Vector2] = []
+		for k in 5:
+			var angle := -PI * 0.5 + PI * k / 4.0
+			bulge.append(Vector2(cos(angle) * 0.12, 0.07 + sin(angle) * 0.07))
+		for side in 4:
+			b.push(0, 0, 0, side * 90.0)
+			PoiParts.moulding(b, Vector3(0, foot, (deep if side % 2 == 0 else wide) * 0.5), wide if side % 2 == 0 else deep, bulge, paints[row])
+			b.pop()
+		for x: float in [-0.5, 0.5]:
+			for z: float in [-0.5, 0.5]:
+				b.turned(bulge, 12, [paints[row]], Vector3(x * wide, foot, z * deep))
+	b.clad(plain)
+	b.skin = Coat.GLOW
+	for side in 4:
+		b.push(0, 0, 0, side * 90.0)
+		b.box(Vector3(0, tall - 0.05, (deep if side % 2 == 0 else wide) * 0.5 - 0.1), Vector3((wide if side % 2 == 0 else deep) - 0.2, 0.05, 0.05), Color("ff9ec0"))
+		b.pop()
+	b.skin = Coat.MATTE
+
+
+## A diner's way in: glass blocks on both sides of the door and a round canopy on two posts.
+static func _diner_entrance(b: PoiBuilder, far: float) -> void:
+	var glass: Array[Color] = [P.PANE_LIGHT, P.PANE_LIGHT.lightened(0.25), P.PANE_LIGHT.darkened(0.12)]
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(way * 1.62, 1.24, far + 0.02), Vector3(1.02, 2.48, 0.06), P.WHITE)
+		for column in 4:
+			for row in 10:
+				b.box(Vector3(way * 1.62 + (column - 1.5) * 0.24, 0.16 + row * 0.24, far + 0.06), Vector3(0.21, 0.21, 0.06), glass[(column * 2 + row * row) % 3])
+		b.drum(Vector3(way * 1.75, 0, far + 1.1), 0.055, 2.72, P.STEEL, 10)
+		b.drum(Vector3(way * 1.75, 0, far + 1.1), 0.11, 0.08, P.STEEL_DARK, 10, false)
+	# The canopy, drawn lying down and stood up flat over the door.
+	var held := b.at
+	b.at = b.at * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, far))
+	for band: Array in [[1.0, 2.7, 0.09, P.RED], [0.97, 2.79, 0.08, P.WHITE], [1.0, 2.87, 0.09, P.RED]]:
+		var half: Array[Vector2] = []
+		for k in 13:
+			var angle := PI * k / 12.0
+			half.append(Vector2(cos(angle) * 2.2, sin(angle) * 1.5) * float(band[0]))
+		b.prism(half, -float(band[1]) - float(band[2]), -float(band[1]), band[3], false)
+	b.at = held
 
 
 ## Two floors of rooms off open walkways, with a stair at the end. The front is +z.

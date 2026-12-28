@@ -318,7 +318,7 @@ static func gable(b: PoiBuilder, wide: float, deep: float, rise: float, tint: Co
 			Vector3(-x, rise + thick, 0), Vector3(x, rise + thick, 0), Vector3(x, low + thick, z), Vector3(-x, low + thick, z)], tint, solid)
 		b.clad(plain)
 		b.push(0, 0, 0, 0.0 if way > 0.0 else 180.0)
-		b.box(Vector3(0, low + thick * 0.35, half + over + 0.05), Vector3(x * 2.0 + 0.1, 0.32, 0.1), trim)
+		b.box(Vector3(0, low + thick * 0.35 + 0.03, half + over + 0.04), Vector3(x * 2.0 + 0.1, 0.38, 0.12), trim)
 		for side: float in [-1.0, 1.0]:
 			b.bar(Vector3(side * (x + 0.03), rise + thick * 0.45, 0), Vector3(side * (x + 0.03), low + thick * 0.45, half + over + 0.08), 0.1, 0.34, trim)
 		var was := b.use(Tier.DETAIL)
@@ -553,6 +553,11 @@ static func porch(b: PoiBuilder, x: float, z: float, wide: float, out: float, ta
 	for k in rafters:
 		var rx := x + lerpf(-wide * 0.5 + 0.1, wide * 0.5 - 0.1, float(k) / (rafters - 1))
 		b.bar(Vector3(rx, tall + 0.17 + up, z), Vector3(rx, tall + 0.17, z + out), 0.07, 0.13, post)
+	# The boards of the ceiling, painted like the posts.
+	var low := tall + 0.17
+	var side := wide * 0.5 + 0.2
+	b.hull([Vector3(x - side, low + 0.04 + up, z), Vector3(x + side, low + 0.04 + up, z), Vector3(x + side, low, z + out + 0.15), Vector3(x - side, low, z + out + 0.15),
+		Vector3(x - side, low + 0.07 + up, z), Vector3(x + side, low + 0.07 + up, z), Vector3(x + side, low + 0.03, z + out + 0.15), Vector3(x - side, low + 0.03, z + out + 0.15)], post, false)
 	b.box(Vector3(x, tall + 0.14 + up, z + 0.04), Vector3(wide, 0.2, 0.08), post)
 	b.use(tier)
 	var plain := b.clad(roof_kind(roof))

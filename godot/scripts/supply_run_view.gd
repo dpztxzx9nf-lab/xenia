@@ -57,18 +57,24 @@ class Waypoint extends Control:
 	## Above whatever part of the HUD stands there, and with its words clear of the other waypoints'.
 	func _keep_clear() -> void:
 		_label.position.y = WORDS_AT
+		var lifted := false
 		for part: Control in get_tree().get_nodes_in_group(HUD_BLOCK):
 			if part.is_visible_in_tree():
 				var box: Rect2 = part.get_meta(HUD_BLOCK).call()
 				var words := words_rect()
 				if box.has_area() and box.intersects(words.merge(Rect2(position - Vector2(15, 15) * scale, Vector2(30, 30) * scale))):
 					position.y -= words.end.y - box.position.y + 6.0
+					lifted = true
 		for tries in _all.size():
 			var words := words_rect()
 			var over := _all.filter(func(other: Waypoint) -> bool: return other != self and other.is_visible_in_tree() and other._label.text != "" and other.words_rect().intersects(words))
 			over = over.filter(func(other: Waypoint) -> bool: return _all.find(other) < _all.find(self))
 			if over.is_empty():
 				return
+			if lifted:
+				# Below is the part it has just made way for.
+				position.y -= words.end.y - (over[0].position.y - 15.0 * scale.y) + 1.0
+				continue
 			_label.position.y += (over[0].words_rect().end.y - words.position.y) / maxf(scale.y, 0.01) + 1.0
 
 	func _draw() -> void:

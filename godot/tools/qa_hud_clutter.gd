@@ -154,6 +154,10 @@ func _check_crowding(kit_at: Vector3) -> void:
 	p.squad_hud.visible = true
 	kits._point_mark()
 	ok("and stay off the squad's plates", not p.squad_hud.visible or not kits._mark.words_rect().intersects(block.get_global_rect()), [kits._mark.words_rect(), block.get_global_rect()])
+	# Both at once, the one made first where the other would go.
+	other.point(camera, p.zone.to_global(kit_at) + Vector3.UP * 1.1, "CRATE  5457 m", Color.WHITE)
+	kits._point_mark()
+	ok("even when both have to make way", [other, kits._mark].all(func(mark: Control) -> bool: return not mark.words_rect().intersects(block.get_global_rect())) and not other.words_rect().intersects(kits._mark.words_rect()), [other.words_rect(), kits._mark.words_rect(), block.get_global_rect()])
 	block.free()
 	var window := get_window().size
 	get_window().size = Vector2i(1600, 900)

@@ -6,15 +6,16 @@ extends CanvasLayer
 ## Back to the ordinary attachments.
 signal parts_wanted
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Icons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const MUTED := Color("B4BDC8")
-const PLATE := Color(0.045, 0.07, 0.10, 0.94)
-const CARD := Color(0.09, 0.13, 0.18, 0.95)
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const MUTED := UiKit.MUTED
+const PLATE := Color(UiKit.PLATE, 0.94)
+const CARD := Color(UiKit.CARD, 0.95)
 const SIZE := Vector2(760.0, 560.0)
 
 var player: Node
@@ -118,7 +119,7 @@ func bought() -> Array[String]:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.04, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)

@@ -2,6 +2,7 @@ extends RefCounted
 ## Raid breach terminal, lock strobe, vault door and reward cache.
 ## Flat saturated V1 colour, no outlines. Beacon, lock and crate glow sit above AgX.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
 
 const OLIVE := Color("4A5538")
@@ -83,17 +84,7 @@ static func solid(into: Node3D, at: Vector3, size: Vector3) -> void:
 
 
 static func tag(into: Node3D, at: Vector3, words: String, tint: Color) -> Label3D:
-	var label := Label3D.new()
-	label.position = at
-	label.text = words
-	label.font_size = 42
-	label.pixel_size = 0.004
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = tint
-	label.outline_size = 8
-	label.outline_modulate = Color("17262B")
-	into.add_child(label)
-	return label
+	return WorldTag.over(into, words, at, tint)
 
 
 ## Courtyard breach terminal and flare mast.

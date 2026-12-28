@@ -5,6 +5,7 @@ extends "res://scripts/player_bases/player_base_compound.gd"
 ## This is the player's own base, and the way to everybody else's: `guests` has the ones that
 ## stand in the same shared world. shared_base_rules.gd says who may do what in them.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Guest := preload("res://scripts/player_bases/guest_base.gd")
@@ -26,9 +27,9 @@ const ROAD_CLEAR := 1.5
 const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls.
 const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
 const TELL_EVERY := 0.25
-const GOOD := Color("3DDC97")
-const BAD := Color("FF5A4A")
-const AMBER := Color("FFBA73")
+const GOOD := UiKit.GOOD
+const BAD := UiKit.BAD
+const AMBER := UiKit.AMBER
 
 var builder: Builder
 var overlay: Overlay
@@ -315,7 +316,7 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	save_state()
 	_award_build()
 	if prompt:
-		prompt.toast("Base Core planted", Color("3DDC97"))
+		prompt.toast("Base Core planted", UiKit.GOOD)
 	return true
 
 
@@ -519,7 +520,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				if plant_core(here):
 					stop_placing()
 				else:
-					prompt.toast(last_error, Color("FF5A4A"))
+					prompt.toast(last_error, UiKit.BAD)
 		else:
 			_held = -1.0
 			prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
@@ -611,7 +612,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 				if _player and String(_player.weapon) != "":
 					overlay.open_for(_player)
 				else:
-					prompt.toast("Need a weapon on the bench", Color("FFBA73"))
+					prompt.toast("Need a weapon on the bench", UiKit.AMBER)
 		"vault":
 			prompt.offer(key, "Store $%d and %d Scrap" % [VAULT_STEP, VAULT_STEP], LootHud.GOLD, "Hold to take out $%d and %d scrap" % [base.stash_cash, base.stash_scrap])
 			match _hold(pressed):
@@ -619,7 +620,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 					base.use_vault()
 				&"held":
 					if base.stash_cash + base.stash_scrap > 0 and not base.withdraw_vault(base.stash_cash, base.stash_scrap):
-						prompt.toast("Vault locked", Color("FF5A4A"))
+						prompt.toast("Vault locked", UiKit.BAD)
 		"garage":
 			prompt.offer(key, "Repair and Refuel")
 			if pressed:
@@ -644,7 +645,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 
 func use_vault() -> void:
 	if not bool(permissions_for(_who, _clan_of_player())["storage"]):
-		prompt.toast("Vault locked", Color("FF5A4A"))
+		prompt.toast("Vault locked", UiKit.BAD)
 		return
 	var room := vault_room()
 	if trade == null:
@@ -656,7 +657,7 @@ func use_vault() -> void:
 	if put_scrap > 0 and trade.spend_scrap(put_scrap):
 		stash_scrap += put_scrap
 	save_state()
-	prompt.toast("Vault  $%d  /  %d scrap" % [stash_cash, stash_scrap], Color("F7B317"))
+	prompt.toast("Vault  $%d  /  %d scrap" % [stash_cash, stash_scrap], UiKit.AMBER)
 
 
 func withdraw_vault(cash: int, scrap: int) -> bool:
@@ -680,14 +681,14 @@ func _use_garage(base: Node3D) -> void:
 		return
 	var craft := _vehicle_on_pad(base._garage_pad())
 	if craft == null:
-		prompt.toast("Park a vehicle on the pad", Color("FFBA73"))
+		prompt.toast("Park a vehicle on the pad", UiKit.AMBER)
 		return
 	var tier := maxi(1, base.tier_of("garage"))
 	if craft.has_method("repair_vehicle"):
 		craft.repair_vehicle(Catalog.tier_stat("garage", "mend", tier))
 	if craft.has_method("add_fuel"):
 		craft.add_fuel(Catalog.tier_stat("garage", "fuel", tier))
-	prompt.toast("Pad serviced the vehicle", Color("3DDC97"))
+	prompt.toast("Pad serviced the vehicle", UiKit.GOOD)
 
 
 func _vehicle_on_pad(pad: Vector3) -> Node3D:

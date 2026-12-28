@@ -2,16 +2,17 @@ extends CanvasLayer
 ## Quick 4-way emote wheel for Live PLAY. B opens it; 1-4, click or stick picks
 ## Wave, Salute, Point or Cheer. Gestures cancel on fire, aim or sprint.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const KINDS := ["wave", "salute", "point", "cheer"]
 const TITLES := {"wave": "WAVE", "salute": "SALUTE", "point": "POINT", "cheer": "CHEER"}
 const KEYS := {KEY_1: "wave", KEY_2: "salute", KEY_3: "point", KEY_4: "cheer"}
 const LIFE := 2.45
 const COOLDOWN_MS := 350
-const SLATE := Color("1B212C")
-const CREAM := Color("FFF4D6")
-const TEAL := Color("3FD6C2")
-const AMBER := Color("FFBA73")
-const MUTED := Color("AEBBC9")
+const SLATE := UiKit.PLATE
+const CREAM := UiKit.INK
+const EDGE := UiKit.LINE
+const AMBER := UiKit.AMBER
+const MUTED := UiKit.MUTED
 
 var world: Node
 var player: CharacterBody3D
@@ -328,7 +329,7 @@ func _build_wheel() -> void:
 	var dim := ColorRect.new()
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.06, 0.07, 0.09, 0.18)
+	dim.color = Color(UiKit.PLATE, 0.18)
 	_root.add_child(dim)
 	var hint := Label.new()
 	hint.text = "EMOTE    1-4  OR  CLICK    ESC CLOSES"
@@ -358,7 +359,7 @@ func _pill(text: String, at: Vector2) -> PanelContainer:
 	pill.offset_bottom = at.y + 18
 	var skin := StyleBoxFlat.new()
 	skin.bg_color = Color(SLATE, 0.88)
-	skin.border_color = Color(TEAL, 0.35)
+	skin.border_color = Color(EDGE, 0.35)
 	skin.set_border_width_all(1)
 	skin.set_corner_radius_all(14)
 	skin.content_margin_left = 12
@@ -384,7 +385,7 @@ func _paint_wheel() -> void:
 		if skin == null:
 			continue
 		var on := kind == _pick
-		skin.border_color = Color(AMBER if on else TEAL, 0.9 if on else 0.35)
+		skin.border_color = Color(AMBER if on else EDGE, 0.9 if on else 0.35)
 		skin.bg_color = Color(SLATE.lightened(0.08) if on else SLATE, 0.94)
 		var label := pill.get_child(0) as Label
 		if label:

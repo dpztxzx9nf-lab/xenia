@@ -1,15 +1,16 @@
 extends CanvasLayer
 ## Extraction countdown, progress ring, pause/abort copy and the airlift banner.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const GREEN := Color("6FE07F")
-const RED := Color("FF5A4A")
-const AMBER := Color("FFB03A")
-const SLATE := Color(0.06, 0.08, 0.11, 0.92)
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const GREEN := UiKit.GOOD
+const RED := UiKit.BAD
+const AMBER := UiKit.AMBER
+const SLATE := Color(UiKit.PLATE, 0.92)
 
 var _panel: PanelContainer
 var _ring: Control

@@ -2,6 +2,7 @@ extends RefCounted
 ## Bold V1 industrial diesel generators, floodlight towers and field resupply benches.
 ## Flat colour, no outlines. The live world asks this only for the look.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const YELLOW := Color("E2B02A")
 const SLATE := Color("4B5868")
 const SLATE_DARK := Color("353C48")
@@ -87,16 +88,7 @@ static func solid(into: Node3D, at: Vector3, size: Vector3) -> void:
 
 
 static func words(into: Node3D, text: String, at: Vector3, tint: Color) -> void:
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 42
-	label.pixel_size = 0.007
-	label.position = at
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.modulate = tint
-	label.outline_size = 0
-	label.visibility_range_end = 42.0
-	into.add_child(label)
+	WorldTag.over(into, text, at, tint)
 
 
 ## A grounded diesel set: yellow housing, slate skids, exhaust, fuel bar, beacon.

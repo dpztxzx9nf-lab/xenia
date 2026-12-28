@@ -5,11 +5,12 @@ extends CanvasLayer
 ## layer shows what the voices say: at most two prompts under the crosshair, the older one first,
 ## and one short stack of notes. It is made by the first voice of a world and goes with it.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const PLATE := Color(0.045, 0.07, 0.10, 0.80)
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const PLATE := Color(UiKit.PLATE, 0.80)
 ## Under the crosshair, and under the thing itself for someone standing at it.
 const OFFER_AT := 214.0
 const ROWS := 2
@@ -125,6 +126,11 @@ func heed(voice: Node) -> void:
 	elif not voice.asking():
 		_voices.erase(voice)
 	set_process(true)
+
+
+## Somebody other than `voice` has this key in a prompt.
+func wants(button: String, voice: Node) -> bool:
+	return _voices.any(func(each: Node) -> bool: return each != voice and each.key == button)
 
 
 func note(voice: Node, words: String, tint: Color) -> void:

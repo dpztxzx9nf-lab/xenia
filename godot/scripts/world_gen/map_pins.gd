@@ -3,19 +3,20 @@ extends RefCounted
 ## compass draw alike. There is one waypoint at a time, kept in Boot.location_marks.
 ## What they are drawn `on` is a CanvasItem, or a map_ink.gd that collects for one.
 
-const INK := Color("FFF4D6")
-const SLATE := Color("141B22")
-const GOLD := Color("F7B317")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const INK := UiKit.INK
+const SLATE := UiKit.PLATE
+const GOLD := UiKit.AMBER
 const TEAL := Color("1AA6B8")
 const HERE := Color("28C3D6")
 const VEHICLE := Color("F56B1A")
 const FRIEND := Color("7BE38B")
-const DOWN := Color("FF5A4A")
+const DOWN := UiKit.BAD
 const ZOMBIE := Color("E8453C")
 const DROP := Color("FF8A2A")
 const HOTSPOT := Color("C4453A")
 const EXTRACT := Color("5CE1FF")
-const CLAN := Color("9AA7B8")  # A clan base that nobody holds.
+const CLAN := UiKit.MUTED  # A clan base that nobody holds.
 const VAULT := Color("F0B45A")
 const RAID := Color("FF6A3A")
 

@@ -7,12 +7,13 @@ signal mods_wanted
 ## Someone wants the full Gunsmith studio. Only the bench at the Gun Range listens.
 signal studio_wanted
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const MUTED := Color("B4BDC8")
-const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const MUTED := UiKit.MUTED
+const PLATE := Color(UiKit.PLATE, 0.94)
 const FIELD: Array[Dictionary] = [
 	{"id": "muzzle", "label": "MUZZLE", "want": ["flash_hider", "suppressor", "compensator"]},
 	{"id": "optic", "label": "OPTIC", "want": ["iron", "factory", "red_dot", "reflex", "holo2", "holo"]},
@@ -90,7 +91,7 @@ func _process(_delta: float) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.04, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)

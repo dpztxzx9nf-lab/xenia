@@ -3,17 +3,18 @@ extends CanvasLayer
 ## Compact handheld shortwave readout: frequency, channel, signal bars, static or live
 ## traffic, speaker or earpiece, and the last bulletin. Lower-right, out of the compass.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const PLATE := Vector2(292.0, 148.0)
 const PAGE := 3.2
-const INK := Color("FFF4D6")
-const MUTED := Color("AEBBC9")
-const GOLD := Color("F7B317")
-const TEAL := Color("3FD6C2")
-const AMBER := Color("FFBA73")
-const RED := Color("FF5A4A")
-const SLATE := Color(0.05, 0.07, 0.10, 0.82)
+const INK := UiKit.INK
+const MUTED := UiKit.MUTED
+const GOLD := UiKit.AMBER
+const LIVE := UiKit.GOOD
+const AMBER := UiKit.AMBER
+const RED := UiKit.BAD
+const SLATE := Color(UiKit.PLATE, 0.82)
 const EDGE := Color(1.0, 0.95, 0.82, 0.16)
 
 var radio: Node
@@ -90,9 +91,9 @@ func _draw_plate() -> void:
 	_draw_bars(Vector2(168, 28), int(radio.signal_bars()))
 	var traffic: String = radio.traffic_label()
 	var live := traffic != "STATIC" and traffic != "OFF"
-	_root.draw_circle(Vector2(18, 54), 3.4, TEAL if live else MUTED)
-	_root.draw_string(font, Vector2(28, 58), traffic, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, TEAL if live else MUTED)
-	_root.draw_string(font, Vector2(118, 58), radio.mode_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER if radio.speaker else TEAL)
+	_root.draw_circle(Vector2(18, 54), 3.4, LIVE if live else MUTED)
+	_root.draw_string(font, Vector2(28, 58), traffic, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, LIVE if live else MUTED)
+	_root.draw_string(font, Vector2(118, 58), radio.mode_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER if radio.speaker else LIVE)
 	_root.draw_string(font, Vector2(196, 58), radio.volume_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, INK)
 	var pages := bulletin_pages()
 	var start := 0 if pages.is_empty() else posmod(_page, pages.size())
@@ -129,4 +130,4 @@ func _draw_bars(at: Vector2, bars: int) -> void:
 	for i in 4:
 		var tall := 5.0 + i * 3.0
 		var lit := i < bars
-		_root.draw_rect(Rect2(at.x + i * 8.0, at.y + 14.0 - tall, 5.0, tall), TEAL if lit else Color(MUTED, 0.35))
+		_root.draw_rect(Rect2(at.x + i * 8.0, at.y + 14.0 - tall, 5.0, tall), LIVE if lit else Color(MUTED, 0.35))

@@ -4,6 +4,7 @@ extends Node3D
 ## replaces that player's previous ping. A second tap inside the double-tap window
 ## upgrades that ping to Danger. Latency packets still use op "ping".
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
 const RANGE := 250.0
@@ -29,12 +30,12 @@ const LABELS := {
 const TINTS := {
 	"move": Color("F4F7FA"),
 	"hostile": Color("FF3B3B"),
-	"loot": Color("F7B317"),
+	"loot": UiKit.AMBER,
 	"vehicle": Color("3FD6FF"),
 	"objective": Color("5CDB6A"),
 	"danger": Color("FF2A2A"),
 }
-const CREAM := Color("FFF4D6")
+const CREAM := UiKit.INK
 
 var world: Node
 var player: Node3D
@@ -637,7 +638,7 @@ func _draw_screen() -> void:
 
 
 func _draw_glyph(into: Control, at: Vector2, kind: String, tint: Color) -> void:
-	into.draw_circle(at, 11.0, Color(0.06, 0.07, 0.09, 0.72))
+	into.draw_circle(at, 11.0, Color(UiKit.PLATE, 0.72))
 	if kind == "hostile" or kind == "danger":
 		var diamond := PackedVector2Array([at + Vector2(0, -8), at + Vector2(8, 0), at + Vector2(0, 8), at + Vector2(-8, 0)])
 		into.draw_colored_polygon(diamond, tint)
@@ -646,8 +647,8 @@ func _draw_glyph(into: Control, at: Vector2, kind: String, tint: Color) -> void:
 		into.draw_colored_polygon(chevron, tint)
 	elif kind == "vehicle":
 		into.draw_rect(Rect2(at + Vector2(-8, -4), Vector2(16, 8)), tint)
-		into.draw_circle(at + Vector2(-5, 5), 2.2, Color(0.06, 0.07, 0.09, 0.9))
-		into.draw_circle(at + Vector2(5, 5), 2.2, Color(0.06, 0.07, 0.09, 0.9))
+		into.draw_circle(at + Vector2(-5, 5), 2.2, Color(UiKit.PLATE, 0.9))
+		into.draw_circle(at + Vector2(5, 5), 2.2, Color(UiKit.PLATE, 0.9))
 	else:
 		into.draw_rect(Rect2(at + Vector2(-6, -6), Vector2(12, 12)), tint)
 

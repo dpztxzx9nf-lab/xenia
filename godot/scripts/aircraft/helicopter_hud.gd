@@ -2,13 +2,14 @@ extends CanvasLayer
 ## What a pilot reads: height over the ground, speed, rotor speed, the searchlight and the keys,
 ## in one strip. On foot beside a helicopter it is only the key to press. One control draws it all.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Gauges := preload("res://scripts/vehicles/vehicle_hud.gd")  # For the colours of its bars.
-const PLATE := Color(0.045, 0.07, 0.10, 0.78)  # As in vehicle_hud.gd.
-const CREAM := Color("FFF4D6")
+const PLATE := Color(UiKit.PLATE, 0.78)  # As in vehicle_hud.gd.
+const CREAM := UiKit.INK
 const DIM := Color(1, 1, 1, 0.55)
-const YELLOW := Color("F7B317")
+const YELLOW := UiKit.AMBER
 const RED := Color("FF4A5E")
 const TEAL := Color("63E0C8")
 const TRACK := Color(1, 1, 1, 0.16)

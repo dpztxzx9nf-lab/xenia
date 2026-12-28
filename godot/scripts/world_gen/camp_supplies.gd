@@ -1,6 +1,7 @@
 extends Node3D
 ## The supply table in Main Town Plaza, where ammo and health are topped up.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const TOP := Color("a8713f")
 const LEG := Color("714a2e")
 const AMMO := Color("4b6b3c")
@@ -27,17 +28,7 @@ func _ready() -> void:
 	shape.position.y = 0.6
 	body.add_child(shape)
 	add_child(body)
-	var sign_text := Label3D.new()
-	sign_text.text = "SUPPLIES"
-	sign_text.font_size = 44
-	sign_text.pixel_size = 0.007
-	sign_text.position.y = 1.85
-	sign_text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign_text.modulate = Color("FFF4D6")
-	sign_text.outline_modulate = Color(0, 0, 0, 0.8)
-	sign_text.outline_size = 8
-	sign_text.visibility_range_end = 40.0
-	add_child(sign_text)
+	WorldTag.over(self, "SUPPLIES", Vector3(0, 1.85, 0))
 
 
 func _box(at: Vector3, size: Vector3, tint: Color) -> void:

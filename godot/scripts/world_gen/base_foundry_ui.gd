@@ -3,14 +3,14 @@ extends CanvasLayer
 ## left, the line and the finished goods on the right. It only shows and asks; base_foundry.gd does
 ## the work. Mouse, keyboard and controller all use the same buttons.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Parts := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
-const EMBER := Color("FF8A3C")
-const INK := Color("FFF4D6")
-const DIM := Color("9AA7B8")
-const PLATE := Color(0.045, 0.07, 0.10, 0.94)
+const EMBER := UiKit.AMBER
+const INK := UiKit.INK
+const DIM := UiKit.MUTED
 const SIZE := Vector2(860, 580)
 
 var keeper: Node
@@ -39,7 +39,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.05, 0.5)
+	dim.color = Color(UiKit.NIGHT, 0.5)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -49,13 +49,7 @@ func _ready() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(10)
-	skin.border_width_left = 5
-	skin.border_color = EMBER
-	skin.set_content_margin_all(18)
-	_panel.add_theme_stylebox_override("panel", skin)
+	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 9)

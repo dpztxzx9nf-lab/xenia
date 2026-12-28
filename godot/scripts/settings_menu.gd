@@ -1,5 +1,6 @@
 extends Control
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 ## Local settings: editing is staged; risky display changes require confirmation.
 
@@ -113,16 +114,15 @@ const CONTROLLER_ROWS := [
 
 const DISPLAY_KEYS := ["window_mode", "resolution"]
 const VERIFY_SECONDS := 12.0
-const INK := Color("1B212C")
-const SURFACE := Color("252D3A")
-const ROW := Color("2A3341")
-const SOFT := Color("3D4A5C")
-const WELL := Color("141922")
-const TEXT := Color("FFF3E6")
-const MUTED := Color("B4C0CD")
-const AMBER := Color("FFCB94")
-const ACCENT := Color("FFB05C")
-const TEAL := Color("3FD6C2")
+const INK := UiKit.PLATE
+const SURFACE := Color("281F32")
+const ROW := UiKit.CARD
+const SOFT := UiKit.LINE
+const WELL := UiKit.WELL
+const TEXT := UiKit.INK
+const MUTED := UiKit.MUTED
+const AMBER := UiKit.AMBER
+const ACCENT := UiKit.AMBER
 const CORAL := Color("F0705E")
 const SPEAKER := '<path d="M2 9h4l6-5v16l-6-5H2Z"/>'
 const FOV_RANGE := Vector2(70, 110)
@@ -187,7 +187,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.05, 0.08, 0.74)
+	dim.color = Color(UiKit.NIGHT, 0.74)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dim)
@@ -225,7 +225,7 @@ func _build_shell() -> void:
 	var identity := VBoxContainer.new()
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(identity)
-	identity.add_child(_label("XENIA", 14, TEAL, 750))
+	identity.add_child(_label("XENIA", 14, AMBER, 750))
 	identity.add_child(_label("SETTINGS", 40, TEXT, 800))
 	_back = _button("Back", request_close)
 	_back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -486,7 +486,7 @@ func _switch_section(index: int) -> void:
 
 
 func _add_section_header(text: String) -> void:
-	var label := _label(text, 14, TEAL, 750)
+	var label := _label(text, 14, AMBER, 750)
 	label.custom_minimum_size.y = 27
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_rows.add_child(label)
@@ -826,7 +826,7 @@ func _restore_defaults() -> void:
 	_draft = _prefs.values.duplicate(true)
 	_switch_section(_section)
 	_status.text = "Everything is back to defaults and saved." if saved else "Could not save the defaults. Your previous settings are still in effect."
-	_status.add_theme_color_override("font_color", TEAL if saved else CORAL)
+	_status.add_theme_color_override("font_color", AMBER if saved else CORAL)
 	_play_ui()
 	_back.grab_focus()
 
@@ -1340,7 +1340,7 @@ func _icon(shapes: String) -> Texture2D:
 
 func _switch_icon(on: bool) -> Texture2D:
 	if not _switch_icons.has(on):
-		_switch_icons[on] = _svg('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="26"><rect width="48" height="26" rx="13" fill="#%s"/><circle cx="%d" cy="13" r="9" fill="#FFF3E6"/></svg>' % [(TEAL if on else SOFT).to_html(false), 35 if on else 13], 1.0)
+		_switch_icons[on] = _svg('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="26"><rect width="48" height="26" rx="13" fill="#%s"/><circle cx="%d" cy="13" r="9" fill="#FFF3E6"/></svg>' % [(AMBER if on else SOFT).to_html(false), 35 if on else 13], 1.0)
 	return _switch_icons[on]
 
 
@@ -1362,7 +1362,7 @@ func _style_slider(slider: HSlider) -> void:
 	var fill := track.duplicate() as StyleBoxFlat
 	fill.bg_color = ACCENT
 	var highlight := fill.duplicate() as StyleBoxFlat
-	highlight.bg_color = AMBER
+	highlight.bg_color = AMBER.lightened(0.2)
 	slider.add_theme_stylebox_override("slider", track)
 	slider.add_theme_stylebox_override("grabber_area", fill)
 	slider.add_theme_stylebox_override("grabber_area_highlight", highlight)
@@ -1388,25 +1388,25 @@ func _style_button(button: BaseButton, primary: bool) -> void:
 	button.add_theme_font_size_override("font_size", 17)
 	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		button.add_theme_color_override(key, INK if primary else TEXT)
-	button.add_theme_color_override("font_disabled_color", Color("7C8998"))
+	button.add_theme_color_override("font_disabled_color", UiKit.FAINT)
 	button.add_theme_stylebox_override("normal", _button_surface(ACCENT if primary else SOFT.darkened(0.12), 8, 13))
-	button.add_theme_stylebox_override("hover", _button_surface(AMBER if primary else SOFT.lightened(0.1), 8, 13))
+	button.add_theme_stylebox_override("hover", _button_surface(AMBER.lightened(0.2) if primary else SOFT.lightened(0.1), 8, 13))
 	button.add_theme_stylebox_override("pressed", _button_surface(ACCENT.darkened(0.1) if primary else SOFT.darkened(0.3), 8, 13))
 	button.add_theme_stylebox_override("disabled", _button_surface(SURFACE, 8, 13))
 	var focus := _surface(Color.TRANSPARENT, 9, 0)
 	focus.draw_center = false
-	focus.border_color = Color("FFF3E0")
+	focus.border_color = UiKit.INK
 	focus.set_border_width_all(2)
 	focus.set_expand_margin_all(2)
 	button.add_theme_stylebox_override("focus", focus)
 
 
-## Tabs and joined choices: teal with dark text when selected.
+## Tabs and joined choices: amber with dark text when selected.
 func _style_tab(button: Button, rest := SURFACE, radius := 9) -> void:
 	button.add_theme_stylebox_override("normal", _button_surface(rest, radius, 14))
 	button.add_theme_stylebox_override("hover", _button_surface(SOFT, radius, 14))
-	button.add_theme_stylebox_override("pressed", _button_surface(TEAL, radius, 14))
-	button.add_theme_stylebox_override("hover_pressed", _button_surface(TEAL.lightened(0.15), radius, 14))
+	button.add_theme_stylebox_override("pressed", _button_surface(AMBER, radius, 14))
+	button.add_theme_stylebox_override("hover_pressed", _button_surface(AMBER.lightened(0.15), radius, 14))
 	for state in ["font_pressed_color", "font_hover_pressed_color", "icon_pressed_color", "icon_hover_pressed_color"]:
 		button.add_theme_color_override(state, WELL)
 	button.add_theme_color_override("icon_normal_color", ACCENT)
@@ -1434,7 +1434,7 @@ func _fill_reference() -> void:
 	for child in _reference_rows.get_children():
 		_reference_rows.remove_child(child)
 		child.queue_free()
-	_reference_rows.add_child(_label("KEYBINDS", 14, TEAL, 750))
+	_reference_rows.add_child(_label("KEYBINDS", 14, AMBER, 750))
 	for entry: Array in REFERENCE:
 		var row := HBoxContainer.new()
 		row.custom_minimum_size.y = 30

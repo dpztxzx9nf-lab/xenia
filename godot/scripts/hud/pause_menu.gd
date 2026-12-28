@@ -2,11 +2,12 @@ extends CanvasLayer
 ## The open world's pause menu. The world is shared, so it goes on; only this player's controls
 ## are held, the same way the full map and the settings hold them.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
 const LOBBY := "res://scenes/lobby.tscn"
-const INK := Color("FFF3E6")
-const MUTED := Color("B4C0CD")
-const PANEL := Color("1B212C")
+const INK := UiKit.INK
+const MUTED := UiKit.MUTED
+const PANEL := UiKit.PLATE
 ## What the menu itself needs. Every other key and button stops here.
 const MENU_ACTIONS: Array[StringName] = [&"ui_accept", &"ui_left", &"ui_right", &"ui_up", &"ui_down", &"ui_focus_next", &"ui_focus_prev"]
 
@@ -29,7 +30,7 @@ func setup(world: Node) -> void:
 
 func _ready() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.05, 0.07, 0.62)
+	dim.color = Color(UiKit.NIGHT, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var middle := CenterContainer.new()

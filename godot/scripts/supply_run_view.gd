@@ -3,6 +3,7 @@ extends Node3D
 ## Everything a player sees and hears of a supply run: the cargo and its column of light,
 ## the case on someone's back, waypoints, the objective line, messages and sounds.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Run := preload("res://scripts/supply_run.gd")
@@ -10,8 +11,8 @@ const Drop := preload("res://scripts/supply_drop.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 
 const CRATE := Color("FF6A1E")
-const HOME := Color("6FE07F")
-const DOWN := Color("FF5A4A")
+const HOME := UiKit.GOOD
+const DOWN := UiKit.BAD
 const TALL := 140.0
 const CHUTE_STEPS := 6  # Of the parachute, in each frame.
 const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
@@ -218,11 +219,11 @@ func _build_hud() -> void:
 		_fallen.append(Waypoint.new())
 		_layer.add_child(_fallen[i])
 	_panel = _centred(top)
-	_title = _words(_panel, 0, 16, Color("FFB27A"))
+	_title = _words(_panel, 0, 16, UiKit.AMBER)
 	_line = _words(_panel, 20, 22, Color.WHITE)
 	_banner = _centred(top + 128.0)
 	_big = _words(_banner, 0, 44, Color.WHITE)
-	_small = _words(_banner, 54, 22, Color("FFF4D6"))
+	_small = _words(_banner, 54, 22, UiKit.INK)
 	_banner.modulate.a = 0.0
 	TopBanners.join(_panel, TopBanners.Row.OBJECTIVE)
 	TopBanners.join(_banner, TopBanners.Row.RUN)

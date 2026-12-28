@@ -14,12 +14,15 @@ const FOLLOW_UP := 15.0
 const FOLLOW_SNAP := 2.6
 const AIM_LAG := 10.0
 const FRAMING_RESPONSE := 24.0
+const ZOOM_RESPONSE := Vector2(22.0, 42.0)  # slowest and quickest
+const ZOOM_PER_RAISE := 5.5  # the zoom has settled about when the sights are up
 const CROUCH_DROP := 0.30
 const DOWNED_DROP := 0.78
 const LANDING_SETTLE := 0.36
 const TECH_DROP_LAG := 26.0
 const NORMAL_FOV := 80.0
 const AIM_FOV := 66.0
+const SCOPE_RAISE_ZOOM := 1.25  # how much a scoped weapon magnifies before the eye is behind the glass
 const SPRINT_FOV := 82.5
 const TAC_SPRINT_FOV := 86.0
 const MOUSE_SENSITIVITY := 0.0025
@@ -105,6 +108,10 @@ var _aim_blend := 0.0
 var _framing := Vector2(0.0, NORMAL_FOV)
 var _framing_goal := Vector2(0.0, NORMAL_FOV)
 var _framing_velocity := Vector2.ZERO
+var _in_glass := false  # the eye was behind a scope when the framing was last worked out
+# The zoom at the last two physics steps. Frames in between are drawn part of the way.
+var _zoom_from := NORMAL_FOV
+var _zoom_to := NORMAL_FOV
 var _landing_age := LANDING_SETTLE
 var _landing_amplitude := 0.0
 var _landing_drop := 0.0
@@ -153,8 +160,8 @@ func _ready() -> void:
 	first_person = Boot.camera_first_person
 	_update_player_visibility()
 	var starting_fov := float(Settings.get_value("fov_first" if first_person else "fov_third"))
-	camera.fov = starting_fov
 	_framing.y = starting_fov
+	_cut_zoom()
 	_framing_goal.y = starting_fov
 	_shoulder_side = -1.0 if Boot.camera_left_shoulder else 1.0
 	_collision_probe.radius = CAMERA_CLEARANCE_RADIUS
@@ -400,6 +407,13 @@ func _punched_fov() -> float:
 	return _framing.y - _tech_fov + _punch.fov(_framing.y) * float(Settings.get_value("shake"))
 
 
+## Show the zoom at once instead of drawing the way to it, for when the whole picture changes.
+func _cut_zoom() -> void:
+	_zoom_to = _punched_fov()
+	_zoom_from = _zoom_to
+	camera.fov = _zoom_to
+
+
 func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
 	_shake_pitch += pitch_amount
 	_shake_yaw += yaw_amount
@@ -442,7 +456,7 @@ func set_first_person(enabled: bool) -> void:
 	set_framing(_is_crouching, _is_aiming, _is_tactical)
 	_framing = _framing_goal
 	_framing_velocity = Vector2.ZERO
-	camera.fov = _framing.y
+	_cut_zoom()
 	# Preserve look input and use the next physics frame's obstruction sweep
 	# before restoring third-person distance.
 	_camera_reach = 0.0
@@ -485,13 +499,18 @@ func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 	_is_aiming = aiming
 	_is_tactical = tactical_sprint
 	var eyes := in_eye_view()
-	var fov := float(Settings.get_value("fov_first" if eyes else "fov_third"))
+	# On the way in to the eye the zoom already heads for what the sights will show.
+	var sights := eyes or _wants_eye()
+	var fov := float(Settings.get_value("fov_first" if sights else "fov_third"))
 	var kind := String(target.get("weapon")) if target else ""
-	if eyes:
-		if aiming and WeaponSights.has(kind):
-			# A scope only magnifies once the eye is behind it.
-			var inside: bool = is_instance_valid(_view_preview) and _view_preview.in_scope()
-			fov = WeaponSights.zoomed(fov, WeaponSights.zoom(kind) if inside or not WeaponSights.scoped(kind) else 1.25)
+	var inside: bool = eyes and is_instance_valid(_view_preview) and _view_preview.in_scope()
+	var left_glass := _in_glass and not inside
+	var cut := _in_glass != inside
+	_in_glass = inside
+	if sights:
+		if (aiming or inside) and WeaponSights.has(kind):
+			# A scope only magnifies while the eye is behind it, and does so until the eye leaves it.
+			fov = WeaponSights.zoomed(fov, WeaponSights.zoom(kind) if inside or not WeaponSights.scoped(kind) else SCOPE_RAISE_ZOOM)
 			if inside and _framing.y > fov * 1.6:
 				_framing.y = fov * 1.12
 				_framing_velocity.y = 0.0
@@ -499,9 +518,10 @@ func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 			fov += FIRST_PERSON_TAC_FOV_OFFSET
 		elif target and target.get("net_sprinting") == true:
 			fov += FIRST_PERSON_SPRINT_FOV_OFFSET
-		if _framing.y < 40.0 and not (is_instance_valid(_view_preview) and _view_preview.in_scope()):
-			# Coming out of a scope: the wide view is back at once.
-			_framing.y = maxf(_framing.y, WeaponSights.zoomed(float(Settings.get_value("fov_first")), 1.6))
+		if left_glass:
+			# Coming out of a scope: the wide view is back at once. Only then. A strong sight without
+			# a scope is just as narrow, and must be left to settle.
+			_framing.y = maxf(_framing.y, WeaponSights.zoomed(float(Settings.get_value("fov_first")), SCOPE_RAISE_ZOOM))
 			_framing_velocity.y = 0.0
 	else:
 		if aiming:
@@ -512,9 +532,12 @@ func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
 			fov += SPRINT_FOV - NORMAL_FOV
 	fov = clampf(fov, 5.0, 130.0)
 	if eyes:
-		# The weapon is held right up to the eye, so draw closer things while aiming.
-		camera.near = 0.018 if aiming and WeaponSights.has(kind) and not WeaponSights.scoped(kind) else 0.045
+		# The weapon is held right up to the eye, so draw closer things until it is well away again.
+		var close: bool = aiming or (is_instance_valid(_view_preview) and _view_preview.sight_amount() > 0.02)
+		camera.near = 0.018 if close and WeaponSights.has(kind) and not WeaponSights.scoped(kind) else 0.045
 	_framing_goal = Vector2(CROUCH_DROP if crouching else 0.0, fov)
+	if cut:
+		_cut_zoom()
 
 
 ## The eye rises and falls with the steps of a sprint, less with the motion setting turned down.
@@ -544,15 +567,16 @@ func _advance_framing(delta: float) -> void:
 	# Critically damped framing. Drop stale zoom velocity on a quick reversal.
 	# Aim direction is deliberately not filtered by this transition.
 	var offset := _framing - _framing_goal
-	# Let magnification track the sight promptly, without accelerating crouch movement.
-	var response := Vector2(FRAMING_RESPONSE, 42.0)
+	# The zoom keeps pace with the gun: a light one snaps in, a heavy one takes its time.
+	var response := Vector2(FRAMING_RESPONSE, clampf(ZOOM_PER_RAISE / WeaponSights.raise_time(String(target.get("weapon"))), ZOOM_RESPONSE.x, ZOOM_RESPONSE.y))
 	if offset.y * _framing_velocity.y > 0.0:
 		_framing_velocity.y = 0.0
 	var step := (_framing_velocity + response * offset) * delta
 	var decay := Vector2(exp(-response.x * delta), exp(-response.y * delta))
 	_framing = _framing_goal + (offset + step) * decay
 	_framing_velocity = (_framing_velocity - response * step) * decay
-	camera.fov = _punched_fov()
+	_zoom_from = _zoom_to
+	_zoom_to = _punched_fov()
 	_landing_age = minf(_landing_age + delta, LANDING_SETTLE)
 	_landing_drop = float(Settings.get_value("bob")) * _landing_amplitude * smoothstep(0.0, 0.048, _landing_age) * (1.0 - smoothstep(0.070, LANDING_SETTLE, _landing_age))
 
@@ -564,12 +588,12 @@ func _process(delta: float) -> void:
 	if target:
 		_pad_look_step(delta)
 		if _view_preview and (in_eye_view() or _to_eye > 0.0):
-			var was_inside: bool = _view_preview.in_scope()
 			_view_preview.present(target, _is_aiming, _is_tactical, delta)
-			if _view_preview.in_scope() != was_inside:
+			if (in_eye_view() and _view_preview.in_scope()) != _in_glass:
 				# Magnify in the same frame that the scope appears or goes.
 				set_framing(_is_crouching, _is_aiming, _is_tactical)
-				camera.fov = _punched_fov()
+	# The view moves smoothly between physics steps, so the zoom has to as well.
+	camera.fov = lerpf(_zoom_from, _zoom_to, Engine.get_physics_interpolation_fraction())
 
 
 func _physics_process(delta: float) -> void:
@@ -602,7 +626,7 @@ func _advance_to_eye(delta: float) -> void:
 	if first_person:
 		return
 	var kind := String(target.get("weapon"))
-	var wanted: bool = _is_aiming and WeaponSights.has(kind) and bool(Settings.get_value("aim_down_sights")) and not target.get("dying")
+	var wanted := _wants_eye()
 	if wanted != _eye_wanted:
 		if _to_eye <= 0.0 or _to_eye >= 1.0:
 			_turn_whole = _turn_towards(_aimed_spot(), wanted)
@@ -631,10 +655,19 @@ func _advance_to_eye(delta: float) -> void:
 	_update_player_visibility()
 
 
+## Aiming from third person is about to look, or looks, down the sights.
+func _wants_eye() -> bool:
+	return _is_aiming and not first_person and target != null and WeaponSights.has(String(target.get("weapon"))) \
+			and bool(Settings.get_value("aim_down_sights")) and not target.get("dying")
+
+
 func _leave_eye() -> void:
 	_at_eye = false
-	_framing.y = clampf(_framing.y, 50.0, 130.0)
-	_framing_velocity = Vector2.ZERO
+	if _in_glass:
+		_in_glass = false
+		_framing.y = clampf(_framing.y, 50.0, 130.0)
+		_framing_velocity = Vector2.ZERO
+		_cut_zoom()
 	# The next frame sweeps for walls before the camera backs away.
 	_camera_reach = 0.0
 

@@ -46,6 +46,8 @@ const SWING := Vector2(TAU * 5.5, 0.62)  # The same for the whole gun as it is t
 const VIEW_LEAN := 0.036  # how much of the gun's own turn the head follows in a reload
 const PUSH_MOST := Vector2(0.130, 0.045)  # metres a kick can bring the gun back: at the hip, and aimed
 const DRAW_TIME := 0.24
+const LOWER_LEAST := 0.13  # seconds to bring the sights down again, however light the gun
+const TURN_BACK := 0.06  # seconds to turn the gun round when aiming stops or starts half way
 const RAISE_LEAD := 0.72  # Below 1 the sights leave the hip faster than they arrive.
 const PUMP_AT := Vector3(-0.235, -0.300, -0.360)
 const PUMP_SHOULDER := Vector3(-0.30, -0.50, 0.02)
@@ -56,6 +58,7 @@ var _build_rev := -1
 var _clock := 0.0
 var _facing := PI * 0.5
 var _raise := 0.0  # how far through bringing the sights up, in even steps
+var _pace := 0.0  # how fast that is changing, a second
 var _steady := 0.0  # the same, eased
 var _arms: Array[MeshInstance3D] = []
 var _dressed_as := ""  # whose arms these are
@@ -465,6 +468,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_kind = equipped
 		_build_rev = WeaponBuild.revision
 		_raise = 0.0
+		_pace = 0.0
 		_steady = 0.0
 		_run = 0.0
 		_tac = 0.0
@@ -521,8 +525,13 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_tick_drift(player, delta)
 	var full := WeaponBuild.mag_size(_kind, int(Weapons.spec(_kind).get("mag", 1)))
 	var aiming := aim and reload_phase < 0.0 and WeaponSights.has(_kind)
-	# Lowering is a little quicker than raising.
-	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.74)))
+	var takes := WeaponSights.raise_time(_kind)
+	if not aiming:
+		takes = maxf(takes, LOWER_LEAST)
+	var pace := (1.0 if aiming else -1.0) / takes
+	# At once from rest. Turned back half way, the gun slows down and swings round instead of bouncing.
+	_pace = pace if _raise <= 0.0 or _raise >= 1.0 else move_toward(_pace, pace, 2.0 / takes * delta / TURN_BACK)
+	_raise = clampf(_raise + _pace * delta, 0.0, 1.0)
 	# Off the mark at once, and settled softly on the eye line.
 	_steady = smoothstep(0.0, 1.0, pow(_raise, RAISE_LEAD))
 	var pistol := _kind in PISTOLS

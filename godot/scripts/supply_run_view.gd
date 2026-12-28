@@ -18,6 +18,7 @@ const CHUTE_STEPS := 6  # Of the parachute, in each frame.
 const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
 const EDGE := Vector2(80, 120)
 const RING_COVER := 1 << 5  # The layer only the player walks on, see open_world.gd.
+const FALLEN_IN_SIGHT := 7.0  # Metres. Closer than that, the ring and the red name show where they lie.
 
 
 ## A diamond over something in the world, or an arrow at the edge of the screen towards it.
@@ -365,7 +366,11 @@ func mark_fallen(bodies: Dictionary) -> void:
 			_fallen[i].visible = false
 			continue
 		var spot: Vector3 = bodies[ids[i]].global_position
-		_fallen[i].point(camera, spot + Vector3.UP * 1.1, "%s DOWN  %d m" % [name_of.call(ids[i]).to_upper(), roundi(spot.distance_to(player.global_position))], DOWN)
+		var far := spot.distance_to(player.global_position)
+		if far < FALLEN_IN_SIGHT:
+			_fallen[i].visible = false
+			continue
+		_fallen[i].point(camera, spot + Vector3.UP * 1.1, "%s DOWN  %d m" % [name_of.call(ids[i]).to_upper(), roundi(far)], DOWN)
 
 
 func _process(_delta: float) -> void:

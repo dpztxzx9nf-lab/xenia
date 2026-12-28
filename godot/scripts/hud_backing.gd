@@ -71,5 +71,8 @@ func _drawn(item: Control) -> Rect2:
 		match (item as Label).horizontal_alignment:
 			HORIZONTAL_ALIGNMENT_CENTER: box.position.x = (item.size.x - text_size.x) * 0.5
 			HORIZONTAL_ALIGNMENT_RIGHT: box.position.x = item.size.x - text_size.x
+		match label.vertical_alignment:
+			VERTICAL_ALIGNMENT_CENTER: box.position.y = (item.size.y - text_size.y) * 0.5
+			VERTICAL_ALIGNMENT_BOTTOM: box.position.y = item.size.y - text_size.y
 		box.size = text_size
 	return item.get_global_transform() * box

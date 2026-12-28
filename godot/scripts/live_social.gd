@@ -183,7 +183,8 @@ func _build_feed() -> void:
 		row.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_theme_font_size_override("font_size", 16)
 		row.add_theme_color_override("font_color", CREAM)
-		HUD_PREFS.contrast_label(row, 6)
+		row.add_theme_stylebox_override("normal", UiKit.box(Color(UiKit.PLATE, 0.72), Color.TRANSPARENT, 0, UiKit.ROUND, Vector2(10, 3)))
+		row.size_flags_horizontal = Control.SIZE_SHRINK_END
 		row.visible = false
 		_feed_box.add_child(row)
 		_feed_rows.append(row)

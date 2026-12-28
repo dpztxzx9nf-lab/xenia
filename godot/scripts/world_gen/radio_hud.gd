@@ -6,6 +6,7 @@ extends CanvasLayer
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
+const LINE := 36  # Letters of news that fit on the plate, also in capitals.
 const PLATE := Vector2(292.0, 148.0)
 const PAGE := 3.2
 const INK := UiKit.INK
@@ -88,7 +89,7 @@ func _draw_plate() -> void:
 	_root.draw_string(font, Vector2(12, 20), "RADIO" if radio.tuner.is_on() else "SHORTWAVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
 	_root.draw_string(font, Vector2(118, 20), radio.frequency_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 	_root.draw_string(font, Vector2(12, 40), radio.channel_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
-	_draw_bars(Vector2(168, 28), int(radio.signal_bars()))
+	_draw_bars(Vector2(PLATE.x - 42.0, 7), int(radio.signal_bars()))
 	var traffic: String = radio.traffic_label()
 	var live := traffic != "STATIC" and traffic != "OFF"
 	_root.draw_circle(Vector2(18, 54), 3.4, LIVE if live else MUTED)
@@ -118,9 +119,11 @@ func bulletin_pages() -> PackedStringArray:
 			continue
 		if not bit.ends_with(".") and chunks.size() > 1 and " | " not in text:
 			bit += "."
-		while bit.length() > 44:
-			pages.append(bit.substr(0, 44))
-			bit = bit.substr(44).strip_edges()
+		while bit.length() > LINE:
+			var cut := bit.rfind(" ", LINE)  # Between two words, where there is a gap.
+			cut = cut if cut > 0 else LINE
+			pages.append(bit.substr(0, cut).strip_edges())
+			bit = bit.substr(cut).strip_edges()
 		if bit != "":
 			pages.append(bit)
 	return pages

@@ -35,6 +35,7 @@ const Hud := preload("res://scripts/vehicles/vehicle_hud.gd")
 const Sound := preload("res://scripts/vehicles/vehicle_audio.gd")
 const Dust := preload("res://scripts/vehicles/vehicle_dust.gd")
 const Flames := preload("res://scripts/vehicles/vehicle_flames.gd")
+const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Sync := preload("res://scripts/vehicles/vehicle_sync.gd")
 const Headlights := preload("res://scripts/vehicles/vehicle_headlights.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
@@ -122,6 +123,8 @@ var trunk := Trunk.new()
 var rear_is_cargo := false
 var locked := false
 var radio_on := false
+## Which station, as a place in radio_stations.gd. A parked vehicle was left on one of them.
+var station := 0
 var hotwired := false
 var key_holder := 0  # Who may still get in while it is locked.
 var gear := "P"
@@ -624,6 +627,7 @@ func dash_options(seat: int) -> Array[Array]:
 		["lights", "Headlights", "Turn Off" if lights_on else "Turn On", true],
 		["lock", "Doors", "Unlock Doors" if locked else "Lock Doors", true] if seat_count() > 1 else ["lock", "Fork Lock", "Unlock" if locked else "Lock", true],
 		["radio", "Radio", "Turn Off" if radio_on else "Turn On", true],
+		["tune%d" % (posmod(station + 1, Stations.LIST.size()) if radio_on else station), "Station", Stations.label(station), true],
 	]
 
 
@@ -636,6 +640,12 @@ func use_dash(action: String, player: Node3D) -> String:
 		sync.ask(action)
 		return ""
 	return work(action, sync.id_of(player))
+
+
+## The song on the radio and who made it, or nothing while it is off.
+func now_playing() -> Array[String]:
+	var nothing: Array[String] = []
+	return _sound.radio.now_playing() if radio_on and _sound.radio.is_on() else nothing
 
 
 ## The control itself, for whoever runs this buggy.
@@ -673,6 +683,11 @@ func work(action: String, who: int) -> String:
 		"radio":
 			radio_on = not radio_on
 			_sound.click()
+		_:
+			if action.begins_with("tune") and Stations.known(int(action.substr(4))):
+				station = int(action.substr(4))
+				radio_on = true
+				_sound.click()
 	return ""
 
 
@@ -970,6 +985,8 @@ func get_network_state() -> Dictionary:
 	extra += Sync.FIFTH * int(gear == "5") + Sync.SIXTH * int(gear == "6") + (ceili((100.0 - health) * 0.07 - 0.001) << Sync.DAMAGE_SHIFT)
 	if extra != 0:
 		state["x"] = extra
+	if radio_on:
+		state["s"] = station
 	if _tires.any():
 		state["t"] = _tires.mask()
 	if not variant_fixed:
@@ -997,6 +1014,7 @@ func apply_network_state(state: Dictionary) -> bool:
 	lights_on = clean["b"][0]
 	locked = clean["b"][1]
 	radio_on = clean["b"][2]
+	station = int(clean.get("s", station))
 	hotwired = clean["b"][3]
 	has_key = clean["b"][4]
 	brake = float(clean["b"][5])

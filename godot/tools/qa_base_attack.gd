@@ -63,6 +63,7 @@ func _ready() -> void:
 	await _check_walls()
 	await _check_machines()
 	await _check_gate()
+	await _check_wreck()
 	await _check_leave()
 	await _check_won()
 	await _check_turret()
@@ -161,7 +162,10 @@ func _check_walls() -> void:
 
 
 func _check_machines() -> void:
+	# They would all go for a player who is within their reach.
+	await stand(bases._at + Vector3(38, 0, 0))
 	ok("then a machine breaks", await until(func() -> bool: return not bases.works("generator") or not bases.works("vault") or not bases.works("garage"), 9000), bases.wear)
+	await stand(bases._at + Vector3(2, 0, 5))
 	for i in 3:
 		bases.suffer([["b0", 400.0], ["b0", 400.0]])
 	ok("a broken generator powers nothing and the rig stands still", not bases.powered())
@@ -215,6 +219,34 @@ func _check_gate() -> void:
 	bases.mend()
 	bases.toggle_gate()
 	ok("once it is repaired it can", bases.gate_locked)
+
+
+## Only the vault still runs, and a wreck stands right between it and an attacker.
+func _check_wreck() -> void:
+	await stand(bases._at + Vector3(26, 0, 0))
+	await _begin()
+	await until(func() -> bool: return not attackers().is_empty(), 600)
+	bases.wear = {"b0": 100.0, "b6": 100.0}
+	bases._show_wear()
+	var one: CharacterBody3D = attackers()[0]
+	watch.attacks.rows[0]["due"].clear()
+	for each: Node3D in attackers():
+		if each != one:
+			for i in 3:
+				p._land_hit(0, each.arena_id, 6.0, Zombie.Zone.BODY)
+	var core: Vector3 = bases.core_at()
+	var spot: Vector3 = core + (bases.bay_spot(0) - core).slide(Vector3.UP).normalized() * 10.2
+	spot.y = Places.height_at(spot.x, spot.z) + 0.05
+	one.global_position = p.zone.to_global(spot)
+	one.velocity = Vector3.ZERO
+	await ticks(30)
+	var behind: bool = inside(one) and one.siege == bases
+	var from := Engine.get_physics_frames()
+	var got_by: bool = await until(func() -> bool: return bases.wear.has("b4"), 1500)
+	ok("an attacker walks round a wreck to what still runs", behind and got_by, [behind, bases.wear, p.zone.to_local(one.global_position) - core])
+	print("TIME round the wreck %.0f s" % ((Engine.get_physics_frames() - from) / 60.0))
+	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 2400)
+	bases.mend()
 
 
 func _check_leave() -> void:

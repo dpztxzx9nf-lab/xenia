@@ -11,3 +11,8 @@ var base: Node3D  # player_base_compound.gd
 func hurt(amount: float, _way := Vector3.ZERO) -> void:
 	if is_instance_valid(base):
 		base.take_bite(key, amount)
+
+
+## A wreck still stands in the way, but there is nothing left of it to break.
+func broken() -> bool:
+	return is_instance_valid(base) and base.stage_of(key) == 2

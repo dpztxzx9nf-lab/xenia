@@ -1354,7 +1354,8 @@ func _blocking_barricade() -> Node:
 		query.exclude.append(player.get_rid())
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if siege != null and hit.get("collider") is BasePart:
-		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
+		# It goes round a wreck.
+		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH and not hit["collider"].broken() else null
 	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("barricades"):
 		var contact: Vector3 = hit.get("position", global_position)
 		if global_position.distance_to(contact) <= HIT_REACH + 0.55:

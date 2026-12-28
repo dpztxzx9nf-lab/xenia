@@ -165,7 +165,7 @@ func _check_rail() -> void:
 	await key(KEY_BRACKETLEFT)
 	ok("[ switches them on again, and sleepers see the light", RailSwitch.on and devices().all(func(one: Node) -> bool: return one.visible) and Variants.lamp_lit(p.player))
 	await key(KEY_O)
-	ok("O opens the skill tree and leaves the switch alone", RailSwitch.on and p.run_skill_panel.open)
+	ok("O opens the skill tree and leaves the switch alone", RailSwitch.on and p.skill_panel.open)
 	await key(KEY_O)
 	bare()
 	await ticks(3)

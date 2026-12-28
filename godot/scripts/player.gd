@@ -53,7 +53,6 @@ const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 const StanceHud := preload("res://scripts/stance_hud.gd")
-const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
 
 signal hit_damage(amount: float, tint: Color)
@@ -1619,9 +1618,9 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 
 func _apply_kick(gun: Dictionary) -> void:
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * RunSkills.modifier("recoil_mult"))
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult"))
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * RunSkills.modifier("recoil_mult")
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult")
 		var recovery := float(gun["recover"])
 		shot_side = randf_range(-1.0, 1.0)
 		camera_rig.add_recoil(view_kick, shot_side * 0.35 * view_kick, recovery, WeaponHandling.feel(weapon))

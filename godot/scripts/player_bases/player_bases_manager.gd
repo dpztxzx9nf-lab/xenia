@@ -573,20 +573,20 @@ func turret_damage() -> float:
 	var tier := tier_of("turret")
 	if tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("turret", "damage", tier) * RunSkills.modifier("turret_damage_mult")
+	return Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult")
 
 
 func turret_range() -> float:
 	var tier := tier_of("turret")
 	if tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("turret", "range", tier) * RunSkills.modifier("turret_range_mult")
+	return Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult")
 
 
 func wall_hp() -> float:
 	if walls_tier <= 0:
 		return 0.0
-	return Catalog.tier_stat("walls", "hp", walls_tier) * RunSkills.modifier("wall_hp_mult")
+	return Catalog.tier_stat("walls", "hp", walls_tier) * SkillTrees.modifier("wall_hp_mult")
 
 
 func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> void:
@@ -686,14 +686,14 @@ func _pay_rig() -> void:
 	var tier := tier_of("generator")
 	if tier <= 0 or trade == null:
 		return
-	var cash := int(round(Catalog.tier_stat("generator", "payout_cash", tier) * RunSkills.modifier("rig_payout_mult")))
-	var scrap := int(round(Catalog.tier_stat("generator", "payout_scrap", tier) * RunSkills.modifier("rig_payout_mult")))
+	var cash := int(round(Catalog.tier_stat("generator", "payout_cash", tier) * SkillTrees.modifier("rig_payout_mult")))
+	var scrap := int(round(Catalog.tier_stat("generator", "payout_scrap", tier) * SkillTrees.modifier("rig_payout_mult")))
 	if cash > 0:
 		trade.add_cash(cash, "Tycoon rig")
 	if scrap > 0:
 		trade.add_scrap(scrap, "Tycoon rig")
-	var skills: Node = RunSkills.live()
-	if skills and skills.has_method("award"):
+	var skills := SkillTrees.live()
+	if skills:
 		skills.award("payout")
 
 
@@ -766,8 +766,8 @@ func _clan_of_player() -> String:
 
 
 func _award_build() -> void:
-	var skills: Node = RunSkills.live()
-	if skills and skills.has_method("award"):
+	var skills := SkillTrees.live()
+	if skills:
 		skills.award("build")
 
 

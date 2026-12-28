@@ -1,16 +1,16 @@
 extends Node3D
-## One stall: a table under a tarp, crates, a rack with two real weapons, a warm lantern and a
+## One stall: a table under a tarp, crates, a rack with three real weapons, a warm lantern and a
 ## neon sign. All of it is one painted mesh, one glowing one, and three solid boxes.
 ## +z looks at whoever is buying, and the floor is at y = 0.
 
 const Kit := preload("res://scripts/map_kit.gd")
-const Rifle := preload("res://scripts/rifle_mockup.gd")
+const Display := preload("res://scripts/weapon_display.gd")
 
 const SEEN_FROM := 85.0
 const GUNS_SEEN_FROM := 34.0
 ## Where somebody stands to trade.
 const FRONT := Vector3(0.0, 0.0, 1.5)
-const GUNS: Array[Array] = [["ak", 1.86], ["mossberg", 1.46]]
+const GUNS: Array[Array] = [["ak", 1.84], ["mossberg", 1.53], ["m4", 1.12]]
 
 const WOOD := Color("6B4A30")
 const WOOD_DARK := Color("4A3323")
@@ -122,13 +122,11 @@ static func _solid(body: StaticBody3D, at: Vector3, size: Vector3) -> void:
 
 ## A weapon on two pegs, side on.
 func _hang(kind: String, high: float) -> void:
-	var gun := Node3D.new()
+	var gun := Display.model(kind)
 	gun.name = "Rack_" + kind
-	gun.set_script(Rifle)
 	add_child(gun)
-	gun.show_kind(kind)
-	gun.scale = Vector3.ONE * 1.35
-	gun.position = Vector3(-0.32, high, -0.42)
+	var room := Display.bounds(gun, Transform3D(gun.basis, Vector3.ZERO))
+	gun.position = Vector3(-room.get_center().x, high, -0.47)
 	for piece: GeometryInstance3D in gun.find_children("*", "GeometryInstance3D", true, false):
 		piece.visibility_range_end = GUNS_SEEN_FROM
 		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -156,12 +154,12 @@ static func _draw_stall(kit: Kit) -> void:
 	for i in 5:
 		kit.box(Vector3(0.0, 0.98 + 0.26 * i, -0.62), Vector3(2.76, 0.21, 0.035), WOOD if i % 2 == 0 else WOOD.darkened(0.12))
 	for row in GUNS:
-		for x: float in [-0.12, 0.36]:
-			kit.box(Vector3(x, float(row[1]) - 0.03, -0.52), Vector3(0.03, 0.03, 0.20), STEEL_DARK)
+		for x: float in [-0.10, 0.24]:
+			kit.box(Vector3(x, float(row[1]) - 0.02, -0.545), Vector3(0.022, 0.022, 0.15), STEEL_DARK)
 	# Loose wares hung beside the weapons.
 	for i in 3:
-		kit.tube(Vector3(1.0 + 0.13 * i, 1.30, -0.57), Vector3(1.0 + 0.13 * i, 1.53, -0.57), 0.024, [STEEL_DARK, STEEL, OLIVE][i], 10)
-		kit.box(Vector3(-1.02 - 0.13 * i, 1.38, -0.57), Vector3(0.07, 0.24, 0.035), [STEEL_DARK, OLIVE, STEEL_DARK][i])
+		kit.tube(Vector3(0.80 + 0.13 * i, 1.42, -0.57), Vector3(0.80 + 0.13 * i, 1.65, -0.57), 0.024, [STEEL_DARK, STEEL, OLIVE][i], 10)
+		kit.box(Vector3(-0.80 - 0.13 * i, 1.53, -0.57), Vector3(0.07, 0.24, 0.035), [STEEL_DARK, OLIVE, STEEL_DARK][i])
 	# Two poles in front and a tarp that sags between them.
 	for x: float in [-1.50, 1.50]:
 		kit.tube(Vector3(x, 0.0, 0.96), Vector3(x, 2.30, 0.96), 0.035, WOOD_DARK, 8)

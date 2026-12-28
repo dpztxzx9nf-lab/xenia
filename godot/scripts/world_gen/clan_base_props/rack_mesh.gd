@@ -53,12 +53,13 @@ static func wall(kind: String) -> bool:
 	return kind.ends_with("wall")
 
 
-## Slot centres in the rack's own space. Floor racks stand on y = 0; wall racks hang on z = 0.
+## The peg of each slot in the rack's own space: a weapon hangs from it by its top end, so long
+## and short ones line up. Floor racks stand on y = 0; wall racks hang on z = 0.
 static func slot_at(kind: String, slot: int) -> Vector3:
 	var i := clampi(slot, 0, SLOTS - 1)
 	if wall(kind):
-		return Vector3(-0.72 + float(i) * 0.48, 1.42, 0.16)
-	return Vector3(-0.72 + float(i) * 0.48, 1.18, 0.12)
+		return Vector3(-0.8 + float(i) * 0.48, 1.86, 0.16)
+	return Vector3(-0.8 + float(i) * 0.48, 1.44, 0.12)
 
 
 static func rack(kind: String) -> Node3D:
@@ -89,7 +90,7 @@ static func _floor(root: Node3D, frame: Color, dark: Color) -> void:
 		Kit.box(root, Vector3(x, 0.88, 0), Vector3(0.1, 1.66, 0.1), frame)
 	Kit.box(root, Vector3(0, 1.68, 0), Vector3(2.0, 0.1, 0.12), frame)
 	Kit.box(root, Vector3(0, 0.72, 0.02), Vector3(1.92, 0.08, 0.1), dark)
-	Kit.box(root, Vector3(0, 1.18, 0.04), Vector3(1.92, 0.06, 0.16), PAD)
+	Kit.box(root, Vector3(0, 1.44, 0.04), Vector3(1.92, 0.06, 0.16), PAD)
 
 
 static func _wall(root: Node3D, frame: Color, dark: Color) -> void:
@@ -98,7 +99,7 @@ static func _wall(root: Node3D, frame: Color, dark: Color) -> void:
 	Kit.box(root, Vector3(0, 0.68, 0.06), Vector3(2.16, 0.1, 0.12), frame)
 	for x: float in [-0.98, 0.98]:
 		Kit.box(root, Vector3(x, 1.42, 0.06), Vector3(0.1, 1.58, 0.12), frame)
-	Kit.box(root, Vector3(0, 1.42, 0.1), Vector3(1.92, 0.08, 0.14), PAD)
+	Kit.box(root, Vector3(0, 1.86, 0.1), Vector3(1.92, 0.08, 0.14), PAD)
 
 
 static func kit_crate() -> Node3D:

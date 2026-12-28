@@ -85,6 +85,8 @@ var name_of: Callable
 ## How far down the screen the objective and the messages start.
 var top := 22.0
 var state: Dictionary = {}
+## A new player has something to do first. The run is not put before them until they join in.
+var hushed := false
 
 var _seen := -1
 var _seen_phase := -1
@@ -228,6 +230,8 @@ func _apply_settings() -> void:
 
 ## A message across the top of the view, with its sound.
 func announce(big: String, small: String, tint: Color, cue := "") -> void:
+	if hushed and cue == "run_start":
+		return
 	_big.text = big
 	_big.add_theme_color_override("font_color", tint)
 	_small.text = small
@@ -347,7 +351,7 @@ func _process(_delta: float) -> void:
 		gap = goal.distance_to(player.global_position)
 		_light(goal, CRATE)
 		_say("SUPPLY RUN", "PICK UP THE CRATE")
-	if camera and not below and not Boot.map_open:
+	if camera and not below and not Boot.map_open and (mine or not hushed):
 		_goal.point(camera, goal + Vector3.UP * (2.0 if phase == Run.Phase.CARRY else 1.3), "%s  %d m" % ["CAMP" if phase == Run.Phase.CARRY else "CRATE", roundi(gap)], HOME if phase == Run.Phase.CARRY else CRATE)
 	else:
 		_goal.visible = false

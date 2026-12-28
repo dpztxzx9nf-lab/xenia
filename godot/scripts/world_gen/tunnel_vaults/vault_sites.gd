@@ -74,6 +74,9 @@ const CONTAINERS: Array[Array] = [
 ## From the middle of a headhouse, along the way that its doors look.
 const DOORSTEP := 2.0
 const EXIT := 3.0
+## Whoever comes up looks this far to the left of straight out: past the doors, so that the camera
+## behind them is not inside the headhouse, and over the place instead of at the nearest wall.
+const EXIT_TURN := 50.0
 
 ## `way` is the fast-travel point in live_places.gd that this is the hatch of. `at` is metres from
 ## the middle of the place, and the doors look along (sin yaw, cos yaw). `side` and `gate` say
@@ -142,6 +145,11 @@ static func doorstep_of(i: int) -> Vector3:
 static func exit_of(i: int) -> Vector3:
 	var at := hatch_of(i) * Vector3(0, 0, EXIT)
 	return Vector3(at.x, Places.height_at(at.x, at.z) + 0.05, at.z)
+
+
+## The way that somebody looks who comes out.
+static func look_of(i: int) -> Vector3:
+	return hatch_of(i).basis.z.rotated(Vector3.UP, deg_to_rad(EXIT_TURN))
 
 
 # In the tunnels

@@ -128,6 +128,18 @@ func _check_rig() -> void:
 	await ticks(4)
 	ok("into the wallet", Vector2i(p.trading.cash, p.trading.scrap) == purse + Vector2i(300, 90), [purse, p.trading.cash, p.trading.scrap])
 	ok("and it runs again", not bases.rig_full() and bases.rig_cash < 1.0, bases.rig_cash)
+	# An upgrade halfway must not cost the XP of the minutes before it.
+	bases.rig_minutes = 0.0
+	bases.rig_cash = 0.0
+	bases.rig_scrap = 0.0
+	bases._run_rig(300.0)
+	bases._bays["0"]["tier"] = 3
+	ok("an upgraded rig keeps what it held and the minutes it ran", bases.tier_of("generator") == 3 and is_equal_approx(bases.rig_cash, 100.0) and is_equal_approx(bases.rig_minutes, 5.0), [bases.rig_cash, bases.rig_minutes])
+	var skills := SkillTrees.live()
+	skills.xp = 0
+	bases.empty_rig()
+	ok("so it pays the XP of all five minutes", skills.xp == 5 * int(SkillTrees.XP["payout"]), skills.xp)
+	bases._bays["0"]["tier"] = 2
 	bases.builder.show_builder()
 	ok("the builder shows how full it is", "RIG $0 OF $300" in bases.builder._cash.text, bases.builder._cash.text)
 	bases.builder.close()

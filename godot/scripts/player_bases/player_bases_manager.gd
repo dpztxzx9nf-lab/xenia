@@ -42,6 +42,8 @@ var _world: Node
 ## What the rig has made and nobody has fetched yet.
 var rig_cash := 0.0
 var rig_scrap := 0.0
+## Minutes it has run that have not earned XP yet.
+var rig_minutes := 0.0
 var _rig_save := RIG_SAVE
 var _rig_told := false
 var _turret_wait := 0.0
@@ -427,6 +429,7 @@ func save_state() -> void:
 		"stash_scrap": stash_scrap,
 		"rig_cash": snappedf(rig_cash, 0.01),
 		"rig_scrap": snappedf(rig_scrap, 0.01),
+		"rig_minutes": snappedf(rig_minutes, 0.01),
 		"crew": crew,
 	})
 
@@ -451,6 +454,7 @@ func load_state() -> void:
 	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
 	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
+	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	crew = {}
 	if data.get("crew") is Dictionary:
 		for uid: Variant in data["crew"]:
@@ -474,6 +478,7 @@ func wipe() -> void:
 	stash_scrap = 0
 	rig_cash = 0.0
 	rig_scrap = 0.0
+	rig_minutes = 0.0
 	clan_tag = ""
 	shared = false
 	banner = false
@@ -719,6 +724,7 @@ func _run_rig(delta: float) -> void:
 	if rate == Vector2.ZERO:
 		return
 	var most := rig_room()
+	rig_minutes += clampf((most.x - rig_cash) / rate.x, 0.0, 1.0) * delta / 60.0
 	# Whatever is in it stays, even if it would hold less by now.
 	rig_cash = maxf(rig_cash, minf(rig_cash + rate.x, most.x))
 	rig_scrap = maxf(rig_scrap, minf(rig_scrap + rate.y, most.y))
@@ -738,17 +744,18 @@ func empty_rig() -> void:
 		return
 	var cash := int(rig_cash)
 	var scrap := int(rig_scrap)
-	var minutes := rig_cash / maxf(rig_rate().x, 1.0)
 	rig_cash -= cash
 	rig_scrap -= scrap
 	if cash > 0:
 		trade.add_cash(cash, "Tycoon rig")
 	if scrap > 0:
 		trade.add_scrap(scrap, "Tycoon rig")
-	save_state()
 	var skills := SkillTrees.live()
 	if skills:
-		skills.award_xp(roundi(SkillTrees.XP["payout"] * minutes), "payout")
+		var xp := int(SkillTrees.XP["payout"] * rig_minutes + 0.01)
+		rig_minutes = maxf(0.0, rig_minutes - xp / float(SkillTrees.XP["payout"]))
+		skills.award_xp(xp, "payout")
+	save_state()
 
 
 func _tick_turrets() -> void:

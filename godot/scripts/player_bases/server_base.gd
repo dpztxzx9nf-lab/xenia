@@ -21,3 +21,5 @@ func follow(told: Dictionary) -> void:
 	if build != _built:
 		_built = build
 		_raise()
+	else:
+		_show_wear()

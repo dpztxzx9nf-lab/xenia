@@ -639,6 +639,8 @@ func _become_keeper() -> void:
 		_packs[live.get_meta("pack")]["awake"] = true
 	if holdouts:
 		holdouts.take_over()
+	if player_bases:
+		player_bases.watch.take_over()
 	if matches:
 		matches.take_over()
 
@@ -653,6 +655,8 @@ func _follow(id: int, term: int) -> void:
 		is_keeper = false
 		if holdouts:
 			holdouts.rules.forget()
+		if player_bases:
+			player_bases.watch.attacks.forget()
 		if matches:
 			matches.rules.forget()
 		for zombie: CharacterBody3D in _zombies.values():
@@ -1143,6 +1147,9 @@ func _pick_targets() -> void:
 			if gap < best_gap:
 				best_gap = gap
 				best = body
+		if zombie.siege != null:
+			zombie.player = player_bases.watch.attacks.aim(zombie, open)
+			continue
 		zombie.player = Variants.prey(zombie, prey, best)
 	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
 

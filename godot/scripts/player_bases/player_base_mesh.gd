@@ -8,6 +8,7 @@ extends RefCounted
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
+const Part := preload("res://scripts/player_bases/base_part.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
@@ -111,8 +112,12 @@ static func _row(parent: Node3D, key: String, draw: Callable, spots: Array[Trans
 		parent.add_child(vis)
 
 
-static func _body(parent: Node3D, surface := "metal") -> StaticBody3D:
-	var body := StaticBody3D.new()
+## `key` is for what can be broken, in the base `keeper`.
+static func _body(parent: Node3D, surface := "metal", keeper: Node3D = null, key := "") -> StaticBody3D:
+	var body := StaticBody3D.new() if keeper == null else Part.new()
+	if keeper:
+		body.base = keeper
+		body.key = key
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.set_meta(&"surface", surface)
@@ -321,12 +326,12 @@ static func _draw_banner(kit: Kit, trim: Color, accent: Color) -> void:
 
 # The stations
 
-static func raise_station(kind: String, tier: int, trim: Color, accent: Color) -> Node3D:
+static func raise_station(kind: String, tier: int, trim: Color, accent: Color, keeper: Node3D = null, part := "") -> Node3D:
 	var root := Node3D.new()
 	root.name = kind.capitalize()
 	var t := clampi(tier, 1, 3)
 	var key := "%s|%d|%s|%s" % [kind, t, trim.to_html(), accent.to_html()]
-	var body := _body(root)
+	var body := _body(root, "metal", keeper, part)
 	match kind:
 		"generator":
 			_stand(root, key, func(kit: Kit) -> void: _draw_generator(kit, t, trim, accent))
@@ -616,7 +621,9 @@ static func _tire(kit: Kit, at: Vector3) -> void:
 ## The walls stand in panels, each as high as the ground under it asks for, with a post at every
 ## joint. The gate takes the place of the middle panel in the +z side and slides open behind the
 ## panels next to it. `was_locked` is how the gate stood before, for it to move from there.
-static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, locked: bool, was_locked: bool) -> Node3D:
+## `worn` says which sections are battered (1) or broken down (2) in the base `keeper`. Where one is
+## down there is a gap between the posts, and what is left of it on the ground.
+static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, locked: bool, was_locked: bool, worn := {}, keeper: Node3D = null) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Perimeter"
 	var t := clampi(tier, 1, 3)
@@ -624,8 +631,7 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 	var thick := wall_thickness(t)
 	var half := Catalog.COMPOUND
 	var count := roundi(half * 2.0 / PANEL)
-	var body := _body(root)
-	var panels: Array[Transform3D] = []
+	var panels: Array[Array] = [[], [], []]  # By how worn they are.
 	var posts: Array[Transform3D] = []
 	var gate_floor := 0.0
 	for side in 4:
@@ -635,12 +641,15 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 		for k in count:
 			var at := basis * Vector3(-half + (k + 0.5) * PANEL, 0, half)
 			tops.append(ground.span(at, Vector2(PANEL * 0.5, thick * 0.5), turn).y)
-			if side == 0 and k == count / 2:
+			if side * count + k == Catalog.GATE:
 				gate_floor = tops[k]
 				continue
-			at.y = tops[k]
-			panels.append(Transform3D(basis, at))
-			_solid(body, Vector3(PANEL, tall + DEEP, thick), at + Vector3.UP * (tall - DEEP) * 0.5, turn)
+			var state: int = worn.get(side * count + k, 0)
+			# What is left of one lies on the ground itself, not as high as the wall stood.
+			at.y = tops[k] if state < 2 else ground.height(at.x, at.z)
+			panels[state].append(Transform3D(basis, at))
+			if state < 2:
+				_solid(_body(root, "metal", keeper, "w%d" % (side * count + k)), Vector3(PANEL, tall + DEEP, thick), at + Vector3.UP * (tall - DEEP) * 0.5, turn)
 		for k in count:
 			# The corner at the start of this side, and the joints along it.
 			var at := basis * Vector3(-half + k * PANEL, 0, half)
@@ -650,19 +659,28 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 			else:
 				var before := Basis(Vector3.UP, turn - PI * 0.5) * Vector3(half - PANEL * 0.5, 0, half)
 				at.y = maxf(at.y, ground.span(before, Vector2(PANEL * 0.5, thick * 0.5), turn - PI * 0.5).y)
-			if side == 0 and (k == count / 2 or k == count / 2 + 1):
+			if side == 0 and (k == Catalog.GATE or k == Catalog.GATE + 1):
 				continue
 			posts.append(Transform3D(basis, at))
-			_solid(body, Vector3(0.42, tall + 0.3 + DEEP, 0.42), at + Vector3.UP * (tall + 0.3 - DEEP) * 0.5, turn)
+			# Blows at a post go to a section beside it that still stands.
+			var next := side * count + k
+			if worn.get(next, 0) == 2:
+				next = posmod(next - 1, count * 4)
+			_solid(_body(root, "metal", keeper, "w%d" % next), Vector3(0.42, tall + 0.3 + DEEP, 0.42), at + Vector3.UP * (tall + 0.3 - DEEP) * 0.5, turn)
 	var coat := "%d|%s" % [t, trim.to_html()]
-	_row(root, "wall|" + coat, func(kit: Kit) -> void: _draw_panel(kit, t, trim), panels)
+	for state in 3:
+		if not panels[state].is_empty():
+			var spots: Array[Transform3D] = []
+			spots.assign(panels[state])
+			_row(root, "wall%d|%s" % [state, coat], func(kit: Kit) -> void: _draw_panel(kit, t, trim) if state == 0 else _draw_battered(kit, t, trim) if state == 1 else _draw_rubble(kit, t, trim), spots)
 	_row(root, "post|" + coat, func(kit: Kit) -> void: _draw_post(kit, t, trim), posts)
 	var gate := Node3D.new()
 	gate.name = "Gate"
 	gate.position = Vector3(0, gate_floor, half)
 	root.add_child(gate)
 	_stand(gate, "gate|%s|%s|%s" % [coat, accent.to_html(), locked], func(kit: Kit) -> void: _draw_gate_posts(kit, t, trim, accent if locked else FREE))
-	var frame := _body(gate)
+	var gate_state: int = worn.get(Catalog.GATE, 0)
+	var frame := _body(gate, "metal", keeper, "w%d" % Catalog.GATE)
 	for side: float in [-1.0, 1.0]:
 		_solid(frame, Vector3(PANEL * 0.5 - LEAF + 0.1, tall + 0.4 + DEEP, 0.46), Vector3(side * (LEAF + (PANEL * 0.5 - LEAF + 0.1) * 0.5), (tall + 0.4 - DEEP) * 0.5, 0))
 		var leaf := Node3D.new()
@@ -673,9 +691,16 @@ static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, l
 		leaf.position = shut if was_locked else away
 		_stand(leaf, "leaf|" + coat, func(kit: Kit) -> void: _draw_leaf(kit, t, trim))
 		gate.add_child(leaf)
-		if locked != was_locked:
+		if gate_state == 2:
+			# Torn off the rail, flat on the ground inside.
+			leaf.position = Vector3(side * LEAF * 0.62, ground.height(side * LEAF * 0.62, half - 1.5) - gate_floor + 0.1, -0.35 - 0.3 * side)
+			leaf.rotation = Vector3(-PI * 0.5 + 0.03, 0.16 * side, 0)
+		elif gate_state == 1:
+			leaf.rotation.z = 0.035 * side
+			_stand(leaf, "torn|%d" % t, func(kit: Kit) -> void: _draw_gouges(kit, LEAF * 0.7, wall_height(t) * 0.55, 0.05, 11))
+		if locked != was_locked and gate_state < 2:
 			leaf.set_meta(&"goes", shut if locked else away)
-	if locked:
+	if locked and gate_state < 2:
 		_solid(frame, Vector3(GAP, tall - 0.1 + DEEP, thick), Vector3(0, (tall - 0.1 - DEEP) * 0.5, 0))
 	return root
 
@@ -725,6 +750,75 @@ static func _draw_panel(kit: Kit, t: int, trim: Color) -> void:
 	# Braces on the inside.
 	for side: float in [-1.0, 1.0]:
 		kit.tube(Vector3(side * 1.72, foot, -thick * 0.5 - 0.02), Vector3(side * 0.1, tall - 0.14, -thick * 0.5 - 0.02), 0.045, dark, 5)
+
+
+## Long dark scratches down both faces, where hands and nails have been at it.
+static func _draw_gouges(kit: Kit, wide: float, high: float, off: float, seed_value: int) -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = seed_value
+	var bare := Color("2A2320")
+	var blood := Color("5E1F1A")
+	for face: float in [-1.0, 1.0]:
+		for n in 3:
+			var x := dice.randf_range(-wide, wide) * 0.5
+			var y := high * dice.randf_range(0.75, 1.25)
+			var lean := dice.randf_range(-0.35, 0.35)
+			for k in 4:
+				kit.box(Vector3(x + k * 0.075, y - 0.05 * absf(k - 1.5), face * off), Vector3(0.02, dice.randf_range(0.35, 0.6), 0.012), bare if n < 2 or k % 2 else blood, Basis(Vector3.BACK, lean), 0.0)
+
+
+## A section that has taken a beating and still holds: sheets bent out of line or gone, scratched.
+static func _draw_battered(kit: Kit, t: int, trim: Color) -> void:
+	var tall := wall_height(t)
+	var thick := wall_thickness(t)
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var foot := 0.4
+	var sheet := tall - foot
+	var mid := foot + sheet * 0.5
+	kit.box(Vector3(0, (foot - DEEP) * 0.5, 0), Vector3(PANEL, DEEP + foot, thick + 0.12), _paint(CONCRETE, Surface.Kind.FORMED), Basis.IDENTITY, 0.05)
+	kit.box(Vector3(0, mid, 0), Vector3(PANEL - 0.2, sheet, 0.08 if t == 1 else thick * 0.5), dark, Basis.IDENTITY, 0.0)
+	if t == 1:
+		for k in 12:
+			if k in [3, 4, 8]:
+				continue
+			var bend := Basis(Vector3.BACK, 0.16 if k in [2, 9] else -0.1 if k == 5 else 0.0)
+			kit.box(Vector3(-1.76 + k * 0.32, mid, 0), Vector3(0.28, sheet - 0.12, 0.16), trim.darkened(0.06 * (k % 4)), bend, 0.0)
+	else:
+		for face: float in [-1.0, 1.0]:
+			for k in 3:
+				if k == 1 and face > 0.0:
+					continue
+				var bend := Basis(Vector3.BACK, [0.09, 0.03, -0.05][k] * face) * Basis(Vector3.RIGHT, 0.05 * face)
+				kit.box(Vector3((k - 1) * 1.24, mid - 0.03 * k, face * thick * 0.4), Vector3(1.15, sheet - 0.24, thick * 0.26), trim.darkened(0.08 + 0.05 * k), bend, 0.04)
+	for y: float in [foot + 0.1, mid]:
+		kit.box(Vector3(0, y, 0), Vector3(PANEL - 0.2, 0.09, thick * 0.9), steel, Basis(Vector3.BACK, 0.02), 0.0)
+	kit.box(Vector3(-0.95, tall - 0.05, 0), Vector3(PANEL * 0.5, 0.12, thick + 0.06), steel, Basis(Vector3.BACK, -0.05), 0.03)
+	kit.box(Vector3(0.95, tall - 0.07, 0), Vector3(PANEL * 0.5, 0.12, thick + 0.06), steel, Basis(Vector3.BACK, 0.07), 0.03)
+	_draw_gouges(kit, PANEL - 0.6, mid, thick * 0.56, 5)
+
+
+## What is left once it is down: low enough to walk over.
+static func _draw_rubble(kit: Kit, t: int, trim: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var stone := _paint(CONCRETE, Surface.Kind.FORMED)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 71
+	for k in 9:
+		var size := dice.randf_range(0.14, 0.34)
+		kit.box(Vector3(-1.7 + k * 0.42, size * 0.22, dice.randf_range(-0.3, 0.3)), Vector3(size * 1.5, size, size), stone.darkened(0.04 * (k % 3)), Basis(Vector3(0.4, 1.0, 0.2).normalized(), dice.randf_range(0.0, TAU)), 0.03)
+	# Its sheets, thrown inwards.
+	for k in 3:
+		var turn := Basis(Vector3.UP, [0.3, -0.22, 0.55][k]) * Basis(Vector3.RIGHT, [0.06, -0.05, 0.08][k])
+		kit.box(Vector3((k - 1) * 1.1, 0.07 + 0.03 * k, -0.9 - 0.35 * (k % 2)), Vector3(1.05, 0.05 + 0.015 * t, 1.5), trim.darkened(0.1 + 0.06 * k), turn, 0.02)
+		kit.box(Vector3((k - 1) * 1.1, 0.12 + 0.03 * k, -0.8 - 0.35 * (k % 2)), Vector3(1.1, 0.06, 0.08), dark, turn, 0.0)
+	# Bent rods that still stick out by the posts.
+	for side: float in [-1.0, 1.0]:
+		for k in 3:
+			var from := Vector3(side * (1.72 - k * 0.16), -0.2, 0.08 * (k - 1))
+			kit.tube(from, from + Vector3(-side * 0.1 * k, 0.55 + 0.16 * k, 0), 0.02, steel, 5)
+			kit.tube(from + Vector3(-side * 0.1 * k, 0.55 + 0.16 * k, 0), from + Vector3(-side * (0.2 + 0.1 * k), 0.72 + 0.1 * k, -0.18), 0.02, steel, 5)
 
 
 static func _draw_post(kit: Kit, t: int, trim: Color) -> void:

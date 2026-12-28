@@ -692,10 +692,16 @@ func _pick_targets() -> void:
 			if gap < best_gap:
 				best_gap = gap
 				best = body
+		if zombie.siege != null:
+			zombie.player = shared.attacks.aim(zombie, open)
+			continue
 		zombie.player = Variants.prey(zombie, prey, best)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
+	if target.has_method("take_bite"):
+		target.take_bite(damage)  # A machine in somebody's base.
+		return
 	var rec := _record_for_body(target)
 	if rec.is_empty() or rec.get("downed", false) or shared.matches.spared(int(rec["id"])):
 		return

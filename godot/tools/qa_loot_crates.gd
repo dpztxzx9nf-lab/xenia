@@ -7,6 +7,7 @@ extends "res://tools/qa_open_world.gd"
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Crate := preload("res://scripts/world_gen/loot_crate.gd")
 const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
+const Avatar := preload("res://scripts/mockup_human.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 var loot: Loot
@@ -28,6 +29,7 @@ func _ready() -> void:
 		if _part(crate.pad):
 			await _check_crate(crate)
 	if _part("rules"):
+		_check_sizes()
 		await _check_effects()
 		await _check_armor()
 		await _check_respawn()
@@ -54,6 +56,28 @@ func _check_plan() -> void:
 	print("crates per place: ", counts)
 	ok("all eight places have two or three", counts.size() == 8 and counts.values().all(func(n: int) -> bool: return n in [2, 3]), counts)
 	ok("shut for ninety seconds by default", loot.respawn_seconds == 90.0)
+
+
+## What lies about is as big as it is in the hand, on every rack too.
+func _check_sizes() -> void:
+	const Display := preload("res://scripts/weapon_display.gd")
+	var off: Array[String] = []
+	for kind: String in Weapons.ORDER:
+		if kind == "":
+			continue
+		var pivot := Pickup._gun(kind)
+		if not is_equal_approx((pivot.get_child(0) as Node3D).scale.x, Avatar.WEAPON_SCALE.get(kind, 1.0)):
+			off.append(kind)
+		pivot.free()
+	ok("every dropped weapon is life size", off.is_empty(), off)
+	for row: Array in [["ak", 0.8, 1.0], ["glock", 0.18, 0.28], ["cal50", 1.0, 1.35], ["mpx", 0.5, 0.75]]:
+		var gun := Display.model(row[0])
+		var long := Display.bounds(gun, gun.transform).get_longest_axis_size()
+		ok("a %s is as long as a real one" % row[0], long > row[1] and long < row[2], long)
+		gun.free()
+	var racks: Array[Node] = p.vaults.props.find_children("Weapon", "", true, false)
+	racks.append_array(p.get_node(^"BlackMarket").stalls[0].find_children("Rack_*", "", false, false))
+	ok("and so are the ones on the racks", racks.size() >= 6 and racks.all(func(gun: Node3D) -> bool: return is_equal_approx(gun.scale.x, Avatar.WEAPON_SCALE.get(gun._kind, 1.0))), racks.size())
 
 
 ## Stand in front of a crate, looking at it.

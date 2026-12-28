@@ -152,13 +152,13 @@ func _gate_sign(kit: Kit, i: int) -> void:
 func _labels(kit: Kit) -> void:
 	var rack := Sites.stood(Sites.RACK, Sites.RACK_YAW)
 	kit.frame = rack
-	kit.box(Vector3(0, 2.27, 0.14), Vector3(Sites.RACK_WIDE, 0.34, 0.12), BOARD, Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0, 2.09, 0.16), Vector3(Sites.RACK_WIDE, 0.04, 0.12), AMBER, Basis.IDENTITY, 0.0)
-	_write("STARTER GEAR", rack * Transform3D(Basis.IDENTITY, Vector3(0, 2.28, 0.205)), 52, INK)
+	kit.box(Vector3(0, Sites.RACK_TOP + 0.2, 0.14), Vector3(Sites.RACK_WIDE, 0.34, 0.12), BOARD, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, Sites.RACK_TOP + 0.02, 0.16), Vector3(Sites.RACK_WIDE, 0.04, 0.12), AMBER, Basis.IDENTITY, 0.0)
+	_write("STARTER GEAR", rack * Transform3D(Basis.IDENTITY, Vector3(0, Sites.RACK_TOP + 0.21, 0.205)), 46, INK)
 	for k in Sites.RACK_GUNS.size():
-		var x := (k - (Sites.RACK_GUNS.size() - 1) * 0.5) * Sites.RACK_EVERY
-		kit.box(Vector3(x, 0.5, 0.485), Vector3(0.5, 0.09, 0.01), BOARD, Basis.IDENTITY, 0.0)
-		_write(String(Weapons.spec(Sites.RACK_GUNS[k])["label"]), rack * Transform3D(Basis.IDENTITY, Vector3(x, 0.5, 0.495)), 16, INK)
+		var x := Sites.rack_x(k)
+		kit.box(Vector3(x, Sites.RACK_SHELF - 0.02, 0.485), Vector3(0.5, 0.09, 0.01), BOARD, Basis.IDENTITY, 0.0)
+		_write(String(Weapons.spec(Sites.RACK_GUNS[k])["label"]), rack * Transform3D(Basis.IDENTITY, Vector3(x, Sites.RACK_SHELF - 0.02, 0.495)), 16, INK)
 	for row in Sites.SWITCHES:
 		var box := Sites.stood(row[1], row[2])
 		kit.frame = box

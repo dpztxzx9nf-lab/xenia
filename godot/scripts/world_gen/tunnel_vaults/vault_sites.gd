@@ -46,9 +46,14 @@ const BOARD := Vector2(5.2, 2.6)
 ## The rack with the starter weapons, from the middle of its foot.
 const RACK := Vector3(4.5, 0.0, -6.2)
 const RACK_YAW := -90.0
-const RACK_WIDE := 2.7
+const RACK_WIDE := 1.9
+const RACK_SHELF := 0.76  # The top of the shelf that the stocks stand on.
+const RACK_TOP := 1.88  # Where the words begin.
 const RACK_GUNS: Array[String] = ["mpx", "mossberg", "uzi"]
-const RACK_EVERY := 0.84
+const RACK_EVERY := 0.56
+const RACK_BORE := -0.06  # The barrel stands to this side of its place, and the grip to the other.
+## How high the fork is that holds each barrel.
+const RACK_FORKS: Array[float] = [1.27, 1.56, 1.25]
 ## The boxes with a lever for the lights: what it works, where it hangs and which way it looks.
 ## Overhead zones start ON. Warning lamps stay their own circuit.
 const SWITCHES: Array[Array] = [
@@ -184,6 +189,10 @@ static func footing(spot: Vector3) -> Plane:
 # Fittings, from the middle of the hub's floor
 
 ## Something that hangs or stands at a wall: +z looks away from it.
+static func rack_x(k: int) -> float:
+	return (k - (RACK_GUNS.size() - 1) * 0.5) * RACK_EVERY
+
+
 static func stood(at: Vector3, yaw: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), at)
 

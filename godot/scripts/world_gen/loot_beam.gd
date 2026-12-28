@@ -26,7 +26,8 @@ static var _pillars: Dictionary[int, StandardMaterial3D] = {}
 static var _rings: Dictionary[int, StandardMaterial3D] = {}
 
 
-func setup(what: int) -> void:
+## The pillar starts `over` metres up, so that it stands over a small thing and not through it.
+func setup(what: int, over := 0.0) -> void:
 	tier = Rarity.clamp_tier(what)
 	name = "LootBeam"
 	_paint = _pillar_paint(tier)
@@ -35,13 +36,13 @@ func setup(what: int) -> void:
 	var tube := CylinderMesh.new()
 	tube.top_radius = WIDTH[tier] * 0.35
 	tube.bottom_radius = WIDTH[tier]
-	tube.height = HEIGHT[tier]
+	tube.height = HEIGHT[tier] - over
 	tube.radial_segments = 10
 	tube.rings = 1
 	_pillar.mesh = tube
 	_pillar.material_override = _paint
 	_pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_pillar.position.y = HEIGHT[tier] * 0.5
+	_pillar.position.y = (HEIGHT[tier] + over) * 0.5
 	_pillar.visibility_range_end = CULL
 	add_child(_pillar)
 	_ring = MeshInstance3D.new()

@@ -469,7 +469,7 @@ func _fittings() -> void:
 		if kit:
 			_bezel()
 	_stand_in(Sites.stood(Sites.RACK, Sites.RACK_YAW))
-	_block(Vector3(-Sites.RACK_WIDE * 0.5, 0, -0.5), Vector3(Sites.RACK_WIDE * 0.5, 2.3, 0.5))
+	_block(Vector3(-Sites.RACK_WIDE * 0.5, 0, -0.5), Vector3(Sites.RACK_WIDE * 0.5, Sites.RACK_TOP + 0.37, 0.5))
 	if kit:
 		_rack()
 	for row in Sites.SWITCHES:
@@ -502,23 +502,26 @@ func _bezel() -> void:
 
 func _rack() -> void:
 	var half := Sites.RACK_WIDE * 0.5
+	var shelf := Sites.RACK_SHELF
+	var tall := Sites.RACK_TOP + 0.37
+	var back := Sites.RACK_TOP - shelf + 0.06
 	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * (half - 0.05), 1.15, 0.1), Vector3(0.1, 2.3, 0.14), FRAME)
+		_box(Vector3(side * (half - 0.05), tall * 0.5, 0.1), Vector3(0.1, tall, 0.14), FRAME)
 		_box(Vector3(side * (half - 0.05), 0.06, 0.24), Vector3(0.12, 0.12, 0.5), STEEL_DARK)
 		for k in 5:
 			_rivet(Vector3(side * (half - 0.05), 0.4 + k * 0.42, 0.17), Vector3.BACK)
-	_box(Vector3(0, 1.22, 0.06), Vector3(Sites.RACK_WIDE - 0.2, 1.66, 0.04), PANEL_GREEN)
+	_box(Vector3(0, Sites.RACK_TOP - back * 0.5, 0.06), Vector3(Sites.RACK_WIDE - 0.2, back, 0.04), PANEL_GREEN)
 	# The sheet is pressed into ridges.
-	for k in 7:
-		_box(Vector3((k - 3) * 0.34, 1.22, 0.085), Vector3(0.05, 1.6, 0.02), PANEL_GREEN.lightened(0.1))
-	_box(Vector3(0, 0.44, 0.27), Vector3(Sites.RACK_WIDE - 0.1, 0.06, 0.42), FRAME)
-	_box(Vector3(0, 0.5, 0.465), Vector3(Sites.RACK_WIDE - 0.1, 0.1, 0.03), HAZARD)
-	_box(Vector3(0, 0.22, 0.12), Vector3(Sites.RACK_WIDE - 0.2, 0.4, 0.04), STEEL_DARK)
+	for k in 5:
+		_box(Vector3((k - 2) * 0.34, Sites.RACK_TOP - back * 0.5, 0.085), Vector3(0.05, back - 0.06, 0.02), PANEL_GREEN.lightened(0.1))
+	_box(Vector3(0, shelf - 0.03, 0.27), Vector3(Sites.RACK_WIDE - 0.1, 0.06, 0.42), FRAME)
+	_box(Vector3(0, shelf - 0.02, 0.465), Vector3(Sites.RACK_WIDE - 0.1, 0.1, 0.03), HAZARD)
+	_box(Vector3(0, shelf * 0.5 - 0.02, 0.12), Vector3(Sites.RACK_WIDE - 0.2, shelf - 0.08, 0.04), STEEL_DARK)
 	for k in Sites.RACK_GUNS.size():
 		# A padded fork for the barrel.
-		var x := (k - (Sites.RACK_GUNS.size() - 1) * 0.5) * Sites.RACK_EVERY
+		var x := Sites.rack_x(k) + Sites.RACK_BORE
 		for side: float in [-1.0, 1.0]:
-			_box(Vector3(x + side * 0.1, 1.3, 0.2), Vector3(0.03, 0.05, 0.24), DARK)
+			_box(Vector3(x + side * 0.035, Sites.RACK_FORKS[k], 0.19), Vector3(0.018, 0.035, 0.22), DARK)
 
 
 func _switch_box(mains: bool) -> void:

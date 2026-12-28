@@ -56,10 +56,10 @@ float land_turf(vec2 p, float px) {
 }
 
 float land_earth(vec2 p, float px) {
-	float found = 1.0 + (land_noise(p * 7.0, 4.0) - 0.5) * 0.10 * (1.0 - smoothstep(0.04, 0.12, px));
+	float found = 1.0 + (land_noise(p * 7.0, 4.0) - 0.5) * 0.06 * (1.0 - smoothstep(0.04, 0.12, px));
 	float fine = 1.0 - smoothstep(0.006, 0.024, px);
 	if (fine > 0.0) {
-		found *= 1.0 + (land_noise(p * 70.0, 1.0) + land_noise(p * 160.0, 8.0) - 1.0) * 0.26 * fine;
+		found *= 1.0 + (land_noise(p * 70.0, 1.0) + land_noise(p * 160.0, 8.0) - 1.0) * 0.16 * fine;
 		vec4 stone = land_near(p / 0.17, 5.0);
 		float size = stone.z > 0.88 ? 0.03 + (stone.z - 0.88) * 0.75 : 0.0;
 		float here = (1.0 - smoothstep(size, size + px / 0.17 + 0.02, sqrt(stone.w))) * step(0.01, size);

@@ -28,6 +28,9 @@ const int LENS = 6;
 const int CAMO = 7;
 const int PRISMA = 8;
 
+// 1 in the open world, whose picture is not tone mapped: gunmetal would sink to black there.
+global uniform float style_lift;
+
 varying flat float kind;
 varying vec3 weapon_pos;
 
@@ -235,7 +238,8 @@ void fragment() {
 	base *= 1.0 + metal;
 	base *= mix(1.0, 0.40, smoothstep(0.15, 0.75, grime));
 	base *= mix(0.35, 1.0, baked.r);
-	ALBEDO = base;
+	// The same as a fifth brighter and a touch paler to the eye.
+	ALBEDO = mix(base, base * 1.55 + 0.012, style_lift * (k == LENS ? 0.0 : 1.0));
 	ROUGHNESS = clamp(rough + grime * 0.15, 0.05, 1.0);
 	METALLIC = metal;
 	SPECULAR = shine;

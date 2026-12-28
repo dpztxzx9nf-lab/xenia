@@ -34,7 +34,7 @@ void vertex() {
 		COLOR.rgb = style_to_linear(COLOR.rgb);
 	}
 	vec3 shown = style_to_srgb(COLOR.rgb);
-	COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, 0.88, 150.0, 0.75));
+	COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, steel > 0.5 ? 0.30 : 0.88, 150.0, 0.75));
 }
 
 void fragment() {
@@ -45,6 +45,12 @@ void fragment() {
 	METALLIC = 0.65 * steel;
 	// Metal scatters less light, and there is no sky here for it to mirror instead.
 	ALBEDO = paint * (1.0 + METALLIC);
+	if (steel > 0.5) {
+		// So it is given a bright sky, a dark line of land and pale ground to mirror.
+		float up = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).y;
+		float land = exp(-pow((up - 0.02) * 11.0, 2.0));
+		ALBEDO *= mix(vec3(0.86, 0.80, 0.76), vec3(1.10, 1.20, 1.30), smoothstep(0.0, 0.16, up)) * (1.0 - 0.42 * land);
+	}
 	ROUGHNESS = clamp(mix(0.88, 0.4, steel) * rough, 0.1, 1.0);
 	SPECULAR = mix(0.2, 0.5, steel);
 	if (tarmac > 0.5 && wet > 0.0) {

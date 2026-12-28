@@ -31,8 +31,8 @@ const float SURFACE_BUMP_TO = 35.0;
 const float SURFACE_MIDDLE = 0.35;
 // By layer: aged concrete, board-formed concrete, asphalt, scratched iron, weathered wood.
 const float SURFACE_WIDE[5] = float[5](3.0, 2.4, 2.0, 1.6, 1.5);  // Metres of one repeat.
-const float SURFACE_TINT[5] = float[5](0.50, 0.60, 0.55, 0.40, 0.75);
-const float SURFACE_DEEP[5] = float[5](0.8, 0.7, 0.6, 0.4, 0.9);
+const float SURFACE_TINT[5] = float[5](0.50, 0.60, 0.55, 0.14, 0.75);
+const float SURFACE_DEEP[5] = float[5](0.8, 0.7, 0.6, 0.1, 0.9);
 const float SURFACE_ROUGH[5] = float[5](0.64, 0.57, 0.80, 0.70, 0.51);  // The mean of the layer.
 
 int surface_kind(float alpha) {

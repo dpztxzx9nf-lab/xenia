@@ -58,9 +58,9 @@ const PAINT: Array[Array] = [
 	[9.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.44, Color("ffeac2"), Color("8fbae8")],
 	[12.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.44, Color("fff0d0"), Color("8ab6e8")],
 	[15.2, Color("2c7aae"), Color("80bac6"), Color("f3dcb2"), Color("ffe4b4"), Color("ffe2ba"), 1.01, Color("8884be"), 0.44, Color("ffe6b6"), Color("8fb9e8")],
-	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8274ba"), 0.45, Color("ffc26c"), Color("a7b1e3")],
-	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("7a62b4"), 0.46, Color("ff983e"), Color("b996d2")],
-	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("6c5cac"), 0.48, Color("ff7c4c"), Color("a282cc")],
+	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8a7ec2"), 0.51, Color("ffc26c"), Color("a7b1e3")],
+	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("8a74c4"), 0.58, Color("ff983e"), Color("b996d2")],
+	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("7668b8"), 0.56, Color("ff7c4c"), Color("a282cc")],
 	[18.8, Color("1a2460"), Color("50407c"), Color("a0648c"), Color("d8606a"), Color("9aa4e0"), 0.34, Color("5c64b4"), 0.48, Color("9aa4f2"), Color("6b70c1")],
 	[19.6, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.50, Color("a8c6ff"), Color("4f6cb8")],
 	[24.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.50, Color("a8c6ff"), Color("4e6ab7")],
@@ -144,7 +144,13 @@ func setup(field: WorldField, state_only := false) -> void:
 	if draws:
 		add_child(StormAudio.new(climate, weather))
 		_make_light()
+		RenderingServer.global_shader_parameter_set(&"style_lift", 1.0)
 		_paint(0.0)
+
+
+func _exit_tree() -> void:
+	if key_light:
+		RenderingServer.global_shader_parameter_set(&"style_lift", 0.0)
 
 
 func _process(delta: float) -> void:

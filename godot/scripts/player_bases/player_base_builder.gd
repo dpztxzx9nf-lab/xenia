@@ -27,6 +27,7 @@ var _drawer: PanelContainer
 var _cash: Label
 var _note: Label
 var _go: Button
+var _mend: Button
 var _kinds: VBoxContainer
 var _bays: GridContainer
 var _title: Label
@@ -120,6 +121,11 @@ func refresh() -> void:
 	_note.add_theme_color_override("font_color", MUTED)
 	var built: bool = pick == "walls" and keeper.tier_of("walls") > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
 	_go.text = "TIER UP" if built else "PLACE"
+	var price: Vector2i = keeper.mend_price()
+	var fighting: bool = host.watch.fighting(keeper)
+	_mend.visible = not keeper.wear.is_empty()
+	_mend.disabled = fighting
+	_mend.text = "REPAIR AFTER THIS WAVE" if fighting else "REPAIR EVERYTHING  $%d  AND %d SCRAP" % [price.x, price.y]
 	_go.disabled = pick == ""
 
 
@@ -228,9 +234,15 @@ func _build_bays() -> Control:
 	_go.custom_minimum_size.y = 46
 	UiKit.main_action(_go)
 	part.add_child(_go)
+	_mend = _action("", _repair)
+	_mend.custom_minimum_size.y = 40
+	part.add_child(_mend)
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	part.add_child(gap)
+	var threat := _label("Infected attack every now and then while you are home, never while you are away. Nothing is stolen, and all damage can be repaired.", 13, MUTED)
+	threat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	part.add_child(threat)
 	part.add_child(_label("LOOK AND GATE", 15, MUTED))
 	var looks := GridContainer.new()
 	looks.columns = 2
@@ -342,8 +354,9 @@ func _bay_button(i: int) -> Button:
 		btn.text = "BAY %d" % (i + 1)
 		btn.add_theme_color_override("font_color", CREAM if bay == i else MUTED)
 	else:
-		btn.text = "%s\nTIER %d" % [String(SHORT.get(held.get("kind", ""), "")), int(held.get("tier", 1))]
-		btn.add_theme_color_override("font_color", GOOD)
+		var broken: bool = keeper.stage_of("b%d" % i) == 2
+		btn.text = "%s\n%s" % [String(SHORT.get(held.get("kind", ""), "")), "BROKEN" if broken else "TIER %d" % int(held.get("tier", 1))]
+		btn.add_theme_color_override("font_color", BAD if broken else GOOD)
 	btn.pressed.connect(func() -> void:
 		bay = i
 		if not held.is_empty():
@@ -377,6 +390,13 @@ func _place() -> void:
 	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
 	if not ok:
 		_note.text = String(keeper.last_error)
+
+
+func _repair() -> void:
+	var ok: bool = keeper.mend()
+	refresh()
+	_note.text = ("Everything is repaired." if keeper == host else "Asked for the repairs.") if ok else String(keeper.last_error)
+	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
 
 
 func _action(label: String, cb: Callable) -> Button:

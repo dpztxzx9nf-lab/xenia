@@ -12,6 +12,7 @@ const Melee := preload("res://scripts/melee.gd")
 const Humanoid := preload("res://scripts/zombie_human.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
+const BasePart := preload("res://scripts/player_bases/base_part.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 # VEST and HELMET mean the shot met gear there. The numbers are sent, so add only at the end.
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
@@ -80,6 +81,7 @@ const LURE_NEAR := 1.7
 const LURE_KEEP := 8.0  # Seconds it still heads for where a noise was.
 const LURE_LOITER := 2.5  # And stays once it is there.
 const PREY_NEAR := 7.0  # Someone in plain sight and this close matters more than any lure.
+const BREAKS_FOR := 2.6  # Seconds after a blow at a base that it stays at it and does not step round.
 const BEAM_SIGHT := 1.75  # How much further it notices whoever shines a light on it.
 const BEAM_HOLD := 1.5
 const PROVOKED_FOR := 3.0
@@ -135,6 +137,11 @@ var arena_speed := 0.0
 var chase_speed := CHASE_SPEED
 var notice_range := NOTICE_RANGE
 var lose_range := LOSE_RANGE
+## The base that it came for, see base_attack.gd. It breaks whatever of that stands in its way.
+var siege: Node3D
+## Where it has to pass first on its way to whoever it is after: a gap in a wall. INF for nothing.
+var way_by := Vector3.INF
+var breaking := 0.0
 var home := Vector3.ZERO
 var home_range := 0.0
 var arena_id := -1
@@ -1020,6 +1027,7 @@ func _physics_process(delta: float) -> void:
 	_called_left = maxf(_called_left - delta, 0.0)
 	_rising = maxf(_rising - delta, 0.0)
 	_ambush_left = maxf(_ambush_left - delta, 0.0)
+	breaking = maxf(breaking - delta, 0.0)
 	_tick_howl(delta)
 	_tick_burst(delta)
 	var up := _movement_up()
@@ -1277,7 +1285,7 @@ func _watch_flank(delta: float) -> void:
 func _step_round(wish: Vector3, delta: float) -> Vector3:
 	_sidestep_left = maxf(_sidestep_left - delta, 0.0)
 	_sidesteps = maxf(_sidesteps - delta * 0.2, 0.0)
-	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or player and _can_reach(HIT_REACH):
+	if not _in_open_world() or crawling or _swing_in >= 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0 or _winded_left > 0.0 or breaking > 0.0 or player and _can_reach(HIT_REACH):
 		_stuck = 0.0
 		return wish
 	_stuck = _stuck + delta if get_real_velocity().length() < 0.35 else 0.0
@@ -1290,8 +1298,8 @@ func _step_round(wish: Vector3, delta: float) -> Vector3:
 
 
 func _next_waypoint(delta: float, lure := Vector3.INF) -> Vector3:
-	var goal := lure if lure.is_finite() else player.global_position
-	if not lure.is_finite() and variant == Variants.FLANKER and not crawling and _in_open_world():
+	var goal := lure if lure.is_finite() else _goal()
+	if not lure.is_finite() and siege == null and variant == Variants.FLANKER and not crawling and _in_open_world():
 		goal = _flank_goal()
 		if not _flank_done:
 			_watch_flank(delta)
@@ -1330,7 +1338,9 @@ func _spacing(up: Vector3) -> Vector3:
 
 ## Where it wants to be: at the noise or the light it goes to see, or else at whoever it is after.
 func _goal() -> Vector3:
-	return _lure if _lure_left > 0.0 else player.global_position
+	if _lure_left > 0.0:
+		return _lure
+	return way_by if way_by.is_finite() else player.global_position
 
 
 func _blocking_barricade() -> Node:
@@ -1343,6 +1353,8 @@ func _blocking_barricade() -> Node:
 	if player is CollisionObject3D:
 		query.exclude.append(player.get_rid())
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if siege != null and hit.get("collider") is BasePart:
+		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
 	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("barricades"):
 		var contact: Vector3 = hit.get("position", global_position)
 		if global_position.distance_to(contact) <= HIT_REACH + 0.55:
@@ -1424,6 +1436,8 @@ func _try_hit_player(delta: float) -> void:
 		_ambush_left = 0.0  # One spring, and then it is like any other.
 		var wall := _blocking_barricade()
 		if wall:
+			if wall is BasePart:
+				breaking = BREAKS_FOR
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
 					wall.hurt(DAMAGE[kind], _goal() - global_position)

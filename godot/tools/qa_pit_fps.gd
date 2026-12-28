@@ -96,7 +96,10 @@ func _measure(what: String, turn := 0.0, moves := false) -> void:
 func _run_about() -> void:
 	for k in others.size():
 		var turn := _phase_of * 0.6 + TAU * k / others.size()
+		var way := Vector3(-sin(turn) * 8.0, 0.0, cos(turn) * 5.0) * 0.6
 		others[k].at = Site.middle() + Vector3(cos(turn) * 8.0, 0.05, -0.8 + sin(turn) * 5.0)
+		others[k].speed = way.length()
+		others[k].faces = atan2(-way.x, -way.z)
 
 
 func _measure_duel() -> void:

@@ -534,6 +534,8 @@ class Friend:
 	var link := Enet.new()
 	var id := 0
 	var at := Vector3.ZERO
+	var speed := 0.0  # Metres a second, for how their legs move.
+	var faces := 0.0  # Radians.
 	var log: Array[Dictionary] = []
 
 	func uid() -> String:
@@ -569,7 +571,7 @@ class Friend:
 		if i % 3 != 0 or id == 0 or at == Vector3.ZERO:
 			return
 		var spot: Vector3 = play.zone.to_global(at) + play._frame
-		var pose := {"p": WorldNet.pack_vec3(spot), "q": [0, 0, 0, 1], "s": 0.0, "w": "m4", "hp": 100.0, "dn": false, "fl": true}
+		var pose := {"p": WorldNet.pack_vec3(spot), "q": [0, sin(faces * 0.5), 0, cos(faces * 0.5)], "s": speed, "w": "m4", "hp": 100.0, "dn": false, "fl": true}
 		if server:
 			# It is only told where to stand, so it is let get there at once.
 			server._by_id[id]["travel_grace"] = Time.get_ticks_msec() + 500

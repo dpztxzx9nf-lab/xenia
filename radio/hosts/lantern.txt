@@ -1,0 +1,47 @@
+[ident]
+The Lantern. Ninety seven point seven. Breathe out.
+You're with Wren, on The Lantern. There's nowhere you need to be.
+Ninety seven seven. A small light, left on.
+The Lantern. For the ones who can't sleep, and the ones who shouldn't.
+This is The Lantern. Turn it down low. Lower. There.
+[talk]
+I'm keeping my voice down. Not for you. There's one of them outside my window, and I think he's just looking at the moon.
+Do me a favor. Drop your shoulders. You've been holding them up since about last year.
+Someone left a lantern on the lighthouse steps last night. Just a lantern. I like to think it was for all of us.
+I counted eleven lights across the valley tonight. Last month it was six. I thought you should know that.
+If you're on watch right now, look left. Good. Look right. Good. Now look up. When did you last look up?
+I used to be a night nurse. This is the same job, really. Sit with people until it's morning.
+You did enough today. Whatever it was. It was enough.
+I found a jar of buttons. No reason to keep it. I kept it.
+There's a sound the valley makes just before dawn. It isn't anything bad. It's just the birds, trying again.
+Someone out there is hearing this through a wall, next to someone who snores. I hope you know how lucky that is.
+Tell someone where you're going. Then come back and tell them how it was. That's all a home is.
+I water the plants in the empty offices. All of them. It takes most of Thursday.
+If your hands are shaking, hold something warm. If you don't have anything warm, hold someone else's shaking hands.
+I read the last page of the book first, now. I like to know who makes it.
+[morning]
+Morning. You made it. I stayed up to be sure.
+Pale light, soft air. Start slowly. Nothing good was ever started in a panic.
+[day]
+Afternoon. The bright part. Let it touch your face for a minute.
+It's a busy hour for everyone else. Not here.
+[evening]
+The light's going gold. Wherever you are, stop for a second and see it.
+Evening. Time to light the small lamps.
+[night]
+It's night now. This is our hour. Stay close to the sound.
+If you're awake, and you're frightened, good. You're awake. Let's wait together.
+[clear]
+The sky is completely clear. So many stars that it looks like a mistake.
+[overcast]
+Clouds tonight, like a blanket somebody pulled over us.
+[mist]
+Mist outside. Everything's gone soft. Walk as if you're carrying something full.
+[rain]
+Rain. I'm going to stop talking for a moment, so you can hear it.
+[storm]
+That's only the sky. It's loud, but it isn't looking for you.
+[drop]
+Something's drifting down on a parachute. If you go, go quietly. If you stay, that's fine too.
+[event]
+There's trouble moving in the valley. I can hear it from here. Come back in one piece, please.

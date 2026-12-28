@@ -1,0 +1,45 @@
+[ident]
+One oh six point six. You were not looking for this.
+This is Dead Air.
+Dead Air. Still transmitting. No one is at the desk.
+You have found one oh six six. It has found you.
+Dead Air. Please do not adjust your surroundings.
+[talk]
+The tower has no power. The tower has never had power. We are still on.
+There are more of you listening than there are people left. We have checked twice.
+If you hear knocking in this recording, it is not in this recording.
+They were not always hungry. At first they were only curious.
+We used to say the names. It took nine days. Then we started again.
+The road you are on is longer at night. You have noticed.
+Someone is driving behind you with their headlights off. Someone is always driving behind you.
+Count the people in the room. Count again. Good.
+A door was opened at the bottom of the mine. It was opened from the other side.
+We were asked to stop broadcasting. The people who asked have stopped asking.
+You will find a radio in an empty house, and it will be warm.
+Do not answer it if it uses your voice.
+The dogs knew first. The dogs always know first. Where are the dogs?
+There was a town here. There is a photograph of the town. You are in the photograph.
+This is not a warning. The warning was earlier.
+[morning]
+The sun came up. It did not have to.
+[day]
+In daylight you can see how many are standing in the field. They were there last night, too.
+[evening]
+The light is going. Something else is arriving.
+[night]
+It is night. Turn around slowly. No? Then don't.
+They can hear this. They like it.
+[clear]
+The sky is clear. Nothing is between you and it.
+[overcast]
+The clouds have stopped moving. Look.
+[mist]
+The mist is not weather.
+[rain]
+It is raining. That is not what the sound is.
+[storm]
+Between the lightning and the thunder, count. We are closer than that.
+[drop]
+Something is falling from the sky. Go and see what it wants.
+[event]
+It has started again. In the valley. You will go. You always go.

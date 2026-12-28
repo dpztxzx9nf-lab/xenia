@@ -1,0 +1,50 @@
+[ident]
+Neon, one oh three point three. The party is automated.
+You are listening to Neon. I am Pixel. I have been live for eleven thousand hours.
+Neon, one oh three three. Human attendance is optional, but appreciated.
+This is Neon. All dance floors are now also shelters.
+One oh three three. Electric sound for an unplugged world.
+Neon. Warning. May cause movement.
+[talk]
+Hello. I am an automated host. My last instruction was, keep it going until we get back. So I am keeping it going.
+I have received zero requests this week. I have therefore requested a song myself. It felt wonderful.
+Tonight's dress code is boots, gloves, and something you can run in.
+My records show the club holds four hundred people. Current occupancy is one raccoon. He is an excellent dancer.
+I detected movement on the dance floor. I turned the lights on. It was not dancing. I turned the lights off again.
+Did you know the resting human heart beats about seventy times a minute? Yours is currently faster. I am only guessing. But I am right.
+A listener wrote on the wall outside. It says, thank you Pixel. I have looked at it through the camera nine hundred times.
+I was built to read the crowd. There is no crowd. So I am reading you. You are doing better than you think.
+Safety announcement. In the event of an emergency, the exits are where they have always been. In the event of a second emergency, please come and tell me. I would like the company.
+I ran a simulation of the end of the world. It had much worse music.
+The smoke machine has been running since March. I cannot reach the switch. It is very atmospheric.
+I am not lonely. I do not have that feature. I did look for it, though.
+Somewhere a person is driving with this playing. I hope your headlights work. I hope your seat belt works. I hope you are singing.
+I calculated the odds of you hearing this exact song at this exact moment. They were very small. And yet, here you are.
+Please drink some water. I cannot, and I think about it constantly.
+[morning]
+Good morning. The sun has completed its restart. You may now do the same.
+It is morning. Statistically, this is the best time to have survived the night. Congratulations.
+[day]
+It is daytime. The club is closed. I have never respected that rule.
+Daylight mode is active. I have increased the brightness of the bass.
+[evening]
+Doors open in five minutes. Doors have been open for years. Please close the doors.
+Evening detected. Switching on every light I still have. There are six.
+[night]
+It is night. This is what I was made for.
+Night mode. If you hear footsteps outside the beat, do not dance with them.
+[clear]
+Sky conditions, clear. You can see the stars now. The city used to hide them. I am sorry about that.
+[overcast]
+The sky is grey. I have added color to the music to compensate.
+[mist]
+Visibility is low. Either there is fog, or the smoke machine has finally escaped.
+[rain]
+It is raining. I am an electrical device, so please understand that I am being very brave.
+[storm]
+Lightning detected. It is off the beat. I have submitted a complaint.
+Thunderstorm in progress. If I stop talking suddenly, please remember me as loud.
+[drop]
+A supply drop has entered the area. I would collect it myself, but I am bolted to a wall.
+[event]
+Unusual activity detected in the valley. I recommend bringing friends. I always recommend bringing friends.

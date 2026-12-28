@@ -36,12 +36,16 @@ const GOLD := Color("F7B317")
 const FLARE_RED := Color("FF5A45")
 const PLATE := Color(0.045, 0.07, 0.10, 0.72)
 const PILL := Vector2(206.0, 30.0)
+const GearPills := preload("res://scripts/hud/gear_pills.gd")
+const DARK := 0.6
 const LIGHT_KEY := KEY_F
 const FLARE_KEY := KEY_T
 const SPARE_FLARE_KEY := KEY_X  # Always works. T opens the chat while the world chat is on.
 
 var on := false
 var flare_wait := 0.0
+var _dark := false
+var _dark_wait := 0.0
 ## Optional. Returns true while T belongs to the chat.
 var chat_has_key: Callable
 ## Optional. See RoadFlare.ground.
@@ -200,6 +204,10 @@ func _process(delta: float) -> void:
 		_shade(delta)
 	else:
 		_fresh = true
+	_dark_wait -= delta
+	if _dark_wait <= 0.0 and player:
+		_dark_wait = 1.0
+		_dark = darkness_here() > DARK
 	_refresh_pill()
 	_show_specimen()
 
@@ -307,7 +315,7 @@ func _show_specimen() -> void:
 		_specimen = null
 
 
-# The pill
+# The pill, up for a moment when the light changes or it gets dark, and while the next flare is made
 
 func _build_pill() -> void:
 	_layer.layer = 3
@@ -334,6 +342,7 @@ func status() -> String:
 
 func _refresh_pill() -> void:
 	_layer.visible = is_carried() and not Boot.map_open
+	GearPills.present(_pill, 0, _layer.visible and flare_wait > 0.0, "%s %s" % [on, _dark])
 	var words := status()
 	if words != _drawn:
 		_drawn = words

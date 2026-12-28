@@ -7,6 +7,7 @@ const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Run := preload("res://scripts/supply_run.gd")
 const Drop := preload("res://scripts/supply_drop.gd")
+const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 
 const CRATE := Color("FF6A1E")
 const HOME := Color("6FE07F")
@@ -21,6 +22,7 @@ const RING_COVER := 1 << 5  # The layer only the player walks on, see open_world
 ## A diamond over something in the world, or an arrow at the edge of the screen towards it.
 class Waypoint extends Control:
 	var tint := Color.WHITE
+	var edge := EDGE  # How far from the sides of the screen the arrow stays.
 	var _label := Label.new()
 	var _away := false
 	var _angle := 0.0
@@ -53,7 +55,7 @@ class Waypoint extends Control:
 		var middle := room * 0.5
 		var behind := camera.is_position_behind(spot)
 		var place := camera.unproject_position(spot)
-		var limit := middle - EDGE
+		var limit := middle - edge
 		var off := place - middle
 		if behind:
 			# Mirrored behind the camera. Straight behind still has to pick a side.
@@ -310,7 +312,9 @@ func _process(_delta: float) -> void:
 		return
 	var phase: int = state.get("phase", Run.Phase.REST)
 	var live := not state.is_empty() and phase != Run.Phase.REST
-	_panel.visible = not state.is_empty() and not Boot.map_open
+	# Between two drops, and down in the tunnels, there is nothing to do about it.
+	var below: bool = Vaults.inside(zone.to_local(player.global_position))
+	_panel.visible = live and not below and not Boot.map_open
 	_banner.visible = not Boot.map_open
 	_mate.visible = false
 	if not live:
@@ -319,8 +323,6 @@ func _process(_delta: float) -> void:
 		_pin.visible = false
 		_case.visible = false
 		_show_cargo(false)
-		if not state.is_empty():
-			_say("SUPPLY RUN", "NEXT DROP IN %d" % ceili(state["left"]) if state["left"] > 0.0 else "NEXT DROP SOON")
 		return
 	if state["site"] != _cargo_site:
 		_place_cargo(state["site"])
@@ -337,7 +339,7 @@ func _process(_delta: float) -> void:
 		gap = goal.distance_to(player.global_position)
 		_light(zone.to_global(Run.camp()), HOME)
 		_say("SUPPLY RUN", "CARRY THE CRATE TO CAMP" if mine else "COVER %s BACK TO CAMP" % String(name_of.call(state["carrier"])).to_upper())
-		if camera and not mine and holder and not Boot.map_open:
+		if camera and not mine and holder and not below and not Boot.map_open:
 			_mate.point(camera, holder.global_position + Vector3.UP * 2.5, "CRATE  %d m" % roundi(holder.global_position.distance_to(player.global_position)), CRATE)
 	else:
 		_rest_case()
@@ -345,7 +347,7 @@ func _process(_delta: float) -> void:
 		gap = goal.distance_to(player.global_position)
 		_light(goal, CRATE)
 		_say("SUPPLY RUN", "PICK UP THE CRATE")
-	if camera and not Boot.map_open:
+	if camera and not below and not Boot.map_open:
 		_goal.point(camera, goal + Vector3.UP * (2.0 if phase == Run.Phase.CARRY else 1.3), "%s  %d m" % ["CAMP" if phase == Run.Phase.CARRY else "CRATE", roundi(gap)], HOME if phase == Run.Phase.CARRY else CRATE)
 	else:
 		_goal.visible = false

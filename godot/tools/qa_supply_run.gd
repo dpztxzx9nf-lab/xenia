@@ -52,7 +52,11 @@ func _alone() -> void:
 	ok("nothing to fetch on arrival", p._run.phase == Run.Phase.REST and not view._goal.visible, view._line.text)
 	p._run.left = 0.0
 	await ticks(12)
-	ok("a run starts, with a light, a waypoint and a message", view._beam.visible and view._goal.visible and view._big.text == "SUPPLY RUN", view._goal._label.text)
+	ok("a run starts, with a light and a message", view._beam.visible and view._big.text == "SUPPLY RUN", view._big.text)
+	ok("down in the hub nothing points to it", p.vaults.inside() and not view._goal.visible and not view._panel.visible)
+	put(Run.camp() + Vector3(0.0, 0.2, 0.0))
+	await ticks(12)
+	ok("up in the open there is a waypoint", view._goal.visible and view._panel.visible, view._goal._label.text)
 	var site: Vector3 = Run.drop_spot(p._run.site)
 	ok("the crate is well away from camp", Vector2(site.x - Run.camp().x, site.z - Run.camp().z).length() > 100.0, site)
 	await tap("interact")

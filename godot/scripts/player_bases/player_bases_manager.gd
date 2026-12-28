@@ -21,7 +21,6 @@ const TURRET_SCAN := 0.2
 const VAULT_STEP := 40
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
-const STILL := 0.6  # Seconds of standing still before the core is offered.
 const TELL_EVERY := 0.25
 const GOOD := Color("3DDC97")
 const BAD := Color("FF5A4A")
@@ -38,7 +37,9 @@ var _world: Node
 var _payout_wait := 0.0
 var _turret_wait := 0.0
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
-var _still := 0.0
+## Looking for a place for the core. Only then does the ground offer one. The backpack and the pause
+## menu start it, Escape (hud/world_hud.gd) or a shot ends it.
+var placing := false
 var _who := "local"
 var _qa_clan := ""
 var _me := 0  # Who we were in the world that heard of this base.
@@ -87,7 +88,8 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	_still = _still + delta if _player and _player.velocity.length_squared() < 0.04 else 0.0
+	if placing and _gives_up():
+		stop_placing()
 	_payout_wait -= delta
 	_turret_wait -= delta
 	if _planted and _payout_wait <= 0.0:
@@ -99,6 +101,27 @@ func _process(delta: float) -> void:
 	_cull()
 	_hold_bunk()
 	_tick_shared(delta)
+
+
+func start_placing() -> void:
+	if _planted:
+		prompt.toast("You already have a Base Core", AMBER)
+	elif _player and not _player.dying:
+		placing = true
+
+
+func stop_placing() -> void:
+	placing = false
+	_held = -1.0
+
+
+## The core is down, or the player has something else to do.
+func _gives_up() -> bool:
+	if _planted or _player == null or _player.dying or is_instance_valid(_player.ride_vehicle):
+		return true
+	if Boot.map_open or _player.overlay_locked or _player.chat_controls_locked:
+		return false
+	return Input.is_action_just_pressed("attack") or Input.is_action_just_pressed("pad_back")
 
 
 func ui_open() -> bool:
@@ -373,12 +396,21 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	for guest: Guest in guests.values():
 		if guest._planted and here.distance_to(guest._at) < Rules.REACH and _tick_base(guest, here, key, pressed):
 			return
-	# Nearly all the land is a fit place for one, so it is only offered to somebody who has stopped,
-	# and a tap meant for something else never plants it.
-	if not _planted and _still >= STILL and bool(valid_surface(here)["ok"]):
-		prompt.offer(key, "Hold to Plant Base Core")
-		if _hold(pressed) == &"held" and not plant_core(here):
-			prompt.toast(last_error, Color("FF5A4A"))
+	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
+	# tap meant for something else never plants it.
+	if placing and not _planted:
+		var check := valid_surface(here)
+		var cancel := "%s  Cancel" % ("Esc" if Input.get_connected_joypads().is_empty() else Settings.pad_binding_label("pad_back", Settings.values))
+		if bool(check["ok"]):
+			prompt.offer(key, "Hold to Plant Base Core", LootHud.GOLD, cancel)
+			if _hold(pressed) == &"held":
+				if plant_core(here):
+					stop_placing()
+				else:
+					prompt.toast(last_error, Color("FF5A4A"))
+		else:
+			_held = -1.0
+			prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
 		return
 	_held = -1.0
 	prompt.offer("", "")

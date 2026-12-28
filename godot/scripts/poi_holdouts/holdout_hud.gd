@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Wave banners and short holdout notes. Drawn in the shared top column.
+## Wave banners, short holdout notes, and the wave and the infected left for as long as it lasts.
+## Drawn in the shared top column.
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
@@ -17,6 +18,9 @@ var _banner: Control
 var _big: Label
 var _small: Label
 var _fade: Tween
+var _goal: Control
+var _goal_title: Label
+var _goal_line: Label
 
 
 func _ready() -> void:
@@ -32,25 +36,52 @@ func _ready() -> void:
 	_banner.modulate.a = 0.0
 	add_child(_banner)
 	TopBanners.join(_banner, TopBanners.Row.EVENT)
-	_big = Label.new()
-	_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_big.position = Vector2(-360, 0)
-	_big.size = Vector2(720, 32)
-	_big.add_theme_font_size_override("font_size", 26)
-	_big.add_theme_color_override("font_color", GOLD)
-	_banner.add_child(_big)
-	_small = Label.new()
-	_small.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_small.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_small.position = Vector2(-360, 30)
-	_small.size = Vector2(720, 24)
-	_small.add_theme_font_size_override("font_size", 16)
-	_small.add_theme_color_override("font_color", INK)
-	_banner.add_child(_small)
+	_big = _line(_banner, 0, 26, GOLD)
+	_small = _line(_banner, 30, 16, INK)
+	_goal = Control.new()
+	_goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_goal.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_goal.offset_top = 60.0
+	_goal.visible = false
+	add_child(_goal)
+	_goal_title = _line(_goal, 0, 15, GOLD)
+	_goal_line = _line(_goal, 19, 22, INK)
+	TopBanners.join(_goal, TopBanners.Row.HOLDOUT)
 	_apply_settings()
 	if Settings:
 		Settings.changed.connect(_apply_settings)
+
+
+static func _line(into: Control, top: float, size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.position = Vector2(-360, top)
+	label.size = Vector2(720, size + 6)
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", tint)
+	HUD_PREFS.contrast_label(label)
+	into.add_child(label)
+	return label
+
+
+## How the holdout stands. No words put it away.
+func follow(title: String, words: String, urgent := false) -> void:
+	_goal.visible = words != "" and not Boot.map_open
+	if words == "":
+		return
+	if _goal_title.text != title:
+		_goal_title.text = title
+	if _goal_line.text != words:
+		_goal_line.text = words
+	var tint := RED if urgent else INK
+	if _goal_line.get_theme_color("font_color") != tint:
+		_goal_line.add_theme_color_override("font_color", tint)
+
+
+## What it says now, or "".
+func standing() -> String:
+	return _goal_line.text if _goal.visible else ""
 
 
 func offered() -> String:
@@ -78,3 +109,4 @@ func announce(big: String, small: String, kind := "wave") -> void:
 func _apply_settings() -> void:
 	var scale := HUD_PREFS.hud_scale()
 	_banner.scale = Vector2.ONE * scale
+	_goal.scale = _banner.scale

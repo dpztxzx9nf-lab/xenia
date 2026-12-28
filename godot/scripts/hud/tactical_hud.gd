@@ -19,6 +19,8 @@ const TILE := Vector2(92, 80)
 const PACK_TILE := Vector2(78, 74)
 const GAP := 8.0
 const LOOK_EVERY := 0.1
+## The gear that is always carried. Its plates only show while they have something to say.
+const GEAR_KEYS := "F  Light     T  Flare     U  Grapple     X  Drone     `  Decoy"
 
 var bag: Bag
 var world: Node
@@ -51,6 +53,7 @@ var _health_words: Label
 var _armor_words: Label
 var _stamina_words: Label
 var _drop_btn: Button
+var _core_btn: Button
 var _picked := -1
 var _hover_pack := -1
 var _paint := ""
@@ -199,6 +202,16 @@ func _build() -> void:
 	_drop_btn.custom_minimum_size = Vector2(88, 32)
 	_drop_btn.pressed.connect(_drop_picked)
 	sheet.add_child(_drop_btn)
+	_core_btn = Button.new()
+	_core_btn.text = "PLACE BASE CORE"
+	_core_btn.position = Vector2(124, 438)
+	_core_btn.custom_minimum_size = Vector2(196, 32)
+	_core_btn.pressed.connect(_place_core)
+	sheet.add_child(_core_btn)
+	var keys := _label(sheet, 13, MUTED, Vector2(336, 444))
+	keys.size = Vector2(400, 20)
+	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	keys.text = GEAR_KEYS
 
 	_tip = PanelContainer.new()
 	_tip.visible = false
@@ -469,6 +482,8 @@ func _open_pack() -> void:
 	bag.open = true
 	bag.sync()
 	_pack_root.visible = true
+	var bases: Variant = world.get("player_bases") if world else null
+	_core_btn.visible = is_instance_valid(bases) and not bases.planted()
 	_picked = -1
 	add_to_group(POINTER)
 	if player:
@@ -554,6 +569,11 @@ func _on_dim_input(event: InputEvent) -> void:
 			bag.drop(_picked)
 			_picked = -1
 			_refresh(true)
+
+
+func _place_core() -> void:
+	_close_pack()
+	world.player_bases.start_placing()
 
 
 func _drop_picked() -> void:

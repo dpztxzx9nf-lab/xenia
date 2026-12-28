@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Bottom-left squad plates: ally name, health, downed warning and distance.
+## Bottom-left squad plates: ally name, health, downed warning and distance. This player's own
+## health has its bar right below, so they get no plate.
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PLATE := Vector2(228.0, 46.0)
@@ -68,7 +69,7 @@ func refresh() -> void:
 
 
 func _read() -> void:
-	_plates = plates()
+	_plates = plates().slice(1)
 	visible = not Boot.map_open and not _plates.is_empty()
 	if _root == null:
 		return
@@ -97,18 +98,17 @@ func _rows(spare := 0.0) -> int:
 	return maxi(1, floori((room - spare + GAP) / (PLATE.y + GAP)))
 
 
-## In a crowd: this player, then the downed, then the nearest.
+## In a crowd: the downed, then the nearest.
 func _fitting() -> Array[Dictionary]:
 	if _plates.size() <= _rows() * COLUMNS:
 		return _plates
-	var allies := _plates.slice(1)
+	var allies := _plates.duplicate()
 	allies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["gap"] < b["gap"] if a["downed"] == b["downed"] else a["downed"])
-	var shown: Array[Dictionary] = [_plates[0]]
-	shown.append_array(allies.slice(0, _rows(MORE) * COLUMNS - 1))
-	return shown
+	return allies.slice(0, _rows(MORE) * COLUMNS)
 
 
+## Everyone, this player first.
 func plates() -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	if player == null or not is_instance_valid(player):
@@ -195,5 +195,5 @@ func _draw_plate(font: Font, at: Vector2, row: Dictionary) -> void:
 	_root.draw_rect(bar, Color(0.12, 0.14, 0.16, 0.95))
 	var fill := DOWN if downed else (LOW if hp < 35.0 else TEAL)
 	_root.draw_rect(Rect2(bar.position, Vector2(bar.size.x * (0.08 if downed else hp / 100.0), bar.size.y)), fill)
-	var note := "DOWN" if downed else ("%dm" % int(round(float(row["gap"]))) if float(row["gap"]) > 0.5 else "YOU")
+	var note := "DOWN" if downed else ("%dm" % int(round(float(row["gap"]))) if float(row["gap"]) > 0.5 else "HERE")
 	_root.draw_string(font, at + Vector2(166.0, 34.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, DOWN if downed else INK)

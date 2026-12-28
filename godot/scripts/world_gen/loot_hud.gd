@@ -43,6 +43,11 @@ func offer(button: String, line: String, colour := GOLD, more := "") -> void:
 		_set_offer(button, line, colour, more)
 
 
+## Words without a key, such as why something cannot be done here.
+func say(line: String, colour := GOLD, more := "") -> void:
+	_set_offer("", line, colour, more)
+
+
 ## A hold-to-work bar under the prompt, from 0 to 1. Negative hides it.
 func progress(part: float) -> void:
 	if not asking() or part < 0.0:

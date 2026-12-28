@@ -54,10 +54,10 @@ const PAINT: Array[Array] = [
 	[4.5, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
 	[5.3, Color("34508c"), Color("7c74a8"), Color("e0a0a0"), Color("ff9f80"), Color("c8b0dc"), 0.30, Color("6c78bc"), 0.49, Color("cdb4ea"), Color("928ad5")],
 	[6.2, Color("557cc0"), Color("b4a6cc"), Color("ffcdae"), Color("ffc890"), Color("ffc494"), 0.92, Color("8488c8"), 0.48, Color("ffa672"), Color("b8a1da")],
-	[7.4, Color("3c7cb8"), Color("98b2cc"), Color("f8d6b2"), Color("ffe4be"), Color("ffdab4"), 1.00, Color("8688c4"), 0.46, Color("ffd294"), Color("9ab8ea")],
-	[9.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.44, Color("ffeac2"), Color("8fbae8")],
-	[12.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.44, Color("fff0d0"), Color("8ab6e8")],
-	[15.2, Color("2c7aae"), Color("80bac6"), Color("f3dcb2"), Color("ffe4b4"), Color("ffe2ba"), 1.01, Color("8884be"), 0.44, Color("ffe6b6"), Color("8fb9e8")],
+	[7.4, Color("3c7cb8"), Color("98b2cc"), Color("f8d6b2"), Color("ffe4be"), Color("ffdab4"), 1.00, Color("8688c4"), 0.52, Color("ffd294"), Color("9ab8ea")],
+	[9.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.52, Color("ffeac2"), Color("8fbae8")],
+	[12.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.52, Color("fff0d0"), Color("8ab6e8")],
+	[15.2, Color("2c7aae"), Color("80bac6"), Color("f3dcb2"), Color("ffe4b4"), Color("ffe2ba"), 1.01, Color("8884be"), 0.52, Color("ffe6b6"), Color("8fb9e8")],
 	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8a7ec2"), 0.51, Color("ffc26c"), Color("a7b1e3")],
 	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("8a74c4"), 0.58, Color("ff983e"), Color("b996d2")],
 	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("7668b8"), 0.56, Color("ff7c4c"), Color("a282cc")],
@@ -72,6 +72,7 @@ const OVERCAST_DAY := Color("98acb4")
 ## Clouds keep their own, bluer grey, so their two tones stay as crisp as in the sun.
 const OVERCAST_CLOUD := Color("6c8cae")
 const SATURATION := 0.95
+const LAMPLIGHT := Color("c8ac86")
 const OVERCAST_NIGHT := Color("1a325c")
 
 
@@ -125,6 +126,8 @@ var _cloud_drift := Vector2.ZERO
 var _daylit: Array[ShaderMaterial] = []
 ## From 0 in the open to 1 deep underground, where no daylight reaches.
 var shade := 0.0
+## How much lamplight bounces about down here, 0 to 1, so nobody is a black shape under the lamps.
+var bounce := 0.0
 
 
 func _init() -> void:
@@ -472,6 +475,9 @@ func _paint_shade() -> void:
 	if shade <= 0.0:
 		return
 	environment.ambient_light_energy *= lerpf(0.045, 1.0, open)
+	var lamplight := clampf(bounce * shade, 0.0, 1.0)
+	environment.ambient_light_color = environment.ambient_light_color.lerp(LAMPLIGHT, lamplight)
+	environment.ambient_light_energy += 0.42 * lamplight
 	key_light.light_energy *= open
 	rim_light.light_energy *= open
 

@@ -277,24 +277,18 @@ func _check_friend() -> void:
 	var friend: Node3D = Remote.new()
 	add_child(friend)
 	await _wait(0.4)
-	tap.clear_buffer()
-	var from := _from_eye(-9, 0, 5)
-	var to := _from_eye(9, 0, 5)
-	var began := Time.get_ticks_msec()
-	while Time.get_ticks_msec() - began < 4000:
-		var at := from.lerp(to, (Time.get_ticks_msec() - began) / 4000.0)
-		at = zone.to_local(at)
-		at.y = zone.height_at(at.x, at.z)
-		at = zone.to_global(at)
-		friend.push_state({"p": [at.x, at.y, at.z], "q": [0.0, 0.0, 0.0, 1.0], "s": 4.5, "fl": true, "w": ""})
-		await _wait(0.05)
-	var heard := _read("friend_walks_past")
+	var heard := await _pass_by(friend, 4.5, 4.0, {}, "friend_walks_past")
 	ok("a friend's steps are heard", heard[0] > -40.0, heard)
 	await _wait(1.0)
 	tap.clear_buffer()
 	await _wait(1.5)
 	heard = _read()
 	ok("one whose messages stopped coming does not walk on the spot", heard[0] < -70.0, heard)
+	heard = await _pass_by(friend, 1.2, 4.0, {"pr": true, "mt": "prone", "mw": 1.0})
+	ok("a friend crawling is heard", heard[0] > -60.0, heard)
+	await _wait(0.6)
+	heard = await _pass_by(friend, 0.0, 2.0, {})  # Their own feet are still: the seat moves.
+	ok("a friend in a vehicle does not run beside it", heard[0] < -70.0, heard)
 	friend.set_process(false)
 	friend.global_position = _from_eye(0, 0, 400)
 	var booms := {}
@@ -307,6 +301,21 @@ func _check_friend() -> void:
 	friend.queue_free()
 	_hush(false)
 	ended += 1
+
+
+## A friend goes from the left to the right, and says to be moving their own feet at `pace`.
+func _pass_by(friend: Node3D, pace: float, seconds: float, also: Dictionary, named := "") -> Array[float]:
+	var from := _from_eye(-9, 0, 5)
+	var to := _from_eye(9, 0, 5)
+	tap.clear_buffer()
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - began < seconds * 1000.0:
+		var at := zone.to_local(from.lerp(to, (Time.get_ticks_msec() - began) / (seconds * 1000.0)))
+		at.y = zone.height_at(at.x, at.z)
+		at = zone.to_global(at)
+		friend.push_state({"p": [at.x, at.y, at.z], "q": [0.0, 0.0, 0.0, 1.0], "s": pace, "fl": true, "w": ""}.merged(also))
+		await _wait(0.05)
+	return _read(named)
 
 
 func _sky(hour: float, seconds: float, named: String) -> Array[float]:

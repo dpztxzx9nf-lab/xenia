@@ -399,7 +399,7 @@ func _render_shot(data: Dictionary) -> void:
 func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool, sprinting: bool, moving: bool) -> void:
 	if WorldSfx.silent:
 		return
-	if pose.get("dn", false) == true or String(pose.get("mt", "")) != "":
+	if pose.get("dn", false) == true or String(pose.get("mt", "")) not in ["", "prone"]:
 		_walked = 0.0
 		_air_from = NAN
 		return
@@ -414,7 +414,9 @@ func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool
 	if not moving:  # Drawn at their last known place until the next message.
 		return
 	var low: bool = crouching or pose.get("pr", false) == true
-	_walked = WorldSfx.walk(_walked, global_position, _smooth_stride.slide(Vector3.UP).length(), delta, low, sprinting)
+	# In a vehicle or a boat they move, but not on their own feet.
+	var pace := _smooth_stride.slide(Vector3.UP).length() if net_speed >= WorldSfx.STEP_LEAST else 0.0
+	_walked = WorldSfx.walk(_walked, global_position, pace, delta, low, sprinting)
 
 
 ## Hands and feet on the same ladder, rope or zipline as theirs.

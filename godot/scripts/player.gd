@@ -854,6 +854,8 @@ func mag_capacity(kind: String) -> int:
 
 
 func loot_rarity_of(kind := "") -> int:
+	if in_match:
+		return LootRarity.Tier.COMMON  # A gun is a gun in there.
 	var gun := kind if kind != "" else weapon
 	if gun == "":
 		return LootRarity.Tier.COMMON
@@ -1631,7 +1633,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 			node.hit_dir = Vector3.ZERO
 	_contact = Vector3.ZERO
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
-	if zone == Zombie.Zone.MELEE and not in_match:  # A match is fought without skills.
+	if zone == Zombie.Zone.MELEE:
 		amount *= SkillTrees.modifier("melee_damage_mult")
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount

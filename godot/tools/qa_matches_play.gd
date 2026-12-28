@@ -167,6 +167,7 @@ func _duel() -> void:
 	var spot := _surface()
 	place(spot + Vector3.UP * 0.1)
 	friend.at = spot + Vector3(0, 0, -2.0)
+	var common := {"mag": p.player.mag_capacity("m4")}
 	p.player.loot_rarity["m4"] = 3
 	p.player.armor = 40.0
 	p.player._ammo["m4"]["reserve"] = 17
@@ -201,6 +202,7 @@ func _duel() -> void:
 	friend.at = them()["mark"]
 	ok("then it is on", await wait_for(func() -> bool: return mine()["phase"] == Phase.LIVE))
 	await ticks(20)
+	ok("a rare gun holds and handles like any other", p.player._ammo["m4"]["mag"] == common["mag"] and p.player.loot_reload_scale() == 1.0 and p.player.loot_recoil_scale() == 1.0 and p.player.loot_spread_scale() == 1.0, [common, p.player._ammo["m4"]])
 	await aim_at(friend.at + Vector3.UP * 1.1)
 	var had: int = p.player._ammo["m4"]["mag"]
 	await click()
@@ -229,7 +231,7 @@ func _duel() -> void:
 	SkillTrees.current._mods["melee_damage_mult"] = 1.25  # The Heavy Hitter skill.
 	m._hits.clear()
 	p.player._hurt_combat_target(target, 10.0, m.Target.Zombie.Zone.MELEE)
-	ok("skills do not make a blade hit harder", SkillTrees.modifier("melee_damage_mult") > 1.0 and is_equal_approx(m._hits[friend.id][0], plain), [plain, m._hits])
+	ok("skills do not make a blade hit harder", SkillTrees.current.get_modifier("melee_damage_mult") > 1.0 and is_equal_approx(m._hits[friend.id][0], plain), [plain, m._hits])
 	m._hits.clear()
 	SkillTrees.current._mods.erase("melee_damage_mult")
 	ok("healing does not help", p.player.heal(50.0) == 0.0)

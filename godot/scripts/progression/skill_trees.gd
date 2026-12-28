@@ -170,7 +170,14 @@ const DEFAULTS := {
 	"turret_range_mult": 1.0,
 }
 
+## What helps in a fight. None of it counts in a match between players.
+const FIGHTING: Array[String] = [
+	"sprint_stamina_mult", "sprint_regen_mult", "fall_slow_mult", "reload_speed_mult", "recoil_mult", "ads_sway_mult",
+	"melee_damage_mult", "melee_stagger_mult", "slide_recovery_mult", "mantle_speed_mult",
+]
+
 static var current: SkillTrees
+static var even_fight := false
 ## Checks point this at their own file before the node is made.
 static var save_override := ""
 ## And these at the files of the two old trees, if they want any.
@@ -241,6 +248,8 @@ static func live() -> SkillTrees:
 
 
 static func modifier(key: String, fallback := NAN) -> float:
+	if even_fight and key in FIGHTING:
+		return float(DEFAULTS[key])
 	if current != null:
 		return current.get_modifier(key)
 	if not is_nan(fallback):

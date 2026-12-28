@@ -318,6 +318,7 @@ func _put_away() -> void:
 		"hands": [bag._held_primary, bag._held_secondary, bag._held_melee, bag.active] if bag else [],
 	}
 	player.in_match = true
+	SkillTrees.even_fight = true
 	player.collect_weapons = false
 	player.armor = 0.0
 	player.world_shield = 0.0
@@ -325,6 +326,7 @@ func _put_away() -> void:
 
 func _give_back() -> void:
 	_bout = {}
+	SkillTrees.even_fight = false
 	if not is_instance_valid(player) or _kit.is_empty():
 		return
 	if _down:

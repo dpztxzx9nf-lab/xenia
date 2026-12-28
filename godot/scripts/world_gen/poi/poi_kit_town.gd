@@ -6,9 +6,12 @@ extends RefCounted
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
 const Coat := PoiMaterials.Coat
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const FLOOR := 0.1
 const GROUND_STOREY := 4.3
 const STOREY := 3.2
+## Outlines of (how far out, how high) for PoiParts.moulding().
+const BELT: Array[Vector2] = [Vector2(0, 0), Vector2(0.06, 0), Vector2(0.12, 0.09), Vector2(0.12, 0.17), Vector2(0, 0.24)]
 
 
 static func main_street(b: PoiBuilder) -> void:
@@ -89,14 +92,18 @@ static func _plaza(b: PoiBuilder) -> void:
 	b.plinth(Rect2(-27.5, -17, 18, 32), FLOOR, P.PAVING, P.CONCRETE)
 	var was := b.use(Tier.DETAIL)
 	# A bold pattern of paving bands around the fountain.
+	var plain := b.clad(Surface.Kind.BRICK)
 	for k in 5:
 		b.box(Vector3(-18.5, FLOOR + 0.01, -15.5 + k * 7.2), Vector3(17.6, 0.03, 0.5), P.BRICK)
+	b.clad(plain)
 	b.push(-18.5, FLOOR, -1.0)
-	b.drum(Vector3.ZERO, 2.7, 0.55, P.STONE_LIGHT, 16)
-	b.turned([Vector2(2.8, 0.55), Vector2(2.8, 0.72), Vector2(2.3, 0.72)], 16, [P.CREAM])
-	b.turned([Vector2(2.35, 0.62), Vector2(0, 0.62)], 16, [P.SKY])
-	b.turned([Vector2(0.4, 0.5), Vector2(0.28, 1.5), Vector2(1.2, 1.9), Vector2(1.25, 2.05), Vector2(0, 2.0)], 12, [P.STONE_LIGHT, P.CREAM, P.CREAM, P.SKY])
-	b.turned([Vector2(0.18, 2.0), Vector2(0.12, 2.8), Vector2(0.3, 2.95), Vector2(0, 3.2)], 8, [P.CREAM])
+	b.drum(Vector3.ZERO, 2.7, 0.55, P.STONE_LIGHT, 28)
+	b.turned([Vector2(2.95, 0), Vector2(2.95, 0.1), Vector2(2.82, 0.18), Vector2(2.72, 0.2)], 28, [P.STONE_LIGHT])
+	b.turned([Vector2(2.7, 0.46), Vector2(2.86, 0.55), Vector2(2.88, 0.66), Vector2(2.82, 0.72), Vector2(2.38, 0.72), Vector2(2.3, 0.66), Vector2(2.3, 0.6)], 28, [P.CREAM])
+	b.turned([Vector2(2.35, 0.62), Vector2(0, 0.62)], 28, [P.SKY])
+	b.turned([Vector2(0.62, 0.55), Vector2(0.62, 0.74), Vector2(0.42, 0.84), Vector2(0.26, 1.05), Vector2(0.24, 1.3), Vector2(0.34, 1.46), Vector2(0.3, 1.56), Vector2(0.75, 1.72), Vector2(1.2, 1.9), Vector2(1.29, 1.99), Vector2(1.29, 2.06), Vector2(1.16, 2.06), Vector2(1.12, 2.01), Vector2(0, 2.0)],
+		20, [P.STONE_LIGHT, P.STONE_LIGHT, P.STONE_LIGHT, P.STONE_LIGHT, P.STONE_LIGHT, P.CREAM, P.CREAM, P.CREAM, P.CREAM, P.CREAM, P.CREAM, P.CREAM, P.SKY])
+	b.turned([Vector2(0.24, 2.0), Vector2(0.14, 2.14), Vector2(0.11, 2.6), Vector2(0.2, 2.7), Vector2(0.34, 2.86), Vector2(0.34, 2.92), Vector2(0.12, 2.94), Vector2(0.08, 3.08), Vector2(0, 3.24)], 14, [P.CREAM])
 	b.solid_box(Vector3(0, 1.2, 0), Vector3(1.4, 1.6, 1.4))
 	b.pop()
 	b.use(was)
@@ -132,10 +139,12 @@ static func town_hall(b: PoiBuilder) -> void:
 	b.block(Vector3(0, 4.2, 0), Vector3(wide - 0.6, 0.24, deep - 0.6), P.CREAM)
 	var was := b.use(Tier.DETAIL)
 	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(0, 4.35, way * (deep * 0.5 + 0.03)), Vector3(wide + 0.2, 0.28, 0.16), P.CREAM)
-		b.box(Vector3(way * (wide * 0.5 + 0.03), 4.35, 0), Vector3(0.16, 0.28, deep), P.CREAM)
+		for along: bool in [true, false]:
+			b.push(0, 4.22, 0, 90.0 * way if not along else 90.0 - 90.0 * way)
+			PoiParts.moulding(b, Vector3(0, 0, (deep if along else wide) * 0.5), (wide if along else deep) + 0.2, BELT, P.CREAM)
+			b.pop()
 		for z: float in [-1.0, 1.0]:
-			b.box(Vector3(way * (wide * 0.5 - 0.25), tall * 0.5, z * (deep * 0.5 - 0.25)), Vector3(0.75, tall, 0.75), P.CREAM)
+			_pier(b, Vector3(way * (wide * 0.5 - 0.25), 0, z * (deep * 0.5 - 0.25)), 0.7, tall, P.CREAM)
 	b.use(was)
 	b.push(0, tall, 0)
 	PoiParts.hip(b, wide, deep, 3.4, P.SLATE, P.CREAM)
@@ -150,7 +159,7 @@ static func town_hall(b: PoiBuilder) -> void:
 		b.use(tier)
 	b.block(Vector3(0, 5.35, 0), Vector3(11.0, 0.7, 4.3), P.WHITE)
 	b.push(0, 5.7, 0, 90)
-	PoiParts.gable(b, 4.2, 10.6, 2.0, P.SLATE, P.CREAM, P.WHITE, 0.3)
+	PoiParts.gable(b, 4.2, 10.6, 2.0, P.SLATE, P.CREAM, P.WHITE, 0.3, true, Surface.Kind.PLAIN)
 	b.pop()
 	b.use(Tier.DETAIL)
 	b.letter("TOWN HALL", Vector3(0, 5.36, 2.18), 0.46, P.NAVY)
@@ -165,17 +174,33 @@ static func town_hall(b: PoiBuilder) -> void:
 	b.pop()
 
 
+## A corner pier with a foot and a cap, standing a little proud of both walls.
+static func _pier(b: PoiBuilder, foot: Vector3, wide: float, tall: float, tint: Color, made := Surface.Kind.PLAIN) -> void:
+	var plain := b.clad(made)
+	b.box(foot + Vector3(0, tall * 0.5, 0), Vector3(wide, tall, wide), tint)
+	b.clad(plain)
+	var stone := P.STONE_LIGHT if made == Surface.Kind.BRICK else tint
+	b.box(foot + Vector3(0, 0.24, 0), Vector3(wide + 0.12, 0.48, wide + 0.12), stone)
+	b.hull(PoiBuilder.corners_of(Rect2(foot.x - wide * 0.5 - 0.06, foot.z - wide * 0.5 - 0.06, wide + 0.12, wide + 0.12), foot.y + 0.48, Rect2(foot.x - wide * 0.5, foot.z - wide * 0.5, wide, wide), foot.y + 0.56), stone, false)
+	b.box(foot + Vector3(0, tall - 0.42, 0), Vector3(wide + 0.08, 0.07, wide + 0.08), stone)
+	b.box(foot + Vector3(0, tall - 0.12, 0), Vector3(wide + 0.14, 0.24, wide + 0.14), stone)
+
+
 static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
 	var was := b.use(Tier.SKYLINE)
 	b.push(foot.x, foot.y, foot.z)
+	var plain := b.clad(Surface.Kind.BRICK)
 	b.block(Vector3(0, 2.4, 0), Vector3(4.2, 5.2, 4.2), P.BRICK)
+	b.clad(plain)
 	b.block(Vector3(0, 5.1, 0), Vector3(4.9, 0.35, 4.9), P.CREAM)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
 			b.box(Vector3(x * 1.95, 2.4, z * 1.95), Vector3(0.55, 5.2, 0.55), P.CREAM)
 			b.block(Vector3(x * 1.6, 6.3, z * 1.6), Vector3(0.4, 2.2, 0.4), P.WHITE)
 	b.block(Vector3(0, 7.45, 0), Vector3(4.4, 0.3, 4.4), P.CREAM)
+	b.clad(Surface.Kind.METAL_ROOF)
 	b.hull(PoiBuilder.corners_of(Rect2(-2.4, -2.4, 4.8, 4.8), 7.6, Rect2(-0.1, -0.1, 0.2, 0.2), 11.4), P.GREEN)
+	b.clad(plain)
 	b.bar(Vector3(0, 11.2, 0), Vector3(0, 13.0, 0), 0.1, 0.1, P.MUSTARD)
 	b.turned([Vector2(0.62, 0), Vector2(0.45, 0.5), Vector2(0.2, 0.75), Vector2(0, 0.8)], 10, [P.MUSTARD], Vector3(0, 6.0, 0))
 	for k in 4:
@@ -195,6 +220,14 @@ static func _clock_tower(b: PoiBuilder, foot: Vector3) -> void:
 		b.pop()
 	b.pop()
 	b.use(was)
+
+
+## A board for a name, `out` thick on the wall, in a raised frame.
+static func _sign_board(b: PoiBuilder, mid: Vector3, wide: float, tall: float, out: float, tint: Color, trim: Color) -> void:
+	b.box(mid + Vector3(0, 0, out * 0.5), Vector3(wide, tall, out), tint)
+	for way: float in [-1.0, 1.0]:
+		b.box(mid + Vector3(0, way * tall * 0.5, out * 0.5 + 0.02), Vector3(wide + 0.1, 0.07, out + 0.04), trim)
+		b.box(mid + Vector3(way * wide * 0.5, 0, out * 0.5 + 0.02), Vector3(0.07, tall + 0.07, out + 0.04), trim)
 
 
 ## A main street shop on its pavement: an open sales floor behind a porch or an awning,
@@ -222,18 +255,34 @@ static func storefront(b: PoiBuilder, wide: float, deep: float, storeys: int, ti
 	PoiParts.parapet(b, wide, deep, 1.5, tint, trim)
 	b.pop()
 	var was := b.use(Tier.DETAIL)
-	b.box(Vector3(0, tall + 0.72, deep * 0.5 + 0.12), Vector3(minf(title.length() * 0.62 + 0.9, wide - 0.6), 0.86, 0.24), accent)
+	var brick := PoiParts.wall_kind(tint) == Surface.Kind.BRICK
+	_sign_board(b, Vector3(0, tall + 0.72, deep * 0.5), minf(title.length() * 0.62 + 0.9, wide - 0.6), 0.86, 0.24, accent, trim)
 	b.letter(title, Vector3(0, tall + 0.72, deep * 0.5 + 0.25), 0.52, P.WHITE)
-	# Corner boards and a kick panel under the shop windows.
 	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(way * (wide * 0.5 - 0.17), tall * 0.5, deep * 0.5 + 0.02), Vector3(0.36, tall, 0.14), trim)
-		b.box(Vector3(way * (1.35 + pane * 0.5), 0.27, deep * 0.5 + 0.03), Vector3(pane, 0.44, 0.08), accent)
+		# Brick corners are piers of brick; boards end against corner boards.
+		for z: float in [-1.0, 1.0]:
+			if brick:
+				_pier(b, Vector3(way * (wide * 0.5 - 0.2), 0, z * (deep * 0.5 - 0.2)), 0.52, tall + 1.26, P.BRICK, Surface.Kind.BRICK)
+			else:
+				b.box(Vector3(way * (wide * 0.5 - 0.13), (tall + 1.26) * 0.5, z * (deep * 0.5 - 0.13)), Vector3(0.36, tall + 1.26, 0.36), trim)
+		# A panelled bulkhead under the shop windows.
+		var x := way * (1.35 + pane * 0.5)
+		b.box(Vector3(x, 0.24, deep * 0.5 + 0.03), Vector3(pane, 0.42, 0.08), accent)
+		var panels := maxi(roundi(pane / 1.1), 1)
+		for k in panels:
+			b.box(Vector3(x + lerpf(-pane * 0.5, pane * 0.5, (k + 0.5) / panels), 0.25, deep * 0.5 + 0.07), Vector3(pane / panels - 0.16, 0.26, 0.05), accent.lightened(0.1))
 		# A painted name on both side walls, for people coming down the street.
 		b.push(way * wide * 0.5, 0, 0, way * 90.0)
-		b.box(Vector3(0, tall + 0.72, 0.05), Vector3(minf(title.length() * 0.52 + 0.7, deep - 0.8), 0.76, 0.1), accent)
+		_sign_board(b, Vector3(0, tall + 0.72, 0), minf(title.length() * 0.52 + 0.7, deep - 0.8), 0.76, 0.1, accent, trim)
 		b.letter(title, Vector3(0, tall + 0.72, 0.12), 0.42, P.WHITE)
-		b.box(Vector3(0, GROUND_STOREY - 0.35, 0.03), Vector3(deep, 0.2, 0.12), trim)
+		PoiParts.moulding(b, Vector3(0, GROUND_STOREY - 0.45, 0), deep - 0.8, BELT, P.STONE_LIGHT if brick else trim)
+		# Rain from the roof comes down at the back corner.
+		b.box(Vector3(-way * (deep * 0.5 - 0.62), tall * 0.5 + 0.1, 0.06), Vector3(0.1, tall, 0.09), P.STEEL_DARK)
+		for up: float in [0.2, 0.55, 0.9]:
+			b.box(Vector3(-way * (deep * 0.5 - 0.62), tall * up, 0.05), Vector3(0.18, 0.05, 0.13), P.STEEL_DARK)
 		b.pop()
+	if storeys > 1:
+		PoiParts.moulding(b, Vector3(0, GROUND_STOREY + 0.1, deep * 0.5), wide - 0.8, BELT, P.STONE_LIGHT if brick else trim)
 	b.use(was)
 	if awned:
 		PoiParts.awning(b, 0, 3.75, deep * 0.5, wide - 0.8, 2.3, accent)
@@ -257,9 +306,9 @@ static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := fa
 	var deep := 8.0
 	var tall := 4.0
 	var front := [PoiParts.doorway(0, 1.8, 2.5, accent), PoiParts.clear_window(-4.0, 0.7, 4.6, 2.0), PoiParts.clear_window(4.0, 0.7, 4.6, 2.0)]
-	PoiParts.walls(b, wide, deep, tall, wall_tint, front, [PoiParts.door(-4.0, 1.1, 2.2, accent, &"steel")], [PoiParts.clear_window(0, 1.2, 2.4, 1.3)], [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)], accent)
+	PoiParts.walls(b, wide, deep, tall, wall_tint, front, [PoiParts.door(-4.0, 1.1, 2.2, accent, &"steel")], [PoiParts.clear_window(0, 1.2, 2.4, 1.3)], [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)], accent, Surface.Kind.STUCCO)
 	b.push(0, tall, 0)
-	PoiParts.parapet(b, wide, deep, 1.0, wall_tint, accent)
+	PoiParts.parapet(b, wide, deep, 1.0, wall_tint, accent, Surface.Kind.STUCCO)
 	b.pop()
 	var was := b.use(Tier.DETAIL)
 	b.box(Vector3(0, tall + 0.5, deep * 0.5 + 0.13), Vector3(7.2, 0.95, 0.26), accent)
@@ -341,7 +390,7 @@ static func diner(b: PoiBuilder, title: String) -> void:
 	var front := [PoiParts.doorway(0, 1.6, 2.4, P.RED)]
 	for x: float in [-6.4, -3.6, 3.6, 6.4]:
 		front.append(PoiParts.clear_window(x, 1.05, 2.4, 1.5))
-	PoiParts.walls(b, wide, deep, tall, P.STEEL, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.WHITE)
+	PoiParts.walls(b, wide, deep, tall, P.STEEL, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.WHITE, Surface.Kind.PLAIN)
 	b.block(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.0, 0.28, deep + 1.0), P.WHITE)
 	b.box(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.12, 0.12, deep + 1.12), P.RED)
 	b.hull(PoiBuilder.corners_of(Rect2(-wide * 0.5, -deep * 0.5, wide, deep), tall + 0.28, Rect2(-wide * 0.5 + 0.8, -deep * 0.5 + 1.2, wide - 1.6, deep - 2.4), tall + 1.0), P.STEEL_DARK)
@@ -351,6 +400,20 @@ static func diner(b: PoiBuilder, title: String) -> void:
 			for x: float in [-4.7, 4.7]:
 				b.box(Vector3(x, y, way * (deep * 0.5 + 0.02)), Vector3(7.6, 0.13, 0.08), P.RED)
 			b.box(Vector3(way * (wide * 0.5 + 0.02), y, 0), Vector3(0.08, 0.13, deep), P.RED)
+	# Fluted steel above the windows, and round corners.
+	var plain := b.clad(Surface.Kind.PLAIN)
+	var rib: Array[Vector2] = [Vector2(0, 0), Vector2(0.06, 0.03), Vector2(0.03, 0.115), Vector2(0, 0.12)]
+	for side in 4:
+		var far := (deep if side % 2 == 0 else wide) * 0.5
+		var long := (wide if side % 2 == 0 else deep) - 0.6
+		b.push(0, 0, 0, side * 90.0)
+		for row in 5:
+			PoiParts.moulding(b, Vector3(0, 2.94 + row * 0.165, far), long, rib, P.STEEL.lightened(0.2))
+		b.pop()
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.turned([Vector2(0.24, 0), Vector2(0.24, tall)], 12, [P.STEEL], Vector3(x * (wide * 0.5 - 0.16), 0, z * (deep * 0.5 - 0.16)))
+	b.clad(plain)
 	b.skin = Coat.GLOW
 	b.box(Vector3(0, tall + 0.33, 0), Vector3(wide + 1.04, 0.07, deep + 1.04), Color("ff9ec0"))
 	b.skin = Coat.MATTE
@@ -360,6 +423,10 @@ static func diner(b: PoiBuilder, title: String) -> void:
 	# The name, standing on the roof's edge.
 	b.block(Vector3(0, tall + 1.35, deep * 0.5 - 0.2), Vector3(11.4, 1.7, 0.3), P.TEAL)
 	b.box(Vector3(0, tall + 2.24, deep * 0.5 - 0.2), Vector3(11.7, 0.14, 0.44), P.WHITE)
+	b.box(Vector3(0, tall + 0.5, deep * 0.5 - 0.2), Vector3(11.7, 0.1, 0.44), P.WHITE)
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(way * 5.76, tall + 1.35, deep * 0.5 - 0.2), Vector3(0.14, 1.8, 0.44), P.WHITE)
+		b.bar(Vector3(way * 4.6, tall + 0.7, deep * 0.5 - 1.7), Vector3(way * 4.6, tall + 2.0, deep * 0.5 - 0.35), 0.1, 0.1, P.STEEL_DARK)
 	b.letter(title, Vector3(0, tall + 1.35, deep * 0.5 - 0.02), 0.95, P.WARM, true)
 	PoiParts.counter(b, 0, -1.2, 11.0, 0.0, P.RED)
 	was = b.use(Tier.DETAIL)
@@ -401,7 +468,7 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 	for k in rooms:
 		for floor_at in 2:
 			back.append(PoiParts.window(-wide * 0.5 + (k + 0.5) * each, 1.5 + floor_at * storey, 0.9, 0.7))
-	PoiParts.walls(b, wide, deep, storey * 2.0, tint, front, back, [], [], P.WHITE)
+	PoiParts.walls(b, wide, deep, storey * 2.0, tint, front, back, [], [], P.WHITE, Surface.Kind.STUCCO)
 	b.solid_box(Vector3(0, storey, -0.3), Vector3(wide - 1.0, storey * 2.0 - 0.2, deep - 1.6))
 	var edge := deep * 0.5 + 1.9
 	b.block(Vector3(0, storey - 0.1, deep * 0.5 + 0.95), Vector3(wide, 0.2, 1.9), P.CONCRETE)
@@ -439,13 +506,22 @@ static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: 
 	PoiParts.gable(b, wide, deep, deep * 0.36, roof, tint)
 	b.pop()
 	var was := b.use(Tier.DETAIL)
-	# Shutters, corner boards and clapboards.
+	# Panelled shutters, corner boards, and a porch floor of separate boards.
 	for x: float in [-wide * 0.3, wide * 0.3]:
 		for way: float in [-1.0, 1.0]:
-			b.box(Vector3(x + way * 1.16, 1.6, deep * 0.5 + 0.03), Vector3(0.42, 1.5, 0.08), accent)
+			b.box(Vector3(x + way * 1.17, 1.6, deep * 0.5 + 0.03), Vector3(0.44, 1.5, 0.06), accent.darkened(0.14))
+			for part: float in [-1.0, 0.0, 1.0]:
+				b.box(Vector3(x + way * 1.17, 1.6 + part * 0.71, deep * 0.5 + 0.055), Vector3(0.44, 0.08, 0.06), accent)
+			for part: float in [-1.0, 1.0]:
+				b.box(Vector3(x + way * 1.17 + part * 0.185, 1.6, deep * 0.5 + 0.055), Vector3(0.07, 1.5, 0.06), accent)
+				for k in 5:
+					b.box(Vector3(x + way * 1.17, 1.6 + part * 0.355 + (k - 2) * 0.12, deep * 0.5 + 0.055), Vector3(0.3, 0.02, 0.085), accent, Basis(Vector3.RIGHT, 0.6))
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
 			b.box(Vector3(x * (wide * 0.5 - 0.1), tall * 0.5, z * (deep * 0.5 - 0.1)), Vector3(0.28, tall, 0.28), P.WHITE)
+	var boards := roundi(wide / 0.17)
+	for k in boards:
+		b.box(Vector3(lerpf(-wide * 0.5, wide * 0.5, (k + 0.5) / boards), 0.0, deep * 0.5 + 1.42), Vector3(wide / boards - 0.012, 0.03, 2.8), P.TIMBER_LIGHT if k % 3 else P.TIMBER)
 	if title != "":
 		b.box(Vector3(0, 3.95, deep * 0.5 + 0.7), Vector3(title.length() * 0.5 + 0.8, 0.75, 0.12), accent)
 		b.letter(title, Vector3(0, 3.95, deep * 0.5 + 0.78), 0.44, P.WHITE)

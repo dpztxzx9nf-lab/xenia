@@ -50,8 +50,8 @@ const LOWEST_LIGHT := 0.13
 ## Clear teal by day, gold and rose at a low sun, deep blue by moonlight. Shadows are always a
 ## cool violet, never grey. Paint on the ground keeps its colour, only this changes.
 const PAINT: Array[Array] = [
-	[0.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.50, Color("a8c6ff"), Color("4e6ab7")],
-	[4.5, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.50, Color("a8c6ff"), Color("4f6cb8")],
+	[0.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.58, Color("a8c6ff"), Color("4e6ab7")],
+	[4.5, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
 	[5.3, Color("34508c"), Color("7c74a8"), Color("e0a0a0"), Color("ff9f80"), Color("c8b0dc"), 0.30, Color("6c78bc"), 0.49, Color("cdb4ea"), Color("928ad5")],
 	[6.2, Color("557cc0"), Color("b4a6cc"), Color("ffcdae"), Color("ffc890"), Color("ffc494"), 0.92, Color("8488c8"), 0.48, Color("ffa672"), Color("b8a1da")],
 	[7.4, Color("3c7cb8"), Color("98b2cc"), Color("f8d6b2"), Color("ffe4be"), Color("ffdab4"), 1.00, Color("8688c4"), 0.46, Color("ffd294"), Color("9ab8ea")],
@@ -61,9 +61,9 @@ const PAINT: Array[Array] = [
 	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8a7ec2"), 0.51, Color("ffc26c"), Color("a7b1e3")],
 	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("8a74c4"), 0.58, Color("ff983e"), Color("b996d2")],
 	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("7668b8"), 0.56, Color("ff7c4c"), Color("a282cc")],
-	[18.8, Color("1a2460"), Color("50407c"), Color("a0648c"), Color("d8606a"), Color("9aa4e0"), 0.34, Color("5c64b4"), 0.48, Color("9aa4f2"), Color("6b70c1")],
-	[19.6, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.50, Color("a8c6ff"), Color("4f6cb8")],
-	[24.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.50, Color("a8c6ff"), Color("4e6ab7")],
+	[18.8, Color("1a2460"), Color("50407c"), Color("a0648c"), Color("d8606a"), Color("9aa4e0"), 0.34, Color("5c64b4"), 0.56, Color("9aa4f2"), Color("6b70c1")],
+	[19.6, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
+	[24.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.58, Color("a8c6ff"), Color("4e6ab7")],
 ]
 ## How the haze thickens with distance. Lower comes on sooner.
 const HAZE_CURVE := 0.95

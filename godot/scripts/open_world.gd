@@ -42,6 +42,7 @@ const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
@@ -994,6 +995,9 @@ func _keep(delta: float) -> void:
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
 		_tick_packs(0.2)
+		for friend: Node3D in remotes.values():
+			if friend.got_state and _standing(friend):
+				Traces.leave(friend, friend.net_speed, friend.net_sprinting, Variants.facing(friend, self), friend.net_afoot)
 		_pick_targets()
 	_send_clock -= delta
 	if _send_clock <= 0.0 and not Net.peers.is_empty():
@@ -1047,6 +1051,7 @@ func _send_to_sleep(index: int) -> void:
 		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
 		if _zombies[id].get_meta("pack") == index and _zombies[id].siege == null:
+			Zombie.Wits.put_away(_zombies[id], _packs[index], zone)
 			_retire(_zombies[id])
 			_zombies.erase(id)
 	_packs[index]["left"] = at_a_base
@@ -1077,7 +1082,7 @@ func _spawn_from(index: int) -> void:
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
 		if player_bases and player_bases.inside(zone.to_local(plan["at"])):
 			continue  # A sleeper picks its own bed.
-		_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
+		Zombie.Wits.recall(_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"]), pack, zone)
 		pack["left"] += 1
 		return
 
@@ -1101,6 +1106,7 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
 		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
+		zombie.wits = Zombie.Wits.new(zombie)
 		zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
 		zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
 		zombie.home = zone.to_global(_packs[pack]["at"])
@@ -1145,6 +1151,9 @@ func _pick_targets() -> void:
 			open.append(body)
 		if _standing(body) and _is_prey(body):
 			pressed.append(body)
+	var others: Array[Node3D] = []
+	for band in get_tree().get_nodes_in_group(&"raider_manager"):
+		others.append_array(band.prey())
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
 		var best_gap := INF
@@ -1161,6 +1170,8 @@ func _pick_targets() -> void:
 			zombie.player = player_bases.watch.attacks.aim(zombie, open)
 			continue
 		zombie.player = Variants.prey(zombie, prey, best)
+		if zombie.wits:
+			zombie.player = zombie.wits.think(prey + others, zombie.player, 0.2)
 	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
 
 
@@ -1203,7 +1214,7 @@ func _send_snapshot() -> void:
 	# Whoever takes over must know which packs were just cleared.
 	var packs: Array = []
 	for pack in _packs:
-		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
+		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
 	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else []})
 	_deaths = _deaths.slice(20)
 
@@ -1536,6 +1547,8 @@ func _note_packs(rows: Variant) -> void:
 		_packs[index]["due"] = clampi(int(rows[index][1]), 0, MAX_ACTIVE)
 		_packs[index]["awake"] = int(rows[index][2]) & 1 == 1
 		_packs[index]["met"] = int(rows[index][2]) & 2 == 2
+		if _numbers(rows[index], 6):
+			PackLife.unpack(_packs[index], rows[index].slice(3, 6))
 
 
 func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
@@ -1838,6 +1851,8 @@ func _shift_world(by: Vector3) -> void:
 		zombie.target_position += by
 		zombie.hit_from += by
 		zombie._lure += by
+		if zombie.wits:
+			zombie.wits.shift(by)
 		zombie._flank_from += by
 		zombie._enter_from += by
 		for i in zombie._path.size():

@@ -21,7 +21,7 @@ const AWAY_FOR := 15.0  # Seconds without anybody home before they give up.
 const NEAR := 120.0  # Metres at which those on their way are noticed.
 const APPEAR := 84.0  # And at which they are bodies, and not only on their way.
 const AT_IT := 36.0
-const LOSES_IT := 45.0  # Seconds without a sound, a light or a person before they wander off.
+const LOSES_IT := 30.0  # Seconds without a sound, a light or a person before they wander off.
 const SMELLS := 25.0  # Metres at which a person is reason enough to stay.
 const TOLD_FOR := 4.0
 const MOST_AT_ONCE := 2
@@ -187,12 +187,13 @@ func owns(id: int) -> bool:
 
 
 ## For everyone: [whose, phase, what drew them, which way they come from in eighths of a turn from the
-## east, how many are left, how near they are or in the end how many came, who they are].
+## east, how many are left, how near they are or in the end how many came, who they are,
+## how many are still walking here].
 func pack() -> Array:
 	var told: Array = []
 	for whose: int in rows:
 		var row := rows[whose]
-		told.append([whose, row["phase"], row["cause"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), left_of(whose), roundi(row["near"]) if row["phase"] < Phase.HELD else int(row["came"]), row["held"].keys()])
+		told.append([whose, row["phase"], row["cause"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), left_of(whose), roundi(row["near"]) if row["phase"] < Phase.HELD else int(row["came"]), row["held"].keys(), draw.coming(whose)])
 	return told
 
 
@@ -213,6 +214,10 @@ func adopt(told: Array) -> void:
 			row["due"].append([Zombie.Kind.WALKER, row["side"]])
 		row["came"] = left_in(row)
 		rows[each[0]] = row
+		if each[7] > 0:
+			# Those still on their way are only a distance, and keep walking.
+			draw.packs = host._packs
+			draw.take_over(each[0], _pack_near(standing[each[0]].core_at()), each[2], each[7], float(each[5]) if each[1] == Phase.WARN else NEAR, row["side"])
 
 
 func forget() -> void:
@@ -230,12 +235,12 @@ static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return clean
 	for each: Variant in (told as Array).slice(0, MOST_AT_ONCE):
-		if each is not Array or (each as Array).size() != 7 or not (each as Array).slice(0, 6).all(ClanPass.number) or each[6] is not Array:
+		if each is not Array or (each as Array).size() != 8 or not (each as Array).slice(0, 6).all(ClanPass.number) or each[6] is not Array or not ClanPass.number(each[7]):
 			continue
 		if int(each[1]) < 0 or int(each[1]) > Phase.LEFT:
 			continue
 		var ids: Array = (each[6] as Array).slice(0, MOST_COMING).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id))
-		clean.append([int(each[0]), int(each[1]), clampi(int(each[2]), 0, Draw.Cause.size() - 1), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, MOST_COMING), clampi(int(each[5]), 0, 999), ids])
+		clean.append([int(each[0]), int(each[1]), clampi(int(each[2]), 0, Draw.Cause.size() - 1), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, MOST_COMING), clampi(int(each[5]), 0, 999), ids, clampi(int(each[7]), 0, MOST_COMING)])
 	return clean
 
 
@@ -382,14 +387,19 @@ func _finish(row: Dictionary, how: Phase) -> void:
 
 
 func _raise(base: Node3D, row: Dictionary, spot: Vector3, kind: int) -> void:
-	var pack := 0
-	for k in mini(Places.packs().size(), host._packs.size()):
-		if _flat(host._packs[k]["at"], spot) < _flat(host._packs[pack]["at"], spot):
-			pack = k
+	var pack := _pack_near(spot)
 	var zombie: CharacterBody3D = host.raise_held(spot, kind, pack)
 	host._packs[pack]["left"] += 1
 	row["held"][zombie.arena_id] = zombie
 	_brief(base, zombie)
+
+
+func _pack_near(spot: Vector3) -> int:
+	var pack := 0
+	for k in mini(Places.packs().size(), host._packs.size()):
+		if _flat(host._packs[k]["at"], spot) < _flat(host._packs[pack]["at"], spot):
+			pack = k
+	return pack
 
 
 func _brief(base: Node3D, zombie: CharacterBody3D) -> void:

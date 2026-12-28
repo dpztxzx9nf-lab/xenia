@@ -13,6 +13,7 @@ const Humanoid := preload("res://scripts/zombie_human.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
+const Wits := preload("res://scripts/zombie_wits.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 # VEST and HELMET mean the shot met gear there. The numbers are sent, so add only at the end.
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
@@ -137,6 +138,8 @@ var arena_speed := 0.0
 var chase_speed := CHASE_SPEED
 var notice_range := NOTICE_RANGE
 var lose_range := LOSE_RANGE
+## What it has seen, heard and smelled of people. One without these always knows where they are.
+var wits: Wits
 ## The base that it came for, see base_attack.gd. It breaks whatever of that stands in its way.
 var siege: Node3D
 ## Where it has to pass first on its way to whoever it is after: a gap in a wall. INF for nothing.
@@ -466,6 +469,8 @@ func hear_howl(by: Node3D) -> void:
 
 func _call_to(by: Node3D, seconds: float) -> void:
 	called_to = by
+	if _goes_by_wits():
+		wits.told(by)
 	_called_left = maxf(_called_left, seconds)
 
 
@@ -1101,6 +1106,10 @@ func _physics_process(delta: float) -> void:
 		Boot.face_direction(self, up, _goal() - global_position)
 	elif planar.length() > 0.15:
 		Boot.face_direction(self, up, planar)
+		if wits:
+			wits.walks_on()
+	elif _goes_by_wits() and wits.searching() and _lure_left > 0.0 and _stunned <= 0.0 and _rising <= 0.0:
+		Boot.face_direction(self, up, wits.peer_round(delta))
 	else:
 		Boot.align_to_up(self, up)
 	var pace := get_real_velocity().slide(up).length() if arena_id >= 0 else planar.length()
@@ -1153,10 +1162,12 @@ func _stir() -> bool:
 	if what == null:
 		return false
 	var lured := what.priority >= WorldStimuli.LURES
-	if player and not lured and global_position.distance_to(player.global_position) <= sight_range():
+	if player and not lured and not _goes_by_wits() and global_position.distance_to(player.global_position) <= sight_range():
 		wake(player)
 		return true
 	wake()
+	if _goes_by_wits():
+		wits.heard(what)
 	_lure = what.goal
 	_lure_left = LURE_KEEP
 	return true
@@ -1439,6 +1450,8 @@ func _try_hit_player(delta: float) -> void:
 		if wall:
 			if wall is BasePart:
 				breaking = BREAKS_FOR
+			if _goes_by_wits():
+				wits.beats_at_it(HIT_COOLDOWN[kind])
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
 					wall.hurt(DAMAGE[kind], _goal() - global_position)
@@ -1458,7 +1471,9 @@ func _try_hit_player(delta: float) -> void:
 		return
 	if _hit_cd > 0.0 or _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		return
-	if not _can_reach(_strike_range()) and _blocking_barricade() == null:
+	# It does not strike at somebody it has not noticed.
+	var knows := _chasing or not _goes_by_wits()
+	if not (knows and _can_reach(_strike_range())) and _blocking_barricade() == null:
 		return
 	if not arena_attack.is_valid() and player.get("health") != null and float(player.health) <= 0.0:
 		return
@@ -1523,9 +1538,17 @@ func _clear_reach() -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## One that came for a base has made up its mind already.
+func _goes_by_wits() -> bool:
+	return wits != null and siege == null and _in_open_world()
+
+
 func _update_mood() -> void:
 	if player == null:
 		_chasing = false
+		return
+	if _goes_by_wits():
+		_chasing = wits.hunting()
 		return
 	if arena_speed > 0.0:
 		_chasing = true
@@ -1565,8 +1588,9 @@ func _listen(delta: float) -> void:
 func _follow_lure() -> void:
 	if _bashing and _swing_in >= 0.0 and _lure_left > 0.0:
 		return
-	if is_called() or _ambush_left > 0.0 or _swing_in >= 0.0:
-		_lure_left = 0.0
+	if is_called() and not _goes_by_wits() or _ambush_left > 0.0 or _swing_in >= 0.0:
+		if not (_goes_by_wits() and wits.searching()):
+			_lure_left = 0.0
 		return
 	# After someone, it only turns aside for what is made to lure it.
 	var found := WorldStimuli.strongest(global_position, WorldStimuli.LURES if _chasing else 0)
@@ -1577,6 +1601,10 @@ func _follow_lure() -> void:
 	if _chasing and _prefers_prey(found.goal):
 		_lure_left = 0.0
 		return
+	if _goes_by_wits():
+		if not wits.minds(found):
+			return
+		wits.heard(found)
 	_lure = found.goal
 	_lure_left = LURE_KEEP
 
@@ -1617,7 +1645,13 @@ func _beam_here(most := INF) -> WorldStimuli.Beam:
 func provoke(by: Node3D) -> void:
 	player = by
 	wake(by)
-	if not dead and global_position.distance_to(by.global_position) <= lose_range:
+	if not dead and _goes_by_wits():
+		if not _chasing:
+			_play_aggro()
+		wits.told(by)
+		_chasing = true
+		_listen_wait = PROVOKED_FOR
+	elif not dead and global_position.distance_to(by.global_position) <= lose_range:
 		if not _chasing:
 			_play_aggro()
 		_chasing = true
@@ -1691,6 +1725,13 @@ func _play_aggro() -> void:
 
 func _pick_wander() -> void:
 	var up := _movement_up()
+	if _goes_by_wits():
+		var back := wits.stroll()
+		if back != Vector3.ZERO:
+			_wander_dir = back.rotated(up, randf_range(-0.3, 0.3))
+			_wander_t = randf_range(0.8, 1.4)
+			wits.strolled(_wander_t)
+			return
 	var raw := Vector3(randf() * 2.0 - 1.0, randf() * 2.0 - 1.0, randf() * 2.0 - 1.0)
 	_wander_dir = raw - up * raw.dot(up)
 	if _wander_dir.length() < 0.001:

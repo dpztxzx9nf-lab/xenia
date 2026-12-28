@@ -69,6 +69,7 @@ func _ready() -> void:
 	await _check_wreck()
 	await _check_leave()
 	await _check_won()
+	await _check_handed_over()
 	await _check_turret()
 	_check_disk()
 	p.queue_free()
@@ -349,6 +350,7 @@ func _check_won() -> void:
 	watch.paid = Vector2i.ZERO
 	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 3600)
 	ok("holding out pays for each that came", watch.paid == Vector2i(roundi(Watch.PAY.x * 4), roundi(Watch.PAY.y * 4)) and int(p.trading.cash) >= cash + watch.paid.x, [watch.paid, int(p.trading.cash) - cash])
+	bases.mend()  # A hole from before would let them in to whoever is there.
 	await _begin()
 	bases.toggle_power()
 	draw()._noises.clear()
@@ -366,6 +368,25 @@ func _check_won() -> void:
 	ok("they go for a section that gives way", Attacks._flat(to, bases.part_spot("w1")) < 2.0, to - core)
 	bases.wear = {}
 	ok("and straight on if the wall is sound", not watch.attacks._weak_spot(bases, weak, false).is_finite())
+
+
+# On the relay another player's game may take over while they are still walking.
+func _check_handed_over() -> void:
+	await stand(bases._at + Vector3(2, 0, 5))
+	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 2400)
+	watch.attacks.forget()
+	send(4, 112.0)
+	await until(func() -> bool: return not watch.attacks.rows.is_empty(), 300)
+	var told: Array = JSON.parse_string(JSON.stringify(watch.attacks.pack()))
+	var gap := float(draw().groups[-1]["gap"])
+	watch.attacks.adopt(told)
+	ok("whoever takes over keeps those on their way", draw().groups.size() == 1 and draw().groups[0]["n"] == 4 and absf(draw().groups[0]["gap"] - gap) < 6.0 and watch.attacks.rows.size() == 1, [told, draw().groups])
+	ok("and they still arrive", await until(func() -> bool: return attackers().size() >= 4, int(60.0 * 60.0)), attackers().size())
+	await until(func() -> bool: kill_all(); return watch.rows.is_empty(), 3600)
+	var pack := {"count": 8, "gone": 5.5, "woke": 3, "had": 2.5}
+	var heir := {"count": 8}
+	PackLife.unpack(heir, JSON.parse_string(JSON.stringify(PackLife.packed(pack))))
+	ok("and how many are left in a pack", PackLife.living(heir) == 2.5 and heir["woke"] == 3 and heir["had"] == 2.5, heir)
 
 
 func _check_turret() -> void:

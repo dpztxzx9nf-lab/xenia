@@ -8,6 +8,7 @@ const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
@@ -325,6 +326,7 @@ func _simulate(delta: float) -> void:
 		_pack_clock = 0.2
 		_hold_ground()
 		_tick_packs(0.2)
+		_leave_traces()
 		_pick_targets()
 
 
@@ -607,6 +609,7 @@ func _send_to_sleep(index: int) -> void:
 		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
 		if int(_zombies[id].get_meta("pack")) == index and _zombies[id].siege == null:
+			Zombie.Wits.put_away(_zombies[id], _packs[index], zone)
 			_zombies[id].queue_free()
 			_zombies.erase(id)
 	_packs[index]["left"] = at_a_base
@@ -636,7 +639,7 @@ func _spawn_from(index: int) -> void:
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
 		if shared.walls.inside(zone.to_local(plan["at"])):
 			continue  # A sleeper picks its own bed.
-		_make_zombie(id, plan["at"], kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
+		Zombie.Wits.recall(_make_zombie(id, plan["at"], kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"]), pack, zone)
 		pack["left"] += 1
 		return
 
@@ -657,6 +660,7 @@ func _make_zombie(id: int, spot: Vector3, kind: int, crawls: bool, pack: int, st
 	zombie.set_meta("pack", pack)
 	zombie.safe_margin = COLLISION_MARGIN
 	zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
+	zombie.wits = Zombie.Wits.new(zombie)
 	zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
 	zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
 	zombie.home = zone.to_global(_packs[pack]["at"])
@@ -682,6 +686,24 @@ func hold_ready(spot: Vector3) -> bool:
 
 
 ## One of the holdouts is in the camp, and there its waves do go for people.
+## Nobody plays here, so what players let others hear and see is read from what they send.
+func _leave_traces() -> void:
+	for rec in _by_id.values():
+		if rec.get("downed", false) or not is_instance_valid(rec.get("body")):
+			continue
+		var body: Node3D = rec["body"]
+		body.set_meta(&"bleeding", float(rec["health"]) < Zombie.Wits.BLEEDING)
+		var ride := _buggy_of(int(rec["id"]))
+		if ride != "":
+			var state: Dictionary = _buggies[ride]["state"]
+			if int(state["o"][0]) == int(rec["id"]):
+				Traces.drive(body, state)
+			continue
+		var pose: Dictionary = rec.get("pose", {})
+		if Time.get_ticks_msec() - int(rec.get("pose_at", 0)) < Traces.FRESH_MSEC:
+			Traces.leave(body, float(body.get_meta("pace", 0.0)), pose.get("spr", false) == true, Variants.facing(body, self), String(pose.get("mt", "")) in ["", "prone"] and pose.get("fl", true) == true)
+
+
 func _pick_targets() -> void:
 	var open: Array[Node3D] = []
 	var pressed: Array[Node3D] = []
@@ -709,6 +731,8 @@ func _pick_targets() -> void:
 			zombie.player = shared.attacks.aim(zombie, open)
 			continue
 		zombie.player = Variants.prey(zombie, prey, best)
+		if zombie.wits:
+			zombie.player = zombie.wits.think(prey, zombie.player, 0.2)
 
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
@@ -1008,6 +1032,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	rec["pose_at"] = now
 	body.set_meta("downed", rec.get("downed", false))
 	body.set_meta("crouching", data.get("cr", false) == true)
+	body.set_meta("prone", data.get("pr", false) == true)
 	body.set_meta("lamp", data.get("lamp", false) == true)
 	body.set_meta("pace", float(data["s"]) if typeof(data.get("s")) in [TYPE_INT, TYPE_FLOAT] else 0.0)
 

@@ -535,6 +535,16 @@ func hurt_infected(zombie: Zombie, amount: float, by: Npc) -> bool:
 
 ## The world has just told every infected whom it is after. Those with a raider nearer go for the
 ## raider instead. One that was called to somebody goes where it was called.
+## Raiders are prey like anybody else, once an infected has noticed them.
+func prey() -> Array[Node3D]:
+	var up: Array[Node3D] = []
+	if not Net.using_dedicated:
+		for raider in raiders:
+			if not raider.dead and not raider.replica:
+				up.append(raider)
+	return up
+
+
 func retarget(zombies: Dictionary) -> void:
 	if Net.using_dedicated:
 		return
@@ -544,7 +554,7 @@ func retarget(zombies: Dictionary) -> void:
 			zombie.arena_attack = _on_bite
 		if zombie.dead:
 			continue
-		if zombie.is_called() and not zombie.called_to is Npc:
+		if zombie._goes_by_wits() or zombie.is_called() and not zombie.called_to is Npc:
 			_after.erase(id)
 			continue
 		var best: Npc = null

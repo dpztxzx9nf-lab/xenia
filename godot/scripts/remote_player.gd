@@ -50,6 +50,9 @@ var _move_tech_shown_weight := 0.0
 var _ledge := {}  # What they are climbing, if their game says so.
 var _ledge_phase := 0.0
 var net_speed := 0.0
+var net_sprinting := false
+var net_prone := false
+var net_afoot := true  # Neither in a seat, on a ladder nor in the air.
 ## In how many frames, and how many times a second at most, they are posed. See open_world.gd.
 var pose_pace := Vector2(1, 0)
 var emote := ""
@@ -289,6 +292,9 @@ func _process(delta: float) -> void:
 	set_meta("lamp", b.get("lamp", false) == true)
 	net_crouching = crouching
 	net_speed = speed
+	net_sprinting = sprinting
+	net_prone = b.get("pr", false) == true
+	net_afoot = grounded and String(b.get("mt", "")) in ["", "prone"]
 	humanoid.set_player_stance(crouching, _smooth_stride, grounded and (not sprinting or raising))
 	humanoid.animate(delta, speed, sprinting, grounded, crouching, kind != "")
 	_apply_move_tech(a, b, w)

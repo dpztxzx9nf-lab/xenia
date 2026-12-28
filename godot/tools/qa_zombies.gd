@@ -813,6 +813,7 @@ func _check_flanker() -> void:
 	await ticks(2)
 	var sly := add(Variants.FLANKER, 14.0)
 	sly.player = p.player
+	sly.wits.told(p.player)
 	var strayed := 0.0
 	for i in 90:
 		await get_tree().physics_frame
@@ -823,6 +824,7 @@ func _check_flanker() -> void:
 	await ticks(2)
 	sly = add(Variants.FLANKER, 13.0)
 	sly.player = p.player
+	sly.wits.told(p.player)
 	sly._flank_side = 1.0
 	sly._flank_done = true
 	await ticks(3)

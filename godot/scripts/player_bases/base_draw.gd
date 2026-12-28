@@ -121,6 +121,11 @@ func set_out(whose: int, base: Node3D, going: Dictionary, many: int) -> void:
 	groups.append({"whose": whose, "pack": going["pack"], "cause": going["cause"], "n": many, "took": going["n"], "gap": Vector2(off.x, off.z).length(), "side": atan2(off.z, off.x), "lost": 0.0})
 
 
+## A group that was on its way when another game ran the zombies.
+func take_over(whose: int, pack: int, cause: int, many: int, gap: float, side: float) -> void:
+	groups.append({"whose": whose, "pack": pack, "cause": cause, "n": many, "took": many, "gap": gap, "side": side, "lost": 0.0})
+
+
 ## They walk. Those who have not heard or seen anything for a while go home again.
 func walk(whose: int, base: Node3D, step: float, wanted: bool) -> void:
 	var given := signals(whose, base)

@@ -37,6 +37,17 @@ static func drift(pack: Dictionary, step: float) -> void:
 	give_back(pack, step / DRIFT)
 
 
+## For whoever runs the zombies next: how many are missing, came out, and were there then.
+static func packed(pack: Dictionary) -> Array:
+	return [snappedf(float(pack.get("gone", 0.0)), 0.01), int(pack.get("woke", 0)), snappedf(float(pack.get("had", pack["count"])), 0.01)]
+
+
+static func unpack(pack: Dictionary, told: Array) -> void:
+	pack["gone"] = clampf(float(told[0]), 0.0, float(pack["count"]))
+	pack["woke"] = clampi(int(told[1]), 0, 99)
+	pack["had"] = clampf(float(told[2]), 0.0, float(pack["count"]))
+
+
 static func may_wake(pack: Dictionary) -> bool:
 	return living(pack) >= minf(FEWEST, float(pack["count"]))
 

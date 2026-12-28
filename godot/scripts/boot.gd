@@ -56,6 +56,12 @@ var _camera_view_notice: Label
 var _camera_view_notice_tween: Tween
 
 
+func _exit_tree() -> void:
+	for path in ["res://scripts/zombie_gear.gd", "res://scripts/zombie_shot_surface.gd", "res://scripts/skin_surface_query.gd"]:
+		if ResourceLoader.has_cached(path):  # Only what this game has used.
+			load(path).finish()
+
+
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--dedicated":

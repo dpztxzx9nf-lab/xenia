@@ -1,0 +1,418 @@
+extends "res://tools/qa_core_loop.gd"
+## A duel in the open and a match in The Pit, played with real input in the real game against
+## somebody who only sends what another game would.
+##
+##   godot --headless --path godot res://tools/qa_matches_play.tscn -- --no-signin
+##       this game keeps the world, as on the relay
+##   godot --headless --path godot res://tools/qa_matches_play.tscn -- --no-signin --server
+##       a real world server decides, and both are its guests
+
+const Enet := preload("res://scripts/enet_link.gd")
+const Games := preload("res://scripts/matches/match_games.gd")
+const Site := preload("res://scripts/matches/pit_site.gd")
+const Book := preload("res://scripts/matches/rival_book.gd")
+const Phase := Games.Phase
+const PORT := 7841
+const RIVALS := "user://qa_core_loop_rivals.json"
+
+var m: Node3D
+var friend: Friend
+var _server: Node
+
+
+func _files() -> Array[String]:
+	return super._files() + ([RIVALS] as Array[String])
+
+
+func _ready() -> void:
+	Engine.max_fps = 0
+	_clean_up()
+	Career.use_qa_account(CAREER)
+	WeaponBuild._path = BUILDS
+	WeaponBuild._load()
+	for id: String in SAVES:
+		SAVES[id].path = _file(id)
+	SkillTrees.save_override = SKILLS
+	Book.path = RIVALS
+	if "--server" in OS.get_cmdline_user_args():
+		await _join_server()
+	else:
+		# There is no socket behind this, only somebody saying what another game would.
+		Net.set_process(false)
+		Net.connected = true
+		Net.local_id = 1
+		Net.peers = {2: true}
+		await _start()
+		_keep_world()
+	m = p.matches
+	await ticks(30)
+	if _wanted("duel"):
+		await _duel()
+	if _wanted("pit"):
+		await _pit()
+	if _wanted("guest") and not _server:
+		await _guest()
+	if _wanted("building") and not _server:  # Whose zombies would be in the way.
+		await _building()
+	friend = null
+	p.queue_free()
+	await ticks(3)
+	_clean_up()
+	print("%s  qa_matches_play  DONE fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
+	get_tree().quit(mini(fails, 1))
+
+
+func _wanted(part: String) -> bool:
+	var only := Array(OS.get_cmdline_user_args()).filter(func(arg: String) -> bool: return arg.begins_with("--part="))
+	return only.is_empty() or "--part=" + part in only
+
+
+func _keep_world() -> void:
+	p._become_keeper()
+	friend = Friend.new()
+	friend.id = 2
+	friend.play = p
+	friend.say({"do": "hello"})
+
+
+## The server in a world of its own, so that its walls are not in this game's way.
+func _join_server() -> void:
+	var apart := SubViewport.new()
+	apart.own_world_3d = true
+	apart.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(apart)
+	_server = load("res://scripts/dedicated_server.gd").new()
+	_server.insecure = true
+	_server.auth_mode = "local"
+	_server.port = PORT
+	apart.add_child(_server)
+	await ticks(8)
+	Net.play_host = "127.0.0.1"
+	Net.play_port = PORT
+	Net.play_insecure = true
+	Net.enter_shared()
+	for i in 600:
+		await ticks(1)
+		if Net.connected:
+			break
+	ok("joins the world server", Net.using_dedicated and Net.local_id > 0, Net.status)
+	await _start()
+	Net.world_ready()
+	friend = Friend.new()
+	friend.play = p
+	friend.server = _server
+	friend.open(PORT)
+	for i in 600:
+		await ticks(1)
+		if friend.id > 0:
+			break
+	ok("so does the friend", friend.id > 0)
+	friend.say({"do": "hello"})
+
+
+func ticks(count: int) -> void:
+	for i in count:
+		await get_tree().physics_frame
+		if friend:
+			friend.tick(i)
+
+
+func wait_for(what: Callable, most := 6.0) -> bool:
+	for i in ceili(most * 60.0):
+		if what.call():
+			return true
+		await ticks(1)
+	return false
+
+
+func place(at: Vector3) -> void:
+	if _server:
+		var rec: Dictionary = _server._by_id[Net.local_id]
+		rec["travel_grace"] = Time.get_ticks_msec() + 3000
+	put(at)
+
+
+func mine() -> Dictionary:
+	return m._bout
+
+
+func me() -> Dictionary:
+	return mine()["who"].get(Net.local_id, {}) if not mine().is_empty() else {}
+
+
+func them() -> Dictionary:
+	return mine()["who"].get(friend.id, {}) if not mine().is_empty() else {}
+
+
+## The camera stands at a shoulder and looks a little inward, so it is turned by what is missing.
+func aim_at(spot: Vector3) -> void:
+	var rig: Node3D = p.player.camera_rig
+	for i in 8:
+		var way: Vector3 = (p.zone.to_global(spot) - rig.camera.global_position).normalized()
+		var looks: Vector3 = -rig.camera.global_basis.z
+		rig.yaw += wrapf(atan2(-way.x, -way.z) - atan2(-looks.x, -looks.z), -PI, PI)
+		p.player.look_yaw = rig.yaw
+		rig.pitch += asin(way.y) - asin(looks.y)
+		await ticks(2)
+
+
+func gear() -> Array:
+	var pl: Node = p.player
+	return [pl.owned_weapons.duplicate(), pl._ammo.duplicate(true), pl.loot_rarity.duplicate(), pl.weapon, snappedf(pl.health, 1.0), pl.armor, pl.collect_weapons]
+
+
+func _duel() -> void:
+	var spot := _surface()
+	place(spot + Vector3.UP * 0.1)
+	friend.at = spot + Vector3(0, 0, -2.0)
+	p.player.loot_rarity["m4"] = 3
+	p.player.armor = 40.0
+	p.player._ammo["m4"]["reserve"] = 17
+	face(Vector3.FORWARD)
+	await ticks(80)
+	if not _server:
+		p.player.health = 61.0
+	await ticks(10)
+	var before := gear()
+	ok("looking at a friend offers a duel", offers().size() == 1 and "Challenge" in offers()[0], offers())
+	face(Vector3.BACK)
+	await ticks(10)
+	ok("looking away does not", offers().is_empty(), offers())
+	face(Vector3.FORWARD)
+	await ticks(10)
+	await key(KEY_E)
+	ok("they are asked", await wait_for(func() -> bool: return friend.sees_ask()), m._state)
+	ok("and nothing has begun", mine().is_empty() and not p.player.in_match)
+	friend.say({"do": "answer", "ok": true})
+	ok("they say yes, and it counts down", await wait_for(func() -> bool: return not mine().is_empty() and mine()["phase"] == Phase.COUNT))
+	await ticks(30)
+	var middle: Vector3 = mine()["at"]
+	ok("this player stands on their mark, looking at the other", here().distance_to(me()["mark"]) < 0.6 and p.player.cam_forward.dot((middle - here()).normalized()) > 0.9, [here(), me()["mark"], p.player.cam_forward])
+	ok("eighteen metres from them", absf(me()["mark"].distance_to(them()["mark"]) - 18.0) < 1.5, me()["mark"].distance_to(them()["mark"]))
+	ok("a ring lies around them", m._rings.size() == 1)
+	Input.action_press("move_forward")
+	await ticks(30)
+	Input.action_release("move_forward")
+	ok("nobody leaves their mark early", here().distance_to(me()["mark"]) < 0.6, here())
+	await click()
+	ok("or shoots", them()["hp"] == 100.0)
+	friend.at = them()["mark"]
+	ok("then it is on", await wait_for(func() -> bool: return mine()["phase"] == Phase.LIVE))
+	await ticks(20)
+	await aim_at(friend.at + Vector3.UP * 1.1)
+	var had: int = p.player._ammo["m4"]["mag"]
+	await click()
+	var shots: int = had - int(p.player._ammo["m4"]["mag"])
+	ok("shots land on the other's body", await wait_for(func() -> bool: return them()["hp"] < 90.0, 1.0), them()["hp"])
+	ok("and are marked", p.player.hits_marked > 0)
+	await ticks(20)
+	var each: float = (100.0 - them()["hp"]) / maxi(shots, 1)
+	ok("a better find does not hit harder", each > 10.0 and each < 26.0, [shots, each])
+	var hp: float = me()["hp"]
+	p.player.take_damage(500.0)
+	p.player.go_down()
+	await ticks(10)
+	ok("nothing in the world hurts somebody in a duel", me()["hp"] == hp and not p.player.dying)
+	friend.say({"do": "hit", "to": Net.local_id, "d": 2.0, "z": 0})
+	await ticks(20)
+	ok("the other's shots do", is_equal_approx(me()["hp"], 64.0) and absf(p.player.health - p.player.max_health * 0.64) < 1.0, [me()["hp"], p.player.health])
+	ok("healing does not help", p.player.heal(50.0) == 0.0)
+	for round_number in 3:
+		await wait_for(func() -> bool: return mine()["phase"] == Phase.LIVE)
+		for i in 2:
+			friend.say({"do": "hit", "to": Net.local_id, "d": 5.0, "z": 0})
+			await ticks(14)
+		if round_number == 0:
+			ok("down is lying there, not dying", p.player.match_controls_locked and not p.player.dying and not me()["up"], me())
+			ok("nothing was dropped", p.dropped_kits.active_own().is_empty())
+			ok("and it is said who has the round", "THEIR ROUND" in m.hud.announced(), m.hud.announced())
+			await wait_for(func() -> bool: return mine()["phase"] == Phase.COUNT)
+			await ticks(10)
+			ok("up again for the next one", not p.player.match_controls_locked and me()["up"] and here().distance_to(me()["mark"]) < 0.6)
+			friend.at = them()["mark"]
+	ok("three rounds and it is over", mine()["phase"] == Phase.DONE, mine())
+	ok("they are told how they stand", "1 to 0" in m.hud._small.text, m.hud._small.text)
+	ok("this player gets up", await wait_for(func() -> bool: return not p.player.in_match))
+	await ticks(20)
+	var after := gear()
+	if _server:
+		before[4] = after[4]  # Health out there is the server's.
+	ok("with everything they had before", str(before) == str(after), [before, after])
+	ok("and can move", not p.player.match_controls_locked and not p.player.match_hold)
+	ok("the ring goes", await wait_for(func() -> bool: return m._rings.is_empty(), 8.0))
+	ok("the score is kept", m.book.of(friend.uid()) == Vector2i(0, 1), m.book.rows)
+
+
+func _pit() -> void:
+	place(Site.middle() + Vector3(Site.BOARD.x, 0.2, 10.4))
+	friend.at = Site.middle() + Vector3(1.0, 0.05, 11.0)
+	face(Vector3.FORWARD)
+	await ticks(90)
+	ok("the board in The Pit wants the key", offers().size() == 1 and "Ringside board" in offers()[0], offers())
+	var before := gear()
+	var lost: int = m.book.of(friend.uid()).y
+	await key(KEY_E)
+	await ticks(20)
+	ok("it opens, and they are on it", m.board.is_open() and m.lobby()["who"].has(Net.local_id), m.lobby())
+	ok("nobody can start alone", m.board.buttons["start"].disabled)
+	friend.say({"do": "join"})
+	await ticks(20)
+	ok("a friend joins", m.lobby()["who"].size() == 2)
+	m.board.buttons["game%d" % Games.Game.GUNS].pressed.emit()
+	await ticks(20)
+	ok("a game is picked", m.lobby()["game"] == Games.Game.GUNS and m.boards._board["game"].text == "GUN GAME", m.boards._board["game"].text)
+	m.board.buttons["start"].pressed.emit()
+	ok("and begins", await wait_for(func() -> bool: return not mine().is_empty()))
+	await ticks(20)
+	ok("the board is shut, and both stand on the floor", not m.board.is_open() and Site.on_floor(here()) and p.player.is_on_floor(), here())
+	ok("with the first gun and no other", p.player.owned_weapons == ["glock"] and p.player.weapon == "glock", p.player.owned_weapons)
+	friend.at = Site.spot(Vector2(-11.0, -6.0))
+	await wait_for(func() -> bool: return mine()["phase"] == Phase.LIVE)
+	m._ask({"do": "hit", "to": friend.id, "d": 7.0, "z": 1})
+	await ticks(20)
+	ok("a takedown brings the next gun", p.player.weapon == "revolver" and p.player.owned_weapons == ["revolver"], p.player.owned_weapons)
+	Input.action_press("interact")
+	ok("holding the key gives up", await wait_for(func() -> bool: return not p.player.in_match, 8.0))
+	Input.action_release("interact")
+	await ticks(20)
+	var after := gear()
+	if _server:
+		before[4] = after[4]
+	ok("and gives everything back", str(before) == str(after), [before, after])
+	ok("without saving a lent gun", not DevMode.carried().has("revolver"))
+	ok("that counts against them", m.book.of(friend.uid()).y == lost + 1, m.book.rows)
+
+
+## The other game keeps the world, and this one has only its word for what goes on.
+func _guest() -> void:
+	p.is_keeper = false
+	p._keeper = friend.id
+	place(Site.middle() + Vector3(Site.BOARD.x, 0.2, 10.4))
+	face(Vector3.FORWARD)
+	var says := {"game": Games.Game.HUNT, "guns": 1, "goal": 3, "who": {friend.id: 0}}
+	var knew := str(m.lobby())
+	Net.message.emit(3, {"t": "ow_duel", "rows": [[], says, []]})
+	await ticks(5)
+	ok("somebody else's word is not taken", str(m.lobby()) == knew, m.lobby())
+	var rules: RefCounted = preload("res://scripts/matches/match_rules.gd").new()
+	rules.lobby = says
+	friend.say({"rows": rules.pack()})
+	await ticks(5)
+	ok("the one who keeps the world is believed", m.lobby()["game"] == Games.Game.HUNT and m.lobby()["who"].has(friend.id), m.lobby())
+	p.is_keeper = true
+	m.take_over()
+	await ticks(5)
+	ok("and whoever takes over knows it all", m.rules.lobby["game"] == Games.Game.HUNT, m.rules.lobby)
+
+
+## Every part of The Pit is reached on foot.
+func _building() -> void:
+	friend.at = Site.middle() + Vector3(0, 0, 60)
+	place(Site.middle() + Vector3(0, 0.3, 14.4))
+	face(Vector3.FORWARD)
+	await wait_for(func() -> bool: return offers().size() == 1 and "DOOR" in offers()[0].to_upper())
+	ok("the door is a real one", offers().size() == 1 and "DOOR" in offers()[0].to_upper(), offers())
+	await key(KEY_E)
+	await ticks(50)
+	await _walk(Vector3(0, 0, 10.4))
+	ok("into the lobby", _in_pit().z < 11.0, _in_pit())
+	await _walk(Vector3(0, 0, 4.0))
+	ok("through the gate onto the floor", Site.on_floor(here()), _in_pit())
+	await _walk(Vector3(0, 0, 10.0))
+	await _walk(Vector3(8.6, 0, 11.7))
+	await _walk(Vector3(15.7, 0, 11.7))
+	ok("up the stairs to the stands", _in_pit().y > Site.STANDS - 0.2, _in_pit())
+	await _walk(Vector3(15.9, 0, -11.9))
+	await _walk(Vector3(-15.9, 0, -11.9))
+	await _walk(Vector3(-15.9, 0, 9.0))
+	ok("and all the way round them", _in_pit().y > Site.STANDS - 0.2 and _in_pit().x < -15.0 and _in_pit().z > 8.0, _in_pit())
+	for seat in Site.SEATS:
+		place(Site.spot(seat, Site.STANDS + 0.05))
+		await ticks(12)
+		if _in_pit().distance_to(Vector3(seat.x, Site.STANDS, seat.y)) > 0.4:
+			ok("a seat in the stands is free", false, [seat, _in_pit()])
+	var spots: Array[Vector2] = Site.ALL + Site.HOME + Site.AWAY
+	var bad := spots.filter(func(at: Vector2) -> bool: return not _free(Site.spot(at, 0.05)))
+	ok("nothing stands on a mark", bad.is_empty(), bad)
+
+
+func _free(at: Vector3) -> bool:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var body := CapsuleShape3D.new()
+	body.radius = 0.36
+	body.height = 1.75
+	query.shape = body
+	query.transform.origin = p.zone.to_global(at) + Vector3.UP * 0.95
+	query.exclude = [p.player.get_rid()]
+	query.collision_mask = 1
+	return p.player.get_world_3d().direct_space_state.intersect_shape(query).is_empty()
+
+
+func _in_pit() -> Vector3:
+	return here() - Site.middle()
+
+
+func _walk(to: Vector3) -> void:
+	Input.action_press("move_forward")
+	for i in 900:
+		var way := to - _in_pit()
+		way.y = 0.0
+		if way.length() < 0.5:
+			break
+		face(way)
+		await ticks(1)
+	Input.action_release("move_forward")
+	await ticks(8)
+
+
+## Somebody else's game, as far as this one can tell.
+class Friend:
+	var play: Node3D
+	var server: Node
+	var link := Enet.new()
+	var id := 0
+	var at := Vector3.ZERO
+	var log: Array[Dictionary] = []
+
+	func uid() -> String:
+		return ClanPass.uid_of("f".repeat(48))
+
+	func open(port: int) -> void:
+		link.connected.connect(func(_who: ENetPacketPeer) -> void:
+			link.send({"op": "auth", "world": Net.SHARED_WORLD, "name": "Sam", "ticket": "", "look": {}, "vaults": 1}, true))
+		link.received.connect(func(_from: ENetPacketPeer, data: Dictionary, _sure: bool) -> void:
+			if data.get("op") == "welcome":
+				id = int(data["id"])
+			elif data.get("op") == "ow_duel":
+				log.append(data))
+		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
+
+	func say(words: Dictionary) -> void:
+		words["u"] = uid()
+		words["op"] = "ow_duel"
+		words["t"] = "ow_duel"
+		if server:
+			link.send(words, true)
+		else:
+			Net.message.emit(id, words)
+
+	func sees_ask() -> bool:
+		if not server:
+			return not play.matches._asked_me().is_empty()
+		return log.any(func(data: Dictionary) -> bool: return data.has("rows") and not data["rows"][0].is_empty())
+
+	func tick(i: int) -> void:
+		if server:
+			link.poll()
+		if i % 3 != 0 or id == 0 or at == Vector3.ZERO:
+			return
+		var spot: Vector3 = play.zone.to_global(at) + play._frame
+		var pose := {"p": WorldNet.pack_vec3(spot), "q": [0, 0, 0, 1], "s": 0.0, "w": "m4", "hp": 100.0, "dn": false, "fl": true}
+		if server:
+			# It is only told where to stand, so it is let get there at once.
+			server._by_id[id]["travel_grace"] = Time.get_ticks_msec() + 500
+			pose["op"] = "pose"
+			link.send(pose, false)
+		else:
+			pose["t"] = "state"
+			Net.message.emit(id, pose)

@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
 
 
 func _hands_free() -> bool:
-	return not (Boot.map_open or player.dying or player.chat_controls_locked or player.match_controls_locked or player.overlay_locked)
+	return not (Boot.map_open or player.dying or player.in_match or player.chat_controls_locked or player.match_controls_locked or player.overlay_locked)
 
 
 # Asking the body
@@ -341,7 +341,7 @@ func _clear_stew() -> void:
 # Bleeding and the wrap
 
 func start_wrap() -> bool:
-	if wrap_left > 0.0 or player == null or player.dying:
+	if wrap_left > 0.0 or player == null or player.dying or player.in_match:
 		return false
 	if satchel.bandages < 1:
 		_play(Sounds.deny())

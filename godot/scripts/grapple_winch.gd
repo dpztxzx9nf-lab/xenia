@@ -150,7 +150,7 @@ func press() -> void:
 ## On their own feet, not down and not in a vehicle. Its driver does no physics, and its
 ## passengers have it as their `ride_vehicle`.
 func is_carried() -> bool:
-	return enabled and player != null and player.is_physics_processing() and not player.dying and player.health > 0.0 \
+	return enabled and player != null and not player.in_match and player.is_physics_processing() and not player.dying and player.health > 0.0 \
 			and not is_instance_valid(player.ride_vehicle)
 
 

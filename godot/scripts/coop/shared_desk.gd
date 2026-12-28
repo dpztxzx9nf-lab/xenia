@@ -1,11 +1,12 @@
 extends Node
 ## What the dedicated server does about the things that players share: the bases, the kits they
-## dropped and the holdouts. It keeps all of it in memory, because each player's own game has
+## dropped, the holdouts and the matches. It keeps all of it in memory, because each player's own game has
 ## what is theirs on disk and says so again whenever it joins.
 
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
 
 const SLACK := 1.4  # Poses arrive a moment late.
@@ -15,6 +16,7 @@ var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
 var walls := Walls.new()
+var matches := Matches.new()
 
 
 static func serve(server: Node, ground: Node3D) -> Node:
@@ -24,6 +26,12 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.zone = ground
 	made.holdouts.setup(server, ground)
 	made.walls.setup(server, ground)
+	made.matches.where = made._fighter_spot
+	made.matches.moved = made._send_fighter
+	made.matches.tell = func(id: int, words: Dictionary) -> void:
+		if server._by_id.has(id):
+			made._tell(server._by_id[id], {"op": "ow_duel"}.merged(words))
+	made.matches.shout = func(words: Dictionary) -> void: made._tell_all({"op": "ow_duel"}.merged(words))
 	made.add_child(made.walls)
 	return made
 
@@ -33,6 +41,23 @@ func tick(delta: float) -> void:
 	var spots: Array = host._by_id.values().map(func(rec: Dictionary) -> Vector3: return _spot(rec))
 	if holdouts.tick(delta, spots):
 		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+	if matches.tick(delta):
+		_tell_all({"op": "ow_duel", "rows": matches.pack()})
+
+
+## Where somebody is who could fight, or Vector3.INF.
+func _fighter_spot(id: int) -> Vector3:
+	var rec: Dictionary = host._by_id.get(id, {})
+	return Vector3.INF if rec.is_empty() or rec.get("downed", false) or not is_instance_valid(rec.get("body")) else _spot(rec)
+
+
+## Their own game takes them there too. Until it has, what it still says of the old place is let be.
+func _send_fighter(id: int, spot: Vector3) -> void:
+	var rec: Dictionary = host._by_id[id]
+	host._leave_buggy(id)
+	rec["body"].global_position = zone.to_global(spot)
+	rec["last_pose"] = rec["body"].global_position
+	rec["travel_grace"] = Time.get_ticks_msec() + WorldNet.TRAVEL_GRACE_MS
 
 
 func handle(rec: Dictionary, data: Dictionary) -> void:
@@ -46,6 +71,9 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_kit(rec, data)
 		"ow_hold":
 			_handle_holdout(rec, data)
+		"ow_duel":
+			# Who they are to the others is known from their secret. Without one it is only a claim.
+			matches.handle(int(rec["id"]), data.merged({"u": rec["uid"]}, true) if rec.get("uid", "") != "" else data)
 
 
 ## Where to wake up at somebody's bunk, or Vector3.INF if they may not.

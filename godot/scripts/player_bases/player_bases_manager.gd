@@ -139,7 +139,7 @@ func stop_placing() -> void:
 
 ## The core is down, or the player has something else to do.
 func _gives_up() -> bool:
-	if _planted or _player == null or _player.dying or is_instance_valid(_player.ride_vehicle):
+	if _planted or _player == null or _player.dying or _player.in_match or is_instance_valid(_player.ride_vehicle):
 		return true
 	if Boot.map_open or _player.overlay_locked or _player.chat_controls_locked:
 		return false

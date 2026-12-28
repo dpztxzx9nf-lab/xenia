@@ -479,6 +479,8 @@ func _toggle_pack() -> void:
 
 
 func _open_pack() -> void:
+	if player and player.get("in_match") == true:
+		return  # Nothing changes hands in the middle of a match.
 	bag.open = true
 	bag.sync()
 	_pack_root.visible = true

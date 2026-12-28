@@ -396,7 +396,7 @@ func _draw_icons() -> void:
 	var friends: Variant = play_root.get("remotes")
 	if friends is Dictionary:
 		for friend: Variant in friends.values():
-			if is_instance_valid(friend) and friend.got_state:
+			if is_instance_valid(friend) and friend.got_state and not friend.tag_hidden:
 				var tint := Pins.DOWN if friend.is_down() else Pins.FRIEND
 				if _place_sign(_spot(friend.global_position), FRIEND_SIGHT, 12.0, tint):
 					_draw_friend(_heading_on_map(friend), friend.is_down(), tint)

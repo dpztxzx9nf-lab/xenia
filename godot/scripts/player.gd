@@ -65,6 +65,11 @@ var flat_ground := false
 var match_hit: Callable
 var manual_respawn := false
 var match_controls_locked := false
+## In a duel or in The Pit, see scripts/matches. Health there is the referee's, so nothing in the
+## world hurts or heals this player meanwhile, and no gun they are lent is theirs to keep.
+var in_match := false
+var match_pace := 1.0
+var match_hold := false  # On their mark: looking about is all they may do.
 var chat_controls_locked := false
 var joining_locked := false
 var _overlay_locked := false
@@ -296,7 +301,7 @@ func _on_weapon_build_changed() -> void:
 
 
 func take_damage(amount: float) -> void:
-	if health <= 0.0:
+	if health <= 0.0 or in_match:
 		return
 	var blow := amount
 	if world_shield > 0.0:
@@ -318,18 +323,43 @@ func take_damage(amount: float) -> void:
 			_report_hurt(stopped)
 			return
 	health = max(health - amount, 0.0)
+	feel_hit(amount, blow)
+	if survival and survival.has_method("on_hurt"):
+		survival.on_hurt(amount)
+	if health <= 0.0:
+		_begin_death()
+
+
+## How a hit looks and sounds to whoever takes it.
+func feel_hit(amount: float, blow: float) -> void:
 	hurt_flash = 0.25
 	hurt.emit(amount, false)
 	_report_hurt(amount)
-	if survival and survival.has_method("on_hurt"):
-		survival.on_hurt(amount)
 	if humanoid:
 		if humanoid.actions:
 			humanoid.actions.jolt(blow / HEAVY_HIT)
 		if not bool(Settings.get_value("reduced_flashes")) and humanoid.has_method("flash"):
 			humanoid.flash()
-	if health <= 0.0:
-		_begin_death()
+
+
+## Down in a match, or back up. It is not a death: nothing is dropped and nobody has to help.
+func lie_down(down: bool) -> void:
+	_clear_control_latches()
+	_clear_landing()
+	_stop_saw()
+	_reloading = false
+	_strike_in = -1.0
+	velocity = Vector3.ZERO
+	if traversal:
+		let_go(Vector3.ZERO)
+	if grapple:
+		grapple.stow()
+	if movement_tech:
+		movement_tech.reset()
+	if humanoid:
+		humanoid.rotation.x = 0.0
+		humanoid.set_downed(down)
+	match_controls_locked = down
 
 
 ## Whoever is about to hurt this player says where they stand, just before they do.
@@ -382,7 +412,7 @@ func act(kind: String, seconds := 0.0) -> bool:
 
 ## Down on the ground, when someone else's game says so.
 func go_down() -> void:
-	if dying:
+	if dying or in_match:
 		return
 	health = 0.0
 	hurt_flash = 0.25
@@ -550,6 +580,7 @@ func combat_targets() -> Array[Node]:
 	if match_hit.is_valid():
 		found.append_array(get_tree().get_nodes_in_group("barrels"))
 		found.append_array(get_tree().get_nodes_in_group("wildlife"))
+		found.append_array(get_tree().get_nodes_in_group("rivals"))
 	return found
 
 
@@ -622,7 +653,7 @@ func add_armor(amount: float) -> float:
 
 func heal(amount: float) -> float:
 	var had := health
-	if health > 0.0:
+	if health > 0.0 and not in_match:
 		health = maxf(health, minf(health + amount * SkillTrees.modifier("heal_mult"), max_health))
 	return health - had
 
@@ -879,7 +910,7 @@ func _mag() -> int:
 
 
 func _tick_combat(delta: float) -> void:
-	if fortify_lock:
+	if fortify_lock or match_hold:
 		return
 	_fire_cd = maxf(_fire_cd - delta, 0.0)
 	_raise_left = maxf(_raise_left - delta, 0.0)
@@ -2006,7 +2037,7 @@ func _physics_process(delta: float) -> void:
 	var radial := velocity.dot(up)
 	var tangent := velocity - up * radial
 
-	var input := Vector2.ZERO if chat_controls_locked or overlay_locked or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if chat_controls_locked or overlay_locked or match_hold or Boot.map_open else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var crouching := _update_stance_inputs()
 	if _stand_hold:
 		if crouching:
@@ -2015,7 +2046,7 @@ func _physics_process(delta: float) -> void:
 			_stand_hold = false
 	var moving := input.length() > 0.1
 	var aiming_pose := is_aiming()
-	var locked_move: bool = chat_controls_locked or overlay_locked
+	var locked_move: bool = chat_controls_locked or overlay_locked or match_hold
 	if movement_tech:
 		crouching = movement_tech.filter_crouch(delta, crouching, net_sprinting, locked_move)
 	if stealth:
@@ -2049,6 +2080,7 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED
 	if survival and survival.has_method("move_scale"):
 		speed *= float(survival.move_scale(sprinting or tactical))
+	speed *= match_pace
 	if _land_slow > 0.0:
 		speed *= 1.0 - 0.28 * _land_slow
 		_land_slow = maxf(0.0, _land_slow - delta * 2.4)
@@ -2073,7 +2105,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		if not is_on_floor():
 			radial -= GRAVITY * delta
-		elif not chat_controls_locked and not overlay_locked and not _modal_held_actions.has(&"jump") \
+		elif not chat_controls_locked and not overlay_locked and not match_hold and not _modal_held_actions.has(&"jump") \
 				and Input.is_action_just_pressed("jump") and not (movement_tech and movement_tech.consumed_jump()) \
 				and not stood_from_prone and not (stealth and stealth.blocks_jump()):
 			radial = JUMP_VELOCITY

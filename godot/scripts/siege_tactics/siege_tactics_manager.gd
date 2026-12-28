@@ -187,7 +187,7 @@ func _follow_breakers() -> void:
 # The keys
 
 func can_use() -> bool:
-	return _player.is_physics_processing() and not _player.dying and _player.health > 0.0 and _player.traversal == null \
+	return _player.is_physics_processing() and not _player.dying and not _player.in_match and _player.health > 0.0 and _player.traversal == null \
 			and not is_instance_valid(_player.ride_vehicle) and not _busy()
 
 
@@ -208,7 +208,7 @@ func _input(event: InputEvent) -> void:
 				if took:
 					next_piece()
 			BLOW_KEY:
-				took = armed() > 0 and not _player.dying and not _bound(event, [])
+				took = armed() > 0 and not _player.dying and not _player.in_match and not _bound(event, [])
 				if took:
 					detonate()
 			PAD_KEY:

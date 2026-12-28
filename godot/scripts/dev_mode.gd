@@ -127,8 +127,8 @@ static func next_drop_weapon(player: Node) -> String:
 
 
 static func apply_player(player: Node) -> void:
-	if player == null:
-		return
+	if player == null or player.get("in_match") == true:
+		return  # They get their own guns back when the match is over.
 	load_saved()
 	player.collect_weapons = true
 	var held := String(player.weapon)

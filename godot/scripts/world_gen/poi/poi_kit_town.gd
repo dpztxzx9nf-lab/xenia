@@ -69,6 +69,7 @@ static func main_street(b: PoiBuilder) -> void:
 		b.push(home[0], 0, home[1], home[2])
 		cottage(b, 10.5, 8.0, home[3], home[4], home[5])
 		b.pop()
+	PoiKitPit.raise(b)
 	b.group(&"Trees")
 	for spot: Vector2 in [Vector2(-22, 23), Vector2(-38, 21), Vector2(-46, 68), Vector2(17, -36), Vector2(30, -40), Vector2(22, -84), Vector2(52, 20), Vector2(80, 26), Vector2(90, -40), Vector2(62, -30),
 			Vector2(-82, 38), Vector2(-54, 38), Vector2(-44, -84), Vector2(-74, -62), Vector2(-60, -8), Vector2(54, 58), Vector2(56, 98), Vector2(-18, 72)]:

@@ -58,7 +58,7 @@ func walker(at: Vector3) -> CharacterBody3D:
 func pace_of(zombie: CharacterBody3D) -> Vector3:
 	var sum := Vector3.ZERO
 	var mass := 0.0
-	for pb: PhysicalBone3D in zombie.humanoid._ragdoll._bones.values():
+	for pb: Ragdoll.Part in zombie.humanoid._ragdoll._bones.values():
 		sum += pb.linear_velocity * pb.mass
 		mass += pb.mass
 	return sum / maxf(mass, 0.001)

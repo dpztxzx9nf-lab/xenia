@@ -204,7 +204,7 @@ func _check_body(kind: int, look: int) -> void:
 			body = z.humanoid
 		z.hit_from = z.global_position + from * 4.0
 		z._die(Zombie.Zone.BODY, false)
-		await ticks(150)
+		await _lies_still(z)
 		var low := INF
 		var high := -INF
 		var skeleton: Skeleton3D = body._dst
@@ -267,6 +267,14 @@ func _check_shoves() -> void:
 		ok("%s does not hold it for long" % row[0], z._stunned <= 0.0)
 
 
+## The body takes as long as it takes to come to rest.
+func _lies_still(z: CharacterBody3D) -> void:
+	for i in 230:
+		await ticks(1)
+		if not z.humanoid._ragdoll.is_simulating():
+			return
+
+
 ## Which way each kill goes down, that it lies flat, and that nothing meets it any more.
 func _check_deaths() -> void:
 	var gone := {}
@@ -280,9 +288,11 @@ func _check_deaths() -> void:
 		z.hit_from = from + ahead * 6.0
 		z._die(row[1], false)
 		p._zombies.erase(z.arena_id)
-		await ticks(100)
-		var lean := (bone_of(z, "Head") - bone_of(z, "pelvis")).dot(ahead)
-		ok("%s falls %s" % [row[0], "back" if row[3] else "forward"], lean < -0.3 if row[3] else lean > 0.3, snappedf(lean, 0.01))
+		await _lies_still(z)
+		var body := bone_of(z, "Head") - bone_of(z, "pelvis")
+		var lean := body.dot(ahead)
+		# With a leg shot from under it, it goes down over that side or on its face.
+		ok("%s falls %s" % [row[0], "back" if row[3] else "over"], lean < -0.3 if row[3] else body.slide(Vector3.UP).length() > 0.3 and lean > -0.3, snappedf(lean, 0.01))
 		ok("%s lies flat" % row[0], height_of(z, "Head") < 0.42 and height_of(z, "pelvis") < 0.34 and height_of(z, "Head") > -0.03, "head %.2f, hips %.2f" % [height_of(z, "Head"), height_of(z, "pelvis")])
 		gone[row[2]] = maxf(float(gone.get(row[2], 0.0)), -(z.global_position - from).dot(ahead))
 		var chest := bone_of(z, "spine_03")
@@ -335,7 +345,7 @@ func _check_corpses() -> void:
 		p._zombies.erase(z.arena_id)
 		pile.append(z)
 	ok("only so many lie about", Zombie._corpses.size() <= Zombie.MAX_CORPSES and pile[0]._die_t <= Zombie.SINK_TIME and pile[-1]._die_t > Zombie.SINK_TIME)
-	await ticks(315)
+	await ticks(int((Zombie.CORPSE_TIME + 0.25) * 60.0))
 	ok("and in the end they are gone", Zombie._corpses.is_empty() and not is_instance_valid(pile[-1]))
 
 

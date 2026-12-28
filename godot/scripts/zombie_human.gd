@@ -538,7 +538,7 @@ func lose_head() -> void:
 	mount.add_child(flesh)
 
 
-## Activate a client-side PhysicalBoneSimulator3D ragdoll on this zombie's skeleton.
+## Hand the body over to physics, as it is now. See zombie_ragdoll.gd.
 func start_ragdoll(params: Dictionary) -> bool:
 	if _dst == null or not Ragdoll.can_simulate():
 		return false
@@ -601,13 +601,13 @@ func head_position() -> Vector3:
 	if _dst == null:
 		return global_position + global_basis.y * 1.6
 	var idx := _dst.find_bone("Head")
-	var pose := _dst.get_bone_global_pose_no_override(idx) if has_ragdoll() and _ragdoll.is_simulating() else _dst.get_bone_global_pose(idx)
+	var pose := _dst.get_bone_global_pose(idx)
 	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
 
 
 func chest_position() -> Vector3:
 	var idx := _dst.find_bone("spine_03")
-	var pose := _dst.get_bone_global_pose_no_override(idx) if has_ragdoll() and _ragdoll.is_simulating() else _dst.get_bone_global_pose(idx)
+	var pose := _dst.get_bone_global_pose(idx)
 	return _dst.global_transform * pose.origin
 
 

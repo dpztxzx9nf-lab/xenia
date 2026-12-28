@@ -832,6 +832,8 @@ func _apply_look(heading: Vector3) -> void:
 	camera.look_at(camera.global_position + direction, _up)
 	if in_eye_view():
 		camera.rotate_object_local(Vector3.BACK, clampf(_tilt, -TILT_MOST, TILT_MOST) * shake)
+		if is_instance_valid(_view_preview):
+			camera.rotate_object_local(Vector3.BACK, float(_view_preview.view_roll) * shake)
 	if absf(_tech_roll + lean_roll) > 0.0001:
 		camera.rotate_object_local(Vector3.BACK, _tech_roll + lean_roll)
 	if target:

@@ -181,10 +181,10 @@ static func badge_text() -> String:
 
 
 ## Compact badge for the lobby join screen, the in-game settings pause, and the field HUD.
-static func show_join_badge(into: Node) -> void:
+static func show_join_badge(into: Node, at := Vector2(24, 18)) -> void:
 	if into == null:
 		return
-	_plant_chip(into, Vector2(24, 18), false)
+	_plant_chip(into, at, false)
 
 
 static func show_pause_badge(into: Node) -> void:

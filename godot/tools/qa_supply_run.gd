@@ -45,6 +45,8 @@ func _alone() -> void:
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(20)
+	if p.first_steps:
+		p.first_steps.skip()  # A new player hears of no run yet.
 	for i in p._packs.size():
 		p._send_to_sleep(i)
 		p._packs[i].rest = 999.0

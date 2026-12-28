@@ -23,6 +23,8 @@ const MOST_ZOOM := 14.0
 const DRAG := 6.0
 const HIT := 18.0
 const PIN := 10.0
+const DETAIL := 6.0  # From this zoom on there is room for the vaults, the free bases and what is parked.
+const CROWD := 40.0  # Pixels. What is this near to a place stands in one row under its badge.
 const NEAR := 26.0  # Pixels. Vehicles closer together than this share one row of markers.
 const INK := Color("FFF4D6")
 const PAPER := Color("141B22")
@@ -67,6 +69,9 @@ var _from := Vector2.ZERO
 var _lines: Array[Array] = []  # [points, kind]
 var _task := -1
 
+var _taken: Array[Rect2] = []  # Of the sheet, by what is already written or drawn there.
+var _badges: Dictionary[StringName, Vector2] = {}  # Where each place's badge is drawn.
+
 static var _picture: ImageTexture
 static var _strips: Array[PackedByteArray] = []
 
@@ -95,7 +100,7 @@ func _ready() -> void:
 		_lines.append([points, line["kind"]])
 	if _picture == null and DisplayServer.get_name() != "headless":
 		survey()
-	Heatmaps.attach_toggles(self, Vector2(40, 18))
+	Heatmaps.attach_toggles(self, Vector2(44, 44))
 	_show_heatmap_toggles()
 
 
@@ -224,7 +229,7 @@ func row_at(screen: Vector2) -> StringName:
 ## Bring a place to the middle of the flat map.
 func show_place(id: StringName) -> void:
 	_middle = Places.flat([id, 0.0, 0.0])
-	_zoom = maxf(_zoom, 3.0)
+	_zoom = maxf(_zoom, DETAIL)
 	_keep_inside()
 
 
@@ -235,7 +240,7 @@ func side_x() -> float:
 
 func _row(index: int) -> Rect2:
 	var x := side_x()
-	return Rect2(x - 12.0, _sheet.position.y + 125.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
+	return Rect2(x - 12.0, _sheet.position.y + 131.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
 
 
 ## Everything written on the map.
@@ -335,21 +340,13 @@ func _draw_sheet() -> void:
 		_text(_sheet, place_on(row[1]), row[0], 19, Color(INK, 0.92), true)
 	var me := player_spot()
 	_draw_hotspots()
-	for id in Places.PLACES:
-		_draw_place(id, me)
-	_draw_drop()
-	_draw_air_drop()
-	_draw_convoy()
-	_draw_flare()
-	_draw_public_event()
+	_draw_places(me)
 	_draw_bases()
-	_draw_extracts()
-	_draw_kits()
 	_draw_vaults()
 	_draw_drains()
-	_draw_raids()
-	_draw_pings()
 	_draw_vehicles()
+	_draw_events()
+	_draw_pings()
 	if me.is_finite():
 		var at := place_on(me)
 		var nose: Vector3 = player_nose()
@@ -395,44 +392,14 @@ func _draw_pings() -> void:
 		_sheet.draw_circle(at, 5.5, tint, true, -1.0, true)
 
 
-func _draw_raids() -> void:
-	for spot in raid_spots():
-		var at := place_on(spot)
-		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
-		_sheet.draw_circle(at, 8.5, Pins.RAID, true, -1.0, true)
-		_text(_sheet, at + Vector2(12, 4), "RAID", 13, Color("FFC2A8"), false)
-
-
-func _draw_extracts() -> void:
-	for spot in extract_spots():
-		var at := place_on(spot)
-		_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
-		_sheet.draw_circle(at, 8.5, Pins.EXTRACT, true, -1.0, true)
-		_text(_sheet, at + Vector2(12, 4), "EXTRACT", 13, Color("B8F4FF"), false)
-
-
-func _draw_kits() -> void:
-	for row in kit_rows():
-		var at := place_on(row["at"])
-		_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
-		_sheet.draw_circle(at, 7.5, row["tint"], true, -1.0, true)
-		_text(_sheet, at + Vector2(14, 4), "%s  ·  %s" % [row["name"], row["note"]] if row["mine"] else "KIT", 15 if row["mine"] else 13, row["tint"], false)
-
-
 func _draw_vaults() -> void:
-	# Closer in there is room for what each one is called.
-	var close := _zoom >= 3.0
+	if _zoom < DETAIL:
+		return
 	for row in vault_rows():
 		var at := place_on(row["at"])
-		if close:
-			Pins.hatch(_sheet, at, 9.0, row["tint"])
-			_text(_sheet, at + Vector2(15, -1), String(row["name"]).to_upper(), 13, INK, false)
-			_text(_sheet, at + Vector2(15, 13), row["status"], 12, row["tint"], false)
-		else:
-			# From further off it stands below the badge of its place, not on top of it.
-			at += Vector2(0, 25)
-			Pins.hatch(_sheet, at, 5.5, row["tint"])
-			_text(_sheet, at + Vector2(12, 4), row["status"], 12, row["tint"], false)
+		Pins.hatch(_sheet, at, 9.0, row["tint"])
+		_taken.append(Rect2(at, Vector2.ZERO).grow(9.0))
+		_write(at, "%s  ·  %s" % [String(row["name"]).to_upper(), row["status"]], 13, (row["tint"] as Color).lightened(0.4), 15.0)
 
 
 func _draw_drains() -> void:
@@ -448,15 +415,18 @@ func _draw_drains() -> void:
 func _draw_bases() -> void:
 	var font := get_theme_default_font()
 	for row in base_marks():
+		if not row["claimed"] and _zoom < DETAIL:
+			continue
 		var spot := place_on(row["at"])
 		var at := spot
 		# A base stands beside the place it belongs to. From afar it steps aside, down and to the
 		# left, where the places do not write.
-		if _zoom <= 6.0:
+		if _zoom <= DETAIL:
 			at += Vector2(-26, 24)
 			_sheet.draw_line(spot, at, Color(row["tint"], 0.8), 1.5, true)
+		_taken.append(Rect2(at, Vector2.ZERO).grow(8.0))
 		Pins.base_sign(_sheet, at, 8.0 if row["claimed"] else 6.0, row)
-		if not row["claimed"] and _zoom <= 6.0:
+		if not row["claimed"] and _zoom <= DETAIL:
 			continue
 		var y := 2.0
 		for line: Array in [[row["name"], 13, (row["tint"] as Color).lightened(0.35)], [row["status"], 12, INK if row["claimed"] else DIM]]:
@@ -465,72 +435,102 @@ func _draw_bases() -> void:
 			y += 14.0
 
 
-func _draw_public_event() -> void:
-	var spot := event_spot()
-	if not spot.is_finite():
-		return
-	var at := place_on(spot)
-	_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
-	_sheet.draw_circle(at, 8.5, Color("FFB03A"), true, -1.0, true)
-	_text(_sheet, at + Vector2(12, 4), "EVENT", 13, Color("FFD2A8"), false)
+## The badges first, so that no name is written over one, and then each name on a side with room.
+func _draw_places(me: Vector2) -> void:
+	_taken.clear()
+	_badges.clear()
+	if me.is_finite():
+		_taken.append(Rect2(place_on(me), Vector2.ZERO).grow(19.0))
+	for id in Places.PLACES:
+		var at := place_on(Places.flat([id, 0.0, 0.0]))
+		# Step aside for the player's own marker.
+		if me.is_finite() and place_on(me).distance_to(at) < 30.0:
+			_sheet.draw_line(at, at + Vector2(-34, -20), Color(INK, 0.8), 1.5, true)
+			at += Vector2(-34, -20)
+		_badges[id] = at
+		_taken.append(Rect2(at, Vector2.ZERO).grow(16.0))
+	for id in Places.PLACES:
+		var look := Places.PLACES[id]
+		var at := _badges[id]
+		var way := waypoint_at(id)
+		if way != "":
+			_sheet.draw_circle(at, 15.0, OPEN if is_open(way) else Color(DIM, 0.8), false, 2.4, true)
+		Signs.badge(_sheet, look["icon"], at, look["tint"])
+		_write(at, String(look["name"]).to_upper(), 15, (look["tint"] as Color).lightened(0.3), 22.0, true)
 
 
-func _draw_drop() -> void:
-	var spot := drop_spot()
-	if not spot.is_finite():
-		return
-	var at := place_on(spot)
-	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
-	_sheet.draw_circle(at, 8.0, Color("FF8A2A"), true, -1.0, true)
-	_text(_sheet, at + Vector2(12, 4), "DROP", 13, Color("FFD2A8"), false)
+## Beside `at`, on the first side where nothing is written yet: right, left, over it or under it.
+## With no room anywhere it is left out, unless it `must` be there. False if it was.
+func _write(at: Vector2, text: String, size_px: int, tint: Color, off: float, must := false) -> bool:
+	var wide := get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x
+	var up := size_px * 0.36
+	var room := Rect2(Vector2.ZERO, _sheet.size)
+	var first := Vector2(off, up)
+	for from: Vector2 in [first, Vector2(-off - wide, up), Vector2(-wide * 0.5, -off), Vector2(-wide * 0.5, off + size_px)]:
+		var box := Rect2(at + from - Vector2(3, size_px - 1), Vector2(wide + 6, size_px + 2))
+		if room.encloses(box) and not _taken.any(func(other: Rect2) -> bool: return other.intersects(box)):
+			_taken.append(box)
+			_text(_sheet, at + from, text, size_px, tint, false)
+			return true
+	if must:
+		_taken.append(Rect2(at + first - Vector2(3, size_px - 1), Vector2(wide + 6, size_px + 2)))
+		_text(_sheet, at + first, text, size_px, tint, false)
+	return must
 
 
-func _draw_air_drop() -> void:
-	var spot := air_drop_spot()
-	if not spot.is_finite():
-		return
-	var at := place_on(spot)
-	_sheet.draw_circle(at, 12.0, Color("141B22"), true, -1.0, true)
-	_sheet.draw_circle(at, 8.5, Color("FF8A2A"), true, -1.0, true)
-	_text(_sheet, at + Vector2(12, 4), "SUPPLY DROP", 13, Color("FFD2A8"), false)
+func _place_near(at: Vector2) -> StringName:
+	for id in Places.PLACES:
+		if place_on(Places.flat([id, 0.0, 0.0])).distance_to(at) < CROWD:
+			return id
+	return &""
 
 
-func _draw_convoy() -> void:
-	var spot := convoy_spot()
-	if not spot.is_finite():
-		return
-	var at := place_on(spot)
-	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
-	_sheet.draw_circle(at, 8.0, Color("E23A3A"), true, -1.0, true)
-	_text(_sheet, at + Vector2(12, 4), "CONVOY", 13, Color("FFB0A8"), false)
+## Everything going on now, what matters most first: {at, word, tint, mine}.
+func event_rows() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var kits := kit_rows()
+	for row in kits:
+		if row["mine"]:
+			rows.append({"at": row["at"], "word": "%s  ·  %s" % [row["name"], row["note"]], "tint": row["tint"], "mine": true})
+	for spot in raid_spots():
+		rows.append({"at": spot, "word": "RAID", "tint": Pins.RAID})
+	for spot in extract_spots():
+		rows.append({"at": spot, "word": "EXTRACT", "tint": Pins.EXTRACT})
+	for row: Array in [[event_spot(), "EVENT", "FFB03A"], [air_drop_spot(), "SUPPLY DROP", "FF8A2A"], [drop_spot(), "DROP", "FF8A2A"], [convoy_spot(), "CONVOY", "E23A3A"], [flare_spot(), "FLARE", "FF3A1A"]]:
+		if (row[0] as Vector2).is_finite():
+			rows.append({"at": row[0], "word": row[1], "tint": Color(row[2])})
+	for row in kits:
+		if not row["mine"]:
+			rows.append({"at": row["at"], "word": "KIT", "tint": row["tint"]})
+	return rows
 
 
-func _draw_flare() -> void:
-	var spot := flare_spot()
-	if not spot.is_finite():
-		return
-	var at := place_on(spot)
-	_sheet.draw_circle(at, 11.0, Color("141B22"), true, -1.0, true)
-	_sheet.draw_circle(at, 8.0, Color("FF3A1A"), true, -1.0, true)
-	_text(_sheet, at + Vector2(12, 4), "FLARE", 13, Color("FFB0A8"), false)
+## At a place they stand side by side under its badge, so that none covers another.
+func _draw_events() -> void:
+	var groups: Dictionary[StringName, Array] = {}
+	for row in event_rows():
+		var at := place_on(row["at"])
+		var near := _place_near(at) if _zoom < DETAIL else &""
+		if near != &"":
+			groups.get_or_add(near, []).append(row)
+			continue
+		_dot(at, row["tint"])
+		_write(at, row["word"], 15 if row.has("mine") else 13, (row["tint"] as Color).lightened(0.4), 14.0, row.has("mine"))
+	for id in groups:
+		var foot := _badges[id] + Vector2(0, 27)
+		var words: PackedStringArray = []
+		for i in groups[id].size():
+			var row: Dictionary = groups[id][i]
+			_dot(foot + Vector2(i * 17.0, 0), row["tint"])
+			if row["word"] not in words:
+				words.append(row["word"])
+		_write(foot + Vector2((groups[id].size() - 1) * 17.0, 0), "  ·  ".join(words), 13, INK, 13.0)
 
 
-func _draw_place(id: StringName, me: Vector2) -> void:
-	var look := Places.PLACES[id]
-	var spot := Places.flat([id, 0.0, 0.0])
-	var at := place_on(spot)
-	# Step aside for the player's own marker.
-	if me.is_finite() and place_on(me).distance_to(at) < 30.0:
-		_sheet.draw_line(at, at + Vector2(-34, -20), Color(INK, 0.8), 1.5, true)
-		at += Vector2(-34, -20)
-	var way := waypoint_at(id)
-	if way != "":
-		_sheet.draw_circle(at, 15.0, OPEN if is_open(way) else Color(DIM, 0.8), false, 2.4, true)
-	Signs.badge(_sheet, look["icon"], at, look["tint"])
-	var named := String(look["name"]).to_upper()
-	var wide := get_theme_default_font().get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var right := at.x + 22.0 + wide < _sheet.size.x and at.x > place_on(me).x - 40.0 if me.is_finite() else true
-	_text(_sheet, at + Vector2(22.0 if right else -22.0 - wide, 5.0), named, 15, (look["tint"] as Color).lightened(0.3), false)
+func _dot(at: Vector2, tint: Color) -> void:
+	_sheet.draw_circle(at, 9.5, PAPER, true, -1.0, true)
+	_sheet.draw_circle(at, 6.5, tint, true, -1.0, true)
+	_taken.append(Rect2(at, Vector2.ZERO).grow(9.0))
 
 
 func _draw_waypoint(me: Vector2) -> void:
@@ -567,6 +567,8 @@ func _draw_vehicles() -> void:
 		(home[1] as Array).append(buggy)
 	for row in rows:
 		var parked: Array = row[1]
+		if _zoom < DETAIL and _place_near(row[0]) != &"":
+			continue
 		if parked.size() == 1:
 			var nose: Vector3 = -parked[0].global_basis.z
 			_marker(_sheet, row[0], Vector2(nose.x, nose.z), VEHICLE, 9.0)
@@ -590,10 +592,10 @@ func _draw_side() -> void:
 	_text(_side, Vector2(x, y + 32), Weekly.badge_text(), 13, Weekly.tint_now(), false)
 	var me := player_spot()
 	if me.is_finite():
-		_text(_side, Vector2(x, y + 50), Places.title_at(me.x, me.y), 19, HERE, false)
+		_text(_side, Vector2(x, y + 58), Places.title_at(me.x, me.y), 19, HERE, false)
 	if zone:
-		_text(_side, Vector2(x, y + 76), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
-	y += 122.0
+		_text(_side, Vector2(x, y + 82), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
+	y += 128.0
 	for id in Places.PLACES:
 		var look := Places.PLACES[id]
 		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])
@@ -623,6 +625,9 @@ func _draw_side() -> void:
 		var shown: bool = drains.pins_shown
 		Pins.drain(_side, Vector2(x + 12, y + 53), 6.0, drains.TINT if shown else DIM)
 		_text(_side, Vector2(x + 26, y + 58), "Storm drains found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
+		y += 25.0
+	if flat and _zoom < DETAIL:
+		_text(_side, Vector2(x, y + 58), "Zoom in for vaults, bases and parked vehicles", 14, DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
 	_text(_side, Vector2(x, foot - 26), "CLICK  Travel / waypoint      RIGHT CLICK  Clear", 14, DIM, false)

@@ -22,6 +22,7 @@ const SAVES := {
 	"throwables": preload("res://scripts/throwables/throwables_save.gd"),
 	"vaults": preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd"),
 	"drains": preload("res://scripts/world_gen/storm_drains/drain_save.gd"),
+	"steps": preload("res://scripts/hud/first_steps.gd"),
 }
 const SKILLS := "user://qa_core_loop_skills.json"
 const BUILDS := "user://qa_core_loop_builds.cfg"

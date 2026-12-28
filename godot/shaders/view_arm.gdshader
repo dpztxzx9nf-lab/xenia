@@ -6,10 +6,15 @@ uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic;
 // Bare skin fades to the hand's plain color as it reaches the hand.
 uniform vec4 skin : source_color = vec4(1.0);
+// A loose sleeve this close to the eye hides what the hands do, so it is taken in: how wide it
+// is past the cuff, and the middle of the arm it is drawn in toward.
+uniform float slim = 1.0;
+uniform vec2 middle = vec2(0.0);
 varying float height;
 
 void vertex() {
 	height = VERTEX.y;
+	VERTEX.xz = middle + (VERTEX.xz - middle) * mix(slim, mix(slim, 1.0, 0.8), smoothstep(-0.16, -0.05, height));
 	VERTEX = bend(VERTEX, height);
 	NORMAL = normalize(bend(NORMAL, height));
 	TANGENT = normalize(bend(TANGENT, height));

@@ -157,6 +157,8 @@ func _ride(here: int, dest: int) -> void:
 			hud.toast("Step off and set the crate down first", RED)
 		return
 	busy = true
+	if hud:
+		hud.hold_ride()
 	_answer = {}
 	_player.overlay_locked = true
 	view.swing(here, true)

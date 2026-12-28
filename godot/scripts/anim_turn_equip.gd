@@ -1,6 +1,6 @@
 extends RefCounted
-## Standing turn-in-place footwork, weapon draw/holster arcs and extra third-person reload
-## readability for the player body (mockup_human.gd). Kept apart from the body script so the
+## Standing turn-in-place footwork, and weapon draw/holster arcs
+## for the player body (mockup_human.gd). Kept apart from the body script so the
 ## body only asks it for a few numbers and applies them.
 ##
 ## Turn in place: the body node always faces the aim, so shots never wait for a turn. While
@@ -173,41 +173,3 @@ func settle() -> float:
 		return 0.0
 	var u := clampf(swap_t / SWAP_TIME, 0.0, 1.0)
 	return sin(clampf((u - 0.72) / 0.28, 0.0, 1.0) * PI)
-
-
-# --- Reload readability ----------------------------------------------------------------
-
-## Extra roll of a long gun while reloading, in radians, on top of the gun's own cant.
-static func reload_roll(phase: float) -> float:
-	return 0.16 * WeaponHandling.reload_weight(phase)
-
-
-## Extra nose-down tilt of a long gun while reloading, in radians.
-static func reload_drop(phase: float) -> float:
-	return 0.10 * WeaponHandling.reload_weight(phase)
-
-
-## How far the support hand goes toward the belt pouch on a shotgun shell reload, where the
-## hand otherwise stays at the loading port the whole time.
-static func shell_belt(phase: float, kind: String) -> float:
-	if phase < 0.0 or String(WeaponHandling.DEFS.get(kind, {}).get("style", "")) != "shells":
-		return 0.0
-	var loads: Array = WeaponHandling.plan(kind, false).get("loads", [])
-	if loads.size() < 3:
-		return 0.0
-	var from := float(loads[0])
-	var step := float(loads[1])
-	var count := int(loads[2])
-	if phase < from:
-		return smoothstep(0.0, 0.05, phase) * (1.0 - smoothstep(from - 0.05, from, phase))
-	if phase > from + step * float(count):
-		return 0.0
-	var within := fposmod(phase - from, step) / maxf(step, 0.001)
-	return 0.85 * smoothstep(0.55, 0.75, within) * (1.0 - smoothstep(0.8, 0.98, within))
-
-
-## A short pulse near the end of the reload for the hand that works the bolt, slide or pump.
-static func rack_pulse(phase: float) -> float:
-	if phase < 0.0:
-		return 0.0
-	return smoothstep(0.80, 0.88, phase) * (1.0 - smoothstep(0.90, 0.98, phase))

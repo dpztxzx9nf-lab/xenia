@@ -68,6 +68,7 @@ const TacticalCallouts := preload("res://scripts/comms/tactical_callouts.gd")
 const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
 const BallisticsManager := preload("res://scripts/ballistics/ballistics_manager.gd")
 const WorldHud := preload("res://scripts/hud/world_hud.gd")
+const FirstSteps := preload("res://scripts/hud/first_steps.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -228,6 +229,7 @@ var _skill_foundry := 0
 var _skill_seeded := false
 var _skill_public := false
 var hud: WorldHud
+var first_steps: Node  # Only for a new player.
 
 
 func _ready() -> void:
@@ -303,6 +305,9 @@ func _ready() -> void:
 		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 	hud = WorldHud.boot(self)
+	first_steps = FirstSteps.boot(self)
+	if first_steps:
+		add_child(first_steps)
 	_culler = preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player)
 	add_child(_culler)
 	add_child(preload("res://scripts/hud/idle_layers.gd").new())

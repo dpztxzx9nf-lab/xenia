@@ -289,8 +289,6 @@ func _begin_round(bout: Dictionary) -> void:
 				var row := Site.AWAY if half == 1 else Site.HOME
 				at = row[taken[half] % row.size()]
 				taken[half] += 1
-				if half == 0 and taken[0] > Site.HOME.size():
-					at += Vector2(1.6, 0.0)  # A second row of those who are hunted.
 			_put(id, who, Site.spot(at, 0.05), Site.middle())
 		else:
 			_put(id, who, who["home"], bout["at"])

@@ -607,7 +607,7 @@ func _draw_side() -> void:
 	for id in Places.PLACES:
 		var look := Places.PLACES[id]
 		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])
-		_text(_side, Vector2(x + 34, y + 1), look["name"], 17, INK, false)
+		_text(_side, Vector2(x + 34, y + 1), Places.map_name(id), 17, INK, false)
 		var way := waypoint_at(id)
 		_text(_side, Vector2(x + 34, y + 19), place_note(id), 13, OPEN if way != "" and is_open(way) else DIM, false)
 		y += ROW

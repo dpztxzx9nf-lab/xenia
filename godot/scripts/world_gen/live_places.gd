@@ -161,6 +161,12 @@ static var _camp := Vector3.INF
 static var _stood: Dictionary[Vector2, float] = {}  # The ground never changes, and the same places are asked for every frame.
 
 
+## Its name where a map has no room to mark The Pit apart from the middle of Main Town.
+static func map_name(id: StringName) -> String:
+	var named: String = PLACES[id]["name"]
+	return named + "  ·  The Pit" if id == PIT[0] else named
+
+
 ## The one description of the ground that everything in this process shares.
 static func field() -> WorldField:
 	if _field == null:

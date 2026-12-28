@@ -1062,7 +1062,7 @@ func _draw_signs() -> void:
 	for id: StringName in [hovered, map.selected]:
 		if id != &"" and _seen(_places[id]):
 			var tint: Color = Places.PLACES[id]["tint"]
-			_plate(_places[id], Places.PLACES[id]["name"], map.place_note(id), tint, Pins.SLATE, "", true)
+			_plate(_places[id], Places.map_name(id), map.place_note(id), tint, Pins.SLATE, "", true)
 		if map.selected == hovered:
 			break
 	var kits := map.kit_rows()
@@ -1087,7 +1087,7 @@ func _draw_signs() -> void:
 	for id in _places:
 		if id != hovered and id != map.selected and _seen(_places[id]):
 			var look := Places.PLACES[id]
-			_plate(_places[id], look["name"], "", Pins.SLATE, (look["tint"] as Color).lightened(0.25), look["icon"], false)
+			_plate(_places[id], Places.map_name(id), "", Pins.SLATE, (look["tint"] as Color).lightened(0.25), look["icon"], false)
 	var vaults := map.vault_rows()
 	for i in mini(_vaults.size(), vaults.size()):
 		if _seen(_vaults[i]):

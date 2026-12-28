@@ -1722,7 +1722,7 @@ func _update_net_label() -> void:
 	if _net_label == null:
 		return
 	if not Net.is_online():
-		_net_label.text = "SOLO    %s" % Net.status.to_upper() if Net.status.begins_with("That world") else ""
+		_net_label.text = "RECONNECTING" if Net.rejoin.going else ("SOLO    %s" % Net.status.to_upper() if Net.status.begins_with("That world") else "")
 	else:
 		var others := Net.peer_count()
 		_net_label.text = "ONLINE WORLD    " + ("YOU ARE THE ONLY SURVIVOR HERE" if others == 0 else "%d SURVIVORS HERE" % (others + 1))

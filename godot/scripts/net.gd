@@ -20,6 +20,7 @@ const DEDICATED_TIMEOUT := 2.8
 ## The link is kept by its own thread until this many frames in a row went by without a stall.
 const CALM_FRAMES := 60
 const CALM_FRAME := 0.2
+const COMING_BACK := "Connection lost. Getting you back online..."
 const ON_YOUR_OWN := "Connection lost. Press PLAY in the lobby to go back online."
 
 var relay_url := DEFAULT_RELAY
@@ -52,6 +53,8 @@ var _try_dedicated := false
 var _dedicated_failed := false
 var _auth_sent := false
 var _look_provider: Callable
+var _only_dedicated := false  # Rather nowhere than on the relay.
+var rejoin := preload("res://scripts/rejoin.gd").new()
 var _world_open := false  # The world that was joined stands. Only its first frames are left to stall.
 var _calm := 0
 
@@ -64,6 +67,7 @@ var label := ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(rejoin)
 	_link.connected.connect(_on_dedicated_socket)
 	_link.disconnected.connect(_on_dedicated_lost)
 	_link.received.connect(_on_dedicated_packet)
@@ -140,8 +144,9 @@ func set_look_provider(provider: Callable) -> void:
 
 # Connect to the shared globe world. entered(true) when in, entered(false) if the
 # dedicated server and the relay cannot be reached (the game then plays solo).
-func enter_shared() -> void:
+func enter_shared(only_dedicated := false) -> void:
 	leave()
+	_only_dedicated = only_dedicated
 	_offline_play = false
 	_dedicated_failed = false
 	world = SHARED_WORLD
@@ -289,6 +294,9 @@ func _fallback_from_dedicated() -> void:
 	_try_dedicated = false
 	_dedicated_failed = true
 	using_dedicated = false
+	if _only_dedicated:
+		_finish_offline()
+		return
 	status = "Dedicated world unavailable. Trying the relay..."
 	status_changed.emit()
 	_connect_world(SHARED_WORLD, "shared")
@@ -327,7 +335,7 @@ func _process(delta: float) -> void:
 			connected = false
 			peers.clear()
 			status = "Disconnected from the online world."
-			Boot.show_server_notice(ON_YOUR_OWN, 8.0)
+			_say_lost(false)
 			status_changed.emit()
 			peer_left.emit()
 
@@ -364,10 +372,18 @@ func _on_dedicated_lost(_who: ENetPacketPeer) -> void:
 		using_dedicated = false
 		peers.clear()
 		status = "Disconnected from the online world."
-		Boot.show_server_notice("The online world restarted. Press PLAY in the lobby to go back." if _restart_told else ON_YOUR_OWN, 8.0)
-		_restart_told = false
+		_say_lost(true)
 		status_changed.emit()
 		peer_left.emit()
+
+
+func _say_lost(dedicated: bool) -> void:
+	var restarted := _restart_told
+	_restart_told = false
+	if world == SHARED_WORLD and rejoin.lost(dedicated):
+		Boot.show_server_notice("The online world is restarting. You go back in by yourself." if restarted else COMING_BACK, 12.0)
+	else:
+		Boot.show_server_notice("The online world restarted. Press PLAY in the lobby to go back." if restarted else ON_YOUR_OWN, 8.0)
 
 
 func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
@@ -398,11 +414,14 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 					var id := int(row.get("id", 0))
 					peers[id] = true
 					peer_names[id] = String(row.get("name", "FRIEND"))
-					if typeof(row.get("look", {})) == TYPE_DICTIONARY:
+					if typeof(row.get("look", {})) == TYPE_DICTIONARY and not rejoin.going:
 						message.emit(id, {"t": "look", "look": row.get("look", {})})
 			status = "Online."
 			status_changed.emit()
-			world_event.emit(data)
+			# While going back in, the world on the screen is still the solo one. It must not move its
+			# player to where the server says, as it may have to go on.
+			if not rejoin.going:
+				world_event.emit(data)
 			entered.emit(true)
 		"peer":
 			var id := int(data.get("id", 0))
@@ -494,5 +513,5 @@ func _handle(data: Dictionary) -> void:
 			entered.emit(false)
 		"msg":
 			var inner = data.get("data", {})
-			if typeof(inner) == TYPE_DICTIONARY:
+			if typeof(inner) == TYPE_DICTIONARY and not rejoin.going:
 				message.emit(int(data.get("from", 0)), inner)

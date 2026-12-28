@@ -27,12 +27,17 @@ const SCORE_SIZE := Vector2(7.6, 2.3)
 
 const STAYS := 34.0  # Whoever goes further from the middle than this has left the board.
 
-## Where the two sides start, and where everybody does when there are none.
-const HOME: Array[Vector2] = [Vector2(-11.9, -0.8), Vector2(-11.9, -4.2), Vector2(-11.9, 2.6), Vector2(-11.9, -7.4)]
-const AWAY: Array[Vector2] = [Vector2(11.9, -0.8), Vector2(11.9, 2.6), Vector2(11.9, -4.2), Vector2(11.9, -7.4)]
+## Where the two sides start, and where everybody does when there are none. Whoever stands here and
+## looks at the middle has room behind them for the camera, or they would not see themselves.
+## The hunted all start at HOME, up to seven of them.
+const HOME: Array[Vector2] = [
+	Vector2(-10.2, -0.8), Vector2(-10.2, -4.2), Vector2(-10.2, 2.6), Vector2(-10.2, -6.4),
+	Vector2(-10.2, 5.0), Vector2(-10.2, -2.5), Vector2(-10.2, 0.9),
+]
+const AWAY: Array[Vector2] = [Vector2(10.2, -0.8), Vector2(10.2, 2.6), Vector2(10.2, -4.2), Vector2(10.2, -6.4)]
 const ALL: Array[Vector2] = [
-	Vector2(-11.9, -7.8), Vector2(11.9, 6.2), Vector2(11.9, -7.8), Vector2(-11.9, 6.2),
-	Vector2(-3.4, -7.8), Vector2(3.4, 6.2), Vector2(12.0, -0.8), Vector2(-12.0, -0.8),
+	Vector2(-10.2, -6.4), Vector2(10.2, 5.0), Vector2(10.2, -6.4), Vector2(-10.2, 5.0),
+	Vector2(-2.2, -6.2), Vector2(2.2, 4.6), Vector2(10.2, -0.8), Vector2(-10.2, -0.8),
 ]
 ## Where those are put who stand on the floor when a match begins: the front stand, by the rail.
 const SEATS: Array[Vector2] = [

@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Everything is drawn by one control, so there is nothing to lay out and little to pay for.
 
 const Prefs := preload("res://scripts/hud_preferences.gd")
+const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const PLATE := Color(0.045, 0.07, 0.10, 0.72)  # As in hud_backing.gd.
 const PLATE_DARK := Color(0.045, 0.07, 0.10, 0.90)
@@ -23,9 +24,10 @@ const DIAL_SWEEP := 1.5 * PI
 const DIAL_NOTCHES := 18
 const GROUND_NAMES := {"asphalt": "ASPHALT", "dirt": "DIRT", "sand": "SAND", "grass": "GRASS", "rock": "ROCK"}
 const TITLE := 26.0  # The strip across the card with the name of the vehicle.
-const MENU := Vector2(330, 236)
+const MENU := Vector2(360, 274)
 const HINT_TIME := 7.0
 const NOTE_TIME := 1.8
+const SONG_TIME := 8.0
 
 var buggy: Node3D
 var is_open := false  # The dashboard menu.
@@ -38,6 +40,8 @@ var _seat := -1
 var _hints := 0.0
 var _note := ""
 var _note_left := 0.0
+var _song: Array[String] = []  # What the radio plays, shown for a moment when it changes.
+var _song_left := 0.0
 var _seat_flash := 0.0
 var _menu_at := Vector2.INF
 var _menu_grow := 0.0
@@ -119,7 +123,7 @@ func close() -> void:
 
 
 func step(by: int) -> void:
-	row = posmod(row + by, 4)
+	row = posmod(row + by, buggy.dash_options(_seat).size())
 	WorldSfx.play_2d("ui_hover", -14.0)
 
 
@@ -149,6 +153,13 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_hints = maxf(0.0, _hints - delta)
 	_note_left = maxf(0.0, _note_left - delta)
+	var playing: Array[String] = []
+	if _seat >= 0:
+		playing = buggy.now_playing()
+	if playing != _song:
+		_song = playing
+		_song_left = SONG_TIME if buggy.radio_on else 0.0
+	_song_left = maxf(0.0, _song_left - delta)
 	_seat_flash = maxf(0.0, _seat_flash - delta * 1.6)
 	_menu_grow = move_toward(_menu_grow, 1.0 if is_open else 0.0, delta * 9.0)
 	if _seat >= 0:
@@ -172,6 +183,7 @@ func _word_keys() -> void:
 	var dash := ["X" if _with_pad else "F", "DASHBOARD"]
 	_dash_list = [dash]
 	_hint_list = [dash, [_key("toggle_camera_view"), "VIEW"]]
+	_hint_list.append(["DOWN" if _with_pad else "N", "RADIO"])
 	if buggy.seat_count() > 1:
 		_hint_list.push_front(["Y" if _with_pad else "1  2", "SEATS"])
 	_card_list = [["RIGHT" if _with_pad else "L", "Lights"]]
@@ -203,6 +215,8 @@ func _draw_all() -> void:
 	else:
 		_draw_card(screen)
 		_draw_seat_card(screen)
+		if _song_left > 0.0 and _menu_grow <= 0.0 and not _song.is_empty():
+			_draw_song(screen)
 		if _menu_grow > 0.0:
 			_draw_menu(screen, size)
 		else:
@@ -296,6 +310,22 @@ func _draw_card(screen: Vector2) -> void:
 	# Keys.
 	_face.draw_rect(Rect2(x, y + 165, right - x, 1), TRACK)
 	_card_keys(Rect2(x, y + 166, right - x, CARD.y - TITLE - 166))
+
+
+## Over the driving card: the station, the song and who made it.
+func _draw_song(screen: Vector2) -> void:
+	var fade := minf(1.0, minf(_song_left, SONG_TIME - _song_left + 0.2) * 3.0)
+	var box := Rect2((screen - Vector2(CARD.x + 24.0, CARD.y + 20.0 + 64.0)).round(), Vector2(CARD.x, 56))
+	_plate(box, Color(PLATE, PLATE.a * fade))
+	var tone: Color = Stations.LIST[buggy.station]["tone"]
+	_plate(Rect2(box.position + Vector2(12, 10), Vector2(4, 36)), Color(tone, fade), 2)
+	_text(box.position + Vector2(26, 23), Stations.label(buggy.station), 13, Color(tone, fade))
+	# While the host talks there is no song, only the station's own name.
+	var line := _song[1] if _song[0] == Stations.LIST[buggy.station]["name"] else _song[0] + "  -  " + _song[1]
+	var size := 17
+	while size > 11 and _wide(line, size, _bold) > box.size.x - 40:
+		size -= 1
+	_text(box.position + Vector2(26, 45), line.left(64), size, Color(CREAM, fade))
 
 
 ## The revs round the gear, with the redline marked in red. It turns red as they reach it.

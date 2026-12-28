@@ -2,6 +2,7 @@ extends Node3D
 ## What the player on this computer sees and presses while on board: the view from the seat, a
 ## chase view, and the driving and dashboard controls. drivable_buggy.gd makes one when needed.
 
+const RadioDial := preload("res://scripts/radio/radio_wheel.gd")
 const Hands := preload("res://scripts/vehicles/vehicle_hands.gd")
 const REST_PITCH := -0.13
 const MOUSE_SENSITIVITY := 0.0025  # As in orbit_camera.gd.
@@ -232,7 +233,7 @@ func _show_body() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not controls_free():
+	if RadioDial.is_open or not controls_free():
 		return
 	if event is InputEventMouseMotion:
 		var motion: Vector2 = event.screen_relative
@@ -297,6 +298,8 @@ func _seat_keys(event: InputEvent, key: int, pad: int) -> bool:
 			buggy.exit_vehicle(player)
 	elif key == KEY_L or pad == JOY_BUTTON_DPAD_RIGHT:
 		buggy.cycle_lights(player)
+	elif pad == JOY_BUTTON_DPAD_DOWN:
+		get_tree().call_group(&"radio_set", &"hold_with_pad", event.device)
 	elif key == KEY_H or pad == JOY_BUTTON_DPAD_LEFT:
 		if driving:
 			buggy.honk()
@@ -325,7 +328,7 @@ func _look_with_pad(delta: float) -> void:
 		Input.get_action_raw_strength("pad_look_down") - Input.get_action_raw_strength("pad_look_up"))
 	var inner := clampf(float(Settings.get_value("pad_deadzone_min")), 0.0, 0.95)
 	var outer := clampf(float(Settings.get_value("pad_deadzone_max")), inner + 0.01, 1.0)
-	if not _pad_armed or not controls_free():
+	if not _pad_armed or RadioDial.is_open or not controls_free():
 		# A stick already held while climbing in must not swing the view.
 		_pad_armed = stick.length() <= inner
 		return

@@ -36,7 +36,7 @@ The Last Lighthouse, the ending. They weren't the dead. They were everyone who h
 Good morning, Free Valley. Gates are opening. Here's what you slept through. Nothing. Isn't that wonderful?
 It's morning on one oh seven one. Check your traps, check your fences, check on your neighbor.
 [day]
-It's daytime on Free Valley Radio. Best visibility you'll get. If you've a long trip to make, make it now.
+It's daytime on Free Valley Radio. Best visibility you'll get. If you have a long trip to make, make it now.
 [evening]
 This is the evening report. Daylight's nearly gone. If you're outside a wall, please be inside a wall.
 [night]

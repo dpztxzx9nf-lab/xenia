@@ -3,7 +3,10 @@ extends Node3D
 
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const FOLDER := "res://scripts/vehicles/audio/"
-const LOOPS: Array[String] = ["engine_0", "engine_1", "engine_2", "roll_asphalt", "roll_gravel", "brake", "skid", "wind", "radio"]
+const LOOPS: Array[String] = ["engine_0", "engine_1", "engine_2", "roll_asphalt", "roll_gravel", "brake", "skid", "wind"]
+const Tuner := preload("res://scripts/radio/radio_tuner.gd")
+const RADIO_REACH := 42.0
+const RADIO_DB := -7.0
 const QUIET := -60.0
 const NEAR := 5.0  # Closer than this, sounds stop getting louder.
 ## The rpm each class's three engine loops were made at, the same as in make_audio.py.
@@ -18,6 +21,8 @@ const TYRES := {
 
 ## Without a screen there is no one to hear the engine, the tyres or the wind.
 var silent: bool = WorldSfx.silent
+## The vehicle's radio.
+var radio := Tuner.new()
 var _loops: Dictionary = {}
 var _once := AudioStreamPlayer3D.new()
 var _knock := AudioStreamPlayer3D.new()
@@ -32,14 +37,16 @@ var _rub := 0.0
 
 
 func _ready() -> void:
+	radio.spatial = true
+	add_child(radio)
 	for title in LOOPS:
 		var voice := AudioStreamPlayer3D.new()
 		if not title.begins_with("engine"):
 			voice.stream = _looped(title)
 		voice.volume_db = QUIET
 		voice.unit_size = NEAR
-		voice.max_distance = 30.0 if title == "radio" else (45.0 if title.begins_with("roll") or title == "brake" else 90.0)
-		voice.bus = _bus("Music" if title == "radio" else "Effects")
+		voice.max_distance = 45.0 if title.begins_with("roll") or title == "brake" else 90.0
+		voice.bus = _bus("Effects")
 		add_child(voice)
 		_loops[title] = voice
 	_crank = load(FOLDER + "starter.wav")
@@ -77,7 +84,15 @@ func follow(buggy: Node3D) -> void:
 	_tyres(buggy, delta)
 	var pace: float = buggy.top_speed_share()
 	_level("wind", linear_to_db(maxf(pace * pace * 0.4, 0.001)), 0.8 + 0.5 * pace)
-	_level("radio", -12.0 if buggy.radio_on else QUIET, 1.0)
+	_play_radio(buggy)
+
+
+## Only a radio near enough to hear is worth fetching songs for.
+func _play_radio(buggy: Node3D) -> void:
+	var ear := get_viewport().get_camera_3d()
+	var near: bool = ear != null and ear.global_position.distance_to(global_position) < (RADIO_REACH if radio.is_on() else RADIO_REACH - 4.0)
+	radio.tune(buggy.station if buggy.radio_on and (near or buggy.local_seat() >= 0) else -1)
+	radio.level = _from_here(RADIO_DB)
 
 
 ## Three loops of the same engine, made idling, pulling and near its limit. Each is played at the speed
@@ -167,7 +182,7 @@ func land(speed: float) -> void:
 
 func _level(title: String, db: float, pitch: float) -> void:
 	var voice: AudioStreamPlayer3D = _loops[title]
-	var heard := db > QUIET + 1.0 and (not silent or title == "radio")
+	var heard := db > QUIET + 1.0 and not silent
 	if heard != voice.playing:
 		if heard:
 			voice.play()

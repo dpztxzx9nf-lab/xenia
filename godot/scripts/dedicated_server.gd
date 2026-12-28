@@ -26,6 +26,7 @@ const BunkerVaults := preload("res://scripts/world_gen/bunker_vaults/bunker_vaul
 const StormDrains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
+const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
 
 const PROTOCOL := 1
@@ -1325,6 +1326,12 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 			state["b"] = flags
 			if wish == "lock":
 				state["k"] = me if ((flags >> 1) & 1) == 1 else 0
+		_ when wish.begins_with("tune"):
+			var station := int(wish.substr(4))
+			if Highway.seat_of(state, me) < 0 or not RadioStations.known(station):
+				return
+			state["b"] = flags | 4
+			state["s"] = station
 		"fuel", "mend", "wrench":
 			# A driver's own game knows better. This is for one that nobody drives.
 			if int(seats[0]) != 0 or here.distance_to(there) > Sync.CARE_REACH:
@@ -1351,7 +1358,10 @@ func _accept_vehicle_ask(rec: Dictionary, data: Dictionary) -> void:
 		row["runner"] = 0
 	row["heard"] = Time.get_ticks_msec()
 	_buggies[id] = row
-	_mark_riders(id)
+	# The dashboard moves nobody. Putting riders back where the last state had them would jolt a
+	# driver whose own game is already further on.
+	if wish == "sit" or wish == "leave":
+		_mark_riders(id)
 	_link.broadcast(_buggy_packet(id, true), true)
 
 
@@ -1465,6 +1475,8 @@ func _pack_clean(clean: Dictionary) -> Dictionary:
 		packed["t"] = clean["t"]  # Blown tyres. Older games leave it out.
 	if clean.has("w"):
 		packed["w"] = clean["w"]
+	if clean.has("s"):
+		packed["s"] = clean["s"]  # The radio station.
 	return packed
 
 

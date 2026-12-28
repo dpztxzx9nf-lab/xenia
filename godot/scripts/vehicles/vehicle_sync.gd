@@ -6,6 +6,7 @@ extends Node
 ## same moment the lower player id keeps the seat. Passengers send requests to whoever runs it.
 
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
+const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const VERSION := 1
 const FUEL_MAX := 140.0  # A garage tank holds 40% more than the stock 100.
@@ -62,6 +63,8 @@ func _exit_tree() -> void:
 ## The id must be the same in every game. body_of(id) finds a player's node.
 func go_online(id: String, bodies: Callable) -> void:
 	vehicle_id = id
+	if not buggy.radio_on:
+		buggy.station = posmod(hash(id), Stations.LIST.size())
 	body_of = bodies
 	if not post.is_valid() and not Net.message.is_connected(receive):
 		Net.message.connect(receive)
@@ -285,6 +288,9 @@ func _hear_ask(from: int, wish: String) -> void:
 		"lights", "lock", "radio":
 			if who and buggy.seat_of(who) >= 0:
 				buggy.work(wish, from)
+		_ when wish.begins_with("tune"):
+			if who and buggy.seat_of(who) >= 0:
+				buggy.work(wish, from)
 		"fuel":
 			if who and who.global_position.distance_to(buggy.global_position) < CARE_REACH:
 				buggy.add_fuel(Condition.CAN)
@@ -391,7 +397,7 @@ static func checked(state: Dictionary) -> Dictionary:
 		var number: Variant = state.get(part[0])
 		if not _is_number(number, MAX_ID) or number < part[1] or number > part[2]:
 			return {}
-	for extra: String in ["x", "w", "c", "t"]:
+	for extra: String in ["x", "w", "c", "t", "s"]:
 		if state.has(extra) and (not _is_number(state[extra], 255.0) or state[extra] < 0):
 			return {}
 	if not state.get("g") is String or not state["g"] in GEARS:
@@ -421,6 +427,9 @@ static func checked(state: Dictionary) -> Dictionary:
 	# Blown tyres, one bit each. Older games leave the field out.
 	if state.has("t"):
 		clean["t"] = int(state["t"]) & 15
+	# The radio station. Older games leave it out, and one added later is left out here.
+	if state.has("s") and Stations.known(int(state["s"])):
+		clean["s"] = int(state["s"])
 	if state.get("_at") is float:
 		clean["_at"] = state["_at"]
 	return clean

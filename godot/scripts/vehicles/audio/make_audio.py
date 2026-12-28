@@ -148,46 +148,6 @@ def starter(rate=22050, seconds=0.75):
     save("starter.wav", sound * np.minimum(1, t / 0.01) * np.minimum(1, (seconds - t) / 0.08), rate, 0.75)
 
 
-def radio(rate=16000, tempo=112):
-    """Eight bars of an original easy tune, squeezed through a small dashboard speaker."""
-    beat = 60 / tempo
-    count = int(rate * beat * 32)
-    out = np.zeros(count)
-
-    def note(start, length, key, level, decay, bright):
-        size = int(rate * length * beat)
-        t = np.arange(size) / rate
-        tone = 440 * 2 ** ((key - 69) / 12)
-        wave_ = sum(np.sin(2 * np.pi * tone * k * t) * bright**k / k for k in range(1, 8) if tone * k < rate / 2)
-        wave_ *= np.exp(-t * decay) * np.minimum(1, t / 0.004) * np.minimum(1, (size - np.arange(size)) / 200)
-        at = (int(rate * start * beat) + np.arange(size)) % count
-        out[at] += wave_ * level
-
-    chords = [(57, 60, 64), (53, 57, 60), (48, 55, 64), (55, 59, 62)] * 2
-    tune = [76, None, 74, 72, None, 69, 72, None, 69, None, 72, 74, None, 72, 69, None,
-            67, None, 72, 76, None, 79, 76, None, 74, None, 71, 74, None, 71, 67, None,
-            76, None, 79, 81, None, 79, 76, None, 77, None, 76, 72, None, 69, 72, None,
-            76, None, 72, 67, None, 72, 76, None, 74, None, 79, 74, None, 71, 74, None]
-    for bar, chord in enumerate(chords):
-        for step in (0, 1.5, 2, 3.5):
-            note(bar * 4 + step, 0.9, chord[0] - 24 + (12 if step == 3.5 else 0), 0.6, 4, 0.7)
-        for step in (1, 2.5, 3):
-            for key in chord:
-                note(bar * 4 + step, 0.5, key, 0.17, 7, 0.8)
-    for i, key in enumerate(tune):
-        if key:
-            note(i * 0.5, 0.95, key, 0.30, 3.2, 0.62)
-    for i in range(64):
-        size = int(rate * (0.09 if i % 4 == 2 else 0.03))
-        t = np.arange(size) / rate
-        hit = RNG.standard_normal(size) * np.exp(-t * (38 if i % 4 == 2 else 120))
-        at = (int(rate * i * 0.5 * beat) + np.arange(size)) % count
-        out[at] += hit * (0.28 if i % 4 == 2 else 0.09)
-    spectrum = np.fft.rfft(np.tanh(out * 1.1))
-    spectrum *= band(260, 3400, 1.5)(np.fft.rfftfreq(count, 1 / rate))
-    save("radio.wav", np.fft.irfft(spectrum, count), rate, 0.75)
-
-
 if __name__ == "__main__":
     for name in ENGINES:
         engine(name)
@@ -198,4 +158,3 @@ if __name__ == "__main__":
     skid()
     wind()
     starter()
-    radio()

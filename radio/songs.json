@@ -1326,6 +1326,19 @@
   "gain": -7.4
  },
  {
+  "song": "cc62227",
+  "station": "dust",
+  "title": "Where the Moon Shines Bright",
+  "artist": "Kara Square",
+  "say": "Here's Kara Square, with Where the Moon Shines Bright.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/mindmapthat/62227",
+  "source": "https://ccmixter.org/content/mindmapthat/mindmapthat_-_Where_the_Moon_Shines_Bright_1.mp3",
+  "start": 0.65,
+  "seconds": 267.7,
+  "gain": -1.6
+ },
+ {
   "song": "cc28114",
   "station": "dust",
   "title": "The Remixin' Blues",
@@ -1352,6 +1365,19 @@
   "gain": -2.6
  },
  {
+  "song": "cc27041",
+  "station": "dust",
+  "title": "Whiskey Down (The Hidden Blues)",
+  "artist": "SackJo22",
+  "say": "Pull up a chair. Whiskey Down, by Sack Jo.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/SackJo22/27041",
+  "source": "https://ccmixter.org/content/SackJo22/SackJo22_-_Whiskey_Down_(The_Hidden_Blues).mp3",
+  "start": 0,
+  "seconds": 144.22,
+  "gain": -2.7
+ },
+ {
   "song": "cc60675",
   "station": "dust",
   "title": "Blue Sky Blues",
@@ -1376,6 +1402,19 @@
   "start": 6.94,
   "seconds": 197.24,
   "gain": 2.2
+ },
+ {
+  "song": "cc62725",
+  "station": "dust",
+  "title": "En Shenandoah",
+  "artist": "Down With Ben",
+  "say": "This is En Shenandoah, by Down With Ben.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/cuajitoben/62725",
+  "source": "https://ccmixter.org/content/cuajitoben/cuajitoben_-_En_Shenandoah.mp3",
+  "start": 0,
+  "seconds": 238.92,
+  "gain": -1.4
  },
  {
   "song": "cc30468",
@@ -1417,17 +1456,30 @@
   "gain": -5.6
  },
  {
-  "song": "cc39470",
+  "song": "cc58898",
   "station": "dust",
-  "title": "Mock the Afflicted",
-  "artist": "Hans Atom",
-  "say": "This is Mock the Afflicted, by Hans Atom.",
+  "title": "Top of the Mountain",
+  "artist": "Kara Square",
+  "say": "Going to play you Top of the Mountain now. That's Kara Square.",
   "license": "CC BY 3.0",
-  "page": "https://ccmixter.org/files/hansatom/39470",
-  "source": "https://ccmixter.org/content/hansatom/hansatom_-_Mock_the_Afflicted.mp3",
-  "start": 0,
-  "seconds": 204.91,
-  "gain": -7.1
+  "page": "https://ccmixter.org/files/mindmapthat/58898",
+  "source": "https://ccmixter.org/content/mindmapthat/mindmapthat_-_Top_of_the_Mountain_1.mp3",
+  "start": 0.62,
+  "seconds": 233.43,
+  "gain": -0.4
+ },
+ {
+  "song": "cc57449",
+  "station": "dust",
+  "title": "Up 2 Us",
+  "artist": "Aussens@iter",
+  "say": "Aussenseiter now. A tune called Up To Us.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/tobias_weber/57449",
+  "source": "https://ccmixter.org/content/tobias_weber/tobias_weber_-_Up_2_Us.mp3",
+  "start": 1.82,
+  "seconds": 301.16,
+  "gain": -6.0
  },
  {
   "song": "cc57766",
@@ -1443,6 +1495,45 @@
   "gain": -3.8
  },
  {
+  "song": "cc31539",
+  "station": "dust",
+  "title": "A Day Late and a Dollar Short",
+  "artist": "Steven M Bryant",
+  "say": "Pull up a chair. A Day Late and a Dollar Short, by Steven M Bryant.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/stevieb357/31539",
+  "source": "https://ccmixter.org/content/stevieb357/stevieb357_-_A_Day_Late_and_a_Dollar_Short.mp3",
+  "start": 0,
+  "seconds": 146.12,
+  "gain": -4.8
+ },
+ {
+  "song": "cc60875",
+  "station": "dust",
+  "title": "Don't Look Down",
+  "artist": "Stefan Kartenberg",
+  "say": "This is Don't Look Down, by Stefan Kartenberg.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/JeffSpeed68/60875",
+  "source": "https://ccmixter.org/content/JeffSpeed68/JeffSpeed68_-_Don_t_Look_Down_1.mp3",
+  "start": 0.37,
+  "seconds": 277.53,
+  "gain": -4.5
+ },
+ {
+  "song": "cc49972",
+  "station": "dust",
+  "title": "Will the circle be unbroken (update)",
+  "artist": "reiswerk",
+  "say": "Here's Rice Verk, with Will the circle be unbroken.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Reiswerk/49972",
+  "source": "https://ccmixter.org/content/Reiswerk/Reiswerk_-_Will_the_circle_be_unbroken_(update).mp3",
+  "start": 2.12,
+  "seconds": 152.93,
+  "gain": 2.9
+ },
+ {
   "song": "cc56688",
   "station": "dust",
   "title": "Apollo 8",
@@ -1456,6 +1547,45 @@
   "gain": -3.9
  },
  {
+  "song": "cc57020",
+  "station": "dust",
+  "title": "Solstice",
+  "artist": "Stefan Kartenberg",
+  "say": "Here's Stefan Kartenberg, with Solstice.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/JeffSpeed68/57020",
+  "source": "https://ccmixter.org/content/JeffSpeed68/JeffSpeed68_-_Solstice.mp3",
+  "start": 0.26,
+  "seconds": 216.44,
+  "gain": -2.9
+ },
+ {
+  "song": "cc50337",
+  "station": "dust",
+  "title": "Now We're Talkin'",
+  "artist": "Jeris",
+  "say": "Here's Jerris, with Now We're Talkin'.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/VJ_Memes/50337",
+  "source": "https://ccmixter.org/content/VJ_Memes/VJ_Memes_-_Now_We_re_Talkin_.mp3",
+  "start": 1.39,
+  "seconds": 263.5,
+  "gain": -4.3
+ },
+ {
+  "song": "cc50436",
+  "station": "dust",
+  "title": "Your Day",
+  "artist": "reiswerk",
+  "say": "Pull up a chair. Your Day, by Rice Verk.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Reiswerk/50436",
+  "source": "https://ccmixter.org/content/Reiswerk/Reiswerk_-_Your_Day.mp3",
+  "start": 2.56,
+  "seconds": 234.18,
+  "gain": 0.4
+ },
+ {
   "song": "cc57397",
   "station": "dust",
   "title": "All the Lines",
@@ -1467,6 +1597,19 @@
   "start": 2.2,
   "seconds": 169.27,
   "gain": -0.6
+ },
+ {
+  "song": "cc26157",
+  "station": "dust",
+  "title": "Heart On Redial",
+  "artist": "loveshadow",
+  "say": "Here's Loveshadow, with Heart On Redial.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Loveshadow/26157",
+  "source": "https://ccmixter.org/content/Loveshadow/Loveshadow_-_Heart_On_Redial.mp3",
+  "start": 1.35,
+  "seconds": 240.4,
+  "gain": -4.6
  },
  {
   "song": "cc27007",
@@ -1586,6 +1729,19 @@
   "gain": -7.3
  },
  {
+  "song": "cc22364",
+  "station": "lantern",
+  "title": "Persephone",
+  "artist": "Madam Snowflake",
+  "say": "Something soft now. Madam Snowflake, and Persephone.",
+  "license": "CC BY 2.5",
+  "page": "https://ccmixter.org/files/snowflake/22364",
+  "source": "https://ccmixter.org/content/snowflake/snowflake_-_Persephone.mp3",
+  "start": 0,
+  "seconds": 236.83,
+  "gain": -3.2
+ },
+ {
   "song": "cc37792",
   "station": "lantern",
   "title": "Drops of H2O ( The Filtered Water Treatment )",
@@ -1610,6 +1766,19 @@
   "start": 0,
   "seconds": 193.62,
   "gain": 3.2
+ },
+ {
+  "song": "cc43014",
+  "station": "lantern",
+  "title": "peaceOut",
+  "artist": "airtone",
+  "say": "This is Peace Out, by Air Tone.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/airtone/43014",
+  "source": "https://ccmixter.org/content/airtone/airtone_-_peaceOut.mp3",
+  "start": 0,
+  "seconds": 230.85,
+  "gain": -3.8
  },
  {
   "song": "cc60674",
@@ -1846,6 +2015,45 @@
   "gain": 2.9
  },
  {
+  "song": "cc36439",
+  "station": "lantern",
+  "title": "REQUIEM FOR A LOVE",
+  "artist": "Bocrew",
+  "say": "Here's Bo Crew. Requiem For A Love.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/BOCrew/36439",
+  "source": "https://ccmixter.org/content/BOCrew/BOCrew_-_REQUIEM_FOR_A_LOVE.mp3",
+  "start": 0,
+  "seconds": 226.25,
+  "gain": -8.9
+ },
+ {
+  "song": "cc65695",
+  "station": "lantern",
+  "title": "All along",
+  "artist": "Hans Atom",
+  "say": "This is All along, by Hans Atom.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/hansatom/65695",
+  "source": "https://ccmixter.org/content/hansatom/hansatom_-_All_along.mp3",
+  "start": 1.23,
+  "seconds": 286.05,
+  "gain": -10.0
+ },
+ {
+  "song": "cc61697",
+  "station": "lantern",
+  "title": "Transmutate",
+  "artist": "Madam Snowflake",
+  "say": "Something soft now. Madam Snowflake, and Transmutate.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/snowflake/61697",
+  "source": "https://ccmixter.org/content/snowflake/snowflake_-_Transmutate.mp3",
+  "start": 0.77,
+  "seconds": 195.34,
+  "gain": -7.7
+ },
+ {
   "song": "cc52187",
   "station": "lantern",
   "title": "Fallwind",
@@ -1857,6 +2065,32 @@
   "start": 0.97,
   "seconds": 261.71,
   "gain": -6.2
+ },
+ {
+  "song": "cc29612",
+  "station": "lantern",
+  "title": "Song Of Old",
+  "artist": "Speck",
+  "say": "Something soft now. Speck, and Song Of Old.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/speck/29612",
+  "source": "https://ccmixter.org/content/speck/speck_-_Song_Of_Old.mp3",
+  "start": 1.32,
+  "seconds": 180.68,
+  "gain": 1.1
+ },
+ {
+  "song": "cc26128",
+  "station": "lantern",
+  "title": "oneSidedConversation",
+  "artist": "airtone",
+  "say": "Here's Air Tone. One Sided Conversation.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/airtone/26128",
+  "source": "https://ccmixter.org/content/airtone/airtone_-_oneSidedConversation.mp3",
+  "start": 0,
+  "seconds": 213.36,
+  "gain": 1.7
  },
  {
   "song": "km_dreamer",
@@ -1924,6 +2158,19 @@
   "gain": 9.6
  },
  {
+  "song": "cc31981",
+  "station": "club",
+  "title": "Pushin' Daisies",
+  "artist": "Jeris",
+  "say": "This is Pushin' Daisies, by Jerris. Do sit down.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/VJ_Memes/31981",
+  "source": "https://ccmixter.org/content/VJ_Memes/VJ_Memes_-_Pushin_Daisies.mp3",
+  "start": 0,
+  "seconds": 304.34,
+  "gain": -6.6
+ },
+ {
   "song": "cc23880",
   "station": "club",
   "title": "Wade in the Water (Light Jazz Mix)",
@@ -1935,6 +2182,32 @@
   "start": 2.55,
   "seconds": 191.88,
   "gain": -6.5
+ },
+ {
+  "song": "cc27669",
+  "station": "club",
+  "title": "It's a Blessing",
+  "artist": "unreal dm",
+  "say": "The next number is It's a Blessing. Unreal D M, everybody.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/27669",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_It_s_a_Blessing.mp3",
+  "start": 1.95,
+  "seconds": 213.61,
+  "gain": -7.1
+ },
+ {
+  "song": "cc29823",
+  "station": "club",
+  "title": "Growing",
+  "artist": "rocavaco",
+  "say": "And now, Roca Vaco, with Growing.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/rocavaco/29823",
+  "source": "https://ccmixter.org/content/rocavaco/rocavaco_-_Growing.mp3",
+  "start": 0.62,
+  "seconds": 319.48,
+  "gain": -3.6
  },
  {
   "song": "cc38009",
@@ -1950,6 +2223,19 @@
   "gain": -2.5
  },
  {
+  "song": "cc29148",
+  "station": "club",
+  "title": "Bedtime Blues",
+  "artist": "Down With Ben",
+  "say": "For your pleasure, Bedtime Blues. Down With Ben.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/cuajitoben/29148",
+  "source": "https://ccmixter.org/content/cuajitoben/cuajitoben_-_Bedtime_Blues.mp3",
+  "start": 0.36,
+  "seconds": 269.47,
+  "gain": -2.6
+ },
+ {
   "song": "cc21949",
   "station": "club",
   "title": "The Cold Wood Stove Blues (New Orleans Mix)",
@@ -1963,6 +2249,45 @@
   "gain": 0.0
  },
  {
+  "song": "cc37243",
+  "station": "club",
+  "title": "circus man",
+  "artist": "Jeris",
+  "say": "The next number is Circus Man. Jerris, everybody.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/VJ_Memes/37243",
+  "source": "https://ccmixter.org/content/VJ_Memes/VJ_Memes_-_circus_man.mp3",
+  "start": 0,
+  "seconds": 348.18,
+  "gain": -8.4
+ },
+ {
+  "song": "cc20579",
+  "station": "club",
+  "title": "24 Ton Elephant (ft The.Spirit.Of.Light)",
+  "artist": "Kaer Trouz",
+  "say": "This is 24 Ton Elephant, by Care Trouse. Do sit down.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/Kaer_Trouz/20579",
+  "source": "https://ccmixter.org/content/Kaer_Trouz/Kaer_Trouz_-_24_Ton_Elephant_(ft_The.Spirit.Of.Light).mp3",
+  "start": 0,
+  "seconds": 249.16,
+  "gain": 1.3
+ },
+ {
+  "song": "cc14782",
+  "station": "club",
+  "title": "Act Cool ( Roman Holiday )",
+  "artist": "loveshadow",
+  "say": "And now, Loveshadow, with Act Cool.",
+  "license": "CC BY 2.5",
+  "page": "https://ccmixter.org/files/Loveshadow/14782",
+  "source": "https://ccmixter.org/content/Loveshadow/Loveshadow_-_Act_Cool_(_Roman_Holiday_).mp3",
+  "start": 0.21,
+  "seconds": 227.1,
+  "gain": -4.8
+ },
+ {
   "song": "cc46164",
   "station": "club",
   "title": "A Foolish Game",
@@ -1974,6 +2299,19 @@
   "start": 0.25,
   "seconds": 193.01,
   "gain": -3.2
+ },
+ {
+  "song": "cc29028",
+  "station": "club",
+  "title": "Porque",
+  "artist": "Calling Sister Midnight",
+  "say": "And now, Calling Sister Midnight, with Porque.",
+  "license": "CC BY 2.5",
+  "page": "https://ccmixter.org/files/romancito/29028",
+  "source": "https://ccmixter.org/content/romancito/romancito_-_Porque.mp3",
+  "start": 0.36,
+  "seconds": 231.54,
+  "gain": 3.7
  },
  {
   "song": "cc64427",
@@ -2262,6 +2600,19 @@
   "gain": -0.3
  },
  {
+  "song": "cc55416",
+  "station": "kelp",
+  "title": "Blind Love Dub",
+  "artist": "Jeris",
+  "say": "Here's Blind Love Dub, by Jerris.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/VJ_Memes/55416",
+  "source": "https://ccmixter.org/content/VJ_Memes/VJ_Memes_-_Blind_Love_Dub.mp3",
+  "start": 0,
+  "seconds": 278.76,
+  "gain": -4.4
+ },
+ {
   "song": "cc60052",
   "station": "kelp",
   "title": "Leaving Babylon",
@@ -2273,6 +2624,84 @@
   "start": 0.62,
   "seconds": 209.96,
   "gain": -6.7
+ },
+ {
+  "song": "cc34155",
+  "station": "kelp",
+  "title": "Brake Dance",
+  "artist": "Jeris",
+  "say": "Here's Brake Dance, by Jerris.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/VJ_Memes/34155",
+  "source": "https://ccmixter.org/content/VJ_Memes/VJ_Memes_-_Brake_Dance.mp3",
+  "start": 0,
+  "seconds": 261.37,
+  "gain": -5.3
+ },
+ {
+  "song": "cc19726",
+  "station": "kelp",
+  "title": "GMZ",
+  "artist": "Scott Altham",
+  "say": "Off the pier and into G M Z. That's Scott Altham.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/scottaltham/19726",
+  "source": "https://ccmixter.org/content/scottaltham/scottaltham_-_GMZ.mp3",
+  "start": 1.86,
+  "seconds": 175.99,
+  "gain": -0.7
+ },
+ {
+  "song": "cc23846",
+  "station": "kelp",
+  "title": "Put You Hands Up- Rude Boy Remix",
+  "artist": "J.Lang",
+  "say": "This one's J Lang, with Put Your Hands Up. Feet up.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/djlang59/23846",
+  "source": "https://ccmixter.org/content/djlang59/djlang59_-_Put_You_Hands_Up-_Rude_Boy_Remix.mp3",
+  "start": 0,
+  "seconds": 224.12,
+  "gain": -3.1
+ },
+ {
+  "song": "cc35636",
+  "station": "kelp",
+  "title": "Stay (Reggae Remix)",
+  "artist": "mykleanthony",
+  "say": "Here's Stay, by Mykle Anthony.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/mykleanthony/35636",
+  "source": "https://ccmixter.org/content/mykleanthony/mykleanthony_-_Stay_(Reggae_Remix).mp3",
+  "start": 0,
+  "seconds": 212.95,
+  "gain": -1.7
+ },
+ {
+  "song": "cc29714",
+  "station": "kelp",
+  "title": "Resolution Don't",
+  "artist": "unreal dm",
+  "say": "This one's Unreal D M, with Resolution Don't. Feet up.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/unreal_dm/29714",
+  "source": "https://ccmixter.org/content/unreal_dm/unreal_dm_-_Resolution_Don_t.mp3",
+  "start": 2.14,
+  "seconds": 138.89,
+  "gain": -3.4
+ },
+ {
+  "song": "cc17050",
+  "station": "kelp",
+  "title": "KINGSTON-MALAK",
+  "artist": "BoomShaak",
+  "say": "Off the pier and into Kingston Malak. That's Boom Shack.",
+  "license": "CC BY 2.5",
+  "page": "https://ccmixter.org/files/_BoomShaak_/17050",
+  "source": "https://ccmixter.org/content/_BoomShaak_/_BoomShaak_-_KINGSTON-MALAK.mp3",
+  "start": 0,
+  "seconds": 282.09,
+  "gain": -0.3
  },
  {
   "song": "cc69011",
@@ -2301,6 +2730,45 @@
   "gain": -9.4
  },
  {
+  "song": "cc63326",
+  "station": "kelp",
+  "title": "Save the world with the bicycle",
+  "artist": "Stefan Kartenberg",
+  "say": "Off the pier and into Save the world with the bicycle. That's Stefan Kartenberg.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/JeffSpeed68/63326",
+  "source": "https://ccmixter.org/content/JeffSpeed68/JeffSpeed68_-_Save_the_world_with_the_bicycle.mp3",
+  "start": 0,
+  "seconds": 251.94,
+  "gain": -5.9
+ },
+ {
+  "song": "cc22358",
+  "station": "kelp",
+  "title": "Wayo Wayo-Summer Edition",
+  "artist": "wellman",
+  "say": "Wellman. Wayo Wayo. Mind the seagulls.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/wellman/22358",
+  "source": "https://ccmixter.org/content/wellman/wellman_-_Wayo_Wayo-Summer_Edition.mp3",
+  "start": 0,
+  "seconds": 236.22,
+  "gain": -9.3
+ },
+ {
+  "song": "cc29329",
+  "station": "kelp",
+  "title": "Waylaid (My Shadow/Your Smile)",
+  "artist": "Calling Sister Midnight",
+  "say": "Calling Sister Midnight. Waylaid. Mind the seagulls.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/romancito/29329",
+  "source": "https://ccmixter.org/content/romancito/romancito_-_Waylaid_(My_Shadow_Your_Smile).mp3",
+  "start": 0,
+  "seconds": 238.08,
+  "gain": 0.2
+ },
+ {
   "song": "cc15820",
   "station": "kelp",
   "title": "Estoy Nervioso",
@@ -2312,6 +2780,19 @@
   "start": 1.27,
   "seconds": 138.4,
   "gain": -2.9
+ },
+ {
+  "song": "cc32217",
+  "station": "kelp",
+  "title": "just sway",
+  "artist": "rocavaco",
+  "say": "This one's Roca Vaco, with just sway. Feet up.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/rocavaco/32217",
+  "source": "https://ccmixter.org/content/rocavaco/rocavaco_-_just_sway.mp3",
+  "start": 0.55,
+  "seconds": 223.66,
+  "gain": -4.5
  },
  {
   "song": "km_sunday_dub",
@@ -2808,6 +3289,32 @@
   "gain": 0.6
  },
  {
+  "song": "nj63013",
+  "station": "attic",
+  "title": "Hot lips (He's got hot lips when he plays jazz)",
+  "artist": "Paul Whiteman Orchestra",
+  "say": "A record from nineteen twenty two. Hot lips, by the Paul Whiteman Orchestra.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-63013/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:dlc_victor_18920_01_b26650_02:dlc_victor_18920_01_b26650_02/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 199.53,
+  "gain": 1.3
+ },
+ {
+  "song": "nj64038",
+  "station": "attic",
+  "title": "I wish I could shimmy like my sister Kate",
+  "artist": "Ross Gorman",
+  "say": "From nineteen twenty two, Ross Gorman, and I wish I could shimmy like my sister Kate.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-64038/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:dlc_victor_18965_01_b26917_03:dlc_victor_18965_01_b26917_03/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 179.38,
+  "gain": 0.9
+ },
+ {
   "song": "nj65256",
   "station": "attic",
   "title": "Runnin' wild",
@@ -2819,6 +3326,45 @@
   "start": 0,
   "seconds": 178.16,
   "gain": 2.1
+ },
+ {
+  "song": "nj31920",
+  "station": "attic",
+  "title": "Jazz baby",
+  "artist": "Marion Harris",
+  "say": "Nineteen nineteen, now. Marion Harris. Jazz baby.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-31920/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:dlc_victor_18555_01_b22695_01:dlc_victor_18555_01_b22695_01/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 182.88,
+  "gain": 2.0
+ },
+ {
+  "song": "nj32669",
+  "station": "attic",
+  "title": "Take me to the land of jazz",
+  "artist": "Marion Harris",
+  "say": "This is Take me to the land of jazz. Marion Harris, recorded in nineteen nineteen.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-32669/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:dlc_victor_18593_01_b22899_03:dlc_victor_18593_01_b22899_03/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 162.59,
+  "gain": 5.2
+ },
+ {
+  "song": "nj879932",
+  "station": "attic",
+  "title": "Sugar blues",
+  "artist": "Leona Williams",
+  "say": "This is Sugar blues. Leona Williams, recorded in nineteen twenty two.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-879932/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_col_a3696_01_80517_02:ucsb_col_a3696_01_80517_02/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 176.54,
+  "gain": 3.2
  },
  {
   "song": "nj670189",
@@ -2834,6 +3380,19 @@
   "gain": 4.8
  },
  {
+  "song": "nj671101",
+  "station": "attic",
+  "title": "Midnight blues",
+  "artist": "Fletcher Henderson",
+  "say": "A record from nineteen twenty three. Midnight blues, by Fletcher Henderson.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-671101/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_col_a3936_01_81080_03:ucsb_col_a3936_01_81080_03/full/full/0/full/default.mp3",
+  "start": 0.27,
+  "seconds": 196.59,
+  "gain": 3.9
+ },
+ {
   "song": "nj63074",
   "station": "attic",
   "title": "Sallie Johnson",
@@ -2847,6 +3406,19 @@
   "gain": 11.5
  },
  {
+  "song": "nj70958",
+  "station": "attic",
+  "title": "The prisoner's song",
+  "artist": "Vernon Dalhart",
+  "say": "Nineteen twenty four, now. Vernon Dalhart. The prisoner's song.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-70958/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_victor_19427_01_b30633_02:ucsb_victor_19427_01_b30633_02/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 179.83,
+  "gain": 14.8
+ },
+ {
   "song": "nj72312",
   "station": "attic",
   "title": "New River train",
@@ -2858,6 +3430,19 @@
   "start": 0,
   "seconds": 199.08,
   "gain": 5.6
+ },
+ {
+  "song": "nj72314",
+  "station": "attic",
+  "title": "Rovin' gambler",
+  "artist": "Kelly Harrell",
+  "say": "From nineteen twenty five, Kelly Harrell, and Rovin' gambler.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-72314/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_victor_19596_01_b31585_02:ucsb_victor_19596_01_b31585_02/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 146.13,
+  "gain": 7.5
  },
  {
   "song": "nj36395",
@@ -2925,6 +3510,32 @@
   "gain": 14.2
  },
  {
+  "song": "nj70454",
+  "station": "attic",
+  "title": "June night",
+  "artist": "Pennsylvanians",
+  "say": "Nineteen twenty four, now. the Pennsylvanians. June night.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-70454/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_victor_19380_01_b30249_04:ucsb_victor_19380_01_b30249_04/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 156.24,
+  "gain": 3.8
+ },
+ {
+  "song": "nj40082",
+  "station": "attic",
+  "title": "My man",
+  "artist": "Paul Whiteman Orchestra",
+  "say": "Nineteen twenty one, now. the Paul Whiteman Orchestra. My man.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-40082/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:dlc_victor_18758_02_b25026_04:dlc_victor_18758_02_b25026_04/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 201.09,
+  "gain": -1.3
+ },
+ {
   "song": "nj72154",
   "station": "attic",
   "title": "The world is waiting for the sunrise",
@@ -2938,6 +3549,19 @@
   "gain": 12.7
  },
  {
+  "song": "nj72265",
+  "station": "attic",
+  "title": "Lucky Kentucky",
+  "artist": "Paul Whiteman Orchestra",
+  "say": "Nineteen twenty four, now. the Paul Whiteman Orchestra. Lucky Kentucky.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-72265/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_victor_19584_01_b31552_02:ucsb_victor_19584_01_b31552_02/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 149.47,
+  "gain": 7.8
+ },
+ {
   "song": "nj42053",
   "station": "attic",
   "title": "Laughing rag",
@@ -2949,6 +3573,32 @@
   "start": 0,
   "seconds": 164.34,
   "gain": 4.0
+ },
+ {
+  "song": "nj70859",
+  "station": "attic",
+  "title": "Hayseed rag",
+  "artist": "The Dizzy Trio",
+  "say": "A record from nineteen twenty four. Hayseed rag, by the Dizzy Trio.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-70859/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_victor_19421_01_b30546_03:ucsb_victor_19421_01_b30546_03/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 152.22,
+  "gain": 3.7
+ },
+ {
+  "song": "nj72560",
+  "station": "attic",
+  "title": "All alone",
+  "artist": "International Novelty Orchestra",
+  "say": "From nineteen twenty five, the International Novelty Orchestra, and All alone.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-72560/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:ucsb_victor_19570_01_b31751_01:ucsb_victor_19570_01_b31751_01/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 161.54,
+  "gain": 12.4
  },
  {
   "song": "nj40133",
@@ -2975,6 +3625,45 @@
   "start": 0,
   "seconds": 176.33,
   "gain": -3.6
+ },
+ {
+  "song": "nj14786",
+  "station": "attic",
+  "title": "When they ring the golden bells for you and me",
+  "artist": "Imperial Quartet",
+  "say": "This is When they ring the golden bells for you and me. the Imperial Quartet, recorded in nineteen fifteen.",
+  "license": "Public domain in the United States",
+  "page": "https://www.loc.gov/item/jukebox-14786/",
+  "source": "https://tile.loc.gov/streaming-services/iiif/service:mbrsrs:mbrsjukebox:dlc_victor_17982_01_b16472_04:dlc_victor_17982_01_b16472_04/full/full/0/full/default.mp3",
+  "start": 0,
+  "seconds": 204.09,
+  "gain": 0.5
+ },
+ {
+  "song": "cc38782",
+  "station": "deadair",
+  "title": "Nightmares",
+  "artist": "Donnie Drost",
+  "say": "",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/donniedrost/38782",
+  "source": "https://ccmixter.org/content/donniedrost/donniedrost_-_Nightmares.mp3",
+  "start": 0,
+  "seconds": 277.1,
+  "gain": -9.8
+ },
+ {
+  "song": "cc25838",
+  "station": "deadair",
+  "title": "They Come at Night",
+  "artist": "morgantj",
+  "say": "",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/morgantj/25838",
+  "source": "https://ccmixter.org/content/morgantj/morgantj_-_They_Come_at_Night.mp3",
+  "start": 0,
+  "seconds": 221.16,
+  "gain": -2.8
  },
  {
   "song": "km_scp_x7x_6th_floor",
@@ -3391,6 +4080,32 @@
   "start": 0,
   "seconds": 304.27,
   "gain": -1.3
+ },
+ {
+  "song": "cc60660",
+  "station": "chapel",
+  "title": "Black to the Night (1000 Ways Mix)",
+  "artist": "SackJo22",
+  "say": "This is Black to the Night, by Sack Jo.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/SackJo22/60660",
+  "source": "https://ccmixter.org/content/SackJo22/SackJo22_-_Black_to_the_Night_(1000_Ways_Mix)_1.mp3",
+  "start": 0,
+  "seconds": 212.69,
+  "gain": -5.0
+ },
+ {
+  "song": "cc33699",
+  "station": "chapel",
+  "title": "The Right Voice",
+  "artist": "SackJo22",
+  "say": "Here is Sack Jo, with The Right Voice.",
+  "license": "CC BY 3.0",
+  "page": "https://ccmixter.org/files/SackJo22/33699",
+  "source": "https://ccmixter.org/content/SackJo22/SackJo22_-_The_Right_Voice.mp3",
+  "start": 0,
+  "seconds": 311.74,
+  "gain": 4.1
  },
  {
   "song": "km_gregorian_chant",

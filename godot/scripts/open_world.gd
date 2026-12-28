@@ -42,6 +42,7 @@ const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
@@ -1012,6 +1013,9 @@ func _tick_packs(step: float) -> void:
 			elif pack["left"] <= 0 and pack.get("due", 0) <= 0:
 				pack["awake"] = false
 				pack["rest"] = WorldEvents.HOTSPOT_COOL if pack.get("hotspot", false) else CLEAR_TIME
+				if PackLife.settled(index):
+					pack["rest"] = 0.0
+					PackLife.settle(pack, 0)
 				_note_hotspot_clear(index)
 			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and _ground_ready(pack["at"]):
 				# One at a time, so a new pack never costs a slow frame.
@@ -1020,18 +1024,24 @@ func _tick_packs(step: float) -> void:
 				_spawn_from(index)
 			continue
 		pack["rest"] = maxf(0.0, pack["rest"] - step)
-		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > CLEAR_RANGE):
+		var settled := PackLife.settled(index)
+		if settled:
+			PackLife.drift(pack, step)
+		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > (PackLife.UNSEEN if settled else CLEAR_RANGE)) and (not settled or PackLife.may_wake(pack)):
 			pack["awake"] = true
 			pack["met"] = true
-			pack["due"] = roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
+			pack["due"] = PackLife.wake(pack, bodies.size()) if settled else roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
 
 
 func _send_to_sleep(index: int) -> void:
+	var at_a_base := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and each.siege != null).size()
+	if PackLife.settled(index):
+		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
-		if _zombies[id].get_meta("pack") == index:
+		if _zombies[id].get_meta("pack") == index and _zombies[id].siege == null:
 			_retire(_zombies[id])
 			_zombies.erase(id)
-	_packs[index]["left"] = 0
+	_packs[index]["left"] = at_a_base
 	_packs[index]["due"] = 0
 	_packs[index]["awake"] = false
 	_packs[index]["met"] = false

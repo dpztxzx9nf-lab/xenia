@@ -8,6 +8,7 @@ const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const Highway := preload("res://scripts/vehicles/highway_buggies.gd")
 const Regions := preload("res://scripts/world_regions.gd")
@@ -110,6 +111,8 @@ func _ready() -> void:
 	_extract.boot_rules()
 	add_child(_extract)
 	_build_world()
+	WorldStimuli.reset()
+	WorldStimuli.hushed = zone.in_camp
 	public_events = PublicWorldEvents.new()
 	public_events.setup(zone, null, null, false)
 	add_child(public_events)
@@ -249,6 +252,7 @@ func world_time_hours() -> float:
 ## works theirs.
 func _tick_lamps() -> void:
 	zone.atmosphere.sync_clock(world_clock())
+	WorldStimuli.darkness = zone.atmosphere.get_light_trigger_factor()
 	var lit := Places.lamps_lit(world_clock(), zone.atmosphere.day_length_seconds)
 	if lit == _lamps_lit:
 		return
@@ -578,6 +582,9 @@ func _tick_packs(step: float) -> void:
 			elif pack["left"] <= 0 and pack.get("due", 0) <= 0:
 				pack["awake"] = false
 				pack["rest"] = WorldEvents.HOTSPOT_COOL if pack.get("hotspot", false) else CLEAR_TIME
+				if PackLife.settled(index):
+					pack["rest"] = 0.0
+					PackLife.settle(pack, 0)
 				_note_hotspot_clear(index)
 			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and zone.is_solid(pack["at"].x, pack["at"].z):
 				born = true
@@ -585,18 +592,24 @@ func _tick_packs(step: float) -> void:
 				_spawn_from(index)
 			continue
 		pack["rest"] = maxf(0.0, pack["rest"] - step)
-		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > CLEAR_RANGE):
+		var settled := PackLife.settled(index)
+		if settled:
+			PackLife.drift(pack, step)
+		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > (PackLife.UNSEEN if settled else CLEAR_RANGE)) and (not settled or PackLife.may_wake(pack)):
 			pack["awake"] = true
 			pack["met"] = true
-			pack["due"] = roundi(pack["count"] * (1.0 + 0.25 * maxi(bodies.size() - 1, 0)))
+			pack["due"] = PackLife.wake(pack, bodies.size()) if settled else roundi(pack["count"] * (1.0 + 0.25 * maxi(bodies.size() - 1, 0)))
 
 
 func _send_to_sleep(index: int) -> void:
+	var at_a_base := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and each.siege != null).size()
+	if PackLife.settled(index):
+		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
-		if int(_zombies[id].get_meta("pack")) == index:
+		if int(_zombies[id].get_meta("pack")) == index and _zombies[id].siege == null:
 			_zombies[id].queue_free()
 			_zombies.erase(id)
-	_packs[index]["left"] = 0
+	_packs[index]["left"] = at_a_base
 	_packs[index]["due"] = 0
 	_packs[index]["awake"] = false
 	_packs[index]["met"] = false
@@ -1003,6 +1016,7 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 func _hear_shot(rec: Dictionary, quiet: bool) -> void:
 	if not rec.get("downed", false) and not zone.in_camp(rec["body"].global_position):
 		Variants.hear_shot(_zombies.values(), rec["body"], quiet)
+		WorldStimuli.gunshot(String(rec.get("pose", {}).get("w", "")), rec["body"].global_position, quiet, rec["body"])
 
 
 func _accept_hits(rec: Dictionary, data: Dictionary) -> void:

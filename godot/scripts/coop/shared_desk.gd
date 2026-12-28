@@ -30,6 +30,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
+	made.attacks.owner_spot = made._fighter_spot
 	made.attacks.tell_bites = func(whose: int, rows: Array) -> void:
 		if server._by_id.has(whose):
 			made._tell(server._by_id[whose], {"op": "ow_base", "do": "bites", "rows": rows})
@@ -108,10 +109,6 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 		"gone":
 			if rec.erase("base"):
 				_tell_all({"op": "ow_base", "do": "gone", "id": id}, rec)
-		"due":
-			# Their own game says that infected are due at their base.
-			if not rec["downed"]:
-				attacks.start(id, [_spot(rec)])
 		"ask":
 			var other := _other(rec, data)
 			if other.is_empty() or not other.has("base") or rec.get("uid", "") == "" or rec["downed"] or not data.get("what") in Rules.ASKS:

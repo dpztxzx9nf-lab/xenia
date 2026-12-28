@@ -28,6 +28,7 @@ var banner := false
 var trim_i := 0
 var accent_i := 0
 var gate_locked := true
+var shut_down := false  # The generator, by somebody's own hand: no power, and nothing to hear.
 var walls_tier := 0
 var stash_cash := 0
 var stash_scrap := 0
@@ -107,6 +108,7 @@ func read_row(told: Dictionary) -> void:
 	trim_i = told["trim"]
 	accent_i = told["accent"]
 	gate_locked = told["gate_locked"]
+	shut_down = told["shut_down"]
 	walls_tier = told["walls"]
 	stash_cash = told["stash_cash"]
 	stash_scrap = told["stash_scrap"]
@@ -527,7 +529,7 @@ func _cull() -> void:
 
 
 func powered() -> bool:
-	return works("generator")
+	return not shut_down and works("generator")
 
 
 ## What the next tier of a station in this bay would be, or 0 with the reason in `last_error`.

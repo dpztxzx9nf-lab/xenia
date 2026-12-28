@@ -34,7 +34,7 @@ const SPECS := {
 	"generator": {
 		"short": "Generator",
 		"title": "POWER GENERATOR / TYCOON RIG",
-		"blurb": "Powers turrets and lights. Fills with cash and scrap while you play. Come home to empty it.",
+		"blurb": "Powers turrets and lights, and fills with cash and scrap while you play. Infected hear it running, so shut it down to stay hidden.",
 		"bay": true,
 		"cash": [120, 200, 320],
 		"scrap": [30, 44, 64],

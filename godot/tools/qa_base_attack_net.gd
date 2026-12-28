@@ -1,6 +1,6 @@
 extends "res://tools/qa_base_walls_net.gd"
 ## An attack on somebody's base in the world of a real server, with three guests on one machine:
-## who may ask for one, that everybody hears of it, that only the owner is told of the damage, and
+## what draws them, that everybody hears of it, that only the owner is told of the damage, and
 ## that a section which their game says is broken lets the infected in here as well.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_attack_net.tscn -- --insecure --port=7795
 
@@ -26,8 +26,6 @@ func _ready() -> void:
 	for guest: Guest in [_owner, _friend, _stranger]:
 		await _join(guest)
 	_site = Places.stand([&"camp", 160.0, 120.0])
-	_server.shared.attacks.warning = 0.5
-	_server.shared.attacks.between = 0.5
 	await _ask()
 	await _bitten()
 	await _gone()
@@ -52,26 +50,32 @@ func _ask() -> void:
 	put(_friend, _site + Vector3(310, 0, 0))
 	put(_stranger, _site + Vector3(320, 0, 0))
 	await settle(20)
-	_owner.say("ow_base", {"do": "due"})
-	await settle()
-	ok("nobody comes while the owner is away", attacks().rows.is_empty())
+	send(5)
+	await hunt(2000, func() -> bool: return attacks().draw.groups.is_empty())
+	ok("nobody comes while the owner is away", attacks().rows.is_empty() and attacks().draw.groups.is_empty())
 	put(_owner, _site + Vector3(2.5, 0.1, 5))
-	put(_stranger, _site + Vector3(5, 0.1, 5))
 	await settle(20)
-	_stranger.say("ow_base", {"do": "due"})
+	_owner.say("shot", {})
 	await settle()
-	ok("nobody can call them to somebody else's base", attacks().rows.is_empty())
-	put(_stranger, _site + Vector3(320, 0, 0))
-	_owner.say("ow_base", {"do": "due"})
-	await settle()
+	_server._hear_shot(rec(_owner), false)
+	await settle(20)
+	ok("a shot in the yard is heard here", attacks().draw._noises.get(_owner.id, {}).has(attacks().Draw.Cause.SHOTS), attacks().draw._noises)
+	send(5)
+	await settle(40)
 	var heard := _friend.heard("ow_base", "attacks").filter(func(told: Dictionary) -> bool: return not told["rows"].is_empty())
 	ok("everybody hears of an attack", attacks().rows.has(_owner.id) and heard.size() >= 1 and int(heard[-1]["rows"][0][0]) == _owner.id, heard.size())
+
+
+func send(many: int) -> void:
+	attacks().draw.packs = _server._packs
+	attacks().draw.set_out(_owner.id, walls()[_owner.id], {"pack": 0, "cause": 0, "n": 0}, many)
+	attacks().draw.groups[-1]["gap"] = 86.0
 
 
 func _bitten() -> void:
 	await hunt(HUNT, func() -> bool: return attacks().rows[_owner.id]["held"].size() >= 5)
 	ok("the wave is the world's own zombies", attacks().rows[_owner.id]["held"].keys().all(func(id: int) -> bool: return _server._zombies.has(id)), attacks().rows[_owner.id]["held"].size())
-	await hunt(HUNT * 2, func() -> bool: return _owner.heard("ow_base", "bites").size() >= 3)
+	await hunt(HUNT * 5, func() -> bool: return _owner.heard("ow_base", "bites").size() >= 3)
 	var bites := _owner.heard("ow_base", "bites")
 	ok("the owner is told what they bite", bites.size() >= 3 and Catalog.is_part(bites[0]["rows"][0][0]) and float(bites[0]["rows"][0][1]) > 0.0, bites.slice(0, 1))
 	ok("and nobody else", _friend.heard("ow_base", "bites").is_empty() and _stranger.heard("ow_base", "bites").is_empty())
@@ -98,12 +102,11 @@ func _waves() -> void:
 		return not attacks().rows.has(_owner.id)
 	await hunt(HUNT * 3, clear_now)
 	var last := _friend.heard("ow_base", "attacks").filter(func(told: Dictionary) -> bool: return not told["rows"].is_empty())
-	ok("once every wave is dead it is held", int(last[-1]["rows"][0][1]) == Attacks.Phase.HELD and _friend.heard("ow_base", "attacks")[-1]["rows"].is_empty(), last[-1])
+	ok("once they are all dead it is held", int(last[-1]["rows"][0][1]) == Attacks.Phase.HELD and _friend.heard("ow_base", "attacks")[-1]["rows"].is_empty(), last[-1])
 
 
 func _gone() -> void:
-	attacks()._rested.clear()
-	_owner.say("ow_base", {"do": "due"})
+	send(5)
 	await hunt(HUNT, func() -> bool: return attacks().left_of(_owner.id) > 0 and attacks().rows[_owner.id]["held"].size() >= 3)
 	ok("another one is on its way", attacks().rows.has(_owner.id) and attacks().rows[_owner.id]["held"].size() >= 3)
 	_owner.close()

@@ -15,7 +15,7 @@ const MOST_CASH := 1000000
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power"]
 
 
 static func clean(raw: Variant) -> Dictionary:
@@ -45,7 +45,7 @@ static func clean(raw: Variant) -> Dictionary:
 		"wear": wear,
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
 		"clan": Terminal.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
-		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true,
+		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,

@@ -79,6 +79,10 @@ func toggle_gate() -> void:
 		host.ask(peer, "gate", {"locked": not gate_locked})
 
 
+func toggle_power() -> void:
+	host.ask(peer, "power", {"off": not shut_down})
+
+
 func use_vault() -> void:
 	var cash := clampi(vault_room() - stash_cash, 0, mini(host.VAULT_STEP, int(trade.cash)))
 	var scrap := clampi(vault_room() - stash_scrap, 0, mini(host.VAULT_STEP, int(trade.scrap)))

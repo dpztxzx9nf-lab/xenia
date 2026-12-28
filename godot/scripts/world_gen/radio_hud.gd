@@ -84,7 +84,7 @@ func _draw_plate() -> void:
 	back.set_border_width_all(1)
 	back.set_corner_radius_all(8)
 	_root.draw_style_box(back, Rect2(Vector2.ZERO, PLATE))
-	_root.draw_string(font, Vector2(12, 20), "SHORTWAVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
+	_root.draw_string(font, Vector2(12, 20), "RADIO" if radio.tuner.is_on() else "SHORTWAVE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, MUTED)
 	_root.draw_string(font, Vector2(118, 20), radio.frequency_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 	_root.draw_string(font, Vector2(12, 40), radio.channel_label(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
 	_draw_bars(Vector2(168, 28), int(radio.signal_bars()))

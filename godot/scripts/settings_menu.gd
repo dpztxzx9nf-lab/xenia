@@ -40,7 +40,8 @@ const SECTIONS := [
 		["volume", "effects", "SFX", "Weapons, movement, vehicles and zombies."],
 		["volume", "ui", "UI", "Menu and interface sounds."],
 		["volume", "ambient", "Ambient", "Wind, water, rain and other background sound."],
-		["volume", "music", "Music", "The buggy radio."],
+		["volume", "music", "Music", "Car and handheld radios."],
+		["link", "Who made the music on the radio", "https://github.com/dpztxzx9nf-lab/xenia/blob/main/radio/CREDITS.md"],
 		["header", "DYNAMIC RANGE"],
 		["toggle", "night_mix", "Night Mix", "Reduce the gap between loud and quiet sounds."]
 	],
@@ -462,6 +463,10 @@ func _switch_section(index: int) -> void:
 				_add_fov(row)
 			"sticks":
 				_build_stick_test()
+			"link":
+				var link := _button(row[1], OS.shell_open.bind(row[2]))
+				link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				_rows.add_child(link)
 			"bind_jump":
 				_bind_jump_button = _button(row[1], _jump_to_bindings)
 				_bind_jump_button.icon = _input_device_icon(_is_controller_tab)

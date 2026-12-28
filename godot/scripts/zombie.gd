@@ -20,6 +20,8 @@ enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
 
 const WANDER_SPEED := 1.15
 const CHASE_SPEED := 2.15
+const MARCH_SPEED := 2.0  # In a horde. A little more than the horde itself, so that nobody stays behind.
+const MARCH_NEAR := 1.6
 const CRAWL_SPEED := 1.05
 const NOTICE_RANGE := 11.0
 const LOSE_RANGE := 16.0
@@ -1082,6 +1084,13 @@ func _physics_process(delta: float) -> void:
 		wish = _step_round(wish, delta)
 		if (player.global_position - global_position).slide(up).length() < 0.75:
 			speed = 0.0
+	elif _goes_by_wits() and wits.marches():
+		var off := (wits.march_to - global_position).slide(up).length()
+		speed = MARCH_SPEED * clampf(off / MARCH_NEAR, 0.0, 1.25)
+		if crawling:
+			speed = minf(speed, CRAWL_SPEED)
+		if off > 0.3:
+			wish = _step_round((_next_waypoint(delta, wits.march_to) - global_position).slide(up), delta)
 	else:
 		wish = _wander_dir.slide(up)
 	if _winded_left > 0.0:
@@ -1092,7 +1101,7 @@ func _physics_process(delta: float) -> void:
 	if _stunned > 0.0 or _rising > 0.0 or _howl_left > 0.0:
 		speed = 0.0
 	wish = wish.normalized() if wish.length() > 0.001 else Vector3.ZERO
-	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0):
+	if arena_id >= 0 and (_chasing or _lure_left > 0.0 or home_range <= 0.0 or wits != null and wits.marches()):
 		wish = (wish + _spacing(up) * 0.9).limit_length(1.0)
 
 	tangent = tangent.move_toward(wish * speed, ACCEL * (4.0 if _lunging() else 1.0) * delta)

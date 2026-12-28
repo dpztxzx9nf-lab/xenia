@@ -704,6 +704,31 @@ def country():
         save(title, eq(out, 60, 1500), -3.0, 1.2, 0.4, None, True)
 
 
+def crowd():
+    """Many of the dead a long way off: voices run together, and feet that never quite fall together."""
+    global rng
+    rng = np.random.default_rng(zlib.crc32(b"horde"))
+    n = RATE * 14
+    voices = np.zeros(n)
+    for _ in range(64):
+        low = rng.uniform(56, 98)
+        length = rng.uniform(1.4, 2.6)
+        path = [["uh", "oh"], ["er", "uh", "oh"], ["oh", "uh"], ["uh", "er"]][int(rng.integers(4))]
+        made = throat(length, [low, low * near(1.18, 0.1), low * 0.95, low * 0.8], 0.85, path, 0.7)
+        made = made / np.abs(made).max() * swell(len(made), 0.3, 0.5) * rng.uniform(0.25, 1.0)
+        np.add.at(voices, (int(rng.integers(n)) + np.arange(len(made))) % n, made)
+    feet = np.zeros(n)
+    for _ in range(620):
+        size = clock(0.16)
+        step = noise(len(size), 180, 1100, 1.0) * np.exp(-((size - 0.05) / 0.028) ** 2) * rng.uniform(0.2, 1.0)
+        np.add.at(feet, (int(rng.integers(n)) + np.arange(len(size))) % n, step)
+    out = voices / voices.std() + 0.45 * feet / feet.std() + 0.18 * noise(n, 90, 500, 1.0)
+    # Air takes the top off everything that comes from this far.
+    freqs = np.fft.rfftfreq(n, 1 / RATE)
+    out = np.fft.irfft(np.fft.rfft(out) / (1 + (freqs / 950) ** 3) / (1 + (70 / np.maximum(freqs, 1)) ** 4), n)
+    endless("horde_far", out, -19.0)
+
+
 if __name__ == "__main__":
     weapons()
     hulls()
@@ -712,3 +737,4 @@ if __name__ == "__main__":
     feet()
     dead()
     country()
+    crowd()

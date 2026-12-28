@@ -161,12 +161,14 @@ func _check_floors() -> void:
 		var made := PoiKits.build(zone.field, pad, PoiBuilder.SOLID)
 		var named: String = {"pier": "MainPier", "lookout deck": "LookoutTower", "container": "UpperYard", "quay": "Quay"}[site[1]]
 		var spot := Vector3.INF
+		var along := Vector3.BACK
 		for solid in made.solids:  # The highest: another may stand on the first.
 			if solid["group"] != StringName(named) or not solid.has("size") or minf(solid["size"].x, solid["size"].z) < 2.0 or solid["tread"] != StringName(site[2]):
 				continue
 			var top: float = pad["height"] + solid["xf"].origin.y + solid["size"].y * 0.5
 			if not spot.is_finite() or top > spot.y:
 				spot = Vector3(pad["x"] + solid["xf"].origin.x, top, pad["z"] + solid["xf"].origin.z)
+				along = solid["xf"].basis.x if solid["size"].x > solid["size"].z else solid["xf"].basis.z
 		put(spot + Vector3.UP * 0.1)
 		p.player.global_position = zone.to_global(spot + Vector3.UP * 0.1)
 		for i in 240:
@@ -176,9 +178,9 @@ func _check_floors() -> void:
 		said[site[1]] = WorldSfx.surface_under(p.player)
 		if record != "":
 			tap.clear_buffer()
-			face(Vector3.RIGHT if site[1] == "container" else Vector3.BACK)
+			face(along)  # Down its longer side, so as not to walk off it at once.
 			Input.action_press("move_forward")
-			await _wait(1.4 if site[1] == "container" else 3.0)
+			await _wait(1.8 if site[1] == "container" else 2.5)
 			Input.action_release("move_forward")
 			_read("steps_" + site[1])
 		ok("the %s sounds like %s" % [site[1], site[2]], said.get(site[1]) == site[2], [said.get(site[1]), here(), p.player.is_on_floor()])

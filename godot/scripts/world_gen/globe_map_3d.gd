@@ -68,6 +68,7 @@ var _convoy: Dictionary
 var _event: Dictionary
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
+var _kits: Array[Dictionary] = []
 var _drains: Array[Dictionary] = []
 var _raids: Array[Dictionary] = []
 var _bases: Array[Dictionary] = []
@@ -713,6 +714,15 @@ func _tend_pins() -> void:
 			(_extracts[i]["head"] as Node3D).rotation.y = _seconds * 1.8
 		_settle(_extracts[i], i < lifts.size())
 		(_extracts[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.7 + i * 0.2)
+	var kits := map.kit_rows()
+	while _kits.size() < kits.size():
+		_kits.append(_pin(_ball.get_parent(), Pins.GOLD, &"gem", 8.0, 40.0, 52.0))
+	for i in _kits.size():
+		if i < kits.size():
+			_plant(_kits[i], kits[i]["at"])
+			((_kits[i]["head"] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", kits[i]["tint"])
+			(_kits[i]["light"] as ShaderMaterial).set_shader_parameter("tint", kits[i]["tint"])
+		_settle(_kits[i], i < kits.size())
 	var vaults := map.vault_rows()
 	while _vaults.size() < vaults.size():
 		_vaults.append(_pin(_ball.get_parent(), Pins.VAULT, &"gem", 6.0, 24.0, 34.0))
@@ -1055,6 +1065,10 @@ func _draw_signs() -> void:
 			_plate(_places[id], Places.PLACES[id]["name"], map.place_note(id), tint, Pins.SLATE, "", true)
 		if map.selected == hovered:
 			break
+	var kits := map.kit_rows()
+	for i in mini(_kits.size(), kits.size()):
+		if _seen(_kits[i]):
+			_plate(_kits[i], kits[i]["name"], kits[i]["note"], Pins.SLATE, kits[i]["tint"], "", kits[i]["mine"])
 	if _seen(_drop):
 		_plate(_drop, "SUPPLY DROP", "", Pins.SLATE, AMBER, "", false)
 	if _seen(_air_drop):

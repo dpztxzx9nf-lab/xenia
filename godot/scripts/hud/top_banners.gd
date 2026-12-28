@@ -5,6 +5,9 @@ extends Node
 ##
 ##   TopBanners.join(_banner, TopBanners.Row.EVENT)
 ##
+## What passes by, from Row.RUN on, takes turns: only the latest is shown. The supply run's line steps
+## aside for whatever the player is in the middle of.
+##
 ## The compass is the first row. Without it (another mode, or a widget on its own in a check)
 ## nothing is moved, and every message stays where its owner put it.
 
@@ -13,9 +16,9 @@ const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 ## Top to bottom. What stays up comes first, so a passing message never pushes it about.
 enum Row {
 	COMPASS,
-	OBJECTIVE, JOB, NIGHT,
+	HOLDOUT, OBJECTIVE, JOB, NIGHT,
 	BOSS, EXTRACT, RAID, VAULT, BREACH,
-	RUN, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT,
+	RUN, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT, KIT_NEWS,
 }
 
 const TOP := 14.0
@@ -25,15 +28,21 @@ const LEAST := 0.58  # How small that may get, as a HUD size.
 const CLOSES := 12.0  # How fast the column closes up when a row leaves it.
 const SEEN := 0.01
 const PAD := Vector2(16, 3)
+const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
+const PRESSING: Array[Row] = [Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH]
 
 static var _all: Array[Node] = []  # In the order of their rows.
 static var _done := -1
+static var _said := 0  # Counts the messages that passed by.
 static var _up := 0  # Which rows had a place when it was last worked out, one bit each.
 
 var banner: Control
 var row := Row.EVENT
 var _plate: Control
 var _skin: StyleBoxFlat
+var _turn := 0  # Which of the passing messages this was. 0 while it is not up.
+var _words := ""
+var _waits := false  # Up, but not shown now.
 var _late := 0.0  # How far below its place it still is.
 var _y := INF
 var _home := Vector2.INF  # Where its owner had it, while it is in the column instead.
@@ -55,7 +64,7 @@ static func join(what: Control, into: Row, plate := true) -> void:
 static func shown() -> Array[Array]:
 	var found: Array[Array] = []
 	for one in _all:
-		if one.is_up():
+		if one.is_up() and not one._waits:
 			found.append([one.row, one.covers()])
 	return found
 
@@ -87,7 +96,7 @@ func _process(delta: float) -> void:
 ## Fades run after everything else in a frame. A message that one of them has just brought up gets
 ## its place before it is ever drawn.
 static func settle() -> void:
-	if _seen_now() != _up:
+	if _seen_now() != _up or _all.any(func(one: Node) -> bool: return one._turn > 0 and one._heading() != one._words):
 		_arrange(0.0)
 
 
@@ -118,10 +127,14 @@ static func _arrange(delta: float) -> void:
 		else:
 			one._y = INF
 			one._late = 0.0
+			one._turn = 0
+			one._waits = false
 	if up.is_empty() or up[0].row != Row.COMPASS:
 		for one in up:
+			one._waits = false
 			one._go_home()
 		return
+	up = _take_turns(up)
 	var view: Rect2 = up[0].banner.get_viewport_rect()
 	var size := HUD_PREFS.hud_scale()
 	var head: float = TOP + up[0]._box().end.y * size
@@ -152,6 +165,51 @@ static func _arrange(delta: float) -> void:
 		one._lay_plate()
 		place += (box.size.y + GAP) * factor
 		free = y + (box.size.y + GAP) * factor
+
+
+## Leaves out what is not to be shown now.
+static func _take_turns(up: Array[Node]) -> Array[Node]:
+	var latest: Node = null
+	var pressing := false
+	for one in up:
+		pressing = pressing or one.row in PRESSING
+		if one.row < Row.RUN:
+			continue
+		var words: String = one._heading()
+		if one._turn == 0 or words != one._words:
+			_said += 1
+			one._turn = _said
+			one._words = words
+		if latest == null or one._turn > latest._turn:
+			latest = one
+	var shown_now: Array[Node] = []
+	for one in up:
+		one._waits = one.row >= Row.RUN and one != latest or one.row == Row.OBJECTIVE and pressing
+		if one._waits:
+			one._leave()
+		else:
+			shown_now.append(one)
+	return shown_now
+
+
+func _leave() -> void:
+	if _home == Vector2.INF:
+		_home = banner.position
+	_y = INF
+	_late = 0.0
+	if banner.position.y != AWAY:
+		banner.position.y = AWAY
+
+
+## The first words of it, without the numbers, which may count down.
+func _heading() -> String:
+	var first := banner as Label
+	if first == null:
+		for part in banner.get_children():
+			if part is Label:
+				first = part
+				break
+	return first.text.rstrip("0123456789:.s ") if first else ""
 
 
 func _go_home() -> void:

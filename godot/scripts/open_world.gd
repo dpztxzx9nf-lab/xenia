@@ -1687,7 +1687,7 @@ func _update_net_label() -> void:
 	if _net_label == null:
 		return
 	if not Net.is_online():
-		_net_label.text = "SOLO    %s" % Net.status.to_upper() if Net.status.begins_with("That world") else "SOLO"
+		_net_label.text = "SOLO    %s" % Net.status.to_upper() if Net.status.begins_with("That world") else ""
 	else:
 		var others := Net.peer_count()
 		_net_label.text = "ONLINE WORLD    " + ("YOU ARE THE ONLY SURVIVOR HERE" if others == 0 else "%d SURVIVORS HERE" % (others + 1))
@@ -2562,7 +2562,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				extract_beacons.follow(data.get("lift"))
 		"poi_resupply":
 			if player:
-				if not stale:
+				if not stale and not player.dying:
 					player.health = float(data.get("health", player.health))
 				player.resupply_match_ammo()
 				player._audio.play_cue("buy")
@@ -2607,12 +2607,12 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			pass
 		"supply":
 			if player:
-				if not stale:
+				if not stale and not player.dying:
 					player.health = float(data.get("health", player.health))
 				player.resupply_match_ammo()
 		"drop_claim":
 			if player:
-				if not stale:
+				if not stale and not player.dying:
 					player.health = float(data.get("health", player.health))
 					player.world_shield = float(data.get("shield", WorldEvents.SHIELD))
 				player.kills = int(data.get("kills", player.kills))

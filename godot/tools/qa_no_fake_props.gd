@@ -148,6 +148,8 @@ func walker(id: int, at: Vector3, after := true) -> CharacterBody3D:
 	p._packs[0].left = 1
 	var zombie: CharacterBody3D = p._make_zombie(id, at, false, 0, false, 0)
 	zombie._chasing = after
+	if after:
+		zombie.wits.told(p.player)
 	return zombie
 
 

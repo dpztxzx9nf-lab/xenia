@@ -217,6 +217,7 @@ func _tend(i: int, step: float, spots: Array) -> void:
 
 func _brief(i: int, zombie: CharacterBody3D) -> void:
 	zombie.chase_speed = PACE.get(zombie.kind, 2.15)
+	zombie.wits = null  # A wave comes for whoever holds the place, seen or not.
 	zombie.notice_range = NOTICE
 	zombie.lose_range = LOSE
 	zombie.home = zone.to_global(Sites.stand_of(i))

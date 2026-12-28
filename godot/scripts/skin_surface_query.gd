@@ -31,9 +31,23 @@ static func _prepare_mesh(mesh: Mesh) -> Dictionary:
 		for i in mesh.get_surface_count():
 			surfaces.append(mesh.surface_get_arrays(i) if mesh.surface_get_primitive_type(i) == Mesh.PRIMITIVE_TRIANGLES else [])
 		var cut := {"groups": []}
-		cut["task"] = WorkerThreadPool.add_task(_cut.bind(surfaces, cut["groups"]), false, "Player shot surface")
+		cut["task"] = WorkerThreadPool.add_task(func() -> void:
+			_cut(surfaces, cut["groups"])
+			_collect.call_deferred(cut), false, "Player shot surface")
 		_cuts[mesh] = cut
 	return _cuts[mesh]
+
+
+## The game closes: a job that nobody waited for would keep it from doing so.
+static func finish() -> void:
+	for cut: Dictionary in _cuts.values():
+		_collect(cut)
+
+
+static func _collect(cut: Dictionary) -> void:
+	if cut["task"] >= 0:
+		WorkerThreadPool.wait_for_task_completion(cut["task"])
+		cut["task"] = -1
 
 
 func intersect(actor: Node3D, from: Vector3, to: Vector3, group: StringName = &"") -> Dictionary:

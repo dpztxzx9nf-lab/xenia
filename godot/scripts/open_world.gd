@@ -42,6 +42,8 @@ const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Traces := preload("res://scripts/player_traces.gd")
+const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
@@ -634,6 +636,8 @@ func _become_keeper() -> void:
 		_retire(shown)
 		var live := _make_zombie(id, shown.target_position, false, shown.kind, shown.crawling, shown.get_meta("pack"), shown.pack_state(), shown.target_yaw)
 		live.health = maxf(0.1, shown.health)
+		if shown.get_meta(&"knows", false):
+			live.wits = null
 		_next_id = maxi(_next_id, id + 1)
 		_packs[live.get_meta("pack")]["left"] += 1
 		_packs[live.get_meta("pack")]["awake"] = true
@@ -993,6 +997,9 @@ func _keep(delta: float) -> void:
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
 		_tick_packs(0.2)
+		for friend: Node3D in remotes.values():
+			if friend.got_state and _standing(friend):
+				Traces.leave(friend, friend.net_speed, friend.net_sprinting, Variants.facing(friend, self), friend.net_afoot)
 		_pick_targets()
 	_send_clock -= delta
 	if _send_clock <= 0.0 and not Net.peers.is_empty():
@@ -1020,6 +1027,9 @@ func _tick_packs(step: float) -> void:
 			elif pack["left"] <= 0 and pack.get("due", 0) <= 0:
 				pack["awake"] = false
 				pack["rest"] = WorldEvents.HOTSPOT_COOL if pack.get("hotspot", false) else CLEAR_TIME
+				if PackLife.settled(index):
+					pack["rest"] = 0.0
+					PackLife.settle(pack, 0)
 				_note_hotspot_clear(index)
 			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and _ground_ready(pack["at"]):
 				# One at a time, so a new pack never costs a slow frame.
@@ -1028,18 +1038,25 @@ func _tick_packs(step: float) -> void:
 				_spawn_from(index)
 			continue
 		pack["rest"] = maxf(0.0, pack["rest"] - step)
-		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > CLEAR_RANGE):
+		var settled := PackLife.settled(index)
+		if settled:
+			PackLife.drift(pack, step)
+		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > (PackLife.UNSEEN if settled else CLEAR_RANGE)) and (not settled or PackLife.may_wake(pack)):
 			pack["awake"] = true
 			pack["met"] = true
-			pack["due"] = roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
+			pack["due"] = PackLife.wake(pack, bodies.size()) if settled else roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
 
 
 func _send_to_sleep(index: int) -> void:
+	var at_a_base := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and each.siege != null).size()
+	if PackLife.settled(index):
+		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
-		if _zombies[id].get_meta("pack") == index:
+		if _zombies[id].get_meta("pack") == index and _zombies[id].siege == null:
+			Zombie.Wits.put_away(_zombies[id], _packs[index], zone)
 			_retire(_zombies[id])
 			_zombies.erase(id)
-	_packs[index]["left"] = 0
+	_packs[index]["left"] = at_a_base
 	_packs[index]["due"] = 0
 	_packs[index]["awake"] = false
 	_packs[index]["met"] = false
@@ -1067,7 +1084,7 @@ func _spawn_from(index: int) -> void:
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
 		if player_bases and player_bases.inside(zone.to_local(plan["at"])):
 			continue  # A sleeper picks its own bed.
-		_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
+		Zombie.Wits.recall(_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"]), pack, zone)
 		pack["left"] += 1
 		return
 
@@ -1091,6 +1108,7 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
 		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
+		zombie.wits = Zombie.Wits.new(zombie)
 		zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
 		zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
 		zombie.home = zone.to_global(_packs[pack]["at"])
@@ -1135,6 +1153,9 @@ func _pick_targets() -> void:
 			open.append(body)
 		if _standing(body) and _is_prey(body):
 			pressed.append(body)
+	var others: Array[Node3D] = []
+	for band in get_tree().get_nodes_in_group(&"raider_manager"):
+		others.append_array(band.prey())
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
 		var best_gap := INF
@@ -1151,6 +1172,8 @@ func _pick_targets() -> void:
 			zombie.player = player_bases.watch.attacks.aim(zombie, open)
 			continue
 		zombie.player = Variants.prey(zombie, prey, best)
+		if zombie.wits:
+			zombie.player = zombie.wits.think(prey + others, zombie.player, 0.2)
 	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
 
 
@@ -1187,14 +1210,14 @@ func _send_snapshot() -> void:
 		var zombie: CharacterBody3D = _zombies[id]
 		var spot: Vector3 = zone.to_local(zombie.global_position)
 		var pace := zombie.get_real_velocity().slide(Vector3.UP).length()
-		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS
+		var flags: int = zombie.pack_state() | int(_swings.has(id)) * Variants.SWINGS | int(zombie.wits == null) * Variants.KNOWS
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / zombie.full_health, 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
 	# Whoever takes over must know which packs were just cleared.
 	var packs: Array = []
 	for pack in _packs:
-		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else []})
+		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1485,6 +1508,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		poi_gens.follow(data.get("gen"))
 	if extract_beacons:
 		extract_beacons.follow(data.get("lift"))
+	if player_bases:
+		player_bases.watch.walking = data.get("walk")
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
@@ -1507,6 +1532,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		zombie.target_speed = clampf(float(row[5]), 0.0, 12.0)
 		zombie.health = float(row[6]) * zombie.full_health
 		zombie.show_state(flags)
+		zombie.set_meta(&"knows", flags & Variants.KNOWS != 0)
 		if flags & Variants.SWINGS:
 			zombie.swing_out()
 		seen[id] = true
@@ -1526,6 +1552,8 @@ func _note_packs(rows: Variant) -> void:
 		_packs[index]["due"] = clampi(int(rows[index][1]), 0, MAX_ACTIVE)
 		_packs[index]["awake"] = int(rows[index][2]) & 1 == 1
 		_packs[index]["met"] = int(rows[index][2]) & 2 == 2
+		if _numbers(rows[index], 6):
+			PackLife.unpack(_packs[index], rows[index].slice(3, 6))
 
 
 func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
@@ -1828,6 +1856,8 @@ func _shift_world(by: Vector3) -> void:
 		zombie.target_position += by
 		zombie.hit_from += by
 		zombie._lure += by
+		if zombie.wits:
+			zombie.wits.shift(by)
 		zombie._flank_from += by
 		zombie._enter_from += by
 		for i in zombie._path.size():
@@ -2230,7 +2260,7 @@ func _spawn_extract_waves() -> void:
 			var kind := Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
 			var id := _next_id
 			_next_id += 1
-			_make_zombie(id, spot, false, kind, false, 0, 0, 0.0)
+			_make_zombie(id, spot, false, kind, false, 0, 0, 0.0).wits = null  # The siren told them where to go.
 
 
 func _ask_extract(i: int) -> void:

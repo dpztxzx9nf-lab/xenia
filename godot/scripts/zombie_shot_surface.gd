@@ -32,8 +32,22 @@ static func prepare(part: MeshInstance3D) -> void:
 		if part.mesh.surface_get_primitive_type(i) == Mesh.PRIMITIVE_TRIANGLES:
 			surfaces.append(part.mesh.surface_get_arrays(i))
 	var cut := {"groups": []}
-	cut["task"] = WorkerThreadPool.add_task(_cut.bind(surfaces, cut["groups"]), false, "Zombie shot surface")
+	cut["task"] = WorkerThreadPool.add_task(func() -> void:
+		_cut(surfaces, cut["groups"])
+		_collect.call_deferred(cut), false, "Zombie shot surface")
 	_cuts[part.mesh] = cut
+
+
+## The game closes: a job that nobody waited for would keep it from doing so.
+static func finish() -> void:
+	for cut: Dictionary in _cuts.values():
+		_collect(cut)
+
+
+static func _collect(cut: Dictionary) -> void:
+	if cut["task"] >= 0:
+		WorkerThreadPool.wait_for_task_completion(cut["task"])
+		cut["task"] = -1
 
 
 func setup(part: MeshInstance3D, skeleton: Skeleton3D) -> void:

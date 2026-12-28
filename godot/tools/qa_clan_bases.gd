@@ -451,15 +451,30 @@ func _check_siege() -> void:
 	await ticks(20)
 	ok("lying low in the dark hides whoever does", c.exposure() < 0.4 and not near._chasing, "%.2f, %.0f m" % [c.exposure(), near.global_position.distance_to(p.player.global_position)])
 	var kept_on := outside(0, far)
-	await ticks(480)
+	for i in 60 * 45:  # It looks round for a while where it was going.
+		await get_tree().physics_frame
+		p.player.health = 100.0
+		if far._lure_left <= 0.0 and not far._chasing and not far.wits.searching():
+			break
 	ok("the one on its way loses interest", far._lure_left == 0.0 and not far._chasing, [far._lure_left, kept_on, outside(0, far)])
 	var strayed: float = far.global_position.distance_to(far.home)
-	await ticks(60)
+	for i in 60 * 8:
+		await get_tree().physics_frame
+		p.player.health = 100.0
+		if far.global_position.distance_to(far.home) < strayed - 1.0:
+			break
 	ok("and turns back for home", far.global_position.distance_to(far.home) < strayed - 0.2, [strayed, far.global_position.distance_to(far.home)])
 	p.player.remove_meta(&"crouching")
 	c.set_power(0, true)
-	await ticks(20)
-	ok("under the lamps the same one sees them", c.exposure() == 1.0 and near._chasing)
+	near.global_position = p.player.global_position + Vector3(0, 0.1, -5)  # Not with the house between them.
+	near._wander_dir = Vector3.BACK  # It walks and looks their way.
+	near._wander_t = 3.0
+	near.velocity = Vector3.ZERO
+	for i in 60:
+		if near._chasing:
+			break
+		await ticks(1)
+	ok("under the lamps the same one sees them", c.exposure() == 1.0 and near._chasing, [c.exposure(), near.wits.mood, near.global_position.distance_to(p.player.global_position)])
 	near.queue_free()
 	far.queue_free()
 	p._zombies.clear()

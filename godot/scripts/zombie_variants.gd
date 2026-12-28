@@ -70,6 +70,8 @@ const ASLEEP := 1 << 9
 const HOWLS := 1 << 10
 const BURSTS := 1 << 11
 const WINDED := 1 << 12
+## It came for somebody and knows where they are, seen or not. Whoever runs it next must know that.
+const KNOWS := 1 << 13
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

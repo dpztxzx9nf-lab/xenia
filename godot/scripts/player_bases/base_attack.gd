@@ -1,56 +1,60 @@
 extends RefCounted
-## Attacks of infected on the players' bases. Whoever runs a world's zombies has one of these: the
+## Infected that come for the players' bases. Whoever runs a world's zombies has one of these: the
 ## dedicated server, on the relay the one player who runs them, and otherwise the player's own game.
-## It gives the warning, sends the waves in and tells each of them what to go for.
 ##
-## The attackers are ordinary zombies of that world. They go for people within their reach and
-## otherwise for the machines, through a gap if there is one near and through the wall if not.
+## Nothing here goes by a clock. base_draw.gd says who has heard or seen a base and sets out for it.
+## They walk there from where they live, and once they are near, each is told what to go for: people
+## within its reach, and otherwise the machines, through a gap if there is one near, through a
+## section that is already giving way, or else straight through the wall.
 ## How worn everything is only the owner's game knows, so what they bite is told to it, see
-## base_attack_watch.gd. That also asks for an attack when one is due, which is only ever while
-## somebody is at home: a base whose owner is away or offline is left alone.
+## base_attack_watch.gd. A base whose owner is away or offline is left alone.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
+const Draw := preload("res://scripts/player_bases/base_draw.gd")
 
 const HOME := 45.0  # Metres from the core that count as being at home.
 const LEAVE := 65.0
 const AWAY_FOR := 15.0  # Seconds without anybody home before they give up.
-const WARNING := 40.0
-const BETWEEN := 10.0
-const LONGEST := 300.0  # A wave that takes any longer wanders off.
+const NEAR := 120.0  # Metres at which those on their way are noticed.
+const APPEAR := 84.0  # And at which they are bodies, and not only on their way.
+const AT_IT := 36.0
+const LOSES_IT := 30.0  # Seconds without a sound, a light or a person before they wander off.
+const SMELLS := 25.0  # Metres at which a person is reason enough to stay.
 const TOLD_FOR := 4.0
-const REST := 300.0  # Between two attacks on one base, whatever its owner's game asks for.
 const MOST_AT_ONCE := 2
-const MOST_IN_WAVE := 14
+const MOST_COMING := 14
 const ROOM := 40  # See holdout_rules.gd.
 const THINK := 0.2
 const BITES_EVERY := 0.5
-const NOTICE := 90.0
-const LOSE := 140.0
+const NOTICE := 260.0  # They know where the noise is, in any weather.
+const LOSE := 300.0
 const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.BRUTE: 1.85}
 const GRABS := 11.0  # Metres to a person that it leaves the machines for.
 const DETOUR := 15.0  # Metres it walks to a gap before it would rather break through.
+const GIVING := 15.0  # Percent worn from which they feel that a section gives way.
 const THROUGH := 1.3  # Metres in front of and behind a gap that it lines up on.
-const RINGS: Array[float] = [33.0, 38.0, 28.0]
+const RINGS: Array[float] = [APPEAR, 66.0, 50.0, 38.0, 33.0, 28.0]
 const STUCK := 14.0  # Seconds on one spot without a blow.
+const STRAY_SEEN := 110.0  # Metres to the nearest player before one that gave up is put away.
 
-enum Phase { WARN, LIVE, BREAK, HELD, LEFT }
+enum Phase { WARN, LIVE, BREAK, HELD, LEFT }  # On their way, at it, more on their way, over, gone.
 
 var host: Node  # Has _zombies and _packs, and raise_held(spot, kind, pack) and hold_ready(spot).
 var zone: Node3D
-var rows: Dictionary[int, Dictionary] = {}  # Whose base -> {phase, wave, waves, secs, due, held, away, side, age, seen}
+var draw := Draw.new()
+var rows: Dictionary[int, Dictionary] = {}  # Whose base -> {phase, cause, side, near, came, secs, due, held, away, quiet, seen}
 var bases := func() -> Dictionary: return {}  # Whose -> player_base_compound.gd that stands.
+var owner_spot := func(_whose: int) -> Vector3: return Vector3.INF  # In world metres, if they are up.
 var tell_bites := func(_whose: int, _rows: Array) -> void: pass
-var warning := WARNING
-var between := BETWEEN
 
 var _wait := 0.0
 var _bite_wait := 0.0
 var _said := ""
-var _rested: Dictionary[int, float] = {}  # Whose -> seconds until the next may come.
 var _people: Array = []
+var _strays: Dictionary[int, CharacterBody3D] = {}
 
 
 func setup(world: Node, ground: Node3D) -> void:
@@ -58,97 +62,159 @@ func setup(world: Node, ground: Node3D) -> void:
 	zone = ground
 
 
-static func waves_of(worth: int) -> int:
-	return 2 if worth <= 6 else 3
-
-
-## Who comes in a wave: more for a base with more in it, and a quarter more for every further player.
-static func wave_of(number: int, worth: int, people: int) -> Array[int]:
-	var total := mini(roundi((3 + number + worth / 4) * (1.0 + 0.25 * maxi(people - 1, 0))), MOST_IN_WAVE)
-	var brutes := 0 if number < waves_of(worth) or worth < 6 else 1 if worth < 14 else 2
-	var wave: Array[int] = []
-	for n in total:
-		wave.append(Zombie.Kind.BRUTE if n < brutes else Zombie.Kind.RUNNER if number >= 2 and n % 4 == 3 else Zombie.Kind.WALKER)
-	return wave
-
-
-## The owner's game says that one is due. True if it begins.
-func start(whose: int, spots: Array) -> bool:
-	var base: Node3D = bases.call().get(whose)
-	if base == null or rows.has(whose) or rows.size() >= MOST_AT_ONCE or _rested.get(whose, 0.0) > 0.0 or base.worth() <= 0 or not _anybody(base, spots, HOME):
-		return false
-	rows[whose] = {"phase": Phase.WARN, "wave": 0, "waves": waves_of(base.worth()), "secs": warning, "due": [], "held": {}, "away": 0.0, "side": randf() * TAU, "age": 0.0, "seen": {}}
-	base.bites.clear()
-	return true
-
-
 ## True if there is news for everyone. `spots` are all players, in world metres.
 func tick(delta: float, spots: Array) -> bool:
-	if rows.is_empty() and _said == "" and _rested.is_empty():
-		return false
 	_people = spots
 	var standing: Dictionary = bases.call()
-	for whose: int in rows.keys():
+	for whose: int in rows.keys() + draw.heed.keys():
 		if not is_instance_valid(standing.get(whose)):
-			# It went with its owner, and what came for it goes too.
-			_put_away(rows[whose])
-			rows.erase(whose)
+			# It went with its owner.
+			if rows.has(whose):
+				_scatter(rows[whose])
+				rows.erase(whose)
+			draw.forget(whose)
 	_wait -= delta
 	if _wait > 0.0:
 		return false
 	var step := THINK - _wait
 	_wait = THINK
-	for whose: int in _rested.keys():
-		_rested[whose] -= step
-		if _rested[whose] <= 0.0:
-			_rested.erase(whose)
-	for whose: int in rows.keys():
-		_tend(whose, standing[whose], step)
+	draw.packs = host._packs
+	_hear(standing)
+	for whose: int in standing:
+		_draw_in(whose, standing[whose], step)
+		if rows.has(whose):
+			_tend(whose, standing[whose], step)
+	_tend_strays()
 	_bite_wait -= step
 	if _bite_wait <= 0.0:
 		_bite_wait = BITES_EVERY
 		for whose: int in rows:
 			_pass_on(whose, standing[whose])
-	var now := JSON.stringify(rows.keys().map(func(whose: int) -> Array: return [whose, rows[whose]["phase"], rows[whose]["wave"], left_of(whose), rows[whose]["held"].keys()])) if not rows.is_empty() else ""
+	var now := JSON.stringify(rows.keys().map(func(whose: int) -> Array: return [whose, rows[whose]["phase"], rows[whose]["cause"], left_of(whose), snappedf(rows[whose]["near"], 10.0), rows[whose]["held"].keys()])) if not rows.is_empty() else ""
 	if now == _said:
 		return false
 	_said = now
 	return true
 
 
+## Everything loud that happens at somebody's base.
+func _hear(standing: Dictionary) -> void:
+	if standing.is_empty():
+		return
+	var time := WorldStimuli.now()
+	for what: WorldStimuli.Stimulus in WorldStimuli.listed_sounds():
+		if what.until <= time or not Draw.HEARD.has(what.kind):
+			continue
+		var spot := zone.to_local(what.position)
+		for whose: int in standing:
+			if _flat(spot, standing[whose].core_at()) < HOME:
+				draw.noise(whose, Draw.HEARD[what.kind], what.radius)
+	for whose: int in rows:
+		var base: Node3D = standing[whose]
+		if base.powered() and base.works("turret"):
+			var reach := Catalog.tier_stat("turret", "range", base.tier_of("turret"))
+			if rows[whose]["held"].values().any(func(body: Variant) -> bool: return is_instance_valid(body) and _flat(zone.to_local(body.global_position), base.core_at()) < reach):
+				draw.noise(whose, Draw.Cause.SHOTS, Draw.TURRET)
+
+
+func home(whose: int, base: Node3D, reach := HOME) -> bool:
+	var spot: Vector3 = owner_spot.call(whose)
+	return spot.is_finite() and _anybody(base, [spot], reach)
+
+
+## Who has had enough of the noise sets out, and those on their way come nearer.
+func _draw_in(whose: int, base: Node3D, step: float) -> void:
+	var row: Dictionary = rows.get(whose, {})
+	var over: bool = not row.is_empty() and row["phase"] >= Phase.HELD
+	var open: bool = base.worth() > 0 and not over and (rows.has(whose) or rows.size() < MOST_AT_ONCE) and home(whose, base)
+	var room := MOST_COMING - draw.coming(whose) - left_of(whose)
+	for going in draw.listen(whose, base, step, open, room):
+		_set_out(whose, base, going)
+	var here := home(whose, base, LEAVE)
+	draw.walk(whose, base, step, here)
+	for group: Dictionary in draw.groups.duplicate():
+		if group["whose"] != whose or group["gap"] > NEAR or over or not here:
+			continue
+		if not rows.has(whose):
+			if rows.size() >= MOST_AT_ONCE:
+				continue
+			rows[whose] = _row(group["cause"], group["side"], group["gap"])
+			base.bites.clear()
+		if group["gap"] <= APPEAR:
+			for n in group["n"]:
+				rows[whose]["due"].append([Draw.any_kind(), group["side"]])
+			rows[whose]["came"] += group["n"]
+			draw.groups.erase(group)
+
+
+static func _row(cause: int, side: float, near: float) -> Dictionary:
+	return {"phase": Phase.WARN, "cause": cause, "side": side, "near": near, "came": 0, "secs": 0.0, "due": [], "held": {}, "away": 0.0, "quiet": 0.0, "seen": {}}
+
+
+## Those who are up walk there on their own feet. A pack that nobody is near goes as a group.
+func _set_out(whose: int, base: Node3D, going: Dictionary) -> void:
+	var pack: Dictionary = host._packs[going["pack"]]
+	if not pack["awake"]:
+		var here := _people.filter(func(spot: Vector3) -> bool: return _flat(spot, base.core_at()) < LEAVE).size()
+		draw.set_out(whose, base, going, mini(roundi(going["n"] * (1.0 + 0.25 * maxi(here - 1, 0))), MOST_COMING))
+		return
+	for id: int in host._zombies:
+		var zombie: CharacterBody3D = host._zombies[id]
+		if going["n"] <= 0:
+			return
+		if int(zombie.get_meta("pack")) != going["pack"] or zombie.dead or zombie.asleep or zombie.siege != null or zombie.awareness() == 2:
+			continue
+		var off := zone.to_local(zombie.global_position) - (base.core_at() as Vector3)
+		if not rows.has(whose):
+			rows[whose] = _row(going["cause"], atan2(off.z, off.x), Vector2(off.x, off.z).length())
+			base.bites.clear()
+		rows[whose]["held"][id] = zombie
+		rows[whose]["came"] += 1
+		going["n"] -= 1
+		_brief(base, zombie)
+
+
 func left_of(whose: int) -> int:
-	return rows[whose]["due"].size() + rows[whose]["held"].size() if rows.has(whose) else 0
+	return left_in(rows[whose]) if rows.has(whose) else 0
+
+
+static func left_in(row: Dictionary) -> int:
+	return row["due"].size() + row["held"].size()
 
 
 func owns(id: int) -> bool:
 	return rows.values().any(func(row: Dictionary) -> bool: return row["held"].has(id))
 
 
-## For everyone: [whose, phase, wave, how many waves, how many are left, seconds to go, who they are].
+## For everyone: [whose, phase, what drew them, which way they come from in eighths of a turn from the
+## east, how many are left, how near they are or in the end how many came, who they are].
 func pack() -> Array:
 	var told: Array = []
 	for whose: int in rows:
 		var row := rows[whose]
-		told.append([whose, row["phase"], row["wave"], row["waves"], left_of(whose), snappedf(row["secs"], 0.1), row["held"].keys()])
+		told.append([whose, row["phase"], row["cause"], posmod(roundi(float(row["side"]) / TAU * 8.0), 8), left_of(whose), roundi(row["near"]) if row["phase"] < Phase.HELD else int(row["came"]), row["held"].keys()])
 	return told
 
 
-## The world has a new keeper: carry on from what the last one said.
-func adopt(told: Array) -> void:
+## The world has a new keeper: carry on from what the last one said, also of those still `walking`.
+func adopt(told: Array, walking: Variant = []) -> void:
 	forget()
 	var standing: Dictionary = bases.call()
 	for each: Array in checked(told):
 		if each[1] >= Phase.HELD or not standing.has(each[0]):
 			continue
-		var row := {"phase": each[1], "wave": each[2], "waves": each[3], "secs": each[5], "due": [], "held": {}, "away": 0.0, "side": randf() * TAU, "age": 0.0, "seen": {}}
+		var row := _row(each[2], each[3] / 8.0 * TAU, each[5])
+		row["phase"] = each[1]
 		for id: int in each[6]:
 			if host._zombies.has(id):
 				row["held"][id] = host._zombies[id]
 				_brief(standing[each[0]], host._zombies[id])
-		if each[1] == Phase.LIVE:
-			for n in each[4] - row["held"].size():
-				row["due"].append(Zombie.Kind.WALKER)
+		for n in each[4] - row["held"].size():
+			row["due"].append([Zombie.Kind.WALKER, row["side"]])
+		row["came"] = left_in(row)
 		rows[each[0]] = row
+	draw.packs = host._packs
+	draw.adopt(walking, standing)
 
 
 func forget() -> void:
@@ -156,6 +222,8 @@ func forget() -> void:
 		for zombie: Variant in row["held"].values():
 			_let_go(zombie)
 	rows.clear()
+	_strays.clear()
+	draw = Draw.new()
 	_said = ""
 
 
@@ -168,8 +236,8 @@ static func checked(told: Variant) -> Array:
 			continue
 		if int(each[1]) < 0 or int(each[1]) > Phase.LEFT:
 			continue
-		var ids: Array = (each[6] as Array).slice(0, MOST_IN_WAVE).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id))
-		clean.append([int(each[0]), int(each[1]), clampi(int(each[2]), 0, 9), clampi(int(each[3]), 1, 9), clampi(int(each[4]), 0, MOST_IN_WAVE), clampf(float(each[5]), 0.0, 60.0), ids])
+		var ids: Array = (each[6] as Array).slice(0, MOST_COMING).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id))
+		clean.append([int(each[0]), int(each[1]), clampi(int(each[2]), 0, Draw.Cause.size() - 1), clampi(int(each[3]), 0, 7), clampi(int(each[4]), 0, MOST_COMING), clampi(int(each[5]), 0, 999), ids])
 	return clean
 
 
@@ -208,7 +276,29 @@ func aim(zombie: CharacterBody3D, people: Array[Node3D]) -> Node3D:
 	zombie.way_by = Vector3.INF
 	if best and base.walls_tier > 0 and base.walls_in(zone.to_local(best.global_position)) != inside:
 		zombie.way_by = _way_through(spot, inside, gaps)
+		if not zombie.way_by.is_finite():
+			zombie.way_by = _weak_spot(base, spot, inside)
 	return best
+
+
+## The section that gives way the most, if it is worth going there: just behind it, so that they
+## beat at it on their way. INF if the wall is sound.
+func _weak_spot(base: Node3D, spot: Vector3, inside: bool) -> Vector3:
+	var best := Vector3.INF
+	var most := 0.0
+	for i in Catalog.SECTIONS:
+		var worn := float(base.wear.get("w%d" % i, 0.0))
+		if worn < GIVING:
+			continue
+		var at: Vector3 = base.part_spot("w%d" % i)
+		var pull := DETOUR * (0.5 + worn / 100.0) - _flat(spot, at)
+		if pull > most:
+			most = pull
+			best = at + Catalog.section_out(i).rotated(Vector3.UP, base._yaw) * (THROUGH if inside else -THROUGH)
+	if not best.is_finite():
+		return best
+	best.y = Places.height_at(best.x, best.z)
+	return zone.to_global(best)
 
 
 ## The next step on the way through the nearest gap, in the scene's metres, or Vector3.INF if there
@@ -238,44 +328,54 @@ func _tend(whose: int, base: Node3D, step: float) -> void:
 	if row["phase"] >= Phase.HELD:
 		if row["secs"] <= 0.0:
 			rows.erase(whose)
-			_rested[whose] = REST
-		return
-	row["away"] = 0.0 if _anybody(base, _people, LEAVE) else row["away"] + step
-	row["age"] += step
-	if row["away"] > AWAY_FOR or row["phase"] == Phase.LIVE and row["age"] > LONGEST:
-		_put_away(row)
-		_finish(row, Phase.LEFT)
-		return
-	if row["phase"] != Phase.LIVE:
-		if row["secs"] <= 0.0:
-			row["wave"] += 1
-			row["phase"] = Phase.LIVE
-			row["age"] = 0.0
-			row["seen"] = {}
-			# From another side than the last one.
-			row["side"] += PI * randf_range(0.5, 1.5)
-			row["due"] = wave_of(row["wave"], base.worth(), _people.filter(func(spot: Vector3) -> bool: return _flat(spot, base.core_at()) < LEAVE).size())
 		return
 	for id: int in row["held"].keys():
-		if host._zombies.has(id) and is_instance_valid(host._zombies[id]) and not host._zombies[id].dead:
-			continue
-		var body: Variant = row["held"][id]
-		row["held"].erase(id)
-		if is_instance_valid(body) and not body.dead:
-			row["due"].append(body.kind)  # Only put away with the pack it was counted in.
+		if not host._zombies.has(id) or not is_instance_valid(host._zombies[id]) or host._zombies[id].dead:
+			row["held"].erase(id)
+	row["away"] = 0.0 if _anybody(base, _people, LEAVE) else row["away"] + step
+	row["quiet"] = 0.0 if not draw.quiet(whose, base) or _smells(base, row) else row["quiet"] + step
+	if row["away"] > AWAY_FOR or row["quiet"] > LOSES_IT:
+		_pass_on(whose, base)
+		_scatter(row)
+		for group: Dictionary in draw.groups.duplicate():
+			if group["whose"] == whose:
+				draw.send_home(group)
+		_finish(row, Phase.LEFT)
+		return
 	if not row["due"].is_empty() and host._zombies.size() < ROOM:
 		# One at a time, so that nobody sees a slow frame.
-		var spot := _way_in(base, row)
-		if host.hold_ready(spot):
-			_raise(base, row, spot, row["due"].pop_front())
+		var spot := _way_in(base, row, row["due"][0][1])
+		if spot.is_finite():
+			_raise(base, row, spot, row["due"].pop_front()[0])
 	_free_stuck(base, row, step)
-	if row["due"].is_empty() and row["held"].is_empty():
-		_pass_on(whose, base)
-		if row["wave"] >= row["waves"]:
+	var near := INF
+	for zombie: CharacterBody3D in row["held"].values():
+		var off := zone.to_local(zombie.global_position) - (base.core_at() as Vector3)
+		if Vector2(off.x, off.z).length() < near:
+			near = Vector2(off.x, off.z).length()
+			if row["phase"] == Phase.WARN:
+				row["side"] = atan2(off.z, off.x)
+	for group in draw.groups:
+		if group["whose"] == whose:
+			near = minf(near, group["gap"])
+	row["near"] = near if is_finite(near) else row["near"]
+	if row["held"].values().any(func(body: Node3D) -> bool: return _flat(zone.to_local(body.global_position), base.core_at()) < AT_IT):
+		row["phase"] = Phase.LIVE
+	elif left_in(row) == 0:
+		if draw.coming(whose) > 0:
+			row["phase"] = Phase.BREAK if row["came"] > 0 else Phase.WARN
+		elif row["came"] > 0:
+			_pass_on(whose, base)
 			_finish(row, Phase.HELD)
 		else:
-			row["phase"] = Phase.BREAK
-			row["secs"] = between
+			_finish(row, Phase.LEFT)
+
+
+## Whether one of them has a person near enough to stay for.
+func _smells(base: Node3D, row: Dictionary) -> bool:
+	return row["held"].values().any(func(body: Node3D) -> bool:
+		var at := zone.to_local(body.global_position)
+		return _people.any(func(spot: Vector3) -> bool: return at.distance_to(spot) < SMELLS and base.walls_in(at) == base.walls_in(spot)))
 
 
 func _finish(row: Dictionary, how: Phase) -> void:
@@ -284,14 +384,19 @@ func _finish(row: Dictionary, how: Phase) -> void:
 
 
 func _raise(base: Node3D, row: Dictionary, spot: Vector3, kind: int) -> void:
-	var pack := 0
-	for k in mini(Places.packs().size(), host._packs.size()):
-		if _flat(host._packs[k]["at"], spot) < _flat(host._packs[pack]["at"], spot):
-			pack = k
+	var pack := _pack_near(spot)
 	var zombie: CharacterBody3D = host.raise_held(spot, kind, pack)
 	host._packs[pack]["left"] += 1
 	row["held"][zombie.arena_id] = zombie
 	_brief(base, zombie)
+
+
+func _pack_near(spot: Vector3) -> int:
+	var pack := 0
+	for k in mini(Places.packs().size(), host._packs.size()):
+		if _flat(host._packs[k]["at"], spot) < _flat(host._packs[pack]["at"], spot):
+			pack = k
+	return pack
 
 
 func _brief(base: Node3D, zombie: CharacterBody3D) -> void:
@@ -300,20 +405,26 @@ func _brief(base: Node3D, zombie: CharacterBody3D) -> void:
 	zombie.notice_range = NOTICE
 	zombie.lose_range = LOSE
 	zombie.home = zone.to_global(base.core_at())
-	zombie.home_range = RINGS[0]
+	zombie.home_range = 33.0
 
 
-## Open ground outside, with a clear way to the wall if there is such a place.
-func _way_in(base: Node3D, row: Dictionary) -> Vector3:
+## Open ground on the side they come from, as far out as there is any, with a clear way to the wall
+## if there is such a place. INF while there is no ground there yet.
+func _way_in(base: Node3D, row: Dictionary, from: float, furthest := APPEAR) -> Vector3:
 	var core: Vector3 = base.core_at()
 	var others: Array = row["held"].values().filter(func(body: Variant) -> bool: return is_instance_valid(body)).map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))
-	var side: float = row["side"] + randf_range(-0.6, 0.6)
-	var second := Vector3.INF
+	var side := from + randf_range(-0.12, 0.12)
 	for ring in RINGS:
-		for n in 16:
-			var way := Vector2.from_angle(side + TAU / 16.0 * ceilf(n * 0.5) * (1.0 if n % 2 else -1.0)) * ring
+		if ring > furthest:
+			continue
+		var second := Vector3.INF
+		var clear_of := 30.0 if ring > 45.0 else 9.0
+		for n in 9:
+			var way := Vector2.from_angle(side + TAU / 24.0 * ceilf(n * 0.5) * (1.0 if n % 2 else -1.0)) * ring
 			var spot := core + Vector3(way.x, 0.0, way.y)
-			if others.any(func(other: Vector3) -> bool: return _flat(other, spot) < Ways.APART) or _people.any(func(other: Vector3) -> bool: return _flat(other, spot) < 9.0):
+			if not host.hold_ready(spot):
+				continue
+			if others.any(func(other: Vector3) -> bool: return _flat(other, spot) < Ways.APART) or _people.any(func(other: Vector3) -> bool: return _flat(other, spot) < clear_of):
 				continue
 			spot = Ways._ground(spot, zone)
 			if not spot.is_finite() or bases.call().values().any(func(any: Node3D) -> bool: return any.walls_in(spot)):
@@ -321,11 +432,9 @@ func _way_in(base: Node3D, row: Dictionary) -> Vector3:
 			if Ways._lane(spot, base.just_outside(spot, 1.4), 0.4, zone):
 				return spot
 			second = spot if second == Vector3.INF else second
-	if second.is_finite():
-		return second
-	var last := core + Vector3(cos(side), 0.0, sin(side)) * RINGS[0]
-	last.y = Places.height_at(last.x, last.z) + 0.05
-	return last
+		if second.is_finite():
+			return second
+	return Vector3.INF
 
 
 ## One that has stood in one place for a while and hit nothing comes in again from elsewhere, so
@@ -340,7 +449,11 @@ func _free_stuck(base: Node3D, row: Dictionary, step: float) -> void:
 		row["seen"][id] = was
 		if was[1] > STUCK:
 			row["seen"].erase(id)
-			zombie.global_position = zone.to_global(_way_in(base, row))
+			var off := zone.to_local(zombie.global_position) - (base.core_at() as Vector3)
+			var spot := _way_in(base, row, atan2(off.z, off.x) + randf_range(-0.8, 0.8), maxf(RINGS[-1], Vector2(off.x, off.z).length() * 0.85))
+			if not spot.is_finite():
+				return
+			zombie.global_position = zone.to_global(spot)
 			zombie.velocity = Vector3.ZERO
 			zombie.reset_physics_interpolation()
 			return
@@ -356,19 +469,31 @@ func _pass_on(whose: int, base: Node3D) -> void:
 	tell_bites.call(whose, told)
 
 
-func _put_away(row: Dictionary) -> void:
+## They have lost interest, and are like any other infected again. Nobody sees them vanish.
+func _scatter(row: Dictionary) -> void:
 	for id: int in row["held"]:
 		_let_go(row["held"][id])
-		var gone: Node = host._zombies.get(id)
-		if gone == null or not is_instance_valid(gone):
-			continue
-		host._zombies.erase(id)
-		var pack := int(gone.get_meta("pack"))
-		host._packs[pack]["left"] = maxi(0, int(host._packs[pack]["left"]) - 1)
-		gone.remove_from_group("zombies")
-		gone.queue_free()
+		if is_instance_valid(row["held"][id]):
+			_strays[id] = row["held"][id]
 	row["held"] = {}
 	row["due"] = []
+
+
+func _tend_strays() -> void:
+	for id: int in _strays.keys():
+		var zombie: Variant = _strays[id]
+		if not is_instance_valid(zombie) or zombie.dead or host._zombies.get(id) != zombie or zombie.siege != null:
+			_strays.erase(id)
+			continue
+		var at := zone.to_local(zombie.global_position)
+		if _people.any(func(spot: Vector3) -> bool: return _flat(spot, at) < STRAY_SEEN):
+			continue
+		_strays.erase(id)
+		host._zombies.erase(id)
+		var pack: Dictionary = host._packs[int(zombie.get_meta("pack"))]
+		pack["left"] = maxi(0, int(pack["left"]) - 1)
+		zombie.remove_from_group("zombies")
+		zombie.queue_free()
 
 
 static func _let_go(zombie: Variant) -> void:
@@ -376,6 +501,10 @@ static func _let_go(zombie: Variant) -> void:
 		zombie.siege = null
 		zombie.way_by = Vector3.INF
 		zombie.player = null
+		zombie.notice_range = 26.0
+		zombie.lose_range = 48.0
+		zombie.home = zombie.global_position
+		zombie.home_range = 30.0
 
 
 static func _anybody(base: Node3D, spots: Array, reach: float) -> bool:

@@ -80,6 +80,7 @@ func ground(x: float, z: float) -> Vector3:
 func zombie(spot: Vector3, kind := Zombie.Kind.RUNNER) -> CharacterBody3D:
 	var made: CharacterBody3D = _server.raise_held(ground(spot.x, spot.z) + Vector3.UP * 0.1, kind, 0)
 	made.notice_range = 60.0
+	made.wits = null  # These know where everybody is, and try the walls for it.
 	return made
 
 

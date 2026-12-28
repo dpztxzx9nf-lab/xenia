@@ -266,7 +266,7 @@ func _check_chaos() -> void:
 	ok("it goes for them", near.player is Npc, near.player)
 	var drawn := await until(func() -> bool: return far.dead or far.global_position.distance_to(lead.global_position) < far_gap - 8.0, 14.0)
 	ok("the noise draws another from far off", drawn, "%.0f m, notices at %.0f" % [far_gap, far.notice_range])
-	ok("and that one goes for them too", await until(func() -> bool: return far.dead or far.player is Npc, 6.0))
+	ok("and that one goes for them too", await until(func() -> bool: return far.dead or far.player is Npc, 30.0), far.global_position.distance_to(lead.global_position))
 	# Bites. These start at arm's length, all round, and cannot be put down in time.
 	for raider: Npc in squad.members:
 		raider.health = raider.max_health

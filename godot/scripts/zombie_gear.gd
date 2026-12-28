@@ -269,11 +269,20 @@ static func tailor(look: int, part: MeshInstance3D, skeleton: Skeleton3D) -> voi
 		_hand_out.call_deferred(look), false, "Zombie clothes")
 
 
+## The game closes: a job that nobody waited for would keep it from doing so.
+static func finish() -> void:
+	for cut: Dictionary in _cuts.values():
+		if cut["task"] >= 0:
+			WorkerThreadPool.wait_for_task_completion(cut["task"])
+			cut["task"] = -1
+
+
 # The clothes of this person are cut. Whoever came in before that gets theirs now.
 static func _hand_out(look: int) -> void:
 	var cut: Dictionary = _cuts[look]
-	WorkerThreadPool.wait_for_task_completion(cut["task"])
-	cut["task"] = -1
+	if cut["task"] >= 0:
+		WorkerThreadPool.wait_for_task_completion(cut["task"])
+		cut["task"] = -1
 	for order: Array in cut["waiting"]:
 		if is_instance_valid(order[0]):
 			(order[0] as MeshInstance3D).mesh = _cloth(cut, order[1])

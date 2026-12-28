@@ -316,7 +316,7 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	if not _pay(CORE_COST_CASH, CORE_COST_SCRAP):
 		return false
 	wear = {}
-	watch.wait = Watch.FIRST
+	shut_down = false
 	_at = check["at"]
 	_yaw = _facing()
 	_planted = true
@@ -475,6 +475,15 @@ func toggle_gate() -> void:
 	save_state()
 
 
+## Without it there is no light, no turret and no income, and nothing for infected to hear.
+func toggle_power() -> void:
+	if not can_build():
+		last_error = "No build permission"
+		return
+	shut_down = not shut_down
+	save_state()
+
+
 func has_bunk() -> bool:
 	if not _planted:
 		return false
@@ -505,7 +514,7 @@ func save_state() -> void:
 		"rig_minutes": snappedf(rig_minutes, 0.01),
 		"crew": crew,
 		"wear": _packed_wear(),
-		"attack_in": snappedf(watch.wait, 1.0),
+		"shut_down": shut_down,
 	})
 
 
@@ -530,7 +539,7 @@ func load_state() -> void:
 	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
-	watch.wait = clampf(float(data.get("attack_in", Watch.FIRST)), 0.0, Watch.MOST)
+	shut_down = data.get("shut_down") == true
 	wear = {}
 	if data.get("wear") is Dictionary:
 		for part: Variant in data["wear"]:
@@ -741,15 +750,22 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 			if pressed:
 				_use_garage(base)
 		"generator":
-			if base != self:
-				prompt.say("Tycoon Rig  T%d" % base.tier_of("generator"), LootHud.GOLD, "%s empties it" % base.owner_id)
-			elif int(rig_cash) + int(rig_scrap) > 0:
-				var most := rig_room()
-				prompt.offer(key, "Empty the Rig: $%d and %d Scrap" % [int(rig_cash), int(rig_scrap)], LootHud.GOLD, "Full, so it has stopped" if rig_full() else "Stops at $%d and %d scrap" % [most.x, most.y])
-				if pressed:
-					empty_rig()
+			var name_of := "Tycoon Rig  T%d" % base.tier_of("generator")
+			var loot: bool = base == self and int(rig_cash) + int(rig_scrap) > 0
+			if not base.works("generator"):
+				prompt.say(name_of, BAD, "Broken")
+			elif base.shut_down:
+				prompt.offer(key, "Hold to Start the Generator", LootHud.GOLD, "No power. Infected cannot hear it")
+			elif loot:
+				prompt.offer(key, "Empty the Rig: $%d and %d Scrap" % [int(rig_cash), int(rig_scrap)], LootHud.GOLD, "Hold to shut it down. Infected hear it running")
 			else:
-				prompt.say("Tycoon Rig  T%d" % tier_of("generator"), LootHud.GOLD, "Empty. It fills while you play")
+				prompt.offer(key, "Hold to Shut Down the Generator", LootHud.GOLD, "Infected hear it running" if base == self else "%s empties it. Infected hear it running" % base.owner_id)
+			var done := _hold(pressed)
+			if done == &"held" and base.works("generator"):
+				base.toggle_power()
+				Sounds.play("switch", _zone.to_global(base.bay_spot(base._bay_with("generator"))) + Vector3.UP)
+			elif loot and done == &"tap":
+				empty_rig()
 		"turret":
 			prompt.offer(key, "Auto-Turret Nest  T%d" % base.tier_of("turret"), LootHud.GOLD, "Open the builder")
 			if pressed and base.can_build():
@@ -837,7 +853,7 @@ func rig_full() -> bool:
 ## It runs wherever its owner is, but only until it is full.
 func _run_rig(delta: float) -> void:
 	var rate := rig_rate() * delta / 60.0
-	if rate == Vector2.ZERO or not works("generator"):
+	if rate == Vector2.ZERO or not powered():
 		return
 	var most := rig_room()
 	rig_minutes += clampf((most.x - rig_cash) / rate.x, 0.0, 1.0) * delta / 60.0
@@ -959,7 +975,7 @@ func pack() -> Dictionary:
 	if not _planted:
 		return {}
 	return Rules.clean({
-		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked,
+		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "crew": crew,
 		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(),
 	})
@@ -1152,6 +1168,11 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				else:
 					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
 				last_error = kept
+		"power":
+			shut_down = data.get("off") == true
+			save_state()
+			prompt.toast("%s %s the generator" % [title, "shut down" if shut_down else "started"], AMBER)
+			reply["ok"] = true
 		"mend":
 			var part: String = data["part"] if data.get("part") is String else "?"
 			if part == "" and not wear.is_empty() or wear.has(part):

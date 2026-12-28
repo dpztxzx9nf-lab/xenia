@@ -1,5 +1,5 @@
-extends "res://scripts/world_gen/storm_drains/drain_hud.gd"
-## The voice of the tunnel vaults in the shared prompt, and the black over a climb.
+extends "res://scripts/world_gen/loot_hud.gd"
+## The voice of the Vault Hub in the shared prompt.
 
 
 func _init() -> void:

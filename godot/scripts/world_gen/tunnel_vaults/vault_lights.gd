@@ -1,5 +1,5 @@
 extends Node3D
-## The lamps of the tunnel vaults: warm strip lights over the hub and down the gates, and an amber
+## The lamps of the tunnel vaults: warm strip lights over the hub, and an amber
 ## warning lamp on either post of every gate. Any of them can be shot out, and is put back after
 ## a while. Wall switches work the bunks, the chamber, the exits and the amber lamps. Every
 ## overhead zone starts ON, so the hub is a lit sanctuary until somebody flips a switch.
@@ -21,7 +21,6 @@ const OPAL := Color("6F716E")
 const MEND_SECONDS := 300.0
 const HEARD := 22.0
 const FADE := 0.35
-const HALL := 24  # How many of the strips are the hub's.
 
 var emergency := true
 var lamps: Array[Lamp] = []  # The strips, then the amber ones.
@@ -34,7 +33,6 @@ var _domes: MultiMeshInstance3D
 var _dome_coat: ShaderMaterial
 var _stencils: Dictionary[Label3D, Color] = {}
 var _hall: Array[OmniLight3D] = []
-var _bores: Array[OmniLight3D] = []
 var _rack: OmniLight3D
 var _zone_level := {&"bunks": 1.0, &"chamber": 1.0, &"exits": 1.0}
 var _level := 1.0  # Average of the hub's overhead zones, for bounce fill.
@@ -102,8 +100,6 @@ func setup(coats: Array[ShaderMaterial]) -> void:
 	# For whoever stands down here.
 	for z: float in [-24.0, -12.0, 0.0, 12.0, 24.0]:
 		_hall.append(_shine(Vector3(0, 4.0, z), 13.0))
-	for i in Sites.STATIONS.size():
-		_bores.append(_shine(Sites.gate_of(i) * Vector3(0, 3.0, 8.2), 8.5))
 	# The lit sign over the rack, for the weapons under it.
 	_rack = _shine(Sites.stood(Sites.RACK, Sites.RACK_YAW) * Vector3(0, 1.9, 1.1), 3.2)
 	_rack.light_energy = 1.7
@@ -230,10 +226,8 @@ func _go(now: Vector4) -> void:
 	_refresh()
 
 
-## Which overhead circuit a strip belongs to. Gate bores share the exits.
+## Which overhead circuit a strip belongs to.
 func zone_of(k: int) -> StringName:
-	if k >= HALL:
-		return &"exits"
 	var z := lamps[k].position.z
 	if z >= Sites.ZONE_SPLIT:
 		return &"bunks"
@@ -271,7 +265,7 @@ func _refresh() -> void:
 		# The strips that hang over this one's part of the hub, and the amber that is left without.
 		var share := 0.0
 		var count := 0
-		for k in HALL:
+		for k in strips.size():
 			if absf(lamps[k].position.z - _hall[n].position.z) <= 6.0:
 				share += strips[k]
 				count += 1
@@ -279,14 +273,6 @@ func _refresh() -> void:
 		_hall[n].light_energy = lerpf(0.28 + 0.9 * _amber, 2.75, share)
 		_hall[n].light_color = Color("FFA048").lerp(WARM, share)
 		_hall[n].visible = _hall[n].light_energy > 0.01
-	for i in _bores.size():
-		var share := 0.0
-		for k in range(HALL, strips.size()):
-			if lamps[k].position.distance_to(_bores[i].position) < 7.0:
-				share += strips[k] / 3.0
-		_bores[i].light_energy = 2.15 * share
-		_bores[i].light_color = WARM
-		_bores[i].visible = share > 0.01
 	if _rack:
 		_rack.light_energy = 1.7 * float(_zone_level[&"chamber"])
 		_rack.visible = _rack.light_energy > 0.01

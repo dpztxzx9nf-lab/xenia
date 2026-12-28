@@ -48,8 +48,8 @@ static func hatch(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	on.draw_line(at - Vector2(reach * 0.6, 0), at + Vector2(reach * 0.6, 0), SLATE, maxf(1.6, reach * 0.22))
 
 
-## A hatch of the tunnel vaults: an arrow down into a bored tunnel.
-static func vault(on: Object, at: Vector2, reach: float, tint: Color) -> void:
+## A station of the pod network: an arrow down into a bored tunnel.
+static func station(on: Object, at: Vector2, reach: float, tint: Color) -> void:
 	on.draw_circle(at, reach + 2.0, Color(SLATE, tint.a), true, -1.0, true)
 	on.draw_circle(at, reach, tint, true, -1.0, true)
 	var ink := Color(SLATE, tint.a)

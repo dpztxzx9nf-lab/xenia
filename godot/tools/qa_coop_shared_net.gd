@@ -108,7 +108,7 @@ func _bases() -> void:
 func _pods() -> void:
 	var riders: Array[Guest] = [_friend, _stranger]
 	for rider in riders:
-		put(rider, Pods.terminal_of(0) + Vector3(0.6, 0.1, 0))
+		put(rider, Pods.bay_of(2, true) * Vector3(0.6, 0.1, -0.4))
 	await ticks(6)
 	for rider in riders:
 		rider.say("ow_transit", {"to": "town_center"})

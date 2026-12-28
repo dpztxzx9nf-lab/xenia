@@ -165,7 +165,7 @@ func _check_origin() -> void:
 	# One crossing, looked at closely.
 	go(Vector3(970, Places.height_at(970, 40) + 0.05, 40))
 	await ticks(5)
-	var post: Node3D = p.vaults.hatches[0]
+	var post: Node3D = p.tunnel_transit.get_child(2)
 	var car: Node3D = p.buggies["gas"]
 	var marks := [p.zone.to_local(post.global_position), p.zone.to_local(car.global_position), p.zone.to_local(p.player.spawn_point), p.zone.to_local(p.player.camera_rig._follow)]
 	var was: float = p.zone.origin.origin_x
@@ -175,7 +175,7 @@ func _check_origin() -> void:
 	var after := [p.zone.to_local(post.global_position), p.zone.to_local(car.global_position), p.zone.to_local(p.player.spawn_point)]
 	ok("crossed", p.zone.origin.origin_x != was, [was, p.zone.origin.origin_x])
 	for i in 3:
-		ok("%s stayed in the world" % ["a vault hatch", "a parked car", "the spawn point"][i], (after[i] as Vector3).distance_to(marks[i]) < 0.01, (after[i] as Vector3).distance_to(marks[i]))
+		ok("%s stayed in the world" % ["a pod station", "a parked car", "the spawn point"][i], (after[i] as Vector3).distance_to(marks[i]) < 0.01, (after[i] as Vector3).distance_to(marks[i]))
 	ok("what is sent is the shared place", (WorldNet.vec3(_state()["p"]) - Vector3(0, Boot.PLANET_RADIUS, 0)).distance_to(here()) < 0.02, _state()["p"])
 
 

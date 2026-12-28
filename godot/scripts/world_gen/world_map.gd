@@ -16,6 +16,7 @@ const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Signs := preload("res://scripts/vehicles/highway_map.gd")
 const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
 const PIT_TINT := Color("FF8A70")
 const HALF := WorldField.CORE
@@ -292,13 +293,17 @@ func _click(screen: Vector2, remove_only: bool) -> void:
 		Pins.clear_waypoint()
 		return
 	var way := hit_id(screen)
-	if way != "" and play_root and play_root.has_method("fast_travel"):
+	if way != "" and is_open(way):
 		play_root.fast_travel(way)
 		return
 	if _on_pin(screen - _sheet.position):
 		Pins.clear_waypoint()
 		return
 	var spot := world_at(screen).clampf(-HALF, HALF)
+	# A place that has a station is marked at the way down to its pod.
+	for row in station_rows():
+		if place_on(row["at"]).distance_to(screen - _sheet.position) < 14.0:
+			spot = row["at"]
 	Pins.set_waypoint(Vector3(spot.x, Places.height_at(spot.x, spot.y), spot.y))
 
 
@@ -345,6 +350,7 @@ func _draw_sheet() -> void:
 	_draw_places(me)
 	_draw_bases()
 	_draw_vaults()
+	_draw_stations()
 	_draw_drains()
 	_draw_vehicles()
 	_draw_events()
@@ -404,6 +410,19 @@ func _draw_vaults() -> void:
 		_write(at, "%s  ·  %s" % [String(row["name"]).to_upper(), row["status"]], 13, (row["tint"] as Color).lightened(0.4), 15.0)
 
 
+## Up close all of them, and from afar those that no landmark stands for.
+func _draw_stations() -> void:
+	var rows := station_rows()
+	for i in rows.size():
+		var alone := not Transit.is_landmark(i)
+		if _zoom < DETAIL and not alone:
+			continue
+		var at := place_on(rows[i]["at"])
+		Pins.station(_sheet, at, 7.0, rows[i]["tint"])
+		_taken.append(Rect2(at, Vector2.ZERO).grow(9.0))
+		_write(at, "%s  ·  BAY %02d" % [String(rows[i]["name"]).to_upper() if alone else "PODS", i + 1], 13, (rows[i]["tint"] as Color).lightened(0.3), 14.0)
+
+
 func _draw_drains() -> void:
 	# There are several at a landmark, so they wait until there is room for them.
 	var size_px := clampf(_zoom * 1.1, 2.6, 7.5)
@@ -455,7 +474,9 @@ func _draw_places(me: Vector2) -> void:
 		var look := Places.PLACES[id]
 		var at := _badges[id]
 		var way := waypoint_at(id)
-		if way != "":
+		if way != "" and Transit.at_place(id) >= 0 and not station_rows().is_empty():
+			_sheet.draw_circle(at, 15.0, Pins.VAULT, false, 2.4, true)
+		elif way != "":
 			_sheet.draw_circle(at, 15.0, OPEN if is_open(way) else Color(DIM, 0.8), false, 2.4, true)
 		Signs.badge(_sheet, look["icon"], at, look["tint"])
 		_write(at, String(look["name"]).to_upper(), 15, (look["tint"] as Color).lightened(0.3), 22.0, true)
@@ -638,21 +659,30 @@ func _draw_side() -> void:
 		_text(_side, Vector2(x, y + 58), "Zoom in for vaults, bases and parked vehicles", 14, DIM, false)
 	var foot := get_viewport_rect().size.y - _sheet.position.y
 	_text(_side, Vector2(x, foot - 48), "DRAG  %s      WHEEL  Zoom      G  %s" % (["Move", "Globe"] if flat else ["Spin", "Flat map"]), 14, DIM, false)
-	_text(_side, Vector2(x, foot - 26), "CLICK  Travel / waypoint      RIGHT CLICK  Clear", 14, DIM, false)
+	_text(_side, Vector2(x, foot - 26), "CLICK  Waypoint      RIGHT CLICK  Clear", 14, DIM, false)
 	_text(_side, Vector2(x, foot - 4), "M / ESC  Close", 14, DIM, false)
 
 
-## How far a place is, and whether it can be travelled to.
+## How far a place is, and which bay of the Vault Hub has the pod to it.
 func place_note(id: StringName) -> String:
 	var note := ""
 	var me := player_spot()
 	if me.is_finite():
 		var gap := me.distance_to(Places.flat([id, 0.0, 0.0]))
 		note = "HERE" if gap < 150.0 else "%.1f km" % (gap / 1000.0)
+	if not station_rows().is_empty():
+		var bay := Transit.at_place(id)
+		return note + ("    POD BAY %02d" % (bay + 1) if bay >= 0 else "")
 	var way := waypoint_at(id)
 	if way != "":
-		note += ("    CLICK TO TRAVEL" if id == selected else "    TRAVEL") if is_open(way) else ("    VAULT HATCH" if not Net.using_dedicated or Net.vaults else "    WAYPOINT LOCKED")
+		note += ("    CLICK TO TRAVEL" if id == selected else "    TRAVEL") if is_open(way) else "    WAYPOINT LOCKED"
 	return note
+
+
+## The stations of the pod network: {at, name, tint}. None on a server without them.
+func station_rows() -> Array[Dictionary]:
+	var pods: Node = play_root.get_node_or_null(^"TunnelTransit") if play_root else null
+	return pods.map_rows() if pods else ([] as Array[Dictionary])
 
 
 func hotspots() -> Array[Vector2]:

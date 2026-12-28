@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## The thin strip at the top of the screen: a compass that rolls with the camera, and under it
 ## the name of where you are and the hour. Small signs hang from the strip for what is worth
-## heading for: vault hatches, the player's camp and main home, held bases and live events. Only
+## heading for: pod stations, the player's camp and main home, held bases and live events. Only
 ## the player's own waypoint, or else whatever lies straight ahead, says how far it is. Shots,
 ## crashes and flares near by blink on it for a few seconds. A place says so the first time
 ## anyone reaches it.
@@ -29,7 +29,7 @@ const SIGN_Y := 30.0
 const FOOT_Y := 48.0
 const SPAN := deg_to_rad(130.0)  # Of the horizon, from one end of the strip to the other.
 const SIGHT := 4500.0
-const HATCH_SIGHT := 1500.0  # Further off, the landmark that it belongs to stands for it.
+const STATION_SIGHT := 1500.0  # Further off, the landmark that it belongs to stands for it.
 const AHEAD := 13.0  # How near the middle a sign has to be to say how far it is.
 const LOOK_EVERY := 0.2
 const FOUND_FOR := 5.0
@@ -43,7 +43,7 @@ const SHOT := UiKit.BAD
 const CRASH := UiKit.AMBER
 const FLARE := Color("FF7BA8")
 
-enum Sign { PLACE, DOT, RING, DIAMOND, BASE, HATCH, CAMP, HOME, BLIP }
+enum Sign { PLACE, DOT, RING, DIAMOND, BASE, STATION, CAMP, HOME, BLIP }
 
 
 ## One sign on the strip. They are never thrown away, only filled in again.
@@ -68,8 +68,8 @@ var extracts: Array[Vector2] = []
 var raids: Array[Vector2] = []
 ## The clan bases that somebody holds, as clan_bases.gd describes them.
 var bases: Array[Dictionary] = []
-## The hatches of the tunnel vaults, and where this player wakes up. tunnel_vaults.gd sets them.
-var hatches: Array[Vector2] = []
+## The stations of the pod network, which tunnel_transit.gd sets, and where this player wakes up.
+var stations: Array[Vector2] = []
 var camp_at := Vector2.INF
 var home_at := Vector2.INF
 
@@ -194,10 +194,11 @@ func _read_place() -> void:
 	_here = _zone.to_local(_player.global_position)
 	_time.text = clock_text(_zone.atmosphere.time_of_day)
 	if Vaults.inside(_here):
-		_place.text = "Vault Hub  ·  Tunnel Network"
+		_place.text = "Vault Hub  ·  Pod Network"
 		return
-	if Transit.inside_market(_here):
-		_place.text = "Black Market Station  ·  Tunnel Network"
+	var below := Transit.inside(_here)
+	if below >= 0:
+		_place.text = "%s Station  ·  Pod Network" % Transit.name_of(below)
 		return
 	var title := Places.title_at(_here.x, _here.z)
 	var id := Places.place_at(_here.x, _here.z)
@@ -276,7 +277,7 @@ func _gather() -> void:
 	var before := _used
 	_used = 0
 	# Nothing up there is of any use in the tunnels.
-	if not Vaults.inside(_here):
+	if not Vaults.inside(_here) and Transit.inside(_here) < 0:
 		_gather_marks()
 	_stale = _stale or _used != before
 
@@ -284,7 +285,7 @@ func _gather() -> void:
 ## The least first, as the last ones are drawn on top.
 func _gather_marks() -> void:
 	for spot in _spots:
-		_put(Sign.PLACE, spot[0], spot[2], HATCH_SIGHT if _has_hatch(spot[0]) else 130.0, SIGHT, spot[1])
+		_put(Sign.PLACE, spot[0], spot[2], STATION_SIGHT if _has_station(spot[0]) else 130.0, SIGHT, spot[1])
 	for spot in hotspots:
 		_put(Sign.RING, spot, Pins.HOTSPOT, 40.0)
 	for spot in extracts:
@@ -300,8 +301,8 @@ func _gather_marks() -> void:
 	for row in bases:
 		if row["at"] != home_at:
 			_put(Sign.BASE, row["at"], row["tint"], 20.0, SIGHT, "", row)
-	for spot in hatches:
-		_put(Sign.HATCH, spot, Pins.VAULT, 6.0, HATCH_SIGHT)
+	for spot in stations:
+		_put(Sign.STATION, spot, Pins.VAULT, 6.0, STATION_SIGHT)
 	_put(Sign.CAMP, camp_at, Color("8FD18A"), 6.0)
 	_put(Sign.HOME, home_at, GOLD, 20.0)
 	for row in _ping_rows():
@@ -321,9 +322,9 @@ func _gather_marks() -> void:
 		_put(Sign.BLIP, Vector2(at.x, at.z), tint, HEARD_FROM, SIGHT, "", {}, snappedf(clampf((noise.until - time) / 2.5, 0.0, 1.0), 0.125))
 
 
-func _has_hatch(spot: Vector2) -> bool:
-	for hatch in hatches:
-		if hatch.distance_squared_to(spot) < 10000.0:
+func _has_station(spot: Vector2) -> bool:
+	for station in stations:
+		if station.distance_squared_to(spot) < 10000.0:
 			return true
 	return false
 
@@ -398,8 +399,8 @@ func _draw_sign(mark: Mark, at: Vector2, fade: float) -> void:
 			Pins.diamond(_strip, at, 4.4, tint)
 		Sign.BASE:
 			Pins.base_sign(_strip, at, 5.0, mark.row, fade)
-		Sign.HATCH:
-			Pins.vault(_strip, at, 5.2, tint)
+		Sign.STATION:
+			Pins.station(_strip, at, 5.2, tint)
 		Sign.CAMP:
 			Pins.tent(_strip, at, 5.6, tint)
 		Sign.HOME:

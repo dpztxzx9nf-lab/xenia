@@ -2138,7 +2138,7 @@ func _physics_process(delta: float) -> void:
 		var tech_owns_drop: bool = movement_tech != null and movement_tech.camera_drop > 0.04
 		camera_rig.set_framing(pose_crouch and not proning and not tech_owns_drop, aiming_pose, tactical and sprinting)
 		if movement_tech and camera_rig.has_method("set_move_tech"):
-			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll)
+			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll, movement_tech.fov_dip)
 		if stealth and stealth.is_prone() and camera_rig.has_method("set_move_tech"):
 			camera_rig.set_move_tech(StealthStance.EYE_PRONE, 0.0)
 

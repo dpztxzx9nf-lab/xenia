@@ -561,6 +561,10 @@ func _find_can() -> void:
 	var pack: Variant = _pack()
 	if pack == null or pack.room_for({"id": "fuel_can", "n": 1}) < 1:
 		return
+	# The motel's generator stands within reach of the pumps, and a holdout is what one comes for.
+	var holdouts: Variant = get_parent().get("holdouts") if get_parent() else null
+	if holdouts and holdouts.wants_key():
+		return
 	var here := to_local(_player.global_position)
 	var best := INF
 	for station in stations:

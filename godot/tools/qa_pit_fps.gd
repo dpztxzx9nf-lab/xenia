@@ -1,13 +1,16 @@
 extends "res://tools/qa_matches_play.gd"
-## Frame rate of a duel in the open and of a full match in The Pit, with seven others who run
-## about and shoot. It needs a real graphics card and a window, and saves nothing of the player's.
+## Frame rate of a duel in the open and of a full match in The Pit, with up to seven others who
+## run about. It needs a real graphics card and a window, and saves nothing of the player's.
 ##
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_pit_fps.tscn -- --no-signin
+##
+## --people=2 for a match of two, --part=pit to leave out the duel.
 
-const LOOK := 6.0  # Seconds at each place.
+var LOOK := 4.0  # Seconds at each place.
 
 var others: Array[Friend] = []
 var _phase_of := 0.0
+var _people := 8
 
 
 func _ready() -> void:
@@ -25,13 +28,16 @@ func _ready() -> void:
 	Net.connected = true
 	Net.local_id = 1
 	Net.peers = {}
-	for id in range(2, 9):
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--people="):
+			_people = clampi(int(arg.trim_prefix("--people=")), 2, 8)
+	for id in range(2, _people + 1):
 		Net.peers[id] = true
 	await _start()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	p._become_keeper()
-	for id in range(2, 9):
+	for id in range(2, _people + 1):
 		var one := Friend.new()
 		one.id = id
 		one.play = p
@@ -40,8 +46,10 @@ func _ready() -> void:
 	friend = others[0]
 	m = p.matches
 	print("graphics: ", RenderingServer.get_video_adapter_name(), " at ", get_viewport().get_visible_rect().size)
-	await _measure_duel()
-	await _measure_pit()
+	if _wanted("duel"):
+		await _measure_duel()
+	if _wanted("pit"):
+		await _measure_pit()
 	friend = null
 	others.clear()
 	p.queue_free()
@@ -142,9 +150,9 @@ func _measure_pit() -> void:
 		return
 	print("PIT-FPS  fighters on the floor: ", mine()["who"].size())
 	face(Site.middle() - here())
-	await _measure("8 fighters, looking at the floor", 0.0, true)
-	await _measure("8 fighters, turning round", 1.0, true)
+	await _measure("%d fighters, looking at the floor" % _people, 0.0, true)
+	await _measure("%d fighters, turning round" % _people, 1.0, true)
 	face(Site.middle() - here())
 	Input.action_press("attack")
-	await _measure("8 fighters, firing", 0.0, true)
+	await _measure("%d fighters, firing" % _people, 0.0, true)
 	Input.action_release("attack")

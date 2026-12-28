@@ -120,7 +120,7 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if not _bout.is_empty():
-		_give_back()
+		_give_back(true)
 	if is_instance_valid(player) and player.match_hit == _on_player_hit:
 		player.match_hit = _world_hit
 
@@ -138,13 +138,13 @@ func title_of(id: int) -> String:
 	return host._local_title() if id == Net.local_id else host._survivor_name(id)
 
 
-## Whether somebody is in a match, and so of no use to a zombie.
+## Whether somebody is in a match or in The Pit, and so of no use to a zombie.
 func busy(body: Node3D) -> bool:
 	if body == player:
-		return player.in_match or rules.fighting(Net.local_id)
+		return player.in_match or rules.spared(Net.local_id)
 	for id: int in host.remotes:
 		if host.remotes[id] == body:
-			return rules.fighting(id)
+			return rules.spared(id)
 	return false
 
 
@@ -347,7 +347,7 @@ func _put_away() -> void:
 	player.world_shield = 0.0
 
 
-func _give_back() -> void:
+func _give_back(closing := false) -> void:
 	_bout = {}
 	SkillTrees.even_fight = false
 	if not is_instance_valid(player) or _kit.is_empty():
@@ -375,7 +375,8 @@ func _give_back() -> void:
 		bag.active = _kit["hands"][3]
 		bag._seen_weapon = player.weapon
 	_kit = {}
-	DevMode.apply_player.call_deferred(player)  # In case the settings changed meanwhile.
+	if not closing:
+		DevMode.apply_player.call_deferred(player)  # In case the settings changed meanwhile.
 
 
 func _bag() -> Variant:
@@ -417,6 +418,7 @@ func _go_to_mark(me: Dictionary) -> void:
 	if player.traversal:
 		player.let_go(Vector3.ZERO)
 	_arm(me)
+	_draw_main_gun()
 	player.resupply_match_ammo()
 	player.global_position = zone.to_global(me["mark"])
 	player.velocity = Vector3.ZERO
@@ -453,6 +455,13 @@ func _arm(me: Dictionary) -> void:
 		player.owned_weapons.assign(guns)
 		player.loot_rarity = {}
 	if player.weapon not in guns:
+		player._set_weapon(guns[0])
+
+
+## With guns from the board, every round begins with the one that was picked in hand.
+func _draw_main_gun() -> void:
+	var guns: Array = Games.SETS[_bout["guns"]][1]
+	if Games.picks_guns(_bout["game"]) and not _hunts(Net.local_id) and not guns.is_empty() and player.weapon != guns[0]:
 		player._set_weapon(guns[0])
 
 
@@ -738,8 +747,8 @@ func _speak_answer(free: bool, key: String, pressed: bool) -> void:
 
 
 func _against(uid: String) -> String:
-	var words := book.words(uid)
-	return words.capitalize() if words != "" else "First to %d. Nobody loses gear" % Rules.DUEL_GOAL
+	var words := book.line(uid)
+	return words if words != "" else "First to %d. Nobody loses gear" % Rules.DUEL_GOAL
 
 
 func _speak_ask(free: bool, key: String, pressed: bool) -> void:

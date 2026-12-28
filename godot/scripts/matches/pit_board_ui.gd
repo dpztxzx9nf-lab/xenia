@@ -169,12 +169,12 @@ func refresh() -> void:
 	for id: int in ids:
 		var side: int = lobby["who"][id]
 		var words: String = _desk.title_of(id).to_upper()
-		var score: String = "" if id == me else _desk.book.words(_desk.uid_of(id))
+		var score: String = "" if id == me else _desk.book.line(_desk.uid_of(id))
 		var line := HBoxContainer.new()
 		var who := Look._label(words, 18, Boards.SIDES[side] if Games.has_sides(game) else Look.INK)
 		who.custom_minimum_size.x = 300.0
 		line.add_child(who)
-		line.add_child(Look._label("You" if id == me else score.capitalize(), 15, Look.MUTED))
+		line.add_child(Look._label(score, 15, Look.MUTED))
 		_people.add_child(line)
 	_note.text = _words(ids, mine, game, lobby)
 	buttons["side"].visible = Games.has_sides(game)

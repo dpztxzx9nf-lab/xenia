@@ -312,8 +312,21 @@ func _enter(bout: Dictionary) -> void:
 	var pack: Variant = host.hud.get("kit") if host.get("hud") else null
 	if is_instance_valid(pack) and pack.is_open():
 		pack._close_pack()
+	_get_out()
 	_put_away()
 	hud.tell("Nobody loses anything in here. Hold %s to give up." % host._key_name(), Hud.MUTED)
+
+
+## Out of whatever they sat down in while they waited, before their gun is looked at: a driver has it away.
+func _get_out() -> void:
+	var buggy: Node3D = host._ridden()
+	if buggy:
+		buggy.exit_vehicle(player)
+	if host.aircraft:
+		host.aircraft.put_down()
+	var boat: Node3D = host.water.aboard() if host.water else null
+	if boat:
+		boat.release(boat.way_out())  # Even at speed, when leave() would refuse.
 
 
 ## Everything they had, for afterwards.

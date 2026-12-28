@@ -56,6 +56,8 @@ func _ready() -> void:
 		await _guest()
 	if _wanted("building") and not _server:  # Whose zombies would be in the way.
 		await _building()
+	if _wanted("seated") and not _server:
+		await _seated()
 	if _wanted("lost"):
 		await _lost()
 	friend = null
@@ -341,6 +343,39 @@ func _hunt() -> void:
 	m._ask({"do": "leave"})
 	await wait_for(func() -> bool: return not p.player.in_match)
 	await ticks(20)
+
+
+## Whoever sat down in something while they waited for an answer is out of it for the duel.
+func _seated() -> void:
+	var spot := _surface()
+	var boat: Node3D = p.water.boats.values()[0]
+	var heli: Node3D = p.aircraft.helicopters.values()[0]
+	var buggy: Node3D = p.buggies.values()[0]
+	for ride: Array in [
+		["a buggy", func() -> bool: return buggy.enter_seat(p.player, 0)],
+		["a boat", func() -> bool: return boat.board(Net.local_id, 0)],
+		["a helicopter", func() -> bool: return heli.board_pilot(p.player)],
+	]:
+		await wait_for(func() -> bool: return m._state["bouts"].is_empty(), 12.0)
+		place(spot + Vector3.UP * 0.1)
+		friend.at = spot + Vector3(0, 0, -2.0)
+		face(Vector3.FORWARD)
+		await ticks(90)
+		var before := gear()
+		await key(KEY_E)
+		await wait_for(func() -> bool: return friend.sees_ask())
+		var sat: bool = ride[1].call()
+		friend.say({"do": "answer", "ok": true})
+		await wait_for(func() -> bool: return p.player.in_match)
+		await ticks(40)
+		ok("out of %s and on the mark" % ride[0], sat and not p._riding() and p.player.is_physics_processing() and not p.player.match_controls_locked
+				and not me().is_empty() and here().distance_to(me()["mark"]) < 0.8, [sat, p._riding(), here(), me()])
+		m._ask({"do": "leave"})
+		await wait_for(func() -> bool: return not p.player.in_match)
+		await ticks(20)
+		var after := gear()
+		before[4] = after[4]
+		ok("with everything they had after it", str(before) == str(after), [before, after])
 
 
 ## The line drops in the middle of a match. Nobody is left to end it, so it ends here.

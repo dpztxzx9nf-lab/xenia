@@ -297,20 +297,43 @@ static func fuel_depot(b: PoiBuilder) -> void:
 		var tint := P.WHITE if k == 0 else P.CREAM
 		b.push(-3.2, 2.5, z)
 		var over := Basis(Vector3.FORWARD, PI * 0.5)
-		b.turned([Vector2(0, -6.2), Vector2(1.1, -6.0), Vector2(1.75, -5.3), Vector2(1.75, -1.0), Vector2(1.75, 1.0), Vector2(1.75, 5.3), Vector2(1.1, 6.0), Vector2(0, 6.2)], 16, [tint, tint, tint, P.ORANGE, tint, tint, tint], Vector3.ZERO, over)
+		var shell: Array[Vector2] = []
+		var paints: Array[Color] = []
+		for n in 7:  # Dished ends.
+			shell.append(Vector2(sin(n / 6.0 * PI * 0.5) * 1.75, -5.2 - cos(n / 6.0 * PI * 0.5)))
+			paints.append(tint)
+		shell.append_array([Vector2(1.75, -1.0), Vector2(1.75, 1.0)] as Array[Vector2])
+		paints.append_array([P.ORANGE, tint] as Array[Color])
+		for n in 7:
+			shell.append(Vector2(cos(n / 6.0 * PI * 0.5) * 1.75, 5.2 + sin(n / 6.0 * PI * 0.5)))
+			paints.append(tint)
+		b.turned(shell, 24, paints, Vector3.ZERO, over)
 		b.solid_box(Vector3.ZERO, Vector3(12.0, 2.9, 2.9))
 		for x: float in [-4.0, 0.0, 4.0]:
 			b.hull(PoiBuilder.corners_of(Rect2(x - 0.3, -1.7, 0.6, 3.4), -2.5, Rect2(x - 0.3, -1.35, 0.6, 2.7), -0.95), P.CONCRETE_DARK)
 		var was := b.use(Tier.DETAIL)
 		b.letter("JET A" if k == 0 else "AVGAS", Vector3(-3.0, 0.1, 1.77), 0.85, P.RED)
-		b.drum(Vector3(2.4, 1.7, 0), 0.4, 0.4, P.STEEL_DARK, 10, false)
+		# Weld rings, straps over the cradles, a manhole with its bolts and a vent.
+		for x: float in [-5.2, 5.2]:
+			b.turned([Vector2(1.75, -0.05), Vector2(1.79, -0.03), Vector2(1.79, 0.03), Vector2(1.75, 0.05)], 24, [tint.darkened(0.1)], Vector3(x, 0, 0), over)
+		for x: float in [-4.0, 0.0, 4.0]:
+			b.turned([Vector2(1.75, -0.12), Vector2(1.8, -0.12), Vector2(1.8, 0.12), Vector2(1.75, 0.12)], 24, [P.STEEL_DARK], Vector3(x, 0, 0), over)
+		b.drum(Vector3(2.4, 1.6, 0), 0.4, 0.42, P.STEEL_DARK, 14, false)
+		b.drum(Vector3(2.4, 2.02, 0), 0.5, 0.08, P.STEEL, 14, false)
+		for n in 8:
+			var bolt := Vector2.from_angle(TAU * n / 8.0) * 0.42
+			b.drum(Vector3(2.4 + bolt.x, 2.1, bolt.y), 0.035, 0.04, P.CHARCOAL, 6, false)
+		b.pipe(Vector3(-2.0, 1.6, 0), Vector3(-2.0, 2.6, 0), 0.07, P.STEEL_DARK)
+		b.drum(Vector3(-2.0, 2.56, 0), 0.16, 0.1, P.STEEL_DARK, 10, false)
 		b.pipe(Vector3(5.2, -1.5, 0), Vector3(5.2, -2.1, 0), 0.12, P.STEEL_DARK)
 		b.pipe(Vector3(5.2, -2.1, 0), Vector3(8.2, -2.1, 0), 0.12, P.STEEL_DARK)
 		b.use(was)
 		b.pop()
 	b.drum(Vector3(7.6, 0, -4.6), 2.7, 7.2, P.WHITE, 18)
 	b.turned([Vector2(2.75, 5.4), Vector2(2.75, 6.4)], 18, [P.ORANGE], Vector3(7.6, 0, -4.6))
-	b.turned([Vector2(2.85, 7.2), Vector2(2.85, 7.35), Vector2(0, 8.1)], 18, [P.STEEL], Vector3(7.6, 0, -4.6))
+	b.turned([Vector2(2.85, 7.2), Vector2(2.85, 7.35), Vector2(2.2, 7.72), Vector2(1.2, 8.0), Vector2(0.3, 8.1), Vector2(0.3, 8.32), Vector2(0, 8.4)], 20, [P.STEEL], Vector3(7.6, 0, -4.6))
+	for y: float in [0.1, 2.4, 4.8]:
+		b.turned([Vector2(2.7, -0.05), Vector2(2.76, -0.03), Vector2(2.76, 0.03), Vector2(2.7, 0.05)], 20, [P.WHITE.darkened(0.1)], Vector3(7.6, y, -4.6))
 	var tier := b.use(Tier.DETAIL)
 	b.pipe(Vector3(5.0, 0.4, -5.2), Vector3(5.0, 0.4, 5.6), 0.14, P.STEEL_DARK)
 	b.pipe(Vector3(5.0, 0.4, 5.6), Vector3(9.0, 0.4, 5.6), 0.14, P.STEEL_DARK)
@@ -359,7 +382,14 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 	b.push(0, tall, 0)
 	PoiParts.parapet(b, wide, deep, 0.9, P.ADOBE, P.RUST)
 	b.pop()
+	# Mud brick piled thicker at the corners, worn round, with spouts for the rain.
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.turned([Vector2(0.62, -0.1), Vector2(0.5, 0.9), Vector2(0.4, 2.4), Vector2(0.33, tall + 0.5), Vector2(0.3, tall + 0.98), Vector2(0.18, tall + 1.1), Vector2(0, tall + 1.14)], 14, [P.ADOBE], Vector3(x * (wide * 0.5 - 0.14), 0, z * (deep * 0.5 - 0.14)))
 	var was := b.use(Tier.DETAIL)
+	for way: float in [-1.0, 1.0]:
+		for z: float in [-1.9, 1.9]:
+			b.bar(Vector3(way * wide * 0.5, tall + 0.16, z), Vector3(way * (wide * 0.5 + 0.6), tall + 0.08, z), 0.2, 0.12, P.TIMBER_DARK)
 	for k in 9:
 		b.pipe(Vector3(-5.6 + k * 1.4, tall - 0.2, deep * 0.5 - 0.1), Vector3(-5.6 + k * 1.4, tall - 0.2, deep * 0.5 + 0.55), 0.13, P.TIMBER_DARK)
 	b.box(Vector3(0, tall + 0.62, deep * 0.5 + 0.13), Vector3(title.length() * 0.66 + 0.8, 0.95, 0.26), P.RUST)

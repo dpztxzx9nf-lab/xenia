@@ -572,6 +572,7 @@ const LONG_GUNS := {
 	# Carried at the waist by its two handles.
 	"chainsaw": [Vector2(0.0, 0.0), Vector2(0.015, 0.040), Vector2(0.255, 0.193), 0.30],
 }
+const BLADE := 0.65  # How much of that turn the chest makes. More puts the neck behind the shoulder.
 # From the middle of a grip to the wrist, in metres.
 const GRIP_TO_WRIST := Vector3(-0.063, -0.043, -0.039)
 const SUPPORT_SIDE := 0.046
@@ -608,13 +609,13 @@ func _pose_long_gun(delta: float) -> void:
 	var tilt := _reload_tilt() * change
 	# Spread a modest turn up the torso, then share the gaze correction
 	# with the head so the collar and neck are not twisted in opposite directions.
-	var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
-	var yaw := -float(points[3]) * steady
-	_rotate_bone_global(_dst.find_bone("spine_01"), Quaternion(rig_up, yaw * 0.20))
-	_rotate_bone_global(_dst.find_bone("spine_02"), Quaternion(rig_up, yaw * 0.35))
-	_rotate_bone_global(_dst.find_bone("spine_03"), Quaternion(rig_up, yaw * 0.45))
-	_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(rig_up, -yaw * 0.40))
-	_rotate_bone_global(_dst.find_bone("Head"), Quaternion(rig_up, -yaw * 0.60))
+	# Each part turns about its own length, so a bent back stays bent forward and not sideways.
+	var yaw := -float(points[3]) * BLADE * steady
+	_twist_bone("spine_01", "spine_02", yaw * 0.20)
+	_twist_bone("spine_02", "spine_03", yaw * 0.35)
+	_twist_bone("spine_03", "neck_01", yaw * 0.45)
+	_twist_bone("neck_01", "Head", -yaw * 0.40)
+	_twist_bone("Head", "", -yaw * 0.60)
 
 	var shoulder_r := _bone_pos("upperarm_r")
 	var shoulder_l := _bone_pos("upperarm_l")
@@ -640,6 +641,10 @@ func _pose_long_gun(delta: float) -> void:
 		top = (up - barrel * up.dot(barrel)).normalized()
 		basis = Basis(barrel, top, top.cross(barrel))
 		origin = shoulder_r - up * 0.42 + forward * 0.16 - side * 0.02
+	if aim > 0.0 and WeaponSights.has(_weapon):
+		# Up to the eye and in towards the cheek. The head comes the rest of the way (_carry_head).
+		var off := axes.inverse() * (_eye_at(_neck_wanted()) - (origin + basis * _rear_sight() * size))
+		origin += (up * clampf(off.y - 0.025, -0.02, SIGHT_RISE) + side * clampf(off.x * 0.6, -SIGHT_IN, 0.0) - forward * STOCK_BACK) * aim * (1.0 - change)
 	if carry > 0.0:
 		var pose := _carry_pose(body, up, forward, side)
 		origin = origin.lerp(pose[0], carry)
@@ -664,7 +669,8 @@ func _pose_long_gun(delta: float) -> void:
 	var gun := _rifle.global_transform
 
 	var right_wrist := gun * (_on_gun(points[1]) + GRIP_TO_WRIST / size)
-	var left_wrist := gun * _support_wrist(points, size)
+	var support := _support_wrist(points, size)
+	var left_wrist := gun * (support - Vector3(_hand_back(support, size), 0.0, 0.0))
 	var right_basis := Basis(-basis.z, basis.x, basis.y)
 	var left_basis := Basis(basis.y, basis.x, basis.z) * Basis(Vector3.RIGHT, -0.55)
 	# A fitted foregrip is held like the launcher's front grip.
@@ -695,6 +701,8 @@ func _pose_long_gun(delta: float) -> void:
 		right_wrist = frame * firing.at.origin
 		right_basis = frame.basis * firing.at.basis
 		fingers_r = firing.fingers
+	_lead_shoulder("r", right_wrist)
+	shoulder_r = _bone_pos("upperarm_r")
 	_reach_arm("upperarm_r", "lowerarm_r", "hand_r", right_wrist, shoulder_r - up * 0.28 + side * 0.14 + forward * 0.045)
 	var left_pole := (shoulder_l - up * 0.28 - side * 0.16).lerp(_working_elbow(left_wrist), change)
 	# In a tactical sprint the right hand carries the gun and the left arm swings free.
@@ -775,12 +783,28 @@ func _support_wrist(points: Array, size: float) -> Vector3:
 	return _on_gun(points[2]) + _rifle.pump_offset() + Vector3(0.0, 0.0, SUPPORT_SIDE / size)
 
 
+# How far back along the gun, in the gun's own space, the left hand has to come for a bent elbow.
+# A hand on a grip or a pump stays where it is.
+const HAND_BACK := 0.10
+func _hand_back(wrist: Vector3, size: float) -> float:
+	if _weapon == "rpg" or _rifle.has_meta("grip_hold") or _rifle.has_meta("grip_rest") or not _rifle.pump_offset().is_zero_approx():
+		return 0.0
+	var gun := _rifle.global_transform
+	var way := gun * wrist - _bone_pos("upperarm_l")
+	var along := gun.basis.x.normalized()
+	var arm := _arm_length("l") * 0.93
+	var ahead := way.dot(along)
+	var across := (way - along * ahead).length()
+	return clampf(ahead - sqrt(maxf(arm * arm - across * across, 0.0)), 0.0, HAND_BACK) / size
+
+
 # The running clips swing the left shoulder away from the gun. Shouldered, the chest turns
 # until that hand reaches again, with the stock still on its pad. Carried, the gun comes in.
 func _bring_in_reach(points: Array, size: float, up: Vector3, shouldered: float, weight: float) -> void:
 	if weight <= 0.0:
 		return
 	var wrist := _support_wrist(points, size)
+	wrist.x -= _hand_back(wrist, size)
 	var chest := _dst.find_bone("spine_03")
 	var rig_up := (_dst.global_basis.orthonormalized().inverse() * up).normalized()
 	var arm := _arm_length("l")
@@ -793,6 +817,21 @@ func _bring_in_reach(points: Array, size: float, up: Vector3, shouldered: float,
 		var pad := _bone_pos("upperarm_r")
 		_rotate_bone_global(chest, Quaternion(rig_up, -clampf(short / 0.34, 0.0, 0.30) * shouldered * weight))
 		_rifle.global_position += (_bone_pos("upperarm_r") - pad) + way.normalized() * short * (1.0 - shouldered) * weight
+
+
+# The collarbone goes along when an arm reaches in front of the chest. Left behind, the shoulder
+# blade sticks out as a corner.
+func _lead_shoulder(side: String, wrist: Vector3) -> void:
+	var from := _bone_pos("clavicle_" + side)
+	var rig := _dst.global_basis.orthonormalized().inverse()
+	var now := (rig * (_bone_pos("upperarm_" + side) - from)).normalized()
+	var way := (rig * (wrist - from)).normalized()
+	var angle := now.angle_to(way)
+	if angle > 0.01:
+		_rotate_bone_global(_dst.find_bone("clavicle_" + side), Quaternion(now.cross(way).normalized(), minf(angle * 0.4, SHOULDER_LEAD)))
+
+
+const SHOULDER_LEAD := 0.42
 
 
 func _arm_length(side: String) -> float:
@@ -1077,6 +1116,11 @@ var _stride := 1.0
 var _travel_yaw := 0.0  # The way travelled, on the same side of the body as `_step_yaw`.
 var _travel_yaw_blend := 0.0
 var _local_move := Vector2.ZERO  # Aim-relative horizontal velocity: x = right, y = forward (m/s).
+const SideStep := preload("res://scripts/side_step.gd")
+const HIPS_FOLLOW := 0.55
+const SIDE_FROM := 0.92  # Radians off straight ahead or back at which a stride starts to become a shuffle,
+const SIDE_FULL := 1.25  # and at which it is one.
+var _side_step := SideStep.new()
 const HIP_BOB := 0.45  # The clips bounce more than a person does.
 
 
@@ -1200,12 +1244,18 @@ func _process(delta: float) -> void:
 	_travel_yaw_blend = lerpf(_travel_yaw_blend, _travel_yaw, 1.0 - exp(-17.0 * delta))
 	if _dst and not mocap_tech and absf(_step_yaw_blend) > 0.001 and _hit_left <= 0.0:
 		var rig_up := (_dst.global_basis.orthonormalized().inverse() * global_basis.y).normalized()
+		# The hips go part of the way with the legs, and the back turns the chest to face ahead again.
+		var hips := _step_yaw_blend * HIPS_FOLLOW * (1.0 - _side_step.weight) if _player_stance else 0.0
+		_rotate_bone_global(_dst.find_bone("pelvis"), Quaternion(rig_up, hips))
+		for name in ["spine_01", "spine_02", "spine_03"]:
+			_rotate_bone_global(_dst.find_bone(name), Quaternion(rig_up, -hips / 3.0))
 		for name in ["thigh_l", "thigh_r"]:
 			var bone := _dst.find_bone(name)
 			if bone >= 0:
-				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend))
+				_rotate_bone_global(bone, Quaternion(rig_up, _step_yaw_blend - hips))
 	_ease_posture(delta)
 	_shape_flight(delta)
+	_step_sideways(delta)
 	_plant_feet(delta)
 	if _player_stance and _player_grounded and _land_left > 0.0 and _hit_left <= 0.0:
 		_apply_landing_compression()
@@ -1230,11 +1280,14 @@ func _process(delta: float) -> void:
 	_apply_sprint_lean(delta)
 	if actions:
 		actions.apply_action()
+	if _hold_kind == "":
+		_carry_head(delta)
 	_apply_move_tech_pose()
 	_apply_turn_in_place()
 	_apply_foot_ik(delta)
 	if _hold_kind != "":
 		Climb.hold(self, _hold_kind, _hold_phase, _hold_top)
+		_carry_head(delta)
 		_hold_kind = ""
 	_pose_kick(delta)
 	_ease_from_last(delta)
@@ -1267,7 +1320,7 @@ var _loose := 0.0  # 0 = the clip's own arms, 1 = hanging at the sides
 var _run := 0.0
 var _jog := 0.0
 var _low := 0.0
-const CROUCH_BOW := 0.42  # How far the chest leans in a crouch. The clips hide the face in the knees.
+const CROUCH_BACK := [0.40, 0.38, 0.40]  # How far each part of the back leans in a crouch, from the hips up.
 
 
 func _ease_posture(delta: float) -> void:
@@ -1307,12 +1360,16 @@ func _ease_posture(delta: float) -> void:
 			_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, aim / 3.0))
 		_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -aim))
 		_rotate_bone_global(_dst.find_bone("Head"), Quaternion(side, aim * 0.5))
+	for bone: String in ["clavicle_l", "clavicle_r"]:
+		# The crouching clips carry the shoulders hunched together.
+		var i := _dst.find_bone(bone)
+		_dst.set_bone_pose_rotation(i, _dst.get_bone_pose_rotation(i).slerp(_dst.get_bone_rest(i).basis.get_rotation_quaternion(), 0.85 * _low))
 	_rotate_bone_global(_dst.find_bone("clavicle_l"), Quaternion(ahead, -SHOULDER_DROP))
 	_rotate_bone_global(_dst.find_bone("clavicle_r"), Quaternion(ahead, SHOULDER_DROP))
 	if _loose > 0.0:
 		_hang_arms(smoothstep(0.0, 1.0, _loose))
 	if _low > 0.0:
-		_raise_chest(side, ahead, smoothstep(0.0, 1.0, _low))
+		_raise_chest(side, smoothstep(0.0, 1.0, _low))
 	if empty:
 		for hand: String in ["l", "r"]:
 			_pose_pistol_fingers(hand, RELAXED_FINGERS, 0.85)
@@ -1352,12 +1409,91 @@ func _shape_flight(delta: float) -> void:
 		_rotate_bone_global(_dst.find_bone(part), Quaternion(side, rises * 0.05 - falls * 0.07))
 
 
-func _raise_chest(side: Vector3, ahead: Vector3, weight: float) -> void:
-	var spine := _dst.get_bone_global_pose(_dst.find_bone("neck_01")).origin - _dst.get_bone_global_pose(_dst.find_bone("pelvis")).origin
-	var over := maxf(atan2(spine.dot(ahead), spine.dot(side.cross(ahead))) - CROUCH_BOW, 0.0) * weight
-	for bone: String in ["spine_01", "spine_02", "spine_03"]:
-		_rotate_bone_global(_dst.find_bone(bone), Quaternion(side, over / 3.0))
-	_rotate_bone_global(_dst.find_bone("neck_01"), Quaternion(side, -over * 0.7))
+## The way from one joint to the next, as radians forward and to the right of straight up.
+func _lean_of(from: String, to: String) -> Vector2:
+	var way := global_basis.orthonormalized().inverse() * (_bone_pos(to) - _bone_pos(from))
+	return Vector2(atan2(-way.z, way.y), atan2(way.x, way.y))
+
+
+func _twist_bone(from: String, to: String, angle: float) -> void:
+	var bone := _dst.find_bone(from)
+	var here := _dst.get_bone_global_pose(bone)
+	var axis := _dst.get_bone_global_pose(_dst.find_bone(to)).origin - here.origin if to != "" else here.basis * (_dst.get_bone_global_rest(bone).basis.inverse() * Vector3.UP)
+	_rotate_bone_global(bone, Quaternion(axis.normalized(), angle))
+
+
+# Bend at the hips with a long back. The clips round the shoulders until the neck lies level.
+func _raise_chest(side: Vector3, weight: float) -> void:
+	for i in 3:
+		var from: String = ["spine_01", "spine_02", "spine_03"][i]
+		var over := _lean_of(from, ["spine_02", "spine_03", "neck_01"][i]).x - float(CROUCH_BACK[i])
+		_rotate_bone_global(_dst.find_bone(from), Quaternion(side, over * weight))
+
+
+# The last word on the neck. It follows the back part of the way and stays within what a neck
+# does, and the face looks where the player looks instead of wherever the back has pointed it.
+const NECK_FOLLOWS := 0.45  # Of the lean of the chest.
+const NECK_AHEAD := Vector2(0.10, 0.34)  # Radians forward of that, least and most.
+const NECK_ASIDE := 0.14
+const FACE_ASIDE := 0.10  # How far the head tips towards a shoulder.
+const SIGHT_RISE := 0.09  # How far the gun comes up to the eye, and in from the shoulder.
+const SIGHT_IN := 0.06
+const STOCK_BACK := 0.075  # Into the hollow beside the collarbone, once it is in from the shoulder.
+const CHEEK_ASIDE := 0.34
+const CHEEK_TIP := 0.16
+var _carried := 0.0
+
+
+func _neck_wanted() -> Vector2:
+	var lean := _lean_of("neck_01", "Head")
+	var middle := _lean_of("spine_01", "spine_03").x * NECK_FOLLOWS
+	return Vector2(clampf(lean.x, middle + NECK_AHEAD.x, middle + NECK_AHEAD.y), clampf(lean.y, -NECK_ASIDE, NECK_ASIDE))
+
+
+## The right eye, with the neck leaning that far and the face to the front.
+func _eye_at(lean: Vector2) -> Vector3:
+	var neck := _bone_pos("neck_01")
+	var way := Vector3(tan(lean.y), 1.0, -tan(lean.x)).normalized() * neck.distance_to(_bone_pos("Head"))
+	return neck + global_basis.orthonormalized() * (way + Vector3(0.032, 0.075, -0.09))
+
+
+## The rear sight, in the gun's own space.
+func _rear_sight() -> Vector3:
+	return _on_gun(WeaponSights.gun(_weapon)["rear"])
+
+
+func _carry_head(delta: float) -> void:
+	if _dst == null or not _player_stance:
+		return
+	var held := 1.0 if _hit_left <= 0.0 and _move_tech_weight <= 0.001 and not (actions and actions.is_hit()) else 0.0
+	if actions and actions.weight > 0.0:
+		held *= 0.35  # Mostly the recording's own, but not craned down onto the gun.
+	_carried = move_toward(_carried, held, delta / 0.16)
+	if _carried <= 0.0:
+		return
+	var weight := smoothstep(0.0, 1.0, _carried)
+	var body := global_basis.orthonormalized()
+	var rig := _dst.global_basis.orthonormalized().inverse() * body
+	var want := _neck_wanted()
+	var tip := 0.0
+	var aim := smoothstep(0.0, 1.0, _pose_aim_weight) * (1.0 - WeaponHandling.reload_weight(_reload_phase)) * (1.0 - _carry) * (1.0 - _tac)
+	if aim > 0.0 and _has_long_gun_pose() and WeaponSights.has(_weapon) and _rifle.visible:
+		# Cheek down on the stock.
+		var off := body.inverse() * (_rifle.global_transform * _rear_sight() - _eye_at(want))
+		want += Vector2(clampf(-off.y * 2.0, 0.0, 0.20), clampf(off.x / 0.17, 0.0, CHEEK_ASIDE)) * aim
+		tip = -CHEEK_TIP * aim
+	var neck := _dst.find_bone("neck_01")
+	var head := _dst.find_bone("Head")
+	var now := (_dst.get_bone_global_pose(head).origin - _dst.get_bone_global_pose(neck).origin).normalized()
+	var then := (rig * Vector3(tan(want.y), 1.0, -tan(want.x))).normalized()
+	_rotate_bone_global(neck, Quaternion.IDENTITY.slerp(Quaternion(now, then), weight))
+	# The rest pose faces +Z in the rig.
+	var turned := rig.inverse() * _dst.get_bone_global_pose(head).basis.orthonormalized() * _dst.get_bone_global_rest(head).basis.orthonormalized().inverse() * Basis(Vector3.UP, PI)
+	var angles := turned.get_euler(EULER_ORDER_YXZ)
+	var gaze := clampf(_aim_pitch * 0.85, -0.75, 0.75)
+	var facing := Basis.from_euler(Vector3(clampf(angles.x, gaze - 0.10, gaze + 0.06), angles.y, clampf(angles.z, -FACE_ASIDE, FACE_ASIDE) + tip), EULER_ORDER_YXZ)
+	var turn := (rig * facing * turned.inverse() * rig.inverse()).get_rotation_quaternion()
+	_rotate_bone_global(head, Quaternion.IDENTITY.slerp(turn, weight))
 
 
 # Bring the feet under the hips, lift the pelvis to suit, and keep both soles flat.
@@ -1801,6 +1937,13 @@ func _sample_foot_contacts(delta: float) -> void:
 	if not foot_contact.has_connections():
 		return
 	_step_cooldown = maxf(0.0, _step_cooldown - delta)
+	if _side_step.weight > 0.5:
+		_step_sample_clip = ""
+		for i in 2:
+			if _side_step.landed[i] and _step_cooldown <= 0.0 and _player_grounded and _land_left <= PLAYER_LAND_TIME - 0.11:
+				_step_cooldown = 0.12
+				foot_contact.emit(i == 0)
+		return
 	if _anim == null or not STEP_CONTACTS.has(_clip) or not _player_grounded or _player_pace < 0.55:
 		_step_sample_clip = ""
 		return
@@ -1872,8 +2015,21 @@ func _plant_feet(delta: float) -> void:
 		return
 	_feet.grip = move_toward(_feet.grip, 1.0, delta / 0.12)
 	var gait: bool = GAIT_SPEED.has(_clip)
-	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend)
-	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, _stride, HIP_BOB, _clip in ["Jog_Fwd_Loop", "Sprint_Loop"])
+	var ahead := 1.0 - _side_step.weight
+	var turn := angle_difference(_step_yaw_blend, _travel_yaw_blend) * ahead
+	_feet.solve(delta, _player_pace, _player_grounded, gait, turn, lerpf(1.0, _stride, ahead), lerpf(1.0, HIP_BOB, ahead), _clip in ["Jog_Fwd_Loop", "Sprint_Loop"] or ahead < 0.5)
+
+
+# Travelling across the way the body faces is a shuffle, not a forward stride turned aside.
+func _step_sideways(delta: float) -> void:
+	if not _player_stance or _dst == null:
+		return
+	var free := _hit_left <= 0.0 and _swing_left <= 0.0 and not _is_mocap_move_tech() and _move_tech_weight <= 0.0 and pose_clip == ""
+	var steps := free and _player_grounded and not _sprinting and GAIT_SPEED.has(_clip) and _local_move != Vector2.ZERO
+	var aside := absf(atan2(_local_move.x, absf(_local_move.y)))
+	_side_step.tick(delta, _local_move.normalized() * _player_pace, smoothstep(SIDE_FROM, SIDE_FULL, aside) if steps else 0.0)
+	if free:
+		_side_step.pose(_dst, self)
 
 
 func _apply_pose(_delta: float = 0.0) -> void:

@@ -7,8 +7,6 @@ const Bases := preload("res://scripts/player_bases/player_bases_manager.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const Skills := preload("res://scripts/skill_tree/run_skill_tree.gd")
-const SkillSave := preload("res://scripts/skill_tree/run_skill_save.gd")
 
 const SAVE := "user://qa_player_bases.json"
 const SKILL_SAVE := "user://qa_player_bases_skills.json"
@@ -30,8 +28,7 @@ func ticks(count: int) -> void:
 
 func _wipe() -> void:
 	Save.path = SAVE
-	SkillSave.path = SKILL_SAVE
-	Skills.save_override = SKILL_SAVE
+	SkillTrees.save_override = SKILL_SAVE
 	for path: String in [SAVE, SKILL_SAVE]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -58,8 +55,7 @@ func _ready() -> void:
 	await ticks(2)
 	_wipe()
 	Save.path = Save.DEFAULT
-	SkillSave.path = SkillSave.DEFAULT
-	Skills.save_override = ""
+	SkillTrees.save_override = ""
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 

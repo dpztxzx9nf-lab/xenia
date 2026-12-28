@@ -203,8 +203,6 @@ var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
 var holdouts: Node3D
-var run_skills: Node
-var run_skill_panel: CanvasLayer
 var _key_users: Array[Node] = []
 var _had_screen := false
 var raids: Node
@@ -336,8 +334,6 @@ func _exit_tree() -> void:
 		Net.world_event.disconnect(_on_dedicated_event)
 	if skill_trees:
 		skill_trees.save()
-	if run_skills and run_skills.has_method("save"):
-		run_skills.save()
 	if player_bases and player_bases.has_method("save_state"):
 		player_bases.save_state()
 	DevMode.end_open_world()
@@ -505,7 +501,7 @@ func _furnish() -> void:
 	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
 	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
-	skill_trees = SkillTrees.new()
+	skill_trees = SkillTrees.boot(self, player)
 	add_child(skill_trees)
 	skill_panel = SkillPanel.new()
 	skill_panel.setup(self, skill_trees, player)
@@ -517,11 +513,6 @@ func _furnish() -> void:
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
 	player_bases = preload("res://scripts/player_bases/player_bases_manager.gd").boot(self, zone, player)
-	run_skills = preload("res://scripts/skill_tree/run_skill_tree.gd").boot(self, player)
-	add_child(run_skills)
-	run_skill_panel = preload("res://scripts/skill_tree/run_skill_panel.gd").new()
-	run_skill_panel.setup(self, run_skills, player)
-	add_child(run_skill_panel)
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
@@ -824,10 +815,9 @@ func _note_career() -> void:
 
 
 func _tick_skills() -> void:
-	if run_skills and run_skills.has_method("tick_world"):
-		run_skills.tick_world()
 	if skill_trees == null:
 		return
+	skill_trees.tick_world()
 	if not _skill_seeded:
 		_skill_seeded = true
 		_skill_raids = int(raids.get("completed")) if raids else 0

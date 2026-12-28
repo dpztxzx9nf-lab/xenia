@@ -149,7 +149,7 @@ func _check_key() -> void:
 	var held: String = p.player.weapon
 	for code: Key in [KEY_TAB, KEY_O, KEY_2]:
 		await tap(code)
-	ok("the backpack, the skill tree and the hotbar wait until it is closed", m.ui.is_open() and p.player.overlay_locked and not p.hud.kit.bag.open and not p.run_skill_panel.open and p.player.weapon == held, [p.hud.kit.bag.open, p.run_skill_panel.open, p.player.weapon])
+	ok("the backpack, the skill tree and the hotbar wait until it is closed", m.ui.is_open() and p.player.overlay_locked and not p.hud.kit.bag.open and not p.skill_panel.open and p.player.weapon == held, [p.hud.kit.bag.open, p.skill_panel.open, p.player.weapon])
 
 
 func _check_parts() -> void:

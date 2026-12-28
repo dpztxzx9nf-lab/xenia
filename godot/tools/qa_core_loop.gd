@@ -1,5 +1,5 @@
 extends "res://tools/qa_open_world.gd"
-## The core loop's systems side by side in one live world: pods, bases, both skill screens,
+## The core loop's systems side by side in one live world: pods, bases, the skill tree,
 ## holdouts, the backpack and the Black Market. One press of the key does one thing, one screen is
 ## open at a time and has the keys to itself, and what was earned is there after a new start.
 ## godot --headless --path godot res://tools/qa_core_loop.tscn -- --no-signin
@@ -11,10 +11,8 @@ extends "res://tools/qa_open_world.gd"
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
-const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 const SAVES := {
 	"bases": preload("res://scripts/player_bases/player_base_save.gd"),
-	"run_skills": preload("res://scripts/skill_tree/run_skill_save.gd"),
 	"mods": preload("res://scripts/weapon_mods/weapon_mod_save.gd"),
 	"life": preload("res://scripts/wildlife/wildlife_save.gd"),
 	"cash": preload("res://scripts/world_gen/wallet_save.gd"),
@@ -25,10 +23,10 @@ const SAVES := {
 	"vaults": preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd"),
 	"drains": preload("res://scripts/world_gen/storm_drains/drain_save.gd"),
 }
-const OLD_SKILLS := "user://qa_core_loop_old_skills.json"
+const SKILLS := "user://qa_core_loop_skills.json"
 const BUILDS := "user://qa_core_loop_builds.cfg"
 const CAREER := "qa_core_loop"
-const SCREENS: Array[String] = ["backpack", "skill tree", "perks", "base builder", "market", "pod board"]
+const SCREENS: Array[String] = ["backpack", "skill tree", "base builder", "market", "pod board"]
 
 
 func _file(id: String) -> String:
@@ -36,7 +34,7 @@ func _file(id: String) -> String:
 
 
 func _files() -> Array[String]:
-	var made: Array[String] = [OLD_SKILLS, BUILDS, "user://xenia_career_%s.json" % CAREER]
+	var made: Array[String] = [SKILLS, BUILDS, "user://xenia_career_%s.json" % CAREER]
 	for id: String in SAVES:
 		made.append(_file(id))
 	return made
@@ -56,8 +54,7 @@ func _ready() -> void:
 	WeaponBuild._load()
 	for id: String in SAVES:
 		SAVES[id].path = _file(id)
-	RunSkills.save_override = _file("run_skills")
-	SkillTrees.save_override = OLD_SKILLS
+	SkillTrees.save_override = SKILLS
 	await _start()
 	if "--part=cost" in OS.get_cmdline_user_args():
 		p.player_bases.plant_core(_surface())
@@ -146,10 +143,8 @@ func open_now() -> Array[String]:
 		made.append("pod board")
 	if p.player_bases.builder.ui_open():
 		made.append("base builder")
-	if p.run_skill_panel.ui_open():
-		made.append("skill tree")
 	if p.skill_panel.ui_open():
-		made.append("perks")
+		made.append("skill tree")
 	if _hud().is_open():
 		made.append("backpack")
 	if p.hud.paused() and p.hud.pause.is_open:
@@ -241,8 +236,6 @@ func _open(screen: String) -> void:
 			await key(KEY_TAB)
 		"skill tree":
 			await key(KEY_O)
-		"perks":
-			await key(KEY_K)
 		"base builder":
 			put(p.player_bases.core_at() + Vector3(0.0, 0.1, 1.6))
 			await ticks(10)
@@ -270,7 +263,7 @@ func _check_screens() -> void:
 		var held: String = p.player.weapon
 		for code: Key in [KEY_TAB, KEY_O, KEY_K, KEY_I, KEY_2, KEY_3, KEY_G, KEY_B, KEY_F]:
 			# Its own key shuts a screen, and that is right.
-			if code in {"backpack": [KEY_TAB, KEY_I], "skill tree": [KEY_O], "perks": [KEY_K]}.get(screen, []):
+			if code in {"backpack": [KEY_TAB, KEY_I], "skill tree": [KEY_O]}.get(screen, []):
 				continue
 			await key(code)
 			if open_now() != only:
@@ -318,7 +311,7 @@ func _check_vault() -> void:
 # Skills
 
 func _check_skills() -> void:
-	var skills: Node = p.run_skills
+	var skills: SkillTrees = p.skill_trees
 	var pack: RefCounted = p.logistics.pack
 	skills.tick_world()
 	ok("the skill tree leaves the backpack its sixteen tiles", pack.capacity >= 16, pack.capacity)
@@ -328,7 +321,7 @@ func _check_skills() -> void:
 	skills.tick_world()
 	ok("and adds to them", pack.capacity == before + 2 and _hud().bag.room() == before + 2, [pack.capacity, _hud().bag.room()])
 	ok("a steadier hand is learned", skills.unlock("quick_reload") and skills.unlock("steady_ads"))
-	ok("and the recoil that the player feels goes by it", RunSkills.modifier("recoil_mult") < 0.9)
+	ok("and the recoil that the player feels goes by it", SkillTrees.modifier("recoil_mult") < 0.9)
 
 
 func _check_new_start() -> void:
@@ -346,17 +339,17 @@ func _check_new_start() -> void:
 	p.get_node(^"BlackMarket")._mods().grant_built("m4", "holo")
 	var cash: int = p.trading.cash
 	var scrap: int = p.trading.scrap
-	var xp: int = p.run_skills.xp
+	var xp: int = p.skill_trees.xp
 	var core: Vector3 = p.player_bases.core_at()
 	p.queue_free()
 	await ticks(5)
 	await _start()
-	p.run_skills.tick_world()
+	p.skill_trees.tick_world()
 	await ticks(90)
 	ok("the base stands where it stood", p.player_bases.planted() and p.player_bases.core_at().distance_to(core) < 0.1 and p.player_bases.tier_of("vault") == 1, p.player_bases.core_at())
-	ok("the perks are still known", p.run_skills.has_perk("trail_pack") and p.run_skills.has_perk("steady_ads"), p.run_skills.unlocked)
+	ok("the perks are still known", p.skill_trees.has_perk("trail_pack") and p.skill_trees.has_perk("steady_ads"), p.skill_trees.unlocked)
 	ok("nothing fell out of the pack", p.logistics.pack.used() == full, [full, p.logistics.pack.used()])
-	ok("the meat is what was saved, and is no new hunt", p.get_node(^"Wildlife").raw_meat == 4 and p.run_skills.xp == xp, [p.get_node(^"Wildlife").raw_meat, xp, p.run_skills.xp])
+	ok("the meat is what was saved, and is no new hunt", p.get_node(^"Wildlife").raw_meat == 4 and p.skill_trees.xp == xp, [p.get_node(^"Wildlife").raw_meat, xp, p.skill_trees.xp])
 	ok("the money is all there", p.trading.cash == cash and p.trading.scrap == scrap, [cash, p.trading.cash, scrap, p.trading.scrap])
 
 

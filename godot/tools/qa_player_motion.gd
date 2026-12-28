@@ -1,7 +1,8 @@
 extends Node3D
 ## Drives the real player through every move with the real keys and measures the body as it is drawn:
 ## how far a planted foot drags, how sharply any joint jumps, how deep the soles sink, and how far
-## the weapon drifts from the hand. Fails on sliding feet, a weapon out of hand or a view that shakes.
+## the weapon drifts from the hand. Fails on sliding feet, a weapon out of hand, a view
+## that shakes, a bowed neck, and feet that cross in a side step.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 144 --path godot res://tools/qa_player_motion.tscn -- --no-signin
 ## Add --film=DIR (with a display) for pictures of each move, and --only=NAME for one of them,
 ## --gun=NAME for another weapon, and --dry to reload it from empty.
@@ -12,6 +13,9 @@ const GUN_MOST := 0.08  # Metres between a hand and the grip it holds.
 const HOLD_MOST := 0.25  # Metres from a wrist to the ladder it holds.
 const ZOOM_SHAKE_MOST := 0.5  # Degrees the zoom goes one way in a frame and back in the next.
 const EYE_SHAKE_MOST := 0.03  # Metres, the same for the height of the camera over the feet.
+const NECK_MOST := 0.80  # Radians the neck leans from upright,
+const UPRIGHT: Array[String] = ["idle", "walk", "walk_empty", "walk_pistol", "back", "strafe", "jiggle", "crouch", "crouch_strafe", "crouch_aim", "aim", "fire", "zipline", "ladder"]  # in these.
+const CROSS_MOST := 0.10  # Metres one foot passes the other in a side step.
 const KEYS: Array[String] = ["move_forward", "move_back", "move_left", "move_right", "sprint", "crouch", "jump", "dive", "weapon_aim", "attack"]
 const BONES: Array[String] = ["pelvis", "spine_01", "spine_03", "neck_01", "Head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"]
 const FILM_SIZE := Vector2i(360, 420)
@@ -49,6 +53,7 @@ const MOVES := {
 	"turn": ["m4", 2.6, [[0.3, ":turn_right"], [1.5, ":turn_left"]]],
 	"flick": ["m4", 1.6, [[0.3, ":flick"]]],
 	"aim": ["m4", 2.4, [[0.3, "+weapon_aim"], [0.8, "+move_right"], [1.6, "-move_right"], [2.0, "-weapon_aim"]]],
+	"crouch_aim": ["m4", 2.0, [[0.2, "+crouch"], [0.5, "+weapon_aim"], [0.9, "+move_right"], [1.5, "-move_right"], [1.7, "-weapon_aim"]]],
 	"fire": ["m4", 1.6, [[0.3, "+attack"], [0.9, "-attack"]]],
 	"reload": ["m4", 3.2, [[0.2, ":reload"]]],
 	"swap": ["m4", 1.6, [[0.3, ":glock"], [0.95, ":m4"]]],
@@ -163,6 +168,12 @@ func _ready() -> void:
 		if made["zoom"][0] > ZOOM_SHAKE_MOST or made["eye"][0] > EYE_SHAKE_MOST:
 			failed += 1
 			print("FAIL  ", title, ": the view shakes, zoom ", made["zoom"], " height ", made["eye"])
+		if title in UPRIGHT and made["neck"][0] > NECK_MOST:
+			failed += 1
+			print("FAIL  ", title, ": the neck is bowed ", made["neck"])
+		if title in ["strafe", "crouch_strafe"] and made["cross"][0] > CROSS_MOST:
+			failed += 1
+			print("FAIL  ", title, ": the feet cross ", made["cross"])
 		if slides and not made["drag"].is_empty() and made["drag"][1] > DRAG_MOST or made["gun"][0] > GUN_MOST:
 			failed += 1
 			print("FAIL  ", title)
@@ -330,7 +341,7 @@ func _run(title: String) -> void:
 	await _reset(gun if gun != "" and plan[0] != "" else plan[0])
 	var steps: Array = plan[2].duplicate()
 	var t := 0.0
-	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0], "zoom": [0.0, 0.0], "eye": [0.0, 0.0]}
+	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0], "zoom": [0.0, 0.0], "eye": [0.0, 0.0], "neck": [0.0, 0.0], "cross": [0.0, 0.0]}
 	_last.clear()
 	var shot_at := 0.0
 	var shots: Array[Image] = []
@@ -349,12 +360,12 @@ func _run(title: String) -> void:
 			shot_at += gap
 			shots.append(await _shoot())
 	var made := {}
-	for key: String in ["snap", "sink", "gun", "hip", "support", "loose", "zoom", "eye"]:
+	for key: String in ["snap", "sink", "gun", "hip", "support", "loose", "zoom", "eye", "neck", "cross"]:
 		made[key] = _seen[key]
 	var drags: Array = _seen["drag"]
 	made["drag"] = [snappedf(drags.max(), 0.001), snappedf(drags.reduce(func(a: float, b: float) -> float: return a + b) / drags.size(), 0.001)] if not drags.is_empty() else []
 	report[title] = made
-	print("%-14s snap %5.1f deg @%.2f %-11s drag %s  sink %.3f @%.2f  gun %.3f @%.2f  left hand %.3f @%.2f  hip %.3f @%.2f  zoom %.2f  eye %.3f" % [title, _seen["snap"][0], _seen["snap"][1], _seen["snap"][2], made["drag"], _seen["sink"][0], _seen["sink"][1], _seen["gun"][0], _seen["gun"][1], _seen["support"][0], _seen["support"][1], _seen["hip"][0], _seen["hip"][1], _seen["zoom"][0], _seen["eye"][0]])
+	print("%-14s snap %5.1f deg @%.2f %-11s drag %s  sink %.3f @%.2f  gun %.3f @%.2f  left hand %.3f @%.2f  hip %.3f @%.2f  zoom %.2f  eye %.3f  neck %.2f" % [title, _seen["snap"][0], _seen["snap"][1], _seen["snap"][2], made["drag"], _seen["sink"][0], _seen["sink"][1], _seen["gun"][0], _seen["gun"][1], _seen["support"][0], _seen["support"][1], _seen["hip"][0], _seen["hip"][1], _seen["zoom"][0], _seen["eye"][0], _seen["neck"][0]])
 	if view and not shots.is_empty():
 		var across := 10
 		var down := ceili(shots.size() / float(across))
@@ -441,6 +452,8 @@ func _measure(t: float, delta: float) -> void:
 			_top("hip", absf(fall - float(_last["fall"])), t)
 		_last["fall"] = fall
 	_last["hip"] = hip
+	_top("neck", player.humanoid._lean_of("neck_01", "Head").length(), t)
+	_top("cross", player.humanoid.to_local(player.humanoid._bone_pos("foot_l")).x - player.humanoid.to_local(player.humanoid._bone_pos("foot_r")).x, t)
 	# Feet against the ground.
 	for side: String in ["l", "r"]:
 		var least := INF

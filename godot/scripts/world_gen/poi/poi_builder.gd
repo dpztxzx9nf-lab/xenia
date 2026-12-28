@@ -110,6 +110,8 @@ var _pad_y := 0.0
 var _pad_z := 0.0
 var _group := &"Grounds"
 var _clad := GUESS
+## A wall is clad on the outside only: while this is set, just the +z side of a box is.
+var lined := false
 var _stack: Array[Transform3D] = []
 var _kinds: Dictionary[Color, int] = {}  # What each colour so far is made of.
 ## What every solid sounds like underfoot, while its colour cannot tell: a painted container.
@@ -229,9 +231,10 @@ func box(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> vo
 		return
 	var bin := _bin()
 	var place := at * Transform3D(turn, mid)
-	tint = _made_of(tint, Surface.grain_of(size, place.basis))
+	var made := _made_of(tint, Surface.grain_of(size, place.basis))
 	for axis in 3:
 		for way: float in [-1.0, 1.0]:
+			tint = Surface.marked(tint, Surface.Kind.PLAIN) if lined and (axis != 2 or way < 0.0) else made
 			var out := Vector3.ZERO
 			out[axis] = way * 0.5 * size[axis]
 			var u := Vector3.ZERO
@@ -428,7 +431,10 @@ func face(corners: Array[Vector3], inside: Vector3, tint: Color) -> void:
 		var next := at.basis * (corners[(k + 1) % corners.size()] - corners[k])
 		if next.length_squared() > edge.length_squared():
 			edge = next
-	tint = _made_of(tint, edge.abs().max_axis_index())
+	if _clad in [Surface.Kind.SHINGLE, Surface.Kind.METAL_ROOF] and (at.basis * normal).y < 0.1:
+		tint = Surface.marked(tint, Surface.Kind.PLAIN)  # The edge and the underside of a roof.
+	else:
+		tint = _made_of(tint, edge.abs().max_axis_index())
 	var first := bin.spots.size()
 	for spot in corners:
 		bin.spots.append(at * spot)

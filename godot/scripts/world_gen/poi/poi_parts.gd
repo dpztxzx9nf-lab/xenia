@@ -7,10 +7,40 @@ extends RefCounted
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
 const Coat := PoiMaterials.Coat
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const DARK := Color("1a2e48")  # A room with no light on.
 const WALL := 0.3
 ## Stairs climb at this rise over run; a character can stand on 1.0.
 const STAIR := 0.72
+
+
+# What walls and roofs are made of, where the kit does not say
+
+static func wall_kind(tint: Color) -> int:
+	if tint in [P.BRICK, P.BRICK_DARK]:
+		return Surface.Kind.BRICK
+	if tint in [P.ADOBE, P.SAND]:
+		return Surface.Kind.STUCCO
+	if tint in [P.CREAM, P.WHITE, P.MUSTARD, P.SKY, P.SAGE, P.TEAL, P.RED, P.GREEN, P.NAVY, P.ORANGE]:
+		return Surface.Kind.SIDING
+	return PoiBuilder.GUESS
+
+
+## Slate and red-brown tiles, or painted sheet metal.
+static func roof_kind(tint: Color) -> int:
+	if tint in [P.SLATE, P.BRICK, P.BRICK_DARK]:
+		return Surface.Kind.SHINGLE
+	return PoiBuilder.GUESS if tint in [P.TIMBER, P.TIMBER_DARK, P.TIMBER_LIGHT] else Surface.Kind.METAL_ROOF
+
+
+## A length of moulding along x, from an outline of (how far out, how high).
+static func moulding(b: PoiBuilder, mid: Vector3, wide: float, outline: Array[Vector2], tint: Color) -> void:
+	var turned_round: Array[Vector2] = []
+	for spot in outline:
+		turned_round.append(Vector2(-spot.x, spot.y))
+	b.push(mid.x, mid.y, mid.z, 90)
+	b.prism(turned_round, -wide * 0.5, wide * 0.5, tint, false)
+	b.pop()
 
 
 # Openings, in the plane of a wall: x from its middle, y from its foot.
@@ -39,8 +69,12 @@ static func gap(x: float, w: float, h: float, y := 0.0) -> Dictionary:
 	return {"kind": &"gap", "at": Rect2(x - w * 0.5, y, w, h)}
 
 
-## A wall standing on y = 0 with its outer face at z = 0.
-static func wall(b: PoiBuilder, wide: float, tall: float, tint: Color, holes: Array = [], trim := P.WHITE) -> void:
+## A wall standing on y = 0 with its outer face at z = 0. `made` is a Surface.Kind.
+static func wall(b: PoiBuilder, wide: float, tall: float, tint: Color, holes: Array = [], trim := P.WHITE, made := PoiBuilder.GUESS) -> void:
+	if made == PoiBuilder.GUESS:
+		made = wall_kind(tint)
+	var plain := b.clad(made)
+	b.lined = made != PoiBuilder.GUESS
 	var xs: Array[float] = [-wide * 0.5, wide * 0.5]
 	var ys: Array[float] = [0.0, tall]
 	for hole: Dictionary in holes:
@@ -80,21 +114,56 @@ static func wall(b: PoiBuilder, wide: float, tall: float, tint: Color, holes: Ar
 		for run: Vector2 in runs:
 			if not open.has(run):
 				open[run] = xs[i]
+	b.lined = false
+	b.clad(plain)
 	for hole: Dictionary in holes:
-		_fill(b, hole, trim)
+		_fill(b, hole, trim, made)
+	_base(b, wide, tint, holes, trim, made)
 
 
-static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
+## The strip a wall stands on: stone under brick, a board under siding, a thicker coat of stucco.
+static func _base(b: PoiBuilder, wide: float, tint: Color, holes: Array, trim: Color, made: int) -> void:
+	if made not in [Surface.Kind.BRICK, Surface.Kind.SIDING, Surface.Kind.STUCCO] or wide < 1.5:
+		return
+	var paint := trim
+	var tall := 0.24
+	if made == Surface.Kind.BRICK:
+		paint = P.STONE_LIGHT
+		tall = 0.42
+	elif made == Surface.Kind.STUCCO:
+		paint = tint.darkened(0.16)
+		tall = 0.36
+	var gaps: Array[Vector2] = []
+	for hole: Dictionary in holes:
+		var r: Rect2 = hole["at"]
+		if r.position.y < tall:
+			gaps.append(Vector2(r.position.x - 0.13, r.end.x + 0.13))
+	gaps.sort()
+	gaps.append(Vector2(wide * 0.5, wide * 0.5))
+	var was := b.use(Tier.DETAIL)
+	var from := -wide * 0.5
+	for gone in gaps:
+		if gone.x - from > 0.1:
+			var mid := (from + gone.x) * 0.5
+			b.box(Vector3(mid, tall * 0.5 - 0.02, 0.01), Vector3(gone.x - from, tall - 0.04, 0.09), paint)
+			# Water runs off its sloped top.
+			moulding(b, Vector3(mid, tall - 0.04, 0), gone.x - from, [Vector2(0, 0), Vector2(0.075, 0), Vector2(0.075, 0.02), Vector2(0, 0.06)] as Array[Vector2], paint)
+		from = maxf(from, gone.y)
+	b.use(was)
+
+
+static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color, made := PoiBuilder.GUESS) -> void:
 	var r: Rect2 = hole["at"]
 	var mid := r.get_center()
 	var kind: StringName = hole["kind"]
 	if kind == &"window":
 		b.opening(&"pane", Vector3(mid.x, r.position.y, -0.15), r.size, P.PANE_LIGHT, {"trim": trim})
-		_surround(b, r, trim, true)
+		_surround(b, r, trim, true, made)
+		_sash(b, r, trim)
 		if not hole["clear"]:
 			_dark_room(b, r, hole["lit"])
 	elif kind == &"door":
-		_surround(b, r, trim, false)
+		_surround(b, r, trim, false, made)
 		if live_seal(b):
 			# The live world hangs boards or a welded plate that can be pried off.
 			b.opening(&"sealed", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"], {"seal": hole["seal"], "live": true})
@@ -107,7 +176,7 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color) -> void:
 			b.use(was)
 			_seal(b, r, hole["seal"])
 	elif kind == &"doorway":
-		_surround(b, r, trim, false)
+		_surround(b, r, trim, false, made)
 		b.opening(&"door", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"])
 
 
@@ -181,38 +250,62 @@ static func nail_shut(b: PoiBuilder, r: Rect2, how: StringName) -> void:
 	b.use(was)
 
 
-static func _surround(b: PoiBuilder, r: Rect2, trim: Color, sill: bool) -> void:
+## The casing round an opening. In brick it is a slim frame under a stone lintel with a keystone;
+## in anything else, flat boards with a cap that sheds the rain.
+static func _surround(b: PoiBuilder, r: Rect2, trim: Color, sill: bool, made := PoiBuilder.GUESS) -> void:
 	var was := b.use(Tier.DETAIL)
 	var mid := r.get_center()
-	var edge := 0.13
+	var brick := made == Surface.Kind.BRICK
+	var edge := 0.08 if brick else 0.13
+	var full := r.size.x + edge * 2.0
 	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(mid.x + way * (r.size.x + edge) * 0.5, mid.y, 0.0), Vector3(edge, r.size.y, 0.14), trim)
-	b.box(Vector3(mid.x, r.end.y + 0.09, 0.02), Vector3(r.size.x + edge * 2.0 + 0.12, 0.18, 0.2), trim)
+		b.box(Vector3(mid.x + way * (r.size.x + edge) * 0.5, mid.y, 0.0 if not brick else -0.03), Vector3(edge, r.size.y, 0.14), trim)
+	if brick:
+		b.box(Vector3(mid.x, r.end.y + 0.04, -0.03), Vector3(full, 0.08, 0.14), trim)
+		b.box(Vector3(mid.x, r.end.y + 0.22, 0.0), Vector3(full + 0.34, 0.28, 0.12), P.STONE_LIGHT)
+		if r.size.x < 1.8:
+			b.prism([Vector2(mid.x - 0.09, r.end.y + 0.06), Vector2(mid.x + 0.09, r.end.y + 0.06), Vector2(mid.x + 0.14, r.end.y + 0.42), Vector2(mid.x - 0.14, r.end.y + 0.42)], 0.0, 0.1, P.STONE_LIGHT, false)
+	else:
+		b.box(Vector3(mid.x, r.end.y + 0.08, 0.0), Vector3(full, 0.16, 0.16), trim)
+		moulding(b, Vector3(mid.x, r.end.y + 0.16, 0), full + 0.14, [Vector2(-0.02, 0), Vector2(0.11, 0), Vector2(0.15, 0.05), Vector2(-0.02, 0.1)] as Array[Vector2], trim)
 	if sill:
-		b.box(Vector3(mid.x, r.position.y - 0.06, 0.06), Vector3(r.size.x + edge * 2.0 + 0.16, 0.12, 0.28), trim)
+		var stone := P.STONE_LIGHT if brick else trim
+		moulding(b, Vector3(mid.x, r.position.y - 0.12, 0), full + 0.16, [Vector2(-0.1, 0), Vector2(0.17, 0), Vector2(0.17, 0.07), Vector2(-0.1, 0.13)] as Array[Vector2], stone)
+		if not brick and r.position.y > 0.5:
+			b.box(Vector3(mid.x, r.position.y - 0.17, 0.0), Vector3(full - 0.04, 0.12, 0.08), trim)
+	b.use(was)
+
+
+## The frame that holds the glass, set back in the opening. The live pane brings its own bars.
+static func _sash(b: PoiBuilder, r: Rect2, trim: Color) -> void:
+	var was := b.use(Tier.DETAIL)
+	var mid := r.get_center()
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(mid.x + way * (r.size.x * 0.5 - 0.035), mid.y, -0.14), Vector3(0.07, r.size.y, 0.1), trim)
+		b.box(Vector3(mid.x, mid.y + way * (r.size.y * 0.5 - 0.035), -0.14), Vector3(r.size.x - 0.14, 0.07, 0.1), trim)
 	b.use(was)
 
 
 ## Four walls. Holes are listed front, back, right (+x), left (-x), each as seen from outside.
-static func walls(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, front: Array = [], back: Array = [], right: Array = [], left: Array = [], trim := P.WHITE) -> void:
+static func walls(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, front: Array = [], back: Array = [], right: Array = [], left: Array = [], trim := P.WHITE, made := PoiBuilder.GUESS) -> void:
 	b.push(0, 0, deep * 0.5)
-	wall(b, wide, tall, tint, front, trim)
+	wall(b, wide, tall, tint, front, trim, made)
 	b.pop()
 	b.push(0, 0, -deep * 0.5, 180)
-	wall(b, wide, tall, tint, back, trim)
+	wall(b, wide, tall, tint, back, trim, made)
 	b.pop()
 	b.push(wide * 0.5, 0, 0, 90)
-	wall(b, deep - WALL * 2.0, tall, tint, right, trim)
+	wall(b, deep - WALL * 2.0, tall, tint, right, trim, made)
 	b.pop()
 	b.push(-wide * 0.5, 0, 0, -90)
-	wall(b, deep - WALL * 2.0, tall, tint, left, trim)
+	wall(b, deep - WALL * 2.0, tall, tint, left, trim, made)
 	b.pop()
 
 
 # Roofs. y = 0 is the top of the walls.
 
-## A pitched roof whose ridge runs along x, with its gable walls, eaves and fascias.
-static func gable(b: PoiBuilder, wide: float, deep: float, rise: float, tint: Color, wall_tint: Color, trim := P.WHITE, over := 0.6, solid := true) -> void:
+## A pitched roof whose ridge runs along x, with its gable walls, eaves, fascias and gutters.
+static func gable(b: PoiBuilder, wide: float, deep: float, rise: float, tint: Color, wall_tint: Color, trim := P.WHITE, over := 0.6, solid := true, made := PoiBuilder.GUESS) -> void:
 	var half := deep * 0.5
 	var fall := rise / half
 	var low := -fall * over
@@ -220,27 +313,73 @@ static func gable(b: PoiBuilder, wide: float, deep: float, rise: float, tint: Co
 	var x := wide * 0.5 + over
 	for way: float in [-1.0, 1.0]:
 		var z := (half + over) * way
+		var plain := b.clad(roof_kind(tint))
 		b.hull([Vector3(-x, rise, 0), Vector3(x, rise, 0), Vector3(x, low, z), Vector3(-x, low, z),
 			Vector3(-x, rise + thick, 0), Vector3(x, rise + thick, 0), Vector3(x, low + thick, z), Vector3(-x, low + thick, z)], tint, solid)
+		b.clad(plain)
 		b.push(0, 0, 0, 0.0 if way > 0.0 else 180.0)
 		b.box(Vector3(0, low + thick * 0.35, half + over + 0.05), Vector3(x * 2.0 + 0.1, 0.32, 0.1), trim)
-		var was := b.use(Tier.DETAIL)
-		# Raised seams down the slope.
-		var seams := maxi(roundi(wide / 1.5), 3)
-		for k in range(1, seams):
-			var sx := lerpf(-x, x, float(k) / seams)
-			b.bar(Vector3(sx, rise + thick, 0.02), Vector3(sx, low + thick, half + over - 0.02), 0.07, 0.1, tint.darkened(0.14))
-		b.use(was)
 		for side: float in [-1.0, 1.0]:
 			b.bar(Vector3(side * (x + 0.03), rise + thick * 0.45, 0), Vector3(side * (x + 0.03), low + thick * 0.45, half + over + 0.08), 0.1, 0.34, trim)
+		var was := b.use(Tier.DETAIL)
+		# The boards under the eaves, and rafters' ends below them.
+		var drop := Vector3.DOWN * 0.03
+		b.hull([Vector3(-x, -0.0, half) + drop, Vector3(x, 0.0, half) + drop, Vector3(x, low, half + over) + drop, Vector3(-x, low, half + over) + drop,
+			Vector3(-x, 0.0, half), Vector3(x, 0.0, half), Vector3(x, low, half + over), Vector3(-x, low, half + over)], trim, false)
+		for side: float in [-1.0, 1.0]:
+			var x0 := side * wide * 0.5
+			b.hull([Vector3(x0, rise, 0) + drop, Vector3(side * x, rise, 0) + drop, Vector3(side * x, 0, half) + drop, Vector3(x0, 0, half) + drop,
+				Vector3(x0, rise, 0), Vector3(side * x, rise, 0), Vector3(side * x, 0, half), Vector3(x0, 0, half)], trim, false)
+		if over >= 0.4:
+			var rafters := maxi(roundi(wide / 0.9), 3)
+			for k in rafters:
+				var rx := lerpf(-wide * 0.5 + 0.2, wide * 0.5 - 0.2, float(k) / (rafters - 1))
+				b.bar(Vector3(rx, -0.08, half - 0.02), Vector3(rx, low - 0.08 + fall * 0.06, half + over - 0.06), 0.07, 0.11, trim)
+			_gutter(b, x * 2.0, low + thick * 0.62, half + over + 0.1, trim)
+			# It empties down one corner of the house.
+			var px := wide * 0.5 - 0.2
+			b.bar(Vector3(px, low + thick * 0.45, half + over + 0.1), Vector3(px, low - 0.32, half + 0.07), 0.07, 0.07, trim)
+			b.bar(Vector3(px, low - 0.3, half + 0.07), Vector3(px, -2.7, half + 0.07), 0.07, 0.07, trim)
+		b.use(was)
 		b.pop()
-	b.box(Vector3(0, rise + thick + 0.03, 0), Vector3(x * 2.0 + 0.06, 0.14, 0.4), tint.darkened(0.14))
+	# The ridge cap folds over both slopes.
+	var cap := b.clad(roof_kind(tint) if roof_kind(tint) == Surface.Kind.METAL_ROOF else Surface.Kind.PLAIN)
+	b.push(0, rise + thick, 0, 90)
+	b.prism([Vector2(-0.24, -0.24 * fall + 0.0), Vector2(0.24, -0.24 * fall + 0.0), Vector2(0.24, -0.24 * fall + 0.07), Vector2(0, 0.08), Vector2(-0.24, -0.24 * fall + 0.07)], -x - 0.03, x + 0.03, tint.darkened(0.14), false)
+	b.pop()
+	b.clad(cap)
 	for way: float in [-1.0, 1.0]:
 		var outer := way * wide * 0.5
 		b.push(outer, 0, 0, 90)
 		var z0 := -WALL if way > 0.0 else 0.0
+		var plain := b.clad(wall_kind(wall_tint) if made == PoiBuilder.GUESS else made)
 		b.prism([Vector2(-half, 0), Vector2(half, 0), Vector2(0, rise)], z0, z0 + WALL, wall_tint, solid)
+		b.clad(plain)
 		b.pop()
+		if wide > 5.0 and rise > 1.3 and solid:
+			b.push(outer, 0, 0, 90.0 * way)
+			_gable_vent(b, rise, trim)
+			b.pop()
+
+
+## A trough along the eave, open on top.
+static func _gutter(b: PoiBuilder, wide: float, y: float, z: float, tint: Color) -> void:
+	moulding(b, Vector3(0, y, z), wide, [Vector2(0, -0.11), Vector2(0.08, -0.11), Vector2(0.13, -0.03), Vector2(0.13, 0), Vector2(0, 0)] as Array[Vector2], tint)
+
+
+## Slats in a frame high in the gable, and the board where the wall below ends.
+static func _gable_vent(b: PoiBuilder, rise: float, trim: Color) -> void:
+	var was := b.use(Tier.DETAIL)
+	var y := rise * 0.5
+	var size := Vector2(0.56, minf(rise * 0.34, 0.8))
+	b.box(Vector3(0, y, 0.01), Vector3(size.x, size.y, 0.03), P.CHARCOAL)
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(way * size.x * 0.5, y, 0.03), Vector3(0.09, size.y + 0.09, 0.09), trim)
+		b.box(Vector3(0, y + way * size.y * 0.5, 0.03), Vector3(size.x + 0.09, 0.09, 0.1), trim)
+	var slats := maxi(roundi(size.y / 0.13), 3)
+	for k in slats:
+		b.box(Vector3(0, y - size.y * 0.5 + (k + 0.5) * size.y / slats, 0.035), Vector3(size.x - 0.06, 0.025, 0.1), trim, Basis(Vector3.RIGHT, 0.6))
+	b.use(was)
 
 
 ## A four-sided roof running up to a short ridge or a point.
@@ -248,28 +387,58 @@ static func hip(b: PoiBuilder, wide: float, deep: float, rise: float, tint: Colo
 	var low := Rect2(-wide * 0.5 - over, -deep * 0.5 - over, wide + over * 2.0, deep + over * 2.0)
 	var ridge := maxf(wide - deep, 0.0) * 0.5 + 0.12
 	b.block(Vector3(0, 0.1, 0), Vector3(low.size.x + 0.12, 0.26, low.size.y + 0.12), trim)
+	var plain := b.clad(roof_kind(tint))
 	b.hull(PoiBuilder.corners_of(low, 0.23, Rect2(-ridge, -0.12, ridge * 2.0, 0.24), rise), tint)
+	b.clad(Surface.Kind.PLAIN)
 	var was := b.use(Tier.DETAIL)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
 			b.bar(Vector3(x * low.end.x, 0.27, z * low.end.y), Vector3(x * ridge, rise + 0.03, z * 0.12), 0.16, 0.12, tint.darkened(0.16))
+	b.box(Vector3(0, rise + 0.03, 0), Vector3(ridge * 2.0 + 0.2, 0.12, 0.36), tint.darkened(0.16))
+	b.clad(plain)
+	if over >= 0.6:
+		# Brackets carry the eaves, and a gutter runs round them.
+		for side in 4:
+			var across := low.size.x if side % 2 == 0 else low.size.y
+			var along := low.size.y if side % 2 == 0 else low.size.x
+			b.push(0, 0, 0, side * 90.0)
+			_gutter(b, across + 0.3, 0.24, along * 0.5 + 0.06, trim)
+			var wall_wide := across - over * 2.0
+			var count := maxi(roundi(wall_wide / 1.3), 2)
+			for k in count:
+				_bracket(b, Vector3(lerpf(-wall_wide * 0.5 + 0.25, wall_wide * 0.5 - 0.25, float(k) / (count - 1)), -0.03, along * 0.5 - over), over * 0.72, 0.5, 0.13, trim)
+			b.pop()
 	b.use(was)
 
 
-## A flat roof behind a parapet with a stepped cornice.
-static func parapet(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, trim: Color) -> void:
+## A shaped wooden bracket under an eave, its top at `at`.
+static func _bracket(b: PoiBuilder, at: Vector3, out: float, tall: float, thick: float, tint: Color) -> void:
+	moulding(b, at, thick, [Vector2(-0.02, 0), Vector2(-0.02, -tall), Vector2(out * 0.22, -tall * 0.92), Vector2(out * 0.55, -tall * 0.5), Vector2(out, -tall * 0.24), Vector2(out, 0)] as Array[Vector2], tint)
+
+
+## A flat roof behind a parapet with a bracketed cornice.
+static func parapet(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, trim: Color, made := PoiBuilder.GUESS) -> void:
 	b.block(Vector3(0, 0.12, 0), Vector3(wide, 0.24, deep), P.STONE)
+	var plain := b.clad(wall_kind(tint) if made == PoiBuilder.GUESS else made)
 	for way: float in [-1.0, 1.0]:
 		b.block(Vector3(0, tall * 0.5, way * (deep * 0.5 - 0.14)), Vector3(wide, tall, 0.28), tint)
 		b.block(Vector3(way * (wide * 0.5 - 0.14), tall * 0.5, 0), Vector3(0.28, tall, deep - 0.56), tint)
+	b.clad(plain)
+	for way: float in [-1.0, 1.0]:
 		b.box(Vector3(0, tall + 0.06, way * (deep * 0.5 - 0.12)), Vector3(wide + 0.36, 0.16, 0.52), trim)
 		b.box(Vector3(way * (wide * 0.5 - 0.12), tall + 0.06, 0), Vector3(0.52, 0.16, deep - 0.3), trim)
 	var was := b.use(Tier.DETAIL)
-	b.box(Vector3(0, tall - 0.2, deep * 0.5 + 0.08), Vector3(wide + 0.16, 0.2, 0.2), trim)
-	b.box(Vector3(0, 0.02, deep * 0.5 + 0.05), Vector3(wide + 0.1, 0.16, 0.14), trim)
-	var blocks := maxi(roundi(wide / 0.9), 2)
-	for k in blocks + 1:
-		b.box(Vector3(lerpf(-wide * 0.5 + 0.12, wide * 0.5 - 0.12, float(k) / blocks), tall - 0.38, deep * 0.5 + 0.1), Vector3(0.18, 0.28, 0.2), trim)
+	var face := deep * 0.5
+	# The crown under the cap, the frieze board, and the bed mould where the wall below ends.
+	moulding(b, Vector3(0, tall - 0.2, face), wide + 0.1, [Vector2(0, 0), Vector2(0.06, 0), Vector2(0.2, 0.12), Vector2(0.2, 0.18), Vector2(0, 0.18)] as Array[Vector2], trim)
+	moulding(b, Vector3(0, -0.06, face), wide + 0.1, [Vector2(0, 0), Vector2(0.05, 0), Vector2(0.11, 0.08), Vector2(0.11, 0.13), Vector2(0, 0.17)] as Array[Vector2], trim)
+	var count := maxi(roundi(wide / 0.9), 2)
+	for k in count + 1:
+		_bracket(b, Vector3(lerpf(-wide * 0.5 + 0.12, wide * 0.5 - 0.12, float(k) / count), tall - 0.2, face), 0.17, 0.34, 0.13, trim)
+	for way: float in [-1.0, 1.0]:
+		b.push(way * wide * 0.5, 0, 0, way * 90.0)
+		moulding(b, Vector3(0, tall - 0.2, 0), deep, [Vector2(0, 0), Vector2(0.04, 0), Vector2(0.12, 0.12), Vector2(0.12, 0.18), Vector2(0, 0.18)] as Array[Vector2], trim)
+		b.pop()
 	b.use(was)
 	roof_box(b, Vector3(wide * 0.2, 0.24, -deep * 0.15))
 	roof_vent(b, Vector3(-wide * 0.25, 0.24, -deep * 0.1))
@@ -290,19 +459,31 @@ static func roof_vent(b: PoiBuilder, foot: Vector3) -> void:
 	b.use(was)
 
 
-static func chimney(b: PoiBuilder, x: float, z: float, foot: float, top: float, size := 1.3) -> void:
-	b.block(Vector3(x, (foot + top) * 0.5, z), Vector3(size, top - foot, size), P.STONE)
-	b.box(Vector3(x, top + 0.1, z), Vector3(size + 0.35, 0.25, size + 0.35), P.STONE_LIGHT)
+## A stack with a corbelled neck, a sloped cap and two clay pots. Of brick, or of rough stone.
+static func chimney(b: PoiBuilder, x: float, z: float, foot: float, top: float, size := 1.3, tint := P.BRICK_DARK) -> void:
+	var stone := tint != P.BRICK_DARK
+	var plain := b.clad(PoiBuilder.GUESS if stone else Surface.Kind.BRICK)
+	b.block(Vector3(x, (foot + top) * 0.5, z), Vector3(size, top - foot, size), tint)
 	var was := b.use(Tier.DETAIL)
-	b.turned([Vector2(0.28, 0.2), Vector2(0.22, 0.75), Vector2(0, 0.75)], 8, [P.BRICK], Vector3(x, top, z))
-	# Courses of proud stones.
-	var rows := floori((top - foot) / 0.7)
-	for k in rows:
-		var y := foot + 0.35 + k * 0.7
-		for side in 4:
-			var turn := Basis(Vector3.UP, side * PI * 0.5)
-			var off := -0.28 if (k + side) % 2 == 0 else 0.26
-			b.box(Vector3(x, y, z) + turn * Vector3(off * size, 0, size * 0.5 + 0.02), Vector3(size * 0.42, 0.34, 0.1), P.STONE_LIGHT if k % 2 == 0 else P.STONE.darkened(0.12), turn)
+	if not stone:
+		for k in 2:
+			b.box(Vector3(x, top - 0.36 + k * 0.17, z), Vector3(size + 0.1 + k * 0.1, 0.17, size + 0.1 + k * 0.1), tint)
+	b.clad(plain)
+	b.use(was)
+	b.box(Vector3(x, top + 0.04, z), Vector3(size + 0.32, 0.12, size + 0.32), P.STONE_LIGHT)
+	b.hull(PoiBuilder.corners_of(Rect2(x - size * 0.5 - 0.12, z - size * 0.5 - 0.12, size + 0.24, size + 0.24), top + 0.1, Rect2(x - size * 0.3, z - size * 0.3, size * 0.6, size * 0.6), top + 0.24), P.STONE_LIGHT, false)
+	b.use(Tier.DETAIL)
+	for way: float in [-0.17, 0.17]:
+		b.turned([Vector2(0.15, 0), Vector2(0.12, 0.36), Vector2(0.15, 0.4), Vector2(0.15, 0.46), Vector2(0.1, 0.46), Vector2(0.09, 0.2)], 10, [P.BRICK, P.BRICK, P.BRICK, P.BRICK, DARK], Vector3(x + way * size, top + 0.2, z))
+	if stone:
+		# Courses of proud stones.
+		var rows := floori((top - foot) / 0.7)
+		for k in rows:
+			var y := foot + 0.35 + k * 0.7
+			for side in 4:
+				var turn := Basis(Vector3.UP, side * PI * 0.5)
+				var off := -0.28 if (k + side) % 2 == 0 else 0.26
+				b.box(Vector3(x, y, z) + turn * Vector3(off * size, 0, size * 0.5 + 0.02), Vector3(size * 0.42, 0.34, 0.1), P.STONE_LIGHT if k % 2 == 0 else tint.darkened(0.12), turn)
 	b.use(was)
 
 
@@ -313,14 +494,33 @@ static func awning(b: PoiBuilder, x: float, y: float, z: float, wide: float, out
 	var stripes := maxi(roundi(wide / 0.75), 2)
 	var each := wide / stripes
 	var fall := out * 0.38
+	var plain := b.clad(Surface.Kind.CANVAS)
+	# The cloth hangs a little between the wall and the front bar.
+	var rows: Array[Vector2] = []
+	for k in 4:
+		var part := k / 3.0
+		rows.append(Vector2(z + out * part, y - fall * part - 0.07 * 4.0 * part * (1.0 - part)))
 	for k in stripes:
 		var x0 := x - wide * 0.5 + k * each
 		var paint := tint if k % 2 == 0 else other
-		b.hull([Vector3(x0, y - 0.07, z), Vector3(x0 + each, y - 0.07, z), Vector3(x0 + each, y - fall - 0.07, z + out), Vector3(x0, y - fall - 0.07, z + out),
-			Vector3(x0, y, z), Vector3(x0 + each, y, z), Vector3(x0 + each, y - fall, z + out), Vector3(x0, y - fall, z + out)], paint, false)
+		for n in 3:
+			var a := rows[n]
+			var c := rows[n + 1]
+			for skin: Array in [[0.0, -50.0], [-0.02, 50.0]]:
+				var inside := Vector3(x0, a.y + float(skin[1]), a.x)
+				b.face([Vector3(x0, a.y + skin[0], a.x), Vector3(x0 + each, a.y + skin[0], a.x), Vector3(x0 + each, c.y + skin[0], c.x), Vector3(x0, c.y + skin[0], c.x)], inside, paint if skin[0] == 0.0 else paint.darkened(0.12))
 		var was := b.use(Tier.DETAIL)
-		b.prism([Vector2(x0, y - fall), Vector2(x0, y - fall - 0.24), Vector2(x0 + each * 0.5, y - fall - 0.4), Vector2(x0 + each, y - fall - 0.24), Vector2(x0 + each, y - fall)], z + out - 0.03, z + out + 0.03, paint, false)
+		b.prism([Vector2(x0, y - fall), Vector2(x0, y - fall - 0.2), Vector2(x0 + each * 0.2, y - fall - 0.31), Vector2(x0 + each * 0.5, y - fall - 0.36), Vector2(x0 + each * 0.8, y - fall - 0.31), Vector2(x0 + each, y - fall - 0.2), Vector2(x0 + each, y - fall)], z + out - 0.01, z + out + 0.01, paint, false)
 		b.use(was)
+	b.clad(plain)
+	var iron := b.use(Tier.DETAIL)
+	b.pipe(Vector3(x - wide * 0.5, y - fall - 0.04, z + out - 0.04), Vector3(x + wide * 0.5, y - fall - 0.04, z + out - 0.04), 0.025, P.CHARCOAL, 6)
+	b.box(Vector3(x, y + 0.02, z + 0.03), Vector3(wide + 0.1, 0.12, 0.1), other)
+	for way: float in [-1.0, 1.0]:
+		var ax := x + way * (wide * 0.5 - 0.05)
+		b.pipe(Vector3(ax, y - fall - 0.04, z), Vector3(ax, y - fall - 0.04, z + out - 0.04), 0.02, P.CHARCOAL, 6)
+		b.pipe(Vector3(ax, y - 0.05, z), Vector3(ax, y - fall - 0.04, z + out - 0.04), 0.02, P.CHARCOAL, 6)
+	b.use(iron)
 	b.solid_hull([Vector3(x - wide * 0.5, y - 0.07, z), Vector3(x + wide * 0.5, y - 0.07, z), Vector3(x + wide * 0.5, y - fall - 0.07, z + out), Vector3(x - wide * 0.5, y - fall - 0.07, z + out),
 		Vector3(x - wide * 0.5, y, z), Vector3(x + wide * 0.5, y, z), Vector3(x + wide * 0.5, y - fall, z + out), Vector3(x - wide * 0.5, y - fall, z + out)])
 
@@ -334,16 +534,31 @@ static func porch(b: PoiBuilder, x: float, z: float, wide: float, out: float, ta
 		var px := x + lerpf(-wide * 0.5 + 0.2, wide * 0.5 - 0.2, float(k) / (count - 1))
 		b.block(Vector3(px, tall * 0.5, edge), Vector3(0.2, tall, 0.2), post)
 		var was := b.use(Tier.DETAIL)
-		b.box(Vector3(px, 0.18, edge), Vector3(0.32, 0.36, 0.32), post)
-		b.box(Vector3(px, tall - 0.08, edge), Vector3(0.32, 0.14, 0.32), post)
+		b.box(Vector3(px, 0.13, edge), Vector3(0.34, 0.26, 0.34), post)
+		b.hull(PoiBuilder.corners_of(Rect2(px - 0.17, edge - 0.17, 0.34, 0.34), 0.26, Rect2(px - 0.1, edge - 0.1, 0.2, 0.2), 0.34), post, false)
+		b.box(Vector3(px, tall - 0.34, edge), Vector3(0.26, 0.05, 0.26), post)
+		b.hull(PoiBuilder.corners_of(Rect2(px - 0.1, edge - 0.1, 0.2, 0.2), tall - 0.14, Rect2(px - 0.17, edge - 0.17, 0.34, 0.34), tall - 0.05), post, false)
+		b.box(Vector3(px, tall - 0.025, edge), Vector3(0.36, 0.05, 0.36), post)
 		for way: float in [-1.0, 1.0]:
 			if absf(px + way * 0.6 - x) < wide * 0.5:
-				b.bar(Vector3(px, tall - 0.65, edge), Vector3(px + way * 0.6, tall, edge), 0.1, 0.1, post)
+				# A curved brace, in two straight pieces.
+				b.bar(Vector3(px + way * 0.08, tall - 0.62, edge), Vector3(px + way * 0.24, tall - 0.22, edge), 0.08, 0.1, post)
+				b.bar(Vector3(px + way * 0.23, tall - 0.24, edge), Vector3(px + way * 0.6, tall - 0.02, edge), 0.08, 0.1, post)
 		b.use(was)
 	b.block(Vector3(x, tall + 0.12, edge), Vector3(wide, 0.24, 0.24), post)
 	var up := out * 0.28
+	var tier := b.use(Tier.DETAIL)
+	# Rafters under the roof, and a ledger on the wall that they start from.
+	var rafters := maxi(roundi(wide / 0.8), 2)
+	for k in rafters:
+		var rx := x + lerpf(-wide * 0.5 + 0.1, wide * 0.5 - 0.1, float(k) / (rafters - 1))
+		b.bar(Vector3(rx, tall + 0.17 + up, z), Vector3(rx, tall + 0.17, z + out), 0.07, 0.13, post)
+	b.box(Vector3(x, tall + 0.14 + up, z + 0.04), Vector3(wide, 0.2, 0.08), post)
+	b.use(tier)
+	var plain := b.clad(roof_kind(roof))
 	b.hull([Vector3(x - wide * 0.5 - 0.2, tall + 0.24 + up, z), Vector3(x + wide * 0.5 + 0.2, tall + 0.24 + up, z), Vector3(x + wide * 0.5 + 0.2, tall + 0.2, z + out + 0.15), Vector3(x - wide * 0.5 - 0.2, tall + 0.2, z + out + 0.15),
 		Vector3(x - wide * 0.5 - 0.2, tall + 0.42 + up, z), Vector3(x + wide * 0.5 + 0.2, tall + 0.42 + up, z), Vector3(x + wide * 0.5 + 0.2, tall + 0.38, z + out + 0.15), Vector3(x - wide * 0.5 - 0.2, tall + 0.38, z + out + 0.15)], roof)
+	b.clad(plain)
 	b.box(Vector3(x, tall + 0.28, z + out + 0.18), Vector3(wide + 0.5, 0.24, 0.08), post)
 
 
@@ -437,11 +652,21 @@ static func streetlamp(b: PoiBuilder, x: float, z: float, yaw := 0.0, tint := P.
 	var was := b.use(Tier.DETAIL)
 	var foot := b.leg(0, 0, 0.35, 0.36, P.CONCRETE)
 	b.solid_box(Vector3(0, (5.0 + foot) * 0.5, 0), Vector3(0.18, 5.0 - foot, 0.18))
-	b.turned([Vector2(0.2, 0.3), Vector2(0.11, 0.8), Vector2(0.08, 4.9), Vector2(0, 5.0)], 8, [tint])
-	b.bar(Vector3(0, 4.75, 0), Vector3(0, 5.05, 1.1), 0.08, 0.08, tint)
-	b.box(Vector3(0, 5.05, 1.25), Vector3(0.42, 0.14, 0.75), tint)
+	# A cast foot with an access door, a slim shaft with rings, and a neck that bends out.
+	b.turned([Vector2(0.24, 0.3), Vector2(0.24, 0.38), Vector2(0.17, 0.46), Vector2(0.15, 0.95), Vector2(0.18, 1.0), Vector2(0.18, 1.06), Vector2(0.1, 1.14), Vector2(0.075, 4.3), Vector2(0.11, 4.33), Vector2(0.11, 4.4), Vector2(0.07, 4.43), Vector2(0.065, 4.6)], 12, [tint])
+	b.box(Vector3(0, 0.7, 0.155), Vector3(0.15, 0.3, 0.03), tint.lightened(0.08))
+	var neck: Array[Vector3] = []
+	for k in 6:
+		var part := k / 5.0 * PI * 0.5
+		neck.append(Vector3(0, 4.58 + sin(part) * 0.5, (1.0 - cos(part)) * 0.95))
+	for k in 5:
+		b.pipe(neck[k], neck[k + 1], 0.045, tint, 8)
+	b.pipe(Vector3(0, 4.38, 0.05), Vector3(0, 4.98, 0.5), 0.02, tint, 6)
+	# The head: a hood that widens over the glass.
+	b.hull(PoiBuilder.corners_of(Rect2(-0.24, 0.86, 0.48, 0.8), 4.98, Rect2(-0.12, 0.94, 0.24, 0.56), 5.17), tint, false)
+	b.box(Vector3(0, 4.97, 1.26), Vector3(0.52, 0.04, 0.84), tint)
 	b.skin = Coat.GLOW
-	b.box(Vector3(0, 4.95, 1.25), Vector3(0.32, 0.08, 0.6), P.WARM)
+	b.hull(PoiBuilder.corners_of(Rect2(-0.14, 1.0, 0.28, 0.52), 4.88, Rect2(-0.19, 0.93, 0.38, 0.66), 4.96), P.WARM, false)
 	b.lamp_head(Vector3(0, 4.9, 1.25))
 	b.skin = Coat.MATTE
 	b.use(was)
@@ -452,13 +677,18 @@ static func bench(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := 0.0) -> vo
 	b.push(x, y, z, yaw)
 	var was := b.use(Tier.DETAIL)
 	b.solid_box(Vector3(0, 0.25, 0), Vector3(1.8, 0.5, 0.55))
-	for k in 3:
-		b.box(Vector3(0, 0.47, -0.18 + k * 0.18), Vector3(1.8, 0.06, 0.15), P.TIMBER_LIGHT)
-	for k in 2:
-		b.box(Vector3(0, 0.7 + k * 0.2, -0.3), Vector3(1.8, 0.15, 0.06), P.TIMBER_LIGHT)
-	for side: float in [-0.7, 0.7]:
-		b.box(Vector3(side, 0.22, 0), Vector3(0.09, 0.44, 0.5), P.CHARCOAL)
-		b.box(Vector3(side, 0.7, -0.34), Vector3(0.08, 0.6, 0.06), P.CHARCOAL)
+	for k in 5:
+		b.box(Vector3(0, 0.45 + 0.012 * absf(k - 2.0), -0.2 + k * 0.105), Vector3(1.8, 0.04, 0.085), P.TIMBER_LIGHT)
+	for k in 4:
+		b.box(Vector3(0, 0.58 + k * 0.105, -0.275 - k * 0.022), Vector3(1.8, 0.085, 0.035), P.TIMBER_LIGHT, Basis(Vector3.RIGHT, -0.2))
+	# Cast iron ends: two legs that splay, a rail under the seat, the back and an armrest.
+	for side: float in [-0.76, 0.76]:
+		b.bar(Vector3(side, 0.0, 0.3), Vector3(side, 0.43, 0.18), 0.06, 0.05, P.CHARCOAL)
+		b.bar(Vector3(side, 0.0, -0.36), Vector3(side, 0.43, -0.2), 0.06, 0.05, P.CHARCOAL)
+		b.box(Vector3(side, 0.42, 0.0), Vector3(0.06, 0.04, 0.5), P.CHARCOAL)
+		b.bar(Vector3(side, 0.42, -0.26), Vector3(side, 1.0, -0.39), 0.06, 0.05, P.CHARCOAL)
+		b.bar(Vector3(side, 0.42, 0.21), Vector3(side, 0.66, 0.23), 0.05, 0.04, P.CHARCOAL)
+		b.bar(Vector3(side, 0.67, 0.27), Vector3(side, 0.7, -0.32), 0.07, 0.04, P.CHARCOAL)
 	b.use(was)
 	b.pop()
 
@@ -466,7 +696,10 @@ static func bench(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := 0.0) -> vo
 static func planter(b: PoiBuilder, x: float, z: float, wide := 2.4, deep := 1.2, y := 0.0, flowers := P.RED) -> void:
 	b.push(x, y, z)
 	var was := b.use(Tier.DETAIL)
+	var plain := b.clad(Surface.Kind.BRICK)
 	b.block(Vector3(0, 0.27, 0), Vector3(wide, 0.54, deep), P.BRICK)
+	b.clad(plain)
+	b.box(Vector3(0, 0.05, 0), Vector3(wide + 0.1, 0.1, deep + 0.1), P.STONE_LIGHT)
 	b.box(Vector3(0, 0.56, 0), Vector3(wide + 0.14, 0.1, deep + 0.14), P.CREAM)
 	b.box(Vector3(0, 0.6, 0), Vector3(wide - 0.2, 0.06, deep - 0.2), P.SOIL)
 	var count := maxi(roundi(wide / 0.8), 1)
@@ -480,9 +713,9 @@ static func planter(b: PoiBuilder, x: float, z: float, wide := 2.4, deep := 1.2,
 	b.pop()
 
 
-## Petals cupped round a pale heart.
+## A round blossom with a yellow heart.
 static func flower(b: PoiBuilder, at: Vector3, tint: Color) -> void:
-	b.turned([Vector2(0.015, -0.05), Vector2(0.075, 0.015), Vector2(0.03, 0.0), Vector2(0, 0.03)], 5, [tint, tint.lightened(0.15), P.MUSTARD], at)
+	b.turned([Vector2(0, -0.03), Vector2(0.06, 0.0), Vector2(0.045, 0.03), Vector2(0, 0.045)], 6, [tint, tint.lightened(0.15), P.MUSTARD], at)
 
 
 ## A shade tree standing in a square of open soil.
@@ -510,8 +743,11 @@ static func barrel(b: PoiBuilder, x: float, y: float, z: float, yaw := 0.0) -> v
 
 static func bollard(b: PoiBuilder, x: float, z: float, y := 0.0, tint := P.MUSTARD) -> void:
 	var was := b.use(Tier.DETAIL)
-	b.drum(Vector3(x, y - 0.3, z), 0.13, 1.25, tint, 8)
-	b.turned([Vector2(0.14, 0), Vector2(0.14, 0.14)], 8, [P.WHITE], Vector3(x, y + 0.6, z))
+	b.drum(Vector3(x, y - 0.3, z), 0.12, 1.2, tint, 12)
+	b.turned([Vector2(0.12, 0.0), Vector2(0.1, 0.06), Vector2(0.05, 0.1), Vector2(0, 0.11)], 12, [tint], Vector3(x, y + 0.9, z))
+	b.turned([Vector2(0.17, -0.3), Vector2(0.17, 0.05), Vector2(0.12, 0.08)], 12, [P.CONCRETE], Vector3(x, y, z))
+	for up: float in [0.5, 0.7]:
+		b.turned([Vector2(0.127, 0), Vector2(0.127, 0.1)], 12, [P.WHITE], Vector3(x, y + up, z))
 	b.use(was)
 
 
@@ -690,10 +926,16 @@ static func ramada(b: PoiBuilder, x: float, z: float, yaw: float, wide: float, d
 
 static func picnic_table(b: PoiBuilder, x: float, z: float, y := 0.0) -> void:
 	var was := b.use(Tier.DETAIL)
-	b.block(Vector3(x, y + 0.75, z), Vector3(2.0, 0.09, 0.85), P.TIMBER_LIGHT)
+	b.solid_box(Vector3(x, y + 0.75, z), Vector3(2.0, 0.09, 0.85))
+	for k in 5:
+		b.box(Vector3(x, y + 0.77, z + (k - 2) * 0.172), Vector3(2.0, 0.045, 0.155), P.TIMBER_LIGHT)
 	b.solid_box(Vector3(x, y + 0.36, z), Vector3(1.6, 0.72, 1.5))
 	for way: float in [-1.0, 1.0]:
-		b.block(Vector3(x, y + 0.45, z + way * 0.78), Vector3(2.0, 0.08, 0.3), P.TIMBER_LIGHT)
+		b.solid_box(Vector3(x, y + 0.45, z + way * 0.78), Vector3(2.0, 0.08, 0.3))
+		for k: float in [-0.5, 0.5]:
+			b.box(Vector3(x, y + 0.465, z + way * 0.78 + k * 0.155), Vector3(2.0, 0.045, 0.14), P.TIMBER_LIGHT)
+		b.box(Vector3(x + way * 0.7, y + 0.4, z), Vector3(0.07, 0.09, 1.75), P.TIMBER_DARK)
+		b.box(Vector3(x + way * 0.7, y + 0.7, z), Vector3(0.07, 0.09, 0.8), P.TIMBER_DARK)
 		b.bar(Vector3(x + way * 0.7, y, z - 0.75), Vector3(x + way * 0.7, y + 0.72, z + 0.2), 0.09, 0.09, P.TIMBER_DARK)
 		b.bar(Vector3(x + way * 0.7, y, z + 0.75), Vector3(x + way * 0.7, y + 0.72, z - 0.2), 0.09, 0.09, P.TIMBER_DARK)
 	b.use(was)

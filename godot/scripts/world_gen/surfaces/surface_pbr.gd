@@ -13,7 +13,7 @@ enum Kind { PLAIN, AGED, FORMED, ASPHALT, STEEL, WOOD, BRICK = 8, SIDING, SHINGL
 const WEATHERED := Color("93704c")  # The boards of roadside_stops.gd.
 ## The landmarks' own colours. Lighter and darker shades of them count too.
 const LANDMARKS: Dictionary[Color, Kind] = {
-	P.CONCRETE: Kind.AGED, P.CONCRETE_DARK: Kind.AGED, P.PAVING: Kind.AGED, P.STONE: Kind.AGED, P.STONE_LIGHT: Kind.AGED,
+	P.CONCRETE: Kind.AGED, P.CONCRETE_DARK: Kind.AGED, P.PAVING: Kind.SLABS, P.STONE: Kind.AGED, P.STONE_LIGHT: Kind.AGED,
 	P.ASPHALT: Kind.ASPHALT, P.STEEL: Kind.STEEL, P.STEEL_DARK: Kind.STEEL,
 	P.TIMBER: Kind.WOOD, P.TIMBER_LIGHT: Kind.WOOD, P.TIMBER_DARK: Kind.WOOD, WEATHERED: Kind.WOOD,
 }

@@ -52,6 +52,7 @@ func _ready() -> void:
 	await ticks(2)
 	await _check_bodies()
 	await _check_reactions()
+	await _check_wounds()
 	await _check_ragdolls()
 	await _check_eyes()
 	WorldStimuli.reset()
@@ -221,7 +222,13 @@ func _struck(zone: int, way: Vector3, gun := "ak", kind := Zombie.Kind.WALKER, s
 			got["drop"] = maxf(got["drop"], (before["pelvis"] as Transform3D).origin.y - _place(zombie, "pelvis").origin.y)
 			for foot: String in ["foot_l", "foot_r"]:
 				got[foot] = maxf(got[foot], _place(zombie, foot).origin.distance_to((before[foot] as Transform3D).origin))
-		got["left"] = absf(head) + absf(chest)
+	# It stays folded over the wound for as long as it holds it.
+	for i in 240:
+		if zombie.humanoid.wounds.grip <= 0.0:
+			break
+		await ticks(1)
+	got["left"] = absf((_place(zombie, "Head").basis.y.normalized() - (before["Head"] as Transform3D).basis.y.normalized()).dot(way)) \
+			+ absf((_place(zombie, "spine_03").origin - (before["spine_03"] as Transform3D).origin).dot(way))
 	zombie.free()
 	return got
 
@@ -266,6 +273,84 @@ func _check_reactions() -> void:
 # The dead
 
 ## Kills one and follows it until it lies still.
+# Shot where the drawn body is, at `bone` or part of the way to the `next` one.
+func _wounded(bone: String, next: String, zone: int, shots := 1, kind := Zombie.Kind.WALKER, pace := 1.0) -> CharacterBody3D:
+	var zombie := _add(Variants.PLAIN, 604, true, kind)
+	zombie.target_speed = pace
+	await ticks(20)
+	for i in shots:
+		var at := _place(zombie, bone).origin
+		if next:
+			at = at.lerp(_place(zombie, next).origin, 0.4)
+		zombie.hit_by = "ak"
+		zombie.hit_from = at + Vector3.FORWARD * 7.0
+		zombie.hit_at = zombie.humanoid.intersect_skin(at + Vector3.FORWARD * 7.0, at + Vector3.BACK).get("position", at)
+		zombie.show_hit(zone)
+		await ticks(4)
+	return zombie
+
+
+# From the palm to the wound it is meant to cover.
+func _off_wound(zombie: CharacterBody3D) -> float:
+	var wounds: Human.Wounds = zombie.humanoid.wounds
+	var wrist := _place(zombie, "hand_l" if wounds.hand > 0.0 else "hand_r")
+	var skeleton: Skeleton3D = zombie.humanoid._dst
+	var wound := skeleton.global_transform * (skeleton.get_bone_global_pose(wounds._bone) * wounds._spot)
+	return (wrist.origin + wrist.basis.y.normalized() * Human.Wounds.PALM).distance_to(wound)
+
+
+# How much of the front of it counts as which zone, in shots of a grid 3 cm apart.
+func _zones(zombie: CharacterBody3D) -> Dictionary[int, int]:
+	var count: Dictionary[int, int] = {}
+	for x in range(-20, 21):
+		for y in range(0, 62):
+			var from := zombie.global_position + Vector3(x * 0.03, y * 0.03, -7.0)
+			if not zombie.humanoid.intersect_skin(from, from + Vector3.BACK * 9.0).is_empty():
+				var zone: int = zombie.zone_on_ray(from, Vector3.BACK, 0.3)
+				count[zone] = count.get(zone, 0) + 1
+	return count
+
+
+func _check_wounds() -> void:
+	var fresh := await _wounded("Head", "", Zombie.Zone.HEAD, 0)
+	await ticks(20)
+	var open := _zones(fresh)
+	fresh.free()
+	for row: Array in [["the belly", "spine_01", "", Zombie.Zone.BODY], ["the chest", "spine_03", "", Zombie.Zone.BODY], ["an arm", "upperarm_l", "lowerarm_l", Zombie.Zone.BODY],
+			["a leg", "thigh_r", "calf_r", Zombie.Zone.LEGS], ["the head", "Head", "", Zombie.Zone.HEAD]]:
+		var zombie := await _wounded(row[1], row[2], row[3], 2)
+		var wounds: Human.Wounds = zombie.humanoid.wounds
+		await ticks(30)
+		var most := 0.0
+		for i in 40:
+			await ticks(1)
+			most = maxf(most, _off_wound(zombie))
+		ok("shot in %s, its hand goes there and stays" % row[0], wounds.grip == 1.0 and most < 0.11, "%.3f m off at most" % most)
+		if row[1] == "upperarm_l":
+			ok("with the hand of the other arm", wounds.side == -wounds.hand and wounds.part == Human.Wounds.Part.ARM)
+		var now := _zones(zombie)
+		var share := float(now.get(Zombie.Zone.HEAD, 0)) / maxf(open.get(Zombie.Zone.HEAD, 0), 1.0)
+		ok("and its head is no harder to hit", share > 0.85, "%.0f%% of the unhurt one" % (share * 100.0))
+		zombie.humanoid.attack()
+		await ticks(6)
+		ok("a blow of its own comes first", wounds.grip == 0.0)
+		zombie.free()
+	var worse := await _wounded("spine_01", "", Zombie.Zone.BODY, 5)
+	var reel := Vector2(INF, -INF)
+	for i in 80:
+		await ticks(1)
+		var aside := _place(worse, "pelvis").origin.x - worse.global_position.x
+		reel = Vector2(minf(reel.x, aside), maxf(reel.y, aside))
+	ok("a badly hurt one reels as it walks", reel.y - reel.x > 0.08, "%.2f m from side to side" % (reel.y - reel.x))
+	await ticks(200)
+	ok("and lets go of the wound in the end", worse.humanoid.wounds.grip == 0.0)
+	worse.free()
+	var brute := await _wounded("spine_01", "", Zombie.Zone.BODY, 3, Zombie.Kind.BRUTE)
+	await ticks(10)
+	ok("a brute pays it no heed", brute.humanoid.wounds.hurt == 0.0 and brute.humanoid.wounds.grip == 0.0)
+	brute.free()
+
+
 func _killed(zone: int, way: Vector3, gun: String, setup := Callable()) -> Dictionary:
 	seed(21)  # Two that are compared fall over the same knees.
 	var zombie := _add(Variants.PLAIN, 604, false)

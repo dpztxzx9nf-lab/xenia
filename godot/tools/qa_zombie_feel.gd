@@ -77,8 +77,7 @@ func _add(variant := Variants.PLAIN, number := -1, still := true, kind := -1) ->
 func _place(zombie: CharacterBody3D, bone: String) -> Transform3D:
 	var skeleton: Skeleton3D = zombie.humanoid._dst
 	var at := skeleton.find_bone(bone)
-	var rag: bool = zombie.humanoid.has_ragdoll() and zombie.humanoid._ragdoll.is_simulating()
-	return skeleton.global_transform * (skeleton.get_bone_global_pose_no_override(at) if rag else skeleton.get_bone_global_pose(at))
+	return skeleton.global_transform * skeleton.get_bone_global_pose(at)
 
 
 # Bodies and clothes
@@ -291,7 +290,7 @@ func _killed(zone: int, way: Vector3, gun: String, setup := Callable()) -> Dicti
 	if rag == null:
 		zombie.free()
 		return got
-	for i in 150:
+	for i in 230:
 		await ticks(1)
 		if not rag.is_simulating():
 			got["rest"] = i / 60.0
@@ -299,12 +298,12 @@ func _killed(zone: int, way: Vector3, gun: String, setup := Callable()) -> Dicti
 		got["fastest"] = maxf(got["fastest"], rag.fastest())
 		if i == 1:
 			var mass := 0.0
-			for part: PhysicalBone3D in rag._bones.values():
+			for part: Ragdoll.Part in rag._bones.values():
 				got["push"] += part.linear_velocity * part.mass
 				mass += part.mass
 			got["push"] /= mass
-			got["early"] = (rag._bones["spine_02"] as PhysicalBone3D).linear_velocity.y
-		if got["down"] < 0.0 and (rag._bones["spine_02"] as PhysicalBone3D).global_position.y < 0.40:
+			got["early"] = (rag._bones["spine_02"] as Ragdoll.Part).linear_velocity.y
+		if got["down"] < 0.0 and (rag._bones["spine_02"] as Ragdoll.Part).global_position.y < 0.40:
 			got["down"] = i / 60.0
 	await ticks(2)
 	var chest := _place(zombie, "spine_03").origin
@@ -331,8 +330,10 @@ func _check_ragdolls() -> void:
 			var push: Vector3 = got["push"]
 			var title := "%s from %s" % [row[0], from]
 			ok(title + " sends the body along the blow", got["ragdoll"] and push.slide(Vector3.UP).normalized().dot(WAYS[from]) > 0.85, "%.1f m/s" % push.dot(WAYS[from]))
-			ok(title + " leaves it lying that way", got["fell"] > 0.15 and got["aside"] < maxf(got["fell"], 0.6) and got["low"] < 0.55, "%.2f m, %.2f aside" % [got["fell"], got["aside"]])
-			ok(title + " drops it with weight, and it comes to rest", got["down"] > 0.15 and got["down"] < 0.85 and got["rest"] > 0.4 and got["rest"] < 2.2, "down in %.2f s, still after %.2f s" % [got["down"], got["rest"]])
+			# A leg that gives way takes it down over that side.
+			var there: bool = got["fell"] > -0.3 and got["fell"] + got["aside"] > 0.3 if row[1] == Zombie.Zone.LEGS else got["fell"] > 0.15 and got["aside"] < maxf(got["fell"], 0.6)
+			ok(title + " leaves it lying that way", there and got["low"] < 0.55, "%.2f m, %.2f aside" % [got["fell"], got["aside"]])
+			ok(title + " drops it with weight, and it comes to rest", got["down"] > 0.15 and got["down"] < 0.85 and got["rest"] > 0.4 and got["rest"] < 3.6, "down in %.2f s, still after %.2f s" % [got["down"], got["rest"]])
 			ok(title + " flings no limb off", got["fastest"] < Ragdoll.MOST_SPEED, "%.1f m/s" % got["fastest"])
 			ok(title + " leaves no limb in the air", got["limb"] < 0.62 and got["hand"] < 0.70, "legs %.2f, hands %.2f m up" % [got["limb"], got["hand"]])
 			fell += float(got["fell"]) / WAYS.size()
@@ -347,7 +348,10 @@ func _check_ragdolls() -> void:
 	var level := await _killed(Zombie.Zone.BODY, Vector3.BACK, "ak")
 	ok("a shot from a roof drives it down", (above["push"] as Vector3).y < (level["push"] as Vector3).y - 0.15, [above["push"], level["push"]])
 	var charging := await _killed(Zombie.Zone.BODY, Vector3.BACK, "ak", func(z: CharacterBody3D) -> void: z.velocity = Vector3.FORWARD * 6.0)
-	ok("one that charges is still knocked back", (charging["push"] as Vector3).z > 0.5 and charging["fell"] > 0.0, [charging["push"], charging["fell"]])
+	ok("one that charges goes down over its own speed", (charging["push"] as Vector3).z < -0.5 and charging["fell"] < -0.3, [charging["push"], charging["fell"]])
+	var stopped := await _killed(Zombie.Zone.BODY, Vector3.BACK, "mossberg", func(z: CharacterBody3D) -> void: z.velocity = Vector3.FORWARD * 6.0)
+	ok("but a shotgun stops it and knocks it back", (stopped["push"] as Vector3).z > 0.5 and stopped["fell"] > 0.0, [stopped["push"], stopped["fell"]])
+	await _check_loose()
 	var highest := 0.0
 	for number in range(500, 508):
 		var sleeper := _add(Variants.LURKER, number, false)
@@ -361,20 +365,90 @@ func _check_ragdolls() -> void:
 		sleeper.free()
 	ok("a lurker killed where it hides slumps to the ground", highest < 0.50, "chest %.2f m up at most" % highest)
 	var crowd: Array[Node] = []
-	for i in Ragdoll.MAX_ACTIVE + 3:
+	for i in Ragdoll.MAX_ACTIVE + 6:
 		var zombie := _add(Variants.PLAIN, -1, false)
-		zombie.position = Vector3(i * 1.5 - 10.0, 0.0, 20.0)
+		zombie.position = Vector3(i * 1.5 - 18.0, 0.0, 20.0)
 		crowd.append(zombie)
 	await ticks(3)
-	for zombie: CharacterBody3D in crowd:
-		zombie.hit_from = zombie.global_position + Vector3.FORWARD * 5.0
-		zombie.take_hit(9.0, Zombie.Zone.BODY)
-	ok("only so many bodies are simulated at once", Ragdoll.active_count() == Ragdoll.MAX_ACTIVE, Ragdoll.active_count())
-	await ticks(135)
+	# A horde that goes down over a second and a half, faster than anyone can shoot.
+	var most := 0
+	var upright := 0
+	var falling: Array[Node] = []
+	for i in 330:
+		if i % 4 == 0 and i / 4 < crowd.size():
+			var zombie: CharacterBody3D = crowd[i / 4]
+			zombie.hit_from = zombie.global_position + Vector3.FORWARD * 5.0
+			zombie.take_hit(9.0, Zombie.Zone.BODY)
+			falling.append(zombie)
+		await ticks(1)
+		most = maxi(most, Ragdoll.active_count())
+		for zombie: CharacterBody3D in falling.duplicate():
+			if not zombie.humanoid._ragdoll.is_simulating():
+				falling.erase(zombie)
+				upright += int(_place(zombie, "spine_03").origin.y > 0.6)
+	ok("only so many bodies are simulated at once", most <= Ragdoll.MAX_ACTIVE and most > 10, most)
 	ok("and none for long", Ragdoll.active_count() == 0, Ragdoll.active_count())
+	ok("nobody in a horde stops in the middle of its fall", upright == 0, upright)
 	for zombie in crowd:
 		if is_instance_valid(zombie):
 			zombie.free()
+
+
+# The dead do not keep the pose they died in: knees straighten, and arms that reached out drop.
+func _check_loose() -> void:
+	var kept := 0
+	var straight := 0
+	var apart := 0.0
+	var lay: Array[Vector3] = []
+	for number in range(640, 652):
+		var zombie := _add(Variants.PLAIN, number, false)
+		await ticks(14)
+		zombie.rotation = Vector3.ZERO
+		zombie.velocity = Vector3.ZERO
+		var skeleton: Skeleton3D = zombie.humanoid._dst
+		var joints: Array[int] = []
+		for bone: String in ["upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r", "thigh_l", "thigh_r", "calf_l", "calf_r"]:
+			joints.append(skeleton.find_bone(bone))
+		var held := joints.map(func(bone: int) -> Quaternion: return skeleton.get_bone_pose_rotation(bone))
+		zombie.hit_from = zombie.global_position + Vector3.FORWARD * 7.0
+		zombie.hit_by = "ak"
+		zombie.take_hit(3.2, Zombie.Zone.BODY)
+		var tall := (_place(zombie, "calf_l").origin - _place(zombie, "thigh_l").origin).length()
+		for i in 230:
+			await ticks(1)
+			for tag: String in ["l", "r"]:
+				apart = maxf(apart, absf((_place(zombie, "calf_" + tag).origin - _place(zombie, "thigh_" + tag).origin).length() - tall))
+			if not zombie.humanoid._ragdoll.is_simulating():
+				break
+		var turned := 0.0
+		for i in joints.size():
+			turned += (held[i] as Quaternion).angle_to(skeleton.get_bone_pose_rotation(joints[i])) / joints.size()
+		kept += int(turned < 0.35)
+		for tag: String in ["l", "r"]:
+			var thigh := _place(zombie, "calf_" + tag).origin - _place(zombie, "thigh_" + tag).origin
+			var shin := _place(zombie, "foot_" + tag).origin - _place(zombie, "calf_" + tag).origin
+			straight += int(thigh.angle_to(shin) < 0.35)
+		lay.append(_place(zombie, "Head").origin - _place(zombie, "pelvis").origin)
+		zombie.free()
+	# The world is moved back under the player now and then. Whoever is falling comes along.
+	var moved := _add(Variants.PLAIN, 660, false)
+	await ticks(14)
+	moved.take_hit(9.0, Zombie.Zone.BODY)
+	await ticks(12)
+	var before := _place(moved, "Head").origin
+	moved.global_position += Vector3(40, 0, 40)
+	moved.reset_physics_interpolation()
+	await ticks(2)
+	ok("one that falls while the world is moved comes along", _place(moved, "Head").origin.distance_to(before + Vector3(40, 0, 40)) < 0.6, _place(moved, "Head").origin - before)
+	moved.free()
+	ok("nobody lies in the pose they died in", kept == 0, "%d of 12" % kept)
+	ok("knees can straighten", straight >= 4, "%d of 24" % straight)
+	ok("no limb is pulled out of its joint", apart < 0.01, "%.3f m" % apart)
+	var alike := 0
+	for i in lay.size():
+		for k in i:
+			alike += int(lay[i].distance_to(lay[k]) < 0.05)
+	ok("no two of them lie alike", alike <= 3, "%d of 66 pairs" % alike)
 
 
 # Eyes

@@ -254,14 +254,28 @@ static func _draw_bunk(kit: Kit, trim: Color) -> void:
 	var wood := _paint(WOOD, Surface.Kind.WOOD)
 	for x: float in [-0.92, 0.92]:
 		for z: float in [-0.4, 0.4]:
-			kit.box(Vector3(x, -0.4, z), Vector3(0.09, 1.4, 0.09), wood, Basis.IDENTITY, 0.0)
+			var high := 0.84 if x > 0.0 else 0.52
+			kit.box(Vector3(x, (high - 1.1) * 0.5, z), Vector3(0.1, high + 1.1, 0.1), wood, Basis.IDENTITY, 0.02)
+			kit.tube(Vector3(x, high, z), Vector3(x, high + 0.05, z), 0.062, wood.darkened(0.15), 10, 0.03)
 	for z: float in [-0.42, 0.42]:
-		kit.box(Vector3(0, 0.3, z), Vector3(1.9, 0.14, 0.06), wood, Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0.93, 0.5, 0), Vector3(0.07, 0.5, 0.84), wood, Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0, 0.44, 0), Vector3(1.8, 0.16, 0.78), CANVAS, Basis.IDENTITY, 0.05)
-	kit.box(Vector3(-0.24, 0.5, 0), Vector3(1.3, 0.12, 0.84), trim.darkened(0.12), Basis.IDENTITY, 0.04)
-	kit.box(Vector3(0.4, 0.545, 0), Vector3(0.16, 0.06, 0.85), trim.lightened(0.25), Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0.68, 0.57, 0), Vector3(0.36, 0.14, 0.6), Color("EFE8D8"), Basis.IDENTITY, 0.06)
+		kit.box(Vector3(0, 0.3, z), Vector3(1.8, 0.14, 0.05), wood, Basis.IDENTITY, 0.0)
+	# Two boards and a rail at the head, one board at the foot.
+	for y: float in [0.46, 0.64]:
+		kit.box(Vector3(0.93, y, 0), Vector3(0.04, 0.14, 0.74), wood.darkened(0.06), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0.93, 0.78, 0), Vector3(0.07, 0.07, 0.74), wood, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-0.92, 0.42, 0), Vector3(0.04, 0.16, 0.74), wood.darkened(0.06), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.44, 0), Vector3(1.78, 0.17, 0.78), CANVAS, Basis.IDENTITY, 0.06)
+	# The blanket lies over the mattress and hangs down both sides, folded back at the pillow.
+	var fold: Array[Vector2] = [Vector2(-0.475, 0.24), Vector2(-0.465, 0.42), Vector2(-0.43, 0.515), Vector2(-0.34, 0.555), Vector2(0.0, 0.575), Vector2(0.34, 0.555), Vector2(0.43, 0.515), Vector2(0.465, 0.42), Vector2(0.475, 0.24)]
+	for part: Array in [[-0.86, 0.3, 0.0, trim.darkened(0.12)], [0.26, 0.46, 0.018, trim.lightened(0.25)]]:
+		for k in fold.size() - 1:
+			var a: Vector2 = fold[k] * (1.0 + part[2])
+			var b: Vector2 = fold[k + 1] * (1.0 + part[2])
+			var out := Vector3(0, b.x - a.x, a.y - b.y)
+			kit.quad(Vector3(part[0], a.y, a.x), Vector3(part[1], a.y, a.x), Vector3(part[1], b.y, b.x), Vector3(part[0], b.y, b.x), out, part[3])
+			for edge: Array in [[part[0], Vector3.LEFT], [part[1], Vector3.RIGHT]]:
+				kit.quad(Vector3(edge[0], a.y, a.x), Vector3(edge[0], b.y, b.x), Vector3(edge[0], b.y * 0.9, b.x * 0.9), Vector3(edge[0], a.y * 0.9, a.x * 0.9), edge[1], part[3].darkened(0.1))
+	kit.pillow(Vector3(0.67, 0.585, 0), Vector3(0.4, 0.18, 0.64), Color("EFE8D8"))
 	# Duckboards to keep it off the mud. Nothing goes over it, where it would hide the player.
 	for k in 9:
 		kit.box(Vector3(-1.2 + k * 0.3, 0.02, 0.08), Vector3(0.26, 0.06, 1.5), wood.darkened(0.05 * (k % 3)), Basis.IDENTITY, 0.0)
@@ -408,7 +422,7 @@ static func _draw_nest(kit: Kit, t: int, trim: Color) -> void:
 		for k in 11 if row == 0 else 9:
 			var a := PI * 0.24 + (k + row * 0.5 + (0.5 if row else 0.0)) * PI * 1.52 / 10.0 + PI
 			var out := Vector3(sin(a), 0, cos(a))
-			kit.box(out * (1.12 - row * 0.03) + Vector3.UP * (0.13 + row * 0.23), Vector3(0.44, 0.24, 0.3), CANVAS.darkened(0.06 * ((k + row) % 3)), Basis(Vector3.UP, a), 0.1)
+			kit.pillow(out * (1.12 - row * 0.03) + Vector3.UP * (0.13 + row * 0.23), Vector3(0.48, 0.27, 0.34), CANVAS.darkened(0.06 * ((k + row) % 3)), Basis(Vector3.UP, a), 10, 4)
 	kit.box(Vector3(0.44, 0.44, -0.62), Vector3(0.44, 0.3, 0.26), _paint(OLIVE), Basis(Vector3.UP, 0.3), 0.02)
 	if t > 1:
 		kit.box(Vector3(-0.42, 0.44, -0.66), Vector3(0.44, 0.3, 0.26), _paint(OLIVE), Basis(Vector3.UP, -0.4), 0.02)
@@ -563,7 +577,11 @@ static func _draw_garage(kit: Kit, t: int, trim: Color, accent: Color) -> void:
 		kit.box(Vector3(x, 2.6, -2.2), Vector3(0.8, 0.05, 0.12), accent.lightened(0.45), Basis.IDENTITY, 0.0)
 	kit.batch = "main"
 	# The pump that fills it, with its hose, and the chest of tools that mends it.
-	kit.box(Vector3(-1.5, 0.55, -2.3), Vector3(0.6, 1.1, 0.48), _paint(RED), Basis.IDENTITY, 0.05)
+	kit.box(Vector3(-1.5, 0.05, -2.3), Vector3(0.68, 0.1, 0.56), dark, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(-1.5, 0.58, -2.3), Vector3(0.6, 0.98, 0.48), _paint(RED), Basis.IDENTITY, 0.05)
+	kit.box(Vector3(-1.5, 1.1, -2.3), Vector3(0.66, 0.08, 0.54), dark, Basis.IDENTITY, 0.03)
+	kit.box(Vector3(-1.5, 0.36, -2.055), Vector3(0.44, 0.42, 0.02), _paint(RED).darkened(0.16), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-1.19, 0.84, -2.2), Vector3(0.05, 0.24, 0.16), dark, Basis.IDENTITY, 0.0)
 	kit.box(Vector3(-1.5, 0.84, -2.05), Vector3(0.44, 0.34, 0.03), dark, Basis.IDENTITY, 0.0)
 	kit.batch = "lit"
 	kit.box(Vector3(-1.5, 0.89, -2.032), Vector3(0.34, 0.14, 0.01), accent, Basis.IDENTITY, 0.0)
@@ -576,7 +594,21 @@ static func _draw_garage(kit: Kit, t: int, trim: Color, accent: Color) -> void:
 		kit.box(Vector3(1.25, 0.2 + k * 0.2, -2.055), Vector3(0.9, 0.17, 0.02), steel, Basis.IDENTITY, 0.0)
 		kit.box(Vector3(1.25, 0.22 + k * 0.2, -2.035), Vector3(0.4, 0.024, 0.03), dark, Basis.IDENTITY, 0.0)
 	for k in 1 + t:
-		kit.tube(Vector3(0.2, 0.02 + k * 0.2, -2.24), Vector3(0.2, 0.2 + k * 0.2, -2.24), 0.33, _paint(RUBBER, Surface.Kind.PLAIN), 14)
+		_tire(kit, Vector3(0.2 + 0.02 * (k % 2), 0.11 + k * 0.2, -2.24))
+
+
+## A tire lying flat: round shoulders, a tread that stands out, and a hole through the middle.
+static func _tire(kit: Kit, at: Vector3) -> void:
+	var rubber := _paint(RUBBER, Surface.Kind.PLAIN)
+	for part: Array in [[-0.1, 0.2, -0.085, 0.29], [-0.085, 0.29, -0.05, 0.33], [-0.05, 0.33, 0.05, 0.33], [0.05, 0.33, 0.085, 0.29], [0.085, 0.29, 0.1, 0.2]]:
+		kit.tube(at + Vector3.UP * part[0], at + Vector3.UP * part[2], part[1], rubber, 16, part[3], false)
+	# The inside of it, down to the dark.
+	for k in 16:
+		var a := Vector3(cos(TAU * k / 16.0), 0, sin(TAU * k / 16.0)) * 0.2
+		var b := Vector3(cos(TAU * (k + 1) / 16.0), 0, sin(TAU * (k + 1) / 16.0)) * 0.2
+		kit.quad(at + a + Vector3.UP * 0.1, at + b + Vector3.UP * 0.1, at + b - Vector3.UP * 0.1, at + a - Vector3.UP * 0.1, -a - b, rubber.darkened(0.3))
+		if k % 2 == 0:
+			kit.box(at + (a + b).normalized() * 0.33, Vector3(0.05, 0.1, 0.02), rubber.darkened(0.2), Basis(Vector3.UP, PI * 0.5 - TAU * (k + 0.5) / 16.0), 0.0)
 
 
 # The walls

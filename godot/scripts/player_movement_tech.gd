@@ -615,7 +615,7 @@ func _start_climb(ledge: Dictionary) -> void:
 	parkour.begin(ledge, body.up_direction)
 	_consumed_jump = true
 	_slide_after_vault = false
-	pose_kind = "mantle" if state == Move.MANTLE else "vault"
+	pose_kind = "vault" if parkour.last_over else "mantle"
 	pose_weight = 0.0
 	low_stance = false
 	_set_capsule(STAND_HEIGHT)
@@ -626,7 +626,7 @@ func _tick_climb(delta: float) -> Dictionary:
 	var velocity := parkour.advance(delta)
 	_ease_camera(delta, parkour.camera_drop, parkour.camera_roll)
 	_ease_fov(delta, 0.0)
-	pose_kind = "mantle" if state == Move.MANTLE else "vault"
+	pose_kind = "vault" if parkour.last_over else "mantle"
 	# In from the stride, and out of it again to stand on the top.
 	pose_weight = move_toward(pose_weight, 1.0, delta / CLIMB_POSE_IN)
 	if not parkour.last_over:
@@ -752,7 +752,7 @@ func _apply_pose() -> void:
 	if body.humanoid.has_method("set_move_tech_pose"):
 		body.humanoid.set_move_tech_pose(pose_kind, pose_weight)
 		if climbing():
-			body.humanoid.set_move_tech_phase(parkour.progress())
+			body.humanoid.set_move_tech_phase(parkour.drawn_progress())
 
 
 func _build_dust() -> void:

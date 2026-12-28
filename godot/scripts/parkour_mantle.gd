@@ -39,6 +39,7 @@ var camera_drop := 0.0
 var camera_roll := 0.0
 
 var _age := 0.0
+var _step := 0.0  # Seconds the last physics step took.
 var _time := 0.3
 var _from := Vector3.ZERO
 var _face := Vector3.ZERO  # The near edge of the top.
@@ -249,6 +250,7 @@ func begin(ledge: Dictionary, up: Vector3) -> void:
 	_top = float(ledge["height"])
 	_far = float(ledge["far"])
 	_age = 0.0
+	_step = 0.0
 	_phase = 0
 	last_kind = String(ledge["kind"])
 	last_over = bool(ledge["over"])
@@ -276,6 +278,7 @@ func advance(delta: float) -> Vector3:
 		stop()  # Seated, respawned or sent somewhere else. That stands.
 		return Vector3.ZERO
 	_age += delta
+	_step = delta
 	var t := clampf(_age / _time, 0.0, 1.0)
 	var before := _put_at
 	_put_at = _vault_at(t) if last_over else _mantle_at(t)
@@ -355,12 +358,18 @@ func _process(_delta: float) -> void:
 	var rig: Node3D = body.humanoid
 	if rig == null or not rig.visible or not rig.has_method("warp_climb"):
 		return
-	rig.warp_climb(ledge(), progress())
+	rig.warp_climb(ledge(), drawn_progress())
 
 
 ## How far through the move, 0 to 1.
 func progress() -> float:
 	return clampf(_age / _time, 0.0, 1.0)
+
+
+## How far the body has got as it is drawn, which is between the last two steps of the physics.
+## It is all the way there by the last step, since the pose ends with that one.
+func drawn_progress() -> float:
+	return clampf((_age - _step * (1.0 - Engine.get_physics_interpolation_fraction())) / maxf(_time - _step, 0.01), 0.0, 1.0)
 
 
 ## What the body is fitted to, and what other players' games are sent: the lip, the way over it,

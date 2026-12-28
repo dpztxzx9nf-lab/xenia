@@ -1772,6 +1772,8 @@ func hold_to(what: Node3D) -> bool:
 	_clear_landing()
 	_holstered = weapon
 	_set_weapon("")
+	if humanoid:
+		humanoid.put_away()
 	traversal = what
 	return true
 
@@ -2219,9 +2221,11 @@ func net_state() -> Dictionary:
 	}.merged(_move_tech_net()).merged(humanoid.actions.net() if humanoid and humanoid.actions else {})
 
 
-## The tactical move being shown (slide, dive, prone, vault, mantle) and how far into it,
+## The tactical move being shown (slide, dive, prone, vault, mantle, or holding a ladder, rope or zipline) and how far into it,
 ## so other players see the same pose. Left out while standing, as older builds sent it.
 func _move_tech_net() -> Dictionary:
+	if traversal and not dying and traversal.has_method("net_pose"):
+		return traversal.net_pose()
 	var kind := ""
 	var weight := 0.0
 	if movement_tech != null:

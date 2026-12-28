@@ -8,6 +8,7 @@ extends Node3D
 const SIDE := 0.02
 const DRAG_MOST := 0.08  # Metres that a planted foot slides in a step, on average.
 const GUN_MOST := 0.08  # Metres between a hand and the grip it holds.
+const HOLD_MOST := 0.25  # Metres from a wrist to the ladder it holds.
 const KEYS: Array[String] = ["move_forward", "move_back", "move_left", "move_right", "sprint", "crouch", "jump", "dive", "weapon_aim", "attack"]
 const BONES: Array[String] = ["pelvis", "spine_01", "spine_03", "neck_01", "Head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"]
 const FILM_SIZE := Vector2i(360, 420)
@@ -38,6 +39,7 @@ const MOVES := {
 	"prone_empty": ["", 3.0, [[0.2, ":prone"], [0.7, "+move_forward"], [2.2, "-move_forward"], [2.4, "+jump"], [2.5, "-jump"]]],
 	"vault": ["m4", 2.2, [[0.1, ":low_wall"], [0.1, "+move_forward"], [0.1, "+sprint"], [1.9, "-sprint"], [1.9, "-move_forward"]]],
 	"mantle": ["m4", 2.6, [[0.1, ":high_wall"], [0.1, "+move_forward"], [0.55, "+jump"], [0.65, "-jump"], [2.2, "-move_forward"]]],
+	"step_onto": ["m4", 2.6, [[0.1, ":platform"], [0.1, "+move_forward"], [0.55, "+jump"], [0.65, "-jump"], [2.2, "-move_forward"]]],
 	"turn": ["m4", 2.6, [[0.3, ":turn_right"], [1.5, ":turn_left"]]],
 	"flick": ["m4", 1.6, [[0.3, ":flick"]]],
 	"aim": ["m4", 2.4, [[0.3, "+weapon_aim"], [0.8, "+move_right"], [1.6, "-move_right"], [2.0, "-weapon_aim"]]],
@@ -48,6 +50,17 @@ const MOVES := {
 	"slope": ["m4", 2.6, [[0.05, ":slope"], [0.1, "+move_forward"], [1.6, "-move_forward"]]],
 	"downed": ["m4", 3.4, [[0.2, ":down"], [2.0, ":revive"]]],
 	"hurt": ["m4", 1.4, [[0.3, ":hurt"]]],
+	"throw": ["m4", 1.6, [[0.2, ":act throw"]]],
+	"loot": ["m4", 2.0, [[0.2, ":act loot"]]],
+	"consume": ["m4", 2.4, [[0.2, ":act consume"]]],
+	"wrap": ["m4", 2.6, [[0.2, ":act wrap"]]],
+	"knife": ["combat_knife", 1.6, [[0.2, "+attack"], [0.3, "-attack"], [0.8, "+attack"], [0.9, "-attack"]]],
+	"bat": ["baseball_bat", 2.2, [[0.2, "+attack"], [0.3, "-attack"], [1.1, "+attack"], [1.2, "-attack"]]],
+	"axe": ["fire_axe", 2.6, [[0.2, "+attack"], [0.3, "-attack"], [1.4, "+attack"], [1.5, "-attack"]]],
+	"ladder": ["m4", 3.4, [[0.1, ":ladder"], [0.4, "+move_forward"], [2.0, "-move_forward"], [2.3, "+move_back"], [3.1, "-move_back"]]],
+	"zipline": ["m4", 3.0, [[0.1, ":zipline"]]],
+	"drive": ["m4", 3.2, [[0.1, ":buggy 0"], [0.5, "+move_forward"], [1.2, "+move_left"], [1.9, "-move_left"], [1.9, "+move_right"], [2.6, "-move_right"], [2.6, "-move_forward"]]],
+	"ride": ["m4", 1.6, [[0.1, ":buggy 1"]]],
 }
 
 var player: CharacterBody3D
@@ -57,6 +70,7 @@ var lens: Camera3D
 var film := ""
 var only := ""
 var angle := 90.0
+var far := 4.1
 var every := 0.0
 var gun := ""
 var _props: Array[Node3D] = []
@@ -83,6 +97,8 @@ func _ready() -> void:
 			only = arg.trim_prefix("--only=")
 		elif arg.begins_with("--angle="):
 			angle = float(arg.trim_prefix("--angle="))
+		elif arg.begins_with("--far="):
+			far = float(arg.trim_prefix("--far="))
 		elif arg.begins_with("--every="):
 			every = float(arg.trim_prefix("--every="))
 		elif arg.begins_with("--gun="):
@@ -133,6 +149,9 @@ func _ready() -> void:
 	for title: String in report:
 		var made: Dictionary = report[title]
 		var slides: bool = title not in ["slide", "slide_cancel", "dive", "prone", "prone_empty", "downed", "turn", "flick"]
+		if made["loose"][0] > HOLD_MOST:
+			failed += 1
+			print("FAIL  ", title, ": the hands are not on it")
 		if slides and not made["drag"].is_empty() and made["drag"][1] > DRAG_MOST or made["gun"][0] > GUN_MOST:
 			failed += 1
 			print("FAIL  ", title)
@@ -205,6 +224,8 @@ func _do(what: String) -> void:
 			player.stealth.enter_prone()
 		":low_wall":
 			_props.append(_block(Vector3(0, 0.45, player.global_position.z - 6.0), Vector3(3, 0.9, 0.4), Vector3.ZERO, Color("9A7B4F")))
+		":platform":
+			_props.append(_block(Vector3(0, 0.45, player.global_position.z - 4.5), Vector3(3, 0.9, 4.0), Vector3.ZERO, Color("9A7B4F")))
 		":high_wall":
 			_props.append(_block(Vector3(0, 0.8, player.global_position.z - 4.5), Vector3(3, 1.6, 4.0), Vector3.ZERO, Color("9A7B4F")))
 		":stairs":
@@ -229,6 +250,34 @@ func _do(what: String) -> void:
 			player.revive(50.0)
 		":hurt":
 			player.take_damage(8.0)
+		":ladder":
+			var ladder: Node3D = load("res://scripts/world_gen/climbable_ladder.gd").new()
+			ladder.setup(Transform3D(Basis(), Vector3(0, 0, player.global_position.z - 0.5)), 5.0, Vector3(0, 5, -0.9))
+			add_child(ladder)
+			_props.append(ladder)
+			ladder.attach(player)
+		":zipline":
+			var line: Node3D = load("res://scripts/world_gen/rooftop_zipline.gd").new()
+			var from := player.global_position - Vector3(0, 0.02, 0)
+			_props.append(_block(from + Vector3(0, 3.0, 0), Vector3(3, 6, 3)))
+			line.setup(from + Vector3(0, 6, 0), from + Vector3(0, 0, -40), "")
+			add_child(line)
+			_props.append(line)
+			player.global_position = line.global_position + line.start_spot()
+			line.attach(player)
+		_ when what.begins_with(":buggy"):
+			var buggy: Node3D = load("res://scripts/vehicles/drivable_buggy.gd").new()
+			buggy.flat_ground = true
+			buggy.has_key = true
+			add_child(buggy)
+			_props.append(buggy)
+			buggy.global_position = player.global_position + Vector3(1.5, 0, 0)
+			buggy.settle()
+			buggy.enter_seat(player, int(what.get_slice(" ", 1)))
+			if not Boot.camera_first_person:
+				buggy.view.toggle_view()
+		_ when what.begins_with(":act"):
+			player.act(what.get_slice(" ", 1))
 		_:
 			player.equip_weapon(what.substr(1))
 
@@ -237,6 +286,10 @@ func _reset(weapon: String) -> void:
 	for key in KEYS:
 		Input.action_release(key)
 	for prop in _props:
+		if player.traversal == prop:
+			player.let_go(Vector3.ZERO)
+		if prop.has_method("exit_vehicle"):
+			prop.exit_vehicle(player)
 		prop.queue_free()
 	_props.clear()
 	_turn_left = 0.0
@@ -264,7 +317,7 @@ func _run(title: String) -> void:
 	await _reset(gun if gun != "" and plan[0] != "" else plan[0])
 	var steps: Array = plan[2].duplicate()
 	var t := 0.0
-	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0]}
+	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0]}
 	_last.clear()
 	var shot_at := 0.0
 	var shots: Array[Image] = []
@@ -283,7 +336,7 @@ func _run(title: String) -> void:
 			shot_at += gap
 			shots.append(await _shoot())
 	var made := {}
-	for key: String in ["snap", "sink", "gun", "hip", "support"]:
+	for key: String in ["snap", "sink", "gun", "hip", "support", "loose"]:
 		made[key] = _seen[key]
 	var drags: Array = _seen["drag"]
 	made["drag"] = [snappedf(drags.max(), 0.001), snappedf(drags.reduce(func(a: float, b: float) -> float: return a + b) / drags.size(), 0.001)] if not drags.is_empty() else []
@@ -317,7 +370,7 @@ func _picture() -> Image:
 		return made
 	var at := player.get_global_transform_interpolated().origin
 	var middle := Vector3(at.x, maxf(at.y, 0.0) + 0.92, at.z)
-	lens.global_position = middle + Vector3(0, 0.25, 4.1).rotated(Vector3.UP, deg_to_rad(angle))
+	lens.global_position = middle + Vector3(0, 0.25, far).rotated(Vector3.UP, deg_to_rad(angle))
 	lens.look_at(middle)
 	view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
@@ -338,6 +391,10 @@ func _measure(t: float, delta: float) -> void:
 	var bones: Skeleton3D = body._dst
 	var drawn := bones.global_transform
 	var root := player.get_global_transform_interpolated()
+	if player.traversal and player.traversal.get("climbed") != null and t > 1.0:
+		for hand: String in ["hand_l", "hand_r"]:
+			var spot: Vector3 = player.traversal.to_local(body._bone_pos(hand))
+			_top("loose", absf(spot.z), t)
 	var now := {}
 	for title in BONES:
 		now[title] = bones.get_bone_pose_rotation(bones.find_bone(title)).normalized()

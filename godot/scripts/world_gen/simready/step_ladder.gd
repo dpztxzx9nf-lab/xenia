@@ -7,10 +7,8 @@ const Models := preload("res://scripts/world_gen/simready/simready_models.gd")
 
 const TALL := 1.433
 const FRONT := 0.364  # From the middle of it to the foot of the front rails.
-const SLOPE := 0.361  # Radians the front rails lean.
+const SLOPE := Climb.STEPS_LEAN  # Radians the front rails lean.
 const TOP := Vector3(0, TALL, -0.2)  # The middle of the top step, in the model's space.
-## How high the steps are, along the rails.
-const STEPS: Array[float] = [0.0, 0.22, 0.47, 0.68, 1.12, 1.53]
 
 
 ## `stand` is the middle of the ladder on the floor, front to +z.
@@ -52,16 +50,9 @@ func _build() -> void:
 		body.add_child(shape)
 
 
-## Nothing to hold on to above the top.
-func _hand_rung(side: int) -> float:
-	var at := super(side)
-	return minf(at, height) if climbed + 0.75 < height else INF
+func hold_kind() -> String:
+	return "steps"
 
 
-func _foot_rung(side: int) -> float:
-	var want := climbed + (0.16 if side == 0 else 0.02)
-	var best := STEPS[0]
-	for step in STEPS:
-		if absf(step - want) < absf(best - want):
-			best = step
-	return best
+func hold_phase(at: float) -> float:
+	return clampf(at / Climb.STEPS[-1], 0.0, 1.0)

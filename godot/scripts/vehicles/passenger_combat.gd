@@ -52,6 +52,9 @@ static func holster(player: Node3D) -> String:
 		var held_body: Variant = player.get("humanoid")
 		if is_instance_valid(held_body) and held_body.has_method("set_weapon"):
 			held_body.set_weapon("")
+	var body: Variant = player.get("humanoid")
+	if is_instance_valid(body) and body.has_method("put_away"):
+		body.put_away()
 	return held
 
 

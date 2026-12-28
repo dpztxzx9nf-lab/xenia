@@ -23,6 +23,7 @@ var _weapon := ""
 var _look := {}
 var _look_applied := false
 const Bolt := preload("res://scripts/crossbow_bolt.gd")
+const Climb := preload("res://scripts/anim_climb.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
@@ -278,6 +279,7 @@ func _process(delta: float) -> void:
 	_apply_move_tech(a, b, w)
 	if humanoid.actions:
 		humanoid.actions.follow(b)
+	_hold_on(a, b, w)
 	humanoid._process(delta)
 	if not _ledge.is_empty():
 		humanoid.warp_climb(_ledge, _ledge_phase)
@@ -388,6 +390,14 @@ func _render_shot(data: Dictionary) -> void:
 
 
 
+## Hands and feet on the same ladder, rope or zipline as theirs.
+func _hold_on(a: Dictionary, b: Dictionary, w: float) -> void:
+	var kind := String(b.get("mt", ""))
+	if kind in Climb.KINDS and not is_down():
+		humanoid.put_away()
+		humanoid.hold_on(kind, Climb.between(a.get("mp") if a.get("mt", "") == kind else null, b.get("mp"), w, kind))
+
+
 const MOVE_TECH_KINDS: Array[String] = ["slide", "dive", "prone", "vault", "mantle"]
 
 
@@ -431,6 +441,8 @@ func _apply_move_tech(a: Dictionary, b: Dictionary, w: float) -> void:
 		_ledge_phase = phase
 		if not _ledge.is_empty():
 			weight *= smoothstep(0.0, 0.15, phase)  # As quickly as they got into it themselves.
+			if kind == "mantle":
+				weight *= 1.0 - smoothstep(0.78, 1.0, phase)  # And out of it.
 	else:
 		_ledge = {}
 	humanoid.set_move_tech_pose(kind, weight)

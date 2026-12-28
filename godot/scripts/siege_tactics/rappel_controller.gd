@@ -13,6 +13,7 @@ const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_bui
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Parts := preload("res://scripts/siege_tactics/siege_parts.gd")
 
+const Climb := preload("res://scripts/anim_climb.gd")
 const RINGS: Array[float] = [-3.2, 3.2]  # Where multi_story_building.gd bolts them on.
 const HALF := Building.DEEP * 0.5
 const STAND_OFF := 0.56
@@ -59,8 +60,7 @@ var _heard_at := 0.0
 func setup(world: Node, buildings: Array) -> void:
 	name = "RappelController"
 	_world = world
-	# After the climber's own body has been posed, so the hands reach for the real rope.
-	process_priority = 20
+	process_priority = 20  # Before the climber's body is posed.
 	var weave := _nylon()
 	rope = _strand(weave)
 	tail = _strand(weave.duplicate())
@@ -380,22 +380,16 @@ func _process(_delta: float) -> void:
 		set_process(false)
 		return
 	_show_rope()
-	var body: Node3D = _player.humanoid
-	if phase != Phase.HANG or body == null or not body.visible or not body.has_method("_reach_arm"):
+	if phase == Phase.PATH or _player.humanoid == null:
 		return
-	var building: Node3D = _anchor["building"]
-	var side := float(_anchor["side"])
-	var step := climbed * 2.2
-	for limb in 2:
-		var tag := "l" if limb == 0 else "r"
-		var x := (-0.16 if limb == 0 else 0.16) * side
-		var reach := HANDS + (0.12 if limb == 0 else -0.12)
-		var hand := _hands() + Vector3(0, reach - HANDS, 0)
-		var foot := Vector3(x + swing + float(_anchor["x"]), climbed + 0.32 + 0.2 * absf(sin(step + limb * PI * 0.5)), side * (HALF + 0.2))
-		var elbow := Vector3(hand.x + x * 2.4, climbed + 0.95, hand.z + side * 0.2)
-		var knee := foot + Vector3(x, 0.45, side * 0.45)
-		body._reach_arm("upperarm_" + tag, "lowerarm_" + tag, "hand_" + tag, building.to_global(hand), building.to_global(elbow))
-		body._reach_arm("thigh_" + tag, "calf_" + tag, "foot_" + tag, building.to_global(foot), building.to_global(knee))
+	# Where the body is drawn, which is between two steps of the physics.
+	var at := (_anchor["building"] as Node3D).to_local(_player.get_global_transform_interpolated().origin).y
+	_player.humanoid.hold_on("rope", fposmod(at * Climb.ROPE_CLIMB, 1.0))
+
+
+## What other players' games need to show the same hold.
+func net_pose() -> Dictionary:
+	return {"mt": "rope", "mw": 1.0, "mp": snappedf(fposmod(climbed * Climb.ROPE_CLIMB, 1.0), 0.01)} if phase == Phase.HANG else {}
 
 
 ## Where the climber has hold of the rope, between them and the wall.

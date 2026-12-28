@@ -14,6 +14,8 @@ extends RefCounted
 ##   drift_kick   how sharply the handbrake throws the tail out, in radians a second
 ##   drift_angle  how far the tail swings before it resists
 ##   counter      how hard steering into a slide pulls it straight
+##   air_gravity, air_drop   a bike's share of gravity rising off a jump and coming back down
+##   pitch_calm   how firmly a bike's rider stops it rocking back and forth after a landing
 ##   sway         how the body moves over its springs, for looks: pitch and roll for each m/s2,
 ##                stiffness, damping, and how far a landing presses it down
 ##   exhausts, flame   where the pipes end, and the radius and length of the boost flame
@@ -118,7 +120,7 @@ const PROFILES := {
 		"wheels": [Vector3(0, 0.35, -0.74), Vector3(0, 0.33, 0.70)],
 		"track": 0.0, "wheelbase": 1.44,
 		"spring": [17800.0, 18800.0], "rest_length": 0.48, "travel": [0.38, 0.40],
-		"damper_bump": [980.0, 1040.0], "damper_rebound": [1380.0, 1440.0], "anti_roll": [0.0, 0.0],
+		"damper_bump": [1250.0, 1350.0], "damper_rebound": [2150.0, 2250.0], "anti_roll": [0.0, 0.0],
 		"roll_centre": 0.0, "anti_pitch": 0.34,
 		"torque": [[1200.0, 30.0], [4000.0, 42.0], [6500.0, 48.0], [8000.0, 43.0], [8900.0, 32.0]],
 		"idle": 1400.0, "redline": 8700.0, "upshift": 8150.0, "downshift": 4700.0,
@@ -127,9 +129,9 @@ const PROFILES := {
 		"brake": 3300.0, "brake_front": 0.55, "reverse_speed": 2.5,
 		"grip": {"asphalt": 1.16, "dirt": 1.06, "sand": 0.90, "grass": 1.00, "rock": 1.00},
 		"slip_peak": 0.075, "drift_grip": 0.42, "power_slide": 0.0,
-		"lock": 0.72, "turn": 15.4, "yaw_aid": 9.0, "air_gravity": 0.72, "air_level": 5.0,
+		"lock": 0.72, "turn": 15.4, "yaw_aid": 9.0, "air_gravity": 0.80, "air_drop": 1.05, "air_level": 5.0, "pitch_calm": 4.0,
 		"boost_pull": 7.4, "boost_top": 45.0, "lean": 0.88,
-		"steer_in": [8.0, 3.55], "steer_back": 2.0, "drift_in": 6.4, "drift_out": [1.35, 3.1], "drift_kick": 0.66, "drift_angle": 0.78, "counter": 1.9,
+		"steer_in": [8.5, 4.6], "steer_back": 2.0, "drift_in": 6.4, "drift_out": [1.35, 3.1], "drift_kick": 0.66, "drift_angle": 0.78, "counter": 1.9,
 		# A bike really leans and squats, so its body needs no help.
 		"sway": [0.0, 0.0, 130.0, 16.0, 0.0],
 		"exhausts": [Vector3(0.155, 0.835, 0.862)], "flame": [0.062, 0.50],

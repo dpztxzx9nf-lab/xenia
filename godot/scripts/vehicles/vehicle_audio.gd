@@ -158,6 +158,13 @@ func thud(speed: float) -> void:
 	_thud.play()
 
 
+## Tyres and springs taking the weight again after a jump.
+func land(speed: float) -> void:
+	_thud.volume_db = _from_here(lerpf(-15.0, -3.0, clampf((speed - 2.0) / 9.0, 0.0, 1.0)))
+	_thud.pitch_scale = randf_range(0.78, 0.92)
+	_thud.play()
+
+
 func _level(title: String, db: float, pitch: float) -> void:
 	var voice: AudioStreamPlayer3D = _loops[title]
 	var heard := db > QUIET + 1.0 and (not silent or title == "radio")

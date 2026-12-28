@@ -25,7 +25,11 @@ const PIVOT := Vector3(0, 0.46, 0.17)  # Of the swingarm.
 const SHOCK := Vector3(0, 0.84, 0.26)
 const GRIP := Vector3(0.33, 0.245, 0.155)  # From the head, along the forks.
 const PEG := Vector3(0.20, 0.43, 0.16)
+const RIM_SHARE := 0.80  # How much of a wheel's height is left on a flat.
+const HIPS := Vector3(0, 1.13, 0.14)  # Of a seated rider.
+const EYE_SHARE := 0.5  # Of the rider's moving about, for the view from the seat.
 
+var rider := Transform3D.IDENTITY  # How far whoever rides it has moved from sitting still.
 var _forks := Node3D.new()  # Turns with the bars.
 var _slider: Node3D  # The lower legs, which ride up and down with the wheel.
 var _swing: Node3D
@@ -53,11 +57,12 @@ func _lay_out() -> void:
 
 ## On a bike the seat is over the middle.
 func seat_place(_seat: int) -> Transform3D:
-	return Transform3D(seating.basis, seating * Vector3(0, SEATS[0].y, SEATS[0].z))
+	return rider * Transform3D(seating.basis, seating * Vector3(0, SEATS[0].y, SEATS[0].z))
 
 
 func eye(_seat: int) -> Vector3:
-	return seating * (Vector3(0, SEATS[0].y, SEATS[0].z) + EYE + Vector3(0, -0.06, 0.02))
+	var still := seating * (Vector3(0, SEATS[0].y, SEATS[0].z) + EYE + Vector3(0, -0.06, 0.02))
+	return still.lerp(rider * still, EYE_SHARE)
 
 
 func dash_point() -> Vector3:
@@ -90,18 +95,21 @@ func driver_limbs() -> Array:
 
 func pose_wheels(heights: Array[float], steer: float, spins: Array[float], flats: Array = []) -> void:
 	_forks.transform = _straight * Transform3D(Basis(Vector3.UP, -steer), Vector3.ZERO)
+	var flat: Array[float] = [1.0, 1.0]
+	for i in mini(2, flats.size()):
+		# Wire wheels do not fold: a flat lets the bike down onto the rim.
+		flat[i] = maxf(float(flats[i]), RIM_SHARE)
 	# The front wheel slides along the forks, so it moves back as it comes up.
-	var axle := _straight.affine_inverse() * (wheels[0] + Vector3(0, heights[0], heights[0] * tan(RAKE)))
+	var front := heights[0] - wheels[0].y * (1.0 - flat[0])
+	var axle := _straight.affine_inverse() * (wheels[0] + Vector3(0, front, front * tan(RAKE)))
 	var upright := _forks.basis * Basis(Vector3.RIGHT, -RAKE)
 	_wheels[0].transform = Transform3D(upright, _forks.transform * axle)
 	_slider.position = axle
-	var rear := wheels[1] + Vector3(0, heights[1], 0)
+	var rear := wheels[1] + Vector3(0, heights[1] - wheels[1].y * (1.0 - flat[1]), 0)
 	_wheels[1].position = rear
 	for i in 2:
 		var tyre := _wheels[i].get_child(0) as Node3D
-		var squash := float(flats[i]) if i < flats.size() else 1.0
-		tyre.rotation.x = -spins[i]
-		tyre.scale = Vector3(1.0, squash, lerpf(1.0, 0.9, 1.0 - squash))
+		tyre.basis = _rolled(-spins[i], flat[i])
 	_span(_swing, PIVOT, rear)
 	_span(_shock, SHOCK, PIVOT.lerp(rear, 0.42) + Vector3(0, 0.05, 0))
 	cabin.transform = _forks.transform * _straight.affine_inverse() * cockpit

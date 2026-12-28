@@ -33,6 +33,9 @@ const LEAF := GAP * 0.5
 const MOST_KEPT := 80
 
 static var _kept: Dictionary[String, Dictionary] = {}
+## On the dedicated server a base is only what somebody can walk into. player_base_compound.gd says
+## so before it raises one.
+static var solids_only := false
 static var _lit: StandardMaterial3D
 static var _earth: StandardMaterial3D
 
@@ -77,6 +80,8 @@ static func _coat(batch: String) -> Material:
 
 
 static func _stand(parent: Node3D, key: String, draw: Callable, shadow := true) -> void:
+	if solids_only:
+		return
 	var meshes := _piece(key, draw)
 	for batch: String in meshes:
 		var vis := MeshInstance3D.new()
@@ -88,6 +93,8 @@ static func _stand(parent: Node3D, key: String, draw: Callable, shadow := true) 
 
 
 static func _row(parent: Node3D, key: String, draw: Callable, spots: Array[Transform3D], shadow := true) -> void:
+	if solids_only:
+		return
 	var meshes := _piece(key, draw)
 	for batch: String in meshes:
 		var many := MultiMesh.new()

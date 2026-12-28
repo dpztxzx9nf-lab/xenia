@@ -115,6 +115,11 @@ func _process(delta: float) -> void:
 	_tick_shared(delta)
 
 
+## Whether a place in world metres is inside anybody's walls.
+func inside(spot: Vector3) -> bool:
+	return walls_in(spot) or guests.values().any(func(guest: Guest) -> bool: return guest.walls_in(spot))
+
+
 func start_placing() -> void:
 	if _planted:
 		prompt.toast("You already have a Base Core", AMBER)

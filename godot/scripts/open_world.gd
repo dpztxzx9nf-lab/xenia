@@ -1563,6 +1563,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		zombie.target_speed = clampf(float(row[5]), 0.0, 12.0)
 		zombie.health = float(row[6]) * zombie.full_health
 		zombie.show_state(flags)
+		zombie.set_meta("pack", clampi(int(row[9]), 0, _packs.size() - 1))  # Some of a horde go over to a base.
 		zombie.set_meta(&"knows", flags & Variants.KNOWS != 0)
 		if flags & Variants.SWINGS:
 			zombie.swing_out()

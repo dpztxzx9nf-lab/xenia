@@ -283,6 +283,8 @@ func _walk(slot: int, step: float, people: Array) -> void:
 		var bright := _loudest(here, steady)
 		if not bright.is_empty():
 			_turn_to(band, bright)
+	if not bands.has(slot):
+		return  # Too few to go on, so they stay with whoever lives there.
 	var waits := _steer(slot, people) if pack["awake"] else false
 	if not waits:
 		_advance(slot, step)

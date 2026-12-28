@@ -177,6 +177,14 @@ func _check_lights() -> void:
 	gens.rows[i]["on"] = false
 	pass_time(60)
 	ok("until they go out", hordes.bands[slot]["why"] == Hordes.Why.ROAD and stood.distance_to(at(slot)) > 60.0)
+	_quiet()
+	gens.rows[i]["on"] = true
+	slot = on_road(&"scrubland_highway", 310, -1, Hordes.FEW - 1)
+	pass_time(5)
+	var drawn: int = hordes.bands[slot]["why"]
+	gens.rows[i]["on"] = false
+	pass_time(5)
+	ok("a few who are left over stay with a pack when it goes dark", drawn == Hordes.Why.LIGHTS and not hordes.bands.has(slot), drawn)
 	gens.rows[i]["on"] = was
 	WorldStimuli.darkness = 0.0
 	_quiet()
@@ -288,6 +296,18 @@ func _check_near() -> void:
 		await ticks(12)
 	ok("nobody comes up indoors, and one roof doesn't hold the rest up", fewer == Hordes.BODIES - 4 and up().size() == Hordes.BODIES, [fewer, up().size()])
 	hordes.built = p.player_bases.inside
+	var one: CharacterBody3D = up()[0]
+	var spot: Vector3 = p.zone.to_local(one.global_position)
+	var state := {"v": p.PROTOCOL, "term": p._term, "dead": [], "next": 0, "z": p._zombies.values().map(func(each: Node3D) -> Array: return [each.arena_id, spot.x, spot.y, spot.z, 0.0, 0.0, 1.0, 0, 0, 3 if each == one else int(each.get_meta("pack"))])}
+	var own: Variant = one.get_meta("pack")
+	var keeper: int = p._keeper
+	p.is_keeper = false
+	p._keeper = 7
+	p._accept_state(7, state)
+	ok("who has gone over to a base is known to be of another pack elsewhere", one.get_meta("pack") == 3, one.get_meta("pack"))
+	one.set_meta("pack", own)
+	p._keeper = keeper
+	p.is_keeper = true
 	var from := at(slot)
 	var before := _middle()
 	await ticks(1200)

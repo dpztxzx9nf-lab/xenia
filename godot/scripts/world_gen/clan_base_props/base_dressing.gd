@@ -13,7 +13,7 @@ const FlagHud := preload("res://scripts/world_gen/clan_base_props/flag_hud.gd")
 const Cosmetics := preload("res://scripts/world_gen/clan_base_props/milestone_cosmetics.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
-const Rifle := preload("res://scripts/rifle_mockup.gd")
+const Display := preload("res://scripts/weapon_display.gd")
 const Phase := preload("res://scripts/world_gen/bunker_vaults/bunker_rules.gd").Phase
 
 ## In the yard's own space. The rack and plaques sit on the right wall of the house; the tall
@@ -364,27 +364,18 @@ func _rebuild_rack(i: int) -> void:
 		var gun := String(slots[s]) if s < slots.size() else ""
 		if gun == "":
 			continue
-		_hang(rack, s, gun, kind)
+		_hang(rack, s, gun)
 
 
-func _hang(rack: Node3D, slot: int, kind: String, rack_kind: String) -> void:
+func _hang(rack: Node3D, slot: int, kind: String) -> void:
 	var peg := rack.get_node("Slot%d" % slot) as Node3D
-	var shown := Node3D.new()
-	shown.name = "Weapon"
-	shown.set_script(Rifle)
+	var shown := Display.model(kind, true)
 	peg.add_child(shown)
-	shown.use_saved_build = true
-	shown.show_kind(kind)
 	for part in shown.find_children("*", "Node3D", true, false):
 		if part.name == &"Laser" or part.name == &"Flashlight":
 			part.free()
-	shown.scale = Vector3.ONE * (0.72 if Weapons.is_melee(kind) else 0.62)
-	shown.rotation.y = PI * 0.5
-	if Weapons.is_melee(kind):
-		shown.rotation.z = PI * 0.5
-	shown.position = Vector3(0.02, 0.04, 0.08)
-	if RackLook.wall(rack_kind):
-		shown.position.z = 0.1
+	Display.upright(shown, true)
+	shown.position += Vector3(0, 0.1, 0.11)
 
 
 func _paint_flag(i: int) -> void:

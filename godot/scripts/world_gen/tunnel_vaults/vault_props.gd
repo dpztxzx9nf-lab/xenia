@@ -10,7 +10,7 @@ extends Node3D
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Lights := preload("res://scripts/world_gen/tunnel_vaults/vault_lights.gd")
 const Kit := preload("res://scripts/map_kit.gd")
-const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+const Display := preload("res://scripts/weapon_display.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const Break := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
@@ -88,15 +88,10 @@ func _stand_gun(k: int) -> void:
 	var kind := Sites.RACK_GUNS[k]
 	var holder := Node3D.new()
 	holder.name = "Rack_" + kind
-	var gun := Node3D.new()
-	gun.set_script(Pickup.Rifle)
+	var gun := Display.model(kind)
 	holder.add_child(gun)
-	gun.show_kind(kind)
-	gun.basis = Basis(Vector3.BACK, PI * 0.5).scaled(Vector3.ONE * 1.4)
-	var room := Pickup._bounds(holder, Transform3D.IDENTITY)
-	gun.position -= Vector3(room.get_center().x, room.position.y, room.get_center().z)
-	var x := (k - (Sites.RACK_GUNS.size() - 1) * 0.5) * Sites.RACK_EVERY
-	holder.transform = rack * Transform3D(Basis.IDENTITY, Vector3(x, 0.475, 0.26))
+	Display.upright(gun)
+	holder.transform = rack * Transform3D(Basis.IDENTITY, Vector3(Sites.rack_x(k) + Sites.RACK_BORE, Sites.RACK_SHELF, 0.26))
 	add_child(holder)
 	slots.append({"kind": kind, "at": holder.position, "gun": holder, "left": 0.0})
 

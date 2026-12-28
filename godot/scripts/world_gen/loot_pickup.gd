@@ -4,7 +4,7 @@ extends Node3D
 
 const Kit := preload("res://scripts/map_kit.gd")
 const Drops := preload("res://scripts/zrounds_drops.gd")
-const Rifle := preload("res://scripts/rifle_mockup.gd")
+const Display := preload("res://scripts/weapon_display.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 
@@ -14,6 +14,11 @@ const POP_TIME := 0.62
 ## Nobody can take it until it has been seen.
 const READY_AFTER := 0.85
 const HOVER := 0.98
+## The plate and the medkit are drawn large. This makes them life size: a plate that fits a
+## chest and a first aid case that fits a hand.
+const LIFE := {Kind.ARMOR: Vector3(0.54, 0.54, 0.36), Kind.MEDKIT: Vector3(0.62, 0.62, 0.62)}
+const RING := 0.9
+const CLEAR := 0.32  # From the middle of it to the foot of its light.
 const SHOWN_AT := 1.3  # When it has turned to face whoever opened the crate.
 const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557")]
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
@@ -66,11 +71,13 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 		var shown := MeshInstance3D.new()
 		shown.mesh = mesh_of(kind)
 		shown.material_override = paint_of(kind)
-		_model = shown
+		shown.scale = LIFE.get(kind, Vector3.ONE)
+		_model = Node3D.new()
+		_model.add_child(shown)
 	add_child(_model)
 	_ring = MeshInstance3D.new()
 	var sheet := PlaneMesh.new()
-	sheet.size = Vector2(1.15, 1.15)
+	sheet.size = Vector2.ONE * RING
 	_ring.mesh = sheet
 	_ring.material_override = ring_of(tint())
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -78,7 +85,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	_ring.scale = Vector3.ONE * 0.01
 	add_child(_ring)
 	_beam = Beam.new()
-	_beam.setup(rarity)
+	_beam.setup(rarity, drop + CLEAR)
 	_beam.position.y = -drop
 	add_child(_beam)
 	_pose()
@@ -143,36 +150,18 @@ func _pose() -> void:
 	_ring.scale = Vector3.ONE * maxf(settled * (1.0 + 0.05 * sin(age * 3.1)), 0.01)
 
 
-# Models, each about half a metre across and centred
+# Models, all of them life size and centred
 
-## The real weapon, small enough to turn over a crate and big enough to know at a glance.
+## The real weapon, as big as it is in the hand.
 static func _gun(gun: String) -> Node3D:
 	var pivot := Node3D.new()
-	var shown := Node3D.new()
-	shown.set_script(Rifle)
+	var shown := Display.model(gun)
 	pivot.add_child(shown)
-	shown.show_kind(gun)
-	var box := _bounds(shown, Transform3D.IDENTITY)
-	var fit := clampf(0.86 / maxf(box.get_longest_axis_size(), 0.05), 0.75, 1.7)
+	var box := Display.bounds(shown, Transform3D.IDENTITY)
 	# Tipped up a little, like something on show.
-	shown.transform = Transform3D(Basis(Vector3.BACK, 0.2).scaled(Vector3.ONE * fit), Vector3.ZERO)
+	shown.basis = Basis(Vector3.BACK, 0.2).scaled(shown.scale)
 	shown.position = -(shown.basis * box.get_center())
 	return pivot
-
-
-static func _bounds(node: Node, pose: Transform3D) -> AABB:
-	var found := AABB()
-	for child in node.get_children():
-		if child is not Node3D:
-			continue
-		var there: Transform3D = pose * (child as Node3D).transform
-		var part := _bounds(child, there)
-		if child is MeshInstance3D and (child as MeshInstance3D).mesh and (child as MeshInstance3D).visible:
-			var own: AABB = there * (child as MeshInstance3D).mesh.get_aabb()
-			part = part.merge(own) if part.has_surface() else own
-		if part.has_surface():
-			found = found.merge(part) if found.has_surface() else part
-	return found
 
 
 static func mesh_of(what: Kind) -> Mesh:
@@ -223,15 +212,17 @@ static func ring_of(colour: Color) -> StandardMaterial3D:
 	return _rings[colour]
 
 
+## A steel ammunition can, open, with three rows of rifle rounds standing in it.
 static func _ammo(kit: Kit) -> void:
-	kit.box(Vector3(0, -0.09, 0), Vector3(0.5, 0.2, 0.26), OLIVE, Basis.IDENTITY, 0.028)
-	kit.box(Vector3(0, -0.09, 0), Vector3(0.12, 0.215, 0.275), BRASS, Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0, -0.18, 0), Vector3(0.52, 0.035, 0.28), INK, Basis.IDENTITY, 0.0)
-	for i in 5:
-		for z: float in [-0.062, 0.062]:
-			var foot := Vector3(-0.18 + i * 0.09, -0.01, z)
-			kit.tube(foot, foot + Vector3(0, 0.13, 0), 0.036, BRASS, 10)
-			kit.tube(foot + Vector3(0, 0.13, 0), foot + Vector3(0, 0.225, 0), 0.031, COPPER, 10, 0.006)
+	kit.box(Vector3(0, -0.02, 0), Vector3(0.30, 0.16, 0.16), OLIVE, Basis.IDENTITY, 0.014)
+	kit.box(Vector3(0, -0.02, 0), Vector3(0.07, 0.168, 0.168), BRASS, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, -0.095, 0), Vector3(0.31, 0.02, 0.17), INK, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.055, 0), Vector3(0.31, 0.016, 0.17), OLIVE.darkened(0.25), Basis.IDENTITY, 0.0)
+	for i in 9:
+		for z: float in [-0.046, 0.0, 0.046]:
+			var foot := Vector3(-0.12 + i * 0.03, 0.055, z)
+			kit.tube(foot, foot + Vector3(0, 0.042, 0), 0.011, BRASS, 8)
+			kit.tube(foot + Vector3(0, 0.042, 0), foot + Vector3(0, 0.072, 0), 0.009, COPPER, 8, 0.002)
 
 
 ## The plate the zombie rounds use, so armor is one thing everywhere, with a bright edge.

@@ -202,6 +202,8 @@ func join(whose: int, index: int, many: int, cause: int) -> int:
 		var went: Array = rows[whose]["held"].keys().filter(func(id: int) -> bool: return id not in before) if rows.has(whose) else []
 		for id: int in went:
 			host._zombies[id].set_meta("pack", home_pack)
+			if host._zombies[id].wits:
+				host._zombies[id].wits.march_to = Vector3.INF
 		horde["left"] -= went.size()
 		host._packs[home_pack]["left"] += went.size()
 		return went.size()

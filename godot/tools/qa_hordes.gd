@@ -383,5 +383,11 @@ func _check_base() -> void:
 	ok("with the owner home its generator draws it", hordes.bands[slot]["why"] == Hordes.Why.BASE, attacks.open_bases())
 	ok("and it attacks", await until(func() -> bool: return attacks.left_of(0) >= 5, 60 * 120), [attacks.left_of(0), hordes.pack_rows()])
 	ok("with no more at once than any attack", attacks.left_of(0) + attacks.draw.coming(0) <= attacks.MOST_COMING, attacks.left_of(0))
+	await until(func() -> bool: return not _sent().is_empty(), 600)
+	ok("and none of those wants back to its place in the horde", not _sent().is_empty() and _sent().all(func(zombie: Node3D) -> bool: return not zombie.wits.marches()), _sent().size())
 	bases.toggle_power()
 	ok("shut the generator down and it moves on", await until(func() -> bool: return not hordes.bands.has(slot) or hordes.bands[slot]["why"] == Hordes.Why.ROAD, 600), hordes.bands)
+
+
+func _sent() -> Array:
+	return p._zombies.values().filter(func(each: Node3D) -> bool: return each.siege != null and each.wits != null and not each.dead)

@@ -2255,7 +2255,7 @@ func _spawn_extract_waves() -> void:
 			var kind := Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
 			var id := _next_id
 			_next_id += 1
-			_make_zombie(id, spot, false, kind, false, 0, 0, 0.0)
+			_make_zombie(id, spot, false, kind, false, 0, 0, 0.0).wits = null  # The siren told them where to go.
 
 
 func _ask_extract(i: int) -> void:

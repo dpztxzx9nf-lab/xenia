@@ -428,7 +428,7 @@ func _tick_extract(delta: float) -> void:
 			var kind := Zombie.Kind.RUNNER if n % 3 == 0 else Zombie.Kind.WALKER
 			var id := _next_zombie
 			_next_zombie += 1
-			_make_zombie(id, spot, kind, false, 0, 0, 0.0)
+			_make_zombie(id, spot, kind, false, 0, 0, 0.0).wits = null  # The siren told them where to go.
 
 
 func _handle_extract(rec: Dictionary, data: Dictionary) -> void:

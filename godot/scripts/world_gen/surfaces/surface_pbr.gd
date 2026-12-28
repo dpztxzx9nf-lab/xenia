@@ -5,7 +5,9 @@ extends RefCounted
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
 ## Layers of the texture arrays, from 1. Wood takes three numbers, for grain along x, y and z.
-enum Kind { PLAIN, AGED, FORMED, ASPHALT, STEEL, WOOD }
+## From 8 on the shader lays the pattern itself, at its real size. No colour stands for those:
+## a wall and a roof can share one, so whoever builds the face says what it is.
+enum Kind { PLAIN, AGED, FORMED, ASPHALT, STEEL, WOOD, BRICK = 8, SIDING, SHINGLE, ROOF_METAL, SLABS, STUCCO, CANVAS, LEAVES }
 
 const WEATHERED := Color("93704c")  # The boards of roadside_stops.gd.
 ## The landmarks' own colours. Lighter and darker shades of them count too.

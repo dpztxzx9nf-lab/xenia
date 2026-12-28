@@ -39,7 +39,8 @@ func _ready() -> void:
 	for k in LAMPS:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color("D8F2F5")
-		lamp.light_energy = 1.1
+		# Soft, for it is a flicker inside the pod. Only the tunnel moves for whoever wants no flashes.
+		lamp.light_energy = 0.0 if bool(Settings.get_value("reduced_flashes")) else 0.45
 		lamp.omni_range = 12.0
 		lamp.shadow_enabled = false
 		add_child(lamp)

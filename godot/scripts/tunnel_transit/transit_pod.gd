@@ -83,13 +83,13 @@ func setup(goal: String) -> void:
 	_make_solid()
 
 
-## Its own lamp, which goes along with it. Just inside its doors, so it lights the way in too.
+## Its own lamp, which goes along with it. In the middle, as far as can be from every wall.
 func _light() -> void:
 	var lamp := OmniLight3D.new()
 	lamp.name = "Lamp"
-	lamp.position = Vector3(0, 2.1, -1.2)
+	lamp.position = Vector3(0, 1.25, 0)
 	lamp.light_color = Color("F4F8F8")
-	lamp.light_energy = 1.5
+	lamp.light_energy = 0.9
 	lamp.light_specular = 0.2
 	lamp.omni_range = 6.0
 	lamp.shadow_enabled = false
@@ -199,10 +199,10 @@ static func _model() -> void:
 static func _draw_shell(kit: Kit) -> void:
 	for side: float in [-1.0, 1.0]:
 		for k in OUTLINE.size() - 1:
-			var windowed := k >= GLASS_FROM and k < GLASS_TO
 			for n in RIBS.size() - 1:
 				var a := RIBS[n]
 				var b := RIBS[n + 1]
+				var windowed := k >= GLASS_FROM and k < GLASS_TO and n > 0 and n < RIBS.size() - 2
 				var out := (_at(k, a, side) + _at(k + 1, b, side)) * 0.5 - Vector3(0, 1.0, (a.x + b.x) * 0.5)
 				if windowed:
 					kit.batch = "glass"
@@ -221,7 +221,7 @@ static func _draw_shell(kit: Kit) -> void:
 				var high := _at(k + 1, RIBS[n], side, 0.02)
 				kit.box((low + high) * 0.5, Vector3(0.07, low.distance_to(high) + 0.03, 0.09), _steel(DARK), Basis(Vector3.BACK, -side * (high - low).angle_to(Vector3.UP) * signf(low.x * side - high.x * side) * -1.0), 0.0)
 		for k: int in [GLASS_FROM, GLASS_TO]:
-			for n in RIBS.size() - 1:
+			for n in range(1, RIBS.size() - 2):
 				var a := _at(k, RIBS[n], side, 0.02)
 				var b := _at(k, RIBS[n + 1], side, 0.02)
 				kit.box((a + b) * 0.5, Vector3(0.07, 0.06, a.distance_to(b)), _steel(DARK), Basis(Vector3.UP, atan2(b.x - a.x, b.z - a.z)), 0.0)
@@ -278,8 +278,8 @@ static func _draw_leaf(kit: Kit, solid: String, pane: String, at: Transform3D) -
 	var half := LEAF * 0.5
 	for side: float in [-1.0, 1.0]:
 		kit.box(Vector3(side * (half - 0.025), DOOR_TALL * 0.5, 0), Vector3(0.05, DOOR_TALL - 0.02, 0.045), _steel(), Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0, DOOR_TALL - 0.04, 0), Vector3(LEAF - 0.02, 0.06, 0.045), _steel(), Basis.IDENTITY, 0.0)
-	kit.box(Vector3(0, 0.17, 0), Vector3(LEAF - 0.02, 0.34, 0.045), SHELL, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, DOOR_TALL - 0.04, 0), Vector3(LEAF - 0.1, 0.06, 0.045), _steel(), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.17, 0), Vector3(LEAF - 0.1, 0.32, 0.045), SHELL, Basis.IDENTITY, 0.0)
 	kit.batch = pane
 	kit.quad(Vector3(-half, 0.34, 0), Vector3(half, 0.34, 0), Vector3(half, DOOR_TALL - 0.07, 0), Vector3(-half, DOOR_TALL - 0.07, 0), Vector3.BACK, Color.WHITE)
 	kit.frame = Transform3D.IDENTITY

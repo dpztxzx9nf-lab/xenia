@@ -12,10 +12,8 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const HurtEdge := preload("res://scripts/hurt_edge.gd")
 const Hud := preload("res://scripts/combat_hud.gd")
 const ClanBases := preload("res://scripts/world_gen/clan_bases.gd")
-const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 const SAVES := {
 	"bases": preload("res://scripts/player_bases/player_base_save.gd"),
-	"run_skills": preload("res://scripts/skill_tree/run_skill_save.gd"),
 	"mods": preload("res://scripts/weapon_mods/weapon_mod_save.gd"),
 	"life": preload("res://scripts/wildlife/wildlife_save.gd"),
 	"cash": preload("res://scripts/world_gen/wallet_save.gd"),
@@ -27,7 +25,7 @@ const SAVES := {
 	"drains": preload("res://scripts/world_gen/storm_drains/drain_save.gd"),
 }
 const NAME := "qa_fight_readability"
-const OLD_SKILLS := "user://qa_fight_readability_old_skills.json"
+const SKILLS := "user://qa_fight_readability_skills.json"
 const BUILDS := "user://qa_fight_readability_builds.cfg"
 const FIXED: Array[String] = ["user://world_progress.cfg", "user://world_loadout.cfg"]
 const SKIES := {
@@ -61,7 +59,7 @@ func _file(id: String) -> String:
 
 
 func _clean_up() -> void:
-	var made: Array = [OLD_SKILLS, BUILDS, "user://xenia_career_%s.json" % NAME]
+	var made: Array = [SKILLS, BUILDS, "user://xenia_career_%s.json" % NAME]
 	made.append_array(SAVES.keys().map(_file))
 	made.append(_file("clan_bases"))
 	for path: String in made:
@@ -80,8 +78,7 @@ func _own_saves() -> void:
 	WeaponBuild._load()
 	for id: String in SAVES:
 		SAVES[id].path = _file(id)
-	RunSkills.save_override = _file("run_skills")
-	SkillTrees.save_override = OLD_SKILLS
+	SkillTrees.save_override = SKILLS
 
 
 func _leave() -> void:

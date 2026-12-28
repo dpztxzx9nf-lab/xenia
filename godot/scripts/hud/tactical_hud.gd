@@ -20,7 +20,7 @@ const PACK_TILE := Vector2(78, 74)
 const GAP := 8.0
 const LOOK_EVERY := 0.1
 ## The gear that is always carried. Its plates only show while they have something to say.
-const GEAR_KEYS := "F  Light     T  Flare     U  Grapple     X  Drone     `  Decoy"
+const GEAR_KEYS := "F  Light     T  Flare     U  Grapple     X  Drone     `  Decoy     O  Skills"
 
 var bag: Bag
 var world: Node

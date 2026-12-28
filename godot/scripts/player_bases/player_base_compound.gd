@@ -7,7 +7,6 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 
 const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
@@ -51,11 +50,11 @@ var _aim_at := 0.0
 
 
 func priced_cash(kind: String, tier: int) -> int:
-	return RunSkills.scaled_cost(Catalog.cost_cash(kind, tier))
+	return SkillTrees.station_cost(Catalog.cost_cash(kind, tier))
 
 
 func priced_scrap(kind: String, tier: int) -> int:
-	return RunSkills.scaled_cost(Catalog.cost_scrap(kind, tier))
+	return SkillTrees.station_cost(Catalog.cost_scrap(kind, tier))
 
 
 func bay_of(i: int) -> Dictionary:

@@ -50,7 +50,7 @@ const PARTS: Array[Dictionary] = [
 	{"name": "spine_02", "at": "spine_01", "on": "pelvis", "mass": 26.0, "group": Group.TORSO, "hold": 900.0, "rub": 9.0,
 		"x": Vector3.UP, "y": Vector3.RIGHT, "mid": Vector3(14, 0, 0), "limits": [-26.0, 26.0, -44.0, 44.0, -26.0, 26.0]},
 	{"name": "Head", "at": "neck_01", "on": "spine_02", "mass": 5.0, "group": Group.NECK, "hold": 70.0, "rub": 1.6,
-		"x": Vector3.UP, "y": Vector3.RIGHT, "mid": Vector3.ZERO, "limits": [-60.0, 60.0, -48.0, 48.0, -38.0, 38.0]},
+		"x": Vector3.UP, "y": Vector3.RIGHT, "mid": Vector3.ZERO, "limits": [-60.0, 60.0, -52.0, 52.0, -52.0, 52.0]},
 	{"name": "upperarm_l", "on": "spine_02", "mass": 2.6, "group": Group.ARMS, "hold": 90.0, "rub": 1.6,
 		"x": Vector3.RIGHT, "y": Vector3.UP, "mid": Vector3(0, -30, -34), "limits": [-70.0, 70.0, -76.0, 76.0, -80.0, 80.0]},
 	{"name": "lowerarm_l", "on": "upperarm_l", "mass": 2.0, "group": Group.ARMS, "hold": 40.0, "rub": 0.6,

@@ -644,6 +644,15 @@ func reload_phase() -> float:
 	return clampf(1.0 - _reload_left / reload_time(), 0.0, 1.0) if _reloading else -1.0
 
 
+## The same for the frame being drawn. The reload only counts down with the physics, and drawn
+## at that rate the hands would stutter on a faster screen.
+func shown_reload_phase() -> float:
+	if not _reloading:
+		return -1.0
+	var early := (1.0 - Engine.get_physics_interpolation_fraction()) * get_physics_process_delta_time()
+	return clampf(1.0 - (_reload_left + early) / reload_time(), 0.0, 1.0)
+
+
 const ROCKET_DENT := 7.0  # An engine takes a rocket this many times harder than a bullet as strong.
 
 

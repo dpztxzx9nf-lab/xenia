@@ -146,7 +146,7 @@ func ready_weapon(kind: String) -> void:
 		_clip("reload_mag_in")
 	elif kind != "chainsaw":
 		_clip("shot_" + kind)
-	for cue in WeaponHandling.plan(kind, true)["cues"] + WeaponHandling.cycle_cues(kind):
+	for cue in WeaponHandling.plan(kind, true)["cues"] + WeaponHandling.plan(kind, false)["cues"] + WeaponHandling.cycle_cues(kind):
 		_clip(cue[1])
 	_play("grab", 0.6, randf_range(0.95, 1.05))
 

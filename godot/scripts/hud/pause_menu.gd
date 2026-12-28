@@ -16,6 +16,7 @@ var _world: Node
 var _resume: Button
 var _settings: Button
 var _core: Button
+var _skip: Button
 
 
 func setup(world: Node) -> void:
@@ -50,6 +51,7 @@ func _ready() -> void:
 	_resume = _button(stack, "RESUME", resume)
 	_settings = _button(stack, "SETTINGS", func() -> void: Settings.open_menu(_settings))
 	_core = _button(stack, "PLACE BASE CORE", _place_core)
+	_skip = _button(stack, "SKIP FIRST STEPS", _skip_steps)
 	_button(stack, "RETURN TO LOBBY", return_to_lobby)
 	preload("res://scripts/menu_feedback.gd").install(middle)
 
@@ -67,6 +69,7 @@ func open() -> void:
 	visible = true
 	var bases: Variant = _world.get("player_bases")
 	_core.visible = is_instance_valid(bases) and not bases.planted() and not _world.player.dying
+	_skip.visible = _world.get("first_steps") != null
 	# Last in the world, so it hears input before the game does.
 	_world.move_child(self, -1)
 	# F10 opens the settings from here, but only while this is up.
@@ -90,6 +93,11 @@ func resume() -> void:
 func _place_core() -> void:
 	resume()
 	_world.player_bases.start_placing()
+
+
+func _skip_steps() -> void:
+	_world.first_steps.skip()
+	resume()
 
 
 func return_to_lobby() -> void:

@@ -340,6 +340,8 @@ func dog_bites(dog: Dog, foe: Node3D, amount: float) -> void:
 	if foe is Zombie:
 		if world._zombies.get(foe.arena_id) == foe:
 			world._on_player_hit(foe, amount, Zombie.Zone.MELEE)
+		elif world.holdouts and world.holdouts.owns(foe):
+			player.match_hit.call(foe, amount, Zombie.Zone.MELEE)
 		elif foe.get("replica") != true:
 			foe.hit_from = dog.global_position
 			foe.take_hit(amount, Zombie.Zone.MELEE)

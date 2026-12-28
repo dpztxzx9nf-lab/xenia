@@ -127,11 +127,12 @@ func spend(amount: int) -> bool:
 	return spend_scrap(amount)
 
 
-func add_scrap(amount: int, _why := "") -> int:
+## `quiet` for what is told in another way.
+func add_scrap(amount: int, _why := "", quiet := false) -> int:
 	if amount <= 0:
 		return scrap
 	scrap += amount
-	if prompt:
+	if prompt and not quiet:
 		prompt.toast("+%d Scrap" % amount, SCRAP_TINT)
 	save()
 	return scrap
@@ -145,11 +146,12 @@ func spend_scrap(amount: int) -> bool:
 	return true
 
 
-func add_cash(amount: int, _why := "") -> int:
+## `quiet` for what is told in another way.
+func add_cash(amount: int, _why := "", quiet := false) -> int:
 	if amount <= 0:
 		return cash
 	cash += amount
-	if prompt:
+	if prompt and not quiet:
 		prompt.toast("+$%d" % amount, CASH_TINT)
 	save()
 	return cash

@@ -1841,6 +1841,7 @@ func _go_home() -> void:
 func _wake() -> void:
 	if dropped_kits and player.dying:
 		dropped_kits.drop_on_death()
+		player.ready_gun(DroppedKits.STARTER)
 	player.respawn()
 	_snap_footing()
 	if vaults.inside():
@@ -2397,8 +2398,8 @@ func _show_run(row: Variant) -> void:
 		player.health = player.max_health
 	var pay := SupplyRun.pay_of(int(_run_view.state["site"]))
 	if trading:
-		trading.add_cash(pay.x, "Supply run")
-		trading.add_scrap(pay.y, "Supply run")
+		trading.add_cash(pay.x, "Supply run", true)  # The message at the top says it.
+		trading.add_scrap(pay.y, "Supply run", true)
 	_runs_done += 1
 	Career.note_loot("crate")
 	Career.note_event()

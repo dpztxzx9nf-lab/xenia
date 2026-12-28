@@ -22,6 +22,7 @@ const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
 const Rest := preload("res://scripts/poi_holdouts/holdout_rest.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
@@ -33,6 +34,7 @@ const WARN_AT := 0.75  # Of that. From here the screen says to turn back.
 const STAND_EVERY := 0.15
 const BETWEEN := 8.0
 const WAVES := 4
+const RESTOCK := 3  # Magazines after each wave but the last.
 const HUM_RADIUS := 58.0
 const LIGHT_RANGE := 22.0
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
@@ -65,6 +67,7 @@ var sites: Array[Vector3] = []
 ## The holdouts of the shared world, while this game is the one that runs its zombies.
 var rules := Rules.new()
 var rest := Rest.new()
+var ways := Ways.new()  # For the holdout that this game keeps for itself.
 
 var _pads: Array[StringName] = []  # What each site is called in `rest`.
 var _sign_wait := 0.0
@@ -143,6 +146,7 @@ func _process(delta: float) -> void:
 	elif phase == Phase.LIVE:
 		_watch_wave()
 		_keep_targets()
+		_tend_wave(delta)
 		_pulse_stimuli()
 	elif phase == Phase.BREAK:
 		_break_left -= delta
@@ -449,6 +453,7 @@ func _keep_up() -> void:
 			_break_left = row[4]
 			if _fought == wave:
 				_pay_wave(wave)
+				_restock()
 				_play("clear")
 				if hud:
 					hud.announce("WAVE %d CLEAR" % wave, _paid_words() + "   ·   reload and re-barricade", "clear")
@@ -614,6 +619,7 @@ func _nearest(here: Vector3) -> int:
 func _begin_wave(number: int) -> void:
 	wave = number
 	phase = Phase.LIVE
+	ways.forget()
 	_clear_pack()
 	_spawn_wave(number)
 	_play("sting")
@@ -629,7 +635,7 @@ func _spawn_wave(number: int) -> void:
 	var count := _wave_count(number)
 	var home := sites[active]
 	for n in count:
-		var local := Sites.way_in(active, n, count)
+		var local := Ways.open(active, Sites.way_in(active, n, count), zone, _where_all())
 		var kind := Zombie.Kind.WALKER
 		if number >= 4 and n == 0:
 			kind = Zombie.Kind.BRUTE
@@ -674,10 +680,25 @@ func _spawn_infected(home: Vector3, wolves: bool) -> void:
 		at.y = Places.height_at(at.x, at.z)
 		if Sites.is_post(active):
 			at = Sites.way_in(active, Sites.POST_WAYS.size() - 1 - n, spots)
+		at = Ways.open(active, at, zone, _where_all())
 		var beast: Node3D = wildlife.add_infected(at, n == 0, float(n) * 1.4)
 		if beast:
 			beast.set_meta(&"holdout", true)
 			infected.append(beast)
+
+
+## Everyone in the wave who is still up.
+func _pressing() -> Array:
+	return pack.filter(func(zombie: Variant) -> bool: return is_instance_valid(zombie) and not zombie.dead) + infected.filter(_beast_pressing)
+
+
+func _where_all() -> Array:
+	return _pressing().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))
+
+
+func _tend_wave(delta: float) -> void:
+	if phase == Phase.LIVE and player and not player.dying:
+		ways.tend(delta, active, _pressing(), [zone.to_local(player.global_position)], zone)
 
 
 func _watch_wave() -> void:
@@ -691,6 +712,7 @@ func _watch_wave() -> void:
 		_finish()
 		return
 	phase = Phase.BREAK
+	_restock()
 	_break_left = 0.25 if fast else BETWEEN
 	if hud:
 		hud.announce("WAVE %d CLEAR" % wave, _paid_words() + "   ·   reload and re-barricade", "clear")
@@ -709,6 +731,15 @@ func _pay_wave(number: int) -> void:
 
 func _paid_words() -> String:
 	return "+$%d" % last_cash if last_cash > 0 else "Already paid here"
+
+
+## Rounds for the next wave, so that a new player's pistol lasts to the end.
+func _restock() -> void:
+	if player == null or player.dying:
+		return
+	var got: Dictionary = player.add_ammo(RESTOCK)
+	if got["amount"] > 0:
+		hud.prompt.toast("+%d Rounds  ·  %s" % [got["amount"], Weapons.spec(got["weapon"]).get("label", "")], Color("8FE3C8"))
 
 
 func _finish() -> void:
@@ -751,18 +782,19 @@ func _give_crate() -> void:
 	var trading: Variant = host.get("trading") if host else null
 	var logistics: Variant = host.get("logistics") if host else null
 	var mods := host.get_node_or_null("WeaponMods") if host else null
+	var money := PackedStringArray()
 	var words := PackedStringArray()
 	for row in crate_loot:
 		var what: String = row[0]
 		var count: int = row[1]
 		match what:
 			"cash":
-				_add_cash(count, "Holdout crate")
-				words.append("+$%d" % count)
+				_add_cash(count, "Holdout crate", true)
+				money.append("+$%d" % count)
 			"scrap":
 				if trading and trading.has_method("add_scrap"):
-					trading.add_scrap(count, "Holdout crate")
-					words.append("+%d Scrap" % count)
+					trading.add_scrap(count, "Holdout crate", true)
+					money.append("+%d Scrap" % count)
 			"rounds":
 				if player and player.has_method("add_ammo"):
 					var got: Dictionary = player.add_ammo()
@@ -773,8 +805,8 @@ func _give_crate() -> void:
 				if mods and mods.has_method("unlock") and mods.unlock(id):
 					words.append(Registry.SPECS[id]["short"])
 				else:
-					_add_cash(80, "Holdout crate")
-					words.append("+$80")
+					_add_cash(80, "Holdout crate", true)
+					money.append("+$80")
 			_:
 				if logistics and logistics.get("pack") and logistics.pack.add(what, count) > 0:
 					words.append("+%d %s" % [count, Trunk.ITEMS[what]["label"]])
@@ -783,14 +815,15 @@ func _give_crate() -> void:
 				elif what == "medkit" and player and player.has_method("heal"):
 					player.heal(35.0)
 					words.append("+Medkit")
-	if trading and trading.get("prompt") and not words.is_empty():
-		trading.prompt.toast("  ·  ".join(words), Color("8FE3C8"))
+	for line: PackedStringArray in [money, words]:
+		if trading and trading.get("prompt") and not line.is_empty():
+			trading.prompt.toast("  ·  ".join(line), Color("8FE3C8"))
 
 
-func _add_cash(amount: int, why: String) -> void:
+func _add_cash(amount: int, why: String, quiet := false) -> void:
 	var trading: Variant = host.get("trading") if host else null
 	if trading and trading.has_method("add_cash"):
-		trading.add_cash(amount, why)
+		trading.add_cash(amount, why, quiet)
 
 
 func _check_leave() -> void:
@@ -919,10 +952,17 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 	if owns(node):
 		if node.get("dead") == true:
 			return false
-		if player:
-			node.set("hit_from", player.global_position)
-			node.set("hit_by", player.get("weapon"))
-		node.take_hit(amount, zone_hit)
+		if player.dying:
+			return false
+		if zone_hit != Zombie.Zone.BLAST:
+			node.hit_from = player.global_position
+		node.hit_by = player.weapon
+		node.hit_dir = Zombie.blow_dir(player) if zone_hit == Zombie.Zone.MELEE or node.struck_how > 0 or Weapons.is_melee(player.weapon) else Vector3.ZERO
+		if zone_hit == Zombie.Zone.HEAD:
+			WorldSfx.headshot_tick()
+		if node.take_hit(amount, zone_hit):
+			# Worth the same as any other infected.
+			host._count_kill(zone_hit, int(node.variant))
 		_watch_wave()
 		return true
 	if _world_hit.is_valid():

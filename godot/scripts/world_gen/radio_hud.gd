@@ -6,6 +6,7 @@ extends CanvasLayer
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
+const LINE := 36  # Letters of news that fit on the plate, also in capitals.
 const PLATE := Vector2(292.0, 148.0)
 const PAGE := 3.2
 const INK := UiKit.INK
@@ -118,9 +119,9 @@ func bulletin_pages() -> PackedStringArray:
 			continue
 		if not bit.ends_with(".") and chunks.size() > 1 and " | " not in text:
 			bit += "."
-		while bit.length() > 44:
-			var cut := bit.rfind(" ", 44)  # Between two words, where there is a gap.
-			cut = cut if cut > 0 else 44
+		while bit.length() > LINE:
+			var cut := bit.rfind(" ", LINE)  # Between two words, where there is a gap.
+			cut = cut if cut > 0 else LINE
 			pages.append(bit.substr(0, cut).strip_edges())
 			bit = bit.substr(cut).strip_edges()
 		if bit != "":

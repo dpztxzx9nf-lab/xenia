@@ -23,6 +23,7 @@ const HUSH := 4.0  # Seconds a new keeper has to say that they know of an attack
 var attacks := Attacks.new()
 var hud: Hud
 var rows: Array = []  # What there is in this world, as Attacks.pack() tells it.
+var walking: Variant = []  # Those still far off, as Draw.told() of whoever runs them has it.
 var paid := Vector2i.ZERO  # The last time.
 
 var _host: Node3D  # player_bases_manager.gd
@@ -115,7 +116,8 @@ func _trusted(from: int) -> bool:
 
 ## This game has just become the one that runs the zombies.
 func take_over() -> void:
-	attacks.adopt(rows)
+	attacks.adopt(rows, walking)
+	walking = []
 	_spread()
 
 

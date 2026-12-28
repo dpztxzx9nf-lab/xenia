@@ -1217,7 +1217,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1508,6 +1508,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		poi_gens.follow(data.get("gen"))
 	if extract_beacons:
 		extract_beacons.follow(data.get("lift"))
+	if player_bases:
+		player_bases.watch.walking = data.get("walk")
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):

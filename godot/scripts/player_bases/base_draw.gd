@@ -32,6 +32,8 @@ const PATIENCE := Vector2(0.75, 1.3)  # No two packs are alike.
 const SHARE := 0.8  # Of a pack. Somebody always stays behind.
 const PACE := 1.9
 const TURNS_BACK := 25.0  # Seconds of silence.
+const MOST_GROUPS := 60  # That another game may hand over.
+const MOST_IN_GROUP := 14
 ## What of WorldStimuli counts, and as what.
 const HEARD := {
 	WorldStimuli.Kind.GUNSHOT: Cause.SHOTS, WorldStimuli.Kind.ENGINE: Cause.ENGINE, WorldStimuli.Kind.HORN: Cause.NOISE,
@@ -121,20 +123,26 @@ func set_out(whose: int, base: Node3D, going: Dictionary, many: int) -> void:
 	groups.append({"whose": whose, "pack": going["pack"], "cause": going["cause"], "n": many, "took": going["n"], "gap": Vector2(off.x, off.z).length(), "side": atan2(off.z, off.x), "lost": 0.0})
 
 
-## The groups on their way to this base, for whoever runs the zombies next.
-func told(whose: int) -> Array:
-	return groups.filter(func(group: Dictionary) -> bool: return group["whose"] == whose).map(func(group: Dictionary) -> Array:
-		return [group["pack"], group["n"], group["took"], roundi(group["gap"]), snappedf(group["side"], 0.01)])
+## All who are on their way, for whoever runs the zombies next.
+func told() -> Array:
+	return groups.map(func(group: Dictionary) -> Array:
+		return [group["whose"], group["pack"], group["cause"], group["n"], group["took"], roundi(group["gap"]), snappedf(group["side"], 0.01)])
 
 
-static func checked(rows: Array, most: int) -> Array:
-	return rows.slice(0, most).filter(func(row: Variant) -> bool: return row is Array and row.size() == 5 and row.all(ClanPass.number)).map(func(row: Array) -> Array:
-		return [maxi(0, int(row[0])), clampi(int(row[1]), 1, most), clampf(float(row[2]), 0.0, most), clampf(float(row[3]), 0.0, 999.0), clampf(float(row[4]), -TAU, TAU)])
-
-
-## One of those rows, once checked: a group that was on its way when another game ran the zombies.
-func take_over(whose: int, cause: int, row: Array) -> void:
-	groups.append({"whose": whose, "pack": row[0], "cause": cause, "n": row[1], "took": row[2], "gap": row[3], "side": row[4], "lost": 0.0})
+## Another game ran the zombies until now, and this is what it last said. Those who were on their
+## way to a base that is gone are back where they came from.
+func adopt(rows: Variant, standing: Dictionary) -> void:
+	if rows is not Array:
+		return
+	for row: Variant in (rows as Array).slice(0, MOST_GROUPS):
+		if row is not Array or (row as Array).size() != 7 or not (row as Array).all(ClanPass.number) or int(row[1]) < 0 or int(row[1]) >= packs.size():
+			continue
+		groups.append({
+			"whose": int(row[0]), "pack": int(row[1]), "cause": clampi(int(row[2]), 0, Cause.size() - 1), "n": clampi(int(row[3]), 1, MOST_IN_GROUP),
+			"took": clampf(float(row[4]), 0.0, MOST_IN_GROUP), "gap": clampf(float(row[5]), 0.0, 999.0), "side": clampf(float(row[6]), -TAU, TAU), "lost": 0.0,
+		})
+		if not standing.has(int(row[0])):
+			send_home(groups[-1])
 
 
 ## They walk. Those who have not heard or seen anything for a while go home again.

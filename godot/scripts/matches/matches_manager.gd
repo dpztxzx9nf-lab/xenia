@@ -241,6 +241,10 @@ func _tick_shared(delta: float) -> void:
 		_hush = PATIENCE
 		if fresh:
 			rules.forget()
+			# Whoever was running a match is out of reach, and nobody else will say that it is over.
+			_state["bouts"] = {}
+			_state["lobby"]["who"] = {}
+			_follow_state()
 		if me != 0:
 			_ask({"do": "hello"})
 	if _runs_world():

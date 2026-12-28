@@ -56,6 +56,8 @@ func _ready() -> void:
 		await _guest()
 	if _wanted("building") and not _server:  # Whose zombies would be in the way.
 		await _building()
+	if _wanted("lost"):
+		await _lost()
 	friend = null
 	p.queue_free()
 	await ticks(3)
@@ -339,6 +341,33 @@ func _hunt() -> void:
 	m._ask({"do": "leave"})
 	await wait_for(func() -> bool: return not p.player.in_match)
 	await ticks(20)
+
+
+## The line drops in the middle of a match. Nobody is left to end it, so it ends here.
+func _lost() -> void:
+	var spot := _surface()
+	place(spot + Vector3.UP * 0.1)
+	friend.at = spot + Vector3(0, 0, -2.0)
+	face(Vector3.FORWARD)
+	await wait_for(func() -> bool: return m._state["bouts"].is_empty(), 12.0)
+	await ticks(90)
+	var before := gear()
+	await key(KEY_E)
+	await wait_for(func() -> bool: return friend.sees_ask())
+	friend.say({"do": "answer", "ok": true})
+	ok("one more duel begins", await wait_for(func() -> bool: return p.player.in_match), m._state)
+	await ticks(20)
+	if _server:
+		Net._on_dedicated_lost(null)
+	else:
+		Net.connected = false
+		Net.peers = {}
+	ok("the line drops, and so does the match", await wait_for(func() -> bool: return not p.player.in_match and mine().is_empty(), 3.0), m._state)
+	await ticks(20)
+	var after := gear()
+	before[4] = after[4]
+	ok("with everything they had, and free to move", str(before) == str(after) and not p.player.match_controls_locked and not p.player.match_hold, [before, after])
+	ok("and no ring is left", await wait_for(func() -> bool: return m._rings.is_empty(), 8.0))
 
 
 ## The other game keeps the world, and this one has only its word for what goes on.

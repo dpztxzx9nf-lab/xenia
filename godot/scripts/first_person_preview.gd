@@ -497,6 +497,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	for i in 2:
 		_arms[i].visible = _model.visible
 		_hands[i].visible = _model.visible
+	if not _model.visible or Melee.has(_kind):
+		view_roll = lerpf(view_roll, 0.0, 1.0 - exp(-14.0 * delta))  # left from a reload cut short
 	if not _model.visible:
 		_show_scope(false)
 		return

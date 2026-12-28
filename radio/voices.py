@@ -149,6 +149,7 @@ def main():
 def pack(clips, args):
     target = GAME / "audio" / "radio"
     target.mkdir(parents=True, exist_ok=True)
+    (GAME / "scripts" / "radio").mkdir(parents=True, exist_ok=True)
     out = ["extends RefCounted", "## Where each line is in its station's file. Written by radio/voices.py.", "",
            "## Station -> line -> [starts, seconds].", "const CLIPS := {"]
     counts = {}

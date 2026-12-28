@@ -39,6 +39,7 @@ def main():
         out += [f"\t\t{quoted(k)}," for k in keys]
         out.append("\t],")
     out += ["}", ""]
+    GAME.mkdir(parents=True, exist_ok=True)
     (GAME / "radio_songs.gd").write_text("\n".join(out), encoding="utf-8")
 
     text = [

@@ -154,6 +154,10 @@ func _check_floors() -> void:
 		Input.action_release("move_forward")
 		var heard := _read("steps_" + kind)
 		ok("walking on %s is heard" % kind, heard[0] > -42.0 and heard[0] < -6.0, heard)
+		if kind == "concrete":
+			await _wait(0.5)
+			var dragged := [WorldSfx.zombie_step(p.player.global_position, true), WorldSfx.zombie_step(p.player.global_position, true)]
+			ok("a crowd dragging its feet over concrete takes turns", dragged == [true, false], dragged)
 	# Floors that were built. Their bodies hold many shapes, each with its own floor.
 	var said := {}
 	for site: Array in [[&"kelp_bay_port", "pier", "wood"], [&"fire_lookout", "lookout deck", "wood"], [&"kelp_bay_port", "container", "metal"], [&"kelp_bay_port", "quay", "concrete"]]:

@@ -488,6 +488,7 @@ func zombie_step(at: Vector3, dragged: bool) -> bool:
 		return false
 	var ground := ground_at(at)
 	if dragged and ground in HARD_FLOORS:
+		_cue_ms[cue] = Time.get_ticks_msec()  # They share one turn, or a crowd on concrete never waits.
 		return _say_cue("zombie_scrape", "zombie_scrape", at)
 	if dragged and ground != "water":
 		return _say_cue(cue, cue, at)

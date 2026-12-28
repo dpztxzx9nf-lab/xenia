@@ -5,6 +5,7 @@ shader_type spatial;
 
 #include "res://scripts/world_gen/road_wet.gdshaderinc"
 #include "res://scripts/world_gen/surfaces/surface_pbr.gdshaderinc"
+#include "res://scripts/world_gen/surfaces/style_paint.gdshaderinc"
 
 varying flat float steel;
 varying flat float tarmac;
@@ -12,6 +13,8 @@ varying vec3 place;
 varying flat int kind;
 varying vec3 spot;
 varying vec3 way;
+varying float leafy;
+varying float wander;
 
 void vertex() {
 	vec3 c = COLOR.rgb;
@@ -25,9 +28,13 @@ void vertex() {
 	// In the space of the mesh, so that nothing slides when the floating origin moves.
 	spot = VERTEX * vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	way = NORMAL;
+	leafy = kind == SURFACE_LEAVES ? 1.0 : 0.0;
+	wander = 0.5;
 	if (!OUTPUT_IS_SRGB) {
-		COLOR.rgb = mix(pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), COLOR.rgb / 12.92, lessThan(COLOR.rgb, vec3(0.04045)));
+		COLOR.rgb = style_to_linear(COLOR.rgb);
 	}
+	vec3 shown = style_to_srgb(COLOR.rgb);
+	COLOR.rgb = style_to_linear(kind == SURFACE_LEAVES ? style_leaf(shown, 1.0) : style_paint(shown, 0.88, 150.0, 0.75));
 }
 
 void fragment() {
@@ -48,3 +55,8 @@ void fragment() {
 		EMISSION = wet_sheen(dot(NORMAL, VIEW), pool);
 	}
 }
+
+#define STYLE_SOFT leafy
+#define STYLE_WANDER wander
+#define STYLE_SHINE 1.0
+#include "res://scripts/world_gen/surfaces/style_light.gdshaderinc"

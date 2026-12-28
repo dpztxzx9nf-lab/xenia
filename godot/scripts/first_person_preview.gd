@@ -16,6 +16,7 @@ const ARM_SHADER := preload("res://shaders/view_arm.gdshader")
 const HAND_SHADER := preload("res://shaders/view_hand.gdshader")
 const SHOULDERS: Array[Vector3] = [Vector3(0.30, -0.50, -0.02), Vector3(-0.12, -0.52, -0.10)]
 const WRIST_MOST: Array[float] = [1.15, 0.85]  # radians
+const ELBOW_DROP := 0.60  # how far a forearm always rises to its hand, of its length
 const WORKING_SHOULDER := Vector3(-0.40, -0.46, -0.06)
 
 # Where a long gun rests: how far right of the eye, how far the barrel is below it, and where
@@ -164,6 +165,10 @@ func _place_arm(index: int, wrist: Transform3D, fingers: PackedFloat32Array, sho
 	var most := lerpf(PI, WRIST_MOST[index], _resting * (1.0 - (_worked.away if _worked and index == 1 else 0.0)))
 	if fold > most and fold < PI - 0.01:
 		direction = direction.rotated(direction.cross(along).normalized(), fold - most)
+		# But never up to the eye: a raised elbow still hangs below the hand.
+		if direction.y < ELBOW_DROP:
+			direction.y = ELBOW_DROP
+			direction = direction.normalized()
 	# The forearm points at the elbow and keeps the hand's roll, so the wrist is not wrung.
 	var across := (wrist.basis.x - direction * wrist.basis.x.dot(direction)).normalized()
 	var arm := Transform3D(Basis(across, direction, across.cross(direction)), wrist.origin)

@@ -46,3 +46,5 @@ The game is a Godot 4.8 project in `godot/`. Open `godot/project.godot` and pres
 NVIDIA SimReady Assets, CC BY 4.0 (https://huggingface.co/datasets/nvidia/simready-assets) — converted/modified GLB derivatives via codepawl/simready-glb
 
 NVIDIA PhysicalAI-SimReady-Materials, MIT-0 (https://github.com/NVIDIA-Omniverse/PhysicalAI-SimReady-Materials) and Poly Haven, CC0 (https://polyhaven.com): concrete, asphalt, metal and wood textures, see godot/assets/surfaces/SOURCES.txt
+
+Music on the in-game radio: about 500 songs under CC BY 2.5 to 4.0 or in the public domain, each credited in radio/CREDITS.md. Hosts' voices: Kokoro text to speech, Apache 2.0

@@ -84,9 +84,14 @@ func bout_of(id: int) -> Dictionary:
 	return {}
 
 
-## Zombies leave these alone, and cannot hurt them.
 func fighting(id: int) -> bool:
 	return not bout_of(id).is_empty()
+
+
+## Zombies leave these alone, and cannot hurt them: whoever fights, and everybody in The Pit, where
+## friends wait for each other behind the board's screen or watch from the stands.
+func spared(id: int) -> bool:
+	return fighting(id) or Site.inside(where.call(id))
 
 
 func pit_bout() -> Dictionary:

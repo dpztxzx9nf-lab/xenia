@@ -170,6 +170,9 @@ func _check_open(i: int) -> void:
 	put(at + Vector3(0.4, 0.12, 1.3))
 	await ticks(20)
 	hold.rest.rows.clear()  # It was held before in this check. See qa_going_out.gd for the rests.
+	put(at + Vector3(1.4, 0.12, 1.5))
+	await ticks(40)
+	ok("%s: the key is the generator's from its far corner too" % title, hold.offered() != "", hold.offered())
 	ok("%s: the holdout starts" % title, hold.start(i, at), hold.phase)
 	while hold.running():
 		if hold.phase == Holdouts.Phase.LIVE:

@@ -24,6 +24,7 @@ var _small: Label
 var _fade: Tween
 var _low: Label
 var _feed: VBoxContainer
+var _feed_plate: Panel
 
 
 func _ready() -> void:
@@ -50,7 +51,7 @@ func _ready() -> void:
 	_feed.offset_top = -40.0
 	_feed.visible = false
 	add_child(_feed)
-	Backing.behind([_feed])
+	_feed_plate = Backing.behind([_feed])
 	Backing.behind([_low])
 	_scale()
 	Settings.changed.connect(_scale)
@@ -72,6 +73,9 @@ func _scale() -> void:
 func _process(_delta: float) -> void:
 	visible = not Boot.map_open
 	_feed.visible = _feed.get_child_count() > 0
+	if _feed.visible:
+		_feed.reset_size()  # It never narrows by itself once a long line has gone.
+		_feed_plate.modulate.a = _feed.get_children().reduce(func(most: float, line: Label) -> float: return maxf(most, line.modulate.a), 0.0)
 
 
 ## How it stands. No words put it away.

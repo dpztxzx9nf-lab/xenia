@@ -1208,6 +1208,9 @@ func set_weapon_pose(reload_phase: float, pitch: float) -> void:
 
 ## Far off, a pose every other frame looks the same. The time in between is not lost.
 var pose_every := 1
+## The most poses a second, or 0 for one in every frame. A game that runs slower than this skips none.
+var pose_rate := 0.0
+var _pose_wait := randf() * 0.03  # Not all of a crowd in the same frame.
 var _unposed := 0.0
 var _posed := false  # The first pose never waits.
 
@@ -1216,6 +1219,11 @@ func _process(delta: float) -> void:
 	_unposed += delta
 	if _posed and pose_every > 1 and (Engine.get_process_frames() + get_instance_id()) % pose_every != 0:
 		return
+	if _posed and pose_every <= 1 and pose_rate > 0.0:
+		_pose_wait -= delta
+		if _pose_wait > 0.0:
+			return
+		_pose_wait = maxf(_pose_wait + 1.0 / pose_rate, 0.0)
 	_posed = true
 	delta = _unposed
 	_unposed = 0.0

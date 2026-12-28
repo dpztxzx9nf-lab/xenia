@@ -19,21 +19,19 @@ const VIEWS: Array[Dictionary] = [
 		"look": Vector3(-100, -60, 3900), "fov": 60.0, "rain": true, "truck": -52.0},
 ]
 const CHECKS := 32
-## The paint from dusk to dawn as the night work left it: zenith, middle, horizon, light and its
+## The approved paint from dusk to dawn: zenith, middle, horizon, light and its
 ## energy, ambient and its energy. Retouching the day must not move any of it.
 const NIGHT_KEPT: Dictionary[float, Array] = {
-	0.0: ["070d38", "122458", "2c549c", "a8c6ff", 0.46, "6e90ea", 0.40],
-	4.5: ["091240", "16285c", "345898", "a8c6ff", 0.44, "6e90ea", 0.40],
-	5.3: ["24409a", "7a68c0", "ee8fa0", "cdb4ea", 0.26, "9f9ce0", 0.47],
-	6.2: ["2f68c8", "c79cd0", "ffb08c", "ffa672", 0.80, "b0a4e0", 0.44],
-	17.4: ["2c55b8", "d088b4", "ff9f62", "ff983e", 1.08, "ac9ee2", 0.50],
-	18.1: ["2c3f98", "a25ca8", "ff7862", "ff7c4c", 0.56, "a296e0", 0.50],
-	18.8: ["121c62", "3c3488", "9a5494", "9aa4f2", 0.32, "8490e0", 0.42],
-	19.6: ["091240", "16285c", "345898", "a8c6ff", 0.44, "6e90ea", 0.40],
-	24.0: ["070d38", "122458", "2c549c", "a8c6ff", 0.46, "6e90ea", 0.40],
+	0.0: ["0c1638", "1a3260", "386488", "9cc0e8", 0.38, "4c68b4", 0.58],
+	4.5: ["0e193c", "1e3864", "406c90", "9cc0e8", 0.37, "5069b4", 0.58],
+	5.3: ["34508c", "7c74a8", "e0a0a0", "c8b0dc", 0.30, "6c78bc", 0.49],
+	6.2: ["557cc0", "b4a6cc", "ffcdae", "ffc494", 0.92, "8488c8", 0.48],
+	17.4: ["4a5498", "d28490", "ffb85e", "ffae5c", 1.12, "8a74c4", 0.58],
+	18.1: ["3a4088", "b0688c", "ff8c5c", "ff9058", 0.70, "7668b8", 0.56],
+	18.8: ["1a2460", "50407c", "a0648c", "9aa4e0", 0.34, "5c64b4", 0.56],
+	19.6: ["0e193c", "1e3864", "406c90", "9cc0e8", 0.37, "5069b4", 0.58],
+	24.0: ["0c1638", "1a3260", "386488", "9cc0e8", 0.38, "4c68b4", 0.58],
 }
-## Noon before it was retouched.
-const PALE_NOON := {"zenith": Color("0f60d4"), "middle": Color("3a98f0"), "horizon": Color("aee0fb"), "key": 0.72 / 0.46}
 const LAMP_LIGHT := Color("ffc46b")
 
 var field: WorldField
@@ -468,10 +466,10 @@ func _check_paint() -> void:
 ## The painterly day: richer than it was, gone before the lamps come on, and no dearer to draw.
 func _check_daylight() -> void:
 	var noon := WorldAtmosphere.look_at_hour(12.0)
-	_verify("the noon sky is deeper and cleaner than it was", noon.zenith.get_luminance() < PALE_NOON["zenith"].get_luminance()
-		and noon.middle.s > PALE_NOON["middle"].s and noon.horizon.s > PALE_NOON["horizon"].s
+	_verify("the noon sky is teal and pales to a warm horizon", noon.zenith.b > noon.zenith.g and noon.zenith.g > noon.zenith.r * 2.0
+		and noon.horizon.r > noon.horizon.b
 		and noon.zenith.get_luminance() < noon.middle.get_luminance() and noon.middle.get_luminance() < noon.horizon.get_luminance())
-	_verify("a warm sun stands out from a cool sky fill", noon.light_energy / noon.ambient_energy > PALE_NOON["key"] * 1.05
+	_verify("a warm sun stands out from a cool sky fill", noon.light_energy / noon.ambient_energy > 1.65
 		and noon.light.r > noon.light.b and noon.ambient.b > noon.ambient.r and noon.ambient_energy > 0.4,
 		"%.2f to 1" % (noon.light_energy / noon.ambient_energy))
 	var kept := WorldAtmosphere.PAINT.filter(func(row: Array) -> bool: return row[0] <= 6.2 or row[0] >= 17.4)

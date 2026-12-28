@@ -1,0 +1,44 @@
+[ident]
+The Long Table, ninety point three. There's a seat for you.
+This is Sister Ada, at the Long Table. Come in. Wipe your feet.
+Ninety point three. The Long Table. All welcome. Weapons by the door.
+You're at the Long Table. Nobody eats alone here.
+[talk]
+I'm asked if I believe this was a judgment. I believe it was a Tuesday. What we did on the Wednesday, that's the part that matters.
+We've soup at noon and soup at six. It's the same soup. But it's very different company.
+Forgive somebody today. You needn't tell them. It's lighter to carry, that's all.
+A man came in last week who hadn't spoken in a year. He asked for the salt. We all pretended not to cry.
+We don't ask what you did to get here. We ask if you take sugar. There's no sugar. But we ask.
+The bell still works. We only ring it for good news, so that people will know the sound. We rang it twice this month.
+Be kind to the frightened. They are loud, and they are difficult, and they are you, two years ago.
+Someone planted sunflowers along the whole north wall. Now that is faith. That, and a very thick wall.
+I've buried friends, and I've buried strangers. I'd like to say it gets easier. It gets more honest.
+If you've an empty chair at your table, don't put it away. Fill it.
+I was never a proper sister, if I'm truthful. I put on the habit because it was warm. And then people started telling me things.
+Hope is not a feeling. It's a job. Your shift starts now.
+There's no such thing as only one candle. Not when it's dark.
+[morning]
+Good morning. You were given another one. Spend it well.
+Morning, my loves. Bread's rising. So should you.
+[day]
+Midday at the Long Table. Stop. Sit. Even the clock takes a breath at the top.
+[evening]
+Evening. Let's have everyone home. I'll leave the lamp in the window.
+The day's nearly done. Name one good thing in it. Go on. I'll wait.
+[night]
+It's the dark watch, now. You keep your eyes open, and I'll keep talking.
+Sleep, if you can. Someone is awake for you.
+[clear]
+What a sky. Free of charge, too.
+[overcast]
+Grey today. The sunflowers don't seem to mind.
+[mist]
+There's mist on the ground. Take someone's hand if you're walking.
+[rain]
+Rain at last. Barrels out, everyone.
+[storm]
+It's a big noise, but we've sung over bigger.
+[drop]
+There's a parcel coming down from above. No, not like that. By parachute. Go and share it.
+[event]
+There are people in trouble out in the valley. You know what to do. You've always known.

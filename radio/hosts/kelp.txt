@@ -1,0 +1,47 @@
+[ident]
+Kelp Bay Sound, one oh one point five. Live from a boat that mostly floats.
+Captain Moss here, on Kelp Bay Sound. Salt air, slow riddim.
+One oh one five. The tide comes in, the tide goes out, the music stays.
+Kelp Bay Sound. Everything's going to be damp, but everything's going to be fine.
+This is Kelp Bay Sound. No shoes. No shirt. No zombies, please.
+[talk]
+Good news, friends. They cannot swim. Bad news, neither can my first mate, and he's very sensitive about it.
+I caught a fish today the size of my arm. Then I caught another arm. I threw one of them back.
+Somebody asked, Captain, where are you sailing to? Friend, I've been tied to this dock for three years. It's about the attitude.
+The lighthouse is still turning. Nobody's up there. I choose to find that comforting.
+Life lesson from the sea. When the wave is bigger than you, go under it. When the horde is bigger than you, go around it.
+I painted the boat yellow so rescue could find me. Then I realized I'm the rescue. So now it's just yellow.
+Pelican stole my lunch. Then he looked me dead in the eye. There is a new captain of this vessel.
+You want to know my secret for a long life? Slow music, fast boat.
+If you're down at the harbor, coil the ropes when you're done. The apocalypse is no excuse for bad ropes.
+I trade fish for batteries and batteries for songs. That's a full trip around the circle, friends.
+Somewhere the sun is going down on an empty beach with nobody on it. Go be the somebody.
+My grandmother danced in the kitchen every single day. Hurricanes, blackouts, all of it. So come on. Two steps. Nobody's looking.
+We found a crate of sunglasses. We are now the best looking survivors on the coast.
+Keep your powder dry and your drink wet.
+[morning]
+Morning, sailors. Gulls are up, tide's out, nobody's biting. That goes for the fish, too.
+Sun on the water, kettle on the stove. Good morning, Kelp Bay.
+[day]
+It's hammock o'clock on Kelp Bay Sound. That is a real time. I looked it up.
+Afternoon, friends. If you're working hard, stop it.
+[evening]
+There goes the sun, right into the bay. Doesn't even make a splash.
+Evening on the water. Lamps lit, lines in. Let's go easy.
+[night]
+Night on the bay. That splashing is dolphins. We've agreed that it's dolphins.
+Dark water, warm bassline. Stay on the boat, friends.
+[clear]
+Clear skies over the harbor. I can see all the way to next week.
+[overcast]
+Clouds over the bay. That's all right. The fish prefer it, and so does my forehead.
+[mist]
+Fog on the bay. If you hear a bell, that's me. If you hear groaning, that's also me. I have a bad back.
+[rain]
+Rain on the bay. Water on top, water underneath. We're the filling in a very wet sandwich.
+[storm]
+Big storm coming through. Double your ropes. Double your dinner. Turn the bass up.
+[drop]
+Parachute in the sky, friends. If it lands in the water, it's mine. That's the law of the sea.
+[event]
+Something's kicked off in the valley. Anybody going, go with friends. Anybody staying, wave from the boat.

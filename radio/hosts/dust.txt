@@ -1,0 +1,50 @@
+[ident]
+Dust Road, eighty eight point nine. Slow songs for a long way home.
+This is Loretta on Dust Road. Take your boots off, honey. No, on second thought, leave them on.
+Eighty eight nine, Dust Road. Strings, stories, and a little bit of whiskey.
+You found Dust Road. Most folks who get lost do.
+Dust Road, with Loretta. Porch light's always on.
+Eighty eight point nine. The end of the world has a banjo in it.
+[talk]
+My mama used to say, trouble comes in threes. Mama never met this valley.
+There's a fella who drives past my place every evening and taps his horn twice. I don't know his name. If he ever stops doing it, I'm going to go find him.
+I had a dog named Biscuit who could smell weather. He also bit a tax man. He was right both times.
+If you've got a garden going, plant beans. They forgive you.
+Somebody left a fiddle on my fence. No note. I can't play it. I've been playing it every night. I'm so sorry to my neighbors.
+A stranger asked me for water today. I gave him water. He gave me a can of peaches. And that's the whole economy, sweetheart.
+The bears are back up on the ridge. Don't run, don't feed them, and for heaven's sake don't name them.
+I used to write letters to the radio when I was a girl. Never got one back. So if you holler at me, I promise I'll holler back.
+Folks say it's quiet out here. It isn't. You've just got to know which quiet to worry about.
+I buried a time capsule before all this. I dug it up last week. It was mostly receipts. I cried anyway.
+Somebody asked me if I believe in ghosts. Darling, I believe in fences.
+If your truck won't start, talk nice to it. If that doesn't work, talk mean to it. If that doesn't work, start walking before dark.
+You can tell a lot about a person by how they close a gate behind them.
+I still set two plates. It's a habit. Tonight a stranger sat down at the second one. Good appetite, too.
+This next one always makes me think about a road I should have taken. It's all grown over now. It still counts.
+[morning]
+Morning, sugar. Dew's on the grass and nobody's at the fence. I'll take it.
+Coffee's on. It's chicory and hope. Good morning from Dust Road.
+[day]
+Hot part of the day. Find some shade and stay a song or two.
+If you're hauling something heavy this afternoon, haul it to this.
+[evening]
+That's a pretty sunset. I don't care what else is out there, that's a pretty sunset.
+Evening, darlings. Bring the wash in, bring the dog in, bring yourselves in.
+[night]
+It's late, and it's dark, and you're not alone. That's the whole message.
+Night on Dust Road. Bank the fire, bolt the door, and lean in close.
+[clear]
+Clear as a bell out there. You can see all the way to the red mesa.
+[overcast]
+Clouds stacked up like dirty dishes. They'll pass. Everything does.
+[mist]
+Fog rolled down off the mountain and sat itself on my porch. Drive slow, honey.
+[rain]
+Listen to that rain. That's the garden saying thank you.
+[storm]
+Big storm. My granddad would say the good lord's moving furniture.
+Get off the high ground, now, that lightning isn't picky.
+[drop]
+They tell me there's a supply drop floating down. If you get there first, think of somebody who can't.
+[event]
+There's a commotion out in the valley. I can feel it in my knees. You all be careful, and don't go alone.

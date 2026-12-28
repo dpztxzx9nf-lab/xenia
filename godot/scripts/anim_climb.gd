@@ -9,18 +9,22 @@ const RUNG := 0.3
 const RUNG_AHEAD := 0.37
 const GRIP_WIDE := 0.17
 const RAIL := Vector3(0.40, 1.0, -0.48)  # Beside and ahead, and how far they go on over the top.
-const STEPS_LEAN := 0.361  # As step_ladder.gd leans.
+const STEPS_LEAN := 0.361  # Radians that the front of the stepladder leans.
+## How high its steps are, along the rails.
+const STEPS: Array[float] = [0.0, 0.22, 0.47, 0.68, 1.12, 1.53]
+const NO_TOP := 100.0  # Not known, or nowhere near.
 const ROPE_CLIMB := 2.2 / PI  # Steps up the wall for each metre of rope.
 
 
-## `phase` runs from 0 to 1 over a pair of steps, or is how fast a zipline goes. `top` is how high
+## `phase` runs from 0 to 1 over a pair of rungs or up the
+## whole stepladder, or is how fast a zipline goes. `top` is how high
 ## over the feet the last rung is.
-static func hold(human: Node3D, kind: String, phase: float, top := INF) -> void:
+static func hold(human: Node3D, kind: String, phase: float, top := NO_TOP) -> void:
 	match kind:
 		"ladder":
-			_ladder(human, phase, top, 0.0)
+			_ladder(human, phase, top)
 		"steps":
-			_ladder(human, phase, top, STEPS_LEAN)
+			_steps(human, phase)
 		"rope":
 			_rope(human, phase)
 		"zip":
@@ -31,14 +35,13 @@ static func hold(human: Node3D, kind: String, phase: float, top := INF) -> void:
 static func between(before: Variant, after: Variant, w: float, kind: String) -> float:
 	var b := float(after) if typeof(after) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	var a := float(before) if typeof(before) in [TYPE_INT, TYPE_FLOAT] else b
-	if kind == "zip":
+	if kind in ["zip", "steps"]:
 		return lerpf(a, b, w)
 	return fposmod(a + (fposmod(b - a + 0.5, 1.0) - 0.5) * w, 1.0)
 
 
 # Hands and feet go up by turns, each two rungs at a time. Over the last rung a ladder has rails.
-static func _ladder(human: Node3D, phase: float, top: float, slope: float) -> void:
-	var tilt := Basis(Vector3.RIGHT, -slope)
+static func _ladder(human: Node3D, phase: float, top: float) -> void:
 	var at := phase * RUNG * 2.0
 	var lean := sin(phase * TAU)
 	_shift(human, Vector3(lean * 0.025, 0.0, -0.03))
@@ -48,14 +51,32 @@ static func _ladder(human: Node3D, phase: float, top: float, slope: float) -> vo
 	for side in 2:
 		var out := -1.0 if side == 0 else 1.0
 		var hand := Vector3(out * GRIP_WIDE, _rung_near(at + 1.42, side) - at, -RUNG_AHEAD)
-		var rail := smoothstep(top, top + 0.2, hand.y) if slope == 0.0 else 0.0
-		if slope > 0.0:
-			hand.y = minf(hand.y, top)
+		var rail := smoothstep(top, top + 0.2, hand.y)
 		hand = hand.lerp(Vector3(out * RAIL.x, minf(hand.y, top + RAIL.y), RAIL.z), rail)
 		var foot := Vector3(out * 0.12, _rung_near(at + 0.22, 1 - side) - at + 0.09, -RUNG_AHEAD + 0.06)
-		if slope == 0.0 or top > 0.75:  # Nothing to hold on to above the top of a stepladder.
-			_hand(human, side, tilt * hand, Vector3(out * 0.5, 1.0, 0.05), Vector3(-out, 0, 0).slerp(Vector3.UP, rail), Vector3.FORWARD)
+		_hand(human, side, hand, Vector3(out * 0.5, 1.0, 0.05), Vector3(-out, 0, 0).slerp(Vector3.UP, rail), Vector3.FORWARD)
+		_foot(human, side, foot, Vector3(out * 0.27, 0.8, -0.64))
+
+
+# Up the sloping front of a stepladder. Its steps are not evenly spaced.
+static func _steps(human: Node3D, share: float) -> void:
+	var tilt := Basis(Vector3.RIGHT, -STEPS_LEAN)
+	var at := share * STEPS[-1]
+	var top := STEPS[-1] - at
+	for side in 2:
+		var out := -1.0 if side == 0 else 1.0
+		if top > 0.75:  # Nothing to hold on to above the top.
+			var hand := Vector3(out * GRIP_WIDE, minf(_rung_near(at + 1.42, side) - at, top), -RUNG_AHEAD)
+			_hand(human, side, tilt * hand, Vector3(out * 0.5, 1.0, 0.05), Vector3(-out, 0, 0), Vector3.FORWARD)
+		var foot := Vector3(out * 0.12, _step_near(at + (0.16 if side == 0 else 0.02)) - at + 0.09, -RUNG_AHEAD + 0.06)
 		_foot(human, side, tilt * foot, Vector3(out * 0.27, 0.8, -0.64))
+
+
+static func _step_near(at: float) -> float:
+	var i := 0
+	while i < STEPS.size() - 2 and at > STEPS[i + 1]:
+		i += 1
+	return lerpf(STEPS[i], STEPS[i + 1], smoothstep(0.3, 0.7, (at - STEPS[i]) / (STEPS[i + 1] - STEPS[i])))
 
 
 # Leaning out from the wall, walking up it.

@@ -1571,12 +1571,12 @@ var _fade_hands: Array[Transform3D] = []  # Left and right, in the gun's space.
 const Climb := preload("res://scripts/anim_climb.gd")
 var _hold_kind := ""
 var _hold_phase := 0.0
-var _hold_top := INF
+var _hold_top := Climb.NO_TOP
 
 
 ## Hands and feet on a ladder, a rope or a zipline (anim_climb.gd) in the next pose. Whoever is
 ## held says so again every frame.
-func hold_on(kind: String, phase: float, top := INF) -> void:
+func hold_on(kind: String, phase: float, top := Climb.NO_TOP) -> void:
 	_hold_kind = kind
 	_hold_phase = phase
 	_hold_top = top

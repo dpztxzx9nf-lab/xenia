@@ -278,9 +278,14 @@ func hold_kind() -> String:
 	return "ladder"
 
 
+## What anim_climb.gd wants to know about being this high up.
+func hold_phase(at: float) -> float:
+	return fposmod(at / (Climb.RUNG * 2.0), 1.0)
+
+
 ## What other players' games need to show the same hold.
 func net_pose() -> Dictionary:
-	return {"mt": hold_kind(), "mw": 1.0, "mp": snappedf(fposmod(climbed / (Climb.RUNG * 2.0), 1.0), 0.01)} if phase == Phase.CLIMB else {}
+	return {"mt": hold_kind(), "mw": 1.0, "mp": snappedf(hold_phase(climbed), 0.01)} if phase == Phase.CLIMB else {}
 
 
 func _process(_delta: float) -> void:
@@ -294,4 +299,4 @@ func _process(_delta: float) -> void:
 		return
 	# Where the body is drawn, which is between two steps of the physics.
 	var at := (global_transform.affine_inverse() * _player.get_global_transform_interpolated().origin).y
-	_player.humanoid.hold_on(hold_kind(), fposmod(at / (Climb.RUNG * 2.0), 1.0), floorf(height / RUNG) * RUNG - at)
+	_player.humanoid.hold_on(hold_kind(), hold_phase(at), floorf(height / RUNG) * RUNG - at)

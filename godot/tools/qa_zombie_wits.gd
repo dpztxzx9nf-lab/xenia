@@ -91,6 +91,18 @@ func _eyes() -> void:
 	made = wake_one(Vector3(0, 0.05, 0))
 	ok("but through a window", await live(made, 3.0, func() -> bool: return made._chasing))
 	await clear(made)
+	# Somebody who hides behind the very door it stands at.
+	player.position = Vector3(0, 0.05, -6)
+	wall(Vector3(0, 2, -1.1), Vector3(20, 5, 0.2), &"breakable")
+	made = wake_one(Vector3(0, 0.05, 0))
+	var blows := [0]
+	made.swung.connect(func() -> void: blows[0] += 1)
+	await live(made, 4.0)
+	ok("it leaves a door alone while it knows of nobody", blows[0] == 0 and not made._chasing, blows)
+	made.wits.told(player)
+	ok("and beats at it once it does", await live(made, 4.0, func() -> bool: return blows[0] > 0))
+	await clear(made)
+	player.position = Vector3(0, 0.05, -14)
 	player.set_meta(&"exposure", 0.4)
 	made = wake_one(Vector3(0, 0.05, 0))
 	await live(made, 3.0)

@@ -1357,6 +1357,8 @@ func _goal() -> Vector3:
 func _blocking_barricade() -> Node:
 	if player == null or not is_inside_tree():
 		return null
+	if _goes_by_wits() and not _chasing and _lure_left <= 0.0:
+		return null  # Nobody it knows of is behind that.
 	var up := _movement_up()
 	var goal := _goal()
 	var query := PhysicsRayQueryParameters3D.create(global_position + up * 0.9, goal + up * 0.9, 1)

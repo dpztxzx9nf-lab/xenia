@@ -1,7 +1,7 @@
 extends Node3D
 ## A compound as it stands in the world: a Base Core, stations in the bays round it, walls and a
 ## gate. player_bases_manager.gd is the one this player owns, guest_base.gd one that somebody else
-## in the same world does.
+## in the same world does, and server_base.gd what the dedicated server keeps of either.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
@@ -14,6 +14,7 @@ const LIGHTS_NEAR := 90.0
 const GATE_SLIDE := 0.7  # Seconds.
 const AIM_EVERY := 0.2
 const AIM_TURN := 4.0  # Radians a second.
+const WALLED_UP := 8.0  # Metres over or under the core. Somebody in a tunnel below is not inside.
 
 var owner_id := "local"
 var clan_tag := ""
@@ -26,6 +27,7 @@ var walls_tier := 0
 var stash_cash := 0
 var stash_scrap := 0
 var last_error := ""
+var solids_only := false  # Nobody looks at it: the server.
 var trade: Node
 ## Those the owner has let into the clan: ClanPass uid -> name.
 var crew: Dictionary = {}
@@ -83,12 +85,50 @@ func snap_bay_for(kind: String) -> int:
 	return -1
 
 
+## Take over what somebody's game says of their base. `told` has been through SharedBaseRules.clean.
+func read_row(told: Dictionary) -> void:
+	owner_id = told["owner"]
+	clan_tag = told["clan"]
+	shared = told["shared"]
+	banner = told["banner"]
+	trim_i = told["trim"]
+	accent_i = told["accent"]
+	gate_locked = told["gate_locked"]
+	walls_tier = told["walls"]
+	stash_cash = told["stash_cash"]
+	stash_scrap = told["stash_scrap"]
+	crew = told["crew"]
+	_at = WorldNet.vec3(told["at"])
+	_yaw = told["yaw"]
+	_bays = told["bays"]
+
+
 func core_at() -> Vector3:
 	return _at
 
 
 func bunk_spot() -> Vector3:
 	return Catalog.bunk_stand(_at, _yaw)
+
+
+## Whether a place is inside the walls, if there are any.
+func walls_in(spot: Vector3) -> bool:
+	if not _planted or walls_tier <= 0 or absf(spot.y - _at.y) > WALLED_UP:
+		return false
+	var off := (spot - _at).rotated(Vector3.UP, -_yaw)
+	return maxf(absf(off.x), absf(off.z)) < Catalog.COMPOUND + 0.4
+
+
+## On the ground `gap` metres outside the wall that is nearest to a place inside.
+func just_outside(spot: Vector3, gap: float) -> Vector3:
+	var off := (spot - _at).rotated(Vector3.UP, -_yaw)
+	if absf(off.x) > absf(off.z):
+		off.x = signf(off.x) * (Catalog.COMPOUND + gap)
+	else:
+		off.z = (1.0 if off.z >= 0.0 else -1.0) * (Catalog.COMPOUND + gap)
+	var out := _at + off.rotated(Vector3.UP, _yaw)
+	out.y = Places.height_at(out.x, out.z)
+	return out
 
 
 ## The middle of a bay's pad, on top of it.
@@ -121,6 +161,7 @@ func _bay_with(kind: String) -> int:
 
 func _raise() -> void:
 	_clear_view()
+	Look.solids_only = solids_only
 	if not _planted or _zone == null:
 		_keep_bare(0.0)
 		return
@@ -133,7 +174,8 @@ func _raise() -> void:
 	add_child(_root)
 	var trim: Color = Catalog.TRIM[trim_i]
 	var accent: Color = Catalog.ACCENT[accent_i]
-	_root.add_child(Look.raise_yard(_ground))
+	if not solids_only:
+		_root.add_child(Look.raise_yard(_ground))
 	_core = Look.raise_core(trim, accent)
 	_core.position.y = _ground.span(Vector3.ZERO, Vector2(0.8, 0.8)).y
 	_root.add_child(_core)
@@ -155,9 +197,10 @@ func _raise() -> void:
 		var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
 		var walls := Look.raise_walls(_ground, walls_tier, trim, accent, gate_locked, was)
 		_root.add_child(walls)
-		_slide(walls.get_node(^"Gate"))
+		if not solids_only:
+			_slide(walls.get_node(^"Gate"))
 		_gate_stood = [_at, gate_locked]
-	if banner:
+	if banner and not solids_only:
 		var flag := Look.raise_banner(trim, accent, clan_tag)
 		flag.position = Vector3(-3.2, _ground.height(-3.2, -3.2), -3.2)
 		flag.rotation.y = PI * 0.25

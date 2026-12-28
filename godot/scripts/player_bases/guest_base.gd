@@ -22,20 +22,7 @@ func setup(manager: Node, whose: int) -> void:
 ## `told` has been through Rules.clean.
 func follow(told: Dictionary) -> void:
 	row = told
-	owner_id = told["owner"]
-	clan_tag = told["clan"]
-	shared = told["shared"]
-	banner = told["banner"]
-	trim_i = told["trim"]
-	accent_i = told["accent"]
-	gate_locked = told["gate_locked"]
-	walls_tier = told["walls"]
-	stash_cash = told["stash_cash"]
-	stash_scrap = told["stash_scrap"]
-	crew = told["crew"]
-	_at = WorldNet.vec3(told["at"])
-	_yaw = told["yaw"]
-	_bays = told["bays"]
+	read_row(told)
 
 
 ## Two compounds cannot stand in each other, so one of them may have to wait.

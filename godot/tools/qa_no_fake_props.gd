@@ -3,7 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## hold and are beaten down, sealed ones look sealed, glass and fences break to shots, swings
 ## and vehicles, containers are searched once, and the key never does two things.
 ## godot --headless --path godot res://tools/qa_no_fake_props.tscn -- --no-signin
-## Add --part=places, doors, glass, fences, containers or priority to run one part of it.
+## Add --part=places, joined, doors, glass, fences, containers or priority to run one part of it.
 
 const NoFake := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
@@ -32,6 +32,8 @@ func _ready() -> void:
 	await ticks(20)
 	if _part("places"):
 		_check_places()
+	if _part("joined"):
+		await _check_joined()
 	if _part("doors"):
 		await _check_doors()
 	if _part("glass"):
@@ -44,6 +46,23 @@ func _ready() -> void:
 		await _check_priority()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+## The plain pieces of the sweep are drawn together with their neighbours, whatever their coat.
+func _check_joined() -> void:
+	var still: Node = p._culler.still
+	put(n.fences[1].spot + Vector3(4, 0.4, 6))
+	await until(func() -> bool: return n.fences.slice(0, 6).all(func(one: Fence) -> bool: return one.grounded), 5.0)
+	await ticks(90)
+	await until(func() -> bool: return still._waiting.is_empty() and still._top == null and still._jobs.is_empty(), 30.0)
+	var fences := 0
+	var joined := 0
+	for fence: Fence in n.fences:
+		if fence.grounded and fence._shown.visible:
+			fences += 1
+			joined += int(still._batch_of.has(fence._shown.get_instance_id()))
+	print("joined pieces=", still.joined(), " batches=", still.batches.size(), " fences=", fences, " joined fences=", joined)
+	ok("Fence sections are drawn joined with their neighbours", fences > 0 and joined > fences / 2, "%d of %d" % [joined, fences])
 
 
 func _part(which: String) -> bool:

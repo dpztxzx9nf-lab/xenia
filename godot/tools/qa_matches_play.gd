@@ -496,6 +496,15 @@ func _building() -> void:
 	var spots: Array[Vector2] = Site.ALL + Site.HOME + Site.AWAY
 	var bad := spots.filter(func(at: Vector2) -> bool: return not _free(Site.spot(at, 0.05)))
 	ok("nothing stands on a mark", bad.is_empty(), bad)
+	var tight: Array = []
+	for spot in spots:
+		place(Site.spot(spot, 0.05))
+		face(-_in_pit())
+		await ticks(40)
+		var reach: float = p.player.camera_rig._camera_reach
+		if reach < 0.95:
+			tight.append([spot, snappedf(reach, 0.01)])
+	ok("the camera has room behind every mark", tight.is_empty(), tight)
 
 
 func _free(at: Vector3) -> bool:

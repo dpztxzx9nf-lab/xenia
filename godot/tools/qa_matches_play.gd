@@ -186,11 +186,13 @@ func _duel() -> void:
 	await key(KEY_E)
 	ok("they are asked", await wait_for(func() -> bool: return friend.sees_ask()), m._state)
 	ok("and nothing has begun", mine().is_empty() and not p.player.in_match)
+	p.hud.kit._open_pack()
 	friend.say({"do": "answer", "ok": true})
 	ok("they say yes, and it counts down", await wait_for(func() -> bool: return not mine().is_empty() and mine()["phase"] == Phase.COUNT))
 	await ticks(30)
 	var middle: Vector3 = mine()["at"]
 	ok("this player stands on their mark, looking at the other", here().distance_to(me()["mark"]) < 0.6 and p.player.cam_forward.dot((middle - here()).normalized()) > 0.9, [here(), me()["mark"], p.player.cam_forward])
+	ok("with the backpack shut", not p.hud.kit.is_open() and not p.player.overlay_locked)
 	ok("eighteen metres from them", absf(me()["mark"].distance_to(them()["mark"]) - 18.0) < 1.5, me()["mark"].distance_to(them()["mark"]))
 	ok("a ring lies around them", m._rings.size() == 1)
 	Input.action_press("move_forward")

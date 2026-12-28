@@ -313,6 +313,10 @@ func _moving_house() -> void:
 	ok("the next one carries on with the round", rules.pit_bout()["phase"] == Phase.LIVE and rules.pit_bout()["who"][2]["hp"] == 82.0)
 	rules.handle(1, {"do": "hit", "to": 2, "d": 9.0, "z": 1})
 	ok("to its end", not rules.pit_bout()["who"][2]["up"])
+	var last: int = rules.pit_bout()["id"]
+	rules._next = 1  # As one who was asleep through every match so far.
+	rules.adopt({"bouts": {}, "lobby": state["lobby"], "uids": {}})
+	ok("and gives out no number that was used before", rules._next > last or rules._next >= Rules._fresh_id() - 1, [last, rules._next])
 
 
 func _book() -> void:

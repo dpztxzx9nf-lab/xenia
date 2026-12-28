@@ -305,6 +305,9 @@ func _enter(bout: Dictionary) -> void:
 	_met.clear()
 	_hits.clear()
 	board.close()
+	var pack: Variant = host.hud.get("kit") if host.get("hud") else null
+	if is_instance_valid(pack) and pack.is_open():
+		pack._close_pack()
 	_put_away()
 	hud.tell("Nobody loses anything in here. Hold %s to give up." % host._key_name(), Hud.MUTED)
 

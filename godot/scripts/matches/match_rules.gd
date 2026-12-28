@@ -56,7 +56,7 @@ var bouts: Dictionary[int, Dictionary] = {}
 var lobby := {"game": Game.DUEL, "guns": 1, "goal": 3, "who": {}}
 var uids: Dictionary[int, String] = {}
 
-var _next := 1
+var _next := _fresh_id()
 var _dirty := false
 var _since := 0.0
 var _asked := {}  # When somebody may ask the same person again.
@@ -643,8 +643,15 @@ static func _numbers(told: Array) -> bool:
 	return told.all(func(value: Variant) -> bool: return ClanPass.number(value))
 
 
+## Matches are numbered from the clock, so that whoever keeps the world after somebody else never
+## gives out a number again that the players have seen the end of.
+static func _fresh_id() -> int:
+	return int(Time.get_unix_time_from_system())
+
+
 ## Carry on from where the last keeper of this world left it.
 func adopt(state: Dictionary) -> void:
+	_next = maxi(_next, _fresh_id())
 	if state.is_empty():
 		return
 	bouts.clear()

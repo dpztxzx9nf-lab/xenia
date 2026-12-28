@@ -3,6 +3,7 @@ extends CanvasLayer
 ## and the marks of whatever the drone has tagged, over the thing itself for as long as they last.
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const GearPills := preload("res://scripts/hud/gear_pills.gd")
 
 const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
@@ -15,6 +16,8 @@ var tags: Array[Dictionary] = []
 var prompt := ""
 var pill := ""
 var pill_tint := MUTED
+var pill_stays := false
+var pill_news := ""
 var note := ""
 
 var _note_left := 0.0
@@ -33,7 +36,7 @@ func _ready() -> void:
 	add_child(_marks)
 	_group = HUD_PREFS.anchored_group(self, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pill.position = Vector2(0, -192)
+	_pill.position = Vector2(0, -156)
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)
@@ -59,7 +62,8 @@ func _process(delta: float) -> void:
 	_marks.visible = not tags.is_empty() or prompt != "" or note != ""
 	if _marks.visible:
 		_marks.queue_redraw()
-	_pill.visible = pill != ""
+	# Up for a moment when the drone is lost, rebuilt or ready again, and while it flies home.
+	GearPills.present(_pill, 2, pill != "" and pill_stays, pill_news if pill != "" else "")
 	if pill != _drawn:
 		_drawn = pill
 		_pill.queue_redraw()

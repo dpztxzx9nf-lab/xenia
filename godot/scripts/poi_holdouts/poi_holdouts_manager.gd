@@ -27,6 +27,8 @@ const REACH := 3.2
 const CRATE_REACH := 2.4
 const HOLD_RANGE := 38.0
 const LEAVE_RANGE := 52.0
+const WARN_AT := 0.75  # Of that. From here the screen says to turn back.
+const STAND_EVERY := 0.15
 const BETWEEN := 8.0
 const WAVES := 4
 const HUM_RADIUS := 58.0
@@ -42,6 +44,7 @@ var host: Node
 var zone: Node3D
 var player: Node3D
 var hud: Hud
+var _stand_wait := 0.0
 var phase := Phase.IDLE
 var wave := 0
 var waves_total := WAVES
@@ -141,6 +144,7 @@ func _process(delta: float) -> void:
 			_begin_wave(wave + 1)
 	if phase != Phase.IDLE and not _following:
 		_check_leave()
+	_tell_standing(delta)
 	_paint()
 
 
@@ -513,11 +517,28 @@ func _offer_words() -> String:
 		if near == active and phase == Phase.DONE and _crate != null:
 			return "OPEN HIGH-IMPACT SUPPLY CRATE"
 		return "START HOLDOUT GENERATOR"
-	if near != active:
-		return ""
-	if phase == Phase.BREAK:
-		return "WAVE %d CLEAR  ·  %d LEFT  ·  RELOAD" % [wave, ceili(_break_left)]
-	return "WAVE %d / %d   %d LEFT" % [wave, waves_total, alive()]
+	return ""  # Running. How it stands is at the top of the screen, wherever the player is.
+
+
+## How the holdout stands, for as long as it lasts.
+func _tell_standing(delta: float) -> void:
+	_stand_wait -= delta
+	if _stand_wait > 0.0 or player == null or zone == null:
+		return
+	_stand_wait = STAND_EVERY
+	var words := ""
+	var urgent := false
+	var away := _flat(zone.to_local(player.global_position), sites[active]) if active >= 0 else INF
+	if running() and away > LEAVE_RANGE * WARN_AT:
+		words = "GO BACK TO THE GENERATOR  ·  %d m" % roundi(away)
+		urgent = true
+	elif phase == Phase.LIVE:
+		words = "WAVE %d / %d  ·  %d LEFT" % [wave, waves_total, alive()]
+	elif phase == Phase.BREAK:
+		words = "WAVE %d CLEAR  ·  NEXT IN %d" % [wave, maxi(ceili(_break_left), 0)]
+	elif phase == Phase.DONE and _crate != null and not crate_open and away <= LEAVE_RANGE:
+		words = "OPEN THE SUPPLY CRATE"
+	hud.follow("HOLDOUT  ·  %s" % Sites.title_of(active).to_upper() if words != "" else "", words, urgent)
 
 
 func _use() -> void:

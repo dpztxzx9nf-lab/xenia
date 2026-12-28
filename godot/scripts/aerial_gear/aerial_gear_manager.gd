@@ -559,6 +559,8 @@ func _process(_delta: float) -> void:
 		words = "Hold [%s] Bail Out" % world._key_name()
 	hud.prompt = words
 	hud.pill = _pill_text()
+	hud.pill_stays = is_instance_valid(drone)
+	hud.pill_news = "broken" if broken else ("ready" if battery >= LEAST_CHARGE else "flat")
 	hud.pill_tint = Color("FF4B3E") if broken else (Color("7BD66B") if battery >= LEAST_CHARGE else GearHud.MUTED)
 	if piloting():
 		recon.over_target = not look_at_target().is_empty()

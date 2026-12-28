@@ -160,11 +160,15 @@ func _check_layout() -> void:
 	w._net_label.text = "ONLINE WORLD    YOU ARE THE ONLY SURVIVOR HERE"
 	w.trading.cash = 123456
 	w.trading.scrap = 98765
+	ok("alone there is no plate for oneself", not w.squad_hud.visible and w.squad_hud._plates.is_empty())
+	w.squad_hud._wait = INF  # It would find that this ally is not there.
+	w.squad_hud._plates = [{"id": 7, "name": "ALLY", "hp": 80.0, "downed": false, "gap": 12.0}] as Array[Dictionary]
 	for size in SIZES:
 		get_window().size = size
 		for factor: float in [1.0, 0.8, 1.3]:
 			Settings.preview({"hud_scale": factor}.merged(Settings.values))
 			await frames(4)
+			w.squad_hud._place()
 			var room := get_viewport().get_visible_rect().size
 			var left: Dictionary[String, Rect2] = {}
 			var all := words_shown()
@@ -179,7 +183,7 @@ func _check_layout() -> void:
 			ok("the corner stays clear of the compass, " + tag, dock.end.x <= strip.position.x and dock.position.x > 0.0, [dock, strip])
 			var plate: Rect2 = all["plate 0"]
 			var health: Rect2 = w._health_label.get_global_rect()
-			ok("the YOU plate stands over the health bar, " + tag, plate.end.y <= health.position.y and plate.position.y > 0.0, [plate, health])
+			ok("an ally's plate stands over the health bar, " + tag, plate.end.y <= health.position.y and plate.position.y > 0.0, [plate, health])
 			await shot("layout_%d_%d" % [size.x, roundi(factor * 100)])
 	Settings.preview(Settings.values)
 	await frames(3)
@@ -189,7 +193,7 @@ func _check_layout() -> void:
 		many.append({"id": i, "name": "ALLY%d" % i, "hp": 80.0, "downed": i == 11, "gap": i * 10.0})
 	squad._plates = many
 	var fit: Array[Dictionary] = squad._fitting()
-	ok("a crowd keeps this player first, then the downed", fit.size() < 12 and fit.size() >= 3 and fit[0]["id"] == 0 and fit[1]["id"] == 11 and fit[2]["id"] == 1, fit.size())
+	ok("a crowd keeps the downed first, then the nearest", fit.size() < 12 and fit.size() >= 3 and fit[0]["id"] == 11 and fit[1]["id"] == 0 and fit[2]["id"] == 1, fit.size())
 	get_window().size = SIZES[0]
 	await frames(3)
 

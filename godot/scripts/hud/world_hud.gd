@@ -9,6 +9,7 @@ const FocusClickGuard := preload("res://scripts/hud/focus_click_guard.gd")
 const TacticalHud := preload("res://scripts/hud/tactical_hud.gd")
 ## A panel that frees the pointer without locking the player's controls joins this.
 const POINTER_PANELS := &"pointer_panels"
+const WEEKLY_FOR := 12.0  # Seconds. After that this week's rule is on the map and in the settings.
 
 var dock: HudDock
 var pause: PauseMenu
@@ -17,6 +18,8 @@ var kit: TacticalHud
 
 var _world: Node
 var _map: Control
+var _weekly: Control
+var _weekly_left := WEEKLY_FOR
 
 
 ## Once the world has made all of its widgets.
@@ -48,6 +51,20 @@ func _ready() -> void:
 	_map.visibility_changed.connect(_on_map_changed)
 
 
+## The clock starts once the world can be seen.
+func _process(delta: float) -> void:
+	if _weekly == null:
+		set_process(false)
+		return
+	if Boot.map_open or _world.player.get("joining_locked") == true:
+		return
+	_weekly_left -= minf(delta, 0.1)
+	_weekly.modulate.a = clampf(_weekly_left, 0.0, 1.0)
+	if _weekly_left <= 0.0:
+		_weekly.visible = false
+		set_process(false)
+
+
 func paused() -> bool:
 	return pause != null and pause.is_open
 
@@ -57,7 +74,8 @@ func _fill_dock() -> void:
 	dock.add_row(_world.trading.hud.money_chips())
 	_world._net_label.add_theme_font_size_override("font_size", 16)  # One line at the normal size.
 	dock.add_row([_world._net_label])
-	dock.add_row([_world.field_hud.get_node_or_null("WeeklyJoinBadge")])
+	_weekly = _world.field_hud.get_node_or_null("WeeklyJoinBadge")
+	dock.add_row([_weekly])
 	dock.add_row([_world.stealth.decoys.hud_label()])
 
 
@@ -74,6 +92,10 @@ func _on_map_changed() -> void:
 func _on_escape() -> bool:
 	if _panel_open():
 		return false
+	var bases: Variant = _world.get("player_bases")
+	if is_instance_valid(bases) and bases.placing:
+		bases.stop_placing()
+		return true
 	pause.open()
 	return pause.is_open
 

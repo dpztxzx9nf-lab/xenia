@@ -112,6 +112,8 @@ var _tech_drop := 0.0
 var _tech_roll := 0.0
 var _tech_drop_goal := 0.0
 var _tech_roll_goal := 0.0
+var _tech_fov := 0.0
+var _tech_fov_goal := 0.0
 ## Leaning out of cover, set by ads_lean_controller.gd: metres in the scene, and radians.
 var lean_offset := Vector3.ZERO
 var lean_roll := 0.0
@@ -391,9 +393,11 @@ func _advance_recoil(delta: float) -> void:
 	_punch.advance(delta)
 
 
-## The kick of a shot in the zoom, less or none of it as the shake setting says.
+## The zoom with a slide's narrowing and the kick of a shot, less or none of the kick as the shake
+## setting says. Always worked out whole: this runs more often than the physics step, so anything
+## taken off the last value would pile up.
 func _punched_fov() -> float:
-	return _framing.y + _punch.fov(_framing.y) * float(Settings.get_value("shake"))
+	return _framing.y - _tech_fov + _punch.fov(_framing.y) * float(Settings.get_value("shake"))
 
 
 func add_shake(pitch_amount: float, yaw_amount: float, recover: float) -> void:
@@ -469,9 +473,11 @@ func _reframe() -> void:
 	set_framing(_is_crouching, _is_aiming, _is_tactical)
 
 
-func set_move_tech(drop: float, roll: float) -> void:
+## How far a slide, dive or climb lowers and tips the view, and how many degrees it narrows it.
+func set_move_tech(drop: float, roll: float, narrowed := 0.0) -> void:
 	_tech_drop_goal = maxf(drop, 0.0)
 	_tech_roll_goal = roll
+	_tech_fov_goal = maxf(narrowed, 0.0)
 
 
 func set_framing(crouching: bool, aiming: bool, tactical_sprint: bool) -> void:
@@ -577,6 +583,8 @@ func _physics_process(delta: float) -> void:
 	_follow_target(want, delta)
 	_tech_drop = lerpf(_tech_drop, _tech_drop_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
 	_tech_roll = lerpf(_tech_roll, _tech_roll_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
+	# A sight sets its own zoom, so nothing narrows it further.
+	_tech_fov = lerpf(_tech_fov, 0.0 if _is_aiming else _tech_fov_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
 	var want_aim := 1.0 if _is_aiming and String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
@@ -832,6 +840,8 @@ func _apply_look(heading: Vector3) -> void:
 	camera.look_at(camera.global_position + direction, _up)
 	if in_eye_view():
 		camera.rotate_object_local(Vector3.BACK, clampf(_tilt, -TILT_MOST, TILT_MOST) * shake)
+		if is_instance_valid(_view_preview):
+			camera.rotate_object_local(Vector3.BACK, float(_view_preview.view_roll) * shake)
 	if absf(_tech_roll + lean_roll) > 0.0001:
 		camera.rotate_object_local(Vector3.BACK, _tech_roll + lean_roll)
 	if target:

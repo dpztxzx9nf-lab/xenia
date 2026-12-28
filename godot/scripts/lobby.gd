@@ -117,7 +117,7 @@ const GALLERY_DISTANCE := 2.95
 
 const SWAP_TURN := 1.5
 const BODIES_KEPT := 4
-const GALLERY_COLUMNS := 4
+const GALLERY_COLUMNS := 5
 const PACE_COLOR := Color("F0643C")
 const NAV_FILL := Color(0.13, 0.09, 0.14, 0.90)
 
@@ -136,7 +136,7 @@ func _ready() -> void:
 			_signin_skip = true
 	_build_world()
 	_build_ui()
-	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(self)
+	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(_root, Vector2(64, 622))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -968,9 +968,11 @@ func _build_customize(root: Control) -> void:
 		gallery.add_child(pick)
 		_skin_buttons[skin["id"]] = pick
 	col.add_child(_section_label("MILESTONE TRIMS"))
-	var trims := HBoxContainer.new()
+	var trims := GridContainer.new()
+	trims.columns = 3
 	trims.name = "MilestoneTrims"
-	trims.add_theme_constant_override("separation", 8)
+	trims.add_theme_constant_override("h_separation", 8)
+	trims.add_theme_constant_override("v_separation", 8)
 	col.add_child(trims)
 	for row in MilestoneCosmetics.MILESTONES:
 		var trim_id := String(row["trim"])
@@ -1051,7 +1053,7 @@ func _pill_style(fill: Color) -> StyleBoxFlat:
 
 func _make_skin_card(skin: Dictionary) -> Button:
 	var id := String(skin["id"])
-	var card := _menu_button("", Vector2(128, 130), 15, false, _pick_skin.bind(id))
+	var card := _menu_button("", Vector2(104, 124), 15, false, _pick_skin.bind(id))
 	card.name = "Skin_" + ("drift" if id.is_empty() else id)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var portrait := TextureRect.new()
@@ -1156,7 +1158,7 @@ func _refresh_trims() -> void:
 		var open := MilestoneCosmetics.trim_unlocked(trim_id)
 		var worn := MilestoneCosmetics.equipped() == trim_id
 		card.disabled = false
-		card.modulate = Color.WHITE if open else Color(0.62, 0.58, 0.64)
+		card.modulate = Color.WHITE if open else Color(0.82, 0.78, 0.84)
 		card.accessibility_name = "%s, %s" % [card.text, "equipped" if worn else ("unlocked" if open else "locked")]
 		var fill := Color("5A3A45") if worn else Color("33253A")
 		var edge := Color("FFB45E") if worn else Color("33253A")
@@ -1174,15 +1176,8 @@ func _pick_trim(trim_id: String) -> void:
 func _apply_trim(body: Node3D) -> void:
 	if body == null:
 		return
-	var had := body.get_node_or_null(^"MilestoneTrim")
-	if had:
-		had.queue_free()
 	var trim := MilestoneCosmetics.equipped()
-	if trim == "":
-		return
-	var badge := TrophyLook.badge_mesh(MilestoneCosmetics.tint_of(trim))
-	badge.position = Vector3(0.16, 1.28, 0.12)
-	body.add_child(badge)
+	TrophyLook.wear_pin(body, trim, MilestoneCosmetics.tint_of(trim), 1 | PREVIEW_LIGHT_LAYER)
 
 
 ## Wear an unlocked skin, or just look at a locked one on the turntable.

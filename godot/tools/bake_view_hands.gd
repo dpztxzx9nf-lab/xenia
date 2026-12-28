@@ -33,12 +33,11 @@ func _initialize() -> void:
 	await process_frame
 	Avatar = load("res://scripts/mockup_human.gd")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DESTINATION))
-	var poses := {
-		"grip_r": ["r", Avatar.PISTOL_FINGERS_R], "wrap_l": ["l", Avatar.PISTOL_FINGERS_L],
-		"cradle_l": ["l", Avatar.CRADLE_FINGERS], "grasp_l": ["l", Avatar.SUPPORT_FINGERS],
-		"fist_r": ["r", Avatar.FIST_FINGERS], "fist_l": ["l", Avatar.FIST_FINGERS],
-	}
+	# Two still ones for the steering wheel, and a pair with joints for everything else.
+	var poses := {"grip_r": ["r", Avatar.PISTOL_FINGERS_R], "wrap_l": ["l", Avatar.PISTOL_FINGERS_L]}
 	var ok := true
+	for side: String in ["r", "l"]:
+		ok = _bake("hand_" + side, side, {}, false, true) and ok
 	for title: String in poses:
 		ok = _bake(title, poses[title][0], poses[title][1], false) and ok
 	for side: String in ["r", "l"]:
@@ -55,7 +54,9 @@ func _initialize() -> void:
 	quit(0 if ok else 1)
 
 
-func _bake(title: String, side: String, fingers: Dictionary, forearm: bool) -> bool:
+## `jointed` leaves the fingers straight and gives every point the joints that move it, for
+## view_hand.gdshader. The joints themselves go along with the mesh, in the order of HandPose.
+func _bake(title: String, side: String, fingers: Dictionary, forearm: bool, jointed := false) -> bool:
 	var body := (load(Avatar.MALE_PATH) as PackedScene).instantiate()
 	root.add_child(body)
 	var skeleton := body.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
@@ -96,6 +97,18 @@ func _bake(title: String, side: String, fingers: Dictionary, forearm: bool) -> b
 		frame = Transform3D(elbow.basis.orthonormalized(), wrist.origin)
 	var size := skeleton.global_transform.basis.get_scale().x
 	var into := Transform3D(Basis.from_scale(Vector3.ONE * size)) * frame.affine_inverse()
+	var joints: Array[Transform3D] = [Transform3D.IDENTITY]
+	var joint_of := {}  # From a bind to its joint. Anything that is not a finger moves with the hand.
+	if jointed:
+		for finger: String in HandPose.FINGERS:
+			for k in 4:
+				var bone := skeleton.find_bone("%s_%s_%s" % [finger, ["01", "02", "03", "04_leaf"][k], side])
+				var at := frame.affine_inverse() * skeleton.get_bone_global_pose(bone)
+				joints.append(Transform3D(at.basis.orthonormalized(), at.origin * size))
+				for i in binds.size():
+					var bound := source.skin.get_bind_bone(i)
+					if (bound if bound >= 0 else skeleton.find_bone(source.skin.get_bind_name(i))) == bone:
+						joint_of[i] = joints.size() - 1 - int(k == 3)
 	var mine: Array[bool] = []
 	var placed := PackedVector3Array()
 	var facing := PackedVector3Array()
@@ -118,16 +131,58 @@ func _bake(title: String, side: String, fingers: Dictionary, forearm: bool) -> b
 		facing.append((into.basis * out).normalized())
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if jointed:
+		for i in 3:
+			tool.set_custom_format(i, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	for t in range(0, indices.size(), 3):
 		if mine[indices[t]] or mine[indices[t + 1]] or mine[indices[t + 2]]:
 			for k in 3:
 				tool.set_normal(facing[indices[t + k]])
+				if jointed:
+					_joint_point(tool, indices[t + k], bones, weights, per, joint_of, joints, placed[indices[t + k]], facing[indices[t + k]])
 				tool.add_vertex(placed[indices[t + k]])
 	tool.index()
 	var mesh := tool.commit()
+	if jointed:
+		mesh.set_meta("joints", joints)
 	print(title, ": ", mesh.surface_get_array_index_len(0) / 3, " triangles, ", mesh.get_aabb())
 	body.queue_free()
 	return ResourceSaver.save(mesh, DESTINATION + title + ".res", ResourceSaver.FLAG_COMPRESS) == OK
+
+
+## The four strongest joints of a point, how much each has of it, and where it is on its finger:
+## how far along in joints, how far to the side and how far to the back in metres, and which finger.
+func _joint_point(tool: SurfaceTool, v: int, bones: PackedInt32Array, weights: PackedFloat32Array, per: int, joint_of: Dictionary, joints: Array[Transform3D], at: Vector3, out: Vector3) -> void:
+	var share := {}
+	for k in per:
+		var joint := int(joint_of.get(bones[v * per + k], 0))
+		share[joint] = float(share.get(joint, 0.0)) + weights[v * per + k]
+	var order := share.keys()
+	order.sort_custom(func(a: int, b: int) -> bool: return share[a] > share[b])
+	var which := Color(0, 0, 0, 0)
+	var part := Color(0, 0, 0, 0)
+	var sum := 0.0
+	for i in mini(4, order.size()):
+		which[i] = order[i]
+		part[i] = share[order[i]]
+		sum += part[i]
+	tool.set_custom(0, which)
+	tool.set_custom(1, part / sum)
+	# The nearest finger, so that the coordinates run on smoothly over the knuckles.
+	var best := INF
+	var spot := Color(-1, 0, 0, 0)
+	for finger in 5:
+		for k in 3:
+			var from := joints[1 + finger * 4 + k]
+			var to := joints[2 + finger * 4 + k]
+			var way := to.origin - from.origin
+			var along := (at - from.origin).dot(way) / way.length_squared()
+			var away := (at - from.origin - way * clampf(along, 0.0, 1.0)).length()
+			if away < best:
+				best = away
+				var local := from.affine_inverse() * at
+				spot = Color(k + (along if k == 2 or along < 0.0 else minf(along, 1.0)), local.x, (from.basis.inverse() * out).z, finger)
+	tool.set_custom(2, spot)
 
 
 ## One person's whole arm in its sleeve, straight, textured like the body. It is

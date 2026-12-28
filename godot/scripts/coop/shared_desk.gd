@@ -6,6 +6,7 @@ extends Node
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Walls := preload("res://scripts/coop/base_walls.gd")
 
 const SLACK := 1.4  # Poses arrive a moment late.
 
@@ -13,6 +14,7 @@ var host: Node  # dedicated_server.gd
 var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
+var walls := Walls.new()
 
 
 static func serve(server: Node, ground: Node3D) -> Node:
@@ -21,10 +23,13 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.host = server
 	made.zone = ground
 	made.holdouts.setup(server, ground)
+	made.walls.setup(server, ground)
+	made.add_child(made.walls)
 	return made
 
 
 func tick(delta: float) -> void:
+	walls.tick(delta)
 	var spots: Array = host._by_id.values().map(func(rec: Dictionary) -> Vector3: return _spot(rec))
 	if holdouts.tick(delta, spots):
 		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})

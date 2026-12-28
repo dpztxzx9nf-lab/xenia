@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/qa_skill_tree_saves.gd" id="1"]
+
+[node name="QaSkillTreeSaves" type="Node"]
+script = ExtResource("1")

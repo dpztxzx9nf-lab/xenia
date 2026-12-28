@@ -16,8 +16,7 @@ func _ready() -> void:
 	WeaponBuild._load()
 	for id: String in SAVES:
 		SAVES[id].path = _file(id)
-	RunSkills.save_override = _file("run_skills")
-	SkillTrees.save_override = OLD_SKILLS
+	SkillTrees.save_override = SKILLS
 	await _start()
 	await _check_quiet()
 	await _check_pills()

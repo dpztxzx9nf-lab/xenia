@@ -1,6 +1,6 @@
 extends CanvasLayer
-## Skills drawer: three playstyle columns, XP, unlock clicks, and a Cash respec.
-## [K] opens and closes it, except while the squad radio is using K as a callout.
+## The skill tree's screen: three branches of two lanes, XP, unlock clicks, and a Cash respec.
+## [O] opens and closes it.
 
 const Trees := preload("res://scripts/progression/skill_trees.gd")
 
@@ -9,10 +9,13 @@ const CREAM := Color("FFF3E6")
 const TEAL := Color("3FD6C2")
 const AMBER := Color("FFBA73")
 const MUTED := Color("AEBBC9")
-const INK := Color("12151C")
 const GOOD := Color("6FE07F")
+const LOCKED := Color("7C8896")
+const LINK := Color("3A4658")
+const SIZE := Vector2(1480.0, 780.0)
 const TOAST_LIFE := 2.6
-const KEY := KEY_K
+const KEY := KEY_O
+const PAD := JOY_BUTTON_MISC1
 
 var open := false
 var trees: Trees
@@ -21,20 +24,20 @@ var player: Node
 
 var _dim: ColorRect
 var _drawer: PanelContainer
-var _xp_fill: ColorRect
+var _xp_bar: ProgressBar
 var _xp_label: Label
 var _points_label: Label
 var _cash_label: Label
 var _respec: Button
-var _columns: HBoxContainer
 var _toast: PanelContainer
 var _toast_title: Label
 var _toast_detail: Label
 var _toast_left := 0.0
-var _hint: Label
 var _chime: AudioStreamPlayer
-var _prior_mouse: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
-var _perk_buttons: Dictionary = {}
+var _perk_buttons: Dictionary[String, Button] = {}
+var _perk_titles: Dictionary[String, Label] = {}
+var _perk_tips: Dictionary[String, Label] = {}
+var _links: Dictionary[String, ColorRect] = {}  # The line down to each perk but the first ones.
 
 
 func setup(host: Node, skills: Trees, who: Node) -> void:
@@ -60,14 +63,14 @@ func _process(delta: float) -> void:
 		_toast_left = maxf(0.0, _toast_left - delta)
 		_toast.modulate.a = 1.0 if _toast_left > 0.35 else _toast_left / 0.35
 		_toast.visible = _toast_left > 0.0
-	_hint.visible = not open and _in_play() and not Boot.map_open
+	if open and (Boot.map_open or player != null and player.get("dying") == true):
+		close()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY \
-			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:
-		if _radio_holds_k() and not open:
-			return
+	var asked: bool = event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY \
+			and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed
+	if asked or event is InputEventJoypadButton and event.pressed and event.button_index == PAD:
 		if _can_hotkey() or open:
 			toggle()
 			get_viewport().set_input_as_handled()
@@ -88,10 +91,10 @@ func show_skills() -> void:
 	open = true
 	_dim.visible = true
 	_drawer.visible = true
-	_prior_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_lock_player(true)
 	_refresh()
+	_focus_first()
 
 
 func close() -> void:
@@ -101,7 +104,7 @@ func close() -> void:
 	_dim.visible = false
 	_drawer.visible = false
 	_lock_player(false)
-	if _in_play():
+	if _in_play() and not Boot.map_open:
 		Input.mouse_mode = Boot.gameplay_mouse_mode()
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -116,6 +119,9 @@ func _can_hotkey() -> bool:
 		return false
 	if player != null and (player.get("dying") == true or player.get("chat_controls_locked") == true or player.get("overlay_locked") == true):
 		return false
+	var hud: Variant = world.get("hud") if world != null else null
+	if hud != null and hud.has_method("paused") and hud.paused():
+		return false
 	return true
 
 
@@ -123,11 +129,13 @@ func _in_play() -> bool:
 	return player != null
 
 
-func _radio_holds_k() -> bool:
-	if world == null:
-		return false
-	var radio: Variant = world.get("radio")
-	return radio != null and radio.get("powered") == true and int(radio.get("channel")) == 3
+## A controller needs a place to start from.
+func _focus_first() -> void:
+	for id in _perk_buttons:
+		if trees != null and trees.can_unlock(id):
+			_perk_buttons[id].grab_focus()
+			return
+	_perk_buttons.values()[0].grab_focus()
 
 
 func _lock_player(locked: bool) -> void:
@@ -137,7 +145,7 @@ func _lock_player(locked: bool) -> void:
 
 func _on_level(level: int, points: int) -> void:
 	_toast_title.text = "LEVEL %d" % level
-	_toast_detail.text = "+1 Skill Point    ·    %d ready" % points
+	_toast_detail.text = "%d skill point%s to spend  ·  O" % [points, "" if points == 1 else "s"]
 	_toast.visible = true
 	_toast.modulate.a = 1.0
 	_toast_left = TOAST_LIFE
@@ -146,36 +154,40 @@ func _on_level(level: int, points: int) -> void:
 
 
 func _refresh() -> void:
-	if trees == null:
+	if trees == null or not open:
 		return
 	var need := trees.xp_to_next()
 	_xp_label.text = "LEVEL %d    %d / %d XP" % [trees.level, trees.xp, need]
-	_points_label.text = "SKILL POINTS  %d" % trees.points
+	_points_label.text = "%d POINT%s TO SPEND" % [trees.points, "" if trees.points == 1 else "S"]
+	_points_label.add_theme_color_override("font_color", AMBER if trees.points > 0 else MUTED)
 	var cash := _cash()
 	_cash_label.text = "CASH  $%d" % cash
 	_respec.disabled = trees.unlocked.is_empty() or cash < Trees.RESPEC_CASH
 	_respec.text = "RESPEC   $%d" % Trees.RESPEC_CASH
-	if _xp_fill:
-		var width := 420.0 * clampf(float(trees.xp) / float(maxi(need, 1)), 0.0, 1.0)
-		_xp_fill.offset_right = width
+	_xp_bar.max_value = need
+	_xp_bar.value = trees.xp
 	_paint_perks()
 
 
 func _paint_perks() -> void:
-	for id: String in _perk_buttons:
-		var button: Button = _perk_buttons[id]
+	for id in _perk_buttons:
+		var button := _perk_buttons[id]
 		var owned := trees.has_perk(id)
 		var ready := trees.can_unlock(id)
-		button.disabled = owned or not ready
-		if owned:
-			button.text = "%s   UNLOCKED" % String(trees.perk_of(id)["title"]).to_upper()
-			button.modulate = GOOD
-		elif ready:
-			button.text = "UNLOCK  %s" % String(trees.perk_of(id)["title"]).to_upper()
-			button.modulate = CREAM
-		else:
-			button.text = String(trees.perk_of(id)["title"]).to_upper()
-			button.modulate = MUTED
+		# Not disabled, so that a controller can still walk over it. A press on it does nothing.
+		var fill := Color("1F3A2C") if owned else (Color("3A3020") if ready else Color("161B24"))
+		var edge := GOOD if owned else (AMBER if ready else LINK)
+		var plain := _plate(fill, edge, 2, 0)
+		var lit := _plate(fill.lightened(0.1), CREAM if ready else edge, 2, 0)
+		button.add_theme_stylebox_override("normal", plain)
+		button.add_theme_stylebox_override("hover", lit)
+		button.add_theme_stylebox_override("pressed", lit)
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if ready else Control.CURSOR_ARROW
+		_perk_titles[id].text = String(trees.perk_of(id)["title"]) + ("  ✓" if owned else "")
+		_perk_titles[id].add_theme_color_override("font_color", GOOD if owned else (AMBER if ready else LOCKED))
+		_perk_tips[id].add_theme_color_override("font_color", CREAM if owned or ready else LOCKED)
+		if _links.has(id):
+			_links[id].color = GOOD if owned else (AMBER if ready else LINK)
 
 
 func _cash() -> int:
@@ -187,7 +199,7 @@ func _cash() -> int:
 
 func _try_unlock(id: String) -> void:
 	if trees and trees.unlock(id):
-		if player and trees.has_method("apply_to_player"):
+		if player:
 			trees.apply_to_player(player)
 		_refresh()
 
@@ -204,7 +216,7 @@ func _try_respec() -> void:
 
 func _build() -> void:
 	_dim = ColorRect.new()
-	_dim.color = Color(0.04, 0.05, 0.07, 0.58)
+	_dim.color = Color(0.02, 0.03, 0.05, 0.66)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.visible = false
@@ -216,73 +228,63 @@ func _build() -> void:
 
 	_drawer = PanelContainer.new()
 	_drawer.set_anchors_preset(Control.PRESET_CENTER)
-	_drawer.offset_left = -620
-	_drawer.offset_right = 620
-	_drawer.offset_top = -340
-	_drawer.offset_bottom = 340
+	_drawer.offset_left = -SIZE.x * 0.5
+	_drawer.offset_right = SIZE.x * 0.5
+	_drawer.offset_top = -SIZE.y * 0.5
+	_drawer.offset_bottom = SIZE.y * 0.5
 	_drawer.visible = false
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("161B24")
-	panel.border_color = Color("3A4658")
-	panel.set_border_width_all(2)
-	panel.content_margin_left = 28
-	panel.content_margin_right = 28
-	panel.content_margin_top = 22
-	panel.content_margin_bottom = 22
-	_drawer.add_theme_stylebox_override("panel", panel)
+	_drawer.add_theme_stylebox_override("panel", _plate(Color("12161E"), Color("3A4658"), 2, 24))
 	add_child(_drawer)
 
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 12)
+	body.add_theme_constant_override("separation", 14)
 	_drawer.add_child(body)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 16)
+	head.add_theme_constant_override("separation", 28)
 	body.add_child(head)
-	var title := _label("SKILLS", 26, CREAM, 800)
+	var title := _label("SKILL TREE", 28, CREAM)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	_points_label = _label("SKILL POINTS  0", 16, AMBER, 700)
+	_points_label = _label("", 20, AMBER)
 	head.add_child(_points_label)
-	_cash_label = _label("CASH  $0", 16, TEAL, 700)
+	_cash_label = _label("", 16, MUTED)
 	head.add_child(_cash_label)
 	var close_btn := Button.new()
-	close_btn.text = "CLOSE  [K]"
+	close_btn.text = "CLOSE  [O]"
 	close_btn.pressed.connect(close)
 	head.add_child(close_btn)
 
-	_xp_label = _label("LEVEL 1    0 / 60 XP", 14, MUTED, 650)
-	body.add_child(_xp_label)
-	var bar := Control.new()
-	bar.custom_minimum_size = Vector2(420, 10)
-	body.add_child(bar)
-	var back := ColorRect.new()
-	back.color = Color("2A3342")
-	back.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bar.add_child(back)
-	_xp_fill = ColorRect.new()
-	_xp_fill.color = TEAL
-	_xp_fill.offset_right = 0
-	_xp_fill.offset_bottom = 10
-	bar.add_child(_xp_fill)
+	var progress := HBoxContainer.new()
+	progress.add_theme_constant_override("separation", 16)
+	body.add_child(progress)
+	_xp_label = _label("", 15, CREAM)
+	_xp_label.custom_minimum_size.x = 210.0
+	progress.add_child(_xp_label)
+	_xp_bar = ProgressBar.new()
+	_xp_bar.show_percentage = false
+	_xp_bar.custom_minimum_size.y = 10.0
+	_xp_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_xp_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_xp_bar.add_theme_stylebox_override("background", _plate(Color("2A3342"), Color("2A3342"), 0, 0))
+	_xp_bar.add_theme_stylebox_override("fill", _plate(TEAL, TEAL, 0, 0))
+	progress.add_child(_xp_bar)
 
-	_columns = HBoxContainer.new()
-	_columns.add_theme_constant_override("separation", 16)
-	_columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_child(_columns)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 16)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(columns)
 	for tree: Dictionary in Trees.TREES:
-		_columns.add_child(_make_column(tree))
+		columns.add_child(_make_branch(tree))
 
 	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 12)
+	foot.add_theme_constant_override("separation", 16)
 	body.add_child(foot)
 	_respec = Button.new()
 	_respec.text = "RESPEC   $%d" % Trees.RESPEC_CASH
 	_respec.pressed.connect(_try_respec)
 	foot.add_child(_respec)
-	var note := _label("Refunds every spent point. Perks unlock in order down each column.", 13, MUTED, 600)
-	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(note)
+	foot.add_child(_label("Gives back every spent point. Perks unlock from the top of each lane down.", 14, MUTED))
 
 	_toast = PanelContainer.new()
 	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -292,74 +294,89 @@ func _build() -> void:
 	_toast.offset_bottom = 96
 	_toast.visible = false
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var toast_style := StyleBoxFlat.new()
-	toast_style.bg_color = Color("1C2430")
-	toast_style.border_color = AMBER
-	toast_style.set_border_width_all(1)
-	toast_style.set_corner_radius_all(8)
-	toast_style.content_margin_left = 16
-	toast_style.content_margin_right = 16
-	toast_style.content_margin_top = 10
-	toast_style.content_margin_bottom = 10
-	_toast.add_theme_stylebox_override("panel", toast_style)
+	_toast.add_theme_stylebox_override("panel", _plate(Color("1C2430"), AMBER, 1, 12))
 	add_child(_toast)
 	var toast_col := VBoxContainer.new()
 	toast_col.add_theme_constant_override("separation", 2)
 	_toast.add_child(toast_col)
-	_toast_title = _label("LEVEL UP", 12, AMBER, 700)
-	_toast_detail = _label("", 18, CREAM, 750)
+	_toast_title = _label("LEVEL UP", 13, AMBER)
+	_toast_detail = _label("", 18, CREAM)
 	toast_col.add_child(_toast_title)
 	toast_col.add_child(_toast_detail)
 
-	_hint = _label("K  SKILLS", 13, MUTED, 650)
-	_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_hint.offset_left = -140
-	_hint.offset_right = -28
-	_hint.offset_top = -72
-	_hint.offset_bottom = -48
-	_hint.visible = false
-	add_child(_hint)
 
-
-func _make_column(tree: Dictionary) -> PanelContainer:
+func _make_branch(tree: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var style := StyleBoxFlat.new()
-	style.bg_color = SLATE
-	style.border_color = Color("3A4658")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 14
-	style.content_margin_right = 14
-	style.content_margin_top = 12
-	style.content_margin_bottom = 12
-	card.add_theme_stylebox_override("panel", style)
+	card.add_theme_stylebox_override("panel", _plate(SLATE, Color("2C3646"), 1, 14))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 6)
 	card.add_child(col)
-	col.add_child(_label(String(tree["title"]), 18, TEAL, 800))
-	col.add_child(_label(String(tree["blurb"]), 12, MUTED, 600))
-	for perk: Dictionary in tree["perks"]:
-		var id := String(perk["id"])
-		var button := Button.new()
-		button.text = String(perk["title"]).to_upper()
-		button.tooltip_text = String(perk["tip"])
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.pressed.connect(_try_unlock.bind(id))
-		col.add_child(button)
-		var tip := _label(String(perk["tip"]), 12, MUTED, 550)
-		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		col.add_child(tip)
-		_perk_buttons[id] = button
+	col.add_child(_label(String(tree["title"]), 20, TEAL))
+	col.add_child(_label(String(tree["blurb"]), 13, MUTED))
+	var lanes := HBoxContainer.new()
+	lanes.add_theme_constant_override("separation", 12)
+	lanes.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(lanes)
+	for lane: Dictionary in tree["lanes"]:
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 0)
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lanes.add_child(column)
+		column.add_child(_label(String(lane["title"]), 14, CREAM))
+		var first := true
+		for perk: Dictionary in lane["perks"]:
+			var link := ColorRect.new()
+			link.color = Color.TRANSPARENT if first else LINK
+			link.custom_minimum_size = Vector2(3, 6 if first else 12)
+			link.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			link.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			column.add_child(link)
+			column.add_child(_make_perk(perk))
+			if not first:
+				_links[String(perk["id"])] = link
+			first = false
 	return card
 
 
-func _label(text: String, size: int, color: Color, weight: int) -> Label:
+func _make_perk(perk: Dictionary) -> Button:
+	var id := String(perk["id"])
+	var button := Button.new()
+	button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(_try_unlock.bind(id))
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 1)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(col)
+	var title := _label("", 15, CREAM)
+	var tip := _label(String(perk["tip"]), 12, MUTED)
+	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(title)
+	col.add_child(tip)
+	_perk_buttons[id] = button
+	_perk_titles[id] = title
+	_perk_tips[id] = tip
+	return button
+
+
+func _plate(fill: Color, edge: Color, width: int, inset: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(6)
+	style.set_content_margin_all(inset)
+	return style
+
+
+func _label(text: String, size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("font_weight", weight)
 	return label
 
 

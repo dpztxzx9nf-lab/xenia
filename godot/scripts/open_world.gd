@@ -68,6 +68,7 @@ const TacticalCallouts := preload("res://scripts/comms/tactical_callouts.gd")
 const StealthKit := preload("res://scripts/stealth/stealth_kit.gd")
 const BallisticsManager := preload("res://scripts/ballistics/ballistics_manager.gd")
 const WorldHud := preload("res://scripts/hud/world_hud.gd")
+const FirstSteps := preload("res://scripts/hud/first_steps.gd")
 
 const PROTOCOL := 1
 const FOOTING_LAYER := 1 << 5  # The aim ray in orbit_camera.gd leaves this one out.
@@ -203,8 +204,6 @@ var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
 var holdouts: Node3D
-var run_skills: Node
-var run_skill_panel: CanvasLayer
 var _key_users: Array[Node] = []
 var _had_screen := false
 var raids: Node
@@ -228,6 +227,7 @@ var _skill_foundry := 0
 var _skill_seeded := false
 var _skill_public := false
 var hud: WorldHud
+var first_steps: Node  # Only for a new player.
 
 
 func _ready() -> void:
@@ -303,6 +303,9 @@ func _ready() -> void:
 		Net.send({"t": "fort_hello", "op": "fort_hello"})
 	DevMode.begin_open_world(self)
 	hud = WorldHud.boot(self)
+	first_steps = FirstSteps.boot(self)
+	if first_steps:
+		add_child(first_steps)
 	_culler = preload("res://scripts/world_gen/world_perf_culler.gd").boot(self, player)
 	add_child(_culler)
 	add_child(preload("res://scripts/hud/idle_layers.gd").new())
@@ -336,8 +339,6 @@ func _exit_tree() -> void:
 		Net.world_event.disconnect(_on_dedicated_event)
 	if skill_trees:
 		skill_trees.save()
-	if run_skills and run_skills.has_method("save"):
-		run_skills.save()
 	if player_bases and player_bases.has_method("save_state"):
 		player_bases.save_state()
 	DevMode.end_open_world()
@@ -505,7 +506,7 @@ func _furnish() -> void:
 	preload("res://scripts/fire_grid/fire_grid_system.gd").install(self, zone, player)
 	add_child(preload("res://scripts/siege_tactics/siege_tactics_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/aerial_gear/aerial_gear_manager.gd").boot(self, zone, player))
-	skill_trees = SkillTrees.new()
+	skill_trees = SkillTrees.boot(self, player)
 	add_child(skill_trees)
 	skill_panel = SkillPanel.new()
 	skill_panel.setup(self, skill_trees, player)
@@ -517,11 +518,6 @@ func _furnish() -> void:
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
 	player_bases = preload("res://scripts/player_bases/player_bases_manager.gd").boot(self, zone, player)
-	run_skills = preload("res://scripts/skill_tree/run_skill_tree.gd").boot(self, player)
-	add_child(run_skills)
-	run_skill_panel = preload("res://scripts/skill_tree/run_skill_panel.gd").new()
-	run_skill_panel.setup(self, run_skills, player)
-	add_child(run_skill_panel)
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
@@ -824,10 +820,9 @@ func _note_career() -> void:
 
 
 func _tick_skills() -> void:
-	if run_skills and run_skills.has_method("tick_world"):
-		run_skills.tick_world()
 	if skill_trees == null:
 		return
+	skill_trees.tick_world()
 	if not _skill_seeded:
 		_skill_seeded = true
 		_skill_raids = int(raids.get("completed")) if raids else 0
@@ -1037,8 +1032,8 @@ func _spawn_from(index: int) -> void:
 		var spot: Vector3 = zone.to_global(pack["at"] + Vector3(out.x, 0, out.y))
 		var down := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 30.0, spot - Vector3.UP * 20.0, 1)
 		var hit := space.intersect_ray(down)
-		# Only open ground will do, not a roof or a car.
-		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3:
+		# Only open ground will do, not a roof or a car, and nobody rises inside the walls of a base.
+		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3 or player_bases and player_bases.inside(zone.to_local(hit["position"])):
 			continue
 		var roll := randf()
 		var kind := Zombie.Kind.WALKER
@@ -1049,6 +1044,8 @@ func _spawn_from(index: int) -> void:
 		var id := _next_id
 		_next_id += 1
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())
+		if player_bases and player_bases.inside(zone.to_local(plan["at"])):
+			continue  # A sleeper picks its own bed.
 		_make_zombie(id, plan["at"], false, kind, plan["variant"] == Variants.CRAWLER, index, Variants.first_state(plan["variant"]), plan["yaw"])
 		pack["left"] += 1
 		return

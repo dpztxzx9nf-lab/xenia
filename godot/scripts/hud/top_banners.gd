@@ -6,7 +6,8 @@ extends Node
 ##   TopBanners.join(_banner, TopBanners.Row.EVENT)
 ##
 ## What passes by, from Row.RUN on, takes turns: only the latest is shown. The supply run's line steps
-## aside for whatever the player is in the middle of.
+## aside for whatever the player is in the middle of, and for a new player's first steps, which step
+## aside for the same.
 ##
 ## The compass is the first row. Without it (another mode, or a widget on its own in a check)
 ## nothing is moved, and every message stays where its owner put it.
@@ -16,7 +17,7 @@ const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 ## Top to bottom. What stays up comes first, so a passing message never pushes it about.
 enum Row {
 	COMPASS,
-	HOLDOUT, OBJECTIVE, JOB, NIGHT,
+	HOLDOUT, FIRST, OBJECTIVE, JOB, NIGHT,
 	BOSS, EXTRACT, RAID, VAULT, BREACH,
 	RUN, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT, KIT_NEWS,
 }
@@ -29,6 +30,7 @@ const CLOSES := 12.0  # How fast the column closes up when a row leaves it.
 const SEEN := 0.01
 const PAD := Vector2(16, 3)
 const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
+const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
 const PRESSING: Array[Row] = [Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH]
 
 static var _all: Array[Node] = []  # In the order of their rows.
@@ -171,9 +173,11 @@ static func _arrange(delta: float) -> void:
 static func _take_turns(up: Array[Node]) -> Array[Node]:
 	var latest: Node = null
 	var pressing := false
+	var new_here := up.any(func(one: Node) -> bool: return one.row == Row.FIRST)
 	for one in up:
 		pressing = pressing or one.row in PRESSING
-		if one.row < Row.RUN:
+	for one in up:
+		if one.row < Row.RUN or new_here and not pressing and one.row in ELSEWHERE:
 			continue
 		var words: String = one._heading()
 		if one._turn == 0 or words != one._words:
@@ -184,7 +188,7 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 			latest = one
 	var shown_now: Array[Node] = []
 	for one in up:
-		one._waits = one.row >= Row.RUN and one != latest or one.row == Row.OBJECTIVE and pressing
+		one._waits = one.row >= Row.RUN and one != latest or one.row in [Row.OBJECTIVE, Row.FIRST] and pressing or one.row == Row.OBJECTIVE and new_here
 		if one._waits:
 			one._leave()
 		else:
@@ -259,7 +263,7 @@ func _back() -> void:
 func _lay_plate() -> void:
 	if _plate == null:
 		return
-	_skin.bg_color.a = 0.8 if Settings.get_value("high_contrast") else 0.5
+	_skin.bg_color.a = 0.8 if row == Row.FIRST or Settings.get_value("high_contrast") else 0.5
 	var box := _box()
 	var wide := 0.0
 	var labels: Array = [banner] if banner is Label else banner.get_children()

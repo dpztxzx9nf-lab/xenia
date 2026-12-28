@@ -306,7 +306,7 @@ func use(i: int, down: bool) -> void:
 			_stand(Sites.landing_of(i), -Sites.gate_of(i).basis.z)
 			view.swing(i)
 		else:
-			_stand(Sites.exit_of(i), hatches[i].basis.z)
+			_stand(Sites.exit_of(i), Sites.look_of(i))
 			hatches[i].swing()
 		_play(_zone.to_local(_player.global_position) + Vector3.UP, -7.0)
 		hud.toast("Vault Hub  ·  %s gate" % Sites.STATIONS[i]["name"] if down else String(Sites.STATIONS[i]["name"]), Sites.tint_of(i))

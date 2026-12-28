@@ -166,7 +166,7 @@ func _check_milestones() -> void:
 	if raids:
 		raids.completed = 1
 		raids.claimed[0] = true
-	d.present(0.016)
+	d.present(Dressing.SCAN_EVERY)
 	ok("night siege unlocks", Cosmetics.is_unlocked("night_siege"))
 	ok("fifty zombies unlock", Cosmetics.is_unlocked("zombies_50"))
 	ok("a claimed supply drop unlocks", Cosmetics.is_unlocked("supply_drop"))
@@ -175,6 +175,14 @@ func _check_milestones() -> void:
 	ok("all five plaques are earned", Cosmetics.unlocked_count() == 5, Cosmetics.unlocked_count())
 	ok("a plaque is mounted by the gun rack", d.plaque_up("bunker_breach") or Cosmetics.is_unlocked("bunker_breach"))
 	ok("the matching gallery trim unlocks", Cosmetics.trim_unlocked("raid_badge") and Cosmetics.wear("raid_badge") and Cosmetics.equipped() == "raid_badge")
+	d.present(1.0)
+	var pin := p.player.humanoid._dst.get_node_or_null(^"MilestoneTrim") as BoneAttachment3D
+	ok("the worn trim is a pin on the chest bone", pin != null and pin.bone_name == "spine_03")
+	if pin:
+		var widest := 0.0
+		for part: MeshInstance3D in pin.find_children("*", "MeshInstance3D", true, false):
+			widest = maxf(widest, part.get_aabb().get_longest_axis_size())
+		ok("the pin is pin-sized", widest > 0.0 and widest < 0.05, widest)
 	ok("existing skins stay in the gallery list", load("res://scripts/zombie_progress.gd").SKINS.size() >= 15)
 
 

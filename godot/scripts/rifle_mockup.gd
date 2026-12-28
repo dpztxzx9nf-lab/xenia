@@ -49,12 +49,6 @@ const POINTS := {
 	"fire_axe": [Vector3(0.480, 0.0, 0.0)],
 }
 
-# Magazine base, and the direction the magazine slides into the grip.
-const PISTOL_MAGS := {
-	"glock": [Vector3(-0.038, -0.083, 0.0), Vector3(0.281, 0.960, 0.0)],
-	"deagle": [Vector3(0.0, -0.087, 0.0), Vector3(0.122, 0.993, 0.0)],
-}
-
 # Meshes that move, besides the body. Each file is <kind>_<part>.res.
 const PARTS := {
 	"m4": ["mag", "action", "handle"], "ak": ["mag", "action"], "scar": ["mag", "action"],
@@ -82,7 +76,6 @@ const SCULPT := {
 const SCULPT_STOCK := {"muzzle": ["muzzle", "flash_hider"], "stock": ["stock", "standard"], "mag": ["magazine", "standard"]}
 # Past this many metres the raised parts are smaller than a pixel or two, so they are not drawn.
 const SCULPT_RANGE := 28.0
-const ROCKET_HOLD := Vector3(0.300, 0.060, -0.030)
 # How far the revolver's cylinder rolls out, how far back its hammer goes, and how far its
 # trigger is pulled, in radians.
 const ROLL_OUT := -1.90
@@ -105,6 +98,7 @@ var preview_active := ""
 
 var _kind := ""
 var _mag: MeshInstance3D
+var _spent: Node3D  # The old magazine, while it falls.
 var _round: MeshInstance3D
 var _parts := {}
 var _since_shot := -1.0
@@ -122,6 +116,7 @@ var _magnifier: Node3D
 func show_kind(kind: String) -> void:
 	_kind = kind
 	_mag = null
+	_spent = null
 	_round = null
 	_parts.clear()
 	_since_shot = -1.0
@@ -159,8 +154,6 @@ func show_kind(kind: String) -> void:
 			set_meta(key, points[i])
 		elif has_meta(key):
 			remove_meta(key)
-	if PISTOL_MAGS.has(kind):
-		set_meta("pistol_mag_socket", PISTOL_MAGS[kind][0])
 	for key: String in ["grip_hold", "grip_rest"]:
 		if has_meta(key):
 			remove_meta(key)
@@ -171,6 +164,7 @@ func show_kind(kind: String) -> void:
 		if use_saved_build:
 			Mods.fit_melee(model, kind)
 		_dress_skin(model, kind, build)
+		_copy_magazine(model)
 		return
 	Attachments.fit(self, model, kind, build, _parts)
 	if build.has("mods"):
@@ -181,6 +175,19 @@ func show_kind(kind: String) -> void:
 		_rounds = _mag.get_node_or_null("Rounds")
 	_magnifier = model.get_node_or_null("Attachments/MagnifierMount/Magnifier")
 	_dress_skin(model, kind, build)
+	_copy_magazine(model)
+
+
+## A second magazine, so the empty one can fall while the hand brings the next.
+func _copy_magazine(model: Node3D) -> void:
+	if _mag == null:
+		return
+	_spent = _mag.duplicate()
+	_spent.name = "SpentMag"
+	_spent.hide()
+	model.add_child(_spent)
+	if _spent.has_node("Rounds"):
+		Attachments.show_rounds(_spent.get_node("Rounds"), 0.0)
 
 
 ## Shader skin only. The mesh, cuts, and attachment layout stay as they were.
@@ -308,7 +315,8 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 	_phase = phase
 	if phase >= 0.5:
 		loaded = true
-	pose_reload(phase)
+	if phase < 0.0:
+		_seat_load()
 	var gun: Dictionary = WeaponHandling.DEFS[_kind]
 	var moving := WeaponHandling.cycle(_kind, _since_shot)
 	var action := float(moving["action"])
@@ -326,8 +334,8 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 		handle = WeaponHandling.sample(steps["handle"], phase)
 		cover = WeaponHandling.sample(steps["cover"], phase)
 	elif gun.get("open_bolt", false):
-		# It fires from an open bolt, so the bolt waits at the back.
-		action = 1.0 - action
+		# It fires from an open bolt, so the bolt waits at the back until it runs dry.
+		action = 0.0 if dry else 1.0 - action
 	if _parts.has("action"):
 		(_parts["action"] as Node3D).transform = _action_pose(gun, action, lift)
 	if _parts.has("handle"):
@@ -362,24 +370,20 @@ func _pose_revolver(phase: float) -> void:
 	var hammer := next
 	var out := 0.0
 	var eject := 0.0
-	var load_from := 0.0
-	var fresh := true
+	var filled := true
 	if phase >= 0.0:
 		var steps := WeaponHandling.plan(_kind, dry)
 		out = WeaponHandling.sample(steps["swing"], phase)
 		eject = WeaponHandling.sample(steps["eject"], phase)
-		load_from = WeaponHandling.sample(steps["load"], phase)
-		fresh = phase < float(steps["hidden"][0]) or phase > float(steps["hidden"][1])
+		var bare: Array = steps["spent_cases"]
+		filled = phase < float(bare[0]) or phase > float(bare[1])
 		hammer = maxf(hammer * (1.0 - smoothstep(0.0, 0.07, phase)), WeaponHandling.sample(steps["cock"], phase))
 		next = 0.0
 	var crane := _turned(Vector3(0.0, Guns.CRANE.x, Guns.CRANE.y), Basis(Vector3.RIGHT, ROLL_OUT * out))
 	_put("crane", crane)
 	_put("cylinder", crane * _turned(Vector3(0.0, Guns.DRUM, 0.0), Basis(Vector3.RIGHT, TAU / 6.0 * next)))
 	_put("cases", crane * Transform3D(Basis.IDENTITY, Vector3(-0.034 * eject, 0.0, 0.0)))
-	(_parts["cases"] as Node3D).visible = fresh
-	(_parts["loader"] as Node3D).visible = phase > 0.49 and not fresh
-	var stow := 1.0 - smoothstep(0.48, 0.58, phase)
-	_put("loader", Transform3D(Basis.IDENTITY, Vector3(-0.080, -0.022, -0.012) * load_from + Vector3(-0.10, -0.18, -0.05) * stow) * crane)
+	(_parts["cases"] as Node3D).visible = filled
 	_put("hammer", _turned(Vector3(Guns.HAMMER_PIN.x, Guns.HAMMER_PIN.y, 0.0), Basis(Vector3.BACK, COCKED * hammer)))
 	var pull := 1.0 - smoothstep(0.16, 0.42, u) if _since_shot >= 0.0 else 0.0
 	_put("trigger", _turned(Vector3(Guns.TRIGGER_PIN.x, Guns.TRIGGER_PIN.y, 0.0), Basis(Vector3.BACK, PULL * pull)))
@@ -423,19 +427,28 @@ func recoil() -> Vector3:
 	return WeaponHandling.recoil(_kind, _since_shot) * Vector3(1.0, 1.0, _roll_side)
 
 
-## Where each hand is going: [from, to, how far]. A place is a point on the gun,
-## or "rest", "grip" or "belt", which only the body knows.
-func left_hand() -> Array:
-	if _phase < 0.0:
-		return ["rest", "rest", 0.0]
-	return _hand(WeaponHandling.plan(_kind, dry)["left"], "rest")
+## How far the firing hand has gone to the bolt after a shot, from 0 to 1.
+func bolt_reach() -> float:
+	return float(WeaponHandling.cycle(_kind, _since_shot)["right"]) if _phase < 0.0 else 0.0
 
 
-func right_hand() -> Array:
-	if _phase >= 0.0:
-		return _hand(WeaponHandling.plan(_kind, dry)["right"], "grip")
-	var reach := float(WeaponHandling.cycle(_kind, _since_shot)["right"])
-	return ["grip", _place("bolt") if reach > 0.0 else "grip", reach]
+## Metres to one unit of the model. The body's mirrored frame makes its own scale read back wrong.
+func _size() -> float:
+	return global_basis.x.length()
+
+
+## How far each moving part is from where it was modelled, in metres.
+func part_places() -> Dictionary:
+	var places := {}
+	var size := _size()
+	for part: String in ["action", "handle", "pump", "cover", "crane"]:
+		if _parts.has(part):
+			var at := (_parts[part] as Node3D).transform
+			at.origin *= size
+			places[part] = at
+	if _parts.has("cord_r"):
+		places["cord"] = Transform3D(Basis.IDENTITY, Vector3((1.0 - _drawn(_phase)) * (CORD_REST - Guns.NOCK), 0.0, 0.0) * size)
+	return places
 
 
 ## How far the fore-end has moved, for the hand holding it.
@@ -443,156 +456,33 @@ func pump_offset() -> Vector3:
 	return (_parts["pump"] as Node3D).position if _parts.has("pump") else Vector3.ZERO
 
 
-## Top of a pistol's slide, wherever it is now.
-func slide_point() -> Vector3:
-	return (_parts["action"] as Node3D).transform * (WeaponHandling.DEFS[_kind]["rack"] as Vector3)
-
-
-func _hand(track: Array, home: String) -> Array:
-	var move := WeaponHandling.hand(track, _phase, home)
-	return [_place(move[0]), _place(move[1]), move[2]]
-
-
-func _place(spot: Variant) -> Variant:
-	if not spot is String or spot in ["rest", "grip", "belt"]:
-		return spot
-	var gun: Dictionary = WeaponHandling.DEFS[_kind]
-	match String(spot):
-		"mag":
-			return _mag.transform * (gun["hold"] as Vector3)
-		"handle":
-			return (_parts["handle"] as Node3D).transform * (gun["handle"] as Vector3)
-		"bolt":
-			return (_parts["action"] as Node3D).transform * (gun["bolt"] as Vector3)
-		"latch":
-			return (_parts["cover"] as Node3D).transform * (gun["latch"] as Vector3)
-		"round":
-			if _kind == "crossbow":
-				return _round.position + Vector3(Guns.NOCK + 0.190, Guns.GROOVE - 0.004, -0.012)
-			return _round.position + (ROCKET_HOLD if _kind == "rpg" else Vector3(-0.030, -0.012, -0.004))
-		"cylinder":
-			return (_parts["crane"] as Node3D).transform * Vector3(0.043, Guns.DRUM - 0.010, -0.020)
-		"loader":
-			return (_parts["loader"] as Node3D).transform * Vector3(0.002, Guns.DRUM, 0.0)
-		"cord":
-			return Vector3(lerpf(CORD_REST, Guns.NOCK, _drawn(_phase)), Guns.GROOVE + 0.006, -0.035)
-	return "rest"
-
-
-## Move whatever leaves the weapon during a reload. A phase below zero seats it.
-func pose_reload(phase: float) -> void:
-	if PISTOL_MAGS.has(_kind):
-		pose_pistol_magazine(phase)
-	elif _mag:
-		_pose_magazine(phase)
-	elif _round:
-		_pose_round(phase)
-
-
-func _pose_magazine(phase: float) -> void:
-	_mag.visible = true
-	_mag.transform = Transform3D.IDENTITY
-	if phase < 0.0:
-		return
-	var gun: Dictionary = WeaponHandling.DEFS[_kind]
+## Put what is being loaded where the reload has it: in a hand, part way in, or on its way down.
+func hold_load(now: ReloadMotion.Moment) -> void:
 	var steps := WeaponHandling.plan(_kind, dry)
-	var gap := WeaponHandling.sample(steps["gap"], phase)
-	_mag.visible = phase < float(steps["hidden"][0]) or phase > float(steps["hidden"][1])
-	var out: Vector3 = gun["out"]
-	var rock := float(gun.get("rock", 0.0))
-	var pivot: Vector3 = gun.get("pivot", gun["hold"])
-	var returning := phase > float(steps["hidden"][0])
-	# A rocking magazine tips about its front lip before it drops. A straight one
-	# slides along the well, and only swings aside once it is clear.
-	var tip := rock * smoothstep(0.0, 0.42, gap)
-	var drop := smoothstep(0.30, 1.0, gap) if rock > 0.0 else gap
-	var clear := smoothstep(0.45, 1.0, gap)
-	if rock == 0.0:
-		tip = (-0.16 if returning else 0.10) * clear
-	# It travels to and from the belt with the hand.
-	var stow := WeaponHandling.sample(steps["stow"], phase)
-	var offset := out * drop + Vector3(0.0, 0.0, -0.045) * clear + Vector3(-0.16, -0.16, -0.05) * stow
-	var turn := Basis(Vector3.BACK, tip)
-	_mag.transform = Transform3D(turn, pivot + offset - turn * pivot)
+	var size := _size()
+	var piece: Node3D = _parts.get("loader", _mag if _mag else _round)
+	if piece:
+		piece.visible = now.load_shown
+		var on := Transform3D.IDENTITY
+		if _parts.has(steps["load_on"]):
+			on = (_parts[steps["load_on"]] as Node3D).transform
+		var seat: Vector3 = (steps["seat"] as Vector3) / size
+		var held := Transform3D(now.load.basis, now.load.origin / size)
+		piece.transform = on * Transform3D(Basis.IDENTITY, seat) * held * Transform3D(Basis.IDENTITY, (steps["origin"] as Vector3) / -size)
+	if _spent:
+		_spent.visible = now.spent_shown
+		_spent.transform = Transform3D(now.spent.basis, now.spent.origin / size)
 
 
-func _pose_round(phase: float) -> void:
-	if _kind == "rpg":
-		_round.visible = loaded if phase < 0.0 else phase > 0.33
-		_round.position = Vector3.ZERO
-		if phase >= 0.0:
-			var mouth := Vector3(0.330, 0.0, 0.0)
-			var up := smoothstep(0.34, 0.54, phase)
-			_round.position = Vector3(0.12, -0.42, -0.20).lerp(mouth, up) - mouth * smoothstep(0.55, 0.73, phase)
-		return
-	if _kind == "crossbow":
-		# Laid in ahead of the latch, then slid back until the string sits in its nock.
-		var steps := WeaponHandling.plan(_kind, dry)
-		_round.visible = loaded if phase < 0.0 else phase > float(steps["hidden"][1])
-		_round.position = Vector3.ZERO
-		if phase >= 0.0:
-			var left := WeaponHandling.sample(steps["load"], phase)
-			_round.position = Vector3(0.100 * smoothstep(0.0, 0.6, left), 0.050 * smoothstep(0.55, 1.0, left), 0.0) \
-				+ Vector3(-0.16, -0.42, -0.15) * (1.0 - smoothstep(0.555, 0.69, phase))
-		return
-	_round.visible = false
-	if phase < 0.0:
-		return
-	var gun: Dictionary = WeaponHandling.DEFS[_kind]
-	var loads: Array = WeaponHandling.plan(_kind, dry)["loads"]
-	var turn := (phase - float(loads[0])) / float(loads[1])
-	var u := clampf(turn - floorf(turn), 0.0, 1.0)
-	var inside := turn >= 0.0 and turn < float(loads[2])
-	var target: Vector3
-	var low: Vector3
-	if gun.has("port"):
-		target = gun["port"]
-		low = target + Vector3(-0.050, -0.110, -0.035)
-	else:
-		target = gun["breech"]
-		low = target + Vector3(-0.020, 0.070, -0.060)
-	if not inside:
-		_round.position = low
-		return
-	_round.visible = u > 0.10 and u < 0.80
-	var push := Vector3(0.045, 0.0, 0.0) if gun.has("port") else Vector3(0.0, -0.022, 0.0)
-	_round.position = low.lerp(target, smoothstep(0.10, 0.56, u) * (1.0 - smoothstep(0.82, 1.0, u))) + push * smoothstep(0.56, 0.76, u) * (1.0 - smoothstep(0.82, 1.0, u))
-
-
-func _pistol_mag_insert_amount(phase: float) -> float:
-	return smoothstep(0.63, Weapons.GLOCK_MAG_SEATED if _kind == "glock" else 0.81, phase)
-
-
-func pistol_mag_offset(phase: float) -> Vector3:
-	if not PISTOL_MAGS.has(_kind):
-		return Vector3.ZERO
-	var slide: Vector3 = PISTOL_MAGS[_kind][1]
-	if phase < 0.44:
-		return slide * (-0.25 * smoothstep(0.12, 0.34, phase))
-	var gap := 1.0 - _pistol_mag_insert_amount(phase)
-	var approach := smoothstep(0.50, 0.63, phase)
-	# The new magazine is briefly visible below the grip, then moves up into its
-	# seat. It is in line with the grip before its top reaches the opening.
-	var aside := smoothstep(0.62, 1.0, gap)
-	var lateral := 0.12 if _kind == "glock" else 0.067
-	return slide * (-(0.34 - 0.05 * approach) * gap) + Vector3(-0.05 * (1.0 - approach), 0.0, lateral) * aside
-
-
-func pose_pistol_magazine(phase: float) -> void:
-	if not is_instance_valid(_mag):
-		return
-	_mag.visible = phase < 0.38 or phase > 0.56
-	if phase < 0.0 or phase > 0.99:
+## Everything that is loaded is in its place, or not there while the weapon has none.
+func _seat_load() -> void:
+	if _spent:
+		_spent.hide()
+	if _parts.has("loader"):
+		(_parts["loader"] as Node3D).hide()
+	if _mag:
+		_mag.show()
 		_mag.transform = Transform3D.IDENTITY
-		return
-	var tilt := 0.0 if phase < 0.44 else -0.24 * smoothstep(0.62, 1.0, 1.0 - _pistol_mag_insert_amount(phase))
-	_place_magazine(get_meta("pistol_mag_socket"), pistol_mag_offset(phase), tilt)
-
-
-# Magazine meshes sit in weapon space, so turn them about their seat.
-func _place_magazine(seat: Vector3, offset: Vector3, tilt: float) -> void:
-	if mirrored:
-		offset.z = -offset.z
-	var turn := Basis(Vector3.BACK, tilt)
-	_mag.transform = Transform3D(turn, seat + offset - turn * seat)
-
+	elif _round:
+		_round.visible = loaded and _kind in ["rpg", "crossbow"]
+		_round.transform = Transform3D.IDENTITY

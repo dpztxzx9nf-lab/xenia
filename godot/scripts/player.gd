@@ -53,7 +53,6 @@ const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const GrappleWinch := preload("res://scripts/grapple_winch.gd")
 const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 const StanceHud := preload("res://scripts/stance_hud.gd")
-const RunSkills := preload("res://scripts/skill_tree/run_skill_tree.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
 
 signal hit_damage(amount: float, tint: Color)
@@ -642,6 +641,15 @@ func empty_gun() -> String:
 
 func reload_phase() -> float:
 	return clampf(1.0 - _reload_left / reload_time(), 0.0, 1.0) if _reloading else -1.0
+
+
+## The same for the frame being drawn. The reload only counts down with the physics, and drawn
+## at that rate the hands would stutter on a faster screen.
+func shown_reload_phase() -> float:
+	if not _reloading:
+		return -1.0
+	var early := (1.0 - Engine.get_physics_interpolation_fraction()) * get_physics_process_delta_time()
+	return clampf(1.0 - (_reload_left + early) / reload_time(), 0.0, 1.0)
 
 
 const ROCKET_DENT := 7.0  # An engine takes a rocket this many times harder than a bullet as strong.
@@ -1610,9 +1618,9 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 
 func _apply_kick(gun: Dictionary) -> void:
 	if humanoid and humanoid.has_method("kick"):
-		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * RunSkills.modifier("recoil_mult"))
+		humanoid.kick(float(gun["kick"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult"))
 	if camera_rig and camera_rig.has_method("add_recoil"):
-		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult") * RunSkills.modifier("recoil_mult")
+		var view_kick := float(gun["recoil"]) * WeaponBuild.recoil_scale(weapon) * loot_recoil_scale() * SkillTrees.modifier("recoil_mult")
 		var recovery := float(gun["recover"])
 		shot_side = randf_range(-1.0, 1.0)
 		camera_rig.add_recoil(view_kick, shot_side * 0.35 * view_kick, recovery, WeaponHandling.feel(weapon))
@@ -2138,7 +2146,7 @@ func _physics_process(delta: float) -> void:
 		var tech_owns_drop: bool = movement_tech != null and movement_tech.camera_drop > 0.04
 		camera_rig.set_framing(pose_crouch and not proning and not tech_owns_drop, aiming_pose, tactical and sprinting)
 		if movement_tech and camera_rig.has_method("set_move_tech"):
-			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll)
+			camera_rig.set_move_tech(movement_tech.camera_drop, movement_tech.camera_roll, movement_tech.fov_dip)
 		if stealth and stealth.is_prone() and camera_rig.has_method("set_move_tech"):
 			camera_rig.set_move_tech(StealthStance.EYE_PRONE, 0.0)
 

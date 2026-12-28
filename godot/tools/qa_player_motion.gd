@@ -1,14 +1,17 @@
 extends Node3D
 ## Drives the real player through every move with the real keys and measures the body as it is drawn:
 ## how far a planted foot drags, how sharply any joint jumps, how deep the soles sink, and how far
-## the weapon drifts from the hand. Fails on sliding feet or a weapon out of hand.
+## the weapon drifts from the hand. Fails on sliding feet, a weapon out of hand or a view that shakes.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 144 --path godot res://tools/qa_player_motion.tscn -- --no-signin
-## Add --film=DIR (with a display) for pictures of each move, and --only=NAME for one of them.
+## Add --film=DIR (with a display) for pictures of each move, and --only=NAME for one of them,
+## --gun=NAME for another weapon, and --dry to reload it from empty.
 
 const SIDE := 0.02
 const DRAG_MOST := 0.08  # Metres that a planted foot slides in a step, on average.
 const GUN_MOST := 0.08  # Metres between a hand and the grip it holds.
 const HOLD_MOST := 0.25  # Metres from a wrist to the ladder it holds.
+const ZOOM_SHAKE_MOST := 0.5  # Degrees the zoom goes one way in a frame and back in the next.
+const EYE_SHAKE_MOST := 0.03  # Metres, the same for the height of the camera over the feet.
 const KEYS: Array[String] = ["move_forward", "move_back", "move_left", "move_right", "sprint", "crouch", "jump", "dive", "weapon_aim", "attack"]
 const BONES: Array[String] = ["pelvis", "spine_01", "spine_03", "neck_01", "Head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"]
 const FILM_SIZE := Vector2i(360, 420)
@@ -34,6 +37,9 @@ const MOVES := {
 	"drop": ["m4", 2.0, [[0.1, ":drop"]]],
 	"slide": ["m4", 2.8, [[0.1, "+move_forward"], [0.1, "+sprint"], [0.8, "+crouch"], [0.88, "-crouch"], [2.4, "-sprint"], [2.4, "-move_forward"]]],
 	"slide_cancel": ["m4", 2.2, [[0.1, "+move_forward"], [0.1, "+sprint"], [0.8, "+crouch"], [0.88, "-crouch"], [1.2, "+crouch"], [1.25, "-crouch"], [2.0, "-sprint"], [2.0, "-move_forward"]]],
+	"slide_fire": ["m4", 2.8, [[0.1, "+move_forward"], [0.1, "+sprint"], [0.8, "+crouch"], [0.88, "-crouch"], [1.0, "+attack"], [1.6, "-attack"], [2.4, "-sprint"], [2.4, "-move_forward"]]],
+	"slide_aim": ["m4", 2.8, [[0.1, "+move_forward"], [0.1, "+sprint"], [0.8, "+crouch"], [0.88, "-crouch"], [1.0, "+weapon_aim"], [1.5, "-weapon_aim"], [2.4, "-sprint"], [2.4, "-move_forward"]]],
+	"slide_slope": ["m4", 2.8, [[0.1, "+move_forward"], [0.1, "+sprint"], [0.75, ":slope"], [0.8, "+crouch"], [0.88, "-crouch"], [2.4, "-sprint"], [2.4, "-move_forward"]]],
 	"dive": ["m4", 3.6, [[0.1, "+move_forward"], [0.1, "+sprint"], [0.8, "+crouch"], [1.1, "-crouch"], [1.2, "-sprint"], [1.2, "-move_forward"], [2.6, "+jump"], [2.7, "-jump"]]],
 	"prone": ["m4", 4.0, [[0.2, "+crouch"], [0.5, "-crouch"], [0.55, "+crouch"], [0.6, ":prone"], [1.3, "+move_forward"], [2.7, "-move_forward"], [2.7, "-crouch"], [3.2, "+jump"], [3.3, "-jump"]]],
 	"prone_empty": ["", 3.0, [[0.2, ":prone"], [0.7, "+move_forward"], [2.2, "-move_forward"], [2.4, "+jump"], [2.5, "-jump"]]],
@@ -73,6 +79,7 @@ var angle := 90.0
 var far := 4.1
 var every := 0.0
 var gun := ""
+var _dry := false  # Reload from empty.
 var _props: Array[Node3D] = []
 var _turn := 0.0
 var _turn_left := 0.0
@@ -105,6 +112,7 @@ func _ready() -> void:
 			gun = arg.trim_prefix("--gun=")
 		elif arg.begins_with("--tint="):
 			Boot.player_tint = arg.trim_prefix("--tint=")
+	_dry = "--dry" in OS.get_cmdline_user_args()
 	Boot.flat_world = true
 	Boot.camera_first_person = "--first" in OS.get_cmdline_user_args()
 	_block(Vector3(0, -0.5, 0), Vector3(200, 1, 200))
@@ -148,10 +156,13 @@ func _ready() -> void:
 	var failed := 0
 	for title: String in report:
 		var made: Dictionary = report[title]
-		var slides: bool = title not in ["slide", "slide_cancel", "dive", "prone", "prone_empty", "downed", "turn", "flick"]
+		var slides: bool = title not in ["slide", "slide_cancel", "slide_fire", "slide_aim", "slide_slope", "dive", "prone", "prone_empty", "downed", "turn", "flick"]
 		if made["loose"][0] > HOLD_MOST:
 			failed += 1
 			print("FAIL  ", title, ": the hands are not on it")
+		if made["zoom"][0] > ZOOM_SHAKE_MOST or made["eye"][0] > EYE_SHAKE_MOST:
+			failed += 1
+			print("FAIL  ", title, ": the view shakes, zoom ", made["zoom"], " height ", made["eye"])
 		if slides and not made["drag"].is_empty() and made["drag"][1] > DRAG_MOST or made["gun"][0] > GUN_MOST:
 			failed += 1
 			print("FAIL  ", title)
@@ -242,7 +253,7 @@ func _do(what: String) -> void:
 		":flick":
 			rig.yaw -= 1.6
 		":reload":
-			player._ammo[player.weapon]["mag"] = 3
+			player._ammo[player.weapon]["mag"] = 0 if _dry else mini(3, int(Weapons.spec(player.weapon)["mag"]) - 1)
 			player._start_reload()
 		":down":
 			player.go_down()
@@ -313,11 +324,13 @@ func _reset(weapon: String) -> void:
 
 
 func _run(title: String) -> void:
-	var plan: Array = MOVES[title]
+	var plan: Array = MOVES[title].duplicate()
+	if title == "reload" and gun != "":
+		plan[1] = float(Weapons.spec(gun)["reload"]) + 0.6
 	await _reset(gun if gun != "" and plan[0] != "" else plan[0])
 	var steps: Array = plan[2].duplicate()
 	var t := 0.0
-	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0]}
+	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0], "zoom": [0.0, 0.0], "eye": [0.0, 0.0]}
 	_last.clear()
 	var shot_at := 0.0
 	var shots: Array[Image] = []
@@ -336,12 +349,12 @@ func _run(title: String) -> void:
 			shot_at += gap
 			shots.append(await _shoot())
 	var made := {}
-	for key: String in ["snap", "sink", "gun", "hip", "support", "loose"]:
+	for key: String in ["snap", "sink", "gun", "hip", "support", "loose", "zoom", "eye"]:
 		made[key] = _seen[key]
 	var drags: Array = _seen["drag"]
 	made["drag"] = [snappedf(drags.max(), 0.001), snappedf(drags.reduce(func(a: float, b: float) -> float: return a + b) / drags.size(), 0.001)] if not drags.is_empty() else []
 	report[title] = made
-	print("%-14s snap %5.1f deg @%.2f %-11s drag %s  sink %.3f @%.2f  gun %.3f @%.2f  left hand %.3f @%.2f  hip %.3f @%.2f" % [title, _seen["snap"][0], _seen["snap"][1], _seen["snap"][2], made["drag"], _seen["sink"][0], _seen["sink"][1], _seen["gun"][0], _seen["gun"][1], _seen["support"][0], _seen["support"][1], _seen["hip"][0], _seen["hip"][1]])
+	print("%-14s snap %5.1f deg @%.2f %-11s drag %s  sink %.3f @%.2f  gun %.3f @%.2f  left hand %.3f @%.2f  hip %.3f @%.2f  zoom %.2f  eye %.3f" % [title, _seen["snap"][0], _seen["snap"][1], _seen["snap"][2], made["drag"], _seen["sink"][0], _seen["sink"][1], _seen["gun"][0], _seen["gun"][1], _seen["support"][0], _seen["support"][1], _seen["hip"][0], _seen["hip"][1], _seen["zoom"][0], _seen["eye"][0]])
 	if view and not shots.is_empty():
 		var across := 10
 		var down := ceili(shots.size() / float(across))
@@ -385,6 +398,17 @@ func _top(key: String, value: float, t: float, what := "") -> void:
 		_seen[key] = [snappedf(value, 0.001), snappedf(t, 0.01), what] if what != "" else [snappedf(value, 0.001), snappedf(t, 0.01)]
 
 
+## Notes how far a value went one way since the last frame, when it had gone the other way before.
+func _shaken(key: String, value: float, t: float) -> void:
+	var step := value - float(_last.get(key, value))
+	var before := float(_last.get(key + "_step", 0.0))
+	if step * before < 0.0:
+		_top(key, minf(absf(step), absf(before)), t)
+	if step != 0.0:
+		_last[key + "_step"] = step
+	_last[key] = value
+
+
 ## The body as the renderer will draw it this frame, not where the physics left it.
 func _measure(t: float, delta: float) -> void:
 	var body: Node3D = player.humanoid
@@ -395,6 +419,8 @@ func _measure(t: float, delta: float) -> void:
 		for hand: String in ["hand_l", "hand_r"]:
 			var spot: Vector3 = player.traversal.to_local(body._bone_pos(hand))
 			_top("loose", absf(spot.z), t)
+	_shaken("zoom", (rig.camera as Camera3D).fov, t)
+	_shaken("eye", (rig.camera as Camera3D).get_global_transform_interpolated().origin.y - root.origin.y, t)
 	var now := {}
 	for title in BONES:
 		now[title] = bones.get_bone_pose_rotation(bones.find_bone(title)).normalized()

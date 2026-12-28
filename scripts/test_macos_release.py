@@ -98,16 +98,22 @@ class MacReleaseTests(unittest.TestCase):
         self.assertNotIn("Launcher-aabbccdd", updated)
         self.assertIn("Xenia-Windows-aabbccdd-11223344.zip", updated)
         self.assertEqual(publisher.render_macos_download(updated, image), updated)
+        self.assertEqual(publisher.render_macos_download(updated, "Xenia-macOS-Launcher-eeff0011-11223344.zip"), updated)
 
     def test_unsigned_build_never_replaces_a_notarized_one(self):
         live = {"sequence": publisher.NOTARIZED_SEQUENCE + 101, "tree": "00000000"}
         with patch.object(publisher, "release_ids", return_value=("aabbccdd", "1" * 40)), \
-                patch.object(publisher, "live_manifest", return_value=live), \
+                patch.object(publisher, "live_manifest", return_value=(live, '"1"')), \
                 patch.object(publisher, "export_game") as export, \
                 patch.object(publisher.publisher, "s3", return_value=(404, b"")) as request:
             publisher.main()
         export.assert_not_called()
         self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_manifest_changed_meanwhile_is_kept(self):
+        with patch.object(publisher.publisher, "s3_versioned", return_value=(412, b"", None)) as request:
+            self.assertFalse(publisher.put_manifest(b"envelope", '"1"'))
+        self.assertEqual(request.call_args.kwargs["if_match"], '"1"')
 
     def test_identity_must_belong_to_the_team(self):
         listing = (

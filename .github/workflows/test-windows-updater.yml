@@ -64,6 +64,8 @@ jobs:
           key: godot-${{ env.GODOT_VERSION }}-macos-with-templates
       - name: Install Godot 4.8
         run: ./scripts/macos-updater/install-godot.sh
+      - name: Check that the game loads and starts
+        run: python3 scripts/check-game.py
       - name: Build and open the Mac app without production credentials
         run: python3 scripts/test_macos_app.py "$RUNNER_TEMP/macos-app"
       - uses: actions/upload-artifact@v4

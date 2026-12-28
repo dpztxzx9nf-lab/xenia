@@ -185,6 +185,9 @@ MAC_CHOICE = re.compile(r'<div class="mac-choice">.*?</div>', re.DOTALL)
 def render_macos_download(text, filename):
     """Add or refresh the Mac button beside the Windows button; leave the Windows button alone."""
     block = mac_block(filename)
+    current = MAC_CHOICE.search(text)
+    if current and ".dmg" in current.group(0) and not MAC_DMG.fullmatch(filename):
+        return text  # An unsigned zip never takes the button back from a notarized image.
     how = ('open it, and drag <span class="key">Xenia.app</span> onto Applications. ' if MAC_DMG.fullmatch(filename)
            else 'open the zip, and move <span class="key">Xenia.app</span> to Applications. ')
     mac_step = ('<li class="mac-step">On a Mac, click <span class="key">Download for Mac (Apple Silicon &amp; Intel)</span>, '
@@ -306,7 +309,9 @@ def publish_notarized():
     version, tree = release_ids()
     status, marker = publisher.s3("GET", NOTARIZED_MARKER)
     published = marker.decode().split() if status == 200 else []
-    if len(published) == 2 and published[0] == tree and MAC_DMG.fullmatch(published[1]):
+    latest_mac, _ = live_manifest()
+    if (notarized_live(latest_mac) and len(published) == 2 and published[0] == tree
+            and MAC_DMG.fullmatch(published[1])):
         point_pages(published[1])
         print("notarized macOS download already matches this game")
         return
@@ -314,7 +319,6 @@ def publish_notarized():
     if attempt > 99:
         raise SystemExit("too many attempts of one workflow run")
     sequence = NOTARIZED_SEQUENCE + run * 100 + attempt
-    latest_mac = live_manifest()
     if latest_mac and sequence <= latest_mac["sequence"]:
         raise SystemExit("stale macOS release workflow refused")
     # Signatures carry a timestamp, so a retry never makes the same bytes. Name each try by itself.
@@ -329,7 +333,15 @@ def publish_notarized():
         )
     publisher.put_immutable(raw)
     publisher.put_immutable(image, "application/x-apple-diskimage")
-    publisher.s3("PUT", MAC_LATEST_KEY, envelope, "application/octet-stream", "no-cache, max-age=0, must-revalidate")
+    # The ad-hoc publisher may have put a newer zip live while Apple checked this build.
+    for _ in range(5):
+        latest_mac, etag = live_manifest()
+        if latest_mac and sequence <= latest_mac["sequence"]:
+            raise SystemExit("stale macOS release workflow refused")
+        if put_manifest(envelope, etag):
+            break
+    else:
+        raise SystemExit("the macOS update manifest kept changing")
     point_pages(image.name)
     publisher.s3("PUT", NOTARIZED_MARKER, f"{tree}\n{image.name}\n".encode(), "text/plain")
     print("published", image.name, digest(image))
@@ -341,15 +353,23 @@ def notarized_live(manifest):
 
 
 def live_manifest():
-    status, body = publisher.s3("GET", MAC_LATEST_KEY)
-    return verify_macos_manifest(body) if status == 200 else None
+    """The live release and the ETag of its manifest, or (None, None) before the first one."""
+    status, body, etag = publisher.s3_versioned("GET", MAC_LATEST_KEY)
+    return (verify_macos_manifest(body), etag) if status == 200 else (None, None)
+
+
+def put_manifest(envelope, replaces):
+    """Put a release live only if the manifest it was checked against is still the live one."""
+    status, _, _ = publisher.s3_versioned("PUT", MAC_LATEST_KEY, envelope, "application/octet-stream",
+                                          "no-cache, max-age=0, must-revalidate", if_match=replaces)
+    return status != 412
 
 
 def main():
     version, tree = release_ids()
     status, marker = publisher.s3("GET", MARKER)
     published = marker.decode().split() if status == 200 else []
-    latest_mac = live_manifest()
+    latest_mac, _ = live_manifest()
     if notarized_live(latest_mac):
         print("a notarized macOS release is live; leaving it to the macOS workflow")
         return
@@ -386,10 +406,10 @@ def main():
         filename = f"Xenia-macOS-Launcher-{version}-{tree[:8]}-{os.environ.get('GITHUB_RUN_ID', 'rebuild')}.zip"
         bundle = bundle.rename(bundle.with_name(filename))
         publisher.put_immutable(bundle)
-    if notarized_live(live_manifest()):
-        print("a notarized macOS release went live meanwhile; keeping it")
+    latest_mac, etag = live_manifest()
+    if notarized_live(latest_mac) or not put_manifest(envelope, etag):
+        print("another macOS release went live meanwhile; keeping it")
         return
-    publisher.s3("PUT", MAC_LATEST_KEY, envelope, "application/octet-stream", "no-cache, max-age=0, must-revalidate")
     point_pages(filename)
     publisher.s3("PUT", MARKER, f"{tree}\n{filename}\n".encode(), "text/plain")
     print("published", filename, digest(bundle))

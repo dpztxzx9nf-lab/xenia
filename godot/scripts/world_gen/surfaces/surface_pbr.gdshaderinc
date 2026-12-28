@@ -17,7 +17,7 @@ const int SURFACE_ASPHALT = 3;
 const int SURFACE_BRICK = 8;
 const int SURFACE_SIDING = 9;
 const int SURFACE_SHINGLE = 10;
-const int SURFACE_ROOF_METAL = 11;
+const int SURFACE_METAL_ROOF = 11;
 const int SURFACE_SLABS = 12;
 const int SURFACE_STUCCO = 13;
 const int SURFACE_CANVAS = 14;
@@ -90,7 +90,7 @@ void surface_built(int kind, vec3 spot, vec3 n, float px, inout vec3 paint, inou
 		float at = along + mod(row, 2.0) * 0.15;
 		paint *= mix(1.0, 0.87 + 0.26 * surface_dice(vec3(row, floor(at / 0.30), 4.0)), 1.0 - smoothstep(0.03, 0.10, px));
 		paint *= 1.0 - 0.4 * max(surface_line(down, 0.14, 0.006, px), surface_line(at, 0.30, 0.003, px));
-	} else if (kind == SURFACE_ROOF_METAL && !flat_lying) {
+	} else if (kind == SURFACE_METAL_ROOF && !flat_lying) {
 		float seam = surface_line(along, 0.42, 0.010, px);
 		paint *= (1.0 - 0.35 * seam) * (1.0 + 0.18 * surface_line(along + 0.018, 0.42, 0.008, px));
 		rough = 0.62;

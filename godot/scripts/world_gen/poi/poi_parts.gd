@@ -472,12 +472,17 @@ static func planter(b: PoiBuilder, x: float, z: float, wide := 2.4, deep := 1.2,
 	var count := maxi(roundi(wide / 0.8), 1)
 	for k in count:
 		var px := lerpf(-wide * 0.5 + 0.45, wide * 0.5 - 0.45, 0.5 if count == 1 else float(k) / (count - 1))
-		b.turned([Vector2(0.2, 0), Vector2(0.44, 0.3), Vector2(0.26, 0.6), Vector2(0, 0.7)], 6, [P.LEAF], Vector3(px, 0.58, 0))
-		for n in 3:
-			var out := Vector2.from_angle(n * 2.1 + k) * 0.28
-			b.box(Vector3(px + out.x, 1.1, out.y), Vector3(0.14, 0.12, 0.14), flowers)
+		b.grown(&"bush", k % 2, Vector3(px, 0.56, 0), k * 2.1, 0.62)
+		for n in 5:
+			var out := Vector2.from_angle(n * 1.26 + k) * (0.2 + 0.08 * (n % 2))
+			flower(b, Vector3(px + out.x, 1.02 + 0.07 * (n % 3), out.y), flowers)
 	b.use(was)
 	b.pop()
+
+
+## Petals cupped round a pale heart.
+static func flower(b: PoiBuilder, at: Vector3, tint: Color) -> void:
+	b.turned([Vector2(0.015, -0.05), Vector2(0.075, 0.015), Vector2(0.03, 0.0), Vector2(0, 0.03)], 5, [tint, tint.lightened(0.15), P.MUSTARD], at)
 
 
 ## A shade tree standing in a square of open soil.
@@ -485,9 +490,9 @@ static func tree(b: PoiBuilder, x: float, z: float, size := 1.0) -> void:
 	var y := b.ground(x, z)
 	b.push(x, y, z)
 	b.solid_box(Vector3(0, 1.2 * size, 0), Vector3(0.45, 2.6 * size, 0.45))
-	b.turned([Vector2(0.36, -0.6), Vector2(0.22, 2.7)], 6, [P.TIMBER_DARK], Vector3.ZERO, Basis.from_scale(Vector3.ONE * size))
-	b.turned([Vector2(0, 1.9), Vector2(1.9, 2.6), Vector2(2.3, 3.8), Vector2(1.5, 5.0), Vector2(0, 5.6)], 7, [P.LEAF], Vector3.ZERO, Basis.from_scale(Vector3.ONE * size))
-	b.turned([Vector2(0, 0), Vector2(1.2, 0.5), Vector2(1.1, 1.5), Vector2(0, 2.1)], 6, [P.LEAF.lightened(0.14)], Vector3(0.7, 3.9, 0.5) * size, Basis.from_scale(Vector3.ONE * size))
+	# Which way it grew comes from where it stands, so no two neighbours match.
+	var dice := PlantShapes.dice_at(b.at.origin.x, b.at.origin.z)
+	b.grown(&"oak", PlantShapes.variant_at(&"oak", dice), Vector3.ZERO, posmod(dice, 628) * 0.01, size)
 	b.pop()
 
 

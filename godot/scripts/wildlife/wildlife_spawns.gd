@@ -130,7 +130,8 @@ static func _treetops(field: WorldField, middle: Vector2, size: float) -> Array[
 	for kind: StringName in [&"pine", &"oak"]:
 		for tree: Transform3D in grown.get(kind, []):
 			if tops.size() < 3:
-				tops.append(tree * (Vector3(0, 9.5, 0) if kind == &"pine" else Vector3(0.7, 6.97, 0.4)) + Vector3(middle.x, 0, middle.y))
+				var variant := PlantShapes.variant_at(kind, PlantShapes.dice_at(middle.x + tree.origin.x, middle.y + tree.origin.z))
+				tops.append(tree * PlantShapes.perch(kind, variant) + Vector3(middle.x, 0, middle.y))
 	return tops
 
 

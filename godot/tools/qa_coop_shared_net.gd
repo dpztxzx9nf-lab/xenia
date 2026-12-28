@@ -179,6 +179,7 @@ func _holdout() -> void:
 		if number == 1:
 			await ticks(30)
 			ok("the zombies are in the world's own updates", held.all(func(id: int) -> bool: return _server._zombies.has(id)))
+			ok("and everybody knows which they are", _friend.holdouts[0][5].size() == held.size(), _friend.holdouts[0])
 			ok("and hunt whoever holds it", held.all(func(id: int) -> bool: return _server._zombies[id].player in [rec(_owner)["body"], rec(_friend)["body"]]))
 		for i in 900:
 			rec(_owner)["health"] = 100.0
@@ -194,6 +195,10 @@ func _holdout() -> void:
 	ok("never more zombies than an update can hold", most <= Holdouts.ROOM + 1, most)
 	await ticks(220)
 	ok("then the generator is quiet again", rules.rows.is_empty() and _friend.holdouts.is_empty(), _friend.holdouts)
+	# Others of the town may have got them while nobody was looking after their health.
+	for guest: Guest in [_owner, _friend]:
+		rec(guest)["health"] = 100.0
+		rec(guest)["downed"] = false
 	put(_owner, at + Vector3(1.5, 0, 0))
 	_owner.say("ow_hold", {"do": "start", "i": site})
 	await ticks(90)

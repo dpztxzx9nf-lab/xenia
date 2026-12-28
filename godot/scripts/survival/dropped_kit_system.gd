@@ -361,7 +361,8 @@ func accept(from: int, data: Dictionary) -> void:
 			if _has_last_word() and _rows.has(id):
 				_hand_over(from, id, data)
 			elif _has_last_word():
-				_send({"do": "no", "id": id, "why": "gone"}, from)
+				# A kit too big for the relay was never announced, so its owner has to hear that.
+				_send({"do": "no", "id": id, "why": "gone" if _gone.has(id) else "unknown"}, from)
 		"got":
 			if not _rows.has(id) or not _asked.has(id):
 				return

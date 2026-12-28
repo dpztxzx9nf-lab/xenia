@@ -64,7 +64,8 @@ func tick(delta: float, spots: Array) -> bool:
 	_wait = THINK
 	for i: int in rows.keys():
 		_tend(i, step, spots)
-	var now := JSON.stringify(rows.keys().map(func(i: int) -> Array: return [i, rows[i]["phase"], rows[i]["wave"], left_of(i)]))
+	# Who they are counts as news too, for whoever may have to carry on from here.
+	var now := JSON.stringify(rows.keys().map(func(i: int) -> Array: return [i, rows[i]["phase"], rows[i]["wave"], left_of(i), rows[i]["held"].keys()]))
 	if rows.is_empty():
 		now = ""
 	if now == _said:

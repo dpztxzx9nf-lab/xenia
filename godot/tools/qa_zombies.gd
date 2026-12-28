@@ -251,6 +251,7 @@ func _check_shoves() -> void:
 		z.health = 500.0
 		z.full_health = 500.0
 		z.chase_speed = 0.01
+		z.wits.told(p.player)  # As with any shot of the game's own.
 		await ticks(20)
 		var from := z.global_position
 		var away: Vector3 = (from - p.player.global_position).slide(Vector3.UP).normalized()
@@ -265,6 +266,13 @@ func _check_shoves() -> void:
 		var back := (z.global_position - from).dot(away)
 		ok("%s shoves it a step back, still facing its prey" % row[0], back > float(row[2]) and back < float(row[3]) and faced > 0.7, "%.2f m, faced %.2f" % [back, faced])
 		ok("%s does not hold it for long" % row[0], z._stunned <= 0.0)
+	# One that has its back to whoever shoots it.
+	var struck := spawn(Zombie.Kind.WALKER, 9.0)
+	var out: Vector3 = (struck.global_position - p.player.global_position).slide(Vector3.UP).normalized()
+	struck.rotation.y = atan2(-out.x, -out.z)
+	p._land_hit(Net.local_id, struck.arena_id, 1.0, Zombie.Zone.BODY)
+	await ticks(120)
+	ok("a shot from behind turns it on the shooter", struck._chasing and (-struck.global_basis.z).dot(out) < -0.7, [struck._chasing, (-struck.global_basis.z).dot(out)])
 
 
 ## The body takes as long as it takes to come to rest.

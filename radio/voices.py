@@ -66,7 +66,7 @@ def lines(station, songs):
         yield name, text, *(SECOND if second else (voice, speed))
     for song in songs:
         if song["station"] == station and song.get("say"):
-            yield "song_" + song["key"], song["say"], voice, speed
+            yield "song_" + song["song"], song["say"], voice, speed
 
 
 def filtered(sound, chain):

@@ -39,7 +39,7 @@ def songs():
 def check(rows):
     seen = set()
     for row in rows:
-        key = row["key"]
+        key = row["song"]
         if not re.fullmatch(r"[a-z0-9_]{3,80}", key) or key in seen:
             raise SystemExit(f"bad or repeated key: {key}")
         seen.add(key)
@@ -116,11 +116,11 @@ def fetch_from_pages(rows, folder: Path):
                         raise ValueError("the page offers another file")
                     with page.expect_download(timeout=120_000) as waiting:
                         link.evaluate("a => { a.setAttribute('download', ''); a.click(); }")
-                    waiting.value.save_as(folder / (row["key"] + ".mp3"))
-                    failed.pop(row["key"], None)
+                    waiting.value.save_as(folder / (row["song"] + ".mp3"))
+                    failed.pop(row["song"], None)
                     break
                 except Exception as error:
-                    failed[row["key"]] = str(error).splitlines()[0][:200]
+                    failed[row["song"]] = str(error).splitlines()[0][:200]
                     page.wait_for_timeout(4000)
             page.wait_for_timeout(1000)
         browser.close()
@@ -158,11 +158,11 @@ def main():
     if args.check:
         return
     if args.only:
-        rows = [row for row in rows if row["key"] in args.only.split(",")]
+        rows = [row for row in rows if row["song"] in args.only.split(",")]
     s3 = None if args.out else store()
     if s3:
         with ThreadPoolExecutor(8) as pool:
-            there = list(pool.map(lambda row: s3("HEAD", PREFIX + row["key"] + ".ogg")[0] == 200, rows))
+            there = list(pool.map(lambda row: s3("HEAD", PREFIX + row["song"] + ".ogg")[0] == 200, rows))
         rows = [row for row, known in zip(rows, there) if not known]
     print(f"{len(rows)} to add", flush=True)
     failed = {}
@@ -170,7 +170,7 @@ def main():
         folder = Path(temporary)
 
         def finish(row):
-            raw, done = folder / (row["key"] + ".mp3"), folder / (row["key"] + ".ogg")
+            raw, done = folder / (row["song"] + ".mp3"), folder / (row["song"] + ".ogg")
             try:
                 if not raw.exists():
                     fetch(row, raw)
@@ -180,9 +180,9 @@ def main():
                 else:
                     args.out.mkdir(parents=True, exist_ok=True)
                     (args.out / done.name).write_bytes(done.read_bytes())
-                print("added", row["key"], flush=True)
+                print("added", row["song"], flush=True)
             except Exception as error:
-                failed[row["key"]] = str(error).splitlines()[0][:200]
+                failed[row["song"]] = str(error).splitlines()[0][:200]
             finally:
                 raw.unlink(missing_ok=True)
                 done.unlink(missing_ok=True)
@@ -195,7 +195,7 @@ def main():
             missed = fetch_from_pages(batch, folder)
             failed.update(missed)
             with ThreadPoolExecutor(4) as pool:
-                list(pool.map(finish, [row for row in batch if row["key"] not in missed]))
+                list(pool.map(finish, [row for row in batch if row["song"] not in missed]))
     for key, why in sorted(failed.items()):
         print("FAILED", key, why)
     if failed:

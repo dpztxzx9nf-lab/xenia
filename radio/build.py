@@ -22,7 +22,7 @@ def quoted(text):
 
 def main():
     songs = json.loads((HERE / "songs.json").read_text(encoding="utf-8"))
-    lists = {station: [s["key"] for s in songs if s["station"] == station] for station in STATIONS}
+    lists = {station: [s["song"] for s in songs if s["station"] == station] for station in STATIONS}
     # The same picks every time, so a new song elsewhere does not change the whole mix.
     lists["valley"] = [k for s in SHARED for k in sorted(lists[s], key=lambda k: zlib.crc32(k.encode()))[:SHARE]]
     out = [
@@ -32,7 +32,7 @@ def main():
         "## Key -> [title, who made it, seconds].",
         "const ALL := {",
     ]
-    out += [f"\t{quoted(s['key'])}: [{quoted(s['title'])}, {quoted(s['artist'])}, {s['seconds']:.3f}]," for s in songs]
+    out += [f"\t{quoted(s['song'])}: [{quoted(s['title'])}, {quoted(s['artist'])}, {s['seconds']:.3f}]," for s in songs]
     out += ["}", "", "const STATIONS := {"]
     for station, keys in lists.items():
         out.append(f"\t{quoted(station)}: [")
@@ -52,7 +52,7 @@ def main():
     ]
     names = {"cc": "ccMixter", "km": "Kevin MacLeod (incompetech.com)", "nj": "Library of Congress, National Jukebox"}
     for start, name in names.items():
-        rows = sorted((s for s in songs if s["key"].startswith(start)), key=lambda s: s["title"].lower())
+        rows = sorted((s for s in songs if s["song"].startswith(start)), key=lambda s: s["title"].lower())
         text += [f"## {name}", ""]
         for s in rows:
             link = LINKS.get(s["license"])

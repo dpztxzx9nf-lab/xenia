@@ -358,7 +358,7 @@ func finish_frame() -> void:
 	var want := clampf(wide + SPEED_FOV * smoothstep(0.35, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
 	if aiming:
 		want *= 0.72
-	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov else 3.0)))
+	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov or aiming else 3.0)))
 	camera.fov = _fov - CATCH_FOV * _catch * float(Settings.get_value("shake"))
 	_soak_bumps(minf(delta, 0.05))
 	_hands.visible = first_person and driving

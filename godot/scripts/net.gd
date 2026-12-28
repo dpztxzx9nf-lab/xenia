@@ -414,11 +414,14 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 					var id := int(row.get("id", 0))
 					peers[id] = true
 					peer_names[id] = String(row.get("name", "FRIEND"))
-					if typeof(row.get("look", {})) == TYPE_DICTIONARY:
+					if typeof(row.get("look", {})) == TYPE_DICTIONARY and not rejoin.going:
 						message.emit(id, {"t": "look", "look": row.get("look", {})})
 			status = "Online."
 			status_changed.emit()
-			world_event.emit(data)
+			# While going back in, the world on the screen is still the solo one. It must not move its
+			# player to where the server says, as it may have to go on.
+			if not rejoin.going:
+				world_event.emit(data)
 			entered.emit(true)
 		"peer":
 			var id := int(data.get("id", 0))
@@ -510,5 +513,5 @@ func _handle(data: Dictionary) -> void:
 			entered.emit(false)
 		"msg":
 			var inner = data.get("data", {})
-			if typeof(inner) == TYPE_DICTIONARY:
+			if typeof(inner) == TYPE_DICTIONARY and not rejoin.going:
 				message.emit(int(data.get("from", 0)), inner)

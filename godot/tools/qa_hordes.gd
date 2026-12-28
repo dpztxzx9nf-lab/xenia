@@ -276,6 +276,18 @@ func _check_near() -> void:
 				nearest = minf(nearest, zombie.global_position.distance_to(p.player.global_position))
 	ok("near a player they are real, so many at once", most == Hordes.BODIES and hordes.size_of(slot) == 22, [most, hordes.size_of(slot)])
 	ok("and none of them comes up close by", nearest > Hordes.UNSEEN - 3.0, nearest)
+	hordes.built = func(_spot: Vector3) -> bool: return true
+	for zombie: Node3D in up().slice(0, 4):
+		p._land_hit(Net.local_id, zombie.arena_id, 400.0, 1)
+	await ticks(120)
+	var fewer := up().size()
+	var first := hordes.place_of(at(slot), hordes.bands[slot]["head"], 0)
+	hordes.built = func(spot: Vector3) -> bool: return Hordes._flat(spot).distance_to(first) < 4.0
+	for i in 40:
+		first = hordes.place_of(at(slot), hordes.bands[slot]["head"], 0)
+		await ticks(12)
+	ok("nobody comes up indoors, and one roof doesn't hold the rest up", fewer == Hordes.BODIES - 4 and up().size() == Hordes.BODIES, [fewer, up().size()])
+	hordes.built = p.player_bases.inside
 	var from := at(slot)
 	var before := _middle()
 	await ticks(1200)
@@ -283,7 +295,7 @@ func _check_near() -> void:
 	ok("they walk on together", went > 24.0 and went < 48.0 and _spread() < 22.0, [went, from.distance_to(at(slot)), _spread()])
 	await stand(roads.point(road["first"] + 20))
 	await ticks(60)
-	ok("left behind, the horde is as large as it was", up().is_empty() and hordes.size_of(slot) == 22, hordes.size_of(slot))
+	ok("left behind, the horde is as large as it was", up().is_empty() and hordes.size_of(slot) == 18, hordes.size_of(slot))
 	await stand(Vector3(at(slot).x + 60.0, 0, at(slot).y))
 	p.player.set_physics_process(false)
 	await until(func() -> bool: return up().size() >= 12, 1200)
@@ -298,7 +310,7 @@ func _check_near() -> void:
 				fell += 1
 		await ticks(1)
 	await ticks(30)
-	ok("all of them can be killed, and then it is gone", not hordes.bands.has(slot) and fell == 22, fell)
+	ok("all of them can be killed, and then it is gone", not hordes.bands.has(slot) and fell == 18, fell)
 	p.player.set_physics_process(true)
 	_quiet()
 

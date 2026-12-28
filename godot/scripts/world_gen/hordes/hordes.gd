@@ -482,9 +482,13 @@ func bring_in(index: int, people: Array) -> bool:
 	if int(pack["left"]) >= most_up(people.size()):
 		return false
 	var taken: Array = _members(index).map(func(zombie: Node3D) -> int: return int(zombie.get_meta("place", -1)))
-	var place := 0
-	while taken.has(place):
-		place += 1
+	var free := range(MOST).filter(func(place: int) -> bool: return not taken.has(place))
+	# The first place that is free, or another when that one is under a roof.
+	return not free.is_empty() and (_come_up(index, free[0], people) or _come_up(index, free.pick_random(), people))
+
+
+func _come_up(index: int, place: int, people: Array) -> bool:
+	var pack: Dictionary = host._packs[index]
 	var head: Vector2 = bands[index - first]["head"] if bands.has(index - first) else Vector2.DOWN
 	var spot := place_of(_flat(pack["at"]), head, place)
 	var back := 0.0

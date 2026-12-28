@@ -600,15 +600,14 @@ func _tick_packs(step: float) -> void:
 					PackLife.settle(pack, 0)
 				_note_hotspot_clear(index)
 			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and zone.is_solid(pack["at"].x, pack["at"].z):
-				born = hordes == null or not hordes.owns(index)
-				if not born:
+				if hordes and hordes.owns(index):
 					# So many of a horde are up at once. The others walk behind.
-					if hordes.bring_in(index, _people_at(bodies)):
-						born = true
-						pack["due"] -= 1
-					continue
-				pack["due"] -= 1
-				_spawn_from(index)
+					born = hordes.bring_in(index, _people_at(bodies))
+					pack["due"] -= int(born)
+				else:
+					born = true
+					pack["due"] -= 1
+					_spawn_from(index)
 			continue
 		pack["rest"] = maxf(0.0, pack["rest"] - step)
 		var settled := PackLife.settled(index)

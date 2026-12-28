@@ -248,7 +248,7 @@ func tooltip(item: Dictionary) -> Dictionary:
 			title = String(spec.get("label", gun))
 			line = "%s   DMG %s   MAG %d" % [
 				Rarity.tier_name(int(item.get("rarity", 0))),
-				str(spec.get("damage", "")),
+				Weapons.damage_words(float(spec["damage"])) if spec.has("damage") else "",
 				int(spec.get("mag", 0)),
 			]
 			value = Rarity.tier_name(int(item.get("rarity", 0)))

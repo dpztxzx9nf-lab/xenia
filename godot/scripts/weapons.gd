@@ -39,6 +39,11 @@ static func spec(kind: String) -> Dictionary:
 	return {}
 
 
+## Damage as players read it: a whole number, 95 for the 0.95 a rifle round takes off a zombie.
+static func damage_words(amount: float) -> String:
+	return str(maxi(1, roundi(amount * 100.0))) if amount > 0.0 else "0"
+
+
 static func is_melee(kind: String) -> bool:
 	return String(spec(kind).get("mode", "")) == "melee"
 

@@ -3,7 +3,8 @@ extends Node3D
 ## how far a planted foot drags, how sharply any joint jumps, how deep the soles sink, and how far
 ## the weapon drifts from the hand. Fails on sliding feet or a weapon out of hand.
 ##   HOME=$(mktemp -d) godot --headless --fixed-fps 144 --path godot res://tools/qa_player_motion.tscn -- --no-signin
-## Add --film=DIR (with a display) for pictures of each move, and --only=NAME for one of them.
+## Add --film=DIR (with a display) for pictures of each move, and --only=NAME for one of them,
+## --gun=NAME for another weapon, and --dry to reload it from empty.
 
 const SIDE := 0.02
 const DRAG_MOST := 0.08  # Metres that a planted foot slides in a step, on average.
@@ -73,6 +74,7 @@ var angle := 90.0
 var far := 4.1
 var every := 0.0
 var gun := ""
+var _dry := false  # Reload from empty.
 var _props: Array[Node3D] = []
 var _turn := 0.0
 var _turn_left := 0.0
@@ -105,6 +107,7 @@ func _ready() -> void:
 			gun = arg.trim_prefix("--gun=")
 		elif arg.begins_with("--tint="):
 			Boot.player_tint = arg.trim_prefix("--tint=")
+	_dry = "--dry" in OS.get_cmdline_user_args()
 	Boot.flat_world = true
 	Boot.camera_first_person = "--first" in OS.get_cmdline_user_args()
 	_block(Vector3(0, -0.5, 0), Vector3(200, 1, 200))
@@ -242,7 +245,7 @@ func _do(what: String) -> void:
 		":flick":
 			rig.yaw -= 1.6
 		":reload":
-			player._ammo[player.weapon]["mag"] = 3
+			player._ammo[player.weapon]["mag"] = 0 if _dry else mini(3, int(Weapons.spec(player.weapon)["mag"]) - 1)
 			player._start_reload()
 		":down":
 			player.go_down()
@@ -313,7 +316,9 @@ func _reset(weapon: String) -> void:
 
 
 func _run(title: String) -> void:
-	var plan: Array = MOVES[title]
+	var plan: Array = MOVES[title].duplicate()
+	if title == "reload" and gun != "":
+		plan[1] = float(Weapons.spec(gun)["reload"]) + 0.6
 	await _reset(gun if gun != "" and plan[0] != "" else plan[0])
 	var steps: Array = plan[2].duplicate()
 	var t := 0.0

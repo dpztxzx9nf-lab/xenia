@@ -23,11 +23,6 @@ const RETIRED_FINISH := {
 }
 
 
-## Visual contacts for the Glock reload, shared by the pose and sound.
-const GLOCK_MAG_OUT := 0.19
-const GLOCK_MAG_SEATED := 0.81
-
-
 ## The weapon to use for this name: itself, or its replacement if it was retired.
 static func resolve(kind: String) -> String:
 	return String(RETIRED.get(kind, kind))

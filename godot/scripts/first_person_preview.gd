@@ -15,19 +15,8 @@ const HANDS := "res://mockup_assets/view_hands/"
 const ARM_SHADER := preload("res://shaders/view_arm.gdshader")
 const HAND_SHADER := preload("res://shaders/view_hand.gdshader")
 const SHOULDERS: Array[Vector3] = [Vector3(0.30, -0.50, -0.02), Vector3(-0.12, -0.52, -0.10)]
-# How each kind of reload is held up to the eye: offset, then roll, turn and pitch.
-const RELOAD_VIEW := {
-	"mag": [Vector3(-0.05, 0.08, -0.04), Vector3(0.42, 0.10, 0.24)],
-	"belt": [Vector3(-0.08, 0.05, -0.04), Vector3(0.05, 0.14, 0.05)],
-	"shells": [Vector3(-0.08, 0.10, -0.02), Vector3(0.70, 0.14, 0.24)],
-	"rounds": [Vector3(-0.10, 0.06, 0.02), Vector3(-0.05, 0.14, 0.02)],
-	"rocket": [Vector3(-0.06, 0.05, 0.16), Vector3(0.0, 0.22, 0.10)],
-	"cord": [Vector3(-0.04, 0.06, 0.0), Vector3(0.15, 0.05, 0.10)],
-	"pistol": [Vector3(-0.09, 0.08, 0.02), Vector3(0.35, 0.10, 0.30)],
-	"cylinder": [Vector3(-0.10, 0.09, 0.05), Vector3(-0.30, 0.30, 0.26)],
-	"crossbow": [Vector3(-0.10, 0.02, -0.02), Vector3(0.10, 0.16, -0.12)],
-}
-const RELOAD_POUCH := Vector3(-0.06, -0.50, -0.36)
+const WRIST_MOST: Array[float] = [1.15, 0.85]  # radians
+const WORKING_SHOULDER := Vector3(-0.40, -0.46, -0.06)
 
 # Where a long gun rests: how far right of the eye, how far the barrel is below it, and where
 # the butt ends, so the stock runs out of the corner of the view instead of filling it.
@@ -50,7 +39,11 @@ const LAG := 0.20  # share of each turn it is left behind by
 const LAG_MOST := 0.055  # radians
 const LAG_BACK := 13.0  # how quickly it catches up
 const SHOTS_FELT := 6
+const SLEEVE := 0.70  # how much of a sleeve's own width it keeps in this view
+const LET_GO := 0.16  # seconds to put the hands back when a reload is cut short
 const JOLT_SPRING := Vector2(TAU * 8.5, 0.42)  # radians per second, and damping
+const SWING := Vector2(TAU * 5.5, 0.62)  # The same for the whole gun as it is turned about in a reload.
+const VIEW_LEAN := 0.036  # how much of the gun's own turn the head follows in a reload
 const PUSH_MOST := Vector2(0.130, 0.045)  # metres a kick can bring the gun back: at the hip, and aimed
 const DRAW_TIME := 0.24
 const RAISE_LEAD := 0.72  # Below 1 the sights leave the hip faster than they arrive.
@@ -74,10 +67,14 @@ var _scope_glass: ColorRect
 var _shots_seen := 0
 var _resting := 0.0
 var _settle_rate := 40.0  # how quickly the reload pose is taken up and let go
-var _work_at := Vector3.ZERO  # the heave of a reload, and the lean that goes with it
-var _work_turn := Vector3.ZERO
+var _worked: ReloadMotion.Moment  # the last moment of the reload under way
+var _last_up: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _swing: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]  # how fast it is moving and turning
+var view_roll := 0.0  # radians the view leans by, read by orbit_camera.gd
+var _letting_go := 0.0  # seconds left of putting the hands back after one cut short
 var _hands: Array[MeshInstance3D] = []
-var _hand_meshes := {}
+var _hand_joints: Array[Array] = []
+var _fist := PackedFloat32Array()
 var _kicks: Array[Vector2] = []  # age and side of each recent shot
 var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
 var _jolt_speed := Vector3.ZERO
@@ -97,11 +94,12 @@ func _ready() -> void:
 	_model.use_saved_build = true
 	add_child(_model)
 	_model.hide()
-	for title: String in ["grip_r", "wrap_l", "cradle_l", "grasp_l", "fist_r", "fist_l"]:
-		_hand_meshes[title] = load(HANDS + title + ".res")
+	_fist = HandPose.from_curls(Avatar.FIST_FINGERS)
 	for i in 2:
+		var hand: Mesh = load(HANDS + ["hand_r", "hand_l"][i] + ".res")
 		_arms.append(_new_piece(null))
-		_hands.append(_new_piece(_hand_meshes[["grip_r", "cradle_l"][i]]))
+		_hands.append(_new_piece(hand))
+		_hand_joints.append(hand.get_meta("joints"))
 		_hands[i].material_override = ShaderMaterial.new()
 		(_hands[i].material_override as ShaderMaterial).shader = HAND_SHADER
 
@@ -119,6 +117,9 @@ func _match_outfit() -> void:
 		_arms[i].material_override = Crew.surface(Crew.ART + who, ARM_SHADER)
 		for piece: MeshInstance3D in [_arms[i], _hands[i]]:
 			(piece.material_override as ShaderMaterial).set_shader_parameter("skin", Pace.SKIN if pace else person["skin"])
+		var paint := _arms[i].material_override as ShaderMaterial
+		paint.set_shader_parameter("slim", 1.0 if pace or person.get("bare", false) else SLEEVE)
+		paint.set_shader_parameter("middle", Vector2(-0.010 if i == 0 else 0.010, -0.012))
 
 
 func _new_piece(mesh: Mesh) -> MeshInstance3D:
@@ -154,8 +155,15 @@ func _full_detail(mesh: Mesh) -> Mesh:
 	return _detailed[mesh]
 
 
-func _place_arm(index: int, wrist: Transform3D, shoulder: Vector3) -> void:
+func _place_arm(index: int, wrist: Transform3D, fingers: PackedFloat32Array, shoulder: Vector3) -> void:
+	(_hands[index].material_override as ShaderMaterial).set_shader_parameter("joints", HandPose.skin(_hand_joints[index], fingers))
 	var direction := (wrist.origin - shoulder).normalized()
+	# While the hands work the elbow goes wherever keeps the wrist from folding.
+	var along := wrist.basis.y.normalized()
+	var fold := direction.angle_to(along)
+	var most := lerpf(PI, WRIST_MOST[index], _resting * (1.0 - (_worked.away if _worked and index == 1 else 0.0)))
+	if fold > most and fold < PI - 0.01:
+		direction = direction.rotated(direction.cross(along).normalized(), fold - most)
 	# The forearm points at the elbow and keeps the hand's roll, so the wrist is not wrung.
 	var across := (wrist.basis.x - direction * wrist.basis.x.dot(direction)).normalized()
 	var arm := Transform3D(Basis(across, direction, across.cross(direction)), wrist.origin)
@@ -170,101 +178,78 @@ func _place_arm(index: int, wrist: Transform3D, shoulder: Vector3) -> void:
 		paint.set_shader_parameter("held_place", Projection(transform * arm))
 
 
-## The gun's own directions: right, forward along the barrel, and up.
-func _gun_axes() -> Basis:
-	var gun := _model.transform.basis.orthonormalized()
-	return Basis(gun.z, gun.x, gun.y)
+## The gun's own place, in metres and without its scale. Everything a hand holds is measured in it.
+func _gun_place() -> Transform3D:
+	return Transform3D(_model.transform.basis.orthonormalized(), _model.position)
 
 
-# The body rig keeps its gun in a mirrored frame, so its hand points swap sides here.
-func _from_rig(point: Vector3) -> Vector3:
-	return _model.transform * Vector3(point.x, point.y, -point.z)
+## The firing hand on its grip, reaching for the bolt after a shot that needs it.
+func _firing_hand() -> ReloadMotion.Grip:
+	var grip := ReloadMotion.grip(_kind, "grip")
+	var reach: float = _model.bolt_reach()
+	if reach <= 0.0:
+		return grip
+	var bolt := ReloadMotion.grip(_kind, "bolt")
+	var made := ReloadMotion.Grip.new()
+	var end: Transform3D = _model.part_places()["action"] * bolt.at
+	made.at = grip.at.interpolate_with(end, reach)
+	made.at.origin += Vector3(0.0, 0.0, 0.035) * sin(PI * reach)
+	made.fingers = HandPose.mix(grip.fingers, bolt.fingers, reach)
+	return made
 
 
-func _firing_hand() -> Transform3D:
-	var axes := _gun_axes()
-	if _kind in PISTOLS:
-		return Transform3D(axes, _model.position - axes * (Avatar.PISTOL_GRIP_R[_kind] as Vector3))
-	var grip: Vector2 = Avatar.LONG_GUNS[_kind][1]
-	return Transform3D(axes, _from_rig(Vector3(grip.x, grip.y, 0.0) + Avatar.GRIP_TO_WRIST / _model.scale.x))
-
-
-func _support_hand() -> Transform3D:
-	var axes := _gun_axes()
-	var cradle := Basis(axes.z, axes.y, -axes.x) * Basis(Vector3.RIGHT, -0.55)
-	if _kind in PISTOLS:
-		var width: float = Avatar.PISTOL_SUPPORT_WIDTH[_kind]
-		var wrap := axes * Basis(Vector3.RIGHT, -0.26) * Basis(Vector3.UP, -0.86) * Basis(Vector3.BACK, -0.35)
-		return Transform3D(wrap, _model.position + axes * Vector3(-width, -0.046, -0.025))
+## The other hand where it steadies the gun, or on a foregrip from the Gunsmith.
+func _support_hand() -> ReloadMotion.Grip:
+	var made := ReloadMotion.Grip.new()
+	var usual := ReloadMotion.grip(_kind, "support")
 	var size := _model.scale.x
-	var hold: Vector2 = Avatar.LONG_GUNS[_kind][2]
-	var at := Vector3(hold.x, hold.y, 0.0)
-	if _kind == "rpg" or _model.has_meta("grip_hold"):
-		at = _model.get_meta("grip_hold", at)
-		var wrist: Vector3 = Avatar.GRIP_TO_WRIST / size
-		return Transform3D(axes, _from_rig(at + Vector3(wrist.x, wrist.y, -wrist.z)))
-	if _kind == "chainsaw":
-		return Transform3D(Basis(-axes.z, axes.y, axes.x), _from_rig(at + Vector3(-0.075, 0.030, 0.02)))
+	if _model.has_meta("grip_hold"):
+		# The firing hand's own hold, the other way round.
+		var grip := ReloadMotion.grip(_kind, "grip")
+		var hold: Vector3 = _model.get_meta("grip_hold")
+		var own: Vector2 = Avatar.LONG_GUNS[_kind][1]
+		var from := grip.at.origin - Vector3(own.x, own.y, 0.0) * size
+		var flip := Basis.from_scale(Vector3(1.0, 1.0, -1.0))
+		made.at = Transform3D(flip * grip.at.basis * Basis.from_scale(Vector3(-1.0, 1.0, 1.0)), Vector3(hold.x, hold.y, -hold.z) * size + flip * from)
+		made.fingers = grip.fingers.duplicate()
+		for f in 5:
+			made.fingers[f * HandPose.PER + 1] *= -1.0
+			made.fingers[f * HandPose.PER + 2] *= -1.0
+		# No trigger here, so the first finger closes with the rest.
+		for k in HandPose.PER:
+			made.fingers[HandPose.PER + k] = made.fingers[HandPose.PER * 2 + k]
+		return made
+	made.at = usual.at
+	made.fingers = usual.fingers
 	if _model.has_meta("grip_rest"):
-		at = (_model.get_meta("grip_rest") as Vector3) + Avatar.CRADLE_TO_WRIST / size
-	return Transform3D(cradle, _from_rig(at + _model.pump_offset() + Vector3(0.0, 0.0, Avatar.SUPPORT_SIDE / size)))
-
-
-## Take the support hand off the weapon to work the reload. The old magazine
-## leaves with the hand, and the new one comes back up with it.
-func _reload_support(resting: Transform3D, phase: float) -> Transform3D:
-	if String(WeaponHandling.DEFS[_kind]["style"]) != "pistol":
-		var move: Array = _model.left_hand()
-		return _place_of(move[0], resting).interpolate_with(_place_of(move[1], resting), move[2])
-	var axes := _gun_axes()
-	var carried: Vector3 = _model.transform * ((_model.get_meta("pistol_mag_socket") as Vector3) + _model.pistol_mag_offset(phase)) + axes * Vector3(-0.030, -0.045, -0.055)
-	var away := smoothstep(0.30, 0.42, phase) * (1.0 - smoothstep(0.46, 0.58, phase))
-	var busy := smoothstep(0.03, 0.12, phase) * (1.0 - smoothstep(0.82, 0.97, phase))
-	var palm := Basis(axes.z, axes.y, -axes.x)
-	var place := resting.interpolate_with(Transform3D(palm, carried.lerp(RELOAD_POUCH, away)), busy)
-	if WeaponHandling.DEFS[_kind].has("rack"):
-		var racking := smoothstep(0.80, 0.86, phase) * (1.0 - smoothstep(0.93, 0.99, phase))
-		var over := Transform3D(Basis(-axes.z, axes.y, axes.x), _model.transform * _model.slide_point() + axes * Vector3(-0.020, -0.085, 0.030))
-		place = place.interpolate_with(over, racking)
-	return place
-
-
-func _place_of(spot: Variant, resting: Transform3D) -> Transform3D:
-	var axes := _gun_axes()
-	if spot is Vector3:
-		# Cup low things from underneath and take high things from the side.
-		var side := smoothstep(-0.02, 0.10, (spot as Vector3).y)
-		var palm := Basis(axes.z, axes.y, -axes.x).slerp(axes, side)
-		var offset := Vector3(-0.060, -0.048, 0.030).lerp(Vector3(-0.085, -0.004, 0.036), side) / _model.scale.x
-		return Transform3D(palm, _from_rig(Vector3(spot.x, spot.y, -spot.z) + offset))
-	return Transform3D(axes, RELOAD_POUCH) if spot == "belt" else resting
-
-
-func _working_grip(grip: Transform3D) -> Transform3D:
-	var move: Array = _model.right_hand()
-	var ends: Array[Vector3] = [grip.origin, grip.origin]
-	for i in 2:
-		if move[i] is Vector3:
-			ends[i] = _from_rig(Vector3(move[i].x, move[i].y, -move[i].z) + Vector3(-0.088, -0.020, -0.030) / _model.scale.x)
-	return Transform3D(grip.basis, ends[0].lerp(ends[1], move[2]))
+		var rest: Vector3 = _model.get_meta("grip_rest")
+		var usual_hold: Vector2 = Avatar.LONG_GUNS[_kind][2]
+		made.at.origin += Vector3(rest.x - usual_hold.x, minf(0.0, rest.y - usual_hold.y), 0.0) * size
+	made.at.origin += _model.pump_offset() * size
+	return made
 
 
 ## Bring the gun up and roll it so the player can see the magazine, port or breech being worked.
 func _lift_to_reload(phase: float, delta: float) -> void:
 	var goal := WeaponHandling.reload_weight(phase)
-	var follow := 1.0 - exp(-_settle_rate * delta)
-	_resting = lerpf(_resting, goal, follow)
-	# A cancelled reload has no goal left, so this eases out from wherever it had got to.
-	var work := WeaponHandling.working(_kind, _model.dry, phase)
-	_work_at = _work_at.lerp(work[0], follow)
-	_work_turn = _work_turn.lerp(work[1], follow)
-	_model.position += _work_at
-	_model.rotation += _work_turn
+	_resting = lerpf(_resting, goal, 1.0 - exp(-_settle_rate * delta))
+	view_roll = lerpf(view_roll, (_last_up[1].x * 0.35 - _last_up[1].y) * VIEW_LEAN * goal, 1.0 - exp(-14.0 * delta))
 	if _resting < 0.001:
+		_swing = [Vector3.ZERO, Vector3.ZERO]
+		_last_up = ReloadMotion.held_up(WeaponHandling.plan(_kind, _model.dry), maxf(0.0, phase))
 		return
-	var lift: Array = RELOAD_VIEW.get(String(WeaponHandling.DEFS[_kind]["style"]), RELOAD_VIEW["mag"])
-	_model.position += (lift[0] as Vector3) * _resting
-	_model.rotation += (lift[1] as Vector3) * _resting
+	if phase >= 0.0:
+		var goal_up := ReloadMotion.held_up(WeaponHandling.plan(_kind, _model.dry), phase)
+		# It has weight: it trails the hand that turns it, runs on a little and settles.
+		var steps := ceili(delta * 240.0)
+		for i in steps:
+			var step := delta / steps
+			for k in 2:
+				_swing[k] += ((goal_up[k] - _last_up[k]) * SWING.x - _swing[k] * 2.0 * SWING.y) * SWING.x * step
+				_last_up[k] += _swing[k] * step
+	var up := _last_up
+	_model.position = _model.position.lerp(up[0], _resting)
+	_model.rotation = _model.rotation.lerp(up[1] + Vector3(0.0, _facing, 0.0), _resting)
 
 
 ## Where a long gun rests at the hip. Every barrel sits at the same height below the eye.
@@ -443,14 +428,12 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	tool.origin += sway
 	fist.origin += sway
 	_model.transform = tool
-	_hands[0].mesh = _hand_meshes["fist_r"]
-	_hands[1].mesh = _hand_meshes["fist_l"]
-	_place_arm(0, fist, SHOULDERS[0])
+	_place_arm(0, fist, _fist, SHOULDERS[0])
 	if gun.has("left"):
-		_place_arm(1, Melee.fist(tool, tool * Vector3(float(gun["left"]), 0.0, 0.0), true), SHOULDERS[1])
+		_place_arm(1, Melee.fist(tool, tool * Vector3(float(gun["left"]), 0.0, 0.0), true), _fist, SHOULDERS[1])
 	elif gun.has("guard"):
 		var drop := Vector3(-0.04, -0.22, 0.06) * _run
-		_place_arm(1, Transform3D(Melee.GUARD_TURN, (gun["guard"] as Vector3) + drop - sway * 0.7), SHOULDERS[1] + Vector3(-0.06, 0.0, 0.0))
+		_place_arm(1, Transform3D(Melee.GUARD_TURN, (gun["guard"] as Vector3) + drop - sway * 0.7), _fist, SHOULDERS[1] + Vector3(-0.06, 0.0, 0.0))
 	else:
 		_arms[1].hide()
 		_hands[1].hide()
@@ -484,8 +467,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		_model.show_kind(_kind)
 		_shots_seen = int(player.get("shots_fired"))
 		_resting = 0.0
-		_work_at = Vector3.ZERO
-		_work_turn = Vector3.ZERO
+		_worked = null
+		_letting_go = 0.0
 		_kicks.clear()
 		_jolt = Vector3.ZERO
 		_jolt_speed = Vector3.ZERO
@@ -515,8 +498,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	if Melee.has(_kind):
 		_present_melee(player, tactical, delta)
 		return
-	_hands[0].mesh = _hand_meshes["grip_r"]
-	var reload_phase: float = player.reload_phase()
+	var reload_phase: float = player.shown_reload_phase()
 	var shots := int(player.get("shots_fired"))
 	if shots != _shots_seen:
 		_shots_seen = shots
@@ -532,8 +514,6 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_tick_feel(reload_phase, delta)
 	_tick_drift(player, delta)
 	var full := WeaponBuild.mag_size(_kind, int(Weapons.spec(_kind).get("mag", 1)))
-	# The fresh magazine that comes up during a reload is full.
-	_model.show_rounds(1.0 if reload_phase > 0.40 else float(player.call("_mag")) / maxf(1.0, full))
 	var aiming := aim and reload_phase < 0.0 and WeaponSights.has(_kind)
 	# Lowering is a little quicker than raising.
 	_raise = move_toward(_raise, 1.0 if aiming else 0.0, delta / (WeaponSights.raise_time(_kind) * (1.0 if aiming else 0.74)))
@@ -554,9 +534,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var held_at := Vector3(0.205, -0.285, -0.50) if _kind == "glock" else Vector3(0.22, -0.28, -0.48)
 	var tilt := Vector3(-0.04, _facing, -0.10) if _kind == "glock" else Vector3(0.0, _facing, -0.06)
 	if not pistol:
-		# A reload is worked further out, where the magazine and both hands are in view.
-		held_at = _hip_place().lerp(Vector3(0.22, -0.28, -0.63), _resting)
-		tilt = Vector3(0.0, _facing, 0.0) + HIP_TILT.lerp(Vector3(0.0, 0.0, -0.06), _resting)
+		held_at = _hip_place()
+		tilt = Vector3(0.0, _facing, 0.0) + HIP_TILT
 	tilt.x += sin(_clock) * move_amount * 1.6 + breath * 0.40
 	var carried := _carried(held_at, tilt, pistol)
 	held_at = carried[0]
@@ -605,25 +584,47 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	_model.rotation += Vector3(felt.x * 7.0, 0.0, felt.y * 3.5 + felt.z * 1.5)
 	if sawing:
 		_model.position += Vector3(sin(_clock * 71.0), sin(_clock * 93.0), 0.0) * 0.0016
+	var firing := _firing_hand()
 	var support := _support_hand()
-	var working := false
+	var right := firing.at
+	var right_fingers := firing.fingers
+	var left := support.at
+	var left_fingers := support.fingers
+	var filled := float(player.call("_mag")) / maxf(1.0, full)
 	if reload_phase >= 0.0:
-		support = _reload_support(support, reload_phase)
-		var move: Array = _model.left_hand()
-		working = move[int(float(move[2]) > 0.5)] is Vector3
-	var rest_mesh := "wrap_l" if pistol or _kind in ["rpg", "chainsaw"] or _model.has_meta("grip_hold") else "cradle_l"
-	_hands[1].mesh = _hand_meshes["grasp_l" if working else rest_mesh]
+		_worked = ReloadMotion.at(_kind, _model.dry, reload_phase, support, firing, _model.part_places())
+		_model.hold_load(_worked)
+		if _worked.fresh:
+			filled = 1.0  # The one that comes up during a reload is full.
+		left = _worked.left
+		left_fingers = _worked.left_fingers
+		right = _worked.right
+		right_fingers = _worked.right_fingers
+		_letting_go = LET_GO
+	elif _worked:
+		# Cut short, the hands go back from wherever they had got to.
+		_letting_go -= delta
+		var gone := smoothstep(0.0, 1.0, _letting_go / LET_GO)
+		left = left.interpolate_with(_worked.left, gone)
+		left_fingers = HandPose.mix(left_fingers, _worked.left_fingers, gone)
+		right = right.interpolate_with(_worked.right, gone)
+		right_fingers = HandPose.mix(right_fingers, _worked.right_fingers, gone)
+		if _letting_go <= 0.0:
+			_worked = null
+	_model.show_rounds(filled)
+	var gun := _gun_place()
+	left = gun * left
 	# The weapon comes back to the eye when aiming, and the elbows go back with it.
 	var elbows := Vector3(0.0, -0.05, 0.24) * _steady
-	var left := SHOULDERS[1] + elbows
+	# At work on the gun the elbow comes up and out, so the wrist stays straight.
+	var shoulder := (SHOULDERS[1] + elbows).lerp(WORKING_SHOULDER, _resting)
 	if _tac > 0.0:
 		var freed := smoothstep(0.0, 0.75, _tac)
-		support = support.interpolate_with(_pumping_hand(), freed)
-		left = left.lerp(PUMP_SHOULDER, freed)
-		if freed > 0.35:
-			_hands[1].mesh = _hand_meshes["fist_l"]
-	_place_arm(0, _working_grip(_firing_hand()), SHOULDERS[0] + elbows)
-	_place_arm(1, support, left)
+		left = left.interpolate_with(_pumping_hand(), freed)
+		left_fingers = HandPose.mix(left_fingers, _fist, freed)
+		shoulder = shoulder.lerp(PUMP_SHOULDER, freed)
+	_place_arm(0, gun * right, right_fingers, SHOULDERS[0] + elbows)
+	_place_arm(1, left, left_fingers, shoulder)
 	_hold_exactly()
 	if _scope and _scope.visible:
 		# The eye is behind the glass, so the outside of the weapon is out of sight.

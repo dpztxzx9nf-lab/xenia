@@ -494,6 +494,7 @@ func _building() -> void:
 		if _in_pit().distance_to(Vector3(seat.x, Site.STANDS, seat.y)) > 0.4:
 			ok("a seat in the stands is free", false, [seat, _in_pit()])
 	var spots: Array[Vector2] = Site.ALL + Site.HOME + Site.AWAY
+	ok("everybody hunted has a mark of their own", Site.HOME.size() >= Games.MOST[Games.Game.HUNT] - 1, Site.HOME.size())
 	var bad := spots.filter(func(at: Vector2) -> bool: return not _free(Site.spot(at, 0.05)))
 	ok("nothing stands on a mark", bad.is_empty(), bad)
 	var tight: Array = []

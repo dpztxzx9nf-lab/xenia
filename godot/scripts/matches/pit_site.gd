@@ -29,9 +29,12 @@ const STAYS := 34.0  # Whoever goes further from the middle than this has left t
 
 ## Where the two sides start, and where everybody does when there are none. Whoever stands here and
 ## looks at the middle has room behind them for the camera, or they would not see themselves.
-const HOME: Array[Vector2] = [Vector2(-10.2, -0.8), Vector2(-10.2, -4.2), Vector2(-10.2, 2.6), Vector2(-10.2, -6.4)]
+## The hunted all start at HOME, up to seven of them.
+const HOME: Array[Vector2] = [
+	Vector2(-10.2, -0.8), Vector2(-10.2, -4.2), Vector2(-10.2, 2.6), Vector2(-10.2, -6.4),
+	Vector2(-10.2, 5.0), Vector2(-10.2, -2.5), Vector2(-10.2, 0.9),
+]
 const AWAY: Array[Vector2] = [Vector2(10.2, -0.8), Vector2(10.2, 2.6), Vector2(10.2, -4.2), Vector2(10.2, -6.4)]
-const SECOND_ROW := Vector2(-1.6, 0.0)  # From HOME, for more than four.
 const ALL: Array[Vector2] = [
 	Vector2(-10.2, -6.4), Vector2(10.2, 5.0), Vector2(10.2, -6.4), Vector2(-10.2, 5.0),
 	Vector2(-2.2, -6.2), Vector2(2.2, 4.6), Vector2(10.2, -0.8), Vector2(-10.2, -0.8),

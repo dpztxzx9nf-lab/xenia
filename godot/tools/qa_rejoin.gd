@@ -54,6 +54,13 @@ func _ready() -> void:
 		await get_tree().process_frame
 	ok("nobody is taken away while down", world() != null and world().get_instance_id() == first and not Net.is_online())
 	world().player.dying = false
+	await wait_for(func() -> bool: return Net.rejoin._trying)
+	for i in 200:  # Down while the try is under way.
+		world().player.dying = true
+		world()._bleed_left = 20.0
+		await get_tree().process_frame
+	ok("nor when they go down during a try", world() != null and world().get_instance_id() == first and Net.rejoin.going and not Net.rejoin._trying and not Net.is_online())
+	world().player.dying = false
 	ok("it goes back in", await wait_for(func() -> bool: return world() != null and world().get_instance_id() != first, 90.0))
 	await _pause(3.0)
 	ok("online again, and done", Net.using_dedicated and not Net.rejoin.going, Net.status)

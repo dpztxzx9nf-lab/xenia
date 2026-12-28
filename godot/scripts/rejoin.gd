@@ -67,9 +67,7 @@ func _process(delta: float) -> void:
 		Boot.show_server_notice(Net.ON_YOUR_OWN, 8.0)
 		return
 	_wait -= delta
-	var player: Variant = get_tree().current_scene.get("player")
-	# Nobody is taken away from being down, or it would be a way out of it.
-	if _wait > 0.0 or is_instance_valid(player) and player.get("dying") == true:
+	if _wait > 0.0 or _down():
 		return
 	_try()
 
@@ -87,7 +85,11 @@ func _try() -> void:
 
 
 func _on_entered(online: bool) -> void:
-	if online:
+	if online and _down():  # Since the try began. It starts over once they are up.
+		Net.leave()
+		_trying = false
+		_wait = waits[0]
+	elif online:
 		_go_back()
 	else:
 		_try_later()
@@ -124,6 +126,13 @@ func _go_back() -> void:
 	world.process_mode = Node.PROCESS_MODE_INHERIT
 	Joining.close()
 	_try_later()
+
+
+## Nobody is taken away from being down, or it would be a way out of it.
+func _down() -> bool:
+	var scene := get_tree().current_scene
+	var player: Variant = scene.get("player") if scene != null else null
+	return is_instance_valid(player) and player.get("dying") == true
 
 
 func _in_world() -> bool:

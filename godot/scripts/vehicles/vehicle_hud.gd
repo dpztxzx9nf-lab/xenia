@@ -2,14 +2,15 @@ extends CanvasLayer
 ## Driving readouts, the seat card and the dashboard menu, for the player on this computer.
 ## Everything is drawn by one control, so there is nothing to lay out and little to pay for.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
-const PLATE := Color(0.045, 0.07, 0.10, 0.72)  # As in hud_backing.gd.
-const PLATE_DARK := Color(0.045, 0.07, 0.10, 0.90)
-const CREAM := Color("FFF4D6")
+const PLATE := Color(UiKit.PLATE, 0.72)  # As in hud_backing.gd.
+const PLATE_DARK := Color(UiKit.PLATE, 0.90)
+const CREAM := UiKit.INK
 const DIM := Color(1, 1, 1, 0.38)
-const YELLOW := Color("F7B317")
+const YELLOW := UiKit.AMBER
 const RED := Color("FF4A5E")
 const TEAL := Color("1AA6B8")
 const INK := Color("1D1622")
@@ -259,7 +260,7 @@ func _draw_card(screen: Vector2) -> void:
 	_plate(box, PLATE)
 	var x := box.position.x + 16
 	var right := box.end.x - 16
-	_plate(Rect2(box.position, Vector2(CARD.x, TITLE)), Color(0.045, 0.07, 0.10, 0.85))
+	_plate(Rect2(box.position, Vector2(CARD.x, TITLE)), Color(UiKit.PLATE, 0.85))
 	_plate(Rect2(x, box.position.y + 7, 4, 13), YELLOW, 2)
 	_text(Vector2(x + 12, box.position.y + 19), buggy.class_title(), 17, YELLOW)
 	var y := box.position.y + TITLE
@@ -572,6 +573,6 @@ func _radio_icon(at: Vector2, color: Color) -> void:
 
 func _pump_icon(at: Vector2, color: Color) -> void:
 	_plate(Rect2(at + Vector2(-10, -11), Vector2(13, 21)), color, 2)
-	_face.draw_rect(Rect2(at + Vector2(-7.5, -8), Vector2(8, 6)), Color(0.045, 0.07, 0.10, 0.95))
+	_face.draw_rect(Rect2(at + Vector2(-7.5, -8), Vector2(8, 6)), Color(UiKit.PLATE, 0.95))
 	_face.draw_rect(Rect2(at + Vector2(-12, 9), Vector2(17, 2.5)), color)
 	_face.draw_polyline(PackedVector2Array([at + Vector2(3, 0), at + Vector2(6, 1), at + Vector2(6, 7), at + Vector2(9.5, 7), at + Vector2(9.5, -4), at + Vector2(5.5, -9)]), color, 1.8, true)

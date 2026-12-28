@@ -34,14 +34,14 @@ const COATS := {
 
 static var _plans: Dictionary[String, Dictionary] = {}
 static var _meshes: Dictionary[String, Mesh] = {}
-static var _paint: StandardMaterial3D
+static var _paint: ShaderMaterial
 
 var _tool := SurfaceTool.new()
 
 
-static func paint() -> StandardMaterial3D:
+static func paint() -> ShaderMaterial:
 	if _paint == null:
-		_paint = Kit.painted()
+		_paint = WorldStyle.loose()
 	return _paint
 
 

@@ -1,12 +1,13 @@
 extends CanvasLayer
 ## Compact frame rate, frame time and ping readout. Settings adds it and turns it on or off.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const REFRESH_USEC := 250000
-const PANEL := Color("1B212C")
-const TEXT := Color("FFF3E6")
-const MUTED := Color("AEBBC9")
+const PANEL := UiKit.PLATE
+const TEXT := UiKit.INK
+const MUTED := UiKit.MUTED
 const GOOD := Color("3FD6C2")
-const FAIR := Color("FFBA73")
+const FAIR := UiKit.AMBER
 const POOR := Color("FF7A66")
 
 var _pill: PanelContainer

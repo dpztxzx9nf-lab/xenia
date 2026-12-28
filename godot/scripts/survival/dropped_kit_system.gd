@@ -9,6 +9,7 @@ extends Node3D
 ## last word on who took a pack, so that nothing is ever taken twice: the dedicated server, or on
 ## the relay the player who runs the zombies. Only this player's own packs are kept on disk.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Pack := preload("res://scripts/survival/dropped_kit_pack.gd")
 const Save := preload("res://scripts/survival/dropped_kit_save.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -33,8 +34,8 @@ const MARK_FROM := 4.0  # Metres. Any nearer and the pack itself is in view.
 const POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const LOCKED_TINT := Color("3EC8D8")
 const OPEN_TINT := Color("E0A04A")
-const GOLD := Color("F7B317")
-const INK := Color("FFF4D6")
+const GOLD := UiKit.AMBER
+const INK := UiKit.INK
 
 enum Phase { OWNER_CLAN_LOCKED, PUBLIC_OPEN, EXPIRED }
 
@@ -794,12 +795,12 @@ func _show_notice(words: String) -> void:
 
 func _build_notice() -> void:
 	_notice = CanvasLayer.new()
-	_notice.layer = 24
+	_notice.layer = 6  # Over the game, under every open screen.
 	_notice.visible = false
 	add_child(_notice)
 	var pill := PanelContainer.new()
 	var paint := StyleBoxFlat.new()
-	paint.bg_color = Color("141B22", 0.88)
+	paint.bg_color = Color(UiKit.PLATE, 0.88)
 	paint.corner_radius_top_left = 10
 	paint.corner_radius_top_right = 10
 	paint.corner_radius_bottom_left = 10

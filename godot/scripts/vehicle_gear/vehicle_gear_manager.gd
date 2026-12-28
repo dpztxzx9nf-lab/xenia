@@ -27,6 +27,7 @@ var zone: Node3D
 var player: CharacterBody3D
 var ram: Ram
 var hud: LootHud
+var _fit_offered: Node3D  # The vehicle that the prompt offers a ram bar for.
 var listen_keys := true
 var scrap_override := -1
 
@@ -325,8 +326,9 @@ func _use_lights() -> bool:
 func _use_fit() -> bool:
 	if player == null:
 		return false
-	var craft := _vehicle_near_front(player.global_position)
-	if craft == null or ram.fitted(craft):
+	# Only what the prompt says. The same key opens a door and a crate, and those come first.
+	var craft := _fit_offered
+	if not is_instance_valid(craft) or ram.fitted(craft):
 		return false
 	var cost := Ram.GARAGE_COST if _on_garage(craft) else Ram.FIELD_COST
 	if not spend(cost):
@@ -338,6 +340,7 @@ func _use_fit() -> bool:
 
 
 func _offer() -> void:
+	_fit_offered = null
 	if hud == null:
 		return
 	if player == null:
@@ -356,18 +359,22 @@ func _offer() -> void:
 		hud.offer("L", "Lights  ·  Off / Low / %s" % ("Flood" if has_winch(craft) else "High"))
 		return
 	var near := _vehicle_near_bumper(player.global_position)
-	if near:
-		if cable_of(near):
-			hud.offer("V", "Release winch")
-			return
-		hud.offer("V", "Attach winch")
+	if near and cable_of(near):
+		hud.offer("V", "Release winch")
 		return
 	var fit := _vehicle_near_front(player.global_position)
-	if fit and not ram.fitted(fit):
-		var cost := Ram.GARAGE_COST if _on_garage(fit) else Ram.FIELD_COST
-		hud.offer("E", "Fit %s    %d scrap" % [_ram_name(fit), cost])
-		return
-	hud.offer("", "")
+	var seat := fit != null and fit.has_method("seat_in_reach") and int(fit.seat_in_reach(player)) >= 0
+	if fit and not ram.fitted(fit) and not seat and not hud.key_is_wanted("E"):
+		_fit_offered = fit
+	var ram_words := ""
+	if _fit_offered:
+		ram_words = "Fit %s    %d scrap" % [_ram_name(fit), Ram.GARAGE_COST if _on_garage(fit) else Ram.FIELD_COST]
+	if near and find_hook(near.global_position, near, HOOK_REACH):
+		hud.offer("V", "Attach winch" + ("    E  " + ram_words if ram_words != "" else ""))
+	elif ram_words != "":
+		hud.offer("E", ram_words)
+	else:
+		hud.offer("", "")
 
 
 func _driven() -> Node3D:

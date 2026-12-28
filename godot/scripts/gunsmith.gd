@@ -5,6 +5,7 @@ extends Node3D
 ## weapon apart, fires it, and turns its laser or light on and off. The four live skins are
 ## equipped and saved the moment they are picked.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const WeaponModel := preload("res://scripts/rifle_mockup.gd")
 const Sockets := preload("res://scripts/weapon_sockets.gd")
 const Finish := preload("res://scripts/weapon_finish.gd")
@@ -45,10 +46,10 @@ const LIVE_SKINS: Array[String] = ["standard", "ember_pulse", "cobalt_arc", "ver
 ## The other finishes, in the order their swatches are laid out. They are saved with the build.
 const SWATCHES := ["black", "fde", "od", "steel", "cobalt", "prisma", "silver", "bronze", "tactical_black", "titanium", "desert_gold"]
 
-const INK := Color("F4F7FA")
-const ACCENT := Color("9BE7B0")
-const AMBER := Color("FFC46B")
-const MUTED := Color("93A0AC")
+const INK := UiKit.INK
+const ACCENT := UiKit.AMBER
+const AMBER := UiKit.AMBER
+const MUTED := UiKit.MUTED
 
 var _kind := ""
 var _category := "optic"
@@ -227,7 +228,7 @@ func _build_world() -> void:
 	var env := WorldEnvironment.new()
 	var look := Environment.new()
 	look.background_mode = Environment.BG_COLOR
-	look.background_color = Color("12151A")
+	look.background_color = UiKit.WELL
 	look.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	look.ambient_light_color = Color("AEBBCB")
 	look.ambient_light_energy = 1.0
@@ -489,7 +490,7 @@ func _build_ui() -> void:
 	leave.custom_minimum_size = Vector2(170, 48)
 	corner.add_child(leave)
 
-	_status = _label("", 16, Color("D5DCE3"), 550)
+	_status = _label("", 16, UiKit.MUTED, 550)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_status.offset_left = LIST_EDGE + 16
 	_status.offset_right = -370
@@ -504,7 +505,7 @@ func _build_ui() -> void:
 	rack.offset_right = LIST_EDGE - 8
 	rack.offset_top = HEAD_EDGE - 14
 	rack.offset_bottom = -TRAY_EDGE - 4
-	rack.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.92), Color("2E3842"), 10, 8))
+	rack.add_theme_stylebox_override("panel", _panel(Color(UiKit.PLATE, 0.92), UiKit.LINE, 10, 8))
 	root.add_child(rack)
 	var rack_scroll := ScrollContainer.new()
 	rack_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -529,7 +530,7 @@ func _build_ui() -> void:
 	tray.offset_right = -SWATCH_EDGE - 28
 	tray.offset_top = -TRAY_EDGE + 8
 	tray.offset_bottom = -18
-	tray.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.94), Color("2E3842"), 10, 12))
+	tray.add_theme_stylebox_override("panel", _panel(Color(UiKit.PLATE, 0.94), UiKit.LINE, 10, 12))
 	root.add_child(tray)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
@@ -569,7 +570,7 @@ func _build_swatches(root: Control) -> void:
 	box.offset_right = -20
 	box.offset_top = -TRAY_EDGE - BAR_EDGE - 32
 	box.offset_bottom = -18
-	box.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.94), Color("2E3842"), 10, 12))
+	box.add_theme_stylebox_override("panel", _panel(Color(UiKit.PLATE, 0.94), UiKit.LINE, 10, 12))
 	root.add_child(box)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
@@ -656,7 +657,7 @@ func _build_stats(root: Control) -> void:
 	box.offset_right = STATS.end.x
 	box.offset_top = STATS.position.y
 	box.offset_bottom = STATS.end.y
-	box.add_theme_stylebox_override("panel", _panel(Color(0.05, 0.06, 0.08, 0.86), Color("2E3842"), 10, 10))
+	box.add_theme_stylebox_override("panel", _panel(Color(UiKit.PLATE, 0.86), UiKit.LINE, 10, 10))
 	root.add_child(box)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -670,7 +671,7 @@ func _build_stats(root: Control) -> void:
 		title.custom_minimum_size.x = 82
 		row.add_child(title)
 		var track := ColorRect.new()
-		track.color = Color("232B33")
+		track.color = UiKit.WELL
 		track.custom_minimum_size = Vector2(70, 4)
 		track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		track.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -995,7 +996,7 @@ func _clear(box: Node) -> void:
 
 func _mark(button: Button, on: bool) -> void:
 	var margin := int((button.get_theme_stylebox("hover") as StyleBoxFlat).content_margin_top)
-	button.add_theme_stylebox_override("normal", _panel(Color("1F5136"), ACCENT, 8, margin) if on else _panel(Color("171C22"), Color("3A4652"), 8, margin))
+	button.add_theme_stylebox_override("normal", _panel(UiKit.AMBER_DEEP, ACCENT, 8, margin) if on else _panel(UiKit.WELL, UiKit.LINE, 8, margin))
 
 
 func _button(text: String, action: Callable, size := 15, margin := 8) -> Button:
@@ -1008,9 +1009,10 @@ func _button(text: String, action: Callable, size := 15, margin := 8) -> Button:
 	button.add_theme_constant_override("h_separation", 10)
 	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, INK)
-	button.add_theme_stylebox_override("normal", _panel(Color("171C22"), Color("3A4652"), 8, margin))
-	button.add_theme_stylebox_override("hover", _panel(Color("2A3B46"), Color("7CFF9A"), 8, margin))
-	button.add_theme_stylebox_override("pressed", _panel(Color("1C3A2A"), Color("B8FFC8"), 8, margin))
+	button.add_theme_stylebox_override("normal", _panel(UiKit.WELL, UiKit.LINE, 8, margin))
+	button.add_theme_stylebox_override("hover", _panel(UiKit.CARD_HOT, AMBER, 8, margin))
+	button.add_theme_stylebox_override("pressed", _panel(UiKit.AMBER_DEEP, AMBER, 8, margin))
+	button.add_theme_stylebox_override("disabled", _panel(Color(UiKit.WELL, 0.5), Color(UiKit.LINE, 0.4), 8, margin))
 	var ring := _panel(Color.TRANSPARENT, INK, 8, margin)
 	ring.set_border_width_all(2)
 	button.add_theme_stylebox_override("focus", ring)

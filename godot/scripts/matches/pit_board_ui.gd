@@ -1,12 +1,13 @@
 extends CanvasLayer
 ## The ringside board up close: who is in, and what is played. Whoever was there first picks.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Look := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 const Games := preload("res://scripts/matches/match_games.gd")
 const Boards := preload("res://scripts/matches/pit_boards.gd")
 
-const GOLD := Color("F2B632")
+const GOLD := UiKit.AMBER
 const SIZE := Vector2(860.0, 560.0)
 
 var buttons: Dictionary[String, Button] = {}
@@ -69,7 +70,7 @@ func _input(event: InputEvent) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.02, 0.03, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -79,7 +80,7 @@ func _build() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	_panel.add_theme_stylebox_override("panel", Look._skin(Look.PLATE, GOLD, 20))
+	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 12)
@@ -112,6 +113,7 @@ func _build() -> void:
 		_desk.ask_board("off")
 		close())
 	_add(foot, "start", "START", func() -> void: _desk.ask_board("start"))
+	UiKit.main_action(buttons["start"])
 
 
 func _row(into: Control) -> HBoxContainer:
@@ -126,16 +128,6 @@ func _add(into: Control, id: String, words: String, press: Callable, stays := fa
 		press.call()
 		_painted = "")
 	button.toggle_mode = stays
-	if stays:
-		# What is picked shows whoever may change it.
-		var picked := StyleBoxFlat.new()
-		picked.bg_color = Color(GOLD, 0.16)
-		picked.border_color = GOLD
-		picked.set_border_width_all(2)
-		picked.set_corner_radius_all(4)
-		for state: String in ["pressed", "hover_pressed"]:
-			button.add_theme_stylebox_override(state, picked)
-			button.add_theme_color_override("font_%s_color" % state, GOLD)
 	into.add_child(button)
 	buttons[id] = button
 
@@ -207,6 +199,7 @@ func _words(ids: Array, mine: bool, game: int, lobby: Dictionary) -> String:
 func _mark(id: String, on: bool, can: bool) -> void:
 	buttons[id].set_pressed_no_signal(on)
 	buttons[id].disabled = not can and not on
+	buttons[id].focus_mode = Control.FOCUS_ALL if can else Control.FOCUS_NONE
 	buttons[id].mouse_filter = Control.MOUSE_FILTER_STOP if can else Control.MOUSE_FILTER_IGNORE
 
 

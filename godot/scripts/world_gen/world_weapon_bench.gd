@@ -4,6 +4,7 @@ extends Node3D
 ## goes straight to the blueprint mods, which a gun reaches from the overlay.
 ## Hubs with a generator only work while that set is running.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
@@ -179,17 +180,7 @@ func _raise(index: int, row: Array) -> Dictionary:
 	lamp.material_override = _lamp_paint(not bool(row[4]))
 	lamp.name = "Lamp"
 	node.add_child(lamp)
-	var tag := Label3D.new()
-	tag.text = "WEAPON BENCH"
-	tag.font_size = 42
-	tag.pixel_size = 0.0065
-	tag.position = Vector3(0, 1.72, 0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = INK
-	tag.outline_modulate = Color(0, 0, 0, 0.8)
-	tag.outline_size = 8
-	tag.visibility_range_end = 42.0
-	node.add_child(tag)
+	WorldTag.over(node, "WEAPON BENCH", Vector3(0, 1.72, 0))
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()

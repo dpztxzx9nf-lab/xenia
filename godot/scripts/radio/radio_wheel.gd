@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal chosen(what: String)
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Schedule := preload("res://scripts/radio/radio_schedule.gd")
 const Songs := preload("res://scripts/radio/radio_songs.gd")
@@ -13,10 +14,10 @@ const Prefs := preload("res://scripts/hud_preferences.gd")
 const RING := 250.0
 const CORE := 172.0
 const DOT := 40.0
-const PLATE := Color(0.045, 0.07, 0.10, 0.80)
-const INK := Color("FFF4D6")
-const MUTED := Color("AEBBC9")
-const OFF_TONE := Color("8B98A5")
+const PLATE := Color(UiKit.PLATE, 0.80)
+const INK := UiKit.INK
+const MUTED := UiKit.MUTED
+const OFF_TONE := UiKit.FAINT
 
 ## True while a dial is up, so the view does not turn with the mouse.
 static var is_open := false

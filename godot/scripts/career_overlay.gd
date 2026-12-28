@@ -2,12 +2,12 @@ extends CanvasLayer
 
 ## Career drawer, Tab hint, and the short unlock toast.
 
-const SLATE := Color("1B212C")
-const CREAM := Color("FFF3E6")
-const TEAL := Color("3FD6C2")
-const AMBER := Color("FFBA73")
-const MUTED := Color("AEBBC9")
-const INK := Color("12151C")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const SLATE := UiKit.PLATE
+const CREAM := UiKit.INK
+const AMBER := UiKit.AMBER
+const MUTED := UiKit.MUTED
+const INK := UiKit.PLATE
 const TOAST_LIFE := 3.0
 const HOTKEY := KEY_F2
 
@@ -159,7 +159,7 @@ func _layout_key() -> String:
 
 func _build() -> void:
 	_dim = ColorRect.new()
-	_dim.color = Color(0.04, 0.05, 0.07, 0.55)
+	_dim.color = Color(UiKit.NIGHT, 0.55)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_dim.visible = false
@@ -177,8 +177,8 @@ func _build() -> void:
 	_drawer.offset_bottom = 0
 	_drawer.visible = false
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color("161B24")
-	panel.border_color = Color("3A4658")
+	panel.bg_color = UiKit.PLATE
+	panel.border_color = UiKit.LINE
 	panel.border_width_left = 2
 	panel.content_margin_left = 28
 	panel.content_margin_right = 28
@@ -193,7 +193,11 @@ func _build() -> void:
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 12)
-	scroll.add_child(_body)
+	var beside_bar := MarginContainer.new()
+	beside_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	beside_bar.add_theme_constant_override("margin_right", 18)
+	scroll.add_child(beside_bar)
+	beside_bar.add_child(_body)
 
 	_toast = PanelContainer.new()
 	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -204,7 +208,7 @@ func _build() -> void:
 	_toast.visible = false
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var toast_style := StyleBoxFlat.new()
-	toast_style.bg_color = Color("1C2430")
+	toast_style.bg_color = UiKit.PLATE
 	toast_style.border_color = AMBER
 	toast_style.set_border_width_all(1)
 	toast_style.corner_radius_top_left = 8
@@ -250,10 +254,11 @@ func _refresh() -> void:
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(titles)
 	titles.add_child(_label("CAREER", 28, CREAM, 800))
-	_who = _label("", 14, TEAL, 650)
+	_who = _label("", 14, AMBER, 650)
 	titles.add_child(_who)
 	var close_btn := _button("CLOSE", close)
 	close_btn.name = "CloseCareer"
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	head.add_child(close_btn)
 
 	_body.add_child(_label("SERVICE RECORD", 13, MUTED, 700))
@@ -405,11 +410,11 @@ func _bar(caption: String, span: Vector2) -> Dictionary:
 	var caption_label := _label(caption, 12, MUTED, 600)
 	box.add_child(caption_label)
 	var back := ColorRect.new()
-	back.color = Color("2A3342")
+	back.color = UiKit.CARD
 	back.custom_minimum_size = Vector2(0, 8)
 	box.add_child(back)
 	var fill := ColorRect.new()
-	fill.color = TEAL
+	fill.color = AMBER
 	fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	back.add_child(fill)
 	_set_fill(fill, span)

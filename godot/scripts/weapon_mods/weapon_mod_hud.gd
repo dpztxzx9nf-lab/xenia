@@ -2,13 +2,14 @@ extends CanvasLayer
 ## The mods on the weapon in hand: a badge with a picture and a name for each, over the place of
 ## the gadgets. And a banner for a blueprint that has just been found.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Icons := preload("res://scripts/weapon_mods/weapon_mod_icons.gd")
 
-const INK := Color("FFF4D6")
-const PLATE := Color(0.045, 0.07, 0.10, 0.78)
+const INK := UiKit.INK
+const PLATE := Color(UiKit.PLATE, 0.78)
 const ROW := Vector2(232.0, 36.0)
 const GAP := 6.0
 const FOOT := -270.0  # Clear of the gadgets' card and what stands over it.
@@ -112,4 +113,4 @@ func _draw_banner() -> void:
 	_banner.draw_style_box(_plate(tint), Rect2(Vector2.ZERO, BANNER))
 	Icons.draw(_banner, _found, Vector2(42.0, BANNER.y * 0.5), 20.0, tint)
 	_banner.draw_string(font, Vector2(80.0, 32.0), "BLUEPRINT FOUND   %s" % Registry.label_of(_found), HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 21, INK)
-	_banner.draw_string(font, Vector2(80.0, 57.0), "Build it at any Weapon Bench", HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 16, Color("B4BDC8"))
+	_banner.draw_string(font, Vector2(80.0, 57.0), "Build it at any Weapon Bench", HORIZONTAL_ALIGNMENT_LEFT, BANNER.x - 92.0, 16, UiKit.MUTED)

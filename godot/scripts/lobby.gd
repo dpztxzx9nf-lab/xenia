@@ -124,7 +124,6 @@ const NAV_FILL := Color(0.13, 0.09, 0.14, 0.90)
 const INVITE_LINK := "https://dl.thinkcore.io/xenia/"
 
 
-
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--dedicated":
@@ -137,6 +136,7 @@ func _ready() -> void:
 	_build_world()
 	_build_ui()
 	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(_root, Vector2(64, 622))
+	_root.move_child(_root.get_node(^"WeeklyJoinBadge"), _settings_menu.get_index())  # Under the settings, not over them.
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -2260,6 +2260,5 @@ func _on_sign_out() -> void:
 	_signout_btn.text = "SIGN OUT"
 	_close_profile(false)
 	_show_signin_step("email")
-
 
 

@@ -3,6 +3,7 @@ extends Control
 # Local corner minimap. No interaction. Follows the player and shows a nearby radius.
 # Whatever is out of view but near enough to matter waits at the rim and points the way.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const VIEW := 220.0
 const LOCAL_SIZE := 90.0
 
@@ -88,6 +89,8 @@ func _ready() -> void:
 	_vp.transparent_bg = false
 	_vp.size = Vector2i(PICTURE, PICTURE)
 	_vp.positional_shadow_atlas_size = 0
+	# Colours as they are, at any hour and in any weather. Lit like the world, the ground came out black.
+	_vp.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
 	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_vp)
 
@@ -106,6 +109,10 @@ func _ready() -> void:
 	_cam.near = 0.2
 	_cam.far = 42.0
 	_cam.cull_mask = PICTURE_LAYER
+	var plain := Environment.new()
+	plain.background_mode = Environment.BG_COLOR
+	plain.background_color = Pins.SLATE
+	_cam.environment = plain
 	_vp.add_child(_cam)
 
 	_icons = Control.new()
@@ -125,7 +132,7 @@ func _ready() -> void:
 
 	_region = Label.new()
 	_region.position = Vector2(8, VIEW - BAR)
-	_region.size = Vector2(VIEW - 16, BAR)
+	_region.size = Vector2(VIEW - 74, BAR)
 	_region.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_region.clip_text = true
 	_region.add_theme_font_size_override("font_size", 13)
@@ -419,7 +426,7 @@ func _draw_pings() -> void:
 			"hostile", "danger":
 				tint = Color("FF3B3B")
 			"loot":
-				tint = Color("F7B317")
+				tint = UiKit.AMBER
 			"vehicle":
 				tint = Color("3FD6FF")
 			"objective":

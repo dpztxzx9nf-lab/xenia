@@ -2,14 +2,14 @@ extends CanvasLayer
 ## The trade screen of a stall. It only ever opens at one, and it shuts by itself when whoever is
 ## trading walks off, is hurt or goes down. black_market.gd says what there is and settles it.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Look := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 const Catalog := preload("res://scripts/black_market/market_catalog.gd")
 
 const INK := Look.INK
 const MUTED := Look.MUTED
-const NEON := Color("FF5C86")
-const CASH := Color("3DDC97")
+const CASH := UiKit.GOOD
 const SIZE := Vector2(820.0, 600.0)
 
 var tab := Catalog.PARTS
@@ -151,7 +151,7 @@ func _scale() -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.02, 0.03, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
@@ -162,14 +162,14 @@ func _build() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	_panel.add_theme_stylebox_override("panel", Look._skin(Look.PLATE, NEON, 18))
+	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 10)
 	_panel.add_child(stack)
 	var top := HBoxContainer.new()
 	stack.add_child(top)
-	_title = Look._label("", 25, NEON)
+	_title = Look._label("", 25, UiKit.AMBER)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_title)
 	_purse = Look._label("", 25, CASH)

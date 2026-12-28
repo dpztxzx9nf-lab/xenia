@@ -40,15 +40,13 @@ const HEAD_SIZE: Array[Vector3] = [Vector3(0.62, 0.42, 1.06), Vector3(1.86, 0.74
 const POLE_HEIGHT: Array[float] = [5.3, 6.5]
 
 static var _meshes: Dictionary[String, Mesh] = {}
-static var _paint: StandardMaterial3D
+static var _paint: ShaderMaterial
 
 
 ## A clean satin coat over the colours of the mesh.
-static func paint() -> StandardMaterial3D:
+static func paint() -> ShaderMaterial:
 	if _paint == null:
-		_paint = Kit.painted()
-		_paint.roughness = 0.5
-		_paint.metallic_specular = 0.4
+		_paint = WorldStyle.loose(0.5)
 	return _paint
 
 

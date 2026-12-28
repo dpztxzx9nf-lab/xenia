@@ -1,16 +1,17 @@
 extends CanvasLayer
 ## Live PLAY social HUD: a fading event feed and the hold-Tab world scoreboard.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const FEED_MAX := 5
 const FEED_LIFE := 6.0
 const FEED_FADE := 1.15
-const SLATE := Color("1B212C")
-const CREAM := Color("FFF3E6")
-const TEAL := Color("3FD6C2")
-const AMBER := Color("FFBA73")
-const MUTED := Color("AEBBC9")
+const SLATE := UiKit.PLATE
+const CREAM := UiKit.INK
+const LIVE := UiKit.GOOD
+const AMBER := UiKit.AMBER
+const MUTED := UiKit.MUTED
 const CORAL := Color("FF7A66")
 const INK := Color("16141A")
 
@@ -65,7 +66,7 @@ func push(text: String, tint: Color = CREAM) -> void:
 func push_kind(kind: String, data: Dictionary) -> void:
 	match kind:
 		"join":
-			push("%s joined the world" % _who(data), TEAL)
+			push("%s joined the world" % _who(data), LIVE)
 		"leave":
 			push("%s left the world" % _who(data), MUTED)
 		"drop":
@@ -74,7 +75,7 @@ func push_kind(kind: String, data: Dictionary) -> void:
 			push("%s claimed a supply drop%s" % [_who(data), where], AMBER)
 		"hotspot":
 			var poi := String(data.get("poi", "A hotspot")).strip_edges()
-			push("%s cleared" % poi, TEAL)
+			push("%s cleared" % poi, LIVE)
 		"kill":
 			push("%s eliminated a zombie" % _who(data), CREAM)
 		"down":
@@ -198,7 +199,7 @@ func _build_board() -> void:
 	_board.offset_bottom = 210
 	var skin := StyleBoxFlat.new()
 	skin.bg_color = Color(SLATE, 0.82)
-	skin.border_color = Color(TEAL, 0.38)
+	skin.border_color = Color(LIVE, 0.38)
 	skin.set_border_width_all(1)
 	skin.set_corner_radius_all(12)
 	skin.content_margin_left = 22
@@ -240,7 +241,7 @@ func _board_line(row: Dictionary) -> HBoxContainer:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 10)
 	var you := bool(row.get("you", false))
-	var ink := TEAL if you else CREAM
+	var ink := LIVE if you else CREAM
 	var title := String(row.get("name", "Survivor"))
 	if you:
 		title += "  ·  YOU"
@@ -249,7 +250,7 @@ func _board_line(row: Dictionary) -> HBoxContainer:
 	line.add_child(_col(str(int(row.get("zombies", 0))), 80, ink, HORIZONTAL_ALIGNMENT_RIGHT))
 	line.add_child(_col(str(int(row.get("drops", 0))), 70, ink, HORIZONTAL_ALIGNMENT_RIGHT))
 	var ping := int(row.get("ping", -1))
-	var ping_ink := MUTED if ping < 0 else (TEAL if ping < 80 else (AMBER if ping < 160 else CORAL))
+	var ping_ink := MUTED if ping < 0 else (LIVE if ping < 80 else (AMBER if ping < 160 else CORAL))
 	line.add_child(_col("--" if ping < 0 else str(ping), 70, ping_ink, HORIZONTAL_ALIGNMENT_RIGHT))
 	return line
 

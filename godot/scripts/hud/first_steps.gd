@@ -5,6 +5,7 @@ extends Node
 ##
 ## Whoever has been in this world before does not get it. The pause menu can skip it.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
@@ -17,8 +18,8 @@ enum Step { GUN, UP, LOOT, HOLDOUT, BASE, DONE }
 const SAVE := "user://first_steps.json"
 const TITLES: Array[String] = ["TAKE A GUN FROM THE RACK", "TAKE GATE 01 UP TO THE TOWN", "SEARCH A SUPPLY CRATE", "START A GENERATOR", "PLACE YOUR BASE CORE"]
 const MARKS: Array[String] = ["GUN RACK", "GATE 01", "CRATE", "GENERATOR", ""]
-const TINT := Color("F7B317")
-const NOTE := Color("D7DEE3")
+const TINT := UiKit.AMBER
+const NOTE := UiKit.MUTED
 const LOOK_EVERY := 0.25
 const BASE_FOR := 40.0  # Seconds. A base can wait, so its line goes by itself.
 const CLOSE := 4.0  # Metres. The prompt for the key takes over from the mark.

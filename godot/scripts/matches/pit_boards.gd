@@ -7,7 +7,7 @@ const Games := preload("res://scripts/matches/match_games.gd")
 
 const INK := Color("F2EAD6")
 const DIM := Color("A89F8A")
-const GOLD := Color("F2B632")
+const GOLD := Color("FFB45E")
 const RED := Color("FF5A48")
 const BLUE := Color("6FB6FF")
 const SIDES: Array[Color] = [RED, BLUE]
@@ -140,7 +140,7 @@ func _show_score(face: Dictionary, bout: Dictionary, name_of: Callable) -> void:
 		lines.append("%d   %s%s" % [bout["who"][id]["score"], String(name_of.call(id)).to_upper(), "   HUNTS" if id == bout["hunter"] else ""])
 	for part: String in ["left", "mid", "right", "left_name", "right_name"]:
 		_write(face[part], "")
-	(face["list"] as Label3D).font_size = 88 if lines.size() > 3 else 140
+	(face["list"] as Label3D).font_size = 88 if lines.size() > 3 else 112
 	_write(face["list"], "\n".join(lines))
 
 

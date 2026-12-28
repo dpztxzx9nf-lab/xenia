@@ -3,13 +3,15 @@ extends CanvasLayer
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HoldoutHud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
+const Backing := preload("res://scripts/hud_backing.gd")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const INK := HoldoutHud.INK
 const GOLD := HoldoutHud.GOLD
 const GREEN := HoldoutHud.GREEN
 const RED := HoldoutHud.RED
-const MUTED := Color("C9C2AE")
+const MUTED := UiKit.MUTED
 const FEED := 4
 const FEED_STAYS := 5.0
 
@@ -46,7 +48,10 @@ func _ready() -> void:
 	_feed.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	_feed.offset_left = 28.0
 	_feed.offset_top = -40.0
+	_feed.visible = false
 	add_child(_feed)
+	Backing.behind([_feed])
+	Backing.behind([_low])
 	_scale()
 	Settings.changed.connect(_scale)
 
@@ -66,6 +71,7 @@ func _scale() -> void:
 
 func _process(_delta: float) -> void:
 	visible = not Boot.map_open
+	_feed.visible = _feed.get_child_count() > 0
 
 
 ## How it stands. No words put it away.

@@ -13,6 +13,7 @@ signal closed
 
 enum Stage { JOINING, CONNECTING, LOADING, ENTERING }
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Wallpapers := preload("res://scripts/lobby_wallpapers.gd")
 const WORDS: Array[String] = ["Joining Xenia...", "Connecting...", "Loading world...", "Entering Xenia..."]
 const SHARE: Array[float] = [0.08, 0.22, 0.36, 0.96]  # How far along each of them is.
@@ -21,9 +22,9 @@ const FADE := 0.4
 const STEADY := 0.12  # Seconds. The world runs once a few frames in a row take less.
 const STEADY_FRAMES := 4
 const PATIENCE := 6.0
-const CREAM := Color("FFF3E0")
+const CREAM := UiKit.INK
 const SOFT := Color("E3CFC4")
-const WARM := Color("FFB55F")
+const WARM := UiKit.AMBER
 
 const PICTURE := """
 shader_type canvas_item;

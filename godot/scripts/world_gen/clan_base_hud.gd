@@ -7,7 +7,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 enum Level { SILENT, LOW, LOUD }
 
 const NAMES: Array[String] = ["SILENT", "LOW", "LOUD & LIT"]
-const TINTS: Array[Color] = [Color("7FB8C9"), Color("F7B317"), Color("FF5A4A")]
+const TINTS: Array[Color] = [Color("7FB8C9"), UiKit.AMBER, UiKit.BAD]
 ## Metres. Nothing that carries less than the first is worth a zombie's while.
 const LOW_FROM := 8.0
 const LOUD_FROM := 45.0
@@ -43,16 +43,16 @@ func _ready() -> void:
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation", 1)
 	_plate.add_child(column)
-	_name = LootHud._label(column, 13, Color("B4BDC8"))
+	_name = LootHud._label(column, 13, UiKit.MUTED)
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 12)
 	column.add_child(line)
 	_word = LootHud._label(line, 24, INK)
 	_reach = LootHud._label(line, 24, INK)
-	_parts = LootHud._label(column, 14, Color("B4BDC8"))
+	_parts = LootHud._label(column, 14, UiKit.MUTED)
 	_power = LootHud._label(column, 16, GREEN)
-	_clean = LootHud._label(column, 14, Color("B4BDC8"))
+	_clean = LootHud._label(column, 14, UiKit.MUTED)
 	_watch = LootHud._label(column, 14, GOLD)
 	super()
 	name = "ClanBaseHud"
@@ -77,10 +77,10 @@ func show_base(title: String, light: float, noise: float, power: bool, watch := 
 	_power.add_theme_color_override("font_color", GREEN if power else TINTS[0])
 	if battery >= 0.0:
 		_clean.text = "BATTERY  %d%%   %s" % [roundi(clampf(battery, 0.0, 1.0) * 100.0), "QUIET POWER" if quiet else ("GAS GENERATOR" if power else "BANK IDLE")]
-		_clean.add_theme_color_override("font_color", GREEN if quiet else Color("B4BDC8"))
+		_clean.add_theme_color_override("font_color", GREEN if quiet else UiKit.MUTED)
 	elif power:
 		_clean.text = "GAS GENERATOR"
-		_clean.add_theme_color_override("font_color", Color("B4BDC8"))
+		_clean.add_theme_color_override("font_color", UiKit.MUTED)
 	else:
 		_clean.text = "CLEAN POWER  NONE FITTED"
 		_clean.add_theme_color_override("font_color", TINTS[0])

@@ -2,27 +2,33 @@ extends CanvasLayer
 ## Bottom hotbar, vitals and the Tab / I backpack. GL Compatibility: flat panels, no shaders.
 ## Tiles and labels are made once and only rewritten when the loadout changes.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Bag := preload("res://scripts/hud/tactical_bag.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const POINTER := &"pointer_panels"
 
-const INK := Color("F4F1EA")
-const MUTED := Color("9AA7B8")
-const PLATE := Color(0.05, 0.06, 0.08, 0.88)
-const PLATE_ON := Color(0.12, 0.14, 0.18, 0.94)
-const GOLD := Color("F0C14A")
-const HEALTH := Color("F56B1A")
-const ARMOR := Color("35B6FF")
-const STAMINA := Color("F4D35E")
+const INK := UiKit.INK
+const MUTED := UiKit.MUTED
+const PLATE := Color(UiKit.PLATE, 0.88)
+const PLATE_ON := Color(UiKit.CARD_HOT, 0.94)
+const GOLD := UiKit.AMBER
+const HEALTH := UiKit.BAD
+const ARMOR := UiKit.BLUE
+const STAMINA := UiKit.AMBER
 const TILE := Vector2(92, 80)
-const PACK_TILE := Vector2(78, 74)
+const PACK_TILE := Vector2(82, 74)
+const ACROSS := 8  # Tiles of the pack in a row. The cards above them are as wide together.
+const EDGE := 24.0
+const PACK_AT := 172.0
+const SHEET_WIDE := EDGE * 2.0 + ACROSS * PACK_TILE.x + (ACROSS - 1) * 8.0
 const GAP := 8.0
 const LOOK_EVERY := 0.1
 ## The gear that is always carried. Its plates only show while they have something to say.
 const GEAR_KEYS := "F  Light     T  Flare     U  Grapple     X  Drone     `  Decoy     O  Skills"
 
 var bag: Bag
+var _keys: Label
 var world: Node
 var player: Node
 
@@ -112,7 +118,7 @@ func _build() -> void:
 		_hotbar.add_child(tile)
 		_slots.append(tile)
 		_slot_key.append(_label(tile, 12, GOLD, Vector2(6, 1)))
-		_slot_role.append(_label(tile, 11, Color("D5DEE8"), Vector2(6, 19)))
+		_slot_role.append(_label(tile, 11, UiKit.MUTED, Vector2(6, 19)))
 		_slot_name.append(_label(tile, 12, INK, Vector2(6, 36)))
 		_slot_ammo.append(_label(tile, 14, INK, Vector2(6, 54)))
 		_slot_key[i].size = Vector2(TILE.x - 12, 16)
@@ -127,6 +133,12 @@ func _build() -> void:
 	_vitals.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vitals.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	add_child(_vitals)
+	var plate := Panel.new()
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plate.position = Vector2(-10, -8)
+	plate.size = Vector2(240, 108)
+	plate.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.PLATE, 0.72)))
+	_vitals.add_child(plate)
 	_health_words = _label(_vitals, 13, INK, Vector2(0, 0))
 	_health_fill = _bar(_vitals, Vector2(0, 18), HEALTH)
 	_armor_words = _label(_vitals, 13, ARMOR, Vector2(0, 32))
@@ -140,7 +152,7 @@ func _build() -> void:
 	_pack_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_pack_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.02, 0.03, 0.04, 0.55)
+	dim.color = Color(UiKit.NIGHT, 0.55)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(_on_dim_input)
@@ -148,36 +160,31 @@ func _build() -> void:
 
 	var sheet := Panel.new()
 	sheet.name = "Sheet"
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = Color(0.06, 0.07, 0.09, 0.96)
-	skin.set_corner_radius_all(10)
-	skin.border_width_left = 2
-	skin.border_color = Color(0.35, 0.38, 0.42, 0.9)
-	sheet.add_theme_stylebox_override("panel", skin)
+	sheet.add_theme_stylebox_override("panel", UiKit.plate())
 	_pack_root.add_child(sheet)
 
 	var heading := _label(sheet, 20, INK, Vector2(24, 16))
 	heading.text = "BACKPACK"
-	_cash = _label(sheet, 16, GOLD, Vector2(520, 18))
+	_cash = _label(sheet, 16, GOLD, Vector2(SHEET_WIDE - EDGE - 200, 18))
 	_cash.size = Vector2(200, 22)
 	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 	for i in 2:
-		var card := _tile(Vector2(280, 108))
-		card.position = Vector2(24 + i * 296, 52)
+		var card := _tile(Vector2(272, 108))
+		card.position = Vector2(EDGE + i * 284, 52)
 		sheet.add_child(card)
 		_cards.append(card)
 		_card_title.append(_label(card, 16, INK, Vector2(12, 10)))
 		_card_mods.append(_label(card, 12, MUTED, Vector2(12, 40)))
-		_card_mods[i].size = Vector2(256, 64)
+		_card_mods[i].size = Vector2(248, 64)
 		_card_mods[i].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		card.gui_input.connect(_on_card_input.bind(i))
 
-	var rig := _tile(Vector2(140, 108))
-	rig.position = Vector2(616, 52)
+	var rig := _tile(Vector2(144, 108))
+	rig.position = Vector2(EDGE + 568, 52)
 	sheet.add_child(rig)
 	_armor_card = _label(rig, 14, ARMOR, Vector2(12, 12))
-	_armor_card.size = Vector2(116, 90)
+	_armor_card.size = Vector2(120, 90)
 	_armor_card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	for i in Bag.MOST:
@@ -198,26 +205,24 @@ func _build() -> void:
 
 	_drop_btn = Button.new()
 	_drop_btn.text = "DROP"
-	_drop_btn.position = Vector2(24, 438)
 	_drop_btn.custom_minimum_size = Vector2(88, 32)
 	_drop_btn.pressed.connect(_drop_picked)
 	sheet.add_child(_drop_btn)
 	_core_btn = Button.new()
 	_core_btn.text = "PLACE BASE CORE"
-	_core_btn.position = Vector2(124, 438)
 	_core_btn.custom_minimum_size = Vector2(196, 32)
 	_core_btn.pressed.connect(_place_core)
 	sheet.add_child(_core_btn)
-	var keys := _label(sheet, 13, MUTED, Vector2(336, 444))
-	keys.size = Vector2(400, 20)
-	keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	keys.text = GEAR_KEYS
+	_keys = _label(sheet, 13, MUTED, Vector2.ZERO)
+	_keys.size = Vector2(400, 20)
+	_keys.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_keys.text = GEAR_KEYS
 
 	_tip = PanelContainer.new()
 	_tip.visible = false
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tip_skin := StyleBoxFlat.new()
-	tip_skin.bg_color = Color(0.07, 0.08, 0.10, 0.96)
+	tip_skin.bg_color = Color(UiKit.PLATE, 0.96)
 	tip_skin.set_corner_radius_all(6)
 	tip_skin.set_content_margin_all(10)
 	_tip.add_theme_stylebox_override("panel", tip_skin)
@@ -249,7 +254,7 @@ func _tile(size: Vector2) -> Panel:
 	skin.border_width_top = 2
 	skin.border_width_right = 2
 	skin.border_width_bottom = 2
-	skin.border_color = Color(0.28, 0.30, 0.34, 0.9)
+	skin.border_color = Color(UiKit.LINE, 0.9)
 	tile.add_theme_stylebox_override("panel", skin)
 	return tile
 
@@ -261,7 +266,7 @@ func _label(into: Control, size: int, tint: Color, at: Vector2) -> Label:
 	label.add_theme_color_override("font_color", tint)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	into.add_child(label)
-	Prefs.contrast_label(label, 3)
+	Prefs.contrast_label(label, 0)  # It is on a plate of its own.
 	return label
 
 
@@ -269,7 +274,7 @@ func _bar(into: Control, at: Vector2, tint: Color) -> ColorRect:
 	var back := ColorRect.new()
 	back.position = at
 	back.size = Vector2(220, 10)
-	back.color = Color(0.08, 0.08, 0.10, 0.85)
+	back.color = Color(UiKit.WELL, 0.85)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	into.add_child(back)
 	var fill := ColorRect.new()
@@ -283,7 +288,6 @@ func _bar(into: Control, at: Vector2, tint: Color) -> ColorRect:
 
 func _fit() -> void:
 	var scale := Prefs.hud_scale()
-	var screen := get_viewport().get_visible_rect().size
 	_hotbar.scale = Vector2.ONE * scale
 	var wide := Bag.SLOTS * TILE.x + (Bag.SLOTS - 1) * GAP
 	_hotbar.offset_left = -wide * 0.5 * scale
@@ -297,13 +301,24 @@ func _fit() -> void:
 	_vitals.offset_top = -118
 	_vitals.offset_right = 260
 	_vitals.offset_bottom = -18
-	var sheet: Panel = _pack_root.get_node("Sheet")
-	sheet.size = Vector2(760, 490)
-	sheet.position = (screen - sheet.size) * 0.5
+	_lay_sheet()
+
+
+## The sheet is as tall as the rows of the pack that are there, with the buttons under the last.
+func _lay_sheet() -> void:
+	var rows := 1
 	for i in Bag.MOST:
-		var col := i % 8
-		var row := i / 8
-		_pack_tiles[i].position = Vector2(24 + col * (PACK_TILE.x + 8), 176 + row * (PACK_TILE.y + 8))
+		var row := i / ACROSS
+		_pack_tiles[i].position = Vector2(EDGE + i % ACROSS * (PACK_TILE.x + 8), PACK_AT + row * (PACK_TILE.y + 8))
+		if _pack_tiles[i].visible:
+			rows = row + 1
+	var under := PACK_AT + rows * (PACK_TILE.y + 8) + 10
+	_drop_btn.position = Vector2(EDGE, under)
+	_core_btn.position = Vector2(EDGE + 96, under)
+	_keys.position = Vector2(SHEET_WIDE - EDGE - _keys.size.x, under + 7)
+	var sheet: Panel = _pack_root.get_node("Sheet")
+	sheet.size = Vector2(SHEET_WIDE, under + 34 + 20)
+	sheet.position = (get_viewport().get_visible_rect().size - sheet.size) * 0.5
 
 
 func _process(delta: float) -> void:
@@ -360,6 +375,7 @@ func _refresh(force: bool) -> void:
 			_pack_name[i].text = bag.short_name(item)
 			_pack_n[i].text = String(tip["value"])
 			_paint_tile(_pack_tiles[i], i == _picked, int(item.get("rarity", 0)), true)
+	_lay_sheet()
 
 
 func _paint_card(index: int, kind: String) -> void:
@@ -384,7 +400,7 @@ func _paint_card(index: int, kind: String) -> void:
 func _paint_tile(tile: Panel, on: bool, rarity: int, filled: bool) -> void:
 	var skin := tile.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
 	skin.bg_color = PLATE_ON if on else PLATE
-	var edge := GOLD if on else Color(0.28, 0.30, 0.34, 0.9)
+	var edge := GOLD if on else Color(UiKit.LINE, 0.9)
 	if filled and rarity > 0:
 		edge = Rarity.color_of(rarity).lerp(edge, 0.35 if not on else 0.0)
 	skin.border_color = edge

@@ -2,8 +2,9 @@ extends Panel
 
 ## Dark plate behind score and status text, in the Team Deathmatch scoreboard style.
 ## It follows the text it is given and never moves it.
-const FILL := Color(0.045, 0.07, 0.10, 0.90)
-const LIGHT_FILL := Color(0.045, 0.07, 0.10, 0.72)
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const FILL := Color(UiKit.PLATE, 0.90)
+const LIGHT_FILL := Color(UiKit.PLATE, 0.72)
 const STEP := 8.0 # widths move in steps, so a ticking clock does not make the edge shiver
 
 var _items: Array[Control] = []
@@ -62,7 +63,11 @@ func _side() -> HorizontalAlignment:
 func _drawn(item: Control) -> Rect2:
 	var box := Rect2(Vector2.ZERO, item.size)
 	if item is Label:
-		var text_size := item.get_minimum_size()
+		var label := item as Label
+		var text_size := label.get_minimum_size()
+		if label.autowrap_mode != TextServer.AUTOWRAP_OFF:  # Its smallest size says nothing about its lines.
+			var one := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			text_size = Vector2(minf(one, label.size.x), label.size.y)
 		match (item as Label).horizontal_alignment:
 			HORIZONTAL_ALIGNMENT_CENTER: box.position.x = (item.size.x - text_size.x) * 0.5
 			HORIZONTAL_ALIGNMENT_RIGHT: box.position.x = item.size.x - text_size.x

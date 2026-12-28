@@ -3,6 +3,7 @@ extends Node
 ## behind the full map, the pause menu, and the click that brings the player back to the window.
 
 const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
+const Backing := preload("res://scripts/hud_backing.gd")
 const HudDock := preload("res://scripts/hud/hud_dock.gd")
 const PauseMenu := preload("res://scripts/hud/pause_menu.gd")
 const FocusClickGuard := preload("res://scripts/hud/focus_click_guard.gd")
@@ -71,9 +72,12 @@ func paused() -> bool:
 
 func _fill_dock() -> void:
 	dock.add_row([_world.get_node_or_null("DevModeBadge/DevModeLabel")])
-	dock.add_row(_world.trading.hud.money_chips())
+	var money: Array = _world.trading.hud.money_chips()
+	dock.add_row(money)
+	Backing.behind([money[0], money[1]])
 	_world._net_label.add_theme_font_size_override("font_size", 16)  # One line at the normal size.
 	dock.add_row([_world._net_label])
+	Backing.behind([_world._net_label])
 	_weekly = _world.field_hud.get_node_or_null("WeeklyJoinBadge")
 	dock.add_row([_weekly])
 	dock.add_row([_world.stealth.decoys.hud_label()])

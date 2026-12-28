@@ -2,6 +2,7 @@ extends RefCounted
 ## Grounded holdout generator, worklight mast and the unlocked supply crate.
 ## Flat colour, GL Compatibility: StandardMaterial3D only, no custom shaders.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 
 const YELLOW := Color("E2B02A")
@@ -38,14 +39,8 @@ static func generator() -> Node3D:
 	Kit.box(root, Vector3(0.0, 2.18, -0.18), Vector3(0.42, 0.12, 0.28), SLATE_DARK)
 	var flood := Kit.box(root, Vector3(0.0, 2.12, -0.02), Vector3(0.34, 0.08, 0.08), WARM, true)
 	flood.name = "Flood"
-	var title := Label3D.new()
+	var title := WorldTag.over(root, "HOLDOUT", Vector3(0, 1.18, 0.44))
 	title.name = "Title"
-	title.text = "HOLDOUT"
-	title.font_size = 28
-	title.modulate = CREAM
-	title.position = Vector3(0, 1.18, 0.44)
-	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	root.add_child(title)
 	return root
 
 
@@ -65,14 +60,8 @@ static func crate() -> Node3D:
 	Kit.box(root, Vector3(0, 0.4, 0.4), Vector3(0.28, 0.18, 0.04), OLIVE)
 	var mark := Kit.box(root, Vector3(0, 0.4, 0.43), Vector3(0.16, 0.16, 0.02), GREEN, true)
 	mark.name = "Seal"
-	var title := Label3D.new()
+	var title := WorldTag.over(root, "HIGH-IMPACT SUPPLY", Vector3(0, 1.05, 0))
 	title.name = "Title"
-	title.text = "HIGH-IMPACT SUPPLY"
-	title.font_size = 22
-	title.modulate = CREAM
-	title.position = Vector3(0, 1.05, 0)
-	title.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	root.add_child(title)
 	root.set_meta(&"surface", "wood")
 	root.add_to_group("loot")
 	return root

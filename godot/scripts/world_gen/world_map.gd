@@ -8,7 +8,7 @@ extends Control
 ## The list of places beside it serves both maps: with `flat` off only the list is drawn, over
 ## the globe of globe_map_3d.gd, which asks here for what is where.
 
-const PIT_TINT := Color("FF8A70")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
@@ -17,6 +17,7 @@ const Signs := preload("res://scripts/vehicles/highway_map.gd")
 const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
+const PIT_TINT := Color("FF8A70")
 const HALF := WorldField.CORE
 const PIXELS := 640
 const STRIPS := 40
@@ -27,9 +28,9 @@ const PIN := 10.0
 const DETAIL := 6.0  # From this zoom on there is room for the vaults, the free bases and what is parked.
 const CROWD := 40.0  # Pixels. What is this near to a place stands in one row under its badge.
 const NEAR := 26.0  # Pixels. Vehicles closer together than this share one row of markers.
-const INK := Color("FFF4D6")
-const PAPER := Color("141B22")
-const DIM := Color("9DA8AE")
+const INK := UiKit.INK
+const PAPER := UiKit.WELL
+const DIM := UiKit.MUTED
 const HERE := Color("28C3D6")
 const VEHICLE := Color("F56B1A")
 const OPEN := Color("7BD6FF")
@@ -314,7 +315,7 @@ func _on_pin(at: Vector2) -> bool:
 func _draw() -> void:
 	if not flat:
 		return
-	draw_rect(get_viewport_rect(), Color(0.035, 0.05, 0.07))
+	draw_rect(get_viewport_rect(), UiKit.PLATE)
 	draw_rect(Rect2(_sheet.position, _sheet.size).grow(5), Color(INK, 0.85))
 
 
@@ -588,7 +589,7 @@ func _draw_vehicles() -> void:
 func _draw_side() -> void:
 	var x := side_x()
 	if not flat:
-		_side.draw_rect(Rect2(x - 34.0, 0.0, SIDE_WIDE, get_viewport_rect().size.y), Color(0.035, 0.05, 0.07))
+		_side.draw_rect(Rect2(x - 34.0, 0.0, SIDE_WIDE, get_viewport_rect().size.y), Color(UiKit.PLATE, 0.97))
 	var index := 0
 	for id in Places.PLACES:
 		if id == selected or id == hovered_row:

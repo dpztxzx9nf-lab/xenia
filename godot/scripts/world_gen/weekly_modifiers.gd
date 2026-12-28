@@ -7,9 +7,10 @@ extends Node
 ##   WeeklyModifiers.cash_scale("raid")
 ##   WeeklyModifiers.override_for_qa(&"storm_front")
 
-const INK := Color("FFF4D6")
-const SLATE := Color("141B22")
-const GOLD := Color("F7B317")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const INK := UiKit.INK
+const SLATE := UiKit.PLATE
+const GOLD := UiKit.AMBER
 
 enum Kind { SALVAGE_BOOM, BLACKOUT_WEEK, STORM_FRONT, HIGH_TRAFFIC }
 

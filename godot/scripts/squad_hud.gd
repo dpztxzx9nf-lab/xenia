@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Bottom-left squad plates: ally name, health, downed warning and distance. This player's own
 ## health has its bar right below, so they get no plate.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
 const PLATE := Vector2(228.0, 46.0)
@@ -14,11 +15,11 @@ const HEALTH_FOOT := 24.0
 const MORE := 18.0
 const COLUMNS := 2
 const READ_EVERY := 0.1
-const INK := Color("FFF4D6")
-const SLATE := Color(0.07, 0.09, 0.12, 0.82)
-const TEAL := Color("3FD6C2")
-const DOWN := Color("FF5A4A")
-const LOW := Color("FFBA73")
+const INK := UiKit.INK
+const SLATE := Color(UiKit.PLATE, 0.82)
+const LIVE := UiKit.GOOD
+const DOWN := UiKit.BAD
+const LOW := UiKit.AMBER
 
 var world: Node
 var player: Node3D
@@ -198,7 +199,7 @@ func _draw_plate(font: Font, at: Vector2, row: Dictionary) -> void:
 	back.bg_color = SLATE
 	back.set_corner_radius_all(6)
 	back.border_width_left = 3
-	back.border_color = DOWN if downed else TEAL
+	back.border_color = DOWN if downed else LIVE
 	_root.draw_style_box(back, Rect2(at, PLATE))
 	var title := String(row["name"]).to_upper()
 	if title == "":
@@ -207,7 +208,7 @@ func _draw_plate(font: Font, at: Vector2, row: Dictionary) -> void:
 	var hp := float(row["hp"])
 	var bar := Rect2(at + Vector2(12.0, 26.0), Vector2(148.0, 8.0))
 	_root.draw_rect(bar, Color(0.12, 0.14, 0.16, 0.95))
-	var fill := DOWN if downed else (LOW if hp < 35.0 else TEAL)
+	var fill := DOWN if downed else (LOW if hp < 35.0 else LIVE)
 	_root.draw_rect(Rect2(bar.position, Vector2(bar.size.x * (0.08 if downed else hp / 100.0), bar.size.y)), fill)
 	var note := "DOWN" if downed else ("%dm" % int(round(float(row["gap"]))) if float(row["gap"]) > 0.5 else "HERE")
 	_root.draw_string(font, at + Vector2(166.0, 34.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, DOWN if downed else INK)

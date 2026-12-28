@@ -6,7 +6,7 @@ const INTERP_DELAY := 0.12
 const TAG_CLEAR := 65.0
 const TAG_GONE := 90.0
 const TAG_CREAM := Color("FFF4D6")
-const TAG_TEAL := Color("3FD6C2")
+const TAG_WELL := Color("8FD98B")
 const TAG_AMBER := Color("FFBA73")
 const TAG_CORAL := Color("FF7A66")
 const BAR_WIDE := 0.92
@@ -82,7 +82,7 @@ func _ready() -> void:
 	label.position = Vector3(0.0, 2.18, 0.0)
 	add_child(label)
 	_hp_back = _bar_mesh(Color(0.08, 0.10, 0.13, 0.78), BAR_WIDE)
-	_hp_fill = _bar_mesh(TAG_TEAL, BAR_WIDE)
+	_hp_fill = _bar_mesh(TAG_WELL, BAR_WIDE)
 	_hp_back.position = Vector3(0.0, 2.02, 0.0)
 	_hp_fill.position = Vector3(0.0, 2.02, 0.01)
 	add_child(_hp_back)
@@ -177,7 +177,7 @@ func _paint_health() -> void:
 	var ratio := clampf(_health / 100.0, 0.0, 1.0)
 	_hp_fill.scale.x = maxf(ratio, 0.04)
 	_hp_fill.position.x = -BAR_WIDE * 0.5 * (1.0 - ratio)
-	var tint := TAG_TEAL if ratio > 0.5 else (TAG_AMBER if ratio > 0.25 else TAG_CORAL)
+	var tint := TAG_WELL if ratio > 0.5 else (TAG_AMBER if ratio > 0.25 else TAG_CORAL)
 	_fade_bar(_hp_fill, Color(tint, _tag_fade))
 
 
@@ -400,7 +400,6 @@ func _render_shot(data: Dictionary) -> void:
 			var dir := (_here(ends[0]) - from).normalized()
 			rocket.launch_remote(from + dir * 0.35, dir, get_parent().get("player"))
 		ends = []
-
 
 
 # Their feet on the floor. A ladder, a seat or the water has no steps in it.

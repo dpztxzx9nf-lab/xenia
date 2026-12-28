@@ -6,6 +6,7 @@ extends Node
 ## night sieges. Power follows claimed bases with the breaker up, open bunker vaults, live
 ## supply drops and POI raids.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
@@ -30,7 +31,7 @@ const EMBER := Color("FF4A2A")
 const CRIMSON := Color("FF2E3A")
 const VIOLET := Color("B366FF")
 const CYAN := Color("3FD6FF")
-const EMERALD := Color("3DDC97")
+const EMERALD := UiKit.GOOD
 
 static var live: GlobeHeatmaps
 static var layer := Layer.OFF
@@ -375,7 +376,7 @@ static func _paint_toggle(button: Button, on: bool) -> void:
 	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 		var box := StyleBoxFlat.new()
 		var lit := on or state.ends_with("pressed")
-		box.bg_color = Pins.GOLD if lit else (Color("2C3944") if state == "hover" else Color("1E2831"))
+		box.bg_color = Pins.GOLD if lit else (UiKit.CARD_HOT if state == "hover" else UiKit.CARD)
 		box.set_corner_radius_all(5)
 		button.add_theme_stylebox_override(state, box)
 		button.add_theme_color_override("font_%s_color" % state if state != "normal" else "font_color", Pins.SLATE if lit else Pins.INK)

@@ -53,7 +53,7 @@ func front() -> Vector3:
 
 func _build(covered: bool) -> void:
 	if _wood == null:
-		_paint = Kit.painted()
+		_paint = WorldStyle.loose()
 		_shine = Kit.glowing(1.5)
 		_wood = _made(_draw_stall)
 		_glow = _made(_draw_lights)

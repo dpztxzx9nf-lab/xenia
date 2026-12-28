@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Active food-buff badges, the bandage wrap bar, and the edge of the screen while bleeding or cold.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const ScreenEdge := preload("res://scripts/screen_edge.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const BLOOD := Color(0.58, 0.02, 0.05)
@@ -68,7 +69,7 @@ func _ready() -> void:
 	_wrap_label.offset_bottom = -78.0
 	_wrap_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_wrap_label.add_theme_font_size_override("font_size", 14)
-	_wrap_label.add_theme_color_override("font_color", Color("FFF4D6"))
+	_wrap_label.add_theme_color_override("font_color", UiKit.INK)
 	_wrap_label.visible = false
 	add_child(_wrap_label)
 	_hint = Label.new()

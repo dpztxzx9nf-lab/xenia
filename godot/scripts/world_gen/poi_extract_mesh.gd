@@ -2,6 +2,7 @@ extends RefCounted
 ## Grounded extraction beacon: a radio mast, a field terminal and status LEDs.
 ## LED emission sits above WorldGrade.GLOW_FROM so AgX glow catches them.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
 
 const OLIVE := Color("4A5538")
@@ -120,17 +121,8 @@ static func beacon() -> Node3D:
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.material_override = paint(IDLE, true)
 	root.add_child(ring)
-	var tag := Label3D.new()
+	var tag := WorldTag.over(root, "EXTRACT", Vector3(0, 1.72, 0.1), IDLE)
 	tag.name = "Tag"
-	tag.position = Vector3(0, 1.72, 0.1)
-	tag.text = "EXTRACT"
-	tag.font_size = 42
-	tag.pixel_size = 0.004
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = IDLE
-	tag.outline_size = 8
-	tag.outline_modulate = Color("17262B")
-	root.add_child(tag)
 	set_status(root, "idle")
 	return root
 

@@ -12,6 +12,7 @@ extends Node
 ## The compass is the first row. Without it (another mode, or a widget on its own in a check)
 ## nothing is moved, and every message stays where its owner put it.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 ## Top to bottom. What stays up comes first, so a passing message never pushes it about.
@@ -252,7 +253,7 @@ func _centre_words() -> void:
 
 func _back() -> void:
 	_skin = StyleBoxFlat.new()
-	_skin.bg_color = Color(0.045, 0.07, 0.10, 0.5)
+	_skin.bg_color = Color(UiKit.PLATE, 0.5)
 	_skin.set_corner_radius_all(7)
 	_plate = Control.new()
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE

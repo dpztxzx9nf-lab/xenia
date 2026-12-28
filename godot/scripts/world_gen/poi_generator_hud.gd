@@ -1,13 +1,14 @@
 extends CanvasLayer
 ## A short live-event toast when a POI generator comes up or goes dark.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := Color("FFF4D6")
-const GOLD := Color("F7B317")
-const GREEN := Color("6FE07F")
-const RED := Color("FF5A4A")
+const INK := UiKit.INK
+const GOLD := UiKit.AMBER
+const GREEN := UiKit.GOOD
+const RED := UiKit.BAD
 
 var _banner: Control
 var _big: Label

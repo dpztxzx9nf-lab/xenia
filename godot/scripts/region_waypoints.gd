@@ -3,6 +3,7 @@ extends Node3D
 ## Fast-travel landmarks for the four open-world regions: the posts in the world, the
 ## unlocks saved on this computer, and a safe place to stand after a jump.
 
+const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const SAVE := "user://world_progress.cfg"
 const POST := Color("7BD6FF")
@@ -145,16 +146,7 @@ func _make_post(point: Dictionary) -> Node3D:
 	ring.material_override = Boot.unshaded(POST)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
-	var tag := Label3D.new()
-	tag.text = String(point["name"])
-	tag.font_size = 48
-	tag.pixel_size = 0.012
-	tag.position = Vector3(0, 4.15, 0)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.modulate = Color("FFF4D6")
-	tag.outline_modulate = Color(0, 0, 0, 0.8)
-	tag.outline_size = 8
-	root.add_child(tag)
+	WorldTag.over(root, String(point["name"]), Vector3(0, 3.7, 0))
 	return root
 
 

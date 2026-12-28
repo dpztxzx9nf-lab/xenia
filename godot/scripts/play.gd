@@ -474,10 +474,13 @@ func _build_minimap() -> void:
 	var hint := Label.new()
 	hint.text = "%s  MAP" % Settings.pad_binding_label("pad_context", Settings.values).to_upper() if not Input.get_connected_joypads().is_empty() else "M  MAP"
 	_map_hint = hint
-	hint.position = Vector2(-220, 224)
-	hint.add_theme_font_size_override("font_size", 14)
-	hint.add_theme_color_override("font_color", Color.WHITE)
-	HUD_PREFS.contrast_label(hint)
+	# At the end of the line with the name of the region.
+	hint.size = Vector2(80, 22)
+	hint.position = Vector2(-88, 198)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override("font_color", preload("res://scripts/hud/ui_kit.gd").AMBER)
 	_map_hud.add_child(hint)
 
 	_full_map = Control.new()

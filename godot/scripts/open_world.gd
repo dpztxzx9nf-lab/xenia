@@ -1658,7 +1658,7 @@ func _name_survivors() -> void:
 	for id: int in remotes:
 		var down: bool = remotes[id].is_down()
 		_note_down(id, down)
-		remotes[id].set_tag(("REVIVE  " if down else "") + _survivor_name(id), Color("FF5A4A") if down else (matches.tint_of(id) if matches else Color("FFF4D6")))
+		remotes[id].set_tag(_survivor_name(id), UiKit.BAD if down else (matches.tint_of(id) if matches else Color("FFF4D6")))
 		if remotes[id].has_method("refresh_tag"):
 			remotes[id].refresh_tag()
 
@@ -1928,7 +1928,7 @@ func _tick_own_life(delta: float) -> void:
 	vaults.tick_down(player.dying)
 	if not player.dying:
 		_bleed_left = BLEED_TIME
-		_died_label.text = "You died"
+		_died_label.text = "YOU DIED"
 		return
 	var give_up := _bleed_left < BLEED_TIME - GIVE_UP_AFTER and _use_pressed()
 	if Net.using_dedicated:
@@ -1940,7 +1940,7 @@ func _tick_own_life(delta: float) -> void:
 		_bleed_left = minf(_bleed_left, TunnelVaults.CHOOSE_TIME if vaults.has_choice() else 2.0)
 	if _helper() == 0:
 		_bleed_left -= delta
-	_died_label.text = "You are down\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "You died"
+	_died_label.text = "YOU ARE DOWN\n%d" % ceili(_bleed_left) if _bleed_left > 2.0 else "YOU DIED"
 	if not Net.using_dedicated and (_bleed_left <= 0.0 or give_up):
 		_go_home()
 

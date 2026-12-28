@@ -1,12 +1,11 @@
 extends Node
 ## Downed-but-not-out for the open world: crawl, lowered camera, distress markers,
-## a 4-second revive ring, and a local-test toggle that keeps a solo player downed.
+## how far a revive is, and a local-test toggle that keeps a solo player downed.
 
 const WorldNet := preload("res://scripts/world_net.gd")
 const BLEED := WorldNet.DOWNED_RESPAWN
 const REVIVE := WorldNet.REVIVE_TIME
 const REVIVE_HP := 40.0
-const RING := 34.0
 
 ## Local test: stay in the 25 s downed window even with nobody nearby.
 var force_squad := false
@@ -17,8 +16,6 @@ var bleed_left := BLEED
 var revive_progress := 0.0
 var last_revived_hp := 0.0
 
-var _layer: CanvasLayer
-var _ring: Control
 var _marks: Dictionary = {}  # id -> Node3D
 var _was_down := false
 
@@ -27,17 +24,6 @@ func setup(host: Node, body: Node3D) -> void:
 	world = host
 	player = body
 	name = "SquadDbno"
-
-
-func _ready() -> void:
-	_layer = CanvasLayer.new()
-	_layer.layer = 8
-	add_child(_layer)
-	_ring = Control.new()
-	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ring.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_ring.draw.connect(_draw_ring)
-	_layer.add_child(_ring)
 
 
 func _process(delta: float) -> void:
@@ -50,10 +36,6 @@ func tick(delta: float) -> void:
 	_sync_self(delta)
 	_sync_allies()
 	_sync_revive()
-	if _ring:
-		_ring.visible = revive_progress > 0.0
-		if _ring.visible:
-			_ring.queue_redraw()
 
 
 ## QA / local test: put this player into the downed crawl.
@@ -156,16 +138,7 @@ func _ensure_mark(id: int, body: Node3D) -> void:
 	ring.material_override = _glow(Color(1.0, 0.28, 0.22, 0.9))
 	ring.position = Vector3(0.0, 0.08, 0.0)
 	mark.add_child(ring)
-	var pill := Label3D.new()
-	pill.text = "DOWNED"
-	pill.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	pill.font_size = 40
-	pill.pixel_size = 0.004
-	pill.modulate = Color("FFD0C8")
-	pill.outline_size = 8
-	pill.no_depth_test = true
-	pill.position = Vector3(0.0, 1.35, 0.0)
-	mark.add_child(pill)
+	mark.visible = id != 0  # The one who is down has that in large words already.
 	add_child(mark)
 	mark.global_position = body.global_position
 	_marks[id] = mark
@@ -194,14 +167,6 @@ func _drop_mark(id: int) -> void:
 	_marks.erase(id)
 	if is_instance_valid(mark):
 		mark.queue_free()
-
-
-func _draw_ring() -> void:
-	if revive_progress <= 0.0 or _ring == null:
-		return
-	var mid := _ring.get_viewport_rect().size * 0.5 + Vector2(0.0, 78.0)
-	_ring.draw_arc(mid, RING, 0.0, TAU, 40, Color(0.08, 0.09, 0.11, 0.7), 5.0, true)
-	_ring.draw_arc(mid, RING, -PI * 0.5, -PI * 0.5 + TAU * revive_progress, 40, Color("7BD66B"), 5.0, true)
 
 
 func _glow(tint: Color) -> StandardMaterial3D:

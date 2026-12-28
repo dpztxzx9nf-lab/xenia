@@ -495,16 +495,16 @@ func _check_daylight() -> void:
 		plain = plain and "day" in names and not shader.code.contains("sampler") and not shader.code.contains("for (") \
 			and shader.code.contains("uniform float day = 0.0;")
 	_verify("land and leaves use no texture and start out as at night", plain)
-	var green := WorldShapes.LEAVES.map(func(leaf: Color) -> int: return leaf.to_rgba32())
 	var leaves := true
 	for id in WorldShapes.KINDS:
-		var before: PackedColorArray = WorldShapes.arrays(id)[Mesh.ARRAY_COLOR]
-		for tone in WorldShapes.TONES:
-			var after := WorldShapes.toned(id, tone)
-			leaves = leaves and after.size() == before.size()
-			for i in after.size():
-				# Only alpha may differ, and only on leaves: opaque paint does not draw it.
-				leaves = leaves and Color(after[i], 1.0) == before[i] and (after[i].a == 1.0) != (before[i].to_rgba32() in green)
+		for variant: int in PlantShapes.VARIANTS.get(id, 1):
+			var before: PackedColorArray = WorldShapes.arrays(id, variant)[Mesh.ARRAY_COLOR]
+			for tone in WorldShapes.TONES:
+				var after := WorldShapes.toned(id, tone, variant)
+				leaves = leaves and after.size() == before.size()
+				for i in after.size():
+					# Only alpha may differ, and only on leaves: opaque paint does not draw it.
+					leaves = leaves and Color(after[i], 1.0) == Color(before[i], 1.0) and (after[i].a == 1.0) == (before[i].a == 1.0)
 	_verify("plants gain a tone and not one more corner", leaves)
 	var sky := WorldAtmosphere.new()
 	add_child(sky)

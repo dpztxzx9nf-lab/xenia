@@ -13,6 +13,7 @@ uniform sampler2DArray surface_bump : filter_linear_mipmap, repeat_enable;
 const int SURFACE_PLAIN = 0;
 const int SURFACE_STEEL = 4;
 const int SURFACE_ASPHALT = 3;
+const int SURFACE_WOOD_LAST = 7;  // The kinds after it have no texture of their own yet.
 const float SURFACE_FADE_FROM = 45.0;
 const float SURFACE_FADE_TO = 80.0;
 // Bumps are too fine to be seen from further off than this.
@@ -39,7 +40,7 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 	vec3 at_x = dFdx(at);
 	vec3 at_y = dFdy(at);
 	float near = 1.0 - smoothstep(SURFACE_FADE_FROM, SURFACE_FADE_TO, far);
-	if (kind == SURFACE_PLAIN || near <= 0.0) {
+	if (kind == SURFACE_PLAIN || kind > SURFACE_WOOD_LAST || near <= 0.0) {
 		return 1.0;
 	}
 	int layer = min(kind, 5) - 1;

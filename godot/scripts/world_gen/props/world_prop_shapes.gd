@@ -168,9 +168,13 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 		&"saguaros":
 			_saguaro(b, Vector3(-1.1, 0, 0), 6.4, 0.3)
 			_saguaro(b, Vector3(1.6, 0, 0.7), 4.3, 2.0)
-			b.turned([Vector2(0.4, -0.4), Vector2(0.62, 0.3), Vector2(0.5, 0.75), Vector2(0, 0.95)], 8, [WorldShapes.CACTUS.lightened(0.1)], Vector3(0.3, 0, 1.2))
-			b.box(Vector3(0.3, 0.98, 1.2), Vector3(0.26, 0.14, 0.26), Color("ff5d7a"))
-			b.turned([Vector2(0.7, -0.5), Vector2(0.75, 0.2), Vector2(0.4, 0.6), Vector2(0, 0.66)], 5, [WorldShapes.RED_STONE], Vector3(-0.2, 0, -1.1))
+			var barrel := PlantShapes.new()
+			barrel.barrel_cactus(0.55)
+			b.add(barrel.arrays(), Transform3D(Basis.IDENTITY, Vector3(0.3, 0, 1.2)))
+			for k in 5:
+				var out := Vector2.from_angle(k * TAU / 5.0) * 0.13
+				PoiParts.flower(b, Vector3(0.3 + out.x, 0.97, 1.2 + out.y), Color("ff5d7a"))
+			b.boulder(Vector3(-0.2, 0.05, -1.1), Vector3(1.0, 0.75, 0.9), WorldShapes.RED_STONE, WorldShapes.RED_STONE.lightened(0.16), 5)
 		&"buoys":
 			for k in 3:
 				b.box(Vector3(-0.8 + k * 0.05, 0.24 + k * 0.5, -0.1), Vector3(1.1, 0.42, 0.72), P.TIMBER_LIGHT if k % 2 else P.TIMBER, Basis(Vector3.UP, 0.1 * (k - 1)))
@@ -229,17 +233,9 @@ static func _drum(b: PoiBuilder, foot: Vector3, tint: Color, turn := Basis.IDENT
 static func _rocks(b: PoiBuilder, tint: Color, other: Color) -> void:
 	for rock: Array in [[Vector3(-0.7, 0, 0), 1.5, 0.3, tint], [Vector3(1.3, 0, 0.5), 1.0, 1.4, other], [Vector3(0.6, 0, -1.0), 0.75, 2.2, tint], [Vector3(0.3, 0, 1.3), 0.5, 0.9, tint]]:
 		var size: float = rock[1]
-		var turn := Basis(Vector3.UP, rock[2]) * Basis.from_scale(Vector3(1.15, 1.0, 0.85))
-		b.turned([Vector2(0.95, -0.7) * size, Vector2(1.05, 0.2) * size, Vector2(0.78, 0.72) * size, Vector2(0.3, 0.98) * size, Vector2(0, 1.0) * size], 6, [rock[3]], rock[0], turn)
+		b.boulder(rock[0] + Vector3(0, 0.12 * size, 0), Vector3(1.55, 1.3, 1.3) * size, rock[3], (rock[3] as Color).lightened(0.16), roundi(size * 100.0) + roundi(rock[2] * 10.0), 2 if size > 0.9 else 1)
 
 
 static func _saguaro(b: PoiBuilder, foot: Vector3, tall: float, yaw: float) -> void:
-	var tint := WorldShapes.CACTUS
-	b.push(foot.x, 0, foot.z, rad_to_deg(yaw))
-	b.turned([Vector2(0.36, -0.8), Vector2(0.44, tall * 0.5), Vector2(0.38, tall * 0.92), Vector2(0.2, tall * 0.985), Vector2(0, tall)], 8, [tint])
-	for arm: Array in [[1.0, 0.36, 0.42], [-1.0, 0.5, 0.3]]:
-		var y: float = tall * arm[1]
-		var up: float = tall * arm[2]
-		b.pipe(Vector3(0, y, 0), Vector3(arm[0] * 1.15, y + 0.12, 0), 0.25, tint)
-		b.turned([Vector2(0.2, -0.2), Vector2(0.29, 0.1), Vector2(0.27, up * 0.9), Vector2(0, up)], 8, [tint], Vector3(arm[0] * 1.15, y, 0))
-	b.pop()
+	var variant := 2 if tall > 5.0 else 0
+	b.grown(&"cactus", variant, foot, yaw, tall / PlantShapes.CACTI[variant])

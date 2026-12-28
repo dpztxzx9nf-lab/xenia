@@ -54,6 +54,7 @@ var _land_paint: ShaderMaterial
 var _road_paint: ShaderMaterial
 var _water_paint: ShaderMaterial
 var _thread: StandardMaterial3D
+var _close: ClosePlants  # Null where nothing is drawn.
 
 
 func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> void:
@@ -72,6 +73,8 @@ func setup(world: WorldField, floating: WorldOrigin, solids_only := false) -> vo
 	Surface.dress(_road_paint)
 	_water_paint = ShaderMaterial.new()
 	_water_paint.shader = load("res://scripts/world_gen/world_water.gdshader")
+	_close = ClosePlants.new()
+	_close.setup(self, origin)
 
 
 ## What every road is painted with, or null where nothing is drawn.
@@ -83,13 +86,17 @@ func road_paint() -> ShaderMaterial:
 func daylit_paints() -> Array[ShaderMaterial]:
 	var paints: Array[ShaderMaterial] = []
 	if not collision_only:
-		paints.assign([_land_paint, WorldShapes.foliage()])
+		paints.assign([_land_paint, WorldShapes.foliage(), WorldShapes.close_foliage()])
 	return paints
 
 
 ## Look from this world place. Cheap to call every frame.
 func set_view(x: float, z: float) -> void:
-	if collision_only or absf(x - _view_x) + absf(z - _view_z) < RETHINK:
+	if collision_only:
+		return
+	if _close != null:
+		_close.look_from(x, z)
+	if absf(x - _view_x) + absf(z - _view_z) < RETHINK:
 		return
 	_view_x = x
 	_view_z = z
@@ -316,6 +323,9 @@ func _finish(job_key: Vector4i) -> void:
 		var old: Node3D = _tiles.get(key)
 		_tiles[key] = _make_tile(tile)
 		_bounds[key] = Vector2(tile.low, tile.high)
+		if key.x == 0:
+			if _close != null:
+				_close.know(key, tile)
 		if old:
 			_tiles[key].visible = old.visible
 			old.queue_free()
@@ -330,9 +340,13 @@ func _settle() -> void:
 			_tiles[key].queue_free()
 			_tiles.erase(key)
 			_bounds.erase(key)
+			if _close != null:
+				_close.forget(key)
 	for key in _tiles:
 		if _wanted.has(key) and not _tiles[key].visible:
 			_tiles[key].visible = not _under_old(key)
+	if _close != null:
+		_close.refresh(func(key: Vector3i) -> bool: return _tiles[key].visible)
 
 
 ## True when all the ground of an unwanted tile has its replacement ready.

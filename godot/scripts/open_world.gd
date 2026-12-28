@@ -42,6 +42,8 @@ const InteractPrompt := preload("res://scripts/hud/interact_prompt.gd")
 const DropView := preload("res://scripts/world_gen/world_drop_view.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
+const HordeView := preload("res://scripts/world_gen/hordes/horde_view.gd")
 const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
@@ -124,6 +126,8 @@ var _quiet := 0.0
 var _zombies: Dictionary = {}  # id -> zombie
 var _next_id := 1
 var _packs: Array[Dictionary] = []
+var hordes: Hordes
+var horde_view: HordeView
 var _pack_clock := 0.0
 var _send_clock := 0.0
 var _deaths: Array = []
@@ -238,6 +242,7 @@ func _ready() -> void:
 	for spot in _pack_spots():
 		_packs.append({"at": Vector3(spot[0], spot[1], spot[2]), "spread": spot[3], "count": spot[4], "left": 0, "rest": 0.0, "awake": false})
 	_events = WorldEvents.new()
+	_packs.append_array(Hordes.rows())
 	_packs.append(PublicWorldEvents.new().pack_row())
 	_events.append_hotspot_packs(_packs)
 	super._ready()
@@ -521,6 +526,15 @@ func _furnish() -> void:
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
 	player_bases = preload("res://scripts/player_bases/player_bases_manager.gd").boot(self, zone, player)
+	hordes = Hordes.new()
+	hordes.setup(self, zone)
+	hordes.generators = poi_gens
+	hordes.built = player_bases.inside
+	hordes.bases = player_bases.watch.attacks.open_bases
+	hordes.join_attack = player_bases.watch.attacks.join
+	horde_view = HordeView.new()
+	horde_view.setup(zone, func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told)
+	add_child(horde_view)
 	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
@@ -645,6 +659,8 @@ func _become_keeper() -> void:
 		holdouts.take_over()
 	if player_bases:
 		player_bases.watch.take_over()
+	if hordes:
+		hordes.adopt()
 	if matches:
 		matches.take_over()
 
@@ -997,6 +1013,8 @@ func _keep(delta: float) -> void:
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
 		_tick_packs(0.2)
+		if hordes:
+			hordes.tick(0.2, _people_at(_bodies()))
 		for friend: Node3D in remotes.values():
 			if friend.got_state and _standing(friend):
 				Traces.leave(friend, friend.net_speed, friend.net_sprinting, Variants.facing(friend, self), friend.net_afoot)
@@ -1033,7 +1051,13 @@ func _tick_packs(step: float) -> void:
 				_note_hotspot_clear(index)
 			elif pack.get("due", 0) > 0 and not born and _zombies.size() < room and _ground_ready(pack["at"]):
 				# One at a time, so a new pack never costs a slow frame.
-				born = true
+				born = hordes == null or not hordes.owns(index)
+				if not born:
+					# So many of a horde are up at once. The others walk behind.
+					if hordes.bring_in(index, _people_at(bodies)):
+						born = true
+						pack["due"] -= 1
+					continue
 				pack["due"] -= 1
 				_spawn_from(index)
 			continue
@@ -1041,14 +1065,20 @@ func _tick_packs(step: float) -> void:
 		var settled := PackLife.settled(index)
 		if settled:
 			PackLife.drift(pack, step)
-		if gap < wake_at and pack["rest"] <= 0.0 and (not pack.get("met", false) or gap > (PackLife.UNSEEN if settled else CLEAR_RANGE)) and (not settled or PackLife.may_wake(pack)):
+		if gap < wake_at and pack["rest"] <= 0.0 and pack["count"] > 0 and (not pack.get("met", false) or gap > (PackLife.UNSEEN if settled else CLEAR_RANGE)) and (not settled or PackLife.may_wake(pack)):
 			pack["awake"] = true
 			pack["met"] = true
-			pack["due"] = PackLife.wake(pack, bodies.size()) if settled else roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
+			pack["due"] = PackLife.wake(pack, bodies.size()) if settled else int(pack["count"]) if pack.get("horde", false) else roundi(pack["count"] * (1.0 + 0.25 * (bodies.size() - 1)))
+
+
+func _people_at(bodies: Array[Node3D]) -> Array:
+	return bodies.map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))
 
 
 func _send_to_sleep(index: int) -> void:
 	var at_a_base := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and each.siege != null).size()
+	if hordes and hordes.owns(index):
+		hordes.put_away(index, at_a_base)
 	if PackLife.settled(index):
 		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
@@ -1129,10 +1159,10 @@ func _retire(zombie: Node) -> void:
 
 
 ## A holdout sends one of its zombies in from here, in world metres.
-func raise_held(spot: Vector3, kind: int, pack: int) -> CharacterBody3D:
+func raise_held(spot: Vector3, kind: int, pack: int, state := 0) -> CharacterBody3D:
 	var id := _next_id
 	_next_id += 1
-	return _make_zombie(id, zone.to_global(spot), false, kind, false, pack)
+	return _make_zombie(id, zone.to_global(spot), false, kind, false, pack, state)
 
 
 func hold_ready(spot: Vector3) -> bool:
@@ -1217,7 +1247,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1510,6 +1540,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		extract_beacons.follow(data.get("lift"))
 	if player_bases:
 		player_bases.watch.walking = data.get("walk")
+	if hordes:
+		hordes.follow(data.get("hordes"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):

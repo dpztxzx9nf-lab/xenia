@@ -90,6 +90,7 @@ func _ready() -> void:
 	await ticks(5)
 	p._packs[0].left = 0
 	var z: CharacterBody3D = p._make_zombie(9001, p.zone.to_global(town(-6, -43.6, 0.1)), false, 0, false, 0)
+	z.wits.told(p.player)
 	z._chasing = true
 	var hp: float = p.player.health
 	t = 0

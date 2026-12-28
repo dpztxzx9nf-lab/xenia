@@ -66,6 +66,7 @@ var quarry: Node3D
 var last_seen := Vector3.INF
 var heading := Vector3.ZERO  # How they moved when it saw them last.
 var places: Array[Dictionary] = []  # {"at", "worth"}
+var march_to := Vector3.INF  # Its place in a horde on the move, see hordes.gd.
 var _doubts: Dictionary[int, float] = {}  # Instance id of a body -> 0 to 1, how sure it is of them.
 var _unseen := 0.0
 var _beaten := 0.0
@@ -92,6 +93,7 @@ func searching() -> bool:
 
 
 func shift(by: Vector3) -> void:
+	march_to += by
 	last_seen += by
 	_back_to += by
 	for i in _leads.size():
@@ -158,6 +160,11 @@ func minds(what: WorldStimuli.Stimulus) -> bool:
 	if mood == Mood.SEARCH and WorldStimuli.now() - _struck_at < OWN_FOR and what.kind == WorldStimuli.Kind.CRASH and what.position.distance_to(me.global_position) < OWN_NOISE:
 		return false
 	return mood != Mood.SEARCH or what.kind not in AMBIENT
+
+
+## Whether it walks along with its horde: nothing else is on its mind.
+func marches() -> bool:
+	return mood == Mood.IDLE and march_to.is_finite()
 
 
 ## Which way to wander, or zero for wherever it likes: back to a place where it found somebody.

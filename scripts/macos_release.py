@@ -122,14 +122,14 @@ def write_launcher_app(app_dir, launcher, icon, bootstrap_zip, envelope, plist):
     return app_dir
 
 
-def create_macos_packages(game_app, launcher, icon, plist, out, version, tree, sequence, private_key, public_key=PUBLIC):
+def create_launcher_app(game_app, launcher, icon, plist, out, version, tree, sequence, private_key, public_key=PUBLIC):
+    """Write the game update archive, its signed manifest, and the unsigned launcher app that carries both."""
     if not re.fullmatch(r"[a-f0-9]{8}", version) or not re.fullmatch(r"[a-f0-9]{8}", tree) or not 0 < sequence < 10**18:
         raise ValueError("invalid version or release sequence")
     game_bin = Path(game_app) / "Contents" / "MacOS" / "Xenia"
     if not game_bin.is_file():
         raise ValueError("macOS game binary missing")
     raw = Path(out) / f"Xenia-Game-macOS-{version}-{tree}.zip"
-    bundle = Path(out) / f"Xenia-macOS-{version}-{tree}.zip"
     write_game_archive(Path(game_app), raw)
     payload = (
         "XENIA-MACOS-UPDATE-1\n"
@@ -142,6 +142,14 @@ def create_macos_packages(game_app, launcher, icon, plist, out, version, tree, s
     if launcher_app.exists():
         raise ValueError("launcher staging directory already exists")
     write_launcher_app(launcher_app, launcher, icon, raw, envelope, plist)
+    return raw, launcher_app, envelope
+
+
+def create_macos_packages(game_app, launcher, icon, plist, out, version, tree, sequence, private_key, public_key=PUBLIC):
+    raw, launcher_app, envelope = create_launcher_app(
+        game_app, launcher, icon, plist, out, version, tree, sequence, private_key, public_key
+    )
+    bundle = Path(out) / f"Xenia-macOS-{version}-{tree}.zip"
     codesign = shutil.which("codesign")
     if codesign:
         subprocess.run([codesign, "--force", "--deep", "--sign", "-", str(launcher_app)], check=True)

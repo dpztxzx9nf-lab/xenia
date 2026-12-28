@@ -14,8 +14,7 @@ def slice_info(data):
     magic = struct.unpack_from("<I", data, 0)[0]
     if magic not in (0xFEEDFACF, 0xCFFAEDFE):
         raise SystemExit("expected a 64-bit Mach-O slice")
-    cputype = struct.unpack_from("<I", data, 4)[0]
-    return cputype
+    return struct.unpack_from("<II", data, 4)  # CPU type and subtype
 
 
 def align_up(value, bits):
@@ -29,16 +28,15 @@ def lipo(slices, dest):
         data = Path(path).read_bytes()
         entries.append((slice_info(data), data))
     header_size = 8 + 20 * len(entries)
-    offset = align_up(header_size, ALIGN)
-    fat = bytearray(offset)
+    fat = bytearray(header_size)
     struct.pack_into(">II", fat, 0, FAT_MAGIC, len(entries))
-    for i, (cpu, data) in enumerate(entries):
-        start = offset
+    # Each entry must repeat its slice's own subtype, and nothing may follow the last slice:
+    # codesign refuses the file otherwise.
+    for i, ((cpu, subtype), data) in enumerate(entries):
+        start = align_up(len(fat), ALIGN)
+        fat.extend(b"\0" * (start - len(fat)))
+        struct.pack_into(">IIIII", fat, 8 + 20 * i, cpu, subtype, start, len(data), ALIGN)
         fat.extend(data)
-        struct.pack_into(">IIIII", fat, 8 + 20 * i, cpu, 0, start, len(data), ALIGN)
-        offset = align_up(len(fat), ALIGN)
-        if offset > len(fat):
-            fat.extend(b"\0" * (offset - len(fat)))
     Path(dest).write_bytes(fat)
 
 

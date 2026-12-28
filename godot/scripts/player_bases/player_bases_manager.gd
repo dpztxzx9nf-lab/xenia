@@ -18,6 +18,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
 const TURRET_SCAN := 0.2
+const RIG_SAVE := 30.0  # Seconds.
 const VAULT_STEP := 40
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
@@ -38,7 +39,11 @@ var guests: Dictionary[int, Guest] = {}  # peer -> their base
 var wishes: Dictionary = {}
 
 var _world: Node
-var _payout_wait := 0.0
+## What the rig has made and nobody has fetched yet.
+var rig_cash := 0.0
+var rig_scrap := 0.0
+var _rig_save := RIG_SAVE
+var _rig_told := false
 var _turret_wait := 0.0
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
 ## Looking for a place for the core. Only then does the ground offer one. The backpack and the pause
@@ -100,11 +105,9 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	if placing and _gives_up():
 		stop_placing()
-	_payout_wait -= delta
 	_turret_wait -= delta
-	if _planted and _payout_wait <= 0.0:
-		_payout_wait = _rig_period()
-		_pay_rig()
+	if _planted:
+		_run_rig(delta)
 	if _planted and _turret_wait <= 0.0:
 		_turret_wait = TURRET_SCAN
 		_tick_turrets()
@@ -422,6 +425,8 @@ func save_state() -> void:
 		"bays": bays,
 		"stash_cash": stash_cash,
 		"stash_scrap": stash_scrap,
+		"rig_cash": snappedf(rig_cash, 0.01),
+		"rig_scrap": snappedf(rig_scrap, 0.01),
 		"crew": crew,
 	})
 
@@ -444,6 +449,8 @@ func load_state() -> void:
 	_yaw = float(data.get("yaw", 0.0))
 	stash_cash = maxi(0, int(data.get("stash_cash", 0)))
 	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
+	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))
+	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	crew = {}
 	if data.get("crew") is Dictionary:
 		for uid: Variant in data["crew"]:
@@ -465,6 +472,8 @@ func wipe() -> void:
 	walls_tier = 0
 	stash_cash = 0
 	stash_scrap = 0
+	rig_cash = 0.0
+	rig_scrap = 0.0
 	clan_tag = ""
 	shared = false
 	banner = false
@@ -611,9 +620,15 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 			if pressed:
 				_use_garage(base)
 		"generator":
-			prompt.offer(key, "Tycoon Rig  T%d" % base.tier_of("generator"), LootHud.GOLD, "Open the builder")
-			if pressed and base.can_build():
-				builder.show_builder(base)
+			if base != self:
+				prompt.say("Tycoon Rig  T%d" % base.tier_of("generator"), LootHud.GOLD, "%s empties it" % base.owner_id)
+			elif int(rig_cash) + int(rig_scrap) > 0:
+				var most := rig_room()
+				prompt.offer(key, "Empty the Rig: $%d and %d Scrap" % [int(rig_cash), int(rig_scrap)], LootHud.GOLD, "Full, so it has stopped" if rig_full() else "Stops at $%d and %d scrap" % [most.x, most.y])
+				if pressed:
+					empty_rig()
+			else:
+				prompt.say("Tycoon Rig  T%d" % tier_of("generator"), LootHud.GOLD, "Empty. It fills while you play")
 		"turret":
 			prompt.offer(key, "Auto-Turret Nest  T%d" % base.tier_of("turret"), LootHud.GOLD, "Open the builder")
 			if pressed and base.can_build():
@@ -682,26 +697,58 @@ func _vehicle_on_pad(pad: Vector3) -> Node3D:
 	return null
 
 
-func _pay_rig() -> void:
+## Cash and Scrap that the rig makes in a minute.
+func rig_rate() -> Vector2:
 	var tier := tier_of("generator")
-	if tier <= 0 or trade == null:
+	return Vector2(Catalog.tier_stat("generator", "cash_min", tier), Catalog.tier_stat("generator", "scrap_min", tier)) * SkillTrees.modifier("rig_payout_mult")
+
+
+## The most that it holds.
+func rig_room() -> Vector2i:
+	return Vector2i((rig_rate() * Catalog.RIG_MINUTES).round())
+
+
+func rig_full() -> bool:
+	var most := rig_room()
+	return most.x > 0 and rig_cash >= most.x and rig_scrap >= most.y
+
+
+## It runs wherever its owner is, but only until it is full.
+func _run_rig(delta: float) -> void:
+	var rate := rig_rate() * delta / 60.0
+	if rate == Vector2.ZERO:
 		return
-	var cash := int(round(Catalog.tier_stat("generator", "payout_cash", tier) * SkillTrees.modifier("rig_payout_mult")))
-	var scrap := int(round(Catalog.tier_stat("generator", "payout_scrap", tier) * SkillTrees.modifier("rig_payout_mult")))
+	var most := rig_room()
+	# Whatever is in it stays, even if it would hold less by now.
+	rig_cash = maxf(rig_cash, minf(rig_cash + rate.x, most.x))
+	rig_scrap = maxf(rig_scrap, minf(rig_scrap + rate.y, most.y))
+	_rig_save -= delta
+	if _rig_save <= 0.0:
+		_rig_save = RIG_SAVE
+		save_state()
+	if not rig_full():
+		_rig_told = false
+	elif not _rig_told:
+		_rig_told = true
+		prompt.toast("Your rig is full: $%d and %d scrap. Empty it at your base" % [int(rig_cash), int(rig_scrap)], AMBER)
+
+
+func empty_rig() -> void:
+	if trade == null:
+		return
+	var cash := int(rig_cash)
+	var scrap := int(rig_scrap)
+	var minutes := rig_cash / maxf(rig_rate().x, 1.0)
+	rig_cash -= cash
+	rig_scrap -= scrap
 	if cash > 0:
 		trade.add_cash(cash, "Tycoon rig")
 	if scrap > 0:
 		trade.add_scrap(scrap, "Tycoon rig")
+	save_state()
 	var skills := SkillTrees.live()
 	if skills:
-		skills.award("payout")
-
-
-func _rig_period() -> float:
-	var tier := tier_of("generator")
-	if tier <= 0:
-		return 8.0
-	return Catalog.tier_stat("generator", "period", tier, 8.0)
+		skills.award_xp(roundi(SkillTrees.XP["payout"] * minutes), "payout")
 
 
 func _tick_turrets() -> void:

@@ -257,11 +257,15 @@ func follow(next: Dictionary) -> bool:
 	var phase: int = next["phase"]
 	var by: int = next["carrier"]
 	var fresh: bool = next["number"] != _seen
-	if fresh and phase != Run.Phase.REST:
+	if phase == Run.Phase.REST and Net.local_id in next["crew"]:
+		rewarded = not fresh and _seen_phase != phase
+	if _out_of_the_way() and not rewarded:
+		pass  # Somebody else's, kilometres off.
+	elif fresh and phase != Run.Phase.REST:
 		var info: Dictionary = Run.drop_info(int(next.get("site", 0)))
 		var cache := String(info.get("cache", "THE CACHE"))
 		var contract := String(info.get("contract", "SUPPLY RUN"))
-		announce("SUPPLY RUN", "A crate is down at %s (%s). Bring it home." % [cache, contract] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
+		announce("SUPPLY RUN", "A crate is down at %s (%s). It pays %s." % [cache, contract, _pay_words()] if phase == Run.Phase.FIND else "%s has the crate. Help get it home." % name_of.call(by), CRATE, "run_start")
 	elif not fresh and phase != _seen_phase:
 		match phase:
 			Run.Phase.CARRY:
@@ -275,11 +279,24 @@ func follow(next: Dictionary) -> bool:
 				else:
 					announce("CRATE DROPPED", "Anyone can pick it up", DOWN, "put_down")
 			Run.Phase.REST:
-				rewarded = Net.local_id in next["crew"]
-				announce("SUPPLIES DELIVERED", "Everyone who helped is patched up and reloaded" if not rewarded else "", HOME, "extract")
+				announce("SUPPLIES DELIVERED", "Everyone who helped is paid, patched up and reloaded" if not rewarded else "", HOME, "extract")
 	_seen = next["number"]
 	_seen_phase = phase
 	return rewarded
+
+
+## What it pays, in words.
+func _pay_words() -> String:
+	var pay := Run.pay_of(int(state.get("site", 0)))
+	return "$%d and %d scrap" % [pay.x, pay.y]
+
+
+## Too far off to be a goal for this player, who has no hand in it.
+func _out_of_the_way() -> bool:
+	if player == null or zone == null or state.is_empty() or Net.local_id in state["crew"] or state["carrier"] == Net.local_id:
+		return false
+	var off: Vector3 = zone.to_local(player.global_position) - state["at"]
+	return Vector2(off.x, off.z).length() > Run.FAR
 
 
 ## The floating origin moved, and everything here with it.
@@ -315,7 +332,7 @@ func _process(_delta: float) -> void:
 	if player == null or zone == null:
 		return
 	var phase: int = state.get("phase", Run.Phase.REST)
-	var live := not state.is_empty() and phase != Run.Phase.REST
+	var live := not state.is_empty() and phase != Run.Phase.REST and not _out_of_the_way()
 	# Between two drops, and down in the tunnels, there is nothing to do about it.
 	var below: bool = Vaults.inside(zone.to_local(player.global_position))
 	_panel.visible = live and not below and not Boot.map_open
@@ -342,7 +359,7 @@ func _process(_delta: float) -> void:
 		goal = zone.to_global(Run.gate())
 		gap = goal.distance_to(player.global_position)
 		_light(zone.to_global(Run.camp()), HOME)
-		_say("SUPPLY RUN", "CARRY THE CRATE TO CAMP" if mine else "COVER %s BACK TO CAMP" % String(name_of.call(state["carrier"])).to_upper())
+		_say("SUPPLY RUN", "CARRY THE CRATE TO CAMP  ·  %s" % _pay_words().to_upper() if mine else "COVER %s BACK TO CAMP" % String(name_of.call(state["carrier"])).to_upper())
 		if camera and not mine and holder and not below and not Boot.map_open:
 			_mate.point(camera, holder.global_position + Vector3.UP * 2.5, "CRATE  %d m" % roundi(holder.global_position.distance_to(player.global_position)), CRATE)
 	else:
@@ -350,7 +367,7 @@ func _process(_delta: float) -> void:
 		goal = _case.global_position
 		gap = goal.distance_to(player.global_position)
 		_light(goal, CRATE)
-		_say("SUPPLY RUN", "PICK UP THE CRATE")
+		_say("SUPPLY RUN", "PICK UP THE CRATE  ·  %s" % _pay_words().to_upper())
 	if camera and not below and not Boot.map_open and (mine or not hushed):
 		_goal.point(camera, goal + Vector3.UP * (2.0 if phase == Run.Phase.CARRY else 1.3), "%s  %d m" % ["CAMP" if phase == Run.Phase.CARRY else "CRATE", roundi(gap)], HOME if phase == Run.Phase.CARRY else CRATE)
 	else:

@@ -4,7 +4,8 @@ extends Node3D
 ## A grounded generator stands in each live place. [E] fires it up: a hum, a warm worklight,
 ## then escalating waves of human-scale zombies and infected hounds or wolves press the
 ## building. Between waves there is a short breather. Each wave pays cash; finishing the
-## holdout also drops an unlocked high-impact supply crate beside the generator.
+## holdout also drops an unlocked high-impact supply crate beside the generator. After that the
+## place rests for this player, see holdout_rest.gd.
 ##
 ## In a shared world everybody at the generator holds it together. Whoever runs the zombies runs
 ## the waves too, see holdout_rules.gd, and this follows along: it tells the player how it goes,
@@ -18,6 +19,7 @@ const Rules := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")
 const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
 const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
+const Rest := preload("res://scripts/poi_holdouts/holdout_rest.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
@@ -36,6 +38,7 @@ const LIGHT_RANGE := 22.0
 const TOUGHNESS := {Zombie.Kind.WALKER: 3.0, Zombie.Kind.RUNNER: 2.4, Zombie.Kind.BRUTE: 13.0}
 const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.BRUTE: 1.85}
 
+const SIGN_EVERY := 1.0
 const PATIENCE := 2.5  # Seconds. A world from before this never answers.
 
 enum Phase { IDLE, LIVE, BREAK, DONE }
@@ -61,7 +64,10 @@ var sites: Array[Vector3] = []
 
 ## The holdouts of the shared world, while this game is the one that runs its zombies.
 var rules := Rules.new()
+var rest := Rest.new()
 
+var _pads: Array[StringName] = []  # What each site is called in `rest`.
+var _sign_wait := 0.0
 var _world_hit: Callable
 var _heard: Array = []  # What there is in the shared world, as Rules.pack() tells it.
 var _following := false  # The holdout at `active` is one of those.
@@ -145,6 +151,7 @@ func _process(delta: float) -> void:
 	if phase != Phase.IDLE and not _following:
 		_check_leave()
 	_tell_standing(delta)
+	_tell_rests(delta)
 	_paint()
 
 
@@ -157,7 +164,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	var words := _offer_words()
 	if words == "":
-		hud.offer("", "")
+		if not _say_rest():
+			hud.offer("", "")
 		_offer = ""
 		return
 	hud.offer(key, words)
@@ -228,7 +236,7 @@ func start(i: int, here: Vector3) -> bool:
 		return false
 	if phase != Phase.IDLE and phase != Phase.DONE:
 		return false
-	if _flat(here, sites[i]) > REACH:
+	if _flat(here, sites[i]) > REACH or rest.left(_pads[i]) > 0:
 		return false
 	if not Net.is_online():
 		_start_alone(i)
@@ -443,7 +451,7 @@ func _keep_up() -> void:
 				_pay_wave(wave)
 				_play("clear")
 				if hud:
-					hud.announce("WAVE %d CLEAR" % wave, "+$%d   ·   reload and re-barricade" % last_cash, "clear")
+					hud.announce("WAVE %d CLEAR" % wave, _paid_words() + "   ·   reload and re-barricade", "clear")
 		Phase.DONE:
 			_following = false
 			if _fought == wave:
@@ -488,9 +496,11 @@ func human_scale() -> bool:
 func _raise_sites() -> void:
 	sites.clear()
 	views.clear()
+	_pads.clear()
 	for i in Sites.count():
 		var at := Sites.stand_of(i)
 		sites.append(at)
+		_pads.append(Sites.pad_of(i))
 		var view := MeshKit.generator()
 		view.position = at
 		view.rotation.y = Sites.yaw_of(i)
@@ -516,8 +526,45 @@ func _offer_words() -> String:
 	if phase == Phase.IDLE or phase == Phase.DONE:
 		if near == active and phase == Phase.DONE and _crate != null:
 			return "OPEN HIGH-IMPACT SUPPLY CRATE"
-		return "START HOLDOUT GENERATOR"
+		return "START HOLDOUT GENERATOR" if rest.left(_pads[near]) == 0 else ""
 	return ""  # Running. How it stands is at the top of the screen, wherever the player is.
+
+
+## At a generator that has paid out: when it will again, and where to go until then.
+func _say_rest() -> bool:
+	if running():
+		return false
+	var here := zone.to_local(player.global_position)
+	var near := _nearest(here)
+	var wait := rest.left(_pads[near]) if near >= 0 else 0
+	if wait == 0:
+		return false
+	var next := _next_ready(here)
+	var other := "Next ready: %s, %.1f km" % [Sites.title_of(next), _flat(here, sites[next]) / 1000.0] if next >= 0 else ""
+	hud.prompt.say("HOLDOUT DONE  ·  READY AGAIN IN %s" % Rest.words(wait).to_upper(), Hud.GOLD, other)
+	return true
+
+
+func _next_ready(here: Vector3) -> int:
+	var best := -1
+	var least := INF
+	for i in sites.size():
+		var gap := _flat(here, sites[i])
+		if gap < least and rest.left(_pads[i]) == 0:
+			least = gap
+			best = i
+	return best
+
+
+## The sign over each generator.
+func _tell_rests(delta: float) -> void:
+	_sign_wait -= delta
+	if _sign_wait > 0.0:
+		return
+	_sign_wait = SIGN_EVERY
+	for i in views.size():
+		var wait := rest.left(_pads[i])
+		(views[i].get_node(^"Title") as Label3D).text = "HOLDOUT" if wait == 0 else "HOLDOUT\nREADY IN %s" % Rest.words(wait).to_upper()
 
 
 ## How the holdout stands, for as long as it lasts.
@@ -646,16 +693,34 @@ func _watch_wave() -> void:
 	phase = Phase.BREAK
 	_break_left = 0.25 if fast else BETWEEN
 	if hud:
-		hud.announce("WAVE %d CLEAR" % wave, "+$%d   ·   reload and re-barricade" % last_cash, "clear")
+		hud.announce("WAVE %d CLEAR" % wave, _paid_words() + "   ·   reload and re-barricade", "clear")
 
 
+## Each site pays a wave once until it has rested.
 func _pay_wave(number: int) -> void:
+	last_cash = 0
+	if rest.paid(_pads[active]) >= number:
+		return
+	rest.note(_pads[active], number)
 	last_cash = Loot.wave_cash(number)
 	cash_paid += last_cash
 	_add_cash(last_cash, "Holdout")
 
 
+func _paid_words() -> String:
+	return "+$%d" % last_cash if last_cash > 0 else "Already paid here"
+
+
 func _finish() -> void:
+	var wait := rest.left(_pads[active])
+	if wait > 0:
+		# Somebody else started it, and this player was paid here not long ago.
+		if hud:
+			hud.announce("HOLDOUT HELD", "Already paid here   ·   pays you again in %s" % Rest.words(wait), "clear")
+		_clear_crate()
+		_reset_idle()
+		return
+	rest.note(_pads[active], Rest.HELD)
 	last_cash = Loot.FINISH_CASH
 	cash_paid += last_cash
 	_add_cash(last_cash, "Holdout")

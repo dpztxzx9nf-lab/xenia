@@ -112,7 +112,7 @@ func _solo() -> void:
 		await ticks(16)
 		ok("[E] cracks the register open", till.looted and p.trading.cash >= cash_before + Wallet.CASH_MIN, [till.looted, p.trading.cash, cash_before])
 		ok("the drawer stays visibly popped open", till.popped() > 0.12, till.popped())
-		ok("the payout sits in the $40-$180 band", p.trading.last_crack >= Wallet.CASH_MIN and p.trading.last_crack <= Wallet.CASH_MAX, p.trading.last_crack)
+		ok("the payout sits in the $60-$180 band", p.trading.last_crack >= Wallet.CASH_MIN and p.trading.last_crack <= Wallet.CASH_MAX, p.trading.last_crack)
 		ok("a cracked register cannot be opened twice", not till.crack() and till.looted)
 	ok("PLAY save keeps Cash and Scrap", p.trading.save())
 	var kept_cash: int = p.trading.cash

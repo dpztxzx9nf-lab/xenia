@@ -110,6 +110,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "")
 		_from = i
 		hud.show_board(i)
+		hud.ready_ride()
 		_player.overlay_locked = true
 
 
@@ -156,10 +157,11 @@ func _ride(here: int, dest: int) -> void:
 			hud.toast("Step off and set the crate down first", RED)
 		return
 	busy = true
+	_answer = {}
 	_player.overlay_locked = true
 	view.swing(here, true)
 	_play("door")
-	await get_tree().create_timer(0.32).timeout
+	await get_tree().create_timer(StationMesh.SWING + 0.1).timeout
 	if hud:
 		hud.show_ride(Sites.name_of(dest))
 	_play("hum")
@@ -179,7 +181,9 @@ func _ride(here: int, dest: int) -> void:
 			busy = false
 			return
 	if not _player.dying:
-		_stand(Sites.arrival_of(dest), Sites.look_of(dest))
+		var told: Variant = _answer.get("seat")
+		var seat: int = int(told) if told is int or told is float else Sites.free_seat(dest, _others(), Net.slot)
+		_stand(Sites.arrival_of(dest, seat), Sites.look_of(dest))
 		view.swing(dest, true)
 		_play("door")
 		if hud:
@@ -191,6 +195,14 @@ func _ride(here: int, dest: int) -> void:
 	view.swing(here, false)
 	view.swing(dest, false)
 	busy = false
+
+
+## Everybody else in this world.
+func _others() -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for friend: Node3D in _host.remotes.values():
+		found.append(_zone.to_local(friend.global_position))
+	return found
 
 
 func _stand(spot: Vector3, look: Vector3) -> void:
@@ -229,10 +241,15 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 	var spot: Vector3 = _zone.to_local(body.global_position)
 	if Sites.nearest(spot) < 0 and not Vaults.inside(spot) and not Sites.inside_market(spot):
 		return
-	body.global_position = _zone.to_global(Sites.arrival_of(dest))
+	var others: Array[Vector3] = []
+	for other: Dictionary in _host._players.values():
+		if other["id"] != rec["id"] and is_instance_valid(other.get("body")):
+			others.append(_zone.to_local(other["body"].global_position))
+	var seat := Sites.free_seat(dest, others)
+	body.global_position = _zone.to_global(Sites.arrival_of(dest, seat))
 	rec["last_pose"] = body.global_position
 	rec["travel_grace"] = Time.get_ticks_msec() + WorldNet.TRAVEL_GRACE_MS
-	_host._link.send_to(rec["peer"], {"op": "ow_transit", "to": String(Sites.STATIONS[dest]["id"])}, true)
+	_host._link.send_to(rec["peer"], {"op": "ow_transit", "to": String(Sites.STATIONS[dest]["id"]), "seat": seat}, true)
 
 
 func _on_world_event(data: Dictionary) -> void:

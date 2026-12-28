@@ -24,6 +24,8 @@ const DESERT_SAND := Color("dd8449")
 const DESERT_PALE := Color("e09358")
 const COAST_GRASS := Color("8fb04a")
 const GRAVEL := Color("b39f7c")
+## Trees stay this far from bare land, for their branches.
+const TREE_ROOM := 3.2
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 
 var level := 0
@@ -52,6 +54,9 @@ var props: Dictionary[StringName, Array] = {}
 ## nearest ring, and the grass or anything further off.
 var standing: Array = []
 var strewn: Array = []
+
+## Squares where nothing grows, each as [x, z, half, yaw]. Set it before measure().
+var bare: Array = []
 
 var _heights := PackedFloat32Array()  # with BORDER more cells all round
 var _wide := 0
@@ -97,12 +102,24 @@ func measure(field: WorldField, solid: bool, drawn: bool) -> void:
 		_draw_river(field)
 	if level < 2:
 		props = WorldWilderness.scatter(field, x, z, size, ground, level == 1)
+		_weed()
 		if not segments.is_empty():
 			var beside := WorldRoadside.furnish(field, segments, middle_x, middle_z)
 			for id in beside:
 				props[id] = beside[id]
 		standing = _joined(func(id: StringName) -> bool: return level == 0 and id != &"tuft")
 		strewn = _joined(func(id: StringName) -> bool: return level > 0 or id == &"tuft")
+
+
+func _weed() -> void:
+	for row: Array in bare:
+		var middle := Vector3(row[0] - middle_x, 0.0, row[1] - middle_z)
+		var back := Basis(Vector3.UP, -float(row[3]))
+		for id in props:
+			var room: float = row[2] + (TREE_ROOM if id in [&"pine", &"oak"] else 0.4)
+			props[id] = props[id].filter(func(spot: Transform3D) -> bool:
+				var off := back * (spot.origin - middle)
+				return maxf(absf(off.x), absf(off.z)) > room)
 
 
 ## The shapes of those kinds, each where it stands.

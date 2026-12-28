@@ -5,9 +5,14 @@ extends Node3D
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
+const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
 
 const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
+const GATE_SLIDE := 0.7  # Seconds.
+const AIM_EVERY := 0.2
+const AIM_TURN := 4.0  # Radians a second.
 
 var owner_id := "local"
 var clan_tag := ""
@@ -32,6 +37,14 @@ var _yaw := 0.0
 var _bays: Dictionary = {}  # "0" -> {kind, tier}
 var _root: Node3D
 var _core: Node3D
+var _ground: Ground
+var _ground_for := []
+var _tops := PackedFloat32Array()  # How high each pad stands, from the core's own place.
+var _gate_y := 0.0
+var _gate_stood := []  # [place, whether it was locked] when it was last drawn
+var _head: Node3D
+var _aim_wait := 0.0
+var _aim_at := 0.0
 
 
 func priced_cash(kind: String, tier: int) -> int:
@@ -74,13 +87,44 @@ func core_at() -> Vector3:
 
 
 func bunk_spot() -> Vector3:
-	return _at + Catalog.BUNK_SIDE.rotated(Vector3.UP, _yaw)
+	return Catalog.bunk_stand(_at, _yaw)
+
+
+## The middle of a bay's pad, on top of it.
+func bay_spot(i: int) -> Vector3:
+	_survey()
+	return _at + (Catalog.bay_offset(i) + Vector3.UP * _tops[i]).rotated(Vector3.UP, _yaw)
+
+
+## Measure the land that the compound stands on. It never changes, so once for every place.
+func _survey() -> void:
+	var garage := _bay_with("garage")
+	if _ground_for == [_at, _yaw, garage]:
+		return
+	if _ground == null or _ground_for.slice(0, 2) != [_at, _yaw]:
+		_ground = Ground.new(Places.field(), _at, _yaw)
+	_ground_for = [_at, _yaw, garage]
+	_tops.resize(Catalog.BAYS)
+	for i in Catalog.BAYS:
+		var half := Vector2.ONE * Look.PAD * 0.5 if i != garage else Look.GARAGE * 0.5
+		_tops[i] = _ground.span(Catalog.bay_offset(i), half, Catalog.bay_turn(i)).y + Look.PAD_UP
+	_gate_y = _ground.height(0.0, Catalog.COMPOUND)
+
+
+func _bay_with(kind: String) -> int:
+	for i in Catalog.BAYS:
+		if String(bay_of(i).get("kind", "")) == kind:
+			return i
+	return -1
 
 
 func _raise() -> void:
 	_clear_view()
 	if not _planted or _zone == null:
+		_keep_bare(0.0)
 		return
+	_survey()
+	_keep_bare(Catalog.COMPOUND)
 	_root = Node3D.new()
 	_root.name = "Compound"
 	_root.position = _at
@@ -88,27 +132,79 @@ func _raise() -> void:
 	add_child(_root)
 	var trim: Color = Catalog.TRIM[trim_i]
 	var accent: Color = Catalog.ACCENT[accent_i]
+	_root.add_child(Look.raise_yard(_ground))
 	_core = Look.raise_core(trim, accent)
+	_core.position.y = _ground.span(Vector3.ZERO, Vector2(0.8, 0.8)).y
 	_root.add_child(_core)
+	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim))
 	for i in Catalog.BAYS:
-		_root.add_child(Look.raise_bay_pad(i, trim))
 		var held := bay_of(i)
 		if held.is_empty():
 			continue
 		var station := Look.raise_station(String(held["kind"]), int(held["tier"]), trim, accent)
-		station.position = Catalog.bay_offset(i)
+		station.position = Catalog.bay_offset(i) + Vector3.UP * _tops[i]
+		station.rotation.y = Catalog.bay_turn(i)
 		station.set_meta("kind", String(held["kind"]))
 		station.set_meta("bay", i)
 		_root.add_child(station)
+		if String(held["kind"]) == "turret":
+			_head = station.get_node(^"Head")
+			_head.rotation.y = _aim_at - station.rotation.y
 	if walls_tier > 0:
-		_root.add_child(Look.raise_walls(walls_tier, trim, accent, gate_locked))
+		var was: bool = _gate_stood[1] if _gate_stood.size() == 2 and _gate_stood[0] == _at else gate_locked
+		var walls := Look.raise_walls(_ground, walls_tier, trim, accent, gate_locked, was)
+		_root.add_child(walls)
+		_slide(walls.get_node(^"Gate"))
+		_gate_stood = [_at, gate_locked]
 	if banner:
 		var flag := Look.raise_banner(trim, accent, clan_tag)
-		flag.position = Vector3(-3.2, 0, -3.2)
+		flag.position = Vector3(-3.2, _ground.height(-3.2, -3.2), -3.2)
+		flag.rotation.y = PI * 0.25
 		_root.add_child(flag)
 	var bunk := Look.raise_bunk(trim)
-	bunk.position = Catalog.BUNK
+	bunk.position = Catalog.BUNK + Vector3.UP * _ground.span(Catalog.BUNK, Vector2(1.0, 0.5)).y
 	_root.add_child(bunk)
+
+
+func _slide(gate: Node3D) -> void:
+	for leaf: Node3D in [gate.get_node(^"Left"), gate.get_node(^"Right")]:
+		if leaf.has_meta(&"goes"):
+			var slide := leaf.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+			slide.tween_property(leaf, ^"position", leaf.get_meta(&"goes"), GATE_SLIDE)
+
+
+## Nothing grows inside the walls.
+func _keep_bare(half: float) -> void:
+	var land: Variant = _zone.get("terrain") if is_instance_valid(_zone) else null
+	if land is WorldTerrainStreamer and is_instance_valid(land):
+		land.keep_bare(get_instance_id(), _at.x, _at.z, half, _yaw)
+
+
+func _exit_tree() -> void:
+	_keep_bare(0.0)
+
+
+## The guns follow whatever they would shoot at, and look out over the wall when nothing is near.
+func _aim(delta: float, zombies: Variant) -> void:
+	if _head == null or not is_instance_valid(_head) or _root == null or not _root.visible:
+		return
+	_aim_wait -= delta
+	if _aim_wait <= 0.0:
+		_aim_wait = AIM_EVERY
+		var i := _bay_with("turret")
+		_aim_at = Catalog.bay_turn(i) + PI
+		var nest := bay_spot(i)
+		var least := Catalog.tier_stat("turret", "range", tier_of("turret"), 18.0)
+		if powered() and zombies is Dictionary:
+			for one: Variant in zombies.values():
+				if not is_instance_valid(one) or one.get("dead") == true:
+					continue
+				var off: Vector3 = _zone.to_local(one.global_position) - nest
+				if off.length() < least:
+					least = off.length()
+					_aim_at = atan2(off.x, off.z) - _yaw
+	var station := _head.get_parent() as Node3D
+	_head.rotation.y = rotate_toward(_head.rotation.y, _aim_at - station.rotation.y, AIM_TURN * delta)
 
 
 func _clear_view() -> void:
@@ -116,6 +212,7 @@ func _clear_view() -> void:
 		_root.queue_free()
 	_root = null
 	_core = null
+	_head = null
 
 
 func _station_near(here: Vector3) -> String:
@@ -123,31 +220,26 @@ func _station_near(here: Vector3) -> String:
 		var held := bay_of(i)
 		if held.is_empty():
 			continue
-		var pad := _at + Catalog.bay_offset(i).rotated(Vector3.UP, _yaw)
-		if here.distance_to(pad) <= Catalog.STATION_REACH:
+		var off := here - bay_spot(i)
+		if Vector2(off.x, off.z).length() <= Catalog.STATION_REACH and absf(off.y) < Catalog.REACH_UP:
 			return String(held["kind"])
 	return ""
 
 
 func _near_gate(here: Vector3) -> bool:
-	var gate := _at + Vector3(0, 0, Catalog.COMPOUND).rotated(Vector3.UP, _yaw)
+	_survey()
+	var gate := _at + Vector3(0, _gate_y, Catalog.COMPOUND).rotated(Vector3.UP, _yaw)
 	return here.distance_to(gate) <= Catalog.GATE_REACH
 
 
 func _garage_pad() -> Vector3:
-	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if String(held.get("kind", "")) == "garage":
-			return _at + Catalog.bay_offset(i).rotated(Vector3.UP, _yaw)
-	return Vector3.INF
+	var i := _bay_with("garage")
+	return bay_spot(i) if i >= 0 else Vector3.INF
 
 
 func _turret_at() -> Vector3:
-	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if String(held.get("kind", "")) == "turret":
-			return _at + Catalog.bay_offset(i).rotated(Vector3.UP, _yaw)
-	return Vector3.INF
+	var i := _bay_with("turret")
+	return bay_spot(i) if i >= 0 else Vector3.INF
 
 
 func _cull() -> void:

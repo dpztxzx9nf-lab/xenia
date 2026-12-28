@@ -2,10 +2,13 @@ extends RefCounted
 ## Station kinds, bay pads, costs and tier stats for a drop-anywhere player compound.
 ## Layout is a ring of bays around the Base Core, not a voxel grid.
 
+const Places := preload("res://scripts/world_gen/live_places.gd")
+
 const BAYS := 8
 const BAY_RADIUS := 7.6
 const CORE_REACH := 2.4
 const STATION_REACH := 2.2
+const REACH_UP := 2.5  # The pads stand higher or lower than the core on a slope.
 const GATE_REACH := 2.6
 const COMPOUND := 14.0
 const MIN_GAP := 42.0
@@ -82,6 +85,18 @@ const ACCENT: Array[Color] = [
 static func bay_offset(i: int) -> Vector3:
 	var a := float(i) / float(BAYS) * TAU
 	return Vector3(sin(a) * BAY_RADIUS, 0.0, cos(a) * BAY_RADIUS)
+
+
+## Everything on a pad looks at the core, but for the guns, which look out.
+static func bay_turn(i: int) -> float:
+	return float(i) / float(BAYS) * TAU + PI
+
+
+## Where somebody stands who wakes up in the bunk of a base at `at`.
+static func bunk_stand(at: Vector3, yaw: float) -> Vector3:
+	var spot := at + BUNK_SIDE.rotated(Vector3.UP, yaw)
+	spot.y = Places.height_at(spot.x, spot.z) + BUNK_SIDE.y
+	return spot
 
 
 static func spec(kind: String) -> Dictionary:

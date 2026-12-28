@@ -17,6 +17,7 @@ const Gear := preload("res://scripts/zombie_gear.gd")
 const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
 const Eyes := preload("res://scripts/zombie_eyes.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
+const Wounds := preload("res://scripts/zombie_wounds.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
 const BODIES := {
@@ -82,6 +83,7 @@ const FLASH_TIME := 0.13
 const HIP_SHOVE := 0.12  # Meters for each radian that the chest is thrown.
 const STEP_SHOVE := 0.05
 const MOST_SHOVE := 0.10
+const STAGGER := 0.07  # How far to the side a badly hurt one reels with every stride.
 const HOWL_TIME := 1.75
 const HOWL_STARTS := 0.50  # The breath before it.
 const TIP_PULL := 15.0  # Gravity over the length of a body, as fast as things fall here.
@@ -156,6 +158,7 @@ var _buckle := 0.0  # 1 when a leg was just shot, back to 0 as it straightens.
 var _buckle_side := 1.0
 var _stumble := 0.0  # 1 as it is driven back a step.
 var _stumble_side := 1.0
+var _reels := 0.0  # Off balance to its left or right with every stride, from what it has taken.
 var _speed := 0.0
 var _moving := 0.0
 var _gait := 0.0  # Place in the walk cycle, 0 to 1.
@@ -215,6 +218,8 @@ var _limp := 0.22  # How much the good leg hurries and the lame one drags.
 var _reach := Vector2(0.5, 0.5)
 var _tilt := 0.0
 var _stoop := 1.0
+## What it has been shot in, and how it carries that. Heavy bodies shrug it off.
+var wounds := Wounds.new()
 var _shot_surface := preload("res://scripts/zombie_shot_surface.gd").new()
 
 
@@ -344,6 +349,9 @@ func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 
 	if gait >= Gait.BRUTE:
 		shove *= 0.45
 	_jolt_speed = (_jolt_speed + shove * (7.5 if head or legs else 10.5)).limit_length(14.0)
+	if gait < Gait.BRUTE and _dst and not crawling and not lying:
+		var struck := _dst.global_transform.affine_inverse() * (at if at != Vector3.ZERO else chest_position() - away * 0.15)
+		wounds.take(_dst, struck, power, head, legs, side)
 	return true
 
 
@@ -701,6 +709,10 @@ func _process(delta: float) -> void:
 		if dead:
 			_tick_fall(step)
 		left -= step
+	if crawling or lying:
+		wounds.forget()
+	elif not dead:
+		wounds.tick(delta, _attack_left > 0.0 or _howl >= 0.0)
 	_buckle = maxf(_buckle - delta / 0.40, 0.0)
 	_stumble = maxf(_stumble - delta / 0.40, 0.0)
 	if dead and crawling:
@@ -818,6 +830,8 @@ func _apply_pose(delta: float) -> void:
 				_:
 					_lumber(w)
 			_act_out(w)
+			if wounds.hurt > 0.0 and not dead:
+				_suffer(w)
 			_sway(w)
 		if _fall_forward:
 			_pitch_over(_fall)
@@ -866,10 +880,12 @@ func _apply_pose(delta: float) -> void:
 	if not dead and _crawl <= 0.0 and _down <= 0.0:
 		# The hips go with the blow while the feet still stand where they stood.
 		var shove := (_jolt * HIP_SHOVE + _stumble_way * (sin(_stumble * PI) * STEP_SHOVE)).limit_length(MOST_SHOVE)
-		hips += Vector3(shove.x, 0.0, shove.y)
+		hips += Vector3(shove.x + _reels * STAGGER, 0.0, shove.y)
 	hips.y = lerpf(hips.y, _leap_from, smoothstep(0.0, 1.0, leap)) + leap * LEAP_HEIGHT
 	_dst.set_bone_pose_position(_to[0], hips)
 	_plant(delta)
+	if not dead and _crawl <= 0.0 and pose_every == 1:
+		wounds.hold(_dst, delta)
 	if _hair >= 0:
 		# Long hair falls half way between the head and the back it rests on.
 		var head_turn: Quaternion = _final[_slot["Head"]] * _head_rest.inverse()
@@ -1141,6 +1157,40 @@ func _pull(bone: String, want: Vector3, weight: float) -> void:
 	var i: int = _slot[bone]
 	_aim[i] = _aim[i].normalized().lerp(want.normalized(), weight) if _aim_weight[i] > 0.0 else want
 	_aim_weight[i] = maxf(_aim_weight[i], weight)
+
+
+# Folded over the place that hurts, and reeling from one foot to the other.
+func _suffer(w: float) -> void:
+	var held := smoothstep(0.0, 1.0, wounds.grip) * w * (0.55 + 0.45 * wounds.hurt)
+	var side := wounds.side
+	match wounds.part:
+		Wounds.Part.BELLY:
+			_lean("spine_01", Vector3(0.20, 0.0, -side * 0.06), held)
+			_lean("spine_02", Vector3(0.22, 0.0, -side * 0.06), held)
+			_lean("Head", Vector3(0.12, 0.0, 0.0), held)
+		Wounds.Part.CHEST:
+			_lean("spine_02", Vector3(0.12, side * 0.08, -side * 0.06), held)
+			_lean("spine_03", Vector3(0.14, side * 0.10, -side * 0.08), held)
+		Wounds.Part.ARM:
+			_lean("spine_02", Vector3(0.06, side * 0.10, -side * 0.08), held)
+			_lean("spine_03", Vector3(0.06, side * 0.16, -side * 0.12), held)
+			# The arm that was hit hangs.
+			_pull("upperarm_l" if side > 0.0 else "upperarm_r", Vector3(side * 0.16, -1.0, 0.12), held)
+			_pull("lowerarm_l" if side > 0.0 else "lowerarm_r", Vector3(side * 0.02, -1.0, 0.28), held)
+		Wounds.Part.HEAD:
+			_lean("neck_01", Vector3(0.06, 0.0, -side * 0.12), held)
+			_lean("Head", Vector3(0.05, 0.0, -side * 0.16), held)
+		Wounds.Part.LEG:
+			_lean("spine_01", Vector3(0.18, 0.0, -side * 0.12), held)
+			_lean("spine_02", Vector3(0.18, 0.0, -side * 0.08), held)
+			_lean("Head", Vector3(-0.16, 0.0, 0.0), held)
+	# It goes down on the hurt side at every step and only just catches itself.
+	var bad := smoothstep(0.25, 1.0, wounds.hurt) * w * _moving * (1.0 - 0.6 * _haste) * (0.0 if _attack_left > 0.0 else 1.0)
+	var beat := sin(_gait * TAU)
+	_reels = (beat * 0.6 + maxf(beat * side, 0.0) * side * 0.8) * bad
+	_crouch(0.13 * maxf(beat * side, 0.0) * bad, 0.0)
+	_lean("spine_01", Vector3(0.08 * bad, 0.0, -_reels * 0.16), 1.0)
+	_lean("Head", Vector3(0.0, 0.0, _reels * 0.12), 1.0)
 
 
 # The last hit throws the chest and head, and the arms fly out for balance.

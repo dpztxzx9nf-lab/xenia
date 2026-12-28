@@ -15,6 +15,8 @@ const Melee := preload("res://scripts/melee.gd")
 const MAX_ACTIVE := 20  # Beyond this the one that has all but come to rest stops early.
 const MIN_SIM_TIME := 0.6
 const SETTLE_HOLD := 0.30
+const EASES_AFTER := 0.9  # By now it is down, and the hips ease open: no leg stays up in the air.
+const EASED_HIP := 60.0
 const TIRES_AFTER := 1.5  # From here on what still rocks or rolls is brought to rest, gently.
 const MAX_SIM_TIME := 3.5
 const SETTLE_LINEAR := 0.16
@@ -119,6 +121,7 @@ var _owner_root: Node3D
 var _bones: Dictionary[String, Part] = {}
 var _parts: Array[Part] = []
 var _simulating := false
+var _eased := false
 var _head_gone := false
 var _up := Vector3.UP
 var _sim_time := 0.0
@@ -591,6 +594,11 @@ func _physics_process(delta: float) -> void:
 		spin = maxf(spin, turn.length())
 	if _toned:
 		_tire_muscles()
+	if not _eased and _sim_time >= EASES_AFTER:
+		_eased = true
+		for title: String in ["thigh_l", "thigh_r"]:
+			for axis in 3:
+				PhysicsServer3D.generic_6dof_joint_set_param(_bones[title].joint, axis, PhysicsServer3D.G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS, EASED_HIP)
 	if not _tired and _sim_time >= _tires and _pace < 2.5:
 		_tired = true
 		for part in _parts:

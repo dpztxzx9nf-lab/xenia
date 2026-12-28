@@ -202,6 +202,7 @@ var skill_trees: SkillTrees
 var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
+var holdouts: Node3D
 var run_skills: Node
 var run_skill_panel: CanvasLayer
 var _key_users: Array[Node] = []
@@ -527,7 +528,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
-	add_child(preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player))
+	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
+	add_child(holdouts)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -636,6 +638,8 @@ func _become_keeper() -> void:
 		_next_id = maxi(_next_id, id + 1)
 		_packs[live.get_meta("pack")]["left"] += 1
 		_packs[live.get_meta("pack")]["awake"] = true
+	if holdouts:
+		holdouts.take_over()
 
 
 func _follow(id: int, term: int) -> void:
@@ -646,6 +650,8 @@ func _follow(id: int, term: int) -> void:
 	_keeper = id
 	if is_keeper:
 		is_keeper = false
+		if holdouts:
+			holdouts.rules.forget()
 		for zombie: CharacterBody3D in _zombies.values():
 			_retire(zombie)
 		_zombies.clear()
@@ -1086,16 +1092,36 @@ func _retire(zombie: Node) -> void:
 	zombie.queue_free()
 
 
+## A holdout sends one of its zombies in from here, in world metres.
+func raise_held(spot: Vector3, kind: int, pack: int) -> CharacterBody3D:
+	var id := _next_id
+	_next_id += 1
+	return _make_zombie(id, zone.to_global(spot), false, kind, false, pack)
+
+
+func hold_ready(spot: Vector3) -> bool:
+	return _ground_ready(spot)
+
+
+## In the camp nobody is hunted, except by the waves of the holdout that is there.
+func _is_prey(body: Node3D, held := true) -> bool:
+	return not zone.in_camp(body.global_position) or held and holdouts != null and holdouts.rules.presses(zone.to_local(body.global_position))
+
+
 ## Zombies go for the nearest survivor who is standing and outside the camp.
 func _pick_targets() -> void:
 	var open: Array[Node3D] = []
+	var pressed: Array[Node3D] = []
 	for body in _bodies():
-		if _standing(body) and not zone.in_camp(body.global_position):
+		if _standing(body) and _is_prey(body, false):
 			open.append(body)
+		if _standing(body) and _is_prey(body):
+			pressed.append(body)
 	for zombie: CharacterBody3D in _zombies.values():
 		var best: Node3D = null
 		var best_gap := INF
-		for body in open:
+		var prey := pressed if holdouts != null and holdouts.rules.owns(zombie.arena_id) else open
+		for body in prey:
 			var gap := body.global_position.distance_squared_to(zombie.global_position)
 			# Stay with the same person unless someone else is clearly closer.
 			if body == zombie.player:
@@ -1103,7 +1129,7 @@ func _pick_targets() -> void:
 			if gap < best_gap:
 				best_gap = gap
 				best = body
-		zombie.player = Variants.prey(zombie, open, best)
+		zombie.player = Variants.prey(zombie, prey, best)
 	get_tree().call_group(&"raider_manager", &"retarget", _zombies)
 
 
@@ -1390,9 +1416,8 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_kit":
-			if dropped_kits:
-				dropped_kits.accept(from, data)
+		"ow_base", "ow_pack", "ow_hold":
+			_hear_shared(from, data)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
 				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
@@ -1401,6 +1426,20 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				forts.accept(data)
 		_:
 			super._on_net_message(from, data)
+
+
+## The bases, dropped kits and holdouts that everybody in the world shares.
+func _hear_shared(from: int, data: Dictionary) -> void:
+	match data.get("op", data.get("t")):
+		"ow_base":
+			if player_bases:
+				player_bases.accept(from, data)
+		"ow_pack":
+			if dropped_kits:
+				dropped_kits.accept(from, data)
+		"ow_hold":
+			if holdouts:
+				holdouts.accept(from, data)
 
 
 func _accept_state(from: int, data: Dictionary) -> void:
@@ -1794,7 +1833,8 @@ func _open_ground(spot: Vector3) -> Vector3:
 
 
 func _go_home() -> void:
-	if player_bases and player_bases.has_method("has_bunk") and player_bases.has_bunk():
+	# With the tunnels open the bunk is one of the places to choose from.
+	if not vaults.are_open() and player_bases and player_bases.has_method("has_bunk") and player_bases.has_bunk():
 		player.spawn_point = _open_ground(player_bases.bunk_spot())
 	else:
 		player.spawn_point = _open_ground(vaults.wake_spot(Net.slot))
@@ -2529,6 +2569,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
+		"ow_base", "ow_pack", "ow_hold":
+			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true
 			if social:

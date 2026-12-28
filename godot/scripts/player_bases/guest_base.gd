@@ -1,0 +1,90 @@
+extends "res://scripts/player_bases/player_base_compound.gd"
+## Somebody else's compound, as their game describes it. What the clan does here is asked of the
+## owner's game through player_bases_manager.gd, and shows once that has said yes.
+
+const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
+
+var host: Node  # player_bases_manager.gd
+var peer := 0
+var row: Dictionary = {}
+var _drawn := ""
+
+
+func setup(manager: Node, whose: int) -> void:
+	host = manager
+	peer = whose
+	name = "GuestBase%d" % whose
+	_zone = manager._zone
+	_player = manager._player
+	trade = manager.trade
+
+
+## `told` has been through Rules.clean.
+func follow(told: Dictionary) -> void:
+	row = told
+	owner_id = told["owner"]
+	clan_tag = told["clan"]
+	shared = told["shared"]
+	banner = told["banner"]
+	trim_i = told["trim"]
+	accent_i = told["accent"]
+	gate_locked = told["gate_locked"]
+	walls_tier = told["walls"]
+	stash_cash = told["stash_cash"]
+	stash_scrap = told["stash_scrap"]
+	crew = told["crew"]
+	_at = WorldNet.vec3(told["at"])
+	_yaw = told["yaw"]
+	_bays = told["bays"]
+
+
+## Two compounds cannot stand in each other, so one of them may have to wait.
+func stand(yes: bool) -> void:
+	_planted = yes
+	var look := "" if not yes else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays])
+	if look == _drawn:
+		return
+	_drawn = look
+	_raise()
+
+
+func lets_me_in() -> bool:
+	return Rules.lets_in(row, ClanPass.uid())
+
+
+func can_build() -> bool:
+	return lets_me_in()
+
+
+## Pays now. The money comes back if the owner's game says no.
+func place_or_upgrade(kind: String, bay: int) -> bool:
+	var next := next_tier(kind, bay)
+	if next == 0:
+		return false
+	if not lets_me_in():
+		last_error = "No build permission"
+		return false
+	var cash := priced_cash(kind, next)
+	var scrap := priced_scrap(kind, next)
+	if not _pay(cash, scrap):
+		return false
+	host.ask(peer, "build", {"kind": kind, "bay": bay, "tier": next}, cash, scrap)
+	return true
+
+
+func toggle_gate() -> void:
+	last_error = "" if walls_tier > 0 else "Build walls first"
+	if walls_tier > 0:
+		host.ask(peer, "gate", {"locked": not gate_locked})
+
+
+func use_vault() -> void:
+	var cash := clampi(vault_room() - stash_cash, 0, mini(host.VAULT_STEP, int(trade.cash)))
+	var scrap := clampi(vault_room() - stash_scrap, 0, mini(host.VAULT_STEP, int(trade.scrap)))
+	if cash + scrap > 0 and _pay(cash, scrap):
+		host.ask(peer, "put", {"cash": cash, "scrap": scrap}, cash, scrap)
+
+
+func withdraw_vault(cash: int, scrap: int) -> bool:
+	host.ask(peer, "take", {"cash": cash, "scrap": scrap})
+	return true

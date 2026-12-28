@@ -1,7 +1,10 @@
 extends CanvasLayer
 ## Snappy Rob Run-style modular bay builder. Click a station, click a bay, spend cash and scrap.
+## The same drawer serves the player's own compound and those of clan mates. Only the owner gets
+## the paint and the clan.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const SLATE := Color("1B212C")
@@ -12,7 +15,8 @@ const MUTED := Color("AEBBC9")
 const GOOD := Color("6FE07F")
 const BAD := Color("FF5A4A")
 
-var keeper: Node
+var host: Node  # player_bases_manager.gd
+var keeper: Node  # The compound that is being built on.
 var open := false
 var pick := ""
 var bay := -1
@@ -23,11 +27,19 @@ var _cash: Label
 var _note: Label
 var _kinds: VBoxContainer
 var _bays: GridContainer
+var _title: Label
+var _clan: VBoxContainer
+var _tag: LineEdit
+var _share: Button
+var _people: VBoxContainer
+var _guest: VBoxContainer
+var _owner_only: Array[Control] = []
 var _prior_mouse: Input.MouseMode = Input.MOUSE_MODE_VISIBLE
 
 
-func setup(host: Node) -> void:
-	keeper = host
+func setup(manager: Node) -> void:
+	host = manager
+	keeper = manager
 	name = "PlayerBaseBuilder"
 	layer = 17
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,18 +61,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if open and (Boot.map_open or keeper._player.dying):
+	if open and (Boot.map_open or host._player.dying):
 		close()
 
 
-func show_builder() -> void:
+func show_builder(base: Node = null) -> void:
+	keeper = base if base else host
 	open = true
 	visible = true
 	pick = ""
 	bay = -1
 	_prior_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	keeper._player.overlay_locked = true
+	host._player.overlay_locked = true
 	refresh()
 
 
@@ -69,7 +82,8 @@ func close() -> void:
 		return
 	open = false
 	visible = false
-	keeper._player.overlay_locked = false
+	_tag.release_focus()
+	host._player.overlay_locked = false
 	if not Boot.map_open:
 		Input.mouse_mode = _prior_mouse
 
@@ -89,7 +103,55 @@ func refresh() -> void:
 		child.queue_free()
 	for i in Catalog.BAYS:
 		_bays.add_child(_bay_button(i))
+	var mine := keeper == host
+	_title.text = "COMPOUND BUILDER" if mine else "%s'S COMPOUND" % String(keeper.owner_id).to_upper()
+	for each in _owner_only:
+		each.visible = mine
+	_guest.visible = not mine
+	_share.text = "STOP SHARING WITH CLAN" if keeper.shared else "SHARE WITH CLAN"
+	if not _tag.has_focus():
+		_tag.text = String(keeper.clan_tag)
+	_list_people()
 	_note.text = _hint()
+
+
+## Who asks to be let in, and who is in.
+func _list_people() -> void:
+	for child in _people.get_children():
+		child.queue_free()
+	for uid: String in host.wishes:
+		_people.add_child(_person("%s ASKS TO JOIN" % host.wishes[uid]["name"], "LET IN", func() -> void: host.accept_wish(uid); refresh(), AMBER))
+	for uid: String in host.crew:
+		_people.add_child(_person(String(host.crew[uid]), "REMOVE", func() -> void: host.drop_mate(uid); refresh(), CREAM))
+	if _people.get_child_count() == 0 or host.wishes.is_empty() and host.crew.is_empty():
+		var none := Label.new()
+		none.text = "Nobody yet. Friends ask to join at your core." if host.shared and host.clan_tag != "" else "Pick a tag and share the base. Then friends can ask to join at your core."
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.add_theme_color_override("font_color", MUTED)
+		_people.add_child(none)
+
+
+func _person(who: String, deed: String, cb: Callable, tint: Color) -> Control:
+	var row := HBoxContainer.new()
+	var label := Label.new()
+	label.text = who
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.clip_text = true
+	label.add_theme_color_override("font_color", tint)
+	row.add_child(label)
+	row.add_child(_action(deed, cb))
+	return row
+
+
+## A letter that is typed into the tag is not a key of the game.
+func typing() -> bool:
+	return open and _tag != null and _tag.has_focus()
+
+
+func _set_tag() -> void:
+	keeper.set_clan(_tag.text)
+	_tag.release_focus()
+	refresh()
 
 
 func _hint() -> String:
@@ -109,8 +171,8 @@ func _build() -> void:
 	add_child(_dim)
 	_drawer = PanelContainer.new()
 	_drawer.set_anchors_preset(Control.PRESET_CENTER)
-	_drawer.offset_left = -480
-	_drawer.offset_right = 480
+	_drawer.offset_left = -610
+	_drawer.offset_right = 610
 	_drawer.offset_top = -270
 	_drawer.offset_bottom = 270
 	var style := StyleBoxFlat.new()
@@ -123,8 +185,8 @@ func _build() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_drawer.add_child(col)
-	var title := Label.new()
-	title.text = "COMPOUND BUILDER"
+	_title = Label.new()
+	var title := _title
 	title.add_theme_font_size_override("font_size", 24)
 	title.add_theme_color_override("font_color", CREAM)
 	HUD_PREFS.contrast_label(title)
@@ -152,12 +214,49 @@ func _build() -> void:
 	_bays.columns = 4
 	right.add_child(_bays)
 	right.add_child(_action("PLACE / TIER UP", _place))
-	right.add_child(_action("CYCLE TRIM COLOR", func() -> void: keeper.cycle_trim(); refresh()))
-	right.add_child(_action("CYCLE ACCENT LIGHT", func() -> void: keeper.cycle_accent(); refresh()))
-	right.add_child(_action("TOGGLE CLAN BANNER", func() -> void: keeper.toggle_banner(); refresh()))
-	right.add_child(_action("SHARE WITH CLAN", func() -> void: keeper.toggle_share(); refresh()))
-	right.add_child(_action("SET CLAN TAG WOLF", func() -> void: keeper.set_clan("WOLF"); refresh()))
+	for each: Button in [
+		_action("CYCLE TRIM COLOR", func() -> void: keeper.cycle_trim(); refresh()),
+		_action("CYCLE ACCENT LIGHT", func() -> void: keeper.cycle_accent(); refresh()),
+		_action("TOGGLE CLAN BANNER", func() -> void: keeper.toggle_banner(); refresh()),
+	]:
+		right.add_child(each)
+		_owner_only.append(each)
 	right.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
+	_clan = VBoxContainer.new()
+	_clan.custom_minimum_size.x = 330
+	_clan.add_theme_constant_override("separation", 6)
+	row.add_child(_clan)
+	_owner_only.append(_clan)
+	var clan_title := Label.new()
+	clan_title.text = "CLAN"
+	clan_title.add_theme_color_override("font_color", TEAL)
+	_clan.add_child(clan_title)
+	var naming := HBoxContainer.new()
+	_clan.add_child(naming)
+	_tag = LineEdit.new()
+	_tag.placeholder_text = "TAG"
+	_tag.max_length = Terminal.LONGEST
+	_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tag.text_submitted.connect(func(_words: String) -> void: _set_tag())
+	_tag.focus_exited.connect(func() -> void:
+		if open and keeper == host and Terminal.clean_tag(_tag.text) != String(host.clan_tag):
+			host.set_clan(_tag.text)
+			refresh.call_deferred())
+	naming.add_child(_tag)
+	# A controller has no keys to type one with.
+	naming.add_child(_action("NEXT NAME", func() -> void: _tag.text = Terminal.READY_MADE[(Terminal.READY_MADE.find(_tag.text) + 1) % Terminal.READY_MADE.size()]; _set_tag()))
+	_share = _action("SHARE WITH CLAN", func() -> void: keeper.toggle_share(); refresh())
+	_clan.add_child(_share)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_clan.add_child(scroll)
+	_people = VBoxContainer.new()
+	_people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_people)
+	_guest = VBoxContainer.new()
+	right.add_child(_guest)
+	_guest.add_child(_action("LEAVE THIS CLAN", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
 	_note = Label.new()
 	_note.add_theme_color_override("font_color", MUTED)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

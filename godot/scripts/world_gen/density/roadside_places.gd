@@ -271,8 +271,9 @@ static func _flat_roof(b: PoiBuilder, wide: float, deep: float, tall: float, tri
 
 static func _sign(b: PoiBuilder, title: String, mid: Vector3, tint: Color) -> void:
 	var was := b.use(Tier.DETAIL)
-	b.block(mid + Vector3(0, 0, 0.12), Vector3(title.length() * 0.42 + 0.7, 0.8, 0.14), tint)
-	b.letter(title, mid + Vector3(0, 0, 0.2), 0.46, P.WARM, true)
+	# Clear of the coping, which reaches 0.21 out from the wall.
+	b.block(mid + Vector3(0, 0, 0.2), Vector3(title.length() * 0.42 + 0.7, 0.8, 0.24), tint)
+	b.letter(title, mid + Vector3(0, 0, 0.33), 0.46, P.WARM, true)
 	b.use(was)
 
 

@@ -184,12 +184,22 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 			var z := front + (k + 0.6) * (out - front) / rafters
 			b.bar(foot + inner * 2.4 + Vector3(0, 0, z), head + inner * 2.4 + Vector3(0, 0, z), 0.12, 0.18, P.TIMBER_DARK)
 		b.use(Tier.SHELL)
+		# The roof flares out past the end walls, so a wedge of boards closes each side of them.
+		for z: float in [front - 0.3, -front]:
+			var wall := Vector3(way * (half - 0.1), 0, z)
+			var peak := head + Vector3(0, -0.12, z)
+			var deep_in := Vector3(0, 0, 0.3)
+			b.hull([peak, wall, wall + deep_in, peak + deep_in,
+				head + Vector3(0, 0, z), foot + Vector3(0, 0, z), foot + Vector3(0, 0, z + 0.3), head + Vector3(0, 0, z + 0.3)], timber, false)
 		# Posts that carry the overhang.
 		if deck > 0.0:
 			var x := way * half * 0.62
 			b.block(Vector3(x, tall * 0.19, out - 0.35), Vector3(0.26, tall * 0.38, 0.26), P.TIMBER_DARK)
 			b.use(Tier.DETAIL)
-			b.boulder(Vector3(x, 0.12, out - 0.35), Vector3(0.42, 0.34, 0.42), P.STONE, P.STONE_LIGHT, 3 + int(way))
+			# A squared stone foot in two courses, under a cap.
+			b.box(Vector3(x, 0.13, out - 0.35), Vector3(0.52, 0.26, 0.52), P.STONE)
+			b.box(Vector3(x, 0.37, out - 0.35), Vector3(0.46, 0.22, 0.46), P.STONE.lightened(0.06))
+			b.box(Vector3(x, 0.51, out - 0.35), Vector3(0.56, 0.07, 0.56), P.STONE_LIGHT)
 			b.bar(Vector3(x, tall * 0.38 - 1.1, out - 0.35), Vector3(x - way * 0.95, tall * 0.38 - 0.1, out - 0.35), 0.16, 0.18, P.TIMBER_DARK)
 			b.use(Tier.SHELL)
 		b.use(Tier.SKYLINE if big else Tier.SHELL)
@@ -251,7 +261,9 @@ static func _a_frame_glass(b: PoiBuilder, half: float, tall: float, front: bool,
 	var high := tall * 0.86
 	var low_half: float = room.call(low)
 	var high_half := maxf(room.call(high), 0.08)
+	b.skin = Coat.PANE  # Lit from inside after dark, like the other windows.
 	b.prism([Vector2(-low_half, low), Vector2(low_half, low), Vector2(high_half, high), Vector2(-high_half, high)], 0.0, 0.015, PoiParts.DARK, false)
+	b.skin = Coat.MATTE
 	var corners := PackedVector3Array()
 	for part: Array in [[0.0, low_half], [high - low, high_half]]:
 		for spot: Vector2 in [Vector2(-1, 0), Vector2(1, 0), Vector2(1, -0.03), Vector2(-1, -0.03)]:

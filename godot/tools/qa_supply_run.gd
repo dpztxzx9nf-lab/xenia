@@ -51,10 +51,15 @@ func _alone() -> void:
 		p._send_to_sleep(i)
 		p._packs[i].rest = 999.0
 	var view = p._run_view
+	put(Run.camp() + Vector3(0.0, 0.2, 0.0))  # A crate comes down near somebody who is up in the open.
+	await ticks(6)
 	ok("nothing to fetch on arrival", p._run.phase == Run.Phase.REST and not view._goal.visible, view._line.text)
 	p._run.left = 0.0
 	await ticks(12)
 	ok("a run starts, with a light and a message", view._beam.visible and view._big.text == "SUPPLY RUN", view._big.text)
+	ok("not far off, and it says what it pays", Run._flat(p._run.at, Run.camp()) < Run.NEAR and "$" in view._line.text, view._line.text)
+	put(preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd").HUB + Vector3(0, 0.2, 0))
+	await ticks(12)
 	ok("down in the hub nothing points to it", p.vaults.inside() and not view._goal.visible and not view._panel.visible)
 	put(Run.camp() + Vector3(0.0, 0.2, 0.0))
 	await ticks(12)
@@ -84,6 +89,8 @@ func _alone() -> void:
 	await ticks(5)
 	await tap("interact")
 	var before: int = p._runs_done
+	var purse := Vector2i(p.trading.cash, p.trading.scrap)
+	var pay: Vector2i = Run.pay_of(p._run.site)
 	p.player._ammo["m4"]["mag"] = 1
 	put(Run.gate() + Vector3(3, 0.2, 0))
 	await ticks(12)
@@ -93,6 +100,7 @@ func _alone() -> void:
 	ok("home and rewarded", p._run.phase == Run.Phase.REST and p._runs_done == before + 1 and p.player.health == 100.0 and p.player._ammo["m4"]["mag"] > 1, view._small.text)
 	await ticks(60)
 	ok("rewarded once", p._runs_done == before + 1)
+	ok("and paid once, in cash and scrap", pay.x >= 100 and Vector2i(p.trading.cash, p.trading.scrap) == purse + pay, [purse, pay, p.trading.cash, p.trading.scrap])
 	# News from the dedicated server can arrive in the wrong order.
 	p._last_tick = 0
 	p._on_dedicated_snapshot({"tick": 100, "you": {"hp": 0, "dn": true}})
@@ -134,14 +142,34 @@ func _rules() -> void:
 	var sites := {}
 	var last := -1
 	var twice := false
-	for i in 120:
+	var near := true
+	for i in 300:
+		people = {2: [Run.drop_spot(randi() % Run.drop_count()), true]}
 		after.left = 0.0
 		after.phase = Run.Phase.REST
 		after.tick(0.1, people)
+		if after.phase == Run.Phase.REST:
+			continue  # The only place there was the last one.
+		near = near and Run._flat(after.at, people[2][0]) < Run.NEAR
 		twice = twice or after.site == last
 		last = after.site
 		sites[last] = true
 	ok("never the same place twice running", not twice and sites.size() == Run.drop_count(), sites.size())
+	ok("always near somebody", near)
+	var nobody := Run.new()
+	nobody.left = 0.0
+	nobody.tick(0.1, {2: [Vector3(-9000, 0, -9000), true]})
+	ok("none comes down where nobody could want it", nobody.phase == Run.Phase.REST)
+	nobody.left = 0.0
+	nobody.tick(0.1, {2: [Run.camp(), true]})
+	var first := nobody.number
+	var away := {2: [Run.drop_spot(13), true]}
+	for i in 60:
+		nobody.tick(1.0, away)
+	ok("one that everybody left behind comes down near them", nobody.phase == Run.Phase.FIND and nobody.number == first + 1 and Run._flat(nobody.at, away[2][0]) < Run.NEAR, [nobody.number, nobody.at])
+	ok("a longer way pays more", Run.pay_of(10).x > Run.pay_of(0).x and Run.pay_of(10).y > Run.pay_of(0).y, [Run.pay_of(0), Run.pay_of(10)])
+	for i in Run.drop_count():
+		print("     pays  %s  %s" % [Run.drop_info(i)["cache"], Run.pay_of(i)])
 	ok("drops cover all four regions", _regions_in_drops() == 4, _regions_in_drops())
 	for i: int in [10, 14]:
 		var there: Vector3 = Run.drop_spot(i)

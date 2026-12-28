@@ -169,6 +169,7 @@ func _check_open(i: int) -> void:
 	p._open_ground(at + Vector3.UP * 0.12)
 	put(at + Vector3(0.4, 0.12, 1.3))
 	await ticks(20)
+	hold.rest.rows.clear()  # It was held before in this check. See qa_going_out.gd for the rests.
 	ok("%s: the holdout starts" % title, hold.start(i, at), hold.phase)
 	while hold.running():
 		if hold.phase == Holdouts.Phase.LIVE:
@@ -194,6 +195,7 @@ func _check_rescue() -> void:
 	p._open_ground(at + Vector3.UP * 0.12)
 	put(at + Vector3(0.4, 0.12, 1.3))
 	await ticks(20)
+	hold.rest.rows.clear()  # It was held before in this check. See qa_going_out.gd for the rests.
 	hold.start(0, at)
 	await ticks(4)
 	var lost: Node3D = hold.pack[0]

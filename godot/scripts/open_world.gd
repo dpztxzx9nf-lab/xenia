@@ -2396,6 +2396,10 @@ func _show_run(row: Variant) -> void:
 	player.resupply_match_ammo()
 	if not player.dying and not Net.using_dedicated:
 		player.health = player.max_health
+	var pay := SupplyRun.pay_of(int(_run_view.state["site"]))
+	if trading:
+		trading.add_cash(pay.x, "Supply run", true)  # The message at the top says it.
+		trading.add_scrap(pay.y, "Supply run", true)
 	_runs_done += 1
 	Career.note_loot("crate")
 	Career.note_event()
@@ -2404,7 +2408,7 @@ func _show_run(row: Variant) -> void:
 	file.set_value("runs", "done", _runs_done)
 	if file.save(PROGRESS) != OK:
 		push_warning("Could not save open world progress")
-	_run_view.add_note("Ammo and health refilled    %d %s completed" % [_runs_done, "RUN" if _runs_done == 1 else "RUNS"])
+	_run_view.add_note("+$%d  +%d Scrap    Ammo and health refilled    %d %s completed" % [pay.x, pay.y, _runs_done, "RUN" if _runs_done == 1 else "RUNS"])
 	var found := DevMode.next_drop_weapon(player)
 	if found != "":
 		_run_view.add_note("Found %s" % String(Weapons.spec(found).get("label", found)))

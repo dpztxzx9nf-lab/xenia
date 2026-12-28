@@ -148,7 +148,7 @@ func _check_modifiers() -> void:
 	shop.scrap = 0
 	shop.cash = 0
 	shop.note_loot()
-	ok("Scavenger pays 5 Scrap and $5 from a search", shop.scrap == 5 and shop.cash == 5, [shop.scrap, shop.cash])
+	ok("Scavenger pays 8 Scrap and $23 from a search", shop.scrap == 8 and shop.cash == 23, [shop.scrap, shop.cash])
 
 
 func _check_save_load() -> void:
@@ -179,7 +179,7 @@ func _check_respec() -> void:
 	shop.scrap = 0
 	shop.cash = 0
 	shop.note_loot()
-	ok("loot pays the base 4 Scrap and $4 after respec", shop.scrap == 4 and shop.cash == 4, [shop.scrap, shop.cash])
+	ok("loot pays the base 6 Scrap and $18 after respec", shop.scrap == 6 and shop.cash == 18, [shop.scrap, shop.cash])
 
 
 func _check_panel() -> void:

@@ -15,8 +15,13 @@ const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const TILL_REACH := 2.1
-const CASH_MIN := 40
+const CASH_MIN := 60
 const CASH_MAX := 180
+const SAFE_MIN := 160
+const SAFE_MAX := 320
+## For whatever is opened and searched, on top of what was in it.
+const LOOT_CASH := 18
+const LOOT_SCRAP := 6
 const SAVE_EVERY := 8.0
 const CASH_TINT := Color("3DDC97")
 const SCRAP_TINT := Color("D4A054")
@@ -170,8 +175,8 @@ func note_kill(variant: int, night: bool) -> void:
 
 
 func note_loot() -> void:
-	earn(SkillTrees.scaled_loot(Weekly.scaled_int(4, Weekly.salvage_scale())), "Loot")
-	add_cash(SkillTrees.scaled_loot(4, true), "Loot")
+	earn(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale())), "Loot")
+	add_cash(SkillTrees.scaled_loot(LOOT_CASH, true), "Loot")
 
 
 func note_extract() -> void:
@@ -265,7 +270,7 @@ func _raise_tills() -> void:
 		var till := Till.new()
 		var pay := _dice.randi_range(CASH_MIN, CASH_MAX)
 		if int(row[1]) == Till.Kind.SAFE:
-			pay = _dice.randi_range(90, CASH_MAX)
+			pay = _dice.randi_range(SAFE_MIN, SAFE_MAX)
 		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), pay)
 		add_child(till)
 		registers.append(till)

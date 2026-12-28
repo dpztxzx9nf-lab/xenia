@@ -1,7 +1,8 @@
 extends RefCounted
 
 ## The rules of a supply run: a crate waits somewhere beyond the camp, one survivor at a
-## time carries it, and everyone who helped is rewarded when it comes through the gate.
+## time carries it, and everyone who helped is paid when it comes through the gate. It always
+## comes down near somebody, and pays by how far it has to be brought.
 ##
 ## Whoever runs the world's zombies runs this too: the dedicated server, the keeper on the
 ## relay, or a player on their own. The whole state goes out with every zombie update, and
@@ -41,11 +42,18 @@ const DROPS: Array[Dictionary] = [
 	{"at": Vector3(-189.5, 8.95, 1165), "region": "coastal_harbor", "contract": "COASTAL HARBOR", "cache": "LIGHTHOUSE"},
 ]
 const FIRST_WAIT := 12.0
-const REST_TIME := 45.0
+const REST_TIME := 90.0
 const TAKE_RANGE := 2.6
 const HELP_RANGE := 45.0
 const HELP_TIME := 4.0
 const LOST_TIME := 90.0  # A crate left lying this long goes back to where it landed.
+const NEAR := 1500.0  # From one of the players, on a new run.
+const FAR := 2500.0  # Out of everybody's way, and no goal to put before anyone.
+const FAR_TIME := 45.0  # After that it comes down again, near somebody.
+const FAR_TIME_HELPED := 240.0  # Whoever had it already may want to come back for it.
+const LOOK_AGAIN := 5.0
+const PAY := Vector2(100.0, 20.0)  # Cash and Scrap,
+const PAY_KM := Vector2(80.0, 12.0)  # and for every kilometre to the camp.
 const MAX_OUT := 330.0  # How far a dropped crate may wander from its cache.
 const MAX_CREW := 16
 const MAX_OUT_LIVE := 12000.0  # There a cache can be kilometres from home, and is driven.
@@ -61,6 +69,7 @@ var carrier := 0
 var left := FIRST_WAIT
 var crew: Dictionary = {}  # id -> seconds spent helping
 var _lost := 0.0
+var _alone := 0.0
 
 
 static func drops() -> Array[Dictionary]:
@@ -87,6 +96,12 @@ static func drop_info(index: int) -> Dictionary:
 	return drops()[clampi(index, 0, drop_count() - 1)]
 
 
+## Cash and Scrap for each of those who bring in the crate from this place.
+static func pay_of(index: int) -> Vector2i:
+	var pay := PAY + PAY_KM * (_flat(drop_spot(index), camp()) / 1000.0)
+	return Vector2i(roundi(pay.x / 10.0) * 10, roundi(pay.y))
+
+
 static func clamp_at(spot: Vector3) -> Vector3:
 	if Regions.live:
 		return spot.clamp(Vector3(-MAX_OUT_LIVE, WORLD_Y.x, -MAX_OUT_LIVE), Vector3(MAX_OUT_LIVE, 1000.0, MAX_OUT_LIVE))
@@ -104,7 +119,7 @@ func tick(delta: float, people: Dictionary) -> bool:
 	if phase == Phase.REST:
 		left -= delta
 		if left <= 0.0:
-			_start()
+			_start(people)
 		return false
 	if phase == Phase.CARRY:
 		if not people.has(carrier):
@@ -117,6 +132,12 @@ func tick(delta: float, people: Dictionary) -> bool:
 		_lost += delta
 		if _lost > LOST_TIME:
 			at = drop_spot(site)
+	if phase == Phase.FIND:
+		_alone = _alone + delta if people.values().all(func(who: Array) -> bool: return _flat(who[0], at) > FAR) else 0.0
+		if _alone > (FAR_TIME if crew.is_empty() else FAR_TIME_HELPED):
+			_alone -= LOOK_AGAIN
+			_start(people)
+			return false
 	for id: int in people:
 		if people[id][1] and _flat(people[id][0], at) < HELP_RANGE and _flat(people[id][0], camp()) > HOME_RANGE + 2.5:
 			crew[id] = float(crew.get(id, 0.0)) + delta
@@ -147,15 +168,31 @@ func drop(id: int) -> bool:
 	return true
 
 
-func _start() -> void:
+func _start(people: Dictionary) -> void:
+	var next := _pick(people)
+	if next < 0:
+		left = LOOK_AGAIN
+		return
 	number += 1
-	# Never the same place twice running.
-	site = randi() % drop_count() if number == 1 else (site + 1 + randi() % (drop_count() - 1)) % drop_count()
+	site = next
 	at = drop_spot(site)
 	carrier = 0
 	crew.clear()
 	phase = Phase.FIND
 	_lost = 0.0
+	_alone = 0.0
+
+
+## A place near one of the players, whoever that is, and never the same twice running. -1 if all of
+## them are out where there is none.
+func _pick(people: Dictionary) -> int:
+	var ids := people.keys()
+	ids.shuffle()
+	for id: int in ids:
+		var close := range(drop_count()).filter(func(i: int) -> bool: return (i != site or number == 0) and _flat(people[id][0], drop_spot(i)) < NEAR)
+		if not close.is_empty():
+			return close.pick_random()
+	return -1
 
 
 func _put_down() -> void:

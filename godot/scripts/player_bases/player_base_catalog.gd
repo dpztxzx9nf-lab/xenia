@@ -14,6 +14,8 @@ const COMPOUND := 14.0
 const MIN_GAP := 42.0
 const BUNK := Vector3(2.4, 0.0, 2.4)
 const BUNK_SIDE := Vector3(2.4, 0.1, 3.7)  # Where somebody stands who wakes up in it.
+## What the rig holds before it stops, in minutes of running.
+const RIG_MINUTES := 15.0
 const SEA_CLEAR := 0.65
 const SLOPE_MAX := 1.35
 
@@ -30,13 +32,12 @@ const SPECS := {
 	},
 	"generator": {
 		"title": "POWER GENERATOR / TYCOON RIG",
-		"blurb": "Powers turrets and lights. Pays cash and scrap while it runs.",
+		"blurb": "Powers turrets and lights. Fills with cash and scrap while you play. Come home to empty it.",
 		"bay": true,
 		"cash": [120, 200, 320],
 		"scrap": [30, 44, 64],
-		"payout_cash": [8, 14, 24],
-		"payout_scrap": [2, 4, 7],
-		"period": [10.0, 8.0, 6.0],
+		"cash_min": [10, 20, 35],  # A minute.
+		"scrap_min": [3, 6, 10],
 	},
 	"turret": {
 		"title": "AUTO-TURRET NEST",

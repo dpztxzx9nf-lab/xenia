@@ -114,6 +114,10 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"kelp_bay_port", -60.0, 20.0], "region": HARBOR, "contract": "KELP BAY", "cache": "KELP BAY PORT"},
 	{"spot": [&"kelp_bay_port", -50.0, 290.0], "region": HARBOR, "contract": "KELP BAY", "cache": "PIER CARGO"},
 	{"spot": [&"lighthouse", 60.0, 60.0], "region": HARBOR, "contract": "KELP BAY", "cache": "LIGHTHOUSE"},
+	# These come last, so that every number before them stays what it was.
+	{"spot": [&"camp", 50.0, -20.0], "region": HOME, "contract": "MAIN TOWN", "cache": "TRAIL CAMP"},
+	{"spot": [&"desert_rose_motel", 20.0, 62.0], "region": DESERT, "contract": "RED MESA", "cache": "DESERT ROSE MOTEL"},
+	{"spot": [&"fire_lookout", 20.0, -10.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "FIRE LOOKOUT"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].

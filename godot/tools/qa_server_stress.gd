@@ -172,7 +172,9 @@ func _race_drops() -> void:
 func _race_run() -> void:
 	var supplies: RefCounted = _server._run
 	for lap in 8:
-		supplies._start()
+		supplies._start({0: [SupplyRun.drop_spot(dice.randi() % SupplyRun.drop_count()), true]})
+		if supplies.phase != SupplyRun.Phase.FIND:
+			supplies._start({0: [SupplyRun.camp(), true]})  # The only place there was the last one.
 		for guest in _guests:
 			_stand_guest(guest, supplies.at + _any_way() * dice.randf_range(0.0, 2.4))
 		_both({"op": "ow_run", "do": "take"})

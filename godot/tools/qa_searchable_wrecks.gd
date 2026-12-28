@@ -159,7 +159,7 @@ func _check_supplies() -> void:
 	wreck["find"] = Wrecks.Find.SCRAP
 	var scrap: int = p.trading.scrap
 	wrecks.search(wreck)
-	ok("a wreck grants scrap", p.trading.scrap == scrap + 8 and "Found +8 Scrap in Wreck" in wrecks.hud.toasts(), [p.trading.scrap - scrap, wrecks.hud.toasts()])
+	ok("a wreck grants scrap", p.trading.scrap == scrap + 14 and "Found +14 Scrap in Wreck" in wrecks.hud.toasts(), [p.trading.scrap - scrap, wrecks.hud.toasts()])
 	wrecks._refill(wreck)
 
 

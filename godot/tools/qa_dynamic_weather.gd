@@ -385,7 +385,7 @@ func _check_picture() -> void:
 	var fog := sky.environment
 	ok("fog is the plain distance kind", fog.fog_enabled and fog.fog_mode == Environment.FOG_MODE_DEPTH and fog.fog_depth_end < open.fog_depth_end * 0.05 and fog.fog_sky_affect > 0.8 and open.fog_sky_affect == 0.0, [open.fog_depth_end, fog.fog_depth_end])
 	ok("and never volumetric", not fog.volumetric_fog_enabled and not open.volumetric_fog_enabled)
-	ok("AgX and the glow are left alone", fog.tonemap_mode == Environment.TONE_MAPPER_AGX and fog.glow_enabled and is_equal_approx(fog.glow_hdr_threshold, WorldGrade.GLOW_FROM) and is_equal_approx(fog.tonemap_exposure, WorldGrade.EXPOSURE))
+	ok("the tone and the glow are left alone", fog.tonemap_mode == Environment.TONE_MAPPER_LINEAR and fog.glow_enabled and is_equal_approx(fog.glow_hdr_threshold, WorldGrade.GLOW_FROM) and is_equal_approx(fog.tonemap_exposure, open.tonemap_exposure))
 	sky.set_time_of_day(0.0)
 	sky.climate.force_state(State.THUNDERSTORM, 0.0)
 	sky.snap()

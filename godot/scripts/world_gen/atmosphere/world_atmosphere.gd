@@ -45,29 +45,33 @@ const NEAR_SPLIT := 0.27  # Shadows within 26 metres are the fine ones.
 const LOWEST_LIGHT := 0.13
 
 ## The day's paint by the hour. Between two rows everything is mixed.
-## hour, zenith, middle, horizon, glow, light, light energy, ambient, ambient energy
-## From the 17.4 to the 6.2 row is dusk, night and dawn. Retouch the day only between those two.
-## Night stays moonlit and blue, with a darker zenith so sodium lamps and flares read as pools.
+## hour, zenith, middle, horizon, glow, light, light energy, ambient, ambient energy, then the
+## light and the shade of the clouds.
+## Clear teal by day, gold and rose at a low sun, deep blue by moonlight. Shadows are always a
+## cool violet, never grey. Paint on the ground keeps its colour, only this changes.
 const PAINT: Array[Array] = [
-	[0.0, Color("070d38"), Color("122458"), Color("2c549c"), Color("3e68b4"), Color("a8c6ff"), 0.46, Color("6e90ea"), 0.40],
-	[4.5, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
-	[5.3, Color("24409a"), Color("7a68c0"), Color("ee8fa0"), Color("ff8f70"), Color("cdb4ea"), 0.26, Color("9f9ce0"), 0.47],
-	[6.2, Color("2f68c8"), Color("c79cd0"), Color("ffb08c"), Color("ffa84e"), Color("ffa672"), 0.80, Color("b0a4e0"), 0.44],
-	[7.4, Color("1a68d2"), Color("6cacf0"), Color("ffd2a0"), Color("ffd07a"), Color("ffd294"), 0.92, Color("b2bee6"), 0.44],
-	[9.0, Color("105cd0"), Color("3c98f0"), Color("a6dcfa"), Color("fff0c0"), Color("ffeac2"), 0.90, Color("bccce4"), 0.44],
-	[12.0, Color("0a54cc"), Color("2c8cee"), Color("98d6fb"), Color("fff2cc"), Color("fff0d0"), 0.88, Color("bccde4"), 0.44],
-	[15.2, Color("105cd0"), Color("3c96ee"), Color("aedcf6"), Color("ffe8b0"), Color("ffe6b6"), 0.91, Color("bccce4"), 0.44],
-	[16.6, Color("2468cc"), Color("8caee8"), Color("ffd08e"), Color("ffc04e"), Color("ffc26c"), 1.00, Color("b6b2e0"), 0.45],
-	[17.4, Color("2c55b8"), Color("d088b4"), Color("ff9f62"), Color("ffa030"), Color("ff983e"), 1.08, Color("ac9ee2"), 0.50],
-	[18.1, Color("2c3f98"), Color("a25ca8"), Color("ff7862"), Color("ff6a3c"), Color("ff7c4c"), 0.56, Color("a296e0"), 0.50],
-	[18.8, Color("121c62"), Color("3c3488"), Color("9a5494"), Color("e05862"), Color("9aa4f2"), 0.32, Color("8490e0"), 0.42],
-	[19.6, Color("091240"), Color("16285c"), Color("345898"), Color("4a62a8"), Color("a8c6ff"), 0.44, Color("6e90ea"), 0.40],
-	[24.0, Color("070d38"), Color("122458"), Color("2c549c"), Color("3e68b4"), Color("a8c6ff"), 0.46, Color("6e90ea"), 0.40],
+	[0.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.58, Color("a8c6ff"), Color("4e6ab7")],
+	[4.5, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
+	[5.3, Color("34508c"), Color("7c74a8"), Color("e0a0a0"), Color("ff9f80"), Color("c8b0dc"), 0.30, Color("6c78bc"), 0.49, Color("cdb4ea"), Color("928ad5")],
+	[6.2, Color("557cc0"), Color("b4a6cc"), Color("ffcdae"), Color("ffc890"), Color("ffc494"), 0.92, Color("8488c8"), 0.48, Color("ffa672"), Color("b8a1da")],
+	[7.4, Color("3c7cb8"), Color("98b2cc"), Color("f8d6b2"), Color("ffe4be"), Color("ffdab4"), 1.00, Color("8688c4"), 0.46, Color("ffd294"), Color("9ab8ea")],
+	[9.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.44, Color("ffeac2"), Color("8fbae8")],
+	[12.0, Color("2a7cb0"), Color("7cbcc8"), Color("f2dfb6"), Color("ffe8bc"), Color("ffe6c2"), 1.00, Color("8a86c0"), 0.44, Color("fff0d0"), Color("8ab6e8")],
+	[15.2, Color("2c7aae"), Color("80bac6"), Color("f3dcb2"), Color("ffe4b4"), Color("ffe2ba"), 1.01, Color("8884be"), 0.44, Color("ffe6b6"), Color("8fb9e8")],
+	[16.6, Color("3a689e"), Color("a8a0ac"), Color("f9cc8a"), Color("ffdca6"), Color("ffca90"), 1.06, Color("8a7ec2"), 0.51, Color("ffc26c"), Color("a7b1e3")],
+	[17.4, Color("4a5498"), Color("d28490"), Color("ffb85e"), Color("ffc070"), Color("ffae5c"), 1.12, Color("8a74c4"), 0.58, Color("ff983e"), Color("b996d2")],
+	[18.1, Color("3a4088"), Color("b0688c"), Color("ff8c5c"), Color("ff7a48"), Color("ff9058"), 0.70, Color("7668b8"), 0.56, Color("ff7c4c"), Color("a282cc")],
+	[18.8, Color("1a2460"), Color("50407c"), Color("a0648c"), Color("d8606a"), Color("9aa4e0"), 0.34, Color("5c64b4"), 0.56, Color("9aa4f2"), Color("6b70c1")],
+	[19.6, Color("0e193c"), Color("1e3864"), Color("406c90"), Color("4a62a8"), Color("9cc0e8"), 0.37, Color("5069b4"), 0.58, Color("a8c6ff"), Color("4f6cb8")],
+	[24.0, Color("0c1638"), Color("1a3260"), Color("386488"), Color("3e68b4"), Color("9cc0e8"), 0.38, Color("4c68b4"), 0.58, Color("a8c6ff"), Color("4e6ab7")],
 ]
 ## How the haze thickens with distance. Lower comes on sooner.
-const HAZE_CURVE := 1.1
-const DAY_HAZE_CURVE := 0.88
-const OVERCAST_DAY := Color("6c8cae")
+const HAZE_CURVE := 0.95
+const DAY_HAZE_CURVE := 0.80
+const OVERCAST_DAY := Color("98acb4")
+## Clouds keep their own, bluer grey, so their two tones stay as crisp as in the sun.
+const OVERCAST_CLOUD := Color("6c8cae")
+const SATURATION := 0.95
 const OVERCAST_NIGHT := Color("1a325c")
 
 
@@ -140,7 +144,13 @@ func setup(field: WorldField, state_only := false) -> void:
 	if draws:
 		add_child(StormAudio.new(climate, weather))
 		_make_light()
+		RenderingServer.global_shader_parameter_set(&"style_lift", 1.0)
 		_paint(0.0)
+
+
+func _exit_tree() -> void:
+	if key_light:
+		RenderingServer.global_shader_parameter_set(&"style_lift", 0.0)
 
 
 func _process(delta: float) -> void:
@@ -296,9 +306,11 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.horizon = look.horizon.lerp(look.horizon * Color(1.06, 0.89, 0.70), warmth)
 	look.middle = look.middle.lerp(look.middle * Color(1.05, 0.97, 0.90), warmth)
 	look.light = look.light.lerp(look.light * Color(1.0, 0.95, 0.85), warmth)
-	look.cloud_lit = Color.WHITE.lerp(look.light, 0.55).lerp(look.middle.lightened(0.26), dark)
+	var cloud_light := (a[9] as Color).lerp(b[9], part)
+	var cloud_under := (a[10] as Color).lerp(b[10], part)
+	look.cloud_lit = Color.WHITE.lerp(cloud_light, 0.55).lerp(look.middle.lightened(0.26), dark)
 	# Undersides see the sky instead of the sun, so they are cool while the edges are warm.
-	look.cloud_shade = look.ambient.lerp(look.middle, 0.35).lerp(look.cloud_lit, 0.22).lerp(look.middle.lightened(0.10), dark)
+	look.cloud_shade = cloud_under.lerp(look.cloud_lit, 0.22).lerp(look.middle.lightened(0.10), dark)
 	look.rim_energy = look.light_energy * low * lerpf(0.20, 0.28, dark)
 	# Overcast pulls the whole sky together and takes the sun away, not the visibility.
 	var grey := OVERCAST_DAY.lerp(OVERCAST_NIGHT, dark)
@@ -308,12 +320,13 @@ static func look_at_hour(hour: float, gloom := 0.0, warmth := 0.0) -> Look:
 	look.zenith = look.zenith.lerp(grey.darkened(0.22), gloom)
 	look.middle = look.middle.lerp(grey.darkened(0.08), gloom)
 	look.horizon = look.horizon.lerp(grey.lightened(0.14), gloom)
-	look.cloud_lit = look.cloud_lit.lerp(grey.lightened(0.10), gloom)
-	look.cloud_shade = look.cloud_shade.lerp(grey.darkened(0.20), gloom)
+	var cloud_grey := OVERCAST_CLOUD.lerp(OVERCAST_NIGHT, dark).lerp(cloud_under, 0.18 + 0.4 * low * (1.0 - dark))
+	look.cloud_lit = look.cloud_lit.lerp(cloud_grey.lightened(0.10), gloom)
+	look.cloud_shade = look.cloud_shade.lerp(cloud_grey.darkened(0.20), gloom)
 	look.light = look.light.lerp(grey.lightened(0.5), gloom * 0.7)
-	look.light_energy *= 1.0 - 0.72 * gloom
+	look.light_energy *= 1.0 - 0.60 * gloom
 	look.ambient = look.ambient.lerp(grey.lightened(0.25), gloom * 0.6)
-	look.ambient_energy *= 1.0 - 0.10 * gloom
+	look.ambient_energy *= 1.0 + lerpf(0.24, -0.08, dark) * gloom
 	look.rim_energy *= 1.0 - gloom
 	# A little bluer than the horizon, so a far ridge still stands out against the sky.
 	# At night the haze leans further into the middle band, keeping moonlit silhouettes.
@@ -356,7 +369,9 @@ func _make_light() -> void:
 	environment.sky = sky
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	WorldGrade.apply(environment)
+	WorldGrade.apply(environment, 1.0, SATURATION)
+	# The paint is mixed to be seen as it is, so nothing bends it on the way to the screen.
+	environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_light_energy = 1.0
@@ -410,10 +425,7 @@ func _paint(delta: float) -> void:
 	environment.fog_depth_curve = lerpf(HAZE_CURVE, DAY_HAZE_CURVE, daylight_at(hour))
 	# Only thick fog and storms cover the sky as well. Elsewhere the haze stops at the horizon.
 	environment.fog_sky_affect = 0.9 * climate.fog_intensity
-	environment.tonemap_exposure = lerpf(WorldGrade.EXPOSURE, WorldGrade.NIGHT_EXPOSURE, dark)
-	environment.tonemap_agx_contrast = lerpf(WorldGrade.CONTRAST, WorldGrade.NIGHT_CONTRAST, dark)
-	var rich := lerpf(WorldGrade.LOW_SUN_SATURATION, WorldGrade.DAY_SATURATION, daylight_at(hour))
-	environment.adjustment_saturation = lerpf(rich, WorldGrade.NIGHT_SATURATION, dark) \
+	environment.adjustment_saturation = SATURATION \
 		* (1.0 - 0.12 * maxf(climate.storm_intensity, climate.fog_intensity))
 	# The haze takes the light's own colour towards the sun, most of all when it is low.
 	# Moonlight keeps a faint scatter so distant shapes stay in the air instead of vanishing.
@@ -423,7 +435,7 @@ func _paint(delta: float) -> void:
 	environment.fog_depth_end = weather.part(RegionalWeather.Part.HAZE_END)
 	var wind := weather.wind()
 	_cloud_drift += Vector2(wind.x, wind.z) * delta * -0.0011
-	_sky.set_shader_parameter("zenith", WorldGrade.hot(look.zenith, 0.92))
+	_sky.set_shader_parameter("zenith", look.zenith)
 	_sky.set_shader_parameter("middle", look.middle)
 	_sky.set_shader_parameter("horizon", look.horizon)
 	_sky.set_shader_parameter("ground", look.horizon.darkened(0.25))

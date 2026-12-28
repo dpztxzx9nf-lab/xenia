@@ -28,6 +28,7 @@ const SAMPLE := 2.5
 ## A mesh of more triangles than this is cut into squares this wide.
 const SQUARED_FROM := 6000
 const SQUARE := 64.0
+const GUESS := -1
 
 
 ## The vertices of one tier in one material.
@@ -108,6 +109,9 @@ var _pad_x := 0.0
 var _pad_y := 0.0
 var _pad_z := 0.0
 var _group := &"Grounds"
+var _clad := GUESS
+## A wall is clad on the outside only: while this is set, just the +z side of a box is.
+var lined := false
 var _stack: Array[Transform3D] = []
 var _kinds: Dictionary[Color, int] = {}  # What each colour so far is made of.
 ## What every solid sounds like underfoot, while its colour cannot tell: a painted container.
@@ -159,6 +163,14 @@ func use(next: Tier) -> Tier:
 	return was
 
 
+## Say what the shapes that follow are made of, a Surface.Kind, or GUESS to go by their colours.
+## Returns what it was, to put it back afterwards.
+func clad(kind: int) -> int:
+	var was := _clad
+	_clad = kind
+	return was
+
+
 ## The ground here, in the current local height.
 func ground(x: float, z: float) -> float:
 	var spot := at * Vector3(x, 0, z)
@@ -185,6 +197,8 @@ func _bin() -> Bin:
 func _made_of(tint: Color, grain := 1) -> Color:
 	if skin != PoiMaterials.Coat.MATTE:
 		return tint
+	if _clad != GUESS:
+		return Surface.marked(tint, _clad + grain if _clad == Surface.Kind.WOOD else _clad)
 	if not _kinds.has(tint):
 		_kinds[tint] = Surface.of_landmark(tint)
 	var kind := _kinds[tint]
@@ -217,9 +231,10 @@ func box(mid: Vector3, size: Vector3, tint: Color, turn := Basis.IDENTITY) -> vo
 		return
 	var bin := _bin()
 	var place := at * Transform3D(turn, mid)
-	tint = _made_of(tint, Surface.grain_of(size, place.basis))
+	var made := _made_of(tint, Surface.grain_of(size, place.basis))
 	for axis in 3:
 		for way: float in [-1.0, 1.0]:
+			tint = Surface.marked(tint, Surface.Kind.PLAIN) if lined and (axis != 2 or way < 0.0) else made
 			var out := Vector3.ZERO
 			out[axis] = way * 0.5 * size[axis]
 			var u := Vector3.ZERO
@@ -342,6 +357,53 @@ func turned(profile: Array[Vector2], sides: int, tints: Array[Color], mid := Vec
 				bin.order.append(first + n)
 
 
+## A plant from PlantShapes standing on `foot`: its trunk and masses in this tier, the loose
+## leaves over them with the details.
+func grown(id: StringName, variant: int, foot: Vector3, yaw := 0.0, size := 1.0) -> void:
+	var place := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * size), foot)
+	add(PlantShapes.layer(id, variant, PlantShapes.Part.BODY), place)
+	var was := use(Tier.DETAIL)
+	add(PlantShapes.layer(id, variant, PlantShapes.Part.LEAVES), place, true)
+	use(was)
+
+
+## A broken boulder about `size` from its middle to each side. `dice` picks how it broke.
+func boulder(mid: Vector3, size: Vector3, tint: Color, light: Color, dice: int, finer := 1) -> void:
+	_paint = tint
+	if not _drawn():
+		return
+	var rock := PlantShapes.new()
+	rock.shuffle(dice)
+	rock.stone(Vector3.ZERO, size, finer, tint, light, 8 + posmod(dice, 3), 0.56)
+	add(rock.arrays(), Transform3D(Basis(Vector3.UP, dice * 1.7), mid))
+
+
+## Arrays made elsewhere. The matte coat hides back faces, so leaves are laid down twice.
+func add(arrays: Array, place: Transform3D, both_sides := false) -> void:
+	if not _drawn() or arrays[Mesh.ARRAY_VERTEX].is_empty():
+		return
+	var bin := _bin()
+	place = at * place
+	var turn := place.basis.orthonormalized()
+	for side in 2 if both_sides else 1:
+		var first := bin.spots.size()
+		bin.spots.append_array(place * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+		for normal: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
+			bin.normals.append(turn * normal)
+		for tint: Color in arrays[Mesh.ARRAY_COLOR]:
+			var kind := Surface.Kind.PLAIN
+			if tint.a < 1.0:
+				kind = Surface.Kind.LEAVES
+			elif tint == WorldShapes.BARK:
+				kind = Surface.Kind.WOOD + 1
+			bin.tints.append(Surface.marked(tint, kind))
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, order.size(), 3):
+			bin.order.append(first + order[i])
+			bin.order.append(first + order[i + 1 + side])
+			bin.order.append(first + order[i + 2 - side])
+
+
 ## A closed cylinder standing on `foot`.
 func drum(foot: Vector3, radius: float, tall: float, tint: Color, sides := 12, solid := true) -> void:
 	turned([Vector2(0, 0), Vector2(radius, 0), Vector2(radius, tall), Vector2(0, tall)], sides, [tint], foot)
@@ -369,7 +431,10 @@ func face(corners: Array[Vector3], inside: Vector3, tint: Color) -> void:
 		var next := at.basis * (corners[(k + 1) % corners.size()] - corners[k])
 		if next.length_squared() > edge.length_squared():
 			edge = next
-	tint = _made_of(tint, edge.abs().max_axis_index())
+	if _clad in [Surface.Kind.SHINGLE, Surface.Kind.METAL_ROOF] and (at.basis * normal).y < 0.1:
+		tint = Surface.marked(tint, Surface.Kind.PLAIN)  # The edge and the underside of a roof.
+	else:
+		tint = _made_of(tint, edge.abs().max_axis_index())
 	var first := bin.spots.size()
 	for spot in corners:
 		bin.spots.append(at * spot)

@@ -250,3 +250,10 @@ common/physics_interpolation=true
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 gl_compatibility/item_buffer_size=1024
+
+[shader_globals]
+
+style_lift={
+"type": "float",
+"value": 0.0
+}

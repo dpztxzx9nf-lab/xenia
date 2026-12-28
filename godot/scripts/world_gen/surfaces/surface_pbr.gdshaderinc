@@ -13,6 +13,15 @@ uniform sampler2DArray surface_bump : filter_linear_mipmap, repeat_enable;
 const int SURFACE_PLAIN = 0;
 const int SURFACE_STEEL = 4;
 const int SURFACE_ASPHALT = 3;
+// What a wall, a roof or a street is built from, laid at its real size over the paint.
+const int SURFACE_BRICK = 8;
+const int SURFACE_SIDING = 9;
+const int SURFACE_SHINGLE = 10;
+const int SURFACE_METAL_ROOF = 11;
+const int SURFACE_SLABS = 12;
+const int SURFACE_STUCCO = 13;
+const int SURFACE_CANVAS = 14;
+const int SURFACE_LEAVES = 15;
 const float SURFACE_FADE_FROM = 45.0;
 const float SURFACE_FADE_TO = 80.0;
 // Bumps are too fine to be seen from further off than this.
@@ -22,12 +31,80 @@ const float SURFACE_BUMP_TO = 35.0;
 const float SURFACE_MIDDLE = 0.35;
 // By layer: aged concrete, board-formed concrete, asphalt, scratched iron, weathered wood.
 const float SURFACE_WIDE[5] = float[5](3.0, 2.4, 2.0, 1.6, 1.5);  // Metres of one repeat.
-const float SURFACE_TINT[5] = float[5](0.65, 0.85, 0.7, 0.6, 0.5);
-const float SURFACE_DEEP[5] = float[5](1.6, 1.3, 1.0, 0.7, 1.0);
+const float SURFACE_TINT[5] = float[5](0.50, 0.60, 0.55, 0.14, 0.75);
+const float SURFACE_DEEP[5] = float[5](0.8, 0.7, 0.6, 0.1, 0.9);
 const float SURFACE_ROUGH[5] = float[5](0.64, 0.57, 0.80, 0.70, 0.51);  // The mean of the layer.
 
 int surface_kind(float alpha) {
 	return int(round((1.0 - alpha) * 16.0));
+}
+
+float surface_dice(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
+
+float surface_grain(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(surface_dice(vec3(i, 1.0)), surface_dice(vec3(i + vec2(1.0, 0.0), 1.0)), f.x),
+		mix(surface_dice(vec3(i + vec2(0.0, 1.0), 1.0)), surface_dice(vec3(i + vec2(1.0), 1.0)), f.x), f.y) - 0.5;
+}
+
+// 1 on lines `wide` to each side, one every `every`. Thinner than a pixel they fade, not flicker.
+float surface_line(float at, float every, float wide, float px) {
+	float off = abs(fract(at / every + 0.5) - 0.5) * every;
+	return (1.0 - smoothstep(wide, wide + px, off)) * clamp(wide * 2.0 / px, 0.0, 1.0);
+}
+
+// Bricks, boards, tiles, seams, slabs, plaster and cloth. `px` is how wide a pixel is here, in metres.
+void surface_built(int kind, vec3 spot, vec3 n, float px, inout vec3 paint, inout float rough) {
+	bool flat_lying = abs(n.y) > 0.99;
+	// Along the face and level, whichever way the building is turned.
+	float along = flat_lying ? spot.x : dot(spot, normalize(vec3(n.z, 0.0, -n.x)));
+	float rise = flat_lying ? spot.z : spot.y;
+	float down = rise / max(sqrt(1.0 - n.y * n.y), 0.2);  // Metres along a slope.
+	float fine = 1.0 - smoothstep(0.003, 0.012, px);
+	if (kind == SURFACE_BRICK) {
+		float row = floor(rise / 0.076);
+		float at = along + mod(row, 2.0) * 0.1125;
+		float joint = max(surface_line(rise, 0.076, 0.005, px), surface_line(at, 0.225, 0.005, px));
+		float tone = surface_dice(vec3(row, floor(at / 0.225), 5.0));
+		paint *= mix(1.0, 0.87 + 0.26 * tone, 1.0 - smoothstep(0.012, 0.045, px));
+		paint *= 1.0 + surface_grain(vec2(along, rise) * 95.0) * 0.12 * fine;
+		vec3 mortar = vec3(dot(paint, vec3(0.3, 0.59, 0.11))) * 1.25 + vec3(0.075, 0.065, 0.055);
+		paint = mix(paint, mortar, joint * 0.75);
+	} else if (kind == SURFACE_SIDING && !flat_lying) {
+		float board = floor(rise / 0.17);
+		float up = fract(rise / 0.17);
+		paint *= mix(1.0, (0.985 + 0.03 * surface_dice(vec3(board, 2.0, 9.0))) * mix(1.03, 0.97, up), 1.0 - smoothstep(0.02, 0.08, px));
+		paint *= 1.0 + surface_grain(vec2(along * 5.0, rise * 130.0)) * 0.05 * fine;
+		// The board above throws a thin shadow.
+		float lip = (1.0 - smoothstep(0.010, 0.010 + px, (1.0 - up) * 0.17)) * clamp(0.020 / px, 0.0, 1.0);
+		float butt = surface_line(along + surface_dice(vec3(board, 8.0, 1.0)) * 3.6, 3.6, 0.0015, px);
+		paint *= (1.0 - 0.42 * lip) * (1.0 - 0.35 * butt);
+	} else if (kind == SURFACE_SHINGLE && !flat_lying) {
+		float row = floor(down / 0.14);
+		float at = along + mod(row, 2.0) * 0.15;
+		paint *= mix(1.0, 0.87 + 0.26 * surface_dice(vec3(row, floor(at / 0.30), 4.0)), 1.0 - smoothstep(0.03, 0.10, px));
+		paint *= 1.0 - 0.4 * max(surface_line(down, 0.14, 0.006, px), surface_line(at, 0.30, 0.003, px));
+	} else if (kind == SURFACE_METAL_ROOF && !flat_lying) {
+		float seam = surface_line(along, 0.42, 0.010, px);
+		paint *= (1.0 - 0.35 * seam) * (1.0 + 0.18 * surface_line(along + 0.018, 0.42, 0.008, px));
+		rough = 0.62;
+	} else if (kind == SURFACE_SLABS && flat_lying) {
+		vec2 slab = floor(spot.xz / 1.5);
+		paint *= 0.965 + 0.07 * surface_dice(vec3(slab, 2.0));
+		paint *= 1.0 - 0.45 * max(surface_line(spot.x, 1.5, 0.007, px), surface_line(spot.z, 1.5, 0.007, px));
+	} else if (kind == SURFACE_STUCCO) {
+		paint *= 1.0 + surface_grain(vec2(along, rise) * 160.0) * 0.10 * fine;
+	} else if (kind == SURFACE_CANVAS) {
+		float weave = 1.0 - smoothstep(0.0008, 0.003, px);
+		paint *= 1.0 - 0.10 * weave * max(surface_line(along, 0.004, 0.0006, px), surface_line(down, 0.004, 0.0006, px));
+		rough = 1.1;
+	}
 }
 
 // `spot` is metres, `n` the normal in the same space, `at` and `normal` whatever space the bumps
@@ -42,7 +119,17 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 	if (kind == SURFACE_PLAIN || near <= 0.0) {
 		return 1.0;
 	}
-	int layer = min(kind, 5) - 1;
+	float made_rough = 1.0;
+	if (kind >= SURFACE_BRICK) {
+		vec3 was = paint;
+		surface_built(kind, spot, normalize(n), max(length(max(abs(spot_x), abs(spot_y))), 0.0008), paint, made_rough);
+		paint = mix(was, paint, near);
+		if (kind != SURFACE_SLABS) {
+			return mix(1.0, made_rough, near);
+		}
+	}
+	// Slabs are cast from the first layer, aged concrete.
+	int layer = kind == SURFACE_SLABS ? 0 : min(kind, 5) - 1;
 	vec3 a = abs(n);
 	vec3 right = vec3(1.0, 0.0, 0.0);
 	vec3 up = vec3(0.0, 1.0, 0.0);
@@ -51,7 +138,7 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 	} else if (a.x > a.z) {
 		right = vec3(0.0, 0.0, 1.0);
 	}
-	if (kind > 4) {
+	if (kind > 4 && kind < SURFACE_BRICK) {
 		// The grain of this board runs along x, y or z.
 		vec3 grain = vec3(kind == 5 ? 1.0 : 0.0, kind == 6 ? 1.0 : 0.0, kind == 7 ? 1.0 : 0.0);
 		if (dot(grain, right) > 0.5) {

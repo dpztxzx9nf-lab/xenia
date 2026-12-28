@@ -26,6 +26,8 @@ const COAST_GRASS := Color("8fb04a")
 const GRAVEL := Color("b39f7c")
 ## Trees stay this far from bare land, for their branches.
 const TREE_ROOM := 3.2
+## The root of what is never shown in full. See world_foliage.gdshader.
+const NO_ROOT := Vector2(200.0, 0.0)
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 
 var level := 0
@@ -122,28 +124,36 @@ func _weed() -> void:
 				return maxf(absf(off.x), absf(off.z)) > room)
 
 
-## The shapes of those kinds, each where it stands.
+## The shapes of those kinds, each where it stands. Every corner knows where its plant is rooted,
+## so that world_foliage.gdshader can leave out the ones close_plants.gd shows in full.
 func _joined(wanted: Callable) -> Array:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var roots := PackedVector2Array()
 	var order := PackedInt32Array()
 	for id in props:
 		if id == &"wires" or not wanted.call(id):
 			continue
-		var shape := WorldShapes.arrays(id)
-		var corners: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
-		var faced: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
-		var turns: PackedInt32Array = shape[Mesh.ARRAY_INDEX]
+		var grows := level == 0 and PlantShapes.VARIANTS.has(id)
 		for spot: Transform3D in props[id]:
+			# By its place in the world, so a tree keeps its shape and tone when a finer ring takes over.
+			var dice := PlantShapes.dice_at(middle_x + spot.origin.x, middle_z + spot.origin.z)
+			var variant := PlantShapes.variant_at(id, dice)
+			var shape := WorldShapes.arrays(id, variant)
+			var corners: PackedVector3Array = shape[Mesh.ARRAY_VERTEX]
+			var faced: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
+			var turns: PackedInt32Array = shape[Mesh.ARRAY_INDEX]
 			var first := points.size()
 			for i in turns:
 				order.append(first + i)
 			points.append_array(spot * corners)
 			normals.append_array(Transform3D(spot.basis.inverse().transposed(), Vector3.ZERO) * faced)
-			# By its place in the world, so a tree keeps its tone when a finer ring takes over.
-			var tone := posmod(hash(Vector2i(roundi(middle_x + spot.origin.x), roundi(middle_z + spot.origin.z))), WorldShapes.TONES)
-			colors.append_array(WorldShapes.toned(id, tone))
+			colors.append_array(WorldShapes.toned(id, posmod(dice, WorldShapes.TONES), variant))
+			var root := PackedVector2Array()
+			root.resize(corners.size())
+			root.fill(Vector2(spot.origin.x, spot.origin.z) if grows else NO_ROOT)
+			roots.append_array(root)
 	if points.is_empty():
 		return []
 	var arrays := []
@@ -151,6 +161,7 @@ func _joined(wanted: Callable) -> Array:
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = roots
 	arrays[Mesh.ARRAY_INDEX] = order
 	return arrays
 

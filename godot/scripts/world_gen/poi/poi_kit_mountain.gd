@@ -199,7 +199,7 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 		b.letter(title, Vector3(0, tall * 0.38, out - 0.13), 0.46, P.CREAM)
 	b.use(Tier.SHELL)
 	if big:
-		PoiParts.chimney(b, -half * 0.55, -front * 0.45, 0.0, tall + 1.3, 1.5)
+		PoiParts.chimney(b, -half * 0.55, -front * 0.45, 0.0, tall + 1.3, 1.5, P.STONE)
 		var hearth := -half * 0.55 + 0.77
 		b.use(Tier.DETAIL)
 		b.box(Vector3(hearth, 0.6, -front * 0.45), Vector3(0.06, 0.9, 0.9), P.CHARCOAL)

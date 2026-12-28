@@ -72,7 +72,7 @@ static func _ball(b: PoiBuilder, mid: Vector3, radius: float, tint: Color, sides
 
 
 static func _stone(b: PoiBuilder, x: float, z: float, size: float, tint: Color) -> void:
-	b.turned([Vector2(1.0, -0.6) * size, Vector2(1.1, 0.25) * size, Vector2(0.7, 0.8) * size, Vector2(0, 0.95) * size], 6, [tint], Vector3(x, 0, z), Basis(Vector3.UP, x * 1.7))
+	b.boulder(Vector3(x, 0.1 * size, z), Vector3(1.3, 1.12, 1.2) * size, tint, tint.lightened(0.16), roundi(x * 37.0) + roundi(z * 11.0))
 
 
 static func _wedge(b: PoiBuilder, outline: Array[Vector2], from: float, to: float, tint: Color) -> void:
@@ -113,7 +113,7 @@ static func _town(b: PoiBuilder) -> void:
 	b.box(Vector3(0, 0.62, 1.2), Vector3(7.9, 0.1, 0.8), P.SOIL)
 	for k in 9:
 		var x := -3.6 + k * 0.9
-		b.turned([Vector2(0.3, 0), Vector2(0.44, 0.2), Vector2(0, 0.46)], 6, [P.LEAF], Vector3(x, 0.6, 1.2))
+		b.grown(&"bush", k % 2, Vector3(x, 0.58, 1.2), k * 2.1, 0.55)
 		for n in 3:
 			var out := Vector2.from_angle(n * 2.1 + k) * 0.24
 			b.box(Vector3(x + out.x, 0.98, 1.2 + out.y), Vector3(0.17, 0.15, 0.17), [P.RED, P.MUSTARD, P.WHITE][k % 3])

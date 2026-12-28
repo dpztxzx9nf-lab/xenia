@@ -1,7 +1,8 @@
 class_name WorldShapes
 extends RefCounted
-## Bold little meshes for the wilderness and the roadside: a few turned profiles and
-## boxes, flat colours, one shared material. Only a client that draws ever asks for them.
+## The meshes of the wilderness and the roadside, with one shared material. What grows and lies
+## there is drawn by plant_shapes.gd, in a few variants each; the roadside things are here. Only
+## a client that draws ever asks for them.
 
 const PINE := Color("2f7a48")
 const PINE_LIGHT := Color("3f9455")
@@ -19,16 +20,16 @@ const CREAM := Color("f4efe0")
 
 const KINDS: Array[StringName] = [&"pine", &"pine_far", &"oak", &"oak_far", &"cactus", &"bush", &"sage", &"rock", &"red_rock", &"tuft", &"pole", &"rail", &"fence", &"sign"]
 
-## What grows green, and so changes with the daylight. See world_foliage.gdshader.
-const LEAVES: Array[Color] = [PINE, PINE_LIGHT, LEAF, LEAF_LIGHT, CACTUS, SAGE]
 const TONES := 4
 const LEAF_TOP := 0.75  # The alpha of the warmest tone. Whatever is no leaf has 1.
 
 static var _made: Dictionary[StringName, Mesh] = {}
-static var _arrays: Dictionary[StringName, Array] = {}
+static var _arrays: Dictionary[Array, Array] = {}
 static var _paint: StandardMaterial3D
+static var _close_paint: ShaderMaterial
+static var _close: Dictionary[Array, ArrayMesh] = {}
 static var _foliage: ShaderMaterial
-static var _tones: Dictionary[StringName, Array] = {}
+static var _tones: Dictionary[Array, Array] = {}
 
 
 static func paint() -> StandardMaterial3D:
@@ -41,7 +42,8 @@ static func paint() -> StandardMaterial3D:
 	return _paint
 
 
-## The same paint for whole tiles of plants, with stepped leaves by day.
+## The same paint for whole tiles of plants, with stepped leaves by day. It leaves out whatever
+## close_plants.gd shows in full.
 static func foliage() -> ShaderMaterial:
 	if _foliage == null:
 		_foliage = ShaderMaterial.new()
@@ -51,6 +53,12 @@ static func foliage() -> ShaderMaterial:
 
 static func mesh(id: StringName) -> Mesh:
 	if not _made.has(id):
+		if PlantShapes.VARIANTS.has(id):
+			var plant := ArrayMesh.new()
+			plant.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(id))
+			plant.surface_set_material(0, foliage())
+			_made[id] = plant
+			return plant
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_draw(tool, id)
@@ -59,37 +67,59 @@ static func mesh(id: StringName) -> Mesh:
 	return _made[id]
 
 
-## The corners, normals, colours and order of a shape, with no corner in it twice. Safe on a worker
-## thread once warm_up() has been called.
-static func arrays(id: StringName) -> Array:
-	if not _arrays.has(id):
-		var tool := SurfaceTool.new()
-		tool.create_from(mesh(id), 0)
-		tool.index()
-		_arrays[id] = tool.commit_to_arrays()
-	return _arrays[id]
+## The corners, normals, colours and order of a shape, with no corner in it twice. A leaf has an
+## alpha under 1. Safe on a worker thread once warm_up() has been called.
+static func arrays(id: StringName, variant := 0) -> Array:
+	var key := [id, variant]
+	if not _arrays.has(key):
+		if PlantShapes.VARIANTS.has(id):
+			_arrays[key] = PlantShapes.mid(id, variant)
+		else:
+			var tool := SurfaceTool.new()
+			tool.create_from(mesh(id), 0)
+			tool.index()
+			_arrays[key] = tool.commit_to_arrays()
+	return _arrays[key]
 
 
 ## The colours of a shape for one of TONES plants, with the tone of its leaves in alpha. As safe as arrays().
-static func toned(id: StringName, tone: int) -> PackedColorArray:
-	if not _tones.has(id):
-		var leaves: Array[int] = []
-		for leaf in LEAVES:
-			leaves.append(leaf.to_rgba32())
+static func toned(id: StringName, tone: int, variant := 0) -> PackedColorArray:
+	var key := [id, variant]
+	if not _tones.has(key):
 		var made: Array[PackedColorArray] = []
 		for k in TONES:
-			var tints: PackedColorArray = arrays(id)[Mesh.ARRAY_COLOR].duplicate()
+			var tints: PackedColorArray = arrays(id, variant)[Mesh.ARRAY_COLOR].duplicate()
 			for i in tints.size():
-				if tints[i].to_rgba32() in leaves:
+				if tints[i].a < 1.0:
 					tints[i].a = LEAF_TOP * k / (TONES - 1)
 			made.append(tints)
-		_tones[id] = made
-	return _tones[id][tone]
+		_tones[key] = made
+	return _tones[key][tone]
+
+
+## Like foliage(), for the plants that close_plants.gd draws one by one.
+static func close_foliage() -> ShaderMaterial:
+	if _close_paint == null:
+		_close_paint = foliage().duplicate()
+		_close_paint.set_shader_parameter(&"whole", 1.0)
+	return _close_paint
+
+
+## A plant in full, as it stands near the camera.
+static func close(id: StringName, variant: int) -> ArrayMesh:
+	var key := [id, variant]
+	if not _close.has(key):
+		var made := ArrayMesh.new()
+		made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, PlantShapes.close(id, variant))
+		made.surface_set_material(0, close_foliage())
+		_close[key] = made
+	return _close[key]
 
 
 static func warm_up() -> void:
 	for id in KINDS:
-		toned(id, 0)
+		for variant: int in PlantShapes.VARIANTS.get(id, 1):
+			toned(id, 0, variant)
 
 
 ## Let go of the shared meshes, so nothing outlives the renderer at exit.
@@ -99,40 +129,12 @@ static func clear() -> void:
 	_tones.clear()
 	_paint = null
 	_foliage = null
+	_close_paint = null
+	_close.clear()
 
 
 static func _draw(tool: SurfaceTool, id: StringName) -> void:
 	match id:
-		&"pine":
-			_turn(tool, [Vector2(0.28, -0.6), Vector2(0.2, 2.4)], 5, BARK)
-			_turn(tool, [Vector2(0.4, 1.5), Vector2(2.3, 1.7), Vector2(0.6, 5.0)], 7, PINE)
-			_turn(tool, [Vector2(0.4, 3.9), Vector2(1.75, 4.1), Vector2(0.4, 7.2)], 7, PINE)
-			_turn(tool, [Vector2(0.3, 6.2), Vector2(1.2, 6.4), Vector2(0.0, 9.6)], 7, PINE_LIGHT)
-		&"pine_far":
-			_turn(tool, [Vector2(2.3, 0.6), Vector2(1.2, 5.0), Vector2(0.0, 9.6)], 5, PINE)
-		&"oak":
-			_turn(tool, [Vector2(0.4, -0.6), Vector2(0.24, 2.8)], 5, BARK)
-			_turn(tool, [Vector2(0, 1.9), Vector2(2.1, 2.6), Vector2(2.7, 4.0), Vector2(1.9, 5.4), Vector2(0, 6.1)], 7, LEAF)
-			_turn(tool, [Vector2(0, 4.4), Vector2(1.5, 5.0), Vector2(1.4, 6.3), Vector2(0, 7.0)], 6, LEAF_LIGHT, Vector3(0.7, 0, 0.4))
-		&"oak_far":
-			_turn(tool, [Vector2(0, 0.8), Vector2(2.6, 3.4), Vector2(1.6, 5.9), Vector2(0, 6.8)], 5, LEAF)
-		&"cactus":
-			_turn(tool, [Vector2(0.34, -0.4), Vector2(0.38, 4.2), Vector2(0.0, 4.7)], 6, CACTUS)
-			_turn(tool, [Vector2(0.2, 2.2), Vector2(0.24, 3.6), Vector2(0.0, 3.9)], 5, CACTUS, Vector3(1.0, 0, 0))
-			_turn(tool, [Vector2(0.2, 1.6), Vector2(0.24, 2.8), Vector2(0.0, 3.1)], 5, CACTUS, Vector3(-0.95, 0, 0))
-			_box(tool, Vector3(0.55, 2.25, 0), Vector3(1.0, 0.34, 0.34), CACTUS)
-			_box(tool, Vector3(-0.55, 1.65, 0), Vector3(0.95, 0.34, 0.34), CACTUS)
-		&"bush":
-			_turn(tool, [Vector2(0.5, -0.2), Vector2(0.95, 0.45), Vector2(0.55, 1.0), Vector2(0, 1.15)], 6, LEAF)
-		&"sage":
-			_turn(tool, [Vector2(0.25, -0.2), Vector2(0.8, 0.5), Vector2(0.5, 0.8), Vector2(0, 0.85)], 6, SAGE)
-		&"rock":
-			_turn(tool, [Vector2(1.0, -0.5), Vector2(1.15, 0.3), Vector2(0.7, 0.95), Vector2(0, 1.1)], 5, STONE)
-		&"red_rock":
-			_turn(tool, [Vector2(1.1, -0.5), Vector2(1.0, 0.6), Vector2(0.8, 1.2), Vector2(0, 1.3)], 5, RED_STONE)
-		&"tuft":
-			for k in 3:
-				_turn(tool, [Vector2(0.09, -0.1), Vector2(0.0, 0.55 + 0.1 * k)], 3, LEAF_LIGHT, Vector3(0.16 * (k - 1), 0, 0.12 * (k % 2)))
 		&"pole":
 			_turn(tool, [Vector2(0.17, -1.0), Vector2(0.13, 9.0)], 6, TIMBER)
 			_box(tool, Vector3(0, 8.3, 0), Vector3(2.4, 0.16, 0.16), TIMBER)

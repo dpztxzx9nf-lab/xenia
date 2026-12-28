@@ -71,7 +71,7 @@ var _unseen: Array[Node] = []
 var _found: Array[MeshInstance3D] = []
 var _jobs: Array[Array] = []  # [root, pieces]
 var _slow := false  # Whether _join() leaves its work for later.
-var _paints: Dictionary[Array, StandardMaterial3D] = {}
+var _paints: Dictionary[Array, Material] = {}
 var _looks: Dictionary[Material, Array] = {}
 var _shapes: Dictionary[Mesh, Array] = {}
 var _near: Array[Batch] = []
@@ -430,8 +430,11 @@ func _merge(batch: Batch, home: Transform3D, sort: Array, found: Array) -> void:
 	batch.root.add_child(shown)
 
 
-func _paint(look: Array) -> StandardMaterial3D:
+func _paint(look: Array) -> Material:
 	if not _paints.has(look):
+		if look[4] == BaseMaterial3D.TRANSPARENCY_DISABLED and look[3] == BaseMaterial3D.CULL_BACK:
+			_paints[look] = WorldStyle.prop(look[2], look[0])
+			return _paints[look]
 		var paint := StandardMaterial3D.new()
 		paint.vertex_color_use_as_albedo = true
 		paint.vertex_color_is_srgb = true

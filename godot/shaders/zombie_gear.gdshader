@@ -32,7 +32,13 @@ void fragment() {
 	color *= FRONT_FACING ? 1.0 : 0.35;
 	ALBEDO = mix(color, vec3(0.80, 0.72, 0.62), flash * 0.55);
 	NORMAL_MAP = vec3(relief.rg, 1.0);
+	NORMAL_MAP_DEPTH = 0.6;
 	ROUGHNESS = mix(relief.b, 0.95, gone);
 	SPECULAR = mix(0.42, 0.10, smoothstep(0.5, 0.9, relief.b));
 	EMISSION = vec3(0.9, 0.76, 0.58) * flash * 0.18;
 }
+
+#define STYLE_FROM 0.12
+#define STYLE_TO 0.27
+#define STYLE_RIM 0.9
+#include "res://scripts/world_gen/surfaces/style_light.gdshaderinc"

@@ -80,7 +80,6 @@ var _block_sprint := false
 var _stand_until_crouch_up := false
 var _cancel_hold := 0.0
 var _dust_mat: StandardMaterial3D
-var _fov_applied := 0.0
 
 
 func setup(player: CharacterBody3D) -> void:
@@ -93,7 +92,6 @@ func setup(player: CharacterBody3D) -> void:
 	_build_dust()
 	_build_audio()
 	_ensure_dive_action()
-	process_priority = 120
 
 
 func reset() -> void:
@@ -118,7 +116,6 @@ func reset() -> void:
 	slide_surface = "dirt"
 	_set_capsule(STAND_HEIGHT)
 	_apply_pose()
-	_restore_fov()
 
 
 func busy() -> bool:
@@ -251,11 +248,7 @@ func after_move(delta: float, up: Vector3) -> void:
 			_end_slide(false)
 	_update_dust(delta)
 	if body.camera_rig and body.camera_rig.has_method("set_move_tech"):
-		body.camera_rig.set_move_tech(camera_drop, camera_roll)
-
-
-func _process(_delta: float) -> void:
-	_apply_fov()
+		body.camera_rig.set_move_tech(camera_drop, camera_roll, fov_dip)
 
 
 func jump_cancel_wanted() -> bool:
@@ -696,32 +689,6 @@ func _ease_fov(delta: float, dip: float) -> void:
 		return
 	var rate := FOV_IN if dip > fov_dip else FOV_OUT
 	fov_dip = lerpf(fov_dip, dip, 1.0 - exp(-rate * delta))
-
-
-func _camera_node() -> Camera3D:
-	if body == null or body.camera_rig == null:
-		return null
-	var cam: Variant = body.camera_rig.get("camera")
-	return cam as Camera3D if cam is Camera3D else null
-
-
-func _apply_fov() -> void:
-	var cam := _camera_node()
-	if cam == null:
-		return
-	# The orbit camera writes the framed FOV first. This only dips it for the slide.
-	if fov_dip <= 0.02:
-		_fov_applied = 0.0
-		return
-	if body.has_method("is_aiming") and body.is_aiming():
-		_fov_applied = 0.0
-		return
-	_fov_applied = fov_dip
-	cam.fov = clampf(cam.fov - fov_dip, 5.0, 130.0)
-
-
-func _restore_fov() -> void:
-	_fov_applied = 0.0
 
 
 func _read_slide_surface() -> void:

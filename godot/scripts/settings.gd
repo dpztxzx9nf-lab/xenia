@@ -526,8 +526,12 @@ func _binding_words(action: String, draft: Dictionary) -> String:
 	var names: PackedStringArray = []
 	for e in list:
 		if e is InputEventKey:
-			var code: int = e.physical_keycode if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_keycode_from_physical(e.physical_keycode)
-			names.append(OS.get_keycode_string(code))
+			var code: int = e.keycode
+			if e.physical_keycode != KEY_NONE:
+				code = e.physical_keycode if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_keycode_from_physical(e.physical_keycode)
+			var word := OS.get_keycode_string(code)
+			if word != "" and word not in names:  # Some actions list one key twice, by place and by letter.
+				names.append(word)
 		elif e is InputEventMouseButton:
 			names.append({1: "Left Mouse", 2: "Right Mouse", 3: "Middle Mouse",
 				4: "Wheel Up", 5: "Wheel Down", 8: "Mouse 4", 9: "Mouse 5"}.get(int(e.button_index), "Mouse"))

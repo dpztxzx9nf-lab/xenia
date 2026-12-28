@@ -59,6 +59,8 @@ const MoveTech := preload("res://scripts/anim_move_tech.gd")
 signal hit_damage(amount: float, tint: Color)
 ## Hurt by something at this place. Not sent when nobody knows where it came from.
 signal hurt_from(at: Vector3, amount: float)
+## Every hit taken. `stopped` is one that armor or a shield took whole. hurt_from follows, if known.
+signal hurt(amount: float, stopped: bool)
 
 var flat_ground := false
 var match_hit: Callable
@@ -304,6 +306,7 @@ func take_damage(amount: float) -> void:
 		amount -= soaked
 		if amount <= 0.0:
 			hurt_flash = 0.12
+			hurt.emit(soaked, true)
 			_report_hurt(soaked)
 			return
 	if armor > 0.0 and amount > 0.0:
@@ -312,10 +315,12 @@ func take_damage(amount: float) -> void:
 		amount -= stopped
 		if amount <= 0.0:
 			hurt_flash = 0.10
+			hurt.emit(stopped, true)
 			_report_hurt(stopped)
 			return
 	health = max(health - amount, 0.0)
 	hurt_flash = 0.25
+	hurt.emit(amount, false)
 	_report_hurt(amount)
 	if survival and survival.has_method("on_hurt"):
 		survival.on_hurt(amount)
@@ -323,7 +328,7 @@ func take_damage(amount: float) -> void:
 		if humanoid.actions:
 			humanoid.actions.jolt(blow / HEAVY_HIT)
 		if not bool(Settings.get_value("reduced_flashes")) and humanoid.has_method("flash"):
-			humanoid.flash(0.36)
+			humanoid.flash()
 	if health <= 0.0:
 		_begin_death()
 
@@ -625,6 +630,14 @@ func grant_round_ammo(pistol: String) -> void:
 
 func reload_time() -> float:
 	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale() / maxf(SkillTrees.modifier("reload_speed_mult"), 0.05)
+
+
+## What a gun with nothing in it needs: "reload", "none" when there is nothing to reload with,
+## or "" while there is no need.
+func empty_gun() -> String:
+	if weapon == "" or _reloading or dying or not _ammo.has(weapon) or Weapons.is_melee(weapon) or float(_ammo[weapon]["mag"]) > 0.0:
+		return ""
+	return "reload" if int(_ammo[weapon]["reserve"]) > 0 else "none"
 
 
 func reload_phase() -> float:

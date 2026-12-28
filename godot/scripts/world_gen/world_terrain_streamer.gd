@@ -44,6 +44,9 @@ var _solids: Dictionary[Vector2i, StaticBody3D] = {}
 var _solid_wanted: Dictionary[Vector2i, bool] = {}
 var _queue: Array[Dictionary] = []
 var _jobs: Dictionary[Vector4i, Dictionary] = {}
+## Squares of land where nothing grows, such as the yard of a base: owner -> [x, z, half, yaw].
+var _bare: Dictionary[int, Array] = {}
+var _overgrown: Dictionary[Vector3i, bool] = {}  # Tiles to draw again because _bare has changed.
 var _view_x := INF
 var _view_z := INF
 var _solid_from: Array[Vector2] = []
@@ -91,6 +94,32 @@ func set_view(x: float, z: float) -> void:
 	_view_x = x
 	_view_z = z
 	_choose()
+
+
+## Let nothing grow on a square of land turned by `yaw`, or anything again without a `half`.
+## Only the nearest ring shows plants well enough to matter.
+func keep_bare(owner_key: int, x: float, z: float, half: float, yaw := 0.0) -> void:
+	var was: Array = _bare.get(owner_key, [])
+	var now: Array = [x, z, half, yaw] if half > 0.0 else []
+	if collision_only or was == now:
+		return
+	_bare.erase(owner_key)
+	if not now.is_empty():
+		_bare[owner_key] = now
+	for row: Array in [was, now]:
+		if not row.is_empty():
+			for key in _around(Vector2(row[0], row[1]), row[2] * sqrt(2.0) + WorldTile.TREE_ROOM, WorldTile.SIZE[0]):
+				_overgrown[Vector3i(0, key.x, key.y)] = true
+	_draw_again()
+	_sort()
+
+
+func _draw_again() -> void:
+	for key: Vector3i in _overgrown.keys():
+		if not _wanted.has(key):
+			_overgrown.erase(key)  # It is made afresh whenever somebody comes near.
+		elif _tiles.has(key) and not _jobs.has(Vector4i(0, key.y, key.z, 0)) and not _queue.any(func(job: Dictionary) -> bool: return not job["solid"] and job["key"] == key):
+			_queue.append({"key": key, "solid": false, "order": _distance(key)})
 
 
 ## Keep solid ground under all of these world places: every player and vehicle.
@@ -198,6 +227,7 @@ func _choose() -> void:
 	for key in _wanted:
 		if not _tiles.has(key) and not _jobs.has(Vector4i(key.x, key.y, key.z, 0)):
 			_queue.append({"key": key, "solid": false, "order": _distance(key)})
+	_draw_again()
 	_sort()
 	_settle()
 
@@ -265,6 +295,9 @@ func _start(most: int) -> void:
 		var key: Vector3i = job["key"]
 		var tile := WorldTile.new(key.x, key.y, key.z)
 		job["tile"] = tile
+		if key.x == 0 and not job["solid"]:
+			_overgrown.erase(key)
+			tile.bare = _bare.values()
 		job["task"] = WorkerThreadPool.add_task(tile.measure.bind(field, job["solid"], not job["solid"]))
 		_jobs[Vector4i(key.x, key.y, key.z, int(job["solid"]))] = job
 
@@ -279,9 +312,15 @@ func _finish(job_key: Vector4i) -> void:
 			ground_ready.emit(spot)
 		return
 	var key := Vector3i(job_key.x, job_key.y, job_key.z)
-	if _wanted.has(key) and not _tiles.has(key):
+	if _wanted.has(key):
+		var old: Node3D = _tiles.get(key)
 		_tiles[key] = _make_tile(tile)
 		_bounds[key] = Vector2(tile.low, tile.high)
+		if old:
+			_tiles[key].visible = old.visible
+			old.queue_free()
+		if _overgrown.has(key):
+			_draw_again()
 
 
 ## Swap in tiles that are ready and drop the ones they replace, in the same frame.

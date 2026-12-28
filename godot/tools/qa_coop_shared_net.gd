@@ -7,6 +7,7 @@ const Enet := preload("res://scripts/enet_link.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
 var fails := 0
@@ -62,6 +63,7 @@ func _ready() -> void:
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
 	await _bases()
+	await _pods()
 	await _kits()
 	await _holdout()
 	for guest: Guest in [_owner, _friend, _stranger]:
@@ -99,6 +101,21 @@ func _bases() -> void:
 	var bunk := Rules.bunk_of(Rules.clean(row))
 	await _wake(_friend, func(spot: Vector3) -> bool: return spot.distance_to(bunk) < 1.0, "the friend wakes up in the base")
 	await _wake(_stranger, func(spot: Vector3) -> bool: return spot.distance_to(bunk) > 20.0, "the stranger does not")
+
+
+## Two who take the same pod at once are given different places to step out to.
+func _pods() -> void:
+	var riders: Array[Guest] = [_friend, _stranger]
+	for rider in riders:
+		put(rider, Pods.terminal_of(0) + Vector3(0.6, 0.1, 0))
+	await ticks(6)
+	for rider in riders:
+		rider.say("ow_transit", {"to": "town_center"})
+	await ticks(12)
+	var seats := riders.map(func(rider: Guest) -> int:
+		var told := rider.log.filter(func(data: Dictionary) -> bool: return data["op"] == "ow_transit")
+		return int(told[0].get("seat", -1)) if not told.is_empty() else -1)
+	ok("two riders step out side by side", seats[0] >= 0 and seats[1] >= 0 and seats[0] != seats[1], seats)
 
 
 func _wake(guest: Guest, there: Callable, words: String) -> void:
@@ -261,5 +278,5 @@ class Guest:
 				at = WorldNet.vec3(data["p"])
 			"ow_hold":
 				holdouts = data["rows"]
-			"ow_base", "ow_pack":
+			"ow_base", "ow_pack", "ow_transit":
 				log.append(data)

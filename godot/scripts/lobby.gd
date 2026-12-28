@@ -1176,15 +1176,8 @@ func _pick_trim(trim_id: String) -> void:
 func _apply_trim(body: Node3D) -> void:
 	if body == null:
 		return
-	var had := body.get_node_or_null(^"MilestoneTrim")
-	if had:
-		had.queue_free()
 	var trim := MilestoneCosmetics.equipped()
-	if trim == "":
-		return
-	var badge := TrophyLook.badge_mesh(MilestoneCosmetics.tint_of(trim))
-	badge.position = Vector3(0.16, 1.28, 0.12)
-	body.add_child(badge)
+	TrophyLook.wear_pin(body, trim, MilestoneCosmetics.tint_of(trim), 1 | PREVIEW_LIGHT_LAYER)
 
 
 ## Wear an unlocked skin, or just look at a locked one on the turntable.

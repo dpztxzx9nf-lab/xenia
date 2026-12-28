@@ -38,7 +38,6 @@ var _player: CharacterBody3D
 var _seconds := 0.0
 var _scan_wait := 0.0
 var _took := false
-var _trim_on: Node3D
 
 
 func setup(bases: Node3D, player: CharacterBody3D) -> void:
@@ -602,19 +601,4 @@ func _wear_trim() -> void:
 	if _player == null or _player.humanoid == null:
 		return
 	var trim := Cosmetics.equipped()
-	var body: Node3D = _player.humanoid
-	var had := body.get_node_or_null(^"MilestoneTrim") as Node3D
-	if trim == "":
-		if had:
-			had.queue_free()
-		_trim_on = null
-		return
-	if had and String(had.get_meta("trim", "")) == trim:
-		return
-	if had:
-		had.queue_free()
-	var badge := TrophyLook.badge_mesh(Cosmetics.tint_of(trim))
-	badge.set_meta("trim", trim)
-	badge.position = Vector3(0.16, 1.28, 0.12)
-	body.add_child(badge)
-	_trim_on = badge
+	TrophyLook.wear_pin(_player.humanoid, trim, Cosmetics.tint_of(trim))

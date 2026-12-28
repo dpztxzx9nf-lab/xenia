@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Export the universal macOS build (Apple Silicon + Intel) and publish it beside the Windows download.
 
-  publish-macos.py              ad-hoc signed zip, made on Linux after the Windows publisher
-  publish-macos.py --notarized  Developer ID signed and notarized disk image, made on a Mac
+  publish-macos.py                    ad-hoc signed zip, made on Linux after the Windows publisher
+  publish-macos.py --export <dir>     export the game for a notarized release, on Linux
+  publish-macos.py --notarized <dir>  sign, notarize and publish that export as a disk image, on a Mac
 
 The first signed release retires the ad-hoc one for good: from then on the plain mode does
 nothing, so a player on a signed build is never moved back to an unsigned one.
@@ -10,6 +11,7 @@ nothing, so a player on a signed build is never moved back to an unsigned one.
 The macOS preset is written here at export time because export_presets.cfg is not tracked.
 """
 import hashlib
+import json
 import importlib.util
 import os
 import re
@@ -271,7 +273,7 @@ def launcher_parts():
 
 
 def export_game(version, tree, out, check):
-    """Export the game, pass the zip to check(), and return the extracted app."""
+    """Export the game, pass the zip to check(), and return the zip."""
     publisher.stamp_release_version(version)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -282,7 +284,7 @@ def export_game(version, tree, out, check):
     if not exported.exists():
         raise SystemExit("export did not write the macOS zip")
     check(exported)
-    return extract_game_app(exported, out / "game")
+    return exported
 
 
 def package_notarized(signer, game_app, launcher, icon, out, version, build, sequence, signing_key, **trust):
@@ -305,7 +307,8 @@ def package_notarized(signer, game_app, launcher, icon, out, version, build, seq
     return raw, image, envelope
 
 
-def publish_notarized():
+def export_notarized(dest):
+    """Export and scan the game, unless this game is already live as a notarized release."""
     version, tree = release_ids()
     status, marker = publisher.s3("GET", NOTARIZED_MARKER)
     published = marker.decode().split() if status == 200 else []
@@ -314,18 +317,36 @@ def publish_notarized():
             and MAC_DMG.fullmatch(published[1])):
         point_pages(published[1])
         print("notarized macOS download already matches this game")
-        return
+        needed = False
+    else:
+        dest.mkdir(parents=True)
+        exported = export_game(version, tree, Path("/tmp/xenia-publish-macos"), scan)
+        shutil.move(exported, dest / "game.zip")
+        (dest / "release.json").write_text(json.dumps({"version": version, "tree": tree}))
+        needed = True
+    with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+        f.write(f"needed={str(needed).lower()}\n")
+
+
+def publish_notarized(source):
+    release = json.loads((source / "release.json").read_text())
+    version, tree = release["version"], release["tree"]
+    if tree != publisher.godot_tree():
+        raise SystemExit("the exported game does not match this commit")
     run, attempt = int(os.environ["GITHUB_RUN_NUMBER"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
     if attempt > 99:
         raise SystemExit("too many attempts of one workflow run")
     sequence = NOTARIZED_SEQUENCE + run * 100 + attempt
+    latest_mac, _ = live_manifest()
     if latest_mac and sequence <= latest_mac["sequence"]:
         raise SystemExit("stale macOS release workflow refused")
     # Signatures carry a timestamp, so a retry never makes the same bytes. Name each try by itself.
     build = hashlib.sha256(f"{tree}:{sequence}".encode()).hexdigest()[:8]
     launcher, icon = launcher_parts()
     out = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "xenia-publish-macos"
-    game_app = export_game(version, tree, out, scan)
+    shutil.rmtree(out, ignore_errors=True)
+    check_app_zip(source / "game.zip")
+    game_app = extract_game_app(source / "game.zip", out / "game")
     with Signer.developer_id() as signer:
         raw, image, envelope = package_notarized(
             signer, game_app, launcher, icon, out, version, build, sequence,
@@ -391,7 +412,7 @@ def main():
     launcher, icon = launcher_parts()
     plist = UPDATER / "Info.plist"
     out = Path("/tmp/xenia-publish-macos")
-    game_app = export_game(version, tree, out, scan)
+    game_app = extract_game_app(export_game(version, tree, out, scan), out / "game")
     raw, bundle, envelope = create_macos_packages(
         game_app, launcher, icon, plist, out, version, tree[:8], sequence, signing_key
     )
@@ -417,9 +438,11 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--notarized"]:
-        publish_notarized()
+    if len(sys.argv) == 3 and sys.argv[1] == "--export":
+        export_notarized(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--notarized":
+        publish_notarized(Path(sys.argv[2]))
     elif sys.argv[1:]:
-        raise SystemExit("usage: publish-macos.py [--notarized]")
+        raise SystemExit("usage: publish-macos.py [--export <dir> | --notarized <dir>]")
     else:
         main()

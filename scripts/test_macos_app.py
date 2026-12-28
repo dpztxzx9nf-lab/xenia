@@ -4,7 +4,8 @@
 Uses an ad-hoc signature with the hardened runtime and a throwaway update key, so it needs no
 Apple account and nothing it makes can be published.
 
-  GODOT=<Godot 4.8> python3 scripts/test_macos_app.py <new output directory>
+  GODOT=<Godot 4.8> python3 scripts/test_macos_app.py --export <new directory>     (Linux or Mac)
+  python3 scripts/test_macos_app.py <that directory>/game.zip <new output directory>
 """
 import importlib.util
 import plistlib
@@ -48,7 +49,14 @@ def check_signed(app):
 
 
 def main():
-    out = Path(sys.argv[1]).resolve()
+    if len(sys.argv) != 3:
+        raise SystemExit(__doc__)
+    if sys.argv[1] == "--export":
+        dest = Path(sys.argv[2]).resolve()
+        exported = mac.export_game(VERSION, mac.publisher.godot_tree(), dest, mac.check_app_zip)
+        exported.rename(dest / "game.zip")
+        return
+    archive, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
     if INSTALLED.exists():
         raise SystemExit("Xenia is installed for this user; run this on a clean account")
     work = out / "work"
@@ -57,7 +65,8 @@ def main():
     openssl(["genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048", "-out", key])
     openssl(["pkey", "-in", key, "-pubout", "-out", public])
     launcher, icon = build_launcher(work, public)
-    game = mac.export_game(VERSION, mac.publisher.godot_tree(), work / "export", mac.check_app_zip)
+    mac.check_app_zip(archive)
+    game = mac.extract_game_app(archive, work / "export" / "game")
     _, image, _ = mac.package_notarized(
         Signer(), game, launcher, icon, work / "export", VERSION, BUILD, SEQUENCE, key.read_bytes(), public_key=public)
     print("disk image:", image.stat().st_size // 1_000_000, "MB")

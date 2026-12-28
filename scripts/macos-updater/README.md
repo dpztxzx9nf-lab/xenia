@@ -6,7 +6,7 @@ The public Mac download contains `Xenia.app`, the stable auto-updating launcher.
 
 ## Signed and notarized releases
 
-`.github/workflows/publish-macos.yml` runs on a Mac for every push to main, and by hand from the Actions tab. It exports the game, signs it with the hardened runtime, has Apple notarize it, and staples the ticket. It then does the same for the launcher that carries the game, and for the disk image, `Xenia-macOS-<version>-<build>.dmg`. The launcher downloads later game updates from the same signed and stapled app.
+`.github/workflows/publish-macos.yml` runs for every push to main, and by hand from the Actions tab. It checks and exports the game on Linux, where importing it is much faster. The rest runs on a Mac: it signs the game with the hardened runtime, has Apple notarize it, and staples the ticket. It then does the same for the launcher that carries the game, and for the disk image, `Xenia-macOS-<version>-<build>.dmg`. The launcher downloads later game updates from the same signed and stapled app.
 
 It needs these repository secrets, and skips with a notice while any of them is missing:
 
@@ -31,8 +31,9 @@ Build the universal launcher and run local tests:
 ./scripts/macos-updater/build.sh <temporary-output-directory> --run-tests
 ```
 
-On a Mac with Godot 4.8, build the whole disk image without an Apple account and open the app from it:
+On a Mac, build the whole disk image without an Apple account and open the app from it:
 
 ```bash
-GODOT=<Godot 4.8> python3 scripts/test_macos_app.py <new-output-directory>
+GODOT=<Godot 4.8> python3 scripts/test_macos_app.py --export <new-directory>
+python3 scripts/test_macos_app.py <that-directory>/game.zip <new-output-directory>
 ```

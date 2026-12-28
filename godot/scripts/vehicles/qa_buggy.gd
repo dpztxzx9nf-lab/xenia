@@ -183,9 +183,9 @@ func _check_dashboard() -> void:
 	_check("Unlock Doors unlocks", not _buggy.locked and _buggy.dash_options(0)[2][2] == "Lock Doors")
 	await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
-	_check("Radio plays", _buggy.radio_on and _buggy._sound._loops["radio"].playing)
+	_check("Radio plays", _buggy.radio_on and _buggy._sound.radio.is_on())
 	await _tap(KEY_ENTER)
-	_check("Radio stops", not _buggy.radio_on and not _buggy._sound._loops["radio"].playing)
+	_check("Radio stops", not _buggy.radio_on and not _buggy._sound.radio.is_on())
 	await _tap(KEY_F)
 	_check("F closes the dashboard", not _buggy.hud.is_open)
 	_buggy.view._pitch = -0.62

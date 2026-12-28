@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SONGS = ROOT / "radio" / "songs.json"
 PREFIX = "xenia/radio/v1/"
+PUBLIC = "https://dl.thinkcore.io/"  # Where the game gets them.
 HOSTS = {"incompetech.com", "ccmixter.org", "tile.loc.gov"}
 LICENSES = {
     "CC BY 4.0", "CC BY 3.0", "CC BY 2.5", "Public domain in the United States",
@@ -146,6 +147,14 @@ def encode(row, source: Path, target: Path):
         raise ValueError("empty result")
 
 
+def look(rows):
+    """Asks for a few songs the way the game does."""
+    for row in rows[:: max(1, len(rows) // 5)]:
+        request = urllib.request.Request(PUBLIC + PREFIX + row["song"] + ".ogg", method="HEAD", headers={"User-Agent": "XeniaRadio"})
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            print("public:", row["song"], answer.status, answer.headers.get("Content-Length"), "bytes,", answer.headers.get("Date"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
@@ -200,6 +209,8 @@ def main():
         print("FAILED", key, why)
     if failed:
         sys.exit(f"{len(failed)} songs are missing. Run this again to try only those.")
+    if s3:
+        look(songs())
 
 
 if __name__ == "__main__":

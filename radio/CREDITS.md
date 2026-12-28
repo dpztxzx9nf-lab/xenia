@@ -1,14 +1,18 @@
 # Music on the radio
 
-All 450 songs on the in-game radio, with who made them, where they come from and their licence.
+All 505 songs on the in-game radio, with who made them, where they come from and their licence.
 Every one of them was trimmed at the start and end, brought to the same loudness and turned into Ogg Vorbis;
 nothing else was changed. The authors do not endorse the game. Hosts, news and jingles are our own: the
 voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces of some songs play under the hosts.
 
 ## ccMixter
 
+- [24 Ton Elephant (ft The.Spirit.Of.Light)](https://ccmixter.org/files/Kaer_Trouz/20579), Kaer Trouz. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [A Day Late and a Dollar Short](https://ccmixter.org/files/stevieb357/31539), Steven M Bryant. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [A Foolish Game](https://ccmixter.org/files/snowflake/46164), Madam Snowflake. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Act Cool ( Roman Holiday )](https://ccmixter.org/files/Loveshadow/14782), loveshadow. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Again, Once Again](https://ccmixter.org/files/fluffy/53739), fluffy. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [All along](https://ccmixter.org/files/hansatom/65695), Hans Atom. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [All the Lines](https://ccmixter.org/files/admiralbob77/57397), Admiral Bob. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Amen (Last Laugh)](https://ccmixter.org/files/unreal_dm/25184), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [another one](https://ccmixter.org/files/grapes/19168), grapes. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
@@ -17,36 +21,46 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 - [Astronaut](https://ccmixter.org/files/JeffSpeed68/55803), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Autobiography](https://ccmixter.org/files/stevieb357/38083), Steven M Bryant. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Awaken](https://ccmixter.org/files/gurdonark/30189), gurdonark. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Bedtime Blues](https://ccmixter.org/files/cuajitoben/29148), Down With Ben. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Black Impala](https://ccmixter.org/files/Robbero/66281), Robbero. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Black to the Night (1000 Ways Mix)](https://ccmixter.org/files/SackJo22/60660), SackJo22. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Blackout Romeo](https://ccmixter.org/files/JeffSpeed68/55797), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Blind Joe is Dead, Long Live Blind Joe](https://ccmixter.org/files/Mr_Yesterday/43004), Mr Yesterday. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Blind Love Dub](https://ccmixter.org/files/VJ_Memes/55416), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Blue Sky Blues](https://ccmixter.org/files/mindmapthat/60675), Kara Square. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [bluenotes](https://ccmixter.org/files/airtone/64427), airtone. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Brake Dance](https://ccmixter.org/files/AlexBeroza/34746), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Brake Dance](https://ccmixter.org/files/VJ_Memes/34155), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Brass Beat](https://ccmixter.org/files/blakeht/31638), Blake. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [bsides](https://ccmixter.org/files/airtone/66822), airtone. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Cases of Misused Apostrophe's](https://ccmixter.org/files/go1dfish/29125), go1dfish. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
+- [circus man](https://ccmixter.org/files/VJ_Memes/37243), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Come Home](https://ccmixter.org/files/AlexBeroza/46603), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Come Inside](https://ccmixter.org/files/snowflake/59564), Madam Snowflake. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Dark Side of your Heart](https://ccmixter.org/files/VJ_Memes/34424), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Dark Violet Sky](https://ccmixter.org/files/doxent/49003), Doxent Zsigmond. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Depart (cdk mix)](https://ccmixter.org/files/cdk/50347), cdk. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Dj Rkod - Pulse (George Ellinas Remix)](https://ccmixter.org/files/George_Ellinas/14073), George Ellinas. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Don't Look Down](https://ccmixter.org/files/JeffSpeed68/60875), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Down In Your Heart](https://ccmixter.org/files/AlexBeroza/28088), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Dragonfly](https://ccmixter.org/files/texasradiofish/29841), texasradiofish. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Drive](https://ccmixter.org/files/AlexBeroza/43098), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Drops of H2O ( The Filtered Water Treatment )](https://ccmixter.org/files/djlang59/37792), J.Lang. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Electro Deluxe](https://ccmixter.org/files/myfreemickey/48180), My Free Mickey. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Elephant in the room](https://ccmixter.org/files/djlang59/70195), J.Lang. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
+- [En Shenandoah](https://ccmixter.org/files/cuajitoben/62725), Down With Ben. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Estoy Nervioso](https://ccmixter.org/files/Sr_Privado/15820), Sr. Privado. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Fading Things](https://ccmixter.org/files/unreal_dm/29316), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Fallwind](https://ccmixter.org/files/7OOP3D/52187), 7OOP3D. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Flyer](https://ccmixter.org/files/snowflake/35396), Madam Snowflake. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Girls like you](https://ccmixter.org/files/JeffSpeed68/44932), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [GMZ](https://ccmixter.org/files/scottaltham/19726), Scott Altham. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Good Day](https://ccmixter.org/files/AlexBeroza/36122), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Growing](https://ccmixter.org/files/VJ_Memes/35240), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Growing](https://ccmixter.org/files/rocavaco/29823), rocavaco. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Hanging Eleven](https://ccmixter.org/files/mindmapthat/54335), Kara Square. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Harmony](https://ccmixter.org/files/wellman/24847), wellman. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Heart On Redial](https://ccmixter.org/files/Loveshadow/26157), loveshadow. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Hidden Blues](https://ccmixter.org/files/Pitx/27007), Pitx. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Homesick (Keymix)](https://ccmixter.org/files/Keytronic/47457), keytronic. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Hornet](https://ccmixter.org/files/George_Ellinas/15924), George Ellinas. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
@@ -56,7 +70,10 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 - [I'd Love To Sing](https://ccmixter.org/files/JeffSpeed68/52375), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Improvisation On Friday...](https://ccmixter.org/files/AlexBeroza/17253), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [In Peace, The Love & Happiness Mix](https://ccmixter.org/files/djlang59/33696), J.Lang. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [It's a Blessing](https://ccmixter.org/files/unreal_dm/27669), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Jazzy eve of heavy seas](https://ccmixter.org/files/Wired_Ant/38009), Wired Ant. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [just sway](https://ccmixter.org/files/rocavaco/32217), rocavaco. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [KINGSTON-MALAK](https://ccmixter.org/files/_BoomShaak_/17050), BoomShaak. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Leaving Babylon](https://ccmixter.org/files/zep_hurme/60052), Zep Hurme. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Let the Walls Come Down](https://ccmixter.org/files/JeffSpeed68/66038), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Lifted Up.The Alex Beroza / Loveshadow Filter Fest](https://ccmixter.org/files/Loveshadow/29664), loveshadow. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
@@ -68,33 +85,45 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 - [Lucid](https://ccmixter.org/files/RizkeyG/56677), RizKeyG. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Midnight Theme (cdk mix)](https://ccmixter.org/files/cdk/14246), cdk. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Midnight's Come](https://ccmixter.org/files/JeffSpeed68/65777), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
-- [Mock the Afflicted](https://ccmixter.org/files/hansatom/39470), Hans Atom. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Moments in Space](https://ccmixter.org/files/spinmeister/12093), spinmeister. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Money Buys Results](https://ccmixter.org/files/admiralbob77/31467), Admiral Bob. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Nightmares](https://ccmixter.org/files/donniedrost/38782), Donnie Drost. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [nightWalk](https://ccmixter.org/files/airtone/56520), airtone. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [No Time](https://ccmixter.org/files/Vidian/33272), Vidian. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Now We're Talkin'](https://ccmixter.org/files/VJ_Memes/50337), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [On My Way](https://ccmixter.org/files/magmavander/43060), donnieozone and MagMaVander. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [On My Way](https://ccmixter.org/files/AlexBeroza/42806), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [oneSidedConversation](https://ccmixter.org/files/airtone/26128), airtone. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Paint the Sky](https://ccmixter.org/files/hansatom/50718), Hans Atom. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [PARIS](https://ccmixter.org/files/BOCrew/24458), Bocrew. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [PeaceLoveSoul](https://ccmixter.org/files/VJ_Memes/35859), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [peaceOut](https://ccmixter.org/files/airtone/43014), airtone. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Perpetual Motion](https://ccmixter.org/files/VJ_Memes/42770), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Persephone](https://ccmixter.org/files/hansatom/48917), Hans Atom. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
+- [Persephone](https://ccmixter.org/files/snowflake/22364), Madam Snowflake. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
+- [Porque](https://ccmixter.org/files/romancito/29028), Calling Sister Midnight. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Pour des Chemins Facil (Small Mountain Remix)](https://ccmixter.org/files/bblohowiak/69011), Ben Blohowiak. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Probably Shouldn't](https://ccmixter.org/files/djlang59/59729), J.Lang. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [pROgraM vs. Us3R](https://ccmixter.org/files/morgantj/30328), morgantj. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Purple Nurple](https://ccmixter.org/files/AlexBeroza/27187), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Pushin' Daisies](https://ccmixter.org/files/VJ_Memes/31981), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Put The Needle Down](https://ccmixter.org/files/AlexBeroza/28062), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Put You Hands Up- Rude Boy Remix](https://ccmixter.org/files/djlang59/23846), J.Lang. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Reckless](https://ccmixter.org/files/JeffSpeed68/55762), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Recycle This](https://ccmixter.org/files/unreal_dm/24664), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Reflections in the Rain](https://ccmixter.org/files/mana_junkie/34419), Mana Junkie. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [reNovation](https://ccmixter.org/files/airtone/60674), airtone. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [REQUIEM FOR A LOVE](https://ccmixter.org/files/BOCrew/36439), Bocrew. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Resolution Don't](https://ccmixter.org/files/unreal_dm/29714), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Rooted In Peace](https://ccmixter.org/files/admiralbob77/33646), Admiral Bob. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Save the world with the bicycle](https://ccmixter.org/files/JeffSpeed68/63326), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Shiro (Kirkoid Mix)](https://ccmixter.org/files/Kirkoid/43938), Kirkoid. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Silence Await](https://ccmixter.org/files/cdk/17432), cdk. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Slippin' & Slidin](https://ccmixter.org/files/unreal_dm/30468), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [slumlord](https://ccmixter.org/files/lotagblanco/4938), lo tag blanco. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Sola Solita](https://ccmixter.org/files/mykleanthony/20638), mykleanthony. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Solstice](https://ccmixter.org/files/JeffSpeed68/57020), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Song Of Old](https://ccmixter.org/files/speck/29612), Speck. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Soul Searching](https://ccmixter.org/files/VJ_Memes/62203), Jeris. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Soul sister](https://ccmixter.org/files/Robbero/41686), Robbero. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Space Bazooka](https://ccmixter.org/files/Kirkoid/43005), Kirkoid. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
@@ -104,6 +133,7 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 - [Start To Grow (cdk Mix)](https://ccmixter.org/files/cdk/43815), cdk. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Statia](https://ccmixter.org/files/gurdonark/19368), gurdonark. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Stay](https://ccmixter.org/files/mykleanthony/33209), mykleanthony. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Stay (Reggae Remix)](https://ccmixter.org/files/mykleanthony/35636), mykleanthony. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Straight To The Light](https://ccmixter.org/files/AlexBeroza/29630), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Sudden Goodbye](https://ccmixter.org/files/AlexBeroza/43002), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [SUNBIRDS](https://ccmixter.org/files/BOCrew/38854), Bocrew. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
@@ -113,19 +143,30 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 - [The Remedy](https://ccmixter.org/files/JeffSpeed68/57161), Stefan Kartenberg. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [The Remixin' Blues](https://ccmixter.org/files/unreal_dm/28114), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [The Remixin' Latino Blues](https://ccmixter.org/files/wellman/28135), wellman. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [The Right Voice](https://ccmixter.org/files/SackJo22/33699), SackJo22. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [The Streets Odyssey (OM Remix)](https://ccmixter.org/files/onlymeith/19356), onlymeith. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [The Universe and my so-called life](https://ccmixter.org/files/hansatom/44772), Hans Atom. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [They Come at Night](https://ccmixter.org/files/morgantj/25838), morgantj. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Time Bomb](https://ccmixter.org/files/echo_orbit/67147), echo orbit. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Top of the Mountain](https://ccmixter.org/files/mindmapthat/58898), Kara Square. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Transmutate](https://ccmixter.org/files/snowflake/61697), Madam Snowflake. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Truth?](https://ccmixter.org/files/onlymeith/38010), onlymeith. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Up 2 Us](https://ccmixter.org/files/tobias_weber/57449), Aussens@iter. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Wade in the Water (Light Jazz Mix)](https://ccmixter.org/files/unreal_dm/23880), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Wanderer (Take 2)](https://ccmixter.org/files/admiralbob77/62202), Admiral Bob. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Waylaid (My Shadow/Your Smile)](https://ccmixter.org/files/romancito/29329), Calling Sister Midnight. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Wayo Wayo-Summer Edition](https://ccmixter.org/files/wellman/22358), wellman. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [WHEN THE SKY TURNS BLUE](https://ccmixter.org/files/BOCrew/31685), Bocrew. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Where the Moon Shines Bright](https://ccmixter.org/files/mindmapthat/62227), Kara Square. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Where You Are Now](https://ccmixter.org/files/Benjamin_Orth/33036), Benjamin Orth. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Where You Are Now](https://ccmixter.org/files/AlexBeroza/33065), Alex Beroza. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Whiskey Down (The Hidden Blues)](https://ccmixter.org/files/SackJo22/27041), SackJo22. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Who We Are](https://ccmixter.org/files/hansatom/55486), Hans Atom. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Will the circle be unbroken (update)](https://ccmixter.org/files/Reiswerk/49972), reiswerk. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [Will You Share With Me](https://ccmixter.org/files/donniedrost/28147), Donnie Drost. [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/)
 - [Winter Sunlight](https://ccmixter.org/files/unreal_dm/22870), unreal dm. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 - [You Believed It Yourself](https://ccmixter.org/files/SiobhanD/50482), Siobhan Dakay. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+- [Your Day](https://ccmixter.org/files/Reiswerk/50436), reiswerk. [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
 
 ## Kevin MacLeod (incompetech.com)
 
@@ -430,6 +471,7 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 
 ## Library of Congress, National Jukebox
 
+- [All alone](https://www.loc.gov/item/jukebox-72560/), International Novelty Orchestra. Public domain in the United States
 - [At the Jazz Band Ball](https://www.loc.gov/item/jukebox-28219/), Original Dixieland Jazz Band. Public domain in the United States
 - [Bleeding hearted blues](https://www.loc.gov/item/jukebox-67476/), James P. Johnson. Public domain in the United States
 - [Bow wow blues](https://www.loc.gov/item/jukebox-43156/), Original Dixieland Jazz Band. Public domain in the United States
@@ -441,25 +483,38 @@ voices were made with the Kokoro text to speech model (Apache 2.0). Short pieces
 - [Farewell blues](https://www.loc.gov/item/jukebox-66438/), Virginians. Public domain in the United States
 - [Fidgety feet](https://www.loc.gov/item/jukebox-185939/), Original Dixieland Jazz Band. Public domain in the United States
 - [Gulf Coast blues](https://www.loc.gov/item/jukebox-67286/), Tennessee Ten. Public domain in the United States
+- [Hayseed rag](https://www.loc.gov/item/jukebox-70859/), The Dizzy Trio. Public domain in the United States
 - [Home again blues](https://www.loc.gov/item/jukebox-39384/), Original Dixieland Jazz Band. Public domain in the United States
+- [Hot lips (He's got hot lips when he plays jazz)](https://www.loc.gov/item/jukebox-63013/), Paul Whiteman Orchestra. Public domain in the United States
+- [I wish I could shimmy like my sister Kate](https://www.loc.gov/item/jukebox-64038/), Ross Gorman. Public domain in the United States
+- [Jazz baby](https://www.loc.gov/item/jukebox-31920/), Marion Harris. Public domain in the United States
 - [Jazz me blues](https://www.loc.gov/item/jukebox-40212/), Original Dixieland Jazz Band. Public domain in the United States
 - [Jim jams](https://www.loc.gov/item/jukebox-69614/), Roy Bargy. Public domain in the United States
+- [June night](https://www.loc.gov/item/jukebox-70454/), Pennsylvanians. Public domain in the United States
 - [Laughing rag](https://www.loc.gov/item/jukebox-42053/), Sam Moore. Public domain in the United States
 - [Lazy daddy](https://www.loc.gov/item/jukebox-29617/), Original Dixieland Jazz Band. Public domain in the United States
 - [Livery stable blues](https://www.loc.gov/item/jukebox-186254/), Original Dixieland Jazz Band. Public domain in the United States
+- [Lucky Kentucky](https://www.loc.gov/item/jukebox-72265/), Paul Whiteman Orchestra. Public domain in the United States
 - [Meanest blues](https://www.loc.gov/item/jukebox-71304/), The Original Memphis Five. Public domain in the United States
 - [Memphis blues](https://www.loc.gov/item/jukebox-61638/), Ross Gorman. Public domain in the United States
+- [Midnight blues](https://www.loc.gov/item/jukebox-671101/), Fletcher Henderson. Public domain in the United States
+- [My man](https://www.loc.gov/item/jukebox-40082/), Paul Whiteman Orchestra. Public domain in the United States
 - [New River train](https://www.loc.gov/item/jukebox-72312/), Kelly Harrell. Public domain in the United States
 - [Ostrich walk](https://www.loc.gov/item/jukebox-28224/), Original Dixieland Jazz Band. Public domain in the United States
 - [Ragging the scale](https://www.loc.gov/item/jukebox-17712/), Fred Van Eps. Public domain in the United States
 - [Railroad blues](https://www.loc.gov/item/jukebox-38055/), Roy Bargy. Public domain in the United States
+- [Rovin' gambler](https://www.loc.gov/item/jukebox-72314/), Kelly Harrell. Public domain in the United States
 - [Runnin' wild](https://www.loc.gov/item/jukebox-65256/), Isabelle Patricola. Public domain in the United States
 - [Sallie Johnson](https://www.loc.gov/item/jukebox-63074/), Eck Robertson. Public domain in the United States
 - [Satisfied blues](https://www.loc.gov/item/jukebox-671205/), Lemuel Fowler. Public domain in the United States
 - [Saxarella](https://www.loc.gov/item/jukebox-67993/), Rudy Wiedoeft. Public domain in the United States
 - [Saxophobia](https://www.loc.gov/item/jukebox-36395/), Rudy Wiedoeft. Public domain in the United States
 - [Skeleton jangle](https://www.loc.gov/item/jukebox-28585/), Original Dixieland Jazz Band. Public domain in the United States
+- [Sugar blues](https://www.loc.gov/item/jukebox-879932/), Leona Williams. Public domain in the United States
 - [Sunshine capers](https://www.loc.gov/item/jukebox-62641/), Roy Bargy. Public domain in the United States
+- [Take me to the land of jazz](https://www.loc.gov/item/jukebox-32669/), Marion Harris. Public domain in the United States
+- [The prisoner's song](https://www.loc.gov/item/jukebox-70958/), Vernon Dalhart. Public domain in the United States
 - [The world is waiting for the sunrise](https://www.loc.gov/item/jukebox-72154/), Nathaniel Shilkret. Public domain in the United States
 - [Tiger rag](https://www.loc.gov/item/jukebox-28588/), Original Dixieland Jazz Band. Public domain in the United States
 - [Wabash blues](https://www.loc.gov/item/jukebox-42639/), Roy Bargy. Public domain in the United States
+- [When they ring the golden bells for you and me](https://www.loc.gov/item/jukebox-14786/), Imperial Quartet. Public domain in the United States

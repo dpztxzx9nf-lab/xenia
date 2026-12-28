@@ -65,6 +65,7 @@ func _process(_delta: float) -> void:
 			_a.phase = 4
 			_a.wait = 0.0
 			_a.corrections = 0
+			_b.tune("crossroads", 4)
 	if _a.phase == 4:
 		_a.wait += _delta
 		if _a.due():
@@ -76,6 +77,7 @@ func _process(_delta: float) -> void:
 			ok("highway speed stays above 85 mph", mph >= 85.0, "%.1f mph" % mph)
 			ok("the server does not rubber-band the driver", _a.corrections == 0, _a.corrections)
 			ok("the passenger sees the buggy moving", _b.seen_speed("crossroads") > 30.0, _b.seen_speed("crossroads"))
+			ok("a passenger's radio station reaches the driver", _a.stations.get("crossroads", -1) == 4, _a.stations)
 			ok("both clients still show both seats", _seated_together(), str(_a.seats.get("crossroads", [])))
 			_a.phase = 5
 			_a.wait = 0.0
@@ -151,6 +153,7 @@ class Rider:
 	var ready := false
 	var failed := false
 	var vehicles := false
+	var stations := {}
 	var phase := 0
 	var wait := 0.0
 	var clock := 0.0
@@ -211,6 +214,8 @@ class Rider:
 			var state: Dictionary = data.get("state", {})
 			if typeof(state.get("o")) == TYPE_ARRAY:
 				seats[vid] = state["o"]
+			if state.has("s"):
+				stations[vid] = int(state["s"])
 			if typeof(state.get("p")) == TYPE_ARRAY:
 				places[vid] = WorldNet.vec3(state["p"])
 			if typeof(state.get("l")) == TYPE_ARRAY:
@@ -257,6 +262,9 @@ class Rider:
 			return
 		asked = true
 		link.send({"op": "vehicle_ask", "id": vehicle, "do": "sit"}, true)
+
+	func tune(vehicle: String, station: int) -> void:
+		link.send({"op": "vehicle_ask", "id": vehicle, "do": "tune%d" % station}, true)
 
 	func drive_north(mps: float) -> void:
 		speed = mps

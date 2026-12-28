@@ -3,7 +3,8 @@ extends Node3D
 ## Handheld shortwave radio for the open world.
 ##
 ## [N] tap powers the set and cycles Off → 121.5 → 162.4 → 146.5 → Off.
-## Hold [N] switches Speaker (loud, zombies hear the squelch) and Earpiece (quiet).
+## Hold [N] for the dial: the music stations, the three channels, and Speaker (loud, zombies hear it)
+## or Earpiece (quiet). In a vehicle the same key works the vehicle's own radio.
 ## On the squad channel, [J] [K] ['] [I] send Need backup, Moving to extract,
 ## Hostiles spotted and All clear.
 
@@ -12,9 +13,15 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
 const PublicEvents := preload("res://scripts/world_gen/public_world_events.gd")
 const Extract := preload("res://scripts/world_gen/poi_extract_beacons.gd")
+const Stations := preload("res://scripts/radio/radio_stations.gd")
+const Tuner := preload("res://scripts/radio/radio_tuner.gd")
+const Wheel := preload("res://scripts/radio/radio_wheel.gd")
 
 const RADIO_KEY := KEY_N
-const HOLD := 0.42
+const HOLD := 0.26
+const GROUP := &"radio_set"
+const SMALL_BUS := &"Handset"
+const PLAIN := Color("8B98A5")
 const CALLOUT_KEYS := {KEY_J: "backup", KEY_K: "extract", KEY_APOSTROPHE: "hostiles", KEY_I: "clear"}
 const CALLOUTS := {
 	"backup": "Need backup",
@@ -32,12 +39,22 @@ const REPEAT := 11.0
 const SPEAKER_IDLE := 9.0
 const SPEAKER_SQUELCH := 13.0
 const COOLDOWN_MS := 900
+## The names of the hosts' lines for each kind of weather and event.
+const SKIES := {
+	WorldWeather.State.CLEAR: "clear", WorldWeather.State.OVERCAST: "overcast", WorldWeather.State.MIST: "mist",
+	WorldWeather.State.LIGHT_RAIN: "rain", WorldWeather.State.THUNDERSTORM: "storm",
+}
+const NEWS := {PublicEvents.Kind.CRASH_SITE: "crash", PublicEvents.Kind.NIGHT_DROP: "drop", PublicEvents.Kind.BLACKOUT: "blackout"}
 const KINDS: Array[String] = ["backup", "extract", "hostiles", "clear"]
 
 var world: Node
 var player: Node3D
 var zone: Node3D
 var hud: Hud
+
+## Music on the handheld. While it is on, the three channels are not.
+var tuner: Tuner
+var wheel: Wheel
 
 var powered := false
 var channel := 1
@@ -61,6 +78,8 @@ var listen_net := true
 
 var _hold := 0.0
 var _held := false
+var _pad := -1  # The controller that holds the dial open.
+var _wheel_car: Node3D
 var _hold_fired := false
 var _repeat := 0.0
 var _squelch_left := 0.0
@@ -85,6 +104,16 @@ func _ready() -> void:
 	add_child(_voice)
 	_squelch = _make_squelch()
 	_click = _make_click()
+	_make_small_bus()
+	tuner = Tuner.new()
+	tuner.bus = SMALL_BUS
+	tuner.changed.connect(_music_changed)
+	add_child(tuner)
+	wheel = Wheel.new()
+	wheel.chosen.connect(_choose)
+	add_child(wheel)
+	add_to_group(GROUP)
+	Tuner.world = _tell_hosts
 	hud = Hud.new()
 	hud.setup(self)
 	add_child(hud)
@@ -103,12 +132,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hold_fired = false
 		else:
 			if _held and not _hold_fired:
-				tap_power()
+				_tap()
+			elif _held:
+				wheel.close(true)
 			_held = false
 			_hold = 0.0
 		get_viewport().set_input_as_handled()
 		return
-	if not powered or channel != 3:
+	if not powered or channel != 3 or tuner.is_on():
 		return
 	if event is InputEventKey and event.pressed and not event.echo and CALLOUT_KEYS.has(event.physical_keycode):
 		if _is_bound(event):
@@ -132,10 +163,11 @@ func _process(delta: float) -> void:
 		_hold += delta
 		if not _hold_fired and _hold >= HOLD:
 			_hold_fired = true
-			if powered:
-				toggle_speaker()
-			else:
-				tap_power()
+			_open_wheel()
+	if _held and not _can_listen():
+		_drop_wheel()
+	_tick_pad(delta)
+	_tick_music()
 	_squelch_left = maxf(0.0, _squelch_left - delta)
 	_repeat -= delta
 	_refresh_bulletin(_repeat <= 0.0)
@@ -147,11 +179,136 @@ func _process(delta: float) -> void:
 func _can_listen() -> bool:
 	if player == null or not is_instance_valid(player):
 		return false
-	if Boot.map_open or player.get("dying") == true or player.get("match_controls_locked") == true:
+	if Boot.map_open or player.get("dying") == true or player.get("match_controls_locked") == true and _car() == null:
 		return false
 	if player.get("chat_controls_locked") == true or player.get("overlay_locked") == true:
 		return false
 	return true
+
+
+## The key in a vehicle is for the vehicle's radio: on, then one station further each time.
+func _tap() -> void:
+	var car := _car()
+	if car == null:
+		tap_power()
+	else:
+		car.use_dash("tune%d" % (posmod(car.station + 1, Stations.LIST.size()) if car.radio_on else car.station), player)
+
+
+func _car() -> Node3D:
+	for car: Node in get_tree().get_nodes_in_group("vehicles"):
+		if car.has_method("dash_options") and car.seat_of(player) >= 0:
+			return car
+	return null
+
+
+## A controller holds the dial open with its own button, in a vehicle.
+func hold_with_pad(pad: int) -> void:
+	if _held or not _can_listen():
+		return
+	_pad = pad
+	_held = true
+	_hold = 0.0
+	_hold_fired = false
+
+
+func _tick_pad(_delta: float) -> void:
+	if _pad < 0 or Input.is_joy_button_pressed(_pad, JOY_BUTTON_DPAD_DOWN):
+		return
+	_pad = -1
+	if _hold_fired:
+		wheel.close(true)
+	elif _held:
+		_tap()
+	_held = false
+
+
+func _drop_wheel() -> void:
+	wheel.close(false)
+	_held = false
+	_pad = -1
+
+
+func _open_wheel() -> void:
+	_wheel_car = _car()
+	var rows := Wheel.station_rows()
+	rows.push_front(["off", "OFF", "OFF", "Silence", PLAIN])
+	if _wheel_car:
+		wheel.open("CAR RADIO", rows, str(_wheel_car.station) if _wheel_car.radio_on else "off")
+		return
+	for row in CHANNELS:
+		rows.append(["ch%d" % int(row["id"]), "%.1f" % float(row["mhz"]), String(row["name"]), "Two-way channel", Color("AEBBC9")])
+	rows.append(["ear", "EAR" if speaker else "LOUD", "EARPIECE" if speaker else "SPEAKER", "Only you hear it" if speaker else "Loud, and zombies hear it", PLAIN])
+	wheel.open("HANDHELD", rows, str(tuner.station) if tuner.is_on() else ("ch%d" % channel if powered else "off"))
+
+
+func _choose(what: String) -> void:
+	if is_instance_valid(_wheel_car):
+		if what != "off":
+			_wheel_car.use_dash("tune" + what, player)
+		elif _wheel_car.radio_on:
+			_wheel_car.use_dash("radio", player)
+	elif what == "off":
+		if powered:
+			power_off()
+	elif what == "ear":
+		toggle_speaker()
+	elif what.begins_with("ch"):
+		power_on(int(what.substr(2)))
+	else:
+		play_station(int(what))
+	_wheel_car = null
+
+
+func play_station(which: int) -> void:
+	powered = true
+	tuner.tune(which)
+	_refresh_bulletin(false)
+
+
+func _music_changed() -> void:
+	if tuner.is_on():
+		_refresh_bulletin(false)
+
+
+## A car radio drowns the handheld out, so that waits.
+func _tick_music() -> void:
+	if not tuner.is_on():
+		return
+	var car := _car()
+	tuner.level = -60.0 if car and car.radio_on else (-9.0 if speaker else -13.0)
+
+
+## A palm-sized speaker has no bass and little treble.
+static func _make_small_bus() -> void:
+	if AudioServer.get_bus_index(SMALL_BUS) >= 0:
+		return
+	var at := AudioServer.bus_count
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(at, SMALL_BUS)
+	AudioServer.set_bus_send(at, &"Music" if AudioServer.get_bus_index("Music") >= 0 else &"Master")
+	var low := AudioEffectHighPassFilter.new()
+	low.cutoff_hz = 260.0
+	AudioServer.add_bus_effect(at, low)
+	var high := AudioEffectLowPassFilter.new()
+	high.cutoff_hz = 5200.0
+	AudioServer.add_bus_effect(at, high)
+
+
+## What the hosts can look out of the window and see.
+func _tell_hosts() -> Dictionary:
+	var there := {}
+	if zone and is_instance_valid(zone) and zone.get("atmosphere"):
+		there["hour"] = float(zone.atmosphere.time_of_day)
+		if zone.atmosphere.get("climate"):
+			there["weather"] = SKIES.get(zone.atmosphere.climate.state, "")
+	var events: Variant = world.get("public_events") if is_instance_valid(world) else null
+	if events and events.live():
+		there["news"] = NEWS.get(events.kind, "")
+		there["place"] = PublicEvents.BLACKOUT_POIS.find(events.poi)
+	var drops: Node = world.get_node_or_null("SupplyDrops") if is_instance_valid(world) else null
+	there["drop"] = drops != null and drops.map_spot().is_finite()
+	return there
 
 
 ## Tap: Off → CH1 → CH2 → CH3 → Off.
@@ -162,7 +319,7 @@ func tap_power() -> void:
 		_play(_click, -10.0)
 		_refresh_bulletin(true)
 		return
-	if channel >= 3:
+	if channel >= 3 or tuner.is_on():
 		power_off()
 		return
 	channel += 1
@@ -172,12 +329,14 @@ func tap_power() -> void:
 
 func power_on(which := 1) -> void:
 	powered = true
+	tuner.tune(-1)
 	channel = clampi(which, 1, 3)
 	_refresh_bulletin(true)
 
 
 func power_off() -> void:
 	powered = false
+	tuner.tune(-1)
 	traffic = "OFF"
 	bulletin = "Radio off"
 	_squelch_left = 0.0
@@ -188,6 +347,7 @@ func cycle_channel() -> int:
 	if not powered:
 		power_on(1)
 		return channel
+	tuner.tune(-1)
 	channel = 1 if channel >= 3 else channel + 1
 	_refresh_bulletin(true)
 	return channel
@@ -210,12 +370,17 @@ func frequency_mhz() -> float:
 
 
 func frequency_label() -> String:
+	if tuner.is_on():
+		var dial: String = Stations.LIST[tuner.station]["dial"]
+		return dial if dial.ends_with("AM") else dial + " FM"
 	return "%.1f MHz" % frequency_mhz() if powered else "—.—— MHz"
 
 
 func channel_label() -> String:
 	if not powered:
 		return "CH —  STANDBY"
+	if tuner.is_on():
+		return Stations.LIST[tuner.station]["name"]
 	var row: Dictionary = CHANNELS[channel - 1]
 	return "CH %d  %s" % [int(row["id"]), String(row["name"])]
 
@@ -240,15 +405,19 @@ func bulletin_text() -> String:
 
 func hint_label() -> String:
 	if not powered:
-		return "[N] Power"
+		return "[N] Power   Hold [N] Stations"
+	if tuner.is_on():
+		return "[N] Off   Hold [N] Stations"
 	if channel == 3:
 		return "[N] Cycle   [J] Backup  [K] Extract"
-	return "[N] Cycle   Hold [N] Speaker / Earpiece"
+	return "[N] Cycle   Hold [N] Stations and speaker"
 
 
 func signal_bars() -> int:
 	if not powered:
 		return 0
+	if tuner.is_on():
+		return 4
 	if channel == 2:
 		return 4 if forced_weather.is_empty() or float(forced_weather.get("fog", 0.0)) < 0.7 else 3
 	if channel == 3:
@@ -347,7 +516,7 @@ static func alert_row(title: String, here: Vector3, there: Vector3, extra := "")
 
 func send_callout(kind: String) -> bool:
 	kind = clean_kind(kind)
-	if kind == "" or not powered or channel != 3:
+	if kind == "" or not powered or channel != 3 or tuner.is_on():
 		return false
 	var now := Time.get_ticks_msec()
 	if now < _next_ok_ms:
@@ -368,7 +537,7 @@ func accept(data: Dictionary) -> bool:
 	var from := int(clean.get("id", 0))
 	if from != 0 and from == Net.local_id:
 		return false
-	if not powered or channel != 3:
+	if not powered or channel != 3 or tuner.is_on():
 		return false
 	var who := String(clean.get("name", "Survivor"))
 	_hear_callout(who, String(CALLOUTS[String(clean["k"])]), false)
@@ -446,6 +615,11 @@ func _refresh_bulletin(force_squelch: bool) -> void:
 	if not powered:
 		traffic = "OFF"
 		bulletin = "Radio off"
+		return
+	if tuner.is_on():
+		var on := tuner.now_playing()
+		traffic = "LIVE"
+		bulletin = " | ".join(on.filter(func(part: String) -> bool: return part != ""))
 		return
 	var next := ""
 	match channel:

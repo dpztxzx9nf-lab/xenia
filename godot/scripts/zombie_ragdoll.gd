@@ -224,7 +224,9 @@ func _setup(skeleton: Skeleton3D, params: Dictionary) -> bool:
 	var shapes := _shapes_of(_skeleton)
 	var place := _skeleton.global_transform.orthonormalized()
 	for spec in PARTS:
-		_add_part(spec, space, shapes, place)
+		# A head that was shot off neither weighs anything nor props the neck up.
+		if not (_head_gone and spec["name"] == "Head"):
+			_add_part(spec, space, shapes, place)
 	for title in SLACK:
 		var bone := _skeleton.find_bone(title)
 		if bone >= 0:
@@ -554,12 +556,14 @@ func _damp(part: Part, straight: float, turning: float) -> void:
 
 
 func _kick(title: String, speed: Vector3) -> void:
+	if not _bones.has(title):
+		return
 	var part := _bones[title]
 	PhysicsServer3D.body_apply_central_impulse(part.rid, speed * part.mass)
 
 
 func _bone_dist(title: String, point: Vector3) -> float:
-	return _bones[title].global_position.distance_to(point) if point != Vector3.ZERO else 0.0
+	return _bones[title].global_position.distance_to(point) if point != Vector3.ZERO and _bones.has(title) else 0.0
 
 
 func _physics_process(delta: float) -> void:

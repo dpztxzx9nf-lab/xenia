@@ -441,6 +441,20 @@ func _check_loose() -> void:
 	await ticks(2)
 	ok("one that falls while the world is moved comes along", _place(moved, "Head").origin.distance_to(before + Vector3(40, 0, 40)) < 0.6, _place(moved, "Head").origin - before)
 	moved.free()
+	var headless := _add(Variants.PLAIN, 661, false)
+	await ticks(14)
+	headless.humanoid.lose_head()
+	headless.hit_from = headless.global_position + Vector3.FORWARD * 7.0
+	headless.hit_by = "ak"
+	headless.take_hit(9.0, Zombie.Zone.HEAD)
+	var whole := 0
+	for part: Ragdoll.Part in headless.humanoid._ragdoll._bones.values():
+		whole += int(part.bone == headless.humanoid._dst.find_bone("Head"))
+	await ticks(100)
+	headless.humanoid.shock_ragdoll(headless.global_position, 4.0, 1.0)
+	await ticks(200)
+	ok("a head that was shot off is gone from the fall as well", whole == 0 and _place(headless, "spine_02").origin.y < 0.4, "%.2f m" % _place(headless, "spine_02").origin.y)
+	headless.free()
 	ok("nobody lies in the pose they died in", kept == 0, "%d of 12" % kept)
 	ok("knees can straighten", straight >= 4, "%d of 24" % straight)
 	ok("no limb is pulled out of its joint", apart < 0.01, "%.3f m" % apart)

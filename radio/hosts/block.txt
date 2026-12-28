@@ -1,0 +1,50 @@
+[ident]
+Ninety four point one, The Block. Still standing. Still sounding good.
+You're on The Block with Big Reese. Pull up a crate.
+The Block, ninety four one. Funk for the living.
+This is The Block. If your head's not nodding, check your pulse.
+Ninety four one. Beats, bass, and good neighbors. This is The Block.
+Big Reese on The Block. Same corner, different world.
+[talk]
+I've been on this corner twenty two years. World changed. Corner didn't. I still owe Miss Lorraine for a sandwich.
+Neighborhood rule. You take a can, you leave a can. You take two cans, I know your face.
+Somebody brought me a turntable they pulled out of a school. Said it was broken. It was not broken. It was lonely.
+Let me tell you about teamwork. One of you shoots, one of you watches the back, and one of you carries my speakers. That third job is open.
+I used to do weddings. Now I do walls. Tuesday I played a four hour set while eleven people built a fence. Best crowd I ever had.
+A young man came by asking how to be brave. I said, son, brave is just being scared with good music on.
+We had a block party last night. Nine people, one grill, no visitors. Well, two visitors. We handled it.
+If you're clearing a building right now, slow down. Check your corners. Then check them again on the two and the four.
+I miss barbershops. I miss the arguing. Come by, I will argue with you about anything, free of charge.
+To the kid who taught themselves to rewire a street light so we could dance under it. You are the future. Also, get down from there.
+I saw a rabbit today just sitting in the middle of the road like it paid rent. I respected that.
+Cash still spends out here, which is funny to me. End of the world and I still got to budget.
+People say, Reese, isn't the bass going to bring them in? Yes. So lock the gate, and then feel the bass.
+Somebody's grandmother just beat me at dominoes for the sixth time. I want it on record that I let her.
+Look out for each other. I'm not being sweet. I'm being practical. Two sets of eyes beat one.
+[morning]
+Good morning, Block. Windows open, shoulders loose. Let's wake up easy.
+Morning. Somebody's frying something and I am following my nose. This one will hold you till I'm back.
+[day]
+It's a beautiful day to mind your business and guard your water. Here's something for the work.
+Middle of the day on The Block. Whatever you're carrying, put it down for three minutes.
+[evening]
+Sun's dropping. Get the little ones in, get the gate shut, get the music up. In that order.
+This is the good hour. Grills on, lights coming up. Come home safe, everybody.
+[night]
+Late night on The Block. Keep it low if you're near a window. Keep it lower if you're near two.
+Whoever has watch tonight, thank you. For real. This set belongs to you.
+[clear]
+Blue sky today. I might wash a car. I don't own a car. I might wash yours.
+[overcast]
+Cloudy over The Block. That's all right. We brought our own sunshine, it's on vinyl.
+[mist]
+Fog's down on the street. Say your name when you come to the gate. Say it with some rhythm.
+[rain]
+Rain on the street tonight. Put the buckets out, that's free water, and let me find something smooth.
+[storm]
+Whoo. You hear that thunder? Even the sky wants a solo.
+Storm's on top of us. Everybody inside. I'll play till the power quits.
+[drop]
+There's a supply drop coming down out there. Go together, share it fair, and bring me back some batteries.
+[event]
+Hey, something serious is happening out in the valley. If you've got a crew, now's when you call them.

@@ -1,0 +1,47 @@
+[ident]
+The Velvet Bunker, ninety nine point three. Three floors underground, and still overdressed.
+Good to have you in the Velvet Bunker. I'm Sterling. Mind the blast door.
+Ninety nine three, the Velvet Bunker. Cocktails are imaginary. The band is not.
+You're in the Velvet Bunker. We survived in style.
+The Velvet Bunker. Ninety nine point three. Jackets required. Tetanus shots, recommended.
+[talk]
+Tonight's special is canned pears, served in the can, with a fork we are all sharing. Do be quick.
+A gentleman at table four has asked whether the lobster is fresh. Sir, there has not been a lobster for some time.
+I wore this tuxedo the day it happened. I have worn it every day since. One must have a system.
+Our pianist has nine fingers now, and frankly the playing has improved. Less showing off.
+Somebody knocked at the blast door last night. Three knocks, very polite. They don't usually knock. We're still discussing it.
+House rules. No rifles on the bar. Pistols on the bar are fine, on a coaster.
+I'm often asked for the secret of our martini. The secret is that it is rain.
+A couple got married here on Saturday. The rings were hose clamps. There was not a dry eye in the vault.
+If you came by tunnel, please wipe your feet. If you came by any other way, please tell us how, so we can block it up.
+The chandelier is made of spent brass. Three thousand cartridges. When the big ones walk overhead, it chimes. Rather lovely.
+One of our regulars insists the world will be back to normal by spring. He has been saying it for quite a few springs. We keep his seat for him.
+Remember, anyone can panic. It takes character to order dessert.
+I once played this for a room of two hundred. Tonight it's you and me. I know which I prefer.
+Do tip the band. They accept cash, batteries, and kind words. Mostly batteries.
+[morning]
+Good morning. I assume. We have no windows.
+Breakfast is served. It is toast, in spirit.
+[day]
+Afternoon jazz, for those of you avoiding the sunlight for reasons of taste.
+A quiet afternoon in the bunker. The regulars are asleep. So is the bartender. So, nearly, am I.
+[evening]
+Good evening, and welcome. The lights are low because the generator is low. Let us call it mood.
+The evening set begins. Do find a seat that isn't load bearing.
+[night]
+It's late, and all the best people are here. By which I mean, all the people.
+Nightcap, anyone? Something slow, while the ceiling holds.
+[clear]
+I'm told the sky is clear up there. How nice for the sky.
+[overcast]
+Overcast above, I hear. Down here it is always evening.
+[mist]
+There's fog up top. Very atmospheric. Do come down before it develops teeth.
+[rain]
+It's raining on the surface. You can tell, because the ceiling has joined the rhythm section.
+[storm]
+That rumble was thunder. The previous rumble was not. Carry on.
+[drop]
+I understand a supply crate is falling out of the sky. If there are olives in it, I will pay anything.
+[event]
+There's something of a disturbance on the surface. Finish your drink first. One should never rush a rescue.

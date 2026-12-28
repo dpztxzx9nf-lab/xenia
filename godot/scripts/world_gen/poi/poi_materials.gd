@@ -67,6 +67,8 @@ static func skin(kind: Coat) -> StandardMaterial3D:
 				# Someone is home: whoever runs the night turns this up.
 				paint.roughness = 0.14
 				paint.metallic_specular = 0.5
+				# There is no sky here for glass to mirror by day, so it is given some.
+				paint.albedo_color = Color(2.0, 1.7, 1.6)
 				paint.emission_enabled = true
 				paint.emission = PANE_WARM
 				paint.emission_energy_multiplier = 0.0

@@ -16,7 +16,7 @@ const SHRINK := 0.6
 var _pieces: Array[RigidBody3D] = []
 
 static var _boxes: Dictionary[Vector3, BoxMesh] = {}
-static var _coats: Dictionary[Color, StandardMaterial3D] = {}
+static var _coats: Dictionary[Color, Material] = {}
 
 
 func _enter_tree() -> void:
@@ -87,9 +87,11 @@ func count() -> int:
 
 
 ## Everything to draw once before the first break, see no_fake_props.gd.
-static func _coat(tint: Color, clear: bool) -> StandardMaterial3D:
-	if not _coats.has(tint):
-		var coat: StandardMaterial3D = (Meshes.glass() if clear else Meshes.wood()).duplicate()
+static func _coat(tint: Color, clear: bool) -> Material:
+	if not _coats.has(tint) and not clear:
+		_coats[tint] = WorldStyle.prop(0.8, 0.0, tint)
+	elif not _coats.has(tint):
+		var coat: StandardMaterial3D = Meshes.glass().duplicate()
 		coat.vertex_color_use_as_albedo = false
 		coat.albedo_color = tint
 		_coats[tint] = coat

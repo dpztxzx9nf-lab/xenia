@@ -12,6 +12,9 @@ extends Node
 
 const Quality := preload("res://scripts/graphics_quality.gd")
 
+const STYLED := preload("res://scripts/world_gen/surfaces/style_prop.gdshader")
+const PULL := 0.88  # How far the palette pulls on plain paint, as in style_prop.gdshader.
+
 const WIDEST := 45.0  # A prop larger than this is joined in the parts it consists of.
 const FEWEST := 2
 const CELL := 24.0  # What lies about in a wide place is joined by squares of this size.
@@ -280,9 +283,30 @@ func _look(coat: Material) -> Array:
 			and not plain.disable_fog and not plain.disable_receive_shadows and not plain.proximity_fade_enabled and not plain.disable_ambient_light \
 			and plain.distance_fade_mode == BaseMaterial3D.DISTANCE_FADE_DISABLED \
 			and (not plain.vertex_color_use_as_albedo or plain.vertex_color_is_srgb and plain.albedo_color == Color.WHITE):
-		look = [plain.metallic, plain.metallic_specular, plain.roughness, plain.cull_mode, plain.transparency, plain.vertex_color_use_as_albedo]
+		look = [plain.metallic, plain.metallic_specular, plain.roughness, plain.cull_mode, plain.transparency, PULL]
+	var styled := coat as ShaderMaterial
+	if styled and styled.shader == STYLED and styled.next_pass == null:
+		look = [_value(styled, &"metallic", 0.0), 0.5, _value(styled, &"roughness", 0.88), BaseMaterial3D.CULL_BACK, BaseMaterial3D.TRANSPARENCY_DISABLED, _value(styled, &"pull", PULL)]
 	_looks[coat] = look
 	return look
+
+
+static func _value(coat: ShaderMaterial, key: StringName, otherwise: Variant) -> Variant:
+	var value: Variant = coat.get_shader_parameter(key)
+	return otherwise if value == null else value
+
+
+## Whether the colours are those of the mesh and not one for all of it.
+static func _in_colors(coat: Material) -> bool:
+	if coat is ShaderMaterial:
+		return _value(coat, &"painted", 0.0) > 0.5
+	return (coat as StandardMaterial3D).vertex_color_use_as_albedo
+
+
+static func _tint(coat: Material) -> Color:
+	if coat is ShaderMaterial:
+		return _value(coat, &"tint", Color.WHITE)
+	return (coat as StandardMaterial3D).albedo_color
 
 
 ## Joins the pieces under one root if they stand close enough together, or else goes on below it.
@@ -360,7 +384,7 @@ func _join_now(root: Node3D, found: Array[MeshInstance3D]) -> void:
 	for piece in found:
 		var look := _look(piece.get_active_material(0))
 		# Painted with the colours of its corners or in one colour: the joined mesh is the same.
-		sorts.get_or_add([look.slice(0, 5), _casts(piece), piece.layers, piece.visibility_range_end <= 0.0], []).append(piece)
+		sorts.get_or_add([look, _casts(piece), piece.layers, piece.visibility_range_end <= 0.0], []).append(piece)
 	var batch := Batch.new()
 	batch.root = root
 	var home := root.global_transform.affine_inverse()
@@ -391,13 +415,14 @@ func _merge(batch: Batch, home: Transform3D, sort: Array, found: Array) -> void:
 		var first := points.size()
 		points.append_array(stand * (shape[0] as PackedVector3Array))
 		normals.append_array(Transform3D(stand.basis.inverse().transposed(), Vector3.ZERO) * (shape[1] as PackedVector3Array))
-		var coat := piece.get_active_material(0) as StandardMaterial3D
-		if coat.vertex_color_use_as_albedo and shape[3] is PackedColorArray:
+		var coat := piece.get_active_material(0)
+		var tint := _tint(coat)
+		if _in_colors(coat) and shape[3] is PackedColorArray:
 			colors.append_array(shape[3])
 		else:
 			var flat := PackedColorArray()
 			flat.resize((shape[0] as PackedVector3Array).size())
-			flat.fill(coat.albedo_color)
+			flat.fill(tint)
 			colors.append_array(flat)
 		for i: int in shape[2]:
 			order.append(first + i)
@@ -407,7 +432,7 @@ func _merge(batch: Batch, home: Transform3D, sort: Array, found: Array) -> void:
 		batch.layers.append(piece.layers)
 		batch.casts.append(_casts(piece))
 		batch.coats.append(coat)
-		batch.tints.append(coat.albedo_color)
+		batch.tints.append(tint)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -433,8 +458,10 @@ func _merge(batch: Batch, home: Transform3D, sort: Array, found: Array) -> void:
 func _paint(look: Array) -> Material:
 	if not _paints.has(look):
 		if look[4] == BaseMaterial3D.TRANSPARENCY_DISABLED and look[3] == BaseMaterial3D.CULL_BACK:
-			_paints[look] = WorldStyle.prop(look[2], look[0])
-			return _paints[look]
+			var styled := WorldStyle.prop(look[2], look[0])
+			styled.set_shader_parameter(&"pull", look[5])
+			_paints[look] = styled
+			return styled
 		var paint := StandardMaterial3D.new()
 		paint.vertex_color_use_as_albedo = true
 		paint.vertex_color_is_srgb = true
@@ -465,7 +492,7 @@ func _changed(batch: Batch, i: int) -> bool:
 	if not is_instance_valid(piece) or not is_instance_valid(batch.root):
 		return true
 	var coat := piece.get_active_material(0)
-	return coat != batch.coats[i] or (coat as StandardMaterial3D).albedo_color != batch.tints[i] \
+	return coat != batch.coats[i] or _tint(coat) != batch.tints[i] \
 			or not (batch.root.global_transform * batch.stands[i]).is_equal_approx(piece.global_transform)
 
 

@@ -50,7 +50,7 @@ const BEACON_GLOW := 2.6
 const ARC_SHAPES := 3
 
 static var _meshes: Dictionary[String, Mesh] = {}
-static var _paint: StandardMaterial3D
+static var _paint: ShaderMaterial
 static var _arc_paint: StandardMaterial3D
 
 
@@ -327,9 +327,9 @@ static func beacon() -> Mesh:
 		kit.tube(Vector3(0, 0.1, 0), Vector3(0, 0.17, 0), 0.13, Color.WHITE, 14, 0.05))
 
 
-static func paint() -> StandardMaterial3D:
+static func paint() -> ShaderMaterial:
 	if _paint == null:
-		_paint = Kit.painted()
+		_paint = WorldStyle.loose()
 	return _paint
 
 

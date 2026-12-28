@@ -119,6 +119,46 @@ static func wall(b: PoiBuilder, wide: float, tall: float, tint: Color, holes: Ar
 	for hole: Dictionary in holes:
 		_fill(b, hole, trim, made)
 	_base(b, wide, tint, holes, trim, made)
+	if tint == P.TIMBER and made == PoiBuilder.GUESS and wide > 3.0:
+		_logs(b, wide, tall, holes)
+
+
+const LOG := 0.29  # How high one lies on the next.
+
+## Rounded logs laid up the outside of a timber wall, sawn off at its openings.
+static func _logs(b: PoiBuilder, wide: float, tall: float, holes: Array) -> void:
+	var was := b.use(Tier.DETAIL)
+	var round_side: Array[Vector2] = [Vector2(0, 0.01), Vector2(0.045, 0.03), Vector2(0.075, 0.09), Vector2(0.08, 0.15), Vector2(0.075, 0.2), Vector2(0.045, 0.26), Vector2(0, 0.28)]
+	for row in floori(tall / LOG):
+		var y := row * LOG
+		var gaps: Array[Vector2] = []
+		for hole: Dictionary in holes:
+			var r: Rect2 = hole["at"]
+			if y + LOG > r.position.y - 0.1 and y < r.end.y + 0.12:
+				gaps.append(Vector2(r.position.x - 0.13, r.end.x + 0.13))
+		gaps.sort()
+		gaps.append(Vector2(wide * 0.5, wide * 0.5))
+		var from := -wide * 0.5
+		for gone in gaps:
+			if gone.x - from > 0.06:
+				moulding(b, Vector3((from + gone.x) * 0.5, y, 0), gone.x - from, round_side, P.TIMBER if row % 2 else P.TIMBER_LIGHT)
+			from = maxf(from, gone.y)
+	b.use(was)
+
+
+## Where two log walls meet: each log runs on past the corner over the one below it.
+static func log_corner(b: PoiBuilder, x: float, z: float, tall: float) -> void:
+	var was := b.use(Tier.DETAIL)
+	var end: Array[Vector2] = [Vector2(0, 0), Vector2(0.11, 0), Vector2(0.14, 0.02), Vector2(0.14, 0.62), Vector2(0.11, 0.64), Vector2(0, 0.64)]
+	var tints: Array[Color] = [P.TIMBER_LIGHT, P.TIMBER_LIGHT, P.TIMBER, P.TIMBER_LIGHT, P.TIMBER_LIGHT]
+	for row in floori(tall / LOG):
+		var y := (row + 0.5) * LOG
+		var side := row % 2 == 0
+		var turn := Basis(Vector3.FORWARD, PI * 0.5) if side else Basis(Vector3.RIGHT, PI * 0.5)
+		var way := signf(x) if side else signf(z)
+		var from := Vector3(x + (way * 0.3 if way < 0.0 else -0.34), y, z - signf(z) * 0.08) if side else Vector3(x - signf(x) * 0.08, y, z + (way * 0.3 if way < 0.0 else -0.34))
+		b.turned(end, 10, tints, from, turn)
+	b.use(was)
 
 
 ## The strip a wall stands on: stone under brick, a board under siding, a thicker coat of stucco.
@@ -339,7 +379,10 @@ static func gable(b: PoiBuilder, wide: float, deep: float, rise: float, tint: Co
 			# It empties down one corner of the house.
 			var px := wide * 0.5 - 0.2
 			b.bar(Vector3(px, low + thick * 0.45, half + over + 0.1), Vector3(px, low - 0.32, half + 0.07), 0.07, 0.07, trim)
-			b.bar(Vector3(px, low - 0.3, half + 0.07), Vector3(px, -2.7, half + 0.07), 0.07, 0.07, trim)
+			var foot := b.ground(px, half) + 0.25
+			if foot < -6.6:
+				foot = -2.5  # A roof over water or a deck.
+			b.bar(Vector3(px, low - 0.3, half + 0.07), Vector3(px, foot, half + 0.07), 0.07, 0.07, trim)
 		b.use(was)
 		b.pop()
 	# The ridge cap folds over both slopes.
@@ -763,6 +806,17 @@ static func pylon(b: PoiBuilder, x: float, z: float, yaw: float, tall: float, ti
 		b.leg(side, 0, tall, 0.26, P.STEEL_DARK)
 	var wide := maxf(title.length() * 0.78 + 0.9, 3.6)
 	b.block(Vector3(0, tall - 1.0, 0), Vector3(wide, 1.9, 0.42), board)
+	var was := b.use(Tier.DETAIL)
+	# Rounded ends, a stepped crest, collars round the posts and ties between them.
+	for way: float in [-1.0, 1.0]:
+		b.turned([Vector2(0.21, 0), Vector2(0.21, 1.9)], 12, [board], Vector3(way * wide * 0.5, tall - 1.95, 0))
+		b.turned([Vector2(0.27, 0), Vector2(0.3, 0.08), Vector2(0.27, 0.16), Vector2(0, 0.16)], 12, [P.WHITE], Vector3(way * wide * 0.5, tall, 0))
+		b.box(Vector3(way * 1.35, b.ground(way * 1.35, 0) + 0.14, 0), Vector3(0.62, 0.36, 0.62), P.CONCRETE)
+		b.box(Vector3(way * 1.35, b.ground(way * 1.35, 0) + 0.36, 0), Vector3(0.42, 0.08, 0.42), P.STEEL_DARK)
+	for k in 3:
+		b.box(Vector3(0, tall + 0.24 + k * 0.13, 0), Vector3(wide * (0.6 - k * 0.18), 0.14, 0.42 - k * 0.08), P.WHITE if k % 2 else board)
+	b.box(Vector3(0, tall - 2.32 - lines.size() * 0.95, 0), Vector3(2.7, 0.12, 0.12), P.STEEL_DARK)
+	b.use(was)
 	b.box(Vector3(0, tall + 0.08, 0), Vector3(wide + 0.3, 0.2, 0.6), P.WHITE)
 	b.box(Vector3(0, tall - 2.02, 0), Vector3(wide + 0.3, 0.16, 0.6), P.WHITE)
 	for face_yaw: float in [0.0, 180.0]:

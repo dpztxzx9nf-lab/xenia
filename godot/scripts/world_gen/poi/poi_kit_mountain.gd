@@ -170,12 +170,39 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 			var z := lerpf(-front - 0.5, out, float(k) / seams)
 			b.bar(foot + lift + Vector3(0, 0, z), head + Vector3(0, thick * 1.5, z), 0.07, 0.1, roof.darkened(0.15))
 		b.use(Tier.SHELL)
+		# Under the overhang the roof shows its boards and rafters.
+		b.use(Tier.DETAIL)
+		var inner := Vector3(-way * 0.05, -0.04, 0)
+		var skin := 0.03
+		for part: Array in [[front - 0.4, out], [-front - 0.5, -front + 0.4]]:
+			var z0: float = part[0]
+			var z1: float = part[1]
+			b.hull([head + inner + Vector3(0, -skin, z0), foot + inner + Vector3(0, 0, z0), foot + inner + Vector3(0, 0, z1), head + inner + Vector3(0, -skin, z1),
+				head + Vector3(0, 0, z0), foot + Vector3(0, 0, z0), foot + Vector3(0, 0, z1), head + Vector3(0, 0, z1)], P.TIMBER_LIGHT, false)
+		var rafters := maxi(roundi((out - front) / 0.9), 1)
+		for k in rafters:
+			var z := front + (k + 0.6) * (out - front) / rafters
+			b.bar(foot + inner * 2.4 + Vector3(0, 0, z), head + inner * 2.4 + Vector3(0, 0, z), 0.12, 0.18, P.TIMBER_DARK)
+		b.use(Tier.SHELL)
 		# Posts that carry the overhang.
 		if deck > 0.0:
 			var x := way * half * 0.62
 			b.block(Vector3(x, tall * 0.19, out - 0.35), Vector3(0.26, tall * 0.38, 0.26), P.TIMBER_DARK)
+			b.use(Tier.DETAIL)
+			b.boulder(Vector3(x, 0.12, out - 0.35), Vector3(0.42, 0.34, 0.42), P.STONE, P.STONE_LIGHT, 3 + int(way))
+			b.bar(Vector3(x, tall * 0.38 - 1.1, out - 0.35), Vector3(x - way * 0.95, tall * 0.38 - 0.1, out - 0.35), 0.16, 0.18, P.TIMBER_DARK)
+			b.use(Tier.SHELL)
 		b.use(Tier.SKYLINE if big else Tier.SHELL)
 	b.box(Vector3(0, tall + thick * 1.55, (out - front - 0.5) * 0.5), Vector3(0.5, 0.2, out + front + 0.6), roof.darkened(0.15))
+	b.use(Tier.SHELL)
+	# Field stones heaped along the foot of the roof.
+	b.use(Tier.DETAIL)
+	for way: float in [-1.0, 1.0]:
+		var count := roundi((out + front) / 0.8)
+		for k in count:
+			var dice := hash(Vector3i(k, int(way), roundi(wide)))
+			var size := 0.3 + 0.04 * (dice % 5)
+			b.boulder(Vector3(way * (half + 0.62 + 0.03 * (dice % 6)), 0.0, lerpf(-front - 0.3, out - 0.2, (k + 0.5) / count)), Vector3(size, size * 0.75, size * 1.15), P.STONE if dice % 3 else P.STONE_LIGHT, P.STONE_LIGHT, dice)
 	b.use(Tier.SHELL)
 	if deck > 0.0:
 		b.block(Vector3(0, tall * 0.38, out - 0.35), Vector3(half * 1.26, 0.28, 0.24), P.TIMBER_DARK)

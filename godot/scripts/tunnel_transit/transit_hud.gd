@@ -9,6 +9,7 @@ const DIM := Color(0.04, 0.07, 0.09, 0.92)
 const FADE := 0.18
 
 var board_open := false
+var _leaving := false
 var pick := 0
 var from_i := 0
 
@@ -97,6 +98,12 @@ func ready_ride() -> void:
 		_pane.texture = _tube.get_texture()
 
 
+## A ride is about to leave: keep the tube through the closing of the doors.
+func hold_ride() -> void:
+	_leaving = true
+	ready_ride()
+
+
 func show_ride(dest: String) -> void:
 	ready_ride()
 	_tube.leave_for(dest)
@@ -106,6 +113,7 @@ func show_ride(dest: String) -> void:
 
 
 func hide_ride() -> void:
+	_leaving = false
 	if _ride.visible:
 		_fade_to(0.0).tween_callback(func() -> void:
 			_ride.visible = false
@@ -113,7 +121,7 @@ func hide_ride() -> void:
 
 
 func _put_away() -> void:
-	if _tube and not _ride.visible and not board_open:
+	if _tube and not _ride.visible and not board_open and not _leaving:
 		_pane.texture = null
 		_tube.queue_free()
 		_tube = null

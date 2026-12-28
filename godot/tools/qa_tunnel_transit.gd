@@ -76,6 +76,7 @@ func _check_prompt() -> void:
 	await tap("crouch")
 	await ticks(4)
 	ok("crouch puts the board away", not net.hud.board_open)
+	await _check_one_tube()
 
 
 func _check_round_trip() -> void:
@@ -112,6 +113,24 @@ func _check_market() -> void:
 
 
 ## Friends step out beside each other, and the camera has room behind whoever arrives.
+## The tube built while the board is read is the one that is ridden in, and it goes when it is not wanted.
+func _check_one_tube() -> void:
+	await ticks(3)
+	ok("closing the board drops the tube", net.hud._tube == null)
+	net._from = 1
+	net.hud.show_board(1)
+	net.hud.ready_ride()
+	var made: Node = net.hud._tube
+	net._confirm_board()
+	while not net.hud._ride.visible:
+		await ticks(1)
+	ok("the ride uses the tube that was ready", is_instance_valid(made) and net.hud._tube == made)
+	while net.busy:
+		await ticks(1)
+	await ticks(60)
+	ok("and drops it on arrival", net.hud._tube == null)
+
+
 func _check_arrivals() -> void:
 	for i in Sites.STATIONS.size():
 		var stood: Array[Vector3] = []

@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 		_toast_left = maxf(0.0, _toast_left - delta)
 		_toast.modulate.a = 1.0 if _toast_left > 0.35 else _toast_left / 0.35
 		_toast.visible = _toast_left > 0.0
-	if open and (Boot.map_open or player != null and player.get("dying") == true):
+	if open and (Boot.map_open or player != null and (player.get("dying") == true or player.get("in_match") == true)):
 		close()
 
 

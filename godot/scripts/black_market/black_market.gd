@@ -69,7 +69,7 @@ func shift_world(by: Vector3) -> void:
 func _process(_delta: float) -> void:
 	if not ui.is_open():
 		return
-	if player.health < _health or player.dying or Boot.map_open or not is_instance_valid(_at) or _gap(_at) > LET_GO:
+	if player.health < _health or player.dying or player.in_match or Boot.map_open or not is_instance_valid(_at) or _gap(_at) > LET_GO:
 		ui.close()
 	_health = player.health
 

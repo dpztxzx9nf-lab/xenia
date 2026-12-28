@@ -175,14 +175,14 @@ func _ride(here: int, dest: int) -> void:
 		var asked := Time.get_ticks_msec()
 		while _answer.is_empty() and Time.get_ticks_msec() - asked < ANSWER * 1000.0:
 			await get_tree().process_frame
-		if _answer.is_empty() or _player.dying:
+		if _answer.is_empty() or _player.dying or _player.in_match:
 			if hud:
 				hud.hide_ride()
 				hud.toast("The pod will not leave", RED)
 			_player.overlay_locked = false
 			busy = false
 			return
-	if not _player.dying:
+	if not _player.dying and not _player.in_match:
 		var told: Variant = _answer.get("seat")
 		var seat: int = int(told) if told is int or told is float else Sites.free_seat(dest, _others(), Net.slot)
 		_stand(Sites.arrival_of(dest, seat), Sites.look_of(dest))
@@ -231,7 +231,7 @@ func _process(_delta: float) -> void:
 			hud.move_pick(-1)
 		elif Input.is_action_just_pressed("move_right") or Input.is_action_just_pressed("move_back"):
 			hud.move_pick(1)
-		if Input.is_action_just_pressed("crouch") or _player.dying or Boot.map_open:
+		if Input.is_action_just_pressed("crouch") or _player.dying or _player.in_match or Boot.map_open:
 			_close_board()
 
 

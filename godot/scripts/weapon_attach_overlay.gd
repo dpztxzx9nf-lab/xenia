@@ -82,7 +82,7 @@ func close() -> void:
 func _process(_delta: float) -> void:
 	if not _open:
 		return
-	if Boot.map_open or (player and player.get("dying") == true):
+	if Boot.map_open or (player and (player.get("dying") == true or player.get("in_match") == true)):
 		close()
 		return
 	if Input.is_action_just_pressed("ui_cancel"):

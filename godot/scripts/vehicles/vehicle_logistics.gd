@@ -156,7 +156,7 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 	if ui.is_open():
 		hud.offer("", "")
 		_pressing = null
-		if Boot.map_open or _player.dying or not _can_reach(ui.vehicle):
+		if Boot.map_open or _player.dying or _player.in_match or not _can_reach(ui.vehicle):
 			close_trunk()
 		return true
 	if not free or not _pending.is_empty():

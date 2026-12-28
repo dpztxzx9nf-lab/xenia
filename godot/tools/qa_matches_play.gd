@@ -58,6 +58,8 @@ func _ready() -> void:
 		await _building()
 	if _wanted("seated") and not _server:
 		await _seated()
+	if _wanted("begun") and not _server:
+		await _begun()
 	if _wanted("lost"):
 		await _lost()
 	friend = null
@@ -372,6 +374,44 @@ func _seated() -> void:
 				and not me().is_empty() and here().distance_to(me()["mark"]) < 0.8, [sat, p._riding(), here(), me()])
 		m._ask({"do": "leave"})
 		await wait_for(func() -> bool: return not p.player.in_match)
+		await ticks(20)
+		var after := gear()
+		before[4] = after[4]
+		ok("with everything they had after it", str(before) == str(after), [before, after])
+
+
+## Whatever they had begun is over when the duel begins, and costs them nothing.
+func _begun() -> void:
+	var spot := _surface()
+	var kit: Node = p.survival
+	var gear_box: Node = p.get_node("AerialGear")
+	kit.satchel.bandages = 2
+	for thing: Array in [
+		["a bandage", func() -> bool:
+			kit.bleeding = true
+			return kit.start_wrap(), func() -> bool: return kit.wrap_left == 0.0],
+		["the skill screen", func() -> bool:
+			p.skill_panel.show_skills()
+			return p.skill_panel.ui_open(), func() -> bool: return not p.skill_panel.ui_open()],
+		["the drone", func() -> bool: return gear_box.deploy() and gear_box.piloting(), func() -> bool: return not gear_box.piloting() and not p.player.chat_controls_locked],
+	]:
+		await wait_for(func() -> bool: return m._state["bouts"].is_empty(), 12.0)
+		place(spot + Vector3.UP * 0.1)
+		friend.at = spot + Vector3(0, 0, -2.0)
+		face(Vector3.FORWARD)
+		await ticks(90)
+		var before := gear()
+		await key(KEY_E)
+		await wait_for(func() -> bool: return friend.sees_ask())
+		var begun: bool = thing[1].call()
+		friend.say({"do": "answer", "ok": true})
+		await wait_for(func() -> bool: return p.player.in_match)
+		await ticks(200)
+		ok("%s is over when the duel begins" % thing[0], begun and thing[2].call() and p.player.in_match, begun)
+		ok("and they are whole", me()["hp"] == Games.FULL and p.player.health == p.player.max_health and kit.satchel.bandages == 2, [me(), p.player.health, kit.satchel.bandages])
+		m._ask({"do": "leave"})
+		await wait_for(func() -> bool: return not p.player.in_match)
+		kit.bleeding = false
 		await ticks(20)
 		var after := gear()
 		before[4] = after[4]

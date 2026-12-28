@@ -238,12 +238,12 @@ func use(i: int, down: bool) -> void:
 		var asked := Time.get_ticks_msec()
 		while _answer.is_empty() and Time.get_ticks_msec() - asked < ANSWER * 1000.0:
 			await get_tree().process_frame
-		if _answer.is_empty() or _player.dying:
+		if _answer.is_empty() or _player.dying or _player.in_match:
 			hud.toast("The grate will not move", Color("F2776B"))
 			hud.cover(false)
 			busy = false
 			return
-	if not _player.dying:
+	if not _player.dying and not _player.in_match:
 		await _land(i, down)
 	hud.cover(false)
 	busy = false

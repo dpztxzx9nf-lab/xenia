@@ -312,6 +312,9 @@ func _enter(bout: Dictionary) -> void:
 	var pack: Variant = host.hud.get("kit") if host.get("hud") else null
 	if is_instance_valid(pack) and pack.is_open():
 		pack._close_pack()
+	var drone: Node = host.get_node_or_null(^"AerialGear")
+	if drone and drone.piloting():
+		drone.recall()  # Their gun is away while they fly it.
 	_get_out()
 	_put_away()
 	hud.tell("Nobody loses anything in here. Hold %s to give up." % host._key_name(), Hud.MUTED)

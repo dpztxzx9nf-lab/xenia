@@ -313,6 +313,21 @@ func _check_near() -> void:
 	ok("all of them can be killed, and then it is gone", not hordes.bands.has(slot) and fell == 18, fell)
 	p.player.set_physics_process(true)
 	_quiet()
+	await _check_far_cost()
+
+
+func _check_far_cost() -> void:
+	var road := roads.line(&"bay_highway")
+	await stand(roads.point(road["first"] + 170))
+	on_road(&"bay_highway", 200, -1, Hordes.MOST)
+	await ticks(60)
+	var view: View = p.horde_view
+	var began := Time.get_ticks_usec()
+	for i in 200:
+		view._process(1.0 / 60.0)
+	var each := (Time.get_ticks_usec() - began) / 200.0
+	ok("a crowd far off costs next to nothing", view._crowds[0].visible and view._crowds[0].multimesh.visible_instance_count == Hordes.MOST and each < 250.0, "%d us a frame" % each)
+	_quiet()
 
 
 func _middle() -> Vector2:

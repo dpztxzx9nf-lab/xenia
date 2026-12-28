@@ -25,6 +25,8 @@ var _crowds: Array[MultiMeshInstance3D] = []
 var _voices: Array[AudioStreamPlayer3D] = []
 var _at: Dictionary[int, Vector2] = {}
 var _heading: Dictionary[int, float] = {}
+var _ground: Dictionary[int, PackedFloat32Array] = {}  # Under the middle, and then under each of them.
+var _next := 0
 var _known: Dictionary[int, bool] = {}
 
 
@@ -92,13 +94,15 @@ func _process(delta: float) -> void:
 func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 	var told := Vector2(each[1], each[2])
 	var at: Vector2 = _at.get(slot, told)
+	var anew := not _at.has(slot) or at.distance_to(told) >= JUMPS
 	var ease_in := 1.0 - exp(-EASES * delta)
 	at = at.lerp(told, ease_in) if at.distance_to(told) < JUMPS else told
 	_at[slot] = at
 	_heading[slot] = lerp_angle(_heading.get(slot, each[3]), each[3], ease_in)
 	var gap := here.distance_to(at)
 	_tell(slot, each, here, gap)
-	var middle := zone.to_global(Vector3(at.x, Places.height_at(at.x, at.y), at.y))
+	var ground := _feel(slot, at, Vector2.from_angle(_heading[slot]), anew)
+	var middle := zone.to_global(Vector3(at.x, ground[0], at.y))
 	if slot < _voices.size():
 		var voice := _voices[slot]
 		voice.global_position = middle + Vector3.UP * 1.5
@@ -120,12 +124,25 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 		var spot := Hordes.place_of(at, head, i)
 		if spot.distance_to(here) < NEAREST or shown >= Hordes.MOST:
 			continue
-		var ground := Places.height_at(spot.x, spot.y)
 		var turn := Basis(Vector3.UP, atan2(-head.x, -head.y) + sin(i * 7.7) * 0.25).scaled(Vector3.ONE * (0.94 + fmod(i * 0.173, 0.12)))
-		crowd.multimesh.set_instance_transform(shown, Transform3D(turn, zone.to_global(Vector3(spot.x, ground, spot.y)) - middle))
+		crowd.multimesh.set_instance_transform(shown, Transform3D(turn, zone.to_global(Vector3(spot.x, ground[i + 1], spot.y)) - middle))
 		crowd.multimesh.set_instance_custom_data(shown, Color(fmod(i * 0.618, 1.0), float(each[6]), 0.85 + fmod(i * 0.29, 0.3), 0.0))
 		shown += 1
 	crowd.multimesh.visible_instance_count = shown
+
+
+## The land is dear to ask, and they are slow: two of them a frame are enough.
+func _feel(slot: int, at: Vector2, head: Vector2, anew: bool) -> PackedFloat32Array:
+	var ground: PackedFloat32Array = _ground.get(slot, PackedFloat32Array())
+	anew = anew or ground.is_empty()
+	ground.resize(Hordes.MOST + 1)
+	for n in (ground.size() if anew else 2):
+		_next = (_next + 1) % ground.size()
+		var i := n if anew else _next
+		var spot := at if i == 0 else Hordes.place_of(at, head, i - 1)
+		ground[i] = Places.height_at(spot.x, spot.y)
+	_ground[slot] = ground
+	return ground
 
 
 ## Said once for each time that one comes near.

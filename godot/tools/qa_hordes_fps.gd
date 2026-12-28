@@ -49,7 +49,7 @@ func _ready() -> void:
 	await _measure("%d of them, the first ones real, %d m off" % [Hordes.MOST, _gap()])
 	for i in 60 * 12:
 		await ticks(1)
-		if _gap() < 14.0:
+		if _gap() < 18.0:
 			break
 	_face(p.hordes.row(slot)["at"])
 	await _measure("the same %d m off" % _gap())

@@ -1,0 +1,76 @@
+name: Publish macOS download
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-macos-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.8-stable
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    outputs:
+      signing: ${{ steps.secrets.outputs.signing }}
+    steps:
+      - name: Look for the Apple signing secrets
+        id: secrets
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          missing=""
+          for name in APPLE_CERT_P12_BASE64 APPLE_CERT_PASSWORD APPLE_TEAM_ID APPLE_API_KEY_P8_BASE64 APPLE_API_KEY_ID APPLE_API_ISSUER_ID; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Signed Mac build skipped::Not set yet:$missing"
+            echo "signing=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "signing=true" >> "$GITHUB_OUTPUT"
+          fi
+  publish:
+    needs: ready
+    # Only main is published, also when the workflow is started by hand.
+    if: needs.ready.outputs.signing == 'true' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'  # Older Go makes programs that macOS 26 refuses to start.
+      - name: Compile and test universal macOS launcher
+        run: ./scripts/macos-updater/build.sh "$RUNNER_TEMP/xenia-macos-launcher" --run-tests
+      - name: Cache Godot 4.8 and its export templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/xenia-godot/macos
+          key: godot-${{ env.GODOT_VERSION }}-macos-with-templates
+      - name: Install Godot 4.8
+        run: ./scripts/macos-updater/install-godot.sh
+      - name: Sign, notarize and publish the Mac download
+        env:
+          XENIA_MACOS_LAUNCHER: ${{ runner.temp }}/xenia-macos-launcher/Xenia
+          XENIA_MACOS_ICON: ${{ runner.temp }}/xenia-macos-launcher/Xenia.icns
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          XENIA_UPDATE_SIGNING_KEY: ${{ secrets.XENIA_UPDATE_SIGNING_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          XENIA_PRIVATE_TERMS_JSON: ${{ secrets.XENIA_PRIVATE_TERMS_JSON }}
+        run: python3 scripts/publish-macos.py --notarized

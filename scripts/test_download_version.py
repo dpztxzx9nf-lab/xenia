@@ -66,7 +66,7 @@ class DownloadVersionTests(unittest.TestCase):
                 publisher.render_download_page(bad)
 
     def test_page_aliases_validated_before_write(self):
-        with patch.object(publisher, "s3", side_effect=[(200, PAGE.encode()), (200, b"missing")]) as request:
+        with patch.object(publisher, "s3_versioned", side_effect=[(200, PAGE.encode(), '"1"'), (200, b"missing", '"1"')]) as request:
             with self.assertRaises(ValueError):
                 publisher.point_pages(published_tree="11223344" + "0" * 32)
             self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
@@ -89,10 +89,33 @@ class DownloadVersionTests(unittest.TestCase):
 
     def test_unchanged_pages_not_reuploaded(self):
         page = publisher.render_download_page(PAGE).encode()
-        with patch.object(publisher, "s3", return_value=(200, page)) as request:
+        with patch.object(publisher, "s3_versioned", return_value=(200, page, '"1"')) as request:
             publisher.point_pages(published_tree="11223344" + "0" * 32)
             self.assertEqual(request.call_count, len(publisher.PAGE_KEYS))
             self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_page_changed_meanwhile_is_reread(self):
+        # The Mac publisher edits the page between this publisher's read and write.
+        pages = {key: [PAGE, 1] for key in publisher.PAGE_KEYS}
+        raced = []
+
+        def store(method, key, body=b"", *_, if_match=None):
+            page = pages[key]
+            if method == "GET":
+                return 200, page[0].encode(), str(page[1])
+            if key not in raced:
+                raced.append(key)
+                page[:] = [page[0] + "<p>mac button</p>", page[1] + 1]
+            if if_match != str(page[1]):
+                return 412, b"", None
+            page[:] = [body.decode(), page[1] + 1]
+            return 200, b"", None
+
+        with patch.object(publisher, "s3_versioned", side_effect=store):
+            publisher.point_pages(NEW, "55667788" + "0" * 32)
+        for page, _ in pages.values():
+            self.assertIn(NEW, page)
+            self.assertIn("<p>mac button</p>", page)
 
 
 if __name__ == "__main__":

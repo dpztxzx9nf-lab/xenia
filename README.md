@@ -27,12 +27,12 @@ Download Xenia only from this page's download button. The first launch installs 
 
 ### Mac (Apple Silicon & Intel)
 
-1. Click **Download for Mac (Apple Silicon & Intel)** on the download page and save the zip.
-2. Open the zip and move **Xenia.app** to Applications.
-3. First launch on Mac: right-click Xenia.app → Open (or System Settings → Privacy & Security → Open Anyway).
+1. Click **Download for Mac (Apple Silicon & Intel)** on the download page and open the file.
+2. Drag **Xenia.app** to Applications.
+3. Open **Xenia.app**. The `.dmg` download is signed and notarized by Apple, so it opens like any other app. If you have an older `.zip` download, right-click Xenia.app → Open the first time (or System Settings → Privacy & Security → Open Anyway).
 4. In the lobby, click **PLAY** to join the shared world.
 
-The Mac build is universal, so the same download runs on Apple Silicon and Intel Macs. Download Xenia only from this page's download button. The first launch installs the game for your Mac user account. Keep launching the same **Xenia.app**; it checks for and verifies signed updates automatically before starting the game, and can play the last verified version if the update service is unavailable. No administrator access is required.
+The Mac build is universal, so the same download runs on Apple Silicon and Intel Macs. It needs macOS 11 or later. Download Xenia only from this page's download button. The first launch installs the game for your Mac user account. Keep launching the same **Xenia.app**; it checks for and verifies signed updates automatically before starting the game, and can play the last verified version if the update service is unavailable. No administrator access is required.
 
 <details>
 <summary>For developers</summary>

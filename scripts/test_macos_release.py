@@ -5,8 +5,10 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from macos_release import create_macos_packages, verify_macos_manifest
+from macos_signing import pick_identity
 from release_package import digest, openssl, verify_manifest
 
 ROOT = Path(__file__).resolve().parent
@@ -80,6 +82,42 @@ class MacReleaseTests(unittest.TestCase):
         self.assertIn("automatic", updated)
         self.assertIn("last verified version offline", updated)
         self.assertNotIn("download the newest Mac zip", updated)
+
+    def test_download_page_moves_to_the_notarized_image(self):
+        page = (
+            '<style></style><a class="btn" href="https://dl.thinkcore.io/xenia/godot/Xenia-Windows-aabbccdd-11223344.zip" download>'
+            '<span>Download for Windows</span></a><ol></ol>'
+        )
+        zipped = publisher.render_macos_download(page, "Xenia-macOS-Launcher-aabbccdd-11223344.zip")
+        self.assertIn("Open Anyway", zipped)
+        image = "Xenia-macOS-aabbccdd-55667788.dmg"
+        updated = publisher.render_macos_download(zipped, image)
+        self.assertIn(f"{publisher.DOWNLOAD_BASE}{image}", updated)
+        self.assertIn("Signed and notarized by Apple", updated)
+        self.assertNotIn("Open Anyway", updated)
+        self.assertNotIn("Launcher-aabbccdd", updated)
+        self.assertIn("Xenia-Windows-aabbccdd-11223344.zip", updated)
+        self.assertEqual(publisher.render_macos_download(updated, image), updated)
+
+    def test_unsigned_build_never_replaces_a_notarized_one(self):
+        live = {"sequence": publisher.NOTARIZED_SEQUENCE + 101, "tree": "00000000"}
+        with patch.object(publisher, "release_ids", return_value=("aabbccdd", "1" * 40)), \
+                patch.object(publisher, "live_manifest", return_value=live), \
+                patch.object(publisher, "export_game") as export, \
+                patch.object(publisher.publisher, "s3", return_value=(404, b"")) as request:
+            publisher.main()
+        export.assert_not_called()
+        self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
+
+    def test_identity_must_belong_to_the_team(self):
+        listing = (
+            f'  1) {"A" * 40} "Apple Development: Someone (TEAM000001)"\n'
+            f'  2) {"B" * 40} "Developer ID Application: Other (TEAM000002)"\n'
+            f'  3) {"C" * 40} "Developer ID Application: Studio (Games) (TEAM000001)"\n'
+        )
+        self.assertEqual(pick_identity(listing, "TEAM000001"), "C" * 40)
+        with self.assertRaises(SystemExit):
+            pick_identity(listing, "TEAM000003")
 
 
 if __name__ == "__main__":

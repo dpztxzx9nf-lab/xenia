@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Export the universal macOS build (Apple Silicon + Intel) and publish it beside the Windows download.
 
-Runs after the Windows publisher on every push to main. The macOS preset is written here at
-export time because export_presets.cfg is not tracked. Godot's built-in ad-hoc signing runs on
-Linux, so the exported Xenia.app carries an ad-hoc signature for both architectures.
+  publish-macos.py              ad-hoc signed zip, made on Linux after the Windows publisher
+  publish-macos.py --notarized  Developer ID signed and notarized disk image, made on a Mac
+
+The first signed release retires the ad-hoc one for good: from then on the plain mode does
+nothing, so a player on a signed build is never moved back to an unsigned one.
+
+The macOS preset is written here at export time because export_presets.cfg is not tracked.
 """
+import hashlib
 import importlib.util
 import os
 import re
@@ -24,20 +29,31 @@ _spec.loader.exec_module(publisher)
 from release_package import verify_manifest, digest, LATEST_KEY  # noqa: E402
 from macos_release import (  # noqa: E402
     LATEST_KEY as MAC_LATEST_KEY,
+    create_launcher_app,
     create_macos_packages,
     verify_macos_manifest,
 )
+from macos_signing import Signer, make_disk_image  # noqa: E402
 from private_terms import contains_private_term, private_patterns  # noqa: E402
 
 ROOT = publisher.ROOT
 GODOT = publisher.GODOT
 DOWNLOAD_BASE = publisher.DOWNLOAD_BASE
 MARKER = "xenia/godot/published-macos.txt"
+NOTARIZED_MARKER = "xenia/godot/published-macos-notarized.txt"
+# Installed launchers only accept a rising sequence. Notarized releases count from here, far
+# above the ad-hoc ones, which follow the Windows workflow's own run number.
+NOTARIZED_SEQUENCE = 1_000_000_000
+UPDATER = SCRIPTS / "macos-updater"
 PRESET_NAME = "macOS"
 APP_BINARY = "Xenia.app/Contents/MacOS/Xenia"
 APP_PACK = "Xenia.app/Contents/Resources/Xenia.pck"
 APP_SIGNATURE = "Xenia.app/Contents/_CodeSignature/CodeResources"
 MAC_ZIP = re.compile(r"Xenia-macOS-Launcher-([a-f0-9]{8})-([a-f0-9]{8})(?:-[A-Za-z0-9]+)?\.zip")
+MAC_DMG = re.compile(r"Xenia-macOS-([a-f0-9]{8})-([a-f0-9]{8})\.dmg")
+DMG_NOTE = ("Signed and notarized by Apple. "
+            "Xenia.app checks for and verifies signed updates automatically on launch, "
+            "and can play the last verified version offline. No administrator access is required.")
 MAC_NOTE = ("First launch on Mac: right-click Xenia.app &rarr; Open "
             "(or System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway). "
             "Xenia.app checks for and verifies signed updates automatically on launch, "
@@ -142,8 +158,12 @@ def scan(zip_path: Path):
     publisher.scan_pack(pack)
 
 
+def mac_note(filename):
+    return DMG_NOTE if MAC_DMG.fullmatch(filename) else MAC_NOTE
+
+
 def mac_block(filename):
-    version = MAC_ZIP.fullmatch(filename)
+    version = MAC_DMG.fullmatch(filename) or MAC_ZIP.fullmatch(filename)
     if version is None:
         raise ValueError("macOS archive lacks a valid version")
     return (
@@ -154,7 +174,7 @@ def mac_block(filename):
         '<small class="mac-version" style="display:block;font-size:.55em;font-weight:650;'
         f'letter-spacing:.08em;margin-top:.35em">Version {version.group(1).upper()}</small></span>\n'
         '    </a>\n'
-        f'    <p class="mac-note">{MAC_NOTE}</p>\n'
+        f'    <p class="mac-note">{mac_note(filename)}</p>\n'
         '    </div>'
     )
 
@@ -165,10 +185,12 @@ MAC_CHOICE = re.compile(r'<div class="mac-choice">.*?</div>', re.DOTALL)
 def render_macos_download(text, filename):
     """Add or refresh the Mac button beside the Windows button; leave the Windows button alone."""
     block = mac_block(filename)
+    how = ('open it, and drag <span class="key">Xenia.app</span> onto Applications. ' if MAC_DMG.fullmatch(filename)
+           else 'open the zip, and move <span class="key">Xenia.app</span> to Applications. ')
     mac_step = ('<li class="mac-step">On a Mac, click <span class="key">Download for Mac (Apple Silicon &amp; Intel)</span>, '
-                'open the zip, and move <span class="key">Xenia.app</span> to Applications. '
+                + how +
                 'Keep launching that same app; it checks for and verifies signed updates automatically. '
-                + MAC_NOTE + '</li>')
+                + mac_note(filename) + '</li>')
     if MAC_CHOICE.search(text):
         updated, count = MAC_CHOICE.subn(lambda _: block, text)
         if count != 1:
@@ -201,19 +223,7 @@ def render_macos_download(text, filename):
 
 
 def point_pages(filename):
-    updates = []
-    for key in publisher.PAGE_KEYS:
-        status, body = publisher.s3("GET", key)
-        if status != 200:
-            raise SystemExit(f"download page missing: {key}")
-        text = body.decode()
-        updated = render_macos_download(text, filename)
-        if updated != text:
-            updates.append((key, updated.encode()))
-    for key, body in updates:
-        publisher.s3("PUT", key, body, "text/html; charset=utf-8", "no-cache, max-age=0, must-revalidate")
-        print("updated page", key)
-    if not updates:
+    if not publisher.update_pages(lambda text: render_macos_download(text, filename)):
         print("macOS download button already current")
 
 
@@ -244,12 +254,105 @@ def extract_game_app(archive: Path, dest: Path):
     return app
 
 
+def launcher_parts():
+    launcher = Path(os.environ["XENIA_MACOS_LAUNCHER"])
+    icon = Path(os.environ.get("XENIA_MACOS_ICON", launcher.with_name("Xenia.icns")))
+    if not launcher.is_file() or not icon.is_file():
+        raise SystemExit("universal macOS launcher artifacts missing")
+    launcher_bytes = launcher.read_bytes()
+    if launcher_bytes[:4] != b"\xca\xfe\xba\xbe":
+        raise SystemExit("macOS launcher is not a universal binary")
+    if contains_private_term(launcher_bytes, private_patterns()):
+        raise SystemExit("macOS launcher blocked by privacy scan")
+    return launcher, icon
+
+
+def export_game(version, tree, out, check):
+    """Export the game, pass the zip to check(), and return the extracted app."""
+    publisher.stamp_release_version(version)
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    write_preset()
+    publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--import"])
+    exported = out / f"Xenia-macOS-game-{version}-{tree[:8]}.zip"
+    publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--export-release", PRESET_NAME, str(exported)])
+    if not exported.exists():
+        raise SystemExit("export did not write the macOS zip")
+    check(exported)
+    return extract_game_app(exported, out / "game")
+
+
+def package_notarized(signer, game_app, launcher, icon, out, version, build, sequence, signing_key, **trust):
+    """Sign, notarize and staple the game, the launcher that carries it, and the disk image, in that order.
+
+    Each layer seals the one inside it, so a ticket has to be stapled before the next layer is made.
+    """
+    signer.sign_app(game_app, UPDATER / "game.entitlements")
+    # Prove the game still starts under the hardened runtime before Apple or a player sees it.
+    publisher.run([str(game_app / "Contents" / "MacOS" / "Xenia"), "--headless", "--quit-after", "2"])
+    signer.notarize_app(game_app)
+    raw, app, envelope = create_launcher_app(
+        game_app, launcher, icon, UPDATER / "Info.plist", out, version, build, sequence, signing_key, **trust
+    )
+    signer.sign_app(app)
+    signer.notarize_app(app)
+    image = make_disk_image(app, out / f"Xenia-macOS-{version}-{build}.dmg")
+    signer.sign_image(image)
+    signer.notarize_image(image)
+    return raw, image, envelope
+
+
+def publish_notarized():
+    version, tree = release_ids()
+    status, marker = publisher.s3("GET", NOTARIZED_MARKER)
+    published = marker.decode().split() if status == 200 else []
+    if len(published) == 2 and published[0] == tree and MAC_DMG.fullmatch(published[1]):
+        point_pages(published[1])
+        print("notarized macOS download already matches this game")
+        return
+    run, attempt = int(os.environ["GITHUB_RUN_NUMBER"]), int(os.environ["GITHUB_RUN_ATTEMPT"])
+    if attempt > 99:
+        raise SystemExit("too many attempts of one workflow run")
+    sequence = NOTARIZED_SEQUENCE + run * 100 + attempt
+    latest_mac = live_manifest()
+    if latest_mac and sequence <= latest_mac["sequence"]:
+        raise SystemExit("stale macOS release workflow refused")
+    # Signatures carry a timestamp, so a retry never makes the same bytes. Name each try by itself.
+    build = hashlib.sha256(f"{tree}:{sequence}".encode()).hexdigest()[:8]
+    launcher, icon = launcher_parts()
+    out = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "xenia-publish-macos"
+    game_app = export_game(version, tree, out, scan)
+    with Signer.developer_id() as signer:
+        raw, image, envelope = package_notarized(
+            signer, game_app, launcher, icon, out, version, build, sequence,
+            os.environ["XENIA_UPDATE_SIGNING_KEY"].encode("utf-8"),
+        )
+    publisher.put_immutable(raw)
+    publisher.put_immutable(image, "application/x-apple-diskimage")
+    publisher.s3("PUT", MAC_LATEST_KEY, envelope, "application/octet-stream", "no-cache, max-age=0, must-revalidate")
+    point_pages(image.name)
+    publisher.s3("PUT", NOTARIZED_MARKER, f"{tree}\n{image.name}\n".encode(), "text/plain")
+    print("published", image.name, digest(image))
+    print("signed macOS game update", raw.name, digest(raw))
+
+
+def notarized_live(manifest):
+    return bool(manifest) and manifest["sequence"] > NOTARIZED_SEQUENCE
+
+
+def live_manifest():
+    status, body = publisher.s3("GET", MAC_LATEST_KEY)
+    return verify_macos_manifest(body) if status == 200 else None
+
+
 def main():
     version, tree = release_ids()
     status, marker = publisher.s3("GET", MARKER)
     published = marker.decode().split() if status == 200 else []
-    manifest_status, manifest_body = publisher.s3("GET", MAC_LATEST_KEY)
-    latest_mac = verify_macos_manifest(manifest_body) if manifest_status == 200 else None
+    latest_mac = live_manifest()
+    if notarized_live(latest_mac):
+        print("a notarized macOS release is live; leaving it to the macOS workflow")
+        return
     if (
         latest_mac
         and latest_mac["tree"] == tree[:8]
@@ -265,29 +368,10 @@ def main():
     if latest_mac and sequence <= latest_mac["sequence"]:
         raise SystemExit("stale macOS release workflow refused")
     signing_key = os.environ["XENIA_UPDATE_SIGNING_KEY"].encode("utf-8")
-    launcher = Path(os.environ["XENIA_MACOS_LAUNCHER"])
-    icon = Path(os.environ.get("XENIA_MACOS_ICON", launcher.with_name("Xenia.icns")))
-    plist = Path(__file__).with_name("macos-updater") / "Info.plist"
-    if not launcher.is_file() or not icon.is_file():
-        raise SystemExit("universal macOS launcher artifacts missing")
-    launcher_bytes = launcher.read_bytes()
-    if launcher_bytes[:4] != b"\xca\xfe\xba\xbe":
-        raise SystemExit("macOS launcher is not a universal binary")
-    if contains_private_term(launcher_bytes, private_patterns()):
-        raise SystemExit("macOS launcher blocked by privacy scan")
-
-    publisher.stamp_release_version(version)
+    launcher, icon = launcher_parts()
+    plist = UPDATER / "Info.plist"
     out = Path("/tmp/xenia-publish-macos")
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    write_preset()
-    publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--import"])
-    exported = out / f"Xenia-macOS-game-{version}-{tree[:8]}.zip"
-    publisher.run([GODOT, "--headless", "--path", str(ROOT / "godot"), "--export-release", PRESET_NAME, str(exported)])
-    if not exported.exists():
-        raise SystemExit("export did not write the macOS zip")
-    scan(exported)
-    game_app = extract_game_app(exported, out / "game")
+    game_app = export_game(version, tree, out, scan)
     raw, bundle, envelope = create_macos_packages(
         game_app, launcher, icon, plist, out, version, tree[:8], sequence, signing_key
     )
@@ -302,6 +386,9 @@ def main():
         filename = f"Xenia-macOS-Launcher-{version}-{tree[:8]}-{os.environ.get('GITHUB_RUN_ID', 'rebuild')}.zip"
         bundle = bundle.rename(bundle.with_name(filename))
         publisher.put_immutable(bundle)
+    if notarized_live(live_manifest()):
+        print("a notarized macOS release went live meanwhile; keeping it")
+        return
     publisher.s3("PUT", MAC_LATEST_KEY, envelope, "application/octet-stream", "no-cache, max-age=0, must-revalidate")
     point_pages(filename)
     publisher.s3("PUT", MARKER, f"{tree}\n{filename}\n".encode(), "text/plain")
@@ -310,4 +397,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--notarized"]:
+        publish_notarized()
+    elif sys.argv[1:]:
+        raise SystemExit("usage: publish-macos.py [--notarized]")
+    else:
+        main()

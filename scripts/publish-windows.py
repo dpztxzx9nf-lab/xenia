@@ -30,6 +30,12 @@ def godot_tree():
 
 
 def s3(method, key, body=b"", content_type=None, cache_control=None):
+    status, data, _ = s3_versioned(method, key, body, content_type, cache_control)
+    return status, data
+
+
+def s3_versioned(method, key, body=b"", content_type=None, cache_control=None, if_match=None):
+    """Like s3(), plus the object's ETag. With if_match, a PUT returns 412 if the object changed."""
     access = os.environ["R2_ACCESS_KEY_ID"]
     secret = os.environ["R2_SECRET_ACCESS_KEY"]
     account = os.environ["R2_ACCOUNT_ID"]
@@ -49,6 +55,8 @@ def s3(method, key, body=b"", content_type=None, cache_control=None):
         headers["content-type"] = content_type
     if cache_control:
         headers["cache-control"] = cache_control
+    if if_match:
+        headers["if-match"] = if_match
     signed = ";".join(sorted(headers))
     canonical_headers = "".join(f"{k}:{headers[k]}\n" for k in sorted(headers))
     canonical = "\n".join([method, canonical_uri, "", canonical_headers, signed, payload_hash])
@@ -74,10 +82,12 @@ def s3(method, key, body=b"", content_type=None, cache_control=None):
     )
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
-            return resp.status, resp.read()
+            return resp.status, resp.read(), resp.headers.get("ETag")
     except urllib.error.HTTPError as err:
         if method in {"GET", "HEAD"} and err.code == 404:
-            return 404, b""
+            return 404, b"", None
+        if if_match and err.code == 412:
+            return 412, b"", None
         raise
 
 
@@ -216,25 +226,44 @@ def render_download_page(text, filename=None, published_tree=None, auto_updates=
     return updated
 
 
-def point_pages(filename=None, published_tree=None, auto_updates=False):
-    updates = []
-    for key in PAGE_KEYS:
-        status, body = s3("GET", key)
+def update_pages(render):
+    """Apply render(text) to every public alias of the download page.
+
+    The Windows and Mac publishers run at the same time and share this page, so each write
+    only succeeds against the copy it was made from, and is redone if the other got in first.
+    """
+    def draft(key):
+        status, body, etag = s3_versioned("GET", key)
         if status != 200:
             raise SystemExit(f"download page missing: {key}")
         text = body.decode()
-        updated = render_download_page(text, filename, published_tree, auto_updates)
-        if updated != text:
-            updates.append((key, updated.encode()))
+        return text, render(text), etag
+
     # Validate every public alias before replacing either page.
-    for key, body in updates:
-        s3("PUT", key, body, "text/html; charset=utf-8", "no-cache, max-age=0, must-revalidate")
-        print("updated page", key)
-    if not updates:
+    drafts = [(key, *draft(key)) for key in PAGE_KEYS]
+    changed = False
+    for key, text, updated, etag in drafts:
+        for _ in range(5):
+            if updated == text:
+                break
+            status, _, _ = s3_versioned("PUT", key, updated.encode(), "text/html; charset=utf-8",
+                                        "no-cache, max-age=0, must-revalidate", if_match=etag)
+            if status != 412:
+                print("updated page", key)
+                changed = True
+                break
+            text, updated, etag = draft(key)
+        else:
+            raise SystemExit(f"download page kept changing: {key}")
+    return changed
+
+
+def point_pages(filename=None, published_tree=None, auto_updates=False):
+    if not update_pages(lambda text: render_download_page(text, filename, published_tree, auto_updates)):
         print("download button version already current")
 
 
-def put_immutable(path):
+def put_immutable(path, content_type="application/zip"):
     key = f"xenia/godot/{path.name}"
     status, _ = s3("HEAD", key)
     if status == 200:
@@ -242,7 +271,7 @@ def put_immutable(path):
         if hashlib.sha256(existing).hexdigest() != digest(path):
             raise SystemExit("immutable release filename already exists with different bytes")
         return
-    s3("PUT", key, path.read_bytes(), "application/zip", "public, max-age=31536000, immutable")
+    s3("PUT", key, path.read_bytes(), content_type, "public, max-age=31536000, immutable")
 
 
 def main():

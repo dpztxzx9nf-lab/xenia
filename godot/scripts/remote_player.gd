@@ -285,7 +285,7 @@ func _process(delta: float) -> void:
 	humanoid._process(delta)
 	if not _ledge.is_empty():
 		humanoid.warp_climb(_ledge, _ledge_phase)
-	_tick_steps(delta, b, grounded, crouching, sprinting)
+	_tick_steps(delta, b, grounded, crouching, sprinting, w < 1.0)
 	_tick_emote(delta, sprinting, raising)
 	_render_queued_shots(now)
 	refresh_tag()
@@ -373,7 +373,8 @@ func _render_shot(data: Dictionary) -> void:
 		humanoid.fire()
 	if _weapon != "" and _weapon != "chainsaw":
 		_audio.play_shot(_weapon)
-		WorldSfx.far_shots(global_position, false)
+		if _weapon != "crossbow":  # A string and a bolt do not carry.
+			WorldSfx.far_shots(global_position, false)
 	if not ends.is_empty():
 		var visual_ends: Array = []
 		for at in ends:
@@ -395,7 +396,7 @@ func _render_shot(data: Dictionary) -> void:
 
 
 # Their feet on the floor. A ladder, a seat or the water has no steps in it.
-func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool, sprinting: bool) -> void:
+func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool, sprinting: bool, moving: bool) -> void:
 	if WorldSfx.silent:
 		return
 	if pose.get("dn", false) == true or String(pose.get("mt", "")) != "":
@@ -410,6 +411,8 @@ func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool
 		_air_from = NAN
 		if fell > 0.35:
 			WorldSfx.other_land(global_position, sqrt(2.0 * 9.8 * fell), WorldSfx.ground_at(global_position))
+	if not moving:  # Drawn at their last known place until the next message.
+		return
 	var low: bool = crouching or pose.get("pr", false) == true
 	_walked = WorldSfx.walk(_walked, global_position, _smooth_stride.slide(Vector3.UP).length(), delta, low, sprinting)
 

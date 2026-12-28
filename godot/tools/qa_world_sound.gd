@@ -290,6 +290,20 @@ func _check_friend() -> void:
 		await _wait(0.05)
 	var heard := _read("friend_walks_past")
 	ok("a friend's steps are heard", heard[0] > -40.0, heard)
+	await _wait(1.0)
+	tap.clear_buffer()
+	await _wait(1.5)
+	heard = _read()
+	ok("one whose messages stopped coming does not walk on the spot", heard[0] < -70.0, heard)
+	friend.set_process(false)
+	friend.global_position = _from_eye(0, 0, 400)
+	var booms := {}
+	for kind: String in ["crossbow", "ak47"]:
+		WorldSfx._cue_ms.erase("far_shots")
+		friend._weapon = kind
+		friend._render_shot({"from": [0.0, 0.0, 0.0]})
+		booms[kind] = WorldSfx._cue_ms.has("far_shots")
+	ok("a friend's gun is heard from afar, a crossbow is not", booms == {"crossbow": false, "ak47": true}, booms)
 	friend.queue_free()
 	_hush(false)
 	ended += 1

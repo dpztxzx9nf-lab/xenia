@@ -286,7 +286,8 @@ func ammo_of(kind: String) -> String:
 	if Weapons.is_melee(kind):
 		return ""
 	if String(player.get("weapon")) == kind and player.has_method("ammo_text"):
-		return String(player.ammo_text())
+		# Only the numbers fit in a slot. The HUD says it is reloading where the slot's role stands.
+		return String(player.ammo_text()).trim_prefix("RELOAD").trim_prefix("FUEL").strip_edges()
 	var bags: Variant = player.get("_ammo")
 	if bags is Dictionary and bags.has(kind):
 		var bag: Dictionary = bags[kind]

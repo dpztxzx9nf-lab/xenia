@@ -330,14 +330,14 @@ func _process(delta: float) -> void:
 
 func _refresh(force: bool) -> void:
 	var view := bag.hotbar_view()
-	var key := str(bag.active) + str(bag.open) + str(view) + str(bag.tiles) + str(bag.room()) + str(bag.cash())
+	var key := str(bag.active) + str(bag.open) + str(view) + str(bag.tiles) + str(bag.room()) + str(bag.cash()) + str(player.get("_reloading") if player else false)
 	if not force and key == _paint:
 		return
 	_paint = key
 	for i in Bag.SLOTS:
 		var row: Dictionary = view[i]
 		_slot_key[i].text = str(i + 1)
-		_slot_role[i].text = String(row.get("role", ""))
+		_slot_role[i].text = "RELOADING" if i == bag.active and player and player.get("_reloading") == true else String(row.get("role", ""))
 		_slot_name[i].text = _short_hotbar(row)
 		_slot_ammo[i].text = String(row.get("ammo", ""))
 		_paint_tile(_slots[i], i == bag.active, int(row.get("rarity", 0)), String(row.get("label", "")) != "—")

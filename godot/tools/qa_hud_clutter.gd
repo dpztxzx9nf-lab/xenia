@@ -5,6 +5,7 @@ extends "res://tools/qa_core_loop.gd"
 ## Everything it saves goes into files of its own, which it removes again.
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
+const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
 
 
@@ -114,6 +115,7 @@ func _check_kit() -> void:
 	ok("the kit lies where the player fell", not kits.active_own().is_empty())
 	put(at + Vector3(60.0, 0.2, 0.0))
 	await get_tree().create_timer(0.5).timeout
+	await _check_crowding(at)
 	ok("its marker is up", kits.marked() and "YOUR KIT" in kits._mark._label.text, kits._mark._label.text)
 	kits._notice_left = 0.01
 	await get_tree().create_timer(0.5).timeout
@@ -132,6 +134,75 @@ func _check_kit() -> void:
 	put(at + Vector3(30.0, 0.2, 0.0))
 	await get_tree().create_timer(0.4).timeout
 	ok("picked up, it is gone", not kits.marked() and kits.active_own().is_empty() and "m4" in p.player.owned_weapons)
+
+
+## Markers in one direction, notes over a prompt, and words that have to fit in a slot.
+func _check_crowding(kit_at: Vector3) -> void:
+	face(p.zone.to_global(kit_at) - p.player.global_position)
+	var kits: Node = p.dropped_kits
+	var other: Control = p._run_view._mate
+	var camera := get_viewport().get_camera_3d()
+	other.point(camera, p.zone.to_global(kit_at) + Vector3.UP * 1.3, "CRATE  5457 m", Color.WHITE)
+	kits._point_mark()
+	ok("two markers in one direction keep their words apart", not other.words_rect().intersects(kits._mark.words_rect()), [other.words_rect(), kits._mark.words_rect()])
+	var block := Control.new()
+	block.size = Vector2(300, 80)
+	block.position = kits._mark.position - Vector2(150, 10)
+	block.set_meta(other.HUD_BLOCK, block.get_global_rect)
+	block.add_to_group(other.HUD_BLOCK)
+	p.squad_hud.add_child(block)
+	p.squad_hud.visible = true
+	kits._point_mark()
+	ok("and stay off the squad's plates", not p.squad_hud.visible or not kits._mark.words_rect().intersects(block.get_global_rect()), [kits._mark.words_rect(), block.get_global_rect()])
+	# Both at once, the one made first where the other would go.
+	other.point(camera, p.zone.to_global(kit_at) + Vector3.UP * 1.1, "CRATE  5457 m", Color.WHITE)
+	kits._point_mark()
+	ok("even when both have to make way", [other, kits._mark].all(func(mark: Control) -> bool: return not mark.words_rect().intersects(block.get_global_rect())) and not other.words_rect().intersects(kits._mark.words_rect()), [other.words_rect(), kits._mark.words_rect(), block.get_global_rect()])
+	block.free()
+	var window := get_window().size
+	get_window().size = Vector2i(1600, 900)
+	await ticks(2)
+	# Voices of its own, because the game's say anew in every frame what they want.
+	var voice: Node = LootHud.new()
+	var second: Node = LootHud.new()
+	p.add_child(voice)
+	p.add_child(second)
+	var layer: CanvasLayer = voice.Prompt.of(voice)
+	voice.offer("E", "START HOLDOUT GENERATOR")
+	second.offer("F", "A second prompt")
+	for n in 4:
+		voice.toast("Note %d" % n, Color.WHITE)
+	layer._process(0.016)
+	await get_tree().process_frame
+	layer._process(0.016)
+	await get_tree().process_frame
+	var column: Rect2 = layer._rows[0]["card"].get_parent().get_global_rect()
+	var up: Array = layer._notes.get_children().filter(func(card: Control) -> bool: return card.visible)
+	ok("notes never lie over a prompt", not up.is_empty() and up.all(func(card: Control) -> bool: return not card.get_global_rect().intersects(column)), [column, up.map(func(card: Control) -> Rect2: return card.get_global_rect())])
+	ok("and those without room wait their turn", layer._notes.get_child_count() == 4 and up.size() < 4, up.size())
+	await get_tree().create_timer(8.5).timeout
+	ok("until all have been read", layer._notes.get_child_count() == 0, layer._notes.get_child_count())
+	voice.free()
+	second.free()
+	get_window().size = window
+	p.player.equip_weapon("glock")
+	p.player._reloading = true
+	var text: String = _hud().bag.ammo_of("glock")
+	ok("a slot has room for the rounds while reloading", text.length() <= 9 and "/" in text, text)
+	p.player._reloading = false
+	var id: String = kits.active_own()["id"]
+	var here_now := here()
+	var row: Dictionary = kits._rows[id]
+	var mine: String = row["uid"]
+	row["uid"] = "someone_else"
+	row["owner"] = "someone_else"
+	put(kit_at + Vector3(0.5, 0.2, 0.0))
+	await ticks(20)
+	ok("somebody else's pack says that it is locked, and for how long", "locked for 10 min" in kits.hud.words, kits.hud.words)
+	row["uid"] = mine
+	row["owner"] = kits._owner_key()
+	put(here_now)
+	await get_tree().create_timer(0.5).timeout
 
 
 func _light() -> Node:

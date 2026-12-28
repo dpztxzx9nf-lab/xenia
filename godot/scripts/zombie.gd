@@ -86,6 +86,7 @@ const PROVOKED_FOR := 3.0
 const SLAM_RADIUS := 2.7
 const SLAM_SHOVE := 7.0
 const PATH_EVERY := 0.35
+const REPLICA_JUMP := 6.0  # Metres between two updates. Nothing on foot is that fast.
 const CORPSE_TIME := 5.0
 const SINK_TIME := 1.2  # The last of that, spent going under.
 const RAM_COUNTS := 900  # Milliseconds a vehicle's hit still counts, for the server's word to arrive.
@@ -998,6 +999,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_tick_entrance(delta)
 	if replica:
+		if global_position.distance_squared_to(target_position) > REPLICA_JUMP * REPLICA_JUMP:
+			# It came in again somewhere else. It did not run there.
+			global_position = target_position
+			reset_physics_interpolation()
 		global_position = global_position.lerp(target_position, 1.0 - exp(-14.0 * delta))
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-14.0 * delta))
 		_tick_howl(delta)

@@ -6,6 +6,7 @@ extends "res://tools/qa_open_world.gd"
 const Holdouts := preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
+const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Interior := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
@@ -40,6 +41,10 @@ func _ready() -> void:
 	await _check_waves()
 	await _check_crate()
 	await _check_exit()
+	for i in Sites.SITES.size():
+		await _check_open(i)
+	await _check_rescue()
+	await _check_ledger()
 	for i in range(Sites.SITES.size(), hold.site_count()):
 		await _check_post(i)
 	print("DONE fails=", fails)
@@ -154,6 +159,80 @@ func _check_exit() -> void:
 	ok("walking out of the POI resets the holdout", hold.phase == Holdouts.Phase.IDLE and hold.alive() == 0, [hold.phase, hold.alive()])
 	ok("exit leaves no crate behind", not hold.crate_at().is_finite())
 	ok("exit quiets the generator", not hold.flood_lit() and not hold.humming())
+
+
+## A place with buildings round the generator: nobody of any wave comes in inside one, and all of
+## them can walk to it.
+func _check_open(i: int) -> void:
+	var title := Sites.title_of(i)
+	var at := hold.generator_at(i)
+	p._open_ground(at + Vector3.UP * 0.12)
+	put(at + Vector3(0.4, 0.12, 1.3))
+	await ticks(20)
+	ok("%s: the holdout starts" % title, hold.start(i, at), hold.phase)
+	while hold.running():
+		if hold.phase == Holdouts.Phase.LIVE:
+			var walled := (hold.pack + hold.infected).filter(func(body: Node3D) -> bool: return not _in_open(body)).map(func(body: Node3D) -> Vector3: return p.zone.to_local(body.global_position) - at)
+			ok("%s: nobody of wave %d starts in a building" % [title, hold.wave], walled.is_empty(), walled)
+			if hold.wave == 4:
+				await _let_in(title)
+			hold.clear_wave()
+		await ticks(6)
+	ok("%s: it is held" % title, hold.phase == Holdouts.Phase.DONE, [hold.phase, hold.wave])
+	hold.reset()
+	await ticks(4)
+
+
+## Under the sky, with nothing solid in its body.
+func _in_open(body: Node3D) -> bool:
+	return Ways._ground(p.zone.to_local(body.global_position), p.zone).is_finite()
+
+
+## One that ends up in the ground or inside a wall comes in again.
+func _check_rescue() -> void:
+	var at := hold.generator_at(0)
+	p._open_ground(at + Vector3.UP * 0.12)
+	put(at + Vector3(0.4, 0.12, 1.3))
+	await ticks(20)
+	hold.start(0, at)
+	await ticks(4)
+	var lost: Node3D = hold.pack[0]
+	lost.set_physics_process(false)
+	lost.global_position = p.zone.to_global(at + Vector3(6.0, -4.0, 6.0))
+	var health: float = lost.health
+	var seconds := 0.0
+	while lost.global_position.y < p.zone.to_global(at).y - 1.0 and seconds < 20.0:
+		p.player.health = 100.0
+		await ticks(6)
+		seconds += 0.1
+	ok("one that nobody can get at comes in again", _in_open(lost) and seconds < 14.0, [seconds, p.zone.to_local(lost.global_position) - at])
+	ok("not beside the player, and no healthier", lost.global_position.distance_to(p.player.global_position) >= Ways.NOT_AT and lost.health == health, lost.global_position.distance_to(p.player.global_position))
+	lost.set_physics_process(true)
+
+
+## Playing alone, a kill in a wave is worth what any other is, and there are rounds between waves.
+func _check_ledger() -> void:
+	p.player.take_weapon("glock")
+	p.player._ammo["glock"] = {"mag": 0, "reserve": 0}
+	var scrap: int = p.trading.scrap
+	var career: int = Career.zombie_kills
+	var kills: int = p.player.kills
+	var skill: float = p.skill_trees.xp if "xp" in p.skill_trees else 0.0
+	var count := hold.pack.size()
+	for zombie: Node3D in hold.pack.duplicate():
+		p.player.match_hit.call(zombie, 60.0, Zombie.Zone.BODY)
+	await ticks(4)
+	ok("solo kills pay scrap", p.trading.scrap >= scrap + count * 2, p.trading.scrap - scrap)
+	ok("and count for the career", Career.zombie_kills == career + count and p.player.kills >= kills + count, Career.zombie_kills - career)
+	ok("and give skill XP", not "xp" in p.skill_trees or p.skill_trees.xp != skill)
+	ok("a cleared wave brings pistol rounds", p.player._ammo["glock"]["reserve"] == 51, p.player._ammo["glock"])
+	hold.reset()
+	p.player._ammo["glock"] = {"mag": 0, "reserve": 0}
+	p.player.health = 0.0
+	p.player.dying = true
+	p._go_home()
+	ok("who dies with an empty gun wakes up with a loaded pistol", p.player.weapon == "glock" and p.player._ammo["glock"]["mag"] == p.player.mag_capacity("glock") and p.player._ammo["glock"]["reserve"] >= 51, p.player._ammo["glock"])
+	await ticks(10)
 
 
 ## A checkpoint: it stands on the yard with room round it, the key starts it, every wave gets in

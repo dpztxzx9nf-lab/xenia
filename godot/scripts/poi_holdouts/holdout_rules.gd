@@ -10,6 +10,7 @@ extends RefCounted
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 
 const REACH := 3.2
 const HOLD_RANGE := 38.0
@@ -49,7 +50,7 @@ func start(i: int, spot: Vector3, slack := 0.0) -> bool:
 		return false
 	if _flat(spot, Sites.stand_of(i)) > REACH + slack or absf(spot.y - Sites.stand_of(i).y) > 4.0:
 		return false
-	rows[i] = {"phase": Phase.LIVE, "wave": 0, "secs": 0.0, "due": [], "held": {}, "away": 0.0}
+	rows[i] = {"phase": Phase.LIVE, "wave": 0, "secs": 0.0, "due": [], "held": {}, "away": 0.0, "ways": Ways.new()}
 	_send_wave(i, 1, _spots)
 	return true
 
@@ -108,7 +109,7 @@ func adopt(told: Array) -> void:
 	for each: Array in checked(told):
 		if each[1] == Phase.DONE:
 			continue
-		var row := {"phase": each[1], "wave": each[2], "secs": each[4], "due": [], "held": {}, "away": 0.0}
+		var row := {"phase": each[1], "wave": each[2], "secs": each[4], "due": [], "held": {}, "away": 0.0, "ways": Ways.new()}
 		for id: int in each[5]:
 			if host._zombies.has(id):
 				row["held"][id] = host._zombies[id]
@@ -197,12 +198,14 @@ func _tend(i: int, step: float, spots: Array) -> void:
 		if host._zombies.size() < ROOM and host.hold_ready(row["due"][0][0]):
 			var next: Array = row["due"].pop_front()
 			var pack := _pack_near(at)
-			var zombie: CharacterBody3D = host.raise_held(next[0], next[1], pack)
+			var others: Array = row["held"].values().map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
+			var zombie: CharacterBody3D = host.raise_held(Ways.open(i, next[0], zone, others), next[1], pack)
 			host._packs[pack]["left"] += 1
 			row["held"][zombie.arena_id] = zombie
 			_brief(i, zombie)
 		return
 	if not row["held"].is_empty():
+		row["ways"].tend(step, i, row["held"].values(), spots, zone)
 		return
 	if row["wave"] >= WAVES:
 		row["phase"] = Phase.DONE

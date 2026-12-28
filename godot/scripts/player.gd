@@ -572,9 +572,9 @@ func resupply_world_ammo() -> void:
 	health = max_health
 
 
-## Two more magazines for the gun in hand, up to twice what it starts with. With a blade or
+## More magazines, two unless told otherwise, for the gun in hand, up to twice what it starts with. With a blade or
 ## nothing in hand they are for the emptiest gun carried. Says which gun, and how many.
-func add_ammo() -> Dictionary:
+func add_ammo(mags := 2) -> Dictionary:
 	var kind := weapon
 	if kind == "" or Weapons.is_melee(kind):
 		kind = "m4"
@@ -588,7 +588,7 @@ func add_ammo() -> Dictionary:
 	var gun: Dictionary = Weapons.spec(kind)
 	var bag: Dictionary = _ammo[kind]
 	var had := int(bag["reserve"])
-	bag["reserve"] = maxi(had, mini(had + int(gun["mag"]) * 2, int(gun["reserve"]) * 2))
+	bag["reserve"] = maxi(had, mini(had + int(gun["mag"]) * mags, int(gun["reserve"]) * 2))
 	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
 
 
@@ -602,6 +602,14 @@ func take_weapon(kind: String, tier := -1) -> void:
 	bag["mag"] = mag_capacity(kind)
 	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
 	equip_weapon(kind)
+
+
+## Never wakes up with nothing to shoot: a full magazine and the spare rounds it starts with.
+func ready_gun(kind: String) -> void:
+	_ensure_ammo(kind)
+	var bag: Dictionary = _ammo[kind]
+	bag["mag"] = maxi(int(bag["mag"]), mag_capacity(kind))
+	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
 
 
 ## Both say how much it did, which is nothing at full strength or when down.

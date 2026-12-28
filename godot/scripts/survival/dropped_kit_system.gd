@@ -221,7 +221,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	var who := _who()
 	var allowed := can_loot(pack.kit_id, who)
 	if not allowed:
-		hud.offer("", "Clan kit locked", GOLD)
+		var left := LOCK_SEC - (now() - int(_rows[pack.kit_id]["died"])) if _rows.has(pack.kit_id) else LOCK_SEC
+		hud.say("Someone else's pack  ·  locked for %d min" % maxi(1, ceili(left / 60.0)), LOCKED_TINT)
 		return
 	hud.offer(key, _prompt_for(pack, who), GOLD)
 	if pressed and not _asked.has(pack.kit_id):

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, ambient_light_disabled, fog_disabled;
 
-// The lining of the tunnel vaults. The strip lights are lines, so what they give each wall is
+// The lining of the Vault Hub. The strip lights are lines, so what they give each wall is
 // worked out here instead of with a lamp every few metres, and so is the glow of the amber lamps
 // at the gates. vault_lights.gd says which of them burn. Real lamps, a torch or a muzzle flash
 // come on top of that. UV is metres along the bore and round it, for the joints between
@@ -12,12 +12,12 @@ render_mode diffuse_lambert, specular_disabled, ambient_light_disabled, fog_disa
 uniform float joints = 1.0;
 
 // From 0 to 1, in the order of vault_sites.gd's strips() and beacons().
-uniform float strips[42];
-uniform float beacons[12];
+uniform float strips[24];
+uniform float beacons[20];
 uniform float mains = 1.0;  // How much of the hub's own light there is, for what bounces about.
 uniform float calm = 0.0;  // 1 holds the amber lamps steady.
 
-const float GATE_EVERY = 18.0;
+const float GATE_EVERY = 12.0;
 
 varying vec3 here;
 varying vec3 way;
@@ -87,15 +87,9 @@ void fragment() {
 	hall += line_of_light(here.xy, n.xy, vec2(-1.7, 6.2), abs(n.z)) * mix(strips[12 + first], strips[13 + first], part);
 	hall *= pools * mix(1.0, 0.72, smoothstep(24.0, 30.0, abs(here.z)));
 	hall *= 1.0 - smoothstep(4.25, 8.5, out_there);
-	int row = int(clamp(floor(here.z / GATE_EVERY + 0.5), -1.0, 1.0)) + 1;
-	float gate = float(row - 1) * GATE_EVERY;
+	int row = int(clamp(floor(here.z / GATE_EVERY + 0.5), -2.0, 2.0)) + 2;
+	float gate = float(row - 2) * GATE_EVERY;
 	int side = here.x > 0.0 ? 0 : 1;
-	float deep = clamp((out_there - 6.41) / 3.8, 0.0, 2.0);
-	int lamp = 24 + (row * 2 + side) * 3 + int(min(floor(deep), 1.0));
-	float bore = line_of_light(vec2(here.z - gate, here.y), n.zy, vec2(0.0, 3.4), abs(n.x)) * smoothstep(2.6, 5.4, out_there);
-	bore *= mix(strips[lamp], strips[lamp + 1], smoothstep(0.15, 0.85, fract(min(deep, 1.999)))) * (0.88 + 0.16 * cos(6.2832 * deep));
-	bore *= 1.0 - smoothstep(16.2, 17.2, out_there) * 0.45;
-	bore *= 1.0 - smoothstep(2.4, 4.5, abs(here.z - gate));
 	// The nearest amber lamp. They burn brighter once the hub is dark.
 	float post = here.z > gate ? 1.0 : 0.0;
 	vec3 gap = vec3((side == 0 ? 3.85 : -3.85), 3.12, gate + (post * 2.0 - 1.0) * 2.84) - here;
@@ -106,8 +100,8 @@ void fragment() {
 	// Corners are darker where little light bounces into them.
 	float corner = mix(0.72, 1.0, smoothstep(0.0, 0.9, here.y));
 	corner = flat_n.y > 0.9 ? 1.0 : corner;
-	vec3 lit = mix(vec3(0.16, 0.125, 0.08), vec3(0.33, 0.265, 0.175), max(mains, smoothstep(5.0, 7.0, out_there)));
-	lit += vec3(1.0, 0.90, 0.70) * hall * 1.14 + vec3(1.0, 0.84, 0.62) * bore * 1.18 + vec3(1.0, 0.46, 0.10) * amber * mix(3.0, 1.3, mains);
+	vec3 lit = mix(vec3(0.16, 0.125, 0.08), vec3(0.33, 0.265, 0.175), mains);
+	lit += vec3(1.0, 0.90, 0.70) * hall * 1.14 + vec3(1.0, 0.46, 0.10) * amber * mix(3.0, 1.3, mains);
 	ALBEDO = stone * 0.4;
 	EMISSION = stone * lit * corner;
 	ROUGHNESS = 1.0;

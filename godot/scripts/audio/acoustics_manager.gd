@@ -104,7 +104,7 @@ func classify_at(eye: Vector3) -> int:
 	roofed = false
 	walls = 0
 	buried = false
-	if _in_bunker(eye) or _in_tunnel(eye) or _in_drain(eye) or TransitSites.inside_market(_site_spot(eye)):
+	if _in_bunker(eye) or _in_tunnel(eye) or _in_drain(eye) or TransitSites.inside(_site_spot(eye)) >= 0:
 		buried = true
 		roofed = true
 		return Zone.UNDERGROUND

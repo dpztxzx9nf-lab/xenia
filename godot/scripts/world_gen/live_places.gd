@@ -76,7 +76,8 @@ const VEHICLES := {
 	"harbor_light": {"class": "pickup_truck", "spot": [&"kelp_bay_port", -10.0, 30.0], "yaw": 0.0, "label": "HARBOR OFFICE"},
 }
 
-## The doorsteps of the tunnel vaults, in the order of the regions. See vault_sites.gd.
+## Where the old travel posts stand, in the order of the regions. Only a server from before the
+## Vault Hub still has them.
 const WAYPOINTS: Array[Dictionary] = [
 	{"id": "town_hub", "region": HOME, "name": "HIGHWAY HUB", "spot": [&"main_street", 45.0, 30.0], "yaw": PI * 0.5, "start": true},
 	{"id": "pass_outpost", "region": PASS, "name": "TIMBER RIDGE", "spot": [&"timber_lodge", -24.0, 15.0], "yaw": -PI * 0.5, "start": false},

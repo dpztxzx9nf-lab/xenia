@@ -17,6 +17,7 @@ const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 
@@ -121,7 +122,7 @@ func _point_mark() -> void:
 	var here := zone.to_local(player.global_position)
 	var at: Vector3 = _mark_kit["at"]
 	var gap := here.distance_to(at)
-	if gap < MARK_FROM or Vaults.inside(here):
+	if gap < MARK_FROM or Vaults.inside(here) or Transit.inside(here) >= 0:
 		return
 	_mark.point(camera, zone.to_global(at) + Vector3.UP * 1.1, "YOUR KIT  %d m  ·  %d min" % [roundi(gap), minutes_left(_mark_kit)], GOLD)
 

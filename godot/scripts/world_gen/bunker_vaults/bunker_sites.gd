@@ -7,6 +7,7 @@ extends RefCounted
 ## lies square to the terrain's grid.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
 ## "at" is [pad, x, z] of the top of the stairs. All of them lie on level pads.
 const SITES: Array[Dictionary] = [
@@ -53,6 +54,9 @@ static func survey(field: WorldField) -> void:
 		var a := frame * Vector3(-STAIR_HALF, 0, 0)
 		var b := frame * Vector3(STAIR_HALF, 0, HOLE_LONG)
 		_holes.append(Rect2(Vector2(a.x, a.z), Vector2(b.x - a.x, b.z - a.z)).abs())
+	# The stations of the pod network have stairs like these.
+	Transit.survey()
+	_holes.append_array(Transit.holes())
 	_frames = frames
 
 

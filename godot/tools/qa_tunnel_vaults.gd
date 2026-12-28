@@ -1,18 +1,19 @@
 extends "res://tools/qa_open_world.gd"
-## The tunnel vaults, played alone with real input where a player gives it: everybody arrives in
-## the hub, every gate can be walked to and leads up to its own hatch and down again, the map
-## travels from the tunnels alone, a campfire is a camp, and whoever dies wakes up at their main
-## home, their camp or the hub. The server's side is asked with made-up messages.
+## The Vault Hub, played alone with real input where a player gives it: everybody arrives in it,
+## every bay can be walked to, its map shows the way and takes nobody anywhere, a campfire is a
+## camp, and whoever dies wakes up at their main home, their camp or the hub. The server's side is
+## asked with made-up messages. The rides themselves are in qa_tunnel_transit.gd.
 ## godot --headless --path godot res://tools/qa_tunnel_vaults.tscn -- --no-signin
-## Add --part=shape, arrive, walk, climb, travel, camp, wake, compass or server to run one part.
+## Add --part=shape, arrive, walk, map, camp, wake, compass or server to run one part.
 
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Bases := preload("res://scripts/world_gen/clan_bases.gd")
-const PARTS: Array[String] = ["shape", "arrive", "walk", "climb", "travel", "camp", "wake", "compass", "server"]
+const PARTS: Array[String] = ["shape", "arrive", "walk", "map", "camp", "wake", "compass", "server"]
 
 var v: Vaults
 
@@ -69,25 +70,6 @@ func to_hub(at := Vector3(0, 0.1, 4)) -> void:
 
 
 func _check_shape() -> void:
-	for i in Sites.STATIONS.size():
-		var row := Sites.STATIONS[i]
-		var titled: String = row["name"]
-		var point: Dictionary = p.Regions.waypoint_by_id(row["way"])
-		var out := Sites.exit_of(i)
-		ok("%s: the map's point is its doorstep" % titled, not point.is_empty() and (point["at"] as Vector2).distance_to(Vector2(out.x, out.z)) < 0.1)
-		var look := Vector3(-sin(point["yaw"]), 0, -cos(point["yaw"]))
-		ok("%s: and looks away from the doors" % titled, look.dot(Sites.hatch_of(i).basis.z) > 0.99)
-		var low := INF
-		var high := -INF
-		for x: float in [-3.0, 0.0, 3.0]:
-			for z: float in [-3.0, 0.0, 4.0]:
-				var at := Sites.hatch_of(i) * Vector3(x, 0, z)
-				low = minf(low, Places.height_at(at.x, at.z))
-				high = maxf(high, Places.height_at(at.x, at.z))
-		ok("%s: stands on level ground" % titled, high - low < 0.12, high - low)
-		ok("%s: off the road" % titled, Places.field().roads.gap_at(out.x, out.z) > 4.0)
-		ok("%s: no pack at the door" % titled, Places.packs().all(func(pack: Array) -> bool: return Vector2(pack[0] - out.x, pack[2] - out.z).length() > 20.0))
-		ok("%s: outside every clan yard" % titled, p.clan_bases.base_at(out) < 0)
 	for z in range(-30, 31, 5):
 		for x in range(-16, 17, 4):
 			var at := Sites.HUB + Vector3(x, 1, z)
@@ -113,9 +95,8 @@ func _check_walk() -> void:
 	for i in Sites.STATIONS.size():
 		await to_hub(Vector3(1.6, 0.1, 6.0))
 		var mouth := Sites.HUB + Vector3(1.6, 0, Sites.STATIONS[i]["gate"])
-		ok("walks up to the gate of %s" % Sites.STATIONS[i]["name"], await _walk_to(mouth) and await _walk_to(Sites.landing_of(i)), here() - Sites.HUB)
-		await _walk_to(Sites.ladder_of(i), 1.2)
-		ok("its hatch asks for the key", v.offered().contains(Sites.STATIONS[i]["name"]), v.offered())
+		ok("walks up to the bay of %s" % Sites.STATIONS[i]["name"], await _walk_to(mouth) and await _walk_to(Transit.bay_of(i, true) * Vector3(0, 0, -0.3)), here() - Sites.HUB)
+		ok("its pod asks for the key", p.tunnel_transit.offered().ends_with(Sites.STATIONS[i]["name"]), p.tunnel_transit.offered())
 	await to_hub()
 	face(Vector3.RIGHT)
 	Input.action_press("move_forward")
@@ -140,41 +121,24 @@ func _walk_to(goal: Vector3, near := 0.6) -> bool:
 	return Vector2(goal.x - here().x, goal.z - here().z).length() < near + 0.8
 
 
-func _check_climb() -> void:
-	for i in Sites.STATIONS.size():
-		var titled: String = Sites.STATIONS[i]["name"]
-		put(Sites.ladder_of(i) - Sites.gate_of(i).basis.z * 1.4 + Vector3.UP * 0.1)
+func _check_map() -> void:
+	for from: Vector3 in [town(40, 0), Sites.HUB + Vector3(0, 0.1, 4)]:
+		put(from)
 		await ticks(6)
-		await tap("interact")
-		ok("%s: the hatch swings" % titled, await settled(func() -> bool: return v.view.swung(i) > 0.2, 3.0))
-		ok("%s: up into the open" % titled, await settled(func() -> bool: return not v.busy and not v.inside()) and here().distance_to(Sites.exit_of(i)) < 1.0, here() - Sites.exit_of(i))
-		await ticks(20)
-		ok("%s: on solid ground with room to stand" % titled, p.player.is_on_floor() and here().distance_to(Sites.exit_of(i)) < 1.0, here() - Sites.exit_of(i))
-		clear_all()
-		put(Sites.doorstep_of(i) + Vector3.UP * 0.1)
-		await ticks(6)
-		ok("%s: its doors ask for the key" % titled, v.offered().contains("Down"), v.offered())
-		await tap("interact")
-		ok("%s: the doors swing" % titled, await settled(func() -> bool: return v.hatches[i].swung() > 0.2, 3.0))
-		ok("%s: and down again" % titled, await settled(func() -> bool: return not v.busy and v.inside()) and here().distance_to(Sites.landing_of(i)) < 1.0, here() - Sites.landing_of(i))
-
-
-func _check_travel() -> void:
-	put(town(40, 0))
+		var before := here()
+		ok("the map takes nobody anywhere", not p.can_travel("desert_pad"))
+		p.fast_travel("desert_pad")
+		await ticks(40)
+		ok("and asking for it does nothing", here().distance_to(before) < 1.0, here())
+	await to_hub()
+	var board: Array = Sites.BOARDS[0]
+	put(Sites.HUB + (Sites.stood(board[0], board[1]) * Vector3(0, 0, 1.4)).slide(Vector3.UP) + Vector3.UP * 0.1)
 	await ticks(6)
-	var from := here()
-	ok("the map cannot travel from the street", not p.can_travel("desert_pad"))
-	p.fast_travel("desert_pad")
-	await ticks(60)
-	ok("and asking for it does nothing", here().distance_to(from) < 1.0 and not v.busy, here())
-	await to_hub(Vector3(0, 0.1, Sites.TERMINALS[1] - 1.2))
-	ok("a terminal asks for the key", v.offered().contains("Map"), v.offered())
+	ok("the board on the wall asks for the key", v.offered().contains("Map"), v.offered())
 	await tap("interact")
 	ok("and opens the map", Boot.map_open)
-	ok("from where every station is open", Sites.STATIONS.all(func(row: Dictionary) -> bool: return p.can_travel(row["way"])))
-	p.fast_travel("desert_pad")
-	ok("which leads up to Red Mesa", await settled(func() -> bool: return not v.busy and not v.inside()) and here().distance_to(Sites.exit_of(3)) < 1.0, here())
-	ok("with the map put away", not Boot.map_open)
+	p._set_map_open(false)
+	await ticks(4)
 
 
 ## Turns until the ghost has room, as a player would.
@@ -260,11 +224,11 @@ func _check_wake() -> void:
 
 func _check_compass() -> void:
 	var hud: Node = p.field_hud
-	put(Sites.exit_of(0) + Vector3(10, 0.2, 0))
+	put(Transit.street_of(0) + Vector3(-3, 0.2, -6))
 	clear_all()
 	await ticks(40)
 	var signs := func() -> Array: return hud._marks.slice(0, hud._used).map(func(mark: RefCounted) -> int: return mark.sign)
-	ok("the compass shows the hatch near by", hud.Sign.HATCH in signs.call(), signs.call())
+	ok("the compass shows the pod station near by", hud.Sign.STATION in signs.call(), signs.call())
 	WorldStimuli.sound(WorldStimuli.Kind.GUNSHOT, p.player.global_position + Vector3(40, 0, 0), 75.0, p)
 	await ticks(20)
 	ok("and a shot that somebody else fired", hud.Sign.BLIP in signs.call())
@@ -300,18 +264,6 @@ func _check_server() -> void:
 	ok("an older game still arrives in the plaza", Vaults.spawn_for(rec).distance_to(Places.arrival(2)) < 0.1)
 	rec["vaults"] = true
 	ok("a new one arrives in the hub", Sites.inside(Vaults.spawn_for(rec)))
-	body.global_position = p.zone.to_global(town(0, 0))
-	theirs.handle(rec, {"i": 0, "down": true})
-	theirs.handle(rec, {"i": 0, "down": false})
-	ok("nobody climbs from the middle of the street", server._link.sent.is_empty())
-	body.global_position = p.zone.to_global(Sites.doorstep_of(0))
-	theirs.handle(rec, {"i": 0, "down": true})
-	ok("a hatch leads down", server._link.sent.size() == 1 and Sites.inside(p.zone.to_local(body.global_position)))
-	theirs.handle(rec, {"i": 4.0, "down": false})
-	ok("and up at any other", server._link.sent.size() == 2 and p.zone.to_local(body.global_position).distance_to(Sites.exit_of(4)) < 0.1)
-	for bad: Dictionary in [{}, {"i": "x", "down": true}, {"i": 99, "down": true}, {"i": NAN, "down": true}, {"i": -1, "down": false}, {"i": 0, "down": 1}]:
-		theirs.handle(rec, bad)
-	ok("nonsense is ignored", server._link.sent.size() == 2)
 	theirs.handle_home(rec, {"kind": "base", "i": 2})
 	ok("they wake up in the base they name", Vaults.spawn_for(rec).distance_to(Sites.yard_of(2, 2)) < 0.1)
 	var spot := Places.stand([&"camp", 24.0, 0.0])

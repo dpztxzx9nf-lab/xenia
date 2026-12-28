@@ -142,7 +142,7 @@ var _run: SupplyRun  # Only in the game that runs the world.
 var _run_clock := 0.0
 var _run_view: SupplyView
 var _waypoints: Waypoints
-var vaults: TunnelVaults  # Where everybody arrives, and how they get about.
+var vaults: TunnelVaults  # Where everybody arrives.
 var tunnel_transit: TunnelTransit  # Public pod rides between stations.
 var _runs_done := 0
 var _travel_wait := 0.0
@@ -271,7 +271,7 @@ func _ready() -> void:
 	_waypoints = Waypoints.new()
 	_waypoints.zone = zone
 	add_child(_waypoints)
-	# The hatches are the landmarks. The posts are for a server that has none.
+	# The pod stations are the landmarks. The posts are for a server that has none.
 	if not TunnelVaults.are_open():
 		_waypoints.build()
 	var saved := ConfigFile.new()
@@ -917,7 +917,12 @@ func _tick_skills() -> void:
 
 func _tick_place() -> void:
 	var here: Vector3 = zone.to_local(player.global_position)
-	zone.look_from(here.x, here.z)
+	# A pod under way needs the ground that it is going to, not the one that it left.
+	var ahead := tunnel_transit.ground_ahead() if tunnel_transit else Vector3.INF
+	if ahead.is_finite():
+		zone.look_from(ahead.x, ahead.z)
+	else:
+		zone.look_from(here.x, here.z)
 	_tick_lamps()
 
 
@@ -1801,6 +1806,9 @@ func _tick_ground() -> void:
 			var drop_spot: Vector2 = _drop_view.drop_map_spot()
 			if drop_spot.is_finite():
 				spots.append(drop_spot)
+	var ahead := tunnel_transit.ground_ahead() if tunnel_transit else Vector3.INF
+	if ahead.is_finite():
+		spots.append(Vector2(ahead.x, ahead.z))
 	if has_node(^"AerialGear"):
 		spots.append_array(get_node(^"AerialGear").solid_spots())
 	zone.hold_solid(spots)
@@ -2095,7 +2103,7 @@ func _tick_interact(delta: float) -> void:
 ## Everything else on foot that has a use for the key, most wanted first. Exactly one of them makes
 ## an offer, and a press goes to that one alone.
 func _tick_loot(free: bool, key: String, pressed: bool) -> void:
-	free = free and player.traversal == null and not vaults.busy
+	free = free and player.traversal == null and not tunnel_transit.busy
 	if _key_users.is_empty():
 		_list_key_users()
 	# An open screen keeps the key until it is shut.
@@ -2156,6 +2164,8 @@ func _seat_near() -> bool:
 
 func _add_to_state(st: Dictionary) -> void:
 	st["p"] = WorldNet.pack_vec3(player.global_position + _frame)
+	if tunnel_transit and tunnel_transit.busy:
+		st["p"] = WorldNet.pack_vec3(zone.to_global(tunnel_transit.shown_at()) + _frame)
 	if st.has("ml"):
 		for k in 3:
 			st["ml"][k] += _frame[k]
@@ -2897,20 +2907,18 @@ func _tick_waypoints(delta: float) -> void:
 	_run_view.announce("WAYPOINT UNLOCKED", String(point.get("name", "FAST TRAVEL")), SupplyView.HOME, "run_start")
 
 
-## Whether a click on the map would take the player there now: from the tunnels alone.
+## Whether a click on the map would take the player there now. Where the pods run they are the only
+## way, and nobody is moved by a map.
 func can_travel(id: String) -> bool:
 	if TunnelVaults.are_open():
-		return vaults != null and VaultSites.by_way(id) >= 0 and vaults.inside()
+		return false
 	return _waypoints != null and _waypoints.is_unlocked(id)
 
 
-## Clicked on the full map. It leads through the tunnel vaults. On a server without them it is
-## the old jump from post to post, and the server places the player.
+## Clicked on the full map, on a server without the Vault Hub: the old jump from post to post. The
+## server places the player.
 func fast_travel(id: String) -> void:
-	if player == null or zone == null or player.dying or _carrying() or _travel_wait > 0.0:
-		return
-	if TunnelVaults.are_open():
-		vaults.travel(id)
+	if player == null or zone == null or player.dying or _carrying() or _travel_wait > 0.0 or TunnelVaults.are_open():
 		return
 	if _waypoints == null or not _waypoints.is_unlocked(id):
 		if _run_view:

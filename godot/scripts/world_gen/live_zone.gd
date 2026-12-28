@@ -202,7 +202,7 @@ func ground_plane(x: float, z: float) -> Plane:
 ## Asphalt or paving, as a tyre feels it. Takes a place in the scene.
 func is_paved(at: Vector3) -> bool:
 	var spot := to_local(at)
-	if Bunkers.inside(spot) >= 0 or Drains.inside(spot) or Vaults.inside(spot) or Transit.inside_market(spot):
+	if Bunkers.inside(spot) >= 0 or Drains.inside(spot) or Vaults.inside(spot) or Transit.inside(spot) >= 0:
 		return true
 	if on_deck(Vector2(spot.x, spot.z)):
 		return true
@@ -252,7 +252,7 @@ func ground_kind(at: Vector3) -> String:
 	return "grass"
 
 
-## Where nothing hunts anybody: the plaza and the tunnel vaults.
+## Where nothing hunts anybody: the plaza, the Vault Hub and the Black Market's station.
 func in_camp(at: Vector3) -> bool:
 	var spot := to_local(at)
 	if Vaults.inside(spot) or Transit.inside_market(spot):

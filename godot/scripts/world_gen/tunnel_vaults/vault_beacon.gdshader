@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
-// The amber warning light on the vent stack of a vault hatch. Fog does not dim it and it grows
+// The light on the mast of a pod station. Fog does not dim it and it grows
 // with distance, so it shows from far across the country at night. Every beacon shares this.
 
 uniform vec4 tint : source_color = vec4(1.0, 0.50, 0.08, 1.0);

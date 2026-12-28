@@ -83,7 +83,7 @@ var _gens
 var _extract
 var bunkers: Node3D
 var drains: Node3D  # The tunnels under the street grates.
-var vaults: Node3D  # The hub that people arrive in, and its hatches.
+var vaults: Node3D  # The hub that people arrive in.
 var tunnel_transit: Node3D
 var shared: Node  # The bases, the dropped kits and the holdouts of everybody here.
 
@@ -803,8 +803,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 				bunkers.handle(data, rec["body"])
 		"ow_drain":
 			drains.handle(rec, data)
-		"ow_vault":
-			vaults.handle(rec, data)
 		"ow_transit":
 			tunnel_transit.handle(rec, data)
 		"ow_home":

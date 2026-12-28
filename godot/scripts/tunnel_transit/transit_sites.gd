@@ -1,145 +1,255 @@
 extends RefCounted
-## Public stations of the underground pod network. The game, the dedicated server and the
-## tests share this file. Player bases are never listed here and never get a terminal.
+## Where the pod network is and what shape it has. One bay in the Vault Hub for every public
+## stop, and under each of those places a station of its own: stairs down from the street, a
+## platform, and a bay with the pod back. The game, the dedicated server, the ground and the
+## tests all ask here, so they agree. Player bases are never on it.
 ##
-## Surface stations stand at public POIs. The Vault Hub terminal sits in the existing hub.
-## The Black Market is a sealed chamber under empty country, away from the hub, the drains
-## and every bunker.
+## A station has its own space: the top of its stairs is at the origin, on the ground, with +z the
+## way in and down. It is turned by quarter turns only, so the hole over its stairs lies square to
+## the terrain's grid. A bay has one too, the same in the hub and at every station: the middle of
+## its mouth is at the origin, on the platform, and +z leads down the tunnel.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Bases := preload("res://scripts/world_gen/clan_base_sites.gd")
 
-const REACH := 1.85
-const MARKET := Vector3(1750.0, 40.0, 260.0)
-const MARKET_RADIUS := 5.4
-const MARKET_RISE := 3.4
-## Between two gates: in front of one it would stand in the way out.
-const HUB_TERMINAL := Vector3(-2.7, 0.0, 12.9)
-## The pod stands behind the terminal, in the space of frame_of(): +z is the way out.
-const POD := Vector3(0.0, 0.0, -1.25)
-const POD_RADIUS := 0.95
-const POD_TALL := 2.55
-## Riders who arrive together step out side by side: across the way out, and along it.
-const SEATS: Array[Vector2] = [Vector2(0, 0), Vector2(1.1, 0), Vector2(-1.1, 0), Vector2(0.55, 1.1), Vector2(-0.55, 1.1), Vector2(1.65, 1.1), Vector2(-1.65, 1.1), Vector2(0, 2.1)]
-const SEAT_ROOM := 0.8
+const HUB_ID := "vault_hub"
+const HUB_NAME := "Vault Hub"
+## Names from before the stations were built, for a game that has not been updated yet.
+const FORMER := {"town_center": "main_town", "highway_depot": "main_town", "red_mesa_range": "red_mesa_airfield"}
 
-## Public stations only. `kind` is hub, surface or market.
-const STATIONS: Array[Dictionary] = [
-	{"id": "vault_hub", "name": "Tunnel Vault Hub", "kind": "hub"},
-	{"id": "town_center", "name": "Town Center", "kind": "surface", "pad": &"main_street", "at": Vector2(40.0, 22.0), "yaw": -90.0},
-	{"id": "highway_depot", "name": "Highway Depot", "kind": "surface", "pad": &"main_street", "at": Vector2(22.0, 48.0), "yaw": 180.0},
-	{"id": "red_mesa_range", "name": "Red Mesa Range", "kind": "surface", "pad": &"airfield", "at": Vector2(114.5, 70.0), "yaw": 0.0},
-	{"id": "canyon_outpost", "name": "Canyon Outpost", "kind": "surface", "pad": &"airfield", "at": Vector2(-208.0, 28.0), "yaw": 90.0},
-	{"id": "black_market", "name": "Black Market Station", "kind": "market"},
-]
+# A station.
+const DEPTH := 7.6  # The platform, under the ground.
+const TALL := 4.6  # From the platform to its ceiling.
+const RUN := 12.8  # How far the stairs go in.
+const STAIR_HALF := 1.6
+const HOLE_LONG := 6.0  # From here on the stairs are roofed by the ground itself.
+const HALL := Rect2(-5.0, RUN, 10.0, 9.0)  # The platform, by x and z.
+const HEADROOM := 2.9  # Someone under the ground is at least this far down.
+const REACH := 80.0  # All of a station is this near to the middle of its platform, on the flat.
+
+# A bay.
+const TUBE := 2.5  # Its radius, as the gates of the hub are bored.
+const TUBE_RISE := 1.15  # The middle of the bore over the platform.
+const SCREEN := 0.75  # The glass wall on either side of the pod.
+const POD := 4.4  # The middle of the pod that waits here.
+const POD_LONG := 3.1  # From its middle to either end.
+const POD_HALF := 1.22
+const POD_TALL := 2.42
+const BAY_LIT := 1 << 13  # The layer of what the lamps of the bays shine on.
+const TUNNEL := 60.0  # As much of the tunnel as is there while nobody rides.
+const CRUISE := 40.0  # Where a pod has reached its speed, and where one begins to slow down.
+
+const BOARD := 2.4  # From the pod's doors.
+## Where riders stand who come in together: across the pod, and from its middle on to the far end.
+const SEATS: Array[Vector2] = [Vector2(0, 0), Vector2(0, -0.9), Vector2(0, 0.9), Vector2(0, -1.75), Vector2(0, 1.75), Vector2(0, -2.55), Vector2(0, 2.55)]
+const SEAT_ROOM := 0.7
+
+static var _frames: Array[Transform3D] = []
+static var _inverses: Array[Transform3D] = []
 
 
+static func count() -> int:
+	return Vaults.STATIONS.size()
+
+
+## Every stop of the network, the hub first.
 static func ids() -> PackedStringArray:
-	var all := PackedStringArray()
-	for row in STATIONS:
+	var all := PackedStringArray([HUB_ID])
+	for row in Vaults.STATIONS:
 		all.append(String(row["id"]))
 	return all
 
 
+## The station with this id, or -1. The hub is not one of them.
 static func by_id(id: String) -> int:
-	for i in STATIONS.size():
-		if String(STATIONS[i]["id"]) == id:
+	id = FORMER.get(id, id)
+	for i in count():
+		if Vaults.STATIONS[i]["id"] == id:
 			return i
 	return -1
 
 
+## The station that serves one of the landmarks in live_places.gd, or -1.
+static func at_place(pad: StringName) -> int:
+	for i in count():
+		if Vaults.STATIONS[i]["pad"] == pad and is_landmark(i):
+			return i
+	return -1
+
+
+## Whether it is at a landmark, not at a place of its own out in the country.
+static func is_landmark(i: int) -> bool:
+	return Vector2(Vaults.STATIONS[i]["at"]).length() < 100.0
+
+
 static func name_of(i: int) -> String:
-	return String(STATIONS[i]["name"])
+	return String(Vaults.STATIONS[i]["name"])
 
 
-static func kind_of(i: int) -> String:
-	return String(STATIONS[i]["kind"])
+## What a pod in this bay says it goes to.
+static func goal_of(i: int, from_hub: bool) -> String:
+	return name_of(i) if from_hub else HUB_NAME
 
 
-## World metres of the terminal a player walks up to.
-static func terminal_of(i: int) -> Vector3:
-	var row := STATIONS[i]
-	match String(row["kind"]):
-		"hub":
-			return Vaults.HUB + HUB_TERMINAL
-		"market":
-			return MARKET + Vector3(0.0, 0.0, -2.4)
-		_:
-			return Places.stand([row["pad"], row["at"].x, row["at"].y])
+# Stations
+
+## Work out where they all are. The terrain is measured on worker threads that only read this, so
+## it has to be done before the first tile. bunker_sites.gd does that.
+static func survey() -> void:
+	if not _frames.is_empty():
+		return
+	var frames: Array[Transform3D] = []
+	for row in Vaults.STATIONS:
+		var turn := Basis(Vector3.UP, deg_to_rad(float(row["yaw"]) + 180.0)).orthonormalized()
+		frames.append(Transform3D(turn, Places.stand([row["pad"], row["at"].x, row["at"].y])))
+	for frame in frames:
+		_inverses.append(frame.affine_inverse())
+	_frames = frames
 
 
-## Where a rider stands after the doors open, looking out of the station. Far enough from the pod
-## for the camera to fit in between.
-static func arrival_of(i: int, seat := 0) -> Vector3:
-	var out := look_of(i)
-	var at := terminal_of(i) + out * (2.8 if kind_of(i) == "market" else 2.5)
+static func frame_of(i: int) -> Transform3D:
+	survey()
+	return _frames[i]
+
+
+## A place in world metres, in a station's own space.
+static func into(i: int, spot: Vector3) -> Vector3:
+	survey()
+	return _inverses[i] * spot
+
+
+## The holes over the stairs, by world x and z.
+static func holes() -> Array[Rect2]:
+	survey()
+	var found: Array[Rect2] = []
+	for frame in _frames:
+		var a := frame * Vector3(-STAIR_HALF, 0, 0)
+		var b := frame * Vector3(STAIR_HALF, 0, HOLE_LONG)
+		found.append(Rect2(Vector2(a.x, a.z), Vector2(b.x - a.x, b.z - a.z)).abs())
+	return found
+
+
+## Where somebody stands who has just come up the stairs.
+static func street_of(i: int) -> Vector3:
+	var at := frame_of(i) * Vector3(0, 0, -1.6)
+	return Vector3(at.x, Places.height_at(at.x, at.z) + 0.05, at.z)
+
+
+## The way that they look.
+static func street_look(i: int) -> Vector3:
+	return -frame_of(i).basis.z
+
+
+static func ramp_at(z: float) -> float:
+	return -DEPTH * clampf(z / RUN, 0.0, 1.0)
+
+
+# Whether something in a station's own space is on its stairs, over the hole or beyond it.
+static func _on_stairs(at: Vector3) -> bool:
+	return absf(at.x) <= STAIR_HALF + 0.05 and at.z >= 0.0 and at.z < RUN and (at.z <= HOLE_LONG or at.y < -1.5)
+
+
+static func _in_rooms(at: Vector3) -> bool:
+	if at.y > -HEADROOM or at.y < -DEPTH - 3.0:
+		return false
+	return HALL.grow(0.45).has_point(Vector2(at.x, at.z)) \
+			or absf(at.x) <= TUBE + 0.3 and at.z >= HALL.end.y and at.z <= HALL.end.y + TUNNEL
+
+
+## The station that this place in world metres is inside of, stairs included, or -1.
+static func inside(spot: Vector3) -> int:
+	survey()
+	for i in _frames.size():
+		if absf(_frames[i].origin.x - spot.x) > REACH + 10.0 or absf(_frames[i].origin.z - spot.z) > REACH + 10.0:
+			continue
+		var at := _inverses[i] * spot
+		if _in_rooms(at) or _on_stairs(at) and at.y < 1.0:
+			return i
+	return -1
+
+
+## How deep in the dark somebody is, from 0 at the top of the stairs to 1 on the platform.
+static func depth_in(i: int, spot: Vector3) -> float:
+	return clampf(into(i, spot).z / HOLE_LONG - 0.2, 0.0, 1.0)
+
+
+## Where nobody is hunted: the platform under the Black Market.
+static func inside_market(spot: Vector3) -> bool:
+	var i := inside(spot)
+	return i >= 0 and Vaults.STATIONS[i].get("market", false)
+
+
+## The floor or the stairs under a place in world metres. Its normal is zero where there is only
+## the land.
+static func footing(spot: Vector3) -> Plane:
+	survey()
+	for i in _frames.size():
+		if absf(_frames[i].origin.x - spot.x) > REACH + 10.0 or absf(_frames[i].origin.z - spot.z) > REACH + 10.0:
+			continue
+		var at := _inverses[i] * spot
+		if _on_stairs(at):
+			return Plane((_frames[i].basis * Vector3(0, RUN, DEPTH)).normalized(), _frames[i] * Vector3(0, ramp_at(at.z), at.z))
+		if _in_rooms(at):
+			return Plane(Vector3.UP, _frames[i] * Vector3(at.x, -DEPTH, at.z))
+	return Plane()
+
+
+# Bays
+
+## The mouth of a bay, in world metres: in the hub, or at the station itself.
+static func bay_of(i: int, in_hub: bool) -> Transform3D:
+	if in_hub:
+		var gate := Vaults.gate_of(i)
+		return Transform3D(gate.basis, Vaults.HUB + gate.origin)
+	return frame_of(i) * Transform3D(Basis.IDENTITY, Vector3(0, -DEPTH, HALL.end.y))
+
+
+## Where a rider stands once the pod has come in, inside it.
+static func arrival_of(i: int, in_hub: bool, seat := 0) -> Vector3:
 	var place := SEATS[posmod(seat, SEATS.size())]
-	at += out * place.y + out.cross(Vector3.UP) * place.x
-	if kind_of(i) == "surface":
-		at.y = Places.height_at(at.x, at.z)
-	return at + Vector3.UP * 0.05
+	return bay_of(i, in_hub) * Vector3(place.x, 0.03, POD + place.y)
 
 
-## The first place to step out to, from `first` on, that nobody in `others` stands in.
-static func free_seat(i: int, others: Array[Vector3], first := 0) -> int:
+## The way that they look: out over the platform.
+static func look_of(i: int, in_hub: bool) -> Vector3:
+	return -bay_of(i, in_hub).basis.z
+
+
+## The first place in it, from `first` on, that nobody in `others` stands in.
+static func free_seat(i: int, in_hub: bool, others: Array[Vector3], first := 0) -> int:
 	for k in SEATS.size():
 		var seat := posmod(first + k, SEATS.size())
-		var at := arrival_of(i, seat)
+		var at := arrival_of(i, in_hub, seat)
 		if others.all(func(other: Vector3) -> bool: return Vector2(other.x - at.x, other.z - at.z).length() > SEAT_ROOM or absf(other.y - at.y) > 2.5):
 			return seat
 	return posmod(first, SEATS.size())
 
 
-static func look_of(i: int) -> Vector3:
-	var row := STATIONS[i]
-	match String(row["kind"]):
-		"hub":
-			return Vector3.RIGHT
-		"market":
-			return Vector3.BACK
-		_:
-			var yaw := deg_to_rad(float(row["yaw"]))
-			return Vector3(sin(yaw), 0.0, cos(yaw))
-
-
-static func frame_of(i: int) -> Transform3D:
-	var row := STATIONS[i]
-	if String(row["kind"]) == "hub":
-		return Transform3D(Basis(Vector3.UP, PI * 0.5), terminal_of(i))
-	if String(row["kind"]) == "market":
-		return Transform3D(Basis.IDENTITY, terminal_of(i))
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(float(row["yaw"]))), terminal_of(i))
-
-
-static func nearest(spot: Vector3) -> int:
-	var best := -1
-	var gap := REACH
-	for i in STATIONS.size():
-		var at := terminal_of(i)
-		var flat := Vector2(spot.x - at.x, spot.z - at.z).length()
-		if flat < gap and absf(spot.y - at.y) < 2.6:
-			gap = flat
-			best = i
+## The bay whose pod somebody stands at: {i, in_hub}, or nothing. `slack` is for someone else's
+## place, which arrives a little late.
+static func bay_at(spot: Vector3, slack := 0.0) -> Dictionary:
+	var in_hub := Vaults.inside(spot)
+	var here := -1 if in_hub else inside(spot)
+	if not in_hub and here < 0:
+		return {}
+	var best := {}
+	var least := BOARD + slack
+	for i in count():
+		if not in_hub and i != here:
+			continue
+		var at := bay_of(i, in_hub).affine_inverse() * spot
+		# From the doors, or no way at all for somebody who is already in the pod.
+		var gap := Vector2(maxf(absf(at.x) - 0.5, 0.0), maxf(POD - POD_LONG - at.z, 0.0)).length()
+		if gap < least and at.z < POD + POD_LONG + 1.0 and absf(at.y) < 2.6:
+			least = gap
+			best = {"i": i, "in_hub": in_hub}
 	return best
-
-
-static func inside_market(spot: Vector3) -> bool:
-	var here := spot - MARKET
-	return here.y >= -0.4 and here.y <= MARKET_RISE + 0.4 and Vector2(here.x, here.z).length() <= MARKET_RADIUS + 0.25
-
-
-static func footing(spot: Vector3) -> Plane:
-	return Plane(Vector3.UP, MARKET) if inside_market(spot) else Plane()
-
-
-static func underground(spot: Vector3) -> bool:
-	return inside_market(spot)
 
 
 ## True when this public list would ever name a player or clan base.
 static func lists_a_base() -> bool:
-	for row in STATIONS:
+	for row in Vaults.STATIONS:
 		var titled := String(row["name"]).to_lower()
 		var id := String(row["id"]).to_lower()
 		if titled.contains("base") or id.contains("base") or id.contains("clan"):

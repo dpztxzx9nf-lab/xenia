@@ -9,6 +9,7 @@ const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Run := preload("res://scripts/supply_run.gd")
 const Drop := preload("res://scripts/supply_drop.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
 const CRATE := Color("FF6A1E")
 const HOME := UiKit.GOOD
@@ -379,7 +380,8 @@ func _process(_delta: float) -> void:
 	var phase: int = state.get("phase", Run.Phase.REST)
 	var live := not state.is_empty() and phase != Run.Phase.REST and not _out_of_the_way()
 	# Between two drops, and down in the tunnels, there is nothing to do about it.
-	var below: bool = Vaults.inside(zone.to_local(player.global_position))
+	var here := zone.to_local(player.global_position)
+	var below: bool = Vaults.inside(here) or Transit.inside(here) >= 0
 	_panel.visible = live and not below and not Boot.map_open
 	_banner.visible = not Boot.map_open
 	_mate.visible = false

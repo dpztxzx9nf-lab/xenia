@@ -1,7 +1,7 @@
 extends RefCounted
-## The concrete of the tunnel vaults: the round hub in cast segments, the bores of its gates and
-## the bulkheads with the hatches. Every wall and floor is drawn and made solid by the same
-## call, as in drain_build.gd, so what can be seen is what can be stood on.
+## The concrete of the hub: the round bore in cast segments and the steel mouths of its pod bays.
+## Every wall and floor is drawn and made solid by the same call, as in drain_build.gd, so what
+## can be seen is what can be stood on. What is inside a mouth is tunnel_transit/transit_build.gd's.
 ##
 ## All of it is in the space of vault_sites.gd, from the middle of the hub's floor.
 
@@ -31,11 +31,10 @@ const KINDS: Dictionary[Color, int] = {
 
 const THICK := 0.4
 const SUNK := 0.015  # As in drain_build.gd.
-const DOOR := 0.95  # Radius of the hatch at the end of a bore.
-const RECESS := 1.5
+const LIP := 0.6  # As far as the concrete goes into a mouth.
 const SEEN_FROM := 120.0
 ## Where the lining ends and a gate's flat wall begins, along the hub.
-const BAYS: Array[float] = [-30.0, -21.0, -15.0, -3.0, 3.0, 15.0, 21.0, 30.0]
+const BAYS: Array[float] = [-30.0, -27.0, -21.0, -15.0, -9.0, -3.0, 3.0, 9.0, 15.0, 21.0, 27.0, 30.0]
 const POST := Vector3(0.34, 3.0, 0.22)  # Either side of a gate, standing out from its wall.
 const POST_AT := 2.82
 
@@ -60,9 +59,6 @@ func _init(draw: bool) -> void:
 	_hub()
 	for i in Sites.STATIONS.size():
 		_gate(i)
-	for z in Sites.TERMINALS:
-		_stand_in(Transform3D.IDENTITY)
-		_block(Vector3(-0.42, 0, z - 0.3), Vector3(0.42, 1.5, z + 0.3))
 	_fittings()
 
 
@@ -223,7 +219,7 @@ func _hub() -> void:
 		return
 	# A steel hoop at both ends and in the middle of every length of the lining, down to the floor.
 	for k in range(0, BAYS.size() - 1, 2):
-		for z: float in [BAYS[k] + 0.16, (BAYS[k] + BAYS[k + 1]) * 0.5, BAYS[k + 1] - 0.16]:
+		for z: float in ([BAYS[k] + 0.16, (BAYS[k] + BAYS[k + 1]) * 0.5, BAYS[k + 1] - 0.16] if BAYS[k + 1] - BAYS[k] > 4.0 else [BAYS[k] + 0.16, BAYS[k + 1] - 0.16]):
 			for n in 12:
 				_rib(lerpf(brow, PI - brow, n / 12.0), lerpf(brow, PI - brow, (n + 1) / 12.0), z)
 			for n in 5:
@@ -237,7 +233,7 @@ func _hub() -> void:
 
 # What hangs under the crown: the lights in their cages, the trays that feed them and the air main.
 func _overhead(long: float) -> void:
-	for at in Sites.strips().slice(0, Sites.STRIPS * 2):
+	for at in Sites.strips():
 		_housing(at.origin, Basis.IDENTITY, 0.3)
 	for side: float in [-1.0, 1.0]:
 		var x := side * 3.25
@@ -376,7 +372,7 @@ static func _to_edge(a: float) -> float:
 func _gate(i: int) -> void:
 	_stand_in(Sites.gate_of(i))
 	var tint := Sites.tint_of(i)
-	var long := Sites.GATE_LONG
+	var long := LIP
 	var up := Vector3(0, Sites.GATE_RISE, 0)
 	var turns := rays()
 	_flat(Vector3(-Sites.GATE_HALF, 0, -0.12), Vector3(Sites.GATE_HALF, 0, -0.12), Vector3(Sites.GATE_HALF, 0, long), Vector3(-Sites.GATE_HALF, 0, long), Vector3.UP, FLOOR, SUNK)
@@ -386,41 +382,18 @@ func _gate(i: int) -> void:
 		_curve(Sites.GATE_RADIUS, Sites.GATE_RISE, a, b, 0.0, long, LINING)
 		var one := Vector3(cos(a), sin(a), 0)
 		var two := Vector3(cos(b), sin(b), 0)
-		# The wall round the mouth, and the bulkhead round the hatch.
+		# The wall round the mouth.
 		if _to_edge(a) > Sites.GATE_RADIUS + 0.001 or _to_edge(b) > Sites.GATE_RADIUS + 0.001:
 			_flat(up + one * Sites.GATE_RADIUS, up + two * Sites.GATE_RADIUS, up + two * _to_edge(b), up + one * _to_edge(a), Vector3.FORWARD, PORTAL)
-		var bulk := Vector3(0, 0, long)
-		_flat(up + one * DOOR + bulk, up + two * DOOR + bulk, up + two * Sites.GATE_RADIUS + bulk, up + one * Sites.GATE_RADIUS + bulk, Vector3.FORWARD, STEEL)
-	# Under the hatch, down to the floor.
-	var foot := turns[0]
-	for k in 6:
-		var a := lerpf(-PI - foot, foot, k / 6.0)
-		var b := lerpf(-PI - foot, foot, (k + 1) / 6.0)
-		var one := Vector3(cos(a), sin(a), 0)
-		var two := Vector3(cos(b), sin(b), 0)
-		var bulk := up + Vector3(0, 0, long)
-		_flat(bulk + one * DOOR, bulk + two * DOOR, bulk + two * (Sites.GATE_RISE / -sin(b)), bulk + one * (Sites.GATE_RISE / -sin(a)), Vector3.FORWARD, STEEL)
-	# Nobody walks through the hatch: the climb begins at it.
-	_block(Vector3(-1.0, 0, long + 0.02), Vector3(1.0, 2.2, long + 0.4))
 	for side: float in [-1.0, 1.0]:
 		_block(Vector3(side * POST_AT - POST.x * 0.5, 0, -POST.z), Vector3(side * POST_AT + POST.x * 0.5, POST.y, 0.1))
 	if kit == null:
 		return
-	# A steel collar round the mouth in the colour of the place, and one round the hatch.
+	# A steel collar round the mouth in the colour of the place.
 	for k in turns.size() - 1:
 		_collar(turns[k], turns[k + 1], Sites.GATE_RADIUS + 0.1, 0.2, -0.05, 0.14, tint)
-	for k in 20:
-		_collar(TAU * k / 20.0, TAU * (k + 1) / 20.0, DOOR + 0.1, 0.18, long - 0.06, 0.12, HAZARD if k % 2 else DARK)
-	for r in 3:
-		for k in turns.size() - 1:
-			_collar(turns[k], turns[k + 1], Sites.GATE_RADIUS - 0.04, 0.1, 3.0 + r * 3.0, 0.24, FRAME)
 	_blast_frame(tint)
-	for k in Sites.BORE_STRIPS:
-		_housing(Vector3(0, Sites.BORE_STRIP_UP, Sites.BORE_STRIP_FROM + k * Sites.BORE_STRIP_EVERY), Basis.IDENTITY, 0.14)
-	_tube(Vector3(1.75, 2.86, 0), Vector3(1.75, 2.86, long), 0.06, RUST, 8)
-	_tube(Vector3(-1.75, 2.86, 0), Vector3(-1.75, 2.86, long), 0.04, DARK, 6)
 	_line(i, tint)
-	_shaft(tint)
 
 
 # The steel round a mouth: two posts, two shoulders and a lintel, riveted to the wall, with a
@@ -551,36 +524,17 @@ func _collar(a: float, b: float, radius: float, wide: float, z: float, deep: flo
 	_box((one + two) * 0.5 + Vector3(0, Sites.GATE_RISE, z), Vector3(one.distance_to(two) + wide * 0.2, wide, deep), tint, Basis(Vector3.BACK, (a + b) * 0.5 + PI * 0.5))
 
 
-# A painted line from the middle of the hub to the hatch, one for each place.
+# A painted line from the middle of the hub to the pod, one for each place.
 func _line(i: int, tint: Color) -> void:
 	var gate: float = Sites.STATIONS[i]["gate"]
 	var side: float = Sites.STATIONS[i]["side"]
-	var home := Sites.gate_of(i)
 	# Those that go further keep nearer to the middle.
-	var lane := side * (1.0 if gate == 0.0 else (0.7 if gate > 0.0 else 0.4))
+	var lane := side * (1.2 - 0.4 * absf(gate) / Sites.GATE_EVERY)
 	_stand_in(Transform3D.IDENTITY)
 	if gate != 0.0:
-		_box(Vector3(lane, 0.005, gate * 0.5), Vector3(0.14, 0.01, absf(gate) + 0.14), tint)
-	_box(Vector3((lane + side * Sites.PANEL) * 0.5, 0.006, gate), Vector3(Sites.PANEL - absf(lane), 0.01, 0.14), tint)
-	_stand_in(home)
-	_box(Vector3(0, 0.006, (Sites.GATE_LONG - 1.3) * 0.5), Vector3(0.14, 0.01, Sites.GATE_LONG - 1.3), tint)
+		var from := signf(gate) * 1.2
+		_box(Vector3(lane, 0.005, (gate + from) * 0.5), Vector3(0.14, 0.01, absf(gate - from) + 0.14), tint)
+	var to := side * (Sites.PANEL - 0.45)
+	_box(Vector3((lane + to) * 0.5, 0.006, gate), Vector3(absf(to - lane), 0.01, 0.14), tint)
 	for turn: float in [-1.0, 1.0]:
-		_box(Vector3(turn * 0.17, 0.006, Sites.GATE_LONG - 1.5), Vector3(0.52, 0.01, 0.14), tint, Basis(Vector3.UP, turn * PI * 0.25))
-
-
-# What is behind the hatch: the foot of a ladder in a lit shaft.
-func _shaft(tint: Color) -> void:
-	var z := Sites.GATE_LONG + 0.01
-	var back := z + RECESS
-	var wide := 1.05
-	var tall := 3.4
-	kit.quad(Vector3(-wide, 0, back), Vector3(wide, 0, back), Vector3(wide, tall, back), Vector3(-wide, tall, back), Vector3.FORWARD, PORTAL)
-	kit.quad(Vector3(-wide, 0, z), Vector3(-wide, 0, back), Vector3(-wide, tall, back), Vector3(-wide, tall, z), Vector3.RIGHT, PORTAL)
-	kit.quad(Vector3(wide, 0, z), Vector3(wide, 0, back), Vector3(wide, tall, back), Vector3(wide, tall, z), Vector3.LEFT, PORTAL)
-	kit.quad(Vector3(-wide, 0.06, z), Vector3(wide, 0.06, z), Vector3(wide, 0.06, back), Vector3(-wide, 0.06, back), Vector3.UP, STEEL_DARK)
-	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * 0.28, tall * 0.5, back - 0.22), Vector3(0.07, tall, 0.09), HAZARD)
-		_lamp(Vector3(side * 0.85, 1.5, back - 0.06), Vector3(0.1, 1.6, 0.05), WARM)
-	for k in 11:
-		_tube(Vector3(-0.28, 0.3 + k * 0.3, back - 0.22), Vector3(0.28, 0.3 + k * 0.3, back - 0.22), 0.028, STEEL, 6)
-	_box(Vector3(0, 2.3, back - 0.03), Vector3(1.0, 0.12, 0.04), tint)
+		_box(Vector3(to - side * 0.17, 0.006, gate + turn * 0.17), Vector3(0.52, 0.01, 0.14), tint, Basis(Vector3.UP, side * turn * PI * 0.25))

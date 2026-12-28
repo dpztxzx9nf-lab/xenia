@@ -1,6 +1,6 @@
 extends "res://tools/qa_open_world.gd"
 ## Seeded stress of two things a shared world must never get wrong: nobody goes through the
-## concrete of the tunnel vaults or sticks in a hatch, and nothing is ever looted twice.
+## concrete of the Vault Hub or a pod station, and nothing is ever looted twice.
 ##   HOME=$(mktemp -d) godot --headless --path godot --fixed-fps 60 res://tools/qa_server_stress.tscn -- --no-signin --seed=1
 ## Add --part=server, tunnels or loot to run one part. Any failure prints the seed that repeats it.
 ##
@@ -11,6 +11,7 @@ extends "res://tools/qa_open_world.gd"
 ## the supply run's crate, and those are raced for over the network.
 
 const Enet := preload("res://scripts/enet_link.gd")
+const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Player := preload("res://scripts/player.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
@@ -96,7 +97,7 @@ func _check_server() -> void:
 	if fails == 0:
 		await _race_drops()
 		await _race_run()
-		await _ask_hatches()
+		await _ask_pods()
 	for guest in _guests:
 		guest.close()
 	_guests.clear()
@@ -190,29 +191,31 @@ func _race_run() -> void:
 	supplies.phase = SupplyRun.Phase.REST
 
 
-## Both ends of every hatch, asked for from a rolled place in reach, and the same from out of it.
-func _ask_hatches() -> void:
-	for i in Sites.STATIONS.size():
-		var title: String = Sites.STATIONS[i]["name"]
+## Both ends of every line, asked for from a rolled place in reach, and the same from out of it.
+func _ask_pods() -> void:
+	for i in Pods.count():
+		var title := Pods.name_of(i)
 		for down: bool in [true, false]:
 			for guest in _guests:
-				guest.climbs = 0
-				_stand_guest(guest, Sites.doorstep_of(i) + _any_way() * dice.randf_range(0.0, 2.2) if down else Sites.HUB + Vector3(dice.randf_range(-3, 3), 0.03, dice.randf_range(-25, 25)))
-			_both({"op": "ow_vault", "i": i, "down": down})
+				guest.rides = 0
+				_stand_guest(guest, Pods.bay_of(i, down) * Vector3(dice.randf_range(-0.8, 0.8), 0.03, dice.randf_range(-1.0, 0.2)))
+			_both({"op": "ow_transit", "to": String(Sites.STATIONS[i]["id"]) if down else Pods.HUB_ID})
 			await _settle()
 			_server._hold_ground()
 			_server.zone.load_solid()
 			await ticks(3)
+			var spots: Array[Vector3] = []
 			for guest in _guests:
 				var at: Vector3 = _server.zone.to_local(_server._by_id[guest.id]["body"].global_position)
-				ok("%s, %s: the server lets them climb" % [title, "down" if down else "up"], guest.climbs > 0 and at.distance_to(Sites.landing_of(i) if down else Sites.exit_of(i)) < 0.05, [guest.climbs, at])
-				ok("%s, %s: room to stand, on a floor" % [title, "down" if down else "up"], _has_room(_server.zone, at), at)
+				spots.append(at)
+				ok("%s, %s: the server lets them ride" % [title, "out" if down else "home"], guest.rides > 0 and Pods.bay_at(at) == {"i": i, "in_hub": not down}, [guest.rides, at])
+			ok("%s, %s: each in their own place" % [title, "out" if down else "home"], spots[0].distance_to(spots[1]) > Pods.SEAT_ROOM - 0.01, spots)
 		for guest in _guests:
-			guest.climbs = 0
-			_stand_guest(guest, Sites.doorstep_of(i) + _any_way() * dice.randf_range(6.0, 40.0))
-		_both({"op": "ow_vault", "i": i, "down": true})
+			guest.rides = 0
+			_stand_guest(guest, Pods.street_of(i) + _any_way() * dice.randf_range(0.0, 40.0))
+		_both({"op": "ow_transit", "to": Pods.HUB_ID})
 		await _settle()
-		ok("%s: and not from out of reach" % title, _guests.all(func(guest: Guest) -> bool: return guest.climbs == 0))
+		ok("%s: and not from up in the street" % title, _guests.all(func(guest: Guest) -> bool: return guest.rides == 0))
 
 
 func _has_room(zone: Node3D, spot: Vector3) -> bool:
@@ -231,35 +234,18 @@ func _has_room(zone: Node3D, spot: Vector3) -> bool:
 # The tunnels, on foot
 
 func _check_tunnels() -> void:
-	var vaults: Node3D = p.vaults
 	for slot in Sites.ARRIVALS.size():
 		await _ram_inside("hub, arrival %d" % slot, Sites.arrival(slot))
-	for z in Sites.TERMINALS:
-		await _ram_inside("hub, terminal %d" % z, Sites.HUB + Vector3(dice.randf_range(0.9, 3.0) * (1.0 if dice.randf() < 0.5 else -1.0), 0.05, z))
-	for i in Sites.STATIONS.size():
-		var title: String = Sites.STATIONS[i]["name"]
-		put(Sites.doorstep_of(i) + Vector3.UP * 0.1)
-		await ticks(6)
-		vaults.use(i, true)
-		await _climbed(vaults)
-		ok("%s: down onto the hub's floor" % title, here().distance_to(Sites.landing_of(i)) < 0.6 and p.player.is_on_floor(), here() - Sites.landing_of(i))
+	for row in Sites.BOARDS:
+		await _ram_inside("hub, board at %d" % row[0].z, Sites.HUB + Vector3(dice.randf_range(-2.0, 2.0), 0.05, clampf(row[0].z, -26.0, 26.0)))
+	for i in Pods.count():
 		for k in RAMS:
-			var z := dice.randf_range(1.0, Sites.GATE_LONG - 0.8)
-			await _ram_inside("%s gate, ram %d" % [title, k], Sites.HUB + Sites.gate_of(i) * Vector3(dice.randf_range(-1.5, 1.5), 0.05, z))
-		vaults.use(i, false)
-		await _climbed(vaults)
-		ok("%s: up onto the ground outside" % title, here().distance_to(Sites.exit_of(i)) < 0.8 and p.player.is_on_floor(), here() - Sites.exit_of(i))
+			await _ram_inside("%s bay, ram %d" % [Pods.name_of(i), k], Pods.bay_of(i, true) * Vector3(dice.randf_range(-1.5, 1.5), 0.05, dice.randf_range(-1.6, -0.6)))
+		for k in RAMS:
+			await _ram_station(i, k)
 		clear_all()
 		for k in RAMS:
 			await _ram_house(i, k)
-
-
-func _climbed(vaults: Node3D) -> void:
-	var end := Time.get_ticks_msec() + 20000
-	while vaults.busy and Time.get_ticks_msec() < end:
-		await get_tree().physics_frame
-	ok("the hatch lets go of them", not vaults.busy)
-	await ticks(12)
 
 
 ## Thrown one way while running it, at anything from a walk to a blast.
@@ -315,23 +301,32 @@ func _in_the_open(spot: Vector3) -> bool:
 		return true
 	for i in Sites.STATIONS.size():
 		var bore := Sites.gate_of(i).affine_inverse() * at
-		if absf(bore.x) <= Sites.GATE_RADIUS - room and bore.z >= -1.0 and bore.z <= Sites.GATE_LONG - room:
+		if absf(bore.x) <= Sites.GATE_RADIUS - room and bore.z >= -1.0 and bore.z <= Pods.POD + Pods.POD_LONG - room:
 			return true
 	return false
 
 
+## On the platform: held by the walls, the glass and the pod, unless they go up the stairs.
+func _ram_station(i: int, k: int) -> void:
+	var from := Pods.frame_of(i) * Vector3(dice.randf_range(-3.5, 3.5), 0.05 - Pods.DEPTH, dice.randf_range(14.5, 20.5))
+	var bad := await _throw(from, _any_way(), func(spot: Vector3) -> bool:
+		return Pods.inside(spot) == i and Pods.into(i, spot).y > Pods.ramp_at(Pods.into(i, spot).z) - SUNK - 0.05 and Pods.into(i, spot).z < Pods.HALL.end.y + Pods.POD + Pods.POD_LONG)
+	ok("%s station, ram %d: held" % [Pods.name_of(i), k], bad.is_empty(), bad)
+	ok("%s station, ram %d: and not stuck" % [Pods.name_of(i), k], await _walks_off(), Pods.into(i, here()))
+
+
+## From the street into the side of the house over the stairs.
 func _ram_house(i: int, k: int) -> void:
-	var house := Sites.hatch_of(i)
-	# Its solid block, from vault_hatch.gd, less what a body may press into it.
-	var block := AABB(Vector3(-1.65, -1.0, -1.9), Vector3(3.3, 4.1, 3.2)).grow(BODY - SUNK)
-	var out := _any_way()
-	var from := house.origin + out * dice.randf_range(3.4, 5.0)
+	var house := Pods.frame_of(i)
+	var side := 1.0 if dice.randf() < 0.5 else -1.0
+	var from := house * Vector3(side * dice.randf_range(3.6, 4.6), 0, dice.randf_range(1.0, 5.0))
 	from.y = Places.height_at(from.x, from.z) + 0.1
-	var way := (house * Vector3(dice.randf_range(-1.2, 1.2), 0, dice.randf_range(-1.5, 1.0)) - from).slide(Vector3.UP).normalized()
+	var way := (house * Vector3(0, 0, dice.randf_range(1.0, 5.0)) - from).slide(Vector3.UP).normalized()
 	var bad := await _throw(from, way, func(spot: Vector3) -> bool:
-		return not block.has_point(house.affine_inverse() * spot) and spot.y > Places.height_at(spot.x, spot.z) - 0.35)
-	ok("%s headhouse, ram %d: solid" % [Sites.STATIONS[i]["name"], k], bad.is_empty(), bad)
-	ok("%s headhouse, ram %d: and not stuck" % [Sites.STATIONS[i]["name"], k], await _walks_off(), here() - house.origin)
+		var at := house.affine_inverse() * spot
+		return not (absf(at.x) < Pods.STAIR_HALF and at.z > 0.4 and at.z < Pods.HOLE_LONG) and spot.y > Places.height_at(spot.x, spot.z) - 0.35)
+	ok("%s house, ram %d: solid" % [Pods.name_of(i), k], bad.is_empty(), bad)
+	ok("%s house, ram %d: and not stuck" % [Pods.name_of(i), k], await _walks_off(), here() - house.origin)
 
 
 # Two people at one container
@@ -538,7 +533,7 @@ class Guest:
 	var id := 0
 	var claims := 0
 	var told := 0
-	var climbs := 0
+	var rides := 0
 	var looks := 0
 
 	func open(port: int) -> void:
@@ -563,5 +558,5 @@ class Guest:
 				claims += 1
 			"drop":
 				told += int(data.get("phase") == "claimed")
-			"ow_vault":
-				climbs += 1
+			"ow_transit":
+				rides += 1

@@ -9,7 +9,6 @@ extends "res://tools/qa_open_world.gd"
 ## Everything it saves goes into files of its own, which it removes again.
 
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
-const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const SAVES := {
 	"bases": preload("res://scripts/player_bases/player_base_save.gd"),
@@ -27,7 +26,7 @@ const SAVES := {
 const SKILLS := "user://qa_core_loop_skills.json"
 const BUILDS := "user://qa_core_loop_builds.cfg"
 const CAREER := "qa_core_loop"
-const SCREENS: Array[String] = ["backpack", "skill tree", "base builder", "market", "pod board"]
+const SCREENS: Array[String] = ["backpack", "skill tree", "base builder", "market"]
 
 
 func _file(id: String) -> String:
@@ -140,8 +139,6 @@ func open_now() -> Array[String]:
 	var made: Array[String] = []
 	if p.get_node(^"BlackMarket").ui_open():
 		made.append("market")
-	if p.tunnel_transit.ui_open():
-		made.append("pod board")
 	if p.player_bases.builder.ui_open():
 		made.append("base builder")
 	if p.skill_panel.ui_open():
@@ -165,29 +162,29 @@ func _surface() -> Vector3:
 
 func _check_one_press() -> void:
 	var bases: Node3D = p.player_bases
-	for i in Transit.STATIONS.size():
-		put(Transit.terminal_of(i) + Vector3.UP * 0.1)
+	for i in Transit.count():
+		put(_before_pod(i, i % 2 == 0))
 		await ticks(50)
-		var before := here()
 		await key(KEY_E)
 		await ticks(4)
-		ok("%s: the key opens the board and nothing else" % Transit.name_of(i), open_now() == (["pod board"] as Array[String]) and not bases.planted() and here().distance_to(before) < 0.6, [open_now(), offers(), bases.planted()])
-		await key(KEY_ESCAPE)
-		ok("%s: Escape shuts it and pauses nothing" % Transit.name_of(i), open_now().is_empty() and not p.player.overlay_locked, open_now())
-		if p.hud.pause.is_open:
-			p.hud.pause.resume()
+		ok("%s: the key boards the pod and opens nothing" % Transit.name_of(i), p.tunnel_transit.busy and open_now().is_empty() and not bases.planted(), [open_now(), offers(), bases.planted()])
+		while p.tunnel_transit.busy:
+			await ticks(1)
+
+
+func _before_pod(i: int, in_hub: bool) -> Vector3:
+	return Transit.bay_of(i, in_hub) * Vector3(0, 0.1, -0.4)
 
 
 func _check_one_offer() -> void:
 	var spots := {}
-	for i in Transit.STATIONS.size():
-		spots["pod " + Transit.name_of(i)] = Transit.terminal_of(i)
+	for i in Transit.count():
+		spots["pod to " + Transit.name_of(i)] = _before_pod(i, true)
+		spots["pod from " + Transit.name_of(i)] = _before_pod(i, false)
 	for i in Holdouts.count():
 		spots["holdout " + Holdouts.title_of(i)] = Holdouts.stand_of(i) + Vector3(1.6, 0.0, 0.0)
 	for stall: Node3D in p.get_node(^"BlackMarket").stalls:
 		spots["stall " + stall.title] = p.zone.to_local(stall.front())
-	for i in Vaults.STATIONS.size():
-		spots["hatch " + String(Vaults.STATIONS[i]["name"])] = Vaults.doorstep_of(i)
 	for named: String in spots:
 		put(spots[named] + Vector3.UP * 0.1)
 		await ticks(50)
@@ -245,10 +242,6 @@ func _open(screen: String) -> void:
 			put(p.zone.to_local(p.get_node(^"BlackMarket").stalls[0].front()) + Vector3.UP * 0.1)
 			await ticks(20)
 			await key(KEY_E)
-		"pod board":
-			put(Transit.terminal_of(0) + Vector3.UP * 0.1)
-			await ticks(20)
-			await key(KEY_E)
 	await ticks(2)
 
 
@@ -276,8 +269,6 @@ func _check_screens() -> void:
 		await ticks(20)
 		Input.action_release("move_forward")
 		ok("%s: a click fires nothing and nobody walks off" % screen, p.player.ammo_text() == ammo and here().distance_to(at) < 0.4, [ammo, p.player.ammo_text(), here().distance_to(at)])
-		if screen == "pod board" and not p.tunnel_transit.hud.board_open:
-			continue
 		await key(KEY_ESCAPE)
 		await ticks(3)
 		ok("%s: Escape shuts it and pauses nothing" % screen, open_now().is_empty() and not p.player.overlay_locked, open_now())
@@ -359,7 +350,7 @@ func _check_new_start() -> void:
 func _check_cost() -> void:
 	OS.low_processor_usage_mode_sleep_usec = 1  # Without a window the engine sleeps between frames.
 	var stall: Node3D = p.get_node(^"BlackMarket").stalls[-1]
-	var spots := {"vault hub": Transit.terminal_of(0), "town pod": Transit.terminal_of(1), "own base": _surface() + Vector3(0, 0, 3), "holdout": Holdouts.stand_of(2) + Vector3(2, 0, 0), "stall": p.zone.to_local(stall.front())}
+	var spots := {"vault hub": _before_pod(2, true), "town pod": _before_pod(2, false), "own base": _surface() + Vector3(0, 0, 3), "holdout": Holdouts.stand_of(2) + Vector3(2, 0, 0), "stall": p.zone.to_local(stall.front())}
 	for named: String in spots:
 		put(spots[named] + Vector3.UP * 0.1)
 		await ticks(120)

@@ -4,9 +4,9 @@ extends RefCounted
 const RATE := 22050
 
 const CUES := {
-	"hum": {"long": 1.6,
-		"tones": [[0.0, 62.0, 68.0, 0.35, 0.22, 0.08], [0.0, 124.0, 130.0, 0.4, 0.1, 0.1], [0.0, 248.0, 240.0, 0.8, 0.04, 0.12]],
-		"noises": [[0.0, 1.4, 0.08, 0.82, 0.1]]},
+	"hum": {"long": 7.4,
+		"tones": [[0.0, 48.0, 68.0, 0.09, 0.2, 1.6], [0.0, 96.0, 132.0, 0.1, 0.09, 1.8], [0.0, 190.0, 244.0, 0.14, 0.035, 2.0]],
+		"noises": [[0.0, 0.12, 0.09, 0.86, 1.8]]},
 	"whoosh": {"long": 1.15,
 		"tones": [[0.0, 180.0, 90.0, 2.4, 0.08, 0.02], [0.04, 920.0, 240.0, 3.2, 0.05, 0.01]],
 		"noises": [[0.0, 2.8, 0.42, 0.35, 0.02], [0.08, 4.6, 0.22, 0.55, 0.0]]},
@@ -63,7 +63,7 @@ static func _make(plan: Dictionary) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(count * 2)
 	for i in count:
-		bytes.encode_s16(i * 2, int(tanh(wave[i]) * minf((count - i) / 220.0, 1.0) * 31000.0))
+		bytes.encode_s16(i * 2, int(tanh(wave[i]) * minf((count - i) / (RATE * 0.9 if plan["long"] > 3.0 else 220.0), 1.0) * 31000.0))
 	var made := AudioStreamWAV.new()
 	made.format = AudioStreamWAV.FORMAT_16_BITS
 	made.mix_rate = RATE

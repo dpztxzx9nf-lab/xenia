@@ -1,5 +1,5 @@
 extends Node3D
-## What a player can use in the vault hub besides its gates: the wall switches for the lights, a
+## What a player can use in the vault hub besides its pods: the wall switches for the lights, a
 ## rack of starter weapons, lockers and toolboxes to search, and the map boards. vault_sites.gd
 ## says where they are and vault_build.gd makes the steel round them.
 ##
@@ -157,7 +157,7 @@ static func _weigh(found: Array, row: Dictionary, at: Vector3, reach: float, her
 ## [words, tint, detail] for the prompt.
 func words_for(row: Dictionary, player: CharacterBody3D) -> Array:
 	if row.has("board"):
-		return ["Transit Map: Pick a Station", AMBER, ""]
+		return ["Read the Map", AMBER, ""]
 	if row.has("circuit"):
 		return ["%s: Switch %s" % [title_of(row["circuit"]), "Off" if lights.is_on(row["circuit"]) else "On"], AMBER, ""]
 	var kind: String = row["kind"]

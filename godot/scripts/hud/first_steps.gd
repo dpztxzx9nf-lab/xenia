@@ -1,5 +1,5 @@
 extends Node
-## Where a new player goes first, one thing at a time: a gun, the ladder to the surface, a crate, a
+## Where a new player goes first, one thing at a time: a gun, the pod to the first town, a crate, a
 ## holdout and a base. One line under the compass and one mark in the world. Each step ends when the
 ## player has done it, in whatever order, and after the last of them this is never seen again.
 ##
@@ -11,13 +11,14 @@ const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 
 enum Step { GUN, UP, LOOT, HOLDOUT, BASE, DONE }
 
 const SAVE := "user://first_steps.json"
-const TITLES: Array[String] = ["TAKE A GUN FROM THE RACK", "TAKE GATE 01 UP TO THE TOWN", "SEARCH A SUPPLY CRATE", "START A GENERATOR", "PLACE YOUR BASE CORE"]
-const MARKS: Array[String] = ["GUN RACK", "GATE 01", "CRATE", "GENERATOR", ""]
+const TITLES: Array[String] = ["TAKE A GUN FROM THE RACK", "RIDE A POD TO MAIN TOWN", "SEARCH A SUPPLY CRATE", "START A GENERATOR", "PLACE YOUR BASE CORE"]
+const MARKS: Array[String] = ["GUN RACK", "MAIN TOWN POD", "CRATE", "GENERATOR", ""]
 const TINT := UiKit.AMBER
 const NOTE := UiKit.MUTED
 const LOOK_EVERY := 0.25
@@ -148,7 +149,7 @@ func _process(delta: float) -> void:
 		_look()
 	if is_queued_for_deletion():
 		return
-	var busy: bool = _player.dying or _world._riding() or _world.hud.paused() or Boot.map_open
+	var busy: bool = _player.dying or _world._riding() or _world.tunnel_transit.busy or _world.hud.paused() or Boot.map_open
 	_panel.visible = not busy
 	if step == Step.BASE and not busy:
 		_base_left -= delta
@@ -161,20 +162,30 @@ func _process(delta: float) -> void:
 	if camera == null or busy or not _goal.is_finite() or gap < CLOSE:
 		_mark.visible = false
 	else:
-		_mark.point(camera, there + Vector3.UP * 1.6, "%s  %d m" % [MARKS[step], roundi(gap)], TINT)
+		_mark.point(camera, there + Vector3.UP * 1.6, "%s  %d m" % [_mark_words(), roundi(gap)], TINT)
+
+
+# What the mark says: the way out comes first for somebody who is still underground.
+func _mark_words() -> String:
+	var here := _zone.to_local(_player.global_position)
+	if step == Step.GUN:
+		return MARKS[step]
+	if Vaults.inside(here):
+		return MARKS[Step.UP]
+	return "STAIRS" if Transit.inside(here) >= 0 else MARKS[step]
 
 
 # What has been done, and what is nearest.
 func _look() -> void:
 	var here := _zone.to_local(_player.global_position)
-	var below := Vaults.inside(here)
+	var below := Vaults.inside(here) or Transit.inside(here) >= 0
 	while step < Step.DONE and _is_done(below):
 		_go_to(step + 1 as Step)
 	if step == Step.DONE:
 		return
 	_goal = _where(here, below)
-	_title.text = TITLES[step]
-	_note.text = _keys(below)
+	_title.text = TITLES[step] if step != Step.UP or Vaults.inside(here) else "UP THE STAIRS TO THE TOWN"
+	_note.text = _keys(below, here)
 
 
 func _is_done(below: bool) -> bool:
@@ -202,7 +213,8 @@ func _where(here: Vector3, below: bool) -> Vector3:
 	if step == Step.BASE:
 		return Vector3.INF
 	if below:
-		return Vaults.ladder_of(0)
+		var under := Transit.inside(here)
+		return Transit.street_of(under) if under >= 0 else Transit.bay_of(Transit.by_id("main_town"), true).origin
 	var spots: Array[Vector3] = []
 	if step == Step.LOOT:
 		for crate: Node3D in _world.loot.crates:
@@ -225,14 +237,15 @@ func _where(here: Vector3, below: bool) -> Vector3:
 
 
 # The keys that this step needs, as this player has them.
-func _keys(below: bool) -> String:
+func _keys(below: bool, here: Vector3) -> String:
 	if below and step > Step.UP:
-		return "Any ladder leads up"
+		return "Any pod leads out" if Vaults.inside(here) else "The stairs lead up"
 	match step:
 		Step.GUN:
 			return "[%s] take it" % _use()
 		Step.UP:
-			return "[%s] at the ladder      [%s] sprint" % [_use(), _key("sprint")]
+			var bay := Transit.by_id("main_town") + 1
+			return "[%s] at bay %02d      [%s] sprint" % [_use(), bay, _key("sprint")] if Vaults.inside(here) else "[%s] sprint" % _key("sprint")
 		Step.LOOT:
 			return "[%s] aim      [%s] reload      [%s] crouch, to stay quiet" % [_key("weapon_aim"), _key("reload"), _key("crouch")]
 		Step.HOLDOUT:

@@ -3,6 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_region_loop.tscn -- --no-signin
 
 const Run := preload("res://scripts/supply_run.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 const MapIcons := preload("res://scripts/region_waypoint_map.gd")
 
@@ -84,8 +85,6 @@ func _check_waypoints() -> void:
 		var stand: Vector3 = p._waypoints.stand_at(String(point["id"]))
 		var hit := below(Vector2(stand.x, stand.z), stand.y + 8.0)
 		ok("%s stands on solid ground" % point["name"], not hit.is_empty() and absf(float(hit.get("y", 99.0)) + 0.12 - stand.y) < 0.8, [stand, hit.get("y", "none")])
-		var hatch: Vector3 = p.vaults.hatches[p.VaultSites.by_way(point["id"])].position
-		ok("%s has a landmark" % point["name"], Vector2(hatch.x, hatch.z).distance_to(at) < 4.0, hatch)
 	var icons = MapIcons.new()
 	add_child(icons)
 	icons.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -103,16 +102,15 @@ func _check_unlock_and_travel() -> void:
 	p.fast_travel("pass_outpost")
 	await ticks(60)
 	ok("nobody travels from the street", Regions.region_at(Vector2(here().x, here().z))["id"] == Regions.HOME_ID, here())
-	for row: Array in [["town_hub", Regions.HOME_ID], ["desert_pad", Regions.DESERT_ID], ["harbor_gate", Regions.HARBOR_ID]]:
-		put(p.VaultSites.arrival(0))
+	for row: Array in [["main_town", Regions.HOME_ID], ["red_mesa_airfield", Regions.DESERT_ID], ["kelp_bay_harbor", Regions.HARBOR_ID]]:
+		var i: int = Transit.by_id(row[0])
+		put(Transit.bay_of(i, true) * Vector3(0, 0.1, -0.4))
 		await ticks(4)
-		p._travel_wait = 0.0
-		p.fast_travel(row[0])
-		while p.vaults.busy:
+		p.tunnel_transit.board(i, true)
+		while p.tunnel_transit.busy:
 			await get_tree().process_frame
 		await ticks(4)
-		var stand: Vector3 = p._waypoints.stand_at(row[0])
-		ok("the tunnels lead to %s" % row[0], here().distance_to(stand) < 2.5 and Regions.region_at(Vector2(here().x, here().z))["id"] == row[1], here())
+		ok("a pod leads to %s" % row[0], Transit.inside(here()) == i and Regions.region_at(Vector2(here().x, here().z))["id"] == row[1], here())
 		ok("on foot", not p._riding())
 	p._run.left = 0.0
 	p._run.phase = Run.Phase.REST

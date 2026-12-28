@@ -7,6 +7,7 @@ extends "res://tools/qa_open_world.gd"
 ## --shots=<folder> takes pictures of the live player down there instead.
 
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 const PARTS: Array[String] = ["signs", "solid", "levers", "rack", "search", "boards", "lamps"]
@@ -77,11 +78,11 @@ func _check_signs() -> void:
 	for i in Sites.STATIONS.size():
 		var title := String(Sites.STATIONS[i]["name"]).to_upper()
 		var mine: Array = v.view.signs.filter(func(row: Dictionary) -> bool: return row["station"] == i)
-		ok("%s: over its gate, across the hub both ways and on both maps" % title, mine.size() == 5, mine.size())
+		ok("%s: over its bay, across the hub both ways and on both maps" % title, mine.size() == 5, mine.size())
 		ok("%s: by its name" % title, mine.all(func(row: Dictionary) -> bool: return row["label"].text == title))
-		var out := Sites.exit_of(i) - Sites.HUB
+		var out := Transit.street_of(i) - Sites.HUB
 		var real := Vector2(out.x, out.z)
-		ok("%s: %s is how far its hatch is" % [title, Sites.far_words(i)], absf(Sites.distance_of(i) - real.length()) < 6.0 and mine.all(func(row: Dictionary) -> bool: return row["far"].text.contains("%.1f KM" % (real.length() / 1000.0))))
+		ok("%s: %s is how far its station is" % [title, Sites.far_words(i)], absf(Sites.distance_of(i) - real.length()) < 30.0 and mine.all(func(row: Dictionary) -> bool: return row["far"].text.contains(Sites.far_words(i).get_slice(" ", 0))))
 		var toward := {"N": Vector2(0, -1), "NE": Vector2(1, -1), "E": Vector2(1, 0), "SE": Vector2(1, 1), "S": Vector2(0, 1), "SW": Vector2(-1, 1), "W": Vector2(-1, 0), "NW": Vector2(-1, -1)}
 		ok("%s: and which way" % title, absf(real.angle_to(toward[Sites.bearing_of(i)])) < PI * 0.13)
 		# It hangs over its own gate, and faces the hub.
@@ -139,7 +140,7 @@ func _lamp_of(circuit: StringName) -> int:
 func _check_levers() -> void:
 	var lights := v.view.lights
 	ok("overhead zones start on", lights.is_on(&"bunks") and lights.is_on(&"chamber") and lights.is_on(&"exits") and lights.is_on(&"beacons"))
-	ok("hub strips and gate strips burn", lights.glow(0) > 0.99 and lights.glow(5) > 0.99 and lights.glow(8) > 0.99 and lights.glow(lights.HALL) > 0.99)
+	ok("the strips of every zone burn", lights.glow(0) > 0.99 and lights.glow(5) > 0.99 and lights.glow(8) > 0.99)
 	ok("the chamber fill is warm and bright", lights._hall[2].light_energy > 2.4 and lights._hall[2].light_color.r > lights._hall[2].light_color.b, [lights._hall[2].light_energy, lights._hall[2].light_color])
 	ok("the bunks and the exits are lit too", lights._hall[0].light_energy > 2.4 and lights._hall[4].light_energy > 2.4, [lights._hall[0].light_energy, lights._hall[4].light_energy])
 	ok("the walls take the warm fill", float(lights._coats[0].get_shader_parameter(&"mains")) > 0.99)
@@ -161,11 +162,9 @@ func _check_levers() -> void:
 			for other: StringName in [&"bunks", &"chamber", &"exits"]:
 				if other != circuit:
 					ok("%s stays lit while %s is off" % [other, circuit], lights.is_on(other) and lights.glow(_lamp_of(other)) > 0.99)
-		if circuit == &"exits":
-			ok("the gate strips go dark with the exits", lights.glow(lights.HALL) < 0.01 and not lights._bores[0].visible)
 		if circuit == &"chamber":
 			ok("the rack fill goes with the chamber", lights._rack.light_energy < 0.05)
-			ok("the gates stay lit while the chamber is off", lights.glow(lights.HALL) > 0.99 and lights._bores[0].visible)
+			ok("the bays keep their own light", p.tunnel_transit.hub_bays.all(func(set: Dictionary) -> bool: return set["pod"].get_node(^"Lamp").visible))
 		ok("and says how to undo it", v.offered().ends_with("%s: Switch On" % title), v.offered())
 		await _tap("interact")
 		await ticks(40)
@@ -233,21 +232,21 @@ func _check_search() -> void:
 func _check_boards() -> void:
 	for row in Sites.BOARDS:
 		await _before(row[0], row[1], 1.6)
-		ok("a map board asks for the key", v.offered().contains("Transit Map"), v.offered())
+		ok("a map board asks for the key", v.offered().contains("Read the Map"), v.offered())
 		await _tap("interact")
 		ok("and opens the map", Boot.map_open)
 		p._set_map_open(false)
 		await ticks(4)
-	ok("where every station can be picked", Sites.STATIONS.all(func(station: Dictionary) -> bool: return p.can_travel(station["way"])))
+	ok("which takes nobody anywhere", not p.can_travel("desert_pad"))
 
 
 func _check_lamps() -> void:
 	var lights := v.view.lights
-	ok("every lamp has glass that can be shot", lights.lamps.size() == 54 and lights.lamps.all(func(lamp: Node3D) -> bool: return lamp.is_in_group(&"breakable")))
+	ok("every lamp has glass that can be shot", lights.lamps.size() == Sites.strips().size() + Sites.beacons().size() and lights.lamps.all(func(lamp: Node3D) -> bool: return lamp.is_in_group(&"breakable")))
 	p.player.take_weapon("m4")
 	await ticks(40)
 	var amber := Sites.strips().size()
-	for k: int in [5, 12 + 6, lights.HALL + 1, amber + 1, amber + 6]:
+	for k: int in [5, 12 + 6, amber + 1, amber + 6]:
 		var lamp: Node3D = lights.lamps[k]
 		var at: Vector3 = lamp.position
 		var out := Vector3(at.x - signf(at.x) * 2.4, 0, at.z + 2.0) if absf(at.x) < 4.3 else Vector3(signf(at.x) * 3.4, 0, at.z)

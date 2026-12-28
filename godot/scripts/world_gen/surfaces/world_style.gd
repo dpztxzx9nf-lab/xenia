@@ -15,3 +15,11 @@ static func prop(roughness := 0.88, metallic := 0.0, tint := Color.TRANSPARENT) 
 	if tint.a > 0.0:
 		paint.set_shader_parameter(&"tint", tint)
 	return paint
+
+
+## The same for loose things made to be spotted, such as crates and machines, which keep most of
+## their own colour. For meshes that bring their own.
+static func loose(roughness := 0.88, metallic := 0.0) -> ShaderMaterial:
+	var paint := prop(roughness, metallic)
+	paint.set_shader_parameter(&"pull", 0.4)
+	return paint

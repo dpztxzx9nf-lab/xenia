@@ -17,27 +17,22 @@ const DARK := Color("23272e")
 const SHELF := Color("4a525d")
 
 static var _meshes: Dictionary[String, Mesh] = {}
-static var _wood: StandardMaterial3D
-static var _metal: StandardMaterial3D
+static var _wood: ShaderMaterial
+static var _metal: ShaderMaterial
 static var _glass: StandardMaterial3D
 
 
 ## Painted or bare timber: dry, with no shine to speak of.
-static func wood() -> StandardMaterial3D:
+static func wood() -> ShaderMaterial:
 	if _wood == null:
-		_wood = Kit.painted()
-		_wood.roughness = 0.8
-		_wood.metallic_specular = 0.25
+		_wood = WorldStyle.loose(0.8)
 	return _wood
 
 
 ## Enamel over sheet steel: a soft highlight, no mirror.
-static func metal() -> StandardMaterial3D:
+static func metal() -> ShaderMaterial:
 	if _metal == null:
-		_metal = Kit.painted()
-		_metal.roughness = 0.46
-		_metal.metallic = 0.25
-		_metal.metallic_specular = 0.45
+		_metal = WorldStyle.loose(0.46, 0.25)
 	return _metal
 
 

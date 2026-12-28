@@ -67,6 +67,7 @@ func _ready() -> void:
 	await _check_slopes()
 	await _check_jumps()
 	await _check_rider()
+	await _check_wheels()
 	await _check_other_game()
 	print("%s  qa_dirt_bike fails=%d" % ["PASS" if fails == 0 else "FAIL", fails])
 	get_tree().quit(mini(fails, 1))
@@ -350,6 +351,23 @@ func _loose() -> float:
 	for limb: Array in bike.model.driver_limbs():
 		worst = maxf(worst, (rider.humanoid._bone_pos(limb[2]) as Vector3).distance_to(hub * (limb[3] as Vector3)))
 	return worst
+
+
+## Every wheel of every vehicle rolls forward together, whichever side it is on.
+func _check_wheels() -> void:
+	for kind: String in Profiles.CLASSES:
+		var craft := _vehicle(kind, Vector3(30, 0, 0))
+		await _ticks(2)
+		var heights: Array[float] = [0.0, 0.0, 0.0, 0.0]
+		var turns: Array = []
+		for angle: float in [0.0, 0.3]:
+			var spins: Array[float] = [angle, angle, angle, angle]
+			craft.model.pose_wheels(heights, 0.0, spins)
+			turns.append(craft.model._wheels.map(func(wheel: Node3D) -> Basis: return (wheel.get_child(0) as Node3D).basis))
+		var tops: Array = range(turns[0].size()).map(func(i: int) -> float: return (turns[1][i] * turns[0][i].inverse() * Vector3.UP).z)
+		ok("the %s's wheels all roll forward" % kind, tops.all(func(z: float) -> bool: return z < -0.2), tops)
+		craft.queue_free()
+		await _ticks(2)
 
 
 ## Another player's game only hears where the bike is. Its bars must still turn the right way.

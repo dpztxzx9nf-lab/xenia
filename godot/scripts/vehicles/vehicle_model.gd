@@ -237,7 +237,7 @@ func pose_wheels(heights: Array[float], steer: float, spins: Array[float], flats
 		_wheels[i].position = centre
 		_wheels[i].rotation = Vector3(0, -steer if i < 2 else 0.0, 0)
 		var tyre := _wheels[i].get_child(0) as Node3D
-		tyre.basis = _rolled(-spins[i] * side, squash) * Basis(Vector3.UP, PI if side < 0.0 else 0.0)
+		tyre.basis = _rolled(-spins[i], squash) * Basis(Vector3.UP, PI if side < 0.0 else 0.0)
 		# The arm and spring reach from the body to the wheel, so they show the travel.
 		var knuckle := hub.transform.affine_inverse() * (centre - Vector3(side * knuckle_in, 0, 0))
 		_stretch(_arms[i], Vector3(side * arm_from.x, arm_from.y, wheels[i].z), knuckle)

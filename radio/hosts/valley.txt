@@ -1,0 +1,74 @@
+[ident]
+Free Valley Radio, one oh seven point one. The voice of everybody who's left.
+This is Free Valley Radio. I'm Cass. If it's happening in the valley, you'll hear it here.
+One oh seven one, Free Valley Radio. News, weather, and who's selling a goat.
+Free Valley Radio. Real people. Real news. Real bad coffee.
+[talk]
+Classifieds. For sale, one goat. Friendly. Has eaten a map. Owner says the goat now knows the way.
+Classifieds. Wanted, left boot, size eleven. Will trade right boot, size eleven. We feel like you two should meet.
+Lost and found. Found near the Desert Rose Motel, one set of false teeth. They were attached to someone at the time. Come and get them.
+Missing persons. Danny Ruiz, last seen on a green dirt bike, heading for the airfield. Danny, your sister says she isn't mad about the bike. She is lying, but come home.
+Community notice. The Trail Camp cooking contest was won by a stew nobody will admit to making. Please come forward. We need to know what was in it.
+Reminder for new arrivals. If your handheld is on speaker, they can hear it when they're close. Switch to the earpiece before you creep around.
+Travel report. The tunnels are running between the public stations. Hold the rail, mind the gap, and don't talk to anyone who isn't blinking.
+Safety corner. A holdout is not a place to find out your gun is empty. Count your magazines before you start one.
+Letters. Someone writes, dear Free Valley Radio, is it true the lighthouse is haunted? Dear someone. It's true that it's nice and dry, and nobody else will go there. Do with that what you like.
+Business news. The Black Market would like it known that it doesn't exist, that it's open, and that all sales are final.
+Wildlife watch. Bears are awake, boars are angry, and the rabbits are up to something. Give all of them room.
+Health desk. If you've been bitten by a person, tell someone. If you've been bitten by a rabbit, tell everyone, we love that story.
+Sports. In last night's football match, Main Town drew one all with Timber Lodge. Play stopped in the second half when the crowd turned out to be the other kind of crowd.
+Obituary. The coffee machine at the Fire Lookout, aged thirty one. It served with honor and with grounds. Donations of tea are welcome.
+Opinion. I'd like the person who keeps shooting out the street lights in Main Town to know that we can see you. Well. We could.
+From the Harbor. A container was opened this week and it was full of umbrellas. Four thousand umbrellas. Everybody on the coast is getting an umbrella.
+Building tips. Plant your base somewhere you'd be happy to see at three in the morning with something behind you.
+Good news desk. A baby was born at the Long Table on Sunday. Seven pounds. Extremely loud. We've given her a time slot.
+A correction. Yesterday we said the road past the mesa was clear. It was clear of cars.
+On this day, years ago, somebody in this very chair was reading out the traffic. I'd give a lot for a traffic jam.
+[serial]
+And now, The Last Lighthouse, a story in pieces. Keeper Nell had been alone for two hundred nights, when the ship's horn answered hers. The trouble was, there were no ships.
+The Last Lighthouse, continued. Nell rowed out to the sound. She found a buoy with a tape recorder strapped to it, and on the tape, her own voice, saying, don't row out here.
+The Last Lighthouse, continued. When she got back the lamp was lit. She'd left it dark. And there were two cups on the table, and one of them was still steaming.
+The Last Lighthouse, continued. The stranger had salt in her beard, and a map of a coast that wasn't there yet. Wait, she said, for the tide.
+The Last Lighthouse, continued. The tide went out, and out, and it kept going, until the sea bed was a road. And there were lights along it. Dozens of them. Walking.
+The Last Lighthouse, continued. Nell did the only thing a keeper can do. She turned the lamp around, and shone it on the road, so whoever was coming could see their way.
+The Last Lighthouse, the ending. They weren't the dead. They were everyone who had ever steered by her light. And they'd come to take a turn at the watch. Good night, Nell.
+[morning]
+Good morning, Free Valley. Gates are opening. Here's what you slept through. Nothing. Isn't that wonderful?
+It's morning on one oh seven one. Check your traps, check your fences, check on your neighbor.
+[day]
+It's daytime on Free Valley Radio. Best visibility you'll get. If you've a long trip to make, make it now.
+[evening]
+This is the evening report. Daylight's nearly gone. If you're outside a wall, please be inside a wall.
+[night]
+This is the night desk. Expect heavier crowds after dark, and I don't mean shoppers. Loot's better, odds are worse. Your call.
+Night desk again. To the watchtowers, thank you. To everyone else, lights off if you don't need them.
+[clear]
+Valley weather. Clear skies, long views. Which also works in the other direction.
+Weather. It's clear out there. Fly something. Drive something. Hang the laundry.
+[overcast]
+Valley weather. Overcast, no rain yet. The kind of sky that hasn't decided. Pack a coat.
+[mist]
+Valley weather. Mist is down across the low ground. Slow your vehicles, and talk to each other. You won't see them until they're close.
+[rain]
+Valley weather. Rain. Roads are slick, tires will slide, and footsteps are harder to hear. Yours, and theirs.
+[storm]
+Valley weather. We're under a thunderstorm. Get off the ridges and away from tall metal. I say this from beneath a very tall piece of metal.
+Storm warning. Lightning on the high ground. If you can hear this and you can see the sky, go indoors.
+[drop]
+News flash. A supply drop is out there right now. Your map has the spot. So does everybody else's.
+Supply drop, confirmed. If you're going, go armed, go fast, and don't fight your neighbors over a box of bandages.
+[event]
+Breaking news. We have a major incident in the valley. If you're nearby and you're armed, people could use you.
+[crash]
+Breaking news. A cargo plane has gone down. There's smoke, there's wreckage, and there's cargo. Survivors are heading for it, and so are they.
+[blackout]
+Breaking news. A power grid is surging, and the lights are attracting exactly who you'd expect. Crews are needed on site.
+[place]
+Reports put it near Main Town.
+Reports put it near the Trail Camp.
+Reports put it near the Timber Lodge.
+Reports put it near the Fire Lookout.
+Reports put it near the Desert Rose Motel.
+Reports put it near the Red Mesa Airfield.
+Reports put it near Kelp Bay Harbor.
+Reports put it near the Kelp Bay Lighthouse.

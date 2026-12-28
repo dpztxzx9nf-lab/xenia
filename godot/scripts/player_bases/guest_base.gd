@@ -22,7 +22,9 @@ func setup(manager: Node, whose: int) -> void:
 ## `told` has been through Rules.clean.
 func follow(told: Dictionary) -> void:
 	row = told
+	var was := wear
 	read_row(told)
+	_show_wear(was)
 
 
 ## Two compounds cannot stand in each other, so one of them may have to wait.
@@ -59,9 +61,21 @@ func place_or_upgrade(kind: String, bay: int) -> bool:
 	return true
 
 
+## Pays now, as for building.
+func mend(part := "") -> bool:
+	last_error = ""
+	var price := mend_price(part)
+	if not lets_me_in():
+		last_error = "No build permission"
+	if wear.is_empty() or last_error != "" or not _pay(price.x, price.y):
+		return false
+	host.ask(peer, "mend", {"part": part}, price.x, price.y)
+	return true
+
+
 func toggle_gate() -> void:
-	last_error = "" if walls_tier > 0 else "Build walls first"
-	if walls_tier > 0:
+	last_error = _gate_trouble()
+	if last_error == "":
 		host.ask(peer, "gate", {"locked": not gate_locked})
 
 

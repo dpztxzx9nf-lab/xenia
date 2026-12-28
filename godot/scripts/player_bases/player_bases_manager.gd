@@ -11,6 +11,7 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Guest := preload("res://scripts/player_bases/guest_base.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
 const Builder := preload("res://scripts/player_bases/player_base_builder.gd")
+const Watch := preload("res://scripts/player_bases/base_attack_watch.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -35,6 +36,7 @@ var builder: Builder
 var overlay: Overlay
 var preview: Preview
 var prompt: LootHud
+var watch: Watch  # Attacks of infected on this base and the others.
 var guests: Dictionary[int, Guest] = {}  # peer -> their base
 ## Who would like to be let into the clan: ClanPass uid -> {name, peer}.
 var wishes: Dictionary = {}
@@ -92,6 +94,9 @@ func _ready() -> void:
 	add_child(overlay)
 	preview = Preview.new()
 	add_child(preview)
+	watch = Watch.new()
+	watch.setup(self)
+	add_child(watch)
 	_who = _account()
 	owner_id = _who
 	load_state()
@@ -116,9 +121,11 @@ func _process(delta: float) -> void:
 		_tick_turrets()
 	_cull()
 	_aim(delta, _world.get("_zombies") if _world else null)
+	_smoke(delta)
 	_hold_bunk()
 	_show_preview()
 	_tick_shared(delta)
+	watch.tick(delta)
 
 
 ## Whether a place in world metres is inside anybody's walls.
@@ -308,6 +315,8 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 		return false
 	if not _pay(CORE_COST_CASH, CORE_COST_SCRAP):
 		return false
+	wear = {}
+	watch.wait = Watch.FIRST
 	_at = check["at"]
 	_yaw = _facing()
 	_planted = true
@@ -341,8 +350,71 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 		walls_tier = tier
 	else:
 		_bays[str(bay)] = {"kind": kind, "tier": tier}
+	# New plates and new parts, whatever the old ones looked like.
+	for part: String in wear.keys():
+		if part.begins_with("w") if kind == "walls" else part == "b%d" % bay:
+			wear.erase(part)
 	_raise()
 	save_state()
+
+
+## Repairs one part, or all of them.
+func mend(part := "") -> bool:
+	last_error = ""
+	if wear.is_empty() or part != "" and not wear.has(part):
+		return false
+	if not can_build():
+		last_error = "No build permission"
+		return false
+	var price := mend_price(part)
+	if not _pay(price.x, price.y):
+		return false
+	_mended(part)
+	return true
+
+
+func _mended(part: String) -> void:
+	if part == "":
+		wear = {}
+	else:
+		wear.erase(part)
+	_show_wear(wear)
+	save_state()
+
+
+## What infected have done to this base, as the game that runs them says: [part, how hard].
+func suffer(rows: Array) -> void:
+	if not _planted:
+		return
+	var was := wear.duplicate()
+	for row: Variant in rows:
+		if row is not Array or (row as Array).size() != 2 or not Catalog.is_part(row[0]) or not ClanPass.number(row[1]):
+			continue
+		var part: String = row[0]
+		var whole := wall_hp() if part.begins_with("w") else _station_hp(int(part))
+		if whole <= 0.0 or stage_of(part) == 2:
+			continue
+		wear[part] = clampf(float(wear.get(part, 0.0)) + clampf(float(row[1]), 0.0, 400.0) * Catalog.BITE / whole * 100.0, 0.0, 100.0)
+		if stage_of(part) == 2:
+			_tell_broken(part)
+	if wear == was:
+		return
+	_show_wear(was)
+	if builder.ui_open() and builder.keeper == self:
+		builder.refresh()
+
+
+func _station_hp(bay: int) -> float:
+	var held := bay_of(bay)
+	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
+
+
+func _tell_broken(part: String) -> void:
+	var kind := "gate" if part == "w%d" % Catalog.GATE else "wall" if part.begins_with("w") else String(bay_of(int(part))["kind"])
+	prompt.toast({
+		"gate": "They broke down your gate", "wall": "They broke through your wall",
+		"generator": "Your generator is broken. The turret and the rig have stopped" if tier_of("turret") > 0 else "Your generator is broken. The rig has stopped",
+	}.get(kind, "Your %s is broken" % part_title(part).to_lower()), BAD)
 
 
 func cycle_trim() -> void:
@@ -392,8 +464,8 @@ func drop_mate(uid: String) -> void:
 
 
 func toggle_gate() -> void:
-	if walls_tier <= 0:
-		last_error = "Build walls first"
+	last_error = _gate_trouble()
+	if last_error != "":
 		return
 	if not can_build():
 		last_error = "No gate permission"
@@ -432,6 +504,8 @@ func save_state() -> void:
 		"rig_scrap": snappedf(rig_scrap, 0.01),
 		"rig_minutes": snappedf(rig_minutes, 0.01),
 		"crew": crew,
+		"wear": _packed_wear(),
+		"attack_in": snappedf(watch.wait, 1.0),
 	})
 
 
@@ -456,6 +530,12 @@ func load_state() -> void:
 	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
+	watch.wait = clampf(float(data.get("attack_in", Watch.FIRST)), 0.0, Watch.MOST)
+	wear = {}
+	if data.get("wear") is Dictionary:
+		for part: Variant in data["wear"]:
+			if Catalog.is_part(part) and ClanPass.number(data["wear"][part]):
+				wear[part] = clampf(float(data["wear"][part]), 1.0, 100.0)
 	crew = {}
 	if data.get("crew") is Dictionary:
 		for uid: Variant in data["crew"]:
@@ -470,7 +550,16 @@ func load_state() -> void:
 				_bays[str(key)] = {"kind": String(row["kind"]), "tier": clampi(int(row.get("tier", 1)), 1, 3)}
 
 
+## In whole percent, and never less than one for what is worn at all.
+func _packed_wear() -> Dictionary:
+	var told := {}
+	for part: String in wear:
+		told[part] = 100 if stage_of(part) == 2 else clampi(roundi(wear[part]), 1, 99)
+	return told
+
+
 func wipe() -> void:
+	wear = {}
 	_clear_view()
 	_planted = false
 	_bays.clear()
@@ -549,6 +638,8 @@ func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool
 		return true
 	if not mine and not allowed:
 		return false
+	if _offer_repair(base, here, key, pressed):
+		return true
 	var used: String = base._station_near(here)
 	if used != "":
 		_offer_station(base, used, key, pressed)
@@ -559,6 +650,30 @@ func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool
 			base.toggle_gate()
 		return true
 	return false
+
+
+## True at something broken, or at a wall that has taken a beating.
+func _offer_repair(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
+	var part: String = base._worn_near(here)
+	if part == "":
+		return false
+	var title: String = base.part_title(part)
+	# The gate still opens and shuts while it is only battered.
+	if part == "w%d" % Catalog.GATE and base.stage_of(part) < 2 and base._near_gate(here):
+		return false
+	if watch.crowded(base.part_spot(part)):
+		_held = -1.0
+		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
+		return true
+	var price: Vector2i = base.mend_price(part)
+	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "$%d and %d scrap" % [price.x, price.y])
+	if _hold(pressed) == &"held":
+		if base.mend(part):
+			prompt.toast("%s repaired" % title, GOOD)
+			Sounds.play("hammer", _zone.to_global(base.part_spot(part)) + Vector3.UP)
+		else:
+			prompt.toast(base.last_error, BAD)
+	return true
 
 
 ## &"held" once the key has been down for long enough, &"tap" when it is let go before that.
@@ -722,7 +837,7 @@ func rig_full() -> bool:
 ## It runs wherever its owner is, but only until it is full.
 func _run_rig(delta: float) -> void:
 	var rate := rig_rate() * delta / 60.0
-	if rate == Vector2.ZERO:
+	if rate == Vector2.ZERO or not works("generator"):
 		return
 	var most := rig_room()
 	rig_minutes += clampf((most.x - rig_cash) / rate.x, 0.0, 1.0) * delta / 60.0
@@ -760,7 +875,7 @@ func empty_rig() -> void:
 
 
 func _tick_turrets() -> void:
-	if not powered() or tier_of("turret") <= 0 or _world == null:
+	if not powered() or not works("turret") or _world == null:
 		return
 	if not bool(permissions_for(_who, _clan_of_player())["turret"]):
 		return
@@ -786,12 +901,20 @@ func _tick_turrets() -> void:
 			best = z
 	if best == null or not best.has_method("take_hit"):
 		return
+	if watch.is_attacker(best.arena_id):
+		damage *= Watch.HIDE
 	if best.get("replica") == true:
 		# Somebody else runs this zombie, so it is told like any other hit.
 		var key := [best.arena_id, Zombie.Zone.BODY, 0]
 		_world._pending_hits[key] = minf(float(_world._pending_hits.get(key, 0.0)) + damage, _world.MAX_HIT)
-	else:
-		best.take_hit(damage, Zombie.Zone.BODY)
+	elif best.take_hit(damage, Zombie.Zone.BODY):
+		# The same steps as the world's own `_land_hit`, but nobody gets the credit.
+		var pack := int(best.get_meta("pack"))
+		zombies.erase(best.arena_id)
+		_world._packs[pack]["left"] -= 1
+		_world._note_hotspot_clear(pack)
+		if not Net.peers.is_empty():
+			_world._deaths.append([best.arena_id, 0, Zombie.Zone.BODY, int(best.died_hard)])
 
 
 func _hold_bunk() -> void:
@@ -838,7 +961,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap,
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(),
 	})
 
 
@@ -894,6 +1017,8 @@ func accept(from: int, data: Dictionary) -> void:
 				_send_to(from, _answer(from, uid, data))
 		"answer":
 			_hear_answer(from, data)
+		"attacks", "bites", "due":
+			watch.accept(from, data)
 
 
 func _tick_shared(delta: float) -> void:
@@ -912,6 +1037,7 @@ func _tick_shared(delta: float) -> void:
 			_forget_guest(peer)
 		else:
 			guests[peer]._cull()
+			guests[peer]._smoke(delta)
 			guests[peer]._aim(delta, _world.get("_zombies") if _world else null)
 	for number: int in _asked.keys():
 		if not Net.peers.has(_asked[number]["peer"]):
@@ -1010,7 +1136,8 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 			prompt.toast("%s left the clan" % title, AMBER)
 			reply["ok"] = true
 		"gate":
-			if walls_tier > 0:
+			reply["why"] = _gate_trouble()
+			if reply["why"] == "":
 				gate_locked = data.get("locked") == true
 				_raise()
 				save_state()
@@ -1025,6 +1152,14 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 				else:
 					reply["why"] = last_error if last_error != "" else "Somebody was quicker"
 				last_error = kept
+		"mend":
+			var part: String = data["part"] if data.get("part") is String else "?"
+			if part == "" and not wear.is_empty() or wear.has(part):
+				_mended(part)
+				prompt.toast("%s repaired your base" % title, GOOD)
+				reply["ok"] = true
+			else:
+				reply["why"] = "Already repaired"
 		"put":
 			if tier_of("vault") > 0:
 				reply["cash"] = mini(cash, maxi(0, vault_room() - stash_cash))
@@ -1060,6 +1195,9 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 			_refund(cash, scrap)
 		"put":
 			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
+		"mend":
+			if not ok:
+				_refund(asked["cash"], asked["scrap"])
 		"build":
 			if ok:
 				_award_build()

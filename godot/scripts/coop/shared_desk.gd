@@ -8,6 +8,7 @@ const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
+const Attacks := preload("res://scripts/player_bases/base_attack.gd")
 
 const SLACK := 1.4  # Poses arrive a moment late.
 
@@ -16,6 +17,7 @@ var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
 var walls := Walls.new()
+var attacks := Attacks.new()
 var matches := Matches.new()
 
 
@@ -26,6 +28,11 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.zone = ground
 	made.holdouts.setup(server, ground)
 	made.walls.setup(server, ground)
+	made.attacks.setup(server, ground)
+	made.attacks.bases = func() -> Dictionary: return made.walls.standing
+	made.attacks.tell_bites = func(whose: int, rows: Array) -> void:
+		if server._by_id.has(whose):
+			made._tell(server._by_id[whose], {"op": "ow_base", "do": "bites", "rows": rows})
 	made.matches.where = made._fighter_spot
 	made.matches.moved = made._send_fighter
 	made.matches.tell = func(id: int, words: Dictionary) -> void:
@@ -41,6 +48,8 @@ func tick(delta: float) -> void:
 	var spots: Array = host._by_id.values().map(func(rec: Dictionary) -> Vector3: return _spot(rec))
 	if holdouts.tick(delta, spots):
 		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+	if attacks.tick(delta, spots):
+		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
 	if matches.tick(delta):
 		_tell_all({"op": "ow_duel", "rows": matches.pack()})
 
@@ -89,6 +98,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			for other: Dictionary in host._by_id.values():
 				if other != rec and other.has("base"):
 					_tell(rec, {"op": "ow_base", "do": "row", "id": other["id"], "row": other["base"]})
+			_tell(rec, {"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
 		"row":
 			var row := Rules.clean(data.get("row"))
 			if row.is_empty() or row["uid"] != rec.get("uid", "") or zone.in_camp(zone.to_global(WorldNet.vec3(row["at"]))):
@@ -98,6 +108,10 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 		"gone":
 			if rec.erase("base"):
 				_tell_all({"op": "ow_base", "do": "gone", "id": id}, rec)
+		"due":
+			# Their own game says that infected are due at their base.
+			if not rec["downed"]:
+				attacks.start(id, [_spot(rec)])
 		"ask":
 			var other := _other(rec, data)
 			if other.is_empty() or not other.has("base") or rec.get("uid", "") == "" or rec["downed"] or not data.get("what") in Rules.ASKS:
@@ -106,7 +120,7 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				_tell(rec, {"op": "ow_base", "do": "answer", "id": other["id"], "n": data.get("n"), "ok": false, "why": "Too far from the base"})
 				return
 			var words := {"op": "ow_base", "do": "ask", "id": id, "uid": rec["uid"]}
-			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap"]:
+			for part: String in ["what", "n", "kind", "bay", "tier", "locked", "cash", "scrap", "part"]:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)

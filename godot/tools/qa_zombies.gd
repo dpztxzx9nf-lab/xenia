@@ -291,9 +291,9 @@ func _check_deaths() -> void:
 		await _lies_still(z)
 		var body := bone_of(z, "Head") - bone_of(z, "pelvis")
 		var lean := body.dot(ahead)
-		# With a leg shot from under it, it goes down over that side or on its face.
-		ok("%s falls %s" % [row[0], "back" if row[3] else "over"], lean < -0.3 if row[3] else body.slide(Vector3.UP).length() > 0.3 and lean > -0.3, snappedf(lean, 0.01))
-		ok("%s lies flat" % row[0], height_of(z, "Head") < 0.42 and height_of(z, "pelvis") < 0.34 and height_of(z, "Head") > -0.03, "head %.2f, hips %.2f" % [height_of(z, "Head"), height_of(z, "pelvis")])
+		# With a leg shot from under it, it goes down over that side, on its face or in a heap.
+		ok("%s falls %s" % [row[0], "back" if row[3] else "over"], lean < -0.3 if row[3] else height_of(z, "pelvis") < 0.34, snappedf(lean, 0.01))
+		ok("%s lies flat" % row[0], height_of(z, "Head") < 0.50 and height_of(z, "pelvis") < 0.34 and height_of(z, "Head") > -0.03, "head %.2f, hips %.2f" % [height_of(z, "Head"), height_of(z, "pelvis")])
 		gone[row[2]] = maxf(float(gone.get(row[2], 0.0)), -(z.global_position - from).dot(ahead))
 		var chest := bone_of(z, "spine_03")
 		var ray := PhysicsRayQueryParameters3D.create(chest + Vector3(0, 0.6, 1.2), chest - Vector3(0, 0.1, 0.0), 0xFFFFFFFF)

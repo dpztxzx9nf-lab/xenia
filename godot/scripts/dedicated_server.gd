@@ -673,7 +673,7 @@ func _pick_targets() -> void:
 	var open: Array[Node3D] = []
 	var pressed: Array[Node3D] = []
 	for rec in _by_id.values():
-		if rec.get("downed", false):
+		if rec.get("downed", false) or shared.matches.fighting(int(rec["id"])):
 			continue
 		var body: Node3D = rec["body"]
 		if not zone.in_camp(body.global_position):
@@ -697,7 +697,7 @@ func _pick_targets() -> void:
 
 func _on_zombie_attack(target: Node3D, damage: float) -> void:
 	var rec := _record_for_body(target)
-	if rec.is_empty() or rec.get("downed", false):
+	if rec.is_empty() or rec.get("downed", false) or shared.matches.fighting(int(rec["id"])):
 		return
 	if zone.in_camp(target.global_position) and not shared.holdouts.presses(zone.to_local(target.global_position)):
 		return
@@ -766,7 +766,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold":
+		"ow_base", "ow_pack", "ow_hold", "ow_duel":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
@@ -1185,6 +1185,7 @@ func _forget_player(rec: Dictionary) -> void:
 	if id > 0:
 		_leave_buggy(id)
 		_by_id.erase(id)
+		shared.matches.gone(id)
 		_link.broadcast({"op": "left", "id": id, "name": rec.get("name", "Survivor")}, true)
 		_feed("leave", {"id": id, "name": rec.get("name", "Survivor")})
 

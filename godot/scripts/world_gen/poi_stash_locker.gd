@@ -94,7 +94,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _ui_open and (Boot.map_open or (_player and _player.dying)):
+	if _ui_open and (Boot.map_open or (_player and (_player.dying or _player.in_match))):
 		close_ui()
 
 

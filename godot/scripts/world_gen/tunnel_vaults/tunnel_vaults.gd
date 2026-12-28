@@ -297,12 +297,12 @@ func use(i: int, down: bool) -> void:
 		var asked := Time.get_ticks_msec()
 		while _answer.is_empty() and Time.get_ticks_msec() - asked < ANSWER * 1000.0:
 			await get_tree().process_frame
-		if _answer.is_empty() or _player.dying:
+		if _answer.is_empty() or _player.dying or _player.in_match:
 			hud.toast("The hatch will not move", RED)
 			hud.cover(false)
 			busy = false
 			return
-	if not _player.dying:
+	if not _player.dying and not _player.in_match:
 		if down:
 			_stand(Sites.landing_of(i), -Sites.gate_of(i).basis.z)
 			view.swing(i)

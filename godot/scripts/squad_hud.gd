@@ -127,8 +127,8 @@ func plates() -> Array[Dictionary]:
 		var body: Node3D = friends[id]
 		if not is_instance_valid(body):
 			continue
-		if body.get("got_state") != true:
-			continue
+		if body.get("got_state") != true or body.get("tag_hidden") == true:
+			continue  # Nobody is told where the one they are up against is.
 		var title := "ALLY"
 		if world.has_method("_survivor_name"):
 			title = String(world._survivor_name(id))

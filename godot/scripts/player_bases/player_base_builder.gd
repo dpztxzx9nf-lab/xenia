@@ -63,7 +63,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if open and (Boot.map_open or host._player.dying):
+	if open and (Boot.map_open or host._player.dying or host._player.in_match):
 		close()
 
 

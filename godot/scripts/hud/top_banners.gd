@@ -17,7 +17,7 @@ const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 ## Top to bottom. What stays up comes first, so a passing message never pushes it about.
 enum Row {
-	COMPASS,
+	COMPASS, MATCH,
 	HOLDOUT, FIRST, OBJECTIVE, JOB, NIGHT,
 	BOSS, EXTRACT, RAID, VAULT, BREACH,
 	RUN, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT, KIT_NEWS,
@@ -32,7 +32,7 @@ const SEEN := 0.01
 const PAD := Vector2(16, 3)
 const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
 const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
-const PRESSING: Array[Row] = [Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH]
+const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH]
 
 static var _all: Array[Node] = []  # In the order of their rows.
 static var _done := -1
@@ -175,6 +175,8 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 	var latest: Node = null
 	var pressing := false
 	var new_here := up.any(func(one: Node) -> bool: return one.row == Row.FIRST)
+	# Two people settling something are not told what goes on elsewhere.
+	var fighting := up.any(func(one: Node) -> bool: return one.row == Row.MATCH)
 	for one in up:
 		pressing = pressing or one.row in PRESSING
 	for one in up:
@@ -189,7 +191,7 @@ static func _take_turns(up: Array[Node]) -> Array[Node]:
 			latest = one
 	var shown_now: Array[Node] = []
 	for one in up:
-		one._waits = one.row >= Row.RUN and one != latest or one.row in [Row.OBJECTIVE, Row.FIRST] and pressing or one.row == Row.OBJECTIVE and new_here
+		one._waits = one.row >= Row.RUN and (one != latest or fighting) or one.row in [Row.OBJECTIVE, Row.FIRST] and pressing or one.row == Row.OBJECTIVE and new_here
 		if one._waits:
 			one._leave()
 		else:

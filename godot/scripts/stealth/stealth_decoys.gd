@@ -120,7 +120,7 @@ func throw_now(kind := "") -> Decoy:
 
 
 func _hear_throw() -> void:
-	if _player == null or _player.dying or _player.chat_controls_locked or _player.overlay_locked or Boot.map_open:
+	if _player == null or _player.dying or _player.in_match or _player.chat_controls_locked or _player.overlay_locked or Boot.map_open:
 		_throw_was = Input.is_physical_key_pressed(THROW_KEY)
 		return
 	var held := Input.is_physical_key_pressed(THROW_KEY) or _pad_throw()

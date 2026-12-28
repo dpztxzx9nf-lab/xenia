@@ -104,6 +104,10 @@ func tick(delta: float) -> void:
 	if player.dying or player.health <= 0.0:
 		_drop_combat_states()
 		return
+	if _paused():
+		cancel_wrap()
+		_apply_body()
+		return
 	_tick_buffs(delta)
 	_tick_bleed(delta)
 	_tick_wrap(delta)
@@ -144,13 +148,20 @@ func _process(delta: float) -> void:
 
 
 func _hands_free() -> bool:
-	return not (Boot.map_open or player.dying or player.chat_controls_locked or player.match_controls_locked or player.overlay_locked)
+	return not (Boot.map_open or player.dying or player.in_match or player.chat_controls_locked or player.match_controls_locked or player.overlay_locked)
+
+
+## In a match nothing eaten, bled or wrapped counts for or against anybody. It all goes on afterwards.
+func _paused() -> bool:
+	return player != null and player.get("in_match") == true
 
 
 # Asking the body
 
 func move_scale(sprinting: bool) -> float:
 	var scale := 1.0
+	if _paused():
+		return scale
 	if fall_left > 0.0 and sprinting:
 		scale *= FALL_SCALE
 	if buffs["fresh_berries"] > 0.0 or buffs["greenhouse_greens"] > 0.0:
@@ -161,15 +172,17 @@ func move_scale(sprinting: bool) -> float:
 
 
 func sprint_drain() -> float:
-	return float(Catalog.FOOD["spiced_jerky"]["sprint_drain"]) if buffs["spiced_jerky"] > 0.0 else 1.0
+	return float(Catalog.FOOD["spiced_jerky"]["sprint_drain"]) if buffs["spiced_jerky"] > 0.0 and not _paused() else 1.0
 
 
 func tac_recover() -> float:
-	return float(Catalog.FOOD["spiced_jerky"]["tac_recover"]) if buffs["spiced_jerky"] > 0.0 else 1.0
+	return float(Catalog.FOOD["spiced_jerky"]["tac_recover"]) if buffs["spiced_jerky"] > 0.0 and not _paused() else 1.0
 
 
 func stamina_regen() -> float:
 	var scale := 1.0
+	if _paused():
+		return scale
 	if buffs["hearty_stew"] > 0.0:
 		scale *= float(Catalog.FOOD["hearty_stew"]["stamina_regen"])
 	if chill > 0.25:
@@ -178,6 +191,8 @@ func stamina_regen() -> float:
 
 
 func aim_sway() -> float:
+	if _paused():
+		return 1.0
 	var sway := 1.0 + chill * 0.55
 	if buffs["herbal_tea"] > 0.0:
 		sway *= float(Catalog.FOOD["herbal_tea"]["aim_sway"])
@@ -193,6 +208,8 @@ func badge_rows() -> Array:
 
 
 func hint_words() -> String:
+	if _paused():
+		return ""
 	if wrap_left > 0.0:
 		return "Wrapping  ·  sprint or fire to cancel"
 	if bleeding and satchel.bandages > 0:
@@ -224,7 +241,7 @@ func on_hurt(amount: float) -> void:
 
 
 func on_land(approach: float) -> void:
-	if player and player.ride_safe_land:
+	if player and player.ride_safe_land or _paused():
 		return
 	if approach >= HARD_FALL:
 		fall_left = FALL_SLOW
@@ -341,7 +358,7 @@ func _clear_stew() -> void:
 # Bleeding and the wrap
 
 func start_wrap() -> bool:
-	if wrap_left > 0.0 or player == null or player.dying:
+	if wrap_left > 0.0 or player == null or player.dying or player.in_match:
 		return false
 	if satchel.bandages < 1:
 		_play(Sounds.deny())

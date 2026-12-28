@@ -179,7 +179,7 @@ func _let_go() -> void:
 
 
 func _process(_delta: float) -> void:
-	if visible and (Boot.map_open or (_player and _player.dying)):
+	if visible and (Boot.map_open or (_player and (_player.dying or _player.in_match))):
 		close()
 
 

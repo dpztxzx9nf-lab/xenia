@@ -177,7 +177,7 @@ func _watch() -> void:
 # Every frame while it is up
 
 func _process(delta: float) -> void:
-	if _player.dying or Boot.map_open or _player.chat_controls_locked:
+	if _player.dying or _player.in_match or Boot.map_open or _player.chat_controls_locked:
 		close()
 		return
 	var camera := current()

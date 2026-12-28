@@ -17,6 +17,7 @@ const Signs := preload("res://scripts/vehicles/highway_map.gd")
 const Heatmaps := preload("res://scripts/world_gen/globe_heatmaps.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
+const PIT_TINT := Color("FF8A70")
 const HALF := WorldField.CORE
 const PIXELS := 640
 const STRIPS := 40
@@ -458,6 +459,12 @@ func _draw_places(me: Vector2) -> void:
 			_sheet.draw_circle(at, 15.0, OPEN if is_open(way) else Color(DIM, 0.8), false, 2.4, true)
 		Signs.badge(_sheet, look["icon"], at, look["tint"])
 		_write(at, String(look["name"]).to_upper(), 15, (look["tint"] as Color).lightened(0.3), 22.0, true)
+	# It is in Main Town, so it only gets a mark of its own once the two lie apart.
+	var pit := place_on(Places.flat(Places.PIT))
+	if pit.distance_to(place_on(Places.flat([Places.PIT[0], 0.0, 0.0]))) > 44.0 and Rect2(Vector2.ZERO, _sheet.size).has_point(pit):
+		Signs.badge(_sheet, "house", pit, PIT_TINT)
+		_taken.append(Rect2(pit, Vector2.ZERO).grow(16.0))
+		_write(pit, "THE PIT", 13, PIT_TINT.lightened(0.3), 20.0)
 
 
 ## Beside `at`, on the first side where nothing is written yet: right, left, over it or under it.

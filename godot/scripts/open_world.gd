@@ -204,6 +204,7 @@ var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
 var holdouts: Node3D
+var matches: Node3D
 var _key_users: Array[Node] = []
 var _had_screen := false
 var raids: Node
@@ -526,6 +527,8 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
 	add_child(holdouts)
+	matches = preload("res://scripts/matches/matches_manager.gd").boot(self, zone, player)
+	add_child(matches)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -636,6 +639,8 @@ func _become_keeper() -> void:
 		_packs[live.get_meta("pack")]["awake"] = true
 	if holdouts:
 		holdouts.take_over()
+	if matches:
+		matches.take_over()
 
 
 func _follow(id: int, term: int) -> void:
@@ -648,6 +653,8 @@ func _follow(id: int, term: int) -> void:
 		is_keeper = false
 		if holdouts:
 			holdouts.rules.forget()
+		if matches:
+			matches.rules.forget()
 		for zombie: CharacterBody3D in _zombies.values():
 			_retire(zombie)
 		_zombies.clear()
@@ -964,6 +971,8 @@ func _bodies() -> Array[Node3D]:
 
 
 func _standing(body: Node3D) -> bool:
+	if matches and matches.busy(body):
+		return false
 	return player.health > 0.0 if body == player else not body.is_down()
 
 
@@ -1152,7 +1161,7 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		target.take_bite(damage)
 		return
 	for id: int in remotes:
-		if remotes[id] == target:
+		if remotes[id] == target and not (matches and matches.busy(target)):
 			Net.send_to(id, {"t": "ow_bite", "d": damage})
 
 
@@ -1413,7 +1422,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold":
+		"ow_base", "ow_pack", "ow_hold", "ow_duel":
 			_hear_shared(from, data)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
@@ -1437,6 +1446,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 		"ow_hold":
 			if holdouts:
 				holdouts.accept(from, data)
+		"ow_duel":
+			if matches:
+				matches.accept(from, data)
 
 
 func _accept_state(from: int, data: Dictionary) -> void:
@@ -1646,7 +1658,7 @@ func _name_survivors() -> void:
 	for id: int in remotes:
 		var down: bool = remotes[id].is_down()
 		_note_down(id, down)
-		remotes[id].set_tag(_survivor_name(id), UiKit.BAD if down else Color("FFF4D6"))
+		remotes[id].set_tag(_survivor_name(id), UiKit.BAD if down else (matches.tint_of(id) if matches else Color("FFF4D6")))
 		if remotes[id].has_method("refresh_tag"):
 			remotes[id].refresh_tag()
 
@@ -1954,7 +1966,7 @@ func _tick_interact(delta: float) -> void:
 			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
 		elif _bleed_left > 2.0:
 			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
-	elif _screen_open():
+	elif _screen_open() or player.in_match:
 		text = ""
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
@@ -2027,7 +2039,7 @@ func _tick_interact(delta: float) -> void:
 	_prompt.text = text
 	_prompt.progress(hold)
 	var care: bool = logistics.wants_care()
-	var free: bool = text == "" and not player.dying and not Boot.map_open and not player.chat_controls_locked and not _screen_open() and (not _seat_near() or care)
+	var free: bool = text == "" and not player.dying and not player.in_match and not Boot.map_open and not player.chat_controls_locked and not _screen_open() and (not _seat_near() or care)
 	# Always asked, because this is also how its prompt is put away.
 	var pumping := _tick_props(free, key, pressed)
 	var hauling := logistics.tick(free and not pumping, key, pressed)
@@ -2067,10 +2079,10 @@ func _tick_loot(free: bool, key: String, pressed: bool) -> void:
 func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
-	var found: Array = [dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
+	var found: Array = [matches.answers, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, matches.asks])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2481,6 +2493,8 @@ func _note_down(id: int, down: bool) -> void:
 
 ## Health belongs to the server. Losing some looks the same however the news arrives.
 func _follow_health(amount: float, down: bool) -> void:
+	if player.in_match:
+		return  # The referee has the say, see matches_manager.gd.
 	if down:
 		player.go_down()
 	elif player.dying:
@@ -2571,7 +2585,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold":
+		"ow_base", "ow_pack", "ow_hold", "ow_duel":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true

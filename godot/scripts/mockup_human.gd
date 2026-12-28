@@ -143,6 +143,15 @@ func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
 	return _skin_surface_query.intersect(self, from, to, &"skin_visible_surface")
 
 
+## The middle of the head, wherever this body is posed.
+func head_position() -> Vector3:
+	var bone := _dst.find_bone("Head") if _dst else -1
+	if bone < 0:
+		return global_position + global_basis.y * 1.6
+	var pose := _dst.get_bone_global_pose(bone)
+	return _dst.global_transform * (pose.origin + pose.basis.y.normalized() * 0.09)
+
+
 func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tint: String = "") -> void:
 	female = use_female or skin_id == "pace"
 	if skin_id == "drift":

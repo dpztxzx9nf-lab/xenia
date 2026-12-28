@@ -36,6 +36,12 @@ var _reload_phase := -1.0
 var _smooth_stride := Vector3.ZERO
 var _audio: Node
 var got_state := false
+## Out of a round in a match, and lying there until it is over. No help is needed.
+var fallen := false
+## Their health in a match, or below 0 outside of one.
+var match_health := -1.0
+## A rival's name would give away where they are, through every wall.
+var tag_hidden := false
 ## What their places have over the ones in this scene. The live world's origin floats.
 var frame := Vector3.ZERO
 var net_crouching := false
@@ -109,6 +115,8 @@ func set_health(amount: float) -> void:
 
 
 func health_now() -> float:
+	if match_health >= 0.0:
+		return match_health
 	if _buf.is_empty():
 		return _health
 	return clampf(float(_buf[-1].get("hp", _health)), 0.0, 100.0)
@@ -134,7 +142,7 @@ func refresh_tag() -> void:
 		return
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var gap := global_position.distance_to(camera.global_position) if camera else 0.0
-	var fade := 0.0 if Boot.map_open else tag_fade(gap)
+	var fade := 0.0 if Boot.map_open or tag_hidden else tag_fade(gap)
 	label.modulate.a = fade
 	label.visible = fade > 0.02
 	_tag_fade = fade
@@ -257,7 +265,7 @@ func _process(delta: float) -> void:
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
 	global_transform.basis = Basis(qa.slerp(qb, w))
-	humanoid.set_downed(b.get("dn", false) == true)
+	humanoid.set_downed(b.get("dn", false) == true or fallen)
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
 		_weapon = kind

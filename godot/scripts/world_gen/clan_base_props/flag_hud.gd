@@ -106,6 +106,11 @@ func close() -> void:
 	Input.mouse_mode = _was_mouse
 
 
+func _process(_delta: float) -> void:
+	if visible and _player and _player.in_match:
+		close()
+
+
 func is_open() -> bool:
 	return visible
 

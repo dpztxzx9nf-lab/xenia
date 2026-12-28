@@ -24,6 +24,7 @@ const LAMPS_AT := 0.35
 const CAMP_SIZE := 21.0
 const CAMP_AT := Vector2(-18.5, 0.0)
 const SUPPLIES_AT := Vector2(-24.4, 7.4)
+const PIT := [&"main_street", 58.0, -77.0]  # The fight club, see matches/pit_site.gd.
 ## Clear spots on the paving, off the fountain, the planters and the benches.
 const ARRIVALS: Array[Vector2] = [
 	Vector2(-12.6, 2.6), Vector2(-13.0, -3.4), Vector2(-12.4, -6.4), Vector2(-19.0, 11.0),
@@ -122,8 +123,8 @@ const DROPS: Array[Dictionary] = [
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
 const PACKS: Array[Array] = [
-	[&"main_street", -52.0, 86.0, 8.0, 4], [&"main_street", -30.0, 126.0, 9.0, 3], [&"main_street", 44.0, -64.0, 7.0, 3],
-	[&"main_street", 112.0, -62.0, 9.0, 4], [&"main_street", -100.0, -22.0, 9.0, 4], [&"main_street", 60.0, -94.0, 9.0, 3],
+	[&"main_street", -52.0, 86.0, 8.0, 4], [&"main_street", -30.0, 126.0, 9.0, 3], [&"main_street", 46.0, -52.0, 6.0, 3],
+	[&"main_street", 112.0, -62.0, 9.0, 4], [&"main_street", -100.0, -22.0, 9.0, 4], [&"main_street", 60.0, -108.0, 9.0, 3],
 	[&"main_street", 74.0, 106.0, 9.0, 4], [&"main_street", 130.0, 58.0, 9.0, 4], [&"main_street", -94.0, 88.0, 9.0, 3],
 	[&"main_street", -84.0, -104.0, 9.0, 3], [&"main_street", 20.0, -130.0, 8.0, 4], [&"main_street", 150.0, 12.0, 8.0, 4],
 	[&"main_street", 24.0, 146.0, 9.0, 3],
@@ -228,6 +229,8 @@ static func regions() -> Array[Dictionary]:
 				var place := PLACES[pad]
 				if place["region"] == id:
 					pois.append({"id": String(pad), "name": String(place["name"]).to_upper(), "icon": place["icon"], "at": flat([pad, 0.0, 0.0]), "tint": place["tint"]})
+			if id == HOME:
+				pois.append({"id": "the_pit", "name": "THE PIT", "icon": "house", "at": flat(PIT), "tint": Color("FF8A70")})
 			_regions.append({"id": id, "name": COUNTRY[id], "home": id == HOME, "pois": pois})
 	return _regions
 

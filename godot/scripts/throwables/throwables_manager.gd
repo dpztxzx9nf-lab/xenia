@@ -226,7 +226,7 @@ func can_use() -> bool:
 ## The remote works from a vehicle too.
 func _hands_free() -> bool:
 	return _player != null and not _player.dying and _player.health > 0.0 and not Boot.map_open \
-			and not _player.chat_controls_locked and not _player.match_controls_locked and not _player.overlay_locked
+			and not _player.chat_controls_locked and not _player.match_controls_locked and not _player.overlay_locked and _player.get("in_match") != true
 
 
 func _unhandled_input(event: InputEvent) -> void:

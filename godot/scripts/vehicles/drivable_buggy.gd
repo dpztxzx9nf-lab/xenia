@@ -1652,7 +1652,7 @@ func _reach() -> float:
 
 ## The seat a player standing here would get into, or -1.
 func seat_in_reach(player: Node3D) -> int:
-	if player == null or not is_instance_valid(player) or not _near(player) or seat_of(player) >= 0:
+	if player == null or not is_instance_valid(player) or not _near(player) or seat_of(player) >= 0 or player.get("in_match") == true:
 		return -1
 	if rear_is_cargo and at_cargo(player):
 		return -1

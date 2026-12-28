@@ -442,7 +442,7 @@ func tick(here: int, key: String, pressed: bool) -> void:
 		pressed = false
 	if ui.is_open():
 		prompt.offer("", "")
-		if Boot.map_open or _player.dying or not clan.is_mine(ui.base) or clan.to_local(_player.global_position).distance_to(clan.spot_of(ui.base, FRONT)) > LEAVE:
+		if Boot.map_open or _player.dying or _player.in_match or not clan.is_mine(ui.base) or clan.to_local(_player.global_position).distance_to(clan.spot_of(ui.base, FRONT)) > LEAVE:
 			ui.close()
 		return
 	if here < 0:

@@ -144,7 +144,7 @@ func _gadgets_want_pad() -> bool:
 
 
 func _can_use() -> bool:
-	return player.is_physics_processing() and not player.dying and player.health > 0.0 and not Boot.map_open \
+	return player.is_physics_processing() and not player.dying and not player.in_match and player.health > 0.0 and not Boot.map_open \
 			and not player.chat_controls_locked and not player.match_controls_locked and not player.overlay_locked \
 			and not player.fortify_lock and not is_instance_valid(player.ride_vehicle)
 
@@ -568,7 +568,7 @@ func _process(_delta: float) -> void:
 
 
 func _pill_text() -> String:
-	if piloting() or not player.is_physics_processing() or player.dying or player.match_controls_locked:
+	if piloting() or not player.is_physics_processing() or player.dying or player.in_match or player.match_controls_locked:
 		return ""
 	if is_instance_valid(drone):
 		return "[X] Drone returning"

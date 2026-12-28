@@ -21,6 +21,8 @@ It needs these repository secrets, and skips with a notice while any of them is 
 
 Until the first notarized release is live, the Windows workflow keeps publishing the ad-hoc signed ZIP. After that it leaves the Mac download alone, so a notarized build is never replaced by an unsigned one. Notarized releases count their update sequence from 1000000000 for the same reason.
 
+A Developer ID certificate names its owner, and anyone can read that name from the signed app. On an individual Apple membership it is the person's legal name. Add the secrets only once that is settled, and update the Mac steps in `README.md` when the first notarized release is live: they describe the ZIP.
+
 `game.entitlements` is empty on purpose. The game is pure GDScript with no plug-ins, microphone or camera, so it needs no exception from the hardened runtime. A GDExtension would need library validation turned off and its own signature; a microphone would need the audio input entitlement and a usage description in both apps.
 
 ## Build and test

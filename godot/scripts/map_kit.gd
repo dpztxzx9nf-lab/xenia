@@ -127,6 +127,29 @@ func tube(a: Vector3, b: Vector3, radius: float, color: Color, sides := 8, end_r
 			_tri(b, p[3], p[2], along, color)
 
 
+## Something soft and stuffed: a sandbag, a pillow, a full bin bag. Round all over, a little flat
+## on top and below, and as wide as `size` at its middle.
+func pillow(at: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY, sides := 12, rows := 5) -> void:
+	var half := size * 0.5
+	var spot := func(i: int, j: int) -> Array:
+		var a := TAU * i / sides
+		var up := PI * (float(j) / rows - 0.5)
+		var way := Vector3(_soft(cos(a)) * _soft(cos(up)), _soft(sin(up)), _soft(sin(a)) * _soft(cos(up)))
+		var out := Vector3(cos(a) * cos(up) / half.x, sin(up) / half.y, sin(a) * cos(up) / half.z).normalized()
+		return [at + turn * (way * half), turn * out]
+	for j in rows:
+		for i in sides:
+			var p: Array = [spot.call(i, j), spot.call(i + 1, j), spot.call(i + 1, j + 1), spot.call(i, j + 1)]
+			# The first and last rows come to a point, so they are one triangle each.
+			var order := [0, 2, 3] if j == 0 else ([0, 1, 2] if j == rows - 1 else [0, 1, 2, 0, 2, 3])
+			for k: int in order:
+				_point(p[k][0], p[k][1], color)
+
+
+static func _soft(part: float) -> float:
+	return signf(part) * pow(absf(part), 0.62)
+
+
 func _tri(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color) -> void:
 	if (b - a).cross(c - a).dot(normal) > 0.0:
 		var held := b

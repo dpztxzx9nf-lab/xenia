@@ -185,7 +185,10 @@ static func _draw_fence(kit: Kit, style: StringName, long: float, tint: Color, l
 	if last:
 		posts.append(half)
 	for x in posts:
-		kit.box(Vector3(x, tall * 0.5 - 0.12, 0), Vector3(0.13, tall + 0.3, 0.13), tint.darkened(0.18), Basis.IDENTITY, 0.03)
+		kit.box(Vector3(x, tall * 0.5 - 0.12, 0), Vector3(0.13, tall + 0.3, 0.13), tint.darkened(0.18), Basis.IDENTITY, 0.02)
+		# A cap that sheds the rain.
+		kit.box(Vector3(x, tall + 0.045, 0), Vector3(0.18, 0.035, 0.18), tint.darkened(0.08), Basis.IDENTITY, 0.0)
+		kit.tube(Vector3(x, tall + 0.062, 0), Vector3(x, tall + 0.12, 0), 0.105, tint.darkened(0.08), 4, 0.0, false)
 	for part: float in [0.27, 0.76]:
 		kit.box(Vector3(0, tall * part, -0.055), Vector3(long, 0.1, 0.05), tint.darkened(0.12))
 	var step := 0.24 if style == &"picket" else 0.2
@@ -214,10 +217,20 @@ static func _draw_rails(kit: Kit, style: StringName, long: float, tint: Color, l
 	var posts: Array[float] = [-half + (0.15 if split else 0.0)]
 	if split or last:
 		posts.append(half - (0.15 if split else 0.0))
+	if split:
+		# Round posts with a worn top, and rails split from a log: thick in the middle, thin where
+		# they go into the post.
+		for x in posts:
+			kit.tube(Vector3(x, -0.6, 0), Vector3(x, 1.14, 0), 0.115, P.TIMBER_DARK, 9, 0.1)
+			kit.tube(Vector3(x, 1.14, 0), Vector3(x, 1.2, 0), 0.1, P.TIMBER_DARK.lightened(0.12), 9, 0.06)
+		for y: float in [0.48, 0.93]:
+			for way: float in [-1.0, 1.0]:
+				kit.tube(Vector3(0, y, 0), Vector3(way * half, y + 0.012 * way, 0), 0.088, tint, 7, 0.06)
+		return
 	for x in posts:
-		kit.box(Vector3(x, 0.3 if split else 0.45, 0), Vector3(wide, 1.8 if split else 1.7, wide), P.TIMBER_DARK if split else P.TIMBER)
-	for y: float in [0.48, 0.93] if split else [0.5, 1.05]:
-		kit.box(Vector3(0, y, 0), Vector3(long, 0.17 if split else 0.13, 0.12 if split else 0.06), tint)
+		kit.box(Vector3(x, 0.45, 0), Vector3(wide, 1.7, wide), P.TIMBER, Basis.IDENTITY, 0.02)
+	for y: float in [0.5, 1.05]:
+		kit.box(Vector3(0, y, 0), Vector3(long, 0.13, 0.06), tint)
 
 
 ## The posts snapped off, and a few planks still standing knee-high.
@@ -249,7 +262,17 @@ static func locker_body() -> Mesh:
 		# The open half has a shelf, a rail and something left on it.
 		kit.box(Vector3(-s.x * 0.25, 1.46, -0.02), Vector3(s.x * 0.47, 0.03, s.z - 0.08), SHELF)
 		kit.box(Vector3(-s.x * 0.25, 1.3, 0), Vector3(s.x * 0.47, 0.025, 0.025), P.STEEL)
-		kit.box(Vector3(-0.3, 0.17, -0.05), Vector3(0.22, 0.18, 0.26), P.RUST)
+		for x: float in [-0.27, -0.17]:
+			kit.tube(Vector3(x, 1.3, 0), Vector3(x, 1.22, 0), 0.008, P.STEEL, 6)
+		# A pair of boots at the bottom, and a flask and a tin on the shelf.
+		for x: float in [-0.3, -0.18]:
+			kit.box(Vector3(x, 0.11, 0.0), Vector3(0.09, 0.07, 0.26), P.RUST.darkened(0.2), Basis.IDENTITY, 0.03)
+			kit.tube(Vector3(x, 0.12, -0.07), Vector3(x, 0.32, -0.08), 0.05, P.RUST, 10, 0.055)
+		kit.tube(Vector3(-0.32, 1.475, -0.04), Vector3(-0.32, 1.66, -0.04), 0.042, P.GREEN, 12)
+		kit.tube(Vector3(-0.32, 1.66, -0.04), Vector3(-0.32, 1.7, -0.04), 0.03, P.STEEL, 10)
+		kit.tube(Vector3(-0.16, 1.475, -0.06), Vector3(-0.16, 1.57, -0.06), 0.06, P.MUSTARD, 12)
+		# A hem round the top, and feet to stand it off the wet.
+		kit.box(Vector3(0, s.y + 0.012, 0), Vector3(s.x + 0.03, 0.03, s.z + 0.03), dark)
 		# The other door has rusted shut.
 		_locker_door(kit, Vector3(0.015, 0.08, s.z * 0.5 - 0.02), 1.0, tint)
 		kit.box(Vector3(s.x * 0.25, 0.62, s.z * 0.5 + 0.005), Vector3(0.3, 0.2, 0.012), P.RUST.darkened(0.1)))
@@ -268,7 +291,15 @@ static func _locker_door(kit: Kit, at: Vector3, side: float, tint: Color) -> voi
 	for k in 4:
 		kit.box(at + Vector3(x, tall * 0.86 - k * 0.055, 0.017), Vector3(wide * 0.6, 0.022, 0.014), DARK)
 		kit.box(at + Vector3(x, tall * 0.2 - k * 0.055, 0.017), Vector3(wide * 0.6, 0.022, 0.014), DARK)
-	kit.box(at + Vector3(side * (wide - 0.06), tall * 0.5, 0.025), Vector3(0.045, 0.17, 0.035), P.STEEL)
+	# A turned edge all round, three hinges, and a latch in its own dish.
+	for y: float in [0.012, tall - 0.012]:
+		kit.box(at + Vector3(x, y, 0.018), Vector3(wide, 0.024, 0.012), tint)
+	for part: float in [0.012, wide - 0.012]:
+		kit.box(at + Vector3(side * part, tall * 0.5, 0.018), Vector3(0.024, tall, 0.012), tint)
+	for part: float in [0.12, 0.5, 0.88]:
+		kit.tube(at + Vector3(0, tall * part - 0.05, 0.016), at + Vector3(0, tall * part + 0.05, 0.016), 0.012, P.STEEL, 8)
+	kit.box(at + Vector3(side * (wide - 0.075), tall * 0.5, 0.017), Vector3(0.075, 0.24, 0.012), tint.darkened(0.28))
+	kit.box(at + Vector3(side * (wide - 0.075), tall * 0.5, 0.032), Vector3(0.028, 0.17, 0.026), P.STEEL)
 	kit.box(at + Vector3(x, tall * 0.68, 0.017), Vector3(0.15, 0.07, 0.014), P.CREAM)
 
 
@@ -283,9 +314,26 @@ static func toolbox_body(tint: Color) -> Mesh:
 			kit.box(Vector3(way * s.x * 0.3, tall - 0.03, s.z * 0.5 + 0.012), Vector3(0.06, 0.09, 0.024), P.STEEL)
 		kit.box(Vector3(0, tall * 0.4, 0), Vector3(s.x - 0.05, 0.02, s.z - 0.05), DARK)
 		# A tray of tools.
-		kit.box(Vector3(-0.08, tall * 0.58, -0.05), Vector3(0.34, 0.03, 0.035), P.STEEL, Basis(Vector3.UP, 0.2))
-		kit.box(Vector3(0.12, tall * 0.58, 0.05), Vector3(0.24, 0.045, 0.045), P.MUSTARD, Basis(Vector3.UP, -0.35))
-		kit.box(Vector3(-0.16, tall * 0.58, 0.07), Vector3(0.16, 0.03, 0.05), P.STEEL_DARK, Basis(Vector3.UP, 0.7)))
+		var lie := tall * 0.58
+		# A wrench, a screwdriver and a hammer.
+		var turn := Basis(Vector3.UP, 0.2)
+		var at := Vector3(-0.08, lie, -0.06)
+		kit.box(at, Vector3(0.26, 0.016, 0.026), P.STEEL, turn)
+		for way: float in [-1.0, 1.0]:
+			for jaw: float in [-1.0, 1.0]:
+				kit.box(at + turn * Vector3(way * 0.145, 0, jaw * 0.018), Vector3(0.05, 0.018, 0.018), P.STEEL, turn * Basis(Vector3.UP, -way * jaw * 0.35))
+		var along := Basis(Vector3.UP, -0.35) * Vector3.RIGHT
+		at = Vector3(0.12, lie + 0.01, 0.05)
+		kit.tube(at, at + along * 0.12, 0.02, P.MUSTARD, 8, 0.016)
+		kit.tube(at - along * 0.14, at, 0.007, P.STEEL, 6)
+		along = Basis(Vector3.UP, 0.5) * Vector3.RIGHT
+		at = Vector3(-0.17, lie, 0.07)
+		kit.tube(at - along * 0.1, at + along * 0.12, 0.013, P.TIMBER_LIGHT, 8)
+		var cross := along.cross(Vector3.UP)
+		kit.tube(at + along * 0.12 - cross * 0.045, at + along * 0.12 + cross * 0.045, 0.02, P.STEEL_DARK, 8)
+		# The rolled lip the lid shuts on.
+		for way: float in [-1.0, 1.0]:
+			kit.tube(Vector3(-s.x * 0.5, tall - 0.004, way * (s.z * 0.5 - 0.006)), Vector3(s.x * 0.5, tall - 0.004, way * (s.z * 0.5 - 0.006)), 0.01, tint.darkened(0.2), 6))
 
 
 ## Hinged along its back edge, reaching out along +z.
@@ -293,7 +341,11 @@ static func toolbox_lid(tint: Color) -> Mesh:
 	return _make("toolbox_lid%s" % tint.to_html(), func(kit: Kit) -> void:
 		var s := TOOLBOX
 		kit.box(Vector3(0, s.y * 0.14, s.z * 0.5), Vector3(s.x + 0.012, s.y * 0.28, s.z + 0.012), tint.lightened(0.05), Basis.IDENTITY, 0.03)
-		kit.box(Vector3(0, s.y * 0.28 + 0.045, s.z * 0.5), Vector3(0.24, 0.028, 0.04), DARK)
+		# A raised ridge along the top, and a round grip.
+		kit.box(Vector3(0, s.y * 0.28 + 0.008, s.z * 0.5), Vector3(s.x * 0.8, 0.03, s.z * 0.5), tint.darkened(0.1))
+		kit.tube(Vector3(-0.125, s.y * 0.28 + 0.055, s.z * 0.5), Vector3(0.125, s.y * 0.28 + 0.055, s.z * 0.5), 0.016, DARK, 10)
+		for way: float in [-1.0, 1.0]:
+			kit.box(Vector3(way * s.x * 0.3, s.y * 0.1, s.z + 0.014), Vector3(0.05, 0.08, 0.02), P.STEEL)
 		for way: float in [-1.0, 1.0]:
 			kit.box(Vector3(way * 0.11, s.y * 0.28 + 0.02, s.z * 0.5), Vector3(0.028, 0.05, 0.04), DARK))
 
@@ -311,14 +363,23 @@ static func dumpster_body() -> Mesh:
 			# Sleeves for the truck's forks, and small wheels.
 			kit.box(Vector3(way * (s.x * 0.5 + 0.05), 0.82, 0), Vector3(0.12, 0.16, s.z * 0.7), dark)
 			for z: float in [-0.38, 0.38]:
-				kit.tube(Vector3(way * 0.74 - 0.04, 0.08, z), Vector3(way * 0.74 + 0.04, 0.08, z), 0.08, DARK, 10)
+				kit.tube(Vector3(way * 0.74 - 0.03, 0.08, z), Vector3(way * 0.74 + 0.03, 0.08, z), 0.08, DARK, 12)
+				kit.tube(Vector3(way * 0.74 - 0.036, 0.08, z), Vector3(way * 0.74 + 0.036, 0.08, z), 0.035, P.STEEL, 8)
+				for leg: float in [-0.045, 0.045]:
+					kit.box(Vector3(way * 0.74 + leg, 0.12, z), Vector3(0.012, 0.11, 0.06), P.STEEL_DARK)
 			for x: float in [-0.48, 0.48]:
 				kit.box(Vector3(x, 0.16 + tall * 0.5, way * (s.z * 0.5 + 0.015)), Vector3(0.09, tall, 0.05), dark)
 		kit.box(Vector3(0, 0.74, s.z * 0.5 + 0.022), Vector3(0.62, 0.3, 0.03), P.CREAM)
 		kit.box(Vector3(0, 0.74, s.z * 0.5 + 0.034), Vector3(0.48, 0.07, 0.03), P.RED)
+		for way: float in [-1.0, 1.0]:
+			# A rolled rim, and a rail along the foot.
+			kit.tube(Vector3(-s.x * 0.5, s.y - 0.03, way * (s.z * 0.5 + 0.012)), Vector3(s.x * 0.5, s.y - 0.03, way * (s.z * 0.5 + 0.012)), 0.036, dark, 10)
+			kit.tube(Vector3(way * (s.x * 0.5 + 0.012), s.y - 0.03, -s.z * 0.5), Vector3(way * (s.x * 0.5 + 0.012), s.y - 0.03, s.z * 0.5), 0.036, dark, 10)
+			kit.box(Vector3(0, 0.2, way * (s.z * 0.5 + 0.015)), Vector3(s.x, 0.08, 0.05), dark)
 		# Bags, to be seen once it is open.
 		for bag: Array in [[-0.5, 0.0, 0.52], [0.12, -0.12, 0.6], [0.6, 0.1, 0.46]]:
-			kit.box(Vector3(bag[0], 0.5, bag[1]), Vector3(bag[2], 0.52, 0.6), DARK, Basis(Vector3.UP, bag[0]), 0.16))
+			kit.pillow(Vector3(bag[0], 0.5, bag[1]), Vector3(bag[2] * 1.1, 0.56, 0.66), DARK, Basis(Vector3.UP, bag[0]))
+			kit.tube(Vector3(bag[0], 0.76, bag[1]), Vector3(bag[0], 0.86, bag[1]), 0.035, DARK, 8, 0.075))
 
 
 ## Two flaps on one hinge along the back, reaching out along +z.

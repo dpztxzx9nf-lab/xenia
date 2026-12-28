@@ -6,6 +6,7 @@ extends RefCounted
 const Stops := preload("res://scripts/world_gen/density/roadside_stops.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const Tier := PoiBuilder.Tier
 
 const LOCKER := Searchable.Kind.LOCKER
@@ -102,10 +103,11 @@ static func farm(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 	var tall := 4.4
 	var wall: Color = paint[0]
 	PoiParts.walls(b, wide, deep, tall, wall, [PoiParts.gap(-1.2, 3.8, 3.5), PoiParts.doorway(4.6, 1.2, 2.2, P.WHITE)], [PoiParts.clear_window(-3.0, 3.25, 1.5, 0.85), PoiParts.clear_window(3.0, 3.25, 1.5, 0.85)],
-		[PoiParts.clear_window(0.0, 1.2, 1.5, 1.2)], [PoiParts.clear_window(0.0, 1.2, 1.5, 1.2)], P.WHITE)
+		[PoiParts.clear_window(0.0, 1.2, 1.5, 1.2)], [PoiParts.clear_window(0.0, 1.2, 1.5, 1.2)], P.WHITE, Surface.Kind.SIDING)
 	b.push(0, tall, 0)
-	PoiParts.gable(b, wide, deep, 4.2, paint[1], wall)
+	PoiParts.gable(b, wide, deep, 4.2, paint[1], wall, P.WHITE, 0.6, true, Surface.Kind.SIDING)
 	b.pop()
+	_barn_roof(b, tall + 4.2, deep)
 	# The loft, over the back half.
 	b.block(Vector3(0, 2.8, -2.7), Vector3(wide - 0.6, 0.2, 4.8), P.TIMBER_LIGHT)
 	for x: float in [-3.4, 0.0, 3.4]:
@@ -120,8 +122,18 @@ static func farm(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 	b.lamp(Vector3(0, 3.6, 2.4), 8.0, 0.6)
 	b.pop()
 	b.group(&"Silo")
-	b.drum(Vector3(0.6, FLOOR, -10.0), 1.7, 8.2, P.STEEL, 14)
-	b.drum(Vector3(0.6, FLOOR + 8.2, -10.0), 1.25, 0.7, P.STEEL_DARK, 14)
+	b.drum(Vector3(0.6, FLOOR, -10.0), 1.7, 8.2, P.STEEL, 20)
+	b.solid_box(Vector3(0.6, FLOOR + 8.55, -10.0), Vector3(1.8, 0.7, 1.8))
+	# Hooped sheet steel under a domed lid with a filler cap.
+	var hoops: Array[Vector2] = []
+	var paints: Array[Color] = []
+	for k in 25:
+		hoops.append(Vector2(1.7 + (0.06 if k % 2 else 0.0), 0.35 + k * 0.32))
+		paints.append(P.STEEL if k % 2 else P.STEEL.darkened(0.06))
+	b.turned(hoops, 20, paints, Vector3(0.6, FLOOR, -10.0))
+	b.turned([Vector2(1.95, 0), Vector2(1.95, 0.35), Vector2(1.76, 0.42)], 20, [P.CONCRETE], Vector3(0.6, FLOOR, -10.0))
+	b.turned([Vector2(1.72, 0), Vector2(1.86, 0.02), Vector2(1.82, 0.12), Vector2(1.6, 0.42), Vector2(1.2, 0.74), Vector2(0.7, 0.95), Vector2(0.3, 1.02), Vector2(0.3, 1.25), Vector2(0.36, 1.25), Vector2(0.36, 1.33), Vector2(0, 1.38)], 20,
+		[P.STEEL_DARK], Vector3(0.6, FLOOR + 8.15, -10.0))
 	b.group(&"House")
 	b.push(9.6, FLOOR, -5.2)
 	PoiKitTown.cottage(b, 9.6, 7.6, paint[2], paint[1], paint[3])
@@ -137,6 +149,31 @@ static func farm(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 	s._barrel(b, -0.9, FLOOR, 3.0, 15.0)
 	s._barrel(b, -0.2, FLOOR, 2.4, 65.0)
 	_fences(s, b, Stops.WEATHERED)
+
+
+## A louvred cupola with a vane on the ridge at `y`, and the beam hay was once hauled up by.
+static func _barn_roof(b: PoiBuilder, y: float, deep: float) -> void:
+	b.push(0, y, 0)
+	b.block(Vector3(0, 0.55, 0), Vector3(1.3, 1.5, 1.3), P.WHITE)
+	var was := b.use(Tier.DETAIL)
+	for side in 4:
+		b.push(0, 0, 0, side * 90.0)
+		b.box(Vector3(0, 0.75, 0.655), Vector3(0.86, 0.74, 0.02), P.CHARCOAL)
+		for k in 6:
+			b.box(Vector3(0, 0.45 + k * 0.12, 0.69), Vector3(0.86, 0.03, 0.1), P.WHITE, Basis(Vector3.RIGHT, 0.6))
+		b.pop()
+	b.use(was)
+	b.hull([Vector3(-0.85, 1.3, -0.85), Vector3(0.85, 1.3, -0.85), Vector3(0.85, 1.3, 0.85), Vector3(-0.85, 1.3, 0.85),
+		Vector3(-0.05, 2.0, -0.05), Vector3(0.05, 2.0, -0.05), Vector3(0.05, 2.0, 0.05), Vector3(-0.05, 2.0, 0.05)], P.STEEL_DARK)
+	was = b.use(Tier.DETAIL)
+	b.pipe(Vector3(0, 1.95, 0), Vector3(0, 2.95, 0), 0.025, P.CHARCOAL, 6)
+	b.push(0, 2.65, 0, 35)
+	b.box(Vector3.ZERO, Vector3(1.0, 0.035, 0.03), P.CHARCOAL)
+	b.prism([Vector2(0.45, -0.12), Vector2(0.72, 0), Vector2(0.45, 0.12)], -0.012, 0.012, P.CHARCOAL, false)
+	b.prism([Vector2(-0.6, -0.16), Vector2(-0.35, 0), Vector2(-0.6, 0.16)], -0.012, 0.012, P.CHARCOAL, false)
+	b.pop()
+	b.use(was)
+	b.pop()
 
 
 ## A cabin and a lookout that is climbed.
@@ -158,7 +195,8 @@ static func ranger(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 	# Split logs, chest high.
 	for k in 3:
 		for j in 6 - k:
-			b.box(Vector3(2.0 + (j + k * 0.5) * 0.42, FLOOR + 0.2 + k * 0.36, -1.2), Vector3(0.38, 0.36, 1.5), P.TIMBER if (j + k) % 2 else P.TIMBER_LIGHT)
+			var spot := Vector3(2.0 + (j + k * 0.5) * 0.42, FLOOR + 0.21 + k * 0.36, -1.95 + 0.03 * ((j * 2 + k) % 3))
+			b.turned([Vector2(0, 0), Vector2(0.17, 0), Vector2(0.205, 0.03), Vector2(0.2, 1.47), Vector2(0.17, 1.5), Vector2(0, 1.5)], 10, [P.TIMBER_LIGHT, P.TIMBER_LIGHT, P.TIMBER_DARK if (j + k) % 2 else P.TIMBER, P.TIMBER_LIGHT, P.TIMBER_LIGHT], spot, Basis(Vector3.RIGHT, PI * 0.5))
 	b.solid_box(Vector3(3.05, FLOOR + 0.55, -1.2), Vector3(2.5, 1.1, 1.5))
 	s._wreck(b, 12.4, 5.4, 78.0, FLOOR)
 	for spot: Vector2 in [Vector2(-15.4, -11.4), Vector2(1.0, -11.6), Vector2(15.2, -11.2)]:
@@ -218,12 +256,24 @@ static func _flat_roof(b: PoiBuilder, wide: float, deep: float, tall: float, tri
 	for z: float in [-1.0, 1.0]:
 		b.block(Vector3(0, tall + 0.18 + lip * 0.5, z * (deep * 0.5 + 0.05)), Vector3(wide + 0.3, lip, 0.2), trim)
 	b.block(Vector3(-wide * 0.5 - 0.05, tall + 0.18 + lip * 0.5, 0), Vector3(0.2, lip, deep + 0.3), trim)
+	# A coping that sheds the rain, a drip edge and two spouts at the open end.
+	var was := b.use(Tier.DETAIL)
+	var y := tall + 0.18 + lip
+	for z: float in [-1.0, 1.0]:
+		b.box(Vector3(0, y + 0.03, z * (deep * 0.5 + 0.05)), Vector3(wide + 0.42, 0.07, 0.32), P.STONE_LIGHT)
+		b.box(Vector3(0, tall - 0.02, z * (deep * 0.5 + 0.1)), Vector3(wide + 0.4, 0.09, 0.16), trim)
+		b.bar(Vector3(wide * 0.5 + 0.1, tall + 0.1, z * deep * 0.3), Vector3(wide * 0.5 + 0.5, tall + 0.02, z * deep * 0.3), 0.14, 0.08, P.STEEL_DARK)
+	b.box(Vector3(-wide * 0.5 - 0.05, y + 0.03, 0), Vector3(0.32, 0.07, deep + 0.42), P.STONE_LIGHT)
+	b.box(Vector3(-wide * 0.5 - 0.1, tall - 0.02, 0), Vector3(0.16, 0.09, deep + 0.4), trim)
+	b.box(Vector3(wide * 0.5 + 0.1, tall - 0.02, 0), Vector3(0.16, 0.09, deep + 0.4), trim)
+	b.use(was)
 
 
 static func _sign(b: PoiBuilder, title: String, mid: Vector3, tint: Color) -> void:
 	var was := b.use(Tier.DETAIL)
-	b.block(mid + Vector3(0, 0, 0.12), Vector3(title.length() * 0.42 + 0.7, 0.8, 0.14), tint)
-	b.letter(title, mid + Vector3(0, 0, 0.2), 0.46, P.WARM, true)
+	# Clear of the coping, which reaches 0.21 out from the wall.
+	b.block(mid + Vector3(0, 0, 0.2), Vector3(title.length() * 0.42 + 0.7, 0.8, 0.24), tint)
+	b.letter(title, mid + Vector3(0, 0, 0.33), 0.46, P.WARM, true)
 	b.use(was)
 
 
@@ -250,6 +300,14 @@ static func _tower(s: Stops, b: PoiBuilder, at: Vector2, tall: float, tint: Colo
 			var low := tall * bay / bays
 			var high := tall * (bay + 1) / bays - 0.2
 			PoiParts.cross(b, turn * Vector3(-half + 0.2, low, half - 0.2), turn * Vector3(-half + 0.2, high, half - 0.2), turn * Vector3(half - 0.2, low, half - 0.2), turn * Vector3(half - 0.2, high, half - 0.2), 0.13, tint.lightened(0.08))
+	b.use(Tier.DETAIL)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.box(Vector3(x * (half - 0.2), 0.12, z * (half - 0.2)), Vector3(0.6, 0.24, 0.6), P.CONCRETE)
+			b.bar(Vector3(x * (half - 0.2), tall - 0.9, z * (half - 0.2)), Vector3(x * (half - 0.95), tall - 0.2, z * (half - 0.2)), 0.12, 0.14, tint)
+	for z: float in [-1.0, 0.0, 1.0]:
+		b.box(Vector3(0, tall - 0.3, z * (half - 0.2)), Vector3(half * 2.0 + 0.2, 0.22, 0.14), tint)
+	b.use(Tier.SHELL)
 	b.block(Vector3(0, tall - 0.1, 0), Vector3(half * 2.0, 0.2, half * 2.0), P.TIMBER_LIGHT)
 	var edge := half - 0.1
 	for ends: Array in [[Vector3(-edge, tall, -edge), Vector3(edge, tall, -edge)], [Vector3(-edge, tall, -edge), Vector3(-edge, tall, edge)], [Vector3(edge, tall, -edge), Vector3(edge, tall, edge)],
@@ -258,6 +316,13 @@ static func _tower(s: Stops, b: PoiBuilder, at: Vector2, tall: float, tint: Colo
 			var from: Vector3 = ends[0]
 			var to: Vector3 = ends[1]
 			b.block((from + to) * 0.5 + Vector3.UP * 0.5, (to - from).abs() + Vector3(0.14, 1.0, 0.14), tint)
+			# Boards nailed up outside it, and a cap along the top.
+			b.use(Tier.DETAIL)
+			b.box((from + to) * 0.5 + Vector3.UP * 1.03, (to - from).abs() + Vector3(0.24, 0.07, 0.24), tint.darkened(0.2))
+			var boards := maxi(roundi(from.distance_to(to) / 0.3), 1)
+			for k in boards:
+				b.box(from.lerp(to, (k + 0.5) / boards) + Vector3.UP * (0.42 + 0.03 * (k % 3)), Vector3(0.05 if from.x != to.x else 0.2, 1.1, 0.05 if from.x == to.x else 0.2), tint.darkened(0.12))
+			b.use(Tier.SHELL)
 		else:
 			PoiParts.rail(b, ends[0], ends[1], tint, 1.05, 3)
 	b.push(0, tall + 2.4, 0)
@@ -272,22 +337,64 @@ static func _tower(s: Stops, b: PoiBuilder, at: Vector2, tall: float, tint: Colo
 
 static func _tyres(b: PoiBuilder, x: float, z: float, high: int) -> void:
 	for k in high:
-		b.drum(Vector3(x + 0.05 * (k % 2), FLOOR + k * 0.27, z), 0.42, 0.25, P.RUBBER if k % 2 else P.CHARCOAL, 12, false)
+		# Round shoulders, a tread band and an open middle.
+		b.turned([Vector2(0.24, 0.05), Vector2(0.34, 0.0), Vector2(0.41, 0.04), Vector2(0.43, 0.09), Vector2(0.43, 0.17), Vector2(0.41, 0.22), Vector2(0.34, 0.26), Vector2(0.24, 0.21), Vector2(0.24, 0.05)], 16,
+			[P.RUBBER, P.RUBBER, P.CHARCOAL, P.CHARCOAL, P.CHARCOAL, P.RUBBER, P.RUBBER, P.RUBBER], Vector3(x + 0.05 * (k % 2), FLOOR + k * 0.265, z + 0.04 * ((k * 2) % 3 - 1)))
+	b.drum(Vector3(x, FLOOR, z), 0.25, high * 0.265 - 0.12, P.RUBBER.darkened(0.3), 10, false)
 	b.solid_box(Vector3(x, FLOOR + high * 0.135, z), Vector3(0.74, high * 0.27, 0.74))
 
 
 static func _bale(b: PoiBuilder, foot: Vector3, yaw: float) -> void:
 	b.push(foot.x, foot.y, foot.z, yaw)
-	b.block(Vector3(0, 0.36, 0), Vector3(1.3, 0.7, 0.85), HAY)
-	for x: float in [-0.32, 0.32]:
-		b.box(Vector3(x, 0.36, 0), Vector3(0.05, 0.73, 0.88), HAY.darkened(0.35))
+	b.solid_box(Vector3(0, 0.36, 0), Vector3(1.3, 0.72, 0.85))
+	# Pressed straw: round shoulders, pinched where the twine goes round, loose ends sticking out.
+	var shape := func(grow: float) -> Array[Vector2]:
+		var outline: Array[Vector2] = []
+		for spot: Vector2 in [Vector2(-0.43, -0.29), Vector2(-0.36, -0.36), Vector2(0.36, -0.36), Vector2(0.43, -0.29), Vector2(0.43, 0.27), Vector2(0.34, 0.36), Vector2(-0.34, 0.36), Vector2(-0.43, 0.27)]:
+			outline.append(spot * grow + Vector2(0, 0.36))
+		return outline
+	b.push(0, 0, 0, 90)
+	for part: Array in [[-0.65, -0.35, 1.0], [-0.35, -0.29, 0.94], [-0.29, 0.29, 1.0], [0.29, 0.35, 0.94], [0.35, 0.65, 1.0]]:
+		b.prism(shape.call(part[2]), part[0], part[1], HAY if part[2] == 1.0 else HAY.darkened(0.12), false)
+	for z: float in [-0.32, 0.32]:
+		b.prism(shape.call(0.965), z - 0.012, z + 0.012, HAY.darkened(0.45), false)
+	b.pop()
+	var was := b.use(Tier.DETAIL)
+	for k in 12:
+		var way := -1.0 if k % 2 else 1.0
+		var spot := Vector3(way * 0.64, 0.1 + 0.052 * k, sin(k * 2.3) * 0.36)
+		b.bar(spot, spot + Vector3(way * 0.09, 0.05 * sin(k * 1.7), 0.05 * cos(k * 3.1)), 0.018, 0.018, HAY.lightened(0.15))
+	b.use(was)
 	b.pop()
 
 
 static func _barrier(b: PoiBuilder, x: float, z: float, yaw: float) -> void:
 	b.push(x, FLOOR, z, yaw)
-	b.hull(PoiBuilder.corners_of(Rect2(-1.5, -0.32, 3.0, 0.64), 0.0, Rect2(-1.5, -0.12, 3.0, 0.24), 0.95), P.CONCRETE)
+	b.solid_hull(PoiBuilder.corners_of(Rect2(-1.5, -0.32, 3.0, 0.64), 0.0, Rect2(-1.5, -0.12, 3.0, 0.24), 0.95))
+	# A road barrier's own outline: a kerb, a slope and a steep face, in two halves.
+	b.push(0, 0, 0, 90)
+	for way: float in [-1.0, 1.0]:
+		var low: Array[Vector2] = [Vector2(0, 0), Vector2(way * 0.32, 0), Vector2(way * 0.32, 0.09), Vector2(way * 0.17, 0.34), Vector2(0, 0.34)]
+		var high: Array[Vector2] = [Vector2(0, 0.34), Vector2(way * 0.17, 0.34), Vector2(way * 0.115, 0.91), Vector2(way * 0.085, 0.95), Vector2(0, 0.95)]
+		b.prism(low, -1.5, 1.5, P.CONCRETE, false)
+		b.prism(high, -1.5, 1.5, P.CONCRETE, false)
 	b.pop()
+	var was := b.use(Tier.DETAIL)
+	for slot: float in [-0.8, 0.8]:  # For the forks that set it down.
+		b.box(Vector3(slot, 0.045, 0), Vector3(0.36, 0.09, 0.66), P.CHARCOAL)
+	for mark: float in [-1.1, 0.0, 1.1]:
+		for way: float in [-1.0, 1.0]:
+			b.box(Vector3(mark, 0.72, way * 0.142), Vector3(0.2, 0.08, 0.02), P.ORANGE)
+	b.use(was)
+	b.pop()
+
+
+## One filled sack, slumped flat, with its neck tied off at one end.
+static func _bag(b: PoiBuilder, mid: Vector3, turn: Basis, tint: Color, dice: int) -> void:
+	var way := -1.0 if dice % 2 else 1.0
+	var lie := turn * Basis(Vector3.UP, ((dice % 5) - 2) * 0.05) * Basis.from_scale(Vector3(1.0, 0.62, 1.08)) * Basis(Vector3.FORWARD, PI * 0.5 * way)
+	b.turned([Vector2(0, -0.33), Vector2(0.12, -0.31), Vector2(0.19, -0.22), Vector2(0.215, 0.0), Vector2(0.19, 0.2), Vector2(0.1, 0.29), Vector2(0.045, 0.31), Vector2(0.075, 0.37), Vector2(0, 0.37)], 10,
+		[tint, tint, tint, tint, tint, tint, tint.darkened(0.25)], mid, lie)
 
 
 ## Three courses of sandbags, waist high.
@@ -299,7 +406,7 @@ static func _bags(b: PoiBuilder, from: Vector2, to: Vector2) -> void:
 	for course in 4:
 		for k in count - course % 2:
 			var spot := from + way * ((k + 0.5 + 0.5 * (course % 2)) / count)
-			b.box(Vector3(spot.x, FLOOR + 0.13 + course * 0.25, spot.y), Vector3(0.6, 0.23, 0.42), BAG if (k + course) % 3 else BAG.darkened(0.1), turn)
+			_bag(b, Vector3(spot.x, FLOOR + 0.12 + course * 0.235, spot.y), turn, BAG if (k + course) % 3 else BAG.darkened(0.1), k * 3 + course)
 	b.use(was)
 	var mid := (from + to) * 0.5
 	b.solid_box(Vector3(mid.x, FLOOR + 0.5, mid.y), Vector3(way.length(), 1.0, 0.42), turn)

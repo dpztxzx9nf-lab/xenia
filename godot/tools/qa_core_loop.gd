@@ -162,7 +162,7 @@ func _hud() -> CanvasLayer:
 
 
 func _surface() -> Vector3:
-	return Places.stand([&"camp", 48.0, 36.0])
+	return Places.stand([&"camp", 120.0, 60.0])  # Clear of the cabins, which a base has to be.
 
 
 # One press, one thing

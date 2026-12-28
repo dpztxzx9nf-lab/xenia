@@ -1,81 +1,193 @@
 extends RefCounted
-## GL Compatibility compound meshes: unshaded or matte StandardMaterial3D, real collision.
+## What a compound is made of. Every piece is one merged mesh and one lit one, kept for the next
+## base that wants the same, and the walls are one mesh drawn many times: a whole compound with
+## everything in it costs about twenty draws. What can be seen is what is solid.
+##
+## +z is the front of every piece, and y = 0 the top of the ground or the pad it stands on. What
+## goes down past the ground is there for slopes.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
+const Kit := preload("res://scripts/map_kit.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
-const STEEL := Color("4A5360")
-const STEEL_DARK := Color("2A3038")
-const CONCRETE := Color("6A6560")
-const WOOD := Color("6B4A2A")
-const CORE := Color("3A424C")
+const STEEL := Color("59636E")
+const STEEL_DARK := Color("333B44")
+const RUBBER := Color("23272C")
+const CONCRETE := Color("A8A59B")
+const WOOD := Color("9A6B3E")
+const HAZARD := Color("E8AE2C")
+const OLIVE := Color("66704A")
+const CANVAS := Color("C9B98F")
+const RED := Color("C8443A")
+const FREE := Color("3DDC97")
 
+const PAD := 3.2
+const PAD_UP := 0.12
+const GARAGE := Vector2(4.4, 5.2)
+const RAMP := 1.7  # In front of the garage, for wheels.
+const DEEP := 2.4  # How far down footings go.
+const PANEL := 4.0
+const GAP := 3.4  # Between the posts of the gate.
+const LEAF := GAP * 0.5
+const MOST_KEPT := 80
 
-static func matte(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_color = color
-	m.roughness = 0.88
-	m.metallic = 0.0
-	m.metallic_specular = 0.2
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	return m
-
-
-static func glow(color: Color, energy: float = 1.4) -> StandardMaterial3D:
-	var m := matte(color)
-	m.emission_enabled = true
-	m.emission = color
-	m.emission_energy_multiplier = energy
-	return m
-
-
-static func box_mesh(size: Vector3) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	return mesh
+static var _kept: Dictionary[String, Dictionary] = {}
+static var _lit: StandardMaterial3D
+static var _earth: StandardMaterial3D
 
 
-static func cyl_mesh(radius: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 10
-	mesh.rings = 1
-	return mesh
+## Let go of the meshes and paints, so nothing outlives the renderer at exit.
+static func clear() -> void:
+	_kept.clear()
+	_lit = null
+	_earth = null
 
 
-static func add_mesh(parent: Node3D, mesh: Mesh, at: Vector3, coat: Material) -> MeshInstance3D:
-	var vis := MeshInstance3D.new()
-	vis.mesh = mesh
-	vis.material_override = coat
-	vis.position = at
-	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(vis)
-	return vis
+# Making and keeping
+
+static func _paint(tint: Color, kind := Surface.Kind.STEEL) -> Color:
+	return Surface.marked(tint, kind)
 
 
-static func add_solid(parent: Node3D, size: Vector3, at: Vector3) -> StaticBody3D:
+## The meshes of a piece by batch: "main" is painted, "lit" glows.
+static func _piece(key: String, draw: Callable) -> Dictionary:
+	if not _kept.has(key):
+		if _kept.size() >= MOST_KEPT:
+			_kept.clear()
+		var kit := Kit.new()
+		kit.ground_shade = false
+		draw.call(kit)
+		var holder := Node3D.new()
+		var made := kit.commit(holder, null)
+		var meshes := {}
+		for batch: String in made:
+			meshes[batch] = (made[batch] as MeshInstance3D).mesh
+		holder.free()
+		_kept[key] = meshes
+	return _kept[key]
+
+
+static func _coat(batch: String) -> Material:
+	if batch != "lit":
+		return Surface.painted()
+	if _lit == null:
+		_lit = Kit.glowing(1.35)
+	return _lit
+
+
+static func _stand(parent: Node3D, key: String, draw: Callable, shadow := true) -> void:
+	var meshes := _piece(key, draw)
+	for batch: String in meshes:
+		var vis := MeshInstance3D.new()
+		vis.mesh = meshes[batch]
+		vis.material_override = _coat(batch)
+		if not shadow or batch == "lit":
+			vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(vis)
+
+
+static func _row(parent: Node3D, key: String, draw: Callable, spots: Array[Transform3D], shadow := true) -> void:
+	var meshes := _piece(key, draw)
+	for batch: String in meshes:
+		var many := MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.mesh = meshes[batch]
+		many.instance_count = spots.size()
+		for i in spots.size():
+			many.set_instance_transform(i, spots[i])
+		var vis := MultiMeshInstance3D.new()
+		vis.multimesh = many
+		vis.material_override = _coat(batch)
+		if not shadow or batch == "lit":
+			vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(vis)
+
+
+static func _body(parent: Node3D, surface := "metal") -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
-	body.position = at
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	body.add_child(shape)
+	body.set_meta(&"surface", surface)
 	parent.add_child(body)
 	return body
 
 
+static func _solid(body: StaticBody3D, size: Vector3, at: Vector3, turn := 0.0) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = at
+	shape.rotation.y = turn
+	body.add_child(shape)
+
+
+static func _bolt(kit: Kit, at: Vector3, tint: Color, out := Vector3.BACK) -> void:
+	kit.box(at + out * 0.015, Vector3.ONE * 0.06 - out.abs() * 0.03, tint, Basis.IDENTITY, 0.0)
+
+
+# The yard and the pads
+
+static func raise_yard(ground: Ground) -> MeshInstance3D:
+	if _earth == null:
+		_earth = Kit.painted()
+		_earth.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_earth.roughness = 0.96
+		_earth.render_priority = -1
+	var vis := MeshInstance3D.new()
+	vis.name = "Yard"
+	vis.mesh = ground.yard(Catalog.COMPOUND)
+	vis.material_override = _earth
+	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return vis
+
+
+## All eight pads. `tops` is how high each stands, and `garage` the bay that has the wide one.
+static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Bays"
+	var body := _body(root, "stone")
+	var spots: Array[Transform3D] = []
+	for i in Catalog.BAYS:
+		if i == garage:
+			continue
+		var turn := Catalog.bay_turn(i)
+		var at := Catalog.bay_offset(i) + Vector3.UP * tops[i]
+		spots.append(Transform3D(Basis(Vector3.UP, turn), at))
+		_solid(body, Vector3(PAD, DEEP, PAD), at + Vector3.DOWN * DEEP * 0.5, turn)
+	_row(root, "pad|%s" % trim.to_html(), func(kit: Kit) -> void: _draw_pad(kit, Vector2(PAD, PAD), trim), spots)
+	return root
+
+
+static func _draw_pad(kit: Kit, size: Vector2, trim: Color) -> void:
+	var stone := _paint(CONCRETE, Surface.Kind.AGED)
+	var half := size * 0.5
+	kit.box(Vector3(0, -DEEP * 0.5, 0), Vector3(size.x, DEEP, size.y), stone, Basis.IDENTITY, 0.06)
+	# A steel edge let into the slab, and painted corners.
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(side * (half.x - 0.2), 0.004, 0), Vector3(0.07, 0.012, size.y - 0.4), _paint(STEEL), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0, 0.004, side * (half.y - 0.2)), Vector3(size.x - 0.4, 0.012, 0.07), _paint(STEEL), Basis.IDENTITY, 0.0)
+		for way: float in [-1.0, 1.0]:
+			kit.box(Vector3(side * (half.x - 0.48), 0.006, way * (half.y - 0.32)), Vector3(0.46, 0.014, 0.12), trim, Basis.IDENTITY, 0.0)
+			kit.box(Vector3(side * (half.x - 0.32), 0.006, way * (half.y - 0.48)), Vector3(0.12, 0.014, 0.46), trim, Basis.IDENTITY, 0.0)
+
+
+# The core and what comes with it
+
 static func raise_core(trim: Color, accent: Color) -> Node3D:
 	var root := Node3D.new()
 	root.name = "BaseCore"
-	add_mesh(root, cyl_mesh(1.15, 0.28), Vector3(0, 0.14, 0), matte(CONCRETE))
-	add_mesh(root, cyl_mesh(0.72, 1.35), Vector3(0, 0.9, 0), matte(CORE))
-	add_mesh(root, cyl_mesh(0.78, 0.12), Vector3(0, 1.62, 0), matte(trim))
-	add_mesh(root, box_mesh(Vector3(0.42, 0.42, 0.08)), Vector3(0, 1.15, 0.74), glow(accent, 1.8))
-	add_solid(root, Vector3(1.5, 1.7, 1.5), Vector3(0, 0.85, 0))
+	_stand(root, "core|%s|%s" % [trim.to_html(), accent.to_html()], func(kit: Kit) -> void: _draw_core(kit, trim, accent))
+	var body := _body(root)
+	_solid(body, Vector3(1.5, 1.7, 1.5), Vector3(0, 0.85, 0))
+	var foot := CollisionShape3D.new()
+	var drum := CylinderShape3D.new()
+	drum.radius = 1.15
+	drum.height = 1.0
+	foot.shape = drum
+	foot.position.y = 0.22 - 0.5
+	body.add_child(foot)
 	var lamp := OmniLight3D.new()
 	lamp.name = "CoreLamp"
 	lamp.light_color = accent
@@ -87,114 +199,545 @@ static func raise_core(trim: Color, accent: Color) -> Node3D:
 	return root
 
 
-static func raise_bay_pad(index: int, trim: Color) -> Node3D:
+static func _draw_core(kit: Kit, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var coat := trim
+	kit.tube(Vector3(0, -DEEP, 0), Vector3(0, 0.16, 0), 1.15, _paint(CONCRETE, Surface.Kind.AGED), 16)
+	kit.tube(Vector3(0, 0.16, 0), Vector3(0, 0.22, 0), 1.12, _paint(CONCRETE, Surface.Kind.AGED), 16, 1.05)
+	kit.tube(Vector3(0, 0.22, 0), Vector3(0, 0.34, 0), 0.9, dark, 16, 0.78)
+	kit.tube(Vector3(0, 0.34, 0), Vector3(0, 1.46, 0), 0.6, steel, 12)
+	kit.tube(Vector3(0, 1.46, 0), Vector3(0, 1.58, 0), 0.72, coat, 12)
+	kit.tube(Vector3(0, 1.58, 0), Vector3(0, 1.72, 0), 0.72, dark, 12, 0.4)
+	for k in 4:
+		var turn := Basis(Vector3.UP, TAU * k / 4.0)
+		var slant := Basis(Vector3.UP, TAU * (k + 0.5) / 4.0)
+		# A screen on every side, between four painted ribs.
+		kit.box(turn * Vector3(0, 0.98, 0.6), Vector3(0.66, 0.74, 0.16), dark, turn, 0.03)
+		kit.box(slant * Vector3(0, 0.84, 0.66), Vector3(0.2, 1.2, 0.2), coat, slant, 0.03)
+		kit.box(slant * Vector3(0, 0.3, 0.86), Vector3(0.26, 0.16, 0.36), steel, slant, 0.03)
+		kit.batch = "lit"
+		kit.box(turn * Vector3(0, 1.06, 0.685), Vector3(0.5, 0.4, 0.012), accent.darkened(0.55), turn, 0.0)
+		for n in 4:
+			kit.box(turn * Vector3(-0.15 + n * 0.1, 0.93 + 0.03 * ((n * 7 + k) % 4), 0.694), Vector3(0.06, 0.1 + 0.06 * ((n * 7 + k) % 4), 0.01), accent, turn, 0.0)
+		kit.box(turn * Vector3(0, 1.2, 0.694), Vector3(0.4, 0.03, 0.01), accent.lightened(0.4), turn, 0.0)
+		kit.batch = "main"
+		for n in 3:
+			kit.box(turn * Vector3(-0.16 + n * 0.16, 0.74, 0.69), Vector3(0.09, 0.05, 0.03), [coat, steel, _paint(RED)][n], turn, 0.0)
+	kit.tube(Vector3(0.2, 1.7, 0), Vector3(0.2, 2.9, 0), 0.022, dark, 6)
+	kit.tube(Vector3(-0.16, 1.7, 0.1), Vector3(-0.16, 2.3, 0.1), 0.016, dark, 6)
+	for k in 3:
+		kit.box(Vector3(0.2, 2.25 + k * 0.2, 0), Vector3(0.5 - k * 0.12, 0.02, 0.02), dark, Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	kit.tube(Vector3(0, 1.4, 0), Vector3(0, 1.45, 0), 0.63, accent, 12, -1.0, false)
+	kit.box(Vector3(0.2, 2.93, 0), Vector3.ONE * 0.07, accent, Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+
+
+## A cot on duckboards.
+static func raise_bunk(trim: Color) -> Node3D:
 	var root := Node3D.new()
-	root.name = "Bay%d" % index
-	root.position = Catalog.bay_offset(index)
-	add_mesh(root, box_mesh(Vector3(3.2, 0.12, 3.2)), Vector3(0, 0.06, 0), matte(trim.darkened(0.25)))
-	add_solid(root, Vector3(3.2, 0.12, 3.2), Vector3(0, 0.06, 0))
+	root.name = "RespawnBunk"
+	_stand(root, "bunk|%s" % trim.to_html(), func(kit: Kit) -> void: _draw_bunk(kit, trim))
+	_solid(_body(root, "wood"), Vector3(2.0, 0.55, 0.9), Vector3(0, 0.28, 0))
 	return root
 
 
-static func raise_station(kind: String, tier: int, trim: Color, accent: Color) -> Node3D:
-	var root := Node3D.new()
-	root.name = kind.capitalize()
-	var t := clampi(tier, 1, 3)
-	match kind:
-		"generator":
-			add_mesh(root, box_mesh(Vector3(2.2, 1.4 + 0.15 * t, 1.5)), Vector3(0, 0.8, 0), matte(STEEL))
-			add_mesh(root, cyl_mesh(0.28, 1.1), Vector3(0.7, 1.7, 0), matte(STEEL_DARK))
-			add_mesh(root, box_mesh(Vector3(0.5, 0.18, 0.08)), Vector3(0, 1.15, 0.78), glow(accent, 1.5))
-			add_solid(root, Vector3(2.2, 1.6, 1.5), Vector3(0, 0.8, 0))
-		"turret":
-			add_mesh(root, cyl_mesh(0.7, 0.35), Vector3(0, 0.2, 0), matte(CONCRETE))
-			add_mesh(root, cyl_mesh(0.22, 1.3 + 0.15 * t), Vector3(0, 1.0, 0), matte(STEEL))
-			add_mesh(root, box_mesh(Vector3(0.28, 0.22, 1.1 + 0.12 * t)), Vector3(0, 1.7, -0.35), matte(STEEL_DARK))
-			add_mesh(root, box_mesh(Vector3(0.16, 0.1, 0.1)), Vector3(0, 1.78, 0.2), glow(accent, 1.6))
-			add_solid(root, Vector3(1.4, 1.9, 1.4), Vector3(0, 0.95, 0))
-		"gunsmith":
-			add_mesh(root, box_mesh(Vector3(2.4, 0.12, 1.2)), Vector3(0, 0.92, 0), matte(WOOD))
-			add_mesh(root, box_mesh(Vector3(2.4, 0.9, 0.12)), Vector3(0, 0.45, -0.54), matte(STEEL))
-			add_mesh(root, box_mesh(Vector3(0.7, 0.08, 0.4)), Vector3(0.5, 1.02, 0.1), matte(trim))
-			add_solid(root, Vector3(2.4, 1.0, 1.2), Vector3(0, 0.5, 0))
-		"vault":
-			add_mesh(root, box_mesh(Vector3(1.8, 1.7 + 0.1 * t, 1.4)), Vector3(0, 0.9, 0), matte(STEEL_DARK))
-			add_mesh(root, box_mesh(Vector3(0.7, 0.7, 0.08)), Vector3(0, 0.95, 0.74), matte(trim))
-			add_mesh(root, cyl_mesh(0.08, 0.08), Vector3(0.22, 0.95, 0.8), glow(accent, 1.2))
-			add_solid(root, Vector3(1.8, 1.8, 1.4), Vector3(0, 0.9, 0))
-		"garage":
-			add_mesh(root, box_mesh(Vector3(4.4, 0.1, 5.2)), Vector3(0, 0.05, 0), matte(CONCRETE))
-			add_mesh(root, box_mesh(Vector3(0.18, 1.6, 0.18)), Vector3(-2.0, 0.8, -2.3), matte(trim))
-			add_mesh(root, box_mesh(Vector3(0.18, 1.6, 0.18)), Vector3(2.0, 0.8, -2.3), matte(trim))
-			add_mesh(root, box_mesh(Vector3(4.2, 0.16, 0.18)), Vector3(0, 1.62, -2.3), glow(accent, 1.1))
-			add_solid(root, Vector3(4.4, 0.12, 5.2), Vector3(0, 0.06, 0))
-		_:
-			add_mesh(root, box_mesh(Vector3(1.2, 1.2, 1.2)), Vector3(0, 0.6, 0), matte(STEEL))
-			add_solid(root, Vector3(1.2, 1.2, 1.2), Vector3(0, 0.6, 0))
-	return root
-
-
-static func raise_walls(tier: int, trim: Color, accent: Color, locked: bool) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Perimeter"
-	var t := clampi(tier, 1, 3)
-	var height := 2.1 + 0.35 * t
-	var thick := 0.28 + 0.06 * t
-	var half := Catalog.COMPOUND
-	var coat := matte(trim.darkened(0.15))
-	var posts: Array[Vector3] = [
-		Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(half, 0, half), Vector3(-half, 0, half),
-	]
-	for i in 4:
-		var a: Vector3 = posts[i]
-		var b: Vector3 = posts[(i + 1) % 4]
-		var mid := (a + b) * 0.5
-		var along := b - a
-		var length := along.length()
-		var yaw := atan2(along.x, along.z)
-		if i == 2:
-			# South wall holds the locking gate.
-			var gap := 3.4
-			var wing := (length - gap) * 0.5
-			_wall_piece(root, Vector3(mid.x - (gap + wing) * 0.5, height * 0.5, mid.z), Vector3(wing, height, thick), 0.0, coat)
-			_wall_piece(root, Vector3(mid.x + (gap + wing) * 0.5, height * 0.5, mid.z), Vector3(wing, height, thick), 0.0, coat)
-			var gate := Node3D.new()
-			gate.name = "Gate"
-			gate.position = Vector3(mid.x, 0, mid.z)
-			add_mesh(gate, box_mesh(Vector3(gap - 0.2, height - 0.15, thick + 0.04)), Vector3(0, height * 0.5, 0), matte(STEEL_DARK if locked else STEEL))
-			add_mesh(gate, box_mesh(Vector3(0.22, 0.22, 0.1)), Vector3(1.1, 1.2, thick), glow(accent if locked else Color("3DDC97"), 1.4))
-			if locked:
-				add_solid(gate, Vector3(gap - 0.2, height - 0.15, thick + 0.08), Vector3(0, height * 0.5, 0))
-			root.add_child(gate)
-		else:
-			_wall_piece(root, Vector3(mid.x, height * 0.5, mid.z), Vector3(length if i % 2 == 0 else thick, height, thick if i % 2 == 0 else length), yaw if i % 2 == 1 else 0.0, coat)
-	for post in posts:
-		add_mesh(root, box_mesh(Vector3(0.42, height + 0.3, 0.42)), post + Vector3(0, (height + 0.3) * 0.5, 0), matte(STEEL))
-		add_solid(root, Vector3(0.42, height + 0.3, 0.42), post + Vector3(0, (height + 0.3) * 0.5, 0))
-	return root
-
-
-static func _wall_piece(root: Node3D, at: Vector3, size: Vector3, yaw: float, coat: Material) -> void:
-	var vis := add_mesh(root, box_mesh(size), at, coat)
-	vis.rotation.y = yaw
-	var body := add_solid(root, size, at)
-	body.rotation.y = yaw
+static func _draw_bunk(kit: Kit, trim: Color) -> void:
+	var wood := _paint(WOOD, Surface.Kind.WOOD)
+	for x: float in [-0.92, 0.92]:
+		for z: float in [-0.4, 0.4]:
+			kit.box(Vector3(x, -0.4, z), Vector3(0.09, 1.4, 0.09), wood, Basis.IDENTITY, 0.0)
+	for z: float in [-0.42, 0.42]:
+		kit.box(Vector3(0, 0.3, z), Vector3(1.9, 0.14, 0.06), wood, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0.93, 0.5, 0), Vector3(0.07, 0.5, 0.84), wood, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.44, 0), Vector3(1.8, 0.16, 0.78), CANVAS, Basis.IDENTITY, 0.05)
+	kit.box(Vector3(-0.24, 0.5, 0), Vector3(1.3, 0.12, 0.84), trim.darkened(0.12), Basis.IDENTITY, 0.04)
+	kit.box(Vector3(0.4, 0.545, 0), Vector3(0.16, 0.06, 0.85), trim.lightened(0.25), Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0.68, 0.57, 0), Vector3(0.36, 0.14, 0.6), Color("EFE8D8"), Basis.IDENTITY, 0.06)
+	# Duckboards to keep it off the mud. Nothing goes over it, where it would hide the player.
+	for k in 9:
+		kit.box(Vector3(-1.2 + k * 0.3, 0.02, 0.08), Vector3(0.26, 0.06, 1.5), wood.darkened(0.05 * (k % 3)), Basis.IDENTITY, 0.0)
+	for z: float in [-0.5, 0.66]:
+		kit.box(Vector3(0, -0.2, z), Vector3(2.7, 0.4, 0.1), wood.darkened(0.2), Basis.IDENTITY, 0.0)
 
 
 static func raise_banner(trim: Color, accent: Color, tag: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "ClanBanner"
-	add_mesh(root, cyl_mesh(0.06, 3.4), Vector3(0, 1.7, 0), matte(STEEL))
-	add_mesh(root, box_mesh(Vector3(1.4, 0.9, 0.05)), Vector3(0.75, 2.7, 0), matte(trim))
-	add_mesh(root, box_mesh(Vector3(0.28, 0.28, 0.06)), Vector3(0.75, 2.7, 0.04), glow(accent, 1.3))
+	_stand(root, "banner|%s|%s" % [trim.to_html(), accent.to_html()], func(kit: Kit) -> void: _draw_banner(kit, trim, accent))
+	if tag != "":
+		for side: float in [-1.0, 1.0]:
+			var letters := Label3D.new()
+			letters.text = tag
+			letters.font_size = 96
+			letters.pixel_size = 0.0042
+			letters.outline_size = 0
+			letters.modulate = Color("20262E") if trim.get_luminance() > 0.35 else Color("FFF3E6")
+			letters.double_sided = false
+			letters.position = Vector3(0.86, 3.24, side * 0.1)
+			letters.rotation.y = 0.0 if side > 0.0 else PI
+			letters.visibility_range_end = 60.0
+			root.add_child(letters)
 	root.set_meta("tag", tag)
 	return root
 
 
-static func raise_bunk(trim: Color) -> Node3D:
+static func _draw_banner(kit: Kit, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	kit.tube(Vector3(0, -DEEP * 0.5, 0), Vector3(0, 0.16, 0), 0.28, _paint(CONCRETE, Surface.Kind.AGED), 10)
+	kit.tube(Vector3(0, 0.16, 0), Vector3(0, 3.95, 0), 0.05, steel, 8, 0.035)
+	kit.box(Vector3(0, 4.0, 0), Vector3.ONE * 0.13, _paint(accent), Basis(Vector3.UP, PI * 0.25), 0.03)
+	for k in 8:
+		var x0 := 0.05 + k * 0.2
+		var x1 := x0 + 0.2
+		var z0 := 0.07 * sin(k * 0.9) * k / 8.0
+		var z1 := 0.07 * sin((k + 1) * 0.9) * (k + 1) / 8.0
+		for band: Array in [[2.76, 2.9, accent], [2.9, 3.62, trim], [3.62, 3.76, accent]]:
+			for facing: Vector3 in [Vector3.BACK, Vector3.FORWARD]:
+				kit.quad(Vector3(x0, band[0], z0), Vector3(x1, band[0], z1), Vector3(x1, band[1], z1), Vector3(x0, band[1], z0), facing, band[2])
+
+
+# The stations
+
+static func raise_station(kind: String, tier: int, trim: Color, accent: Color) -> Node3D:
 	var root := Node3D.new()
-	root.name = "RespawnBunk"
-	add_mesh(root, box_mesh(Vector3(2.0, 0.35, 0.9)), Vector3(0, 0.28, 0), matte(WOOD))
-	add_mesh(root, box_mesh(Vector3(1.9, 0.16, 0.8)), Vector3(0, 0.52, 0), matte(trim))
-	add_solid(root, Vector3(2.0, 0.55, 0.9), Vector3(0, 0.28, 0))
+	root.name = kind.capitalize()
+	var t := clampi(tier, 1, 3)
+	var key := "%s|%d|%s|%s" % [kind, t, trim.to_html(), accent.to_html()]
+	var body := _body(root)
+	match kind:
+		"generator":
+			_stand(root, key, func(kit: Kit) -> void: _draw_generator(kit, t, trim, accent))
+			_solid(body, Vector3(2.3, 1.7, 1.5), Vector3(0, 0.85, 0))
+		"turret":
+			_stand(root, key, func(kit: Kit) -> void: _draw_nest(kit, t, trim))
+			_solid(body, Vector3(1.4, 1.9, 1.4), Vector3(0, 0.95, 0))
+			var head := Node3D.new()
+			head.name = "Head"
+			head.position.y = 1.62
+			root.add_child(head)
+			_stand(head, key + "|head", func(kit: Kit) -> void: _draw_gun(kit, t, trim, accent))
+		"gunsmith":
+			_stand(root, key, func(kit: Kit) -> void: _draw_bench(kit, t, trim, accent))
+			_solid(body, Vector3(2.4, 1.0, 1.1), Vector3(0, 0.5, -0.15))
+			_solid(body, Vector3(2.4, 2.0, 0.16), Vector3(0, 1.0, -0.66))
+		"vault":
+			_stand(root, key, func(kit: Kit) -> void: _draw_vault(kit, t, trim, accent))
+			_solid(body, Vector3(1.8, 1.7 + 0.1 * t, 1.4), Vector3(0, 0.85 + 0.05 * t, 0))
+		"garage":
+			body.set_meta(&"surface", "stone")
+			_stand(root, key, func(kit: Kit) -> void: _draw_garage(kit, t, trim, accent))
+			_solid(body, Vector3(GARAGE.x, DEEP, GARAGE.y), Vector3(0, -DEEP * 0.5, 0))
+			var slope := ConvexPolygonShape3D.new()
+			var hull := PackedVector3Array()
+			for x: float in [-GARAGE.x * 0.5, GARAGE.x * 0.5]:
+				for spot: Vector2 in [Vector2(0.0, GARAGE.y * 0.5), Vector2(-RAMP * 0.35, GARAGE.y * 0.5 + RAMP), Vector2(-DEEP, GARAGE.y * 0.5), Vector2(-DEEP, GARAGE.y * 0.5 + RAMP)]:
+					hull.append(Vector3(x, spot.x, spot.y))
+			slope.points = hull
+			var ramp := CollisionShape3D.new()
+			ramp.shape = slope
+			body.add_child(ramp)
+			for side: float in [-1.0, 1.0]:
+				_solid(body, Vector3(0.24, 2.7, 0.24), Vector3(side * 2.0, 1.35, -2.3))
+			_solid(body, Vector3(0.62, 1.1, 0.5), Vector3(-1.5, 0.55, -2.3))
+			_solid(body, Vector3(1.0, 1.0, 0.5), Vector3(1.25, 0.5, -2.3))
+		_:
+			_solid(body, Vector3(1.2, 1.2, 1.2), Vector3(0, 0.6, 0))
 	return root
+
+
+static func _draw_generator(kit: Kit, t: int, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var coat := trim
+	for z: float in [-0.58, 0.58]:
+		kit.box(Vector3(0, 0.1, z), Vector3(2.3, 0.2, 0.18), dark, Basis.IDENTITY, 0.03)
+	kit.box(Vector3(-0.2, 0.78, 0), Vector3(1.8, 1.12, 1.24), coat, Basis.IDENTITY, 0.07)
+	kit.box(Vector3(-0.2, 1.38, 0), Vector3(1.88, 0.1, 1.32), dark, Basis.IDENTITY, 0.03)
+	# Louvres on both long sides, and the radiator with its fan at the end.
+	for side: float in [-1.0, 1.0]:
+		kit.box(Vector3(-0.62, 0.82, side * 0.625), Vector3(0.78, 0.74, 0.03), dark, Basis.IDENTITY, 0.0)
+		for k in 6:
+			kit.box(Vector3(-0.62, 0.54 + k * 0.112, side * 0.65), Vector3(0.74, 0.05, 0.05), coat, Basis(Vector3.RIGHT, side * 0.6), 0.0)
+	kit.box(Vector3(0.92, 0.78, 0), Vector3(0.44, 1.06, 1.16), dark, Basis.IDENTITY, 0.05)
+	kit.tube(Vector3(1.12, 0.8, 0), Vector3(1.17, 0.8, 0), 0.46, steel, 16)
+	kit.tube(Vector3(1.17, 0.8, 0), Vector3(1.18, 0.8, 0), 0.4, _paint(RUBBER, Surface.Kind.PLAIN), 16)
+	for k in 6:
+		var turn := Basis(Vector3.RIGHT, TAU * k / 6.0)
+		kit.box(Vector3(1.185, 0.8, 0) + turn * Vector3(0, 0.2, 0), Vector3(0.02, 0.36, 0.1), steel, turn, 0.0)
+	# The panel somebody reads: gauges, switches and what it pays.
+	kit.box(Vector3(0.18, 0.92, 0.65), Vector3(0.62, 0.62, 0.1), steel, Basis.IDENTITY, 0.02)
+	kit.batch = "lit"
+	kit.box(Vector3(0.18, 1.06, 0.705), Vector3(0.48, 0.2, 0.012), accent.darkened(0.5), Basis.IDENTITY, 0.0)
+	for k in t + 1:
+		kit.box(Vector3(0.02 + k * 0.1, 1.06, 0.714), Vector3(0.06, 0.12, 0.01), accent, Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	for k in 3:
+		kit.tube(Vector3(0.02 + k * 0.16, 0.8, 0.7), Vector3(0.02 + k * 0.16, 0.8, 0.735), 0.045, [_paint(RED), _paint(HAZARD), dark][k], 8)
+	kit.box(Vector3(-0.62, 0.3, 0.66), Vector3(0.7, 0.08, 0.02), HAZARD, Basis.IDENTITY, 0.0)
+	# One more stack and one more tank on the roof for each tier.
+	for k in t:
+		var x := -0.92 + k * 0.32
+		kit.tube(Vector3(x, 1.42, -0.3), Vector3(x, 2.05, -0.3), 0.09, steel, 10)
+		kit.tube(Vector3(x, 2.05, -0.3), Vector3(x + 0.12, 2.2, -0.3), 0.09, steel, 10, 0.1)
+		kit.tube(Vector3(x, 1.6, -0.3), Vector3(x, 1.86, -0.3), 0.13, dark, 10)
+	kit.tube(Vector3(-0.98, 1.62, 0.3), Vector3(0.0 + 0.16 * t, 1.62, 0.3), 0.19, _paint(RED), 12)
+	for x: float in [-0.8, -0.1]:
+		kit.box(Vector3(x, 1.6, 0.3), Vector3(0.06, 0.42, 0.44), dark, Basis.IDENTITY, 0.0)
+
+
+static func _draw_nest(kit: Kit, t: int, trim: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	kit.tube(Vector3(0, 0, 0), Vector3(0, 0.3, 0), 0.62, _paint(CONCRETE, Surface.Kind.AGED), 12, 0.54)
+	kit.tube(Vector3(0, 0.3, 0), Vector3(0, 1.4, 0), 0.17, steel, 10, 0.14)
+	kit.tube(Vector3(0, 1.36, 0), Vector3(0, 1.5, 0), 0.3, trim, 12)
+	for k in 3:
+		var way := Vector3(0, 0, 1).rotated(Vector3.UP, TAU * k / 3.0 + 0.5)
+		kit.tube(way * 0.5 + Vector3.UP * 0.3, way * 0.13 + Vector3.UP * 1.0, 0.045, dark, 6)
+	# Sandbags round the foot, in the bond of a wall. They leave the back open to load it.
+	for row in 2:
+		for k in 11 if row == 0 else 9:
+			var a := PI * 0.24 + (k + row * 0.5 + (0.5 if row else 0.0)) * PI * 1.52 / 10.0 + PI
+			var out := Vector3(sin(a), 0, cos(a))
+			kit.box(out * (1.12 - row * 0.03) + Vector3.UP * (0.13 + row * 0.23), Vector3(0.44, 0.24, 0.3), CANVAS.darkened(0.06 * ((k + row) % 3)), Basis(Vector3.UP, a), 0.1)
+	kit.box(Vector3(0.44, 0.44, -0.62), Vector3(0.44, 0.3, 0.26), _paint(OLIVE), Basis(Vector3.UP, 0.3), 0.02)
+	if t > 1:
+		kit.box(Vector3(-0.42, 0.44, -0.66), Vector3(0.44, 0.3, 0.26), _paint(OLIVE), Basis(Vector3.UP, -0.4), 0.02)
+
+
+## The part that turns. The barrels look along +z.
+static func _draw_gun(kit: Kit, t: int, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	kit.box(Vector3(0, 0.14, -0.06), Vector3(0.4, 0.34, 0.66), steel, Basis.IDENTITY, 0.05)
+	kit.box(Vector3(0, 0.33, -0.1), Vector3(0.3, 0.08, 0.46), trim, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0.33, 0.1, -0.1), Vector3(0.26, 0.3, 0.42), _paint(OLIVE), Basis.IDENTITY, 0.03)
+	for x: float in ([0.0] if t == 1 else [-0.1, 0.1]):
+		kit.tube(Vector3(x, 0.14, 0.26), Vector3(x, 0.14, 0.98 + 0.1 * t), 0.034, dark, 8)
+		kit.tube(Vector3(x, 0.14, 0.27), Vector3(x, 0.14, 0.62), 0.058, steel, 8)
+		kit.tube(Vector3(x, 0.14, 0.9 + 0.1 * t), Vector3(x, 0.14, 1.02 + 0.1 * t), 0.05, dark, 8)
+	if t > 2:
+		for side: float in [-1.0, 1.0]:
+			kit.box(Vector3(side * 0.42, 0.16, 0.26), Vector3(0.46, 0.62, 0.05), trim, Basis(Vector3.UP, side * 0.42), 0.0)
+	kit.box(Vector3(-0.27, 0.2, 0.12), Vector3(0.14, 0.18, 0.28), dark, Basis.IDENTITY, 0.02)
+	kit.batch = "lit"
+	kit.tube(Vector3(-0.27, 0.22, 0.262), Vector3(-0.27, 0.22, 0.272), 0.05, accent, 8)
+	kit.box(Vector3(0, 0.2, -0.4), Vector3(0.2, 0.04, 0.012), accent, Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+
+
+static func _draw_bench(kit: Kit, t: int, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var wood := _paint(WOOD, Surface.Kind.WOOD)
+	var coat := trim
+	kit.box(Vector3(0, 0.94, -0.1), Vector3(2.4, 0.1, 1.0), wood, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0, 0.86, -0.1), Vector3(2.3, 0.08, 0.92), dark, Basis.IDENTITY, 0.0)
+	for x: float in [-1.1, 1.1]:
+		for z: float in [-0.5, 0.3]:
+			kit.box(Vector3(x, 0.42, z), Vector3(0.1, 0.84, 0.1), steel, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.2, -0.1), Vector3(2.2, 0.05, 0.8), steel, Basis.IDENTITY, 0.0)
+	# Drawers on one side, and cases of rounds under the other.
+	kit.box(Vector3(0.68, 0.52, -0.1), Vector3(0.7, 0.62, 0.8), coat, Basis.IDENTITY, 0.02)
+	for k in 3:
+		kit.box(Vector3(0.68, 0.32 + k * 0.2, 0.31), Vector3(0.62, 0.17, 0.02), coat.lightened(0.12), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(0.68, 0.34 + k * 0.2, 0.335), Vector3(0.22, 0.025, 0.03), dark, Basis.IDENTITY, 0.0)
+	for k in 2:
+		kit.box(Vector3(-0.72 + k * 0.56, 0.36, -0.1), Vector3(0.46, 0.26, 0.56), _paint(OLIVE), Basis.IDENTITY, 0.02)
+	# The board behind with the hand tools on it.
+	kit.box(Vector3(0, 1.5, -0.66), Vector3(2.4, 1.06, 0.06), steel, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 2.02, -0.64), Vector3(2.46, 0.07, 0.12), coat, Basis.IDENTITY, 0.0)
+	for x: float in [-1.16, 1.16]:
+		kit.box(Vector3(x, 1.1, -0.66), Vector3(0.09, 2.0, 0.1), dark, Basis.IDENTITY, 0.0)
+	for k in 5:
+		var x := -0.98 + k * 0.17
+		var long := 0.3 + 0.05 * (k % 3)
+		kit.box(Vector3(x, 1.62, -0.61), Vector3(0.03, long, 0.02), dark, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(x, 1.62 + long * 0.5, -0.61), Vector3(0.08, 0.07, 0.025), dark, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(x, 1.62 - long * 0.36, -0.605), Vector3(0.045, 0.13, 0.03), _paint(RED if k % 2 else HAZARD), Basis.IDENTITY, 0.0)
+	for row in 2:
+		for k in 5:
+			kit.box(Vector3(0.2 + k * 0.19, 1.3 + row * 0.2, -0.56), Vector3(0.16, 0.12, 0.14), [_paint(RED), _paint(HAZARD), coat][(k + row) % 3], Basis.IDENTITY, 0.0)
+	# A vice, a mat to work on and a lamp over it.
+	kit.box(Vector3(-0.86, 1.05, 0.2), Vector3(0.22, 0.12, 0.26), dark, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(-0.86, 1.16, 0.12), Vector3(0.24, 0.12, 0.06), steel, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(-0.86, 1.16, 0.26), Vector3(0.24, 0.12, 0.06), steel, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(-0.86, 1.1, 0.3), Vector3(-0.86, 1.1, 0.46), 0.022, steel, 6)
+	kit.box(Vector3(0.1, 0.996, 0.04), Vector3(1.2, 0.012, 0.5), _paint(Color("2F5E57"), Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(0.1, 2.02, -0.62), Vector3(0.1, 2.22, -0.2), 0.022, dark, 6)
+	kit.box(Vector3(0.1, 2.2, -0.12), Vector3(0.9, 0.06, 0.18), dark, Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	kit.box(Vector3(0.1, 2.165, -0.12), Vector3(0.82, 0.014, 0.12), accent.lightened(0.4), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	# A press at the second tier, and a roof over it all at the third.
+	if t > 1:
+		kit.box(Vector3(0.94, 1.02, 0.0), Vector3(0.34, 0.06, 0.4), dark, Basis.IDENTITY, 0.0)
+		for x: float in [0.82, 1.06]:
+			kit.tube(Vector3(x, 1.04, -0.08), Vector3(x, 1.5, -0.08), 0.026, steel, 6)
+		kit.box(Vector3(0.94, 1.5, -0.08), Vector3(0.34, 0.1, 0.2), coat, Basis.IDENTITY, 0.02)
+		kit.tube(Vector3(0.94, 1.2, -0.08), Vector3(0.94, 1.5, -0.08), 0.05, dark, 8)
+	if t > 2:
+		for x: float in [-1.2, 1.2]:
+			kit.tube(Vector3(x, 0, 0.62), Vector3(x, 2.62, 0.62), 0.045, steel, 6)
+			kit.tube(Vector3(x, 1.9, -0.68), Vector3(x, 2.42, -0.68), 0.045, steel, 6)
+		for k in 7:
+			kit.box(Vector3(-1.2 + k * 0.4, 2.56, 0.0), Vector3(0.38, 0.05, 1.6), coat if k % 2 == 0 else steel, Basis(Vector3.RIGHT, -0.15), 0.0)
+
+
+static func _draw_vault(kit: Kit, t: int, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var coat := trim
+	var tall := 1.7 + 0.1 * t
+	var mid := tall * 0.5 + 0.03
+	for x: float in [-0.74, 0.74]:
+		for z: float in [-0.52, 0.52]:
+			kit.box(Vector3(x, 0.05, z), Vector3(0.24, 0.1, 0.24), dark, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, mid, -0.04), Vector3(1.8, tall - 0.08, 1.3), dark, Basis.IDENTITY, 0.09)
+	for y: float in [0.16, tall - 0.12]:
+		kit.box(Vector3(0, y, -0.04), Vector3(1.86, 0.12, 1.36), coat, Basis.IDENTITY, 0.03)
+	# The door stands a little out of its frame, with bolts all round and a wheel to turn.
+	kit.box(Vector3(0, mid, 0.62), Vector3(1.44, tall - 0.4, 0.08), steel, Basis.IDENTITY, 0.02)
+	kit.box(Vector3(0.02, mid, 0.67), Vector3(1.24, tall - 0.58, 0.1), coat, Basis.IDENTITY, 0.04)
+	for k in 3 + t:
+		var y := lerpf(0.36, tall - 0.3, k / (2.0 + t))
+		for x: float in [-0.66, 0.68]:
+			_bolt(kit, Vector3(x, y, 0.66), steel.lightened(0.2))
+	for y: float in [0.42, tall - 0.4]:
+		kit.tube(Vector3(-0.68, y - 0.12, 0.7), Vector3(-0.68, y + 0.12, 0.7), 0.055, dark, 8)
+	kit.tube(Vector3(0.1, mid, 0.7), Vector3(0.1, mid, 0.8), 0.07, dark, 10)
+	for k in 12:
+		var a := TAU * k / 12.0
+		var b := TAU * (k + 1) / 12.0
+		kit.tube(Vector3(0.1 + cos(a) * 0.23, mid + sin(a) * 0.23, 0.8), Vector3(0.1 + cos(b) * 0.23, mid + sin(b) * 0.23, 0.8), 0.022, steel.lightened(0.25), 5, -1.0, false)
+	for k in 4:
+		var a := TAU * k / 4.0 + 0.4
+		kit.tube(Vector3(0.1, mid, 0.8), Vector3(0.1 + cos(a) * 0.23, mid + sin(a) * 0.23, 0.8), 0.018, steel.lightened(0.25), 5, -1.0, false)
+	kit.box(Vector3(0.44, mid + 0.36, 0.73), Vector3(0.24, 0.3, 0.05), dark, Basis.IDENTITY, 0.0)
+	for k in 9:
+		kit.box(Vector3(0.38 + (k % 3) * 0.06, mid + 0.26 + (k / 3) * 0.055, 0.76), Vector3(0.04, 0.035, 0.02), steel.lightened(0.3), Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	kit.box(Vector3(0.44, mid + 0.46, 0.757), Vector3(0.18, 0.06, 0.01), accent, Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	# A bank of lockboxes on the roof for every tier after the first.
+	for k in t - 1:
+		kit.box(Vector3(-0.42 + k * 0.84, tall + 0.14, 0), Vector3(0.76, 0.3, 0.84), steel, Basis.IDENTITY, 0.03)
+		for n in 3:
+			kit.box(Vector3(-0.66 + k * 0.84 + n * 0.24, tall + 0.14, 0.43), Vector3(0.2, 0.2, 0.02), coat, Basis.IDENTITY, 0.0)
+
+
+static func _draw_garage(kit: Kit, t: int, trim: Color, accent: Color) -> void:
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var coat := trim
+	var stone := _paint(CONCRETE, Surface.Kind.AGED)
+	_draw_pad(kit, GARAGE, trim)
+	var front := GARAGE.y * 0.5
+	var low := -RAMP * 0.35
+	var wide := GARAGE.x * 0.5
+	kit.quad(Vector3(-wide, 0, front), Vector3(wide, 0, front), Vector3(wide, low, front + RAMP), Vector3(-wide, low, front + RAMP), Vector3.UP, stone.darkened(0.08))
+	kit.quad(Vector3(-wide, low, front + RAMP), Vector3(wide, low, front + RAMP), Vector3(wide, -DEEP, front + RAMP), Vector3(-wide, -DEEP, front + RAMP), Vector3.BACK, stone.darkened(0.12))
+	for side: float in [-1.0, 1.0]:
+		kit.quad(Vector3(side * wide, 0, front), Vector3(side * wide, low, front + RAMP), Vector3(side * wide, -DEEP, front + RAMP), Vector3(side * wide, -DEEP, front), Vector3(side, 0, 0), stone.darkened(0.12))
+		# Two wheel tracks with a grip, and the painted bay.
+		for k in 9:
+			kit.box(Vector3(side * 1.0, 0.006, -1.7 + k * 0.5), Vector3(0.46, 0.014, 0.12), HAZARD if k % 2 else _paint(RUBBER, Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+		kit.box(Vector3(side * 2.0, 1.35, -2.3), Vector3(0.24, 2.7, 0.24), coat, Basis.IDENTITY, 0.03)
+		kit.box(Vector3(side * 2.0, 0.08, -2.3), Vector3(0.42, 0.16, 0.42), dark, Basis.IDENTITY, 0.02)
+		kit.tube(Vector3(side * 1.95, 2.1, -2.3), Vector3(side * 1.4, 2.62, -2.3), 0.05, dark, 6)
+		for k in 3:
+			kit.box(Vector3(side * 2.0, 0.42 + k * 0.24, -2.3), Vector3(0.26, 0.11, 0.26), HAZARD, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 2.72, -2.3), Vector3(4.3, 0.22, 0.26), coat, Basis.IDENTITY, 0.03)
+	kit.batch = "lit"
+	for k in t + 1:
+		var x := (k - t * 0.5) * 3.0 / (t + 1)
+		kit.box(Vector3(x, 2.6, -2.2), Vector3(0.8, 0.05, 0.12), accent.lightened(0.45), Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	# The pump that fills it, with its hose, and the chest of tools that mends it.
+	kit.box(Vector3(-1.5, 0.55, -2.3), Vector3(0.6, 1.1, 0.48), _paint(RED), Basis.IDENTITY, 0.05)
+	kit.box(Vector3(-1.5, 0.84, -2.05), Vector3(0.44, 0.34, 0.03), dark, Basis.IDENTITY, 0.0)
+	kit.batch = "lit"
+	kit.box(Vector3(-1.5, 0.89, -2.032), Vector3(0.34, 0.14, 0.01), accent, Basis.IDENTITY, 0.0)
+	kit.batch = "main"
+	var hose: Array[Vector3] = [Vector3(-1.2, 0.95, -2.2), Vector3(-1.08, 0.6, -2.1), Vector3(-1.02, 0.25, -2.06), Vector3(-1.1, 0.2, -2.0), Vector3(-1.18, 0.5, -2.02), Vector3(-1.2, 0.72, -2.08)]
+	for k in hose.size() - 1:
+		kit.tube(hose[k], hose[k + 1], 0.026, _paint(RUBBER, Surface.Kind.PLAIN), 6, -1.0, false)
+	kit.box(Vector3(1.25, 0.5, -2.3), Vector3(1.0, 1.0, 0.48), coat, Basis.IDENTITY, 0.04)
+	for k in 4:
+		kit.box(Vector3(1.25, 0.2 + k * 0.2, -2.055), Vector3(0.9, 0.17, 0.02), steel, Basis.IDENTITY, 0.0)
+		kit.box(Vector3(1.25, 0.22 + k * 0.2, -2.035), Vector3(0.4, 0.024, 0.03), dark, Basis.IDENTITY, 0.0)
+	for k in 1 + t:
+		kit.tube(Vector3(0.2, 0.02 + k * 0.2, -2.24), Vector3(0.2, 0.2 + k * 0.2, -2.24), 0.33, _paint(RUBBER, Surface.Kind.PLAIN), 14)
+
+
+# The walls
+
+## The walls stand in panels, each as high as the ground under it asks for, with a post at every
+## joint. The gate takes the place of the middle panel in the +z side and slides open behind the
+## panels next to it. `was_locked` is how the gate stood before, for it to move from there.
+static func raise_walls(ground: Ground, tier: int, trim: Color, accent: Color, locked: bool, was_locked: bool) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Perimeter"
+	var t := clampi(tier, 1, 3)
+	var tall := wall_height(t)
+	var thick := wall_thickness(t)
+	var half := Catalog.COMPOUND
+	var count := roundi(half * 2.0 / PANEL)
+	var body := _body(root)
+	var panels: Array[Transform3D] = []
+	var posts: Array[Transform3D] = []
+	var gate_floor := 0.0
+	for side in 4:
+		var turn := side * PI * 0.5
+		var basis := Basis(Vector3.UP, turn)
+		var tops := PackedFloat32Array()
+		for k in count:
+			var at := basis * Vector3(-half + (k + 0.5) * PANEL, 0, half)
+			tops.append(ground.span(at, Vector2(PANEL * 0.5, thick * 0.5), turn).y)
+			if side == 0 and k == count / 2:
+				gate_floor = tops[k]
+				continue
+			at.y = tops[k]
+			panels.append(Transform3D(basis, at))
+			_solid(body, Vector3(PANEL, tall + DEEP, thick), at + Vector3.UP * (tall - DEEP) * 0.5, turn)
+		for k in count:
+			# The corner at the start of this side, and the joints along it.
+			var at := basis * Vector3(-half + k * PANEL, 0, half)
+			at.y = tops[k]
+			if k > 0:
+				at.y = maxf(tops[k], tops[k - 1])
+			else:
+				var before := Basis(Vector3.UP, turn - PI * 0.5) * Vector3(half - PANEL * 0.5, 0, half)
+				at.y = maxf(at.y, ground.span(before, Vector2(PANEL * 0.5, thick * 0.5), turn - PI * 0.5).y)
+			if side == 0 and (k == count / 2 or k == count / 2 + 1):
+				continue
+			posts.append(Transform3D(basis, at))
+			_solid(body, Vector3(0.42, tall + 0.3 + DEEP, 0.42), at + Vector3.UP * (tall + 0.3 - DEEP) * 0.5, turn)
+	var coat := "%d|%s" % [t, trim.to_html()]
+	_row(root, "wall|" + coat, func(kit: Kit) -> void: _draw_panel(kit, t, trim), panels)
+	_row(root, "post|" + coat, func(kit: Kit) -> void: _draw_post(kit, t, trim), posts)
+	var gate := Node3D.new()
+	gate.name = "Gate"
+	gate.position = Vector3(0, gate_floor, half)
+	root.add_child(gate)
+	_stand(gate, "gate|%s|%s|%s" % [coat, accent.to_html(), locked], func(kit: Kit) -> void: _draw_gate_posts(kit, t, trim, accent if locked else FREE))
+	var frame := _body(gate)
+	for side: float in [-1.0, 1.0]:
+		_solid(frame, Vector3(PANEL * 0.5 - LEAF + 0.1, tall + 0.4 + DEEP, 0.46), Vector3(side * (LEAF + (PANEL * 0.5 - LEAF + 0.1) * 0.5), (tall + 0.4 - DEEP) * 0.5, 0))
+		var leaf := Node3D.new()
+		leaf.name = "Left" if side < 0.0 else "Right"
+		leaf.scale.x = side  # The handles meet in the middle.
+		var shut := Vector3(side * LEAF * 0.5, 0, -0.02)
+		var away := Vector3(side * (LEAF * 1.5 + 0.1), 0, -thick * 0.5 - 0.2)
+		leaf.position = shut if was_locked else away
+		_stand(leaf, "leaf|" + coat, func(kit: Kit) -> void: _draw_leaf(kit, t, trim))
+		gate.add_child(leaf)
+		if locked != was_locked:
+			leaf.set_meta(&"goes", shut if locked else away)
+	if locked:
+		_solid(frame, Vector3(GAP, tall - 0.1 + DEEP, thick), Vector3(0, (tall - 0.1 - DEEP) * 0.5, 0))
+	return root
+
+
+static func wall_height(tier: int) -> float:
+	return 2.1 + 0.35 * tier
+
+
+static func wall_thickness(tier: int) -> float:
+	return 0.28 + 0.06 * tier
+
+
+static func _draw_panel(kit: Kit, t: int, trim: Color) -> void:
+	var tall := wall_height(t)
+	var thick := wall_thickness(t)
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var coat := trim
+	var foot := 0.4
+	kit.box(Vector3(0, (foot - DEEP) * 0.5, 0), Vector3(PANEL, DEEP + foot, thick + 0.12), _paint(CONCRETE, Surface.Kind.FORMED), Basis.IDENTITY, 0.05)
+	var sheet := tall - foot
+	var mid := foot + sheet * 0.5
+	if t == 1:
+		# Ribbed sheets on a steel frame.
+		kit.box(Vector3(0, mid, 0), Vector3(PANEL - 0.2, sheet, 0.08), coat, Basis.IDENTITY, 0.0)
+		for k in 12:
+			kit.box(Vector3(-1.76 + k * 0.32, mid, 0), Vector3(0.14, sheet - 0.1, 0.2), coat.lightened(0.05) if k % 4 else coat.darkened(0.08), Basis.IDENTITY, 0.0)
+		for y: float in [foot + 0.1, mid]:
+			kit.box(Vector3(0, y, 0), Vector3(PANEL - 0.2, 0.1, 0.26), steel, Basis.IDENTITY, 0.0)
+	else:
+		# Plates bolted over one another, with bars across them at the last tier.
+		kit.box(Vector3(0, mid, 0), Vector3(PANEL - 0.2, sheet, thick * 0.5), dark, Basis.IDENTITY, 0.0)
+		for k in 3:
+			var x := (k - 1) * 1.24
+			for face: float in [-1.0, 1.0]:
+				kit.box(Vector3(x, mid + 0.02, face * thick * 0.33), Vector3(1.17, sheet - 0.16, thick * 0.3), coat.lightened(0.03 * k) if face > 0.0 else coat.darkened(0.1), Basis.IDENTITY, 0.04)
+				for y: float in [foot + 0.24, tall - 0.26]:
+					for off: float in [-0.46, 0.46]:
+						_bolt(kit, Vector3(x + off, y, face * thick * 0.48), steel, Vector3(0, 0, face))
+		if t == 3:
+			for y: float in [foot + 0.55, tall - 0.6]:
+				for face: float in [-1.0, 1.0]:
+					kit.box(Vector3(0, y, face * thick * 0.5), Vector3(PANEL - 0.2, 0.16, 0.1), steel, Basis.IDENTITY, 0.0)
+			for k in 8:
+				kit.box(Vector3(-1.75 + k * 0.5, tall + 0.17, 0.1), Vector3(0.07, 0.42, 0.05), steel, Basis(Vector3.RIGHT, 0.5), 0.0)
+	kit.box(Vector3(0, tall - 0.03, 0), Vector3(PANEL, 0.12, thick + 0.06), steel, Basis.IDENTITY, 0.03)
+	# Braces on the inside.
+	for side: float in [-1.0, 1.0]:
+		kit.tube(Vector3(side * 1.72, foot, -thick * 0.5 - 0.02), Vector3(side * 0.1, tall - 0.14, -thick * 0.5 - 0.02), 0.045, dark, 5)
+
+
+static func _draw_post(kit: Kit, t: int, trim: Color) -> void:
+	var tall := wall_height(t) + 0.3
+	var steel := _paint(STEEL)
+	kit.box(Vector3(0, (0.52 - DEEP) * 0.5, 0), Vector3(0.6, DEEP + 0.52, 0.6), _paint(CONCRETE, Surface.Kind.FORMED), Basis.IDENTITY, 0.05)
+	kit.box(Vector3(0, tall * 0.5, 0), Vector3(0.36, tall, 0.36), steel, Basis.IDENTITY, 0.04)
+	kit.box(Vector3(0, tall - 0.02, 0), Vector3(0.46, 0.12, 0.46), trim.darkened(0.15), Basis.IDENTITY, 0.03)
+	for y: float in [0.6, tall * 0.55]:
+		kit.box(Vector3(0, y, 0), Vector3(0.42, 0.1, 0.42), _paint(STEEL_DARK), Basis.IDENTITY, 0.0)
+
+
+static func _draw_gate_posts(kit: Kit, t: int, trim: Color, light: Color) -> void:
+	var tall := wall_height(t) + 0.4
+	var steel := _paint(STEEL)
+	for side: float in [-1.0, 1.0]:
+		var x := side * (LEAF + 0.2)
+		kit.box(Vector3(x, (0.3 - DEEP) * 0.5, 0), Vector3(0.52, DEEP + 0.3, 0.6), _paint(CONCRETE, Surface.Kind.FORMED), Basis.IDENTITY, 0.05)
+		kit.box(Vector3(x, tall * 0.5, 0), Vector3(0.4, tall, 0.46), steel, Basis.IDENTITY, 0.04)
+		kit.box(Vector3(x, tall, 0), Vector3(0.5, 0.12, 0.56), trim, Basis.IDENTITY, 0.03)
+		for k in 4:
+			kit.box(Vector3(x, 0.5 + k * 0.26, 0), Vector3(0.42, 0.13, 0.48), HAZARD if k % 2 == 0 else _paint(RUBBER, Surface.Kind.PLAIN), Basis.IDENTITY, 0.0)
+		for face: float in [-1.0, 1.0]:
+			kit.box(Vector3(x, tall - 0.34, face * 0.25), Vector3(0.24, 0.24, 0.06), _paint(STEEL_DARK), Basis.IDENTITY, 0.0)
+			kit.batch = "lit"
+			kit.box(Vector3(x, tall - 0.34, face * 0.285), Vector3(0.16, 0.16, 0.02), light, Basis.IDENTITY, 0.0)
+			kit.batch = "main"
+	# The lock, on the post that somebody walks up to from either side.
+	for face: float in [-1.0, 1.0]:
+		kit.box(Vector3(LEAF + 0.2, 1.62, face * 0.26), Vector3(0.22, 0.32, 0.08), _paint(STEEL_DARK), Basis.IDENTITY, 0.02)
+		kit.batch = "lit"
+		kit.box(Vector3(LEAF + 0.2, 1.7, face * 0.306), Vector3(0.14, 0.08, 0.012), light, Basis.IDENTITY, 0.0)
+		kit.batch = "main"
+	# The rail that the leaves run on.
+	kit.box(Vector3(0, 0.0, -0.04), Vector3(GAP, 0.05, 0.12), _paint(STEEL_DARK), Basis.IDENTITY, 0.0)
+
+
+## The leaf for the +x side. Mirrored, it is the other one.
+static func _draw_leaf(kit: Kit, t: int, trim: Color) -> void:
+	var tall := wall_height(t) - 0.1
+	var steel := _paint(STEEL)
+	var dark := _paint(STEEL_DARK)
+	var coat := trim.darkened(0.12)
+	var wide := LEAF - 0.02
+	kit.box(Vector3(0, -0.5, 0), Vector3(wide, 1.1, 0.08), dark, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, tall * 0.5 + 0.04, 0), Vector3(wide - 0.1, tall - 0.16, 0.07), coat, Basis.IDENTITY, 0.0)
+	for y: float in [0.1, tall * 0.5, tall - 0.06]:
+		kit.box(Vector3(0, y, 0), Vector3(wide, 0.14, 0.14), steel, Basis.IDENTITY, 0.02)
+	for x: float in [-wide * 0.5 + 0.07, wide * 0.5 - 0.07]:
+		kit.box(Vector3(x, tall * 0.5 + 0.02, 0), Vector3(0.14, tall - 0.04, 0.14), steel, Basis.IDENTITY, 0.02)
+	for half: Array in [[0.17, tall * 0.5 - 0.07], [tall * 0.5 + 0.07, tall - 0.13]]:
+		for face: float in [-1.0, 1.0]:
+			kit.tube(Vector3(-wide * 0.5 + 0.14, half[0], face * 0.045), Vector3(wide * 0.5 - 0.14, half[1], face * 0.045), 0.032, steel, 5)
+	for face: float in [-1.0, 1.0]:
+		kit.box(Vector3(-wide * 0.5 + 0.08, 1.16, face * 0.1), Vector3(0.1, 0.36, 0.06), dark, Basis.IDENTITY, 0.0)

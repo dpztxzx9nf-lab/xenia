@@ -52,7 +52,7 @@ static func lets_in(row: Dictionary, uid: String) -> bool:
 
 
 static func bunk_of(row: Dictionary) -> Vector3:
-	return WorldNet.vec3(row["at"]) + Catalog.BUNK_SIDE.rotated(Vector3.UP, float(row["yaw"]))
+	return Catalog.bunk_stand(WorldNet.vec3(row["at"]), float(row["yaw"]))
 
 
 static func _whole(told: Variant, most: int) -> int:

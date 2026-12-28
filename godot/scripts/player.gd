@@ -646,7 +646,7 @@ func ready_gun(kind: String) -> void:
 ## Both say how much it did, which is nothing at full strength or when down.
 func add_armor(amount: float) -> float:
 	var had := armor
-	if health > 0.0:
+	if health > 0.0 and not in_match:
 		armor = minf(armor + amount, MAX_ARMOR)
 	return armor - had
 
@@ -1631,7 +1631,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 			node.hit_dir = Vector3.ZERO
 	_contact = Vector3.ZERO
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
-	if zone == Zombie.Zone.MELEE:
+	if zone == Zombie.Zone.MELEE and not in_match:  # A match is fought without skills.
 		amount *= SkillTrees.modifier("melee_damage_mult")
 	# What it costs them, for the number on screen.
 	var felt: float = node.after_armor(amount, zone) if node is Zombie else amount

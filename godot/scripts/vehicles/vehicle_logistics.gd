@@ -513,6 +513,8 @@ func stow_armor(trunk: Trunk) -> bool:
 func use_item(source: Trunk, index: int) -> bool:
 	if index < 0 or index >= source.slots.size():
 		return false
+	if _player.in_match:
+		return _refuse("Not during a match")
 	var item: String = source.slots[index]["id"]
 	match item:
 		"fuel_can", "repair_kit":

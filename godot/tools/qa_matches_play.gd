@@ -216,6 +216,20 @@ func _duel() -> void:
 	friend.say({"do": "hit", "to": Net.local_id, "d": 2.0, "z": 0})
 	await ticks(20)
 	ok("the other's shots do", is_equal_approx(me()["hp"], 64.0) and absf(p.player.health - p.player.max_health * 0.64) < 1.0, [me()["hp"], p.player.health])
+	var pack: RefCounted = p.logistics.pack
+	pack.add("armor")
+	var plates: int = pack.count("armor")
+	ok("a plate does not either, and stays in the pack", p.player.add_armor(50.0) == 0.0 and not p.logistics.use_item(pack, pack.find("armor")) and pack.count("armor") == plates and plates > 0, pack.slots)
+	var target: Node3D = m._targets[friend.id]
+	m._hits.clear()
+	p.player._hurt_combat_target(target, 10.0, m.Target.Zombie.Zone.MELEE)
+	var plain: float = m._hits[friend.id][0]
+	SkillTrees.current._mods["melee_damage_mult"] = 1.25  # The Heavy Hitter skill.
+	m._hits.clear()
+	p.player._hurt_combat_target(target, 10.0, m.Target.Zombie.Zone.MELEE)
+	ok("skills do not make a blade hit harder", SkillTrees.modifier("melee_damage_mult") > 1.0 and is_equal_approx(m._hits[friend.id][0], plain), [plain, m._hits])
+	m._hits.clear()
+	SkillTrees.current._mods.erase("melee_damage_mult")
 	ok("healing does not help", p.player.heal(50.0) == 0.0)
 	for round_number in 3:
 		await wait_for(func() -> bool: return mine()["phase"] == Phase.LIVE)

@@ -87,7 +87,13 @@ func _check_death() -> void:
 	ok("out there only what is carried pays", purse.within_reach() == Vector2i(500, 60) and not purse.pay(501, 0), purse.within_reach())
 	var at: Vector3 = p.zone.to_local(p.player.global_position)
 	p.player.dying = true
+	# As if some had been stored, and some earned, after the last living moment.
+	p.dropped_kits._live_kit["cash"] = 740
+	p.dropped_kits._live_kit["scrap"] = 10
+	var had := Vector2i(purse.cash, purse.scrap)
 	var id: String = p.dropped_kits.drop_on_death()
+	var fell: Dictionary = p.dropped_kits.active_own()
+	ok("the pack has exactly what was on them", Vector2i(fell["kit"]["cash"], fell["kit"]["scrap"]) == had, [fell.get("kit"), had])
 	p.player.dying = false
 	ok("whoever dies drops all they carry", id != "" and purse.cash == 0 and purse.scrap == 0, purse.pack_state())
 	ok("and nothing of what is stored", purse.banked_cash == 2000 and purse.banked_scrap == 240, purse.pack_state())

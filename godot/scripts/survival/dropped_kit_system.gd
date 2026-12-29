@@ -240,6 +240,11 @@ func drop_on_death(leaving := false) -> String:
 	if player == null or zone == null:
 		return ""
 	var kit := _live_kit if not _live_kit.is_empty() else snapshot_kit()
+	# The money is counted now: what was stored or earned since the last living moment
+	# would otherwise be in two places, or stay on the player.
+	var carried := _purse()
+	kit["cash"] = carried.cash if carried else 0
+	kit["scrap"] = carried.scrap if carried else 0
 	if not _kit_worth_dropping(kit):
 		_strip_kit(kit)
 		return ""

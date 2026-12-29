@@ -378,6 +378,7 @@ func _check_stop(stop: Dictionary) -> void:
 	# In through the front door.
 	var door: Door = near(stop["doors"], frame * Vector3(0, 1, 6))
 	await stand(door, 0.0, 1.3)
+	await look_for("Open Door")
 	ok("%s: the door has the key" % id, n.offered().ends_with("Open Door"), n.offered())
 	await press()
 	ok("%s: and opens" % id, await until(func() -> bool: return door.swung() > 1.5, 1.5), door.swung())
@@ -398,6 +399,7 @@ func _check_stop(stop: Dictionary) -> void:
 	fence.mend()
 	for box: Searchable in stop["containers"]:
 		await stand(box, 0.0, Searchable.SIZES[box.kind].z * 0.5 + 0.8)
+		await turn_to(box)
 		await press()
 		ok("%s: the %s is searched with the key" % [id, Searchable.TITLES[box.kind]], box.looted, [n.offered(), box.to_local(p.player.global_position)])
 	for wreck: Dictionary in stop["wrecks"]:
@@ -435,7 +437,7 @@ func _search_wreck(id: StringName, wreck: Dictionary) -> void:
 	var offered := ""
 	for way: Vector3 in [Vector3(0, 0, 1.7), Vector3(1.7, 0, 0), Vector3(-1.7, 0, 0)]:
 		put(wreck["spot"] + Basis(Vector3.UP, wreck["yaw"]) * way * 1.35 + Vector3.UP * 0.3)
-		face(n.to_global(wreck["spot"]) - p.player.global_position)
+		await turn_to(wreck["node"])
 		await ticks(8)
 		await frames(2)
 		offered = p.wrecks.offered()
@@ -462,6 +464,7 @@ func _check_pump(stop: Dictionary) -> void:
 	p.props._served.clear()
 	await ticks(8)
 	await frames(2)
+	await look_for("] Refuel & Repair Vehicle")
 	var offered: String = p.props.hud.offered()
 	await press()
 	await until(func() -> bool: return car.fuel > 99.0, 12.0)

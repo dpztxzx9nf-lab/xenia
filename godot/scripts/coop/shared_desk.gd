@@ -322,7 +322,7 @@ func _at_home(rec: Dictionary, whose: int) -> bool:
 	if base == null or row.is_empty() or rec.get("downed", false) or not Rules.lets_in(row, rec.get("uid", "")):
 		return false
 	var home := Catalog.home_of(row["bays"])
-	if home < 0 or base.stage_of("b%d" % home) == 2 or _spot(rec).distance_to(Rules.bunk_of(row)) > Catalog.STATION_REACH + SLACK:
+	if home < 0 or base.stage_of("b%d" % home) == 2 or _spot(rec).distance_to(Rules.bunk_of(row)) > Catalog.STATION_REACH + 1.6 + SLACK:
 		return false
 	for zombie: Variant in host._zombies.values():
 		if is_instance_valid(zombie) and not zombie.dead and zone.to_local(zombie.global_position).distance_to(_spot(rec)) < Catalog.CROWD:

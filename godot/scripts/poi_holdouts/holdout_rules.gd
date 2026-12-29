@@ -12,7 +12,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 
-const REACH := 3.2
+const REACH := 3.4
 const HOLD_RANGE := 38.0
 const LEAVE_RANGE := 52.0
 const BETWEEN := 8.0

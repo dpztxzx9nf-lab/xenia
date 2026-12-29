@@ -5,6 +5,7 @@ extends Node3D
 ##
 ## clan_bases.gd owns this and passes on the key. Unbuilt slots leave the old yard as it was.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Slots := preload("res://scripts/world_gen/base_fortifications/fort_slots.gd")
 const Wall := preload("res://scripts/world_gen/base_fortifications/fort_wall.gd")
 const Gate := preload("res://scripts/world_gen/base_fortifications/fort_gate.gd")
@@ -14,7 +15,6 @@ const Bags := preload("res://scripts/world_gen/base_fortifications/fort_sandbags
 const Save := preload("res://scripts/world_gen/base_fortifications/base_fortifications_save.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 
-const REACH := 1.9
 const YARD_REACH := 100.0  # Metres from the gate. No part of a yard is further off.
 const WALL_COST: Array[int] = [18, 36, 54]
 const WALL_STEEL: Array[int] = [0, 0, 2]
@@ -252,68 +252,49 @@ func _raise(i: int) -> Dictionary:
 
 
 func _nearest() -> Dictionary:
-	var best := {}
-	var gap := REACH
+	var look := Aim.new(_player)
 	for i in yards.size():
 		var yard: Dictionary = yards[i]
 		var gate: Gate = yard["gate"]
 		if gate.global_position.distance_squared_to(_player.global_position) > YARD_REACH * YARD_REACH:
 			continue
-		var far := gate.gap_to(_player.global_position)
-		if far < gap:
-			gap = far
-			best = {"base": i, "kind": &"gate", "id": &"gate", "words": _gate_words(gate), "node": gate}
-		var lock_at := gate.global_transform * Vector3(Slots.GATE_WIDE * 0.5 + 0.35, 0.0, 0.0)
-		far = Vector2(_player.global_position.x - lock_at.x, _player.global_position.z - lock_at.z).length()
-		if far < gap and not gate.open:
-			gap = far
-			best = {"base": i, "kind": &"unlock" if gate.locked else &"lock", "id": &"gate", "words": "Unlock Gate" if gate.locked else "Lock Gate", "node": gate}
+		var swing := {"base": i, "kind": &"gate", "id": &"gate", "words": _gate_words(gate), "node": gate}
+		var mend := {"base": i, "kind": &"repair_gate", "id": &"gate", "words": "Repair Gate  %d Scrap" % REPAIR_COST, "node": gate}
+		if gate.open:
+			# One that was beaten open does not shut before it is mended.
+			if gate.hp <= 0.0:
+				swing = mend
+			# From the middle of the way through, both leaves are a long arm's reach off.
+			look.thing(swing, gate._left, 3.2)
+			look.thing(swing, gate._right, 3.2)
+		else:
+			look.thing(swing, gate)
+			if gate.hp < gate.max_hp:
+				# Its lower half, where the blows went. The upper half still opens it.
+				look.area(mend, gate.global_transform, AABB(Vector3(Slots.GATE_WIDE * -0.5, 0.0, -0.1), Vector3(Slots.GATE_WIDE, 0.95, 0.2)), Aim.REACH, gate)
+			look.area({"base": i, "kind": &"unlock" if gate.locked else &"lock", "id": &"gate", "words": "Unlock Gate" if gate.locked else "Lock Gate", "node": gate}, gate.global_transform, AABB(Vector3(Slots.GATE_WIDE * 0.5, 0.5, -0.3), Vector3(0.7, 1.3, 0.6)), Aim.REACH, gate)
 		var tower: Tower = yard["tower"]
-		far = tower.gap_to(_player.global_position)
-		if far < gap:
-			gap = far
-			best = {"base": i, "kind": &"flood", "id": &"tower", "words": "Floodlight: Off" if tower.lit else "Floodlight: On", "node": tower}
+		look.area({"base": i, "kind": &"flood", "id": &"tower", "words": "Floodlight: Off" if tower.lit else "Floodlight: On", "node": tower}, tower.global_transform, Tower.SWITCH_BOX, Aim.REACH, tower)
 		for id: StringName in yard["walls"]:
 			var wall: Wall = yard["walls"][id]
-			far = wall.gap_to(_player.global_position)
-			if far >= gap:
-				continue
-			gap = far
 			if not wall.built():
-				best = {"base": i, "kind": &"build", "id": id, "words": "Build Timber Palings  %d Scrap" % WALL_COST[0], "node": wall}
+				look.area({"base": i, "kind": &"build", "id": id, "words": "Build Timber Palings  %d Scrap" % WALL_COST[0], "node": wall}, wall.global_transform, AABB(Vector3(wall.long * -0.5, 0.0, -0.3), Vector3(wall.long, 1.0, 0.6)), Aim.REACH, wall)
 			elif wall.hp < wall.max_hp:
-				best = {"base": i, "kind": &"repair", "id": id, "words": "Repair Wall  %d Scrap" % REPAIR_COST, "node": wall}
+				look.thing({"base": i, "kind": &"repair", "id": id, "words": "Repair Wall  %d Scrap" % REPAIR_COST, "node": wall}, wall)
 			elif wall.tier < 3:
-				var next := wall.tier + 1
-				var title := "Corrugated Steel" if next == 2 else "Concrete / Rebar"
-				best = {"base": i, "kind": &"build", "id": id, "words": "Upgrade to %s  %d Scrap" % [title, WALL_COST[next - 1]], "node": wall}
+				var title := "Corrugated Steel" if wall.tier == 1 else "Concrete / Rebar"
+				look.thing({"base": i, "kind": &"build", "id": id, "words": "Upgrade to %s  %d Scrap" % [title, WALL_COST[wall.tier]], "node": wall}, wall)
 			else:
-				best = {"base": i, "kind": &"wall", "id": id, "words": "Concrete Wall", "node": wall}
-		if gate.hp < gate.max_hp:
-			far = _gap_world(gate, _player.global_position)
-			if far < gap:
-				gap = far
-				best = {"base": i, "kind": &"repair_gate", "id": &"gate", "words": "Repair Gate  %d Scrap" % REPAIR_COST, "node": gate}
+				look.thing({"base": i, "kind": &"wall", "id": id, "words": "Concrete Wall", "node": wall}, wall)
 		for id: StringName in yard["wires"]:
 			var strip: Wire = yard["wires"][id]
-			if strip.laid:
-				continue
-			far = strip.gap_to(_player.global_position)
-			if far < gap:
-				gap = far
-				best = {"base": i, "kind": &"wire", "id": id, "words": "Place Barbed Wire  %d Scrap" % WIRE_COST, "node": strip}
-	return best
-
-
-func _gap_world(body: Node3D, at: Vector3) -> float:
-	if body.has_method("gap_to"):
-		return body.gap_to(at)
-	return body.global_position.distance_to(at)
+			if not strip.laid:
+				look.area({"base": i, "kind": &"wire", "id": id, "words": "Place Barbed Wire  %d Scrap" % WIRE_COST, "node": strip}, strip.global_transform, AABB(Vector3(strip.long * -0.5, -0.1, -0.35), Vector3(strip.long, 0.6, 0.7)), Aim.REACH, strip)
+	var found: Variant = look.take()
+	return found if found != null else {}
 
 
 func _gate_words(gate: Gate) -> String:
-	if gate.hp < gate.max_hp:
-		return "Repair Gate  %d Scrap" % REPAIR_COST
 	if gate.locked:
 		return "Unlock Gate"
 	if gate.open:

@@ -3,6 +3,7 @@ extends Node
 ## and safes that stay visibly open.
 ## godot --headless --path godot res://tools/qa_cash_economy.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
 const Save := preload("res://scripts/world_gen/wallet_save.gd")
 const Till := preload("res://scripts/world_gen/cash_register.gd")
@@ -106,6 +107,7 @@ func _solo() -> void:
 		p.player.velocity = Vector3.ZERO
 		p._snap_footing()
 		await ticks(10)
+		await Facing.about(p, "Cash Register")
 		ok("walking up offers Crack the Cash Register", "Cash Register" in p.trading.offered() or "Cash Register" in p._prompt.text, [p.trading.offered(), p._prompt.text])
 		var cash_before: int = p.trading.cash
 		await tap()

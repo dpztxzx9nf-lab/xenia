@@ -2,6 +2,7 @@ extends Node3D
 ## Gameplay on the highway power poles: a fast vehicle, C4 or a frag can snap one, the live
 ## wire shocks whoever walks into it, and [E] with Scrap stands it up and puts the lights back.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Network := preload("res://scripts/world_gen/density/power_pole_network.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -9,7 +10,6 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const RAM_SPEED := 11.0
 const BLAST_REACH := 2.4
 const MEND_SCRAP := 6
-const MEND_REACH := 2.8
 const SHOCK_REACH := 2.7
 const SHOCK_TIME := 9.0
 const SHOCK_BITE := 7.0
@@ -68,11 +68,8 @@ func hit_by_blast(at: Vector3, radius: float, damage: float) -> bool:
 	return hit
 
 
-func mend_near(at: Vector3) -> bool:
-	var i := _downed_near(at)
-	if i < 0:
-		return false
-	if not _pay():
+func mend(i: int) -> bool:
+	if i < 0 or line.poles[i]["state"] != Network.State.LEANING or not _pay():
 		return false
 	line.mend_pole(i)
 	_shock.erase(i)
@@ -92,7 +89,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if not free or _player == null or line == null:
 		hud.offer("", "")
 		return
-	var i := _downed_near(_player.global_position)
+	var i := _aimed()
 	if i < 0:
 		hud.offer("", "")
 		return
@@ -104,7 +101,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	hud.offer(key, "MEND POLE  %d SCRAP" % MEND_SCRAP)
 	_offer = hud.offered()
 	if pressed:
-		mend_near(_player.global_position)
+		mend(i)
 		hud.offer("", "")
 		_offer = ""
 
@@ -229,20 +226,16 @@ func _ram(_delta: float) -> void:
 		body.velocity *= 0.7
 
 
-func _downed_near(at: Vector3) -> int:
+## The fallen pole that the crosshair is on, or -1.
+func _aimed() -> int:
 	if line == null or line.leaning == 0:
 		return -1
-	var local := line.to_local(at)
-	var best := -1
-	var reach := MEND_REACH
+	var look := Aim.new(_player)
 	for pole in line.poles:
-		if pole["state"] != Network.State.LEANING:
-			continue
-		var gap := Vector2(pole["at"].x - local.x, pole["at"].z - local.z).length()
-		if gap < reach:
-			reach = gap
-			best = pole["index"]
-	return best
+		if pole["state"] == Network.State.LEANING:
+			look.thing(pole["index"], pole["body"])
+	var found: Variant = look.take()
+	return -1 if found == null else int(found)
 
 
 func _scrap() -> int:

@@ -81,8 +81,7 @@ func _check_drains() -> void:
 	var grate: StaticBody3D = interiors.drains.grates[0]
 	put(grate.position + Vector3(0.0, 0.2, 1.3))
 	await ticks(10)
-	face(grate.global_position - p.player.global_position)
-	await ticks(4)
+	await turn_to(grate)
 	interiors.tick(true, "E", false)
 	ok("a grate offers the way down", "Climb" in interiors.offered(), interiors.offered())
 	interiors.tick(true, "E", true)

@@ -2,6 +2,7 @@ extends Node
 ## Swimming, skiffs and marine salvage, played alone in the live world with real input:
 ## godot --headless --path godot res://tools/qa_boats_swimming.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Sea := preload("res://scripts/water/sea.gd")
 const TradeSave := preload("res://scripts/world_gen/wallet_save.gd")
 const PackSave := preload("res://scripts/vehicles/logistics_save.gd")
@@ -236,6 +237,7 @@ func check_ways_out() -> void:
 	face(Vector3.LEFT)
 	await ticks(4)
 	await frames()
+	await Facing.about(p, "Climb")
 	ok("a swimmer is offered the pier's ladder", w.offers.offered().contains("Climb"), w.offers.offered())
 	await tap("interact")
 	ok("and takes hold of it", p.player.traversal != null and not s.swimming(), p.player.traversal)
@@ -259,6 +261,7 @@ func check_mooring() -> void:
 		await put(boat.position + Vector3(2.0, 0.5, 0))
 		await ticks(5)
 		await frames()
+		await Facing.about(p, "Drive Boat")
 		ok("%s can be boarded from beside it" % id, w.boat_near() == boat and w.offers.offered().contains("Drive Boat"), w.offers.offered())
 	await put(w.marina.deck_place(0.23) + Vector3.UP * 0.1)
 	await ticks(150)
@@ -280,7 +283,8 @@ func check_driving() -> void:
 	await put(port(16.2, 0.6, 349))
 	await ticks(10)
 	await frames()
-	ok("[E] is offered on the pontoon beside it", w.offers.offered().contains("Drive Boat") and p._seat_near(), w.offers.offered())
+	await Facing.about(p, "Drive Boat")
+	ok("[E] is offered on the pontoon beside it", w.offers.offered().contains("Drive Boat"), w.offers.offered())
 	WorldStimuli.reset()
 	await tap("interact")
 	ok("[E] takes the helm", w.aboard() == boat and boat.my_seat() == 0 and p._riding(), boat.seat_ids)
@@ -333,6 +337,7 @@ func check_driving() -> void:
 	ok("[E] at sea gets out into the water", w.aboard() == null and s.swimming() and not p._riding(), here())
 	ok("the engine is off and quiet", not boat.engine_on)
 	ok("nothing is left locked", p.player.is_physics_processing() and not p.player.match_controls_locked and p.player.collision_layer != 0 and p.player.camera_rig.is_processing())
+	await Facing.about(p, "Drive Boat")
 	ok("a swimmer beside her can climb back in", w.offers.offered().contains("Drive Boat"), w.offers.offered())
 	await tap("interact")
 	ok("and does", boat.my_seat() == 0 and not s.swimming())
@@ -362,6 +367,7 @@ func check_seats() -> void:
 	boat.seat_ids[0] = STRANGER
 	await ticks(6)
 	await frames()
+	await Facing.about(p, "Bow Bench")
 	ok("with somebody at the helm, [E] offers the bench", w.offers.offered().contains("Bow Bench"), w.offers.offered())
 	await tap("interact")
 	ok("[E] takes the passenger seat", boat.my_seat() == 1 and boat.seat_ids[0] == STRANGER, boat.seat_ids)
@@ -379,6 +385,7 @@ func check_seats() -> void:
 	boat.seat_ids[1] = STRANGER + 1
 	await ticks(4)
 	await frames()
+	await Facing.about(p, "Boat Full")
 	ok("a full boat says so", w.offers.offered().contains("Boat Full"), w.offers.offered())
 	boat.seat_ids.assign([0, 0])
 
@@ -392,6 +399,7 @@ func check_fuel() -> void:
 	ok("a can goes in the pack", pack.add("fuel_can") == 1)
 	await ticks(4)
 	await frames()
+	await Facing.about(p, "Jerry Can")
 	ok("[E] offers to pour it", w.offers.offered().contains("Jerry Can"), w.offers.offered())
 	await tap("interact")
 	ok("the can fills the tank and is used up", boat.fuel > 50.0 and pack.count("fuel_can") == 0 and w.aboard() == null, boat.fuel)
@@ -450,7 +458,8 @@ func check_salvage() -> void:
 		p.player._ensure_ammo("m4")
 		p.player._ammo["m4"]["reserve"] = 0
 		await put(at)
-		await until(func() -> bool: return w.offers.offered() != "", 90)
+		await ticks(30)
+		await Facing.about(p, "Search ")
 		var offered: String = w.offers.offered()
 		var scrap: int = p.trading.scrap
 		var cash: int = p.trading.cash
@@ -463,6 +472,7 @@ func check_salvage() -> void:
 	var first: Dictionary = salvage.sites[-1]
 	await ticks(4)
 	var before: int = p.trading.scrap
+	await Facing.about(p, "Already Searched")
 	ok("an empty one says so", w.offers.offered().contains("Already Searched"), w.offers.offered())
 	await tap("interact")
 	ok("and gives nothing more", p.trading.scrap == before)

@@ -162,6 +162,18 @@ static func _body(parent: Node3D, surface := "metal", keeper: Node3D = null, key
 	return body
 
 
+## The part of a station that is worked, without the roof and the walls round it.
+static func machine_box(kind: String) -> AABB:
+	match kind:
+		"armory": return AABB(Vector3(-1.25, 0.0, -1.35), Vector3(2.5, 1.7, 0.9))
+		"generator": return AABB(Vector3(-1.15, 0.0, -0.75), Vector3(2.3, 1.7, 1.5))
+		"turret": return AABB(Vector3(-0.75, 0.0, -0.75), Vector3(1.5, MAST + 0.5, 1.5))
+		"gunsmith": return AABB(Vector3(-1.2, 0.0, -0.74), Vector3(2.4, 2.0, 1.14))
+		"vault": return AABB(Vector3(-0.9, 0.0, -0.7), Vector3(1.8, 1.9, 1.4))
+		"garage": return AABB(Vector3(-1.85, 0.0, -2.6), Vector3(3.7, 1.6, 0.6))
+	return AABB(Vector3(-0.6, 0.0, -0.6), Vector3(1.2, 1.2, 1.2))
+
+
 static func _solid(body: StaticBody3D, size: Vector3, at: Vector3, turn := 0.0, pitch := 0.0) -> void:
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()

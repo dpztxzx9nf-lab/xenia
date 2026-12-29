@@ -6,6 +6,7 @@ extends Node3D
 ## Scrap fits a ram bar at the bumper, or at a Garage Lift pad.
 ## A dirt bike has neither a roof nor a bumper: no light bar and no winch, and crash bars for a ram bar.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Winch := preload("res://scripts/vehicle_gear/winch_cable.gd")
 const Ram := preload("res://scripts/vehicle_gear/ram_bar_system.gd")
 const Flood := preload("res://scripts/vehicle_gear/roof_floodlight_bar.gd")
@@ -360,8 +361,9 @@ func _offer() -> void:
 		hud.offer("V", "Release winch")
 		return
 	var fit := _vehicle_near_front(player.global_position)
-	var seat := fit != null and fit.has_method("seat_in_reach") and int(fit.seat_in_reach(player)) >= 0
-	if fit and not ram.fitted(fit) and not seat and not hud.key_is_wanted("E"):
+	if fit and fit.get("front_is_work") != null:
+		fit.front_is_work = not ram.fitted(fit)
+	if fit and not ram.fitted(fit) and fit.has_method("aims_front") and fit.aims_front(player) and not hud.key_is_wanted("E"):
 		_fit_offered = fit
 	var ram_words := ""
 	if _fit_offered:

@@ -10,6 +10,7 @@ extends Node3D
 ## This node lies over the zone, so a place in here is a place in world metres. open_world.gd
 ## makes it, asks it for the key, and passes on what the player's weapons hit.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Spawns := preload("res://scripts/wildlife/wildlife_spawns.gd")
 const Animal := preload("res://scripts/wildlife/wild_animal.gd")
 const Deer := preload("res://scripts/wildlife/wildlife_deer.gd")
@@ -47,7 +48,6 @@ const REGROW := 900.0  # Seconds before a hunted herd is whole again.
 const UNASKED := 0.12  # Seconds without a question before the prompt is put away.
 const LOOK_EVERY := 0.5
 const REACH := 2.4
-const DOG_REACH := 2.1
 const HOLD := 0.4  # Seconds on the key that make it a pat instead of a word.
 const SAVE_EVERY := 20.0
 const MOST_MEAT := 20
@@ -665,24 +665,31 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		_pressing = false
 
 
-## [what, who]: the thing in reach that matters most.
+## [what, who]: the thing that the crosshair is on. Only a dog that is down is helped up without aiming.
 func _target() -> Array:
 	if is_instance_valid(companion) and companion.downed and here.distance_to(companion.position) < REACH + 0.4:
 		return [&"revive", companion]
+	var look := Aim.new(player)
 	for body: Variant in carcasses:
-		if is_instance_valid(body) and not body.dressed and here.distance_to(body.position) < REACH:
-			return [&"dress", body]
+		if is_instance_valid(body) and not body.dressed:
+			_weigh(look, [&"dress", body])
 	for dog: Variant in strays:
-		if is_instance_valid(dog) and not dog.is_queued_for_deletion() and here.distance_to(dog.position) < REACH:
-			return [&"stray", dog]
-	if fire_words() != "" and fire_near(here, REACH + 0.6).is_finite():
-		return [&"fire", null]
+		if is_instance_valid(dog) and not dog.is_queued_for_deletion():
+			_weigh(look, [&"stray", dog])
 	if is_instance_valid(companion) and not companion.downed:
-		var out := (companion.position - here) * Vector3(1, 0, 1)
-		# It is nearly always about, so it only takes the key when it is looked at.
-		if out.length() < DOG_REACH and absf(companion.position.y - here.y) < 1.2 and (out.length() < 0.4 or player_view().dot(out.normalized()) > 0.72):
-			return [&"dog", companion]
-	return []
+		_weigh(look, [&"dog", companion])
+	if fire_words() != "":
+		var fire := fire_near(here, REACH + 1.0)
+		if fire.is_finite():
+			look.area([&"fire", null], Transform3D(global_basis, to_global(fire)), AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 1.0, 1.2)))
+	var found: Variant = look.take()
+	return found if found else []
+
+
+func _weigh(look: Aim, row: Array) -> void:
+	var animal: Node3D = row[1]
+	if animal.position.distance_squared_to(here) < 40.0:
+		look.area(row, animal.global_transform, animal.bulk(), Aim.REACH, animal)
 
 
 func _offer_stray(dog: Dog, key: String, pressed: bool) -> void:

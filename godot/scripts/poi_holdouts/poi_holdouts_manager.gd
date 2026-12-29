@@ -13,6 +13,7 @@ extends Node3D
 ## player's own game keeps the holdout. This node lies over the zone, so a place in here is
 ## a place in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const MeshKit := preload("res://scripts/poi_holdouts/holdout_mesh.gd")
 const Rules := preload("res://scripts/poi_holdouts/holdout_rules.gd")
@@ -26,8 +27,8 @@ const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
-const REACH := 3.2
-const CRATE_REACH := 2.4
+const REACH := 3.4
+const CRATE_REACH := 3.4
 const HOLD_RANGE := 38.0
 const LEAVE_RANGE := 52.0
 const WARN_AT := 0.75  # Of that. From here the screen says to turn back.
@@ -162,29 +163,25 @@ func _process(delta: float) -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if hud == null:
 		return
-	if not free or player == null or zone == null:
-		hud.offer("", "")
-		_offer = ""
-		return
-	var words := _offer_words()
-	if words == "":
-		if not _say_rest():
+	var what: Variant = _aimed() if free and player and zone else null
+	# While one runs, how it stands is at the top of the screen, wherever the player is.
+	if what == null or what >= 0 and rest.left(_pads[what]) > 0:
+		if what == null or not _say_rest(what):
 			hud.offer("", "")
 		_offer = ""
 		return
-	hud.offer(key, words)
-	_offer = words
+	_offer = "OPEN HIGH-IMPACT SUPPLY CRATE" if what < 0 else "START HOLDOUT GENERATOR"
+	hud.offer(key, _offer)
 	if pressed:
-		_use()
+		var here := zone.to_local(player.global_position)
+		if what < 0:
+			open_crate(here)
+		elif phase == Phase.IDLE or _crate == null:
+			start(what, here)
 
 
 func offered() -> String:
 	return hud.offered() if hud else ""
-
-
-## Whether there is a generator or a crate here to use.
-func wants_key() -> bool:
-	return player != null and zone != null and _offer_words() != ""
 
 
 func site_count() -> int:
@@ -526,27 +523,21 @@ func _follow() -> void:
 		global_transform = zone.global_transform
 
 
-func _offer_words() -> String:
-	var here := zone.to_local(player.global_position)
-	if _crate != null and not crate_open and _flat(here, crate_at()) <= CRATE_REACH:
-		return "OPEN HIGH-IMPACT SUPPLY CRATE"
-	var near := _nearest(here)
-	if near < 0:
-		return ""
-	if phase == Phase.IDLE or phase == Phase.DONE:
-		if near == active and phase == Phase.DONE and _crate != null:
-			return "OPEN HIGH-IMPACT SUPPLY CRATE"
-		return "START HOLDOUT GENERATOR" if rest.left(_pads[near]) == 0 else ""
-	return ""  # Running. How it stands is at the top of the screen, wherever the player is.
+## -1 for the crate, the number of a generator, or null.
+func _aimed() -> Variant:
+	var look := Aim.new(player)
+	if is_instance_valid(_crate) and not crate_open:
+		look.thing(-1, _crate)
+	if not running():
+		for i in views.size():
+			look.thing(i, views[i])
+	return look.take()
 
 
 ## At a generator that has paid out: when it will again, and where to go until then.
-func _say_rest() -> bool:
-	if running():
-		return false
+func _say_rest(near: int) -> bool:
 	var here := zone.to_local(player.global_position)
-	var near := _nearest(here)
-	var wait := rest.left(_pads[near]) if near >= 0 else 0
+	var wait := rest.left(_pads[near])
 	if wait == 0:
 		return false
 	var next := _next_ready(here)
@@ -596,29 +587,6 @@ func _tell_standing(delta: float) -> void:
 	elif phase == Phase.DONE and _crate != null and not crate_open and away <= LEAVE_RANGE:
 		words = "OPEN THE SUPPLY CRATE"
 	hud.follow("HOLDOUT  ·  %s" % Sites.title_of(active).to_upper() if words != "" else "", words, urgent)
-
-
-func _use() -> void:
-	var here := zone.to_local(player.global_position)
-	if _crate != null and not crate_open and _flat(here, crate_at()) <= CRATE_REACH:
-		open_crate(here)
-		return
-	var near := _nearest(here)
-	if near < 0:
-		return
-	if phase == Phase.IDLE or (phase == Phase.DONE and _crate == null):
-		start(near, here)
-
-
-func _nearest(here: Vector3) -> int:
-	var best := -1
-	var gap := REACH
-	for i in sites.size():
-		var d := _flat(here, sites[i])
-		if d <= gap:
-			gap = d
-			best = i
-	return best
 
 
 func _begin_wave(number: int) -> void:

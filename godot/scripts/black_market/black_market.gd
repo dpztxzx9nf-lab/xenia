@@ -6,6 +6,7 @@ extends Node3D
 ##
 ## This node lies over the zone. wallet.gd asks it for the key before its own tills.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/black_market/market_catalog.gd")
 const Sites := preload("res://scripts/black_market/market_sites.gd")
 const Stall := preload("res://scripts/black_market/market_stall.gd")
@@ -87,7 +88,13 @@ func offered() -> String:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	var stall := stall_in_reach() if free and not ui.is_open() else null
+	var look := Aim.new(player)
+	if free and not ui.is_open():
+		for each in stalls:
+			# Not from behind it.
+			if _gap(each) < LET_GO - 0.2:
+				look.thing(each, each)
+	var stall: Stall = look.take()
 	if stall == null:
 		prompt.offer("", "")
 		return

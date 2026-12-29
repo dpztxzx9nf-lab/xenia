@@ -234,6 +234,7 @@ func _check_deer() -> void:
 	ok("it lies on its side", absf(buck.rig.rotation.z) > 1.3)
 	var scrap: int = p.trading.scrap
 	await stand_at(buck.position + Vector3(1.4, 0, 0), buck.position)
+	await look_for("Dress the Deer")
 	ok("there is a prompt to dress it", "Dress the Deer" in w.offered(), w.offered())
 	await press()
 	ok("that yields venison, a hide and its Scrap", w.raw_meat == 4 and w.hides == 1 and p.trading.scrap == scrap + 14, [w.raw_meat, w.hides, p.trading.scrap - scrap])
@@ -244,6 +245,7 @@ func _check_deer() -> void:
 	if fire == null:
 		fire = p.forts._spawn("fire", 990, p.forts._local_id(), p.zone.to_global(on_land(meadow + Vector3(30, 0, 30))), 0.0, 1.0)
 	await stand_at(p.zone.to_local(fire.global_position) + Vector3(1.6, 0, 0), p.zone.to_local(fire.global_position))
+	await turn_to(fire)
 	ok("a campfire offers to cook it", "COOK VENISON" in p._prompt.text, p._prompt.text)
 	await press()
 	ok("and it is cooked", w.raw_meat == 0 and w.cooked_meat == 4 and is_instance_valid(fire), [w.raw_meat, w.cooked_meat])
@@ -386,6 +388,7 @@ func _check_befriending() -> void:
 	ok("the three coats are three bodies of their own", looks.size() == 3 and looks.values()[0] != looks.values()[1] and looks.values()[1] != looks.values()[2])
 	clear_infected()
 	await both(3)
+	await look_for("Pet the Stray Lab")
 	ok("the key offers to pet it", "Pet the Stray Lab" in w.offered(), w.offered())
 	var dog: Dog = found[0]
 	await press()
@@ -393,6 +396,7 @@ func _check_befriending() -> void:
 	w.raw_meat = 2
 	live(2.0)
 	await both(3)
+	await look_for("Feed the Stray Lab")
 	ok("with meat it can be fed", "Feed the Stray Lab" in w.offered(), w.offered())
 	await press()
 	ok("which wins it over", w.companion == dog and dog.order == Dog.Order.FOLLOW and w.raw_meat == 1 and dog.rig.collared() and dog not in w.strays, dog.dog_name)
@@ -445,6 +449,7 @@ func _check_orders() -> void:
 
 func _look_at_dog() -> void:
 	await stand_at(w.companion.position + Vector3(1.3, 0, 0), w.companion.position)
+	await turn_to(w.companion.global_transform * w.companion.bulk().get_center())
 
 
 # 6. The living radar

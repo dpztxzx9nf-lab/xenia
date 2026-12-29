@@ -1614,12 +1614,13 @@ func _show_body_hit(node: Node, at: Vector3, dir: Vector3) -> void:
 	FX.blood(get_parent(), at, _movement_up() * 0.35 - dir, 11 if _picked_zone == Zombie.Zone.HEAD else 6)
 
 
-## One shot, blow or blast landed. `at` says where, when nothing went through _hurt_combat_target().
-func _mark_hit(zone: int, amount: float, at := Vector3.INF) -> void:
+## One shot, blow or blast landed. `at` says where and `body` on whom, when nothing went through
+## _hurt_combat_target().
+func _mark_hit(zone: int, amount: float, at := Vector3.INF, body: Node = null) -> void:
 	var stopped := _plates_held or (zone >= Zombie.Zone.VEST and not _went_through)
 	report_hit(HitFeedback.of(zone, stopped))
 	if not _tell_felt():
-		hit_damage.emit(amount, hit_marker_tint, at, 0)
+		hit_damage.emit(amount, hit_marker_tint, at, body.get_instance_id() if body else 0)
 
 
 ## Shows what each body took since the last time. Says whether there was anything.

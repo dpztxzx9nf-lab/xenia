@@ -142,6 +142,13 @@ func _check_numbers() -> void:
 	Settings._current["damage_numbers"] = "Add up"
 	p.player._mark_hit(Zombie.Zone.BLAST, 1.0, a.global_position)
 	ok("a blast without a body still shows its number", hud._numbers.size() == 1 and hud._numbers[0].text == "100")
+	p.player._mark_hit(Zombie.Zone.BLAST, 1.0, b.global_position)
+	ok("two hits on nobody in particular stay apart", hud._numbers.size() == 2)
+	hud._numbers.clear()
+	p.player._mark_hit(Zombie.Zone.BODY, 0.5, a.global_position, a)
+	p.player._mark_hit(Zombie.Zone.BODY, 0.5, b.global_position, b)
+	p.player._mark_hit(Zombie.Zone.BODY, 0.5, a.global_position, a)
+	ok("a car keeps one number for each body it runs over", hud._numbers.size() == 2 and hud._numbers[0].text == "100", hud._numbers.map(func(one: Dictionary) -> String: return one.text))
 	hud._numbers.clear()
 	for z: Node in [a, b]:
 		p._zombies.erase(int(z.arena_id))

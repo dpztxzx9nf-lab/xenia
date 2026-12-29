@@ -55,7 +55,7 @@ func _on_damage(amount: float, tint: Color, at := Vector3.INF, who := 0) -> void
 		return
 	# Kept apart from the open world's moving origin, as the arcs below are.
 	var spot: Vector3 = at - _player.world_shift if at.is_finite() else Vector3.INF
-	if mode == "Add up":
+	if mode == "Add up" and who != 0:
 		for number in _numbers:
 			if number.who == who and number.age < NUMBER_TIME and (number.at as Vector3).is_finite() == spot.is_finite():
 				number.sum += amount

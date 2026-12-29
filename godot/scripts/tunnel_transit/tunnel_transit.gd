@@ -24,6 +24,8 @@ const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const RED := Color("F2776B")
 const ANSWER := 2.5  # Seconds for the desk to give somebody a place.
 const STEP_IN := 0.55
+const STEP_OUT := 0.4  # Before the pod is out of its bay.
+const THINK := 1.2  # From then on the key lets somebody out again who waits for the others.
 const TOO_LONG := 6.0  # So long the doors stay shut at the other end, however slow the ground is.
 const NEAR := 26.0  # From here on the inside of a station is there to be seen.
 const SEEN := 95.0  # The same for a pod.
@@ -32,7 +34,7 @@ const LATE_MS := 12000  # So long a slow game may take to show a rider at the pl
 const LANDED := 8.0
 const ADRIFT := 0.6  # Seconds between this game's clock for a ride and the desk's.
 
-enum Leg { NONE, BOARDING, RIDING, WAITING }
+enum Leg { NONE, BOARDING, RIDING, WAITING, LEAVING }
 
 signal left(i: int, from_hub: bool)
 signal arrived(i: int, in_hub: bool)
@@ -70,8 +72,8 @@ var _turn_left := 0.0
 var _facing := Vector3.ZERO  # The way that the pod points, as of the last step.
 var _ridden: Pod  # What they went in. After the ride it belongs to the bay at the other end.
 var _rig: Ride
+var _got_off := 0  # When they told the desk so, until it says the same. In ms.
 var _just_in := false  # They stand in the pod that brought them, and have not stepped out yet.
-var _told_wait := false
 var _voices: Array[AudioStreamPlayer] = []
 
 
@@ -258,6 +260,15 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		for other: Node in [_host.landmarks, _host.get_node_or_null(^"PoiInteriors")]:
 			if other:
 				other.hud.offer("", "")
+		# `free` is never true for a rider, so what else has the keys is asked here.
+		var keys_ours: bool = not Boot.map_open and not _player.chat_controls_locked and not _host._screen_open()
+		if keys_ours and leg == Leg.BOARDING and _age > THINK and runs.get(_stop, {}).get("phase") == Desk.Phase.BOARDING:
+			hud.offer(key, "Step Out", Vaults.tint_of(_stop), _wait_words())
+			if pressed:
+				hud.offer("", "")
+				_get_off()
+				_step_out()
+			return
 	var at := Sites.bay_at(_here()) if free and not busy else {}
 	if at.is_empty():
 		if free and not busy:
@@ -266,21 +277,28 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	var i: int = at["i"]
 	var in_hub: bool = at["in_hub"]
+	var goal := Sites.goal_of(i, in_hub)
+	var tint := Vaults.tint_of(i)
+	var run: Dictionary = runs.get(i, {})
 	if _just_in:
 		# Step out first, so that a second press does not take them straight back.
 		_just_in = Sites.in_pod(i, in_hub, _here())
 		if _just_in:
-			hud.offer("", "")
+			if run.is_empty():
+				hud.offer("", "")
+			else:
+				hud.say("Step out: this pod leaves for %s" % goal, tint)
 			return
-	var goal := Sites.goal_of(i, in_hub)
-	var tint := Vaults.tint_of(i)
-	var run: Dictionary = runs.get(i, {})
 	if not run.is_empty() and run["phase"] == Desk.Phase.RUN:
 		hud.say("Pod to %s arrives in %d s" % [goal, ceili(Desk.whole(i) - run["age"])], tint)
 		return
 	var more := Vaults.far_words(i, not in_hub).capitalize().replace("Km", "km")
-	if not run.is_empty() and not run["hub" if in_hub else "stop"].is_empty():
-		more = "Doors are closing"
+	var side: Dictionary = {} if run.is_empty() else run["hub" if in_hub else "stop"]
+	if Desk.is_full(side):
+		hud.say("Pod to %s is full. Take the next one" % goal, tint)
+		return
+	if not run.is_empty():
+		more = "Doors are closing" if not side.is_empty() else "Leaves now, with the pod at the other end"
 	hud.offer(key, "Board Pod: Ride to %s" % goal, tint, more)
 	if pressed:
 		hud.offer("", "")
@@ -303,6 +321,7 @@ func board(i: int, from_hub: bool) -> bool:
 		return false
 	if not _take_hold(i, from_hub, 0):
 		return false
+	_got_off = 0
 	if _decides():
 		desk.ask(Net.local_id, i, from_hub, _here())
 	elif Net.using_dedicated:
@@ -318,7 +337,6 @@ func _take_hold(i: int, from_hub: bool, seat: int) -> bool:
 	_stop = i
 	_from_hub = from_hub
 	_seat = seat
-	_told_wait = false
 	_boarded_at = _here()
 	_facing = Sites.docked(i, from_hub).basis.z
 	_turn_left = wrapf(_yaw_of(_facing * _forward()) - _player.look_yaw, -PI, PI)
@@ -330,6 +348,16 @@ func _take_hold(i: int, from_hub: bool, seat: int) -> bool:
 # Its +z always leads away from the hub.
 func _forward() -> float:
 	return 1.0 if _from_hub else -1.0
+
+
+# What the doors are still open for.
+func _wait_words() -> String:
+	for own: bool in [true, false]:
+		var in_hub := _from_hub == own
+		for friend: Node3D in _host.remotes.values():
+			if friend.got_state and not friend.is_down() and Desk.is_coming(_stop, in_hub, _zone.to_local(friend.global_position), own):
+				return "Waiting for others on the platform" if own else "Someone is boarding at the other end"
+	return "Doors are closing"
 
 
 ## Whether somebody is in a pod that has left and not come in yet. Nobody up on the ground can see
@@ -367,24 +395,67 @@ func _decides() -> bool:
 	return not Net.using_dedicated and _host.is_keeper
 
 
+# Where everybody is who could ride.
+func _people() -> Dictionary:
+	var people := {}
+	for body: Node3D in _host._bodies(true):
+		if _host._standing(body):
+			people[Net.local_id if body == _player else _host.remotes.find_key(body)] = _zone.to_local(body.global_position)
+	if not _player_can_ride():
+		people.erase(Net.local_id)
+	return people
+
+
 func _physics_process(delta: float) -> void:
 	if _decides():
-		var people := {}
-		for body: Node3D in _host._bodies(true):
-			if _host._standing(body):
-				people[Net.local_id if body == _player else _host.remotes.find_key(body)] = _zone.to_local(body.global_position)
-		if not _player_can_ride():
-			people.erase(Net.local_id)
 		for who: int in _host.remotes:
 			if _host.remotes[who].is_down():
 				desk.leave(who)
-		desk.tick(delta, people)
+		desk.keep_only([Net.local_id] + _host.remotes.keys())
+		desk.tick(delta, _people())
+		_clear_tracks(_host._zombies.values())
 	_run_all(delta)
 	if _decides():
 		follow(desk.pack())
 	if busy:
 		_ride(delta)
+	else:
+		_mind_the_gap()
 	_hold_view(delta)
+
+
+# The pod of this bay leaves, or is away, and this player is not a rider: one too many, too late, or
+# they had come in with it and never stepped out.
+func _mind_the_gap() -> void:
+	if _player.in_match:
+		return
+	var spot := _here()
+	for i: int in runs:
+		if runs[i]["phase"] != Desk.Phase.RUN or Desk.find(runs, Net.local_id).get("i", -1) == i:
+			continue
+		for in_hub: bool in [true, false]:
+			if Sites.on_track(i, in_hub, spot):
+				_stop = i
+				_from_hub = in_hub
+				if _player.hold_to(self):
+					hud.toast("The pod to %s left without you" % Sites.goal_of(i, in_hub), Vaults.tint_of(i))
+					_step_out()
+				else:
+					_player.global_position = _zone.to_global(Sites.platform_of(i, in_hub, Net.local_id))
+					_player.velocity = Vector3.ZERO
+					_player.reset_physics_interpolation()
+				return
+
+
+# While the pods are under way nothing stands where they drive. The doors push a zombie out.
+func _clear_tracks(zombies: Array) -> void:
+	for i: int in desk.runs:
+		if desk.runs[i]["phase"] != Desk.Phase.RUN:
+			continue
+		for zombie: Node3D in zombies:
+			for in_hub: bool in [true, false]:
+				if Sites.on_track(i, in_hub, _zone.to_local(zombie.global_position)):
+					zombie.global_position = _zone.to_global(Sites.platform_of(i, in_hub, zombie.get_instance_id()))
 
 
 # The camera stays between the walls of the pod that the player stands in.
@@ -416,14 +487,14 @@ func hear(from: int, data: Dictionary) -> void:
 	if not _decides() or not _host.remotes.has(from):
 		return
 	if data.has("off"):
-		desk.leave(from)
+		desk.step_off(from)
 	elif Desk._number(data.get("i")) and not _host.remotes[from].is_down():
 		desk.ask(from, int(data["i"]), data.get("hub") == true, _zone.to_local(_host.remotes[from].global_position))
 
 
 ## This game runs the world from now on. Whoever is under way stays so.
 func adopt() -> void:
-	desk.runs = runs.duplicate(true)
+	desk.take_over(runs, _people())
 
 
 # The pods, as the desk tells it
@@ -460,6 +531,14 @@ func follow(rows: Variant) -> void:
 			runs[i]["age"] = Desk.whole(i) - Desk.SWING
 	var mine := Desk.find(runs, Net.local_id)
 	if mine.is_empty():
+		_got_off = 0
+		return
+	if _got_off > 0:
+		# What was sent before the desk had heard of it does not put them back in.
+		if Time.get_ticks_msec() - _got_off > LATE_MS / 4:
+			_get_off()
+		else:
+			_forget_seat()
 		return
 	if not busy and float(mine["run"]["age"]) < Desk.whole(mine["i"]) - 1.0:
 		# The doors closed with this player in the pod.
@@ -474,12 +553,17 @@ func follow(rows: Variant) -> void:
 
 
 func _get_off() -> void:
+	_got_off = Time.get_ticks_msec()
 	if _decides():
-		desk.leave(Net.local_id)
+		desk.step_off(Net.local_id)
 	elif Net.using_dedicated:
 		Net.send({"op": "ow_pod", "off": 1})
 	else:
 		Net.send_to(_host._keeper, {"t": "ow_pod", "off": 1})
+	_forget_seat()
+
+
+func _forget_seat() -> void:
 	for run: Dictionary in runs.values():
 		run["hub"].erase(Net.local_id)
 		run["stop"].erase(Net.local_id)
@@ -588,14 +672,21 @@ func _ride(delta: float) -> void:
 			var aboard: bool = not run.is_empty() and run["hub" if _from_hub else "stop"].has(Net.local_id)
 			if aboard and run["phase"] == Desk.Phase.RUN and run["steps"] >= 2:
 				_pull_away()
+			elif not aboard and not run.is_empty() and Desk.is_full(run["hub" if _from_hub else "stop"]):
+				hud.toast("That pod is full. Take the next one", RED)
+				_step_out()
+			elif not aboard and not run.is_empty() and run["phase"] == Desk.Phase.RUN:
+				hud.toast("The doors have just closed. Take the next one", RED)
+				_step_out()
 			elif not aboard and _age > ANSWER:
+				hud.toast("The pod did not answer. Try again", RED)
+				_step_out()
+		Leg.LEAVING:
+			_go_out()
+			if _age >= STEP_OUT:
 				leg = Leg.NONE
 				_just_in = false
 				_player.let_go(Vector3.ZERO)
-				hud.toast("There was no room in this pod. Take the next one", RED)
-			elif aboard and run["phase"] == Desk.Phase.BOARDING and _age > 1.2 and not _told_wait:
-				_told_wait = true
-				hud.toast("Waiting a moment for the others on the platform", Vaults.tint_of(_stop))
 		Leg.RIDING:
 			_ride_along()
 			if run.is_empty():
@@ -621,6 +712,21 @@ func _step_in(delta: float) -> void:
 	var turn := _turn_left * minf(delta / maxf(STEP_IN - _age + delta, delta), 1.0)
 	_turn_left -= turn
 	_turn_view(turn, 0.0)
+
+
+# Back on the platform, from wherever they are in the bay.
+func _step_out() -> void:
+	_boarded_at = _here()
+	_go_on(Leg.LEAVING)
+
+
+func _go_out() -> void:
+	var out := Sites.bay_of(_stop, _from_hub)
+	var door := out * Vector3(0, 0.03, Sites.SCREEN)
+	var goal := Sites.platform_of(_stop, _from_hub, Net.local_id)
+	var share := smoothstep(0.0, 1.0, minf(_age / STEP_OUT, 1.0))
+	var inside := (out.affine_inverse() * _boarded_at).z > Sites.SCREEN
+	_put(_boarded_at.bezier_interpolate(door, door, goal, share) if inside else _boarded_at.lerp(goal, share))
 
 
 # In the pod, at whichever end of the line it is or on the way.
@@ -697,7 +803,7 @@ func _break_off() -> void:
 	_get_off()
 	if not away or _player.in_match:
 		return
-	_player.global_position = _host._open_ground(Sites.platform_of(_stop, not _from_hub))
+	_player.global_position = _host._open_ground(Sites.platform_of(_stop, not _from_hub, Net.local_id))
 	_player.velocity = Vector3.ZERO
 	_host._snap_footing()
 	_player.force_update_transform()
@@ -740,9 +846,28 @@ func serve_tick(delta: float) -> void:
 	for rec: Dictionary in _host._by_id.values():
 		var spot := desk.spot_of(int(rec["id"]))
 		rec["in_pod"] = spot.is_finite()
+		if rec.get("downed", false) and is_instance_valid(rec.get("body")):
+			_lift_off_track(rec)
 		if rec["in_pod"] and is_instance_valid(rec.get("body")):
 			rec["body"].global_position = _zone.to_global(spot)
 			rec["last_pose"] = rec["body"].global_position
+
+
+	if not desk.runs.is_empty():
+		_clear_tracks(_host._zombies.values())
+
+
+# Somebody who lies where the pods drive.
+func _lift_off_track(rec: Dictionary) -> void:
+	for i: int in desk.runs:
+		for in_hub: bool in [true, false]:
+			if desk.runs[i]["phase"] == Desk.Phase.RUN and Sites.on_track(i, in_hub, _zone.to_local(rec["body"].global_position)):
+				_stand(rec, Sites.platform_of(i, in_hub, int(rec["id"])))
+
+
+## They have left the game.
+func gone(who: int) -> void:
+	desk.leave(who)
 
 
 # Off the pod: on the platform ahead if it has left.
@@ -750,9 +875,9 @@ func _set_off(rec: Dictionary) -> void:
 	var ride := desk.ride_of(int(rec["id"]))
 	if ride.is_empty():
 		return
-	desk.leave(int(rec["id"]))
+	desk.step_off(int(rec["id"]))
 	if ride["run"]["phase"] == Desk.Phase.RUN and rec.get("downed", false):
-		_stand(rec, Sites.platform_of(ride["i"], not ride["from_hub"]))
+		_stand(rec, Sites.platform_of(ride["i"], not ride["from_hub"], int(rec["id"])))
 
 
 func _stand(rec: Dictionary, spot: Vector3) -> void:
@@ -798,7 +923,7 @@ func handle_pod(rec: Dictionary, data: Dictionary) -> void:
 		var ride := desk.ride_of(int(rec["id"]))
 		_set_off(rec)
 		if not ride.is_empty() and ride["run"]["phase"] == Desk.Phase.RUN and not rec.get("downed", false):
-			_stand(rec, Sites.arrival_of(ride["i"], ride["from_hub"], ride["seat"]))
+			_stand(rec, Sites.platform_of(ride["i"], ride["from_hub"], int(rec["id"])))
 	elif Desk._number(data.get("i")) and not rec.get("downed", false) and _host._rider_seat(int(rec["id"])) < 0:
 		desk.ask(int(rec["id"]), int(data["i"]), data.get("hub") == true, _zone.to_local(rec["body"].global_position))
 

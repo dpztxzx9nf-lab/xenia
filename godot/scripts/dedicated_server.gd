@@ -1264,6 +1264,7 @@ func _forget_player(rec: Dictionary) -> void:
 		_leave_buggy(id)
 		_by_id.erase(id)
 		shared.matches.gone(id)
+		tunnel_transit.gone(id)
 		_link.broadcast({"op": "left", "id": id, "name": rec.get("name", "Survivor")}, true)
 		_feed("leave", {"id": id, "name": rec.get("name", "Survivor")})
 

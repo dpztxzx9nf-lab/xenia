@@ -153,7 +153,7 @@ func _renamed(from: int, to: int) -> void:
 ## Where somebody is who could fight, or Vector3.INF.
 func _fighter_spot(id: int) -> Vector3:
 	var rec: Dictionary = host._by_id.get(id, {})
-	return Vector3.INF if rec.is_empty() or rec.get("downed", false) or not is_instance_valid(rec.get("body")) else _spot(rec)
+	return Vector3.INF if rec.is_empty() or rec.get("downed", false) or rec.get("in_pod", false) or not is_instance_valid(rec.get("body")) else _spot(rec)
 
 
 ## Their own game takes them there too. Until it has, what it still says of the old place is let be.

@@ -298,8 +298,16 @@ func _process(delta: float) -> void:
 	var raising := bool(b.get("raise", false))
 	humanoid.set_sprint_style(tac, raising)
 	var reload := float(b.get("rl", -1.0))
+	var started := float(a.get("rl", -1.0))
+	if started >= 0.0 and started < reload and a.get("rd", 0) == b.get("rd", 0):
+		reload = lerpf(started, reload, w)
 	if kind != "" and reload >= 0.0:
-		_audio.follow_reload(kind, _reload_phase if _reload_phase <= reload else -1.0, reload, false)
+		var how := int(b.get("rd", 0))
+		var rounds := clampi(how >> 1, 0, 24)
+		humanoid.set_reload(how & 1 == 1, rounds)
+		_audio.follow_reload(kind, _reload_phase if _reload_phase <= reload else -1.0, reload, how & 1 == 1, rounds)
+	elif _reload_phase >= 0.0:
+		humanoid.set_reload(false)
 	_reload_phase = reload
 	humanoid.set_weapon_pose(reload, lerpf(float(a.get("pitch", 0.0)), float(b.get("pitch", 0.0)), w))
 	var sprinting := bool(b.get("spr", false))

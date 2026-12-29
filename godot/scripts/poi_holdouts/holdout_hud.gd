@@ -14,6 +14,7 @@ const RED := UiKit.BAD
 
 var prompt: LootHud
 var last_banner := ""
+var news := TopBanners.Row.EVENT  # Where its banner goes. Set it before this enters the tree.
 
 var _banner: Control
 var _big: Label
@@ -36,7 +37,7 @@ func _ready() -> void:
 	_banner.offset_top = 118.0
 	_banner.modulate.a = 0.0
 	add_child(_banner)
-	TopBanners.join(_banner, TopBanners.Row.EVENT)
+	TopBanners.join(_banner, news)
 	_big = _line(_banner, 0, 22, GOLD)
 	_small = _line(_banner, 27, 16, INK)
 	_goal = Control.new()

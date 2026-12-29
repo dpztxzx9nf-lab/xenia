@@ -215,6 +215,7 @@ func _home() -> void:
 	ok("the stove cooks for scrap", int(bases.trade.scrap) == scrap - bases.STEW, p.survival.boosts() if p.survival.has_method("boosts") else "")
 	bases._offer_home(bases, "desk", "E", true)
 	ok("the desk opens the plan", bases.builder.open)
+	await _by_pad(bases)
 	bases.builder.close()
 	var bed: Vector3 = bases.bunk_spot()
 	await stand(bed)
@@ -293,3 +294,31 @@ func _on_slope(spot: Vector3) -> void:
 	ok("the base moves to a slope", bases.move_core(spot), bases.last_error)
 	await ticks(60)
 	await _walks("on a slope")
+
+
+## Everything there is to build can be reached without a mouse.
+func _by_pad(bases: Node) -> void:
+	var press := func(button: JoyButton) -> void:
+		for down: bool in [true, false]:
+			var event := InputEventJoypadButton.new()
+			event.button_index = button
+			event.pressed = down
+			Input.parse_input_event(event)
+			await get_tree().process_frame
+			await get_tree().process_frame
+	var on := func() -> String:
+		var now := get_viewport().gui_get_focus_owner()
+		return String(now.get_meta(bases.builder.MARK, now.get("text"))) if now else ""
+	await press.call(JOY_BUTTON_DPAD_DOWN)
+	ok("a controller starts at the first thing to build", on.call() == "walls", on.call())
+	await press.call(JOY_BUTTON_DPAD_DOWN)
+	await press.call(JOY_BUTTON_A)
+	ok("goes down the list, and stays on what it picks", on.call() == "home" and bases.builder.pick == "home", [on.call(), bases.builder.pick])
+	for n in 12:
+		if get_viewport().gui_get_focus_owner() == bases.builder._go:
+			break
+		await press.call(JOY_BUTTON_DPAD_DOWN)
+	ok("and gets to the button that builds it", get_viewport().gui_get_focus_owner() == bases.builder._go, on.call())
+	await press.call(JOY_BUTTON_B)
+	ok("B shuts it and leaves nothing behind", not bases.builder.open and get_viewport().gui_get_focus_owner() == null, on.call())
+	bases.builder.show_builder()

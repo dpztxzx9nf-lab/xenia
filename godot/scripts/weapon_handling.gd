@@ -6,26 +6,26 @@ class_name WeaponHandling
 # The body, the first-person view and the audio all read the same timings from here.
 #
 # Points are in the model's own space: X along the barrel, Y up, +Z the gun's right side.
-# Reload times run from 0 to 1 over the weapon's reload time, so changing that time
-# keeps everything in step.
+# Reload times run from 0 to 1 over the length of that reload, which its plan gives in seconds.
 
 ## How far each weapon's moving parts travel. What happens in a reload is in reload_plans.gd.
-## finish: what chambers the next round. tap (left palm on the bolt catch), handle (left hand
-##   on the charging handle), right (right hand on the bolt), bolt (lift, pull, push, close),
-##   pump, slide (released by the thumb), rack (left hand over the slide).
+## finish: what chambers the next round. tap (left palm on the bolt catch), tug (a short pull on
+##   the charging handle lets the bolt go), handle (a full pull on it), right (right hand on the
+##   bolt), port (a shell dropped in the open port, then the release), bolt (lift, pull, push,
+##   close), pump, slide and rack (left hand over the slide).
 const DEFS := {
 	"m4": {"finish": "tap", "travel": 0.062},
 	"ak": {"finish": "right", "travel": 0.085},
 	"scar": {"finish": "tap", "travel": 0.080},
-	"rattler": {"finish": "handle", "travel": 0.055, "pull": 0.070},
+	"rattler": {"finish": "tap", "travel": 0.055, "pull": 0.070},
 	"uzi": {"finish": "handle", "travel": 0.090, "pull": 0.090, "open_bolt": true},
-	"mpx": {"finish": "handle", "travel": 0.050, "pull": 0.075},
+	"mpx": {"finish": "tug", "travel": 0.050, "pull": 0.075},
 	"svch": {"finish": "tap", "travel": 0.080},
 	"cal50": {"finish": "right", "travel": 0.105},
 	"bolt": {"finish": "bolt", "travel": 0.100, "axis": Vector2(0.055, 0.0)},
 	"lmg_tan": {"finish": "none", "travel": 0.0, "pull": 0.075, "cover": Vector3(0.290, 0.196, 0.0)},
 	"mossberg": {"finish": "pump", "travel": 0.075, "slide": 0.085},
-	"mac1014": {"finish": "right", "travel": 0.075},
+	"mac1014": {"finish": "port", "travel": 0.075},
 	"sawed_off": {"finish": "pump", "travel": 0.075, "slide": 0.080},
 	"rpg": {"finish": "none", "travel": 0.0, "back": 0.22},
 	"chainsaw": {"finish": "none", "travel": 0.0},
@@ -74,15 +74,31 @@ static var _plans := {}
 
 
 ## Everything that happens in one reload (see reload_plans.gd). dry means it was fired empty.
-static func plan(kind: String, dry: bool) -> Dictionary:
-	var key := kind + ("!" if dry else "")
+## `rounds` is how many go in, for guns that are loaded one at a time; 0 fills an empty one.
+static func plan(kind: String, dry: bool, rounds: int = 0) -> Dictionary:
+	if not loads_singly(kind):
+		rounds = 0
+	elif rounds <= 0:
+		rounds = int(Weapons.spec(kind)["mag"])
+	var key := "%s%s%d" % [kind, "!" if dry else "", rounds]
 	if not _plans.has(key):
-		_plans[key] = ReloadPlans.new().build(kind, dry)
+		_plans[key] = ReloadPlans.new().build(kind, dry, rounds)
 	return _plans[key]
 
 
+## How long that takes, before any upgrade.
+static func reload_seconds(kind: String, dry: bool, rounds: int = 0) -> float:
+	return float(plan(kind, dry, rounds)["seconds"]) if DEFS.has(kind) else 1.0
+
+
+## Shell by shell or round by round, so the reload is as long as what is missing and can be stopped.
+static func loads_singly(kind: String) -> bool:
+	return kind in ["mossberg", "mac1014", "sawed_off", "bolt"]
+
+
+## The bolt or slide stays back once the last round is gone.
 static func locks_open(kind: String) -> bool:
-	return String(DEFS.get(kind, {}).get("finish", "")) in ["tap", "slide", "rack"]
+	return String(DEFS.get(kind, {}).get("finish", "")) in ["tap", "slide", "rack", "tug", "port"]
 
 
 ## Sounds after a shot, in seconds from the trigger.
@@ -266,7 +282,8 @@ static func sample(track: Array, at: float, fallback: float = 0.0) -> float:
 
 
 ## Blends a pose in at the start of a reload and out at the end.
-static func reload_weight(phase: float) -> float:
+## A long reload is not brought up and put away any slower than a short one.
+static func reload_weight(phase: float, seconds: float = 2.0) -> float:
 	if phase < 0.0:
 		return 0.0
-	return smoothstep(0.0, 0.13, phase) * (1.0 - smoothstep(0.84, 1.0, phase))
+	return smoothstep(0.0, minf(0.13, 0.36 / seconds), phase) * (1.0 - smoothstep(maxf(0.84, 1.0 - 0.52 / seconds), 1.0, phase))

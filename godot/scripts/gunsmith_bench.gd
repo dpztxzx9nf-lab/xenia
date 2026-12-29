@@ -141,7 +141,7 @@ func tick(delta: float) -> void:
 	if phase >= 0.0:
 		# Nobody holds it here, but the next bolt still goes where a hand would bring it.
 		var hands: Array[ReloadMotion.Grip] = [ReloadMotion.grip(_kind, "support"), ReloadMotion.grip(_kind, "grip")]
-		_rifle.hold_load(ReloadMotion.at(_kind, _rifle.dry, phase, hands[0], hands[1], _rifle.part_places()))
+		_rifle.hold_load(ReloadMotion.at(_rifle.plan(), phase, hands[0], hands[1], _rifle.part_places()))
 	var kick: Vector3 = _rifle.recoil()
 	_rifle.transform = Transform3D(Basis(Vector3.BACK, kick.y) * Basis(Vector3.RIGHT, kick.z), Vector3(-kick.x, 0.0, 0.0))
 	if _case_wait >= 0.0:

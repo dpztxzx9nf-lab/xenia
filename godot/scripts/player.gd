@@ -138,6 +138,9 @@ var _ammo: Dictionary = {}
 var _fire_cd := 0.0
 var _reloading := false
 var _reload_left := 0.0
+## Set as a reload begins, since rounds that go in one by one change what is in the gun.
+var _reload_dry := false
+var _reload_rounds := 0
 var _dry_held := false
 var _saw_cut := false
 var _impact_count := 0
@@ -715,8 +718,27 @@ func grant_round_ammo(pistol: String) -> void:
 		bag["reserve"] = int(gun["reserve"]) if kind == pistol else mini(int(gun["reserve"]), int(bag["reserve"]) + int(gun["mag"]))
 
 
+## How long this reload takes, or the next one would: an empty gun needs more doing to it, and one
+## loaded shell by shell needs as long as there are shells missing.
 func reload_time() -> float:
-	return float(Weapons.spec(weapon)["reload"]) * reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale() / maxf(SkillTrees.modifier("reload_speed_mult"), 0.05)
+	return WeaponHandling.reload_seconds(weapon, gun_empty(), reload_rounds()) * _reload_pace()
+
+
+## How much longer or shorter a reload is with this weapon's parts and this player's skill.
+func _reload_pace() -> float:
+	return reload_scale * WeaponBuild.reload_scale(weapon) * loot_reload_scale() / maxf(SkillTrees.modifier("reload_speed_mult"), 0.05)
+
+
+## Fired empty. That stays so for the whole reload, whatever has gone in by then.
+func gun_empty() -> bool:
+	return _reload_dry if _reloading else _mag() <= 0
+
+
+## How many rounds this reload puts in, for a gun loaded one at a time.
+func reload_rounds() -> int:
+	if _reloading or weapon == "" or not _ammo.has(weapon):
+		return _reload_rounds
+	return maxi(0, mini(mag_capacity(weapon) - int(_ammo[weapon]["mag"]), int(_ammo[weapon]["reserve"])))
 
 
 ## What a gun with nothing in it needs: "reload", "none" when there is nothing to reload with,
@@ -969,14 +991,17 @@ func _tick_combat(delta: float) -> void:
 	_raise_left = maxf(_raise_left - delta, 0.0)
 	_tick_casing(delta)
 	if humanoid and humanoid.has_method("set_empty"):
-		humanoid.set_empty(_mag() <= 0)
+		humanoid.set_empty(gun_empty(), reload_rounds())
 	hit_marker = maxf(hit_marker - delta, 0.0)
 	if _reloading:
 		var before := reload_phase()
 		_reload_left -= delta
 		var after := reload_phase()
 		if _audio:
-			_audio.follow_reload(weapon, before, after, _mag() <= 0)
+			_audio.follow_reload(weapon, before, after, _reload_dry, _reload_rounds)
+		for at: float in WeaponHandling.plan(weapon, _reload_dry, _reload_rounds)["loads"]:
+			if before < at and after >= at:
+				_load_rounds(1)
 		if weapon == "revolver" and before < CASES_OUT and after >= CASES_OUT:
 			for i in 6:
 				_eject_casing(i)
@@ -1020,6 +1045,10 @@ func _tick_combat(delta: float) -> void:
 	if _raise_left > 0.0:
 		return
 	_pending_shot = false
+	if _reloading and _mag() > 0 and WeaponHandling.loads_singly(weapon):
+		_stop_loading()
+		_pending_shot = true
+		return
 	if _reloading or _fire_cd > 0.0:
 		return
 	if _mag() <= 0:
@@ -1279,6 +1308,8 @@ func _start_reload() -> void:
 		return
 	if int(bag["reserve"]) <= 0:
 		return
+	_reload_dry = gun_empty()
+	_reload_rounds = reload_rounds()
 	_reloading = true
 	_reload_left = reload_time()
 	_stop_saw()
@@ -1287,12 +1318,36 @@ func _start_reload() -> void:
 func _finish_reload() -> void:
 	_reloading = false
 	_reload_left = 0.0
+	if not WeaponHandling.loads_singly(weapon):
+		_load_rounds(mag_capacity(weapon))
+
+
+## The trigger is pulled with something already in the gun: the shell in hand goes in, the action
+## is closed, and then it fires.
+func _stop_loading() -> void:
+	var pace := _reload_pace()
+	var steps := WeaponHandling.plan(weapon, _reload_dry, _reload_rounds)
+	var seconds: float = steps["seconds"]
+	var into := seconds - _reload_left / pace
+	var rounds := 0
+	for at: float in steps["loads"]:
+		if into < at * seconds + 0.12:
+			if into < at * seconds:
+				rounds += 1  # On its way in.
+			break
+		rounds += 1
+	if rounds < 1 or rounds >= _reload_rounds:
+		return
+	_reload_rounds = rounds
+	_reload_left = (WeaponHandling.reload_seconds(weapon, _reload_dry, rounds) - into) * pace
+
+
+## From what is carried into the gun, as far as either allows.
+func _load_rounds(most: int) -> void:
 	if weapon == "" or not _ammo.has(weapon):
 		return
-	var gun: Dictionary = Weapons.spec(weapon)
 	var bag: Dictionary = _ammo[weapon]
-	var need := mag_capacity(weapon) - int(bag["mag"])
-	var take := mini(need, int(bag["reserve"]))
+	var take := mini(mini(most, mag_capacity(weapon) - int(bag["mag"])), int(bag["reserve"]))
 	bag["mag"] = int(bag["mag"]) + take
 	bag["reserve"] = int(bag["reserve"]) - take
 	_ammo[weapon] = bag
@@ -2360,7 +2415,8 @@ func net_state() -> Dictionary:
 		"pr": net_prone,
 		"fl": traversal.footed() if traversal else is_on_floor(),
 		"raise": net_raising,
-		"rl": snappedf(rl, 0.01),
+		"rl": snappedf(rl, 0.001),
+		"rd": _reload_rounds * 2 + int(_reload_dry) if _reloading else 0,  # Which reload that is a share of.
 		"pitch": snappedf(net_pitch, 0.01),
 		"w": weapon,
 		"dn": dying,

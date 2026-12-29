@@ -374,7 +374,7 @@ func _reset(weapon: String) -> void:
 func _run(title: String) -> void:
 	var plan: Array = MOVES[title].duplicate()
 	if title == "reload" and gun != "":
-		plan[1] = float(Weapons.spec(gun)["reload"]) + 0.6
+		plan[1] = WeaponHandling.reload_seconds(gun, false) + 0.6
 	await _reset(gun if gun != "" and plan[0] != "" else plan[0])
 	var steps: Array = plan[2].duplicate()
 	var t := 0.0

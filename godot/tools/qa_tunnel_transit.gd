@@ -438,6 +438,12 @@ func _check_mix() -> void:
 		crowd.erase(9)
 		_spin(desk, 3.0, crowd)
 		ok("%s: but not for ever, and nobody is taken back" % id, gone.call(desk) and desk.runs[i]["stop"].keys() == [20] and desk.runs[i]["hub"].keys() == [8], desk.runs)
+		# The game that ran the world is gone, and another one takes over.
+		desk = Desk.new()
+		desk.take_over({}, {1: Sites.arrival_of(i, false), 2: there * door})
+		desk.ask(2, i, false, there * door)
+		_spin(desk, 6.0, {1: Sites.arrival_of(i, false), 2: there * door})
+		ok("%s: whoever had just come in is not taken back by the next desk either" % id, gone.call(desk) and desk.runs[i]["stop"].keys() == [2], desk.runs)
 		# Somebody leaves the game, or gets off again.
 		desk = Desk.new()
 		desk.ask(1, i, true, hub * door)

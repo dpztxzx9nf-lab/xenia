@@ -111,6 +111,20 @@ func step_off(who: int) -> void:
 		fresh[who] = {"i": ride["i"], "in_hub": ride["from_hub"], "seat": ride["seat"], "age": 0.0}
 
 
+## Take over from another desk, with what it told and where everybody is. Who had only just come in
+## was not told, so nobody who stands in a pod is taken along before they have stepped out once.
+func take_over(told: Dictionary[int, Dictionary], people: Dictionary) -> void:
+	runs = told.duplicate(true)
+	fresh.clear()
+	for who: int in people:
+		if not ride_of(who).is_empty():
+			continue
+		for i in Sites.count():
+			for in_hub: bool in [true, false]:
+				if Sites.in_pod(i, in_hub, people[who]):
+					fresh[who] = {"i": i, "in_hub": in_hub, "seat": 0, "age": 0.0}
+
+
 ## Only these are still in the game.
 func keep_only(who: Array) -> void:
 	for run: Dictionary in runs.values():

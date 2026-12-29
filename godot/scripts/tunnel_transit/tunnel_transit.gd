@@ -393,19 +393,24 @@ func _decides() -> bool:
 	return not Net.using_dedicated and _host.is_keeper
 
 
+# Where everybody is who could ride.
+func _people() -> Dictionary:
+	var people := {}
+	for body: Node3D in _host._bodies(true):
+		if _host._standing(body):
+			people[Net.local_id if body == _player else _host.remotes.find_key(body)] = _zone.to_local(body.global_position)
+	if not _player_can_ride():
+		people.erase(Net.local_id)
+	return people
+
+
 func _physics_process(delta: float) -> void:
 	if _decides():
-		var people := {}
-		for body: Node3D in _host._bodies(true):
-			if _host._standing(body):
-				people[Net.local_id if body == _player else _host.remotes.find_key(body)] = _zone.to_local(body.global_position)
-		if not _player_can_ride():
-			people.erase(Net.local_id)
 		for who: int in _host.remotes:
 			if _host.remotes[who].is_down():
 				desk.leave(who)
 		desk.keep_only([Net.local_id] + _host.remotes.keys())
-		desk.tick(delta, people)
+		desk.tick(delta, _people())
 		_clear_tracks(_host._zombies.values())
 	_run_all(delta)
 	if _decides():
@@ -487,7 +492,7 @@ func hear(from: int, data: Dictionary) -> void:
 
 ## This game runs the world from now on. Whoever is under way stays so.
 func adopt() -> void:
-	desk.runs = runs.duplicate(true)
+	desk.take_over(runs, _people())
 
 
 # The pods, as the desk tells it

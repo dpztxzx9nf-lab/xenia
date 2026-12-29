@@ -156,8 +156,15 @@ func _offer(what: Variant, worth: float, aimed: Vector3, at: Transform3D, size: 
 	worth += later
 	if worth >= score or worth >= bar or _gap(aimed) > reach:
 		return
-	if not _open_to(aimed, at.affine_inverse(), size.grow(BURIED / maxf(at.basis.get_scale()[at.basis.get_scale().min_axis_index()], 0.01)), on):
+	var into := at.affine_inverse()
+	var room := size.grow(BURIED / maxf(at.basis.get_scale()[at.basis.get_scale().min_axis_index()], 0.01))
+	if not _clear(_eye if _over_shoulder else _from + _ahead * _start, aimed, into, room, on):
 		return
+	# A corner beside them can hide from the camera what the player has right before them. It comes last then.
+	if _over_shoulder and not _clear(_from + _ahead * _start, aimed, into, room, on):
+		worth += BESIDE
+		if worth >= score or worth >= bar:
+			return
 	best = what
 	score = worth
 	spot = aimed
@@ -220,10 +227,6 @@ func _gap(at: Vector3) -> float:
 
 
 ## `into` leads into the space of `room`, which is where a hit is no hindrance.
-func _open_to(at: Vector3, into: Transform3D, room: AABB, on: Node3D) -> bool:
-	return _clear(_from + _ahead * _start, at, into, room, on) and (not _over_shoulder or _clear(_eye, at, into, room, on))
-
-
 func _clear(from: Vector3, to: Vector3, into: Transform3D, room: AABB, on: Node3D) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(from, to, 1)
 	var skip: Array[RID] = [_player.get_rid()]

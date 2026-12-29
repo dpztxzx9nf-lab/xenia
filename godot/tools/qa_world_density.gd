@@ -379,6 +379,11 @@ func _check_stop(stop: Dictionary) -> void:
 	var door: Door = near(stop["doors"], frame * Vector3(0, 1, 6))
 	await stand(door, 0.0, 1.3)
 	await look_for("Open Door")
+	if n.offered() == "":
+		await turn_to(door.global_transform * Vector3(0, 1.0, 0))
+		var d: Variant = Facing.Aim.new(p.player)
+		var r2 := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(d._eye, door.global_transform * Vector3(0, 1.0, 0), 1, [p.player.get_rid()]))
+		print("DBG ", id, door.global_position, " me ", door.to_local(p.player.global_position), door.state, door.is_moving(), " cam ", d._from, d._ahead, d._start, " eye ", r2.get("collider"), r2.get("position"), " said ", Facing.said(p), door in n.doors)
 	ok("%s: the door has the key" % id, n.offered().ends_with("Open Door"), n.offered())
 	await press()
 	ok("%s: and opens" % id, await until(func() -> bool: return door.swung() > 1.5, 1.5), door.swung())

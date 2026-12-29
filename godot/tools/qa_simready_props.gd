@@ -117,7 +117,7 @@ func _check_search() -> void:
 		var named := "%s at %s %s" % [box.style, box.pad, box.spot.snappedf(0.1)]
 		await arrive(box)
 		await stand(box, 0.0, box.size_of().z * 0.5 + 0.8)
-		await look_for("[%s] Search %s")
+		await look_for("] Search " + box.title())
 		ok("%s: the key searches it" % named, n.offered() == "[%s] Search %s" % [p._key_name(), box.title()] and box.swung() < 0.01, [n.offered(), p.landmarks.offered(), p.clan_bases.offered()])
 		var before: int = p.loot.loose.size()
 		await press()

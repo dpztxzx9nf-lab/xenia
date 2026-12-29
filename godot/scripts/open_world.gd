@@ -2721,18 +2721,17 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("leave", data)
 		"hurt":
-			if player and not stale:
-				var left := float(data.get("health", player.health))
-				if data.has("shield"):
+			if player:
+				if not stale and data.has("shield"):
 					player.world_shield = maxf(0.0, float(data.get("shield", 0.0)))
-				if data.has("at"):
+				if not stale and data.has("at"):
 					player.note_attacker(WorldNet.vec3(data["at"]) - _frame)
+				# What armor took is told only here, and once, so it counts however late it comes.
 				var plate := float(data.get("plate", 0.0))
 				if plate > 0.0 and not player.dying:
-					# Armor took this much of it, there and so here.
-					player.armor = maxf(player.armor, plate)
-					player.take_damage(plate)
-				if left > 0.0:
+					player.take_plate(plate)
+				var left := float(data.get("health", player.health))
+				if not stale and left > 0.0:
 					_follow_health(left, false)
 		"drop":
 			pass

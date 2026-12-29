@@ -33,7 +33,8 @@ const PAD_BUTTON_LABELS := {
 const WINDOW_MODES := ["Default", "Windowed", "Borderless", "Fullscreen"]
 const RESOLUTIONS := ["Default", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 const FPS_CAPS := [0, 30, 60, 120, 144, 165, 240]
-const RETICLE_COLORS := ["White", "Cyan", "Amber", "Magenta", "Green"]
+const Crosshair := preload("res://scripts/hud/crosshair_style.gd")
+const DAMAGE_NUMBERS := ["Add up", "Each hit", "Off"]
 const AUDIO_BUSES := {"master": "Master", "effects": "Effects", "music": "Music", "ui": "UI", "ambient": "Ambient"}
 const LIMITS := {
 	"look_sens": Vector2(0.05, 4.0), "aim_sens": Vector2(0.05, 2.0),
@@ -41,6 +42,7 @@ const LIMITS := {
 	"pad_horizontal": Vector2(0.15, 2.5), "pad_vertical": Vector2(0.15, 2.5), "pad_aim": Vector2(0.15, 1.5),
 	"pad_deadzone_min": Vector2(0.03, 0.35), "pad_deadzone_max": Vector2(0.65, 1.0),
 	"brightness": Vector2(0.7, 1.3), "hud_scale": Vector2(0.85, 1.25), "reticle_size": Vector2(0.6, 1.6),
+	"reticle_length": Vector2(1, 20), "reticle_thickness": Vector2(1, 6), "reticle_gap": Vector2(0, 12), "reticle_dot": Vector2(0, 8), "reticle_opacity": Vector2(0.2, 1),
 	"master": Vector2(0, 1), "effects": Vector2(0, 1), "music": Vector2(0, 1), "ui": Vector2(0, 1), "ambient": Vector2(0, 1),
 }
 const DISPLAY_KEYS := ["window_mode", "resolution"]
@@ -55,6 +57,8 @@ var defaults: Dictionary = {
 	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "ambient": 1.0, "night_mix": false,
 	"mute_master": false, "mute_effects": false, "mute_music": false, "mute_ui": false, "mute_ambient": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
+	"reticle_shape": "Cross", "reticle_length": 4.0, "reticle_thickness": 1.5, "reticle_gap": 0.0, "reticle_dot": 2.0,
+	"reticle_outline": true, "reticle_opacity": 0.9, "reticle_motion": "Full", "damage_numbers": "Add up", "hit_sounds": false,
 	"high_contrast": false, "hud_always": false, "reduced_flashes": false,
 	"global_chat": true, "party_notifications": true, "dev_mode": false, "dev_weather": "Auto",
 	"lobby_wallpaper_mode": "single", "lobby_wallpaper": "highway_dusk", "lobby_wallpaper_favorites": [], "lobby_wallpaper_timer": 60,
@@ -212,15 +216,17 @@ func _validated(draft: Dictionary) -> Dictionary:
 	# Keep a saved owner preference across boot, before the account session is restored.
 	if Account.signed_in and not DevMode.owner_session():
 		next["dev_mode"] = false
-	for key in ["window_mode", "resolution", "fps_cap", "reticle_color", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer", "dev_weather"]:
+	for key in ["window_mode", "resolution", "fps_cap", "reticle_shape", "reticle_motion", "damage_numbers", "pad_curve", "quality", "lobby_wallpaper_mode", "lobby_wallpaper_timer", "dev_weather"]:
 		var choices: Array = {
 			"window_mode": WINDOW_MODES, "resolution": RESOLUTIONS,
-			"fps_cap": FPS_CAPS, "reticle_color": RETICLE_COLORS, "pad_curve": ["Standard", "Linear"], "quality": QUALITY.LEVELS,
+			"fps_cap": FPS_CAPS, "reticle_shape": Crosshair.SHAPES, "reticle_motion": Crosshair.MOTIONS, "damage_numbers": DAMAGE_NUMBERS, "pad_curve": ["Standard", "Linear"], "quality": QUALITY.LEVELS,
 			"lobby_wallpaper_mode": ["single", "rotate_favorites"], "lobby_wallpaper_timer": [0, 45, 60],
 			"dev_weather": DevMode.weather_choices(),
 		}[key]
 		if draft.get(key) in choices:
 			next[key] = draft[key]
+	if Crosshair.is_color(draft.get("reticle_color")):
+		next["reticle_color"] = draft["reticle_color"]
 	# lobby_wallpapers.gd knows which wallpapers exist; an unknown one falls back there.
 	if draft.get("lobby_wallpaper") is String:
 		next["lobby_wallpaper"] = draft["lobby_wallpaper"]

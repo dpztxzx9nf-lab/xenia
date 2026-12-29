@@ -1,29 +1,22 @@
 extends Control
 
-## Shared by the range and live play: hit marks, damage numbers, the reload bar and where
-## incoming damage came from. Draw in reticle space without spawning labels or tweens.
+## Shared by the range and live play: damage numbers, the reload bar and where incoming damage
+## came from. There are no hit marks: the body that was hit shows the hit. Draws without spawning
+## labels or tweens.
 const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs = preload("res://scripts/hud_preferences.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
-const LIFE := 0.46
+const HEAD_TINT: Color = HitFeedback.TINTS[HitFeedback.Kind.HEAD]
 const INK := Color("17141D")
-const GOLD := Color("FFC23D")
-const RED := Color("F0302E")
-const BLUE := Color("1FA8FF")
-const CRIMSON := Color("DC143C")
-const ICE := Color("8CF4FF")
-const HEAD_BEAT := 0.042  # Seconds from the first tick of a headshot to the second.
-const BODY_TIME := 0.16
-const ARMOR_TIME := 0.22
-const HEAD_TIME := 0.28
-const KILL_TIME := 0.46
-const KILL_GAUGE := 3.6  # Pixels each of the two bars of a kill stands off the diagonal.
-const KILL_BEAT := 0.08  # And between the two pulses of a kill, as in the sound of one.
-const BREAK_TIME := 0.42
-const EDGE := 1.4  # Pixels of dark edge, so a mark is as clear on snow as in a cellar.
-const CORNERS: Array[Vector2] = [Vector2(0.7071, 0.7071), Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071), Vector2(-0.7071, 0.7071)]
-const SIDES: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
-const NEVER := 99.0
+## Damage numbers stand by the spot that was hit, and stay there as the view turns.
+const NUMBER_TIME := 0.85  # Seconds after the last hit it counts.
+const NUMBER_FADE := 0.30
+const NUMBER_POP := 0.12
+const NUMBER_SIZE := 25
+const NUMBER_HEAD := 30
+const NUMBER_MOST := 8
+const NUMBER_ASIDE := Vector2(20, -14)  # Pixels off the spot, so the wound stays in view.
+const NUMBER_RISE := 26.0
 const LOW_ROUNDS := 0.2
 const EMPTY_AT := 58.0  # Pixels below the reticle, where the reload bar comes next.
 
@@ -39,15 +32,8 @@ const ARC_STEPS := 14
 var _player: CharacterBody3D
 var _numbers: Array[Dictionary] = []
 var _arcs: Array[Dictionary] = []
-var _hit_age := NEVER
-var _kill_age := NEVER
-var _break_age := NEVER
-var _kill_was_head := false
-var _hits := 0
-var _kills := 0
-var _breaks := 0
+var _turn := 0  # Every other number leans the other way, so a fast gun stays readable.
 # Filled again for every shape, so drawing makes no arrays of its own.
-var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _tri := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _band := PackedVector2Array()
 
@@ -62,10 +48,28 @@ func _init(player: CharacterBody3D) -> void:
 	hide()
 
 
-func _on_damage(amount: float, tint: Color) -> void:
-	if _numbers.size() == 3:
-		_numbers.pop_back()
-	_numbers.push_front({"text": Weapons.damage_words(amount), "color": tint, "age": 0.0})
+## Adds to the number that body already has, or starts one, as the player chose in the settings.
+func _on_damage(amount: float, tint: Color, at := Vector3.INF, who := 0) -> void:
+	var mode := String(Settings.get_value("damage_numbers"))
+	if mode == "Off":
+		return
+	# Kept apart from the open world's moving origin, as the arcs below are.
+	var spot: Vector3 = at - _player.world_shift if at.is_finite() else Vector3.INF
+	if mode == "Add up":
+		for number in _numbers:
+			if number.who == who and number.age < NUMBER_TIME and (number.at as Vector3).is_finite() == spot.is_finite():
+				number.sum += amount
+				number.text = Weapons.damage_words(number.sum)
+				number.tint = tint
+				number.age = 0.0
+				if spot.is_finite():
+					number.at = (number.at as Vector3).lerp(spot, 0.35)
+				return
+	if _numbers.size() == NUMBER_MOST:
+		_numbers.pop_front()
+	_turn += 1
+	_numbers.append({"who": who, "sum": amount, "text": Weapons.damage_words(amount), "tint": tint, "at": spot, "age": 0.0,
+			"aside": Vector2.ZERO if mode == "Add up" else Vector2([0.0, 18.0, 6.0][_turn % 3], [0.0, -12.0, 12.0][_turn % 3])})
 
 
 func _on_hurt_from(at: Vector3, amount: float) -> void:
@@ -103,68 +107,23 @@ func bearing_to(at: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
-	for number in _numbers:
-		number.age += delta
-	while not _numbers.is_empty() and _numbers.back().age >= LIFE:
-		_numbers.pop_back()
+	for i in range(_numbers.size() - 1, -1, -1):
+		_numbers[i].age += delta
+		if _numbers[i].age >= NUMBER_TIME:
+			_numbers.remove_at(i)
 	for i in range(_arcs.size() - 1, -1, -1):
 		_arcs[i].age += delta
 		if _arcs[i].age >= ARC_TIME or _player.dying:
 			_arcs.remove_at(i)
-	_follow_marks(delta)
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low())
+			and (not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low())
 	if visible:
 		queue_redraw()
-
-
-func _follow_marks(delta: float) -> void:
-	_hit_age += delta
-	_kill_age += delta
-	_break_age += delta
-	if _player.hits_marked != _hits:
-		_hits = _player.hits_marked
-		_hit_age = 0.0
-	if _player.armor_breaks != _breaks:
-		_breaks = _player.armor_breaks
-		_break_age = 0.0
-	if _player.kills_marked != _kills:
-		_kills = _player.kills_marked
-		_kill_age = 0.0
-		_kill_was_head = _headshot() and _hit_age < 0.5
-
-
-func marking() -> bool:
-	return _hit_age < _hit_time() or _kill_age < KILL_TIME or _break_age < BREAK_TIME
-
-
-# The range decides on a headshot after the hit is marked, and says so with the tint.
-func _headshot() -> bool:
-	return _player.hit_was_head or _player.hit_marker_tint == GOLD
-
-
-## Gear or a shield took the last hit.
-func _stopped() -> bool:
-	return not _headshot() and _player.hit_marker_tint == HitFeedback.TINTS[HitFeedback.Kind.ARMOR]
-
-
-func _hit_time() -> float:
-	return HEAD_TIME if _headshot() else (ARMOR_TIME if _stopped() else BODY_TIME)
 
 
 func _draw() -> void:
 	var quiet := Prefs.reduced_flashes()
 	_draw_arcs(quiet)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Prefs.reticle_scale())
-	if _break_age < BREAK_TIME:
-		_draw_break(quiet)
-	if _kill_age < KILL_TIME and (_kill_age < 0.25 or _kill_age <= _hit_age + 0.05):
-		_draw_kill(quiet)
-	elif _hit_age < _hit_time():
-		_draw_hit(quiet)
-	elif _player.hit_marker > 0.0 and _kill_age >= KILL_TIME and _break_age >= BREAK_TIME:
-		# A saw holds the mark open for as long as it cuts.
-		_ticks(9.0, 9.0, 2.6, _faded(_player.hit_marker_tint, smoothstep(0.0, 0.08, _player.hit_marker)))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Prefs.hud_scale())
 	var phase: float = _player.reload_phase()
 	if phase >= 0.0:
@@ -173,15 +132,34 @@ func _draw() -> void:
 		_draw_empty(_player.empty_gun() == "reload")
 	elif _low():
 		_draw_empty(true)
-	for i in _numbers.size():
-		var number := _numbers[i]
-		var age: float = number.age / LIFE
-		var color: Color = number.color
-		color.a = 1.0 - smoothstep(0.55, 1.0, age)
-		var pos := Vector2(38, -12 - i * 23 - (0.0 if quiet else 12.0 * age))
-		var font := get_theme_default_font()
-		draw_string_outline(font, pos, number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, 5, Color(INK, color.a))
-		draw_string(font, pos, number.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, color)
+	_draw_numbers(quiet)
+
+
+func _draw_numbers(quiet: bool) -> void:
+	var camera := get_viewport().get_camera_3d()
+	var middle := get_global_transform().origin
+	for number in _numbers:
+		var spot := Vector2.ZERO
+		if (number.at as Vector3).is_finite():
+			var place: Vector3 = number.at + _player.world_shift
+			if camera == null or camera.is_position_behind(place):
+				continue
+			spot = camera.unproject_position(place) - middle
+		paint_number(self, spot, number.text, number.tint, number.age, quiet, number.aside)
+
+
+## One number, `age` seconds after the last hit in it: it jumps, settles, and drifts up as it goes.
+static func paint_number(on: CanvasItem, spot: Vector2, text: String, tint: Color, age: float, quiet := false, aside := Vector2.ZERO) -> void:
+	var going := smoothstep(NUMBER_TIME - NUMBER_FADE, NUMBER_TIME, age)
+	var jump := 1.0 if quiet else 1.0 + 0.45 * pow(1.0 - minf(age / NUMBER_POP, 1.0), 2.0)
+	var scaled := Prefs.hud_scale()
+	var at := spot + (NUMBER_ASIDE + aside) * scaled - Vector2(0, 0.0 if quiet else NUMBER_RISE * going)
+	var big := NUMBER_HEAD if tint == HEAD_TINT else NUMBER_SIZE
+	var face := Glass.font(800)
+	on.draw_set_transform(at, 0.0, Vector2.ONE * jump * scaled)
+	on.draw_string_outline(face, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, big, 9 if Settings.get_value("high_contrast") else 6, Color(INK, 0.8 * (1.0 - going)))
+	on.draw_string(face, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_LEFT, -1, big, Color(tint, 1.0 - going))
+	on.draw_set_transform(Vector2.ZERO)
 
 
 ## An empty gun says so by the reticle, with the key that fills it.
@@ -209,110 +187,6 @@ static func _reload_key() -> String:
 	if not Input.get_connected_joypads().is_empty():
 		return Settings.pad_binding_label("reload", Settings.values)
 	return Settings.binding_label("reload", Settings.values)
-
-
-## How far the ticks have jumped out: from close in, past their place, and back to it.
-static func punch(age: float, strength: float) -> float:
-	if age < 0.024:
-		return lerpf(0.72, 1.0 + strength, age / 0.024)
-	return 1.0 + strength * (1.0 - smoothstep(0.024, 0.10, age))
-
-
-## The two beats of a kill: how far out its ticks stand, 1 at rest, and how solid they are.
-## They slam in, ease off, and slam in again a little less far before they fade.
-static func kill_pulse(age: float) -> Vector2:
-	if age < KILL_BEAT:
-		return Vector2(1.0 + 1.0 * pow(1.0 - minf(age / 0.05, 1.0), 2.0), 1.0 - 0.55 * smoothstep(0.04, KILL_BEAT, age))
-	var again := age - KILL_BEAT
-	return Vector2(1.0 + 0.6 * pow(1.0 - minf(again / 0.08, 1.0), 2.0), 1.0 - smoothstep(0.55, 1.0, again / (KILL_TIME - KILL_BEAT)))
-
-
-func _draw_hit(quiet: bool) -> void:
-	if _headshot():
-		var jump := 1.0 if quiet else punch(_hit_age, 0.75)
-		var alpha := (1.0 - smoothstep(0.55, 1.0, _hit_age / HEAD_TIME)) * (0.75 if quiet else 1.0)
-		_ticks(10.0 * jump, 13.0, 4.6, _faded(GOLD, alpha))
-		# Then a second tick, crimson, cracking out past the first.
-		var beat := _hit_age - HEAD_BEAT
-		if quiet or beat >= 0.0:
-			var again := 1.0 if quiet else punch(beat, 0.55)
-			_ticks(12.0 + 15.0 * again, 9.0, 5.4, _faded(CRIMSON, alpha))
-		return
-	var stopped := _stopped()
-	var jump := 1.0 if quiet else punch(_hit_age, 0.50)
-	var solid := (1.0 - smoothstep(0.45, 1.0, _hit_age / _hit_time())) * (0.65 if quiet else 1.0)
-	_ticks(9.0 * jump, 9.0 if stopped else 12.0, 3.6, _faded(_player.hit_marker_tint, solid))
-	if stopped:
-		# Each tick runs into a plate, so it is told from a plain hit by shape as well as colour.
-		_plates(21.5 * jump, 15.0, 3.4, _faded(_player.hit_marker_tint, solid))
-
-
-## Long double bars of red that slam in from outside twice, with gold at the tips, and a thin
-## ring that leaves them on the second beat. Heavier than any hit. Reduced flashes holds them still.
-func _draw_kill(quiet: bool) -> void:
-	var pulse := kill_pulse(_kill_age)
-	var close := 1.0 if quiet else pulse.x
-	var alpha := (1.0 - smoothstep(0.62, 1.0, _kill_age / KILL_TIME)) * 0.75 if quiet else pulse.y
-	var ring := (_kill_age - KILL_BEAT) / 0.20
-	if not quiet and ring > 0.0 and ring < 1.0:
-		var out := 1.0 - pow(1.0 - ring, 3.0)
-		draw_arc(Vector2.ZERO, lerpf(14.0, 38.0, out), 0.0, TAU, 40, _faded(RED, 0.60 * (1.0 - ring)), lerpf(3.0, 1.0, out), true)
-	_ticks(8.0 * close, 19.0, 4.4, _faded(RED, alpha), KILL_GAUGE)
-	_ticks(8.0 * close + 21.5, 5.5, 4.4, _faded(GOLD, alpha), KILL_GAUGE)
-	if _kill_was_head:
-		for side in SIDES:
-			_shard(side * (24.0 * close), side, 5.0, _faded(GOLD, alpha))
-
-
-## A plate or helmet giving way: a cyan crack at each side, breaking into blue splinters that
-## fly out and spin between the ticks.
-func _draw_break(quiet: bool) -> void:
-	var t := _break_age / BREAK_TIME
-	var out := 34.0 if quiet else lerpf(18.0, 40.0, 1.0 - pow(1.0 - minf(1.0, t * 2.2), 3.0))
-	var alpha := (1.0 - smoothstep(0.55, 1.0, t)) * (0.7 if quiet else 1.0)
-	var whole := 1.0 - smoothstep(0.10, 0.42, t)
-	for side in SIDES:
-		var flank := side.orthogonal()
-		_shard(side * out, side, 13.0, _faded(BLUE, alpha))
-		_shard(side * (out + 1.0), side, 7.0, _faded(ICE, alpha))
-		for turn: float in [-1.0, 1.0]:
-			var spin := 0.0 if quiet else turn * t * 1.6
-			_shard(side * (out - 4.0) + flank * turn * (0.40 * out), (side + flank * turn * 0.55).normalized().rotated(spin), 8.0, _faded(ICE, alpha))
-			if whole > 0.0 and not quiet:
-				# The plate's edge, there for a moment before it goes.
-				draw_line(side * 25.0 + flank * turn * 3.0, side * 19.0 + flank * turn * 15.0, _faded(ICE, whole), 2.6, true)
-
-
-## Four diagonal ticks, wide at the reticle and narrow at the tip. With a gauge each is a pair
-## of bars, that far to either side.
-func _ticks(gap: float, length: float, width: float, color: Color, gauge: float = 0.0) -> void:
-	var dark := Color(INK, color.a * 0.6)
-	for ray in CORNERS:
-		_tick(ray, gap - EDGE, length + EDGE * 2.0, width + EDGE * 2.0, dark, gauge)
-		if gauge > 0.0:
-			_tick(ray, gap - EDGE, length + EDGE * 2.0, width + EDGE * 2.0, dark, -gauge)
-			_tick(ray, gap, length, width, color, -gauge)
-		_tick(ray, gap, length, width, color, gauge)
-
-
-## A short bar across the end of every tick.
-func _plates(gap: float, across: float, width: float, color: Color) -> void:
-	var dark := Color(INK, color.a * 0.6)
-	for ray in CORNERS:
-		var flank := ray.orthogonal() * across * 0.5
-		draw_line(ray * gap - flank * 1.12, ray * gap + flank * 1.12, dark, width + EDGE * 2.0, true)
-		draw_line(ray * gap - flank, ray * gap + flank, color, width, true)
-
-
-func _tick(ray: Vector2, gap: float, length: float, width: float, color: Color, aside: float = 0.0) -> void:
-	var flank := ray.orthogonal() * width * 0.5
-	var near := ray * gap + ray.orthogonal() * aside
-	var far := ray * (gap + length) + ray.orthogonal() * aside
-	_quad[0] = near + flank
-	_quad[1] = far + flank * 0.55
-	_quad[2] = far - flank * 0.55
-	_quad[3] = near - flank
-	draw_colored_polygon(_quad, color)
 
 
 func _shard(at: Vector2, ahead: Vector2, size_px: float, color: Color) -> void:
@@ -351,6 +225,3 @@ func _blade(ring: float, half: float, thick: float, color: Color) -> void:
 		_band[ARC_STEPS * 2 + 1 - i] = ray * (ring - deep * 0.5)
 	draw_colored_polygon(_band, color)
 
-
-static func _faded(color: Color, alpha: float) -> Color:
-	return Color(color, alpha)

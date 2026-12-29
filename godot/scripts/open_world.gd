@@ -2913,7 +2913,7 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	WorldSfx.play_impact("flesh", body.global_position)
 	WorldSfx.play_3d("impact_steel", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
 	if player and _riding():
-		player._mark_hit(Zombie.Zone.BODY, float(blow["damage"]))
+		player._mark_hit(Zombie.Zone.BODY, float(blow["damage"]), body.global_position + Vector3.UP * 1.2)
 	if Net.using_dedicated:
 		Net.send({"op": "ow_road", "t": "ow_road", "id": zombie_id, "vehicle": vehicle, "s": snappedf(speed, 0.01)})
 	elif is_keeper:

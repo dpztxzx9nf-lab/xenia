@@ -55,6 +55,7 @@ const ROUTE: Array[Vector2] = [
 const POLE_OFF := WorldRoadside.POLE_OFF
 const POLE_EVERY := WorldRoadside.POLE_EVERY
 const LAMP_EVERY := 12  # Road points: every other pole.
+const CITY_LINES := 160.0  # In the city the line runs under the streets.
 const LONGEST_SPAN := 150.0
 const POLE_RAIL_GAP := 5.0
 ## Poles that would stand in something of a place, and how many road points they move: the lodge's
@@ -350,6 +351,7 @@ func fill(i: int) -> float:
 
 func _lay_poles() -> void:
 	var roads := _field.roads
+	var city := _field.poi(&"kelp_bay_city")
 	for road in roads.lines:
 		if road["kind"] != WorldRoadSplines.Kind.HIGHWAY:
 			continue
@@ -360,7 +362,7 @@ func _lay_poles() -> void:
 			var off := roads.half[i] + POLE_OFF
 			var x := roads.px[i] - out.x * off
 			var z := roads.pz[i] - out.z * off
-			if _near_rail(x, z) or roads.gap_at(x, z) < 3.0:
+			if _near_rail(x, z) or roads.gap_at(x, z) < 3.0 or Vector2(x - city["x"], z - city["z"]).length() < CITY_LINES:
 				continue
 			poles.append({"i": i, "road": road["id"], "at": Vector3(x, _field.soil_at(x, z), z), "out": out, "lamp": _wants_lamp(step, x, z)})
 			_claim(x, z, 0.5)

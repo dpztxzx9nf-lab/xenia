@@ -14,7 +14,7 @@ const VIEWS: Array[Dictionary] = [
 	{"file": "04_coastal_headland_bay.png", "road": &"coast_highway", "along": 0.8, "side": 16.0, "up": 32.0,
 		"look": Vector3(-400, -120, 3900), "fov": 62.0},
 ]
-const CHECKS := 31
+const CHECKS := 33
 const SKY_TOP := Color("2f7fd0")
 const SKY_LOW := Color("b9dcef")
 ## Every kind of thing a tile may hold, and nothing taller than a tree. A backdrop would
@@ -293,7 +293,7 @@ func _check_places() -> void:
 		for k in 12:
 			var out: Vector2 = Vector2.from_angle(k * TAU / 12.0) * a["inner"] * 0.9
 			level = level and absf(field.graded_at(a["x"] + out.x, a["z"] + out.y) - a["height"]) < 0.01
-	_verify("8 places, each 1.5 to 3.5 km from the next", field.pads.size() == 8 and least >= 1500.0 and most <= 3500.0, "%d to %d m" % [least, most])
+	_verify("9 places, each 0.9 to 3.5 km from the next", field.pads.size() == 9 and least >= 900.0 and most <= 3500.0, "%d to %d m" % [least, most])
 	_verify("every pad is level", level)
 
 
@@ -320,7 +320,7 @@ func _check_roads() -> void:
 		var limit := 0.08 if road["kind"] == WorldRoadSplines.Kind.HIGHWAY else 0.13
 		var good := steepest < limit and off < 0.05
 		if road["kind"] != WorldRoadSplines.Kind.FIRE_ROAD:
-			good = good and length > 1500.0 and length < 3700.0
+			good = good and length > 600.0 and length < 3700.0
 		_verify("%s stays under %d%%" % [road["id"], roundi(limit * 100)], good, "%.1f%% over %d m" % [steepest * 100, length])
 	var climb := roads.line(&"lookout_fire_road")
 	var top: int = climb["first"] + climb["count"] - 1

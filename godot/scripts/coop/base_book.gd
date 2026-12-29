@@ -12,6 +12,7 @@ extends RefCounted
 
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
+const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 
 const DEFAULT := "user://xenia_world_bases.json"
@@ -46,6 +47,7 @@ func load_all(now: int) -> void:
 		push_error("The book of bases could not be read. It is kept as it was.")
 		DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path("%s.bad-%d" % [path, now]))
 		return
+	var ground := int(kept["ground"]) if ClanPass.number(kept.get("ground")) else 0
 	for each: Variant in kept["bases"]:
 		if each is not Dictionary:
 			continue
@@ -53,6 +55,10 @@ func load_all(now: int) -> void:
 		var seen := int(each["seen"]) if ClanPass.number(each.get("seen")) else now
 		if row.is_empty() or now - seen > KEPT_FOR or rows.size() >= MOST:
 			continue
+		if ground < NewGround.NOW:
+			# The same answer that the owner's own game comes to.
+			row["at"] = WorldNet.pack_vec3(NewGround.fit(WorldNet.vec3(row["at"]), row["yaw"])["at"])
+			_changed = true
 		var entry := {"row": row, "seen": seen, "id": 0, "away": _clean_away(each.get("away"))}
 		rows[row["uid"]] = entry
 		_leave(entry)
@@ -71,7 +77,7 @@ func save() -> void:
 	var told: Array = []
 	for entry: Dictionary in rows.values():
 		told.append({"row": entry["row"], "seen": entry["seen"], "away": entry["away"]})
-	_changed = not QuietSave.put(path, JSON.stringify({"v": 1, "bases": told}))
+	_changed = not QuietSave.put(path, JSON.stringify({"v": 1, "ground": NewGround.NOW, "bases": told}))
 
 
 ## Its owner is here, and this is what their game says of it. False if there is no room for it.

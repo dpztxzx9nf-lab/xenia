@@ -228,7 +228,7 @@ func _check_layout() -> void:
 	var reached := {}
 	for stop in d.plan.stops:
 		reached[stop["road"]] = true
-	ok("some beside every road", reached.size() == field.roads.lines.size(), reached.keys())
+	ok("some beside every road but the city's two", reached.size() == field.roads.lines.size() - 2, reached.keys())
 	# From every side of every pole, so across the edges of the squares they are looked up in too.
 	var missed := 0
 	for pole in d.plan.poles:
@@ -302,7 +302,7 @@ func _check_line() -> void:
 		roads[row["road"]] = roads.get(row["road"], 0) + 1
 		on_road += int(field.roads.gap_at(pole["at"].x, pole["at"].z) < 1.0)
 	var highways: Array = field.roads.lines.filter(func(road: Dictionary) -> bool: return road["kind"] == WorldRoadSplines.Kind.HIGHWAY)
-	ok("poles stand along every highway", line.poles.size() > 200 and highways.all(func(road: Dictionary) -> bool: return roads.get(road["id"], 0) > 10), roads)
+	ok("poles stand along every highway", line.poles.size() > 200 and highways.all(func(road: Dictionary) -> bool: return roads.get(road["id"], 0) >= 10), roads)
 	ok("and never on a road", on_road == 0, on_road)
 	var longest := 0.0
 	for span in d.plan.spans:

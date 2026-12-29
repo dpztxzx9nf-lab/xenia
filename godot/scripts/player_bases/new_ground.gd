@@ -1,0 +1,96 @@
+extends RefCounted
+## Bases stood in the world before some of its places did. A base that is saved where a place or a
+## road has come since is moved, whole, to the nearest open ground the next time it is loaded, and
+## one that is only near it is set on the ground as it lies now. Nobody ever loads in under a
+## building.
+##
+## Whoever adds a place or a road to the map adds it here, and makes NOW one more. Bases are saved
+## with that number, so only those from before are ever looked at: what a player builds beside a
+## place that already stands there stays where they put it. Only what the WorldField knows is asked,
+## so the answer is there before anything of the world stands.
+
+const Places := preload("res://scripts/world_gen/live_places.gd")
+const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+
+const NOW := 1
+
+## What came since bases can be saved: how far each place is built up from its middle, and the roads.
+const PLACES: Dictionary[StringName, float] = {&"kelp_bay_city": 178.0}
+const ROADS: Array[StringName] = [&"city_road", &"city_coast_road"]
+
+const CORNER := 20.0  # From a core to the corners of its walls.
+const ROAD_CLEAR := 1.5
+const VERGE := 15.0  # Beside a new road stand poles, field fences and signs, so a base keeps off that too.
+const ROAD_SEEN := 60.0
+const MOST_RISE := 6.5
+const STOP_CLEAR := 6.0
+const STATION_CLEAR := 30.0
+const RINGS := 60
+const RING := 12.0
+
+
+## Where a base saved at this place stands now: {"at", "moved"}. Ground that never changed gives back
+## what it was given.
+static func fit(at: Vector3, yaw: float) -> Dictionary:
+	if not is_near(at):
+		return {"at": at, "moved": false}
+	if stands(at, yaw):
+		return {"at": Vector3(at.x, Places.height_at(at.x, at.z), at.z), "moved": false}
+	for ring in range(1, RINGS):
+		var turns := ring * 6
+		for k in turns:
+			var out := Vector2.from_angle(TAU * k / turns) * ring * RING
+			var spot := Vector3(at.x + out.x, 0.0, at.z + out.y)
+			if stands(spot, yaw):
+				spot.y = Places.height_at(spot.x, spot.z)
+				return {"at": spot, "moved": true}
+	return {"at": at, "moved": false}
+
+
+## Whether anything new reaches as far as this, its earthworks included.
+static func is_near(at: Vector3) -> bool:
+	var field := Places.field()
+	for id in PLACES:
+		var pad := field.poi(id)
+		if Vector2(at.x - pad["x"], at.z - pad["z"]).length() < float(pad["outer"]) + CORNER:
+			return true
+	for id in ROADS:
+		var line := field.roads.line(id)
+		for i in range(line["first"], line["first"] + line["count"], 4):
+			if Vector2(at.x - field.roads.px[i], at.z - field.roads.pz[i]).length() < ROAD_SEEN:
+				return true
+	return false
+
+
+## Whether the walls of a base fit here, clear of every place, road, stop and station.
+static func stands(at: Vector3, yaw: float) -> bool:
+	var field := Places.field()
+	for id in PLACES:
+		var pad := field.poi(id)
+		if Vector2(at.x - pad["x"], at.z - pad["z"]).length() < PLACES[id] + CORNER:
+			return false
+	if Places.Density.clears(field, at.x, at.z, STOP_CLEAR) or Stations.stairs_near(at, STATION_CLEAR) >= 0:
+		return false
+	var low := INF
+	var high := -INF
+	for i in 7:
+		for j in 7:
+			var out := Vector3(lerpf(-1.0, 1.0, i / 6.0), 0, lerpf(-1.0, 1.0, j / 6.0)) * Catalog.COMPOUND
+			var spot := at + out.rotated(Vector3.UP, yaw)
+			if field.roads.gap_at(spot.x, spot.z) < ROAD_CLEAR:
+				return false
+			var h := field.height_at(spot.x, spot.z)
+			low = minf(low, h)
+			high = maxf(high, h)
+	return low >= Catalog.SEA_CLEAR and high - low <= MOST_RISE and not _by_new_road(at)
+
+
+static func _by_new_road(at: Vector3) -> bool:
+	var roads := Places.field().roads
+	for id in ROADS:
+		var line := roads.line(id)
+		for i in range(line["first"], line["first"] + line["count"]):
+			if Vector2(at.x - roads.px[i], at.z - roads.pz[i]).length() < roads.half[i] + VERGE + CORNER:
+				return true
+	return false

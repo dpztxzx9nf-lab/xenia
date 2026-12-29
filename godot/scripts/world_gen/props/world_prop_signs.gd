@@ -12,6 +12,7 @@ const Coat := PoiMaterials.Coat
 const HALF_WIDE: Dictionary[StringName, float] = {
 	&"main_street": 5.4, &"camp": 5.4, &"timber_lodge": 5.4, &"fire_lookout": 3.7,
 	&"desert_rose_motel": 5.4, &"airfield": 5.4, &"kelp_bay_port": 5.2, &"lighthouse": 5.4,
+	&"kelp_bay_city": 5.4,
 }
 const BURY := 2.0
 
@@ -26,6 +27,7 @@ static func draw(b: PoiBuilder, id: StringName) -> void:
 		&"airfield": _airfield(b)
 		&"kelp_bay_port": _harbor(b)
 		&"lighthouse": _lighthouse(b)
+		&"kelp_bay_city": _city(b)
 	for x: float in [-2.2, 2.2]:
 		_spotlight(b, x, 3.0)
 
@@ -270,6 +272,26 @@ static func _harbor(b: PoiBuilder) -> void:
 	# A channel buoy pulled up for paint.
 	var lean := Basis(Vector3.BACK, -0.2)
 	b.turned([Vector2(0.3, -0.5), Vector2(0.75, 0.1), Vector2(0.75, 0.6), Vector2(0.42, 0.9), Vector2(0.34, 1.5), Vector2(0.28, 2.1), Vector2(0, 2.4)], 12, [P.RED, P.RED, P.WHITE, P.WHITE, P.RED, P.CHARCOAL], Vector3(3.7, 0.1, 1.5), lean)
+
+
+## Its own skyline over dressed stone.
+static func _city(b: PoiBuilder) -> void:
+	b.hull(PoiBuilder.corners_of(Rect2(-5.0, -0.8, 10.0, 1.6), -BURY, Rect2(-4.9, -0.7, 9.8, 1.4), 0.9), P.STONE_LIGHT, false)
+	b.box(Vector3(0, 0.98, 0), Vector3(10.0, 0.18, 1.6), P.CHARCOAL)
+	var x := -4.4
+	for part: Array in [[1.0, 5.0, P.STONE], [1.3, 5.9, P.SLATE], [0.9, 5.3, P.BRICK], [1.5, 7.4, P.NAVY], [1.0, 6.1, P.STONE], [1.4, 5.5, P.SLATE], [1.0, 6.4, P.BRICK_DARK], [0.7, 4.9, P.STONE]]:
+		var mid: float = x + part[0] * 0.5
+		b.box(Vector3(mid, 1.0 + (part[1] - 1.0) * 0.5, -0.05), Vector3(part[0] - 0.06, part[1] - 1.0, 0.24), part[2])
+		b.skin = Coat.GLOW
+		for k in 3:
+			b.box(Vector3(mid - 0.2 + 0.4 * (k % 2), part[1] - 0.3 - k * 0.26, 0.08), Vector3(0.16, 0.14, 0.03), P.WARM)
+		b.skin = Coat.MATTE
+		x += part[0]
+	b.push(0, 0, 0.12)
+	_board(b, 8.6, 1.4, 4.2, P.CHARCOAL, P.STONE_LIGHT)
+	_line(b, "KELP BAY", 3.35, 0.2, 1.1, 7.6, P.CREAM, true)
+	_line(b, "CITY", 2.1, 0.2, 1.1, 7.6, P.MUSTARD, true)
+	b.pop()
 
 
 ## The headland's own light in small, over a drystone wall.

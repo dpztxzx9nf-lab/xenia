@@ -31,6 +31,7 @@ const SPOTS: Array[Array] = [
 	[&"kelp_bay_port", 13.2, 272.4, 90.0, true],
 	[&"lighthouse", 8.8, 18.6, -20.0, false],
 	[&"airfield", 134.6, 83.4, 0.0, false],  # By the door of the gun range.
+	[&"kelp_bay_city", -127.4, -20.0, 90.0, false],  # The ground floor of the parking garage.
 ]
 
 var benches: Array[Dictionary] = []

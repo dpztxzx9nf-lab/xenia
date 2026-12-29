@@ -47,6 +47,16 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"net_loft": [&"kelp_bay_port", -38.0, 52.0, 0.0],
 	&"port": [&"kelp_bay_port", 0.0, 0.0, 0.0],
 	&"keeper": [&"lighthouse", 30.0, 56.0, 210.0],
+	&"city": [&"kelp_bay_city", 0.0, 0.0, 0.0],
+	&"city_bank": [&"kelp_bay_city", 55.0, -55.0, 0.0],
+	&"city_pharmacy": [&"kelp_bay_city", 106.0, 18.5, -90.0],
+	&"city_hardware": [&"kelp_bay_city", 106.0, 34.0, -90.0],
+	&"city_books": [&"kelp_bay_city", 106.0, 49.5, -90.0],
+	&"city_mart": [&"kelp_bay_city", 106.0, 65.0, -90.0],
+	&"city_guns": [&"kelp_bay_city", -107.0, 52.0, 90.0],
+	&"city_cafe": [&"kelp_bay_city", -107.0, 67.5, 90.0],
+	&"city_diner": [&"kelp_bay_city", -60.0, 106.0, 180.0],
+	&"city_gas": [&"kelp_bay_city", 29.0, 109.0, 180.0],
 	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
@@ -83,6 +93,15 @@ const CONTAINERS: Array[Array] = [
 	[&"port", DUMPSTER, 50.0, 296.0, 180.0, 0.1, RED],
 	[&"port", DUMPSTER, 12.6, 88.0, -90.0, 0.1, RED],
 	[&"keeper", TOOLBOX, 2.1, -3.45, 0.0, 0.9, RED],
+	[&"city", DUMPSTER, -20.0, -121.8, 180.0, 0.2, RED],
+	[&"city", DUMPSTER, -64.0, -71.3, 180.0, 0.2, RED],
+	[&"city", DUMPSTER, 54.0, -126.3, 180.0, 0.2, RED],
+	[&"city", DUMPSTER, 115.4, 15.0, 90.0, 0.2, RED],
+	[&"city", DUMPSTER, 115.4, 46.6, 90.0, 0.2, RED],
+	[&"city", DUMPSTER, -116.4, 56.4, -90.0, 0.2, RED],
+	[&"city", DUMPSTER, 66.0, 123.4, 0.0, 0.2, RED],
+	[&"city_diner", TOOLBOX, -2.6, -1.2, 0.0, 0.9, GREY],
+	[&"city_gas", LOCKER, 6.6, -13.92, 0.0, 0.1, RED],
 ]
 
 ## The SimReady props of Main Town's gas station, its cottages and the farm:

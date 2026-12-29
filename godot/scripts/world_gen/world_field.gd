@@ -41,6 +41,8 @@ const CANYON_TO := Vector2(5450, -500)
 const MESA_TIER := 48.0
 
 var pads: Array[Dictionary] = []
+## Where one road leaves another partway, by name. Shaped like a pad, but it moves no ground.
+var junctions: Dictionary[StringName, Dictionary] = {}
 var roads: WorldRoadSplines
 
 var _warp: FastNoiseLite
@@ -66,6 +68,9 @@ func _init(with_roads := true) -> void:
 	register_poi_stamp(&"airfield", 5450, -500, 380, 760)
 	register_poi_stamp(&"kelp_bay_port", 500, 3450, 130, 380)
 	register_poi_stamp(&"lighthouse", 2500, 5150, 60, 220)
+	# Later places go at the end. Whoever adds one adds its ground to new_ground.gd too, so that no
+	# base that already stands there is caught under it.
+	register_poi_stamp(&"kelp_bay_city", 950, 2550, 205, 480)
 	if with_roads:
 		roads = WorldRoadSplines.new()
 		roads.build(self)
@@ -103,7 +108,7 @@ func poi(id: StringName) -> Dictionary:
 	for pad in pads:
 		if pad["id"] == id:
 			return pad
-	return {}
+	return junctions.get(id, {})
 
 
 # Questions

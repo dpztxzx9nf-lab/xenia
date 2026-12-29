@@ -19,6 +19,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 
 const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
@@ -39,6 +40,7 @@ const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 const AMBER := UiKit.AMBER
 
+var _map_known := 0  # How much of the map there was when this base was saved: see new_ground.gd.
 var builder: Builder
 var overlay: Overlay
 var preview: Preview
@@ -115,7 +117,20 @@ func _ready() -> void:
 	owner_id = _who
 	load_state()
 	if _planted:
+		if _map_known < NewGround.NOW:
+			_off_new_ground()
 		_raise()
+
+
+## Something has been built where this base was saved, or beside it: see new_ground.gd.
+func _off_new_ground() -> void:
+	var now := NewGround.fit(_at, _yaw)
+	if (now["at"] as Vector3).is_equal_approx(_at):
+		return
+	_at = now["at"]
+	save_state()
+	if now["moved"]:
+		prompt.toast("The world has grown here. Your base moved to open ground nearby, with everything in it.", GOOD)
 
 
 func _exit_tree() -> void:
@@ -670,6 +685,7 @@ func save_state() -> void:
 		"planted": _planted,
 		"at": Save.pack_vec(_at),
 		"yaw": _yaw,
+		"ground": NewGround.NOW,
 		"bays": bays,
 		"stash_cash": stash_cash,
 		"stash_scrap": stash_scrap,
@@ -700,6 +716,7 @@ func load_state() -> void:
 	_planted = bool(data.get("planted", false))
 	_at = Save.unpack_vec(data.get("at", []))
 	_yaw = float(data.get("yaw", 0.0))
+	_map_known = int(data.get("ground", 0))
 	stash_cash = maxi(0, int(data.get("stash_cash", 0)))
 	stash_scrap = maxi(0, int(data.get("stash_scrap", 0)))
 	rig_cash = maxf(0.0, float(data.get("rig_cash", 0.0)))

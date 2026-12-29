@@ -22,7 +22,7 @@ const SKY_TOP := Color("2f7fd0")
 const SKY_LOW := Color("b9dcef")
 const PARTS: Array[StringName] = [&"places", &"walks", &"stream"]
 ## How many checks each part makes. One that stops on a script error makes fewer.
-const CHECKS: Dictionary[StringName, int] = {&"places": 42, &"walks": 28, &"stream": 14}
+const CHECKS: Dictionary[StringName, int] = {&"places": 47, &"walks": 28, &"stream": 14}
 ## The game's own person, and the largest thing that should fit under a roof.
 const PERSON := Vector2(0.32, 1.8)
 const PACE := 4.5
@@ -269,7 +269,7 @@ func _check_places() -> void:
 		if PoiKits.SITES.has(pad["id"]):
 			var kit: StringName = PoiKits.SITES[pad["id"]]["kit"]
 			kits[kit] = kits.get(kit, 0) + 1
-	_verify("all 8 pads have a place, two from each of the 4 kits", field.pads.size() == 8 and PoiKits.SITES.size() == 8 and kits.size() == 4 and kits.values().min() == 2, str(kits))
+	_verify("all 9 pads have a place, two from each of the first 4 kits and the city", field.pads.size() == 9 and PoiKits.SITES.size() == 9 and kits.size() == 5 and kits.values().count(2) == 4, str(kits))
 	var built: Array[PoiBuilder] = []
 	built.resize(field.pads.size())
 	var results: Array[Dictionary] = []
@@ -298,7 +298,7 @@ func _inspect(pad: Dictionary, b: PoiBuilder) -> Dictionary:
 	var r := {"triangles": 0, "far": 0.0, "finite": true, "skyline": 0.0}
 	var tiers := {}
 	for key in b.bins:
-		tiers[floori(key / 4.0)] = true
+		tiers[PoiBuilder.Tier.DETAIL if key == PoiBuilder.LEAVES else floori(key / 4.0)] = true
 		r["triangles"] += floori(b.bins[key].order.size() / 3.0)
 		for spot in b.bins[key].spots:
 			r["far"] = maxf(r["far"], Vector2(spot.x, spot.z).distance_to(middle))
@@ -447,7 +447,7 @@ func _check_walks() -> void:
 		bodies += int(node is StaticBody3D)
 		shapes += int(node is CollisionShape3D and node.shape != null)
 		drawn += int(node is VisualInstance3D)
-	_verify("a server has solid bodies at every pad and nothing to draw", places.get_child_count() == 8 and bodies > 60 and shapes > 2500 and drawn == 0, "%d bodies, %d shapes" % [bodies, shapes])
+	_verify("a server has solid bodies at every pad and nothing to draw", places.get_child_count() == 9 and bodies > 60 and shapes > 2500 and drawn == 0, "%d bodies, %d shapes" % [bodies, shapes])
 	_verify("the drawn ground and the solid ground agree under the pads", _pads_solid())
 	for walk in WALKS:
 		var told := _walk(walk)
@@ -642,7 +642,7 @@ func _check_stream() -> void:
 	var up := 0
 	for each in field.pads:
 		up += int(_parts_up(stream, each["id"]) & PoiBuilder.DRAW_SKYLINE != 0 and _triangles(stream.node_of(each["id"])) > 0)
-	_verify("every landmark can be seen from the town", up == 8, "%d of 8" % up)
+	_verify("every landmark can be seen from the town", up == 9, "%d of 9" % up)
 	await _check_smooth(stream)
 	await _check_shift(stream, floating)
 	stream.queue_free()
@@ -652,7 +652,7 @@ func _check_stream() -> void:
 	add_child(hasty)
 	hasty.setup(field, floating)
 	for k in 30:
-		var there := field.pads[k % 8]
+		var there := field.pads[k % field.pads.size()]
 		hasty.set_view(there["x"], there["z"])
 		await get_tree().process_frame
 	hasty.set_view(60000, 60000)

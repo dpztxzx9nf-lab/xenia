@@ -11,7 +11,10 @@ const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["
 ## Inside furnished rooms: name, place, the building's middle, its turn in degrees, then where to stand and look in it.
 const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2, 0.3, 0.9), Vector3(-3.5, 0.3, 3.4)],
 	["station", &"main_street", Vector2(46, -118), 180.0, Vector3(4.2, 0.3, 0.9), Vector3(-3.5, 0.3, 3.4)],
-	["lodging", &"timber_lodge", Vector2(56, 44), -90.0, Vector3(-4.2, 0.3, 0.9), Vector3(3.5, 0.3, 3.2)]]
+	["lodging", &"timber_lodge", Vector2(56, 44), -90.0, Vector3(-4.2, 0.3, 0.9), Vector3(3.5, 0.3, 3.2)],
+	["diner", &"main_street", Vector2(30, 28), -90.0, Vector3(6.6, 0.3, 0.7), Vector3(-6, 0.3, -1.4)],
+	["food mart", &"main_street", Vector2(-20, 43), 90.0, Vector3(-0.4, 0.3, -7.6), Vector3(5, 0.3, -11.5)],
+	["warehouse", &"kelp_bay_port", Vector2(-38, 52), 0.0, Vector3(-12, 1.4, 6.5), Vector3(6, 1.4, -4)]]
 
 
 func _ready() -> void:

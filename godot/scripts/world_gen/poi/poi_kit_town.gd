@@ -307,7 +307,10 @@ static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := fa
 	var deep := 8.0
 	var tall := 4.0
 	var front := [PoiParts.doorway(0, 1.8, 2.5, accent), PoiParts.clear_window(-4.0, 0.7, 4.6, 2.0), PoiParts.clear_window(4.0, 0.7, 4.6, 2.0)]
-	PoiParts.walls(b, wide, deep, tall, wall_tint, front, [PoiParts.door(-4.0, 1.1, 2.2, accent, &"steel")], [PoiParts.clear_window(0, 1.2, 2.4, 1.3)], [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)], accent, Surface.Kind.STUCCO)
+	var back := [PoiParts.door(-4.0, 1.1, 2.2, accent, &"steel")]
+	var right := [PoiParts.clear_window(0, 1.2, 2.4, 1.3)]
+	var left := [PoiParts.door(-1.8, 1.0, 2.2, P.NAVY), PoiParts.door(1.0, 1.0, 2.2, accent)]
+	PoiParts.walls(b, wide, deep, tall, wall_tint, front, back, right, left, accent, Surface.Kind.STUCCO)
 	b.push(0, tall, 0)
 	PoiParts.parapet(b, wide, deep, 1.0, wall_tint, accent, Surface.Kind.STUCCO)
 	b.pop()
@@ -319,6 +322,7 @@ static func gas_station(b: PoiBuilder, title: String, accent: Color, adobe := fa
 	PoiParts.counter(b, 4.6, -1.4, 3.6, -90, accent)
 	PoiParts.shelves(b, -2.4, -deep * 0.5 + 0.7, 8.0)
 	PoiParts.shelves(b, -3.4, 0.2, 4.0)
+	PoiInsides.food_mart(b, [front, back, right, left], accent)
 	b.hang(&"ice_chest", Vector3(-6.6, 0, deep * 0.5 + 0.55), 0.0, [[Vector3(0, 0.95, 0), Vector3(1.3, 1.9, 0.85)]])
 	b.pop()
 	# The canopy hangs out to both sides of one line of columns.
@@ -391,7 +395,9 @@ static func diner(b: PoiBuilder, title: String) -> void:
 	var front := [PoiParts.doorway(0, 1.6, 2.4, P.RED)]
 	for x: float in [-6.4, -3.6, 3.6, 6.4]:
 		front.append(PoiParts.clear_window(x, 1.05, 2.4, 1.5))
-	PoiParts.walls(b, wide, deep, tall, P.WHITE, front, [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], [PoiParts.clear_window(0, 1.05, 3.4, 1.5)], P.STEEL, Surface.Kind.PLAIN)
+	var back := [PoiParts.door(5.0, 1.1, 2.2, P.RED, &"steel")]
+	var end := [PoiParts.clear_window(0, 1.05, 3.4, 1.5)]
+	PoiParts.walls(b, wide, deep, tall, P.WHITE, front, back, end, end, P.STEEL, Surface.Kind.PLAIN)
 	b.block(Vector3(0, tall + 0.14, 0), Vector3(wide + 1.0, 0.28, deep + 1.0), P.WHITE)
 	# A railway car's roof: a low vault from end to end.
 	var vault: Array[Vector2] = []
@@ -424,18 +430,7 @@ static func diner(b: PoiBuilder, title: String) -> void:
 			b.box(Vector3(way * (6.02 + k * 0.38), tall + 0.28 + high * 0.5, deep * 0.5 - 0.2), Vector3(0.38, high, 0.26 - k * 0.04), P.RED if k % 2 == 0 else P.WHITE)
 	b.letter(title, Vector3(0, tall + 1.35, deep * 0.5 - 0.02), 0.95, P.WARM, true)
 	PoiParts.counter(b, 0, -1.2, 11.0, 0.0, P.RED)
-	was = b.use(Tier.DETAIL)
-	for k in 7:
-		var x := -4.8 + k * 1.6
-		b.drum(Vector3(x, 0, -0.2), 0.05, 0.62, P.STEEL_DARK, 6, false)
-		b.drum(Vector3(x, 0.62, -0.2), 0.24, 0.13, P.RED, 10, false)
-	for x: float in [-6.4, -4.2, 4.2, 6.4]:
-		b.block(Vector3(x, 0.74, 2.7), Vector3(0.8, 0.08, 1.6), P.CREAM)
-		b.block(Vector3(x, 0.35, 2.7), Vector3(0.14, 0.7, 0.14), P.CHARCOAL)
-		for way: float in [-1.0, 1.0]:
-			if absf(x + way * 0.75) < 7.6:
-				b.block(Vector3(x + way * 0.75, 0.5, 2.7), Vector3(0.3, 1.0, 1.6), P.TEAL)
-	b.use(was)
+	PoiInsides.diner(b, [front, back, end, end])
 	PoiParts.bench(b, -4.6, deep * 0.5 + 1.0)
 	PoiParts.planter(b, 4.6, deep * 0.5 + 1.2, 3.0, 1.0)
 

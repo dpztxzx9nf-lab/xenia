@@ -171,6 +171,7 @@ static func town_hall(b: PoiBuilder) -> void:
 	PoiParts.counter(b, 0, -2.5, 7.0, 0.0, P.TIMBER)
 	for x: float in [-7.0, 7.0]:
 		PoiParts.bench(b, x, 2.6, 90.0 if x < 0.0 else -90.0)
+	PoiShops.town_hall(b, [front, back, side, side])
 	b.lamp(Vector3(0, 3.7, 0), 10.0, 0.7)
 	b.pop()
 
@@ -290,9 +291,7 @@ static func storefront(b: PoiBuilder, wide: float, deep: float, storeys: int, ti
 	else:
 		PoiParts.porch(b, 0, deep * 0.5, wide - 0.3, 3.0, 2.95, accent, trim)
 	PoiParts.counter(b, -wide * 0.2, -deep * 0.5 + 2.4, wide * 0.38, 0.0, accent)
-	PoiParts.shelves(b, wide * 0.24, -deep * 0.5 + 0.7, wide * 0.42)
-	PoiParts.shelves(b, -wide * 0.5 + 0.7, 1.0, 4.0, 90)
-	PoiParts.shelves(b, wide * 0.5 - 0.7, 0.6, 5.0, -90)
+	PoiShops.fit(b, title, wide, deep, [front, back, side, side], accent)
 	b.lamp(Vector3(0, 3.1, deep * 0.5 + 1.2), 7.0, 0.5)
 
 

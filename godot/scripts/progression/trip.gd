@@ -35,6 +35,8 @@ var finds: Array[Array] = []  # [weapon, tier]
 var records: Dictionary = {}  # "best": Cash of the best trip, "trips": how many came home with something.
 
 var _wait := 0.0
+var _left_at := Vector3.INF  # Where they last were at home.
+var _far := false  # Whether this trip has led away from where it began.
 var _kills := 0
 var _level := 0
 var _points := 0
@@ -80,8 +82,11 @@ func _process(delta: float) -> void:
 	elif not out and not home:
 		_leave()
 	elif out:
+		_far = _far or not _left_at.is_finite() or _left_at.distance_to(player.global_position) > REFILL_FROM
 		_note_searched()
 		_watch_goal()
+	if home:
+		_left_at = player.global_position
 
 
 ## Down in the hub, or inside a base of the player's own or of their clan.
@@ -98,6 +103,7 @@ func at_home() -> bool:
 func _leave() -> void:
 	out = true
 	number += 1
+	_far = false
 	cash = 0
 	scrap = 0
 	finds.clear()
@@ -110,12 +116,14 @@ func _leave() -> void:
 func _arrive() -> void:
 	out = false
 	_note_searched()
+	# Also after a trip that brought nothing, but not for a step out of the door and back.
+	if _far:
+		_refill()
 	# What was found, as far as it has not been spent on the way.
 	var brought := Vector2i(mini(cash, purse.cash), mini(scrap, purse.scrap))
 	var kills := maxi(0, player.kills - _kills)
 	if cash + scrap + kills + finds.size() == 0:
 		return
-	_refill()
 	var best := brought.x > int(records.get("best", 0))
 	var first := int(records.get("trips", 0)) == 0
 	records["trips"] = int(records.get("trips", 0)) + 1
@@ -178,6 +186,9 @@ func _boxes() -> Array[Node]:
 	all.append_array(world.loot.crates)
 	all.append_array(world.no_fake.containers)
 	all.append_array(purse.registers)
+	var indoors := world.get_node_or_null(^"PoiInteriors")
+	if indoors:
+		all.append_array(indoors.boxes())
 	return all
 
 

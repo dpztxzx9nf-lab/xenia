@@ -79,7 +79,7 @@ func _check_boxes() -> void:
 	var seen: Dictionary[String, bool] = {}
 	var stuck: Array[String] = []
 	var stays: Array[String] = []
-	for box: Node in p.no_fake.containers + p.trading.registers:
+	for box: Node in p.no_fake.containers + p.trading.registers + p.get_node(^"PoiInteriors").boxes():
 		var sort: String = "%s %s" % [(box.get_script() as Script).resource_path.get_file(), box.title()]
 		if seen.has(sort) or not box.grounded or box.looted:
 			continue
@@ -109,19 +109,30 @@ func _check_trip() -> void:
 	p.player.take_weapon("ak", Rarity.Tier.RARE)
 	var till: Node = purse.registers.filter(func(each: Node) -> bool: return each.grounded and not each.looted)[0]
 	till.crack()
+	var indoors: Node = p.get_node(^"PoiInteriors").boxes().filter(func(each: Node) -> bool: return each.grounded and not each.looted)[0]
+	indoors.search()
 	await ticks(30)
 	put(Hub.HUB + Vector3(0, 0.1, 3))
 	await ticks(30)
 	var words: String = trip.card.words()
 	ok("coming home says what it brought", trip.card.shown() and "$240 and 31 scrap" in words and "Rare" in words and "Put it in the bank" in words, words)
 	ok("and what to want next", "Your own base" in words, words)
-	ok("what was searched on this trip is still empty", till.looted)
+	ok("what was searched on this trip is still empty", till.looted and indoors.looted)
+	trip._leave()
+	trip._arrive()
+	ok("a step out of the door fills nothing", till.looted and indoors.looted)
+	trip.number -= 1
+	put(town(20, 30))
+	await ticks(30)
+	put(Hub.HUB + Vector3(0, 0.1, 3))
+	await ticks(30)
+	ok("a trip that brings nothing still lets places fill up, indoors as well", not till.looted and not indoors.looted and trip.records["trips"] == 1, [till.looted, indoors.looted, trip.records])
 	put(town(20, 30))
 	await ticks(30)
 	purse.add_cash(10)
 	put(Hub.HUB + Vector3(0, 0.1, 3))
 	await ticks(30)
-	ok("and full again after the next one", not till.looted and trip.number == 2, trip.number)
+	ok("each time out is a new trip", trip.number == 3, trip.number)
 	ok("a smaller trip is not the best one", trip.records["best"] == 240 and trip.records["trips"] == 2 and not "BEST" in trip.card.words(), trip.records)
 	put(town(20, 30))
 	await ticks(30)

@@ -13,6 +13,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
@@ -691,7 +692,7 @@ func _ram(delta: float) -> void:
 		var half := float(sizes.get("half_width", 1.0)) + 0.2
 		var into := body.global_transform.affine_inverse()
 		for thing: Node3D in get_tree().get_nodes_in_group(&"breakable"):
-			if thing.global_position.distance_squared_to(body.global_position) > 64.0:
+			if thing is BasePart or thing.global_position.distance_squared_to(body.global_position) > 64.0:
 				continue
 			var wide: float = thing.long if thing is Fence else thing.size.x
 			for k in 7:
@@ -720,7 +721,7 @@ func _run_down(thing: Node3D, at: Vector3, body: CharacterBody3D) -> void:
 func blast(at: Vector3, radius: float) -> void:
 	for thing: Node3D in get_tree().get_nodes_in_group(&"breakable"):
 		var middle: Vector3 = thing.aim_center()
-		if middle.distance_to(at) <= radius:
+		if middle.distance_to(at) <= radius and thing is not BasePart:  # It goes up in every game, and nobody would know whose doing it was.
 			thing.strike(middle, middle - at, 8.0, &"blast")
 
 

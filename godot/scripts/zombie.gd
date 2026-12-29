@@ -1384,7 +1384,8 @@ func _blocking_barricade() -> Node:
 			return hit["collider"]
 		return null
 	# A shut door, a pane or a fence that is right in the way, or the door it is standing beside.
-	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("breakable"):
+	# A wall of a player's base is only for those who came for the base: the others go round it.
+	if not hit.is_empty() and hit.get("collider") is Node and (hit["collider"] as Node).is_in_group("breakable") and hit["collider"] is not BasePart:
 		return hit["collider"] if global_position.distance_to(hit["position"]) <= HIT_REACH else null
 	# A table or a pallet is lower than that. Only looked for right beside one.
 	for low in get_tree().get_nodes_in_group("low_cover"):

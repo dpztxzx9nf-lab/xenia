@@ -133,3 +133,7 @@ Keep certificate and key files off the repository. The public scan rejects `.pem
 ## Restart countdown
 
 Create the file `godot/restart-warning` in the live game folder to warn players before stopping the server. It shows everyone a 10-second countdown and then removes the file, which means the server may be stopped. With nobody playing it removes the file within a second.
+
+## Player bases on disk
+
+The server keeps every player base, so that it stands while its owner is away. They are in `user://xenia_world_bases.json` (under the service user's Godot data folder), saved every few seconds and on exit, and a base goes after 45 days without its owner. A file that cannot be read is renamed, never overwritten. `--bases=<path>` picks another file. A server started with `--insecure` keeps nothing on disk unless it is given a path. Include this file in backups.

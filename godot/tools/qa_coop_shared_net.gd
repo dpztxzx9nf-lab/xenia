@@ -280,5 +280,5 @@ class Guest:
 				at = WorldNet.vec3(data["p"])
 			"ow_hold":
 				holdouts = data["rows"]
-			"ow_base", "ow_pack", "ow_transit":
+			"ow_base", "ow_pack", "ow_transit", "hurt", "feed":
 				log.append(data)

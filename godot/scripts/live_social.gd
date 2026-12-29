@@ -79,7 +79,8 @@ func push_kind(kind: String, data: Dictionary) -> void:
 		"kill":
 			push("%s eliminated a zombie" % _who(data), CREAM)
 		"down":
-			push("%s went down" % _who(data), CORAL)
+			var by := String(data.get("by", "")).strip_edges()
+			push("%s was taken down by %s" % [_who(data), by] if by != "" else "%s went down" % _who(data), CORAL)
 		_:
 			var text := String(data.get("text", "")).strip_edges()
 			if text != "":

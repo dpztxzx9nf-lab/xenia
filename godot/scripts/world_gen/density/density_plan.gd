@@ -11,6 +11,7 @@ extends RefCounted
 ## so that no tree, fence or crate stands in any of it.
 
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Undergrounds := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Rally := preload("res://scripts/world_activities/rally_route.gd")
 const Substations := preload("res://scripts/fire_grid/substation_mesh.gd")
 
@@ -191,6 +192,14 @@ func _lay_out(field: WorldField) -> void:
 	for spot in Rally.lane(field):
 		_claim(spot.x, spot.y, Rally.LANE_CLEAR)
 	_yards.append_array(Substations.yards(field))
+	# The lids of the storm drains and the open cuts that lead down.
+	for way in Undergrounds.ways():
+		var hole: Rect2 = way["hole"]
+		var mid := hole.get_center()
+		_claim(mid.x, mid.y, hole.size.length() * 0.5 + (Undergrounds.LID_CLEAR if way["kind"] == &"lid" else 1.0))
+		if way["kind"] == &"mouth":
+			var before: Vector3 = way["street"] * Vector3(0, 0, 2.5)
+			_claim(before.x, before.z, Undergrounds.MOUTH_CLEAR * 0.6)
 	_lay_poles()
 
 

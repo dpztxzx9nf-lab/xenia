@@ -112,6 +112,9 @@ func _loaded(moved: Array[Vector3]) -> void:
 	var by_homes := Vector3(Places.field().poi(&"maple_heights")["x"] - 214.0, 0.0, Places.field().poi(&"maple_heights")["z"] + 60.0)
 	ok("one from before the suburb but after the city is held against the suburb alone", NewGround.fit(by_homes, 0.0, 1)["moved"] and NewGround.fit(beside, 0.0, 1)["at"] == beside)
 	ok("a base built there since is not moved", bases._map_known == NewGround.NOW and bases._at.distance_to(beside) < 0.1, bases._map_known)
+	var lid := _by_a_lid()
+	ok("one that stood on a way underground from before moves off it, one built since is left", lid.is_finite() and NewGround.fit(lid, 0.0, 6)["moved"] and not NewGround.fit(lid, 0.0, 7)["moved"], lid)
+	ok("and none can be planted there", bases.valid_surface(lid).get("why", "") == "Too close to a way underground", bases.valid_surface(lid))
 	_book(was, bases.pack())
 	# What stands in the world and the WorldField does not know of.
 	var hit: Array = []
@@ -130,3 +133,15 @@ func _loaded(moved: Array[Vector3]) -> void:
 	p.queue_free()
 	await get_tree().process_frame
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+
+
+## Where a base could stand if there were no way underground beside it.
+func _by_a_lid() -> Vector3:
+	for way in NewGround.Drains.ways():
+		var street: Vector3 = way["street"].origin
+		for turn in 8:
+			var spot := street + Vector3(16, 0, 0).rotated(Vector3.UP, TAU * turn / 8.0)
+			spot.y = Places.height_at(spot.x, spot.z)
+			if NewGround.stands(spot, 0.0, 7) and not NewGround.stands(spot, 0.0, 6):
+				return spot
+	return Vector3.INF

@@ -5,6 +5,7 @@ extends Node
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hub := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const DRAINS: Dictionary[StringName, StringName] = {&"drain": &"kc_mid", &"mine": &"cr_stope"}
 ## Name, player, looks at. Relative to the middle of the plaza.
 const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["shop row", &"main_street", Vector2(6, -30), Vector2(-19, -45)],
 	["homes", &"main_street", Vector2(83.5, -20.5), Vector2(77, -28)], ["whole town", &"main_street", Vector2(60, 30), Vector2(-20, -20)],
@@ -33,7 +34,8 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["caboose", &"millbrook", Vector2(-90, -79), 0.0, Vector3(6, 0.3, 7), Vector3(0, 0.3, 0)],
 	["culvert", &"main_street", Vector2(-46, 122), 180.0, Vector3(2.4, 0.3, 7.5), Vector3(0, 0.3, 0)],
 	["poles", &"main_street", Vector2(-46, 122), 180.0, Vector3(-20, 0.3, 14), Vector3(-60, 0.3, 60)],
-	["drain", &"drain", Vector2(0, 0), 0.0, Vector3(1.6, 0.1, 5.4), Vector3(-1, 0.1, -30)],
+	["drain", &"drain", Vector2(0, 0), 0.0, Vector3(3.6, 0.1, 5.4), Vector3(0, 0.1, -40)],
+	["mine", &"mine", Vector2(0, 0), 0.0, Vector3(3.6, 0.1, 3.4), Vector3(0, 0.1, 40)],
 	["hub south", &"hub", Vector2(0, 0), 0.0, Vector3(0.3, 0.3, 14), Vector3(0, 0.3, 30)],
 	["road front", &"mesa_motel", Vector2(0, 0), 0.0, Vector3(6, 0.3, 11), Vector3(0, 0.3, 0)],
 	["road room", &"mesa_motel", Vector2(0, 0), 0.0, Vector3(-1.1, 0.3, -1.2), Vector3(0.7, 0.3, -5)]]
@@ -71,7 +73,7 @@ func _ready() -> void:
 		p.player.health = 1e9
 		var inside := spot.size() > 4
 		var beside: Array = p.get_node("WorldDensity").stops.stops.filter(func(stop: Dictionary) -> bool: return stop["id"] == spot[1])
-		var at: Vector3 = beside[0]["at"] if beside else Hub.HUB if spot[1] == &"hub" else Drains.HUB if spot[1] == &"drain" else Places.stand([spot[1], spot[2].x, spot[2].y])
+		var at: Vector3 = beside[0]["at"] if beside else Hub.HUB if spot[1] == &"hub" else Drains.stand_in(DRAINS[spot[1]]) if DRAINS.has(spot[1]) else Places.stand([spot[1], spot[2].x, spot[2].y])
 		var to: Vector3
 		if inside:
 			var house := Transform3D(Basis(Vector3.UP, deg_to_rad(spot[3])), at)

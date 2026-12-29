@@ -1,278 +1,433 @@
 extends RefCounted
-## Where the storm-drain tunnels lie and what shape they are. The footing under the player,
-## the dedicated server, the maps and the tunnels themselves all ask here, so they agree.
+## The shapes and places of everything that is walked through under the ground, worked out from
+## drain_plan.gd. The holes in the land, the footing under the player, the dedicated server, the
+## maps and the tunnels themselves all ask here, so they agree.
 ##
-## One network joins every street grate and culvert of poi_interior_sites.gd. The landmarks are
-## kilometres apart, so it is built at a walkable scale: each landmark has a landing at the end
-## of its own branch, in the direction it lies in on the map, and the shaft between a landing
-## and its street is a transition. All of it lies far under empty country in the valley, away
-## from every bunker.
+## All of it lies at true scale under its own place, and nothing in it moves anybody: people climb
+## a ladder under a lid in the street, or walk in through a mouth.
 ##
-## Places in here are in the network's own space: metres from the middle of the central
-## junction, y over the walkways, with north towards -z as in the world.
+## An area's own space is metres from the middle of its place, y over its walkways.
 
+const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const Openings := preload("res://scripts/world_gen/poi_interiors/poi_interior_sites.gd")
 
-## The middle of the central junction, in world metres.
-const HUB := Vector3(2000.0, 40.0, 1000.0)
-
-const HALF := 2.6  # Half the width of a tunnel.
-const SPRING := 2.1  # The walls are upright this far, and arched from there on.
-const CROWN := 3.6
-const FACETS := 8
-## The water runs in a trough with sloping sides, so nobody catches a foot on it.
+## The water of a storm main runs in a trough with sloping sides, so nobody catches a foot on it.
 const TROUGH := 0.8
 const LIP := 0.5
 const DEEP := 0.28
 const RIM := TROUGH + LIP
+const TROUGH_FROM := 8.0  # A tunnel shorter than this has none.
 const TRAY_FROM := 1.0  # From the end of a tunnel to where its trough begins,
 const TRAY_RAMP := 0.9  # and how long that takes to reach its depth.
-const WALL := 4.0  # The walls of a chamber.
-const DOME := 1.5  # Its vault over that.
-const SHAFT_TOP := 9.0
-const SHAFT := Vector3(1.5, 2.7, 1.3)  # The mouth of a ladder shaft and how deep it is.
+const SHAFT := Vector3(1.5, 2.3, 1.3)  # A ladder's shaft: how wide, how high its doorway is and how deep.
 const NICHE := Vector3(1.6, 2.05, 1.0)
 const GRIP := 0.45  # Places this near to a wall's inside still count as in here.
+const COVER := 0.55  # Of earth over the roof of a mouth where that begins.
+const COPING := 0.3  # The walls of an open cut stand this far over the ground.
+const STEP := 1.0  # The ground along a cut is measured this often.
+const LID_CLEAR := 3.5  # Around a lid,
+const MOUTH_CLEAR := 7.0  # and before a mouth, nothing is planted.
 
-## Chambers. Junctions join tunnels, landings have the ladders of a landmark.
-const ROOMS: Dictionary[StringName, Dictionary] = {
-	&"central": {"at": Vector2(0, 0), "half": 7.0, "name": "CENTRAL JUNCTION"},
-	&"north": {"at": Vector2(0, -64), "half": 6.0, "name": "NORTH JUNCTION"},
-	&"east": {"at": Vector2(64, 0), "half": 6.0, "name": "EAST JUNCTION"},
-	&"south": {"at": Vector2(0, 64), "half": 6.0, "name": "SOUTH JUNCTION"},
-	&"overflow": {"at": Vector2(64, 64), "half": 6.0, "name": "OVERFLOW CHAMBER"},
-	&"main_street": {"at": Vector2(-60, 0), "half": 5.0, "name": "MAIN TOWN"},
-	&"camp": {"at": Vector2(-54, -64), "half": 5.0, "name": "TRAIL CAMP"},
-	&"timber_lodge": {"at": Vector2(0, -120), "half": 5.0, "name": "TIMBER"},
-	&"fire_lookout": {"at": Vector2(54, -64), "half": 5.0, "name": "LOOKOUT"},
-	&"airfield": {"at": Vector2(124, 0), "half": 5.0, "name": "AIRFIELD"},
-	&"desert_rose_motel": {"at": Vector2(120, 64), "half": 5.0, "name": "MOTEL"},
-	&"kelp_bay_port": {"at": Vector2(-56, 64), "half": 5.0, "name": "PORT"},
-	&"lighthouse": {"at": Vector2(0, 120), "half": 5.0, "name": "LIGHTHOUSE"},
-}
-## Tunnels between chambers, first to last always towards +x or +z. "dark" ones have no lamps
-## but at their ends. "niches" are [metres along, side].
-const LINKS: Array[Dictionary] = [
-	{"from": &"main_street", "to": &"central", "dark": false, "niches": [[24.0, 1.0]]},
-	{"from": &"central", "to": &"east", "dark": false, "niches": []},
-	{"from": &"east", "to": &"airfield", "dark": true, "niches": [[25.0, -1.0]]},
-	{"from": &"north", "to": &"central", "dark": false, "niches": []},
-	{"from": &"camp", "to": &"north", "dark": true, "niches": []},
-	{"from": &"north", "to": &"fire_lookout", "dark": false, "niches": [[21.0, 1.0]]},
-	{"from": &"timber_lodge", "to": &"north", "dark": true, "niches": []},
-	{"from": &"central", "to": &"south", "dark": false, "niches": []},
-	{"from": &"kelp_bay_port", "to": &"south", "dark": false, "niches": [[22.0, -1.0]]},
-	{"from": &"south", "to": &"lighthouse", "dark": true, "niches": []},
-	{"from": &"south", "to": &"overflow", "dark": true, "niches": [[26.0, 1.0]]},
-	{"from": &"east", "to": &"overflow", "dark": true, "niches": []},
-	{"from": &"overflow", "to": &"desert_rose_motel", "dark": false, "niches": []},
-]
-const WAYS: Array[Vector2] = [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
-## Where people may be is inside of this.
-const BOUNDS := Rect2(-68, -128, 200, 256)
-const LOWEST := -8.0
-const HIGHEST := 9.5
+const WAYS: Array[Vector2] = [Plan.N, Plan.E, Plan.S, Plan.W]
 
+static var _areas: Dictionary[StringName, Dictionary] = {}
 static var _runs: Array[Dictionary] = []
-static var _entrances: Array[Dictionary] = []
-static var _streets: Array[Transform3D] = []
+static var _ways: Array[Dictionary] = []
+static var _beside: Dictionary[StringName, Dictionary] = {}  # Room -> way -> the tunnel there.
+static var _nearest: Dictionary[StringName, Dictionary] = {}
+static var _covers: Array[Dictionary] = []
 
 
-# The network
+# What there is
 
-## Every tunnel as {from, to, a, b, way, long, dark, niches}: a and b are where it leaves the
-## one chamber and enters the other.
+## Work out where it all lies. The terrain is measured on worker threads that only read this, so
+## it has to be done before the first tile. bunker_sites.gd does that.
+static func survey() -> void:
+	if not _areas.is_empty():
+		return
+	var found: Dictionary[StringName, Dictionary] = {}
+	for id in Plan.AREAS:
+		var row := Plan.AREAS[id]
+		var pad := Places.field().poi(id)
+		var middle := Vector3(pad["x"], pad["height"], pad["z"])
+		found[id] = {"id": id, "name": row["name"], "wet": row["wet"], "origin": middle + Vector3.UP * float(row["floor"]), "rooms": [] as Array[StringName], "runs": [] as Array[Dictionary], "ways": [] as Array[int], "bounds": AABB()}
+	for id in Plan.ROOMS:
+		found[Plan.ROOMS[id]["area"]]["rooms"].append(id)
+		_beside[id] = {}
+	for link in Plan.LINKS:
+		var from := Plan.ROOMS[link["from"]]
+		var to := Plan.ROOMS[link["to"]]
+		var way: Vector2 = ((to["at"] as Vector2) - from["at"]).normalized()
+		var a: Vector2 = from["at"] + way * float(from["half"])
+		var b: Vector2 = to["at"] - way * float(to["half"])
+		var run := _run(from["area"], link.get("made", &"drain"), a, height_of(link["from"]), way, a.distance_to(b), height_of(link["to"]) - height_of(link["from"]))
+		run.merge({"from": link["from"], "to": link["to"], "dark": link.get("dark", false), "niches": link.get("niches", [])}, true)
+		_beside[link["from"]][way] = run
+		_beside[link["to"]][-way] = run
+		_keep(found, run)
+	for i in Plan.WAYS.size():
+		var row := Plan.WAYS[i]
+		var room := Plan.ROOMS[row["room"]]
+		var area := found[room["area"]]
+		var way := row.duplicate()
+		way["area"] = room["area"]
+		area["ways"].append(i)
+		if row["kind"] == &"lid":
+			_sink(way, room, area["origin"])
+		else:
+			_open(way, room, area["origin"], i, found)
+		_ways.append(way)
+	for area: Dictionary in found.values():
+		var box := AABB()
+		for id: StringName in area["rooms"]:
+			var at := middle_of(id)
+			var half: float = Plan.ROOMS[id]["half"] + SHAFT.z + GRIP
+			var part := AABB(at - Vector3(half, 2.0, half), Vector3(half * 2.0, 9.0, half * 2.0))
+			box = part if not box.has_volume() else box.merge(part)
+		for run: Dictionary in area["runs"]:
+			var end: Vector3 = run["frame"] * Vector3(0, 0, run["long"])
+			box = box.merge(AABB(run["frame"].origin, Vector3.ZERO).expand(end).grow(5.0))
+		for i: int in area["ways"]:
+			var top: Vector3 = _ways[i]["street"].origin - area["origin"]
+			box = box.expand(top + Vector3.UP)
+		area["bounds"] = AABB(box.position + area["origin"], box.size)
+		_covers.append_array(_covers_of(area))
+	_areas = found
+
+
+# What of the map each part lies under, in world metres, and how high it reaches.
+static func _covers_of(area: Dictionary) -> Array[Dictionary]:
+	const PART := 8.0
+	const SHELL := 0.45
+	var found: Array[Dictionary] = []
+	var origin: Vector3 = area["origin"]
+	for id: StringName in area["rooms"]:
+		var shape := Plan.CHAMBERS[made_of(id)]
+		var half: float = Plan.ROOMS[id]["half"] + SHELL
+		var at := origin + middle_of(id)
+		found.append({"on": Rect2(at.x - half, at.z - half, half * 2.0, half * 2.0), "top": at.y + float(shape["tall"]) + float(shape["dome"]) + SHELL})
+	for run: Dictionary in area["runs"]:
+		var long := minf(run["long"], run["roof"])
+		var parts := ceili(long / PART)
+		for k in parts:
+			var a: Vector3 = origin + run["frame"] * Vector3(-float(run["half"]) - SHELL, 0, k * long / parts)
+			var b: Vector3 = origin + run["frame"] * Vector3(float(run["half"]) + SHELL, 0, (k + 1) * long / parts)
+			found.append({"on": Rect2(a.x, a.z, b.x - a.x, b.z - a.z).abs(), "top": maxf(a.y, b.y) + float(run["crown"]) + SHELL})
+	for i: int in area["ways"]:
+		found.append({"on": _ways[i]["hole"], "top": INF})
+	return found
+
+
+## The parts under this stretch of the map: {on, top}. Nothing of the land may hang down into them.
+static func covers_in(stretch: Rect2) -> Array[Dictionary]:
+	survey()
+	return _covers.filter(func(part: Dictionary) -> bool: return stretch.intersects(part["on"]))
+
+
+static func _keep(found: Dictionary[StringName, Dictionary], run: Dictionary) -> void:
+	run["i"] = _runs.size()
+	_runs.append(run)
+	found[run["area"]]["runs"].append(run)
+
+
+static func _run(area: StringName, made: StringName, a: Vector2, y: float, way: Vector2, long: float, rise: float) -> Dictionary:
+	# Its walls stay upright on a slope, so every metre along it is a metre on the map.
+	var along := Vector3(way.x, 0, way.y)
+	var frame := Transform3D(Basis(Vector3.UP.cross(along), Vector3.UP, along + Vector3.UP * rise / long), Vector3(a.x, y, a.y))
+	var run := {"area": area, "made": made, "a": a, "way": way, "long": long, "frame": frame, "inverse": frame.affine_inverse(), "from": &"", "to": &"", "dark": true, "niches": [], "mouth": -1, "roof": INF}
+	run.merge(Plan.TUNNELS[made])
+	run["trough"] = run["trough"] and long > TROUGH_FROM
+	return run
+
+
+# A ladder in a shaft that comes up right under its lid.
+static func _sink(way: Dictionary, room: Dictionary, origin: Vector3) -> void:
+	var out: Vector2 = way["wall"]
+	var turn := Basis(Vector3.UP, atan2(-out.x, -out.y))
+	var wall: Vector2 = room["at"] + out * float(room["half"])
+	var frame := Transform3D(turn, Vector3(wall.x, room.get("y", 0.0), wall.y)) * Transform3D(Basis.IDENTITY, Vector3(way.get("shift", 0.0), 0, 0))
+	var mid := origin + frame * Vector3(0, 0, -SHAFT.z * 0.5)
+	var top := Places.height_at(mid.x, mid.z) + float(way.get("lift", 0.0))
+	way["frame"] = frame  # At the wall, +z looks into the room.
+	way["tall"] = top - origin.y - frame.origin.y
+	way["street"] = Transform3D(turn, Vector3(mid.x, top, mid.z))
+	var a := mid + turn * Vector3(-SHAFT.x * 0.5, 0, -SHAFT.z * 0.5)
+	var b := mid + turn * Vector3(SHAFT.x * 0.5, 0, SHAFT.z * 0.5)
+	way["hole"] = Rect2(Vector2(a.x, a.z), Vector2(b.x - a.x, b.z - a.z)).abs()
+
+
+# A tunnel that goes level, then up into the open. Its roof ends where the earth over it does.
+static func _open(way: Dictionary, room: Dictionary, origin: Vector3, i: int, found: Dictionary[StringName, Dictionary]) -> void:
+	var out: Vector2 = way["wall"]
+	var made: StringName = way.get("made", &"drain")
+	var shape := Plan.TUNNELS[made]
+	var y: float = room.get("y", 0.0)
+	var a: Vector2 = room["at"] + out * float(room["half"])
+	var level := _run(room["area"], made, a, y, out, way["flat"], 0.0)
+	level["from"] = way["room"]
+	level["mouth"] = i
+	_beside[way["room"]][out] = level
+	_keep(found, level)
+	var b: Vector2 = a + out * float(way["flat"])
+	var side := out.orthogonal() * float(shape["half"])
+	var slope: float = shape["slope"]
+	var roof := -1.0
+	var end := 0.0
+	var tops: Array[Vector2] = []  # The ground on the left and on the right, over the walkways.
+	while end < 60.0:
+		var spots: Array[float] = []
+		for k: float in [-1.0, 0.0, 1.0]:
+			var at := b + out * end + side * k
+			spots.append(Places.height_at(origin.x + at.x, origin.z + at.y) - origin.y - y)
+		tops.append(Vector2(spots[0], spots[2]))
+		var under: float = spots.min() - slope * end
+		if under >= float(shape["crown"]) + COVER:
+			roof = end
+		if slope * end >= spots.max() - 0.02:
+			break
+		end += STEP * 0.25
+	var climb := _run(room["area"], made, b, y, out, end, slope * end)
+	climb["mouth"] = i
+	climb["trough"] = false
+	climb["roof"] = maxf(roof, 0.0)
+	climb["tops"] = tops
+	_keep(found, climb)
+	way["runs"] = [level, climb]
+	var top := origin + Vector3(b.x + out.x * end, y + slope * end, b.y + out.y * end)
+	# +z looks out of it.
+	way["street"] = Transform3D(Basis(Vector3.UP, atan2(out.x, out.y)), top)
+	var c: Vector2 = b + out * float(climb["roof"]) - side
+	var d: Vector2 = b + out * end + side
+	way["hole"] = Rect2(Vector2(origin.x + c.x, origin.z + c.y), d - c).abs()
+
+
+static func areas() -> Dictionary[StringName, Dictionary]:
+	survey()
+	return _areas
+
+
 static func runs() -> Array[Dictionary]:
-	if _runs.is_empty():
-		for link in LINKS:
-			var from := ROOMS[link["from"]]
-			var to := ROOMS[link["to"]]
-			var way: Vector2 = ((to["at"] as Vector2) - from["at"]).normalized()
-			var a: Vector2 = from["at"] + way * float(from["half"])
-			var b: Vector2 = to["at"] - way * float(to["half"])
-			var along := Vector3(way.x, 0, way.y)
-			var frame := Transform3D(Basis(Vector3.UP.cross(along), Vector3.UP, along), Vector3(a.x, 0, a.y))
-			_runs.append({"from": link["from"], "to": link["to"], "a": a, "b": b, "way": way, "long": a.distance_to(b), "dark": link["dark"], "niches": link["niches"], "frame": frame, "inverse": frame.affine_inverse()})
+	survey()
 	return _runs
 
 
+## Every way in, as they are numbered everywhere. What drain_plan.gd says and {area, street (its
+## place in world metres), hole}, a lid's {frame, tall} or a mouth's {runs}.
+static func ways() -> Array[Dictionary]:
+	survey()
+	return _ways
+
+
+## The holes over the shafts and the open cuts, by world x and z.
+static func holes() -> Array[Rect2]:
+	survey()
+	var found: Array[Rect2] = []
+	for way in _ways:
+		found.append(way["hole"])
+	return found
+
+
+## The way in that is this near to a place in world metres, on the flat, or -1.
+static func way_near(spot: Vector3, reach: float) -> int:
+	survey()
+	for i in _ways.size():
+		var hole: Rect2 = _ways[i]["hole"]
+		var flat := Vector2(spot.x, spot.z)
+		if flat.distance_to(flat.clamp(hole.position, hole.end)) < reach:
+			return i
+	return -1
+
+
+static func area_of(room: StringName) -> StringName:
+	return Plan.ROOMS[room]["area"]
+
+
+static func height_of(room: StringName) -> float:
+	return Plan.ROOMS[room].get("y", 0.0)
+
+
+## The middle of a room's floor in its area's space.
+static func middle_of(room: StringName) -> Vector3:
+	var row := Plan.ROOMS[room]
+	return Vector3(row["at"].x, row.get("y", 0.0), row["at"].y)
+
+
+static func made_of(room: StringName) -> StringName:
+	return Plan.ROOMS[room].get("made", &"drain")
+
+
+## The same in world metres.
+static func stand_in(room: StringName, off := Vector2.ZERO) -> Vector3:
+	return areas()[area_of(room)]["origin"] + middle_of(room) + Vector3(off.x, 0.03, off.y)
+
+
 ## A tunnel's own space: +z along it from its first end, y up from the walkways.
-static func frame_of(run: Dictionary) -> Transform3D:
+static func frame_in(run: Dictionary) -> Transform3D:
 	return run["frame"]
 
 
-## The chamber across the tunnel that leaves this one in this direction, or nothing.
-static func neighbour(room: StringName, way: Vector2) -> StringName:
-	for run in runs():
-		if run["from"] == room and run["way"].is_equal_approx(way):
-			return run["to"]
-		if run["to"] == room and run["way"].is_equal_approx(-way):
-			return run["from"]
-	return &""
+## The tunnel that leaves a room in this direction, or nothing.
+static func run_at(room: StringName, way: Vector2) -> Dictionary:
+	survey()
+	return _beside[room].get(way, {})
 
 
-## The chambers from one to another by the shortest way, both ends included.
-static func route(from: StringName, to: StringName) -> Array[StringName]:
-	var gone: Dictionary[StringName, float] = {from: 0.0}
-	var came: Dictionary[StringName, StringName] = {}
-	var open: Array[StringName] = [from]
-	while not open.is_empty():
-		open.sort_custom(func(a: StringName, b: StringName) -> bool: return gone[a] < gone[b])
-		var here: StringName = open.pop_front()
-		for way in WAYS:
-			var next := neighbour(here, way)
-			if next == &"":
-				continue
-			var far: float = gone[here] + (ROOMS[here]["at"] as Vector2).distance_to(ROOMS[next]["at"])
-			if far < gone.get(next, INF):
-				gone[next] = far
-				came[next] = here
-				if next not in open:
+static func run_between(from: StringName, to: StringName) -> Dictionary:
+	survey()
+	for run: Dictionary in _beside[from].values():
+		if run["from"] == from and run["to"] == to:
+			return run
+	return {}
+
+
+## The lids of a room, by their numbers.
+static func lids_of(room: StringName) -> Array[int]:
+	var found: Array[int] = []
+	for i in ways().size():
+		if _ways[i]["room"] == room and _ways[i]["kind"] == &"lid":
+			found.append(i)
+	return found
+
+
+# Ways through
+
+## How far every other room is from this one and which way it lies: {room: [metres, way]}.
+static func reach_from(room: StringName) -> Dictionary:
+	survey()
+	if not _nearest.has(room):
+		var known := {room: [0.0, Vector2.ZERO]}
+		var open: Array[StringName] = [room]
+		while not open.is_empty():
+			var here: StringName = open.pop_front()
+			for way: Vector2 in _beside[here]:
+				var run: Dictionary = _beside[here][way]
+				var next: StringName = run["to"] if run["from"] == here else run["from"]
+				if next == &"":
+					continue
+				var far: float = known[here][0] + (Plan.ROOMS[here]["at"] as Vector2).distance_to(Plan.ROOMS[next]["at"])
+				if not known.has(next) or far < known[next][0] - 0.01:
+					known[next] = [far, way if here == room else known[here][1]]
 					open.append(next)
-	var found: Array[StringName] = []
-	if not gone.has(to):
-		return found
-	var at := to
-	while at != from:
-		found.push_front(at)
-		at = came[at]
-	found.push_front(from)
+		_nearest[room] = known
+	return _nearest[room]
+
+
+## The ways out that are nearest through the mouth of a room on this side, the nearest first.
+static func ways_by(room: StringName, side: Vector2) -> Array[int]:
+	var known := reach_from(room)
+	var found: Array[int] = []
+	for i in ways().size():
+		var end: StringName = _ways[i]["room"]
+		if end == room and _ways[i]["kind"] == &"mouth" and _ways[i]["wall"] == side or end != room and known.has(end) and known[end][1] == side:
+			found.append(i)
+	var far := func(i: int) -> float: return known[_ways[i]["room"]][0]
+	found.sort_custom(func(a: int, b: int) -> bool: return far.call(a) < far.call(b))
 	return found
-
-
-## The landmarks that are nearest through the mouth of a chamber on this side.
-static func reached_by(room: StringName, way: Vector2) -> Array[StringName]:
-	var next := neighbour(room, way)
-	var found: Array[StringName] = []
-	for id in ROOMS:
-		if next != &"" and id != room and is_landing(id) and route(room, id)[1] == next:
-			found.append(id)
-	return found
-
-
-static func is_landing(room: StringName) -> bool:
-	return Places.PLACES.has(room)
-
-
-# The ways in and out
-
-## Every street grate, then every culvert, as they are numbered everywhere:
-## {id, pad, kind, name, room, wall (the way its ladder's wall lies)}.
-static func entrances() -> Array[Dictionary]:
-	if _entrances.is_empty():
-		var used: Dictionary[StringName, int] = {}
-		for kind: StringName in [&"grate", &"culvert"]:
-			for row: Array in (Openings.GRATES if kind == &"grate" else Openings.CULVERTS):
-				var pad: StringName = row[0]
-				var number: int = used.get(pad, 0)
-				used[pad] = number + 1
-				_entrances.append({"id": "%s_%d" % [pad, number], "pad": pad, "kind": kind, "row": row, "name": Places.place_name(pad), "wall": _free_walls(pad)[number]})
-	return _entrances
-
-
-# Opposite the tunnel first, then the two sides.
-static func _free_walls(room: StringName) -> Array[Vector2]:
-	var mouth := Vector2.ZERO
-	for way in WAYS:
-		if neighbour(room, way) != &"":
-			mouth = way
-	var found: Array[Vector2] = [-mouth, mouth.orthogonal(), -mouth.orthogonal()]
-	return found
-
-
-## The foot of an entrance's ladder in the network's space. +z looks back into the chamber.
-static func ladder_of(i: int) -> Transform3D:
-	var entrance := entrances()[i]
-	var room := ROOMS[entrance["pad"]]
-	var out: Vector2 = entrance["wall"]
-	var at: Vector2 = room["at"] + out * (float(room["half"]) + SHAFT.z)
-	return Transform3D(Basis(Vector3.UP, atan2(-out.x, -out.y)), Vector3(at.x, 0, at.y))
-
-
-## Where someone who comes down it stands, in world metres, and which way they then look.
-static func landing_of(i: int) -> Transform3D:
-	var foot := ladder_of(i)
-	return Transform3D(foot.basis, HUB + foot * Vector3(0, 0.03, SHAFT.z + 1.1))
-
-
-## Where its grate or culvert is in the street, turned as that is. In world metres.
-static func street_of(i: int) -> Transform3D:
-	if _streets.is_empty():
-		for entrance in entrances():
-			var row: Array = entrance["row"]
-			_streets.append(Transform3D(Basis(Vector3.UP, deg_to_rad(row[3])), Places.stand([row[0], row[1], row[2]])))
-	return _streets[i]
-
-
-## The places beside it to climb out at, the best one first. In world metres.
-static func exits_of(i: int) -> Array[Vector3]:
-	var street := street_of(i)
-	var found: Array[Vector3] = []
-	var culvert: bool = entrances()[i]["kind"] == &"culvert"
-	for k: int in [0, 1, -1, 2, -2, 3, -3, 4]:
-		var out := street.basis * (Basis(Vector3.UP, k * PI * 0.25) * Vector3(0, 0, 1.75 if culvert else 1.25))
-		var at := street.origin + out
-		found.append(Vector3(at.x, Places.height_at(at.x, at.z) + 0.05, at.z))
-	return found
-
-
-## What an entrance is called, told apart from others at the same landmark.
-static func title_of(i: int) -> String:
-	var mine := entrances()[i]
-	var same := entrances().filter(func(row: Dictionary) -> bool: return row["pad"] == mine["pad"])
-	if same.size() == 1:
-		return mine["name"]
-	if mine["kind"] == &"culvert":
-		return "%s Culvert" % mine["name"]
-	var streets := same.filter(func(row: Dictionary) -> bool: return row["kind"] == &"grate")
-	if streets.size() == 1:
-		return "%s Street" % mine["name"]
-	return "%s %s Street" % [mine["name"], "North" if mine["row"][2] < 0.0 else "South"]
 
 
 # Whether something is in here, and what is under its feet
 
-static func into(spot: Vector3) -> Vector3:
-	return spot - HUB
+static func into(area: StringName, spot: Vector3) -> Vector3:
+	return spot - areas()[area]["origin"]
 
 
-static func _tall(at: Vector3) -> bool:
-	return at.y > LOWEST and at.y < HIGHEST and BOUNDS.has_point(Vector2(at.x, at.z))
+## The area that a place in world metres may be in, or nothing.
+static func area_at(spot: Vector3) -> StringName:
+	survey()
+	for area: Dictionary in _areas.values():
+		if (area["bounds"] as AABB).has_point(spot):
+			return area["id"]
+	return &""
 
 
-## The chamber or the tunnel at a place in world metres, as {room} or {run, at (in its frame)}.
+## The room or the tunnel at a place in world metres, as {area, room} or {area, run, at (in the
+## tunnel's own space)}. A shaft counts as its room, with {lid}.
 static func where(spot: Vector3) -> Dictionary:
-	var at := into(spot)
-	if not _tall(at):
-		return {}
+	survey()
+	for area: Dictionary in _areas.values():
+		if (area["bounds"] as AABB).has_point(spot):
+			var here := _where(area, spot)
+			if not here.is_empty():
+				return here
+	return {}
+
+
+static func _where(area: Dictionary, spot: Vector3) -> Dictionary:
+	var at: Vector3 = spot - area["origin"]
 	var flat := Vector2(at.x, at.z)
-	for id in ROOMS:
-		var off: Vector2 = (flat - ROOMS[id]["at"]).abs()
-		if maxf(off.x, off.y) <= float(ROOMS[id]["half"]):
-			return {"room": id}
-	for run in runs():
+	for id: StringName in area["rooms"]:
+		var room := Plan.ROOMS[id]
+		var off: Vector2 = (flat - room["at"]).abs()
+		if maxf(off.x, off.y) <= float(room["half"]) and _between(at.y - room.get("y", 0.0), id):
+			return {"area": area["id"], "room": id}
+	for run: Dictionary in area["runs"]:
 		var off: Vector2 = flat - run["a"]
 		var along: float = off.dot(run["way"])
 		if along < 0.0 or along > run["long"]:
 			continue
 		var here: Vector3 = run["inverse"] * at
-		if absf(here.x) <= HALF + GRIP:
-			return {"run": run, "at": here}
+		if here.y < -2.0 or here.y > float(run["crown"]) + GRIP and along < run["roof"]:
+			continue
+		if along >= run["roof"] and here.y > top_at(run, along) + 0.6:
+			continue
+		if absf(here.x) <= float(run["half"]) + (GRIP if along < run["roof"] else 0.02):
+			return {"area": area["id"], "run": run, "at": here}
 		for niche: Array in run["niches"]:
-			if absf(along - niche[0]) <= NICHE.x * 0.5 + GRIP and here.x * niche[1] > 0.0 and absf(here.x) <= HALF + NICHE.z + GRIP:
-				return {"run": run, "at": here}
-	# The foot of a shaft, or a little way into a wall.
-	for id in ROOMS:
-		var off: Vector2 = (flat - ROOMS[id]["at"]).abs()
-		var reach: float = float(ROOMS[id]["half"]) + (SHAFT.z if is_landing(id) else 0.0) + GRIP
-		if maxf(off.x, off.y) <= reach:
-			return {"room": id}
+			if absf(along - niche[0]) <= NICHE.x * 0.5 + GRIP and here.x * niche[1] > 0.0 and absf(here.x) <= float(run["half"]) + NICHE.z + GRIP:
+				return {"area": area["id"], "run": run, "at": here}
+	# A shaft, up to its lid, or a little way into a wall.
+	for i: int in area["ways"]:
+		var way := _ways[i]
+		if way["kind"] == &"lid":
+			var here: Vector3 = (way["frame"] as Transform3D).affine_inverse() * at
+			if absf(here.x) <= SHAFT.x * 0.5 + 0.1 and here.z <= 0.1 and here.z >= -SHAFT.z - 0.1 and here.y > -2.0 and here.y < float(way["tall"]) - 0.35:
+				return {"area": area["id"], "room": way["room"], "lid": i, "at": here}
+	for id: StringName in area["rooms"]:
+		var room := Plan.ROOMS[id]
+		var off: Vector2 = (flat - room["at"]).abs()
+		if maxf(off.x, off.y) <= float(room["half"]) + GRIP and _between(at.y - room.get("y", 0.0), id):
+			return {"area": area["id"], "room": id}
 	return {}
+
+
+static func _between(y: float, room: StringName) -> bool:
+	var made := Plan.CHAMBERS[made_of(room)]
+	return y > -2.0 and y < float(made["tall"]) + float(made["dome"]) + 0.1
 
 
 static func inside(spot: Vector3) -> bool:
 	return not where(spot).is_empty()
+
+
+## Whether that is in the water of a trough.
+static func in_water(spot: Vector3, over: float) -> bool:
+	var here := where(spot)
+	return here.has("run") and here["run"]["trough"] and here["at"].y < over and absf(here["at"].x) < RIM
+
+
+## How dark it is here by day: 0 in the open, 1 out of its reach.
+static func depth_at(spot: Vector3) -> float:
+	var here := where(spot)
+	if here.is_empty():
+		return 0.0
+	if here.has("lid"):
+		return clampf((float(_ways[here["lid"]]["tall"]) - here["at"].y - 0.6) / 3.0, 0.0, 1.0)
+	if here.has("run") and here["run"]["roof"] != INF:
+		return clampf((float(here["run"]["roof"]) - here["at"].z) / 7.0 + 0.15, 0.0, 1.0)
+	return 1.0
+
+
+## The ground beside an open cut over its own floor there, the higher side.
+static func top_at(run: Dictionary, along: float) -> float:
+	var top := tops_at(run, along)
+	return maxf(top.x, top.y)
+
+
+## The ground on the left and the right of a mouth, over its floor there.
+static func tops_at(run: Dictionary, along: float) -> Vector2:
+	var tops: Array[Vector2] = run["tops"]
+	var k := clampf(along / (STEP * 0.25), 0.0, tops.size() - 1.0)
+	return tops[floori(k)].lerp(tops[ceili(k)], k - floorf(k)) - Vector2.ONE * along * float(run["slope"])
 
 
 ## The floor under a place in world metres. Its normal is zero where there is only the land.
@@ -280,71 +435,88 @@ static func footing(spot: Vector3) -> Plane:
 	var here := where(spot)
 	if here.is_empty():
 		return Plane()
-	var level := Plane(Vector3.UP, HUB)
+	var origin: Vector3 = _areas[here["area"]]["origin"]
 	if here.has("room"):
-		return level
+		return Plane(Vector3.UP, origin + Vector3.UP * height_of(here["room"]))
+	var run: Dictionary = here["run"]
 	var at: Vector3 = here["at"]
-	var across := (RIM - absf(at.x)) / LIP
-	var near := (at.z - TRAY_FROM) / TRAY_RAMP
-	var far: float = (here["run"]["long"] - TRAY_FROM - at.z) / TRAY_RAMP
-	var least := minf(across, minf(near, far))
-	if least <= 0.0:
-		return level
-	if least >= 1.0:
-		return Plane(Vector3.UP, HUB - Vector3.UP * DEEP)
-	# On one of the slopes that lead down into the water.
-	var fall := Vector3(-signf(at.x) * DEEP / LIP, 0, 0)
-	if near <= across and near <= far:
-		fall = Vector3(0, 0, DEEP / TRAY_RAMP)
-	elif far <= across:
-		fall = Vector3(0, 0, -DEEP / TRAY_RAMP)
-	var frame := frame_of(here["run"])
-	return Plane(frame.basis * (fall + Vector3.UP).normalized(), HUB + frame * Vector3(at.x, -DEEP * least, at.z))
+	var frame: Transform3D = run["frame"]
+	var least := -1.0
+	var fall := Vector3.ZERO
+	if run["trough"]:
+		var across := (RIM - absf(at.x)) / LIP
+		var near := (at.z - TRAY_FROM) / TRAY_RAMP
+		var far: float = (run["long"] - TRAY_FROM - at.z) / TRAY_RAMP
+		least = minf(across, minf(near, far))
+		if least > 0.0 and least < 1.0:
+			# On one of the slopes that lead down into the water.
+			fall = Vector3(-signf(at.x) / LIP, 0, 0)
+			if near <= across and near <= far:
+				fall = Vector3(0, 0, 1.0 / TRAY_RAMP)
+			elif far <= across:
+				fall = Vector3(0, 0, -1.0 / TRAY_RAMP)
+	var y := -DEEP * clampf(least, 0.0, 1.0)
+	# Two ways along the floor, which goes down by `fall`.
+	var ahead := frame.basis * Vector3(0, -DEEP * fall.z, 1)
+	var aside := frame.basis * Vector3(1, -DEEP * fall.x, 0)
+	return Plane(ahead.cross(aside).normalized(), origin + frame * Vector3(at.x, y, at.z))
 
 
 # Zombies
 
-## Where they lie in the dark stretches: [tunnel, metres along, side, yaw degrees].
-const BEDS: Array[Array] = [
-	[2, 15.0, 1.0, 20.0], [2, 34.0, -1.0, 200.0], [4, 20.0, -1.0, 70.0], [6, 24.0, 1.0, 310.0],
-	[9, 22.0, -1.0, 140.0], [10, 16.0, 1.0, 250.0], [10, 36.0, -1.0, 30.0], [11, 26.0, 1.0, 180.0],
-]
-
-
 static func bed_of(k: int) -> Transform3D:
-	var bed := BEDS[k]
-	var frame := frame_of(runs()[bed[0]])
-	return Transform3D(Basis(Vector3.UP, deg_to_rad(bed[3])), HUB + frame * Vector3(bed[2] * 1.9, 0.03, bed[1]))
+	var bed := Plan.BEDS[k]
+	var run := run_between(bed[0], bed[1])
+	var origin: Vector3 = _areas[run["area"]]["origin"]
+	return Transform3D(Basis(Vector3.UP, deg_to_rad(bed[4])), origin + run["frame"] * Vector3(bed[3] * (float(run["half"]) - 0.7), 0.03, bed[2]))
 
 
-## Where they may walk: one mesh whose parts share their corners, so nothing has to be joined.
-static func walkways() -> NavigationMesh:
-	const EDGE := 2.0
+## Where they may walk in one area: one mesh whose parts share their corners, so nothing has to be
+## joined. In the area's space.
+static func walkways(area: StringName) -> NavigationMesh:
+	const WIDE := 2.0
+	const SLIM := 0.9
 	const OFF := 0.6
 	var spots := PackedVector3Array()
 	var known: Dictionary[Vector2i, int] = {}
 	var mesh := NavigationMesh.new()
-	var rects: Array[Rect2] = []
-	for id in ROOMS:
-		var at: Vector2 = ROOMS[id]["at"]
-		var far: float = float(ROOMS[id]["half"]) - OFF
-		var stops: Array[float] = [-far, -EDGE, EDGE, far]
-		for i in 3:
-			for j in 3:
-				rects.append(Rect2(at + Vector2(stops[i], stops[j]), Vector2(stops[i + 1] - stops[i], stops[j + 1] - stops[j])))
-	for run in runs():
-		var side: Vector2 = (run["way"] as Vector2).orthogonal().abs() * EDGE
-		rects.append(Rect2(run["a"] - run["way"] * OFF - side, Vector2.ZERO).expand(run["b"] + run["way"] * OFF + side))
 	var polygons: Array[PackedInt32Array] = []
-	for rect in rects:
+	var lay := func(corners: Array[Vector3]) -> void:
 		var polygon := PackedInt32Array()
-		for corner: Vector2 in [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]:
-			var key := Vector2i((corner * 100.0).round())
+		for corner in corners:
+			var key := Vector2i(roundi(corner.x * 100.0), roundi(corner.z * 100.0))
 			if not known.has(key):
 				known[key] = spots.size()
-				spots.append(Vector3(key.x * 0.01, 0, key.y * 0.01))
+				spots.append(Vector3(key.x * 0.01, corner.y, key.y * 0.01))
 			polygon.append(known[key])
 		polygons.append(polygon)
+	for id: StringName in areas()[area]["rooms"]:
+		var mid := middle_of(id)
+		var far: float = float(Plan.ROOMS[id]["half"]) - OFF
+		var stops: Array[float] = [-far]
+		for stop: float in [-WIDE, -SLIM, SLIM, WIDE]:
+			if absf(stop) < far - 0.3:
+				stops.append(stop)
+		stops.append(far)
+		for i in stops.size() - 1:
+			for j in stops.size() - 1:
+				lay.call([mid + Vector3(stops[i], 0, stops[j]), mid + Vector3(stops[i + 1], 0, stops[j]), mid + Vector3(stops[i + 1], 0, stops[j + 1]), mid + Vector3(stops[i], 0, stops[j + 1])] as Array[Vector3])
+	for run: Dictionary in areas()[area]["runs"]:
+		var frame: Transform3D = run["frame"]
+		var long: float = run["long"]
+		var from := -OFF if run["from"] != &"" else 0.0
+		var to := long + OFF if run["to"] != &"" else long
+		var stops: Array[float] = [-SLIM, SLIM]
+		if float(run["half"]) > WIDE:
+			stops = [-WIDE, -SLIM, SLIM, WIDE]
+		elif float(run["half"]) < 1.2:
+			stops = [-SLIM, SLIM]
+		for k in stops.size() - 1:
+			var corners: Array[Vector3] = []
+			for spot: Vector2 in [Vector2(stops[k], from), Vector2(stops[k + 1], from), Vector2(stops[k + 1], to), Vector2(stops[k], to)]:
+				var at := frame * Vector3(spot.x, 0, clampf(spot.y, 0.0, long))
+				corners.append(at + Vector3(run["way"].x, 0, run["way"].y) * (spot.y - clampf(spot.y, 0.0, long)))
+			lay.call(corners)
 	mesh.vertices = spots
 	for polygon in polygons:
 		mesh.add_polygon(polygon)
@@ -353,21 +525,21 @@ static func walkways() -> NavigationMesh:
 
 # Things to search
 
-## [kind, room or tunnel, x, z, yaw degrees]. A crate stands in a chamber, x and z from its
-## middle; a locker stands in a tunnel's niche, which is the number that x gives.
-const CACHES: Array[Array] = [
-	[&"crate", &"central", -5.6, -5.6, 45.0], [&"crate", &"north", 4.7, 4.7, 225.0], [&"crate", &"overflow", 4.7, 4.7, 225.0],
-	[&"crate", &"east", 4.7, -4.7, 315.0], [&"crate", &"kelp_bay_port", -3.7, -3.7, 45.0], [&"crate", &"timber_lodge", 3.7, 3.7, 225.0],
-	[&"locker", 0, 0, 0, 0.0], [&"locker", 2, 0, 0, 0.0], [&"locker", 5, 0, 0, 0.0], [&"locker", 8, 0, 0, 0.0], [&"locker", 10, 0, 0, 0.0],
-]
-
-
-## In the network's space.
+## In its area's space.
 static func cache_at(k: int) -> Transform3D:
-	var row := CACHES[k]
+	var row := Plan.CACHES[k]
 	if row[0] == &"crate":
-		var at: Vector2 = ROOMS[row[1]]["at"]
-		return Transform3D(Basis(Vector3.UP, deg_to_rad(row[4])), Vector3(at.x + row[2], 0, at.y + row[3]))
-	var run := runs()[row[1]]
-	var niche: Array = run["niches"][row[2]]
-	return frame_of(run) * Transform3D(Basis(Vector3.UP, -PI * 0.5 * niche[1]), Vector3(niche[1] * (HALF + NICHE.z - 0.3), 0, niche[0]))
+		return Transform3D(Basis(Vector3.UP, deg_to_rad(row[4])), middle_of(row[1]) + Vector3(row[2], 0, row[3]))
+	var run := run_between(row[1], row[2])
+	var niche: Array = run["niches"][0]
+	return level_in(run, Vector3(niche[1] * (float(run["half"]) + NICHE.z - 0.3), 0, niche[0]), -PI * 0.5 * niche[1])
+
+
+static func cache_area(k: int) -> StringName:
+	return area_of(Plan.CACHES[k][1])
+
+
+## Something that stands upright in a tunnel, sloping or not, in its area's space.
+static func level_in(run: Dictionary, at: Vector3, yaw := 0.0) -> Transform3D:
+	var way: Vector2 = run["way"]
+	return Transform3D(Basis(Vector3.UP, atan2(way.x, way.y) + yaw), run["frame"] * at)

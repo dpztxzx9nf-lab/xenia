@@ -40,7 +40,7 @@ static func plan_of(what: StringName) -> Dictionary:
 		&"cove_pub": return _plan([[&"pantry", Vector3(-7.8, 0, -6.4), 0.0], [&"cooler", Vector3(-5.8, 0, -6.33), 0.0], [&"supply_crate", Vector3(-3.2, 0, -6.25), 0.0], [&"armory_case", Vector3(8.3, 0, -5.4), -90.0]],
 			[[&"round_table", Vector3(-5.6, 0, 3.8), 0.0, NONE, OAK], [&"chair", Vector3(-5.6, 0, 5.0), 180.0, NONE, OAK], [&"chair", Vector3(-4.5, 0, 3.5), -80.0, NONE, OAK],
 				[&"round_table", Vector3(4.2, 0, 3.8), 0.0, NONE, OAK], [&"chair", Vector3(3.0, 0, 3.6), 90.0, NONE, OAK], [&"chair", Vector3(5.3, 0, 4.2), -90.0, NONE, OAK],
-				[&"round_table", Vector3(6.4, 0, 0.4), 0.0, NONE, OAK], [&"chair", Vector3(6.4, 0, 1.5), 180.0, NONE, OAK],
+				[&"round_table", Vector3(4.9, 0, -0.6), 0.0, NONE, OAK], [&"chair", Vector3(4.9, 0, 0.5), 180.0, NONE, OAK],
 				[&"stool", Vector3(-5.6, 0, 0.4), 0.0, NONE, OAK], [&"stool", Vector3(-3.6, 0, 0.5), 0.0, NONE, OAK], [&"stool", Vector3(-1.2, 0, 0.4), 0.0, NONE, OAK]],
 			City._circuit(AABB(Vector3(-9, -0.4, -7), Vector3(18, 4.2, 14)), [Vector3(-5.0, 3.64, 3.4), Vector3(4.4, 3.64, 3.4), Vector3(-4.6, 3.64, -4.8), Vector3(4.4, 3.64, -4.8)], [[Vector3(1.3, 1.25, 6.7), 180.0]], Fixture.WARM, 9.0, 1.2))
 		&"cove_market": return _plan([[&"cooler", Vector3(-9.6, 0, -6.33), 0.0], [&"cooler", Vector3(-7.6, 0, -6.33), 0.0], [&"supply_crate", Vector3(-3.6, 0, -6.25), 0.0], [&"parts_crate", Vector3(1.0, 0, -6.35), 0.0], [&"gear_locker", Vector3(11.4, 0, -5.2), -90.0]],

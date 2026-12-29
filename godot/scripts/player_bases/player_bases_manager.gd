@@ -30,6 +30,8 @@ const ROAD_CLEAR := 1.5
 const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls.
 const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
 const TELL_EVERY := 0.25
+const STRIKES_EVERY := 0.1
+const AWAY_LINES := 3  # Of what happened while the owner was away.
 const PARKED_CLEAR := 2.5  # Metres outside the walls that vehicles must keep from a new place.
 const STEP_BACK := 3.4  # From the core to where its owner stands once the base has come to them.
 const GOOD := UiKit.GOOD
@@ -69,6 +71,11 @@ var _next_ask := 1
 var _crowded := false
 var _way_asked := []
 var _way_told := ""
+var _heard_away: Array[int] = [0, 0, 0, 0]  # The last absence this base was told of: its number, how far on it was, and the cash and scrap lost by then.
+var _strike_wait := 0.0
+var _purses: Dictionary[int, Dictionary] = {}
+var _raid_told := -INF
+var _hint_wait := 0.0
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -484,6 +491,7 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 	for part: String in wear.keys():
 		if part.begins_with("w") if kind == "walls" else part == "b%d" % bay:
 			wear.erase(part)
+	_shut_vault()
 	_raise()
 	save_state()
 
@@ -508,12 +516,29 @@ func _mended(part: String) -> void:
 		wear = {}
 	else:
 		wear.erase(part)
+	_shut_vault()
 	_show_wear(wear)
 	save_state()
 
 
+## Once the vault holds again, what lay in front of it is back inside.
+func _shut_vault() -> void:
+	if works("vault") or tier_of("vault") == 0:
+		loose = Vector2i.ZERO
+
+
+## Money out of the vault that its owner does not get. Returns what was really taken.
+func lose_vault(cash: int, scrap: int) -> Vector2i:
+	var lost := Vector2i(clampi(cash, 0, stash_cash), clampi(scrap, 0, stash_scrap))
+	stash_cash -= lost.x
+	stash_scrap -= lost.y
+	save_state()
+	return lost
+
+
 ## What infected have done to this base, as the game that runs them says: [part, how hard].
-func suffer(rows: Array) -> void:
+## `by` is the name of the player who did it, or "" for infected.
+func suffer(rows: Array, by := "") -> void:
 	if not _planted:
 		return
 	var was := wear.duplicate()
@@ -526,7 +551,10 @@ func suffer(rows: Array) -> void:
 			continue
 		wear[part] = clampf(float(wear.get(part, 0.0)) + clampf(float(row[1]), 0.0, 400.0) * Catalog.BITE / whole * 100.0, 0.0, 100.0)
 		if stage_of(part) == 2:
-			_tell_broken(part)
+			_tell_broken(part, by)
+			if part.begins_with("b") and bay_of(int(part)).get("kind") == "vault":
+				loose = Vector2i(floori(stash_cash * Rules.SPILLS), floori(stash_scrap * Rules.SPILLS))
+				save_state()
 	if wear == was:
 		return
 	_show_wear(was)
@@ -539,7 +567,10 @@ func _station_hp(bay: int) -> float:
 	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
 
 
-func _tell_broken(part: String) -> void:
+func _tell_broken(part: String, by := "") -> void:
+	if by != "":
+		prompt.toast("%s broke your %s" % [by, part_title(part).to_lower()], BAD)
+		return
 	var kind := "gate" if part == "w%d" % Catalog.GATE else "wall" if part.begins_with("w") else String(bay_of(int(part))["kind"])
 	prompt.toast({
 		"gate": "They broke down your gate", "wall": "They broke through your wall",
@@ -645,6 +676,8 @@ func save_state() -> void:
 		"crew": crew,
 		"wear": _packed_wear(),
 		"shut_down": shut_down,
+		"loose": [loose.x, loose.y],
+		"away": _heard_away,
 	})
 
 
@@ -670,6 +703,12 @@ func load_state() -> void:
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	shut_down = data.get("shut_down") == true
+	_heard_away = [0, 0, 0, 0]
+	if data.get("away") is Array and (data["away"] as Array).size() == 4 and (data["away"] as Array).all(ClanPass.number):
+		_heard_away.assign((data["away"] as Array).map(func(each: Variant) -> int: return int(each)))
+	loose = Vector2i.ZERO
+	if data.get("loose") is Array and (data["loose"] as Array).size() == 2 and (data["loose"] as Array).all(ClanPass.number):
+		loose = Vector2i(clampi(int(data["loose"][0]), 0, stash_cash), clampi(int(data["loose"][1]), 0, stash_scrap))
 	wear = {}
 	if data.get("wear") is Dictionary:
 		for part: Variant in data["wear"]:
@@ -775,7 +814,7 @@ func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool
 			if pressed:
 				builder.show_builder(base)
 				prompt.offer("", "")
-		elif mine or base.clan_tag == "" or not base.shared:
+		elif mine or base.clan_tag == "" or not base.shared or base.is_absent():
 			prompt.offer(key, "Compound held by %s" % base.owner_id)
 		else:
 			prompt.offer(key, "Ask %s to Join [%s]" % [base.owner_id, base.clan_tag])
@@ -784,7 +823,7 @@ func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool
 				prompt.toast("Asked %s. They can let you in at a Base Core" % base.owner_id, AMBER)
 		return true
 	if not mine and not allowed:
-		return false
+		return _offer_loot(base, here, key, pressed)
 	if _offer_repair(base, here, key, pressed):
 		return true
 	var used: String = base._station_near(here)
@@ -797,6 +836,19 @@ func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool
 			base.toggle_gate()
 		return true
 	return false
+
+
+## Somebody else's vault, broken open: what fell out is anybody's.
+func _offer_loot(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
+	if base._station_near(here) != "vault":
+		return false
+	if base.works("vault") or base.loose == Vector2i.ZERO:
+		prompt.say("%s's Vault" % base.owner_id, LootHud.GOLD, "Break it open to get at what is inside" if base.works("vault") else "Nothing left here")
+		return true
+	prompt.offer(key, "Hold to Take $%d and %d Scrap" % [base.loose.x, base.loose.y], LootHud.GOLD, "From %s's vault" % base.owner_id)
+	if _hold(pressed) == &"held":
+		base.loot()
+	return true
 
 
 ## True at something broken, or at a wall that has taken a beating.
@@ -1115,7 +1167,7 @@ func pack() -> Dictionary:
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
 		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "crew": crew,
-		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(),
+		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y],
 	})
 
 
@@ -1145,6 +1197,14 @@ func mates() -> Array[String]:
 	return found
 
 
+## Whether somebody is in a clan with this player, as far as this game knows.
+func is_mate(id: int) -> bool:
+	var uid := String(guests[id].row["uid"]) if guests.has(id) else ""
+	if uid == "" and _world and _world.get("matches"):
+		uid = _world.matches.uid_of(id)
+	return uid != "" and uid in mates()
+
+
 ## Ask the owner of a base for something. What was paid for it comes back if they say no.
 func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0) -> void:
 	var number := _next_ask
@@ -1171,11 +1231,108 @@ func accept(from: int, data: Dictionary) -> void:
 				_send_to(from, _answer(from, uid, data))
 		"answer":
 			_hear_answer(from, data)
+		"strike":
+			_hear_strike(from, data)
+		"raid":
+			if Net.using_dedicated:
+				_warn_of_raid(ClanPass.clean_name(data.get("name")))
+		"away":
+			if Net.using_dedicated:
+				_hear_away(data)
 		"attacks", "bites", "due":
 			watch.accept(from, data)
 
 
+## Somebody hits this base. Only on the relay does that come straight here: the dedicated server
+## checks it by itself and says what was hit.
+func _hear_strike(from: int, data: Dictionary) -> void:
+	var uid := ClanPass.uid_of(data.get("k"))
+	var body: Variant = _world.remotes.get(from) if _world else null
+	if Net.using_dedicated or not _planted or uid == "" or not is_instance_valid(body) or body.is_down() or data.get("rows") is not Array:
+		return
+	var row := pack()
+	if not Rules.raidable(row) or Rules.lets_in(row, uid) or _zone.to_local(body.global_position).distance_to(_at) > Rules.STRIKE_REACH:
+		return
+	var purse: Dictionary = _purses.get_or_add(from, {})
+	var landed: Array = []
+	for each: Variant in (data["rows"] as Array).slice(0, 12):
+		if each is not Array or (each as Array).size() != 3 or not Catalog.is_part(each[0]) or not ClanPass.number(each[1]) or not ClanPass.number(each[2]):
+			continue
+		if stage_of(each[0]) == 2 or part_hp(each[0]) <= 0.0:
+			continue
+		var given := Rules.allow(purse, float(each[1]), int(each[2]) == 1, Time.get_ticks_msec() / 1000.0)
+		if given > 0.0:
+			landed.append([each[0], given / Catalog.BITE])
+	if not landed.is_empty():
+		var title: String = _world._survivor_name(from)
+		_warn_of_raid(title)
+		suffer(landed, title)
+
+
+func _warn_of_raid(by: String) -> void:
+	var clock := Time.get_ticks_msec() / 1000.0
+	if clock - _raid_told < 20.0:
+		return
+	_raid_told = clock
+	watch.hud.announce("YOUR BASE IS BEING RAIDED", "%s is breaking in" % by, "wave")
+	if not WorldSfx.silent:
+		WorldSfx.play_made(watch.Sounds.cue("alarm"), _player.global_position, 0.0, 90.0, 14.0)
+
+
+## What happened here while this player was out of the world. It is written down once, whatever
+## the server says how often.
+func _hear_away(data: Dictionary) -> void:
+	if not ClanPass.number(data.get("n")) or not ClanPass.number(data.get("rev")):
+		return
+	var number := int(data["n"])
+	var rev := int(data["rev"])
+	var again := number == _heard_away[0]
+	if _planted and (not again or rev > _heard_away[1]):
+		var told := Rules.clean(pack().merged({"wear": data.get("wear"), "loose": data.get("loose"), "gate_locked": data.get("gate") == true}, true))
+		var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
+		var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
+		wear = told["wear"]
+		gate_locked = told["gate_locked"]
+		# The server counts on until it hears that this was written down, so only what is new is lost.
+		var paid := Vector2i(_heard_away[2], _heard_away[3]) if again else Vector2i.ZERO
+		_heard_away = [number, rev, cash, scrap]
+		var lost := lose_vault(cash - paid.x, scrap - paid.y)
+		loose = Vector2i(clampi(told["loose"][0], 0, stash_cash), clampi(told["loose"][1], 0, stash_scrap))
+		_shut_vault()
+		_raise()
+		save_state()
+		_tell_away(data.get("news"), lost)
+	_told = ""
+	_send({"do": "heard", "n": number, "rev": rev})
+
+
+func _tell_away(news: Variant, lost: Vector2i) -> void:
+	var lines: Array[String] = []
+	for line: Variant in news if news is Array else []:
+		if line is not Array or (line as Array).size() != 4 or line[0] is not String or lines.size() >= AWAY_LINES:
+			continue
+		var who := ClanPass.clean_name(line[1]) if line[1] is String and line[1] != "" else "Infected"
+		match line[0]:
+			"broke":
+				lines.append("%s broke in" % who)
+			"took":
+				lines.append("%s emptied the vault" % who)
+			"mended":
+				lines.append("%s made repairs" % who)
+	if lost != Vector2i.ZERO:
+		lines.append("$%d and %d scrap gone" % [lost.x, lost.y])
+	if not lines.is_empty():
+		watch.hud.announce("WHILE YOU WERE AWAY", "   ·   ".join(lines), "wave" if lost != Vector2i.ZERO else "reset")
+
+
+func say_nothing_to_raid(base: Node3D) -> void:
+	if _hint_wait <= 0.0:
+		_hint_wait = 6.0
+		prompt.toast("%s has no vault yet. There is nothing to raid" % base.owner_id, AMBER)
+
+
 func _tick_shared(delta: float) -> void:
+	_hint_wait -= delta
 	if _me != Net.local_id or not _shares():
 		for peer: int in guests.keys():
 			_forget_guest(peer)
@@ -1186,15 +1343,22 @@ func _tick_shared(delta: float) -> void:
 			_send({"do": "hello", "k": ClanPass.secret()} if Net.using_dedicated else {"do": "hello"})
 	if not _shares():
 		return
+	_strike_wait -= delta
+	var strikes := _strike_wait <= 0.0
+	if strikes:
+		_strike_wait = STRIKES_EVERY
 	for peer: int in guests.keys():
-		if not Net.peers.has(peer):
+		if not _is_here(peer):
 			_forget_guest(peer)
 		else:
+			guests[peer].mind_distance()
+			if strikes:
+				guests[peer].send_blows()
 			guests[peer]._cull()
 			guests[peer]._smoke(delta)
 			guests[peer]._aim(delta, _world.get("_zombies") if _world else null)
 	for number: int in _asked.keys():
-		if not Net.peers.has(_asked[number]["peer"]):
+		if not _is_here(_asked[number]["peer"]):
 			_refund(_asked[number]["cash"], _asked[number]["scrap"])
 			_asked.erase(number)
 	for uid: String in wishes.keys():
@@ -1211,6 +1375,11 @@ func _tick_shared(delta: float) -> void:
 	_told = words
 	_settle_guests()
 	_send({"do": "row", "row": row} if words != "" else {"do": "gone"})
+
+
+## Whoever has the say in a base: its owner, or for those below zero the server.
+func _is_here(peer: int) -> bool:
+	return peer < 0 and Net.using_dedicated or Net.peers.has(peer)
 
 
 func _follow_guest(peer: int, row: Dictionary) -> void:
@@ -1285,6 +1454,16 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 			wishes[uid] = {"name": title, "peer": from}
 			reply["ok"] = true
 		return reply
+	if what == "loot":
+		if works("vault") or loose == Vector2i.ZERO or not _stands_at_vault(from):
+			reply["why"] = "Nothing left here"
+			return reply
+		var taken := lose_vault(loose.x, loose.y)
+		loose = Vector2i.ZERO
+		save_state()
+		reply.merge({"ok": true, "cash": taken.x, "scrap": taken.y}, true)
+		prompt.toast("%s took $%d and %d scrap from your vault" % [title, taken.x, taken.y], BAD)
+		return reply
 	if not shared or not crew.has(uid):
 		reply["why"] = "You are not in this clan"
 		return reply
@@ -1346,6 +1525,11 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 	return reply
 
 
+func _stands_at_vault(who: int) -> bool:
+	var body: Variant = _world.remotes.get(who) if _world else null
+	return is_instance_valid(body) and tier_of("vault") > 0 and _zone.to_local(body.global_position).distance_to(bay_spot(_bay_with("vault"))) < Catalog.STATION_REACH + 3.0
+
+
 func _hear_answer(from: int, data: Dictionary) -> void:
 	var number := int(data["n"]) if ClanPass.number(data.get("n")) else 0
 	var asked: Dictionary = _asked.get(number, {})
@@ -1356,8 +1540,10 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
-		"take":
+		"take", "loot":
 			_refund(cash, scrap)
+			if asked["what"] == "loot" and ok:
+				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
 		"put":
 			_refund(asked["cash"] - mini(cash, asked["cash"]), asked["scrap"] - mini(scrap, asked["scrap"]))
 		"mend":

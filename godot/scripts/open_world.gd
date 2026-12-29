@@ -211,6 +211,7 @@ var salvage_eye: SalvageEye
 var player_bases: Node3D
 var holdouts: Node3D
 var matches: Node3D
+var fights: Node
 var _key_users: Array[Node] = []
 var _had_screen := false
 var raids: Node
@@ -545,6 +546,8 @@ func _furnish() -> void:
 	add_child(holdouts)
 	matches = preload("res://scripts/matches/matches_manager.gd").boot(self, zone, player)
 	add_child(matches)
+	fights = preload("res://scripts/coop/open_fights.gd").boot(self, player)
+	add_child(fights)
 	aircraft = Aircraft.new()
 	aircraft.setup(self, zone, player)
 	add_child(aircraft)
@@ -1506,6 +1509,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				callouts.accept(packet)
 		"ow_base", "ow_pack", "ow_hold", "ow_duel":
 			_hear_shared(from, data)
+		"ow_fight":
+			if fights:
+				fights.accept(from, data)
 		"fort_hello":
 			if forts and is_keeper and not Net.using_dedicated:
 				Net.send_to(from, {"t": "fort_all", "op": "fort_all", "rows": forts.pack_all()})
@@ -2722,6 +2728,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				var left := float(data.get("health", player.health))
 				if data.has("shield"):
 					player.world_shield = maxf(0.0, float(data.get("shield", 0.0)))
+				if data.has("at"):
+					player.note_attacker(WorldNet.vec3(data["at"]) - _frame)
 				if left > 0.0:
 					_follow_health(left, false)
 		"drop":

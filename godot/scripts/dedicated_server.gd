@@ -780,9 +780,15 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
 		var soaked := minf(left, shield)
 		rec["shield"] = shield - soaked
 		left -= soaked
+	# Only armor that this server handed out, at the stand in somebody's home.
+	var plate := minf(left, float(rec.get("armor", 0.0)))
+	rec["armor"] = float(rec.get("armor", 0.0)) - plate
+	left -= plate
 	rec["health"] = maxf(float(rec["health"]) - left, 0.0)
 	rec["hurt_age"] = 0.0
 	var words := {"op": "hurt", "health": rec["health"], "shield": rec.get("shield", 0.0), "tick": _tick}
+	if plate > 0.0:
+		words["plate"] = plate
 	if not by.is_empty():
 		words["at"] = WorldNet.pack_vec3(by["body"].global_position)
 	_link.send_to(rec["peer"], words, true)
@@ -1152,6 +1158,7 @@ func _respawn_player(rec: Dictionary) -> void:
 	rec["downed"] = false
 	rec["health"] = 100.0
 	rec["shield"] = 0.0
+	rec["armor"] = 0.0
 	var body: Node3D = rec["body"]
 	body.global_position = _spawn_point(rec)
 	rec["last_pose"] = body.global_position

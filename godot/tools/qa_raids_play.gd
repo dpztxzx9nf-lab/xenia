@@ -110,6 +110,18 @@ func _get_up() -> void:
 	p.player.respawn()
 	await wait_for(func() -> bool: return not p.player.dying, 12.0)
 	ok("and up again", not p.player.dying)
+	if _server:
+		var mine: Dictionary = _server._by_id[Net.local_id]
+		mine["armor"] = 100.0
+		p.player.armor = 100.0
+		_server.hurt_player(mine, 30.0)
+		await ticks(20)
+		ok("armor from the stand takes a hit here and on the server", is_equal_approx(p.player.armor, 70.0) and p.player.health == 100.0 and mine["health"] == 100.0, [p.player.armor, p.player.health])
+		p._on_dedicated_event({"op": "hurt", "tick": 1, "health": 5.0, "shield": 0.0, "plate": 10.0})
+		ok("what it took counts even when it is told late", is_equal_approx(p.player.armor, 60.0) and p.player.health == 100.0, [p.player.armor, p.player.health])
+		_server.hurt_player(mine, 90.0)
+		await ticks(30)
+		ok("and the rest goes through", p.player.armor == 0.0 and absf(p.player.health - mine["health"]) < 0.6 and mine["health"] < 100.0, [p.player.armor, p.player.health, mine["health"]])
 	p.player.equip_weapon("m4")
 	await ticks(10)
 
@@ -129,7 +141,7 @@ func _raided() -> void:
 	bases.stash_cash = 300
 	bases.stash_scrap = 40
 	bases.save_state()
-	friend.at = bases._at + Vector3(0, 0, 9)
+	friend.at = bases.bay_spot(0) + Vector3(0, 0, -2.5)
 	await ticks(30)
 	for i in 120:
 		tell("ow_base", {"do": "strike", "k": "f".repeat(48), "rows": [["b0", 50.0, 0]]})

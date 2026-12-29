@@ -1005,6 +1005,7 @@ static func picnic_table(b: PoiBuilder, x: float, z: float, y := 0.0) -> void:
 static func counter(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0, tint := P.TEAL) -> void:
 	b.push(x, 0, z, yaw)
 	var was := b.use(Tier.DETAIL)
+	b.shaded(false)
 	b.block(Vector3(0, 0.54, -0.02), Vector3(wide, 0.92, 0.59), tint)
 	b.box(Vector3(0, 0.05, -0.05), Vector3(wide - 0.06, 0.1, 0.5), P.CHARCOAL)
 	# Framed panels along the front, and a top with a rounded lip.
@@ -1015,6 +1016,7 @@ static func counter(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0, 
 		b.box(Vector3((float(k) / panels - 0.5) * (wide - 0.1), 0.545, 0.29), Vector3(0.1, 0.63, 0.05), tint.darkened(0.14))
 	b.box(Vector3(0, 1.035, 0), Vector3(wide + 0.12, 0.07, 0.8), P.CREAM)
 	b.pipe(Vector3(-wide * 0.5 - 0.06, 1.035, 0.4), Vector3(wide * 0.5 + 0.06, 1.035, 0.4), 0.035, P.CREAM, 8)
+	b.shaded(true)
 	b.use(was)
 	b.pop()
 
@@ -1022,6 +1024,7 @@ static func counter(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0, 
 static func shelves(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0) -> void:
 	b.push(x, 0, z, yaw)
 	var was := b.use(Tier.DETAIL)
+	b.shaded(false)
 	b.solid_box(Vector3(0, 0.9, 0), Vector3(wide, 1.8, 0.5))
 	b.box(Vector3(0, 0.95, -0.22), Vector3(wide, 1.7, 0.04), P.CREAM)
 	b.box(Vector3(0, 0.05, 0.0), Vector3(wide - 0.04, 0.1, 0.46), P.CHARCOAL)
@@ -1044,6 +1047,7 @@ static func shelves(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0) 
 				at += 0.45
 				continue
 			at = _goods(b, Vector3(at, y + 0.018, 0.1), kind, tint, 2 + posmod(dice, 3), dice, wide * 0.5 - 0.1)
+	b.shaded(true)
 	b.use(was)
 	b.pop()
 

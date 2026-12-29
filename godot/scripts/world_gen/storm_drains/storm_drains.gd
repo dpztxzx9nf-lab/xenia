@@ -7,6 +7,7 @@ extends Node3D
 ## crates and lamps do elsewhere. The infected belong to whoever runs the world. This node lies
 ## over the zone.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
@@ -21,7 +22,6 @@ const Ladder := preload("res://scripts/world_gen/storm_drains/drain_ladder.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const TINT := Color("5FC7C0")
-const SEARCH_REACH := 1.9
 const FOUND_AT := 14.0
 const CASH := Vector2i(35, 90)
 const SCRAP := Vector2i(8, 22)
@@ -206,19 +206,31 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if not free or _player.traversal != null or not Sites.inside(spot):
 		hud.offer("", "")
 		return
-	var cache := _cache_near(spot)
-	if cache:
+	var look := Aim.new(_player)
+	for each in view.caches:
+		if not each.looted:
+			look.thing(each, each)
+	if _under != &"":
+		for each in view.areas[_under].ladders:
+			each.weigh(look, _player)
+	var aimed: Variant = look.take()
+	if aimed is Cache:
+		var cache: Cache = aimed
 		hud.offer(key, "Search " + cache.title(), Pickup.Rarity.color_of(1))
 		if pressed:
 			hud.offer("", "")
 			search(cache)
 		return
-	var ladder := _ladder_near()
+	var ladder: Ladder = aimed
+	for each: Ladder in view.areas[_under].ladders if _under != &"" else []:
+		if each.try_walk_up(_player):
+			ladder = each
+			pressed = true
 	if ladder == null:
 		hud.offer("", "")
 		return
 	hud.offer(key, "Climb to " + String(Sites.ways()[ladder.number]["name"]), TINT)
-	if pressed or ladder.try_walk_up(_player):
+	if pressed:
 		hud.offer("", "")
 		use(ladder.number)
 
@@ -232,26 +244,6 @@ func ladder_of(i: int) -> Ladder:
 	for ladder in view.areas[Sites.ways()[i]["area"]].ladders:
 		if ladder.number == i:
 			return ladder
-	return null
-
-
-func _ladder_near() -> Ladder:
-	var best: Ladder = null
-	var best_gap := INF
-	if _under == &"":
-		return null
-	for ladder in view.areas[_under].ladders:
-		var gap := ladder.gap_to(_player)
-		if gap < best_gap:
-			best_gap = gap
-			best = ladder
-	return best
-
-
-func _cache_near(spot: Vector3) -> Cache:
-	for cache in view.caches:
-		if not cache.looted and _flat(view.spot_of(cache), spot) < SEARCH_REACH and absf(view.spot_of(cache).y - spot.y) < 2.0:
-			return cache
 	return null
 
 

@@ -10,6 +10,7 @@ extends Node3D
 ## Vault Hub is safe there. The vault of a player base is a third place, and the base's own: see
 ## player_bases_manager.gd. What is bought is paid with what is in reach where the player stands.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Save := preload("res://scripts/world_gen/wallet_save.gd")
 const Chips := preload("res://scripts/world_gen/wallet_chips.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -22,7 +23,6 @@ const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
-const TILL_REACH := 2.1
 const CASH_MIN := 60
 const CASH_MAX := 180
 const SAFE_MIN := 160
@@ -36,6 +36,7 @@ const SCRAP_TINT := Color("D4A054")
 
 signal earned(cash: int, scrap: int, why: String)
 
+var _askers: Array = []
 var world: Node
 var zone: Node3D
 var player: CharacterBody3D
@@ -123,10 +124,13 @@ func tick_world(delta: float) -> void:
 
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
-	if is_instance_valid(market):
-		market.tick(free, key, pressed)
-		free = free and market.offered() == ""
-	var till := _till_in_reach(zone.to_local(player.global_position)) if free and player and zone else null
+	if _askers.is_empty():
+		_askers = [market, Aim.Asker.new(_tick_tills, func() -> String: return prompt.offered())].filter(is_instance_valid)
+	Aim.choose(_askers, free and player != null and zone != null, key, pressed)
+
+
+func _tick_tills(free: bool, key: String, pressed: bool) -> void:
+	var till := _till_aimed() if free else null
 	if till == null:
 		prompt.offer("", "")
 		return
@@ -391,18 +395,12 @@ func _settle_tills() -> void:
 		till.ground(till.spot)
 
 
-func _till_in_reach(here: Vector3) -> Till:
-	var best: Till = null
-	var best_gap := TILL_REACH
+func _till_aimed() -> Till:
+	var look := Aim.new(player)
 	for till in registers:
-		if till.looted or not till.grounded:
-			continue
-		var at := zone.to_local(till.global_position)
-		var gap := Vector2(here.x - at.x, here.z - at.z).length()
-		if gap < best_gap:
-			best_gap = gap
-			best = till
-	return best
+		if not till.looted and till.grounded:
+			look.thing(till, till)
+	return look.take()
 
 
 func _raise_voices() -> void:

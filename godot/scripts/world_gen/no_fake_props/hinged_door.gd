@@ -98,6 +98,15 @@ func gap_to(at: Vector3) -> float:
 	return Vector2(maxf(absf(here.x) - size.x * 0.5, 0.0), here.z).length()
 
 
+## For aim_use.gd: a shut door is all of its frame, and an open one is its leaves where they stand.
+func weigh(look: RefCounted) -> void:
+	if state == State.SHUT:
+		look.area(self, global_transform, AABB(Vector3(-size.x * 0.5, 0.0, -0.06), Vector3(size.x, size.y, 0.12)), look.REACH, self)
+		return
+	for leaf in _leaves:
+		look.area(self, leaf.global_transform, leaf.mesh.get_aabb(), look.REACH, self)
+
+
 ## Someone here would be caught by the closing leaves.
 func is_under(at: Vector3) -> bool:
 	var here := to_local(at)

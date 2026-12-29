@@ -7,7 +7,6 @@ extends Node3D
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Meshes := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
 
-const REACH := 1.8
 const RESPAWN_SECONDS := 240.0
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.15
@@ -80,19 +79,11 @@ func _ready() -> void:
 		supplies.append(supply)
 
 
-## The nearest one within reach of the player, or null.
-func near() -> Supply:
-	var here := to_local(_player.global_position)
-	var best: Supply = null
-	var least := REACH
+## For aim_use.gd.
+func weigh(look: RefCounted) -> void:
 	for supply in supplies:
-		if not supply.waiting() or absf(supply.position.y - here.y) > 1.4:
-			continue
-		var gap := Vector2(supply.position.x - here.x, supply.position.z - here.z).length()
-		if gap < least:
-			least = gap
-			best = supply
-	return best
+		if supply.waiting():
+			look.thing(supply, supply)
 
 
 ## Set something down for good at a place in the scene: what a search turned up. It waits there

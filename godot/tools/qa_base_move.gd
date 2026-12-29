@@ -3,6 +3,7 @@ extends Node
 ## nothing about it changes.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_move.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Bases := preload("res://scripts/player_bases/player_bases_manager.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
@@ -128,6 +129,7 @@ func _start_and_cancel() -> void:
 	bases.tick(true, "E", false)
 	bases._show_preview()
 	ok("the outline shows at the new place", bases.preview.visible)
+	await Facing.about(p, "Move Your Base Here")
 	ok("and the key is offered", bases.offered().contains("Move Your Base Here"), bases.offered())
 	ok("the base is still where it was", bases.core_at().distance_to(old) < 0.1 and is_instance_valid(bases._root))
 	bases.stop_placing()

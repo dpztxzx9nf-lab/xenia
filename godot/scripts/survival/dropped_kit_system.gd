@@ -9,6 +9,7 @@ extends Node3D
 ## last word on who took a pack, so that nothing is ever taken twice: the dedicated server, or on
 ## the relay the player who runs the zombies. Only this player's own packs are kept on disk.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Pack := preload("res://scripts/survival/dropped_kit_pack.gd")
 const Save := preload("res://scripts/survival/dropped_kit_save.gd")
@@ -29,7 +30,6 @@ const LIFE_SEC := Ledger.LIFE_SEC
 const RELAY_ROOM := 3900  # Letters. The relay passes on no more than 4096.
 const PATIENCE := 2.5  # Seconds until we ask again, or give up on a world too old to answer.
 const MOST_MONEY := 10000000  # In one pack, whatever another game says is in it.
-const REACH := Pack.REACH
 const NOTICE_SEC := 6.5
 const MARK_EDGE := Vector2(130, 170)  # Inside the ring of the supply run's arrows.
 const MARK_FROM := 4.0  # Metres. Any nearer and the pack itself is in view.
@@ -723,19 +723,12 @@ func _clear_packs() -> void:
 
 
 func _near_pack() -> Pack:
-	if player == null:
-		return null
-	var best: Pack = null
-	var nearest := REACH
+	var look := Aim.new(player)
 	for id: String in _packs:
 		var pack: Pack = _packs[id]
-		if pack == null or not is_instance_valid(pack) or pack.phase == Pack.Phase.EXPIRED:
-			continue
-		var gap := pack.gap_to(player.global_position)
-		if gap <= nearest:
-			nearest = gap
-			best = pack
-	return best
+		if is_instance_valid(pack) and pack.phase != Pack.Phase.EXPIRED:
+			look.thing(pack, pack)
+	return look.take()
 
 
 func _prompt_for(pack: Pack, who: Dictionary) -> String:

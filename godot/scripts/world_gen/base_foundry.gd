@@ -14,6 +14,7 @@ extends Node3D
 ## Each player's own game keeps the foundries of the bases it holds. Friends on the relay only hear
 ## how big theirs are and whether they burn. clan_bases.gd adds this one and passes on the key.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Station := preload("res://scripts/world_gen/base_foundry_station.gd")
 const FoundryUi := preload("res://scripts/world_gen/base_foundry_ui.gd")
 const Save := preload("res://scripts/world_gen/base_foundry_save.gd")
@@ -73,7 +74,7 @@ var dice := RandomNumberGenerator.new()
 
 var _player: CharacterBody3D
 var _friends: Dictionary[int, Dictionary] = {}  # peer -> {base index: [tier, burning]}
-var _took := false
+var _took := -9  # The frame of the last press that a screen used up.
 var _save_wait := SAVE_EVERY
 var _pulse_at := 0.0
 var _say_wait := 0.0
@@ -435,16 +436,19 @@ func offered() -> String:
 	return prompt.offered()
 
 
-## Every frame. `here` is the base whose foundry is in reach and has the key, or -1.
-func tick(here: int, key: String, pressed: bool) -> void:
-	if _took:
-		_took = false  # The press that closed the screen.
+func tick(free: bool, key: String, pressed: bool) -> void:
+	if Engine.get_process_frames() - _took < 2:
 		pressed = false
 	if ui.is_open():
 		prompt.offer("", "")
 		if Boot.map_open or _player.dying or _player.in_match or not clan.is_mine(ui.base) or clan.to_local(_player.global_position).distance_to(clan.spot_of(ui.base, FRONT)) > LEAVE:
 			ui.close()
 		return
+	var look := Aim.new(_player)
+	if free:
+		for i in rows.size():
+			look.thing(i, rows[i]["node"])
+	var here: int = look.take() if look.best != null else -1
 	if here < 0:
 		prompt.offer("", "")
 	elif not clan.claimed(here):
@@ -465,7 +469,8 @@ func _input(event: InputEvent) -> void:
 		return
 	var key := event.is_action_pressed("interact") and event is not InputEventJoypadButton
 	if key or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
-		_took = key
+		if key:
+			_took = Engine.get_process_frames()
 		ui.close()
 		get_viewport().set_input_as_handled()
 

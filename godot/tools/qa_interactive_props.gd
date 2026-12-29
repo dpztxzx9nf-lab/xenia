@@ -313,6 +313,7 @@ func _check_station(station: Station) -> void:
 	p.player.velocity = Vector3.ZERO
 	await ticks(8)
 	await frames(2)
+	await look_for("] Refuel & Repair Vehicle")
 	ok("%s: a vehicle by the pump is noticed" % title, props.hud.offered().begins_with("[") and props.hud.offered().ends_with("] Refuel & Repair Vehicle"), [props.hud.offered(), car.seat_in_reach(p.player)])
 	Boot.map_open = true
 	await until(func() -> bool: return props.hud.offered() == "" and props._at_station == null, 1.0)
@@ -330,6 +331,7 @@ func _check_station(station: Station) -> void:
 	props._served.clear()
 	_wear(car)
 	await frames(4)
+	await look_for("] Refuel & Repair Vehicle")
 	ok("%s: offered at the wheel" % title, props.hud.offered().ends_with("] Refuel & Repair Vehicle"), props.hud.offered())
 	await press()
 	await until(func() -> bool: return _is_fresh(car) and not props._filling, 12.0)

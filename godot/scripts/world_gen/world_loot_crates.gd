@@ -7,6 +7,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Spots := preload("res://scripts/world_gen/loot_spots.gd")
 const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
@@ -21,9 +22,7 @@ const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.
 
 const UNSEEN := 60.0  # Metres. Nobody watches a crate fill up again.
 const RESPAWN_SECONDS := 90.0
-const OPEN_REACH := 2.3
 const TAKE_REACH := 1.05
-const SWAP_REACH := 1.7
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const HEAL := 35.0
@@ -58,6 +57,8 @@ var _light: OmniLight3D
 var _light_fade: Tween
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
+## Round a gun that hovers here, from its middle.
+const GUN_BOX := AABB(Vector3(-0.42, -0.24, -0.2), Vector3(0.84, 0.48, 0.4))
 
 
 func setup(zone: Node3D, player: CharacterBody3D) -> void:
@@ -204,23 +205,11 @@ func offered() -> String:
 
 
 func _crate_near() -> Crate:
-	var here := to_local(_player.global_position)
-	var best: Crate = null
-	var best_gap := OPEN_REACH
+	var look := Aim.new(_player)
 	for crate in crates:
-		if not crate.grounded or crate.is_open or absf(crate.position.y - here.y) > 1.3:
-			continue
-		var gap := Vector2(crate.position.x - here.x, crate.position.z - here.z).length()
-		if gap < best_gap and _in_sight(crate):
-			best_gap = gap
-			best = crate
-	return best
-
-
-## Not through a wall or a counter.
-func _in_sight(crate: Crate) -> bool:
-	var eye := _player.global_position + Vector3.UP * 1.5
-	return _clear(eye, to_global(crate.mouth()), [_player.get_rid(), crate.body.get_rid()])
+		if crate.grounded and not crate.is_open:
+			look.thing(crate, crate)
+	return look.take()
 
 
 func _clear(from: Vector3, to: Vector3, skip: Array[RID]) -> bool:
@@ -236,13 +225,11 @@ func _gap_to(pickup: Pickup) -> float:
 
 
 func _weapon_near() -> Pickup:
-	var best: Pickup = null
-	var best_gap := SWAP_REACH
+	var look := Aim.new(_player)
 	for pickup in _all_pickups():
-		if pickup.kind == Pickup.Kind.WEAPON and pickup.is_ready() and _gap_to(pickup) < best_gap:
-			best_gap = _gap_to(pickup)
-			best = pickup
-	return best
+		if pickup.kind == Pickup.Kind.WEAPON and pickup.is_ready():
+			look.area(pickup, Transform3D(Basis(Vector3.UP, pickup._facing), pickup.global_position), GUN_BOX, Aim.REACH, pickup)
+	return look.take()
 
 
 ## Everything but a swap is taken by walking up to it. Empty hands take a weapon that way too.
@@ -410,12 +397,9 @@ func take(pickup: Pickup) -> bool:
 	return true
 
 
-## A medkit or a plate within reach that the player has no use for just now, or null.
-func spare_near() -> Pickup:
-	for pickup in _all_pickups():
-		if pickup.refused and pickup.kind in [Pickup.Kind.MEDKIT, Pickup.Kind.ARMOR] and pickup.is_ready() and _gap_to(pickup) <= TAKE_REACH:
-			return pickup
-	return null
+## The medkits and plates that the player has no use for just now.
+func spares() -> Array[Pickup]:
+	return _all_pickups().filter(func(pickup: Pickup) -> bool: return pickup.refused and pickup.kind in [Pickup.Kind.MEDKIT, Pickup.Kind.ARMOR] and pickup.is_ready())
 
 
 ## Somebody else has it now, such as the player's field pack.

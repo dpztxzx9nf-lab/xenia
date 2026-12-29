@@ -11,6 +11,7 @@ extends Node3D
 ## or in the game that runs the zombies. The others follow what it tells them. Player bases are never
 ## on the network. This node lies over the zone, and transit_sites.gd says where everything is.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
 const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
@@ -21,6 +22,8 @@ const Hud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/tunnel_transit/transit_sounds.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+## From the glass to the far end of the pod, in the space of a bay.
+const DOORS := AABB(Vector3(-Sites.POD_HALF, 0.0, Sites.SCREEN - 0.15), Vector3(Sites.POD_HALF * 2.0, Sites.POD_TALL, Sites.POD + Sites.POD_LONG - Sites.SCREEN + 0.15))
 
 const RED := Color("F2776B")
 const ANSWER := 2.5  # Seconds for the desk to give somebody a place.
@@ -271,7 +274,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				_get_off()
 				_step_out()
 			return
-	var at := Sites.bay_at(_here()) if free and not busy else {}
+	var aimed := _bay_aimed() if free and not busy else {}
+	var at := aimed if not aimed.is_empty() else Sites.bay_at(_here()) if free and not busy else {}
 	if at.is_empty():
 		if free and not busy:
 			_just_in = false
@@ -302,12 +306,30 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if Desk.is_full(side):
 		hud.say("Pod to %s is full. Take the next one" % goal, tint)
 		return
+	if aimed.is_empty():
+		hud.offer("", "")
+		return
 	if not run.is_empty():
 		more = "Doors are closing" if not side.is_empty() else "Leaves now, with the pod at the other end"
 	hud.offer(key, "Board Pod: Ride to %s" % goal, tint, more)
 	if pressed:
 		hud.offer("", "")
 		board(i, in_hub)
+
+
+## The bay whose pod or doors the crosshair is on, or that the player stands in the pod of.
+func _bay_aimed() -> Dictionary:
+	var look := Aim.new(_player)
+	var here := _here()
+	var in_hub := Vaults.inside(here)
+	var below := -1 if in_hub else Sites.inside(here)
+	if not in_hub and below < 0:
+		return {}
+	for i in Sites.count():
+		if in_hub or i == below:
+			look.area({"i": i, "in_hub": in_hub}, _zone.global_transform * Sites.bay_of(i, in_hub), DOORS)
+	var found: Variant = look.take()
+	return found if found else {}
 
 
 # A ride
@@ -990,4 +1012,3 @@ func _sound(i: int, in_hub: bool, cue: String, level: float) -> void:
 	var gap := _here().distance_to(Sites.bay_of(i, in_hub).origin)
 	if gap < NEAR and (not busy or i == _stop):
 		_play(cue, level - gap * 0.7)
-

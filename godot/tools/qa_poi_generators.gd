@@ -2,6 +2,7 @@ extends Node
 ## POI power generators: grounded hubs, E to start, floodlights, bench, fuel, refuel, and sync.
 ## godot --headless --path godot res://tools/qa_poi_generators.tscn -- --no-signin --insecure --port=7796
 
+const Facing := preload("res://tools/qa_look.gd")
 const Gens := preload("res://scripts/world_gen/poi_generators.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Enet := preload("res://scripts/enet_link.gd")
@@ -90,6 +91,7 @@ func _solo() -> void:
 	p.player.global_position = p._open_ground(air + Vector3(0.4, 0.12, 0.2))
 	p.player.velocity = Vector3.ZERO
 	await ticks(8)
+	await Facing.about(p, "Start POI Generator")
 	ok("walking up shows Start POI Generator", "Start POI Generator" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(4)
@@ -102,14 +104,17 @@ func _solo() -> void:
 	p.player.global_position = p._open_ground(bench + Vector3(0.3, 0.12, 0.2))
 	p.player.velocity = Vector3.ZERO
 	await ticks(8)
+	await Facing.about(p, "Resupply Ammo")
 	ok("the powered bench offers resupply", "Resupply Ammo" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(3)
 	ok("the bench restores health", p.player.health >= p.player.max_health - 0.1, p.player.health)
-	p.poi_gens.tick_fuel(1.4)
-	p.poi_gens.present(0.0)
 	p.player.global_position = p._open_ground(air + Vector3(0.4, 0.12, 0.2))
 	await ticks(6)
+	await Facing.at(p, p.poi_gens.views[1].get_node(^"Generator"))
+	p.poi_gens.tick_fuel(maxf(p.poi_gens.fuel_of(1) - 0.7, 0.0))
+	p.poi_gens.present(0.0)
+	await ticks(4)
 	ok("a low tank asks to be refuelled", "Refuel Generator" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(3)
@@ -118,9 +123,32 @@ func _solo() -> void:
 	p.poi_gens.present(0.0)
 	await ticks(2)
 	ok("fuel drains to offline cleanly", not p.poi_gens.powered(1) and not p.poi_gens.flood_lit(1), p.poi_gens.fuel_of(1))
+	await _far_breaker()
 	remove_child(p)
 	p.queue_free()
 	await ticks(3)
+
+
+## Whatever the key offers it also does, from as far as it is offered.
+func _far_breaker() -> void:
+	var gens: Node = p.poi_gens
+	var box: Node3D = gens.box_views[0]
+	var front: Vector3 = p.zone.to_local(box.global_position + box.global_basis.z)
+	var away: Vector3 = (front - gens.box_at(0)) * Vector3(1, 0, 1)
+	var gap := 3.4
+	while gap > 2.0:
+		p.player.global_position = p._open_ground(gens.box_at(0) + away.normalized() * gap + Vector3.UP * 0.12)
+		p.player.velocity = Vector3.ZERO
+		await ticks(4)
+		await Facing.at(p, box)
+		await ticks(2)
+		if "Main Breaker" in p._prompt.text:
+			break
+		gap -= 0.1
+	var was: bool = gens.is_cut(0)
+	await tap()
+	await ticks(3)
+	ok("a breaker at the end of an arm's reach is thrown", gap > 2.2 and gens.is_cut(0) != was, [gap, p._prompt.text])
 
 
 func _dedicated() -> void:

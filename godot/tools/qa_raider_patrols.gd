@@ -399,6 +399,8 @@ func _check_loot() -> void:
 	var thrown: int = p.throwables.pickups.size()
 	p.player.global_position = pack.global_position + Vector3(0.9, 0.2, 0)
 	p.player.velocity = Vector3.ZERO
+	await ticks(20)
+	await turn_to(pack.global_position + Vector3.UP * 0.12)
 	var offered := await until(func() -> bool: return m.offered() != "", 3.0)
 	ok("up close it can be searched", offered, m.offered())
 	await press()

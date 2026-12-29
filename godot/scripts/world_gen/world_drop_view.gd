@@ -107,6 +107,11 @@ func crate_world() -> Vector3:
 	return zone.to_global(Vector3(at.x, y, at.z))
 
 
+## It has landed and nobody has claimed it.
+func waits() -> bool:
+	return not state.is_empty() and int(state.get("phase", 0)) == Events.DropPhase.LANDED
+
+
 func near_crate(spot: Vector3, reach := Events.CLAIM_RANGE) -> bool:
 	if state.is_empty() or int(state.get("phase", 0)) != Events.DropPhase.LANDED or zone == null:
 		return false

@@ -10,6 +10,7 @@ extends Node3D
 ## A trunk is this player's own, as the stash lockers are: friends in the same world see their own
 ## things in it. The fuel and the engine are the vehicle's, and shared like the rest of it.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const TrunkUi := preload("res://scripts/vehicles/vehicle_trunk_ui.gd")
@@ -23,7 +24,7 @@ const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const PACK_SLOTS := 16
 const PACK_MOST := 24
 const WORK_SIGHT := 20.0  # Nobody reaches a vehicle whose middle is further off.
-const HULL_REACH := 1.3  # How near the bodywork a can or a kit can be used from.
+const TRUNK_REACH := 2.6  # Further from the bodywork than this, the trunk shuts.
 const HOLD := 0.38  # Seconds on the key that open the trunk when a can would be poured.
 const STILL := 1.0  # Metres a second. Anything faster is leaving.
 const ANSWER := 2.0  # How long another game gets to say that the fuel arrived.
@@ -47,7 +48,7 @@ var owner_name := ""
 var _world: Node
 var _zone: Node3D
 var _player: CharacterBody3D
-var _took := false
+var _took := -9  # The frame of the press that closed the trunk.
 var _pressing: Node3D
 var _held := 0.0
 var _wrenching: Node3D
@@ -133,21 +134,10 @@ func offered() -> String:
 	return hud.offered()
 
 
-## A hurt hood or wheel is under the player's hands, so the key should mend rather than board.
-func wants_care() -> bool:
-	if _player == null or ui.is_open():
-		return false
-	for craft: Node3D in vehicles().values():
-		if _at_rest(craft) and craft.has_method("care_first") and craft.care_first(_player):
-			return true
-	return _wrenching != null
-
-
 ## Every frame. `free` says that nothing else wants the key just now. True if this does.
 func tick(free: bool, key: String, pressed: bool) -> bool:
-	if _took:
-		_took = false  # The press that closed the trunk.
-		pressed = false
+	if Engine.get_process_frames() - _took < 2:
+		pressed = false  # It closed the trunk.
 	if ui.is_open():
 		hud.offer("", "")
 		_pressing = null
@@ -242,29 +232,29 @@ func _tick_press(job: Dictionary) -> void:
 			open_trunk(job["vehicle"])
 
 
-## What the key is for beside the nearest vehicle: {vehicle, act, cargo}, or {}.
+## What the key is for on the vehicle that is aimed at: {vehicle, act, cargo}, or {}.
 func job_near() -> Dictionary:
 	var best := {}
-	var least := INF
+	var least: RefCounted = null
 	for craft: Node3D in vehicles().values():
 		if craft.global_position.distance_squared_to(_player.global_position) > WORK_SIGHT * WORK_SIGHT or not _at_rest(craft):
 			continue
-		var gap: float = craft.hull_gap(_player)
-		var cargo: bool = craft.at_cargo(_player)
-		var care: bool = craft.has_method("care_first") and craft.care_first(_player)
-		if gap >= least and not care:
+		var look := Aim.at_craft(craft, _player)
+		if look == null or look.score >= Aim.bar or least and look.score >= least.score:
 			continue
-		if not care and (not (cargo or gap < HULL_REACH) or not cargo and _boards(craft)):
-			continue
+		var cargo: bool = craft.aims_cargo(_player)
 		var act := _act_for(craft)
-		if care:
+		if craft.care_first(_player):
 			act = "wrench"
-			gap = craft.care_gap(_player) if craft.has_method("care_gap") else gap
-		if act == "" and cargo:
+		elif not cargo and craft.seat_aimed(_player) >= 0:
+			continue
+		elif act == "" and cargo:
 			act = "locked" if _locked(craft) else "trunk"
 		if act != "":
-			least = gap
+			least = look
 			best = {"vehicle": craft, "act": act, "cargo": cargo and not _locked(craft)}
+	if least:
+		Aim.claim(least)
 	return best
 
 
@@ -276,11 +266,6 @@ func _act_for(craft: Node3D) -> String:
 	return ""
 
 
-## The key would get the player in from here, and that comes first.
-func _boards(craft: Node3D) -> bool:
-	return craft.seat_in_reach(_player) >= 0 if craft.has_method("seat_in_reach") else craft.in_reach(_player)
-
-
 func _at_rest(craft: Node3D) -> bool:
 	if craft.is_in_group("aircraft"):
 		return craft.pilot == null and craft.grounded
@@ -288,7 +273,7 @@ func _at_rest(craft: Node3D) -> bool:
 
 
 func _can_reach(craft: Variant) -> bool:
-	return is_instance_valid(craft) and _at_rest(craft) and craft.at_cargo(_player)
+	return is_instance_valid(craft) and _at_rest(craft) and craft.hull_gap(_player) < TRUNK_REACH
 
 
 ## Someone else locked it. The trunk goes with the doors.
@@ -318,9 +303,21 @@ static func _or_hold(key: String, trunk: String, cargo: bool) -> String:
 	return "   ·   Hold %s  %s" % [key, trunk] if cargo else ""
 
 
+static func _pack_name(spare: Node3D) -> String:
+	return "medkit" if spare.kind == Pickup.Kind.MEDKIT else "armor"
+
+
 func _tick_pickups(key: String, pressed: bool) -> bool:
-	var supply := supplies.near()
-	if supply:
+	var look := Aim.new(_player)
+	supplies.weigh(look)
+	var loot: Variant = _world.get("loot")
+	if is_instance_valid(loot):
+		for spare: Node3D in loot.spares():
+			if pack.room_for({"id": _pack_name(spare), "n": 1}) > 0:
+				look.place(spare, spare.global_position, 0.24, Aim.REACH, spare)
+	var found: Variant = look.take()
+	if found is Supplies.Supply:
+		var supply: Supplies.Supply = found
 		var label: String = Trunk.ITEMS[supply.item]["label"]
 		if pack.room_for({"id": supply.item, "n": 1}) < 1:
 			hud.offer(key, "Field Pack Full", DULL, "Stow something in a trunk to take the %s" % label)
@@ -329,18 +326,15 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 			if pressed:
 				collect(supply)
 		return true
-	var loot: Variant = _world.get("loot")
-	var spare: Node3D = loot.spare_near() if is_instance_valid(loot) else null
-	if spare:
-		var item := "medkit" if spare.kind == Pickup.Kind.MEDKIT else "armor"
-		if pack.room_for({"id": item, "n": 1}) > 0:
-			hud.offer(key, "Pack %s" % Trunk.ITEMS[item]["label"])
-			if pressed:
-				pack.add(item)
-				loot.put_away(spare)
-				_changed()
-				hud.offer("", "")
-			return true
+	if found:
+		var item := _pack_name(found)
+		hud.offer(key, "Pack %s" % Trunk.ITEMS[item]["label"])
+		if pressed:
+			pack.add(item)
+			loot.put_away(found)
+			_changed()
+			hud.offer("", "")
+		return true
 	hud.offer("", "")
 	return false
 
@@ -367,7 +361,8 @@ func _input(event: InputEvent) -> void:
 		# On a controller the interact button is also "up", so there it moves through the list.
 		var key := event.is_action_pressed("interact") and event is not InputEventJoypadButton
 		if key or event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back"):
-			_took = key
+			if key:
+				_took = Engine.get_process_frames()
 			close_trunk()
 			get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.physical_keycode == KEY_H and pack.count("medkit") > 0 and _hands_free():

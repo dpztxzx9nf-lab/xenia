@@ -2,6 +2,7 @@ extends Node
 ## POI extraction beacons: placement, [E] airlift, stimuli, countdown, zone hold/abort, night bonus.
 ## godot --headless --path godot res://tools/qa_extract_beacons.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Beacons := preload("res://scripts/world_gen/poi_extract_beacons.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Events := preload("res://scripts/world_gen/public_world_events.gd")
@@ -106,6 +107,7 @@ func _solo() -> void:
 	p.player.global_position = p._open_ground(air + Vector3(0.4, 0.12, 0.2))
 	p.player.velocity = Vector3.ZERO
 	await ticks(8)
+	await Facing.about(p, "Call Airlift")
 	ok("walking up shows Call Airlift", "Call Airlift" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(4)

@@ -134,6 +134,7 @@ func _check_map() -> void:
 	var board: Array = Sites.BOARDS[0]
 	put(Sites.HUB + (Sites.stood(board[0], board[1]) * Vector3(0, 0, 1.4)).slide(Vector3.UP) + Vector3.UP * 0.1)
 	await ticks(6)
+	await look_for("Map")
 	ok("the board on the wall asks for the key", v.offered().contains("Map"), v.offered())
 	await tap("interact")
 	ok("and opens the map", Boot.map_open)

@@ -9,7 +9,6 @@ const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
-const REACH := 2.7
 const LIFE := 70.0
 const STAR_FROM := 128.0  # Metres up when it is fired,
 const STAR_TO := 74.0  # and when it burns out.
@@ -103,11 +102,8 @@ func tick(delta: float) -> void:
 		clear()
 
 
-func near_stash(spot: Vector3) -> bool:
-	if not live or stash_open or kind != "stash":
-		return false
-	var here: Vector3 = _zone.to_local(spot) if _zone else spot
-	return Vector2(here.x - site.x, here.z - site.z).length() <= REACH and absf(here.y - site.y) < 3.2
+func waits() -> bool:
+	return live and not stash_open and kind == "stash" and _stash != null
 
 
 func open_stash() -> bool:

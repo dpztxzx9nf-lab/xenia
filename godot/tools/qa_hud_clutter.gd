@@ -144,6 +144,7 @@ func _check_kit() -> void:
 	await key(KEY_M)
 	put(at + Vector3(0.5, 0.2, 0.0))
 	await ticks(20)
+	await look_for("Recover")
 	ok("beside the pack the marker is out of the way", not kits.marked() and "Recover" in kits.offered(), kits.offered())
 	await key(KEY_E)
 	await get_tree().create_timer(0.5).timeout
@@ -220,6 +221,7 @@ func _check_crowding(kit_at: Vector3) -> void:
 	row["owner"] = "someone_else"
 	put(kit_at + Vector3(0.5, 0.2, 0.0))
 	await ticks(20)
+	await look_for("ocked")
 	ok("somebody else's pack says that it is locked, and for how long", "locked for 10 min" in kits.hud.words, kits.hud.words)
 	row["uid"] = mine
 	row["owner"] = kits._owner_key()

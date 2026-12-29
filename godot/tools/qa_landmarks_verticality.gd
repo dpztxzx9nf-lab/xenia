@@ -212,6 +212,7 @@ func _check_stores() -> void:
 		await get_tree().process_frame
 		var named := "the %s in the %s" % [crate.title(), crate.pad]
 		ok("%s stands on its floor" % named, crate.grounded and absf(crate.position.y - crate.spot.y) < 0.6, crate.position - crate.spot)
+		await look_for("Open ")
 		ok("%s can be reached" % named, marks.stores.hud.offered().contains("Open "), [marks.stores.hud.offered(), here() - crate.position, touching()])
 		await press(&"interact")
 		ok("%s opens and gives something" % named, crate.is_open and not crate.pickups.is_empty(), crate.pickups.size())
@@ -240,6 +241,7 @@ func _check_ladder(id: StringName, ladder: Ladder) -> void:
 	p.player.equip_weapon("m4")
 	await stand(_foot_of(ladder))
 	ok("%s ladder can be walked up to" % id, p.player.is_on_floor() and touching().is_empty(), [here() - _foot_of(ladder), touching()])
+	await turn_to(ladder.global_transform * Vector3(0, 1.3, 0))
 	ok("%s ladder says Climb Ladder" % id, marks.offered().begins_with("[") and marks.offered().ends_with("] Climb Ladder"), marks.offered())
 	await press(&"interact")
 	ok("%s ladder takes hold on the key" % id, p.player.traversal == ladder and p.player.weapon == "", p.player.traversal)
@@ -279,6 +281,7 @@ func _check_ladder_down() -> void:
 	for id: StringName in [&"radar_tower", &"beached_freighter", &"dark_hangar", marks.ladders.keys()[-1]]:
 		var ladder: Ladder = marks.ladders[id]
 		await stand(ladder.transform * ladder.landing)
+		await look_for("] Climb Ladder")
 		ok("%s ladder is offered from the top" % id, marks.offered().ends_with("] Climb Ladder"), [marks.offered(), here() - ladder.transform * ladder.landing])
 		await press(&"interact")
 		Input.action_press("move_back")
@@ -295,6 +298,7 @@ func _check_ladder_down() -> void:
 func _check_let_go() -> void:
 	var ladder: Ladder = marks.ladders[&"radar_tower"]
 	await stand(_foot_of(ladder))
+	await turn_to(ladder.global_transform * Vector3(0, 1.3, 0))
 	await press(&"interact")
 	Input.action_press("move_forward")
 	await ticks(110)
@@ -310,6 +314,7 @@ func _check_let_go() -> void:
 	ok("and drops them clear of it", p.player.is_on_floor() and spot.z > away.z and spot.z > 1.0 and here().y < ladder.position.y + 0.6, spot)
 	# Shot off the rungs: down to where friends can reach.
 	await stand(_foot_of(ladder))
+	await turn_to(ladder.global_transform * Vector3(0, 1.3, 0))
 	await press(&"interact")
 	Input.action_press("move_forward")
 	await ticks(110)
@@ -325,6 +330,7 @@ func _check_let_go() -> void:
 
 func _board(line: Zipline) -> bool:
 	await stand(line.position + line.start_spot() - Vector3.UP * (Zipline.CABLE_OVER - Zipline.HANG))
+	await look_for("Ride Zipline")
 	var offer := marks.offered()
 	await press(&"interact")
 	return offer.begins_with("[") and offer.ends_with("] Ride Zipline") and p.player.traversal == line

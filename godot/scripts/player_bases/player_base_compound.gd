@@ -3,6 +3,7 @@ extends Node3D
 ## the corners, walls and a gate. player_bases_manager.gd is the one this player owns, guest_base.gd one that somebody else
 ## in the same world does, and server_base.gd what the dedicated server keeps of either.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
@@ -763,27 +764,6 @@ func mend_price(part := "") -> Vector2i:
 	return Vector2i(ceili(sum.x - 0.001), ceili(sum.y - 0.001))
 
 
-## The worn part that somebody stands at, or "". Of a machine that still runs, only the builder tells.
-func _worn_near(here: Vector3) -> String:
-	var best := ""
-	var least := Catalog.STATION_REACH
-	for part: String in wear:
-		if part.begins_with("b") and stage_of(part) < 2 or wear[part] < 5.0:
-			continue
-		var off := here - part_spot(part)
-		if absf(off.y) > Catalog.REACH_UP:
-			continue
-		var gap := Vector2(off.x, off.z).length()
-		if part.begins_with("w"):
-			# A wall is as near as the nearest bit of it.
-			var along := off.rotated(Vector3.UP, -_yaw - int(part) / 7 * PI * 0.5)
-			gap = Vector2(maxf(absf(along.x) - Look.PANEL * 0.4, 0.0), along.z).length()
-		if gap < least:
-			least = gap
-			best = part
-	return best
-
-
 ## Why the gate cannot be worked, or nothing.
 func _gate_trouble() -> String:
 	if walls_tier <= 0:
@@ -1044,58 +1024,52 @@ func _clear_view() -> void:
 	_signs.clear()
 
 
-## The bay whose station somebody can use from here, or -1.
-func _station_near(here: Vector3) -> int:
-	var best := -1
-	var least := Catalog.STATION_REACH
+## For aim_use.gd: [what, which, this base] for each thing here that has a use. Those who are not let
+## in only get at the core and at the vault.
+func weigh(look: RefCounted, lets_in: bool) -> void:
+	if not is_instance_valid(_root):
+		return
+	if is_instance_valid(_core):
+		look.thing(["core", 0, self], _core)
 	for i in Catalog.BAYS:
 		var held := bay_of(i)
-		# A home has things of its own to use, and a tower only its ladder.
-		if held.is_empty() or i >= Catalog.RING:
-			continue
-		var off := here - bay_spot(i)
-		var gap := Vector2(off.x, off.z).length()
-		if gap <= least and absf(off.y) < Catalog.REACH_UP:
-			least = gap
-			best = i
-	return best
-
-
-## The bay without anything on it that somebody stands on, or -1.
-func _free_bay_near(here: Vector3) -> int:
-	for i in Catalog.BAYS:
-		if not bay_of(i).is_empty():
-			continue
-		var off := (here - bay_spot(i)).rotated(Vector3.UP, -_yaw - Catalog.bay_turn(i))
-		var half := Catalog.pad_half("", i)
-		if absf(off.x) < half.x and absf(off.z) < half.y and absf(off.y) < Catalog.REACH_UP:
-			return i
-	return -1
-
-
-## What somebody in the home stands in front of: "bed", "desk", "stove", "armor" or "".
-func _home_use_near(here: Vector3) -> String:
-	var i := Catalog.home_of(_bays)
-	if i < 0 or stage_of("b%d" % i) == 2:
-		return ""
-	var off := (here - bay_spot(i)).rotated(Vector3.UP, -_yaw - Catalog.bay_turn(i))
-	if maxf(absf(off.x), absf(off.z)) > Rooms.HALF or off.y < -0.4 or off.y > 1.5:
-		return ""
-	var best := ""
-	var least := 1.0
-	var uses := Rooms.uses(int(bay_of(i)["tier"]))
-	for use: String in uses:
-		var gap := Vector2(off.x - uses[use].x, off.z - uses[use].z).length()
-		if gap < least:
-			least = gap
-			best = use
-	return best
-
-
-func _near_gate(here: Vector3) -> bool:
-	_survey()
-	var gate := _at + Vector3(0, _gate_y, Catalog.COMPOUND).rotated(Vector3.UP, _yaw)
-	return here.distance_to(gate) <= Catalog.GATE_REACH
+		var kind := String(held.get("kind", ""))
+		var stage := stage_of("b%d" % i)
+		var frame := _root.global_transform * Transform3D(Basis(Vector3.UP, Catalog.bay_turn(i)), Catalog.bay_offset(i) + Vector3.UP * _tops[i])
+		if not lets_in:
+			if kind == "vault":
+				look.area(["station", i, self], frame, Look.machine_box(kind))
+		elif held.is_empty():
+			var half := Catalog.pad_half("", i)
+			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
+		elif stage == 2:
+			look.area(["repair", "b%d" % i, self], frame, AABB(Vector3(-1.5, 0.0, -1.5), Vector3(3.0, 1.6, 3.0)))
+		elif kind == "home":
+			# What is in a room is used from in it.
+			var off := frame.affine_inverse() * _player.global_position
+			if maxf(absf(off.x), absf(off.z)) > Rooms.HALF or off.y < -0.4 or off.y > 1.5:
+				continue
+			var uses := Rooms.fitting_boxes(int(held["tier"]))
+			for use: String in uses:
+				look.area(["home", use, self], frame, uses[use])
+		elif i < Catalog.RING:
+			# A tower has only its ladder.
+			look.area(["station", i, self], frame, Look.machine_box(kind))
+	if not lets_in or walls_tier <= 0:
+		return
+	var tall := Look.wall_height(walls_tier)
+	for part: String in wear:
+		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2):
+			look.area(["repair", part, self], _zone.global_transform * Transform3D(Basis(Vector3.UP, _yaw + int(part) / 7 * PI * 0.5), part_spot(part)), AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.3), Vector3(Look.PANEL, tall if stage_of(part) < 2 else 0.9, 0.6)))
+	var gate := _root.get_node_or_null(^"Perimeter/Gate") as Node3D
+	if gate == null or stage_of("w%d" % Catalog.GATE) == 2:
+		return
+	if gate_locked:
+		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.25), Vector3(Look.PANEL, tall, 0.5)))
+		return
+	# Open, its leaves are behind the wall on either side and the posts are what is left to aim at.
+	for x: float in [-Look.PANEL * 0.5 - 1.4, Look.GAP * 0.5 - 0.1]:
+		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(x, 0.0, -0.45), Vector3(1.8, tall, 0.7)))
 
 
 func _garage_pad() -> Vector3:

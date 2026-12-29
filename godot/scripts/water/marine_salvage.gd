@@ -176,6 +176,13 @@ func mouth_of(site: Dictionary) -> Vector3:
 	return (site["node"] as Node3D).transform * (site["mouth"] as Vector3)
 
 
+## For aim_use.gd.
+func weigh(look: RefCounted) -> void:
+	for site in sites:
+		var node: Node3D = site["node"]
+		look.place(site, node.global_transform * (site["mouth"] as Vector3), 0.5, look.REACH + (0.8 if site["kind"] == "trawler" else 0.0), node)
+
+
 ## The nearest site in reach of a place, or {}.
 func near(here: Vector3) -> Dictionary:
 	var best := {}

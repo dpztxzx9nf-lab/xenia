@@ -361,6 +361,7 @@ func _check_breach() -> void:
 	await ticks(4)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	await look_for("Plant Breaching Charge")
 	ok("the key offers to plant it", siege.offered().contains("Plant Breaching Charge"), siege.offered())
 	await tap(KEY_E)
 	siege.take_out("")
@@ -423,6 +424,7 @@ func _check_rappel() -> void:
 	await ticks(8)
 	await look_local(roof + Vector3(0, 1.5, 6))
 	await get_tree().process_frame
+	await look_for("Rappel")
 	ok("the roof edge offers the rope", siege.offered().contains("Rappel"), siege.offered())
 	me.resupply_match_ammo()
 	await tap(KEY_R)
@@ -482,8 +484,7 @@ func _check_rappel() -> void:
 	here = house.to_local(me.global_position)
 	ok("all the way up is over the parapet onto the roof", ropes.last_end == ropes.End.ROOF and absf(here.y - Rappel.roof_y()) < 0.15 and here.z < Building.DEEP * 0.5 - 0.4 and me.is_on_floor(), here)
 	# And down to the ground.
-	await look_local(roof + Vector3(0, 1.5, 6))
-	await get_tree().process_frame
+	await turn_to(house.to_global(Rappel.tip_of({"x": roof.x, "side": 1.0})))
 	await tap(KEY_E)
 	Input.action_press("move_back")
 	for i in 420:

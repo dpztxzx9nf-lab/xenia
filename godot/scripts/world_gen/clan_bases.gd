@@ -395,6 +395,11 @@ func offered() -> String:
 	return ""
 
 
+const WITHIN := 90.0  # Metres round a base in which any part of it could be asked for.
+
+var _asks := true
+
+
 ## Every frame. `free` says that nothing else wants the key just now.
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if terminal.is_open():
@@ -404,6 +409,13 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		pressed = false
 	if _parts.is_empty():
 		_parts = [stash, benches, garage, clean_power, foundry, fortifications, dressing].filter(is_instance_valid)
+	# From out here nothing in any of them is in reach.
+	var here := to_local(_player.global_position)
+	var near := bases.any(func(base: Dictionary) -> bool: return here.distance_squared_to(base["at"]) < WITHIN * WITHIN)
+	if not near and not _asks:
+		return
+	_asks = near
+	free = free and near
 	# They stand close together. Each knows its own prompt, and only the one aimed at is asked.
 	if _parts.any(_open):
 		for part: Node in _parts:

@@ -700,7 +700,7 @@ func _check_supplies() -> void:
 	await tap(KEY_E)
 	ok("E picks it up", kit.pack.used() == 1 and not one.visible, kit.pack.slots)
 	await frames()
-	ok("and it is gone from there", not kit.supplies.supplies.has(one))
+	ok("and it is gone from there", not one.waiting())
 	kit.pack.slots.clear()
 	kit.pack.add("fuel_can", kit.pack.capacity)
 	one.left = 0.0

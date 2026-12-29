@@ -18,11 +18,14 @@ const HELP := 0.07  # So far beside a thing still counts, if the crosshair is on
 const PAD_HELP := 0.12  # And so much more with a controller.
 const KEPT_HELP := 0.04  # What has the key already does not lose it to a shake of the hand,
 const HELD_HELP := 0.3  # and even less while the key is held.
+const SURROUNDS := 1.0  # Half the length across, in metres. Anything smaller is held up to the face, not stood in.
 const UNDERFOOT := 0.75  # Metres on the level. What lies this near takes no more than a look down.
+const SHOULDER := 0.8  # Metres that the line of sight may pass by it then, in third person.
 const LOOKS_DOWN := -0.5
 const BURIED := 0.3  # A thing may be this deep in whatever it is fixed to.
 const BESIDE := 100.0  # Added to the score of what is only nearly under the crosshair,
-const WITHIN := 50.0  # and of what the player stands in.
+const WITHIN := 50.0  # and of what the player stands in,
+const SPENT := 300.0  # and of what only has to say that it is used up.
 const LISTED := 1500  # Milliseconds that the parts of a thing are remembered.
 const PARTS := &"aim_parts"
 
@@ -39,6 +42,7 @@ static var ride: Node3D = null
 static var _kept := Vector3.INF
 static var _settled := -9
 
+var later := 0.0  # Goes on the score of what is offered from now on. SPENT lets anything of use go first.
 var best: Variant = null
 var score := INF  # Metres along the line of sight, and more for what is large. Less is better.
 var spot := Vector3.INF  # Where on it the crosshair rests, in the scene.
@@ -50,6 +54,7 @@ var _player: CharacterBody3D
 var _from := Vector3.ZERO
 var _ahead := Vector3.FORWARD
 var _start := 0.0
+static var _seen: Array = []  # The view of this frame.
 var _eye := Vector3.ZERO
 var _over_shoulder := false
 var _help := HELP
@@ -61,21 +66,35 @@ func _init(player: CharacterBody3D) -> void:
 	_player = player
 	if not is_instance_valid(player) or not player.is_inside_tree():
 		return
-	var camera := player.get_viewport().get_camera_3d()
-	if camera == null:
+	# Dozens ask in one frame, and all of them from the same view.
+	var now := Engine.get_process_frames()
+	if _seen.is_empty() or _seen[0] != now or _seen[1] != player.get_instance_id():
+		_seen = [now, player.get_instance_id()] + _view_of(player)
+	if _seen.size() < 8:
 		return
 	_works = true
-	_from = camera.global_position
-	_ahead = -camera.global_basis.z.normalized()
-	var rig: Variant = player.get("camera_rig")
-	_eye = rig._eye_point() if is_instance_valid(rig) else player.global_position + Vector3.UP * 1.55
-	_over_shoulder = is_instance_valid(rig) and not rig.in_eye_view()
-	if _over_shoulder:
-		# What stands between the camera and the player is not in front of them.
-		_start = maxf(0.0, (_eye - _from).dot(_ahead) - 0.2)
-	if not Input.get_connected_joypads().is_empty():
-		_help += PAD_HELP
+	_from = _seen[2]
+	_ahead = _seen[3]
+	_eye = _seen[4]
+	_over_shoulder = _seen[5]
+	_start = _seen[6]
+	_help += _seen[7]
 	_held = Input.is_action_pressed("interact")
+
+
+## [camera, way it looks, eyes of the player, whether it looks over the shoulder, how far along the player is, extra help], or [].
+static func _view_of(player: CharacterBody3D) -> Array:
+	var camera := player.get_viewport().get_camera_3d()
+	if camera == null:
+		return []
+	var from := camera.global_position
+	var ahead := -camera.global_basis.z.normalized()
+	var rig: Variant = player.get("camera_rig")
+	var eye: Vector3 = rig._eye_point() if is_instance_valid(rig) else player.global_position + Vector3.UP * 1.55
+	var shoulder: bool = is_instance_valid(rig) and not rig.in_eye_view()
+	# What stands between the camera and the player is not in front of them.
+	var start := maxf(0.0, (eye - from).dot(ahead) - 0.2) if shoulder else 0.0
+	return [from, ahead, eye, shoulder, start, PAD_HELP if Controller.in_hand() else 0.0]
 
 
 # The candidates
@@ -119,13 +138,13 @@ func area(what: Variant, at: Transform3D, size: AABB, reach := REACH, on: Node3D
 		var more := Vector3.ONE * help / scale
 		far = _enter(AABB(solid.position - more, solid.size + more * 2.0), from, way)
 		if far == INF:
-			if not _underfoot(middle):
+			if not _underfoot(middle) and not _at_hand(middle):
 				return
 			_offer(what, BESIDE + 10.0 + middle.distance_to(_player.global_position), middle, at, size, reach, on)
 			return
 		var near := from + way * far
 		worth = BESIDE + ((near.clamp(solid.position, solid.end) - near) * scale).length() * 10.0 + far * 0.01
-	elif far <= _start:
+	elif far <= _start and half.length() > SURROUNDS:
 		worth = WITHIN + middle.distance_to(_eye)
 	var aimed := at * (from + way * far).clamp(size.position, size.end)
 	if worth >= WITHIN and worth < BESIDE:
@@ -134,6 +153,7 @@ func area(what: Variant, at: Transform3D, size: AABB, reach := REACH, on: Node3D
 
 
 func _offer(what: Variant, worth: float, aimed: Vector3, at: Transform3D, size: AABB, reach: float, on: Node3D) -> void:
+	worth += later
 	if worth >= score or worth >= bar or _gap(aimed) > reach:
 		return
 	if not _open_to(aimed, at.affine_inverse(), size.grow(BURIED / maxf(at.basis.get_scale()[at.basis.get_scale().min_axis_index()], 0.01)), on):
@@ -151,6 +171,16 @@ func _underfoot(at: Vector3) -> bool:
 	var out := at - _player.global_position
 	var flat := Vector2(out.x, out.z)
 	return _ahead.y < LOOKS_DOWN and flat.length() < UNDERFOOT and absf(out.y) < 0.7 and flat.dot(Vector2(_ahead.x, _ahead.z)) > -0.1
+
+
+## Whether something touches the player and the crosshair is as good as on it. Over the shoulder the
+## line of sight goes past their own body, so nothing that they stand against is ever quite under it.
+func _at_hand(at: Vector3) -> bool:
+	var out := at - _player.global_position
+	var flat := Vector2(out.x, out.z)
+	if not _over_shoulder or flat.length() >= UNDERFOOT or out.y < -0.3 or out.y > 1.9 or flat.dot(Vector2(_ahead.x, _ahead.z)) < -0.1:
+		return false
+	return (at - _from).cross(_ahead).length() < SHOULDER
 
 
 ## The best of them, or null. It then stands for the system that is asked just now.
@@ -313,6 +343,8 @@ static func settle(look: RefCounted, vehicle: Node3D = null) -> void:
 
 ## The look at a vehicle, or null if it is not aimed at. Kept for the frame, because several ask.
 static func at_craft(craft: Node3D, player: CharacterBody3D) -> RefCounted:
+	if craft.global_position.distance_squared_to(player.global_position) > 600.0:
+		return null
 	var now := Engine.get_process_frames()
 	var kept: Array = craft.get_meta(&"aimed", [])
 	if kept.size() == 3 and kept[0] == now and kept[1] == player.get_instance_id():

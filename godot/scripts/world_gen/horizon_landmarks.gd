@@ -11,6 +11,7 @@ extends Node3D
 ## This node lies over the zone, so a place in here is a place in world metres.
 
 const Aim := preload("res://scripts/aim_use.gd")
+const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const StepLadder := preload("res://scripts/world_gen/simready/step_ladder.gd")
 const Zipline := preload("res://scripts/world_gen/rooftop_zipline.gd")
@@ -89,6 +90,7 @@ class Stores:
 
 var _askers: Array = []
 var landmarks: Dictionary[StringName, Node3D] = {}
+var _close := NearBy.new(70.0)
 var ladders: Dictionary[StringName, Ladder] = {}
 var ziplines: Dictionary[StringName, Zipline] = {}
 var stores: Stores
@@ -199,11 +201,13 @@ func _tick_climbs(free: bool, key: String, pressed: bool) -> void:
 		hud.offer("", "")
 		return
 	var look := Aim.new(_player)
-	for ladder: Ladder in ladders.values():
+	# The top of a tall one is its whole height away from its foot.
+	var close := _close.of(ladders.values(), _player.global_position)
+	for ladder: Ladder in close:
 		ladder.weigh(look, _player)
 	for line: Zipline in ziplines.values():
 		line.weigh(look, _player)
-	for ladder: Ladder in ladders.values():
+	for ladder: Ladder in close:
 		if ladder.try_walk_up(_player):
 			hud.offer(_jump_name(), "Let Go")
 			return

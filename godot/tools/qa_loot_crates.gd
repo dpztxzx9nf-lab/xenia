@@ -216,7 +216,7 @@ func _check_effects() -> void:
 	await give(crate, Pickup.Kind.ARMOR)
 	ok("a plate adds armor", p.player.armor == 50.0 and said("+50 Armor Plate"), [p.player.armor, loot.hud.toasts()])
 	var gun := await give(crate, Pickup.Kind.WEAPON, "mpx")
-	await turn_to(gun)
+	await turn_to(gun.global_position)
 	ok("a weapon waits for the key", gun != null and p.player.weapon == "m4" and "Pick Up" in loot.hud.offered() and "MPX" in loot.hud.offered(), loot.hud.offered())
 	await press()
 	ok("and is then in hand, loaded", p.player.weapon == "mpx" and int(p.player._ammo["mpx"]["mag"]) >= 30 and loot.hud.toasts().size() > 0 and crate.pickups.is_empty(), [p.player.weapon, loot.hud.toasts()])

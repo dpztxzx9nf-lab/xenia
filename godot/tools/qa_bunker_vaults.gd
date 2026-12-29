@@ -406,7 +406,7 @@ func _check_breach() -> void:
 	ok("walks in through the vault door", at(i).z > 41.0 and absf(at(i).y + D) < 0.08, at(i))
 	await ticks(10)
 	var best: Dictionary = rows.filter(func(row: Dictionary) -> bool: return row["tier"] == tiers.max() and row["crate"].position.distance_to(here()) < 2.2)[0]
-	await look_for("Open the vault crate")
+	await turn_to(best["crate"])
 	ok("the crate says what it holds", "Open the vault crate" in b.hud.offered() and "weapon" in b.hud.offered_detail(), [b.hud.offered(), b.hud.offered_detail()])
 	await press()
 	var guns: Array = p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.kind == Pickup.Kind.WEAPON and Sites.inside(one.position) == i)
@@ -415,7 +415,7 @@ func _check_breach() -> void:
 	stand(i, Sites.into(i, guns[0].position) * Vector3(1, 0, 1) + Vector3(0, -D, -0.9))
 	await ticks(5)
 	var gun: String = guns[0].weapon
-	await turn_to(guns[0])
+	await turn_to(guns[0].global_position)
 	await press()
 	ok("which can be taken", p.player.weapon == gun, [p.player.weapon, gun])
 	var scrap: int = p.trading.scrap

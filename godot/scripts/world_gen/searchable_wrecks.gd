@@ -245,6 +245,8 @@ func _near() -> Dictionary:
 	var look := Aim.new(_player)
 	for wreck in wrecks:
 		if wreck["grounded"]:
+			# What fell out of it lies on it and against it.
+			look.later = look.SPENT if wreck["searched"] else 0.0
 			look.thing(wreck, wreck["node"])
 	var found: Variant = look.take()
 	return found if found != null else {}

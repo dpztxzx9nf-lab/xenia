@@ -253,6 +253,7 @@ func _land(craft: Helicopter) -> void:
 func _check_shift() -> void:
 	var craft: Helicopter = air.helicopters["airfield"]
 	await beside(craft)
+	await look_for("[E] Fly Helicopter")
 	await tap(KEY_E)
 	key(KEY_SPACE, true)
 	await ticks(420)

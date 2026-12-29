@@ -143,7 +143,7 @@ func _check_key() -> void:
 	await go_to(m.stalls[0])
 	await press()
 	ok("the key opens the trade at a stall", m.ui.is_open() and p.player.overlay_locked)
-	ok("the screen names the Cash and the pages", m.ui._purse.text == "$ 5000" and m.ui._tabs.size() == 5 and m.ui.buttons.size() == Catalog.PART_PRICES.size(), [m.ui._purse.text, m.ui.buttons.keys()])
+	ok("the screen names the Cash and the pages", m.ui._purse.text == "ON YOU  $5000" and m.ui._tabs.size() == 6 and m.ui.buttons.size() == Catalog.CONTRABAND.size(), [m.ui._purse.text, m.ui.buttons.keys()])
 	var tills: String = p.trading.prompt.offered()
 	ok("nothing else wants the key meanwhile", tills == "" and p.trading.offered() == "Trading", [tills, p.trading.offered()])
 	var held: String = p.player.weapon
@@ -154,6 +154,7 @@ func _check_key() -> void:
 
 func _check_parts() -> void:
 	var mods := p.get_node(^"WeaponMods")
+	m.ui.show_tab(Catalog.PARTS)
 	for id: String in [Registry.CAN, Registry.ACOG, Registry.RAIL, Registry.LONG_MAG]:
 		var before: int = p.trading.cash
 		m.ui.buttons["part:" + id].pressed.emit()

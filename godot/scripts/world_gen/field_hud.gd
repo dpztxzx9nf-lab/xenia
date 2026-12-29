@@ -12,6 +12,7 @@ extends CanvasLayer
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
 const Raiders := preload("res://scripts/raiders/raider_manager.gd")
@@ -211,7 +212,7 @@ func _read_place() -> void:
 		found[id] = true
 		_found_left = FOUND_FOR
 		_save()
-	_place.text = title if _found_left <= 0.0 else "Discovered  " + title
+	_place.text = title if _found_left <= 0.0 else "Discovered  %s   ·   %s" % [title, Worth.words(Worth.level(_here))]
 
 
 func _save() -> void:

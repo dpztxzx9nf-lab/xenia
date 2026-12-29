@@ -15,10 +15,12 @@ const Crate := preload("res://scripts/world_gen/loot_crate.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 
+const UNSEEN := 60.0  # Metres. Nobody watches a crate fill up again.
 const RESPAWN_SECONDS := 90.0
 const OPEN_REACH := 2.3
 const TAKE_REACH := 1.05
@@ -35,6 +37,8 @@ const GUNS: Array[String] = [
 
 ## Seconds from opening a crate until it is shut and full again.
 @export_range(1.0, 600.0) var respawn_seconds := RESPAWN_SECONDS
+
+var unseen := UNSEEN
 
 var crates: Array[Crate] = []
 ## Weapons and gear left on the ground away from a crate: wreck finds and supply-drop guns.
@@ -120,7 +124,7 @@ func _process(delta: float) -> void:
 	for crate in crates:
 		if crate.is_open:
 			crate.left -= delta
-			if crate.left <= 0.0:
+			if crate.left <= 0.0 and crate.global_position.distance_to(_player.global_position) > unseen:
 				_play("close", crate.mouth())
 				crate.shut()
 
@@ -279,13 +283,13 @@ func open(crate: Crate) -> void:
 		_player.act("loot")
 	_play("open", crate.mouth())
 	_shine(crate)
-	var loot := roll(crate.kind, crate.pad)
+	var loot := roll(crate.kind, crate.pad, to_local(crate.global_position))
 	for i in loot.size():
 		_pop(crate, loot[i], i, loot.size())
 
 
 ## What is in a crate this time: one or two of [pickup kind, weapon or "", rarity].
-func roll(kind: Meshes.Kind, pad: StringName = &"") -> Array[Array]:
+func roll(kind: Meshes.Kind, pad: StringName = &"", at := Vector3.ZERO) -> Array[Array]:
 	var ammo := [Pickup.Kind.AMMO, ""]
 	var armor := [Pickup.Kind.ARMOR, ""] if own_health else ammo
 	var found: Array[Array] = []
@@ -303,7 +307,7 @@ func roll(kind: Meshes.Kind, pad: StringName = &"") -> Array[Array]:
 				found.append([Pickup.Kind.WEAPON, _pick_gun()])
 	for row in found:
 		if int(row[0]) == Pickup.Kind.WEAPON:
-			row.append(_roll_tier(kind, pad))
+			row.append(_roll_tier(at, pad))
 	return found
 
 
@@ -311,9 +315,9 @@ func night_now() -> bool:
 	return _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
 
 
-func _roll_tier(_kind: Meshes.Kind, pad: StringName) -> int:
+func _roll_tier(at: Vector3, pad: StringName) -> int:
 	var source := "hotspot" if pad != &"" and pad in hot_pads else "poi_crate"
-	return Rarity.roll(source, rarity_dice, night_now())
+	return Worth.tier(source, rarity_dice, at, night_now())
 
 
 ## Any firearm on the roster but the one in hand.

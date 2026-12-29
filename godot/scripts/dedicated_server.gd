@@ -6,6 +6,7 @@ extends Node3D
 
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
@@ -657,12 +658,7 @@ func _spawn_from(index: int) -> void:
 		var hit := space.intersect_ray(down)
 		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3 or shared.walls.inside(zone.to_local(hit["position"])):
 			continue
-		var roll := randf()
-		var kind := Zombie.Kind.WALKER
-		if roll < 0.12:
-			kind = Zombie.Kind.RUNNER
-		elif roll > 0.95:
-			kind = Zombie.Kind.BRUTE
+		var kind := Worth.kind(pack["at"], randf())
 		var id := _next_zombie
 		_next_zombie += 1
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())

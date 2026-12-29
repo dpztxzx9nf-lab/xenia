@@ -125,3 +125,9 @@ func search() -> bool:
 		swing.tween_property(_hinge, "rotation", _plan["turn"], OPEN_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	searched.emit(self)
 	return true
+
+
+func shut() -> void:
+	looted = false
+	_hinge.rotation = Vector3.ZERO
+	_hinge.position = _plan["hinge"]

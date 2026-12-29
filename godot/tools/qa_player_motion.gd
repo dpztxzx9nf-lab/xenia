@@ -15,6 +15,9 @@ const ZOOM_SHAKE_MOST := 0.5  # Degrees the zoom goes one way in a frame and bac
 const EYE_SHAKE_MOST := 0.03  # Metres, the same for the height of the camera over the feet.
 const NECK_MOST := 0.80  # Radians the neck leans from upright,
 const UPRIGHT: Array[String] = ["idle", "walk", "walk_empty", "walk_pistol", "back", "strafe", "jiggle", "crouch", "crouch_strafe", "crouch_aim", "aim", "fire", "zipline", "ladder"]  # in these.
+const KNEE_LEAST := -2.0  # Degrees of bend. Below zero it folds backwards.
+const STIFF_MOST := 0.06  # Seconds a runner's leg may be straighter than RUN_KNEE.
+const RUN_KNEE := 14.0  # Recorded runners keep 20 to 40 degrees, on the level and on hills.
 const CROSS_MOST := 0.10  # Metres one foot passes the other in a side step.
 const KEYS: Array[String] = ["move_forward", "move_back", "move_left", "move_right", "sprint", "crouch", "jump", "dive", "weapon_aim", "attack"]
 const BONES: Array[String] = ["pelvis", "spine_01", "spine_03", "neck_01", "Head", "upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r"]
@@ -59,6 +62,15 @@ const MOVES := {
 	"swap": ["m4", 1.6, [[0.3, ":glock"], [0.95, ":m4"]]],
 	"stairs": ["m4", 2.6, [[0.05, ":stairs"], [0.1, "+move_forward"], [2.3, "-move_forward"]]],
 	"slope": ["m4", 2.6, [[0.05, ":slope"], [0.1, "+move_forward"], [1.6, "-move_forward"]]],
+	"uphill": ["m4", 2.6, [[0.05, ":hill 20"], [0.1, "+move_forward"], [0.1, "+sprint"], [2.3, "-sprint"], [2.3, "-move_forward"]]],
+	"uphill_steep": ["m4", 2.8, [[0.05, ":hill 35"], [0.1, "+move_forward"], [0.1, "+sprint"], [2.5, "-sprint"], [2.5, "-move_forward"]]],
+	"uphill_empty": ["", 2.6, [[0.05, ":hill 20"], [0.1, "+move_forward"], [0.1, "+sprint"], [2.3, "-sprint"], [2.3, "-move_forward"]]],
+	"uphill_walk": ["m4", 3.0, [[0.05, ":hill 30"], [0.1, "+move_forward"], [2.7, "-move_forward"]]],
+	"uphill_side": ["m4", 2.6, [[0.05, ":hill 25"], [0.1, "+move_forward"], [0.9, "-move_forward"], [0.9, "+move_right"], [1.6, "-move_right"], [1.6, "+move_left"], [2.3, "-move_left"]]],
+	"downhill": ["m4", 2.6, [[0.05, ":hill -20"], [0.1, "+move_forward"], [0.1, "+sprint"], [2.3, "-sprint"], [2.3, "-move_forward"]]],
+	"prone_hill": ["m4", 3.0, [[0.05, ":hill 20"], [0.1, "+move_forward"], [1.0, ":prone"], [2.7, "-move_forward"]]],
+	"slide_downhill": ["m4", 2.8, [[0.05, ":hill -20"], [0.1, "+move_forward"], [0.1, "+sprint"], [0.8, "+crouch"], [0.88, "-crouch"], [2.4, "-sprint"], [2.4, "-move_forward"]]],
+	"downhill_walk": ["m4", 3.0, [[0.05, ":hill -30"], [0.1, "+move_forward"], [2.7, "-move_forward"]]],
 	"downed": ["m4", 3.4, [[0.2, ":down"], [2.0, ":revive"]]],
 	"hurt": ["m4", 1.4, [[0.3, ":hurt"]]],
 	"throw": ["m4", 1.6, [[0.2, ":act throw"]]],
@@ -82,7 +94,10 @@ var film := ""
 var only := ""
 var angle := 90.0
 var far := 4.1
+var _stiff := {}
 var every := 0.0
+var from := 0.0  # Film between these seconds only.
+var till := 99.0
 var gun := ""
 var _dry := false  # Reload from empty.
 var _props: Array[Node3D] = []
@@ -111,6 +126,10 @@ func _ready() -> void:
 			angle = float(arg.trim_prefix("--angle="))
 		elif arg.begins_with("--far="):
 			far = float(arg.trim_prefix("--far="))
+		elif arg.begins_with("--from="):
+			from = float(arg.trim_prefix("--from="))
+		elif arg.begins_with("--till="):
+			till = float(arg.trim_prefix("--till="))
 		elif arg.begins_with("--every="):
 			every = float(arg.trim_prefix("--every="))
 		elif arg.begins_with("--gun="):
@@ -161,7 +180,7 @@ func _ready() -> void:
 	var failed := 0
 	for title: String in report:
 		var made: Dictionary = report[title]
-		var slides: bool = title not in ["slide", "slide_cancel", "slide_fire", "slide_aim", "slide_slope", "dive", "prone", "prone_empty", "downed", "turn", "flick"]
+		var slides: bool = title not in ["slide", "slide_cancel", "slide_fire", "slide_aim", "slide_slope", "slide_downhill", "dive", "prone", "prone_empty", "prone_hill", "downed", "turn", "flick"]
 		if made["loose"][0] > HOLD_MOST:
 			failed += 1
 			print("FAIL  ", title, ": the hands are not on it")
@@ -171,6 +190,12 @@ func _ready() -> void:
 		if title in UPRIGHT and made["neck"][0] > NECK_MOST:
 			failed += 1
 			print("FAIL  ", title, ": the neck is bowed ", made["neck"])
+		if made["knee"][0] < KNEE_LEAST:
+			failed += 1
+			print("FAIL  ", title, ": a knee bends the wrong way ", made["knee"])
+		if made["stiff"][0] > STIFF_MOST:
+			failed += 1
+			print("FAIL  ", title, ": running on a straight leg ", made["stiff"])
 		if title in ["strafe", "crouch_strafe"] and made["cross"][0] > CROSS_MOST:
 			failed += 1
 			print("FAIL  ", title, ": the feet cross ", made["cross"])
@@ -255,6 +280,18 @@ func _do(what: String) -> void:
 				_props.append(_block(Vector3(0, 0.09 * (i + 1), player.global_position.z - 2.0 - i * 0.32 - 2.0), Vector3(3, 0.18 * (i + 1), 4.0), Vector3.ZERO, Color("9A7B4F")))
 		":slope":
 			_props.append(_block(Vector3(0, 0.0, player.global_position.z - 4.5), Vector3(4, 1.0, 8.0), Vector3(deg_to_rad(20.0), 0, 0), Color("9A7B4F")))
+		_ when what.begins_with(":hill"):
+			# A long hill, up or down from the player's feet.
+			var tilt := deg_to_rad(float(what.get_slice(" ", 1)))
+			var turned := Basis(Vector3.RIGHT, tilt)
+			var foot := Vector3(0, 0, player.global_position.z - 1.0)
+			if tilt < 0.0:
+				# Stand on top of it: the flat ground is far below.
+				foot.y = 30.0
+				_props.append(_block(foot + Vector3(0, -0.5, 1.5), Vector3(8, 1, 3), Vector3.ZERO, Color("9A7B4F")))
+				player.global_position.y += foot.y
+				player.reset_physics_interpolation()
+			_props.append(_block(foot + turned * Vector3(0, -0.5, -20), Vector3(8, 1, 40), Vector3(tilt, 0, 0), Color("9A7B4F")))
 		":turn_right":
 			_turn = -2.6
 			_turn_left = 0.9
@@ -341,7 +378,7 @@ func _run(title: String) -> void:
 	await _reset(gun if gun != "" and plan[0] != "" else plan[0])
 	var steps: Array = plan[2].duplicate()
 	var t := 0.0
-	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0], "zoom": [0.0, 0.0], "eye": [0.0, 0.0], "neck": [0.0, 0.0], "cross": [0.0, 0.0]}
+	_seen = {"snap": [0.0, 0.0, ""], "drag": [], "sink": [0.0, 0.0], "gun": [0.0, 0.0], "hip": [0.0, 0.0], "support": [0.0, 0.0], "loose": [0.0, 0.0], "zoom": [0.0, 0.0], "eye": [0.0, 0.0], "neck": [0.0, 0.0], "cross": [0.0, 0.0], "knee": [180.0, 0.0], "stiff": [0.0, 0.0]}
 	_last.clear()
 	var shot_at := 0.0
 	var shots: Array[Image] = []
@@ -356,16 +393,16 @@ func _run(title: String) -> void:
 			_turn_left -= delta
 			rig.yaw += _turn * delta
 		_measure(t, delta)
-		if view and t >= shot_at:
-			shot_at += gap
+		if view and t >= maxf(shot_at, from) and t <= till:
+			shot_at = maxf(shot_at, from) + gap
 			shots.append(await _shoot())
 	var made := {}
-	for key: String in ["snap", "sink", "gun", "hip", "support", "loose", "zoom", "eye", "neck", "cross"]:
+	for key: String in ["snap", "sink", "gun", "hip", "support", "loose", "zoom", "eye", "neck", "cross", "knee", "stiff"]:
 		made[key] = _seen[key]
 	var drags: Array = _seen["drag"]
 	made["drag"] = [snappedf(drags.max(), 0.001), snappedf(drags.reduce(func(a: float, b: float) -> float: return a + b) / drags.size(), 0.001)] if not drags.is_empty() else []
 	report[title] = made
-	print("%-14s snap %5.1f deg @%.2f %-11s drag %s  sink %.3f @%.2f  gun %.3f @%.2f  left hand %.3f @%.2f  hip %.3f @%.2f  zoom %.2f  eye %.3f  neck %.2f" % [title, _seen["snap"][0], _seen["snap"][1], _seen["snap"][2], made["drag"], _seen["sink"][0], _seen["sink"][1], _seen["gun"][0], _seen["gun"][1], _seen["support"][0], _seen["support"][1], _seen["hip"][0], _seen["hip"][1], _seen["zoom"][0], _seen["eye"][0], _seen["neck"][0]])
+	print("%-14s snap %5.1f deg @%.2f %-11s drag %s  sink %.3f @%.2f  gun %.3f @%.2f  left hand %.3f @%.2f  hip %.3f @%.2f  zoom %.2f  eye %.3f  neck %.2f  knee %.0f @%.2f" % [title, _seen["snap"][0], _seen["snap"][1], _seen["snap"][2], made["drag"], _seen["sink"][0], _seen["sink"][1], _seen["gun"][0], _seen["gun"][1], _seen["support"][0], _seen["support"][1], _seen["hip"][0], _seen["hip"][1], _seen["zoom"][0], _seen["eye"][0], _seen["neck"][0], _seen["knee"][0], _seen["knee"][1]])
 	if view and not shots.is_empty():
 		var across := 10
 		var down := ceili(shots.size() / float(across))
@@ -409,6 +446,16 @@ func _top(key: String, value: float, t: float, what := "") -> void:
 		_seen[key] = [snappedf(value, 0.001), snappedf(t, 0.01), what] if what != "" else [snappedf(value, 0.001), snappedf(t, 0.01)]
 
 
+## How far a knee is bent, in degrees, and below zero when it folds backwards.
+func _knee(bones: Skeleton3D, side: String) -> float:
+	var thigh := bones.find_bone("thigh_" + side)
+	var hip := bones.get_bone_global_pose(thigh)
+	var knee := bones.get_bone_global_pose(bones.find_bone("calf_" + side)).origin
+	var ankle := bones.get_bone_global_pose(bones.find_bone("foot_" + side)).origin
+	var hinge := hip.basis * (bones.get_bone_global_rest(thigh).basis.inverse() * Vector3.RIGHT)
+	return rad_to_deg((knee - hip.origin).signed_angle_to(ankle - knee, hinge))
+
+
 ## Notes how far a value went one way since the last frame, when it had gone the other way before.
 func _shaken(key: String, value: float, t: float) -> void:
 	var step := value - float(_last.get(key, value))
@@ -430,8 +477,9 @@ func _measure(t: float, delta: float) -> void:
 		for hand: String in ["hand_l", "hand_r"]:
 			var spot: Vector3 = player.traversal.to_local(body._bone_pos(hand))
 			_top("loose", absf(spot.z), t)
-	_shaken("zoom", (rig.camera as Camera3D).fov, t)
-	_shaken("eye", (rig.camera as Camera3D).get_global_transform_interpolated().origin.y - root.origin.y, t)
+	if t > 0.2:  # The moves put the player in place before this.
+		_shaken("zoom", (rig.camera as Camera3D).fov, t)
+		_shaken("eye", (rig.camera as Camera3D).get_global_transform_interpolated().origin.y - root.origin.y, t)
 	var now := {}
 	for title in BONES:
 		now[title] = bones.get_bone_pose_rotation(bones.find_bone(title)).normalized()
@@ -452,6 +500,13 @@ func _measure(t: float, delta: float) -> void:
 			_top("hip", absf(fall - float(_last["fall"])), t)
 		_last["fall"] = fall
 	_last["hip"] = hip
+	for side: String in ["l", "r"]:
+		var bend := _knee(bones, side)
+		if bend < float(_seen["knee"][0]):
+			_seen["knee"] = [snappedf(bend, 0.1), snappedf(t, 0.01)]
+		var running := player.is_on_floor() and (player.get_real_velocity() as Vector3).length() > 3.0 and t > 0.4
+		_stiff[side] = float(_stiff.get(side, 0.0)) + delta if running and bend < RUN_KNEE else 0.0
+		_top("stiff", _stiff[side], t)
 	_top("neck", player.humanoid._lean_of("neck_01", "Head").length(), t)
 	_top("cross", player.humanoid.to_local(player.humanoid._bone_pos("foot_l")).x - player.humanoid.to_local(player.humanoid._bone_pos("foot_r")).x, t)
 	# Feet against the ground.

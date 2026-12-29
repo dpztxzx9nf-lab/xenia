@@ -209,7 +209,7 @@ static func _ceiling(b: PoiBuilder, area: Rect2, y: float, tint: Color) -> void:
 
 
 ## An inside wall from one spot to another, with openings to walk through: [how far along, how wide].
-static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: float, tint: Color, ways: Array = []) -> void:
+static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: float, tint: Color, ways: Array = [], frame := P.STEEL_DARK) -> void:
 	var was := b.use(Tier.DETAIL)
 	var plain := b.clad(Surface.Kind.PLAIN)
 	var long := from.distance_to(to)
@@ -224,8 +224,8 @@ static func _inner(b: PoiBuilder, from: Vector2, to: Vector2, y: float, tall: fl
 			var x: float = way[0] - long * 0.5
 			b.block(Vector3(x, (tall + 2.5) * 0.5, 0), Vector3(way[1], tall - 2.5, 0.2), tint)
 			for side: float in [-1.0, 1.0]:
-				b.box(Vector3(x + side * (way[1] * 0.5 + 0.02), 1.27, 0), Vector3(0.12, 2.54, 0.28), P.STEEL_DARK)
-			b.box(Vector3(x, 2.53, 0), Vector3(way[1] + 0.16, 0.1, 0.28), P.STEEL_DARK)
+				b.box(Vector3(x + side * (way[1] * 0.5 + 0.02), 1.27, 0), Vector3(0.12, 2.54, 0.28), frame)
+			b.box(Vector3(x, 2.53, 0), Vector3(way[1] + 0.16, 0.1, 0.28), frame)
 		at = way[0] + way[1] * 0.5
 	b.pop()
 	b.clad(plain)
@@ -296,6 +296,8 @@ static func _side(b: PoiBuilder, wide: float, from: float, floors: int, how: Fac
 
 ## All the floors nobody can reach, as one block with four drawn sides.
 static func _mass(b: PoiBuilder, wide: float, deep: float, from: float, floors: int, how: Face, tint: Color, trim: Color, dice: int, storey := STOREY) -> void:
+	if floors < 1:
+		return
 	var tall := floors * storey
 	var was := b.use(Tier.SKYLINE)
 	var plain := b.clad(Parts.wall_kind(tint) if how == Face.PUNCHED else Surface.Kind.PLAIN)

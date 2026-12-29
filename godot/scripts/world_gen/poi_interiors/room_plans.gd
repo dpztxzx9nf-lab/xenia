@@ -15,6 +15,7 @@ extends RefCounted
 
 const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
 const City := preload("res://scripts/world_gen/poi_interiors/city_rooms.gd")
+const Suburb := preload("res://scripts/world_gen/poi_interiors/suburb_rooms.gd")
 const Shapes := preload("res://scripts/world_gen/poi_interiors/interior_meshes.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
@@ -33,15 +34,18 @@ const LOW := 0.16  # And its ground floor.
 const NONE := Vector3.ZERO
 
 
-## Every shell there is, the city's last.
+## Every shell there is, those of later places last.
 static func shells() -> Array[Array]:
-	return SHELLS + City.SHELLS
+	return SHELLS + City.SHELLS + Suburb.shells()
 
 
 static func plan_of(what: StringName) -> Dictionary:
 	var city := City.plan_of(what)
 	if not city.is_empty():
 		return city
+	var suburb := Suburb.plan_of(what)
+	if not suburb.is_empty():
+		return suburb
 	match what:
 		&"gas_station": return _gas_station()
 		&"diner": return _diner()

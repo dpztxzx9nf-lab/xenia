@@ -54,6 +54,15 @@ const SPOTS: Array[Array] = [
 	[&"kelp_bay_city", -85.0, -22.0, 172.0],
 	[&"kelp_bay_city", 40.0, 87.0, 80.0],
 	[&"kelp_bay_city", -101.0, -56.0, 90.0],
+	# On the drives of Maple Heights and at its kerbs.
+	[&"maple_heights", 131.5, 83.4, 82.0],
+	[&"maple_heights", 150.4, 68.0, 85.0],
+	[&"maple_heights", 48.1, -109.1, -11.0],
+	[&"maple_heights", 101.1, 120.0, -152.0],
+	[&"maple_heights", 132.4, 66.9, 92.0],
+	[&"maple_heights", -68.8, 133.4, -15.0],
+	[&"maple_heights", 24.0, 190.0, 88.0],
+	[&"maple_heights", 141.6, 18.0, 6.0],
 ]
 
 const RUST := Color("6a3a22")

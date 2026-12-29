@@ -20,6 +20,7 @@ const SETTINGS: Dictionary[StringName, Setting] = {
 	&"airfield": Setting.MILITARY, &"kelp_bay_port": Setting.INDUSTRIAL,
 	&"camp": Setting.OUTPOST, &"fire_lookout": Setting.OUTPOST, &"lighthouse": Setting.OUTPOST,
 	&"kelp_bay_city": Setting.TOWN,
+	&"maple_heights": Setting.TOWN,
 }
 ## WALKERS again for each of those, and the share of runners that are freshly turned there.
 const LOCALS := {

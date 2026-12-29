@@ -31,6 +31,7 @@ const SPOTS: Array[Array] = [
 	[&"kelp_bay_port", 20.0, 18.0, 180.0],
 	[&"lighthouse", 14.0, 22.0, -30.0],
 	[&"kelp_bay_city", 57.0, -100.1, 0.0],
+	[&"maple_heights", -58.5, 28.0, 150.0],
 ]
 
 const STEEL := Color("6A7380")

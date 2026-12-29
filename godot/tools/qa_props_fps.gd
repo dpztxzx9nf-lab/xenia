@@ -1,0 +1,74 @@
+extends Node
+## Frame rate of the places PoiLife dresses, uncapped. Offline. Needs a real graphics card and a scratch copy:
+##   godot --path godot --resolution 1920x1080 res://tools/qa_props_fps.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799 --shots=<dir>
+## Add --quick for a trial run on a slow machine.
+const Places := preload("res://scripts/world_gen/live_places.gd")
+## Name, player, looks at. Relative to the middle of the plaza.
+const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["shop row", &"main_street", Vector2(6, -30), Vector2(-19, -45)],
+	["homes", &"main_street", Vector2(83.5, -20.5), Vector2(77, -28)], ["whole town", &"main_street", Vector2(60, 30), Vector2(-20, -20)],
+	["harbor", &"kelp_bay_port", Vector2(0, 40), Vector2(30, 70)], ["motel", &"desert_rose_motel", Vector2(0, 30), Vector2(0, 0)],
+	["camp", &"camp", Vector2(0, 22), Vector2(0, 0)], ["lodge", &"timber_lodge", Vector2(5, -32), Vector2(0, 0)]]
+
+
+func _ready() -> void:
+	var quick := "--quick" in OS.get_cmdline_user_args()
+	var shots := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="):
+			shots = arg.trim_prefix("--shots=")
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var p: Node = load("res://scenes/play.tscn").instantiate()
+	add_child(p)
+	await _wait(3 if quick else 120)
+	Engine.max_fps = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Settings.values["dev_weather"] = "Clear"
+	for n in get_tree().root.find_children("*", "", true, false):
+		if n is WorldAtmosphere:
+			n.paused = true
+			n.set_time_of_day(10.0)
+			n.snap()
+	var v := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(v, true)
+	print("COST GPU %s  size %s  msaa %d  scale %.2f" % [RenderingServer.get_video_adapter_name(), get_viewport().size, get_viewport().msaa_3d, get_viewport().scaling_3d_scale])
+	for spot: Array in SPOTS:
+		p.player.max_health = 1e9
+		p.player.health = 1e9
+		var at: Vector3 = Places.stand([spot[1], spot[2].x, spot[2].y])
+		var to: Vector3 = Places.stand([spot[1], spot[3].x, spot[3].y])
+		p.player.global_position = p._open_ground(at)
+		p.player.velocity = Vector3.ZERO
+		p._snap_footing()
+		await _wait(3 if quick else 30)
+		p.player.camera_rig.yaw = atan2(at.x - to.x, at.z - to.z)
+		p.player.camera_rig.pitch = 0.0
+		p.player.look_yaw = p.player.camera_rig.yaw
+		# Let the ground, plants and shadows around this place finish loading.
+		var since := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - since < (9000 if quick else 12000):
+			await get_tree().process_frame
+		var gpu: Array[float] = []
+		var cpu: Array[float] = []
+		var gap: Array[float] = []
+		var before := Time.get_ticks_usec()
+		for i in (4 if quick else 1200):
+			await get_tree().process_frame
+			var now := Time.get_ticks_usec()
+			gap.append((now - before) / 1000.0)
+			before = now
+			gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(v))
+			cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(v))
+		var row := "%-10s draws %d triangles %d  fps %.0f" % [spot[0], Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), gap.size() * 1000.0 / gap.reduce(func(a: float, b: float) -> float: return a + b)]
+		for pair: Array in [["gpu", gpu], ["cpu", cpu], ["frame", gap]]:
+			pair[1].sort()
+			row += "  %s mid %.2f p99 %.2f" % [pair[0], pair[1][pair[1].size() / 2], pair[1][int(pair[1].size() * 0.99)]]
+		print("COST ", row)
+		if shots != "":
+			get_viewport().get_texture().get_image().save_jpg(shots.path_join(String(spot[0]).replace(" ", "_") + ".jpg"))
+	get_tree().quit()
+
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await get_tree().process_frame

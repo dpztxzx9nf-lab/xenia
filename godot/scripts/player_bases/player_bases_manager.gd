@@ -126,7 +126,7 @@ func _ready() -> void:
 
 ## Something has been built where this base was saved, or beside it: see new_ground.gd.
 func _off_new_ground() -> void:
-	var now := NewGround.fit(_at, _yaw)
+	var now := NewGround.fit(_at, _yaw, _map_known)
 	if (now["at"] as Vector3).is_equal_approx(_at):
 		return
 	_at = now["at"]

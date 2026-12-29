@@ -44,6 +44,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"kelp_bay_port": {"name": "Kelp Bay Harbor", "biome": "", "region": HARBOR, "icon": "bridge", "tint": Color("7FD0D8")},
 	&"lighthouse": {"name": "Kelp Bay Lighthouse", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("F4F0E0")},
 	&"kelp_bay_city": {"name": "Kelp Bay City", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("B9A7F2")},
+	&"maple_heights": {"name": "Maple Heights", "biome": "", "region": HARBOR, "icon": "house", "tint": Color("A9D37A")},
 }
 ## The country between the places, by region.
 const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
@@ -100,6 +101,7 @@ const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"kelp_bay_port": [&"kelp_bay_port", -40.0, -40.0],
 	&"lighthouse": [&"lighthouse", -20.0, 40.0],
 	&"kelp_bay_city": [&"kelp_bay_city", 0.0, 0.0],
+	&"maple_heights": [&"maple_heights", 62.0, -4.0],
 }
 
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
@@ -125,6 +127,8 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"fire_lookout", 20.0, -10.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "FIRE LOOKOUT"},
 	{"spot": [&"kelp_bay_city", 22.0, -26.0], "region": HARBOR, "contract": "KELP BAY", "cache": "CITY SQUARE"},
 	{"spot": [&"kelp_bay_city", 24.0, 62.0], "region": HARBOR, "contract": "KELP BAY", "cache": "CITY BUILDING SITE"},
+	{"spot": [&"maple_heights", 44.0, 34.0], "region": HARBOR, "contract": "KELP BAY", "cache": "MAPLE HEIGHTS PARK"},
+	{"spot": [&"maple_heights", -98.0, -8.0], "region": HARBOR, "contract": "KELP BAY", "cache": "MAPLE HEIGHTS SCHOOL"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
@@ -151,9 +155,13 @@ const LATE_PACKS: Array[Array] = [
 	[&"kelp_bay_city", 0.0, -58.0, 8.0, 4], [&"kelp_bay_city", 0.0, 60.0, 8.0, 4], [&"kelp_bay_city", -62.0, 0.0, 8.0, 4], [&"kelp_bay_city", 62.0, 0.0, 8.0, 4],
 	[&"kelp_bay_city", -30.0, -36.0, 7.0, 4], [&"kelp_bay_city", 56.0, -84.0, 7.0, 4], [&"kelp_bay_city", 84.0, -50.0, 7.0, 3], [&"kelp_bay_city", 84.0, 44.0, 7.0, 3],
 	[&"kelp_bay_city", -84.0, 50.0, 7.0, 4], [&"kelp_bay_city", -56.0, 56.0, 7.0, 4], [&"kelp_bay_city", -44.0, 84.0, 7.0, 4], [&"kelp_bay_city", 26.0, 22.0, 5.0, 3],
+	# The suburb's: in the crescent, on the dead ends, outside the school and between the parked cars.
+	[&"maple_heights", 100.0, 140.0, 6.0, 3], [&"maple_heights", 139.0, 76.0, 6.0, 4], [&"maple_heights", 139.0, 16.0, 6.0, 4], [&"maple_heights", 122.0, -42.0, 6.0, 3],
+	[&"maple_heights", 60.0, -97.0, 6.0, 3], [&"maple_heights", -84.0, 122.0, 6.0, 4], [&"maple_heights", 126.0, -138.0, 6.0, 4], [&"maple_heights", -58.0, 10.0, 6.0, 5],
+	[&"maple_heights", 27.0, 180.0, 6.0, 4], [&"maple_heights", 60.0, 26.0, 7.0, 3], [&"maple_heights", -76.0, 60.0, 6.0, 4],
 ]
 ## Roads laid after the first eleven, whose packs come last too.
-const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road"]
+const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road"]
 ## And a few along every road between them.
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0

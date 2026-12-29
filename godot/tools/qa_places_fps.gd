@@ -7,11 +7,13 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const CITY := &"kelp_bay_city"
 const TOWN := &"main_street"
 const PORT := &"kelp_bay_port"
+const HOMES := &"maple_heights"
 ## Name, pad, where the player stands, what they look at.
 const SPOTS: Array[Array] = [
 	["town plaza", TOWN, Vector2(-9, 10), Vector2(-34, -4)], ["whole town", TOWN, Vector2(60, 30), Vector2(-20, -20)], ["harbor", PORT, Vector2(8, -10), Vector2(-20, 60)],
 	["city avenue", CITY, Vector2(2, 74), Vector2(4, -60)], ["city crossing", CITY, Vector2(-62, 3), Vector2(60, -14)], ["city square", CITY, Vector2(20, -12), Vector2(56, -50)],
-	["city shops", CITY, Vector2(86, 10), Vector2(103, 50)], ["city from the road", CITY, Vector2(-230, -30), Vector2(0, 0)]]
+	["city shops", CITY, Vector2(86, 10), Vector2(103, 50)], ["city from the road", CITY, Vector2(-230, -30), Vector2(0, 0)],
+	["suburb crescent", HOMES, Vector2(139, 90), Vector2(140, 20)], ["suburb school", HOMES, Vector2(-44, -8), Vector2(-72, 34)], ["suburb way in", HOMES, Vector2(58, 172), Vector2(40, 90)], ["suburb park", HOMES, Vector2(44, 30), Vector2(80, 20)]]
 const FRAMES := 600
 
 

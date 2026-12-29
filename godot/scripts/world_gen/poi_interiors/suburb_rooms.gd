@@ -1,0 +1,85 @@
+extends RefCounted
+## What stands inside the houses, the school and the shops of Maple Heights, in the same terms as
+## room_plans.gd and in the frames that poi_kit_suburb.gd draws them in: front to +z, floor at y = 0.
+##
+## People lived here, so it is what people keep at home: food in the kitchen, medicine by the bath,
+## tools in the garage. One family in three left something in the bedroom that they should not have.
+## The school was a shelter, and what was brought there for hundreds is still in its gym.
+
+const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
+const Suburb := preload("res://scripts/world_gen/poi/poi_kit_suburb.gd")
+const City := preload("res://scripts/world_gen/poi_interiors/city_rooms.gd")
+const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const NONE := Vector3.ZERO
+const PAD := &"maple_heights"
+
+const HOMES: Dictionary[int, StringName] = {Suburb.House.RANCH: &"maple_ranch", Suburb.House.COLONIAL: &"maple_colonial", Suburb.House.BUNGALOW: &"maple_bungalow"}
+
+
+## As room_plans.gd's SHELLS: [pad, x, z, yaw, floor over the pad, plan].
+static func shells() -> Array[Array]:
+	var found: Array[Array] = []
+	for i in Suburb.HOUSES.size():
+		var row := Suburb.HOUSES[i]
+		var plan := String(HOMES[row[3]])
+		found.append([PAD, row[0], row[1], row[2], Suburb.FLOOR, StringName(plan + "_armed" if i % 3 == 2 else plan)])
+	found.append([PAD, Suburb.SCHOOL.x, Suburb.SCHOOL.y, Suburb.SCHOOL.z, Suburb.FLOOR, &"maple_school"])
+	for k in 2:
+		var at := Vector3((k - 1) * 14.8, 0, 0).rotated(Vector3.UP, deg_to_rad(Suburb.SHOPS.z))
+		found.append([PAD, Suburb.SHOPS.x + at.x, Suburb.SHOPS.y + at.z, Suburb.SHOPS.z, Suburb.FLOOR, [&"city_grocer", &"city_pharmacy"][k]])
+	return found
+
+
+## An empty plan for a name that is not one of the suburb's.
+static func plan_of(what: StringName) -> Dictionary:
+	match what:
+		&"maple_ranch": return _ranch([&"gear_locker", Vector3(-9.6, 0, -3.9), 0.0])
+		&"maple_ranch_armed": return _ranch([&"armory_case", Vector3(-9.6, 0, -3.9), 0.0])
+		&"maple_colonial": return _colonial([&"gear_locker", Vector3(-1.0, Suburb.UP, 3.4), 90.0])
+		&"maple_colonial_armed": return _colonial([&"armory_case", Vector3(-1.0, Suburb.UP, 3.2), 90.0])
+		&"maple_bungalow": return _bungalow([&"gear_locker", Vector3(-4.6, 0, -4.4), 0.0])
+		&"maple_bungalow_armed": return _bungalow([&"armory_case", Vector3(-4.4, 0, -4.4), 0.0])
+		&"maple_school": return _school()
+	return {}
+
+
+static func _ranch(bedroom: Array) -> Dictionary:
+	return {"boxes": [bedroom, [&"pantry", Vector3(-0.9, 0, -3.9), 0.0], [&"cooler", Vector3(2.6, 0, -3.83), 0.0], [&"med_cabinet", Vector3(-4.6, 1.05, -4.07), 0.0],
+			[&"tool_chest", Vector3(10.2, 0, -1.6), -90.0], [&"parts_crate", Vector3(6.4, 0, -3.85), 0.0]],
+		"furniture": [[&"bed", Vector3(-7.6, 0, -3.1), 0.0, NONE, P.SKY], [&"bed", Vector3(-9.2, 0, 0.8), 0.0, NONE, P.BRICK_DARK]],
+		"barriers": [],
+		"circuits": [City._circuit(AABB(Vector3(-10.8, -0.4, -4.5), Vector3(21.6, 3.3, 9.0)), [Vector3(-1.0, 2.74, 2.0), Vector3(1.2, 2.74, -2.4), Vector3(-8.2, 2.74, 1.6), Vector3(7.2, 2.74, -1.6)], [[Vector3(-2.4, 1.25, -0.28), 0.0]], Fixture.WARM, 7.0, 1.1)]}
+
+
+static func _colonial(bedroom: Array) -> Dictionary:
+	var up := Suburb.UP
+	return {"boxes": [bedroom, [&"pantry", Vector3(-0.7, 0, -3.9), 0.0], [&"cooler", Vector3(1.4, 0, -3.83), 0.0], [&"med_cabinet", Vector3(7.7, up + 1.05, -4.07), 0.0],
+			[&"tool_chest", Vector3(-7.7, 0, -1.0), 90.0], [&"parts_crate", Vector3(-3.0, 0, -3.56), 0.0]],
+		"furniture": [[&"bed", Vector3(1.6, up, 1.4), 0.0, NONE, P.TEAL], [&"bed", Vector3(0.6, up, -3.1), 0.0, NONE, P.MUSTARD]],
+		"barriers": [],
+		"circuits": [
+			City._circuit(AABB(Vector3(-8.4, -0.4, -4.5), Vector3(16.8, 3.2, 9.0)), [Vector3(1.6, 2.82, 2.0), Vector3(2.4, 2.82, -2.6), Vector3(-5.0, 2.64, -1.6)], [[Vector3(1.0, 1.25, -0.28), 0.0]], Fixture.WARM, 7.0, 1.1),
+			City._circuit(AABB(Vector3(-1.6, up - 0.24, -4.5), Vector3(10.0, 3.0, 9.0)), [Vector3(2.0, up + 2.6, 2.4), Vector3(2.0, up + 2.6, -2.4), Vector3(6.4, up + 2.6, -2.6)], [[Vector3(5.42, up + 1.25, 0.4), 90.0]], Fixture.WARM, 6.0, 1.0)]}
+
+
+static func _bungalow(bedroom: Array) -> Dictionary:
+	return {"boxes": [bedroom, [&"pantry", Vector3(0.4, 0, -4.4), 0.0], [&"cooler", Vector3(4.3, 0, -4.33), 0.0], [&"med_cabinet", Vector3(-1.0, 1.05, -4.57), 0.0], [&"tool_chest", Vector3(4.9, 0, 3.8), -90.0]],
+		"furniture": [[&"bed", Vector3(-2.4, 0, -3.6), 0.0, NONE, P.RED]],
+		"barriers": [],
+		"circuits": [City._circuit(AABB(Vector3(-5.5, -0.4, -5.0), Vector3(11.0, 3.3, 10.0)), [Vector3(0.0, 2.74, 2.4), Vector3(2.6, 2.74, -2.6), Vector3(-3.0, 2.74, -2.4)], [[Vector3(-1.2, 1.25, -0.18), 0.0]], Fixture.WARM, 7.0, 1.1)]}
+
+
+# 54 by 26. The kitchen and the nurse are along the back, the gym is on the right.
+static func _school() -> Dictionary:
+	var gym: Array[Array] = []
+	for k in 5:
+		gym.append([&"bed", Vector3(11.0 + (k % 2) * 2.6, 0, -8.6 + k * 4.0), 90.0, NONE, [P.TEAL, P.SKY, P.NAVY][k % 3]])
+	return {"boxes": [[&"gear_locker", Vector3(-5.8, 0, 2.2), 0.0], [&"gear_locker", Vector3(-18.6, 0, 1.4), 180.0], [&"gear_locker", Vector3(-17.8, 0, 1.4), 180.0], [&"gear_locker", Vector3(-6.6, 0, -1.4), 0.0],
+			[&"med_cabinet", Vector3(-2.97, 1.05, -9.4), 90.0], [&"med_cart", Vector3(-0.4, 0, -10.4), 0.0], [&"pantry", Vector3(3.0, 0, -10.4), 0.0], [&"cooler", Vector3(5.2, 0, -10.33), 0.0], [&"pantry", Vector3(8.0, 0, -10.4), 0.0],
+			[&"tool_chest", Vector3(8.3, 0, 8.8), -90.0, P.NAVY],
+			[&"supply_crate", Vector3(11.2, 0, -12.25), 0.0], [&"supply_crate", Vector3(13.4, 0, -12.25), 0.0, P.TEAL], [&"armory_case", Vector3(22.4, 0, -12.4), 0.0], [&"supply_crate", Vector3(24.6, 0, -12.25), 0.0], [&"supply_crate", Vector3(11.4, 0, 12.25), 180.0, P.TEAL], [&"med_cart", Vector3(13.6, 0, 12.4), 180.0]],
+		"furniture": gym,
+		"barriers": [[&"rack", Vector3(-10.0, 0, 0.0), 80.0, Vector3(1.8, 1.25, 0.5), P.TIMBER_LIGHT]],
+		"circuits": [
+			City._circuit(AABB(Vector3(-27, -0.4, -11), Vector3(36, 4.6, 22)), [Vector3(-3, 3.74, 6), Vector3(-20, 3.74, 0), Vector3(-6, 3.74, 0), Vector3(-21, 3.74, -6), Vector3(-9, 3.74, -6), Vector3(3, 3.74, -6)], [[Vector3(-8.6, 1.25, 1.92), 0.0]], Fixture.COLD, 9.0),
+			City._circuit(AABB(Vector3(9, -0.4, -13), Vector3(18, 8.0, 26)), [Vector3(14, 7.24, -6), Vector3(22, 7.24, -6), Vector3(14, 7.24, 6), Vector3(22, 7.24, 6)], [[Vector3(9.32, 1.25, 2.4), 90.0]], Fixture.COLD, 13.0, 1.6)]}

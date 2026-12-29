@@ -702,10 +702,40 @@ static func campfire(b: PoiBuilder, x: float, z: float) -> void:
 
 static func tent(b: PoiBuilder, x: float, z: float, yaw: float, tint: Color) -> void:
 	b.push(x, b.ground(x, z), z, yaw)
-	b.prism([Vector2(-1.8, -0.4), Vector2(1.8, -0.4), Vector2(1.7, 0.1), Vector2(0, 2.1), Vector2(-1.7, 0.1)], -2.0, 1.6, tint)
-	b.box(Vector3(0, 2.1, -0.1), Vector3(0.12, 0.08, 4.0), P.CREAM)
+	b.solid_hull([Vector3(-1.7, -0.3, -2.0), Vector3(1.7, -0.3, -2.0), Vector3(1.7, -0.3, 1.6), Vector3(-1.7, -0.3, 1.6),
+		Vector3(-0.08, 2.05, -2.0), Vector3(0.08, 2.05, -2.0), Vector3(0.08, 2.05, 1.6), Vector3(-0.08, 2.05, 1.6)])
+	# Canvas drawn tight between the poles: the ridge dips and the sides fall inwards.
+	var cloth := b.clad(Surface.Kind.CANVAS)
+	var rib := func(at: float, k: int, way: float) -> Vector3:
+		var slack := 1.0 - pow(absf(at + 0.2) / 1.8, 2.0)
+		var line: Array[Vector2] = [Vector2(0, 2.1 - 0.12 * slack), Vector2(0.62 - 0.05 * slack, 1.22 - 0.08 * slack), Vector2(1.22 - 0.05 * slack, 0.5 - 0.03 * slack), Vector2(1.75, 0.02), Vector2(1.77, -0.35)]
+		return Vector3(line[k].x * way, line[k].y, at)
+	for way: float in [-1.0, 1.0]:
+		for n in 6:
+			var from := -2.0 + n * 0.6
+			for k in 4:
+				b.face([rib.call(from, k, way), rib.call(from + 0.6, k, way), rib.call(from + 0.6, k + 1, way), rib.call(from, k + 1, way)], Vector3(0, 0.4, from + 0.3), tint if k < 3 else tint.darkened(0.3))
+		# The back, and the front either side of the way in.
+		for k in 4:
+			b.face([rib.call(-2.0, k, way), rib.call(-2.0, k + 1, way), Vector3(0, (rib.call(-2.0, k + 1, way) as Vector3).y, -2.0), Vector3(0, (rib.call(-2.0, k, way) as Vector3).y, -2.0)], Vector3.ZERO, tint.darkened(0.12))
+			var high: Vector3 = rib.call(1.6, k, way)
+			var low: Vector3 = rib.call(1.6, k + 1, way)
+			var gap := func(y: float) -> Vector3: return Vector3(way * 0.75 * clampf((1.65 - y) / 1.65, 0.0, 1.0), y, 1.6)
+			b.face([high, low, gap.call(low.y), gap.call(high.y)], Vector3.ZERO, tint.darkened(0.12))
+	b.clad(cloth)
 	var was := b.use(Tier.DETAIL)
-	b.face([Vector3(-0.75, 0.02, 1.62), Vector3(0.75, 0.02, 1.62), Vector3(0, 1.6, 1.62)], Vector3.ZERO, P.CHARCOAL)
+	b.face([Vector3(-0.8, -0.02, 1.58), Vector3(0.8, -0.02, 1.58), Vector3(0, 2.06, 1.58)], Vector3.ZERO, P.CHARCOAL)
+	for way: float in [-1.0, 1.0]:
+		# A door flap rolled back and tied, a guy rope at each corner, and pegs along the hem.
+		b.pipe(Vector3(way * 0.06, 1.62, 1.66), Vector3(way * 0.8, 0.04, 1.68), 0.06, tint.lightened(0.12), 8)
+		b.box(Vector3(way * 0.42, 0.86, 1.67), Vector3(0.16, 0.05, 0.15), P.CREAM)
+		for end: float in [-2.0, 1.6]:
+			b.bar(Vector3(0, 2.1, end), Vector3(way * 1.5, -0.05, end + signf(end) * 1.3), 0.018, 0.018, P.CREAM)
+			b.bar(Vector3(way * 1.5, -0.12, end + signf(end) * 1.3), Vector3(way * 1.56, 0.14, end + signf(end) * 1.38), 0.035, 0.035, P.TIMBER_LIGHT)
+		for n in 4:
+			b.box(Vector3(way * 1.8, 0.04, -1.7 + n * 1.0), Vector3(0.1, 0.12, 0.04), P.TIMBER_LIGHT)
+	for end: float in [-2.02, 1.62]:
+		b.pipe(Vector3(0, 2.0, end), Vector3(0, 2.24, end), 0.03, P.TIMBER_LIGHT, 8)
 	b.use(was)
 	b.hang(&"tent", Vector3(0, 0.02, 1.64))
 	b.pop()

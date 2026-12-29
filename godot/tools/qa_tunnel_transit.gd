@@ -577,6 +577,18 @@ func _check_full() -> void:
 	await tap("interact")
 	net.desk.runs[i]["ready"] = 3.0
 	await ticks(roundi(Transit.THINK * Engine.physics_ticks_per_second) + 6)
+	for lock: String in ["chat", "map"]:
+		if lock == "chat":
+			p.player.chat_controls_locked = true
+		else:
+			Boot.map_open = true
+		await ticks(4)
+		var quiet := net.offered() == ""
+		await tap("interact")
+		ok("the key does nothing to a rider while the %s has it" % lock, quiet and net.leg == Transit.Leg.BOARDING, [net.offered(), net.leg])
+		p.player.chat_controls_locked = false
+		Boot.map_open = false
+	await ticks(4)
 	ok("while it waits they may step out", net.offered() == "[E] Step Out", net.offered())
 	await tap("interact")
 	await ticks(40)

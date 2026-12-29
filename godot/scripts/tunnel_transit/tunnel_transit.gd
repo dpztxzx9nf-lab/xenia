@@ -259,7 +259,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		for other: Node in [_host.landmarks, _host.get_node_or_null(^"PoiInteriors")]:
 			if other:
 				other.hud.offer("", "")
-		if leg == Leg.BOARDING and _age > THINK and runs.get(_stop, {}).get("phase") == Desk.Phase.BOARDING:
+		# `free` is never true for a rider, so what else has the keys is asked here.
+		var keys_ours: bool = not Boot.map_open and not _player.chat_controls_locked and not _host._screen_open()
+		if keys_ours and leg == Leg.BOARDING and _age > THINK and runs.get(_stop, {}).get("phase") == Desk.Phase.BOARDING:
 			hud.offer(key, "Step Out", Vaults.tint_of(_stop), _wait_words())
 			if pressed:
 				hud.offer("", "")

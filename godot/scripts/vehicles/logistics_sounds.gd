@@ -1,37 +1,19 @@
 extends RefCounted
-## The sounds of keeping a vehicle going, made in code like the ones in prop_sounds.gd: an engine
-## missing a beat, fuel poured from a can, a ratchet on a bolt, and a lid opening and closing.
+## The sounds of keeping a vehicle going: an engine missing a beat, fuel poured from a can, a
+## ratchet on a bolt, and a lid opening and closing.
 
-const Maker := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 
 const CUES := {
-	"sputter": {"long": 0.42,
-		"tones": [[0.0, 96.0, 52.0, 17.0, 0.55, 0.002], [0.13, 82.0, 46.0, 20.0, 0.42, 0.002]],
-		"noises": [[0.0, 24.0, 1.1, 0.88, 0.002], [0.13, 30.0, 0.8, 0.86, 0.002], [0.0, 70.0, 0.3, 0.3, 0.0]]},
-	"pour": {"long": 1.5,
-		"tones": [[0.05, 330.0, 420.0, 7.0, 0.12, 0.03], [0.3, 300.0, 450.0, 7.0, 0.13, 0.03], [0.56, 350.0, 500.0, 7.0, 0.12, 0.03], [0.82, 380.0, 560.0, 7.0, 0.11, 0.03], [1.06, 430.0, 640.0, 8.0, 0.1, 0.03]],
-		"noises": [[0.0, 1.6, 0.3, 0.72, 0.12], [0.0, 70.0, 0.4, 0.3, 0.0]]},
-	"repair": {"long": 1.1,
-		"tones": [[0.0, 1480.0, 1470.0, 60.0, 0.16, 0.0], [0.86, 520.0, 512.0, 18.0, 0.24, 0.001], [0.86, 1390.0, 1385.0, 24.0, 0.12, 0.001]],
-		"noises": [[0.0, 130.0, 0.4, 0.2, 0.0], [0.08, 130.0, 0.4, 0.2, 0.0], [0.16, 130.0, 0.4, 0.2, 0.0], [0.24, 130.0, 0.4, 0.2, 0.0], [0.46, 130.0, 0.4, 0.2, 0.0], [0.54, 130.0, 0.4, 0.2, 0.0], [0.62, 130.0, 0.4, 0.2, 0.0], [0.86, 60.0, 0.5, 0.5, 0.0]]},
-	"trunk": {"long": 0.5,
-		"tones": [[0.0, 900.0, 880.0, 60.0, 0.14, 0.0], [0.1, 142.0, 98.0, 18.0, 0.45, 0.002]],
-		"noises": [[0.0, 120.0, 0.45, 0.25, 0.0], [0.1, 40.0, 0.8, 0.8, 0.002]]},
-	"pop": {"long": 0.28,
-		"tones": [[0.0, 180.0, 70.0, 22.0, 0.42, 0.001], [0.04, 920.0, 240.0, 28.0, 0.18, 0.0]],
-		"noises": [[0.0, 90.0, 0.7, 0.55, 0.001], [0.02, 40.0, 0.5, 0.7, 0.0]]},
-	"rim": {"long": 0.22,
-		"tones": [[0.0, 2100.0, 1680.0, 40.0, 0.12, 0.0], [0.05, 640.0, 410.0, 18.0, 0.16, 0.001]],
-		"noises": [[0.0, 160.0, 0.55, 0.35, 0.0], [0.04, 80.0, 0.4, 0.45, 0.0]]},
-	"wrench": {"long": 0.2,
-		"tones": [[0.0, 1560.0, 1540.0, 70.0, 0.14, 0.0], [0.07, 980.0, 960.0, 50.0, 0.1, 0.0]],
-		"noises": [[0.0, 140.0, 0.35, 0.18, 0.0], [0.06, 120.0, 0.3, 0.2, 0.0]]},
+	"sputter": "sputter",
+	"pour": "pour",
+	"repair": "repair",
+	"trunk": "trunk",
+	"pop": "tire_pop",
+	"rim": "rim",
+	"wrench": "wrench",
 }
-
-static var _made: Dictionary[String, AudioStreamWAV] = {}
 
 
 static func cue(name: String) -> AudioStreamWAV:
-	if not _made.has(name):
-		_made[name] = Maker._make(CUES[name])
-	return _made[name]
+	return Box.take(CUES[name])

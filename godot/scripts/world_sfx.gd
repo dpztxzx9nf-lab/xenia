@@ -2,6 +2,7 @@ extends Node
 
 ## Foley, hit feedback, course cues and world audio. Weapon shots and reloads stay in gun_audio.gd.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const FOLDER := "res://audio/sfx/"
 ## Made by make_soundscape.py in that folder.
 const SOUNDSCAPE := "res://audio/soundscape/"
@@ -27,20 +28,20 @@ const WALLED := &"Walled"
 const WALLED_DB := -4.0
 const WALL_NEAR := 0.7  # Struck this close to the sound, it was the thing itself or its floor.
 const HARD_FLOORS: Array[String] = ["concrete", "metal", "wood", "gravel"]
+const FALL_REACH := 34.0
 const FAR_SHOT_FROM := 200.0
 const FAR_SHOT_REACH := 1100.0
 const FAR_SHOT_AT := 40.0
 const IMPACT_GAP_MS := 35
 const SHELL_GAP_MS := 28
 const SURFACE_VOICES := 6
-const MIX := 22050
+const GROUNDS: Array[String] = ["metal", "wood", "concrete", "asphalt", "glass", "dirt", "grass"]
 const AMBIENCE_DB := -24.0
 # The open world has its own, in region_ambience.gd.
 const OUTDOOR_SCENES: Array[String] = []
 
 const CLIPS := [
-	"ambience_field", "gunsmith_snap", "impact_dirt", "impact_steel", "pickup_item", "shell_clink",
-	"swing_heavy", "swing_light", "ui_click", "ui_hover", "armor_kevlar", "armor_helmet", "armor_break",
+	"ambience_field", "gunsmith_snap", "impact_steel", "ui_click", "ui_hover", "armor_kevlar", "armor_helmet", "armor_break",
 	"melee_swing_light", "melee_swing_heavy", "melee_hit_blade", "melee_hit_wood_bat",
 	"melee_hit_metal_crowbar", "melee_hit_axe_chop",
 ]
@@ -55,7 +56,7 @@ const TAKES := {
 	"zombie_groan": 5, "zombie_aggro": 3, "zombie_death": 3, "zombie_hurt": 4, "zombie_howl": 2, "zombie_shuffle": 5,
 	"zombie_scrape": 5, "zombie_idle": 4, "zombie_sleep": 3, "zombie_lunge": 3, "far_shots": 5,
 	"mark_hit": 3, "mark_headshot": 3, "mark_armor": 3, "mark_crack": 3, "mark_kill": 2,
-	"shell_hull": 3,
+	"shell_hull": 3, "shot_rifle": 4,
 }
 
 ## What a player's own shot did. Each has a voice to itself, so full-auto fire can neither cut one
@@ -125,10 +126,8 @@ var _last_groan_ms := -10000
 var _wall_ray := PhysicsRayQueryParameters3D.new()
 var _last_impact_ms := -10000
 var _last_shell_ms := -10000
-var _surface_clips: Dictionary = {}
 var _pool_surface: Array[AudioStreamPlayer3D] = []
 var _next_surface := 0
-var _casing_clips: Dictionary = {}
 var _scene_path := ""
 
 
@@ -140,7 +139,7 @@ func _ready() -> void:
 	_build_ears()
 	_load_clips()
 	_build_pools()
-	_warm_surface()
+	Box.warm()
 	_ambience = AudioStreamPlayer.new()
 	_ambience.name = "FieldAmbience"
 	_ambience.bus = effects_bus()
@@ -212,10 +211,10 @@ func guard_mix() -> void:
 		AudioServer.add_bus_effect(bus, limiter)
 
 
-## The sound by that name, or one of its takes.
+## The sound by that name, or one of its takes: from here, or else from the box of the world's sounds.
 func _pick(clip: String) -> AudioStream:
 	if not _takes.has(clip):
-		return _streams.get(clip)
+		return _streams[clip] if _streams.has(clip) else Box.take(clip)
 	var takes: Array = _takes[clip]
 	var last: int = _last_take.get(clip, -1)
 	var next := randi() % takes.size()
@@ -275,9 +274,9 @@ func play_ui(selecting: bool) -> void:
 
 func play_pickup(at: Vector3 = Vector3.ZERO) -> void:
 	if at == Vector3.ZERO:
-		play_2d("pickup_item", -9.0)
+		play_2d("pickup", -6.0)
 	else:
-		play_3d("pickup_item", at, -8.0, 28.0, 6.0)
+		play_3d("pickup", at, -5.0, 28.0, 6.0)
 
 
 func play_footstep(at: Vector3, surface: String, pace: float, crouching: bool, sprinting: bool) -> void:
@@ -428,18 +427,21 @@ func play_shell(at: Vector3, hull: bool = false, girth: float = 0.005, again: bo
 		return
 	_last_shell_ms = now
 	var ground := _shell_surface(at)
-	var clip := _casing_clip(hull, ground, again)
+	var clip := casing_clip(hull, ground)
 	var voice := _take_surface()
 	_start_3d(voice, clip, at, (-16.5 if hull else -18.5) - (6.0 if again else 0.0), 16.0, 3.4)
 	voice.pitch_scale *= (1.0 if hull else clampf(pow(0.005 / maxf(girth, 0.001), 0.35), 0.72, 1.10)) * (1.08 if again else 1.0)
 
 
 func surface_clip(kind: String) -> AudioStreamWAV:
-	return _surface_stream(kind)
+	return Box.take("hit_" + (kind if kind in GROUNDS else "dirt"))
 
 
 func casing_clip(hull: bool = false, ground: String = "concrete") -> AudioStreamWAV:
-	return _casing_clip(hull, ground, false)
+	var hard := ground in ["metal", "concrete", "asphalt"]
+	if hull:
+		return _pick("shell_hull") if hard and _takes.has("shell_hull") else Box.take("hull_soft")
+	return Box.take("brass_hard" if hard else "brass_soft")
 
 
 func zombie_groan(at: Vector3) -> bool:
@@ -479,6 +481,19 @@ func _dead_voice(clip: String, at: Vector3, volume_db: float, reach: float, size
 	var voice := _take_3d()
 	voice.bus = bus
 	_start_3d(voice, _pick(clip), at, volume_db, reach, size)
+
+
+## A whole body meets the ground, at so many metres a second. Hard floors slap, earth only thuds.
+func body_fall(at: Vector3, speed: float, heavy := false) -> void:
+	if silent or _gap(at) > FALL_REACH or Time.get_ticks_msec() - int(_cue_ms.get("body_fall", -10000)) < 60:
+		return
+	_cue_ms["body_fall"] = Time.get_ticks_msec()
+	var voice := _take_3d()
+	voice.bus = ear_bus(at + Vector3.UP * 0.4)
+	_start_3d(voice, Box.take("body_fall_hard" if ground_at(at) in HARD_FLOORS else "body_fall"), at,
+			lerpf(-9.0, -2.0, smoothstep(1.5, 6.0, speed)) + (3.0 if heavy else 0.0), FALL_REACH, 6.0)
+	if heavy:
+		voice.pitch_scale *= 0.82
 
 
 ## The foot of an infected comes down: dragged, or set down as a runner's. It takes on the floor.
@@ -640,7 +655,9 @@ func _open_world_surface(at: Vector3) -> String:
 
 func _load_clips() -> void:
 	for clip_name: String in CLIPS:
-		var path := FOLDER + clip_name + ".wav"
+		var path := Box.FOLDER + clip_name + ".wav"
+		if not ResourceLoader.exists(path):
+			path = FOLDER + clip_name + ".wav"
 		if not ResourceLoader.exists(path):
 			continue
 		var stream := load(path)
@@ -738,7 +755,7 @@ func effects_bus() -> StringName:
 func _play_surface(kind: String, at: Vector3, volume_db: float, reach: float, size: float) -> void:
 	if silent:
 		return
-	_start_3d(_take_surface(), _surface_stream(kind), at, volume_db, reach, size)
+	_start_3d(_take_surface(), surface_clip(kind), at, volume_db, reach, size)
 
 
 func _take_surface() -> AudioStreamPlayer3D:
@@ -760,25 +777,7 @@ func _take_surface() -> AudioStreamPlayer3D:
 	return stolen
 
 
-func _warm_surface() -> void:
-	for kind in ["metal", "wood", "concrete", "asphalt", "glass", "dirt", "grass"]:
-		_surface_stream(kind)
-	_casing_clip(false, "concrete", false)
-	_casing_clip(true, "dirt", false)
 
-
-func _surface_stream(kind: String) -> AudioStreamWAV:
-	var look := kind if kind in ["metal", "wood", "concrete", "asphalt", "glass", "dirt", "grass"] else "dirt"
-	if not _surface_clips.has(look):
-		_surface_clips[look] = _make_surface(look)
-	return _surface_clips[look]
-
-
-func _casing_clip(hull: bool, ground: String, again: bool) -> AudioStreamWAV:
-	var key := "%s_%s_%s" % ["hull" if hull else "brass", ground, "again" if again else "first"]
-	if not _casing_clips.has(key):
-		_casing_clips[key] = _make_casing(hull, ground, again)
-	return _casing_clips[key]
 
 
 func _shell_surface(at: Vector3) -> String:
@@ -793,80 +792,7 @@ func _shell_surface(at: Vector3) -> String:
 	return _open_world_surface(at)
 
 
-func _make_surface(kind: String) -> AudioStreamWAV:
-	var plan := {
-		"metal": {"long": 0.28, "tones": [[1980.0, 0.34, 12.0], [3260.0, 0.16, 16.0], [240.0, 0.22, 20.0]], "noise": [0.28, 0.10, 70.0]},
-		"wood": {"long": 0.20, "tones": [[188.0, 0.48, 16.0], [430.0, 0.18, 24.0]], "noise": [0.52, 0.38, 50.0]},
-		"concrete": {"long": 0.18, "tones": [[230.0, 0.34, 18.0], [1380.0, 0.14, 32.0]], "noise": [0.62, 0.18, 56.0]},
-		"asphalt": {"long": 0.16, "tones": [[270.0, 0.28, 20.0], [1640.0, 0.16, 36.0]], "noise": [0.66, 0.14, 62.0]},
-		"glass": {"long": 0.30, "tones": [[3420.0, 0.22, 16.0], [4580.0, 0.14, 18.0], [2740.0, 0.10, 14.0]], "noise": [0.58, 0.05, 40.0]},
-		"dirt": {"long": 0.16, "tones": [[88.0, 0.34, 18.0]], "noise": [0.62, 0.72, 36.0]},
-		"grass": {"long": 0.15, "tones": [[74.0, 0.24, 20.0]], "noise": [0.56, 0.80, 32.0]},
-	}
-	var spec: Dictionary = plan[kind]
-	var count := int(float(spec["long"]) * MIX)
-	var wave := PackedFloat32Array()
-	wave.resize(count)
-	for tone: Array in spec["tones"]:
-		var pitch: float = tone[0]
-		var loud: float = tone[1]
-		var fade := exp(-float(tone[2]) / MIX)
-		var turn := 0.0
-		for i in count:
-			wave[i] += sin(turn) * loud
-			turn += TAU * pitch / MIX
-			loud *= fade
-			if loud < 0.0004:
-				break
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 70 + kind.hash()
-	var noise: Array = spec["noise"]
-	var held := 0.0
-	var n_loud: float = noise[0]
-	var dull: float = noise[1]
-	var n_fade := exp(-float(noise[2]) / MIX)
-	for i in count:
-		held = lerpf(dice.randf_range(-1.0, 1.0), held, dull)
-		wave[i] += held * n_loud
-		n_loud *= n_fade
-	return _wav_from(wave)
 
-
-func _make_casing(hull: bool, ground: String, again: bool) -> AudioStreamWAV:
-	var hard := ground in ["metal", "concrete", "asphalt"]
-	var seconds := 0.16 if again else 0.12
-	var count := int(seconds * MIX)
-	var wave := PackedFloat32Array()
-	wave.resize(count)
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 19 + ground.hash() + int(hull) * 7 + int(again)
-	var ping := 0.0 if hull else (2480.0 if hard else 1640.0)
-	var thud := 180.0 if hull else (420.0 if hard else 140.0)
-	var held := 0.0
-	for i in count:
-		var t := float(i) / float(MIX)
-		held = lerpf(dice.randf_range(-1.0, 1.0), held, 0.2 if hull else 0.08)
-		var ring := 0.0 if hull else sin(t * ping * TAU) * exp(-t * (18.0 if hard else 26.0)) * 0.34
-		var knock := sin(t * thud * TAU) * exp(-t * 28.0) * (0.42 if hull else 0.22)
-		var grit := held * exp(-t * (22.0 if hard else 16.0)) * (0.28 if hard else 0.40)
-		wave[i] = ring + knock + grit
-	return _wav_from(wave)
-
-
-func _wav_from(wave: PackedFloat32Array) -> AudioStreamWAV:
-	var bytes := PackedByteArray()
-	bytes.resize(wave.size() * 2)
-	var peak := 0.0
-	for sample in wave:
-		peak = maxf(peak, absf(sample))
-	var gain := minf(1.0, 0.9 / maxf(peak, 0.001))
-	for i in wave.size():
-		bytes.encode_s16(i * 2, int(wave[i] * gain * minf(float(wave.size() - i) / 80.0, 1.0) * 32767.0))
-	var made := AudioStreamWAV.new()
-	made.format = AudioStreamWAV.FORMAT_16_BITS
-	made.mix_rate = MIX
-	made.data = bytes
-	return made
 
 
 func _sync_ambience() -> void:

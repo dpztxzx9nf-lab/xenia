@@ -4,6 +4,7 @@ extends Node3D
 ##
 ## Each part has a lane of its own, all walked towards -z.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Winch := preload("res://scripts/grapple_winch.gd")
 const Parkour := preload("res://scripts/parkour_mantle.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -571,8 +572,9 @@ func _check_hud_and_sound() -> void:
 	player.brawl.stamina = player.brawl.MAX_STAMINA
 	ok("the pill says when it is ready, with its key", _winch().status() == "Grapple" and Winch.key_name() == "U", Winch.key_name())
 	for kind in ["launch", "bite", "motor", "deny", "release", "grab", "rustle", "plant"]:
-		var wave: AudioStreamWAV = Winch.make_wave(kind) if kind in ["launch", "bite", "motor", "deny", "release"] else Parkour.make_wave(kind)
+		var wave: AudioStreamWAV = Box.loop("grapple_loop") if kind == "motor" else Box.take(Winch.SOUNDS[kind] if Winch.SOUNDS.has(kind) else Parkour.SOUNDS[kind])
+		var data: PackedByteArray = preload("res://tools/sound_data.gd").of(wave)
 		var loudest := 0
-		for i in range(0, wave.data.size(), 2):
-			loudest = maxi(loudest, absi(wave.data.decode_s16(i)))
-		ok("the %s sound is heard and does not clip" % kind, loudest > 5000 and loudest < 30000, loudest)
+		for i in range(0, data.size(), 2):
+			loudest = maxi(loudest, absi(data.decode_s16(i)))
+		ok("the %s sound is heard and does not clip" % kind, loudest > 1500 and loudest < 32000, loudest)

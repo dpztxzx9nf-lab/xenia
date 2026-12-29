@@ -1,41 +1,27 @@
 extends RefCounted
-## Every sound of the drone and the parachute, worked out from tones and noise as in
-## prop_sounds.gd. The two that go on, the rotors and the wind, are loops without a seam.
+## Every sound of the drone and the parachute. The two that go on, the rotors and the wind, are
+## worked out here as loops without a seam.
 
-const Maker := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 const RATE := 22050
 
 const CUES := {
-	"deploy": {"long": 0.55,
-		"tones": [[0.0, 210.0, 620.0, 5.0, 0.24, 0.06], [0.0, 424.0, 1240.0, 6.0, 0.10, 0.06], [0.30, 1320.0, 1320.0, 22.0, 0.14, 0.0], [0.38, 1760.0, 1760.0, 20.0, 0.14, 0.0]],
-		"noises": [[0.0, 26.0, 0.40, 0.5, 0.0]]},
-	"stow": {"long": 0.5,
-		"tones": [[0.0, 560.0, 170.0, 7.0, 0.22, 0.01], [0.26, 150.0, 90.0, 26.0, 0.42, 0.0]],
-		"noises": [[0.26, 48.0, 0.45, 0.4, 0.0]]},
-	"tag": {"long": 0.28,
-		"tones": [[0.0, 1480.0, 1480.0, 34.0, 0.22, 0.0], [0.08, 2217.0, 2217.0, 22.0, 0.24, 0.0]], "noises": []},
-	"miss": {"long": 0.16, "tones": [[0.0, 330.0, 250.0, 26.0, 0.24, 0.0]], "noises": []},
-	"hit": {"long": 0.35,
-		"tones": [[0.0, 690.0, 610.0, 22.0, 0.3, 0.0], [0.0, 1710.0, 1660.0, 30.0, 0.16, 0.0]], "noises": [[0.0, 60.0, 0.6, 0.15, 0.0]]},
-	"wreck": {"long": 1.1,
-		"tones": [[0.0, 150.0, 40.0, 5.0, 0.6, 0.0], [0.05, 880.0, 190.0, 6.0, 0.18, 0.01], [0.3, 520.0, 505.0, 16.0, 0.16, 0.0]],
-		"noises": [[0.0, 9.0, 0.9, 0.5, 0.0], [0.28, 24.0, 0.3, 0.2, 0.0], [0.45, 26.0, 0.2, 0.2, 0.0]]},
-	# The bag cracks open, and then the cloth fills.
-	"canopy": {"long": 1.0,
-		"tones": [[0.10, 96.0, 44.0, 9.0, 0.6, 0.01]],
-		"noises": [[0.0, 40.0, 0.5, 0.2, 0.0], [0.09, 8.0, 1.5, 0.86, 0.02], [0.2, 5.0, 0.4, 0.55, 0.05]]},
-	"collapse": {"long": 0.9, "tones": [], "noises": [[0.0, 5.0, 0.7, 0.72, 0.06], [0.22, 7.0, 0.5, 0.6, 0.05], [0.5, 30.0, 0.35, 0.35, 0.0]]},
-	"release": {"long": 0.4, "tones": [[0.0, 940.0, 900.0, 30.0, 0.26, 0.0], [0.05, 1240.0, 1210.0, 34.0, 0.2, 0.0]], "noises": [[0.0, 60.0, 0.5, 0.2, 0.0], [0.05, 10.0, 0.5, 0.7, 0.03]]},
+	"deploy": "arm",
+	"stow": "toolbox",
+	"tag": "beep",
+	"miss": "deny",
+	"hit": "rim",
+	"wreck": "car_crunch",
+	"canopy": "canopy",
+	"collapse": "collapse",
+	"release": "release",
 }
 
 static var _loops: Dictionary[String, AudioStreamWAV] = {}
 
 
 static func cue(name: String) -> AudioStreamWAV:
-	var key := "aerial_" + name
-	if not Maker._made.has(key):
-		Maker._made[key] = Maker._make(CUES[name])
-	return Maker._made[key]
+	return Box.take(CUES[name])
 
 
 static func ready_all() -> void:

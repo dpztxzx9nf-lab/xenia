@@ -13,6 +13,7 @@ extends Node3D
 signal search_done(wreck: Dictionary)
 
 const Aim := preload("res://scripts/aim_use.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
@@ -112,7 +113,6 @@ var _settle_wait := 0.0
 var _solid_since: Dictionary = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
-var _sound: AudioStreamWAV
 var _clock := 0.0
 var _refill_wait := 0.0
 var _cued := NearBy.new(CUE_NEAR, func(wreck: Dictionary) -> Vector3: return wreck["spot"])
@@ -132,7 +132,7 @@ func _ready() -> void:
 	hud = LootHud.new()
 	hud.name = "WreckHud"
 	add_child(hud)
-	_sound = _rummage()
+	Box.takes("rummage")
 	if not WorldSfx.silent:
 		for i in 3:
 			var voice := AudioStreamPlayer3D.new()
@@ -619,45 +619,8 @@ func _play(at: Vector3) -> void:
 		return
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
-	voice.stream = _sound
+	voice.stream = Box.take("rummage")
 	voice.position = at
 	voice.volume_db = -6.0
 	voice.pitch_scale = randf_range(0.96, 1.04)
 	voice.play()
-
-
-## A short latch and rummage, made once when the world loads.
-func _rummage() -> AudioStreamWAV:
-	const RATE := 22050
-	var count := int(0.55 * RATE)
-	var wave := PackedFloat32Array()
-	wave.resize(count)
-	var tones: Array[Array] = [[0.0, 1680.0, 70.0, 0.2], [0.07, 920.0, 40.0, 0.18], [0.16, 240.0, 14.0, 0.28], [0.28, 410.0, 18.0, 0.16]]
-	for tone: Array in tones:
-		var first := int(tone[0] * RATE)
-		var turn: float = TAU * tone[1] / RATE
-		var fade := exp(-float(tone[2]) / RATE)
-		var loud: float = tone[3]
-		for i in range(first, count):
-			wave[i] += sin(turn * (i - first)) * loud * minf((i - first) / 20.0, 1.0)
-			loud *= fade
-	var noise := RandomNumberGenerator.new()
-	noise.seed = 41
-	var clicks: Array[Array] = [[0.0, 90.0, 0.5, 0.25], [0.08, 18.0, 0.22, 0.8], [0.18, 12.0, 0.18, 0.86], [0.3, 22.0, 0.14, 0.78]]
-	for click: Array in clicks:
-		var fade := exp(-float(click[1]) / RATE)
-		var loud: float = click[2]
-		var held := 0.0
-		for i in range(int(click[0] * RATE), count):
-			held = lerpf(noise.randf_range(-1.0, 1.0), held, click[3])
-			wave[i] += held * loud
-			loud *= fade
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	for i in count:
-		bytes.encode_s16(i * 2, int(clampf(wave[i] * minf((count - i) / 220.0, 1.0), -1.0, 1.0) * 32000.0))
-	var made := AudioStreamWAV.new()
-	made.format = AudioStreamWAV.FORMAT_16_BITS
-	made.mix_rate = RATE
-	made.data = bytes
-	return made

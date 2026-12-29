@@ -400,7 +400,7 @@ func _mind_cars() -> void:
 		for animal: Node3D in herd.duplicate():
 			if not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
 				animal.hit_from = car.global_position
-				WorldSfx.play_3d("impact_steel", animal.global_position, -8.0, 48.0, 8.0)
+				WorldSfx.play_3d("heavy_thud", animal.global_position, -8.0, 48.0, 8.0)
 				strike(animal, car.velocity.length() * 0.3, Zombie.Zone.BLAST)
 
 

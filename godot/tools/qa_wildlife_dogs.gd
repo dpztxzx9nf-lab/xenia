@@ -136,8 +136,8 @@ func _check_bodies() -> void:
 	ok("every body stands on its feet and is light to draw", fine, sizes)
 	ok("deer, wolves and dogs have the sizes of real ones", sizes["doe"].y > 1.3 and sizes["doe"].y < 1.7 and sizes["wolf"].z < 1.8 and sizes["wolf"].y < 1.25 and sizes["shepherd"].y < 0.95 and sizes["lab"].y < 0.9)
 	ok("all of it is flat paint for the Compatibility renderer", Builder.paint() == Builder.paint() and Builder.paint().get_shader_parameter(&"painted") == 1.0 and Builder.paint().next_pass == null)
-	var heard := Audio.CUES.keys().all(func(cue: String) -> bool: return Audio.cue(cue).data.size() > 5000)
-	ok("barks, howls, caws and the rest are worked out, not loaded", heard, Audio.CUES.keys())
+	var heard := Audio.CUES.keys().all(func(cue: String) -> bool: return Audio.cue(cue).get_length() > 0.05)
+	ok("barks, howls, caws and the rest all have a sound", heard, Audio.CUES.keys())
 
 
 func _check_places() -> void:

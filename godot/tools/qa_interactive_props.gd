@@ -267,9 +267,10 @@ func _check_barrels() -> void:
 	ok("a rocket sets them all off", pair.all(func(barrel: Barrel) -> bool: return barrel.dead))
 	for name: String in Sounds.CUES:
 		var wave := Sounds.cue(name)
+		var data: PackedByteArray = preload("res://tools/sound_data.gd").of(wave)
 		var loud := 0
-		for i in range(0, wave.data.size(), 2):
-			loud = maxi(loud, absi(wave.data.decode_s16(i)))
+		for i in range(0, data.size(), 2):
+			loud = maxi(loud, absi(data.decode_s16(i)))
 		ok("the %s is heard" % name, loud > 6000 and loud < 32767, loud)
 	clear_all()
 

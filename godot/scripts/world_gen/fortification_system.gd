@@ -330,7 +330,7 @@ func _place_here() -> void:
 	if node == null:
 		return
 	_send({"t": "fort_place", "op": "fort_place", "row": _row_of(node)})
-	WorldSfx.play_3d("gunsmith_snap", node.global_position, -5.0, 24.0, 6.0)
+	WorldSfx.play_3d("ignite" if kind == "fire" else "build", node.global_position, -3.0, 24.0, 6.0)
 	if kind == "fire":
 		fire_placed.emit(node.global_position)
 	if _from_kit:

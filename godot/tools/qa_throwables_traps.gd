@@ -234,7 +234,7 @@ func _check_pouch() -> void:
 	file.close()
 	t.restore()
 	ok("a damaged save does no harm", t.counts == {"molotov": 0, "frag": Gadgets.most_of("frag"), "c4": 0, "tripwire": 0} and t.selected == "molotov", [t.counts, t.selected])
-	for cue: String in Sounds.CUES.keys() + Sounds.BORROWED.keys():
+	for cue: String in Sounds.CUES.keys():
 		var made := Sounds.cue(cue)
 		if made == null or made.data.size() < 1000 or not Sounds.VOLUMES.has(cue) and cue != "alarm":
 			ok("there is a sound for %s" % cue, false)

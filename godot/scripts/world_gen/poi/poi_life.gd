@@ -44,8 +44,7 @@ const THINGS: Array[Array] = [
 	# Its streets.
 	[&"town", &"food_cart", -12.4, 3.4, 90.0, PAVED],
 	[&"town", &"cafe_table", -24.6, 5.0, 20.0, PAVED],
-	[&"town", &"cafe_table", -24.6, -7.2, 70.0, PAVED, P.TEAL],
-	[&"town", &"bike_rack", -25.4, -1.2, 90.0, PAVED],
+	[&"town", &"bike_rack", -25.4, 1.8, 90.0, PAVED],
 	[&"town", &"newspaper_boxes", -14.6, -29.4, 90.0, PAVED],
 	[&"town", &"newspaper_boxes", 15.4, -67.4, -90.0, PAVED],
 	[&"town", &"hydrant", -14.6, -47.4, 90.0, PAVED],

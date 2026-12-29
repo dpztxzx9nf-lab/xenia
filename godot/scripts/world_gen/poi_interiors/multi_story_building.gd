@@ -10,6 +10,7 @@ const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
+const Finish := preload("res://scripts/world_gen/poi_interiors/room_finish.gd")
 const Lod := preload("res://scripts/world_gen/poi_interiors/world_lod_streamer.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
@@ -29,6 +30,8 @@ const STAIR_X := -3.81
 const STAIR_WIDE := 2.3
 const STAIR_FOOT := 0.35
 const STAIR_TOP := -3.3
+const STAIR_HOLE := Rect2(-WIDE * 0.5 + WALL, -DEEP * 0.5 + WALL, 2.35, 3.5)
+const HATCH_HOLE := Rect2(-WIDE * 0.5 + WALL, -4.27, HATCH, HATCH)
 ## A flanking hole on the +x wall, filled by a breachable masonry panel until it is blown.
 const BREACH_SIDE := Rect2(1.7, 0.0, 1.3, 2.25)
 
@@ -120,15 +123,14 @@ func _build() -> void:
 
 func _floors_and_roof() -> void:
 	# Second floor leaves a stairwell hole on the -x side.
-	var hole := Rect2(-WIDE * 0.5 + WALL, -DEEP * 0.5 + WALL, 2.35, 3.5)
+	var hole := STAIR_HOLE
 	_slab_with_hole(second_floor, STOREY, hole, P.TIMBER)
 	# The landing at the top of the stairs, against the back wall.
 	# Its footing is part of the slope: two bodies would leave an edge to catch a foot on.
 	var landing := _box(second_floor, Vector3(hole.get_center().x, STOREY + FLOOR * 0.5, (hole.position.y + STAIR_TOP) * 0.5), Vector3(hole.size.x, FLOOR, STAIR_TOP - hole.position.y), P.TIMBER, false)
 	landing.collision_layer = 0
 	# The roof hatch is over the ladder that stands on it.
-	var hatch := Rect2(-WIDE * 0.5 + WALL, -4.27, HATCH, HATCH)
-	_slab_with_hole(rooftop, STOREY * 2.0, hatch, P.SLATE)
+	_slab_with_hole(rooftop, STOREY * 2.0, HATCH_HOLE, P.SLATE)
 
 
 func _slab_with_hole(into: Node3D, y: float, hole: Rect2, color: Color) -> void:
@@ -165,6 +167,10 @@ func _outer_walls() -> void:
 	_facade(_shell, Vector3(0, 0, -DEEP * 0.5), PI, WIDE, tall, back_holes, tint)
 	_facade(_shell, Vector3(WIDE * 0.5, 0, 0), PI * 0.5, DEEP, tall, breach_holes, tint)
 	_facade(_shell, Vector3(-WIDE * 0.5, 0, 0), -PI * 0.5, DEEP, tall, side_holes, tint)
+	_detail.add_child(Finish.fit(use, [
+		[Vector3(0, 0, DEEP * 0.5), 0.0, WIDE, front_holes], [Vector3(0, 0, -DEEP * 0.5), 180.0, WIDE, back_holes],
+		[Vector3(WIDE * 0.5, 0, 0), 90.0, DEEP, breach_holes], [Vector3(-WIDE * 0.5, 0, 0), -90.0, DEEP, side_holes],
+	]))
 
 
 func _facade(into: Node3D, origin: Vector3, yaw: float, wide: float, tall: float, holes: Array[Rect2], color: Color) -> void:
@@ -192,15 +198,19 @@ func _partitions() -> void:
 	# Second floor: the same plan.
 	_inner_wall(second_floor, STOREY + FLOOR, 0.15, WIDE - WALL * 2.0 - 2.4, STOREY - 0.1, 1.15, 2.15)
 	# Stairwell cheeks.
-	_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 0.5, -DEEP * 0.5 + WALL + 1.75), Vector3(0.12, STOREY, 3.5), P.CREAM, true)
-# Upstairs it stops short of the back wall, which is the way off the landing.
+	var look := Finish.look(use)
+	var cheek := Vector3(0.12, STOREY, 3.5)
+	_panel(_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 0.5, -DEEP * 0.5 + WALL + 1.75), cheek, look["wall"], true), cheek, look, FLOOR)
+	# Upstairs it stops short of the back wall, which is the way off the landing.
 	var from := STAIR_TOP + 0.1
 	var to := -DEEP * 0.5 + WALL + 3.5
-	_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 1.5 + FLOOR * 0.5, (from + to) * 0.5), Vector3(0.12, STOREY - FLOOR, to - from), P.CREAM, true)
+	cheek = Vector3(0.12, STOREY - FLOOR, to - from)
+	_panel(_box(stairwell, Vector3(-WIDE * 0.5 + WALL + 2.35, STOREY * 1.5 + FLOOR * 0.5, (from + to) * 0.5), cheek, look["wall"], true), cheek, look)
 
 
 func _inner_wall(into: Node3D, y: float, z: float, wide: float, tall: float, door_w: float, door_h: float) -> void:
 	var holes: Array[Rect2] = [Rect2(-door_w * 0.5, 0.0, door_w, door_h)]
+	var look := Finish.look(use)
 	var wall := Node3D.new()
 	wall.position = Vector3(1.15, y, z)
 	into.add_child(wall)
@@ -214,11 +224,29 @@ func _inner_wall(into: Node3D, y: float, z: float, wide: float, tall: float, doo
 		if piece.size.x < 0.04 or piece.size.y < 0.04:
 			continue
 		var mid := piece.get_center()
-		_box(wall, Vector3(mid.x, mid.y, 0), Vector3(piece.size.x, piece.size.y, 0.12), P.CREAM, true)
+		var body := _box(wall, Vector3(mid.x, mid.y, 0), Vector3(piece.size.x, piece.size.y, 0.12), look["wall"], true)
+		if piece.position.y < 0.01:
+			_panel(body, Vector3(piece.size.x, piece.size.y, 0.12), look, FLOOR if into == ground_floor else 0.0)
 	# Door frame, so a later wooden barricade has something to sit in.
 	_box(_detail, Vector3(1.15 - door_w * 0.5, y + door_h * 0.5, z), Vector3(0.08, door_h, 0.16), accent, true)
 	_box(_detail, Vector3(1.15 + door_w * 0.5, y + door_h * 0.5, z), Vector3(0.08, door_h, 0.16), accent, true)
 	_box(_detail, Vector3(1.15, y + door_h, z), Vector3(door_w + 0.16, 0.08, 0.16), accent, true)
+
+
+## The panelling of the outer walls carried on over a thin one. It hangs on the wall's own body, and
+## so goes with it when that is blown away.
+func _panel(wall: StaticBody3D, size: Vector3, look: Dictionary, sunk := 0.0) -> void:
+	var foot := -size.y * 0.5 + sunk
+	for part: Array in [[Finish.PANEL * 0.5, Finish.PANEL, 0.012, look["panel"]], [Finish.PANEL + 0.025, 0.05, 0.04, look["trim"]], [0.06, 0.12, 0.034, look["trim"]]]:
+		var strip := MeshInstance3D.new()
+		var cube := BoxMesh.new()
+		cube.size = Vector3(size.x - 0.004, part[1], size.z + part[2]) if size.x > size.z else Vector3(size.x + part[2], part[1], size.z - 0.004)
+		strip.mesh = cube
+		strip.material_override = _coat(part[3])
+		strip.position.y = foot + part[0]
+		strip.set_meta(&"lod", &"detail")
+		wall.add_child(strip)
+		wall.move_child(strip, 0)  # A blown hole is mended with the paint of the last.
 
 
 ## Steps to look at, over one smooth slope: nobody's foot catches on a riser.
@@ -231,7 +259,7 @@ func _stairs() -> void:
 		var cube := BoxMesh.new()
 		cube.size = Vector3(STAIR_WIDE, rise * 2.0, run)
 		tread.mesh = cube
-		tread.material_override = _coat(P.CONCRETE)
+		tread.material_override = _coat(Finish.look(use)["stair"])
 		tread.position = Vector3(STAIR_X, FLOOR + rise * i, STAIR_FOOT - run * (i + 0.5))
 		tread.set_meta(&"lod", &"detail")
 		stairwell.add_child(tread)

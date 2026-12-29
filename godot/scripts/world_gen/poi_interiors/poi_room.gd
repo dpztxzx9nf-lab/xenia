@@ -10,6 +10,7 @@ const Barrier := preload("res://scripts/world_gen/poi_interiors/wood_barrier.gd"
 const Circuit := preload("res://scripts/world_gen/poi_interiors/light_circuit.gd")
 const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
 const Shapes := preload("res://scripts/world_gen/poi_interiors/interior_meshes.gd")
+const Furniture := preload("res://scripts/world_gen/poi_interiors/room_furniture.gd")
 const Break := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 
@@ -57,7 +58,7 @@ func _furnish(rows: Array) -> void:
 	body.set_meta(&"surface", "wood")
 	for row: Array in rows:
 		kit.frame = Transform3D(Basis(Vector3.UP, deg_to_rad(row[2])), row[1])
-		for solid: Array in Shapes.furnish(kit, row[0], row[3], row[4] if row[4] is Color else Color.WHITE):
+		for solid: Array in Furniture.furnish(kit, row[0], row[3], row[4] if row[4] is Color else Color.WHITE):
 			var shape := CollisionShape3D.new()
 			var block := BoxShape3D.new()
 			block.size = solid[1]

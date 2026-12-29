@@ -134,7 +134,9 @@ func _shoot(zombie: CharacterBody3D) -> bool:
 		zombie.hit_by = "ak"
 		zombie.hit_dir = Vector3.ZERO
 		zombie.hit_at = met["position"]
-		zombie.take_hit(1.05, Zombie.Zone.BODY if Limbs.is_arm(limb) else Zombie.Zone.LEGS)
+		if zombie.take_hit(1.05, Zombie.Zone.BODY if Limbs.is_arm(limb) else Zombie.Zone.LEGS) and p._zombies.erase(zombie.arena_id):
+			# The world has to know, or it keeps a body that is gone and crashes when that pack goes to sleep.
+			p._packs[zombie.get_meta("pack")]["left"] -= 1
 		return true
 	return false
 

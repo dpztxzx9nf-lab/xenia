@@ -168,6 +168,17 @@ func _check_wire() -> void:
 		await get_tree().physics_frame
 	ok("wire cuts a zombie that crosses it", zombie.health < began, [began, zombie.health])
 	ok("and slows it", zombie.has_meta(&"wire_slow") or zombie.global_position.distance_to(from) < 1.6, zombie.global_position.distance_to(from))
+	# The last cut has to reach the world too. It crashed on the body it kept, once that was gone.
+	var cut: int = zombie.arena_id
+	var left: int = p._packs[zombie.get_meta("pack")]["left"]
+	zombie.health = 0.01
+	for i in 40:
+		if zombie.dead:
+			break
+		zombie.global_position = strip.global_position
+		await get_tree().process_frame
+	ok("wire can kill", zombie.dead)
+	ok("and the world lets go of what it killed", not p._zombies.has(cut) and p._packs[zombie.get_meta("pack")]["left"] == left - 1, [p._zombies.has(cut), left, p._packs[zombie.get_meta("pack")]["left"]])
 	zombie.queue_free()
 	p._zombies.erase(zombie.arena_id)
 	ok("the strip is a real laid coil", strip.visible and strip.covers(strip.global_position))

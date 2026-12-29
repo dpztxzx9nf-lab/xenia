@@ -51,9 +51,10 @@ func covers(at: Vector3) -> bool:
 	return absf(here.y) < 1.6 and absf(here.x) <= long * 0.5 + 0.2 and absf(here.z) < 0.7
 
 
-func bite(body: Node3D, delta: float) -> void:
+## True if that was the end of it.
+func bite(body: Node3D, delta: float) -> bool:
 	if not laid or body == null:
-		return
+		return false
 	if body is CharacterBody3D:
 		var mover := body as CharacterBody3D
 		var flat := Vector3(mover.velocity.x, 0.0, mover.velocity.z)
@@ -63,8 +64,10 @@ func bite(body: Node3D, delta: float) -> void:
 			mover.velocity.x = flat.x
 			mover.velocity.z = flat.z
 		mover.set_meta(&"wire_slow", SLOW)
-	if body.has_method("take_hit"):
-		body.take_hit(BITE * delta)
+	# The health of one that another game runs is not ours to take. It would lie dead here only.
+	if body.get("replica") == true or not body.has_method("take_hit"):
+		return false
+	return body.take_hit(BITE * delta)
 
 
 func gap_to(at: Vector3) -> float:

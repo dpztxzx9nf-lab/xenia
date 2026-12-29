@@ -249,7 +249,7 @@ func check_ways_out() -> void:
 # Boats
 
 func check_mooring() -> void:
-	ok("three skiffs at the port and three in coves", w.boats.size() == 6, w.boats.keys())
+	ok("three skiffs at the port and four in coves", w.boats.size() == 7, w.boats.keys())
 	for id: String in w.boats:
 		var boat: Node3D = w.boats[id]
 		var depth := Sea.depth(p.zone, boat.position.x, boat.position.z)
@@ -505,4 +505,4 @@ func check_messages() -> void:
 	ok("and their seat is free once they get out", boat.seat_ids[0] == 0)
 	w._hear(STRANGER, {"t": "ow_boat", "b": "no_such_boat", "s": 0})
 	w._hear(STRANGER, {"t": "ow_boat", "b": 5, "s": "x"})
-	ok("unknown boats are ignored", w.boats.size() == 6)
+	ok("unknown boats are ignored", w.boats.size() == 7)

@@ -49,6 +49,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"millbrook": {"name": "Millbrook", "biome": "", "region": HOME, "icon": "house", "tint": Color("F0D060")},
 	&"cinder_ridge": {"name": "Cinder Ridge Mine", "biome": "", "region": PASS, "icon": "tower", "tint": Color("E8875A")},
 	&"silver_gulch": {"name": "Silver Gulch", "biome": "", "region": DESERT, "icon": "house", "tint": Color("D9B98A")},
+	&"gull_cove": {"name": "Gull Cove", "biome": "", "region": HARBOR, "icon": "bridge", "tint": Color("9FD8E8")},
 }
 ## The country between the places, by region.
 const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
@@ -60,6 +61,7 @@ const SLABS: Array[Array] = [
 	[&"airfield", Rect2(-126, -138, 212, 100), 0.06],
 	[&"airfield", Rect2(-300, -187, 600, 34), 0.06],
 	[&"kelp_bay_port", Rect2(14, 52, 44, 42), 0.08],
+	[&"gull_cove", Rect2(-24, 92, 118, 58), 0.05],  # Its quay.
 ]
 ## The quay is built up from the sea floor, so its top is a height over the sea.
 const QUAY := Rect2(-72, 266, 134, 66)
@@ -109,6 +111,7 @@ const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"millbrook": [&"millbrook", 38.0, -18.0],
 	&"cinder_ridge": [&"cinder_ridge", -84.0, 84.0],
 	&"silver_gulch": [&"silver_gulch", -60.0, 44.0],
+	&"gull_cove": [&"gull_cove", -70.0, 8.0],
 }
 
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
@@ -142,6 +145,8 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"cinder_ridge", -72.0, 74.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "CINDER RIDGE TIPS"},
 	{"spot": [&"silver_gulch", -114.0, 54.0], "region": DESERT, "contract": "RED MESA", "cache": "SILVER GULCH CORRAL"},
 	{"spot": [&"silver_gulch", 96.0, -34.0], "region": DESERT, "contract": "RED MESA", "cache": "SILVER GULCH CLAIM"},
+	{"spot": [&"gull_cove", -72.0, 62.0], "region": HARBOR, "contract": "KELP BAY", "cache": "GULL COVE DUNES"},
+	{"spot": [&"gull_cove", 66.0, 132.0], "region": HARBOR, "contract": "KELP BAY", "cache": "GULL COVE QUAY"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
@@ -186,9 +191,13 @@ const LATE_PACKS: Array[Array] = [
 	[&"silver_gulch", -86.0, 0.0, 7.0, 4], [&"silver_gulch", -40.0, 0.0, 7.0, 5], [&"silver_gulch", -10.0, 4.0, 6.0, 4], [&"silver_gulch", 32.0, 0.0, 7.0, 4],
 	[&"silver_gulch", 82.0, 0.0, 6.0, 4], [&"silver_gulch", -138.0, -30.0, 8.0, 3], [&"silver_gulch", -50.0, -40.0, 8.0, 4], [&"silver_gulch", 24.0, -40.0, 7.0, 3],
 	[&"silver_gulch", -56.0, 58.0, 7.0, 4], [&"silver_gulch", 40.0, 58.0, 7.0, 4], [&"silver_gulch", 60.0, -80.0, 7.0, 4], [&"silver_gulch", 112.0, 44.0, 9.0, 6],
+	# Gull Cove's: down the high street, along both lanes, on the quay, at the boatyard and on the beach.
+	[&"gull_cove", 0.0, -92.0, 7.0, 4], [&"gull_cove", 0.0, -56.0, 6.0, 4], [&"gull_cove", 0.0, -12.0, 6.0, 5], [&"gull_cove", 0.0, 44.0, 7.0, 4],
+	[&"gull_cove", -56.0, -40.0, 7.0, 4], [&"gull_cove", 48.0, -40.0, 7.0, 4], [&"gull_cove", 60.0, 24.0, 6.0, 4], [&"gull_cove", 28.0, 130.0, 8.0, 5],
+	[&"gull_cove", 66.0, 104.0, 7.0, 4], [&"gull_cove", -48.0, 106.0, 8.0, 5], [&"gull_cove", 52.0, -86.0, 6.0, 3], [&"gull_cove", -60.0, 44.0, 8.0, 3],
 ]
 ## Roads laid after the first eleven, whose packs come last too.
-const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road", &"gulch_road"]
+const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road", &"gulch_road", &"cove_road", &"cove_link"]
 ## And a few along every road between them.
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0

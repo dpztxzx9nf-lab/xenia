@@ -32,7 +32,8 @@ const ALONE_RANGE := 160.0
 const BERTHS: Array[Array] = [
 	["harbor_a", 12.8, 349.0, PI, Color("1AA6B8")], ["harbor_b", 17.8, 349.0, PI, Color("D23B2E")], ["harbor_c", 12.8, 360.0, PI, Color("F7B317")]]
 const COVES: Array[Array] = [
-	["lighthouse_cove", 2400.0, 5538.0, 0.6, Color("F07A24")], ["west_cove", -1000.0, 5245.0, PI, Color("3FA34D")], ["east_beach", 900.0, 3866.0, PI, Color("2F7FC1")]]
+	["lighthouse_cove", 2400.0, 5538.0, 0.6, Color("F07A24")], ["west_cove", -1000.0, 5245.0, PI, Color("3FA34D")], ["east_beach", 900.0, 3866.0, PI, Color("2F7FC1")],
+	["gull_cove", -196.4, 3920.0, PI, Color("E8D7AE")]]
 
 var world: Node3D
 var zone: Node3D

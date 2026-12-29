@@ -36,6 +36,7 @@ const SPOTS: Array[Array] = [
 	[&"millbrook", 151.9, -102.6, -90.0, false],  # Under the hayloft of the north farm.
 	[&"cinder_ridge", -25.4, 8.9, 0.0, false],  # Against the end wall of the machine shop.
 	[&"silver_gulch", -86.0, 17.5, -90.0, false],  # Outside the smithy.
+	[&"gull_cove", 76.0, 22.8, 0.0, false],  # Outside the boatyard.
 ]
 
 var benches: Array[Dictionary] = []

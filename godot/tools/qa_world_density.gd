@@ -228,7 +228,7 @@ func _check_layout() -> void:
 	var reached := {}
 	for stop in d.plan.stops:
 		reached[stop["road"]] = true
-	ok("some beside every road but the seven to the new places", reached.size() == field.roads.lines.size() - 7, reached.keys())
+	ok("some beside every road but the nine to the new places", reached.size() == field.roads.lines.size() - 9, reached.keys())
 	# From every side of every pole, so across the edges of the squares they are looked up in too.
 	var missed := 0
 	for pole in d.plan.poles:
@@ -307,7 +307,7 @@ func _check_line() -> void:
 	var longest := 0.0
 	for span in d.plan.spans:
 		longest = maxf(longest, line.poles[span.x]["at"].distance_to(line.poles[span.y]["at"]))
-	ok("wires join nearly all of them", d.plan.spans.size() > line.poles.size() - 12 and longest < Plan.LONGEST_SPAN, [d.plan.spans.size(), longest])
+	ok("wires join nearly all of them", d.plan.spans.size() > line.poles.size() - 16 and longest < Plan.LONGEST_SPAN, [d.plan.spans.size(), longest])
 	var crowds: Array = line.find_children("*", "MultiMeshInstance3D", false, false)
 	var drawn := 0
 	for crowd: MultiMeshInstance3D in crowds:

@@ -49,6 +49,7 @@ const DROP_SITES: Array[Array] = [
 	[&"millbrook", 38.0, -18.0],
 	[&"cinder_ridge", -84.0, 84.0],
 	[&"silver_gulch", -60.0, 44.0],
+	[&"gull_cove", -70.0, 8.0],
 ]
 const BLACKOUT_POIS: Array[StringName] = [
 	&"main_street", &"camp", &"timber_lodge", &"fire_lookout",
@@ -56,6 +57,7 @@ const BLACKOUT_POIS: Array[StringName] = [
 	&"millbrook",
 	&"cinder_ridge",
 	&"silver_gulch",
+	&"gull_cove",
 ]
 
 const TITLES := {

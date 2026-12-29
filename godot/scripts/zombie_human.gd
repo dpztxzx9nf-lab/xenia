@@ -19,6 +19,7 @@ const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
 const Eyes := preload("res://scripts/zombie_eyes.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const Wounds := preload("res://scripts/zombie_wounds.gd")
+const Limbs := preload("res://scripts/zombie_limbs.gd")
 const LIBRARY := preload("res://mockup_assets/ual/AnimationLibrary_Godot_Standard.gltf")
 const BODY_SHADER := preload("res://shaders/zombie_body.gdshader")
 const BODIES := {
@@ -80,7 +81,6 @@ const WRIST_HEIGHT := 0.036
 const LEAP_AT := 0.13  # Seconds into its attack a runner leaves the ground, and for how long.
 const LEAP_TIME := 0.28
 const LEAP_HEIGHT := 0.09
-const FLASH_TIME := 0.13
 const HIP_SHOVE := 0.12  # Meters for each radian that the chest is thrown.
 const STEP_SHOVE := 0.05
 const MOST_SHOVE := 0.10
@@ -144,7 +144,6 @@ var _back_rest := Quaternion.IDENTITY
 var _clip := ""
 var _attack_left := 0.0
 var _slam_due := false
-var _flash_left := 0.0
 var _jolt := Vector2.ZERO  # Where the last hit is still throwing the body: sideways and forwards.
 var _jolt_speed := Vector2.ZERO
 var _snap := Vector2.ZERO  # The same for the head alone, which is lighter and quicker.
@@ -223,12 +222,26 @@ var _tilt := 0.0
 var _stoop := 1.0
 ## What it has been shot in, and how it carries that. Heavy bodies shrug it off.
 var wounds := Wounds.new()
+## What came off it, or null while it is whole.
+var limbs: Limbs
+const HOLES := 6  # As many as the shader can draw.
+const HOLE_MOST := 0.055
+var _holes: Array[Vector4] = []
+var _hole_next := 0
+var _leg_blood := 0.0
 var _shot_surface := preload("res://scripts/zombie_shot_surface.gd").new()
+
+
+## The last place where a line met the skin: `position` in the world, `rest` on the resting body and
+## `along`, how far along each limb that is.
+var last_met := {}
 
 
 ## Where a shot first touches the posed body the player sees, or empty for a miss.
 func intersect_skin(from: Vector3, to: Vector3) -> Dictionary:
 	var skin: Dictionary = _shot_surface.intersect(from, to)
+	if not skin.is_empty():
+		last_met = skin
 	if gear == null:
 		return skin
 	var worn := gear.intersect(from, to if skin.is_empty() else skin["position"])
@@ -259,7 +272,99 @@ func tint(part: String, value: Variant) -> void:
 
 ## Blood soaked into the trousers of one whose legs are ruined.
 func wound_legs(amount: float) -> void:
+	_leg_blood = amount
 	_skin_mesh.set_instance_shader_parameter("leg_wound", amount)
+
+
+## Take on what is missing, see zombie_limbs.gd. `quietly` for one that only now comes into view.
+func lose_limbs(bits: int, away: Vector3, quietly: bool, clean := false) -> void:
+	if _dst == null or bits == lost():
+		return
+	var before := lost()
+	if limbs == null:
+		limbs = Limbs.new(self, _dst, person())
+	limbs.show_lost(bits, away, quietly, clean)
+	wounds.no_hand = [arm_gone(1.0) > 0, arm_gone(-1.0) > 0]
+	if quietly:
+		return
+	set_process(true)
+	if dead:
+		return
+	var local := global_basis.inverse() * away
+	for side: float in [1.0, -1.0]:
+		var limb := Limbs.ARM_L if side > 0.0 else Limbs.ARM_R
+		if Limbs.depth_of(bits, limb) > Limbs.depth_of(before, limb):
+			# It spins half round after its arm, and then grabs for what is left of it.
+			_twist_speed = clampf(_twist_speed - side * (-local.z) * 8.0 * (0.4 if gait >= Gait.BRUTE else 1.0), -11.0, 11.0)
+			if gait < Gait.BRUTE and not crawling and not lying:
+				wounds.clutch(_dst, side)
+				stumble()
+
+
+func person() -> String:
+	return (Look.keys()[look] as String).to_lower()
+
+
+## The middle of a hand, a forearm, a foot or a shin.
+func limb_place(limb: int, depth: int) -> Vector3:
+	var chain: Array = Limbs.CHAINS[limb]
+	var end := _dst.get_bone_global_pose(_dst.find_bone(chain[2]))
+	var above := _dst.get_bone_global_pose(_dst.find_bone(chain[1])).origin
+	return _dst.global_transform * (end.origin + (end.origin - above).normalized() * 0.07 if depth == 1 else above.lerp(end.origin, 0.6))
+
+
+func lost() -> int:
+	return limbs.lost if limbs else 0
+
+
+## How much of an arm is missing: 1 for a hand, 2 for the forearm as well and 3 for all of it.
+func arm_gone(side: float) -> int:
+	return Limbs.depth_of(limbs.lost, Limbs.ARM_L if side > 0.0 else Limbs.ARM_R) if limbs else 0
+
+
+## Called back by `limbs`: from now on everything ends where they do.
+func limbs_changed() -> void:
+	var ends := limbs.ends()
+	_skin_mesh.set_instance_shader_parameter("ends", ends)
+	_shot_surface.ends = ends
+	if gear:
+		gear.end_at(ends)
+	var worn := _dst.get_node_or_null("Everyday") as MeshInstance3D
+	if worn:
+		worn.material_override = Limbs.rags(_camera_fade)
+		worn.set_instance_shader_parameter("ends", ends)
+
+
+## A severed piece looks as it did on the body.
+func paint_piece(piece: MeshInstance3D) -> void:
+	piece.set_surface_override_material(0, _material())
+	for part: String in tints:
+		piece.set_instance_shader_parameter(part, tints[part])
+	piece.set_instance_shader_parameter("leg_wound", _leg_blood)
+	_show_holes(piece)
+
+
+## A hole where a shot met the skin. `rest` is that place on the resting body, from intersect_skin.
+func open_wound(rest: Vector3, size: float) -> void:
+	for i in _holes.size():
+		var old := _holes[i]
+		if Vector3(old.x, old.y, old.z).distance_to(rest) < maxf(old.w, size) * 1.3:
+			# Into the same place again.
+			_holes[i].w = minf(maxf(old.w, size) * 1.18, HOLE_MOST)
+			_show_holes(_skin_mesh)
+			return
+	var hole := Vector4(rest.x, rest.y, rest.z, size)
+	if _holes.size() < HOLES:
+		_holes.append(hole)
+	else:
+		_holes[_hole_next] = hole
+		_hole_next = (_hole_next + 1) % HOLES
+	_show_holes(_skin_mesh)
+
+
+func _show_holes(on: MeshInstance3D) -> void:
+	for i in _holes.size():
+		on.set_instance_shader_parameter("wound_" + "abcdef"[i], _holes[i])
 
 
 ## `seed_value` is shared online. It alone decides the tints and habits of this body.
@@ -326,7 +431,6 @@ func carry_self(bearing: Dictionary) -> void:
 ## Shake from a hit. `away` is the direction in the world the hit pushes towards, and `at`
 ## where it struck. A head snaps, a leg buckles and a shoulder turns.
 func react_hit(head: bool = false, away: Vector3 = Vector3.ZERO, power: float = 1.0, legs: bool = false, at: Vector3 = Vector3.ZERO) -> bool:
-	flash(at)
 	if dead:
 		return true
 	var local := global_basis.inverse() * away if away != Vector3.ZERO else Vector3.BACK
@@ -376,24 +480,6 @@ func stumble() -> void:
 		_stumble_way = _hit_way
 		# The foot on the side it is thrown to is the one that catches it.
 		_stumble_side = signf(_hit_way.x) if absf(_hit_way.x) > 0.5 else -_stumble_side
-
-
-## A short pale flash, so every hit can be seen to land: faint over the body and clear only
-## where the shot struck.
-func flash(at: Vector3 = Vector3.ZERO) -> void:
-	if _skin_mesh == null or bool(Settings.get_value("reduced_flashes")):
-		return
-	_flash_left = FLASH_TIME
-	if at == Vector3.ZERO:
-		at = chest_position()
-	_skin_mesh.set_instance_shader_parameter("struck", _skin_mesh.global_transform.affine_inverse() * at)
-	_set_flash(1.0)
-
-
-func _set_flash(value: float) -> void:
-	_skin_mesh.set_instance_shader_parameter("flash", value)
-	if gear:
-		gear.set_flash(value * 0.5)
 
 
 ## Draw a breath, throw the head back and scream.
@@ -475,6 +561,8 @@ func attack() -> void:
 		return
 	_attack_left = ATTACK_TIME[gait]
 	_attack_side = -_attack_side
+	if arm_gone(_attack_side) > arm_gone(-_attack_side):
+		_attack_side = -_attack_side  # With the arm it still has.
 	_slam_due = gait >= Gait.BRUTE and not crawling
 
 
@@ -487,7 +575,6 @@ func die(away: Vector3 = Vector3.ZERO, force: float = 1.0, head: bool = false, l
 	eyes.close()
 	_slam_due = false
 	_attack_left = 0.0
-	flash(at)
 	_howl = -1.0
 	if crawling:
 		return
@@ -558,12 +645,11 @@ func start_ragdoll(params: Dictionary) -> bool:
 	_slam_due = false
 	_attack_left = 0.0
 	_howl = -1.0
-	var at: Vector3 = params.get("hit_at", Vector3.ZERO)
-	flash(at)
 	if _anim != null:
 		_anim.active = false
 	var rag_params := params.duplicate()
 	rag_params["head_gone"] = _head_gone
+	rag_params["lost"] = lost()
 	rag_params["heavy"] = gait >= Gait.BRUTE
 	rag_params["low"] = crawling or _down > 0.3
 	rag_params["owner_root"] = get_parent()
@@ -578,7 +664,7 @@ func shock_ragdoll(at: Vector3, radius: float, power: float) -> void:
 		return
 	if not _ragdoll.is_simulating():
 		var again: Node = Ragdoll.activate(_dst, {
-			"head_gone": _head_gone, "heavy": gait >= Gait.BRUTE, "owner_root": get_parent(), "resting": true,
+			"head_gone": _head_gone, "lost": lost(), "heavy": gait >= Gait.BRUTE, "owner_root": get_parent(), "resting": true,
 		})
 		if again == null:
 			return
@@ -675,11 +761,11 @@ func _trim_clips() -> void:
 
 
 func _process(delta: float) -> void:
-	if _flash_left > 0.0:
-		_flash_left = maxf(_flash_left - delta, 0.0)
-		_set_flash(_flash_left / FLASH_TIME)
+	var bleeds := limbs != null and limbs.bleeding(dead)
+	if bleeds:
+		limbs.tick(delta)
 	if _ragdoll != null:
-		if _flash_left <= 0.0:
+		if not bleeds:
 			set_process(false)
 		return
 	if pose_every > 1 or pose_rate > 0.0:
@@ -733,7 +819,7 @@ func _process(delta: float) -> void:
 	_stiff = slope
 	if dead:
 		_dead_for += delta
-		if _dead_for > STILL_AFTER and _flash_left <= 0.0:
+		if _dead_for > STILL_AFTER and not bleeds:
 			# Nothing about it moves now, so it costs nothing more than drawing it.
 			_anim.active = false
 			set_process(false)
@@ -841,6 +927,8 @@ func _apply_pose(delta: float) -> void:
 			_act_out(w)
 			if wounds.hurt > 0.0 and not dead:
 				_suffer(w)
+			if limbs:
+				_do_without(w)
 			_sway(w)
 		if _fall_forward:
 			_pitch_over(_fall)
@@ -906,7 +994,7 @@ func _apply_pose(delta: float) -> void:
 	if dead:
 		gape = 0.10
 	elif _attack_left > 0.0:
-		gape = 0.24
+		gape = 0.24 if arm_gone(1.0) == 0 or arm_gone(-1.0) == 0 else 0.50 - 0.30 * _blow(0.2, ATTACK_LANDS[gait], 0.9).y
 	else:
 		gape += gaping + 0.10 * _gasp * (1.0 + sin(_clock * 9.0))
 	gape = lerpf(gape, 0.46, _shriek())
@@ -950,6 +1038,9 @@ func _pull_along(weight: float, delta: float) -> void:
 	for i in 2:
 		var tag := "_r" if i == 0 else "_l"
 		var side := 1.0 if i == 0 else -1.0
+		if arm_gone(-side) >= 2:
+			_hands_down[i] = false
+			continue  # Nothing there to pull with.
 		var shoulder := _dst.get_bone_global_pose(_to[_slot["upperarm" + tag]]).origin
 		var over := rig * shoulder
 		var front := over - up * ((over - global_position).dot(up) - WRIST_HEIGHT) + aside * side * 0.07 + ahead * PULL_AHEAD
@@ -1020,7 +1111,7 @@ func _shamble(w: float) -> void:
 		var swing := 0.16 * sin(_gait * TAU + side * PI * 0.5) * _moving
 		var upper := Vector3(side * 0.24, -1.0, 0.16 + swing).lerp(Vector3(side * 0.26, -0.42, 0.95), reach) + Vector3(0.0, wave, 0.0)
 		var lower := Vector3(side * 0.04, -1.0, 0.46 + swing).lerp(Vector3(-side * 0.10, -0.06 + wave, 1.0), reach)
-		var power := 1.0 if side == _attack_side else 0.45
+		var power := 1.0 if side == _attack_side else 0.45 * _arm_power(side)
 		# Rake down from above the shoulder.
 		upper = upper.lerp(Vector3(side * 0.40, 0.62, 0.75), blow.x * power).lerp(Vector3(-side * 0.25, -0.30, 1.0), blow.y * power)
 		lower = lower.lerp(Vector3(side * 0.05, 0.95, 0.35), blow.x * power).lerp(Vector3(-side * 0.35, -0.55, 0.9), blow.y * power)
@@ -1051,8 +1142,9 @@ func _hunt(w: float) -> void:
 		var pump := sin(_gait * TAU + (PI if side < 0.0 else 0.0))
 		var upper := Vector3(side * 0.48, -0.86, 0.10 + 0.05 * sin(_clock * 3.1 + side)).lerp(Vector3(side * 0.40, -0.62 + 0.16 * pump, 0.34 + 0.62 * pump), run)
 		var lower := Vector3(side * 0.10, -0.50, 0.90).lerp(Vector3(-side * 0.10, 0.20 + 0.30 * pump, 1.0), run)
-		upper = upper.lerp(Vector3(side * 0.66, -0.25, -0.72), blow.x).lerp(Vector3(side * 0.20, 0.16, 1.0), blow.y)
-		lower = lower.lerp(Vector3(side * 0.38, 0.30, 0.85), blow.x).lerp(Vector3(-side * 0.12, -0.10, 1.0), blow.y)
+		var power := _arm_power(side)
+		upper = upper.lerp(Vector3(side * 0.66, -0.25, -0.72), blow.x * power).lerp(Vector3(side * 0.20, 0.16, 1.0), blow.y * power)
+		lower = lower.lerp(Vector3(side * 0.38, 0.30, 0.85), blow.x * power).lerp(Vector3(-side * 0.12, -0.10, 1.0), blow.y * power)
 		_arm(tag, upper, lower, lower + Vector3(0.0, -0.45, 0.0), 0.92 * w)
 	# At a run it only dips before the dive. Squatting right down would stop it dead.
 	_crouch((0.34 * (1.0 - _haste) * (1.0 - blow.y) + lerpf(0.30, 0.18, _haste) * blow.x) * w, lerpf(0.55, 0.42, _haste) * blow.y * w)
@@ -1076,8 +1168,9 @@ func _lumber(w: float) -> void:
 		var swing := 0.30 * sin(_gait * TAU + (PI if side < 0.0 else 0.0)) * _moving
 		var upper := Vector3(side * 0.52, -0.88, 0.06 + swing)
 		var lower := Vector3(side * 0.10, -0.86, 0.50 + swing)
-		upper = upper.lerp(Vector3(side * 0.42, 0.95, -0.02), blow.x).lerp(Vector3(side * 0.16, -0.62, 0.80), blow.y)
-		lower = lower.lerp(Vector3(-side * 0.42, 0.80, -0.30), blow.x).lerp(Vector3(-side * 0.10, -0.95, 0.42), blow.y)
+		var power := _arm_power(side)
+		upper = upper.lerp(Vector3(side * 0.42, 0.95, -0.02), blow.x * power).lerp(Vector3(side * 0.16, -0.62, 0.80), blow.y * power)
+		lower = lower.lerp(Vector3(-side * 0.42, 0.80, -0.30), blow.x * power).lerp(Vector3(-side * 0.10, -0.95, 0.42), blow.y * power)
 		_arm(tag, upper, lower, lower, lerpf(0.86, 0.98, blow.x + blow.y) * w)
 		_bend("thigh" + tag, Vector3(0.0, side * 0.12, side * 0.07), w)
 	_crouch((0.16 + 0.10 * sink + 0.10 * blow.x + 0.62 * blow.y) * w, 0.0)
@@ -1166,6 +1259,35 @@ func _pull(bone: String, want: Vector3, weight: float) -> void:
 	var i: int = _slot[bone]
 	_aim[i] = _aim[i].normalized().lerp(want.normalized(), weight) if _aim_weight[i] > 0.0 else want
 	_aim_weight[i] = maxf(_aim_weight[i], weight)
+
+
+# An arm that ends in a stump hardly joins in.
+func _arm_power(side: float) -> float:
+	return 0.35 if arm_gone(side) > 0 else 1.0
+
+
+# A stump is held in and carried low, the shoulder drops on that side, and one that has no hands
+# left to strike with throws itself forward and bites.
+func _do_without(w: float) -> void:
+	var blow := _blow(ATTACK_LANDS[gait] * 0.55, ATTACK_LANDS[gait], ATTACK_LANDS[gait] + 0.14)
+	var busy := clampf(blow.x + blow.y, 0.0, 1.0)
+	var both := arm_gone(1.0) > 0 and arm_gone(-1.0) > 0
+	for side: float in [-1.0, 1.0]:
+		var gone := arm_gone(side)
+		if gone == 0:
+			continue
+		var tag := "_r" if side < 0.0 else "_l"
+		var beat := 0.10 * sin(_gait * TAU + side * PI * 0.5) * _moving
+		var held := w * (0.85 - 0.5 * busy * float(not both))
+		_pull("upperarm" + tag, Vector3(side * (0.34 if gone < 3 else 0.50), -0.94, 0.16 + beat), held)
+		_pull("lowerarm" + tag, Vector3(-side * 0.05, -0.62 + beat, 0.78), held)
+		_lean("spine_02", Vector3(0.0, 0.0, -side * 0.035 * gone), w)
+		_lean("clavicle" + tag, Vector3(0.0, 0.0, -side * 0.05 * gone), w)
+	if both and busy > 0.0:
+		_lean("spine_01", Vector3(-0.10 * blow.x + 0.24 * blow.y, 0.0, 0.0), w)
+		_lean("spine_03", Vector3(-0.12 * blow.x + 0.24 * blow.y, 0.0, 0.0), w)
+		_lean("neck_01", Vector3(-0.16 * blow.x + 0.22 * blow.y, 0.0, 0.0), w)
+		_lean("Head", Vector3(-0.22 * blow.x - 0.34 * blow.y, 0.0, _tilt * 0.4 * blow.y), w)
 
 
 # Folded over the place that hurts, and reeling from one foot to the other.

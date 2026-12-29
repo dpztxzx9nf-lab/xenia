@@ -406,7 +406,7 @@ func play_impact(kind: String, at: Vector3) -> void:
 		"grass":
 			_play_surface("grass", at, -12.0, 30.0, 6.0)
 		"flesh":
-			play_3d("impact_flesh", at, -8.5, 38.0, 7.0)
+			play_3d("impact_flesh", at, -5.5, 38.0, 7.0)
 		"kevlar":
 			play_3d("armor_kevlar", at, -5.0, 44.0, 8.0)
 			zombie_cue("plate_ricochet", at)

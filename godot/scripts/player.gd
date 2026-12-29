@@ -1667,6 +1667,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		if melee_blow:
 			var aim := _aim()
 			node.hit_dir = aim["dir"] if not aim.is_empty() else cam_forward
+			node.hit_line = aim["from"] if not aim.is_empty() and with != "kick" else Vector3.INF
 		else:
 			node.hit_dir = Vector3.ZERO
 	_contact = Vector3.ZERO

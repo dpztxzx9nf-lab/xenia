@@ -1289,12 +1289,12 @@ func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:
 			WorldSfx.headshot_tick()
 		return landed
 	var how: int = node.struck_how
-	var key := [node.arena_id, zone_hit, how]
-	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.hit_from = player.global_position
 	node.hit_by = player.weapon
 	node.struck_how = how
 	node.hit_dir = Zombie.blow_dir(player) if zone_hit == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(player.weapon) else Vector3.ZERO
+	var key := [node.arena_id, zone_hit, how, node.foretell(amount, zone_hit)]
+	_pending_hits[key] = minf(float(_pending_hits.get(key, 0.0)) + amount, MAX_HIT)
 	node.show_hit(zone_hit)
 	if zone_hit == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
@@ -1308,7 +1308,8 @@ func _send_hits(delta: float) -> void:
 	_hit_clock = 0.05
 	var rows: Array = []
 	for key: Array in _pending_hits:
-		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([key[2]] if key[2] else []))
+		var said := Zombie.Limbs.packed(key[2], key[3])
+		rows.append([key[0], snappedf(_pending_hits[key], 0.001), key[1]] + ([said] if said else []))
 	_pending_hits.clear()
 	if Net.using_dedicated:
 		Net.send({"op": "ow_hits", "t": "ow_hits", "h": rows.slice(0, 40)})
@@ -1316,7 +1317,8 @@ func _send_hits(delta: float) -> void:
 		Net.send_to(_keeper, {"t": "ow_hits", "h": rows.slice(0, 40)})
 
 
-func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0) -> bool:
+## `limb` is the one that was hit, see Limbs.word, or -1 for this game to find out by itself.
+func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0, limb := -1) -> bool:
 	var zombie: CharacterBody3D = _zombies.get(id)
 	if zombie == null or not is_finite(amount) or amount <= 0.0:
 		return false
@@ -1325,6 +1327,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0) -> bool
 		zombie.hit_from = shooter.global_position
 	zombie.hit_by = _weapon_of(by)
 	zombie.struck_how = clampi(how, 0, Zombie.Melee.How.SLAM)
+	zombie.hit_limb = limb
 	zombie.hit_dir = Zombie.blow_dir(shooter) if shooter and (zone_hit == Zombie.Zone.MELEE or how > 0 or Weapons.is_melee(zombie.hit_by)) else Vector3.ZERO
 	if shooter and not zone.in_camp(shooter.global_position):
 		zombie.provoke(shooter)
@@ -1338,7 +1341,7 @@ func _land_hit(by: int, id: int, amount: float, zone_hit: int, how := 0) -> bool
 	elif social and not Net.using_dedicated:
 		social.push_kind("kill", {"name": _survivor_name(by)})
 	if not Net.peers.is_empty():
-		_deaths.append([id, by, zone_hit, int(zombie.died_hard)])
+		_deaths.append([id, by, zone_hit, zombie.death_word()])
 		_send_clock = minf(_send_clock, 0.03)
 	return true
 
@@ -1373,7 +1376,8 @@ func _accept_hits(from: int, data: Dictionary) -> void:
 		if not (_numbers(row, 3) or _numbers(row, 4)) or int(row[2]) < 0 or int(row[2]) > Zombie.Zone.HELMET:
 			continue
 		window[1] += 1
-		_land_hit(from, int(row[0]), float(row[1]), int(row[2]), int(row[3]) if row.size() > 3 else 0)
+		var said := int(row[3]) if row.size() > 3 else 0
+		_land_hit(from, int(row[0]), float(row[1]), int(row[2]), Zombie.Limbs.how_in(said), Zombie.Limbs.limb_said(said))
 	_hit_window[from] = window
 
 
@@ -1576,7 +1580,7 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		_next_id = clampi(int(next), _next_id, MAX_ID)
 	for row: Variant in deaths:
 		if _numbers(row, 4) and _zombies.has(int(row[0])):
-			_show_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) == 1)
+			_show_death(int(row[0]), int(row[1]), int(row[2]), int(row[3]) & 1 == 1, int(row[3]) >> 1)
 	var seen: Dictionary = {}
 	for row: Variant in rows:
 		if not _numbers(row, 10):
@@ -1617,7 +1621,7 @@ func _note_packs(rows: Variant) -> void:
 			PackLife.unpack(_packs[index], rows[index].slice(3, 6))
 
 
-func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
+func _show_death(id: int, by: int, zone_hit: int, hard: bool, lost := 0) -> void:
 	var zombie: CharacterBody3D = _zombies[id]
 	var killer: Node3D = player if by == Net.local_id else remotes.get(by)
 	if killer and zone_hit != Zombie.Zone.BLAST:
@@ -1626,6 +1630,7 @@ func _show_death(id: int, by: int, zone_hit: int, hard: bool) -> void:
 		_note_traffic(zombie)
 	zombie.hit_by = _weapon_of(by)
 	zombie.hit_dir = Zombie.blow_dir(killer) if killer and (zone_hit == Zombie.Zone.MELEE or Weapons.is_melee(zombie.hit_by)) else Vector3.ZERO
+	zombie.show_lost(Zombie.Limbs.joined(zombie.lost, lost & Zombie.Limbs.ALL))
 	zombie._die(zone_hit, hard)
 	_zombies.erase(id)
 	if by == Net.local_id:

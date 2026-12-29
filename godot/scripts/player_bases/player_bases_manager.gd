@@ -1253,7 +1253,7 @@ func _fire_turret(bay: int, zombies: Dictionary) -> void:
 		damage *= Watch.HIDE
 	if best.get("replica") == true:
 		# Somebody else runs this zombie, so it is told like any other hit.
-		var key := [best.arena_id, Zombie.Zone.BODY, 0]
+		var key := [best.arena_id, Zombie.Zone.BODY, 0, 0]
 		_world._pending_hits[key] = minf(float(_world._pending_hits.get(key, 0.0)) + damage, _world.MAX_HIT)
 	elif best.take_hit(damage, Zombie.Zone.BODY):
 		# The same steps as the world's own `_land_hit`, but nobody gets the credit.
@@ -1262,7 +1262,7 @@ func _fire_turret(bay: int, zombies: Dictionary) -> void:
 		_world._packs[pack]["left"] -= 1
 		_world._note_hotspot_clear(pack)
 		if not Net.peers.is_empty():
-			_world._deaths.append([best.arena_id, 0, Zombie.Zone.BODY, int(best.died_hard)])
+			_world._deaths.append([best.arena_id, 0, Zombie.Zone.BODY, best.death_word()])
 
 
 func _hold_bunk() -> void:

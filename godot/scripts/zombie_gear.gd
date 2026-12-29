@@ -293,7 +293,7 @@ static func _cloth(cut: Dictionary, sort: int) -> Mesh:
 	var made: Variant = cut["made"][sort]
 	if made is Array:
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, made, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
 		cut["made"][sort] = mesh
 		return mesh
 	return made
@@ -345,10 +345,13 @@ func intersect(from: Vector3, to: Vector3) -> Dictionary:
 	return best
 
 
-func set_flash(value: float) -> void:
-	for piece in worn:
-		if piece and piece.visible:
-			piece.set_instance_shader_parameter("flash", value)
+## Sleeves end where the arms do.
+func end_at(ends: Vector4) -> void:
+	var vest := worn[Part.VEST]
+	if vest:
+		vest.set_instance_shader_parameter("ends", ends)
+	if _surfaces[Part.VEST]:
+		_surfaces[Part.VEST].ends = ends
 
 
 func show_stage(part: int, stage: int) -> void:
@@ -457,6 +460,7 @@ class Tailor extends RefCounted:
 	var bones: PackedInt32Array
 	var weights: PackedFloat32Array
 	var order: PackedInt32Array
+	var marks: PackedByteArray  # How far along each limb a point lies, see bake_zombie_limbs.gd.
 	var arms := PackedFloat32Array()  # The share of each point that moves with an arm...
 	var loose := PackedFloat32Array()  # ...and with the head or long hair.
 	var at := {}  # bone -> where it is
@@ -470,6 +474,7 @@ class Tailor extends RefCounted:
 	var _b := PackedInt32Array()
 	var _w := PackedFloat32Array()
 	var _i := PackedInt32Array()
+	var _m := PackedByteArray()
 
 
 	func _init(part: MeshInstance3D, skeleton: Skeleton3D) -> void:
@@ -479,6 +484,7 @@ class Tailor extends RefCounted:
 		bones = data[Mesh.ARRAY_BONES]
 		weights = data[Mesh.ARRAY_WEIGHTS]
 		order = data[Mesh.ARRAY_INDEX]
+		marks = data[Mesh.ARRAY_CUSTOM1]
 		for i in part.skin.get_bind_count():
 			var title := String(part.skin.get_bind_name(i))
 			slot[title] = i
@@ -491,7 +497,7 @@ class Tailor extends RefCounted:
 		if ways.is_empty():
 			_study()
 		grain.seed = number
-		for list: Variant in [_v, _n, _c, _b, _w, _i]:
+		for list: Variant in [_v, _n, _c, _b, _w, _i, _m]:
 			list.clear()
 		for piece: String in pieces:
 			call("_" + piece)
@@ -503,6 +509,7 @@ class Tailor extends RefCounted:
 		made[Mesh.ARRAY_BONES] = _b.duplicate()
 		made[Mesh.ARRAY_WEIGHTS] = _w.duplicate()
 		made[Mesh.ARRAY_INDEX] = _i.duplicate()
+		made[Mesh.ARRAY_CUSTOM1] = _m.duplicate()
 		return made
 
 
@@ -586,6 +593,7 @@ class Tailor extends RefCounted:
 		for k in 4:
 			_b.append(bones[like * 4 + k])
 			_w.append(weights[like * 4 + k])
+			_m.append(marks[like * 4 + k])
 		return _v.size() - 1
 
 
@@ -595,6 +603,7 @@ class Tailor extends RefCounted:
 		_c.append(color)
 		_b.append_array(PackedInt32Array([slot[first], slot[second] if second else 0, 0, 0]))
 		_w.append_array(PackedFloat32Array([1.0 - share, share, 0.0, 0.0]))
+		_m.append_array(PackedByteArray([0, 0, 0, 0]))
 		return _v.size() - 1
 
 

@@ -527,7 +527,7 @@ func hurt_infected(zombie: Zombie, amount: float, by: Npc) -> bool:
 	world._packs[pack]["left"] -= 1
 	world._note_hotspot_clear(pack)
 	if not Net.peers.is_empty():
-		world._deaths.append([id, 0, Zombie.Zone.BODY, int(zombie.died_hard)])
+		world._deaths.append([id, 0, Zombie.Zone.BODY, zombie.death_word()])
 		world._send_clock = minf(world._send_clock, 0.03)
 	return true
 

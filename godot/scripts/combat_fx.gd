@@ -12,8 +12,9 @@ static var last_impact_family := ""
 static var _impact_ms := -10000
 const IMPACT_GAP_MS := 28
 
-const BLOOD := Color("86121A")
-const BLOOD_BRIGHT := Color("D3202C")
+const BLOOD := Color("5A0A0B")
+const BLOOD_BRIGHT := Color("8C1214")
+const MIST := Color("5E0C0D")  # Thin enough to let light through, so it is darker by itself.
 const SPARK := Color("FFB62E")
 const PLATE_BLUE := Color("1FA8FF")
 const PLATE_AMBER := Color("FFA51F")
@@ -27,18 +28,94 @@ const TRACERS := {
 }
 
 
-## A burst off a body: a quick pale core, red flecks and a little red mist.
+## Blood off a body: drops and a little mist. No flash, it is not a light.
 static func blood(host: Node, at: Vector3, away: Vector3, amount: int, speed: float = 2.6) -> void:
 	var pool := Pool.of(host)
 	if pool == null or amount <= 0:
 		return
 	var near := _legible(host, at)
-	if not _quiet():
-		pool.piece(Kind.STAR, at, Vector3.ZERO, BLOOD_BRIGHT, (0.07 + 0.003 * mini(amount, 20)) * near, 0.08, 0.0, 1.0)
+	_drops(pool, at, away, amount, speed, 0.62, near)
+	for i in 1 + int(amount * 0.08):
+		pool.mist(at, _cone(away, 0.6) * speed * randf_range(0.2, 0.6), MIST, randf_range(0.07, 0.13) * near, randf_range(0.18, 0.32), 0.40)
+
+
+## A shot or a blade goes in at `at` and on through the body, `thick` metres of it. A little blood
+## comes back at whoever did it, and most is thrown out behind, onto the ground and the walls there.
+## `power` is 1 for a rifle round.
+static func wound(host: Node, at: Vector3, away: Vector3, power: float, thick := 0.24) -> void:
+	var pool := Pool.of(host)
+	if pool == null or power <= 0.0:
+		return
+	var near := _legible(host, at)
+	var up := _up(at)
+	_drops(pool, at, up * 0.35 - away, ceili(4.0 * power), 1.9, 0.6, near)
+	pool.mist(at - away * 0.03, (up * 0.2 - away) * 0.7, MIST, 0.08 * near * sqrt(power), 0.22, 0.55)
+	var out := at + away * thick
+	_drops(pool, out, away + up * 0.22, ceili(12.0 * power), 4.6 * sqrt(power), 0.34, near)
+	for i in ceili(1.6 * power):
+		pool.mist(out, _cone(away + up * 0.1, 0.3) * randf_range(1.0, 4.0) * sqrt(power), MIST, randf_range(0.09, 0.16) * near * sqrt(power), randf_range(0.22, 0.40), 0.42)
+	if randf() < 0.45 + 0.4 * power:
+		splatter(host, out, away - up * randf_range(0.25, 0.9), 3.4, 0.55 + 0.45 * power)
+
+
+## A limb goes: a dense spray, lumps of meat and splinters of bone.
+static func limb_burst(host: Node, at: Vector3, away: Vector3, size: float) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var near := _legible(host, at)
+	_drops(pool, at, away, int(38.0 * size), 4.6, 0.55, near)
+	_chips(pool, at, away, int(7.0 * size), 3.4, BLOOD.srgb_to_linear(), 0.014 * near, 1.2)
+	_chips(pool, at, away, int(4.0 * size), 3.8, Color("A8977A").srgb_to_linear(), 0.007 * near, 2.2)
+	for i in int(6.0 * size):
+		pool.mist(at, _cone(away, 0.6) * randf_range(0.4, 3.6), MIST, randf_range(0.10, 0.20) * near, randf_range(0.26, 0.46), 0.45)
+
+
+## One beat of blood out of a stump. `strength` runs from 1 down to 0.
+static func spurt(host: Node, at: Vector3, way: Vector3, strength: float) -> void:
+	var pool := Pool.of(host)
+	if pool:
+		_drops(pool, at, way, 3 + int(6.0 * strength), 1.0 + 1.5 * strength, 0.20, 1.0)
+
+
+static func drip(host: Node, at: Vector3) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	pool.piece(Kind.DROP, at, Vector3.ZERO, BLOOD, 0.007, 0.55, 9.8, 0.4, 0.6)
+	if randf() < 0.35:
+		_lay(host, at, -_up(at), 2.4, Vector2.ONE * randf_range(0.03, 0.06), Pool.Blood.Form.DROP)
+
+
+## Blood that flies this way and stays on what it meets.
+static func splatter(host: Node, at: Vector3, way: Vector3, reach: float, size: float) -> void:
+	var long := randf_range(0.20, 0.34) * size
+	_lay(host, at, way.normalized(), reach, Vector2(long, long * randf_range(0.55, 0.8)), Pool.Blood.Form.SPATTER)
+
+
+## What a body that drags itself along leaves behind.
+static func smear(host: Node, at: Vector3, way: Vector3, size: float) -> void:
+	_lay(host, at, -_up(at), 1.2, Vector2(0.27, 0.13 * size), Pool.Blood.Form.SMEAR, way)
+
+
+static func _lay(host: Node, at: Vector3, way: Vector3, reach: float, half: Vector2, form: int, along := Vector3.ZERO) -> void:
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var world := host.get_viewport().find_world_3d()
+	var met := world.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + way * reach, 1)) if world else {}
+	# It cannot follow what moves.
+	if met.is_empty() or not _stands_still(met["collider"]):
+		return
+	var slant := 1.0 + 0.9 * way.slide(met["normal"]).length() if form == Pool.Blood.Form.SPATTER else 1.0
+	pool.blood.lay(met["position"], met["normal"], along if along != Vector3.ZERO else way, Vector2(half.x * slant, half.y), form, at.distance_to(met["position"]) / 9.0)
+
+
+static func _drops(pool: Node3D, at: Vector3, away: Vector3, amount: int, speed: float, wide: float, near: float) -> void:
 	for i in amount:
-		pool.piece(Kind.CHIP, at, _cone(away, 0.62) * speed * randf_range(0.45, 1.15), BLOOD_BRIGHT if i % 3 else BLOOD, randf_range(0.013, 0.030) * near, randf_range(0.32, 0.60), 9.8, 1.2, 1.3)
-	for i in 2 + int(amount * 0.17):
-		pool.piece(Kind.PUFF, at, _cone(away, 0.7) * speed * randf_range(0.25, 0.6), BLOOD_BRIGHT, randf_range(0.040, 0.070) * near, randf_range(0.18, 0.30), 1.5, 5.0)
+		# Many small ones and a few large.
+		var size := lerpf(0.0030, 0.0095, pow(randf(), 2.0))
+		pool.piece(Kind.DROP, at, _cone(away, wide) * speed * randf_range(0.35, 1.25), BLOOD_BRIGHT if i % 3 else BLOOD, size * near, randf_range(0.35, 0.70), 9.8, 1.1, randf_range(0.7, 1.2))
 
 
 ## Which look a gun's shot has, from what the gun is rather than its name.
@@ -96,30 +173,14 @@ static func muzzle_wisp(host: Node, at: Vector3, along: Vector3, drift: Vector3,
 	pool.smoke(at + along * 0.02, way, Color("D9D6D0"), randf_range(0.045, 0.075), randf_range(0.65, 1.0), lerpf(0.07, 0.20, warmth), 0.9)
 
 
-## A flat stain that spreads under a body, then fades with it.
+## A pool that spreads under a body, then goes with it.
 static func stain(host: Node, at: Vector3, width: float, seconds: float) -> void:
-	var up := Boot.surface_up(at)
-	for i in 4:
-		var pool := MeshInstance3D.new()
-		var shape := CylinderMesh.new()
-		var size := width * randf_range(0.3, 0.6) if i > 0 else width
-		shape.top_radius = size
-		shape.bottom_radius = size
-		shape.height = 0.004
-		shape.radial_segments = 14
-		shape.rings = 1
-		pool.mesh = shape
-		pool.material_override = Boot.matte(BLOOD.darkened(0.3))
-		pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		host.add_child(pool)
-		var side := up.cross(Vector3.FORWARD).normalized().rotated(up, randf() * TAU)
-		pool.global_position = at + up * (0.012 + 0.003 * i) + side * (width * 0.9 if i > 0 else 0.0)
-		pool.scale = Vector3(0.05, 1.0, 0.05)
-		var spread := pool.create_tween()
-		spread.tween_property(pool, "scale", Vector3.ONE, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		spread.tween_interval(maxf(0.0, seconds - 1.7))
-		spread.tween_property(pool, "scale", Vector3(0.05, 1.0, 0.05), 0.8)
-		spread.tween_callback(pool.queue_free)
+	var pool := Pool.of(host)
+	if pool == null:
+		return
+	var up := _up(at)
+	var side := up.cross(Vector3.FORWARD).normalized().rotated(up, randf() * TAU)
+	pool.blood.lay(at, up, side, Vector2(width * 1.5, width * 1.15), Pool.Blood.Form.POOL, 0.0, seconds)
 
 
 ## A shot meeting something solid. Give the collider when it is known; without it a short ray
@@ -137,11 +198,15 @@ const HOLES := {"light": 0.85, "rifle": 1.0, "shotgun": 0.70, "marksman": 1.35}
 
 ## Leave a bullet hole. Only on what stands still: a mark cannot follow a car or a drum.
 static func mark(host: Node, at: Vector3, normal: Vector3, surface: String, collider: Object, weapon: String = "") -> void:
-	if not is_instance_valid(collider) or not collider is StaticBody3D or collider is AnimatableBody3D or collider.is_in_group("barrels") or collider.is_in_group("pillar_cover") or collider.is_in_group("breakable"):
+	if not _stands_still(collider):
 		return
 	var pool := Pool.of(host)
 	if pool:
 		pool.marks.lay(at, normal, surface, HOLES[tracer_class(weapon)] if weapon != "" else 1.0)
+
+
+static func _stands_still(what: Object) -> bool:
+	return is_instance_valid(what) and what is StaticBody3D and not what is AnimatableBody3D and not (what.is_in_group("barrels") or what.is_in_group("pillar_cover") or what.is_in_group("breakable"))
 
 
 ## The open world moved its origin, so what lies on its walls moves along.
@@ -149,6 +214,7 @@ static func shift_world(host: Node, by: Vector3) -> void:
 	var pool := Pool.of(host)
 	if pool:
 		pool.marks.shift(by)
+		pool.blood.shift(by)
 
 
 static func surface_at(host: Node, at: Vector3, normal: Vector3, collider: Object = null) -> String:

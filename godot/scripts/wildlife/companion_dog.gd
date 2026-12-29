@@ -1,75 +1,150 @@
 extends "res://scripts/wildlife/wild_animal.gd"
 ## A dog. As a stray it wanders by a camp, a barn or a roadside until somebody feeds it or wins
-## it over. From then on it goes where its person goes, by the way they went; it barks at what
-## hides nearby, flies at whatever comes too close, and lies down hurt rather than ever being lost.
+## it over. From then on it goes where its person goes, or stays at home, and lies down hurt
+## rather than ever being lost.
+##
+## What it does comes from what it hears, smells and needs, weighed by its nature: _choose looks at
+## all of that a few times a second and takes what matters most just then. dog_breeds.gd has the
+## natures, wildlife_manager.gd what the pack knows together, dog_rig.gd the movements.
 
 signal warned(at: Vector3, gap: float, what: String)
 signal changed
 
-enum Order { STRAY, FOLLOW, STAY }
+const Breeds := preload("res://scripts/wildlife/dog_breeds.gd")
+const Body := preload("res://scripts/wildlife/dog_body.gd")
+const DogRig := preload("res://scripts/wildlife/dog_rig.gd")
+const Poses := preload("res://scripts/wildlife/dog_poses.gd")
+const Pose := Poses.Pose
 
-const NAMES := {
-	"shepherd": ["Ranger", "Bramble", "Scout"], "lab": ["Biscuit", "Maple", "Barley"], "husky": ["Frost", "Juniper", "Echo"],
-}
-const HEALTH := 100.0
+enum Order { STRAY, FOLLOW, STAY, HOME }
+const ORDER_WORDS: Array[String] = ["stray", "follow", "stay", "home"]
+
+const NAMES := Breeds.NAMES
+const COLLAR := Color("E8452C")
+const HEALTH := 100.0  # Of a middling dog. Each breed has its own.
 const HEEL := 2.3  # It stops this close to its person...
 const LAG := 3.6  # ...and gets up once they are this far off.
-const FASTEST := 10.5
 const TRAIL_STEP := 0.7
 const TRAIL_MOST := 120
 const LOST := 48.0
-const RADAR := 26.0
-const NIGHT_RADAR := 36.0
 const WANDER := 3.2
 const FIRE_PULL := 18.0
+const THINK_EVERY := 0.025
 const SENSE_EVERY := 0.3
+const CHOOSE_EVERY := 0.6
 const BARKS_EACH := 4  # For one thing. After that it only stares and growls.
 const GUARD := 8.5  # Whatever is awake and this close to its person is fought off.
 const LEASH := 15.0
 const BITE_REACH := 1.35
-const BITE_EVERY := 1.15
-const BITE := 0.55  # As the guns count it. A walker has 3.
 const PETTING := 1.8
 const TRUST_PET := 0.34
 const REVIVED := 50.0
 const COMES_ROUND := 100.0  # Seconds after which it gets up by itself.
 const WAITS_FOR := 60.0  # Left behind this long, one told to stay comes after its person.
+const NEEDY := 30.0  # Of 100. As scripts/survival/needs.gd has it.
+const LEAD := 9.0  # How far ahead of its person it follows a scent before it waits.
+const FULL_GAME := 45.0
+const SCARE_NEAR := 20.0
 
+## What they all know together: dog_pack.gd.
+var crew: RefCounted
 var order := Order.STRAY
 var dog_name := ""
+var fur := ""
+## A number for life, from which its nature comes.
+var soul := 0
+var nature: Dictionary[String, float] = {}
+var breed: Dictionary = {}
 var site := -1
 var downed := false
 var trust := 0.0
+## How much it has been through with its person, 0 to 1.
+var bond := 0.4
+## Fights it has come out of. It gets harder to hit.
+var fights := 0
+## How often each kind of infected has hurt it.
+var hurt_by_kind: Dictionary[int, int] = {}
+## 0 to 100, full when nothing is known. scripts/survival/needs.gd says how fast they go.
+var food := 100.0
+var water := 100.0
+var appetite := 1.0
+## Breath left, 0 to 1.
+var wind := 1.0
+var wet := 0.0
 var foe: Node3D
 var barks := 0
 var bites := 0
 var pets := 0
 var home := Vector3.ZERO
+## What it is about just now, and with whom or where.
+var doing := &""
+var mark: Node3D
+var spot := Vector3.INF
+var pose := Pose.STAND
+## What it has in its mouth.
+var carries: Node3D
+## Places where it was hurt: [place, how much that still counts].
+var scares: Array[Array] = []
 
+var _worth := 0.0
+var _doing_for := 0.0
 var _trail: Array[Vector3] = []
 var _on_trail := false
 var _resting := true
 var _idle := 0.0
 var _sense_wait := randf() * SENSE_EVERY
+var _choose_wait := randf() * CHOOSE_EVERY
 var _bark_wait := 0.0
 var _barked_at: Dictionary[int, int] = {}
+var _told: Dictionary[int, float] = {}  # Game that it has shown its person, and until when that counts.
 var _bite_wait := 0.0
 var _petted := 0.0
+var _eating := 0.0
 var _down_for := 0.0
 var _hurt_wait := 0.0
 var _voice_wait := 6.0
 var _stuck := 0.0
 var _stuck_at := Vector3.ZERO
 var _left_behind := 0.0
+var _uneasy := 0.0  # Seconds left of being on edge.
+var _slot_wait := 0.0
+var _slot := Vector3.INF
+var _gone_from_them := 0.0  # How long its person has been away, until it has greeted them.
+var _curious := 0.0
+var _dry_here := false
+var _howls_again := 0.0
+var _beat := 0
+var _mind_left := randf() * THINK_EVERY
+var _legs_left := 0.0
+var _part := 0  # Of what it is doing.
+
+
+func _make_rig() -> Rig:
+	return DogRig.new()
+
+
+func _looks() -> String:
+	return "%s:%s" % [coat, fur]
 
 
 func setup(manager: Node3D, kind: String, at: Vector3, yaw: float) -> void:
 	super(manager, kind, at, yaw)
-	full_health = HEALTH
-	health = HEALTH
+	crew = manager.crew
+	breed = Breeds.BREEDS[kind]
+	fur = Body.coat_of(kind, fur)
+	set_soul(soul)
+	full_health = breed["health"]
+	health = full_health
+	appetite = breed["eats"]
 	agile = 6.5
 	_acceleration = 14.0
 	dog_name = NAMES[kind][0]
+
+
+func set_soul(number: int) -> void:
+	soul = number
+	nature = Breeds.nature(coat, soul)
+	_learn()
 
 
 func _ready() -> void:
@@ -79,7 +154,7 @@ func _ready() -> void:
 	if order == Order.STRAY:
 		rig.sit = 1.0
 	else:
-		rig.wear_collar(Color("E8452C"))
+		rig.wear_collar(COLLAR)
 	rig.snap()
 
 
@@ -87,82 +162,245 @@ func is_companion() -> bool:
 	return order != Order.STRAY
 
 
+func called() -> String:
+	return Breeds.title(coat)
+
+
+func voice(what: String, up := 0.6) -> void:
+	Audio.play(what, global_position + Vector3.UP * up * float(rig.plan["tall"]) * 1.6, breed["voice"])
+
+
 ## Fed or petted often enough: it is yours now.
 func befriend() -> void:
 	order = Order.FOLLOW
 	trust = 1.0
-	rig.wear_collar(Color("E8452C"))
+	rig.wear_collar(COLLAR)
 	_trail.clear()
 	_petted = PETTING
+	_drop_it()
 	changed.emit()
 
 
 func pet() -> void:
 	pets += 1
 	_petted = PETTING
-	Audio.play("pant", global_position + Vector3.UP * 0.6)
+	voice("pant")
 	if order == Order.STRAY:
-		trust = minf(1.0, trust + TRUST_PET)
+		# One that keeps its distance takes longer.
+		trust = minf(1.0, trust + TRUST_PET * lerpf(0.82, 1.12, nature["close"]))
+	else:
+		bond = minf(1.0, bond + 0.02)
 
 
-func toggle_order() -> void:
-	order = Order.STAY if order == Order.FOLLOW else Order.FOLLOW
+func eat(amount: float) -> void:
+	food = clampf(food + amount, 0.0, 100.0)
+	_eating = 2.6
+	bond = minf(1.0, bond + 0.01)
+
+
+func drink(amount: float) -> void:
+	water = clampf(water + amount, 0.0, 100.0)
+	_eating = 2.6
+
+
+## 1 when it has all it needs, down to 0.6 on an empty stomach.
+func strength() -> float:
+	return lerpf(0.6, 1.0, clampf(minf(food, water) / NEEDY, 0.0, 1.0))
+
+
+func needs_words() -> String:
+	if downed:
+		return "Hurt"
+	if water < NEEDY:
+		return "Thirsty"
+	if food < NEEDY:
+		return "Hungry"
+	return "Hurt" if health < full_health * 0.45 else ("Worn out" if wind < 0.2 else "")
+
+
+func set_order(now: Order) -> void:
+	order = now
 	_trail.clear()
 	_left_behind = 0.0
 	foe = null
 	wanted_speed = 0.0
+	home = position
+	_drop_it()
 	changed.emit()
+
+
+func toggle_order() -> void:
+	if order == Order.FOLLOW:
+		crew.bid_stay(self)
+	else:
+		set_order(Order.FOLLOW)
+
+
+## Its person has the crosshair on it.
+func looked_at() -> void:
+	_curious = 0.4
+
+
+## With four of them at one's side every frame counts. A mind that works forty times a second is quick
+## enough, and legs a little way off are posed in every other frame when frames are short.
+func tick(delta: float) -> void:
+	if _skipped > 0.0 or position.distance_squared_to(life.here) > 3600.0 or delta > 1.0 / 45.0:
+		_mind_left = 0.0
+		super(delta)
+		return
+	away = position.distance_to(life.here)
+	_tick_blow(delta)
+	_mind_left += delta
+	if _mind_left >= THINK_EVERY:
+		think(_mind_left)
+		_mind_left = 0.0
+	move(delta)
+	rig.pace = speed
+	_legs_left += delta
+	if away < 9.0 or _legs_left >= 1.0 / 80.0:
+		rig.pose(_legs_left)
+		_legs_left = 0.0
 
 
 func think(delta: float) -> void:
 	_petted = maxf(0.0, _petted - delta)
+	_eating = maxf(0.0, _eating - delta)
+	_curious = maxf(0.0, _curious - delta)
+	_uneasy = maxf(0.0, _uneasy - delta)
 	_bark_wait -= delta
 	_bite_wait -= delta
 	_voice_wait -= delta
 	_hurt_wait -= delta
+	_doing_for += delta
+	_mind_body(delta)
 	if downed:
 		_lie_hurt(delta)
 		return
-	rig.flat = 0.0
 	if order == Order.STRAY:
 		_wait_for_someone()
 		return
-	if _hurt_wait <= 0.0 and health < HEALTH:
-		health = minf(HEALTH, health + 2.5 * delta)
+	if _hurt_wait <= 0.0 and health < full_health:
+		health = minf(full_health, health + (5.0 if coat == "mutt" else 2.5) * strength() * delta)
 	_lay_trail()
 	_sense_wait -= delta
 	if _sense_wait <= 0.0:
 		_sense_wait = SENSE_EVERY
 		_sense()
 	var mine: Vector3 = life.here
-	if is_instance_valid(foe) and _fights(foe):
+	_mind_being_left(mine, delta)
+	if position.distance_to(mine) > 60.0:
+		_gone_from_them += delta
+	if _petted > 0.0 or _eating > 0.0:
+		wanted_speed = 0.0
+	elif is_instance_valid(foe) and _fights(foe):
+		_drop_it()
 		_fight(delta)
-	elif order == Order.FOLLOW:
-		_follow(mine, delta)
 	else:
-		_stay(mine, delta)
+		_choose_wait -= delta
+		if _choose_wait <= 0.0:
+			_choose_wait = CHOOSE_EVERY
+			_choose()
+		if doing == &"" or not _go_about(delta):
+			if order == Order.FOLLOW:
+				_follow(mine, delta)
+			elif order == Order.HOME:
+				_be_home()
+			else:
+				_stay()
 	_hold_itself(mine, delta)
+	_keep_off()
 
 
-# With its person
+# Its body
+
+func _mind_body(delta: float) -> void:
+	var fast: float = breed["fast"]
+	if speed > fast * 0.45:
+		wind = maxf(0.0, wind - delta * (speed / fast) / float(breed["wind"]))
+	else:
+		wind = minf(1.0, wind + delta * (0.035 if speed < 0.2 else 0.012) * strength())
+	if crew.rain > 0.05 and not _dry_here:
+		wet = minf(1.0, wet + crew.rain * delta * 0.05)
+	if order != Order.STRAY and crew.needs:
+		var gone: Vector2 = crew.needs.dog_drain(delta, appetite, speed > fast * 0.45)
+		food = clampf(food - gone.x, 0.0, 100.0)
+		water = clampf(water - gone.y, 0.0, 100.0)
+	rig.pant = clampf((0.45 - wind) * 2.6 + maxf(0.0, crew.heat - 0.72) * 2.0, 0.0, 1.0) if _eating <= 0.0 and not downed and doing not in [&"track", &"point", &"carry", &"sniff"] and not is_instance_valid(carries) else 0.0
+	rig.limp = 1.0 if health < full_health * 0.35 else 0.0
+	rig.shiver = 1.0 if chill() > 0.35 and speed < 1.0 else 0.0
+
+
+func chill() -> float:
+	return crew.cold * (1.0 + wet * 0.5) - float(breed["coat"])
+
+
+func fastest() -> float:
+	return float(breed["fast"]) * strength() * lerpf(0.62, 1.0, smoothstep(0.02, 0.2, wind))
+
+
+func move(delta: float) -> void:
+	var was := rotation.y
+	super(delta)
+	if delta > 0.0:
+		rig.turning = angle_difference(was, rotation.y) / delta
+	if away < 13.0 and speed > 0.8:
+		# Two of its four feet are heard in every stride.
+		var beat := int(rig._phase * 2.0)
+		if beat != _beat:
+			_beat = beat
+			Audio.play("paws", global_position, clampf(1.5 - float(rig.plan["tall"]) * 0.8, 0.8, 1.4))
+
+
+## No two of them stand in one place.
+func _keep_off() -> void:
+	for other: Node3D in crew.dogs:
+		if other == self or not is_instance_valid(other):
+			continue
+		var out := (position - other.position) * Vector3(1, 0, 1)
+		var room := 0.55 + float(rig.plan["half"]) + float(other.rig.plan["half"])
+		if out.length_squared() > room * room or doing == &"rest" and speed < 0.1:
+			continue
+		if out.length() < 0.02:
+			out = Vector3.RIGHT.rotated(Vector3.UP, float(soul % 6))
+		if speed > 0.3:
+			heading = (heading + out.normalized() * 0.8).normalized()
+		elif other.speed < 0.3 and wanted_speed < 0.1 and get_instance_id() < other.get_instance_id():
+			heading = out.normalized()
+			wanted_speed = 0.8
+
+
+# A stray
 
 func _wait_for_someone() -> void:
 	var gap := position.distance_to(life.here)
 	var seen := gap < 11.0
-	rig.sit = 0.0 if seen and gap < 4.5 or _petted > 0.0 else (0.0 if wanted_speed > 0.2 else 1.0)
-	rig.wag = 1.0 if _petted > 0.0 else (0.45 + trust * 0.4 if seen else 0.0)
-	rig.ears = 0.6 if seen else 0.0
-	rig.neck = 0.15 if seen else 0.0
-	rig.tail = 0.45 if seen else 0.0
+	_hold(Pose.STAND)
+	if _petted > 0.0:
+		_hold(Pose.HAPPY)
+	elif seen:
+		# A shy one backs off from somebody who comes at it in a hurry.
+		if nature["bold"] < 0.5 and crew.pace > 3.0 and gap < 7.0 and trust < 0.5:
+			head_for(position * 2.0 - life.here)
+			wanted_speed = 2.6
+			_hold(Pose.COWER)
+			return
+		_hold(Pose.STAND if gap < 4.5 else Pose.SIT)
+		rig.wag = 0.45 + trust * 0.4
+		rig.ears = 0.6
+		rig.neck = 0.15
+		rig.tail = 0.45
+	elif wanted_speed <= 0.2:
+		_hold(Pose.LIE if crew.night > 0.6 or nature["lively"] < 0.4 else Pose.SIT)
 	if seen:
 		wanted_speed = 0.0
 		head_for(life.here)
 		watch(life.here)
 	else:
+		rig.look = 0.0
 		_wander()
 	if seen and _voice_wait <= 0.0:
 		_voice_wait = life.dice.randf_range(7.0, 13.0)
-		Audio.play("whine", global_position + Vector3.UP * 0.6)
+		voice("whine")
 
 
 ## Near its camp, a fire, or somebody carrying meat.
@@ -176,21 +414,22 @@ func _wander() -> void:
 	if flat_gap(pull) > 1.4 and flat_gap(home) < WANDER + 4.0:
 		head_for(pull)
 		wanted_speed = 1.15
-		rig.sit = 0.0
 		return
 	if flat_gap(home) > WANDER:
 		head_for(home)
 		wanted_speed = 1.05
-		rig.sit = 0.0
 		return
 	wanted_speed = 0.0
 	if _voice_wait <= 0.0:
+		_voice_wait = life.dice.randf_range(6.0, 12.0)
 		heading = heading.rotated(Vector3.UP, life.dice.randf_range(-0.8, 0.8))
 
 
+# With its person
+
 ## Where its person walked, so that it finds the same doors and stairs.
 func _lay_trail() -> void:
-	if order != Order.FOLLOW or life.riding():
+	if order != Order.FOLLOW or crew.riding:
 		_trail.clear()
 		return
 	var last: Vector3 = _trail[-1] if not _trail.is_empty() else Vector3.INF
@@ -200,35 +439,78 @@ func _lay_trail() -> void:
 			_trail.pop_front()
 
 
+## Its own place by its person: a herder goes well ahead, a guard at their knee. When they creep
+## it comes in behind them, and indoors or on a stair it follows in their steps.
+func _find_slot(mine: Vector3) -> void:
+	var place: Vector2 = breed["place"]
+	if crew.sneaking:
+		place = Vector2(place.x * 0.45, -1.5 - absf(place.x) * 0.25)
+	elif _uneasy > 0.0 or crew.night > 0.6:
+		place.y = minf(place.y, 1.0)
+	else:
+		place *= lerpf(1.25, 0.75, nature["close"])
+	var way: Vector3 = crew.going
+	var at := mine + way.cross(Vector3.UP) * place.x + way * place.y
+	at.y = mine.y
+	_slot = at if life.clear_between(mine, at) and _dry(at) else Vector3.INF
+
+
 func _follow(mine: Vector3, delta: float) -> void:
 	var gap := position.distance_to(mine)
 	_on_trail = false
-	if life.riding():
+	if crew.riding:
 		wanted_speed = 0.0
 		return
 	if gap > LOST:
 		rejoin()
 		return
-	if _resting and gap < LAG:
+	_slot_wait -= delta
+	if _slot_wait <= 0.0:
+		_slot_wait = 0.35
+		_find_slot(mine)
+	var beside := _slot.is_finite() and gap < 16.0
+	if beside:
+		_slot += crew.going * crew.pace * delta
+	var goal := _slot if beside else mine
+	var off := flat_gap(goal) if beside else gap
+	var walking: bool = crew.pace > 0.6
+	if _step_out_of_the_way(mine):
+		return
+	if _resting and (gap < LAG if not walking else off < 1.6):
 		wanted_speed = 0.0
 		_trail.clear()
 		return
-	_resting = gap < HEEL
-	if _resting:
+	_resting = (gap < HEEL or beside and off < 0.8 and gap < LAG) if not walking else off < 0.7
+	if _resting and not walking:
 		wanted_speed = 0.0
 		return
 	while _trail.size() > 1 and (flat_gap(_trail[0]) < 0.8 or position.distance_to(_trail[1]) < position.distance_to(_trail[0])):
 		_trail.pop_front()
 	# Straight there if nothing is in the way, or else by the way its person went.
-	if gap < 14.0 and absf(mine.y - position.y) < 0.9 and life.clear_between(position, mine):
-		head_for(mine)
+	if gap < 14.0 and absf(mine.y - position.y) < 0.9 and life.clear_between(position, goal):
+		head_for(goal)
 	elif not _trail.is_empty():
 		head_for(_trail[0])
 		_on_trail = true
 	else:
 		head_for(mine)
-	wanted_speed = clampf((gap - HEEL * 0.6) * 1.9, 1.2, FASTEST)
+	wanted_speed = clampf(crew.pace * (1.0 if beside else 0.6) + (off - (0.4 if beside else HEEL * 0.6)) * 1.7, 1.0, fastest())
 	_mind_stuck(delta)
+
+
+## A clever dog does not stand in front of a gun that is being aimed.
+func _step_out_of_the_way(mine: Vector3) -> bool:
+	if not crew.aiming or nature["clever"] < 0.5:
+		return false
+	var out := (position - mine) * Vector3(1, 0, 1)
+	var view: Vector3 = life.player_view()
+	var ahead := out.dot(view)
+	var side := out.dot(view.cross(Vector3.UP))
+	if ahead < 0.4 or ahead > 12.0 or absf(side) > 0.9:
+		return false
+	heading = (view.cross(Vector3.UP) * (1.0 if side >= 0.0 else -1.0) - view * 0.35).normalized()
+	wanted_speed = 3.6
+	return true
 
 
 func _mind_stuck(delta: float) -> void:
@@ -242,54 +524,459 @@ func _mind_stuck(delta: float) -> void:
 
 ## Come up from behind, when it has lost the way or its person travelled too fast to follow.
 func rejoin() -> void:
-	var spot := Vector3.INF
+	var at := Vector3.INF
 	for back: Vector3 in life.places_behind():
-		spot = back
-		if life.clear_between(back, life.here):
-			break
-	if not spot.is_finite():
-		return
-	position = spot
+		if not at.is_finite() or crew.room_at(back, self):
+			at = back
+			if crew.room_at(back, self):
+				break
+	if at.is_finite():
+		_stand_at(at)
+		head_for(life.here)
+		rotation.y = atan2(-heading.x, -heading.z)
+		speed = 3.0
+
+
+func _stand_at(at: Vector3) -> void:
+	position = at
 	away = position.distance_to(life.here)
-	head_for(life.here)
-	rotation.y = atan2(-heading.x, -heading.z)
-	speed = 3.0
 	foe = null
+	_drop_it()
 	_trail.clear()
 	_stuck = 0.0
 	_stuck_at = position
 	_left_behind = 0.0
+	_slot = Vector3.INF
 	_settle(true)
 	rig.snap()
 
 
-func _stay(mine: Vector3, delta: float) -> void:
+func _stay() -> void:
 	wanted_speed = 0.0
-	# It is never lost: left alone for long enough, it comes along again.
-	_left_behind = _left_behind + delta if position.distance_to(mine) > 200.0 and not life.riding() else 0.0
+	if flat_gap(home) > 1.2:
+		head_for(home)
+		wanted_speed = clampf(flat_gap(home), 1.0, 3.5)
+
+
+## Never lost: left alone where it was told to stay for long enough, it goes home or comes along again.
+func _mind_being_left(mine: Vector3, delta: float) -> void:
+	_left_behind = _left_behind + delta if order == Order.STAY and position.distance_to(mine) > 200.0 and not crew.riding else 0.0
 	if _left_behind > WAITS_FOR:
-		toggle_order()
-		rejoin()
-		life.say("%s caught up with you" % dog_name)
+		crew.catch_up(self)
+	if order == Order.HOME:
+		home = crew.bed_of(self)
+		if flat_gap(home) > 40.0 or absf(position.y - home.y) > 4.0:
+			_stand_at(home)
+
+
+## About the yard of its own base, round the spot where it sleeps.
+func _be_home() -> void:
+	wanted_speed = 0.0
+	if flat_gap(home) > 1.0:
+		head_for(home)
+		wanted_speed = clampf(flat_gap(home), 1.0, 3.0)
 
 
 func _feel_ahead() -> float:
 	return 0.0 if _on_trail else super()
 
 
+# What it is about
+
+## Everything it could do now, and how much it matters to this dog. The strongest wins, and what it
+## is already about has a little the better of it.
+func _choose() -> void:
+	var best := &""
+	var best_worth := 0.0
+	var with: Node3D = null
+	var at := Vector3.INF
+	var mine: Vector3 = life.here
+	var gap := position.distance_to(mine)
+	var calm: bool = _uneasy <= 0.0 and not is_instance_valid(foe)
+	var free: bool = order != Order.FOLLOW or crew.still > 2.5 and gap < 14.0
+	if crew.riding and order == Order.FOLLOW:
+		_drop_it()
+		return
+	var rows: Array[Array] = []  # [what, how much it matters, with whom, where]
+	if calm:
+		var hurt: Node3D = crew.hurt_mate(self)
+		if hurt:
+			rows.append([&"tend", 1.2, hurt, Vector3.INF])
+		if _curious <= 0.0:
+			_weigh_needs(rows, free)
+		if order == Order.FOLLOW and not is_instance_valid(carries):
+			_weigh_game(rows, mine)
+		if crew.howled > 0.0 and WorldStimuli.now() > _howls_again and nature["vocal"] > 0.45 and coat in ["husky", "bloodhound"]:
+			rows.append([&"howl", 1.0, null, Vector3.INF])
+		if wet > 0.25 and crew.rain < 0.05 or wet > 0.25 and _dry_here:
+			rows.append([&"shake", 1.1, null, Vector3.INF])
+	if is_instance_valid(carries):
+		rows.append([&"carry", 1.5, carries, Vector3.INF])
+	if calm and free and _curious <= 0.0:
+		_weigh_leisure(rows, mine, gap)
+	for row in rows:
+		var worth: float = row[1] + (0.15 if row[0] == doing and (row[2] == mark or row[2] == null) else 0.0)
+		if worth > best_worth:
+			best = row[0]
+			best_worth = worth
+			with = row[2]
+			at = row[3]
+	if best == doing and with == mark:
+		_worth = best_worth
+		return
+	if best != &"" or doing not in [&"howl", &"shake"] or _doing_for > 3.0:
+		_take_up(best, best_worth, with, at)
+
+
+func _weigh_needs(rows: Array[Array], free: bool) -> void:
+	for want: StringName in [&"water", &"food"]:
+		var left := water if want == &"water" else food
+		if left > (75.0 if free else NEEDY):
+			continue
+		var bowl: Node3D = crew.bowl_near(position, want, 40.0 if free else 14.0)
+		if bowl:
+			rows.append([&"drink" if want == &"water" else &"eat", 0.55 + (75.0 - left) / 90.0, bowl, life.to_local(bowl.global_position)])
+		elif want == &"water" and left < 60.0:
+			var bank: Vector3 = crew.river_near(position, 26.0 if free else 12.0)
+			if bank.is_finite():
+				rows.append([&"drink", 0.5 + (75.0 - left) / 100.0, null, bank])
+
+
+func _weigh_game(rows: Array[Array], mine: Vector3) -> void:
+	if coat in ["lab", "mutt", "pointer"]:
+		var shot: Node3D = crew.small_game_near(position, 50.0)
+		if shot and shot.position.distance_to(mine) < 60.0 and shot.position.distance_to(mine) > 4.0:
+			rows.append([&"fetch", 0.9 if coat == "lab" else 0.62, shot, Vector3.INF])
+	if crew.sneaking and coat != "pointer" and nature["clever"] + bond > 1.0:
+		return  # It knows what creeping means.
+	if nature["prey"] > 0.62 and wind > 0.45:
+		var rabbit: Node3D = crew.rabbit_near(position, 32.0 if coat == "greyhound" else 18.0)
+		if rabbit and rabbit.position.distance_to(mine) < FULL_GAME:
+			rows.append([&"hunt", 0.35 + nature["prey"] * 0.6, rabbit, Vector3.INF])
+	if coat in ["bloodhound", "pointer"]:
+		var game: Node3D = crew.scent_for(self, float(breed["nose"]))
+		if game:
+			rows.append([&"point" if coat == "pointer" and position.distance_to(game.position) < 38.0 else &"track", 0.8, game, Vector3.INF])
+
+
+func _weigh_leisure(rows: Array[Array], mine: Vector3, gap: float) -> void:
+	var tired := 1.0 - wind
+	if order == Order.HOME and _gone_from_them > 60.0 and gap < 16.0:
+		rows.append([&"greet", 1.3, null, Vector3.INF])
+	if chill() > 0.1:
+		var fire: Vector3 = life.fire_near(position, FIRE_PULL)
+		if fire.is_finite():
+			rows.append([&"rest", 0.62 + chill() * 0.5, null, fire + ((position - fire) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, float(crew.dogs.find(self)) * 0.5) * 1.7])
+	var easy: float = tired * 1.1 + crew.night * 0.35 + minf(crew.still / 80.0, 0.42) + (0.5 - nature["lively"]) * 0.3
+	if order == Order.HOME:
+		easy += 0.12
+	if easy > 0.42:
+		rows.append([&"rest", easy, null, Vector3.INF])
+	var needy := minf(food, water) < NEEDY
+	if nature["lively"] > 0.5 and wind > 0.55 and not needy and crew.night < 0.6 and crew.quiet_for > 12.0:
+		var mate: Node3D = crew.playmate(self)
+		if mate:
+			rows.append([&"play", nature["lively"] * 0.85 - tired * 0.4, mate, Vector3.INF])
+	var thing: Array = crew.worth_a_sniff(self)
+	if not thing.is_empty():
+		rows.append([&"sniff", 0.38 + nature["lively"] * 0.2, thing[0], thing[1]])
+	if breed["fights"] == &"guard" or coat == "rottweiler" or coat == "terrier":
+		rows.append([&"watch", 0.40 + crew.night * 0.12, null, Vector3.INF])
+
+
+func _take_up(what: StringName, worth := 0.0, with: Node3D = null, at := Vector3.INF) -> void:
+	if doing == &"carry" and is_instance_valid(carries) and what != &"carry":
+		_put_down()
+	doing = what
+	_worth = worth
+	mark = with
+	spot = at
+	_doing_for = 0.0
+	_part = 0
+	_stuck = 0.0
+	_stuck_at = position
+
+
+func _drop_it() -> void:
+	_take_up(&"")
+
+
+## True while that takes its legs.
+func _go_about(delta: float) -> bool:
+	var mine: Vector3 = life.here
+	var gap := position.distance_to(mine)
+	if order == Order.FOLLOW and doing in [&"rest", &"play", &"sniff", &"watch", &"greet"] and (crew.pace > 0.6 and gap > LAG or gap > 16.0):
+		_drop_it()
+		return false
+	if doing in [&"tend", &"fetch", &"hunt", &"track", &"point", &"play"] and not is_instance_valid(mark):
+		_drop_it()
+		return false
+	match doing:
+		&"tend":
+			if not mark.downed:
+				_drop_it()
+				return false
+			_walk_to(mark.position, 0.95, 4.5)
+		&"eat", &"drink":
+			_use_bowl()
+		&"fetch":
+			_fetch()
+		&"carry":
+			_carry(mine)
+		&"hunt":
+			_hunt(mine)
+		&"track":
+			_track(mine)
+		&"point":
+			_point_out(mine)
+		&"howl":
+			wanted_speed = 0.0
+			if _part == 0:
+				_part = 1
+				_howls_again = WorldStimuli.now() + 30.0
+				voice("howl" if coat == "husky" else "bay", 0.9)
+			if _doing_for > 2.8:
+				_drop_it()
+		&"shake":
+			wanted_speed = 0.0
+			if _part == 0:
+				_part = 1
+				wet = 0.0
+				rig.shake_off()
+			if _doing_for > 1.3:
+				_drop_it()
+		&"greet":
+			if _walk_to(mine, 1.2, 7.0):
+				_petted = 2.4
+				_gone_from_them = 0.0
+				if nature["vocal"] > 0.45:
+					voice("bark")
+				_drop_it()
+		&"rest":
+			if spot.is_finite():
+				_walk_to(spot, 0.6, 1.4)
+			else:
+				wanted_speed = 0.0
+				# Those who get on lie down together.
+				if _part == 0 and order != Order.HOME:
+					_part = 1
+					var warm: Node3D = crew.resting_mate(self)
+					if warm:
+						spot = warm.position + warm.global_basis.x * (0.62 if soul % 2 == 0 else -0.62)
+		&"play":
+			_play()
+		&"sniff":
+			if spot.is_finite() and _walk_to(spot, 0.7, 1.4):
+				if _doing_for > 7.0 + _part:
+					crew.sniffed(self, mark, spot)
+					_drop_it()
+			elif _doing_for > 12.0:
+				crew.sniffed(self, mark, spot)
+				_drop_it()
+		&"watch":
+			_keep_watch(mine)
+		_:
+			return false
+	return true
+
+
+## True once it is there.
+func _walk_to(at: Vector3, near: float, fast: float) -> bool:
+	var gap := flat_gap(at)
+	if gap <= near:
+		wanted_speed = 0.0
+		if gap > 0.15:
+			head_for(at)
+		return true
+	head_for(at)
+	wanted_speed = clampf((gap - near * 0.5) * 2.0, 0.9, minf(fast, fastest()))
+	return false
+
+
+func _use_bowl() -> void:
+	if mark == null and not spot.is_finite():
+		_drop_it()
+		return
+	if _walk_to(spot, 0.55 if mark else 0.3, 3.0):
+		var what := &"water" if doing == &"drink" else &"food"
+		var wants := 100.0 - (water if doing == &"drink" else food)
+		var got: float = float(mark.take(what, wants)) if is_instance_valid(mark) else wants
+		if got > 0.0 and doing == &"drink":
+			drink(got)
+		elif got > 0.0:
+			eat(got)
+		_drop_it()
+	elif _doing_for > 14.0:
+		_drop_it()
+
+
+func _fetch() -> void:
+	if mark.dressed or is_instance_valid(mark.held_by) and mark.held_by != self:
+		_drop_it()
+	elif _walk_to(mark.position, 0.5, fastest()):
+		_pick_up(mark)
+	elif _doing_for > 20.0:
+		_drop_it()
+
+
+func _pick_up(what: Node3D) -> void:
+	carries = what
+	what.held_by = self
+	_take_up(&"carry", 1.5, what)
+
+
+func _put_down() -> void:
+	if is_instance_valid(carries):
+		carries.held_by = null
+		carries.position = position + forward() * 0.55
+		carries._settle(true)
+	carries = null
+
+
+func _carry(mine: Vector3) -> void:
+	if not is_instance_valid(carries) or carries.dressed:
+		carries = null
+		_drop_it()
+		return
+	carries.position = position + Basis(Vector3.UP, rotation.y) * rig.mouth() - Vector3.UP * 0.08
+	carries.rotation = Vector3(0, rotation.y + PI * 0.5, 0)
+	if _walk_to(mine, 1.3, 6.5):
+		carries.brought = true
+		_put_down()
+		_petted = 1.2
+		bond = minf(1.0, bond + 0.01)
+		_drop_it()
+		life.say("%s brought you a rabbit" % dog_name)
+
+
+## Flat out after a rabbit. It gives up when its breath does, or its person is far behind.
+func _hunt(mine: Vector3) -> void:
+	if mark.dead or position.distance_to(mine) > FULL_GAME + 12.0 or wind < 0.08 or _doing_for > 14.0:
+		if mark.dead and position.distance_to(mark.position) < 2.0 and nature["close"] + bond > 0.9 and not is_instance_valid(mark.held_by):
+			_pick_up(mark)
+		else:
+			_told[mark.get_instance_id()] = WorldStimuli.now() + 40.0
+			_drop_it()
+		return
+	# A clever one cuts the corner.
+	var ahead: Vector3 = mark.forward() * mark.speed * 0.35 * nature["clever"]
+	head_for(mark.position + ahead)
+	wanted_speed = fastest()
+	if position.distance_to(mark.position) < 1.0:
+		rig.lunge = 0.35
+		mark.hit_from = global_position
+		mark.take_hit(9.0)
+
+
+## Nose down along the scent, never far ahead. It stops, looks back and waits for its person.
+func _track(mine: Vector3) -> void:
+	var game := mark
+	var off := position.distance_to(game.position)
+	var gap := position.distance_to(mine)
+	if _part == 0:
+		_part = 1
+		voice("bay" if coat == "bloodhound" and not crew.sneaking else "whine")
+		crew.show_game(self, game)
+	if game.dead or off > float(breed["nose"]) * 1.3 or _doing_for > 25.0 and gap > LEAD + 6.0:
+		# Nobody came along, or there is nothing left to find.
+		_told[game.get_instance_id()] = WorldStimuli.now() + 180.0
+		_drop_it()
+		return
+	if off < 26.0:
+		_told[game.get_instance_id()] = WorldStimuli.now() + 240.0
+		_take_up(&"point", 0.9, game)
+		return
+	var lead: float = (game.position - mine).normalized().dot((position - mine).normalized()) if gap > 1.5 else 0.0
+	if gap > LEAD and lead > 0.0:
+		wanted_speed = 0.0
+		head_for(mine)
+	else:
+		_doing_for = minf(_doing_for, 12.0)
+		var side := (game.position - position).normalized().cross(Vector3.UP) * sin(_doing_for * 1.1) * 3.0
+		head_for(game.position + side)
+		wanted_speed = clampf(crew.pace + 1.0, 1.6, 4.0)
+
+
+## Stock still, one paw up, for as long as its person is about and the game does not bolt.
+func _point_out(mine: Vector3) -> void:
+	wanted_speed = 0.0
+	head_for(mark.position)
+	watch(mark.position)
+	if _part == 0:
+		_part = 1
+		crew.show_game(self, mark)
+	if mark.dead or mark.speed > 4.0 or position.distance_to(mine) > 22.0 or _doing_for > 40.0:
+		_told[mark.get_instance_id()] = WorldStimuli.now() + 240.0
+		_drop_it()
+
+
+## One bows, one runs, the other after it, and then the other way round.
+func _play() -> void:
+	if mark.doing != &"play" and _doing_for > 2.5 or _doing_for > lerpf(12.0, 32.0, nature["lively"]) or wind < 0.35:
+		_drop_it()
+		return
+	var first := get_instance_id() < mark.get_instance_id()
+	var turn := int(_doing_for / 3.4)
+	var runs := (turn % 2 == 0) == first
+	var gap := flat_gap(mark.position)
+	if fmod(_doing_for, 3.4) < 1.1:
+		wanted_speed = 0.0 if gap < 3.2 else 3.0
+		head_for(mark.position)
+		if gap < 3.2 and _part <= turn:
+			_part = turn + 1
+			if nature["vocal"] > 0.6:
+				voice("bark")
+		return
+	var middle: Vector3 = life.here if order == Order.FOLLOW else home
+	if runs:
+		# Round and round, never far from the others.
+		var out := (position - middle) * Vector3(1, 0, 1)
+		heading = (out.normalized().cross(Vector3.UP) * (1.0 if first else -1.0) + out.normalized() * clampf((4.5 - out.length()) * 0.3, -0.9, 0.9)).normalized()
+		wanted_speed = minf(6.0, fastest())
+	else:
+		head_for(mark.position)
+		wanted_speed = minf(5.4, fastest()) if gap > 1.1 else 1.5
+
+
+## Each takes its own side to look out over. At home it goes round the walls.
+func _keep_watch(mine: Vector3) -> void:
+	if order == Order.HOME:
+		if not spot.is_finite():
+			spot = crew.round_of(self, _part)
+		if _walk_to(spot, 0.8, 1.7) and _doing_for > 5.0:
+			_part += 1
+			_doing_for = 0.0
+			spot = crew.round_of(self, _part)
+		elif _doing_for > 15.0:
+			_drop_it()
+		return
+	wanted_speed = 0.0
+	var turn := TAU * float(crew.dogs.find(self)) / maxi(1, crew.dogs.size())
+	head_for(position + crew.going.rotated(Vector3.UP, turn))
+
+
+# How it holds itself
+
+func _hold(now: Pose) -> void:
+	pose = now
+	Poses.hold(rig, now)
+
+
 ## How it stands, sits and looks, by what it is doing.
 func _hold_itself(mine: Vector3, delta: float) -> void:
 	var still := speed < 0.15 and wanted_speed < 0.1
 	_idle = _idle + delta if still and not is_instance_valid(foe) else 0.0
-	rig.crouch = 0.0
-	rig.sit = 1.0 if _idle > (1.2 if order == Order.STAY else 4.5) and _petted <= 0.0 else 0.0
+	rig.tilt_head = 0.0
 	if _petted > 0.0:
-		rig.wag = 1.0
-		rig.tail = 0.6
-		rig.ears = -0.35
+		_hold(Pose.HAPPY)
 		rig.neck = 0.30 + 0.08 * sin(_petted * 9.0)
 		head_for(mine)
 		watch(mine)
+		return
+	if _eating > 0.0:
+		_hold(Pose.EAT)
+		rig.jaw = 0.10 + 0.10 * sin(_eating * 19.0)
+		rig.look = 0.0
 		return
 	if is_instance_valid(foe):
 		# Stiff, and pointing straight at it.
@@ -297,91 +984,256 @@ func _hold_itself(mine: Vector3, delta: float) -> void:
 		if still:
 			head_for(at)
 		watch(at)
-		rig.wag = 0.0
-		rig.tail = 0.75
-		rig.ears = 1.0
-		rig.neck = 0.12
-		rig.crouch = 0.35
+		_hold(Pose.COWER if courage() < 0.3 else Pose.GUARD)
+		if _bark_wait > 0.45 and _bark_wait < 1.2:
+			rig.jaw = 0.22
 		return
-	rig.tail = 0.3
-	rig.ears = 0.3
-	rig.neck = 0.05 if still else -0.18
-	rig.wag = 0.35 if still and position.distance_to(mine) < 4.0 else 0.1
-	if still:
-		watch(mine)
-	else:
+	match doing:
+		&"rest":
+			if still:
+				_hold(Pose.SLEEP if _idle > 14.0 and (crew.night > 0.4 or wind < 0.6 or crew.still > 60.0 or order == Order.HOME) else Pose.LIE)
+				rig.look = 0.0
+				return
+		&"tend":
+			_hold(Pose.LIE if still and _idle > 3.0 else Pose.STAND)
+			watch(mark.position)
+			if still and _voice_wait <= 0.0:
+				_voice_wait = 9.0
+				voice("whine")
+			return
+		&"play":
+			if still or speed < 1.5 and fmod(_doing_for, 3.4) < 1.1:
+				_hold(Pose.BOW)
+				return
+		&"point":
+			_hold(Pose.POINT)
+			return
+		&"howl":
+			_hold(Pose.HOWL)
+			return
+		&"track", &"sniff":
+			if not still or doing == &"sniff":
+				_hold(Pose.TRACK)
+				rig.look = 0.0
+			else:
+				_hold(Pose.STAND)
+				rig.wag = 0.4
+				watch(mine)
+			return
+		&"watch":
+			_hold(Pose.SIT if still and _idle > 6.0 else Pose.STAND if still else Pose.GO)
+			rig.ears = 0.8
+			rig.look = sin(_idle * 0.5 + soul) * 0.7 if still else 0.0
+			return
+	if not still:
+		_hold(Pose.GO)
 		rig.look = 0.0
+		if is_instance_valid(carries):
+			rig.jaw = 0.16
+			rig.neck = 0.10
+		return
+	var sits := _idle > (1.2 if order == Order.STAY else 4.5)
+	var needy := minf(food, water) < NEEDY
+	_hold(Pose.BEG if sits and needy else (Pose.SIT if sits else Pose.STAND))
+	if needy and _voice_wait <= 0.0:
+		_voice_wait = life.dice.randf_range(16.0, 28.0)
+		voice("whine")
+	if position.distance_to(mine) < 4.0:
+		rig.wag = maxf(rig.wag, 0.35)
+	watch(mine)
+	if _curious > 0.0:
+		# It listens to what they might mean by that.
+		rig.tilt_head = 0.34 * (1.0 if soul % 2 == 0 else -1.0) * nature["clever"]
+		rig.ears = 0.8
 
 
 # On guard
 
 func _sense() -> void:
 	var best: Node3D = null
-	var best_gap := NIGHT_RADAR if WorldStimuli.darkness >= 0.45 else RADAR
-	for body: Node3D in life.dog_foes():
-		var gap := position.distance_to(life.to_local(body.global_position))
+	var hears: float = float(breed["ears"]) * (1.3 if crew.night > 0.45 else 1.0) * (0.75 if pose == Pose.SLEEP else 1.0)
+	var smells := minf(float(breed["nose"]) * 0.7, 26.0)  # Those that lie still can only be smelled.
+	var best_gap := hears
+	for body: Variant in crew.foes:
+		if not is_instance_valid(body) or body.get("dead") == true:
+			continue
+		var at: Vector3 = life.to_local(body.global_position)
+		if absf(at.y - position.y) > 4.5:
+			continue
+		var gap := position.distance_to(at)
+		if body.get("asleep") == true and gap > smells:
+			continue
 		if body == foe:
 			gap -= 2.0
 		if gap < best_gap:
 			best = body
 			best_gap = gap
+	_dry_here = crew.rain <= 0.05 or crew.under_roof(position)
 	foe = best
 	if best == null:
 		_barked_at.clear()
+		_mind_scares()
 		return
+	_uneasy = 5.0
 	var id := best.get_instance_id()
 	var said: int = _barked_at.get(id, 0)
 	if _bark_wait > 0.0 or said >= BARKS_EACH and best_gap > 7.0:
 		return
+	# The others heard the first of them. The quiet ones leave it at that.
+	if said == 0 and crew.warned_of(id) and nature["vocal"] < 0.6 and best_gap > 9.0:
+		_barked_at[id] = 2
+		_bark_wait = 1.5
+		return
 	_barked_at[id] = said + 1
-	_bark_wait = life.dice.randf_range(0.75, 1.1) if said % 2 == 0 else 2.6
+	_bark_wait = life.dice.randf_range(0.75, 1.1) if said % 2 == 0 else lerpf(3.4, 1.9, nature["vocal"])
 	bark_at(best)
+
+
+## Whether it keeps its voice down because its person is creeping.
+func hushed() -> bool:
+	return crew.sneaking and nature["clever"] * 0.55 + bond * 0.55 > 0.55
 
 
 func bark_at(body: Node3D) -> void:
 	barks += 1
-	rig.lunge = maxf(rig.lunge, 0.16)
-	Audio.play("bark", global_position + Vector3.UP * 0.6)
+	if hushed():
+		voice("growl")
+	else:
+		rig.lunge = maxf(rig.lunge, 0.16)
+		voice("bay" if breed["fights"] == &"bay" and coat == "bloodhound" and barks % 2 == 1 else "bark")
 	var at: Vector3 = life.to_local(body.global_position)
 	head_for(at)
 	var what := "INFECTED"
 	if body.is_in_group(&"infected_predators"):
 		what = "HOUND" if body.get("coat") == "hound" else "WOLF"
 	elif body.is_in_group(&"wildlife"):
-		what = "WOLF"
+		what = String(body.get("coat")).to_upper()
+	crew.note_warning(body.get_instance_id())
 	warned.emit(at, position.distance_to(at), what)
+
+
+## Back where it was once hurt, it goes stiff and growls, a little less each time that nothing comes.
+func _mind_scares() -> void:
+	for row in scares:
+		var gap := position.distance_to(row[0])
+		if gap > SCARE_NEAR * 2.0:
+			row[2] = false
+		elif gap < SCARE_NEAR and not row[2]:
+			row[2] = true
+			if row[1] > 0.25:
+				_uneasy = 6.0
+				watch(row[0])
+				voice("growl")
+			row[1] = float(row[1]) * 0.7
+	scares = scares.filter(func(row: Array) -> bool: return row[1] > 0.1)
+
+
+## Whether it dares, 0 to 1 and over: its nature, what it has lived through, who is beside it, and
+## how many there are. It dares much more for somebody it loves who is badly hurt.
+func courage() -> float:
+	var dares := nature["bold"] * 0.6 + bond * 0.25 + minf(fights, 40) * 0.005
+	dares += 0.10 * maxi(0, crew.near_mates(self) - 1) - 0.07 * maxi(0, crew.foes_near(position, 9.0) - 1)
+	dares -= 0.45 * (1.0 - health / full_health)
+	if life.player.health < 35.0:
+		dares += 0.5 * bond
+	return dares
 
 
 ## It goes for whatever is awake and near its person. One that plays dead it only points out.
 func _fights(body: Node3D) -> bool:
-	if body.get("asleep") == true or health < 25.0:
+	if body.get("asleep") == true or health < full_health * 0.25:
 		return false
 	var at: Vector3 = life.to_local(body.global_position)
 	if absf(at.y - position.y) > 1.6:
 		return false
 	if order == Order.STAY:
-		return position.distance_to(at) < 3.0
-	return at.distance_to(life.here) < (LEASH if bites > 0 and _bite_wait > -2.0 else GUARD)
+		return position.distance_to(at) < (3.0 if home.distance_to(life.here) > 12.0 else GUARD)
+	if order == Order.HOME:
+		return at.distance_to(home) < 16.0
+	# When their person creeps they wait for them to begin.
+	if hushed() and at.distance_to(life.here) > 5.0 and body.get("_chasing") != true:
+		return false
+	return at.distance_to(life.here) < (LEASH if bites > 0 and _bite_wait > -2.0 else GUARD + (2.0 if breed["fights"] == &"guard" else 0.0))
 
 
 func _fight(_delta: float) -> void:
 	var at: Vector3 = life.to_local(foe.global_position)
 	var gap := position.distance_to(at)
+	var mine: Vector3 = life.here if order != Order.HOME else home
 	_on_trail = false
 	_resting = false
-	# In, a bite, and out of reach again.
-	if _bite_wait > 0.35:
-		heading = ((position - at) * Vector3(1, 0, 1)).normalized().rotated(Vector3.UP, 0.7)
-		wanted_speed = 4.5 if gap < 2.4 else 0.0
+	var out := ((position - at) * Vector3(1, 0, 1)).normalized()
+	if courage() < 0.3:
+		# Too many, or too much. Behind its person it still bares its teeth.
+		var back := mine + ((mine - at) * Vector3(1, 0, 1)).normalized() * 2.0
+		_walk_to(back, 0.8, fastest())
+		if gap < BITE_REACH and _bite_wait <= 0.0:
+			_bite()
 		return
-	head_for(at)
-	wanted_speed = FASTEST if gap > BITE_REACH else 0.6
+	var style: StringName = breed["fights"]
+	if style == &"bay" and at.distance_to(mine) > 3.4 and gap > 1.6:
+		# It holds it at a distance with its voice.
+		if gap < 3.2:
+			heading = out
+			wanted_speed = 3.0
+		else:
+			head_for(at)
+			wanted_speed = 3.5 if gap > 4.6 else 0.0
+		return
+	if style == &"herd":
+		_herd(at, gap, mine, out)
+		return
+	# In, a bite, and out of reach again. One that knows this kind keeps further off in between.
+	var every: float = breed["every"]
+	var kind := int(foe.get("kind")) if foe is Zombie else -1
+	var wary: float = 0.5 * nature["clever"] if int(hurt_by_kind.get(kind, 0)) > 1 else 0.0
+	if _bite_wait > every * 0.30:
+		heading = out.rotated(Vector3.UP, 0.7)
+		wanted_speed = 4.5 if gap < 2.4 + wary else 0.0
+		return
+	head_for(at + crew.side_of(foe, self) * (0.7 if gap < 5.0 else 0.0))
+	wanted_speed = fastest() if gap > BITE_REACH else 0.6
 	if gap < BITE_REACH + 0.25 and _bite_wait <= 0.0:
-		_bite_wait = BITE_EVERY
-		bites += 1
-		rig.lunge = 0.35
-		Audio.play("snarl", global_position + Vector3.UP * 0.6)
-		life.dog_bites(self, foe, BITE)
+		_bite()
+
+
+## Round and round on the far side of it, so that it turns its back on the person. A nip at the
+## heels when it does not.
+func _herd(at: Vector3, gap: float, mine: Vector3, out: Vector3) -> void:
+	var beyond := at + ((at - mine) * Vector3(1, 0, 1)).normalized() * 2.4
+	if _bite_wait <= 0.0:
+		head_for(at)
+		wanted_speed = fastest() if gap > BITE_REACH else 0.6
+		if gap < BITE_REACH + 0.25:
+			_bite()
+		return
+	if flat_gap(beyond) > 1.2:
+		var round_it := out.cross(Vector3.UP)
+		if round_it.dot(beyond - position) < 0.0:
+			round_it = -round_it
+		heading = (round_it + out * clampf((2.4 - gap) * 0.8, -0.8, 1.2)).normalized()
+		wanted_speed = minf(6.5, fastest())
+	else:
+		head_for(at)
+		wanted_speed = 0.0
+	provoke(foe)
+
+
+func _bite() -> void:
+	_bite_wait = breed["every"]
+	bites += 1
+	if bites % 6 == 0:
+		fights += 1
+		bond = minf(1.0, bond + 0.004)
+		_learn()
+	rig.lunge = 0.35
+	voice("snarl")
+	life.dog_bites(self, foe, float(breed["bite"]) * strength())
+
+
+## What it has been through makes it harder to hit, the more so the cleverer it is.
+func _learn() -> void:
+	dodges = 0.45 + 0.28 * minf(1.0, fights / 40.0) * nature["clever"]
 
 
 # Hurt
@@ -393,9 +1245,23 @@ func mauled(amount: float, from: Vector3) -> void:
 	hit_from = from
 	health = maxf(0.0, health - amount)
 	_hurt_wait = 8.0
-	Audio.play("whine", global_position + Vector3.UP * 0.5)
+	_uneasy = 8.0
+	if is_instance_valid(_blow_by) and _blow_by is Zombie:
+		hurt_by_kind[int(_blow_by.kind)] = int(hurt_by_kind.get(int(_blow_by.kind), 0)) + 1
+	_remember(position, 0.4)
+	voice("whine", 0.5)
 	if health <= 0.0:
 		_go_down()
+
+
+func _remember(at: Vector3, how_much: float) -> void:
+	for row in scares:
+		if (row[0] as Vector3).distance_to(at) < SCARE_NEAR:
+			row[1] = minf(1.0, float(row[1]) + how_much)
+			return
+	scares.append([at, how_much, true])
+	if scares.size() > 5:
+		scares.pop_front()
 
 
 func take_hit(amount: float, _zone: int = 0) -> bool:
@@ -411,6 +1277,8 @@ func die() -> void:
 func _go_down() -> void:
 	if downed:
 		return
+	_put_down()
+	_drop_it()
 	downed = true
 	health = 0.0
 	foe = null
@@ -419,6 +1287,7 @@ func _go_down() -> void:
 	_down_for = 0.0
 	_blow_left = -1.0
 	_voice_wait = 0.0
+	_remember(position, 0.8)
 	changed.emit()
 
 
@@ -426,18 +1295,12 @@ func _lie_hurt(delta: float) -> void:
 	_down_for += delta
 	wanted_speed = 0.0
 	speed = 0.0
-	rig.flat = 1.0
-	rig.sit = 0.0
-	rig.crouch = 0.0
+	_hold(Pose.HURT)
 	rig.neck = -0.15 + 0.1 * sin(_down_for * 1.4)
-	rig.head = 0.0
 	rig.look = 0.0
-	rig.ears = -0.6
-	rig.tail = 0.0
-	rig.wag = 0.12
 	if _voice_wait <= 0.0:
 		_voice_wait = 5.0
-		Audio.play("whine", global_position + Vector3.UP * 0.3)
+		voice("whine", 0.3)
 		life.show_downed(self)
 	if _down_for > COMES_ROUND:
 		revive()
@@ -447,12 +1310,12 @@ func revive() -> void:
 	if not downed:
 		return
 	downed = false
-	health = REVIVED
+	health = minf(REVIVED, full_health)
 	_petted = PETTING
 	_hurt_wait = 4.0
 	_stuck = 0.0
 	_resting = true
-	rig.flat = 0.0
+	_hold(Pose.STAND)
 	changed.emit()
 
 
@@ -460,6 +1323,26 @@ func revive() -> void:
 
 func pack_state() -> Dictionary:
 	return {
-		"coat": coat, "name": dog_name, "order": "stay" if order == Order.STAY else "follow", "health": snappedf(health, 0.1),
+		"coat": coat, "fur": fur, "soul": soul, "name": dog_name, "order": ORDER_WORDS[order], "health": snappedf(health, 0.1),
 		"downed": downed, "site": site, "at": [snappedf(position.x, 0.01), snappedf(position.y, 0.01), snappedf(position.z, 0.01)],
+		"food": snappedf(food, 0.1), "water": snappedf(water, 0.1), "bond": snappedf(bond, 0.001), "fights": fights,
+		"scares": scares.map(func(row: Array) -> Array: return [roundi(row[0].x), roundi(row[0].y), roundi(row[0].z), snappedf(row[1], 0.01)]),
+		"knows": hurt_by_kind.keys().map(func(kind: int) -> Array: return [kind, hurt_by_kind[kind]]),
 	}
+
+
+## What it had been through, out of a file that anybody could have edited.
+func recall(kept: Dictionary) -> void:
+	for row: Variant in _rows(kept.get("scares"), 4):
+		if scares.size() < 5:
+			scares.append([Vector3(row[0], row[1], row[2]), clampf(row[3], 0.0, 1.0), false])
+	for row: Variant in _rows(kept.get("knows"), 2):
+		if hurt_by_kind.size() < 20:
+			hurt_by_kind[int(row[0])] = clampi(int(row[1]), 0, 9999)
+	_learn()
+
+
+static func _rows(list: Variant, long: int) -> Array:
+	if list is not Array:
+		return []
+	return list.filter(func(row: Variant) -> bool: return row is Array and row.size() == long and row.all(func(n: Variant) -> bool: return typeof(n) in [TYPE_INT, TYPE_FLOAT] and is_finite(n)))

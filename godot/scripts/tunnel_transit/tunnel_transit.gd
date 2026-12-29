@@ -68,6 +68,7 @@ var _age := 0.0  # Of this leg.
 var _boarded_at := Vector3.ZERO
 var _turn_left := 0.0
 var _facing := Vector3.ZERO  # The way that the pod points, as of the last step.
+var _ridden: Pod  # What they went in. After the ride it belongs to the bay at the other end.
 var _rig: Ride
 var _just_in := false  # They stand in the pod that brought them, and have not stepped out yet.
 var _told_wait := false
@@ -392,23 +393,18 @@ func _hold_view(delta: float) -> void:
 	if rig == null:
 		return
 	var pod: Node3D = null
-	if under_way():
-		pod = _mine()
+	if leg == Leg.RIDING:
+		pod = _ridden
 	elif leg == Leg.BOARDING:
 		pod = _bay(_stop, _from_hub)["pod"] if _age > STEP_IN * 0.5 else null
 	else:
 		var at := Sites.bay_at(_here())
-		if not at.is_empty() and Sites.in_pod(at["i"], at["in_hub"], _here()):
+		if not at.is_empty() and Sites.in_pod(at["i"], at["in_hub"], _here()) and runs.get(at["i"], {}).get("phase") != Desk.Phase.RUN:
 			pod = _bay(at["i"], at["in_hub"])["pod"]
 	if pod:
 		rig.room = pod
 		rig.room_box = Pod.VIEW
 	rig.room_share = move_toward(rig.room_share, 1.0 if pod else 0.0, delta * 3.0)
-
-
-# The pod that this player rides in. Once it has come in, it stands at the other end.
-func _mine() -> Pod:
-	return _bay(_stop, _from_hub if runs.has(_stop) else not _from_hub)["pod"]
 
 
 func _player_can_ride() -> bool:
@@ -465,9 +461,13 @@ func follow(rows: Variant) -> void:
 	var mine := Desk.find(runs, Net.local_id)
 	if mine.is_empty():
 		return
-	if not busy and float(mine["run"]["age"]) < Desk.whole(mine["i"]) - 1.0 and not _just_in:
+	if not busy and float(mine["run"]["age"]) < Desk.whole(mine["i"]) - 1.0:
 		# The doors closed with this player in the pod.
 		if not _player_can_ride() or not _take_hold(mine["i"], mine["from_hub"], mine["seat"]):
+			_get_off()
+	elif leg == Leg.WAITING:
+		# The next ride has swept them up before they could step out of the last one.
+		if mine["from_hub"] != _from_hub:
 			_get_off()
 	elif busy and mine["i"] == _stop:
 		_seat = mine["seat"]
@@ -603,8 +603,9 @@ func _ride(delta: float) -> void:
 			elif run["steps"] >= 4 and _rig:
 				_drop_rig()
 		Leg.WAITING:
-			_ride_along()
+			# Not with the pod any more: somebody else may send it off already.
 			var goal := Sites.arrival_of(_stop, not _from_hub, _seat)
+			_put(goal)
 			if _zone.is_solid(goal.x, goal.z) or _age > TOO_LONG:
 				_step_free()
 
@@ -624,9 +625,8 @@ func _step_in(delta: float) -> void:
 
 # In the pod, at whichever end of the line it is or on the way.
 func _ride_along() -> void:
-	var pod := _mine()
-	_put(pod.transform * Sites.seat(_seat))
-	var way := pod.basis.z
+	_put(_ridden.transform * Sites.seat(_seat))
+	var way := _ridden.basis.z
 	var look := Vector3.FORWARD.rotated(Vector3.UP, _player.look_yaw)
 	var flat := Vector3(way.x, 0, way.z).normalized()
 	_turn_view(Vector3(_facing.x, 0, _facing.z).signed_angle_to(flat, Vector3.UP), (asin(way.y) - asin(_facing.y)) * look.dot(flat))
@@ -653,6 +653,7 @@ func _turn_view(by: float, up: float) -> void:
 
 
 func _pull_away() -> void:
+	_ridden = _bay(_stop, _from_hub)["pod"]
 	_rig = Ride.new()
 	add_child(_rig)
 	_rig.lay(_stop, _from_hub, Vaults.tint_of(_stop))
@@ -794,7 +795,10 @@ func handle_pod(rec: Dictionary, data: Dictionary) -> void:
 	if rec.get("body") == null:
 		return
 	if data.has("off"):
+		var ride := desk.ride_of(int(rec["id"]))
 		_set_off(rec)
+		if not ride.is_empty() and ride["run"]["phase"] == Desk.Phase.RUN and not rec.get("downed", false):
+			_stand(rec, Sites.arrival_of(ride["i"], ride["from_hub"], ride["seat"]))
 	elif Desk._number(data.get("i")) and not rec.get("downed", false) and _host._rider_seat(int(rec["id"])) < 0:
 		desk.ask(int(rec["id"]), int(data["i"]), data.get("hub") == true, _zone.to_local(rec["body"].global_position))
 

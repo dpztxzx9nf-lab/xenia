@@ -4,7 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## the street. No menu, no ladders, and no player's base is ever on it. The server's side is asked
 ## with made-up messages.
 ## godot --headless --path godot res://tools/qa_tunnel_transit.tscn -- --no-signin
-## Add --part=list, place, route, prompt, ride, walk, view, seats, share, break or server to run one part.
+## Add --part=list, place, route, prompt, ride, walk, view, seats, share, late, break or server to run one part.
 
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
@@ -16,7 +16,7 @@ const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd"
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 
-const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "seats", "share", "break", "server"]
+const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "seats", "share", "late", "break", "server"]
 const PUBLIC: Array[String] = [
 	"fire_lookout", "trail_camp", "main_town", "timber_lodge", "canyon_outpost",
 	"black_market", "desert_rose_motel", "red_mesa_airfield", "kelp_bay_harbor", "kelp_bay_lighthouse",
@@ -366,6 +366,30 @@ func _check_share() -> void:
 	for step in 400:
 		desk.tick(1.0 / 60.0, {1: door, 2: late})
 	ok("it does not wait for ever", desk.runs[i]["phase"] == Desk.Phase.RUN and desk.runs[i]["hub"].size() == 1)
+
+
+## The ground at the other end is slow, and somebody there sends the pod off again meanwhile.
+func _check_late() -> void:
+	var i := Sites.by_id("trail_camp")
+	await _stand_at(i, true)
+	await tap("interact")
+	await settled(func() -> bool: return net.leg == Transit.Leg.RIDING)
+	await settled(func() -> bool: return net.runs.is_empty() or net.runs[i]["age"] > Desk.whole(i) - 0.1)
+	while net.leg == Transit.Leg.RIDING:
+		await get_tree().physics_frame
+	ok("they wait for the ground", net.leg == Transit.Leg.WAITING)
+	net.desk.runs[i] = {"phase": Desk.Phase.RUN, "age": 0.0, "ready": 0.0, "hub": {}, "stop": {Net.local_id: 0}}
+	var strayed := 0.0
+	for step in 90:
+		await get_tree().physics_frame
+		strayed = maxf(strayed, here().distance_to(Sites.arrival_of(i, false)))
+	ok("whoever has arrived stays there when the pod leaves again", strayed < 1.0 and Sites.inside(here()) == i, [strayed, here()])
+	await settled(func() -> bool: return net.runs.is_empty() and not net.busy)
+	# Whoever is still standing in the pod when somebody else sends it off goes along.
+	await _stand_at(i, false, Sites.POD)
+	net._just_in = true
+	net.desk.runs[i] = {"phase": Desk.Phase.RUN, "age": 0.0, "ready": 0.0, "hub": {}, "stop": {Net.local_id: 0}}
+	ok("and whoever stays inside rides back", await settled(func() -> bool: return net.busy, 1.0) and await settled(func() -> bool: return not net.busy) and Vaults.inside(here()), here())
 
 
 func _check_break() -> void:

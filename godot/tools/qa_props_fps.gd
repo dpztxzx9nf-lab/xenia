@@ -17,7 +17,10 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["warehouse", &"kelp_bay_port", Vector2(-38, 52), 0.0, Vector3(-12, 1.4, 6.5), Vector3(6, 1.4, -4)],
 	["store", &"main_street", Vector2(-24.5, -31), 90.0, Vector3(-5.2, 0.3, 4.6), Vector3(3.4, 0.3, -2)],
 	["hotel", &"main_street", Vector2(-24.5, -56.2), 90.0, Vector3(-5.2, 0.3, 4.6), Vector3(4, 0.3, -3)],
-	["town hall", &"main_street", Vector2(-37, -2), 90.0, Vector3(-7, 0.3, 5), Vector3(4, 0.3, -4)]]
+	["town hall", &"main_street", Vector2(-37, -2), 90.0, Vector3(-7, 0.3, 5), Vector3(4, 0.3, -4)],
+	["lodge hall", &"timber_lodge", Vector2(-36, -6), 90.0, Vector3(3.2, 0.3, -7.6), Vector3(-2, 0.8, 7)],
+	["cabin", &"timber_lodge", Vector2(-8, -54), 20.0, Vector3(1.4, 0.3, 3.2), Vector3(-1.4, 0, -3)],
+	["hangar", &"airfield", Vector2(-68, -58), 0.0, Vector3(-4, 0.3, 14), Vector3(-6, 0.3, -4)]]
 
 
 func _ready() -> void:

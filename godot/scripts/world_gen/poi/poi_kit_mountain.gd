@@ -124,19 +124,7 @@ static func _cab(b: PoiBuilder, y: float) -> void:
 	b.bar(Vector3(0, 1.8, 0), Vector3(0, 4.2, 0), 0.07, 0.07, P.CHARCOAL)
 	b.pop()
 	b.use(Tier.DETAIL)
-	# The firefinder: a sighting ring over a round map on its stand.
-	b.push(0.2, 0, -0.3)
-	b.box(Vector3(0, 0.05, 0), Vector3(0.8, 0.1, 0.8), P.TIMBER_DARK)
-	b.drum(Vector3(0, 0.1, 0), 0.26, 0.85, P.TIMBER, 8)
-	b.turned([Vector2(0, 0), Vector2(0.52, 0), Vector2(0.52, 0.07), Vector2(0, 0.07)], 16, [P.CHARCOAL], Vector3(0, 0.95, 0))
-	b.turned([Vector2(0.44, 0.075), Vector2(0, 0.08)], 16, [P.CREAM], Vector3(0, 0.95, 0))
-	b.turned([Vector2(0.52, 0.07), Vector2(0.52, 0.13), Vector2(0.45, 0.13), Vector2(0.45, 0.07)], 16, [P.MUSTARD], Vector3(0, 0.95, 0))
-	b.box(Vector3(0, 1.18, 0.44), Vector3(0.05, 0.24, 0.04), P.MUSTARD)
-	b.box(Vector3(0, 1.18, -0.44), Vector3(0.05, 0.24, 0.04), P.MUSTARD)
-	b.pop()
-	b.block(Vector3(1.75, 0.42, -1.2), Vector3(0.95, 0.16, 1.95), P.RED)
-	b.box(Vector3(1.75, 0.2, -1.2), Vector3(0.9, 0.3, 1.9), P.TIMBER)
-	b.block(Vector3(-1.7, 0.78, -1.75), Vector3(1.0, 0.08, 0.7), P.TIMBER_LIGHT)
+	PoiLodges.lookout(b)
 	b.lamp(Vector3(0, 2.4, 0), 6.0, 0.8)
 	b.use(Tier.SKYLINE)
 	b.pop()
@@ -218,10 +206,15 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 		b.block(Vector3(0, tall * 0.38, out - 0.35), Vector3(half * 1.26, 0.28, 0.24), P.TIMBER_DARK)
 	var door_wide := 1.6
 	var outline: Array[Vector2] = [Vector2(-half, 0), Vector2(0, tall), Vector2(half, 0)]
+	# The great window over the door: half its width and its height, at the sill and at the head.
+	var low := Vector2(_gable_room(half, tall, 2.75), 2.75)
+	var high := Vector2(maxf(_gable_room(half, tall, tall * 0.86), 0.08), tall * 0.86)
 	for end: float in [front, -front]:
 		b.push(0, 0, end, 0.0 if end > 0.0 else 180.0)
-		cut_wall(b, outline, Rect2(-door_wide * 0.5, 0, door_wide, 2.3) if end > 0.0 else Rect2(), timber)
-		if end > 0.0:
+		if end < 0.0:
+			cut_wall(b, outline, Rect2(), timber)
+		else:
+			PoiLodges.front_wall(b, half, tall, Vector2(door_wide, 2.3), low, high, timber)
 			b.opening(&"door", Vector3(0, 0, -0.15), Vector2(door_wide, 2.3), P.TIMBER_DARK)
 		_a_frame_glass(b, half, tall, end > 0.0, door_wide)
 		b.pop()
@@ -237,32 +230,29 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 	b.use(Tier.SHELL)
 	if big:
 		PoiParts.chimney(b, -half * 0.55, -front * 0.45, 0.0, tall + 1.3, 1.5, P.STONE)
-		var hearth := -half * 0.55 + 0.77
-		b.use(Tier.DETAIL)
-		b.box(Vector3(hearth, 0.6, -front * 0.45), Vector3(0.06, 0.9, 0.9), P.CHARCOAL)
-		b.skin = Coat.GLOW
-		b.box(Vector3(hearth + 0.03, 0.4, -front * 0.45), Vector3(0.06, 0.4, 0.6), Color("ff9a3c"))
-		b.skin = Coat.MATTE
-		b.block(Vector3(half * 0.35, 0.3, -front * 0.4), Vector3(0.9, 0.55, 2.2), P.RED)
-		b.box(Vector3(half * 0.35 + 0.4, 0.6, -front * 0.4), Vector3(0.24, 0.8, 2.2), P.RED)
-		b.box(Vector3(0, 0.02, -front * 0.4), Vector3(2.4, 0.03, 3.0), P.TEAL)
 		PoiParts.bench(b, half * 0.6, front + deck * 0.45, 0.0)
+	PoiLodges.fit(b, wide, deep, tall, roof, Vector2(door_wide, 2.3), low, high)
 	b.lamp(Vector3(0, minf(tall * 0.45, 3.0), 0), 7.0, 0.7)
 	b.pop()
 	b.use(was)
 
 
+static func _gable_room(half: float, tall: float, y: float) -> float:
+	return half * (1.0 - y / tall) - 0.55
+
+
 static func _a_frame_glass(b: PoiBuilder, half: float, tall: float, front: bool, door_wide: float) -> void:
 	var z := 0.05
-	var room := func(y: float) -> float: return half * (1.0 - y / tall) - 0.55
 	b.use(Tier.SHELL)
 	# The great window: a trapezium over the door, up into the gable.
 	var low := 2.75 if front else 1.3
 	var high := tall * 0.86
-	var low_half: float = room.call(low)
-	var high_half := maxf(room.call(high), 0.08)
-	b.skin = Coat.PANE  # Lit from inside after dark, like the other windows.
-	b.prism([Vector2(-low_half, low), Vector2(low_half, low), Vector2(high_half, high), Vector2(-high_half, high)], 0.0, 0.015, PoiParts.DARK, false)
+	var low_half: float = _gable_room(half, tall, low)
+	var high_half := maxf(_gable_room(half, tall, high), 0.08)
+	# The front one is real. The back one is dark, and lit after dark like the other windows.
+	b.skin = Coat.PANE
+	if not front:
+		b.prism([Vector2(-low_half, low), Vector2(low_half, low), Vector2(high_half, high), Vector2(-high_half, high)], 0.0, 0.015, PoiParts.DARK, false)
 	b.skin = Coat.MATTE
 	var corners := PackedVector3Array()
 	for part: Array in [[0.0, low_half], [high - low, high_half]]:
@@ -278,7 +268,7 @@ static func _a_frame_glass(b: PoiBuilder, half: float, tall: float, front: bool,
 			var x := way * low_half * 0.5
 			b.box(Vector3(x, (low + tall * (1.0 - (absf(x) + 0.55) / half)) * 0.5, z + 0.02), Vector3(0.12, tall * (1.0 - (absf(x) + 0.55) / half) - low, 0.1), P.CREAM)
 	var mid := lerpf(low, high, 0.5)
-	b.box(Vector3(0, mid, z + 0.02), Vector3((room.call(mid) as float) * 2.0, 0.12, 0.1), P.CREAM)
+	b.box(Vector3(0, mid, z + 0.02), Vector3(_gable_room(half, tall, mid) * 2.0, 0.12, 0.1), P.CREAM)
 	if front:
 		for way: float in [-1.0, 1.0]:
 			b.box(Vector3(way * (door_wide * 0.5 + 0.09), 1.15, 0.03), Vector3(0.18, 2.3, 0.2), P.CREAM)

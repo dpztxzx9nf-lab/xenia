@@ -27,7 +27,7 @@ class Ear extends Node:
 	func ready_weapon(_kind: String) -> void:
 		pass
 
-	func follow_reload(_kind: String, _before: float, _after: float, _dry: bool) -> void:
+	func follow_reload(_kind: String, _before: float, _after: float, _dry: bool, _rounds: int = 0) -> void:
 		pass
 
 	func play_dry() -> void:

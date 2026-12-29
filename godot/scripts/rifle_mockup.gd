@@ -107,6 +107,8 @@ var _phase := -1.0
 var _chain := 0.0
 ## The last shot emptied it, so a bolt or slide that locks open stays back.
 var dry := false
+## How many rounds the reload puts in, for a gun loaded one at a time.
+var rounds := 0
 ## An RPG tube shows its rocket only while it is loaded.
 var loaded := true
 var _rounds: MeshInstance3D
@@ -299,6 +301,15 @@ static func material_for(kind: String) -> ShaderMaterial:
 	return _materials[kind]
 
 
+## The reload it is in, or would do now.
+func plan() -> Dictionary:
+	return WeaponHandling.plan(_kind, dry, rounds)
+
+
+func reload_seconds() -> float:
+	return WeaponHandling.reload_seconds(_kind, dry, rounds)
+
+
 ## The gun has just gone off.
 func fire() -> void:
 	_since_shot = 0.0
@@ -327,7 +338,7 @@ func animate(delta: float, phase: float, running: bool = false) -> void:
 	var handle := 0.0
 	var cover := 0.0
 	if phase >= 0.0:
-		var steps := WeaponHandling.plan(_kind, dry)
+		var steps := plan()
 		action = WeaponHandling.sample(steps["action"], phase, action)
 		lift = WeaponHandling.sample(steps["lift"], phase)
 		pump = WeaponHandling.sample(steps["pump"], phase)
@@ -372,7 +383,7 @@ func _pose_revolver(phase: float) -> void:
 	var eject := 0.0
 	var filled := true
 	if phase >= 0.0:
-		var steps := WeaponHandling.plan(_kind, dry)
+		var steps := plan()
 		out = WeaponHandling.sample(steps["swing"], phase)
 		eject = WeaponHandling.sample(steps["eject"], phase)
 		var bare: Array = steps["spent_cases"]
@@ -408,7 +419,7 @@ func _pose_string(phase: float) -> void:
 ## after it is let go.
 func _drawn(phase: float) -> float:
 	if phase >= 0.0:
-		return WeaponHandling.sample(WeaponHandling.plan(_kind, dry)["draw"], phase)
+		return WeaponHandling.sample(plan()["draw"], phase)
 	if _since_shot < 0.0 or loaded:
 		return 1.0 if loaded else 0.0
 	return 1.0 - _since_shot / 0.022 if _since_shot < 0.022 else -0.07 * exp(-(_since_shot - 0.022) * 16.0) * sin(_since_shot * 150.0)
@@ -458,7 +469,7 @@ func pump_offset() -> Vector3:
 
 ## Put what is being loaded where the reload has it: in a hand, part way in, or on its way down.
 func hold_load(now: ReloadMotion.Moment) -> void:
-	var steps := WeaponHandling.plan(_kind, dry)
+	var steps := plan()
 	var size := _size()
 	var piece: Node3D = _parts.get("loader", _mag if _mag else _round)
 	if piece:

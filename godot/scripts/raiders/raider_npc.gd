@@ -91,6 +91,7 @@ var pitch := 0.0
 var _gun: Dictionary
 var _rounds := 0
 var _reload_left := 0.0
+var _reload_whole := 2.0  # They always fire it empty first.
 var _think_in := 0.0
 var _track := 0.0  # Seconds the target has been in plain view.
 var _forget := 0.0
@@ -139,6 +140,7 @@ func setup(host: Node3D, team: Patrol, id: int, kind: int, look: int) -> void:
 	max_health = health
 	_weapon = trait_row["guns"][posmod(look, 2)]
 	_gun = Weapons.spec(_weapon)
+	_reload_whole = WeaponHandling.reload_seconds(_weapon, true)
 	_rounds = int(_gun["mag"])
 	_think_in = randf() * THINK
 	_side = -1.0 if randf() < 0.5 else 1.0
@@ -428,9 +430,10 @@ func _follow(delta: float) -> void:
 
 func _pose(delta: float, stride: Vector3, grounded: bool) -> void:
 	var pace := stride.slide(Vector3.UP).length()
-	var left := 1.0 - _reload_left / float(_gun["reload"]) if _reload_left > 0.0 else -1.0
+	var left := 1.0 - _reload_left / _reload_whole if _reload_left > 0.0 else -1.0
 	humanoid.set_sprint_style(false, aiming and _reload_left <= 0.0)
 	humanoid.set_player_stance(crouched, stride, true)
+	humanoid.set_reload(left >= 0.0)
 	humanoid.set_weapon_pose(left, pitch)
 	humanoid.animate(delta, pace, pace > 4.0 and not aiming, grounded, crouched, true)
 	if _lean.advance(delta):
@@ -914,10 +917,9 @@ func _open(way: Vector3, far: float) -> bool:
 func _tick_gun(delta: float) -> void:
 	_shot_wait = maxf(0.0, _shot_wait - delta)
 	if _reload_left > 0.0:
-		var whole := float(_gun["reload"])
-		var before := 1.0 - _reload_left / whole
+		var before := 1.0 - _reload_left / _reload_whole
 		_reload_left = maxf(0.0, _reload_left - delta)
-		_audio.follow_reload(_weapon, before, 1.0 - _reload_left / whole, true)
+		_audio.follow_reload(_weapon, before, 1.0 - _reload_left / _reload_whole, true)
 		if _reload_left <= 0.0:
 			_rounds = int(_gun["mag"])
 		return
@@ -927,7 +929,7 @@ func _tick_gun(delta: float) -> void:
 		return
 	_track += delta
 	if _rounds <= 0:
-		_reload_left = float(_gun["reload"])
+		_reload_left = _reload_whole
 		_burst = 0
 		_audio.follow_reload(_weapon, -0.01, 0.0, true)
 		squad.say(Sounds.Bark.RELOAD, self)
@@ -1039,5 +1041,5 @@ func accept(row: Array) -> void:
 	if not reloads:
 		_reload_left = 0.0
 	elif _reload_left <= 0.0:
-		_reload_left = float(_gun["reload"])
+		_reload_left = _reload_whole
 	_reload_left = maxf(0.0, _reload_left - 0.1)

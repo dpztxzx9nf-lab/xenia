@@ -2190,7 +2190,7 @@ func _tick_own(free: bool, key: String, pressed: bool) -> void:
 		return
 	var look := Aim.new(player)
 	if _crate_waits():
-		look.thing(["crate"], _run_view._cargo)
+		_run_view.weigh(look, ["crate"])
 	if _drop_view and _drop_view.waits():
 		look.thing(["drop"], _drop_view._crate)
 	if _supply_table:

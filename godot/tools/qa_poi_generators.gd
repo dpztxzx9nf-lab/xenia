@@ -123,9 +123,32 @@ func _solo() -> void:
 	p.poi_gens.present(0.0)
 	await ticks(2)
 	ok("fuel drains to offline cleanly", not p.poi_gens.powered(1) and not p.poi_gens.flood_lit(1), p.poi_gens.fuel_of(1))
+	await _far_breaker()
 	remove_child(p)
 	p.queue_free()
 	await ticks(3)
+
+
+## Whatever the key offers it also does, from as far as it is offered.
+func _far_breaker() -> void:
+	var gens: Node = p.poi_gens
+	var box: Node3D = gens.box_views[0]
+	var front: Vector3 = p.zone.to_local(box.global_position + box.global_basis.z)
+	var away: Vector3 = (front - gens.box_at(0)) * Vector3(1, 0, 1)
+	var gap := 3.4
+	while gap > 2.0:
+		p.player.global_position = p._open_ground(gens.box_at(0) + away.normalized() * gap + Vector3.UP * 0.12)
+		p.player.velocity = Vector3.ZERO
+		await ticks(4)
+		await Facing.at(p, box)
+		await ticks(2)
+		if "Main Breaker" in p._prompt.text:
+			break
+		gap -= 0.1
+	var was: bool = gens.is_cut(0)
+	await tap()
+	await ticks(3)
+	ok("a breaker at the end of an arm's reach is thrown", gap > 2.2 and gens.is_cut(0) != was, [gap, p._prompt.text])
 
 
 func _dedicated() -> void:

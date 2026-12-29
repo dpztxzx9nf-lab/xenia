@@ -321,7 +321,7 @@ func claim(i: int, spot: Vector3) -> bool:
 		return false
 	if claimed.get(i, false):
 		return false
-	if not _near(spot, rows[i]["vault"], REACH + 0.6):
+	if not _near(spot, rows[i]["vault"], REACH + 0.8):
 		return false
 	claimed[i] = true
 	_pay(i)

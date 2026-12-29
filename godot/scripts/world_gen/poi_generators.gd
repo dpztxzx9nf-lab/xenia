@@ -19,8 +19,9 @@ const Audio := preload("res://scripts/fire_grid/fire_grid_audio.gd")
 
 const FUEL_FULL := 300.0
 const FUEL_LOW := 50.0
+# From the middle of each: what aim_use.gd lets the player reach, and half of the thing itself.
 const REACH := 3.4
-const BENCH_REACH := 3.4
+const BENCH_REACH := 3.6
 const RESUPPLY_COOLDOWN := 45.0
 const LIGHT_SIGHT := 90.0
 const STIRS_NEAR := 110.0
@@ -55,7 +56,7 @@ const BOXES: Array[Array] = [
 	[&"silver_gulch", -88.0, -15.0, 0.0],
 	[&"gull_cove", 37.0, 84.0, 0.0],
 ]
-const BOX_REACH := 2.2
+const BOX_REACH := 3.0
 const FLIP_AGAIN := 1200  # Milliseconds before the same switch moves again, so none can strobe.
 const BOX_TOLD := 320.0  # Word of a breaker reaches those who could see its lamps.
 const FLOOD_GLOW := 34.0  # How far a place that lights up at night is noticed.

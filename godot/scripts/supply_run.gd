@@ -43,7 +43,7 @@ const DROPS: Array[Dictionary] = [
 ]
 const FIRST_WAIT := 12.0
 const REST_TIME := 90.0
-const TAKE_RANGE := 2.6
+const TAKE_RANGE := 3.5  # From the middle of the load, whose near side is an arm's reach away.
 const HELP_RANGE := 45.0
 const HELP_TIME := 4.0
 const LOST_TIME := 90.0  # A crate left lying this long goes back to where it landed.

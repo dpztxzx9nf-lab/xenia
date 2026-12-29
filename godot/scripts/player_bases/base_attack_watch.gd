@@ -47,6 +47,7 @@ func setup(manager: Node3D) -> void:
 
 func _ready() -> void:
 	hud = Hud.new()
+	hud.news = Hud.TopBanners.Row.BASE_NEWS
 	add_child(hud)
 	hud.name = "BaseAttackHud"
 

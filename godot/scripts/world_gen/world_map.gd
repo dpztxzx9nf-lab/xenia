@@ -37,6 +37,8 @@ const VEHICLE := Color("F56B1A")
 const OPEN := Color("7BD6FF")
 const SIDE_WIDE := 420.0
 const ROW := 44.0
+const LIST_AT := 154.0  # From the top of the sheet to the middle of the first place.
+const UNDER_LIST := 166.0  # The legend and the keys.
 const ROADS := {
 	WorldRoadSplines.Kind.HIGHWAY: [Color("FFF7DC"), 3.4],
 	WorldRoadSplines.Kind.GRAVEL: [Color("E3C48C"), 2.4],
@@ -243,7 +245,14 @@ func side_x() -> float:
 
 func _row(index: int) -> Rect2:
 	var x := side_x()
-	return Rect2(x - 12.0, _sheet.position.y + 131.0 + index * ROW, get_viewport_rect().size.x - x - 8.0, ROW - 4.0)
+	var tall := _row_tall()
+	return Rect2(x - 12.0, _sheet.position.y + LIST_AT - tall * 0.5 - 1.0 + index * tall, get_viewport_rect().size.x - x - 8.0, tall - 4.0)
+
+
+## Lower when the screen has no room for every place and what is written under them.
+func _row_tall() -> float:
+	var room := get_viewport_rect().size.y - _sheet.position.y * 2.0 - LIST_AT - UNDER_LIST
+	return clampf(room / Places.PLACES.size(), 24.0, ROW)
 
 
 ## Everything written on the map.
@@ -624,14 +633,14 @@ func _draw_side() -> void:
 		_text(_side, Vector2(x, y + 58), Places.title_at(me.x, me.y), 19, HERE, false)
 	if zone:
 		_text(_side, Vector2(x, y + 82), FieldHud.clock_text(zone.atmosphere.time_of_day), 19, Color("BFE3EA"), false)
-	y += 128.0
+	y = _sheet.position.y + LIST_AT
 	for id in Places.PLACES:
 		var look := Places.PLACES[id]
 		Signs.badge(_side, look["icon"], Vector2(x + 12, y), look["tint"])
 		_text(_side, Vector2(x + 34, y + 1), Places.map_name(id), 17, INK, false)
 		var way := waypoint_at(id)
 		_text(_side, Vector2(x + 34, y + 19), place_note(id), 13, OPEN if way != "" and is_open(way) else DIM, false)
-		y += ROW
+		y += _row_tall()
 	y += 16.0
 	_marker(_side, Vector2(x + 12, y), Vector2.UP, HERE, 10.0)
 	_text(_side, Vector2(x + 34, y + 5), "You", 15, INK, false)

@@ -350,9 +350,9 @@ func shift_world(by: Vector3) -> void:
 	_case_at = Vector3.INF
 
 
-func announce_down(who: String) -> void:
+func announce_down(who: String, shot_by_me := false) -> void:
 	_down_at = Time.get_ticks_msec()
-	announce("%s IS DOWN" % who.to_upper(), "Get to them and help them up", DOWN, "ally_down")
+	announce("%s IS DOWN" % who.to_upper(), "You took them down" if shot_by_me else "Get to them and help them up", DOWN, "ally_down")
 
 
 ## The second line of the message on screen.

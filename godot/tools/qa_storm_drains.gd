@@ -11,6 +11,7 @@ const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/storm_drains.gd")
 const Save := preload("res://scripts/world_gen/storm_drains/drain_save.gd")
 const Lamp := preload("res://scripts/world_gen/storm_drains/drain_lamp.gd")
@@ -148,6 +149,7 @@ func walk(goal: Vector3, near := 0.7, seconds := 30.0) -> bool:
 # Shape
 
 func _check_shape() -> void:
+	_check_pod_tunnels()
 	empty()
 	var lids := Sites.ways().filter(func(way: Dictionary) -> bool: return way["kind"] == &"lid").size()
 	var ids := {}
@@ -571,3 +573,20 @@ func _check_server() -> void:
 	ok("nobody can ask it to be moved", not side.has_method("handle"))
 	host.queue_free()
 	await ticks(2)
+
+
+# The pod network runs under some of the same places.
+func _check_pod_tunnels() -> void:
+	const BORE := Transit.TUBE + 0.4
+	var through := []
+	for i in Transit.count():
+		for out: bool in [true, false]:
+			var metres := 0.0
+			while metres < Route.length_of(i):
+				var tube := Route.at(i, out, metres) * Transform3D(Basis.IDENTITY, Vector3.UP * Transit.TUBE_RISE)
+				for off: Vector3 in [Vector3.ZERO, Vector3.UP * (BORE - 2.0), Vector3.RIGHT * BORE, Vector3.LEFT * BORE]:
+					if Sites.inside(tube * off):
+						through.append([Transit.name_of(i), metres])
+						break
+				metres += 2.0
+	ok("no pod tunnel goes through a drain", through.is_empty(), through.slice(0, 6))

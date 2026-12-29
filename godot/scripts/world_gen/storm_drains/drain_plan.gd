@@ -172,7 +172,8 @@ const LINKS: Array[Dictionary] = [
 	{"from": &"kp_north", "to": &"kp_mid", "niches": [[52.0, 1.0]]}, {"from": &"kp_mid", "to": &"kp_south"},
 	{"from": &"kp_south", "to": &"kp_low", "dark": true}, {"from": &"kp_low", "to": &"kp_sea"},
 
-	{"from": &"af_east", "to": &"af_gate", "dark": true, "niches": [[50.0, 1.0]]}, {"from": &"af_mid", "to": &"af_east"},
+	{"from": &"af_east", "to": &"af_gate", "dark": true, "niches": [[50.0, 1.0]]},
+	# The pod tunnel to the airfield comes through between these two halves.
 	{"from": &"af_west", "to": &"af_mid", "dark": true}, {"from": &"af_west", "to": &"af_yard", "niches": [[40.0, -1.0]]},
 
 	{"from": &"dr_court", "to": &"dr_bend", "dark": true, "niches": [[22.0, 1.0]]}, {"from": &"dr_bend", "to": &"dr_road"},

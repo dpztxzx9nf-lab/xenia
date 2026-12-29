@@ -9,6 +9,7 @@ extends SubViewport
 
 const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
+const LIMBS := preload("res://scripts/zombie_limbs.gd")
 const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
 const BELOW := 400.0
 
@@ -43,6 +44,10 @@ func _ready() -> void:
 		body.setup(look, look, true)
 		if look == 0:
 			body.lose_head()
+		body.lose_limbs(LIMBS.with(0, LIMBS.ARM_L, 2), Vector3.FORWARD, true)
+		var piece := body.limbs.severed(LIMBS.ARM_L * LIMBS.EACH + 1) as Node3D
+		add_child(piece)
+		piece.global_position = body.global_position + Vector3(0, 0.4, 0.6)
 	# The same bodies again in their gear.
 	var wearers: Dictionary = GEAR.LOOKS.merged(GEAR.CLOTHES)
 	for outfit: int in wearers:

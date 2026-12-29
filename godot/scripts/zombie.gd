@@ -14,6 +14,7 @@ const Variants := preload("res://scripts/zombie_variants.gd")
 const Gear := preload("res://scripts/zombie_gear.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Wits := preload("res://scripts/zombie_wits.gd")
+const Limbs := preload("res://scripts/zombie_limbs.gd")
 enum Kind { WALKER, RUNNER, BRUTE, BOSS }
 # VEST and HELMET mean the shot met gear there. The numbers are sent, so add only at the end.
 enum Zone { BODY, HEAD, LEGS, MELEE, BLAST, VEST, HELMET }
@@ -111,6 +112,17 @@ const SHOVES := {
 # itself, and how long until another can do so again, so nobody is held in place by it.
 const REEL := 0.22
 const REEL_AGAIN := 1.2
+# How much a hit of each class bleeds, 1 for a rifle round, and the hole it leaves, in metres.
+const BLEEDS := {"light": [0.65, 0.010], "rifle": [1.0, 0.013], "marksman": [2.0, 0.022], "shotgun": [0.45, 0.010]}
+const CUTS := [1.5, 0.030]
+const BLOWS := [0.7, 0.020]
+# A zombie that has lost a hand or an arm strikes with the other, and one without either bites.
+const ONE_ARMED := 0.7
+const BITES := 0.5
+const BITE_REACH := 0.78
+const ONE_ARM_CRAWL := 0.6  # Hauling itself along by one arm.
+const LIMB_STOPS := 0.40  # Seconds that losing an arm holds it up.
+const GUESS_COUNTS := 900  # Milliseconds a game that only shows a zombie waits to hear it was right.
 const UNARMED := {"add": 3.0, "most": INF, "stop": 0.0, "again": 0.0, "flinch": 1.0, "throw": 1.5, "fall": 1.0}
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
 # Each body is modelled at its real height and never scaled: the women are 1.68 m and
@@ -174,6 +186,17 @@ var struck_how := Melee.How.SWING
 var hit_at := Vector3.ZERO
 ## Swing or camera direction of a melee blow. Empty for gunfire, which shoves away from the shooter.
 var hit_dir := Vector3.ZERO
+## Where the eye was that a blow followed, if this game struck it. Good for one hit.
+var hit_line := Vector3.INF
+## The limb that was hit as another game says, see Limbs.word: 0 for none and -1 when it is for this
+## one to find out from `hit_at`. Good for one hit.
+var hit_limb := -1
+## What it has lost, two bits for each limb.
+var lost := 0
+var _ruin := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])  # How torn each part of each limb is.
+var _told_lost := 0  # The last word from the game that runs it,
+var _guess_ms := -10000  # and when this one last went ahead of that.
+var _rest_at := Vector3.INF  # The place of this hit on the resting body.
 ## One of Variants, and the packed state to begin in. Both are set before it enters the tree.
 var variant := Variants.PLAIN
 var start_state := 0
@@ -351,13 +374,27 @@ func pack_state() -> int:
 	return int(crawling) | variant << Variants.VARIANT_SHIFT \
 			| (armor_stage[0] << Variants.VEST_SHIFT | armor_stage[1] << Variants.HELMET_SHIFT if variant == Variants.ARMORED else 0) \
 			| int(asleep) * Variants.ASLEEP | int(_howl_left > 0.0) * Variants.HOWLS \
-			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED
+			| int(_burst_left > 0.0) * Variants.BURSTS | int(_winded_left > 0.0) * Variants.WINDED \
+			| lost << Variants.LIMB_SHIFT
+
+
+## How it died, in the number that is sent for that: whether it was hard, and what it had lost.
+func death_word() -> int:
+	return int(died_hard) | lost << 1
 
 
 ## Take on the state another game sent. `quietly` is for one that only now comes into view:
 ## what already happened to it is not played again.
 func show_state(flags: int, quietly: bool = false) -> void:
-	if dead or variant == Variants.PLAIN and flags & 1 == 0:
+	if dead:
+		return
+	_told_lost = (flags >> Variants.LIMB_SHIFT) & Limbs.ALL
+	if _told_lost != lost:
+		var sure := Limbs.joined(lost, _told_lost)
+		if quietly or Time.get_ticks_msec() - _guess_ms > GUESS_COUNTS:
+			sure = _told_lost
+		show_lost(sure, quietly)
+	if variant == Variants.PLAIN and flags & 1 == 0:
 		return
 	if flags & Variants.CRAWLS and not crawling:
 		set_crawling()
@@ -384,6 +421,15 @@ func show_state(flags: int, quietly: bool = false) -> void:
 	humanoid.frantic = _burst_left > 0.0
 	_winded_left = WINDED_TIME if flags & Variants.WINDED else 0.0
 	humanoid.winded = _winded_left > 0.0
+
+
+## This much of it is gone. What that does to the fight is up to _lose.
+func show_lost(bits: int, quietly := false) -> void:
+	if bits == lost:
+		return
+	lost = bits
+	if humanoid and not _unseen:
+		humanoid.lose_limbs(bits, _away(), quietly, Limbs.CLEAN.has(hit_by) and struck_how != Melee.How.SMASH)
 
 
 ## Walk in from this far away, drawn only, so arena zombies step out of the dark.
@@ -540,15 +586,23 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 	if dead:
 		return false
+	var limb := _meet(zone)
+	if zone == Zone.LEGS and limb > 0 and Limbs.is_arm(Limbs.limb_in(limb)):
+		zone = Zone.BODY  # A hand that hung down there.
+	var force := Limbs.tear(amount, hit_by, struck_how)
 	amount = _wear_down(amount, zone)
 	if asleep:
 		wake(player)
 	health -= amount
+	var gone := _torn_by(limb, force, health <= 0.0, zone)
 	if health <= 0.0 and zone == Zone.LEGS and not crawling and kind < Kind.BRUTE:
 		# Legs give way before life does.
 		health = full_health * LEGS_LEAVE
 		_leg_damage = full_health
+	if gone != lost and health > 0.0:
+		_lose(gone)
 	if health <= 0.0:
+		show_lost(gone)
 		_die(zone, health <= -0.45 * amount or zone == Zone.BLAST)
 		hit_dir = Vector3.ZERO
 		return true
@@ -560,11 +614,154 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 			_stunned = maxf(_stunned, KNOCK_DOWN)
 			_swing_in = -1.0
 			_cripple = 0.0
+			if _pulls() == 0:
+				# It had no arms left to crawl with.
+				health = 0.0
+				_die(zone, false)
+				hit_dir = Vector3.ZERO
+				return true
 		elif zone == Zone.LEGS:
 			_cripple_leg()
 	_flinch(zone)
 	hit_dir = Vector3.ZERO
 	return false
+
+
+## Another game runs this one, and will soon say what this hit did. Until then it is shown as it will
+## most likely be. Returns the limb that was hit, to be sent along.
+func foretell(amount: float, zone: int) -> int:
+	var limb := _meet(zone)
+	if dead or limb == 0:
+		return limb
+	var gone := _torn_by(limb, Limbs.tear(amount, hit_by, struck_how), health - after_armor(amount, zone) <= 0.0, zone)
+	if gone != lost:
+		_guess_ms = Time.get_ticks_msec()
+		show_lost(gone)
+	return limb
+
+
+# Where this hit met the body. For a blow that is the first of it along the line it was aimed, or else
+# whatever a wide swing catches on its way. Returns the limb there, or 0.
+func _meet(zone: int) -> int:
+	var said := hit_limb
+	var line := hit_line
+	hit_limb = -1
+	hit_line = Vector3.INF
+	_rest_at = Vector3.INF
+	if _unseen or humanoid == null or zone == Zone.BLAST:
+		return clampi(said, 0, 12) if zone <= Zone.MELEE and zone != Zone.HEAD else 0
+	var met := {}
+	var limb := 0
+	if hit_at != Vector3.ZERO:
+		met = humanoid.last_met
+		if met.is_empty() or hit_at.distance_squared_to(met["position"]) > 0.0025:
+			met = {}
+	elif line.is_finite() and hit_dir != Vector3.ZERO:
+		var along := hit_dir.normalized()
+		humanoid.intersect_skin(line, line + along * 6.0)
+		met = humanoid.last_met if not humanoid.last_met.is_empty() and _off_line(humanoid.last_met["position"], line, along) < 0.02 else {}
+		if zone == Zone.MELEE and struck_how <= Melee.How.SMASH and (met.is_empty() or Limbs.at(humanoid.person(), met["along"]) == 0):
+			limb = _caught(line, along, Limbs.SWEEPS if Limbs.CLEAN.has(hit_by) else Limbs.NEAR_AIM)
+	if met.is_empty() and not dead and zone < Zone.VEST and hit_from != Vector3.ZERO:
+		# Nobody said exactly where. The wound goes to the side it came from.
+		var eye := hit_from + _movement_up() * 1.5
+		var to: Vector3 = humanoid.head_position() if zone == Zone.HEAD else humanoid.chest_position()
+		if said > 0:
+			to = humanoid.limb_place(Limbs.limb_in(said), Limbs.depth_in(said))
+		var here: Dictionary = humanoid.intersect_skin(eye, to + (to - eye).normalized() * 0.3)
+		if not here.is_empty() and here.has("rest"):
+			_rest_at = here["rest"]
+			if line.is_finite() and hit_at == Vector3.ZERO:
+				hit_at = here["position"]
+	elif not met.is_empty():
+		_rest_at = met["rest"]
+		if hit_at == Vector3.ZERO:
+			hit_at = met["position"]
+		if limb == 0:
+			limb = Limbs.at(humanoid.person(), met["along"])
+	if zone == Zone.HEAD or zone >= Zone.VEST:
+		return 0
+	return clampi(said, 0, 12) if said >= 0 else limb
+
+
+static func _off_line(at: Vector3, from: Vector3, along: Vector3) -> float:
+	return (at - from).slide(along).length()
+
+
+# The hand or the forearm nearest to where a blow goes through, if it passes this close.
+func _caught(line: Vector3, along: Vector3, within: float) -> int:
+	var best := 0
+	for limb in 4:
+		for depth in ([1, 2] if Limbs.is_arm(limb) else [2]):
+			if Limbs.depth_of(lost, limb) >= depth:
+				continue
+			var gap := _off_line(humanoid.limb_place(limb, depth), line, along)
+			if gap < (within if Limbs.is_arm(limb) else Limbs.NEAR_AIM):
+				within = gap
+				best = Limbs.word(limb, depth)
+	return best
+
+
+# What it has lost after this. Hits on one place add up until it gives, and the last one before it
+# dies needs less. A round with force to spare takes the next joint too.
+func _torn_by(limb: int, force: float, dies: bool, zone: int) -> int:
+	if zone == Zone.BLAST:
+		if Time.get_ticks_msec() - _ram_ms < RAM_COUNTS or replica:
+			return lost
+		if dies:
+			return Limbs.blown_off(arena_id, lost)
+		if kind >= Kind.BRUTE:
+			return lost
+		var leg := Limbs.LEG_L + posmod(arena_id, 2)
+		return Limbs.with(lost, leg, maxi(Limbs.depth_of(lost, leg), 1 + posmod(arena_id / 2, 2)))
+	if limb == 0 or force <= 0.0:
+		return lost
+	var which := Limbs.limb_in(limb)
+	var depth := Limbs.depth_in(limb)
+	if Limbs.depth_of(lost, which) >= depth or kind >= Kind.BRUTE and not dies and not Limbs.is_arm(which):
+		return lost
+	_ruin[limb - 1] += force
+	if _ruin[limb - 1] < Limbs.need(kind, which, depth) * (Limbs.LAST_STRAW if dies else 1.0):
+		return lost
+	if depth < 3 and not Limbs.CLEAN.has(hit_by) and force >= Limbs.need(kind, which, depth + 1) * 1.6:
+		depth += 1
+	return Limbs.with(lost, which, depth)
+
+
+# It loses this and lives on, for now.
+func _lose(bits: int) -> void:
+	var before := lost
+	show_lost(bits)
+	for limb in 4:
+		if Limbs.depth_of(bits, limb) == Limbs.depth_of(before, limb):
+			continue
+		if kind < Kind.BRUTE:
+			_swing_in = -1.0
+			_stunned = maxf(_stunned, LIMB_STOPS)
+			if not Limbs.is_arm(limb) and not crawling:
+				set_crawling()
+				WorldSfx.zombie_cue("leg_cripple", global_position)
+				_stunned = maxf(_stunned, KNOCK_DOWN)
+				_cripple = 0.0
+	if crawling and _pulls() == 0:
+		health = 0.0  # It bleeds out where it lies.
+
+
+# How many arms it can still haul itself along with, and how many hands it strikes with.
+func _pulls() -> int:
+	return int(Limbs.depth_of(lost, Limbs.ARM_L) < 2) + int(Limbs.depth_of(lost, Limbs.ARM_R) < 2)
+
+
+func _hands() -> int:
+	return int(Limbs.depth_of(lost, Limbs.ARM_L) == 0) + int(Limbs.depth_of(lost, Limbs.ARM_R) == 0)
+
+
+func _harm() -> float:
+	return DAMAGE[kind] * [BITES, ONE_ARMED, 1.0][_hands()]
+
+
+func _crawl_speed() -> float:
+	return CRAWL_SPEED * (ONE_ARM_CRAWL if _pulls() < 2 else 1.0)
 
 
 ## A knee buckles, then they limp until the leg takes weight again.
@@ -667,7 +864,12 @@ func show_hit(zone: int) -> void:
 	var away := _away()
 	var met := hit_at
 	hit_at = Vector3.ZERO
+	var rest := _rest_at
+	_rest_at = Vector3.INF
+	if _unseen:
+		return
 	var shove := _shove_of(zone)
+	var bleeds := _bleeds(zone)
 	var heavy: bool = shove["stop"] > 0.2 and kind < Kind.BRUTE
 	if zone >= Zone.VEST:
 		# Sparks and a clank. When gear stops the shot there is no blood, but the body behind
@@ -684,7 +886,7 @@ func show_hit(zone: int) -> void:
 			WorldSfx.play_impact("kevlar", spot)
 		var hurt := _wounds(zone)
 		if hurt:
-			FX.blood(get_parent(), spot, away * -0.5 + up * 0.35, 4 if shove["flinch"] < 0.5 else 7)
+			FX.wound(get_parent(), spot, away, bleeds[0])
 			WorldSfx.play_impact("flesh", spot)
 		humanoid.react_hit(part == Gear.Part.HELMET, away, (1.0 if hurt else 0.6) * float(shove["flinch"]), false, met if met != Vector3.ZERO else spot)
 		if heavy and not dead and not _low():
@@ -696,8 +898,9 @@ func show_hit(zone: int) -> void:
 		at = global_position + up * 0.45
 	at = met if met != Vector3.ZERO else at - away * 0.18
 	# A shell lands as many pellets at once, so each of them draws less.
-	var drops := 12 if zone == Zone.HEAD else 7
-	FX.blood(get_parent(), at, (away * -0.5 + up * 0.35), ceili(drops * 0.5) if shove["flinch"] < 0.5 else drops)
+	FX.wound(get_parent(), at, away, float(bleeds[0]) * (1.35 if zone == Zone.HEAD else 1.0), 0.16 if zone == Zone.HEAD or zone == Zone.LEGS else 0.24)
+	if rest.is_finite():
+		humanoid.open_wound(rest, bleeds[1])
 	WorldSfx.play_impact("headshot" if zone == Zone.HEAD else "flesh", at)
 	if variant == Variants.FRESH and not _blow(zone).is_empty():
 		WorldSfx.zombie_cue("fresh_gasp", at)
@@ -709,6 +912,23 @@ func show_hit(zone: int) -> void:
 	humanoid.react_hit(zone == Zone.HEAD, away, power, zone == Zone.LEGS, at)
 	if (heavy or zone == Zone.HEAD and _reels() or zone == Zone.LEGS and kind < Kind.BRUTE or zone == Zone.BODY and float(shove["flinch"]) >= 1.0) and not dead and not _low():
 		humanoid.stumble()
+
+
+# How much this hit bleeds and how wide it tears the skin.
+func _bleeds(zone: int) -> Array:
+	if zone == Zone.BLAST:
+		return [2.0, 0.0]
+	var gun := Weapons.spec(hit_by)
+	if struck_how == Melee.How.KICK or struck_how == Melee.How.SLAM or gun.is_empty():
+		return [0.35, 0.0]
+	if Limbs.CLEAN.has(hit_by):
+		return CUTS
+	match String(gun["mode"]):
+		"melee":
+			return BLOWS
+		"saw":
+			return [0.8, 0.034]
+	return BLEEDS[FX.tracer_class(hit_by)]
 
 
 # How a shot of this kind shoves, by the class of the gun and not its name.
@@ -821,6 +1041,9 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 		oldest._die_t = minf(oldest._die_t, SINK_TIME)
 	var met := hit_at
 	hit_at = Vector3.ZERO
+	var rest := _rest_at
+	_rest_at = Vector3.INF
+	var bleeds := _bleeds(zone)
 	var shove := _shove_of(zone)
 	var force: float = shove["fall"]
 	var up := _movement_up()
@@ -855,11 +1078,14 @@ func _die(zone: int = Zone.BODY, hard: bool = false) -> void:
 	_find_ground(up)
 	var head: Vector3 = humanoid.head_position()
 	if zone == Zone.HEAD:
-		FX.blood(get_parent(), met if met != Vector3.ZERO and not hard else head, away + up * 0.7, 34 if hard else 18, 4.4)
+		FX.wound(get_parent(), met if met != Vector3.ZERO else head, away, float(bleeds[0]) * 1.8, 0.16)
+		FX.blood(get_parent(), head, away + up * 0.7, 34 if hard else 12, 4.0)
 		if hard:
 			humanoid.lose_head()
 	else:
-		FX.blood(get_parent(), met if met != Vector3.ZERO else aim_center(), away + up * 0.4, 24 if hard else 12, 3.6)
+		FX.wound(get_parent(), met if met != Vector3.ZERO else aim_center(), away, maxf(float(bleeds[0]), 0.6) * (2.0 if hard else 1.4))
+	if rest.is_finite() and not (hard and zone == Zone.HEAD):
+		humanoid.open_wound(rest, bleeds[1])
 	var pre_vel := velocity
 	velocity = Vector3.ZERO
 	humanoid.position = Vector3.ZERO
@@ -1059,7 +1285,7 @@ func _physics_process(delta: float) -> void:
 	if _lure_left > 0.0:
 		speed = maxf(WANDER_SPEED, chase_speed * LURE_PACE)
 		if crawling:
-			speed = minf(speed, CRAWL_SPEED)
+			speed = minf(speed, _crawl_speed())
 		if (_lure - global_position).slide(up).length() < LURE_NEAR:
 			speed = 0.0
 			_lure_left = minf(_lure_left, LURE_LOITER)
@@ -1071,7 +1297,7 @@ func _physics_process(delta: float) -> void:
 		if _ambush_left > 0.0:
 			speed = maxf(speed, AMBUSH_SPEED)
 		if crawling:
-			speed = minf(speed, CRAWL_SPEED + (0.6 if kind == Kind.RUNNER else 0.0))
+			speed = minf(speed, _crawl_speed() + (0.6 if kind == Kind.RUNNER and _pulls() > 1 else 0.0))
 		if _swing_in >= 0.0:
 			# Heavy kinds plant their feet for the slam.
 			speed *= 0.35 if kind < Kind.BRUTE else 0.0
@@ -1088,7 +1314,7 @@ func _physics_process(delta: float) -> void:
 		var off := (wits.march_to - global_position).slide(up).length()
 		speed = MARCH_SPEED * clampf(off / MARCH_NEAR, 0.0, 1.25)
 		if crawling:
-			speed = minf(speed, CRAWL_SPEED)
+			speed = minf(speed, _crawl_speed())
 		if off > 0.3:
 			wish = _step_round((_next_waypoint(delta, wits.march_to) - global_position).slide(up), delta)
 	else:
@@ -1424,7 +1650,7 @@ func _can_reach(reach: float) -> bool:
 	var gap := player.global_position - global_position
 	if absf(gap.dot(up)) > (ANKLE_HEIGHT if _grabs_ankles() else HIT_HEIGHT):
 		return false
-	return gap.slide(up).length() <= reach * (1.0 if kind < Kind.BRUTE else 1.25)
+	return gap.slide(up).length() <= reach * (1.0 if kind < Kind.BRUTE else 1.25) * (1.0 if _hands() > 0 else BITE_REACH)
 
 
 func _grabs_ankles() -> bool:
@@ -1466,16 +1692,16 @@ func _try_hit_player(delta: float) -> void:
 				wits.beats_at_it(HIT_COOLDOWN[kind])
 			if wall.has_method("hurt"):
 				if wall.is_in_group("breakable"):
-					wall.hurt(DAMAGE[kind], _goal() - global_position)
+					wall.hurt(_harm(), _goal() - global_position)
 				else:
-					wall.hurt(DAMAGE[kind])
+					wall.hurt(_harm())
 		elif _can_reach(ANKLE_REACH if _grabs_ankles() else HIT_REACH) and _clear_reach():
 			if player.has_method("note_attacker"):
 				player.note_attacker(global_position)
 			if arena_attack.is_valid():
-				arena_attack.call(player, DAMAGE[kind])
+				arena_attack.call(player, _harm())
 			elif player.has_method("take_damage"):
-				player.take_damage(DAMAGE[kind])
+				player.take_damage(_harm())
 		elif variant == Variants.FRESH and not crawling:
 			_winded_left = WINDED_TIME
 			_reeling = false

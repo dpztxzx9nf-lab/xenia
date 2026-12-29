@@ -218,6 +218,7 @@ func _check_attackers() -> void:
 	var striker := infected(0.0, 1.9, true)
 	await ticks(2)
 	striker.humanoid.attack()
+	who._attacker_ms = -10000  # The bite before this counts no more, however fast the test runs.
 	who.take_damage(4.0)
 	ok("damage without a source is laid to the one that strikes, not the closest", hud._arcs.size() == 1 and near.global_position.distance_to(who.global_position) < striker.global_position.distance_to(who.global_position) and absf(angle_difference(hud._arc_bearing(hud._arcs[0]), hud.bearing_to(striker.global_position))) < 0.05)
 	await tidy()

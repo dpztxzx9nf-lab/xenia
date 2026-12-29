@@ -360,7 +360,7 @@ func _check_melee() -> void:
 	var sent: Array = p._pending_hits.keys()
 	p.is_keeper = true
 	p._pending_hits.clear()
-	ok("online, the shock and the fire are passed on", [who, Zombie.Zone.MELEE, Melee.How.SLAM] in sent and [who, Zombie.Zone.BODY, Melee.How.SWING] in sent, sent)
+	ok("online, the shock and the fire are passed on", [who, Zombie.Zone.MELEE, Melee.How.SLAM, 0] in sent and [who, Zombie.Zone.BODY, Melee.How.SWING, 0] in sent, sent)
 
 
 ## Out of the world, so that it does not get in the way.

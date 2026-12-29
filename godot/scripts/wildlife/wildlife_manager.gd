@@ -366,7 +366,7 @@ func maul_zombie(zombie: Node3D, amount: float, from: Vector3) -> void:
 		world._packs[pack]["left"] -= 1
 		world._note_hotspot_clear(pack)
 	if not Net.peers.is_empty():
-		world._deaths.append([zombie.arena_id, 0, Zombie.Zone.MELEE, int(zombie.died_hard)])
+		world._deaths.append([zombie.arena_id, 0, Zombie.Zone.MELEE, zombie.death_word()])
 
 
 func startle_herd(hurt: Node3D, from: Vector3) -> void:

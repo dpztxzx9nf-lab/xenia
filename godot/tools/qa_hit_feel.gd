@@ -98,9 +98,9 @@ func _pool_route() -> void:
 	FX.burst(self, at, Vector3.BACK, "concrete")
 	ok("concrete routes dust puffs and chips", FX.last_impact_family == "concrete" and pool.thrown[Kind.PUFF] > puff0 \
 			and pool.thrown[Kind.CHIP] > chips_after_wood and int(pool.routed["concrete"]) >= 1)
-	var flesh_chips: int = pool.thrown[Kind.CHIP]
+	var drops: int = pool.thrown[Kind.DROP]
 	FX.burst(self, at, Vector3.BACK, "flesh")
-	ok("flesh routes grounded blood chips", FX.last_impact_family == "flesh" and pool.thrown[Kind.CHIP] > flesh_chips \
+	ok("flesh throws drops of blood", FX.last_impact_family == "flesh" and pool.thrown[Kind.DROP] > drops \
 			and int(pool.routed["flesh"]) >= 1)
 	for i in 80:
 		for surface: String in Surface.KINDS:

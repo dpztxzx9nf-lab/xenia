@@ -11,8 +11,15 @@ uniform bool camera_fade = false;
 uniform vec3 inside_color : source_color = vec3(0.60, 0.54, 0.40);
 // 0 whole, 1 about to come apart.
 instance uniform float damage : hint_range(0.0, 1.0) = 0.0;
-instance uniform float flash : hint_range(0.0, 1.0) = 0.0;
 instance uniform float grime : hint_range(0.0, 1.0) = 0.0;
+// Where each limb now ends, as in zombie_body.gdshader.
+instance uniform vec4 ends = vec4(9.0);
+
+varying vec4 along;
+
+void vertex() {
+	along = CUSTOM1;
+}
 
 void fragment() {
 	if (camera_fade) {
@@ -30,12 +37,19 @@ void fragment() {
 	color = mix(color, inside_color * (0.35 + 0.8 * relief.r), gone * 0.95);
 	color *= 1.0 - lip * 0.6;
 	color *= FRONT_FACING ? 1.0 : 0.35;
-	ALBEDO = mix(color, vec3(0.80, 0.72, 0.62), flash * 0.55);
+	if (min(min(ends.x, ends.y), min(ends.z, ends.w)) < 1.5) {
+		vec4 left = ends - along + (relief.r - 0.5) * 0.03;
+		if (min(min(left.x, left.y), min(left.z, left.w)) < 0.0) {
+			discard;
+		}
+		vec4 near = (1.0 - smoothstep(vec4(0.01), vec4(0.10), left)) * step(vec4(0.001), along);
+		color = mix(color, vec3(0.085, 0.006, 0.006), max(max(near.x, near.y), max(near.z, near.w)) * 0.9);
+	}
+	ALBEDO = color;
 	NORMAL_MAP = vec3(relief.rg, 1.0);
 	NORMAL_MAP_DEPTH = 0.6;
 	ROUGHNESS = mix(relief.b, 0.95, gone);
 	SPECULAR = mix(0.42, 0.10, smoothstep(0.5, 0.9, relief.b));
-	EMISSION = vec3(0.9, 0.76, 0.58) * flash * 0.18;
 }
 
 #define STYLE_FROM 0.12

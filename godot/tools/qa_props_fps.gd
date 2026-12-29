@@ -1,5 +1,5 @@
 extends Node
-## Frame rate of the places PoiLife dresses, uncapped. Offline. Needs a real graphics card and a scratch copy:
+## Frame rate of the places PoiLife dresses and of furnished rooms, uncapped. Offline. Needs a real graphics card and a scratch copy:
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_props_fps.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799 --shots=<dir>
 ## Add --quick for a trial run on a slow machine.
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -8,6 +8,10 @@ const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["
 	["homes", &"main_street", Vector2(83.5, -20.5), Vector2(77, -28)], ["whole town", &"main_street", Vector2(60, 30), Vector2(-20, -20)],
 	["harbor", &"kelp_bay_port", Vector2(0, 40), Vector2(30, 70)], ["motel", &"desert_rose_motel", Vector2(0, 30), Vector2(0, 0)],
 	["camp", &"camp", Vector2(0, 22), Vector2(0, 0)], ["lodge", &"timber_lodge", Vector2(5, -32), Vector2(0, 0)]]
+## Inside furnished rooms: name, place, the building's middle, its turn in degrees, then where to stand and look in it.
+const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2, 0.3, 0.9), Vector3(-3.5, 0.3, 3.4)],
+	["station", &"main_street", Vector2(46, -118), 180.0, Vector3(4.2, 0.3, 0.9), Vector3(-3.5, 0.3, 3.4)],
+	["lodging", &"timber_lodge", Vector2(56, 44), -90.0, Vector3(-4.2, 0.3, 0.9), Vector3(3.5, 0.3, 3.2)]]
 
 
 func _ready() -> void:
@@ -31,14 +35,22 @@ func _ready() -> void:
 	var v := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(v, true)
 	print("COST GPU %s  size %s  msaa %d  scale %.2f" % [RenderingServer.get_video_adapter_name(), get_viewport().size, get_viewport().msaa_3d, get_viewport().scaling_3d_scale])
-	for spot: Array in SPOTS:
+	for spot: Array in ROOMS + SPOTS:
 		p.player.max_health = 1e9
 		p.player.health = 1e9
+		var inside := spot.size() > 4
 		var at: Vector3 = Places.stand([spot[1], spot[2].x, spot[2].y])
-		var to: Vector3 = Places.stand([spot[1], spot[3].x, spot[3].y])
-		p.player.global_position = p._open_ground(at)
+		var to: Vector3
+		if inside:
+			var house := Transform3D(Basis(Vector3.UP, deg_to_rad(spot[3])), at)
+			at = p.zone.to_global(house * spot[4])
+			to = p.zone.to_global(house * spot[5])
+		else:
+			to = Places.stand([spot[1], spot[3].x, spot[3].y])
+		p.player.global_position = at if inside else p._open_ground(at)
 		p.player.velocity = Vector3.ZERO
-		p._snap_footing()
+		if not inside:
+			p._snap_footing()
 		await _wait(3 if quick else 30)
 		p.player.camera_rig.yaw = atan2(at.x - to.x, at.z - to.z)
 		p.player.camera_rig.pitch = 0.0

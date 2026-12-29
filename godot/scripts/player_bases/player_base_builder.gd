@@ -269,7 +269,7 @@ func _build_plan() -> Control:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	part.add_child(gap)
-	var threat := _label("What shines, runs and shoots draws infected. Nothing you built is ever lost: whatever breaks can be repaired.", 13, MUTED)
+	var threat := _label("Players and infected can break in at any time, also while you are away. Whoever breaks the vault open can take half of what is in it. All damage can be repaired.", 13, MUTED)
 	threat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	threat.custom_minimum_size.x = PLAN
 	part.add_child(threat)

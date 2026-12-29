@@ -1,7 +1,7 @@
 extends "res://tools/qa_coop_shared_net.gd"
 ## The bases of players against the zombies of a real world server, with three guests on one machine:
-## the same solids as in a player's own game, a gate that is open or shut, bases that come and go
-## with their owners, two on the same ground, and what all of it costs.
+## the same solids as in a player's own game, a gate that is open or shut, bases that stay
+## when their owners go, two on the same ground, and what all of it costs.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_walls_net.tscn -- --insecure --port=7796
 
 const Compound := preload("res://scripts/player_bases/player_base_compound.gd")
@@ -234,21 +234,17 @@ func _come_and_go() -> void:
 		if not _server._by_id.has(_owner.id):
 			break
 	await settle()
-	ok("the walls go when their owner does", walls().is_empty() and _server.zone.find_children("Compound*", "", true, false).is_empty())
+	var number: int = _server.shared.book.number_of(_owner.uid())
+	ok("the walls stay when their owner goes", number < 0 and walls().keys() == [number], walls().keys())
+	var stands: Node3D = walls()[number]._root
 	put(_friend, _site + Vector3(6, 0.1, 5))
-	await settle(30)
-	var here: Array[Node3D] = [zombie(_site + Vector3(9, 0, -3)), zombie(_site + Vector3(-4, 0, 11)), zombie(_site + Vector3(0, 0, 0))]
-	for each in here:
-		each.set_physics_process(false)
+	var here: Array[Node3D] = [zombie(_site + Vector3(3, 0, 19)), zombie(_site + Vector3(-4, 0, 20))]
+	await hunt(300)
+	ok("and still keep them out", not here.any(inside))
 	_owner.link = Enet.new()
 	await _join(_owner)
 	await tell(_owner, _site)
-	ok("a saved base stands again once they are back", walls().has(_owner.id))
-	ok("without shutting anybody in", not here.any(inside), here.map(func(each: Node3D) -> Vector3: return _server.zone.to_local(each.global_position) - _site))
-	for each in here:
-		each.set_physics_process(true)
-	await hunt(300)
-	ok("and they stay out", not here.any(inside))
+	ok("the same walls are theirs again once they are back", walls().keys() == [_owner.id] and walls()[_owner.id]._root == stands, walls().keys())
 	clear()
 	_owner.say("ow_base", {"do": "gone"})
 	await settle()

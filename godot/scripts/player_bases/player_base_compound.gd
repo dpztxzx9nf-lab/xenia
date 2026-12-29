@@ -19,6 +19,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const DRAWN_NEAR := 190.0
 const LIGHTS_NEAR := 90.0
 const GATE_SLIDE := 0.7  # Seconds.
+const FOE_FOR := 45.0  # Seconds after the last blow that a raid is over, as raid_desk.gd counts it.
 const AIM_EVERY := 0.2
 const AIM_TURN := 4.0  # Radians a second.
 const SHOT_EVERY := 0.2  # As often as player_bases_manager.gd lets a turret hit.
@@ -53,6 +54,8 @@ var last_error := ""
 var wear: Dictionary = {}
 ## What infected have done to it that nobody has told its owner yet, on the game that runs them.
 var bites: Dictionary = {}
+## What lies in front of the broken vault for anybody to take: cash and scrap.
+var loose := Vector2i.ZERO
 var solids_only := false  # Nobody looks at it: the server.
 var trade: Node
 ## Those the owner has let into the clan: ClanPass uid -> name.
@@ -83,6 +86,8 @@ var _glowing := true
 var _door: Node3D
 var _door_open := 0.0
 var _home_lamp: OmniLight3D
+var _foe: Node3D  # Who raids the place.
+var _foe_for := 0.0
 var _lamps: Array[OmniLight3D] = []  # In the workshops, only in the dark.
 var _alarm_on := false
 var _alarm_clock := 0.0
@@ -159,6 +164,7 @@ func read_row(told: Dictionary) -> void:
 	stash_scrap = told["stash_scrap"]
 	crew = told["crew"]
 	wear = told["wear"]
+	loose = Vector2i(told["loose"][0], told["loose"][1])
 	_at = WorldNet.vec3(told["at"])
 	_yaw = told["yaw"]
 	_bays = told["bays"]
@@ -500,6 +506,18 @@ func _glow() -> void:
 			vis.visible = on
 
 
+## Somebody broke something here, so for a while the guns of this base look at them, and the alarm
+## goes until it is over.
+func raise_alarm(who: Node3D) -> void:
+	if solids_only:
+		return
+	if is_instance_valid(who):
+		_foe = who
+	_foe_for = FOE_FOR
+	if not _alarm_on:
+		show_alarm(true)
+
+
 ## The siren and the red light on the core. Whoever finds that a base is being raided calls it.
 func show_alarm(on: bool) -> void:
 	_alarm_on = on
@@ -507,6 +525,11 @@ func show_alarm(on: bool) -> void:
 
 
 func _sound_alarm(delta: float) -> void:
+	if _foe_for > 0.0:
+		_foe_for -= delta
+		if _foe_for <= 0.0:
+			_foe = null
+			show_alarm(false)
 	var lamp := _core.get_node_or_null(^"AlarmLamp") as OmniLight3D if is_instance_valid(_core) else null
 	if not _alarm_on or solids_only or not is_instance_valid(_core):
 		if lamp:
@@ -592,8 +615,18 @@ func stage_of(part: String) -> int:
 
 ## Whether a station stands here and is not broken.
 func works(kind: String) -> bool:
-	var i := _bay_with(kind)
-	return i >= 0 and stage_of("b%d" % i) < 2
+	for i in Catalog.BAYS:
+		if String(bay_of(i).get("kind", "")) == kind and stage_of("b%d" % i) < 2:
+			return true
+	return false
+
+
+## What a part takes before it breaks, in the hit points of the catalog. 0 if there is no such part.
+func part_hp(part: String) -> float:
+	if part.begins_with("w"):
+		return Catalog.tier_stat("walls", "hp", walls_tier)
+	var held := bay_of(int(part))
+	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
 
 
 ## How much there is to defend: every tier of everything.
@@ -631,6 +664,15 @@ func marks() -> Array[Mark]:
 		if not bay_of(i).is_empty() and stage_of("b%d" % i) < 2:
 			found.append(_marks[i])
 	return found
+
+
+func is_absent() -> bool:
+	return false
+
+
+## What a player here did to it. Nobody breaks what is their own.
+func struck(_part: String, _amount: float, _blow: StringName) -> void:
+	pass
 
 
 func take_bite(part: String, amount: float) -> void:
@@ -843,6 +885,8 @@ func _aim(delta: float, zombies: Variant) -> void:
 			continue
 		if look:
 			gun.target = _nearest(zombies, bay_spot(gun.bay), Catalog.tier_stat("turret", "range", gun.tier, 18.0))
+			if _foe_near(bay_spot(gun.bay), Catalog.tier_stat("turret", "range", gun.tier, 18.0)):
+				gun.target = _foe
 		var station := gun.head.get_parent() as Node3D
 		var yaw := Catalog.bay_turn(gun.bay) + PI
 		var tilt := 0.0
@@ -892,6 +936,12 @@ func _nearest(zombies: Variant, from: Vector3, reach: float) -> Node3D:
 				reach = gap
 				best = one
 	return best
+
+
+func _foe_near(from: Vector3, reach: float) -> bool:
+	if not is_instance_valid(_foe) or _foe.get("dying") == true or _foe.has_method("is_down") and _foe.is_down():
+		return false
+	return _zone.to_local(_foe.global_position).distance_to(from) < reach
 
 
 func _show_shot(gun: Gun) -> void:

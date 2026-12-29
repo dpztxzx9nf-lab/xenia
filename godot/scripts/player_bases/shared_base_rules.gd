@@ -15,7 +15,16 @@ const MOST_CASH := 1000000
 const REACH := 26.0
 const APART := 32.0  # Two bases closer than this would stand in each other.
 ## What somebody may ask of the owner.
-const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power"]
+const ASKS: Array[String] = ["join", "leave", "build", "gate", "put", "take", "mend", "power", "loot"]
+## Of what is in a vault, how much falls out for anybody to take once it is broken open.
+const SPILLS := 0.5
+## What a raider's hits do to walls and machines, in their hit points for one point of weapon damage,
+## and the most that one raider gets through in a second, whatever they carry.
+const PER_HIT := 1.6
+const PER_BLAST := 18.0
+const HITS := {"rate": 14.0, "most": 24.0}
+const BLASTS := {"rate": 20.0, "most": 160.0}
+const STRIKE_REACH := 200.0
 
 
 static func clean(raw: Variant) -> Dictionary:
@@ -43,21 +52,45 @@ static func clean(raw: Variant) -> Dictionary:
 			var worn := _whole(raw["wear"][part], 100)
 			if Catalog.is_part(part) and worn > 0:
 				wear[part] = worn
+	var cash := _whole(raw.get("stash_cash"), MOST_CASH)
+	var scrap := _whole(raw.get("stash_scrap"), MOST_CASH)
+	var told: Array = raw["loose"] if raw.get("loose") is Array and (raw["loose"] as Array).size() == 2 else [0, 0]
 	return {
-		"wear": wear,
+		"wear": wear, "loose": [_whole(told[0], cash), _whole(told[1], scrap)],
 		"uid": raw["uid"], "owner": ClanPass.clean_name(raw.get("owner")),
 		"clan": Terminal.clean_tag(raw["clan"]) if raw.get("clan") is String else "",
 		"shared": raw.get("shared") == true, "banner": raw.get("banner") == true, "gate_locked": raw.get("gate_locked") == true, "shut_down": raw.get("shut_down") == true,
 		"trim": _whole(raw.get("trim"), Catalog.TRIM.size() - 1), "accent": _whole(raw.get("accent"), Catalog.ACCENT.size() - 1),
 		"walls": _whole(raw.get("walls"), Catalog.max_tier("walls")),
 		"at": WorldNet.pack_vec3(at), "yaw": snappedf(float(raw["yaw"]), 0.001), "bays": bays, "crew": crew,
-		"stash_cash": _whole(raw.get("stash_cash"), MOST_CASH), "stash_scrap": _whole(raw.get("stash_scrap"), MOST_CASH),
+		"stash_cash": cash, "stash_scrap": scrap,
 	}
 
 
 ## The owner always, and the clan while the owner shares it.
 static func lets_in(row: Dictionary, uid: String) -> bool:
 	return uid != "" and (row.get("uid") == uid or row.get("shared") == true and (row.get("crew", {}) as Dictionary).has(uid))
+
+
+## Whether two people are in one clan, going by any of these bases.
+static func allied(bases: Array, one: String, other: String) -> bool:
+	return one != "" and other != "" and (one == other or bases.any(func(row: Dictionary) -> bool: return lets_in(row, one) and lets_in(row, other)))
+
+
+## There is nothing to raid in a base without a vault, so whoever has only begun is left in peace.
+static func raidable(row: Dictionary) -> bool:
+	return (row.get("bays", {}) as Dictionary).values().any(func(held: Dictionary) -> bool: return held["kind"] == "vault")
+
+
+## How much of what somebody says they did to a base counts. `purse` is theirs, and fills with time.
+static func allow(purse: Dictionary, amount: float, blast: bool, clock: float) -> float:
+	var plan: Dictionary = BLASTS if blast else HITS
+	var key := "blast" if blast else "hits"
+	var had: Array = purse.get(key, [plan["most"], clock])
+	var left := minf(float(had[0]) + (clock - float(had[1])) * float(plan["rate"]), plan["most"])
+	var given := clampf(amount * (PER_BLAST if blast else PER_HIT), 0.0, maxf(left, 0.0))
+	purse[key] = [left - given, clock]
+	return given
 
 
 static func bunk_of(row: Dictionary) -> Vector3:

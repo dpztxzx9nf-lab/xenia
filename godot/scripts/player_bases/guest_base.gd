@@ -9,6 +9,11 @@ var peer := 0
 var row: Dictionary = {}
 var _drawn := ""
 var _stood := Vector3.INF
+var _near := false  # Whether anybody here could see it. Only then is it built.
+var _blows := {}  # [part, whether it was a blast] -> how hard this player has hit it since that was last told.
+
+const BUILT_NEAR := 420.0
+const LET_GO := 520.0
 
 
 func setup(manager: Node, whose: int) -> void:
@@ -31,14 +36,60 @@ func follow(told: Dictionary) -> void:
 ## Two compounds cannot stand in each other, so one of them may have to wait.
 func stand(yes: bool) -> void:
 	_planted = yes
-	var look := "" if not yes else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays])
+	_near = _gap() < (LET_GO if _near else BUILT_NEAR)
+	var look := "" if not yes or not _near else JSON.stringify([clan_tag, banner, trim_i, accent_i, gate_locked, walls_tier, row["at"], _yaw, _bays])
 	if look == _drawn:
 		return
 	_drawn = look
-	_raise()
-	if yes and _stood != _at:
+	if look == "":
+		_clear_view()
+		_keep_bare(0.0)
+	else:
+		_raise()
+	if yes and _near and _stood != _at:
 		host.push_out(self)
-	_stood = _at if yes else Vector3.INF
+	_stood = _at if yes and _near else Vector3.INF
+
+
+func _gap() -> float:
+	return _zone.to_local(_player.global_position).distance_to(_at) if _player and _zone else 0.0
+
+
+## There may be hundreds in the world, so they are put up as somebody gets near.
+func mind_distance() -> void:
+	if _planted and (_gap() < (LET_GO if _near else BUILT_NEAR)) != _near:
+		stand(true)
+
+
+## Whether its owner has left the world. The server has the say in it then.
+func is_absent() -> bool:
+	return peer < 0
+
+
+func struck(part: String, amount: float, blow: StringName) -> void:
+	if lets_me_in() or _player.dying or _player.in_match:
+		return
+	if not Rules.raidable(row):
+		host.say_nothing_to_raid(self)
+		return
+	var key := [part, 1 if blow == &"blast" else 0]
+	_blows[key] = float(_blows.get(key, 0.0)) + amount
+	raise_alarm(_player)
+
+
+func send_blows() -> void:
+	if _blows.is_empty():
+		return
+	var rows: Array = []
+	for key: Array in _blows:
+		rows.append([key[0], snappedf(_blows[key], 0.01), key[1]])
+	_blows.clear()
+	host._send_to(peer, {"do": "strike", "rows": rows.slice(0, 12), "k": ClanPass.secret()})
+
+
+## What fell out of the broken vault, for whoever is quick.
+func loot() -> void:
+	host.ask(peer, "loot", {})
 
 
 func lets_me_in() -> bool:

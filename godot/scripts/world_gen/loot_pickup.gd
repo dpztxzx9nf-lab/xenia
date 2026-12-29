@@ -7,6 +7,7 @@ const Drops := preload("res://scripts/zrounds_drops.gd")
 const Display := preload("res://scripts/weapon_display.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
+const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
 enum Kind { WEAPON, AMMO, ARMOR, MEDKIT }
 
@@ -44,6 +45,7 @@ var refused := false
 var _model: Node3D
 var _ring: MeshInstance3D
 var _beam: Node3D
+var _light: Node3D  # Behind a weapon, in the colour of its rarity.
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _facing := 0.0
@@ -67,6 +69,10 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	position = from
 	if kind == Kind.WEAPON:
 		_model = _gun(gun)
+		Glow.dress(_model, rarity)
+		var size := Display.bounds(_model, Transform3D.IDENTITY).size
+		_light = Glow.light(rarity, maxf(size.x, size.y))
+		add_child(_light)
 	else:
 		var shown := MeshInstance3D.new()
 		shown.mesh = mesh_of(kind)
@@ -83,9 +89,10 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.position.y = -drop + 0.05
 	_ring.scale = Vector3.ONE * 0.01
+	_ring.visible = kind != Kind.WEAPON  # The light of its rarity lies there.
 	add_child(_ring)
 	_beam = Beam.new()
-	_beam.setup(rarity, drop + CLEAR)
+	_beam.setup(rarity, drop + (0.0 if kind == Kind.WEAPON else CLEAR))
 	_beam.position.y = -drop
 	add_child(_beam)
 	_pose()
@@ -127,6 +134,8 @@ func leave() -> void:
 	var going := create_tween().set_parallel()
 	going.tween_property(_model, "scale", Vector3.ONE * 0.01, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
 	going.tween_property(_ring, "scale", Vector3.ONE * 0.01, 0.16)
+	if _light:
+		going.tween_property(_light, "scale", Vector3.ONE * 0.01, 0.16)
 	if _beam:
 		going.tween_property(_beam, "scale", Vector3.ONE * 0.01, 0.16)
 	going.chain().tween_callback(queue_free)
@@ -145,6 +154,8 @@ func _pose() -> void:
 		return
 	var settled := smoothstep(POP_TIME, POP_TIME + 0.4, age)
 	_model.position.y = 0.055 * sin(age * 2.3) * settled
+	if _light:
+		_light.position.y = _model.position.y
 	_model.rotation.y = _facing + (age - SHOWN_AT) * 1.1 - (1.0 - part) * 5.0
 	_model.scale = Vector3.ONE * lerpf(0.3, 1.0, minf(part * 1.6, 1.0))
 	_ring.scale = Vector3.ONE * maxf(settled * (1.0 + 0.05 * sin(age * 3.1)), 0.01)

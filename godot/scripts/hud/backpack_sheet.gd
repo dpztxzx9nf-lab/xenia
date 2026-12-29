@@ -519,8 +519,15 @@ func _draw_cell(i: int) -> void:
 		Glass.fill(_face, box, Glass.INK, 15.0)
 		Glass.fill(_face, box.grow(-2.0), Color(0.2, 0.19, 0.225), 13.0)
 	Glass.fill(_face, box, Glass.CELL_EMPTY if item.is_empty() else (Glass.CELL_ON if chosen or held else Glass.CELL), 15.0)
+	# A weapon's cell is filled with the colour of its rarity, brightest behind its picture.
+	if item.get("id", "") == "weapon":
+		var tier := int(item.get("rarity", 0))
+		var colour := Rarity.color_of(tier)
+		var strong := (0.78 if chosen or held else 0.6) * (1.0 if tier > 0 else 0.45)
+		Glass.shine(_face, box.grow(-2.0) if chosen else box, Color(colour, strong), 13.0 if chosen else 15.0)
+		Glass.halo(_face, box.grow_individual(-box.size.x * 0.1, 0.0, -box.size.x * 0.1, 0.0), Color(colour, strong * 0.5))
 	if _cells[i]["kind"] != Kind.PACK:
-		Glass.write(_face, box.position + Vector2(9, 19), str(int(_cells[i]["index"]) + 1), 15, Glass.GOLD if held else Glass.SOFT, 0.0, 700, false)
+		Glass.write(_face, box.position + Vector2(9, 19), str(int(_cells[i]["index"]) + 1), 15, (Glass.INK if item.get("id", "") == "weapon" else Glass.GOLD) if held else Glass.SOFT, 0.0, 700, false)
 	if item.is_empty():
 		return
 	var lifted := _dragging and i == _grab
@@ -532,9 +539,6 @@ func _draw_cell(i: int) -> void:
 		_face.draw_texture_rect(shown, Glass.fitted(shown, room), false, Color(1.4, 1.4, 1.4, 0.3 if lifted else 1.0) if item["id"] == "weapon" else Color(1, 1, 1, 0.3 if lifted else 1.0))
 	else:
 		Glass.write(_face, box.get_center() + Vector2(0, 5), bag.short_name(item), 13, Glass.INK, 0.5, 600, false)
-	var tier := int(item.get("rarity", 0)) if item["id"] == "weapon" else 0
-	if tier > 0:
-		_face.draw_circle(box.position + Vector2(box.size.x - 13.0, 13.0), 4.4, Rarity.color_of(tier), true, -1.0, true)
 	Glass.write(_face, box.end - Vector2(9, 9), _count_of(i, item), 17, Glass.INK, 1.0, 700)
 
 

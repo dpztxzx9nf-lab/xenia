@@ -1,13 +1,18 @@
 extends Node3D
-## A distant distress flare over a POI or road: a tall sky streak, a crackle, and a small
-## stash or zombie cluster worth walking toward. One flare lives at a time.
+## A distant distress flare over a POI or road: a burning star that sinks
+## under its own parachute, a crackle, a smoking canister on the ground, and a small stash or zombie cluster worth walking toward. One flare lives at a time.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
+const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.gd")
+const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const LIFE := 70.0
+const STAR_FROM := 128.0  # Metres up when it is fired,
+const STAR_TO := 74.0  # and when it burns out.
+const SIGNAL_AT := Vector3(1.7, 0, 0.7)  # From the stash, so the smoke is never around it.
 const LURE_RADIUS := 74.0
 const GUARDS := 3
 const TOUGHNESS := {0: 3.0, 1: 2.4}
@@ -23,9 +28,10 @@ var guards: Array[CharacterBody3D] = []
 
 var _zone: Node3D
 var _sky: MeshInstance3D
-var _ember: MeshInstance3D
+var _signal: SignalSmoke
 var _stash: Node3D
 var _light: OmniLight3D
+var _whole := LIFE
 var _blink := 0.0
 var _crackle := 0.0
 var _lure_id := 0
@@ -53,19 +59,24 @@ func raise(seconds := LIFE, pack := false) -> void:
 	stash_open = false
 	kind = "cluster" if pack else "stash"
 	life_left = seconds
-	_sky = Meshes.sky_flare(124.0, Meshes.NIGHT_FLARE if pack else Meshes.SKY_AMBER)
-	_sky.position = site
+	var tint := Meshes.NIGHT_FLARE if pack else Meshes.SKY_AMBER
+	_sky = Meshes.sky_star(tint)
 	add_child(_sky)
-	_ember = Meshes.night_flare()
-	_ember.position = site + Vector3(0, 0.55, 0)
-	add_child(_ember)
 	_light = OmniLight3D.new()
-	_light.light_color = Meshes.NIGHT_FLARE if pack else Meshes.SKY_AMBER
-	_light.omni_range = 48.0
-	_light.light_energy = 6.4
+	_light.light_color = tint
+	_light.omni_range = 150.0
+	_light.omni_attenuation = 0.6
+	_light.light_energy = 3.0
 	_light.shadow_enabled = false
-	_light.position = site + Vector3(0, 8.0, 0)
-	add_child(_light)
+	_sky.add_child(_light)
+	_signal = SignalSmoke.new()
+	_signal.name = "Smoke"
+	_signal.setup(tint.lerp(Color.WHITE, 0.12), 46.0, 2.2)
+	var foot := site + SIGNAL_AT
+	foot.y = Places.height_at(foot.x, foot.z)
+	_signal.position = foot
+	add_child(_signal)
+	_hang(seconds)
 	if pack:
 		_raise_cluster()
 	else:
@@ -80,12 +91,9 @@ func tick(delta: float) -> void:
 	life_left = maxf(0.0, life_left - delta)
 	_blink += delta
 	_crackle -= delta
-	if _sky:
-		_sky.visible = fmod(_blink, 0.62) < 0.46
-	if _ember:
-		_ember.visible = fmod(_blink, 0.34) < 0.22
-	if _light:
-		_light.light_energy = 7.0 if fmod(_blink, 0.62) < 0.46 else 1.1
+	_hang(_whole)
+	_signal.set_night(WorldStimuli.darkness > 0.45)
+	_signal.tick(delta)
 	if _crackle <= 0.0:
 		_crackle = 2.4
 		_play("crackle", -11.0)
@@ -102,14 +110,21 @@ func open_stash() -> bool:
 	if not live or stash_open or kind != "stash":
 		return false
 	stash_open = true
-	if _stash:
-		var lid := _stash.get_node_or_null("Lid") as MeshInstance3D
-		if lid:
-			lid.rotation.x = deg_to_rad(-108.0)
-			lid.position += Vector3(0, 0.12, -0.28)
+	Meshes.open_lid(_stash)
 	_play("latch", -7.0)
 	WorldStimuli.sound(WorldStimuli.Kind.TOOLS, stash_scene(), 14.0, self)
 	return true
+
+
+## Where the star is by now. It burns unevenly, and dies down in the last few seconds.
+func _hang(whole: float) -> void:
+	_whole = maxf(whole, 0.1)
+	var gone := 1.0 - life_left / _whole
+	_sky.position = site + Vector3(-9.0 + 20.0 * gone + sin(_blink * 0.5) * 1.5, lerpf(STAR_FROM, STAR_TO, gone), cos(_blink * 0.4) * 1.5)
+	var burn := (0.92 if HUD_PREFS.reduced_flashes() else 0.9 + 0.1 * sin(_blink * 17.0)) * clampf(life_left / 4.0, 0.0, 1.0)
+	# By day it is the star that shows, by night what it lights up.
+	_light.light_energy = burn * lerpf(0.0, 3.2, clampf(WorldStimuli.darkness * 1.6, 0.0, 1.0))
+	(_sky.get_node("Halo") as MeshInstance3D).set_instance_shader_parameter(&"power", burn)
 
 
 func stash_scene() -> Vector3:
@@ -126,8 +141,8 @@ func glow_energy() -> float:
 	var most := 0.0
 	if _sky and _sky.material_override is StandardMaterial3D:
 		most = maxf(most, (_sky.material_override as StandardMaterial3D).emission_energy_multiplier)
-	if _ember and _ember.material_override is StandardMaterial3D:
-		most = maxf(most, (_ember.material_override as StandardMaterial3D).emission_energy_multiplier)
+	if _signal:
+		most = maxf(most, _signal.glow_energy())
 	return most
 
 
@@ -152,7 +167,7 @@ func clear() -> void:
 		remove_child(child)
 		child.free()
 	_sky = null
-	_ember = null
+	_signal = null
 	_stash = null
 	_light = null
 	guards.clear()
@@ -166,9 +181,9 @@ func _raise_stash() -> void:
 	body.name = "StashSolid"
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()
-	block.size = Vector3(1.4, 1.05, 1.12)
+	block.size = Meshes.CRATE_SIZE
 	shape.shape = block
-	shape.position = site + Vector3(0, 0.52, 0)
+	shape.position = site + Vector3(0, block.size.y * 0.5, 0)
 	body.add_child(shape)
 	add_child(body)
 

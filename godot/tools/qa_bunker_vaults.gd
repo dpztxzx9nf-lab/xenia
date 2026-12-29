@@ -235,6 +235,7 @@ func _check_power() -> void:
 	var panel := Vector3(Rules.PANEL.x, -D, 33.6)
 	stand(i, panel)
 	await ticks(5)
+	await look_for("NO POWER")
 	ok("without power the panel only says what it needs", "NO POWER" in b.hud.offered() and "3 more breakers" in b.hud.offered(), b.hud.offered())
 	await press()
 	ok("and pressing it does nothing", b.rules.rows[i]["phase"] == Rules.Phase.DARK)
@@ -245,6 +246,7 @@ func _check_power() -> void:
 		await ticks(5)
 		var rest := b.views[i].lever_angle(k)
 		var red := b.views[i].pilot_glow(k)
+		await look_for("Flip breaker")
 		ok("breaker %d offers the key" % (k + 1), "Flip breaker %d of 3" % (k + 1) in b.hud.offered(), b.hud.offered())
 		await press()
 		ok("breaker %d is heard: a clunk and a hum" % (k + 1), b.rules.flipped(i, k) and sounded(WorldStimuli.Kind.BREAKER) and sounded(WorldStimuli.Kind.HUM))
@@ -362,6 +364,7 @@ func _check_breach() -> void:
 		b.rules._flip(i, k)
 	WorldStimuli.reset()
 	await ticks(5)
+	await look_for("Start the vault breach")
 	ok("with power the panel offers the breach", "Start the vault breach" in b.hud.offered(), b.hud.offered())
 	await press()
 	ok("the key starts it", b.rules.rows[i]["phase"] == Rules.Phase.BREACHING, b.rules.status(i))
@@ -374,6 +377,7 @@ func _check_breach() -> void:
 		await get_tree().process_frame
 		seen.append(b.views[i].beacon_energy())
 	ok("the amber beacon turns and beats", b.views[i]._beacon_light.rotation.y > yaw and seen.max() > 1.0 and b.views[i]._beacon_light.light_color.is_equal_approx(View.AMBER))
+	await look_for("LOCKED")
 	ok("the door holds until then", b.views[i].door_gap() == 0.0 and "LOCKED" in b.hud.offered(), b.hud.offered())
 	ok("infected are called in up above", await until(func() -> bool: return p._zombies.size() >= 3, 4.0), p._zombies.size())
 	var first := INF
@@ -402,6 +406,7 @@ func _check_breach() -> void:
 	ok("walks in through the vault door", at(i).z > 41.0 and absf(at(i).y + D) < 0.08, at(i))
 	await ticks(10)
 	var best: Dictionary = rows.filter(func(row: Dictionary) -> bool: return row["tier"] == tiers.max() and row["crate"].position.distance_to(here()) < 2.2)[0]
+	await look_for("Open the vault crate")
 	ok("the crate says what it holds", "Open the vault crate" in b.hud.offered() and "weapon" in b.hud.offered_detail(), [b.hud.offered(), b.hud.offered_detail()])
 	await press()
 	var guns: Array = p.loot.loose.filter(func(one: Variant) -> bool: return is_instance_valid(one) and one.kind == Pickup.Kind.WEAPON and Sites.inside(one.position) == i)
@@ -410,16 +415,19 @@ func _check_breach() -> void:
 	stand(i, Sites.into(i, guns[0].position) * Vector3(1, 0, 1) + Vector3(0, -D, -0.9))
 	await ticks(5)
 	var gun: String = guns[0].weapon
+	await turn_to(guns[0])
 	await press()
 	ok("which can be taken", p.player.weapon == gun, [p.player.weapon, gun])
 	var scrap: int = p.trading.scrap
 	stand(i, b.armory.STRONGBOX + Vector3(-1.3, 0, 0), Vector3.RIGHT)
 	await ticks(5)
+	await look_for("strongbox")
 	ok("the strongbox offers the key", "strongbox" in b.hud.offered(), b.hud.offered())
 	await press()
 	ok("and pays in scrap, once", p.trading.scrap - scrap >= 60 and b.armory.boxes[0]["taken"], p.trading.scrap - scrap)
 	stand(i, b.armory.LOCKER + Vector3(1.3, 0, 0), Vector3.LEFT)
 	await ticks(5)
+	await look_for("Open Stash Locker")
 	ok("the stash locker down here has power", "Open Stash Locker" in p.stash.offered(), p.stash.offered())
 	# Given up on.
 	start_over(4)
@@ -452,6 +460,7 @@ func _check_reset() -> void:
 	stand(i, Vector3(0, 0, -1.6))
 	await until(func() -> bool: return b.rules.rows[i]["phase"] == Rules.Phase.COOLDOWN, 1.0)
 	await ticks(3)
+	await look_for("SEALED")
 	ok("once they are out it seals", b.rules.rows[i]["phase"] == Rules.Phase.COOLDOWN and "RESETS IN" in b.rules.status(i) and "SEALED" in b.hud.offered(), [b.rules.status(i), b.hud.offered()])
 	ok("and what was left is gone", had == 5 and b.armory.count(i) == 0, had)
 	await until(func() -> bool: return b.views[i].door_gap() == 0.0 and b.views[i].hatch_gap() == 0.0, 1.9)

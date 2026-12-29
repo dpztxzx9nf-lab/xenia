@@ -19,6 +19,7 @@ extends Node3D
 ## Somebody took or gave up a base, or threw a breaker. `markers` has it.
 signal changed
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
@@ -72,6 +73,8 @@ const SAID_EVERY := 4.0
 ## Where the claims are kept. A check points this somewhere else before the world is made.
 static var save_path := SAVE
 
+var _parts: Array = []  # What asks for the key by itself.
+var _own := Aim.Asker.new(_tick_own, func() -> String: return prompt.offered())
 var bases: Array[Dictionary] = []
 var hud: Hud
 var prompt: LootHud
@@ -399,25 +402,31 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			terminal.close()
 		free = false
 		pressed = false
-	var busy := stash.ui_open() or benches.ui_open() or foundry.ui_open() or (garage != null and garage.ui_open()) or (clean_power != null and clean_power.ui_open()) or (fortifications != null and fortifications.ui_open()) or (dressing != null and dressing.ui_open())
-	var near := _nearest() if free and not busy else [&"", -1]
-	var what: StringName = near[0]
-	var i: int = near[1]
-	# These two know their own prompts. Only ever one of them is asked.
-	stash.tick(stash.ui_open() or what == &"stash", key, pressed)
-	benches.tick(benches.ui_open() or what == &"bench", key, pressed)
-	if garage:
-		garage.tick(garage.ui_open() or (free and not busy and what == &""), key, pressed)
-	if clean_power:
-		clean_power.tick(clean_power.ui_open() or what == &"panel", key, pressed)
-	foundry.tick(i if what == &"foundry" else -1, key, pressed)
-	if fortifications:
-		var fort_free := free and not busy and what == &"" and foundry.offered() == "" and (garage == null or garage.offered() == "") and (dressing == null or dressing.offered() == "")
-		fortifications.tick(fort_free, key, pressed)
-	if dressing:
-		var dress_free := free and not busy and what == &"" and stash.offered() == "" and benches.offered() == "" and foundry.offered() == "" and (clean_power == null or clean_power.offered() == "") and (garage == null or garage.offered() == "") and (fortifications == null or fortifications.offered() == "")
-		dressing.tick(dress_free or dressing.ui_open(), key, pressed)
-	match what:
+	if _parts.is_empty():
+		_parts = [stash, benches, garage, clean_power, foundry, fortifications, dressing].filter(is_instance_valid)
+	# They stand close together. Each knows its own prompt, and only the one aimed at is asked.
+	if _parts.any(_open):
+		for part: Node in _parts:
+			part.tick(_open(part), key, pressed)
+		prompt.offer("", "")
+		return
+	Aim.choose(_parts + [_own], free, key, pressed)
+
+
+static func _open(part: Node) -> bool:
+	return part.has_method("ui_open") and part.ui_open()
+
+
+## The breaker and the terminal.
+func _tick_own(free: bool, key: String, pressed: bool) -> void:
+	var look := Aim.new(_player)
+	if free:
+		for i in bases.size():
+			look.thing([&"breaker", i], bases[i]["breaker"])
+			look.thing([&"terminal", i], bases[i]["terminal"])
+	var found: Array = look.take() if look.best != null else [&"", -1]
+	var i: int = found[1]
+	match found[0]:
 		&"breaker":
 			if not claimed(i):
 				prompt.offer(key, "Breaker locked. Claim the base at the terminal", Pins.CLAN)
@@ -426,8 +435,6 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				toggle_power(i)
 				prompt.offer("", "")
-		&"panel":
-			prompt.offer("", "")
 		&"terminal":
 			if claimed(i) and not is_mine(i):
 				prompt.offer(key, "Held by [%s]" % bases[i]["tag"], Look.TINTS[bases[i]["tint"]])
@@ -437,27 +444,14 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				terminal.open_for(i, bases[i]["name"], bases[i]["tag"], bases[i]["tint"], claimed(i))
 				prompt.offer("", "")
 		_:
-			if (garage == null or garage.offered() == "") and (fortifications == null or fortifications.offered() == "") and (dressing == null or dressing.offered() == ""):
-				prompt.offer("", "")
+			prompt.offer("", "")
 
 
-## The one thing in reach that the key is for: [what, base]. They stand two metres apart, so
-## whichever is nearest is the one meant.
-func _nearest() -> Array:
+## The player stands at a terminal, whatever they look at.
+func by_terminal() -> bool:
 	var spot := to_local(_player.global_position)
 	var i := base_at(spot)
-	if i < 0:
-		return [&"", -1]
-	var here: Vector3 = (bases[i]["frame"] as Transform3D).affine_inverse() * spot
-	var best := &""
-	var gap := REACH
-	for row: Array in [[&"breaker", Sites.BREAKER], [&"terminal", Sites.TERMINAL], [&"stash", Sites.STASH], [&"bench", Sites.BENCH], [&"panel", Sites.PANEL], [&"foundry", Foundry.FRONT]]:
-		var at: Vector3 = row[1]
-		var far := Vector2(here.x - at.x, here.z - at.z).length()
-		if far < gap and absf(here.y - at.y) < 1.8:
-			gap = far
-			best = row[0]
-	return [best, i]
+	return i >= 0 and spot.distance_to(spot_of(i, Sites.TERMINAL)) < REACH
 
 
 # Every frame

@@ -101,6 +101,7 @@ func _check_doors() -> void:
 	ok("the key opens it", door.state == Door.State.OPEN and door.swung() > 1.4, door.swung())
 	ok("and the way is clear", meets(door, Vector3(0, 1, 1), Vector3(0, 1, -1)) != door)
 	await stand(door, 0.0, 1.3)
+	await look_for("Close Door")
 	await press()
 	await ticks(35)
 	ok("the key shuts it again", door.state == Door.State.SHUT and meets(door, Vector3(0, 1, 1), Vector3(0, 1, -1)) == door)
@@ -117,6 +118,7 @@ func _check_doors() -> void:
 		return
 	await stand(shut, 0.0, 1.4)
 	ok("boards stop a body", shut.sealed and shut.collision_layer == 1 and meets(shut, Vector3(0, 1, 1), Vector3(0, 1, -1)) == shut)
+	await look_for("Pry")
 	ok("and the key offers to pry them", n.offered().contains("Pry") or n.offered().contains("Welded") or n.offered().contains("Boarded"), n.offered())
 	await press()
 	await ticks(4)
@@ -178,6 +180,7 @@ func _check_ladder() -> void:
 	await ticks(14)
 	face((-ladder.global_basis.z).slide(Vector3.UP))
 	await ticks(4)
+	await look_for("] Climb Ladder")
 	ok("the ladder offers a climb", marks.offered().ends_with("] Climb Ladder"), marks.offered())
 	await press()
 	ok("the key takes hold", p.player.traversal == ladder, p.player.traversal)
@@ -238,6 +241,7 @@ func _check_pump() -> void:
 	p.player.global_position = props.to_global(station.position + Basis(Vector3.UP, station.yaw) * Vector3(0.0, 0.3, -1.3))
 	p.player.velocity = Vector3.ZERO
 	await ticks(10)
+	await look_for("] Refuel & Repair Vehicle")
 	ok("a vehicle by the pump is offered a fill", props.hud.offered().ends_with("] Refuel & Repair Vehicle"), props.hud.offered())
 	await press()
 	var started: float = car.fuel
@@ -253,6 +257,7 @@ func _check_pump() -> void:
 	p.player.global_position = props.to_global(station.position + Basis(Vector3.UP, station.yaw) * Vector3(0.0, 0.3, -1.3))
 	p.player.velocity = Vector3.ZERO
 	await until(func() -> bool: return props.hud.offered().ends_with("] Fill Fuel Can"), 2.0)
+	await look_for("] Fill Fuel Can")
 	ok("a pump offers to fill a can", props.hud.offered().ends_with("] Fill Fuel Can"), props.hud.offered())
 	await press()
 	await until(func() -> bool: return p.logistics.pack.count("fuel_can") > 0 and not props._filling, 4.0)

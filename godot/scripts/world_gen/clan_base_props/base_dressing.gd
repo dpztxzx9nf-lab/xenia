@@ -5,6 +5,7 @@ extends Node3D
 ## are kept with the clan base save. Milestone unlocks live in their own cosmetics file so the
 ## skin gallery can read them in the lobby as well as in the yard.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const RackLook := preload("res://scripts/world_gen/clan_base_props/rack_mesh.gd")
 const FlagLook := preload("res://scripts/world_gen/clan_base_props/flag_mesh.gd")
@@ -24,8 +25,6 @@ const TROPHY := Vector3(4.15, Sites.FLOOR, -1.35)
 const FLAG := Vector3(2.35, 0.0, 8.55)
 const WALL_A := Vector3(-3.4, Sites.FLOOR, -0.42)
 const WALL_B := Vector3(3.4, Sites.FLOOR, -0.42)
-const REACH := 1.9
-const SLOT_REACH := 1.15
 const SCAN_EVERY := 0.25
 
 var clan: Node3D
@@ -37,7 +36,7 @@ var rows: Array[Dictionary] = []
 var _player: CharacterBody3D
 var _seconds := 0.0
 var _scan_wait := 0.0
-var _took := false
+var _took := -9  # The frame of the last press that a screen used up.
 
 
 func setup(bases: Node3D, player: CharacterBody3D) -> void:
@@ -70,14 +69,13 @@ func offered() -> String:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	if _took:
-		_took = false
+	if Engine.get_process_frames() - _took < 2:
 		pressed = false
 	if hud.is_open():
 		prompt.offer("", "")
 		if pressed:
 			hud.close()
-			_took = true
+			_took = Engine.get_process_frames()
 		return
 	if not free:
 		prompt.offer("", "")
@@ -106,7 +104,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 				var row: Dictionary = rows[i]
 				hud.open_for(i, clan.bases[i]["name"], String(row["emblem"]), int(row["primary"]), int(row["secondary"]))
 				prompt.offer("", "")
-				_took = true
+				_took = Engine.get_process_frames()
 		&"trophy":
 			_offer_trophy(key, pressed)
 		_:
@@ -484,40 +482,19 @@ func _on_flag(i: int, emblem: String, primary: int, secondary: int) -> void:
 
 
 func _nearest() -> Array:
-	var spot := clan.to_local(_player.global_position)
-	var i: int = clan.base_at(spot)
-	if i < 0:
-		return [&"", -1, -1]
-	var here: Vector3 = (clan.bases[i]["frame"] as Transform3D).affine_inverse() * spot
-	var best := &""
-	var gap := REACH
-	var slot := -1
-	for pair: Array in [[&"kit", KIT], [&"flag", FLAG], [&"trophy", TROPHY], [&"rack", RACK]]:
-		var at: Vector3 = pair[1]
-		var far := Vector2(here.x - at.x, here.z - at.z).length()
-		if far < gap and absf(here.y - at.y) < 1.8:
-			gap = far
-			best = pair[0]
-	if best == &"rack":
-		slot = _nearest_slot(i, here)
-	return [best, i, slot]
-
-
-func _nearest_slot(i: int, here: Vector3) -> int:
-	var kind := String(rows[i]["kind"])
-	var origin := RACK
-	if RackLook.wall(kind):
-		origin.x = 4.72
-	var best := 0
-	var gap := 99.0
-	for s in RackLook.SLOTS:
-		var local := RackLook.slot_at(kind, s)
-		var at := origin + Vector3(-local.z, local.y, local.x)  # rack yaw -90 deg
-		var far := Vector2(here.x - at.x, here.z - at.z).length()
-		if far < gap:
-			gap = far
-			best = s
-	return best
+	var look := Aim.new(_player)
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		look.thing([&"kit", i, -1], row["kit"])
+		look.thing([&"trophy", i, -1], row["trophy"])
+		var pole: Node3D = row["flag"]
+		look.area([&"flag", i, -1], pole.global_transform, AABB(Vector3(-0.25, 0.0, -0.25), Vector3(0.5, 2.8, 0.5)), Aim.REACH, pole)
+		var rack: Variant = row["rack"]
+		if is_instance_valid(rack):
+			for s in RackLook.SLOTS:
+				look.area([&"rack", i, s], rack.global_transform, AABB(RackLook.slot_at(String(row["kind"]), s) - Vector3(0.24, 1.2, 0.2), Vector3(0.48, 1.4, 0.4)), Aim.REACH, rack)
+	var found: Variant = look.take()
+	return found if found != null else [&"", -1, -1]
 
 
 func _can_use(i: int) -> bool:

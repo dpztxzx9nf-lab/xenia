@@ -6,6 +6,7 @@ extends Node3D
 ## reads as used from a distance. Weapons keep the rarity they were found with. The stash
 ## lives in user://xenia_stash.json, scoped to the signed-in name when there is one.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -13,7 +14,6 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const REACH := 2.5
 const SLOTS := 8
 const OPEN_ANGLE := deg_to_rad(102.0)
 const OPEN_TIME := 0.42
@@ -364,19 +364,11 @@ func _powered(locker: Dictionary) -> bool:
 
 
 func _near() -> Dictionary:
-	if _player == null:
-		return {}
-	var here := to_local(_player.global_position)
-	var best: Dictionary = {}
-	var best_gap := REACH
+	var look := Aim.new(_player)
 	for locker in lockers:
-		if absf(locker["node"].position.y - here.y) > 1.8:
-			continue
-		var gap := Vector2(locker["node"].position.x - here.x, locker["node"].position.z - here.z).length()
-		if gap < best_gap:
-			best_gap = gap
-			best = locker
-	return best
+		look.thing(locker, locker["node"])
+	var found: Variant = look.take()
+	return found if found != null else {}
 
 
 func _raise(index: int, row: Array) -> Dictionary:

@@ -259,6 +259,7 @@ func _check_boxes() -> void:
 			# Tills and lockers that others look after may be just as near.
 			for till in p.trading.registers:
 				till.looted = true
+			await turn_to(box)
 			ok("%s: the key is for it" % box.title(), ("Search " + box.title()) in i.offered(), [i.offered(), p.no_fake.offered(), p._prompt.text])
 			var before := _stores()
 			await press()
@@ -307,6 +308,7 @@ func _check_lights() -> void:
 	await enter(room, Vector3(1.3, 0, 2.7), Vector3(1.3, 0, 3.7))
 	await ticks(120)
 	ok("the diner starts dark", not circuit.on and circuit.fixtures.all(func(one: Room.Fixture) -> bool: return one.shining() == 0.0))
+	await look_for("Turn Light On")
 	ok("a switch beside the door wins over the door", "Turn Light On" in i.offered() and p.no_fake.offered() == "", [i.offered(), p.no_fake.offered()])
 	WorldStimuli.reset()
 	_dark()
@@ -315,6 +317,7 @@ func _check_lights() -> void:
 	await press()
 	await frames(20)
 	ok("the key lights it", circuit.on and circuit.is_lit() and circuit.fixtures.any(func(one: Room.Fixture) -> bool: return one.shining() > 0.5))
+	await look_for("Turn Light Off")
 	ok("and says how to turn it off", "Turn Light Off" in i.offered(), i.offered())
 	_dark()
 	circuit.tell()
@@ -495,6 +498,7 @@ func _check_stairs() -> void:
 		ok("%s: each floor knows its windows" % house.title, blocked.is_empty(), blocked)
 	var house: Building = i.buildings[0]
 	await enter(house.room, Vector3(-4.2, 3.36, -3.74), Vector3(-5, 3.36, -3.74))
+	await look_for("Climb Ladder")
 	ok("the roof ladder is on offer from the landing", "Climb Ladder" in i.offered(), i.offered())
 	await press()
 	Input.action_press("move_forward")

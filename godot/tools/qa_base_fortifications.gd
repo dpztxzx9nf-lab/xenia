@@ -111,6 +111,7 @@ func _check_walls() -> void:
 	p.trading.scrap = 400
 	var wall := f.wall_of(HERE, WALL)
 	await stand(HERE, Slots.WALLS[0]["at"] + Vector3(0, 0.1, -1.1))
+	await look_for("Timber Palings")
 	ok("the empty slot offers timber palings", c.offered().contains("Timber Palings") or f.offered().contains("Timber Palings"), [c.offered(), f.offered()])
 	await press_interact()
 	ok("tier 1 spends Scrap and raises timber", wall.tier == 1 and wall.solid() and p.trading.scrap == 400 - Forts.WALL_COST[0], [wall.tier, p.trading.scrap])
@@ -124,6 +125,7 @@ func _check_walls() -> void:
 func _check_gate() -> void:
 	var gate := f.gate_of(HERE)
 	await stand(HERE, Slots.GATE + Vector3(0, 0.1, -1.3))
+	await look_for("Close Gate")
 	ok("the open gate offers to close", f.offered().contains("Close Gate") or c.offered().contains("Close Gate"), [c.offered(), f.offered()])
 	await press_interact()
 	await both(20)
@@ -166,8 +168,9 @@ func _check_wire() -> void:
 func _check_tower() -> void:
 	var tower := f.tower_of(HERE)
 	hour(23.0)
-	await stand(HERE, Slots.TOWER + Forts.Tower.SWITCH + Vector3(0, 0.1, 0))
+	await stand(HERE, Slots.TOWER + Forts.Tower.SWITCH_BOX.get_center() + Vector3(0, 0.1, 0))
 	ok("the floodlight starts off", not tower.lit and tower.glow() == 0.0)
+	await look_for("Floodlight: On")
 	ok("its switch is on offer", p.clan_bases.offered().ends_with("Floodlight: On"), p.clan_bases.offered())
 	await press_interact()
 	tower.report()
@@ -181,6 +184,7 @@ func _check_tower() -> void:
 	p._snap_footing()
 	await both(3)
 	ok("the watchtower ladder is in reach", ladder.gap_to(p.player) < INF, ladder.gap_to(p.player))
+	await look_for("Climb Ladder")
 	ok("and is what the key is for there, not the floodlight", p.landmarks.offered().ends_with("Climb Ladder") and p.clan_bases.offered() == "", [p.landmarks.offered(), p.clan_bases.offered()])
 	await press_interact()
 	ok("so the key climbs and leaves the light alone", p.player.traversal == ladder and tower.lit)
@@ -206,6 +210,7 @@ func _check_siege() -> void:
 	ok("the breach opens a hole bodies can walk through", not wall.solid() and wall.collision_layer == 0)
 	p.trading.scrap = 40
 	await stand(HERE, Slots.WALLS[0]["at"] + Vector3(0, 0.1, -1.1))
+	await look_for("Repair")
 	ok("a breached wall offers repair", f.offered().contains("Repair") or c.offered().contains("Repair"), [c.offered(), f.offered()])
 	await press_interact()
 	if wall.hp < wall.max_hp:

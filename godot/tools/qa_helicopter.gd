@@ -151,6 +151,7 @@ func _check_parked(id: String) -> void:
 	room.transform = Transform3D(Basis.IDENTITY, craft.global_position + Vector3.UP * 2.2)
 	room.exclude = [craft.get_rid(), p.player.get_rid()]
 	ok("%s pad has room for the rotor" % id, p.get_world_3d().direct_space_state.intersect_shape(room).is_empty())
+	await look_for("[E] Fly Helicopter")
 	ok("%s pad offers the key" % id, air.hud.offered() == "[E] Fly Helicopter" and air.hud.visible, air.hud.offered())
 	ok("%s helicopter is off" % id, craft.parked() and craft.rpm == 0.0)
 

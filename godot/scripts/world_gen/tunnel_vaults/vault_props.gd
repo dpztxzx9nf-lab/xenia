@@ -7,6 +7,7 @@ extends Node3D
 ## toolboxes are handed to no_fake_props.gd, so they open, pay and stay open like all the others.
 ## This node lies over the middle of the hub's floor.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Lights := preload("res://scripts/world_gen/tunnel_vaults/vault_lights.gd")
 const Kit := preload("res://scripts/map_kit.gd")
@@ -16,8 +17,6 @@ const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_containe
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Break := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 
-const REACH := 1.75
-const BOARD_REACH := 2.0
 const THROW := 0.62  # Radians either way that a lever goes.
 const RESTOCK_SECONDS := 180.0
 const RESTOCK_CLEAR := 12.0  # Nobody sees a gun come back.
@@ -128,36 +127,20 @@ func mind(here: Vector3) -> void:
 
 # The key
 
-## [target, score]: what the key is for and how well it suits, by the measure of
-## no_fake_props.gd. Less is better.
-func best(here: Vector3, ahead: Vector3) -> Array:
-	var found := [{}, INF]
+## What the key is for, or {}.
+func best(player: CharacterBody3D) -> Dictionary:
+	var look := Aim.new(player)
 	# An empty place on the rack still counts, so a second press never takes the weapon beside it.
 	for row in slots:
-		_weigh(found, row, row["at"], REACH, here, ahead)
-	if found[0].has("gun") and not found[0]["gun"].visible:
-		found = [{}, INF]
+		look.area(row, (row["gun"] as Node3D).global_transform, AABB(Vector3(-0.14, 0.0, -0.2), Vector3(0.28, 1.1, 0.4)), Aim.REACH, self)
 	for row in levers:
-		_weigh(found, row, row["at"], REACH, here, ahead)
-	var bank := Sites.stood(Sites.BANK, Sites.BANK_YAW)
-	_weigh(found, {"bank": true}, bank * Vector3(clampf((bank.affine_inverse() * here).x, -1.2, 1.4), 0, 0.2), BOARD_REACH, here, ahead)
+		look.area(row, (row["lever"].get_parent() as Node3D).global_transform, AABB(Sites.SWITCH_SIZE * -0.5, Sites.SWITCH_SIZE), Aim.REACH, self)
+	var bank := Sites.BANK_SIZE
+	look.area({"bank": true}, global_transform * Sites.stood(Sites.BANK, Sites.BANK_YAW), AABB(Vector3(bank.x * -0.5, 0.0, bank.z * -0.5), bank))
 	for row in Sites.BOARDS:
-		var frame := Sites.stood(row[0], row[1])
-		var over := frame.affine_inverse() * here
-		var half := Sites.BOARD.x * 0.5 - 0.3
-		_weigh(found, {"board": true}, frame * Vector3(clampf(over.x, -half, half), 0, 0), BOARD_REACH, here, ahead)
-	return found
-
-
-static func _weigh(found: Array, row: Dictionary, at: Vector3, reach: float, here: Vector3, ahead: Vector3) -> void:
-	var way := (at - here).slide(Vector3.UP)
-	var gap := way.length()
-	if gap > reach or here.y > 1.5:
-		return
-	var score := gap - (ahead.dot(way / gap) if gap > 0.1 else 0.0)
-	if score < found[1]:
-		found[0] = row
-		found[1] = score
+		look.area({"board": true}, global_transform * Sites.stood(row[0], row[1]), AABB(Vector3(Sites.BOARD.x * -0.5, Sites.BOARD.y * -0.5, -0.1), Vector3(Sites.BOARD.x, Sites.BOARD.y, 0.2)))
+	var found: Variant = look.take()
+	return found if found != null and not (found.has("gun") and not found["gun"].visible) else {}
 
 
 ## [words, tint, detail] for the prompt.

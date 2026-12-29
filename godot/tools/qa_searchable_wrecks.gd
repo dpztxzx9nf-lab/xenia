@@ -125,6 +125,7 @@ func _check_wreck(wreck: Dictionary) -> void:
 		return
 	ok("%s looks wrecked, not parked" % named(wreck), wreck["hood"].rotation.x < deg_to_rad(-20.0) and absf(wreck["tilt"]) >= 8.0, [rad_to_deg(wreck["hood"].rotation.x), wreck["tilt"]])
 	ok("%s can be walked up to" % named(wreck), p.player.is_on_floor() and p.player.global_position.distance_to(wrecks.to_global(wreck["node"].position)) < 2.8, p.player.global_position.distance_to(wrecks.to_global(wreck["node"].position)))
+	await look_for("] Search Wreck")
 	ok("%s says Search Wreck" % named(wreck), wrecks.offered().ends_with("] Search Wreck") and wrecks.offered().begins_with("["), wrecks.offered())
 	wreck["find"] = Wrecks.Find.AMMO
 	p.player.equip_weapon("m4")
@@ -133,8 +134,10 @@ func _check_wreck(wreck: Dictionary) -> void:
 	ok("%s searches on the key" % named(wreck), wreck["searched"], wrecks.hud.toasts())
 	await ticks(4)
 	# Salvage falls out of it too, and has the key until it is picked up.
+	await turn_to(p.logistics.supplies.supplies[-1])
 	ok("%s leaves salvage to pick up" % named(wreck), p.logistics.offered().contains("Pick Up"), p.logistics.offered())
 	await _pick_up()
+	await look_for("] Empty Wreck")
 	ok("%s is empty afterwards" % named(wreck), wrecks.offered().ends_with("] Empty Wreck"), wrecks.offered())
 	await press()
 	ok("%s stays empty when checked again" % named(wreck), wreck["searched"] and "Empty Wreck" in wrecks.hud.toasts(), wrecks.hud.toasts())
@@ -177,6 +180,7 @@ func _check_respawn() -> void:
 	await get_tree().create_timer(1.8).timeout
 	ok("fills again when its time is up", not wreck["searched"], wreck["left"])
 	await ticks(6)
+	await look_for("Search Wreck")
 	ok("and can be searched once more", wrecks.offered().contains("Search Wreck"), wrecks.offered())
 	wrecks.respawn_seconds = Wrecks.RESPAWN_SECONDS
 	wrecks.unseen = Wrecks.UNSEEN

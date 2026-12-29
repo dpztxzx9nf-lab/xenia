@@ -12,7 +12,7 @@ const OPEN_FOR := 90.0
 const COOLDOWN := 300.0
 ## A breach gives up once nobody has been inside for this long.
 const DESERTED := 8.0
-const REACH := 2.3
+const REACH := 2.8
 ## Extra reach for someone else's place, which arrives a little late.
 const SLACK := 1.6
 

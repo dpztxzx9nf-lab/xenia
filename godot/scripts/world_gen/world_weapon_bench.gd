@@ -4,13 +4,13 @@ extends Node3D
 ## goes straight to the blueprint mods, which a gun reaches from the overlay.
 ## Hubs with a generator only work while that set is running.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const ModBench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 
-const REACH := 2.6
 const STEEL := Color("6A7380")
 const STEEL_DARK := Color("3A424C")
 const STEEL_LIGHT := Color("8B95A2")
@@ -139,18 +139,11 @@ func open_near() -> bool:
 
 
 func _near() -> Dictionary:
-	if _player == null:
-		return {}
-	var spot := to_local(_player.global_position)
-	var best := {}
-	var gap := REACH
+	var look := Aim.new(_player)
 	for bench: Dictionary in benches:
-		var at: Vector3 = bench["spot"]
-		var d := Vector2(spot.x - at.x, spot.z - at.z).length()
-		if d <= gap and absf(spot.y - at.y) < 2.8:
-			gap = d
-			best = bench
-	return best
+		look.thing(bench, bench["node"])
+	var found: Variant = look.take()
+	return found if found != null else {}
 
 
 func _powered(bench: Dictionary) -> bool:

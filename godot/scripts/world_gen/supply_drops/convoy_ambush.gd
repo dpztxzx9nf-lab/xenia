@@ -8,8 +8,6 @@ const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds
 const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
-const REACH := 2.9
-const CARGO_REACH := 3.1
 const LURE_RADIUS := 88.0
 const GUARDS := 5
 const TOUGHNESS := {0: 3.0, 1: 2.4, 2: 8.0}
@@ -134,18 +132,6 @@ func blow_barrel(index := 0) -> bool:
 	barrel.tick(0.02)
 	WorldStimuli.crash(barrel.global_position, 80.0, barrel)
 	return barrel.dead
-
-
-func near_truck(spot: Vector3) -> bool:
-	return live and _near(spot, truck_local() + Vector3(1.4, 0, 1.6), REACH)
-
-
-func near_wreck(spot: Vector3) -> bool:
-	return live and _near(spot, wreck_local(), REACH)
-
-
-func near_cargo(spot: Vector3) -> bool:
-	return live and _near(spot, cargo_local(), CARGO_REACH)
 
 
 func truck_local() -> Vector3:
@@ -277,11 +263,6 @@ func _pulse() -> void:
 	WorldStimuli.sound(WorldStimuli.Kind.FLARE, at, 70.0, self)
 	WorldStimuli.sound(WorldStimuli.Kind.GLOW, at + Vector3.UP * 0.6, 48.0, self)
 	stimuli_live = WorldStimuli.count() > 0
-
-
-func _near(spot: Vector3, at: Vector3, reach: float) -> bool:
-	var here: Vector3 = _zone.to_local(spot) if _zone else spot
-	return Vector2(here.x - at.x, here.z - at.z).length() <= reach and absf(here.y - at.y) < 3.4
 
 
 func _scene_at(local: Vector3) -> Vector3:

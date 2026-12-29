@@ -196,6 +196,15 @@ func aim_center() -> Vector3:
 	return global_position + Vector3.UP * (0.2 if dead else float((rig.plan["root"] as Vector3).y))
 
 
+## The box that it stands or lies in, in its own space.
+func bulk() -> AABB:
+	var girth: float = rig.plan["half"]
+	var tall: float = 0.55 if dead else (rig.plan["root"] as Vector3).y + girth + 0.12
+	var long: float = rig.plan["hind"]["hip"].z + girth + 0.12
+	var wide := maxf(girth * 1.25, 0.4 if dead else 0.0)
+	return AABB(Vector3(-wide, 0.0, -long - 0.15), Vector3(wide * 2.0, tall, long * 2.0 + 0.15))
+
+
 ## Which part a shot along this line touches, or -1 for a miss.
 func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var girth: float = rig.plan["half"]

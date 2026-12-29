@@ -54,6 +54,7 @@ func _check_wreck() -> void:
 	ok("an unsearched wreck finds its floor", wreck["grounded"] and wreck["node"].visible)
 	ok("and still looks wrecked before it is searched", wreck["hood"].rotation.x < deg_to_rad(-20.0), rad_to_deg(wreck["hood"].rotation.x))
 	ok("and shows a live cue while it still holds supplies", wrecks.cue_lit(wreck) or wreck["steam"].visible, [wrecks.cue_lit(wreck), wreck["steam"].visible])
+	await turn_to(wreck["node"])
 	ok("the prompt uses the shared [E] Search Wreck line", wrecks.offered().begins_with("[") and wrecks.offered().ends_with("] Search Wreck"), wrecks.offered())
 	wreck["find"] = Wrecks.Find.AMMO
 	p.player.equip_weapon("m4")

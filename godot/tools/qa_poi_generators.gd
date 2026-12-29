@@ -2,6 +2,7 @@ extends Node
 ## POI power generators: grounded hubs, E to start, floodlights, bench, fuel, refuel, and sync.
 ## godot --headless --path godot res://tools/qa_poi_generators.tscn -- --no-signin --insecure --port=7796
 
+const Facing := preload("res://tools/qa_look.gd")
 const Gens := preload("res://scripts/world_gen/poi_generators.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Enet := preload("res://scripts/enet_link.gd")
@@ -90,6 +91,7 @@ func _solo() -> void:
 	p.player.global_position = p._open_ground(air + Vector3(0.4, 0.12, 0.2))
 	p.player.velocity = Vector3.ZERO
 	await ticks(8)
+	await Facing.about(p, "Start POI Generator")
 	ok("walking up shows Start POI Generator", "Start POI Generator" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(4)
@@ -102,14 +104,17 @@ func _solo() -> void:
 	p.player.global_position = p._open_ground(bench + Vector3(0.3, 0.12, 0.2))
 	p.player.velocity = Vector3.ZERO
 	await ticks(8)
+	await Facing.about(p, "Resupply Ammo")
 	ok("the powered bench offers resupply", "Resupply Ammo" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(3)
 	ok("the bench restores health", p.player.health >= p.player.max_health - 0.1, p.player.health)
-	p.poi_gens.tick_fuel(1.4)
-	p.poi_gens.present(0.0)
 	p.player.global_position = p._open_ground(air + Vector3(0.4, 0.12, 0.2))
 	await ticks(6)
+	await Facing.at(p, p.poi_gens.views[1].get_node(^"Generator"))
+	p.poi_gens.tick_fuel(maxf(p.poi_gens.fuel_of(1) - 0.7, 0.0))
+	p.poi_gens.present(0.0)
+	await ticks(4)
 	ok("a low tank asks to be refuelled", "Refuel Generator" in p._prompt.text, p._prompt.text)
 	await tap()
 	await ticks(3)

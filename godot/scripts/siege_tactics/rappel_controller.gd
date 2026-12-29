@@ -9,6 +9,7 @@ extends Node3D
 ##
 ## Places are kept in the building's own space, so a move of the world's origin changes nothing.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Parts := preload("res://scripts/siege_tactics/siege_parts.gd")
@@ -147,6 +148,20 @@ func in_reach(player: Node3D) -> Dictionary:
 			gap = far
 			best = anchor
 	return best
+
+
+## The ropes that this player could take, by the bracket or by the line that they hang on.
+func weigh(look: Aim, player: Node3D) -> void:
+	for anchor in anchors:
+		var building: Node3D = anchor["building"] if is_instance_valid(anchor["building"]) else null
+		if building == null or building.global_position.distance_squared_to(player.global_position) > 400.0:
+			continue
+		var height := building.to_local(player.global_position).y
+		if height > roof_y() - 0.5 and absf(height - roof_y()) > 0.8 or height < -1.5 or height > 1.2 and height < roof_y() - 0.5:
+			continue
+		var tip := tip_of(anchor)
+		var near := minf(anchor["side"] * HALF, tip.z)
+		look.area(anchor, building.global_transform, AABB(Vector3(tip.x - 0.3, 0.0, near - 0.1), Vector3(0.6, tip.y + 0.15, STAND_OFF + 0.2)), Aim.REACH, building)
 
 
 func holds(player: Node3D) -> bool:

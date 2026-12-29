@@ -6,6 +6,7 @@ extends Node3D
 ## Dedicated and peer games share the atmosphere clock, so the same slot lands in the
 ## same clearing. Each player's game draws the crate and keeps that player's salvage.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
@@ -164,7 +165,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		if drop and drop.phase == Drop.Phase.UNLOCKING:
 			drop.cancel_unlock()
 		return
-	var words := _offer_words()
+	var what := _aimed()
+	var words := _words_for(what)
 	if words == "":
 		hud.offer("", "")
 		hud.progress(-1.0)
@@ -182,7 +184,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.progress(-1.0)
 	_offer = words
 	if pressed:
-		_use()
+		_use(what)
 	_maybe_pay_drop()
 
 
@@ -309,63 +311,53 @@ func _tick_convoy_life(delta: float) -> void:
 		convoy.clear()
 
 
-func _offer_words() -> String:
-	if player == null:
-		return ""
-	var here := player.global_position
-	if drop and drop.near(here):
-		if drop.opened:
-			return ""
-		if drop.phase == Drop.Phase.UNLOCKING:
-			return "Unlocking Supply Crate"
-		if drop.phase == Drop.Phase.LANDED:
-			return "Unlock Supply Crate"
-	if flare and flare.near_stash(here):
-		return "Search Distress Stash"
+func _aimed() -> StringName:
+	var look := Aim.new(player)
+	if drop and drop.waits():
+		look.thing(&"drop", drop._crate)
+	if flare and flare.waits():
+		look.thing(&"stash", flare._stash)
 	if convoy and convoy.live:
-		if convoy.near_cargo(here) and not convoy.cargo_open:
-			return "Open Cargo Doors"
-		if convoy.near_truck(here) and not convoy.truck_searched:
-			return "Search Armored Truck"
-		if convoy.near_wreck(here) and not convoy.wreck_searched:
-			return "Search Escort Wreck"
-		if convoy.near_truck(here) and convoy.truck_searched:
-			return "Empty Truck Cab"
-		if convoy.near_wreck(here) and convoy.wreck_searched:
-			return "Empty Escort Wreck"
+		if not convoy.cargo_open:
+			look.area(&"cargo", convoy.truck.global_transform, AABB(Vector3(-1.25, 0.0, -2.95), Vector3(2.5, 2.3, 1.1)), Aim.REACH, convoy.truck)
+		look.area(&"truck", convoy.truck.global_transform, AABB(Vector3(-1.25, 0.0, 0.7), Vector3(2.5, 2.3, 2.25)), Aim.REACH, convoy.truck)
+		look.thing(&"wreck", convoy.wreck)
+	var found: Variant = look.take()
+	return found if found != null else &""
+
+
+func _words_for(what: StringName) -> String:
+	match what:
+		&"drop": return "Unlocking Supply Crate" if drop.phase == Drop.Phase.UNLOCKING else "Unlock Supply Crate"
+		&"stash": return "Search Distress Stash"
+		&"cargo": return "Open Cargo Doors"
+		&"truck": return "Empty Truck Cab" if convoy.truck_searched else "Search Armored Truck"
+		&"wreck": return "Empty Escort Wreck" if convoy.wreck_searched else "Search Escort Wreck"
 	return ""
 
 
-func _use() -> void:
-	if player == null:
-		return
-	var here := player.global_position
-	if drop and drop.near(here) and not drop.opened:
-		if drop.phase == Drop.Phase.LANDED:
-			drop.begin_unlock()
-			_reach_in()
-		return
-	if flare and flare.near_stash(here):
-		if flare.open_stash():
-			_pay_flare()
-			_reach_in()
-		return
-	if convoy and convoy.live:
-		if convoy.near_cargo(here) and not convoy.cargo_open:
+func _use(what: StringName) -> void:
+	match what:
+		&"drop":
+			if drop.phase == Drop.Phase.LANDED:
+				drop.begin_unlock()
+				_reach_in()
+		&"stash":
+			if flare.open_stash():
+				_pay_flare()
+				_reach_in()
+		&"cargo":
 			if convoy.open_cargo():
 				_pay_cargo()
 				_reach_in()
-			return
-		if convoy.near_truck(here) and not convoy.truck_searched:
+		&"truck":
 			if convoy.search_truck():
 				_pay_search("truck")
 				_reach_in()
-			return
-		if convoy.near_wreck(here) and not convoy.wreck_searched:
+		&"wreck":
 			if convoy.search_wreck():
 				_pay_search("wreck")
 				_reach_in()
-			return
 
 
 func _reach_in() -> void:

@@ -12,6 +12,7 @@ extends Node3D
 ## Someone has just been through one, and it is empty now.
 signal search_done(wreck: Dictionary)
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
@@ -22,7 +23,6 @@ const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const UNSEEN := 60.0  # Metres. Nobody watches a wreck fill up again.
 const RESPAWN_SECONDS := 120.0
-const SEARCH_REACH := 2.6
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const AMMO := 40
@@ -242,29 +242,12 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 
 func _near() -> Dictionary:
-	var here := to_local(_player.global_position)
-	var best: Dictionary = {}
-	var best_gap := SEARCH_REACH
+	var look := Aim.new(_player)
 	for wreck in wrecks:
-		if not wreck["grounded"] or absf(wreck["node"].position.y - here.y) > 1.6:
-			continue
-		var gap := Vector2(wreck["node"].position.x - here.x, wreck["node"].position.z - here.z).length()
-		if gap < best_gap and _in_sight(wreck):
-			best_gap = gap
-			best = wreck
-	return best
-
-
-func _in_sight(wreck: Dictionary) -> bool:
-	var eye := _player.global_position + Vector3.UP * 1.5
-	var mouth: Vector3 = to_global(wreck["node"].transform * Vector3(0, 0.9, 0))
-	var skip: Array[RID] = [_player.get_rid()]
-	if wreck["body"]:
-		skip.append(wreck["body"].get_rid())
-	var ray := PhysicsRayQueryParameters3D.create(eye, mouth, 1)
-	ray.exclude = skip
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	return hit.is_empty() or hit["collider"] is not StaticBody3D
+		if wreck["grounded"]:
+			look.thing(wreck, wreck["node"])
+	var found: Variant = look.take()
+	return found if found != null else {}
 
 
 ## Open the wreck, grant what is inside, and leave it empty until the cooldown ends.

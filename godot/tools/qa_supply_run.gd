@@ -3,6 +3,7 @@ extends Node
 # Plays one supply run alone, from the crate landing to the reward, then checks the rules that
 # need more than one person. Offline: godot --path godot res://tools/qa_supply_run.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Run := preload("res://scripts/supply_run.gd")
 const Regions := preload("res://scripts/world_regions.gd")
 
@@ -70,6 +71,7 @@ func _alone() -> void:
 	ok("out of reach from camp", p._run.phase == Run.Phase.FIND)
 	put(Vector3(site.x + 1.8, p.zone.height_at(site.x + 1.8, site.z) + 0.2, site.z))
 	await ticks(10)
+	await Facing.about(p, "PICK UP")
 	ok("offers the crate up close", p._prompt.text.contains("PICK UP"), p._prompt.text)
 	await tap("interact")
 	await ticks(8)
@@ -80,6 +82,7 @@ func _alone() -> void:
 	await tap("interact", 60)
 	await ticks(8)
 	ok("sets it down when held", p._run.phase == Run.Phase.FIND and view._big.text == "CRATE DROPPED")
+	await Facing.about(p, "PICK UP")
 	await tap("interact")
 	ok("and takes it again", p._run.phase == Run.Phase.CARRY)
 	p.player.take_damage(500)
@@ -87,6 +90,7 @@ func _alone() -> void:
 	ok("falls when its carrier goes down", p._run.phase == Run.Phase.FIND, p._run.at)
 	p.player.revive(50)
 	await ticks(5)
+	await Facing.about(p, "PICK UP")
 	await tap("interact")
 	var before: int = p._runs_done
 	var purse := Vector2i(p.trading.cash, p.trading.scrap)

@@ -190,6 +190,7 @@ func _check_loot() -> void:
 		var animal: Node3D = row[1].call(on_land(w.here + Vector3(1.2, 0, 0)))
 		w.strike(animal, 50.0, Zombie.Zone.BODY)
 		await both(6)
+		await turn_to(animal.global_transform * animal.bulk().get_center())
 		ok("the %s can be dressed" % row[0], "Dress the %s" % row[0] in w.offered(), w.offered())
 		meat += int(animal.yields()["venison"])
 		await press()

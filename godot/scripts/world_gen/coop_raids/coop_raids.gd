@@ -6,6 +6,7 @@ extends Node3D
 ## Stage 3: the vault opens a physical cache. Each survivor claims their own payout.
 ## Shared stage progress travels on the relay; rewards stay with the player who takes them.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const MeshKit := preload("res://scripts/world_gen/coop_raids/raid_mesh.gd")
 const Hud := preload("res://scripts/world_gen/coop_raids/raid_hud.gd")
@@ -62,7 +63,7 @@ var _wave_wait := 0.0
 var _dice := RandomNumberGenerator.new()
 var _bound := false
 var _next_zombie := 7000
-var _took := false
+var asks: Aim.Asker  # For the key.
 
 
 static func boot(host: Node, live_zone: Node3D, who: CharacterBody3D) -> Node3D:
@@ -94,6 +95,7 @@ func _ready() -> void:
 		prompt = LootHud.new()
 		prompt.name = "RaidPrompt"
 		add_child(prompt)
+		asks = Aim.Asker.new(_tick_key, prompt.offered)
 		hud = Hud.new()
 		add_child(hud)
 		if zone:
@@ -116,8 +118,6 @@ func _process(delta: float) -> void:
 		tick(delta, _bodies())
 	present(delta)
 	_maps()
-	if _shown:
-		_handle_input()
 
 
 func site_count() -> int:
@@ -601,27 +601,34 @@ func _announce(i: int, big: String, small: String, kind: String) -> void:
 		hud.announce(big, "%s  ·  %s" % [rows[i]["name"], small], kind)
 
 
-func _handle_input() -> void:
-	if prompt == null or player == null or zone == null:
-		return
-	var key := _key_name()
-	var pressed := Input.is_action_just_pressed("interact")
-	if _took:
-		_took = false
-		pressed = false
-	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true and player.get("overlay_locked") != true
-	if not hands_free:
-		prompt.offer("", "")
-		return
+## What the site is waiting for is said to whoever is near. Its terminals and its vault are for whoever
+## aims at them.
+func _tick_key(free: bool, key: String, pressed: bool) -> void:
 	var here: Vector3 = zone.to_local(player.global_position)
-	var offer_row := offer(here, key)
-	if offer_row.is_empty():
+	var i := near_site(here) if free else -1
+	if i < 0:
 		prompt.offer("", "")
 		return
-	prompt.offer(key if String(offer_row.get("act", "")) != "" else "·", String(offer_row.get("text", "")))
-	if pressed and String(offer_row.get("act", "")) != "":
-		_act(String(offer_row["act"]), int(offer_row["i"]), here)
-		_took = true
+	var look := Aim.new(player)
+	if i < views.size():
+		var view := views[i]
+		look.area("at", (view.get_node(^"Breach") as Node3D).global_transform, AABB(Vector3(-0.45, 0.0, -0.25), Vector3(0.9, 1.4, 0.65)), Aim.REACH, view)
+		look.area("lock", (view.get_node(^"Lock") as Node3D).global_transform, AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 1.6, 0.6)), Aim.REACH, view)
+		look.area("vault", (view.get_node(^"Vault") as Node3D).global_transform, AABB(Vector3(-1.2, 0.0, -0.8), Vector3(2.4, 2.3, 1.8)), Aim.REACH, view)
+		var cache: Node3D = view.get_node(^"Cache")
+		if cache.visible:
+			look.area("vault", cache.global_transform, AABB(Vector3(-0.6, 0.0, -0.42), Vector3(1.2, 0.65, 0.86)), Aim.REACH, view)
+	var row := offer(rows[i][look.best] if look.best else rows[i]["at"], key)
+	var act := String(row.get("act", ""))
+	if act != "" and look.best == null:
+		# Nothing is aimed at, so this is no more than the name of the place.
+		row = {"text": String(rows[i]["name"]).to_upper()}
+		act = ""
+	if act != "":
+		look.take()
+	prompt.offer(key if act != "" else "·", String(row.get("text", "")))
+	if pressed and act != "":
+		_act(act, i, here)
 
 
 func _act(act: String, i: int, spot: Vector3) -> void:
@@ -630,9 +637,9 @@ func _act(act: String, i: int, spot: Vector3) -> void:
 		return
 	match act:
 		"breach":
-			start(i, spot)
+			start(i, spot, REACH + 1.6)
 		"lock":
-			power_lock(i, spot)
+			power_lock(i, spot, REACH + 1.6)
 		"claim":
 			claim(i, spot)
 
@@ -724,9 +731,3 @@ func _near(spot: Vector3, at: Vector3, reach: float) -> bool:
 
 func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
-
-
-func _key_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
-		return Settings.pad_binding_label("interact", Settings.values)
-	return Settings.binding_label("interact", Settings.values)

@@ -8,7 +8,7 @@ const Slots := preload("res://scripts/world_gen/base_fortifications/fort_slots.g
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 
 const GLOW_REACH := 70.0
-const SWITCH := Vector3(1.6, 0.0, 0.7)  # By the box on the front leg, clear of the ladder's foot.
+const SWITCH_BOX := AABB(Vector3(1.17, 0.95, 0.98), Vector3(0.24, 0.5, 0.34))  # The box on the front leg.
 const REACH := 1.2
 
 var lit := false
@@ -85,13 +85,6 @@ func glow() -> float:
 	if _lens.material_override is StandardMaterial3D:
 		return (_lens.material_override as StandardMaterial3D).emission_energy_multiplier if lit else 0.0
 	return 0.0
-
-
-func gap_to(at: Vector3) -> float:
-	var here := to_local(at)
-	if absf(here.y) > 2.0:
-		return INF
-	return Vector2(here.x - SWITCH.x, here.z - SWITCH.z).length()
 
 
 func deck_at() -> Vector3:

@@ -183,6 +183,7 @@ func _duel() -> void:
 		p.player.health = 61.0
 	await ticks(10)
 	var before := gear()
+	await aim_at(friend.at + Vector3.UP * 1.1)
 	ok("looking at a friend offers a duel", offers().size() == 1 and "Challenge" in offers()[0], offers())
 	face(Vector3.BACK)
 	await ticks(10)
@@ -274,6 +275,7 @@ func _pit() -> void:
 	friend.at = Site.middle() + Vector3(1.0, 0.05, 11.0)
 	face(Vector3.FORWARD)
 	await ticks(90)
+	await aim_at(Site.middle() + Site.BOARD)
 	ok("the board in The Pit wants the key", offers().size() == 1 and "Ringside board" in offers()[0], offers())
 	var before := gear()
 	var lost: int = m.book.of(friend.uid()).y

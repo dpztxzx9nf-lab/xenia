@@ -93,6 +93,7 @@ func _check_blast_pole() -> void:
 	p.trading.scrap = 0
 	put(pole["at"] + out * 1.6 + Vector3.UP * 0.3)
 	await ticks(4)
+	await turn_to(p.zone.to_global(pole["at"] + Vector3.UP * 0.5))
 	d.tick(true, "E", false)
 	ok("without Scrap the pole asks for it", d.offered() != "", d.offered())
 	p.trading.scrap = 20

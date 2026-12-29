@@ -7,6 +7,7 @@ extends Node3D
 signal overloaded(station: Node3D)
 signal coil_hit(station: Node3D, coil: StaticBody3D, at: Vector3)
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Meshes := preload("res://scripts/fire_grid/substation_mesh.gd")
 const Audio := preload("res://scripts/fire_grid/fire_grid_audio.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
@@ -19,7 +20,6 @@ const TRIPS_AT := 0.5  # The share of all the coils' health that is too little.
 const HUM_RADIUS := 13.0
 const HUM_EVERY := 1.0
 const THROW_TIME := 0.22
-const REACH := 2.1
 
 ## A transformer's winding. Being "breakable" is what makes shots, blows, blasts and rockets meet it.
 class Coil:
@@ -195,13 +195,10 @@ func cabinet_spot() -> Vector3:
 	return global_transform * (Meshes.box_frame(Meshes.CABINET_AT) * Vector3(0, 0.12, 0.95))
 
 
-## "lever", "cabinet" or "" for someone at a place in the scene.
-func offer_at(at: Vector3) -> String:
-	for row: Array in [["lever", lever_spot()], ["cabinet", cabinet_spot()]]:
-		var gap: Vector3 = at - row[1]
-		if Vector2(gap.x, gap.z).length() < REACH and absf(gap.y) < 1.8:
-			return row[0]
-	return ""
+## Its breaker and its control cabinet, as ["lever" or "cabinet", this].
+func weigh(look: Aim) -> void:
+	look.area(["lever", self], global_transform * Meshes.box_frame(Meshes.LEVER_AT), AABB(Vector3(-0.55, 0.0, -0.35), Vector3(1.1, 1.95, 0.85)), Aim.REACH, self)
+	look.area(["cabinet", self], global_transform * Meshes.box_frame(Meshes.CABINET_AT), AABB(Vector3(-0.73, 0.0, -0.35), Vector3(1.46, 1.95, 0.8)), Aim.REACH, self)
 
 
 ## Over the transformers: where a trip flashes and booms.

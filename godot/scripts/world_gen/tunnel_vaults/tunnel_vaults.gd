@@ -128,18 +128,12 @@ func _apply_settings() -> void:
 	view.lights.hold_steady(bool(Settings.get_value("reduced_flashes")))
 
 
-# The lockers go with all the others. Those ask here whether something of the hub's own suits the
-# key better, on top of whoever they asked before.
+# The lockers go with all the others.
 func _furnish() -> void:
 	var no_fake: Node3D = _host.no_fake
 	if no_fake == null:
 		return
 	props.furnish(no_fake)
-	var before: Callable = no_fake.rival
-	no_fake.rival = func(at: Vector3, ahead: Vector3) -> float:
-		var other := float(before.call(at, ahead)) if before.is_valid() else INF
-		var spot: Vector3 = _zone.to_local(at)
-		return minf(other, float(props.best(spot - Sites.HUB, ahead)[1])) if Sites.inside(spot) else other
 
 
 func _process(delta: float) -> void:
@@ -175,13 +169,13 @@ static func _flat(a: Vector3, b: Vector3) -> float:
 ## Every frame, after everything else that wants the key.
 func tick(free: bool, key: String, pressed: bool) -> void:
 	var spot: Vector3 = _zone.to_local(_player.global_position)
-	if not free or not Sites.inside(spot) or not _tick_props(spot - Sites.HUB, key, pressed):
+	if not free or not Sites.inside(spot) or not _tick_props(key, pressed):
 		hud.offer("", "")
 
 
 # True if the key is for something on the walls.
-func _tick_props(here: Vector3, key: String, pressed: bool) -> bool:
-	var row: Dictionary = props.best(here, Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD)[0]
+func _tick_props(key: String, pressed: bool) -> bool:
+	var row: Dictionary = props.best(_player)
 	if row.is_empty():
 		return false
 	if row.has("bank"):

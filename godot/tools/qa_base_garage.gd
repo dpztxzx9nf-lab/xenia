@@ -98,6 +98,7 @@ func _check_bays() -> void:
 
 func _check_claim_and_console() -> void:
 	await stand(0, Sites.CONSOLE + Vector3(0, 0.1, 1.0))
+	await look_for("Garage locked")
 	ok("the console stays locked until the base is claimed", c.offered().contains("Garage locked") or g.offered().contains("Garage locked"), [c.offered(), g.offered()])
 	c.claim(0, "BOLT", 2)
 	c.set_power(0, true)
@@ -105,6 +106,7 @@ func _check_claim_and_console() -> void:
 	g.relight()
 	ok("powered work lamps sit above the AgX glow cut", g.lamp_hdr(0) > WorldGrade.GLOW_FROM and is_equal_approx(WorldGrade.GLOW_FROM, 1.15), g.lamp_hdr(0))
 	await stand(0, Sites.CONSOLE + Vector3(0, 0.1, 1.0))
+	await look_for("Garage Console")
 	ok("the claimed console offers the key", g.offered().contains("Garage Console") or c.offered().contains("Garage Console"), [g.offered(), c.offered()])
 	await press_interact()
 	ok("the key opens the garage console", g.ui_open() and p.player.overlay_locked)

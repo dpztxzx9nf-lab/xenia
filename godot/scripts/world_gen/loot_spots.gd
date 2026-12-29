@@ -15,7 +15,7 @@ const SPOTS: Array[Array] = [
 	# The plaza behind the bench, the town hall's floor, the food mart at the pumps.
 	[&"main_street", SUPPLY, -20.6, 0.1, -15.4, 0.0],
 	[&"main_street", MED, -42.0, 0.1, 5.4, 90.0],
-	[&"main_street", AMMO, -27.6, 0.1, 37.0, 0.0],
+	[&"main_street", AMMO, -27.8, 0.1, 47.9, -90.0],
 	# Under the shelter, on the store's porch, by the fire.
 	[&"camp", SUPPLY, 22.4, 0.1, 12.0, -90.0],
 	[&"camp", MED, 18.2, 0.1, -16.4, -90.0],
@@ -31,7 +31,7 @@ const SPOTS: Array[Array] = [
 	# The motel's upper walkway, the gas station's mart, the shade of the rest stop.
 	[&"desert_rose_motel", MED, -40.4, 3.3, -37.8, 90.0],
 	[&"desert_rose_motel", SUPPLY, 28.0, 0.0, -30.0, 0.0],
-	[&"desert_rose_motel", AMMO, -28.4, 0.1, 35.0, 0.0],
+	[&"desert_rose_motel", AMMO, -17.1, 0.1, 34.8, 0.0],
 	# Outside hangar 2, the control tower's deck, the fuel depot.
 	[&"airfield", SUPPLY, -57.4, 0.1, -40.0, 0.0],
 	[&"airfield", AMMO, -55.4, 0.1, -40.0, 0.0],

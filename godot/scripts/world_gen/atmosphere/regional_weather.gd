@@ -45,6 +45,7 @@ var _z := 0.0
 var _placed := false
 var _wait := 0.0
 var _falling: Array[WeatherParticles] = []
+var _cover: WeatherCover  # What stands over the ground around the camera.
 var open := 1.0  # 0 deep under the ground, where none of it falls. world_atmosphere.gd sets it.
 var _roof := 0.0  # 1 when there is something overhead.
 var _roof_target := 0.0
@@ -56,6 +57,7 @@ func setup(world: WorldField, draws: bool) -> void:
 	_now = PackedFloat32Array(VALLEY)
 	_target = _now.duplicate()
 	if draws:
+		_cover = WeatherCover.new()
 		for kind: WeatherParticles.Kind in [WeatherParticles.Kind.SNOW, WeatherParticles.Kind.RAIN, WeatherParticles.Kind.DUST]:
 			var some := WeatherParticles.new(kind)
 			_falling.append(some)
@@ -94,9 +96,12 @@ func paint(delta: float, light: Color) -> void:
 		return
 	var blow := wind()
 	_look_up(delta)
-	_falling[0].advance(delta, part(Part.SNOW) * open, blow, light, _roof)
-	_falling[1].advance(delta, part(Part.RAIN) * open, blow, light, _roof)
-	_falling[2].advance(delta, part(Part.DUST) * open, blow, light * Color(1.0, 0.80, 0.52))
+	var amounts: Array[float] = [part(Part.SNOW) * open, part(Part.RAIN) * open, part(Part.DUST) * open]
+	var camera := get_viewport().get_camera_3d()
+	if camera and amounts.max() > WeatherParticles.HIDDEN:
+		_cover.follow(camera.global_position, camera.get_world_3d().direct_space_state)
+	for k in _falling.size():
+		_falling[k].advance(delta, amounts[k], blow, light * Color(1.0, 0.80, 0.52) if k == 2 else light, _cover.map)
 
 
 ## The eased weather now.
@@ -113,7 +118,7 @@ func shelter() -> float:
 	return _roof
 
 
-# Nothing falls right around a camera that has a roof over it, only beyond.
+# Whether the camera has a roof over it, for how the storm sounds.
 func _look_up(delta: float) -> void:
 	_roof = move_toward(_roof, _roof_target, delta * 3.0)
 	_roof_wait -= delta

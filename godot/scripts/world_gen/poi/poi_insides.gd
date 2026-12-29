@@ -509,9 +509,9 @@ static func _load(b: PoiBuilder, at: Vector3, kind: int) -> void:
 			b.solid_box(at + Vector3.UP * 0.18, Vector3(1.08, 0.64, 0.52))
 
 
-## Against the left-hand wall: a vice, a tin of screws and tools on a board.
-static func _workbench(b: PoiBuilder, x: float, z: float) -> void:
-	b.push(x, 0, z, 90)
+## Its back to a wall: a vice, a tin of screws and tools on a board.
+static func _workbench(b: PoiBuilder, x: float, z: float, yaw := 90.0) -> void:
+	b.push(x, 0, z, yaw)
 	b.solid_box(Vector3(0, 0.46, 0), Vector3(2.4, 0.92, 0.76))
 	for sx: float in [-1.12, 1.12]:
 		for sz: float in [-0.3, 0.3]:

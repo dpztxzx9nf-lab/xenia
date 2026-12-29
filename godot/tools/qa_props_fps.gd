@@ -14,7 +14,10 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["lodging", &"timber_lodge", Vector2(56, 44), -90.0, Vector3(-4.2, 0.3, 0.9), Vector3(3.5, 0.3, 3.2)],
 	["diner", &"main_street", Vector2(30, 28), -90.0, Vector3(6.6, 0.3, 0.7), Vector3(-6, 0.3, -1.4)],
 	["food mart", &"main_street", Vector2(-20, 43), 90.0, Vector3(-0.4, 0.3, -7.6), Vector3(5, 0.3, -11.5)],
-	["warehouse", &"kelp_bay_port", Vector2(-38, 52), 0.0, Vector3(-12, 1.4, 6.5), Vector3(6, 1.4, -4)]]
+	["warehouse", &"kelp_bay_port", Vector2(-38, 52), 0.0, Vector3(-12, 1.4, 6.5), Vector3(6, 1.4, -4)],
+	["store", &"main_street", Vector2(-24.5, -31), 90.0, Vector3(-5.2, 0.3, 4.6), Vector3(3.4, 0.3, -2)],
+	["hotel", &"main_street", Vector2(-24.5, -56.2), 90.0, Vector3(-5.2, 0.3, 4.6), Vector3(4, 0.3, -3)],
+	["town hall", &"main_street", Vector2(-37, -2), 90.0, Vector3(-7, 0.3, 5), Vector3(4, 0.3, -4)]]
 
 
 func _ready() -> void:
@@ -34,6 +37,7 @@ func _ready() -> void:
 		if n is WorldAtmosphere:
 			n.paused = true
 			n.set_time_of_day(10.0)
+			n.climate.force_state(WorldWeather.State.CLEAR, 0.0)
 			n.snap()
 	var v := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(v, true)

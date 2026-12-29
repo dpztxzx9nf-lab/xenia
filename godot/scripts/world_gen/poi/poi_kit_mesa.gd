@@ -377,8 +377,10 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 	b.plinth(Rect2(-wide * 0.5 - 0.6, -deep * 0.5 - 0.6, wide + 1.2, deep + 4.6), 0.1, P.PAVING, P.CONCRETE)
 	b.push(0, 0.1, 0)
 	var tall := 3.7
-	PoiParts.walls(b, wide, deep, tall, P.ADOBE, [PoiParts.doorway(0, 1.6, 2.4, P.TEAL), PoiParts.clear_window(-3.9, 0.9, 2.4, 1.5), PoiParts.clear_window(3.9, 0.9, 2.4, 1.5)],
-		[PoiParts.door(3.0, 1.1, 2.2, P.TEAL), PoiParts.clear_window(-2.0, 1.2, 1.4, 1.0)], [PoiParts.clear_window(0, 1.0, 1.8, 1.3)], [PoiParts.clear_window(0, 1.0, 1.8, 1.3)], P.TEAL)
+	var front := [PoiParts.doorway(0, 1.6, 2.4, P.TEAL), PoiParts.clear_window(-3.9, 0.9, 2.4, 1.5), PoiParts.clear_window(3.9, 0.9, 2.4, 1.5)]
+	var back := [PoiParts.door(3.0, 1.1, 2.2, P.TEAL), PoiParts.clear_window(-2.0, 1.2, 1.4, 1.0)]
+	var side := [PoiParts.clear_window(0, 1.0, 1.8, 1.3)]
+	PoiParts.walls(b, wide, deep, tall, P.ADOBE, front, back, side, side, P.TEAL)
 	b.push(0, tall, 0)
 	PoiParts.parapet(b, wide, deep, 0.9, P.ADOBE, P.RUST)
 	b.pop()
@@ -398,6 +400,7 @@ static func outpost(b: PoiBuilder, title: String) -> void:
 	PoiParts.porch(b, 0, deep * 0.5, wide - 0.4, 3.0, 2.5, P.RUST, P.TIMBER_DARK)
 	PoiParts.counter(b, 0, -1.8, 6.0, 0.0, P.RUST)
 	PoiParts.shelves(b, 0, -deep * 0.5 + 0.6, 7.0)
+	PoiShops.roadhouse(b, title, [front, back, side, side])
 	PoiParts.barrel(b, -5.6, 0, deep * 0.5 + 0.8)
 	PoiParts.bench(b, 3.8, deep * 0.5 + 0.7)
 	b.lamp(Vector3(0, 3.0, 0), 8.0, 0.7)

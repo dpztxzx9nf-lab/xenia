@@ -47,11 +47,40 @@ func _ready() -> void:
 	_check_lightning()
 	_check_noises()
 	await _check_eyes()
+	await _check_cover()
 	_check_picture()
 	_check_sounds()
 	await _check_open_world()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+## Nothing falls under a roof: the map holds its height, and the ground's beside it.
+func _check_cover() -> void:
+	for part: Array in [[Vector3(5000, 6, 5000), Vector3(8, 0.4, 6)], [Vector3(5000, -0.5, 5000), Vector3(90, 1, 90)]]:
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = part[1]
+		body.position = part[0]
+		body.add_child(shape)
+		add_child(body)
+	await ticks(2)
+	var cover := WeatherCover.new()
+	var space := get_world_3d().direct_space_state
+	var frames := 0
+	while frames < 200 and (frames == 0 or not cover._new.is_empty()):
+		cover.follow(Vector3(5001.3, 1.7, 5000.2), space)
+		frames += 1
+	ok("the cover around the camera is known at once", frames <= 24, "%d frames" % frames)
+	ok("a roof covers what is under it", absf(cover.height(5000.5, 5000.5) - 6.2) < 0.01 and absf(cover.height(4996.5, 5002.5) - 6.2) < 0.01)
+	ok("the ground beside the roof stays open", absf(cover.height(5006.5, 5000.5)) < 0.01 and absf(cover.height(5000.5, 5005.5)) < 0.01)
+	cover.follow(Vector3(5004.3, 1.7, 5000.2), space)
+	ok("a few steps on only need the new ground", cover._new.size() <= 3 * WeatherCover.WIDE and absf(cover.height(5000.5, 5000.5) - 6.2) < 0.01, cover._new.size())
+	var began := Time.get_ticks_usec()
+	for i in 1000:
+		cover.follow(Vector3(5004.3, 1.7, 5000.2), space)
+	print("COST  %.1f us a frame standing still" % ((Time.get_ticks_usec() - began) / 1000.0))
 
 
 func _check_states() -> void:

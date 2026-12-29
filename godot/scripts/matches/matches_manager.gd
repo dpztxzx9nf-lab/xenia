@@ -162,9 +162,9 @@ func take_over() -> void:
 
 func _spot_of(id: int) -> Vector3:
 	if id == Net.local_id:
-		return Vector3.INF if player.dying else zone.to_local(player.global_position)
+		return Vector3.INF if player.dying or host.tunnel_transit and host.tunnel_transit.under_way() else zone.to_local(player.global_position)
 	var friend: Variant = host.remotes.get(id)
-	return zone.to_local(friend.global_position) if is_instance_valid(friend) and friend.got_state and not friend.is_down() and Net.peers.has(id) else Vector3.INF
+	return zone.to_local(friend.global_position) if is_instance_valid(friend) and friend.got_state and friend.pod == null and not friend.is_down() and Net.peers.has(id) else Vector3.INF
 
 
 func _tell(id: int, words: Dictionary) -> void:

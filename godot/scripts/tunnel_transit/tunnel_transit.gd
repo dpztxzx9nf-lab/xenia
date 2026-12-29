@@ -19,6 +19,7 @@ const Pod := preload("res://scripts/tunnel_transit/transit_pod.gd")
 const Ride := preload("res://scripts/tunnel_transit/transit_ride.gd")
 const Hud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/tunnel_transit/transit_sounds.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 
 const RED := Color("F2776B")
@@ -293,6 +294,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		hud.say("Pod to %s arrives in %d s" % [goal, ceili(Desk.whole(i) - run["age"])], tint)
 		return
 	var more := Vaults.far_words(i, not in_hub).capitalize().replace("Km", "km")
+	if in_hub:
+		var worth := Worth.level(Vaults.Places.stand([Vaults.STATIONS[i]["pad"], Vaults.STATIONS[i]["at"].x, Vaults.STATIONS[i]["at"].y]))
+		more += "   ·   " + Worth.words(worth)
 	var side: Dictionary = {} if run.is_empty() else run["hub" if in_hub else "stop"]
 	if Desk.is_full(side):
 		hud.say("Pod to %s is full. Take the next one" % goal, tint)

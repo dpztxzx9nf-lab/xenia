@@ -308,7 +308,7 @@ func rarity_bonus(night := false, night_bonus := -1.0) -> int:
 	var tier := Rarity.roll("night_bonus" if night or mult > 1.0 else "poi_crate", _dice, night or mult > 1.0)
 	if mult > 1.0:
 		tier = maxi(tier, Rarity.roll("supply_drop", _dice, true))
-		tier = Rarity.clamp_tier(tier + (1 if _dice.randf() < 0.35 * (mult - 1.0) else 0))
+		tier = mini(tier + (1 if _dice.randf() < 0.35 * (mult - 1.0) else 0), Rarity.Tier.LEGENDARY)
 	return Rarity.clamp_tier(tier)
 
 

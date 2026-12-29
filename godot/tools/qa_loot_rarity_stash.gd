@@ -32,7 +32,7 @@ func _ready() -> void:
 
 
 func _check_tables() -> void:
-	ok("five named tiers", Rarity.NAMES.size() == 5 and Rarity.tier_name(0) == "COMMON" and Rarity.tier_name(4) == "LEGENDARY")
+	ok("six named tiers", Rarity.NAMES.size() == 6 and Rarity.tier_name(0) == "COMMON" and Rarity.tier_name(4) == "LEGENDARY")
 	ok("tier colours match the field kit",
 		Rarity.color_of(0).is_equal_approx(Color("B4BDC8"))
 		and Rarity.color_of(1).is_equal_approx(Color("3ECF6E"))

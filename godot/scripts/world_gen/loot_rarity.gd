@@ -1,24 +1,25 @@
 extends RefCounted
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
-## Five grounded loot tiers for the open world: colours, mechanical polish, and the
+## Six grounded loot tiers for the open world: colours, mechanical polish, and the
 ## weighted tables that wrecks, POI crates, hotspots and supply drops roll from.
 ##
 ## Higher tiers are better-kept guns, not magic: a little more damage, a larger magazine,
 ## a quicker reload, and slightly tighter recoil and spread.
 
-enum Tier { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
+## CONTRABAND is only ever sold, at the stalls of the Black Market: no table here has it.
+enum Tier { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY, CONTRABAND }
 
-const NAMES: Array[String] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]
+const NAMES: Array[String] = ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "CONTRABAND"]
 const COLORS: Array[Color] = [
-	Color("B4BDC8"), Color("3ECF6E"), Color("3B9EFF"), Color("B366FF"), Color("FFB830"),
+	Color("B4BDC8"), Color("3ECF6E"), Color("3B9EFF"), Color("B366FF"), Color("FFB830"), Color("FF5C86"),
 ]
 
 ## Damage, magazine, reload time, recoil and spread. Reload, recoil and spread shrink.
-const DAMAGE: Array[float] = [1.00, 1.05, 1.08, 1.12, 1.15]
-const MAG: Array[float] = [1.00, 1.15, 1.22, 1.28, 1.35]
-const RELOAD: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86]
-const RECOIL: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86]
-const SPREAD: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86]
+const DAMAGE: Array[float] = [1.00, 1.05, 1.08, 1.12, 1.15, 1.22]
+const MAG: Array[float] = [1.00, 1.15, 1.22, 1.28, 1.35, 1.45]
+const RELOAD: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86, 0.80]
+const RECOIL: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86, 0.80]
+const SPREAD: Array[float] = [1.00, 0.96, 0.93, 0.90, 0.86, 0.80]
 
 ## Weights for COMMON through LEGENDARY. Night uses the matching *_night tables, or night_bonus
 ## when a source has none of its own.
@@ -38,7 +39,7 @@ const SOURCES: Array[String] = ["wreck", "poi_crate", "hotspot", "supply_drop", 
 
 
 static func clamp_tier(tier: int) -> int:
-	return clampi(tier, Tier.COMMON, Tier.LEGENDARY)
+	return clampi(tier, Tier.COMMON, Tier.CONTRABAND)
 
 
 static func tier_name(tier: int) -> String:

@@ -2,6 +2,7 @@ extends Node
 ## Field supply drops and POI hotspots: rules, a solo PLAY claim, and a local dedicated server.
 ## godot --headless --path godot res://tools/qa_world_events.tscn -- --no-signin --insecure --port=7794
 
+const Look := preload("res://tools/qa_look.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Enet := preload("res://scripts/enet_link.gd")
@@ -74,10 +75,11 @@ func _solo() -> void:
 	ok("the crate is drawn once the drop has landed", p._drop_view.visible and p._drop_view.state.get("phase") == Events.DropPhase.LANDED, p._drop_view.state)
 	ok("the full map can read the drop", p._drop_view.drop_map_spot().is_finite())
 	var at: Vector3 = p._events.drop_at
-	p.player.global_position = p.zone.to_global(at + Vector3.UP * 0.12)
+	p.player.global_position = p.zone.to_global(at + Vector3(0, 0.12, 1.3))
 	p.player.velocity = Vector3.ZERO
 	await ticks(6)
-	ok("standing on the crate is close enough to claim", p._drop_near())
+	await Look.at(p, p._drop_view._crate)
+	ok("looking at the crate from beside it offers it", "Supply" in Look.said(p) or "SUPPLY" in Look.said(p).to_upper(), Look.said(p))
 	p._handle_claim(Net.local_id, p.zone.to_local(p.player.global_position), true)
 	await ticks(3)
 	ok("claiming fills health, shield and ammo", p.player.health >= p.player.max_health - 0.1 and p.player.world_shield >= Events.SHIELD - 0.1, [p.player.health, p.player.world_shield])

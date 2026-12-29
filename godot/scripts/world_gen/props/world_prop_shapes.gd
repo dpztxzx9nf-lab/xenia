@@ -53,18 +53,32 @@ static func mesh_of(b: PoiBuilder) -> ArrayMesh:
 static func _draw(b: PoiBuilder, kind: StringName) -> void:
 	match kind:
 		&"lamp":
-			b.box(Vector3(0, -0.3, 0), Vector3(0.5, 1.3, 0.5), P.CONCRETE)
-			b.turned([Vector2(0.17, 0.3), Vector2(0.1, 0.8), Vector2(0.08, 6.2), Vector2(0, 6.25)], 8, [P.STEEL_DARK])
-			b.bar(Vector3(0, 6.1, 0), Vector3(0, 6.68, 1.7), 0.1, 0.1, P.STEEL_DARK)
-			b.box(STEEL_LAMP + Vector3(0, 0.13, -0.05), Vector3(0.46, 0.18, 1.1), P.CHARCOAL)
+			# A tapered pole bolted to its footing, and an arm that bows out over the road.
+			b.turned([Vector2(0.3, -0.95), Vector2(0.3, 0.28), Vector2(0.26, 0.33), Vector2(0, 0.33)], 14, [P.CONCRETE])
+			b.box(Vector3(0, 0.35, 0), Vector3(0.4, 0.04, 0.4), P.STEEL_DARK)
+			for k in 4:
+				b.turned([Vector2(0.025, 0), Vector2(0.025, 0.07), Vector2(0, 0.07)], 6, [P.STEEL], Vector3(0.15 if k % 2 else -0.15, 0.37, 0.15 if k > 1 else -0.15))
+			b.turned([Vector2(0.15, 0.37), Vector2(0.15, 0.95), Vector2(0.11, 1.05), Vector2(0.07, 5.6), Vector2(0.06, 5.9)], 12, [P.STEEL_DARK])
+			b.box(Vector3(0, 0.68, 0.145), Vector3(0.12, 0.3, 0.02), P.CHARCOAL)
+			var arm: Array[Vector3] = [Vector3(0, 5.85, 0), Vector3(0, 6.3, 0.12), Vector3(0, 6.58, 0.45), Vector3(0, 6.7, 0.95), Vector3(0, 6.72, 1.75)]
+			for k in arm.size() - 1:
+				b.pipe(arm[k], arm[k + 1], 0.05, P.STEEL_DARK, 10)
+			# The head is a flat shell that thins toward its tip.
+			b.hull([Vector3(-0.2, 6.6, 1.65), Vector3(0.2, 6.6, 1.65), Vector3(0.24, 6.6, 2.75), Vector3(-0.24, 6.6, 2.75), Vector3(-0.1, 6.79, 1.65), Vector3(0.1, 6.79, 1.65), Vector3(0.12, 6.7, 2.72), Vector3(-0.12, 6.7, 2.72)], P.CHARCOAL, false)
 		&"lamp_bulb":
 			b.box(STEEL_LAMP, Vector3(0.36, 0.12, 0.84), Color.WHITE)
 		&"timber_lamp":
-			b.box(Vector3(0, 1.85, 0), Vector3(0.28, 5.3, 0.28), P.TIMBER_DARK)
-			b.box(Vector3(0, 4.35, 0.42), Vector3(0.18, 0.18, 1.35), P.TIMBER)
-			b.bar(Vector3(0, 3.65, 0.08), Vector3(0, 4.28, 0.68), 0.12, 0.12, P.TIMBER)
-			b.turned([Vector2(0.34, 0), Vector2(0.06, 0.24), Vector2(0, 0.24)], 8, [P.CHARCOAL], TIMBER_LAMP + Vector3.UP * 0.16)
-			b.turned([Vector2(0, 0), Vector2(0.2, 0), Vector2(0.2, 0.05), Vector2(0, 0.05)], 8, [P.CHARCOAL], TIMBER_LAMP + Vector3.DOWN * 0.24)
+			b.turned([Vector2(0.17, -0.8), Vector2(0.15, 1.0), Vector2(0.125, 4.42), Vector2(0.08, 4.52), Vector2(0, 4.54)], 10, [P.TIMBER_DARK])
+			b.pipe(Vector3(0, 4.35, -0.2), Vector3(0, 4.35, 1.08), 0.07, P.TIMBER, 9)
+			b.bar(Vector3(0, 3.6, 0.08), Vector3(0, 4.3, 0.7), 0.1, 0.1, P.TIMBER)
+			b.turned([Vector2(0.145, 4.24), Vector2(0.155, 4.35), Vector2(0.145, 4.46)], 10, [P.STEEL_DARK])
+			# A lantern in a cage under a tin hat, on a chain from the arm.
+			b.pipe(TIMBER_LAMP + Vector3.UP * 0.4, TIMBER_LAMP + Vector3.UP * 0.33, 0.02, P.STEEL_DARK, 6)
+			b.turned([Vector2(0.12, 0.15), Vector2(0.32, 0.13), Vector2(0.33, 0.16), Vector2(0.17, 0.27), Vector2(0.07, 0.3), Vector2(0.06, 0.36), Vector2(0, 0.37)], 14, [P.CHARCOAL], TIMBER_LAMP)
+			b.turned([Vector2(0, -0.26), Vector2(0.16, -0.26), Vector2(0.18, -0.23), Vector2(0.18, -0.19), Vector2(0, -0.19)], 14, [P.CHARCOAL], TIMBER_LAMP)
+			for k in 4:
+				var out := Vector3(cos(TAU * (k + 0.5) / 4.0), 0, sin(TAU * (k + 0.5) / 4.0))
+				b.bar(TIMBER_LAMP + out * 0.175 + Vector3.DOWN * 0.22, TIMBER_LAMP + out * 0.2 + Vector3.UP * 0.18, 0.02, 0.02, P.CHARCOAL)
 		&"timber_lamp_bulb":
 			b.turned([Vector2(0.15, 0), Vector2(0.18, 0.36)], 8, [Color.WHITE], TIMBER_LAMP + Vector3.DOWN * 0.19)
 		&"beacon":
@@ -72,56 +86,62 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 		&"beacon_bulb":
 			b.turned([Vector2(0.22, 0.12), Vector2(0.22, 0.42), Vector2(0.12, 0.58), Vector2(0, 0.62)], 8, [Color.WHITE])
 		&"chevron":
-			_post(b, 0.0, 1.0)
-			b.box(Vector3(0, 1.5, 0), Vector3(1.0, 1.25, 0.12), P.CHARCOAL)
-			b.box(Vector3(0, 1.5, 0), Vector3(0.88, 1.13, 0.16), P.MUSTARD)
+			_post(b, 0.0, 2.0)
+			_sheet(b, _rounded(1.0, 1.25, 0.07), Vector2(0, 1.5), P.CHARCOAL, P.MUSTARD)
 			for way: float in [-1.0, 1.0]:
-				b.bar(Vector3(-0.2, 1.5 + way * 0.44, 0), Vector3(0.24, 1.5 - way * 0.05, 0), 0.2, 0.26, P.CHARCOAL)
+				b.prism([Vector2(-0.3, 1.5 + way * 0.5), Vector2(-0.02, 1.5 + way * 0.5), Vector2(0.32, 1.5), Vector2(0.04, 1.5)], 0.06, 0.071, P.CHARCOAL, false)
 		&"bend", &"bend_left":
-			_post(b, 0.0, 1.6)
+			_post(b, 0.0, 2.95)
 			var way := -1.0 if kind == &"bend_left" else 1.0
-			var turn := Basis(Vector3.BACK, PI * 0.25)
-			b.box(Vector3(0, 2.4, 0.07), Vector3(1.24, 1.24, 0.06), P.CHARCOAL, turn)
-			b.box(Vector3(0, 2.4, 0.09), Vector3(1.12, 1.12, 0.06), P.MUSTARD, turn)
-			b.box(Vector3(way * -0.16, 2.2, 0.13), Vector3(0.14, 0.5, 0.04), P.CHARCOAL)
-			b.bar(Vector3(way * -0.16, 2.4, 0.13), Vector3(way * 0.12, 2.66, 0.13), 0.04, 0.14, P.CHARCOAL)
-			b.prism([Vector2(way * -0.04, 2.72), Vector2(way * 0.2, 2.48), Vector2(way * 0.28, 2.82)], 0.11, 0.15, P.CHARCOAL, false)
+			_sheet(b, _rounded(1.24, 1.24, 0.12, PI * 0.25), Vector2(0, 2.4), P.CHARCOAL, P.MUSTARD)
+			b.box(Vector3(way * -0.16, 2.2, 0.075), Vector3(0.14, 0.5, 0.012), P.CHARCOAL)
+			b.bar(Vector3(way * -0.17, 2.4, 0.075), Vector3(way * 0.12, 2.66, 0.075), 0.012, 0.14, P.CHARCOAL)
+			b.prism([Vector2(way * -0.04, 2.72), Vector2(way * 0.2, 2.48), Vector2(way * 0.28, 2.82)], 0.069, 0.082, P.CHARCOAL, false)
 		&"limit":
-			_post(b, 0.0, 1.6)
-			b.box(Vector3(0, 2.25, 0.07), Vector3(1.16, 1.46, 0.06), P.CHARCOAL)
-			b.box(Vector3(0, 2.25, 0.09), Vector3(1.06, 1.36, 0.06), P.WHITE)
-			b.letter("SPEED", Vector3(0, 2.72, 0.12), 0.2, P.CHARCOAL)
-			b.letter("55", Vector3(0, 2.13, 0.12), 0.62, P.CHARCOAL)
+			_post(b, 0.0, 2.9)
+			_sheet(b, _rounded(1.16, 1.46, 0.1), Vector2(0, 2.25), P.CHARCOAL, P.WHITE)
+			b.letter("SPEED", Vector3(0, 2.72, 0.07), 0.2, P.CHARCOAL)
+			b.letter("55", Vector3(0, 2.13, 0.07), 0.62, P.CHARCOAL)
 		&"route":
-			_post(b, 0.0, 1.6)
-			var shield: Array[Vector2] = [Vector2(0, 1.6), Vector2(0.56, 1.98), Vector2(0.64, 2.5), Vector2(0.5, 2.9), Vector2(-0.5, 2.9), Vector2(-0.64, 2.5), Vector2(-0.56, 1.98)]
-			b.prism(shield, 0.04, 0.1, P.WHITE, false)
-			var inner: Array[Vector2] = []
-			for spot in shield:
-				inner.append((spot - Vector2(0, 2.32)) * 0.87 + Vector2(0, 2.32))
-			b.prism(inner, 0.04, 0.13, P.NAVY, false)
-			b.box(Vector3(0, 2.68, 0.13), Vector3(0.88, 0.2, 0.03), P.RED)
-			b.letter("91", Vector3(0, 2.26, 0.13), 0.44, P.WHITE)
+			_post(b, 0.0, 2.8)
+			# The shield's shoulders dip, its sides belly out and draw in to a point.
+			var shield: Array[Vector2] = [Vector2(0, 1.6), Vector2(0.24, 1.72), Vector2(0.46, 1.9), Vector2(0.6, 2.14), Vector2(0.65, 2.4), Vector2(0.62, 2.62), Vector2(0.5, 2.9), Vector2(0, 2.9)]
+			for k in range(6, 0, -1):
+				shield.append(shield[k] * Vector2(-1, 1))
+			_sheet(b, shield, Vector2.ZERO, P.WHITE, P.NAVY, Vector2(0, 2.32))
+			b.prism([Vector2(-0.5, 2.6), Vector2(0.5, 2.6), Vector2(0.43, 2.8), Vector2(-0.43, 2.8)], 0.06, 0.071, P.RED, false)
+			b.letter("91", Vector3(0, 2.24, 0.07), 0.46, P.WHITE)
 		&"log_rail":
 			# One step of rail along z, stretched to fit like the steel one.
-			b.box(Vector3(0, 0.62, 0), Vector3(0.2, 0.24, 1.0), P.TIMBER)
-			b.box(Vector3(0.12, 0.0, 0), Vector3(0.24, 1.7, 0.03), P.TIMBER_DARK)
+			b.turned([Vector2(0, -0.5), Vector2(0.13, -0.5), Vector2(0.13, 0.5), Vector2(0, 0.5)], 10, [P.TIMBER_LIGHT, P.TIMBER, P.TIMBER_LIGHT], Vector3(0, 0.62, 0), Basis(Vector3.RIGHT, PI * 0.5))
+			b.box(Vector3(0.16, 0.0, 0), Vector3(0.22, 1.66, 0.03), P.TIMBER_DARK)
+			b.box(Vector3(0.05, 0.62, 0), Vector3(0.02, 0.3, 0.012), P.STEEL_DARK)
 		&"jersey":
 			_jersey(b)
 		&"sawhorse":
 			for x: float in [-0.95, 0.95]:
 				for way: float in [-1.0, 1.0]:
-					b.bar(Vector3(x, -0.1, way * 0.38), Vector3(x, 1.15, 0), 0.1, 0.1, P.WHITE)
-				b.box(Vector3(x, 1.2, 0), Vector3(0.16, 0.12, 0.16), P.CHARCOAL)
+					b.bar(Vector3(x, -0.1, way * 0.38), Vector3(x, 1.12, way * 0.03), 0.09, 0.05, P.WHITE)
+				b.box(Vector3(x, 0.24, 0), Vector3(0.05, 0.05, 0.6), P.STEEL_DARK)
+				b.box(Vector3(x, 1.15, 0), Vector3(0.14, 0.08, 0.14), P.CHARCOAL)
+				# A round lamp on its own battery box.
+				b.box(Vector3(x, 1.23, 0), Vector3(0.18, 0.12, 0.1), P.MUSTARD)
+				b.turned([Vector2(0.1, -0.05), Vector2(0.115, -0.03), Vector2(0.115, 0.03), Vector2(0.1, 0.05)], 14, [P.CHARCOAL], Vector3(x, 1.39, 0), Basis(Vector3.RIGHT, PI * 0.5))
 				b.skin = Coat.GLOW
-				b.turned([Vector2(0.1, 0), Vector2(0.1, 0.16), Vector2(0, 0.22)], 8, [P.ORANGE], Vector3(x, 1.26, 0))
+				for way: float in [0.0, PI]:
+					b.turned([Vector2(0.095, 0.045), Vector2(0.07, 0.075), Vector2(0, 0.09)], 14, [P.ORANGE], Vector3(x, 1.39, 0), Basis(Vector3.UP, way) * Basis(Vector3.RIGHT, PI * 0.5))
 				b.skin = Coat.MATTE
-			for y: float in [0.55, 0.95]:
+			# Slanting stripes, as they are painted on.
+			for row: Array in [[0.55, 0.23], [0.95, 0.11]]:
+				var y: float = row[0]
+				var z: float = row[1]
+				b.box(Vector3(0, y, z), Vector3(2.5, 0.25, 0.03), P.WHITE)
 				for k in 6:
-					b.box(Vector3(-1.05 + k * 0.42, y, 0.16 if y < 0.8 else 0.08), Vector3(0.42, 0.26, 0.08), P.ORANGE if k % 2 else P.WHITE)
+					var from := -1.25 + k * 0.42
+					b.prism([Vector2(from, y - 0.125), Vector2(from + 0.2, y - 0.125), Vector2(from + 0.4, y + 0.125), Vector2(from + 0.2, y + 0.125)], z - 0.019, z + 0.019, P.ORANGE, false)
 		&"cone":
-			b.box(Vector3(0, 0.03, 0), Vector3(0.46, 0.14, 0.46), P.ORANGE.darkened(0.15))
-			b.turned([Vector2(0.18, 0.1), Vector2(0.135, 0.3), Vector2(0.09, 0.52), Vector2(0.04, 0.78), Vector2(0, 0.78)], 8, [P.ORANGE, P.WHITE, P.ORANGE, P.ORANGE])
+			b.hull(PoiBuilder.corners_of(Rect2(-0.23, -0.23, 0.46, 0.46), -0.04, Rect2(-0.2, -0.2, 0.4, 0.4), 0.06), P.CHARCOAL, false)
+			b.turned([Vector2(0.17, 0.06), Vector2(0.15, 0.09), Vector2(0.115, 0.3), Vector2(0.09, 0.46), Vector2(0.075, 0.55), Vector2(0.055, 0.68), Vector2(0.035, 0.77), Vector2(0.02, 0.78), Vector2(0, 0.76)], 14, [P.ORANGE, P.ORANGE, P.WHITE, P.ORANGE, P.WHITE, P.ORANGE, P.ORANGE, P.CHARCOAL])
 		&"crates":
 			for stand in CRATES:
 				_crate(b, stand, PoiParts.CRATE, P.TIMBER_LIGHT)
@@ -136,9 +156,8 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 			for stand in DRUMS:
 				_drum(b, stand.origin, P.RED)
 		&"hay":
-			for bale: Array in [[Vector3(-1.1, 0.72, 0), 0.2], [Vector3(1.0, 0.72, 0.4), -0.5]]:
-				var turn := Basis(Vector3.UP, bale[1]) * Basis(Vector3.BACK, PI * 0.5)
-				b.turned([Vector2(0, -0.75), Vector2(0.5, -0.75), Vector2(0.8, -0.75), Vector2(0.8, 0.75), Vector2(0.5, 0.75), Vector2(0, 0.75)], 12, [HAY.darkened(0.25), HAY.darkened(0.1), HAY, HAY.darkened(0.1), HAY.darkened(0.25)], bale[0], turn)
+			PoiProps.round_bale(b, -1.1, 0.0, rad_to_deg(0.2), 0.0)
+			PoiProps.round_bale(b, 1.0, 0.4, rad_to_deg(-0.5), 0.0)
 		&"mailbox":
 			draw_mailbox(b, true)
 		&"logs":
@@ -176,19 +195,28 @@ static func _draw(b: PoiBuilder, kind: StringName) -> void:
 				PoiParts.flower(b, Vector3(0.3 + out.x, 0.97, 1.2 + out.y), Color("ff5d7a"))
 			b.boulder(Vector3(-0.2, 0.05, -1.1), Vector3(1.0, 0.75, 0.9), WorldShapes.RED_STONE, WorldShapes.RED_STONE.lightened(0.16), 5)
 		&"buoys":
-			for k in 3:
-				b.box(Vector3(-0.8 + k * 0.05, 0.24 + k * 0.5, -0.1), Vector3(1.1, 0.42, 0.72), P.TIMBER_LIGHT if k % 2 else P.TIMBER, Basis(Vector3.UP, 0.1 * (k - 1)))
-				b.box(Vector3(-0.8 + k * 0.05, 0.24 + k * 0.5, -0.1), Vector3(0.9, 0.3, 0.76), P.SOIL, Basis(Vector3.UP, 0.1 * (k - 1)))
-			for spot: Array in [[Vector3(0.5, 0.26, 0.2), P.RED], [Vector3(0.95, 0.26, -0.35), P.MUSTARD], [Vector3(0.25, 0.26, 0.75), P.WHITE]]:
-				b.turned([Vector2(0.0, -0.32), Vector2(0.24, -0.2), Vector2(0.3, 0.05), Vector2(0.22, 0.32), Vector2(0.06, 0.4), Vector2(0.06, 0.6), Vector2(0, 0.6)], 9, [spot[1], spot[1], P.WHITE if spot[1] != P.WHITE else P.NAVY, spot[1], P.CHARCOAL], spot[0])
-
-
+			PoiProps.lobster_pots(b, -0.65, -0.1, 4.0, 0.0)
+			for spot: Array in [[Vector3(0.75, 0.13, 0.45), P.RED, 0.4], [Vector3(1.05, 0.13, -0.3), P.MUSTARD, 1.9], [Vector3(0.35, 0.13, 0.8), P.ORANGE, 2.8]]:
+				var place: Vector3 = spot[0]
+				b.push(place.x, place.y, place.z, rad_to_deg(spot[2]))
+				b.at = b.at * Transform3D(Basis(Vector3.RIGHT, 1.5), Vector3.ZERO)
+				PoiProps.buoy(b, spot[1])
+				b.pop()
 ## The open end shows what is inside, unless the door is on.
 static func draw_mailbox(b: PoiBuilder, shut: bool) -> void:
-	b.box(Vector3(0, 0.3, 0), Vector3(0.14, 1.7, 0.14), P.TIMBER)
-	b.box(Vector3(0, 1.22, 0.05), Vector3(0.34, 0.26, 0.66), P.SKY)
-	b.turned([Vector2(0.17, -0.33), Vector2(0.17, 0.33), Vector2(0, 0.33)], 10, [P.SKY], Vector3(0, 1.35, 0.05), Basis(Vector3.RIGHT, PI * 0.5))
-	b.box(Vector3(0.2, 1.5, -0.05), Vector3(0.03, 0.34, 0.16), P.RED)
+	b.box(Vector3(0, 0.25, 0), Vector3(0.12, 1.6, 0.12), P.TIMBER)
+	b.box(Vector3(0, 1.065, 0.05), Vector3(0.22, 0.05, 0.6), P.TIMBER)
+	b.bar(Vector3(0, 0.72, 0.05), Vector3(0, 1.05, 0.26), 0.07, 0.07, P.TIMBER)
+	# One bent sheet: flat under, straight sided, round over the top.
+	var arch: Array[Vector2] = [Vector2(-0.17, 1.09), Vector2(0.17, 1.09)]
+	for k in 9:
+		arch.append(Vector2(cos(PI * k / 8.0) * 0.17, 1.35 + sin(PI * k / 8.0) * 0.17))
+	b.prism(arch, -0.28, 0.38, P.SKY, false)
+	for rim: float in [-0.27, 0.36]:
+		for k in 8:
+			b.bar(Vector3(arch[k + 2].x * 1.03, arch[k + 2].y, rim), Vector3(arch[k + 3].x * 1.03, arch[k + 3].y, rim), 0.03, 0.02, P.SKY.darkened(0.15))
+	b.box(Vector3(0.183, 1.42, -0.05), Vector3(0.02, 0.36, 0.03), P.RED)
+	b.box(Vector3(0.183, 1.55, 0.0), Vector3(0.02, 0.1, 0.12), P.RED)
 	b.box(Vector3(0, 1.25, 0.381), Vector3(0.28, 0.28, 0.01), P.CHARCOAL)
 	if shut:
 		draw_mail_door(b, Vector3(0, 1.1, 0.4))
@@ -196,22 +224,61 @@ static func draw_mailbox(b: PoiBuilder, shut: bool) -> void:
 
 ## Its foot, where it hinges, is here.
 static func draw_mail_door(b: PoiBuilder, foot: Vector3) -> void:
-	b.box(foot + Vector3(0, 0.2, 0), Vector3(0.36, 0.4, 0.03), P.SKY.darkened(0.12))
-	b.box(foot + Vector3(0, 0.34, 0.03), Vector3(0.1, 0.05, 0.04), P.CHARCOAL)
+	var arch: Array[Vector2] = [Vector2(foot.x - 0.175, foot.y), Vector2(foot.x + 0.175, foot.y)]
+	for k in 9:
+		arch.append(Vector2(foot.x + cos(PI * k / 8.0) * 0.175, foot.y + 0.25 + sin(PI * k / 8.0) * 0.175))
+	b.prism(arch, foot.z - 0.015, foot.z + 0.015, P.SKY.darkened(0.12), false)
+	b.box(foot + Vector3(0, 0.36, 0.03), Vector3(0.1, 0.03, 0.04), P.CHARCOAL)
 
 
-static func _post(b: PoiBuilder, x: float, foot: float) -> void:
-	b.box(Vector3(x, foot + 0.1, 0), Vector3(0.1, foot * 2.0 + 0.8, 0.08), P.STEEL_DARK)
+## A folded steel post from under the ground to `top`, just behind the sheet.
+static func _post(b: PoiBuilder, x: float, top: float) -> void:
+	b.box(Vector3(x, top * 0.5 - 0.3, -0.035), Vector3(0.05, top + 0.6, 0.012), P.STEEL_DARK)
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(x + way * 0.03, top * 0.5 - 0.3, -0.012), Vector3(0.012, top + 0.6, 0.05), P.STEEL_DARK)
+		b.box(Vector3(x + way * 0.045, top * 0.5 - 0.3, 0.012), Vector3(0.03, top + 0.6, 0.01), P.STEEL_DARK)
+
+
+## The corners of a sheet with rounded ones, about its middle.
+static func _rounded(wide: float, tall: float, bend: float, turn := 0.0) -> Array[Vector2]:
+	var outline: Array[Vector2] = []
+	for corner in 4:
+		var core := Vector2((wide * 0.5 - bend) * (1.0 if corner in [0, 3] else -1.0), (tall * 0.5 - bend) * (1.0 if corner < 2 else -1.0))
+		for k in 4:
+			outline.append((core + Vector2.from_angle(PI * 0.5 * (corner + k / 3.0)) * bend).rotated(turn))
+	return outline
+
+
+## A thin sign: its bare steel back, a painted border and a field inside it, held on by two bolts.
+static func _sheet(b: PoiBuilder, outline: Array[Vector2], mid: Vector2, border: Color, field: Color, core := Vector2.ZERO) -> void:
+	var outer: Array[Vector2] = []
+	var inner: Array[Vector2] = []
+	var low := INF
+	var high := -INF
+	for spot in outline:
+		outer.append(spot + mid)
+		inner.append((spot - core) * 0.92 + core + mid)
+		low = minf(low, spot.y + mid.y)
+		high = maxf(high, spot.y + mid.y)
+	b.prism(outer, 0.018, 0.03, P.STEEL, false)
+	b.prism(outer, 0.03, 0.055, border, false)
+	b.prism(inner, 0.03, 0.063, field, false)
+	for up: float in [0.17, 0.83]:
+		b.turned([Vector2(0.022, 0), Vector2(0.018, 0.012), Vector2(0, 0.014)], 8, [P.STEEL], Vector3(0, lerpf(low, high, up), 0.063), Basis(Vector3.RIGHT, PI * 0.5))
 
 
 static func _jersey(b: PoiBuilder) -> void:
-	# The road-works profile, three metres long, with hazard blocks let into its faces.
-	var low := 1.5
-	var steps: Array[Array] = [[-0.3, 0.34, 0.12, 0.34], [0.12, 0.34, 0.38, 0.17], [0.38, 0.17, 0.95, 0.11]]
-	for step in steps:
-		b.hull(PoiBuilder.corners_of(Rect2(-low, -step[1], low * 2.0, step[1] * 2.0), step[0], Rect2(-low, -step[3], low * 2.0, step[3] * 2.0), step[2]), P.CONCRETE, false, P.CONCRETE.lightened(0.15))
-	for k in 5:
-		b.box(Vector3(-1.2 + k * 0.6, 0.78, 0), Vector3(0.32, 0.2, 0.31), P.RED if k % 2 else P.WHITE)
+	# A kerb, a slope and a steep face, with reflectors, and slots for the forks that set it down.
+	var outline: Array[Vector2] = [Vector2(0.34, 0.09), Vector2(0.18, 0.34), Vector2(0.12, 0.9), Vector2(0.09, 0.95)]
+	b.box(Vector3(0, -0.105, 0), Vector3(3.0, 0.39, 0.68), P.CONCRETE)
+	for k in 3:
+		b.hull(PoiBuilder.corners_of(Rect2(-1.5, -outline[k].x, 3.0, outline[k].x * 2.0), outline[k].y, Rect2(-1.5, -outline[k + 1].x, 3.0, outline[k + 1].x * 2.0), outline[k + 1].y), P.CONCRETE, false)
+	for slot: float in [-0.8, 0.8]:
+		b.box(Vector3(slot, 0.03, 0), Vector3(0.36, 0.1, 0.7), P.CHARCOAL)
+	for mark: float in [-1.1, 0.0, 1.1]:
+		b.box(Vector3(mark, 0.72, 0), Vector3(0.2, 0.08, 0.3), P.ORANGE)
+	for end: float in [-1.5, 1.5]:
+		b.box(Vector3(end, 0.5, 0), Vector3(0.05, 0.5, 0.06), P.STEEL_DARK)
 
 
 static func _crate(b: PoiBuilder, stand: Transform3D, size: float, tint: Color) -> void:
@@ -226,8 +293,11 @@ static func _crate(b: PoiBuilder, stand: Transform3D, size: float, tint: Color) 
 
 
 static func _drum(b: PoiBuilder, foot: Vector3, tint: Color, turn := Basis.IDENTITY) -> void:
-	b.turned([Vector2(0.29, 0), Vector2(0.29, 0.28), Vector2(0.32, 0.31), Vector2(0.29, 0.34), Vector2(0.29, 0.6), Vector2(0.32, 0.63), Vector2(0.29, 0.66), Vector2(0.29, 0.92), Vector2(0, 0.92)], 12,
-		[tint, tint, tint, P.WHITE, tint, tint, tint, tint.darkened(0.2)], foot, turn)
+	b.turned([Vector2(0.295, 0), Vector2(0.31, 0.012), Vector2(0.31, 0.03), Vector2(0.29, 0.045), Vector2(0.29, 0.28), Vector2(0.315, 0.3), Vector2(0.315, 0.32), Vector2(0.29, 0.34), Vector2(0.29, 0.6), Vector2(0.315, 0.62), Vector2(0.315, 0.64), Vector2(0.29, 0.66),
+		Vector2(0.29, 0.88), Vector2(0.31, 0.895), Vector2(0.31, 0.92), Vector2(0.285, 0.92), Vector2(0.28, 0.895), Vector2(0, 0.895)], 16,
+		[tint, tint, tint, tint, tint, tint, tint, P.WHITE, tint, tint, tint, tint, tint, tint, tint, tint.darkened(0.2)], foot, turn)
+	for bung: Array in [[Vector3(0.18, 0.895, 0.05), 0.045], [Vector3(-0.16, 0.895, -0.09), 0.028]]:
+		b.turned([Vector2(bung[1], 0), Vector2(bung[1], 0.02), Vector2(0, 0.02)], 8, [P.STEEL_DARK], foot + turn * (bung[0] as Vector3), turn)
 
 
 static func _rocks(b: PoiBuilder, tint: Color, other: Color) -> void:

@@ -30,6 +30,8 @@ const ROAD_CLEAR := 1.5
 const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls.
 const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
 const TELL_EVERY := 0.25
+const PARKED_CLEAR := 2.5  # Metres outside the walls that vehicles must keep from a new place.
+const STEP_BACK := 3.4  # From the core to where its owner stands once the base has come to them.
 const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 const AMBER := UiKit.AMBER
@@ -54,7 +56,8 @@ var _rig_told := false
 var _turret_wait := 0.0
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
 ## Looking for a place for the core. Only then does the ground offer one. The backpack and the pause
-## menu start it, Escape (hud/world_hud.gd) or a shot ends it.
+## menu start it, Escape (hud/world_hud.gd) or a shot ends it. With a base already standing it is a
+## new place for that one, which stays as it is until the new place is confirmed.
 var placing := false
 var _who := "local"
 var _qa_clan := ""
@@ -136,10 +139,27 @@ func inside(spot: Vector3) -> bool:
 
 
 func start_placing() -> void:
+	if _player == null or _player.dying:
+		return
 	if _planted:
-		prompt.toast("You already have a Base Core", AMBER)
-	elif _player and not _player.dying:
-		placing = true
+		var why := _move_trouble()
+		if why != "":
+			prompt.toast(why, BAD)
+			return
+		prompt.toast("Go to the new place. Your base stays where it is until you confirm", AMBER)
+	placing = true
+
+
+## What the buttons that start it say.
+func place_words() -> String:
+	return "MOVE BASE" if _planted else "PLACE BASE CORE"
+
+
+## Why the base cannot leave where it stands now, or nothing.
+func _move_trouble() -> String:
+	if is_instance_valid(_player.ride_vehicle):
+		return "Get out of the vehicle first"
+	return "You cannot move your base while infected are coming for it" if watch.under_attack() else ""
 
 
 func stop_placing() -> void:
@@ -149,7 +169,7 @@ func stop_placing() -> void:
 
 ## The core is down, or the player has something else to do.
 func _gives_up() -> bool:
-	if _planted or _player == null or _player.dying or _player.in_match or is_instance_valid(_player.ride_vehicle):
+	if _player == null or _player.dying or _player.in_match or is_instance_valid(_player.ride_vehicle):
 		return true
 	if Boot.map_open or _player.overlay_locked or _player.chat_controls_locked:
 		return false
@@ -214,7 +234,7 @@ func valid_surface(spot: Vector3) -> Dictionary:
 		return {"ok": false, "why": "Too close to a roadside place or the railway"}
 	if Stations.stairs_near(local, STATION_CLEAR) >= 0:
 		return {"ok": false, "why": "Too close to a pod station"}
-	if _planted and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
+	if _planted and not placing and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
 		return {"ok": false, "why": "A compound already stands here"}
 	for guest: Guest in guests.values():
 		if Vector2(local.x - guest._at.x, local.z - guest._at.z).length() < Catalog.MIN_GAP:
@@ -270,6 +290,9 @@ func _built_on(at: Vector3, yaw: float, low: float, high: float) -> bool:
 	ask.shape = room
 	ask.collision_mask = 1
 	ask.transform = _zone.global_transform * Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, low + 0.3 + room.size.y * 0.5, at.z))
+	# A base that moves makes room for itself.
+	if _root:
+		ask.exclude = _root.find_children("*", "StaticBody3D", true, false).map(func(own: StaticBody3D) -> RID: return own.get_rid())
 	for hit in _zone.get_world_3d().direct_space_state.intersect_shape(ask, 64):
 		var body := hit["collider"] as StaticBody3D
 		# The tiles of the land know their middle. Nothing else does.
@@ -295,12 +318,12 @@ static func _breadth(body: StaticBody3D, index: int) -> float:
 
 ## The outline of the base on the ground, for as long as somebody is choosing where it goes.
 func _show_preview() -> void:
-	var choosing: bool = not _planted and _player != null and not _player.dying and placing
+	var choosing: bool = _player != null and not _player.dying and placing
 	if not choosing:
 		preview.hide()
 		return
 	var at := _zone.to_local(_player.global_position)
-	var check := valid_surface(at)
+	var check := _can_place(at)
 	at.y = Places.height_at(at.x, at.z)
 	preview.present(at, _facing(), bool(check["ok"]))
 
@@ -331,6 +354,109 @@ func plant_core(spot: Vector3 = Vector3.INF) -> bool:
 	if prompt:
 		prompt.toast("Base Core planted", UiKit.GOOD)
 	return true
+
+
+## Whether the base may stand here: a new one, or the one there is with all that it holds.
+func _can_place(here: Vector3) -> Dictionary:
+	var check := valid_surface(here)
+	if _planted and bool(check["ok"]):
+		var why := _move_trouble()
+		if why == "":
+			why = _someone_there(check["at"], _facing())
+		if why != "":
+			return {"ok": false, "why": why}
+	return check
+
+
+## A whole base would come down on whatever is parked here and on whoever stands in it.
+func _someone_there(at: Vector3, yaw: float) -> String:
+	if _world == null:
+		return ""
+	var parked: Array = _world.buggies.values() + (_world.aircraft.helicopters.values() if _world.aircraft else [])
+	for craft: Variant in parked:
+		if is_instance_valid(craft) and _off(craft, at, yaw).length() < 40.0:
+			var off := _off(craft, at, yaw)
+			if maxf(absf(off.x), absf(off.z)) < Catalog.COMPOUND + PARKED_CLEAR:
+				return "Move the vehicle out of the way"
+	for body: Variant in _world.remotes.values():
+		if is_instance_valid(body) and _hits_solid(_off(body, at, yaw)):
+			return "Somebody is standing in the way"
+	return ""
+
+
+func _off(what: Node3D, at: Vector3, yaw: float) -> Vector3:
+	return (_zone.to_local(what.global_position) - at).rotated(Vector3.UP, -yaw)
+
+
+## Whether somebody at this place, from the core, would be inside a wall or a machine.
+func _hits_solid(off: Vector3) -> bool:
+	if absf(off.y) > WALLED_UP:
+		return false
+	var flat := Vector3(off.x, 0.0, off.z)
+	if walls_tier > 0 and absf(maxf(absf(off.x), absf(off.z)) - Catalog.COMPOUND) < 1.0:
+		return true
+	if flat.length() < 1.8 or flat.distance_to(Catalog.BUNK) < 1.8:
+		return true
+	for i in Catalog.BAYS:
+		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < 3.0:
+			return true
+	return false
+
+
+## Take the whole base to another place. Nothing about it changes but where it stands and which way
+## it faces, and if the place is no good it stays where it is. Vehicles stay where they are parked:
+## they belong to the world. Friends and the server hear of it like of any other change, see `pack`.
+func move_core(spot: Vector3 = Vector3.INF) -> bool:
+	last_error = ""
+	if not _planted:
+		last_error = "Plant a Base Core first"
+		return false
+	var was := placing
+	placing = true
+	var check := _can_place(spot if spot.is_finite() else _zone.to_local(_player.global_position))
+	placing = was
+	if not bool(check["ok"]):
+		last_error = String(check["why"])
+		return false
+	let_down_parked(_garage_pad())
+	_at = check["at"]
+	_yaw = _facing()
+	_crowded = false
+	_raise()
+	save_state()
+	_step_back()
+	push_out(self)
+	_settle_guests()
+	prompt.toast("Your base stands here now", GOOD)
+	return true
+
+
+## Whoever carried it here stands where the core is now.
+func _step_back() -> void:
+	var off := _off(_player, _at, _yaw)
+	if not _hits_solid(off):
+		return
+	var to := _at + Vector3(0, 0, STEP_BACK).rotated(Vector3.UP, _yaw)
+	to.y = Places.height_at(to.x, to.z) + 0.1
+	_player.global_position = _zone.to_global(to)
+	_player.velocity = Vector3.ZERO
+	_player.reset_physics_interpolation()
+
+
+## A parked vehicle hardly looks at the ground, so it is told that the floor of its garage goes. The
+## dedicated server does the same for everybody, see coop/base_walls.gd.
+func let_down_parked(pad: Vector3) -> void:
+	if _world == null or not pad.is_finite():
+		return
+	for craft: Node3D in _world.buggies.values():
+		if _zone.to_local(craft.global_position).distance_to(pad) < UNDER_WHEELS:
+			craft._wake()
+
+
+## Walls that come up around infected must not shut them in, if this game runs them.
+func push_out(base: Node3D) -> void:
+	if _world and watch._runs():
+		base.clear_out(_world._zombies.values())
 
 
 func place_or_upgrade(kind: String, bay: int) -> bool:
@@ -606,6 +732,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		prompt.offer("", "")
 		return
 	var here := _zone.to_local(_player.global_position)
+	if placing and _planted:
+		# Before all else, so that a base can also move by a few steps from inside its own walls.
+		_tick_placing(here, key, pressed)
+		return
 	if _planted and _tick_base(self, here, key, pressed):
 		return
 	for guest: Guest in guests.values():
@@ -613,22 +743,26 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			return
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
-	if placing and not _planted:
-		var check := valid_surface(here)
-		var cancel := "%s  Cancel" % ("Esc" if Input.get_connected_joypads().is_empty() else Settings.pad_binding_label("pad_back", Settings.values))
-		if bool(check["ok"]):
-			prompt.offer(key, "Hold to Plant Base Core", LootHud.GOLD, cancel)
-			if _hold(pressed) == &"held":
-				if plant_core(here):
-					stop_placing()
-				else:
-					prompt.toast(last_error, UiKit.BAD)
-		else:
-			_held = -1.0
-			prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
+	if placing:
+		_tick_placing(here, key, pressed)
 		return
 	_held = -1.0
 	prompt.offer("", "")
+
+
+func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
+	var check := _can_place(here)
+	var cancel := "%s  Cancel" % ("Esc" if Input.get_connected_joypads().is_empty() else Settings.pad_binding_label("pad_back", Settings.values))
+	if not bool(check["ok"]):
+		_held = -1.0
+		prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
+		return
+	prompt.offer(key, "Hold to Move Your Base Here" if _planted else "Hold to Plant Base Core", LootHud.GOLD, cancel)
+	if _hold(pressed) == &"held":
+		if move_core(here) if _planted else plant_core(here):
+			stop_placing()
+		else:
+			prompt.toast(last_error, UiKit.BAD)
 
 
 ## True if something in this base wants the key: the player's own, or a guest's.
@@ -833,7 +967,7 @@ func _vehicle_on_pad(pad: Vector3) -> Node3D:
 	if buggies is Dictionary:
 		for id: Variant in buggies:
 			var craft: Node3D = buggies[id]
-			if craft and _zone.to_local(craft.global_position).distance_to(pad) < 5.5:
+			if craft and _zone.to_local(craft.global_position).distance_to(pad) < UNDER_WHEELS:
 				return craft
 	return null
 
@@ -1090,7 +1224,13 @@ func _follow_guest(peer: int, row: Dictionary) -> void:
 		add_child(guest)
 		guests[peer] = guest
 	var was_in := not fresh and guest.lets_me_in()
+	var stood := guest._at
+	var pad := guest._garage_pad() if not fresh else Vector3.INF
 	guest.follow(row)
+	if not fresh and guest._at != stood:
+		let_down_parked(pad)
+		if builder.keeper == guest:
+			builder.close()  # The core it was opened at is gone.
 	if not fresh and guest.lets_me_in() and not was_in:
 		prompt.toast("You can build in %s's base now%s" % [guest.owner_id, "  [%s]" % guest.clan_tag if guest.clan_tag != "" else ""], GOOD)
 	_settle_guests()

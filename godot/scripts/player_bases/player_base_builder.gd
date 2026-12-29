@@ -106,9 +106,8 @@ func refresh() -> void:
 	if keeper == null or _kinds == null:
 		return
 	var trade: Variant = keeper.get("trade")
-	var cash := int(trade.cash) if trade != null and trade.get("cash") != null else 0
-	var scrap := int(trade.scrap) if trade != null and trade.get("scrap") != null else 0
-	_cash.text = "CASH $%d    SCRAP %d    CLAN %s" % [cash, scrap, String(keeper.clan_tag) if String(keeper.clan_tag) != "" else "SOLO"]
+	var money: Vector2i = trade.within_reach() if trade != null else Vector2i.ZERO
+	_cash.text = "CASH $%d    SCRAP %d    CLAN %s" % [money.x, money.y, String(keeper.clan_tag) if String(keeper.clan_tag) != "" else "SOLO"]
 	if keeper == host and keeper.tier_of("generator") > 0:
 		_cash.text += "    RIG $%d OF $%d" % [int(keeper.rig_cash), keeper.rig_room().x]
 	for child in _kinds.get_children():

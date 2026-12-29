@@ -58,7 +58,7 @@ func _ready() -> void:
 	add_child(grid)
 	grid.global_transform = _zone.global_transform
 	grid.setup(_player, Grid.sites_for(_zone.field))
-	grid.scrap = func() -> int: return int(_world.trading.scrap) if _world.trading else 0
+	grid.scrap = func() -> int: return _world.trading.within_reach().y if _world.trading else 0
 	grid.spend_scrap = func(amount: int) -> bool: return _world.trading != null and _world.trading.spend_scrap(amount)
 	grid.tell = _tell_friends
 	grid.bind_world(_world, _zone)

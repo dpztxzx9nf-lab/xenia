@@ -187,6 +187,14 @@ func walls_in(spot: Vector3) -> bool:
 	return maxf(absf(off.x), absf(off.z)) < Catalog.COMPOUND + 0.4
 
 
+## Whether a place is this base, walls or no walls, with a step to spare round it.
+func at_home(spot: Vector3) -> bool:
+	if not _planted or absf(spot.y - _at.y) > WALLED_UP:
+		return false
+	var off := (spot - _at).rotated(Vector3.UP, -_yaw)
+	return maxf(absf(off.x), absf(off.z)) < Catalog.COMPOUND + 1.5
+
+
 ## On the ground `gap` metres outside the wall that is nearest to a place inside.
 func just_outside(spot: Vector3, gap: float) -> Vector3:
 	var off := (spot - _at).rotated(Vector3.UP, -_yaw)
@@ -1085,7 +1093,7 @@ func next_tier(kind: String, bay: int) -> int:
 
 
 func vault_room() -> int:
-	return int(Catalog.tier_stat("vault", "room", maxi(1, tier_of("vault")), 400.0))
+	return int(Catalog.tier_stat("vault", "room", maxi(1, tier_of("vault")), 800.0))
 
 
 func _pay(cash: int, scrap: int) -> bool:
@@ -1094,14 +1102,11 @@ func _pay(cash: int, scrap: int) -> bool:
 	if trade == null:
 		last_error = "No wallet"
 		return false
-	if int(trade.cash) < cash:
+	var money: Vector2i = trade.within_reach()
+	if money.x < cash:
 		last_error = "Need $%d" % cash
 		return false
-	if int(trade.scrap) < scrap:
+	if money.y < scrap:
 		last_error = "Need %d scrap" % scrap
 		return false
-	if cash > 0:
-		trade.spend_cash(cash)
-	if scrap > 0:
-		trade.spend_scrap(scrap)
-	return true
+	return trade.pay(cash, scrap)

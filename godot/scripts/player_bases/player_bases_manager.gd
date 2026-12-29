@@ -16,16 +16,16 @@ const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
 const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
 const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
-const VAULT_STEP := 40
 const STEW := 8  # Scrap for a hot meal at home.
 const ARMOR := 25  # And for armor.
-const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
+const HOLD := 0.8  # Seconds of the key to plant a core.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
 const ROAD_CLEAR := 1.5
@@ -58,6 +58,7 @@ var rig_minutes := 0.0
 var _rig_save := RIG_SAVE
 var _rig_told := false
 var _turret_wait := 0.0
+var _money_key := MoneyKey.new()
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
 ## Looking for a place for the core. Only then does the ground offer one. The backpack and the pause
 ## menu start it, Escape (hud/world_hud.gd) or a shot ends it. With a base already standing it is a
@@ -300,8 +301,12 @@ func _built_on(at: Vector3, yaw: float, low: float, high: float) -> bool:
 	ask.collision_mask = 1
 	ask.transform = _zone.global_transform * Transform3D(Basis(Vector3.UP, yaw), Vector3(at.x, low + 0.3 + room.size.y * 0.5, at.z))
 	# A base that moves makes room for itself.
-	if _root:
-		ask.exclude = _root.find_children("*", "StaticBody3D", true, false).map(func(own: StaticBody3D) -> RID: return own.get_rid())
+	var own: Array[RID] = []
+	for part: Node3D in [_root] + _ladders.values():
+		if is_instance_valid(part):
+			for body: StaticBody3D in part.find_children("*", "StaticBody3D", true, false):
+				own.append(body.get_rid())
+	ask.exclude = own
 	for hit in _zone.get_world_3d().direct_space_state.intersect_shape(ask, 64):
 		var body := hit["collider"] as StaticBody3D
 		# The tiles of the land know their middle. Nothing else does.
@@ -529,7 +534,8 @@ func _shut_vault() -> void:
 		loose = Vector2i.ZERO
 
 
-## Money out of the vault that its owner does not get. Returns what was really taken.
+## Money leaves the vault and nobody here is given it: it was spent, or somebody took it. Says how
+## much that really was.
 func lose_vault(cash: int, scrap: int) -> Vector2i:
 	var lost := Vector2i(clampi(cash, 0, stash_cash), clampi(scrap, 0, stash_scrap))
 	stash_cash -= lost.x
@@ -987,14 +993,14 @@ func _press_rounds(base: Node3D, bay: int) -> void:
 	if String(_player.weapon) == "" or Weapons.is_melee(_player.weapon):
 		prompt.toast("Take a gun in your hand first", AMBER)
 		return
-	if trade == null or int(trade.scrap) < int(row["press"][tier - 1]):
+	if trade == null or trade.within_reach().y < int(row["press"][tier - 1]):
 		prompt.toast("Need %d scrap" % int(row["press"][tier - 1]), BAD)
 		return
 	var got: Dictionary = _player.add_ammo(int(row["mags"][tier - 1]))
 	if int(got["amount"]) <= 0:
 		prompt.toast("You cannot carry more rounds for it", AMBER)
 		return
-	trade.spend_scrap(int(row["press"][tier - 1]))
+	trade.pay(0, int(row["press"][tier - 1]))
 	Sounds.play("hammer", _zone.to_global(base.bay_spot(bay)) + Vector3.UP)
 	prompt.toast("Pressed %d rounds" % int(got["amount"]), GOOD)
 
@@ -1017,13 +1023,7 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 				else:
 					prompt.toast("Need a weapon on the bench", UiKit.AMBER)
 		"vault":
-			prompt.offer(key, "Store $%d and %d Scrap" % [VAULT_STEP, VAULT_STEP], LootHud.GOLD, "Hold to take out $%d and %d scrap" % [base.stash_cash, base.stash_scrap])
-			match _hold(pressed):
-				&"tap":
-					base.use_vault()
-				&"held":
-					if base.stash_cash + base.stash_scrap > 0 and not base.withdraw_vault(base.stash_cash, base.stash_scrap):
-						prompt.toast("Vault locked", UiKit.BAD)
+			_offer_vault(base, key, pressed)
 		"garage":
 			prompt.offer(key, "Repair and Refuel")
 			if pressed:
@@ -1053,6 +1053,29 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 			prompt.offer(key, kind.capitalize())
 
 
+func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
+	var room: int = base.vault_room()
+	var fits := Vector2i(mini(trade.cash, maxi(0, room - base.stash_cash)), mini(trade.scrap, maxi(0, room - base.stash_scrap)))
+	var stored := Vector2i(base.stash_cash, base.stash_scrap)
+	var line := "Hold to Take Money With You" if stored != Vector2i.ZERO else "Nothing on you to store"
+	if fits != Vector2i.ZERO:
+		line = "Store %s" % MoneyKey.words(fits)
+	elif trade.cash + trade.scrap > 0:
+		line = "The Vault is Full"
+	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and fits != Vector2i.ZERO else "What you carry drops if you die"])
+	match _money_key.tick(pressed, get_process_delta_time()):
+		&"tap":
+			if fits != Vector2i.ZERO:
+				base.use_vault()
+		&"out":
+			var some := _money_key.portion().min(stored)
+			if some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
+				prompt.toast("Vault locked", UiKit.BAD)
+				_money_key.let_go()
+	prompt.progress(_money_key.part())
+
+
+## Everything the player carries, as far as there is room.
 func use_vault() -> void:
 	if not bool(permissions_for(_who, _clan_of_player())["storage"]):
 		prompt.toast("Vault locked", UiKit.BAD)
@@ -1060,14 +1083,19 @@ func use_vault() -> void:
 	var room := vault_room()
 	if trade == null:
 		return
-	var put_cash := clampi(room - stash_cash, 0, mini(VAULT_STEP, int(trade.cash)))
-	var put_scrap := clampi(room - stash_scrap, 0, mini(VAULT_STEP, int(trade.scrap)))
-	if put_cash > 0 and trade.spend_cash(put_cash):
-		stash_cash += put_cash
-	if put_scrap > 0 and trade.spend_scrap(put_scrap):
-		stash_scrap += put_scrap
+	var put_cash := clampi(room - stash_cash, 0, int(trade.cash))
+	var put_scrap := clampi(room - stash_scrap, 0, int(trade.scrap))
+	if not trade.hand_over(put_cash, put_scrap):
+		return
+	stash_cash += put_cash
+	stash_scrap += put_scrap
 	save_state()
-	prompt.toast("Vault  $%d  /  %d scrap" % [stash_cash, stash_scrap], UiKit.AMBER)
+	prompt.toast("Stored %s" % MoneyKey.words(Vector2i(put_cash, put_scrap)), UiKit.AMBER)
+
+
+## Whether a place is a base of the player's own, or of their clan.
+func home_near(spot: Vector3) -> bool:
+	return at_home(spot) or guests.values().any(func(guest: Guest) -> bool: return guest.lets_me_in() and guest.at_home(spot))
 
 
 func withdraw_vault(cash: int, scrap: int) -> bool:
@@ -1078,10 +1106,8 @@ func withdraw_vault(cash: int, scrap: int) -> bool:
 	stash_cash -= cash
 	stash_scrap -= scrap
 	if trade:
-		if cash > 0:
-			trade.add_cash(cash)
-		if scrap > 0:
-			trade.add_scrap(scrap)
+		trade.add_cash(cash, "Vault", true)
+		trade.add_scrap(scrap, "Vault", true)
 	save_state()
 	return true
 

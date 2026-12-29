@@ -50,6 +50,14 @@ const RACK_EVERY := 0.56
 const RACK_BORE := -0.06  # The barrel stands to this side of its place, and the grip to the other.
 ## How high the fork is that holds each barrel.
 const RACK_FORKS: Array[float] = [1.27, 1.56, 1.25]
+## The bank, from the middle of its foot: a strongroom door and, beside it, the counter with the
+## screen that shows what is in it. It stands where people arrive, over from the stall.
+const BANK := Vector3(-4.5, 0.0, 6.0)
+const BANK_YAW := 90.0
+const BANK_SIZE := Vector3(3.6, 2.5, 0.46)
+const BANK_DOOR := Vector3(-0.78, 1.16, 0.0)
+const BANK_DESK := Vector3(0.98, 1.0, 0.0)  # Its shelf.
+const BANK_SCREEN := Vector2(0.86, 0.5)
 ## The boxes with a lever for the lights: what it works, where it hangs and which way it looks.
 ## Overhead zones start ON. Warning lamps stay their own circuit.
 const SWITCHES: Array[Array] = [

@@ -26,7 +26,7 @@ const PowerFeed := preload("res://scripts/world_gen/poi_power_feed.gd")
 
 const SEARCH_REACH := 2.1
 const STREAM_EVERY := 0.2
-const NEAR := 24.0  # From the middle of a place: nothing in it is in reach from further off.
+const NEAR := 38.0  # The department store is 58 metres long. From the middle of a place: nothing in it is in reach from further off.
 ## What stands in an open shell of the kits is put away from this far off, and back once nearer than
 ## the other. Nothing of it but the boards over the openings can be made out from outside by then.
 const ROOM_GONE := 90.0

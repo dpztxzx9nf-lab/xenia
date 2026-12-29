@@ -167,6 +167,8 @@ func _check_room(room: Room) -> void:
 			if not free.keys().any(func(cell: Vector2i) -> bool: return Vector2(cell.x * STEP + level[0].x, cell.y * STEP + level[0].z).distance_to(Vector2(front.x, front.z)) < 0.45):
 				bad.append("%s at %s" % [box.name, box.position])
 	ok("%s: a person can walk up to every one of them" % tag, bad.is_empty(), bad)
+	var far: Array = room.boxes.filter(func(box: Room.Box) -> bool: return box.position.length() > i.NEAR - 2.5)
+	ok("%s: and none is too far from its middle to be offered" % tag, far.is_empty(), far)
 
 
 ## Every spot that somebody can walk to from here, on one floor and past no door.

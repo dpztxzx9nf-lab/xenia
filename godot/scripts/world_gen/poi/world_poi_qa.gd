@@ -298,7 +298,7 @@ func _inspect(pad: Dictionary, b: PoiBuilder) -> Dictionary:
 	var r := {"triangles": 0, "far": 0.0, "finite": true, "skyline": 0.0}
 	var tiers := {}
 	for key in b.bins:
-		tiers[floori(key / 4.0)] = true
+		tiers[PoiBuilder.Tier.DETAIL if key == PoiBuilder.LEAVES else floori(key / 4.0)] = true
 		r["triangles"] += floori(b.bins[key].order.size() / 3.0)
 		for spot in b.bins[key].spots:
 			r["far"] = maxf(r["far"], Vector2(spot.x, spot.z).distance_to(middle))

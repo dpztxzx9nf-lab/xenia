@@ -9,7 +9,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 
 ## From how many metres from Main Town each level begins.
 const FROM: Array[float] = [0.0, 900.0, 2600.0, 4600.0]
-const NAMED: Dictionary[StringName, int] = {}
+const NAMED: Dictionary[StringName, int] = {&"kelp_bay_city": 3}
 const WORDS: Array[String] = ["Quiet", "Risky", "Dangerous", "Deadly"]
 const FINDS: Array[String] = ["everyday finds", "fair finds", "good finds", "the best finds"]
 const TINTS: Array[Color] = [Color("8FD98B"), Color("FFD27A"), Color("FF9A5A"), Color("FF6B57")]

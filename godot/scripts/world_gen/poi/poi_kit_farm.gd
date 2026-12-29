@@ -380,7 +380,7 @@ static func barn(b: PoiBuilder, tint: Color) -> void:
 
 
 ## White boards and a steeple: 10 by 18, pews and all.
-static func church(b: PoiBuilder) -> void:
+static func church(b: PoiBuilder, graves := 12) -> void:
 	var wide := 10.0
 	var deep := 18.0
 	var tall := 5.0
@@ -421,7 +421,7 @@ static func church(b: PoiBuilder) -> void:
 	b.lamp(Vector3(0, 4.2, 0), 9.0, 0.6)
 	b.use(Tier.SHELL)
 	b.push(0, -FLOOR, 0)
-	for i in 4:
+	for i in graves / 3:
 		for k in 3:
 			Props.grave(b, -9.0 - k * 2.6, -8.0 + i * 3.2, 90.0 + 8.0 * sin(i * 3.0 + k), NAN, (i + k) % 4 == 0)
 	b.pop()

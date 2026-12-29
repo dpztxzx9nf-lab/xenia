@@ -50,6 +50,7 @@ const BOXES: Array[Array] = [
 	[&"maple_heights", -44.4, 43.0, 60.0],
 	[&"millbrook", -66.6, -39.0, 90.0],
 	[&"cinder_ridge", -39.0, 13.0, -90.0],
+	[&"silver_gulch", -88.0, -15.0, 0.0],
 ]
 const BOX_REACH := 2.2
 const FLIP_AGAIN := 1200  # Milliseconds before the same switch moves again, so none can strobe.

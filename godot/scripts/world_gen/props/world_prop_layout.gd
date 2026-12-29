@@ -17,7 +17,7 @@ const RAIL := &"rail"  # WorldShapes' own steel one.
 const ENTER: Dictionary[StringName, float] = {
 	&"main_street": 165.0, &"camp": 78.0, &"timber_lodge": 84.0, &"fire_lookout": 26.0,
 	&"desert_rose_motel": 98.0, &"airfield": 330.0, &"kelp_bay_port": 135.0, &"lighthouse": 68.0,
-	&"kelp_bay_city": 160.0, &"maple_heights": 222.0, &"millbrook": 214.0, &"cinder_ridge": 214.0,
+	&"kelp_bay_city": 160.0, &"maple_heights": 222.0, &"millbrook": 214.0, &"cinder_ridge": 214.0, &"silver_gulch": 184.0,
 }
 ## Lamps on the ways in: [kind, from, to, steps between them].
 const WAYS_IN: Dictionary[StringName, Array] = {

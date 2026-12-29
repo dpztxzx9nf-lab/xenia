@@ -48,6 +48,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"maple_heights": {"name": "Maple Heights", "biome": "", "region": HARBOR, "icon": "house", "tint": Color("A9D37A")},
 	&"millbrook": {"name": "Millbrook", "biome": "", "region": HOME, "icon": "house", "tint": Color("F0D060")},
 	&"cinder_ridge": {"name": "Cinder Ridge Mine", "biome": "", "region": PASS, "icon": "tower", "tint": Color("E8875A")},
+	&"silver_gulch": {"name": "Silver Gulch", "biome": "", "region": DESERT, "icon": "house", "tint": Color("D9B98A")},
 }
 ## The country between the places, by region.
 const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
@@ -107,6 +108,7 @@ const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"maple_heights": [&"maple_heights", 62.0, -4.0],
 	&"millbrook": [&"millbrook", 38.0, -18.0],
 	&"cinder_ridge": [&"cinder_ridge", -84.0, 84.0],
+	&"silver_gulch": [&"silver_gulch", -60.0, 44.0],
 }
 
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
@@ -138,6 +140,8 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"millbrook", 106.0, -34.0], "region": HOME, "contract": "MAIN TOWN", "cache": "MILLBROOK FARMS"},
 	{"spot": [&"cinder_ridge", 28.0, -106.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "CINDER RIDGE SHAFT"},
 	{"spot": [&"cinder_ridge", -72.0, 74.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "CINDER RIDGE TIPS"},
+	{"spot": [&"silver_gulch", -114.0, 54.0], "region": DESERT, "contract": "RED MESA", "cache": "SILVER GULCH CORRAL"},
+	{"spot": [&"silver_gulch", 96.0, -34.0], "region": DESERT, "contract": "RED MESA", "cache": "SILVER GULCH CLAIM"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
@@ -178,9 +182,13 @@ const LATE_PACKS: Array[Array] = [
 	[&"cinder_ridge", 2.0, -106.0, 6.0, 4], [&"cinder_ridge", -140.0, 8.0, 5.0, 4], [&"cinder_ridge", -92.0, 60.0, 7.0, 4],
 	# And in the dark under the ridge.
 	[&"cinder_ridge", -117.0, -75.0, 9.0, 5], [&"cinder_ridge", -150.0, -75.0, 9.0, 3],
+	# Silver Gulch's: down the street, behind the shops, along the lane, at the claim and among the graves.
+	[&"silver_gulch", -86.0, 0.0, 7.0, 4], [&"silver_gulch", -40.0, 0.0, 7.0, 5], [&"silver_gulch", -10.0, 4.0, 6.0, 4], [&"silver_gulch", 32.0, 0.0, 7.0, 4],
+	[&"silver_gulch", 82.0, 0.0, 6.0, 4], [&"silver_gulch", -138.0, -30.0, 8.0, 3], [&"silver_gulch", -50.0, -40.0, 8.0, 4], [&"silver_gulch", 24.0, -40.0, 7.0, 3],
+	[&"silver_gulch", -56.0, 58.0, 7.0, 4], [&"silver_gulch", 40.0, 58.0, 7.0, 4], [&"silver_gulch", 60.0, -80.0, 7.0, 4], [&"silver_gulch", 112.0, 44.0, 9.0, 6],
 ]
 ## Roads laid after the first eleven, whose packs come last too.
-const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road"]
+const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road", &"gulch_road"]
 ## And a few along every road between them.
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0

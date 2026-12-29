@@ -177,8 +177,8 @@ static func _floor(b: PoiBuilder, area: Rect2, tint := P.TIMBER_LIGHT, y := 0.0)
 
 
 ## Outer walls that are painted on their inside.
-static func _shell(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, front: Array, back: Array, right: Array, left: Array, trim: Color, paint := PLASTER) -> void:
-	City._walls(b, wide, deep, tall, tint, front, back, right, left, trim)
+static func _shell(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, front: Array, back: Array, right: Array, left: Array, trim: Color, paint := PLASTER, made := PoiBuilder.GUESS) -> void:
+	City._walls(b, wide, deep, tall, tint, front, back, right, left, trim, made)
 	var was := b.use(Tier.DETAIL)
 	var plain := b.clad(Surface.Kind.PLAIN)
 	b.shaded(false)

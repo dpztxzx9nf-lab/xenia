@@ -161,6 +161,9 @@ func _check_room(room: Room) -> void:
 	if room.archetype == &"mine_mill":  # The gantry along its wall.
 		floors = [[start, room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y < 2.0)],
 			[Vector3(-7.6, 3.76, -4.0), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y > 2.0)]]
+	if room.archetype in [&"gulch_saloon", &"gulch_hotel"]:  # From the head of the stairs.
+		floors = [[start, room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y < 2.0)],
+			[Vector3(6.9 if room.archetype == &"gulch_saloon" else 5.9, 4.06, -5.0), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y > 2.0)]]
 	bad.clear()
 	for level in floors:
 		var free := _flood(room, level[0])

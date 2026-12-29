@@ -198,7 +198,7 @@ func status(i: int) -> String:
 
 func scrap() -> int:
 	var post: Variant = world.get("trading")
-	return int(post.scrap) if is_instance_valid(post) else 0
+	return post.within_reach().y if is_instance_valid(post) else 0
 
 
 func pack() -> Trunk:

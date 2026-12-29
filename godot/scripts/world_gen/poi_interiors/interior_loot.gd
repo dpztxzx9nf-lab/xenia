@@ -6,6 +6,7 @@ extends RefCounted
 const Satchel := preload("res://scripts/survival/food_catalog.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
@@ -142,7 +143,7 @@ static func give(found: Array[Array], world: Node, player: CharacterBody3D, drop
 	if trading:
 		trading.note_loot()
 		trading.add_scrap(scrap, "Searched")
-		trading.add_cash(cash, "Searched")
+		trading.add_cash(trading.worth_here(cash), "Searched")
 		if not words.is_empty():
 			trading.prompt.toast("  ·  ".join(words), TINT)
 	var skills: Variant = world.get("skill_trees")
@@ -152,6 +153,6 @@ static func give(found: Array[Array], world: Node, player: CharacterBody3D, drop
 
 
 ## A gun for an armory case, and how rare it is.
-static func pick_gun(player: CharacterBody3D, dice: RandomNumberGenerator, night: bool) -> Array:
+static func pick_gun(player: CharacterBody3D, dice: RandomNumberGenerator, night: bool, at := Vector3.ZERO) -> Array:
 	var guns := LootCrates.GUNS.filter(func(gun: String) -> bool: return gun != player.weapon)
-	return [guns[dice.randi() % guns.size()], Rarity.roll("poi_crate", dice, night)]
+	return [guns[dice.randi() % guns.size()], Worth.tier("poi_crate", dice, at, night)]

@@ -142,17 +142,17 @@ func unlock(id: String) -> bool:
 ## Whether there is a purse with this much Cash and Scrap in it.
 func can_pay(price: Array) -> bool:
 	var purse: Variant = _world.get("trading")
-	return is_instance_valid(purse) and purse.cash >= int(price[0]) and purse.scrap >= int(price[1])
+	return is_instance_valid(purse) and purse.within_reach().x >= int(price[0]) and purse.within_reach().y >= int(price[1])
 
 
 func wallet() -> Array[int]:
 	var purse: Variant = _world.get("trading")
-	return [int(purse.cash), int(purse.scrap)] if is_instance_valid(purse) else [0, 0]
+	return [purse.within_reach().x, purse.within_reach().y] if is_instance_valid(purse) else [0, 0]
 
 
 ## Both or neither.
 func _pay(price: Array) -> bool:
-	return can_pay(price) and _world.trading.spend_cash(int(price[0])) and _world.trading.spend_scrap(int(price[1]))
+	return can_pay(price) and _world.trading.pay(int(price[0]), int(price[1]))
 
 
 func buy(id: String) -> bool:

@@ -33,6 +33,7 @@ const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
@@ -738,14 +739,14 @@ func search(container: Searchable) -> bool:
 	hud.toast("Searched %s" % container.title(), Color("9AA7B8"))
 	if loot == null:
 		return true
-	var found := roll(container.kind)
+	var found := roll(container.kind, to_local(container.global_position))
 	for i in found.size():
 		_drop(container, found[i], i, found.size())
 	return true
 
 
 ## What is in a container this time: one or two of [pickup kind, weapon or "", rarity].
-func roll(kind: Searchable.Kind) -> Array[Array]:
+func roll(kind: Searchable.Kind, at := Vector3.ZERO) -> Array[Array]:
 	var found: Array[Array] = []
 	var choices := FINDS[kind].filter(func(row: Array) -> bool: return _own_health or int(row[0]) == Pickup.Kind.AMMO)
 	var total := 0
@@ -759,7 +760,7 @@ func roll(kind: Searchable.Kind) -> Array[Array]:
 			break
 	if dice.randf() < GUN_CHANCE[kind] + Weekly.rare_salvage_chance():
 		var guns := LootCrates.GUNS.filter(func(gun: String) -> bool: return gun != _player.weapon)
-		found.append([Pickup.Kind.WEAPON, guns[dice.randi() % guns.size()], Rarity.roll(GUN_TABLE[kind], dice, _zone.atmosphere.is_night())])
+		found.append([Pickup.Kind.WEAPON, guns[dice.randi() % guns.size()], Worth.tier(GUN_TABLE[kind], dice, at, _zone.atmosphere.is_night())])
 	if Weekly.salvage_scale() > 1.0 and dice.randf() < Weekly.salvage_scale() - 1.0 and not choices.is_empty():
 		found.append([choices[0][0], "", -1])
 	return found

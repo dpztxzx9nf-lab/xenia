@@ -490,7 +490,7 @@ func _drop_gun(box: Room.Box) -> void:
 	if loot == null:
 		return
 	var atmosphere: Variant = _zone.get("atmosphere") if _zone else null
-	var gun := Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night())
+	var gun := Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position))
 	loot.drop_weapon(to_local(box.global_transform * Vector3(0, 0, box.size_of().z * 0.5 + 0.7)), gun[0], gun[1])
 
 

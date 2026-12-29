@@ -445,6 +445,10 @@ func _fittings() -> void:
 	_block(Vector3(-Sites.RACK_WIDE * 0.5, 0, -0.5), Vector3(Sites.RACK_WIDE * 0.5, Sites.RACK_TOP + 0.37, 0.5))
 	if kit:
 		_rack()
+	_stand_in(Sites.stood(Sites.BANK, Sites.BANK_YAW))
+	_block(Vector3(-Sites.BANK_SIZE.x * 0.5, 0, -0.5), Vector3(Sites.BANK_SIZE.x * 0.5, Sites.BANK_SIZE.y, Sites.BANK_SIZE.z))
+	if kit:
+		_bank()
 	for row in Sites.SWITCHES:
 		_stand_in(Sites.stood(row[1], row[2]))
 		var size := Sites.SWITCH_SIZE
@@ -495,6 +499,59 @@ func _rack() -> void:
 		var x := Sites.rack_x(k) + Sites.RACK_BORE
 		for side: float in [-1.0, 1.0]:
 			_box(Vector3(x + side * 0.035, Sites.RACK_FORKS[k], 0.19), Vector3(0.018, 0.035, 0.22), DARK)
+
+
+# The strongroom's front: a riveted steel wall with a round door in it, eight bolts and a wheel,
+# and next to it the counter where money goes in and out.
+func _bank() -> void:
+	var size := Sites.BANK_SIZE
+	var half := size.x * 0.5
+	var face := 0.16
+	_box(Vector3(0, size.y * 0.5, 0.0), Vector3(size.x, size.y, face * 2.0), FRAME)
+	_box(Vector3(0, 0.08, 0.06), Vector3(size.x + 0.06, 0.16, face * 2.0), STEEL_DARK)
+	for side: float in [-1.0, 1.0]:
+		_box(Vector3(side * (half - 0.07), size.y * 0.5, face + 0.03), Vector3(0.14, size.y, 0.06), STEEL_DARK)
+		for k in 9:
+			_rivet(Vector3(side * (half - 0.07), 0.3 + k * 0.25, face + 0.06), Vector3.BACK)
+	_box(Vector3(0.28, size.y * 0.5 - 0.1, face + 0.02), Vector3(0.08, size.y - 0.3, 0.04), STEEL_DARK)
+	# The door.
+	var at := Sites.BANK_DOOR + Vector3(0, 0, face)
+	_tube(at, at + Vector3(0, 0, 0.07), 0.9, STEEL_DARK, 40)
+	_tube(at + Vector3(0, 0, 0.07), at + Vector3(0, 0, 0.15), 0.78, STEEL, 40)
+	_tube(at + Vector3(0, 0, 0.15), at + Vector3(0, 0, 0.19), 0.56, FRAME, 40)
+	for k in 8:
+		var turn := Basis(Vector3.BACK, k * TAU / 8.0)
+		_box(at + turn * Vector3(0.67, 0, 0.17), Vector3(0.26, 0.09, 0.07), STEEL_DARK, turn)
+		_rivet(at + turn * Vector3(0.84, 0, 0.07), Vector3.BACK)
+		_rivet(at + Basis(Vector3.BACK, (k + 0.5) * TAU / 8.0) * Vector3(0.49, 0, 0.19), Vector3.BACK)
+	# Its hinges, on the side away from the counter.
+	for y: float in [-0.48, 0.48]:
+		_tube(at + Vector3(-0.86, y - 0.14, 0.12), at + Vector3(-0.86, y + 0.14, 0.12), 0.06, STEEL_DARK, 12)
+	# The wheel.
+	var hub := at + Vector3(0, 0, 0.27)
+	_tube(at + Vector3(0, 0, 0.19), hub + Vector3(0, 0, 0.03), 0.055, STEEL_DARK, 14)
+	for k in 20:
+		var one := Vector3(cos(k * TAU / 20.0), sin(k * TAU / 20.0), 0) * 0.27
+		var two := Vector3(cos((k + 1) * TAU / 20.0), sin((k + 1) * TAU / 20.0), 0) * 0.27
+		_tube(hub + one, hub + two, 0.02, HAZARD, 8)
+	for k in 5:
+		_tube(hub, hub + Basis(Vector3.BACK, k * TAU / 5.0 + PI * 0.5) * Vector3(0.27, 0, 0), 0.016, HAZARD, 8)
+	# The counter: a cabinet, a shelf to lean on, the slot for the notes and the hood of the screen.
+	var desk := Sites.BANK_DESK
+	_box(Vector3(desk.x, desk.y * 0.5, 0.24), Vector3(1.14, desk.y, 0.3), PANEL_GREEN)
+	for k in 5:
+		_box(Vector3(desk.x + (k - 2) * 0.2, desk.y * 0.5 - 0.04, 0.393), Vector3(0.04, desk.y - 0.24, 0.016), PANEL_GREEN.lightened(0.1))
+	_box(Vector3(desk.x, desk.y + 0.02, 0.3), Vector3(1.22, 0.05, 0.36), STEEL_DARK)
+	_box(Vector3(desk.x, desk.y - 0.02, 0.475), Vector3(1.22, 0.05, 0.02), HAZARD)
+	_box(Vector3(desk.x, desk.y + 0.16, face + 0.03), Vector3(0.5, 0.1, 0.06), FRAME.darkened(0.2))
+	_box(Vector3(desk.x, desk.y + 0.16, face + 0.055), Vector3(0.38, 0.026, 0.02), DARK)
+	var screen := Sites.BANK_SCREEN
+	var mid := Vector3(desk.x, desk.y + 0.56, face)
+	_box(mid + Vector3(0, 0, 0.03), Vector3(screen.x + 0.14, screen.y + 0.14, 0.08), STEEL_DARK)
+	_box(mid + Vector3(0, screen.y * 0.5 + 0.09, 0.12), Vector3(screen.x + 0.18, 0.04, 0.22), STEEL_DARK)
+	for side: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			_rivet(mid + Vector3(side * (screen.x * 0.5 + 0.045), y * (screen.y * 0.5 + 0.045), 0.07), Vector3.BACK)
 
 
 func _switch_box(mains: bool) -> void:

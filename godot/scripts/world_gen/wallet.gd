@@ -4,6 +4,11 @@ extends Node3D
 ##
 ## Cash comes out of registers, contracts, raids and drops. Scrap is the material for crafting,
 ## smelting and base building. It also keeps the tills that stand in the shops and offices.
+##
+## Money is always somewhere. `cash` and `scrap` are what the player carries, and whoever dies
+## drops all of it with their kit: see dropped_kit_system.gd. What is in the bank down in the
+## Vault Hub is safe there. The vault of a player base is a third place, and the base's own: see
+## player_bases_manager.gd. What is bought is paid with what is in reach where the player stands.
 
 const Save := preload("res://scripts/world_gen/wallet_save.gd")
 const Chips := preload("res://scripts/world_gen/wallet_chips.gd")
@@ -12,6 +17,9 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Till := preload("res://scripts/world_gen/cash_register.gd")
 const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
+const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const TILL_REACH := 2.1
@@ -26,13 +34,19 @@ const SAVE_EVERY := 8.0
 const CASH_TINT := Color("3DDC97")
 const SCRAP_TINT := Color("D4A054")
 
+signal earned(cash: int, scrap: int, why: String)
+
 var world: Node
 var zone: Node3D
 var player: CharacterBody3D
 var hud: Chips
 var prompt: LootHud
+## On the player.
 var scrap := 0
 var cash := 0
+## In the bank.
+var banked_scrap := 0
+var banked_cash := 0
 var registers: Array[Till] = []
 var owner_name := ""
 var last_crack := 0
@@ -49,6 +63,7 @@ var _dice := RandomNumberGenerator.new()
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _till_wait := 0.0
+var _moved := Vector2i.ZERO  # Went into the bank with the first start since there is one.
 
 
 func setup(host: Node, live_zone: Node3D, who: CharacterBody3D, with_view := true) -> void:
@@ -91,6 +106,9 @@ func offered() -> String:
 
 
 func tick_world(delta: float) -> void:
+	if _moved != Vector2i.ZERO:
+		prompt.toast("Your %s is safe in the Vault Hub Bank" % MoneyKey.words(_moved), CASH_TINT)
+		_moved = Vector2i.ZERO
 	_watch_loot()
 	_watch_extract()
 	_till_wait -= delta
@@ -128,10 +146,11 @@ func spend(amount: int) -> bool:
 
 
 ## `quiet` for what is told in another way.
-func add_scrap(amount: int, _why := "", quiet := false) -> int:
+func add_scrap(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
 		return scrap
 	scrap += amount
+	earned.emit(0, amount, why)
 	if prompt and not quiet:
 		prompt.toast("+%d Scrap" % amount, SCRAP_TINT)
 	save()
@@ -139,18 +158,15 @@ func add_scrap(amount: int, _why := "", quiet := false) -> int:
 
 
 func spend_scrap(amount: int) -> bool:
-	if amount <= 0 or scrap < amount:
-		return false
-	scrap -= amount
-	save()
-	return true
+	return amount > 0 and pay(0, amount)
 
 
 ## `quiet` for what is told in another way.
-func add_cash(amount: int, _why := "", quiet := false) -> int:
+func add_cash(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
 		return cash
 	cash += amount
+	earned.emit(amount, 0, why)
 	if prompt and not quiet:
 		prompt.toast("+$%d" % amount, CASH_TINT)
 	save()
@@ -158,11 +174,88 @@ func add_cash(amount: int, _why := "", quiet := false) -> int:
 
 
 func spend_cash(amount: int) -> bool:
-	if amount <= 0 or cash < amount:
+	return amount > 0 and pay(amount, 0)
+
+
+## [Cash, Scrap] that can be spent where the player stands: what they carry, and what is stored
+## as well while they are at home.
+func within_reach() -> Vector2i:
+	var money := Vector2i(cash, scrap)
+	var base := _own_base()
+	if base:
+		money += Vector2i(base.stash_cash, base.stash_scrap)
+	if _bank_pays():
+		money += Vector2i(banked_cash, banked_scrap)
+	return money
+
+
+## Both or neither. Out of the vault first, then what is carried, and the bank for the rest.
+func pay(cash_due: int, scrap_due: int) -> bool:
+	var due := Vector2i(maxi(0, cash_due), maxi(0, scrap_due))
+	var have := within_reach()
+	if have.x < due.x or have.y < due.y:
 		return false
-	cash -= amount
+	var base := _own_base()
+	if base:
+		due -= base.lose_vault(due.x, due.y)
+	var own := due.min(Vector2i(cash, scrap))
+	cash -= own.x
+	scrap -= own.y
+	due -= own
+	banked_cash -= due.x
+	banked_scrap -= due.y
 	save()
 	return true
+
+
+## Out of the player's own pockets, wherever they are: into a vault, or to somebody who takes
+## nothing else.
+func hand_over(cash_due: int, scrap_due: int) -> bool:
+	if cash_due < 0 or scrap_due < 0 or cash < cash_due or scrap < scrap_due:
+		return false
+	cash -= cash_due
+	scrap -= scrap_due
+	save()
+	return true
+
+
+## Everything that is carried. Returns how much that was.
+func bank_all() -> Vector2i:
+	var money := Vector2i(cash, scrap)
+	banked_cash += money.x
+	banked_scrap += money.y
+	cash = 0
+	scrap = 0
+	save()
+	return money
+
+
+## As much of this as there is, back into the player's pockets.
+func take_from_bank(cash_wanted: int, scrap_wanted: int) -> Vector2i:
+	var money := Vector2i(clampi(cash_wanted, 0, banked_cash), clampi(scrap_wanted, 0, banked_scrap))
+	banked_cash -= money.x
+	banked_scrap -= money.y
+	cash += money.x
+	scrap += money.y
+	save()
+	return money
+
+
+## The player's own base while they stand in it.
+func _own_base() -> Node3D:
+	var bases: Variant = world.get("player_bases") if world else null
+	return bases if is_instance_valid(bases) and player and zone and bases.at_home(zone.to_local(player.global_position)) else null
+
+
+## The bank pays in the Vault Hub, and for what is ordered to a base of the player or their clan.
+func _bank_pays() -> bool:
+	if player == null or zone == null or banked_cash + banked_scrap <= 0:
+		return false
+	var here := zone.to_local(player.global_position)
+	if Vaults.inside(here):
+		return true
+	var bases: Variant = world.get("player_bases") if world else null
+	return is_instance_valid(bases) and bases.home_near(here)
 
 
 func note_kill(variant: int, night: bool) -> void:
@@ -175,8 +268,13 @@ func note_kill(variant: int, night: bool) -> void:
 
 
 func note_loot() -> void:
-	earn(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale())), "Loot")
-	add_cash(SkillTrees.scaled_loot(LOOT_CASH, true), "Loot")
+	earn(worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale()))), "Loot")
+	add_cash(worth_here(SkillTrees.scaled_loot(LOOT_CASH, true)), "Loot")
+
+
+## What is found in a place that is far and dangerous is worth more.
+func worth_here(amount: int) -> int:
+	return Worth.pay(zone.to_local(player.global_position), amount) if zone and player else amount
 
 
 func note_extract() -> void:
@@ -186,12 +284,17 @@ func note_extract() -> void:
 # On disk
 
 func pack_state() -> Dictionary:
-	return {"scrap": scrap, "cash": cash}
+	return {"scrap": scrap, "cash": cash, "banked_scrap": banked_scrap, "banked_cash": banked_cash}
 
 
+## A save from before there was a bank says nothing of one: all of that money begins there.
 func load_state(data: Dictionary) -> void:
 	scrap = maxi(0, int(data.get("scrap", 0)))
 	cash = maxi(0, int(data.get("cash", 0)))
+	banked_scrap = maxi(0, int(data.get("banked_scrap", 0)))
+	banked_cash = maxi(0, int(data.get("banked_cash", 0)))
+	if not data.has("banked_cash"):
+		_moved = bank_all()
 
 
 func restore() -> void:
@@ -271,7 +374,7 @@ func _raise_tills() -> void:
 		var pay := _dice.randi_range(CASH_MIN, CASH_MAX)
 		if int(row[1]) == Till.Kind.SAFE:
 			pay = _dice.randi_range(SAFE_MIN, SAFE_MAX)
-		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), pay)
+		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), Worth.pay(Spots.stand(row), pay))
 		add_child(till)
 		registers.append(till)
 	_settle_tills()

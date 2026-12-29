@@ -15,10 +15,12 @@ const Crate := preload("res://scripts/world_gen/loot_crate.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 
+const UNSEEN := 60.0  # Metres. Nobody watches a crate fill up again.
 const RESPAWN_SECONDS := 90.0
 const OPEN_REACH := 2.3
 const TAKE_REACH := 1.05
@@ -35,6 +37,8 @@ const GUNS: Array[String] = [
 
 ## Seconds from opening a crate until it is shut and full again.
 @export_range(1.0, 600.0) var respawn_seconds := RESPAWN_SECONDS
+
+var unseen := UNSEEN
 
 var crates: Array[Crate] = []
 ## Weapons and gear left on the ground away from a crate: wreck finds and supply-drop guns.
@@ -120,7 +124,7 @@ func _process(delta: float) -> void:
 	for crate in crates:
 		if crate.is_open:
 			crate.left -= delta
-			if crate.left <= 0.0:
+			if crate.left <= 0.0 and crate.global_position.distance_to(_player.global_position) > unseen:
 				_play("close", crate.mouth())
 				crate.shut()
 
@@ -176,7 +180,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_collect()
 	var gun := _weapon_near()
 	if gun:
-		hud.offer(key, gun.pickup_card(), gun.tint(), Rarity.highlights(gun.rarity))
+		hud.offer(key, gun.pickup_card(), gun.tint(), _against_own(gun))
 		if pressed:
 			take(gun)
 		return
@@ -188,6 +192,16 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if pressed:
 		open(crate)
 		hud.offer("", "")
+
+
+## What a gun on the ground is good for, next to the same one in the player's hands.
+func _against_own(gun: Pickup) -> String:
+	if gun.weapon not in _player.owned_weapons or Weapons.is_melee(gun.weapon):
+		return Rarity.highlights(gun.rarity)
+	var own: int = _player.loot_rarity_of(gun.weapon)
+	if gun.rarity > own:
+		return "Better than your %s one   %s" % [Rarity.tier_name(own).capitalize(), Rarity.highlights(gun.rarity)]
+	return "You carry %s: takes only the rounds" % ("one as good" if gun.rarity == own else "a better one")
 
 
 func offered() -> String:
@@ -269,13 +283,13 @@ func open(crate: Crate) -> void:
 		_player.act("loot")
 	_play("open", crate.mouth())
 	_shine(crate)
-	var loot := roll(crate.kind, crate.pad)
+	var loot := roll(crate.kind, crate.pad, to_local(crate.global_position))
 	for i in loot.size():
 		_pop(crate, loot[i], i, loot.size())
 
 
 ## What is in a crate this time: one or two of [pickup kind, weapon or "", rarity].
-func roll(kind: Meshes.Kind, pad: StringName = &"") -> Array[Array]:
+func roll(kind: Meshes.Kind, pad: StringName = &"", at := Vector3.ZERO) -> Array[Array]:
 	var ammo := [Pickup.Kind.AMMO, ""]
 	var armor := [Pickup.Kind.ARMOR, ""] if own_health else ammo
 	var found: Array[Array] = []
@@ -293,7 +307,7 @@ func roll(kind: Meshes.Kind, pad: StringName = &"") -> Array[Array]:
 				found.append([Pickup.Kind.WEAPON, _pick_gun()])
 	for row in found:
 		if int(row[0]) == Pickup.Kind.WEAPON:
-			row.append(_roll_tier(kind, pad))
+			row.append(_roll_tier(at, pad))
 	return found
 
 
@@ -301,9 +315,9 @@ func night_now() -> bool:
 	return _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
 
 
-func _roll_tier(_kind: Meshes.Kind, pad: StringName) -> int:
+func _roll_tier(at: Vector3, pad: StringName) -> int:
 	var source := "hotspot" if pad != &"" and pad in hot_pads else "poi_crate"
-	return Rarity.roll(source, rarity_dice, night_now())
+	return Worth.tier(source, rarity_dice, at, night_now())
 
 
 ## Any firearm on the roster but the one in hand.
@@ -373,8 +387,10 @@ func take(pickup: Pickup) -> bool:
 	var said := ""
 	match pickup.kind:
 		Pickup.Kind.WEAPON:
+			var worse: bool = pickup.weapon in _player.owned_weapons and not Weapons.is_melee(pickup.weapon) and _player.loot_rarity_of(pickup.weapon) >= pickup.rarity
 			_player.take_weapon(pickup.weapon, pickup.rarity)
-			said = "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
+			said = "Kept your own %s, and loaded it" % Weapons.spec(pickup.weapon)["label"] if worse \
+					else "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
 			var got: Dictionary = _player.add_ammo()
 			if got["amount"] > 0:

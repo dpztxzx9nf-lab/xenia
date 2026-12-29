@@ -16,6 +16,8 @@ const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Tuning := preload("res://scripts/progression/gun_tuning.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 
@@ -23,8 +25,7 @@ const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
 const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
-const VAULT_STEP := 40
-const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
+const HOLD := 0.8  # Seconds of the key to plant a core.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
 const ROAD_CLEAR := 1.5
@@ -58,6 +59,7 @@ var rig_minutes := 0.0
 var _rig_save := RIG_SAVE
 var _rig_told := false
 var _turret_wait := 0.0
+var _money_key := MoneyKey.new()
 var _held := -1.0  # How long the key has been down on what it is held for, or -1.
 ## Looking for a place for the core. Only then does the ground offer one. The backpack and the pause
 ## menu start it, Escape (hud/world_hud.gd) or a shot ends it. With a base already standing it is a
@@ -542,7 +544,8 @@ func _shut_vault() -> void:
 		loose = Vector2i.ZERO
 
 
-## Money out of the vault that its owner does not get. Returns what was really taken.
+## Money leaves the vault and nobody here is given it: it was spent, or somebody took it. Says how
+## much that really was.
 func lose_vault(cash: int, scrap: int) -> Vector2i:
 	var lost := Vector2i(clampi(cash, 0, stash_cash), clampi(scrap, 0, stash_scrap))
 	stash_cash -= lost.x
@@ -938,20 +941,18 @@ func wall_hp() -> float:
 func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> void:
 	match kind:
 		"gunsmith":
-			prompt.offer(key, "Use Gunsmith Bay")
-			if pressed:
-				if _player and String(_player.weapon) != "":
-					overlay.open_for(_player)
-				else:
-					prompt.toast("Need a weapon on the bench", UiKit.AMBER)
-		"vault":
-			prompt.offer(key, "Store $%d and %d Scrap" % [VAULT_STEP, VAULT_STEP], LootHud.GOLD, "Hold to take out $%d and %d scrap" % [base.stash_cash, base.stash_scrap])
+			var tier: int = base.tier_of("gunsmith")
+			prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, Tuning.words(_player, tier))
 			match _hold(pressed):
 				&"tap":
-					base.use_vault()
+					if _player and String(_player.weapon) != "":
+						overlay.open_for(_player)
+					else:
+						prompt.toast("Need a weapon on the bench", UiKit.AMBER)
 				&"held":
-					if base.stash_cash + base.stash_scrap > 0 and not base.withdraw_vault(base.stash_cash, base.stash_scrap):
-						prompt.toast("Vault locked", UiKit.BAD)
+					_tune(tier)
+		"vault":
+			_offer_vault(base, key, pressed)
 		"garage":
 			prompt.offer(key, "Repair and Refuel")
 			if pressed:
@@ -981,6 +982,43 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 			prompt.offer(key, kind.capitalize())
 
 
+## Hold at the Gunsmith Bay: the gun in hand gets one tier better.
+func _tune(bay: int) -> void:
+	if Tuning.next_tier(_player, String(_player.weapon)) == 0:
+		return
+	var why := Tuning.improve(_player, bay, trade)
+	if why != "":
+		prompt.toast(why, BAD)
+		return
+	var gun := String(_player.weapon)
+	var tier: int = _player.loot_rarity_of(gun)
+	Sounds.play("hammer", _player.global_position)
+	prompt.toast("Your %s is %s now   %s" % [Weapons.spec(gun)["label"], Tuning.Rarity.tier_name(tier).capitalize(), Tuning.Rarity.highlights(tier)], Tuning.Rarity.color_of(tier))
+
+
+func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
+	var room: int = base.vault_room()
+	var fits := Vector2i(mini(trade.cash, maxi(0, room - base.stash_cash)), mini(trade.scrap, maxi(0, room - base.stash_scrap)))
+	var stored := Vector2i(base.stash_cash, base.stash_scrap)
+	var line := "Hold to Take Money With You" if stored != Vector2i.ZERO else "Nothing on you to store"
+	if fits != Vector2i.ZERO:
+		line = "Store %s" % MoneyKey.words(fits)
+	elif trade.cash + trade.scrap > 0:
+		line = "The Vault is Full"
+	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and fits != Vector2i.ZERO else "What you carry drops if you die"])
+	match _money_key.tick(pressed, get_process_delta_time()):
+		&"tap":
+			if fits != Vector2i.ZERO:
+				base.use_vault()
+		&"out":
+			var some := _money_key.portion().min(stored)
+			if some != Vector2i.ZERO and not base.withdraw_vault(some.x, some.y):
+				prompt.toast("Vault locked", UiKit.BAD)
+				_money_key.let_go()
+	prompt.progress(_money_key.part())
+
+
+## Everything the player carries, as far as there is room.
 func use_vault() -> void:
 	if not bool(permissions_for(_who, _clan_of_player())["storage"]):
 		prompt.toast("Vault locked", UiKit.BAD)
@@ -988,14 +1026,19 @@ func use_vault() -> void:
 	var room := vault_room()
 	if trade == null:
 		return
-	var put_cash := clampi(room - stash_cash, 0, mini(VAULT_STEP, int(trade.cash)))
-	var put_scrap := clampi(room - stash_scrap, 0, mini(VAULT_STEP, int(trade.scrap)))
-	if put_cash > 0 and trade.spend_cash(put_cash):
-		stash_cash += put_cash
-	if put_scrap > 0 and trade.spend_scrap(put_scrap):
-		stash_scrap += put_scrap
+	var put_cash := clampi(room - stash_cash, 0, int(trade.cash))
+	var put_scrap := clampi(room - stash_scrap, 0, int(trade.scrap))
+	if not trade.hand_over(put_cash, put_scrap):
+		return
+	stash_cash += put_cash
+	stash_scrap += put_scrap
 	save_state()
-	prompt.toast("Vault  $%d  /  %d scrap" % [stash_cash, stash_scrap], UiKit.AMBER)
+	prompt.toast("Stored %s" % MoneyKey.words(Vector2i(put_cash, put_scrap)), UiKit.AMBER)
+
+
+## Whether a place is a base of the player's own, or of their clan.
+func home_near(spot: Vector3) -> bool:
+	return at_home(spot) or guests.values().any(func(guest: Guest) -> bool: return guest.lets_me_in() and guest.at_home(spot))
 
 
 func withdraw_vault(cash: int, scrap: int) -> bool:
@@ -1006,10 +1049,8 @@ func withdraw_vault(cash: int, scrap: int) -> bool:
 	stash_cash -= cash
 	stash_scrap -= scrap
 	if trade:
-		if cash > 0:
-			trade.add_cash(cash)
-		if scrap > 0:
-			trade.add_scrap(scrap)
+		trade.add_cash(cash, "Stored", true)
+		trade.add_scrap(scrap, "Stored", true)
 	save_state()
 	return true
 
@@ -1558,7 +1599,8 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
 		"take", "loot":
-			_refund(cash, scrap)
+			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
+			_refund(cash, scrap, "Raided" if asked["what"] == "loot" else "Stored")
 			if asked["what"] == "loot" and ok:
 				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
 		"put":
@@ -1575,13 +1617,13 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 		prompt.toast(String(data["why"]).left(60), BAD)
 
 
-func _refund(cash: int, scrap: int) -> void:
+func _refund(cash: int, scrap: int, why := "Refund") -> void:
 	if trade == null:
 		return
 	if cash > 0:
-		trade.add_cash(cash)
+		trade.add_cash(cash, why)
 	if scrap > 0:
-		trade.add_scrap(scrap)
+		trade.add_scrap(scrap, why)
 
 
 func _title() -> String:

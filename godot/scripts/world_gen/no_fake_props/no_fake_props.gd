@@ -96,7 +96,6 @@ var rival: Callable
 
 var _zone: Node3D
 var _player: CharacterBody3D
-var _own_health := true
 var _settle_wait := 0.0
 var _mend_wait := 0.0
 var _solid_since: Dictionary[Node3D, int] = {}
@@ -107,12 +106,11 @@ var _next_voice := 0
 var _offered: Node3D  # What the prompt was for on the last frame.
 
 
-func setup(zone: Node3D, player: CharacterBody3D, crates: LootCrates, keeps_health := true) -> void:
+func setup(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> void:
 	name = "NoFakeProps"
 	_zone = zone
 	_player = player
 	loot = crates
-	_own_health = keeps_health
 	dice.randomize()
 
 
@@ -748,7 +746,7 @@ func search(container: Searchable) -> bool:
 ## What is in a container this time: one or two of [pickup kind, weapon or "", rarity].
 func roll(kind: Searchable.Kind, at := Vector3.ZERO) -> Array[Array]:
 	var found: Array[Array] = []
-	var choices := FINDS[kind].filter(func(row: Array) -> bool: return _own_health or int(row[0]) == Pickup.Kind.AMMO)
+	var choices := FINDS[kind]
 	var total := 0
 	for row: Array in choices:
 		total += int(row[1])

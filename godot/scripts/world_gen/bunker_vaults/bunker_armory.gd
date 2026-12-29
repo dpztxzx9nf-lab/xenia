@@ -60,7 +60,7 @@ func fill(i: int, cycle: int) -> void:
 		_stand(i, Meshes.Kind.SUPPLY, WEAPONS[k], PI, tiers[[0, 2, 1][k]])
 	_stand(i, Meshes.Kind.AMMO, AMMO, PI * 0.5)
 	# The shared world keeps everybody's health itself, so there it is more ammunition.
-	_stand(i, Meshes.Kind.MED if _host.loot.own_health else Meshes.Kind.AMMO, MEDS, -PI * 0.5)
+	_stand(i, Meshes.Kind.MED, MEDS, -PI * 0.5)
 	_raise_strongbox(i)
 	_raise_locker(i)
 
@@ -218,7 +218,7 @@ func open(row: Dictionary) -> void:
 	loot._play("open", crate.mouth())
 	loot._shine(crate)
 	var ammo := [Pickup.Kind.AMMO, ""]
-	var armor := [Pickup.Kind.ARMOR, ""] if loot.own_health else ammo
+	var armor := [Pickup.Kind.ARMOR, ""]
 	var found: Array = [ammo, ammo]
 	if row["tier"] >= 0:
 		found = [[Pickup.Kind.WEAPON, _gun(row["tier"]), row["tier"]], armor]

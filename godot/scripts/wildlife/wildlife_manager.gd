@@ -829,7 +829,7 @@ func take_meat() -> bool:
 func fire_words() -> String:
 	if raw_meat > 0:
 		return "Cook %s  x%d" % [meat_words(), raw_meat]
-	if cooked_meat > 0 and own_health and player.health < player.max_health - 1.0:
+	if cooked_meat > 0 and player.health < player.max_health - 1.0:
 		return "Eat %s  +%d Health" % [meat_words(), int(COOKED_HEALS)]
 	return ""
 
@@ -840,7 +840,7 @@ func use_fire() -> bool:
 		raw_meat = 0
 		WorldSfx.play_pickup(player.global_position)
 		say("%s cooked  x%d" % [meat_words(), cooked_meat], MEAT_TINT)
-	elif cooked_meat > 0 and own_health and player.heal(COOKED_HEALS) > 0.0:
+	elif cooked_meat > 0 and player.heal(COOKED_HEALS) > 0.0:
 		cooked_meat -= 1
 		if player and player.has_method("act"):
 			player.act("consume")

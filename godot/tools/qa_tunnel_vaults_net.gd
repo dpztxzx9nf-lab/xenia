@@ -14,6 +14,7 @@ var fails := 0
 var _server: Node
 var _new := Guest.new()
 var _old := Guest.new()
+var _more: Array[Guest] = []
 
 
 func ok(what: String, good: bool, extra: Variant = "") -> void:
@@ -24,7 +25,7 @@ func ok(what: String, good: bool, extra: Variant = "") -> void:
 func ticks(count: int) -> void:
 	for i in count:
 		await get_tree().physics_frame
-		for guest: Guest in [_new, _old]:
+		for guest: Guest in [_new, _old] + _more:
 			guest.link.poll()
 			if guest.id > 0 and i % 3 == 0:
 				guest.pose()
@@ -97,6 +98,7 @@ func _ready() -> void:
 	var point: Vector2 = load("res://scripts/world_regions.gd").waypoint_by_id("desert_pad")["at"]
 	ok("the old game still travels by map", Vector2(known(_old).x, known(_old).z).distance_to(point) < 3.0, known(_old))
 	await _share_a_pod()
+	await _crowd()
 	await _wake(_new, {}, func(at: Vector3) -> bool: return Sites.inside(at), "in the hub")
 	await _wake(_new, {"op": "ow_home", "kind": "base", "i": 1, "of": 3}, func(at: Vector3) -> bool: return at.distance_to(Sites.yard_of(1, 0)) < 0.5, "in the yard they named")
 	var camp := Places.stand([&"camp", 24.0, 0.0])
@@ -185,6 +187,95 @@ func _share_a_pod() -> void:
 		_new.link.send(row, true)
 	await ticks(12)
 	ok("nonsense boards nobody", _server.tunnel_transit.desk.runs.is_empty(), _server.tunnel_transit.desk.runs)
+
+
+## Nine at one end and one at the other, all in the same moment. Then two groups that meet, one
+## player who drops out on the way, and one who goes down.
+func _crowd() -> void:
+	var i := Pods.by_id("main_town")
+	var desk: RefCounted = _server.tunnel_transit.desk
+	for k in 8:
+		var guest := Guest.new()
+		_more.append(guest)
+		guest.vaults = true
+		guest.open(_server.port)
+	for step in 600:
+		await ticks(1)
+		if _more.all(func(guest: Guest) -> bool: return guest.id > 0):
+			break
+	var all: Array[Guest] = [_new]
+	all.append_array(_more)
+	ok("ten are in the world", _server._by_id.size() == 10, _server._by_id.size())
+	for k in all.size():
+		_put(all[k], Pods.bay_of(i, true) * Vector3(0.1 * k, 0.05, -0.4))
+	_put(_old, Pods.bay_of(i, false) * Vector3(0, 0.05, -0.4))
+	await ticks(6)
+	var fixes := {}
+	for guest: Guest in all + [_old]:
+		fixes[guest] = guest.corrected
+		guest.link.send({"op": "ow_pod", "i": i, "hub": guest != _old}, true)
+	await ticks(12)
+	var on := all.filter(func(guest: Guest) -> bool: return not desk.ride_of(guest.id).is_empty())
+	var off := all.filter(func(guest: Guest) -> bool: return desk.ride_of(guest.id).is_empty())
+	ok("seven of the nine get in", on.size() == 7 and off.size() == 2, on.size())
+	ok("and the one at the other end, in the other pod", desk.runs[i]["stop"].keys() == [_old.id], desk.runs)
+	await ticks(60)
+	ok("both pods leave together", desk.runs[i]["phase"] == Desk.Phase.RUN)
+	var stays := off.all(func(guest: Guest) -> bool: return not _server._by_id[guest.id].get("in_pod", false) and known(guest).distance_to(spot(guest)) < 0.3)
+	ok("the two who did not fit stay where they are", stays)
+	# One loses the connection, one goes down.
+	var lost: Guest = on[1]
+	var hurt: Guest = on[2]
+	lost.close()
+	_more.erase(lost)
+	on.erase(lost)
+	_server._by_id[hurt.id]["downed"] = true
+	_server._by_id[hurt.id]["down_left"] = 999.0
+	await ticks(30)
+	hurt.at = _server._by_id[hurt.id]["body"].global_position
+	on.erase(hurt)
+	ok("whoever drops out leaves their place", not desk.runs[i]["hub"].has(lost.id) and not _server._by_id.has(lost.id), desk.runs)
+	ok("whoever goes down lies on the platform ahead", known(hurt).distance_to(Pods.platform_of(i, false, hurt.id)) < 0.6, known(hurt))
+	var riders: Array[Guest] = [_old]
+	riders.append_array(on)
+	while desk.runs.has(i):
+		await ticks(1)
+		for guest in riders:
+			guest.at = _server._by_id[guest.id]["body"].global_position
+	await ticks(6)
+	ok("the other five come in at the station, the one from there in the hub", on.all(func(guest: Guest) -> bool: return Pods.in_pod(i, false, known(guest))) and Pods.in_pod(i, true, known(_old)))
+	var riding: Array[Guest] = [_old]
+	riding.append_array(on + off)
+	ok("nobody was put right by the server on the way", riding.all(func(guest: Guest) -> bool: return guest.corrected == fixes[guest]), riding.map(func(guest: Guest) -> int: return guest.corrected - fixes[guest]))
+	# The two in the hub take the next one. Nobody at either end has stepped out yet.
+	for guest: Guest in off:
+		guest.link.send({"op": "ow_pod", "i": i, "hub": true}, true)
+	await ticks(90)
+	ok("the next pod waits until they are out", desk.runs[i]["phase"] == Desk.Phase.BOARDING and desk.runs[i]["hub"].size() == 2, desk.runs)
+	for k in on.size():
+		on[k].at = _server.zone.to_global(Pods.bay_of(i, false) * Vector3(0.7 * k - 1.4, 0.05, -8.0))
+	_old.at = _server.zone.to_global(Pods.bay_of(i, true) * Vector3(0, 0.05, 1.6))
+	await ticks(60 * 5)
+	ok("it leaves with those two, and takes nobody back", desk.runs[i]["phase"] == Desk.Phase.RUN and desk.runs[i]["hub"].size() == 2 and desk.runs[i]["stop"].is_empty(), desk.runs)
+	# A zombie that stands where the pods drive.
+	var beast := CharacterBody3D.new()
+	_server.zone.add_child(beast)
+	beast.global_position = _server.zone.to_global(Pods.arrival_of(i, false))
+	_server.tunnel_transit._clear_tracks([beast])
+	ok("nothing stands in their way", not Pods.on_track(i, false, _server.zone.to_local(beast.global_position)))
+	beast.queue_free()
+	riders.assign(off)
+	while desk.runs.has(i):
+		await ticks(1)
+		for guest in riders:
+			guest.at = _server._by_id[guest.id]["body"].global_position
+	await ticks(12)
+	ok("and they come in too", riders.all(func(guest: Guest) -> bool: return Pods.in_pod(i, false, known(guest))))
+	for guest in _more:
+		guest.close()
+	_more.clear()
+	_put(_new, Pods.bay_of(i, true) * Vector3(0, 0.05, -2.0))
+	await ticks(30)
 
 
 func _wake(guest: Guest, wish: Dictionary, there: Callable, words: String) -> void:

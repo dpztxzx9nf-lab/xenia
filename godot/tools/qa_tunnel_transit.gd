@@ -4,7 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## the street. No menu, no ladders, and no player's base is ever on it. The server's side is asked
 ## with made-up messages.
 ## godot --headless --path godot res://tools/qa_tunnel_transit.tscn -- --no-signin
-## Add --part=list, place, route, prompt, ride, walk, view, seats, share, late, break or server to run one part.
+## Add --part=list, place, route, prompt, ride, walk, view, seats, share, mix, chaos, full, late, break or server to run one part.
 
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
@@ -16,7 +16,7 @@ const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd"
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 
-const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "seats", "share", "late", "break", "server"]
+const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "seats", "share", "mix", "chaos", "full", "late", "break", "server"]
 const PUBLIC: Array[String] = [
 	"fire_lookout", "trail_camp", "main_town", "timber_lodge", "canyon_outpost",
 	"black_market", "desert_rose_motel", "red_mesa_airfield", "kelp_bay_harbor", "kelp_bay_lighthouse",
@@ -368,6 +368,237 @@ func _check_share() -> void:
 	ok("it does not wait for ever", desk.runs[i]["phase"] == Desk.Phase.RUN and desk.runs[i]["hub"].size() == 1)
 
 
+func _spin(desk: Desk, seconds: float, people: Dictionary) -> Array[Array]:
+	var came: Array[Array] = []
+	for step in roundi(seconds * 60.0):
+		came.append_array(desk.tick(1.0 / 60.0, people))
+	return came
+
+
+## Everybody at once, in every order. The desk alone, with made-up people.
+func _check_mix() -> void:
+	for id: String in ["main_town", "trail_camp"]:
+		var i := Sites.by_id(id)
+		var hub := Sites.bay_of(i, true)
+		var there := Sites.bay_of(i, false)
+		var door := Vector3(0, 0.05, -0.4)
+		var gone := func(desk: Desk) -> bool: return desk.runs.has(i) and desk.runs[i]["phase"] == Desk.Phase.RUN
+		var desk := Desk.new()
+		# Alone, with nobody at either end.
+		desk.ask(1, i, true, hub * door)
+		_spin(desk, 0.8, {1: hub * door})
+		ok("%s: whoever is alone leaves at once" % id, gone.call(desk))
+		# One at each end, in the same moment.
+		desk = Desk.new()
+		ok("%s: both ends board at once" % id, desk.ask(1, i, true, hub * door) and desk.ask(2, i, false, there * door))
+		_spin(desk, 0.8, {1: hub * door, 2: there * door})
+		ok("%s: and both leave at once" % id, gone.call(desk) and desk.runs[i]["hub"].has(1) and desk.runs[i]["stop"].has(2))
+		var near := INF
+		for step in 100:
+			near = minf(near, Desk.seat_at(i, true, Desk.whole(i) * step / 100.0, 0).distance_to(Desk.seat_at(i, false, Desk.whole(i) * step / 100.0, 0)))
+		ok("%s: and never meet on the way" % id, near > Sites.TUBE * 2.0, near)
+		# One at the doors of the other end, who has not pressed anything yet.
+		desk = Desk.new()
+		desk.ask(1, i, true, hub * door)
+		_spin(desk, 2.0, {1: hub * door, 2: there * door})
+		ok("%s: it waits for somebody at the doors of the other end" % id, not gone.call(desk) and desk.ask(2, i, false, there * door))
+		_spin(desk, 0.8, {1: hub * door, 2: there * door})
+		ok("%s: until they are in" % id, gone.call(desk) and desk.runs[i]["stop"].has(2))
+		desk = Desk.new()
+		desk.ask(1, i, true, hub * door)
+		_spin(desk, 0.8, {1: hub * door, 2: there * Vector3(0, 0.05, -6.0), 3: hub * Vector3(10.5, 0.05, -1.0)})
+		ok("%s: but not for somebody who only passes by, or stands at the next bay" % id, gone.call(desk))
+		# Nine for seven places.
+		desk = Desk.new()
+		var crowd := {}
+		for who in range(1, 10):
+			crowd[who] = hub * Vector3(0.1 * who, 0.05, -0.4)
+		var got := range(1, 10).filter(func(who: int) -> bool: return desk.ask(who, i, true, crowd[who]))
+		ok("%s: seven get in, each in their own place" % id, got.size() == 7 and desk.runs[i]["hub"].values().all(func(seat: int) -> bool: return desk.runs[i]["hub"].values().count(seat) == 1), got)
+		crowd[8] = Sites.arrival_of(i, true, 0)
+		_spin(desk, 0.8, crowd)
+		ok("%s: a full pod does not wait, and takes nobody extra" % id, gone.call(desk) and desk.runs[i]["hub"].size() == 7)
+		# They come in, and two are waiting there. One of the seven does not move.
+		for who in range(1, 8):
+			crowd.erase(who)
+		crowd[20] = there * door
+		var came: Array[Array] = []
+		while desk.runs.has(i):
+			came = _spin(desk, 1.0 / 60.0, crowd)
+		ok("%s: all seven come in" % id, came.size() == 7, came)
+		for row in came:
+			crowd[row[0]] = Sites.arrival_of(row[1], row[2], row[3])
+		ok("%s: somebody boards while they get out" % id, desk.ask(20, i, false, there * door) and desk.ask(8, i, true, hub * door))
+		_spin(desk, 1.6, crowd)
+		ok("%s: the doors wait for those who get out" % id, not gone.call(desk))
+		for who in range(2, 8):
+			crowd[who] = there * Vector3(0, 0.05, -9.0)
+		_spin(desk, 1.0, crowd)
+		ok("%s: and still for the last one" % id, not gone.call(desk))
+		crowd.erase(9)
+		_spin(desk, 3.0, crowd)
+		ok("%s: but not for ever, and nobody is taken back" % id, gone.call(desk) and desk.runs[i]["stop"].keys() == [20] and desk.runs[i]["hub"].keys() == [8], desk.runs)
+		# Somebody leaves the game, or gets off again.
+		desk = Desk.new()
+		desk.ask(1, i, true, hub * door)
+		desk.leave(1)
+		_spin(desk, 1.0, {})
+		ok("%s: no pod leaves for somebody who is gone" % id, desk.runs.is_empty())
+		desk.ask(1, i, true, hub * door)
+		desk.ask(2, i, false, there * door)
+		desk.step_off(1)
+		_spin(desk, 0.8, {1: Sites.arrival_of(i, true), 2: there * door})
+		_spin(desk, 5.0, {1: Sites.arrival_of(i, true), 2: there * door})
+		ok("%s: whoever gets off again is not taken along" % id, desk.ride_of(1).is_empty() and not desk.ride_of(2).is_empty())
+		desk.keep_only([1])
+		ok("%s: a rider who drops out leaves their place" % id, desk.ride_of(2).is_empty())
+
+
+## Sixteen people who come, board, change their minds, drop out and stand about as they like, for two
+## hours of one line. Whatever they do, these hold.
+func _check_chaos() -> void:
+	var i := Sites.by_id("trail_camp")
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 77
+	var desk := Desk.new()
+	var people := {}
+	var bad := {}
+	var boarding := 0.0
+	var longest := 0.0
+	var count := 0
+	var most := 0
+	var full := 0
+	var step := 1.0 / 20.0
+	var anywhere := func() -> Vector3:
+		var bay := Sites.bay_of(i, dice.randf() < 0.5)
+		return bay * Vector3(dice.randf_range(-2.0, 2.0), 0.05, [-9.0, -5.0, -0.5, -0.5, Sites.POD][dice.randi() % 5])
+	for tick in 20 * 7200:
+		var who := dice.randi_range(1, 16)
+		var ride := desk.ride_of(who)
+		if not people.has(who):
+			if dice.randf() < 0.05:
+				people[who] = anywhere.call()
+		elif dice.randf() < 0.0015:
+			people.erase(who)  # Gone, or down.
+			desk.leave(who)
+		elif ride.is_empty() and dice.randf() < 0.12:
+			if dice.randf() < 0.6:
+				var in_hub: bool = people[who].distance_to(Sites.bay_of(i, true).origin) < 40.0
+				desk.ask(who, i, in_hub, people[who])
+			else:
+				# Only to where they could walk.
+				var goal: Vector3 = anywhere.call()
+				if goal.distance_to(people[who]) < 40.0:
+					people[who] = goal
+		elif not ride.is_empty() and ride["run"]["phase"] == Desk.Phase.BOARDING and dice.randf() < 0.02:
+			desk.step_off(who)
+		var stood := desk.fresh.duplicate()
+		var was: Variant = desk.runs[i]["phase"] if desk.runs.has(i) else -1
+		var came := desk.tick(step, people)
+		for row in came:
+			if people.has(row[0]):
+				people[row[0]] = Sites.arrival_of(row[1], row[2], row[3])
+		if not desk.runs.has(i):
+			boarding = 0.0
+			continue
+		var run := desk.runs[i]
+		if run["phase"] == Desk.Phase.BOARDING:
+			boarding += step
+			longest = maxf(longest, boarding)
+		else:
+			boarding = 0.0
+			if was != Desk.Phase.RUN:
+				count += 1
+				if run["hub"].is_empty() and run["stop"].is_empty():
+					bad["left with nobody"] = tick
+				for rider: int in run["hub"].keys() + run["stop"].keys():
+					if stood.has(rider) and desk.fresh.has(rider):
+						bad["took somebody back"] = tick
+		for side: Dictionary in [run["hub"], run["stop"]]:
+			most = maxi(most, side.size())
+			full += int(side.size() == Sites.SEATS.size())
+			if side.size() > Sites.SEATS.size():
+				bad["too many"] = tick
+			for seat: int in side.values():
+				if side.values().count(seat) > 1:
+					bad["two in one place"] = tick
+			for rider: int in side:
+				if not people.has(rider):
+					bad["a rider who is gone"] = tick
+		for rider: int in run["hub"]:
+			if run["stop"].has(rider):
+				bad["in both pods"] = tick
+	ok("two hours of sixteen people doing as they like", bad.is_empty() and count > 200, [bad, count])
+	ok("with full pods among them", most == Sites.SEATS.size() and full > 0, most)
+	ok("the doors never stay open much longer than they should", longest < Desk.WAIT + Desk.HOLD + 0.15, longest)
+
+
+## What this player sees of it: a full pod, doors that close before them, one that leaves while they
+## stand in it, and a zombie in the way.
+func _check_full() -> void:
+	var i := Sites.by_id("trail_camp")
+	var full := {}
+	for seat in Sites.SEATS.size():
+		full[900 + seat] = seat
+	var row := func(phase: int, hub: Dictionary) -> Array: return [[i, phase, 0.1, Desk._flat(hub), []]]
+	var hold := func(phase: int, hub: Dictionary) -> void:
+		net.set_physics_process(false)
+		net.runs.clear()
+		net.follow(row.call(phase, hub))
+	await _stand_at(i, true)
+	hold.call(Desk.Phase.BOARDING, full)
+	await ticks(4)
+	ok("a full pod says so, and does not take the key", net.offered() == "Pod to %s is full. Take the next one" % Sites.name_of(i), net.offered())
+	await tap("interact")
+	ok("so nobody is held in it", not net.busy)
+	net.runs.clear()
+	net.set_physics_process(true)
+	# Pressed just as the doors close: the desk has not got them.
+	for late: bool in [true, false]:
+		await _stand_at(i, true)
+		if late:
+			net._take_hold(i, true, 0)
+			await ticks(20)
+		else:
+			put(Sites.arrival_of(i, true))
+			net._just_in = true
+			net.desk.fresh[Net.local_id] = {"i": i, "in_hub": true, "seat": 0, "age": 0.0}
+			await ticks(3)
+		net.desk.runs[i] = {"phase": Desk.Phase.RUN, "age": 0.0, "ready": 0.0, "hub": {}, "stop": {}}
+		var ran := false
+		for step in 40:
+			await get_tree().physics_frame
+			ran = ran or net.runs.has(i)
+		var words := "whoever comes too late" if late else "whoever never stepped out"
+		ok("%s is back on the platform before the pod has gone" % words, ran and not net.busy and p.player.traversal == null and Vaults.inside(here()) and not Sites.on_track(i, true, here()), [ran, net.leg, here()])
+		await settled(func() -> bool: return net.runs.is_empty())
+	# Out again, while the doors wait.
+	await _stand_at(i, true)
+	await tap("interact")
+	net.desk.runs[i]["ready"] = 3.0
+	await ticks(roundi(Transit.THINK * Engine.physics_ticks_per_second) + 6)
+	ok("while it waits they may step out", net.offered() == "[E] Step Out", net.offered())
+	await tap("interact")
+	await ticks(40)
+	ok("and do", not net.busy and net.runs.is_empty() and not Sites.on_track(i, true, here()), [net.leg, here()])
+	# Zombies in the pod, at either end.
+	var beasts: Array[Node3D] = []
+	for in_hub: bool in [true, false]:
+		var beast := Node3D.new()
+		p.zone.add_child(beast)
+		beast.global_position = p.zone.to_global(Sites.arrival_of(i, in_hub))
+		beasts.append(beast)
+	net.desk.runs[i] = {"phase": Desk.Phase.BOARDING, "age": 0.0, "ready": 9.0, "hub": {1: 0}, "stop": {}}
+	net._clear_tracks(beasts)
+	ok("a zombie can come into a pod that stands", Sites.in_pod(i, true, p.zone.to_local(beasts[0].global_position)))
+	net.desk.runs[i]["phase"] = Desk.Phase.RUN
+	net._clear_tracks(beasts)
+	ok("the doors push it out before the pod leaves, at both ends", [true, false].all(func(in_hub: bool) -> bool: return p.zone.to_local(beasts[0 if in_hub else 1].global_position).distance_to(Sites.platform_of(i, in_hub)) < 2.0))
+	net.desk.runs.clear()
+	for beast in beasts:
+		beast.queue_free()
+
+
 ## The ground at the other end is slow, and somebody there sends the pod off again meanwhile.
 func _check_late() -> void:
 	var i := Sites.by_id("trail_camp")
@@ -383,7 +614,7 @@ func _check_late() -> void:
 	for step in 90:
 		await get_tree().physics_frame
 		strayed = maxf(strayed, here().distance_to(Sites.arrival_of(i, false)))
-	ok("whoever has arrived stays there when the pod leaves again", strayed < 1.0 and Sites.inside(here()) == i, [strayed, here()])
+	ok("whoever has arrived is let out on the platform when the pod leaves again", strayed < 8.0 and Sites.inside(here()) == i and not Sites.on_track(i, false, here()) and not net.busy, [strayed, here()])
 	await settled(func() -> bool: return net.runs.is_empty() and not net.busy)
 	# Whoever is still standing in the pod when somebody else sends it off goes along.
 	await _stand_at(i, false, Sites.POD)

@@ -5,6 +5,7 @@ extends Node3D
 #   godot --headless --path godot -- --dedicated
 
 const Mends := preload("res://scripts/coop/mends.gd")
+const Held := preload("res://scripts/coop/held_infected.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
@@ -634,17 +635,17 @@ func _people_at(bodies: Array[Node3D]) -> Array:
 
 
 func _send_to_sleep(index: int) -> void:
-	var at_a_base := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and each.siege != null).size()
+	var staying := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and Held.stays(each)).size()
 	if hordes and hordes.owns(index):
-		hordes.put_away(index, at_a_base)
+		hordes.put_away(index, staying)
 	if PackLife.settled(index):
-		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
+		PackLife.settle(_packs[index], int(_packs[index]["left"]) - staying + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
-		if int(_zombies[id].get_meta("pack")) == index and _zombies[id].siege == null:
+		if int(_zombies[id].get_meta("pack")) == index and not Held.stays(_zombies[id]):
 			Zombie.Wits.put_away(_zombies[id], _packs[index], zone)
 			_zombies[id].queue_free()
 			_zombies.erase(id)
-	_packs[index]["left"] = at_a_base
+	_packs[index]["left"] = staying
 	_packs[index]["due"] = 0
 	_packs[index]["awake"] = false
 	_packs[index]["met"] = false
@@ -868,7 +869,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_duel", "ow_fight":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_duel", "ow_fight":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)

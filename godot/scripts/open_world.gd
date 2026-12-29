@@ -13,6 +13,7 @@ extends "res://scripts/play.gd"
 ## takeover raises the term, and everyone follows the highest term, so there is only ever one.
 
 const Aim := preload("res://scripts/aim_use.gd")
+const Held := preload("res://scripts/coop/held_infected.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
@@ -215,6 +216,7 @@ var salvage_eye: SalvageEye
 var player_bases: Node3D
 var wildlife: Node3D
 var holdouts: Node3D
+var supply_drops: Node3D
 var matches: Node3D
 var fights: Node
 var _key_users: Array[Object] = []
@@ -517,7 +519,8 @@ func _furnish() -> void:
 	tunnel_transit = TunnelTransit.boot(self, zone, player)
 	add_child(tunnel_transit)
 	preload("res://scripts/world_gen/destruction/world_destruction.gd").install(self, zone, player)
-	add_child(preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading))
+	supply_drops = preload("res://scripts/world_gen/supply_drops/supply_drops_manager.gd").boot(self, zone, player, loot, trading)
+	add_child(supply_drops)
 	Joining.beat(0.84)
 	raids = preload("res://scripts/world_gen/coop_raids/coop_raids.gd").boot(self, zone, player)
 	add_child(raids)
@@ -673,6 +676,8 @@ func _become_keeper() -> void:
 		_packs[live.get_meta("pack")]["awake"] = true
 	if holdouts:
 		holdouts.take_over()
+	if supply_drops:
+		supply_drops.take_over()
 	if player_bases:
 		player_bases.watch.take_over()
 	if hordes:
@@ -693,6 +698,8 @@ func _follow(id: int, term: int) -> void:
 		is_keeper = false
 		if holdouts:
 			holdouts.rules.forget()
+		if supply_drops:
+			supply_drops.rules.forget()
 		if player_bases:
 			player_bases.watch.attacks.forget()
 		if matches:
@@ -1111,17 +1118,17 @@ func _people_at(bodies: Array[Node3D]) -> Array:
 
 
 func _send_to_sleep(index: int) -> void:
-	var at_a_base := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and each.siege != null).size()
+	var staying := _zombies.values().filter(func(each: Node3D) -> bool: return int(each.get_meta("pack")) == index and Held.stays(each)).size()
 	if hordes and hordes.owns(index):
-		hordes.put_away(index, at_a_base)
+		hordes.put_away(index, staying)
 	if PackLife.settled(index):
-		PackLife.settle(_packs[index], int(_packs[index]["left"]) - at_a_base + int(_packs[index].get("due", 0)))
+		PackLife.settle(_packs[index], int(_packs[index]["left"]) - staying + int(_packs[index].get("due", 0)))
 	for id: int in _zombies.keys():
-		if _zombies[id].get_meta("pack") == index and _zombies[id].siege == null:
+		if _zombies[id].get_meta("pack") == index and not Held.stays(_zombies[id]):
 			Zombie.Wits.put_away(_zombies[id], _packs[index], zone)
 			_retire(_zombies[id])
 			_zombies.erase(id)
-	_packs[index]["left"] = at_a_base
+	_packs[index]["left"] = staying
 	_packs[index]["due"] = 0
 	_packs[index]["awake"] = false
 	_packs[index]["met"] = false
@@ -1534,7 +1541,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_duel":
 			_hear_shared(from, data)
 		"ow_fight":
 			if fights:
@@ -1561,6 +1568,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 		"ow_hold":
 			if holdouts:
 				holdouts.accept(from, data)
+		"ow_air":
+			if supply_drops:
+				supply_drops.accept(from, data)
 		"ow_duel":
 			if matches:
 				matches.accept(from, data)
@@ -2769,7 +2779,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_duel":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true

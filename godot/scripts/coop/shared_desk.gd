@@ -8,6 +8,7 @@ const Mends := preload("res://scripts/coop/mends.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
 const Attacks := preload("res://scripts/player_bases/base_attack.gd")
@@ -24,6 +25,7 @@ var host: Node  # dedicated_server.gd
 var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
+var drops := Drops.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
 var matches := Matches.new()
@@ -38,6 +40,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.host = server
 	made.zone = ground
 	made.holdouts.setup(server, ground)
+	made.drops.setup(server, ground, server.world_clock)
 	made.walls.setup(server, ground)
 	made.attacks.setup(server, ground)
 	made.attacks.bases = func() -> Dictionary: return made.walls.standing
@@ -71,6 +74,8 @@ func tick(delta: float) -> void:
 	var spots: Array = host._by_id.values().map(func(rec: Dictionary) -> Vector3: return _spot(rec))
 	if holdouts.tick(delta, spots):
 		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+	if drops.tick(delta, spots):
+		_tell_all({"op": "ow_air", "rows": drops.pack()})
 	if attacks.tick(delta, spots):
 		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
 	if matches.tick(delta):
@@ -179,6 +184,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_kit(rec, data)
 		"ow_hold":
 			_handle_holdout(rec, data)
+		"ow_air":
+			_handle_drops(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
 		"ow_duel":
@@ -378,6 +385,15 @@ func _handle_holdout(rec: Dictionary, data: Dictionary) -> void:
 		"start":
 			if not rec["downed"] and ClanPass.number(data.get("i")) and holdouts.start(int(data["i"]), _spot(rec), SLACK):
 				_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
+
+
+func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			_tell(rec, {"op": "ow_air", "rows": drops.pack()})
+		"open":
+			if not rec["downed"] and ClanPass.number(data.get("kind")) and ClanPass.number(data.get("part")) and drops.open(int(data["kind"]), int(data["part"]), _spot(rec), SLACK):
+				_tell_all({"op": "ow_air", "rows": drops.pack()})
 
 
 func _other(rec: Dictionary, data: Dictionary) -> Dictionary:

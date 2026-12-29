@@ -8,6 +8,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
+const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
@@ -67,6 +68,7 @@ func _ready() -> void:
 	await _pods()
 	await _kits()
 	await _holdout()
+	await _drops()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)
@@ -259,6 +261,71 @@ func _holdout() -> void:
 	ok("it ends when everybody has left, and its zombies with it", rules.rows.is_empty() and not out.is_empty() and not out.any(func(id: int) -> bool: return _server._zombies.has(id)))
 
 
+## One crate and one lot of guards for everybody.
+func _drops() -> void:
+	var rules: Drops = _server.shared.drops
+	for kind: int in rules.rows.keys():
+		rules.rows[kind]["ends"] = 0.0
+	await ticks(20)
+	var kind := Drops.Kind.DROP
+	rules.start(kind, 14)  # Over the lodge.
+	var at: Vector3 = rules.rows[kind]["at"]
+	put(_owner, at + Vector3(20, 0, 0))
+	put(_friend, at + Vector3(0, 0, 3))
+	put(_stranger, at + Vector3(600, 0, 0))
+	await ticks(30)
+	ok("everybody hears of the same drop", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return _row(guest, kind).slice(0, 2) == [kind, 14]), _owner.drops)
+	ok("nobody stands guard while it still falls", rules.rows[kind]["held"].is_empty())
+	_friend.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	await ticks(12)
+	ok("and nobody opens it in the air", rules.rows[kind]["open"] == 0)
+	rules.rows[kind]["age"] = 20.0
+	for i in 400:
+		await ticks(1)
+		rec(_owner)["health"] = 100.0
+		rec(_friend)["health"] = 100.0
+		if rules.rows[kind]["due"].is_empty():
+			break
+	await ticks(16)
+	var held: Array = rules.rows[kind]["held"].keys()
+	ok("its guards are zombies of the world", held.size() >= 4 and held.all(func(id: int) -> bool: return _server._zombies.has(id)), held)
+	ok("and everybody knows which they are", _row(_owner, kind)[5].size() == held.size() and _row(_stranger, kind)[5].size() == held.size(), _row(_owner, kind))
+	_server._send_to_sleep(int(_server._zombies[held[0]].get_meta("pack")))
+	await ticks(16)
+	ok("they stay when the pack they are counted in is put to sleep", rules.rows[kind]["held"].keys() == held, rules.pack())
+	_server._land_hit(rec(_owner), held[0], 99.0, 0)
+	await ticks(20)
+	ok("one that is shot is gone for all", not rules.rows[kind]["held"].has(held[0]) and rules.rows[kind]["due"].is_empty() and _row(_friend, kind)[5].size() == held.size() - 1, _row(_friend, kind))
+	_owner.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	_stranger.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	await ticks(12)
+	ok("nobody opens it from afar", rules.rows[kind]["open"] == 0)
+	put(_friend, at + Vector3(0, 0, 2))
+	rec(_friend)["health"] = 100.0
+	rec(_friend)["downed"] = false
+	_friend.say("ow_air", {"do": "open", "kind": kind, "part": 0})
+	await ticks(12)
+	ok("whoever stands at it opens it for all", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return _row(guest, kind)[3] == 1), _stranger.drops)
+	for junk: Variant in [null, "x", 99, -1, 2.5, [1], {}]:
+		_friend.say("ow_air", {"do": "open", "kind": junk, "part": junk})
+	_stranger.drops = []
+	_stranger.say("ow_air", {"do": "hello"})
+	await ticks(12)
+	ok("who comes in later is told how it stands", _row(_stranger, kind)[3] == 1, _stranger.drops)
+	for guest: Guest in [_owner, _friend]:
+		put(guest, at + Vector3(500, 0, 0))
+	await ticks(30)
+	ok("with nobody near, its guards are put away but not forgotten", rules.rows[kind]["held"].is_empty() and rules.rows[kind]["due"].size() == held.size() - 1, rules.pack())
+	rules.rows[kind]["ends"] = 0.0
+	await ticks(24)
+	ok("and then it is gone for everybody", not rules.rows.has(kind) and _row(_owner, kind).is_empty(), _owner.drops)
+
+
+func _row(guest: Guest, kind: int) -> Array:
+	var found := guest.drops.filter(func(row: Array) -> bool: return row[0] == kind)
+	return found[0] if not found.is_empty() else []
+
+
 func _phase(guest: Guest) -> Array:
 	return [int(guest.holdouts[0][1]), int(guest.holdouts[0][2])] if not guest.holdouts.is_empty() else []
 
@@ -270,6 +337,7 @@ class Guest:
 	var at := Vector3.ZERO
 	var log: Array[Dictionary] = []
 	var holdouts: Array = []
+	var drops: Array = []
 
 	func _init(letter: String) -> void:
 		secret = letter.repeat(48)
@@ -309,5 +377,7 @@ class Guest:
 				at = WorldNet.vec3(data["p"])
 			"ow_hold":
 				holdouts = data["rows"]
+			"ow_air":
+				drops = Drops.checked(data["rows"])
 			"ow_base", "ow_pack", "ow_transit", "ow_dogs", "hurt", "feed":
 				log.append(data)

@@ -8,9 +8,9 @@ extends RefCounted
 ## poi_holdouts_manager.gd. A game that plays by itself does not need any of this.
 
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
-const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
+const Held := preload("res://scripts/coop/held_infected.gd")
 
 const REACH := 3.4
 const HOLD_RANGE := 38.0
@@ -21,8 +21,7 @@ const MOST_IN_WAVE := 14
 const DONE_FOR := 3.0  # Long enough for everyone to hear it.
 const AWAY_FOR := 1.5
 const THINK := 0.2
-## An update with more zombies than this is thrown away by the other games.
-const ROOM := 40
+const ROOM := Held.ROOM
 const NOTICE := 42.0
 const LOSE := 64.0
 const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.BRUTE: 1.85}
@@ -177,7 +176,7 @@ func _tend(i: int, step: float, spots: Array) -> void:
 		return
 	row["away"] = 0.0 if spots.any(func(spot: Vector3) -> bool: return _flat(spot, at) <= LEAVE_RANGE) else row["away"] + step
 	if row["away"] > AWAY_FOR:
-		_put_away(row)
+		Held.put_away(host, row["held"].keys())
 		rows.erase(i)
 		return
 	if row["phase"] == Phase.BREAK:
@@ -195,12 +194,10 @@ func _tend(i: int, step: float, spots: Array) -> void:
 			row["due"].append([Sites.way_in(i, id, MOST_IN_WAVE), body.kind])
 	if not row["due"].is_empty():
 		# One at a time, so that nobody sees a slow frame.
-		if host._zombies.size() < ROOM and host.hold_ready(row["due"][0][0]):
+		if Held.has_room(host, row["due"][0][0]):
 			var next: Array = row["due"].pop_front()
-			var pack := _pack_near(at)
 			var others: Array = row["held"].values().map(func(other: Node3D) -> Vector3: return zone.to_local(other.global_position))
-			var zombie: CharacterBody3D = host.raise_held(Ways.open(i, next[0], zone, others), next[1], pack)
-			host._packs[pack]["left"] += 1
+			var zombie: CharacterBody3D = Held.raise(host, Ways.open(i, next[0], zone, others), next[1], at)
 			row["held"][zombie.arena_id] = zombie
 			_brief(i, zombie)
 		return
@@ -222,27 +219,6 @@ func _brief(i: int, zombie: CharacterBody3D) -> void:
 	zombie.lose_range = LOSE
 	zombie.home = zone.to_global(Sites.stand_of(i))
 	zombie.home_range = HOLD_RANGE
-
-
-func _put_away(row: Dictionary) -> void:
-	for id: int in row["held"]:
-		var gone: Node = host._zombies.get(id)
-		if gone == null:
-			continue
-		host._zombies.erase(id)
-		var pack := int(gone.get_meta("pack"))
-		host._packs[pack]["left"] = maxi(0, int(host._packs[pack]["left"]) - 1)
-		gone.remove_from_group("zombies")
-		gone.queue_free()
-
-
-## Every zombie is counted in one of the world's packs. The nearest will do, as for the bunkers.
-func _pack_near(at: Vector3) -> int:
-	var best := 0
-	for k in mini(Places.packs().size(), host._packs.size()):
-		if _flat(host._packs[k]["at"], at) < _flat(host._packs[best]["at"], at):
-			best = k
-	return best
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:

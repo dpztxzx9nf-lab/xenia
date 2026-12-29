@@ -158,7 +158,8 @@ func _input(event: InputEvent) -> void:
 
 ## A number key. While the corner offers to heal, its key does so at once.
 func choose(slot: int) -> void:
-	var heals: bool = slot == 3 and corner.offers_heal()
+	# Pressed again, the slot uses one by itself.
+	var heals: bool = slot == 3 and bag.active != 3 and corner.offers_heal()
 	bag.select(slot)
 	if heals:
 		bag.equip(bag._find_id(Bag.HEAL_IDS))

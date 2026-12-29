@@ -119,6 +119,7 @@ func _ready() -> void:
 	_boot()
 	await ticks(2)
 	await _check_hotbar()
+	await _check_heal_key()
 	await _check_pack_toggle()
 	_check_swap_stack_drop_equip()
 	await _check_orphans()
@@ -181,6 +182,32 @@ func _check_hotbar() -> void:
 	ok("primary tile shows ammo", String(view[0]["ammo"]).contains("/"), view[0])
 	ok("heal tile shows a stack", String(view[3]["ammo"]).begins_with("×"), view[3])
 	ok("throw tile shows gadgets", String(view[4]["label"]).contains("Frag") or String(view[4]["ammo"]).begins_with("×"), view[4])
+
+
+## Badly hurt, one press of 4 uses exactly one, whether or not that slot is chosen already.
+func _check_heal_key() -> void:
+	var had: float = player.health
+	bag.put({"id": "medkit", "n": 2})
+	bag.select(0)
+	for again in 2:
+		player.health = 10.0
+		await ticks(3)
+		var before := _medkits()
+		ok("the corner offers to heal", hud.corner.offers_heal(), before)
+		await _tap(KEY_4)
+		await ticks(2)
+		ok("4 uses one medkit" + (" when pressed again" if again else ""), _medkits() == before - 1, [before, _medkits()])
+	player.health = had
+	bag.select(4)
+	await ticks(2)
+
+
+func _medkits() -> int:
+	var sum := 0
+	for item in bag.tiles:
+		if String(item.get("id", "")) == "medkit":
+			sum += int(item.get("n", 0))
+	return sum
 
 
 func _check_pack_toggle() -> void:

@@ -70,11 +70,11 @@ func tick(delta: float, spots: Array) -> bool:
 	return true
 
 
-## `age` is how long it has been there already. When it ends is counted from its own beginning, like its age.
-func start(kind: Kind, which: int, age := 0.0) -> void:
+## `ends` is counted from its own beginning, like `age`.
+func start(kind: Kind, which: int) -> void:
 	_seen[kind] = which
-	rows[kind] = {"slot": which, "at": Schedule.site(kind, which), "age": age, "open": 0, "due": _guards_of(kind, which), "held": {},
-		"ends": minf(Schedule.DOWN[kind] + Schedule.LIFE[kind], age + Schedule.until_next(kind, clock.call()))}
+	rows[kind] = {"slot": which, "at": Schedule.site(kind, which), "age": 0.0, "open": 0, "due": _guards_of(kind, which), "held": {},
+		"ends": minf(Schedule.DOWN[kind] + Schedule.LIFE[kind], Schedule.until_next(kind, clock.call()))}
 
 
 ## Somebody standing at `spot`, in world metres, has opened a part of it. True if that is news.
@@ -95,10 +95,10 @@ func open(kind: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	return true
 
 
-## For everyone: [kind, slot, age, what is open, how many guards have yet to come, who the others are].
+## For everyone: [kind, slot, age, what is open, how many guards have yet to come, who the others are, when it ends].
 func pack() -> Array:
 	return rows.keys().map(func(kind: int) -> Array:
-		return [kind, rows[kind]["slot"], snappedf(rows[kind]["age"], 0.1), rows[kind]["open"], rows[kind]["due"].size(), rows[kind]["held"].keys()])
+		return [kind, rows[kind]["slot"], snappedf(rows[kind]["age"], 0.1), rows[kind]["open"], rows[kind]["due"].size(), rows[kind]["held"].keys(), snappedf(rows[kind]["ends"], 0.1)])
 
 
 ## The world has a new keeper: carry on from what the last one said.
@@ -106,9 +106,10 @@ func adopt(told: Array) -> void:
 	forget()
 	for each: Array in checked(told):
 		var kind: int = each[0]
-		start(kind, each[1], each[2])
+		start(kind, each[1])
 		var row := rows[kind]
-		row["ends"] = maxf(row["ends"], each[2] + AT_LEAST) if each[3] else row["ends"]
+		row["age"] = each[2]
+		row["ends"] = each[6]
 		row["open"] = each[3]
 		var all: Array = row["due"]
 		row["due"] = all.slice(all.size() - mini(each[4], all.size()))
@@ -128,13 +129,13 @@ static func checked(told: Variant) -> Array:
 	if told is not Array:
 		return clean
 	for each: Variant in (told as Array).slice(0, Kind.size()):
-		if each is not Array or (each as Array).size() != 6 or not (each as Array).slice(0, 5).all(ClanPass.number) or each[5] is not Array:
+		if each is not Array or (each as Array).size() != 7 or not (each as Array).slice(0, 5).all(ClanPass.number) or each[5] is not Array or not ClanPass.number(each[6]):
 			continue
 		var kind := int(each[0])
 		if kind < 0 or kind >= Kind.size() or int(each[1]) < 0 or clean.any(func(other: Array) -> bool: return other[0] == kind):
 			continue
 		var ids: Array = (each[5] as Array).slice(0, GUARDS[kind].size()).filter(ClanPass.number).map(func(id: Variant) -> int: return int(id))
-		clean.append([kind, int(each[1]), clampf(float(each[2]), 0.0, 1000.0), int(each[3]) & (1 << PARTS[kind]) - 1, clampi(int(each[4]), 0, GUARDS[kind].size()), ids])
+		clean.append([kind, int(each[1]), clampf(float(each[2]), 0.0, 1000.0), int(each[3]) & (1 << PARTS[kind]) - 1, clampi(int(each[4]), 0, GUARDS[kind].size()), ids, clampf(float(each[6]), 0.0, 1000.0)])
 	return clean
 
 

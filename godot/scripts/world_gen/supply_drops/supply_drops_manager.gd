@@ -464,8 +464,7 @@ func _raise_shared(kind: Kind, row: Array) -> void:
 		Kind.FLARE:
 			flare.guarded = false
 			force_flare(at, Schedule.is_cluster(row[1]))
-			# Never past the next one, which force_flare has seen to, nor longer than one burns in all.
-			flare.life_left = maxf(minf(flare.life_left, Schedule.LIFE[kind] - row[2]), 0.5)
+			flare.life_left = maxf(row[6] - row[2], 0.5)
 	for what: StringName in PARTS:
 		if PARTS[what][0] == kind and row[3] & 1 << int(PARTS[what][1]):
 			_open(what, false)

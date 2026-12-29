@@ -4,7 +4,6 @@ extends "res://tools/qa_open_world.gd"
 
 const Rules := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
-const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
@@ -209,24 +208,12 @@ func _check_clock() -> void:
 	events.fast = true
 	var rules := Rules.new()
 	rules.setup(p, p.zone, events._world_seconds)
-	rules.adopt([[0, 14, 30.0, 1, 3, []], [1, 6, 50.0, 5, 0, []], [9, 1, 1, 1, 1, []], "x"])
-	ok("a new keeper of the world carries on from the last", rules.pack() == [[0, 14, 30.0, 1, 3, []], [1, 6, 50.0, 5, 0, []]], rules.pack())
-	# Taken over late, or come upon late: it still ends when it would have.
-	Weekly.override_for_qa(&"storm_front")  # A week with the usual time between them.
-	var clock := [Schedule.FIRST[0] + 14 * Schedule.pace(0) + 130.0]
-	rules.setup(p, p.zone, func() -> float: return clock[0])
-	rules.adopt([[0, 14, 130.0, 0, 0, []]])
-	ok("a drop taken over late keeps its time", is_equal_approx(rules.rows[0]["ends"], Schedule.DOWN[0] + Schedule.LIFE[0]), rules.rows[0]["ends"])
-	Weekly.override_for_qa(&"high_traffic")
-	var seconds: float = p.zone.atmosphere._seconds
-	p.zone.atmosphere._seconds = Schedule.FIRST[2] + 4 * Schedule.pace(2) + 50.0
-	events.fast = false
-	events._raise_shared(Schedule.Kind.FLARE, [2, 4, 50.0, 0, 0, []])
-	ok("a flare seen late burns on as long as for the others", absf(events.flare.life_left - (Schedule.LIFE[2] - 50.0)) < 0.5, events.flare.life_left)
+	var told := [[0, 14, 130.0, 1, 3, [], 210.0], [1, 6, 50.0, 5, 0, [], 95.0]]
+	rules.adopt(told + [[9, 1, 1, 1, 1, [], 1], [2, 1, 1, 1, 1, []], "x"])
+	ok("a new keeper of the world carries on from the last, until the same moment", rules.pack() == told, rules.pack())
+	events._raise_shared(Schedule.Kind.FLARE, [2, 4, 50.0, 0, 0, [], 70.0])
+	ok("a flare seen late burns on as long as for the others", absf(events.flare.life_left - 20.0) < 0.5, events.flare.life_left)
 	events._put_down()
-	events.fast = true
-	p.zone.atmosphere._seconds = seconds
-	Weekly.release_override()
 
 
 ## A place by the truck, on the ground, however the truck is turned.

@@ -62,6 +62,7 @@ const PARK := Vector2(66, 18)
 const TOWER := Vector2(-62, -112)
 
 const PLASTER := Color("ded5c1")
+const CHALK := Color("cfd9c4")  # The school's walls.
 
 
 static func maple_heights(b: PoiBuilder) -> void:
@@ -175,6 +176,45 @@ static func _floor(b: PoiBuilder, area: Rect2, tint := P.TIMBER_LIGHT, y := 0.0)
 	City._tiles(b, area, y, tint, Surface.Kind.WOOD if tint == P.TIMBER_LIGHT or tint == P.TIMBER else Surface.Kind.PLAIN)
 
 
+## Outer walls that are painted on their inside.
+static func _shell(b: PoiBuilder, wide: float, deep: float, tall: float, tint: Color, front: Array, back: Array, right: Array, left: Array, trim: Color, paint := PLASTER) -> void:
+	City._walls(b, wide, deep, tall, tint, front, back, right, left, trim)
+	var was := b.use(Tier.DETAIL)
+	var plain := b.clad(Surface.Kind.PLAIN)
+	b.shaded(false)
+	var sides: Array[Array] = [front, right, back, left]
+	for side in 4:
+		b.push(0, 0, 0, side * 90.0)
+		var long := (wide if side % 2 == 0 else deep) * 0.5 - Parts.WALL
+		_lining(b, long, (deep if side % 2 == 0 else wide) * 0.5 - Parts.WALL - 0.012, tall, sides[side], paint)
+		b.pop()
+	b.shaded(true)
+	b.clad(plain)
+	b.use(was)
+
+
+## Paint on the inside of a wall that faces +z, from -long to long, round its holes.
+static func _lining(b: PoiBuilder, long: float, z: float, tall: float, holes: Array, paint: Color) -> void:
+	var cuts: Array[float] = [-long, long]
+	for hole: Dictionary in holes:
+		cuts.append(clampf(hole["at"].position.x, -long, long))
+		cuts.append(clampf(hole["at"].end.x, -long, long))
+	cuts.sort()
+	for i in cuts.size() - 1:
+		var x0 := cuts[i]
+		var x1 := cuts[i + 1]
+		if x1 - x0 < 0.01:
+			continue
+		var y := 0.0
+		var over: Array = holes.filter(func(hole: Dictionary) -> bool: return hole["at"].position.x < (x0 + x1) * 0.5 and hole["at"].end.x > (x0 + x1) * 0.5)
+		over.sort_custom(func(one: Dictionary, other: Dictionary) -> bool: return one["at"].position.y < other["at"].position.y)
+		for hole: Dictionary in over + [{"at": Rect2(0, tall, 1, 1)}]:
+			var top: float = hole["at"].position.y
+			if top - y > 0.01:
+				b.face([Vector3(x0, y, z), Vector3(x1, y, z), Vector3(x1, top, z), Vector3(x0, top, z)], Vector3(x0, y, z + 9.0), paint)
+			y = hole["at"].end.y
+
+
 static func _lid(b: PoiBuilder, wide: float, deep: float, tall: float) -> void:
 	var plain := b.clad(Surface.Kind.PLAIN)
 	b.block(Vector3(0, tall - 0.06, 0), Vector3(wide - 0.6, 0.12, deep - 0.6), P.CREAM)
@@ -198,7 +238,7 @@ static func ranch(b: PoiBuilder, tint: Color, roof: Color, accent: Color) -> voi
 	var tall := 2.9
 	b.plinth(Rect2(-wide * 0.5 - 0.2, -deep * 0.5 - 0.2, wide + 0.4, deep + 0.4), 0.0, P.CONCRETE, P.CONCRETE, 0.5, 0.45)
 	b.plinth(Rect2(-4.2, deep * 0.5, 4.4, 1.7), -0.01, P.CONCRETE, P.CONCRETE, 0.5, 0.45)
-	City._walls(b, wide, deep, tall, tint,
+	_shell(b, wide, deep, tall, tint,
 		[Parts.doorway(-2.0, 1.3, 2.25, accent), Parts.clear_window(-8.0, 0.9, 2.0, 1.4), Parts.clear_window(1.4, 0.7, 2.6, 1.6), Parts.gap(7.2, 4.8, 2.35)],
 		[Parts.doorway(-0.8, 1.2, 2.2, accent), Parts.clear_window(4.0, 1.4, 0.8, 0.7), Parts.clear_window(-7.0, 1.2, 1.4, 0.9)],
 		[], [Parts.clear_window(-2.4, 0.9, 1.6, 1.3)], P.WHITE)
@@ -237,10 +277,10 @@ static func colonial(b: PoiBuilder, tint: Color, roof: Color, accent: Color) -> 
 	b.plinth(Rect2(-8.4, -4.7, 17.0, 9.4), 0.0, P.CONCRETE, P.CONCRETE, 0.5, 0.45)
 	b.plinth(Rect2(3.8, 4.5, 3.2, 1.6), -0.01, P.STONE_LIGHT, P.STONE_LIGHT, 0.5, 0.45)
 	b.push(3.4, 0, 0)
-	City._walls(b, 10.0, 9.0, UP, tint, [Parts.doorway(2.0, 1.4, 2.3, accent), Parts.clear_window(-3.0, 0.8, 2.0, 1.6)],
+	_shell(b, 10.0, 9.0, UP, tint, [Parts.doorway(2.0, 1.4, 2.3, accent), Parts.clear_window(-3.0, 0.8, 2.0, 1.6)],
 		[Parts.doorway(0.2, 1.2, 2.2, accent), Parts.clear_window(-3.0, 1.2, 1.4, 1.0)], [], [Parts.gap(-2.0, 1.3, 2.2)], P.WHITE)
 	b.push(0, UP, 0)
-	City._walls(b, 10.0, 9.0, 2.75, tint, [Parts.clear_window(-3.4, 0.8, 1.3, 1.4), Parts.clear_window(-0.6, 0.8, 1.3, 1.4), Parts.clear_window(3.2, 0.8, 1.3, 1.4)],
+	_shell(b, 10.0, 9.0, 2.75, tint, [Parts.clear_window(-3.4, 0.8, 1.3, 1.4), Parts.clear_window(-0.6, 0.8, 1.3, 1.4), Parts.clear_window(3.2, 0.8, 1.3, 1.4)],
 		[Parts.clear_window(3.2, 0.8, 1.3, 1.3), Parts.clear_window(0.6, 0.8, 1.3, 1.3)], [Parts.clear_window(2.6, 0.9, 1.2, 1.2)], [Parts.clear_window(2.0, 0.8, 1.3, 1.3)], P.WHITE)
 	_lid(b, 10.0, 9.0, 2.75)
 	b.push(0, 2.75, 0)
@@ -259,7 +299,7 @@ static func colonial(b: PoiBuilder, tint: Color, roof: Color, accent: Color) -> 
 	for x: float in [4.3, 6.5]:
 		b.drum(Vector3(x, 0, 5.75), 0.11, 2.62, P.WHITE, 10)
 	b.push(-5.0, 0, -0.3)
-	City._walls(b, 6.6, 7.8, 2.8, tint, [Parts.gap(0, 4.6, 2.3)], [Parts.clear_window(0, 1.3, 1.4, 0.9)], [Parts.gap(1.7, 1.3, 2.2)], [], P.WHITE)
+	_shell(b, 6.6, 7.8, 2.8, tint, [Parts.gap(0, 4.6, 2.3)], [Parts.clear_window(0, 1.3, 1.4, 0.9)], [Parts.gap(1.7, 1.3, 2.2)], [], P.WHITE)
 	_lid(b, 6.6, 7.8, 2.8)
 	b.push(0, 2.8, 0, 90)
 	Parts.gable(b, 7.8, 6.6, 2.0, roof, tint, P.WHITE, 0.35)
@@ -293,7 +333,7 @@ static func bungalow(b: PoiBuilder, tint: Color, roof: Color, accent: Color) -> 
 	var deep := 10.0
 	var tall := 2.9
 	b.plinth(Rect2(-wide * 0.5 - 0.2, -deep * 0.5 - 0.2, wide + 0.4, deep + 3.1), 0.0, P.TIMBER_LIGHT, P.STONE, 0.5, 0.45)
-	City._walls(b, wide, deep, tall, tint,
+	_shell(b, wide, deep, tall, tint,
 		[Parts.doorway(0, 1.4, 2.25, accent), Parts.clear_window(-3.3, 0.8, 2.2, 1.5), Parts.clear_window(3.3, 0.8, 2.2, 1.5)],
 		[Parts.doorway(-2.4, 1.2, 2.2, accent), Parts.clear_window(3.4, 1.0, 1.4, 1.2)], [Parts.clear_window(-2.4, 1.0, 1.6, 1.2)], [Parts.clear_window(2.2, 1.0, 1.6, 1.2)], P.WHITE)
 	_lid(b, wide, deep, tall)
@@ -465,7 +505,7 @@ static func school(b: PoiBuilder) -> void:
 	var back := [Parts.door(16.6, 1.2, 2.2, P.STEEL, &"steel")]
 	for x: float in [-13.6, -10.4, -7.2, -2.0, 1.2, 4.4, 8.6, 11.8]:
 		back.append(Parts.clear_window(x, 0.9, 2.5, 2.0))
-	City._walls(b, CLASSES.x, CLASSES.y, ROOMS, P.BRICK, front, back, [Parts.gap(0, 2.4, 2.6)], [Parts.doorway(0, 1.8, 2.5, P.BRICK_DARK)], P.CREAM)
+	_shell(b, CLASSES.x, CLASSES.y, ROOMS, P.BRICK, front, back, [Parts.gap(0, 2.4, 2.6)], [Parts.doorway(0, 1.8, 2.5, P.BRICK_DARK)], P.CREAM, CHALK)
 	_lid(b, CLASSES.x, CLASSES.y, ROOMS)
 	City._roof(b, CLASSES.x, CLASSES.y, ROOMS, P.BRICK, P.CREAM, [2, -4.6 + City._landing(ROOMS), 1.5], 0.8)
 	b.push(0, 0, 0, 180)
@@ -473,9 +513,9 @@ static func school(b: PoiBuilder) -> void:
 	b.pop()
 	b.pop()
 	b.push(18, 0, 0)
-	City._walls(b, GYM.x, GYM.y, HALL, P.BRICK, [Parts.doorway(0, 2.2, 2.6, P.BRICK_DARK), Parts.clear_window(-5.6, 4.6, 3.0, 1.6), Parts.clear_window(5.6, 4.6, 3.0, 1.6)],
+	_shell(b, GYM.x, GYM.y, HALL, P.BRICK, [Parts.doorway(0, 2.2, 2.6, P.BRICK_DARK), Parts.clear_window(-5.6, 4.6, 3.0, 1.6), Parts.clear_window(5.6, 4.6, 3.0, 1.6)],
 		[Parts.doorway(0, 2.2, 2.6, P.BRICK_DARK), Parts.clear_window(-5.6, 4.6, 3.0, 1.6), Parts.clear_window(5.6, 4.6, 3.0, 1.6)],
-		[Parts.clear_window(-7.0, 4.6, 3.4, 1.6), Parts.clear_window(0, 4.6, 3.4, 1.6), Parts.clear_window(7.0, 4.6, 3.4, 1.6)], [Parts.gap(0, 2.4, 2.6)], P.CREAM)
+		[Parts.clear_window(-7.0, 4.6, 3.4, 1.6), Parts.clear_window(0, 4.6, 3.4, 1.6), Parts.clear_window(7.0, 4.6, 3.4, 1.6)], [Parts.gap(0, 2.4, 2.6)], P.CREAM, CHALK)
 	_lid(b, GYM.x, GYM.y, HALL)
 	City._roof(b, GYM.x, GYM.y, HALL, P.BRICK, P.CREAM, [], 0.8)
 	b.pop()
@@ -489,7 +529,7 @@ static func school(b: PoiBuilder) -> void:
 	City._tiles(b, Rect2(-26.7, 1.4, 35.4, 0.3), 0.012, P.TEAL, Surface.Kind.PLAIN)
 	_floor(b, Rect2(9.3, -12.7, 17.4, 25.4))
 	var high := ROOMS - 0.12
-	var paint := Color("cfd9c4")
+	var paint := CHALK
 	City._inner(b, Vector2(-26.7, 1.8), Vector2(-7.2, 1.8), 0.0, high, paint, [[4.0, 1.5], [15.6, 1.5]])
 	City._inner(b, Vector2(1.2, 1.8), Vector2(8.7, 1.8), 0.0, high, paint, [[3.6, 1.5]])
 	City._inner(b, Vector2(-26.7, -1.8), Vector2(8.7, -1.8), 0.0, high, paint, [[4.0, 1.5], [15.8, 1.5], [27.2, 1.5]])

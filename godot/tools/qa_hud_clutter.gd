@@ -238,7 +238,7 @@ func _check_hands() -> void:
 	pad.pressed = true
 	Input.parse_input_event(pad)
 	await ticks(3)
-	ok("with a controller in hand, its buttons are named", Controller.in_hand() and p._key_name() == Settings.pad_binding_label("interact", Settings.values), p._key_name())
+	ok("with a controller in hand, its buttons are named", Controller.in_hand() and p._key_name() == "D-pad up", p._key_name())
 	var drift := InputEventJoypadMotion.new()
 	drift.axis = JOY_AXIS_LEFT_X
 	drift.axis_value = 0.1

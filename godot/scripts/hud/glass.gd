@@ -8,6 +8,7 @@ extends RefCounted
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 
 const INK := Color.WHITE
 const SOFT := Color(1, 1, 1, 0.72)
@@ -29,6 +30,7 @@ const PICTURES := "res://assets/icons/items/"
 static var _fonts: Dictionary[int, Font] = {}
 static var _boxes: Dictionary[int, StyleBoxFlat] = {}
 static var _pictures: Dictionary[String, Texture2D] = {}
+static var _disc: Texture2D
 static var _white: ShaderMaterial
 static var _frost: Shader
 
@@ -92,6 +94,32 @@ static func write(on: CanvasItem, spot: Vector2, text: String, size: int, tint :
 		on.draw_string(face, spot + Vector2(0, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.5 * tint.a))
 	on.draw_string(face, spot, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, tint)
 	return across
+
+
+## The colour of a rarity across a rounded plate: clear at one side and full at the other, the way
+## `toward` points.
+static func shine(on: CanvasItem, area: Rect2, tint: Color, corner: float, toward := Vector2.DOWN, least := 0.12) -> void:
+	var rim := PackedVector2Array()
+	var inner := area.grow(-corner)
+	for i in 4:
+		var middle: Vector2 = inner.position + inner.size * [Vector2.ONE, Vector2.DOWN, Vector2.ZERO, Vector2.RIGHT][i]
+		for k in 7:
+			rim.append(middle + Vector2.from_angle(PI * 0.5 * (i + k / 6.0)) * corner)
+	var colours := PackedColorArray()
+	for spot in rim:
+		var along := ((spot - area.get_center()) / area.size).dot(toward) + 0.5
+		colours.append(Color(tint, tint.a * lerpf(least, 1.0, along)))
+	on.draw_polygon(rim, colours)
+	rim.append(rim[0])
+	colours.append(colours[0])
+	on.draw_polyline_colors(rim, colours, 1.0, true)
+
+
+## A soft light with no edge, behind the picture of a weapon.
+static func halo(on: CanvasItem, area: Rect2, tint: Color) -> void:
+	if _disc == null:
+		_disc = Beam.soft_disc()
+	on.draw_texture_rect(_disc, area, false, tint)
 
 
 ## A key to press, and how wide it came out. `spot` is the middle of its left side.

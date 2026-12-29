@@ -70,11 +70,11 @@ func tick(delta: float, spots: Array) -> bool:
 	return true
 
 
-func start(kind: Kind, which: int) -> void:
+## `age` is how long it has been there already. When it ends is counted from its own beginning, like its age.
+func start(kind: Kind, which: int, age := 0.0) -> void:
 	_seen[kind] = which
-	var down := Schedule.DOWN[kind]
-	rows[kind] = {"slot": which, "at": Schedule.site(kind, which), "age": 0.0, "open": 0, "due": _guards_of(kind, which), "held": {},
-		"ends": down + minf(Schedule.LIFE[kind], Schedule.until_next(kind, clock.call()) - down)}
+	rows[kind] = {"slot": which, "at": Schedule.site(kind, which), "age": age, "open": 0, "due": _guards_of(kind, which), "held": {},
+		"ends": minf(Schedule.DOWN[kind] + Schedule.LIFE[kind], age + Schedule.until_next(kind, clock.call()))}
 
 
 ## Somebody standing at `spot`, in world metres, has opened a part of it. True if that is news.
@@ -106,9 +106,8 @@ func adopt(told: Array) -> void:
 	forget()
 	for each: Array in checked(told):
 		var kind: int = each[0]
-		start(kind, each[1])
+		start(kind, each[1], each[2])
 		var row := rows[kind]
-		row["age"] = each[2]
 		row["ends"] = maxf(row["ends"], each[2] + AT_LEAST) if each[3] else row["ends"]
 		row["open"] = each[3]
 		var all: Array = row["due"]

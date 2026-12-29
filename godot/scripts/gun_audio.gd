@@ -228,7 +228,7 @@ func play_cue(name: String) -> void:
 ## A short procedural confirm on top of the recorded mark, so body, armor, headshot and kill
 ## stay distinct even when several land in one burst.
 func _play_confirm(name: String) -> void:
-	if silent:
+	if silent or not Settings.get_value("hit_sounds"):
 		return
 	var kind: int = HitFeedback.kind_of_cue(name)
 	var clip: AudioStreamWAV = HitFeedback.confirm_clip(kind)

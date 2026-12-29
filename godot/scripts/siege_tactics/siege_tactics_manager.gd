@@ -724,7 +724,7 @@ func _hurt_ahead(at: Vector3, ahead: Vector3) -> void:
 		if landed:
 			total += BLAST_DAMAGE * share
 	if total > 0.0:
-		_player._mark_hit(Zombie.Zone.BLAST, total)
+		_player._mark_hit(Zombie.Zone.BLAST, total, at + ahead)
 
 
 ## The share of the blast that reaches a place, from 0 to 1. Nothing goes back or to the sides.

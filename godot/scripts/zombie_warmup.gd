@@ -77,6 +77,7 @@ func _ready() -> void:
 	# And what a hit throws about and leaves behind. Standing still, it stays drawn for every mix.
 	var hits: Node3D = HITS.new()
 	hits.process_mode = Node.PROCESS_MODE_DISABLED
+	hits.stays = true
 	add_child(hits)
 	hits.marks.lay(under + Vector3(-1.0, 4.0, 0), Vector3.BACK, "metal")
 	hits.blood.lay(under + Vector3(1.0, 4.0, 0), Vector3.BACK, Vector3.UP, Vector2.ONE * 0.2, hits.Blood.Form.DROP)

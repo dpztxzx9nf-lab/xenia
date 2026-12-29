@@ -28,6 +28,8 @@ var routed := {"metal": 0, "wood": 0, "concrete": 0, "flesh": 0, "dirt": 0}
 var marks := Marks.new()
 ## Blood on the ground and on walls, the same way.
 var blood := Blood.new()
+## Not emptied by a new scene. The one of zombie_warmup.gd is made before that is announced, and has yet to be drawn.
+var stays := false
 var _nodes: Array[MultiMeshInstance3D] = []
 var _materials: Array[ShaderMaterial] = []
 var _next := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
@@ -80,9 +82,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	get_tree().scene_changed.connect(clear)
-	get_tree().scene_changed.connect(marks.clear)
-	get_tree().scene_changed.connect(blood.clear)
+	if not stays:
+		get_tree().scene_changed.connect(clear)
+		get_tree().scene_changed.connect(marks.clear)
+		get_tree().scene_changed.connect(blood.clear)
 	# Draw one empty instance of each, so no shader is built on the first shot.
 	var camera := get_viewport().get_camera_3d()
 	if camera and _middle == Vector3.INF:

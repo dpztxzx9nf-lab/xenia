@@ -117,7 +117,7 @@ func _check_kit() -> void:
 	put(at + Vector3(60.0, 0.2, 0.0))
 	await get_tree().create_timer(0.5).timeout
 	await _check_crowding(at)
-	ok("its marker is up", kits.marked() and "YOUR KIT" in kits._mark._label.text, kits._mark._label.text)
+	ok("its marker is up", kits.marked() and "Your kit" in kits._mark._label.text, kits._mark._label.text)
 	kits._notice_left = 0.01
 	await get_tree().create_timer(0.5).timeout
 	ok("and stays after the notice", kits.marked() and not kits._notice.visible)

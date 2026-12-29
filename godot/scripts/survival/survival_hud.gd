@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 
 
 func _at_the_wheel() -> bool:
-	return kit.player != null and is_instance_valid(kit.player) and is_instance_valid(kit.player.get("ride_vehicle"))
+	return kit.world != null and kit.world.has_method("_riding") and kit.world._riding()
 
 
 ## Seconds under a minute, minutes and seconds above.

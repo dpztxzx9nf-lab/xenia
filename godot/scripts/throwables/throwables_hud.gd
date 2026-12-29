@@ -137,6 +137,12 @@ func breach_bearing() -> float:
 	return -ahead.signed_angle_to(out, Vector3.UP) if ahead.length() > 0.01 and out.length() > 0.01 else 0.0
 
 
+## Nothing is thrown from a seat.
+func _riding() -> bool:
+	var world := _keeper.get_parent()
+	return world != null and world.has_method("_riding") and world._riding()
+
+
 # Drawing
 
 func _process(delta: float) -> void:
@@ -149,7 +155,7 @@ func _process(delta: float) -> void:
 		_told = chosen
 		_told_left = TOLD_FOR
 	_told_left = maxf(0.0, _told_left - delta)
-	_card.visible = _keeper.armed() > 0 or _speaks()
+	_card.visible = _keeper.armed() > 0 or _speaks() and not _riding()
 	_banner.visible = breach_left > 0.0
 	if _card.visible:
 		_card.queue_redraw()

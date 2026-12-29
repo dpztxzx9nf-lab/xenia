@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 			_arcs.remove_at(i)
 	_follow_marks(delta)
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "")
+			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low())
 	if visible:
 		queue_redraw()
 

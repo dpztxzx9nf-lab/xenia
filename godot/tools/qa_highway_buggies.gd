@@ -44,7 +44,7 @@ func _check_spawns() -> void:
 		var local: Vector3 = p.zone.to_local(buggy.global_position)
 		var spot := Highway.spot(id)
 		ok("%s stands at its pull-off" % id, Vector2(local.x, local.z).distance_to(spot) < 1.6, local)
-		ok("%s knows the driver and the seat card" % id, buggy.local_player == p.player and is_equal_approx(buggy.seat_card_top, 268.0))
+		ok("%s knows the driver and the seat card" % id, buggy.local_player == p.player and is_equal_approx(buggy.seat_card_top, 84.0))
 		ok("%s can tell pavement from dirt" % id, buggy.is_paved.is_valid())
 	ok("the minimap lists the buggies", p._corner_map.buggies.size() == Highway.IDS.size())
 	ok("the full map has a road panel", p._full_map.get_node_or_null("RoadMap") != null)

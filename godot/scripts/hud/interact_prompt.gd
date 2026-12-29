@@ -281,7 +281,7 @@ func _show_find(voice: Node) -> void:
 	var player: Variant = get_parent().get("player") if get_parent() else null
 	var held := String(player.weapon) if is_instance_valid(player) else ""
 	# One that is in the pack already is measured against that one, and no better one is only good for its rounds.
-	var owns: bool = held != "" and voice.gun[0] in player.owned_weapons and not Glass.Weapons.is_melee(voice.gun[0])
+	var owns: bool = held != "" and voice.gun[0] in player.owned_weapons and not Weapons.is_melee(voice.gun[0])
 	if owns:
 		held = voice.gun[0]
 	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0, owns]

@@ -336,7 +336,7 @@ func _houses(b: PoiBuilder, row: Dictionary) -> void:
 		b.at = base
 		b.push(x, b.ground(x, 0), 0)
 		var top := maxf(b.survey(Rect2(-5.55, -4.3, 11.1, 11.2)).y, 0.0) + 0.1  # Where cottage() lays its floor.
-		PoiKitTown.cottage(b, 10.5, 8.0, paint[0], paint[1], paint[2])
+		PoiKitTown.cottage(b, 10.5, 8.0, paint[0], paint[1], paint[2], "", k == 1)
 		_container(b, TOOLBOX, Vector3(1.7, top + 0.9, -3.2), 0.0, P.RED if k != 1 else P.STEEL_DARK)
 		if k != 1:
 			_simready(b, &"sofa", Vector3(-4.6, top, 0.6), 90.0)

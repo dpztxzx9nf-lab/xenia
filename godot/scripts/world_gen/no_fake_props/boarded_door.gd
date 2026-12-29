@@ -8,7 +8,6 @@ signal bashed(door: StaticBody3D, at: Vector3)
 signal burst(door: StaticBody3D, way: Vector3)
 
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
-const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
 const HEALTH_BOARDS := 80.0
 const HEALTH_STEEL := 160.0
@@ -50,48 +49,14 @@ func setup(place: StringName, row: Dictionary) -> void:
 
 
 func _draw() -> void:
-	var leaf := MeshInstance3D.new()
-	var slab := BoxMesh.new()
-	slab.size = Vector3(size.x, size.y, 0.08)
-	leaf.mesh = slab
-	leaf.material_override = Meshes.metal() if steel else Meshes.wood()
-	leaf.position = Vector3(0, size.y * 0.5, -0.02)
-	leaf.visibility_range_end = SEEN_FROM
-	add_child(leaf)
-	_bits.append(leaf)
-	if steel:
-		var plate := MeshInstance3D.new()
-		var sheet := BoxMesh.new()
-		sheet.size = Vector3(size.x + 0.28, size.y - 0.28, 0.05)
-		plate.mesh = sheet
-		plate.material_override = Meshes.metal()
-		plate.position = Vector3(0, size.y * 0.5, 0.08)
-		plate.visibility_range_end = SEEN_FROM
-		add_child(plate)
-		_bits.append(plate)
-		for part: float in [-0.28, 0.28]:
-			var bar := MeshInstance3D.new()
-			var band := BoxMesh.new()
-			band.size = Vector3(size.x + 0.36, 0.14, 0.05)
-			bar.mesh = band
-			bar.material_override = Meshes.metal()
-			bar.position = Vector3(0, size.y * (0.5 + part), 0.12)
-			bar.visibility_range_end = SEEN_FROM
-			add_child(bar)
-			_bits.append(bar)
-	else:
-		var leans: Array[float] = [6.0, -9.0, 8.0, -4.0]
-		for k in 4:
-			var plank := MeshInstance3D.new()
-			var board := BoxMesh.new()
-			board.size = Vector3(size.x + 0.46, 0.2, 0.05)
-			plank.mesh = board
-			plank.material_override = Meshes.wood()
-			plank.position = Vector3(0, size.y * (0.18 + 0.22 * k), 0.1 + 0.012 * k)
-			plank.rotation.z = deg_to_rad(leans[k])
-			plank.visibility_range_end = SEEN_FROM
-			add_child(plank)
-			_bits.append(plank)
+	for part: Array in [[Meshes.leaf(size.x, size.y, 1.0, tint, steel), Vector3(-size.x * 0.5, 0, -0.02)], [Meshes.seal(size.x, size.y, steel), Vector3.ZERO]]:
+		var bit := MeshInstance3D.new()
+		bit.mesh = part[0]
+		bit.material_override = Meshes.metal() if steel else Meshes.wood()
+		bit.position = part[1]
+		bit.visibility_range_end = SEEN_FROM
+		add_child(bit)
+		_bits.append(bit)
 
 
 func _stand(up: bool) -> void:

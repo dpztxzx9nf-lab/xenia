@@ -86,6 +86,20 @@ static func _table(b: PoiBuilder, x: float, z: float, size: Vector3, tint: Color
 	b.pop()
 
 
+## A lit shade on a cord from the ceiling at `top`. `y` is its rim.
+static func pendant(b: PoiBuilder, x: float, z: float, y: float, top: float, tint: Color) -> void:
+	_begin(b)
+	var at := Vector3(x, y, z)
+	b.pipe(at + Vector3(0, 0.2, 0), Vector3(x, top, z), 0.01, P.CHARCOAL, 6)
+	b.turned([Vector2(0.06, 0), Vector2(0.06, 0.03), Vector2(0, 0.03)], 12, [P.CHARCOAL], Vector3(x, top - 0.03, z))
+	b.turned([Vector2(0.27, 0), Vector2(0.27, 0.02), Vector2(0.17, 0.13), Vector2(0.05, 0.19), Vector2(0.03, 0.24), Vector2(0, 0.24)], 18, [tint], at)
+	b.turned([Vector2(0.04, 0.17), Vector2(0.16, 0.115), Vector2(0.262, 0.0)], 18, [P.CREAM], at)
+	b.skin = PoiMaterials.Coat.GLOW
+	b.turned([Vector2(0, -0.03), Vector2(0.05, -0.01), Vector2(0.065, 0.045), Vector2(0.03, 0.12)], 12, [P.WARM], at)
+	b.skin = PoiMaterials.Coat.MATTE
+	_end(b)
+
+
 static func _rug(b: PoiBuilder, area: Rect2, tint: Color, band: Color) -> void:
 	In._sheet(b, area, 0.018, tint)
 	In._sheet(b, area.grow(-0.12), 0.022, band)

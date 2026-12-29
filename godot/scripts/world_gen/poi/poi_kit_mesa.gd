@@ -157,9 +157,9 @@ static func hangar(b: PoiBuilder, accent: Color, number: String, office: bool) -
 	for k in 4:
 		PoiParts.barrel(b, 11.2, 0, 4.0 + k * 0.85, k * 50.0)
 	b.use(Tier.DETAIL)
-	b.block(Vector3(11.3, 0.5, -6.0), Vector3(1.0, 1.0, 4.4), P.TIMBER_LIGHT)
 	b.hang(&"toolbox", Vector3(11.2, 1.0, -7.0), -90.0, [], {"tint": P.RED})
 	b.use(Tier.SHELL)
+	PoiHangars.hangar(b, accent, int(number))
 	if office:
 		_hangar_office(b, accent)
 	b.use(was)
@@ -170,7 +170,9 @@ static func _hangar_office(b: PoiBuilder, accent: Color) -> void:
 	b.push(HANGAR_WIDE * 0.5 + 3.4, 0, 6, 90)
 	b.footing(Rect2(-6.0, -3.0, 12.0, 6.0), 0.05, P.CONCRETE)
 	b.push(0, 0.05, 0)
-	PoiParts.walls(b, 12.0, 6.0, 3.1, P.WHITE, [PoiParts.doorway(-3.6, 1.3, 2.3, accent), PoiParts.clear_window(0.3, 1.0, 2.4, 1.3), PoiParts.clear_window(3.9, 1.0, 2.4, 1.3)], [], [PoiParts.clear_window(0, 1.0, 2.0, 1.3)], [PoiParts.clear_window(0, 1.0, 2.0, 1.3)], accent)
+	var sides := [[PoiParts.doorway(-3.6, 1.3, 2.3, accent), PoiParts.clear_window(0.3, 1.0, 2.4, 1.3), PoiParts.clear_window(3.9, 1.0, 2.4, 1.3)], [], [PoiParts.clear_window(0, 1.0, 2.0, 1.3)], [PoiParts.clear_window(0, 1.0, 2.0, 1.3)]]
+	PoiParts.walls(b, 12.0, 6.0, 3.1, P.WHITE, sides[0], sides[1], sides[2], sides[3], accent)
+	PoiHangars.office(b, sides, accent)
 	b.block(Vector3(0, 3.24, 0.3), Vector3(12.8, 0.28, 7.2), accent)
 	b.pop()
 	PoiParts.roof_box(b, Vector3(3.2, 3.43, -0.6))
@@ -268,12 +270,7 @@ static func _atc_cab(b: PoiBuilder, y: float) -> void:
 	b.box(Vector3(0, head + 3.35, 0), Vector3(0.3, 0.3, 0.3), Color("ff5a3c"))
 	b.skin = Coat.MATTE
 	b.use(Tier.DETAIL)
-	b.block(Vector3(0, 0.5, -2.3), Vector3(3.6, 1.0, 0.8), P.CHARCOAL)
-	b.block(Vector3(-2.35, 0.5, -0.4), Vector3(0.8, 1.0, 2.6), P.CHARCOAL)
-	# The screens have been dead for a long time.
-	for k in 4:
-		b.box(Vector3(-1.3 + k * 0.85, 1.12, -2.3), Vector3(0.6, 0.26, 0.4), P.CHARCOAL.lightened(0.06))
-	b.drum(Vector3(0.4, 0, -1.0), 0.3, 0.55, P.RUST, 8)
+	PoiHangars.cab(b)
 	b.lamp(Vector3(0, 2.6, 0), 7.0, 0.6)
 	b.use(Tier.SKYLINE)
 	b.pop()

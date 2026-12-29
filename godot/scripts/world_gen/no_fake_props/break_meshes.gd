@@ -105,6 +105,36 @@ static func leaf_stub(tall: float, side: float, tint: Color) -> Mesh:
 			kit.box(Vector3(side * 0.012, tall * part[0], 0), Vector3(0.03, 0.14, 0.085), P.STEEL_DARK))
 
 
+## What keeps a door shut: four planks nailed over the way out, or a plate welded to the frame.
+## Its middle is at x = 0, the floor at y = 0 and the way out along +z.
+static func seal(wide: float, tall: float, steel: bool) -> Mesh:
+	return _make("seal%.2f_%.2f_%s" % [wide, tall, steel], _draw_seal.bind(wide, tall, steel))
+
+
+static func _draw_seal(kit: Kit, wide: float, tall: float, steel: bool) -> void:
+	if steel:
+		var plate := Vector2(wide + 0.28, tall - 0.28)
+		kit.box(Vector3(0, tall * 0.5, 0.08), Vector3(plate.x, plate.y, 0.05), P.STEEL)
+		for part: float in [-0.28, 0.28]:
+			kit.box(Vector3(0, tall * (0.5 + part), 0.12), Vector3(wide + 0.36, 0.14, 0.05), P.STEEL_DARK)
+			for way: float in [-1.0, 1.0]:
+				kit.box(Vector3(way * plate.x * 0.44, tall * (0.5 + part), 0.15), Vector3(0.07, 0.07, 0.03), P.CHARCOAL)
+		# The weld, in burnt beads down both sides.
+		for k in 9:
+			for way: float in [-1.0, 1.0]:
+				kit.box(Vector3(way * plate.x * 0.5, tall * 0.5 + ((k + 0.5) / 9.0 - 0.5) * plate.y, 0.09), Vector3(0.05, 0.13, 0.06), P.RUST)
+		return
+	var tints: Array[Color] = [P.TIMBER_LIGHT, P.TIMBER, P.TIMBER_LIGHT, P.TIMBER_DARK.lightened(0.12)]
+	var leans: Array[float] = [6.0, -9.0, 8.0, -4.0]
+	for k in 4:
+		var spot := Vector3(0, tall * (0.18 + 0.22 * k), 0.1 + 0.012 * k)
+		var turn := Basis(Vector3.BACK, deg_to_rad(leans[k]))
+		kit.box(spot, Vector3(wide + 0.46, 0.2, 0.05), tints[k], turn)
+		for way: float in [-1.0, 1.0]:
+			for up: float in [-0.05, 0.05]:
+				kit.box(spot + turn * Vector3(way * (wide * 0.5 + 0.14), up, 0.03), Vector3(0.035, 0.035, 0.02), P.CHARCOAL, turn)
+
+
 # Glass
 
 ## A pane standing on y = 0 with its bars, in the plane z = 0.

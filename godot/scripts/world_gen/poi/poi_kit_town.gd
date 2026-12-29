@@ -67,7 +67,7 @@ static func main_street(b: PoiBuilder) -> void:
 		[-66.0, 24.0, 90.0, P.WHITE, P.BRICK, P.NAVY], [-68.0, 52.0, 90.0, P.MUSTARD, P.SLATE, P.WHITE]]
 	for home in homes:
 		b.push(home[0], 0, home[1], home[2])
-		cottage(b, 10.5, 8.0, home[3], home[4], home[5])
+		cottage(b, 10.5, 8.0, home[3], home[4], home[5], "", home[0] != 66.0 and home[2] != 90.0 or home[1] == 52.0)  # Two have a sofa from spots.gd.
 		b.pop()
 	PoiKitPit.raise(b)
 	b.group(&"Trees")
@@ -292,7 +292,8 @@ static func storefront(b: PoiBuilder, wide: float, deep: float, storeys: int, ti
 		PoiParts.porch(b, 0, deep * 0.5, wide - 0.3, 3.0, 2.95, accent, trim)
 	PoiParts.counter(b, -wide * 0.2, -deep * 0.5 + 2.4, wide * 0.38, 0.0, accent)
 	PoiShops.fit(b, title, wide, deep, [front, back, side, side], accent)
-	b.lamp(Vector3(0, 3.1, deep * 0.5 + 1.2), 7.0, 0.5)
+	PoiShops.pendant(b, 0.0, deep * 0.5 - 1.7, 2.75, 3.45, accent)
+	b.lamp(Vector3(0, 2.6, deep * 0.5 - 1.7), 7.0, 0.8)
 
 
 ## A lit canopy over a pump island, and a shop with a covered front. The road is to +z.
@@ -565,15 +566,16 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 
 
 ## A small gabled house with a front porch and one open room. Stands on any gentle ground.
-static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: Color, accent: Color, title := "") -> void:
+static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: Color, accent: Color, title := "", seated := true) -> void:
 	var area := Rect2(-wide * 0.5 - 0.3, -deep * 0.5 - 0.3, wide + 0.6, deep + 3.2)
 	var top := maxf(b.survey(area).y, 0.0) + 0.1
 	b.plinth(area, top, P.TIMBER_LIGHT, P.STONE)
 	b.push(0, top, 0)
 	var tall := 3.1
 	var pane := PoiParts.clear_window
-	PoiParts.walls(b, wide, deep, tall, tint, [PoiParts.doorway(0, 1.3, 2.25, accent), pane.call(-wide * 0.3, 0.9, 1.6, 1.4), pane.call(wide * 0.3, 0.9, 1.6, 1.4)],
-		[pane.call(-wide * 0.25, 1.0, 1.4, 1.2), pane.call(wide * 0.25, 1.0, 1.4, 1.2)], [pane.call(0, 1.0, 1.6, 1.3)], [pane.call(0, 1.0, 1.6, 1.3)])
+	var sides := [[PoiParts.doorway(0, 1.3, 2.25, accent), pane.call(-wide * 0.3, 0.9, 1.6, 1.4), pane.call(wide * 0.3, 0.9, 1.6, 1.4)],
+		[pane.call(-wide * 0.25, 1.0, 1.4, 1.2), pane.call(wide * 0.25, 1.0, 1.4, 1.2)], [pane.call(0, 1.0, 1.6, 1.3)], [pane.call(0, 1.0, 1.6, 1.3)]]
+	PoiParts.walls(b, wide, deep, tall, tint, sides[0], sides[1], sides[2], sides[3])
 	b.push(0, tall, 0)
 	PoiParts.gable(b, wide, deep, deep * 0.36, roof, tint)
 	b.pop()
@@ -609,7 +611,7 @@ static func cottage(b: PoiBuilder, wide: float, deep: float, tint: Color, roof: 
 	PoiParts.rail(b, Vector3(1.5, 0, deep * 0.5 + 2.25), Vector3(wide * 0.5 - 0.4, 0, deep * 0.5 + 2.25), P.WHITE, 0.95, 3)
 	PoiParts.chimney(b, -wide * 0.5 - 0.35, -deep * 0.1, -0.4, tall + deep * 0.36 + 1.0, 1.0)
 	PoiParts.counter(b, wide * 0.25, -deep * 0.5 + 0.8, 3.2, 0.0, accent)
-	PoiParts.bench(b, -wide * 0.25, -deep * 0.5 + 0.9)
+	PoiHomes.fit(b, wide, deep, sides, tint, roof, accent, title, seated)
 	b.pop()
 
 

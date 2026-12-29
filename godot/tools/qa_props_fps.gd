@@ -1,7 +1,7 @@
 extends Node
 ## Frame rate of the places PoiLife dresses and of furnished rooms, uncapped. Offline. Needs a real graphics card and a scratch copy:
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_props_fps.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799 --shots=<dir>
-## Add --quick for a trial run on a slow machine.
+## Add --only=diner,store to measure just those, and --quick for a trial run on a slow machine.
 const Places := preload("res://scripts/world_gen/live_places.gd")
 ## Name, player, looks at. Relative to the middle of the plaza.
 const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["shop row", &"main_street", Vector2(6, -30), Vector2(-19, -45)],
@@ -17,15 +17,23 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["warehouse", &"kelp_bay_port", Vector2(-38, 52), 0.0, Vector3(-12, 1.4, 6.5), Vector3(6, 1.4, -4)],
 	["store", &"main_street", Vector2(-24.5, -31), 90.0, Vector3(-5.2, 0.3, 4.6), Vector3(3.4, 0.3, -2)],
 	["hotel", &"main_street", Vector2(-24.5, -56.2), 90.0, Vector3(-5.2, 0.3, 4.6), Vector3(4, 0.3, -3)],
-	["town hall", &"main_street", Vector2(-37, -2), 90.0, Vector3(-7, 0.3, 5), Vector3(4, 0.3, -4)]]
+	["town hall", &"main_street", Vector2(-37, -2), 90.0, Vector3(-7, 0.3, 5), Vector3(4, 0.3, -4)],
+	["lodge hall", &"timber_lodge", Vector2(-36, -6), 90.0, Vector3(3.2, 0.3, -7.6), Vector3(-2, 0.8, 7)],
+	["cabin", &"timber_lodge", Vector2(-8, -54), 20.0, Vector3(1.4, 0.3, 3.2), Vector3(-1.4, 0, -3)],
+	["home", &"main_street", Vector2(76, -28), 0.0, Vector3(4.4, 0.3, 3.0), Vector3(-3, 0.3, -2)],
+	["camp store", &"camp", Vector2(24, -12), -90.0, Vector3(4.5, 0.3, 3.4), Vector3(-3, 0.3, -3)],
+	["hangar", &"airfield", Vector2(-68, -58), 0.0, Vector3(-4, 0.3, 14), Vector3(-6, 0.3, -4)]]
 
 
 func _ready() -> void:
 	var quick := "--quick" in OS.get_cmdline_user_args()
 	var shots := ""
+	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			shots = arg.trim_prefix("--shots=")
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=").split(",")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var p: Node = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
@@ -43,6 +51,8 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(v, true)
 	print("COST GPU %s  size %s  msaa %d  scale %.2f" % [RenderingServer.get_video_adapter_name(), get_viewport().size, get_viewport().msaa_3d, get_viewport().scaling_3d_scale])
 	for spot: Array in ROOMS + SPOTS:
+		if not only.is_empty() and spot[0] not in only:
+			continue
 		p.player.max_health = 1e9
 		p.player.health = 1e9
 		var inside := spot.size() > 4

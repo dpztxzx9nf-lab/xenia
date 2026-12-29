@@ -1497,6 +1497,20 @@ func _leave_buggy(player_id: int) -> void:
 	_link.broadcast(_buggy_packet(id, true), true)
 
 
+## The garage that some vehicles stood in is gone from here, so they stand on the ground now. `pad`
+## is the top of its floor in world metres. A vehicle that somebody drives falls by itself.
+func let_down_parked(pad: Vector3, reach: float) -> void:
+	for id: String in _buggies:
+		var row: Dictionary = _buggies[id]
+		var at := zone.to_local(Sync._vector(row["state"]["p"]))
+		if int(row["state"]["o"][0]) != 0 or at.distance_to(pad) > reach or at.y < pad.y - 0.2:
+			continue
+		at.y -= maxf(0.0, pad.y - Places.height_at(at.x, at.z))
+		row["state"]["p"] = Sync.pack(zone.to_global(at), 0.001)
+		row["n"] = int(row["n"]) + 1
+		_link.broadcast(_buggy_packet(id, true), true)
+
+
 func _mark_riders(id: String) -> void:
 	var state: Dictionary = _buggies[id]["state"]
 	var at := Sync._vector(state["p"])

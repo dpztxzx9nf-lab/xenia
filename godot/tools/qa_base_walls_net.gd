@@ -36,6 +36,7 @@ func _ready() -> void:
 	await _shut()
 	await _gate()
 	await _packs_stay_out()
+	await _moved()
 	await _come_and_go()
 	await _neighbours()
 	await _cost()
@@ -191,6 +192,38 @@ func _packs_stay_out() -> void:
 	pack["at"] = was[0]
 	pack["spread"] = was[1]
 	pack["left"] = 0
+
+
+## Its owner takes the base to another place while infected are after it.
+func _moved() -> void:
+	put(_owner, _site + Vector3(2.5, 0.1, 2.5))
+	await tell(_owner, _site)
+	var there := ground(_site.x + 60.0, _site.z)
+	var hunting := zombie(_site + Vector3(0, 0, 20))
+	var attacks: RefCounted = _server.shared.attacks
+	attacks.rows[_owner.id] = attacks._row(0, 0.0, 20.0)
+	attacks.rows[_owner.id]["held"][hunting.arena_id] = hunting
+	attacks._brief(walls()[_owner.id], hunting)
+	attacks.draw.groups.append({"whose": _owner.id, "pack": 1, "cause": 0, "n": 3, "took": 3, "gap": 150.0, "side": 0.0, "lost": 0.0})
+	await settle(30)
+	ok("an attack is on", attacks.rows.has(_owner.id) and hunting.siege != null)
+	var roaming := zombie(there + Vector3(3, 0, 4))
+	roaming.set_physics_process(false)
+	var pad: Vector3 = walls()[_owner.id]._garage_pad()
+	var parked: Dictionary = _server._buggies.values()[0]
+	var was: Array = parked["state"]["p"]
+	parked["state"]["p"] = WorldNet.pack_vec3(_server.zone.to_global(pad + Vector3.UP * 0.5))
+	await tell(_owner, there, true, 2, 0.4)
+	await settle(30)
+	ok("a base that moves has its walls at the new place, and only there", walls().size() == 1 and walls()[_owner.id].core_at().distance_to(there) < 0.1 and _server.shared.walls.inside(there + Vector3(3, 0, 3)) and not _server.shared.walls.inside(_site), walls().size())
+	var stands: Vector3 = _server.zone.to_local(WorldNet.vec3(parked["state"]["p"]))
+	ok("a vehicle left in the old garage is let down to the ground", absf(stands.y - Places.height_at(stands.x, stands.z) - 0.5) < 0.06 and pad.y - Places.height_at(pad.x, pad.z) > 0.1, [stands, pad])
+	parked["state"]["p"] = was
+	ok("and everything in it", walls()[_owner.id]._bays == Rules.clean({"uid": _owner.uid(), "at": WorldNet.pack_vec3(there), "yaw": 0.4, "bays": BAYS})["bays"])
+	ok("nobody is shut in there", not inside(roaming))
+	ok("those who were after it give up", not attacks.rows.has(_owner.id) and hunting.siege == null and attacks.draw.coming(_owner.id) == 0)
+	clear()
+	await tell(_owner, _site)
 
 
 func _come_and_go() -> void:

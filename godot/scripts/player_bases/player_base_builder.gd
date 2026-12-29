@@ -266,6 +266,9 @@ func _build_bays() -> Control:
 		looks.add_child(each)
 		_owner_only.append(each)
 	looks.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
+	var move := _action("MOVE BASE", func() -> void: close(); host.start_placing())
+	looks.add_child(move)
+	_owner_only.append(move)
 	for each: Button in looks.get_children():
 		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_guest = _column(6)

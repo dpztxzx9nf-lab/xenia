@@ -19,6 +19,8 @@ const AIM_EVERY := 0.2
 const AIM_TURN := 4.0  # Radians a second.
 const HEARD := 70.0  # Metres.
 const FUMES := 0.35  # Seconds between two puffs from something broken.
+const STEP_OUT := 1.2  # From the middle of the wall to where somebody is put who was inside.
+const UNDER_WHEELS := 5.5  # Metres from the middle of the garage in which a vehicle stands on its floor.
 const WALLED_UP := 8.0  # Metres over or under the core. Somebody in a tunnel below is not inside.
 
 var owner_id := "local"
@@ -145,6 +147,17 @@ func just_outside(spot: Vector3, gap: float) -> Vector3:
 	var out := _at + off.rotated(Vector3.UP, _yaw)
 	out.y = Places.height_at(out.x, out.z)
 	return out
+
+
+## Walls that come up must not shut in whoever roamed there until then.
+func clear_out(zombies: Array) -> void:
+	for zombie: Variant in zombies:
+		if not is_instance_valid(zombie) or zombie.dead:
+			continue
+		var spot := _zone.to_local(zombie.global_position)
+		if walls_in(spot):
+			zombie.global_position = _zone.to_global(just_outside(spot, STEP_OUT)) + Vector3.UP * 0.05
+			zombie.reset_physics_interpolation()
 
 
 ## The middle of a bay's pad, on top of it.

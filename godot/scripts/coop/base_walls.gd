@@ -7,7 +7,6 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Base := preload("res://scripts/player_bases/server_base.gd")
 
 const EVERY := 0.1  # A game says at most four times a second what has changed.
-const STEP_OUT := 1.2  # From the middle of the wall to where somebody is put who was inside.
 
 var host: Node  # dedicated_server.gd
 var zone: Node3D
@@ -39,9 +38,14 @@ func tick(delta: float) -> void:
 			base._zone = zone
 			zone.add_child(base)
 			standing[id] = base
+		var stood := [standing[id]._at, standing[id]._yaw]
+		var pad := standing[id]._garage_pad()
 		standing[id].follow(free[id])
-		if fresh:
-			_clear_out(standing[id])
+		# A base comes with its owner, or to another place with them.
+		if fresh or [standing[id]._at, standing[id]._yaw] != stood:
+			standing[id].clear_out(host._zombies.values())
+			if not fresh and pad.is_finite():
+				host.let_down_parked(pad, Base.UNDER_WHEELS)
 
 
 ## Two saves can hold the same ground. Whoever came first keeps it, which is also what everybody
@@ -58,14 +62,6 @@ func _free_to_stand() -> Dictionary[int, Dictionary]:
 		if free.values().all(func(other: Dictionary) -> bool: return _flat(at, WorldNet.vec3(other["at"])) >= Rules.APART):
 			free[id] = row
 	return free
-
-
-## A base comes with its owner, and its walls must not shut in whoever roamed there until then.
-func _clear_out(base: Base) -> void:
-	for zombie: Node3D in host._zombies.values():
-		var spot := zone.to_local(zombie.global_position)
-		if base.walls_in(spot):
-			zombie.global_position = zone.to_global(base.just_outside(spot, STEP_OUT)) + Vector3.UP * 0.05
 
 
 ## Whether a place in world metres is inside anybody's walls.

@@ -164,6 +164,12 @@ func fighting(base: Node3D) -> bool:
 	return not row.is_empty() and row[1] == Attacks.Phase.LIVE
 
 
+## Whether infected are on their way to this player's own base, or at it.
+func under_attack() -> bool:
+	var row := _row_of(_me())
+	return not row.is_empty() and row[1] < Attacks.Phase.HELD
+
+
 func _row_of(whose: int) -> Array:
 	for row: Array in rows:
 		if row[0] == whose:

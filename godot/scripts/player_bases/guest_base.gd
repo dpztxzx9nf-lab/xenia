@@ -8,6 +8,7 @@ var host: Node  # player_bases_manager.gd
 var peer := 0
 var row: Dictionary = {}
 var _drawn := ""
+var _stood := Vector3.INF
 
 
 func setup(manager: Node, whose: int) -> void:
@@ -35,6 +36,9 @@ func stand(yes: bool) -> void:
 		return
 	_drawn = look
 	_raise()
+	if yes and _stood != _at:
+		host.push_out(self)
+	_stood = _at if yes else Vector3.INF
 
 
 func lets_me_in() -> bool:

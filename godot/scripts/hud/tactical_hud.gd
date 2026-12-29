@@ -501,7 +501,9 @@ func _open_pack() -> void:
 	bag.sync()
 	_pack_root.visible = true
 	var bases: Variant = world.get("player_bases") if world else null
-	_core_btn.visible = is_instance_valid(bases) and not bases.planted()
+	_core_btn.visible = is_instance_valid(bases)
+	if _core_btn.visible:
+		_core_btn.text = bases.place_words()
 	_picked = -1
 	add_to_group(POINTER)
 	if player:

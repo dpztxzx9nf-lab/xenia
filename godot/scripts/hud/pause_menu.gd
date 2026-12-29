@@ -69,7 +69,9 @@ func open() -> void:
 	is_open = true
 	visible = true
 	var bases: Variant = _world.get("player_bases")
-	_core.visible = is_instance_valid(bases) and not bases.planted() and not _world.player.dying
+	_core.visible = is_instance_valid(bases) and not _world.player.dying
+	if _core.visible:
+		_core.text = bases.place_words()
 	_skip.visible = _world.get("first_steps") != null
 	# Last in the world, so it hears input before the game does.
 	_world.move_child(self, -1)

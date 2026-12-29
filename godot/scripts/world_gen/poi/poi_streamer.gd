@@ -344,6 +344,19 @@ static func _make_tier(b: PoiBuilder, part: int, dense := false) -> Node3D:
 			var fire := Fire.new()
 			fire.position = spot
 			node.add_child(fire)
+		for spot in b.taps:
+			var tap := Node3D.new()
+			tap.position = Vector3(spot.x, spot.y, spot.z)
+			tap.set_meta(&"wide", spot.w)
+			tap.add_to_group(&"water_taps")
+			node.add_child(tap)
+		for row in b.patches:
+			var patch := Node3D.new()
+			patch.transform = row["xf"]
+			patch.set_meta(&"size", row["size"])
+			patch.set_meta(&"gives", row["gives"])
+			patch.add_to_group(&"food_patches")
+			node.add_child(patch)
 	return node
 
 

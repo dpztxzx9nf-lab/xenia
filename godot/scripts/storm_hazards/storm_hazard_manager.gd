@@ -199,8 +199,6 @@ func _step(delta: float) -> void:
 	_tick_strikes(delta)
 	_sample_fog()
 	_feed_climate()
-	if audio:
-		audio.set_fog_bed(fog_factor)
 
 
 func _after_weather(delta: float = 0.0) -> void:

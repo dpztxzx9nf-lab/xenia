@@ -19,6 +19,7 @@ const Infected := preload("res://scripts/wildlife/wildlife_infected.gd")
 const Bear := preload("res://scripts/wildlife/wildlife_bear.gd")
 const Boar := preload("res://scripts/wildlife/wildlife_boar.gd")
 const Rabbit := preload("res://scripts/wildlife/wildlife_rabbit.gd")
+const Food := preload("res://scripts/survival/food_catalog.gd")
 const Goods := preload("res://scripts/wildlife/hunt_goods.gd")
 const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
 const Dog := preload("res://scripts/wildlife/companion_dog.gd")
@@ -422,7 +423,7 @@ func _mind_cars() -> void:
 		for animal: Node3D in herd.duplicate():
 			if not animal.dead and animal.global_position.distance_to(car.global_position) < 2.3:
 				animal.hit_from = car.global_position
-				WorldSfx.play_3d("impact_steel", animal.global_position, -8.0, 48.0, 8.0)
+				WorldSfx.play_3d("heavy_thud", animal.global_position, -8.0, 48.0, 8.0)
 				strike(animal, car.velocity.length() * 0.3, Zombie.Zone.BLAST)
 
 
@@ -919,6 +920,8 @@ func use_fire() -> bool:
 		say("%s cooked  x%d" % [meat_words(), cooked_meat], MEAT_TINT)
 	elif cooked_meat > 0 and player.heal(COOKED_HEALS) > 0.0:
 		cooked_meat -= 1
+		if player.survival:
+			player.survival.needs.add(Food.fills(Food.MEAT).x, 0.0)
 		if player and player.has_method("act"):
 			player.act("consume")
 		WorldSfx.play_pickup(player.global_position)

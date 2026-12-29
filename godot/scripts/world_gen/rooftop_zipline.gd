@@ -8,6 +8,7 @@ extends Node3D
 ## The parent's space is world metres. This node stays at its middle, and places in here are
 ## small, so the ride is smooth however far out the cable hangs.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Climb := preload("res://scripts/anim_climb.gd")
 const HANG := 2.5  # From the cable down to the feet.
 const CABLE_OVER := 2.72  # The cable over the floor at both portals.
@@ -27,7 +28,6 @@ const POST_HALF := 1.05
 const STEEL := Color("6d7985")
 const CABLE := Color("353c48")
 const MARK := Color("f2b632")
-const RATE := 22050
 
 var title_to := ""
 var length := 0.0
@@ -47,8 +47,6 @@ var _left_at := Vector3.ZERO
 var _trolley: Node3D
 var _whirr: AudioStreamPlayer3D
 var _wind: AudioStreamPlayer3D
-static var _whirr_wave: AudioStreamWAV
-static var _wind_wave: AudioStreamWAV
 
 
 ## Both are floors to stand on at a portal, in the parent's space.
@@ -107,11 +105,8 @@ func _build() -> void:
 func _ready() -> void:
 	if WorldSfx.silent:
 		return
-	if _whirr_wave == null:
-		_whirr_wave = _loop(true)
-		_wind_wave = _loop(false)
-	_whirr = _speaker(_whirr_wave)
-	_wind = _speaker(_wind_wave)
+	_whirr = _speaker(Box.loop("zip_loop"))
+	_wind = _speaker(Box.loop("rush_loop"))
 
 
 func _speaker(wave: AudioStreamWAV) -> AudioStreamPlayer3D:
@@ -258,41 +253,3 @@ func _process(delta: float) -> void:
 ## What other players' games need to show the same hold.
 func net_pose() -> Dictionary:
 	return {"mt": "zip", "mw": 1.0, "mp": snappedf(clampf(speed / FASTEST, 0.0, 1.0), 0.01)}
-
-
-## A second of the pulley running, or of wind, that joins up with its own beginning.
-static func _loop(pulley: bool) -> AudioStreamWAV:
-	var count := RATE
-	var blend := RATE / 8
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 19 if pulley else 23
-	var wave := PackedFloat32Array()
-	wave.resize(count + blend)
-	var held := 0.0
-	var slow := 0.0
-	for i in count + blend:
-		var t := float(i) / RATE
-		var hiss := dice.randf_range(-1.0, 1.0)
-		if pulley:
-			held = lerpf(hiss, held, 0.62)
-			# Whole numbers of turns each second, so the tones meet at the seam by themselves.
-			var turn := 0.5 + 0.5 * sin(TAU * 27.0 * t)
-			wave[i] = held * (0.12 + 0.3 * turn * turn) + sin(TAU * 412.0 * t) * 0.1 + sin(TAU * 1236.0 * t + sin(TAU * 27.0 * t)) * 0.05
-		else:
-			held = lerpf(hiss, held, 0.93)
-			slow = lerpf(held, slow, 0.6)
-			wave[i] = slow * 2.1 * (0.8 + 0.2 * sin(TAU * 2.0 * t))
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	for i in count:
-		var sample := wave[i]
-		if i < blend:
-			sample = lerpf(wave[count + i], sample, float(i) / blend)
-		bytes.encode_s16(i * 2, int(clampf(sample, -1.0, 1.0) * 30000.0))
-	var made := AudioStreamWAV.new()
-	made.format = AudioStreamWAV.FORMAT_16_BITS
-	made.mix_rate = RATE
-	made.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	made.loop_end = count
-	made.data = bytes
-	return made

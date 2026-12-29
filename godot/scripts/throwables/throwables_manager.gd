@@ -116,8 +116,6 @@ func _ready() -> void:
 	if not WorldSfx.silent:
 		for cue: String in Sounds.CUES:
 			Sounds.cue(cue)
-		for cue: String in Sounds.BORROWED:
-			Sounds.cue(cue)
 		for cue in Sounds.LOOPS:
 			Sounds.loop(cue)
 		for i in 10:

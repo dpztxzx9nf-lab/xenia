@@ -31,8 +31,8 @@ const FINDS := {
 	&"supply_crate": [["scrap", 1.0, 12, 22], ["barricade", 0.7, 1, 1], ["fuel_can", 0.5, 1, 1], ["cash", 0.65, 60, 130], ["medkit", 0.35, 1, 1], ["steel", 0.25, 1, 1]],
 }
 const EATS := {
-	&"med_cart": ["herbal_tea"], &"pantry": ["spiced_jerky", "hearty_stew", "herbal_tea"],
-	&"cooler": ["fresh_berries", "greenhouse_greens", "spiced_jerky"],
+	&"med_cart": ["herbal_tea", "bottled_water"], &"pantry": ["canned_food", "canned_food", "spiced_jerky", "hearty_stew", "herbal_tea", "bottled_water", "potato"],
+	&"cooler": ["bottled_water", "bottled_water", "fresh_berries", "greenhouse_greens", "spiced_jerky", "tomato"],
 }
 
 

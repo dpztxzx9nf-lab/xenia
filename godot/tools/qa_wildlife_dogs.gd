@@ -146,8 +146,8 @@ func _check_bodies() -> void:
 				ok("%s %s stands on its feet and is light to draw" % [breed, fur], false, [box, DogBody.mesh(breed, fur).get_faces().size() / 3])
 	ok("dogs have the sizes of real ones", withers["terrier"] < 0.4 and withers["greyhound"] > 0.65 and withers["collie"] < withers["shepherd"] and withers.values().all(func(tall: float) -> bool: return tall > 0.25 and tall < 0.8), withers)
 	ok("all of it is flat paint for the Compatibility renderer", Builder.paint() == Builder.paint() and Builder.paint().get_shader_parameter(&"painted") == 1.0 and Builder.paint().next_pass == null)
-	var heard := Audio.CUES.keys().all(func(cue: String) -> bool: return Audio.cue(cue).data.size() > 2500)
-	ok("barks, howls, caws and the rest are worked out, not loaded", heard, Audio.CUES.keys())
+	var heard := Audio.CUES.keys().all(func(cue: String) -> bool: return Audio.cue(cue).get_length() > 0.05)
+	ok("barks, howls, caws and the rest all have a sound", heard, Audio.CUES.keys())
 
 
 func _check_places() -> void:

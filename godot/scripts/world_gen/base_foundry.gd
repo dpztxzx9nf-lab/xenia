@@ -243,7 +243,7 @@ func feed(i: int) -> int:
 		_note("The hopper is full" if room < 1 else "No Raw Salvage in your field pack")
 		return 0
 	rows[i]["salvage"] += fed
-	WorldSfx.play_3d("gunsmith_snap", rows[i]["node"].hearth(), -8.0, 30.0, 6.0)
+	WorldSfx.play_3d("forge_pour", rows[i]["node"].hearth(), -3.0, 30.0, 6.0)
 	_note("Fed %d Raw Salvage" % fed)
 	_changed(true)
 	return fed
@@ -310,7 +310,7 @@ func upgrade(i: int) -> bool:
 		_note("The %s takes %d Scrap" % [next["name"], cost])
 		return false
 	rows[i]["tier"] += 1
-	WorldSfx.play_3d("gunsmith_snap", rows[i]["node"].hearth(), -2.0, 40.0, 8.0)
+	WorldSfx.play_3d("build", rows[i]["node"].hearth(), -2.0, 40.0, 8.0)
 	clan.hud.announce(String(next["name"]).to_upper(), "Faster, a longer line and more to make. It is also louder and brighter.", "gold")
 	_note("Now a %s" % next["name"])
 	_changed()
@@ -395,7 +395,7 @@ func advance(i: int, seconds: float) -> int:
 		done += 1
 		prompt.toast("%s ready at the %s" % [recipe(job["id"])["label"], clan.bases[i]["name"]], EMBER)
 	if done > 0 or jammed(i):
-		WorldSfx.play_3d("gunsmith_snap", rows[i]["node"].hearth(), -4.0, 40.0, 8.0)
+		WorldSfx.play_3d("forge_strike", rows[i]["node"].hearth(), -4.0, 40.0, 8.0)
 		_changed()
 	return done
 

@@ -290,6 +290,22 @@ func _check_needs() -> void:
 	dog.food = 0.0
 	live(20.0)
 	ok("hunger never kills it", not dog.downed and dog.health == dog.full_health)
+	await begin()
+	var small := own("terrier", Vector3(2, 0, 0))
+	var large := own("rottweiler", Vector3(-2, 0, 0))
+	small.food = 90.0
+	large.food = 90.0
+	await stroll(Vector3.FORWARD, 0.0, 60.0)
+	ok("they get hungry as time goes by, a large dog sooner", small.food < 90.0 and large.food < small.food, [small.food, large.food])
+	large.water = 10.0
+	large.food = 10.0
+	p.survival.satchel.add("bottled_water", 1)
+	w.raw_meat = 1
+	ok("a dog in need is offered what you carry", w._can_give(large) == "water", w._can_give(large))
+	w.give(large)
+	large._eating = 0.0
+	w.give(large)
+	ok("and takes water and raw meat from your hand", large.water > 30.0 and large.food > 40.0 and w.raw_meat == 0 and p.survival.satchel.count("bottled_water") == 0, [large.water, large.food, w.raw_meat])
 
 
 func _check_weather() -> void:

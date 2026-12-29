@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Active food-buff badges, the bandage wrap bar, and the edge of the screen while bleeding or cold.
+## Hunger and thirst once they are low, active food-buff badges, the bandage wrap bar, and the edge of the screen while bleeding or cold.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
@@ -143,7 +143,7 @@ func frost_alpha() -> float:
 
 
 func _paint_badges() -> void:
-	var rows: Array = kit.badge_rows()
+	var rows: Array = kit.need_rows() + kit.badge_rows()
 	if kit.bleeding:
 		rows.append({"label": "BLEEDING    [H] BANDAGE" if kit.satchel.bandages > 0 else "BLEEDING", "left": 0.0, "tint": Color("FF7466"), "bleed": true})
 	if kit.chill > 0.18:
@@ -162,7 +162,7 @@ func _paint_badges() -> void:
 			continue
 		var row: Dictionary = rows[i]
 		pill.visible = true
-		if row.get("bleed", false) or row.get("chill", false):
+		if row.get("bleed", false) or row.get("chill", false) or row.get("need", false):
 			pill.text = Glass.calm(row["label"])
 		else:
 			pill.text = "%s  %s" % [Glass.calm(row["label"]), _clock_words(float(row["left"]))]

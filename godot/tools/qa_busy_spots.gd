@@ -9,7 +9,7 @@ extends Node
 const Fps := preload("res://tools/qa_places_fps.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
-const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower"]
+const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower", "garden", "greenhouse", "garden", "water"]
 ## "still" stops every script and all physics, so what is left is drawing.
 const LEVERS := ["none", "no hud", "no infected", "no player", "no sun shadow", "no lamps", "no glow", "no msaa", "half size", "no 3d", "still", "still no infected", "still no sun shadow", "still no hud", "still no 3d"]
 const ROUNDS := 5

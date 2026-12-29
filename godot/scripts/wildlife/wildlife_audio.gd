@@ -2,6 +2,7 @@ extends RefCounted
 ## The voices of the animals, worked out when the world loads: a buzzing source with some breath
 ## in it, sent through the two loudest resonances of a throat. Nothing is recorded or loaded.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const RATE := 22050
 
 ## `pitch` is [second, hertz] along the call, `loud` is [second, 0 to 1]. `throat` holds two
@@ -59,7 +60,11 @@ static func clear() -> void:
 	_made.clear()
 
 
+## One of the takes in audio/world, or, where there is none, the call worked out from CUES.
 static func cue(name: String) -> AudioStreamWAV:
+	var made := Box.take("animal_" + name)
+	if made:
+		return made
 	if not _made.has(name):
 		_made[name] = _make(CUES[name])
 	return _made[name]
@@ -70,7 +75,11 @@ static func play(name: String, at: Vector3, voice := 1.0) -> void:
 	if WorldSfx.silent:
 		return
 	var how: Array = VOLUMES[name]
-	WorldSfx.play_made(cue(name), at, how[0], how[1], how[2], voice)
+	var said: AudioStream = null
+	if name == "paws":
+		# Claws click on a road or a floor and are hardly there on grass or earth.
+		said = Box.take("animal_paws_hard" if WorldSfx.ground_at(at) in ["concrete", "wood", "metal"] else "animal_paws_soft")
+	WorldSfx.play_made(said if said else cue(name), at, how[0], how[1], how[2], voice)
 
 
 static func _along(line: Array, at: float) -> float:

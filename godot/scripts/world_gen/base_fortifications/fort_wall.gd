@@ -92,7 +92,7 @@ func repair() -> void:
 		return
 	hp = max_hp
 	_paint()
-	WorldSfx.play_3d("gunsmith_snap", global_position, -6.0, 22.0, 6.0)
+	WorldSfx.play_3d("hammer", global_position, -4.0, 22.0, 6.0)
 
 
 func gap_to(at: Vector3) -> float:

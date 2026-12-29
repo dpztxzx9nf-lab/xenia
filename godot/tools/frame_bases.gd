@@ -5,7 +5,7 @@ extends Node
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
-const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower"]
+const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower", "garden", "greenhouse", "garden", "water"]
 ## Name, where the player stands and looks, from the core, and the hour.
 const VIEWS := [["yard day", Vector2(0.5, 12), Vector2(0, -8), 11.0], ["home day", Vector2(-4, -3), Vector2(-10, -10), 11.0], ["outside day", Vector2(16, 26), Vector2(0, 0), 11.0],
 	["yard night", Vector2(0.5, 12), Vector2(0, -8), 23.5], ["outside night", Vector2(16, 26), Vector2(0, 0), 23.5]]

@@ -38,6 +38,9 @@ const EASE_HANDS := 0.35  # Seconds in which hands and feet go slack.
 const LEVER := 0.10
 const LEVER_SHARE := 0.45
 
+const DROPS := 1.6  # Metres a second a trunk comes down at before anyone hears it land.
+const TRUNK: Array[String] = ["pelvis", "spine_02"]
+
 enum Group { TORSO, NECK, ARMS, LEGS }
 
 # Parents come before children. `at` is the bone that the joint turns on, which for the chest and the
@@ -130,6 +133,7 @@ var _tires := TIRES_AFTER
 var _tired := false
 var _still_time := 0.0
 var _pace := 0.0  # Of what moves most, trunk and head.
+var _drop := 0.0  # The fastest the trunk came down since it last met something.
 var _heavy := false
 var _low := false  # On the ground already.
 var _thrown := false
@@ -601,6 +605,7 @@ func _physics_process(delta: float) -> void:
 			state.angular_velocity = turn.limit_length(MOST_SPIN)
 		_pace = maxf(_pace, speed.length())
 		spin = maxf(spin, turn.length())
+	_listen_for_ground()
 	if _toned:
 		_tire_muscles()
 	if not _eased and _sim_time >= EASES_AFTER:
@@ -621,6 +626,18 @@ func _physics_process(delta: float) -> void:
 
 
 # The muscles let go, a little more with every step.
+## The trunk was coming down, and all at once it no longer is.
+func _listen_for_ground() -> void:
+	var down := 0.0
+	for title in TRUNK:
+		down = maxf(down, -_bones[title].state.linear_velocity.dot(_up))
+	if down > _drop:
+		_drop = down
+	elif _drop > DROPS and down < _drop * 0.35:
+		WorldSfx.body_fall(_bones[TRUNK[0]].now.origin, _drop, _heavy)
+		_drop = 0.0
+
+
 func _tire_muscles() -> void:
 	_toned = false
 	for part in _parts:

@@ -165,6 +165,10 @@ var solids: Array[Dictionary] = []  # {group, xf, and size | radius + height | p
 var lamps: Array[Dictionary] = []
 ## Campfires, which burn whether there is any power or not.
 var fires := PackedVector3Array()
+## Where somebody can drink: the middle of the water, and how wide it is each way.
+var taps: Array[Vector4] = []
+## What grows wild or was left standing and can be picked: {"xf", "size", "gives": {food: how many}}.
+var patches: Array[Dictionary] = []
 ## Where the light comes out of each streetlamp and lighthouse, for whoever runs the night.
 var heads := PackedVector3Array()
 var beacons := PackedVector3Array()
@@ -648,6 +652,19 @@ func lamp(spot: Vector3, reach: float, energy := 1.0, tint := PoiMaterials.WARM,
 func fire(spot: Vector3) -> void:
 	if wants & DRAW_DETAIL:
 		fires.append(at * spot)
+
+
+## Fresh water to drink. See survival/water_spots.gd.
+func tap(spot: Vector3, wide := 0.45) -> void:
+	if wants & DRAW_DETAIL:
+		var there := at * spot
+		taps.append(Vector4(there.x, there.y, there.z, wide))
+
+
+## `size` goes up from the ground it stands on.
+func patch(mid: Vector3, size: Vector3, gives: Dictionary) -> void:
+	if wants & DRAW_DETAIL:
+		patches.append({"xf": at.translated_local(mid), "size": size, "gives": gives})
 
 
 func lamp_head(spot: Vector3) -> void:

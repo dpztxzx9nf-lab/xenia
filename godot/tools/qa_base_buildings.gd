@@ -202,10 +202,13 @@ func _home() -> void:
 	var i := 8
 	var turn := Catalog.bay_turn(i) + bases._yaw
 	var uses := Rooms.uses(3)
+	p.survival.satchel.clear()
+	p.survival.satchel.add("potato", 1)
+	p.get_node(^"Wildlife").set("cooked_meat", 1)
 	for use: String in uses:
 		await stand(bases.bay_spot(i) + uses[use].rotated(Vector3.UP, turn) + Vector3.UP * 0.05, turn)
 		await ticks(6)
-		var words: String = {"bed": "Rest", "desk": "Open Base Builder", "stove": "Cook a Hearty Stew", "armor": "Put On Fresh Armor"}[use]
+		var words: String = {"bed": "Rest", "desk": "Open Base Builder", "stove": "Cook Meat and Potatoes", "armor": "Put On Fresh Armor"}[use]
 		var found: bool = await Facing.about(p, words)
 		var off: Vector3 = here() - bases.bay_spot(i) - uses[use].rotated(Vector3.UP, turn)
 		ok("somebody can stand at the %s, and it is offered" % use, Vector2(off.x, off.z).length() < 0.3 and found, off)
@@ -227,9 +230,8 @@ func _home() -> void:
 	p.player.armor = 0.0
 	bases._offer_home(bases, "armor", "E", true)
 	ok("the stand gives armor for scrap", p.player.armor >= p.player.MAX_ARMOR and int(bases.trade.scrap) == scrap - bases.ARMOR)
-	scrap = int(bases.trade.scrap)
 	bases._offer_home(bases, "stove", "E", true)
-	ok("the stove cooks for scrap", int(bases.trade.scrap) == scrap - bases.STEW, p.survival.boosts() if p.survival.has_method("boosts") else "")
+	ok("the stove cooks what is carried", p.survival.satchel.count("meat_potatoes") == 1 and p.survival.satchel.count("potato") == 0, p.survival.satchel.words())
 	bases._offer_home(bases, "desk", "E", true)
 	ok("the desk opens the plan", bases.builder.open)
 	await _by_pad(bases)

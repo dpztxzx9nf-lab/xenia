@@ -328,7 +328,7 @@ func _check_climb() -> void:
 		count += 1
 	ok("every lid: opened, climbed down rung by rung, up again and out beside it", bad.is_empty(), [count, bad])
 	var clank: AudioStreamWAV = Drains.Sounds.cue("grate")
-	ok("a lid has a clank", clank != null and clank.data.size() > 8000)
+	ok("a lid has a clank", clank != null and clank.get_length() > 0.2)
 
 
 # In and out on foot

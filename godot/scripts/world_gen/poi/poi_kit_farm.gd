@@ -212,6 +212,7 @@ static func _soil(b: PoiBuilder, area: Rect2, tint: Color) -> void:
 
 ## Rows of corn 2.4 m tall with a way in at each side, and a clearing somewhere in the middle.
 static func _corn(b: PoiBuilder, area: Rect2) -> void:
+	b.patch(Vector3(area.get_center().x, 0, area.get_center().y), Vector3(area.size.x, 2.4, area.size.y), {"corn": 6})
 	_soil(b, area, Color("4f4a26"))
 	b.shaded(false)
 	var clear := clearing(area)

@@ -396,7 +396,7 @@ func _add_ramp(i: int, held: Dictionary, station: Node3D) -> void:
 ## anew, so nobody is shaken off one because somebody else opened the gate.
 func _hang_ladders() -> void:
 	var wanted: Dictionary[String, Array] = {}
-	if _planted and not solids_only:
+	if _root and not solids_only:
 		for i in range(Catalog.RING, Catalog.BAYS):
 			var held := bay_of(i)
 			var kind := String(held.get("kind", ""))

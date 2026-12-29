@@ -43,6 +43,7 @@ func stand(yes: bool) -> void:
 	_drawn = look
 	if look == "":
 		_clear_view()
+		_hang_ladders()
 		_keep_bare(0.0)
 	else:
 		_raise()

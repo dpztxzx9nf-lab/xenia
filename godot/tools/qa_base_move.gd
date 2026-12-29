@@ -258,4 +258,7 @@ func _guest() -> void:
 	bases._follow_guest(7, Bases.Rules.clean(row))
 	ok("and stands elsewhere once they have moved it", guest._root.position.distance_to(to) < 0.1)
 	ok("a base cannot move onto theirs", not bases.move_core(to + Vector3(10, 0, 0)) and bases.last_error.contains("Ann"), bases.last_error)
+	ok("with its ladders", not guest._ladders.is_empty())
+	guest.stand(false)
+	ok("nothing to climb is left when it goes out of sight", guest._ladders.is_empty())
 	bases._forget_guest(7)

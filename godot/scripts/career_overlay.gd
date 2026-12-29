@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Career drawer, Tab hint, and the short unlock toast.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const SLATE := UiKit.PLATE
 const CREAM := UiKit.INK
 const AMBER := UiKit.AMBER
@@ -126,7 +127,7 @@ func _lock_player(locked: bool) -> void:
 
 
 func _on_unlocked(kind: String, _id: String, label: String) -> void:
-	_toast_title.text = "TITLE UNLOCKED" if kind == "title" else "MASTERY UNLOCKED"
+	_toast_title.text = "New title" if kind == "title" else "New weapon finish"
 	_toast_detail.text = label
 	_toast.visible = true
 	_toast.modulate.a = 1.0
@@ -203,28 +204,16 @@ func _build() -> void:
 	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_toast.offset_left = -360
 	_toast.offset_right = -24
-	_toast.offset_top = 24
-	_toast.offset_bottom = 96
+	_toast.offset_top = 84  # Under the money.
+	_toast.offset_bottom = 148
 	_toast.visible = false
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var toast_style := StyleBoxFlat.new()
-	toast_style.bg_color = UiKit.PLATE
-	toast_style.border_color = AMBER
-	toast_style.set_border_width_all(1)
-	toast_style.corner_radius_top_left = 8
-	toast_style.corner_radius_top_right = 8
-	toast_style.corner_radius_bottom_left = 8
-	toast_style.corner_radius_bottom_right = 8
-	toast_style.content_margin_left = 16
-	toast_style.content_margin_right = 16
-	toast_style.content_margin_top = 10
-	toast_style.content_margin_bottom = 10
-	_toast.add_theme_stylebox_override("panel", toast_style)
+	_toast.add_theme_stylebox_override("panel", Glass.pane(Glass.PANE, 18, Vector2(18, 10)))
 	add_child(_toast)
 	var toast_col := VBoxContainer.new()
 	toast_col.add_theme_constant_override("separation", 2)
 	_toast.add_child(toast_col)
-	_toast_title = _label("MASTERY UNLOCKED", 12, AMBER, 700)
+	_toast_title = _label("New weapon finish", 14, AMBER, 650)
 	_toast_detail = _label("", 18, CREAM, 750)
 	toast_col.add_child(_toast_title)
 	toast_col.add_child(_toast_detail)

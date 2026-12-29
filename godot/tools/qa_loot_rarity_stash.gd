@@ -166,6 +166,6 @@ func _check_stash() -> void:
 	ok("the stash reloads from disk with the same tier", p.stash.stash.size() == 1 and int(p.stash.stash[0]["rarity"]) == Rarity.Tier.EPIC, p.stash.stash)
 	ok("withdraw puts the epic SCAR back in hand", p.stash.withdraw(0) and p.player.weapon == "scar" and p.player.loot_rarity_of("scar") == Rarity.Tier.EPIC, [p.player.weapon, p.player.loot_rarity_of("scar")])
 	p.stash.close_ui()
-	ok("closing the locker shuts the door", not p.stash.ui_open() and not locker["open"])
+	ok("a searched locker stays open, so it reads as used", not p.stash.ui_open() and locker["open"])
 	if FileAccess.file_exists(p.stash.stash_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(p.stash.stash_path))

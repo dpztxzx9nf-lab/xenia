@@ -31,6 +31,7 @@ func _ready() -> void:
 	_check_glow_rules()
 	await _check_drop()
 	await _check_flare()
+	_check_clock()
 	await _check_cleanup()
 	await _check_convoy()
 	print("DONE fails=", fails)
@@ -189,6 +190,22 @@ func _check_flare() -> void:
 	ok("a distress flare can mark a zombie cluster", events.flare.kind == "cluster" and events.flare.guard_count() >= 3, events.flare.guard_count())
 
 
+## Friends who are out together see the same one, however long each has been here.
+func _check_clock() -> void:
+	events.fast = false
+	ok("the clock everybody shares says which drop it is", events._slot(3, 240.0, 40.0) == events._slot(8, 240.0, 40.0), events._slot(3, 240.0, 40.0))
+	events._seen_slot.clear()
+	var first: bool = events._due(&"drop", 999.0, 1.0e9, events._world_seconds() - 5.0)
+	ok("one that is due comes, and only once", first and not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 5.0))
+	events._seen_slot.clear()
+	ok("whoever comes in late waits for the next", not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 100.0))
+	events.expire_live()
+	events.force_convoy()
+	ok("what nobody opens is gone when the next is due", events._convoy_life <= events._until_next(events.CONVOY_EVERY, events.FIRST_CONVOY) + 0.1 and events._until_next(100.0, 0.0) <= 100.0, events._convoy_life)
+	events.expire_live()
+	events.fast = true
+
+
 func _check_cleanup() -> void:
 	var before: int = events.live_count()
 	ok("live events stay capped", before <= 3, before)
@@ -237,6 +254,7 @@ func _check_convoy() -> void:
 	cash_was = p.trading.cash
 	put(events.convoy.wreck_local() + Vector3(0.3, 0.2, 0.4))
 	await ticks(8)
+	await look_for("Search Escort Wreck")
 	events.tick(true, "E", true)
 	ok("the overturned escort is searchable", events.convoy.wreck_searched, events.offered())
 	cash_was = p.trading.cash

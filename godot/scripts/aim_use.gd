@@ -43,6 +43,7 @@ static var _kept := Vector3.INF
 static var _settled := -9
 
 var later := 0.0  # Goes on the score of what is offered from now on. SPENT lets anything of use go first.
+var exact := false  # What is offered from now on needs the crosshair on it. Standing close is not enough.
 var best: Variant = null
 var score := INF  # Metres along the line of sight, and more for what is large. Less is better.
 var spot := Vector3.INF  # Where on it the crosshair rests, in the scene.
@@ -141,7 +142,7 @@ func area(what: Variant, at: Transform3D, size: AABB, reach := REACH, on: Node3D
 		var more := Vector3.ONE * help / scale
 		far = _enter(AABB(solid.position - more, solid.size + more * 2.0), from, way)
 		if far == INF:
-			if not _underfoot(middle) and not _at_hand(middle):
+			if exact or not _underfoot(middle) and not _at_hand(middle):
 				return
 			_offer(what, BESIDE + 10.0 + middle.distance_to(_player.global_position), middle, at, size, reach, on)
 			return

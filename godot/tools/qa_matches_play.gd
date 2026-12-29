@@ -185,6 +185,16 @@ func _duel() -> void:
 	var before := gear()
 	await aim_at(friend.at + Vector3.UP * 1.1)
 	ok("looking at a friend offers a duel", offers().size() == 1 and "Challenge" in offers()[0], offers())
+	var id: int = p._next_id
+	p._next_id += 1
+	var zombie: CharacterBody3D = p._make_zombie(id, p.zone.to_global(spot + Vector3(6, 0.1, 6)), false, 0, false, 0)
+	p._packs[0]["left"] += 1
+	await ticks(4)
+	ok("but not with infected at their throats", offers().is_empty(), offers())
+	p._zombies.erase(id)
+	p._retire(zombie)
+	await ticks(4)
+	ok("and again once those are gone", offers().size() == 1, offers())
 	face(Vector3.BACK)
 	await ticks(10)
 	ok("looking away does not", offers().is_empty(), offers())

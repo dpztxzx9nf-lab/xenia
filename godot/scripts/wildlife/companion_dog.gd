@@ -27,6 +27,8 @@ const LAG := 3.6  # ...and gets up once they are this far off.
 const TRAIL_STEP := 0.7
 const TRAIL_MOST := 120
 const LOST := 48.0
+const FLOOR := 1.8  # Further up or down than this is another floor.
+const PARTED := 3.0  # Seconds without getting nearer to its person there.
 const WANDER := 3.2
 const FIRE_PULL := 18.0
 const THINK_EVERY := 0.025
@@ -106,6 +108,8 @@ var _voice_wait := 6.0
 var _stuck := 0.0
 var _stuck_at := Vector3.ZERO
 var _left_behind := 0.0
+var _parted := 0.0
+var _parted_by := 0.0
 var _uneasy := 0.0  # Seconds left of being on edge.
 var _slot_wait := 0.0
 var _slot := Vector3.INF
@@ -295,6 +299,7 @@ func think(delta: float) -> void:
 		_sense()
 	var mine: Vector3 = life.here
 	_mind_being_left(mine, delta)
+	_mind_floors(mine, delta)
 	if position.distance_to(mine) > 60.0:
 		_gone_from_them += delta
 	if _petted > 0.0 or _eating > 0.0:
@@ -475,7 +480,8 @@ func _follow(mine: Vector3, delta: float) -> void:
 	if _slot_wait <= 0.0:
 		_slot_wait = 0.35
 		_find_slot(mine)
-	var beside := _slot.is_finite() and gap < 16.0
+	var level := absf(mine.y - position.y) < FLOOR
+	var beside := _slot.is_finite() and gap < 16.0 and level
 	if beside:
 		_slot += crew.going * crew.pace * delta
 	var goal := _slot if beside else mine
@@ -526,7 +532,31 @@ func _mind_stuck(delta: float) -> void:
 		_stuck = 0.0
 		_stuck_at = position
 	elif _stuck > 3.0:
+		if _waits_below():
+			wanted_speed = 0.0
+		else:
+			rejoin()
+
+
+## No dog climbs a ladder. So where its person went down into a drain or came up out of one, and
+## it gets no nearer on foot, it finds its own way.
+func _mind_floors(mine: Vector3, delta: float) -> void:
+	var gap := position.distance_to(mine)
+	if order != Order.FOLLOW or crew.riding or is_instance_valid(foe) or absf(mine.y - position.y) < FLOOR \
+			or not (life.under_ground(mine) or life.under_ground(position)) or gap < _parted_by - 1.0:
+		_parted = 0.0
+		_parted_by = gap
+		return
+	_parted += delta
+	if _parted > PARTED:
+		_parted = 0.0
 		rejoin()
+
+
+## At the foot of a ladder to a roof it waits.
+func _waits_below() -> bool:
+	var up: float = life.here.y - position.y
+	return up > FLOOR and not life.under_ground(position)
 
 
 ## Come up from behind, when it has lost the way or its person travelled too fast to follow.

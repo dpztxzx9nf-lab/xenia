@@ -46,6 +46,7 @@ const REACH := 1.9
 const FLOOD_GLOW := 75.0
 const LAMP_GLOW := 30.0
 const FIRE_GLOW := 28.0
+const BESIDE_POWER := 5.0  # Metres: a floodlight this near sends them to the generator.
 const GENERATOR_HUM := 55.0
 const BENCH_NOISE := 22.0
 const PULSE := 0.4  # Seconds between two reports.
@@ -527,8 +528,11 @@ func _report() -> void:
 		if not _heeded(middle):
 			continue
 		if powered(i):
+			var power: Node3D = bases[i]["generator"]
 			for pole: Node3D in bases[i]["floods"]:
-				WorldStimuli.sound(Kind.GLOW, pole.global_position, FLOOD_GLOW, pole)
+				var glow := WorldStimuli.sound(Kind.GLOW, pole.global_position, FLOOD_GLOW, pole)
+				if glow and power.running and pole.global_position.distance_to(power.global_position) < BESIDE_POWER:
+					glow.goal = power.global_position  # Or they would stand under it, a step from what feeds it.
 			for lamp: Node3D in bases[i]["lamps"]:
 				WorldStimuli.sound(Kind.GLOW, lamp.global_position - Vector3.UP * lamp.position.y, LAMP_GLOW, lamp)
 			var engine: Node3D = bases[i]["generator"]

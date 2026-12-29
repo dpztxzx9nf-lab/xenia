@@ -310,6 +310,10 @@ static func _make_tier(b: PoiBuilder, part: int, dense := false) -> Node3D:
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.cuts[key][i])
 			mesh.surface_set_material(0, PoiMaterials.of_bin(key))
+			if not (b.shadows[key][i] as Array).is_empty():
+				var outline := ArrayMesh.new()
+				outline.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.shadows[key][i])
+				mesh.shadow_mesh = outline
 			var piece := MeshInstance3D.new()
 			piece.name = ("Leaves" if key == PoiBuilder.LEAVES else ["Matte", "Glow", "Glass", "Pane"][skin]) + (str(i + 1) if i > 0 else "")
 			piece.mesh = mesh

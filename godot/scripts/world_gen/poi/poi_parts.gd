@@ -1005,8 +1005,18 @@ static func picnic_table(b: PoiBuilder, x: float, z: float, y := 0.0) -> void:
 static func counter(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0, tint := P.TEAL) -> void:
 	b.push(x, 0, z, yaw)
 	var was := b.use(Tier.DETAIL)
-	b.block(Vector3(0, 0.5, 0), Vector3(wide, 1.0, 0.65), tint)
-	b.box(Vector3(0, 1.03, 0), Vector3(wide + 0.12, 0.08, 0.8), P.CREAM)
+	b.shaded(false)
+	b.block(Vector3(0, 0.54, -0.02), Vector3(wide, 0.92, 0.59), tint)
+	b.box(Vector3(0, 0.05, -0.05), Vector3(wide - 0.06, 0.1, 0.5), P.CHARCOAL)
+	# Framed panels along the front, and a top with a rounded lip.
+	var panels := maxi(roundi(wide / 0.9), 1)
+	for up: float in [0.17, 0.92]:
+		b.box(Vector3(0, up, 0.29), Vector3(wide, 0.12, 0.05), tint.darkened(0.14))
+	for k in panels + 1:
+		b.box(Vector3((float(k) / panels - 0.5) * (wide - 0.1), 0.545, 0.29), Vector3(0.1, 0.63, 0.05), tint.darkened(0.14))
+	b.box(Vector3(0, 1.035, 0), Vector3(wide + 0.12, 0.07, 0.8), P.CREAM)
+	b.pipe(Vector3(-wide * 0.5 - 0.06, 1.035, 0.4), Vector3(wide * 0.5 + 0.06, 1.035, 0.4), 0.035, P.CREAM, 8)
+	b.shaded(true)
 	b.use(was)
 	b.pop()
 
@@ -1014,14 +1024,60 @@ static func counter(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0, 
 static func shelves(b: PoiBuilder, x: float, z: float, wide: float, yaw := 0.0) -> void:
 	b.push(x, 0, z, yaw)
 	var was := b.use(Tier.DETAIL)
+	b.shaded(false)
 	b.solid_box(Vector3(0, 0.9, 0), Vector3(wide, 1.8, 0.5))
-	b.box(Vector3(0, 0.9, -0.2), Vector3(wide, 1.8, 0.08), P.WHITE)
+	b.box(Vector3(0, 0.95, -0.22), Vector3(wide, 1.7, 0.04), P.CREAM)
+	b.box(Vector3(0, 0.05, 0.0), Vector3(wide - 0.04, 0.1, 0.46), P.CHARCOAL)
+	var bays := maxi(roundi(wide / 1.3), 1)
+	for k in bays + 1:
+		b.box(Vector3((float(k) / bays - 0.5) * (wide - 0.05), 0.93, -0.18), Vector3(0.05, 1.86, 0.06), P.STEEL_DARK)
 	var goods: Array[Color] = [P.RED, P.MUSTARD, P.TEAL, P.ORANGE, P.SKY, P.GREEN]
 	for row in 3:
 		var y := 0.15 + row * 0.58
-		b.box(Vector3(0, y, 0), Vector3(wide, 0.06, 0.5), P.WHITE)
-		var count := floori(wide / 0.5)
-		for k in count:
-			b.box(Vector3(-wide * 0.5 + 0.25 + k * 0.5, y + 0.2, 0.02), Vector3(0.38, 0.28 + 0.06 * ((k + row) % 3), 0.3), goods[(k + row * 2) % goods.size()])
+		b.box(Vector3(0, y, 0.02), Vector3(wide, 0.035, 0.46), P.WHITE)
+		b.box(Vector3(0, y, 0.255), Vector3(wide, 0.06, 0.015), P.RED if row == 2 else P.CREAM)  # Price rail.
+		# What people left: runs of one thing side by side, with bare board between.
+		var at := -wide * 0.5 + 0.12
+		var dice := roundi(wide * 10.0) + row * 5 + roundi(x * 3.0 + z * 7.0)
+		while at < wide * 0.5 - 0.5:
+			dice += 1
+			var kind := posmod(hash(dice), 6)
+			var tint := goods[posmod(hash(dice) / 7, goods.size())]
+			if kind == 5:
+				at += 0.45
+				continue
+			at = _goods(b, Vector3(at, y + 0.018, 0.1), kind, tint, 2 + posmod(dice, 3), dice, wide * 0.5 - 0.1)
+	b.shaded(true)
 	b.use(was)
 	b.pop()
+
+
+## Some of one product, from `at` rightwards. Says where the next may start.
+static func _goods(b: PoiBuilder, at: Vector3, kind: int, tint: Color, count: int, dice: int, end: float) -> float:
+	var step: float = [0.24, 0.13, 0.15, 0.36, 0.2][kind]
+	for k in count:
+		if at.x + step > end:
+			break
+		var mid := at + Vector3(step * 0.5, 0, 0.02 * (posmod(dice + k * 3, 3) - 1))
+		match kind:
+			0:  # Cereal boxes, one pushed askew.
+				var turn := Basis(Vector3.UP, 0.25 if posmod(dice + k, 4) == 0 else 0.0)
+				b.box(mid + Vector3.UP * 0.16, Vector3(0.2, 0.32, 0.08), tint, turn)
+				b.box(mid + Vector3.UP * 0.18, Vector3(0.14, 0.12, 0.086), P.WHITE, turn)
+			1:  # Tins, stacked two high at the start of the run.
+				for up in 2 if k == 0 else 1:
+					b.turned([Vector2(0.054, 0), Vector2(0.052, 0.025), Vector2(0.052, 0.115), Vector2(0.054, 0.14), Vector2(0, 0.135)], 10, [P.STEEL, tint, P.STEEL], mid + Vector3.UP * 0.14 * up)
+			2:  # Bottles.
+				b.turned([Vector2(0.05, 0), Vector2(0.05, 0.17), Vector2(0.018, 0.25), Vector2(0.021, 0.31), Vector2(0, 0.31)], 10, [tint, tint, P.WHITE], mid)
+				b.turned([Vector2(0.052, 0.05), Vector2(0.052, 0.13)], 10, [P.CREAM], mid)
+			3:  # A cut-open carton, empty.
+				var was := b.clad(Surface.Kind.PLAIN)
+				for way: float in [-1.0, 1.0]:
+					b.box(mid + Vector3(way * 0.15, 0.09, 0), Vector3(0.012, 0.18, 0.26), P.TIMBER_LIGHT)
+					b.box(mid + Vector3(0, 0.09, way * 0.13), Vector3(0.31, 0.18, 0.012), P.TIMBER_LIGHT)
+				b.box(mid + Vector3.UP * 0.01, Vector3(0.3, 0.015, 0.26), P.TIMBER_LIGHT)
+				b.clad(was)
+			_:  # Jars.
+				b.turned([Vector2(0.066, 0), Vector2(0.07, 0.12), Vector2(0.058, 0.145), Vector2(0.06, 0.18), Vector2(0, 0.18)], 10, [tint, tint, P.WHITE], mid)
+		at.x += step
+	return at.x + 0.06

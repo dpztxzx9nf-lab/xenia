@@ -29,4 +29,5 @@ static func build(field: WorldField, pad: Dictionary, wants := PoiBuilder.EVERYT
 		&"kelp_bay_port": PoiKitHarbor.kelp_bay_port(b)
 		&"lighthouse": PoiKitHarbor.headland(b)
 		&"kelp_bay_city": PoiKitCity.kelp_bay_city(b)
+	PoiLife.dress(b, pad["id"])
 	return b

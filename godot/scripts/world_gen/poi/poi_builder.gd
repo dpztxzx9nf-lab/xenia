@@ -31,6 +31,8 @@ const LEAVES := 12
 const SQUARED_FROM := 6000
 const SQUARE := 64.0
 const GUESS := -1
+## A triangle with no side longer than this throws no shadow: a tin, a bolt, the end of a letter.
+const FAINT := 0.09
 
 
 ## The vertices of one tier in one material.
@@ -40,6 +42,9 @@ class Bin:
 	var normals := PackedVector3Array()
 	var tints := PackedColorArray()
 	var order := PackedInt32Array()
+	## Where in `order` things begin and end that throw no shadow, see PoiBuilder.shaded().
+	var unshaded := PackedInt32Array()
+	var _throws := PackedInt32Array()
 
 	func arrays() -> Array:
 		var made := []
@@ -50,11 +55,41 @@ class Bin:
 		made[Mesh.ARRAY_INDEX] = order
 		return made
 
+	## Only what throws a shadow, as a mesh of its own shape and nothing else.
+	func shadow() -> Array:
+		_sort_out()
+		if _throws.is_empty() or _throws.size() > order.size() * 0.9:
+			return []
+		var made := []
+		made.resize(Mesh.ARRAY_MAX)
+		made[Mesh.ARRAY_VERTEX] = spots
+		made[Mesh.ARRAY_INDEX] = _throws
+		return made
+
+	func _sort_out() -> void:
+		if not _throws.is_empty():
+			return
+		var ends := 0
+		var least := FAINT * FAINT
+		for i in range(0, order.size(), 3):
+			while ends < unshaded.size() and i >= unshaded[ends]:
+				ends += 1
+			if ends % 2 == 1:
+				continue
+			var a := spots[order[i]]
+			var b := spots[order[i + 1]]
+			var c := spots[order[i + 2]]
+			if a.distance_squared_to(b) > least or b.distance_squared_to(c) > least or c.distance_squared_to(a) > least:
+				_throws.append(order[i])
+				_throws.append(order[i + 1])
+				_throws.append(order[i + 2])
+
 	## The same thing cut into squares of the ground, so that a street behind the camera or out of
 	## reach of the shadows is not drawn along with the house in front.
-	func squares(wide: float, least: int) -> Array[Array]:
+	func squares(wide: float, least: int) -> Array[Bin]:
 		if order.size() < least * 3:
-			return [arrays()]
+			return [self]
+		var ends := 0
 		var found: Dictionary[Vector2i, Bin] = {}
 		var moved: Dictionary[Vector2i, Dictionary] = {}
 		for i in range(0, order.size(), 3):
@@ -64,6 +99,10 @@ class Bin:
 				found[key] = Bin.new()
 				moved[key] = {}
 			var into := found[key]
+			while ends < unshaded.size() and i >= unshaded[ends]:
+				ends += 1
+			if ends % 2 != into.unshaded.size() % 2:
+				into.unshaded.append(into.order.size())
 			var at: Dictionary = moved[key]
 			for k in 3:
 				var corner := order[i + k]
@@ -73,10 +112,7 @@ class Bin:
 					into.normals.append(normals[corner])
 					into.tints.append(tints[corner])
 				into.order.append(at[corner])
-		var made: Array[Array] = []
-		for key in found:
-			made.append(found[key].arrays())
-		return made
+		return found.values()
 
 
 var wants := EVERYTHING
@@ -86,8 +122,10 @@ var at := Transform3D.IDENTITY
 
 ## What came out. Bins are keyed by tier * 4 + skin, and LEAVES.
 var bins: Dictionary[int, Bin] = {}
-## The same as meshes are made of it: several arrays for a large one. See cut().
+## The same as meshes are made of it: several arrays for a large one, and for each of those what
+## throws its shadow, or nothing if that is all of it. See cut().
 var cuts: Dictionary[int, Array] = {}
+var shadows: Dictionary[int, Array] = {}
 var solids: Array[Dictionary] = []  # {group, xf, and size | radius + height | points}
 var lamps: Array[Dictionary] = []
 ## Campfires, which burn whether there is any power or not.
@@ -115,6 +153,8 @@ var _clad := GUESS
 ## A wall is clad on the outside only: while this is set, just the +z side of a box is.
 var lined := false
 var _stack: Array[Transform3D] = []
+var _held: Array[Tier] = []
+var _shaded := true
 var _kinds: Dictionary[Color, int] = {}  # What each colour so far is made of.
 ## What every solid sounds like underfoot, while its colour cannot tell: a painted container.
 var tread := &""
@@ -126,7 +166,9 @@ var _paint := Color.WHITE  # The colour of the last shape drawn, which the next 
 func cut() -> void:
 	for key in bins:
 		if not cuts.has(key) and not bins[key].order.is_empty():
-			cuts[key] = bins[key].squares(SQUARE, SQUARED_FROM)
+			var parts := bins[key].squares(SQUARE, SQUARED_FROM)
+			cuts[key] = parts.map(func(part: Bin) -> Array: return part.arrays())
+			shadows[key] = parts.map(func(part: Bin) -> Array: return part.shadow() if key % 4 == PoiMaterials.Coat.MATTE and key != LEAVES else [])
 
 
 func _init(field: WorldField, pad: Dictionary, what := EVERYTHING) -> void:
@@ -165,12 +207,29 @@ func use(next: Tier) -> Tier:
 	return was
 
 
+## Like use(), until the matching release(). Kept here because places are built side by side.
+func hold(next: Tier) -> void:
+	_held.append(use(next))
+
+
+func release() -> void:
+	use(_held.pop_back())
+
+
 ## Say what the shapes that follow are made of, a Surface.Kind, or GUESS to go by their colours.
 ## Returns what it was, to put it back afterwards.
 func clad(kind: int) -> int:
 	var was := _clad
 	_clad = kind
 	return was
+
+
+## Whether what follows throws a shadow. Turn it off for what only stands indoors, and back on.
+func shaded(on: bool) -> void:
+	_shaded = on
+	for bin: Bin in bins.values():
+		if bin.unshaded.size() % 2 == int(on):
+			bin.unshaded.append(bin.order.size())
 
 
 ## The ground here, in the current local height.
@@ -193,6 +252,8 @@ func _bin(key := -1) -> Bin:
 		key = tier * 4 + skin
 	if not bins.has(key):
 		bins[key] = Bin.new()
+		if not _shaded:
+			bins[key].unshaded.append(0)
 	return bins[key]
 
 

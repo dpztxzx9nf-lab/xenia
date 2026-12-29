@@ -10,6 +10,7 @@ const Slots := preload("res://scripts/world_gen/base_fortifications/fort_slots.g
 const Wall := preload("res://scripts/world_gen/base_fortifications/fort_wall.gd")
 const Gate := preload("res://scripts/world_gen/base_fortifications/fort_gate.gd")
 const Wire := preload("res://scripts/world_gen/base_fortifications/fort_wire.gd")
+const Zombie := preload("res://scripts/zombie.gd")
 const Tower := preload("res://scripts/world_gen/base_fortifications/fort_watchtower.gd")
 const Bags := preload("res://scripts/world_gen/base_fortifications/fort_sandbags.gd")
 const Save := preload("res://scripts/world_gen/base_fortifications/base_fortifications_save.gd")
@@ -369,7 +370,22 @@ func _chew_wire(delta: float) -> void:
 				continue
 			for zombie: Variant in (pack as Dictionary).values():
 				if is_instance_valid(zombie) and zombie is Node3D and strip.covers((zombie as Node3D).global_position):
-					strip.bite(zombie, delta)
+					if strip.bite(zombie, delta):
+						_bury(world, zombie)
+
+
+## The same steps as the world's own `_land_hit`, but nobody gets the credit.
+func _bury(world: Node, zombie: Node3D) -> void:
+	var id: int = zombie.arena_id
+	if world._zombies.get(id) != zombie:
+		return
+	world._zombies.erase(id)
+	var pack := int(zombie.get_meta("pack", -1))
+	if pack >= 0:
+		world._packs[pack]["left"] -= 1
+		world._note_hotspot_clear(pack)
+	if not Net.peers.is_empty():
+		world._deaths.append([id, 0, Zombie.Zone.BODY, zombie.death_word()])
 
 
 func _may(i: int) -> bool:

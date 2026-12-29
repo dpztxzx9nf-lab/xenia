@@ -79,7 +79,7 @@ static func _school() -> Dictionary:
 			[&"tool_chest", Vector3(8.3, 0, 8.8), -90.0, P.NAVY],
 			[&"supply_crate", Vector3(11.2, 0, -12.25), 0.0], [&"supply_crate", Vector3(13.4, 0, -12.25), 0.0, P.TEAL], [&"armory_case", Vector3(22.4, 0, -12.4), 0.0], [&"supply_crate", Vector3(24.6, 0, -12.25), 0.0], [&"supply_crate", Vector3(11.4, 0, 12.25), 180.0, P.TEAL], [&"med_cart", Vector3(13.6, 0, 12.4), 180.0]],
 		"furniture": gym,
-		"barriers": [[&"rack", Vector3(-10.0, 0, 0.0), 80.0, Vector3(1.8, 1.25, 0.5), P.TIMBER_LIGHT]],
+		"barriers": [[&"rack", Vector3(-13.6, 0, 1.3), 4.0, Vector3(1.8, 1.25, 0.5), P.TIMBER_LIGHT]],
 		"circuits": [
 			City._circuit(AABB(Vector3(-27, -0.4, -11), Vector3(36, 4.6, 22)), [Vector3(-3, 3.74, 6), Vector3(-20, 3.74, 0), Vector3(-6, 3.74, 0), Vector3(-21, 3.74, -6), Vector3(-9, 3.74, -6), Vector3(3, 3.74, -6)], [[Vector3(-8.6, 1.25, 1.92), 0.0]], Fixture.COLD, 9.0),
 			City._circuit(AABB(Vector3(9, -0.4, -13), Vector3(18, 8.0, 26)), [Vector3(14, 7.24, -6), Vector3(22, 7.24, -6), Vector3(14, 7.24, 6), Vector3(22, 7.24, 6)], [[Vector3(9.32, 1.25, 2.4), 90.0]], Fixture.COLD, 13.0, 1.6)]}

@@ -596,6 +596,7 @@ static func bus(b: PoiBuilder, x: float, z: float, yaw: float) -> void:
 		for k in 10:
 			b.box(Vector3(side * 1.2, 1.85, -5.1 + k * 0.96), Vector3(0.08, 0.9, 0.1), P.MUSTARD)
 		for at: float in [-3.4, 4.3]:
+			b.solid_box(Vector3(side * 1.02, 0.46, at), Vector3(0.32, 0.92, 0.9))
 			b.push(side * 1.02, 0.46, at)
 			b.turned([Vector2(0, -0.16), Vector2(0.46, -0.16), Vector2(0.46, 0.16), Vector2(0, 0.16)], 14, [P.RUBBER, P.RUBBER, P.RUBBER], Vector3.ZERO, Basis(Vector3.BACK, PI * 0.5))
 			b.turned([Vector2(0, -0.18), Vector2(0.24, -0.18), Vector2(0.24, 0.18), Vector2(0, 0.18)], 10, [P.STEEL], Vector3.ZERO, Basis(Vector3.BACK, PI * 0.5))

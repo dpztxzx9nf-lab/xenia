@@ -138,7 +138,8 @@ func plates() -> Array[Dictionary]:
 		if body.has_method("health_now"):
 			hp = float(body.health_now())
 		var downed: bool = body.has_method("is_down") and body.is_down()
-		var gap := player.global_position.distance_to(body.global_position)
+		# Both as they are drawn: in a pod the last step is many metres from the next.
+		var gap := (player.get_global_transform_interpolated().origin if player.is_inside_tree() else player.global_position).distance_to(body.global_position)
 		rows.append(_row_of(id, title, body, hp, downed, gap))
 	return rows
 

@@ -24,6 +24,7 @@ const SHOTS := {
 	"tower3": [3, Vector3(2.5, 2.0, 2.5), Vector3(10.4, 4.2, 10.4), 13.0],
 	"night3": [3, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 23.5],
 	"nightout3": [3, Vector3(16, 6, 27), Vector3(0, 2, 0), 23.5],
+	"beams3": [3, Vector3(14, 26, 56), Vector3(8, 0, 20), 23.5],
 	"plan3": [2, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
 	"lots2": [2, Vector3(1.0, 2.6, 13.0), Vector3(-3, 1.0, -4), 13.0],
 }

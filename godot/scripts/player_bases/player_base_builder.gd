@@ -399,15 +399,20 @@ func _kind_button(kind: String) -> Button:
 func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
 	var btn := Button.new()
-	var size := Vector2(76, 46) if i < Catalog.RING else Vector2(92, 84)
+	var size := Vector2(68, 46) if i < Catalog.RING else Vector2(74, 74)
 	var scale_by := PLAN / (Catalog.COMPOUND * 2.0 + 3.0)
-	var off := Catalog.bay_offset(i) * scale_by * (1.0 if i < Catalog.RING else 0.97)
+	var off := Catalog.bay_offset(i) * scale_by
 	btn.position = Vector2(PLAN, PLAN) * 0.5 + Vector2(off.x, off.z) - size * 0.5
 	btn.custom_minimum_size = size
 	btn.size = size
-	btn.add_theme_font_size_override("font_size", 13)
+	btn.add_theme_font_size_override("font_size", 12)
 	btn.clip_text = true
 	UiKit.choose(btn, bay == i)
+	for state: String in ["normal", "hover", "pressed", "focus"]:
+		var box := btn.get_theme_stylebox(state).duplicate() as StyleBox
+		box.content_margin_left = 2.0
+		box.content_margin_right = 2.0
+		btn.add_theme_stylebox_override(state, box)
 	if held.is_empty():
 		btn.text = "+"
 		btn.add_theme_font_size_override("font_size", 20)

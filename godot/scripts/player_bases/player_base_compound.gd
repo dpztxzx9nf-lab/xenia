@@ -836,7 +836,7 @@ func _aim(delta: float, zombies: Variant) -> void:
 	var look := _aim_wait <= 0.0
 	if look:
 		_aim_wait = AIM_EVERY
-	var live := live_turrets() if look or not _guns.is_empty() else [] as Array[int]
+	var live := live_turrets()
 	for gun in _guns:
 		if not is_instance_valid(gun.head) or not live.has(gun.bay):
 			gun.target = null

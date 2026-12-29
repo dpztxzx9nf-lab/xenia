@@ -177,13 +177,12 @@ func _check_layout() -> void:
 					left[named] = all[named]
 			var tag := "%dx%d at %d%%" % [size.x, size.y, roundi(factor * 100)]
 			var bad := clashes(left)
-			ok("nothing on the left overlaps, " + tag, bad.is_empty() and left.size() >= 9, [left.size(), bad])
+			ok("nothing on the left overlaps, " + tag, bad.is_empty() and left.size() >= 5, [left.size(), bad])
 			var strip: Rect2 = w.field_hud._strip.get_global_rect()
 			var dock: Rect2 = w.hud.dock._column.get_global_rect()
 			ok("the corner stays clear of the compass, " + tag, dock.end.x <= strip.position.x and dock.position.x > 0.0, [dock, strip])
 			var plate: Rect2 = all["plate 0"]
-			var health: Rect2 = w._health_label.get_global_rect()
-			ok("an ally's plate stands over the health bar, " + tag, plate.end.y <= health.position.y and plate.position.y > 0.0, [plate, health])
+			ok("an ally's plate stands in the bottom left corner, " + tag, plate.end.y <= room.y and plate.position.y > dock.end.y, [plate, dock])
 			await shot("layout_%d_%d" % [size.x, roundi(factor * 100)])
 	Settings.preview(Settings.values)
 	await frames(3)

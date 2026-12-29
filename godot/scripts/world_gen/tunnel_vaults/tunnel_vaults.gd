@@ -10,6 +10,7 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const View := preload("res://scripts/world_gen/tunnel_vaults/vault_view.gd")
 const CampKit := preload("res://scripts/world_gen/tunnel_vaults/camp_kit.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Hud := preload("res://scripts/world_gen/tunnel_vaults/vault_hud.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 const Props := preload("res://scripts/world_gen/tunnel_vaults/vault_props.gd")
@@ -43,6 +44,7 @@ var _choice := 0
 var _was_dying := false
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
+var _money_key := MoneyKey.new()
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -148,6 +150,8 @@ func _process(delta: float) -> void:
 	view.present(inside)
 	props.visible = inside
 	props.mind(spot - Sites.HUB)
+	if inside and _host.trading:
+		view.show_account(Vector2i(_host.trading.banked_cash, _host.trading.banked_scrap))
 	# bunker_vaults.gd has already set this for the bunkers.
 	_zone.atmosphere.bounce = view.lights.brightness() if inside else 0.0
 	if inside:
@@ -180,6 +184,8 @@ func _tick_props(here: Vector3, key: String, pressed: bool) -> bool:
 	var row: Dictionary = props.best(here, Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD)[0]
 	if row.is_empty():
 		return false
+	if row.has("bank"):
+		return _tick_bank(row, key, pressed)
 	var words := props.words_for(row, _player)
 	hud.offer(key, words[0], words[1], words[2])
 	if pressed:
@@ -190,6 +196,27 @@ func _tick_props(here: Vector3, key: String, pressed: bool) -> bool:
 			props.flip(row)
 		else:
 			props.take(row, _player)
+	return true
+
+
+func _tick_bank(row: Dictionary, key: String, pressed: bool) -> bool:
+	var purse: Variant = _host.trading
+	if purse == null:
+		return false
+	props.account = Vector2i(purse.banked_cash, purse.banked_scrap)
+	props.carried = Vector2i(purse.cash, purse.scrap)
+	var words := props.words_for(row, _player)
+	hud.offer(key, words[0], words[1], words[2])
+	match _money_key.tick(pressed, get_process_delta_time()):
+		&"tap":
+			if props.carried != Vector2i.ZERO:
+				hud.toast("%s is in the bank now, and always safe" % MoneyKey.words(purse.bank_all()), Props.LIT)
+				_play(Sites.HUB + Sites.BANK, -6.0, "switch")
+		&"out":
+			var some := _money_key.portion()
+			if purse.take_from_bank(some.x, some.y) != Vector2i.ZERO:
+				_play(Sites.HUB + Sites.BANK, -14.0, "switch")
+	hud.progress(_money_key.part())
 	return true
 
 

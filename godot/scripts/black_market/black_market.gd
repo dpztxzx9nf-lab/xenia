@@ -118,6 +118,7 @@ func open_at(stall: Stall) -> bool:
 
 # What there is
 
+## What the player carries. A stall takes nothing else.
 func cash() -> int:
 	return int(world.trading.cash) if world.get("trading") else 0
 
@@ -238,7 +239,7 @@ func _buy(id: String) -> bool:
 	var price := price_of(id)
 	if price <= 0 or cash() < price or hindrance(id) != "" or not _grant(id):
 		return false
-	world.trading.spend_cash(price)
+	world.trading.hand_over(price, 0)
 	traded.emit(id, -price)
 	return true
 

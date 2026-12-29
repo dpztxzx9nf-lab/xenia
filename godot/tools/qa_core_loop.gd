@@ -295,9 +295,10 @@ func _check_vault() -> void:
 	ok("it says what a tap and a hold do", "Store" in bases.offered(), offers())
 	await key(KEY_E)
 	await ticks(4)
-	ok("a tap puts a step of both away", bases.stash_cash == bases.VAULT_STEP and purse.cash == cash - bases.VAULT_STEP and purse.scrap == scrap - bases.VAULT_STEP, [bases.stash_cash, purse.cash])
+	var room: int = bases.vault_room()
+	ok("a tap stores all of both that fits", bases.stash_cash == room and purse.cash == cash - room and purse.scrap == scrap - room, [bases.stash_cash, purse.cash])
 	await hold_key(1.3)
-	ok("holding the key takes it all out again", bases.stash_cash == 0 and purse.cash == cash and purse.scrap == scrap, [bases.stash_cash, cash, purse.cash])
+	ok("holding the key counts some of it out again", bases.stash_cash > 0 and bases.stash_cash < room and purse.cash + bases.stash_cash == cash and purse.scrap + bases.stash_scrap == scrap, [bases.stash_cash, cash, purse.cash])
 
 
 # Skills

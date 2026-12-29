@@ -280,7 +280,11 @@ func _show_find(voice: Node) -> void:
 		return
 	var player: Variant = get_parent().get("player") if get_parent() else null
 	var held := String(player.weapon) if is_instance_valid(player) else ""
-	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0]
+	# One that is in the pack already is measured against that one, and no better one is only good for its rounds.
+	var owns: bool = held != "" and voice.gun[0] in player.owned_weapons and not Glass.Weapons.is_melee(voice.gun[0])
+	if owns:
+		held = voice.gun[0]
+	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0, owns]
 	if now != _found or voice.key != _find_key:
 		_found = now
 		_find_key = voice.key
@@ -307,7 +311,7 @@ func _draw_find() -> void:
 			_find.draw_texture_rect(Glass.icon("better" if verdict[0] > 0 else "worse"), Rect2(x, 77, 14, 14), false, tint)
 			x += 21.0
 		Glass.write(_find, Vector2(x, 90), said, 17, tint)
-	Glass.write(_find, Vector2(20.0 + Glass.key(_find, Vector2(20, tall - 25.0), _find_key) + 9.0, tall - 19.0), "Take", 17, INK, 0.0, 500)
+	Glass.write(_find, Vector2(20.0 + Glass.key(_find, Vector2(20, tall - 25.0), _find_key) + 9.0, tall - 19.0), "Take the ammo" if _found[4] and _found[1] <= _found[3] else "Take", 17, INK, 0.0, 500)
 
 
 static func label(into: Control, size: int, tint: Color) -> Label:

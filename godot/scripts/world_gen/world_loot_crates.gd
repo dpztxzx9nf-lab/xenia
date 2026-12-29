@@ -176,7 +176,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_collect()
 	var gun := _weapon_near()
 	if gun:
-		hud.offer_gun(key, gun.pickup_card(), gun.tint(), Rarity.highlights(gun.rarity), gun.weapon, gun.rarity)
+		hud.offer_gun(key, gun.pickup_card(), gun.tint(), _against_own(gun), gun.weapon, gun.rarity)
 		if pressed:
 			take(gun)
 		return
@@ -188,6 +188,16 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if pressed:
 		open(crate)
 		hud.offer("", "")
+
+
+## What a gun on the ground is good for, next to the same one in the player's hands.
+func _against_own(gun: Pickup) -> String:
+	if gun.weapon not in _player.owned_weapons or Weapons.is_melee(gun.weapon):
+		return Rarity.highlights(gun.rarity)
+	var own: int = _player.loot_rarity_of(gun.weapon)
+	if gun.rarity > own:
+		return "Better than your %s one   %s" % [Rarity.tier_name(own).capitalize(), Rarity.highlights(gun.rarity)]
+	return "You carry %s: takes only the rounds" % ("one as good" if gun.rarity == own else "a better one")
 
 
 func offered() -> String:
@@ -373,8 +383,10 @@ func take(pickup: Pickup) -> bool:
 	var said := ""
 	match pickup.kind:
 		Pickup.Kind.WEAPON:
+			var worse: bool = pickup.weapon in _player.owned_weapons and not Weapons.is_melee(pickup.weapon) and _player.loot_rarity_of(pickup.weapon) >= pickup.rarity
 			_player.take_weapon(pickup.weapon, pickup.rarity)
-			said = "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
+			said = "Kept your own %s, and loaded it" % Weapons.spec(pickup.weapon)["label"] if worse \
+					else "Equipped %s [%s]" % [Weapons.spec(pickup.weapon)["label"], pickup.rarity_name()]
 		Pickup.Kind.AMMO:
 			var got: Dictionary = _player.add_ammo()
 			if got["amount"] > 0:

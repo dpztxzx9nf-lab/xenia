@@ -23,6 +23,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 
 const PowerFeed := preload("res://scripts/world_gen/poi_power_feed.gd")
+const NearBy := preload("res://scripts/world_gen/near_by.gd")
 
 const SEARCH_REACH := 2.1
 const STREAM_EVERY := 0.2
@@ -31,6 +32,7 @@ const NEAR := 38.0  # The department store is 58 metres long. From the middle of
 ## the other. Nothing of it but the boards over the openings can be made out from outside by then.
 const ROOM_GONE := 90.0
 const ROOM_BACK := 78.0
+const FAR_TURNS := 5  # Rooms too far off to shine hear of their power in turns, a fifth of them at a time.
 const LIVE := 130.0  # Rooms further off than this tell nobody of their light.
 ## Real lights inside, all places together. The rest of the lit ones only look it.
 const REAL_LIGHTS := 5
@@ -60,6 +62,11 @@ var dice := RandomNumberGenerator.new()
 var _feed: PowerFeed
 var _was_busy := false
 var _away: Dictionary[Room, bool] = {}
+var _live_rooms := NearBy.new(LIVE)
+var _near_rooms := NearBy.new(NEAR)
+var _near_buildings := NearBy.new(NEAR)
+var _dark_rooms: Dictionary[Room, bool] = {}  # Too far off to shine, and told so.
+var _far_turn := 0
 
 
 static func boot(zone: Node3D, player: CharacterBody3D, crates: LootCrates) -> Node3D:
@@ -193,7 +200,7 @@ func _on_flooded(id: StringName) -> void:
 func _physics_process(delta: float) -> void:
 	if _player == null:
 		return
-	for room in rooms:
+	for room: Room in _live_rooms.of(rooms, _player.global_position):
 		if room.global_position.distance_to(_player.global_position) < LIVE:
 			for circuit in room.circuits:
 				circuit.tick(delta)
@@ -208,10 +215,19 @@ func _physics_process(delta: float) -> void:
 func _share_light() -> void:
 	var here := _player.global_position
 	var lit: Array[Array] = []
-	for room in rooms:
+	_far_turn = (_far_turn + 1) % FAR_TURNS
+	for i in rooms.size():
+		var room := rooms[i]
 		var near := room.global_position.distance_to(here) < SHINE_END + NEAR
+		if not near and _dark_rooms.has(room) and i % FAR_TURNS != _far_turn:
+			continue
+		if near:
+			_dark_rooms.erase(room)
+		else:
+			_dark_rooms[room] = true
+		var fed := _has_power(room)
 		for circuit in room.circuits:
-			circuit.set_powered(_has_power(room))
+			circuit.set_powered(fed)
 			for fixture in circuit.fixtures:
 				if _feed:
 					fixture.feed(_feed.share(room.pad, fixture.get_index() + circuit.get_index() * 7))
@@ -413,7 +429,7 @@ func _rival(at: Vector3, ahead: Vector3) -> float:
 func _best(at: Vector3, ahead: Vector3) -> Array:
 	var best: Node3D = null
 	var best_score := INF
-	for building in buildings:
+	for building: Building in _near_buildings.of(buildings, at):
 		if building.global_position.distance_to(at) > NEAR:
 			continue
 		for door in building.doors:
@@ -431,7 +447,7 @@ func _best(at: Vector3, ahead: Vector3) -> Array:
 			if gap < best_score:
 				best_score = gap
 				best = building.ladder
-	for room in rooms:
+	for room: Room in _near_rooms.of(rooms, at):
 		if room.global_position.distance_to(at) > NEAR:
 			continue
 		for box in room.boxes:

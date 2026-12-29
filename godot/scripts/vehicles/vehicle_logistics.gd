@@ -123,11 +123,6 @@ func shift_world(by: Vector3) -> void:
 	global_position += by
 
 
-## On a dedicated server it is the server that keeps everyone's health.
-func own_health() -> bool:
-	return not Net.using_dedicated
-
-
 # The key
 
 func ui_open() -> bool:
@@ -496,13 +491,11 @@ func _take_ammo(trunk: Trunk, index: int) -> bool:
 
 ## A plate off the player's own armor.
 func stow_armor(trunk: Trunk) -> bool:
-	if not own_health():
-		return _refuse("Armor stays on in the shared world")
 	if _player.armor < PLATE:
 		return _refuse("No whole plate to spare")
 	if trunk.add("armor") < 1:
 		return _refuse("The trunk is full")
-	_player.armor -= PLATE
+	_player.give_up(0.0, PLATE)
 	_changed()
 	return true
 
@@ -520,8 +513,6 @@ func use_item(source: Trunk, index: int) -> bool:
 		"fuel_can", "repair_kit":
 			return ui.is_open() and use_on(ui.vehicle, item, source)
 		"medkit", "armor":
-			if not own_health():
-				return _refuse("The server looks after your health here")
 			var good: float = _player.heal(HEAL) if item == "medkit" else _player.add_armor(PLATE)
 			if good <= 0.0:
 				return _refuse("Health already full" if item == "medkit" else "Armor already full")
@@ -740,7 +731,7 @@ func _build_chip() -> void:
 func _show_pack() -> void:
 	var lines := PackedStringArray()
 	for slot in pack.slots:
-		lines.append(Trunk.label_of(slot) + ("    [H] Use" if slot["id"] == "medkit" and own_health() else ""))
+		lines.append(Trunk.label_of(slot) + ("    [H] Use" if slot["id"] == "medkit" else ""))
 	_chip_words.text = "\n".join(lines)
 	_chip.reset_size()
 

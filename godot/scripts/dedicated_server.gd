@@ -4,6 +4,7 @@ extends Node3D
 # Start with:
 #   godot --headless --path godot -- --dedicated
 
+const Mends := preload("res://scripts/coop/mends.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
@@ -404,7 +405,7 @@ func _tick_run(delta: float) -> void:
 		return
 	for id: int in _run.crew:
 		if not _by_id[id]["downed"]:
-			_by_id[id]["health"] = 100.0
+			_by_id[id]["health"] = Mends.full(_by_id[id])
 
 
 func _tick_events(delta: float) -> void:
@@ -495,8 +496,8 @@ func _handle_gen_supply(rec: Dictionary, data: Dictionary) -> void:
 	if not _gens.can_resupply(i, spot, 0.0, PoiGenerators.BENCH_REACH + 1.4):
 		return
 	rec["gen_supply_at"] = now + int(PoiGenerators.RESUPPLY_COOLDOWN * 1000.0)
-	rec["health"] = 100.0
-	_link.send_to(rec["peer"], {"op": "poi_resupply", "health": 100.0, "tick": _tick}, true)
+	rec["health"] = Mends.full(rec)
+	_link.send_to(rec["peer"], {"op": "poi_resupply", "health": rec["health"], "tick": _tick}, true)
 
 
 func _handle_claim(rec: Dictionary, data: Dictionary) -> void:
@@ -507,11 +508,11 @@ func _handle_claim(rec: Dictionary, data: Dictionary) -> void:
 	var spot: Vector3 = zone.to_local(rec["body"].global_position)
 	if not _events.claim(int(rec["id"]), spot, String(rec.get("name", "Survivor")), WorldEvents.CLAIM_RANGE + 1.4):
 		return
-	rec["health"] = 100.0
+	rec["health"] = Mends.full(rec)
 	rec["shield"] = WorldEvents.SHIELD
 	rec["kills"] = int(rec.get("kills", 0)) + WorldEvents.DROP_SCORE
 	rec["drops"] = int(rec.get("drops", 0)) + 1
-	_link.send_to(rec["peer"], {"op": "drop_claim", "health": 100.0, "shield": WorldEvents.SHIELD, "kills": rec["kills"], "tick": _tick}, true)
+	_link.send_to(rec["peer"], {"op": "drop_claim", "health": rec["health"], "shield": WorldEvents.SHIELD, "kills": rec["kills"], "tick": _tick}, true)
 	_link.broadcast({"op": "drop", "phase": "claimed", "poi": _events.poi_title(_events.drop_poi), "id": _events.drop_id, "by": rec.get("name", "Survivor"), "tick": _tick}, true)
 	_feed("drop", {"id": rec["id"], "name": rec.get("name", "Survivor"), "poi": _events.poi_title(_events.drop_poi)})
 
@@ -780,13 +781,13 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
 		var soaked := minf(left, shield)
 		rec["shield"] = shield - soaked
 		left -= soaked
-	# Only armor that this server handed out, at the stand in somebody's home.
 	var plate := minf(left, float(rec.get("armor", 0.0)))
 	rec["armor"] = float(rec.get("armor", 0.0)) - plate
 	left -= plate
 	rec["health"] = maxf(float(rec["health"]) - left, 0.0)
 	rec["hurt_age"] = 0.0
 	var words := {"op": "hurt", "health": rec["health"], "shield": rec.get("shield", 0.0), "tick": _tick}
+	words.merge(Mends.told_by(rec))
 	if plate > 0.0:
 		words["plate"] = plate
 	if not by.is_empty():
@@ -875,6 +876,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_send_buggies(from)
 		"ow_road":
 			_accept_roadkill(rec, data)
+		"mend":
+			Mends.count(rec, data, Time.get_ticks_msec() / 1000.0)
 		"supply", "refill":
 			_handle_supply(rec)
 		"ow_mark":
@@ -1150,13 +1153,13 @@ func _handle_supply(rec: Dictionary) -> void:
 		return
 	if zone.to_local(rec["body"].global_position).distance_to(Places.supplies()) > 3.4:
 		return
-	rec["health"] = 100.0
-	_link.send_to(rec["peer"], {"op": "supply", "health": 100.0, "tick": _tick}, true)
+	rec["health"] = Mends.full(rec)
+	_link.send_to(rec["peer"], {"op": "supply", "health": rec["health"], "tick": _tick}, true)
 
 
 func _respawn_player(rec: Dictionary) -> void:
 	rec["downed"] = false
-	rec["health"] = 100.0
+	rec["health"] = Mends.full(rec)
 	rec["shield"] = 0.0
 	rec["armor"] = 0.0
 	var body: Node3D = rec["body"]
@@ -1164,7 +1167,7 @@ func _respawn_player(rec: Dictionary) -> void:
 	rec["last_pose"] = body.global_position
 	body.set_meta("downed", false)
 	shared.raids.arrived(rec)
-	_link.send_to(rec["peer"], {"op": "respawn", "p": WorldNet.pack_vec3(body.global_position), "health": 100.0, "tick": _tick}, true)
+	_link.send_to(rec["peer"], {"op": "respawn", "p": WorldNet.pack_vec3(body.global_position), "health": rec["health"], "tick": _tick}, true)
 
 
 func _broadcast_snapshots() -> void:
@@ -1211,7 +1214,7 @@ func _broadcast_snapshots() -> void:
 		_link.send_to(rec["peer"], {
 			"op": "snap",
 			"tick": _tick,
-			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1)},
+			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1)}.merged(Mends.told_by(rec)),
 			"players": players,
 			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
 		}, false)

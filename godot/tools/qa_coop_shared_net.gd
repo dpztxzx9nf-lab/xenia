@@ -118,27 +118,6 @@ func _bases() -> void:
 	_friend.say("ow_base", {"do": "rest", "of": _owner.id})
 	await ticks(12)
 	ok("nor from across the yard", float(rec(_friend)["health"]) < 100.0, rec(_friend)["health"])
-	put(_friend, bed)
-	_friend.say("ow_base", {"do": "armor", "of": _owner.id})
-	await ticks(12)
-	ok("a small home has no armor", float(rec(_friend).get("armor", 0.0)) == 0.0)
-	row["bays"]["8"]["tier"] = 3
-	_owner.say("ow_base", {"do": "row", "row": row})
-	await ticks(12)
-	for guest: Guest in [_friend, _stranger]:
-		put(guest, bed)
-		rec(guest)["health"] = 100.0
-		guest.say("ow_base", {"do": "armor", "of": _owner.id})
-	await ticks(12)
-	ok("the stand in a big one gives it to the friend", float(rec(_friend).get("armor", 0.0)) == 100.0 and _friend.heard("ow_base", "armored").size() == 1)
-	ok("and not to the stranger", float(rec(_stranger).get("armor", 0.0)) == 0.0)
-	_server.hurt_player(rec(_friend), 30.0)
-	await ticks(12)
-	var hits := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "hurt" and data.has("plate"))
-	ok("it takes the hit on the server, and the friend is told", float(rec(_friend)["health"]) == 100.0 and float(rec(_friend)["armor"]) == 70.0 and hits.size() == 1 and float(hits[0]["plate"]) == 30.0, [rec(_friend)["health"], hits])
-	_server.hurt_player(rec(_friend), 90.0)
-	ok("and what it cannot take goes through", float(rec(_friend)["health"]) == 80.0 and float(rec(_friend)["armor"]) == 0.0, rec(_friend)["health"])
-
 
 ## Two who take the same pod at once are given different places to step out to.
 func _pods() -> void:

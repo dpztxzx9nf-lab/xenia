@@ -20,6 +20,8 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["town hall", &"main_street", Vector2(-37, -2), 90.0, Vector3(-7, 0.3, 5), Vector3(4, 0.3, -4)],
 	["lodge hall", &"timber_lodge", Vector2(-36, -6), 90.0, Vector3(3.2, 0.3, -7.6), Vector3(-2, 0.8, 7)],
 	["cabin", &"timber_lodge", Vector2(-8, -54), 20.0, Vector3(1.4, 0.3, 3.2), Vector3(-1.4, 0, -3)],
+	["home", &"main_street", Vector2(76, -28), 0.0, Vector3(4.4, 0.3, 3.0), Vector3(-3, 0.3, -2)],
+	["camp store", &"camp", Vector2(24, -12), -90.0, Vector3(4.5, 0.3, 3.4), Vector3(-3, 0.3, -3)],
 	["hangar", &"airfield", Vector2(-68, -58), 0.0, Vector3(-4, 0.3, 14), Vector3(-6, 0.3, -4)]]
 
 

@@ -136,7 +136,7 @@ static func farm(s: Stops, b: PoiBuilder, row: Dictionary) -> void:
 		[P.STEEL_DARK], Vector3(0.6, FLOOR + 8.15, -10.0))
 	b.group(&"House")
 	b.push(9.6, FLOOR, -5.2)
-	PoiKitTown.cottage(b, 9.6, 7.6, paint[2], paint[1], paint[3])
+	PoiKitTown.cottage(b, 9.6, 7.6, paint[2], paint[1], paint[3], "", false)
 	s._simready(b, &"cabinet", Vector3(0.45, 0.12, -3.2))
 	s._container(b, TOOLBOX, Vector3(2.0, 1.2, -3.0), 0.0, P.RED)
 	s._simready(b, &"sofa", Vector3(-4.1, 0.12, 0.6), 90.0)

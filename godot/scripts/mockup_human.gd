@@ -620,7 +620,7 @@ func _pose_long_gun(delta: float) -> void:
 	var tac := smoothstep(0.0, 1.0, _tac)
 	var steady := 1.0 - maxf(carry, tac)
 	var reload := clampf(_reload_phase, 0.0, 1.0)
-	var change := WeaponHandling.reload_weight(_reload_phase)
+	var change := WeaponHandling.reload_weight(_reload_phase, _rifle.reload_seconds() if _rifle else 2.0)
 	var tilt := _reload_tilt() * change
 	# Spread a modest turn up the torso, then share the gaze correction
 	# with the head so the collar and neck are not twisted in opposite directions.
@@ -755,7 +755,7 @@ func _grip_from(frame: Transform3D, palm: Basis, wrist: Vector3, fingers: Packed
 func _reload_tilt() -> Vector3:
 	if _reload_phase < 0.0:
 		return Vector3.ZERO
-	return ReloadMotion.held_up(WeaponHandling.plan(_weapon, _rifle.dry), _reload_phase)[1]
+	return ReloadMotion.held_up(_rifle.plan(), _reload_phase)[1]
 
 
 ## Both hands and what they carry at this moment, with the pouch on this body's own belt.
@@ -764,7 +764,7 @@ func _work_reload(frame: Transform3D, left: ReloadMotion.Grip, right: ReloadMoti
 	var hips := stand * _bone_pos("pelvis")
 	var palm := Basis(Vector3(0.96, 0.0, 0.28), Vector3(0.0, -1.0, 0.0), Vector3(0.28, 0.0, -0.96))
 	var belt := Transform3D(palm, hips + Vector3(-0.215, 0.10, -0.075))
-	var now := ReloadMotion.at(_weapon, _rifle.dry, _reload_phase, left, right, _rifle.part_places(), stand * frame, belt, stand * _bone_pos("upperarm_l"))
+	var now := ReloadMotion.at(_rifle.plan(), _reload_phase, left, right, _rifle.part_places(), stand * frame, belt, stand * _bone_pos("upperarm_l"))
 	_rifle.hold_load(now)
 	return now
 
@@ -807,10 +807,10 @@ func _support_wrist(points: Array, size: float) -> Vector3:
 
 
 # How far back along the gun, in the gun's own space, the left hand has to come for a bent elbow.
-# A hand on a grip or a pump stays where it is.
+# A hand on a grip stays where it is, and one on a pump is on it by the first few centimetres.
 const HAND_BACK := 0.10
 func _hand_back(wrist: Vector3, size: float) -> float:
-	if _weapon == "rpg" or _rifle.has_meta("grip_hold") or _rifle.has_meta("grip_rest") or not _rifle.pump_offset().is_zero_approx():
+	if _weapon == "rpg" or _rifle.has_meta("grip_hold") or _rifle.has_meta("grip_rest"):
 		return 0.0
 	var gun := _rifle.global_transform
 	var way := gun * wrist - _bone_pos("upperarm_l")
@@ -818,7 +818,8 @@ func _hand_back(wrist: Vector3, size: float) -> float:
 	var arm := _arm_length("l") * 0.93
 	var ahead := way.dot(along)
 	var across := (way - along * ahead).length()
-	return clampf(ahead - sqrt(maxf(arm * arm - across * across, 0.0)), 0.0, HAND_BACK) / size
+	var pumped := clampf(_rifle.pump_offset().length() * size / 0.045, 0.0, 1.0)
+	return clampf(ahead - sqrt(maxf(arm * arm - across * across, 0.0)), 0.0, HAND_BACK) / size * (1.0 - pumped)
 
 
 # The running clips swing the left shoulder away from the gun. Shouldered, the chest turns
@@ -941,10 +942,19 @@ func fire() -> void:
 
 
 ## Keep the bolt, slide or rocket in step with the ammunition.
-func set_empty(empty: bool) -> void:
+## `rounds` is how many are going in, for a gun loaded one at a time.
+func set_empty(empty: bool, rounds: int = 0) -> void:
 	if _rifle:
+		_rifle.rounds = rounds
 		_rifle.dry = empty
 		_rifle.loaded = not empty
+
+
+## Which reload it is doing, for somebody whose ammunition is not known here.
+func set_reload(dry: bool, rounds: int = 0) -> void:
+	if _rifle:
+		_rifle.dry = dry
+		_rifle.rounds = rounds
 
 
 func set_saw_running(running: bool) -> void:
@@ -1508,7 +1518,7 @@ func _carry_head(delta: float) -> void:
 	var rig := _dst.global_basis.orthonormalized().inverse() * body
 	var want := _neck_wanted()
 	var tip := 0.0
-	var aim := smoothstep(0.0, 1.0, _pose_aim_weight) * (1.0 - WeaponHandling.reload_weight(_reload_phase)) * (1.0 - _carry) * (1.0 - _tac)
+	var aim := smoothstep(0.0, 1.0, _pose_aim_weight) * (1.0 - WeaponHandling.reload_weight(_reload_phase, _rifle.reload_seconds() if _rifle else 2.0)) * (1.0 - _carry) * (1.0 - _tac)
 	if aim > 0.0 and _has_long_gun_pose() and WeaponSights.has(_weapon) and _rifle.visible:
 		# Cheek down on the stock.
 		var off := body.inverse() * (_rifle.global_transform * _rear_sight() - _eye_at(want))
@@ -2532,7 +2542,7 @@ func _pistol_hand_attach() -> void:
 	_rifle.transform = Transform3D(PISTOL_HAND_BASIS.scaled(scale_inv * f), PISTOL_GRIP_R[_weapon] * scale_inv)
 	_setup_left_ik()
 	var posing := _hit_left <= 0.0
-	var exchange := WeaponHandling.reload_weight(_reload_phase)
+	var exchange := WeaponHandling.reload_weight(_reload_phase, _rifle.reload_seconds() if _rifle else 2.0)
 	if posing:
 		_pistol_ready_arm(exchange)
 		_pistol_tac_arm()

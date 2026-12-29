@@ -1,8 +1,9 @@
 extends Node
 
 ## One weapon's voice: shots and their echoes, the action, reloads and the empty click, and the few
-## match cues made here in code. Gunfire, suppressed shots, tails, dry clicks and reload seats are
-## synthesised per class so automatic fire never repeats a frozen take. Hit feedback, steps and
+## match cues made here in code. Gunfire, suppressed shots and tails are synthesised per class so
+## automatic fire never repeats a frozen take. What a weapon's own parts sound like, in a reload and
+## when it is worked after a shot, is in audio/weapons/reload, one folder each. Hit feedback, steps and
 ## the world are in world_sfx.gd.
 
 const MIX := 22050
@@ -14,21 +15,23 @@ const VOICES := 18
 const VOICES_FAR := 10  # For everyone but the player.
 const SAW_LEVEL := {"idle": 0.30, "rev": 0.62, "cut": 0.70}
 const FAR_DB := -2.2
-const TAKES := {"shot": 4, "quiet": 3, "tail": 3, "dry": 2}
+const TAKES := {"shot": 4, "quiet": 3, "tail": 3}
+const PARTS := FOLDER + "reload/%s/%s.wav"
+## The files are levelled against each other, so this one number sets them all against the shots.
+const PARTS_DB := -8.0
 
-## Loudness in dB of the shot, of the echo after it and of the shot through a suppressor, then which
-## empty click it has. Faster guns sit lower, so that stacked shots stay under the limiter.
+## Loudness in dB of the shot, of the echo after it and of the shot through a suppressor. Faster guns sit lower, so that stacked shots stay under the limiter.
 const CLASSES := {
-	"pistol": {"shot": -7.0, "tail": -18.0, "quiet": -13.0, "dry": "light"},
-	"magnum": {"shot": -5.2, "tail": -15.0, "quiet": -11.5, "dry": "heavy"},
-	"revolver": {"shot": -5.2, "tail": -15.0, "dry": "heavy"},  # Nothing quiets a gap at the cylinder.
-	"smg": {"shot": -8.6, "tail": -21.0, "quiet": -14.5, "dry": "light"},
-	"rifle": {"shot": -7.4, "tail": -18.0, "quiet": -13.0, "dry": "rifle"},
-	"battle": {"shot": -6.6, "tail": -17.0, "quiet": -12.5, "dry": "rifle"},
-	"lmg": {"shot": -7.4, "tail": -18.5, "quiet": -13.5, "dry": "heavy"},
-	"shotgun": {"shot": -5.0, "tail": -14.0, "quiet": -11.0, "dry": "heavy"},
-	"marksman": {"shot": -5.6, "tail": -13.5, "quiet": -11.5, "dry": "rifle"},
-	"sniper": {"shot": -4.2, "tail": -11.5, "quiet": -11.0, "dry": "heavy"},
+	"pistol": {"shot": -7.0, "tail": -18.0, "quiet": -13.0},
+	"magnum": {"shot": -5.2, "tail": -15.0, "quiet": -11.5},
+	"revolver": {"shot": -5.2, "tail": -15.0},  # Nothing quiets a gap at the cylinder.
+	"smg": {"shot": -8.6, "tail": -21.0, "quiet": -14.5},
+	"rifle": {"shot": -7.4, "tail": -18.0, "quiet": -13.0},
+	"battle": {"shot": -6.6, "tail": -17.0, "quiet": -12.5},
+	"lmg": {"shot": -7.4, "tail": -18.5, "quiet": -13.5},
+	"shotgun": {"shot": -5.0, "tail": -14.0, "quiet": -11.0},
+	"marksman": {"shot": -5.6, "tail": -13.5, "quiet": -11.5},
+	"sniper": {"shot": -4.2, "tail": -11.5, "quiet": -11.0},
 }
 
 ## Per-class synthesis: crack, body, boom, length, mechanical delay. Faster guns stay shorter
@@ -46,15 +49,15 @@ const PROFILES := {
 	"sniper": {"crack": 0.48, "body": 0.60, "boom": 0.82, "hz": 72.0, "len": 0.38, "tail": 0.52, "mech": 0.046, "mech_hz": 480.0},
 }
 
-## Roster id -> its class, and how high the shot and the moving parts sit within it.
+## Roster id -> its class, and how high the shot sits within it.
 const GUNS := {
-	"glock": ["pistol", 1.03, 1.08], "deagle": ["magnum", 1.0, 0.94], "revolver": ["revolver", 1.0, 1.0],
-	"mpx": ["smg", 1.04, 1.06], "uzi": ["smg", 0.91, 0.95],
-	"m4": ["rifle", 1.0, 1.03], "rattler": ["rifle", 0.90, 1.08],
-	"scar": ["battle", 0.97, 0.96], "ak": ["battle", 1.05, 0.92], "ak47": ["battle", 1.05, 0.92],
-	"lmg_tan": ["lmg", 1.0, 0.88],
-	"mossberg": ["shotgun", 1.0, 0.98], "mac1014": ["shotgun", 1.07, 1.04], "sawed_off": ["shotgun", 0.90, 1.0],
-	"svch": ["marksman", 1.0, 1.0], "bolt": ["sniper", 1.07, 1.02], "cal50": ["sniper", 0.86, 0.84],
+	"glock": ["pistol", 1.03], "deagle": ["magnum", 1.0], "revolver": ["revolver", 1.0],
+	"mpx": ["smg", 1.04], "uzi": ["smg", 0.91],
+	"m4": ["rifle", 1.0], "rattler": ["rifle", 0.90],
+	"scar": ["battle", 0.97], "ak": ["battle", 1.05], "ak47": ["battle", 1.05],
+	"lmg_tan": ["lmg", 1.0],
+	"mossberg": ["shotgun", 1.0], "mac1014": ["shotgun", 1.07], "sawed_off": ["shotgun", 0.90],
+	"svch": ["marksman", 1.0], "bolt": ["sniper", 1.07], "cal50": ["sniper", 0.86],
 }
 
 ## Set before adding to the scene for another player's weapon, so it is heard from where they are.
@@ -125,7 +128,7 @@ func _process(delta: float) -> void:
 	for i in range(_waiting.size() - 1, -1, -1):
 		_waiting[i][0] -= delta
 		if _waiting[i][0] <= 0.0:
-			_play(_waiting[i][1], 0.75, _parts_pitch(_kind) * randf_range(0.97, 1.03))
+			_play_part(_kind, _waiting[i][1])
 			_waiting.remove_at(i)
 
 
@@ -141,14 +144,12 @@ func ready_weapon(kind: String) -> void:
 		for what: String in ["shot", "quiet", "tail"]:
 			if CLASSES[group].has(what):
 				_every_take(what, group)
-		_every_take("dry", CLASSES[group]["dry"])
-		_clip("reload_mag_out")
-		_clip("reload_mag_in")
 	elif kind != "chainsaw":
 		_clip("shot_" + kind)
 	for cue in WeaponHandling.plan(kind, true)["cues"] + WeaponHandling.plan(kind, false)["cues"] + WeaponHandling.cycle_cues(kind):
-		_clip(cue[1])
-	_play("grab", 0.6, randf_range(0.95, 1.05))
+		_part_takes(kind, cue[1])
+	_part_takes(kind, "dry")
+	_play_part(kind, "lift")
 
 
 ## The shot and its echo, then the bolt or pump that follows. No two in a row are quite alike: the
@@ -174,26 +175,37 @@ func play_shot(kind: String, suppressed: bool = false, loud: bool = false) -> vo
 
 
 ## Play every contact the reload has passed since the last frame.
-func follow_reload(kind: String, before: float, after: float, dry: bool) -> void:
+func follow_reload(kind: String, before: float, after: float, dry: bool, rounds: int = 0) -> void:
 	if silent:
 		return
-	for cue in WeaponHandling.plan(kind, dry)["cues"]:
+	for cue in WeaponHandling.plan(kind, dry, rounds)["cues"]:
 		if before < float(cue[0]) and after >= float(cue[0]):
-			var name := String(cue[1])
-			var pitch := _parts_pitch(kind) * randf_range(0.97, 1.03)
-			# The magazine's own metal or polymer, over the weight of a real one going home.
-			if name.begins_with("mag_out_"):
-				_play_db("reload_mag_out", -10.2, pitch)
-				_play_db(name, -4.0, pitch)
-			elif name.begins_with("mag_in_"):
-				_play_db("reload_mag_in", -8.2, pitch)
-				_play_db(name, -3.0, pitch)
-			else:
-				_play(name, 0.8, pitch)
+			_play_part(kind, cue[1])
 
 
-func _parts_pitch(kind: String) -> float:
-	return GUNS[kind][2] if GUNS.has(kind) else 1.0
+## This weapon's own sound for one contact, never the same take twice in a row.
+func _play_part(kind: String, cue: String) -> void:
+	var takes := _part_takes(kind, cue)
+	if silent or takes.is_empty():
+		return
+	var last := int(_last_take.get(kind + cue, -1))
+	var next := randi() % takes.size()
+	if next == last:
+		next = (next + 1) % takes.size()
+	_last_take[kind + cue] = next
+	_start(_next_voice(), takes[next], PARTS_DB, randf_range(0.98, 1.02))
+
+
+func _part_takes(kind: String, cue: String) -> Array:
+	var key := "part_%s_%s" % [kind, cue]
+	if not _clips.has(key):
+		var takes: Array = []
+		var one := _load(PARTS % [kind, cue])
+		while one:
+			takes.append(one)
+			one = _load(PARTS % [kind, "%s_%d" % [cue, takes.size() + 1]])
+		_clips[key] = takes
+	return _clips[key]
 
 
 ## Bots walk through here. The player's own steps go straight to WorldSfx.
@@ -212,8 +224,7 @@ func play_landing(weight: float) -> void:
 func play_dry() -> void:
 	if silent:
 		return
-	var group := String(GUNS[_kind][0]) if GUNS.has(_kind) else "pistol"
-	_start(_next_voice(), _take("dry", CLASSES[group]["dry"]), -8.0, _parts_pitch(_kind) * randf_range(0.97, 1.03))
+	_play_part(_kind, "dry")
 
 
 func play_cue(name: String) -> void:
@@ -257,8 +268,9 @@ func profile_clip(kind: String, suppressed: bool = false) -> AudioStreamWAV:
 	return takes[0] as AudioStreamWAV if not takes.is_empty() else null
 
 
-func reload_clip(which: String) -> AudioStreamWAV:
-	return _clip(which) as AudioStreamWAV
+func part_clip(kind: String, cue: String) -> AudioStreamWAV:
+	var takes := _part_takes(kind, cue)
+	return takes[0] as AudioStreamWAV if not takes.is_empty() else null
 
 
 func class_of(kind: String) -> String:
@@ -282,22 +294,12 @@ func set_saw(state: String) -> void:
 	_saw.play()
 
 
-## The firearm clips recorded for every gun are in one folder, the parts of each gun in another.
 func _clip(clip: String) -> AudioStream:
 	if not _clips.has(clip):
-		if clip.begins_with("saw_"):
-			var folder := FOLDER
-			_clips[clip] = _load(folder + clip + ".wav")
-			if clip != "saw_start" and _clips[clip]:
-				_clips[clip].loop_mode = AudioStreamWAV.LOOP_FORWARD
-				_clips[clip].loop_end = int(_clips[clip].get_length() * _clips[clip].mix_rate)
-		else:
-			var made := _synth_part(clip)
-			if made:
-				_clips[clip] = made
-			else:
-				var folder := SFX_FOLDER if clip in ["shot_crossbow", "reload_mag_out", "reload_mag_in"] else FOLDER
-				_clips[clip] = _load(folder + clip + ".wav")
+		_clips[clip] = _load((SFX_FOLDER if clip == "shot_crossbow" else FOLDER) + clip + ".wav")
+		if clip.begins_with("saw_") and _clips[clip]:
+			_clips[clip].loop_mode = AudioStreamWAV.LOOP_FORWARD
+			_clips[clip].loop_end = int(_clips[clip].get_length() * _clips[clip].mix_rate)
 	return _clips[clip]
 
 
@@ -412,8 +414,6 @@ func _mech(seconds: float, hz: float, gain: float) -> AudioStreamWAV:
 
 
 func _synth_take(what: String, group: String, take: int) -> AudioStreamWAV:
-	if what == "dry":
-		return _synth_dry(group, take)
 	var spec: Dictionary = PROFILES.get(group, PROFILES["rifle"])
 	var quiet := what == "quiet"
 	var tail := what == "tail"
@@ -453,82 +453,6 @@ func _synth_take(what: String, group: String, take: int) -> AudioStreamWAV:
 		if tail:
 			sample *= 0.55 + 0.45 * exp(-t * 4.0)
 		samples[i] = sample
-	return _wav(samples, false)
-
-
-func _synth_dry(group: String, take: int) -> AudioStreamWAV:
-	var heavy := group == "heavy"
-	var rifle := group == "rifle"
-	var seconds := 0.09 if heavy else (0.07 if rifle else 0.055)
-	var hz := 420.0 if heavy else (780.0 if rifle else 1240.0)
-	var n := int(MIX * seconds)
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 440 + take * 13 + group.hash()
-	for i in n:
-		var t := float(i) / float(MIX)
-		var noise := rng.randf() * 2.0 - 1.0
-		var env := exp(-t * (38.0 if heavy else 56.0))
-		samples[i] = (sin(t * hz * TAU) * 0.55 + noise * 0.32) * env * (0.85 if heavy else 0.7)
-	return _wav(samples, false)
-
-
-func _synth_part(clip: String) -> AudioStreamWAV:
-	if clip in ["reload_mag_out"] or clip.begins_with("mag_out_"):
-		return _synth_mag(false, clip)
-	if clip in ["reload_mag_in"] or clip.begins_with("mag_in_"):
-		return _synth_mag(true, clip)
-	if clip.begins_with("shot_"):
-		return _synth_take("shot", "rifle" if "rpg" in clip or "crossbow" in clip else "pistol", 1)
-	match clip:
-		"bolt_open":
-			return _mech(0.09, 540.0, 0.85)
-		"bolt_close":
-			return _mech(0.08, 720.0, 0.9)
-		"pump_back":
-			return _mech(0.11, 280.0, 0.95)
-		"pump_forward":
-			return _mech(0.10, 340.0, 1.0)
-		"grab", "belt", "round_in", "shell_in", "dry":
-			return _mech(0.07, 860.0 if clip != "dry" else 1180.0, 0.7)
-		"charge_back_light", "charge_back_slide", "charge_back_heavy":
-			return _mech(0.08, 640.0 if "heavy" in clip else 900.0, 0.8)
-		"charge_forward_light", "charge_forward_slide", "charge_forward_heavy":
-			return _mech(0.07, 780.0 if "heavy" in clip else 1040.0, 0.85)
-		"cover_open", "cover_close", "cylinder_open", "cylinder_close", "cylinder_eject", "cylinder_load":
-			return _mech(0.10, 380.0, 0.8)
-		"crossbow_draw", "crossbow_latch", "crossbow_seat", "cord_pull", "rocket_lock", "rocket_slide":
-			return _mech(0.12, 240.0, 0.75)
-		_:
-			return _mech(0.08, 700.0, 0.65)
-
-
-func _synth_mag(seating: bool, clip: String) -> AudioStreamWAV:
-	var pistol := "pistol" in clip
-	var steel := "steel" in clip or "heavy" in clip
-	var seconds := 0.11 if seating else 0.09
-	var n := int(MIX * seconds)
-	var samples := PackedFloat32Array()
-	samples.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 220 + clip.hash()
-	var click_hz := 1480.0 if pistol else (860.0 if steel else 1120.0)
-	var seat_hz := 160.0 if seating else 240.0
-	if not pistol:
-		seat_hz *= 0.86
-	for i in n:
-		var t := float(i) / float(MIX)
-		var noise := rng.randf() * 2.0 - 1.0
-		var click := 0.0
-		if t < 0.018:
-			click = (sin(t * click_hz * TAU) * 0.6 + noise * 0.4) * exp(-t * 90.0)
-		var scrape := noise * 0.18 * exp(-t * 22.0) if not seating else 0.0
-		var seat := 0.0
-		if seating and t > 0.028:
-			var st := t - 0.028
-			seat = (sin(st * seat_hz * TAU) * 0.7 + noise * 0.22) * exp(-st * 28.0)
-		samples[i] = click * 0.85 + scrape + seat * (0.95 if seating else 0.0)
 	return _wav(samples, false)
 
 

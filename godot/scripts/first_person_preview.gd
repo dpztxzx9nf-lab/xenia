@@ -238,15 +238,15 @@ func _support_hand() -> ReloadMotion.Grip:
 
 ## Bring the gun up and roll it so the player can see the magazine, port or breech being worked.
 func _lift_to_reload(phase: float, delta: float) -> void:
-	var goal := WeaponHandling.reload_weight(phase)
+	var goal := WeaponHandling.reload_weight(phase, _model.reload_seconds())
 	_resting = lerpf(_resting, goal, 1.0 - exp(-_settle_rate * delta))
 	view_roll = lerpf(view_roll, (_last_up[1].x * 0.35 - _last_up[1].y) * VIEW_LEAN * goal, 1.0 - exp(-14.0 * delta))
 	if _resting < 0.001:
 		_swing = [Vector3.ZERO, Vector3.ZERO]
-		_last_up = ReloadMotion.held_up(WeaponHandling.plan(_kind, _model.dry), maxf(0.0, phase))
+		_last_up = ReloadMotion.held_up(_model.plan(), maxf(0.0, phase))
 		return
 	if phase >= 0.0:
-		var goal_up := ReloadMotion.held_up(WeaponHandling.plan(_kind, _model.dry), phase)
+		var goal_up := ReloadMotion.held_up(_model.plan(), phase)
 		# It has weight: it trails the hand that turns it, runs on a little and settles.
 		var steps := ceili(delta * 240.0)
 		for i in steps:
@@ -320,7 +320,7 @@ func _tick_feel(phase: float, delta: float) -> void:
 	while _kicks.size() > SHOTS_FELT:
 		_kicks.pop_front()
 	if phase >= 0.0 and phase > _phase_seen:
-		for cue: Array in WeaponHandling.plan(_kind, _model.dry)["cues"]:
+		for cue: Array in _model.plan()["cues"]:
 			if float(cue[0]) > _phase_seen and float(cue[0]) <= phase:
 				_strike(String(cue[1]))
 	if phase >= 0.0:
@@ -516,7 +516,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		# The gun goes the same way as the view does.
 		var side := float(player.get("shot_side"))
 		_kicks.append(Vector2(-delta, (-1.0 if side < 0.0 else 1.0) * lerpf(0.45, 1.0, absf(side))))
-	var empty: bool = int(player.call("_mag")) <= 0
+	var empty: bool = player.gun_empty()
+	_model.rounds = player.reload_rounds()
 	_model.dry = empty
 	_model.loaded = not empty
 	var sawing: bool = _kind == "chainsaw" and bool(player.humanoid.get("_saw_running"))
@@ -607,7 +608,7 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 	var left_fingers := support.fingers
 	var filled := float(player.call("_mag")) / maxf(1.0, full)
 	if reload_phase >= 0.0:
-		_worked = ReloadMotion.at(_kind, _model.dry, reload_phase, support, firing, _model.part_places())
+		_worked = ReloadMotion.at(_model.plan(), reload_phase, support, firing, _model.part_places())
 		_model.hold_load(_worked)
 		if _worked.fresh:
 			filled = 1.0  # The one that comes up during a reload is full.

@@ -77,15 +77,15 @@ func _check_weapons() -> void:
 	var first: AudioStream = gun._take("shot", "rifle")
 	var second: AudioStream = gun._take("shot", "rifle")
 	ok("rifle takes rotate so automatic fire is not one frozen clip", first != second)
-	var mag_out: AudioStreamWAV = gun.reload_clip("reload_mag_out")
-	var mag_in: AudioStreamWAV = gun.reload_clip("reload_mag_in")
+	var mag_out: AudioStreamWAV = gun.part_clip("m4", "mag_out_poly")
+	var mag_in: AudioStreamWAV = gun.part_clip("m4", "mag_in_poly")
 	ok("reload click and mag-seat cues exist", mag_out != null and mag_in != null and mag_out.data != mag_in.data)
 	ok("mag seat carries more low body than the mag-out click", _low(mag_in) > _low(mag_out), [_low(mag_in), _low(mag_out)])
 	gun.play_shot("glock")
 	gun.play_shot("m4", true)
 	gun.follow_reload("m4", 0.0, 1.0, true)
 	gun.play_dry()
-	ok("playing shots and reloads in headless raises no missing stream", gun._clip("reload_mag_in") != null)
+	ok("playing shots and reloads in headless raises no missing stream", gun.part_clip("m4", "dry") != null)
 
 
 func _check_acoustics() -> void:

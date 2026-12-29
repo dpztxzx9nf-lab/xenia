@@ -7,6 +7,7 @@ class_name DevMode
 const OWNER := "kneczi"
 const STARTER := "glock"
 const SAVE_PATH := "user://world_loadout.cfg"
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const DROP_ORDER: Array[String] = [
 	"combat_knife", "mpx", "m4", "mossberg", "deagle", "ak", "uzi", "scar",
 	"mac1014", "revolver", "svch", "rattler", "bolt", "lmg_tan", "sawed_off",
@@ -15,6 +16,7 @@ const DROP_ORDER: Array[String] = [
 ]
 
 static var _looted: Array[String] = []
+static var _tiers: Dictionary[String, int] = {}  # How good each gun is, where it is better than common.
 static var _loaded := false
 static var _world: Node = null
 static var _badge: Label = null
@@ -53,6 +55,7 @@ static func load_saved() -> void:
 		return
 	_loaded = true
 	_looted.clear()
+	_tiers.clear()
 	var file := ConfigFile.new()
 	if file.load(SAVE_PATH) != OK:
 		return
@@ -60,11 +63,18 @@ static func load_saved() -> void:
 		var gun := Weapons.resolve(String(kind))
 		if gun != "" and gun != STARTER and gun in Weapons.ORDER and gun not in _looted:
 			_looted.append(gun)
+	var tiers: Variant = file.get_value("loadout", "tiers", {})
+	if tiers is Dictionary:
+		for kind: Variant in tiers:
+			var gun := Weapons.resolve(String(kind))
+			if (gun in _looted or gun == STARTER) and tiers[kind] is int and tiers[kind] > 0:
+				_tiers[gun] = Rarity.clamp_tier(tiers[kind])
 
 
 static func save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("loadout", "looted", PackedStringArray(_looted))
+	file.set_value("loadout", "tiers", _tiers)
 	if file.save(SAVE_PATH) != OK:
 		push_warning("Could not save the open world loadout")
 
@@ -96,7 +106,26 @@ static func forget(kind: String) -> void:
 	if kind == "" or kind not in _looted:
 		return
 	_looted.erase(kind)
+	_tiers.erase(kind)
 	save()
+
+
+## How good a carried gun is, so that it still is after the game was closed.
+static func remember_tier(kind: String, tier: int) -> void:
+	load_saved()
+	kind = Weapons.resolve(kind)
+	if kind != STARTER and kind not in _looted or int(_tiers.get(kind, 0)) == tier:
+		return
+	if tier > 0:
+		_tiers[kind] = tier
+	else:
+		_tiers.erase(kind)
+	save()
+
+
+static func tier_of(kind: String) -> int:
+	load_saved()
+	return int(_tiers.get(Weapons.resolve(kind), 0))
 
 
 static func give_weapon(player: Node, kind: String) -> void:
@@ -133,6 +162,9 @@ static func apply_player(player: Node) -> void:
 	player.collect_weapons = true
 	var held := String(player.weapon)
 	player.owned_weapons.assign(carried())
+	for kind: String in player.owned_weapons:
+		if not player.loot_rarity.has(kind) and tier_of(kind) > 0:
+			player.loot_rarity[kind] = tier_of(kind)
 	if enabled():
 		_top_up(player)
 	if held != "" and player.has_weapon(held):

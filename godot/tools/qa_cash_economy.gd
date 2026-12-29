@@ -78,7 +78,7 @@ func _rules() -> void:
 	var legacy := Wallet.new()
 	legacy.boot_rules()
 	legacy.load_state({"scrap": 44, "bounties": [], "rotate": 0})
-	ok("an old Scrap-only save still loads", legacy.scrap == 44 and legacy.cash == 0, [legacy.scrap, legacy.cash])
+	ok("an old Scrap-only save still loads", legacy.banked_scrap == 44 and legacy.scrap == 0 and legacy.cash == 0, [legacy.banked_scrap, legacy.scrap, legacy.cash])
 	shop.free()
 	other.free()
 	legacy.free()

@@ -303,7 +303,7 @@ func _count(piece: String) -> int:
 
 func scrap() -> int:
 	var purse: Variant = _world.get("trading")
-	return int(purse.scrap) if is_instance_valid(purse) else 0
+	return purse.within_reach().y if is_instance_valid(purse) else 0
 
 
 ## Put down what is in hand where its outline is, and pay for it.

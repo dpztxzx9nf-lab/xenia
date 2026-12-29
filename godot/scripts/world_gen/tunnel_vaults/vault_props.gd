@@ -1,6 +1,6 @@
 extends Node3D
-## What a player can use in the vault hub besides its pods: the wall switches for the lights, a
-## rack of starter weapons, lockers and toolboxes to search, and the map boards. vault_sites.gd
+## What a player can use in the vault hub besides its pods: the bank, the wall switches for the
+## lights, a rack of starter weapons, lockers and toolboxes to search, and the map boards. vault_sites.gd
 ## says where they are and vault_build.gd makes the steel round them.
 ##
 ## Each player's own game keeps its own, as with every locker and crate elsewhere. The lockers and
@@ -13,6 +13,7 @@ const Kit := preload("res://scripts/map_kit.gd")
 const Display := preload("res://scripts/weapon_display.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Break := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 
 const REACH := 1.75
@@ -23,6 +24,9 @@ const RESTOCK_CLEAR := 12.0  # Nobody sees a gun come back.
 const AMBER := Color("FFB347")
 const LIT := Color("7CE08A")
 const OFF := Color("E2553F")
+
+var account := Vector2i.ZERO  # What is in the bank, and what the player has on them.
+var carried := Vector2i.ZERO
 
 signal used(cue: String, at: Vector3)  # In this node's space.
 signal said(words: String, tint: Color)
@@ -135,6 +139,8 @@ func best(here: Vector3, ahead: Vector3) -> Array:
 		found = [{}, INF]
 	for row in levers:
 		_weigh(found, row, row["at"], REACH, here, ahead)
+	var bank := Sites.stood(Sites.BANK, Sites.BANK_YAW)
+	_weigh(found, {"bank": true}, bank * Vector3(clampf((bank.affine_inverse() * here).x, -1.2, 1.4), 0, 0.2), BOARD_REACH, here, ahead)
 	for row in Sites.BOARDS:
 		var frame := Sites.stood(row[0], row[1])
 		var over := frame.affine_inverse() * here
@@ -158,6 +164,13 @@ static func _weigh(found: Array, row: Dictionary, at: Vector3, reach: float, her
 func words_for(row: Dictionary, player: CharacterBody3D) -> Array:
 	if row.has("board"):
 		return ["Read the Map", AMBER, ""]
+	if row.has("bank"):
+		var held := "In your account: %s. " % MoneyKey.words(account)
+		if carried != Vector2i.ZERO:
+			return ["Put %s in the Bank" % MoneyKey.words(carried), AMBER, held + ("Hold to take some with you" if account != Vector2i.ZERO else "It is always safe here")]
+		if account != Vector2i.ZERO:
+			return ["Hold to Take Money With You", AMBER, held + "What you carry drops if you die"]
+		return ["Bank", AMBER, "Bring Cash and Scrap here. What is on you drops if you die"]
 	if row.has("circuit"):
 		return ["%s: Switch %s" % [title_of(row["circuit"]), "Off" if lights.is_on(row["circuit"]) else "On"], AMBER, ""]
 	var kind: String = row["kind"]

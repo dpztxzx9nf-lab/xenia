@@ -194,7 +194,7 @@ func _cash() -> int:
 	if world == null:
 		return 0
 	var trading: Variant = world.get("trading")
-	return int(trading.cash) if trading != null else 0
+	return trading.within_reach().x if trading != null else 0
 
 
 func _try_unlock(id: String) -> void:

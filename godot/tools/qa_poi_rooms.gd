@@ -204,7 +204,7 @@ func _flood(room: Room, from: Vector3) -> Dictionary:
 			continue
 		seen[cell] = true
 		var at := from + Vector3(cell.x * STEP, 0, cell.y * STEP)
-		var reach := 30.0 if String(room.archetype).begins_with("city_") else 15.5
+		var reach := 30.0 if String(room.archetype).begins_with("city_") or room.archetype == &"maple_school" else 15.5
 		if absf(at.x) > reach or absf(at.z) > minf(reach, 18.0):
 			continue
 		ask.transform = room.global_transform * Transform3D(Basis.IDENTITY, at + Vector3.UP * 1.0)

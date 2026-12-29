@@ -1,7 +1,7 @@
 extends Node3D
 ## POI extraction beacons and the timed airlift loop.
 ##
-## Six grounded terminals stand at the major places. [E] calls an airlift: a flare,
+## Seven grounded terminals stand at the major places. [E] calls an airlift: a flare,
 ## a klaxon, a WorldStimuli pulse that draws zombies, and a 45–60 s hold inside the
 ## zone. Completing the hold banks carried loot, pays Extraction Survival XP and a
 ## rarity bonus, both multiplied by PublicWorldEvents.get_night_loot_bonus().
@@ -30,6 +30,7 @@ const SITES: Array[Array] = [
 	[&"yard", "Industrial Yard", &"kelp_bay_port", 30.2, 64.0, 90.0],
 	[&"harbor", "Kelp Bay Harbor", &"kelp_bay_port", 5.4, 12.6, 180.0],
 	[&"city", "Kelp Bay City", &"kelp_bay_city", 60.0, -24.0, 180.0],
+	[&"suburb", "Maple Heights", &"maple_heights", 40.0, 46.0, 180.0],
 ]
 
 enum Phase { IDLE, LIVE, PAUSED, COOL }

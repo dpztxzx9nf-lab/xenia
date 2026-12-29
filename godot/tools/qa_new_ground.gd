@@ -24,26 +24,31 @@ func _ready() -> void:
 
 ## Every place where a base could have stood, a step of 40 metres apart. Gives the new ones.
 func _all_over() -> Array[Vector3]:
-	var pad := Places.field().poi(&"kelp_bay_city")
 	var moved: Array[Vector3] = []
 	var bad: Array = []
 	var farthest := 0.0
-	for i in range(-14, 15):
-		for k in range(-14, 15):
-			var at := Vector3(pad["x"] + i * 40.0, 0, pad["z"] + k * 40.0)
-			at.y = Places.field().height_at(at.x, at.z)
-			var now := NewGround.fit(at, i * 0.4)
-			var to: Vector3 = now["at"]
-			var gap := Vector2(to.x - at.x, to.z - at.z).length()
-			if now["moved"]:
-				moved.append(to)
-				farthest = maxf(farthest, gap)
-			elif gap > 0.0:
-				bad.append(at)
-			if Vector2(to.x - pad["x"], to.z - pad["z"]).length() < 190.0 or absf(to.y - Places.height_at(to.x, to.z)) > 0.02:
-				bad.append(to)
-	ok("no base is left in the city, and all stand on the ground", bad.is_empty() and moved.size() > 60, [moved.size(), bad.slice(0, 5)])
-	ok("each goes no farther than it must", farthest < 330.0, farthest)
+	var spots: Array[Array] = []
+	for id in NewGround.PLACES:
+		for i in range(-14, 15):
+			for k in range(-14, 15):
+				spots.append([id, i, k])
+	for spot in spots:
+		var pad := Places.field().poi(spot[0])
+		var i: int = spot[1]
+		var at := Vector3(pad["x"] + i * 40.0, 0, pad["z"] + int(spot[2]) * 40.0)
+		at.y = Places.field().height_at(at.x, at.z)
+		var now := NewGround.fit(at, i * 0.4)
+		var to: Vector3 = now["at"]
+		var gap := Vector2(to.x - at.x, to.z - at.z).length()
+		if now["moved"]:
+			moved.append(to)
+			farthest = maxf(farthest, gap)
+		elif gap > 0.0:
+			bad.append(at)
+		if NewGround.PLACES.keys().any(func(id: StringName) -> bool: return Vector2(to.x - Places.field().poi(id)["x"], to.z - Places.field().poi(id)["z"]).length() < NewGround.PLACES[id] + 12.0) or absf(to.y - Places.height_at(to.x, to.z)) > 0.02:
+			bad.append(to)
+	ok("no base is left in a new place, and all stand on the ground", bad.is_empty() and moved.size() > 60, [moved.size(), bad.slice(0, 5)])
+	ok("each goes no farther than it must", farthest < 420.0, farthest)
 	var roads := Places.field().roads
 	var on_road := 0
 	for id in NewGround.ROADS:
@@ -104,6 +109,8 @@ func _loaded(moved: Array[Vector3]) -> void:
 	bases._at = beside
 	bases.save_state()
 	bases.load_state()
+	var by_homes := Vector3(Places.field().poi(&"maple_heights")["x"] - 214.0, 0.0, Places.field().poi(&"maple_heights")["z"] + 60.0)
+	ok("one from before the suburb but after the city is held against the suburb alone", NewGround.fit(by_homes, 0.0, 1)["moved"] and NewGround.fit(beside, 0.0, 1)["at"] == beside)
 	ok("a base built there since is not moved", bases._map_known == NewGround.NOW and bases._at.distance_to(beside) < 0.1, bases._map_known)
 	_book(was, bases.pack())
 	# What stands in the world and the WorldField does not know of.

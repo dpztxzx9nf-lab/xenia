@@ -12,7 +12,7 @@ const Coat := PoiMaterials.Coat
 const HALF_WIDE: Dictionary[StringName, float] = {
 	&"main_street": 5.4, &"camp": 5.4, &"timber_lodge": 5.4, &"fire_lookout": 3.7,
 	&"desert_rose_motel": 5.4, &"airfield": 5.4, &"kelp_bay_port": 5.2, &"lighthouse": 5.4,
-	&"kelp_bay_city": 5.4,
+	&"kelp_bay_city": 5.4, &"maple_heights": 4.6,
 }
 const BURY := 2.0
 
@@ -28,6 +28,7 @@ static func draw(b: PoiBuilder, id: StringName) -> void:
 		&"kelp_bay_port": _harbor(b)
 		&"lighthouse": _lighthouse(b)
 		&"kelp_bay_city": _city(b)
+		&"maple_heights": _maple(b)
 	for x: float in [-2.2, 2.2]:
 		_spotlight(b, x, 3.0)
 
@@ -272,6 +273,20 @@ static func _harbor(b: PoiBuilder) -> void:
 	# A channel buoy pulled up for paint.
 	var lean := Basis(Vector3.BACK, -0.2)
 	b.turned([Vector2(0.3, -0.5), Vector2(0.75, 0.1), Vector2(0.75, 0.6), Vector2(0.42, 0.9), Vector2(0.34, 1.5), Vector2(0.28, 2.1), Vector2(0, 2.4)], 12, [P.RED, P.RED, P.WHITE, P.WHITE, P.RED, P.CHARCOAL], Vector3(3.7, 0.1, 1.5), lean)
+
+
+## A brick wall with a white board on it, as a developer would put up at the gate.
+static func _maple(b: PoiBuilder) -> void:
+	b.hull(PoiBuilder.corners_of(Rect2(-4.6, -0.5, 9.2, 1.0), -BURY, Rect2(-4.6, -0.5, 9.2, 1.0), 2.1), P.BRICK, false)
+	b.box(Vector3(0, 2.18, 0), Vector3(9.5, 0.18, 1.2), P.STONE_LIGHT)
+	for side: float in [-1.0, 1.0]:
+		b.box(Vector3(side * 4.4, 1.4, 0), Vector3(1.1, 2.8, 1.3), P.BRICK_DARK)
+		b.box(Vector3(side * 4.4, 2.88, 0), Vector3(1.4, 0.2, 1.6), P.STONE_LIGHT)
+	b.push(0, 0, 0.42)
+	_board(b, 7.2, 0.7, 3.5, P.WHITE, P.GREEN)
+	_line(b, "MAPLE HEIGHTS", 2.45, 0.2, 0.8, 6.6, P.GREEN, true)
+	_line(b, "A PLACE TO COME HOME TO", 1.45, 0.2, 0.34, 6.4, P.NAVY)
+	b.pop()
 
 
 ## Its own skyline over dressed stone.

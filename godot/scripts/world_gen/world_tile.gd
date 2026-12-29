@@ -24,6 +24,8 @@ const DESERT_SAND := Color("dd8449")
 const DESERT_PALE := Color("e09358")
 const COAST_GRASS := Color("8fb04a")
 const GRAVEL := Color("b39f7c")
+## Places that stand among lawns, where the others stand on trodden gravel.
+const LAWNS: Array[StringName] = [&"maple_heights"]
 ## Trees stay this far from bare land, for their branches.
 const TREE_ROOM := 3.2
 ## The root of what is never shown in full. See world_foliage.gdshader.
@@ -338,7 +340,10 @@ static func _soil_tint(field: WorldField, wx: float, wz: float, h: float, steep:
 		var dz: float = wz - pad["z"]
 		var inner: float = pad["inner"]
 		if absf(dx) < inner and absf(dz) < inner:
-			tint = tint.lerp(GRAVEL, 0.85 * (1.0 - smoothstep(inner * 0.62, inner * 0.72, sqrt(dx * dx + dz * dz))))
+			if pad["id"] in LAWNS:
+				tint = tint.lerp(GRASS.lerp(GRASS_LUSH, 0.5 + patch * 0.5), 1.0 - smoothstep(inner * 0.86, inner, sqrt(dx * dx + dz * dz)))
+			else:
+				tint = tint.lerp(GRAVEL, 0.85 * (1.0 - smoothstep(inner * 0.62, inner * 0.72, sqrt(dx * dx + dz * dz))))
 	tint.a = 1.0
 	return tint
 

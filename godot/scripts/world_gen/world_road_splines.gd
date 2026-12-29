@@ -69,6 +69,13 @@ func build(field: WorldField) -> void:
 		var shore := _join(field, &"shore_turn", &"coast_highway", 50)
 		_lay(field, &"city_coast_road", Kind.HIGHWAY, &"kelp_bay_city", &"shore_turn", _spline([
 			city, city + Vector2(0, 100), city + Vector2(0, 200), Vector2(948, 3000), shore + Vector2(8, -160), shore]))
+	var homes := Vector2(field.poi(&"maple_heights").get("x", 0.0), field.poi(&"maple_heights").get("z", 0.0))
+	if homes != Vector2.ZERO:
+		_lay(field, &"maple_avenue", Kind.HIGHWAY, &"kelp_bay_city", &"maple_heights", _spline([
+			city, city - Vector2(0, 100), city - Vector2(0, 200), homes + Vector2(85, 400), homes + Vector2(70, 260), homes + Vector2(58, 170), homes + Vector2(40, 95), homes + Vector2(18, 38), homes]))
+		var fork := _join(field, &"maple_turn", &"bay_highway", 233)
+		_lay(field, &"maple_road", Kind.HIGHWAY, &"maple_heights", &"maple_turn", _spline([
+			homes, homes + Vector2(-26, -30), homes + Vector2(-70, -54), homes + Vector2(-130, -66), homes + Vector2(-210, -62), homes + Vector2(-330, -40), fork + Vector2(150, -20), fork]))
 	_index(field)
 
 

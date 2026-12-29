@@ -23,6 +23,7 @@ const SITES: Array[Array] = [
 ## Places that came later. They are numbered after the checkpoints, which keep theirs.
 const LATER: Array[Array] = [
 	[&"kelp_bay_city", -56.0, -32.0, 0.0],  # The hospital's forecourt.
+	[&"maple_heights", -49.2, 4.5, 150.0],  # The lawn before the school.
 ]
 
 

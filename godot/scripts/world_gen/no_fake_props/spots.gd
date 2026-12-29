@@ -57,6 +57,35 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"city_cafe": [&"kelp_bay_city", -107.0, 67.5, 90.0],
 	&"city_diner": [&"kelp_bay_city", -60.0, 106.0, 180.0],
 	&"city_gas": [&"kelp_bay_city", 29.0, 109.0, 180.0],
+	&"maple_1": [&"maple_heights", 93.4, 123.0, 28.0],
+	&"maple_2": [&"maple_heights", 120.7, 88.5, 78.0],
+	&"maple_3": [&"maple_heights", 123.7, 61.4, 87.0],
+	&"maple_4": [&"maple_heights", 124.0, 33.2, 93.0],
+	&"maple_5": [&"maple_heights", 120.5, 2.4, 102.0],
+	&"maple_6": [&"maple_heights", 104.8, -39.3, 119.0],
+	&"maple_7": [&"maple_heights", 87.6, -60.8, 139.0],
+	&"maple_8": [&"maple_heights", 63.8, -76.5, 156.0],
+	&"maple_9": [&"maple_heights", 112.9, 154.5, -152.0],
+	&"maple_10": [&"maple_heights", 146.2, 123.5, -119.0],
+	&"maple_11": [&"maple_heights", 156.8, 91.2, -100.0],
+	&"maple_12": [&"maple_heights", 159.8, 61.3, -93.0],
+	&"maple_13": [&"maple_heights", 159.9, 31.6, -87.0],
+	&"maple_14": [&"maple_heights", 156.9, 1.4, -80.0],
+	&"maple_15": [&"maple_heights", 127.0, -70.2, -53.0],
+	&"maple_16": [&"maple_heights", 76.5, -110.2, -24.0],
+	&"maple_17": [&"maple_heights", 41.9, -119.1, -5.0],
+	&"maple_18": [&"maple_heights", -15.8, 148.2, -178.0],
+	&"maple_19": [&"maple_heights", -46.9, 147.0, 172.0],
+	&"maple_20": [&"maple_heights", -75.5, 141.9, 169.0],
+	&"maple_21": [&"maple_heights", -15.3, 112.2, 2.0],
+	&"maple_22": [&"maple_heights", -42.1, 111.3, -8.0],
+	&"maple_23": [&"maple_heights", 141.7, -104.2, -103.0],
+	&"maple_24": [&"maple_heights", 105.6, -118.2, 85.0],
+	&"maple_school": [&"maple_heights", -72.0, 34.0, 150.0],
+	&"maple_shops": [&"maple_heights", 6.0, 179.0, 90.0],
+	&"maple_market": [&"maple_heights", 6.0, 193.8, 90.0],
+	&"maple_drugs": [&"maple_heights", 6.0, 179.0, 90.0],
+	&"maple_video": [&"maple_heights", 6.0, 164.2, 90.0],
 	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
@@ -102,6 +131,12 @@ const CONTAINERS: Array[Array] = [
 	[&"city", DUMPSTER, 66.0, 123.4, 0.0, 0.2, RED],
 	[&"city_diner", TOOLBOX, -2.6, -1.2, 0.0, 0.9, GREY],
 	[&"city_gas", LOCKER, 6.6, -13.92, 0.0, 0.1, RED],
+	[&"maple_shops", DUMPSTER, -10.0, -9.4, 180.0, 0.1, RED],
+	[&"maple_shops", DUMPSTER, 11.0, -9.4, 180.0, 0.1, RED],
+	[&"maple_school", DUMPSTER, 13.0, -15.0, 180.0, 0.1, RED],
+	[&"maple_5", TOOLBOX, 1.7, -1.9, 90.0, 0.9, GREY],
+	[&"maple_11", TOOLBOX, 1.7, -1.9, 90.0, 0.9, RED],
+	[&"maple_19", TOOLBOX, 1.7, -1.9, 90.0, 0.9, RED],
 ]
 
 ## The SimReady props of Main Town's gas station, its cottages and the farm:
@@ -152,6 +187,13 @@ const FENCES: Array[Array] = [
 	[&"fish_market", &"plank", WEATHERED, [[Vector2(-10.6, 3.6), Vector2(-10.6, -8.4), Vector2(3.8, -8.4)]]],
 	[&"port", &"plank", WEATHERED, [[Vector2(16.0, 97.0), Vector2(40.0, 97.0)]]],
 	[&"keeper", &"picket", CREAM, [[Vector2(-1.8, 10.8), Vector2(-9.6, 10.8), Vector2(-9.6, 1.2)], [Vector2(1.8, 10.8), Vector2(9.6, 10.8), Vector2(9.6, 1.2)]]],
+	[&"maple_3", &"plank", CREAM, [[Vector2(-8.2, -5.4), Vector2(-8.2, -13.6), Vector2(9.6, -13.6), Vector2(9.6, -5.4)]]],
+	[&"maple_4", &"plank", WEATHERED, [[Vector2(-10.8, -5.4), Vector2(-10.8, -13.6), Vector2(10.8, -13.6), Vector2(10.8, -5.4)]]],
+	[&"maple_12", &"plank", WEATHERED, [[Vector2(-10.8, -5.4), Vector2(-10.8, -13.6), Vector2(10.8, -13.6), Vector2(10.8, -5.4)]]],
+	[&"maple_13", &"plank", CREAM, [[Vector2(-8.2, -5.4), Vector2(-8.2, -13.6), Vector2(9.6, -13.6), Vector2(9.6, -5.4)]]],
+	[&"maple_14", &"plank", WEATHERED, [[Vector2(-10.8, -5.4), Vector2(-10.8, -13.6), Vector2(10.8, -13.6), Vector2(10.8, -5.4)]]],
+	[&"maple_18", &"plank", WEATHERED, [[Vector2(-10.8, -5.4), Vector2(-10.8, -13.6), Vector2(10.8, -13.6), Vector2(10.8, -5.4)]]],
+	[&"maple_20", &"plank", WEATHERED, [[Vector2(-8.2, -5.4), Vector2(-8.2, -13.6), Vector2(9.6, -13.6), Vector2(9.6, -5.4)]]],
 ]
 
 

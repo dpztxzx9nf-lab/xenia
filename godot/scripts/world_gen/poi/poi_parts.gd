@@ -28,7 +28,7 @@ static func wall_kind(tint: Color) -> int:
 
 ## Slate and red-brown tiles, or painted sheet metal.
 static func roof_kind(tint: Color) -> int:
-	if tint in [P.SLATE, P.BRICK, P.BRICK_DARK]:
+	if tint in [P.SLATE, P.SLATE_LIGHT, P.SHAKE, P.BRICK, P.BRICK_DARK]:
 		return Surface.Kind.SHINGLE
 	return PoiBuilder.GUESS if tint in [P.TIMBER, P.TIMBER_DARK, P.TIMBER_LIGHT] else Surface.Kind.METAL_ROOF
 

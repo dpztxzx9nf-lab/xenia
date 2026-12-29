@@ -57,7 +57,7 @@ func load_all(now: int) -> void:
 			continue
 		if ground < NewGround.NOW:
 			# The same answer that the owner's own game comes to.
-			row["at"] = WorldNet.pack_vec3(NewGround.fit(WorldNet.vec3(row["at"]), row["yaw"])["at"])
+			row["at"] = WorldNet.pack_vec3(NewGround.fit(WorldNet.vec3(row["at"]), row["yaw"], ground)["at"])
 			_changed = true
 		var entry := {"row": row, "seen": seen, "id": 0, "away": _clean_away(each.get("away"))}
 		rows[row["uid"]] = entry

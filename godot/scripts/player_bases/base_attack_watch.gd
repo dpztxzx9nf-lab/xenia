@@ -8,6 +8,7 @@ extends Node
 ## repaired for half of what it cost at most. They take nothing themselves, but a vault they have
 ## broken open is open to anybody.
 
+const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Attacks := preload("res://scripts/player_bases/base_attack.gd")
 const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
 const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")

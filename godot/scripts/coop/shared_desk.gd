@@ -233,17 +233,12 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				book.drop(rec["uid"])
 				_tell_all({"op": "ow_base", "do": "gone", "id": id}, rec)
 		"heard":
-<<<<<<< HEAD
-			if ClanPass.number(data.get("n")) and rec.get("uid", "") != "":
-				book.told(rec["uid"], int(data["n"]))
-		"rest":
-			_rest(rec, int(data["of"]) if ClanPass.number(data.get("of")) else 0)
-=======
 			if ClanPass.number(data.get("n")) and ClanPass.number(data.get("rev")) and rec.get("uid", "") != "":
 				book.told(rec["uid"], int(data["n"]), int(data["rev"]))
 				if not book.news_for(rec["uid"]).is_empty() and int(rec.get("tells", 0)) < TELLS:
 					_tell_news(rec)  # More has happened since.
->>>>>>> origin/main
+		"rest":
+			_rest(rec, int(data["of"]) if ClanPass.number(data.get("of")) else 0)
 		"strike":
 			raids.strike(rec, data)
 		"ask":

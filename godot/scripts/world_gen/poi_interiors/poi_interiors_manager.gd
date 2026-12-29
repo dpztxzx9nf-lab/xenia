@@ -8,6 +8,7 @@ extends Node3D
 ## overhead meets. Doors and glass of the kits belong to no_fake_props.gd, which also makes
 ## the noise and the splinters for the ones in here.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/poi_interiors/poi_interior_sites.gd")
 const Building := preload("res://scripts/world_gen/poi_interiors/multi_story_building.gd")
@@ -25,7 +26,6 @@ const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const PowerFeed := preload("res://scripts/world_gen/poi_power_feed.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
 
-const SEARCH_REACH := 2.1
 const STREAM_EVERY := 0.2
 const NEAR := 38.0  # The department store is 58 metres long. From the middle of a place: nothing in it is in reach from further off.
 ## What stands in an open shell of the kits is put away from this far off, and back once nearer than
@@ -110,8 +110,6 @@ func _ready() -> void:
 		for piece: GeometryInstance3D in room.find_children("*", "GeometryInstance3D", true, false):
 			if not room.barriers.any(func(board: Node3D) -> bool: return board.is_ancestor_of(piece)):
 				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if _no_fake:
-		_no_fake.rival = _rival
 	var gens: Variant = get_parent().get("poi_gens")
 	if gens:
 		_feed = gens.feed
@@ -416,80 +414,30 @@ func boxes() -> Array[Room.Box]:
 func _in_reach() -> Node3D:
 	if _player == null:
 		return null
-	var ahead := Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD
-	return _best(_player.global_position, ahead)[0]
-
-
-## For no_fake_props.gd, which is asked first and has doors right beside the switches in here.
-func _rival(at: Vector3, ahead: Vector3) -> float:
-	return _best(at, ahead)[1]
-
-
-## [thing, score]: what the key is for here, and how well it suits. Less is better.
-func _best(at: Vector3, ahead: Vector3) -> Array:
-	var best: Node3D = null
-	var best_score := INF
+	var at := _player.global_position
+	var look := Aim.new(_player)
 	for building: Building in _near_buildings.of(buildings, at):
 		if building.global_position.distance_to(at) > NEAR:
 			continue
 		for door in building.doors:
-			if door.state == Door.State.BROKEN or door.is_moving():
-				continue
-			var gap := door.gap_to(at)
-			if gap > Door.REACH or (door.state == Door.State.OPEN and door.is_under(at)):
-				continue
-			var score := gap - _facing(ahead, at, door.global_position)
-			if score < best_score:
-				best_score = score
-				best = door
+			if door.state != Door.State.BROKEN and not door.is_moving():
+				door.weigh(look)
 		if building.ladder:
-			var gap := building.ladder.gap_to(_player)
-			if gap < best_score:
-				best_score = gap
-				best = building.ladder
+			building.ladder.weigh(look, _player)
 	for room: Room in _near_rooms.of(rooms, at):
 		if room.global_position.distance_to(at) > NEAR:
 			continue
 		for box in room.boxes:
-			if box.looted or absf(box.global_position.y - at.y) > 1.8:
-				continue
-			var gap := _flat_gap(box.global_position, at)
-			var score := gap - _facing(ahead, at, box.global_position)
-			if gap < SEARCH_REACH and score < best_score and _in_sight(room.global_transform * box.mouth(), box):
-				best_score = score
-				best = box
+			if not box.looted:
+				look.thing(box, box)
 		for circuit in room.circuits:
 			for switch in circuit.switches:
-				if absf(switch.global_position.y - at.y - 1.2) > 1.2:
-					continue
-				var gap := _flat_gap(switch.global_position, at)
-				var score := gap - _facing(ahead, at, switch.global_position)
-				if gap < Switch.REACH and score < best_score and _in_sight(switch.global_transform * Vector3(0, 0, 0.12)):
-					best_score = score
-					best = switch
+				look.thing(switch, switch)
 	if drains:
 		var drain := drains.nearest(at)
 		if drain:
-			var score := _flat_gap(drain.global_position, at) - _facing(ahead, at, drain.global_position)
-			if score < best_score:
-				best_score = score
-				best = drain
-	return [best, best_score]
-
-
-static func _flat_gap(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
-
-
-## Not through a wall. People in the way do not hide it.
-func _in_sight(spot: Vector3, but: CollisionObject3D = null) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(_player.global_position + Vector3.UP * 1.5, spot, 1)
-	var skip: Array[RID] = [_player.get_rid()]
-	if but:
-		skip.append(but.get_rid())
-	ray.exclude = skip
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	return hit.is_empty() or hit["collider"] is not StaticBody3D
+			look.thing(drain, drain)
+	return look.take()
 
 
 ## Open it for good and hand over what is in it. False if it was empty.
@@ -517,12 +465,7 @@ func _on_pane_shattered(pane: StaticBody3D, at: Vector3, way: Vector3) -> void:
 		WorldStimuli.crash(at, 38.0, pane)
 
 
-static func _facing(ahead: Vector3, from: Vector3, to: Vector3) -> float:
-	var way := (to - from).slide(Vector3.UP)
-	return ahead.dot(way.normalized()) if way.length() > 0.1 else 0.0
-
-
 static func _jump_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("jump", Settings.values)
 	return Settings.binding_label("jump", Settings.values)

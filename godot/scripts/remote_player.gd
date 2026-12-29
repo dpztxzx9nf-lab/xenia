@@ -9,6 +9,8 @@ const TAG_CREAM := Color("FFF4D6")
 const TAG_WELL := Color("8FD98B")
 const TAG_AMBER := Color("FFBA73")
 const TAG_CORAL := Color("FF7A66")
+const TAG_SIZE := 0.0036  # Metres to a pixel of the name.
+const TAG_NEAR := 9.0  # From here on in the name and the bar no longer grow on the screen.
 const BAR_WIDE := 0.92
 const BAR_TALL := 0.042
 
@@ -18,6 +20,7 @@ var _hp_back: MeshInstance3D
 var _hp_fill: MeshInstance3D
 var _health := 100.0
 var _tag_fade := 1.0
+var _tag_scale := 1.0
 var _buf: Array[Dictionary] = []
 var _weapon := ""
 var _look := {}
@@ -82,7 +85,7 @@ func _ready() -> void:
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.font_size = 58
-	label.pixel_size = 0.0036
+	label.pixel_size = TAG_SIZE
 	label.modulate = TAG_CREAM
 	label.outline_size = 10
 	label.outline_modulate = Color(0.07, 0.08, 0.11, 0.92)
@@ -154,6 +157,9 @@ func refresh_tag() -> void:
 	label.modulate.a = fade
 	label.visible = fade > 0.02
 	_tag_fade = fade
+	_tag_scale = clampf(gap / TAG_NEAR, 0.12, 1.0)
+	label.pixel_size = TAG_SIZE * _tag_scale
+	label.position.y = 2.02 + 0.16 * _tag_scale
 	set_health(health_now())
 	var hurt := _health < 99.4
 	_hp_back.visible = hurt and fade > 0.02
@@ -186,8 +192,10 @@ func _paint_health() -> void:
 	var ratio := clampf(_health / 100.0, 0.0, 1.0)
 	# In the mesh, because a billboard turns to the eye and leaves out the scale of its node.
 	var bar := _hp_fill.mesh as QuadMesh
-	bar.size.x = BAR_WIDE * maxf(ratio, 0.04)
-	bar.center_offset.x = (bar.size.x - BAR_WIDE) * 0.5
+	var whole := BAR_WIDE * _tag_scale
+	(_hp_back.mesh as QuadMesh).size = Vector2(whole, BAR_TALL * _tag_scale)
+	bar.size = Vector2(whole * maxf(ratio, 0.04), BAR_TALL * _tag_scale)
+	bar.center_offset.x = (bar.size.x - whole) * 0.5
 	var tint := TAG_WELL if ratio > 0.5 else (TAG_AMBER if ratio > 0.25 else TAG_CORAL)
 	_fade_bar(_hp_fill, Color(tint, _tag_fade))
 

@@ -19,6 +19,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 
 const CORE_COST_CASH := 0
@@ -260,6 +261,8 @@ func valid_surface(spot: Vector3) -> Dictionary:
 		return {"ok": false, "why": "Too close to a roadside place or the railway"}
 	if Stations.stairs_near(local, STATION_CLEAR) >= 0:
 		return {"ok": false, "why": "Too close to a pod station"}
+	if Drains.way_near(local, NewGround.CORNER) >= 0:
+		return {"ok": false, "why": "Too close to a way underground"}
 	if _planted and not placing and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
 		return {"ok": false, "why": "A compound already stands here"}
 	for guest: Guest in guests.values():
@@ -784,7 +787,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if builder and builder.ui_open():
 		prompt.offer("", "")
 		# On a controller the interact button is also "up", which moves through the list.
-		if pressed and Input.get_connected_joypads().is_empty() and not builder.typing():
+		if pressed and not Controller.in_hand() and not builder.typing():
 			builder.close()
 		return
 	if overlay and overlay.has_method("is_open") and overlay.is_open():
@@ -801,13 +804,18 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		# Before all else, so that a base can also move by a few steps from inside its own walls.
 		_tick_placing(here, key, pressed)
 		return
-	if _planted and _tick_base(self, here, key, pressed):
-		return
-	for guest: Guest in guests.values():
-		if guest._planted and here.distance_to(guest._at) < Rules.REACH and _tick_base(guest, here, key, pressed):
-			return
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
+	var look := Aim.new(_player)
+	if _planted:
+		weigh(look, can_build())
+	for guest: Guest in guests.values():
+		if guest._planted and here.distance_to(guest._at) < Rules.REACH:
+			guest.weigh(look, guest.can_build())
+	if look.best != null:
+		var found: Array = look.take()
+		_offer_part(found[2], found[0], found[1], key, pressed)
+		return
 	if placing:
 		_tick_placing(here, key, pressed)
 		return
@@ -817,7 +825,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 	var check := _can_place(here)
-	var cancel := "%s  Cancel" % ("Esc" if Input.get_connected_joypads().is_empty() else Settings.pad_binding_label("pad_back", Settings.values))
+	var cancel := "%s  Cancel" % ("Esc" if not Controller.in_hand() else Settings.pad_binding_label("pad_back", Settings.values))
 	if not bool(check["ok"]):
 		_held = -1.0
 		prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
@@ -830,78 +838,63 @@ func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 			prompt.toast(last_error, UiKit.BAD)
 
 
-## True if something in this base wants the key: the player's own, or a guest's.
-func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
-	var mine := base == self
-	var allowed: bool = base.can_build()
-	if here.distance_to(base._at) <= Catalog.CORE_REACH:
-		if allowed:
-			prompt.offer(key, "Open Base Builder")
+## What the key does with one thing in a base: the player's own, or a guest's. See weigh().
+func _offer_part(base: Node3D, what: String, which: Variant, key: String, pressed: bool) -> void:
+	match what:
+		"core":
+			_offer_core(base, key, pressed)
+		"repair":
+			_offer_repair(base, which, key, pressed)
+		"home":
+			_offer_home(base, which, key, pressed)
+		"station":
+			if base.can_build():
+				_offer_station(base, String(base.bay_of(which)["kind"]), key, pressed, which)
+			else:
+				_offer_loot(base, key, pressed)
+		"bay":
+			prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if which >= Catalog.RING else "A workshop or a turret")
 			if pressed:
-				builder.show_builder(base)
+				builder.show_builder(base, which)
 				prompt.offer("", "")
-		elif mine or base.clan_tag == "" or not base.shared or base.is_absent():
-			prompt.offer(key, "Compound held by %s" % base.owner_id)
-		else:
-			prompt.offer(key, "Ask %s to Join [%s]" % [base.owner_id, base.clan_tag])
+		"gate":
+			prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
 			if pressed:
-				ask(base.peer, "join", {})
-				prompt.toast("Asked %s. They can let you in at a Base Core" % base.owner_id, AMBER)
-		return true
-	if not mine and not allowed:
-		return _offer_loot(base, here, key, pressed)
-	if _offer_repair(base, here, key, pressed):
-		return true
-	var use: String = base._home_use_near(here)
-	if use != "":
-		_offer_home(base, use, key, pressed)
-		return true
-	var used: int = base._station_near(here)
-	if used >= 0:
-		_offer_station(base, String(base.bay_of(used)["kind"]), key, pressed, used)
-		return true
-	var free: int = base._free_bay_near(here)
-	if free >= 0:
-		prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if free >= Catalog.RING else "A workshop or a turret")
+				base.toggle_gate()
+
+
+func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
+	if base.can_build():
+		prompt.offer(key, "Open Base Builder")
 		if pressed:
-			builder.show_builder(base, free)
+			builder.show_builder(base)
 			prompt.offer("", "")
-		return true
-	if base.walls_tier > 0 and base._near_gate(here):
-		prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
+	elif base == self or base.clan_tag == "" or not base.shared or base.is_absent():
+		prompt.offer(key, "Compound held by %s" % base.owner_id)
+	else:
+		prompt.offer(key, "Ask %s to Join [%s]" % [base.owner_id, base.clan_tag])
 		if pressed:
-			base.toggle_gate()
-		return true
-	return false
+			ask(base.peer, "join", {})
+			prompt.toast("Asked %s. They can let you in at a Base Core" % base.owner_id, AMBER)
 
 
 ## Somebody else's vault, broken open: what fell out is anybody's.
-func _offer_loot(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
-	var at: int = base._station_near(here)
-	if at < 0 or String(base.bay_of(at)["kind"]) != "vault":
-		return false
+func _offer_loot(base: Node3D, key: String, pressed: bool) -> void:
 	if base.works("vault") or base.loose == Vector2i.ZERO:
 		prompt.say("%s's Vault" % base.owner_id, LootHud.GOLD, "Break it open to get at what is inside" if base.works("vault") else "Nothing left here")
-		return true
+		return
 	prompt.offer(key, "Hold to Take $%d and %d Scrap" % [base.loose.x, base.loose.y], LootHud.GOLD, "From %s's vault" % base.owner_id)
 	if _hold(pressed) == &"held":
 		base.loot()
-	return true
 
 
-## True at something broken, or at a wall that has taken a beating.
-func _offer_repair(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
-	var part: String = base._worn_near(here)
-	if part == "":
-		return false
+## Something broken, or a wall that has taken a beating.
+func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> void:
 	var title: String = base.part_title(part)
-	# The gate still opens and shuts while it is only battered.
-	if part == "w%d" % Catalog.GATE and base.stage_of(part) < 2 and base._near_gate(here):
-		return false
 	if watch.crowded(base.part_spot(part)):
 		_held = -1.0
 		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
-		return true
+		return
 	var price: Vector2i = base.mend_price(part)
 	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "$%d and %d scrap" % [price.x, price.y])
 	if _hold(pressed) == &"held":
@@ -910,7 +903,6 @@ func _offer_repair(base: Node3D, here: Vector3, key: String, pressed: bool) -> b
 			Sounds.play("hammer", _zone.to_global(base.part_spot(part)) + Vector3.UP)
 		else:
 			prompt.toast(base.last_error, BAD)
-	return true
 
 
 ## &"held" once the key has been down for long enough, &"tap" when it is let go before that.
@@ -976,12 +968,10 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				prompt.toast("Not while infected are this close", BAD)
 			elif _player.health >= _player.max_health:
 				prompt.toast("You are rested already", AMBER)
-			elif Net.using_dedicated:
-				# Health is the server's. It answers, and the next it tells of is the healed one.
-				_send({"do": "rest", "of": Net.local_id if base == self else int(base.peer)})
 			else:
-				_player.heal(_player.max_health * 4.0)
-				prompt.toast("Rested. You are at full health", GOOD)
+				if _world and _world.survival:
+					_world.survival.bleeding = false
+				_rest(base)
 		"stove":
 			if _world == null or _world.survival == null:
 				return
@@ -998,6 +988,15 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				_player.add_armor(_player.MAX_ARMOR)
 				Sounds.play("arm", _player.global_position + Vector3.UP)
 				prompt.toast("Fresh armor on", GOOD)
+
+
+func _rest(base: Node3D) -> void:
+	if Net.using_dedicated:
+		# Health is the server's. It answers, and the next it tells of is the healed one.
+		_send({"do": "rest", "of": Net.local_id if base == self else int(base.peer)})
+	else:
+		_player.heal(_player.max_health * 4.0)
+		prompt.toast("Rested. You are at full health", GOOD)
 
 
 func _spend_scrap(price: int) -> bool:
@@ -1100,7 +1099,7 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 		line = "Store %s" % MoneyKey.words(fits)
 	elif trade.cash + trade.scrap > 0:
 		line = "The Vault is Full"
-	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and fits != Vector2i.ZERO else "What you carry drops if you die"])
+	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and trade.cash + trade.scrap > 0 else "What you carry drops if you die"])
 	match _money_key.tick(pressed, get_process_delta_time()):
 		&"tap":
 			if fits != Vector2i.ZERO:
@@ -1253,7 +1252,7 @@ func _fire_turret(bay: int, zombies: Dictionary) -> void:
 		damage *= Watch.HIDE
 	if best.get("replica") == true:
 		# Somebody else runs this zombie, so it is told like any other hit.
-		var key := [best.arena_id, Zombie.Zone.BODY, 0]
+		var key := [best.arena_id, Zombie.Zone.BODY, 0, 0]
 		_world._pending_hits[key] = minf(float(_world._pending_hits.get(key, 0.0)) + damage, _world.MAX_HIT)
 	elif best.take_hit(damage, Zombie.Zone.BODY):
 		# The same steps as the world's own `_land_hit`, but nobody gets the credit.
@@ -1262,7 +1261,7 @@ func _fire_turret(bay: int, zombies: Dictionary) -> void:
 		_world._packs[pack]["left"] -= 1
 		_world._note_hotspot_clear(pack)
 		if not Net.peers.is_empty():
-			_world._deaths.append([best.arena_id, 0, Zombie.Zone.BODY, int(best.died_hard)])
+			_world._deaths.append([best.arena_id, 0, Zombie.Zone.BODY, best.death_word()])
 
 
 func _hold_bunk() -> void:

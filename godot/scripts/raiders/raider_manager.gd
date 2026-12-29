@@ -6,6 +6,7 @@ extends Node3D
 ## second. On the dedicated server the server runs the infected and everybody's health, and knows
 ## nothing of raiders, so there are none there.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
@@ -527,7 +528,7 @@ func hurt_infected(zombie: Zombie, amount: float, by: Npc) -> bool:
 	world._packs[pack]["left"] -= 1
 	world._note_hotspot_clear(pack)
 	if not Net.peers.is_empty():
-		world._deaths.append([id, 0, Zombie.Zone.BODY, int(zombie.died_hard)])
+		world._deaths.append([id, 0, Zombie.Zone.BODY, zombie.death_word()])
 		world._send_clock = minf(world._send_clock, 0.03)
 	return true
 
@@ -696,16 +697,11 @@ func leave_pack(raider: Npc) -> Loot:
 
 
 func pack_near() -> Loot:
-	var best: Loot = null
-	var best_gap := Loot.REACH
+	var look := Aim.new(player)
 	for pack: Variant in packs:
-		if not is_instance_valid(pack) or pack.gone:
-			continue
-		var gap: float = pack.global_position.distance_to(player.global_position)
-		if gap < best_gap:
-			best_gap = gap
-			best = pack
-	return best
+		if is_instance_valid(pack) and not pack.gone:
+			look.place(pack, pack.global_position + Vector3.UP * 0.12, 0.26, Aim.REACH, pack)
+	return look.take()
 
 
 ## Called by the world after everything else that wants the key.
@@ -792,7 +788,7 @@ func _on_bumped(body: Node3D, speed: float, buggy: Node3D, id: String) -> void:
 	if not body.replica:
 		body.velocity += (body.global_position - buggy.global_position).slide(Vector3.UP).normalized() * float(blow["knock"])
 	if _on_player_hit(body, amount, Zombie.Zone.BLAST):
-		player._mark_hit(Zombie.Zone.BODY, amount)
+		player._mark_hit(Zombie.Zone.BODY, amount, body.global_position + Vector3.UP * 1.2, body)
 
 
 # The net. Whoever runs the infected says where the raiders are and what they do.

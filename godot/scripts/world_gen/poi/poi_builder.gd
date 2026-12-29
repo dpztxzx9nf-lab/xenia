@@ -14,6 +14,8 @@ extends RefCounted
 ##   DETAIL   trim, rails, furniture and signs
 
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
+const Undergrounds := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Holes := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 
 enum Tier { SKYLINE, SHELL, DETAIL }
 
@@ -65,6 +67,39 @@ class Bin:
 		made[Mesh.ARRAY_VERTEX] = spots
 		made[Mesh.ARRAY_INDEX] = _throws
 		return made
+
+	## Cut what lies flat between two heights away over a hole, seen from above.
+	func open(hole: Rect2, low: float, high: float) -> void:
+		var kept := PackedInt32Array()
+		var marks := PackedInt32Array()
+		var touched := false
+		var ends := 0
+		for i in range(0, order.size(), 3):
+			while ends < unshaded.size() and i >= unshaded[ends]:
+				marks.append(kept.size())
+				ends += 1
+			var a := spots[order[i]]
+			var b := spots[order[i + 1]]
+			var c := spots[order[i + 2]]
+			if maxf(a.y, maxf(b.y, c.y)) > high or minf(a.y, minf(b.y, c.y)) < low or absf(normals[order[i]].y) < 0.5 \
+					or not Rect2(a.x, a.z, 0, 0).expand(Vector2(b.x, b.z)).expand(Vector2(c.x, c.z)).intersects(hole):
+				kept.append_array([order[i], order[i + 1], order[i + 2]])
+				continue
+			touched = true
+			for piece in Holes.cut([PackedVector3Array([a, b, c])], [hole]):
+				var first := spots.size()
+				for spot in piece:
+					spots.append(spot)
+					normals.append(normals[order[i]])
+					tints.append(tints[order[i]])
+				for k in range(1, piece.size() - 1):
+					kept.append_array([first, first + k, first + k + 1])
+		while ends < unshaded.size():
+			marks.append(kept.size())
+			ends += 1
+		if touched:
+			order = kept
+			unshaded = marks
 
 	func _sort_out() -> void:
 		if not _throws.is_empty():
@@ -164,11 +199,27 @@ var _paint := Color.WHITE  # The colour of the last shape drawn, which the next 
 
 ## Get every bin ready for its meshes. Meant for the worker thread that built it.
 func cut() -> void:
+	_open_ground()
 	for key in bins:
 		if not cuts.has(key) and not bins[key].order.is_empty():
 			var parts := bins[key].squares(SQUARE, SQUARED_FROM)
 			cuts[key] = parts.map(func(part: Bin) -> Array: return part.arrays())
 			shadows[key] = parts.map(func(part: Bin) -> Array: return part.shadow() if key % 4 == PoiMaterials.Coat.MATTE and key != LEAVES else [])
+
+
+## Paving and floors have an opening wherever a shaft or a cut leads down through them.
+func _open_ground() -> void:
+	if _field == null:
+		return
+	var here := Rect2(_pad_x, _pad_z, 0, 0).grow(260.0)
+	for way in Undergrounds.ways():
+		var hole: Rect2 = way["hole"]
+		if not here.intersects(hole):
+			continue
+		hole.position -= Vector2(_pad_x, _pad_z)
+		var level: float = way["street"].origin.y - _pad_y
+		for bin: Bin in bins.values():
+			bin.open(hole, level - 1.5, level + 0.3)
 
 
 func _init(field: WorldField, pad: Dictionary, what := EVERYTHING) -> void:

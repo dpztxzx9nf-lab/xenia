@@ -21,6 +21,7 @@ extends Node3D
 ## next WAVE_TIME seconds.
 signal grid_state_changed(substation_id: String, online: bool)
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Station := preload("res://scripts/fire_grid/town_substation.gd")
 const Meshes := preload("res://scripts/fire_grid/substation_mesh.gd")
 const Audio := preload("res://scripts/fire_grid/fire_grid_audio.gd")
@@ -522,11 +523,13 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	var station: Station = null
 	var what := ""
 	if free and _player:
+		var look := Aim.new(_player)
 		for each: Station in stations.values():
-			what = each.offer_at(_player.global_position)
-			if what != "":
-				station = each
-				break
+			each.weigh(look)
+		var found: Variant = look.take()
+		if found:
+			what = found[0]
+			station = found[1]
 	if station == null:
 		_hold = 0.0
 		hud.offer("", "")

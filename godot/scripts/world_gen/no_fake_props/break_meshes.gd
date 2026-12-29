@@ -15,6 +15,7 @@ const DUMPSTER := Vector3(1.9, 1.24, 1.1)
 const BRASS := Color("d9a02e")
 const DARK := Color("23272e")
 const SHELF := Color("4a525d")
+const WALNUT := Color("7c4f2f")
 
 static var _meshes: Dictionary[String, Mesh] = {}
 static var _wood: ShaderMaterial
@@ -331,6 +332,58 @@ static func _locker_door(kit: Kit, at: Vector3, side: float, tint: Color) -> voi
 	kit.box(at + Vector3(side * (wide - 0.075), tall * 0.5, 0.017), Vector3(0.075, 0.24, 0.012), tint.darkened(0.28))
 	kit.box(at + Vector3(side * (wide - 0.075), tall * 0.5, 0.032), Vector3(0.028, 0.17, 0.026), P.STEEL)
 	kit.box(at + Vector3(x, tall * 0.68, 0.017), Vector3(0.15, 0.07, 0.014), P.CREAM)
+
+
+## The same size and hinge as the locker, but made for a bedroom.
+static func wardrobe_body() -> Mesh:
+	return _make("wardrobe", func(kit: Kit) -> void:
+		var s := LOCKER
+		var dark := WALNUT.darkened(0.25)
+		kit.box(Vector3(0, s.y * 0.5, -s.z * 0.5 + 0.015), Vector3(s.x - 0.02, s.y - 0.1, 0.03), dark)
+		for x: float in [-s.x * 0.5 + 0.015, 0.0, s.x * 0.5 - 0.015]:
+			kit.box(Vector3(x, s.y * 0.5 + 0.03, -0.012), Vector3(0.03, s.y - 0.06, s.z - 0.024), WALNUT)
+		for y: float in [0.1, s.y - 0.03]:
+			kit.box(Vector3(0, y, -0.012), Vector3(s.x - 0.02, 0.04, s.z - 0.03), WALNUT)
+		# A turned top, a skirt and four feet.
+		kit.box(Vector3(0, s.y + 0.005, 0), Vector3(s.x + 0.07, 0.035, s.z + 0.04), WALNUT.lightened(0.1))
+		kit.box(Vector3(0, s.y - 0.025, 0), Vector3(s.x + 0.03, 0.03, s.z + 0.01), dark)
+		kit.box(Vector3(0, 0.075, s.z * 0.5 - 0.03), Vector3(s.x - 0.08, 0.05, 0.02), dark)
+		for x: float in [-1.0, 1.0]:
+			for z: float in [-1.0, 1.0]:
+				kit.tube(Vector3(x * (s.x * 0.5 - 0.05), 0, z * (s.z * 0.5 - 0.06)), Vector3(x * (s.x * 0.5 - 0.05), 0.1, z * (s.z * 0.5 - 0.06)), 0.022, dark, 10, 0.034)
+		# The open half: a shelf with a spare blanket, a rail, hangers and one coat.
+		var mid := -s.x * 0.25
+		kit.box(Vector3(mid, 1.56, -0.02), Vector3(s.x * 0.47, 0.025, s.z - 0.08), WALNUT.lightened(0.05))
+		for k in 3:
+			kit.box(Vector3(mid, 1.6 + k * 0.055, -0.03), Vector3(0.34, 0.05, 0.32), P.CREAM if k % 2 else P.RED, Basis.IDENTITY, 0.02)
+		kit.tube(Vector3(-s.x * 0.5 + 0.02, 1.47, 0), Vector3(0, 1.47, 0), 0.012, P.STEEL, 8)
+		for x: float in [-0.36, -0.28, -0.14]:
+			kit.tube(Vector3(x, 1.47, 0), Vector3(x, 1.42, 0), 0.006, P.STEEL, 6)
+			for way: float in [-1.0, 1.0]:
+				kit.tube(Vector3(x, 1.42, 0), Vector3(x, 1.35, way * 0.17), 0.009, WALNUT.lightened(0.2), 6)
+		kit.box(Vector3(-0.14, 0.98, 0), Vector3(0.09, 0.72, 0.32), P.NAVY, Basis.IDENTITY, 0.035)
+		for way: float in [-1.0, 1.0]:
+			kit.box(Vector3(-0.14, 1.04, way * 0.18), Vector3(0.08, 0.56, 0.08), P.NAVY.darkened(0.12), Basis(Vector3.RIGHT, way * -0.06), 0.03)
+		for x: float in [-0.35, -0.26]:
+			kit.box(Vector3(x, 0.155, 0.02), Vector3(0.075, 0.06, 0.25), P.CHARCOAL, Basis.IDENTITY, 0.025)
+		# The other door is swollen shut.
+		_wardrobe_door(kit, Vector3(s.x * 0.5 - 0.015, 0.08, s.z * 0.5 - 0.02), -1.0))
+
+
+static func wardrobe_door() -> Mesh:
+	return _make("wardrobe_door", func(kit: Kit) -> void: _wardrobe_door(kit, Vector3.ZERO, 1.0))
+
+
+## Hinged at `at`, reaching along +x or -x: a frame with two sunk panels and a brass knob.
+static func _wardrobe_door(kit: Kit, at: Vector3, side: float) -> void:
+	var wide := LOCKER.x * 0.5 - 0.02
+	var tall := LOCKER.y - 0.13
+	kit.box(at + Vector3(side * wide * 0.5, 0.03 + tall * 0.5, 0), Vector3(wide, tall - 0.04, 0.026), WALNUT.lightened(0.04))
+	for part: Array in [[0.33, 0.5], [0.8, 0.28]]:
+		kit.box(at + Vector3(side * wide * 0.5, tall * float(part[0]), 0.013), Vector3(wide - 0.12, tall * float(part[1]), 0.012), WALNUT.darkened(0.2))
+		kit.box(at + Vector3(side * wide * 0.5, tall * float(part[0]), 0.018), Vector3(wide - 0.17, tall * float(part[1]) - 0.05, 0.012), WALNUT.lightened(0.12), Basis.IDENTITY, 0.005)
+	kit.tube(at + Vector3(side * (wide - 0.035), tall * 0.55, 0.012), at + Vector3(side * (wide - 0.035), tall * 0.55, 0.04), 0.009, P.MUSTARD, 8)
+	kit.pillow(at + Vector3(side * (wide - 0.035), tall * 0.55, 0.05), Vector3.ONE * 0.042, P.MUSTARD)
 
 
 static func toolbox_body(tint: Color) -> Mesh:

@@ -13,7 +13,6 @@ enum Phase { IDLE, FLYOVER, DESCENT, LANDED, UNLOCKING, OPENED }
 
 const ALTITUDE := 168.0
 const FLY_SPAN := 420.0
-const REACH := 2.8
 const LURE_RADIUS := 110.0
 const SMOKE_RADIUS := 92.0
 const GLOW_RADIUS := 78.0
@@ -176,12 +175,8 @@ func crate_local() -> Vector3:
 	return site
 
 
-func near(spot: Vector3) -> bool:
-	if phase < Phase.LANDED:
-		return false
-	var here: Vector3 = _zone.to_local(spot) if _zone else spot
-	var at := crate_local()
-	return Vector2(here.x - at.x, here.z - at.z).length() <= REACH and absf(here.y - at.y) < 3.2
+func waits() -> bool:
+	return _crate != null and phase in [Phase.LANDED, Phase.UNLOCKING] and not opened
 
 
 func map_spot() -> Vector2:

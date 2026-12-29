@@ -6,14 +6,15 @@ extends Node3D
 ## reads as used from a distance. Weapons keep the rarity they were found with. The stash
 ## lives in user://xenia_stash.json, scoped to the signed-in name when there is one.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const REACH := 2.5
 const SLOTS := 8
 const OPEN_ANGLE := deg_to_rad(102.0)
 const OPEN_TIME := 0.42
@@ -107,7 +108,8 @@ func _process(_delta: float) -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if _ui_open:
 		hud.offer("", "")
-		if pressed or Input.is_action_just_pressed("ui_cancel"):
+		# On a controller the interact button is also "up", which moves through the list.
+		if pressed and not Controller.in_hand() or Input.is_action_just_pressed("ui_cancel"):
 			close_ui()
 		return
 	if not free:
@@ -364,19 +366,11 @@ func _powered(locker: Dictionary) -> bool:
 
 
 func _near() -> Dictionary:
-	if _player == null:
-		return {}
-	var here := to_local(_player.global_position)
-	var best: Dictionary = {}
-	var best_gap := REACH
+	var look := Aim.new(_player)
 	for locker in lockers:
-		if absf(locker["node"].position.y - here.y) > 1.8:
-			continue
-		var gap := Vector2(locker["node"].position.x - here.x, locker["node"].position.z - here.z).length()
-		if gap < best_gap:
-			best_gap = gap
-			best = locker
-	return best
+		look.thing(locker, locker["node"])
+	var found: Variant = look.take()
+	return found if found != null else {}
 
 
 func _raise(index: int, row: Array) -> Dictionary:
@@ -521,6 +515,7 @@ func _build_ui() -> void:
 	_panel.offset_bottom = 230
 	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	_ui.add_child(_panel)
+	PadFocus.new().attach(_panel, close_ui)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_panel.add_child(col)

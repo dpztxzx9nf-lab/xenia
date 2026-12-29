@@ -78,6 +78,8 @@ const BURSTS := 1 << 11
 const WINDED := 1 << 12
 ## It came for somebody and knows where they are, seen or not. Whoever runs it next must know that.
 const KNOWS := 1 << 13
+## From here on, what it has lost: two bits for each limb, see zombie_limbs.gd.
+const LIMB_SHIFT := 14
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

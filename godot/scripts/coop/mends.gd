@@ -6,6 +6,7 @@ extends RefCounted
 
 const ClanPass := preload("res://scripts/coop/clan_pass.gd")
 const EVERY := 0.1  # Seconds. What heals bit by bit is told in lumps.
+const BLED := 0.8  # Health. A wound that is all there is to tell waits until it has cost this much.
 const BASE := 100.0
 const MOST := 145.0  # With every skill and a hearty stew.
 const PLATES := 100.0
@@ -19,6 +20,7 @@ var _n := 0
 var _sent: Array[Array] = []  # [number, health, armor] not counted there yet
 var _health := 0.0
 var _armor := 0.0
+var _bled := 0.0
 var _most := BASE
 var _wait := 0.0
 
@@ -27,6 +29,7 @@ func setup(of: CharacterBody3D, by: Callable) -> void:
 	player = of
 	send = by
 	player.mended.connect(_note)
+	player.bled.connect(_bleed)
 
 
 ## A server that has just let this player in knows nothing yet.
@@ -41,6 +44,12 @@ func forget() -> void:
 	_sent.clear()
 	_health = 0.0
 	_armor = 0.0
+	_bled = 0.0
+
+
+func _bleed(health: float) -> void:
+	if not player.in_match:
+		_bled += health
 
 
 func _note(health: float, armor: float) -> void:
@@ -55,16 +64,17 @@ func tick(delta: float) -> void:
 	if _wait > 0.0 or player.in_match:
 		return
 	var most: float = clampf(player.max_health, BASE, MOST)
-	if _health == 0.0 and _armor == 0.0 and most == _most:
+	if _health == 0.0 and _armor == 0.0 and most == _most and _bled < (BLED if player.health > 0.0 else 0.001):
 		return
 	_wait = EVERY
 	_n += 1
-	send.call({"op": "mend", "n": _n, "hp": _health, "ar": _armor, "most": most})
+	send.call({"op": "mend", "n": _n, "hp": _health, "ar": _armor, "most": most, "bled": _bled})
 	# Room for more health comes filled, there as here.
-	_sent.append([_n, _health + maxf(0.0, most - _most), _armor])
+	_sent.append([_n, _health + maxf(0.0, most - _most) - _bled, _armor])
 	_most = most
 	_health = 0.0
 	_armor = 0.0
+	_bled = 0.0
 
 
 ## What the server says of this player, with what it has not counted yet. {} from one that does not
@@ -74,7 +84,7 @@ func follow(told: Dictionary) -> Dictionary:
 		return {}
 	var known := int(told["mn"])
 	_sent = _sent.filter(func(row: Array) -> bool: return row[0] > known)
-	var health := _health + maxf(0.0, clampf(player.max_health, BASE, MOST) - _most)
+	var health := _health - _bled + maxf(0.0, clampf(player.max_health, BASE, MOST) - _most)
 	var armor := _armor
 	for row in _sent:
 		health += row[1]
@@ -109,7 +119,11 @@ static func count(rec: Dictionary, data: Dictionary, clock: float) -> void:
 	health = _allow(rec, "heals", maxf(health, 0.0) + more, HEALS, clock) + minf(health, 0.0)
 	var armor := float(data["ar"])
 	armor = _allow(rec, "armors", maxf(armor, 0.0), ARMORS, clock) + minf(armor, 0.0)
-	rec["health"] = clampf(float(rec["health"]) + health, 1.0, most)
+	var had := float(rec["health"])
+	rec["health"] = clampf(had + health, minf(had, 1.0), most)
+	# Blood is the one thing here that can put somebody down.
+	if ClanPass.number(data.get("bled")):
+		rec["health"] = maxf(0.0, float(rec["health"]) - maxf(0.0, float(data["bled"])))
 	rec["armor"] = clampf(float(rec.get("armor", 0.0)) + armor, 0.0, PLATES)
 
 

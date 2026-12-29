@@ -202,6 +202,7 @@ func _check_bench() -> void:
 	put(p.benches.bench_at(1) + Vector3(0, 0.1, 1.3))
 	await ticks(10)
 	p.player.equip_weapon("crowbar")
+	await look_for("Use Weapon Bench")
 	p.benches.tick(true, "E", false)
 	ok("a hand weapon can go on the bench", "Use Weapon Bench" in p.benches.offered(), p.benches.offered())
 	p.benches.tick(true, "E", true)
@@ -359,7 +360,7 @@ func _check_melee() -> void:
 	var sent: Array = p._pending_hits.keys()
 	p.is_keeper = true
 	p._pending_hits.clear()
-	ok("online, the shock and the fire are passed on", [who, Zombie.Zone.MELEE, Melee.How.SLAM] in sent and [who, Zombie.Zone.BODY, Melee.How.SWING] in sent, sent)
+	ok("online, the shock and the fire are passed on", [who, Zombie.Zone.MELEE, Melee.How.SLAM, 0] in sent and [who, Zombie.Zone.BODY, Melee.How.SWING, 0] in sent, sent)
 
 
 ## Out of the world, so that it does not get in the way.

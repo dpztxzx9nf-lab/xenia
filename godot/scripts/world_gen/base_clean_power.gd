@@ -1,4 +1,5 @@
 extends Node3D
+const Aim := preload("res://scripts/aim_use.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 ## Solar, wind and batteries for a claimed clan base.
 ##
@@ -15,7 +16,6 @@ const Look := preload("res://scripts/world_gen/tycoon/clean_power_mesh.gd")
 const UpgradePanel := preload("res://scripts/world_gen/tycoon/clean_power_panel.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 
-const REACH := 1.9
 const SIMULATE_EVERY := 0.2
 const LOAD := 7.5  # What a powered base draws, in the same units as the charge rates.
 const QUIET_FROM := 0.04  # Share of the bank that still counts as Quiet Power.
@@ -69,7 +69,7 @@ func offered() -> String:
 ## Every frame the clan is asked for the key. `free` says nothing else wants it.
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if ui_open():
-		if pressed:
+		if pressed and not Controller.in_hand():  # On a controller it is also "up".
 			panel.close()
 		prompt.offer("", "")
 		return
@@ -379,15 +379,11 @@ func _held_upgrades(i: int) -> bool:
 
 
 func _panel_near() -> int:
-	var spot := clan.to_local(_player.global_position)
-	var i: int = clan.base_at(spot)
-	if i < 0:
-		return -1
-	var here: Vector3 = (clan.bases[i]["frame"] as Transform3D).affine_inverse() * spot
-	var at: Vector3 = Sites.PANEL
-	if Vector2(here.x - at.x, here.z - at.z).length() < REACH and absf(here.y - at.y) < 1.8:
-		return i
-	return -1
+	var look := Aim.new(_player)
+	for i in clan.bases.size():
+		look.thing(i, clan.bases[i]["clean"]["panel"])
+	var found: Variant = look.take()
+	return found if found != null else -1
 
 
 func _purse() -> Node:

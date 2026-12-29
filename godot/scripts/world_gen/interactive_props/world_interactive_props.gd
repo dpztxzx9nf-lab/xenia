@@ -8,6 +8,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
@@ -120,7 +121,7 @@ var _clank_at := 0
 ## The pump and the vehicle that the key is for just now.
 var _at_station: Station
 var _at_vehicle: Node3D
-var _took := false
+var _took := -9  # The frame of the last press that was dealt with early.
 ## Vehicles already seen to on this visit. The key is theirs again until they drive off.
 var _served: Dictionary[Node3D, bool] = {}
 var _filling := false
@@ -415,7 +416,7 @@ func _hurt_near(at: Vector3) -> void:
 			zombie.take_hit(amount, Zombie.Zone.BLAST)
 			total += amount
 	if total > 0.0 and _player.has_method("_mark_hit"):
-		_player._mark_hit(Zombie.Zone.BLAST, total)
+		_player._mark_hit(Zombie.Zone.BLAST, total, at)
 	_hurt_player(at)
 
 
@@ -487,9 +488,8 @@ func refresh_lamps() -> void:
 
 ## Every frame. `free` says that nothing else wants the key just now. True if the pump does.
 func tick(free: bool, key: String, pressed: bool) -> bool:
-	if _took:
+	if Engine.get_process_frames() - _took < 2:
 		# The press was already dealt with, before the vehicle could hear it.
-		_took = false
 		pressed = false
 	if _filling:
 		if pressed:
@@ -524,7 +524,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _filling:
 		_stop_fill()
-		_took = true
+		_took = Engine.get_process_frames()
 		get_viewport().set_input_as_handled()
 		return
 	if _at_station == null:
@@ -532,57 +532,53 @@ func _input(event: InputEvent) -> void:
 	if not _fill_can and not is_instance_valid(_at_vehicle):
 		return
 	_begin_fill()
-	_took = true
+	_took = Engine.get_process_frames()
 	get_viewport().set_input_as_handled()
 
 
+func offered() -> String:
+	return hud.offered()
+
+
+## The hose is in hand.
+func busy() -> bool:
+	return _filling
+
+
 func _find_work() -> void:
-	var walking := true
-	var best := INF
-	for vehicle: Node in get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft"):
-		if not vehicle.has_method("refuel") or not vehicle.has_method("seat_of"):
-			continue
-		var aboard: bool = vehicle.seat_of(_player) >= 0
-		if aboard:
-			walking = false
-			_at_station = null
-			best = INF
-		elif not walking:
-			continue
-		if _served.has(vehicle) or not Station.needs(vehicle):
-			continue
-		var at := to_local((vehicle as Node3D).global_position)
-		for station in stations:
-			if not station.serves(vehicle, at) or (not aboard and station.gap_to(to_local(_player.global_position)) > Station.WALK_REACH):
-				continue
-			var gap := station.gap_to(at)
-			if gap < best:
-				best = gap
-				_at_station = station
-				_at_vehicle = vehicle
-		if aboard:
+	var craft: Array[Node] = get_tree().get_nodes_in_group("vehicles") + get_tree().get_nodes_in_group("aircraft")
+	craft = craft.filter(func(each: Node) -> bool: return each.has_method("refuel") and each.has_method("seat_of"))
+	for vehicle in craft:
+		if vehicle.seat_of(_player) >= 0:
+			# From the seat it is enough to stand at a pump.
+			if not _served.has(vehicle) and Station.needs(vehicle):
+				var at := to_local((vehicle as Node3D).global_position)
+				var best := INF
+				for station in stations:
+					if station.serves(vehicle, at) and station.gap_to(at) < best:
+						best = station.gap_to(at)
+						_at_station = station
+						_at_vehicle = vehicle
 			return
-	if walking and _at_station == null:
-		_find_can()
-
-
-func _find_can() -> void:
-	var pack: Variant = _pack()
-	if pack == null or pack.room_for({"id": "fuel_can", "n": 1}) < 1:
-		return
-	# The motel's generator stands within reach of the pumps, and a holdout is what one comes for.
-	var holdouts: Variant = get_parent().get("holdouts") if get_parent() else null
-	if holdouts and holdouts.wants_key():
-		return
-	var here := to_local(_player.global_position)
-	var best := INF
+	var look := Aim.new(_player)
 	for station in stations:
-		var gap := station.gap_to(here)
-		if gap <= Station.WALK_REACH and gap < best:
-			best = gap
-			_at_station = station
-			_at_vehicle = null
-			_fill_can = true
+		if station.gap_to(to_local(_player.global_position)) <= Station.WALK_REACH:
+			for bay: Vector3 in [station.position] + station.bays:
+				look.area(station, global_transform * Transform3D(station.basis, bay), Station.PUMP, Aim.REACH, station)
+	if look.best == null:
+		return
+	var least := INF
+	for vehicle in craft:
+		var at := to_local((vehicle as Node3D).global_position)
+		if not _served.has(vehicle) and Station.needs(vehicle) and look.best.serves(vehicle, at) and look.best.gap_to(at) < least:
+			least = look.best.gap_to(at)
+			_at_vehicle = vehicle
+	if _at_vehicle == null:
+		var pack: Variant = _pack()
+		if pack == null or pack.room_for({"id": "fuel_can", "n": 1}) < 1:
+			return
+		_fill_can = true
+	_at_station = look.take()
 
 
 func _logistics() -> Variant:

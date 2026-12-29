@@ -15,6 +15,7 @@ const GAP := 6.0
 const FOOT := -270.0  # Clear of the gadgets' card and what stands over it.
 const BANNER := Vector2(560.0, 74.0)
 const BANNER_FOR := 5.0
+const BADGES_FOR := 4.0
 
 var banner_left := 0.0
 
@@ -24,6 +25,7 @@ var _high: Control
 var _badges := Control.new()
 var _banner := Control.new()
 var _shown: Array = []
+var _badges_left := 0.0
 var _found := ""
 
 
@@ -77,8 +79,13 @@ func _process(delta: float) -> void:
 	var now := Registry.on(String(_player.weapon))
 	if now != _shown:
 		_shown = now.duplicate()
+		_badges_left = BADGES_FOR
 		_badges.queue_redraw()
-	_badges.visible = not _shown.is_empty()
+	# What is on the gun is in the backpack too, so here it is only told as it comes into the hand.
+	if visible:
+		_badges_left = maxf(0.0, _badges_left - delta)
+	_badges.visible = not _shown.is_empty() and _badges_left > 0.0
+	_badges.modulate.a = clampf(_badges_left * 2.0, 0.0, 1.0)
 	if banner_left > 0.0:
 		banner_left -= delta
 		_banner.modulate.a = clampf(banner_left * 2.0, 0.0, 1.0)

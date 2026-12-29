@@ -22,7 +22,7 @@ const SKY_TOP := Color("2f7fd0")
 const SKY_LOW := Color("b9dcef")
 const PARTS: Array[StringName] = [&"places", &"walks", &"stream"]
 ## How many checks each part makes. One that stops on a script error makes fewer.
-const CHECKS: Dictionary[StringName, int] = {&"places": 72, &"walks": 30, &"stream": 14}
+const CHECKS: Dictionary[StringName, int] = {&"places": 72, &"walks": 32, &"stream": 14}
 ## The game's own person, and the largest thing that should fit under a roof.
 const PERSON := Vector2(0.32, 1.8)
 const PACE := 4.5
@@ -46,6 +46,8 @@ const WALKS: Array[Dictionary] = [
 	{"pad": &"desert_rose_motel", "what": "into the trading post", "at": Vector3(24, 30, 180), "line": [Vector2(0, 14), Vector2(0, 0)], "end": 0.1},
 	{"pad": &"desert_rose_motel", "what": "into an open motel room and through to its bathroom", "at": Vector3(-26, -42, 0), "line": [Vector2(-9.9, 6), Vector2(-9.9, 2), Vector2(-9.9, -2.4)], "end": 0.1},
 	{"pad": &"main_street", "what": "into an open room of the town motel", "at": Vector3(40, 78, -90), "line": [Vector2(-7.7, 6.4), Vector2(-7.7, 2), Vector2(-7.7, -2.4)], "end": 0.1},
+	{"pad": &"millbrook", "what": "up the steps into the caboose", "at": Vector3(-90, -79, 0), "line": [Vector2(4.4, 4.05), Vector2(0, 4.05), Vector2(0, 0)], "end": 1.48},
+	{"pad": &"millbrook", "what": "up the steps into the open box car", "at": Vector3(-90, -49, 0), "line": [Vector2(5, 0), Vector2(0, 0), Vector2(0, 3)], "end": 1.46},
 	{"pad": &"desert_rose_motel", "what": "up to the desert motel's gallery", "at": Vector3(-26, -42, 0), "line": [Vector2(22, 4.45), Vector2(14.4, 4.5), Vector2(-14, 4.5)], "end": 3.3},
 	{"pad": &"airfield", "what": "through a hangar from end to end", "at": Vector3(-68, -58, 0), "line": [Vector2(0, 26), Vector2(0, -28)], "end": 0.06},
 	{"pad": &"airfield", "what": "into the flight office", "at": Vector3(-15.1, -52, 90), "line": [Vector2(-3.6, 7), Vector2(-3.6, 0.5)], "end": NAN},

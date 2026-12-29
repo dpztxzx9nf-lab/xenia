@@ -2,6 +2,7 @@ extends Node
 ## Loot-beam HDR glow, field weapon benches, attachment stats, stimuli and persistence.
 ## godot --headless --path godot res://tools/qa_weapon_benches.tscn -- --no-signin --weapon-build-qa
 
+const Facing := preload("res://tools/qa_look.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Grade := preload("res://scripts/world_grade.gd")
@@ -137,10 +138,12 @@ func _check_benches() -> void:
 	p.player.global_position = p._open_ground(p.benches.bench_at(town) + Vector3(0, 0.1, 1.3))
 	p.player.velocity = Vector3.ZERO
 	await ticks(10)
+	await Facing.about(p, "needs power")
 	p.benches.tick(true, "E", false)
 	ok("a dark bench asks for power", "needs power" in p.benches.offered(), p.benches.offered())
 	var gen: int = p.poi_gens.index_of(&"main_street")
 	ok("the hub generator starts", p.poi_gens.start(gen, p.poi_gens.generator_at(gen)), gen)
+	await Facing.about(p, "Use Weapon Bench")
 	p.benches.tick(true, "E", false)
 	ok("walking up offers the weapon bench", "Use Weapon Bench" in p.benches.offered(), p.benches.offered())
 	p.benches.tick(true, "E", true)
@@ -158,6 +161,7 @@ func _check_benches() -> void:
 	p.player.global_position = p._open_ground(p.benches.bench_at(camp) + Vector3(0, 0.1, 1.3))
 	p.player.velocity = Vector3.ZERO
 	await ticks(10)
+	await Facing.about(p, "Use Weapon Bench")
 	p.benches.tick(true, "E", false)
 	ok("an unpowered place still has a live bench", "Use Weapon Bench" in p.benches.offered(), p.benches.offered())
 

@@ -6,10 +6,12 @@ extends Node3D
 ##
 ## This node lies over the zone. wallet.gd asks it for the key before its own tills.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/black_market/market_catalog.gd")
 const Sites := preload("res://scripts/black_market/market_sites.gd")
 const Stall := preload("res://scripts/black_market/market_stall.gd")
 const Ui := preload("res://scripts/black_market/market_ui.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Registry := Catalog.Registry
 const Trunk := Catalog.Trunk
@@ -86,7 +88,13 @@ func offered() -> String:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	var stall := stall_in_reach() if free and not ui.is_open() else null
+	var look := Aim.new(player)
+	if free and not ui.is_open():
+		for each in stalls:
+			# Not from behind it.
+			if _gap(each) < LET_GO - 0.2:
+				look.thing(each, each)
+	var stall: Stall = look.take()
 	if stall == null:
 		prompt.offer("", "")
 		return
@@ -166,7 +174,7 @@ func hint(tab: String) -> String:
 
 
 func _weapon_label() -> String:
-	return String(Weapons.spec(_weapon()).get("label", _weapon()))
+	return Glass.title(_weapon())
 
 
 ## Where else to look, for the foot of the screen.
@@ -187,7 +195,7 @@ func goods(tab: String) -> Array[Dictionary]:
 				var parts := PackedStringArray(Catalog.CONTRABAND[kind]["parts"].map(func(id: String) -> String: return Registry.label_of(id)))
 				var words := "%s   $%d" % [Rarity.highlights(Rarity.Tier.CONTRABAND), Catalog.CONTRABAND[kind]["price"]]
 				made.append(_row("rare:" + kind, Weapons.spec(kind)["label"], words + ("\nWith %s" % ", ".join(parts) if not parts.is_empty() else ""),
-						Rarity.color_of(Rarity.Tier.CONTRABAND) if kind in rare_at(place) else Ui.MUTED))
+						Rarity.color_of(Rarity.Tier.CONTRABAND) if kind in rare_at(place) else Glass.SOFT))
 		Catalog.PARTS:
 			for id: String in Catalog.PART_PRICES:
 				var spec: Dictionary = Registry.SPECS[id]
@@ -198,10 +206,10 @@ func goods(tab: String) -> Array[Dictionary]:
 				made.append(_row("blueprint:" + id, spec["label"], "%s %s" % ["Hand weapons." if spec["melee"] else "Firearms.", spec["effect"]], spec["tint"]))
 		Catalog.SUPPLIES:
 			for id: String in Catalog.SUPPLY_PRICES:
-				made.append(_row("supply:" + id, Trunk.ITEMS[id]["label"], Catalog.SUPPLY_WORDS[id], Ui.INK))
+				made.append(_row("supply:" + id, Trunk.ITEMS[id]["label"], Catalog.SUPPLY_WORDS[id], Glass.INK))
 		Catalog.SKINS:
 			for id: String in Catalog.SKIN_PRICES:
-				made.append(_row("skin:" + id, Career._finish_label(id), "Yours for this weapon without the kills.", Ui.INK))
+				made.append(_row("skin:" + id, Career._finish_label(id), "Yours for this weapon without the kills.", Glass.INK))
 		Catalog.SELL:
 			for id in _for_sale():
 				var count := stock(id)

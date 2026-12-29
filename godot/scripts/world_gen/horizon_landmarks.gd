@@ -10,6 +10,8 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
+const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const StepLadder := preload("res://scripts/world_gen/simready/step_ladder.gd")
 const Zipline := preload("res://scripts/world_gen/rooftop_zipline.gd")
@@ -86,7 +88,9 @@ class Stores:
 				_voices.append(voice)
 
 
+var _askers: Array = []
 var landmarks: Dictionary[StringName, Node3D] = {}
+var _close := NearBy.new(70.0)
 var ladders: Dictionary[StringName, Ladder] = {}
 var ziplines: Dictionary[StringName, Zipline] = {}
 var stores: Stores
@@ -187,32 +191,31 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		stores.tick(false, key, false)
 		hud.offer(_jump_name(), "Let Go")
 		return
-	stores.tick(free, key, pressed)
-	var best: Node3D = null
-	if free and stores.hud.offered() == "":
-		var best_gap := INF
-		for ladder: Ladder in ladders.values():
-			var gap := ladder.gap_to(_player)
-			if gap < best_gap:
-				best_gap = gap
-				best = ladder
-		for line: Zipline in ziplines.values():
-			var gap := line.gap_to(_player)
-			if gap < best_gap:
-				best_gap = gap
-				best = line
+	if _askers.is_empty():
+		_askers = [Aim.Asker.new(stores.tick, func() -> String: return stores.hud.offered()), Aim.Asker.new(_tick_climbs, func() -> String: return hud.offered())]
+	Aim.choose(_askers, free, key, pressed)
+
+
+func _tick_climbs(free: bool, key: String, pressed: bool) -> void:
+	if not free:
+		hud.offer("", "")
+		return
+	var look := Aim.new(_player)
+	# The top of a tall one is its whole height away from its foot.
+	var close := _close.of(ladders.values(), _player.global_position)
+	for ladder: Ladder in close:
+		ladder.weigh(look, _player)
+	for line: Zipline in ziplines.values():
+		line.weigh(look, _player)
+	for ladder: Ladder in close:
+		if ladder.try_walk_up(_player):
+			hud.offer(_jump_name(), "Let Go")
+			return
+	var best: Node3D = look.take()
 	if best == null:
-		if free:
-			for ladder: Ladder in ladders.values():
-				if ladder.try_walk_up(_player):
-					hud.offer(_jump_name(), "Let Go")
-					return
 		hud.offer("", "")
 		return
 	hud.offer(key, best.title())
-	if best is Ladder and (best as Ladder).try_walk_up(_player):
-		hud.offer(_jump_name(), "Let Go")
-		return
 	if pressed and best.attach(_player):
 		hud.offer(_jump_name(), "Let Go")
 
@@ -224,7 +227,7 @@ func offered() -> String:
 
 
 static func _jump_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("jump", Settings.values)
 	return Settings.binding_label("jump", Settings.values)
 

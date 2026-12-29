@@ -4,6 +4,7 @@ extends CanvasLayer
 signal bought(base: int, kind: StringName)
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 const AMBER := UiKit.AMBER
@@ -45,6 +46,7 @@ func _ready() -> void:
 	_panel.pivot_offset = Vector2(300, 190)
 	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
+	PadFocus.new().attach(_panel, close)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)

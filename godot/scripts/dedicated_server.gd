@@ -797,15 +797,19 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
 		words["at"] = WorldNet.pack_vec3(by["body"].global_position)
 	_link.send_to(rec["peer"], words, true)
 	if float(rec["health"]) <= 0.0:
-		rec["downed"] = true
-		rec["down_left"] = WorldNet.DOWNED_RESPAWN
-		rec["body"].set_meta("downed", true)
-		_leave_buggy(int(rec["id"]))
-		_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
-		if by.is_empty():
-			_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
-		else:
-			_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor"), "by": by.get("name", "Survivor")})
+		_put_down(rec, by)
+
+
+func _put_down(rec: Dictionary, by: Dictionary = {}) -> void:
+	rec["downed"] = true
+	rec["down_left"] = WorldNet.DOWNED_RESPAWN
+	rec["body"].set_meta("downed", true)
+	_leave_buggy(int(rec["id"]))
+	_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
+	if by.is_empty():
+		_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
+	else:
+		_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor"), "by": by.get("name", "Survivor")})
 
 
 ## The guns of a base hit a zombie. Nobody gets the credit.
@@ -815,7 +819,7 @@ func wound(zombie: CharacterBody3D, amount: float) -> void:
 	_zombies.erase(zombie.arena_id)
 	_packs[int(zombie.get_meta("pack"))]["left"] -= 1
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
-	_deaths.append([[zombie.arena_id, 0, Zombie.Zone.BODY, int(zombie.died_hard)], DEATH_SENDS])
+	_deaths.append([[zombie.arena_id, 0, Zombie.Zone.BODY, zombie.death_word()], DEATH_SENDS])
 
 
 func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
@@ -857,8 +861,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"ow_bunker":
 			if rec.get("body"):
 				bunkers.handle(data, rec["body"])
-		"ow_drain":
-			drains.handle(rec, data)
 		"ow_transit":
 			tunnel_transit.handle(rec, data)
 		"ow_pod":
@@ -881,6 +883,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_roadkill(rec, data)
 		"mend":
 			Mends.count(rec, data, Time.get_ticks_msec() / 1000.0)
+			if float(rec["health"]) <= 0.0 and not rec.get("downed", false):
+				_put_down(rec)
 		"supply", "refill":
 			_handle_supply(rec)
 		"ow_mark":
@@ -1117,16 +1121,18 @@ func _accept_hits(rec: Dictionary, data: Dictionary) -> void:
 	for row in rows.slice(0, 40):
 		if typeof(row) != TYPE_ARRAY or row.size() < 3:
 			continue
-		_land_hit(rec, int(row[0]), float(row[1]), int(row[2]), int(row[3]) if row.size() > 3 and typeof(row[3]) in [TYPE_INT, TYPE_FLOAT] else 0)
+		var said := int(row[3]) if row.size() > 3 and typeof(row[3]) in [TYPE_INT, TYPE_FLOAT] else 0
+		_land_hit(rec, int(row[0]), float(row[1]), int(row[2]), Zombie.Limbs.how_in(said), Zombie.Limbs.limb_said(said))
 
 
-func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0) -> void:
+func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0, limb := 0) -> void:
 	if not _zombies.has(id) or not is_finite(amount) or amount <= 0.0:
 		return
 	var zombie: CharacterBody3D = _zombies[id]
 	zombie.hit_from = rec["body"].global_position
 	zombie.hit_by = String(rec.get("pose", {}).get("w", ""))
 	zombie.struck_how = clampi(how, 0, preload("res://scripts/melee.gd").How.SLAM)
+	zombie.hit_limb = clampi(limb, 0, 12)
 	zombie.hit_dir = Zombie.blow_dir(rec["body"]) if zone_hit == Zombie.Zone.MELEE or how > 0 else Vector3.ZERO
 	if not zone.in_camp(rec["body"].global_position) and zombie.has_method("provoke"):
 		zombie.provoke(rec["body"])
@@ -1137,7 +1143,7 @@ func _land_hit(rec: Dictionary, id: int, amount: float, zone_hit: int, how := 0)
 	_note_hotspot_clear(int(zombie.get_meta("pack")))
 	rec["kills"] = int(rec.get("kills", 0)) + PublicWorldEvents.score_for(1)
 	rec["zombie_kills"] = int(rec.get("zombie_kills", 0)) + 1
-	_deaths.append([[id, rec["id"], zone_hit, int(zombie.died_hard)], DEATH_SENDS])
+	_deaths.append([[id, rec["id"], zone_hit, zombie.death_word()], DEATH_SENDS])
 	_link.send_to(rec["peer"], {"op": "kill", "kills": rec["kills"]}, true)
 	_feed("kill", {"id": rec["id"], "name": rec.get("name", "Survivor"), "what": "zombie"})
 
@@ -1154,7 +1160,7 @@ func _handle_revive(rec: Dictionary, data: Dictionary) -> void:
 func _handle_supply(rec: Dictionary) -> void:
 	if rec.get("downed", false):
 		return
-	if zone.to_local(rec["body"].global_position).distance_to(Places.supplies()) > 3.4:
+	if zone.to_local(rec["body"].global_position).distance_to(Places.supplies()) > 4.0:
 		return
 	rec["health"] = Mends.full(rec)
 	_link.send_to(rec["peer"], {"op": "supply", "health": rec["health"], "tick": _tick}, true)
@@ -1506,6 +1512,7 @@ func _accept_roadkill(rec: Dictionary, data: Dictionary) -> void:
 	_road_hit[zombie_id] = now + Highway.ROAD_COOLDOWN_MS
 	zombie.hit_from = rec["body"].global_position - Vector3(0, 0, 0.1)
 	zombie.hit_by = "buggy"
+	zombie.rammed(Sync._vector(_buggies[vehicle]["state"]["l"]))
 	if not blow["kill"] and zombie.has_method("show_hit"):
 		zombie.show_hit(Zombie.Zone.BODY)
 	if not blow["kill"]:

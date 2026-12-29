@@ -240,14 +240,14 @@ func _marks() -> void:
 	z.health = 50.0
 	z.full_health = 50.0
 	await _hit(z, Zombie.Zone.BODY)
-	ok("a body hit marks white", hud.marking() and not hud._headshot() and player.hit_marker_tint == Color.WHITE)
+	ok("a body hit shows a white number", hud._numbers.size() == 1 and hud._numbers[0].tint == Color.WHITE and hud.visible)
 	await _hit(z, Zombie.Zone.HEAD)
-	ok("a headshot marks as one", hud._headshot() and hud._hit_age < 0.1)
+	ok("a headshot turns it gold", hud._numbers.size() == 1 and hud._numbers[0].tint == Hud.HEAD_TINT)
 	z.health = 0.1
 	await _hit(z, Zombie.Zone.HEAD)
-	ok("a kill is confirmed, and remembers the headshot", hud._kill_age < 0.1 and hud._kill_was_head)
-	await ticks(45)
-	ok("every mark clears", not hud.marking() and not hud.visible)
+	ok("a kill adds no mark of its own", hud._numbers.size() == 1)
+	await get_tree().create_timer(Hud.NUMBER_TIME + 0.1).timeout
+	ok("the number clears", hud._numbers.is_empty())
 
 
 func _hit(z: CharacterBody3D, zone: int) -> void:
@@ -267,7 +267,7 @@ func _armor() -> void:
 	var chips: int = pool.thrown[Kind.CHIP]
 	z._armor[Gear.Part.VEST] = 0.2
 	await _hit(z, Zombie.Zone.VEST)
-	ok("breaking a plate marks and throws shards", player.armor_breaks == breaks + 1 and hud._break_age < 0.1 and pool.thrown[Kind.CHIP] - chips >= 22)
+	ok("breaking a plate is counted and throws shards", player.armor_breaks == breaks + 1 and pool.thrown[Kind.CHIP] - chips >= 22)
 	# The host reports a guest's break later, by state alone.
 	z.free()
 	z = _zombie(true)

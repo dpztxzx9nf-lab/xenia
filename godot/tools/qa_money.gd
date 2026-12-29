@@ -63,6 +63,7 @@ func _check_bank() -> void:
 	purse.add_cash(150)
 	purse.add_scrap(20)
 	await _to_bank()
+	await look_for("$150 and 20 scrap")
 	ok("the bank offers to take what is carried", "$150 and 20 scrap" in p.vaults.offered(), offers())
 	await key(KEY_E)
 	await ticks(6)
@@ -97,8 +98,9 @@ func _check_death() -> void:
 	p.player.dying = false
 	ok("whoever dies drops all they carry", id != "" and purse.cash == 0 and purse.scrap == 0, purse.pack_state())
 	ok("and nothing of what is stored", purse.banked_cash == 2000 and purse.banked_scrap == 240, purse.pack_state())
-	put(at)
+	put(at + Vector3(0.9, 0.1, 0))
 	await ticks(20)
+	await look_for("$500 and 60 scrap")
 	ok("the pack says what is in it", "$500 and 60 scrap" in p.dropped_kits.offered(), offers())
 	await key(KEY_E)
 	await ticks(10)

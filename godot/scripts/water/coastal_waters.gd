@@ -5,6 +5,7 @@ extends Node3D
 ##
 ## Lies over the zone, so places and turns in here are in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sea := preload("res://scripts/water/sea.gd")
 const Swimmer := preload("res://scripts/water/swimmer.gd")
 const Skiff := preload("res://scripts/water/skiff.gd")
@@ -151,6 +152,18 @@ func wants_key() -> bool:
 	return _wants
 
 
+## On land or on a deck: the look at the boat or the site that is aimed at, or null.
+func aimed() -> RefCounted:
+	var found := Aim.new(player)
+	salvage.weigh(found)
+	for boat: Skiff in boats.values():
+		var look := Aim.at_craft(boat, player) if boat.velocity.length() < 5.0 else null
+		if look and look.score < found.score:
+			found = look
+	return found if found.best != null else null
+
+
+## From the water, where it is enough to be beside one.
 func boat_near() -> Skiff:
 	var here := swimmer.here()
 	var best: Skiff = null
@@ -281,16 +294,27 @@ func _tick_key(delta: float) -> void:
 		offers.offer("", "")
 		return
 	var here := swimmer.here()
-	var boat := boat_near()
-	# On dry land, with none of this in reach, it does not matter who else wants the key.
-	if boat == null and not swimmer.swimming() and salvage.near(here).is_empty() or _others_want_key():
+	var boat: Skiff = null
+	var site := {}
+	if swimmer.swimming():
+		boat = boat_near()
+		site = salvage.near(here)
+	else:
+		var look := aimed()
+		if look == null or not Aim.is_for(look.node, look):
+			offers.offer("", "")
+			return
+		if look.best is Skiff:
+			boat = look.best
+		else:
+			site = look.best
+	if world._prompt.text != "":
 		offers.offer("", "")
 		return
 	if boat:
 		_wants = true
 		_offer_boat(boat, key, pressed)
 		return
-	var site := salvage.near(here)
 	if not site.is_empty():
 		_wants = true
 		offers.offer(key, Salvage.offer_for(site), DULL if site["looted"] else GOLD)
@@ -309,16 +333,6 @@ func _tick_key(delta: float) -> void:
 					ladder.attach(player)
 				return
 	offers.offer("", "")
-
-
-## The world's own prompts and vehicles were there first.
-func _others_want_key() -> bool:
-	if world._prompt.text != "" or (world.aircraft and world.aircraft.beside() != null):
-		return true
-	for buggy: Node3D in world.buggies.values():
-		if buggy.seat_in_reach(player) >= 0:
-			return true
-	return false
 
 
 func _offer_boat(boat: Skiff, key: String, pressed: bool) -> void:
@@ -399,7 +413,7 @@ func _stop_pump() -> void:
 
 
 static func _key_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("interact", Settings.values)
 	return Settings.binding_label("interact", Settings.values)
 

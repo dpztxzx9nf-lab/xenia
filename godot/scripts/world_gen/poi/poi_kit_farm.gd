@@ -12,6 +12,7 @@ const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const Parts := preload("res://scripts/world_gen/poi/poi_parts.gd")
 const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
 const Suburb := preload("res://scripts/world_gen/poi/poi_kit_suburb.gd")
+const Cars := preload("res://scripts/world_gen/poi/rail_cars.gd")
 const Props := preload("res://scripts/world_gen/poi/poi_props.gd")
 
 const FLOOR := 0.16  # Every floor here is this far over the pad.
@@ -43,7 +44,7 @@ const ELEVATOR := Vector3(-74, -34, 0)
 const DEPOT := Vector3(-78, 24, -90)
 const TRACK := -98.0
 const SIDING := -90.0
-const CARS: Array[Array] = [[-64.0, P.BRICK_DARK, false], [-49.0, P.RUST, true], [-34.0, P.GREEN, false]]  # [z, paint, standing open]
+const CARS: Array[Array] = [[-79.0, &"caboose"], [-64.0, &"box"], [-49.0, &"open"], [-34.0, &"hopper"], [-19.0, &"tank"], [-4.0, &"flat"]]  # [z, what it is]
 const CORN: Array[Rect2] = [Rect2(30, -172, 62, 66), Rect2(40, 104, 66, 62)]
 const WHEAT := Rect2(124, 18, 58, 46)
 const PATCH := Rect2(-66, 48, 46, 54)
@@ -144,8 +145,10 @@ static func _streets(b: PoiBuilder) -> void:
 
 
 static func _railway(b: PoiBuilder) -> void:
-	b.path([Vector2(TRACK, -196), Vector2(TRACK, 196)], 4.4, P.STONE, 0.1)
-	b.path([Vector2(TRACK, -124), Vector2(SIDING, -92), Vector2(SIDING, 46)], 4.0, P.STONE, 0.08)
+	var made := b.clad(Surface.Kind.ASPHALT)  # The grain of loose stone.
+	b.path([Vector2(TRACK, -196), Vector2(TRACK, 196)], 4.4, P.STONE_LIGHT, 0.1)
+	b.path([Vector2(TRACK, -124), Vector2(SIDING, -92), Vector2(SIDING, 46)], 4.0, P.STONE_LIGHT, 0.08)
+	b.clad(made)
 	var was := b.use(Tier.DETAIL)
 	for line: Array in [[TRACK, -195.0, 195.0], [SIDING, -91.0, 45.0]]:
 		var z: float = line[1]
@@ -164,37 +167,14 @@ static func _railway(b: PoiBuilder) -> void:
 	b.block(Vector3(SIDING, 1.15, 45.6), Vector3(2.6, 0.4, 0.3), P.RED)
 	for car in CARS:
 		b.push(SIDING, 0.34, car[0])
-		_box_car(b, car[1], car[2])
+		match car[1]:
+			&"caboose": Cars.caboose(b)
+			&"box": Cars.box_car(b, P.BRICK_DARK, false)
+			&"open": Cars.box_car(b, P.RUST, true, "40139")
+			&"hopper": Cars.hopper(b, P.STONE_LIGHT)
+			&"tank": Cars.tank_car(b, P.WHITE)
+			&"flat": Cars.flat_car(b)
 		b.pop()
-
-
-## Twelve metres of box car along z, on two bogies. An open one can be climbed into.
-static func _box_car(b: PoiBuilder, tint: Color, open: bool) -> void:
-	var deck := 1.1
-	var tall := 2.9
-	b.use(Tier.SHELL)
-	b.block(Vector3(0, deck - 0.14, 0), Vector3(2.9, 0.28, 12.0), P.STEEL_DARK)
-	for way: float in [-1.0, 1.0]:
-		for axle: float in [-0.9, 0.9]:
-			for side: float in [-0.75, 0.75]:
-				b.pipe(Vector3(side - 0.07, 0.42, way * 4.2 + axle), Vector3(side + 0.07, 0.42, way * 4.2 + axle), 0.42, P.CHARCOAL, 14)
-		b.block(Vector3(0, 0.55, way * 4.2), Vector3(2.0, 0.36, 2.5), P.CHARCOAL)
-		b.solid_box(Vector3(0, 0.32, way * 4.2), Vector3(1.7, 1.3, 2.6))
-		b.solid_box(Vector3(0, 0.75, way * 4.2), Vector3(1.4, 0.5, 2.0))
-		b.block(Vector3(0, deck + tall * 0.5, way * 5.92), Vector3(2.9, tall, 0.12), tint)
-		b.box(Vector3(0, 0.95, way * 6.3), Vector3(0.24, 0.24, 0.8), P.CHARCOAL)
-		for side: float in [-1.0, 1.0]:
-			b.block(Vector3(side * 1.4, deck + tall * 0.5, way * 3.6), Vector3(0.1, tall, 4.6), tint)
-			for k in 4:
-				b.box(Vector3(side * 1.48, deck + tall * 0.5, way * (1.7 + k * 1.35)), Vector3(0.08, tall, 0.12), tint.darkened(0.2))
-	for side: float in [-1.0, 1.0]:
-		var aside := 2.5 if open and side > 0.0 else 0.0
-		b.block(Vector3(side * 1.5, deck + tall * 0.5, aside), Vector3(0.08, tall - 0.1, 2.6), tint.lightened(0.08))
-		b.box(Vector3(side * 1.55, deck + tall - 0.06, 1.2), Vector3(0.08, 0.1, 5.4), P.STEEL_DARK)
-	b.block(Vector3(0, deck + tall + 0.08, 0), Vector3(3.1, 0.16, 12.2), P.STEEL_DARK)
-	if open:
-		for k in 3:
-			b.block(Vector3(2.85 - k * 0.42, (k + 1) * 0.3 - 0.34, 0), Vector3(0.44, (k + 1) * 0.6, 1.4), P.TIMBER_LIGHT)
 
 
 static func _farms(b: PoiBuilder) -> void:

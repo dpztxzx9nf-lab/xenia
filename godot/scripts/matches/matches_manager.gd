@@ -12,6 +12,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Rules := preload("res://scripts/matches/match_rules.gd")
 const Games := preload("res://scripts/matches/match_games.gd")
 const Site := preload("res://scripts/matches/pit_site.gd")
@@ -26,7 +27,6 @@ const Phase := Games.Phase
 const Game := Games.Game
 
 const REACH := 2.8
-const LOOKS_AT := 0.90  # How squarely, as a cosine, somebody has to be looked at to be challenged.
 const PATIENCE := 2.5  # Seconds. A world from before this never answers.
 const HITS_EVERY := 0.05
 const HOLD := 1.4  # To give up.
@@ -306,6 +306,7 @@ func _enter(bout: Dictionary) -> void:
 	_round = 0
 	_down = false
 	_done_left = 0.0
+	_held = -INF  # The key that began it may still be down, and must come up first.
 	_met.clear()
 	_hits.clear()
 	board.close()
@@ -765,13 +766,20 @@ func _speak_ask(free: bool, key: String, pressed: bool) -> void:
 		asks.say("Waiting for %s" % title_of(asked["who"].keys()[1]))
 		return
 	var here := zone.to_local(player.global_position)
-	if here.distance_to(Site.middle() + Vector3(Site.BOARD.x, 0.0, Site.BOARD.z)) < Site.BOARD_REACH:
+	var look := Aim.new(player)
+	look.area(0, zone.global_transform.translated_local(Site.middle() + Site.BOARD), AABB(Vector3(-Site.BOARD_SIZE.x * 0.5, -Site.BOARD_SIZE.y * 0.5, -0.25), Vector3(Site.BOARD_SIZE.x, Site.BOARD_SIZE.y, 0.5)))
+	if not host._carrying() and not Site.inside(here):  # In The Pit the board is what fights start at.
+		for id: int in host.remotes:
+			var friend: Node3D = host.remotes[id]
+			if friend.got_state and not friend.is_down() and friend.match_health < 0.0:
+				look.area(id, friend.global_transform, AABB(Vector3(-0.35, 0.0, -0.35), Vector3(0.7, 1.8, 0.7)), REACH, friend)
+	var other: int = -1 if look.take() == null else int(look.best)
+	if other == 0:
 		asks.offer(key, "Ringside board", Hud.GOLD, "Pick a game" if lobby().get("who", {}).is_empty() else "%d at the board" % lobby()["who"].size())
 		if pressed:
 			_open_board()
 		return
-	var other := _facing()
-	if other == 0 or host._carrying() or Site.inside(here):  # In The Pit the board is what fights start at.
+	if other < 0:
 		asks.offer("", "")
 		return
 	asks.offer(key, "Challenge %s" % title_of(other), Hud.GOLD, _against(uid_of(other)))
@@ -789,23 +797,6 @@ func _open_board() -> void:
 
 func uid_of(id: int) -> String:
 	return _state.get("uids", {}).get(id, "")
-
-
-## The survivor in reach that this player is looking at, or 0.
-func _facing() -> int:
-	var ahead: Vector3 = player.cam_forward.slide(Vector3.UP).normalized()
-	var best := 0
-	var least := REACH
-	for id: int in host.remotes:
-		var friend: Node3D = host.remotes[id]
-		if not friend.got_state or friend.is_down() or friend.match_health >= 0.0:
-			continue
-		var gap := friend.global_position - player.global_position
-		var flat := gap.slide(Vector3.UP)
-		if absf(gap.y) < 1.5 and flat.length() < least and ahead.dot(flat.normalized()) > LOOKS_AT:
-			least = flat.length()
-			best = id
-	return best
 
 
 func _challenge(other: int) -> void:

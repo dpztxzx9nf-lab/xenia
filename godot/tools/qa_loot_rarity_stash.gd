@@ -2,6 +2,7 @@ extends Node
 ## Rarity tables, loot beams, grounded gun polish, and POI stash lockers.
 ## godot --headless --path godot res://tools/qa_loot_rarity_stash.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
@@ -115,15 +116,25 @@ func _check_stash() -> void:
 	p.player.global_position = p.stash.to_global(locker["spot"] + Vector3(0, 0.1, 1.4))
 	p.player.velocity = Vector3.ZERO
 	await ticks(10)
+	await Facing.about(p, "needs power")
 	p.stash.tick(true, "E", false)
 	ok("a dark locker asks for power", "needs power" in p.stash.offered(), p.stash.offered())
 	var gen: int = p.poi_gens.index_of(&"main_street")
 	ok("the hub generator starts", p.poi_gens.start(gen, p.poi_gens.generator_at(gen)), gen)
+	await Facing.about(p, "Open Stash Locker")
 	p.stash.tick(true, "E", false)
 	ok("walking up offers the stash locker", "Open Stash Locker" in p.stash.offered(), p.stash.offered())
 	p.stash.open_locker(0)
 	await ticks(30)
 	ok("the locker door swings open", p.stash.ui_open() and locker["open"] and absf(locker["door"].rotation.y) > 1.0, locker["door"].rotation.y)
+	for button: JoyButton in [JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = true
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	ok("a controller can use it", get_viewport().gui_get_focus_owner() is Button and p.stash._panel.is_ancestor_of(get_viewport().gui_get_focus_owner()), get_viewport().gui_get_focus_owner())
 	ok("the epic SCAR banks with its tier", p.stash.bank_held() and p.stash.stash.size() == 1 and int(p.stash.stash[0]["rarity"]) == Rarity.Tier.EPIC and String(p.stash.stash[0]["weapon"]) == "scar", p.stash.stash)
 	ok("banking takes the gun out of hand", p.player.weapon != "scar", p.player.weapon)
 	p.stash.save_stash()

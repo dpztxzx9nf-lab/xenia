@@ -109,23 +109,26 @@ func aim_at(spot: Vector3) -> void:
 
 func _check_marks() -> void:
 	var who: CharacterBody3D = p.player
-	ok("one hit HUD, so no mark is drawn twice", p.find_children("*", "Control", true, false).filter(func(node: Node) -> bool: return node is Hud).size() == 1)
+	ok("one hit HUD, so no number is drawn twice", p.find_children("*", "Control", true, false).filter(func(node: Node) -> bool: return node is Hud).size() == 1)
 	who.equip_weapon("m4")
 	rig.set_first_person(true)
 	var z := infected(-6.0)
 	await ticks(12)
 	ear.cues.clear()
-	aim_at(z.aim_center())
+	aim_at(z.humanoid.chest_position())
 	await frame()
-	aim_at(z.aim_center())
+	aim_at(z.humanoid.chest_position())
 	await frame()
+	aim_at(z.humanoid.chest_position())
+	rig._apply()
 	var hits: int = who.hits_marked
 	who._shoot(Weapons.spec("m4"))
 	await frame()
-	ok("a real round to the body marks a white cross", who.hits_marked == hits + 1 and hud._hit_age < 0.1 and not hud._headshot() and who.hit_marker_tint == Color.WHITE and hud.visible, [who.hits_marked - hits, who.hit_marker_tint])
+	ok("a real round to the body shows one white number, by the body", who.hits_marked == hits + 1 and hud._numbers.size() == 1 and hud._numbers[0].tint == Color.WHITE and hud.visible \
+			and (hud._numbers[0].at + who.world_shift).distance_to(z.aim_center()) < 0.8, hud._numbers)
 	ok("with the plain cue", ear.cues == ["hit"], ear.cues)
-	await ticks(30)
-	ok("and it is gone in a moment", not hud.marking())
+	await get_tree().create_timer(Hud.NUMBER_TIME + 0.1).timeout
+	ok("and it is gone in a moment", hud._numbers.is_empty())
 	ear.cues.clear()
 	rig.clear_recoil()
 	z.velocity = Vector3.ZERO
@@ -137,7 +140,7 @@ func _check_marks() -> void:
 	rig._apply()
 	who._shoot(Weapons.spec("m4"))
 	await frame()
-	ok("a real round to the head marks gold and red", hud._headshot() and hud._hit_age < 0.1 and who.hit_marker_tint == Hud.GOLD, who.hit_marker_tint)
+	ok("a real round to the head shows a gold one", hud._numbers.size() == 1 and hud._numbers[0].tint == Hud.HEAD_TINT and who.hit_was_head, hud._numbers)
 	ok("with a cue of its own", ear.cues == ["headshot"], ear.cues)
 	var plain: AudioStreamWAV = load("res://audio/soundscape/mark_hit_1.wav")
 	var crack: AudioStreamWAV = load("res://audio/soundscape/mark_headshot_1.wav")
@@ -148,27 +151,10 @@ func _check_marks() -> void:
 	var dealt: float = who._hurt_combat_target(z, 5.0, Zombie.Zone.HEAD)
 	who._mark_hit(Zombie.Zone.HEAD, dealt)
 	await frame()
-	ok("a kill is confirmed once, and remembers the headshot", who.kills_marked == kills + 1 and hud._kill_age < 0.1 and hud._kill_was_head and z.dead)
+	ok("a kill is counted once, and its damage joins the same number", who.kills_marked == kills + 1 and z.dead and hud._numbers.size() == 1 and hud._numbers[0].sum > dealt, hud._numbers)
 	ok("and is heard as one", ear.cues == ["headshot", "kill"], ear.cues)
-	# Count how often the ticks jump outwards while a kill shows.
-	var beats := 0
-	var before := 0.0
-	var faintest := 1.0
-	for i in int(Hud.KILL_TIME * 240.0):
-		var now := Hud.kill_pulse(i / 240.0)
-		beats += int(now.x > before + 0.2)
-		before = now.x
-		if i / 240.0 < Hud.KILL_BEAT:
-			faintest = minf(faintest, now.y)
-	ok("a kill pulses exactly twice, with a dip between", beats == 2 and faintest < 0.6 and Hud.kill_pulse(Hud.KILL_BEAT).y > 0.99, "%d beats, dips to %.2f" % [beats, faintest])
-	ok("and fades to nothing", Hud.kill_pulse(Hud.KILL_TIME).y < 0.01)
-	Settings._current["reduced_flashes"] = true
-	who.confirm_kill()
-	await frame()
-	ok("reduced flashes still shows it", hud.marking() and hud.visible)
-	Settings._current["reduced_flashes"] = false
-	await ticks(40)
-	ok("every mark clears", not hud.marking())
+	await get_tree().create_timer(Hud.NUMBER_TIME + 0.1).timeout
+	ok("and nothing is left on the screen", hud._numbers.is_empty())
 
 
 # Where damage came from
@@ -232,6 +218,7 @@ func _check_attackers() -> void:
 	var striker := infected(0.0, 1.9, true)
 	await ticks(2)
 	striker.humanoid.attack()
+	who._attacker_ms = -10000  # The bite before this counts no more, however fast the test runs.
 	who.take_damage(4.0)
 	ok("damage without a source is laid to the one that strikes, not the closest", hud._arcs.size() == 1 and near.global_position.distance_to(who.global_position) < striker.global_position.distance_to(who.global_position) and absf(angle_difference(hud._arc_bearing(hud._arcs[0]), hud.bearing_to(striker.global_position))) < 0.05)
 	await tidy()

@@ -4,19 +4,18 @@ extends CanvasLayer
 ## The same drawer serves the player's own compound and those of clan mates. Only the owner gets
 ## the paint and the clan.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Terminal := preload("res://scripts/world_gen/clan_base_terminal.gd")
-const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const CREAM := UiKit.INK
-const AMBER := UiKit.AMBER
-const MUTED := UiKit.MUTED
-const GOOD := UiKit.GOOD
-const BAD := UiKit.BAD
+const INK := Glass.INK
+const MUTED := Glass.SOFT
+const BAD := Glass.RED
 ## What fits on a bay.
-const SHORT := {"generator": "POWER", "turret": "TURRET", "gunsmith": "GUNS", "vault": "VAULT", "garage": "GARAGE", "home": "HOME", "tower": "TOWER", "armory": "AMMO"}
+const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo"}
 const PLAN := 430.0  # How wide the plan is.
+const MARK := &"mark"  # What a button that is made anew stands for.
 
 var host: Node  # player_bases_manager.gd
 var keeper: Node  # The compound that is being built on.
@@ -62,6 +61,34 @@ func _ready() -> void:
 	visible = false
 
 
+## A controller, or the arrow keys, need something to start from. A mouse never sees it.
+func _input(event: InputEvent) -> void:
+	if not open or _focused() != null:
+		return
+	for way: StringName in [&"ui_up", &"ui_down", &"ui_left", &"ui_right", &"ui_accept"]:
+		if event.is_action_pressed(way):
+			_focus_first()
+			get_viewport().set_input_as_handled()
+			return
+
+
+## What of the drawer has the focus.
+func _focused() -> Control:
+	var now := get_viewport().gui_get_focus_owner()
+	return now if now and _drawer.is_ancestor_of(now) and now.is_visible_in_tree() and not now.is_queued_for_deletion() else null
+
+
+func _focus_first() -> void:
+	_focus_on("b%d" % bay if on_spot else Catalog.KINDS[0] if pick == "" else pick)
+
+
+func _focus_on(mark: String) -> void:
+	for each: Button in _kinds.get_children() + _bays.get_children():
+		if each.get_meta(MARK, "") == mark and not each.is_queued_for_deletion():
+			each.grab_focus()
+			return
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
 		close()
@@ -89,6 +116,8 @@ func show_builder(base: Node = null, at := -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	host._player.overlay_locked = true
 	refresh()
+	if Controller.in_hand():
+		_focus_first()
 
 
 func close() -> void:
@@ -97,6 +126,9 @@ func close() -> void:
 	open = false
 	visible = false
 	_tag.release_focus()
+	var held := get_viewport().gui_get_focus_owner()
+	if held and _drawer.is_ancestor_of(held):
+		held.release_focus()
 	host._player.overlay_locked = false
 	if not Boot.map_open:
 		Input.mouse_mode = _prior_mouse
@@ -105,11 +137,14 @@ func close() -> void:
 func refresh() -> void:
 	if keeper == null or _kinds == null:
 		return
+	# The buttons are made anew, and the one that was on stays on.
+	var held := _focused()
+	var mark := String(held.get_meta(MARK, "")) if held else ""
 	var trade: Variant = keeper.get("trade")
 	var money: Vector2i = trade.within_reach() if trade != null else Vector2i.ZERO
-	_cash.text = "CASH $%d    SCRAP %d    CLAN %s" % [money.x, money.y, String(keeper.clan_tag) if String(keeper.clan_tag) != "" else "SOLO"]
+	_cash.text = "$%d     %d scrap" % [money.x, money.y]
 	if keeper == host and keeper.tier_of("generator") > 0:
-		_cash.text += "    RIG $%d OF $%d" % [int(keeper.rig_cash), keeper.rig_room().x]
+		_cash.text += "     Rig $%d of $%d" % [int(keeper.rig_cash), keeper.rig_room().x]
 	for child in _kinds.get_children():
 		child.queue_free()
 	for kind in Catalog.KINDS:
@@ -123,20 +158,26 @@ func refresh() -> void:
 		_bays.add_child(_bay_button(i))
 	_about.text = _next_words()
 	var mine := keeper == host
-	_title.text = "COMPOUND BUILDER" if mine else "%s'S COMPOUND" % String(keeper.owner_id).to_upper()
+	_title.text = "Your base" if mine else "%s's base" % String(keeper.owner_id)
 	for each in _owner_only:
 		each.visible = mine
 	_guest.visible = not mine
-	_share.text = "STOP SHARING WITH CLAN" if keeper.shared else "SHARE WITH CLAN"
+	_share.text = "Stop sharing" if keeper.shared else "Share with clan"
 	if not _tag.has_focus():
 		_tag.text = String(keeper.clan_tag)
 	_list_people()
 	_note.text = _hint()
 	_note.add_theme_color_override("font_color", MUTED)
 	var built: bool = pick == "walls" and keeper.tier_of("walls") > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
-	_go.text = "UPGRADE" if built else "BUILD"
+	_go.text = "Upgrade" if built else "Build"
 	_show_mend()
 	_go.disabled = pick == ""
+	# Straight down from the list is the button that builds, and not the one that repairs.
+	var last := _kinds.get_child(-1) as Button
+	last.focus_neighbor_bottom = last.get_path_to(_go)
+	_go.focus_neighbor_top = _go.get_path_to(last)
+	if mark != "":
+		_focus_on(mark)
 
 
 ## Nothing is repaired in the middle of a wave, but between two of them it is.
@@ -145,7 +186,7 @@ func _show_mend() -> void:
 	_fighting = host.watch.fighting(keeper)
 	_mend.visible = not keeper.wear.is_empty()
 	_mend.disabled = _fighting
-	_mend.text = "REPAIR AFTER THIS WAVE" if _fighting else "REPAIR EVERYTHING  $%d  AND %d SCRAP" % [price.x, price.y]
+	_mend.text = "Repair after this wave" if _fighting else "Repair everything for $%d and %d scrap" % [price.x, price.y]
 
 
 ## Who asks to be let in, and who is in.
@@ -153,24 +194,21 @@ func _list_people() -> void:
 	for child in _people.get_children():
 		child.queue_free()
 	for uid: String in host.wishes:
-		_people.add_child(_person("%s ASKS TO JOIN" % host.wishes[uid]["name"], "LET IN", func() -> void: host.accept_wish(uid); refresh(), AMBER))
+		_people.add_child(_person("%s asks to join" % host.wishes[uid]["name"], "Let in", func() -> void: host.accept_wish(uid); refresh(), Glass.GOLD))
 	for uid: String in host.crew:
-		_people.add_child(_person(String(host.crew[uid]), "REMOVE", func() -> void: host.drop_mate(uid); refresh(), CREAM))
+		_people.add_child(_person(String(host.crew[uid]), "Remove", func() -> void: host.drop_mate(uid); refresh(), INK))
 	if _people.get_child_count() == 0 or host.wishes.is_empty() and host.crew.is_empty():
-		var none := Label.new()
+		var none := _label("", 14, MUTED)
 		none.text = "Nobody yet. Friends ask to join at your core." if host.shared and host.clan_tag != "" else "Pick a tag and share the base. Then friends can ask to join at your core."
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		none.add_theme_color_override("font_color", MUTED)
 		_people.add_child(none)
 
 
 func _person(who: String, deed: String, cb: Callable, tint: Color) -> Control:
 	var row := HBoxContainer.new()
-	var label := Label.new()
-	label.text = who
+	var label := _label(who, 15, tint)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.clip_text = true
-	label.add_theme_color_override("font_color", tint)
 	row.add_child(label)
 	row.add_child(_action(deed, cb))
 	return row
@@ -223,7 +261,7 @@ func _tier_at(kind: String) -> int:
 
 func _build() -> void:
 	_dim = ColorRect.new()
-	_dim.color = Color(UiKit.NIGHT, 0.58)
+	_dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_dim)
 	_drawer = PanelContainer.new()
@@ -231,22 +269,21 @@ func _build() -> void:
 	_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_drawer.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_drawer.custom_minimum_size = Vector2(1360, 700)
-	_drawer.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_drawer)
+	Sheet.frost(_drawer)
 	var col := _column(12)
 	_drawer.add_child(col)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 24)
 	col.add_child(top)
-	_title = _label("", 26, CREAM)
-	HUD_PREFS.contrast_label(_title)
+	_title = Sheet.words("", 26, INK, 700)
 	top.add_child(_title)
-	_cash = _label("", 17, AMBER)
+	_cash = _label("", 17, MUTED)
 	_cash.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cash.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_cash.clip_text = true
 	top.add_child(_cash)
-	top.add_child(_action("CLOSE", close))
+	top.add_child(_action("Close", close))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -280,7 +317,7 @@ func _build_list() -> Control:
 	part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_kinds = _column(4)
 	part.add_child(_kinds)
-	_about = _label("", 15, CREAM)
+	_about = _label("", 15, INK)
 	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_about.custom_minimum_size.y = 64
 	part.add_child(_about)
@@ -288,28 +325,28 @@ func _build_list() -> Control:
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.custom_minimum_size.y = 40
 	part.add_child(_note)
-	_go = _action("BUILD", _place)
+	_go = _action("Build", _place)
 	_go.custom_minimum_size.y = 48
-	UiKit.main_action(_go)
+	Sheet.main(_go)
 	part.add_child(_go)
 	return part
 
 
 func _build_looks() -> Control:
 	var part := _column(6)
-	part.add_child(_label("LOOK AND GATE", 15, MUTED))
+	part.add_child(_label("Look and gate", 15, MUTED))
 	for each: Button in [
-		_action("TRIM COLOR", func() -> void: keeper.cycle_trim(); refresh()),
-		_action("ACCENT LIGHT", func() -> void: keeper.cycle_accent(); refresh()),
-		_action("CLAN BANNER", func() -> void: keeper.toggle_banner(); refresh()),
-		_action("MOVE BASE", func() -> void: close(); host.start_placing()),
+		_action("Trim color", func() -> void: keeper.cycle_trim(); refresh()),
+		_action("Accent light", func() -> void: keeper.cycle_accent(); refresh()),
+		_action("Clan banner", func() -> void: keeper.toggle_banner(); refresh()),
+		_action("Move base", func() -> void: close(); host.start_placing()),
 	]:
 		part.add_child(each)
 		_owner_only.append(each)
-	part.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
+	part.add_child(_action("Lock or unlock gate", func() -> void: keeper.toggle_gate(); refresh()))
 	_guest = _column(6)
 	part.add_child(_guest)
-	_guest.add_child(_action("LEAVE THIS CLAN", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
+	_guest.add_child(_action("Leave this clan", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
 	return part
 
 
@@ -321,13 +358,15 @@ func _build_clan() -> VBoxContainer:
 	own.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	part.add_child(own)
 	_owner_only.append(own)
-	own.add_child(_label("CLAN", 15, MUTED))
+	own.add_child(_label("Clan", 15, MUTED))
 	var naming := HBoxContainer.new()
 	naming.add_theme_constant_override("separation", 6)
 	own.add_child(naming)
 	_tag = LineEdit.new()
-	_tag.placeholder_text = "TAG"
+	_tag.placeholder_text = "Tag"
 	_tag.max_length = Terminal.LONGEST
+	_tag.add_theme_stylebox_override("normal", Glass.pane(Color(0, 0, 0, 0.25), 14, Vector2(14, 6)))
+	_tag.add_theme_stylebox_override("focus", Glass.pane(Glass.CELL_ON, 14, Vector2(14, 6)))
 	_tag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tag.text_submitted.connect(func(_words: String) -> void: _set_tag())
 	_tag.focus_exited.connect(func() -> void:
@@ -336,8 +375,8 @@ func _build_clan() -> VBoxContainer:
 			refresh.call_deferred())
 	naming.add_child(_tag)
 	# A controller has no keys to type one with.
-	naming.add_child(_action("NEXT NAME", func() -> void: _tag.text = Terminal.READY_MADE[(Terminal.READY_MADE.find(_tag.text) + 1) % Terminal.READY_MADE.size()]; _set_tag()))
-	_share = _action("SHARE WITH CLAN", func() -> void: keeper.toggle_share(); refresh())
+	naming.add_child(_action("Next name", func() -> void: _tag.text = Terminal.READY_MADE[(Terminal.READY_MADE.find(_tag.text) + 1) % Terminal.READY_MADE.size()]; _set_tag()))
+	_share = _action("Share with clan", func() -> void: keeper.toggle_share(); refresh())
 	own.add_child(_share)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -354,9 +393,10 @@ func _kind_button(kind: String) -> Button:
 	var spec: Dictionary = Catalog.spec(kind)
 	var tier := _tier_at(kind)
 	var next := tier + 1
-	var btn := Button.new()
+	var btn := _action("", Callable())
+	btn.set_meta(MARK, kind)
 	btn.custom_minimum_size.y = 42
-	UiKit.choose(btn, pick == kind)
+	Sheet.dress(btn, pick == kind)
 	# With a spot chosen, what does not go there steps back.
 	var here: bool = pick == kind or bay < 0 or kind != "walls" and keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and keeper.count_of(kind) < Catalog.most_of(kind)
 	btn.modulate.a = 1.0 if here else 0.5
@@ -366,17 +406,17 @@ func _kind_button(kind: String) -> Button:
 	inside.offset_right = -14
 	inside.add_theme_constant_override("separation", 12)
 	btn.add_child(inside)
-	var title := _label(String(spec["title"]), 16, CREAM)
+	var title := _label(Glass.calm(spec["title"]), 16, INK)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	inside.add_child(title)
 	var most := Catalog.most_of(kind)
 	if most > 1:
-		inside.add_child(_label("%d OF %d" % [keeper.count_of(kind), most], 13, MUTED))
+		inside.add_child(_label("%d of %d" % [keeper.count_of(kind), most], 13, MUTED))
 	if tier > 0:
-		inside.add_child(_label("TIER %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", MAX"], 13, GOOD))
+		inside.add_child(_label("Tier %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", best"], 13, MUTED))
 	if next <= Catalog.max_tier(kind):
-		var price := _label("$%d + %d scrap" % [keeper.priced_cash(kind, next), keeper.priced_scrap(kind, next)], 14, AMBER)
+		var price := _label("$%d + %d scrap" % [keeper.priced_cash(kind, next), keeper.priced_scrap(kind, next)], 14, INK)
 		price.custom_minimum_size.x = 124
 		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		inside.add_child(price)
@@ -397,7 +437,8 @@ func _kind_button(kind: String) -> Button:
 
 func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
-	var btn := Button.new()
+	var btn := _action("", Callable())
+	btn.set_meta(MARK, "b%d" % i)
 	var size := Vector2(68, 46) if i < Catalog.RING else Vector2(74, 74)
 	var scale_by := PLAN / (Catalog.COMPOUND * 2.0 + 3.0)
 	var off := Catalog.bay_offset(i) * scale_by
@@ -406,8 +447,8 @@ func _bay_button(i: int) -> Button:
 	btn.size = size
 	btn.add_theme_font_size_override("font_size", 12)
 	btn.clip_text = true
-	UiKit.choose(btn, bay == i)
-	for state: String in ["normal", "hover", "pressed", "focus"]:
+	Sheet.dress(btn, bay == i, 12)
+	for state: String in ["normal", "hover", "pressed"]:
 		var box := btn.get_theme_stylebox(state).duplicate() as StyleBox
 		box.content_margin_left = 2.0
 		box.content_margin_right = 2.0
@@ -415,11 +456,11 @@ func _bay_button(i: int) -> Button:
 	if held.is_empty():
 		btn.text = "+"
 		btn.add_theme_font_size_override("font_size", 20)
-		btn.add_theme_color_override("font_color", CREAM if bay == i else MUTED)
+		btn.add_theme_color_override("font_color", INK if bay == i else MUTED)
 	else:
 		var broken: bool = keeper.stage_of("b%d" % i) == 2
-		btn.text = "%s\n%s" % [String(SHORT.get(held.get("kind", ""), "")), "BROKEN" if broken else "TIER %d" % int(held.get("tier", 1))]
-		btn.add_theme_color_override("font_color", BAD if broken else GOOD)
+		btn.text = "%s\n%s" % [String(SHORT.get(held.get("kind", ""), "")), "Broken" if broken else "Tier %d" % int(held.get("tier", 1))]
+		btn.add_theme_color_override("font_color", BAD if broken else INK)
 	btn.pressed.connect(func() -> void:
 		bay = i
 		if not held.is_empty():
@@ -442,9 +483,9 @@ class Plan:
 	func _draw() -> void:
 		var middle := size * 0.5
 		var by := size.x / (half * 2.0 + 3.0)
-		draw_rect(Rect2(Vector2.ZERO, size), UiKit.WELL)
+		Glass.fill(self, Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.2), 20.0)
 		var ring := Rect2(middle - Vector2.ONE * half * by, Vector2.ONE * half * by * 2.0)
-		var line := UiKit.FAINT if walls <= 0 else UiKit.AMBER
+		var line := Glass.FAINT if walls <= 0 else Color(1, 1, 1, 0.6)
 		var gate := 2.0 * by
 		var low := ring.end.y
 		if walls <= 0:
@@ -453,12 +494,10 @@ class Plan:
 		else:
 			var wide := 2.0 + walls * 1.5
 			draw_polyline([Vector2(middle.x - gate, low), Vector2(ring.position.x, low), ring.position, Vector2(ring.end.x, ring.position.y), ring.end, Vector2(middle.x + gate, low)], line, wide)
-			draw_line(Vector2(middle.x - gate, low), Vector2(middle.x + gate, low), UiKit.INK, 2.0)
-		draw_circle(middle, 26.0, UiKit.AMBER_DEEP)
-		draw_arc(middle, 26.0, 0.0, TAU, 32, UiKit.AMBER, 2.0, true)
-		var font := get_theme_default_font()
-		draw_string(font, middle + Vector2(-26, 5), "CORE", HORIZONTAL_ALIGNMENT_CENTER, 52, 13, UiKit.INK)
-		draw_string(font, Vector2(middle.x - 40, low - 8), "GATE", HORIZONTAL_ALIGNMENT_CENTER, 80, 12, UiKit.MUTED)
+			draw_line(Vector2(middle.x - gate, low), Vector2(middle.x + gate, low), Glass.FAINT, 2.0)
+		draw_circle(middle, 26.0, Glass.CELL_ON, true, -1.0, true)
+		Glass.write(self, middle + Vector2(0, 5), "Core", 13, Glass.INK, 0.5, 600, false)
+		Glass.write(self, Vector2(middle.x, low - 9), "Gate", 12, Glass.SOFT, 0.5, 600, false)
 
 
 static func _column(gap: int) -> VBoxContainer:
@@ -468,11 +507,7 @@ static func _column(gap: int) -> VBoxContainer:
 
 
 static func _label(words: String, size: int, tint: Color) -> Label:
-	var made := Label.new()
-	made.text = words
-	made.add_theme_font_size_override("font_size", size)
-	made.add_theme_color_override("font_color", tint)
-	return made
+	return Sheet.words(words, size, tint, 600 if tint == INK else 500)
 
 
 func _place() -> void:
@@ -485,7 +520,7 @@ func _place() -> void:
 		close()
 		return
 	refresh()
-	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
+	_note.add_theme_color_override("font_color", Glass.GREEN if ok else BAD)
 	if not ok:
 		_note.text = String(keeper.last_error)
 
@@ -494,11 +529,8 @@ func _repair() -> void:
 	var ok: bool = keeper.mend()
 	refresh()
 	_note.text = ("Everything is repaired." if keeper == host else "Asked for the repairs.") if ok else String(keeper.last_error)
-	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
+	_note.add_theme_color_override("font_color", Glass.GREEN if ok else BAD)
 
 
 func _action(label: String, cb: Callable) -> Button:
-	var btn := Button.new()
-	btn.text = label
-	btn.pressed.connect(cb)
-	return btn
+	return Sheet.button(label, cb)

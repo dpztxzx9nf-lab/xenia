@@ -13,7 +13,6 @@ const LootBeam := preload("res://scripts/world_gen/loot_beam.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
-const REACH := 2.3
 const FLOOR := -Sites.DEPTH
 ## Weights of RARE, EPIC and LEGENDARY for the crate that is left to luck.
 const THIRD := [30, 45, 25]
@@ -173,20 +172,15 @@ func count(i: int) -> int:
 # What a player does
 
 ## True if there is something here for the key.
-func tick(i: int, key: String, pressed: bool, hud: Hud) -> bool:
-	var spot: Vector3 = _zone.to_local(_player.global_position)
-	var best := {}
-	var best_gap := REACH
+func weigh(i: int, look: RefCounted) -> void:
 	for row: Dictionary in crates + boxes:
 		var node: Node3D = row.get("crate", row.get("node"))
 		if row["bunker"] != i or row.get("taken", false) or row.has("crate") and row["crate"].is_open:
 			continue
-		var gap := node.position.distance_to(spot)
-		if gap < best_gap:
-			best_gap = gap
-			best = row
-	if best.is_empty():
-		return false
+		look.thing(row, node)
+
+
+func offer(best: Dictionary, key: String, pressed: bool, hud: Hud) -> void:
 	if best.has("node"):
 		hud.offer(key, "Empty the strongbox")
 		if pressed:
@@ -201,7 +195,6 @@ func tick(i: int, key: String, pressed: bool, hud: Hud) -> bool:
 			open(best)
 	if pressed:
 		hud.offer("", "")
-	return true
 
 
 func open(row: Dictionary) -> void:

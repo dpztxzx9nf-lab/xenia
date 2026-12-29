@@ -73,7 +73,6 @@ func _check_buildings() -> void:
 
 func _check_drains() -> void:
 	ok("storm-drain grates spawn", interiors.drains != null and interiors.drains.grates.size() >= 6, interiors.drains.grates.size() if interiors.drains else 0)
-	ok("culvert mouths spawn", interiors.drains != null and interiors.drains.culverts.size() >= 3, interiors.drains.culverts.size() if interiors.drains else 0)
 	var pads: Dictionary = {}
 	for grate in interiors.drains.grates:
 		pads[grate.get_meta(&"pad")] = true
@@ -82,13 +81,13 @@ func _check_drains() -> void:
 	var grate: StaticBody3D = interiors.drains.grates[0]
 	put(grate.position + Vector3(0.0, 0.2, 1.3))
 	await ticks(10)
-	face(grate.global_position - p.player.global_position)
-	await ticks(4)
+	await turn_to(grate)
 	interiors.tick(true, "E", false)
-	ok("a grate offers an inspect or rattle cue", interiors.offered() != "", interiors.offered())
-	var before: int = int(grate.get_meta(&"rattles", 0))
+	ok("a grate offers the way down", "Climb" in interiors.offered(), interiors.offered())
 	interiors.tick(true, "E", true)
-	ok("the grate answers the key", bool(grate.get_meta(&"inspected", false)) and int(grate.get_meta(&"rattles", 0)) == before + 1)
+	ok("the key takes hold of its ladder", p.player.traversal != null)
+	p.player.traversal = null
+	await ticks(2)
 
 
 func _check_lod() -> void:

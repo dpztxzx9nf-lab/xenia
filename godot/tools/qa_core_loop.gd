@@ -123,14 +123,9 @@ func users() -> Array:
 
 func offers() -> PackedStringArray:
 	var made := PackedStringArray()
-	for each: Node in users():
+	for each: Object in users():
 		if each.offered() != "":
-			made.append("%s: %s" % [each.name, each.offered()])
-	for early: Node in [p.props, p.logistics]:
-		if early.hud.offered() != "":
-			made.append("%s: %s" % [early.name, early.hud.offered()])
-	if p._prompt.text != "":
-		made.append("world: %s" % p._prompt.text)
+			made.append("%s: %s" % [each.get("name"), each.offered()])
 	return made
 
 
@@ -165,6 +160,7 @@ func _check_one_press() -> void:
 	for i in Transit.count():
 		put(_before_pod(i, i % 2 == 0))
 		await ticks(50)
+		await look_for("Board Pod")
 		await key(KEY_E)
 		await ticks(4)
 		ok("%s: the key boards the pod and opens nothing" % Transit.name_of(i), p.tunnel_transit.busy and open_now().is_empty() and not bases.planted(), [open_now(), offers(), bases.planted()])
@@ -188,6 +184,7 @@ func _check_one_offer() -> void:
 	for named: String in spots:
 		put(spots[named] + Vector3.UP * 0.1)
 		await ticks(50)
+		await look_for("Pod" if named.begins_with("pod") else "OLDOUT" if named.begins_with("holdout") else "Black Market")
 		ok("%s: one offer at a time" % named, offers().size() == 1, offers())
 
 
@@ -202,6 +199,7 @@ func _check_planting() -> void:
 	ok("nor to somebody who just stands there", bases.offered() == "", offers())
 	bases.start_placing()
 	await ticks(10)
+	await look_for("Plant Base Core")
 	ok("but it is once they ask for it", "Plant Base Core" in bases.offered(), offers())
 	await key(KEY_ESCAPE)
 	await ticks(10)
@@ -212,17 +210,20 @@ func _check_planting() -> void:
 	_hud()._open_pack()
 	_hud()._core_btn.pressed.emit()
 	await ticks(10)
+	await look_for("Plant Base Core")
 	ok("the backpack starts it too", not _hud().is_open() and "Plant Base Core" in bases.offered(), offers())
 	bases.stop_placing()
 	p.hud.pause.open()
 	p.hud.pause._core.pressed.emit()
 	await ticks(10)
+	await look_for("Plant Base Core")
 	ok("and so does the pause menu", not p.hud.pause.is_open and "Plant Base Core" in bases.offered(), offers())
 	await key(KEY_E)
 	ok("a tap does not plant it", not bases.planted())
 	await hold_key(1.3)
 	ok("holding the key does", bases.planted(), [bases.last_error, offers()])
 	await ticks(10)
+	await look_for("Open Base Builder")
 	ok("and then the core is there to build on", "Open Base Builder" in bases.offered(), offers())
 
 
@@ -292,6 +293,7 @@ func _check_vault() -> void:
 	await ticks(20)
 	var cash: int = purse.cash
 	var scrap: int = purse.scrap
+	await look_for("Store")
 	ok("it says what a tap and a hold do", "Store" in bases.offered(), offers())
 	await key(KEY_E)
 	await ticks(4)

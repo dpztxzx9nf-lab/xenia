@@ -2,6 +2,7 @@ extends Node
 ## Open world checks, played alone with real input:
 ## godot --headless --path godot res://tools/qa_open_world.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 
 var p: Node3D
@@ -37,6 +38,16 @@ func ticks(count: int) -> void:
 func face(way: Vector3) -> void:
 	p.player.camera_rig.yaw = atan2(-way.x, -way.z)
 	p.player.look_yaw = p.player.camera_rig.yaw
+
+
+## Put the crosshair on a place in the scene, or on the middle of something, as the use key needs.
+func turn_to(what: Variant) -> void:
+	await Facing.at(p, what)
+
+
+## Look about until the use key does this. What is wrong shows in the check that follows.
+func look_for(words: String) -> void:
+	await Facing.about(p, words)
 
 
 func clear_all() -> void:
@@ -109,6 +120,7 @@ func _ready() -> void:
 	p.player.health = 40
 	put(Places.supplies() + Vector3(2.0, 0.2, 0))
 	await ticks(10)
+	await look_for("REFILL AMMO")
 	Input.action_press("interact")
 	await ticks(2)
 	Input.action_release("interact")

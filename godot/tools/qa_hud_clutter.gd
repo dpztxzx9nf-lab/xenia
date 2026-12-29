@@ -24,6 +24,7 @@ func _ready() -> void:
 	await _check_pills()
 	await _check_messages()
 	await _check_kit()
+	await _check_hands()
 	p.queue_free()
 	await ticks(3)
 	_clean_up()
@@ -93,6 +94,20 @@ func _check_messages() -> void:
 	ok("and a new one from the first takes it back", _news() == [TopBanners.Row.RUN], _news())
 	await get_tree().create_timer(6.0).timeout
 	ok("in the end none is left", _news().is_empty(), _news())
+	# A new player's first steps are up, and somebody comes for their base.
+	var tips := Label.new()
+	tips.text = "SEARCH A SUPPLY CRATE"
+	p.hud.add_child(tips)
+	TopBanners.join(tips, TopBanners.Row.FIRST)
+	p.player_bases.watch.hud.announce("INFECTED ARE COMING", "Your base has been heard")
+	await get_tree().create_timer(0.4).timeout
+	ok("news of the own base is shown to a new player too", _news() == [TopBanners.Row.BASE_NEWS], _news())
+	tips.queue_free()
+	await get_tree().create_timer(6.0).timeout
+	var map: Control = p._full_map._world
+	var view := map.get_viewport_rect().size
+	map._sheet.position.y = 32.0
+	ok("the map's list leaves room for its legend and keys", map._row(map.Places.PLACES.size() - 1).end.y + map.UNDER_LIST <= view.y + 1.0, [map._row(map.Places.PLACES.size() - 1), view])
 	put(Vaults.HUB + Vector3.UP * 0.2)
 	await ticks(20)
 	ok("no supply run line or marker down in the hub", p.vaults.inside() and not p._run_view._panel.visible and not p._run_view._goal.visible)
@@ -129,6 +144,7 @@ func _check_kit() -> void:
 	await key(KEY_M)
 	put(at + Vector3(0.5, 0.2, 0.0))
 	await ticks(20)
+	await look_for("Recover")
 	ok("beside the pack the marker is out of the way", not kits.marked() and "Recover" in kits.offered(), kits.offered())
 	await key(KEY_E)
 	await get_tree().create_timer(0.5).timeout
@@ -169,6 +185,12 @@ func _check_crowding(kit_at: Vector3) -> void:
 	p.add_child(voice)
 	p.add_child(second)
 	var layer: CanvasLayer = voice.Prompt.of(voice)
+	voice.text = "%s  CLAIM THE SUPPLY DROP" % p._key_name()
+	second.text = "AMMO REFILLED"
+	layer._process(0.016)
+	var line: Dictionary = layer._rows[layer._voices.find(voice)]
+	ok("a line that starts with the key shows it as a key", line["cap"].visible and line["key"].text == p._key_name() and line["words"].text == "Claim the supply drop", [line["key"].text, line["words"].text])
+	ok("one without stays as it is", not layer._rows[layer._voices.find(second)]["cap"].visible)
 	voice.offer("E", "START HOLDOUT GENERATOR")
 	second.offer("F", "A second prompt")
 	for n in 4:
@@ -199,6 +221,7 @@ func _check_crowding(kit_at: Vector3) -> void:
 	row["owner"] = "someone_else"
 	put(kit_at + Vector3(0.5, 0.2, 0.0))
 	await ticks(20)
+	await look_for("ocked")
 	ok("somebody else's pack says that it is locked, and for how long", "locked for 10 min" in kits.hud.words, kits.hud.words)
 	row["uid"] = mine
 	row["owner"] = kits._owner_key()
@@ -208,3 +231,24 @@ func _check_crowding(kit_at: Vector3) -> void:
 
 func _light() -> Node:
 	return p.find_child("TacticalFlashlight", true, false)
+
+
+## What names a key goes by what was used last, whatever is plugged in.
+func _check_hands() -> void:
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_LEFT_STICK
+	pad.pressed = true
+	Input.parse_input_event(pad)
+	await ticks(3)
+	ok("with a controller in hand, its buttons are named", Controller.in_hand() and p._key_name() == "D-pad up", p._key_name())
+	var drift := InputEventJoypadMotion.new()
+	drift.axis = JOY_AXIS_LEFT_X
+	drift.axis_value = 0.1
+	var board := InputEventKey.new()
+	board.physical_keycode = KEY_F13
+	board.pressed = true
+	Input.parse_input_event(board)
+	await ticks(3)
+	Input.parse_input_event(drift)
+	await ticks(3)
+	ok("back on the keyboard its keys are, also when a stick drifts", not Controller.in_hand() and p._key_name() == Settings.binding_label("interact", Settings.values), p._key_name())

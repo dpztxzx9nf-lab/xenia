@@ -19,6 +19,7 @@ const Plan := preload("res://scripts/world_gen/density/density_plan.gd")
 const Lamp := preload("res://scripts/world_gen/density/pole_lamp.gd")
 const Rail := preload("res://scripts/world_gen/density/rail_loop_builder.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const Tier := PoiBuilder.Tier
 
 enum State { STANDING, LEANING }
@@ -38,6 +39,9 @@ const REAL_REACH := 70.0
 const SHOT_REACH := 220.0
 const LAMPS_SEEN := 700.0
 const WIRE := Color("2c2f36")
+const TAR := Color("7c5a43")  # Old creosote.
+const ARM := Color("94765a")
+const FOOT := Color("665446")
 ## Where the wires are tied, in a pole's own space: +x is towards the road.
 const TIES: Array[Vector3] = [Vector3(-1.1, 9.06, 0), Vector3(0.45, 9.06, 0), Vector3(1.1, 9.06, 0), Vector3(-0.75, 7.9, 0), Vector3(0.75, 7.9, 0)]
 const SAG := 1.15  # For a span of fifty metres.
@@ -163,20 +167,27 @@ func _draw_pole(trim: bool) -> Mesh:
 	var b := PoiBuilder.new(_zone.field, {"x": 0.0, "z": 0.0, "height": 0.0})
 	b.use(Tier.DETAIL)
 	if not trim:
-		b.turned([Vector2(0.2, -1.2), Vector2(0.19, 0.9), Vector2(0.135, TALL), Vector2(0, TALL + 0.05)], 8, [P.TIMBER_DARK, P.TIMBER, P.TIMBER_DARK])
-		b.box(Vector3(0, 8.8, 0.16), Vector3(2.6, 0.17, 0.13), P.TIMBER_LIGHT)
-		b.box(Vector3(0, 7.64, 0.16), Vector3(1.9, 0.17, 0.13), P.TIMBER_LIGHT)
+		var was := b.clad(Surface.Kind.WOOD)
+		b.turned([Vector2(0.2, -1.2), Vector2(0.19, 0.9), Vector2(0.135, TALL), Vector2(0, TALL + 0.05)], 10, [FOOT, TAR, TAR])
+		b.box(Vector3(0, 8.8, 0.16), Vector3(2.6, 0.17, 0.13), ARM)
+		b.box(Vector3(0, 7.64, 0.16), Vector3(1.9, 0.17, 0.13), ARM)
+		b.clad(was)
 		for tie in TIES:
-			b.box(tie + Vector3(0, -0.1, 0.16), Vector3(0.12, 0.2, 0.12), P.TEAL)
+			b.box(tie + Vector3(0, -0.1, 0.16), Vector3(0.05, 0.2, 0.05), P.STEEL_DARK)
 		return Rail._mesh_of(b)
 	for row: Array in [[8.8, 0.95, 8.15], [7.64, 0.7, 7.05]]:
 		for way: float in [-1.0, 1.0]:
-			b.bar(Vector3(way * row[1], row[0] - 0.06, 0.24), Vector3(way * 0.08, row[2], 0.18), 0.05, 0.05, P.STEEL_DARK)
+			b.bar(Vector3(way * row[1], row[0] - 0.06, 0.24), Vector3(way * 0.08, row[2], 0.18), 0.05, 0.03, P.STEEL_DARK)
+		# The bolt through the trunk, and iron ends on the arm.
+		b.box(Vector3(0, row[0], 0.24), Vector3(0.09, 0.09, 0.05), P.STEEL_DARK)
 	for tie in TIES:
-		b.turned([Vector2(0.1, -0.16), Vector2(0.05, -0.1), Vector2(0.09, -0.05), Vector2(0.04, 0.02), Vector2(0, 0.04)], 8, [P.CREAM], tie + Vector3(0, 0.02, 0.16))
+		b.turned([Vector2(0.1, -0.16), Vector2(0.05, -0.1), Vector2(0.09, -0.05), Vector2(0.04, 0.02), Vector2(0, 0.04)], 10, [P.TEAL], tie + Vector3(0, 0.02, 0.16))
 	# A number plate, a band of tin against squirrels, and the pegs that linemen climb.
 	b.box(Vector3(0.2, 1.75, 0), Vector3(0.03, 0.32, 0.2), P.MUSTARD)
-	b.turned([Vector2(0.185, 2.3), Vector2(0.182, 2.75)], 8, [P.STEEL])
+	b.turned([Vector2(0.185, 2.3), Vector2(0.182, 2.75)], 10, [P.STEEL])
+	b.turned([Vector2(0.16, TALL - 0.06), Vector2(0.16, TALL + 0.05), Vector2(0, TALL + 0.1)], 10, [P.STEEL_DARK])
+	# A strip over the wire that runs to earth.
+	b.bar(Vector3(-0.19, 0, 0.04), Vector3(-0.15, 7.4, 0.04), 0.05, 0.04, ARM)
 	for k in 8:
 		var way := 1.0 if k % 2 else -1.0
 		b.bar(Vector3(0, 3.2 + k * 0.5, way * 0.1), Vector3(0, 3.2 + k * 0.5, way * 0.34), 0.03, 0.03, P.STEEL_DARK)

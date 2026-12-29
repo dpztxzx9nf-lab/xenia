@@ -620,7 +620,7 @@ func _build_ui() -> void:
 	MENU_FEEDBACK.install(_root, [_customize_box, _wallpapers, _notice_box, _online_box, _profile_box, _signin_box, _party_panel, _loadout])
 	if not _signin_skip and not Account.signed_in:
 		_start_signin()
-	elif not Input.get_connected_joypads().is_empty() and _controller_focus_scope() == _root:
+	elif Controller.in_hand() and _controller_focus_scope() == _root:
 		_play_btn.grab_focus()
 	# Coming back from an online game ends the session.
 	if Net.is_online() and Net.auto_action == "":

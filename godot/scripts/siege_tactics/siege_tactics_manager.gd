@@ -14,6 +14,7 @@ extends Node3D
 ## For a grid that can fail: `set_grid_powered(false)` cuts every camera to static until it is
 ## called with true again. A clan base's own breaker does that for the cameras in its yard.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Parts := preload("res://scripts/siege_tactics/siege_parts.gd")
 const Lean := preload("res://scripts/siege_tactics/ads_lean_controller.gd")
 const Planks := preload("res://scripts/siege_tactics/plank_barricade.gd")
@@ -48,7 +49,6 @@ const REACH := 3.6
 const FACE := 0.055  # From a wall's face to the middle of the planks.
 const OPEN_WIDE := Vector2(0.7, 3.0)
 const OPEN_TALL := Vector2(0.7, 2.8)
-const TAKE_DOWN_REACH := 1.9
 
 const HOLE := Vector2(1.5, 2.25)
 const LEAST_STRIP := 0.3  # Anything narrower comes down with the hole.
@@ -724,7 +724,7 @@ func _hurt_ahead(at: Vector3, ahead: Vector3) -> void:
 		if landed:
 			total += BLAST_DAMAGE * share
 	if total > 0.0:
-		_player._mark_hit(Zombie.Zone.BLAST, total)
+		_player._mark_hit(Zombie.Zone.BLAST, total, at + ahead)
 
 
 ## The share of the blast that reaches a place, from 0 to 1. Nothing goes back or to the sides.
@@ -752,7 +752,7 @@ func has_pad() -> bool:
 
 func _at_terminal() -> bool:
 	var bases: Variant = _world.get("clan_bases")
-	return is_instance_valid(bases) and bases._nearest()[0] == &"terminal"
+	return is_instance_valid(bases) and bases.by_terminal()
 
 
 func open_pad() -> void:
@@ -771,7 +771,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		what = rappel.offer()
 		if what != "" and pressed and _offered == what and not rappel.use():
 			hud.toast("The way in is blocked", Parts.HAZARD)
-	elif free and can_use() and not _others_want():
+	elif free and can_use():
 		what = _use(pressed)
 	elif _at_terminal() and can_use():
 		hud.offer("C", "CCTV Cameras")
@@ -786,15 +786,6 @@ func offered() -> String:
 	return hud.offered()
 
 
-func _others_want() -> bool:
-	for path: NodePath in [^"PoiInteriors", ^"SupplyDrops"]:
-		var other := _world.get_node_or_null(path)
-		if other and other.offered() != "":
-			return true
-	var raiders := _world.get_node_or_null(^"Raiders")
-	return raiders != null and raiders.hud.offered() != ""
-
-
 func _use(pressed: bool) -> String:
 	if kit != "":
 		if kit == "charge" and _plan.is_empty():
@@ -805,16 +796,23 @@ func _use(pressed: bool) -> String:
 			place()
 			return ""
 		return "Plant Breaching Charge"
-	var anchor := rappel.in_reach(_player)
-	if not anchor.is_empty():
+	var look := Aim.new(_player)
+	rappel.weigh(look, _player)
+	for list: Array in [barricades, reinforcements, cameras]:
+		for piece: Variant in list:
+			if is_instance_valid(piece):
+				look.thing(piece, piece)
+	var found: Variant = look.take()
+	if found is Dictionary:
+		var anchor: Dictionary = found
 		var words := "Rappel Down" if (anchor["building"] as Node3D).to_local(_player.global_position).y > 2.0 else "Climb the Rope"
 		if pressed and _offered == words:
 			rappel.attach(_player, anchor)
 			return ""
 		return words
-	var own := _own_near()
-	if own == null:
+	if found == null:
 		return ""
+	var own: Node3D = found
 	var words := _words_for(own)
 	if pressed and _offered == words:
 		take_down(own)
@@ -828,24 +826,6 @@ func _words_for(piece: Node3D) -> String:
 	if piece is Steel:
 		return "Unbolt Reinforcement"
 	return "Clear Broken Camera" if piece.dead else "Take Down Camera"
-
-
-## The piece of this player's that they stand at and look at.
-func _own_near() -> Node3D:
-	var chest := _player.global_position + Vector3.UP * 1.2
-	var ahead := Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD
-	var best: Node3D = null
-	var gap := TAKE_DOWN_REACH
-	for list: Array in [barricades, reinforcements, cameras]:
-		for piece: Variant in list:
-			if not is_instance_valid(piece):
-				continue
-			var way: Vector3 = piece.aim_center() - chest
-			var flat := way.slide(Vector3.UP)
-			if absf(way.y) < 1.9 and flat.length() < gap and (flat.length() < 0.3 or flat.normalized().dot(ahead) > 0.6):
-				gap = flat.length()
-				best = piece
-	return best
 
 
 func take_down(piece: Node3D) -> void:
@@ -915,7 +895,7 @@ func _show_plan() -> void:
 	if not _pill.visible:
 		return
 	var spec: Dictionary = SPECS[kit]
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	var keys := "[D-Down] Next  [RT] Place  [LT] Put away" if pad else "[L] Next  [LMB] Place  [RMB] Put away"
 	if kit == "charge" and armed() > 0:
 		keys += "  [X] Detonate" if pad else "  [J] Detonate"

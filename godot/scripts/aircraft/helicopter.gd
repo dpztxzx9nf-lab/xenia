@@ -10,6 +10,7 @@ signal boarded(player: Node3D)
 signal left(player: Node3D)
 signal crashed(speed: float)
 
+const Aim := preload("res://scripts/aim_use.gd")
 const HeliMesh := preload("res://scripts/aircraft/helicopter_mesh.gd")
 const Sound := preload("res://scripts/aircraft/helicopter_audio.gd")
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")  # For giving the view back.
@@ -43,7 +44,6 @@ const LOOK_DOWN := 60.0
 const OUT_BELOW := 3.0
 const OUT_SPEED := 4.0
 const DEEP_WATER := 1.1
-const REACH := Vector2(2.7, 3.6)  # How near, beside it and along it, someone can get in from.
 ## The ends of the skids, where it stands.
 const FEET: Array[Vector3] = [Vector3(-1.08, 0, -1.72), Vector3(1.08, 0, -1.72), Vector3(-1.08, 0, 1.36), Vector3(1.08, 0, 1.36)]
 const HULL := [
@@ -257,15 +257,14 @@ func move_to(at: Vector3) -> void:
 # Getting in and out
 
 func in_reach(player: Node3D) -> bool:
-	if not is_instance_valid(player) or (rear_is_cargo and at_cargo(player)):
-		return false
-	if cabin != null and not cabin.any_free():
-		return false
-	if cabin == null and pilot != null:
-		return false
-	var spot := global_transform.affine_inverse() * player.global_position
-	var out := Vector2(spot.x / REACH.x, (spot.z + 0.5) / REACH.y)
-	return out.length() < 1.0 and absf(spot.y) < 1.6
+	return seat_aimed(player) >= 0 and Aim.is_for(self, Aim.at_craft(self, player))
+
+
+## 0 if this player aims at it and could get in, whoever has the key, or -1.
+func seat_aimed(player: Node3D) -> int:
+	if not is_instance_valid(player) or cabin != null and not cabin.any_free() or cabin == null and pilot != null:
+		return -1
+	return -1 if Aim.at_craft(self, player) == null or rear_is_cargo and aims_cargo(player) or care_first(player) else 0
 
 
 func board(player: Node3D) -> bool:
@@ -474,12 +473,20 @@ func needs_care() -> bool:
 	return health < Condition.FULL
 
 
-func near_care(player: Node3D) -> bool:
-	return hull_gap(player) < 1.6
-
-
 func care_first(player: Node3D) -> bool:
-	return needs_care() and not at_cargo(player) and hull_gap(player) < 1.45
+	var look := Aim.at_craft(self, player) if needs_care() else null
+	return look != null and look.spot_in(global_transform).z < -1.2
+
+
+## The hold behind the doors is what this player aims at.
+func aims_cargo(player: Node3D) -> bool:
+	if pilot != null or not grounded:
+		return false
+	var look := Aim.at_craft(self, player)
+	if look == null:
+		return false
+	var spot: Vector3 = look.spot_in(global_transform)
+	return spot.z > CARGO.position.y and spot.z < CARGO.end.y
 
 
 func field_repair_step(delta: float) -> float:
@@ -511,13 +518,6 @@ func seat_of(player: Node3D) -> int:
 
 func up_way() -> Vector3:
 	return Vector3.UP
-
-
-func at_cargo(player: Node3D) -> bool:
-	if pilot != null or not grounded:
-		return false
-	var spot := global_transform.affine_inverse() * player.global_position
-	return absf(spot.y) < 1.6 and CARGO.has_point(Vector2(absf(spot.x), spot.z))
 
 
 ## How far someone stands from the cabin, on the level.

@@ -716,7 +716,7 @@ func _hurt_near(at: Vector3, plan: Dictionary) -> void:
 		if _hurt(other, float(plan["damage"]) * share, Zombie.Zone.BLAST):
 			total += float(plan["damage"]) * share
 	if total > 0.0:
-		_player._mark_hit(Zombie.Zone.BLAST, total)
+		_player._mark_hit(Zombie.Zone.BLAST, total, at)
 
 
 func _shake(at: Vector3, radius: float) -> void:

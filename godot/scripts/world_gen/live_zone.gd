@@ -225,7 +225,7 @@ func on_deck(spot: Vector2) -> bool:
 func ground_kind(at: Vector3) -> String:
 	var spot := to_local(at)
 	if Drains.inside(spot):
-		return "water" if spot.y < Drains.HUB.y - 0.13 + WADES_FROM else "concrete"
+		return "water" if Drains.in_water(spot, WADES_FROM - 0.13) else "concrete"
 	if is_underground(spot):
 		return "concrete"
 	var sea := WorldField.SEA if not WorldField.has_river(spot.z) or absf(spot.x - field.river_x(spot.z)) > RIVER_REACH else field.river_level(spot.z)

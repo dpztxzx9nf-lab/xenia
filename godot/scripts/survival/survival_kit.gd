@@ -101,9 +101,11 @@ func _physics_process(delta: float) -> void:
 func tick(delta: float) -> void:
 	if player == null:
 		return
-	if player.dying or player.health <= 0.0:
+	if player.dying:
 		_drop_combat_states()
 		return
+	if player.health <= 0.0:
+		return  # Until the server says that this was the end, or how much is left.
 	if _paused():
 		cancel_wrap()
 		_apply_body()
@@ -385,9 +387,7 @@ func cancel_wrap() -> void:
 func _tick_bleed(delta: float) -> void:
 	if not bleeding or player == null:
 		return
-	player.health = maxf(player.health - BLEED_TICK * delta, 0.0)
-	if player.health <= 0.0:
-		player.go_down()
+	player.bleed(BLEED_TICK * delta)
 
 
 func _tick_wrap(delta: float) -> void:

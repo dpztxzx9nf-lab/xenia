@@ -76,6 +76,7 @@ func _check_trigger() -> void:
 	face(p.zone.to_global(at) - p.player.global_position)
 	await ticks(8)
 	ok("the player left the vault for Main Town", not p.vaults.inside(), here())
+	await look_for("HOLDOUT")
 	ok("the idle generator offers a start", "HOLDOUT" in hold.offered() or "START HOLDOUT" in hold.offered(), [hold.offered(), here(), at])
 	var cash_before: int = p.trading.cash
 	await press()
@@ -140,6 +141,7 @@ func _check_crate() -> void:
 	if hold.crate_at().is_finite():
 		put(hold.crate_at() + Vector3(0.2, 0.12, 1.1))
 		await ticks(12)
+		await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 		await press()
 		await ticks(8)
 	ok("opening the crate pays cash", p.trading.cash > cash_before, [cash_before, p.trading.cash])
@@ -173,6 +175,7 @@ func _check_open(i: int) -> void:
 	hold.rest.rows.clear()  # It was held before in this check. See qa_going_out.gd for the rests.
 	put(at + Vector3(1.4, 0.12, 1.5))
 	await ticks(40)
+	await turn_to(p.zone.to_global(at + Vector3.UP * 0.6))
 	ok("%s: the key is the generator's from its far corner too" % title, hold.offered() != "", hold.offered())
 	ok("%s: the holdout starts" % title, hold.start(i, at), hold.phase)
 	while hold.running():
@@ -259,6 +262,7 @@ func _check_post(i: int) -> void:
 		ok("%s: way in %d is open" % [title, n], _room(Sites.way_in(i, n, 8), Vector3(0.7, 1.4, 0.7), turn))
 	face(p.zone.to_global(at) - p.player.global_position)
 	await ticks(6)
+	await look_for("START HOLDOUT GENERATOR")
 	ok("%s: the key is for the generator" % title, hold.offered().ends_with("START HOLDOUT GENERATOR"), hold.offered())
 	await press()
 	ok("%s: and starts it" % title, hold.running() and hold.active == i and hold.flood_lit(), hold.phase)
@@ -273,6 +277,7 @@ func _check_post(i: int) -> void:
 	put(hold.crate_at() + turn * Vector3(0.0, 0.15, -1.3))
 	await ticks(10)
 	var cash_before: int = p.trading.cash
+	await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 	await press()
 	await ticks(6)
 	ok("%s: the crate opens and it is quiet again" % title, p.trading.cash > cash_before and hold.phase == Holdouts.Phase.IDLE, [hold.phase, p.trading.cash - cash_before])

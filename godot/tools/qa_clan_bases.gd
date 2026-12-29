@@ -218,6 +218,7 @@ func _check_raised() -> void:
 		ok("%s: a floor to stand on" % c.bases[i]["name"], absf(local_of(i, p.player).y) < 0.4, local_of(i, p.player))
 	ok("the watchtower has a ladder", p.landmarks.ladders.has(&"clan_watchtower"))
 	await stand(0, Vector3(0, 0.3, 0.8))
+	await look_for("Open Door")
 	ok("the door is shut and on offer", p.no_fake.offered().contains("Open Door"), p.no_fake.offered())
 
 
@@ -226,10 +227,12 @@ func _check_raised() -> void:
 func _check_claim() -> void:
 	clear_all()
 	await stand(0, Sites.BREAKER + Vector3(0, 0.1, 1.1))
+	await look_for("Breaker locked")
 	ok("the breaker is locked until someone claims the base", c.offered().contains("Breaker locked"), c.offered())
 	await press_interact()
 	ok("and does nothing", not c.powered(0))
 	await stand(0, Sites.TERMINAL + Vector3(0, 0.1, 1.1))
+	await look_for("Claim Fortified Farmhouse")
 	ok("the terminal two metres on offers the claim", c.offered().contains("Claim Fortified Farmhouse"), c.offered())
 	ok("nothing else wants the key there", p.no_fake.offered() == "" and p.stash.offered() == "" and p._prompt.text == "")
 	await press_interact()
@@ -276,12 +279,15 @@ func _check_claim() -> void:
 func _check_breaker() -> void:
 	hour(23.0)
 	await stand(0, Sites.STASH + Vector3(0, 0.1, 1.1))
+	await look_for("needs power")
 	ok("the Clan Stash is dead without power", c.offered().contains("needs power"), c.offered())
 	await press_interact()
 	ok("and stays shut", not c.stash.ui_open())
 	await stand(0, Sites.BENCH + Vector3(0, 0.1, 1.2))
+	await look_for("needs power")
 	ok("so is the bench", c.offered().contains("needs power"), c.offered())
 	await stand(0, Sites.BREAKER + Vector3(0, 0.1, 1.1))
+	await look_for("Full Power")
 	ok("the breaker offers full power", c.offered().contains("Full Power"), c.offered())
 	var base: Dictionary = c.bases[0]
 	ok("its lights are dim in a blackout", not glows(base["breaker"].get_node("LedA")) and not glows(base["breaker"].get_node("LedB")))
@@ -293,9 +299,11 @@ func _check_breaker() -> void:
 	var engine: Node3D = base["generator"]
 	ok("the generator hums, smokes and shakes", engine.humming() and engine.smoking() and engine.shaken() > 0.0, engine.shaken())
 	ok("the marker says so", c.markers()[0]["status"].contains("POWER ON"))
+	await look_for("Blackout")
 	ok("the breaker now offers a blackout", c.offered().contains("Blackout"), c.offered())
 	# The stash and the bench work.
 	await stand(0, Sites.STASH + Vector3(0, 0.1, 1.1))
+	await look_for("Stash")
 	await press_interact()
 	ok("the Clan Stash opens", c.stash.ui_open() and c.ui_open())
 	p.player.take_weapon("m4", 2)
@@ -306,6 +314,7 @@ func _check_breaker() -> void:
 	p.player.take_weapon("m4", 1)
 	p.player.equip_weapon("m4")
 	await stand(0, Sites.BENCH + Vector3(0, 0.1, 1.2))
+	await look_for("Bench")
 	await press_interact()
 	await ticks(30)
 	ok("the bench opens, and can be heard", c.benches.ui_open() and WorldStimuli._sounds.any(func(what: WorldStimuli.Stimulus) -> bool: return what.kind == Kind.TOOLS and what.until > WorldStimuli.now()), c.offered())

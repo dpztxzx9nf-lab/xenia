@@ -2,6 +2,7 @@ extends Node3D
 ## Physical gun range, time-trial kiosks and quarantine zombie yard in the shared MMO world.
 ## Local menu modes stay as they are; these landmarks are walked up to in the live map.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const GunRange := preload("res://scripts/mmo_arenas/world_gun_range.gd")
 const TimeTrial := preload("res://scripts/mmo_arenas/world_time_trial.gd")
@@ -26,7 +27,7 @@ var zombies: ZombieArena
 var last_reward: Dictionary = {}
 var fast := false
 
-var _offer := ""
+var asks: Aim.Asker  # For the key.
 var _world_hit: Callable
 
 
@@ -48,6 +49,7 @@ func _ready() -> void:
 	hud = LootHud.new()
 	hud.name = "MmoArenaHud"
 	add_child(hud)
+	asks = Aim.Asker.new(_tick_key, hud.offered)
 	_raise()
 	if player:
 		_world_hit = player.match_hit
@@ -85,7 +87,6 @@ func _process(delta: float) -> void:
 	if zombies:
 		zombies.tick(delta)
 		zombies.present()
-	_handle_input()
 
 
 func sites() -> Array[Vector3]:
@@ -209,55 +210,41 @@ func _riding() -> bool:
 	return world != null and world.has_method("_ridden") and world._ridden() != null
 
 
-func _handle_input() -> void:
-	if hud == null or player == null:
-		return
-	var hands_free: bool = player.get("dying") != true and not Boot.map_open and player.get("chat_controls_locked") != true and player.get("overlay_locked") != true
-	if not hands_free:
-		hud.offer("", "")
-		_offer = ""
-		return
-	var key := _key_name()
-	var pressed := Input.is_action_just_pressed("interact")
-	var here := _here()
-	var row := _offer_at(here, key)
-	if row.is_empty():
-		hud.offer("", "")
-		_offer = ""
-		return
-	hud.offer(key if String(row.get("act", "")) != "" else "·", String(row.get("text", "")))
-	_offer = String(row.get("text", ""))
-	if pressed and String(row.get("act", "")) != "":
-		_act(String(row["act"]), String(row.get("who", "")))
+func _tick_key(free: bool, key: String, pressed: bool) -> void:
+	var row := _offer_at(key) if free else {}
+	var act := String(row.get("act", ""))
+	hud.offer("" if row.is_empty() else key if act != "" else "·", String(row.get("text", "")))
+	if pressed and act != "":
+		_act(act, String(row["who"]))
 
 
-func _offer_at(here: Vector3, key: String) -> Dictionary:
-	if range_upgrade:
-		var lever_offer := range_upgrade.offer(here)
-		if not lever_offer.is_empty():
-			lever_offer["who"] = "lever"
-			return lever_offer
+## What the kiosk, bench or lever that the crosshair is on has to offer.
+func _offer_at(key: String) -> Dictionary:
+	var look := Aim.new(player)
+	var posts: Array = []
 	if gun_range:
-		var range_offer := gun_range.offer(here, key)
-		if not range_offer.is_empty():
-			range_offer["who"] = "range"
-			return range_offer
+		posts = [["range", gun_range, gun_range.bench_at()], ["range", gun_range, gun_range.console_at()]]
+	if range_upgrade:
+		posts.append(["lever", gun_range, range_upgrade.lever_at()])
 	if parkour:
-		var parkour_offer := parkour.offer(here, key)
-		if not parkour_offer.is_empty():
-			parkour_offer["who"] = "parkour"
-			return parkour_offer
+		posts.append(["parkour", parkour, parkour.kiosk_at()])
 	if highway:
-		var highway_offer := highway.offer(here, key)
-		if not highway_offer.is_empty():
-			highway_offer["who"] = "highway"
-			return highway_offer
+		posts.append(["highway", highway, highway.kiosk_at()])
 	if zombies:
-		var yard_offer := zombies.offer(here, key)
-		if not yard_offer.is_empty():
-			yard_offer["who"] = "zombies"
-			return yard_offer
-	return {}
+		posts.append_array([["zombies", zombies, zombies.extract_at()], ["zombies", zombies, zombies.siren_at()]])
+	var rows := {}
+	for k in posts.size():
+		var at: Vector3 = posts[k][2]
+		if at.distance_squared_to(_here()) > 36.0:
+			continue
+		var from: Node3D = posts[k][1]
+		var row: Dictionary = range_upgrade.offer(at) if posts[k][0] == "lever" else from.offer(at, key)
+		if row.is_empty():
+			continue
+		row["who"] = posts[k][0]
+		rows[k] = row
+		look.area(k, Transform3D(from.global_basis, zone.to_global(at)), AABB(Vector3(-0.38, 0.0, -0.3), Vector3(0.76, 1.6, 0.6)), Aim.REACH, from)
+	return {} if look.take() == null else rows[look.best]
 
 
 func _act(act: String, who: String) -> void:
@@ -298,12 +285,6 @@ func _pay(cash: int, scrap: int, why: String) -> void:
 			trading.add_scrap(scrap, why)
 	if hud:
 		hud.toast("+$%d   +%d Scrap" % [cash, scrap], MeshKit.GOLD)
-
-
-func _key_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
-		return Settings.pad_binding_label("interact", Settings.values)
-	return Settings.binding_label("interact", Settings.values)
 
 
 func shift_world(by: Vector3) -> void:

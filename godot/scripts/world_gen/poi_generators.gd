@@ -19,8 +19,9 @@ const Audio := preload("res://scripts/fire_grid/fire_grid_audio.gd")
 
 const FUEL_FULL := 300.0
 const FUEL_LOW := 50.0
+# From the middle of each: what aim_use.gd lets the player reach, and half of the thing itself.
 const REACH := 3.4
-const BENCH_REACH := 3.4
+const BENCH_REACH := 3.6
 const RESUPPLY_COOLDOWN := 45.0
 const LIGHT_SIGHT := 90.0
 const STIRS_NEAR := 110.0
@@ -55,7 +56,7 @@ const BOXES: Array[Array] = [
 	[&"silver_gulch", -88.0, -15.0, 0.0],
 	[&"gull_cove", 37.0, 84.0, 0.0],
 ]
-const BOX_REACH := 2.2
+const BOX_REACH := 3.0
 const FLIP_AGAIN := 1200  # Milliseconds before the same switch moves again, so none can strobe.
 const BOX_TOLD := 320.0  # Word of a breaker reaches those who could see its lamps.
 const FLOOD_GLOW := 34.0  # How far a place that lights up at night is noticed.
@@ -278,13 +279,6 @@ func box_at(n: int) -> Vector3:
 	return boxes[n]["at"] if n >= 0 and n < boxes.size() else Vector3.ZERO
 
 
-func near_box(spot: Vector3, reach := BOX_REACH) -> int:
-	for n in boxes.size():
-		if _near(spot, boxes[n]["at"], reach):
-			return n
-	return -1
-
-
 ## The landmark that a place in world metres belongs to, or "".
 func pad_at(at: Vector3) -> StringName:
 	for id: StringName in PoiKits.SITES:
@@ -318,46 +312,33 @@ func can_resupply(i: int, spot: Vector3, wait: float, reach := BENCH_REACH) -> b
 	return _near(spot, rows[i]["bench"], reach)
 
 
-func near_gen(spot: Vector3, reach := REACH) -> int:
-	var best := -1
-	var gap := reach
-	for i in rows.size():
-		var d := _flat(spot, rows[i]["at"])
-		if d <= gap and absf(spot.y - rows[i]["at"].y) < 3.2:
-			gap = d
-			best = i
-	return best
+## For aim_use.gd: ["gen" | "bench" | "box", number] for each thing here that has a use.
+func weigh(look: RefCounted, key: String) -> void:
+	for i in views.size():
+		for part: Array in [["gen", ^"Generator"], ["bench", ^"Bench"]]:
+			if not offer(part[0], i, key).is_empty():
+				look.thing([part[0], i], views[i].get_node(part[1]))
+	for n in box_views.size():
+		look.thing(["box", n], box_views[n])
 
 
-func near_bench(spot: Vector3, reach := BENCH_REACH) -> int:
-	var best := -1
-	var gap := reach
-	for i in rows.size():
-		var d := _flat(spot, rows[i]["bench"])
-		if d <= gap and absf(spot.y - rows[i]["bench"].y) < 3.2:
-			gap = d
-			best = i
-	return best
-
-
-## What the prompt should say, and which action E would take.
-func offer(spot: Vector3, key: String) -> Dictionary:
-	var gen := near_gen(spot)
-	if gen >= 0:
-		if not rows[gen]["on"]:
-			return {"text": "%s  Start POI Generator" % key, "act": "start", "i": gen}
-		if float(rows[gen]["fuel"]) <= FUEL_LOW:
-			return {"text": "%s  Refuel Generator" % key, "act": "refuel", "i": gen}
-	var bench := near_bench(spot)
-	if bench >= 0 and rows[bench]["on"]:
-		if resupply_wait > 0.0:
-			return {"text": "RESUPPLY READY IN %d" % ceili(resupply_wait), "act": "", "i": bench}
-		return {"text": "%s  Resupply Ammo & Meds" % key, "act": "resupply", "i": bench}
-	if gen >= 0 and shares_breakers:
-		return {"text": "%s  Shut Down Generator" % key, "act": "stop", "i": gen}
-	var box := near_box(spot)
-	if box >= 0:
-		return {"text": "%s  %s" % [key, "Restore Main Breaker" if is_cut(box) else "Cut Main Breaker"], "act": "flip", "i": box}
+## What the key does with one of them, or {}.
+func offer(what: String, i: int, key: String) -> Dictionary:
+	match what:
+		"gen":
+			if not rows[i]["on"]:
+				return {"text": "%s  Start POI Generator" % key, "act": "start", "i": i}
+			if float(rows[i]["fuel"]) <= FUEL_LOW:
+				return {"text": "%s  Refuel Generator" % key, "act": "refuel", "i": i}
+			if shares_breakers:
+				return {"text": "%s  Shut Down Generator" % key, "act": "stop", "i": i}
+		"bench":
+			if rows[i]["on"]:
+				if resupply_wait > 0.0:
+					return {"text": "RESUPPLY READY IN %d" % ceili(resupply_wait), "act": "", "i": i}
+				return {"text": "%s  Resupply Ammo & Meds" % key, "act": "resupply", "i": i}
+		"box":
+			return {"text": "%s  %s" % [key, "Restore Main Breaker" if is_cut(i) else "Cut Main Breaker"], "act": "flip", "i": i}
 	return {}
 
 

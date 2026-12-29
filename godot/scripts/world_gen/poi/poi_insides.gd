@@ -161,7 +161,7 @@ static func _booth(b: PoiBuilder, x: float, z: float, dice: int) -> void:
 		b.pipe(Vector3(way * 0.53, 0.41, -0.8), Vector3(way * 0.53, 0.41, 0.8), 0.05, P.RED, 8)
 		b.box(Vector3(way * 0.95, 0.66, 0), Vector3(0.07, 0.92, 1.6), P.RED.darkened(0.12))
 		for k in 8:
-			b.pipe(Vector3(way * 0.9, 0.46, -0.7 + k * 0.2), Vector3(way * 0.92, 1.02, -0.7 + k * 0.2), 0.098, P.RED, 8)
+			b.pipe(Vector3(way * 0.88, 0.46, -0.7 + k * 0.2), Vector3(way * 0.88, 1.02, -0.7 + k * 0.2), 0.086, P.RED, 8)
 		b.pipe(Vector3(way * 0.935, 1.08, -0.8), Vector3(way * 0.935, 1.08, 0.8), 0.06, P.RED, 10)
 		for end: float in [-0.8, 0.8]:
 			b.box(Vector3(way * 0.93, 0.62, end), Vector3(0.11, 1.0, 0.02), P.STEEL)

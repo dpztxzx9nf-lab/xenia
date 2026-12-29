@@ -293,7 +293,7 @@ func _check_places() -> void:
 		for k in 12:
 			var out: Vector2 = Vector2.from_angle(k * TAU / 12.0) * a["inner"] * 0.9
 			level = level and absf(field.graded_at(a["x"] + out.x, a["z"] + out.y) - a["height"]) < 0.01
-	_verify("10 places, each 0.8 to 3.5 km from the next", field.pads.size() == 10 and least >= 800.0 and most <= 3500.0, "%d to %d m" % [least, most])
+	_verify("11 places, each 0.8 to 3.5 km from the next", field.pads.size() == 11 and least >= 800.0 and most <= 3500.0, "%d to %d m" % [least, most])
 	_verify("every pad is level", level)
 
 

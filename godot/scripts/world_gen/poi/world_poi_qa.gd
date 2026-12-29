@@ -269,7 +269,7 @@ func _check_places() -> void:
 		if PoiKits.SITES.has(pad["id"]):
 			var kit: StringName = PoiKits.SITES[pad["id"]]["kit"]
 			kits[kit] = kits.get(kit, 0) + 1
-	_verify("all 10 pads have a place, two from each of the first 4 kits, the city and the suburb", field.pads.size() == 10 and PoiKits.SITES.size() == 10 and kits.size() == 6 and kits.values().count(2) == 4, str(kits))
+	_verify("all 11 pads have a place, two from each of the first 4 kits, the city, the suburb and the farm town", field.pads.size() == 11 and PoiKits.SITES.size() == 11 and kits.size() == 7 and kits.values().count(2) == 4, str(kits))
 	var built: Array[PoiBuilder] = []
 	built.resize(field.pads.size())
 	var results: Array[Dictionary] = []

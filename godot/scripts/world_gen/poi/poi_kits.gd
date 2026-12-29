@@ -14,6 +14,7 @@ const SITES: Dictionary[StringName, Dictionary] = {
 	&"lighthouse": {"kit": &"harbor", "middle": Vector2(50, 50), "reach": 85.0},
 	&"kelp_bay_city": {"kit": &"city", "middle": Vector2(0, 0), "reach": 176.0, "dense": true},
 	&"maple_heights": {"kit": &"suburb", "middle": Vector2(20, 10), "reach": 215.0, "dense": true},
+	&"millbrook": {"kit": &"farm", "middle": Vector2(20, 0), "reach": 205.0, "dense": true},
 }
 
 
@@ -31,5 +32,6 @@ static func build(field: WorldField, pad: Dictionary, wants := PoiBuilder.EVERYT
 		&"lighthouse": PoiKitHarbor.headland(b)
 		&"kelp_bay_city": PoiKitCity.kelp_bay_city(b)
 		&"maple_heights": PoiKitSuburb.maple_heights(b)
+		&"millbrook": PoiKitFarm.millbrook(b)
 	PoiLife.dress(b, pad["id"])
 	return b

@@ -47,7 +47,7 @@ const SKIN_LABEL := {
 }
 
 const DROP_SITES: Array[StringName] = [
-	&"main_street", &"camp", &"timber_lodge", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city", &"maple_heights",
+	&"main_street", &"camp", &"timber_lodge", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city", &"maple_heights", &"millbrook",
 ]
 const HIGHWAYS: Array[StringName] = [
 	&"valley_highway", &"scrubland_highway", &"bay_highway", &"coast_highway", &"red_mesa_highway",

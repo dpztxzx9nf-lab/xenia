@@ -31,6 +31,7 @@ const SITES: Array[Array] = [
 	[&"harbor", "Kelp Bay Harbor", &"kelp_bay_port", 5.4, 12.6, 180.0],
 	[&"city", "Kelp Bay City", &"kelp_bay_city", 60.0, -24.0, 180.0],
 	[&"suburb", "Maple Heights", &"maple_heights", 40.0, 46.0, 180.0],
+	[&"farms", "Millbrook", &"millbrook", -36.0, 24.0, 180.0],
 ]
 
 enum Phase { IDLE, LIVE, PAUSED, COOL }

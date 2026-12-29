@@ -127,6 +127,7 @@ func _ready() -> void:
 	_raise(&"harbor_launch", Vector2(HARBOR_LAUNCH.x, HARBOR_LAUNCH.z), _draw_launch.bind(HARBOR_LAUNCH, ship), &"step_metal")
 	_raise(&"summit_launch", Vector2(SUMMIT_LAUNCH.x, SUMMIT_LAUNCH.z), _draw_launch.bind(SUMMIT_LAUNCH, MEADOW), &"step_metal")
 	_raise(&"meadow_landing", MEADOW, _draw_meadow, &"step_concrete")
+	_raise_bridges()
 	_roof_ladders()
 	_poi_ladders()
 	_string(&"radar_to_hangar", &"radar", &"hangar", "Blast Hangar")
@@ -258,6 +259,70 @@ func _raise(id: StringName, at: Vector2, draw: Callable, step: StringName) -> vo
 		for k in b.openings.size():
 			if b.openings[k]["kind"] == &"pane":
 				no_fake.fit(id, b.openings[k], Transform3D(Basis.IDENTITY, _origin), k)
+
+
+## A steel truss under and over every stretch of road that crosses the river. The paving itself,
+## and what carries a foot or a wheel, comes with the road.
+func _raise_bridges() -> void:
+	var roads: WorldRoadSplines = _zone.field.roads
+	for line in roads.lines:
+		var over := range(line["first"], line["first"] + line["count"]).filter(func(i: int) -> bool: return roads.bridge[i] == 1)
+		if over.is_empty():
+			continue
+		var from := roads.point(over[0])
+		var to := roads.point(over[-1] + 1)
+		var middle := (from + to) * 0.5
+		_raise(StringName(String(line["id"]) + "_bridge"), Vector2(middle.x, middle.z), _draw_bridge.bind(from - to), &"step_concrete")
+
+
+const TRUSS := 64.0  # How long the steel is; the deck runs on to both banks.
+const TRUSS_TALL := 6.6
+const TRUSS_SIDE := 6.75
+const PANEL := 8.0
+
+func _draw_bridge(b: PoiBuilder, along: Vector3) -> void:
+	b.push(0, 0, 0, rad_to_deg(atan2(-along.z, along.x)))
+	var half := along.length() * 0.5
+	var ends := TRUSS * 0.5
+	b.use(Tier.SKYLINE)
+	b.block(Vector3(0, -0.72, 0), Vector3(half * 2.0, 0.7, TRUSS_SIDE * 2.0 + 0.5), P.CONCRETE_DARK)
+	for side: float in [-TRUSS_SIDE, TRUSS_SIDE]:
+		# Top and bottom chords, the sloped end posts, then the uprights and a diagonal in each panel.
+		b.bar(Vector3(-ends, -0.2, side), Vector3(ends, -0.2, side), 0.4, 0.56, P.GREEN, true)
+		b.bar(Vector3(-ends + PANEL, TRUSS_TALL, side), Vector3(ends - PANEL, TRUSS_TALL, side), 0.44, 0.48, P.GREEN, true)
+		for way: float in [-1.0, 1.0]:
+			b.bar(Vector3(way * ends, 0, side), Vector3(way * (ends - PANEL), TRUSS_TALL, side), 0.44, 0.44, P.GREEN, true)
+		var panels := roundi(TRUSS / PANEL)
+		for k in range(1, panels):
+			var x := -ends + k * PANEL
+			b.bar(Vector3(x, 0, side), Vector3(x, TRUSS_TALL, side), 0.26, 0.3, P.GREEN, true)
+			if k < panels - 1:
+				var down := k < panels * 0.5
+				b.bar(Vector3(x, TRUSS_TALL if down else 0.0, side), Vector3(x + PANEL, 0.0 if down else TRUSS_TALL, side), 0.18, 0.22, P.GREEN)
+	# The piers stand in the shallows, one under each end of the steel.
+	for way: float in [-1.0, 1.0]:
+		for side: float in [-4.6, 4.6]:
+			var under := _world(b, Vector3(way * ends, 0, side))
+			var foot: float = _zone.field.soil_at(under.x, under.z) - _origin.y - 1.6
+			b.block(Vector3(way * ends, (foot - 1.6) * 0.5, side), Vector3(1.5, -1.6 - foot, 1.7), P.CONCRETE)
+		b.block(Vector3(way * ends, -1.35, 0), Vector3(1.9, 0.6, 13.0), P.CONCRETE)
+		# A kerb wall from the steel to the bank.
+		for side: float in [-TRUSS_SIDE, TRUSS_SIDE]:
+			b.bar(Vector3(way * ends, 0.24, side), Vector3(way * half, 0.24, side), 0.36, 1.24, P.CONCRETE, true)
+	b.use(Tier.SHELL)
+	for k in range(1, roundi(TRUSS / PANEL)):
+		var x := -ends + k * PANEL
+		b.bar(Vector3(x, TRUSS_TALL, -TRUSS_SIDE), Vector3(x, TRUSS_TALL, TRUSS_SIDE), 0.3, 0.4, P.GREEN)
+		b.bar(Vector3(x, -1.25, -TRUSS_SIDE), Vector3(x, -1.25, TRUSS_SIDE), 0.3, 0.5, P.STEEL_DARK)
+		if k < roundi(TRUSS / PANEL) - 1:
+			for side: float in [-1.0, 1.0]:
+				b.bar(Vector3(x, TRUSS_TALL, side * TRUSS_SIDE), Vector3(x + PANEL, TRUSS_TALL, -side * TRUSS_SIDE), 0.12, 0.12, P.GREEN)
+	b.use(Tier.DETAIL)
+	for way: float in [-1.0, 1.0]:
+		var gate := way * (ends - PANEL)
+		b.box(Vector3(gate, TRUSS_TALL - 0.75, 0), Vector3(0.16, 1.1, 7.6), P.WHITE)
+		b.letter("MILLBROOK BRIDGE", Vector3(gate + way * 0.1, TRUSS_TALL - 0.75, 0), 0.6, P.CHARCOAL, false, Basis(Vector3.UP, way * PI * 0.5))
+	b.pop()
 
 
 ## A place in the builder's current space, in world metres.

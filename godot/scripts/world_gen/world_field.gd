@@ -72,6 +72,7 @@ func _init(with_roads := true) -> void:
 	# base that already stands there is caught under it.
 	register_poi_stamp(&"kelp_bay_city", 950, 2550, 205, 480)
 	register_poi_stamp(&"maple_heights", 850, 1750, 205, 440)
+	register_poi_stamp(&"millbrook", -1250, 600, 205, 440)
 	if with_roads:
 		roads = WorldRoadSplines.new()
 		roads.build(self)

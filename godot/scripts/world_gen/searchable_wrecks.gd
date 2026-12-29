@@ -63,6 +63,12 @@ const SPOTS: Array[Array] = [
 	[&"maple_heights", -68.8, 133.4, -15.0],
 	[&"maple_heights", 24.0, 190.0, 88.0],
 	[&"maple_heights", 141.6, 18.0, 6.0],
+	[&"millbrook", 3.6, -46.0, 4.0],
+	[&"millbrook", -3.8, 30.0, 176.0],
+	[&"millbrook", 66.0, 3.2, 84.0],
+	[&"millbrook", -34.0, -2.0, 95.0],
+	[&"millbrook", 116.8, -52.0, 6.0],
+	[&"millbrook", 98.6, 48.0, -8.0],
 ]
 
 const RUST := Color("6a3a22")

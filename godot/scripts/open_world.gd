@@ -661,6 +661,8 @@ func _become_keeper() -> void:
 		player_bases.watch.take_over()
 	if hordes:
 		hordes.adopt()
+	if tunnel_transit:
+		tunnel_transit.adopt()
 	if matches:
 		matches.take_over()
 
@@ -999,10 +1001,14 @@ func _near_count() -> int:
 
 # Keeper: packs, targets and snapshots
 
-func _bodies() -> Array[Node3D]:
-	var all: Array[Node3D] = [player]
+## Everybody in this world. A pod under way passes far below and wakes nobody, so its riders are
+## left out unless they are asked for.
+func _bodies(riders := false) -> Array[Node3D]:
+	var all: Array[Node3D] = []
+	if riders or tunnel_transit == null or not tunnel_transit.has_away(player):
+		all.append(player)
 	for friend: Node3D in remotes.values():
-		if friend.got_state:
+		if friend.got_state and (riders or friend.pod == null):
 			all.append(friend)
 	return all
 
@@ -1036,7 +1042,7 @@ func _keep(delta: float) -> void:
 func _tick_packs(step: float) -> void:
 	var bodies := _bodies()
 	var born := false
-	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * (bodies.size() - 1))
+	var room := mini(MAX_ACTIVE, ACTIVE_ALONE + ACTIVE_EACH * maxi(bodies.size() - 1, 0))
 	for index in _packs.size():
 		var pack := _packs[index]
 		var gap := INF
@@ -1251,7 +1257,7 @@ func _send_snapshot() -> void:
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1] + PackLife.packed(pack))
-	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
+	Net.send({"t": "ow_state", "v": PROTOCOL, "term": _term, "z": rows, "next": _next_id, "packs": packs, "dead": _deaths.slice(0, 20), "run": _run.pack(), "clock": _clock_to_send(), "drop": _events.pack_drop() if _events else [], "hot": _events.pack_hot() if _events else [], "gen": poi_gens.pack() if poi_gens else [], "lift": extract_beacons.pack() if extract_beacons else [], "hordes": hordes.pack_rows() if hordes else [], "pods": tunnel_transit.desk.pack() if tunnel_transit else [], "walk": player_bases.watch.attacks.draw.told() if player_bases else []})
 	_deaths = _deaths.slice(20)
 
 
@@ -1395,6 +1401,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_claim":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_claim(from, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_pod":
+			if tunnel_transit:
+				tunnel_transit.hear(from, data)
 		"ow_gen":
 			if is_keeper and not Net.using_dedicated and remotes.has(from) and remotes[from].got_state:
 				_handle_gen(from, data, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
@@ -1546,6 +1555,8 @@ func _accept_state(from: int, data: Dictionary) -> void:
 		player_bases.watch.walking = data.get("walk")
 	if hordes:
 		hordes.follow(data.get("hordes"))
+	if tunnel_transit:
+		tunnel_transit.follow(data.get("pods"))
 	# A number is never used twice, so a late hit cannot land on a newer zombie.
 	var next: Variant = data.get("next")
 	if typeof(next) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(next)):
@@ -1815,6 +1826,12 @@ func _spare_ground(body: Node) -> void:
 func _physics_process(delta: float) -> void:
 	_ground_wait -= delta
 	var here: Vector3 = zone.to_local(player.global_position)
+	if tunnel_transit and tunnel_transit.under_way():
+		# It drives far below ground that nobody sees. Only the ground ahead has to be there, and the
+		# origin moves once the pod stands: at this speed it would show as a jump.
+		if _ground_wait <= 0.0:
+			_tick_ground()
+		return
 	_move_origin(here)
 	if _ground_wait <= 0.0 or not _ground_ready(here):
 		_tick_ground()
@@ -1825,6 +1842,9 @@ func _physics_process(delta: float) -> void:
 func _tick_ground() -> void:
 	_ground_wait = GROUND_EVERY
 	var here: Vector3 = zone.to_local(player.global_position)
+	var ahead := tunnel_transit.ground_ahead() if tunnel_transit else Vector3.INF
+	if ahead.is_finite():
+		here = ahead
 	var spots: Array[Vector2] = [Vector2(here.x, here.z)]
 	if is_keeper and not Net.using_dedicated:
 		for body in _bodies():
@@ -1838,13 +1858,10 @@ func _tick_ground() -> void:
 			var drop_spot: Vector2 = _drop_view.drop_map_spot()
 			if drop_spot.is_finite():
 				spots.append(drop_spot)
-	var ahead := tunnel_transit.ground_ahead() if tunnel_transit else Vector3.INF
-	if ahead.is_finite():
-		spots.append(Vector2(ahead.x, ahead.z))
 	if has_node(^"AerialGear"):
 		spots.append_array(get_node(^"AerialGear").solid_spots())
 	zone.hold_solid(spots)
-	if not _ground_ready(here):
+	if not ahead.is_finite() and not _ground_ready(here):
 		zone.load_solid()
 	_rest_vehicles()
 
@@ -1964,6 +1981,8 @@ func _snap_footing() -> void:
 
 ## A slow frame can drop someone through the ground.
 func _catch_fall() -> void:
+	if tunnel_transit and tunnel_transit.under_way():
+		return
 	var spot: Vector3 = zone.to_local(player.global_position)
 	var ground: float = zone._on_plane(zone.footing(spot), spot.x, spot.z)
 	if spot.y < ground - 0.7:
@@ -2196,8 +2215,6 @@ func _seat_near() -> bool:
 
 func _add_to_state(st: Dictionary) -> void:
 	st["p"] = WorldNet.pack_vec3(player.global_position + _frame)
-	if tunnel_transit and tunnel_transit.busy:
-		st["p"] = WorldNet.pack_vec3(zone.to_global(tunnel_transit.shown_at()) + _frame)
 	if st.has("ml"):
 		for k in 3:
 			st["ml"][k] += _frame[k]
@@ -2930,7 +2947,7 @@ func _build_prompt() -> void:
 
 func _tick_waypoints(delta: float) -> void:
 	_travel_wait = maxf(0.0, _travel_wait - delta)
-	if _waypoints == null or player == null or zone == null or player.dying or TunnelVaults.are_open():
+	if _waypoints == null or player == null or zone == null or player.dying or TunnelVaults.are_open() or tunnel_transit.under_way():
 		return
 	var found := _waypoints.discover(zone.to_local(player.global_position))
 	if found == "":

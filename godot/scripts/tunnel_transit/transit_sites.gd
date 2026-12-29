@@ -38,7 +38,6 @@ const POD_HALF := 1.22
 const POD_TALL := 2.42
 const BAY_LIT := 1 << 13  # The layer of what the lamps of the bays shine on.
 const TUNNEL := 60.0  # As much of the tunnel as is there while nobody rides.
-const CRUISE := 40.0  # Where a pod has reached its speed, and where one begins to slow down.
 
 const BOARD := 2.4  # From the pod's doors.
 ## Where riders stand who come in together: across the pod, and from its middle on to the far end.
@@ -215,10 +214,31 @@ static func bay_of(i: int, in_hub: bool) -> Transform3D:
 	return frame_of(i) * Transform3D(Basis.IDENTITY, Vector3(0, -DEPTH, HALL.end.y))
 
 
+## Where a rider stands, from the middle of the pod. Its +z is always the end away from the hub.
+static func seat(k: int) -> Vector3:
+	var place := SEATS[posmod(k, SEATS.size())]
+	return Vector3(place.x, 0.03, place.y)
+
+
+## Where a pod stands in a bay, with the end that faces the hub at -z.
+static func docked(i: int, in_hub: bool) -> Transform3D:
+	return bay_of(i, in_hub) * Transform3D(Basis.IDENTITY if in_hub else Basis(Vector3.UP, PI), Vector3(0, 0, POD))
+
+
 ## Where a rider stands once the pod has come in, inside it.
-static func arrival_of(i: int, in_hub: bool, seat := 0) -> Vector3:
-	var place := SEATS[posmod(seat, SEATS.size())]
-	return bay_of(i, in_hub) * Vector3(place.x, 0.03, POD + place.y)
+static func arrival_of(i: int, in_hub: bool, k := 0) -> Vector3:
+	return docked(i, in_hub) * seat(k)
+
+
+## On the platform before the doors, for somebody who cannot stay in the pod.
+static func platform_of(i: int, in_hub: bool) -> Vector3:
+	return bay_of(i, in_hub) * Vector3(0, 0.03, -1.4)
+
+
+## Whether a place in world metres is inside the pod that stands in this bay.
+static func in_pod(i: int, in_hub: bool, spot: Vector3) -> bool:
+	var at := docked(i, in_hub).affine_inverse() * spot
+	return absf(at.x) < POD_HALF and absf(at.z) < POD_LONG + 0.2 and at.y > -0.6 and at.y < POD_TALL
 
 
 ## The way that they look: out over the platform.

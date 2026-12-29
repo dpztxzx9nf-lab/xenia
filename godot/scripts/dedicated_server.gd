@@ -243,6 +243,8 @@ func _hold_ground() -> void:
 			spots.append(Vector2(pack["at"].x, pack["at"].z))
 	if _events.drop_live():
 		spots.append(Vector2(_events.drop_at.x, _events.drop_at.z))
+	if tunnel_transit:
+		spots.append_array(tunnel_transit.grounds())
 	zone.hold_solid(spots)
 
 
@@ -330,6 +332,7 @@ func _simulate(delta: float) -> void:
 	_tick_gens(delta)
 	_tick_extract(delta)
 	shared.tick(delta)
+	tunnel_transit.serve_tick(delta)
 	_pack_clock -= delta
 	if _pack_clock <= 0.0:
 		_pack_clock = 0.2
@@ -570,10 +573,12 @@ func _stand_waypoint(point: Dictionary) -> Vector3:
 	return Vector3(at.x, y + 0.12, at.y)
 
 
+## Everybody up on the ground, or in a place where the world knows of them. A pod under way passes
+## far below, and wakes nobody.
 func _bodies() -> Array[Node3D]:
 	var all: Array[Node3D] = []
 	for rec in _by_id.values():
-		if is_instance_valid(rec.get("body")):
+		if is_instance_valid(rec.get("body")) and not rec.get("in_pod", false):
 			all.append(rec["body"])
 	return all
 
@@ -730,7 +735,7 @@ func _pick_targets() -> void:
 	var open: Array[Node3D] = []
 	var pressed: Array[Node3D] = []
 	for rec in _by_id.values():
-		if rec.get("downed", false) or shared.matches.spared(int(rec["id"])):
+		if rec.get("downed", false) or rec.get("in_pod", false) or shared.matches.spared(int(rec["id"])):
 			continue
 		var body: Node3D = rec["body"]
 		if not zone.in_camp(body.global_position):
@@ -827,6 +832,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			drains.handle(rec, data)
 		"ow_transit":
 			tunnel_transit.handle(rec, data)
+		"ow_pod":
+			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
 		"ow_base", "ow_pack", "ow_hold", "ow_duel":
@@ -992,6 +999,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 		"peers": others,
 		"vehicles": 1,
 		"vaults": 1,
+		"pods": 1,
 		"gen": _gens.pack() if _gens else [],
 		"lift": _extract.pack() if _extract else [],
 	}, true)
@@ -1025,6 +1033,10 @@ func _apply_pose(rec: Dictionary, data: Dictionary) -> void:
 	var pos := WorldNet.vec3(data.get("p"))
 	if pos.length() < Boot.PLANET_RADIUS * 0.5:
 		return
+	var place: Vector3 = tunnel_transit.true_place(rec, pos)
+	if place != pos:
+		pos = place
+		data["p"] = WorldNet.pack_vec3(place)  # The others are shown them there too.
 	var last: Vector3 = rec.get("last_pose", pos)
 	var now := Time.get_ticks_msec()
 	var elapsed := float(now - int(rec.get("pose_at", now))) / 1000.0
@@ -1137,6 +1149,7 @@ func _broadcast_snapshots() -> void:
 		rows.append([id, snappedf(spot.x, 0.01), snappedf(spot.y, 0.01), snappedf(spot.z, 0.01), snappedf(zombie.rotation.y, 0.01), snappedf(pace, 0.1), snappedf(zombie.health / maxf(zombie.full_health, 0.01), 0.01), zombie.kind, flags, zombie.get_meta("pack")])
 	_swings.clear()
 	var run := _run.pack()
+	var pods: Array = tunnel_transit.desk.pack()
 	var packs: Array = []
 	for pack in _packs:
 		packs.append([ceili(pack["rest"]), int(pack.get("due", 0)), int(pack["awake"]) | int(pack.get("met", false)) << 1])
@@ -1172,7 +1185,7 @@ func _broadcast_snapshots() -> void:
 			"tick": _tick,
 			"you": {"hp": rec.get("health", 100.0), "dn": rec.get("downed", false), "kills": rec.get("kills", 0), "zk": rec.get("zombie_kills", 0), "drops": rec.get("drops", 0), "sh": snappedf(float(rec.get("shield", 0.0)), 0.1), "left": snappedf(rec.get("down_left", 0.0), 0.1)},
 			"players": players,
-			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else []},
+			"ow": {"t": "ow_state", "v": PROTOCOL, "term": 1, "z": rows, "next": _next_zombie, "packs": packs, "dead": dead, "run": run, "clock": snappedf(world_clock(), DAY_CLOCK_GRAIN), "drop": _events.pack_drop(), "hot": _events.pack_hot(), "gen": _gens.pack() if _gens else [], "lift": _extract.pack() if _extract else [], "hordes": hordes.pack_rows() if hordes else [], "pods": pods},
 		}, false)
 
 

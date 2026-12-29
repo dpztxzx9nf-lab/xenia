@@ -44,6 +44,9 @@ var match_health := -1.0
 var tag_hidden := false
 ## What their places have over the ones in this scene. The live world's origin floats.
 var frame := Vector3.ZERO
+## The pod that they ride in and their place in it, while it is under way. See tunnel_transit.gd.
+var pod: Node3D
+var pod_seat := Vector3.ZERO
 var net_crouching := false
 var _move_tech_shown := ""
 var _move_tech_shown_weight := 0.0
@@ -147,7 +150,7 @@ func refresh_tag() -> void:
 		return
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var gap := global_position.distance_to(camera.global_position) if camera else 0.0
-	var fade := 0.0 if Boot.map_open or tag_hidden else tag_fade(gap)
+	var fade := 0.0 if Boot.map_open or tag_hidden or (pod != null and gap > 40.0) else tag_fade(gap)
 	label.modulate.a = fade
 	label.visible = fade > 0.02
 	_tag_fade = fade
@@ -267,6 +270,11 @@ func _process(delta: float) -> void:
 	var stride := (pb - pa) / span if span > 0.0001 else Vector3.ZERO
 	_smooth_stride = _smooth_stride.lerp(stride, 1.0 - exp(-14.0 * delta))
 	global_position = pa.lerp(pb, w)
+	if is_instance_valid(pod):
+		# As the pod is drawn, between two steps. Their own game's word for it is always a little late.
+		global_position = pod.get_global_transform_interpolated() * pod_seat
+		_smooth_stride = Vector3.ZERO
+	visible = pod == null or pod.visible
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
 	global_transform.basis = Basis(qa.slerp(qb, w))

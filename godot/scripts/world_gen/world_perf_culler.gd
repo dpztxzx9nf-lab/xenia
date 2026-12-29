@@ -345,6 +345,8 @@ func _tick_shadows(count: int) -> void:
 		var reach := Atmosphere.SHADOW_REACH + minf(box.size.y * SHADOW_LONG, SHADOW_MOST) + (SHADOW_KEEP if not held else 0.0)
 		if box.get_longest_axis_size() < SHADOW_SMALL:
 			reach = SHADOW_SMALL_REACH + (SHADOW_KEEP if not held else 0.0)
+		if piece.has_meta(&"shade_within"):
+			reach = minf(reach, float(piece.get_meta(&"shade_within")) + (SHADOW_KEEP if not held else 0.0))
 		var gap := INF
 		for eye in eyes:
 			gap = minf(gap, eye.distance_to(eye.clamp(box.position, box.end)))

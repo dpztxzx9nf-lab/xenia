@@ -138,7 +138,7 @@ static func _streets(b: PoiBuilder) -> void:
 	# The corners beyond the ring were never built on.
 	for x: float in [-111.0, 111.0]:
 		for z: float in [-111.0, 111.0]:
-			for k in 5:
+			for k in 3:
 				var spot := Vector2(x, z) + Vector2.from_angle(k * 2.4 + x) * (4.0 + k * 2.6)
 				Parts.tree(b, spot.x, spot.y, 0.9 + 0.12 * k)
 	for block in BLOCKS:

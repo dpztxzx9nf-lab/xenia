@@ -30,6 +30,12 @@ const KEEP: Array[float] = [50.0, 150.0, 500.0]
 const SOLID_REACH := 170.0
 const TIERS: Array[int] = [PoiBuilder.EVERYTHING, PoiBuilder.DRAW_SKYLINE | PoiBuilder.DRAW_SHELL, PoiBuilder.DRAW_SKYLINE, 0]
 const PARTS: Array[int] = [PoiBuilder.SOLID, PoiBuilder.DRAW_SKYLINE, PoiBuilder.DRAW_SHELL, PoiBuilder.DRAW_DETAIL]
+## In a dense place each square of small parts is seen from so far off its middle, and
+## throws a shadow while its edge is no further than that. Leaves are seen from anywhere.
+const DETAIL_SEEN := 190.0
+const DETAIL_SLACK := 8.0
+const DETAIL_SHADES := 16.0
+const LEAF_SHADES := 55.0
 const MOST_JOBS := 2
 const RETHINK := 8.0
 
@@ -264,7 +270,7 @@ func _raise(site: Site) -> void:
 		if site.waiting & part == 0:
 			continue
 		site.waiting &= ~part
-		var node := _make_solids(site.built) if part == PoiBuilder.SOLID else _make_tier(site.built, part)
+		var node := _make_solids(site.built) if part == PoiBuilder.SOLID else _make_tier(site.built, part, PoiKits.SITES[site.pad["id"]].has("dense"))
 		site.parts[part] = node
 		site.root.add_child(node)
 		if part == PoiBuilder.SOLID:
@@ -287,24 +293,33 @@ func _on_recentered(_shift: Vector3) -> void:
 
 # Nodes
 
-static func _make_tier(b: PoiBuilder, part: int) -> Node3D:
+## `dense` is for a place with so much in it that its far end goes without its small parts.
+static func _make_tier(b: PoiBuilder, part: int, dense := false) -> Node3D:
 	var tier := roundi(log(part) / log(2.0))
 	var node := Node3D.new()
 	node.name = ["Skyline", "Shell", "Detail"][tier]
 	b.cut()
-	for skin: PoiMaterials.Coat in PoiMaterials.Coat.values():
-		var key := tier * 4 + skin
+	var keys: Array = range(tier * 4, tier * 4 + 4)
+	if part == PoiBuilder.DRAW_DETAIL:
+		keys.append(PoiBuilder.LEAVES)
+	for key: int in keys:
+		var skin := key % 4
 		if not b.bins.has(key) or b.bins[key].order.is_empty():
 			continue
 		for i in b.cuts[key].size():
 			var mesh := ArrayMesh.new()
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.cuts[key][i])
-			mesh.surface_set_material(0, PoiMaterials.coat(skin))
+			mesh.surface_set_material(0, PoiMaterials.of_bin(key))
 			var piece := MeshInstance3D.new()
-			piece.name = ["Matte", "Glow", "Glass", "Pane"][skin] + (str(i + 1) if i > 0 else "")
+			piece.name = ("Leaves" if key == PoiBuilder.LEAVES else ["Matte", "Glow", "Glass", "Pane"][skin]) + (str(i + 1) if i > 0 else "")
 			piece.mesh = mesh
 			if skin != PoiMaterials.Coat.MATTE:
 				piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif dense and key == PoiBuilder.Tier.DETAIL * 4:
+				Settings.limit_sight(piece, DETAIL_SEEN, DETAIL_SLACK)
+				piece.set_meta(&"shade_within", DETAIL_SHADES)
+			elif dense and key == PoiBuilder.LEAVES:
+				piece.set_meta(&"shade_within", LEAF_SHADES)
 			node.add_child(piece)
 	if part == PoiBuilder.DRAW_SKYLINE:
 		node.set_meta(&"beacons", b.beacons)

@@ -12,7 +12,7 @@ const Coat := PoiMaterials.Coat
 const HALF_WIDE: Dictionary[StringName, float] = {
 	&"main_street": 5.4, &"camp": 5.4, &"timber_lodge": 5.4, &"fire_lookout": 3.7,
 	&"desert_rose_motel": 5.4, &"airfield": 5.4, &"kelp_bay_port": 5.2, &"lighthouse": 5.4,
-	&"kelp_bay_city": 5.4, &"maple_heights": 4.6,
+	&"kelp_bay_city": 5.4, &"maple_heights": 4.6, &"millbrook": 4.0,
 }
 const BURY := 2.0
 
@@ -29,6 +29,7 @@ static func draw(b: PoiBuilder, id: StringName) -> void:
 		&"lighthouse": _lighthouse(b)
 		&"kelp_bay_city": _city(b)
 		&"maple_heights": _maple(b)
+		&"millbrook": _mill(b)
 	for x: float in [-2.2, 2.2]:
 		_spotlight(b, x, 3.0)
 
@@ -286,6 +287,18 @@ static func _maple(b: PoiBuilder) -> void:
 	_board(b, 7.2, 0.7, 3.5, P.WHITE, P.GREEN)
 	_line(b, "MAPLE HEIGHTS", 2.45, 0.2, 0.8, 6.6, P.GREEN, true)
 	_line(b, "A PLACE TO COME HOME TO", 1.45, 0.2, 0.34, 6.4, P.NAVY)
+	b.pop()
+
+
+## Barn boards on two posts, under a little roof.
+static func _mill(b: PoiBuilder) -> void:
+	for side: float in [-1.0, 1.0]:
+		b.box(Vector3(side * 3.6, 1.9 - BURY * 0.5, 0), Vector3(0.36, 3.8 + BURY, 0.36), P.TIMBER_DARK)
+	b.box(Vector3(0, 2.4, 0), Vector3(7.0, 2.3, 0.24), P.RED)
+	b.hull(PoiBuilder.corners_of(Rect2(-4.1, -0.7, 8.2, 1.4), 3.7, Rect2(-4.1, -0.05, 8.2, 0.1), 4.4), P.STEEL_DARK, false)
+	b.push(0, 0, 0.13)
+	_line(b, "MILLBROOK", 2.85, 0.1, 0.9, 6.4, P.WHITE, true)
+	_line(b, "WHERE THE ROAD MET THE RAILWAY", 1.8, 0.1, 0.32, 6.4, P.CREAM)
 	b.pop()
 
 

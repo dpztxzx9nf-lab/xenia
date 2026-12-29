@@ -96,11 +96,11 @@ func _check_beams() -> void:
 
 
 func _check_stash() -> void:
-	ok("ten places have a stash locker planned", Stash.SPOTS.size() == 10 and Places.PLACES.size() == 10)
+	ok("eleven places have a stash locker planned", Stash.SPOTS.size() == 11 and Places.PLACES.size() == 11)
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(30)
-	ok("PLAY raises the stash lockers", p.stash != null and p.stash.locker_count() == 10, p.stash.locker_count() if p.stash else 0)
+	ok("PLAY raises the stash lockers", p.stash != null and p.stash.locker_count() == 11, p.stash.locker_count() if p.stash else 0)
 	if p.stash == null:
 		return
 	ok("a dark hub keeps its locker shut", p.poi_gens != null and not p.poi_gens.powered(p.poi_gens.index_of(&"main_street")))

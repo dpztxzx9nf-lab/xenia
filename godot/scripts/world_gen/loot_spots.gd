@@ -52,4 +52,8 @@ const SPOTS: Array[Array] = [
 	[&"maple_heights", SUPPLY, -87.6, 0.2, 25.0, 60.0],
 	[&"maple_heights", AMMO, -54.9, 4.2, 48.5, 150.0],
 	[&"maple_heights", MED, -3.6, 0.2, 180.0, 90.0],
+	# The deck over the grain bins, a clearing in the corn, and the box car that stands open.
+	[&"millbrook", SUPPLY, -69.6, 14.57, -17.4, 180.0],
+	[&"millbrook", AMMO, 68.4, 0.06, -137.6, 0.0],
+	[&"millbrook", MED, -90.4, 1.45, -53.6, 0.0],
 ]

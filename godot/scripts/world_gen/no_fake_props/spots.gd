@@ -86,6 +86,23 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"maple_market": [&"maple_heights", 6.0, 193.8, 90.0],
 	&"maple_drugs": [&"maple_heights", 6.0, 179.0, 90.0],
 	&"maple_video": [&"maple_heights", 6.0, 164.2, 90.0],
+	&"mill_1": [&"millbrook", 26.0, -84.0, 0.0],
+	&"mill_2": [&"millbrook", 52.0, -84.0, 0.0],
+	&"mill_3": [&"millbrook", 50.0, -48.0, 180.0],
+	&"mill_4": [&"millbrook", -32.0, -84.0, 0.0],
+	&"mill_5": [&"millbrook", 102.0, -72.0, 90.0],
+	&"mill_6": [&"millbrook", 77.0, 46.0, 90.0],
+	&"mill_market": [&"millbrook", -17.8, -20.5, 90.0],
+	&"mill_barber": [&"millbrook", -17.8, -35.6, 90.0],
+	&"mill_feed": [&"millbrook", -17.8, 20.5, 90.0],
+	&"mill_hardware": [&"millbrook", 17.8, -20.5, -90.0],
+	&"mill_drugs": [&"millbrook", 17.8, 20.5, -90.0],
+	&"mill_guns": [&"millbrook", 17.8, 35.6, -90.0],
+	&"mill_barn_1": [&"millbrook", 142.0, -98.0, -90.0],
+	&"mill_barn_2": [&"millbrook", 112.0, 88.0, 180.0],
+	&"mill_church": [&"millbrook", 26.0, 66.0, -90.0],
+	&"mill_elevator": [&"millbrook", -74.0, -34.0, 0.0],
+	&"mill_depot": [&"millbrook", -78.0, 24.0, -90.0],
 	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
@@ -137,6 +154,10 @@ const CONTAINERS: Array[Array] = [
 	[&"maple_5", TOOLBOX, 1.7, -1.9, 90.0, 0.9, GREY],
 	[&"maple_11", TOOLBOX, 1.7, -1.9, 90.0, 0.9, RED],
 	[&"maple_19", TOOLBOX, 1.7, -1.9, 90.0, 0.9, RED],
+	[&"mill_market", DUMPSTER, 3.0, -9.4, 180.0, 0.1, RED],
+	[&"mill_hardware", DUMPSTER, -2.0, -9.4, 180.0, 0.1, RED],
+	[&"mill_guns", DUMPSTER, 3.0, -9.4, 180.0, 0.1, RED],
+	[&"mill_elevator", TOOLBOX, -4.2, 4.2, 0.0, 1.1, RED],
 ]
 
 ## The SimReady props of Main Town's gas station, its cottages and the farm:

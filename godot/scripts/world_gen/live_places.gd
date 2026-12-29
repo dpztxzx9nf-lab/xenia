@@ -45,6 +45,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"lighthouse": {"name": "Kelp Bay Lighthouse", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("F4F0E0")},
 	&"kelp_bay_city": {"name": "Kelp Bay City", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("B9A7F2")},
 	&"maple_heights": {"name": "Maple Heights", "biome": "", "region": HARBOR, "icon": "house", "tint": Color("A9D37A")},
+	&"millbrook": {"name": "Millbrook", "biome": "", "region": HOME, "icon": "house", "tint": Color("F0D060")},
 }
 ## The country between the places, by region.
 const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
@@ -102,6 +103,7 @@ const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"lighthouse": [&"lighthouse", -20.0, 40.0],
 	&"kelp_bay_city": [&"kelp_bay_city", 0.0, 0.0],
 	&"maple_heights": [&"maple_heights", 62.0, -4.0],
+	&"millbrook": [&"millbrook", 38.0, -18.0],
 }
 
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
@@ -129,6 +131,8 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"kelp_bay_city", 24.0, 62.0], "region": HARBOR, "contract": "KELP BAY", "cache": "CITY BUILDING SITE"},
 	{"spot": [&"maple_heights", 44.0, 34.0], "region": HARBOR, "contract": "KELP BAY", "cache": "MAPLE HEIGHTS PARK"},
 	{"spot": [&"maple_heights", -98.0, -8.0], "region": HARBOR, "contract": "KELP BAY", "cache": "MAPLE HEIGHTS SCHOOL"},
+	{"spot": [&"millbrook", -48.0, -24.0], "region": HOME, "contract": "MAIN TOWN", "cache": "MILLBROOK ELEVATOR"},
+	{"spot": [&"millbrook", 106.0, -34.0], "region": HOME, "contract": "MAIN TOWN", "cache": "MILLBROOK FARMS"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
@@ -159,9 +163,13 @@ const LATE_PACKS: Array[Array] = [
 	[&"maple_heights", 100.0, 140.0, 6.0, 3], [&"maple_heights", 139.0, 76.0, 6.0, 4], [&"maple_heights", 139.0, 16.0, 6.0, 4], [&"maple_heights", 122.0, -42.0, 6.0, 3],
 	[&"maple_heights", 60.0, -97.0, 6.0, 3], [&"maple_heights", -84.0, 122.0, 6.0, 4], [&"maple_heights", 126.0, -138.0, 6.0, 4], [&"maple_heights", -58.0, 10.0, 6.0, 5],
 	[&"maple_heights", 27.0, 180.0, 6.0, 4], [&"maple_heights", 60.0, 26.0, 7.0, 3], [&"maple_heights", -76.0, 60.0, 6.0, 4],
+	# Millbrook's: along its streets, in the farmyards, and two that nobody sees until they are in the corn.
+	[&"millbrook", 0.0, -30.0, 8.0, 4], [&"millbrook", 0.0, 40.0, 8.0, 4], [&"millbrook", -42.0, 0.0, 7.0, 4], [&"millbrook", 38.0, -66.0, 7.0, 4],
+	[&"millbrook", 128.0, -94.0, 6.0, 4], [&"millbrook", 112.0, 70.0, 5.0, 4], [&"millbrook", 58.0, -140.0, 12.0, 5], [&"millbrook", 72.0, 134.0, 12.0, 5],
+	[&"millbrook", 10.0, 66.0, 6.0, 4], [&"millbrook", -70.0, 12.0, 5.0, 3], [&"millbrook", 152.0, 40.0, 10.0, 4],
 ]
 ## Roads laid after the first eleven, whose packs come last too.
-const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road"]
+const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road"]
 ## And a few along every road between them.
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0

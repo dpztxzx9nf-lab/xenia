@@ -17,14 +17,14 @@ const RAIL := &"rail"  # WorldShapes' own steel one.
 const ENTER: Dictionary[StringName, float] = {
 	&"main_street": 165.0, &"camp": 78.0, &"timber_lodge": 84.0, &"fire_lookout": 26.0,
 	&"desert_rose_motel": 98.0, &"airfield": 330.0, &"kelp_bay_port": 135.0, &"lighthouse": 68.0,
-	&"kelp_bay_city": 160.0, &"maple_heights": 222.0,
+	&"kelp_bay_city": 160.0, &"maple_heights": 222.0, &"millbrook": 214.0,
 }
 ## Lamps on the ways in: [kind, from, to, steps between them].
 const WAYS_IN: Dictionary[StringName, Array] = {
 	&"main_street": [&"lamp", 105.0, 330.0, 4], &"camp": [&"timber_lamp", 34.0, 125.0, 3], &"timber_lodge": [&"timber_lamp", 40.0, 150.0, 3],
 	&"desert_rose_motel": [&"lamp", 40.0, 190.0, 4], &"airfield": [&"lamp", 60.0, 370.0, 5], &"kelp_bay_port": [&"lamp", 30.0, 200.0, 4],
 	&"lighthouse": [&"timber_lamp", 30.0, 125.0, 3], &"kelp_bay_city": [&"lamp", 145.0, 350.0, 4],
-	&"maple_heights": [&"lamp", 215.0, 330.0, 4],
+	&"maple_heights": [&"lamp", 215.0, 330.0, 4], &"millbrook": [&"timber_lamp", 60.0, 230.0, 5],
 }
 ## Main Town has lamps up its north side only, so the other three roads start further in.
 const TOWN_FROM: Dictionary[StringName, float] = {&"scrubland_highway": 40.0, &"bay_highway": 66.0, &"camp_road": 46.0}

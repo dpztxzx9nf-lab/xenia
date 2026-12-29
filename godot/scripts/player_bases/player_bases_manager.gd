@@ -26,8 +26,9 @@ const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
 const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
-const STEW := 8  # Scrap for a hot meal at home.
 const ARMOR := 25  # And for armor.
+const TENDS := 20.0  # Seconds between two looks at the weather over the beds.
+const TENDED_NEAR := 400.0  # Metres from the core in which the weather here is the weather there.
 const HOLD := 0.8  # Seconds of the key to plant a core.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
@@ -83,6 +84,9 @@ var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
 var _hint_wait := 0.0
+var _seed := 0  # What is planted next, as in Farm.CROPS.
+var _tends := 0.0
+var _tended := 0  # When the weather was last looked at, for all that fell while nobody was here.
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -156,6 +160,7 @@ func _process(delta: float) -> void:
 	_smoke(delta)
 	_hold_bunk()
 	_show_preview()
+	_mind_farm(delta)
 	_tick_shared(delta)
 	watch.tick(delta)
 
@@ -431,7 +436,7 @@ func _hits_solid(off: Vector3) -> bool:
 	if flat.length() < 1.8 or Catalog.home_of(_bays) < 0 and flat.distance_to(Catalog.BUNK) < 1.8:
 		return true
 	for i in Catalog.BAYS:
-		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < (3.0 if i < Catalog.RING else 3.9):
+		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < (3.0 if i < Catalog.RING else 3.9 if Catalog.is_lot(i) else 2.2):
 			return true
 	return false
 
@@ -696,6 +701,8 @@ func save_state() -> void:
 		"yaw": _yaw,
 		"ground": NewGround.NOW,
 		"bays": bays,
+		"farm": _farm,
+		"tended": _tended,
 		"stash_cash": stash_cash,
 		"stash_scrap": stash_scrap,
 		"rig_cash": snappedf(rig_cash, 0.01),
@@ -755,6 +762,8 @@ func load_state() -> void:
 			var row: Variant = raw[key]
 			if row is Dictionary and Catalog.KINDS.has(String(row.get("kind", ""))):
 				_bays[str(key)] = {"kind": String(row["kind"]), "tier": clampi(int(row.get("tier", 1)), 1, 3)}
+	_farm = Farm.clean(data.get("farm"), _bays)
+	_tended = int(data["tended"]) if ClanPass.number(data.get("tended")) else 0
 
 
 ## In whole percent, and never less than one for what is worn at all.
@@ -769,6 +778,7 @@ func wipe() -> void:
 	wear = {}
 	_clear_view()
 	_planted = false
+	_farm = {}
 	_bays.clear()
 	walls_tier = 0
 	stash_cash = 0
@@ -847,13 +857,15 @@ func _offer_part(base: Node3D, what: String, which: Variant, key: String, presse
 			_offer_repair(base, which, key, pressed)
 		"home":
 			_offer_home(base, which, key, pressed)
+		"farm":
+			_offer_farm(base, which[0], which[1], key, pressed)
 		"station":
 			if base.can_build():
 				_offer_station(base, String(base.bay_of(which)["kind"]), key, pressed, which)
 			else:
 				_offer_loot(base, key, pressed)
 		"bay":
-			prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if which >= Catalog.RING else "A workshop or a turret")
+			prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if Catalog.is_lot(which) else "A garden, a greenhouse or rain barrels" if which >= Catalog.PLOTS else "A workshop, a turret or a garden")
 			if pressed:
 				builder.show_builder(base, which)
 				prompt.offer("", "")
@@ -953,9 +965,12 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 	var words := {
 		"bed": ["Rest", "Heals you completely"],
 		"desk": ["Open Base Builder", ""],
-		"stove": ["Cook a Hearty Stew", "%d scrap. More health and stamina for a while" % STEW],
+		"stove": _stove_words(),
 		"armor": ["Put On Fresh Armor", "%d scrap" % ARMOR],
 	}
+	if use == "stove" and words[use][0] == "Stove":
+		prompt.say("Stove", AMBER, words[use][1])
+		return
 	prompt.offer(key, words[use][0], LootHud.GOLD, words[use][1])
 	if not pressed:
 		return
@@ -973,12 +988,7 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 					_world.survival.bleeding = false
 				_rest(base)
 		"stove":
-			if _world == null or _world.survival == null:
-				return
-			if _spend_scrap(STEW):
-				_world.survival.grant("hearty_stew")
-				_world.survival.eat("hearty_stew")
-				prompt.toast("A hearty stew. That will keep you going", GOOD)
+			_cook()
 		"armor":
 			if _player.armor >= _player.MAX_ARMOR:
 				prompt.toast("Your armor is as good as new", AMBER)
@@ -988,6 +998,188 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				_player.add_armor(_player.MAX_ARMOR)
 				Sounds.play("arm", _player.global_position + Vector3.UP)
 				prompt.toast("Fresh armor on", GOOD)
+
+
+func _kit() -> Node:
+	return _world.survival if _world and is_instance_valid(_world.get("survival")) else null
+
+
+func _stove_words() -> Array:
+	var kit := _kit()
+	var dish: String = kit.next_dish() if kit else ""
+	if dish != "":
+		return ["Cook %s" % kit.Catalog.label(dish), _with_words(kit.Catalog.RECIPES[dish])]
+	if kit and kit.satchel.count(kit.Catalog.RAW) > 0:
+		return ["Cook the Meat", "With potatoes it makes a full meal"]
+	return ["Stove", "Bring meat, or something from the garden"]
+
+
+func _with_words(parts: Dictionary) -> String:
+	var words := PackedStringArray()
+	for id: String in parts:
+		words.append("meat" if id == _kit().Catalog.ANY_MEAT else _kit().Catalog.label(id).to_lower())
+	return "From %s" % " and ".join(words)
+
+
+## What is carried becomes a meal, the best one first.
+func _cook() -> void:
+	var kit := _kit()
+	if kit == null:
+		return
+	var dish: String = kit.next_dish()
+	if dish != "" and kit.cook(dish):
+		prompt.toast("Cooked %s" % kit.Catalog.label(dish), GOOD)
+	elif kit.satchel.count(kit.Catalog.RAW) > 0:
+		kit.satchel.larder.use_fire()
+	else:
+		prompt.toast("Nothing to cook on you", AMBER)
+
+
+# What grows
+
+func keeps_farm() -> bool:
+	return true
+
+
+func _offer_farm(base: Node3D, bay: int, use: String, key: String, pressed: bool) -> void:
+	var kit := _kit()
+	if kit == null:
+		prompt.offer("", "")
+		return
+	match use:
+		"barrel", "pump":
+			_offer_barrel(base, bay, kit, key, pressed)
+		"bowl":
+			_offer_bowl(base, bay, kit, key, pressed)
+		_:
+			_offer_bed(base, bay, int(use), kit, key, pressed)
+
+
+func _offer_barrel(base: Node3D, bay: int, kit: Node, key: String, pressed: bool) -> void:
+	var there := floori(float(base.growth(bay)["water"]) + 0.001)
+	var room := "%d of %d drinks" % [there, int(Farm.holds(int(base.bay_of(bay)["tier"])))]
+	if there <= 0:
+		prompt.say("Rain Barrels", LootHud.GOLD, "Empty until it rains" if int(base.bay_of(bay)["tier"]) < 3 else "Filling up again")
+	elif not kit.could_drink():
+		prompt.say("Rain Barrels", LootHud.GOLD, "%s. Your canteen is full" % room)
+	else:
+		prompt.offer(key, "Drink", LootHud.GOLD, "%s. Fills your canteen too" % room)
+		if pressed:
+			_till(base, {"do": "draw", "bay": bay, "n": kit.drinks_wanted()})
+
+
+func _offer_bowl(base: Node3D, bay: int, kit: Node, key: String, pressed: bool) -> void:
+	var full: float = float(base.growth(bay)["food"]) / Farm.BOWL
+	var gives: String = kit.dog_food()
+	if full > 0.9:
+		prompt.say("Dog Bowls", LootHud.GOLD, "Full. Water comes from the barrels")
+	elif gives == "":
+		prompt.say("Dog Bowls", LootHud.GOLD, "%d%% full. Bring meat or other food" % roundi(full * 100.0))
+	else:
+		prompt.offer(key, "Fill the Dog Bowl", LootHud.GOLD, "%d%% full. Uses %s" % [roundi(full * 100.0), "raw meat" if gives == kit.Catalog.RAW else kit.Catalog.label(gives).to_lower()])
+		if pressed:
+			var worth: float = kit.give_food()
+			if worth > 0.0:
+				_till(base, {"do": "feed", "bay": bay, "n": worth}, gives)
+
+
+func _offer_bed(base: Node3D, bay: int, i: int, kit: Node, key: String, pressed: bool) -> void:
+	var kind := String(base.bay_of(bay)["kind"])
+	var bed: Array = base.growth(bay)["beds"][i]
+	if bed[0] < 0:
+		prompt.offer(key, "Plant %s" % Farm.NAMES[Farm.CROPS[_seed]], LootHud.GOLD, "Ready in %d minutes. Hold to choose another" % ceili(Farm.seconds_of(kind, _seed) / 60.0))
+		match _hold(pressed):
+			&"tap":
+				_till(base, {"do": "plant", "bay": bay, "bed": i, "crop": _seed})
+			&"held":
+				_seed = (_seed + 1) % Farm.CROPS.size()
+		return
+	_held = -1.0
+	var title: String = Farm.NAMES[Farm.CROPS[bed[0]]]
+	if bed[1] >= 1.0:
+		prompt.offer(key, "Pick %s" % title, LootHud.GOLD, "%d of them, ripe" % int(Farm.GIVES[Farm.CROPS[bed[0]]]))
+		if pressed:
+			_till(base, {"do": "pick", "bay": bay, "bed": i})
+		return
+	var left := ceili((1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) / 60.0)
+	if bed[2] > 0.0:
+		prompt.say(title, LootHud.GOLD, "Ready in %d min" % left if bed[2] >= (1.0 - bed[1]) * Farm.seconds_of(kind, bed[0]) else "Growing. Needs water again in %d min" % ceili(bed[2] / 60.0))
+		return
+	var barrels: bool = base.water_left() > 0
+	if not barrels and kit.satchel.count("canteen") < 1:
+		prompt.say("%s, Dry" % title, BAD, "Bring water in your canteen, or build rain barrels")
+		return
+	prompt.offer(key, "Water the %s" % title, LootHud.GOLD, "%d%% grown. From %s" % [int(bed[1] * 100.0), "the barrels" if barrels else "your canteen"])
+	if pressed:
+		if not barrels:
+			kit.satchel.take("canteen")
+		_till(base, {"do": "water", "bay": bay, "bed": i, "own": not barrels}, "" if barrels else "canteen")
+
+
+## Do it here, or ask the game it belongs to. `spent` is what came out of the pack for it.
+func _till(base: Node3D, deed: Dictionary, spent := "") -> void:
+	if base != self:
+		ask(base.peer, "farm", {"farm": deed}, 0, 0, spent)
+		return
+	var done := Farm.act(_farm, _bays, deed, Farm.now())
+	if done["ok"]:
+		save_state()
+		_tend_wait = 0.0
+	_reap(done, spent, String(deed["do"]))
+
+
+func _reap(done: Dictionary, spent: String, what: String) -> void:
+	var kit := _kit()
+	if kit == null:
+		return
+	if done.get("ok") != true:
+		if spent != "":
+			kit.give_back(spent)
+		if String(done.get("why", "")) != "":
+			prompt.toast(String(done["why"]).left(60), BAD)
+		return
+	var got := clampi(int(done["got"]), 0, 40) if ClanPass.number(done.get("got")) else 0
+	match what:
+		"draw":
+			kit.drink(got)
+		"pick":
+			var crop := int(done["crop"]) if ClanPass.number(done.get("crop")) else -1
+			if crop >= 0 and crop < Farm.CROPS.size():
+				kit.grant(Farm.CROPS[crop], mini(got, 10))
+				prompt.toast("+%d %s" % [mini(got, 10), Farm.NAMES[Farm.CROPS[crop]]], GOOD)
+				WorldSfx.play_pickup(_player.global_position)
+		"water":
+			kit.pour()
+		"plant", "feed":
+			WorldSfx.play_pickup(_player.global_position)
+
+
+## Rain on the beds and in the barrels, and the drip lines. Only while the player is somewhere near
+## does this game know the weather there. For the rest the barrels get a little of everything.
+func _mind_farm(delta: float) -> void:
+	_tends -= delta
+	if _tends > 0.0 or not _planted or _player == null:
+		return
+	_tends = TENDS
+	var clock := Farm.now()
+	var changed := Farm.drip(_farm, _bays, clock)
+	if _zone.to_local(_player.global_position).distance_to(_at) < TENDED_NEAR:
+		var away := maxf(clock - _tended, 0.0) if _tended > 0 else 0.0
+		var pours: bool = _kit() != null and _kit()._rain() >= 0.3
+		_tended = clock
+		for key: String in _bays:
+			var held: Dictionary = _bays[key]
+			if held["kind"] not in Farm.KINDS or not pours and (away < TENDS * 3.0 or held["kind"] != "water"):
+				continue
+			var row := Farm.stand(_farm.get(key, {}), held, clock)
+			if pours:
+				Farm.rain(row, held, TENDS)
+			if held["kind"] == "water" and away >= TENDS * 3.0:
+				row["water"] = minf(row["water"] + away * Farm.holds(int(held["tier"])) / Farm.WEATHER_FILLS, Farm.holds(int(held["tier"])))
+			_farm[key] = row
+			changed = true
+	if changed:
+		save_state()
 
 
 func _rest(base: Node3D) -> void:
@@ -1307,7 +1499,7 @@ func pack() -> Dictionary:
 		return {}
 	return Rules.clean({
 		"uid": ClanPass.uid(), "owner": _title(), "clan": clan_tag, "shared": shared, "banner": banner, "gate_locked": gate_locked, "shut_down": shut_down,
-		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "crew": crew,
+		"trim": trim_i, "accent": accent_i, "walls": walls_tier, "at": Save.pack_vec(_at), "yaw": _yaw, "bays": _bays, "farm": _farm, "crew": crew,
 		"stash_cash": stash_cash, "stash_scrap": stash_scrap, "wear": _packed_wear(), "loose": [loose.x, loose.y],
 	})
 
@@ -1347,10 +1539,10 @@ func is_mate(id: int) -> bool:
 
 
 ## Ask the owner of a base for something. What was paid for it comes back if they say no.
-func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0) -> void:
+func ask(peer: int, what: String, about: Dictionary, cash := 0, scrap := 0, spent := "") -> void:
 	var number := _next_ask
 	_next_ask += 1
-	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap}
+	_asked[number] = {"peer": peer, "what": what, "cash": cash, "scrap": scrap, "spent": spent, "do": String((about.get("farm", {}) as Dictionary).get("do", ""))}
 	var words := about.duplicate()
 	words.merge({"do": "ask", "what": what, "n": number, "k": ClanPass.secret()})
 	_send_to(peer, words)
@@ -1513,6 +1705,8 @@ func _tick_shared(delta: float) -> void:
 	for number: int in _asked.keys():
 		if not _is_here(_asked[number]["peer"]):
 			_refund(_asked[number]["cash"], _asked[number]["scrap"])
+			if _asked[number]["spent"] != "" and _kit():
+				_kit().give_back(_asked[number]["spent"])
 			_asked.erase(number)
 	for uid: String in wishes.keys():
 		if not Net.peers.has(wishes[uid]["peer"]):
@@ -1649,6 +1843,11 @@ func _answer(from: int, uid: String, data: Dictionary) -> Dictionary:
 			save_state()
 			prompt.toast("%s %s the generator" % [title, "shut down" if shut_down else "started"], AMBER)
 			reply["ok"] = true
+		"farm":
+			if data.get("farm") is Dictionary:
+				reply.merge(Farm.act(_farm, _bays, data["farm"], Farm.now()), true)
+				if reply["ok"]:
+					save_state()
 		"mend":
 			var part: String = data["part"] if data.get("part") is String else "?"
 			if part == "" and not wear.is_empty() or wear.has(part):
@@ -1693,6 +1892,9 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
+		"farm":
+			_reap(data, asked["spent"], asked["do"])
+			return
 		"take", "loot":
 			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
 			_refund(cash, scrap, "Raided" if asked["what"] == "loot" else "Stored")

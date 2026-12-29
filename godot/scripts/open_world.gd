@@ -194,6 +194,7 @@ var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
 var survival: SurvivalKit
+var water_spots: Node3D
 var dropped_kits: DroppedKits
 var acoustics: AcousticsManager
 var callouts: TacticalCallouts
@@ -501,6 +502,9 @@ func _furnish() -> void:
 	survival = SurvivalKit.new()
 	survival.setup(self, player, zone)
 	add_child(survival)
+	water_spots = preload("res://scripts/survival/water_spots.gd").new()
+	water_spots.setup(self, player, zone)
+	add_child(water_spots)
 	dropped_kits = DroppedKits.boot(self, zone, player)
 	add_child(dropped_kits)
 	stealth = StealthKit.install(self, zone, player)
@@ -2259,7 +2263,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, matches.asks, raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)

@@ -1,8 +1,10 @@
 extends Node3D
-## Food buffs, bleeding, field bandages, hard-fall recovery and weather chill for the open world.
+## Hunger and thirst, food buffs, bleeding, field bandages, hard-fall recovery and weather chill for
+## the open world.
 ##
-## [F] eats the chosen meal, or cooks found greens and berries at a lit campfire.
-## Hold [F] to pick the next meal. [H] wraps a Field Bandage when bleeding, or when no medkit
+## [F] eats or drinks what is needed most, or cooks what is carried at a lit campfire.
+## That is only while the hint says so. Otherwise a tap on [F] is for the flashlight, as ever.
+## Hold [F] to pick something else instead. [H] wraps a Field Bandage when bleeding, or when no medkit
 ## is in the pack. A medkit still uses [H] while the player is not bleeding.
 
 const Catalog := preload("res://scripts/survival/food_catalog.gd")
@@ -10,6 +12,9 @@ const Satchel := preload("res://scripts/survival/food_satchel.gd")
 const Hud := preload("res://scripts/survival/survival_hud.gd")
 const Sounds := preload("res://scripts/survival/survival_sounds.gd")
 const Save := preload("res://scripts/survival/survival_save.gd")
+const Needs := preload("res://scripts/survival/needs.gd")
+const REGROWS := 1500  # Seconds until a patch in the world has more for the same player.
+const HINT_FOR := 6.0  # Seconds that the line about food stays when nothing is needed.
 
 const EAT_KEY := KEY_F
 const WRAP_KEY := KEY_H
@@ -32,6 +37,7 @@ var player: CharacterBody3D
 var zone: Node3D
 var satchel := Satchel.new()
 var hud: Hud
+var needs := Needs.new()
 ## Seconds left of each food buff.
 var buffs: Dictionary[String, float] = {}
 var bleeding := false
@@ -55,6 +61,8 @@ var _hold := 0.0
 var _held := false
 var _cycled := false
 var _save_wait := SAVE_EVERY
+var _hint_left := 0.0
+var _picked: Dictionary = {}  # Where they have picked -> when, in seconds of the real clock.
 var _stew_on := false
 var _voice: AudioStreamPlayer
 var _climate: WorldWeather
@@ -110,6 +118,10 @@ func tick(delta: float) -> void:
 		cancel_wrap()
 		_apply_body()
 		return
+	if satchel.larder == null and world:
+		satchel.larder = world.get_node_or_null(^"Wildlife")
+	needs.tick(delta, _running())
+	_hint_left = maxf(_hint_left - delta, 0.0)
 	_tick_buffs(delta)
 	_tick_bleed(delta)
 	_tick_wrap(delta)
@@ -129,14 +141,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.physical_keycode == WRAP_KEY and wants_wrap_key():
 			start_wrap()
 			get_viewport().set_input_as_handled()
-		elif event.physical_keycode == EAT_KEY:
+		elif event.physical_keycode == EAT_KEY and takes_key():
 			_held = true
 			_hold = 0.0
 			_cycled = false
 	elif event is InputEventKey and not event.pressed and event.physical_keycode == EAT_KEY and _held:
 		_held = false
-		if not _cycled:
+		if _cycled:
+			return
+		if hint_words().begins_with("[F]"):
 			use_field()
+		elif world and is_instance_valid(world.get("field_kit")) and world.field_kit.can_use():
+			world.field_kit.toggle()
+
+
+## Whether [F] waits here for a tap or a hold, before the flashlight gets it.
+func takes_key() -> bool:
+	return listen_keys and player != null and _hands_free() and (next_meal() != "" or _near_campfire() and _can_cook_any())
 
 
 func _process(delta: float) -> void:
@@ -145,6 +166,7 @@ func _process(delta: float) -> void:
 		if _hold >= HOLD:
 			_hold = -0.25
 			satchel.choose_next()
+			_hint_left = HINT_FOR
 			_cycled = true
 			_play(Sounds.wrap())
 
@@ -170,6 +192,8 @@ func move_scale(sprinting: bool) -> float:
 		scale *= float(Catalog.FOOD["fresh_berries"]["move_pep"])
 	if wrap_left > 0.0:
 		scale *= 0.55
+	if sprinting:
+		scale *= lerpf(Needs.WEAK_RUN, 1.0, needs.strength())
 	return scale
 
 
@@ -189,7 +213,7 @@ func stamina_regen() -> float:
 		scale *= float(Catalog.FOOD["hearty_stew"]["stamina_regen"])
 	if chill > 0.25:
 		scale *= lerpf(1.0, 0.62, chill)
-	return scale
+	return scale * lerpf(Needs.WEAK_BREATH, 1.0, needs.strength())
 
 
 func aim_sway() -> float:
@@ -209,6 +233,17 @@ func badge_rows() -> Array:
 	return rows
 
 
+## Hunger and thirst, only once they are low.
+func need_rows() -> Array:
+	var rows: Array = []
+	if _paused():
+		return rows
+	for need: Array in [[needs.water, "Thirsty", "Parched", Color("8CCBEA")], [needs.food, "Hungry", "Starving", Color("E9B46A")]]:
+		if need[0] < Needs.LOW:
+			rows.append({"label": need[2] if need[0] <= 0.0 else need[1], "left": 0.0, "tint": need[3], "need": true})
+	return rows
+
+
 func hint_words() -> String:
 	if _paused():
 		return ""
@@ -217,9 +252,10 @@ func hint_words() -> String:
 	if bleeding and satchel.bandages > 0:
 		return "[H] Field Bandage    %d left" % satchel.bandages
 	if _near_campfire() and _can_cook_any():
-		return "[F] Cook at the campfire    hold to pick a meal"
-	if satchel.chosen != "":
-		return "[F] Eat %s  x%d    hold for the next" % [Catalog.label(satchel.chosen), satchel.food[satchel.chosen]]
+		return "[F] Cook %s    hold to pick a meal" % Catalog.label(next_dish())
+	var next := next_meal()
+	if next != "" and (_hint_left > 0.0 or needs.strength() < 1.0):
+		return "[F] %s %s  x%d    hold for the next" % ["Drink" if Catalog.is_drink(next) else "Eat", Catalog.label(next), satchel.count(next)]
 	if satchel.bandages > 0:
 		return "[H] Field Bandage  x%d" % satchel.bandages
 	return ""
@@ -265,6 +301,7 @@ func on_death() -> void:
 
 func grant(id: String, n: int = 1) -> void:
 	satchel.add(id, n)
+	_hint_left = HINT_FOR
 
 
 func grant_bandage(n: int = 1) -> void:
@@ -278,26 +315,136 @@ func eat(id: String) -> bool:
 	_apply_food(id)
 	if player and player.has_method("act"):
 		player.act("consume")
-	_play(Sounds.drink() if id == "herbal_tea" else Sounds.eat())
+	_play(Sounds.drink() if Catalog.is_drink(id) else Sounds.eat())
 	save()
 	return true
 
 
+## For the gadget wheel, which has no hint to show first: [what it would do, whether it can].
+func wheel_state() -> Array:
+	if _near_campfire() and _can_cook_any():
+		return ["Let go to cook %s" % Catalog.label(next_dish()), _hands_free()]
+	var next := next_meal()
+	if next == "":
+		return ["Nothing to eat or drink", false]
+	return ["Let go to %s %s" % ["drink" if Catalog.is_drink(next) else "eat", Catalog.label(next)], _hands_free()]
+
+
 func eat_chosen() -> bool:
-	if satchel.chosen == "":
+	var next := next_meal()
+	if next == "":
 		_play(Sounds.deny())
 		return false
-	return eat(satchel.chosen)
+	return eat(next)
+
+
+## What [F] is for now.
+func next_meal() -> String:
+	return satchel.suggest(Needs.FULL - needs.food, Needs.FULL - needs.water)
+
+
+## A long drink at a well, a barrel or a river, and the canteen filled. Says whether it did anything.
+func drink_here() -> bool:
+	if not could_drink():
+		return false
+	needs.add(0.0, Needs.FULL)
+	satchel.add("canteen", Catalog.most("canteen"))
+	if player and player.has_method("act"):
+		player.act("consume")
+	_play(Sounds.drink())
+	save()
+	return true
+
+
+## How many drinks it takes until neither the player nor the canteen wants more.
+func drinks_wanted() -> int:
+	return ceili((Needs.FULL - needs.water) / Catalog.DRINK) + Catalog.most("canteen") - satchel.count("canteen")
+
+
+## So many drinks out of a barrel: for the thirst first, and the rest into the canteen.
+func drink(count: int) -> void:
+	if count <= 0:
+		return
+	var now := mini(count, ceili((Needs.FULL - needs.water) / Catalog.DRINK))
+	needs.add(0.0, now * Catalog.DRINK)
+	satchel.add("canteen", count - now)
+	if player and player.has_method("act"):
+		player.act("consume")
+	_play(Sounds.drink())
+	save()
+
+
+## Water on a bed.
+func pour() -> void:
+	_play(Sounds.drink())
+	save()
+
+
+func may_pick(where: String) -> bool:
+	return Time.get_unix_time_from_system() - float(_picked.get(where, 0.0)) > REGROWS
+
+
+func picked(where: String) -> void:
+	for old: String in _picked.keys():
+		if may_pick(old):
+			_picked.erase(old)
+	_picked[where] = int(Time.get_unix_time_from_system())
+	save()
+
+
+func could_drink() -> bool:
+	return needs.water < Needs.FULL - 2.0 or satchel.count("canteen") < Catalog.most("canteen")
+
+
+## What a dog would be given: raw meat first, then what is worth least to a person, or "".
+func dog_food() -> String:
+	if satchel.count(Catalog.RAW) > 0:
+		return Catalog.RAW
+	var least := ""
+	for id in satchel.have():
+		if not Catalog.is_drink(id) and (least == "" or Catalog.fills(id).x < Catalog.fills(least).x):
+			least = id
+	return least
+
+
+## Take that out of the pack. It says how far it fills the dog, or 0 with nothing to give.
+func give_food() -> float:
+	var id := dog_food()
+	if id == "" or not satchel.take(id):
+		return 0.0
+	save()
+	return Catalog.RAW_FEEDS if id == Catalog.RAW else Catalog.fills(id).x
+
+
+## What was given comes back, because it could not be used.
+func give_back(id: String) -> void:
+	if id == Catalog.RAW or id == Catalog.MEAT:
+		if is_instance_valid(satchel.larder):
+			satchel.larder.set(id, int(satchel.larder.get(id)) + 1)
+			satchel.larder.save()
+	else:
+		satchel.add(id, 1)
+
+
+## A drink for a dog out of the canteen, or out of a bottle.
+func give_water() -> float:
+	for id: String in ["canteen", "bottled_water"]:
+		if satchel.take(id):
+			save()
+			return Catalog.fills(id).y
+	return 0.0
 
 
 func cook(id: String) -> bool:
-	if not Catalog.recipe_ready(id, satchel.food):
+	if not Catalog.recipe_ready(id, satchel.stock()):
 		_play(Sounds.deny())
 		return false
-	var needs: Dictionary = Catalog.RECIPES[id]
-	for raw: String in needs:
-		satchel.add(raw, -int(needs[raw]))
+	var parts: Dictionary = Catalog.RECIPES[id]
+	for raw: String in parts:
+		for i in int(parts[raw]):
+			satchel.take(raw)
 	satchel.add(id, 1)
+	_hint_left = HINT_FOR
 	_play(Sounds.cook())
 	save()
 	return true
@@ -311,7 +458,9 @@ func use_field() -> bool:
 
 func _apply_food(id: String) -> void:
 	var plan: Dictionary = Catalog.FOOD[id]
-	buffs[id] = float(plan["seconds"])
+	needs.add(plan["food"], plan["water"])
+	if buffs.has(id):
+		buffs[id] = Catalog.seconds(id)
 	if id == "hearty_stew":
 		_raise_stew()
 	if plan.has("burst"):
@@ -528,20 +677,32 @@ func _drop_combat_states() -> void:
 # World helpers
 
 func _can_cook_any() -> bool:
-	return Catalog.RECIPES.keys().any(func(id: String) -> bool: return Catalog.recipe_ready(id, satchel.food))
+	return next_dish() != ""
+
+
+## The best that can be cooked now.
+func next_dish() -> String:
+	var stock := satchel.stock()
+	for id: String in Catalog.RECIPES:
+		if Catalog.recipe_ready(id, stock):
+			return id
+	return ""
 
 
 func _cook_next() -> bool:
-	for id: String in Catalog.RECIPES:
-		if Catalog.recipe_ready(id, satchel.food):
-			return cook(id)
-	return false
+	var dish := next_dish()
+	return dish != "" and cook(dish)
 
 
 func _medkits() -> int:
 	if world and world.get("logistics") and world.logistics:
 		return world.logistics.pack.count("medkit")
 	return 0
+
+
+## Under their own power. A vehicle does the work for them.
+func _running() -> bool:
+	return player.is_on_floor() and Vector2(player.velocity.x, player.velocity.z).length() > 5.0
 
 
 func _sprinting() -> bool:
@@ -560,11 +721,17 @@ func _play(stream: AudioStreamWAV) -> void:
 
 
 func pack_state() -> Dictionary:
-	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill}
+	return {"satchel": satchel.pack_state(), "buffs": buffs.duplicate(), "chill": chill, "needs": needs.pack_state(), "picked": _picked}
 
 
 func load_state(data: Dictionary) -> void:
 	satchel.load_state(data.get("satchel"))
+	needs.load_state(data.get("needs"))
+	_picked = {}
+	if data.get("picked") is Dictionary:
+		for where: Variant in data["picked"]:
+			if where is String and ClanPass.number(data["picked"][where]):
+				_picked[where] = data["picked"][where]
 	var kept: Variant = data.get("buffs")
 	if kept is Dictionary:
 		for id in Catalog.IDS:

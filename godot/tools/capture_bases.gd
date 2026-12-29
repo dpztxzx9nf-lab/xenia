@@ -28,7 +28,7 @@ const SHOTS := {
 	"plan3": [2, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
 	"lots2": [2, Vector3(1.0, 2.6, 13.0), Vector3(-3, 1.0, -4), 13.0],
 }
-const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower"]
+const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower", "garden", "greenhouse", "garden", "water"]
 
 var p: Node3D
 

@@ -14,7 +14,7 @@ const VIEWS: Array[Dictionary] = [
 	{"file": "04_coastal_headland_bay.png", "road": &"coast_highway", "along": 0.8, "side": 16.0, "up": 32.0,
 		"look": Vector3(-400, -120, 3900), "fov": 62.0},
 ]
-const CHECKS := 33
+const CHECKS := 36
 const SKY_TOP := Color("2f7fd0")
 const SKY_LOW := Color("b9dcef")
 ## Every kind of thing a tile may hold, and nothing taller than a tree. A backdrop would

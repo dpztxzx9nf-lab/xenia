@@ -100,7 +100,7 @@ func _check_places() -> void:
 func _check_room(room: Room) -> void:
 	var tag := "%s %s" % [room.pad, room.archetype]
 	var house := room.get_parent().get_parent() as Building
-	var start: Vector3 = {&"gas_station": Vector3(0, 0, -7.6), &"diner": Vector3(0, 0, 2.6), &"warehouse": Vector3(0, 0, 5), &"city_police": Vector3(0, 0.16, 7.0)}.get(room.archetype, Vector3(0, 0.16, 3.4))
+	var start: Vector3 = {&"gas_station": Vector3(0, 0, -7.6), &"diner": Vector3(0, 0, 2.6), &"warehouse": Vector3(0, 0, 5), &"city_police": Vector3(0, 0.16, 7.0), &"mill_depot": Vector3(-3, 0.16, 1.2)}.get(room.archetype, Vector3(0, 0.16, 3.4))
 	await enter(room, start, start + Vector3.FORWARD)
 	await ticks(20)
 	var bad := PackedStringArray()

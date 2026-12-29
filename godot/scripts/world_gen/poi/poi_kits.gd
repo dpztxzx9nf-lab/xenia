@@ -14,7 +14,7 @@ const SITES: Dictionary[StringName, Dictionary] = {
 	&"lighthouse": {"kit": &"harbor", "middle": Vector2(50, 50), "reach": 85.0},
 	&"kelp_bay_city": {"kit": &"city", "middle": Vector2(0, 0), "reach": 176.0, "dense": true},
 	&"maple_heights": {"kit": &"suburb", "middle": Vector2(20, 10), "reach": 215.0, "dense": true},
-	&"millbrook": {"kit": &"farm", "middle": Vector2(20, 0), "reach": 205.0, "dense": true},
+	&"millbrook": {"kit": &"farm", "middle": Vector2(20, 0), "reach": 235.0, "dense": true},
 }
 
 

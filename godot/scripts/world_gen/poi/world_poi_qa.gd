@@ -22,7 +22,7 @@ const SKY_TOP := Color("2f7fd0")
 const SKY_LOW := Color("b9dcef")
 const PARTS: Array[StringName] = [&"places", &"walks", &"stream"]
 ## How many checks each part makes. One that stops on a script error makes fewer.
-const CHECKS: Dictionary[StringName, int] = {&"places": 52, &"walks": 28, &"stream": 14}
+const CHECKS: Dictionary[StringName, int] = {&"places": 57, &"walks": 28, &"stream": 14}
 ## The game's own person, and the largest thing that should fit under a roof.
 const PERSON := Vector2(0.32, 1.8)
 const PACE := 4.5
@@ -447,7 +447,7 @@ func _check_walks() -> void:
 		bodies += int(node is StaticBody3D)
 		shapes += int(node is CollisionShape3D and node.shape != null)
 		drawn += int(node is VisualInstance3D)
-	_verify("a server has solid bodies at every pad and nothing to draw", places.get_child_count() == 10 and bodies > 60 and shapes > 2500 and drawn == 0, "%d bodies, %d shapes" % [bodies, shapes])
+	_verify("a server has solid bodies at every pad and nothing to draw", places.get_child_count() == 11 and bodies > 60 and shapes > 2500 and drawn == 0, "%d bodies, %d shapes" % [bodies, shapes])
 	_verify("the drawn ground and the solid ground agree under the pads", _pads_solid())
 	for walk in WALKS:
 		var told := _walk(walk)
@@ -642,7 +642,7 @@ func _check_stream() -> void:
 	var up := 0
 	for each in field.pads:
 		up += int(_parts_up(stream, each["id"]) & PoiBuilder.DRAW_SKYLINE != 0 and _triangles(stream.node_of(each["id"])) > 0)
-	_verify("every landmark can be seen from the town", up == 10, "%d of 10" % up)
+	_verify("every landmark can be seen from the town", up == 11, "%d of 11" % up)
 	await _check_smooth(stream)
 	await _check_shift(stream, floating)
 	stream.queue_free()

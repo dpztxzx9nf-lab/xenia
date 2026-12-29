@@ -35,14 +35,14 @@ static func plan_of(what: StringName) -> Dictionary:
 	match what:
 		&"mill_barn": return {"boxes": [[&"tool_chest", Vector3(-6.6, 0, -2.6), 90.0], [&"parts_crate", Vector3(-6.5, 0, -5.6), 90.0], [&"armory_case", Vector3(0.6, Farm.LOFT, -10.1), 0.0], [&"gear_locker", Vector3(-1.8, Farm.LOFT, -10.3), 0.0]],
 			"furniture": [], "barriers": [],
-			"circuits": [City._circuit(AABB(Vector3(-7.4, -0.4, -11), Vector3(14.8, 10.4, 22)), [Vector3(-3.0, Farm.LOFT - 0.3, -6.0), Vector3(3.0, Farm.LOFT - 0.3, -6.0), Vector3(0, 9.8, 5.0)], [[Vector3(3.2, 1.25, 10.66), 180.0]], Fixture.WARM, 13.0, 1.8)]}
+			"circuits": [City._circuit(AABB(Vector3(-7.4, -0.4, -11), Vector3(14.8, 10.4, 22)), [Vector3(-3.0, Farm.LOFT - 0.3, -6.0), Vector3(3.0, Farm.LOFT - 0.3, -6.0), Vector3(0.3, 9.74, 5.0)], [[Vector3(3.2, 1.25, 10.7), 180.0]], Fixture.WARM, 13.0, 1.8)]}
 		&"mill_church": return {"boxes": [[&"supply_crate", Vector3(3.5, 0.24, -8.0), 0.0], [&"med_cart", Vector3(1.2, 0.24, -8.2), 0.0], [&"pantry", Vector3(3.8, 0, 8.3), 180.0]],
 			"furniture": [], "barriers": [],
-			"circuits": [City._circuit(AABB(Vector3(-5, -0.4, -9), Vector3(10, 9.6, 18)), [Vector3(0, 9.3, -4.5), Vector3(0, 9.3, 2.5)], [[Vector3(1.9, 1.25, 8.66), 180.0]], Fixture.WARM, 13.0, 1.8)]}
+			"circuits": [City._circuit(AABB(Vector3(-5, -0.4, -9), Vector3(10, 9.6, 18)), [Vector3(0.3, 9.09, -4.5), Vector3(0.3, 9.09, 2.5)], [[Vector3(1.9, 1.25, 8.7), 180.0]], Fixture.WARM, 13.0, 1.8)]}
 		&"mill_elevator": return {"boxes": [[&"tool_chest", Vector3(5.3, 0, 4.2), -90.0], [&"parts_crate", Vector3(1.4, 0, 5.2), 180.0], [&"gear_locker", Vector3(0, 0, -5.4), 0.0]],
 			"furniture": [], "barriers": [],
-			"circuits": [City._circuit(AABB(Vector3(-6, -0.4, -6), Vector3(12, 5.4, 12)), [Vector3(-2.6, 4.94, 0), Vector3(2.6, 4.94, 0)], [[Vector3(-5.66, 1.25, 3.0), 90.0]], Fixture.COLD, 9.0, 1.3)]}
+			"circuits": [City._circuit(AABB(Vector3(-6, -0.4, -6), Vector3(12, 5.4, 12)), [Vector3(-2.6, 4.94, 0), Vector3(2.6, 4.94, 0)], [[Vector3(-5.7, 1.25, 3.0), 90.0]], Fixture.COLD, 9.0, 1.3)]}
 		&"mill_depot": return {"boxes": [[&"gear_locker", Vector3(5.7, 0, 2.6), 180.0], [&"med_cabinet", Vector3(1.2, 1.05, -2.77), 0.0], [&"parts_crate", Vector3(5.5, 0, -2.4), 0.0]],
 			"furniture": [], "barriers": [],
-			"circuits": [City._circuit(AABB(Vector3(-6.5, -0.4, -3.2), Vector3(13, 3.6, 6.4)), [Vector3(-3.4, 3.14, 0.8), Vector3(3.0, 3.14, 0)], [[Vector3(-1.4, 1.25, 2.86), 180.0]], Fixture.WARM, 7.0, 1.1)]}
+			"circuits": [City._circuit(AABB(Vector3(-6.5, -0.4, -3.2), Vector3(13, 3.6, 6.4)), [Vector3(-3.4, 3.14, 0.8), Vector3(3.0, 3.14, 0)], [[Vector3(-1.4, 1.25, 2.9), 180.0]], Fixture.WARM, 7.0, 1.1)]}
 	return {}

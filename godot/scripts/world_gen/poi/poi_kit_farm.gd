@@ -51,6 +51,7 @@ const PATCH := Rect2(-66, 48, 46, 54)
 const WALLS := Color("ded5c1")
 const STALK: Array[Color] = [Color("6fae38"), Color("83bd42"), Color("96c552"), Color("a8b848")]
 const TASSEL := Color("d9b45a")
+const LANE := Color("a48b68")
 const STUBBLE := Color("cfa552")
 
 
@@ -60,6 +61,7 @@ static func millbrook(b: PoiBuilder) -> void:
 		var row := STORES[i]
 		b.group(StringName("Store%d" % (i + 1)))
 		b.push(row[0], FLOOR, row[1], row[2])
+		b.plinth(Rect2(-7.6, -8.2, 15.2, 16.4), 0.0, P.CONCRETE, P.CONCRETE, 0.5, 0.45)
 		City.store(b, 14.8, 16.0, row[3], row[4], row[5], row[6], row[7])
 		b.pop()
 	for i in HOUSES.size():
@@ -112,11 +114,11 @@ static func _streets(b: PoiBuilder) -> void:
 		b.path([Vector2(side * STREET, -66), Vector2(74 if side > 0.0 else -46, -66)], 7.0, P.ASPHALT, 0.085)
 		# Pavements before the shops, broken where the other streets come in.
 		for run: Array in [[-59.0, -12.6], [12.6, 76.0]]:
-			b.path([Vector2(side * 7.7, run[0]), Vector2(side * 7.7, run[1])], 4.2, P.CONCRETE, 0.16)
+			b.plinth(Rect2(STREET if side > 0.0 else -STREET - 4.2, run[0], 4.2, run[1] - run[0]), FLOOR, P.PAVING, P.CONCRETE, 0.4, 0.22)
 	# Gravel lanes out to the farms, and the yards at the end of them.
-	b.path([Vector2(120, -6), Vector2(120, -98), Vector2(131, -98)], 4.4, P.SAND.darkened(0.12), 0.07)
-	b.path([Vector2(95, 6), Vector2(95, 62), Vector2(112, 66), Vector2(112, 76)], 4.4, P.SAND.darkened(0.12), 0.07)
-	b.path([Vector2(-70, -4), Vector2(-60, -34), Vector2(-67, -34)], 5.0, P.SAND.darkened(0.12), 0.06)
+	b.path([Vector2(120, -6), Vector2(120, -98), Vector2(131, -98)], 4.4, LANE, 0.07)
+	b.path([Vector2(95, 6), Vector2(95, 62), Vector2(112, 66), Vector2(112, 76)], 4.4, LANE, 0.07)
+	b.path([Vector2(-70, -4), Vector2(-60, -34), Vector2(-67, -34)], 5.0, LANE, 0.06)
 	var was := b.use(Tier.DETAIL)
 	for k in 14:
 		var z := -84.0 + k * 12.6
@@ -137,7 +139,7 @@ static func _streets(b: PoiBuilder) -> void:
 	Props.produce_crate(b, -12.6, 48.6, 20.0, NAN, 2)
 	for spot: Vector2 in [Vector2(-14, -52), Vector2(14, -50), Vector2(16, -58), Vector2(-14, 60), Vector2(-16, 76), Vector2(14, 92), Vector2(38, -98), Vector2(70, -96), Vector2(12, -98), Vector2(-16, -98), Vector2(-56, -98), Vector2(66, -36), Vector2(36, -34),
 			Vector2(84, -88), Vector2(88, -58), Vector2(60, 60), Vector2(62, 34), Vector2(-46, 14), Vector2(-52, -14), Vector2(-40, -46), Vector2(-48, -56), Vector2(44, 14), Vector2(64, 14), Vector2(100, 14), Vector2(60, -14), Vector2(90, -14),
-			Vector2(150, -14), Vector2(168, 6), Vector2(130, 110), Vector2(134, 78), Vector2(-120, -60), Vector2(-126, 20), Vector2(-118, 84), Vector2(-140, -20), Vector2(-132, -110), Vector2(-60, 126), Vector2(-20, 128), Vector2(-60, -140), Vector2(-20, -150)]:
+			Vector2(150, -14), Vector2(164, -18), Vector2(130, 110), Vector2(134, 78), Vector2(-120, -60), Vector2(-126, 20), Vector2(-118, 84), Vector2(-140, -20), Vector2(-132, -110), Vector2(-60, 126), Vector2(-20, 128), Vector2(-60, -140), Vector2(-20, -150)]:
 		Parts.tree(b, spot.x, spot.y, 1.0 + 0.35 * absf(sin(spot.x + spot.y)))
 
 
@@ -158,7 +160,7 @@ static func _railway(b: PoiBuilder) -> void:
 	b.use(was)
 	# The stop at the end of the siding.
 	for side: float in [-0.9, 0.9]:
-		b.bar(Vector3(SIDING + side, 0, 47.4), Vector3(SIDING + side, 1.3, 45.6), 0.24, 0.24, P.TIMBER_DARK)
+		b.bar(Vector3(SIDING + side, 0, 47.4), Vector3(SIDING + side, 1.3, 45.6), 0.24, 0.24, P.TIMBER_DARK, true)
 	b.block(Vector3(SIDING, 1.15, 45.6), Vector3(2.6, 0.4, 0.3), P.RED)
 	for car in CARS:
 		b.push(SIDING, 0.34, car[0])
@@ -177,6 +179,8 @@ static func _box_car(b: PoiBuilder, tint: Color, open: bool) -> void:
 			for side: float in [-0.75, 0.75]:
 				b.pipe(Vector3(side - 0.07, 0.42, way * 4.2 + axle), Vector3(side + 0.07, 0.42, way * 4.2 + axle), 0.42, P.CHARCOAL, 14)
 		b.block(Vector3(0, 0.55, way * 4.2), Vector3(2.0, 0.36, 2.5), P.CHARCOAL)
+		b.solid_box(Vector3(0, 0.32, way * 4.2), Vector3(1.7, 1.3, 2.6))
+		b.solid_box(Vector3(0, 0.75, way * 4.2), Vector3(1.4, 0.5, 2.0))
 		b.block(Vector3(0, deck + tall * 0.5, way * 5.92), Vector3(2.9, tall, 0.12), tint)
 		b.box(Vector3(0, 0.95, way * 6.3), Vector3(0.24, 0.24, 0.8), P.CHARCOAL)
 		for side: float in [-1.0, 1.0]:
@@ -200,6 +204,12 @@ static func _farms(b: PoiBuilder) -> void:
 	Props.wind_pump(b, 112.0, -108.0, 0.0, NAN, 10.0)
 	Props.water_trough(b, 160.0, -84.0, 0.0)
 	Props.farm_trailer(b, 126.0, -86.0, 20.0)
+	# What its wheels stand on.
+	for spot: Vector3 in [Vector3(126, -86, 20), Vector3(101, 74, 100)]:
+		b.push(spot.x, 0, spot.y, spot.z)
+		b.solid_box(Vector3(0, 0.36, 0), Vector3(1.7, 0.72, 0.8))
+		b.solid_box(Vector3(0, 0.3, 1.8), Vector3(0.2, 0.6, 1.0))
+		b.pop()
 	Props.plough(b, 128.0, -112.0, -30.0)
 	for run: Array in [[Vector2(156, -80), Vector2(180, -80)], [Vector2(180, -80), Vector2(180, -114)], [Vector2(180, -114), Vector2(156, -114)], [Vector2(156, -114), Vector2(156, -106)], [Vector2(156, -90), Vector2(156, -80)]]:
 		Props.cattle_fence(b, run[0], run[1])
@@ -245,12 +255,12 @@ static func _corn(b: PoiBuilder, area: Rect2) -> void:
 			for n in 3:
 				var turn := dice * 6.0 + n * 2.3
 				var way := Vector3(cos(turn), 0, sin(turn))
-				var wide := Vector3(-way.z, 0, way.x) * 0.15
+				var wide := Vector3(-way.z, 0, way.x) * 0.095
 				var base := foot.lerp(top, 0.24 + n * 0.2)
 				var bend := base + way * 0.34 + Vector3.UP * 0.55
 				_blade(b, [base, bend + wide, bend + way * 0.5 - Vector3.UP * 0.42, bend - wide], tint.lightened(0.05 * n))
 			if dice > 0.35:
-				_blade(b, [top - across * 0.8, top + across * 0.8, top + across * 1.7 + Vector3.UP * 0.34, top - across * 2.4 + Vector3.UP * 0.34], TASSEL)
+				_blade(b, [top - across * 0.8, top + across * 0.8, top + across * 1.2 + Vector3.UP * 0.26, top - across * 2.4 + Vector3.UP * 0.34], TASSEL)
 	b.shaded(true)
 
 
@@ -278,12 +288,27 @@ static func _wheat(b: PoiBuilder, area: Rect2) -> void:
 		Props.round_bale(b, area.position.x + 7.0 + fposmod(k * 23.0, area.size.x - 14.0), area.position.y + 6.0 + fposmod(k * 17.0, area.size.y - 12.0), k * 50.0)
 
 
+## Cabbages in ridges, and one end of the field where somebody still tended the beds.
 static func _patch(b: PoiBuilder, area: Rect2) -> void:
-	_soil(b, area, P.SOIL)
-	for i in 6:
-		for k in 5:
-			Props.vegetable_rows(b, area.position.x + 5.0 + i * 7.2, area.position.y + 5.6 + k * 10.6, 0.0, NAN, 4, 8.4)
-	Props.scarecrow(b, area.get_center().x + 3.4, area.get_center().y, 160.0)
+	_soil(b, area, Color("5a4530"))
+	b.shaded(false)
+	for i in int(area.size.x / 1.4) - 1:
+		var x := area.position.x + 1.4 + i * 1.4
+		b.box(Vector3(x, 0.07, area.get_center().y - 5.0), Vector3(0.7, 0.14, area.size.y - 12.0), Color("6a5138"))
+		for k in int((area.size.y - 12.0) / 1.1):
+			var z := area.position.y + 1.6 + k * 1.1
+			var dice := fposmod(sin(x * 12.99 + z * 78.23) * 43758.5, 1.0)
+			if dice < 0.12:
+				continue
+			var foot := Vector3(x, 0.13, z)
+			for n in 4:
+				var way := Vector3(cos(dice * 6.0 + n * 1.57), 0, sin(dice * 6.0 + n * 1.57)) * (0.3 + dice * 0.12)
+				var wide := Vector3(-way.z, 0, way.x) * 0.7
+				_blade(b, [foot, foot + way * 0.7 + wide + Vector3.UP * 0.16, foot + way * 1.1 + Vector3.UP * 0.34, foot + way * 0.7 - wide + Vector3.UP * 0.16], [P.SAGE, STALK[0], STALK[1]][int(dice * 31.0) % 3])
+	b.shaded(true)
+	for i in 5:
+		Props.vegetable_rows(b, area.position.x + 6.0 + i * 8.4, area.end.y - 4.6, 0.0, NAN, 4, 6.4)
+	Props.scarecrow(b, area.get_center().x + 0.7, area.get_center().y - 5.0, 160.0)
 
 
 # Buildings. Fronts face +z and floors are at y = 0.

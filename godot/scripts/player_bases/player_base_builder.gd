@@ -17,6 +17,7 @@ const BAD := UiKit.BAD
 ## What fits on a bay.
 const SHORT := {"generator": "POWER", "turret": "TURRET", "gunsmith": "GUNS", "vault": "VAULT", "garage": "GARAGE", "home": "HOME", "tower": "TOWER", "armory": "AMMO"}
 const PLAN := 430.0  # How wide the plan is.
+const MARK := &"mark"  # What a button that is made anew stands for.
 
 var host: Node  # player_bases_manager.gd
 var keeper: Node  # The compound that is being built on.
@@ -62,6 +63,34 @@ func _ready() -> void:
 	visible = false
 
 
+## A controller, or the arrow keys, need something to start from. A mouse never sees it.
+func _input(event: InputEvent) -> void:
+	if not open or _focused() != null:
+		return
+	for way: StringName in [&"ui_up", &"ui_down", &"ui_left", &"ui_right", &"ui_accept"]:
+		if event.is_action_pressed(way):
+			_focus_first()
+			get_viewport().set_input_as_handled()
+			return
+
+
+## What of the drawer has the focus.
+func _focused() -> Control:
+	var now := get_viewport().gui_get_focus_owner()
+	return now if now and _drawer.is_ancestor_of(now) and now.is_visible_in_tree() and not now.is_queued_for_deletion() else null
+
+
+func _focus_first() -> void:
+	_focus_on("b%d" % bay if on_spot else Catalog.KINDS[0] if pick == "" else pick)
+
+
+func _focus_on(mark: String) -> void:
+	for each: Button in _kinds.get_children() + _bays.get_children():
+		if each.get_meta(MARK, "") == mark and not each.is_queued_for_deletion():
+			each.grab_focus()
+			return
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pad_back")):
 		close()
@@ -89,6 +118,8 @@ func show_builder(base: Node = null, at := -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	host._player.overlay_locked = true
 	refresh()
+	if not Input.get_connected_joypads().is_empty():
+		_focus_first()
 
 
 func close() -> void:
@@ -97,6 +128,9 @@ func close() -> void:
 	open = false
 	visible = false
 	_tag.release_focus()
+	var held := get_viewport().gui_get_focus_owner()
+	if held and _drawer.is_ancestor_of(held):
+		held.release_focus()
 	host._player.overlay_locked = false
 	if not Boot.map_open:
 		Input.mouse_mode = _prior_mouse
@@ -105,6 +139,9 @@ func close() -> void:
 func refresh() -> void:
 	if keeper == null or _kinds == null:
 		return
+	# The buttons are made anew, and the one that was on stays on.
+	var held := _focused()
+	var mark := String(held.get_meta(MARK, "")) if held else ""
 	var trade: Variant = keeper.get("trade")
 	var money: Vector2i = trade.within_reach() if trade != null else Vector2i.ZERO
 	_cash.text = "CASH $%d    SCRAP %d    CLAN %s" % [money.x, money.y, String(keeper.clan_tag) if String(keeper.clan_tag) != "" else "SOLO"]
@@ -137,6 +174,12 @@ func refresh() -> void:
 	_go.text = "UPGRADE" if built else "BUILD"
 	_show_mend()
 	_go.disabled = pick == ""
+	# Straight down from the list is the button that builds, and not the one that repairs.
+	var last := _kinds.get_child(-1) as Button
+	last.focus_neighbor_bottom = last.get_path_to(_go)
+	_go.focus_neighbor_top = _go.get_path_to(last)
+	if mark != "":
+		_focus_on(mark)
 
 
 ## Nothing is repaired in the middle of a wave, but between two of them it is.
@@ -355,6 +398,7 @@ func _kind_button(kind: String) -> Button:
 	var tier := _tier_at(kind)
 	var next := tier + 1
 	var btn := Button.new()
+	btn.set_meta(MARK, kind)
 	btn.custom_minimum_size.y = 42
 	UiKit.choose(btn, pick == kind)
 	# With a spot chosen, what does not go there steps back.
@@ -398,6 +442,7 @@ func _kind_button(kind: String) -> Button:
 func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
 	var btn := Button.new()
+	btn.set_meta(MARK, "b%d" % i)
 	var size := Vector2(68, 46) if i < Catalog.RING else Vector2(74, 74)
 	var scale_by := PLAN / (Catalog.COMPOUND * 2.0 + 3.0)
 	var off := Catalog.bay_offset(i) * scale_by

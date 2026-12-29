@@ -197,9 +197,18 @@ func _fill(row: Dictionary, voice: Node) -> void:
 		return
 	var tint: Color = voice.tint
 	var cap: PanelContainer = row["cap"]
-	cap.visible = voice.key != ""
-	_say(row["key"], voice.key, Glass.DARK)
-	_say(row["words"], _plain(voice.words), INK)
+	var key: String = voice.key
+	var words: String = voice.words
+	if key == "":
+		# A line that starts with the key looks like any other prompt.
+		var host := voice.get_parent()
+		var use: String = host._key_name() if host and host.has_method("_key_name") else ""
+		if use != "" and words.begins_with(use + "  "):
+			key = use
+			words = words.substr(use.length()).strip_edges()
+	cap.visible = key != ""
+	_say(row["key"], key, Glass.DARK)
+	_say(row["words"], _plain(words), INK)
 	_say(row["detail"], _plain(voice.detail), tint if voice.detail != "" else INK)
 	(row["bar"] as Control).visible = voice.share >= 0.0
 	(row["fill"] as Control).size = Vector2(BAR.x * clampf(voice.share, 0.0, 1.0), BAR.y)

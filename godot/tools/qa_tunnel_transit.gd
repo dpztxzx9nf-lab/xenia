@@ -101,6 +101,9 @@ func _check_list() -> void:
 
 
 func _check_place() -> void:
+	# Where a player had built before the station came, right behind the old stairs.
+	var camp := Places.stand([&"camp", -28.0, 0.0])
+	ok("the Trail Camp stairs are clear of the west side of the camp", Sites.stairs_near(camp, 45.0) < 0)
 	for i in Sites.count():
 		var titled := Sites.name_of(i)
 		var frame := Sites.frame_of(i)
@@ -116,6 +119,17 @@ func _check_place() -> void:
 		ok("%s: off the road" % titled, Places.field().roads.gap_at(street.x, street.z) > 3.0)
 		ok("%s: no pack waits at the stairs" % titled, Places.packs().all(func(pack: Array) -> bool: return Vector2(pack[0] - street.x, pack[2] - street.z).length() > 20.0))
 		ok("%s: outside every clan yard" % titled, p.clan_bases.base_at(street) < 0)
+		var yards := INF
+		for site in Bases.SITES:
+			var yard := Places.stand([site["pad"], site["at"].x, site["at"].y])
+			yards = minf(yards, Vector2(yard.x - street.x, yard.z - street.z).length() - Bases.HALF.length())
+		ok("%s: well away from every clan yard" % titled, yards > 12.0, yards)
+		var refused := true
+		for off: Vector3 in [Vector3.ZERO, Vector3(0, 0, -14), Vector3(0, 0, 20), Vector3(16, 0, 3), Vector3(-16, 0, 3), Vector3(18, 0, 18)]:
+			var core := frame * off
+			core.y = Places.height_at(core.x, core.z)
+			refused = refused and not p.player_bases.valid_surface(core)["ok"]
+		ok("%s: nobody can plant a base over its stairs" % titled, refused)
 		if Sites.is_landmark(i):
 			var pad := Places.stand([Vaults.STATIONS[i]["pad"], 0.0, 0.0])
 			ok("%s: right beneath its place" % titled, Vector2(street.x - pad.x, street.z - pad.z).length() < 60.0)

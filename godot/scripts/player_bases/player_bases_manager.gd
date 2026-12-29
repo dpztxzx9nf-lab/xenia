@@ -16,6 +16,7 @@ const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
 const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
@@ -24,6 +25,7 @@ const RIG_SAVE := 30.0  # Seconds.
 const VAULT_STEP := 40
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
+const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
 const ROAD_CLEAR := 1.5
 const MOST_RISE := 6.5  # From the lowest to the highest ground inside the walls.
 const SMALL := 1.5  # Metres. Whatever is smaller may stand in the yard.
@@ -210,6 +212,8 @@ func valid_surface(spot: Vector3) -> Dictionary:
 		return {"ok": false, "why": "Ground is too steep"}
 	if _zone and _zone.get("field") is WorldField and Places.Density.clears(_zone.field, local.x, local.z, STOP_CLEAR):
 		return {"ok": false, "why": "Too close to a roadside place or the railway"}
+	if Stations.stairs_near(local, STATION_CLEAR) >= 0:
+		return {"ok": false, "why": "Too close to a pod station"}
 	if _planted and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
 		return {"ok": false, "why": "A compound already stands here"}
 	for guest: Guest in guests.values():

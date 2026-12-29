@@ -136,6 +136,16 @@ static func street_of(i: int) -> Vector3:
 	return Vector3(at.x, Places.height_at(at.x, at.z) + 0.05, at.z)
 
 
+## The station whose way in is this near to a place in world metres, on the flat, or -1.
+static func stairs_near(spot: Vector3, reach: float) -> int:
+	survey()
+	for i in _frames.size():
+		var mid := _frames[i] * Vector3(0, 0, HOLE_LONG * 0.5)
+		if Vector2(mid.x - spot.x, mid.z - spot.z).length() < reach:
+			return i
+	return -1
+
+
 ## The way that they look.
 static func street_look(i: int) -> Vector3:
 	return -frame_of(i).basis.z

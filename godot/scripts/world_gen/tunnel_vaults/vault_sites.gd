@@ -72,7 +72,7 @@ const CONTAINERS: Array[Array] = [
 ## `gate` say where its bay is in the hub, and `market` marks the Black Market's own station.
 const STATIONS: Array[Dictionary] = [
 	{"id": "fire_lookout", "name": "Fire Lookout", "pad": &"fire_lookout", "at": Vector2(28, -14), "yaw": 90.0, "side": -1.0, "gate": -24.0},
-	{"id": "trail_camp", "name": "Trail Camp", "pad": &"camp", "at": Vector2(-28, 0), "yaw": 90.0, "side": -1.0, "gate": -12.0},
+	{"id": "trail_camp", "name": "Trail Camp", "pad": &"camp", "at": Vector2(17, -40), "yaw": 0.0, "side": -1.0, "gate": -12.0},
 	{"id": "main_town", "name": "Main Town", "pad": &"main_street", "at": Vector2(46, 30), "yaw": -90.0, "side": -1.0, "gate": 0.0},
 	{"id": "timber_lodge", "name": "Timber Lodge", "pad": &"timber_lodge", "at": Vector2(-25, 15), "yaw": 90.0, "side": -1.0, "gate": 12.0},
 	{"id": "canyon_outpost", "name": "Canyon Outpost", "pad": &"airfield", "at": Vector2(-208, 26), "yaw": 90.0, "side": -1.0, "gate": 24.0, "tint": Color("C9D66B")},

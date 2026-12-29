@@ -1076,6 +1076,8 @@ func _sense() -> void:
 			best = body
 			best_gap = gap
 	_dry_here = crew.rain <= 0.05 or crew.under_roof(position)
+	if best and not is_instance_valid(foe):
+		_choose_wait = 0.0  # Whatever it was about, it thinks again at once.
 	foe = best
 	if best == null:
 		_barked_at.clear()

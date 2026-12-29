@@ -176,6 +176,12 @@ func _answer(from: int, data: Dictionary) -> void:
 		if bout["phase"] == Phase.ASK and bout["who"].has(from) and int(bout["who"][from]["side"]) == 1:
 			var other: int = bout["who"].keys()[0]
 			_dirty = true
+			# One of them may have left in a pod since they asked, and nobody is taken out of that.
+			if data.get("ok") == true and not (where.call(other).is_finite() and where.call(from).is_finite()):
+				bouts.erase(bout["id"])
+				for id: int in [other, from]:
+					tell.call(id, {"do": "no", "why": "far"})
+				return
 			if data.get("ok") != true or fighting(other) or fighting(from):
 				bouts.erase(bout["id"])
 				tell.call(other, {"do": "no", "why": "declined"})

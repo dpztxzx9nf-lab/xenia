@@ -4,7 +4,7 @@ extends RefCounted
 ## the pelvis to the lower foot so the downhill leg never stretches or floats, bends the
 ## uphill knee with an anatomical forward knee pole (preventing backward hyper-extension),
 ## and subtly aligns each ankle's pitch and roll to the ground normal. On the move the feet
-## follow the slope the body stands on instead, which needs no rays.
+## follow the slope the body stands on instead, which needs no rays for the local player.
 
 const GROUND_MASK := 1
 const RAY_UP := 0.55
@@ -28,7 +28,13 @@ const MAX_IK_DIST := 28.0
 const TELEPORT_DIST := 1.5
 const ACTIVE_MOVE_CUTOFF_SPEED := 1.35
 const FOLLOW_TIME := 0.15  # Seconds to change between the ground under each foot and the slope.
-const FOLLOW_DROP := 0.5  # Share of the drop to the lower foot that a striding body takes.
+# People running uphill set each foot down further ahead of the hips and leave it sooner, and
+# downhill the other way round. Meters for each unit of slope, and the most of it.
+const HILL_STEP := 0.42
+const HILL_STEP_MOST := 0.24
+const HILL_DROP := 0.10  # Meters the hips sink for each unit of slope, to keep the knees bent.
+const DROP_TIME := 0.045
+const STRIDE_DROP := 0.34  # The most they sink to reach a foot left behind.
 
 const FootPlant := preload("res://scripts/foot_plant.gd")
 const SIDES: Array[String] = ["l", "r"]
@@ -45,6 +51,9 @@ var _weight := 0.0
 var _offsets: Array[float] = [0.0, 0.0]
 var _normals: Array[Vector3] = [Vector3.UP, Vector3.UP]
 var _pelvis_drop := 0.0
+var _hill := Vector3.ZERO  # How far the steps are moved up the slope.
+var _along := 0.0  # 1 while travelling straight up or down the slope, 0 across it.
+var climb := 0.0  # The slope the body runs up, or below 0 down: meters of height for each ahead.
 var _follow := 0.0  # 1 while the feet follow the slope.
 var _last_origin := Vector3.ZERO
 var _has_origin := false
@@ -72,6 +81,8 @@ func reset() -> void:
 	_offsets = [0.0, 0.0]
 	_normals = [Vector3.UP, Vector3.UP]
 	_pelvis_drop = 0.0
+	_hill = Vector3.ZERO
+	climb = 0.0
 	_has_origin = false
 
 
@@ -105,7 +116,7 @@ func apply(delta: float) -> void:
 		return
 
 	# Skip bone writes when standing on completely flat ground with zero offset.
-	if absf(_pelvis_drop) < 0.002 and absf(_offsets[0]) < 0.002 and absf(_offsets[1]) < 0.002 		and _normals[0].dot(up) > 0.999 and _normals[1].dot(up) > 0.999:
+	if absf(_pelvis_drop) < 0.002 and _hill.length() < 0.002 and absf(_offsets[0]) < 0.002 and absf(_offsets[1]) < 0.002 		and _normals[0].dot(up) > 0.999 and _normals[1].dot(up) > 0.999:
 		return
 
 	var pre_foot_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -125,10 +136,10 @@ func apply(delta: float) -> void:
 	var rig_up := (rig_inv * up).normalized()
 
 	for i in 2:
-		var target: Vector3 = pre_foot_pos[i] + up * (_offsets[i] * _weight)
+		var target: Vector3 = pre_foot_pos[i] + up * (_offsets[i] * _weight) + _hill * _weight
 		# The knee keeps facing the way it does, and so does the sole.
 		var above := sk.get_bone_global_pose(sk.get_bone_parent(_thigh[i])).basis.get_rotation_quaternion()
-		FootPlant.bend(sk, _thigh[i], _calf[i], _foot[i], sk.to_local(target), above)
+		FootPlant.bend(sk, _thigh[i], _calf[i], _foot[i], sk.to_local(target), above, Vector3.ZERO, 1.0, lerpf(FootPlant.FULL_REACH, FootPlant.RUN_REACH, _follow))
 		var foot_fwd := (pre_ball_pos[i] - pre_foot_pos[i]).slide(up)
 		foot_fwd = foot_fwd.normalized() if foot_fwd.length_squared() > 0.0004 else body_fwd
 
@@ -152,6 +163,7 @@ func _sample_and_smooth(delta: float, origin: Vector3, up: Vector3) -> void:
 		_offsets = [0.0, 0.0]
 		_normals = [up, up]
 		_pelvis_drop = 0.0
+	var travelled := origin - _last_origin if _has_origin else Vector3.ZERO
 	_last_origin = origin
 	_has_origin = true
 
@@ -165,6 +177,7 @@ func _sample_and_smooth(delta: float, origin: Vector3, up: Vector3) -> void:
 	var pelv_alpha := 1.0 - exp(-PELVIS_SMOOTH * dt)
 
 	if not active:
+		_rest_hill(off_alpha)
 		for i in 2:
 			_offsets[i] = lerpf(_offsets[i], 0.0, off_alpha)
 			_normals[i] = _normals[i].lerp(up, norm_alpha).normalized()
@@ -172,18 +185,34 @@ func _sample_and_smooth(delta: float, origin: Vector3, up: Vector3) -> void:
 		return
 
 	var walker := h.bearer() as CharacterBody3D
-	var moving := walker != null and _strides()
+	var moving := _strides()
 	_follow = move_toward(_follow, 1.0 if moving else 0.0, dt / FOLLOW_TIME)
 	if moving:
-		var slope := walker.get_floor_normal() if walker.is_on_floor() else up
+		var slope := up
+		if walker == null:
+			slope = _ground_normal(origin, up)
+		elif walker.is_on_floor():
+			slope = walker.get_floor_normal()
 		if slope.dot(up) < MIN_NORMAL_DOT:
 			slope = up
 		for i in 2:
 			_normals[i] = _normals[i].lerp(slope, norm_alpha).normalized()
-			var out := (_bone_world(_foot[i]) - origin).slide(up)
+		var lie := (_normals[0] + _normals[1]).normalized()
+		# Someone crossing the slope steps along it on the level.
+		var going := (walker.velocity if walker else travelled).slide(up).normalized().dot(lie.slide(up).normalized())
+		_along = lerpf(_along, going * going, off_alpha)
+		_hill = (-lie.slide(up) / lie.dot(up) * HILL_STEP).limit_length(HILL_STEP_MOST) * _follow * _along
+		var facing := (-h.global_basis.z).slide(up).normalized()
+		climb = -lie.dot(facing) / lie.dot(up) * _follow
+		var steep := lie.slide(up).length() / lie.dot(up)
+		var drop := steep * HILL_DROP * _along
+		for i in 2:
+			var out := (_bone_world(_foot[i]) - origin).slide(up) + _hill
 			_offsets[i] = lerpf(_offsets[i], -out.dot(_normals[i]) / _normals[i].dot(up), lerpf(off_alpha, 1.0, _follow))
-		_pelvis_drop = lerpf(_pelvis_drop, minf(minf(_offsets[0], _offsets[1]), 0.0) * FOLLOW_DROP, pelv_alpha)
+			drop = maxf(drop, _needed_drop(i, up))
+		_pelvis_drop = lerpf(_pelvis_drop, -minf(drop, STRIDE_DROP), 1.0 - exp(-dt / DROP_TIME))
 		return
+	_rest_hill(off_alpha)
 
 	var world := h.get_world_3d()
 	if world == null or world.direct_space_state == null:
@@ -229,6 +258,28 @@ func _sample_and_smooth(delta: float, origin: Vector3, up: Vector3) -> void:
 	_pelvis_drop = lerpf(_pelvis_drop, want_pelvis, pelv_alpha)
 
 
+## The slope another player stands on. Their body is only drawn here, so nothing else has felt it.
+func _ground_normal(origin: Vector3, up: Vector3) -> Vector3:
+	var query := PhysicsRayQueryParameters3D.create(origin + up * RAY_UP, origin - up * RAY_DOWN, GROUND_MASK, _exclude_rids())
+	var hit := h.get_world_3d().direct_space_state.intersect_ray(query)
+	return hit["normal"] if not hit.is_empty() else up
+
+
+func _rest_hill(share: float) -> void:
+	_hill = _hill.lerp(Vector3.ZERO, share)
+	climb = lerpf(climb, 0.0, share)
+
+
+## How far the hips must sink for this leg to reach the ground with its knee still bent.
+func _needed_drop(i: int, up: Vector3) -> float:
+	var hip := _bone_world(_thigh[i])
+	var goal := _bone_world(_foot[i]) + up * _offsets[i] + _hill
+	var room := (_bone_world(_calf[i]) - hip).length() + (_bone_world(_foot[i]) - _bone_world(_calf[i])).length()
+	room *= FootPlant.RUN_REACH
+	var flat := (goal - hip).slide(up).length()
+	return (hip - goal).dot(up) - sqrt(maxf(room * room - flat * flat, 0.0))
+
+
 func _should_run(origin: Vector3) -> bool:
 	if h.get("_downed") == true or float(h.get("_getup_left")) > 0.0:
 		return false
@@ -243,7 +294,7 @@ func _should_run(origin: Vector3) -> bool:
 	if str(h.get("_clip")) in ["Driving_Loop", "Sitting_Idle_Loop"]:
 		return false
 	var parent: Node3D = h.bearer()
-	if _strides() and not parent is CharacterBody3D:
+	if _strides() and not parent is CharacterBody3D and h.get("_player_stance") != true:
 		return false
 	if parent != null:
 		var ride: Variant = parent.get("ride_vehicle")

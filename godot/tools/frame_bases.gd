@@ -10,6 +10,7 @@ const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "g
 const VIEWS := [["yard day", Vector2(0.5, 12), Vector2(0, -8), 11.0], ["home day", Vector2(-4, -3), Vector2(-10, -10), 11.0], ["outside day", Vector2(16, 26), Vector2(0, 0), 11.0],
 	["yard night", Vector2(0.5, 12), Vector2(0, -8), 23.5], ["outside night", Vector2(16, 26), Vector2(0, 0), 23.5]]
 var p: Node
+var _sums := {}  # View -> all milliseconds and frames
 
 
 func _ready() -> void:
@@ -21,9 +22,7 @@ func _ready() -> void:
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Settings.values["dev_weather"] = "Clear"
-	for i in p._packs.size():
-		p._send_to_sleep(i)
-		p._packs[i]["rest"] = 1e9
+	_send_away()
 	p.player.max_health = 1e9
 	p.player.health = 1e9
 	var bases: Node3D = p.player_bases
@@ -33,54 +32,33 @@ func _ready() -> void:
 			spot = guess
 			break
 	print("COST GPU %s size %s at %s" % [RenderingServer.get_video_adapter_name(), get_viewport().size, spot])
-	await _views("bare", spot)
 	p.player.global_position = p._open_ground(spot + Vector3(0, 0.2, 3.4))
 	await _wait(30)
 	if not bases.plant_core(spot):
 		print("COST no base: ", bases.last_error)
 	bases._yaw = 0.0
-	for tier in [1, 3]:
-		bases.walls_tier = tier
-		for i in Catalog.BAYS:
-			bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": tier}
-		bases._raise()
-		await _views("tier %d" % tier, spot)
-	await _parts(spot)
+	# In turns, because a laptop slows down as it gets warm.
+	for turn in 3:
+		for tier in [0, 1, 3]:
+			bases._planted = tier > 0
+			bases.walls_tier = tier
+			bases._bays = {}
+			for i in Catalog.BAYS if tier > 0 else 0:
+				bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": tier}
+			bases._raise()
+			await _views("bare" if tier == 0 else "tier %d" % tier, spot)
+	for what: String in _sums:
+		var row: Array = _sums[what]
+		print("COST MEAN %-24s %.2f ms  fps %.0f" % [what, row[0] / row[1], 1000.0 * row[1] / row[0]])
 	Save.wipe()
 	get_tree().quit()
 
 
-## The same two views with one thing of the base switched off at a time, to see what it costs.
-func _parts(spot: Vector3) -> void:
-	var bases: Node3D = p.player_bases
-	var few := [VIEWS[0], VIEWS[3]]
-	await _views("all", spot, few)
-	bases.set_process(false)
-	await _views("asleep", spot, few)
-	for kind: String in ["Light3D", "CollisionShape3D", "Label3D"]:
-		var off := bases.find_children("*", kind, true, false).filter(func(n: Node) -> bool: return n is CollisionShape3D and not n.disabled or n is Node3D and n.visible)
-		for n: Node in off:
-			n.set("disabled" if n is CollisionShape3D else "visible", n is CollisionShape3D)
-		await _views("no " + kind.left(5), spot, few)
-		for n: Node in off:
-			n.set("disabled" if n is CollisionShape3D else "visible", not n is CollisionShape3D)
-	var cast := {}
-	for n: GeometryInstance3D in bases.find_children("*", "GeometryInstance3D", true, false):
-		cast[n] = n.cast_shadow
-		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	await _views("no shade", spot, few)
-	for n: GeometryInstance3D in cast:
-		n.cast_shadow = cast[n]
-	bases.hide()
-	await _views("hidden", spot, few)
-	bases.show()
-	bases.set_process(true)
-
-
-func _views(what: String, spot: Vector3, views := VIEWS) -> void:
+func _views(what: String, spot: Vector3) -> void:
 	var port := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(port, true)
-	for view: Array in views:
+	for view: Array in VIEWS:
+		_send_away()
 		for n in get_tree().root.find_children("*", "", true, false):
 			if n is WorldAtmosphere:
 				n.paused = true
@@ -111,11 +89,23 @@ func _views(what: String, spot: Vector3, views := VIEWS) -> void:
 			gap.append((Time.get_ticks_usec() - before) / 1000.0)
 			before = Time.get_ticks_usec()
 		var sum: float = gap.reduce(func(a: float, b: float) -> float: return a + b)
+		var key := "%s, %s" % [what, view[0]]
+		var row: Array = _sums.get_or_add(key, [0.0, 0])
+		row[0] += sum
+		row[1] += gap.size()
 		gap.sort()
 		print("COST %-8s %-14s fps %.0f  p99 %.2f ms  draws %d  triangles %d" % [what, view[0], gap.size() * 1000.0 / sum, gap[int(gap.size() * 0.99)],
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)]
 			+ "  process %.2f  physics %.2f  draw %.2f  card %.2f ms" % spent.map(func(ms: float) -> float: return ms / gap.size())
 			+ "  zombies %d" % p._zombies.size())
+
+
+## Nobody in reach, and no pack for a base to draw them from.
+func _send_away() -> void:
+	for i in p._packs.size():
+		p._send_to_sleep(i)
+		p._packs[i]["rest"] = 1e9
+		p._packs[i]["count"] = 0
 
 
 func _wait(frames: int) -> void:

@@ -71,6 +71,10 @@ var _root: Node3D
 var _core: Node3D
 var _ground: Ground
 var _ground_for := []
+var _surveyed := false
+var _shade_for := ""
+var _shades: Array[ArrayMesh] = []  # The shade and the glow of all that stands still, in one piece each.
+var _live: Array[int] = []
 var _tops := PackedFloat32Array()  # How high each pad stands, from the core's own place.
 var _gate_y := 0.0
 var _gate_stood := []  # [place, whether it was locked] when it was last drawn
@@ -169,6 +173,7 @@ func read_row(told: Dictionary) -> void:
 	_at = WorldNet.vec3(told["at"])
 	_yaw = told["yaw"]
 	_bays = told["bays"]
+	_surveyed = false
 
 
 func core_at() -> Vector3:
@@ -226,6 +231,9 @@ func bay_spot(i: int) -> Vector3:
 
 ## Measure the land that the compound stands on. It never changes, so once for every place.
 func _survey() -> void:
+	if _surveyed and _ground_for[0] == _at and _ground_for[1] == _yaw:
+		return
+	_surveyed = true
 	var kinds: Array[String] = []
 	for i in Catalog.BAYS:
 		kinds.append(String(bay_of(i).get("kind", "")))
@@ -251,6 +259,7 @@ func _bay_with(kind: String) -> int:
 
 func _raise() -> void:
 	_clear_view()
+	_surveyed = false
 	Look.solids_only = solids_only
 	if not _planted or _zone == null:
 		_keep_bare(0.0)
@@ -304,8 +313,61 @@ func _raise() -> void:
 		if vis.has_meta(&"lit") and not _core.is_ancestor_of(vis) and vis.get_parent().name != &"Gate":
 			_lit.append(vis)
 	_glowing = true
+	if _note_new():
+		# What comes up out of the ground has to be up before its shade is joined to the rest.
+		_root.create_tween().tween_callback(_join).set_delay(RISE)
+	else:
+		_join()
 	_glow()
-	_note_new()
+
+
+## One mesh for the shade of everything that stands still, and one for all that glows, so that the
+## base takes a few draws less for each of them. What turns or opens keeps its own.
+func _join() -> void:
+	if solids_only:
+		return
+	var solid: Array[MeshInstance3D] = []
+	var bright: Array[MeshInstance3D] = []
+	var what := []
+	for piece: Node in _root.get_children():
+		for vis: Node in piece.get_children():
+			if vis is not MeshInstance3D or vis.mesh == null or not vis.mesh.has_meta(&"raw"):
+				continue
+			if vis.has_meta(&"lit"):
+				if not _lit.has(vis):
+					continue
+				bright.append(vis)
+			elif vis.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				solid.append(vis)
+			else:
+				continue
+			what.append([vis.mesh.get_instance_id(), piece.position, piece.rotation.y])
+	if solid.is_empty():
+		return
+	if _shade_for != str(what):
+		_shade_for = str(what)
+		_shades = [Look.joined(_root, solid), Look.joined(_root, bright)]
+	var shade := MeshInstance3D.new()
+	shade.name = "Shade"
+	shade.mesh = _shades[0]
+	shade.material_override = solid[0].material_override
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_root.add_child(shade)
+	for vis in solid:
+		vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if bright.is_empty():
+		return
+	var glow := MeshInstance3D.new()
+	glow.name = "Glow"
+	glow.mesh = _shades[1]
+	glow.material_override = bright[0].material_override
+	glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glow.visible = bright[0].visible
+	_root.add_child(glow)
+	for vis in bright:
+		vis.hide()
+		_lit.erase(vis)
+	_lit.append(glow)
 
 
 ## What stands in each corner.
@@ -451,7 +513,7 @@ func _ladder_book() -> Dictionary:
 
 ## What was not there a moment ago comes up out of the ground, and whoever stood on the spot is put
 ## in front of it. A whole base that comes into view just stands there.
-func _note_new() -> void:
+func _note_new() -> bool:
 	var now := {}
 	for i in Catalog.BAYS:
 		if not bay_of(i).is_empty():
@@ -468,6 +530,7 @@ func _note_new() -> void:
 		for station: Node in _root.get_children():
 			if station.get_meta("bay", -1) == i:
 				_come_up(station, now[i][0])
+	return not fresh.is_empty()
 
 
 func _come_up(station: Node3D, kind: String) -> void:
@@ -887,9 +950,9 @@ func _aim(delta: float, zombies: Variant) -> void:
 	var look := _aim_wait <= 0.0
 	if look:
 		_aim_wait = AIM_EVERY
-	var live := live_turrets()
+		_live = live_turrets()
 	for gun in _guns:
-		if not is_instance_valid(gun.head) or not live.has(gun.bay):
+		if not is_instance_valid(gun.head) or not _live.has(gun.bay):
 			gun.target = null
 			continue
 		if look:
@@ -910,12 +973,13 @@ func _aim(delta: float, zombies: Variant) -> void:
 		if gun.wait <= 0.0 and is_instance_valid(gun.target) and absf(angle_difference(gun.head.rotation.y, yaw - station.rotation.y)) < ON_TARGET:
 			gun.wait = SHOT_EVERY
 			_show_shot(gun)
+	var shine := WorldStimuli.darkness > 0.35 and powered()
 	for beam in _beams:
 		if not is_instance_valid(beam):
 			continue
 		var station := beam.get_parent() as Node3D
 		var i := int(station.get_meta("bay"))
-		var dark := WorldStimuli.darkness > 0.35 and powered() and stage_of("b%d" % i) < 2
+		var dark := shine and stage_of("b%d" % i) < 2
 		(beam.get_node(^"Light") as Node3D).visible = dark
 		if not dark:
 			continue
@@ -1047,12 +1111,13 @@ func _cull() -> void:
 	var lamp := _core.get_node_or_null("CoreLamp") if _core else null
 	if lamp is OmniLight3D:
 		var near := _zone.to_local(_player.global_position).distance_to(_at) <= LIGHTS_NEAR
-		(lamp as OmniLight3D).visible = near and powered()
+		var on := near and powered()
+		(lamp as OmniLight3D).visible = on
 		if is_instance_valid(_home_lamp):
-			_home_lamp.visible = near and powered()
+			_home_lamp.visible = on
 		for shop_lamp in _lamps:
 			if is_instance_valid(shop_lamp):
-				shop_lamp.visible = near and powered() and WorldStimuli.darkness > 0.2
+				shop_lamp.visible = on and WorldStimuli.darkness > 0.2
 
 
 func powered() -> bool:

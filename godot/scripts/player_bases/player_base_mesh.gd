@@ -66,13 +66,45 @@ static func _piece(key: String, draw: Callable) -> Dictionary:
 		kit.ground_shade = false
 		draw.call(kit)
 		var holder := Node3D.new()
+		var raw := {}
+		for batch: String in kit._verts:
+			raw[batch] = [kit._verts[batch], kit._normals[batch], kit._colors[batch]]
 		var made := kit.commit(holder, null)
 		var meshes := {}
 		for batch: String in made:
 			meshes[batch] = (made[batch] as MeshInstance3D).mesh
+			# To join it with others later without asking the card for it.
+			meshes[batch].set_meta(&"raw", raw[batch])
 		holder.free()
 		_kept[key] = meshes
 	return _kept[key]
+
+
+## One mesh in the space of `root` out of pieces that `_stand` put up under its children.
+static func joined(root: Node3D, parts: Array[MeshInstance3D]) -> ArrayMesh:
+	var data := []
+	data.resize(Mesh.ARRAY_MAX)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	for part in parts:
+		var raw: Array = part.mesh.get_meta(&"raw")
+		var frame := part.transform
+		var up := part.get_parent() as Node3D
+		while up != root:
+			frame = up.transform * frame
+			up = up.get_parent()
+		points.append_array(frame * (raw[0] as PackedVector3Array))
+		normals.append_array(Transform3D(frame.basis, Vector3.ZERO) * (raw[1] as PackedVector3Array))
+		colors.append_array(raw[2])
+	var mesh := ArrayMesh.new()
+	if points.is_empty():
+		return mesh
+	data[Mesh.ARRAY_VERTEX] = points
+	data[Mesh.ARRAY_NORMAL] = normals
+	data[Mesh.ARRAY_COLOR] = colors
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, data)
+	return mesh
 
 
 static func _coat(batch: String) -> Material:

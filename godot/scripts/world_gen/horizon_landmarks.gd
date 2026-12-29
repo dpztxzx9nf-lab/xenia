@@ -67,8 +67,6 @@ class Stores:
 		hud = LootHud.new()
 		add_child(hud)
 		for row in spots:
-			if row[0] == CrateMesh.Kind.MED and not own_health:
-				continue
 			var crate := Crate.new()
 			crate.setup(row[0], row[1], row[2], row[3])
 			add_child(crate)
@@ -99,7 +97,6 @@ var dish: Node3D
 
 var _zone: Node3D
 var _player: CharacterBody3D
-var _keeps_health := true
 var _origin := Vector3.ZERO  # Of the landmark being drawn.
 var _place := &""
 var _spots: Dictionary[StringName, Vector3] = {}  # Floors the ziplines run between.
@@ -109,11 +106,10 @@ var _bodies: Array[Node] = []
 var _seconds := 0.0
 
 
-func setup(zone: Node3D, player: CharacterBody3D, keeps_health := true) -> void:
+func setup(zone: Node3D, player: CharacterBody3D) -> void:
 	name = "HorizonLandmarks"
 	_zone = zone
 	_player = player
-	_keeps_health = keeps_health
 
 
 func _ready() -> void:
@@ -138,7 +134,7 @@ func _ready() -> void:
 	_string(&"harbor_to_freighter", &"harbor_launch", &"ship", "Freighter")
 	_string(&"summit_to_meadow", &"summit_launch", &"meadow", "High Meadow")
 	stores = Stores.new()
-	stores.setup(_zone, _player, _keeps_health)
+	stores.setup(_zone, _player)
 	stores.spots = _stock
 	add_child(stores)
 	_bodies = find_children("*", "StaticBody3D", true, false)

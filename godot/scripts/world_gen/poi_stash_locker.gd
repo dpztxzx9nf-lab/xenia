@@ -212,11 +212,11 @@ func bank_supplies() -> bool:
 		return false
 	var moved := false
 	if _player.armor >= 10.0:
-		_player.armor -= 10.0
+		_player.give_up(0.0, 10.0)
 		supplies["armor"] = int(supplies["armor"]) + 1
 		moved = true
 	if _player.health > 40.0:
-		_player.health -= 15.0
+		_player.give_up(15.0, 0.0)
 		supplies["meds"] = int(supplies["meds"]) + 1
 		moved = true
 	var kind: String = _player.weapon

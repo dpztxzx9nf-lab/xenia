@@ -994,21 +994,10 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				prompt.toast("Your armor is as good as new", AMBER)
 			elif watch.crowded(_zone.to_local(_player.global_position)):
 				prompt.toast("Not while infected are this close", BAD)
-			elif not Net.using_dedicated:
-				_put_on_armor()
-			elif trade == null or trade.within_reach().y < ARMOR:
-				prompt.toast("Need %d scrap" % ARMOR, BAD)
-			else:
-				# The server counts the hits, so it has to know. It is paid for once it says yes.
-				_send({"do": "armor", "of": Net.local_id if base == self else int(base.peer)})
-
-
-func _put_on_armor() -> void:
-	if _player.dying or _player.armor >= _player.MAX_ARMOR or not _spend_scrap(ARMOR):
-		return
-	_player.add_armor(_player.MAX_ARMOR)
-	Sounds.play("arm", _player.global_position + Vector3.UP)
-	prompt.toast("Fresh armor on", GOOD)
+			elif _spend_scrap(ARMOR):
+				_player.add_armor(_player.MAX_ARMOR)
+				Sounds.play("arm", _player.global_position + Vector3.UP)
+				prompt.toast("Fresh armor on", GOOD)
 
 
 func _spend_scrap(price: int) -> bool:
@@ -1387,9 +1376,6 @@ func accept(from: int, data: Dictionary) -> void:
 		"rested":
 			if Net.using_dedicated:
 				prompt.toast("Rested. You are at full health", GOOD)
-		"armored":
-			if Net.using_dedicated:
-				_put_on_armor()
 		"strike":
 			_hear_strike(from, data)
 		"raid":

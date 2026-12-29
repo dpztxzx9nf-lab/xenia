@@ -80,7 +80,6 @@ var unseen := UNSEEN
 var wrecks: Array[Dictionary] = []
 var hud: LootHud
 var loot: Loot
-var own_health := true
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
 var rarity_dice := RandomNumberGenerator.new()
@@ -96,11 +95,10 @@ var _clock := 0.0
 var _swing: Dictionary = {}  # wreck id -> Tween
 
 
-func setup(zone: Node3D, player: CharacterBody3D, keeps_health := true) -> void:
+func setup(zone: Node3D, player: CharacterBody3D) -> void:
 	name = "SearchableWrecks"
 	_zone = zone
 	_player = player
-	own_health = keeps_health
 	dice.randomize()
 	rarity_dice.randomize()
 
@@ -291,11 +289,8 @@ func _grant_care() -> String:
 	var kit := _kit()
 	if kit != null and kit.has_method("grant_bandage"):
 		kit.grant_bandage(1)
-		if own_health:
-			_player.heal(HEAL * Weekly.salvage_scale())
+		_player.heal(HEAL * Weekly.salvage_scale())
 		return "Found a Field Bandage in Wreck"
-	if not own_health:
-		return ""
 	var healed: float = _player.heal(HEAL * Weekly.salvage_scale())
 	if healed > 0.0:
 		return "Found +%d Medkit in Wreck" % ceili(healed)
@@ -346,8 +341,6 @@ func _refill(wreck: Dictionary) -> void:
 
 
 func _roll() -> int:
-	if not own_health:
-		return Find.AMMO
 	return dice.randi_range(0, 2)
 
 

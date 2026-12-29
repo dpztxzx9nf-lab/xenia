@@ -350,10 +350,9 @@ func search(cache: Cache) -> void:
 	if loot == null:
 		return
 	loot._play("open", Sites.HUB + cache.mouth())
-	# The shared world keeps everybody's health itself, so there it is more ammunition.
-	var goods: Array[int] = [Pickup.Kind.AMMO, Pickup.Kind.MEDKIT if loot.own_health else Pickup.Kind.AMMO]
-	last_haul["medkit"] = int(loot.own_health)
-	last_haul["ammo"] = 1 + int(not loot.own_health)
+	var goods: Array[int] = [Pickup.Kind.AMMO, Pickup.Kind.MEDKIT]
+	last_haul["medkit"] = 1
+	last_haul["ammo"] = 1
 	for k in goods.size():
 		var lands := cache.transform * Vector3((k - 0.5) * 0.8, 0.0, 1.0)
 		var pickup := Pickup.new()

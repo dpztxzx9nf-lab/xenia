@@ -53,15 +53,16 @@ static func _around(full: Rect2, holes: Array) -> Array[Rect2]:
 
 
 ## Square tiles in two colors over a dark joint.
-static func tiles(b: PoiBuilder, area: Rect2, each: float, one: Color, two: Color) -> void:
+## `y` lifts them clear of a floor that already lies there.
+static func tiles(b: PoiBuilder, area: Rect2, each: float, one: Color, two: Color, y := 0.0) -> void:
 	var plain := b.clad(Surface.Kind.PLAIN)
-	_sheet(b, area, 0.008, one.darkened(0.4))
+	_sheet(b, area, y + 0.008, one.darkened(0.4))
 	var across := roundi(area.size.x / each)
 	var down := roundi(area.size.y / each)
 	var size := Vector2(area.size.x / across, area.size.y / down)
 	for i in across:
 		for k in down:
-			_sheet(b, Rect2(area.position + Vector2(i, k) * size, size).grow(-0.004), 0.013, one if (i + k) % 2 == 0 else two)
+			_sheet(b, Rect2(area.position + Vector2(i, k) * size, size).grow(-0.004), y + 0.013, one if (i + k) % 2 == 0 else two)
 	b.clad(plain)
 
 

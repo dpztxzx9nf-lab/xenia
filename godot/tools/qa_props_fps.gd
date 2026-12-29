@@ -1,7 +1,7 @@
 extends Node
 ## Frame rate of the places PoiLife dresses and of furnished rooms, uncapped. Offline. Needs a real graphics card and a scratch copy:
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_props_fps.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799 --shots=<dir>
-## Add --quick for a trial run on a slow machine.
+## Add --only=diner,store to measure just those, and --quick for a trial run on a slow machine.
 const Places := preload("res://scripts/world_gen/live_places.gd")
 ## Name, player, looks at. Relative to the middle of the plaza.
 const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["shop row", &"main_street", Vector2(6, -30), Vector2(-19, -45)],
@@ -28,9 +28,12 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 func _ready() -> void:
 	var quick := "--quick" in OS.get_cmdline_user_args()
 	var shots := ""
+	var only := PackedStringArray()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--shots="):
 			shots = arg.trim_prefix("--shots=")
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=").split(",")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var p: Node = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
@@ -48,6 +51,8 @@ func _ready() -> void:
 	RenderingServer.viewport_set_measure_render_time(v, true)
 	print("COST GPU %s  size %s  msaa %d  scale %.2f" % [RenderingServer.get_video_adapter_name(), get_viewport().size, get_viewport().msaa_3d, get_viewport().scaling_3d_scale])
 	for spot: Array in ROOMS + SPOTS:
+		if not only.is_empty() and spot[0] not in only:
+			continue
 		p.player.max_health = 1e9
 		p.player.health = 1e9
 		var inside := spot.size() > 4

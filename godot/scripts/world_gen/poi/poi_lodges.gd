@@ -82,7 +82,7 @@ static func _lining(b: PoiBuilder, half: float, inner: float, tall: float) -> vo
 			b.bar(Vector3(way * (half + 0.3), -0.1, z), Vector3(0, tall - 0.35, z), thick * 0.8, thick, BEAM)
 		var reach := half * (1.0 - tie / tall) + 0.2
 		b.bar(Vector3(-reach, tie, z), Vector3(reach, tie, z), thick * 0.7, thick, BEAM)
-		b.box(Vector3(0, (tie + tall) * 0.5, z), Vector3(thick * 0.7, tall - tie - 0.5, thick * 0.7), BEAM)
+		b.box(Vector3(0, (tie + tall - 0.3) * 0.5, z), Vector3(thick * 0.7, tall - 0.3 - tie, thick * 0.7), BEAM)
 
 
 ## Round logs across the inside of a gable, cut round the door and the window.
@@ -346,7 +346,7 @@ static func _hall(b: PoiBuilder, half: float, inner: float, tall: float) -> void
 		b.box(Vector3(-4.2, 1.1, 5.7 + way * 0.115), Vector3(0.29, 0.012, 0.22), Shop.PAPER)
 	b.turned([Vector2(0.06, 0), Vector2(0.055, 0.02), Vector2(0.03, 0.05), Vector2(0.008, 0.055), Vector2(0.008, 0.07), Vector2(0, 0.07)], 12, [P.MUSTARD], Vector3(-4.15, 1.072, 4.9))
 	Shop._ledgers(b, -6.75, 5.2, 90.0, 2.4, 1.5, 4)
-	In._sign(b, Vector3(-3.6, 2.9, inner - 0.2), 180.0, "FRONT DESK", 2.4, P.GREEN)
+	In._sign(b, Vector3(-3.6, 2.35, inner - 0.2), 180.0, "FRONT DESK", 2.4, P.GREEN)
 	# The back wall.
 	Shop._ledgers(b, 0.0, -inner + 0.36, 0.0, 2.2, 2.2, 6)
 	Shop._picture(b, Vector3(0.0, 3.35, -inner + 0.2), 0.0, Vector2(2.2, 1.3), 0)

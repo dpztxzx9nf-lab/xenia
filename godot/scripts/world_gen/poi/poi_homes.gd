@@ -55,7 +55,7 @@ static func _home(b: PoiBuilder, wide: float, half: Vector2, roof: Color, accent
 	var warm := accent if accent != P.WHITE else P.BRICK
 	var second := P.NAVY if warm != P.NAVY else P.BRICK
 	# The kitchen, round the counter at the back.
-	In.tiles(b, Rect2(0.75, -half.y, half.x - 0.75, 2.1), 0.42, Color("dfe4e2"), Color("b9c7c6"))
+	In.tiles(b, Rect2(0.75, -half.y, half.x - 0.75, 2.1), 0.42, Color("dfe4e2"), Color("b9c7c6"), 0.015)
 	var x := wide * 0.25
 	for side: float in [-1.0, 1.0]:
 		var at := x + side * 1.18
@@ -147,7 +147,7 @@ static func _store(b: PoiBuilder, half: Vector2, accent: Color) -> void:
 		b.bar(Vector3(-half.x + 0.3, 0.02, 2.7 + k * 0.3), Vector3(-half.x + 0.12, 1.3, 2.7 + k * 0.3), 0.035, 0.035, Shop.OAK)
 		b.bar(Vector3(-half.x + 0.12, 1.3, 2.7 + k * 0.3), Vector3(-half.x + 0.07, 1.8, 2.7 + k * 0.3), 0.17, 0.025, accent)
 	for k in 3:
-		_lantern(b, Vector3(half.x - 1.6 - k * 0.5, TOP - 0.42, 0.0), [P.RED, P.GREEN, P.MUSTARD][k])
+		_lantern(b, Vector3(half.x - 2.3 - k * 0.5, TOP - 0.42, 0.0), [P.RED, P.GREEN, P.MUSTARD][k])
 	b.box(Vector3(0, 0.02, half.y - 0.55), Vector3(1.4, 0.03, 0.8), P.GREEN.darkened(0.3))
 
 
@@ -156,7 +156,7 @@ static func _lantern(b: PoiBuilder, at: Vector3, tint: Color) -> void:
 	b.turned([Vector2(0.075, 0), Vector2(0.08, 0.05), Vector2(0.05, 0.07)], 10, [tint], at)
 	b.turned([Vector2(0.05, 0.07), Vector2(0.062, 0.13), Vector2(0.045, 0.2)], 10, [Color("dfeaec")], at)
 	b.turned([Vector2(0.06, 0.2), Vector2(0.05, 0.25), Vector2(0, 0.27)], 10, [tint], at)
-	b.pipe(at + Vector3(0, 0.26, 0), Vector3(at.x, TOP - 0.02, at.z), 0.007, P.CHARCOAL, 5)
+	b.pipe(at + Vector3(0, 0.26, 0), Vector3(at.x, TOP - 0.02, at.z), 0.012, P.CHARCOAL, 5)
 
 
 # A rangers' cabin by the road

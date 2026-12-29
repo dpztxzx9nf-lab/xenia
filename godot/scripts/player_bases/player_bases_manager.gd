@@ -86,6 +86,7 @@ var _raid_told := -INF
 var _hint_wait := 0.0
 var _seed := 0  # What is planted next, as in Farm.CROPS.
 var _tends := 0.0
+var bowls_open := false  # For checks. In play the bowls open once kept dogs eat, with `pack` in the wildlife.
 var _tended := 0  # When the weather was last looked at, for all that fell while nobody was here.
 
 
@@ -517,7 +518,12 @@ func _set_station(kind: String, bay: int, tier: int) -> void:
 	if kind == "walls":
 		walls_tier = tier
 	else:
-		_bays[str(bay)] = {"kind": kind, "tier": tier}
+		var key := str(bay)
+		var fresh := {"kind": kind, "tier": tier}
+		if kind in Farm.KINDS:
+			# How it stands until now, by what was there, so the new parts begin to work from here on.
+			_farm[key] = Farm.stand(_farm.get(key, {}), bay_of(bay) if bay_of(bay).get("kind") == kind else fresh, Farm.now())
+		_bays[key] = fresh
 	# New plates and new parts, whatever the old ones looked like.
 	for part: String in wear.keys():
 		if part.begins_with("w") if kind == "walls" else part == "b%d" % bay:
@@ -1069,6 +1075,9 @@ func _offer_barrel(base: Node3D, bay: int, kit: Node, key: String, pressed: bool
 
 
 func _offer_bowl(base: Node3D, bay: int, kit: Node, key: String, pressed: bool) -> void:
+	if not bowls_open and (not is_instance_valid(kit.satchel.larder) or kit.satchel.larder.get("pack") == null):
+		prompt.offer("", "")  # Nothing would come to eat from it yet.
+		return
 	var full: float = float(base.growth(bay)["food"]) / Farm.BOWL
 	var gives: String = kit.dog_food()
 	if full > 0.9:

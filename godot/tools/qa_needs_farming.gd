@@ -352,6 +352,7 @@ func _barrels() -> void:
 	ok("the barrels offer a drink", said.contains("Drink"), said)
 	await _press()
 	ok("which comes out of them", kit.needs.water > 99.0 and kit.satchel.count("canteen") == 5 and bases.water_left() == 2, [kit.needs.water, kit.satchel.count("canteen"), bases.water_left()])
+	bases.bowls_open = true
 	p.get_node(^"Wildlife").raw_meat = 1
 	said = await _face(14, Vector3(0.55, 0.1, 0.87), Vector3(0.55, 0, 2.0))
 	ok("the bowl can be filled", said.contains("Fill the Dog Bowl"), said)
@@ -408,6 +409,16 @@ func _in_the_way() -> void:
 	bases._bays = {"0": {"kind": "garage", "tier": 1}}
 	bases._raise()
 	ok("nothing is planted where a vehicle drives in", bases.snap_bay_for("garden") == 13 and bases.next_tier("garden", 12) == 0, bases.last_error)
+	bases._bays = {}
+	bases._farm = {}
+	for tier in [1, 2]:
+		bases._set_station("water", 15, tier)
+	bases._farm["15"]["at"] -= 3600
+	bases._set_station("water", 15, 3)
+	ok("a new pump starts from what was in the barrels", bases.water_left() == 0, bases._farm)
+	bases._farm["15"]["at"] -= 75
+	ok("and fills them without any rain", bases.water_left() == 20, bases.water_left())
+	bases._farm = {}
 	bases._bays = {"14": {"kind": "garden", "tier": 1}}
 	ok("and no garage goes behind a garden", bases.next_tier("garage", 3) == 0 and bases.next_tier("garage", 2) == 1)
 	await ticks(2)

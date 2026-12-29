@@ -292,7 +292,8 @@ static func storefront(b: PoiBuilder, wide: float, deep: float, storeys: int, ti
 		PoiParts.porch(b, 0, deep * 0.5, wide - 0.3, 3.0, 2.95, accent, trim)
 	PoiParts.counter(b, -wide * 0.2, -deep * 0.5 + 2.4, wide * 0.38, 0.0, accent)
 	PoiShops.fit(b, title, wide, deep, [front, back, side, side], accent)
-	b.lamp(Vector3(0, 3.1, deep * 0.5 + 1.2), 7.0, 0.5)
+	PoiShops.pendant(b, 0.0, deep * 0.5 - 1.7, 2.75, 3.45, accent)
+	b.lamp(Vector3(0, 2.6, deep * 0.5 - 1.7), 8.5, 0.8)
 
 
 ## A lit canopy over a pump island, and a shop with a covered front. The road is to +z.

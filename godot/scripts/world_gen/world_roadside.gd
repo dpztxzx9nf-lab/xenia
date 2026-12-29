@@ -17,7 +17,7 @@ const FENCE_OFF := 13.0
 const RAIL_OFF := 0.75
 const RAIL_FALL := 1.6
 const WIRE := Color("2c2f36")
-const TOWNS: Array[StringName] = [&"main_street", &"desert_rose_motel", &"airfield", &"kelp_bay_port"]
+const TOWNS: Array[StringName] = [&"main_street", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city"]
 ## How far each roadside kind is drawn. Far tiles keep the land and drop these.
 const SEEN := {&"rail": 420.0, &"fence": 280.0, &"sign": 520.0, &"wires": 640.0}
 const KINDS: Array[StringName] = [&"rail", &"fence", &"sign", &"wires"]

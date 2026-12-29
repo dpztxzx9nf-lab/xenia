@@ -8,6 +8,7 @@ extends RefCounted
 ## these out while the live world is the one being played.
 
 const Density := preload("res://scripts/world_gen/density/density_plan.gd")
+const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
 
 const HOME := "rural_highway"
 const PASS := "rocky_mountain_pass"
@@ -42,6 +43,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"airfield": {"name": "Red Mesa Airfield", "biome": "", "region": DESERT, "icon": "tower", "tint": Color("F0C987")},
 	&"kelp_bay_port": {"name": "Kelp Bay Harbor", "biome": "", "region": HARBOR, "icon": "bridge", "tint": Color("7FD0D8")},
 	&"lighthouse": {"name": "Kelp Bay Lighthouse", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("F4F0E0")},
+	&"kelp_bay_city": {"name": "Kelp Bay City", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("B9A7F2")},
 }
 ## The country between the places, by region.
 const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
@@ -87,7 +89,7 @@ const WAYPOINTS: Array[Dictionary] = [
 	{"id": "lighthouse_point", "region": HARBOR, "name": "LIGHTHOUSE POINT", "spot": [&"lighthouse", 6.0, 33.0], "yaw": PI, "start": false},
 ]
 
-## Open ground at each of the eight landmarks, for a field supply drop or a hotspot pack.
+## Open ground at each of the landmarks, for a field supply drop or a hotspot pack.
 const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"main_street": [&"main_street", -30.0, 130.0],
 	&"camp": [&"camp", 40.0, 22.0],
@@ -97,6 +99,7 @@ const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"airfield": [&"airfield", 50.0, 56.0],
 	&"kelp_bay_port": [&"kelp_bay_port", -40.0, -40.0],
 	&"lighthouse": [&"lighthouse", -20.0, 40.0],
+	&"kelp_bay_city": [&"kelp_bay_city", 0.0, 0.0],
 }
 
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
@@ -120,6 +123,8 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"camp", 50.0, -20.0], "region": HOME, "contract": "MAIN TOWN", "cache": "TRAIL CAMP"},
 	{"spot": [&"desert_rose_motel", 20.0, 62.0], "region": DESERT, "contract": "RED MESA", "cache": "DESERT ROSE MOTEL"},
 	{"spot": [&"fire_lookout", 20.0, -10.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "FIRE LOOKOUT"},
+	{"spot": [&"kelp_bay_city", 22.0, -26.0], "region": HARBOR, "contract": "KELP BAY", "cache": "CITY SQUARE"},
+	{"spot": [&"kelp_bay_city", 24.0, 62.0], "region": HARBOR, "contract": "KELP BAY", "cache": "CITY BUILDING SITE"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
@@ -140,6 +145,15 @@ const PACKS: Array[Array] = [
 	[&"kelp_bay_port", -52.0, 300.0, 9.0, 5], [&"kelp_bay_port", 10.0, 298.0, 9.0, 5], [&"kelp_bay_port", 34.0, 116.0, 8.0, 4],
 	[&"lighthouse", 56.0, 64.0, 8.0, 4], [&"lighthouse", -20.0, 40.0, 8.0, 4],
 ]
+## Those of places that came later. They are numbered after every other pack, so that the ones
+## before them keep their numbers. The city's stand in its streets, where people were stopped.
+const LATE_PACKS: Array[Array] = [
+	[&"kelp_bay_city", 0.0, -58.0, 8.0, 5], [&"kelp_bay_city", 0.0, 60.0, 8.0, 5], [&"kelp_bay_city", -62.0, 0.0, 8.0, 5], [&"kelp_bay_city", 62.0, 0.0, 8.0, 5],
+	[&"kelp_bay_city", -30.0, -36.0, 7.0, 5], [&"kelp_bay_city", 56.0, -84.0, 7.0, 4], [&"kelp_bay_city", 84.0, -50.0, 7.0, 4], [&"kelp_bay_city", 84.0, 44.0, 7.0, 4],
+	[&"kelp_bay_city", -84.0, 50.0, 7.0, 4], [&"kelp_bay_city", -56.0, 56.0, 7.0, 4], [&"kelp_bay_city", -44.0, 84.0, 7.0, 4], [&"kelp_bay_city", 26.0, 22.0, 5.0, 3],
+]
+## Roads laid after the first eleven, whose packs come last too.
+const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road"]
 ## And a few along every road between them.
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0
@@ -200,6 +214,10 @@ static func height_at(x: float, z: float) -> float:
 		var pad := field().poi(slab[0])
 		if (slab[1] as Rect2).has_point(Vector2(x - pad["x"], z - pad["z"])):
 			return maxf(ground, pad["height"] + slab[2])
+	var city := field().poi(&"kelp_bay_city")
+	var paving := City.paving_at(x - city["x"], z - city["z"])
+	if paving > 0.0:
+		return maxf(ground, city["height"] + paving)
 	var port := field().poi(&"kelp_bay_port")
 	if QUAY.has_point(Vector2(x - port["x"], z - port["z"])):
 		return maxf(ground, QUAY_TOP)
@@ -323,20 +341,8 @@ static func packs() -> Array[Array]:
 		found.append([at.x, at.y, at.z, row[3], row[4]])
 	var roads := field().roads
 	for line in roads.lines:
-		var gone := 0.0
-		var side := 1.0
-		for i in range(line["first"] + 1, line["first"] + line["count"] - 1):
-			gone += WorldRoadSplines.STEP
-			if gone < ROAD_PACK_EVERY:
-				continue
-			var way := roads.side(i)
-			var x := roads.px[i] + way.x * side * ROAD_PACK_ASIDE
-			var z := roads.pz[i] + way.z * side * ROAD_PACK_ASIDE
-			if _near_a_pad(x, z) or field().slope_at(x, z) > 0.4 or height_at(x, z) < 1.0:
-				continue
-			gone = 0.0
-			side = -side
-			found.append([x, height_at(x, z), z, 7.0, 3])
+		if line["id"] not in LATE_ROADS:
+			found.append_array(_road_packs(line))
 	# The larger stops along the roads each have some behind the back fence. These come last, so
 	# that the packs before them keep their numbers.
 	for stop in Density.STOPS:
@@ -348,6 +354,31 @@ static func packs() -> Array[Array]:
 		var z := roads.pz[i] + out.z
 		if field().slope_at(x, z) < 0.4 and height_at(x, z) > 1.0:
 			found.append([x, height_at(x, z), z, 5.0, 5 if stop[1] == Density.Stop.CHECKPOINT else 4])
+	for row in LATE_PACKS:
+		var at := stand([row[0], row[1], row[2]])
+		found.append([at.x, at.y, at.z, row[3], row[4]])
+	for id in LATE_ROADS:
+		found.append_array(_road_packs(roads.line(id)))
+	return found
+
+
+static func _road_packs(line: Dictionary) -> Array[Array]:
+	var found: Array[Array] = []
+	var roads := field().roads
+	var gone := 0.0
+	var side := 1.0
+	for i in range(line["first"] + 1, line["first"] + line["count"] - 1):
+		gone += WorldRoadSplines.STEP
+		if gone < ROAD_PACK_EVERY:
+			continue
+		var way := roads.side(i)
+		var x := roads.px[i] + way.x * side * ROAD_PACK_ASIDE
+		var z := roads.pz[i] + way.z * side * ROAD_PACK_ASIDE
+		if _near_a_pad(x, z) or field().slope_at(x, z) > 0.4 or height_at(x, z) < 1.0:
+			continue
+		gone = 0.0
+		side = -side
+		found.append([x, height_at(x, z), z, 7.0, 3])
 	return found
 
 

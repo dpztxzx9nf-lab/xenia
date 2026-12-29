@@ -41,7 +41,7 @@ func _rules() -> void:
 	Events.refresh_night_from_hour(12.0)
 	var lifts := Beacons.new()
 	lifts.boot_rules()
-	ok("five extraction beacons are planned", lifts.site_count() == 5 and Beacons.SITES.size() == 5)
+	ok("six extraction beacons are planned", lifts.site_count() == 6 and Beacons.SITES.size() == 6)
 	ok("Town Plaza, Mountain Lodge, Red Mesa, Industrial Yard and Kelp Bay are the sites",
 		lifts.rows[0]["name"] == "Town Plaza" and lifts.rows[1]["name"] == "Mountain Lodge"
 		and lifts.rows[2]["name"] == "Red Mesa Airfield" and lifts.rows[3]["name"] == "Industrial Yard"
@@ -56,7 +56,7 @@ func _rules() -> void:
 	ok("night risk doubles extraction XP", lifts.survival_xp() == Beacons.XP_BASE * 2, [lifts.survival_xp(), Events.get_night_loot_bonus()])
 	ok("night rarity bonus can beat a daytime roll floor", lifts.rarity_bonus(true, 2.0) >= 0)
 	var packed := lifts.pack()
-	ok("idle state packs and unpacks", Beacons.unpack(packed).size() == 5 and Beacons.unpack(packed)[0]["phase"] == Beacons.Phase.IDLE)
+	ok("idle state packs and unpacks", Beacons.unpack(packed).size() == 6 and Beacons.unpack(packed)[0]["phase"] == Beacons.Phase.IDLE)
 	ok("a far call is refused", not lifts.start(2, lifts.beacon_at(2) + Vector3(20, 0, 0)))
 	ok("standing at Red Mesa calls the airlift", lifts.start(2, lifts.beacon_at(2)) and lifts.active(2), lifts.left_of(2))
 	ok("activation emits a WorldStimuli pulse", lifts.last_stimuli > 0 and WorldStimuli.count() > 0, [lifts.last_stimuli, WorldStimuli.count()])
@@ -90,7 +90,7 @@ func _solo() -> void:
 	p = load("res://scenes/play.tscn").instantiate()
 	add_child(p)
 	await ticks(40)
-	ok("PLAY raises the five extraction beacons", p.extract_beacons != null and p.extract_beacons.views.size() == 5, p.extract_beacons.views.size() if p.extract_beacons else 0)
+	ok("PLAY raises the six extraction beacons", p.extract_beacons != null and p.extract_beacons.views.size() == 6, p.extract_beacons.views.size() if p.extract_beacons else 0)
 	for i in 5:
 		var at: Vector3 = p.extract_beacons.beacon_at(i)
 		p._open_ground(at + Vector3.UP * 0.12)

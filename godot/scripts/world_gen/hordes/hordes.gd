@@ -60,6 +60,7 @@ const TOWN := &"main_street"
 const LOOKS_AHEAD := 12.0
 const STEEP := 0.8
 const SHORE := 1.0
+const TURNS_OFF := 0.35
 const GIVES_UP := 90.0  # Metres it walks without getting any nearer before it lets go of a noise.
 
 var host: Node  # Has _zombies, _packs and raise_held(spot, kind, pack, state).
@@ -360,15 +361,38 @@ func _road_point(i: int) -> Vector2:
 	return Vector2(roads.px[i], roads.pz[i])
 
 
+## Where another road leaves this one partway, about one in three takes it.
+func _turned_off(band: Dictionary) -> bool:
+	var roads := Places.field().roads
+	for id in Places.field().junctions:
+		if Places.field().junctions[id]["point"] != band["i"] or randf() > TURNS_OFF:
+			continue
+		for n in roads.lines.size():
+			var other: Dictionary = roads.lines[n]
+			if id in [other["from"], other["to"]]:
+				var dir := 1 if other["from"] == id else -1
+				band.merge({"road": n, "i": other["first"] if dir > 0 else other["first"] + other["count"] - 1, "dir": dir}, true)
+				return true
+	return false
+
+
 ## Straight on where roads meet, and back where this one ends.
 func _next_on_road(band: Dictionary) -> void:
 	var roads := Places.field().roads
 	var line: Dictionary = roads.lines[band["road"]]
 	var next: int = band["i"] + band["dir"]
+	if _turned_off(band):
+		return
 	if next >= line["first"] and next < line["first"] + line["count"]:
 		band["i"] = next
 		return
 	var pad: StringName = line["from"] if band["dir"] < 0 else line["to"]
+	if Places.field().junctions.has(pad):
+		var meets := Places.field().junctions[pad]
+		var along := _road_point(meets["point"] + 1) - _road_point(meets["point"] - 1)
+		var on_dir := 1 if along.dot(band["head"]) >= 0.0 else -1
+		band.merge({"road": roads.lines.find(roads.line(meets["road"])), "i": meets["point"] + on_dir, "dir": on_dir}, true)
+		return
 	var best := -INF
 	var on := {"dir": -band["dir"]}
 	for n in roads.lines.size():

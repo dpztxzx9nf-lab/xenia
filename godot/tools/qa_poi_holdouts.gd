@@ -41,18 +41,19 @@ func _ready() -> void:
 	await _check_waves()
 	await _check_crate()
 	await _check_exit()
-	for i in Sites.SITES.size():
-		await _check_open(i)
+	for i in hold.site_count():
+		if not Sites.is_post(i):
+			await _check_open(i)
 	await _check_rescue()
 	await _check_ledger()
-	for i in range(Sites.SITES.size(), hold.site_count()):
+	for i in range(Sites.SITES.size(), Sites.SITES.size() + Sites.posts().size()):
 		await _check_post(i)
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
 
 func _check_rules() -> void:
-	ok("eight major POIs and five checkpoints have a holdout generator", hold.site_count() == 13 and Sites.SITES.size() == 8 and Sites.posts().size() == 5, hold.site_count())
+	ok("nine major POIs and five checkpoints have a holdout generator", hold.site_count() == 14 and Sites.SITES.size() == 8 and Sites.posts().size() == 5, hold.site_count())
 	ok("a holdout is three to five waves", hold.waves_total >= 3 and hold.waves_total <= 5, hold.waves_total)
 	ok("GL Compatibility is untouched", ProjectSettings.get_setting("rendering/renderer/rendering_method") == "gl_compatibility")
 	for i in hold.site_count():

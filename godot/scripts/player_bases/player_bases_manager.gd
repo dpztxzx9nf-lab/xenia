@@ -17,6 +17,7 @@ const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 
 const CORE_COST_CASH := 0
 const CORE_COST_SCRAP := 0
@@ -106,7 +107,19 @@ func _ready() -> void:
 	owner_id = _who
 	load_state()
 	if _planted:
+		_off_new_ground()
 		_raise()
+
+
+## Something has been built where this base was saved, or beside it: see new_ground.gd.
+func _off_new_ground() -> void:
+	var now := NewGround.fit(_at, _yaw)
+	if (now["at"] as Vector3).is_equal_approx(_at):
+		return
+	_at = now["at"]
+	save_state()
+	if now["moved"]:
+		prompt.toast("The world has grown here. Your base moved to open ground nearby, with everything in it.", GOOD)
 
 
 func _exit_tree() -> void:

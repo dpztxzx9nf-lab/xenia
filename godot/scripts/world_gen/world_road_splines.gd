@@ -60,7 +60,24 @@ func build(field: WorldField) -> void:
 	_lay(field, &"timber_road", Kind.GRAVEL, &"camp", &"timber_lodge", _spline([
 		Vector2(1150, -1450), Vector2(1050, -2050), Vector2(700, -2600), Vector2(350, -3150)]))
 	_lay(field, &"lookout_fire_road", Kind.FIRE_ROAD, &"timber_lodge", &"fire_lookout", _switchbacks())
+	# Later roads go at the end, so that every road before them keeps its number.
+	var city := Vector2(field.poi(&"kelp_bay_city").get("x", 0.0), field.poi(&"kelp_bay_city").get("z", 0.0))
+	if city != Vector2.ZERO:
+		var turn := _join(field, &"city_turn", &"bay_highway", 305)
+		_lay(field, &"city_road", Kind.HIGHWAY, &"city_turn", &"kelp_bay_city", _spline([
+			turn, turn + Vector2(150, 22), Vector2(600, 2520), city - Vector2(200, 0), city - Vector2(100, 0), city]))
+		var shore := _join(field, &"shore_turn", &"coast_highway", 50)
+		_lay(field, &"city_coast_road", Kind.HIGHWAY, &"kelp_bay_city", &"shore_turn", _spline([
+			city, city + Vector2(0, 100), city + Vector2(0, 200), Vector2(948, 3000), shore + Vector2(8, -160), shore]))
 	_index(field)
+
+
+## Where a road leaves another one partway: point `at` of the line that is there already. It is
+## kept with the pads as the place where the new road ends.
+func _join(field: WorldField, id: StringName, on: StringName, at: int) -> Vector2:
+	var i: int = line(on)["first"] + at
+	field.junctions[id] = {"id": id, "x": px[i], "z": pz[i], "inner": 12.0, "outer": 24.0, "height": py[i], "road": on, "point": i}
+	return Vector2(px[i], pz[i])
 
 
 func line(id: StringName) -> Dictionary:

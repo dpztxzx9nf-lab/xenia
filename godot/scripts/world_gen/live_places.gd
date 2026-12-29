@@ -153,7 +153,7 @@ const PACKS: Array[Array] = [
 ## before them keep their numbers. The city's stand in its streets, where people were stopped.
 const LATE_PACKS: Array[Array] = [
 	[&"kelp_bay_city", 0.0, -58.0, 8.0, 4], [&"kelp_bay_city", 0.0, 60.0, 8.0, 4], [&"kelp_bay_city", -62.0, 0.0, 8.0, 4], [&"kelp_bay_city", 62.0, 0.0, 8.0, 4],
-	[&"kelp_bay_city", -30.0, -36.0, 7.0, 4], [&"kelp_bay_city", 56.0, -84.0, 7.0, 4], [&"kelp_bay_city", 84.0, -50.0, 7.0, 3], [&"kelp_bay_city", 84.0, 44.0, 7.0, 3],
+	[&"kelp_bay_city", -54.0, -34.0, 7.0, 4], [&"kelp_bay_city", 56.0, -84.0, 7.0, 4], [&"kelp_bay_city", 84.0, -50.0, 7.0, 3], [&"kelp_bay_city", 84.0, 44.0, 7.0, 3],
 	[&"kelp_bay_city", -84.0, 50.0, 7.0, 4], [&"kelp_bay_city", -56.0, 56.0, 7.0, 4], [&"kelp_bay_city", -44.0, 84.0, 7.0, 4], [&"kelp_bay_city", 26.0, 22.0, 5.0, 3],
 	# The suburb's: in the crescent, on the dead ends, outside the school and between the parked cars.
 	[&"maple_heights", 100.0, 140.0, 6.0, 3], [&"maple_heights", 139.0, 76.0, 6.0, 4], [&"maple_heights", 139.0, 16.0, 6.0, 4], [&"maple_heights", 122.0, -42.0, 6.0, 3],

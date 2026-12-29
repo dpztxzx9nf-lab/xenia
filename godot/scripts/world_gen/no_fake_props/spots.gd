@@ -103,6 +103,22 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"mill_church": [&"millbrook", 26.0, 66.0, -90.0],
 	&"mill_elevator": [&"millbrook", -74.0, -34.0, 0.0],
 	&"mill_depot": [&"millbrook", -78.0, 24.0, -90.0],
+	&"mine_1": [&"cinder_ridge", -30.0, 119.0, 0.0],
+	&"mine_2": [&"cinder_ridge", -52.0, 119.0, 0.0],
+	&"mine_3": [&"cinder_ridge", -74.0, 119.0, 0.0],
+	&"mine_4": [&"cinder_ridge", -96.0, 119.0, 0.0],
+	&"mine_5": [&"cinder_ridge", -30.0, 149.0, 180.0],
+	&"mine_6": [&"cinder_ridge", -52.0, 149.0, 180.0],
+	&"mine_7": [&"cinder_ridge", -74.0, 149.0, 180.0],
+	&"mine_8": [&"cinder_ridge", -96.0, 149.0, 180.0],
+	&"mine_shop": [&"cinder_ridge", -28.0, 18.0, 90.0],
+	&"mine_office": [&"cinder_ridge", -23.0, 50.0, 90.0],
+	&"mine_change": [&"cinder_ridge", -23.0, 78.0, 90.0],
+	&"mine_store": [&"cinder_ridge", 18.6, 74.0, -90.0],
+	&"mine_canteen": [&"cinder_ridge", 18.6, 91.0, -90.0],
+	&"mine_mill": [&"cinder_ridge", 84.0, 116.0, 0.0],
+	&"mine_engine": [&"cinder_ridge", 4.0, -118.0, 180.0],
+	&"mine_magazine": [&"cinder_ridge", -158.0, 6.0, 90.0],
 	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
@@ -158,6 +174,9 @@ const CONTAINERS: Array[Array] = [
 	[&"mill_hardware", DUMPSTER, -2.0, -9.4, 180.0, 0.1, RED],
 	[&"mill_guns", DUMPSTER, 3.0, -9.4, 180.0, 0.1, RED],
 	[&"mill_elevator", TOOLBOX, -4.2, 4.2, 0.0, 1.1, RED],
+	[&"mine_store", DUMPSTER, 3.0, -9.4, 180.0, 0.1, RED],
+	[&"mine_canteen", DUMPSTER, -2.0, -9.4, 180.0, 0.1, RED],
+	[&"mine_shop", TOOLBOX, 1.6, -6.6, 0.0, 0.92, RED],
 ]
 
 ## The SimReady props of Main Town's gas station, its cottages and the farm:

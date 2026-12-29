@@ -8,6 +8,7 @@ extends RefCounted
 ## these out while the live world is the one being played.
 
 const Density := preload("res://scripts/world_gen/density/density_plan.gd")
+const Mine := preload("res://scripts/world_gen/poi/poi_kit_mine.gd")
 const City := preload("res://scripts/world_gen/poi/poi_kit_city.gd")
 
 const HOME := "rural_highway"
@@ -46,6 +47,7 @@ const PLACES: Dictionary[StringName, Dictionary] = {
 	&"kelp_bay_city": {"name": "Kelp Bay City", "biome": "", "region": HARBOR, "icon": "tower", "tint": Color("B9A7F2")},
 	&"maple_heights": {"name": "Maple Heights", "biome": "", "region": HARBOR, "icon": "house", "tint": Color("A9D37A")},
 	&"millbrook": {"name": "Millbrook", "biome": "", "region": HOME, "icon": "house", "tint": Color("F0D060")},
+	&"cinder_ridge": {"name": "Cinder Ridge Mine", "biome": "", "region": PASS, "icon": "tower", "tint": Color("E8875A")},
 }
 ## The country between the places, by region.
 const COUNTRY := {HOME: "Valley", PASS: "Rocky Mountains", DESERT: "Red Mesa Desert", HARBOR: "Kelp Bay Coast"}
@@ -104,6 +106,7 @@ const FIELD_SITES: Dictionary[StringName, Array] = {
 	&"kelp_bay_city": [&"kelp_bay_city", 0.0, 0.0],
 	&"maple_heights": [&"maple_heights", 62.0, -4.0],
 	&"millbrook": [&"millbrook", 38.0, -18.0],
+	&"cinder_ridge": [&"cinder_ridge", -84.0, 84.0],
 }
 
 ## Every drop, town first, then the other three regions, as in supply_run.gd.
@@ -133,6 +136,8 @@ const DROPS: Array[Dictionary] = [
 	{"spot": [&"maple_heights", -98.0, -8.0], "region": HARBOR, "contract": "KELP BAY", "cache": "MAPLE HEIGHTS SCHOOL"},
 	{"spot": [&"millbrook", -48.0, -24.0], "region": HOME, "contract": "MAIN TOWN", "cache": "MILLBROOK ELEVATOR"},
 	{"spot": [&"millbrook", 106.0, -34.0], "region": HOME, "contract": "MAIN TOWN", "cache": "MILLBROOK FARMS"},
+	{"spot": [&"cinder_ridge", 28.0, -106.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "CINDER RIDGE SHAFT"},
+	{"spot": [&"cinder_ridge", -72.0, 74.0], "region": PASS, "contract": "MOUNTAIN PASS", "cache": "CINDER RIDGE TIPS"},
 ]
 
 ## Zombie packs around the places: [pad, x, z, spread, count].
@@ -167,9 +172,15 @@ const LATE_PACKS: Array[Array] = [
 	[&"millbrook", 0.0, -30.0, 8.0, 4], [&"millbrook", 0.0, 40.0, 8.0, 4], [&"millbrook", -42.0, 0.0, 7.0, 4], [&"millbrook", 38.0, -66.0, 7.0, 4],
 	[&"millbrook", 128.0, -94.0, 6.0, 4], [&"millbrook", 112.0, 70.0, 5.0, 4], [&"millbrook", 58.0, -140.0, 12.0, 5], [&"millbrook", 72.0, 134.0, 12.0, 5],
 	[&"millbrook", 10.0, 66.0, 6.0, 4], [&"millbrook", -70.0, 12.0, 5.0, 3], [&"millbrook", 152.0, 40.0, 10.0, 4],
+	# Cinder Ridge's: the street, the row, the mill, both ways into the tunnels, and down in the pit.
+	[&"cinder_ridge", 0.0, 64.0, 8.0, 4], [&"cinder_ridge", 2.0, -26.0, 7.0, 4], [&"cinder_ridge", -56.0, 134.0, 8.0, 4], [&"cinder_ridge", 82.0, 144.0, 6.0, 4],
+	[&"cinder_ridge", 104.0, -40.0, 10.0, 6], [&"cinder_ridge", 158.0, -30.0, 4.0, 3], [&"cinder_ridge", -34.0, -75.0, 5.0, 4], [&"cinder_ridge", -117.0, -12.0, 6.0, 4],
+	[&"cinder_ridge", 2.0, -106.0, 6.0, 4], [&"cinder_ridge", -140.0, 8.0, 5.0, 4], [&"cinder_ridge", -92.0, 60.0, 7.0, 4],
+	# And in the dark under the ridge.
+	[&"cinder_ridge", -117.0, -75.0, 9.0, 5], [&"cinder_ridge", -150.0, -75.0, 9.0, 3],
 ]
 ## Roads laid after the first eleven, whose packs come last too.
-const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road"]
+const LATE_ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road"]
 ## And a few along every road between them.
 const ROAD_PACK_EVERY := 1100.0
 const ROAD_PACK_ASIDE := 13.0
@@ -376,6 +387,15 @@ static func packs() -> Array[Array]:
 	for id in LATE_ROADS:
 		found.append_array(_road_packs(roads.line(id)))
 	return found
+
+
+## How far over the ground to look down from for a spot where one of a pack can rise: from the open
+## sky, but under the ridge of the mine from below its rock. 0 where that rock is solid.
+static func rise_from(pack_at: Vector3, x: float, z: float) -> float:
+	var mine := field().poi(&"cinder_ridge")
+	if not Mine.in_tunnel(pack_at.x - mine["x"], pack_at.z - mine["z"]):
+		return 30.0
+	return 3.4 if Mine.in_tunnel(x - mine["x"], z - mine["z"]) else 0.0
 
 
 static func _road_packs(line: Dictionary) -> Array[Array]:

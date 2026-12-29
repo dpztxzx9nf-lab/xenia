@@ -12,7 +12,7 @@ const Coat := PoiMaterials.Coat
 const HALF_WIDE: Dictionary[StringName, float] = {
 	&"main_street": 5.4, &"camp": 5.4, &"timber_lodge": 5.4, &"fire_lookout": 3.7,
 	&"desert_rose_motel": 5.4, &"airfield": 5.4, &"kelp_bay_port": 5.2, &"lighthouse": 5.4,
-	&"kelp_bay_city": 5.4, &"maple_heights": 4.6, &"millbrook": 4.0,
+	&"kelp_bay_city": 5.4, &"maple_heights": 4.6, &"millbrook": 4.0, &"cinder_ridge": 4.4,
 }
 const BURY := 2.0
 
@@ -30,6 +30,7 @@ static func draw(b: PoiBuilder, id: StringName) -> void:
 		&"kelp_bay_city": _city(b)
 		&"maple_heights": _maple(b)
 		&"millbrook": _mill(b)
+		&"cinder_ridge": _mine(b)
 	for x: float in [-2.2, 2.2]:
 		_spotlight(b, x, 3.0)
 
@@ -287,6 +288,21 @@ static func _maple(b: PoiBuilder) -> void:
 	_board(b, 7.2, 0.7, 3.5, P.WHITE, P.GREEN)
 	_line(b, "MAPLE HEIGHTS", 2.45, 0.2, 0.8, 6.6, P.GREEN, true)
 	_line(b, "A PLACE TO COME HOME TO", 1.45, 0.2, 0.34, 6.4, P.NAVY)
+	b.pop()
+
+
+## Heavy timber, as it props the tunnels, with an iron plate hung under it.
+static func _mine(b: PoiBuilder) -> void:
+	for side: float in [-1.0, 1.0]:
+		b.box(Vector3(side * 3.8, 2.0 - BURY * 0.5, 0), Vector3(0.6, 4.0 + BURY, 0.6), P.TIMBER_DARK)
+		b.bar(Vector3(side * 3.8, 2.9, 0), Vector3(side * 2.9, 3.9, 0), 0.26, 0.26, P.TIMBER_DARK)
+	b.box(Vector3(0, 4.1, 0), Vector3(9.0, 0.6, 0.7), P.TIMBER_DARK)
+	b.box(Vector3(0, 2.5, 0), Vector3(6.6, 2.1, 0.2), P.CHARCOAL)
+	for side: float in [-2.6, 2.6]:
+		b.box(Vector3(side, 3.7, 0), Vector3(0.08, 0.5, 0.08), P.STEEL)
+	b.push(0, 0, 0.11)
+	_line(b, "CINDER RIDGE", 2.9, 0.1, 0.8, 6.0, P.ORANGE, true)
+	_line(b, "COPPER   EST. 1911", 1.95, 0.1, 0.34, 6.0, P.CREAM)
 	b.pop()
 
 

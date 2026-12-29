@@ -87,6 +87,10 @@ func build(field: WorldField) -> void:
 		var ford := _join(field, &"millbrook_turn", &"bay_highway", 80)
 		_lay(field, &"millbrook_road", Kind.HIGHWAY, &"millbrook_turn", &"millbrook", _spline([
 			ford, ford - Vector2(160, 10), Vector2(-300, 612), Vector2(-433, 604), Vector2(-570, 600), farms + Vector2(400, 0), farms + Vector2(200, 0), farms + Vector2(100, 0), farms]))
+	var mine := Vector2(field.poi(&"cinder_ridge").get("x", 0.0), field.poi(&"cinder_ridge").get("z", 0.0))
+	if farms != Vector2.ZERO and mine != Vector2.ZERO:
+		_lay(field, &"cinder_road", Kind.HIGHWAY, &"millbrook", &"cinder_ridge", _spline([
+			farms, farms - Vector2(0, 100), farms - Vector2(0, 210), farms + Vector2(-20, -420), Vector2(-1190, -500), Vector2(-1110, -1050), Vector2(-1100, -1650), Vector2(-1170, -2200), Vector2(-1238, -2580), mine + Vector2(0, 205), mine + Vector2(0, 100), mine]), true)
 	_index(field)
 
 
@@ -220,7 +224,7 @@ func shape(x: float, z: float, land: float, paved: bool) -> float:
 
 # Laying them out
 
-func _lay(field: WorldField, id: StringName, kind: Kind, from: StringName, to: StringName, path: PackedVector2Array) -> void:
+func _lay(field: WorldField, id: StringName, kind: Kind, from: StringName, to: StringName, path: PackedVector2Array, level := false) -> void:
 	var flat := _even(path)
 	var count := flat.size()
 	var climb := PackedFloat64Array()
@@ -230,7 +234,14 @@ func _lay(field: WorldField, id: StringName, kind: Kind, from: StringName, to: S
 	var over := _bridged(field, flat, climb)
 	climb[0] = field.poi(from)["height"]
 	climb[-1] = field.poi(to)["height"]
-	climb = _ease_climb(climb, flat[0].distance_to(flat[1]), GRADE[kind])
+	var last := count
+	if level:
+		# A place under a steep slope: the climb ends where its pad begins, not in the middle of it.
+		var pad := field.poi(to)
+		while last > 2 and flat[last - 2].distance_to(Vector2(pad["x"], pad["z"])) < pad["inner"] + 8.0:
+			last -= 1
+			climb[last - 1] = pad["height"]
+	climb = _ease_climb(climb.slice(0, last), flat[0].distance_to(flat[1]), GRADE[kind]) + climb.slice(last)
 	var first := px.size()
 	for i in count:
 		px.append(flat[i].x)

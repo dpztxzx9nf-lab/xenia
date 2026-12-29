@@ -228,7 +228,7 @@ func _check_layout() -> void:
 	var reached := {}
 	for stop in d.plan.stops:
 		reached[stop["road"]] = true
-	ok("some beside every road but the five to the city, the suburb and the farm town", reached.size() == field.roads.lines.size() - 5, reached.keys())
+	ok("some beside every road but the six to the new places", reached.size() == field.roads.lines.size() - 6, reached.keys())
 	# From every side of every pole, so across the edges of the squares they are looked up in too.
 	var missed := 0
 	for pole in d.plan.poles:

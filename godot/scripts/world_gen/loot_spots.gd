@@ -56,4 +56,9 @@ const SPOTS: Array[Array] = [
 	[&"millbrook", SUPPLY, -69.6, 14.57, -17.4, 180.0],
 	[&"millbrook", AMMO, 68.4, 0.06, -137.6, 0.0],
 	[&"millbrook", MED, -90.4, 1.45, -53.6, 0.0],
+	# The floor of the pit, the deck under the wheels, the chamber where the tunnels meet and the end of one.
+	[&"cinder_ridge", SUPPLY, 121.0, -14.94, -46.0, 40.0],
+	[&"cinder_ridge", AMMO, 4.0, 14.41, -138.3, 180.0],
+	[&"cinder_ridge", MED, -110.4, 0.06, -68.6, 200.0],
+	[&"cinder_ridge", SUPPLY, -160.0, 0.06, -76.6, 90.0],
 ]

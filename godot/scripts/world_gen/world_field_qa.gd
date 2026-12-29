@@ -14,7 +14,7 @@ const VIEWS: Array[Dictionary] = [
 	{"file": "04_coastal_headland_bay.png", "road": &"coast_highway", "along": 0.8, "side": 16.0, "up": 32.0,
 		"look": Vector3(-400, -120, 3900), "fov": 62.0},
 ]
-const CHECKS := 36
+const CHECKS := 37
 const SKY_TOP := Color("2f7fd0")
 const SKY_LOW := Color("b9dcef")
 ## Every kind of thing a tile may hold, and nothing taller than a tree. A backdrop would
@@ -293,7 +293,7 @@ func _check_places() -> void:
 		for k in 12:
 			var out: Vector2 = Vector2.from_angle(k * TAU / 12.0) * a["inner"] * 0.9
 			level = level and absf(field.graded_at(a["x"] + out.x, a["z"] + out.y) - a["height"]) < 0.01
-	_verify("11 places, each 0.8 to 3.5 km from the next", field.pads.size() == 11 and least >= 800.0 and most <= 3500.0, "%d to %d m" % [least, most])
+	_verify("12 places, each 0.8 to 3.5 km from the next", field.pads.size() == 12 and least >= 800.0 and most <= 3500.0, "%d to %d m" % [least, most])
 	_verify("every pad is level", level)
 
 
@@ -427,7 +427,7 @@ func _check_rings() -> void:
 		for key in keys:
 			var tile := tiles[key]
 			for at: Vector2i in [Vector2i(0, 0), Vector2i(tile.cells, 3), Vector2i(floori(tile.cells / 2.0), tile.cells)]:
-				honest = maxf(honest, absf(tile.corner(at.x, at.y) - field.soil_at(tile.x + at.x * tile.step, tile.z + at.y * tile.step)))
+				honest = maxf(honest, absf(tile.corner(at.x, at.y) - field.soil_at(tile.x + at.x * tile.step, tile.z + at.y * tile.step, tile.step * 1.45)))
 			for side in 4:
 				var other := _across_edge(plan, tile, side)
 				if not tiles.has(other) or other.x < key.x:

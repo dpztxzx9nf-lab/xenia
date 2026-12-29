@@ -10,6 +10,10 @@ const RATE := 22050
 const CUES := {
 	"bark": {"long": 0.30, "pitch": [[0.0, 260.0], [0.035, 440.0], [0.12, 330.0], [0.30, 170.0]], "loud": [[0.0, 0.0], [0.012, 1.0], [0.10, 0.8], [0.20, 0.16], [0.30, 0.0]],
 		"throat": [[720.0, 3.2], [1650.0, 4.0]], "breath": 0.34, "rough": 0.10},
+	"bay": {"long": 1.15, "pitch": [[0.0, 210.0], [0.10, 345.0], [0.30, 330.0], [0.80, 300.0], [1.15, 205.0]], "loud": [[0.0, 0.0], [0.03, 1.0], [0.55, 0.85], [0.90, 0.40], [1.15, 0.0]],
+		"throat": [[560.0, 3.0], [1250.0, 3.8]], "breath": 0.16, "rough": 0.07},
+	"paws": {"long": 0.07, "pitch": [[0.0, 90.0], [0.07, 60.0]], "loud": [[0.0, 0.0], [0.006, 1.0], [0.03, 0.25], [0.07, 0.0]],
+		"throat": [[260.0, 1.2], [1500.0, 1.2]], "breath": 0.92, "rough": 0.0},
 	"growl": {"long": 1.0, "pitch": [[0.0, 74.0], [0.5, 88.0], [1.0, 70.0]], "loud": [[0.0, 0.0], [0.15, 0.7], [0.8, 0.8], [1.0, 0.0]],
 		"throat": [[340.0, 2.4], [980.0, 3.0]], "breath": 0.42, "rough": 0.30},
 	"whine": {"long": 0.62, "pitch": [[0.0, 640.0], [0.22, 900.0], [0.62, 560.0]], "loud": [[0.0, 0.0], [0.08, 0.5], [0.4, 0.42], [0.62, 0.0]],
@@ -37,7 +41,7 @@ const CUES := {
 }
 ## Loudness in dB, how far it carries in metres, and how large it sounds.
 const VOLUMES := {
-	"bark": [-3.0, 60.0, 9.0], "growl": [-9.0, 26.0, 5.0], "whine": [-12.0, 22.0, 5.0], "pant": [-20.0, 9.0, 3.0],
+	"bark": [-3.0, 60.0, 9.0], "bay": [-2.0, 120.0, 14.0], "paws": [-24.0, 13.0, 2.5], "growl": [-9.0, 26.0, 5.0], "whine": [-12.0, 22.0, 5.0], "pant": [-20.0, 9.0, 3.0],
 	"huff": [-7.0, 40.0, 8.0], "roar": [-1.0, 110.0, 16.0], "grunt": [-10.0, 34.0, 6.0], "squeal": [-6.0, 70.0, 9.0],
 	"howl": [-5.0, 190.0, 26.0], "snarl": [-5.0, 42.0, 7.0], "snort": [-8.0, 48.0, 7.0], "caw": [-8.0, 85.0, 11.0], "flap": [-12.0, 34.0, 6.0],
 }
@@ -66,12 +70,16 @@ static func cue(name: String) -> AudioStreamWAV:
 	return _made[name]
 
 
-## At a place in the scene.
-static func play(name: String, at: Vector3) -> void:
+## At a place in the scene. `voice` is how high this one speaks: 1 is a middling dog.
+static func play(name: String, at: Vector3, voice := 1.0) -> void:
 	if WorldSfx.silent:
 		return
 	var how: Array = VOLUMES[name]
-	WorldSfx.play_made(cue(name), at, how[0], how[1], how[2])
+	var said: AudioStream = null
+	if name == "paws":
+		# Claws click on a road or a floor and are hardly there on grass or earth.
+		said = Box.take("animal_paws_hard" if WorldSfx.ground_at(at) in ["concrete", "wood", "metal"] else "animal_paws_soft")
+	WorldSfx.play_made(said if said else cue(name), at, how[0], how[1], how[2], voice)
 
 
 static func _along(line: Array, at: float) -> float:

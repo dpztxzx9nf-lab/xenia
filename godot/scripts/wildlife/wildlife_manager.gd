@@ -1,7 +1,7 @@
 extends Node3D
 ## The animals of the open world: deer in the meadows, wolves in the deep country, infected
 ## predators along the forested edges, bears in the woods, boars in the brush, rabbits, crows along the fences and the wires, and the stray dogs,
-## one of which may come along for good.
+## several of which may come along for good.
 ##
 ## Each player's own game keeps its own, as with the crates and the wild plants, and nothing is
 ## sent. Only the game that runs the zombies lets wolves hurt them. Animals are raised round the
@@ -23,6 +23,10 @@ const Food := preload("res://scripts/survival/food_catalog.gd")
 const Goods := preload("res://scripts/wildlife/hunt_goods.gd")
 const Bird := preload("res://scripts/wildlife/wildlife_bird.gd")
 const Dog := preload("res://scripts/wildlife/companion_dog.gd")
+const Breeds := preload("res://scripts/wildlife/dog_breeds.gd")
+const Body := preload("res://scripts/wildlife/dog_body.gd")
+const DogPack := preload("res://scripts/wildlife/dog_pack.gd")
+const DogGuests := preload("res://scripts/wildlife/dog_guests.gd")
 const Builder := preload("res://scripts/wildlife/wildlife_mesh_builder.gd")
 const Audio := preload("res://scripts/wildlife/wildlife_audio.gd")
 const Save := preload("res://scripts/wildlife/wildlife_save.gd")
@@ -78,7 +82,16 @@ var rabbits: Array[Node3D] = []
 var flocks: Array[Dictionary] = []  # {key, birds, fence}
 var strays: Array[Node3D] = []
 var carcasses: Array[Node3D] = []
-var companion: Dog
+## All dogs that are kept, and what they know together.
+var crew := DogPack.new(self)
+var pack: Array[Node3D]:
+	get:
+		return crew.dogs
+## The one that has been here longest, or null.
+var companion: Dog:
+	get:
+		return crew.dogs[0] if not crew.dogs.is_empty() and is_instance_valid(crew.dogs[0]) else null
+var guests: DogGuests  # The dogs of friends.
 var raw_meat := 0
 var cooked_meat := 0
 var hides := 0
@@ -124,6 +137,8 @@ func _ready() -> void:
 	cue = Cue.new()
 	add_child(cue)
 	Audio.warm()
+	guests = DogGuests.new(self)
+	add_child(guests)
 	here = to_local(player.global_position)
 	if world.get("forts"):
 		world.forts.kitchen = self
@@ -133,6 +148,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	save()
 	Builder.clear()
+	Body.clear()
 	Audio.clear()
 
 
@@ -173,8 +189,10 @@ func advance(delta: float) -> void:
 				herd.remove_at(i)
 			else:
 				animal.tick(delta)
-	if is_instance_valid(companion):
-		companion.tick(delta)
+	crew.tick(delta)
+	for dog: Dog in crew.dogs.duplicate():
+		if is_instance_valid(dog):
+			dog.tick(delta)
 	for flock in flocks:
 		for bird: Bird in flock["birds"]:
 			bird.tick(delta)
@@ -281,8 +299,10 @@ func wolf_prey() -> Array[Node3D]:
 	var found: Array[Node3D] = []
 	if _player_open():
 		found.append(player)
-	if is_instance_valid(companion) and not companion.downed and own_health and not zone.in_camp(companion.global_position):
-		found.append(companion)
+	if own_health:
+		for dog in pack:
+			if is_instance_valid(dog) and not dog.downed and not zone.in_camp(dog.global_position):
+				found.append(dog)
 	if runs_zombies():
 		for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
 			if zombie is Zombie and not zombie.dead:
@@ -290,11 +310,11 @@ func wolf_prey() -> Array[Node3D]:
 	return found
 
 
-## What a dog barks at: every zombie, those that play dead too, and wolves on the hunt.
+## What the dogs bark at: every zombie, those that play dead too, and wolves on the hunt.
 func dog_foes() -> Array[Node3D]:
 	var found: Array[Node3D] = []
 	for zombie: Node in get_tree().get_nodes_in_group(&"zombies"):
-		if zombie is Zombie and not zombie.dead and absf(to_local(zombie.global_position).y - companion.position.y) < 4.5:
+		if zombie is Zombie and not zombie.dead:
 			found.append(zombie)
 	for wolf: Variant in wolves:
 		if is_instance_valid(wolf) and not wolf.dead and wolf.mood != Wolf.Mood.FLEE:
@@ -346,6 +366,8 @@ func dog_bites(dog: Dog, foe: Node3D, amount: float) -> void:
 		elif foe.get("replica") != true:
 			foe.hit_from = dog.global_position
 			foe.take_hit(amount, Zombie.Zone.MELEE)
+		if dog.breed["fights"] == &"maul" and is_instance_valid(foe) and not foe.dead and foe.get("replica") != true:
+			foe._stunned = maxf(foe._stunned, 0.55)  # Its weight stops one where it stands.
 		dog.provoke(foe)
 		return
 	foe.hit_from = dog.global_position
@@ -466,8 +488,10 @@ func add_stray(i: int) -> Dog:
 	var row: Array = Spawns.STRAYS[i]
 	var dog := Dog.new()
 	dog.site = i
+	dog.fur = row[5] if row.size() > 5 else ""
+	dog.soul = hash([row[0], i]) & 0xFFFFFF
 	dog.setup(self, row[0], Spawns.stray_spot(i), deg_to_rad(row[4]))
-	dog.dog_name = Dog.NAMES[row[0]][i % 3]
+	dog.dog_name = Breeds.name_for(row[0], i, crew.names())
 	add_child(dog)
 	strays.append(dog)
 	return dog
@@ -489,7 +513,7 @@ func _raise_near() -> void:
 	if not _loose:
 		return
 	for i in Spawns.STRAYS.size():
-		if is_instance_valid(companion) and companion.site == i or strays.any(func(dog: Variant) -> bool: return is_instance_valid(dog) and dog.site == i):
+		if pack.any(func(dog: Variant) -> bool: return is_instance_valid(dog) and dog.site == i) or strays.any(func(dog: Variant) -> bool: return is_instance_valid(dog) and dog.site == i):
 			continue
 		if Spawns.stray_spot(i).distance_to(here) < STRAY_WAKE:
 			add_stray(i)
@@ -646,9 +670,9 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	var node: Node3D = target[1]
 	match target[0]:
 		&"revive":
-			prompt.offer(key, "Help %s Up" % companion.dog_name, Cue.RED, "Hurt, but still breathing")
+			prompt.offer(key, "Help %s Up" % node.dog_name, Cue.RED, "Hurt, but still breathing")
 			if pressed:
-				revive_dog()
+				revive_dog(node)
 		&"dress":
 			var gives: Dictionary = node.yields()
 			prompt.offer(key, "Dress the %s" % node.called(), MEAT_TINT, "Pelt" if int(gives["venison"]) <= 0 else ("Meat and hide" if gives.has("meat") else "Venison and hide"))
@@ -661,15 +685,16 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if pressed:
 				use_fire()
 		&"dog":
-			_offer_dog(key, pressed)
+			_offer_dog(node, key, pressed)
 	if target[0] != &"dog":
 		_pressing = false
 
 
 ## [what, who]: the thing that the crosshair is on. Only a dog that is down is helped up without aiming.
 func _target() -> Array:
-	if is_instance_valid(companion) and companion.downed and here.distance_to(companion.position) < REACH + 0.4:
-		return [&"revive", companion]
+	for dog in pack:
+		if is_instance_valid(dog) and dog.downed and here.distance_to(dog.position) < REACH + 0.4:
+			return [&"revive", dog]
 	var look := Aim.new(player)
 	for body: Variant in carcasses:
 		if is_instance_valid(body) and not body.dressed:
@@ -677,8 +702,9 @@ func _target() -> Array:
 	for dog: Variant in strays:
 		if is_instance_valid(dog) and not dog.is_queued_for_deletion():
 			_weigh(look, [&"stray", dog])
-	if is_instance_valid(companion) and not companion.downed:
-		_weigh(look, [&"dog", companion])
+	for dog in pack:
+		if is_instance_valid(dog) and not dog.downed:
+			_weigh(look, [&"dog", dog])
 	if fire_words() != "":
 		var fire := fire_near(here, REACH + 1.0)
 		if fire.is_finite():
@@ -694,27 +720,38 @@ func _weigh(look: Aim, row: Array) -> void:
 
 
 func _offer_stray(dog: Dog, key: String, pressed: bool) -> void:
-	if is_instance_valid(companion):
-		prompt.offer(key, "Pet the Stray %s" % dog.coat.capitalize())
+	dog.looked_at()
+	var about := "%s  ·  %s" % [Breeds.character(dog.nature), dog.breed["job"]]
+	if crew.full():
+		prompt.offer(key, "Pet the Stray %s" % dog.called(), GREEN, "You have all the dogs you can look after")
 	elif raw_meat + cooked_meat > 0:
-		prompt.offer(key, "Feed the Stray %s" % dog.coat.capitalize(), GREEN, "%s wins it over at once" % meat_words())
+		prompt.offer(key, "Feed the Stray %s" % dog.called(), GREEN, "%s  ·  %s wins it over" % [about, meat_words()])
 	else:
-		prompt.offer(key, "Pet the Stray %s" % dog.coat.capitalize(), GREEN, "Trust %d%%" % roundi(dog.trust * 100.0))
+		prompt.offer(key, "Pet the Stray %s" % dog.called(), GREEN, "%s  ·  Trust %d%%" % [about, roundi(dog.trust * 100.0)])
 	if not pressed or dog._petted > Dog.PETTING - 0.5:
 		return
-	if not is_instance_valid(companion) and take_meat():
+	if not crew.full() and take_meat():
 		dog.pet()
 		dog.trust = 1.0
 	else:
 		dog.pet()
-	if dog.trust >= 1.0 and not is_instance_valid(companion):
+	if dog.trust >= 1.0 and not crew.full():
 		recruit(dog)
 
 
 ## A tap is a word, and a hold is a pat.
-func _offer_dog(key: String, pressed: bool) -> void:
-	var dog := companion
-	prompt.offer(key, "%s: %s" % [dog.dog_name, "Stay" if dog.order == Dog.Order.FOLLOW else "Follow"], GREEN, "Hold to pet")
+func _offer_dog(dog: Dog, key: String, pressed: bool) -> void:
+	dog.looked_at()
+	var follows := dog.order == Dog.Order.FOLLOW
+	var state := dog.needs_words()
+	var gives := _can_give(dog)
+	if gives != "":
+		_pressing = false
+		prompt.offer(key, "%s %s" % ["Water" if gives == "water" else "Feed", dog.dog_name], Cue.AMBER, state)
+		if pressed:
+			give(dog)
+		return
+	prompt.offer(key, "%s: %s" % [dog.dog_name, "Stay" if follows else "Follow"], GREEN if state == "" else Cue.AMBER, "Hold to pet" if state == "" else "%s  ·  Hold to pet" % state)
 	if pressed:
 		_pressing = true
 		_held = 0.0
@@ -726,41 +763,74 @@ func _offer_dog(key: String, pressed: bool) -> void:
 				dog.pet()
 		else:
 			_pressing = false
+			if not follows and not crew.room_along(dog):
+				say("%d dogs are with you already. Tell one to stay first" % DogPack.ALONG, Cue.AMBER)
+				return
 			dog.toggle_order()
 			WorldSfx.play_ui(true)
-			say("%s stays here" % dog.dog_name if dog.order == Dog.Order.STAY else "%s comes along" % dog.dog_name)
+			say("%s comes along" % dog.dog_name if dog.order == Dog.Order.FOLLOW else ("%s is at home here" if dog.order == Dog.Order.HOME else "%s stays here") % dog.dog_name)
+
+
+## "food" or "water" if it badly needs that and there is some in the backpack.
+func _can_give(dog: Dog) -> String:
+	var kit: Variant = world.get("survival")
+	if not is_instance_valid(kit) or not kit.has_method("dog_food") or dog._eating > 0.0:
+		return ""
+	if dog.water < Dog.NEEDY and kit.satchel.count("canteen") + kit.satchel.count("bottled_water") > 0:
+		return "water"
+	return "food" if dog.food < Dog.NEEDY and kit.dog_food() != "" else ""
+
+
+func give(dog: Dog) -> void:
+	var what := _can_give(dog)
+	if what == "water":
+		dog.drink(world.survival.give_water())
+	elif what == "food":
+		dog.eat(world.survival.give_food())
+	else:
+		return
+	WorldSfx.play_pickup(player.global_position)
+	say("%s feels better" % dog.dog_name)
+	save()
 
 
 func recruit(dog: Dog) -> void:
 	strays.erase(dog)
+	var room := crew.room_along(dog)
 	_take_on(dog)
 	dog.befriend()
 	WorldSfx.play_pickup(player.global_position)
-	say("%s goes with you now" % dog.dog_name)
+	if room:
+		say("%s goes with you now" % dog.dog_name)
+		return
+	dog.set_order(Dog.Order.HOME if crew.has_home() else Dog.Order.STAY)
+	say("%s is yours, and heads for your base" % dog.dog_name if crew.has_home() else "%s is yours, and waits here" % dog.dog_name)
 
 
 func _take_on(dog: Dog) -> void:
-	companion = dog
-	dog.warned.connect(_on_warned)
+	crew.dogs.append(dog)
+	dog.warned.connect(_on_warned.bind(dog))
 	dog.changed.connect(save)
 
 
-func revive_dog() -> bool:
-	if not is_instance_valid(companion) or not companion.downed:
+func revive_dog(dog: Dog = companion) -> bool:
+	if not is_instance_valid(dog) or not dog.downed:
 		return false
-	companion.revive()
+	dog.revive()
+	dog.bond = minf(1.0, dog.bond + 0.05)
 	WorldSfx.play_pickup(player.global_position)
-	say("%s is back on its feet" % companion.dog_name)
+	say("%s is back on its feet" % dog.dog_name)
 	return true
 
 
-func _on_warned(at: Vector3, _gap: float, what: String) -> void:
-	if companion.position.distance_to(here) < 60.0:
-		cue.point_at(at, "%s  ·  %s" % [companion.dog_name.to_upper(), what], Cue.AMBER)
+func _on_warned(at: Vector3, _gap: float, what: String, dog: Dog) -> void:
+	if dog.position.distance_to(here) < 60.0:
+		cue.point_at(at, "%s  ·  %s" % [dog.dog_name.to_upper(), what], Cue.AMBER)
 
 
 func show_downed(dog: Dog) -> void:
-	cue.point_at(dog.position, "%s IS DOWN" % dog.dog_name.to_upper(), Cue.RED)
+	if dog.order != Dog.Order.HOME or dog.position.distance_to(here) < 120.0:
+		cue.point_at(dog.position, "%s IS DOWN" % dog.dog_name.to_upper(), Cue.RED)
 
 
 # Meat and hides
@@ -866,7 +936,9 @@ func use_fire() -> bool:
 # Keeping
 
 func pack_state() -> Dictionary:
-	return {"dog": companion.pack_state() if is_instance_valid(companion) else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides, "pelts": pelts, "mixed": mixed_meat}
+	var dogs := crew.dogs.filter(func(dog: Variant) -> bool: return is_instance_valid(dog)).map(func(dog: Dog) -> Dictionary: return dog.pack_state())
+	# "dog" is what a game from before there were packs reads.
+	return {"dogs": dogs, "dog": dogs[0] if not dogs.is_empty() else {}, "raw": raw_meat, "cooked": cooked_meat, "hides": hides, "pelts": pelts, "mixed": mixed_meat}
 
 
 func load_state(data: Dictionary) -> void:
@@ -882,20 +954,37 @@ func load_state(data: Dictionary) -> void:
 				pelts[id] = count
 	mixed_meat = data.get("mixed") == true
 	_mind_label()
-	if is_instance_valid(companion):
-		companion.queue_free()
-	companion = null
-	var kept: Variant = data.get("dog")
-	if kept is not Dictionary or not Dog.NAMES.has(kept.get("coat")):
-		return
+	for dog: Variant in crew.dogs:
+		if is_instance_valid(dog):
+			dog.queue_free()
+	crew.dogs.clear()
+	var rows: Variant = data.get("dogs")
+	if rows is not Array:
+		rows = [data.get("dog")]
+	for row: Variant in (rows as Array).slice(0, DogPack.MOST):
+		if row is Dictionary and Breeds.known(row.get("coat")):
+			_bring_back(row)
+
+
+func _bring_back(kept: Dictionary) -> void:
 	var coat: String = kept["coat"]
 	var dog := Dog.new()
-	dog.setup(self, coat, _kept_spot(kept), 0.0)
 	dog.site = int(Save.number(kept.get("site"), -1, -1, Spawns.STRAYS.size() - 1))
+	dog.fur = kept["fur"] if kept.get("fur") is String else ""
+	# One from before the packs gets its nature from where it was found.
+	dog.soul = int(Save.number(kept.get("soul"), hash([coat, dog.site]) & 0xFFFFFF, 0, 0xFFFFFF))
+	dog.order = {"stay": Dog.Order.STAY, "home": Dog.Order.HOME}.get(str(kept.get("order")), Dog.Order.FOLLOW)
+	if dog.order == Dog.Order.FOLLOW and not crew.room_along():
+		dog.order = Dog.Order.HOME if crew.has_home() else Dog.Order.STAY
+	dog.setup(self, coat, _kept_spot(kept), 0.0)
 	dog.dog_name = kept["name"] if kept.get("name") in Dog.NAMES[coat] else Dog.NAMES[coat][0]
-	dog.order = Dog.Order.STAY if kept.get("order") == "stay" else Dog.Order.FOLLOW
 	dog.trust = 1.0
-	dog.health = Save.number(kept.get("health"), Dog.HEALTH, 1.0, Dog.HEALTH)
+	dog.bond = Save.number(kept.get("bond"), 0.6, 0.0, 1.0)
+	dog.fights = int(Save.number(kept.get("fights"), 0, 0, 9999))
+	dog.food = Save.number(kept.get("food"), 100.0, 0.0, 100.0)
+	dog.water = Save.number(kept.get("water"), 100.0, 0.0, 100.0)
+	dog.recall(kept)
+	dog.health = Save.number(kept.get("health"), dog.full_health, 1.0, dog.full_health)
 	if kept.get("downed") == true:
 		dog.downed = true
 		dog.health = 0.0
@@ -906,15 +995,16 @@ func load_state(data: Dictionary) -> void:
 			stray.queue_free()
 
 
-## One that was told to stay is where it was left, if that is anywhere near. Any other is at
-## its person's side.
+## One that was told to stay is where it was left, if that is anywhere near, and one that lives at the
+## base is there. Any other is at its person's side.
 func _kept_spot(kept: Dictionary) -> Vector3:
 	var at: Variant = kept.get("at")
 	if at is Array and at.size() == 3 and at.all(func(n: Variant) -> bool: return typeof(n) in [TYPE_INT, TYPE_FLOAT] and is_finite(n)):
 		var spot := Vector3(at[0], at[1], at[2])
-		if spot.distance_to(here) < 150.0:
+		if spot.distance_to(here) < 150.0 or kept.get("order") == "home":
 			return spot
-	return places_behind()[-1] + player_view().cross(Vector3.UP) * 1.6
+	var n := crew.dogs.size()
+	return places_behind()[-1] + player_view().cross(Vector3.UP) * (1.6 if n % 2 == 0 else -1.6) - player_view() * (n / 2) * 1.3
 
 
 func save() -> bool:

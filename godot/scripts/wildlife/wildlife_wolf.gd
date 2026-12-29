@@ -104,6 +104,7 @@ func _roam(delta: float) -> void:
 		if wanted_speed == 0.0:
 			rig.neck = 0.7
 			Audio.play("howl", global_position + Vector3.UP)
+			life.crew.howled = 5.0
 
 
 ## Round and round whoever it is, coming no closer than the ring, until they look away.

@@ -15,7 +15,8 @@ const RABBIT_CELL := 190.0
 const PERCH_CELL := 96.0  # As the tiles that draw the poles, the fences and the trees.
 const SEED := 51817
 
-## Stray dogs: [coat, pad, x, z, yaw in degrees], by roadside camps, barns and the edges of town.
+## Stray dogs: [breed, pad, x, z, yaw in degrees, fur], by roadside camps, barns and the edges of town,
+## each where such a dog would have had work. Saves know them by their number, so new ones go last.
 ## tools/qa_wildlife_dogs.gd checks that all of it is open, level ground off the roads.
 const STRAYS: Array[Array] = [
 	["shepherd", &"main_street", -108.0, 68.0, 60.0],
@@ -24,6 +25,20 @@ const STRAYS: Array[Array] = [
 	["shepherd", &"desert_rose_motel", -47.0, -35.0, 20.0],
 	["lab", &"main_street", 92.0, 121.0, 300.0],
 	["husky", &"lighthouse", -40.0, 52.0, 90.0],
+	["collie", &"millbrook", 106.0, -83.0, 30.0],
+	["rottweiler", &"kelp_bay_port", 61.0, 62.0, 250.0],
+	["bloodhound", &"cinder_ridge", 56.0, -31.0, 110.0],
+	["pointer", &"fire_lookout", 15.0, -21.0, 320.0],
+	["greyhound", &"silver_gulch", 48.0, -26.0, 200.0],
+	["terrier", &"maple_heights", 31.0, 38.0, 70.0],
+	["mutt", &"kelp_bay_city", 102.0, -104.0, 160.0],
+	["shepherd", &"airfield", 103.0, -57.0, 280.0, "sable"],
+	["lab", &"gull_cove", 59.0, 65.0, 20.0, "chocolate"],
+	["collie", &"maple_heights", -73.0, 53.0, 190.0, "merle"],
+	["mutt", &"desert_rose_motel", 46.0, -36.0, 240.0, "sandy"],
+	["pointer", &"gull_cove", -75.0, -16.0, 80.0, "black"],
+	["terrier", &"kelp_bay_port", 15.0, 11.0, 330.0, "black"],
+	["husky", &"cinder_ridge", -67.0, 114.0, 100.0, "red"],
 ]
 ## Camps whose fire always burns: [pad, x, z]. The kits of those places draw it.
 const FIRES: Array[Array] = [[&"camp", 4.0, 30.0], [&"timber_lodge", -14.0, -26.0]]

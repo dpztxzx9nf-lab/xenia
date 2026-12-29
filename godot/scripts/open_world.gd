@@ -213,6 +213,7 @@ var skill_trees: SkillTrees
 var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
+var wildlife: Node3D
 var holdouts: Node3D
 var matches: Node3D
 var fights: Node
@@ -554,7 +555,8 @@ func _furnish() -> void:
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
-	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
+	wildlife = preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player)
+	add_child(wildlife)
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
 	add_child(holdouts)
@@ -1426,6 +1428,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_claim":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_claim(from, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_dogs":
+			if wildlife and not Net.using_dedicated:
+				wildlife.guests.accept(from, data)
 		"ow_pod":
 			if tunnel_transit:
 				tunnel_transit.hear(from, data)
@@ -2776,6 +2781,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)
+		"ow_dogs":
+			if wildlife:
+				wildlife.guests.accept(int(data.get("id", 0)), data)
 		"ow_radio":
 			if radio:
 				radio.accept(data)

@@ -237,11 +237,12 @@ func play_3d(clip: String, at: Vector3, volume_db: float = -8.0, max_distance: f
 
 
 ## A sound worked out by the game itself rather than loaded.
-func play_made(stream: AudioStream, at: Vector3, volume_db: float, max_distance: float, unit_size: float) -> void:
+func play_made(stream: AudioStream, at: Vector3, volume_db: float, max_distance: float, unit_size: float, pitch := 1.0) -> void:
 	if not silent and stream:
 		var voice := _take_3d()
 		voice.bus = effects_bus()
 		_start_3d(voice, stream, at, volume_db, max_distance, unit_size)
+		voice.pitch_scale *= pitch
 
 
 func _start_3d(voice: AudioStreamPlayer3D, stream: AudioStream, at: Vector3, volume_db: float, max_distance: float, unit_size: float) -> void:

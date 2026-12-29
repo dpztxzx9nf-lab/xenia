@@ -10,9 +10,9 @@ const RING := 233.0
 const CORE := 125.0
 const ICON := 38.0
 const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
-const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food"]
-const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "backpack": "Backpack"}
-const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "backpack": "Tab"}
+const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight", "food", "whistle"]
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "food": "Food", "whistle": "Whistle", "backpack": "Backpack"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "food": "F", "whistle": "", "backpack": "Tab"}
 
 ## True while it is up, so the view does not turn with it.
 static var is_open := false
@@ -190,6 +190,8 @@ func _read_states() -> void:
 	_states["decoy"] = ["Let go to throw a %s" % kind.replace("_", " ") if kind != "" else "Let go to make one, %d scrap" % (decoys.CRAFT_COST if is_instance_valid(decoys) else 0), is_instance_valid(decoys) and not player.in_match and (kind != "" or decoys._scrap() >= decoys.CRAFT_COST)]
 	var meals: Variant = world.get("survival")
 	_states["food"] = meals.wheel_state() if is_instance_valid(meals) else ["Nothing to eat or drink", false]
+	var animals: Variant = world.get("wildlife")
+	_states["whistle"] = animals.crew.whistle_words() if is_instance_valid(animals) else ["No dogs yet", false]
 	_states["backpack"] = ["Let go to open", not player.in_match]
 
 
@@ -214,6 +216,9 @@ func _do(what: String) -> void:
 				decoys.throw_now()
 		"food":
 			world.survival.use_field()
+		"whistle":
+			WorldSfx.play_ui(true)
+			world.wildlife.crew.whistle()
 		"backpack":
 			world.hud.kit._open_pack()
 
@@ -251,5 +256,5 @@ func _draw_face() -> void:
 	Glass.write(_face, Vector2(0, 0), NAMES[chosen], 28, Color(Glass.INK, solid), 0.5, 700, false)
 	Glass.write(_face, Vector2(0, 26), _states[chosen][0], 15, Color(Glass.SOFT, Glass.SOFT.a * solid), 0.5, 500, false)
 	var own: String = OS.get_keycode_string(world.field_kit.flare_key()) if chosen == "flare" and world.field_kit else KEYS[chosen]
-	if _pad < 0:
+	if _pad < 0 and own != "":
 		Glass.key(_face, Vector2(-Glass.key_wide(own, 13) * 0.5, 52), own, 13, solid)

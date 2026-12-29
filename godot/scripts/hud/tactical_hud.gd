@@ -6,6 +6,7 @@ const Glass := preload("res://scripts/hud/glass.gd")
 const Bag := preload("res://scripts/hud/tactical_bag.gd")
 const CornerHud := preload("res://scripts/hud/corner_hud.gd")
 const Sheet := preload("res://scripts/hud/backpack_sheet.gd")
+const DogCard := preload("res://scripts/hud/dog_card.gd")
 const POINTER := &"pointer_panels"
 const LOOK_EVERY := 0.1
 
@@ -14,6 +15,7 @@ var world: Node
 var player: Node
 var corner: CornerHud
 var sheet: Sheet
+var dogs: DogCard
 
 var _core_btn: Button
 var _paint := ""
@@ -44,6 +46,9 @@ func _ready() -> void:
 	sheet = Sheet.new()
 	sheet.setup(world, player, bag)
 	sheet.closed.connect(_close_pack)
+	dogs = DogCard.new()
+	dogs.setup(world)
+	add_child(dogs)
 	add_child(sheet)
 	_core_btn = sheet.core_btn
 	_core_btn.pressed.connect(_place_core)
@@ -88,6 +93,7 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_EVERY
 		_refresh(false)
 	corner.tick(delta)
+	dogs.present(bag.open, delta)
 	corner.visible = corner.visible and not bag.open and not _driving()
 
 

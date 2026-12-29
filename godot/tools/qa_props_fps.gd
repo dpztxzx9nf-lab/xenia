@@ -4,6 +4,7 @@ extends Node
 ## Add --only=diner,store to measure just those, and --quick for a trial run on a slow machine.
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hub := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 ## Name, player, looks at. Relative to the middle of the plaza.
 const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["shop row", &"main_street", Vector2(6, -30), Vector2(-19, -45)],
 	["homes", &"main_street", Vector2(83.5, -20.5), Vector2(77, -28)], ["whole town", &"main_street", Vector2(60, 30), Vector2(-20, -20)],
@@ -28,6 +29,11 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["motel room", &"desert_rose_motel", Vector2(-26, -42), 0.0, Vector3(-9.9, 0.3, 2.6), Vector3(-7.6, 0, -1.2)],
 	["stall", &"desert_rose_motel", Vector2(22, 18), 180.0, Vector3(1.2, 0.3, 3.6), Vector3(0, 0, 0)],
 	["hub", &"hub", Vector2(0, 0), 0.0, Vector3(0.6, 0.3, 9), Vector3(-0.4, 0.3, -30)],
+	["cars", &"millbrook", Vector2(-90, -40), 0.0, Vector3(7, 0.3, -48), Vector3(0, 0.3, 10)],
+	["caboose", &"millbrook", Vector2(-90, -79), 0.0, Vector3(6, 0.3, 7), Vector3(0, 0.3, 0)],
+	["culvert", &"main_street", Vector2(-46, 122), 180.0, Vector3(2.4, 0.3, 7.5), Vector3(0, 0.3, 0)],
+	["poles", &"main_street", Vector2(-46, 122), 180.0, Vector3(-20, 0.3, 14), Vector3(-60, 0.3, 60)],
+	["drain", &"drain", Vector2(0, 0), 0.0, Vector3(1.6, 0.1, 5.4), Vector3(-1, 0.1, -30)],
 	["hub south", &"hub", Vector2(0, 0), 0.0, Vector3(0.3, 0.3, 14), Vector3(0, 0.3, 30)]]
 
 
@@ -62,7 +68,7 @@ func _ready() -> void:
 		p.player.max_health = 1e9
 		p.player.health = 1e9
 		var inside := spot.size() > 4
-		var at: Vector3 = Hub.HUB if spot[1] == &"hub" else Places.stand([spot[1], spot[2].x, spot[2].y])
+		var at: Vector3 = Hub.HUB if spot[1] == &"hub" else Drains.HUB if spot[1] == &"drain" else Places.stand([spot[1], spot[2].x, spot[2].y])
 		var to: Vector3
 		if inside:
 			var house := Transform3D(Basis(Vector3.UP, deg_to_rad(spot[3])), at)

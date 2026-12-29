@@ -17,8 +17,8 @@ void fragment() {
 	float along = spot.x - TIME * speed;
 	float wobble = sin(spot.x * 1.7 + TIME * 0.8) * 0.07;
 	float lane = sin((spot.y + wobble) * 13.0);
-	float gaps = sin(along * 1.9 + lane * 2.0) * sin(along * 0.73 + spot.y * 5.0);
-	float streak = smoothstep(0.55, 0.75, lane) * smoothstep(0.1, 0.35, gaps);
+	float gaps = sin(along * 0.9 + spot.y * 6.0) * sin(along * 0.37 + spot.y * 3.0);
+	float streak = smoothstep(0.86, 0.97, lane) * smoothstep(0.1, 0.5, gaps);
 	ALBEDO = mix(deep, pale, streak * 0.8);
 	ALPHA = mix(0.72, 0.9, streak);
 	ROUGHNESS = 0.12;

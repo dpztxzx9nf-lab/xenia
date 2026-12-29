@@ -9,6 +9,9 @@ const OUT := 1.6
 const UP := 1.55
 const LIT := 2.6  # emission_energy_multiplier at midnight.
 
+const CAN := Color("8b979c")
+const CREAM := Color("e8d7ae")
+
 static var _bulb: StandardMaterial3D
 static var _arm: Mesh
 
@@ -88,6 +91,21 @@ static func _arm_mesh() -> Mesh:
 	kit.box(head_at + Vector3(0, 0.11, 0), Vector3(0.44, 0.13, 0.84), Meshes.SLATE, Basis.IDENTITY, 0.05)
 	kit.box(head_at + Vector3(0, 0.01, 0), Vector3(0.58, 0.13, 1.0), Meshes.SLATE, Basis.IDENTITY, 0.04)
 	kit.box(head_at + Vector3(0, -0.055, 0), Vector3(0.61, 0.035, 1.03), Meshes.YELLOW, Basis.IDENTITY, 0.0)
+	# The transformer that feeds it: a can with cooling fins in two straps on the pole, two
+	# bushings with leads up to the wires, and a third lead down to the lamp.
+	var can := Vector3(0.43, 6.35 - UP, -OUT)
+	kit.tube(can, can + Vector3.UP * 0.86, 0.25, CAN, 14)
+	kit.tube(can + Vector3.UP * 0.86, can + Vector3.UP * 0.96, 0.27, CAN, 14, 0.12)
+	for k in 5:
+		var turn := Basis(Vector3.UP, (k - 2) * 0.5)
+		kit.box(can + Vector3.UP * 0.42 + turn * Vector3(0.28, 0, 0), Vector3(0.1, 0.6, 0.025), CAN, turn, 0.0)
+	for y: float in [0.16, 0.68]:
+		kit.box(Vector3(0.12, can.y + y, -OUT), Vector3(0.4, 0.07, 0.1), Meshes.SLATE, Basis.IDENTITY, 0.0)
+	for z: float in [-0.1, 0.1]:
+		var bushing := can + Vector3(0.02, 0.9, z)
+		kit.tube(bushing, bushing + Vector3.UP * 0.2, 0.045, CREAM, 8, 0.025)
+		kit.tube(bushing + Vector3.UP * 0.2, Vector3(0.45 * signf(z) + 0.3, 7.8 - UP, -OUT + z), 0.014, Meshes.SLATE, 5)
+	kit.tube(can + Vector3(0, 0.3, 0.24), from.lerp(knee, 0.3) + Vector3.UP * 0.04, 0.014, Meshes.SLATE, 5)
 	var holder := Node3D.new()
 	_arm = kit.commit(holder, null)["main"].mesh
 	holder.free()

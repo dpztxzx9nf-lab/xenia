@@ -129,7 +129,7 @@ func _raided() -> void:
 	bases.stash_cash = 300
 	bases.stash_scrap = 40
 	bases.save_state()
-	friend.at = bases._at + Vector3(0, 0, 9)
+	friend.at = bases.bay_spot(0) + Vector3(0, 0, -2.5)
 	await ticks(30)
 	for i in 120:
 		tell("ow_base", {"do": "strike", "k": "f".repeat(48), "rows": [["b0", 50.0, 0]]})

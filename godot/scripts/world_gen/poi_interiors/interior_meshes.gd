@@ -301,17 +301,53 @@ static func _boards(kit: Kit, s: Vector3, tint: Color) -> void:
 ## A free-standing rack of goods with a slatted back.
 static func _rack(kit: Kit, s: Vector3, tint: Color) -> void:
 	for x: float in [-1.0, 1.0]:
-		kit.box(Vector3(x * (s.x * 0.5 - 0.03), s.y * 0.5, 0), Vector3(0.06, s.y, s.z), tint.darkened(0.15))
-	kit.box(Vector3(0, s.y * 0.5, 0), Vector3(s.x - 0.12, s.y - 0.06, 0.04), tint.darkened(0.08))
-	var goods: Array[Color] = [P.MUSTARD, P.RED, P.TEAL, P.ORANGE, P.SKY]
+		for z: float in [-1.0, 1.0]:
+			kit.box(Vector3(x * (s.x * 0.5 - 0.03), s.y * 0.5, z * (s.z * 0.5 - 0.025)), Vector3(0.06, s.y, 0.05), tint.darkened(0.15))
+		kit.box(Vector3(x * (s.x * 0.5 - 0.03), s.y * 0.5, 0), Vector3(0.03, s.y - 0.1, s.z - 0.08), tint.darkened(0.1))
+	kit.box(Vector3(0, s.y * 0.5, 0), Vector3(s.x - 0.1, s.y - 0.06, 0.025), tint.darkened(0.08))
+	var goods: Array[Color] = [P.MUSTARD, P.RED, P.TEAL, P.ORANGE, P.SKY, P.GREEN]
 	for row in 2:
 		var y := 0.1 + row * (s.y - 0.14) * 0.5
-		kit.box(Vector3(0, y, 0), Vector3(s.x - 0.1, 0.05, s.z), tint)
-		var count := floori((s.x - 0.2) / 0.34)
-		for k in count:
-			for way: float in [-1.0, 1.0]:
-				kit.box(Vector3((k - (count - 1) * 0.5) * 0.34, y + 0.15, way * s.z * 0.26), Vector3(0.24, 0.22 + 0.05 * ((k + row) % 2), 0.15), goods[(k + row * 2 + int(way > 0.0)) % goods.size()])
-	kit.box(Vector3(0, s.y - 0.02, 0), Vector3(s.x, 0.05, s.z), tint)
+		kit.box(Vector3(0, y, 0), Vector3(s.x - 0.07, 0.035, s.z - 0.01), tint)
+		for way: float in [-1.0, 1.0]:
+			kit.box(Vector3(0, y + 0.01, way * (s.z * 0.5 - 0.008)), Vector3(s.x - 0.07, 0.055, 0.016), tint.lightened(0.12))
+			var x := -s.x * 0.5 + 0.12
+			var k := row * 5 + int(way > 0.0) * 2
+			while x < s.x * 0.5 - 0.32:
+				x = _goods(kit, Vector3(x, y + 0.018, way * s.z * 0.26), k % 5, goods[(k * 5 + row) % goods.size()], 2 + k % 2, s.x * 0.5 - 0.1) + 0.05
+				k += 1
+	kit.box(Vector3(0, s.y - 0.02, 0), Vector3(s.x, 0.04, s.z), tint)
+
+
+## A few of one thing side by side: cartons, tins, bottles, jars, or a gap where they were. Says
+## where the next may start.
+static func _goods(kit: Kit, at: Vector3, kind: int, tint: Color, count: int, end: float) -> float:
+	if kind == 4:
+		return at.x + 0.22
+	var step: float = [0.2, 0.125, 0.11, 0.14][kind]
+	for k in count:
+		if at.x + step > end:
+			break
+		var foot := at + Vector3(step * 0.5, 0, 0.012 * (k % 2))
+		match kind:
+			0:
+				kit.box(foot + Vector3(0, 0.14, 0), Vector3(0.18, 0.28, 0.07), tint, Basis(Vector3.UP, 0.2 * (k % 2)))
+				kit.box(foot + Vector3(0, 0.16, 0), Vector3(0.12, 0.1, 0.076), P.WHITE, Basis(Vector3.UP, 0.2 * (k % 2)))
+			1:
+				for up in 2 - k % 2:
+					var low := foot + Vector3(0, up * 0.13, 0)
+					kit.tube(low, low + Vector3(0, 0.128, 0), 0.054, P.STEEL, 10)
+					kit.tube(low + Vector3(0, 0.018, 0), low + Vector3(0, 0.11, 0), 0.0555, tint, 10, -1.0, false)
+			2:
+				kit.tube(foot, foot + Vector3(0, 0.17, 0), 0.044, tint, 10)
+				kit.tube(foot + Vector3(0, 0.17, 0), foot + Vector3(0, 0.23, 0), 0.044, tint, 10, 0.017)
+				kit.tube(foot + Vector3(0, 0.23, 0), foot + Vector3(0, 0.29, 0), 0.018, P.WHITE, 8)
+				kit.tube(foot + Vector3(0, 0.05, 0), foot + Vector3(0, 0.13, 0), 0.0455, P.CREAM, 10, -1.0, false)
+			_:
+				kit.tube(foot, foot + Vector3(0, 0.14, 0), 0.06, tint, 10)
+				kit.tube(foot + Vector3(0, 0.14, 0), foot + Vector3(0, 0.17, 0), 0.054, P.WHITE, 10)
+		at.x += step
+	return at.x
 
 
 static func _stumps(kit: Kit, s: Vector3, tint: Color) -> void:
@@ -319,60 +355,3 @@ static func _stumps(kit: Kit, s: Vector3, tint: Color) -> void:
 		var x: float = row[0] * (s.x - 0.1)
 		kit.box(Vector3(x, row[1] * 0.5, -0.03), Vector3(row[2], row[1], 0.07), tint.darkened(0.15))
 		kit.box(Vector3(x - 0.02, row[1] + 0.03, -0.03), Vector3(0.04, 0.1, 0.05), P.TIMBER_LIGHT.lightened(0.12), Basis(Vector3.BACK, 0.22))
-
-
-# Furniture, drawn into the one mesh that a room shares. Gives back the solid boxes that go
-# with it, as [middle, size] in the space of the piece.
-
-static func furnish(kit: Kit, what: StringName, size: Vector3, tint: Color) -> Array[Array]:
-	match what:
-		&"bed":
-			# A clinic bed: legs, a frame, a mattress, a pillow at -z and a blanket.
-			var s := Vector3(0.95, 0.62, 2.05)
-			for x: float in [-0.4, 0.4]:
-				for z: float in [-0.92, 0.92]:
-					kit.box(Vector3(x, 0.2, z), Vector3(0.06, 0.4, 0.06), P.STEEL_DARK)
-			kit.box(Vector3(0, 0.38, 0), Vector3(s.x, 0.08, s.z), P.STEEL)
-			kit.box(Vector3(0, 0.5, 0), Vector3(s.x - 0.06, 0.18, s.z - 0.06), P.WHITE)
-			kit.box(Vector3(0, 0.62, -0.75), Vector3(0.6, 0.1, 0.36), P.CREAM)
-			kit.box(Vector3(0, 0.6, 0.35), Vector3(s.x - 0.02, 0.06, 1.25), tint)
-			kit.box(Vector3(0, 0.62, -1.0), Vector3(s.x, 0.62, 0.05), P.STEEL)
-			return [[Vector3(0, s.y * 0.5, 0), s]]
-		&"desk":
-			kit.box(Vector3(0, size.y * 0.5 - 0.03, 0), Vector3(size.x, size.y - 0.06, size.z), tint)
-			kit.box(Vector3(0, size.y - 0.03, 0), Vector3(size.x + 0.1, 0.07, size.z + 0.1), P.CREAM)
-			kit.box(Vector3(0, size.y * 0.5, size.z * 0.5 + 0.012), Vector3(size.x - 0.2, size.y * 0.5, 0.025), tint.darkened(0.15))
-			return [[Vector3(0, size.y * 0.5, 0), size]]
-		&"bunk":
-			var s := Vector3(0.95, 1.7, 2.05)
-			for x: float in [-0.44, 0.44]:
-				for z: float in [-0.98, 0.98]:
-					kit.box(Vector3(x, s.y * 0.5, z), Vector3(0.07, s.y, 0.07), P.STEEL_DARK)
-			for y: float in [0.42, 1.36]:
-				kit.box(Vector3(0, y, 0), Vector3(s.x, 0.07, s.z), P.STEEL_DARK)
-				kit.box(Vector3(0, y + 0.1, 0), Vector3(s.x - 0.08, 0.15, s.z - 0.08), tint)
-				kit.box(Vector3(0, y + 0.2, -0.74), Vector3(0.56, 0.09, 0.34), P.CREAM)
-			return [[Vector3(0, s.y * 0.5, 0), s]]
-		&"beam":
-			# A steel joist from wall to wall, for the high lights to hang on.
-			kit.box(Vector3(0, -0.02, 0), Vector3(0.26, 0.05, size.z), P.STEEL_DARK)
-			kit.box(Vector3(0, 0.12, 0), Vector3(0.08, 0.24, size.z), P.STEEL_DARK)
-			kit.box(Vector3(0, 0.26, 0), Vector3(0.26, 0.05, size.z), P.STEEL_DARK)
-			return []
-		&"plaque":
-			# What a room is for, flat on its wall: a red cross or a gold shield.
-			kit.box(Vector3(0, 0, 0.015), Vector3(0.8, 0.8, 0.03), P.WHITE if tint == CROSS else P.NAVY)
-			if tint == CROSS:
-				kit.box(Vector3(0, 0, 0.04), Vector3(0.56, 0.18, 0.025), CROSS)
-				kit.box(Vector3(0, 0, 0.04), Vector3(0.18, 0.56, 0.025), CROSS)
-			else:
-				kit.box(Vector3(0, 0.05, 0.04), Vector3(0.42, 0.36, 0.025), tint)
-				kit.box(Vector3(0, -0.13, 0.04), Vector3(0.3, 0.3, 0.024), tint, Basis(Vector3.BACK, PI * 0.25))
-			return []
-		&"rail":
-			for k in 4:
-				kit.box(Vector3((k / 3.0 - 0.5) * (size.x - 0.06), size.y * 0.5, 0), Vector3(0.06, size.y, 0.06), tint)
-			for y: float in [0.5, 1.0]:
-				kit.box(Vector3(0, size.y * y - 0.03, 0), Vector3(size.x, 0.06, 0.06), tint)
-			return [[Vector3(0, size.y * 0.5, 0), Vector3(size.x, size.y, 0.08)]]
-	return []

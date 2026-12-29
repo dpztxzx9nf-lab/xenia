@@ -98,7 +98,7 @@ static func swing_set(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, t
 			b.pipe(Vector3(side * 1.06, 0, way * 0.92), Vector3(side, 2.27, 0), 0.04, P.WHITE, 10)
 			b.box(Vector3(side * 1.06, 0.02, way * 0.92), Vector3(0.16, 0.05, 0.16), P.STEEL_DARK)
 		b.pipe(Vector3(side * 1.03, 0.95, -0.54), Vector3(side * 1.03, 0.95, 0.54), 0.028, tint)
-		b.solid_box(Vector3(side * 1.03, 0.6, 0), Vector3(0.12, 1.2, 1.5))
+		b.solid_box(Vector3(side * 1.03, 0.5, 0), Vector3(0.12, 1.4, 1.5))
 	for swing: Array in [[-0.75, 0.0], [0.75, 0.22]]:
 		var foot := Vector3(swing[0], 0.55 + (swing[1] as float) * 0.2, swing[1])
 		for way: float in [-0.23, 0.23]:
@@ -620,6 +620,7 @@ static func cafe_chair(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, 
 static func food_cart(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, title := "TACOS", tint := P.MUSTARD) -> void:
 	_begin(b, x, z, yaw, y)
 	b.block(Vector3(0, 0.68, 0), Vector3(1.8, 0.66, 0.9), tint)
+	b.solid_box(Vector3(0, 0.25, 0), Vector3(1.5, 0.6, 0.6))  # Nobody crawls between the wheels.
 	b.box(Vector3(0, 0.37, 0), Vector3(1.84, 0.06, 0.94), P.CHARCOAL)
 	b.box(Vector3(0, 1.03, 0.04), Vector3(1.96, 0.05, 1.12), P.STEEL)
 	# Two sunk trays with nothing in them.
@@ -1170,7 +1171,7 @@ static func lamp_string(b: PoiBuilder, from: Vector3, to: Vector3, sag := 0.35) 
 ## A covered wagon, its canvas torn at the back. 2.2 x 4.4, 2.9 tall, the shaft to +z. Solid.
 static func wagon(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, covered := true) -> void:
 	_begin(b, x, z, yaw, y)
-	b.solid_box(Vector3(0, 0.9, -0.3), Vector3(1.5, 0.9, 3.2))
+	b.solid_box(Vector3(0, 0.65, -0.3), Vector3(1.5, 1.4, 3.2))
 	_boards(b, Vector3(0, 0.74, -0.3), 1.3, 3.2, 6, OLD_WOOD, 0.06)
 	for side: float in [-1.0, 1.0]:
 		for up in 2:
@@ -1351,7 +1352,7 @@ static func upturned_boat(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NA
 				b.bar(Vector3(side * 1.15, 0, end + way * 0.24), Vector3(side, 0.45, end), 0.06, 0.06, P.TIMBER_DARK)
 	b.at = b.at * Transform3D(Basis(Vector3.BACK, PI), Vector3(0, 1.05, 0))
 	hull_of(b, 3.7, 1.36, 0.52, tint, P.WHITE)
-	b.solid_box(Vector3(0, 0.45, 0), Vector3(1.1, 1.1, 3.0))
+	b.solid_box(Vector3(0, 0.5, 0), Vector3(1.1, 1.2, 3.0))
 	_end(b)
 
 
@@ -1413,7 +1414,7 @@ static func anchor(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN) -> v
 			last = next
 		b.prism([Vector2(last.x - way * 0.2, last.y - 0.02), Vector2(last.x + way * 0.04, last.y - 0.12), Vector2(last.x + way * 0.08, last.y + 0.2)], -0.1, 0.1, P.CHARCOAL, false)
 		b.turned([Vector2(0, -0.06), Vector2(0.06, 0), Vector2(0, 0.06)], 10, [P.CHARCOAL], Vector3(way * 0.5, 1.32, 0))
-	b.solid_box(Vector3(0, 0.75, 0), Vector3(0.8, 1.5, 0.2))
+	b.solid_box(Vector3(0, 0.65, 0), Vector3(0.8, 1.7, 0.2))
 	_end(b)
 
 

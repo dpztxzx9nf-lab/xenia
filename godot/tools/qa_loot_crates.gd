@@ -54,7 +54,7 @@ func _check_plan() -> void:
 	for crate in loot.crates:
 		counts[crate.pad] = counts.get(crate.pad, 0) + 1
 	print("crates per place: ", counts)
-	ok("all eight places have two or three", counts.size() == 8 and counts.values().all(func(n: int) -> bool: return n in [2, 3]), counts)
+	ok("all nine places have two or three", counts.size() == 9 and counts.values().all(func(n: int) -> bool: return n in [2, 3]), counts)
 	ok("shut for ninety seconds by default", loot.respawn_seconds == 90.0)
 
 
@@ -273,7 +273,7 @@ func _check_without_health() -> void:
 	var other := Loot.new()
 	other.setup(p.zone, p.player, false)
 	add_child(other)
-	ok("no med cases where the server keeps health", other.crates.size() == loot.crates.size() - 8 and other.crates.all(func(crate: Crate) -> bool: return crate.kind != Meshes.Kind.MED), other.crates.size())
+	ok("no med cases where the server keeps health", other.crates.size() == loot.crates.size() - 9 and other.crates.all(func(crate: Crate) -> bool: return crate.kind != Meshes.Kind.MED), other.crates.size())
 	var kinds := {}
 	for i in 60:
 		for row in other.roll([Meshes.Kind.SUPPLY, Meshes.Kind.AMMO][i % 2]):

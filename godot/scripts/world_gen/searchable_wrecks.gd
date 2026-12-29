@@ -48,6 +48,12 @@ const SPOTS: Array[Array] = [
 	[&"airfield", 82.0, -18.0, -35.0],
 	[&"kelp_bay_port", 52.0, 82.0, 90.0],
 	[&"lighthouse", 16.0, 38.0, 15.0],
+	[&"kelp_bay_city", 4.6, -34.0, 8.0],
+	[&"kelp_bay_city", -34.0, 4.8, 97.0],
+	[&"kelp_bay_city", 80.5, 30.0, -6.0],
+	[&"kelp_bay_city", -85.0, -22.0, 172.0],
+	[&"kelp_bay_city", 40.0, 87.0, 80.0],
+	[&"kelp_bay_city", -101.0, -56.0, 90.0],
 ]
 
 const RUST := Color("6a3a22")

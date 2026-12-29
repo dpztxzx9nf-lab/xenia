@@ -1,5 +1,5 @@
 extends RefCounted
-## Where the loot crates stand: two to four at each of the eight places.
+## Where the loot crates stand: two to four at each of the places.
 ##
 ## [pad, kind, x, y, z, yaw]: metres from the pad's middle, y only near enough to say which
 ## floor is meant (the crate finds the floor itself) or NAN for whatever is outdoors there, yaw in degrees with the front to +z at 0.
@@ -44,4 +44,8 @@ const SPOTS: Array[Array] = [
 	[&"lighthouse", SUPPLY, 89.4, 0.1, 80.6, -45.0],
 	[&"lighthouse", MED, 27.0, 0.1, 51.0, 210.0],
 	[&"lighthouse", AMMO, -0.4, 0.1, 47.8, 10.0],
+	# The top of the unfinished tower, the hospital's forecourt, the top deck of the garage.
+	[&"kelp_bay_city", SUPPLY, 40.0, 32.6, 50.0, 0.0],
+	[&"kelp_bay_city", MED, -66.4, 0.2, -50.6, 0.0],
+	[&"kelp_bay_city", AMMO, -99.0, 10.1, -70.6, 0.0],
 ]

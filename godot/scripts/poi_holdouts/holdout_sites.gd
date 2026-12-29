@@ -8,7 +8,7 @@ extends RefCounted
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Density := preload("res://scripts/world_gen/density/density_plan.gd")
 
-## Eight live POIs. Walking up and pressing the interact key starts a holdout there.
+## The first eight places. Walking up and pressing the interact key starts a holdout there.
 const SITES: Array[Array] = [
 	[&"main_street", 24.0, -52.0, 180.0],
 	[&"camp", -16.0, 18.0, 90.0],
@@ -18,6 +18,11 @@ const SITES: Array[Array] = [
 	[&"airfield", 34.0, -36.0, 0.0],
 	[&"kelp_bay_port", -26.0, 42.0, 90.0],
 	[&"lighthouse", -14.0, -10.0, 0.0],
+]
+
+## Places that came later. They are numbered after the checkpoints, which keep theirs.
+const LATER: Array[Array] = [
+	[&"kelp_bay_city", -56.0, -32.0, 0.0],  # The hospital's forecourt.
 ]
 
 
@@ -31,7 +36,7 @@ const POST_WAYS: Array[Vector2] = [Vector2(-6.0, 15.5), Vector2(0.0, -17.0), Vec
 
 
 static func count() -> int:
-	return SITES.size() + posts().size()
+	return SITES.size() + posts().size() + LATER.size()
 
 
 ## The checkpoints, as density_plan.gd lays them out.
@@ -40,7 +45,11 @@ static func posts() -> Array:
 
 
 static func is_post(i: int) -> bool:
-	return i >= SITES.size()
+	return i >= SITES.size() and i < SITES.size() + posts().size()
+
+
+static func _row(i: int) -> Array:
+	return SITES[i] if i < SITES.size() else LATER[i - SITES.size() - posts().size()]
 
 
 static func _post_frame(i: int) -> Transform3D:
@@ -48,7 +57,7 @@ static func _post_frame(i: int) -> Transform3D:
 
 
 static func pad_of(i: int) -> StringName:
-	return posts()[i - SITES.size()]["id"] if is_post(i) else SITES[i][0]
+	return posts()[i - SITES.size()]["id"] if is_post(i) else _row(i)[0]
 
 
 static func title_of(i: int) -> String:
@@ -58,12 +67,12 @@ static func title_of(i: int) -> String:
 static func stand_of(i: int) -> Vector3:
 	if is_post(i):
 		return _post_frame(i) * POST_AT
-	var row: Array = SITES[i]
+	var row := _row(i)
 	return Places.stand([row[0], row[1], row[2]])
 
 
 static func yaw_of(i: int) -> float:
-	return _post_frame(i).basis.get_euler().y if is_post(i) else deg_to_rad(float(SITES[i][3]))
+	return _post_frame(i).basis.get_euler().y if is_post(i) else deg_to_rad(float(_row(i)[3]))
 
 
 static func crate_of(i: int) -> Vector3:

@@ -45,6 +45,7 @@ const BEACON := Color("fff0b8")
 
 static var _made: Dictionary[Coat, StandardMaterial3D] = {}
 static var _matte: ShaderMaterial
+static var _leaves: ShaderMaterial
 
 
 static func skin(kind: Coat) -> StandardMaterial3D:
@@ -81,14 +82,31 @@ static func coat(kind: Coat) -> Material:
 	if kind != Coat.MATTE:
 		return skin(kind)
 	if _matte == null:
-		_matte = ShaderMaterial.new()
-		_matte.shader = load("res://scripts/world_gen/poi/poi_matte.gdshader")
-		_matte.set_shader_parameter(&"surface_paint", load("res://assets/surfaces/surface_albedo_rough.webp"))
-		_matte.set_shader_parameter(&"surface_bump", load("res://assets/surfaces/surface_normal.webp"))
+		_matte = _painted("res://scripts/world_gen/poi/poi_matte.gdshader")
 	return _matte
+
+
+static func leaves() -> Material:
+	if _leaves == null:
+		_leaves = _painted("res://scripts/world_gen/poi/poi_leaves.gdshader")
+	return _leaves
+
+
+## What everything in a bin of PoiBuilder is drawn with.
+static func of_bin(key: int) -> Material:
+	return leaves() if key == PoiBuilder.LEAVES else coat(key % 4 as Coat)
+
+
+static func _painted(shader: String) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = load(shader)
+	paint.set_shader_parameter(&"surface_paint", load("res://assets/surfaces/surface_albedo_rough.webp"))
+	paint.set_shader_parameter(&"surface_bump", load("res://assets/surfaces/surface_normal.webp"))
+	return paint
 
 
 ## Let go of everything shared, so nothing outlives the renderer at exit.
 static func clear() -> void:
 	_made.clear()
 	_matte = null
+	_leaves = null

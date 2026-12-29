@@ -14,10 +14,23 @@ uniform vec2 size = vec2(0.04, 0.04);
 uniform float streak = 0.0;
 uniform float sway = 0.0;
 uniform float sway_phase = 0.0;
-// 1 leaves out what would fall through the roof over the camera.
-uniform float roof = 0.0;
+// WeatherCover's map: the highest thing over each square metre, repeating every 32 m.
+uniform bool covered = false;
+uniform highp sampler2D cover : filter_nearest, repeat_disable, hint_default_black;
 
 varying float fade;
+
+// The highest cover around this spot. It takes the four nearest metres, so a drop never
+// shows on the inner face of a wall.
+float cover_over(vec2 at) {
+	ivec2 low = ivec2(floor(at - 0.5));
+	float high = -100000.0;
+	for (int k = 0; k < 4; k++) {
+		ivec2 cell = low + ivec2(k & 1, k >> 1);
+		high = max(high, texelFetch(cover, ivec2(mod(vec2(cell), 32.0)), 0).r);
+	}
+	return high;
+}
 
 void vertex() {
 	float rank = UV2.x;
@@ -39,7 +52,10 @@ void vertex() {
 	float wide = max(size.x * mix(0.65, 1.35, UV2.y), away * 0.0011);
 	float here = step(rank, amount) * step(2.0, away);
 	spot += (right * UV.x * wide + along * UV.y * max(size.y, wide)) * here;
-	fade = (1.0 - smoothstep(box * 0.36, box * 0.5, away)) * smoothstep(mix(2.0, 7.0, roof), mix(4.5, 11.0, roof), away);
+	fade = (1.0 - smoothstep(box * 0.36, box * 0.5, away)) * smoothstep(2.0, 4.5, away);
+	if (covered && eye.y + spot.y < cover_over(eye.xz + spot.xz)) {
+		fade = 0.0;
+	}
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(eye + spot, 1.0);
 }
 

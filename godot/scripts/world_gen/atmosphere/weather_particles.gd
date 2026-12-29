@@ -42,8 +42,8 @@ func _init(what: Kind) -> void:
 	material_override = _paint
 
 
-## Move it on and show this much of it, 0 to 1. `roof` keeps it away from a sheltered camera.
-func advance(delta: float, amount: float, wind: Vector3, tint: Color, roof := 0.0) -> void:
+## Move it on and show this much of it, 0 to 1. `cover` is WeatherCover's map: nothing falls below it.
+func advance(delta: float, amount: float, wind: Vector3, tint: Color, cover: Texture2D = null) -> void:
 	if kind == Kind.RAIN:
 		amount *= rain_share(String(Settings.get_value("quality")))
 	visible = amount > HIDDEN
@@ -60,7 +60,8 @@ func advance(delta: float, amount: float, wind: Vector3, tint: Color, roof := 0.
 	_paint.set_shader_parameter("sway_phase", _phase)
 	_paint.set_shader_parameter("amount", amount)
 	_paint.set_shader_parameter("tint", tint)
-	_paint.set_shader_parameter("roof", roof)
+	_paint.set_shader_parameter("covered", cover != null)
+	_paint.set_shader_parameter("cover", cover)
 
 
 ## How much of the rain each graphics preset draws.

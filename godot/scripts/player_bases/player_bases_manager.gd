@@ -784,7 +784,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if builder and builder.ui_open():
 		prompt.offer("", "")
 		# On a controller the interact button is also "up", which moves through the list.
-		if pressed and Input.get_connected_joypads().is_empty() and not builder.typing():
+		if pressed and not Controller.in_hand() and not builder.typing():
 			builder.close()
 		return
 	if overlay and overlay.has_method("is_open") and overlay.is_open():
@@ -817,7 +817,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 	var check := _can_place(here)
-	var cancel := "%s  Cancel" % ("Esc" if Input.get_connected_joypads().is_empty() else Settings.pad_binding_label("pad_back", Settings.values))
+	var cancel := "%s  Cancel" % ("Esc" if not Controller.in_hand() else Settings.pad_binding_label("pad_back", Settings.values))
 	if not bool(check["ok"]):
 		_held = -1.0
 		prompt.say(String(check["why"]), Color("FF8A7A"), cancel)
@@ -976,12 +976,10 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				prompt.toast("Not while infected are this close", BAD)
 			elif _player.health >= _player.max_health:
 				prompt.toast("You are rested already", AMBER)
-			elif Net.using_dedicated:
-				# Health is the server's. It answers, and the next it tells of is the healed one.
-				_send({"do": "rest", "of": Net.local_id if base == self else int(base.peer)})
 			else:
-				_player.heal(_player.max_health * 4.0)
-				prompt.toast("Rested. You are at full health", GOOD)
+				if _world and _world.survival:
+					_world.survival.bleeding = false
+				_rest(base)
 		"stove":
 			if _world == null or _world.survival == null:
 				return
@@ -998,6 +996,15 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				_player.add_armor(_player.MAX_ARMOR)
 				Sounds.play("arm", _player.global_position + Vector3.UP)
 				prompt.toast("Fresh armor on", GOOD)
+
+
+func _rest(base: Node3D) -> void:
+	if Net.using_dedicated:
+		# Health is the server's. It answers, and the next it tells of is the healed one.
+		_send({"do": "rest", "of": Net.local_id if base == self else int(base.peer)})
+	else:
+		_player.heal(_player.max_health * 4.0)
+		prompt.toast("Rested. You are at full health", GOOD)
 
 
 func _spend_scrap(price: int) -> bool:

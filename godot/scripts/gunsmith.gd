@@ -758,7 +758,7 @@ func _show_weapon(kind: String) -> void:
 		(_tabs.get_node(_category) as Button).grab_focus()
 	else:
 		button.grab_focus()
-	_say("DRAG TO TURN     WHEEL TO ZOOM     Q / R CHANGE WEAPON" if Input.get_connected_joypads().is_empty() else "RIGHT STICK TO TURN     LB / RB WEAPON     X EXPLODE     RT FIRE     Y LASER")
+	_say("DRAG TO TURN     WHEEL TO ZOOM     Q / R CHANGE WEAPON" if not Controller.in_hand() else "RIGHT STICK TO TURN     LB / RB WEAPON     X EXPLODE     RT FIRE     Y LASER")
 
 
 func _select_category(category: String) -> void:

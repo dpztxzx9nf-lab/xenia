@@ -30,6 +30,11 @@ const PAD_BUTTON_LABELS := {
 	JOY_BUTTON_LEFT_STICK: "L3", JOY_BUTTON_RIGHT_STICK: "R3",
 	JOY_BUTTON_LEFT_SHOULDER: "LB / L1", JOY_BUTTON_RIGHT_SHOULDER: "RB / R1",
 }
+## These have a name, but nothing can be put on them.
+const PAD_CROSS_LABELS := {
+	JOY_BUTTON_DPAD_UP: "D-pad up", JOY_BUTTON_DPAD_DOWN: "D-pad down",
+	JOY_BUTTON_DPAD_LEFT: "D-pad left", JOY_BUTTON_DPAD_RIGHT: "D-pad right", JOY_BUTTON_START: "Menu / Options",
+}
 const WINDOW_MODES := ["Default", "Windowed", "Borderless", "Fullscreen"]
 const RESOLUTIONS := ["Default", "1280x720", "1600x900", "1920x1080", "2560x1440"]
 const FPS_CAPS := [0, 30, 60, 120, 144, 165, 240]
@@ -637,6 +642,8 @@ func pad_binding_label(action: String, draft: Dictionary) -> String:
 	for event in events:
 		if event is InputEventJoypadButton and PAD_BUTTON_LABELS.has(event.button_index):
 			names.append(PAD_BUTTON_LABELS[event.button_index])
+		elif event is InputEventJoypadButton and PAD_CROSS_LABELS.has(event.button_index):
+			names.append(PAD_CROSS_LABELS[event.button_index])
 		elif event is InputEventJoypadMotion:
 			if event.axis == JOY_AXIS_TRIGGER_LEFT:
 				names.append("LT / L2")

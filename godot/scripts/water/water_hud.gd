@@ -156,7 +156,7 @@ func hint() -> String:
 
 
 static func _key(action: String) -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label(action, Settings.values)
 	return Settings.binding_label(action, Settings.values).get_slice(" / ", 0)
 

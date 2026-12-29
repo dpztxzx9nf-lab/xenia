@@ -62,6 +62,7 @@ signal hurt_from(at: Vector3, amount: float)
 signal hurt(amount: float, stopped: bool)
 ## Health and armor that this player gained, or gave away.
 signal mended(health: float, armor: float)
+signal bled(health: float)
 ## A gun picked up in the open world, and how good it is.
 signal found_weapon(kind: String, tier: int)
 
@@ -685,6 +686,15 @@ func heal(amount: float) -> float:
 	if health != had:
 		mended.emit(health - had, 0.0)
 	return health - had
+
+
+## An open wound costs this much more.
+func bleed(amount: float) -> void:
+	var had := health
+	health = maxf(health - amount, 0.0)
+	bled.emit(had - health)
+	if health <= 0.0 and not Net.using_dedicated:
+		go_down()  # Otherwise the server says so, in a moment.
 
 
 ## Put some of both away, where somebody can take it later.

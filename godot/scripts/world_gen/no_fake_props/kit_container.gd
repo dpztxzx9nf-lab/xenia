@@ -108,6 +108,14 @@ func search() -> bool:
 	return true
 
 
+func shut() -> void:
+	looted = false
+	if _plan["gives_way"]:
+		collision_layer = 1
+	for leaf in _leaves:
+		leaf.rotation = Vector3.ZERO
+
+
 # Shapes, each round its own hinge
 
 static func mesh_of(what: String, tint: Color) -> Mesh:

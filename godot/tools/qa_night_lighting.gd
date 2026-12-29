@@ -469,8 +469,10 @@ func _check_town() -> void:
 	ok("town: a friend is told", Gens.unpack_breakers(gens.pack()) == 1 << n, gens.pack())
 	await _tap()
 	ok("town: the switch cannot strobe", gens.is_cut(n))
-	# This one goes by the real clock.
-	await get_tree().create_timer(Gens.FLIP_AGAIN / 1000.0 + 0.1, true, false, true).timeout
+	# The switch goes by the real clock, and a scene timer runs fast under --fixed-fps.
+	var again := Time.get_ticks_msec() + int(Gens.FLIP_AGAIN) + 100
+	while Time.get_ticks_msec() < again:
+		await get_tree().process_frame
 	await ticks(3)
 	ok("town: the box offers to restore it", "Restore Main Breaker" in world._prompt.text, world._prompt.text)
 	for room: Node in rooms:

@@ -24,18 +24,16 @@ const COAL := Color("2b2c33")
 const OLD_WOOD := Surface.WEATHERED
 const LYING := Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0))  # turned() along x.
 
-static var _was: Array[int] = []
-
 
 # Shared strokes
 
 static func _begin(b: PoiBuilder, x: float, z: float, yaw: float, y: float) -> void:
 	b.push(x, b.ground(x, z) if is_nan(y) else y, z, yaw)
-	_was.append(b.use(Tier.DETAIL))
+	b.hold(Tier.DETAIL)
 
 
 static func _end(b: PoiBuilder) -> void:
-	b.use(_was.pop_back() as PoiBuilder.Tier)
+	b.release()
 	b.pop()
 
 

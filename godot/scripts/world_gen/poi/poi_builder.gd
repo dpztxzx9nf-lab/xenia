@@ -151,6 +151,7 @@ var _clad := GUESS
 ## A wall is clad on the outside only: while this is set, just the +z side of a box is.
 var lined := false
 var _stack: Array[Transform3D] = []
+var _held: Array[Tier] = []
 var _shaded := true
 var _kinds: Dictionary[Color, int] = {}  # What each colour so far is made of.
 ## What every solid sounds like underfoot, while its colour cannot tell: a painted container.
@@ -202,6 +203,15 @@ func use(next: Tier) -> Tier:
 	var was := tier
 	tier = next
 	return was
+
+
+## Like use(), until the matching release(). Kept here because places are built side by side.
+func hold(next: Tier) -> void:
+	_held.append(use(next))
+
+
+func release() -> void:
+	use(_held.pop_back())
 
 
 ## Say what the shapes that follow are made of, a Surface.Kind, or GUESS to go by their colours.

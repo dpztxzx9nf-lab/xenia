@@ -33,8 +33,7 @@ func _ready() -> void:
 		await _check_effects()
 		await _check_armor()
 		await _check_respawn()
-		await _check_without_health()
-	print("DONE fails=", fails)
+		print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
 
 
@@ -266,18 +265,3 @@ func _check_respawn() -> void:
 	ok("with something in it", crate.is_open and crate.pickups.size() in [1, 2], crate.pickups.size())
 	loot.respawn_seconds = Loot.RESPAWN_SECONDS
 	loot.unseen = Loot.UNSEEN
-
-
-## A dedicated server keeps health itself, so nothing there may promise any.
-func _check_without_health() -> void:
-	var other := Loot.new()
-	other.setup(p.zone, p.player, false)
-	add_child(other)
-	ok("no med cases where the server keeps health", other.crates.size() == loot.crates.size() - 9 and other.crates.all(func(crate: Crate) -> bool: return crate.kind != Meshes.Kind.MED), other.crates.size())
-	var kinds := {}
-	for i in 60:
-		for row in other.roll([Meshes.Kind.SUPPLY, Meshes.Kind.AMMO][i % 2]):
-			kinds[row[0]] = true
-	ok("only weapons and ammo there", kinds.size() == 2 and kinds.has(Pickup.Kind.WEAPON) and kinds.has(Pickup.Kind.AMMO), kinds.keys())
-	other.queue_free()
-	await get_tree().process_frame

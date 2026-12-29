@@ -60,6 +60,8 @@ signal hit_damage(amount: float, tint: Color)
 signal hurt_from(at: Vector3, amount: float)
 ## Every hit taken. `stopped` is one that armor or a shield took whole. hurt_from follows, if known.
 signal hurt(amount: float, stopped: bool)
+## Health and armor that this player gained, or gave away.
+signal mended(health: float, armor: float)
 ## A gun picked up in the open world, and how good it is.
 signal found_weapon(kind: String, tier: int)
 
@@ -332,9 +334,18 @@ func take_damage(amount: float) -> void:
 		_begin_death()
 
 
+## The server has this much less health for this player. What a shield or armor took is off it already.
+func lose_health(amount: float) -> void:
+	health = maxf(health - amount, 0.0)
+	feel_hit(amount, amount)
+	if survival and survival.has_method("on_hurt"):
+		survival.on_hurt(amount)
+	if health <= 0.0:
+		_begin_death()
+
+
 ## The server says that armor took this much of a hit.
-func take_plate(amount: float) -> void:
-	armor = maxf(0.0, armor - amount)
+func feel_plate(amount: float) -> void:
 	hurt_flash = 0.10
 	hurt.emit(amount, true)
 	_report_hurt(amount)
@@ -662,6 +673,8 @@ func add_armor(amount: float) -> float:
 	var had := armor
 	if health > 0.0 and not in_match:
 		armor = minf(armor + amount, MAX_ARMOR)
+	if armor != had:
+		mended.emit(0.0, armor - had)
 	return armor - had
 
 
@@ -669,7 +682,16 @@ func heal(amount: float) -> float:
 	var had := health
 	if health > 0.0 and not in_match:
 		health = maxf(health, minf(health + amount * SkillTrees.modifier("heal_mult"), max_health))
+	if health != had:
+		mended.emit(health - had, 0.0)
 	return health - had
+
+
+## Put some of both away, where somebody can take it later.
+func give_up(off_health: float, off_armor: float) -> void:
+	health = maxf(1.0, health - off_health)
+	armor = maxf(0.0, armor - off_armor)
+	mended.emit(-off_health, -off_armor)
 
 
 ## Between rounds: a spare magazine for every gun, and a full pistol.

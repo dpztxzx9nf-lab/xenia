@@ -179,9 +179,6 @@ func _heal_wide() -> float:
 
 ## Hurt, with something in the pack against it that would help.
 func offers_heal() -> bool:
-	var goods: Variant = world.get("logistics") if world else null
-	if goods and goods.has_method("own_health") and not goods.own_health():
-		return false
 	return _health < LOW_HEALTH and _view.size() > 3 and String(_view[3].get("id", "")) == "medkit" and not player.get("dying")
 
 

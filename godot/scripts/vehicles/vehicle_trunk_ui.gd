@@ -177,7 +177,7 @@ func _list_hands(trunk: Trunk) -> void:
 		var spare: int = player._ammo[kind]["reserve"] if player._ammo.has(kind) else 0
 		if spare > 0:
 			_row(_mine, {"id": "ammo", "n": spare, "weapon": kind}, "ammo", [["Stow", keeper.stow_ammo.bind(trunk)]])
-	if keeper.own_health() and player.armor >= keeper.PLATE:
+	if player.armor >= keeper.PLATE:
 		_row(_mine, {"id": "armor", "n": int(player.armor / keeper.PLATE)}, "plate", [["Stow", keeper.stow_armor.bind(trunk)]])
 
 
@@ -185,8 +185,6 @@ func _usable(slot: Dictionary) -> bool:
 	match slot["id"]:
 		"weapon", "ammo", "salvage", "steel":
 			return false
-		"medkit", "armor":
-			return keeper.own_health()
 	return true
 
 

@@ -28,6 +28,7 @@ const InteractiveProps := preload("res://scripts/world_gen/interactive_props/wor
 const NoFakeProps := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const SearchableWrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const Landmarks := preload("res://scripts/world_gen/horizon_landmarks.gd")
+const Mends := preload("res://scripts/coop/mends.gd")
 const StashLockers := preload("res://scripts/world_gen/poi_stash_locker.gd")
 const LootRarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const WorldEvents := preload("res://scripts/world_gen/world_events.gd")
@@ -156,6 +157,7 @@ var _set_down_left := 0.0
 var _carried_for := 0.0
 var _was_down: Dictionary = {}  # id -> [last survivor seen helping them or 0, when]
 var _last_tick := 0
+var mends: Mends
 var buggies: Dictionary = {}  # id -> buggy
 var aircraft: Aircraft
 var water: Node3D
@@ -291,6 +293,9 @@ func _ready() -> void:
 		Net.snapshot.connect(_on_dedicated_snapshot)
 		Net.world_event.connect(_on_dedicated_event)
 		Net.set_look_provider(_look)
+		mends = Mends.new()
+		mends.setup(player, Net.send)
+		mends.start()
 		_keeper = 1
 	elif Net.peers.is_empty():
 		_become_keeper()
@@ -425,7 +430,7 @@ func _furnish() -> void:
 	_run_view.top = FieldHud.BELOW
 	Joining.beat(0.70)
 	loot = LootCrates.new()
-	loot.setup(zone, player, not Net.using_dedicated)
+	loot.setup(zone, player)
 	add_child(loot)
 	var finds := MeleeFinds.new()
 	finds.setup(zone, player, loot)
@@ -435,18 +440,18 @@ func _furnish() -> void:
 	props.hurt = _on_player_hit
 	add_child(props)
 	no_fake = NoFakeProps.new()
-	no_fake.setup(zone, player, loot, not Net.using_dedicated)
+	no_fake.setup(zone, player, loot)
 	no_fake.props = props
 	add_child(no_fake)
 	for barrel in props.barrels:
 		barrel.burst.connect(func(gone: Node3D) -> void: no_fake.blast(gone.aim_center(), InteractiveProps.BLAST_RADIUS))
 	wrecks = SearchableWrecks.new()
-	wrecks.setup(zone, player, not Net.using_dedicated)
+	wrecks.setup(zone, player)
 	wrecks.loot = loot
 	add_child(wrecks)
 	Joining.beat(0.75)
 	landmarks = Landmarks.new()
-	landmarks.setup(zone, player, not Net.using_dedicated)
+	landmarks.setup(zone, player)
 	landmarks.no_fake = no_fake
 	add_child(landmarks)
 	poi_gens = PoiGenerators.new()
@@ -707,6 +712,8 @@ func _process(delta: float) -> void:
 		return
 	if Net.using_dedicated:
 		_send_hits(delta)
+		if mends:
+			mends.tick(delta)
 	elif is_keeper:
 		_keep(delta)
 	else:
@@ -2600,13 +2607,23 @@ func _note_down(id: int, down: bool) -> void:
 # The dedicated server
 
 ## Health belongs to the server. Losing some looks the same however the news arrives.
-func _follow_health(amount: float, down: bool) -> void:
+func _follow_health(amount: float, down: bool, told: Dictionary) -> void:
 	if player.in_match:
 		return  # The referee has the say, see matches_manager.gd.
+	var mine := mends.follow(told) if mends else {}
 	if down:
+		if mends:
+			mends.forget()
 		player.go_down()
 	elif player.dying:
 		player.revive(maxf(amount, 1.0))
+	elif not mine.is_empty():
+		player.armor = mine["armor"]
+		amount = minf(amount + float(mine["health"]), player.max_health)
+		if amount > 0.0 and amount < player.health - 0.5:
+			player.lose_health(player.health - amount)
+		else:
+			player.health = amount
 	elif amount > 0.0 and amount < player.health - 0.5:
 		player.take_damage(player.health - amount)
 	else:
@@ -2621,7 +2638,7 @@ func _on_dedicated_snapshot(data: Dictionary) -> void:
 	_last_tick = tick
 	var you = data.get("you", {})
 	if typeof(you) == TYPE_DICTIONARY and player:
-		_follow_health(float(you.get("hp", player.health)), bool(you.get("dn", false)))
+		_follow_health(float(you.get("hp", player.health)), bool(you.get("dn", false)), you)
 		player.kills = int(you.get("kills", player.kills))
 		if you.has("sh"):
 			player.world_shield = maxf(0.0, float(you.get("sh", 0.0)))
@@ -2667,6 +2684,8 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		_last_tick = maxi(_last_tick, tick)
 	match op:
 		"welcome":
+			if mends:
+				mends.start()
 			if player and data.has("spawn"):
 				player.global_position = _open_shared(data.get("spawn"))
 				player.spawn_point = player.global_position
@@ -2726,13 +2745,12 @@ func _on_dedicated_event(data: Dictionary) -> void:
 					player.world_shield = maxf(0.0, float(data.get("shield", 0.0)))
 				if not stale and data.has("at"):
 					player.note_attacker(WorldNet.vec3(data["at"]) - _frame)
-				# What armor took is told only here, and once, so it counts however late it comes.
 				var plate := float(data.get("plate", 0.0))
 				if plate > 0.0 and not player.dying:
-					player.take_plate(plate)
+					player.feel_plate(plate)
 				var left := float(data.get("health", player.health))
 				if not stale and left > 0.0:
-					_follow_health(left, false)
+					_follow_health(left, false, data)
 		"drop":
 			pass
 		"supply":

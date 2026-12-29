@@ -2,9 +2,8 @@ extends Node3D
 ## The loot crates of the open world and what comes out of them.
 ##
 ## Each player's own game keeps its own crates, as it keeps that player's health and ammo:
-## nobody can empty a place before a friend gets there, and nothing more is sent. A dedicated
-## server keeps everyone's health itself and does not know of these crates, so there
-## `own_health` is off: med cases stay away and the others hold only weapons and ammo.
+## nobody can empty a place before a friend gets there, and nothing more is sent. What heals
+## is told to a dedicated server when it is used, see scripts/coop/mends.gd.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
@@ -44,7 +43,6 @@ var crates: Array[Crate] = []
 ## Weapons and gear left on the ground away from a crate: wreck finds and supply-drop guns.
 var loose: Array[Pickup] = []
 var hud: LootHud
-var own_health := true
 ## Its own dice, so a check can ask for the same loot twice.
 var dice := RandomNumberGenerator.new()
 ## Separate from crate contents, so rarity rolls do not change what a crate holds.
@@ -62,11 +60,10 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 
 
-func setup(zone: Node3D, player: CharacterBody3D, keeps_health := true) -> void:
+func setup(zone: Node3D, player: CharacterBody3D) -> void:
 	name = "LootCrates"
 	_zone = zone
 	_player = player
-	own_health = keeps_health
 	dice.randomize()
 	rarity_dice.randomize()
 
@@ -76,8 +73,6 @@ func _ready() -> void:
 	hud = LootHud.new()
 	add_child(hud)
 	for row in Spots.SPOTS:
-		if row[1] == Meshes.Kind.MED and not own_health:
-			continue
 		var pad: Dictionary = _zone.field.poi(row[0])
 		var at := Vector3(pad["x"] + row[2], pad["height"] + row[3], pad["z"] + row[4])
 		if is_nan(row[3]):
@@ -291,7 +286,7 @@ func open(crate: Crate) -> void:
 ## What is in a crate this time: one or two of [pickup kind, weapon or "", rarity].
 func roll(kind: Meshes.Kind, pad: StringName = &"", at := Vector3.ZERO) -> Array[Array]:
 	var ammo := [Pickup.Kind.AMMO, ""]
-	var armor := [Pickup.Kind.ARMOR, ""] if own_health else ammo
+	var armor := [Pickup.Kind.ARMOR, ""]
 	var found: Array[Array] = []
 	match kind:
 		Meshes.Kind.SUPPLY:

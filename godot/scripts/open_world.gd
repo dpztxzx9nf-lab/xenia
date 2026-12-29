@@ -14,6 +14,7 @@ extends "res://scripts/play.gd"
 
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const NightLights := preload("res://scripts/world_gen/night_lights.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
 const LiveSocial := preload("res://scripts/live_social.gd")
@@ -544,6 +545,7 @@ func _furnish() -> void:
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
 	add_child(holdouts)
+	add_child(preload("res://scripts/progression/trip.gd").boot(self, zone, player, trading))
 	matches = preload("res://scripts/matches/matches_manager.gd").boot(self, zone, player)
 	add_child(matches)
 	fights = preload("res://scripts/coop/open_fights.gd").boot(self, player)
@@ -1116,12 +1118,7 @@ func _spawn_from(index: int) -> void:
 		# Only open ground will do, not a roof or a car, and nobody rises inside the walls of a base.
 		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3 or player_bases and player_bases.inside(zone.to_local(hit["position"])):
 			continue
-		var roll := randf()
-		var kind := Zombie.Kind.WALKER
-		if roll < 0.12:
-			kind = Zombie.Kind.RUNNER
-		elif roll > 0.95:
-			kind = Zombie.Kind.BRUTE
+		var kind := Worth.kind(pack["at"], randf())
 		var id := _next_id
 		_next_id += 1
 		var plan := Variants.arrival(kind, hit["position"] + Vector3.UP * 0.05, zone, pack["at"], float(pack["spread"]), _zombies.values())

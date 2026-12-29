@@ -248,6 +248,7 @@ func _check_respawn() -> void:
 	var crate := loot.crates[0]
 	await get_tree().create_timer(0.5).timeout
 	loot.respawn_seconds = 1.6
+	loot.unseen = 0.0
 	await visit(crate, 1.9)
 	await press()
 	ok("opens again", crate.is_open and not crate.pickups.is_empty())
@@ -264,6 +265,7 @@ func _check_respawn() -> void:
 	await press()
 	ok("with something in it", crate.is_open and crate.pickups.size() in [1, 2], crate.pickups.size())
 	loot.respawn_seconds = Loot.RESPAWN_SECONDS
+	loot.unseen = Loot.UNSEEN
 
 
 ## A dedicated server keeps health itself, so nothing there may promise any.

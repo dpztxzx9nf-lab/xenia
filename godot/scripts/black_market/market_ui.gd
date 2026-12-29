@@ -12,7 +12,7 @@ const MUTED := Look.MUTED
 const CASH := UiKit.GOOD
 const SIZE := Vector2(820.0, 600.0)
 
-var tab := Catalog.PARTS
+var tab := Catalog.RARE
 ## The buttons of the rows on show, by the id of what they trade.
 var buttons: Dictionary[String, Button] = {}
 
@@ -91,7 +91,7 @@ func refresh() -> void:
 	for id in buttons:
 		if buttons[id].has_focus():
 			held = id
-	_purse.text = "$ %d" % _market.cash()
+	_purse.text = "ON YOU  $%d" % _market.cash()
 	_hint.text = _market.hint(tab)
 	buttons.clear()
 	for old in _rows.get_children():

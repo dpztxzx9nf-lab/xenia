@@ -17,13 +17,14 @@ const RAIL := &"rail"  # WorldShapes' own steel one.
 const ENTER: Dictionary[StringName, float] = {
 	&"main_street": 165.0, &"camp": 78.0, &"timber_lodge": 84.0, &"fire_lookout": 26.0,
 	&"desert_rose_motel": 98.0, &"airfield": 330.0, &"kelp_bay_port": 135.0, &"lighthouse": 68.0,
-	&"kelp_bay_city": 160.0,
+	&"kelp_bay_city": 160.0, &"maple_heights": 222.0,
 }
 ## Lamps on the ways in: [kind, from, to, steps between them].
 const WAYS_IN: Dictionary[StringName, Array] = {
 	&"main_street": [&"lamp", 105.0, 330.0, 4], &"camp": [&"timber_lamp", 34.0, 125.0, 3], &"timber_lodge": [&"timber_lamp", 40.0, 150.0, 3],
 	&"desert_rose_motel": [&"lamp", 40.0, 190.0, 4], &"airfield": [&"lamp", 60.0, 370.0, 5], &"kelp_bay_port": [&"lamp", 30.0, 200.0, 4],
 	&"lighthouse": [&"timber_lamp", 30.0, 125.0, 3], &"kelp_bay_city": [&"lamp", 145.0, 350.0, 4],
+	&"maple_heights": [&"lamp", 215.0, 330.0, 4],
 }
 ## Main Town has lamps up its north side only, so the other three roads start further in.
 const TOWN_FROM: Dictionary[StringName, float] = {&"scrubland_highway": 40.0, &"bay_highway": 66.0, &"camp_road": 46.0}
@@ -74,10 +75,9 @@ const HUB_PROPS: Array[Array] = [
 	[&"kelp_bay_port", &"crates", 40.0, 27.0, 90.0], [&"kelp_bay_port", &"drums", -14.0, 84.0, 90.0], [&"kelp_bay_port", &"pallets", -14.0, 80.0, 20.0],
 	[&"kelp_bay_port", &"jersey", 11.0, -14.0, 0.0], [&"kelp_bay_port", &"jersey", 14.3, -14.0, 0.0], [&"kelp_bay_port", &"jersey", -13.0, -23.0, 0.0],
 	[&"lighthouse", &"buoys", 18.0, 58.0, 30.0], [&"lighthouse", &"crates", 38.0, 64.0, 30.0], [&"lighthouse", &"boulders", 36.0, 6.0, 0.0], [&"lighthouse", &"boulders", -30.0, 30.0, 90.0],
-	# The avenues that were closed, north and east.
-	[&"kelp_bay_city", &"jersey", -6.6, -128.0, 0.0], [&"kelp_bay_city", &"jersey", -3.3, -128.4, 4.0], [&"kelp_bay_city", &"jersey", 0.0, -128.0, 0.0], [&"kelp_bay_city", &"jersey", 3.6, -127.4, -10.0], [&"kelp_bay_city", &"jersey", 7.0, -128.0, 0.0],
+	# The avenue that was closed, east.
 	[&"kelp_bay_city", &"jersey", 128.0, -6.8, 90.0], [&"kelp_bay_city", &"jersey", 128.4, -3.4, 86.0], [&"kelp_bay_city", &"jersey", 128.0, 0.0, 90.0], [&"kelp_bay_city", &"jersey", 127.2, 3.6, 100.0], [&"kelp_bay_city", &"jersey", 128.0, 7.0, 90.0],
-	[&"kelp_bay_city", &"cone", -2.0, -124.6, 0.0], [&"kelp_bay_city", &"cone", 5.0, -124.0, 0.0], [&"kelp_bay_city", &"cone", 124.4, 2.0, 0.0], [&"kelp_bay_city", &"cone", 124.0, -5.0, 0.0],
+	[&"kelp_bay_city", &"cone", 124.4, 2.0, 0.0], [&"kelp_bay_city", &"cone", 124.0, -5.0, 0.0],
 ]
 
 ## Half of each thing's depth towards the road, and half its length along it.

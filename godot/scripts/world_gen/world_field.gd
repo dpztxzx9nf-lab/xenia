@@ -71,6 +71,7 @@ func _init(with_roads := true) -> void:
 	# Later places go at the end. Whoever adds one adds its ground to new_ground.gd too, so that no
 	# base that already stands there is caught under it.
 	register_poi_stamp(&"kelp_bay_city", 950, 2550, 205, 480)
+	register_poi_stamp(&"maple_heights", 850, 1750, 205, 440)
 	if with_roads:
 		roads = WorldRoadSplines.new()
 		roads.build(self)

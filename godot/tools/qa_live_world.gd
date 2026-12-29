@@ -298,7 +298,7 @@ func _check_map() -> void:
 	map._sheet.size = Vector2(800, 800)
 	map._sheet.position = Vector2(32, 50)
 	ok("the map covers the whole core", map.place_on(Vector2(-8000, -8000)).is_equal_approx(Vector2.ZERO) and map.place_on(Vector2(8000, 8000)).is_equal_approx(Vector2(800, 800)))
-	ok("with all nine places named", map.labels().size() == 9, map.labels())
+	ok("with all ten places named", map.labels().size() == 10, map.labels())
 	ok("and every road", map._lines.size() == p.zone.field.roads.lines.size(), map._lines.size())
 	var town := Places.flat([&"main_street", 0.0, 0.0])
 	ok("a click on the town finds its waypoint", map.hit_id(map.place_on(town) + map._sheet.position) == "town_hub")

@@ -48,4 +48,8 @@ const SPOTS: Array[Array] = [
 	[&"kelp_bay_city", SUPPLY, 40.0, 32.6, 50.0, 0.0],
 	[&"kelp_bay_city", MED, -66.4, 0.2, -50.6, 0.0],
 	[&"kelp_bay_city", AMMO, -99.0, 10.1, -70.6, 0.0],
+	# The floor of the school's gym, the roof over its classrooms, and behind the drugstore.
+	[&"maple_heights", SUPPLY, -87.6, 0.2, 25.0, 60.0],
+	[&"maple_heights", AMMO, -54.9, 4.2, 48.5, 150.0],
+	[&"maple_heights", MED, -3.6, 0.2, 180.0, 90.0],
 ]

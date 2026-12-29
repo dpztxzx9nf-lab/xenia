@@ -91,6 +91,12 @@ func build(field: WorldField) -> void:
 	if farms != Vector2.ZERO and mine != Vector2.ZERO:
 		_lay(field, &"cinder_road", Kind.HIGHWAY, &"millbrook", &"cinder_ridge", _spline([
 			farms, farms - Vector2(0, 100), farms - Vector2(0, 210), farms + Vector2(-20, -420), Vector2(-1190, -500), Vector2(-1110, -1050), Vector2(-1100, -1650), Vector2(-1170, -2200), Vector2(-1238, -2580), mine + Vector2(0, 205), mine + Vector2(0, 100), mine]), true)
+	var gulch := Vector2(field.poi(&"silver_gulch").get("x", 0.0), field.poi(&"silver_gulch").get("z", 0.0))
+	if gulch != Vector2.ZERO:
+		# Round the foot of the mesas, as the wagons had to.
+		var turn := _join(field, &"gulch_turn", &"red_mesa_highway", 30)
+		_lay(field, &"gulch_road", Kind.GRAVEL, &"gulch_turn", &"silver_gulch", _spline([
+			turn, turn + Vector2(-14, 110), Vector2(3090, 640), Vector2(2880, 900), Vector2(2730, 1180), Vector2(2720, 1430), Vector2(2830, 1680), Vector2(2990, 1900), Vector2(3130, 2040), gulch - Vector2(176, 0), gulch - Vector2(90, 0), gulch]), true)
 	_index(field)
 
 

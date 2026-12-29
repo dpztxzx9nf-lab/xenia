@@ -10,6 +10,7 @@ const PORT := &"kelp_bay_port"
 const HOMES := &"maple_heights"
 const FARMS := &"millbrook"
 const MINE := &"cinder_ridge"
+const GULCH := &"silver_gulch"
 ## Name, pad, where the player stands, what they look at.
 const SPOTS: Array[Array] = [
 	["town plaza", TOWN, Vector2(-9, 10), Vector2(-34, -4)], ["whole town", TOWN, Vector2(60, 30), Vector2(-20, -20)], ["harbor", PORT, Vector2(8, -10), Vector2(-20, 60)],
@@ -17,7 +18,8 @@ const SPOTS: Array[Array] = [
 	["city shops", CITY, Vector2(86, 10), Vector2(103, 50)], ["city from the road", CITY, Vector2(-230, -30), Vector2(0, 0)],
 	["suburb crescent", HOMES, Vector2(139, 90), Vector2(140, 20)], ["suburb school", HOMES, Vector2(-44, -8), Vector2(-72, 34)], ["suburb way in", HOMES, Vector2(58, 172), Vector2(40, 90)], ["suburb park", HOMES, Vector2(44, 30), Vector2(80, 20)],
 	["farm street", FARMS, Vector2(3, 74), Vector2(-3, -30)], ["farm corn", FARMS, Vector2(24, -134), Vector2(60, -138)], ["farm yard", FARMS, Vector2(116, -80), Vector2(142, -98)],
-	["mine street", MINE, Vector2(3, 118), Vector2(-3, -30)], ["mine pit", MINE, Vector2(112, -10), Vector2(80, -60)], ["mine tunnel", MINE, Vector2(-34, -75), Vector2(-90, -75)]]
+	["mine street", MINE, Vector2(3, 118), Vector2(-3, -30)], ["mine pit", MINE, Vector2(112, -10), Vector2(80, -60)], ["mine tunnel", MINE, Vector2(-34, -75), Vector2(-90, -75)],
+	["gulch street", GULCH, Vector2(-96, 3), Vector2(20, -3)], ["gulch square", GULCH, Vector2(12, -2), Vector2(-30, 16)]]
 const FRAMES := 600
 
 

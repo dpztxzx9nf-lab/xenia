@@ -12,7 +12,7 @@ const Coat := PoiMaterials.Coat
 const HALF_WIDE: Dictionary[StringName, float] = {
 	&"main_street": 5.4, &"camp": 5.4, &"timber_lodge": 5.4, &"fire_lookout": 3.7,
 	&"desert_rose_motel": 5.4, &"airfield": 5.4, &"kelp_bay_port": 5.2, &"lighthouse": 5.4,
-	&"kelp_bay_city": 5.4, &"maple_heights": 4.6, &"millbrook": 4.0, &"cinder_ridge": 4.4,
+	&"kelp_bay_city": 5.4, &"maple_heights": 4.6, &"millbrook": 4.0, &"cinder_ridge": 4.4, &"silver_gulch": 4.6,
 }
 const BURY := 2.0
 
@@ -31,6 +31,7 @@ static func draw(b: PoiBuilder, id: StringName) -> void:
 		&"maple_heights": _maple(b)
 		&"millbrook": _mill(b)
 		&"cinder_ridge": _mine(b)
+		&"silver_gulch": _gulch(b)
 	for x: float in [-2.2, 2.2]:
 		_spotlight(b, x, 3.0)
 
@@ -288,6 +289,20 @@ static func _maple(b: PoiBuilder) -> void:
 	_board(b, 7.2, 0.7, 3.5, P.WHITE, P.GREEN)
 	_line(b, "MAPLE HEIGHTS", 2.45, 0.2, 0.8, 6.6, P.GREEN, true)
 	_line(b, "A PLACE TO COME HOME TO", 1.45, 0.2, 0.34, 6.4, P.NAVY)
+	b.pop()
+
+
+## Two poles, a beam and a board that hangs from it by its chains, a little crooked.
+static func _gulch(b: PoiBuilder) -> void:
+	for side: float in [-1.0, 1.0]:
+		b.pipe(Vector3(side * 3.7, -BURY, 0), Vector3(side * 3.7, 4.6, 0), 0.2, P.TIMBER_DARK, 9)
+	b.bar(Vector3(-4.5, 4.3, 0), Vector3(4.5, 4.3, 0), 0.3, 0.3, P.TIMBER_DARK)
+	for side: float in [-2.6, 2.6]:
+		b.box(Vector3(side, 3.85, 0), Vector3(0.05, 0.7, 0.05), P.STEEL_DARK)
+	b.box(Vector3(0, 2.7, 0), Vector3(6.6, 1.8, 0.16), P.TIMBER_LIGHT, Basis(Vector3.BACK, 0.025))
+	b.push(0, 0, 0.1)
+	_line(b, "SILVER GULCH", 2.9, 0.1, 0.8, 6.0, P.CHARCOAL)
+	_line(b, "POPULATION 412  0", 2.15, 0.1, 0.36, 6.0, P.RUST)
 	b.pop()
 
 

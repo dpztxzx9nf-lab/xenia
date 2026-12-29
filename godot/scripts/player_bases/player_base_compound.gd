@@ -88,6 +88,7 @@ var _door_open := 0.0
 var _home_lamp: OmniLight3D
 var _foe: Node3D  # Who raids the place.
 var _foe_for := 0.0
+var _lit_up := {}  # What each searchlight follows, by bay.
 var _lamps: Array[OmniLight3D] = []  # In the workshops, only in the dark.
 var _alarm_on := false
 var _alarm_clock := 0.0
@@ -911,8 +912,8 @@ func _aim(delta: float, zombies: Variant) -> void:
 		if not dark:
 			continue
 		if look:
-			beam.set_meta(&"at", _nearest(zombies, bay_spot(i), BEAM_REACH))
-		var seen: Variant = beam.get_meta(&"at", null)
+			_lit_up[i] = _nearest(zombies, bay_spot(i), BEAM_REACH)
+		var seen: Variant = _lit_up.get(i)
 		# With nothing to look at it sweeps to and fro.
 		var yaw := _look_out(i) + sin(Time.get_ticks_msec() * 0.00035 + i) * 0.9
 		var tilt := 0.28

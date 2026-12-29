@@ -45,12 +45,42 @@ func _ready() -> void:
 			bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": tier}
 		bases._raise()
 		await _views("tier %d" % tier, spot)
+	await _parts(spot)
 	Save.wipe()
 	get_tree().quit()
 
 
-func _views(what: String, spot: Vector3) -> void:
-	for view: Array in VIEWS:
+## The same two views with one thing of the base switched off at a time, to see what it costs.
+func _parts(spot: Vector3) -> void:
+	var bases: Node3D = p.player_bases
+	var few := [VIEWS[0], VIEWS[3]]
+	await _views("all", spot, few)
+	bases.set_process(false)
+	await _views("asleep", spot, few)
+	for kind: String in ["Light3D", "CollisionShape3D", "Label3D"]:
+		var off := bases.find_children("*", kind, true, false).filter(func(n: Node) -> bool: return n is CollisionShape3D and not n.disabled or n is Node3D and n.visible)
+		for n: Node in off:
+			n.set("disabled" if n is CollisionShape3D else "visible", n is CollisionShape3D)
+		await _views("no " + kind.left(5), spot, few)
+		for n: Node in off:
+			n.set("disabled" if n is CollisionShape3D else "visible", not n is CollisionShape3D)
+	var cast := {}
+	for n: GeometryInstance3D in bases.find_children("*", "GeometryInstance3D", true, false):
+		cast[n] = n.cast_shadow
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	await _views("no shade", spot, few)
+	for n: GeometryInstance3D in cast:
+		n.cast_shadow = cast[n]
+	bases.hide()
+	await _views("hidden", spot, few)
+	bases.show()
+	bases.set_process(true)
+
+
+func _views(what: String, spot: Vector3, views := VIEWS) -> void:
+	var port := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(port, true)
+	for view: Array in views:
 		for n in get_tree().root.find_children("*", "", true, false):
 			if n is WorldAtmosphere:
 				n.paused = true
@@ -70,17 +100,29 @@ func _views(what: String, spot: Vector3) -> void:
 		while Time.get_ticks_msec() - since < 2500:
 			await get_tree().process_frame
 		var gap: Array[float] = []
+		var spent := [0.0, 0.0, 0.0, 0.0]
 		var before := Time.get_ticks_usec()
-		for i in 600:
+		for i in _frames():
 			await get_tree().process_frame
+			spent[0] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			spent[1] += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+			spent[2] += RenderingServer.viewport_get_measured_render_time_cpu(port)
+			spent[3] += RenderingServer.viewport_get_measured_render_time_gpu(port)
 			gap.append((Time.get_ticks_usec() - before) / 1000.0)
 			before = Time.get_ticks_usec()
 		var sum: float = gap.reduce(func(a: float, b: float) -> float: return a + b)
 		gap.sort()
 		print("COST %-8s %-14s fps %.0f  p99 %.2f ms  draws %d  triangles %d" % [what, view[0], gap.size() * 1000.0 / sum, gap[int(gap.size() * 0.99)],
-			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
+			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)]
+			+ "  process %.2f  physics %.2f  draw %.2f  card %.2f ms" % spent.map(func(ms: float) -> float: return ms / gap.size())
+			+ "  zombies %d" % p._zombies.size())
 
 
 func _wait(frames: int) -> void:
 	for i in frames:
 		await get_tree().process_frame
+
+
+## Fewer with `--short`, where only the shares matter.
+func _frames() -> int:
+	return 40 if "--short" in OS.get_cmdline_user_args() else 600

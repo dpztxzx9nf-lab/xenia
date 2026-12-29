@@ -166,6 +166,7 @@ func _check_supplies() -> void:
 func _check_respawn() -> void:
 	var wreck: Dictionary = wrecks.wrecks[0]
 	wrecks.respawn_seconds = 1.4
+	wrecks.unseen = 0.0
 	await visit(wreck)
 	await _pick_up()
 	wreck["find"] = Wrecks.Find.AMMO
@@ -178,3 +179,4 @@ func _check_respawn() -> void:
 	await ticks(6)
 	ok("and can be searched once more", wrecks.offered().contains("Search Wreck"), wrecks.offered())
 	wrecks.respawn_seconds = Wrecks.RESPAWN_SECONDS
+	wrecks.unseen = Wrecks.UNSEEN

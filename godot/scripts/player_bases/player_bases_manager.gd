@@ -16,6 +16,7 @@ const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const Preview := preload("res://scripts/player_bases/player_base_preview.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
@@ -1016,12 +1017,16 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 			if pressed:
 				_press_rounds(base, bay)
 		"gunsmith":
-			prompt.offer(key, "Use Gunsmith Bay")
-			if pressed:
-				if _player and String(_player.weapon) != "":
-					overlay.open_for(_player)
-				else:
-					prompt.toast("Need a weapon on the bench", UiKit.AMBER)
+			var tier: int = base.tier_of("gunsmith")
+			prompt.offer(key, "Use Gunsmith Bay", LootHud.GOLD, Tuning.words(_player, tier))
+			match _hold(pressed):
+				&"tap":
+					if _player and String(_player.weapon) != "":
+						overlay.open_for(_player)
+					else:
+						prompt.toast("Need a weapon on the bench", UiKit.AMBER)
+				&"held":
+					_tune(tier)
 		"vault":
 			_offer_vault(base, key, pressed)
 		"garage":
@@ -1051,6 +1056,20 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay 
 				builder.show_builder(base, bay)
 		_:
 			prompt.offer(key, kind.capitalize())
+
+
+## Hold at the Gunsmith Bay: the gun in hand gets one tier better.
+func _tune(bay: int) -> void:
+	if Tuning.next_tier(_player, String(_player.weapon)) == 0:
+		return
+	var why := Tuning.improve(_player, bay, trade)
+	if why != "":
+		prompt.toast(why, BAD)
+		return
+	var gun := String(_player.weapon)
+	var tier: int = _player.loot_rarity_of(gun)
+	Sounds.play("hammer", _player.global_position)
+	prompt.toast("Your %s is %s now   %s" % [Weapons.spec(gun)["label"], Tuning.Rarity.tier_name(tier).capitalize(), Tuning.Rarity.highlights(tier)], Tuning.Rarity.color_of(tier))
 
 
 func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
@@ -1106,8 +1125,8 @@ func withdraw_vault(cash: int, scrap: int) -> bool:
 	stash_cash -= cash
 	stash_scrap -= scrap
 	if trade:
-		trade.add_cash(cash, "Vault", true)
-		trade.add_scrap(scrap, "Vault", true)
+		trade.add_cash(cash, "Stored", true)
+		trade.add_scrap(scrap, "Stored", true)
 	save_state()
 	return true
 
@@ -1657,7 +1676,8 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 	var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 	match asked["what"]:
 		"take", "loot":
-			_refund(cash, scrap)
+			# What fell out of somebody else's vault was won on this trip. The clan's own money was not.
+			_refund(cash, scrap, "Raided" if asked["what"] == "loot" else "Stored")
 			if asked["what"] == "loot" and ok:
 				prompt.toast("Took $%d and %d scrap" % [cash, scrap], GOOD)
 		"put":
@@ -1674,13 +1694,13 @@ func _hear_answer(from: int, data: Dictionary) -> void:
 		prompt.toast(String(data["why"]).left(60), BAD)
 
 
-func _refund(cash: int, scrap: int) -> void:
+func _refund(cash: int, scrap: int, why := "Refund") -> void:
 	if trade == null:
 		return
 	if cash > 0:
-		trade.add_cash(cash)
+		trade.add_cash(cash, why)
 	if scrap > 0:
-		trade.add_scrap(scrap)
+		trade.add_scrap(scrap, why)
 
 
 func _title() -> String:

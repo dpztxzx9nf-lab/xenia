@@ -16,6 +16,7 @@ const KEYS := Color("C4B48A")
 const STEEL := Color("6A727A")
 const GOLD := Color("D4A24A")
 const DRAWER_OUT := 0.22
+const DRAWER_IN := 0.02
 const DOOR_SWING := -1.85
 
 var kind := Kind.REGISTER
@@ -102,13 +103,22 @@ func crack() -> bool:
 	return true
 
 
+## Shut again, with money in it. Only for one that nobody is looking at; see trip.gd.
+func shut() -> void:
+	looted = false
+	if _drawer:
+		_drawer.position.z = DRAWER_IN
+	if _door:
+		_door.rotation.y = 0.0
+
+
 func _raise_register() -> void:
 	_box(self, Vector3(0, 0.12, 0), Vector3(0.42, 0.24, 0.34), BODY)
 	_box(self, Vector3(0, 0.26, -0.04), Vector3(0.38, 0.08, 0.22), FACE)
 	_box(self, Vector3(0, 0.31, -0.08), Vector3(0.28, 0.04, 0.12), KEYS)
 	_drawer = Node3D.new()
 	_drawer.name = "Drawer"
-	_drawer.position = Vector3(0, 0.08, 0.02)
+	_drawer.position = Vector3(0, 0.08, DRAWER_IN)
 	add_child(_drawer)
 	_box(_drawer, Vector3(0, 0, 0.16), Vector3(0.38, 0.1, 0.3), STEEL)
 	_box(_drawer, Vector3(0, 0.02, 0.3), Vector3(0.12, 0.03, 0.04), GOLD)

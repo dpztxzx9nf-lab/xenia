@@ -19,6 +19,7 @@ const Spots := preload("res://scripts/world_gen/cash_spots.gd")
 const Sounds := preload("res://scripts/world_gen/cash_sounds.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const TILL_REACH := 2.1
@@ -32,6 +33,8 @@ const LOOT_SCRAP := 6
 const SAVE_EVERY := 8.0
 const CASH_TINT := Color("3DDC97")
 const SCRAP_TINT := Color("D4A054")
+
+signal earned(cash: int, scrap: int, why: String)
 
 var world: Node
 var zone: Node3D
@@ -143,10 +146,11 @@ func spend(amount: int) -> bool:
 
 
 ## `quiet` for what is told in another way.
-func add_scrap(amount: int, _why := "", quiet := false) -> int:
+func add_scrap(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
 		return scrap
 	scrap += amount
+	earned.emit(0, amount, why)
 	if prompt and not quiet:
 		prompt.toast("+%d Scrap" % amount, SCRAP_TINT)
 	save()
@@ -158,10 +162,11 @@ func spend_scrap(amount: int) -> bool:
 
 
 ## `quiet` for what is told in another way.
-func add_cash(amount: int, _why := "", quiet := false) -> int:
+func add_cash(amount: int, why := "", quiet := false) -> int:
 	if amount <= 0:
 		return cash
 	cash += amount
+	earned.emit(amount, 0, why)
 	if prompt and not quiet:
 		prompt.toast("+$%d" % amount, CASH_TINT)
 	save()
@@ -263,8 +268,13 @@ func note_kill(variant: int, night: bool) -> void:
 
 
 func note_loot() -> void:
-	earn(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale())), "Loot")
-	add_cash(SkillTrees.scaled_loot(LOOT_CASH, true), "Loot")
+	earn(worth_here(SkillTrees.scaled_loot(Weekly.scaled_int(LOOT_SCRAP, Weekly.salvage_scale()))), "Loot")
+	add_cash(worth_here(SkillTrees.scaled_loot(LOOT_CASH, true)), "Loot")
+
+
+## What is found in a place that is far and dangerous is worth more.
+func worth_here(amount: int) -> int:
+	return Worth.pay(zone.to_local(player.global_position), amount) if zone and player else amount
 
 
 func note_extract() -> void:
@@ -364,7 +374,7 @@ func _raise_tills() -> void:
 		var pay := _dice.randi_range(CASH_MIN, CASH_MAX)
 		if int(row[1]) == Till.Kind.SAFE:
 			pay = _dice.randi_range(SAFE_MIN, SAFE_MAX)
-		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), pay)
+		till.setup(row[1], Spots.pad_of(row), row[0], Spots.stand(row), Spots.yaw_of(row), float(row[5]), Worth.pay(Spots.stand(row), pay))
 		add_child(till)
 		registers.append(till)
 	_settle_tills()

@@ -14,6 +14,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Registry := Catalog.Registry
 const Trunk := Catalog.Trunk
 const Goods := Catalog.Goods
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 
 const REACH := 1.9
 const LET_GO := 3.0  # Further from the stall than this, the trade is off.
@@ -89,10 +90,25 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if stall == null:
 		prompt.offer("", "")
 		return
-	prompt.offer(key, "Trade at the Black Market", NEON, "Attachments, blueprints, kits and skins for Cash")
+	prompt.offer(key, "Trade at the Black Market", NEON, _wares(stall))
 	if pressed:
 		prompt.offer("", "")
 		open_at(stall)
+
+
+func _wares(stall: Stall) -> String:
+	var guns := rare_at(stall.title).map(func(kind: String) -> String: return Weapons.spec(kind)["label"])
+	return "Attachments, blueprints and kits for Cash" if guns.is_empty() else "Contraband found nowhere else: %s" % ", ".join(guns)
+
+
+## The contraband that this stall has.
+static func rare_at(place: String) -> Array:
+	return Catalog.CONTRABAND.keys().filter(func(kind: String) -> bool: return Catalog.CONTRABAND[kind]["place"] == place)
+
+
+## The stall that the player is trading at, or nothing.
+func _here() -> Stall:
+	return _at if ui.is_open() else stall_in_reach()
 
 
 func _gap(stall: Stall) -> float:
@@ -137,6 +153,8 @@ func _weapon() -> String:
 
 func hint(tab: String) -> String:
 	match tab:
+		Catalog.RARE:
+			return "Better than Legendary, with parts fitted. Each is sold at one stall. You pay with what you carry"
 		Catalog.PARTS, Catalog.SKINS:
 			return "For the weapon in your hands: %s" % (_weapon_label() if _weapon() != "" else "none. Draw one first")
 		Catalog.BLUEPRINTS:
@@ -160,6 +178,16 @@ func elsewhere(place: String) -> String:
 func goods(tab: String) -> Array[Dictionary]:
 	var made: Array[Dictionary] = []
 	match tab:
+		Catalog.RARE:
+			# What this stall has first, and then what the others do.
+			var place := _here().title if _here() else ""
+			var kinds: Array = rare_at(place)
+			kinds.append_array(Catalog.CONTRABAND.keys().filter(func(kind: String) -> bool: return kind not in kinds))
+			for kind: String in kinds:
+				var parts := PackedStringArray(Catalog.CONTRABAND[kind]["parts"].map(func(id: String) -> String: return Registry.label_of(id)))
+				var words := "%s   $%d" % [Rarity.highlights(Rarity.Tier.CONTRABAND), Catalog.CONTRABAND[kind]["price"]]
+				made.append(_row("rare:" + kind, Weapons.spec(kind)["label"], words + ("\nWith %s" % ", ".join(parts) if not parts.is_empty() else ""),
+						Rarity.color_of(Rarity.Tier.CONTRABAND) if kind in rare_at(place) else Ui.MUTED))
 		Catalog.PARTS:
 			for id: String in Catalog.PART_PRICES:
 				var spec: Dictionary = Registry.SPECS[id]
@@ -192,6 +220,8 @@ func _row(id: String, label: String, detail: String, tint: Color) -> Dictionary:
 func price_of(id: String) -> int:
 	var what := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"rare":
+			return Catalog.CONTRABAND[what]["price"] if Catalog.CONTRABAND.has(what) else 0
 		"part":
 			return Catalog.PART_PRICES.get(what, 0)
 		"blueprint":
@@ -207,6 +237,13 @@ func price_of(id: String) -> int:
 func hindrance(id: String) -> String:
 	var what := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"rare":
+			if not Catalog.CONTRABAND.has(what):
+				return "NOT FOR SALE"
+			var place: String = Catalog.CONTRABAND[what]["place"]
+			if _here() == null or _here().title != place:
+				return "ONLY AT %s" % place.to_upper()
+			return "YOU CARRY IT" if what in player.owned_weapons and player.loot_rarity_of(what) == Rarity.Tier.CONTRABAND else ""
 		"part":
 			if _weapon() == "" or not Registry.fits(_weapon(), what):
 				return "DOES NOT FIT"
@@ -247,6 +284,12 @@ func _buy(id: String) -> bool:
 func _grant(id: String) -> bool:
 	var what := id.get_slice(":", 1)
 	match id.get_slice(":", 0):
+		"rare":
+			player.take_weapon(what, Rarity.Tier.CONTRABAND)
+			for part: String in Catalog.CONTRABAND[what]["parts"]:
+				if not _mods().grant_built(what, part) and not _mods().is_fitted(what, part):
+					_mods().fit(what, part)
+			return true
 		"part":
 			return _mods().grant_built(_weapon(), what)
 		"blueprint":

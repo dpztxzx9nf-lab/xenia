@@ -15,9 +15,11 @@ signal search_done(wreck: Dictionary)
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
+const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
+const UNSEEN := 60.0  # Metres. Nobody watches a wreck fill up again.
 const RESPAWN_SECONDS := 120.0
 const SEARCH_REACH := 2.6
 const SETTLE_RANGE := 220.0
@@ -58,6 +60,7 @@ const BARE := Color("5a5348")
 
 ## Seconds from searching a wreck until it can be searched again.
 @export_range(1.0, 600.0) var respawn_seconds := RESPAWN_SECONDS
+var unseen := UNSEEN
 
 var wrecks: Array[Dictionary] = []
 var hud: LootHud
@@ -115,7 +118,7 @@ func _process(delta: float) -> void:
 	for wreck in wrecks:
 		if wreck["searched"]:
 			wreck["left"] = float(wreck["left"]) - delta
-			if wreck["left"] <= 0.0:
+			if wreck["left"] <= 0.0 and wreck["node"].global_position.distance_to(_player.global_position) > unseen:
 				_refill(wreck)
 		# Lamps and steam are not drawn from further off.
 		if eye.distance_squared_to(wreck["spot"]) < CUE_NEAR * CUE_NEAR:
@@ -251,7 +254,7 @@ func _maybe_gun(wreck: Dictionary) -> void:
 	var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
 	var gun: String = Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()]
 	var at: Vector3 = wreck["node"].position + Basis(Vector3.UP, wreck["yaw"]) * Vector3(2.4, 0.0, 0.6)
-	loot.drop_weapon(at, gun, Rarity.roll("wreck", rarity_dice, night))
+	loot.drop_weapon(at, gun, Worth.tier("wreck", rarity_dice, at, night))
 
 
 func _grant(find: int) -> String:

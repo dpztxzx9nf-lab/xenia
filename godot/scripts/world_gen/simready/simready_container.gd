@@ -130,6 +130,16 @@ func search() -> bool:
 	return true
 
 
+## A wooden crate that was pried open stays that way.
+func shut() -> void:
+	if style == &"crate":
+		return
+	looted = false
+	for i in _movers.size():
+		_movers[i].rotation = Vector3.ZERO
+		_movers[i].position = _shut_at(i)
+
+
 ## The lid comes off and leans on the side, and one looks down into an empty box.
 func _pry_open() -> void:
 	var halves := Models.cut_crate()

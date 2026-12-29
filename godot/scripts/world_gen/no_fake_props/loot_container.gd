@@ -111,3 +111,9 @@ func search() -> bool:
 	swing.tween_property(_hinge, "rotation", SWINGS[kind], SWING_SECONDS[kind]).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	searched.emit(self)
 	return true
+
+
+## Shut again, with something in it. Only for one that nobody is looking at; see trip.gd.
+func shut() -> void:
+	looted = false
+	_hinge.rotation = Vector3.ZERO

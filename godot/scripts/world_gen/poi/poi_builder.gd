@@ -586,9 +586,12 @@ func ring_sign(text: String, y: float, radius: float, tall: float, tint: Color, 
 			letter(text[i], turn * Vector3(0, 0, radius + 0.03) + Vector3.UP * y, tall, tint, false, turn)
 
 
-func lamp(spot: Vector3, reach: float, energy := 1.0, tint := PoiMaterials.WARM) -> void:
+## `by_day` is how much of its light it gives while the sun is up. More suits a room with few windows.
+## `seen` is how far off it still shines. Every lamp costs time on all of a place's meshes, so one
+## that only lights a small room goes out as soon as nobody is near enough to look in.
+func lamp(spot: Vector3, reach: float, energy := 1.0, tint := PoiMaterials.WARM, by_day := 0.25, seen := 60.0) -> void:
 	if wants & DRAW_DETAIL:
-		lamps.append({"at": at * spot, "reach": reach, "energy": energy, "tint": tint})
+		lamps.append({"at": at * spot, "reach": reach, "energy": energy, "tint": tint, "by_day": by_day, "seen": seen})
 
 
 func fire(spot: Vector3) -> void:

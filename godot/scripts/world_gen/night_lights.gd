@@ -112,7 +112,7 @@ func refresh() -> void:
 		if not detail.has_node(^"NightGlow"):
 			_dress(detail)
 		for lamp: OmniLight3D in detail.get_node(^"NightGlow").get_meta(&"lamps"):
-			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(0.25, 1.85, power) * share_at(id, lamp.global_position, lamp.get_index())
+			lamp.light_energy = float(lamp.get_meta(&"full")) * lerpf(float(lamp.get_meta(&"by_day", 0.25)), 1.85, power) * share_at(id, lamp.global_position, lamp.get_index())
 		var spots: PackedVector3Array = detail.get_meta(&"lamp_heads", PackedVector3Array())
 		for i in spots.size():
 			var head := detail.global_transform * spots[i]

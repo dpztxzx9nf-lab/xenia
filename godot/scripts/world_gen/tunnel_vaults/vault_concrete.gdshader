@@ -63,7 +63,7 @@ void fragment() {
 	surface(kind, spot, joints > 0.5 ? vec3(0.0, 0.0, 1.0) : n, length(VERTEX), here, stone, n);
 	if (joints > 0.5) {
 		float dirt = cloud(UV * 0.7) * 0.6 + cloud(UV * 3.1) * 0.4;
-		stone *= 0.84 + 0.26 * dirt;
+		stone *= 0.94 + 0.09 * dirt;
 		if (flat_n.y > 0.9) {
 			stone *= 1.0 - 0.45 * max(seam(UV.x, 3.0, 0.012), seam(UV.y - 1.5, 3.0, 0.012));
 		} else {
@@ -100,7 +100,7 @@ void fragment() {
 	// Corners are darker where little light bounces into them.
 	float corner = mix(0.72, 1.0, smoothstep(0.0, 0.9, here.y));
 	corner = flat_n.y > 0.9 ? 1.0 : corner;
-	vec3 lit = mix(vec3(0.16, 0.125, 0.08), vec3(0.33, 0.265, 0.175), mains);
+	vec3 lit = mix(vec3(0.16, 0.125, 0.08), vec3(0.35, 0.305, 0.235), mains);
 	lit += vec3(1.0, 0.90, 0.70) * hall * 1.14 + vec3(1.0, 0.46, 0.10) * amber * mix(3.0, 1.3, mains);
 	ALBEDO = stone * 0.4;
 	EMISSION = stone * lit * corner;

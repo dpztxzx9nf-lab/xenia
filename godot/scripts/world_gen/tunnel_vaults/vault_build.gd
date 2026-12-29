@@ -20,11 +20,12 @@ const RUST := Color("9A5A34")
 const FRAME := Color("7A8791")  # The posts of the gates, the racks and the hoops.
 const COPPER := Color("A8683E")
 const PANEL_GREEN := Color("8C9A88")
+const DRILL := Color("5F86A6")  # The face of the machine at the north end.
 const LAMP := Color("FFF1D6")
 const WARM := Color("FFCB82")
 
 const KINDS: Dictionary[Color, int] = {
-	LINING: Surface.Kind.AGED, PORTAL: Surface.Kind.FORMED, FLOOR: Surface.Kind.AGED,
+	FLOOR: Surface.Kind.AGED,  # The cast walls stay plain: a grain on them only looks like stains.
 	STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL, RUST: Surface.Kind.STEEL,
 	FRAME: Surface.Kind.STEEL, COPPER: Surface.Kind.STEEL, PANEL_GREEN: Surface.Kind.STEEL,
 }
@@ -325,17 +326,17 @@ func _cutter() -> void:
 	var z := -Sites.LONG
 	_block(Vector3(-4.4, 0, z), Vector3(4.4, 6.9, z + 1.7))
 	var middle := Vector3(0, Sites.RISE, z)
-	_tube(middle, middle + Vector3(0, 0, 1.1), 4.62, STEEL_DARK, 36)
+	_tube(middle, middle + Vector3(0, 0, 1.1), 4.62, STEEL, 36)
 	_tube(middle + Vector3(0, 0, 1.1), middle + Vector3(0, 0, 1.22), 4.3, HAZARD.darkened(0.12), 36)
-	_tube(middle + Vector3(0, 0, 1.22), middle + Vector3(0, 0, 1.28), 4.05, DARK, 36)
+	_tube(middle + Vector3(0, 0, 1.22), middle + Vector3(0, 0, 1.28), 4.05, DRILL, 36)
 	_tube(middle + Vector3(0, 0, 1.28), middle + Vector3(0, 0, 1.6), 1.35, STEEL, 24)
-	_tube(middle + Vector3(0, 0, 1.6), middle + Vector3(0, 0, 1.7), 0.7, HAZARD, 20)
+	_tube(middle + Vector3(0, 0, 1.6), middle + Vector3(0, 0, 1.7), 0.7, LINEN, 20)
 	for k in 8:
 		var way := Vector3(cos(TAU * k / 8.0 + 0.2), sin(TAU * k / 8.0 + 0.2), 0)
 		if way.y < -0.75:
 			continue
 		var turn := Basis(Vector3.BACK, atan2(way.y, way.x))
-		_box(middle + way * 2.55 + Vector3(0, 0, 1.36), Vector3(2.5, 0.5, 0.2), STEEL_DARK.lightened(0.08), turn)
+		_box(middle + way * 2.55 + Vector3(0, 0, 1.36), Vector3(2.5, 0.5, 0.2), HAZARD, turn)
 		for n in 3:
 			var at := middle + way * (1.75 + n * 0.8) + Vector3(0, 0, 1.44)
 			_tube(at, at + Vector3(0, 0, 0.12), 0.2, STEEL, 12)
@@ -462,6 +463,7 @@ func _fittings() -> void:
 			if kit:
 				_ledge()
 	_stand_in(Transform3D.IDENTITY)
+	_lived_in()
 
 
 # The steel edge of a map board and the two posts that carry it.
@@ -573,6 +575,296 @@ func _ledge() -> void:
 	for side: float in [-1.0, 1.0]:
 		_box(Vector3(side * (size.x * 0.5 - 0.06), size.y * 0.5 - 0.03, 0.12), Vector3(0.08, size.y - 0.06, 0.08), STEEL_DARK)
 	_box(Vector3(0, 0.24, 0.12), Vector3(size.x - 0.1, 0.05, 0.06), STEEL_DARK)
+
+
+# What the crew and the people who came through here left. It all stands at a wall between the
+# gates, clear of the painted lines and of whatever can be used, and nothing in it opens.
+func _lived_in() -> void:
+	for row: Array in [
+			[_bunk, Vector3(-4.32, 0, 18.4), 90.0, Vector3(2.16, 1.9, 0.98)],
+			[_waiting_bench, Vector3(4.28, 0, 19.75), -90.0, Vector3(1.9, 0.95, 0.72)],
+			[_workbench, Vector3(-4.3, 0, -18.6), 90.0, Vector3(3.5, 1.0, 0.86)],
+			[_notices, Vector3(4.42, 0, -8.35), -90.0, Vector3(1.24, 2.2, 0.32)],
+			[_waiting_bench, Vector3(-4.28, 0, 28.0), 90.0, Vector3(1.9, 0.95, 0.72)],
+			[_luggage_cart, Vector3(4.24, 0, 27.9), -90.0, Vector3(1.6, 1.3, 0.86)],
+			[_palm, Vector3(-3.7, 0, 29.9), 180.0, Vector3(0.62, 1.7, 0.66)],
+			[_palm, Vector3(3.7, 0, 29.9), 180.0, Vector3(0.62, 1.7, 0.66)],
+			[_reel, Vector3(-3.35, 0, -28.2), 0.0, Vector3(1.3, 1.24, 0.8)],
+			[_drill_parts, Vector3(3.2, 0, -28.2), 0.0, Vector3(1.7, 1.1, 0.8)],
+			[_barrier, Vector3(0, 0, -27.9), 0.0, Vector3(3.6, 1.0, 0.24)]]:
+		_stand_in(Sites.stood(row[1], row[2]))
+		var size: Vector3 = row[3]
+		_block(Vector3(-size.x * 0.5, 0, -0.45), Vector3(size.x * 0.5, size.y, size.z))
+		if kit:
+			(row[0] as Callable).call()
+	_stand_in(Transform3D.IDENTITY)
+
+
+const OAK := Color("B98350")
+const WALNUT := Color("7C5436")
+const CLOTH_RED := Color("C1503F")
+const CLOTH_BLUE := Color("3F6FA3")
+const CLOTH_GREEN := Color("6A8F55")
+const LINEN := Color("EDE6D6")
+const LEATHER := Color("935B36")
+
+
+# Two beds, one over the other, a ladder at the end and a blanket thrown back.
+func _bunk() -> void:
+	for x: float in [-1.03, 1.03]:
+		for z: float in [0.08, 0.92]:
+			_tube(Vector3(x, 0, z), Vector3(x, 1.86, z), 0.028, HAZARD, 10)
+			_tube(Vector3(x, 1.86, z), Vector3(x, 1.89, z), 0.036, DARK, 10)
+		for y: float in [0.42, 1.42, 1.72]:
+			_tube(Vector3(x, y, 0.08), Vector3(x, y, 0.92), 0.018, HAZARD, 8)
+	for level in 2:
+		var y := 0.36 + level * 1.0
+		for z: float in [0.08, 0.92]:
+			_box(Vector3(0, y, z), Vector3(2.06, 0.07, 0.03), HAZARD)
+		_box(Vector3(0, y + 0.02, 0.5), Vector3(2.0, 0.03, 0.82), FRAME)
+		kit.box(Vector3(0, y + 0.11, 0.5), Vector3(1.98, 0.15, 0.8), LINEN, Basis.IDENTITY, 0.04)
+		var tint := CLOTH_RED if level else CLOTH_BLUE
+		kit.box(Vector3(0.24, y + 0.125, 0.5), Vector3(1.46, 0.16, 0.85), tint, Basis.IDENTITY, 0.04)
+		_box(Vector3(-0.44, y + 0.21, 0.5), Vector3(0.22, 0.03, 0.85), LINEN)
+		for k in 2:
+			_box(Vector3(0.5 + k * 0.2, y + 0.127, 0.5), Vector3(0.07, 0.166, 0.856), LINEN)
+		kit.pillow(Vector3(-0.76, y + 0.24, 0.48), Vector3(0.36, 0.15, 0.58), LINEN)
+	for x: float in [0.62, 0.94]:
+		_tube(Vector3(x, 0.02, 1.0), Vector3(x, 1.7, 0.95), 0.016, STEEL_DARK, 8)
+	for k in 5:
+		_tube(Vector3(0.62, 0.3 + k * 0.29, 0.99 - k * 0.008), Vector3(0.94, 0.3 + k * 0.29, 0.99 - k * 0.008), 0.013, STEEL, 8)
+	# Boots under it, and a coat on the post.
+	for k in 2:
+		var x := -0.6 + k * 0.14
+		kit.box(Vector3(x, 0.05, 0.74), Vector3(0.1, 0.09, 0.27), LEATHER, Basis(Vector3.UP, 0.12 * k), 0.03)
+		kit.tube(Vector3(x, 0.08, 0.66), Vector3(x, 0.27, 0.655), 0.052, LEATHER, 10)
+
+
+# A slatted seat with a back, and the bags of whoever was waiting.
+func _waiting_bench() -> void:
+	for x: float in [-0.78, 0.0, 0.78]:
+		_box(Vector3(x, 0.21, 0.3), Vector3(0.06, 0.42, 0.42), STEEL_DARK)
+		_box(Vector3(x, 0.02, 0.32), Vector3(0.09, 0.04, 0.54), STEEL_DARK)
+		_box(Vector3(x, 0.68, 0.05), Vector3(0.05, 0.56, 0.06), STEEL_DARK, Basis(Vector3.RIGHT, -0.16))
+	for k in 5:
+		_box(Vector3(0, 0.44 + 0.006 * absf(k - 2.0), 0.13 + k * 0.095), Vector3(1.84, 0.04, 0.08), OAK if k % 2 == 0 else OAK.darkened(0.07))
+	for k in 4:
+		_box(Vector3(0, 0.6 + k * 0.1, 0.1 - k * 0.017), Vector3(1.84, 0.08, 0.03), OAK if k % 2 else OAK.darkened(0.07), Basis(Vector3.RIGHT, -0.16))
+	_suitcase(Vector3(0.5, 0.465, 0.3), 0.12, CLOTH_GREEN, Vector3(0.56, 0.36, 0.17))
+	# A duffel lying at the other end.
+	kit.pillow(Vector3(-0.52, 0.58, 0.32), Vector3(0.66, 0.26, 0.3), CLOTH_RED)
+	for x: float in [-0.68, -0.36]:
+		_box(Vector3(x, 0.585, 0.32), Vector3(0.035, 0.255, 0.306), LINEN)
+	for k in 6:
+		var a := PI * k / 6.0
+		var b := PI * (k + 1) / 6.0
+		_tube(Vector3(-0.52 - cos(a) * 0.16, 0.69 + sin(a) * 0.1, 0.4), Vector3(-0.52 - cos(b) * 0.16, 0.69 + sin(b) * 0.1, 0.4), 0.012, LINEN, 6)
+
+
+# A hard case standing on its long side, with corners, straps and a handle.
+func _suitcase(foot: Vector3, yaw: float, tint: Color, size: Vector3) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	kit.box(foot + Vector3.UP * size.y * 0.5, size, tint, turn, 0.03)
+	_box(foot + Vector3.UP * size.y * 0.5, Vector3(size.x + 0.006, size.y + 0.006, 0.016), tint.darkened(0.35), turn)
+	for x: float in [-0.28, 0.28]:
+		_box(foot + turn * Vector3(size.x * x, size.y * 0.5, 0), Vector3(0.035, size.y + 0.012, size.z + 0.012), LEATHER, turn)
+		_box(foot + turn * Vector3(size.x * x, size.y * 0.72, size.z * 0.5 + 0.008), Vector3(0.05, 0.035, 0.01), HAZARD, turn)
+	_box(foot + turn * Vector3(0, size.y + 0.05, 0), Vector3(0.16, 0.02, 0.028), LEATHER, turn)
+	for x: float in [-0.07, 0.07]:
+		_box(foot + turn * Vector3(x, size.y + 0.025, 0), Vector3(0.018, 0.05, 0.024), LEATHER, turn)
+
+
+# Where the crew mended things: a long bench with a vice, their tools on the wall over it, hard
+# hats, and crates at the end.
+func _workbench() -> void:
+	for x: float in [-1.62, -0.3, 1.0]:
+		for z: float in [0.12, 0.72]:
+			_box(Vector3(x, 0.42, z), Vector3(0.08, 0.84, 0.08), STEEL_DARK)
+	_box(Vector3(-0.31, 0.2, 0.42), Vector3(2.7, 0.04, 0.64), FRAME)
+	for k in 4:
+		_box(Vector3(-0.31, 0.87, 0.12 + k * 0.2), Vector3(2.78, 0.06, 0.19), OAK if k % 2 == 0 else OAK.darkened(0.08))
+	# The board: it leans with the wall, and every tool has its place on it.
+	_box(Vector3(-0.31, 1.52, -0.2), Vector3(2.5, 0.9, 0.04), CLOTH_BLUE)
+	for y: float in [1.07, 1.97]:
+		_box(Vector3(-0.31, y, -0.19), Vector3(2.56, 0.05, 0.06), OAK)
+	for x: float in [-1.4, 0.78]:
+		_box(Vector3(x, 0.98, -0.2), Vector3(0.06, 0.3, 0.05), OAK)
+	for k in 4:  # Spanners, from the largest.
+		var x := -1.4 + k * 0.17
+		var tall := 0.5 - k * 0.07
+		_box(Vector3(x, 1.8 - tall * 0.5, -0.165), Vector3(0.034, tall, 0.014), STEEL)
+		_tube(Vector3(x, 1.8, -0.172), Vector3(x, 1.8, -0.155), 0.042, STEEL, 6)
+		_tube(Vector3(x, 1.8 - tall, -0.172), Vector3(x, 1.8 - tall, -0.155), 0.036, STEEL, 10)
+	for k in 2:  # Hammers.
+		var x := -0.62 + k * 0.24
+		_tube(Vector3(x, 1.36, -0.15), Vector3(x, 1.76, -0.15), 0.014, OAK, 8)
+		_tube(Vector3(x - 0.08, 1.77, -0.15), Vector3(x + 0.07, 1.77, -0.15), 0.028, STEEL_DARK, 10)
+	# A saw.
+	_box(Vector3(0.16, 1.66, -0.165), Vector3(0.52, 0.11, 0.008), STEEL, Basis(Vector3.BACK, -0.05))
+	kit.box(Vector3(-0.16, 1.66, -0.16), Vector3(0.12, 0.17, 0.03), WALNUT, Basis.IDENTITY, 0.012)
+	for k in 5:  # Screwdrivers.
+		var x := 0.54 + k * 0.075
+		_tube(Vector3(x, 1.68, -0.15), Vector3(x, 1.8, -0.15), 0.017, [CLOTH_RED, HAZARD][k % 2], 8)
+		_tube(Vector3(x, 1.5 + 0.02 * k, -0.15), Vector3(x, 1.68, -0.15), 0.006, STEEL, 6)
+	for k in 3:  # Hard hats on pegs.
+		var at := Vector3(-0.55 + k * 0.42, 1.24, -0.06)
+		var tint: Color = [HAZARD, LINEN, HAZARD][k]
+		for n in 4:
+			var a := PI * 0.5 * n / 4.0
+			var b := PI * 0.5 * (n + 1) / 4.0
+			kit.tube(at + Vector3(0, sin(a) * 0.12, 0), at + Vector3(0, sin(b) * 0.12, 0), 0.115 * cos(a), tint, 14, maxf(0.115 * cos(b), 0.004))
+		_tube(at - Vector3(0, 0.008, 0), at + Vector3(0, 0.008, 0), 0.14, tint, 16)
+		_box(at + Vector3(0, 0.06, 0), Vector3(0.03, 0.13, 0.225), tint.darkened(0.12))
+	# On the bench: a vice, a pump half apart, a flask and mugs.
+	kit.box(Vector3(-1.4, 0.96, 0.6), Vector3(0.18, 0.12, 0.2), CLOTH_BLUE.darkened(0.2), Basis.IDENTITY, 0.02)
+	for z: float in [0.56, 0.69]:
+		_box(Vector3(-1.4, 1.06, z), Vector3(0.2, 0.1, 0.035), STEEL)
+	_tube(Vector3(-1.4, 1.0, 0.68), Vector3(-1.4, 1.0, 0.84), 0.016, STEEL, 8)
+	_tube(Vector3(-1.5, 1.0, 0.82), Vector3(-1.3, 1.0, 0.82), 0.009, STEEL, 6)
+	_tube(Vector3(-0.75, 1.0, 0.4), Vector3(-0.4, 1.0, 0.4), 0.1, CLOTH_GREEN, 18)
+	for x: float in [-0.77, -0.38]:
+		_tube(Vector3(x - 0.015, 1.0, 0.4), Vector3(x + 0.015, 1.0, 0.4), 0.125, STEEL, 18)
+	_tube(Vector3(-0.58, 1.08, 0.4), Vector3(-0.58, 1.2, 0.4), 0.045, CLOTH_GREEN, 12)
+	_tube(Vector3(-0.58, 1.2, 0.4), Vector3(-0.58, 1.22, 0.4), 0.07, STEEL, 12)
+	for k in 4:
+		_tube(Vector3(-0.2 + k * 0.07, 0.9, 0.62 - 0.03 * (k % 2)), Vector3(-0.2 + k * 0.07, 0.92, 0.62 - 0.03 * (k % 2)), 0.022, STEEL, 6)
+	_tube(Vector3(0.36, 0.9, 0.3), Vector3(0.36, 1.14, 0.3), 0.05, CLOTH_GREEN, 14)
+	kit.tube(Vector3(0.36, 1.14, 0.3), Vector3(0.36, 1.21, 0.3), 0.045, STEEL, 14, 0.036)
+	for k in 2:
+		_tube(Vector3(0.54 + k * 0.14, 0.9, 0.42 - k * 0.12), Vector3(0.54 + k * 0.14, 0.99, 0.42 - k * 0.12), 0.04, [LINEN, CLOTH_RED][k], 12)
+		_tube(Vector3(0.54 + k * 0.14, 0.985, 0.42 - k * 0.12), Vector3(0.54 + k * 0.14, 0.992, 0.42 - k * 0.12), 0.033, WALNUT.darkened(0.4), 12)
+	_box(Vector3(0.86, 0.905, 0.5), Vector3(0.3, 0.008, 0.4), CLOTH_BLUE.lightened(0.35), Basis(Vector3.UP, 0.2))
+	# A stool pushed under it.
+	_tube(Vector3(0.3, 0.5, 0.66), Vector3(0.3, 0.55, 0.66), 0.17, CLOTH_RED, 16)
+	for k in 4:
+		var way := Vector3(cos(PI * 0.25 + PI * 0.5 * k), 0, sin(PI * 0.25 + PI * 0.5 * k))
+		_tube(Vector3(0.3, 0.5, 0.66) + way * 0.1, Vector3(0.3, 0, 0.66) + way * 0.17, 0.013, STEEL_DARK, 7)
+	# Crates.
+	_crate(Vector3(1.4, 0, 0.42), Vector3(0.64, 0.5, 0.62), 0.05, OAK)
+	_crate(Vector3(1.42, 0.5, 0.4), Vector3(0.5, 0.36, 0.5), -0.16, CLOTH_GREEN)
+
+
+func _crate(foot: Vector3, size: Vector3, yaw: float, tint: Color) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var mid := foot + Vector3.UP * size.y * 0.5
+	_box(mid, size - Vector3.ONE * 0.05, tint.darkened(0.45), turn)
+	var rows := maxi(roundi(size.y / 0.15), 2)
+	for k in rows:
+		var y := size.y * ((k + 0.5) / rows - 0.5)
+		for way: float in [-1.0, 1.0]:
+			_box(mid + turn * Vector3(0, y, way * (size.z * 0.5 - 0.012)), Vector3(size.x, size.y / rows - 0.014, 0.024), tint.darkened(0.06 * (k % 2)), turn)
+			_box(mid + turn * Vector3(way * (size.x * 0.5 - 0.012), y, 0), Vector3(0.024, size.y / rows - 0.014, size.z - 0.04), tint.darkened(0.06 * ((k + 1) % 2)), turn)
+	for x: float in [-1.0, 1.0]:
+		_box(mid + turn * Vector3(x * (size.x * 0.5 - 0.04), 0, size.z * 0.5 + 0.008), Vector3(0.075, size.y, 0.022), tint.lightened(0.08), turn)
+	for k in 4:
+		_box(mid + turn * Vector3(0, size.y * 0.5 - 0.01, size.z * ((k + 0.5) / 4.0 - 0.5)), Vector3(size.x + 0.02, 0.024, size.z * 0.25 - 0.012), tint.lightened(0.05 * (k % 2)), turn)
+
+
+# Notes on a cork board, and a bin under it.
+func _notices() -> void:
+	_box(Vector3(0, 1.62, 0.1), Vector3(1.2, 0.9, 0.05), WALNUT)
+	_box(Vector3(0, 1.62, 0.12), Vector3(1.1, 0.8, 0.04), Color("CDA06B"))
+	for x: float in [-0.5, 0.5]:
+		_box(Vector3(x, 0.6, 0.09), Vector3(0.06, 1.2, 0.05), WALNUT)
+	var papers: Array[Color] = [LINEN, HAZARD.lightened(0.35), LINEN, CLOTH_BLUE.lightened(0.45), CLOTH_RED.lightened(0.4), LINEN, LINEN, CLOTH_GREEN.lightened(0.4)]
+	for k in 8:
+		var at := Vector3(-0.4 + (k % 4) * 0.265, 1.81 - 0.38 * (k / 4), 0.143)
+		var turn := Basis(Vector3.BACK, 0.07 * (k * 3 % 5 - 2))
+		_box(at, Vector3(0.2 + 0.02 * (k % 3), 0.28 - 0.03 * (k % 2), 0.006), papers[k], turn)
+		for n in 3:
+			_box(at + turn * Vector3(-0.01, 0.05 - n * 0.045, 0.005), Vector3(0.14 - 0.03 * (n % 2), 0.012, 0.004), DARK.lightened(0.25), turn)
+		_tube(at + Vector3(0, 0.11, 0), at + Vector3(0, 0.11, 0.02), 0.012, CLOTH_RED, 7)
+	kit.tube(Vector3(0, 0, 0.12), Vector3(0, 0.6, 0.12), 0.17, CLOTH_GREEN.darkened(0.15), 18, 0.2)
+	_tube(Vector3(0, 0.6, 0.12), Vector3(0, 0.63, 0.12), 0.215, STEEL, 18)
+	_tube(Vector3(0, 0.63, 0.12), Vector3(0, 0.635, 0.12), 0.185, DARK, 18)
+	for y: float in [0.2, 0.42]:
+		_tube(Vector3(0, y, 0.12), Vector3(0, y + 0.025, 0.12), 0.196, STEEL, 18)
+
+
+# A porter's cart with more bags than one person could carry.
+func _luggage_cart() -> void:
+	_box(Vector3(0, 0.22, 0.42), Vector3(1.5, 0.05, 0.76), CLOTH_RED)
+	_box(Vector3(0, 0.22, 0.42), Vector3(1.54, 0.03, 0.8), HAZARD)
+	for x: float in [-0.6, 0.6]:
+		for z: float in [0.12, 0.72]:
+			_tube(Vector3(x, 0.09, z - 0.025), Vector3(x, 0.09, z + 0.025), 0.09, DARK, 16)
+			_tube(Vector3(x, 0.09, z - 0.03), Vector3(x, 0.09, z + 0.03), 0.04, STEEL, 10)
+			_box(Vector3(x, 0.16, z), Vector3(0.05, 0.1, 0.07), STEEL_DARK)
+	for z: float in [0.12, 0.72]:
+		_tube(Vector3(-0.73, 0.2, z), Vector3(-0.73, 1.2, z), 0.02, HAZARD, 9)
+	for y: float in [0.6, 1.2]:
+		_tube(Vector3(-0.73, y, 0.12), Vector3(-0.73, y, 0.72), 0.02, HAZARD, 9)
+	_suitcase(Vector3(-0.34, 0.245, 0.24), 0.0, CLOTH_BLUE, Vector3(0.62, 0.44, 0.2))
+	_suitcase(Vector3(-0.32, 0.245, 0.54), 0.06, LEATHER, Vector3(0.58, 0.4, 0.2))
+	# A trunk, a case lying on it, and a round hat box.
+	kit.box(Vector3(0.38, 0.42, 0.42), Vector3(0.62, 0.36, 0.5), CLOTH_GREEN, Basis.IDENTITY, 0.02)
+	for x: float in [0.1, 0.38, 0.66]:
+		_box(Vector3(x, 0.42, 0.42), Vector3(0.04, 0.372, 0.512), OAK)
+	_box(Vector3(0.38, 0.5, 0.42), Vector3(0.632, 0.03, 0.512), HAZARD)
+	_tube(Vector3(0.38, 0.605, 0.42), Vector3(0.38, 0.82, 0.42), 0.21, LINEN, 20)
+	_tube(Vector3(0.38, 0.78, 0.42), Vector3(0.38, 0.84, 0.42), 0.22, CLOTH_RED, 20)
+	kit.pillow(Vector3(-0.32, 0.77, 0.4), Vector3(0.58, 0.22, 0.32), HAZARD.darkened(0.08))
+
+
+func _palm() -> void:
+	kit.tube(Vector3(0, 0, 0.34), Vector3(0, 0.44, 0.34), 0.2, CLOTH_BLUE, 18, 0.27)
+	_tube(Vector3(0, 0.44, 0.34), Vector3(0, 0.5, 0.34), 0.29, CLOTH_BLUE.lightened(0.12), 18)
+	_tube(Vector3(0, 0.5, 0.34), Vector3(0, 0.505, 0.34), 0.25, WALNUT.darkened(0.4), 18)
+	for k in 11:
+		var a := TAU * k / 11.0 + 0.2
+		var out := Vector3(cos(a), 0, sin(a))
+		var across := Vector3(-sin(a), 0, cos(a))
+		var high := 1.62 - 0.17 * (k % 3)
+		var reach := 0.8 if out.z > -0.2 else 0.4
+		var line: Array[Vector3] = [Vector3(0, 0.5, 0.34), Vector3(0, high * 0.8, 0.34) + out * 0.13 * reach, Vector3(0, high, 0.34) + out * 0.36 * reach, Vector3(0, high - 0.24, 0.34) + out * 0.62 * reach]
+		var wide: Array[float] = [0.012, 0.075, 0.07, 0.004]
+		var tint := Color("5E9A4C").darkened(0.12 * (k % 3))
+		for n in 3:
+			for way: float in [-1.0, 1.0]:
+				kit.quad(line[n] - across * wide[n], line[n] + across * wide[n], line[n + 1] + across * wide[n + 1], line[n + 1] - across * wide[n + 1], (Vector3.UP + out * 0.4) * way, tint if way > 0.0 else tint.darkened(0.2))
+
+
+# A drum of cable, stood on its rims, with the end hanging loose.
+func _reel() -> void:
+	for z: float in [0.12, 0.7]:
+		kit.tube(Vector3(0, 0.6, z - 0.03), Vector3(0, 0.6, z + 0.03), 0.6, OAK, 28)
+		_tube(Vector3(0, 0.6, z - 0.036), Vector3(0, 0.6, z + 0.036), 0.09, STEEL_DARK, 12)
+	for k in 6:
+		_tube(Vector3(0, 0.6, 0.165 + k * 0.088), Vector3(0, 0.6, 0.165 + (k + 0.96) * 0.088), 0.44 - 0.01 * (k % 2), CLOTH_BLUE.darkened(0.25) if k % 2 else CLOTH_BLUE.darkened(0.35), 22)
+	for k in 3:
+		_box(Vector3(0, 0.6, 0.735), Vector3(1.12, 0.1, 0.012), OAK.darkened(0.14), Basis(Vector3.BACK, PI * k / 3.0))
+	for way: float in [-1.0, 1.0]:
+		_box(Vector3(way * 0.36, 0.06, 0.42), Vector3(0.14, 0.12, 0.7), WALNUT, Basis(Vector3.BACK, way * 0.4))
+
+
+# New teeth for the drill, in their crate, and a lamp on a stand turned to its face.
+func _drill_parts() -> void:
+	_crate(Vector3(-0.3, 0, 0.4), Vector3(0.9, 0.44, 0.7), 0.04, OAK)
+	for k in 3:
+		var at := Vector3(-0.58 + k * 0.28, 0.45, 0.4 + 0.08 * (k % 2))
+		_tube(at, at + Vector3.UP * 0.1, 0.12, STEEL, 14)
+		kit.tube(at + Vector3.UP * 0.1, at + Vector3.UP * 0.26, 0.09, HAZARD, 14, 0.015)
+	for k in 3:
+		var way := Vector3(cos(TAU * k / 3.0 + 0.5), 0, sin(TAU * k / 3.0 + 0.5))
+		_tube(Vector3(0.52, 0.55, 0.42), Vector3(0.52, 0.0, 0.42) + way * 0.28, 0.013, HAZARD, 7)
+	_tube(Vector3(0.52, 0.5, 0.42), Vector3(0.52, 1.42, 0.42), 0.016, STEEL_DARK, 8)
+	_box(Vector3(0.52, 1.5, 0.4), Vector3(0.42, 0.28, 0.12), HAZARD)
+	_box(Vector3(0.52, 1.5, 0.34), Vector3(0.38, 0.24, 0.04), STEEL_DARK)
+	_lamp(Vector3(0.52, 1.5, 0.315), Vector3(0.34, 0.2, 0.02))
+
+
+# Striped boards across the front of the drill.
+func _barrier() -> void:
+	for x: float in [-1.6, 0.0, 1.6]:
+		_box(Vector3(x, 0.5, 0.05), Vector3(0.07, 1.0, 0.07), STEEL_DARK)
+		_box(Vector3(x, 0.03, 0.05), Vector3(0.1, 0.06, 0.5), STEEL_DARK)
+	for y: float in [0.5, 0.88]:
+		_box(Vector3(0, y, 0.1), Vector3(3.6, 0.2, 0.03), LINEN)
+		for k in 9:
+			_box(Vector3(-1.6 + k * 0.4, y, 0.117), Vector3(0.14, 0.2, 0.012), CLOTH_RED)
+	for x: float in [-1.6, 1.6]:
+		_tube(Vector3(x, 1.0, 0.05), Vector3(x, 1.03, 0.05), 0.06, DARK, 12)
+		_lamp(Vector3(x, 1.08, 0.05), Vector3(0.09, 0.1, 0.09), Color("FFA62E"))
 
 
 func _collar(a: float, b: float, radius: float, wide: float, z: float, deep: float, tint: Color) -> void:

@@ -215,6 +215,10 @@ static func _fill(b: PoiBuilder, hole: Dictionary, trim: Color, made := PoiBuild
 			b.box(Vector3(r.end.x - 0.14, r.position.y + r.size.y * 0.46, -0.11), Vector3(0.07, 0.18, 0.09), P.MUSTARD)
 			b.use(was)
 			_seal(b, r, hole["seal"])
+	elif kind == &"ajar":
+		# Nothing live. It is noted all the same, so that the panes after it keep their numbers.
+		_surround(b, r, trim, false, made)
+		b.opening(&"ajar", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"])
 	elif kind == &"doorway":
 		_surround(b, r, trim, false, made)
 		b.opening(&"door", Vector3(mid.x, r.position.y, -0.15), r.size, hole["tint"])

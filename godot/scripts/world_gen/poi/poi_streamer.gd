@@ -335,9 +335,10 @@ static func _make_tier(b: PoiBuilder, part: int, dense := false) -> Node3D:
 			light.omni_range = lamp["reach"]
 			light.light_energy = lamp["energy"]
 			light.light_color = lamp["tint"]
+			light.set_meta(&"by_day", lamp["by_day"])
 			light.distance_fade_enabled = true
-			light.distance_fade_begin = 60.0
-			light.distance_fade_length = 20.0
+			light.distance_fade_begin = lamp["seen"]
+			light.distance_fade_length = lamp["seen"] / 3.0
 			node.add_child(light)
 		for spot in b.fires:
 			var fire := Fire.new()

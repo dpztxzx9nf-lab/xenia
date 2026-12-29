@@ -164,7 +164,7 @@ func _check_places() -> void:
 			if row["kind"] == &"sealed":
 				counts[row["seal"]] += 1
 				_check_seal(id, built, row)
-			else:
+			elif row["kind"] != &"ajar":
 				counts[row["kind"]] += 1
 		seen[id] = counts
 	for id: StringName in [&"main_street", &"airfield", &"kelp_bay_port", &"timber_lodge", &"fire_lookout"]:

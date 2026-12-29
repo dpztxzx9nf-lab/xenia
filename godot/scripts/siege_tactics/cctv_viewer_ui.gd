@@ -295,7 +295,12 @@ func _build() -> void:
 	_none = _label(screen, Rect2(0, SHOWN.y * 0.5 - 20, SHOWN.x, 40), 28, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_none.text = "NO CAMERAS PLACED"
 	_keys = _label(_pad, Rect2(-SHOWN.x * 0.5, SHOWN.y * 0.5 + 14, SHOWN.x, 34), 19, MUTED, HORIZONTAL_ALIGNMENT_CENTER)
-	_keys.text = "LB / RB  Camera      L STICK  Pan / Tilt      B  Put away" if not Input.get_connected_joypads().is_empty() else "Q / E  Camera      W A S D  Pan / Tilt      C  Put away"
+	_name_keys()
+	Controller.hand_changed.connect(_name_keys)
+
+
+func _name_keys() -> void:
+	_keys.text = "LB / RB  Camera      L STICK  Pan / Tilt      B  Put away" if Controller.in_hand() else "Q / E  Camera      W A S D  Pan / Tilt      C  Put away"
 
 
 func _corners(screen: Control) -> void:

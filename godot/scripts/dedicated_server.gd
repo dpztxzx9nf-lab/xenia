@@ -797,15 +797,19 @@ func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
 		words["at"] = WorldNet.pack_vec3(by["body"].global_position)
 	_link.send_to(rec["peer"], words, true)
 	if float(rec["health"]) <= 0.0:
-		rec["downed"] = true
-		rec["down_left"] = WorldNet.DOWNED_RESPAWN
-		rec["body"].set_meta("downed", true)
-		_leave_buggy(int(rec["id"]))
-		_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
-		if by.is_empty():
-			_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
-		else:
-			_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor"), "by": by.get("name", "Survivor")})
+		_put_down(rec, by)
+
+
+func _put_down(rec: Dictionary, by: Dictionary = {}) -> void:
+	rec["downed"] = true
+	rec["down_left"] = WorldNet.DOWNED_RESPAWN
+	rec["body"].set_meta("downed", true)
+	_leave_buggy(int(rec["id"]))
+	_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
+	if by.is_empty():
+		_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
+	else:
+		_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor"), "by": by.get("name", "Survivor")})
 
 
 ## The guns of a base hit a zombie. Nobody gets the credit.
@@ -879,6 +883,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_roadkill(rec, data)
 		"mend":
 			Mends.count(rec, data, Time.get_ticks_msec() / 1000.0)
+			if float(rec["health"]) <= 0.0 and not rec.get("downed", false):
+				_put_down(rec)
 		"supply", "refill":
 			_handle_supply(rec)
 		"ow_mark":

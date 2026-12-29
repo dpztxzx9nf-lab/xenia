@@ -64,7 +64,7 @@ func open_for(who: Node) -> bool:
 	if player.get("overlay_locked") != null:
 		player.overlay_locked = true
 	_refresh()
-	if _studio.visible and not Input.get_connected_joypads().is_empty():
+	if _studio.visible and Controller.in_hand():
 		_studio.grab_focus()
 	return true
 

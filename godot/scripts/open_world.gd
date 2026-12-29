@@ -2630,7 +2630,7 @@ func _follow_health(amount: float, down: bool, told: Dictionary) -> void:
 	elif amount > 0.0 and amount < player.health - 0.5:
 		player.take_damage(player.health - amount)
 	else:
-		player.health = amount
+		player.health = maxf(amount, 0.0)
 
 
 func _on_dedicated_snapshot(data: Dictionary) -> void:
@@ -2965,7 +2965,7 @@ func _downed_near() -> int:
 
 
 func _key_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("interact", Settings.values)
 	return Settings.binding_label("interact", Settings.values)
 

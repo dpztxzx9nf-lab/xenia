@@ -361,7 +361,7 @@ func has_choice() -> bool:
 
 
 static func _key_of(action: String) -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return "Left" if action == "move_left" else "Right"
 	return Settings.binding_label(action, Settings.values)
 

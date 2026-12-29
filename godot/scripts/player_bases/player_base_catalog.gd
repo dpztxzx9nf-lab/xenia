@@ -63,11 +63,11 @@ const SPECS := {
 	"vault": {
 		"short": "Vault",
 		"title": "STORAGE VAULT",
-		"blurb": "Persistent stash for cash and scrap.",
+		"blurb": "Keeps cash and scrap at your base, so it is not on you when you die.",
 		"bay": true,
 		"cash": [90, 150, 230],
 		"scrap": [22, 34, 50],
-		"room": [400, 900, 1800],
+		"room": [800, 2000, 5000],
 	},
 	"garage": {
 		"short": "Garage",

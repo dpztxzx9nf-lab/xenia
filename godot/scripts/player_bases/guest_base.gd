@@ -88,9 +88,9 @@ func toggle_power() -> void:
 
 
 func use_vault() -> void:
-	var cash := clampi(vault_room() - stash_cash, 0, mini(host.VAULT_STEP, int(trade.cash)))
-	var scrap := clampi(vault_room() - stash_scrap, 0, mini(host.VAULT_STEP, int(trade.scrap)))
-	if cash + scrap > 0 and _pay(cash, scrap):
+	var cash := clampi(vault_room() - stash_cash, 0, int(trade.cash))
+	var scrap := clampi(vault_room() - stash_scrap, 0, int(trade.scrap))
+	if cash + scrap > 0 and trade.hand_over(cash, scrap):
 		host.ask(peer, "put", {"cash": cash, "scrap": scrap}, cash, scrap)
 
 

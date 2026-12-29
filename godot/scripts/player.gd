@@ -60,6 +60,8 @@ signal hit_damage(amount: float, tint: Color)
 signal hurt_from(at: Vector3, amount: float)
 ## Every hit taken. `stopped` is one that armor or a shield took whole. hurt_from follows, if known.
 signal hurt(amount: float, stopped: bool)
+## A gun picked up in the open world, and how good it is.
+signal found_weapon(kind: String, tier: int)
 
 var flat_ground := false
 var match_hit: Callable
@@ -623,16 +625,20 @@ func add_ammo(mags := 2) -> Dictionary:
 	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
 
 
-## A weapon off the ground, loaded, with at least the spare rounds it starts with.
+## A weapon off the ground, loaded, with at least the spare rounds it starts with. Of two of the
+## same kind the better one is kept.
 func take_weapon(kind: String, tier := -1) -> void:
 	kind = Weapons.resolve(kind)
 	if tier >= 0:
-		set_loot_rarity(kind, tier)
+		set_loot_rarity(kind, maxi(tier, loot_rarity_of(kind)) if kind in owned_weapons else tier)
 	_ensure_ammo(kind)
 	var bag: Dictionary = _ammo[kind]
 	bag["mag"] = mag_capacity(kind)
 	bag["reserve"] = maxi(int(bag["reserve"]), int(Weapons.spec(kind)["reserve"]))
 	equip_weapon(kind)
+	if collect_weapons:
+		DevMode.remember_tier(kind, loot_rarity_of(kind))
+		found_weapon.emit(kind, loot_rarity_of(kind))
 
 
 ## Never wakes up with nothing to shoot: a full magazine and the spare rounds it starts with.
@@ -866,6 +872,8 @@ func set_loot_rarity(kind: String, tier: int) -> void:
 	if kind == "":
 		return
 	loot_rarity[kind] = LootRarity.clamp_tier(tier)
+	if collect_weapons:
+		DevMode.remember_tier(kind, loot_rarity[kind])
 
 
 func loot_damage_scale() -> float:

@@ -205,7 +205,7 @@ func storm() -> float:
 
 func scrap() -> int:
 	var purse := _purse()
-	return int(purse.scrap) if purse else 0
+	return purse.within_reach().y if purse else 0
 
 
 func tier_of(i: int, kind: StringName) -> int:

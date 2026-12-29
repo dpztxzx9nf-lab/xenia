@@ -247,7 +247,7 @@ func _downed_near(at: Vector3) -> int:
 
 func _scrap() -> int:
 	var trade: Variant = _world.get("trading") if _world else null
-	return int(trade.scrap) if trade != null else 0
+	return trade.within_reach().y if trade != null else 0
 
 
 func _pay() -> bool:

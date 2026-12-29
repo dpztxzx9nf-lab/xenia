@@ -161,7 +161,7 @@ func _plug(panel: BreachPanel, pad: StringName, at: Vector3) -> void:
 func _on_opened(panel: BreachPanel) -> void:
 	var at := panel.aim_center()
 	WorldStimuli.crash(at, NOISE, panel)
-	WorldSfx.play_3d("impact_steel", at, -2.0, 80.0, 12.0)
+	WorldSfx.play_3d("wall_slam", at, 0.0, 80.0, 12.0)
 	_rubble(panel, at)
 	_dust(at)
 

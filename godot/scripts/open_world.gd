@@ -270,7 +270,6 @@ func _ready() -> void:
 	player.camera_rig.yaw = _arrival_yaw()
 	player.look_yaw = player.camera_rig.yaw
 	_build_prompt()
-	player._audio.ready_world()
 	var ambience := Ambience.new()
 	ambience.setup(zone, player)
 	add_child(ambience)
@@ -2953,7 +2952,7 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	buggies[vehicle].feel_body(speed)
 	body.show_hit(Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)
 	WorldSfx.play_impact("flesh", body.global_position)
-	WorldSfx.play_3d("impact_steel", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
+	WorldSfx.play_3d("heavy_thud", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
 	if player and _riding():
 		player._mark_hit(Zombie.Zone.BODY, float(blow["damage"]), body.global_position + Vector3.UP * 1.2, body)
 	if Net.using_dedicated:

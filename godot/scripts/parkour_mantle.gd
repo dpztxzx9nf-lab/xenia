@@ -6,6 +6,7 @@ extends Node
 ##   vault   over something waist-high, at the speed they came with, down on the far side
 ##   mantle  a grab and a hoist up the face, then a step up onto the top
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const VAULT_MIN := 0.55
 const VAULT_MAX := 1.25
 const MANTLE_MAX := 2.25
@@ -27,7 +28,8 @@ const ARMS_UP := 0.95  # The feet under the top with the arms straight down on i
 const HANG := 1.75  # And with the arms straight up to it. A higher edge is jumped for first.
 const EXIT_LEAST := 3.2
 const MOVED_BY_OTHERS := 0.05
-const RATE := 22050
+## A palm slapping down with cloth behind it, cloth alone, or one quick hand.
+const SOUNDS := {"grab": "grab_ledge", "rustle": "haul_up", "plant": "grab_ledge"}
 
 var body: CharacterBody3D
 var active := false
@@ -52,7 +54,6 @@ var _exit := 0.0
 var _phase := 0
 var _put_at := Vector3.ZERO
 var _voice: AudioStreamPlayer3D
-static var _waves: Dictionary = {}
 
 
 func setup(player: CharacterBody3D) -> void:
@@ -61,9 +62,8 @@ func setup(player: CharacterBody3D) -> void:
 	process_priority = 85  # The hands go on after mockup_human.gd has posed the body.
 	if WorldSfx.silent:
 		return
-	if _waves.is_empty():
-		for kind: String in ["grab", "rustle", "plant"]:
-			_waves[kind] = make_wave(kind)
+	for kind: String in SOUNDS:
+		Box.takes(SOUNDS[kind])
 	_voice = AudioStreamPlayer3D.new()
 	_voice.bus = WorldSfx.effects_bus()
 	_voice.volume_db = -5.0
@@ -382,35 +382,6 @@ func ledge() -> Dictionary:
 func _play(kind: String) -> void:
 	if _voice == null:
 		return
-	_voice.stream = _waves[kind]
+	_voice.stream = Box.take(SOUNDS[kind])
 	_voice.pitch_scale = randf_range(0.94, 1.06)
 	_voice.play()
-
-
-## "grab" is a palm slapping down with cloth behind it, "rustle" cloth alone, "plant" one quick hand.
-static func make_wave(kind: String) -> AudioStreamWAV:
-	var seconds: float = {"grab": 0.30, "rustle": 0.26, "plant": 0.20}[kind]
-	var slap: float = {"grab": 0.62, "rustle": 0.0, "plant": 0.5}[kind]
-	var count := int(RATE * seconds)
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 31 + kind.length()
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	var soft := 0.0
-	var low := 0.0
-	for i in count:
-		var t := float(i) / RATE
-		var part := t / seconds
-		var hiss := dice.randf_range(-1.0, 1.0)
-		soft = lerpf(hiss, soft, 0.55)
-		low = lerpf(hiss, low, 0.93)
-		# Folds of cloth catch and let go a few times, unevenly.
-		var folds := 0.45 + 0.55 * absf(sin(TAU * (7.0 * t + 9.0 * t * t)))
-		var value := soft * 0.34 * folds * sin(sqrt(part) * PI)
-		value += (low * 2.4 + sin(TAU * 96.0 * t) * 0.6) * slap * exp(-t * 46.0)
-		bytes.encode_s16(i * 2, int(clampf(value, -1.0, 1.0) * 30000.0))
-	var made := AudioStreamWAV.new()
-	made.format = AudioStreamWAV.FORMAT_16_BITS
-	made.mix_rate = RATE
-	made.data = bytes
-	return made

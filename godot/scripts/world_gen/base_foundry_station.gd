@@ -4,6 +4,7 @@ extends Node3D
 ## than the last one. While it runs the embers glow, the light flickers, the press goes up and down
 ## and sparks and smoke come off it. base_foundry.gd says when; this is only the look and the roar.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const Tier := PoiBuilder.Tier
@@ -75,7 +76,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	if _roar == null:
-		_roar = _make_roar()
+		_roar = Box.loop("furnace_loop")
 	_voice = AudioStreamPlayer3D.new()
 	_voice.stream = _roar
 	_voice.bus = WorldSfx.effects_bus()
@@ -508,27 +509,3 @@ func _draw_smelter(b: PoiBuilder) -> void:
 	for x: float in [0.36, 1.1]:
 		b.box(Vector3(x, 0.07, 0.82), Vector3(0.1, 0.14, 0.24), P.BRICK_DARK)
 	b.turned([Vector2(0, 0), Vector2(0.17, 0), Vector2(0.24, 0.36), Vector2(0.19, 0.36), Vector2(0.17, 0.28), Vector2(0, 0.28)], 14, [P.CHARCOAL, P.STEEL_DARK, P.STEEL, P.CHARCOAL, P.CHARCOAL], Vector3(0.02, 0, 0.82))
-
-
-## Two seconds of fire under a blower that joins up with itself: every tone fits whole turns into it.
-static func _make_roar() -> AudioStreamWAV:
-	var rate := 11025
-	var samples := rate * 2
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	var tones: Array[Vector3] = []  # Hertz, how loud, and where it starts.
-	for k in 9:
-		tones.append(Vector3([41.0, 58.5, 83.0, 117.5, 151.0, 203.5, 268.0, 341.5, 455.0][k], 0.26 / (1.0 + k * 0.34), k * 1.7))
-	for i in samples:
-		var t := float(i) / rate
-		var wave := 0.0
-		for tone in tones:
-			wave += sin(TAU * tone.x * t + tone.z + 1.4 * sin(TAU * t * (1.0 + fposmod(tone.z, 3.0) - fposmod(fposmod(tone.z, 3.0), 0.5)))) * tone.y
-		data.encode_s16(i * 2, int(clampf(wave, -1.0, 1.0) * 21000.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = samples
-	return wav

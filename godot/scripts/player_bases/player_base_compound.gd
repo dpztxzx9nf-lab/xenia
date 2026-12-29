@@ -13,7 +13,6 @@ const FX := preload("res://scripts/combat_fx.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Sounds := preload("res://scripts/siege_tactics/siege_parts.gd")
-const Maker := preload("res://scripts/world_gen/loot_sounds.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -32,8 +31,6 @@ const DOOR_WIDE := 1.75  # Radians.
 const DOOR_TIME := 0.35
 const RISE := 0.55  # Seconds that a new building takes to come up.
 const STEP_UP := 0.24  # A door higher than this over the ground gets a slope.
-const SIREN := {"long": 1.5, "tones": [[0.0, 560.0, 1.6, 0.34], [0.0, 1120.0, 2.2, 0.12], [0.75, 420.0, 1.6, 0.34], [0.75, 840.0, 2.2, 0.12]], "clicks": []}
-const SHOT := {"long": 0.22, "tones": [[0.0, 96.0, 26.0, 0.6], [0.0, 210.0, 40.0, 0.3]], "clicks": [[0.0, 24.0, 0.8, 0.5], [0.05, 60.0, 0.4, 0.2]]}
 const HEARD := 70.0  # Metres.
 const FUMES := 0.35  # Seconds between two puffs from something broken.
 const STEP_OUT := 1.2  # From the middle of the wall to where somebody is put who was inside.
@@ -703,18 +700,9 @@ func _sound_alarm(delta: float) -> void:
 	_alarm_clock += delta
 	lamp.light_energy = 1.0 if bool(Settings.get_value("reduced_flashes")) else 2.4 * maxf(0.0, sin(_alarm_clock * 4.2))
 	if floori(before / 1.5) != floori(_alarm_clock / 1.5) or before == 0.0:
-		_voice(&"siren", SIREN, _core.global_position + Vector3.UP * 1.8, -4.0, 130.0)
-
-
-static var _cues: Dictionary[StringName, AudioStreamWAV] = {}
-
-
-static func _voice(which: StringName, recipe: Dictionary, at: Vector3, db: float, reach: float) -> void:
-	if WorldSfx.silent:
-		return
-	if not _cues.has(which):
-		_cues[which] = Maker._make(recipe)
-	WorldSfx.play_made(_cues[which], at, db, reach, 10.0)
+		var horn := WorldSfx.play_3d("siren", _core.global_position + Vector3.UP * 1.8, -4.0, 130.0, 10.0)
+		if horn:
+			horn.pitch_scale = 1.0  # The same horn every time.
 
 
 ## The door of the home opens for people and for infected alike, and falls shut behind them.
@@ -736,9 +724,9 @@ func _swing_door(delta: float) -> void:
 	if was == _door_open:
 		return
 	if was == 0.0:
-		Sounds.play("switch", at)
+		WorldSfx.play_3d("door_open", at, -4.0, 30.0, 6.0)
 	elif _door_open == 0.0:
-		Sounds.play("plank", at)
+		WorldSfx.play_3d("door_shut", at, -4.0, 30.0, 6.0)
 	_door.rotation.y = smoothstep(0.0, 1.0, _door_open) * DOOR_WIDE
 
 
@@ -971,6 +959,8 @@ func _slide(gate: Node3D) -> void:
 		if leaf.has_meta(&"goes"):
 			var slide := leaf.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 			slide.tween_property(leaf, ^"position", leaf.get_meta(&"goes"), GATE_SLIDE)
+			if leaf.name == &"Left":
+				WorldSfx.play_3d("gate_slide", gate.global_position + Vector3.UP, -2.0, 46.0, 8.0)
 
 
 ## Nothing grows inside the walls.
@@ -1090,7 +1080,7 @@ func _show_shot(gun: Gun) -> void:
 	FX.tracer(_zone, muzzle, hit, "m4")
 	if gun.flash:
 		gun.flash.burst(muzzle, hit - muzzle, 0.11 + 0.02 * gun.tier)
-	_voice(&"turret", SHOT, muzzle, -5.0, 90.0)
+	WorldSfx.play_3d("shot_rifle", muzzle, -6.0, 90.0, 10.0)
 
 
 func _clear_view() -> void:

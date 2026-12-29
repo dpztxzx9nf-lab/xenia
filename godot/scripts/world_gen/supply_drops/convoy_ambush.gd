@@ -4,12 +4,14 @@ extends Node3D
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
+const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
 const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const LURE_RADIUS := 88.0
 const GUARDS := 5
+const WRECK_AT := Vector3(4.4, 0.0, 1.6)
 const TOUGHNESS := {0: 3.0, 1: 2.4, 2: 8.0}
 
 var site := Vector3.ZERO
@@ -27,8 +29,6 @@ var flares: Array[Node3D] = []
 var guards: Array[CharacterBody3D] = []
 
 var _zone: Node3D
-var _door_l: MeshInstance3D
-var _door_r: MeshInstance3D
 var _lure_id := 0
 var _blink := 0.0
 var _voice: AudioStreamPlayer3D
@@ -58,16 +58,16 @@ func raise() -> void:
 	cargo_open = false
 	position = site
 	rotation.y = yaw
-	truck = Meshes.armored_truck()
-	truck.position = Vector3.ZERO
+	truck = Convoy.truck()
+	truck.transform = _parked(Vector2(0.95, 1.9))
 	add_child(truck)
-	_solid(truck, Vector3(2.5, 2.3, 5.8), Vector3(0, 1.15, 0))
-	_door_l = truck.get_node_or_null("DoorL") as MeshInstance3D
-	_door_r = truck.get_node_or_null("DoorR") as MeshInstance3D
-	wreck = Meshes.escort_wreck()
-	wreck.position = Vector3(4.4, 0.15, 1.6)
+	_solid(truck, Vector3(2.5, 2.3, 4.85), Vector3(0, 1.15, -0.475))
+	_solid(truck, Vector3(2.4, 1.3, 1.0), Vector3(0, 0.65, 2.4))
+	wreck = Convoy.escort()
+	wreck.position = _planted(WRECK_AT)
 	add_child(wreck)
-	_solid(wreck, Vector3(2.2, 1.4, 4.4), Vector3(0, 0.7, 0))
+	_solid(wreck, Vector3(1.9, 1.3, 4.9), Vector3(0.86, 0.7, 0))
+	_solid(wreck, Vector3(1.6, 0.8, 1.8), Vector3(0.86, 1.7, 0.1))
 	_raise_flares()
 	_raise_barrels()
 	_raise_guards()
@@ -80,9 +80,11 @@ func tick(delta: float) -> void:
 		return
 	_blink += delta
 	for flare in flares:
-		var ember := flare.get_node_or_null("Ember") as MeshInstance3D
-		if ember:
-			ember.visible = fmod(_blink + flare.position.x, 0.28) < 0.2
+		var part := _blink * 23.0 + flare.position.x * 5.0
+		var bright := 0.86 + 0.1 * sin(part) + 0.08 * sin(part * 2.7)
+		(flare.get_node(^"Ember") as Node3D).scale = Vector3(bright, bright * 1.1, bright)
+		(flare.get_node(^"Halo") as GeometryInstance3D).set_instance_shader_parameter(&"power", bright)
+		(flare.get_node(^"Light") as OmniLight3D).light_energy = lerpf(0.45, 3.6, WorldStimuli.darkness) * bright
 	for barrel in barrels:
 		if is_instance_valid(barrel) and not barrel.dead:
 			barrel.tick(delta)
@@ -111,12 +113,7 @@ func open_cargo() -> bool:
 	if not live or cargo_open:
 		return false
 	cargo_open = true
-	if _door_l:
-		_door_l.rotation.y = deg_to_rad(-108.0)
-		_door_l.position += Vector3(-0.45, 0, -0.2)
-	if _door_r:
-		_door_r.rotation.y = deg_to_rad(108.0)
-		_door_r.position += Vector3(0.45, 0, -0.2)
+	Convoy.open_doors(truck)
 	_play("latch", -5.0)
 	WorldStimuli.sound(WorldStimuli.Kind.CRASH, cargo_scene(), 28.0, self)
 	return true
@@ -139,7 +136,7 @@ func truck_local() -> Vector3:
 
 
 func wreck_local() -> Vector3:
-	return site + Basis(Vector3.UP, yaw) * Vector3(4.4, 0.15, 1.6)
+	return site + Basis(Vector3.UP, yaw) * _planted(WRECK_AT)
 
 
 func cargo_local() -> Vector3:
@@ -195,15 +192,31 @@ func clear() -> void:
 	barrels.clear()
 	flares.clear()
 	guards.clear()
-	_door_l = null
-	_door_r = null
+
+
+## Where the truck stands with a wheel this far out to each corner, tilted as the ground is.
+func _parked(wheel: Vector2) -> Transform3D:
+	var corners: Array[Vector3] = []
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		corners.append(_planted(Vector3(corner.x * wheel.x, 0, corner.y * wheel.y)))
+	var across := (corners[1] + corners[2] - corners[0] - corners[3]).normalized()
+	var along := (corners[2] + corners[3] - corners[0] - corners[1]).normalized()
+	var up := along.cross(across).normalized()
+	return Transform3D(Basis(across, up, across.cross(up)), (corners[0] + corners[1] + corners[2] + corners[3]) / 4.0)
+
+
+## A place beside the truck, set down on the ground there.
+func _planted(at: Vector3) -> Vector3:
+	var there := site + Basis(Vector3.UP, yaw) * at
+	return Vector3(at.x, Places.height_at(there.x, there.z) - site.y, at.z)
 
 
 func _raise_flares() -> void:
 	var spots: Array[Vector3] = [
 		Vector3(-2.4, 0.0, 2.8), Vector3(2.6, 0.0, 2.2), Vector3(-1.8, 0.0, -3.4), Vector3(3.2, 0.0, -2.6),
 	]
-	for at in spots:
+	for spot in spots:
+		var at := _planted(spot)
 		var flare := Meshes.road_flare()
 		flare.position = at
 		add_child(flare)
@@ -211,17 +224,18 @@ func _raise_flares() -> void:
 		var light := OmniLight3D.new()
 		light.light_color = Meshes.FLARE
 		light.omni_range = 9.0
-		light.light_energy = 3.6
+		light.light_energy = 0.45  # tick() turns it up as it gets dark.
 		light.shadow_enabled = false
-		light.position = at + Vector3.UP * 0.5
-		add_child(light)
+		light.name = "Light"
+		light.position = Vector3.UP * 0.5
+		flare.add_child(light)
 
 
 func _raise_barrels() -> void:
 	var spots: Array[Vector3] = [Vector3(-3.1, 0.0, -0.6), Vector3(2.8, 0.0, -1.1), Vector3(-2.6, 0.0, -2.8)]
 	for i in spots.size():
 		var barrel := Barrel.new()
-		var local: Vector3 = spots[i]
+		var local := _planted(spots[i])
 		barrel.setup(&"convoy", local, 0.0)
 		add_child(barrel)
 		barrel.ground(local, Vector3.UP)

@@ -432,19 +432,19 @@ func _check_picture() -> void:
 
 
 func _check_sounds() -> void:
-	Sounds.make_all()
 	for take: String in ["near", "far", "rain"]:
 		var wav := Sounds.cue(take)
+		var data: PackedByteArray = preload("res://tools/sound_data.gd").of(wav)
 		var peak := 0
 		var loudest_at := 0
-		for i in range(0, wav.data.size() - 1, 2):
-			var level := absi(wav.data.decode_s16(i))
+		for i in range(0, data.size() - 1, 2):
+			var level := absi(data.decode_s16(i))
 			if level > peak:
 				peak = level
 				loudest_at = i
 		ok("%s is loud enough and never clips" % take, peak > 9000 and peak < 32000 and wav.get_length() >= 3.0, "%d at %.2f of %.1f s" % [peak, loudest_at / 2.0 / wav.mix_rate, wav.get_length()])
 	var rain := Sounds.cue("rain")
-	ok("rain loops", rain.loop_mode == AudioStreamWAV.LOOP_FORWARD and rain.loop_end * 2 == rain.data.size())
+	ok("rain loops", rain.loop_mode == AudioStreamWAV.LOOP_FORWARD and absf(rain.loop_end - rain.get_length() * rain.mix_rate) < 2.0)
 
 
 func _check_open_world() -> void:

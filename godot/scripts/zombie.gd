@@ -1185,7 +1185,6 @@ func _tick_corpse(delta: float) -> void:
 			var stain_pos: Vector3 = ground["position"] if not ground.is_empty() else spot - up * (spot - global_position).dot(up)
 			if kind >= Kind.BRUTE:
 				FX.dust(get_parent(), stain_pos, 0.9)
-				WorldSfx.play_3d("impact_dirt", stain_pos, -6.0, 40.0, 8.0)
 			FX.stain(get_parent(), stain_pos, randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
 		if _die_t < SINK_TIME:
 			humanoid.freeze_ragdoll()
@@ -1224,7 +1223,7 @@ func _tick_corpse(delta: float) -> void:
 		_stained = true
 		if kind >= Kind.BRUTE:
 			FX.dust(get_parent(), global_position, 0.9)
-			WorldSfx.play_3d("impact_dirt", global_position, -6.0, 40.0, 8.0)
+		WorldSfx.body_fall(global_position, 3.0, kind >= Kind.BRUTE)
 		FX.stain(get_parent(), aim_center() - up * (aim_center() - global_position).dot(up), randf_range(0.34, 0.5) * BUILD[kind].x, _die_t)
 	if _die_t < SINK_TIME:
 		# Slowly at first, and out of sight before it is gone.
@@ -1737,7 +1736,7 @@ func _on_slam() -> void:
 	var up := _movement_up()
 	var at: Vector3 = global_position - global_basis.z * 0.85 * BUILD[kind].x
 	FX.slam(get_parent(), at + up * 0.03, SLAM_RADIUS)
-	WorldSfx.play_3d("impact_dirt", at, 0.0, 48.0, 10.0)
+	WorldSfx.play_3d("slam", at, 0.0, 48.0, 10.0)
 	WorldSfx.play_3d("melee_swing_heavy", at, -8.0, 30.0, 8.0)
 	var host := get_parent()
 	var me: Variant = host.get("player") if host else null
@@ -1755,7 +1754,7 @@ func _on_slam() -> void:
 func _on_stomp() -> void:
 	if not dead:
 		FX.dust(get_parent(), global_position, 0.35)
-		WorldSfx.play_3d("step_dirt", global_position, -5.0, 26.0, 7.0)
+		WorldSfx.play_3d("stomp", global_position, -4.0, 26.0, 7.0)
 
 
 # Nothing solid stands between the slam and this body.

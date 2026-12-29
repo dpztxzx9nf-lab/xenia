@@ -10,7 +10,7 @@ extends RefCounted
 ##
 ##   boxes      [style, spot, yaw] or with a paint of its own, see poi_container.gd
 ##   barriers   [style, spot, yaw, size, paint], see wood_barrier.gd
-##   furniture  [what, spot, yaw, size, paint], see interior_meshes.gd
+##   furniture  [what, spot, yaw, size, paint], see room_furniture.gd
 ##   circuits   see light_circuit.gd
 
 const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
@@ -31,6 +31,8 @@ const SHELLS: Array[Array] = [
 const UP := 3.36  # The upper floor of a two-storey house.
 const LOW := 0.16  # And its ground floor.
 const NONE := Vector3.ZERO
+const OAK := Color("b07a45")
+const WALNUT := Color("7a5233")
 
 
 ## Every shell there is, the city's last.
@@ -178,6 +180,25 @@ static func _clinic() -> Dictionary:
 			[&"plaque", Vector3(-1.4, LOW + 1.75, 4.27), 180.0, NONE, Shapes.CROSS],
 			[&"bed", Vector3(-4.55, UP, 3.1), 180.0, NONE, P.SKY],
 			[&"bed", Vector3(-1.0, UP, 3.1), 180.0, NONE, P.TEAL],
+			# People wait by the door and are seen to behind the screen.
+			[&"seats", Vector3(-2.6, LOW, 3.98), 180.0, Vector3(1.62, 0, 0), P.TEAL],
+			[&"screen", Vector3(-3.72, LOW, 2.75), 90.0, Vector3(1.8, 0, 0), Color("cfe3dc")],
+			[&"drip", Vector3(-4.8, LOW, 1.75), 0.0, NONE, NONE],
+			[&"eye_chart", Vector3(-5.07, LOW + 1.6, 1.35), 90.0, NONE, NONE],
+			[&"notices", Vector3(5.07, LOW + 1.55, 2.1), -90.0, Vector3(1.1, 0.8, 0), NONE],
+			[&"pot_plant", Vector3(1.75, LOW, 3.95), 0.0, NONE, P.BRICK],
+			# The dispensary has a bed of its own.
+			[&"bed", Vector3(-1.95, LOW, -3.0), 0.0, NONE, P.TEAL],
+			[&"stool", Vector3(-1.05, LOW, -2.5), 0.0, NONE, P.STEEL_DARK],
+			# The ward.
+			[&"screen", Vector3(-2.75, UP, 3.2), 90.0, Vector3(1.8, 0, 0), Color("cfe3dc")],
+			[&"drip", Vector3(-0.2, UP, 3.95), 0.0, NONE, NONE],
+			[&"chair", Vector3(-3.6, UP, 3.7), 180.0, NONE, P.STEEL_DARK],
+			[&"bed", Vector3(2.3, UP, 3.1), 180.0, NONE, P.SKY],
+			[&"curtains", Vector3(-2.825, 4.15, 4.27), 180.0, Vector3(1.45, 1.35, 0), Color("9fc9d8")],
+			[&"curtains", Vector3(2.825, 4.15, 4.27), 180.0, Vector3(1.45, 1.35, 0), Color("9fc9d8")],
+			[&"sofa", Vector3(4.45, UP, -3.72), -45.0, Vector3(1.0, 0, 0), P.TEAL],
+			[&"picture", Vector3(5.07, UP + 1.55, 2.6), -90.0, Vector3(0.9, 0.62, 0), P.SKY],
 		],
 		"barriers": [[&"rack", Vector3(1.9, UP, -1.9), 90.0, Vector3(1.5, 1.25, 0.5), P.TIMBER_LIGHT]],
 	}
@@ -203,6 +224,20 @@ static func _station() -> Dictionary:
 			[&"plaque", Vector3(-1.4, LOW + 1.75, 4.27), 180.0, NONE, P.MUSTARD],
 			[&"bunk", Vector3(-4.55, UP, 3.1), 180.0, NONE, P.NAVY],
 			[&"bunk", Vector3(4.55, UP, 2.15), 180.0, NONE, P.RED],
+			[&"seats", Vector3(-4.7, LOW, 2.6), 90.0, Vector3(2.16, 0, 0), P.NAVY],
+			[&"notices", Vector3(-5.07, LOW + 1.6, 2.6), 90.0, Vector3(1.7, 1.0, 0), NONE],
+			[&"pot_plant", Vector3(-4.72, LOW, 3.95), 0.0, NONE, P.NAVY],
+			[&"coats", Vector3(5.07, LOW + 1.75, 1.75), -90.0, NONE, P.RED],
+			# Where the armory's paperwork was done.
+			[&"table", Vector3(-1.75, LOW, -2.9), 0.0, Vector3(1.1, 0.76, 0.7), OAK],
+			[&"chair", Vector3(-1.75, LOW, -2.2), 180.0, NONE, OAK],
+			# Cards between two calls.
+			[&"round_table", Vector3(0.2, UP, 2.7), 0.0, NONE, OAK],
+			[&"chair", Vector3(-0.62, UP, 2.8), 100.0, NONE, OAK],
+			[&"chair", Vector3(1.0, UP, 3.0), -70.0, NONE, OAK],
+			[&"coats", Vector3(-5.07, UP + 1.75, 1.35), 90.0, NONE, P.RED],
+			[&"sofa", Vector3(4.45, UP, -3.72), -45.0, Vector3(1.0, 0, 0), P.NAVY],
+			[&"notices", Vector3(5.07, UP + 1.6, -1.3), -90.0, Vector3(0.9, 0.7, 0), NONE],
 		],
 		"barriers": [[&"rack", Vector3(1.9, UP, -1.9), 90.0, Vector3(1.5, 1.25, 0.5), P.TIMBER]],
 	}
@@ -221,6 +256,31 @@ static func _lodging() -> Dictionary:
 			[&"desk", Vector3(3.3, LOW, 2.7), 0.0, Vector3(2.0, 0.9, 0.6), P.TIMBER],
 			[&"bunk", Vector3(-4.55, UP, 3.1), 180.0, NONE, P.TEAL],
 			[&"bunk", Vector3(4.55, UP, 2.15), 180.0, NONE, P.BRICK],
+			# Somewhere to sit by the window, with the key of a room.
+			[&"rug", Vector3(-3.0, LOW, 2.4), 90.0, Vector3(2.6, 0, 1.9), P.BRICK],
+			[&"sofa", Vector3(-4.58, LOW, 2.5), 90.0, Vector3(1.7, 0, 0), P.GREEN],
+			[&"sofa", Vector3(-2.75, LOW, 3.72), 180.0, Vector3(1.0, 0, 0), P.BRICK],
+			[&"low_table", Vector3(-3.3, LOW, 2.4), 90.0, Vector3(1.0, 0.42, 0.55), OAK],
+			[&"picture", Vector3(-5.07, LOW + 1.65, 2.5), 90.0, Vector3(1.2, 0.8, 0), P.NAVY],
+			[&"picture", Vector3(5.07, LOW + 1.6, 1.7), -90.0, Vector3(0.7, 0.55, 0), P.BRICK],
+			[&"pot_plant", Vector3(-4.75, LOW, 3.98), 0.0, NONE, P.SKY],
+			[&"curtains", Vector3(-2.825, 0.9, 4.27), 180.0, Vector3(1.45, 1.35, 0), P.BRICK],
+			[&"curtains", Vector3(2.825, 0.9, 4.27), 180.0, Vector3(1.45, 1.35, 0), P.BRICK],
+			# The back kitchen.
+			[&"round_table", Vector3(-1.4, LOW, -2.6), 0.0, NONE, OAK],
+			[&"chair", Vector3(-1.4, LOW, -3.4), 0.0, NONE, OAK],
+			[&"chair", Vector3(-1.3, LOW, -1.75), 190.0, NONE, OAK],
+			# Upstairs, a letter left half written.
+			[&"desk", Vector3(0.0, UP, 3.92), 180.0, Vector3(1.2, 0.74, 0.6), OAK],
+			[&"chair", Vector3(0.1, UP, 3.2), 10.0, NONE, OAK],
+			[&"rug", Vector3(0.3, UP, 1.9), 0.0, Vector3(2.8, 0, 1.6), P.NAVY],
+			[&"stool", Vector3(-3.75, UP, 3.9), 0.0, NONE, OAK],
+			[&"curtains", Vector3(-2.825, 4.15, 4.27), 180.0, Vector3(1.45, 1.35, 0), P.MUSTARD],
+			[&"curtains", Vector3(2.825, 4.15, 4.27), 180.0, Vector3(1.45, 1.35, 0), P.MUSTARD],
+			[&"bookcase", Vector3(0.45, UP, -4.12), 0.0, Vector3(1.3, 1.9, 0.28), WALNUT],
+			[&"sofa", Vector3(4.4, UP, -3.68), -45.0, Vector3(1.0, 0, 0), P.GREEN],
+			[&"rug", Vector3(3.6, UP, -2.7), 45.0, Vector3(1.7, 0, 1.2), P.BRICK],
+			[&"picture", Vector3(5.07, UP + 1.55, -1.45), -90.0, Vector3(0.7, 0.55, 0), P.GREEN],
 		],
 		"barriers": [[&"rack", Vector3(1.9, UP, -1.9), 90.0, Vector3(1.5, 1.25, 0.5), P.TIMBER_LIGHT]],
 	}

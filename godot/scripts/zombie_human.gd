@@ -346,6 +346,8 @@ func paint_piece(piece: MeshInstance3D) -> void:
 
 ## A hole where a shot met the skin. `rest` is that place on the resting body, from intersect_skin.
 func open_wound(rest: Vector3, size: float) -> void:
+	if size <= 0.0:
+		return  # A kick leaves none, and the paint looks no further than an empty first one.
 	for i in _holes.size():
 		var old := _holes[i]
 		if Vector3(old.x, old.y, old.z).distance_to(rest) < maxf(old.w, size) * 1.3:

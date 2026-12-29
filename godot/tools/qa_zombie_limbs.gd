@@ -149,6 +149,9 @@ func _check_blades() -> void:
 	var zombie := await fresh(0, 40.0, 1.6)
 	_chop(zombie, "fire_axe", 4.2, Melee.How.KICK)
 	ok("a kick takes nothing", zombie.lost == 0)
+	zombie.struck_how = 0
+	shoot(zombie, Limbs.ARM_R, 2, "glock", 0.3)
+	ok("and hides no later wound", zombie.humanoid._holes.size() == 1 and zombie.humanoid._holes[0].w > 0.0, zombie.humanoid._holes)
 
 
 func _chop(zombie: CharacterBody3D, weapon: String, amount: float, how := 0) -> void:

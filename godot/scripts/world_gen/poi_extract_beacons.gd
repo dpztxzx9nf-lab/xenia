@@ -33,6 +33,7 @@ const SITES: Array[Array] = [
 	[&"suburb", "Maple Heights", &"maple_heights", 40.0, 46.0, 180.0],
 	[&"farms", "Millbrook", &"millbrook", -36.0, 24.0, 180.0],
 	[&"mine", "Cinder Ridge", &"cinder_ridge", 22.0, 116.0, -90.0],
+	[&"gulch", "Silver Gulch", &"silver_gulch", 2.0, -46.0, 0.0],
 ]
 
 enum Phase { IDLE, LIVE, PAUSED, COOL }

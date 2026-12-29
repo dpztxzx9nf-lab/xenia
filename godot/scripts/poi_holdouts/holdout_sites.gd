@@ -26,6 +26,7 @@ const LATER: Array[Array] = [
 	[&"maple_heights", -49.2, 4.5, 150.0],  # The lawn before the school.
 	[&"millbrook", -42.0, -26.0, 90.0],  # The yard before the grain elevator.
 	[&"cinder_ridge", -14.0, -58.0, 90.0],  # Between the shaft and the ridge.
+	[&"silver_gulch", -4.0, 38.0, 180.0],  # Behind the square, between the shops and the lane.
 ]
 
 

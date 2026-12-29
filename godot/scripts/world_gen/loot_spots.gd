@@ -61,4 +61,8 @@ const SPOTS: Array[Array] = [
 	[&"cinder_ridge", AMMO, 4.0, 14.41, -138.3, 180.0],
 	[&"cinder_ridge", MED, -110.4, 0.06, -68.6, 200.0],
 	[&"cinder_ridge", SUPPLY, -160.0, 0.06, -76.6, 90.0],
+	# On the balcony of the saloon, in the burnt house and at the far side of the graves.
+	[&"silver_gulch", AMMO, -46.4, 4.11, -10.2, 0.0],
+	[&"silver_gulch", SUPPLY, -16.6, 0.22, -20.6, 20.0],
+	[&"silver_gulch", MED, 125.6, 0.06, 51.6, 200.0],
 ]

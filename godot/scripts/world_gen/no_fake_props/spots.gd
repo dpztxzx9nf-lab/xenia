@@ -119,6 +119,26 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"mine_mill": [&"cinder_ridge", 84.0, 116.0, 0.0],
 	&"mine_engine": [&"cinder_ridge", 4.0, -118.0, 180.0],
 	&"mine_magazine": [&"cinder_ridge", -158.0, 6.0, 90.0],
+	&"gulch_assay": [&"silver_gulch", -76.0, -17.0, 0.0],
+	&"gulch_store": [&"silver_gulch", -60.5, -19.0, 0.0],
+	&"gulch_barber": [&"silver_gulch", 5.0, -17.0, 0.0],
+	&"gulch_wire": [&"silver_gulch", 46.0, -17.0, 0.0],
+	&"gulch_smithy": [&"silver_gulch", -78.0, 17.5, 180.0],
+	&"gulch_coffins": [&"silver_gulch", -60.0, 17.0, 180.0],
+	&"gulch_bank": [&"silver_gulch", -42.0, 18.0, 180.0],
+	&"gulch_jail": [&"silver_gulch", -23.5, 18.0, 180.0],
+	&"gulch_goods": [&"silver_gulch", 27.0, 19.0, 180.0],
+	&"gulch_press": [&"silver_gulch", 43.5, 17.0, 180.0],
+	&"gulch_saloon": [&"silver_gulch", -39.0, -19.0, 0.0],
+	&"gulch_hotel": [&"silver_gulch", 26.0, -19.0, 0.0],
+	&"gulch_livery": [&"silver_gulch", -104.0, -30.0, 0.0],
+	&"gulch_church": [&"silver_gulch", 104.0, 0.0, -90.0],
+	&"gulch_1": [&"silver_gulch", -66.0, 72.0, 180.0],
+	&"gulch_2": [&"silver_gulch", -44.0, 72.0, 180.0],
+	&"gulch_3": [&"silver_gulch", -22.0, 72.0, 180.0],
+	&"gulch_4": [&"silver_gulch", 18.0, 72.0, 180.0],
+	&"gulch_5": [&"silver_gulch", 40.0, 72.0, 180.0],
+	&"gulch_6": [&"silver_gulch", 62.0, 72.0, 180.0],
 	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
@@ -177,6 +197,7 @@ const CONTAINERS: Array[Array] = [
 	[&"mine_store", DUMPSTER, 3.0, -9.4, 180.0, 0.1, RED],
 	[&"mine_canteen", DUMPSTER, -2.0, -9.4, 180.0, 0.1, RED],
 	[&"mine_shop", TOOLBOX, 1.6, -6.6, 0.0, 0.92, RED],
+	[&"gulch_smithy", TOOLBOX, 5.6, 0.4, -90.0, 0.92, RED],
 ]
 
 ## The SimReady props of Main Town's gas station, its cottages and the farm:

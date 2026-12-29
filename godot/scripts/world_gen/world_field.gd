@@ -76,6 +76,7 @@ func _init(with_roads := true) -> void:
 	register_poi_stamp(&"maple_heights", 850, 1750, 205, 440)
 	register_poi_stamp(&"millbrook", -1250, 600, 205, 440)
 	register_poi_stamp(&"cinder_ridge", -1250, -3050, 205, 440)
+	register_poi_stamp(&"silver_gulch", 3420, 2080, 175, 275)
 	if with_roads:
 		roads = WorldRoadSplines.new()
 		roads.build(self)

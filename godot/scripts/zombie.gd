@@ -614,6 +614,12 @@ func take_hit(amount: float, zone: int = Zone.BODY) -> bool:
 			_stunned = maxf(_stunned, KNOCK_DOWN)
 			_swing_in = -1.0
 			_cripple = 0.0
+			if _pulls() == 0:
+				# It had no arms left to crawl with.
+				health = 0.0
+				_die(zone, false)
+				hit_dir = Vector3.ZERO
+				return true
 		elif zone == Zone.LEGS:
 			_cripple_leg()
 	_flinch(zone)

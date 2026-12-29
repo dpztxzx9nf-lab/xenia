@@ -208,6 +208,15 @@ func _check_fight() -> void:
 	ok("and with none it is over", zombie.dead, zombie.lost)
 
 
+	zombie = await fresh()
+	zombie.show_lost(Limbs.with(Limbs.with(0, Limbs.ARM_L, 2), Limbs.ARM_R, 2))
+	ok("without arms it still walks", not zombie.dead and not zombie.crawling)
+	zombie.hit_by = "ak"
+	zombie.struck_how = Melee.How.KICK
+	zombie.take_hit(30.0, Zombie.Zone.LEGS)
+	ok("until its legs give way as well", zombie.dead, zombie.lost)
+
+
 func _reaches_from(zombie: CharacterBody3D, gap: float) -> bool:
 	var was := zombie.global_position
 	zombie.global_position = p.player.global_position + Vector3(gap, 0, 0)

@@ -599,6 +599,27 @@ func _check_full() -> void:
 	await tap("interact")
 	await ticks(40)
 	ok("and do", not net.busy and net.runs.is_empty() and not Sites.on_track(i, true, here()), [net.leg, here()])
+	# The same over a slow line: what still comes in says that they are a rider.
+	await _stand_at(i, true)
+	net.set_physics_process(false)
+	net.runs.clear()
+	var stale := [[i, Desk.Phase.BOARDING, 1.0, [Net.local_id, 0], []]]
+	net.follow(stale)
+	ok("a rider by the desk's word is held", net.busy)
+	net._get_off()
+	net.leg = Transit.Leg.NONE
+	p.player.let_go(Vector3.ZERO)
+	for late in 10:
+		net.follow(stale)
+	ok("late word does not pull them back in", not net.busy and Desk.find(net.runs, Net.local_id).is_empty(), net.runs)
+	net.follow([])
+	net.follow(stale)
+	ok("once the desk has agreed, a new ride counts again", net.busy)
+	net._get_off()
+	net.leg = Transit.Leg.NONE
+	p.player.let_go(Vector3.ZERO)
+	net.follow([])
+	net.set_physics_process(true)
 	# Zombies in the pod, at either end.
 	var beasts: Array[Node3D] = []
 	for in_hub: bool in [true, false]:

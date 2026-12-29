@@ -72,6 +72,7 @@ var _turn_left := 0.0
 var _facing := Vector3.ZERO  # The way that the pod points, as of the last step.
 var _ridden: Pod  # What they went in. After the ride it belongs to the bay at the other end.
 var _rig: Ride
+var _got_off := 0  # When they told the desk so, until it says the same. In ms.
 var _just_in := false  # They stand in the pod that brought them, and have not stepped out yet.
 var _voices: Array[AudioStreamPlayer] = []
 
@@ -320,6 +321,7 @@ func board(i: int, from_hub: bool) -> bool:
 		return false
 	if not _take_hold(i, from_hub, 0):
 		return false
+	_got_off = 0
 	if _decides():
 		desk.ask(Net.local_id, i, from_hub, _here())
 	elif Net.using_dedicated:
@@ -529,6 +531,14 @@ func follow(rows: Variant) -> void:
 			runs[i]["age"] = Desk.whole(i) - Desk.SWING
 	var mine := Desk.find(runs, Net.local_id)
 	if mine.is_empty():
+		_got_off = 0
+		return
+	if _got_off > 0:
+		# What was sent before the desk had heard of it does not put them back in.
+		if Time.get_ticks_msec() - _got_off > LATE_MS / 4:
+			_get_off()
+		else:
+			_forget_seat()
 		return
 	if not busy and float(mine["run"]["age"]) < Desk.whole(mine["i"]) - 1.0:
 		# The doors closed with this player in the pod.
@@ -543,12 +553,17 @@ func follow(rows: Variant) -> void:
 
 
 func _get_off() -> void:
+	_got_off = Time.get_ticks_msec()
 	if _decides():
 		desk.step_off(Net.local_id)
 	elif Net.using_dedicated:
 		Net.send({"op": "ow_pod", "off": 1})
 	else:
 		Net.send_to(_host._keeper, {"t": "ow_pod", "off": 1})
+	_forget_seat()
+
+
+func _forget_seat() -> void:
 	for run: Dictionary in runs.values():
 		run["hub"].erase(Net.local_id)
 		run["stop"].erase(Net.local_id)

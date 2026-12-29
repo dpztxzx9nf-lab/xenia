@@ -11,7 +11,6 @@ const Tier := PoiBuilder.Tier
 const DECK := 1.1
 const HALF := 1.45
 const WHEEL := 0.42
-const TREADS: Array[float] = [-0.04, 0.26, 0.56]
 const BLACK := Color("2f343c")
 const IRON := Color("4a505a")
 
@@ -24,7 +23,7 @@ static func _bed(b: PoiBuilder, long: float, tint: Color, trucks := 4.2, planked
 	b.box(Vector3(0, DECK - 0.4, 0), Vector3(0.5, 0.3, long - 0.5), BLACK)
 	for way: float in [-1.0, 1.0]:
 		_truck(b, way * trucks)
-		b.solid_box(Vector3(0, 0.45, way * trucks), Vector3(1.7, 1.5, 2.6))
+		b.solid_box(Vector3(0, 0.38, way * trucks), Vector3(1.7, 1.6, 2.6))
 	b.use(Tier.DETAIL)
 	for way: float in [-1.0, 1.0]:
 		var end := way * long * 0.5
@@ -93,13 +92,22 @@ static func _brake_wheel(b: PoiBuilder, mid: Vector3, way: float) -> void:
 	b.box(mid - Vector3(0, 0, way * 0.08), Vector3(0.05, 0.05, 0.16), IRON)
 
 
-## Three open treads up to the floor between two slanting sides. `x` is the lowest one.
-static func _steps(b: PoiBuilder, x: float, deep: float, z: float, wide: float, tint: Color) -> void:
-	for k in 3:
-		b.box(Vector3(x - k * deep, TREADS[k] - 0.025, z), Vector3(deep + 0.04, 0.05, wide - 0.1), tint)
-		b.solid_box(Vector3(x - k * deep, TREADS[k] * 0.5 - 0.2, z), Vector3(deep + 0.02, TREADS[k] + 0.4, wide))
+## Open treads from the ground up to the floor at `x`, between two slanting sides. They are
+## walked up as one slope.
+static func _steps(b: PoiBuilder, x: float, z: float, wide: float, tint: Color) -> void:
+	var foot := x + 1.9
+	var low := -0.34  # The ground, from the top of the rails.
+	var high := DECK + 0.03
+	for k in 5:
+		var part := (k + 0.5) / 5.0
+		b.box(Vector3(lerpf(foot, x, part), lerpf(low, high, part) + 0.06, z), Vector3(0.36, 0.05, wide - 0.1), tint)
 	for side: float in [-1.0, 1.0]:
-		b.bar(Vector3(x + deep * 0.5, -0.32, z + side * (wide * 0.5 - 0.03)), Vector3(x - deep * 2.6, 1.0, z + side * (wide * 0.5 - 0.03)), 0.05, 0.2, tint.darkened(0.2))
+		b.bar(Vector3(foot + 0.05, low - 0.06, z + side * (wide * 0.5 - 0.03)), Vector3(x - 0.02, high - 0.06, z + side * (wide * 0.5 - 0.03)), 0.05, 0.2, tint.darkened(0.2))
+	b._paint = tint
+	var points: Array[Vector3] = []
+	for y: Array in [[low - 0.3, low - 0.3], [low, high]]:
+		points.append_array([Vector3(foot + 0.1, y[0], z - wide * 0.5), Vector3(foot + 0.1, y[0], z + wide * 0.5), Vector3(x - 0.02, y[1], z + wide * 0.5), Vector3(x - 0.02, y[1], z - wide * 0.5)] as Array[Vector3])
+	b.solid_hull(points)
 
 
 ## The reporting mark and number that every car carries on its side.
@@ -156,7 +164,7 @@ static func box_car(b: PoiBuilder, tint: Color, open: bool, number := "40127") -
 	if open:
 		_box_car_room(b, top)
 		b.use(Tier.SHELL)
-		_steps(b, 2.85, 0.42, 0.0, 1.4, P.TIMBER_LIGHT)
+		_steps(b, 1.5, 0.0, 1.4, P.TIMBER_LIGHT)
 	b.use(Tier.SHELL)
 
 
@@ -352,7 +360,7 @@ static func caboose(b: PoiBuilder, tint := P.RED) -> void:
 	# Steps up to both porches, from the side that people come from.
 	b.use(Tier.SHELL)
 	for way: float in [-1.0, 1.0]:
-		_steps(b, 2.25, 0.32, way * 4.05, 1.0, IRON)
+		_steps(b, 1.47, way * 4.05, 1.0, IRON)
 	_caboose_room(b, room, top)
 	b.clad(was)
 	b.use(Tier.SHELL)

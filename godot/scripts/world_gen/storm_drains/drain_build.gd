@@ -222,6 +222,10 @@ func _tunnel(run: Dictionary) -> void:
 		var inward := (b - a).orthogonal().normalized()
 		if inward.dot(Vector2(0, 1.5) - a) < 0.0:
 			inward = -inward
+		# Each runs a little into the next, so nothing slips through where they meet.
+		var over := (b - a).normalized() * 0.01
+		a -= over
+		b += over
 		_face(Vector3(a.x, a.y, 0), Vector3(b.x, b.y, 0), Vector3(b.x, b.y, long), Vector3(a.x, a.y, long), Vector3(inward.x, inward.y, 0), VAULT)
 	if kit == null:
 		return

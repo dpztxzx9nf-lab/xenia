@@ -4,6 +4,7 @@ extends Node
 ## Add --only=diner,store to measure just those, and --quick for a trial run on a slow machine.
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hub := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 ## Name, player, looks at. Relative to the middle of the plaza.
 const SPOTS := [["plaza", &"main_street", Vector2(-9, 10), Vector2(-34, -4)], ["shop row", &"main_street", Vector2(6, -30), Vector2(-19, -45)],
 	["homes", &"main_street", Vector2(83.5, -20.5), Vector2(77, -28)], ["whole town", &"main_street", Vector2(60, 30), Vector2(-20, -20)],

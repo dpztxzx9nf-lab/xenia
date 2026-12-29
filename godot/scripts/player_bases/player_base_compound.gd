@@ -39,6 +39,8 @@ var last_error := ""
 var wear: Dictionary = {}
 ## What infected have done to it that nobody has told its owner yet, on the game that runs them.
 var bites: Dictionary = {}
+## What lies in front of the broken vault for anybody to take: cash and scrap.
+var loose := Vector2i.ZERO
 var solids_only := false  # Nobody looks at it: the server.
 var trade: Node
 ## Those the owner has let into the clan: ClanPass uid -> name.
@@ -116,6 +118,7 @@ func read_row(told: Dictionary) -> void:
 	stash_scrap = told["stash_scrap"]
 	crew = told["crew"]
 	wear = told["wear"]
+	loose = Vector2i(told["loose"][0], told["loose"][1])
 	_at = WorldNet.vec3(told["at"])
 	_yaw = told["yaw"]
 	_bays = told["bays"]
@@ -276,6 +279,14 @@ func works(kind: String) -> bool:
 	return i >= 0 and stage_of("b%d" % i) < 2
 
 
+## What a part takes before it breaks, in the hit points of the catalog. 0 if there is no such part.
+func part_hp(part: String) -> float:
+	if part.begins_with("w"):
+		return Catalog.tier_stat("walls", "hp", walls_tier)
+	var held := bay_of(int(part))
+	return 0.0 if held.is_empty() else Catalog.STATION_HP[int(held["tier"]) - 1]
+
+
 ## How much there is to defend: every tier of everything.
 func worth() -> int:
 	var sum := walls_tier
@@ -311,6 +322,15 @@ func marks() -> Array[Mark]:
 		if not bay_of(i).is_empty() and stage_of("b%d" % i) < 2:
 			found.append(_marks[i])
 	return found
+
+
+func is_absent() -> bool:
+	return false
+
+
+## What a player here did to it. Nobody breaks what is their own.
+func struck(_part: String, _amount: float, _blow: StringName) -> void:
+	pass
 
 
 func take_bite(part: String, amount: float) -> void:

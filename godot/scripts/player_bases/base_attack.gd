@@ -7,7 +7,9 @@ extends RefCounted
 ## within its reach, and otherwise the machines, through a gap if there is one near, through a
 ## section that is already giving way, or else straight through the wall.
 ## How worn everything is only the owner's game knows, so what they bite is told to it, see
-## base_attack_watch.gd. A base whose owner is away or offline is left alone.
+## base_attack_watch.gd. A base whose owner is only elsewhere in the world is left alone. One whose
+## owner has left the world is not: with nobody near to see it, what a group does to it is reckoned
+## up in one go, see `_ravage`.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -38,6 +40,10 @@ const GIVING := 15.0  # Percent worn from which they feel that a section gives w
 const THROUGH := 1.3  # Metres in front of and behind a gap that it lines up on.
 const RINGS: Array[float] = [APPEAR, 66.0, 50.0, 38.0, 33.0, 28.0]
 const STUCK := 14.0  # Seconds on one spot without a blow.
+const SEEN := 170.0  # Metres to the nearest player within which an attack is fought out by bodies.
+const FELLED := 3  # Of a group, by each tier of a turret that has power.
+const RAVAGE := 90.0  # What each of the others does before it wanders off, in blows meant for a person.
+const ABSENT_EVERY := 2.0  # Seconds between two looks at a base that nobody is near.
 const STRAY_SEEN := 110.0  # Metres to the nearest player before one that gave up is put away.
 
 enum Phase { WARN, LIVE, BREAK, HELD, LEFT }  # On their way, at it, more on their way, over, gone.
@@ -48,6 +54,7 @@ var draw := Draw.new()
 var rows: Dictionary[int, Dictionary] = {}  # Whose base -> {phase, cause, side, near, came, secs, due, held, away, quiet, seen}
 var bases := func() -> Dictionary: return {}  # Whose -> player_base_compound.gd that stands.
 var owner_spot := func(_whose: int) -> Vector3: return Vector3.INF  # In world metres, if they are up.
+var absent := func(_whose: int) -> bool: return false  # Whether its owner has left the world.
 var tell_bites := func(_whose: int, _rows: Array) -> void: pass
 
 var _wait := 0.0
@@ -56,6 +63,7 @@ var _said := ""
 var _people: Array = []
 var _cores: Dictionary[int, Vector3] = {}  # Where each base stood when it was last looked at.
 var _strays: Dictionary[int, CharacterBody3D] = {}
+var _slept: Dictionary[int, float] = {}  # Bases nobody is near -> how long since they were looked at.
 
 
 func setup(world: Node, ground: Node3D) -> void:
@@ -89,7 +97,14 @@ func tick(delta: float, spots: Array) -> bool:
 	draw.packs = host._packs
 	_hear(standing)
 	for whose: int in standing:
-		_draw_in(whose, standing[whose], step)
+		var since := step
+		if absent.call(whose) and not rows.has(whose) and not _anybody(standing[whose], _people, SEEN):
+			_slept[whose] = float(_slept.get(whose, randf() * ABSENT_EVERY)) + step
+			if _slept[whose] < ABSENT_EVERY:
+				continue
+			since = _slept[whose]
+		_slept.erase(whose)
+		_draw_in(whose, standing[whose], since)
 		if rows.has(whose):
 			_tend(whose, standing[whose], step)
 	_tend_strays()
@@ -103,6 +118,17 @@ func tick(delta: float, spots: Array) -> bool:
 		return false
 	_said = now
 	return true
+
+
+## The same base goes by another number, because its owner has come or gone. The attack goes on.
+func renamed(from: int, to: int) -> void:
+	for kept: Dictionary in [rows, _cores, _slept, draw.heed, draw._noises]:
+		if kept.has(from):
+			kept[to] = kept[from]
+			kept.erase(from)
+	for group in draw.groups:
+		if group["whose"] == from:
+			group["whose"] = to
 
 
 func _give_up(whose: int) -> void:
@@ -133,6 +159,8 @@ func _hear(standing: Dictionary) -> void:
 
 
 func home(whose: int, base: Node3D, reach := HOME) -> bool:
+	if absent.call(whose):
+		return true
 	var spot: Vector3 = owner_spot.call(whose)
 	return spot.is_finite() and _anybody(base, [spot], reach)
 
@@ -150,6 +178,10 @@ func _draw_in(whose: int, base: Node3D, step: float) -> void:
 	for group: Dictionary in draw.groups.duplicate():
 		if group["whose"] != whose or group["gap"] > NEAR or over or not here:
 			continue
+		if not rows.has(whose) and absent.call(whose) and not _anybody(base, _people, SEEN):
+			if group["gap"] <= AT_IT:
+				_ravage(whose, base, group)
+			continue
 		if not rows.has(whose):
 			if rows.size() >= MOST_AT_ONCE:
 				continue
@@ -160,6 +192,36 @@ func _draw_in(whose: int, base: Node3D, step: float) -> void:
 				rows[whose]["due"].append([Draw.any_kind(), group["side"]])
 			rows[whose]["came"] += group["n"]
 			draw.groups.erase(group)
+
+
+## Nobody is near to see it. The guns take their share, and the rest beat at the wall on the side
+## they came from until it gives, and then at the machines, the one that they heard first.
+func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
+	var down: int = FELLED * base.tier_of("turret") if base.powered() and base.works("turret") else 0
+	var many := maxi(0, int(group["n"]) - down)
+	var left: float = many * RAVAGE
+	var told: Array = []
+	var order: Array[String] = []
+	if base.walls_tier > 0 and base.gaps().is_empty():
+		var side := Vector3(cos(group["side"]), 0.0, sin(group["side"]))
+		var nearest: int = range(Catalog.SECTIONS).reduce(func(a: int, b: int) -> int:
+			return a if Catalog.section_offset(a).rotated(Vector3.UP, base._yaw).dot(side) >= Catalog.section_offset(b).rotated(Vector3.UP, base._yaw).dot(side) else b)
+		order.append("w%d" % nearest)
+	for kind: String in ["generator", "turret", "vault", "garage", "gunsmith"]:
+		if base.works(kind):
+			order.append("b%d" % base._bay_with(kind))
+	for part in order:
+		var whole: float = base.part_hp(part) * (1.0 - float(base.wear.get(part, 0.0)) / 100.0) / Catalog.BITE
+		var spent := minf(left, whole + 0.5)
+		if spent > 0.0:
+			told.append([part, spent])
+		left -= spent
+		if left <= 0.0:
+			break
+	group["took"] = minf(group["took"], many)
+	draw.send_home(group)
+	if not told.is_empty():
+		tell_bites.call(whose, told)
 
 
 static func _row(cause: int, side: float, near: float) -> Dictionary:

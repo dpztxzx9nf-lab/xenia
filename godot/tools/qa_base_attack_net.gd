@@ -116,4 +116,6 @@ func _gone() -> void:
 		if not _server._by_id.has(_owner.id):
 			break
 	await settle()
-	ok("it ends with the owner's visit, and leaves nobody behind", attacks().rows.is_empty() and _server._zombies.is_empty(), _server._zombies.size())
+	var number: int = _server.shared.book.number_of(_owner.uid())
+	ok("it goes on when the owner leaves in the middle of it", number < 0 and attacks().rows.keys() == [number], attacks().rows.keys())
+	ok("against the same base", _server._zombies.values().filter(func(each: Node3D) -> bool: return each.siege == _server.shared.walls.standing.get(number)).size() >= 3)

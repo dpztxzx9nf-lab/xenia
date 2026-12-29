@@ -428,7 +428,7 @@ func handle_home(rec: Dictionary, data: Dictionary) -> void:
 		"bunk":
 			# In a base of their own, or one whose owner lets them in. It may be gone by the time
 			# they get up, and then it is still a place to stand.
-			var at: Vector3 = _host.shared.bunk_for(rec, _whole(data.get("i"), 1 << 30))
+			var at: Vector3 = _host.shared.bunk_for(rec, int(data["i"]) if ClanPass.number(data.get("i")) else 0)
 			if at.is_finite():
 				rec["home"] = {"kind": "bunk", "at": at}
 		"camp":

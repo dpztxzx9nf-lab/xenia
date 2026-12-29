@@ -27,6 +27,10 @@ const STEEPEST := 0.13
 const PULLOUT_EVERY := 150  # steps
 const PULLOUT_STEPS := 6
 const PULLOUT_WIDE := 7.0
+## A road over the river runs on a deck this far out from the middle of the water, and this far
+## over it. The last ten metres at each end lie on the bank.
+const BRIDGE_REACH := 42.0
+const BRIDGE_OVER := 4.6
 
 var lines: Array[Dictionary] = []
 
@@ -37,6 +41,8 @@ var pz := PackedFloat64Array()
 var half := PackedFloat64Array()
 var verge := PackedFloat64Array()
 var road_of := PackedInt32Array()
+## 1 where segment i is a bridge: its paving hangs over ground that stays as it was.
+var bridge := PackedByteArray()
 
 var _near: Dictionary[Vector2i, PackedInt32Array] = {}
 var _owned: Dictionary[Vector2i, PackedInt32Array] = {}
@@ -76,6 +82,11 @@ func build(field: WorldField) -> void:
 		var fork := _join(field, &"maple_turn", &"bay_highway", 233)
 		_lay(field, &"maple_road", Kind.HIGHWAY, &"maple_heights", &"maple_turn", _spline([
 			homes, homes + Vector2(-26, -30), homes + Vector2(-70, -54), homes + Vector2(-130, -66), homes + Vector2(-210, -62), homes + Vector2(-330, -40), fork + Vector2(150, -20), fork]))
+	var farms := Vector2(field.poi(&"millbrook").get("x", 0.0), field.poi(&"millbrook").get("z", 0.0))
+	if farms != Vector2.ZERO:
+		var ford := _join(field, &"millbrook_turn", &"bay_highway", 80)
+		_lay(field, &"millbrook_road", Kind.HIGHWAY, &"millbrook_turn", &"millbrook", _spline([
+			ford, ford - Vector2(160, 10), Vector2(-300, 612), Vector2(-433, 604), Vector2(-570, 600), farms + Vector2(400, 0), farms + Vector2(200, 0), farms + Vector2(100, 0), farms]))
 	_index(field)
 
 
@@ -142,12 +153,17 @@ func kind_at(x: float, z: float) -> int:
 
 
 func _gap(i: int, x: float, z: float) -> float:
+	var part := _part(i, x, z)
+	var dx := x - px[i] - (px[i + 1] - px[i]) * part
+	var dz := z - pz[i] - (pz[i + 1] - pz[i]) * part
+	return sqrt(dx * dx + dz * dz)
+
+
+## How far along segment i this spot is, 0 to 1.
+func _part(i: int, x: float, z: float) -> float:
 	var dx := px[i + 1] - px[i]
 	var dz := pz[i + 1] - pz[i]
-	var part := clampf(((x - px[i]) * dx + (z - pz[i]) * dz) / (dx * dx + dz * dz), 0.0, 1.0)
-	dx = x - px[i] - dx * part
-	dz = z - pz[i] - dz * part
-	return sqrt(dx * dx + dz * dz)
+	return clampf(((x - px[i]) * dx + (z - pz[i]) * dz) / (dx * dx + dz * dz), 0.0, 1.0)
 
 
 ## Cut and fill. The nearest road sets the level of its paving and verge. Past that, every
@@ -165,6 +181,10 @@ func shape(x: float, z: float, land: float, paved: bool) -> float:
 	var level := land
 	var flat := VERGE
 	for i in _near[cell]:
+		if bridge[i] == 1:
+			if paved and _gap(i, x, z) <= half[i]:
+				return py[i] + (py[i + 1] - py[i]) * _part(i, x, z)
+			continue
 		var ax := px[i]
 		var az := pz[i]
 		var dx := px[i + 1] - ax
@@ -188,6 +208,8 @@ func shape(x: float, z: float, land: float, paved: bool) -> float:
 		if bed - DROP + band < high:
 			high = bed - DROP + band
 			high_gap = far
+	if nearest == INF:
+		return land
 	level -= DROP * smoothstep(0.0, SHOULDER, nearest) if paved else DROP
 	if nearest <= flat:
 		return level
@@ -205,6 +227,7 @@ func _lay(field: WorldField, id: StringName, kind: Kind, from: StringName, to: S
 	climb.resize(count)
 	for i in count:
 		climb[i] = field.graded_at(flat[i].x, flat[i].y)
+	var over := _bridged(field, flat, climb)
 	climb[0] = field.poi(from)["height"]
 	climb[-1] = field.poi(to)["height"]
 	climb = _ease_climb(climb, flat[0].distance_to(flat[1]), GRADE[kind])
@@ -216,8 +239,31 @@ func _lay(field: WorldField, id: StringName, kind: Kind, from: StringName, to: S
 		half.append(HALF[kind])
 		verge.append(VERGE + _pullout(kind, i, count) * PULLOUT_WIDE)
 		road_of.append(lines.size())
+		bridge.append(over[i])
 	lines.append({"id": id, "kind": kind, "from": from, "to": to, "first": first, "count": count,
 		"length": flat[0].distance_to(flat[1]) * (count - 1)})
+
+
+## Where this road crosses the river. Its survey there goes from bank to bank, not down to the bed.
+static func _bridged(field: WorldField, flat: PackedVector2Array, climb: PackedFloat64Array) -> PackedByteArray:
+	var over := PackedByteArray()
+	over.resize(flat.size())
+	var wet := range(1, flat.size() - 1).filter(func(i: int) -> bool:
+		return WorldField.has_river(flat[i].y) and absf(flat[i].x - field.river_x(flat[i].y)) < WorldField.RIVER_HALF)
+	if wet.is_empty():
+		return over
+	var middle: int = wet[wet.size() >> 1]
+	var from := middle
+	var to := middle
+	while from > 1 and flat[from].distance_to(flat[middle]) < BRIDGE_REACH:
+		from -= 1
+	while to < flat.size() - 2 and flat[to].distance_to(flat[middle]) < BRIDGE_REACH:
+		to += 1
+	var least := field.river_level(flat[middle].y) + BRIDGE_OVER
+	for i in range(from, to + 1):
+		climb[i] = maxf(lerpf(climb[from], climb[to], float(i - from) / (to - from)), least)
+		over[i] = 1 if i < to else 0
+	return over
 
 
 ## 1 alongside a gravel pullout, easing to 0 at both ends of it.

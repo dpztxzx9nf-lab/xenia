@@ -16,6 +16,7 @@ extends RefCounted
 const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.gd")
 const City := preload("res://scripts/world_gen/poi_interiors/city_rooms.gd")
 const Suburb := preload("res://scripts/world_gen/poi_interiors/suburb_rooms.gd")
+const Farm := preload("res://scripts/world_gen/poi_interiors/farm_rooms.gd")
 const Shapes := preload("res://scripts/world_gen/poi_interiors/interior_meshes.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
@@ -38,7 +39,7 @@ const WALNUT := Color("7a5233")
 
 ## Every shell there is, those of later places last.
 static func shells() -> Array[Array]:
-	return SHELLS + City.SHELLS + Suburb.shells()
+	return SHELLS + City.SHELLS + Suburb.shells() + Farm.shells()
 
 
 static func plan_of(what: StringName) -> Dictionary:
@@ -48,6 +49,9 @@ static func plan_of(what: StringName) -> Dictionary:
 	var suburb := Suburb.plan_of(what)
 	if not suburb.is_empty():
 		return suburb
+	var farm := Farm.plan_of(what)
+	if not farm.is_empty():
+		return farm
 	match what:
 		&"gas_station": return _gas_station()
 		&"diner": return _diner()

@@ -24,6 +24,7 @@ const SITES: Array[Array] = [
 const LATER: Array[Array] = [
 	[&"kelp_bay_city", -56.0, -32.0, 0.0],  # The hospital's forecourt.
 	[&"maple_heights", -49.2, 4.5, 150.0],  # The lawn before the school.
+	[&"millbrook", -42.0, -26.0, 90.0],  # The yard before the grain elevator.
 ]
 
 

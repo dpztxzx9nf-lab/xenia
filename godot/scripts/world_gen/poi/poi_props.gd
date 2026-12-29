@@ -901,7 +901,7 @@ static func round_bale(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN) 
 		var a := k * 1.3
 		var spot := Vector3(way * 0.7, 0.77 + sin(a) * 0.6, cos(a) * 0.6)
 		b.bar(spot, spot + Vector3(way * 0.09, 0.05 * sin(k * 2.0), 0.05 * cos(k * 3.0)), 0.016, 0.016, HAY.lightened(0.15))
-	b.solid_box(Vector3(0, 0.77, 0), Vector3(1.44, 1.3, 1.3))
+	b.solid_box(Vector3(0, 0.71, 0), Vector3(1.44, 1.42, 1.3))
 	_end(b)
 
 

@@ -20,6 +20,7 @@ const CHUTE_STEPS := 6  # Of the parachute, in each frame.
 const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
 const EDGE := Vector2(80, 120)
 const RING_COVER := 1 << 5  # The layer only the player walks on, see open_world.gd.
+const CAMERA_COVER := 1 << 7  # The layer only the camera stops at, see orbit_camera.gd.
 const FALLEN_IN_SIGHT := 7.0  # Metres. Closer than that, the ring and the red name show where they lie.
 
 
@@ -473,7 +474,7 @@ func _place_cargo(site: int) -> void:
 	_case_at = Vector3.INF
 	if _cover == null:
 		_cover = StaticBody3D.new()
-		_cover.collision_layer = RING_COVER
+		_cover.collision_layer = RING_COVER | CAMERA_COVER
 		_cover.collision_mask = 0
 		var shape := CollisionShape3D.new()
 		var block := BoxShape3D.new()

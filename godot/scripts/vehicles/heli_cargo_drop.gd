@@ -5,10 +5,7 @@ extends Node3D
 const FALL := 4.2
 const CHUTE_OPEN := 0.45
 const FLARE_LIFE := 28.0
-const CRATE := Color("4E5A38")
-const CHUTE := Color("E8D7A8")
-const SMOKE := Color("F2F0EA")
-const FLARE := Color("FF3A22")
+const SMOKE := Color("CFCBC2")
 
 var craft: Node3D
 var drops: Array[Node3D] = []

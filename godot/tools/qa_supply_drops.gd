@@ -38,8 +38,7 @@ func _ready() -> void:
 
 
 func _check_glow_rules() -> void:
-	ok("smoke glow sits above the AgX threshold", Meshes.GLOW_SMOKE > 1.2 and Meshes.GLOW_SMOKE > WorldGrade.GLOW_FROM, Meshes.GLOW_SMOKE)
-	ok("beacon glow sits above the AgX threshold", Meshes.GLOW_BEACON > 1.2, Meshes.GLOW_BEACON)
+	ok("beacon glow sits above the AgX threshold", Meshes.GLOW_BEACON > 1.2 and Meshes.GLOW_BEACON > WorldGrade.GLOW_FROM, Meshes.GLOW_BEACON)
 	ok("flare fire glow sits above the AgX threshold", Meshes.GLOW_FIRE > 1.2, Meshes.GLOW_FIRE)
 	ok("sky flare glow sits above the AgX threshold", Meshes.GLOW_SKY > 1.2, Meshes.GLOW_SKY)
 	ok("the three animated skins are named", Finish.is_skin("ember_pulse") and Finish.is_skin("cobalt_arc") and Finish.is_skin("verdant_volt"))
@@ -81,10 +80,12 @@ func _check_drop() -> void:
 	ok("a contested zombie siege holds the drop", events.drop.guard_count() >= 4, events.drop.guard_count())
 	WorldStimuli.darkness = 1.0
 	events.drop.tick(0.05)
-	ok("night hides the smoke and pulses a sky flare", events.drop.night_mark and not events.drop.get_node("Smoke").visible and events.drop.get_node_or_null("SkyFlare") != null, events.drop.night_mark)
+	ok("by night the canister burns as a flare", events.drop.night_mark and events.drop.get_node("Smoke").night, events.drop.night_mark)
 	WorldStimuli.darkness = 0.0
 	events.drop.tick(0.05)
-	ok("daylight brings the smoke column back", events.drop.get_node("Smoke").visible)
+	ok("daylight puts the flare out again", not events.drop.get_node("Smoke").night)
+	_check_solid(events.drop.get_node("Crate"), events.drop.get_node("Smoke"), "drop")
+	await _check_low_camera()
 	var cash_was: int = p.trading.cash
 	var scrap_was: int = p.trading.scrap
 	var gun: String = String(p.player.weapon) if String(p.player.weapon) != "" else "m4"
@@ -119,6 +120,46 @@ func _check_drop() -> void:
 		ok("the granted skin is owned", Career.finish_unlocked(gun, granted) or Career.finish_unlocked(String(p.player.weapon), granted), [gun, p.player.weapon, granted])
 
 
+## Nothing around a crate can be seen through, and the smoke stands clear of it.
+func _check_solid(crate: Node3D, smoke: Node3D, what: String) -> void:
+	var clear := []
+	for node: Node in crate.find_children("*", "MeshInstance3D", true, false) + smoke.find_children("*", "GeometryInstance3D", true, false):
+		var coat: Material = (node as GeometryInstance3D).material_override
+		if coat is BaseMaterial3D and coat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			clear.append(node.name)
+		elif coat is ShaderMaterial and ("ALPHA" in coat.shader.code or "blend_" in coat.shader.code):
+			clear.append(node.name)
+	ok("the %s and its smoke are solid all through" % what, clear.is_empty(), clear)
+	var gap := Vector2(smoke.position.x - crate.position.x, smoke.position.z - crate.position.z)
+	ok("the smoke stands beside the %s, not around it" % what, absf(gap.x) > Meshes.CRATE_SIZE.x * 0.5 + 0.3 or absf(gap.y) > Meshes.CRATE_SIZE.z * 0.5 + 0.3, gap)
+
+
+## Lying down with the crate behind and in front: neither view ends up inside of it.
+func _check_low_camera() -> void:
+	var rig: Node3D = p.player.camera_rig
+	var was: bool = rig.first_person
+	var site: Vector3 = events.drop.site
+	var inside := []
+	for view: bool in [true, false]:
+		rig.set_first_person(view)
+		for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+			for near: float in [1.05, 2.2]:
+				put(site + way * near + Vector3.UP * 0.05)
+				p.player.stealth.enter_prone()
+				for turn: Vector3 in [way, -way]:
+					face(turn)
+					await ticks(14)
+					var eye: Vector3 = (events.drop.get_node("Crate") as Node3D).to_local(rig.camera.global_position)
+					var half := Meshes.CRATE_SIZE * 0.5
+					if absf(eye.x) < half.x and absf(eye.z) < half.z and eye.y < Meshes.CRATE_SIZE.y:
+						inside.append([view, way, near, eye])
+				p.player.stealth.try_stand()
+				await ticks(4)
+	rig.set_first_person(was)
+	await ticks(20)
+	ok("the view never ends up inside the crate, lying down beside it", inside.is_empty(), inside)
+
+
 func _check_flare() -> void:
 	var site: Vector3 = Places.field_site(&"camp")
 	site.x += 16.0
@@ -132,6 +173,8 @@ func _check_flare() -> void:
 	await ticks(2)
 	ok("the compass can read the live flare", p.field_hud.flare_at.is_finite(), p.field_hud.flare_at)
 	ok("the flare marks a loot stash", events.flare.kind == "stash" and events.flare.get_node_or_null("Crate") != null)
+	_check_solid(events.flare.get_node("Crate"), events.flare.get_node("Smoke"), "stash")
+	ok("the star burns high over the stash, not through it", events.flare.get_node("SkyFlare").position.y - site.y > 60.0, events.flare.get_node("SkyFlare").position.y - site.y)
 	ok("the flare draws zombies with WorldStimuli", events.flare.stimuli_live and WorldStimuli.count() > 0, WorldStimuli.count())
 	var cash_was: int = p.trading.cash
 	put(events.flare.site + Vector3(0.3, 0.15, 0.4))

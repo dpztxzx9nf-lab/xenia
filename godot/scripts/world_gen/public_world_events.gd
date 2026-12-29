@@ -11,6 +11,8 @@ extends Node3D
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Cargo := preload("res://scripts/supply_drop.gd")
+const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
@@ -99,8 +101,7 @@ var _seen_slot := -2
 var _claimed: Array[bool] = []
 var _stage: Node3D
 var _beacon: OmniLight3D
-var _smoke: MeshInstance3D
-var _flare: MeshInstance3D
+var _smoke: SignalSmoke
 var _crates: Array[Node3D] = []
 var _layer: CanvasLayer
 var _toast: Control
@@ -454,7 +455,6 @@ func _clear_stage() -> void:
 	_crates.clear()
 	_beacon = null
 	_smoke = null
-	_flare = null
 	_stage.visible = false
 
 
@@ -513,8 +513,8 @@ func _build_crash() -> void:
 	ramp.rotation_degrees = Vector3(28, 0, 0)
 	hull.add_child(ramp)
 	_add_solid(Vector3(0, 1.5, 0), Vector3(4.2, 3.2, 14.0))
-	_smoke = _column(SMOKE, SMOKE_TALL, 3.4)
-	_smoke.position = Vector3(1.2, 2.0, -1.0)
+	_smoke = _column(SMOKE, SMOKE_TALL, 3.4, false)
+	_smoke.position = Vector3(0.6, 2.4, 0.6)
 	_stage.add_child(_smoke)
 	_spawn_crate(Vector3(-0.7, 0.55, -2.4))
 	_spawn_crate(Vector3(0.8, 0.55, -3.1))
@@ -528,12 +528,14 @@ func _build_drop() -> void:
 	band.position = Vector3(0, 1.15, 0)
 	_stage.add_child(band)
 	_add_solid(Vector3(0, 0.85, 0), Vector3(1.8, 1.7, 1.8))
-	_flare = _column(Color("E24A28"), 38.0, 1.6)
-	_flare.position = Vector3(0, 1.6, 0)
-	_stage.add_child(_flare)
-	var chute := _mesh_box(Vector3(4.6, 0.08, 4.6), CRIMSON)
-	chute.position = Vector3(0, 5.4, 0)
+	_smoke = _column(Color("E24A28"), 38.0, 2.2)
+	_smoke.position = _on_ground(Vector3(1.9, 0, 0.9))
+	_stage.add_child(_smoke)
+	var chute := Node3D.new()
+	chute.set_script(Cargo)
 	_stage.add_child(chute)
+	for step in Cargo.chute_steps():
+		chute.build_chute(step, func(at: Vector3) -> float: return _on_ground(at).y)
 	_spawn_crate(Vector3(0, 0.15, 1.6))
 
 
@@ -550,6 +552,7 @@ func _build_blackout() -> void:
 	ring.position = Vector3(0, 0.06, 0)
 	_stage.add_child(ring)
 	_smoke = _column(Color("5A2030"), 24.0, 2.2)
+	_smoke.position = _on_ground(Vector3(2.4, 0, 1.2))
 	_stage.add_child(_smoke)
 
 
@@ -565,23 +568,15 @@ func _spawn_crate(at: Vector3) -> void:
 	_crates.append(crate)
 
 
-func _column(tint: Color, tall: float, wide: float) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = wide * 0.55
-	mesh.bottom_radius = wide * 0.22
-	mesh.height = tall
-	mesh.radial_segments = 10
-	var piece := MeshInstance3D.new()
-	piece.mesh = mesh
-	piece.position.y = tall * 0.5
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(tint, 0.38)
-	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	piece.material_override = paint
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return piece
+func _column(tint: Color, tall: float, wide: float, canned := true) -> SignalSmoke:
+	var smoke := SignalSmoke.new()
+	smoke.setup(tint, tall, wide, Vector3.ZERO, canned)
+	return smoke
+
+
+## In the space of the stage.
+func _on_ground(at: Vector3) -> Vector3:
+	return Vector3(at.x, Places.height_at(site.x + at.x, site.z + at.z) - site.y, at.z)
 
 
 func _mesh_box(size: Vector3, tint: Color, glow := false) -> MeshInstance3D:
@@ -628,7 +623,7 @@ func _add_solid(at: Vector3, size: Vector3) -> void:
 	_stage.add_child(body)
 
 
-func _paint(_delta: float) -> void:
+func _paint(delta: float) -> void:
 	if _stage:
 		_stage.visible = live()
 	if _beacon:
@@ -636,9 +631,9 @@ func _paint(_delta: float) -> void:
 		_beacon.visible = live()
 		_beacon.light_energy = 3.2 + 5.0 * flash
 	if _smoke:
-		_smoke.rotate_y(_delta * 0.08)
-	if _flare:
-		_flare.rotate_y(-_delta * 0.12)
+		if _smoke.night != (WorldStimuli.darkness > 0.45):
+			_smoke.set_night(not _smoke.night)
+		_smoke.tick(delta)
 
 
 func _build_hud() -> void:

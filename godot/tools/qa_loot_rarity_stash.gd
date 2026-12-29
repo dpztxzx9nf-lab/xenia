@@ -124,6 +124,14 @@ func _check_stash() -> void:
 	p.stash.open_locker(0)
 	await ticks(30)
 	ok("the locker door swings open", p.stash.ui_open() and locker["open"] and absf(locker["door"].rotation.y) > 1.0, locker["door"].rotation.y)
+	for button: JoyButton in [JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = true
+		Input.parse_input_event(event)
+		await get_tree().process_frame
+		await get_tree().process_frame
+	ok("a controller can use it", get_viewport().gui_get_focus_owner() is Button and p.stash._panel.is_ancestor_of(get_viewport().gui_get_focus_owner()), get_viewport().gui_get_focus_owner())
 	ok("the epic SCAR banks with its tier", p.stash.bank_held() and p.stash.stash.size() == 1 and int(p.stash.stash[0]["rarity"]) == Rarity.Tier.EPIC and String(p.stash.stash[0]["weapon"]) == "scar", p.stash.stash)
 	ok("banking takes the gun out of hand", p.player.weapon != "scar", p.player.weapon)
 	p.stash.save_stash()

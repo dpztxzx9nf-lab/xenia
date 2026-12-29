@@ -4,6 +4,7 @@ extends CanvasLayer
 signal confirmed(base: int, emblem: String, primary: int, secondary: int)
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
+const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const Look := preload("res://scripts/world_gen/clan_base_props/flag_mesh.gd")
 
 const AMBER := Color("E2B02A")
@@ -52,6 +53,7 @@ func _ready() -> void:
 	skin.set_content_margin_all(18)
 	_panel.add_theme_stylebox_override("panel", skin)
 	add_child(_panel)
+	PadFocus.new().attach(_panel, close)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	_panel.add_child(column)

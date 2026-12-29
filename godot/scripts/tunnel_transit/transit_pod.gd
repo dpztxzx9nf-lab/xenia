@@ -1,7 +1,8 @@
 extends Node3D
 ## One pod: a white shell with glass all round, a bench along either side and sliding doors. Both
-## ends are the same, so it runs either way without turning, and the end at -z is the one that
-## opens onto a platform. All pods share their meshes. Its floor is level with the platform.
+## ends are the same, so it runs either way without turning. The end at -z always faces the hub: it
+## opens onto the hub's platform, and the other one onto the platform at the stop. All pods share
+## their meshes. Its floor is level with the platform.
 
 const Kit := preload("res://scripts/map_kit.gd")
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
@@ -24,6 +25,7 @@ const SLIDE := 0.52
 const LEAF := 0.61  # Half of the doorway.
 const DOOR_TALL := 1.94
 const SKIN := 0.05
+const VIEW := AABB(Vector3(-0.52, 0.35, -2.75), Vector3(1.04, 1.55, 5.5))  # Where a camera may be: between the rails.
 
 ## The right half of its shape from below, and which stretch of it is glass.
 const OUTLINE: Array[Vector2] = [
@@ -39,10 +41,10 @@ static var _parts: Dictionary[String, Mesh] = {}
 static var _glass: StandardMaterial3D
 static var _glow: Material
 
-var _leaves: Array[Node3D] = []
+var _leaves: Array[Node3D] = []  # Left and right at -z, and then at +z.
+var _ends: Array[CollisionShape3D] = []  # What closes the doorway at -z and the one at +z.
 var _signs: Array[Label3D] = []
 var _solid: StaticBody3D
-var _slide: Tween
 
 
 static func clear() -> void:
@@ -58,14 +60,9 @@ func setup(goal: String) -> void:
 	_show(self, "body", Surface.painted())
 	_show(self, "lit", _glow)
 	_show(self, "glass", _glass)
-	for side: float in [-1.0, 1.0]:
-		var leaf := Node3D.new()
-		leaf.name = "Left" if side < 0.0 else "Right"
-		leaf.position = Vector3(side * LEAF * 0.5, 0, -Sites.POD_LONG + 0.11)
-		add_child(leaf)
-		_show(leaf, "leaf", Surface.painted())
-		_show(leaf, "pane", _glass)
-		_leaves.append(leaf)
+	for way: float in [-1.0, 1.0]:
+		var pair := doors(self, way * (Sites.POD_LONG - 0.11))
+		_leaves.append_array(pair)
 	for way: float in [-1.0, 1.0]:
 		var label := Label3D.new()
 		label.font = View.face()
@@ -99,11 +96,34 @@ func _light() -> void:
 	add_child(lamp)
 
 
-## Where it goes, over its doors.
-func tell(goal: String) -> void:
+## Two sliding leaves across a doorway, for the pods and for the screens on the platforms.
+static func doors(on: Node3D, z: float) -> Array[Node3D]:
+	if _parts.is_empty():
+		_model()
+	var pair: Array[Node3D] = []
+	for side: float in [-1.0, 1.0]:
+		var leaf := Node3D.new()
+		leaf.position = Vector3(side * LEAF * 0.5, 0, z)
+		on.add_child(leaf)
+		_show(leaf, "leaf", Surface.painted())
+		_show(leaf, "pane", _glass)
+		pair.append(leaf)
+	return pair
+
+
+## Slide a pair of leaves. `share` is how wide open, from 0 to 1.
+static func slide(pair: Array[Node3D], share: float) -> void:
+	for k in 2:
+		pair[k].position.x = (k * 2.0 - 1.0) * (LEAF * 0.5 + SLIDE * share)
+
+
+## Where it goes, over its doors, and how far that still is.
+func tell(goal: String, far := "") -> void:
+	var words := goal.to_upper() + ("   " + far if far != "" else "")
 	for label in _signs:
-		label.text = goal.to_upper()
-		label.pixel_size = minf(0.0021, 0.86 / (goal.length() * 42.0))
+		if label.text != words:
+			label.text = words
+			label.pixel_size = minf(0.0021, 0.86 / ((goal.length() + (10 if far != "" else 0)) * 42.0))
 
 
 ## Nobody is stopped by a pod that is under way.
@@ -111,24 +131,19 @@ func set_solid(on: bool) -> void:
 	_solid.collision_layer = PLAYERS_ONLY if on else 0
 
 
-func open(wide: bool, at_once := false) -> void:
-	if _slide:
-		_slide.kill()
-	var to := SLIDE if wide else 0.0
-	if at_once or not is_inside_tree():
-		for k in 2:
-			_leaves[k].position.x = (k * 2.0 - 1.0) * (LEAF * 0.5 + to)
-		return
-	_slide = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	for k in 2:
-		_slide.tween_property(_leaves[k], ^"position:x", (k * 2.0 - 1.0) * (LEAF * 0.5 + to), SWING)
+## Open the doors at one end, from 0 to 1. The others are shut.
+func open(share: float, hub_end: bool) -> void:
+	slide(_leaves.slice(0, 2), share if hub_end else 0.0)
+	slide(_leaves.slice(2, 4), 0.0 if hub_end else share)
+	_ends[0].disabled = hub_end and share > 0.0
+	_ends[1].disabled = not hub_end and share > 0.0
 
 
-func is_open() -> bool:
-	return _leaves[1].position.x > LEAF * 0.5 + SLIDE * 0.8
+func is_open(hub_end: bool) -> bool:
+	return _leaves[1 if hub_end else 3].position.x > LEAF * 0.5 + SLIDE * 0.8
 
 
-func _show(on: Node3D, what: String, coat: Material) -> void:
+static func _show(on: Node3D, what: String, coat: Material) -> void:
 	var piece := MeshInstance3D.new()
 	piece.name = what.capitalize()
 	piece.mesh = _parts[what]
@@ -147,11 +162,11 @@ func _make_solid() -> void:
 	_solid.set_meta(&"surface", "metal")
 	add_child(_solid)
 	var long := Sites.POD_LONG
-	var rows: Array[Array] = [[Vector3(0, 1.2, long - 0.1), Vector3(2.4, 2.4, 0.2)]]
+	var rows: Array[Array] = [[Vector3(0, 1.2, 0.1 - long), Vector3(1.4, 2.4, 0.16)], [Vector3(0, 1.2, long - 0.1), Vector3(1.4, 2.4, 0.16)]]
 	for side: float in [-1.0, 1.0]:
 		rows.append([Vector3(side * 1.2, 1.2, 0), Vector3(0.14, 2.4, long * 2.0)])
-		rows.append([Vector3(side * 0.9, 1.2, -long + 0.1), Vector3(0.5, 2.4, 0.16)])
 		for way: float in [-1.0, 1.0]:
+			rows.append([Vector3(side * 0.9, 1.2, way * (long - 0.1)), Vector3(0.5, 2.4, 0.16)])
 			rows.append([Vector3(side * 0.93, 0.25, way * 1.4), Vector3(0.4, 0.5, 1.7)])
 	for row in rows:
 		var shape := CollisionShape3D.new()
@@ -160,6 +175,8 @@ func _make_solid() -> void:
 		shape.shape = box
 		shape.position = row[0]
 		_solid.add_child(shape)
+		if _ends.size() < 2:
+			_ends.append(shape)
 
 
 # Its shape
@@ -188,7 +205,7 @@ static func _model() -> void:
 	_draw_shell(kit)
 	_draw_ends(kit)
 	_draw_inside(kit)
-	_draw_leaf(kit, "leaf", "pane", Transform3D.IDENTITY)
+	_draw_leaf(kit, "leaf", "pane")
 	var holder := Node3D.new()
 	var made := kit.commit(holder, null)
 	for part: String in made:
@@ -259,9 +276,6 @@ static func _draw_ends(kit: Kit) -> void:
 			kit.batch = "body"
 		kit.box(Vector3(0, DOOR_TALL + 0.02, rib.x), Vector3(LEAF * 2.0 + 0.1, 0.05, 0.12), _steel(DARK), Basis.IDENTITY, 0.0)
 		kit.box(Vector3(0, 0.004, rib.x), Vector3(LEAF * 2.0, 0.012, 0.16), AMBER, Basis.IDENTITY, 0.0)
-	# The doors of the far end never open.
-	for side: float in [-1.0, 1.0]:
-		_draw_leaf(kit, "body", "glass", Transform3D(Basis.IDENTITY, Vector3(side * LEAF * 0.5, 0, Sites.POD_LONG - 0.11)))
 
 
 static func _door_edge(spot: Vector3, side: float, z: float) -> Vector3:
@@ -272,8 +286,7 @@ static func _door_edge(spot: Vector3, side: float, z: float) -> Vector3:
 	return Vector3(LEAF * side, spot.y, z)
 
 
-static func _draw_leaf(kit: Kit, solid: String, pane: String, at: Transform3D) -> void:
-	kit.frame = at
+static func _draw_leaf(kit: Kit, solid: String, pane: String) -> void:
 	kit.batch = solid
 	var half := LEAF * 0.5
 	for side: float in [-1.0, 1.0]:
@@ -282,7 +295,6 @@ static func _draw_leaf(kit: Kit, solid: String, pane: String, at: Transform3D) -
 	kit.box(Vector3(0, 0.17, 0), Vector3(LEAF - 0.1, 0.32, 0.045), SHELL, Basis.IDENTITY, 0.0)
 	kit.batch = pane
 	kit.quad(Vector3(-half, 0.34, 0), Vector3(half, 0.34, 0), Vector3(half, DOOR_TALL - 0.07, 0), Vector3(-half, DOOR_TALL - 0.07, 0), Vector3.BACK, Color.WHITE)
-	kit.frame = Transform3D.IDENTITY
 
 
 static func _draw_inside(kit: Kit) -> void:

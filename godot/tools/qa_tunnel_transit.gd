@@ -4,17 +4,19 @@ extends "res://tools/qa_open_world.gd"
 ## the street. No menu, no ladders, and no player's base is ever on it. The server's side is asked
 ## with made-up messages.
 ## godot --headless --path godot res://tools/qa_tunnel_transit.tscn -- --no-signin
-## Add --part=list, place, prompt, ride, walk, view, seats, break or server to run one part.
+## Add --part=list, place, route, prompt, ride, walk, view, seats, share, late, break or server to run one part.
 
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
+const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
+const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Bases := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 
-const PARTS: Array[String] = ["list", "place", "prompt", "ride", "walk", "view", "seats", "break", "server"]
+const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "seats", "share", "late", "break", "server"]
 const PUBLIC: Array[String] = [
 	"fire_lookout", "trail_camp", "main_town", "timber_lodge", "canyon_outpost",
 	"black_market", "desert_rose_motel", "red_mesa_airfield", "kelp_bay_harbor", "kelp_bay_lighthouse",
@@ -146,6 +148,54 @@ func _check_place() -> void:
 		ok("%s: clear of every other tunnel" % titled, clear)
 
 
+## The tunnels are really there to be driven through: from bay to bay with no gap, under the land the
+## whole way, and through nothing else that lies down there.
+func _check_route() -> void:
+	for i in Sites.count():
+		var titled := Sites.name_of(i)
+		var long := Route.length_of(i)
+		var crow := Vaults.distance_of(i)
+		ok("%s: the line is as long as the way there" % titled, long > crow * 0.9 and long < crow * 1.5 + 400.0, [long, crow])
+		ok("%s: a short ride" % titled, Route.time_of(i) > 6.0 and Route.time_of(i) < 13.0, Route.time_of(i))
+		for out: bool in [true, false]:
+			var from := Sites.docked(i, out)
+			var to := Sites.docked(i, not out)
+			var first := Route.at(i, out, 0.0)
+			var last := Route.at(i, out, long)
+			ok("%s, %s: from bay to bay" % [titled, "out" if out else "back"], first.origin.distance_to(from.origin) < 0.05 and last.origin.distance_to(to.origin) < 0.05 and first.basis.z.dot(from.basis.z) > 0.999 and last.basis.z.dot(to.basis.z) > 0.999, [first.origin - from.origin, last.origin - to.origin])
+			var least := INF
+			var through := []
+			var gap := 0.0
+			var bend := 0.0
+			var before := first
+			var metres := 4.0
+			while metres <= long:
+				var here_now := Route.at(i, out, metres)
+				gap = maxf(gap, absf(here_now.origin.distance_to(before.origin) - 4.0))
+				bend = maxf(bend, here_now.basis.z.angle_to(before.basis.z))
+				before = here_now
+				var mid := here_now.origin + Vector3.UP * Sites.TUBE_RISE
+				var end := metres if out else long - metres  # From the hub.
+				if end > 90.0 and end < long - 20.0:
+					least = minf(least, Places.height_at(mid.x, mid.z) - mid.y)
+				var near := Sites.inside(here_now.origin + Vector3.UP * 0.5)
+				if Drains.inside(mid) or Bunkers.inside(mid) >= 0 or near >= 0 and near != i or end > 90.0 and Vaults.inside(mid):
+					through.append(snappedf(metres, 1.0))
+				metres += 4.0
+			ok("%s, %s: no gap and no kink" % [titled, "out" if out else "back"], gap < 0.55 and bend < 0.12, [gap, bend])
+			ok("%s, %s: under the land all the way" % [titled, "out" if out else "back"], least > Sites.TUBE + 0.3, least)
+			ok("%s, %s: through nothing else" % [titled, "out" if out else "back"], through.is_empty(), through.slice(0, 8))
+		var fastest := 0.0
+		var backward := false
+		var was := 0.0
+		for step in 400:
+			var now := Route.gone(i, Route.time_of(i) * (step + 1) / 400.0)
+			backward = backward or now < was
+			fastest = maxf(fastest, (now - was) / (Route.time_of(i) / 400.0))
+			was = now
+		ok("%s: speeds up, runs and slows down" % titled, not backward and absf(was - long) < 0.05 and absf(fastest - Route.top_speed(i)) < Route.top_speed(i) * 0.05, [fastest, Route.top_speed(i)])
+
+
 func _check_prompt() -> void:
 	for i in Sites.count():
 		await _stand_at(i, true)
@@ -165,12 +215,25 @@ func _check_ride() -> void:
 		await tap("interact")
 		ok("%s: one press and they are on their way" % titled, net.busy and not Boot.map_open)
 		ok("%s: they are seen in the pod" % titled, p.player.visible and p.player.traversal == net)
-		ok("%s: the pod goes down its tunnel" % titled, await settled(func() -> bool: return net.leg == Transit.Leg.AWAY and net.hub_bays[i]["pod"].position.z > 12.0))
 		var pod: Node3D = net.hub_bays[i]["pod"]
-		ok("%s: and takes them along" % titled, absf((Sites.bay_of(i, true).affine_inverse() * here()).z - pod.position.z) < 0.6)
+		var other: Node3D = net.bays[i]["pod"]
+		ok("%s: the pod goes down its tunnel" % titled, await settled(func() -> bool: return net.leg == Transit.Leg.RIDING and (Sites.bay_of(i, true).affine_inverse() * pod.position).z > 12.0))
+		ok("%s: while the other one sets out from the station" % titled, other.position.distance_to(Sites.docked(i, false).origin) > 6.0)
+		# The whole way, with nothing left out.
+		var furthest := 0.0
+		var apart := 0.0
+		var was := here()
+		while net.leg == Transit.Leg.RIDING:
+			await get_tree().physics_frame
+			furthest = maxf(furthest, here().distance_to(was))
+			was = here()
+			apart = maxf(apart, was.distance_to(pod.position))
+		ok("%s: and takes them along" % titled, apart < 1.2, apart)
+		ok("%s: all the way, with no skip" % titled, furthest < Route.top_speed(i) / Engine.physics_ticks_per_second * 1.6, [furthest, Route.top_speed(i)])
 		ok("%s: it gets there" % titled, await settled(func() -> bool: return not net.busy))
+		ok("%s: it is the same pod that stands there now" % titled, net.bays[i]["pod"] == pod and net.hub_bays[i]["pod"] == other)
 		ok("%s: they stand in the pod, at the station" % titled, here().distance_to(Sites.arrival_of(i, false)) < 0.3 and Sites.inside(here()) == i and p.player.is_on_floor(), here() - Sites.arrival_of(i, false))
-		ok("%s: its doors are open" % titled, net.bays[i]["pod"].is_open())
+		ok("%s: its doors are open" % titled, net.bays[i]["pod"].is_open(false))
 		await ticks(4)
 		ok("%s: the key does not send them straight back" % titled, net.offered() == "", net.offered())
 		ok("%s: they can walk out of it" % titled, await _walk_to(Sites.bay_of(i, false) * Vector3(0, 0, -1.2)))
@@ -232,13 +295,20 @@ func _check_view() -> void:
 		await tap("interact")
 		var seen := true
 		var worst := 0.0
+		var jump := 0.0
+		var off := Vector3.INF
 		while net.busy:
 			await get_tree().create_timer(0.0).timeout  # Once the camera has had its turn.
-			if net.leg in [Transit.Leg.AWAY, Transit.Leg.BETWEEN, Transit.Leg.IN]:
+			if net.under_way():
 				seen = seen and rig.first_person == eyes and p.get_viewport().get_camera_3d() == rig.camera
 				worst = maxf(worst, rig.camera.global_position.distance_to(p.player.global_position))
+				var now: Vector3 = rig.camera.global_position - p.player.global_position
+				if off.is_finite():
+					jump = maxf(jump, now.distance_to(off))
+				off = now
 		ok("%s person: the ride is seen from there all the way" % ("first" if eyes else "third"), seen)
 		ok("and the camera keeps up", worst < 5.0, worst)
+		ok("without a jump", jump < 0.6, jump)
 	rig.set_first_person(false)
 	await _stand_at(i, true)
 	Input.action_press("move_back")
@@ -263,17 +333,76 @@ func _check_seats() -> void:
 			ok("%s, %s: a full group has room" % [Sites.name_of(i), "hub" if in_hub else "station"], least > Sites.SEAT_ROOM - 0.01, least)
 
 
+## Whoever stands on the platform gets into the same pod, and both ends leave together. The desk
+## alone, with made-up people.
+func _check_share() -> void:
+	var i := Sites.by_id("trail_camp")
+	var desk := Desk.new()
+	var door := Sites.bay_of(i, true) * Vector3(0, 0.05, -0.4)
+	var late := Sites.bay_of(i, true) * Vector3(1.0, 0.05, -4.0)
+	var far := Sites.bay_of(i, false) * Vector3(0, 0.05, -0.4)
+	var people := {1: door, 2: late, 3: far}
+	ok("the first one boards", desk.ask(1, i, true, door) and desk.ride_of(1)["seat"] == 0)
+	ok("nobody boards twice, or from out of reach", not desk.ask(1, i, true, door) and not desk.ask(4, i, true, far) and not desk.ask(4, i + 1, true, door))
+	for step in 90:
+		desk.tick(1.0 / 60.0, people)
+	ok("the doors wait for a friend on the platform", desk.runs[i]["phase"] == Desk.Phase.BOARDING)
+	ok("who gets a place of their own", desk.ask(2, i, true, late) or desk.ask(2, i, true, door), desk.runs)
+	ok("somebody at the other end boards there", desk.ask(3, i, false, far))
+	for step in 60:
+		desk.tick(1.0 / 60.0, people)
+	ok("then they all leave", desk.runs[i]["phase"] == Desk.Phase.RUN and desk.runs[i]["hub"].size() == 2 and desk.runs[i]["stop"].size() == 1, desk.runs)
+	ok("nobody boards a pod that has left", not desk.ask(4, i, true, door))
+	ok("each in their own place", desk.spot_of(1).distance_to(desk.spot_of(2)) > Sites.SEAT_ROOM - 0.01, [desk.spot_of(1), desk.spot_of(2)])
+	var read := Desk.read(JSON.parse_string(JSON.stringify(desk.pack())))
+	ok("others are told the same", read[i]["hub"] == desk.runs[i]["hub"] and read[i]["stop"] == desk.runs[i]["stop"] and read[i]["phase"] == Desk.Phase.RUN, read)
+	for bad: Variant in [null, 3, [3], [[99, 1, 0.0, [], []]], [[0, 7, 0.0, [], []]], [[0, 1, "x", [], []]], [[0, 1, 0.0, {}, []]]]:
+		ok("nonsense is left out: %s" % str(bad), Desk.read(bad).is_empty())
+	var came: Array[Array] = []
+	for step in 1200:
+		came.append_array(desk.tick(1.0 / 60.0, {}))
+	ok("they come out at the other ends", came.size() == 3 and came.all(func(row: Array) -> bool: return row[1] == i and row[2] == (row[0] == 3)), came)
+	ok("and the pods can go again", desk.runs.is_empty() and desk.ask(1, i, true, door))
+	for step in 400:
+		desk.tick(1.0 / 60.0, {1: door, 2: late})
+	ok("it does not wait for ever", desk.runs[i]["phase"] == Desk.Phase.RUN and desk.runs[i]["hub"].size() == 1)
+
+
+## The ground at the other end is slow, and somebody there sends the pod off again meanwhile.
+func _check_late() -> void:
+	var i := Sites.by_id("trail_camp")
+	await _stand_at(i, true)
+	await tap("interact")
+	await settled(func() -> bool: return net.leg == Transit.Leg.RIDING)
+	await settled(func() -> bool: return net.runs.is_empty() or net.runs[i]["age"] > Desk.whole(i) - 0.1)
+	while net.leg == Transit.Leg.RIDING:
+		await get_tree().physics_frame
+	ok("they wait for the ground", net.leg == Transit.Leg.WAITING)
+	net.desk.runs[i] = {"phase": Desk.Phase.RUN, "age": 0.0, "ready": 0.0, "hub": {}, "stop": {Net.local_id: 0}}
+	var strayed := 0.0
+	for step in 90:
+		await get_tree().physics_frame
+		strayed = maxf(strayed, here().distance_to(Sites.arrival_of(i, false)))
+	ok("whoever has arrived stays there when the pod leaves again", strayed < 1.0 and Sites.inside(here()) == i, [strayed, here()])
+	await settled(func() -> bool: return net.runs.is_empty() and not net.busy)
+	# Whoever is still standing in the pod when somebody else sends it off goes along.
+	await _stand_at(i, false, Sites.POD)
+	net._just_in = true
+	net.desk.runs[i] = {"phase": Desk.Phase.RUN, "age": 0.0, "ready": 0.0, "hub": {}, "stop": {Net.local_id: 0}}
+	ok("and whoever stays inside rides back", await settled(func() -> bool: return net.busy, 1.0) and await settled(func() -> bool: return not net.busy) and Vaults.inside(here()), here())
+
+
 func _check_break() -> void:
 	var i := Sites.by_id("trail_camp")
 	await _stand_at(i, true)
 	await tap("interact")
-	await settled(func() -> bool: return net.leg == Transit.Leg.AWAY)
+	await settled(func() -> bool: return net.leg == Transit.Leg.RIDING)
 	await ticks(30)
 	p.player.take_damage(500)
 	await ticks(6)
 	ok("whoever goes down under way is let go of", not net.busy and p.player.traversal == null)
 	ok("and lies where the pod was going", Sites.inside(here()) == i, here())
-	ok("both pods are back in their bays", [net.hub_bays[i], net.bays[i]].all(func(set: Dictionary) -> bool: return absf(set["pod"].position.z - Sites.POD) < 0.01 and set["fixed"].visible))
+	ok("the pods go on and come in", await settled(func() -> bool: return net.runs.is_empty()) and [true, false].all(func(in_hub: bool) -> bool: return (net.hub_bays if in_hub else net.bays)[i]["pod"].position.distance_to(Sites.docked(i, in_hub).origin) < 0.01))
 	await settled(func() -> bool: return not p.player.dying)
 	await ticks(20)
 	await _stand_at(i, true)

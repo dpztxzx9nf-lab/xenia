@@ -42,6 +42,7 @@ var mmo_spawn_dir := Vector3.ZERO
 var party_attempts: Dictionary = {}
 var slot := 0  # 0 for the first player in the world, 1 for the next, ...
 var vaults := false  # The dedicated server has the tunnel vaults. Older ones do not say so.
+var pods := false  # It runs pods that everybody shares.
 var status := ""
 
 var _ws := WebSocketPeer.new()
@@ -235,6 +236,7 @@ func leave() -> void:
 	mmo_spawn_dir = Vector3.ZERO
 	slot = 0
 	vaults = false
+	pods = false
 
 
 func prepare_mmo_spawn(launch_id: String = "") -> bool:
@@ -406,6 +408,7 @@ func _on_dedicated_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bo
 			local_id = int(data.get("id", 0))
 			slot = int(data.get("slot", 0))
 			vaults = data.has("vaults")
+			pods = data.has("pods")
 			var list = data.get("peers", [])
 			if typeof(list) == TYPE_ARRAY:
 				for row in list:

@@ -7,6 +7,8 @@ const Enet := preload("res://scripts/enet_link.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
+const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
 
 var fails := 0
 var _server: Node
@@ -94,6 +96,7 @@ func _ready() -> void:
 	await ticks(12)
 	var point: Vector2 = load("res://scripts/world_regions.gd").waypoint_by_id("desert_pad")["at"]
 	ok("the old game still travels by map", Vector2(known(_old).x, known(_old).z).distance_to(point) < 3.0, known(_old))
+	await _share_a_pod()
 	await _wake(_new, {}, func(at: Vector3) -> bool: return Sites.inside(at), "in the hub")
 	await _wake(_new, {"op": "ow_home", "kind": "base", "i": 1, "of": 3}, func(at: Vector3) -> bool: return at.distance_to(Sites.yard_of(1, 0)) < 0.5, "in the yard they named")
 	var camp := Places.stand([&"camp", 24.0, 0.0])
@@ -103,6 +106,85 @@ func _ready() -> void:
 	_old.close()
 	print("DONE fails=", fails)
 	get_tree().quit(mini(fails, 1))
+
+
+func _put(guest: Guest, at: Vector3) -> void:
+	guest.at = _server.zone.to_global(at)
+	_server._by_id[guest.id]["body"].global_position = guest.at
+	_server._by_id[guest.id]["last_pose"] = guest.at
+
+
+## Two board the same pod, both games are told so, both are taken the whole way by the server, and
+## both step out at the other end.
+func _share_a_pod() -> void:
+	var i := Pods.by_id("main_town")
+	ok("the server says that its pods are shared", _new.welcome.has("pods"))
+	for k in 2:
+		_put([_new, _old][k], Pods.bay_of(i, true) * Vector3(0.6 * k, 0.05, -0.4))
+	await ticks(6)
+	for guest: Guest in [_new, _old]:
+		guest.link.send({"op": "ow_pod", "i": i, "hub": true}, true)
+		await ticks(4)
+	await ticks(12)
+	for guest: Guest in [_new, _old]:
+		var told := Desk.read(guest.pods)
+		ok("a game is told of both riders", told.has(i) and told[i]["hub"].has(_new.id) and told[i]["hub"].has(_old.id) and told[i]["hub"][_new.id] != told[i]["hub"][_old.id], guest.pods)
+	var under := 0
+	var together := 0.0
+	var ridden := 0
+	for step in 1200:
+		await ticks(1)
+		for guest: Guest in [_new, _old]:
+			guest.at = _server._by_id[guest.id]["body"].global_position  # As the pod shows them in their own game.
+		if _server.tunnel_transit.desk.runs.is_empty():
+			break
+		if _server._by_id[_new.id].get("in_pod", false):
+			ridden += 1
+			together = maxf(together, known(_new).distance_to(known(_old)))
+			under += int(Sites.inside(known(_new)) or Pods.inside(known(_new)) >= 0)
+	ok("they ride side by side the whole way", ridden > 300 and together < 3.5, [ridden, together])
+	ok("through the land between the two", under < ridden * 0.7, [under, ridden])
+	await ticks(12)
+	for guest: Guest in [_new, _old]:
+		ok("and steps out at the station", Pods.in_pod(i, false, known(guest)), known(guest))
+	# A slow game still shows its player far down the tunnel when the pod has come in.
+	_new.link.send({"op": "ow_pod", "i": i, "hub": false}, true)
+	var behind := _server.zone.to_global(Route.at(i, true, 700.0).origin) as Vector3
+	var rode := false
+	for step in 1200:
+		await ticks(1)
+		if _server._by_id[_new.id].get("in_pod", false):
+			rode = true
+			_new.at = behind
+			_old.at = _server._by_id[_old.id]["body"].global_position
+		elif rode:
+			break
+	await ticks(200)  # Past the grace for a jump.
+	ok("a slow game does not leave its player in the tunnel", rode and Pods.in_pod(i, true, known(_new)) and _new.corrected == 0, [known(_new), _new.corrected])
+	var shown := Vector3.INF
+	for row: Dictionary in _old.players:
+		if int(row["id"]) == _new.id:
+			shown = _server.zone.to_local(WorldNet.vec3(row["p"]))
+	ok("nor show them there to anybody else", Pods.in_pod(i, true, shown), shown)
+	_new.at = _server.zone.to_global(Pods.arrival_of(i, true))
+	await ticks(12)
+	_new.at += Vector3(0, 0, 0.5)
+	await ticks(12)
+	ok("and believes it again once it is there", known(_new).distance_to(spot(_new)) < 0.3 and _new.corrected == 0, known(_new))
+	_put(_new, Pods.bay_of(i, false) * Vector3(0, 0.05, -0.4))
+	await ticks(6)
+	# The next one leaves without somebody who got off again.
+	_new.link.send({"op": "ow_pod", "i": i, "hub": false}, true)
+	await ticks(6)
+	_new.link.send({"op": "ow_pod", "off": 1}, true)
+	await ticks(30)
+	ok("whoever gets off in time stays", _server.tunnel_transit.desk.ride_of(_new.id).is_empty())
+	for bad: Dictionary in [{}, {"i": 99, "hub": true}, {"i": "x", "hub": 1}, {"i": -1}, {"i": i + 1, "hub": false}]:
+		var row := bad.duplicate()
+		row["op"] = "ow_pod"
+		_new.link.send(row, true)
+	await ticks(12)
+	ok("nonsense boards nobody", _server.tunnel_transit.desk.runs.is_empty(), _server.tunnel_transit.desk.runs)
 
 
 func _wake(guest: Guest, wish: Dictionary, there: Callable, words: String) -> void:
@@ -133,6 +215,8 @@ class Guest:
 	var rides := 0
 	var corrected := 0
 	var woke := false
+	var pods: Variant = []
+	var players: Array = []
 
 	func open(port: int) -> void:
 		link.connected.connect(func(_who: ENetPacketPeer) -> void:
@@ -154,6 +238,9 @@ class Guest:
 		link.close()
 
 	func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
+		if data.get("ow") is Dictionary and data["ow"].has("pods"):
+			pods = data["ow"]["pods"]
+			players = data["players"]
 		match String(data.get("op", "")):
 			"welcome":
 				welcome = data

@@ -66,6 +66,7 @@ static var _solids: Array[Array] = []
 
 static func clear() -> void:
 	_meshes.clear()
+	_profiles.clear()
 	_tints.clear()
 	_glass = null
 	_lit = null
@@ -227,6 +228,83 @@ static func _draw_lamp(kit: Kit) -> void:
 	kit.box(Vector3(0, Sites.TUBE_RISE + 2.36, 0.12), Vector3(1.0, 0.12, 0.34), DARK, Basis.IDENTITY, 0.0)
 	kit.batch = "lit"
 	kit.box(Vector3(0, Sites.TUBE_RISE + 2.29, 0.12), Vector3(0.86, 0.04, 0.22), COOL, Basis.IDENTITY, 0.0)
+
+
+# The long tunnels between the bays are drawn as one cross-section along the way: see transit_ride.gd.
+
+static var _profiles: Dictionary[String, Dictionary] = {}
+
+
+## Its lines, each from one spot to the next with its own normal and tint: {spots, normals, tints}.
+static func _outline(what: String, draw: Callable) -> Dictionary:
+	if not _profiles.has(what):
+		var shape := {"spots": PackedVector2Array(), "normals": PackedVector2Array(), "tints": PackedColorArray()}
+		draw.call(func(a: Vector2, b: Vector2, look: Vector2, tint: Color) -> void:
+			# Godot shows the side from which the corners go clockwise.
+			if (b - a).orthogonal().dot(look) < 0.0:
+				var swap := a
+				a = b
+				b = swap
+			var normal := (b - a).orthogonal().normalized()
+			shape["spots"].append_array([a, b])
+			shape["normals"].append_array([normal, normal])
+			shape["tints"].append_array([tint, tint]))
+		_profiles[what] = shape
+	return _profiles[what]
+
+
+static func _bar(line: Callable, middle: Vector2, size: Vector2, tint: Color) -> void:
+	var h := size * 0.5
+	for look: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var along := look.orthogonal().abs() * h
+		line.call(middle + look * h - along, middle + look * h + along, look, tint)
+
+
+## Lining, track, rails and mains, as in the rings.
+static func profile() -> Dictionary:
+	return _outline("tunnel", func(line: Callable) -> void:
+		var middle := Vector2(0, Sites.TUBE_RISE)
+		var lining := Surface.marked(LINING, KINDS[LINING])
+		var steel := Surface.marked(STEEL, KINDS[STEEL])
+		for k in FACETS:
+			var a := middle + Vector2.from_angle(TAU * k / FACETS) * Sites.TUBE
+			var b := middle + Vector2.from_angle(TAU * (k + 1) / FACETS) * Sites.TUBE
+			if minf(a.y, b.y) >= DECK - 0.4:
+				line.call(a, b, middle - (a + b) * 0.5, lining)
+		line.call(Vector2(-1.65, DECK), Vector2(1.65, DECK), Vector2(0, 1), Surface.marked(CONCRETE_DARK, KINDS[CONCRETE_DARK]))
+		for side: float in [-1.0, 1.0]:
+			_bar(line, Vector2(side * 0.98, DECK + 0.07), Vector2(0.12, 0.14), steel)
+			_bar(line, Vector2(side * 2.24, 0.42), Vector2(0.13, 0.13), Surface.marked(RUST if side > 0.0 else DARK, Surface.Kind.STEEL))
+			_bar(line, Vector2(side * 2.32, 0.64), Vector2(0.07, 0.07), Surface.marked(DARK, Surface.Kind.STEEL)))
+
+
+static func strip_profile() -> Dictionary:
+	return _outline("strips", func(line: Callable) -> void:
+		for side: float in [-1.0, 1.0]:
+			var middle := Vector2(side * 1.62, Sites.TUBE_RISE + 1.72)
+			var look := Vector2(-side * 0.68, -0.73)
+			var along := look.orthogonal() * 0.075
+			line.call(middle - along, middle + along, look, CYAN.lightened(0.5)))
+
+
+## A lit hoop round the bore.
+static func hoop(on: Node3D, at: Transform3D, tint: Color) -> void:
+	var holder := Node3D.new()
+	holder.transform = at
+	on.add_child(holder)
+	_stand(_made("hoop", _draw_hoop), holder, tint)
+
+
+static func _draw_hoop(kit: Kit) -> void:
+	for k in FACETS:
+		var turn := Basis(Vector3.BACK, TAU * (k + 0.5) / FACETS)
+		var at := Vector3(0, Sites.TUBE_RISE, 0) + turn * Vector3(Sites.TUBE - 0.1, 0, 0)
+		if at.y < DECK + 0.1:
+			continue
+		kit.batch = "main"
+		kit.box(at, Vector3(0.2, 0.8, 0.9), STEEL, turn, 0.0)
+		kit.batch = "tint"
+		kit.box(at - turn * Vector3(0.11, 0, 0), Vector3(0.03, 0.8, 0.34), Color.WHITE, turn, 0.0)
 
 
 # A bay

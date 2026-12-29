@@ -104,6 +104,11 @@ var _shake_pitch := 0.0
 var _shake_yaw := 0.0
 var _shake_recover := 7.0
 var _shoulder_side := 1.0
+## A small room that the third-person view has to stay in, such as a pod: `room_box` is its inside
+## in the space of `room`. It takes hold as `room_share` goes from 0 to 1.
+var room: Node3D
+var room_box := AABB()
+var room_share := 0.0
 var _aim_blend := 0.0
 var _framing := Vector2(0.0, NORMAL_FOV)
 var _framing_goal := Vector2(0.0, NORMAL_FOV)
@@ -796,6 +801,10 @@ func _apply(delta: float = 0.0) -> void:
 		desired = anchor.lerp(desired, _camera_reach)
 	elif target and _camera_reach < 1.0:
 		desired = pivot.lerp(desired, _camera_reach)
+	if room_share > 0.0 and is_instance_valid(room):
+		var inside := room.global_transform.affine_inverse() * desired
+		inside = inside.clamp(room_box.position, room_box.end)
+		desired = desired.lerp(room.global_transform * inside, smoothstep(0.0, 1.0, room_share))
 	if target and _to_eye > 0.0:
 		desired = desired.lerp(_eye_point(), smoothstep(0.0, 1.0, _to_eye))
 	camera.global_position = desired

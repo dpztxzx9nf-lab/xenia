@@ -68,6 +68,8 @@ var extracts: Array[Vector2] = []
 var raids: Array[Vector2] = []
 ## The clan bases that somebody holds, as clan_bases.gd describes them.
 var bases: Array[Dictionary] = []
+## Where the pod goes that this player is under way in, which tunnel_transit.gd sets.
+var riding_to := ""
 ## The stations of the pod network, which tunnel_transit.gd sets, and where this player wakes up.
 var stations: Array[Vector2] = []
 var camp_at := Vector2.INF
@@ -193,6 +195,9 @@ func _process(delta: float) -> void:
 func _read_place() -> void:
 	_here = _zone.to_local(_player.global_position)
 	_time.text = clock_text(_zone.atmosphere.time_of_day)
+	if riding_to != "":
+		_place.text = riding_to  # Nothing is found by passing far below it.
+		return
 	if Vaults.inside(_here):
 		_place.text = "Vault Hub  ·  Pod Network"
 		return

@@ -2005,8 +2005,16 @@ func _snap_footing() -> void:
 		_lay_footing(zone.to_local(player.global_position))
 
 
-## A slow frame can drop someone through the ground.
+var _fall_step := -1
+var _fall_spot := Vector3.INF
+
+
+## A slow frame can drop someone through the ground. Between two physics steps nobody falls.
 func _catch_fall() -> void:
+	if _fall_step == Engine.get_physics_frames() and _fall_spot == player.global_position:
+		return
+	_fall_step = Engine.get_physics_frames()
+	_fall_spot = player.global_position
 	if tunnel_transit and tunnel_transit.under_way():
 		return
 	var spot: Vector3 = zone.to_local(player.global_position)

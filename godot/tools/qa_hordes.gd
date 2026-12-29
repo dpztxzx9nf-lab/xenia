@@ -120,6 +120,8 @@ func _check_roads() -> void:
 	var widest := [0.0]
 	pass_time(300, func() -> void: widest[0] = maxf(widest[0], roads.gap_at(at(slot).x, at(slot).y)))
 	ok("a horde keeps to its road and to its pace", widest[0] < 8.0 and absf(from.distance_to(at(slot)) - 300.0 * Hordes.PACE) < 60.0, [widest[0], from.distance_to(at(slot))])
+	# From here to the town no other road leaves this one, where it could turn off.
+	slot = on_road(&"bay_highway", 70, -1)
 	var seen := {}
 	pass_time(1500, func() -> void: seen[roads.lines[hordes.bands[slot]["road"]]["id"]] = true)
 	ok("where roads meet it goes straight on", seen.has(&"valley_highway") and seen.size() == 2, seen.keys())

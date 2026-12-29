@@ -53,7 +53,7 @@ func _check_plan() -> void:
 	for crate in loot.crates:
 		counts[crate.pad] = counts.get(crate.pad, 0) + 1
 	print("crates per place: ", counts)
-	ok("all eleven places have two or three", counts.size() == 11 and counts.values().all(func(n: int) -> bool: return n in [2, 3]), counts)
+	ok("all twelve places have two to four", counts.size() == 12 and counts.values().all(func(n: int) -> bool: return n in [2, 3, 4]), counts)
 	ok("shut for ninety seconds by default", loot.respawn_seconds == 90.0)
 
 

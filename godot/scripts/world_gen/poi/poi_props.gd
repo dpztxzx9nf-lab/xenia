@@ -1054,7 +1054,7 @@ static func ore_cart(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, fu
 			var a := k * 2.4
 			var out := sqrt((k + 0.5) / 11.0)
 			b.boulder(Vector3(cos(a) * out * 0.38, 1.36 - out * 0.16, sin(a) * out * 0.58), Vector3(0.13, 0.1, 0.12), P.MUSTARD.darkened(0.15) if k % 4 == 0 else ORE, ORE.lightened(0.2), k * 3, 0)
-	b.solid_box(Vector3(0, 0.75, 0), Vector3(1.0, 1.1, 1.5))
+	b.solid_box(Vector3(0, 0.58, 0), Vector3(1.0, 1.44, 1.5))
 	_end(b)
 
 

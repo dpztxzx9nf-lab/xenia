@@ -1120,7 +1120,10 @@ func _spawn_from(index: int) -> void:
 	for attempt in 12:
 		var out := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * float(pack["spread"])
 		var spot: Vector3 = zone.to_global(pack["at"] + Vector3(out.x, 0, out.y))
-		var down := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 30.0, spot - Vector3.UP * 20.0, 1)
+		var from := Places.rise_from(pack["at"], pack["at"].x + out.x, pack["at"].z + out.y)
+		if from == 0.0:
+			continue
+		var down := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * from, spot - Vector3.UP * 20.0, 1)
 		var hit := space.intersect_ray(down)
 		# Only open ground will do, not a roof or a car, and nobody rises inside the walls of a base.
 		if hit.is_empty() or hit["position"].y - zone.global_position.y > zone.height_at(pack["at"].x + out.x, pack["at"].z + out.y) + 0.3 or player_bases and player_bases.inside(zone.to_local(hit["position"])):

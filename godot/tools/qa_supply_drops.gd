@@ -199,6 +199,10 @@ func _check_clock() -> void:
 	ok("one that is due comes, and only once", first and not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 5.0))
 	events._seen_slot.clear()
 	ok("whoever comes in late waits for the next", not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 100.0))
+	events.expire_live()
+	events.force_convoy()
+	ok("what nobody opens is gone when the next is due", events._convoy_life <= events._until_next(events.CONVOY_EVERY, events.FIRST_CONVOY) + 0.1 and events._until_next(100.0, 0.0) <= 100.0, events._convoy_life)
+	events.expire_live()
 	events.fast = true
 
 
@@ -250,6 +254,7 @@ func _check_convoy() -> void:
 	cash_was = p.trading.cash
 	put(events.convoy.wreck_local() + Vector3(0.3, 0.2, 0.4))
 	await ticks(8)
+	await look_for("Search Escort Wreck")
 	events.tick(true, "E", true)
 	ok("the overturned escort is searchable", events.convoy.wreck_searched, events.offered())
 	cash_was = p.trading.cash

@@ -78,6 +78,7 @@ var _flare_n := 0
 var _drop_linger := 0.0
 var _drop_life := 0.0
 var _convoy_life := 0.0
+var _convoy_whole := 0.0
 var _offer := ""
 var _layer: CanvasLayer
 var _banner: Control
@@ -208,7 +209,7 @@ func force_drop(at := Vector3.INF) -> void:
 	drop.start()
 	last_reward.erase("drop_paid")
 	_drop_linger = 0.0
-	_drop_life = 12.0 if fast else DROP_LIFE
+	_drop_life = 12.0 if fast else minf(DROP_LIFE, _until_next(DROP_EVERY, FIRST_DROP) - drop.fly_seconds - drop.fall_seconds)
 	_announce("AIRBORNE SUPPLY DROP", "Flyover inbound near %s" % Places.title_at(site.x, site.z))
 	radio_line = "AIRBORNE SUPPLY DROP near %s" % Places.title_at(site.x, site.z)
 	_radio_chatter(radio_line)
@@ -223,7 +224,8 @@ func force_convoy(at := Vector3.INF, facing := INF) -> void:
 	_convoy_wait = 10.0 if fast else CONVOY_EVERY * Weekly.event_wait_scale()
 	convoy.setup(zone, site, yaw)
 	convoy.raise()
-	_convoy_life = 14.0 if fast else CONVOY_LIFE
+	_convoy_life = 14.0 if fast else minf(CONVOY_LIFE, _until_next(CONVOY_EVERY, FIRST_CONVOY))
+	_convoy_whole = _convoy_life
 	_announce("HIGHWAY CONVOY AMBUSH", "Disabled supply truck near %s" % Places.title_at(site.x, site.z))
 	radio_line = "CONVOY AMBUSH near %s" % Places.title_at(site.x, site.z)
 	_radio_chatter(radio_line)
@@ -237,7 +239,7 @@ func force_flare(at := Vector3.INF, pack := false) -> void:
 	_flare_n += 1
 	_flare_wait = 9.0 if fast else FLARE_EVERY * Weekly.event_wait_scale()
 	flare.setup(zone, site)
-	flare.raise(8.0 if fast else Flare.LIFE, cluster)
+	flare.raise(8.0 if fast else minf(Flare.LIFE, _until_next(FLARE_EVERY, FIRST_FLARE)), cluster)
 	var where := Places.title_at(site.x, site.z)
 	var title := "DISTRESS FLARE" if cluster else "SCAVENGER FLARE"
 	_announce(title, "Sky flare over %s" % where)
@@ -307,7 +309,7 @@ func _tick_convoy_life(delta: float) -> void:
 		return
 	_convoy_life -= delta
 	var spent := convoy.cargo_open and convoy.truck_searched and convoy.wreck_searched
-	if _convoy_life <= 0.0 or (spent and _convoy_life <= (CONVOY_LIFE - (2.0 if fast else 36.0))):
+	if _convoy_life <= 0.0 or (spent and _convoy_life <= (_convoy_whole - (2.0 if fast else 36.0))):
 		convoy.clear()
 
 
@@ -494,6 +496,12 @@ func _slot(fallback: int, every: float, first: float) -> int:
 	if fast:
 		return fallback
 	return int(floor((_world_seconds() - first) / maxf(every * Weekly.event_wait_scale(), 1.0)))
+
+
+## Seconds until the next one is due. This one is gone by then, or whoever leaves it lying would miss that.
+func _until_next(every: float, first: float) -> float:
+	var pace := every * Weekly.event_wait_scale()
+	return pace - fposmod(_world_seconds() - first, pace)
 
 
 func _world_seconds() -> float:

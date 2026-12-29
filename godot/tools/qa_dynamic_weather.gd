@@ -432,7 +432,6 @@ func _check_picture() -> void:
 
 
 func _check_sounds() -> void:
-	Sounds.make_all()
 	for take: String in ["near", "far", "rain"]:
 		var wav := Sounds.cue(take)
 		var data: PackedByteArray = preload("res://tools/sound_data.gd").of(wav)

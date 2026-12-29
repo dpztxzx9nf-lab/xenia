@@ -22,6 +22,7 @@ const SETTINGS: Dictionary[StringName, Setting] = {
 	&"kelp_bay_city": Setting.TOWN,
 	&"maple_heights": Setting.TOWN,
 	&"millbrook": Setting.TOWN,
+	&"cinder_ridge": Setting.INDUSTRIAL,
 }
 ## WALKERS again for each of those, and the share of runners that are freshly turned there.
 const LOCALS := {

@@ -33,6 +33,9 @@ const SPOTS: Array[Array] = [
 	[&"millbrook", 80.0, 137.0, "machete"],
 	[&"millbrook", -71.0, 32.0, "crowbar"],
 	[&"millbrook", 124.0, -92.0, "fire_axe"],
+	[&"cinder_ridge", -124.0, -68.6, "crowbar"],
+	[&"cinder_ridge", -20.0, 24.0, "fire_axe"],
+	[&"cinder_ridge", 88.0, -20.0, "machete"],
 ]
 
 ## One for each spot: {"at", "weapon", "pickup", "laid", "left"}.

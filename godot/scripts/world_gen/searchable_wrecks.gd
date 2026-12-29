@@ -69,6 +69,11 @@ const SPOTS: Array[Array] = [
 	[&"millbrook", -34.0, -2.0, 95.0],
 	[&"millbrook", 116.8, -52.0, 6.0],
 	[&"millbrook", 98.6, 48.0, -8.0],
+	[&"cinder_ridge", 3.6, 152.0, 4.0],
+	[&"cinder_ridge", -3.8, 106.0, 176.0],
+	[&"cinder_ridge", 34.0, 131.6, 84.0],
+	[&"cinder_ridge", -63.0, 136.4, 95.0],
+	[&"cinder_ridge", -12.6, -30.0, 20.0],
 ]
 
 const RUST := Color("6a3a22")

@@ -17,7 +17,7 @@ const FENCE_OFF := 13.0
 const RAIL_OFF := 0.75
 const RAIL_FALL := 1.6
 const WIRE := Color("2c2f36")
-const TOWNS: Array[StringName] = [&"main_street", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city", &"maple_heights", &"millbrook"]
+const TOWNS: Array[StringName] = [&"main_street", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city", &"maple_heights", &"millbrook", &"cinder_ridge"]
 ## How far each roadside kind is drawn. Far tiles keep the land and drop these.
 const SEEN := {&"rail": 420.0, &"fence": 280.0, &"sign": 520.0, &"wires": 640.0}
 const KINDS: Array[StringName] = [&"rail", &"fence", &"sign", &"wires"]
@@ -66,7 +66,10 @@ static func fences(field: WorldField) -> Array:
 			for way: float in [-1.0, 1.0]:
 				if road["kind"] == WorldRoadSplines.Kind.GRAVEL or roads.pullout_at(i) != 0.0 or not _drops(field, i, way):
 					_span(found, &"fence", field, i, way * (roads.half[i] + FENCE_OFF), 0.0, 0.0, true)
-	return found.get(&"fence", [])
+	# Where another road comes in, it runs through the line of the fence.
+	return found.get(&"fence", []).filter(func(one: Transform3D) -> bool:
+		var half := one.basis.z * 0.5
+		return [one.origin - half, one.origin, one.origin + half].all(func(at: Vector3) -> bool: return roads.gap_at(at.x, at.z) > 1.0))
 
 
 static func seen_from(id: StringName) -> float:

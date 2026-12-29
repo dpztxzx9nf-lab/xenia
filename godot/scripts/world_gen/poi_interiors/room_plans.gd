@@ -17,6 +17,7 @@ const Fixture := preload("res://scripts/world_gen/poi_interiors/ceiling_fixture.
 const City := preload("res://scripts/world_gen/poi_interiors/city_rooms.gd")
 const Suburb := preload("res://scripts/world_gen/poi_interiors/suburb_rooms.gd")
 const Farm := preload("res://scripts/world_gen/poi_interiors/farm_rooms.gd")
+const Mine := preload("res://scripts/world_gen/poi_interiors/mine_rooms.gd")
 const Shapes := preload("res://scripts/world_gen/poi_interiors/interior_meshes.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 
@@ -39,7 +40,7 @@ const WALNUT := Color("7a5233")
 
 ## Every shell there is, those of later places last.
 static func shells() -> Array[Array]:
-	return SHELLS + City.SHELLS + Suburb.shells() + Farm.shells()
+	return SHELLS + City.SHELLS + Suburb.shells() + Farm.shells() + Mine.shells()
 
 
 static func plan_of(what: StringName) -> Dictionary:
@@ -52,6 +53,9 @@ static func plan_of(what: StringName) -> Dictionary:
 	var farm := Farm.plan_of(what)
 	if not farm.is_empty():
 		return farm
+	var mine := Mine.plan_of(what)
+	if not mine.is_empty():
+		return mine
 	match what:
 		&"gas_station": return _gas_station()
 		&"diner": return _diner()

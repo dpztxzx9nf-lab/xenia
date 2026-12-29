@@ -29,6 +29,7 @@ const RIVER: Array[Vector3] = [
 const RIVER_HALF := 15.0
 const RIVER_DEPTH := 3.6
 ## The mountain the fire road climbs: a summit ridge with a broad, even south face.
+const MINE_REACH := 220.0
 const LOOKOUT_WEST := 1300.0
 const LOOKOUT_EAST := 1700.0
 const LOOKOUT_Z := -4750.0
@@ -44,6 +45,7 @@ var pads: Array[Dictionary] = []
 ## Where one road leaves another partway, by name. Shaped like a pad, but it moves no ground.
 var junctions: Dictionary[StringName, Dictionary] = {}
 var roads: WorldRoadSplines
+var _mine := Vector2.INF
 
 var _warp: FastNoiseLite
 var _broad: FastNoiseLite
@@ -73,6 +75,7 @@ func _init(with_roads := true) -> void:
 	register_poi_stamp(&"kelp_bay_city", 950, 2550, 205, 480)
 	register_poi_stamp(&"maple_heights", 850, 1750, 205, 440)
 	register_poi_stamp(&"millbrook", -1250, 600, 205, 440)
+	register_poi_stamp(&"cinder_ridge", -1250, -3050, 205, 440)
 	if with_roads:
 		roads = WorldRoadSplines.new()
 		roads.build(self)
@@ -100,6 +103,8 @@ func register_poi_stamp(id: StringName, x: float, z: float, inner: float, outer:
 			level += natural_at(x + (i % 3 - 1) * inner * 0.7, z + (floori(i / 3.0) - 1) * inner * 0.7) / 9.0
 		level = maxf(level, 4.0)
 	pads.append({"id": id, "x": x, "z": z, "inner": inner, "outer": outer, "height": level})
+	if id == &"cinder_ridge":
+		_mine = Vector2(x, z)
 	if roads:
 		var again := WorldRoadSplines.new()
 		again.build(self)
@@ -118,12 +123,17 @@ func poi(id: StringName) -> Dictionary:
 ## The finished surface: what a foot or a tyre touches.
 func height_at(x: float, z: float) -> float:
 	var land := graded_at(x, z)
+	if absf(x - _mine.x) < MINE_REACH and absf(z - _mine.y) < MINE_REACH:
+		land += MinePit.depth_at(x - _mine.x, z - _mine.y)
 	return roads.shape(x, z, land, true) if roads else land
 
 
-## The soil: the same, but dug out a little under paving, which is its own mesh.
-func soil_at(x: float, z: float) -> float:
+## The soil: the same, but dug out a little under paving and the rock of the pit, which are
+## meshes of their own. `reach` is how far apart the corners of the asking grid are.
+func soil_at(x: float, z: float, reach := 4.35) -> float:
 	var land := graded_at(x, z)
+	if absf(x - _mine.x) < MINE_REACH and absf(z - _mine.y) < MINE_REACH:
+		land += MinePit.soil_at(x - _mine.x, z - _mine.y, reach)
 	return roads.shape(x, z, land, false) if roads else land
 
 

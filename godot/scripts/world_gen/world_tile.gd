@@ -174,7 +174,7 @@ func _sample(field: WorldField, border: bool) -> void:
 	var skip := 0 if border else BORDER
 	for j in range(skip, _wide - skip):
 		for i in range(skip, _wide - skip):
-			var h := field.soil_at(x + (i - BORDER) * step, z + (j - BORDER) * step)
+			var h := field.soil_at(x + (i - BORDER) * step, z + (j - BORDER) * step, step * 1.45)
 			_heights[j * _wide + i] = h
 			if i >= BORDER and j >= BORDER and i <= cells + BORDER and j <= cells + BORDER:
 				low = minf(low, h)

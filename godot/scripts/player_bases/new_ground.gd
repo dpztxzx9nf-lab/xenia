@@ -13,13 +13,13 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
 
-const NOW := 3
+const NOW := 4
 
 ## What came since bases can be saved, and as which number: how far each place is built up from its
 ## middle, and the roads.
-const PLACES: Dictionary[StringName, float] = {&"kelp_bay_city": 178.0, &"maple_heights": 205.0, &"millbrook": 205.0}
-const ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road"]
-const SINCE: Dictionary[StringName, int] = {&"kelp_bay_city": 1, &"city_road": 1, &"city_coast_road": 1, &"maple_heights": 2, &"maple_avenue": 2, &"maple_road": 2, &"millbrook": 3, &"millbrook_road": 3}
+const PLACES: Dictionary[StringName, float] = {&"kelp_bay_city": 178.0, &"maple_heights": 205.0, &"millbrook": 205.0, &"cinder_ridge": 205.0}
+const ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road"]
+const SINCE: Dictionary[StringName, int] = {&"kelp_bay_city": 1, &"city_road": 1, &"city_coast_road": 1, &"maple_heights": 2, &"maple_avenue": 2, &"maple_road": 2, &"millbrook": 3, &"millbrook_road": 3, &"cinder_ridge": 4, &"cinder_road": 4}
 
 const CORNER := 20.0  # From a core to the corners of its walls.
 const ROAD_CLEAR := 1.5

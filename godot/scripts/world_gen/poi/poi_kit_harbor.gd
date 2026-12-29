@@ -213,6 +213,7 @@ static func warehouse(b: PoiBuilder, title: String, accent: Color) -> void:
 		PoiParts.crate(b, -12.5, 0, -6.0 + k * 1.9, k * 7.0)
 		PoiParts.crate(b, 12.4, 0, -5.0 + k * 1.9, -k * 9.0)
 	PoiParts.crate(b, -12.5, PoiParts.CRATE, -5.0, 14)
+	PoiInsides.warehouse(b, [front, back, side, side])
 	b.pop()
 	was = b.use(Tier.DETAIL)
 	# Fender timbers along the dock, and a tin canopy over the bays on iron stays.

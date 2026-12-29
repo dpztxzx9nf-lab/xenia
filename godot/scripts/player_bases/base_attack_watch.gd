@@ -17,7 +17,6 @@ const Draw := preload("res://scripts/player_bases/base_draw.gd")
 
 const PAY := Vector2(11.0, 1.4)  # Cash and scrap for each of them that came.
 const WINDS: Array[String] = ["EAST", "SOUTHEAST", "SOUTH", "SOUTHWEST", "WEST", "NORTHWEST", "NORTH", "NORTHEAST"]
-const CROWD := 5.0  # Metres from what is to be repaired that must be clear of attackers.
 const TELL_EVERY := 0.2
 const HUSH := 4.0  # Seconds a new keeper has to say that they know of an attack.
 
@@ -156,7 +155,7 @@ func is_attacker(id: int) -> bool:
 func crowded(spot: Vector3) -> bool:
 	var zombies: Dictionary = _host._world._zombies
 	return zombies.values().any(func(each: Variant) -> bool:
-		return is_instance_valid(each) and not each.dead and _host._zone.to_local(each.global_position).distance_to(spot) < CROWD)
+		return is_instance_valid(each) and not each.dead and _host._zone.to_local(each.global_position).distance_to(spot) < Catalog.CROWD)
 
 
 ## Whether infected are in the middle of it at this base.

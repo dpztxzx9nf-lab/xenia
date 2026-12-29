@@ -950,6 +950,9 @@ func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
 				prompt.toast("Not while infected are this close", BAD)
 			elif _player.health >= _player.max_health:
 				prompt.toast("You are rested already", AMBER)
+			elif Net.using_dedicated:
+				# Health is the server's. It answers, and the next it tells of is the healed one.
+				_send({"do": "rest", "of": Net.local_id if base == self else int(base.peer)})
 			else:
 				_player.heal(_player.max_health * 4.0)
 				prompt.toast("Rested. You are at full health", GOOD)
@@ -1304,6 +1307,9 @@ func accept(from: int, data: Dictionary) -> void:
 				_send_to(from, _answer(from, uid, data))
 		"answer":
 			_hear_answer(from, data)
+		"rested":
+			if Net.using_dedicated:
+				prompt.toast("Rested. You are at full health", GOOD)
 		"strike":
 			_hear_strike(from, data)
 		"raid":

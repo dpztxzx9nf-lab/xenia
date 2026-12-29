@@ -231,6 +231,8 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 		"heard":
 			if ClanPass.number(data.get("n")) and rec.get("uid", "") != "":
 				book.told(rec["uid"], int(data["n"]))
+		"rest":
+			_rest(rec, int(data["of"]) if ClanPass.number(data.get("of")) else 0)
 		"strike":
 			raids.strike(rec, data)
 		"ask":
@@ -283,6 +285,22 @@ func _answer_for(whose: int, rec: Dictionary, data: Dictionary) -> void:
 		reply["why"] = "That has to wait until %s is back" % row["owner"]
 	_tell(rec, reply)
 	_spread_absent(whose, row)
+
+
+## Health is the server's, so a rest in the bed of a home is too.
+func _rest(rec: Dictionary, whose: int) -> void:
+	var base: Node3D = walls.standing.get(whose)
+	var row: Dictionary = known().get(whose, {})
+	if base == null or row.is_empty() or rec.get("downed", false) or not Rules.lets_in(row, rec.get("uid", "")):
+		return
+	var home := Catalog.home_of(row["bays"])
+	if home < 0 or base.stage_of("b%d" % home) == 2 or _spot(rec).distance_to(Rules.bunk_of(row)) > Catalog.STATION_REACH + SLACK:
+		return
+	for zombie: Variant in host._zombies.values():
+		if is_instance_valid(zombie) and not zombie.dead and zone.to_local(zombie.global_position).distance_to(_spot(rec)) < Catalog.CROWD:
+			return
+	rec["health"] = 100.0
+	_tell(rec, {"op": "ow_base", "do": "rested"})
 
 
 ## Whoever takes what fell out of a vault has to stand in front of it.

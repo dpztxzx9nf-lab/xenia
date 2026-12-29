@@ -20,6 +20,7 @@ const CORE_REACH := 2.4
 const STATION_REACH := 2.2
 const REACH_UP := 2.5  # The pads stand higher or lower than the core on a slope.
 const GATE_REACH := 2.6
+const CROWD := 5.0  # Metres that must be clear of infected before anybody repairs or rests.
 const COMPOUND := 14.0
 const MIN_GAP := 42.0
 const BUNK := Vector3(2.4, 0.0, 2.4)

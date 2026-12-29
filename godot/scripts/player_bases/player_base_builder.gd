@@ -13,7 +13,7 @@ const INK := Glass.INK
 const MUTED := Glass.SOFT
 const BAD := Glass.RED
 ## What fits on a bay.
-const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo"}
+const SHORT := {"generator": "Power", "turret": "Turret", "gunsmith": "Guns", "vault": "Vault", "garage": "Garage", "home": "Home", "tower": "Tower", "armory": "Ammo", "garden": "Garden", "greenhouse": "Glass", "water": "Water"}
 const PLAN := 430.0  # How wide the plan is.
 const MARK := &"mark"  # What a button that is made anew stands for.
 
@@ -231,7 +231,7 @@ func _hint() -> String:
 	if pick == "walls":
 		return "The wall runs all the way round, with a gate at the front."
 	if bay < 0:
-		return "No free spot for this. %s" % ("It goes in a corner." if Catalog.spec(pick).get("lot", false) else "It goes on the ring around the core.")
+		return "No free spot for this. %s" % ("It goes in a corner." if Catalog.spec(pick).get("lot", false) else "It goes on a plot in the yard or along the wall." if Catalog.spec(pick).get("plot", false) else "It goes on the ring around the core.")
 	if pick == "turret" and keeper.bay_of(bay).is_empty() and keeper.count_of("turret") >= keeper.tier_of("generator"):
 		return "Each tier of the generator runs one turret. This one would have no power yet."
 	return ""
@@ -395,10 +395,10 @@ func _kind_button(kind: String) -> Button:
 	var next := tier + 1
 	var btn := _action("", Callable())
 	btn.set_meta(MARK, kind)
-	btn.custom_minimum_size.y = 42
+	btn.custom_minimum_size.y = 34
 	Sheet.dress(btn, pick == kind)
 	# With a spot chosen, what does not go there steps back.
-	var here: bool = pick == kind or bay < 0 or kind != "walls" and keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and keeper.count_of(kind) < Catalog.most_of(kind)
+	var here: bool = pick == kind or bay < 0 or kind != "walls" and keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and not Catalog.hindered(kind, bay, keeper._bays) and keeper.count_of(kind) < Catalog.most_of(kind)
 	btn.modulate.a = 1.0 if here else 0.5
 	var inside := HBoxContainer.new()
 	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -428,7 +428,7 @@ func _kind_button(kind: String) -> Button:
 		pick = kind
 		if kind == "walls":
 			bay = -1
-		elif bay < 0 or String(keeper.bay_of(bay).get("kind", "")) != kind and not (keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and keeper.count_of(kind) < Catalog.most_of(kind)):
+		elif bay < 0 or String(keeper.bay_of(bay).get("kind", "")) != kind and not (keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and not Catalog.hindered(kind, bay, keeper._bays) and keeper.count_of(kind) < Catalog.most_of(kind)):
 			bay = keeper.snap_bay_for(kind)
 		refresh()
 	)
@@ -439,7 +439,8 @@ func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
 	var btn := _action("", Callable())
 	btn.set_meta(MARK, "b%d" % i)
-	var size := Vector2(68, 46) if i < Catalog.RING else Vector2(74, 74)
+	btn.visible = not held.is_empty() or not Catalog.hindered("", i, keeper._bays)
+	var size := Vector2(74, 74) if Catalog.is_lot(i) else Vector2(62, 42) if i >= Catalog.PLOTS else Vector2(68, 46)
 	var scale_by := PLAN / (Catalog.COMPOUND * 2.0 + 3.0)
 	var off := Catalog.bay_offset(i) * scale_by
 	btn.position = Vector2(PLAN, PLAN) * 0.5 + Vector2(off.x, off.z) - size * 0.5
@@ -465,7 +466,7 @@ func _bay_button(i: int) -> Button:
 		bay = i
 		if not held.is_empty():
 			pick = String(held.get("kind", pick))
-		elif pick != "" and (not Catalog.fits(pick, i) or keeper.count_of(pick) >= Catalog.most_of(pick)):
+		elif pick != "" and (not Catalog.fits(pick, i) or Catalog.hindered(pick, i, keeper._bays) or keeper.count_of(pick) >= Catalog.most_of(pick)):
 			pick = ""
 		refresh()
 	)

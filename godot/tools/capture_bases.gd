@@ -26,9 +26,17 @@ const SHOTS := {
 	"nightout3": [3, Vector3(16, 6, 27), Vector3(0, 2, 0), 23.5],
 	"beams3": [3, Vector3(14, 26, 56), Vector3(8, 0, 20), 23.5],
 	"plan3": [2, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
+	"farm1": [1, Vector3(1.0, 2.4, 11.5), Vector3(-2.0, 0.6, 2.5), 13.0],
+	"farm3": [3, Vector3(0.6, 3.4, 12.5), Vector3(0, 0.6, 0), 10.0],
+	"farmbeds3": [3, Vector3(2.8, 1.9, 8.6), Vector3(5.8, 0.5, 5.4), 10.0],
+	"farmglass3": [3, Vector3(-2.2, 1.9, 9.2), Vector3(-5.8, 1.0, 5.4), 10.0],
+	"farminside3": [3, Vector3(-5.6, 1.7, 4.6), Vector3(-5.6, 0.6, 7.0), 10.0],
+	"farmwater3": [3, Vector3(-2.4, 1.9, -2.6), Vector3(-5.8, 0.7, -5.8), 10.0],
+	"farmwater1": [1, Vector3(-2.4, 1.9, -2.6), Vector3(-5.8, 0.7, -5.8), 10.0],
+	"farmnight3": [3, Vector3(0.6, 3.4, 12.5), Vector3(0, 0.6, 0), 23.0],
 	"lots2": [2, Vector3(1.0, 2.6, 13.0), Vector3(-3, 1.0, -4), 13.0],
 }
-const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower"]
+const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower", "garden", "greenhouse", "garden", "water"]
 
 var p: Node3D
 
@@ -85,6 +93,9 @@ func _ready() -> void:
 		bases.walls_tier = tier
 		for i in Catalog.BAYS:
 			bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": tier}
+		bases._farm = {
+			"12": _bed(bases, [[1, 1.0], [2, 1.0], [0, 0.7], [3, 1.0]]), "13": _bed(bases, [[2, 1.0], [4, 1.0], [2, 0.6], [1, 0.4]]), "14": _bed(bases, [[1, 0.6], [0, 0.2], [4, 0.6], [2, 0.3]]),
+			"15": {"at": Time.get_unix_time_from_system(), "water": 9.0, "food": 120.0, "drink": 150.0}}
 		bases._stood_at = Vector3.INF
 		bases._raise()
 		p.zone.atmosphere.set_time_of_day(row[3])
@@ -121,3 +132,7 @@ func _ready() -> void:
 		RenderingServer.render_loop_enabled = false
 	Save.wipe()
 	get_tree().quit()
+
+
+func _bed(bases: Node3D, crops: Array) -> Dictionary:
+	return {"at": bases.Farm.now(), "beds": crops.map(func(each: Array) -> Array: return [each[0], each[1], 600.0])}

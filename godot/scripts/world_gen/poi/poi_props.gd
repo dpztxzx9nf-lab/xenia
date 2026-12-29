@@ -691,6 +691,8 @@ static func water_trough(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN
 	b.box(Vector3(0, 0.1, 0), Vector3(2.16, 0.05, 0.52), P.STEEL_DARK)
 	b.box(Vector3(0, 0.46, 0), Vector3(2.16, 0.05, 0.66), Color("5d9db5"))
 	b.solid_box(Vector3(0, 0.3, 0), Vector3(2.2, 0.6, 0.76))
+	for along: float in [-0.75, 0.0, 0.75]:
+		b.tap(Vector3(along, 0.46, 0), 0.36)
 	_end(b)
 
 
@@ -734,6 +736,7 @@ static func wind_pump(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN, t
 	b.turned([Vector2(0.75, 0), Vector2(0.75, 0.66), Vector2(0.79, 0.68), Vector2(0.79, 0.74), Vector2(0.71, 0.74), Vector2(0.71, 0.6), Vector2(0, 0.6)], 18, [P.STEEL, P.STEEL, P.STEEL, P.STEEL, P.STEEL_DARK, Color("5d9db5")], Vector3(0, 0, 2.05))
 	_rod(b, [Vector3(0, 0.95, 0), Vector3(0, 0.95, 1.55), Vector3(0, 0.78, 1.6)], 0.03, P.STEEL)
 	b.solid_box(Vector3(0, 0.37, 2.05), Vector3(1.3, 0.74, 1.3))
+	b.tap(Vector3(0, 0.6, 2.05), 0.6)
 	_end(b)
 
 
@@ -1010,6 +1013,7 @@ static func vegetable_rows(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := N
 						b.bar(low, low + way * 0.26 + Vector3.UP * 0.16, 0.07, 0.012, P.LEAF.darkened(0.06 * (n % 2)))
 						b.bar(low + way * 0.26 + Vector3.UP * 0.16, low + way * 0.44 + Vector3.UP * 0.02, 0.05, 0.012, P.LEAF)
 					b.turned([Vector2(0.02, 0), Vector2(0.045, 0.06), Vector2(0.04, 0.2), Vector2(0, 0.27)], 7, [P.MUSTARD], spot + Vector3(0.05, 0.8, 0.02), Basis(Vector3.BACK, -0.4))
+	b.patch(Vector3.ZERO, Vector3(rows * 0.9, 0.7, long), {"greenhouse_greens": 2, "corn": 2, "potato": 2} if rows > 2 else {"greenhouse_greens": 3})
 	_end(b)
 
 
@@ -1233,6 +1237,7 @@ static func rain_barrel(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NAN)
 	for hoop: Array in [[0.1, 0.302], [0.3, 0.345], [0.62, 0.347], [0.84, 0.31]]:
 		b.turned([Vector2(hoop[1], -0.028), Vector2((hoop[1] as float) + 0.008, 0), Vector2(hoop[1], 0.028)], 16, [P.STEEL_DARK], Vector3(0, hoop[0], 0))
 	b.solid_box(Vector3(0, 0.47, 0), Vector3(0.6, 0.94, 0.6))
+	b.tap(Vector3(0, 0.7, 0), 0.34)
 	_end(b)
 
 

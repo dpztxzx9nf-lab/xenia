@@ -138,6 +138,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	var pad: int = event.button_index if event is InputEventJoypadButton else -1
 	if key == KEY_NONE and pad < 0 or key != KEY_NONE and (_is_bound(event) or event.ctrl_pressed or event.alt_pressed or event.meta_pressed):
 		return
+	if key == LIGHT_KEY and _is_for_food():
+		return
 	if key == LIGHT_KEY or pad == JOY_BUTTON_DPAD_RIGHT:
 		toggle()
 	elif pad == JOY_BUTTON_DPAD_LEFT and Wheel.of(world):
@@ -148,6 +150,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+## With something to eat in the pack, that waits to see whether [F] is held, and switches the light
+## itself after a tap.
+func _is_for_food() -> bool:
+	var kit: Variant = world.get("survival") if world else null
+	return is_instance_valid(kit) and kit.takes_key()
 
 
 func _tick_pad(delta: float) -> void:

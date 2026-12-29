@@ -52,6 +52,7 @@ var _card_back := ColorRect.new()
 var _face := Control.new()
 var _shade := TextureRect.new()
 var _tall := 0.0
+var _food_y := 0.0
 var _slide := 0.0
 var _grab := -1  # The pack cell the button went down on.
 var _grab_at := Vector2.ZERO
@@ -162,6 +163,8 @@ func _lay_cells() -> void:
 	for i in there:
 		_cells.append({"kind": Kind.PACK, "index": i, "box": Rect2(PAD + i % ACROSS * (cell + GAP), y + i / ACROSS * (tall + GAP), cell, tall)})
 	y += rows * (tall + GAP) - GAP + PART
+	_food_y = y + HEAD - 10.0
+	y += HEAD + (34.0 if _food_lines().size() < 2 else 56.0)
 	_tall = y + 26.0 + PAD
 	at = clampi(at, 0, _cells.size() - 1)
 
@@ -428,6 +431,7 @@ func _draw_face() -> void:
 		var y: float = _cells[head[2]]["box"].position.y - 10.0
 		var x := PAD + Glass.write(_face, Vector2(PAD, y), head[0], 16, Glass.SOFT, 0.0, 600, false)
 		Glass.write(_face, Vector2(x + 8.0, y), head[1], 16, Glass.SOFT, 0.0, 400, false)
+	_draw_food()
 	_draw_keys()
 	_draw_card(by)
 	if _dragging and _grab >= 0:
@@ -466,6 +470,44 @@ func _draw_money() -> void:
 	Glass.write(_face, Vector2(right, y), "$" + grouped(int(wallet.banked_cash)), 23, Glass.INK, 1.0, 600, false)
 	Glass.write(_face, Vector2(box.position.x + 17.0, y + 25.0), "On you. Drops if you die.", 16, Glass.RED, 0.0, 600, false)
 	Glass.write(_face, Vector2(right, y + 25.0), "Safe in the bank", 16, Glass.GREEN, 1.0, 600, false)
+
+
+func _kit() -> Variant:
+	var kit: Variant = world.get("survival") if world else null
+	return kit if is_instance_valid(kit) and kit.get("needs") != null else null
+
+
+## What there is to eat and drink, in one line or two.
+func _food_lines() -> PackedStringArray:
+	var lines := PackedStringArray()
+	var kit: Variant = _kit()
+	if kit == null:
+		return lines
+	var line := ""
+	for id: String in kit.satchel.have():
+		var word := "%s %d" % [kit.Catalog.label(id), kit.satchel.count(id)]
+		var more := word if line == "" else line + "    " + word
+		if line != "" and Glass.font(500).get_string_size(more, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x > WIDE - PAD * 2.0:
+			if lines.size() == 1:
+				return PackedStringArray([lines[0], line + "  …"])
+			lines.append(line)
+			more = word
+		line = more
+	lines.append(line if line != "" else "Nothing to eat or drink")
+	return lines
+
+
+func _draw_food() -> void:
+	var kit: Variant = _kit()
+	if kit == null:
+		return
+	var x := PAD
+	for need: Array in [["Food", kit.needs.food], ["Water", kit.needs.water]]:
+		x += Glass.write(_face, Vector2(x, _food_y), need[0], 16, Glass.SOFT, 0.0, 600, false) + 8.0
+		x += Glass.write(_face, Vector2(x, _food_y), "%d%%" % ceili(need[1]), 16, Glass.RED if need[1] < kit.Needs.LOW else Glass.INK, 0.0, 600, false) + 24.0
+	var lines := _food_lines()
+	for i in lines.size():
+		Glass.write(_face, Vector2(PAD, _food_y + 28.0 + i * 22.0), lines[i], 16, Glass.INK, 0.0, 500, false)
 
 
 func _draw_cell(i: int) -> void:

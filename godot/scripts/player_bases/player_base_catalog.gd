@@ -7,7 +7,8 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
 
 const RING := 8  # Bays along the walls, 0 to 7, for workshops.
-const BAYS := 12  # With the four corner lots, 8 to 11, for buildings that need more ground.
+const PLOTS := 12  # Before them the four corner lots, 8 to 11, for buildings that need more ground.
+const BAYS := 16  # And from there on four low plots in the yard, 12 to 15, for what grows.
 ## Where the bays stand: with their backs along the walls, so the middle stays open as a yard. In the
 ## order they always had round the core, beginning at the gate, so a base from before keeps its own.
 const SPOTS: Array[Vector2] = [
@@ -16,6 +17,8 @@ const SPOTS: Array[Vector2] = [
 ]
 const LOT := 10.4  # Each way from the core to the middle of a corner lot.
 const LOT_SIZE := 4.9
+const PLOT := 5.6  # Each way from the core to the middle of a plot.
+const PLOT_SIZE := 2.8
 const STATION_REACH := 2.2
 const REACH_UP := 2.5  # The pads stand higher or lower than the core on a slope.
 const CROWD := 5.0  # Metres that must be clear of infected before anybody repairs or rests.
@@ -30,7 +33,7 @@ const RIG_MINUTES := 15.0
 const SEA_CLEAR := 0.65
 const SLOPE_MAX := 1.35
 
-const KINDS: Array[String] = ["walls", "home", "generator", "vault", "gunsmith", "armory", "garage", "turret", "tower"]
+const KINDS: Array[String] = ["walls", "home", "generator", "vault", "gunsmith", "armory", "garage", "turret", "tower", "garden", "greenhouse", "water"]
 
 const SPECS := {
 	"walls": {
@@ -130,6 +133,38 @@ const SPECS := {
 		"scrap": [30, 46, 70],
 		"deck": [3.4, 4.3, 5.2],  # Metres over its footing.
 	},
+	"garden": {
+		"short": "Garden",
+		"title": "GARDEN",
+		"blurb": "Grow potatoes, corn, tomatoes, berries and greens. Crops grow while the soil is wet, also while you are away.",
+		"next": ["Two beds", "Four beds", "Drip lines that water it from your rain barrels"],
+		"bay": true,
+		"plot": true,
+		"most": 4,
+		"cash": [40, 90, 160],
+		"scrap": [10, 18, 32],
+	},
+	"greenhouse": {
+		"short": "Greenhouse",
+		"title": "GREENHOUSE",
+		"blurb": "Everything in it grows much faster, and one watering lasts twice as long.",
+		"next": ["Two beds under glass", "Four beds", "Drip lines that water it from your rain barrels"],
+		"bay": true,
+		"plot": true,
+		"most": 2,
+		"cash": [120, 200, 300],
+		"scrap": [24, 36, 52],
+	},
+	"water": {
+		"short": "Rain Barrels",
+		"title": "RAIN BARRELS",
+		"blurb": "Water for you, your garden and your dogs. Dogs eat and drink from the bowls beside it.",
+		"next": ["Catches rain, holds 12 drinks", "Holds 24 drinks", "A well pump, so it never stays empty"],
+		"bay": true,
+		"plot": true,
+		"cash": [50, 100, 180],
+		"scrap": [14, 24, 40],
+	},
 }
 
 ## What a station takes before it stops working, by tier. It never takes more than that: nothing
@@ -152,6 +187,8 @@ const ACCENT: Array[Color] = [
 
 
 static func bay_offset(i: int) -> Vector3:
+	if i >= PLOTS:
+		return Vector3(-PLOT if i % 2 else PLOT, 0.0, PLOT if i < PLOTS + 2 else -PLOT)
 	if i >= RING:
 		return Vector3(LOT if i % 2 else -LOT, 0.0, -LOT if i < RING + 2 else LOT)
 	return Vector3(SPOTS[i].x, 0.0, SPOTS[i].y)
@@ -159,6 +196,8 @@ static func bay_offset(i: int) -> Vector3:
 
 ## Everything looks into the yard, square to the wall behind it, but for the guns, which look out.
 static func bay_turn(i: int) -> float:
+	if i >= PLOTS:
+		return PI if i < PLOTS + 2 else 0.0
 	if i >= RING:
 		return 0.0 if i < RING + 2 else PI
 	if absf(SPOTS[i].x) > absf(SPOTS[i].y):
@@ -168,7 +207,30 @@ static func bay_turn(i: int) -> float:
 
 ## Which stations a bay has room for.
 static func fits(kind: String, i: int) -> bool:
-	return i >= 0 and i < BAYS and bool(spec(kind).get("bay", false)) and (i >= RING) == bool(spec(kind).get("lot", false))
+	if i < 0 or i >= BAYS or not bool(spec(kind).get("bay", false)):
+		return false
+	return bool(spec(kind).get("plot", false)) if i >= PLOTS else is_lot(i) == bool(spec(kind).get("lot", false))
+
+
+## Whether a bay is one of the corners.
+static func is_lot(i: int) -> bool:
+	return i >= RING and i < PLOTS
+
+
+## Whether what stands elsewhere leaves no room here: nothing grows where a garage lets vehicles in.
+## `bays` is as it is saved and told.
+static func hindered(kind: String, i: int, bays: Dictionary) -> bool:
+	for pair: Array in [[0, 12], [3, 14], [5, 15]]:
+		if i == pair[1] and String((bays.get(str(pair[0]), {}) as Dictionary).get("kind", "")) == "garage":
+			return true
+		if i == pair[0] and kind == "garage" and bays.has(str(pair[1])):
+			return true
+	return false
+
+
+## The bays to try for a kind, best first.
+static func order_for(kind: String) -> Array:
+	return range(PLOTS, BAYS) + range(RING) if spec(kind).get("plot", false) else range(BAYS)
 
 
 ## How many of a kind one base may have.
@@ -187,6 +249,8 @@ static func footprint(kind: String) -> Vector2:
 			return Vector2(2.4, 2.8)
 		"turret":
 			return Vector2(1.3, 1.3)
+		"garden", "greenhouse", "water":
+			return Vector2.ONE * PLOT_SIZE * 0.5
 	return Vector2(1.8, 1.8)
 
 
@@ -194,12 +258,12 @@ static func footprint(kind: String) -> Vector2:
 static func pad_half(kind: String, i: int) -> Vector2:
 	if kind == "garage":
 		return Vector2(2.2, 2.6)
-	return Vector2.ONE * (LOT_SIZE * 0.5 if i >= RING else 1.6)
+	return Vector2.ONE * (PLOT_SIZE * 0.5 if i >= PLOTS else LOT_SIZE * 0.5 if i >= RING else 1.6)
 
 
 ## The bay that has the home, or -1. `bays` is as it is saved and told: "0" -> {kind, tier}.
 static func home_of(bays: Dictionary) -> int:
-	for i in range(RING, BAYS):
+	for i in range(RING, PLOTS):
 		if String((bays.get(str(i), {}) as Dictionary).get("kind", "")) == "home":
 			return i
 	return -1
@@ -253,7 +317,7 @@ static func tier_stat(kind: String, key: String, tier: int, fallback: float = 0.
 
 
 # The parts of a base that can be broken. "w0" to "w27" are the sections of the wall, as
-# raise_walls counts them, and "b0" to "b11" what stands in the bays.
+# raise_walls counts them, and "b0" to "b15" what stands in the bays.
 
 static func is_part(told: Variant) -> bool:
 	if told is not String or (told as String).length() < 2 or not (told as String).substr(1).is_valid_int():

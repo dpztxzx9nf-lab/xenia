@@ -172,7 +172,7 @@ void fragment() {
 
 # Words
 
-const SHORT: Array[String] = ["C4", "POI", "XP", "NPC", "ATM", "LMG", "RPG", "SCAR", "UZI", "MPX", "SVCH", "MAC", "AK", "CAL", "BMX", "ATV", "OK", "AM", "PM", "TV", "ID", "VIP"]
+const SHORT: Array[String] = ["C4", "ACOG", "POI", "XP", "NPC", "ATM", "LMG", "RPG", "SCAR", "UZI", "MPX", "SVCH", "MAC", "AK", "CAL", "BMX", "ATV", "OK", "AM", "PM", "TV", "ID", "VIP"]
 static var _calmed: Dictionary[String, String] = {}
 
 
@@ -200,7 +200,7 @@ static func calm(said: String) -> String:
 	var done := " ".join(words)
 	for place: Dictionary in Places.PLACES.values():
 		done = done.replacen(String(place["name"]), String(place["name"]))
-	for place: String in ["Main Town", "Vault Hub", "Rocky Mountain Pass", "Red Mesa", "Coastal Harbor", "Kelp Bay", "Timber Ridge", "Base Core"]:
+	for place: String in ["Main Town", "Vault Hub", "Rocky Mountain Pass", "Red Mesa", "Coastal Harbor", "Kelp Bay", "Timber Ridge", "Base Core", "Black Market Station", "Desert Eagle"]:
 		done = done.replacen(place, place)
 	if _calmed.size() > 300:
 		_calmed.clear()  # Lines that count something are new every second.

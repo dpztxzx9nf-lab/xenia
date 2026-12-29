@@ -109,7 +109,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if _ui_open:
 		hud.offer("", "")
 		# On a controller the interact button is also "up", which moves through the list.
-		if pressed and Input.get_connected_joypads().is_empty() or Input.is_action_just_pressed("ui_cancel"):
+		if pressed and not Controller.in_hand() or Input.is_action_just_pressed("ui_cancel"):
 			close_ui()
 		return
 	if not free:

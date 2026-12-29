@@ -724,7 +724,7 @@ func _hurt_ahead(at: Vector3, ahead: Vector3) -> void:
 		if landed:
 			total += BLAST_DAMAGE * share
 	if total > 0.0:
-		_player._mark_hit(Zombie.Zone.BLAST, total)
+		_player._mark_hit(Zombie.Zone.BLAST, total, at + ahead)
 
 
 ## The share of the blast that reaches a place, from 0 to 1. Nothing goes back or to the sides.
@@ -895,7 +895,7 @@ func _show_plan() -> void:
 	if not _pill.visible:
 		return
 	var spec: Dictionary = SPECS[kit]
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	var keys := "[D-Down] Next  [RT] Place  [LT] Put away" if pad else "[L] Next  [LMB] Place  [RMB] Put away"
 	if kit == "charge" and armed() > 0:
 		keys += "  [X] Detonate" if pad else "  [J] Detonate"

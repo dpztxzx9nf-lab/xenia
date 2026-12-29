@@ -1,7 +1,7 @@
 extends RefCounted
 ## What a player's own shot did, in one place: the kinds of hit there are, how each is tinted
-## and which cue it has. player.gd reports one with report_hit(); combat_hud.gd and
-## dynamic_reticle.gd draw it, and gun_audio.gd plays it.
+## and which cue it has. player.gd reports one with report_hit(). The screen shows only the damage
+## number, in the tint; the cue is heard with hit sounds on. The rest is up to the body that was hit.
 
 const Zombie := preload("res://scripts/zombie.gd")
 
@@ -28,21 +28,13 @@ const CUES := {
 	Kind.CRACK: "crack",
 	Kind.KILL: "kill",
 }
-## Seconds that the reticle keeps the tint.
+## Seconds that player.hit_marker stays up.
 const HOLD := {
 	Kind.BODY: 0.12,
 	Kind.HEAD: 0.13,
 	Kind.ARMOR: 0.14,
 	Kind.CRACK: 0.20,
 	Kind.KILL: 0.24,
-}
-## Extra pixels the reticle arms grow on the confirm pop. Kept small so the cross stays readable.
-const POP := {
-	Kind.BODY: 1.8,
-	Kind.HEAD: 2.7,
-	Kind.ARMOR: 1.9,
-	Kind.CRACK: 2.5,
-	Kind.KILL: 2.8,
 }
 
 const MIX := 22050
@@ -65,17 +57,13 @@ static func of(zone: int, stopped: bool) -> Kind:
 	return Kind.ARMOR if stopped else Kind.BODY
 
 
-## Body, armor, headshot or kill, in that order of override. Used by the HUD path and by tests.
+## Body, armor, headshot or kill, in that order of override. Used by tests.
 static func classify(zone: int, stopped: bool, killed: bool) -> Kind:
 	return Kind.KILL if killed else of(zone, stopped)
 
 
 static func cue_of(kind: Kind) -> String:
 	return String(CUES[kind])
-
-
-static func pop_of(kind: Kind) -> float:
-	return float(POP[kind])
 
 
 static func kind_of_cue(cue: String) -> Kind:

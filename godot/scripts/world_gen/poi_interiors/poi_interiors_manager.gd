@@ -466,6 +466,6 @@ func _on_pane_shattered(pane: StaticBody3D, at: Vector3, way: Vector3) -> void:
 
 
 static func _jump_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("jump", Settings.values)
 	return Settings.binding_label("jump", Settings.values)

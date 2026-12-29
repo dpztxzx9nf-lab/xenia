@@ -88,14 +88,14 @@ func can_open() -> bool:
 
 
 func prompt() -> String:
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	if can_open():
 		return "[%s] Deploy Parachute" % _key("jump", pad)
 	return ""
 
 
 func hint() -> String:
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	return "[%s] Cut Away" % _key("crouch", pad) if is_open else ""
 
 

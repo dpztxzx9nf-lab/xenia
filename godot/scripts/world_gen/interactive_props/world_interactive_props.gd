@@ -416,7 +416,7 @@ func _hurt_near(at: Vector3) -> void:
 			zombie.take_hit(amount, Zombie.Zone.BLAST)
 			total += amount
 	if total > 0.0 and _player.has_method("_mark_hit"):
-		_player._mark_hit(Zombie.Zone.BLAST, total)
+		_player._mark_hit(Zombie.Zone.BLAST, total, at)
 	_hurt_player(at)
 
 

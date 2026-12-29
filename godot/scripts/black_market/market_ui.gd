@@ -2,14 +2,11 @@ extends CanvasLayer
 ## The trade screen of a stall. It only ever opens at one, and it shuts by itself when whoever is
 ## trading walks off, is hurt or goes down. black_market.gd says what there is and settles it.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
-const Look := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 const Catalog := preload("res://scripts/black_market/market_catalog.gd")
 
-const INK := Look.INK
-const MUTED := Look.MUTED
-const CASH := UiKit.GOOD
 const SIZE := Vector2(820.0, 600.0)
 
 var tab := Catalog.RARE
@@ -53,7 +50,7 @@ func open(place: String) -> void:
 	_was_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_market.player.overlay_locked = true
-	_title.text = "BLACK MARKET  ·  %s" % place.to_upper()
+	_title.text = "Black Market  ·  %s" % place
 	_note.text = _market.elsewhere(place)
 	show_tab(tab)
 
@@ -79,7 +76,7 @@ func _input(event: InputEvent) -> void:
 func show_tab(id: String) -> void:
 	tab = id
 	for each in _tabs:
-		_tabs[each].set_pressed_no_signal(each == id)
+		Sheet.dress(_tabs[each], each == id, 18)
 	refresh()
 	_focus("")
 
@@ -91,7 +88,7 @@ func refresh() -> void:
 	for id in buttons:
 		if buttons[id].has_focus():
 			held = id
-	_purse.text = "ON YOU  $%d" % _market.cash()
+	_purse.text = "$%d" % _market.cash()
 	_hint.text = _market.hint(tab)
 	buttons.clear()
 	for old in _rows.get_children():
@@ -117,7 +114,7 @@ func _focus(id: String) -> void:
 
 func _deal(row: Dictionary) -> void:
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", Look._skin(Look.CARD, Color(row["tint"], 0.75), 10))
+	card.add_theme_stylebox_override("panel", Glass.pane(Glass.CELL, 16, Vector2(18, 12)))
 	_rows.add_child(card)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 14)
@@ -126,15 +123,17 @@ func _deal(row: Dictionary) -> void:
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_theme_constant_override("separation", 2)
 	line.add_child(words)
-	words.add_child(Look._label(row["label"], 18, row["tint"]))
-	var detail := Look._label(row["detail"], 14, MUTED)
+	words.add_child(Sheet.words(Glass.calm(row["label"]), 18, row["tint"]))
+	var detail := Sheet.words(row["detail"], 14, Glass.SOFT, 500)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(detail)
 	var id: String = row["id"]
-	var button := Look._button(row["button"], func() -> void: _press(id))
-	button.custom_minimum_size = Vector2(210.0, 42.0)
+	var button := Sheet.button(Glass.calm(row["button"]), func() -> void: _press(id))
+	button.custom_minimum_size = Vector2(150.0, 42.0)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_END
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if row["can"]:
+		Sheet.main(button, 21)
 	button.disabled = not row["can"]
 	line.add_child(button)
 	buttons[id] = button
@@ -151,7 +150,7 @@ func _scale() -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.55)
+	dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
@@ -162,28 +161,31 @@ func _build() -> void:
 	_panel.offset_top = -SIZE.y * 0.5
 	_panel.offset_bottom = SIZE.y * 0.5
 	_panel.pivot_offset = SIZE * 0.5
-	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
+	Sheet.frost(_panel)
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 10)
+	stack.add_theme_constant_override("separation", 14)
 	_panel.add_child(stack)
 	var top := HBoxContainer.new()
 	stack.add_child(top)
-	_title = Look._label("", 25, UiKit.AMBER)
+	_title = Sheet.words("", 26, Glass.INK, 700)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_title)
-	_purse = Look._label("", 25, CASH)
+	_purse = Sheet.words("", 26, Glass.INK, 700)
 	top.add_child(_purse)
+	top.add_theme_constant_override("separation", 18)
+	var leave := Sheet.button("Close", close)
+	leave.custom_minimum_size.y = 38.0
+	top.add_child(leave)
 	var strip := HBoxContainer.new()
 	strip.add_theme_constant_override("separation", 6)
 	stack.add_child(strip)
 	for row in Catalog.TABS:
 		var id: String = row[0]
-		var button := Look._button(row[1], func() -> void: show_tab(id))
-		button.toggle_mode = true
+		var button := Sheet.button(Glass.calm(row[1]), func() -> void: show_tab(id))
 		strip.add_child(button)
 		_tabs[id] = button
-	_hint = Look._label("", 15, INK)
+	_hint = Sheet.words("", 15, Glass.SOFT, 500)
 	stack.add_child(_hint)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -194,7 +196,6 @@ func _build() -> void:
 	_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", 8)
 	scroll.add_child(_rows)
-	_note = Look._label("", 13, MUTED)
+	_note = Sheet.words("", 13, Glass.SOFT, 500)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(_note)
-	stack.add_child(Look._button("LEAVE", close))

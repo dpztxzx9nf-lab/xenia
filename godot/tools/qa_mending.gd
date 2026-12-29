@@ -29,6 +29,7 @@ func _ready() -> void:
 	await _pack()
 	await _stew()
 	await _limits()
+	await _blood()
 	await _down()
 	friend = null
 	p.queue_free()
@@ -40,7 +41,9 @@ func _ready() -> void:
 
 func hurt(amount: float) -> void:
 	_server.hurt_player(entry, amount)
-	await ticks(30)
+	for n in 30:
+		p.survival.bleeding = false  # That has a check of its own.
+		await ticks(1)
 
 
 func _heals() -> void:
@@ -120,6 +123,35 @@ func _limits() -> void:
 	ok("nor when down, nor past what a body holds", rec["health"] == 50.0 and rec["most"] == 145.0 and not rec.has("armor"), rec)
 	Mends.count(rec, {"n": 2, "hp": "x", "ar": NAN, "most": 1}, 0.0)
 	ok("and nonsense counts for nothing", rec["mends"] == 1)
+
+
+## An open wound costs the same there as here, and can put somebody down.
+func _blood() -> void:
+	p.survival.bleeding = false
+	entry["health"] = 100.0
+	await ticks(60)
+	p.survival.bleeding = true
+	var from: float = entry["health"]
+	await get_tree().create_timer(5.0).timeout
+	await ticks(10)
+	var cost: float = from - float(entry["health"])
+	ok("a wound bleeds on the server as well", cost > 5.5 and cost < 10.5 and absf(p.player.health - float(entry["health"])) < 1.2, [cost, p.player.health, entry["health"]])
+	p.survival.satchel.add_bandages(1)
+	p.survival.start_wrap()
+	await get_tree().create_timer(3.5).timeout
+	from = float(entry["health"])
+	await get_tree().create_timer(2.0).timeout
+	ok("a bandage ends it there too", not p.survival.bleeding and entry["health"] == from and absf(p.player.health - from) < 0.6, [from, p.player.health, entry["health"]])
+	entry["health"] = 4.0
+	await ticks(30)
+	p.survival.bleeding = true
+	ok("left open, it puts the player down", await wait_for(func() -> bool: return p.player.dying and entry["downed"], 8.0), [p.player.health, entry["health"]])
+	_server._respawn_player(entry)
+	await ticks(60)
+	ok("and is closed after that", not p.player.dying and not p.survival.bleeding and p.player.health > 99.0, p.player.health)
+	var rec := {"health": 50.0}
+	Mends.count(rec, {"n": 1, "hp": 0.0, "ar": 0.0, "most": 100.0, "bled": -40.0}, 0.0)
+	ok("nobody bleeds themselves healthy", rec["health"] == 50.0, rec)
 
 
 func _down() -> void:

@@ -24,6 +24,7 @@ func _ready() -> void:
 	await _check_pills()
 	await _check_messages()
 	await _check_kit()
+	await _check_hands()
 	p.queue_free()
 	await ticks(3)
 	_clean_up()
@@ -230,3 +231,24 @@ func _check_crowding(kit_at: Vector3) -> void:
 
 func _light() -> Node:
 	return p.find_child("TacticalFlashlight", true, false)
+
+
+## What names a key goes by what was used last, whatever is plugged in.
+func _check_hands() -> void:
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_LEFT_STICK
+	pad.pressed = true
+	Input.parse_input_event(pad)
+	await ticks(3)
+	ok("with a controller in hand, its buttons are named", Controller.in_hand() and p._key_name() == "D-pad up", p._key_name())
+	var drift := InputEventJoypadMotion.new()
+	drift.axis = JOY_AXIS_LEFT_X
+	drift.axis_value = 0.1
+	var board := InputEventKey.new()
+	board.physical_keycode = KEY_F13
+	board.pressed = true
+	Input.parse_input_event(board)
+	await ticks(3)
+	Input.parse_input_event(drift)
+	await ticks(3)
+	ok("back on the keyboard its keys are, also when a stick drifts", not Controller.in_hand() and p._key_name() == Settings.binding_label("interact", Settings.values), p._key_name())

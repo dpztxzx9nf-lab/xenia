@@ -143,7 +143,7 @@ func _check_key() -> void:
 	await go_to(m.stalls[0])
 	await press()
 	ok("the key opens the trade at a stall", m.ui.is_open() and p.player.overlay_locked)
-	ok("the screen names the Cash and the pages", m.ui._purse.text == "ON YOU  $5000" and m.ui._tabs.size() == 6 and m.ui.buttons.size() == Catalog.CONTRABAND.size(), [m.ui._purse.text, m.ui.buttons.keys()])
+	ok("the screen names the Cash and the pages", m.ui._purse.text == "$5000" and m.ui._tabs.size() == 6 and m.ui.buttons.size() == Catalog.CONTRABAND.size(), [m.ui._purse.text, m.ui.buttons.keys()])
 	var tills: String = p.trading.prompt.offered()
 	ok("nothing else wants the key meanwhile", tills == "" and p.trading.offered() == "Trading", [tills, p.trading.offered()])
 	var held: String = p.player.weapon

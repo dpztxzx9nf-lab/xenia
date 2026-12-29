@@ -73,7 +73,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		pressed = false
 	if hud.is_open():
 		prompt.offer("", "")
-		if pressed and Input.get_connected_joypads().is_empty():  # On a controller it is also "up".
+		if pressed and not Controller.in_hand():  # On a controller it is also "up".
 			hud.close()
 			_took = Engine.get_process_frames()
 		return

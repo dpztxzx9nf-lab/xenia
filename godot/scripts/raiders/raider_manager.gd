@@ -788,7 +788,7 @@ func _on_bumped(body: Node3D, speed: float, buggy: Node3D, id: String) -> void:
 	if not body.replica:
 		body.velocity += (body.global_position - buggy.global_position).slide(Vector3.UP).normalized() * float(blow["knock"])
 	if _on_player_hit(body, amount, Zombie.Zone.BLAST):
-		player._mark_hit(Zombie.Zone.BODY, amount)
+		player._mark_hit(Zombie.Zone.BODY, amount, body.global_position + Vector3.UP * 1.2, body)
 
 
 # The net. Whoever runs the infected says where the raiders are and what they do.

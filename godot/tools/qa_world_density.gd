@@ -405,6 +405,30 @@ func _check_stop(stop: Dictionary) -> void:
 	if stop["kind"] == Plan.Stop.GAS:
 		await _check_pump(stop)
 		await _check_barrels(stop)
+	if stop["kind"] == Plan.Stop.MOTEL:
+		await _check_rooms(stop)
+
+
+## Through every door of a motel, past the bed and into the bathroom.
+func _check_rooms(stop: Dictionary) -> void:
+	var frame: Transform3D = stop["frame"]
+	ok("%s: every room has a door" % stop["id"], stop["doors"].size() == 5, stop["doors"].size())
+	for k in stop["doors"].size():
+		var middle := Vector3((k + 0.5 - stop["doors"].size() * 0.5) * 4.8, 0, -3.7)
+		var door: Door = near(stop["doors"], frame * (middle + Vector3(-1.1, 0.1, 3.5)))
+		await stand(door, 0.0, 1.3)
+		await press()
+		await until(func() -> bool: return door.swung() > 1.5, 1.5)
+		var made_it := true
+		for spot: Vector2 in [Vector2(-1.1, 1.2), Vector2(-1.1, -1.2), Vector2(-1.1, -2.4)]:
+			var to := frame * (middle + Vector3(spot.x, 0, spot.y))
+			var left := func() -> Vector3: return (to - n.to_local(p.player.global_position)).slide(Vector3.UP)
+			face(n.global_basis * left.call())
+			Input.action_press("move_forward")
+			made_it = made_it and await until(func() -> bool: return left.call().length() < 0.35, 3.0)
+			Input.action_release("move_forward")
+		ok("%s: from the door of room %d to its bathroom" % [stop["id"], k + 1], made_it, frame.affine_inverse() * n.to_local(p.player.global_position) - middle)
+		door.close()
 
 
 func _search_wreck(id: StringName, wreck: Dictionary) -> void:

@@ -20,6 +20,8 @@ const SWING_SECONDS: Array[float] = [0.45, 0.3, 0.5]
 const SEEN_FROM: Array[float] = [120.0, 70.0, 190.0]
 
 var kind := Kind.LOCKER
+## A locker for a bedroom. It opens and holds the same. Set before setup().
+var wardrobe := false
 var pad := &""
 var spot := Vector3.ZERO
 var yaw := 0.0
@@ -33,7 +35,7 @@ var _hinge: Node3D
 
 func setup(what: Kind, place: StringName, at: Vector3, facing: float, tint := P.RED) -> void:
 	kind = what
-	name = TITLES[what]
+	name = title()
 	pad = place
 	spot = at
 	yaw = facing
@@ -42,7 +44,7 @@ func setup(what: Kind, place: StringName, at: Vector3, facing: float, tint := P.
 	collision_layer = 0
 	visible = false
 	add_to_group("loot")
-	set_meta(&"surface", "metal")
+	set_meta(&"surface", "wood" if wardrobe else "metal")
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()
 	block.size = SIZES[kind]
@@ -55,8 +57,8 @@ func setup(what: Kind, place: StringName, at: Vector3, facing: float, tint := P.
 	add_child(_hinge)
 	match kind:
 		Kind.LOCKER:
-			_piece(self, Meshes.locker_body())
-			_piece(_hinge, Meshes.locker_door())
+			_piece(self, Meshes.wardrobe_body() if wardrobe else Meshes.locker_body())
+			_piece(_hinge, Meshes.wardrobe_door() if wardrobe else Meshes.locker_door())
 		Kind.TOOLBOX:
 			_piece(self, Meshes.toolbox_body(tint))
 			_piece(_hinge, Meshes.toolbox_lid(tint))
@@ -68,7 +70,7 @@ func setup(what: Kind, place: StringName, at: Vector3, facing: float, tint := P.
 func _piece(into: Node3D, mesh: Mesh) -> void:
 	var shown := MeshInstance3D.new()
 	shown.mesh = mesh
-	shown.material_override = Meshes.metal()
+	shown.material_override = Meshes.wood() if wardrobe else Meshes.metal()
 	shown.visibility_range_end = SEEN_FROM[kind]
 	into.add_child(shown)
 
@@ -81,7 +83,7 @@ func ground(at: Vector3) -> void:
 
 
 func title() -> String:
-	return TITLES[kind]
+	return "Wardrobe" if wardrobe else TITLES[kind]
 
 
 func cue() -> String:

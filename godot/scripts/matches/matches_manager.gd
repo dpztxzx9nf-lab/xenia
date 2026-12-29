@@ -306,6 +306,7 @@ func _enter(bout: Dictionary) -> void:
 	_round = 0
 	_down = false
 	_done_left = 0.0
+	_held = -INF  # The key that began it may still be down, and must come up first.
 	_met.clear()
 	_hits.clear()
 	board.close()

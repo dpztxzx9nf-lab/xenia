@@ -93,6 +93,20 @@ func _check_messages() -> void:
 	ok("and a new one from the first takes it back", _news() == [TopBanners.Row.RUN], _news())
 	await get_tree().create_timer(6.0).timeout
 	ok("in the end none is left", _news().is_empty(), _news())
+	# A new player's first steps are up, and somebody comes for their base.
+	var tips := Label.new()
+	tips.text = "SEARCH A SUPPLY CRATE"
+	p.hud.add_child(tips)
+	TopBanners.join(tips, TopBanners.Row.FIRST)
+	p.player_bases.watch.hud.announce("INFECTED ARE COMING", "Your base has been heard")
+	await get_tree().create_timer(0.4).timeout
+	ok("news of the own base is shown to a new player too", _news() == [TopBanners.Row.BASE_NEWS], _news())
+	tips.queue_free()
+	await get_tree().create_timer(6.0).timeout
+	var map: Control = p._full_map._world
+	var view := map.get_viewport_rect().size
+	map._sheet.position.y = 32.0
+	ok("the map's list leaves room for its legend and keys", map._row(map.Places.PLACES.size() - 1).end.y + map.UNDER_LIST <= view.y + 1.0, [map._row(map.Places.PLACES.size() - 1), view])
 	put(Vaults.HUB + Vector3.UP * 0.2)
 	await ticks(20)
 	ok("no supply run line or marker down in the hub", p.vaults.inside() and not p._run_view._panel.visible and not p._run_view._goal.visible)
@@ -170,6 +184,12 @@ func _check_crowding(kit_at: Vector3) -> void:
 	p.add_child(voice)
 	p.add_child(second)
 	var layer: CanvasLayer = voice.Prompt.of(voice)
+	voice.text = "%s  CLAIM THE SUPPLY DROP" % p._key_name()
+	second.text = "AMMO REFILLED"
+	layer._process(0.016)
+	var line: Dictionary = layer._rows[layer._voices.find(voice)]
+	ok("a line that starts with the key shows it as a key", line["cap"].visible and line["key"].text == p._key_name() and line["words"].text == "Claim the supply drop", [line["key"].text, line["words"].text])
+	ok("one without stays as it is", not layer._rows[layer._voices.find(second)]["cap"].visible)
 	voice.offer("E", "START HOLDOUT GENERATOR")
 	second.offer("F", "A second prompt")
 	for n in 4:

@@ -14,6 +14,7 @@ const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.g
 const Station := preload("res://scripts/world_gen/interactive_props/gas_pump_station.gd")
 const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Rooms := preload("res://scripts/world_gen/poi/poi_motel_rooms.gd")
 const Tier := PoiBuilder.Tier
 const Yards := preload("res://scripts/world_gen/density/roadside_places.gd")
 
@@ -22,6 +23,10 @@ const LOCKER := Searchable.Kind.LOCKER
 const TOOLBOX := Searchable.Kind.TOOLBOX
 const DUMPSTER := Searchable.Kind.DUMPSTER
 const FLOOR := 0.1
+## Who was in each room of a motel last.
+const LEFT: Array[int] = [Rooms.Left.STAYED, Rooms.Left.WRECKED, Rooms.Left.TWINS, Rooms.Left.CAMPED, Rooms.Left.STAYED]
+## And the colors of it, by number.
+const PAINTS: Array[int] = [0, 1, 2, 3, 5]
 const FENCE_LONG := 2.4
 const SHELL_SEEN := 1400.0
 const DETAIL_SEEN := 240.0
@@ -131,8 +136,9 @@ static func _yaw(b: PoiBuilder, degrees: float) -> float:
 
 
 ## `spot` may be a little over the floor it belongs on, but not above a ceiling.
-func _container(b: PoiBuilder, kind: Searchable.Kind, spot: Vector3, yaw := 0.0, tint := P.RED) -> void:
+func _container(b: PoiBuilder, kind: Searchable.Kind, spot: Vector3, yaw := 0.0, tint := P.RED, wardrobe := false) -> void:
 	var made := Searchable.new()
+	made.wardrobe = wardrobe
 	made.setup(kind, PAD, _world(b, spot), _yaw(b, yaw), tint)
 	_no_fake.add_child(made)
 	_no_fake.containers.append(made)
@@ -270,21 +276,29 @@ func _motel(b: PoiBuilder, row: Dictionary) -> void:
 	var other: Color = row["paint"][2]
 	var rooms := 5
 	var each := 4.8
-	var wide := rooms * each
-	var deep := 6.4
+	var wide := rooms * each + 0.3
+	var side := [PoiParts.clear_window(2.45, 1.25, 0.7, 0.6)]
+	var deep := 7.0
 	var tall := 3.1
-	b.plinth(Rect2(-13.0, -7.6, 26.0, 19.0), FLOOR, P.PAVING, P.CONCRETE)
-	b.push(0, FLOOR, -3.4)
+	b.plinth(Rect2(-13.0, -7.8, 26.0, 19.2), FLOOR, P.PAVING, P.CONCRETE)
+	b.push(0, FLOOR, -3.7)
 	var front := []
 	var back := []
 	for k in rooms:
-		var x := -wide * 0.5 + (k + 0.5) * each
-		front.append(PoiParts.doorway(x - 1.15, 1.15, 2.2, accent if k % 2 == 0 else other))
-		front.append(PoiParts.clear_window(x + 0.9, 0.85, 1.9, 1.35))
-		back.append(PoiParts.clear_window(x, 1.45, 1.1, 0.75))
-	PoiParts.walls(b, wide, deep, tall, wall, front, back, [PoiParts.clear_window(0, 1.0, 1.6, 1.2)], [], P.WHITE)
-	for k in range(1, rooms):
-		b.block(Vector3(-wide * 0.5 + k * each, tall * 0.5, 0), Vector3(0.18, tall, deep - 0.6), wall.darkened(0.06))
+		var x := (k + 0.5 - rooms * 0.5) * each
+		front.append(PoiParts.doorway(x - 1.1, 1.0, 2.15, accent if k % 2 == 0 else other))
+		front.append(PoiParts.clear_window(x + 0.75, 0.85, 1.9, 1.3))
+		back.append(PoiParts.clear_window(x, 1.5, 0.9, 0.7))
+	PoiParts.walls(b, wide, deep, tall, wall, front, back, side, [], P.WHITE)
+	for k in rooms:
+		b.push((k + 0.5 - rooms * 0.5) * each, 0, 0)
+		var paint := accent if k % 2 == 0 else other
+		Rooms.room(b, PAINTS[k] * 2, [PoiParts.doorway(-1.1, 1.0, 2.15, paint), PoiParts.clear_window(0.75, 0.85, 1.9, 1.3)],
+			[PoiParts.clear_window(0, 1.5, 0.9, 0.7)], paint, LEFT[k], side if k == rooms - 1 else [])
+		b.pop()
+		if k % 2 == 0:
+			_container(b, LOCKER, Vector3((k + 0.5 - rooms * 0.5) * each - 1.84, 0.0, 1.25), 90.0, P.RED, true)
+	Rooms.dress(b, rooms, each, tall, deep * 0.5, accent, other, 1)
 	# A flat roof that carries on over the walkway, with a lit edge.
 	b.block(Vector3(0, tall + 0.14, 1.1), Vector3(wide + 1.0, 0.28, deep + 3.2), P.WHITE)
 	b.box(Vector3(0, tall + 0.14, 1.1), Vector3(wide + 1.14, 0.15, deep + 3.34), accent)
@@ -294,28 +308,17 @@ func _motel(b: PoiBuilder, row: Dictionary) -> void:
 	b.skin = PoiMaterials.Coat.MATTE
 	b.use(was)
 	for k in rooms + 1:
-		b.block(Vector3(clampf(-wide * 0.5 + k * each, -wide * 0.5 + 0.1, wide * 0.5 - 0.1), tall * 0.5, deep * 0.5 + 2.3), Vector3(0.16, tall, 0.16), P.WHITE)
+		b.block(Vector3(clampf((k - rooms * 0.5) * each, -wide * 0.5 + 0.1, wide * 0.5 - 0.1), tall * 0.5, deep * 0.5 + 2.3), Vector3(0.16, tall, 0.16), P.WHITE)
 	b.block(Vector3(0, tall + 1.0, deep * 0.5 + 2.2), Vector3(11.4, 1.4, 0.3), accent)
 	b.use(Tier.DETAIL)
 	b.letter(row["title"], Vector3(0, tall + 1.0, deep * 0.5 + 2.36), 0.82, P.WARM, true)
 	PoiParts.roof_box(b, Vector3(-7.0, tall + 0.28, -1.2))
 	PoiParts.roof_box(b, Vector3(6.0, tall + 0.28, -1.0))
-	for k in rooms:
-		var x := -wide * 0.5 + (k + 0.5) * each
-		# A bed with its head to the back wall, and a night table.
-		b.block(Vector3(x + 0.9, 0.24, -1.55), Vector3(1.5, 0.48, 2.2), P.TIMBER)
-		b.box(Vector3(x + 0.9, 0.56, -1.5), Vector3(1.46, 0.2, 2.1), P.WHITE)
-		b.box(Vector3(x + 0.9, 0.6, -1.1), Vector3(1.5, 0.2, 1.3), accent if k % 2 == 0 else other)
-		b.box(Vector3(x + 0.9, 0.74, -2.35), Vector3(1.1, 0.16, 0.4), P.CREAM)
-		b.block(Vector3(x - 0.35, 0.28, -2.55), Vector3(0.55, 0.56, 0.5), P.TIMBER_DARK)
-		b.letter(str(k + 1), Vector3(x - 1.15, 2.55, deep * 0.5 + 0.06), 0.24, P.CHARCOAL)
-		if k % 2 == 0:
-			_container(b, LOCKER, Vector3(x - 1.75, 0.0, -2.62))
 	b.lamp(Vector3(-6.0, 2.7, deep * 0.5 + 1.4), 7.0, 0.7)
 	b.lamp(Vector3(6.0, 2.7, deep * 0.5 + 1.4), 7.0, 0.7)
 	b.box(Vector3(0, 0.012, deep * 0.5 + 5.5), Vector3(wide, 0.02, 0.12), P.WHITE)
 	for k in rooms * 2 + 1:
-		b.box(Vector3(-wide * 0.5 + k * each * 0.5, 0.015, deep * 0.5 + 7.6), Vector3(0.12, 0.03, 4.2), P.WHITE)
+		b.box(Vector3((k - rooms) * each * 0.5, 0.015, deep * 0.5 + 7.6), Vector3(0.12, 0.03, 4.2), P.WHITE)
 	b.use(was)
 	b.pop()
 	_driveway(b, -6.5, 11.4, FLOOR, 7.0)

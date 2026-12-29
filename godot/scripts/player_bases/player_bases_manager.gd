@@ -1089,7 +1089,7 @@ func _offer_vault(base: Node3D, key: String, pressed: bool) -> void:
 		line = "Store %s" % MoneyKey.words(fits)
 	elif trade.cash + trade.scrap > 0:
 		line = "The Vault is Full"
-	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and fits != Vector2i.ZERO else "What you carry drops if you die"])
+	prompt.offer(key, line, LootHud.GOLD, "Holds %s of $%s. %s" % [MoneyKey.words(stored), MoneyKey.grouped(room), "Hold to take some with you" if stored != Vector2i.ZERO and trade.cash + trade.scrap > 0 else "What you carry drops if you die"])
 	match _money_key.tick(pressed, get_process_delta_time()):
 		&"tap":
 			if fits != Vector2i.ZERO:

@@ -34,7 +34,9 @@ const ROOMS := [["clinic", &"main_street", Vector2(-128, 36), 90.0, Vector3(4.2,
 	["culvert", &"main_street", Vector2(-46, 122), 180.0, Vector3(2.4, 0.3, 7.5), Vector3(0, 0.3, 0)],
 	["poles", &"main_street", Vector2(-46, 122), 180.0, Vector3(-20, 0.3, 14), Vector3(-60, 0.3, 60)],
 	["drain", &"drain", Vector2(0, 0), 0.0, Vector3(1.6, 0.1, 5.4), Vector3(-1, 0.1, -30)],
-	["hub south", &"hub", Vector2(0, 0), 0.0, Vector3(0.3, 0.3, 14), Vector3(0, 0.3, 30)]]
+	["hub south", &"hub", Vector2(0, 0), 0.0, Vector3(0.3, 0.3, 14), Vector3(0, 0.3, 30)],
+	["road front", &"mesa_motel", Vector2(0, 0), 0.0, Vector3(6, 0.3, 11), Vector3(0, 0.3, 0)],
+	["road room", &"mesa_motel", Vector2(0, 0), 0.0, Vector3(-1.1, 0.3, -1.2), Vector3(0.7, 0.3, -5)]]
 
 
 func _ready() -> void:
@@ -68,10 +70,13 @@ func _ready() -> void:
 		p.player.max_health = 1e9
 		p.player.health = 1e9
 		var inside := spot.size() > 4
-		var at: Vector3 = Hub.HUB if spot[1] == &"hub" else Drains.HUB if spot[1] == &"drain" else Places.stand([spot[1], spot[2].x, spot[2].y])
+		var beside: Array = p.get_node("WorldDensity").stops.stops.filter(func(stop: Dictionary) -> bool: return stop["id"] == spot[1])
+		var at: Vector3 = beside[0]["at"] if beside else Hub.HUB if spot[1] == &"hub" else Drains.HUB if spot[1] == &"drain" else Places.stand([spot[1], spot[2].x, spot[2].y])
 		var to: Vector3
 		if inside:
 			var house := Transform3D(Basis(Vector3.UP, deg_to_rad(spot[3])), at)
+			if beside:
+				house.basis = (beside[0]["frame"] as Transform3D).basis
 			at = p.zone.to_global(house * spot[4])
 			to = p.zone.to_global(house * spot[5])
 		else:

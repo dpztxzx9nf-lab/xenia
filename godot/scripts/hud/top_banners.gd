@@ -7,7 +7,7 @@ extends Node
 ##
 ## What passes by, from Row.RUN on, takes turns: only the latest is shown. The supply run's line steps
 ## aside for whatever the player is in the middle of, and for a new player's first steps, which step
-## aside for the same.
+## aside for the same, and for what happens at the player's base.
 ##
 ## A message of one or two labels is written here as a glass pill, in plain words, on one line when
 ## it is short. Its owner's labels keep what they say and are not seen.
@@ -24,7 +24,7 @@ enum Row {
 	COMPASS, MATCH,
 	HOLDOUT, FIRST, OBJECTIVE, JOB, NIGHT,
 	BOSS, EXTRACT, RAID, VAULT, BREACH,
-	RUN, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT, KIT_NEWS, TRIP,
+	RUN, BASE_NEWS, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT, KIT_NEWS, TRIP,
 }
 
 const TOP := 20.0
@@ -41,7 +41,7 @@ const BETWEEN := 11.0
 const ONE_LINE := 460.0  # What is longer goes on two.
 const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
 const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
-const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH]
+const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH, Row.BASE_NEWS]
 
 static var _all: Array[Node] = []  # In the order of their rows.
 static var _done := -1

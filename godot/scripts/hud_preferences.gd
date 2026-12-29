@@ -1,10 +1,7 @@
 extends RefCounted
 
 ## Settings shared by both combat modes and the Gun Range.
-const COLORS := {
-	"White": Color.WHITE, "Cyan": Color("65F3FF"), "Amber": Color("FFD060"),
-	"Magenta": Color("FF84DA"), "Green": Color("9CFA63")
-}
+const Crosshair := preload("res://scripts/hud/crosshair_style.gd")
 
 
 static func hud_scale() -> float:
@@ -16,7 +13,7 @@ static func reticle_scale() -> float:
 
 
 static func reticle_color() -> Color:
-	return COLORS.get(String(Settings.get_value("reticle_color")), Color.WHITE)
+	return Crosshair.color_of(String(Settings.get_value("reticle_color")))
 
 
 static func reduced_flashes() -> bool:

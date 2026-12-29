@@ -69,7 +69,7 @@ func offered() -> String:
 ## Every frame the clan is asked for the key. `free` says nothing else wants it.
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if ui_open():
-		if pressed and Input.get_connected_joypads().is_empty():  # On a controller it is also "up".
+		if pressed and not Controller.in_hand():  # On a controller it is also "up".
 			panel.close()
 		prompt.offer("", "")
 		return

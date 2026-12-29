@@ -389,7 +389,7 @@ func _fly(delta: float) -> void:
 	_health_before = player.health
 	_alarm_left -= delta
 	recon.alarm = "YOU ARE UNDER ATTACK" if _alarm_left > 0.0 else ""
-	recon.with_pad = not Input.get_connected_joypads().is_empty()
+	recon.with_pad = Controller.in_hand()
 	if not _can_fly():
 		drone.want = Vector3.ZERO
 		drone.peeking = false

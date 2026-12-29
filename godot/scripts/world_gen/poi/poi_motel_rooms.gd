@@ -1,6 +1,7 @@
 class_name PoiMotelRooms
 extends RefCounted
-## The rooms of PoiKitTown.motel() that somebody got into, and what stands along its walkways.
+## The rooms of PoiKitTown.motel() that somebody got into, all those of the motels along the roads,
+## and what stands along their walkways.
 ##
 ## A room is 4.4 wide with its front at +z, the door on the left and the bathroom at the back.
 ## Left clear: a lane from the door past the bed to the bathroom. Nothing in here can be searched,
@@ -29,26 +30,35 @@ static func pried(x: float, w: float, h: float, tint: Color) -> Dictionary:
 	return {"kind": &"ajar", "at": Rect2(x - w * 0.5, 0, w, h), "tint": tint}
 
 
+## Who was in a room last.
+enum Left { STAYED, CAMPED, WRECKED, TWINS }
+
+
 ## A whole room, from the middle of its floor. `holes` are its door and window, `back` its other.
-static func room(b: PoiBuilder, k: int, holes: Array, back: Array, tint: Color) -> void:
-	for way: float in [-1.0, 1.0]:
-		b.block(Vector3(way * 2.2, TOP * 0.5, 0), Vector3(0.16, TOP, HALF.y * 2.0), PALE)
+## `left` is one of Left, or picked by `k`. `side` are the windows of its right wall. The leaf of a
+## pried door is drawn here, a `doorway` has a live one.
+static func room(b: PoiBuilder, k: int, holes: Array, back: Array, tint: Color, left := -1, side: Array = []) -> void:
+	b.block(Vector3(-2.2, TOP * 0.5, 0), Vector3(0.16, TOP, HALF.y * 2.0), PALE)
+	for r in In._around(Rect2(-HALF.y, 0, HALF.y * 2.0, TOP), side):
+		b.block(Vector3(2.2, r.get_center().y, -r.get_center().x), Vector3(0.16, r.size.y, r.size.x), PALE)
 	b.block(Vector3(0, TOP + 0.06, 0), Vector3(4.5, 0.12, HALF.y * 2.0 + 0.1), PALE)
 	Shop._begin(b)
 	In._sheet(b, Rect2(-HALF, HALF * 2.0), TOP - 0.01, PALE.lightened(0.2), false)
 	var warm: Color = [P.BRICK, P.TEAL, P.MUSTARD, P.NAVY][(k / 2) % 4]
 	var second: Color = [P.MUSTARD, P.RUST, P.TEAL, P.RED][(k / 2) % 4]
-	In.line_walls(b, HALF.x * 2.0 + PoiParts.WALL * 2.0, 7.0, [holes, back, [], []], [
+	In.line_walls(b, HALF.x * 2.0 + PoiParts.WALL * 2.0, 7.0, [holes, back, side, []], [
 		[0.0, 0.14, 0.05, P.WHITE], [0.14, 0.94, 0.03, warm.lerp(PALE, 0.35)], [0.94, 1.0, 0.055, P.WHITE],
 		[1.0, TOP - 0.1, 0.02, PALE.lerp(second, 0.16)], [TOP - 0.1, TOP, 0.06, P.WHITE]])
 	_carpet(b, warm, second)
-	_door(b, holes[0]["at"], tint, k)
+	if holes[0]["kind"] == &"ajar":
+		_door(b, holes[0]["at"], tint, k)
 	_bath_wall(b, warm, second)
-	_bathroom(b, second)
+	_bathroom(b, second, side)
 	b.push(0, 0, 0)
-	match (k / 2) % 3:
-		0: _stayed(b, warm, second)
-		1: _camped(b, warm, second)
+	match (k / 2) % 3 if left < 0 else left:
+		Left.STAYED: _stayed(b, warm, second)
+		Left.CAMPED: _camped(b, warm, second)
+		Left.TWINS: _twins(b, warm, second)
 		_: _wrecked(b, warm, second)
 	b.pop()
 	Shop._end(b)
@@ -108,14 +118,15 @@ static func _bath_wall(b: PoiBuilder, warm: Color, second: Color) -> void:
 		b.box(Vector3((BATH_DOOR.x + BATH_DOOR.y) * 0.5, tall + 0.04, BATH + face * 0.07), Vector3(BATH_DOOR.y - BATH_DOOR.x + 0.18, 0.1, 0.075), P.WHITE)
 
 
-static func _bathroom(b: PoiBuilder, second: Color) -> void:
+static func _bathroom(b: PoiBuilder, second: Color, side: Array) -> void:
 	var back := -HALF.y
 	In.tiles(b, Rect2(-HALF.x, back, HALF.x * 2.0, BATH - 0.06 - back), 0.24, PORCELAIN, second.lerp(PORCELAIN, 0.45), 0.004)
 	var glaze := second.lerp(PORCELAIN, 0.7)
 	b.box(Vector3(0, 0.62, back + 0.035), Vector3(HALF.x * 2.0, 1.24, 0.03), glaze)
 	b.box(Vector3(0, 1.25, back + 0.045), Vector3(HALF.x * 2.0, 0.05, 0.05), second)
 	for way: float in [-1.0, 1.0]:
-		b.box(Vector3(way * (HALF.x - 0.035), 1.0, (back + BATH) * 0.5), Vector3(0.03, 2.0, BATH - back), glaze)
+		for r in In._around(Rect2(-BATH, 0, BATH - back, 2.0), side if way > 0.0 else []):
+			b.box(Vector3(way * (HALF.x - 0.035), r.get_center().y, -r.get_center().x), Vector3(0.03, r.size.y, r.size.x), glaze)
 		b.box(Vector3(way * (HALF.x - 0.045), 2.0, (back + BATH) * 0.5), Vector3(0.05, 0.05, BATH - back), second)
 	# The bath, along the right wall: four sides round a hollow.
 	var x := HALF.x - 0.43
@@ -164,14 +175,14 @@ static func _bathroom(b: PoiBuilder, second: Color) -> void:
 # What stands in the room
 
 ## A wide bed with its head to the right wall. Bare, it is only the springs and the mattress.
-static func _bed(b: PoiBuilder, z: float, quilt: Color, band: Color, made := true) -> void:
+static func _bed(b: PoiBuilder, z: float, quilt: Color, band: Color, made := true, wide := 1.5) -> void:
 	b.push(HALF.x - 0.05, 0, z, -90)
-	var wide := 1.5
+	var single := wide < 1.2
 	b.solid_box(Vector3(0, 0.29, 1.03), Vector3(wide, 0.58, 2.06))
 	# The head: a padded board fixed to the wall.
 	b.box(Vector3(0, 0.72, 0.03), Vector3(wide + 0.12, 0.92, 0.06), Shop.WALNUT)
 	for k in 3:
-		In._puffed(b, Vector3((k - 1) * 0.5, 0.83, 0.075), Vector3(0.49, 0.1, 0.62), band.lerp(PALE, 0.25), Basis(Vector3.RIGHT, PI * 0.5))
+		In._puffed(b, Vector3((k - 1) * wide / 3.0, 0.83, 0.075), Vector3(wide / 3.0 - 0.01, 0.1, 0.62), band.lerp(PALE, 0.25), Basis(Vector3.RIGHT, PI * 0.5))
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [0.2, 1.9]:
 			b.box(Vector3(sx * (wide * 0.5 - 0.1), 0.06, sz), Vector3(0.07, 0.12, 0.07), P.CHARCOAL)
@@ -184,7 +195,7 @@ static func _bed(b: PoiBuilder, z: float, quilt: Color, band: Color, made := tru
 	for k in 4:
 		b.box(Vector3(0, 0.401, 0.82 + k * 0.36), Vector3(wide + 0.056, 0.288, 0.1), band if k % 2 == 0 else P.CREAM)
 	b.box(Vector3(0, 0.53, 0.62), Vector3(wide + 0.03, 0.05, 0.2), P.WHITE)
-	for way: float in [-1.0, 1.0]:
+	for way: float in [0.0] if single else [-1.0, 1.0]:
 		In._puffed(b, Vector3(way * 0.36, 0.56, 0.34), Vector3(0.62, 0.17, 0.4), P.WHITE)
 	b.pop()
 
@@ -354,6 +365,45 @@ static func _camped(b: PoiBuilder, warm: Color, second: Color) -> void:
 		b.box(Vector3(0.1 + k * 0.1, 1.34, BATH + 0.064), Vector3(0.018, 0.16, 0.006), P.CHARCOAL, Basis(Vector3.BACK, 0.06 * (k % 3 - 1)) if k % 5 != 4 else Basis(Vector3.BACK, 1.2))
 
 
+## A family stopped here: two narrow beds, one of them made into a den for a child.
+static func _twins(b: PoiBuilder, warm: Color, second: Color) -> void:
+	_bed(b, -1.08, warm, second, true, 0.95)
+	_bed(b, 0.72, warm, second, true, 0.95)
+	_night_table(b, -0.18, second)
+	_chest(b, -0.2, second)
+	_curtains(b, second.lerp(P.CREAM, 0.35))
+	Shop._picture(b, Vector3(HALF.x, 1.75, -0.18), -90.0, Vector2(0.95, 0.62), 1)
+	# Their cases by the window, the small one still shut.
+	_suitcase(b, Vector3(1.35, 0.012, 2.35), -62.0, P.RED)
+	b.box(Vector3(0.42, 0.2, 2.75), Vector3(0.46, 0.36, 0.17), P.MUSTARD, Basis(Vector3.UP, 0.2))
+	for way: float in [-1.0, 1.0]:
+		b.box(Vector3(0.42 + way * 0.13, 0.2, 2.75 - way * 0.026), Vector3(0.035, 0.365, 0.176), Shop.WALNUT, Basis(Vector3.UP, 0.2))
+	PoiProps._rod(b, [Vector3(0.34, 0.38, 2.767), Vector3(0.35, 0.44, 2.765), Vector3(0.49, 0.44, 2.735), Vector3(0.5, 0.38, 2.733)], 0.011, Shop.WALNUT)
+	_bear(b, Vector3(1.28, 0.55, 0.66), -70.0)
+	# What the child drew, pinned up low on the wall.
+	for k in 3:
+		b.push(0.05 + k * 0.42, 1.42 + 0.05 * (k % 2), BATH + 0.062)
+		b.box(Vector3.ZERO, Vector3(0.3, 0.22, 0.006), Shop.PAPER, Basis(Vector3.BACK, 0.05 * (k - 1)))
+		b.box(Vector3(0, -0.075, 0.005), Vector3(0.26, 0.04, 0.004), P.GREEN)
+		b.turned([Vector2(0.03, 0), Vector2(0, 0.004)], 10, [P.MUSTARD], Vector3(0.09, 0.06, 0.003), Basis(Vector3.RIGHT, PI * 0.5))
+		b.box(Vector3(-0.05, -0.02, 0.006), Vector3(0.08, 0.07, 0.004), [P.RED, P.SKY, P.TEAL][k])
+		b.pop()
+
+
+static func _bear(b: PoiBuilder, at: Vector3, yaw: float) -> void:
+	b.push(at.x, at.y, at.z, yaw)
+	var fur := Color("a8733f")
+	b.turned([Vector2(0, 0), Vector2(0.07, 0.02), Vector2(0.085, 0.08), Vector2(0.05, 0.15), Vector2(0, 0.16)], 10, [fur])
+	b.turned([Vector2(0, 0), Vector2(0.05, 0.02), Vector2(0.062, 0.06), Vector2(0.045, 0.1), Vector2(0, 0.115)], 10, [fur], Vector3(0, 0.14, 0))
+	b.turned([Vector2(0.028, 0), Vector2(0.02, 0.025), Vector2(0, 0.03)], 8, [P.CREAM], Vector3(0, 0.185, 0.045), Basis(Vector3.RIGHT, PI * 0.5))
+	for way: float in [-1.0, 1.0]:
+		b.pipe(Vector3(way * 0.045, 0.24, -0.012), Vector3(way * 0.045, 0.24, 0.012), 0.024, fur, 8)
+		b.pipe(Vector3(way * 0.06, 0.11, 0.01), Vector3(way * 0.11, 0.05, 0.05), 0.024, fur, 8)
+		b.pipe(Vector3(way * 0.045, 0.028, 0.04), Vector3(way * 0.065, 0.028, 0.14), 0.028, fur, 8)
+		b.box(Vector3(way * 0.022, 0.215, 0.056), Vector3(0.011, 0.011, 0.01), P.CHARCOAL)
+	b.pop()
+
+
 ## Turned over by whoever came through first.
 static func _wrecked(b: PoiBuilder, warm: Color, second: Color) -> void:
 	_bed(b, -0.45, warm, second, false)
@@ -380,11 +430,11 @@ static func _wrecked(b: PoiBuilder, warm: Color, second: Color) -> void:
 
 ## Numbers, lights and coolers along the front, and what stands on the walkways. The wall's face
 ## is at `front` and the rooms are `each` wide.
-static func dress(b: PoiBuilder, rooms: int, each: float, storey: float, front: float, accent: Color, other: Color) -> void:
+static func dress(b: PoiBuilder, rooms: int, each: float, storey: float, front: float, accent: Color, other: Color, floors := 2) -> void:
 	Shop._begin(b)
 	for k in rooms:
 		var x := (k + 0.5 - rooms * 0.5) * each
-		for floor_at in 2:
+		for floor_at in floors:
 			b.push(x, floor_at * storey, front)
 			# A plate with the number, and a lantern over it.
 			b.box(Vector3(-1.99, 1.62, 0.02), Vector3(0.34, 0.24, 0.03), P.WHITE)
@@ -414,7 +464,7 @@ static func dress(b: PoiBuilder, rooms: int, each: float, storey: float, front: 
 				_planter(b, x + 1.75, front + 0.35, accent)
 				PoiProps.lawn_chair(b, x + 0.3, front + 0.62, 8.0, 0.0, other)
 			1: _planter(b, x + 1.95, front + 0.35, other)
-			2: _ice_box(b, x + 0.75, front + 0.56)
+			2: _ice_box(b, x + (2.2 if each > 4.6 else 0.75), front + 0.56)  # Beside the window where there is room.
 			3: _linen_cart(b, x + 0.8, front + 0.62, accent)
 
 

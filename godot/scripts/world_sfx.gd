@@ -530,8 +530,9 @@ func armor_broke(at: Vector3, off: bool) -> void:
 
 
 ## One of MARKS: the player's own shot landed. Modes and the player both report the same shot; it is heard once.
+## Off unless the player turns hit sounds on: the body that was hit is heard either way.
 func mark(kind: String) -> void:
-	if silent:
+	if silent or not Settings.get_value("hit_sounds"):
 		return
 	var spec: Dictionary = MARKS[kind]
 	var now := Time.get_ticks_msec()

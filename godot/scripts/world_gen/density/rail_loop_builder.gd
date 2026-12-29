@@ -17,6 +17,7 @@ signal crossing_changed(index: int, active: bool)
 const Plan := preload("res://scripts/world_gen/density/density_plan.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 const Tier := PoiBuilder.Tier
 
 const STRETCH := 32  # points
@@ -263,9 +264,11 @@ func _step(b: PoiBuilder, field: WorldField, piece: Stretch, i: int) -> void:
 	var heart := (top[0] + top[1] + top[2] + top[3]) * 0.25 + Vector3.DOWN * 2.0
 	# Left near, right near, left far, right far.
 	b.use(Tier.SHELL)
+	var was := b.clad(PoiBuilder.GUESS if bridged else Surface.Kind.ASPHALT)  # The grain of loose stone.
 	b.face([top[0] + lift, top[1] + lift, top[3] + lift, top[2] + lift], heart, P.TIMBER_DARK if bridged else BALLAST)
 	for side: int in [0, 1]:
 		b.face([top[side] + lift, top[side + 2] + lift, toes[side + 2], toes[side]], heart, P.TIMBER if bridged else BALLAST_DARK)
+	b.clad(was)
 	_solid(piece, [top[0], top[1], top[3], top[2]])
 	for side: int in [0, 1]:
 		_solid(piece, [top[side], top[side + 2], toes[side + 2], toes[side]])

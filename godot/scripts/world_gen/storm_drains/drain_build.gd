@@ -8,13 +8,15 @@ extends RefCounted
 
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Dress := preload("res://scripts/world_gen/storm_drains/drain_dress.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
-const CONCRETE := Color("8F928B")
-const VAULT := Color("7E827D")
-const RIB := Color("6A6F6D")
-const WALK := Color("777B76")
+const CONCRETE := Color("9A9A92")
+const VAULT := Color("A0705A")  # Brick, over walls of cast concrete.
+const RIB := Color("77787A")
+const WALK := Color("85857F")
+const SHAFT := Color("8C8D88")
 const TRAY := Color("4F5B59")
 const DAMP := Color("5D6864")
 const RUST := Color("9A4E2C")
@@ -23,7 +25,7 @@ const STEEL := Color("78838C")
 const STEEL_DARK := Color("3A424A")
 const HAZARD := Color("E2A92A")
 const KINDS: Dictionary[Color, int] = {
-	CONCRETE: Surface.Kind.AGED, VAULT: Surface.Kind.AGED, RIB: Surface.Kind.AGED, WALK: Surface.Kind.AGED, TRAY: Surface.Kind.AGED, DAMP: Surface.Kind.AGED,
+	VAULT: Surface.Kind.BRICK, WALK: Surface.Kind.SLABS,
 	RUST: Surface.Kind.STEEL, RUST_DARK: Surface.Kind.STEEL, STEEL: Surface.Kind.STEEL, STEEL_DARK: Surface.Kind.STEEL,
 }
 const HALF := Sites.HALF
@@ -33,7 +35,10 @@ const THICK := 0.4
 const SUNK := 0.015
 const RIB_EVERY := 6.0
 const WATER_AT := -0.13
-const SEEN_FROM := 95.0
+const SEEN_FROM := 210.0  # To the end of the longest straight, or the land outside shows through.
+const THINGS_SEEN := 45.0
+const BLACK := Color("14181A")
+const BAR_EVERY := 0.11  # The bars of the gratings.
 
 var kit: Kit
 var solids: Array[PackedVector3Array] = []
@@ -66,6 +71,13 @@ func body() -> StaticBody3D:
 		var shape := CollisionShape3D.new()
 		shape.shape = hull
 		made.add_child(shape)
+	var things := Dress.furnish(PoiBuilder.SOLID)
+	for id: StringName in things:
+		for piece in things[id].solids:
+			var holder := CollisionShape3D.new()
+			holder.shape = PoiStreamer.shape_of(piece)
+			holder.transform = piece["xf"]
+			made.add_child(holder)
 	return made
 
 
@@ -73,6 +85,14 @@ func commit(into: Node3D) -> void:
 	var parts := kit.commit(into, Surface.painted())
 	for part: String in parts:
 		parts[part].visibility_range_end = SEEN_FROM
+	var things := Dress.furnish(PoiBuilder.DRAW_DETAIL)
+	for id: StringName in things:
+		var shown := PoiStreamer._make_tier(things[id], PoiBuilder.DRAW_DETAIL)
+		shown.name = "Things_%s" % id
+		for piece: GeometryInstance3D in shown.get_children():
+			piece.visibility_range_end = THINGS_SEEN
+			piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		into.add_child(shown)
 
 
 func _batch(named: String) -> void:
@@ -188,7 +208,7 @@ func _tunnel(run: Dictionary) -> void:
 		_stand_in(wall)
 		_wall(0.0, long, Sites.SPRING, holes, CONCRETE)
 		for hole: Array in holes:
-			_recess((hole[0] + hole[1]) * 0.5, Sites.NICHE, VAULT)
+			_recess((hole[0] + hole[1]) * 0.5, Sites.NICHE, SHAFT)
 		# A stripe in the colour of the landmark that it leads to.
 		var at := 0.0
 		for hole: Array in holes + [[long, long, 0.0]]:
@@ -223,9 +243,21 @@ func _tunnel(run: Dictionary) -> void:
 		var z := (r + 0.5) * long / ribs
 		_tube(Vector3(-2.3, 2.34, z - 0.09), Vector3(-2.3, 2.34, z + 0.09), 0.175, RUST_DARK, 12)
 		_box(Vector3(-2.4, 2.46, z + 0.3), Vector3(0.36, 0.05, 0.07), STEEL_DARK)
+		# Every so often a street drain empties here, and has left the wall and the walkway wet.
+		var side := 1.0 if r % 2 else -1.0
+		if r % 3 == 0 and not _by_niche(run, z, side):
+			_outfall(side, z)
 		# Rust has run down the wall under some of the joints.
 		if r % 3 == 1 and not _by_niche(run, z, -1.0):
 			_box(Vector3(-HALF + 0.008, 1.72, z), Vector3(0.016, 0.72, 0.16), RUST_DARK.lerp(CONCRETE, 0.35))
+
+
+func _outfall(side: float, z: float) -> void:
+	var mouth := Vector3(side * (HALF - 0.16), 0.62, z)
+	_tube(mouth + Vector3(side * 0.16, 0, 0), mouth, 0.2, RIB, 12)
+	_tube(mouth + Vector3(side * 0.02, 0, 0), mouth - Vector3(side * 0.006, 0, 0), 0.155, BLACK, 12)
+	_box(Vector3(side * (HALF - 0.014), 0.22, z), Vector3(0.028, 0.44, 0.2), DAMP)
+	_box(Vector3(side * (HALF + Sites.RIM) * 0.5, 0.003, z), Vector3(HALF - Sites.RIM, 0.006, 0.26), DAMP)
 
 
 static func _by_niche(run: Dictionary, z: float, side: float) -> bool:
@@ -240,17 +272,18 @@ func _chamber(id: StringName) -> void:
 	var middle := Transform3D(Basis.IDENTITY, Vector3(room["at"].x, 0, room["at"].y))
 	_stand_in(middle)
 	_floor(-half, half, -half, half, WALK)
-	# The channels go on under steel gratings.
-	_box(Vector3(0, 0.006, 0), Vector3(2.4, 0.012, 2.4), STEEL_DARK)
+	# The channels go on under steel gratings: flat bars on edge in a frame, over the dark.
+	_box(Vector3(0, 0.003, 0), Vector3(2.0, 0.006, 2.0), BLACK)
+	_grate(Vector2(1.0, 1.0), Transform3D.IDENTITY)
 	for way in Sites.WAYS:
 		if Sites.neighbour(id, way) == &"":
 			continue
 		var turn := Basis(Vector3.UP, atan2(way.x, way.y))
-		_box(turn * Vector3(0, 0.004, half * 0.5 + 0.6), Vector3(1.7, 0.008, half - 1.2), STEEL_DARK, turn)
-		for k in floori((half - 1.4) / 0.24):
-			_box(turn * Vector3(0, 0.012, 1.4 + k * 0.24), Vector3(1.6, 0.014, 0.07), STEEL, turn)
-	for k in 9:
-		_box(Vector3(-0.96 + k * 0.24, 0.016, 0), Vector3(0.07, 0.014, 2.2), STEEL)
+		var long := half - 1.0
+		_box(turn * Vector3(0, 0.003, 1.0 + long * 0.5), Vector3(1.7, 0.006, long), BLACK, turn)
+		var panels := roundi(long / 1.4)
+		for k in panels:
+			_grate(Vector2(0.85, long / panels * 0.5), Transform3D(turn, turn * Vector3(0, 0, 1.0 + (k + 0.5) * long / panels)))
 	var shafts: Array[int] = []
 	for i in Sites.entrances().size():
 		if Sites.entrances()[i]["pad"] == id:
@@ -271,6 +304,19 @@ func _chamber(id: StringName) -> void:
 			_shaft()
 	_stand_in(middle)
 	_dome(half)
+
+
+# One panel of grating, `half` its width and length.
+func _grate(half: Vector2, where: Transform3D) -> void:
+	if kit == null:
+		return
+	for side: float in [-1.0, 1.0]:
+		_box(where * Vector3(side * (half.x - 0.03), 0.009, 0), Vector3(0.06, 0.018, half.y * 2.0 - 0.02), STEEL, where.basis)
+		_box(where * Vector3(0, 0.009, side * (half.y - 0.035)), Vector3(half.x * 2.0, 0.018, 0.05), STEEL, where.basis)
+	var bars := floori((half.y * 2.0 - 0.12) / BAR_EVERY)
+	for k in bars:
+		_box(where * Vector3(0, 0.007, -half.y + 0.06 + (k + 0.5) * (half.y * 2.0 - 0.12) / bars), Vector3(half.x * 2.0 - 0.1, 0.014, 0.03), STEEL, where.basis)
+	_box(where * Vector3(0, 0.008, 0), Vector3(0.03, 0.016, half.y * 2.0 - 0.1), STEEL, where.basis)
 
 
 # The wall round the end of a tunnel: solid to the top but for the arch.
@@ -300,13 +346,17 @@ func _dome(half: float) -> void:
 			var inward := Vector3(0, -(a.x - b.x), -(b.y - a.y)).normalized()
 			_face(turn * Vector3(-a.x, a.y, a.x), turn * Vector3(a.x, a.y, a.x), turn * Vector3(b.x, b.y, b.x), turn * Vector3(-b.x, b.y, b.x), turn * inward, VAULT)
 			# Ribs up the four edges.
-			var foot := turn * Vector3(a.x, a.y, a.x)
-			var head := turn * Vector3(b.x, b.y, b.x)
-			_tube(foot, head, 0.17, RIB, 6)
+			_tube(turn * Vector3(a.x - 0.05, a.y - 0.05, a.x - 0.05), turn * Vector3(b.x - 0.05, b.y - 0.05, b.x - 0.05), 0.2, RIB, 8)
 	var top := rings[steps]
 	_face(Vector3(-top.x, top.y, -top.x), Vector3(top.x, top.y, -top.x), Vector3(top.x, top.y, top.x), Vector3(-top.x, top.y, top.x), Vector3.DOWN, VAULT)
+	# The ribs meet in a square of beams round an iron vent.
+	_tube(Vector3(0, top.y - 0.06, 0), Vector3(0, top.y, 0), 0.62, STEEL_DARK, 16)
+	_tube(Vector3(0, top.y - 0.07, 0), Vector3(0, top.y, 0), 0.5, BLACK, 16)
+	for k in 5:
+		_box(Vector3(-0.36 + k * 0.18, top.y - 0.08, 0), Vector3(0.04, 0.04, 0.98), STEEL)
 	for side in 4:
 		var turn := Basis(Vector3.UP, side * PI * 0.5)
+		_box(turn * Vector3(0, top.y - 0.05, top.x - 0.03), Vector3(top.x * 2.0 + 0.3, 0.38, 0.34), RIB, turn)
 		_box(turn * Vector3(0, Sites.WALL, half - 0.09), Vector3(half * 2.0, 0.22, 0.18), RIB, turn)
 
 
@@ -314,11 +364,11 @@ func _dome(half: float) -> void:
 func _shaft() -> void:
 	var size := Sites.SHAFT
 	var top := Sites.SHAFT_TOP
-	_recess(0.0, Vector3(size.x, top, size.z), VAULT, false)
+	_recess(0.0, Vector3(size.x, top, size.z), SHAFT, false)
 	# The far side of the room's own wall over the opening, and the underside of that wall.
 	var x := size.x * 0.5
-	_face(Vector3(-x, size.y, -THICK), Vector3(x, size.y, -THICK), Vector3(x, top, -THICK), Vector3(-x, top, -THICK), Vector3.FORWARD, VAULT)
-	_face(Vector3(-x, size.y, -THICK), Vector3(x, size.y, -THICK), Vector3(x, size.y, 0), Vector3(-x, size.y, 0), Vector3.DOWN, VAULT)
+	_face(Vector3(-x, size.y, -THICK), Vector3(x, size.y, -THICK), Vector3(x, top, -THICK), Vector3(-x, top, -THICK), Vector3.FORWARD, SHAFT)
+	_face(Vector3(-x, size.y, -THICK), Vector3(x, size.y, -THICK), Vector3(x, size.y, 0), Vector3(-x, size.y, 0), Vector3.DOWN, SHAFT)
 	_face(Vector3(-size.x * 0.5, top, -size.z), Vector3(size.x * 0.5, top, -size.z), Vector3(size.x * 0.5, top, 0), Vector3(-size.x * 0.5, top, 0), Vector3.DOWN, STEEL_DARK)
 	if kit == null:
 		return

@@ -505,7 +505,7 @@ func _draw_keys() -> void:
 		list.append(["X" if _pad else "G", "Drop"])
 	list.append(["B" if _pad else "Tab", "Close"])
 	if not core_btn.visible:
-		list.append(["LT + Left" if _pad else "Hold X", "Gadgets"])
+		list.append(["Hold Left" if _pad else "Hold X", "Gadgets"])
 	var x := PAD
 	var y := _tall - PAD - 13.0
 	for row in list:

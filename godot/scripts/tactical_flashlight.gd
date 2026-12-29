@@ -41,7 +41,7 @@ const GearPills := preload("res://scripts/hud/gear_pills.gd")
 const DARK := 0.6
 const LIGHT_KEY := KEY_F
 const FLARE_KEY := KEY_T
-const SPARE_FLARE_KEY := KEY_X  # Always works. T opens the chat while the world chat is on.
+const SPARE_FLARE_KEY := KEY_X  # Held, by way of the gadget wheel. T opens the chat while the world chat is on.
 
 var on := false
 var flare_wait := 0.0

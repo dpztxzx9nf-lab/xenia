@@ -1062,9 +1062,9 @@ static func _goods(b: PoiBuilder, at: Vector3, kind: int, tint: Color, count: in
 				b.box(mid + Vector3.UP * 0.18, Vector3(0.14, 0.12, 0.086), P.WHITE, turn)
 			1:  # Tins, stacked two high at the start of the run.
 				for up in 2 if k == 0 else 1:
-					b.turned([Vector2(0.052, 0), Vector2(0.055, 0.015), Vector2(0.052, 0.025), Vector2(0.052, 0.115), Vector2(0.055, 0.125), Vector2(0.05, 0.14), Vector2(0, 0.135)], 10, [P.STEEL, P.STEEL, tint, P.STEEL], mid + Vector3.UP * 0.14 * up)
+					b.turned([Vector2(0.054, 0), Vector2(0.052, 0.025), Vector2(0.052, 0.115), Vector2(0.054, 0.14), Vector2(0, 0.135)], 10, [P.STEEL, tint, P.STEEL], mid + Vector3.UP * 0.14 * up)
 			2:  # Bottles.
-				b.turned([Vector2(0.05, 0), Vector2(0.05, 0.17), Vector2(0.018, 0.24), Vector2(0.018, 0.28), Vector2(0.022, 0.28), Vector2(0.022, 0.31), Vector2(0, 0.31)], 10, [tint, tint, tint, P.WHITE], mid)
+				b.turned([Vector2(0.05, 0), Vector2(0.05, 0.17), Vector2(0.018, 0.25), Vector2(0.021, 0.31), Vector2(0, 0.31)], 10, [tint, tint, P.WHITE], mid)
 				b.turned([Vector2(0.052, 0.05), Vector2(0.052, 0.13)], 10, [P.CREAM], mid)
 			3:  # A cut-open carton, empty.
 				var was := b.clad(Surface.Kind.PLAIN)
@@ -1074,6 +1074,6 @@ static func _goods(b: PoiBuilder, at: Vector3, kind: int, tint: Color, count: in
 				b.box(mid + Vector3.UP * 0.01, Vector3(0.3, 0.015, 0.26), P.TIMBER_LIGHT)
 				b.clad(was)
 			_:  # Jars.
-				b.turned([Vector2(0.06, 0), Vector2(0.07, 0.03), Vector2(0.07, 0.12), Vector2(0.055, 0.15), Vector2(0.06, 0.15), Vector2(0.06, 0.18), Vector2(0, 0.18)], 10, [tint, tint, tint, tint, P.WHITE], mid)
+				b.turned([Vector2(0.066, 0), Vector2(0.07, 0.12), Vector2(0.058, 0.145), Vector2(0.06, 0.18), Vector2(0, 0.18)], 10, [tint, tint, P.WHITE], mid)
 		at.x += step
 	return at.x + 0.06

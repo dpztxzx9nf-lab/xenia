@@ -10,6 +10,7 @@ extends SubViewport
 const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
 const LIMBS := preload("res://scripts/zombie_limbs.gd")
+const HITS := preload("res://scripts/combat_vfx_pool.gd")
 const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
 const BELOW := 400.0
 
@@ -73,6 +74,13 @@ func _ready() -> void:
 		_lamp.omni_range = LAMP_REACH
 		_lamp.light_energy = 0.0
 		lamp_on.add_child(_lamp)
+	# And what a hit throws about and leaves behind. Standing still, it stays drawn for every mix.
+	var hits: Node3D = HITS.new()
+	hits.process_mode = Node.PROCESS_MODE_DISABLED
+	hits.stays = true
+	add_child(hits)
+	hits.marks.lay(under + Vector3(-1.0, 4.0, 0), Vector3.BACK, "metal")
+	hits.blood.lay(under + Vector3(1.0, 4.0, 0), Vector3.BACK, Vector3.UP, Vector2.ONE * 0.2, hits.Blood.Form.DROP)
 	if raiders:
 		preload("res://scripts/raiders/raider_mesh.gd").warm_up(self, under + Vector3(-3.0, -2.2, -3.0))
 

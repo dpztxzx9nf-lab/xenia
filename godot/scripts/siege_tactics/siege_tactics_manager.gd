@@ -915,7 +915,7 @@ func _show_plan() -> void:
 	if not _pill.visible:
 		return
 	var spec: Dictionary = SPECS[kit]
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	var keys := "[D-Down] Next  [RT] Place  [LT] Put away" if pad else "[L] Next  [LMB] Place  [RMB] Put away"
 	if kit == "charge" and armed() > 0:
 		keys += "  [X] Detonate" if pad else "  [J] Detonate"

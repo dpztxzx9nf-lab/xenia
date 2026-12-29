@@ -258,7 +258,7 @@ func _use() -> String:
 
 
 static func _pad() -> bool:
-	return not Input.get_connected_joypads().is_empty()
+	return Controller.in_hand()
 
 
 static func _key(action: String) -> String:

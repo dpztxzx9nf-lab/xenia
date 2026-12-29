@@ -24,8 +24,48 @@ const AXES := {
 	&"weapon_aim": [JOY_AXIS_TRIGGER_LEFT, 1.0], &"attack": [JOY_AXIS_TRIGGER_RIGHT, 1.0],
 }
 
+const STICK := 0.5  # How far a stick or trigger goes before it counts as used. They drift.
+const MOUSE := 4.0  # And how far the mouse, which shakes on a table.
+
+## Somebody has changed from one to the other.
+signal hand_changed
+
+var _pad := false
+var _used := false
+
+
+## Whether the player has a controller in hand: the last thing used, or before anything was, whether
+## one is plugged in. Whatever names a key asks this.
+func in_hand() -> bool:
+	return _pad if _used else not Input.get_connected_joypads().is_empty()
+
+
+## Before any screen can take it.
+func _note(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed or event is InputEventJoypadMotion and absf(event.axis_value) > STICK:
+		_take(true)
+	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion and event.relative.length() > MOUSE:
+		_take(false)
+
+
+func _take(pad: bool) -> void:
+	var was := in_hand()
+	_used = true
+	_pad = pad
+	if was != pad:
+		hand_changed.emit()
+
+
+## The last one is unplugged.
+func _on_plugged(_device: int, _connected: bool) -> void:
+	if _pad and Input.get_connected_joypads().is_empty():
+		_take(false)
+
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	Input.joy_connection_changed.connect(_on_plugged)
+	get_window().window_input.connect(_note)
 	for action: StringName in BUTTONS:
 		_set_button(action, BUTTONS[action])
 	for action: StringName in UI_BUTTONS:

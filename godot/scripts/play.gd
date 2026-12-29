@@ -461,6 +461,10 @@ func _set_map_open(open: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if open else Boot.gameplay_mouse_mode()
 
 
+func _name_map_key() -> void:
+	_map_hint.text = "%s  MAP" % Settings.pad_binding_label("pad_context", Settings.values).to_upper() if Controller.in_hand() else "M  MAP"
+
+
 func _build_minimap() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 2
@@ -474,8 +478,9 @@ func _build_minimap() -> void:
 	_map_hud.add_child(map)
 	_corner_map = map
 	var hint := Label.new()
-	hint.text = "%s  MAP" % Settings.pad_binding_label("pad_context", Settings.values).to_upper() if not Input.get_connected_joypads().is_empty() else "M  MAP"
 	_map_hint = hint
+	_name_map_key()
+	Controller.hand_changed.connect(_name_map_key)
 	# At the end of the line with the name of the region.
 	hint.size = Vector2(80, 22)
 	hint.position = Vector2(-88, 198)

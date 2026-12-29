@@ -206,7 +206,7 @@ func _low() -> bool:
 
 
 static func _reload_key() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("reload", Settings.values)
 	return Settings.binding_label("reload", Settings.values)
 

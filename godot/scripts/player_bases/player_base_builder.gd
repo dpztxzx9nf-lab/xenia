@@ -118,7 +118,7 @@ func show_builder(base: Node = null, at := -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	host._player.overlay_locked = true
 	refresh()
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		_focus_first()
 
 

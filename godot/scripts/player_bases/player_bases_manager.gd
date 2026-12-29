@@ -784,7 +784,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if builder and builder.ui_open():
 		prompt.offer("", "")
 		# On a controller the interact button is also "up", which moves through the list.
-		if pressed and Input.get_connected_joypads().is_empty() and not builder.typing():
+		if pressed and not Controller.in_hand() and not builder.typing():
 			builder.close()
 		return
 	if overlay and overlay.has_method("is_open") and overlay.is_open():
@@ -817,7 +817,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 
 func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 	var check := _can_place(here)
-	var cancel := "%s  Cancel" % ("Esc" if Input.get_connected_joypads().is_empty() else Settings.pad_binding_label("pad_back", Settings.values))
+	var cancel := "%s  Cancel" % ("Esc" if not Controller.in_hand() else Settings.pad_binding_label("pad_back", Settings.values))
 	if not bool(check["ok"]):
 		_held = -1.0
 		prompt.say(String(check["why"]), Color("FF8A7A"), cancel)

@@ -107,7 +107,7 @@ func status() -> String:
 func hints() -> String:
 	if _note_left > 0.0:
 		return _note
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	var verb: String = Gadgets.SPECS[_keeper.selected]["verb"]
 	return ("[Aim + Right] %s   [Aim + Left] Next" if pad else "[" + OS.get_keycode_string(_keeper.USE_KEY) + "] %s   [" + OS.get_keycode_string(_keeper.CYCLE_KEY) + "] Next") % verb
 
@@ -117,7 +117,7 @@ func armed_text() -> String:
 	var count: int = _keeper.armed()
 	if count == 0:
 		return ""
-	var pad := not Input.get_connected_joypads().is_empty()
+	var pad := Controller.in_hand()
 	return "%d C4 ARMED   [%s] Detonate" % [count, "Aim + Hold Left" if pad else OS.get_keycode_string(_keeper.BLOW_KEY)]
 
 

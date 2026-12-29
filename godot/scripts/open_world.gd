@@ -2965,7 +2965,7 @@ func _downed_near() -> int:
 
 
 func _key_name() -> String:
-	if not Input.get_connected_joypads().is_empty():
+	if Controller.in_hand():
 		return Settings.pad_binding_label("interact", Settings.values)
 	return Settings.binding_label("interact", Settings.values)
 

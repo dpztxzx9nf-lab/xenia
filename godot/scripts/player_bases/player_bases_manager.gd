@@ -19,6 +19,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
 const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const NewGround := preload("res://scripts/player_bases/new_ground.gd")
 
 const CORE_COST_CASH := 0
@@ -260,6 +261,8 @@ func valid_surface(spot: Vector3) -> Dictionary:
 		return {"ok": false, "why": "Too close to a roadside place or the railway"}
 	if Stations.stairs_near(local, STATION_CLEAR) >= 0:
 		return {"ok": false, "why": "Too close to a pod station"}
+	if Drains.way_near(local, NewGround.CORNER) >= 0:
+		return {"ok": false, "why": "Too close to a way underground"}
 	if _planted and not placing and Vector2(local.x - _at.x, local.z - _at.z).length() < Catalog.MIN_GAP:
 		return {"ok": false, "why": "A compound already stands here"}
 	for guest: Guest in guests.values():

@@ -4,7 +4,7 @@ extends Node
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_busy_spots.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799
 ## --only=cove street,city avenue   just those spots. Beside those of qa_places_fps.gd: "poles", the undergrounds
 ##                                  "drain" and "mine shaft", "gunfight" (a shot every 0.12 s, limbs flying, in the fishing
-##                                  village), and "base night", which is a fully built base after dark.
+##                                  village), "sprint" (to and fro along the same street with a rifle), and "base night", which is a fully built base after dark.
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
@@ -26,6 +26,9 @@ var _undo: Array[Callable] = []
 var _fight := false
 var _shot_wait := 0.0
 var _shots := 0
+var _runs := false
+var _ran := 0.0
+var _sprinted := 0  # Frames in which the player really ran.
 
 
 func _ready() -> void:
@@ -66,13 +69,40 @@ func _ready() -> void:
 		_fight = true
 		await _measure("gunfight", levers)
 		_fight = false
+	if only.is_empty() or "sprint" in only:
+		var spot: Array = Fps.SPOTS.filter(func(each: Array) -> bool: return each[0] == "cove street")[0]
+		var at := Fps.Places.stand([spot[1], spot[2].x, spot[2].y])
+		var to := Fps.Places.stand([spot[1], spot[3].x, spot[3].y])
+		p.player.equip_weapon("m4")
+		await _stand(p._open_ground(at), Vector2(to.x - at.x, to.z - at.z))
+		_runs = true
+		await _measure("sprint", levers)
+		_runs = false
+		_keys(false)
+		print("COST sprinted in ", _sprinted, " frames")
+		p.player.equip_weapon("glock")
 	if only.is_empty() or "base night" in only:
 		await _base(levers)
 	Save.wipe()
 	get_tree().quit()
 
 
+func _keys(down: bool) -> void:
+	for key: StringName in [&"move_forward", &"sprint"]:
+		if down:
+			Input.action_press(key)
+		else:
+			Input.action_release(key)
+
+
 func _process(delta: float) -> void:
+	if _runs and not get_tree().paused:
+		_keys(true)
+		_ran += delta
+		_sprinted += int(p.player.net_sprinting)
+		if _ran > 2.5:
+			_ran = 0.0
+			p.player.camera_rig.yaw += PI
 	if not _fight or get_tree().paused:
 		return
 	_shot_wait -= delta

@@ -16,6 +16,8 @@ const HIP_LAG := 0.035  # A little give in the hips, so that no change of pose j
 const SWING_LIFT := 0.050  # A foot on its way forwards clears the ground by this much.
 const HIP_GIVE := 0.09  # How far the hips dip to let a planted foot stay down.
 const FULL_REACH := 0.997
+const RUN_REACH := 0.984  # A runner's knee never locks: it keeps about 20 degrees at push-off.
+const RUN_PACE := Vector2(1.2, 2.6)  # Between these a walk becomes a run.
 
 class Leg:
 	var thigh := -1
@@ -45,6 +47,7 @@ var _hip_shown := 0.0
 var _dip := 0.0
 var _way := Vector3.ZERO  # Where the body is heading.
 var _flight := 0.0
+var _reach := FULL_REACH
 var _grounded := 0.0
 var _last_root := Vector3.ZERO
 var _ready_to_hold := false
@@ -142,6 +145,8 @@ func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float,
 		_hip_usual = hip
 		_hip_shown = hip
 	_hip_usual = lerpf(_hip_usual, hip, 1.0 - exp(-delta / HIP_EASE))
+	var reach := lerpf(FULL_REACH, RUN_REACH, smoothstep(RUN_PACE.x, RUN_PACE.y, pace)) if moving else FULL_REACH
+	_reach = lerpf(_reach, reach, 1.0 - exp(-delta / 0.10))
 	var dip := 0.0
 	var level := lerpf(hip, _hip_usual + (hip - _hip_usual) * bob, _grounded)
 	for i in 2:
@@ -152,7 +157,7 @@ func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float,
 		# Dip far enough for this leg to reach the foot it left behind.
 		var thigh := rig * _skeleton.get_bone_global_pose(leg.thigh).origin
 		var goal := feet[i] + leg.offset - up * sink
-		var room := _length(leg) * rig.basis.x.length() * FULL_REACH
+		var room := _length(leg) * rig.basis.x.length() * _reach
 		var needed := sqrt(maxf(room * room - (goal - thigh).slide(up).length_squared(), 0.0)) + (goal - base).dot(up) - (thigh - base).dot(up) + hip + sink
 		dip = maxf(dip, clampf(level - needed, 0.0, HIP_GIVE))
 	_dip = lerpf(_dip, dip, 1.0 - exp(-delta / 0.05))
@@ -172,7 +177,7 @@ func solve(delta: float, pace: float, grounded: bool, moving: bool, turn: float,
 		var goal := feet[i] + leg.offset + up * (lift - sink)
 		if grip < 1.0:
 			goal = (rig * _skeleton.get_bone_global_pose(leg.foot).origin).lerp(goal, grip)
-		if not bend(_skeleton, leg.thigh, leg.calf, leg.foot, inverse * goal, parent_turn) and leg.held and moving:
+		if not bend(_skeleton, leg.thigh, leg.calf, leg.foot, inverse * goal, parent_turn, Vector3.ZERO, 1.0, _reach) and leg.held and moving:
 			# The leg is at full stretch, so this foot has pushed off.
 			_step(leg)
 
@@ -225,7 +230,7 @@ func _length(leg: Leg) -> float:
 ## keeps facing as it was unless `elbow` says where to, and so does the
 ## sole. `firm` is how strongly. `above` is how the bone over it is turned. False
 ## when the limb does not reach.
-static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: Vector3, above: Quaternion, elbow := Vector3.ZERO, firm := 1.0) -> bool:
+static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: Vector3, above: Quaternion, elbow := Vector3.ZERO, firm := 1.0, reach := FULL_REACH) -> bool:
 	var thigh := skeleton.get_bone_global_pose(first)
 	var calf := skeleton.get_bone_global_pose(second)
 	var foot := skeleton.get_bone_global_pose(end)
@@ -236,7 +241,7 @@ static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: 
 	if far < 0.01 or upper < 0.01 or lower < 0.01:
 		return true
 	way /= far
-	var most := (upper + lower) * FULL_REACH
+	var most := (upper + lower) * reach
 	var reaches := far <= most
 	far = clampf(far, absf(upper - lower) + 0.01, most)
 	var along := (upper * upper + far * far - lower * lower) / (2.0 * far)
@@ -244,12 +249,17 @@ static func bend(skeleton: Skeleton3D, first: int, second: int, end: int, goal: 
 	if elbow != Vector3.ZERO:
 		knee_way = knee_way.normalized().slerp(elbow.slide(way).normalized(), firm)
 	else:
-		# A leg close to straight hardly shows which way its knee goes, so tell it: it hinges
-		# about the thigh's own axis, ahead of a hanging leg and on top of a raised one.
-		var bent := knee_way.length()
-		if bent < 0.05:
-			var hinge := thigh.basis * (skeleton.get_bone_global_rest(first).basis.inverse() * Vector3.RIGHT)
-			knee_way += way.cross(hinge) * (0.05 - bent)
+		# Swing the whole leg round to the goal first. Measured against the new line instead, a
+		# foot set well ahead of the hip, as on a hill, leaves the knee behind it and it folds
+		# the wrong way. A knee only hinges forwards about the thigh's own axis, and a leg close
+		# to straight hardly shows which way that is, so tell it.
+		var was := (foot.origin - thigh.origin).normalized()
+		var round := Quaternion(was, way) if was.dot(way) > -0.999 else Quaternion.IDENTITY
+		knee_way = round * (calf.origin - thigh.origin).slide(was)
+		var hinge := thigh.basis * (skeleton.get_bone_global_rest(first).basis.inverse() * Vector3.RIGHT)
+		var front := way.cross(round * hinge).normalized()
+		var ahead := knee_way.dot(front)
+		knee_way += front * (maxf(absf(ahead), 0.05) - ahead)
 	if knee_way.length_squared() < 0.000001:
 		return reaches
 	var knee := thigh.origin + way * along + knee_way.normalized() * sqrt(maxf(upper * upper - along * along, 0.0))

@@ -139,6 +139,11 @@ func _duel() -> void:
 
 
 func _refusals() -> void:
+	fresh([1, 2])
+	ask(1, 2)
+	at.erase(1)
+	rules.handle(2, {"do": "answer", "ok": true})
+	ok("nobody is taken out of a pod for a duel", rules.bouts.is_empty() and last_no(2) == "far", rules.bouts)
 	fresh([1, 2, 3])
 	at[2] = at[1] + Vector3(12, 0, 0)
 	ask(1, 2)

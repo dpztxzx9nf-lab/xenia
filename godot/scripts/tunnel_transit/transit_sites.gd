@@ -230,9 +230,17 @@ static func arrival_of(i: int, in_hub: bool, k := 0) -> Vector3:
 	return docked(i, in_hub) * seat(k)
 
 
-## On the platform before the doors, for somebody who cannot stay in the pod.
-static func platform_of(i: int, in_hub: bool) -> Vector3:
-	return bay_of(i, in_hub) * Vector3(0, 0.03, -1.4)
+## On the platform before the doors, for somebody who cannot stay in the pod. Several of them, by
+## any number that is their own, do not all land in one spot.
+static func platform_of(i: int, in_hub: bool, who := 0) -> Vector3:
+	return bay_of(i, in_hub) * Vector3([0.0, 0.8, -0.8, 1.6, -1.6][posmod(who, 5)], 0.03, -1.4)
+
+
+## Whether a place in world metres is where the pod of this bay stands or drives: past the glass, in
+## the tunnel. Nobody may be there but the riders while the pods are under way.
+static func on_track(i: int, in_hub: bool, spot: Vector3) -> bool:
+	var at := bay_of(i, in_hub).affine_inverse() * spot
+	return at.z > SCREEN and at.z < TUNNEL and absf(at.x) < TUBE and absf(at.y) < 2.6
 
 
 ## Whether a place in world metres is inside the pod that stands in this bay.

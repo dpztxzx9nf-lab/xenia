@@ -5,6 +5,7 @@ extends Control
 
 const Glass := preload("res://scripts/hud/glass.gd")
 const Bag := preload("res://scripts/hud/tactical_bag.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 
 const EDGE := Vector2(42, 36)  # Clear of the corner of the screen.
@@ -157,16 +158,40 @@ func _put(shown: Texture2D, room: Rect2, tint: Color, align := 0.5) -> void:
 	_pictures.draw_texture_rect(shown, spot, false, tint)
 
 
+## Where the gun in hand is drawn, clear of its rounds.
+func _gun_room() -> Rect2:
+	var rounds := _rounds()
+	var words := 0.0
+	if not rounds.is_empty():
+		words = Glass.wide(rounds[0], 50) + (8.0 + Glass.wide(rounds[1], 23) if rounds[1] != "" else 0.0) + 16.0
+	return Rect2(-words - GUN.x, HEALTH_Y - 88.0, GUN.x, GUN.y)
+
+
+## A soft light in the colour of its rarity behind each weapon. An ordinary one has none.
+func _draw_rarity() -> void:
+	var gun := String(player.get("weapon"))
+	if gun != "":
+		_light_behind(gun, _gun_room(), 1.0, 0.85)
+	for slot in _others():
+		if slot[0] < 3:
+			_light_behind(slot[1], Rect2(slot[3] - slot[4], ROW_Y - 32.0, slot[4], 30.0), 0.5, 0.7)
+
+
+func _light_behind(kind: String, room: Rect2, align: float, strength: float) -> void:
+	var tier := bag.rarity_of(kind)
+	var shown := Glass.picture(kind)
+	if tier <= 0 or shown == null:
+		return
+	var spot := Glass.fitted(shown, room, align)
+	Glass.halo(self, spot.grow_individual(spot.size.x * 0.22, spot.size.y * 0.55, spot.size.x * 0.22, spot.size.y * 0.55), Color(Rarity.color_of(tier), strength * fade))
+
+
 func _draw_pictures() -> void:
 	if fade <= 0.0 or player == null:
 		return
 	var gun := String(player.get("weapon"))
 	if gun != "":
-		var rounds := _rounds()
-		var words := 0.0
-		if not rounds.is_empty():
-			words = Glass.wide(rounds[0], 50) + (8.0 + Glass.wide(rounds[1], 23) if rounds[1] != "" else 0.0) + 16.0
-		_put(Glass.picture(gun), Rect2(-words - GUN.x, HEALTH_Y - 88.0, GUN.x, GUN.y), Color(1, 1, 1, fade), 1.0)
+		_put(Glass.picture(gun), _gun_room(), Color(1, 1, 1, fade), 1.0)
 	for slot in _others():
 		_put(_shape(slot[1]), Rect2(slot[3] - slot[4], ROW_Y - 32.0, slot[4], 30.0), Color(1, 1, 1, (1.0 if slot[0] == bag.active else 0.86) * fade))
 	if offers_heal():
@@ -190,6 +215,7 @@ func _draw() -> void:
 		Glass.bar(self, Rect2(-WIDE, HEALTH_Y + 8.0, WIDE, 3.0), share, Glass.GOLD if share > 0.28 else Glass.RED, 1, _tired)
 	if fade <= 0.0:
 		return
+	_draw_rarity()
 	var rounds := _rounds()
 	if not rounds.is_empty():
 		var spare := 0.0

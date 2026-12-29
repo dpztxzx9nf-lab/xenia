@@ -1,18 +1,19 @@
 extends Node3D
-## What a field supply drop looks like: a sculpted crate under a parachute, a tall smoke
-## column, a night beacon, and the banner that tells the world where it is coming down.
+## What a field supply drop looks like: a crate under a parachute, a canister of
+## smoke beside where it comes down, which is a flare by night, and the banner that tells the world where it is coming down.
 
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
 
+const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
+const Cargo := preload("res://scripts/supply_drop.gd")
+const SignalSmoke := preload("res://scripts/world_gen/supply_drops/signal_smoke.gd")
+
 const ORANGE := Color("E36A1F")
-const CREAM := Color("E9DEC4")
-const OLIVE := Color("5F6644")
-const SMOKE := Color("F08A32")
-const COLUMN := 110.0
-const GORES := 16
+const COLUMN := 110.0  # Metres of smoke.
+const SIGNAL_AT := Vector3(1.75, 0, 0.75)  # From the crate, so the smoke is never around it.
 
 var zone: Node3D
 var player: Node3D
@@ -21,11 +22,8 @@ var hot: Array[Dictionary] = []
 
 var _crate: Node3D
 var _chute: Node3D
-var _lid: MeshInstance3D
-var _column: MeshInstance3D
-var _column_paint: StandardMaterial3D
-var _smoke: GPUParticles3D
-var _beacon: OmniLight3D
+var _signal: SignalSmoke
+var _lamp: MeshInstance3D
 var _cover: StaticBody3D
 var _layer: CanvasLayer
 var _banner: Control
@@ -34,14 +32,17 @@ var _small: Label
 var _fade: Tween
 var _seen_id := -1
 var _seen_phase := -1
-var _smoke_on := false
+var _signal_for := -1  # The drop that it stands beside.
+var _opened := false
+var _cloth: Node3D  # The parachute on the ground, once the crate is down.
+var _cloth_step := 0
+var _cloth_for := -1
 var _shown_fall := 1.0
 
 
 func _ready() -> void:
 	name = "WorldDropView"
 	_build_crate()
-	_build_smoke()
 	_build_hud()
 	visible = false
 
@@ -156,234 +157,92 @@ func _place() -> void:
 	var y: float = at.y + Events.ALTITUDE * (1.0 - fall)
 	global_position = zone.to_global(Vector3(at.x + sway, y, at.z + sway * 0.4))
 	_chute.visible = phase == Events.DropPhase.INCOMING
-	_chute.rotation.y += 0.15 * get_process_delta_time()
-	_lid.rotation.x = -1.15 if phase == Events.DropPhase.CLAIMED else 0.0
-	var smoking := phase in [Events.DropPhase.INCOMING, Events.DropPhase.LANDED]
-	_set_smoke(smoking)
-	_column.visible = smoking
+	var claimed := phase == Events.DropPhase.CLAIMED
+	if claimed != _opened:
+		_opened = claimed
+		if claimed:
+			Meshes.open_lid(_crate)
+		else:
+			(_crate.get_node("Lid") as Node3D).rotation.x = 0.0
+	_lay_cloth(at, phase != Events.DropPhase.INCOMING)
+	_mark(phase in [Events.DropPhase.INCOMING, Events.DropPhase.LANDED], at)
 	_cover.process_mode = Node.PROCESS_MODE_INHERIT if phase != Events.DropPhase.INCOMING else Node.PROCESS_MODE_DISABLED
 	_cover.global_position = zone.to_global(Vector3(at.x, at.y, at.z))
 
 
-func _tick_night(_delta: float) -> void:
+func _tick_night(delta: float) -> void:
 	var night := 0.0
 	if zone and zone.get("atmosphere"):
 		night = WorldAtmosphere.light_trigger_at(zone.atmosphere.time_of_day)
-	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.006)
-	_beacon.visible = night > 0.2 and visible
-	_beacon.light_energy = night * pulse * 4.2
-	if _column_paint:
-		_column_paint.albedo_color = Color(SMOKE, 0.42 + 0.2 * night)
+	_lamp.visible = fmod(Time.get_ticks_msec() * 0.001, 0.9) < 0.5
+	if _signal:
+		if _signal.night != (night > 0.2):
+			_signal.set_night(night > 0.2)
+		_signal.tick(delta)
 
 
 func _hide() -> void:
 	visible = false
-	_set_smoke(false)
-	_column.visible = false
-	_beacon.visible = false
+	_mark(false, Vector3.ZERO)
 	if _cover:
 		_cover.process_mode = Node.PROCESS_MODE_DISABLED
 
 
-func _set_smoke(on: bool) -> void:
-	if _smoke_on == on:
-		return
-	_smoke_on = on
-	_smoke.emitting = on
-	if not on:
-		_smoke.restart()
-		_smoke.emitting = false
+## It is laid out while the crate still hangs in the air, a few steps in each frame.
+func _lay_cloth(at: Vector3, down: bool) -> void:
+	if _cloth_for != _seen_id:
+		_cloth_for = _seen_id
+		_cloth_step = 0
+		if _cloth:
+			_cloth.queue_free()
+		_cloth = Node3D.new()
+		_cloth.set_script(Cargo)
+		_cloth.top_level = true
+		add_child(_cloth)
+	for i in mini(6, Cargo.chute_steps() - _cloth_step):
+		_cloth.build_chute(_cloth_step, func(by: Vector3) -> float: return Places.height_at(at.x + by.x, at.z + by.z) - at.y)
+		_cloth_step += 1
+	_cloth.visible = down
+	_cloth.global_position = zone.to_global(at)
+
+
+## The canister stands on the ground beside the spot where the crate lands.
+func _mark(on: bool, at: Vector3) -> void:
+	var wanted := _seen_id if on else -1
+	if wanted != _signal_for:
+		_signal_for = wanted
+		if _signal:
+			_signal.queue_free()
+			_signal = null
+		if on:
+			var air: Variant = zone.get("atmosphere")
+			_signal = SignalSmoke.new()
+			_signal.name = "Smoke"
+			_signal.top_level = true
+			_signal.setup(Meshes.SMOKE, COLUMN, 4.0, air.weather.wind() if air and air.weather else Vector3.ZERO)
+			add_child(_signal)
+	if _signal:
+		var foot := at + SIGNAL_AT
+		foot.y = Places.height_at(foot.x, foot.z)
+		_signal.global_position = zone.to_global(foot)
 
 
 func _build_crate() -> void:
-	_crate = Node3D.new()
+	_crate = Meshes.crate()
 	add_child(_crate)
-	_box(_crate, Vector3(0, 0.08, 0), Vector3(1.55, 0.16, 1.2), Color("8A6A45"))
-	_box(_crate, Vector3(0, 0.62, 0), Vector3(1.48, 0.92, 1.12), OLIVE)
-	for x: float in [-0.46, 0.46]:
-		_box(_crate, Vector3(x, 0.62, 0), Vector3(0.1, 0.96, 1.16), ORANGE)
-	_box(_crate, Vector3(0, 0.64, 0.57), Vector3(0.7, 0.28, 0.02), CREAM)
-	_lid = _box(_crate, Vector3(0, 1.1, 0), Vector3(1.5, 0.08, 1.14), OLIVE.lightened(0.08))
-	_lid.position = Vector3(0, 1.1, -0.57)
-	_chute = Node3D.new()
-	_chute.position = Vector3(0, 8.6, 0)
+	_lamp = _crate.get_node("BeaconLed")
+	_chute = Meshes.parachute()
 	add_child(_chute)
-	_build_chute()
 	_cover = StaticBody3D.new()
 	_cover.collision_layer = 1
 	_cover.collision_mask = 0
 	var shape := CollisionShape3D.new()
 	var block := BoxShape3D.new()
-	block.size = Vector3(1.6, 1.15, 1.25)
+	block.size = Meshes.CRATE_SIZE
 	shape.shape = block
-	shape.position.y = 0.58
+	shape.position.y = block.size.y * 0.5
 	_cover.add_child(shape)
 	add_child(_cover)
-
-
-func _build_chute() -> void:
-	var radius := 8.6
-	var canopy := MeshInstance3D.new()
-	canopy.mesh = _canopy_mesh(radius, 3.5, false)
-	canopy.material_override = _canopy_paint()
-	canopy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_chute.add_child(canopy)
-	var lining := MeshInstance3D.new()
-	lining.mesh = _canopy_mesh(radius * 0.97, 3.28, true)
-	lining.material_override = _canopy_paint()
-	lining.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_chute.add_child(lining)
-	var rim := MeshInstance3D.new()
-	var ring := TorusMesh.new()
-	ring.inner_radius = radius - 0.12
-	ring.outer_radius = radius + 0.08
-	ring.rings = 20
-	ring.ring_segments = 10
-	rim.mesh = ring
-	rim.material_override = Boot.unshaded(Color("C45316"))
-	rim.rotation.x = PI * 0.5
-	_chute.add_child(rim)
-	var vent := MeshInstance3D.new()
-	var hole := CylinderMesh.new()
-	hole.top_radius = 0.42
-	hole.bottom_radius = 0.55
-	hole.height = 0.16
-	vent.mesh = hole
-	vent.material_override = Boot.unshaded(CREAM)
-	vent.position = Vector3(0, 3.42, 0)
-	_chute.add_child(vent)
-	var corners: Array[Vector3] = [
-		Vector3(-0.62, -7.42, -0.48), Vector3(0.62, -7.42, -0.48),
-		Vector3(-0.62, -7.42, 0.48), Vector3(0.62, -7.42, 0.48),
-	]
-	for gore in 8:
-		var mid := TAU * float(gore) / 8.0
-		var rim_at := Vector3(cos(mid) * radius * 0.96, 0.08, sin(mid) * radius * 0.96)
-		_cord(_chute, rim_at, corners[gore % 4])
-
-
-func _canopy_paint() -> StandardMaterial3D:
-	var paint := StandardMaterial3D.new()
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	paint.vertex_color_use_as_albedo = true
-	paint.albedo_color = Color.WHITE
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	paint.roughness = 1.0
-	return paint
-
-
-func _canopy_mesh(radius: float, height: float, lining: bool) -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rings := 7
-	for gore in GORES:
-		var tint := CREAM if lining else (ORANGE if gore % 2 == 0 else CREAM)
-		if lining and gore % 2 == 0:
-			tint = Color("D9C7A4")
-		for ring in rings:
-			var a := _canopy_point(gore, ring, rings, radius, height)
-			var b := _canopy_point(gore + 1, ring, rings, radius, height)
-			var c := _canopy_point(gore + 1, ring + 1, rings, radius, height)
-			var d := _canopy_point(gore, ring + 1, rings, radius, height)
-			_tri(tool, a, b, c, tint)
-			_tri(tool, a, c, d, tint)
-	tool.generate_normals()
-	return tool.commit()
-
-
-func _canopy_point(gore: int, ring: int, rings: int, radius: float, height: float) -> Vector3:
-	var t := float(ring) / float(rings)
-	var angle := TAU * float(gore) / float(GORES)
-	var reach := radius * sin(t * PI * 0.5)
-	var y := height * cos(t * PI * 0.5)
-	# A shallow scallop on each gore keeps the canopy from reading as a balloon.
-	if ring == rings:
-		y -= 0.18 if gore % 2 == 0 else 0.04
-	return Vector3(cos(angle) * reach, y, sin(angle) * reach)
-
-
-func _tri(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:
-	tool.set_color(tint)
-	tool.add_vertex(a)
-	tool.set_color(tint)
-	tool.add_vertex(b)
-	tool.set_color(tint)
-	tool.add_vertex(c)
-
-
-func _cord(into: Node3D, from: Vector3, to: Vector3) -> void:
-	var cord := MeshInstance3D.new()
-	var rod := CylinderMesh.new()
-	rod.top_radius = 0.035
-	rod.bottom_radius = 0.035
-	rod.height = from.distance_to(to)
-	cord.mesh = rod
-	cord.material_override = Boot.unshaded(Color("E6DCC4"))
-	cord.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	into.add_child(cord)
-	cord.global_position = into.to_global((from + to) * 0.5)
-	var axis := (to - from).normalized()
-	if absf(axis.dot(Vector3.UP)) > 0.98:
-		cord.quaternion = Quaternion.IDENTITY
-	else:
-		cord.quaternion = Quaternion(Vector3.UP, axis)
-
-
-func _build_smoke() -> void:
-	_column_paint = Boot.unshaded(Color(SMOKE, 0.48))
-	_column_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_column_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_column_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var tube := CylinderMesh.new()
-	tube.top_radius = 2.4
-	tube.bottom_radius = 0.85
-	tube.height = COLUMN
-	tube.radial_segments = 14
-	tube.cap_top = false
-	tube.cap_bottom = false
-	_column = MeshInstance3D.new()
-	_column.mesh = tube
-	_column.material_override = _column_paint
-	_column.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_column.position = Vector3(0.8, COLUMN * 0.5, 0.2)
-	add_child(_column)
-
-	_smoke = GPUParticles3D.new()
-	_smoke.amount = 28
-	_smoke.lifetime = 4.2
-	_smoke.visibility_aabb = AABB(Vector3(-8, -2, -8), Vector3(16, COLUMN + 8, 16))
-	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var draw := QuadMesh.new()
-	draw.size = Vector2(2.4, 2.4)
-	_smoke.draw_pass_1 = draw
-	var mat := ParticleProcessMaterial.new()
-	mat.direction = Vector3(0, 1, 0)
-	mat.spread = 8.0
-	mat.initial_velocity_min = 3.4
-	mat.initial_velocity_max = 5.6
-	mat.gravity = Vector3(0.15, 0.4, 0.05)
-	mat.scale_min = 0.7
-	mat.scale_max = 1.8
-	mat.color = Color(SMOKE, 0.55)
-	_smoke.process_material = mat
-	var paint := StandardMaterial3D.new()
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	paint.albedo_color = Color(SMOKE, 0.5)
-	paint.vertex_color_use_as_albedo = true
-	_smoke.material_override = paint
-	_smoke.emitting = false
-	_smoke.position = Vector3(0.8, 1.2, 0.2)
-	add_child(_smoke)
-
-	_beacon = OmniLight3D.new()
-	_beacon.light_color = ORANGE
-	_beacon.omni_range = 28.0
-	_beacon.shadow_enabled = false
-	_beacon.position = Vector3(0, 2.4, 0)
-	_beacon.visible = false
-	add_child(_beacon)
 
 
 func _build_hud() -> void:
@@ -416,14 +275,3 @@ func _words(top: float, size: int, tint: Color) -> Label:
 	HUD_PREFS.contrast_label(label)
 	_banner.add_child(label)
 	return label
-
-
-func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	piece.mesh = mesh
-	piece.position = at
-	piece.material_override = Boot.matte(tint)
-	into.add_child(piece)
-	return piece

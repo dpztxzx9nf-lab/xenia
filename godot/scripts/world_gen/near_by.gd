@@ -47,7 +47,12 @@ func of(list: Array, at: Vector3) -> Array:
 ## the list itself is dear; until then found() still holds.
 func due(at: Vector3) -> bool:
 	return _size < 0 or at.distance_squared_to(_from) >= MOVED * MOVED or Time.get_ticks_msec() - _asked >= AFRESH \
-			or not _found.all(is_instance_valid)
+			or _found.any(_gone)
+
+
+## Freed since. Some lists hold plain records instead of nodes, and those are never freed.
+static func _gone(thing: Variant) -> bool:
+	return typeof(thing) == TYPE_OBJECT and not is_instance_valid(thing)
 
 
 func found() -> Array:

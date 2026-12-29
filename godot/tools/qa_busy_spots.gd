@@ -146,9 +146,17 @@ func _pull(lever: String) -> void:
 		"no sun shadow":
 			_flip(p.zone.atmosphere.key_light, &"shadow_enabled", false)
 		"no lamps":
-			for lamp in root.find_children("*", "Light3D", true, false):
-				if not lamp is DirectionalLight3D and lamp.visible:
+			var lamps := root.find_children("*", "Light3D", true, false).filter(func(lamp: Node) -> bool: return not lamp is DirectionalLight3D)
+			for lamp in lamps:
+				if lamp.visible:
 					_flip(lamp, &"visible", false)
+			# The game lights them again as it goes, so they are put out once more before each frame is drawn.
+			var put_out := func() -> void:
+				for lamp: Variant in lamps:
+					if is_instance_valid(lamp) and lamp.visible:
+						lamp.visible = false
+			RenderingServer.frame_pre_draw.connect(put_out)
+			_undo.append(func() -> void: RenderingServer.frame_pre_draw.disconnect(put_out))
 		"no glow":
 			for env in root.find_children("*", "WorldEnvironment", true, false):
 				if env.environment:

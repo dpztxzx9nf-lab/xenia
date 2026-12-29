@@ -6,11 +6,6 @@ const MapKit := preload("res://scripts/map_kit.gd")
 const WorldStyle := preload("res://scripts/world_gen/surfaces/world_style.gd")
 
 const STEEL := Color("8A939C")
-const ARMOR := Color("4A5560")
-const ARMOR_DARK := Color("2C333A")
-const RUST := Color("8A4A28")
-const CHAR := Color("2A2420")
-const RUBBER := Color("1A1816")
 const GREEN := Color("66713F")
 const GREEN_DARK := Color("4C5530")
 const CHARCOAL := Color("2B2E30")
@@ -304,6 +299,16 @@ static func sky_star(tint: Color) -> MeshInstance3D:
 	var star := _piece(core, glow(tint, GLOW_SKY))
 	star.name = "SkyFlare"
 	star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var halo := _halo(tint)
+	halo.extra_cull_margin = 200.0
+	star.add_child(halo)
+	var cloth := _shape(&"canopy", _draw_canopy)
+	cloth.scale = Vector3.ONE * 0.4
+	star.add_child(cloth)
+	return star
+
+
+static func _halo(tint: Color) -> MeshInstance3D:
 	var halo := MeshInstance3D.new()
 	halo.name = "Halo"
 	var sheet := QuadMesh.new()
@@ -314,12 +319,7 @@ static func sky_star(tint: Color) -> MeshInstance3D:
 	coat.set_shader_parameter(&"tint", tint)
 	halo.material_override = coat
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	halo.extra_cull_margin = 200.0
-	star.add_child(halo)
-	var cloth := _shape(&"canopy", _draw_canopy)
-	cloth.scale = Vector3.ONE * 0.4
-	star.add_child(cloth)
-	return star
+	return halo
 
 
 ## One of the shapes above. It is drawn the first time it is asked for.
@@ -340,70 +340,26 @@ static func _shape(named: StringName, draw: Callable) -> MeshInstance3D:
 
 # The convoy
 
-static func armored_truck() -> Node3D:
-	var root := Node3D.new()
-	root.name = "ArmoredTruck"
-	var hull := box(Vector3(2.35, 1.55, 5.6), ARMOR)
-	hull.position.y = 1.05
-	root.add_child(hull)
-	var cab := box(Vector3(2.2, 1.15, 1.7), ARMOR_DARK)
-	cab.position = Vector3(0, 1.85, 1.7)
-	root.add_child(cab)
-	var glass := box(Vector3(1.9, 0.55, 0.08), GLASS)
-	glass.position = Vector3(0, 2.05, 2.52)
-	root.add_child(glass)
-	var stripe := box(Vector3(2.4, 0.16, 5.65), Color("C4A15A"))
-	stripe.position.y = 1.15
-	root.add_child(stripe)
-	for side in [-1.0, 1.0]:
-		for z in [1.7, -1.6]:
-			var wheel := cyl(0.42, 0.28, RUBBER)
-			wheel.rotation_degrees = Vector3(0, 0, 90)
-			wheel.position = Vector3(side * 1.15, 0.42, z)
-			root.add_child(wheel)
-	var door_l := box(Vector3(1.05, 1.35, 0.1), ARMOR_DARK)
-	door_l.name = "DoorL"
-	door_l.position = Vector3(-0.55, 1.05, -2.82)
-	root.add_child(door_l)
-	var door_r := box(Vector3(1.05, 1.35, 0.1), ARMOR_DARK)
-	door_r.name = "DoorR"
-	door_r.position = Vector3(0.55, 1.05, -2.82)
-	root.add_child(door_r)
-	return root
-
-
-static func escort_wreck() -> Node3D:
-	var root := Node3D.new()
-	root.name = "EscortWreck"
-	root.rotation_degrees = Vector3(0, 18, 78)
-	var hull := box(Vector3(1.85, 0.7, 4.2), RUST)
-	hull.position.y = 0.55
-	root.add_child(hull)
-	var cabin := box(Vector3(1.6, 0.7, 1.7), CHAR)
-	cabin.position = Vector3(0, 1.15, -0.2)
-	root.add_child(cabin)
-	var hood := box(Vector3(1.7, 0.12, 1.2), RUST)
-	hood.position = Vector3(0.15, 0.95, 1.45)
-	hood.rotation_degrees = Vector3(-32, 0, 8)
-	root.add_child(hood)
-	var wheel := cyl(0.34, 0.22, RUBBER)
-	wheel.rotation_degrees = Vector3(0, 0, 90)
-	wheel.position = Vector3(1.15, 0.18, 1.2)
-	root.add_child(wheel)
-	var lost := cyl(0.34, 0.22, RUBBER)
-	lost.position = Vector3(-1.35, 0.12, -1.4)
-	root.add_child(lost)
-	return root
-
-
+## A burning road flare on its wire legs. "Ember" flickers.
 static func road_flare() -> Node3D:
-	var root := Node3D.new()
+	var root := _shape(&"road_flare", func(kit: MapKit) -> void:
+		kit.ground_shade = false
+		kit.tube(Vector3(0, 0.1, 0), Vector3(0, 0.36, 0), 0.022, Color("B3261A"), 10)
+		kit.tube(Vector3(0, 0.36, 0), Vector3(0, 0.4, 0), 0.019, CHARCOAL, 10)
+		kit.tube(Vector3(0, 0.17, 0), Vector3(0, 0.23, 0), 0.0235, CREAM, 10)
+		for i in 3:
+			var out := Vector3(cos(TAU * i / 3.0), 0, sin(TAU * i / 3.0))
+			kit.tube(out * 0.02 + Vector3(0, 0.14, 0), out * 0.15 + Vector3(0, 0.004, 0), 0.007, STEEL, 5))
 	root.name = "RoadFlare"
-	var stick := cyl(0.035, 0.42, Color("2A2A2E"))
-	stick.position.y = 0.21
-	root.add_child(stick)
-	var ember := cyl(0.05, 0.12, FLARE, true, GLOW_FIRE)
+	var ember := cyl(0.022, 0.1, FLARE, true, GLOW_FIRE)
+	(ember.mesh as CylinderMesh).top_radius = 0.004
 	ember.name = "Ember"
-	ember.position.y = 0.46
+	ember.position.y = 0.45
+	ember.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ember)
+	var glare := _halo(FLARE)
+	(glare.material_override as ShaderMaterial).set_shader_parameter("size", 0.75)
+	(glare.material_override as ShaderMaterial).set_shader_parameter("least", 0.006)
+	glare.position.y = 0.46
+	root.add_child(glare)
 	return root

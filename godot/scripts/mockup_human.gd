@@ -1245,6 +1245,7 @@ func _process(delta: float) -> void:
 	_pose_aim_weight = move_toward(_pose_aim_weight, 1.0 if _raise_gun else 0.0, delta / 0.14)
 	_kick = maxf(_kick - delta, 0.0)
 	_tick_swing(delta)
+	_follow_climb_steps()
 	_tick_mocap_move_tech()
 	if actions:
 		actions.tick(delta)
@@ -1668,12 +1669,32 @@ func _rotate_bone_global(bone: int, q: Quaternion) -> void:
 
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
 var _move_tech_phase := 0.5
+var _climb_steps: Array[Vector2] = []
 var _move_tech_poser: RefCounted
 
 
 ## Optional progress through a vault or mantle, 0 at take-off to 1 at landing.
 func set_move_tech_phase(value: float) -> void:
 	_move_tech_phase = clampf(value, 0.0, 1.0)
+	_climb_steps.clear()
+
+
+## How far a climb is and how much it shows, once for each physics step. Every frame drawn
+## between two steps gets its own share, or the climb would jerk on a fast screen.
+func step_climb(progress: float, weight: float) -> void:
+	var before: Vector2 = _climb_steps[1] if _climb_steps.size() == 2 and progress >= (_climb_steps[1] as Vector2).x else Vector2(progress, 0.0)
+	_climb_steps = [before, Vector2(progress, weight)]
+
+
+func _follow_climb_steps() -> void:
+	if _climb_steps.is_empty():
+		return
+	if _move_tech_kind not in ["vault", "mantle"]:
+		_climb_steps.clear()
+		return
+	var now := (_climb_steps[0] as Vector2).lerp(_climb_steps[1], Engine.get_physics_interpolation_fraction())
+	_move_tech_phase = clampf(now.x, 0.0, 1.0)
+	_move_tech_weight = clampf(now.y, 0.002, 1.0)
 
 
 ## Fit the climb that is being shown to a real ledge. Called once the body has been posed.
@@ -1921,12 +1942,19 @@ func _turn_tech_bone(bone_name: String, turn: Quaternion) -> void:
 		_rotate_bone_global(bone, turn)
 
 
+const HILL_LEAN := 0.24  # Radians for each meter climbed over a meter ahead.
+const HILL_SHORTER := 0.36
+
+
 func _apply_sprint_lean(delta: float) -> void:
 	# Long guns are run with the whole body pitched into it, more so in a tactical sprint.
 	# Pistols: no whole-body lean; tactical sprint runs upright like the COD references.
 	var want := 0.0
 	if _sprinting and not is_pistol():
 		want = TAC_LEAN if _tactical else (SPRINT_LEAN if _has_long_gun_pose() else 0.0)
+	# People lean into a hill, and back a little on the way down.
+	if _foot_ik != null and _player_grounded and GAIT_SPEED.has(_clip):
+		want = clampf(want - clampf(_foot_ik.climb, -0.4, 0.7) * HILL_LEAN, -0.19, 0.08)
 	rotation.x = lerpf(rotation.x, want, 1.0 - exp(-9.75 * delta))
 
 
@@ -1938,6 +1966,9 @@ func _update_gait(delta: float) -> void:
 		var want := _player_pace / float(GAIT_SPEED[_clip])
 		var limits: Vector2 = STRIDE[_clip]
 		var stride := clampf(sqrt(want), limits.x, limits.y)
+		if _foot_ik != null:
+			# Uphill the steps are shorter and quicker.
+			stride *= 1.0 - clampf(_foot_ik.climb, 0.0, 0.7) * HILL_SHORTER
 		_stride = lerpf(_stride, stride, 1.0 - exp(-12.0 * delta))
 		want = clampf(want / stride, 0.0, 2.2)
 		if _step_backwards and not _sprinting:

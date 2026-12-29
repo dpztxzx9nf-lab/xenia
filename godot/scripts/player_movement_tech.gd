@@ -719,7 +719,7 @@ func _apply_pose() -> void:
 	if body.humanoid.has_method("set_move_tech_pose"):
 		body.humanoid.set_move_tech_pose(pose_kind, pose_weight)
 		if climbing():
-			body.humanoid.set_move_tech_phase(parkour.drawn_progress())
+			body.humanoid.step_climb(parkour.progress(), pose_weight)
 
 
 func _build_dust() -> void:

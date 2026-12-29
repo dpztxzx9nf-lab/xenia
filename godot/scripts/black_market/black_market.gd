@@ -167,7 +167,7 @@ func hint(tab: String) -> String:
 
 
 func _weapon_label() -> String:
-	return String(Weapons.spec(_weapon()).get("label", _weapon()))
+	return Glass.title(_weapon())
 
 
 ## Where else to look, for the foot of the screen.

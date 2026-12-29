@@ -50,7 +50,7 @@ func open(place: String) -> void:
 	_was_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_market.player.overlay_locked = true
-	_title.text = place
+	_title.text = "Black Market  ·  %s" % place
 	_note.text = _market.elsewhere(place)
 	show_tab(tab)
 

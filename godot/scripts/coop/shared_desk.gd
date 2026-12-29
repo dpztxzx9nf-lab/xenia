@@ -16,7 +16,8 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 
 const SLACK := 1.4  # Poses arrive a moment late.
 const ROWS_AT_ONCE := 4  # Bases that somebody new is told of in one tick.
-const TELL_WAIT := 12.0  # Seconds that an owner's game has to say it has heard what happened.
+const TELL_WAIT := 4.0  # Seconds that an owner's game has to say it has heard what happened.
+const TELLS := 4  # A game that never answers is taken at its word after that.
 
 var host: Node  # dedicated_server.gd
 var zone: Node3D
@@ -49,6 +50,7 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bases="):
 			made.book.path = arg.trim_prefix("--bases=")
+	made.book.on_evicted = made._evicted
 	made.book.load_all(now())
 	made.matches.where = made._fighter_spot
 	made.matches.moved = made._send_fighter
@@ -193,10 +195,8 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 	var id := int(rec["id"])
 	match data.get("do"):
 		"hello":
-			var news := book.news_for(rec.get("uid", ""))
-			if not news.is_empty():
-				rec["news_at"] = Time.get_ticks_msec()
-				_tell(rec, {"op": "ow_base", "do": "away"}.merged(news))
+			rec["tells"] = 0
+			_tell_news(rec)
 			var here := _spot(rec)
 			var all := known()
 			var order: Array = all.keys()
@@ -208,8 +208,12 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 			if row.is_empty() or row["uid"] != rec.get("uid", "") or zone.in_camp(zone.to_global(WorldNet.vec3(row["at"]))):
 				return
 			# Their game does not know yet what happened while they were away.
-			if not book.news_for(row["uid"]).is_empty() and Time.get_ticks_msec() - int(rec.get("news_at", 0)) < TELL_WAIT * 1000.0:
-				return
+			if not book.news_for(row["uid"]).is_empty():
+				if Time.get_ticks_msec() - int(rec.get("news_at", -1000000)) < TELL_WAIT * 1000.0:
+					return
+				if int(rec.get("tells", 0)) < TELLS:
+					_tell_news(rec)
+					return
 			var before := book.number_of(row["uid"])
 			if not book.hear(row, id, now()):
 				return
@@ -229,10 +233,17 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				book.drop(rec["uid"])
 				_tell_all({"op": "ow_base", "do": "gone", "id": id}, rec)
 		"heard":
+<<<<<<< HEAD
 			if ClanPass.number(data.get("n")) and rec.get("uid", "") != "":
 				book.told(rec["uid"], int(data["n"]))
 		"rest":
 			_rest(rec, int(data["of"]) if ClanPass.number(data.get("of")) else 0)
+=======
+			if ClanPass.number(data.get("n")) and ClanPass.number(data.get("rev")) and rec.get("uid", "") != "":
+				book.told(rec["uid"], int(data["n"]), int(data["rev"]))
+				if not book.news_for(rec["uid"]).is_empty() and int(rec.get("tells", 0)) < TELLS:
+					_tell_news(rec)  # More has happened since.
+>>>>>>> origin/main
 		"strike":
 			raids.strike(rec, data)
 		"ask":
@@ -259,6 +270,25 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				if data.has(part):
 					words[part] = data[part]
 			_tell(other, words)
+
+
+## What happened to somebody's base while they were away. From here on it stays as it is until their
+## game has the say.
+func _tell_news(rec: Dictionary) -> void:
+	var uid: String = rec.get("uid", "")
+	if uid == "" or book.number_of(uid) >= 0:
+		return
+	book.hold(uid, TELL_WAIT)
+	var news := book.news_for(uid)
+	if not news.is_empty():
+		rec["news_at"] = Time.get_ticks_msec()
+		rec["tells"] = int(rec.get("tells", 0)) + 1
+		_tell(rec, {"op": "ow_base", "do": "away"}.merged(news))
+
+
+func _evicted(number: int) -> void:
+	raids.forget_base(number)
+	_tell_all({"op": "ow_base", "do": "gone", "id": number})
 
 
 ## The owner is away, so there is nobody to ask but the book.

@@ -209,7 +209,16 @@ func _back() -> void:
 	_owner.say("ow_base", {"do": "row", "row": row()})
 	await ticks(12)
 	ok("what their game says before it knows does not count", int(book().rows[_owner.uid()]["row"]["stash_cash"]) == 150)
-	_owner.say("ow_base", {"do": "heard", "n": told[0]["n"]})
+	var number: int = book().number_of(_owner.uid())
+	var before: Dictionary = book().row_of(number)["wear"].duplicate()
+	put(_stranger, _site + Vector3(0, 0, 30))
+	_stranger.say("ow_base", {"do": "strike", "to": number, "rows": [["w5", 5.0, 0]]})
+	await ticks(8)
+	ok("nothing changes while the owner takes over", book().row_of(number)["wear"] == before, book().row_of(number)["wear"])
+	_owner.say("ow_base", {"do": "heard", "n": told[0]["n"], "rev": int(told[0]["rev"]) - 1})
+	await ticks(6)
+	ok("an answer to older news settles nothing, and it is told again", not book().news_for(_owner.uid()).is_empty() and _owner.heard("ow_base", "away").size() == 2)
+	_owner.say("ow_base", {"do": "heard", "n": told[0]["n"], "rev": told[0]["rev"]})
 	await ticks(6)
 	_owner.say("ow_base", {"do": "row", "row": row({"stash_cash": 150, "stash_scrap": 20, "wear": told[0]["wear"]})})
 	await ticks(12)
@@ -217,7 +226,14 @@ func _back() -> void:
 	ok("and the others are told that it has", _stranger.heard("ow_base", "gone").size() == 1)
 	_owner.say("ow_base", {"do": "hello", "k": _owner.secret})
 	await ticks(12)
-	ok("nothing is told twice", _owner.heard("ow_base", "away").size() == 1)
+	ok("nothing is told once it was heard", _owner.heard("ow_base", "away").size() == 2)
+	# A full book: somebody who has been gone for long makes way, and everybody hears of it.
+	var old := Rules.clean(row({"uid": "0123456789abcdef"}))
+	book().rows["0123456789abcdef"] = {"row": old, "seen": 1000, "id": 0, "away": {}}
+	var gone: int = book()._leave(book().rows["0123456789abcdef"])
+	ok("the longest gone makes way", book()._make_room(int(Time.get_unix_time_from_system())) and not book().rows.has("0123456789abcdef"))
+	await ticks(8)
+	ok("and everybody hears of it", _stranger.heard("ow_base", "gone").any(func(data: Dictionary) -> bool: return int(data["id"]) == gone))
 
 
 ## Infected at a base that nobody is near.

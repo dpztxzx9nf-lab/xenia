@@ -143,6 +143,14 @@ func _raided() -> void:
 		await ticks(6)
 	ok("the raider takes that, once", bases.stash_cash == 150 and bases.stash_scrap == 20, [bases.stash_cash, bases.stash_scrap])
 	ok("everything that was built is still there", bases.tier_of("vault") == 1 and bases.planted(), bases._bays)
+	var news := {"n": 77, "rev": 3, "cash": 50, "scrap": 5, "news": [["took", "Sam", 0, 1]], "wear": {}, "loose": [0, 0], "gate": true}
+	bases._hear_away(news)
+	bases._hear_away(news)
+	ok("what was lost while away is lost once", bases.stash_cash == 100 and bases.stash_scrap == 15, [bases.stash_cash, bases.stash_scrap])
+	bases.save_state()
+	bases.load_state()
+	bases._hear_away(news.merged({"rev": 5, "cash": 70, "scrap": 5}, true))
+	ok("and if more has gone since, only that", bases.stash_cash == 80 and bases.stash_scrap == 15, [bases.stash_cash, bases.stash_scrap])
 	var kept: Dictionary = SAVES["bases"].read()
 	ok("the save knows of it", kept.has("loose") and kept.has("away"), kept.keys())
 

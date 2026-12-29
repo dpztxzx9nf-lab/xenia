@@ -73,7 +73,7 @@ var _next_ask := 1
 var _crowded := false
 var _way_asked := []
 var _way_told := ""
-var _heard_away := 0  # The number of the last absence this base was told of.
+var _heard_away: Array[int] = [0, 0, 0, 0]  # The last absence this base was told of: its number, how far on it was, and the cash and scrap lost by then.
 var _strike_wait := 0.0
 var _purses: Dictionary[int, Dictionary] = {}
 var _raid_told := -INF
@@ -705,7 +705,9 @@ func load_state() -> void:
 	rig_scrap = maxf(0.0, float(data.get("rig_scrap", 0.0)))
 	rig_minutes = maxf(0.0, float(data.get("rig_minutes", 0.0)))
 	shut_down = data.get("shut_down") == true
-	_heard_away = int(data["away"]) if ClanPass.number(data.get("away")) else 0
+	_heard_away = [0, 0, 0, 0]
+	if data.get("away") is Array and (data["away"] as Array).size() == 4 and (data["away"] as Array).all(ClanPass.number):
+		_heard_away.assign((data["away"] as Array).map(func(each: Variant) -> int: return int(each)))
 	loose = Vector2i.ZERO
 	if data.get("loose") is Array and (data["loose"] as Array).size() == 2 and (data["loose"] as Array).all(ClanPass.number):
 		loose = Vector2i(clampi(int(data["loose"][0]), 0, stash_cash), clampi(int(data["loose"][1]), 0, stash_scrap))
@@ -1370,24 +1372,28 @@ func _raider(title: String) -> Node3D:
 ## What happened here while this player was out of the world. It is written down once, whatever
 ## the server says how often.
 func _hear_away(data: Dictionary) -> void:
-	if not ClanPass.number(data.get("n")):
+	if not ClanPass.number(data.get("n")) or not ClanPass.number(data.get("rev")):
 		return
 	var number := int(data["n"])
-	if _planted and number != _heard_away:
+	var rev := int(data["rev"])
+	var again := number == _heard_away[0]
+	if _planted and (not again or rev > _heard_away[1]):
 		var told := Rules.clean(pack().merged({"wear": data.get("wear"), "loose": data.get("loose"), "gate_locked": data.get("gate") == true}, true))
 		var cash := maxi(0, int(data["cash"])) if ClanPass.number(data.get("cash")) else 0
 		var scrap := maxi(0, int(data["scrap"])) if ClanPass.number(data.get("scrap")) else 0
 		wear = told["wear"]
 		gate_locked = told["gate_locked"]
-		_heard_away = number
-		var lost := lose_vault(cash, scrap)
+		# The server counts on until it hears that this was written down, so only what is new is lost.
+		var paid := Vector2i(_heard_away[2], _heard_away[3]) if again else Vector2i.ZERO
+		_heard_away = [number, rev, cash, scrap]
+		var lost := lose_vault(cash - paid.x, scrap - paid.y)
 		loose = Vector2i(clampi(told["loose"][0], 0, stash_cash), clampi(told["loose"][1], 0, stash_scrap))
 		_shut_vault()
 		_raise()
 		save_state()
 		_tell_away(data.get("news"), lost)
 	_told = ""
-	_send({"do": "heard", "n": number})
+	_send({"do": "heard", "n": number, "rev": rev})
 
 
 func _tell_away(news: Variant, lost: Vector2i) -> void:

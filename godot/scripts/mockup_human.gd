@@ -44,6 +44,9 @@ var _hold_anim: AnimationPlayer
 var _pairs: Array = []
 var _pairs2: Array = []
 var _hold_pairs: Dictionary = {}
+var _rows: Array[Array] = []  # What _apply_pose() has to know of each of _pairs, see _row_of().
+var _rows2: Array[Array] = []
+var _finger_bones: Dictionary[String, Array] = {}  # Side -> [bone, how it rests] for each joint.
 var _hip_scale := 1.0
 var _hip_scale2 := 1.0
 var _use_ual2 := false
@@ -218,6 +221,9 @@ func setup(use_female: bool, range_look: bool = false, skin_id: String = "", tin
 			var d2 := _dst.find_bone(dst_name)
 			if s2 >= 0 and d2 >= 0:
 				_pairs2.append([s2, d2])
+	_rows.assign(_pairs.map(func(pair: Array) -> Array: return _row_of(_src, pair[0], pair[1])))
+	_rows2.assign(_pairs2.map(func(pair: Array) -> Array: return _row_of(_src2, pair[0], pair[1])))
+	_finger_bones.clear()
 	var src_hip := _global_rest(_src, _src.find_bone("DEF-hips")).origin.y
 	var dst_hip := _global_rest(_dst, _dst.find_bone("pelvis")).origin.y
 	_hip_scale = dst_hip / maxf(src_hip, 0.001)
@@ -279,6 +285,7 @@ func _commit_weapon(kind: String) -> void:
 	_winding = false
 	_holding = Weapons.DEFS.has(kind)
 	_weapon_samples.erase(kind)
+	_weapon_clumps.erase(kind)
 	if _rifle:
 		_rifle.show_kind(kind if _holding else "")
 		_apply_weapon_scale()
@@ -773,12 +780,20 @@ func _working_elbow(wrist: Vector3) -> Vector3:
 
 
 func _pose_fingers(side: String, pose: PackedFloat32Array, weight := 1.0) -> void:
+	if not _finger_bones.has(side):
+		var found := []
+		for finger: String in HandPose.FINGERS:
+			for joint: String in ["01", "02", "03"]:
+				var bone := _dst.find_bone("%s_%s_%s" % [finger, joint, side])
+				found.append([bone, _dst.get_bone_rest(bone).basis.get_rotation_quaternion() if bone >= 0 else Quaternion.IDENTITY])
+		_finger_bones[side] = found
+	var bones := _finger_bones[side]
 	for f in 5:
 		var bent := HandPose.turns(pose, f)
 		for k in 3:
-			var bone := _dst.find_bone("%s_%s_%s" % [HandPose.FINGERS[f], ["01", "02", "03"][k], side])
+			var bone: int = bones[f * 3 + k][0]
 			if bone >= 0:
-				var rest := _dst.get_bone_rest(bone).basis.get_rotation_quaternion()
+				var rest: Quaternion = bones[f * 3 + k][1]
 				_dst.set_bone_pose_rotation(bone, _dst.get_bone_pose_rotation(bone).slerp(rest * bent[k], weight))
 
 
@@ -2090,45 +2105,53 @@ func _step_sideways(delta: float) -> void:
 		_side_step.pose(_dst, self)
 
 
+## None of this changes while a body lives, and a pose asks for it bone by bone:
+## [bone of the clip, bone of the body, its parent, whether it is the pelvis, whether it is on the left,
+## how the clip's bone rests turned back, where that is, how the body's bone rests, and the same of the
+## bone that holds a gun: bone or -1, how it rests turned back, where that is].
+func _row_of(skel: Skeleton3D, s: int, d: int) -> Array:
+	var bone_name := _dst.get_bone_name(d)
+	var src_rest := _global_rest(skel, s)
+	var row := [s, d, _dst.get_bone_parent(d), bone_name == "pelvis", bone_name.ends_with("_l"), src_rest.basis.get_rotation_quaternion().inverse(), src_rest.origin, _global_rest(_dst, d), -1, Quaternion.IDENTITY, Vector3.ZERO]
+	if HOLD_BONES.has(bone_name) and _hold_pairs.has(d) and _hold_src:
+		var hold_rest := _global_rest(_hold_src, int(_hold_pairs[d]))
+		row[8] = int(_hold_pairs[d])
+		row[9] = hold_rest.basis.get_rotation_quaternion().inverse()
+		row[10] = hold_rest.origin
+	return row
+
+
 func _apply_pose(_delta: float = 0.0) -> void:
 	if _src == null or _dst == null:
 		return
 	var use2 := _use_ual2 and _src2 != null
 	var active_src := _src2 if use2 else _src
-	var active_pairs := _pairs2 if use2 else _pairs
 	var active_hip_scale := _hip_scale2 if use2 else _hip_scale
 	var overlay := _overlay_hold() and not use2
 	var blend_weight := smoothstep(0.0, 1.0, _blend) if _blend_time == SETTLE_TIME else _blend
-	for pair in active_pairs:
-		var s: int = pair[0]
-		var d: int = pair[1]
-		var src_skel := active_src
-		var src_index := s
-		var bone_name := _dst.get_bone_name(d)
-		if overlay and HOLD_BONES.has(bone_name) and _hold_pairs.has(d) and _hold_src:
-			src_skel = _hold_src
-			src_index = int(_hold_pairs[d])
-		var src_rest := _global_rest(src_skel, src_index)
-		var dst_rest := _global_rest(_dst, d)
-		var src_pose := src_skel.get_bone_global_pose(src_index)
-		# Both animation players use the same source rig. Release the left
-		# arm into the running clip as the support solver fades out.
-		if src_skel == _hold_src and is_pistol() and bone_name.ends_with("_l") and _tac > 0.0:
-			var stride := _src.get_bone_global_pose(s)
+	# Both animation players use the same source rig. Release the left
+	# arm into the running clip as the support solver fades out.
+	var lets_go := is_pistol() and _tac > 0.0
+	for row in _rows2 if use2 else _rows:
+		var d: int = row[1]
+		var held := overlay and int(row[8]) >= 0
+		var src_pose := _hold_src.get_bone_global_pose(row[8]) if held else active_src.get_bone_global_pose(row[0])
+		if held and lets_go and row[4]:
+			var stride := _src.get_bone_global_pose(row[0])
 			src_pose = src_pose.interpolate_with(stride, smoothstep(0.0, 1.0, _tac))
-		var delta := src_pose.basis.get_rotation_quaternion() * src_rest.basis.get_rotation_quaternion().inverse()
-		var want_global := Basis(delta) * dst_rest.basis
-		var parent := _dst.get_bone_parent(d)
-		var local_basis := want_global
+		var delta := src_pose.basis.get_rotation_quaternion() * (row[9] if held else row[5]) as Quaternion
+		var dst_rest: Transform3D = row[7]
+		var parent: int = row[2]
+		var local_basis := Basis(delta) * dst_rest.basis
 		if parent >= 0:
-			local_basis = _dst.get_bone_global_pose(parent).basis.inverse() * want_global
+			local_basis = _dst.get_bone_global_pose(parent).basis.inverse() * local_basis
 		var want_rot := local_basis.get_rotation_quaternion()
 		if _blend < 1.0 and _blend_rot.has(d):
 			want_rot = (_blend_rot[d] as Quaternion).slerp(want_rot, blend_weight)
 		_dst.set_bone_pose_rotation(d, want_rot)
 		_shown_rot[d] = want_rot
-		if bone_name == "pelvis":
-			var want_origin := dst_rest.origin + (src_pose.origin - src_rest.origin) * active_hip_scale
+		if row[3]:
+			var want_origin := dst_rest.origin + (src_pose.origin - (row[10] if held else row[6]) as Vector3) * active_hip_scale
 			var local_origin := want_origin
 			if parent >= 0:
 				local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
@@ -2349,30 +2372,67 @@ func _global_rest(skel: Skeleton3D, idx: int) -> Transform3D:
 # stays on the grip. Samples close to either hand are skipped because the hands are
 # supposed to touch the weapon there.
 var _weapon_samples := {}
+static var _sampled: Dictionary[String, PackedVector3Array] = {}  # By the meshes of a gun and where they sit on it: the same for everybody with that gun.
 
 func _samples_for(kind: String) -> PackedVector3Array:
 	if _weapon_samples.has(kind):
 		return _weapon_samples[kind]
-	var pts := PackedVector3Array()
-	var seen := {}
-	for mi in _rifle.find_children("*", "MeshInstance3D", true, false):
-		var mesh: Mesh = (mi as MeshInstance3D).mesh
-		if mesh == null or mi.name == &"LooseRound":
+	var parts: Array[Array] = []
+	var key := ""
+	for mi: MeshInstance3D in _rifle.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh == null or mi.name == &"LooseRound":
 			continue
 		# Take a magazine where it sits, even if this runs halfway through a reload.
 		var local: Transform3D = _rifle.global_transform.affine_inverse() * (mi.get_parent() as Node3D).global_transform
-		for s in mesh.get_surface_count():
-			var arr := mesh.surface_get_arrays(s)
-			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			for v in vs:
-				var p: Vector3 = local * v
-				var key := Vector3i(roundi(p.x / 0.025), roundi(p.y / 0.025), roundi(p.z / 0.025))
-				if seen.has(key):
-					continue
-				seen[key] = true
-				pts.append(p)
-	_weapon_samples[kind] = pts
-	return pts
+		parts.append([mi.mesh, local])
+		key += "%d %s %s %s|" % [mi.mesh.get_instance_id(), Vector3i((local.origin * 1000.0).round()), Vector3i((local.basis.x * 100.0).round()), Vector3i((local.basis.y * 100.0).round())]
+	if not _sampled.has(key):
+		var pts := PackedVector3Array()
+		var seen := {}
+		for part in parts:
+			var mesh: Mesh = part[0]
+			var local: Transform3D = part[1]
+			for s in mesh.get_surface_count():
+				var vs: PackedVector3Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+				for v in vs:
+					var p: Vector3 = local * v
+					var cell := Vector3i(roundi(p.x / 0.025), roundi(p.y / 0.025), roundi(p.z / 0.025))
+					if seen.has(cell):
+						continue
+					seen[cell] = true
+					pts.append(p)
+		if _sampled.size() > 80:
+			_sampled.clear()
+		_sampled[key] = pts
+	_weapon_samples[kind] = _sampled[key]
+	return _sampled[key]
+
+
+const CLUMP := 0.12
+var _weapon_clumps := {}
+
+## The same points in clumps, as [middle, how far the furthest is from it, points]. Most clumps are nowhere
+## near the body, and one look at each tells that for all of its points.
+func _clumps_for(kind: String) -> Array:
+	if _weapon_clumps.has(kind):
+		return _weapon_clumps[kind]
+	var cells: Dictionary[Vector3i, PackedVector3Array] = {}
+	for p in _samples_for(kind):
+		var key := Vector3i((p / CLUMP).floor())
+		if not cells.has(key):
+			cells[key] = PackedVector3Array()
+		cells[key].append(p)
+	var clumps := []
+	for points: PackedVector3Array in cells.values():
+		var box := AABB(points[0], Vector3.ZERO)
+		for p in points:
+			box = box.expand(p)
+		var wide := 0.0
+		for p in points:
+			wide = maxf(wide, box.get_center().distance_to(p))
+		clumps.append([box.get_center(), wide, points])
+	_weapon_clumps[kind] = clumps
+	return clumps
 
 
 func _bone_pos(name: String) -> Vector3:
@@ -2404,8 +2464,8 @@ func _body_capsules(up: Vector3) -> Array:
 func _resolve_weapon_collision(body: Node3D, up: Vector3) -> bool:
 	if _rifle == null or not _rifle.visible or _dst == null:
 		return false
-	var pts := _samples_for(_weapon)
-	if pts.is_empty():
+	var clumps := _clumps_for(_weapon)
+	if clumps.is_empty():
 		return false
 	var caps := _body_capsules(up)
 	var hand_r := _bone_pos("hand_r")
@@ -2415,25 +2475,37 @@ func _resolve_weapon_collision(body: Node3D, up: Vector3) -> bool:
 		var xf := _rifle.global_transform
 		var push := Vector3.ZERO
 		var deepest := 0.0
-		for p in pts:
-			var w: Vector3 = xf * p
-			if w.distance_to(hand_r) < 0.07 or w.distance_to(hand_l) < 0.07:
+		var scale_of := xf.basis.get_scale().abs()
+		var size := maxf(scale_of.x, maxf(scale_of.y, scale_of.z))
+		for clump: Array in clumps:
+			var middle: Vector3 = xf * (clump[0] as Vector3)
+			var wide: float = clump[1] * size + 0.0001
+			var close := []
+			for c: Array in caps:
+				var within: float = c[2] + wide
+				if middle.distance_squared_to(Geometry3D.get_closest_point_to_segment(middle, c[0], c[1])) < within * within:
+					close.append(c)
+			if close.is_empty():
 				continue
-			for c in caps:
-				var a: Vector3 = c[0]
-				var b: Vector3 = c[1]
-				var r: float = c[2]
-				var ab := b - a
-				var tt := clampf((w - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
-				var q := a + ab * tt
-				var d := w - q
-				var dist := d.length()
-				if dist < r:
-					var depth := r - dist
-					var n := d / dist if dist > 0.0001 else up
-					if depth > deepest:
-						deepest = depth
-						push = n * depth
+			for p: Vector3 in clump[2]:
+				var w: Vector3 = xf * p
+				if w.distance_to(hand_r) < 0.07 or w.distance_to(hand_l) < 0.07:
+					continue
+				for c: Array in close:
+					var a: Vector3 = c[0]
+					var b: Vector3 = c[1]
+					var r: float = c[2]
+					var ab := b - a
+					var tt := clampf((w - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+					var q := a + ab * tt
+					var d := w - q
+					var dist := d.length()
+					if dist < r:
+						var depth := r - dist
+						var n := d / dist if dist > 0.0001 else up
+						if depth > deepest:
+							deepest = depth
+							push = n * depth
 		if deepest < 0.003:
 			break
 		_rifle.global_position += push

@@ -110,6 +110,9 @@ func thing(what: Variant, on: Node3D, reach := REACH) -> void:
 
 ## A ball round a place in the scene.
 func place(what: Variant, at: Vector3, radius := SMALLEST, reach := REACH, on: Node3D = null) -> void:
+	# Most are far away, which takes less to tell than area() does.
+	if not _works or at.distance_to(_eye) > reach + radius * 1.74 + 1.8:
+		return
 	area(what, Transform3D(Basis.IDENTITY, at), AABB(Vector3.ONE * -radius, Vector3.ONE * radius * 2.0), reach, on)
 
 

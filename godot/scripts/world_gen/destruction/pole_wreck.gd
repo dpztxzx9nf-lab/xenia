@@ -74,7 +74,7 @@ func mend(i: int) -> bool:
 	line.mend_pole(i)
 	_shock.erase(i)
 	_clear_arc(i)
-	WorldSfx.play_3d("gunsmith_snap", line.to_global(line.poles[i]["at"]), -6.0, 28.0, 7.0)
+	WorldSfx.play_3d("ratchet", line.to_global(line.poles[i]["at"]), -6.0, 28.0, 7.0)
 	return true
 
 
@@ -119,7 +119,7 @@ func _on_pole_changed(i: int, state: int) -> void:
 		_spark(i, at)
 		WorldStimuli.crash(at, CRACK_NOISE, line)
 		WorldStimuli.sound(WorldStimuli.Kind.CRASH, at, SPARK_NOISE, line)
-		WorldSfx.play_3d("impact_steel", at, -1.5, 90.0, 14.0)
+		WorldSfx.play_3d("splinter", at, 0.0, 90.0, 14.0)
 	else:
 		_shock.erase(i)
 		_clear_arc(i)
@@ -201,7 +201,7 @@ func _shock_tick(delta: float) -> void:
 		var live: Vector3 = line.to_global((pole["at"] as Vector3) + fallen * 3.2 + Vector3.UP * 0.4)
 		if _player.global_position.distance_to(live) <= SHOCK_REACH and _player.has_method("take_damage"):
 			_player.take_damage(SHOCK_BITE)
-			WorldSfx.play_3d("impact_steel", live, -8.0, 22.0, 5.0)
+			WorldSfx.play_3d("zap", live, -5.0, 22.0, 5.0)
 
 
 func _ram(_delta: float) -> void:

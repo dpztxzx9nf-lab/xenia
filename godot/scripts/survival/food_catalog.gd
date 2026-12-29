@@ -1,12 +1,22 @@
 extends RefCounted
-## Cooked and foraged food of the open world: what each is called, how long its buff lasts,
-## and what it does while it lasts. Cooking turns found greens and berries into the longer meals.
+## Food and drink of the open world: what each is called, how far it fills, and for some a buff and
+## how long it lasts. Cooking turns what was found, hunted or grown into the better meals.
 
-const IDS: Array[String] = ["hearty_stew", "herbal_tea", "spiced_jerky", "fresh_berries", "greenhouse_greens"]
+## What is carried in the satchel. The first five were all there was once, and saves still name them.
+const IDS: Array[String] = [
+	"hearty_stew", "herbal_tea", "spiced_jerky", "fresh_berries", "greenhouse_greens",
+	"meat_potatoes", "vegetable_soup", "roast_corn", "baked_potato", "canned_food", "bottled_water", "canteen",
+	"potato", "corn", "tomato",
+]
+## Meat is carried by wildlife_manager.gd. It is eaten and cooked like all the rest.
+const MEAT := "cooked_meat"
+const RAW := "raw_meat"
+const ANY_MEAT := "meat"  # In a recipe: raw or cooked.
 
-## `seconds` is how long the buff stays. `burst` is the short pep of berries and greens.
+## `food` and `water` are how far one of them fills, of 100. `seconds` is how long the buff stays. `burst` is the short pep of berries and greens.
 const FOOD := {
 	"hearty_stew": {
+		"food": 60.0, "water": 20.0,
 		"label": "Hearty Stew",
 		"seconds": 180.0,
 		"max_hp": 25.0,
@@ -14,6 +24,7 @@ const FOOD := {
 		"tint": Color("E08A3C"),
 	},
 	"herbal_tea": {
+		"food": 0.0, "water": 45.0,
 		"label": "Herbal Tea",
 		"seconds": 180.0,
 		"chill_resist": 0.82,
@@ -21,6 +32,7 @@ const FOOD := {
 		"tint": Color("8FCB7A"),
 	},
 	"spiced_jerky": {
+		"food": 35.0, "water": 0.0,
 		"label": "Spiced Jerky",
 		"seconds": 180.0,
 		"sprint_drain": 0.62,
@@ -28,6 +40,7 @@ const FOOD := {
 		"tint": Color("C45A3A"),
 	},
 	"fresh_berries": {
+		"food": 10.0, "water": 8.0,
 		"label": "Fresh Berries",
 		"seconds": 12.0,
 		"burst": 8.0,
@@ -36,6 +49,7 @@ const FOOD := {
 		"tint": Color("D24B6A"),
 	},
 	"greenhouse_greens": {
+		"food": 10.0, "water": 5.0,
 		"label": "Fresh Greens",
 		"seconds": 12.0,
 		"burst": 8.0,
@@ -43,12 +57,31 @@ const FOOD := {
 		"move_pep": 1.12,
 		"tint": Color("6FBF62"),
 	},
+	"meat_potatoes": {"label": "Meat and Potatoes", "food": 85.0, "water": 5.0, "tint": Color("D98B4A")},
+	"vegetable_soup": {"label": "Vegetable Soup", "food": 45.0, "water": 40.0, "tint": Color("E0673C")},
+	"roast_corn": {"label": "Roast Corn", "food": 30.0, "water": 0.0, "tint": Color("F0C94B")},
+	"baked_potato": {"label": "Baked Potato", "food": 30.0, "water": 0.0, "tint": Color("D9B26A")},
+	"canned_food": {"label": "Canned Beans", "food": 40.0, "water": 5.0, "tint": Color("C9A06A")},
+	"bottled_water": {"label": "Bottled Water", "food": 0.0, "water": 50.0, "tint": Color("8CCBEA")},
+	"canteen": {"label": "Water", "food": 0.0, "water": 25.0, "most": 5, "tint": Color("8CCBEA")},
+	"potato": {"label": "Potato", "food": 8.0, "water": 2.0, "tint": Color("CFA25C")},
+	"corn": {"label": "Corn", "food": 12.0, "water": 2.0, "tint": Color("F0C94B")},
+	"tomato": {"label": "Tomato", "food": 10.0, "water": 10.0, "tint": Color("E2503F")},
+	"cooked_meat": {"label": "Cooked Meat", "food": 45.0, "water": 0.0, "tint": Color("E2705A")},
 }
+## Raw meat is only for dogs.
+const RAW_FEEDS := 40.0
+## A drink from the canteen, or from the water of a base, fills by this much.
+const DRINK := 25.0
 
 ## Campfire recipes, best first: what each spends of the raw food in the satchel. Jerky takes
 ## days to dry, so that is only ever found.
 const RECIPES := {
+	"meat_potatoes": {"meat": 1, "potato": 1},
 	"hearty_stew": {"fresh_berries": 1, "greenhouse_greens": 1},
+	"vegetable_soup": {"potato": 1, "tomato": 1},
+	"roast_corn": {"corn": 1},
+	"baked_potato": {"potato": 1},
 	"herbal_tea": {"greenhouse_greens": 1},
 }
 
@@ -64,7 +97,20 @@ static func tint(id: String) -> Color:
 
 
 static func seconds(id: String) -> float:
-	return float(FOOD[id]["seconds"]) if FOOD.has(id) else 0.0
+	return float(FOOD[id].get("seconds", 0.0)) if FOOD.has(id) else 0.0
+
+
+## How far one of them fills, as food and then water.
+static func fills(id: String) -> Vector2:
+	return Vector2(FOOD[id]["food"], FOOD[id]["water"]) if FOOD.has(id) else Vector2.ZERO
+
+
+static func is_drink(id: String) -> bool:
+	return fills(id).y > fills(id).x
+
+
+static func most(id: String) -> int:
+	return int(FOOD[id].get("most", MOST)) if FOOD.has(id) else 0
 
 
 static func is_food(id: String) -> bool:

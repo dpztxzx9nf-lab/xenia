@@ -83,8 +83,8 @@ func _ready() -> void:
 
 
 func _check_words() -> void:
-	ok("only real parts are parts", Catalog.is_part("w0") and Catalog.is_part("w27") and Catalog.is_part("b7") and not Catalog.is_part("w28") and Catalog.is_part("b11") and not Catalog.is_part("b12") and not Catalog.is_part("w-1") and not Catalog.is_part("w01") and not Catalog.is_part("x1") and not Catalog.is_part(3))
-	var row := Rules.clean({"uid": "0123456789abcdef", "at": [0, 0, 0], "yaw": 0.0, "wear": {"w3": 100, "w5": 250, "b2": 12.0, "b12": 50, "w6": 0, "w7": "x"}})
+	ok("only real parts are parts", Catalog.is_part("w0") and Catalog.is_part("w27") and Catalog.is_part("b7") and not Catalog.is_part("w28") and Catalog.is_part("b15") and not Catalog.is_part("b16") and not Catalog.is_part("w-1") and not Catalog.is_part("w01") and not Catalog.is_part("x1") and not Catalog.is_part(3))
+	var row := Rules.clean({"uid": "0123456789abcdef", "at": [0, 0, 0], "yaw": 0.0, "wear": {"w3": 100, "w5": 250, "b2": 12.0, "b16": 50, "w6": 0, "w7": "x"}})
 	ok("wear from another game is checked", row["wear"] == {"w3": 100, "w5": 100, "b2": 12}, row.get("wear"))
 
 

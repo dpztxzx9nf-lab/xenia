@@ -157,7 +157,7 @@ func click() -> void:
 
 
 func latch() -> void:
-	WorldSfx.play_3d("gunsmith_snap", global_position, -10.0, 20.0)
+	WorldSfx.play_3d("latch", global_position, -8.0, 20.0)
 
 
 func crash(speed: float) -> void:

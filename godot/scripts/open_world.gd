@@ -194,6 +194,7 @@ var forts: Fortifications
 var field_kit: FieldKit
 var radio: RadioSystem
 var survival: SurvivalKit
+var water_spots: Node3D
 var dropped_kits: DroppedKits
 var acoustics: AcousticsManager
 var callouts: TacticalCallouts
@@ -212,6 +213,7 @@ var skill_trees: SkillTrees
 var skill_panel: SkillPanel
 var salvage_eye: SalvageEye
 var player_bases: Node3D
+var wildlife: Node3D
 var holdouts: Node3D
 var matches: Node3D
 var fights: Node
@@ -269,7 +271,6 @@ func _ready() -> void:
 	player.camera_rig.yaw = _arrival_yaw()
 	player.look_yaw = player.camera_rig.yaw
 	_build_prompt()
-	player._audio.ready_world()
 	var ambience := Ambience.new()
 	ambience.setup(zone, player)
 	add_child(ambience)
@@ -501,6 +502,9 @@ func _furnish() -> void:
 	survival = SurvivalKit.new()
 	survival.setup(self, player, zone)
 	add_child(survival)
+	water_spots = preload("res://scripts/survival/water_spots.gd").new()
+	water_spots.setup(self, player, zone)
+	add_child(water_spots)
 	dropped_kits = DroppedKits.boot(self, zone, player)
 	add_child(dropped_kits)
 	stealth = StealthKit.install(self, zone, player)
@@ -551,7 +555,8 @@ func _furnish() -> void:
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
-	add_child(preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player))
+	wildlife = preload("res://scripts/wildlife/wildlife_manager.gd").boot(self, zone, player)
+	add_child(wildlife)
 	add_child(preload("res://scripts/black_market/black_market.gd").boot(self, zone, player))
 	holdouts = preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd").boot(self, zone, player)
 	add_child(holdouts)
@@ -1423,6 +1428,9 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 		"ow_claim":
 			if is_keeper and remotes.has(from) and remotes[from].got_state:
 				_handle_claim(from, zone.to_local(remotes[from].global_position), not remotes[from].is_down())
+		"ow_dogs":
+			if wildlife and not Net.using_dedicated:
+				wildlife.guests.accept(from, data)
 		"ow_pod":
 			if tunnel_transit:
 				tunnel_transit.hear(from, data)
@@ -2267,7 +2275,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, matches.asks, raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2773,6 +2781,9 @@ func _on_dedicated_event(data: Dictionary) -> void:
 		"ow_emote":
 			if player_emotes:
 				player_emotes.accept(data)
+		"ow_dogs":
+			if wildlife:
+				wildlife.guests.accept(int(data.get("id", 0)), data)
 		"ow_radio":
 			if radio:
 				radio.accept(data)
@@ -2957,7 +2968,7 @@ func _on_buggy_bumped(body: Node3D, speed: float, vehicle: String) -> void:
 	buggies[vehicle].feel_body(speed)
 	body.show_hit(Zombie.Zone.BLAST if blow["heavy"] else Zombie.Zone.BODY)
 	WorldSfx.play_impact("flesh", body.global_position)
-	WorldSfx.play_3d("impact_steel", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
+	WorldSfx.play_3d("heavy_thud", body.global_position, -4.0 if blow["heavy"] else -10.0, 48.0, 8.0)
 	if player and _riding():
 		player._mark_hit(Zombie.Zone.BODY, float(blow["damage"]), body.global_position + Vector3.UP * 1.2, body)
 	if Net.using_dedicated:

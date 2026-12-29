@@ -273,6 +273,7 @@ func _check_dog() -> void:
 	var dog: Dog = found[0]
 	w.raw_meat = 1
 	await both(3)
+	await look_for("Feed the Stray")
 	ok("food offers a calm feed prompt", "Feed the Stray" in w.offered(), w.offered())
 	await press()
 	ok("feeding it tames a companion", w.companion == dog and dog.order == Dog.Order.FOLLOW, dog.order)
@@ -280,6 +281,7 @@ func _check_dog() -> void:
 	live(4.0)
 	ok("it follows at a heel", dog.position.distance_to(w.here) < 8.0, dog.position.distance_to(w.here))
 	await stand_at(dog.position + Vector3(1.3, 0, 0), dog.position)
+	await look_for(dog.dog_name)
 	ok("looked at, it can be told to stay", "%s: Stay" % dog.dog_name in w.offered(), w.offered())
 	await press()
 	ok("a tap makes it stay", dog.order == Dog.Order.STAY, dog.order)
@@ -288,6 +290,7 @@ func _check_dog() -> void:
 	live(3.0)
 	ok("and it waits where it was left", dog.position.distance_to(left_at) < 0.6, dog.position.distance_to(left_at))
 	await stand_at(dog.position + Vector3(1.3, 0, 0), dog.position)
+	await look_for(dog.dog_name)
 	await press()
 	ok("another tap brings it along", dog.order == Dog.Order.FOLLOW, dog.order)
 	night()

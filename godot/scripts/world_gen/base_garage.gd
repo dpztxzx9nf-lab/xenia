@@ -13,6 +13,7 @@ const Hud := preload("res://scripts/world_gen/base_garage_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 
+const TURN := 1.3  # Seconds from one pull on a wrench to the next.
 const BAY_REACH := 4.6
 const LIFTS_EVERY := 0.2
 const HELI_REACH := 5.4
@@ -277,6 +278,7 @@ func buy_upgrade(i: int, kind: String) -> bool:
 	if not _spend(price):
 		return false
 	fit[kind] = true
+	WorldSfx.play_3d("weld", craft.global_position + Vector3.UP * 0.6, -4.0, 40.0, 8.0)
 	_fits[id] = fit
 	apply_to(craft, id)
 	_keep()
@@ -402,7 +404,10 @@ func _tick_job(delta: float) -> void:
 	if not is_instance_valid(craft) or vehicle_on_bay(int(_job["base"])) != craft:
 		_job = {}
 		return
+	var before := ceili(float(_job["left"]) / TURN)
 	_job["left"] = float(_job["left"]) - delta
+	if ceili(float(_job["left"]) / TURN) != before:
+		WorldSfx.play_3d("wrench", craft.global_position + Vector3.UP * 0.6, -4.0, 30.0, 6.0)
 	if float(_job["left"]) <= 0.0:
 		_finish_service(craft)
 		_job = {}
@@ -411,6 +416,7 @@ func _tick_job(delta: float) -> void:
 func _finish_service(craft: Node3D) -> void:
 	if craft == null or not is_instance_valid(craft):
 		return
+	WorldSfx.play_3d("repair", craft.global_position + Vector3.UP * 0.6, -4.0, 34.0, 7.0)
 	craft.fuel = _fuel_cap(craft)
 	craft.health = _health_cap(craft)
 	if craft.get("engine") != null and craft.fuel > 0.0:

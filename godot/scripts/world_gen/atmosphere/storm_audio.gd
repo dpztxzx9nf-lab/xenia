@@ -15,7 +15,6 @@ var _region: RegionalWeather
 var _rain: AudioStreamPlayer
 var _claps: Array[AudioStreamPlayer] = []
 var _next := 0
-var _task := -1
 
 
 func _init(climate: WorldWeather, region: RegionalWeather) -> void:
@@ -28,22 +27,10 @@ func _ready() -> void:
 	set_process(not WorldSfx.silent)
 	if WorldSfx.silent:
 		return
-	if not Sounds.ready():
-		_task = WorkerThreadPool.add_task(Sounds.make_all, false, "Storm sounds")
 	_rain = _voice("Rain", &"Ambient")
 	for i in 2:
 		_claps.append(_voice("Thunder%d" % i, WorldSfx.effects_bus()))
 	_climate.thunder.connect(_on_thunder)
-
-
-func _exit_tree() -> void:
-	_finish()
-
-
-func _finish() -> void:
-	if _task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
 
 
 func _voice(title: String, bus: StringName) -> AudioStreamPlayer:
@@ -55,10 +42,6 @@ func _voice(title: String, bus: StringName) -> AudioStreamPlayer:
 
 
 func _process(_delta: float) -> void:
-	if _task >= 0:
-		if not WorkerThreadPool.is_task_completed(_task):
-			return
-		_finish()
 	var falls := _climate.rain_intensity * _region.open
 	if falls < 0.02:
 		if _rain.playing:
@@ -71,8 +54,6 @@ func _process(_delta: float) -> void:
 
 
 func _on_thunder(distance: float) -> void:
-	if _task >= 0:
-		return
 	var far := smoothstep(WorldWeather.NEAREST, WorldWeather.FURTHEST, distance)
 	_next = (_next + 1) % _claps.size()
 	var voice := _claps[_next]

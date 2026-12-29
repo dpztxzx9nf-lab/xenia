@@ -9,7 +9,7 @@ extends RefCounted
 
 const LimbSet := preload("res://scripts/zombie_limb_set.gd")
 const Melee := preload("res://scripts/melee.gd")
-const Maker := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const GORE := preload("res://shaders/zombie_gore.gdshader")
 const RAGS := preload("res://shaders/zombie_rags.gdshader")
@@ -51,17 +51,11 @@ const TRAIL_FOR := 14.0
 const SEEN_WITHIN := 45.0  # Blood further from the camera than this is not worth drawing.
 
 const CUES := {
-	# A crack, then a wet tear.
-	"limb_off": {"long": 0.55, "db": -1.5, "reach": 40.0,
-		"tones": [[0.0, 176.0, 58.0, 24.0, 0.9, 0.0], [0.002, 620.0, 240.0, 60.0, 0.32, 0.0], [0.03, 96.0, 44.0, 14.0, 0.6, 0.004]],
-		"noises": [[0.0, 95.0, 1.2, 0.16, 0.0], [0.016, 60.0, 0.9, 0.40, 0.0], [0.045, 22.0, 0.75, 0.70, 0.012], [0.10, 15.0, 0.40, 0.55, 0.03]]},
-	"limb_lands": {"long": 0.26, "db": -9.0, "reach": 18.0,
-		"tones": [[0.0, 120.0, 60.0, 30.0, 0.7, 0.001]],
-		"noises": [[0.0, 48.0, 0.8, 0.72, 0.0], [0.02, 36.0, 0.35, 0.5, 0.004]]},
+	"limb_off": {"db": -2.0, "reach": 40.0},
+	"limb_lands": {"db": -8.0, "reach": 18.0},
 }
 
 static var _sets := {}
-static var _sounds := {}
 static var _paint: ShaderMaterial
 static var _rags := {}
 static var _loose: Array[RigidBody3D] = []  # Severed pieces lying about, oldest first.
@@ -420,6 +414,4 @@ func _set_mouth(stump: BoneAttachment3D, cut: int) -> Array[Vector3]:
 static func play(cue: String, at: Vector3) -> void:
 	if WorldSfx.silent:
 		return
-	if not _sounds.has(cue):
-		_sounds[cue] = Maker._make(CUES[cue])
-	WorldSfx.play_made(_sounds[cue], at, CUES[cue]["db"], CUES[cue]["reach"], 7.0)
+	WorldSfx.play_made(Box.take(cue), at, CUES[cue]["db"], CUES[cue]["reach"], 7.0)

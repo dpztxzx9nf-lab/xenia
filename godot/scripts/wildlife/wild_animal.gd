@@ -19,7 +19,7 @@ const CARCASS_TIME := 240.0
 
 ## The wildlife manager.
 var life: Node3D
-var rig := Rig.new()
+var rig := _make_rig()
 var coat := ""
 var health := 2.0
 var full_health := 2.0
@@ -34,6 +34,12 @@ var agile := 3.5
 var dressed := false
 ## Metres from the player, seen a few times a second.
 var away := INF
+
+## A dog has it in its mouth, or has laid it at its person's feet.
+var held_by: Node3D
+var brought := false
+## How often it has sprung clear when a zombie swings back at it.
+var dodges := 0.45
 
 var _acceleration := 9.0
 var _floor_at := Vector2.INF  # Where the floor was last asked for,
@@ -57,10 +63,19 @@ func setup(manager: Node3D, kind: String, at: Vector3, yaw: float) -> void:
 
 func _ready() -> void:
 	add_child(rig)
-	rig.setup(coat)
+	rig.setup(_looks())
 	rig.shown.visibility_range_end = SEEN_FROM
 	away = position.distance_to(life.here)  # So that the first floor asked for can be indoors.
 	_settle(true)
+
+
+func _make_rig() -> Rig:
+	return Rig.new()
+
+
+## What the rig is told to draw.
+func _looks() -> String:
+	return coat
 
 
 func forward() -> Vector3:
@@ -275,7 +290,8 @@ func die() -> void:
 
 func _lie(delta: float) -> void:
 	_gone_for += delta
-	_settle(false, delta)
+	if not is_instance_valid(held_by):
+		_settle(false, delta)
 	if away < SEEN_FROM and _gone_for < 4.0:
 		rig.pose(delta)
 	elif away > 60.0 and _gone_for > CARCASS_TIME or dressed and _gone_for > 1.5:
@@ -306,7 +322,7 @@ func _tick_blow(delta: float) -> void:
 	if _blow_left >= 0.0:
 		return
 	# Often enough it has sprung clear by then.
-	if is_instance_valid(_blow_by) and _blow_by.get("dead") != true and _blow_by.global_position.distance_to(global_position) < 2.3 and life.dice.randf() < 0.55:
+	if is_instance_valid(_blow_by) and _blow_by.get("dead") != true and _blow_by.global_position.distance_to(global_position) < 2.3 and life.dice.randf() > dodges:
 		mauled(float(Zombie.DAMAGE[_blow_by.kind]), _blow_by.global_position)
 
 

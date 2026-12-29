@@ -17,7 +17,6 @@ func _ready() -> void:
 	hud = LootHud.new()
 	hud.name = "ClanStashHud"
 	add_child(hud)
-	_latch = _make_latch()
 	if not WorldSfx.silent:
 		var voice := AudioStreamPlayer3D.new()
 		voice.bus = WorldSfx.effects_bus()

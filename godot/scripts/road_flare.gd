@@ -3,6 +3,7 @@ extends Node3D
 ## A road flare: thrown, bounces, comes to rest and burns red for twenty seconds. Zombies come
 ## to look at it. Only a few burn at once; one more puts the oldest to use again.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Fire := preload("res://scripts/fire_glow.gd")
 
 const BURN := 20.0
@@ -93,7 +94,7 @@ static func warm() -> void:
 	if _mesh == null:
 		_mesh = _sculpt()
 		_soft = _soft_disc()
-		_hiss = _make_hiss()
+		_hiss = Box.loop("flare_loop")
 
 
 static func let_go() -> void:
@@ -256,7 +257,7 @@ func _under_ground(spot: Vector3) -> bool:
 func _bounce(normal: Vector3) -> void:
 	var into := _velocity.project(normal)
 	if into.length() > 1.6:
-		WorldSfx.play_3d("impact_steel", global_position, -20.0, 30.0)
+		WorldSfx.play_3d("can", global_position, -14.0, 30.0)
 	_velocity = (_velocity - into) * 0.62 - into * 0.34
 	if _velocity.length() < REST_SPEED and normal.dot(_up) > 0.5:
 		_lie_down(normal)
@@ -451,35 +452,3 @@ static func _turn(into: SurfaceTool, band: Array, sides: int) -> void:
 		for corner in corners:
 			into.set_normal(corner[0])
 			into.add_vertex(corner[1])
-
-
-## A second of soft, uneven hiss that loops without a seam.
-static func _make_hiss() -> AudioStreamWAV:
-	var mix := 22050
-	var count := mix
-	var lap := 1800
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 41
-	var raw := PackedFloat32Array()
-	raw.resize(count + lap)
-	var low := 0.0
-	var soft := 0.0
-	for i in raw.size():
-		var noise := dice.randf_range(-1.0, 1.0)
-		low += (noise - low) * 0.18
-		soft += (noise - low - soft) * 0.62
-		raw[i] = soft * (0.40 + 0.10 * sin(i * TAU * 7.0 / count)) + (dice.randf_range(-0.5, 0.5) if dice.randf() < 0.0012 else 0.0)
-	var data := PackedByteArray()
-	data.resize(count * 2)
-	for i in count:
-		var value := raw[i]
-		if i < lap:
-			value = lerpf(raw[count + i], raw[i], float(i) / lap)
-		data.encode_s16(i * 2, int(clampf(value, -1.0, 1.0) * 32767.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = mix
-	wav.data = data
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = count
-	return wav

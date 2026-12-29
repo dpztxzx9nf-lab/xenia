@@ -11,6 +11,8 @@ extends Node3D
 
 enum Phase { IDLE, FLYING, PULLING }
 
+const Box := preload("res://scripts/audio/sound_box.gd")
+const SOUNDS := {"launch": "grapple_launch", "bite": "grapple_bite", "deny": "click", "release": "grapple_release"}
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
 const CAMERA_LAYER := 1 << 7  # Only the camera stops at it.
@@ -41,7 +43,6 @@ const DROP_IDLE := 3.4  # A drop with no input stays a settle, not a catapult.
 const DROP_MOVE := 6.4  # Holding a direction carries a run off the cable.
 const DROP_SPRINT := 7.8
 const LOOK_EVERY := 0.08
-const RATE := 22050
 const STEEL := Color("8b97a3")
 const DARK := Color("343b45")
 const INK := Color("FFF4D6")
@@ -83,7 +84,6 @@ var _pill := Control.new()
 var _mark := Control.new()
 var _group: Control
 var _drawn := ""
-static var _waves: Dictionary = {}
 
 
 func setup(who: CharacterBody3D) -> void:
@@ -97,14 +97,13 @@ func _ready() -> void:
 	_build_hud()
 	if WorldSfx.silent:
 		return
-	if _waves.is_empty():
-		for kind: String in ["launch", "bite", "motor", "deny", "release"]:
-			_waves[kind] = make_wave(kind)
+	for kind: String in SOUNDS:
+		Box.takes(SOUNDS[kind])
 	_voice = _speaker(self, -5.0)
 	_motor = _speaker(self, -9.0)
-	_motor.stream = _waves["motor"]
+	_motor.stream = Box.loop("grapple_loop")
 	_bite = _speaker(_hook, -3.0)
-	_bite.stream = _waves["bite"]
+	_bite.stream = Box.take("grapple_bite")
 
 
 func _speaker(on: Node3D, db: float) -> AudioStreamPlayer3D:
@@ -388,6 +387,7 @@ func _fly(delta: float) -> void:
 	if _flown < _hand().distance_to(anchor()):
 		return
 	if _held == 0.0 and _bite:
+		_bite.stream = Box.take("grapple_bite")
 		_bite.play()
 	_held += delta
 	# A vault under way is finished first.
@@ -752,62 +752,6 @@ func _draw_mark() -> void:
 func _say(kind: String) -> void:
 	if _voice == null:
 		return
-	_voice.stream = _waves[kind]
+	_voice.stream = Box.take(SOUNDS[kind])
 	_voice.pitch_scale = randf_range(0.96, 1.04)
 	_voice.play()
-
-
-## launch: a spring and a breath of gas. bite: steel on stone. motor: a second of geared winch
-## that joins its own beginning. deny: a dry catch. release: the pawl dropping out.
-static func make_wave(kind: String) -> AudioStreamWAV:
-	var seconds: float = {"launch": 0.42, "bite": 0.36, "motor": 1.0, "deny": 0.09, "release": 0.16}[kind]
-	var count := int(RATE * seconds)
-	var loops := kind == "motor"
-	var blend := RATE / 10 if loops else 0
-	var dice := RandomNumberGenerator.new()
-	dice.seed = 41 + kind.length()
-	var wave := PackedFloat32Array()
-	wave.resize(count + blend)
-	var soft := 0.0
-	for i in count + blend:
-		var t := float(i) / RATE
-		var hiss := dice.randf_range(-1.0, 1.0)
-		soft = lerpf(hiss, soft, 0.6)
-		var value := 0.0
-		var level := 0.62 if kind in ["launch", "bite"] else 1.0
-		match kind:
-			"launch":
-				value = sin(TAU * (150.0 * t - 130.0 * t * t)) * 0.75 * exp(-t * 26.0) + hiss * 0.5 * exp(-t * 90.0)
-				value += soft * 0.42 * exp(-t * 8.0) * smoothstep(0.0, 0.02, t)
-				value += sin(TAU * 1850.0 * t) * 0.10 * exp(-t * 30.0)
-			"bite":
-				value = hiss * 0.7 * exp(-t * 120.0) + sin(TAU * 170.0 * t) * 0.4 * exp(-t * 40.0)
-				for ring: Array in [[1310.0, 0.26, 15.0], [2270.0, 0.18, 21.0], [3480.0, 0.10, 30.0]]:
-					value += sin(TAU * ring[0] * t) * ring[1] * exp(-t * ring[2])
-			"motor":
-				# Whole turns in each second, so the tones meet at the seam by themselves.
-				var tooth := pow(0.5 + 0.5 * sin(TAU * 34.0 * t), 6.0)
-				value = sin(TAU * 118.0 * t) * 0.20 + sin(TAU * 236.0 * t + sin(TAU * 34.0 * t) * 0.8) * 0.13
-				value += sin(TAU * 944.0 * t) * 0.05 + soft * (0.07 + 0.34 * tooth)
-			"deny":
-				value = (hiss * 0.4 + sin(TAU * 820.0 * t) * 0.4) * exp(-t * 95.0)
-			"release":
-				value = (hiss * 0.45 + sin(TAU * 1240.0 * t) * 0.3) * exp(-t * 80.0)
-				if t > 0.05:
-					value += (hiss * 0.3 + sin(TAU * 540.0 * t) * 0.35) * exp(-(t - 0.05) * 60.0)
-		wave[i] = value * level
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	for i in count:
-		var sample := wave[i]
-		if i < blend:
-			sample = lerpf(wave[count + i], sample, float(i) / blend)
-		bytes.encode_s16(i * 2, int(clampf(sample, -1.0, 1.0) * 30000.0))
-	var made := AudioStreamWAV.new()
-	made.format = AudioStreamWAV.FORMAT_16_BITS
-	made.mix_rate = RATE
-	if loops:
-		made.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		made.loop_end = count
-	made.data = bytes
-	return made

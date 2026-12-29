@@ -173,6 +173,7 @@ static func _well(b: PoiBuilder, x: float, z: float) -> void:
 	b.pipe(Vector3(-1.25, 1.75, 0), Vector3(1.25, 1.75, 0), 0.1, P.TIMBER, 8)
 	b.bar(Vector3(0.2, 1.7, 0), Vector3(0.2, 1.1, 0), 0.03, 0.03, BONE)
 	b.drum(Vector3(0.2, 0.84, 0), 0.17, 0.3, P.TIMBER_LIGHT, 10, false)
+	b.tap(Vector3(0.1, 0.85, 0), 0.6)
 	b.push(0, 2.4, 0)
 	Parts.gable(b, 2.9, 2.0, 0.7, P.SHAKE, DRIFT, DRIFT, 0.2)
 	b.pop()

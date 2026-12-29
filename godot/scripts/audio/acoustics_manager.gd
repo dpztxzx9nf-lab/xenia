@@ -29,8 +29,9 @@ const ZONE_NAMES := ["outdoor", "indoor", "underground"]
 
 ## Reverb wetness, room size, Ambient low-pass cutoff, damping and early-reflection
 ## predelay for each zone. Outdoor stays dry so highway shots crack; tunnels bloom.
-const WET := [0.0, 0.16, 0.30]
-const ROOM := [0.18, 0.50, 0.84]
+## What rings is a range, from a closet to a hall and from a drain pipe to a station.
+const WET := [Vector2.ZERO, Vector2(0.11, 0.19), Vector2(0.27, 0.34)]
+const ROOM := [Vector2(0.18, 0.18), Vector2(0.34, 0.66), Vector2(0.70, 0.92)]
 const CUTOFF := [20500.0, 2400.0, 980.0]
 const DAMP := [0.2, 0.42, 0.62]
 const PREDELAY := [8.0, 18.0, 32.0]
@@ -39,6 +40,9 @@ const SPREAD := [0.35, 0.62, 0.88]
 var world: Node
 var player: Node3D
 var frame_of: Callable
+
+## What the last look found, for gunshots to ask about.
+static var heard := Zone.OUTDOOR
 
 var zone := Zone.OUTDOOR
 var wet := 0.0
@@ -49,6 +53,7 @@ var predelay := 8.0
 var roofed := false
 var walls := 0
 var buried := false
+var breadth := 0.5  # Of the space, from a closet to a hall.
 
 ## Checks can pin a zone without a live camera or physics world.
 var forced_zone := -1
@@ -75,6 +80,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	heard = Zone.OUTDOOR
 	_restore_effects()
 
 
@@ -107,6 +113,8 @@ func classify_at(eye: Vector3) -> int:
 	if _in_bunker(eye) or _in_tunnel(eye) or _in_drain(eye) or TransitSites.inside(_site_spot(eye)) >= 0:
 		buried = true
 		roofed = true
+		if _space():
+			walls = _wall_hits(_space(), eye)
 		return Zone.UNDERGROUND
 	var space := _space()
 	if space == null:
@@ -125,6 +133,11 @@ func classify_at(eye: Vector3) -> int:
 	if roofed and walls >= 1 and _in_interior_hint(eye):
 		return Zone.INDOOR
 	return Zone.OUTDOOR
+
+
+## The kind of echo a shot has where the player is.
+static func echo() -> String:
+	return ["open_", "room_", "under_"][heard]
 
 
 func zone_name() -> String:
@@ -147,8 +160,8 @@ func snapshot() -> Dictionary:
 
 ## Jump the eased mix to the current zone. Checks use this after a sample.
 func settle() -> void:
-	wet = float(WET[zone])
-	room = float(ROOM[zone])
+	wet = _in(WET)
+	room = _in(ROOM)
 	cutoff = float(CUTOFF[zone])
 	damp = float(DAMP[zone])
 	predelay = float(PREDELAY[zone])
@@ -157,16 +170,22 @@ func settle() -> void:
 
 func _set_zone(next: int) -> void:
 	zone = clampi(next, Zone.OUTDOOR, Zone.UNDERGROUND)
+	heard = zone
 
 
 func _ease(delta: float) -> void:
 	var blend := 1.0 - exp(-EASE * delta)
-	wet = lerpf(wet, float(WET[zone]), blend)
-	room = lerpf(room, float(ROOM[zone]), blend)
+	wet = lerpf(wet, _in(WET), blend)
+	room = lerpf(room, _in(ROOM), blend)
 	cutoff = lerpf(cutoff, float(CUTOFF[zone]), blend)
 	damp = lerpf(damp, float(DAMP[zone]), blend)
 	predelay = lerpf(predelay, float(PREDELAY[zone]), blend)
 	_apply_now()
+
+
+func _in(ranges: Array) -> float:
+	var ends: Vector2 = ranges[zone]
+	return lerpf(ends.x, ends.y, breadth)
 
 
 func _apply_now() -> void:
@@ -290,9 +309,13 @@ func _wall_hits(space: PhysicsDirectSpaceState3D, eye: Vector3) -> int:
 	if player and is_instance_valid(player):
 		origin.y = player.global_position.y + WALL_HEIGHT
 	var hits := 0
+	var across := 0.0
 	for dir in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
-		if not _ray(space, origin, origin + dir * WALL_REACH).is_empty():
+		var wall := _ray(space, origin, origin + dir * WALL_REACH)
+		across += origin.distance_to(wall["position"]) if not wall.is_empty() else WALL_REACH
+		if not wall.is_empty():
 			hits += 1
+	breadth = smoothstep(1.4, 6.5, across / 4.0)
 	return hits
 
 

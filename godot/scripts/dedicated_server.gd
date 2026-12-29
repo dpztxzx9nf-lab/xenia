@@ -33,6 +33,7 @@ const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaul
 const TunnelTransit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const RadioStations := preload("res://scripts/radio/radio_stations.gd")
 const SharedDesk := preload("res://scripts/coop/shared_desk.gd")
+const DogNet := preload("res://scripts/wildlife/dog_net.gd")
 
 const PROTOCOL := 1
 const MAX_ACTIVE := 34
@@ -891,6 +892,8 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			_accept_mark(rec, data)
 		"ow_emote":
 			_accept_emote(rec, data)
+		"ow_dogs":
+			_accept_dogs(from, rec, data)
 		"ow_radio":
 			_accept_radio(rec, data)
 		"ow_callout":
@@ -1241,6 +1244,16 @@ func _accept_emote(rec: Dictionary, data: Dictionary) -> void:
 	if packet.is_empty():
 		return
 	_link.broadcast(packet, true)
+
+
+## A player's dogs, for those who are near enough to see them.
+func _accept_dogs(from: ENetPacketPeer, rec: Dictionary, data: Dictionary) -> void:
+	var packet := DogNet.server_accept(rec, data, Time.get_ticks_msec())
+	if packet.is_empty():
+		return
+	for other: Dictionary in _by_id.values():
+		if other["peer"] != from and other["body"].global_position.distance_to(rec["body"].global_position) < DogNet.SEEN_FROM:
+			_link.send_to(other["peer"], packet, false)
 
 
 func _accept_radio(rec: Dictionary, data: Dictionary) -> void:

@@ -8,6 +8,7 @@ const HOLD := 2.2
 const FADE := 0.5
 const AMBER := Color("FFC23D")
 const RED := Color("FF6A55")
+const GREEN := Color("9BE096")
 
 ## In world metres.
 var target := Vector3.ZERO

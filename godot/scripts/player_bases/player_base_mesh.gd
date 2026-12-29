@@ -10,6 +10,8 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
 const Part := preload("res://scripts/player_bases/base_part.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
+const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
+const Plants := preload("res://scripts/player_bases/player_base_plants.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
@@ -42,6 +44,7 @@ static var _kept: Dictionary[String, Dictionary] = {}
 static var solids_only := false
 static var _lit: StandardMaterial3D
 static var _earth: StandardMaterial3D
+static var _pane: StandardMaterial3D
 
 
 ## Let go of the meshes and paints, so nothing outlives the renderer at exit.
@@ -49,6 +52,7 @@ static func clear() -> void:
 	_kept.clear()
 	_lit = null
 	_earth = null
+	_pane = null
 
 
 # Making and keeping
@@ -108,6 +112,14 @@ static func joined(root: Node3D, parts: Array[MeshInstance3D]) -> ArrayMesh:
 
 
 static func _coat(batch: String) -> Material:
+	if batch == "glass":
+		if _pane == null:
+			_pane = Kit.painted()
+			_pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_pane.cull_mode = BaseMaterial3D.CULL_DISABLED
+			_pane.roughness = 0.12
+			_pane.metallic_specular = 0.7
+		return _pane
 	if batch != "lit":
 		return Surface.painted()
 	if _lit == null:
@@ -123,7 +135,7 @@ static func _stand(parent: Node3D, key: String, draw: Callable, shadow := true) 
 		var vis := MeshInstance3D.new()
 		vis.mesh = meshes[batch]
 		vis.material_override = _coat(batch)
-		if not shadow or batch == "lit":
+		if not shadow or batch != "main":
 			vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if batch == "lit":
 			vis.set_meta(&"lit", true)
@@ -144,7 +156,7 @@ static func _row(parent: Node3D, key: String, draw: Callable, spots: Array[Trans
 		var vis := MultiMeshInstance3D.new()
 		vis.multimesh = many
 		vis.material_override = _coat(batch)
-		if not shadow or batch == "lit":
+		if not shadow or batch != "main":
 			vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(vis)
 
@@ -220,13 +232,16 @@ static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots:
 		_solid(body, Vector3(PAD, DEEP, PAD), at + Vector3.DOWN * DEEP * 0.5, turn)
 	_row(root, "pad|%s" % trim.to_html(), func(kit: Kit) -> void: _draw_pad(kit, Vector2(PAD, PAD), trim), spots)
 	var free: Array[Transform3D] = []
+	var bare: Array[Transform3D] = []
 	for k in lots.size():
 		var i := Catalog.RING + k
 		var at := Catalog.bay_offset(i) + Vector3.UP * tops[i]
-		if lots[k] == "":
-			free.append(Transform3D(Basis.IDENTITY, at))
+		if lots[k] == "-":
 			continue
-		var size := Vector2.ONE * (Catalog.LOT_SIZE if lots[k] == "home" else 3.7)
+		if lots[k] == "":
+			(free if Catalog.is_lot(i) else bare).append(Transform3D(Basis.IDENTITY, at))
+			continue
+		var size := Vector2.ONE * (Catalog.PLOT_SIZE if i >= Catalog.PLOTS else Catalog.LOT_SIZE if lots[k] == "home" else 3.7)
 		_solid(body, Vector3(size.x, DEEP, size.y), at + Vector3.DOWN * DEEP * 0.5)
 		var slab := Node3D.new()
 		slab.position = at
@@ -234,6 +249,8 @@ static func raise_pads(tops: PackedFloat32Array, garage: int, trim: Color, lots:
 		_stand(slab, "slab|%s" % size.x, func(kit: Kit) -> void: kit.box(Vector3(0, -DEEP * 0.5 - 0.005, 0), Vector3(size.x, DEEP, size.y), _paint(CONCRETE, Surface.Kind.FORMED), Basis.IDENTITY, 0.05))
 	if not free.is_empty():
 		_row(root, "lot", func(kit: Kit) -> void: Rooms.draw_lot(kit, Catalog.LOT_SIZE * 0.5), free, false)
+	if not bare.is_empty():
+		_row(root, "plot", func(kit: Kit) -> void: Plants.draw_plot(kit, Catalog.PLOT_SIZE * 0.5), bare, false)
 	return root
 
 
@@ -465,6 +482,25 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 		"armory":
 			_stand(root, key, func(kit: Kit) -> void: Rooms.draw_armory(kit, t, trim, accent))
 			_solid(body, Vector3(2.5, 1.0, 0.9), Vector3(0, 0.5, -0.9))
+		"garden":
+			body.set_meta(&"surface", "wood")
+			_stand(root, "garden|%d" % t, func(kit: Kit) -> void: Plants.draw_garden(kit, t))
+			for i in Farm.beds_of(kind, t):
+				var box := Farm.bed_box(kind, i)
+				_solid(body, box.size, box.get_center())
+		"greenhouse":
+			_stand(root, "greenhouse|%d|%s" % [t, trim.to_html()], func(kit: Kit) -> void: Plants.draw_greenhouse(kit, t, trim))
+			for i in Farm.beds_of(kind, t):
+				var box := Farm.bed_box(kind, i)
+				_solid(body, box.size, box.get_center())
+			for wall: Array in Plants.greenhouse_walls():
+				_solid(body, wall[0], wall[1])
+		"water":
+			_stand(root, "water|%d|%s" % [t, trim.to_html()], func(kit: Kit) -> void: Plants.draw_water(kit, t, trim))
+			for barrel: Vector3 in Plants.barrels(t):
+				_solid(body, Vector3(0.62, 0.96, 0.62), barrel + Vector3.UP * 0.48)
+			if t > 2:
+				_solid(body, Vector3(0.4, 1.2, 0.4), Plants.PUMP + Vector3.UP * 0.6)
 		"generator":
 			_stand(root, key, func(kit: Kit) -> void: _draw_generator(kit, t, trim, accent))
 			_solid(body, Vector3(2.3, 1.7, 1.5), Vector3(0, 0.85, 0))
@@ -511,6 +547,23 @@ static func raise_station(kind: String, tier: int, trim: Color, accent: Color, k
 			_solid(body, Vector3(1.0, 1.0, 0.5), Vector3(1.25, 0.5, -2.3))
 		_:
 			_solid(body, Vector3(1.2, 1.2, 1.2), Vector3(0, 0.6, 0))
+	return root
+
+
+## What a farm piece looks like only changes with this.
+static func growth_key(kind: String, tier: int, row: Dictionary) -> String:
+	if kind == "water":
+		return "water|%d|%d|%d" % [tier, ceili(float(row["water"]) / Farm.holds(tier) * 6.0), ceili(float(row["food"]) / Farm.BOWL * 4.0)]
+	var words := PackedStringArray([kind, str(tier)])
+	for bed: Array in row["beds"]:
+		words.append("%d.%d.%d" % [bed[0], Farm.stage(bed), 1 if bed[2] > 0.0 else 0])
+	return "|".join(words)
+
+
+static func raise_growth(kind: String, tier: int, row: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Growth"
+	_stand(root, "growth|" + growth_key(kind, tier, row), func(kit: Kit) -> void: Plants.draw_growth(kit, kind, tier, row))
 	return root
 
 

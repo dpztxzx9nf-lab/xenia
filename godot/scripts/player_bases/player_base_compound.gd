@@ -5,6 +5,7 @@ extends Node3D
 
 const Aim := preload("res://scripts/aim_use.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
@@ -12,7 +13,6 @@ const FX := preload("res://scripts/combat_fx.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Sounds := preload("res://scripts/siege_tactics/siege_parts.gd")
-const Maker := preload("res://scripts/world_gen/loot_sounds.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -31,11 +31,10 @@ const DOOR_WIDE := 1.75  # Radians.
 const DOOR_TIME := 0.35
 const RISE := 0.55  # Seconds that a new building takes to come up.
 const STEP_UP := 0.24  # A door higher than this over the ground gets a slope.
-const SIREN := {"long": 1.5, "tones": [[0.0, 560.0, 1.6, 0.34], [0.0, 1120.0, 2.2, 0.12], [0.75, 420.0, 1.6, 0.34], [0.75, 840.0, 2.2, 0.12]], "clicks": []}
-const SHOT := {"long": 0.22, "tones": [[0.0, 96.0, 26.0, 0.6], [0.0, 210.0, 40.0, 0.3]], "clicks": [[0.0, 24.0, 0.8, 0.5], [0.05, 60.0, 0.4, 0.2]]}
 const HEARD := 70.0  # Metres.
 const FUMES := 0.35  # Seconds between two puffs from something broken.
 const STEP_OUT := 1.2  # From the middle of the wall to where somebody is put who was inside.
+const TEND_EVERY := 0.6  # Seconds between two looks at whether something has grown.
 const UNDER_WHEELS := 5.5  # Metres from the middle of the garage in which a vehicle stands on its floor.
 const WALLED_UP := 8.0  # Metres over or under the core. Somebody in a tunnel below is not inside.
 
@@ -68,6 +67,8 @@ var _planted := false
 var _at := Vector3.ZERO
 var _yaw := 0.0
 var _bays: Dictionary = {}  # "0" -> {kind, tier}
+var _farm: Dictionary = {}  # "12" -> what grows there, see player_base_farm.gd
+var _tend_wait := 0.0
 var _root: Node3D
 var _core: Node3D
 var _ground: Ground
@@ -149,8 +150,8 @@ func snap_bay_for(kind: String) -> int:
 		for i in Catalog.BAYS:
 			if String(bay_of(i).get("kind", "")) == kind:
 				return i
-	for i in Catalog.BAYS:
-		if bay_of(i).is_empty() and Catalog.fits(kind, i):
+	for i: int in Catalog.order_for(kind):
+		if bay_of(i).is_empty() and Catalog.fits(kind, i) and not Catalog.hindered(kind, i, _bays):
 			return i
 	return -1
 
@@ -174,6 +175,7 @@ func read_row(told: Dictionary) -> void:
 	_at = WorldNet.vec3(told["at"])
 	_yaw = told["yaw"]
 	_bays = told["bays"]
+	_farm = told["farm"]
 	_surveyed = false
 
 
@@ -247,7 +249,8 @@ func _survey() -> void:
 	for i in Catalog.BAYS:
 		var span := _ground.span(Catalog.bay_offset(i), Catalog.pad_half(kinds[i], i), Catalog.bay_turn(i))
 		# The stakes of an empty corner stand in the middle of a slope, a floor on the top of it.
-		_tops[i] = span.y + Look.PAD_UP if i < Catalog.RING or kinds[i] != "" else (span.x + span.y) * 0.5
+		var middle := Catalog.bay_offset(i)
+		_tops[i] = span.y + Look.PAD_UP if i < Catalog.RING or kinds[i] != "" else maxf((span.x + span.y) * 0.5, _ground.height(middle.x, middle.z))
 	_gate_y = _ground.height(0.0, Catalog.COMPOUND)
 
 
@@ -371,11 +374,11 @@ func _join() -> void:
 	_lit.append(glow)
 
 
-## What stands in each corner.
+## What stands in each corner and on each plot, "" for nothing yet and "-" for where nothing can.
 func _lots() -> Array[String]:
 	var found: Array[String] = []
 	for i in range(Catalog.RING, Catalog.BAYS):
-		found.append(String(bay_of(i).get("kind", "")))
+		found.append("-" if bay_of(i).is_empty() and Catalog.hindered("", i, _bays) else String(bay_of(i).get("kind", "")))
 	return found
 
 
@@ -409,6 +412,17 @@ func _fit_out(i: int, held: Dictionary, station: Node3D) -> void:
 				beam.rotation.y = _aims.get(i, _look_out(i)) - station.rotation.y
 				beam.rotation.x = 0.28
 				_beams.append(beam)
+		"garden", "greenhouse", "water":
+			if not solids_only:
+				_show_growth(station, i, held)
+				if String(held["kind"]) == "water" and keeps_farm():
+					var bowl := Bowl.new()
+					bowl.base = self
+					bowl.bay = i
+					bowl.name = "Bowl"
+					bowl.position = Farm.uses("water", 1)["bowl"].get_center()
+					bowl.add_to_group(&"dog_bowls")
+					station.add_child(bowl)
 		"home":
 			_door = station.get_node_or_null(^"Door")
 			if not solids_only:
@@ -431,6 +445,71 @@ func _fit_out(i: int, held: Dictionary, station: Node3D) -> void:
 			_lamps.append(lamp)
 
 
+# What grows
+
+## Whether this game decides about it.
+func keeps_farm() -> bool:
+	return false
+
+
+## How the beds or the barrels in a bay stand at this moment.
+func growth(i: int) -> Dictionary:
+	return Farm.stand(_farm.get(str(i), {}), bay_of(i), Farm.now())
+
+
+func water_left() -> int:
+	return floori(Farm.water_in(_farm, _bays, Farm.now()) + 0.001)
+
+
+## Draw a new stage of whatever has grown, dried or been picked.
+func _tend(delta: float) -> void:
+	_tend_wait -= delta
+	if _tend_wait > 0.0 or _root == null or not _root.visible:
+		return
+	_tend_wait = TEND_EVERY
+	for station: Node in _root.get_children():
+		if station.has_meta(&"growth"):
+			var i := int(station.get_meta("bay"))
+			_show_growth(station, i, bay_of(i))
+
+
+func _show_growth(station: Node3D, i: int, held: Dictionary) -> void:
+	var row := growth(i)
+	var key := Look.growth_key(String(held["kind"]), int(held["tier"]), row)
+	if station.get_meta(&"growth", "") == key:
+		return
+	station.set_meta(&"growth", key)
+	var old := station.get_node_or_null(^"Growth")
+	if old:
+		station.remove_child(old)
+		old.queue_free()
+	station.add_child(Look.raise_growth(String(held["kind"]), int(held["tier"]), row))
+
+
+## The bowls beside the barrels. Dogs find them by their group, and what they take is gone.
+class Bowl:
+	extends Node3D
+
+	var base: Node3D
+	var bay := -1
+
+	func holds(what: StringName) -> float:
+		if base.stage_of("b%d" % bay) == 2:
+			return 0.0
+		var row: Dictionary = base.growth(bay)
+		return float(row["food"]) if what == &"food" else float(row["water"]) * Farm.Food.DRINK
+
+	func take(what: StringName, amount: float) -> float:
+		var row: Dictionary = base.growth(bay)
+		var given := clampf(amount, 0.0, holds(what))
+		if what == &"food":
+			row["food"] -= given
+		else:
+			row["water"] -= given / Farm.Food.DRINK
+		base._farm[str(bay)] = row
+		return given
+
+
 ## Away from the core, the way a lookout looks.
 func _look_out(i: int) -> float:
 	var off := Catalog.bay_offset(i)
@@ -441,16 +520,17 @@ func _look_out(i: int) -> float:
 func _add_ramp(i: int, held: Dictionary, station: Node3D) -> void:
 	var kind := String(held["kind"])
 	var home := kind == "home"
-	if not home and (not Rooms.has_shop(kind) or kind == "garage"):
+	var glass := kind == "greenhouse"
+	if not home and not glass and (not Rooms.has_shop(kind) or kind == "garage"):
 		return
-	var from := Vector3(Rooms.DOOR.x, 0.0, Rooms.HALF + 1.0) if home else Vector3(0, 0, Look.PAD * 0.5)
+	var from := Vector3(Rooms.DOOR.x, 0.0, Rooms.HALF + 1.0) if home else Vector3(0, 0, Farm.HALF if glass else Look.PAD * 0.5)
 	var drop := 0.0
 	# As far out as it reaches it has to be down on the ground.
 	for k in 4:
 		var foot := Catalog.bay_offset(i) + (from + Vector3(0, 0, drop * 2.1)).rotated(Vector3.UP, station.rotation.y)
 		drop = _tops[i] - _ground.height(foot.x, foot.z)
 	if drop > STEP_UP:
-		var ramp := Look.raise_ramp(1.8 if home else 2.4, snappedf(drop + 0.05, 0.1))
+		var ramp := Look.raise_ramp(1.8 if home else 1.2 if glass else 2.4, snappedf(drop + 0.05, 0.1))
 		ramp.position = from
 		station.add_child(ramp)
 
@@ -460,7 +540,7 @@ func _add_ramp(i: int, held: Dictionary, station: Node3D) -> void:
 func _hang_ladders() -> void:
 	var wanted: Dictionary[String, Array] = {}
 	if _root and not solids_only:
-		for i in range(Catalog.RING, Catalog.BAYS):
+		for i in range(Catalog.RING, Catalog.PLOTS):
 			var held := bay_of(i)
 			var kind := String(held.get("kind", ""))
 			var tier := int(held.get("tier", 0))
@@ -545,7 +625,7 @@ func _come_up(station: Node3D, kind: String) -> void:
 	Sounds.play("hammer", station.global_position + Vector3.UP)
 	for part: Node in station.get_children():
 		# What is solid is all there from the start.
-		if part is not MeshInstance3D and part.name not in [&"Head", &"Beam", &"VaultDoor", &"Door"]:
+		if part is not MeshInstance3D and part.name not in [&"Head", &"Beam", &"VaultDoor", &"Door", &"Growth"]:
 			continue
 		var whole: Vector3 = part.scale
 		part.scale = whole * Vector3(1.0, 0.03, 1.0)
@@ -620,18 +700,9 @@ func _sound_alarm(delta: float) -> void:
 	_alarm_clock += delta
 	lamp.light_energy = 1.0 if bool(Settings.get_value("reduced_flashes")) else 2.4 * maxf(0.0, sin(_alarm_clock * 4.2))
 	if floori(before / 1.5) != floori(_alarm_clock / 1.5) or before == 0.0:
-		_voice(&"siren", SIREN, _core.global_position + Vector3.UP * 1.8, -4.0, 130.0)
-
-
-static var _cues: Dictionary[StringName, AudioStreamWAV] = {}
-
-
-static func _voice(which: StringName, recipe: Dictionary, at: Vector3, db: float, reach: float) -> void:
-	if WorldSfx.silent:
-		return
-	if not _cues.has(which):
-		_cues[which] = Maker._make(recipe)
-	WorldSfx.play_made(_cues[which], at, db, reach, 10.0)
+		var horn := WorldSfx.play_3d("siren", _core.global_position + Vector3.UP * 1.8, -4.0, 130.0, 10.0)
+		if horn:
+			horn.pitch_scale = 1.0  # The same horn every time.
 
 
 ## The door of the home opens for people and for infected alike, and falls shut behind them.
@@ -653,9 +724,9 @@ func _swing_door(delta: float) -> void:
 	if was == _door_open:
 		return
 	if was == 0.0:
-		Sounds.play("switch", at)
+		WorldSfx.play_3d("door_open", at, -4.0, 30.0, 6.0)
 	elif _door_open == 0.0:
-		Sounds.play("plank", at)
+		WorldSfx.play_3d("door_shut", at, -4.0, 30.0, 6.0)
 	_door.rotation.y = smoothstep(0.0, 1.0, _door_open) * DOOR_WIDE
 
 
@@ -888,6 +959,8 @@ func _slide(gate: Node3D) -> void:
 		if leaf.has_meta(&"goes"):
 			var slide := leaf.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 			slide.tween_property(leaf, ^"position", leaf.get_meta(&"goes"), GATE_SLIDE)
+			if leaf.name == &"Left":
+				WorldSfx.play_3d("gate_slide", gate.global_position + Vector3.UP, -2.0, 46.0, 8.0)
 
 
 ## Nothing grows inside the walls.
@@ -924,6 +997,7 @@ func _aim(delta: float, zombies: Variant) -> void:
 	if _root == null or not _root.visible:
 		return
 	_glow()
+	_tend(delta)
 	_swing_door(delta)
 	_sound_alarm(delta)
 	_aim_wait -= delta
@@ -1006,7 +1080,7 @@ func _show_shot(gun: Gun) -> void:
 	FX.tracer(_zone, muzzle, hit, "m4")
 	if gun.flash:
 		gun.flash.burst(muzzle, hit - muzzle, 0.11 + 0.02 * gun.tier)
-	_voice(&"turret", SHOT, muzzle, -5.0, 90.0)
+	WorldSfx.play_3d("shot_rifle", muzzle, -6.0, 90.0, 10.0)
 
 
 func _clear_view() -> void:
@@ -1040,6 +1114,8 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 			if kind == "vault":
 				look.area(["station", i, self], frame, Look.machine_box(kind))
 		elif held.is_empty():
+			if Catalog.hindered("", i, _bays):
+				continue
 			var half := Catalog.pad_half("", i)
 			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
 		elif stage == 2:
@@ -1052,6 +1128,10 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 			var uses := Rooms.fitting_boxes(int(held["tier"]))
 			for use: String in uses:
 				look.area(["home", use, self], frame, uses[use])
+		elif kind in Farm.KINDS:
+			var uses := Farm.uses(kind, int(held["tier"]))
+			for use: String in uses:
+				look.area(["farm", [i, use], self], frame, uses[use])
 		elif i < Catalog.RING:
 			# A tower has only its ladder.
 			look.area(["station", i, self], frame, Look.machine_box(kind))
@@ -1115,7 +1195,10 @@ func next_tier(kind: String, bay: int) -> int:
 	var held := bay_of(bay)
 	if held.is_empty():
 		if not Catalog.fits(kind, bay):
-			last_error = "That goes in a corner" if Catalog.spec(kind).get("lot", false) else "Corners are for homes and watchtowers"
+			last_error = "That goes in a corner" if Catalog.spec(kind).get("lot", false) else "Corners are for homes and watchtowers" if Catalog.is_lot(bay) else "Plots are for what grows, and for water"
+			return 0
+		if Catalog.hindered(kind, bay, _bays):
+			last_error = "The way into the garage has to stay clear"
 			return 0
 		if count_of(kind) >= Catalog.most_of(kind):
 			last_error = "That station already stands in another bay" if Catalog.most_of(kind) == 1 else "You have %d already, the most there can be" % Catalog.most_of(kind)

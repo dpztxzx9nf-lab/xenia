@@ -99,6 +99,20 @@ func _bases() -> void:
 	_owner.say("ow_base", {"do": "answer", "n": 2, "ok": true, "to": _friend.id, "cash": 0, "scrap": 0})
 	await ticks(12)
 	ok("the answer comes back", _friend.heard("ow_base", "answer").size() == 2)
+	_friend.say("ow_base", {"do": "ask", "what": "farm", "n": 3, "to": _owner.id, "k": _friend.secret, "farm": {"do": "pick", "bay": 12, "bed": 0}})
+	await ticks(12)
+	asked = _owner.heard("ow_base", "ask")
+	ok("the owner hears what the friend does in the garden", asked.size() == 2 and asked[1].get("farm") == {"do": "pick", "bay": 12.0, "bed": 0.0}, asked.back())
+	_owner.say("ow_base", {"do": "answer", "n": 3, "ok": true, "to": _friend.id, "got": 4, "crop": 1})
+	await ticks(12)
+	var reply: Dictionary = _friend.heard("ow_base", "answer").back()
+	ok("and the friend gets the harvest", int(reply.get("got", 0)) == 4 and int(reply.get("crop", -1)) == 1, reply)
+	row["bays"]["12"] = {"kind": "garden", "tier": 1}
+	row["farm"] = {"12": {"at": 1000, "beds": [[0, 0.5, 300.0], [-1, 0.0, 0.0]]}}
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	var grows := Rules.clean(_stranger.heard("ow_base", "row").back()["row"])
+	ok("everybody sees what grows", grows["farm"] == Rules.clean(row)["farm"] and grows["farm"].has("12"), grows["farm"])
 	var bunk := Rules.bunk_of(Rules.clean(row))
 	await _wake(_friend, func(spot: Vector3) -> bool: return spot.distance_to(bunk) < 1.0, "the friend wakes up in the base")
 	await _wake(_stranger, func(spot: Vector3) -> bool: return spot.distance_to(bunk) > 20.0, "the stranger does not")
@@ -295,5 +309,5 @@ class Guest:
 				at = WorldNet.vec3(data["p"])
 			"ow_hold":
 				holdouts = data["rows"]
-			"ow_base", "ow_pack", "ow_transit", "hurt", "feed":
+			"ow_base", "ow_pack", "ow_transit", "ow_dogs", "hurt", "feed":
 				log.append(data)

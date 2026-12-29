@@ -11,6 +11,7 @@ extends Node
 ## A game without a screen has nobody to hear it, and gets nothing.
 
 const Regions := preload("res://scripts/world_regions.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 const FOLDER := "res://assets/audio/ambience/"
 # How far either side of a border the beds change over. Shorter than the sky takes, or the
 # town would still be heard in the middle of the narrow mountain pass.
@@ -43,6 +44,7 @@ const AIR_WIND_DB := -13.0  # In a gale. See _tick_air for a breeze.
 const AIR_NIGHT_DB := -17.0
 const CALM := 2.5  # Metres a second of wind that nobody hears,
 const GALE := 14.0  # and the most there is to hear.
+const BELOW_DB := -10.0  # The hollow air of a tunnel.
 const UNDER_GROUND := 0.2  # What is left of the beds down there.
 ## How many crickets there are in each region.
 const CRICKETS := {Regions.HOME_ID: 1.0, Regions.PASS_ID: 0.3, Regions.DESERT_ID: 0.55, Regions.HARBOR_ID: 0.6}
@@ -72,6 +74,7 @@ var _mix: Dictionary = {}
 var _look_wait := 0.0
 var _wind: AudioStreamPlayer
 var _night: AudioStreamPlayer
+var _below: AudioStreamPlayer
 var _songs: Array[Dictionary] = []  # One for each of CALLS: its voice, takes and what is left of its turn.
 var _open := 1.0
 var _dark := 0.0
@@ -113,6 +116,7 @@ func _ready() -> void:
 		_waits.append(randf_range(3.0, accent["every"].y))
 	_wind = _air("air_wind")
 	_night = _air("air_night")
+	_below = _air("below", Box.loop("below_loop"))
 	for beast in CALLS:
 		var voice := AudioStreamPlayer3D.new()
 		voice.name = String(beast["clip"]).to_pascal_case()
@@ -133,10 +137,10 @@ func _ready() -> void:
 	set_process(true)
 
 
-func _air(clip: String) -> AudioStreamPlayer:
+func _air(clip: String, made: AudioStream = null) -> AudioStreamPlayer:
 	var voice := AudioStreamPlayer.new()
 	voice.name = clip.to_pascal_case()
-	voice.stream = load(COUNTRY + clip + ".wav")
+	voice.stream = made if made else load(COUNTRY + clip + ".wav")
 	voice.bus = WorldSfx.effects_bus()
 	voice.volume_db = -60.0
 	add_child(voice)
@@ -238,6 +242,7 @@ func _tick_air(delta: float) -> void:
 	for id: String in CRICKETS:
 		crickets += CRICKETS[id] * float(_mix.get(id, 0.0))
 	_ease_air(_night, crickets * smoothstep(0.35, 1.0, _dark) * (1.0 - _wet) * _open, AIR_NIGHT_DB, delta)
+	_ease_air(_below, 1.0 - _open, BELOW_DB, delta)
 
 
 func _ease_air(voice: AudioStreamPlayer, wanted: float, full_db: float, delta: float) -> void:

@@ -6,23 +6,27 @@ extends CanvasLayer
 ## and one short stack of notes. It is made by the first voice of a world and goes with it.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := UiKit.INK
+const INK := Glass.INK
 const GOLD := UiKit.AMBER
-const PLATE := Color(UiKit.PLATE, 0.80)
 ## Under the crosshair, and under the thing itself for someone standing at it.
 const OFFER_AT := 214.0
 const ROWS := 2
 const NOTES := 4
-const NOTES_AT := -120.0  # Their foot, from the bottom of the screen.
+const NOTES_AT := -92.0  # Their foot, from the bottom of the screen.
 const NOTE_GAP := 6
 const ROOM := 8.0  # Between the prompts and the notes.
 const HURRY := 2.0  # How much sooner a note goes while others wait for its place.
 const FADE_IN := 0.12
 const HOLD := 2.6
 const FADE_OUT := 0.35
-const BAR := Vector2(220, 8)
+const BAR := Vector2(220, 5)
+const FIND := Vector2(330, 0)  # How wide the card of a found weapon is. It is as tall as its lines.
+const FIND_AT := Vector2(-560, 24)  # From the middle of the screen, beside the player.
+const TIERS := "COMMON|UNCOMMON|RARE|EPIC|LEGENDARY"
 ## The world joins this, so that its prompts hang under it and hide with the rest of its HUD.
 const HOST := &"prompt_host"
 const META := &"interact_prompt"
@@ -34,6 +38,10 @@ var _low: Control
 var _column: VBoxContainer
 var _crowded := false  # Some notes wait.
 var _notes: VBoxContainer
+var _find := Control.new()
+var _found: Array = []  # The weapon on the card, and what it is held against.
+var _find_key := ""
+var _tiers := RegEx.create_from_string("\\[(" + TIERS + ")\\]")
 
 
 ## The layer that the voice `who` speaks through.
@@ -63,6 +71,12 @@ func _init() -> void:
 	_place.add_child(column)
 	for i in ROWS:
 		_rows.append(_make_row(column))
+	_find.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_find.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_find.position = FIND_AT
+	_find.visible = false
+	_find.draw.connect(_draw_find)
+	_place.add_child(_find)
 	_low = _anchor(Control.PRESET_CENTER_BOTTOM)
 	_notes = VBoxContainer.new()
 	_notes.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -82,8 +96,14 @@ func _ready() -> void:
 ## Asleep while nobody has anything to say.
 func _process(delta: float) -> void:
 	visible = not Boot.map_open
+	var gun: Node = null
 	for i in ROWS:
-		_fill(_rows[i], _voices[i] if i < _voices.size() else null)
+		var voice: Node = _voices[i] if i < _voices.size() else null
+		if voice and gun == null and voice.gun.size() == 2:
+			gun = voice
+			voice = null
+		_fill(_rows[i], voice)
+	_show_find(gun)
 	_make_room()
 	for note: Control in _notes.get_children():
 		if not note.visible:
@@ -143,8 +163,11 @@ func note(voice: Node, words: String, tint: Color) -> void:
 	card.modulate.a = 0.0
 	card.set_meta(&"age", 0.0)
 	card.set_meta(&"voice", voice.get_instance_id())
-	var words_label := label(card, 24, INK)
+	var words_label := label(card, 18, INK)
+	words_label.add_theme_font_override("font", Glass.font(600))
 	words_label.text = words
+	words_label.set_meta(&"said", words)
+	words_label.text = _plain(words)
 	HUD_PREFS.contrast_label(words_label)
 	_notes.add_child(card)
 	set_process(true)
@@ -155,7 +178,7 @@ func notes_of(voice: Node) -> PackedStringArray:
 	var said := PackedStringArray()
 	for card in _notes.get_children():
 		if card.get_meta(&"voice") == voice.get_instance_id():
-			said.append((card.get_child(0) as Label).text)
+			said.append(String(card.get_child(0).get_meta(&"said")))
 	return said
 
 
@@ -173,13 +196,20 @@ func _fill(row: Dictionary, voice: Node) -> void:
 	if voice == null:
 		return
 	var tint: Color = voice.tint
-	_say(row["key"], "[%s]" % voice.key if voice.key != "" else "", tint)
-	_say(row["words"], voice.words, tint if voice.detail != "" else INK)
-	_say(row["detail"], voice.detail, tint)
-	if (row["skin"] as StyleBoxFlat).border_color != tint:
-		(row["skin"] as StyleBoxFlat).border_color = tint
+	var cap: PanelContainer = row["cap"]
+	cap.visible = voice.key != ""
+	_say(row["key"], voice.key, Glass.DARK)
+	_say(row["words"], _plain(voice.words), INK)
+	_say(row["detail"], _plain(voice.detail), tint if voice.detail != "" else INK)
 	(row["bar"] as Control).visible = voice.share >= 0.0
 	(row["fill"] as Control).size = Vector2(BAR.x * clampf(voice.share, 0.0, 1.0), BAR.y)
+
+
+## As anyone would write it, and without brackets round what is no key.
+func _plain(words: String) -> String:
+	for hit in _tiers.search_all(words):
+		words = words.replace(hit.get_string(), hit.get_string(1).capitalize())
+	return Glass.calm(words)
 
 
 ## Setting a theme colour lays the label out again, even when it is the one it has.
@@ -203,9 +233,16 @@ static func _make_row(column: Control) -> Dictionary:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_theme_constant_override("separation", 10)
 	stack.add_child(line)
-	var row := {"card": card, "skin": card.get_theme_stylebox("panel"), "key": label(line, 22, GOLD), "words": label(line, 22, INK), "detail": label(stack, 15, INK)}
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cap.add_theme_stylebox_override("panel", Glass.pane(Color(1, 1, 1, 0.94), 6, Vector2(8, 1)))
+	line.add_child(cap)
+	var row := {"card": card, "cap": cap, "key": label(cap, 16, Glass.DARK), "words": label(line, 19, INK), "detail": label(stack, 15, INK)}
+	row["key"].add_theme_font_override("font", Glass.font(700))
+	row["words"].add_theme_font_override("font", Glass.font(600))
 	var bar := ColorRect.new()
-	bar.color = Color(1, 1, 1, 0.16)
+	bar.color = Color(1, 1, 1, 0.26)
 	bar.custom_minimum_size = BAR
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.visible = false
@@ -227,21 +264,50 @@ func _anchor(preset: Control.LayoutPreset) -> Control:
 	return group
 
 
-## A dark plate with a bar of colour down its left side.
-static func plate(tint: Color) -> PanelContainer:
+## Dark glass behind words. The colour is for the owner of the words to use.
+static func plate(_tint: Color) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.set_corner_radius_all(8)
-	skin.border_width_left = 5
-	skin.border_color = tint
-	skin.content_margin_left = 18
-	skin.content_margin_right = 16
-	skin.content_margin_top = 5
-	skin.content_margin_bottom = 6
-	card.add_theme_stylebox_override("panel", skin)
+	card.add_theme_stylebox_override("panel", Glass.pane(Glass.PANE, 20, Vector2(18, 8)))
 	return card
+
+
+# A weapon that was found
+
+func _show_find(voice: Node) -> void:
+	_find.visible = voice != null
+	if voice == null:
+		return
+	var player: Variant = get_parent().get("player") if get_parent() else null
+	var held := String(player.weapon) if is_instance_valid(player) else ""
+	var now := [voice.gun[0], voice.gun[1], held, player.loot_rarity_of(held) if held != "" and player.has_method("loot_rarity_of") else 0]
+	if now != _found or voice.key != _find_key:
+		_found = now
+		_find_key = voice.key
+		_find.queue_redraw()
+
+
+## Its name and rarity, its picture, whether it is better than what is in hand, and the key.
+func _draw_find() -> void:
+	if _found.is_empty():
+		return
+	var verdict := Glass.verdict(_found[0], _found[1], _found[2], _found[3])
+	var said: String = verdict[1]
+	var tall := 142.0 if said != "" else 110.0
+	Glass.fill(_find, Rect2(0, 0, FIND.x, tall), Glass.PANE, 22.0)
+	Glass.write(_find, Vector2(20, 38), Glass.title(_found[0]), 25, INK, 0.0, 700)
+	Glass.write(_find, Vector2(20, 61), Rarity.tier_name(_found[1]).capitalize(), 17, Rarity.color_of(_found[1]))
+	var shown := Glass.picture(_found[0])
+	if shown:
+		_find.draw_texture_rect(shown, Glass.fitted(shown, Rect2(FIND.x - 148.0, 14, 130, 54), 1.0), false, Color(1.4, 1.4, 1.4))
+	if said != "":
+		var x := 20.0
+		var tint: Color = [Glass.RED, Glass.SOFT, Glass.GREEN][verdict[0] + 1]
+		if verdict[0] != 0:
+			_find.draw_texture_rect(Glass.icon("better" if verdict[0] > 0 else "worse"), Rect2(x, 77, 14, 14), false, tint)
+			x += 21.0
+		Glass.write(_find, Vector2(x, 90), said, 17, tint)
+	Glass.write(_find, Vector2(20.0 + Glass.key(_find, Vector2(20, tall - 25.0), _find_key) + 9.0, tall - 19.0), "Take", 17, INK, 0.0, 500)
 
 
 static func label(into: Control, size: int, tint: Color) -> Label:

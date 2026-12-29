@@ -2,12 +2,13 @@ extends CanvasLayer
 ## Active food-buff badges, the bandage wrap bar, and the edge of the screen while bleeding or cold.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const ScreenEdge := preload("res://scripts/screen_edge.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const BLOOD := Color(0.58, 0.02, 0.05)
 const FROST := Color(0.80, 0.91, 1.0)
-const HOTBAR_TOP := 80.0  # How tall the hotbar is, at a HUD scale of 1, and the gap under it.
-const HOTBAR_GAP := 18.0
+const FOOT := 46.0  # Clear of the bottom of the screen, at a HUD scale of 1.
+const DRIVING := 78.0  # Above the row of car keys.
 
 var kit: Node
 
@@ -21,6 +22,7 @@ var _bleed := 0.0  # How strong each is now. Blood is the more urgent, so it hid
 var _frost := 0.0
 var _hint: Label
 var _pulse := 0.0
+var _driving := false
 
 
 func setup(owner: Node) -> void:
@@ -87,9 +89,8 @@ func _ready() -> void:
 	_fit()
 
 
-## The hotbar is drawn over this layer, so what matters in a fight stands clear above it.
 func _fit() -> void:
-	var over := HOTBAR_TOP * Prefs.hud_scale() + HOTBAR_GAP
+	var over := (DRIVING if _driving else FOOT) * Prefs.hud_scale()
 	_badges.offset_top = -over - 32.0
 	_badges.offset_bottom = -over - 4.0
 	_wrap_back.offset_top = -over - 54.0
@@ -102,10 +103,23 @@ func _process(delta: float) -> void:
 	if kit == null:
 		return
 	_pulse += delta
+	if _driving != _at_the_wheel():
+		_driving = not _driving
+		_fit()
 	_paint_badges()
 	_paint_wrap()
 	_paint_edge(delta)
 	_hint.text = kit.hint_words()
+
+
+func _at_the_wheel() -> bool:
+	return kit.player != null and is_instance_valid(kit.player) and is_instance_valid(kit.player.get("ride_vehicle"))
+
+
+## Seconds under a minute, minutes and seconds above.
+static func _clock_words(left: float) -> String:
+	var whole := ceili(left)
+	return "%d:%02d" % [whole / 60, whole % 60] if whole >= 60 else "%ds" % whole
 
 
 func badge_count() -> int:
@@ -138,7 +152,7 @@ func _paint_badges() -> void:
 		var pill := Label.new()
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.add_theme_font_size_override("font_size", 15)
-		pill.add_theme_stylebox_override("normal", UiKit.box(Color(UiKit.PLATE, 0.72), Color.TRANSPARENT, 0, UiKit.ROUND, Vector2(10, 4)))
+		pill.add_theme_stylebox_override("normal", Glass.pane(Glass.PANE, 15, Vector2(14, 5)))
 		_badges.add_child(pill)
 		_pills.append(pill)
 	for i in _pills.size():
@@ -149,9 +163,9 @@ func _paint_badges() -> void:
 		var row: Dictionary = rows[i]
 		pill.visible = true
 		if row.get("bleed", false) or row.get("chill", false):
-			pill.text = String(row["label"])
+			pill.text = Glass.calm(row["label"])
 		else:
-			pill.text = "%s  %ds" % [row["label"], ceili(float(row["left"]))]
+			pill.text = "%s  %s" % [Glass.calm(row["label"]), _clock_words(float(row["left"]))]
 		# Even the same colour again would lay the label out anew.
 		if not pill.has_theme_color_override("font_color") or pill.get_theme_color("font_color") != row["tint"]:
 			pill.add_theme_color_override("font_color", row["tint"])

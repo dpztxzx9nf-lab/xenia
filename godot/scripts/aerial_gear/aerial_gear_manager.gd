@@ -2,8 +2,8 @@ extends Node3D
 ## The recon drone and the emergency parachute of the open world: their keys, the drone's battery
 ## and repairs, what it has tagged, and the way out of a helicopter in flight.
 ##
-## A tap on X throws the drone up or calls it back. Holding X still throws a road flare, which that
-## key did before. On a controller it is D-pad left while aiming.
+## A tap on X throws the drone up or calls it back. Holding X brings up the
+## wheel with every gadget, see hud/gadget_wheel.gd. On a controller it is D-pad left while aiming.
 ## Both belong to this player's own game: other players do not see them.
 
 const Drone := preload("res://scripts/aerial_gear/recon_drone.gd")
@@ -13,12 +13,12 @@ const ReconHud := preload("res://scripts/aerial_gear/recon_drone_hud.gd")
 const GearHud := preload("res://scripts/aerial_gear/aerial_gear_hud.gd")
 const Sounds := preload("res://scripts/aerial_gear/aerial_gear_audio.gd")
 const FX := preload("res://scripts/combat_fx.gd")
+const Wheel := preload("res://scripts/hud/gadget_wheel.gd")
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 
 const DRONE_KEY := KEY_X
 const TAG_KEY := KEY_F
 const DRONE_PAD := JOY_BUTTON_DPAD_LEFT
-const FLARE_HOLD := 0.35
 const TAG_FOR := 12.0
 const TAG_REACH := 220.0
 const MOST_TAGS := 12
@@ -365,11 +365,11 @@ func _give_controls_back() -> void:
 func _physics_process(delta: float) -> void:
 	if _held >= 0.0:
 		_held += delta
-		if _held >= FLARE_HOLD:
+		if _held >= Wheel.HOLD:
 			_held = -1.0
-			var kit: Variant = world.get("field_kit")
-			if is_instance_valid(kit) and _can_use():
-				kit.throw_flare()
+			var wheel := Wheel.of(world)
+			if wheel and _can_use():
+				wheel.open(DRONE_KEY)
 	if not is_instance_valid(drone):
 		_give_controls_back()  # Freed by something else in the middle of a flight.
 		battery = minf(1.0, battery + delta / RECHARGE)
@@ -574,7 +574,7 @@ func _pill_text() -> String:
 		return "[X] Drone returning"
 	if broken:
 		return "[X] Rebuild Drone  %d Scrap" % REBUILD_COST
-	return "[X] Drone %d%%   Hold: Flare" % roundi(battery * 100.0)
+	return "[X] Drone %d%%   Hold: Gadgets" % roundi(battery * 100.0)
 
 
 func _hold_handset() -> void:

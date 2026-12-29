@@ -9,10 +9,14 @@ extends Node
 ## aside for whatever the player is in the middle of, and for a new player's first steps, which step
 ## aside for the same.
 ##
+## A message of one or two labels is written here as a glass pill, in plain words, on one line when
+## it is short. Its owner's labels keep what they say and are not seen.
+##
 ## The compass is the first row. Without it (another mode, or a widget on its own in a check)
 ## nothing is moved, and every message stays where its owner put it.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
 ## Top to bottom. What stays up comes first, so a passing message never pushes it about.
@@ -23,13 +27,18 @@ enum Row {
 	RUN, EVENT, SUPPLY_DROP, AIR_DROP, BOSS_NEWS, EXTRACT_NEWS, RAID_NEWS, POWER, BLUEPRINT, KIT_NEWS,
 }
 
-const TOP := 14.0
-const GAP := 8.0
+const TOP := 20.0
+const GAP := 10.0
 const LOWEST := 0.47  # Of the screen's height. A fuller column is drawn smaller to stay off the sights.
 const LEAST := 0.58  # How small that may get, as a HUD size.
 const CLOSES := 12.0  # How fast the column closes up when a row leaves it.
 const SEEN := 0.01
-const PAD := Vector2(16, 3)
+const PAD := Vector2(22, 8)
+const ROUND := 21
+const BIG := 18
+const SMALL := 16
+const BETWEEN := 11.0
+const ONE_LINE := 460.0  # What is longer goes on two.
 const AWAY := -4000.0  # Where a message waits that is not shown now, whatever its owner writes.
 const ELSEWHERE: Array[Row] = [Row.EVENT, Row.SUPPLY_DROP, Row.AIR_DROP]  # News from far away, which is no help to a new player.
 const PRESSING: Array[Row] = [Row.MATCH, Row.HOLDOUT, Row.BOSS, Row.EXTRACT, Row.RAID, Row.VAULT, Row.BREACH]
@@ -43,6 +52,10 @@ var banner: Control
 var row := Row.EVENT
 var _plate: Control
 var _skin: StyleBoxFlat
+var _lines: Array[Array] = []  # [words, colour] as they are shown.
+var _one_line := false
+var _said_now := ""
+var _solid := 0.0
 var _turn := 0  # Which of the passing messages this was. 0 while it is not up.
 var _words := ""
 var _waits := false  # Up, but not shown now.
@@ -51,8 +64,18 @@ var _y := INF
 var _home := Vector2.INF  # Where its owner had it, while it is in the column instead.
 
 
-## Give this message a row. Call it once, when the message is built. `plate` lays a faint dark
-## backing behind words that have none of their own.
+## Some message is up under the compass.
+static func speaking() -> bool:
+	return _up & ~1 != 0
+
+
+## And it is about what the player is in the middle of.
+static func pressing() -> bool:
+	return PRESSING.any(func(one: Row) -> bool: return _up & (1 << one) != 0)
+
+
+## Give this message a row. Call it once, when the message is built. `plate` lays dark
+## glass behind words that have none of their own.
 static func join(what: Control, into: Row, plate := true) -> void:
 	var one: Node = (load("res://scripts/hud/top_banners.gd") as GDScript).new()
 	one.name = "TopBannerRow"
@@ -144,7 +167,7 @@ static func _arrange(delta: float) -> void:
 	var tall := 0.0
 	for i in range(1, up.size()):
 		up[i]._centre_words()
-		tall += (up[i]._box().size.y + GAP) * size
+		tall += (up[i]._box().size.y + GAP + (PAD.y * 2.0 if up[i]._plate else 0.0)) * size
 	var fit := clampf((view.size.y * LOWEST - head) / maxf(tall, 1.0), LEAST / maxf(size, 1.0), 1.0)
 	var free := head + GAP * size
 	var place := free
@@ -152,6 +175,8 @@ static func _arrange(delta: float) -> void:
 		var one := up[i]
 		var factor := size * fit
 		var box: Rect2 = one._box()
+		if one._plate:
+			box = box.grow_individual(0, PAD.y, 0, PAD.y)
 		# Down at once, out of the way of what came in above it; up again smoothly.
 		one._late = maxf(0.0, one._y - place) if one._y < INF else 0.0
 		one._late *= exp(-delta * CLOSES)
@@ -228,6 +253,8 @@ func _go_home() -> void:
 
 ## What it shows, in its own space: a panel as it is, or the words and parts of a loose group.
 func _box() -> Rect2:
+	if _writes():
+		return _measure()
 	if banner is Container or banner is Label:
 		return Rect2(Vector2.ZERO, banner.size) if banner is not Label or (banner as Label).text != "" else Rect2()
 	var all := Rect2()
@@ -242,7 +269,7 @@ func _box() -> Rect2:
 
 ## A line longer than its label was made for grows to the right only. Bring it back to the middle.
 func _centre_words() -> void:
-	if banner is Container or banner is Label:
+	if _writes() or banner is Container or banner is Label:
 		return
 	for part in banner.get_children():
 		if part is Label and part.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER:
@@ -252,29 +279,71 @@ func _centre_words() -> void:
 
 
 func _back() -> void:
-	_skin = StyleBoxFlat.new()
-	_skin.bg_color = Color(UiKit.PLATE, 0.5)
-	_skin.set_corner_radius_all(7)
+	_skin = Glass.pane()
 	_plate = Control.new()
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_plate.show_behind_parent = true
-	_plate.draw.connect(func() -> void: _plate.draw_style_box(_skin, Rect2(Vector2.ZERO, _plate.size)))
+	_plate.draw.connect(_draw_plate)
 	banner.add_child(_plate, false, Node.INTERNAL_MODE_FRONT)
+
+
+## True for a message of nothing but words. Those are written here, all in the same way, from what
+## their owner put in its labels, which are not seen themselves.
+func _writes() -> bool:
+	if _plate == null or banner is Label or banner is Container:
+		return false
+	var parts := banner.get_children()
+	return not parts.is_empty() and parts.size() <= 2 and parts.all(func(part: Node) -> bool: return part is Label)
+
+
+## Reads the labels, and gives the room that the message takes in the space of its owner.
+func _measure() -> Rect2:
+	_lines.clear()
+	for label: Label in banner.get_children():
+		label.self_modulate.a = 0.0
+		if label.visible and label.text != "":
+			_lines.append([Glass.calm(label.text), label.get_theme_color(&"font_color")])
+	if _lines.is_empty():
+		return Rect2()
+	var first := Glass.line(null, Vector2.ZERO, _lines[0][0], BIG, Color.WHITE, 700)
+	var second := Glass.line(null, Vector2.ZERO, _lines[1][0], SMALL, Color.WHITE, 500) if _lines.size() > 1 else 0.0
+	_one_line = first + second < ONE_LINE
+	var wide := first + (second + BETWEEN if second > 0.0 else 0.0) if _one_line else maxf(first, second)
+	return Rect2(banner.size.x * 0.5 - wide * 0.5, 0.0, wide, 22.0 if _one_line or second <= 0.0 else 45.0)
+
+
+func _draw_plate() -> void:
+	_plate.draw_style_box(_skin, Rect2(Vector2.ZERO, _plate.size))
+	if not _writes() or _lines.is_empty():
+		return
+	var at := PAD + Vector2(0, 17)
+	var inner := _plate.size.x - PAD.x * 2.0
+	var first := Glass.line(null, Vector2.ZERO, _lines[0][0], BIG, Color.WHITE, 700)
+	Glass.line(_plate, at + Vector2(0.0 if _one_line else (inner - first) * 0.5, 0), _lines[0][0], BIG, _lines[0][1], 700)
+	if _lines.size() > 1:
+		var second := Glass.line(null, Vector2.ZERO, _lines[1][0], SMALL, Color.WHITE, 500)
+		Glass.line(_plate, at + (Vector2(first + BETWEEN, 0) if _one_line else Vector2((inner - second) * 0.5, 23)), _lines[1][0], SMALL, _lines[1][1], 500)
 
 
 ## As wide as the words, not as the labels they sit in.
 func _lay_plate() -> void:
 	if _plate == null:
 		return
-	_skin.bg_color.a = 0.8 if row == Row.FIRST or Settings.get_value("high_contrast") else 0.5
+	_skin.bg_color.a = 0.92 if Settings.get_value("high_contrast") else Glass.PANE.a
 	var box := _box()
-	var wide := 0.0
-	var labels: Array = [banner] if banner is Label else banner.get_children()
-	for label: Variant in labels:
-		if label is Label and label.visible and label.text != "":
-			wide = maxf(wide, label.get_theme_font(&"font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size(&"font_size")).x)
+	var wide := box.size.x
+	if not _writes():
+		wide = 0.0
+		var labels: Array = [banner] if banner is Label else banner.get_children()
+		for label: Variant in labels:
+			if label is Label and label.visible and label.text != "":
+				wide = maxf(wide, label.get_theme_font(&"font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size(&"font_size")).x)
 	var room := Rect2(banner.size.x * 0.5 - wide * 0.5 - PAD.x, box.position.y - PAD.y, wide + PAD.x * 2.0, box.size.y + PAD.y * 2.0)
-	if not _plate.get_rect().is_equal_approx(room):
+	var said := str(_lines)
+	if not _plate.get_rect().is_equal_approx(room) or said != _said_now or _skin.bg_color.a != _solid:
+		_said_now = said
+		_solid = _skin.bg_color.a
 		_plate.position = room.position
 		_plate.size = room.size
+		_skin.set_corner_radius_all(roundi(minf(ROUND, room.size.y * 0.5)))
 		_plate.queue_redraw()

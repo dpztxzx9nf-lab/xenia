@@ -1,14 +1,14 @@
 extends RefCounted
-## The small gear plates over the health bar: light and flares, grapple, drone. Each is up only
-## while it has something to say, or for a moment after that changed. They stack up from the bar
-## without gaps. The backpack lists every key of theirs.
+## The small gear plates in the bottom left corner: light and flares, grapple, drone. Each is up only
+## while it has something to say, or for a moment after that changed. They stack up from the
+## corner without gaps. The backpack lists every key of theirs.
 
 const GROUP := &"above_health"
 const LAST := &"gear_news"
 const UNTIL := &"gear_until"
 const PLACE := &"gear_place"
 const LINGER := 5000  # Milliseconds.
-const LOWEST := -156.0
+const LOWEST := -72.0
 const STEP := 36.0
 
 

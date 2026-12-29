@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## The thin strip at the top of the screen: a compass that rolls with the camera, and under it
-## the name of where you are and the hour. Small signs hang from the strip for what is worth
+## the name of where you are, and the hour when night is near. Small signs sit on the ticks for what is worth
 ## heading for: pod stations, the player's camp and main home, held bases and live events. Only
 ## the player's own waypoint, or else whatever lies straight ahead, says how far it is. Shots,
 ## crashes and flares near by blink on it for a few seconds. A place says so the first time
@@ -10,6 +10,7 @@ extends CanvasLayer
 ## and again. The strip is only drawn when that list or the heading has changed.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -20,22 +21,28 @@ const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const SAVE := "user://world_progress.cfg"
 ## How far down the screen this reaches at the normal size. The objective line starts under it.
-const BELOW := 78.0
-const WIDE := 440.0
-const BAR := 20.0  # The strip itself. The signs hang under it.
-const TALL := 46.0
+const BELOW := 90.0
+const WIDE := 520.0
+const TALL := 48.0
 const EDGE := 14.0
-const SIGN_Y := 30.0
-const FOOT_Y := 48.0
+const SHADE := 150.0  # How far down the sky is a little darker.
+const SIGN_Y := 18.0  # The signs sit on the ticks, and the letters stand under those.
+const TICK_FOOT := 29.0
+const LETTER_Y := 46.0
+const FOOT_Y := 7.0
+const ZOMBIES := 6  # The nearest of them.
+const ZOMBIE_SIGHT := 45.0
+const FRIEND_SIGHT := 400.0
 const SPAN := deg_to_rad(130.0)  # Of the horizon, from one end of the strip to the other.
 const SIGHT := 4500.0
 const STATION_SIGHT := 1500.0  # Further off, the landmark that it belongs to stands for it.
 const AHEAD := 13.0  # How near the middle a sign has to be to say how far it is.
 const LOOK_EVERY := 0.2
+const DUSK := 17.5
+const DAWN := 6.5
 const FOUND_FOR := 5.0
-const INK := UiKit.INK
-const NORTH := Color("FF8A4D")
-const GOLD := UiKit.AMBER
+const INK := Glass.INK
+const GOLD := Glass.GOLD
 const POINTS: Array[String] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 const FINE := 5  # Degrees from one tick to the next.
 const HEARD_FROM := 6.0  # Nearer than this it is the player's own noise.
@@ -43,7 +50,7 @@ const SHOT := UiKit.BAD
 const CRASH := UiKit.AMBER
 const FLARE := Color("FF7BA8")
 
-enum Sign { PLACE, DOT, RING, DIAMOND, BASE, STATION, CAMP, HOME, BLIP }
+enum Sign { PLACE, DOT, RING, DIAMOND, BASE, STATION, CAMP, HOME, BLIP, HOSTILE, FRIEND }
 
 
 ## One sign on the strip. They are never thrown away, only filled in again.
@@ -85,11 +92,12 @@ var _heading := 0.0
 var _here := Vector3.ZERO
 var _look_wait := 0.0
 var _found_left := 0.0
-var _back := StyleBoxFlat.new()
+var _line_shown := 1.0
 var _names: Array[Array] = []  # [text, size, width] every 15 degrees, from north.
 var _spots: Array[Array] = []  # [x and z, icon, tint] of every landmark.
 var _marks: Array[Mark] = []
 var _used := 0
+var _near: Array[Array] = []
 var _stale := true  # A sign has changed since the strip was drawn.
 var _alarms: Array[WorldStimuli.Stimulus] = []
 var _drawn_heading := INF
@@ -107,11 +115,12 @@ func setup(zone: Node3D, player: Node3D) -> void:
 
 
 func _ready() -> void:
+	add_child(_top_shade())
 	_group = Control.new()
 	_group.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_group.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_group.offset_top = 10.0
-	_group.offset_bottom = 10.0
+	_group.offset_top = 14.0
+	_group.offset_bottom = 14.0
 	add_child(_group)
 	TopBanners.join(_group, TopBanners.Row.COMPASS, false)
 	_strip = Control.new()
@@ -122,23 +131,23 @@ func _ready() -> void:
 	_group.add_child(_strip)
 	var line := HBoxContainer.new()
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	line.position = Vector2(-WIDE, TALL + 3.0)
+	line.position = Vector2(-WIDE, TALL + 8.0)
 	line.size = Vector2(WIDE * 2.0, 18)
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
 	line.add_theme_constant_override("separation", 14)
 	_group.add_child(line)
-	_place = _words(line, 14, INK)
-	_time = _words(line, 14, UiKit.MUTED)
-	preload("res://scripts/hud_backing.gd").behind([_place, _time], true, Vector2(10, 1))
+	_place = _words(line, 18, INK)
+	_time = _words(line, 18, Glass.SOFT)
+	for label: Label in [_place, _time]:
+		Glass.soften(label)
 	var saved := ConfigFile.new()
 	if saved.load(SAVE) == OK:
 		for id: String in saved.get_value("places", "found", PackedStringArray()):
 			found[StringName(id)] = true
-	_back.set_corner_radius_all(3)
-	var font := _strip.get_theme_default_font()
+	var font := Glass.font(700)
 	for step in 24:
 		var text := POINTS[step / 3] if step % 3 == 0 else str(step * 15)
-		var size := 10 if step % 3 else (15 if text.length() == 1 else 12)
+		var size := 10 if step % 3 else 18
 		_names.append([text, size, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x])
 	for id: StringName in Places.PLACES:
 		var pad: Dictionary = _zone.field.poi(id)
@@ -147,6 +156,26 @@ func _ready() -> void:
 	Settings.changed.connect(_apply_settings)
 	_read_place()
 	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(self)
+
+
+## A little dusk along the top edge, so that thin white lines can be read on a bright sky.
+static func _top_shade() -> TextureRect:
+	var fall := Gradient.new()
+	fall.colors = PackedColorArray([Color(0.03, 0.024, 0.047, 0.52), Color(0.03, 0.024, 0.047, 0.3), Color(0.03, 0.024, 0.047, 0.0)])
+	fall.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = fall
+	ramp.fill_to = Vector2(0, 1)
+	ramp.width = 4
+	ramp.height = 64
+	var shade := TextureRect.new()
+	shade.texture = ramp
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	shade.offset_bottom = SHADE
+	return shade
 
 
 static func _words(into: Control, size: int, tint: Color) -> Label:
@@ -161,8 +190,7 @@ static func _words(into: Control, size: int, tint: Color) -> Label:
 func _apply_settings() -> void:
 	_group.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	for label: Label in [_place, _time]:
-		HUD_PREFS.contrast_label(label)
-	_back.bg_color = Color(Pins.SLATE, 0.9 if Settings.get_value("high_contrast") else 0.5)
+		HUD_PREFS.contrast_label(label, 0)
 	_strip.queue_redraw()
 
 
@@ -182,6 +210,11 @@ func _process(delta: float) -> void:
 	if _found_left > 0.0:
 		_found_left = maxf(0.0, _found_left - delta)
 		_place.modulate = INK.lerp(GOLD, minf(_found_left, 1.0))
+	# One line of words up there at a time: the place makes way for a message.
+	var quiet := not TopBanners.speaking() or _found_left > 0.0 and not TopBanners.pressing()
+	_line_shown = move_toward(_line_shown, 1.0 if quiet else 0.0, delta * 6.0)
+	_place.get_parent().modulate.a = _line_shown
+	_place.get_parent().visible = _line_shown > 0.0
 	# Standing still costs nothing.
 	var mark := Pins.waypoint() if Pins.has_waypoint() else Vector3.INF
 	if _stale or absf(angle_difference(_heading, _drawn_heading)) > 0.0008 or mark != _drawn_mark or Vector2(_here.x, _here.z).distance_squared_to(_drawn_here) > 0.25:
@@ -194,7 +227,10 @@ func _process(delta: float) -> void:
 
 func _read_place() -> void:
 	_here = _zone.to_local(_player.global_position)
-	_time.text = clock_text(_zone.atmosphere.time_of_day)
+	# The hour only matters around the night. The rest of the day the sky says enough.
+	var hour := fposmod(_zone.atmosphere.time_of_day, 24.0)
+	_time.text = clock_text(hour).trim_prefix("0") if hour >= DUSK or hour < DAWN else ""
+	_time.visible = _time.text != ""
 	if riding_to != "":
 		_place.text = riding_to  # Nothing is found by passing far below it.
 		return
@@ -253,9 +289,8 @@ static func _fade(x: float) -> float:
 
 
 func _draw_strip() -> void:
-	var font := _strip.get_theme_default_font()
+	var font := Glass.font(700)
 	var middle := WIDE * 0.5
-	_strip.draw_style_box(_back, Rect2(0, 0, WIDE, BAR))
 	var first := ceili(rad_to_deg(_heading - SPAN * 0.5) / FINE)
 	for step in range(first, first + ceili(rad_to_deg(SPAN) / FINE)):
 		var degrees := posmod(step * FINE, 360)
@@ -263,17 +298,17 @@ func _draw_strip() -> void:
 		var fade := _fade(x)
 		if fade <= 0.0:
 			continue
-		if degrees % 15:
-			_strip.draw_line(Vector2(x, BAR - 4.0), Vector2(x, BAR), Color(INK, 0.4 * fade), 1.0)
-			continue
-		var named := _names[degrees / 15]
 		var main := degrees % 45 == 0
-		var tint := NORTH if degrees == 0 else (INK if main else Color(INK, 0.6))
-		_strip.draw_string(font, Vector2(x - named[2] * 0.5, 15.0 if main else 13.5), named[0], HORIZONTAL_ALIGNMENT_LEFT, -1, named[1], Color(tint, tint.a * fade))
-	_draw_marks(font)
+		var top := TICK_FOOT - (11.0 if main else (8.0 if degrees % 15 == 0 else 6.0))
+		_strip.draw_line(Vector2(x + 0.6, top + 1.0), Vector2(x + 0.6, TICK_FOOT + 1.0), Color(0, 0, 0, 0.4 * fade), 2.4)
+		_strip.draw_line(Vector2(x, top), Vector2(x, TICK_FOOT), Color(INK, (0.95 if main else 0.6) * fade), 1.7)
+		if main:
+			var named := _names[degrees / 15]
+			Glass.write(_strip, Vector2(x - named[2] * 0.5, LETTER_Y), named[0], named[1], Color(INK, fade), 0.0, 700)
 	# Straight ahead.
-	_strip.draw_line(Vector2(middle, 0), Vector2(middle, 3), GOLD, 2.0)
-	_strip.draw_line(Vector2(middle, BAR - 3.0), Vector2(middle, BAR), GOLD, 2.0)
+	_strip.draw_line(Vector2(middle, TICK_FOOT - 14.0), Vector2(middle, TICK_FOOT + 1.0), Color(0, 0, 0, 0.45), 5.0)
+	_strip.draw_line(Vector2(middle, TICK_FOOT - 13.0), Vector2(middle, TICK_FOOT), INK, 3.2)
+	_draw_marks(font)
 
 
 # What hangs from it
@@ -314,6 +349,7 @@ func _gather_marks() -> void:
 		var at: Vector3 = _zone.to_local(row["at"])
 		var kind := String(row.get("kind", "move"))
 		_put(Sign.DIAMOND if kind == "hostile" or kind == "danger" else Sign.DOT, Vector2(at.x, at.z), _ping_tint(kind, row), 2.0)
+	_put_people()
 	WorldStimuli.recent_alarms(_alarms)
 	var time := WorldStimuli.now()
 	for noise in _alarms:
@@ -325,6 +361,30 @@ func _gather_marks() -> void:
 		var tint := FLARE if flare else (SHOT if noise.kind == WorldStimuli.Kind.GUNSHOT else CRASH)
 		# In steps, so that a fading blip is not drawn afresh for nothing.
 		_put(Sign.BLIP, Vector2(at.x, at.z), tint, HEARD_FROM, SIGHT, "", {}, snappedf(clampf((noise.until - time) / 2.5, 0.0, 1.0), 0.125))
+
+
+## The nearest of the infected that are up, and everyone else in this world.
+func _put_people() -> void:
+	_near.clear()
+	for body: Node in get_tree().get_nodes_in_group("zombies"):
+		var zombie := body as Node3D
+		# Nobody can tell a sleeper from a body, and raiders only show when they shoot.
+		if zombie == null or zombie.get("asleep") == true or zombie.is_in_group("raiders"):
+			continue
+		var far := _player.global_position.distance_squared_to(zombie.global_position)
+		if far < ZOMBIE_SIGHT * ZOMBIE_SIGHT:
+			_near.append([far, zombie])
+	_near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(ZOMBIES, _near.size()):
+		var at := _zone.to_local((_near[i][1] as Node3D).global_position)
+		_put(Sign.HOSTILE, Vector2(at.x, at.z), Glass.RED, 1.0)
+	var friends: Variant = get_parent().get("remotes") if get_parent() else null
+	if friends is not Dictionary:
+		return
+	for friend: Variant in friends.values():
+		if is_instance_valid(friend) and friend.get("got_state") == true and friend.get("tag_hidden") != true:
+			var at := _zone.to_local((friend as Node3D).global_position)
+			_put(Sign.FRIEND, Vector2(at.x, at.z), Glass.RED if friend.is_down() else Glass.BLUE, 2.0, FRIEND_SIGHT)
 
 
 func _has_station(spot: Vector2) -> bool:
@@ -367,7 +427,7 @@ func _draw_marks(font: Font) -> void:
 		if fade <= 0.05:
 			continue
 		_draw_sign(mark, Vector2(x, SIGN_Y), fade)
-		if mark.sign != Sign.BLIP and absf(x - middle) <= least:
+		if mark.sign not in [Sign.BLIP, Sign.HOSTILE] and absf(x - middle) <= least:
 			least = absf(x - middle)
 			ahead = i
 	# The waypoint waits at the end of the strip while it is out of view.
@@ -377,7 +437,7 @@ func _draw_marks(font: Font) -> void:
 		var x := clampf(middle + turn / SPAN * WIDE, EDGE, WIDE - EDGE)
 		if absf(turn) > SPAN * 0.5 - deg_to_rad(5.0):
 			Pins.chevron(_strip, Vector2(x + signf(turn) * 13.0, SIGN_Y), Vector2(signf(turn), 0), 3.5, GOLD)
-		Pins.diamond(_strip, Vector2(x, SIGN_Y), 5.0, GOLD)
+		_diamond(Vector2(x, SIGN_Y), 6.5, GOLD)
 		_foot(font, x, gap.length(), GOLD)
 	elif ahead >= 0:
 		_foot(font, _across(_bearing(_marks[ahead].at - here)), here.distance_to(_marks[ahead].at), _marks[ahead].tint.lightened(0.25))
@@ -395,13 +455,12 @@ func _draw_sign(mark: Mark, at: Vector2, fade: float) -> void:
 			Signs.badge(_strip, mark.icon, Vector2.ZERO, mark.tint)
 			_strip.draw_set_transform(Vector2.ZERO)
 		Sign.DOT:
-			_strip.draw_circle(at, 5.0, Color(Pins.SLATE, fade), true, -1.0, true)
-			_strip.draw_circle(at, 3.8, tint, true, -1.0, true)
+			_diamond(at, 6.0, tint)
 		Sign.RING:
 			_strip.draw_circle(at, 5.4, Color(Pins.SLATE, fade), true, -1.0, true)
 			_strip.draw_circle(at, 4.2, tint, false, 1.8, true)
 		Sign.DIAMOND:
-			Pins.diamond(_strip, at, 4.4, tint)
+			_diamond(at, 5.5, tint)
 		Sign.BASE:
 			Pins.base_sign(_strip, at, 5.0, mark.row, fade)
 		Sign.STATION:
@@ -410,11 +469,16 @@ func _draw_sign(mark: Mark, at: Vector2, fade: float) -> void:
 			Pins.tent(_strip, at, 5.6, tint)
 		Sign.HOME:
 			Pins.home(_strip, at, 5.6, tint)
+		Sign.HOSTILE:
+			_diamond(at, 5.5, tint)
+		Sign.FRIEND:
+			_strip.draw_circle(at, 5.4, Color(Pins.SLATE, 0.8 * fade), true, -1.0, true)
+			_strip.draw_circle(at, 4.0, tint, true, -1.0, true)
 		Sign.BLIP:
-			# Three short strokes, like a needle that jumps, right under the strip.
+			# Three short strokes, like a needle that jumps, on the ticks.
 			for k in 3:
 				var tall := 7.0 if k == 1 else 4.0
-				_strip.draw_line(Vector2(at.x + (k - 1) * 3.0, BAR + 1.0), Vector2(at.x + (k - 1) * 3.0, BAR + 1.0 + tall), tint, 1.6)
+				_strip.draw_line(Vector2(at.x + (k - 1) * 3.0, SIGN_Y - tall * 0.5), Vector2(at.x + (k - 1) * 3.0, SIGN_Y + tall * 0.5), tint, 1.6)
 
 
 func _ping_rows() -> Array:
@@ -447,6 +511,10 @@ func _foot(font: Font, x: float, gap: float, tint: Color) -> void:
 	if roundi(gap) != _far_shown:
 		_far_shown = roundi(gap)
 		_far_words = Pins.metres(gap)
-	var wide := font.get_string_size(_far_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	_strip.draw_string_outline(font, Vector2(clampf(x - wide * 0.5, 2.0, WIDE - 2.0 - wide), FOOT_Y), _far_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(Pins.SLATE, 0.8))
-	_strip.draw_string(font, Vector2(clampf(x - wide * 0.5, 2.0, WIDE - 2.0 - wide), FOOT_Y), _far_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tint)
+	var half := font.get_string_size(_far_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x * 0.5
+	Glass.write(_strip, Vector2(clampf(x, half, WIDE - half), FOOT_Y), _far_words, 15, tint, 0.5, 700)
+
+
+func _diamond(at: Vector2, half: float, tint: Color) -> void:
+	_strip.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -half - 3.0), at + Vector2(half + 2.0, 0), at + Vector2(0, half + 3.0), at + Vector2(-half - 2.0, 0)]), Color(Glass.DARK, 0.85 * tint.a))
+	_strip.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -half - 0.8), at + Vector2(half, 0), at + Vector2(0, half + 0.8), at + Vector2(-half, 0)]), tint)

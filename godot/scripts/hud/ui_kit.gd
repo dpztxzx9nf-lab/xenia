@@ -21,6 +21,20 @@ const BLUE := Color("7CC3DE")
 
 const ROUND := 8
 const PLATE_ROUND := 12
+const INTER := "res://assets/fonts/Inter.ttf"
+
+static var _weights: Dictionary[int, Font] = {}
+
+
+## Inter, from 400 to 700. Its numbers are all as wide as each other, so a count does not shiver.
+static func font(weight := 600) -> Font:
+	if not _weights.has(weight):
+		var made := FontVariation.new()
+		made.base_font = load(INTER)
+		made.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): weight}
+		made.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("tnum"): 1}
+		_weights[weight] = made
+	return _weights[weight]
 
 
 static func box(fill: Color, edge := Color.TRANSPARENT, border := 0, corner := ROUND, pad := Vector2(14, 7)) -> StyleBoxFlat:
@@ -68,6 +82,11 @@ static func main_action(button: Button) -> void:
 ## Every control that is not told otherwise looks like this. Boot calls it once.
 static func dress_everything() -> void:
 	var look := ThemeDB.get_default_theme()
+	# Signs in the world keep the letters they were painted with.
+	var painted := look.default_font if look.default_font else ThemeDB.fallback_font
+	for kind: String in ["Label3D", "TextMesh"]:
+		look.set_font("font", kind, painted)
+	look.default_font = font(500)
 	for kind: String in ["Button", "OptionButton", "MenuButton"]:
 		look.set_stylebox("normal", kind, box(CARD, LINE, 1))
 		look.set_stylebox("hover", kind, box(CARD_HOT, AMBER, 1))

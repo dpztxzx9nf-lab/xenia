@@ -2833,7 +2833,7 @@ func _spawn_buggies() -> void:
 		buggy.global_transform = Highway.place(zone, id)
 		buggy.settle()
 		buggy.local_player = player
-		buggy.seat_card_top = 268.0
+		buggy.seat_card_top = 84.0
 		buggy.frame = _frame
 		buggy.is_paved = _paved
 		buggy.ground_like = func(at: Vector3) -> String:
@@ -2847,6 +2847,7 @@ func _spawn_buggies() -> void:
 		buggies[id] = buggy
 	if _corner_map:
 		_corner_map.buggies = buggies
+		_map_hud.visible = false  # The compass shows the way out here, and the map is on its key.
 		_corner_map.zone = zone
 	if _full_map:
 		_full_map.buggies = buggies

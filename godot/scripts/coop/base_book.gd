@@ -22,8 +22,12 @@ const MOST_NEWS := 12
 
 var path := DEFAULT  # "" keeps nothing on disk.
 ## uid -> {row, seen, id, away: {}}. `away` is what happened since the owner's game was last told:
-## {n, cash, scrap, news: [[what, who, when, how often]]}, or empty.
+## {n, rev, cash, scrap, news: [[what, who, when, how often]]}, or empty. `rev` goes up with every
+## change, so that an owner's game can only have heard of what it was really sent.
 var rows: Dictionary[String, Dictionary] = {}
+
+## Called with the number of a base that had to make way for another.
+var on_evicted := Callable()
 
 var _next := -1
 var _ids: Dictionary[int, String] = {}  # Of those whose owners are away.
@@ -78,6 +82,7 @@ func hear(row: Dictionary, id: int, now: int) -> bool:
 			return false
 		rows[uid] = {"row": row, "seen": now, "id": id, "away": {}}
 	var entry := rows[uid]
+	entry.erase("held")
 	_ids.erase(entry["id"])
 	entry["id"] = id
 	entry["seen"] = now
@@ -99,6 +104,7 @@ func leave(uid: String, now: int) -> int:
 	if not rows.has(uid):
 		return 0
 	rows[uid]["seen"] = now
+	rows[uid].erase("held")
 	_changed = true
 	return _leave(rows[uid])
 
@@ -124,6 +130,13 @@ func row_of(id: int) -> Dictionary:
 
 func number_of(uid: String) -> int:
 	return rows[uid]["id"] if rows.has(uid) else 0
+
+
+## Its owner is taking over. Until their game has, or the time is up, nothing here changes, or what
+## changed in between would be lost to both.
+func hold(uid: String, seconds: float) -> void:
+	if rows.has(uid):
+		rows[uid]["held"] = Time.get_ticks_msec() + int(seconds * 1000.0)
 
 
 # What happens while nobody of its own is there
@@ -162,6 +175,8 @@ func take(id: int, by: String, now: int) -> Vector2i:
 	if got == Vector2i.ZERO:
 		return got
 	var entry := _entry(id)
+	if entry.is_empty():
+		return Vector2i.ZERO
 	var away := _away(entry)
 	var row: Dictionary = entry["row"].duplicate(true)
 	row["stash_cash"] -= got.x
@@ -208,25 +223,29 @@ func news_for(uid: String) -> Dictionary:
 	if not rows.has(uid) or rows[uid]["away"].is_empty():
 		return {}
 	var away: Dictionary = rows[uid]["away"]
-	return {"n": away["n"], "cash": away["cash"], "scrap": away["scrap"], "news": away["news"], "wear": rows[uid]["row"]["wear"], "loose": rows[uid]["row"]["loose"], "gate": rows[uid]["row"]["gate_locked"]}
+	return {"n": away["n"], "rev": away["rev"], "cash": away["cash"], "scrap": away["scrap"], "news": away["news"], "wear": rows[uid]["row"]["wear"], "loose": rows[uid]["row"]["loose"], "gate": rows[uid]["row"]["gate_locked"]}
 
 
-## Their game has written it down.
-func told(uid: String, n: int) -> void:
-	if rows.has(uid) and rows[uid]["away"].get("n") == n:
+## Their game has written it down, as it was at that point.
+func told(uid: String, n: int, rev: int) -> void:
+	if rows.has(uid) and rows[uid]["away"].get("n") == n and rows[uid]["away"]["rev"] == rev:
 		rows[uid]["away"] = {}
 		rows[uid].erase("fine")
 		_changed = true
 
 
+## The base to change something of, or {} if that cannot be now.
 func _entry(id: int) -> Dictionary:
-	return rows.get(_ids.get(id, ""), {})
+	var entry: Dictionary = rows.get(_ids.get(id, ""), {})
+	return {} if Time.get_ticks_msec() < int(entry.get("held", 0)) else entry
 
 
-## A number of its own for every absence, so that a loss is never counted twice.
+## A number of its own for every absence, so that a loss is never counted twice. Asked for once by
+## every change.
 func _away(entry: Dictionary) -> Dictionary:
 	if entry["away"].is_empty():
-		entry["away"] = {"n": randi_range(1, 0x7FFFFFFF), "cash": 0, "scrap": 0, "news": []}
+		entry["away"] = {"n": randi_range(1, 0x7FFFFFFF), "rev": 0, "cash": 0, "scrap": 0, "news": []}
+	entry["away"]["rev"] += 1
 	return entry["away"]
 
 
@@ -250,7 +269,10 @@ func _make_room(now: int) -> bool:
 			oldest = uid
 	if oldest == "" or now - int(rows[oldest]["seen"]) < 7 * 86400:
 		return false
+	var number: int = rows[oldest]["id"]
 	drop(oldest)
+	if on_evicted.is_valid():
+		on_evicted.call(number)
 	return true
 
 
@@ -263,7 +285,7 @@ static func _clean_away(told: Variant) -> Dictionary:
 			if line is Array and (line as Array).size() == 4 and line[0] is String and line[1] is String and ClanPass.number(line[2]) and ClanPass.number(line[3]):
 				news.append([line[0], line[1], int(line[2]), int(line[3])])
 	return {
-		"n": int(told["n"]), "news": news,
+		"n": int(told["n"]), "news": news, "rev": maxi(1, int(told["rev"])) if ClanPass.number(told.get("rev")) else 1,
 		"cash": maxi(0, int(told["cash"])) if ClanPass.number(told.get("cash")) else 0,
 		"scrap": maxi(0, int(told["scrap"])) if ClanPass.number(told.get("scrap")) else 0,
 	}

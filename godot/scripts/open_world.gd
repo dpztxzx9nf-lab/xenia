@@ -2086,7 +2086,7 @@ func _tick_interact(delta: float) -> void:
 	if player.dying:
 		var helper := _helper()
 		if helper != 0:
-			text = "%s IS REVIVING YOU" % _survivor_name(helper).to_upper()
+			text = "%s is reviving you" % _survivor_name(helper)
 		elif _bleed_left > 2.0:
 			text = "%s%s  %s" % ["A SURVIVOR CAN REVIVE YOU    /    " if Net.using_dedicated or _help_near() else "", key, vaults.choice_words()]
 	elif _screen_open() or player.in_match:
@@ -2094,7 +2094,7 @@ func _tick_interact(delta: float) -> void:
 	elif not Boot.map_open and not player.chat_controls_locked:
 		var friend := _downed_near()
 		if friend >= 0 and _revive_wait <= 0.0:
-			text = "%s  REVIVE %s" % [key, _survivor_name(friend).to_upper()]
+			text = "%s  Revive %s" % [key, _survivor_name(friend)]
 			if Input.is_action_pressed("interact"):
 				helping = friend
 				_revive_left -= delta
@@ -2594,7 +2594,7 @@ func _note_down(id: int, down: bool) -> void:
 	if down:
 		if not _was_down.has(id):
 			_was_down[id] = [0, 0]
-			_run_view.announce_down(_survivor_name(id))
+			_run_view.announce_down(_survivor_name(id), fights != null and fights.fought(id))
 		if _reviving == id:
 			_was_down[id] = [Net.local_id, Time.get_ticks_msec()]
 		for other: int in remotes:

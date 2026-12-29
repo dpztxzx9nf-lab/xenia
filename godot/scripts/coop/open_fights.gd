@@ -14,6 +14,7 @@ const HURTS := {"rate": 220.0, "most": 130.0}
 const FURTHEST := 260.0
 const LET_BE := 10.0  # Seconds after somebody arrives or wakes up, unless they fire first.
 const SEND_EVERY := 0.05
+const FOUGHT := 6.0
 
 var host: Node  # open_world.gd
 var player: CharacterBody3D
@@ -26,6 +27,7 @@ var _clock := 0.0
 var _let_be := LET_BE
 var _was_down := false
 var _purses: Dictionary[int, Dictionary] = {}
+var _met: Dictionary[int, float] = {}  # Whom this player has hit, and when that last was.
 
 
 ## Not the same as in a duel, so that neither is ever taken for the other.
@@ -111,9 +113,15 @@ func _on_player_hit(node: Node, amount: float, part: int) -> bool:
 		return false
 	var row: Array = _hits.get(node.id, [0.0, 0])
 	_hits[node.id] = [row[0] + amount, 1 if part == Zombie.Zone.HEAD else row[1]]
+	_met[node.id] = _clock
 	if part == Zombie.Zone.HEAD:
 		WorldSfx.headshot_tick()
 	return true
+
+
+## Whether this player has just been shooting at somebody.
+func fought(id: int) -> bool:
+	return _clock - float(_met.get(id, -INF)) < FOUGHT
 
 
 ## On the relay: somebody says they hit this player.

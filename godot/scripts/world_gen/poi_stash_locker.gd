@@ -8,6 +8,7 @@ extends Node3D
 
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const PadFocus := preload("res://scripts/hud/pad_focus.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -107,7 +108,8 @@ func _process(_delta: float) -> void:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	if _ui_open:
 		hud.offer("", "")
-		if pressed or Input.is_action_just_pressed("ui_cancel"):
+		# On a controller the interact button is also "up", which moves through the list.
+		if pressed and Input.get_connected_joypads().is_empty() or Input.is_action_just_pressed("ui_cancel"):
 			close_ui()
 		return
 	if not free:
@@ -521,6 +523,7 @@ func _build_ui() -> void:
 	_panel.offset_bottom = 230
 	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	_ui.add_child(_panel)
+	PadFocus.new().attach(_panel, close_ui)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	_panel.add_child(col)

@@ -41,7 +41,8 @@ const REST_ORBIT := -0.04
 const MIN_ORBIT := -0.42
 const MAX_ORBIT := 0.72
 const MIN_CAMERA_CLEARANCE := 0.32
-const WORLD_COLLISION_MASK := 1
+const CAMERA_ONLY_LAYER := 1 << 7  # what shots pass, but the view must not end up inside of
+const WORLD_COLLISION_MASK := 1 | CAMERA_ONLY_LAYER
 const PLAYER_ONLY_LAYER := 1 << 5  # keeps players off a ledge; shots pass, so aim does too
 const CAMERA_CLEARANCE_RADIUS := 0.30
 const CAMERA_RETURN_SPEED := 12.0
@@ -686,7 +687,7 @@ func _aimed_spot() -> Vector3:
 	var ahead := Basis(heading.cross(_up).normalized(), pitch) * heading
 	# Start level with the character, so nothing between the camera and them counts.
 	var skip := maxf(0.0, (target.global_position - from).dot(ahead)) + 0.4
-	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0, 0xFFFFFFFF & ~PLAYER_ONLY_LAYER)
+	var query := PhysicsRayQueryParameters3D.create(from + ahead * skip, from + ahead * 200.0, 0xFFFFFFFF & ~(PLAYER_ONLY_LAYER | CAMERA_ONLY_LAYER))
 	query.exclude = [target.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit["position"] if not hit.is_empty() else from + ahead * 60.0

@@ -308,8 +308,11 @@ func _draw_find() -> void:
 	var said: String = verdict[1]
 	var tall := 142.0 if said != "" else 110.0
 	Glass.fill(_find, Rect2(0, 0, FIND.x, tall), Glass.PANE, 22.0)
+	var colour := Rarity.color_of(_found[1])
+	Glass.shine(_find, Rect2(0, 0, FIND.x, tall), Color(colour, 0.55), 22.0, Vector2.RIGHT, 0.0)
+	Glass.halo(_find, Rect2(FIND.x - 170.0, -4, 170, 90), Color(colour, 0.35))
 	Glass.write(_find, Vector2(20, 38), Glass.title(_found[0]), 25, INK, 0.0, 700)
-	Glass.write(_find, Vector2(20, 61), Rarity.tier_name(_found[1]).capitalize(), 17, Rarity.color_of(_found[1]))
+	Glass.write(_find, Vector2(20, 61), Rarity.tier_name(_found[1]).capitalize(), 17, colour)
 	var shown := Glass.picture(_found[0])
 	if shown:
 		_find.draw_texture_rect(shown, Glass.fitted(shown, Rect2(FIND.x - 148.0, 14, 130, 54), 1.0), false, Color(1.4, 1.4, 1.4))

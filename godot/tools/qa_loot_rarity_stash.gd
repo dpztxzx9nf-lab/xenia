@@ -5,6 +5,7 @@ extends Node
 const Facing := preload("res://tools/qa_look.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
+const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Stash := preload("res://scripts/world_gen/poi_stash_locker.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -76,7 +77,7 @@ func _check_polish() -> void:
 func _check_beams() -> void:
 	var holder := Node3D.new()
 	add_child(holder)
-	for tier in 5:
+	for tier in 6:
 		var beam := Beam.new()
 		holder.add_child(beam)
 		beam.setup(tier)
@@ -92,8 +93,30 @@ func _check_beams() -> void:
 	ok("an epic pickup keeps its tier", pickup.rarity == Rarity.Tier.EPIC and pickup.rarity_name() == "EPIC")
 	ok("the pickup card names the gun and tier", pickup.pickup_card() == "Pick Up M4 [EPIC]", pickup.pickup_card())
 	ok("the pickup carries a beam", pickup.get_node_or_null("LootBeam") != null)
+	ok("an epic gun glows in its colour", _glow_on(pickup).is_equal_approx(Color(Rarity.color_of(3), Glow.EDGE[3])), _glow_on(pickup))
+	ok("with a light behind it", pickup.get_node_or_null("RarityLight") != null)
+	var bought := Pickup.new()
+	holder.add_child(bought)
+	bought.setup(Pickup.Kind.WEAPON, "deagle", Vector3.ZERO, Vector3(0, 1, 0), 1.0, 0.0, Rarity.Tier.CONTRABAND)
+	ok("a contraband gun can lie in the world too, in its own colour", bought.get_node_or_null("LootBeam") != null and _glow_on(bought).is_equal_approx(Color(Rarity.color_of(5), Glow.EDGE[5])), _glow_on(bought))
+	var shown := preload("res://scripts/weapon_display.gd").model("m4")
+	holder.add_child(shown)
+	ok("a gun in the hands has no glow", _glow_of(shown) == null or (_glow_of(shown) as Color).a == 0.0, _glow_of(shown))
+	var rounds := Pickup.new()
+	holder.add_child(rounds)
+	rounds.setup(Pickup.Kind.AMMO, "", Vector3.ZERO, Vector3(0, 1, 0), 1.0, 0.0)
+	ok("ammunition keeps its plain look", rounds.get_node_or_null("RarityLight") == null)
 	holder.queue_free()
 	await get_tree().process_frame
+
+
+func _glow_of(gun: Node) -> Variant:
+	return (gun.find_child("Body", true, false) as MeshInstance3D).get_instance_shader_parameter(&"rarity")
+
+
+func _glow_on(pickup: Node) -> Color:
+	var found: Variant = _glow_of(pickup)
+	return found if found is Color else Color.TRANSPARENT
 
 
 func _check_stash() -> void:

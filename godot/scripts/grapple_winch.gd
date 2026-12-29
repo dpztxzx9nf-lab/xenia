@@ -13,6 +13,7 @@ enum Phase { IDLE, FLYING, PULLING }
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
+const CAMERA_LAYER := 1 << 7  # Only the camera stops at it.
 const FOOTING_LAYER := 1 << 5  # The aim in orbit_camera.gd leaves this one out as well.
 const WINCH_KEY := KEY_U  # 1 to 6 are the hotbar's.
 const WINCH_PADS: Array[int] = [JOY_BUTTON_MISC1, JOY_BUTTON_TOUCHPAD, JOY_BUTTON_PADDLE1]
@@ -290,7 +291,7 @@ func _refuse(why: String) -> Dictionary:
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~FOOTING_LAYER, [player.get_rid()])
+	var query := PhysicsRayQueryParameters3D.create(from, to, 0xFFFFFFFF & ~(FOOTING_LAYER | CAMERA_LAYER), [player.get_rid()])
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 

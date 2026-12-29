@@ -91,6 +91,7 @@ func _check_drop() -> void:
 	ok("Ember Pulse starts locked on the held gun", not Career.finish_unlocked(gun, "ember_pulse") or gun == "", gun)
 	put(events.drop.site + Vector3(0.4, 0.15, 0.6))
 	await ticks(8)
+	await look_for("Unlock Supply Crate")
 	events.tick(true, "E", false)
 	ok("[E] offers the security latch", "Unlock Supply Crate" in events.offered(), events.offered())
 	events.tick(true, "E", true)
@@ -136,6 +137,7 @@ func _check_flare() -> void:
 	var cash_was: int = p.trading.cash
 	put(events.flare.site + Vector3(0.3, 0.15, 0.4))
 	await ticks(8)
+	await look_for("Search Distress Stash")
 	events.tick(true, "E", false)
 	ok("[E] offers the distress stash", "Search Distress Stash" in events.offered(), events.offered())
 	events.tick(true, "E", true)
@@ -178,6 +180,7 @@ func _check_convoy() -> void:
 	var scrap_was: int = p.trading.scrap
 	put(events.convoy.truck_local() + Vector3(1.5, 0.15, 1.7))
 	await ticks(8)
+	await look_for("Search Armored Truck")
 	events.tick(true, "E", false)
 	ok("[E] offers a truck search", "Search Armored Truck" in events.offered() or "Open Cargo Doors" in events.offered(), events.offered())
 	if "Search Armored Truck" in events.offered():
@@ -197,6 +200,7 @@ func _check_convoy() -> void:
 	scrap_was = p.trading.scrap
 	put(events.convoy.cargo_local() + Vector3(0.2, 0.15, -0.3))
 	await ticks(8)
+	await look_for("Open Cargo Doors")
 	events.tick(true, "E", false)
 	ok("[E] offers the rear cargo doors", "Open Cargo Doors" in events.offered(), events.offered())
 	events.tick(true, "E", true)

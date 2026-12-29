@@ -8,6 +8,7 @@ const Meshes := preload("res://scripts/world_gen/interactive_props/prop_meshes.g
 const VEHICLE_REACH := 5.5
 const HELICOPTER_REACH := 10.5  # The rotor has to stay clear of the canopy.
 const WALK_REACH := 3.4
+const PUMP := AABB(Vector3(-0.6, 0.1, -0.45), Vector3(1.2, 1.95, 0.9))
 const MOST_SPEED := 6.0  # Metres a second, driving up.
 const SEEN_FROM := 260.0
 const TIPPED := 0.55  # Up is less upright than this: it is lying on its side or its roof.

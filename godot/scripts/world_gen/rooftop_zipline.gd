@@ -13,7 +13,7 @@ const HANG := 2.5  # From the cable down to the feet.
 const CABLE_OVER := 2.72  # The cable over the floor at both portals.
 const AHEAD := 1.0  # The rider starts this far down the cable,
 const SHORT := 3.2  # and is let go this far from its end.
-const REACH := 1.9
+const REACH := 2.8
 const SETTLE_TIME := 0.16
 const PICK_UP := 8.0
 const BRAKE := 9.0
@@ -136,6 +136,12 @@ func start_spot() -> Vector3:
 
 func end_spot() -> Vector3:
 	return _start + _way * (length - SHORT) + Vector3.DOWN * HANG
+
+
+## For aim_use.gd: the trolley with its bar, and the posts beside it.
+func weigh(look: RefCounted, player: Node3D) -> void:
+	if gap_to(player) < INF:
+		look.place(self, global_position + _start + _way * AHEAD * 0.5 + Vector3.DOWN * 0.5, 0.8, look.REACH, self)
 
 
 func gap_to(player: Node3D) -> float:

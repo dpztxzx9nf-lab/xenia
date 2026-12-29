@@ -804,13 +804,18 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		# Before all else, so that a base can also move by a few steps from inside its own walls.
 		_tick_placing(here, key, pressed)
 		return
-	if _planted and _tick_base(self, here, key, pressed):
-		return
-	for guest: Guest in guests.values():
-		if guest._planted and here.distance_to(guest._at) < Rules.REACH and _tick_base(guest, here, key, pressed):
-			return
 	# Nearly all the land is a fit place for one, so it is only offered to somebody who asked, and a
 	# tap meant for something else never plants it.
+	var look := Aim.new(_player)
+	if _planted:
+		weigh(look, can_build())
+	for guest: Guest in guests.values():
+		if guest._planted and here.distance_to(guest._at) < Rules.REACH:
+			guest.weigh(look, guest.can_build())
+	if look.best != null:
+		var found: Array = look.take()
+		_offer_part(found[2], found[0], found[1], key, pressed)
+		return
 	if placing:
 		_tick_placing(here, key, pressed)
 		return
@@ -833,78 +838,63 @@ func _tick_placing(here: Vector3, key: String, pressed: bool) -> void:
 			prompt.toast(last_error, UiKit.BAD)
 
 
-## True if something in this base wants the key: the player's own, or a guest's.
-func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
-	var mine := base == self
-	var allowed: bool = base.can_build()
-	if here.distance_to(base._at) <= Catalog.CORE_REACH:
-		if allowed:
-			prompt.offer(key, "Open Base Builder")
+## What the key does with one thing in a base: the player's own, or a guest's. See weigh().
+func _offer_part(base: Node3D, what: String, which: Variant, key: String, pressed: bool) -> void:
+	match what:
+		"core":
+			_offer_core(base, key, pressed)
+		"repair":
+			_offer_repair(base, which, key, pressed)
+		"home":
+			_offer_home(base, which, key, pressed)
+		"station":
+			if base.can_build():
+				_offer_station(base, String(base.bay_of(which)["kind"]), key, pressed, which)
+			else:
+				_offer_loot(base, key, pressed)
+		"bay":
+			prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if which >= Catalog.RING else "A workshop or a turret")
 			if pressed:
-				builder.show_builder(base)
+				builder.show_builder(base, which)
 				prompt.offer("", "")
-		elif mine or base.clan_tag == "" or not base.shared or base.is_absent():
-			prompt.offer(key, "Compound held by %s" % base.owner_id)
-		else:
-			prompt.offer(key, "Ask %s to Join [%s]" % [base.owner_id, base.clan_tag])
+		"gate":
+			prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
 			if pressed:
-				ask(base.peer, "join", {})
-				prompt.toast("Asked %s. They can let you in at a Base Core" % base.owner_id, AMBER)
-		return true
-	if not mine and not allowed:
-		return _offer_loot(base, here, key, pressed)
-	if _offer_repair(base, here, key, pressed):
-		return true
-	var use: String = base._home_use_near(here)
-	if use != "":
-		_offer_home(base, use, key, pressed)
-		return true
-	var used: int = base._station_near(here)
-	if used >= 0:
-		_offer_station(base, String(base.bay_of(used)["kind"]), key, pressed, used)
-		return true
-	var free: int = base._free_bay_near(here)
-	if free >= 0:
-		prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if free >= Catalog.RING else "A workshop or a turret")
+				base.toggle_gate()
+
+
+func _offer_core(base: Node3D, key: String, pressed: bool) -> void:
+	if base.can_build():
+		prompt.offer(key, "Open Base Builder")
 		if pressed:
-			builder.show_builder(base, free)
+			builder.show_builder(base)
 			prompt.offer("", "")
-		return true
-	if base.walls_tier > 0 and base._near_gate(here):
-		prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
+	elif base == self or base.clan_tag == "" or not base.shared or base.is_absent():
+		prompt.offer(key, "Compound held by %s" % base.owner_id)
+	else:
+		prompt.offer(key, "Ask %s to Join [%s]" % [base.owner_id, base.clan_tag])
 		if pressed:
-			base.toggle_gate()
-		return true
-	return false
+			ask(base.peer, "join", {})
+			prompt.toast("Asked %s. They can let you in at a Base Core" % base.owner_id, AMBER)
 
 
 ## Somebody else's vault, broken open: what fell out is anybody's.
-func _offer_loot(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
-	var at: int = base._station_near(here)
-	if at < 0 or String(base.bay_of(at)["kind"]) != "vault":
-		return false
+func _offer_loot(base: Node3D, key: String, pressed: bool) -> void:
 	if base.works("vault") or base.loose == Vector2i.ZERO:
 		prompt.say("%s's Vault" % base.owner_id, LootHud.GOLD, "Break it open to get at what is inside" if base.works("vault") else "Nothing left here")
-		return true
+		return
 	prompt.offer(key, "Hold to Take $%d and %d Scrap" % [base.loose.x, base.loose.y], LootHud.GOLD, "From %s's vault" % base.owner_id)
 	if _hold(pressed) == &"held":
 		base.loot()
-	return true
 
 
-## True at something broken, or at a wall that has taken a beating.
-func _offer_repair(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool:
-	var part: String = base._worn_near(here)
-	if part == "":
-		return false
+## Something broken, or a wall that has taken a beating.
+func _offer_repair(base: Node3D, part: String, key: String, pressed: bool) -> void:
 	var title: String = base.part_title(part)
-	# The gate still opens and shuts while it is only battered.
-	if part == "w%d" % Catalog.GATE and base.stage_of(part) < 2 and base._near_gate(here):
-		return false
 	if watch.crowded(base.part_spot(part)):
 		_held = -1.0
 		prompt.say("%s Broken" % title if base.stage_of(part) == 2 else "%s Damaged" % title, BAD, "Clear the infected away from it to repair it")
-		return true
+		return
 	var price: Vector2i = base.mend_price(part)
 	prompt.offer(key, "Hold to Repair %s" % title, LootHud.GOLD, "$%d and %d scrap" % [price.x, price.y])
 	if _hold(pressed) == &"held":
@@ -913,7 +903,6 @@ func _offer_repair(base: Node3D, here: Vector3, key: String, pressed: bool) -> b
 			Sounds.play("hammer", _zone.to_global(base.part_spot(part)) + Vector3.UP)
 		else:
 			prompt.toast(base.last_error, BAD)
-	return true
 
 
 ## &"held" once the key has been down for long enough, &"tap" when it is let go before that.

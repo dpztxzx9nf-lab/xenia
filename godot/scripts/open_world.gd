@@ -12,6 +12,7 @@ extends "res://scripts/play.gd"
 ## or goes quiet, the next player in line carries on with the zombies they already see. A
 ## takeover raises the term, and everyone follows the highest term, so there is only ever one.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const LiveZone := preload("res://scripts/world_gen/live_zone.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
@@ -101,7 +102,6 @@ const BLEED_TIME := WorldNet.DOWNED_RESPAWN
 const GIVE_UP_AFTER := 1.5
 const SET_DOWN_TIME := 0.7
 const PROGRESS := "user://world_progress.cfg"
-const REFILL_RANGE := 3.4
 const WORLD_EDGE := 60000.0  # Nobody's zombie is further out than this.
 const GROUND_EVERY := 0.15
 const UNSEEN_FAR := 40.0  # Behind the camera and further than this, less often still.
@@ -215,9 +215,12 @@ var player_bases: Node3D
 var holdouts: Node3D
 var matches: Node3D
 var fights: Node
-var _key_users: Array[Node] = []
+var _key_users: Array[Object] = []
 var _had_screen := false
+var _urgent := false  # What the prompt says now is for reviving and the like, and nothing else gets the key.
+var _supply_table: Node3D
 var raids: Node
+var arenas: Node3D
 var _drop_view: DropView
 var _claim_wait := 0.0
 var _zombie_kills := 0
@@ -270,6 +273,7 @@ func _ready() -> void:
 	var ambience := Ambience.new()
 	ambience.setup(zone, player)
 	add_child(ambience)
+	add_child(preload("res://scripts/hud/aim_glow.gd").new())
 	_run_view = SupplyView.new()
 	_run_view.zone = zone
 	_run_view.player = player
@@ -387,9 +391,9 @@ func _make_world() -> void:
 ## What only this world has: the camp's supplies, the lamps after dark, the compass, the
 ## loot crates and the junk wrecks.
 func _furnish() -> void:
-	var supplies := CampSupplies.new()
-	add_child(supplies)
-	supplies.global_position = zone.to_global(Places.supplies())
+	_supply_table = CampSupplies.new()
+	add_child(_supply_table)
+	_supply_table.global_position = zone.to_global(Places.supplies())
 	night_lights = NightLights.new()
 	add_child(night_lights)
 	night_lights.setup(zone, player)
@@ -542,7 +546,8 @@ func _furnish() -> void:
 	horde_view = HordeView.new()
 	horde_view.setup(zone, func() -> Variant: return hordes.pack_rows() if is_keeper and not Net.using_dedicated else hordes.told)
 	add_child(horde_view)
-	add_child(preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading))
+	arenas = preload("res://scripts/mmo_arenas/mmo_arena_manager.gd").boot(self, zone, player, trading)
+	add_child(arenas)
 	Joining.beat(0.88)
 	water = preload("res://scripts/water/coastal_waters.gd").boot(self, zone, player)
 	add_child(preload("res://scripts/storm_hazards/storm_hazard_manager.gd").boot(self, zone, player))
@@ -614,10 +619,6 @@ func _initial_spawn() -> Vector3:
 ## Along the hub, or towards the town hall and the water tower.
 func _arrival_yaw() -> float:
 	return 0.0 if TunnelVaults.are_open() else PI * 0.3
-
-
-func _supplies() -> Vector3:
-	return Places.supplies()
 
 
 func _place_offset() -> void:
@@ -736,9 +737,16 @@ func _process(delta: float) -> void:
 	if _key_due(riding):
 		if riding or _ride_lock:
 			_prompt.text = ""
-			_tick_props(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
-			logistics.tick(false, "", false)
-			_tick_loot(false, "", false)
+			_urgent = false
+			if props:
+				# From the seat, a gas pump has a use for the key.
+				props.tick(not player.dying and not Boot.map_open and not player.chat_controls_locked, _key_name(), Input.is_action_just_pressed("interact"))
+			if _key_users.is_empty():
+				_list_key_users()
+			for each in _key_users:
+				if each != props:
+					each.tick(false, "", false)
+			Aim.settle(null)
 		else:
 			_tick_interact(_key_wait)
 		_key_wait = 0.0
@@ -2105,53 +2113,6 @@ func _tick_interact(delta: float) -> void:
 						Net.send({"op": "revive", "id": friend})
 					else:
 						Net.send_to(friend, {"t": "ow_revive"})
-		elif _crate_near():
-			text = "%s  PICK UP THE CRATE" % key
-			if pressed:
-				_ask_run("take")
-		elif _drop_near():
-			text = "%s  CLAIM THE SUPPLY DROP" % key
-			if pressed and _claim_wait <= 0.0:
-				_claim_wait = 0.8
-				_ask_claim()
-		elif zone.to_local(player.global_position).distance_to(_supplies()) < REFILL_RANGE:
-			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
-			if pressed and _refill_wait <= 0.0:
-				_refill_wait = 1.5
-				player.resupply_match_ammo()
-				player._audio.play_cue("buy")
-				WorldSfx.play_pickup(player.global_position)
-				if Net.using_dedicated:
-					Net.send({"op": "supply"})
-				else:
-					player.health = player.max_health
-		elif poi_gens and not poi_gens.offer(zone.to_local(player.global_position), key).is_empty():
-			var offer: Dictionary = poi_gens.offer(zone.to_local(player.global_position), key)
-			text = String(offer.get("text", ""))
-			if pressed and String(offer.get("act", "")) != "":
-				_ask_gen(String(offer["act"]), int(offer["i"]))
-		elif extract_beacons and not extract_beacons.offer(zone.to_local(player.global_position), key).is_empty():
-			var lift: Dictionary = extract_beacons.offer(zone.to_local(player.global_position), key)
-			text = String(lift.get("text", ""))
-			if pressed and String(lift.get("act", "")) != "":
-				_ask_extract(int(lift["i"]))
-		elif forts and forts.near_own():
-			text = forts.prompt(key)
-			if pressed:
-				forts.use_near()
-		elif _carrying():
-			_carried_for += delta
-			# Said once, not all the way home.
-			if _carried_for < 5.0 or _set_down_left > 0.0:
-				text = "HOLD %s TO SET THE CRATE DOWN" % key
-			if pressed:
-				_set_down_left = SET_DOWN_TIME
-			if _set_down_left > 0.0:
-				_set_down_left -= delta
-				hold = 1.0 - _set_down_left / SET_DOWN_TIME
-				if _set_down_left <= 0.0:
-					hold = -1.0
-					_ask_run("drop")
 	if helping == 0 or _revive_wait > 0.0:
 		_revive_left = REVIVE_TIME
 	if helping != _reviving:
@@ -2159,53 +2120,146 @@ func _tick_interact(delta: float) -> void:
 		if Net.using_dedicated and (helping != 0 or _revive_wait <= 0.0):
 			Net.send({"op": "reviving", "id": helping})
 		_reviving = helping
-	_prompt.text = text
+	var free: bool = text == "" and not player.dying and not player.in_match and not Boot.map_open and not player.chat_controls_locked and not player.overlay_locked
+	if _set_down_left > 0.0:
+		_set_down_left = _set_down_left - delta if free and _carrying() else 0.0
+		hold = 1.0 - _set_down_left / SET_DOWN_TIME if _set_down_left > 0.0 else -1.0
+		if free and _carrying() and _set_down_left <= 0.0:
+			_ask_run("drop")
+	if _carrying():
+		_carried_for += delta
+	_urgent = text != ""
+	if _urgent:
+		_prompt.text = text
+	_tick_users(free, key, pressed)
 	_prompt.progress(hold)
-	var care: bool = logistics.wants_care()
-	var free: bool = text == "" and not player.dying and not player.in_match and not Boot.map_open and not player.chat_controls_locked and not _screen_open() and (not _seat_near() or care)
-	# Always asked, because this is also how its prompt is put away.
-	var pumping := _tick_props(free, key, pressed)
-	var hauling := logistics.tick(free and not pumping, key, pressed)
-	_tick_loot(free and not pumping and not hauling, key, pressed)
 
 
-## Everything else on foot that has a use for the key, most wanted first. Exactly one of them makes
-## an offer, and a press goes to that one alone.
-func _tick_loot(free: bool, key: String, pressed: bool) -> void:
-	free = free and player.traversal == null and not tunnel_transit.busy
+## Everything on foot that has a use for the key. The thing under the crosshair is what it is for, so
+## at most one of them makes an offer, and a press goes to that one alone.
+func _tick_users(free: bool, key: String, pressed: bool) -> void:
 	if _key_users.is_empty():
 		_list_key_users()
-	# An open screen keeps the key until it is shut.
-	var screen: Node = null
+	# An open screen keeps the key until it is shut, and so does a hose until the tank is full.
+	var screen: Object = null
 	for each in _key_users:
-		if each.has_method("ui_open") and each.ui_open():
+		if each.has_method("ui_open") and each.ui_open() or each.has_method("busy") and each.busy():
 			screen = each
 			break
-	var taken := screen != null
 	if screen:
-		screen.tick(true, key, pressed)
+		screen.tick(free, key, pressed)
 	# The press that shut a screen is spent.
-	var press := pressed and not taken and not _had_screen
+	var press := pressed and screen == null and not _had_screen
 	_had_screen = screen != null
-	for each in _key_users:
-		if each == screen:
-			continue
-		each.tick(free and not taken, key, false)
-		# "[Space] Let Go", on a rope or a ladder, is another key's.
-		if each.offered() != "" and not taken and not (each.offered().begins_with("[") and not each.offered().begins_with("[%s]" % key)):
-			taken = true
-			if press:
-				each.tick(free, key, true)
+	var ride := _ride_aimed() if free and screen == null else null
+	var look := Aim.at_craft(ride, player) if ride else null
+	var swims: bool = water != null and water.swimmer.swimming() and water.wants_key()
+	Aim.bar = look.score if look else INF
+	var asked := _key_users.filter(func(each: Object) -> bool: return each != screen)
+	var on_foot := free and screen == null and not swims and player.traversal == null and not tunnel_transit.busy
+	if Aim.choose(asked, on_foot, key, press, look != null):
+		if Aim.claimed or look == null:
+			look = Aim.claimed
+			ride = null
+	Aim.settle(look, ride)
 
 
-## A world that furnishes itself differently has no crates.
+## The vehicle that the player aims at and could get into, or null.
+func _ride_aimed() -> Node3D:
+	var best: Node3D = null
+	var least := INF
+	var found: Array = buggies.values().filter(func(buggy: Node3D) -> bool: return buggy.seat_aimed(player) >= 0)
+	found.append(aircraft.aimed() if aircraft else null)
+	var afloat: RefCounted = water.aimed() if water and not water.swimmer.swimming() else null
+	if afloat:
+		found.append(afloat.node)
+	for each: Node3D in found:
+		var look: RefCounted = null if each == null else afloat if afloat and each == afloat.node else Aim.at_craft(each, player)
+		if look and look.score < least:
+			least = look.score
+			best = each
+	return best
+
+
+# What of all that is the world's own.
+
+func _tick_own(free: bool, key: String, pressed: bool) -> void:
+	if not free:
+		if not _urgent:
+			_prompt.text = ""
+		return
+	var look := Aim.new(player)
+	if _crate_waits():
+		_run_view.weigh(look, ["crate"])
+	if _drop_view and _drop_view.waits():
+		look.thing(["drop"], _drop_view._crate)
+	if _supply_table:
+		look.thing(["supplies"], _supply_table)
+	if poi_gens:
+		poi_gens.weigh(look, key)
+	if extract_beacons:
+		extract_beacons.weigh(look)
+	if forts:
+		forts.weigh(look)
+	var found: Variant = look.take()
+	var text := ""
+	match found[0] if found else "":
+		"crate":
+			text = "%s  PICK UP THE CRATE" % key
+			if pressed:
+				_ask_run("take")
+		"drop":
+			text = "%s  CLAIM THE SUPPLY DROP" % key
+			if pressed and _claim_wait <= 0.0:
+				_claim_wait = 0.8
+				_ask_claim()
+		"supplies":
+			text = "AMMO REFILLED" if _refill_wait > 0.0 else "%s  REFILL AMMO AND HEALTH" % key
+			if pressed and _refill_wait <= 0.0:
+				_refill_wait = 1.5
+				_refill()
+		"beacon":
+			var lift: Dictionary = extract_beacons.offer(found[1], key)
+			text = lift["text"]
+			if pressed and lift["act"] != "":
+				_ask_extract(int(lift["i"]))
+		"fort":
+			text = forts.prompt(found[1], key)
+			if pressed:
+				forts.use(found[1])
+		"":
+			# Said once, not all the way home.
+			if _carrying() and (_carried_for < 5.0 or _set_down_left > 0.0):
+				text = "HOLD %s TO SET THE CRATE DOWN" % key
+			if _carrying() and pressed:
+				_set_down_left = SET_DOWN_TIME
+		_:
+			var offer: Dictionary = poi_gens.offer(found[0], found[1], key)
+			text = offer["text"]
+			if pressed and offer["act"] != "":
+				_ask_gen(offer["act"], int(offer["i"]))
+	_prompt.text = text
+
+
+func _refill() -> void:
+	player.resupply_match_ammo()
+	player._audio.play_cue("buy")
+	WorldSfx.play_pickup(player.global_position)
+	if Net.using_dedicated:
+		Net.send({"op": "supply"})
+	else:
+		player.health = player.max_health
+
+
+## A world that furnishes itself differently has no crates. The order only matters to those that do
+## not aim, which get the key if nothing is aimed at.
 func _list_key_users() -> void:
 	var siege := get_node_or_null(^"SiegeTactics")
 	# A ladder comes before the floodlight on the tower that it goes up.
-	var found: Array = [matches.answers, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
+	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, matches.asks])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, matches.asks, raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2213,22 +2267,9 @@ func _list_key_users() -> void:
 
 ## A screen over the game has the keys and the pointer.
 func _screen_open() -> bool:
-	if player.overlay_locked or logistics.ui_open():
+	if player.overlay_locked:
 		return true
-	return _key_users.any(func(each: Node) -> bool: return each.has_method("ui_open") and each.ui_open())
-
-
-## True if a gas pump or a bunker wants the key.
-func _tick_props(free: bool, key: String, pressed: bool) -> bool:
-	return props != null and props.tick(free, key, pressed) or bunkers != null and bunkers.tick(free, key, pressed)
-
-
-## A vehicle in reach has the same key and a prompt of its own.
-func _seat_near() -> bool:
-	for buggy: Node3D in buggies.values():
-		if buggy.seat_in_reach(player) >= 0:
-			return true
-	return (aircraft != null and aircraft.beside() != null) or (water != null and water.wants_key())
+	return _key_users.any(func(each: Object) -> bool: return each.has_method("ui_open") and each.ui_open())
 
 
 func _add_to_state(st: Dictionary) -> void:
@@ -2425,10 +2466,6 @@ func _hotspot_map_spots() -> Array[Vector2]:
 	return spots
 
 
-func _drop_near() -> bool:
-	return _drop_view != null and player != null and _drop_view.near_crate(player.global_position)
-
-
 func _ask_claim() -> void:
 	if Net.using_dedicated:
 		Net.send({"op": "ow_claim", "id": int(_drop_view.state.get("id", 0)) if _drop_view else 0})
@@ -2566,12 +2603,8 @@ func _handle_run(id: int, what: String, spot: Vector3, standing: bool) -> void:
 		_send_clock = 0.0
 
 
-func _crate_near() -> bool:
-	var state := _run_view.state
-	if state.is_empty() or state["phase"] != SupplyRun.Phase.FIND:
-		return false
-	var gap: Vector3 = zone.to_local(player.global_position) - state["at"]
-	return Vector2(gap.x, gap.z).length() < SupplyRun.TAKE_RANGE and absf(gap.y) < 3.0
+func _crate_waits() -> bool:
+	return not _run_view.state.is_empty() and _run_view.state["phase"] == SupplyRun.Phase.FIND
 
 
 func _carrying() -> bool:

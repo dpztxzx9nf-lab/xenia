@@ -296,6 +296,15 @@ static func _fittings(t: int) -> Array[Array]:
 	return found
 
 
+## The same by what they are used for.
+static func fitting_boxes(t: int) -> Dictionary:
+	var parts := _fittings(t)
+	var found := {}
+	for k in parts.size():
+		found[["bed", "desk", "stove", "armor"][k]] = AABB(parts[k][0] - parts[k][1] * 0.5, parts[k][1])
+	return found
+
+
 ## What somebody can do in a home of this tier, and where they stand for it.
 static func uses(t: int) -> Dictionary:
 	var found := {"bed": Vector3(-1.1, 0, -0.95), "desk": Vector3(-1.2, 0, 0.75)}

@@ -71,6 +71,7 @@ func _stand_at(i: int, in_hub: bool, off := -0.4) -> void:
 	put(Sites.bay_of(i, in_hub) * Vector3(0, 0.05, off))
 	face(Sites.bay_of(i, in_hub).basis.z)
 	await ticks(8)
+	await turn_to(net._zone.global_transform * Sites.bay_of(i, in_hub) * net.DOORS.get_center())
 
 
 func _walk_to(goal: Vector3, near := 0.5) -> bool:
@@ -199,6 +200,7 @@ func _check_route() -> void:
 func _check_prompt() -> void:
 	for i in Sites.count():
 		await _stand_at(i, true)
+		await look_for("[E] Board Pod: Ride to %s")
 		ok("bay %02d offers %s and nothing else" % [i + 1, Sites.name_of(i)], net.offered() == "[E] Board Pod: Ride to %s" % Sites.name_of(i), net.offered())
 		put(Sites.bay_of(i, true) * Vector3(0, 0.05, -5.0))
 		await ticks(6)
@@ -237,6 +239,7 @@ func _check_ride() -> void:
 		await ticks(4)
 		ok("%s: the key does not send them straight back" % titled, net.offered() == "", net.offered())
 		ok("%s: they can walk out of it" % titled, await _walk_to(Sites.bay_of(i, false) * Vector3(0, 0, -1.2)))
+		await look_for("[E] Board Pod: Ride to Vault Hub")
 		ok("%s: and the pod now offers the way back" % titled, net.offered() == "[E] Board Pod: Ride to Vault Hub", net.offered())
 		await tap("interact")
 		ok("%s: which brings them to its bay in the hub" % titled, await settled(func() -> bool: return net.busy, 1.0) and await settled(func() -> bool: return not net.busy) and Vaults.inside(here()) and here().distance_to(Sites.arrival_of(i, true)) < 0.3, here() - Sites.arrival_of(i, true))
@@ -554,6 +557,7 @@ func _check_full() -> void:
 	await _stand_at(i, true)
 	hold.call(Desk.Phase.BOARDING, full)
 	await ticks(4)
+	await look_for("Pod to %s is full. Take the next one")
 	ok("a full pod says so, and does not take the key", net.offered() == "Pod to %s is full. Take the next one" % Sites.name_of(i), net.offered())
 	await tap("interact")
 	ok("so nobody is held in it", not net.busy)
@@ -595,6 +599,7 @@ func _check_full() -> void:
 		p.player.chat_controls_locked = false
 		Boot.map_open = false
 	await ticks(4)
+	await look_for("[E] Step Out")
 	ok("while it waits they may step out", net.offered() == "[E] Step Out", net.offered())
 	await tap("interact")
 	await ticks(40)

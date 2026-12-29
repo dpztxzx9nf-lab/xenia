@@ -4,6 +4,7 @@ extends Node
 ## slope, and what is in them does what it says.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_buildings.tscn -- --no-signin
 
+const Facing := preload("res://tools/qa_look.gd")
 const Bases := preload("res://scripts/player_bases/player_bases_manager.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
@@ -58,6 +59,7 @@ func _ready() -> void:
 	await _walks("on flat ground")
 	await _home()
 	await _bench()
+	await _vault()
 	await _power()
 	await _ladders()
 	await _alarm()
@@ -191,7 +193,9 @@ func _walks(where: String) -> void:
 			ok("the player walks through the door of the home %s" % where, absf(got.x) < Rooms.HALF and got.z < Rooms.HALF - 0.4 and absf(got.y) < 0.3, got)
 		elif Rooms.has_shop(kind):
 			got = await _walk_in(i, Vector3(0.0 if kind != "garage" else 0.9, 0, 4.4), 70)
-			ok("the player walks into the %s %s" % [kind, where], got.z < 1.5 and absf(got.y) < 0.35 and bases._station_near(here()) == i, got)
+			bases.trade.cash = maxi(bases.trade.cash, 50)  # The vault asks for something to put in it.
+			var use: String = {"gunsmith": "Gunsmith Bay", "garage": "Repair and Refuel", "armory": "Magazines", "vault": "Store", "generator": " the "}[kind]
+			ok("the player walks into the %s %s" % [kind, where], got.z < 1.5 and absf(got.y) < 0.35 and await Facing.about(p, use), [got, use])
 
 
 func _home() -> void:
@@ -201,8 +205,21 @@ func _home() -> void:
 	for use: String in uses:
 		await stand(bases.bay_spot(i) + uses[use].rotated(Vector3.UP, turn) + Vector3.UP * 0.05, turn)
 		await ticks(6)
+		var words: String = {"bed": "Rest", "desk": "Open Base Builder", "stove": "Cook a Hearty Stew", "armor": "Put On Fresh Armor"}[use]
+		var found: bool = await Facing.about(p, words)
 		var off: Vector3 = here() - bases.bay_spot(i) - uses[use].rotated(Vector3.UP, turn)
-		ok("somebody can stand at the %s, and it is offered" % use, Vector2(off.x, off.z).length() < 0.3 and bases._home_use_near(here()) == use, [off, bases._home_use_near(here())])
+		ok("somebody can stand at the %s, and it is offered" % use, Vector2(off.x, off.z).length() < 0.3 and found, off)
+	# From behind each outer wall, looking straight at the bed.
+	var bed_at: Vector3 = bases.bay_spot(i) + uses["bed"].rotated(Vector3.UP, turn)
+	var through := []
+	for k in 4:
+		var out: Vector3 = bases.bay_spot(i) + Vector3(uses["bed"].x if k % 2 == 0 else [1.0, -1.0][k / 2] * 3.4, 0.0, uses["bed"].z if k % 2 == 1 else [1.0, -1.0][k / 2] * 3.4).rotated(Vector3.UP, turn)
+		await stand(Vector3(out.x, Places.height_at(out.x, out.z) + 0.2, out.z), turn)
+		await ticks(6)
+		await Facing.at(p, p.zone.to_global(bed_at + Vector3.UP * 0.5))
+		if "Rest" in Facing.said(p):
+			through.append(k)
+	ok("nobody rests in it through a wall", through.is_empty(), through)
 	p.player.health = 61.0
 	bases._offer_home(bases, "bed", "E", true)
 	ok("a rest in the bed heals", p.player.health >= p.player.max_health)
@@ -222,8 +239,26 @@ func _home() -> void:
 	await ticks(20)
 	ok("who wakes up in the bed stands beside it", here().distance_to(bed) < 0.6, here() - bed)
 	bases.wear = {"b8": 100.0}
-	ok("nothing works in a home that is broken down", bases._home_use_near(here()) == "")
+	ok("nothing works in a home that is broken down", not await Facing.about(p, "Rest"))
 	bases.wear = {}
+
+
+## What lies in front of the vault and the vault itself are each there for whoever aims at them.
+func _vault() -> void:
+	var i: int = bases._bay_with("vault")
+	var turn := Catalog.bay_turn(i) + bases._yaw
+	bases.trade.cash = maxi(bases.trade.cash, 50)
+	await stand(bases.bay_spot(i) + Vector3(0, 0.1, 1.0).rotated(Vector3.UP, turn), turn)
+	await ticks(10)
+	ok("the vault can be aimed at", await Facing.about(p, "Store"), Facing.said(p))
+	var away: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, p.player.look_yaw)
+	var pile: Node3D = p.logistics.supplies.leave("salvage", 5, p.player.global_position + away * 0.18 + Vector3.UP * 0.3)
+	await ticks(60)
+	await Facing.at(p, pile)
+	ok("and so can what lies at its foot", Facing.said(p).contains("Raw Salvage"), Facing.said(p))
+	ok("with the vault still there above it", await Facing.about(p, "Store"), Facing.said(p))
+	p.logistics.pack.slots.clear()
+	p.logistics.collect(pile)
 
 
 func _bench() -> void:

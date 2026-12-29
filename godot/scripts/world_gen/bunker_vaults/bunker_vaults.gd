@@ -10,6 +10,7 @@ extends Node3D
 ## in the shared world. What is in an armory belongs to each player's own game, as all crates
 ## do (see world_loot_crates.gd). This node lies over the zone.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
 const Rules := preload("res://scripts/world_gen/bunker_vaults/bunker_rules.gd")
 const View := preload("res://scripts/world_gen/bunker_vaults/bunker_view.gd")
@@ -330,18 +331,31 @@ func _tick_hum(near: int) -> void:
 # What a player does
 
 ## Every frame that nothing before this wants the key. True if this wants it.
+func offered() -> String:
+	return hud.offered()
+
+
 func tick(free: bool, key: String, pressed: bool) -> bool:
 	_unasked = 0.0
-	if not free or _host._riding() or _player.traversal != null or _host.loot and _host.loot._weapon_near():
+	if not free or _host._riding() or _player.traversal != null:
 		hud.offer("", "")
 		return false
 	var spot: Vector3 = _zone.to_local(_player.global_position)
 	var i := Sites.near(spot)
-	var here := Sites.into(i, spot) if i >= 0 else Vector3.INF
-	var offer := _offer(i, here) if i >= 0 else {}
+	if i < 0:
+		hud.offer("", "")
+		return false
+	var look := Aim.new(_player)
+	_weigh(i, Sites.into(i, spot), look)
+	armory.weigh(i, look)
+	var offer: Dictionary = look.best if look.best != null else {}
 	if offer.is_empty():
 		hud.offer("", "")
-		return armory.tick(i, key, pressed, hud) if i >= 0 else false
+		return false
+	look.take()
+	if offer.has("bunker"):
+		armory.offer(offer, key, pressed, hud)
+		return true
 	hud.offer(key if offer.has("do") else String(offer["key"]), offer["words"], rules.tint(i), "%s   %s" % [Sites.SITES[i]["name"], rules.status(i)])
 	if pressed and offer.has("do"):
 		ask(i, offer["do"], offer.get("part", 0))
@@ -349,26 +363,38 @@ func tick(free: bool, key: String, pressed: bool) -> bool:
 	return true
 
 
-# The nearest thing to use: {words, and either do and part, or the key's stand-in}.
-func _offer(i: int, here: Vector3) -> Dictionary:
+# What there is to use: {words, and either do and part, or the key's stand-in}.
+func _weigh(i: int, here: Vector3, look: RefCounted) -> void:
 	var phase := int(rules.rows[i]["phase"])
-	var feet := Vector3.UP * 1.4
-	for b in Rules.breaker_count(i):
-		if phase == Phase.DARK and not rules.flipped(i, b) and here.distance_to(Rules.BREAKERS[b][0] - feet) < Rules.REACH:
-			return {"do": "breaker", "part": b, "words": "Flip breaker %d of %d" % [b + 1, Rules.breaker_count(i)]}
-	if here.distance_to(Rules.PANEL - feet) < Rules.REACH and here.z < 35.0:
-		match phase:
-			Phase.DARK:
-				var left := Rules.breaker_count(i) - rules.flipped_count(i)
-				return {"key": "NO POWER", "words": "Vault lock needs %d more breaker%s" % [left, "" if left == 1 else "s"]}
-			Phase.POWERED: return {"do": "panel", "words": "Start the vault breach"}
-			Phase.BREACHING: return {"key": "LOCKED", "words": "Vault opens in %d" % ceili(rules.rows[i]["left"])}
-	if here.distance_to(Rules.HATCH - Vector3.UP * 1.1) < 2.6 and absf(here.y) < 1.8:
-		if phase == Phase.COOLDOWN and here.z < Rules.HATCH.z:
-			return {"key": "SEALED", "words": "Blast doors are locked down"}
-		if phase != Phase.BREACHING and phase != Phase.OPEN:
-			return {"do": "hatch", "words": "Close the blast doors" if rules.hatch_open(i) else "Open the blast doors"}
-	return {}
+	var frame := _zone.global_transform * Sites.frame_of(i)
+	var view: Node3D = views[i]
+	if phase == Phase.DARK:
+		for b in Rules.breaker_count(i):
+			if not rules.flipped(i, b):
+				var way: Vector3 = Rules.BREAKERS[b][1]
+				look.area({"do": "breaker", "part": b, "words": "Flip breaker %d of %d" % [b + 1, Rules.breaker_count(i)]}, frame * Transform3D(Basis(Vector3.UP, atan2(way.x, way.z)), Rules.BREAKERS[b][0]), AABB(Vector3(-0.28, -0.46, 0.0), Vector3(0.56, 0.92, 0.45)), look.REACH, view)
+	var panel := {}
+	match phase:
+		Phase.DARK:
+			var left := Rules.breaker_count(i) - rules.flipped_count(i)
+			panel = {"key": "NO POWER", "words": "Vault lock needs %d more breaker%s" % [left, "" if left == 1 else "s"]}
+		Phase.POWERED: panel = {"do": "panel", "words": "Start the vault breach"}
+		Phase.BREACHING: panel = {"key": "LOCKED", "words": "Vault opens in %d" % ceili(rules.rows[i]["left"])}
+	if not panel.is_empty() and here.z < 35.0:
+		look.area(panel, frame * Transform3D(Basis(Vector3.UP, PI), Rules.PANEL), AABB(Vector3(-0.37, -0.4, -0.12), Vector3(0.74, 0.75, 0.22)), look.REACH, view)
+	var hatch := {}
+	if phase == Phase.COOLDOWN and here.z < Rules.HATCH.z:
+		hatch = {"key": "SEALED", "words": "Blast doors are locked down"}
+	elif phase in [Phase.DARK, Phase.POWERED, Phase.COOLDOWN]:
+		hatch = {"do": "hatch", "words": "Close the blast doors" if rules.hatch_open(i) else "Open the blast doors"}
+	if hatch.is_empty():
+		return
+	if not rules.hatch_open(i):
+		look.area(hatch, frame, AABB(Vector3(-1.6, 0.0, Rules.HATCH.z - 0.15), Vector3(3.2, 2.7, 0.3)), look.REACH, view)
+		return
+	# Open, only the edges of its leaves stand out of the wall.
+	for x: float in [-2.05, 1.15]:
+		look.area(hatch, frame, AABB(Vector3(x, 0.0, Rules.HATCH.z - 0.3), Vector3(0.9, 2.7, 0.6)), look.REACH, view)
 
 
 # For the maps

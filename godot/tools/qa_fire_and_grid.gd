@@ -4,6 +4,7 @@ extends Node3D
 ## timeout 90 godot --headless --path godot res://tools/qa_fire_and_grid.tscn -- --no-signin
 ## Add --part=fire, grid or world to run one part of it.
 
+const Facing := preload("res://tools/qa_look.gd")
 const Fires := preload("res://scripts/fire_grid/fire_spread_manager.gd")
 const Cell := preload("res://scripts/fire_grid/fire_cell.gd")
 const Grid := preload("res://scripts/fire_grid/substation_grid_manager.gd")
@@ -450,6 +451,7 @@ func _check_world() -> void:
 	ok("the substations follow the floating origin", p._frame != frame and p.zone.to_local(station.global_position).distance_to(Vector3(spot.x, station.position.y, spot.z)) < 9.0 and p.player.global_position.distance_to(station.cabinet_spot()) < 2.0, p.player.global_position.distance_to(station.cabinet_spot()))
 	p.trading.scrap = 40
 	await ticks(2)
+	await Facing.about(p, "Repair Substation")
 	ok("the cabinet offers a repair", grid.offered().contains("Repair Substation"), grid.offered())
 	var cost := grid.repair_cost("red_mesa")
 	Input.action_press("interact")
@@ -462,6 +464,7 @@ func _check_world() -> void:
 	ok("holding the key mends it, for scrap", grid.is_substation_online("red_mesa") and p.trading.scrap == 40 - cost, [cost, p.trading.scrap])
 	p.player.global_position = station.lever_spot() + Vector3.UP * 0.2
 	await ticks(4)
+	await Facing.about(p, "Main Breaker")
 	ok("the lever has the same key", grid.offered().contains("Main Breaker"), grid.offered())
 	Input.action_press("interact")
 	await ticks(2)

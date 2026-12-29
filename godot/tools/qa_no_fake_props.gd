@@ -244,6 +244,7 @@ func _check_doors() -> void:
 	Input.action_release("move_forward")
 	ok("the player walks in through it", door.to_local(p.player.global_position).z < -0.9, door.to_local(p.player.global_position))
 	await stand(door, 0.0, -1.4)
+	await look_for("Close Door")
 	await press()
 	await ticks(35)
 	ok("it shuts on the key", door.state == Door.State.SHUT and door.swung() < 0.02 and meets(door, Vector3(0, 1, 1), Vector3(0, 1, -1)) == door)
@@ -398,6 +399,7 @@ func _check_containers() -> void:
 		await until(func() -> bool: return container.grounded, 5.0)
 		await stand(container, 0.0, Searchable.SIZES[kind].z * 0.5 + 0.8)
 		ok("a %s stands on something" % title, container.grounded and container.visible and not n.floor_under(container.position).is_empty())
+		await turn_to(container)
 		ok("%s: the key searches it" % title, n.offered() == "[%s] Search %s" % [p._key_name(), title], n.offered())
 		ok("%s: it is shut" % title, container.swung() < 0.01)
 		var before: int = p.loot.loose.size()
@@ -434,6 +436,7 @@ func _check_priority() -> void:
 	await until(func() -> bool: return not n.doors.is_empty(), 5.0)
 	var door: Door = near(n.doors, town(-18.4, -43.6, 0.0))
 	await stand(door, 0.0, 1.3)
+	await look_for("] Open Door")
 	ok("alone, the door has the key", n.offered().ends_with("] Open Door"), n.offered())
 	n.tick(false, "E", true)
 	ok("while something else wants it, the door does not", n.offered() == "" and door.state == Door.State.SHUT)
@@ -448,34 +451,36 @@ func _check_priority() -> void:
 	buggy.global_transform = Transform3D(door.global_basis.orthonormalized(), door.global_transform * Vector3(2.0, 0.2, 1.9))
 	buggy.settle()
 	await stand(door, 0.4, 1.5)
-	if buggy.seat_in_reach(p.player) >= 0:
-		ok("a vehicle's seat comes before the door", n.offered() == "", n.offered())
-	else:
-		ok("the vehicle is in reach", false, buggy.global_position.distance_to(p.player.global_position))
+	await turn_to(buggy)
+	ok("the vehicle beside the door has the key when it is aimed at", buggy.seat_in_reach(p.player) >= 0 and n.offered() == "", [buggy.seat_in_reach(p.player), n.offered()])
+	await turn_to(door)
+	ok("and the door when that is", buggy.seat_in_reach(p.player) < 0 and n.offered().ends_with("] Open Door"), [buggy.seat_in_reach(p.player), n.offered()])
 	buggy.global_transform = parked
 	buggy.settle()
 	await ticks(5)
 	# A loot crate, a wreck and the stash, each with one of ours set down beside it.
 	var ours: Searchable = n.containers.filter(func(one: Searchable) -> bool: return not one.looted)[0]
 	var home := ours.transform
-	await _beside(ours, n.to_local(crate_was.origin), Vector3(0, 0, 1.2), "a loot crate", func() -> String: return p.loot.hud.offered())
+	await _beside(ours, n.to_local(crate_was.origin), Vector3(0, 0, 1.2), "a loot crate", func() -> String: return p.loot.hud.offered(), crate)
 	ok("the crate stayed shut to ours", not ours.looted)
-	await _beside(ours, wreck["spot"], Basis(Vector3.UP, wreck["yaw"]) * Vector3(0, 0, 1.7), "a junk wreck", func() -> String: return p.wrecks.offered())
+	await _beside(ours, wreck["spot"], Basis(Vector3.UP, wreck["yaw"]) * Vector3(0, 0, 1.7), "a junk wreck", func() -> String: return p.wrecks.offered(), wreck["node"])
 	var both := ours.looted
+	await turn_to(wreck["node"])
 	await press()
 	ok("one press searches the wreck and leaves the locker", wreck["searched"] and not ours.looted and not both)
 	ours.transform = home
 
 
-## Set ours down next to something else that has the key, stand between them, and see who asks.
-func _beside(ours: Searchable, at: Vector3, off: Vector3, title: String, theirs: Callable) -> void:
+## Set ours down next to something else that has a use for the key, stand between them, and turn to each.
+func _beside(ours: Searchable, at: Vector3, off: Vector3, title: String, theirs: Callable, their: Node3D) -> void:
 	put(at + off + Vector3.UP * 0.3)
 	await ticks(20)
 	ours.transform = Transform3D(Basis.IDENTITY, n.to_local(p.player.global_position) + off.normalized() * 1.3)
 	ours.grounded = true
 	ours.visible = true
-	face(-off)
+	n._hand[2].forget()  # It was moved by hand.
 	await ticks(10)
-	await frames(3)
-	ok("%s comes before a locker" % title, theirs.call() != "" and n.offered() == "", [theirs.call(), n.offered()])
-	ok("which would be next", n._in_reach() == ours, n._in_reach())
+	await turn_to(their)
+	ok("%s has the key when it is aimed at, with a locker right behind" % title, theirs.call() != "" and n.offered() == "", [theirs.call(), n.offered()])
+	await turn_to(ours)
+	ok("and the locker has it when that is", n.offered() != "" and theirs.call() == "", [theirs.call(), n.offered()])

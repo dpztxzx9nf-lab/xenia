@@ -139,6 +139,7 @@ func _check_crate(crate: Crate) -> void:
 	ok("%s cuts through nothing that is drawn" % named(crate), drawn == 0, drawn)
 	var step: Vector3 = p.player.global_position - loot.to_global(crate.position)
 	ok("%s can be walked up to" % named(crate), p.player.is_on_floor() and step.length() < 2.0, step.length())
+	await turn_to(crate)
 	ok("%s says so" % named(crate), loot.hud.offered().ends_with("] Open " + crate.title()) and loot.hud.offered().begins_with("["), loot.hud.offered())
 	await press()
 	var out := crate.pickups.size()
@@ -215,6 +216,7 @@ func _check_effects() -> void:
 	await give(crate, Pickup.Kind.ARMOR)
 	ok("a plate adds armor", p.player.armor == 50.0 and said("+50 Armor Plate"), [p.player.armor, loot.hud.toasts()])
 	var gun := await give(crate, Pickup.Kind.WEAPON, "mpx")
+	await turn_to(gun.global_position)
 	ok("a weapon waits for the key", gun != null and p.player.weapon == "m4" and "Pick Up" in loot.hud.offered() and "MPX" in loot.hud.offered(), loot.hud.offered())
 	await press()
 	ok("and is then in hand, loaded", p.player.weapon == "mpx" and int(p.player._ammo["mpx"]["mag"]) >= 30 and loot.hud.toasts().size() > 0 and crate.pickups.is_empty(), [p.player.weapon, loot.hud.toasts()])
@@ -249,6 +251,7 @@ func _check_respawn() -> void:
 	loot.respawn_seconds = 1.6
 	loot.unseen = 0.0
 	await visit(crate, 1.9)
+	await turn_to(crate)
 	await press()
 	ok("opens again", crate.is_open and not crate.pickups.is_empty())
 	var left: Array = crate.pickups.duplicate()
@@ -260,6 +263,7 @@ func _check_respawn() -> void:
 	ok("shuts when its time is up", not crate.is_open and absf(crate.lid_angle()) < 0.001, crate.lid_angle())
 	ok("what was left is gone", crate.pickups.is_empty() and left.all(func(it: Variant) -> bool: return not is_instance_valid(it)))
 	await ticks(5)
+	await turn_to(crate)
 	ok("and can be opened once more", loot.hud.offered().contains("Open " + crate.title()), loot.hud.offered())
 	await press()
 	ok("with something in it", crate.is_open and crate.pickups.size() in [1, 2], crate.pickups.size())

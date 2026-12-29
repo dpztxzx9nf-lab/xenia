@@ -180,18 +180,20 @@ func _check_wrecks() -> void:
 		if wreck["grounded"]:
 			break
 	await both(6)
+	await look_for("Search Wreck")
 	ok("a junk wreck offers a search", p.wrecks.offered().contains("Search Wreck"), p.wrecks.offered())
 	await press_interact()
 	ok("the key searches it", wreck["searched"])
-	var pile = p.logistics.supplies.near()
+	var pile = _lying()
 	ok("raw salvage lies on the ground in reach", pile != null and pile.item == "salvage" and pile.amount >= Foundry.FROM_WRECK.x and pile.amount <= Foundry.FROM_WRECK.y and pile.visible, pile.amount if pile else "none")
 	if pile == null:
 		return
 	var amount: int = pile.amount
 	ok("as a thing with a shape, on the floor", (pile.get_child(0) as MeshInstance3D).mesh.get_faces().size() > 300 and absf(pile.global_position.y - p.player.global_position.y) < 0.5, pile.global_position.y - p.player.global_position.y)
+	await look_for("Pick Up Raw Salvage")
 	ok("and has the key before the empty wreck does", p.logistics.offered().contains("Pick Up Raw Salvage") and p.wrecks.offered() == "", [p.logistics.offered(), p.wrecks.offered()])
 	await press_interact()
-	ok("the key puts all of it in the field pack", pack.count("salvage") == amount and p.logistics.supplies.near() == null, pack.slots)
+	ok("the key puts all of it in the field pack", pack.count("salvage") == amount and _lying() == null, pack.slots)
 	# Every other wreck, at every place.
 	var paid := 0
 	for other: Dictionary in p.wrecks.wrecks.slice(1):
@@ -202,11 +204,20 @@ func _check_wrecks() -> void:
 				break
 		pack.slots.clear()
 		p.wrecks.search(other)
-		var left = p.logistics.supplies.near()
+		var left = _lying()
 		if left and p.logistics.collect(left) and pack.count("salvage") >= Foundry.FROM_WRECK.x:
 			paid += 1
 	ok("so do the wrecks at the other places", paid == p.wrecks.wrecks.size() - 1, "%d of %d" % [paid, p.wrecks.wrecks.size() - 1])
 	finished += 1
+
+
+## The supply that lies nearest within an arm's reach, or null.
+func _lying() -> Node3D:
+	var best: Node3D = null
+	for one: Node3D in p.logistics.supplies.supplies:
+		if is_instance_valid(one) and one.global_position.distance_to(p.player.global_position) < 2.4 and (best == null or one.global_position.distance_to(p.player.global_position) < best.global_position.distance_to(p.player.global_position)):
+			best = one
+	return best
 
 
 func _check_containers() -> void:
@@ -227,7 +238,7 @@ func _check_containers() -> void:
 		pack.slots.clear()
 		p.no_fake.search(box)
 		await both(2)
-		var pile = p.logistics.supplies.near()
+		var pile = _lying()
 		var span: Vector2i = Foundry.FROM_BOX[kind]
 		var good: bool = pile != null and pile.item == "salvage" and pile.amount >= span.x and pile.amount <= span.y
 		ok("a %s leaves raw salvage too" % box.title(), good and p.logistics.collect(pile) and pack.count("salvage") >= span.x, pack.slots)
@@ -273,11 +284,13 @@ func _check_trunks() -> void:
 func _check_key() -> void:
 	p.zone.atmosphere.set_time_of_day(23.0)
 	await stand(0, Foundry.FRONT)
+	await look_for("Foundry cold")
 	ok("an unclaimed foundry is cold", c.offered().contains("Foundry cold"), c.offered())
 	await press_interact()
 	ok("and does not open", not f.ui.is_open() and not f.enqueue(0, "steel"))
 	c.claim(0, "WOLF", 4)
 	await both(2)
+	await look_for("Foundry: Scrap Bench")
 	ok("once claimed it offers itself", c.offered().contains("Foundry: Scrap Bench"), c.offered())
 	ok("and nothing else wants the key there", p.no_fake.offered() == "" and p.logistics.offered() == "" and p._prompt.text == "")
 	pack.slots.clear()
@@ -581,6 +594,7 @@ func _check_origin() -> void:
 	var node: Station = f.rows[2]["node"]
 	var ray := PhysicsRayQueryParameters3D.create(node.global_transform * Vector3(-1.4, 0.6, 2.0), node.global_transform * Vector3(-1.4, 0.6, 0.0), 1, [p.player.get_rid()])
 	var hit := node.get_world_3d().direct_space_state.intersect_ray(ray)
+	await look_for("Foundry: Scrap Bench")
 	ok("after the origin moved the foundry is where it is seen", not hit.is_empty() and node.is_ancestor_of(hit["collider"]) and c.offered().contains("Foundry: Scrap Bench"), [p._frame, c.offered()])
 	finished += 1
 

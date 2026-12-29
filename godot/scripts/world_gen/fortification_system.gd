@@ -22,7 +22,6 @@ const STEEP := 0.72
 const HEAL_RANGE := 5.5
 const HEAL_RATE := 4.0
 const HEAL_WAIT := 3.0
-const USE_RANGE := 2.6
 const KINDS := ["wood", "metal", "fire"]
 
 var world: Node
@@ -95,26 +94,15 @@ func building() -> bool:
 	return mode != Mode.NONE
 
 
-func near_own() -> Node3D:
-	if player == null:
-		return null
-	var best: Node3D = null
-	var best_gap := USE_RANGE
+## For aim_use.gd: ["fort", node] for each that the player has put up.
+func weigh(look: RefCounted) -> void:
 	_prune()
 	for node: Node3D in _placed.values():
-		if int(node.get("owner_id")) != _local_id():
-			continue
-		var gap := node.global_position.distance_to(player.global_position)
-		if gap < best_gap:
-			best_gap = gap
-			best = node
-	return best
+		if int(node.get("owner_id")) == _local_id():
+			look.thing(["fort", node], node)
 
 
-func prompt(key: String) -> String:
-	var node := near_own()
-	if node == null:
-		return ""
+func prompt(node: Node3D, key: String) -> String:
 	if node.is_in_group("barricades") and float(node.get("hp")) < float(node.get("max_hp")) - 0.5:
 		return "%s  REPAIR BARRICADE" % key
 	if node.is_in_group("campfires"):
@@ -127,11 +115,8 @@ func _fire_words() -> String:
 	return kitchen.fire_words() if is_instance_valid(kitchen) else ""
 
 
-func use_near() -> bool:
+func use(node: Node3D) -> bool:
 	if _use_wait > 0.0:
-		return false
-	var node := near_own()
-	if node == null:
 		return false
 	_use_wait = 0.35
 	if node.is_in_group("campfires") and _fire_words() != "":

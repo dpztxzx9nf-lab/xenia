@@ -13,6 +13,7 @@ extends Node3D
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Spots := preload("res://scripts/world_gen/no_fake_props/spots.gd")
@@ -44,7 +45,6 @@ const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const MEND_EVERY := 0.25  # Repairs are counted down this often: they take minutes.
 const BUILD_EACH := 6  # Doors and panes made in one step, so a place never costs a slow frame.
-const SEARCH_REACH := 2.1
 const DOOR_WIDE := 25.0  # Metres, squared. Nobody further off than this is at that door.
 const RAM_SPEED := 3.0
 const RAM_KEEPS := {"fence": 0.93, "door": 0.86, "glass": 0.96, "furniture": 0.95}
@@ -92,9 +92,6 @@ var loot: LootCrates
 var props: Node3D
 ## Its own dice, so a check can ask for the same find twice.
 var dice := RandomNumberGenerator.new()
-## Optional. Called with where the player stands and the way they look, says how well something
-## of another node's suits the key, by the same measure as _in_reach(). Less is better.
-var rival: Callable
 
 var _zone: Node3D
 var _player: CharacterBody3D
@@ -461,61 +458,20 @@ func use(target: Node3D) -> void:
 		target.open(_player.global_position)
 
 
-## The door or container the key is for: near enough, not through a wall, and rather the one
-## that is being looked at.
+## The door or container that the crosshair is on.
 func _in_reach() -> Node3D:
 	var at := _player.global_position
-	var ahead := Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD
-	var best: Node3D = null
-	var best_score := INF
+	var look := Aim.new(_player)
 	for door: Door in _hand[0].of(doors, at):
-		if door.state == Door.State.BROKEN or door.is_moving() or door.global_position.distance_squared_to(at) > 16.0:
-			continue
-		var gap := door.gap_to(at)
-		# Walking through it is not a wish to shut it.
-		if gap > Door.REACH or (door.state == Door.State.OPEN and door.is_under(at)):
-			continue
-		var score := gap - _facing(ahead, at, door.global_position)
-		if score < best_score:
-			best_score = score
-			best = door
+		if door.state != Door.State.BROKEN and not door.is_moving():
+			door.weigh(look)
 	for door: Boarded in _hand[1].of(boarded, at):
-		if not door.sealed or door.global_position.distance_squared_to(at) > 16.0:
-			continue
-		var gap := door.gap_to(at)
-		if gap > Boarded.REACH:
-			continue
-		var score := gap - _facing(ahead, at, door.global_position)
-		if score < best_score:
-			best_score = score
-			best = door
+		if door.sealed:
+			look.thing(door, door)
 	for container: Searchable in _hand[2].of(containers, at):
-		if container.looted or not container.grounded:
-			continue
-		var out: Vector3 = container.global_position - at
-		if absf(out.y) > 1.6:
-			continue
-		var gap := maxf(Vector2(out.x, out.z).length() - container.size_of().x * 0.25, 0.0)
-		var score := gap - _facing(ahead, at, container.global_position)
-		if gap < SEARCH_REACH and score < best_score and _in_sight(container):
-			best_score = score
-			best = container
-	if best and rival.is_valid() and float(rival.call(at, ahead)) < best_score:
-		return null
-	return best
-
-
-static func _facing(ahead: Vector3, from: Vector3, to: Vector3) -> float:
-	var way := (to - from).slide(Vector3.UP)
-	return ahead.dot(way.normalized()) if way.length() > 0.1 else 0.0
-
-
-## Not through a wall. A counter it stands on does not hide it.
-func _in_sight(container: Searchable) -> bool:
-	var ray := PhysicsRayQueryParameters3D.create(_player.global_position + Vector3.UP * 1.5, to_global(container.mouth()), 1)
-	ray.exclude = [_player.get_rid(), container.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
-	return hit.is_empty() or hit["collider"] is not StaticBody3D
+		if not container.looted and container.grounded:
+			look.thing(container, container)
+	return look.take()
 
 
 # Doors

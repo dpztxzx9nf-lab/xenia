@@ -1160,7 +1160,7 @@ func _handle_revive(rec: Dictionary, data: Dictionary) -> void:
 func _handle_supply(rec: Dictionary) -> void:
 	if rec.get("downed", false):
 		return
-	if zone.to_local(rec["body"].global_position).distance_to(Places.supplies()) > 3.4:
+	if zone.to_local(rec["body"].global_position).distance_to(Places.supplies()) > 4.0:
 		return
 	rec["health"] = Mends.full(rec)
 	_link.send_to(rec["peer"], {"op": "supply", "health": rec["health"], "tick": _tick}, true)

@@ -78,6 +78,7 @@ func _check_rest() -> void:
 	ok("with a crate", hold.open_crate(hold.crate_at()))
 	await ticks(70)
 	ok("then the site rests", not hold.start(0, here()) and hold.phase == Holdouts.Phase.IDLE)
+	await look_for("READY AGAIN IN 20 MIN")
 	ok("and says for how long, and where to go", "READY AGAIN IN 20 MIN" in hold.offered() and "Next ready:" in hold.hud.prompt.offered_detail(), [hold.offered(), hold.hud.prompt.offered_detail()])
 	ok("so does its sign", "READY IN 20 MIN" in hold.views[0].get_node("Title").text, hold.views[0].get_node("Title").text)
 	before = p.trading.cash
@@ -87,9 +88,11 @@ func _check_rest() -> void:
 	var again := Rest.new()
 	ok("leaving the game does not end the rest", again.left(&"main_street") > Rest.REST - 120 and again.left(&"camp") == 0, again.left(&"main_street"))
 	await _stand_at(1)
+	await look_for("START HOLDOUT GENERATOR")
 	ok("another site is ready", hold.offered().ends_with("START HOLDOUT GENERATOR"), hold.offered())
 	hold.rest.ahead = Rest.REST + 1
 	await _stand_at(0)
+	await look_for("START HOLDOUT GENERATOR")
 	ok("twenty minutes later the first one is too", hold.offered().ends_with("START HOLDOUT GENERATOR") and hold.start(0, here()), hold.offered())
 	hold.reset()
 
@@ -121,6 +124,7 @@ func _check_rig() -> void:
 	p._open_ground(pad + Vector3.UP * 0.12)
 	put(pad + Vector3(1.6, 0.3, 0.0))
 	await ticks(20)
+	await look_for("Empty the Rig: $300 and 90 Scrap")
 	ok("at the rig the key empties it", "Empty the Rig: $300 and 90 Scrap" in bases.offered(), [bases.offered(), here(), pad])
 	Input.action_press("interact")
 	await ticks(3)

@@ -323,6 +323,7 @@ func _check_pump() -> void:
 		await ticks(12)
 		await frames()
 		var title: String = "helicopter" if air else "vehicle"
+		await look_for("Refuel")
 		ok("the pump offers itself to a %s" % title, p.props.hud.offered().contains("Refuel"), [p.props.hud.offered(), vehicle.fuel])
 		await tap(KEY_E)
 		ok("the pump fills up and mends a %s" % title, vehicle.is_fuel_full() and vehicle.get_fuel_pct() == 100.0 and vehicle.get_engine_health_pct() == 100.0, [vehicle.fuel, vehicle.health])
@@ -341,6 +342,7 @@ func _check_cans() -> void:
 	kit.pack.add("repair_kit")
 	_fill(car, 30.0, 50.0)
 	await _behind(car)
+	await look_for("[E] Refuel with Jerry Can")
 	ok("the tail offers the can first", kit.offered() == "[E] Refuel with Jerry Can", [kit.offered(), kit.job_near()])
 	await tap(KEY_E)
 	ok("a can pours in 35 to 40 percent", car.fuel >= 65.0 and car.fuel <= 70.0, car.fuel)
@@ -348,6 +350,7 @@ func _check_cans() -> void:
 	ok("and says so", " ".join(kit.hud.toasts()).contains("% Fuel"), kit.hud.toasts())
 	ok("nobody got in or opened anything", car.seat_of(p.player) < 0 and not kit.ui_open())
 	await frames()
+	await look_for("[E] Use Repair Kit")
 	ok("then the repair kit", kit.offered() == "[E] Use Repair Kit", kit.offered())
 	await tap(KEY_E)
 	ok("which mends 40 percent", is_equal_approx(car.health, 90.0) and kit.pack.count("repair_kit") == 0, car.health)
@@ -360,6 +363,7 @@ func _check_cans() -> void:
 	_fill(car, 97.0)
 	await _stand(car, Vector3(0, 0.2, -float(car.profile["nose"]) - 0.8))
 	if car.seat_in_reach(p.player) < 0:
+		await look_for("[E] Refuel with Jerry Can")
 		await tap(KEY_E)
 		ok("the last of a can tops the tank up and no more", car.fuel == 100.0, car.fuel)
 	else:
@@ -373,6 +377,7 @@ func _check_cans() -> void:
 	put(p.zone.to_local(craft.global_position) + Vector3(5, 0.3, 0))
 	await until(func() -> bool: return craft.grounded, 300)
 	await _stand(craft, Vector3(1.7, 0.2, 1.4))
+	await look_for("[E] Refuel with Jerry Can")
 	ok("a helicopter takes a can too", kit.offered() == "[E] Refuel with Jerry Can", [kit.offered(), craft.in_reach(p.player)])
 	await tap(KEY_E)
 	ok("into its own tank", craft.fuel >= 55.0 and craft.fuel <= 60.0 and craft.pilot == null, craft.fuel)
@@ -394,6 +399,7 @@ func _check_trunks() -> void:
 	_fill(car)
 	kit.pack.slots.clear()
 	await _behind(car)
+	await look_for("[E] Open Trunk (0/%d)")
 	ok("the tail offers the trunk", kit.offered() == "[E] Open Trunk (0/%d)" % car.trunk.capacity, kit.offered())
 	for item: String in ["medkit", "barricade", "fuel_can", "repair_kit"]:
 		kit.pack.add(item)
@@ -463,6 +469,7 @@ func _check_screen() -> void:
 	car.locked = true
 	car.key_holder = 77
 	await frames()
+	await look_for("[E] Trunk Locked")
 	ok("someone else's locked trunk stays shut", kit.offered() == "[E] Trunk Locked", kit.offered())
 	await tap(KEY_E)
 	ok("whatever the key says", not kit.ui_open())
@@ -473,6 +480,7 @@ func _check_screen() -> void:
 	await until(func() -> bool: return craft.grounded, 300)
 	_fill(craft)
 	await _stand(craft, Vector3(-1.7, 0.2, 1.4))
+	await look_for("[E] Open Cargo Bay (0/10)")
 	ok("the helicopter has a cargo bay", kit.offered() == "[E] Open Cargo Bay (0/10)", kit.offered())
 	await tap(KEY_E)
 	ok("which opens", kit.ui_open() and kit.ui.vehicle == craft and craft.pilot == null)
@@ -687,11 +695,12 @@ func _check_supplies() -> void:
 	put(one.spot + Vector3(0.9, 0.4, 0.0))
 	await ticks(20)
 	await frames()
+	await look_for("Pick Up")
 	ok("one in reach is offered", kit.offered().contains("Pick Up"), kit.offered())
 	await tap(KEY_E)
 	ok("E picks it up", kit.pack.used() == 1 and not one.visible, kit.pack.slots)
 	await frames()
-	ok("and it is gone from there", kit.supplies.near() != one)
+	ok("and it is gone from there", not one.waiting())
 	kit.pack.slots.clear()
 	kit.pack.add("fuel_can", kit.pack.capacity)
 	one.left = 0.0

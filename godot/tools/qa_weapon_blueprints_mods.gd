@@ -202,6 +202,7 @@ func _check_bench() -> void:
 	put(p.benches.bench_at(1) + Vector3(0, 0.1, 1.3))
 	await ticks(10)
 	p.player.equip_weapon("crowbar")
+	await look_for("Use Weapon Bench")
 	p.benches.tick(true, "E", false)
 	ok("a hand weapon can go on the bench", "Use Weapon Bench" in p.benches.offered(), p.benches.offered())
 	p.benches.tick(true, "E", true)

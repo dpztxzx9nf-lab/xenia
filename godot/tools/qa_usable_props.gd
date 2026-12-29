@@ -91,6 +91,7 @@ func _check_use() -> void:
 	for one: Searchable in piled:
 		one.looted = one != top[0]
 	await stand(top[0], 0.0, top[0].size_of().z * 0.5 + 0.9)
+	await turn_to(top[0])
 	ok("the one on top can be searched too", n._offered == top[0], n.offered())
 	for one: Searchable in piled:
 		one.looted = false
@@ -120,6 +121,7 @@ func _use(box: Searchable) -> void:
 	if n._offered is Searchable and n._offered.title() == title:
 		box = n._offered  # Another of the same pile is nearer to hand.
 	box.spare = 1.0
+	await turn_to(box)
 	ok("%s: the key searches it" % where, n.offered() == "[%s] Search %s" % [p._key_name(), title], n.offered())
 	ok("%s: it is shut and in the way" % where, box.swung() < 0.01 and meets(box, Vector3(0, 0.6, 1.6), Vector3(0, 0.6, -0.1)) == box, meets(box, Vector3(0, 0.6, 1.6), Vector3(0, 0.6, -0.1)))
 	var before: int = p.loot.loose.size()
@@ -265,5 +267,6 @@ func _check_pump() -> void:
 	put(at)
 	await until(func() -> bool: return p.zone.is_solid(at.x, at.z) and p.props.stations[2].grounded, 20.0)
 	await ticks(5)
+	await look_for(p.props.CAN_OFFER)
 	ok("the depot's own pump fills a can", p.props.hud.offered().contains(p.props.CAN_OFFER), p.props.hud.offered())
 	ok("and is heard where it stands", n.to_local(p.props._pump_at()).distance_to(at) < 3.5 if p.props._at_station else false)

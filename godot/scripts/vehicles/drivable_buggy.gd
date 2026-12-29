@@ -21,6 +21,7 @@ signal left(player: Node3D, seat: int)
 signal bumped(body: Node3D, speed: float)
 signal crashed(speed: float)
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Profiles := preload("res://scripts/vehicles/vehicle_profiles.gd")
 const Physics := preload("res://scripts/vehicles/vehicle_physics.gd")
 const Model := preload("res://scripts/vehicles/vehicle_model.gd")
@@ -121,6 +122,7 @@ var condition := Condition.new()
 var trunk := Trunk.new()
 ## Set where someone answers the key at the tail. Without it the whole vehicle is for getting in.
 var rear_is_cargo := false
+var front_is_work := false  # Something can be fitted to the bumper, so nobody gets in over it.
 var locked := false
 var radio_on := false
 ## Which station, as a place in radio_stations.gd. A parked vehicle was left on one of them.
@@ -828,43 +830,38 @@ func needs_care() -> bool:
 	return health < Condition.FULL or _tires.any()
 
 
-func care_gap(player: Node3D) -> float:
-	var hull := hull_gap(player)
-	var hood := hood_gap(player)
-	var wheel := wheel_gap(player)
-	return minf(hull, minf(hood, wheel))
-
-
-func hood_gap(player: Node3D) -> float:
-	var spot := global_transform.affine_inverse() * player.global_position
-	if absf(spot.y) > 1.8:
-		return INF
-	var nose := Vector3(0.0, 0.7, -float(profile["nose"]) + 0.35)
-	return Vector2(spot.x - nose.x, spot.z - nose.z).length()
-
-
-func wheel_gap(player: Node3D) -> float:
-	var least := INF
-	for i in body.count:
-		least = minf(least, player.global_position.distance_to(_wheel_world(i)))
-	return least
-
-
-func near_care(player: Node3D) -> bool:
-	return care_gap(player) < 1.55 or hull_gap(player) < 1.3
-
-
-## True when the player is closer to a hurt hood or wheel than to a seat, so E mends instead of boarding.
+## True when the player aims at a hurt hood or a flat tire, so E mends instead of boarding.
 func care_first(player: Node3D) -> bool:
-	if player == null or not needs_care() or at_cargo(player):
+	if player == null or not needs_care():
 		return false
-	var work := minf(hood_gap(player), wheel_gap(player))
-	if work > 1.25:
-		return hull_gap(player) < 1.15 and seat_in_reach(player) < 0
-	var seat := seat_in_reach(player)
-	if seat < 0:
+	var look := Aim.at_craft(self, player)
+	if look == null:
+		return false
+	var spot: Vector3 = look.spot_in(global_transform)
+	if _is_rear(spot):
+		return false
+	if health < Condition.FULL and spot.z < -float(profile["nose"]) * 0.45:
 		return true
-	return work + 0.12 < player.global_position.distance_to(_seat_place(seat).origin)
+	for i in body.count:
+		if _tires.popped[i] and look.spot.distance_to(_wheel_world(i)) < 0.75:
+			return true
+	return not seat_free(DRIVER) and (seat_count() < 2 or not seat_free(PASSENGER))
+
+
+func _is_rear(spot: Vector3) -> bool:
+	return spot.z > float(profile["tail"]) - 0.35
+
+
+## The trunk is what this player aims at.
+func aims_cargo(player: Node3D) -> bool:
+	var look := Aim.at_craft(self, player)
+	return look != null and _is_rear(look.spot_in(global_transform))
+
+
+## The bumper is what this player aims at.
+func aims_front(player: Node3D) -> bool:
+	var look := Aim.at_craft(self, player)
+	return look != null and look.spot_in(global_transform).z < -float(profile["nose"]) + 0.3
 
 
 ## Hold-to-mend with a field wrench. Returns 0 to 1 progress. Dedicated servers apply the finish.
@@ -898,13 +895,6 @@ func status_label() -> String:
 	if _tires.any():
 		return "FLAT TIRE"
 	return condition.status(fuel, health)
-
-
-## Standing at the tail, where the trunk is, and not beside the seats.
-func at_cargo(player: Node3D) -> bool:
-	var spot := global_transform.affine_inverse() * player.global_position
-	var tail: float = profile["tail"]
-	return absf(spot.y) < 1.6 and spot.z > tail - 0.2 and spot.z < tail + CARGO_REACH and absf(spot.x) < float(profile["half_width"]) + 0.5
 
 
 ## How far someone stands from the bodywork, on the level.
@@ -1542,8 +1532,6 @@ func _input(event: InputEvent) -> void:
 	var seat := seat_in_reach(local_player)
 	if seat < 0 or Boot.map_open or local_player.get("chat_controls_locked") == true or local_player.get("match_controls_locked") == true or local_player.get("overlay_locked") == true:
 		return
-	if needs_care() and care_first(local_player):
-		return
 	if enter_seat(local_player, seat):
 		get_viewport().set_input_as_handled()
 	elif locked:
@@ -1652,16 +1640,22 @@ func _reach() -> float:
 	return REACH + maxf(0.0, float(profile["half_width"]) - 0.76)
 
 
-## The seat a player standing here would get into, or -1.
+## The seat that the key gets this player into, or -1.
 func seat_in_reach(player: Node3D) -> int:
-	if player == null or not is_instance_valid(player) or not _near(player) or seat_of(player) >= 0 or player.get("in_match") == true:
+	var seat := seat_aimed(player)
+	return seat if seat >= 0 and Aim.is_for(self, Aim.at_craft(self, player)) else -1
+
+
+## The same without asking whether something else has the key.
+func seat_aimed(player: Node3D) -> int:
+	if player == null or not is_instance_valid(player) or seat_of(player) >= 0 or player.get("in_match") == true:
 		return -1
-	if rear_is_cargo and at_cargo(player):
+	var look := Aim.at_craft(self, player)
+	if look == null or rear_is_cargo and aims_cargo(player) or front_is_work and aims_front(player) or care_first(player):
 		return -1
-	var spot := global_transform.affine_inverse() * player.global_position
-	var first := DRIVER if spot.x < 0.0 or seat_count() < 2 else PASSENGER
-	if Vector2(spot.x, spot.z - 0.2).length() > _reach():
-		return -1
+	# A dirt bike is too slim to have a side to aim at.
+	var side: Vector3 = look.spot_in(global_transform) if float(profile["half_width"]) > 0.6 else to_local(player.global_position)
+	var first := DRIVER if side.x < 0.0 or seat_count() < 2 else PASSENGER
 	return first if seat_free(first) else (1 - first if seat_free(1 - first) else -1)
 
 

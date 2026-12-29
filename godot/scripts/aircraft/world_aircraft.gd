@@ -94,7 +94,16 @@ func flown() -> Helicopter:
 	return null
 
 
-## The one the player is standing beside, or null.
+## The one the player aims at, whoever has the key, or null.
+func aimed() -> Helicopter:
+	if flown() == null:
+		for craft: Helicopter in helicopters.values():
+			if craft.seat_aimed(_player) >= 0:
+				return craft
+	return null
+
+
+## The one that the key gets the player into, or null.
 func beside() -> Helicopter:
 	if flown():
 		return null
@@ -124,9 +133,6 @@ func _may_board() -> bool:
 		return false
 	if _world._prompt.text != "":
 		return false
-	for buggy: Node3D in _world.buggies.values():
-		if buggy.seat_in_reach(_player) >= 0:
-			return false
 	return true
 
 

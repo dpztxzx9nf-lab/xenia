@@ -173,10 +173,13 @@ func in_zone(i: int, spot: Vector3) -> bool:
 	return _flat(spot, rows[i]["at"]) <= ZONE and absf(spot.y - rows[i]["at"].y) < 4.0
 
 
-func offer(spot: Vector3, key: String) -> Dictionary:
-	var i := near_beacon(spot)
-	if i < 0:
-		return {}
+## For aim_use.gd: ["beacon", number].
+func weigh(look: RefCounted) -> void:
+	for i in views.size():
+		look.thing(["beacon", i], views[i])
+
+
+func offer(i: int, key: String) -> Dictionary:
 	var phase := phase_of(i)
 	if phase == Phase.COOL:
 		return {"text": "BEACON READY IN %d" % ceili(float(rows[i]["cool"])), "act": "", "i": i}

@@ -285,6 +285,7 @@ func _check_climb() -> void:
 		stand(street + way["street"].basis * Vector3(0, 0.12, 1.5))
 		await ticks(3)
 		face(street - here())
+		await turn_to(lid)
 		if not await settled(func() -> bool: return inn._offered == lid, 1.5):
 			_say(bad, "%s offers '%s' at %s" % [title, inn.offered(), here() - street])
 			continue
@@ -304,6 +305,7 @@ func _check_climb() -> void:
 			_say(bad, "%s: down at %s of %s, open %s" % [title, foot - street, floor_at - street.y, opened])
 			p.player.traversal = null
 			continue
+		await turn_to(ladder.global_transform * Vector3(0, 1.4, 0))
 		await track(func() -> bool: return not lid.get_meta(&"open", false) and d.offered() != "", 1.5)
 		if d.offered() != "[%s] Climb to %s" % [p._key_name(), title] or lid.get_meta(&"open", false):
 			_say(bad, "%s: below, it offers '%s', its lid open %s" % [title, d.offered(), lid.get_meta(&"open", false)])
@@ -466,6 +468,7 @@ func _check_caches() -> void:
 		var cache: Node3D = d.view.caches.filter(func(one: Node) -> bool: return one.kind == kind and not one.looted)[0]
 		stand((cache.get_parent() as Node3D).position + cache.transform * Vector3(0, 0, 1.2), -cache.transform.basis.z)
 		await ticks(6)
+		await turn_to(cache)
 		ok("the %s offers a search" % kind, "Search Smuggler" in d.offered(), d.offered())
 		var cash: int = p.trading.cash
 		var scrap: int = p.trading.scrap

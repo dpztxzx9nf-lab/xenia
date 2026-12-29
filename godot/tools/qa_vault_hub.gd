@@ -149,6 +149,7 @@ func _check_levers() -> void:
 		var circuit: StringName = row[0]
 		var title: String = v.props.title_of(circuit)
 		await _before(row[1], row[2])
+		await look_for("%s: Switch Off")
 		ok("switch %d asks for the key" % k, _prompts() == "[E] %s: Switch Off" % title or v.offered().ends_with("%s: Switch Off" % title), _prompts())
 		ok("switch %d: one prompt on the screen" % k, v.hud.Prompt.of(v.hud).shown().size() == 1, _prompts())
 		var first := _lamp_of(circuit)
@@ -165,6 +166,7 @@ func _check_levers() -> void:
 		if circuit == &"chamber":
 			ok("the rack fill goes with the chamber", lights._rack.light_energy < 0.05)
 			ok("the bays keep their own light", p.tunnel_transit.hub_bays.all(func(set: Dictionary) -> bool: return set["pod"].get_node(^"Lamp").visible))
+		await look_for("%s: Switch On")
 		ok("and says how to undo it", v.offered().ends_with("%s: Switch On" % title), v.offered())
 		await _tap("interact")
 		await ticks(40)
@@ -186,6 +188,7 @@ func _check_rack() -> void:
 		var title: String = Weapons.spec(kind)["label"]
 		p.player.owned_weapons.erase(kind)
 		await _before(Vector3(slot["at"].x, 0, slot["at"].z), Sites.RACK_YAW)
+		await turn_to(slot["gun"].global_position + Vector3.UP * 0.55)
 		ok("%s is on offer" % title, slot["gun"].visible and v.offered().ends_with("Take " + title), v.offered())
 		await _tap("interact")
 		ok("%s is in hand, loaded" % title, p.player.weapon == kind and p.player._ammo[kind]["mag"] > 0 and p.player._ammo[kind]["reserve"] > 0, p.player.weapon)
@@ -201,6 +204,7 @@ func _check_rack() -> void:
 	p.player.set_loot_rarity(kind, 4)
 	p.player._ammo[kind]["reserve"] = 0
 	await _before(Vector3(v.props.slots[0]["at"].x, 0, v.props.slots[0]["at"].z), Sites.RACK_YAW)
+	await turn_to(v.props.slots[0]["gun"].global_position + Vector3.UP * 0.55)
 	ok("someone who has one is offered rounds for it", v.offered().contains("Restock"), v.offered())
 	await _tap("interact")
 	ok("and keeps their better one", p.player.loot_rarity_of(kind) == 4 and p.player._ammo[kind]["reserve"] > 0)
@@ -212,6 +216,7 @@ func _check_search() -> void:
 		var at := box.position - Sites.HUB
 		var title: String = box.title()
 		await _before(Vector3(at.x, 0, at.z), rad_to_deg(box.yaw), 1.2)
+		await turn_to(box)
 		ok("%s at %s asks to be searched" % [title, at], _prompts().ends_with("Search " + title), _prompts())
 		var before: int = p.loot.loose.size()
 		await _tap("interact")
@@ -232,6 +237,7 @@ func _check_search() -> void:
 func _check_boards() -> void:
 	for row in Sites.BOARDS:
 		await _before(row[0], row[1], 1.6)
+		await look_for("Read the Map")
 		ok("a map board asks for the key", v.offered().contains("Read the Map"), v.offered())
 		await _tap("interact")
 		ok("and opens the map", Boot.map_open)

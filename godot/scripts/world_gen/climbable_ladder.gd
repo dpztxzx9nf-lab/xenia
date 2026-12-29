@@ -15,7 +15,7 @@ const RUNG := Climb.RUNG
 const HALF_WIDE := 0.3
 const STAND_OFF := 0.44  # From the rungs to the middle of the climber.
 const HANDRAIL := 1.05  # The rails go on this far over the landing.
-const REACH := 1.25
+const REACH := 2.3
 const CLIMB_SPEED := 2.7
 const FAST := 1.55
 const DOWN_SPEED := 3.3
@@ -105,6 +105,12 @@ func _ready() -> void:
 
 func title() -> String:
 	return "Climb Ladder"
+
+
+## For aim_use.gd: anywhere on its rungs or rails, from the side that they can be climbed from.
+func weigh(look: RefCounted, player: Node3D) -> void:
+	if gap_to(player) < INF:
+		look.area(self, global_transform, AABB(Vector3(-0.42, 0.0, -0.5), Vector3(0.84, height + HANDRAIL, 0.6)), look.REACH, self)
 
 
 ## Metres from this player to the ladder, or INF out of reach. They may start at its foot,

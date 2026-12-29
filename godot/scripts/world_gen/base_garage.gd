@@ -6,13 +6,13 @@ extends Node3D
 ## and cheaper. The bay itself can be raised with Scrap. Claims, bay levels and vehicle fittings
 ## are kept per player in the clan bases file.
 
+const Aim := preload("res://scripts/aim_use.gd")
 const Sites := preload("res://scripts/world_gen/clan_base_sites.gd")
 const Look := preload("res://scripts/world_gen/base_garage_mesh.gd")
 const Hud := preload("res://scripts/world_gen/base_garage_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
 
-const REACH := 1.9
 const BAY_REACH := 4.6
 const LIFTS_EVERY := 0.2
 const HELI_REACH := 5.4
@@ -41,7 +41,7 @@ var _held: Dictionary = {}  # base id -> {level}
 var _fits: Dictionary = {}  # vehicle id -> {armor, fuel, trunk}
 var _lift_wait := 0.0
 var _job: Dictionary = {}  # {craft, base, left, total}
-var _took := false
+var _took := -9  # The frame of the last press that a screen used up.
 
 
 func setup(bases: Node3D, player: CharacterBody3D) -> void:
@@ -72,14 +72,13 @@ func offered() -> String:
 
 
 func tick(free: bool, key: String, pressed: bool) -> void:
-	if _took:
-		_took = false
+	if Engine.get_process_frames() - _took < 2:
 		pressed = false
 	if hud.is_open():
 		prompt.offer("", "")
 		if pressed:
 			hud.close()
-			_took = true
+			_took = Engine.get_process_frames()
 		return
 	if not free:
 		prompt.offer("", "")
@@ -98,7 +97,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	if pressed:
 		hud.open_for(i)
 		prompt.offer("", "")
-		_took = true
+		_took = Engine.get_process_frames()
 
 
 func present(delta: float) -> void:
@@ -423,15 +422,11 @@ func _finish_service(craft: Node3D) -> void:
 
 
 func _console_near() -> int:
-	var spot: Vector3 = clan.to_local(_player.global_position)
-	var i: int = clan.base_at(spot)
-	if i < 0:
-		return -1
-	var here: Vector3 = (clan.bases[i]["frame"] as Transform3D).affine_inverse() * spot
-	var at: Vector3 = Sites.CONSOLE
-	if Vector2(here.x - at.x, here.z - at.z).length() < REACH and absf(here.y - at.y) < 1.8:
-		return i
-	return -1
+	var look := Aim.new(_player)
+	for i in _bays.size():
+		look.thing(i, _bays[i]["console"])
+	var found: Variant = look.take()
+	return found if found != null else -1
 
 
 func _vehicles() -> Dictionary:

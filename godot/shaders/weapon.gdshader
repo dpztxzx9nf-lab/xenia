@@ -18,6 +18,9 @@ uniform mat4 held_place = mat4(1.0);
 // 0 Default Tactical, 1 Ember Pulse, 2 Cobalt Arc, 3 Verdant Volt.
 instance uniform int skin : hint_range(0, 3) = 0;
 
+// The colour of its rarity while it lies in the world, and how strong. Nothing in the hands has any.
+instance uniform vec4 rarity : source_color = vec4(0.0);
+
 const int POLYMER = 0;
 const int COATED = 1;
 const int STEEL = 2;
@@ -245,6 +248,11 @@ void fragment() {
 	SPECULAR = shine;
 	AO = baked.r;
 	AO_LIGHT_AFFECT = 0.35;
+	if (rarity.a > 0.0) {
+		// Strongest along the outline, so the shape and the finish of the gun still read.
+		float turned = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		emit += rarity.rgb * rarity.a * (0.10 + 1.25 * turned * turned);
+	}
 	EMISSION = emit;
 }
 

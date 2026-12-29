@@ -3,10 +3,12 @@ extends Node
 ## behind the full map, the pause menu, and the click that brings the player back to the window.
 
 const HudCurtain := preload("res://scripts/hud/hud_curtain.gd")
-const Backing := preload("res://scripts/hud_backing.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
+const MoneyCorner := preload("res://scripts/hud/money_corner.gd")
 const HudDock := preload("res://scripts/hud/hud_dock.gd")
 const PauseMenu := preload("res://scripts/hud/pause_menu.gd")
 const FocusClickGuard := preload("res://scripts/hud/focus_click_guard.gd")
+const GadgetWheel := preload("res://scripts/hud/gadget_wheel.gd")
 const TacticalHud := preload("res://scripts/hud/tactical_hud.gd")
 ## A panel that frees the pointer without locking the player's controls joins this.
 const POINTER_PANELS := &"pointer_panels"
@@ -16,6 +18,7 @@ var dock: HudDock
 var pause: PauseMenu
 var guard: FocusClickGuard
 var kit: TacticalHud
+var wheel: GadgetWheel
 
 var _world: Node
 var _map: Control
@@ -46,6 +49,8 @@ func _ready() -> void:
 	kit = TacticalHud.new()
 	kit.setup(_world)
 	_world.add_child.call_deferred(kit)
+	wheel = GadgetWheel.new(_world)
+	_world.add_child.call_deferred(wheel)
 	_world.player.camera_rig.on_escape = _on_escape
 	_map = _world._full_map
 	_map.add_to_group(HudCurtain.KEEP)
@@ -72,12 +77,15 @@ func paused() -> bool:
 
 func _fill_dock() -> void:
 	dock.add_row([_world.get_node_or_null("DevModeBadge/DevModeLabel")])
-	var money: Array = _world.trading.hud.money_chips()
-	dock.add_row(money)
-	Backing.behind([money[0], money[1]])
+	add_child(MoneyCorner.new(_world))
+	var away := Control.new()  # Its owner goes on writing into the old lines.
+	away.visible = false
+	add_child(away)
+	for chip: Label in _world.trading.hud.money_chips():
+		chip.reparent(away, false)
 	_world._net_label.add_theme_font_size_override("font_size", 16)  # One line at the normal size.
+	Glass.soften(_world._net_label)
 	dock.add_row([_world._net_label])
-	Backing.behind([_world._net_label])
 	_weekly = _world.field_hud.get_node_or_null("WeeklyJoinBadge")
 	dock.add_row([_weekly])
 	dock.add_row([_world.stealth.decoys.hud_label()])

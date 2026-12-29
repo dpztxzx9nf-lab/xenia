@@ -2,6 +2,7 @@ extends Control
 
 ## Shared by the range and live play: hit marks, damage numbers, the reload bar and where
 ## incoming damage came from. Draw in reticle space without spawning labels or tweens.
+const Glass := preload("res://scripts/hud/glass.gd")
 const Prefs = preload("res://scripts/hud_preferences.gd")
 const HitFeedback := preload("res://scripts/hit_feedback.gd")
 const LIFE := 0.46
@@ -23,6 +24,7 @@ const EDGE := 1.4  # Pixels of dark edge, so a mark is as clear on snow as in a 
 const CORNERS: Array[Vector2] = [Vector2(0.7071, 0.7071), Vector2(-0.7071, -0.7071), Vector2(0.7071, -0.7071), Vector2(-0.7071, 0.7071)]
 const SIDES: Array[Vector2] = [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]
 const NEVER := 99.0
+const LOW_ROUNDS := 0.2
 const EMPTY_AT := 58.0  # Pixels below the reticle, where the reload bar comes next.
 
 ## Incoming damage: an arc on a ring around the reticle, turned toward whoever dealt it.
@@ -111,7 +113,7 @@ func _process(delta: float) -> void:
 			_arcs.remove_at(i)
 	_follow_marks(delta)
 	visible = not (Boot.map_open or _player.dying or _player.chat_controls_locked or _player.match_controls_locked) \
-			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "")
+			and (_player.hit_marker > 0.0 or marking() or not _arcs.is_empty() or not _numbers.is_empty() or _player.reload_phase() >= 0.0 or _player.empty_gun() != "" or _low())
 	if visible:
 		queue_redraw()
 
@@ -166,10 +168,11 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * Prefs.hud_scale())
 	var phase: float = _player.reload_phase()
 	if phase >= 0.0:
-		draw_rect(Rect2(-34, 40, 68, 6), INK)
-		draw_rect(Rect2(-33, 41, 66 * phase, 4), Prefs.reticle_color())
+		Glass.bar(self, Rect2(-34, 41, 68, 4), phase, Prefs.reticle_color())
 	elif _player.empty_gun() != "":
 		_draw_empty(_player.empty_gun() == "reload")
+	elif _low():
+		_draw_empty(true)
 	for i in _numbers.size():
 		var number := _numbers[i]
 		var age: float = number.age / LIFE
@@ -183,12 +186,23 @@ func _draw() -> void:
 
 ## An empty gun says so by the reticle, with the key that fills it.
 func _draw_empty(spare: bool) -> void:
-	var words := "[%s]  RELOAD" % _reload_key() if spare else "NO AMMO"
-	var font := get_theme_default_font()
-	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	var at := Vector2(-wide * 0.5, EMPTY_AT)
-	draw_string_outline(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 6, INK)
-	draw_string(font, at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, GOLD if spare else Color("FF6A5C"))
+	if not spare:
+		Glass.write(self, Vector2(0, EMPTY_AT), "No ammo", 19, Glass.RED, 0.5)
+		return
+	var key := _reload_key()
+	var wide := Glass.key_wide(key) + 8.0 + Glass.wide("Reload", 19)
+	Glass.key(self, Vector2(-wide * 0.5, EMPTY_AT - 6.0), key)
+	Glass.write(self, Vector2(wide * 0.5, EMPTY_AT), "Reload", 19, Glass.INK, 1.0)
+
+
+## Few rounds left, with more to put in.
+func _low() -> bool:
+	var gun := String(_player.weapon)
+	var rounds: Variant = _player.get("_ammo")
+	if gun == "" or gun == "chainsaw" or rounds is not Dictionary or not rounds.has(gun) or _player.dying:
+		return false
+	var whole: int = _player.mag_capacity(gun) if _player.has_method("mag_capacity") else 0
+	return whole >= 5 and int(rounds[gun]["mag"]) <= ceili(whole * LOW_ROUNDS) and int(rounds[gun]["reserve"]) > 0
 
 
 static func _reload_key() -> String:

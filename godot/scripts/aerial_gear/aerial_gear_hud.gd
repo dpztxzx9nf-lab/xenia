@@ -7,7 +7,7 @@ const GearPills := preload("res://scripts/hud/gear_pills.gd")
 
 const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
-const PLATE := Color(0.045, 0.07, 0.10, 0.72)
+const PLATE := Color(0.11, 0.102, 0.133, 0.62)  # As in hud/glass.gd.
 const PILL := Vector2(236.0, 30.0)
 const TINTS := {"zombie": Color("FF4B3E"), "raider": Color("FF8A22"), "vehicle": Color("35D6FF"), "loot": Color("F7B317")}
 const NOTE_FOR := 2.6
@@ -34,9 +34,9 @@ func _ready() -> void:
 	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marks.draw.connect(_draw_marks)
 	add_child(_marks)
-	_group = HUD_PREFS.anchored_group(self, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
+	_group = HUD_PREFS.anchored_group(self, Control.PRESET_BOTTOM_LEFT, Vector2(42, 0))
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pill.position = Vector2(0, -156)
+	_pill.position = Vector2(0, GearPills.LOWEST)
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)

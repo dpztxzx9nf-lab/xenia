@@ -46,7 +46,7 @@ const DARK := Color("343b45")
 const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
 const GOLD := Color("F7B317")
-const PLATE := Color(0.045, 0.07, 0.10, 0.72)
+const PLATE := Color(0.11, 0.102, 0.133, 0.62)  # As in hud/glass.gd.
 const PILL := Vector2(168.0, 30.0)
 ## What can never hold a hook, whatever it is made of.
 const NO_HOLD: Array[StringName] = [&"zombies", &"vehicles", &"aircraft", &"barrels", &"loot", &"breakable", &"region_bounds", &"water"]
@@ -657,9 +657,9 @@ func _draw_cable() -> void:
 func _build_hud() -> void:
 	_layer.layer = 3
 	add_child(_layer)
-	_group = HUD_PREFS.anchored_group(_layer, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
+	_group = HUD_PREFS.anchored_group(_layer, Control.PRESET_BOTTOM_LEFT, Vector2(42, 0))
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pill.position = Vector2(0, -156)
+	_pill.position = Vector2(0, GearPills.LOWEST)
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)

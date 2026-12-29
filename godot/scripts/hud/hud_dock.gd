@@ -4,7 +4,7 @@ extends CanvasLayer
 
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const FieldHud := preload("res://scripts/world_gen/field_hud.gd")
-const AT := Vector2(28, 19)
+const AT := Vector2(42, 32)
 const GAP := 16.0  # Clear of the compass.
 const WIDEST := 460.0
 const NARROWEST := 200.0

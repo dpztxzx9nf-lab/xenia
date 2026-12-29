@@ -177,11 +177,18 @@ func _check_keys() -> bool:
 	ok("it flies back into the pack", await until(func() -> bool: return g.drone == null, 12.0))
 	await ticks(3)
 	ok("nothing of it is left behind", get_tree().get_nodes_in_group("recon_drones").is_empty() and not g._handset.visible and not g.recon.visible)
+	var wheel: CanvasLayer = p.hud.wheel
 	key(KEY_X, true)
-	await until(func() -> bool: return kit.flare_wait > 0.0, 1.0)
+	ok("holding X brings the gadget wheel up", await until(func() -> bool: return wheel.visible, 1.0) and wheel.is_open)
+	wheel.at = wheel.items.find("flare")
 	key(KEY_X, false)
 	await ticks(3)
-	ok("holding X still throws a flare, and no drone", kit.flare_wait > 0.0 and g.drone == null)
+	ok("letting go throws the flare that was chosen, and sends up no drone", not wheel.visible and not wheel.is_open and kit.flare_wait > 0.0 and g.drone == null)
+	key(KEY_X, true)
+	await until(func() -> bool: return wheel.visible, 1.0)
+	key(KEY_X, false)
+	await ticks(3)
+	ok("letting go with nothing chosen does nothing", not wheel.visible and g.drone == null)
 	Boot.map_open = true
 	await tap(KEY_X)
 	Boot.map_open = false

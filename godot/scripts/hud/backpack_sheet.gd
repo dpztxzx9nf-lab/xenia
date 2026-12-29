@@ -1,0 +1,584 @@
+extends Control
+## The backpack: one sheet of dark glass on the right, with the world and the player still in view
+## beside it. Money first, then what is in the hands, what the number keys use, and the pack.
+##
+## It is drawn by one control and works on a list of cells. The pointer or the stick chooses one,
+## and a card beside the sheet says in words what it is and whether it is better than what is held.
+
+signal closed
+
+const Glass := preload("res://scripts/hud/glass.gd")
+const Bag := preload("res://scripts/hud/tactical_bag.gd")
+const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Prefs := preload("res://scripts/hud_preferences.gd")
+
+const WIDE := 542.0
+const PAD := 25.0
+const GAP := 8.0
+const ACROSS := 4
+const MARGIN := 38.0
+const HANDS := 94.0
+const QUICK := 74.0
+const CELL := 77.0
+const MONEY := 78.0
+const PART := 18.0  # Between the parts of the sheet.
+const HEAD := 25.0
+const DRAG_FROM := 9.0
+const CARD := 330.0
+const STICK := 0.55
+
+enum Kind { HAND, QUICK, PACK }
+
+const ABOUT := {
+	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
+	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
+	"road_flare": "Light that draws the infected", "salvage": "Melt it down at a smelter", "steel": "For building at your base",
+	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap",
+	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
+	"tripwire": "Lights up when something walks into it",
+}
+const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up"}
+
+var world: Node
+var player: Node
+var bag: Bag
+var core_btn := Button.new()
+
+var at := 0  # The chosen cell.
+var _cells: Array[Dictionary] = []  # {"kind", "index", "box"}
+var _view: Array[Dictionary] = []
+var _back := ColorRect.new()
+var _card_back := ColorRect.new()
+var _face := Control.new()
+var _shade := TextureRect.new()
+var _tall := 0.0
+var _slide := 0.0
+var _grab := -1  # The pack cell the button went down on.
+var _grab_at := Vector2.ZERO
+var _dragging := false
+var _pointer := Vector2.ZERO
+var _pad := false
+var _stick_free := true
+
+
+func setup(host: Node, body: Node, pack: Bag) -> void:
+	world = host
+	player = body
+	bag = pack
+	name = "Backpack"
+	visible = false
+	set_anchors_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_STOP
+	var fall := Gradient.new()
+	fall.colors = PackedColorArray([Color(0.03, 0.024, 0.047, 0.0), Color(0.03, 0.024, 0.047, 0.5)])
+	var ramp := GradientTexture2D.new()
+	ramp.gradient = fall
+	ramp.width = 128
+	ramp.height = 4
+	_shade.texture = ramp
+	_shade.stretch_mode = TextureRect.STRETCH_SCALE
+	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shade.mouse_filter = MOUSE_FILTER_IGNORE
+	_shade.set_anchors_preset(PRESET_FULL_RECT)
+	_shade.anchor_left = 0.35
+	add_child(_shade)
+	_back.material = Glass.frost(Glass.SHEET, 30.0)
+	_card_back.material = Glass.frost(Glass.PANE, 22.0)
+	for plate: ColorRect in [_back, _card_back]:
+		plate.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(plate)
+	_face.mouse_filter = MOUSE_FILTER_IGNORE
+	_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_face.set_anchors_preset(PRESET_FULL_RECT)
+	_face.draw.connect(_draw_face)
+	add_child(_face)
+	core_btn.focus_mode = FOCUS_NONE
+	core_btn.add_theme_font_size_override("font_size", 17)
+	for state: String in ["normal", "hover", "pressed"]:
+		core_btn.add_theme_stylebox_override(state, Glass.pane(Glass.CELL_ON if state == "normal" else Color(1, 1, 1, 0.3), 14, Vector2(14, 4)))
+	add_child(core_btn)
+
+
+func open() -> void:
+	visible = true
+	_slide = 0.0 if not Prefs.reduced_flashes() else 1.0
+	_grab = -1
+	_dragging = false
+	refresh()
+	at = _first_filled()
+	fit()
+
+
+func shut() -> void:
+	visible = false
+	_grab = -1
+	_dragging = false
+
+
+## What is in the slots and the pack may have changed.
+func refresh() -> void:
+	_view = bag.hotbar_view()
+	_lay_cells()
+	_face.queue_redraw()
+
+
+func fit() -> void:
+	_lay_cells()
+	_place()
+
+
+func _first_filled() -> int:
+	for i in _cells.size():
+		if _cells[i]["kind"] == Kind.PACK and not _item(i).is_empty():
+			return i
+	return 0
+
+
+func _size_now() -> float:
+	return minf(Prefs.hud_scale(), (size.y - 24.0) / maxf(_tall, 1.0)) if size.y > 0.0 else 1.0
+
+
+func _lay_cells() -> void:
+	_cells.clear()
+	var inner := WIDE - PAD * 2.0
+	var y := PAD + MONEY + PART + HEAD
+	var half := (inner - GAP * 2.0) / 4.0
+	var x := PAD
+	for i in 3:
+		var wide := half * 2.0 if i == 0 else half
+		_cells.append({"kind": Kind.HAND, "index": i, "box": Rect2(x, y, wide, HANDS)})
+		x += wide + GAP
+	y += HANDS + PART + HEAD
+	var cell := (inner - GAP * (ACROSS - 1)) / ACROSS
+	for i in 3:
+		_cells.append({"kind": Kind.QUICK, "index": 3 + i, "box": Rect2(PAD + i * (cell + GAP), y, cell, QUICK)})
+	y += QUICK + PART + HEAD
+	var there := bag.room()
+	for i in Bag.MOST:
+		if i >= there and not bag.tile(i).is_empty():
+			there = i + 1
+	var rows := ceili(there / float(ACROSS))
+	var tall := minf(CELL, (4.0 * CELL + 3.0 * GAP + 24.0) / rows - GAP) if rows > 4 else CELL
+	for i in there:
+		_cells.append({"kind": Kind.PACK, "index": i, "box": Rect2(PAD + i % ACROSS * (cell + GAP), y + i / ACROSS * (tall + GAP), cell, tall)})
+	y += rows * (tall + GAP) - GAP + PART
+	_tall = y + 26.0 + PAD
+	at = clampi(at, 0, _cells.size() - 1)
+
+
+func _origin() -> Vector2:
+	var by := _size_now()
+	var eased := 1.0 - pow(1.0 - _slide, 3.0)
+	return Vector2(size.x - (WIDE + MARGIN) * by + (1.0 - eased) * 70.0, (size.y - _tall * by) * 0.5).round()
+
+
+func _place() -> void:
+	var by := _size_now()
+	_back.position = _origin()
+	_back.scale = Vector2.ONE * by
+	_back.size = Vector2(WIDE, _tall)
+	(_back.material as ShaderMaterial).set_shader_parameter("size", _back.size)
+	modulate.a = clampf(_slide * 1.6, 0.0, 1.0)
+	core_btn.reset_size()
+	core_btn.scale = Vector2.ONE * by
+	core_btn.position = _back.position + Vector2(WIDE - PAD - core_btn.size.x, _tall - PAD - 13.0 - core_btn.size.y * 0.5) * by
+	_lay_card()
+	_face.queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	if _slide < 1.0:
+		_slide = minf(1.0, _slide + delta * 6.0)
+		_place()
+	for device in Input.get_connected_joypads():
+		var stick := Vector2(Input.get_joy_axis(device, JOY_AXIS_LEFT_X), Input.get_joy_axis(device, JOY_AXIS_LEFT_Y))
+		if stick.length() < STICK * 0.7:
+			_stick_free = true
+		elif stick.length() > STICK and _stick_free:
+			_stick_free = false
+			_pad = true
+			step(Vector2(signf(stick.x), 0) if absf(stick.x) > absf(stick.y) else Vector2(0, signf(stick.y)))
+
+
+# What a cell holds
+
+## The thing in a cell as the pack writes it, or {}.
+func _item(cell: int) -> Dictionary:
+	if cell < 0 or cell >= _cells.size():
+		return {}
+	var index: int = _cells[cell]["index"]
+	if _cells[cell]["kind"] == Kind.PACK:
+		return bag.tile(index)
+	if index >= _view.size() or String(_view[index].get("id", "")) == "":
+		return {}
+	var slot := _view[index]
+	if slot["id"] == "weapon":
+		return {"id": "weapon", "weapon": slot["kind"], "rarity": slot["rarity"], "n": 1}
+	return {"id": slot["id"], "n": int(String(slot["ammo"]).trim_prefix("×")), "label": slot["label"]}
+
+
+static func _picture_of(item: Dictionary) -> Texture2D:
+	return Glass.picture(String(item["weapon"]) if item["id"] == "weapon" else String(item["id"]))
+
+
+func _count_of(cell: int, item: Dictionary) -> String:
+	if item["id"] == "weapon":
+		return bag.ammo_of(String(item["weapon"])).get_slice("/", 0).strip_edges() if _cells[cell]["kind"] == Kind.HAND else ""
+	return str(int(item.get("n", 1))) if int(item.get("n", 1)) > 1 or item["id"] == "ammo" or _cells[cell]["kind"] == Kind.QUICK else ""
+
+
+## What E does with it, or nothing.
+func use_words(cell: int) -> String:
+	var item := _item(cell)
+	if item.is_empty():
+		return ""
+	match int(_cells[cell]["kind"]):
+		Kind.HAND:
+			return "Hold" if String(player.get("weapon")) != String(item["weapon"]) else ""
+		Kind.QUICK:
+			return USES.get(item["id"], "Hold" if int(_cells[cell]["index"]) == 4 else "")
+	return USES.get(item["id"], "")
+
+
+func _can_drop(cell: int) -> bool:
+	return cell >= 0 and cell < _cells.size() and _cells[cell]["kind"] == Kind.PACK and not _item(cell).is_empty()
+
+
+# Doing something with it
+
+func use(cell: int) -> void:
+	if use_words(cell) == "":
+		return
+	var index: int = _cells[cell]["index"]
+	match int(_cells[cell]["kind"]):
+		Kind.HAND:
+			bag.select(index)
+		Kind.QUICK:
+			if index == 4:
+				bag.select(index)
+			else:
+				_use_tile(bag._find_id(Bag.HEAL_IDS if index == 3 else Bag.KIT_IDS))
+		Kind.PACK:
+			_use_tile(index)
+	WorldSfx.play_2d("ui_click", -14.0)
+	refresh()
+
+
+func _use_tile(index: int) -> void:
+	var id := String(bag.tile(index).get("id", ""))
+	if id in ["barricade", "roadblock"]:
+		closed.emit()  # The hands are needed to place it.
+	if id in ["barricade", "roadblock", "ingot", "marine_part"]:
+		bag.use(index)
+	else:
+		bag.equip(index)
+
+
+func drop(cell: int) -> void:
+	if _can_drop(cell):
+		bag.drop(_cells[cell]["index"])
+		WorldSfx.play_2d("ui_hover", -12.0)
+		refresh()
+
+
+## To the next cell that way, as they lie on the sheet.
+func step(way: Vector2) -> void:
+	var from: Vector2 = _cells[at]["box"].get_center()
+	var best := -1
+	var least := INF
+	for i in _cells.size():
+		var gap: Vector2 = _cells[i]["box"].get_center() - from
+		var along := gap.dot(way)
+		if i == at or along < 8.0:
+			continue
+		var cost := along + absf(gap.dot(way.orthogonal())) * 2.2
+		if cost < least:
+			least = cost
+			best = i
+	if best >= 0:
+		_choose(best)
+
+
+func _choose(cell: int) -> void:
+	if cell == at:
+		return
+	at = cell
+	WorldSfx.play_2d("ui_hover", -20.0)
+	_lay_card()
+	_face.queue_redraw()
+
+
+func cell_at(spot: Vector2) -> int:
+	var here := (spot - _origin()) / _size_now()
+	for i in _cells.size():
+		if (_cells[i]["box"] as Rect2).grow(GAP * 0.5).has_point(here):
+			return i
+	return -1
+
+
+func _on_sheet(spot: Vector2) -> bool:
+	return Rect2(_origin(), Vector2(WIDE, _tall) * _size_now()).has_point(spot)
+
+
+## Keys and buttons while it is open. True when one was for it.
+func take_key(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		_pad = false
+		if not event.pressed:
+			return false
+		match event.physical_keycode:
+			KEY_UP, KEY_W: step(Vector2.UP)
+			KEY_DOWN, KEY_S: step(Vector2.DOWN)
+			KEY_LEFT, KEY_A: step(Vector2.LEFT)
+			KEY_RIGHT, KEY_D: step(Vector2.RIGHT)
+			KEY_E, KEY_ENTER:
+				if not event.echo:
+					use(at)
+			KEY_G, KEY_DELETE:
+				if not event.echo:
+					drop(at)
+			_:
+				if event.physical_keycode >= KEY_1 and event.physical_keycode < KEY_1 + Bag.SLOTS and not event.echo:
+					_choose(event.physical_keycode - KEY_1)
+					return true
+				return false
+		return true
+	if event is InputEventJoypadButton:
+		_pad = true
+		if event.pressed:
+			match event.button_index:
+				JOY_BUTTON_DPAD_UP: step(Vector2.UP)
+				JOY_BUTTON_DPAD_DOWN: step(Vector2.DOWN)
+				JOY_BUTTON_DPAD_LEFT: step(Vector2.LEFT)
+				JOY_BUTTON_DPAD_RIGHT: step(Vector2.RIGHT)
+				JOY_BUTTON_A: use(at)
+				JOY_BUTTON_X: drop(at)
+				JOY_BUTTON_B, JOY_BUTTON_BACK, JOY_BUTTON_START: closed.emit()
+		_face.queue_redraw()
+		return true
+	return false
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		_pad = false
+		_pointer = event.position
+		if _grab >= 0 and not _dragging and _pointer.distance_to(_grab_at) > DRAG_FROM:
+			_dragging = true
+			_face.queue_redraw()
+		var over := cell_at(_pointer)
+		if over >= 0:
+			_choose(over)
+		if _dragging:
+			_face.queue_redraw()
+	elif event is InputEventMouseButton:
+		_pointer = event.position
+		var over := cell_at(_pointer)
+		if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			drop(over)
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if over >= 0:
+				_choose(over)
+				if event.double_click:
+					use(over)
+				elif _can_drop(over):
+					_grab = over
+					_grab_at = _pointer
+			elif not _on_sheet(_pointer):
+				closed.emit()
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if _dragging:
+				_let_go(over)
+			_grab = -1
+			_dragging = false
+			_face.queue_redraw()
+	accept_event()
+
+
+func _let_go(over: int) -> void:
+	if over < 0:
+		if not _on_sheet(_pointer):
+			drop(_grab)
+		return
+	match int(_cells[over]["kind"]):
+		Kind.PACK:
+			if over != _grab:
+				bag.swap(_cells[_grab]["index"], _cells[over]["index"])
+				WorldSfx.play_2d("ui_click", -18.0)
+		_:
+			use(_grab)
+	refresh()
+
+
+# Drawing
+
+func _draw_face() -> void:
+	var by := _size_now()
+	_face.draw_set_transform(_origin(), 0.0, Vector2.ONE * by)
+	_draw_money()
+	var filled := 0
+	for i in _cells.size():
+		_draw_cell(i)
+		if _cells[i]["kind"] == Kind.PACK and not _item(i).is_empty():
+			filled += 1
+	var heads := [["In your hands", "", 0], ["Quick use", "", 3], ["Backpack", "%d of %d" % [filled, bag.room()], 6]]
+	for head: Array in heads:
+		var y: float = _cells[head[2]]["box"].position.y - 10.0
+		var x := PAD + Glass.write(_face, Vector2(PAD, y), head[0], 16, Glass.SOFT, 0.0, 600, false)
+		Glass.write(_face, Vector2(x + 8.0, y), head[1], 16, Glass.SOFT, 0.0, 400, false)
+	_draw_keys()
+	_draw_card(by)
+	if _dragging and _grab >= 0:
+		var item := _item(_grab)
+		var shown: Texture2D = _picture_of(item) if not item.is_empty() else null
+		if shown:
+			_face.draw_set_transform(_pointer, 0.0, Vector2.ONE * by)
+			_face.draw_texture_rect(shown, Glass.fitted(shown, Rect2(-56, -34, 112, 68)), false, Color(1.15, 1.15, 1.15, 0.95))
+	_face.draw_set_transform(Vector2.ZERO)
+
+
+## 1240 as "1,240".
+static func grouped(amount: int) -> String:
+	var said := str(absi(amount))
+	for i in range(said.length() - 3, 0, -3):
+		said = said.insert(i, ",")
+	return ("-" if amount < 0 else "") + said
+
+
+func _draw_money() -> void:
+	var wallet: Variant = world.get("trading") if world else null
+	if wallet == null:
+		return
+	var box := Rect2(PAD, PAD, WIDE - PAD * 2.0, MONEY)
+	Glass.fill(_face, box, Glass.CELL, 17.0)
+	var banks: bool = wallet.get("banked_cash") != null
+	var x := box.position.x + 17.0
+	var y := box.position.y + (38.0 if banks else 50.0)
+	x += Glass.write(_face, Vector2(x, y), "$" + grouped(int(wallet.get("cash"))), 31, Glass.INK, 0.0, 700, false) + 14.0
+	if wallet.get("scrap") != null:
+		_face.draw_texture_rect(Glass.icon("scrap"), Rect2(x, y - 19.0, 21, 21), false, Glass.SOFT)
+		Glass.write(_face, Vector2(x + 25.0, y), grouped(int(wallet.scrap)), 23, Glass.INK, 0.0, 600, false)
+	if not banks:
+		return
+	var right := box.end.x - 17.0
+	Glass.write(_face, Vector2(right, y), "$" + grouped(int(wallet.banked_cash)), 23, Glass.INK, 1.0, 600, false)
+	Glass.write(_face, Vector2(box.position.x + 17.0, y + 25.0), "On you. Drops if you die.", 16, Glass.RED, 0.0, 600, false)
+	Glass.write(_face, Vector2(right, y + 25.0), "Safe in the bank", 16, Glass.GREEN, 1.0, 600, false)
+
+
+func _draw_cell(i: int) -> void:
+	var box: Rect2 = _cells[i]["box"]
+	var item := _item(i)
+	var chosen := i == at
+	var held: bool = _cells[i]["kind"] != Kind.PACK and _cells[i]["index"] == bag.active
+	if chosen:
+		Glass.fill(_face, box, Glass.INK, 15.0)
+		Glass.fill(_face, box.grow(-2.0), Color(0.2, 0.19, 0.225), 13.0)
+	Glass.fill(_face, box, Glass.CELL_EMPTY if item.is_empty() else (Glass.CELL_ON if chosen or held else Glass.CELL), 15.0)
+	if _cells[i]["kind"] != Kind.PACK:
+		Glass.write(_face, box.position + Vector2(9, 19), str(int(_cells[i]["index"]) + 1), 15, Glass.GOLD if held else Glass.SOFT, 0.0, 700, false)
+	if item.is_empty():
+		return
+	var lifted := _dragging and i == _grab
+	var room := box.grow_individual(-box.size.x * 0.09, -box.size.y * 0.15, -box.size.x * 0.09, -box.size.y * 0.15)
+	if _cells[i]["kind"] == Kind.HAND:
+		room = box.grow_individual(-14.0, -20.0, -14.0, -20.0)
+	var shown := _picture_of(item)
+	if shown:
+		_face.draw_texture_rect(shown, Glass.fitted(shown, room), false, Color(1.4, 1.4, 1.4, 0.3 if lifted else 1.0) if item["id"] == "weapon" else Color(1, 1, 1, 0.3 if lifted else 1.0))
+	else:
+		Glass.write(_face, box.get_center() + Vector2(0, 5), bag.short_name(item), 13, Glass.INK, 0.5, 600, false)
+	var tier := int(item.get("rarity", 0)) if item["id"] == "weapon" else 0
+	if tier > 0:
+		_face.draw_circle(box.position + Vector2(box.size.x - 13.0, 13.0), 4.4, Rarity.color_of(tier), true, -1.0, true)
+	Glass.write(_face, box.end - Vector2(9, 9), _count_of(i, item), 17, Glass.INK, 1.0, 700)
+
+
+func _draw_keys() -> void:
+	var list: Array[Array] = []
+	var use_word := use_words(at)
+	if use_word != "":
+		list.append(["A" if _pad else "E", use_word])
+	if _can_drop(at):
+		list.append(["X" if _pad else "G", "Drop"])
+	list.append(["B" if _pad else "Tab", "Close"])
+	if not core_btn.visible:
+		list.append(["Hold Left" if _pad else "Hold X", "Gadgets"])
+	var x := PAD
+	var y := _tall - PAD - 13.0
+	for row in list:
+		x += Glass.key(_face, Vector2(x, y), row[0]) + 8.0
+		x += Glass.write(_face, Vector2(x, y + 6.5), row[1], 18, Glass.INK, 0.0, 500, false) + 18.0
+
+
+# The card beside the sheet
+
+## Rows of [words, size, tint, weight, sign], and the height they take.
+func _card_rows() -> Array[Array]:
+	var item := _item(at)
+	var rows: Array[Array] = []
+	if item.is_empty():
+		return rows
+	if item["id"] != "weapon":
+		var said := bag.short_name(item)
+		if item["id"] == "ammo":
+			said = Glass.title(String(item["weapon"])) + " ammo"
+		rows.append([said, 25, Glass.INK, 700, ""])
+		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else String(ABOUT.get(item["id"], "")), 17, Glass.SOFT, 500, ""])
+		return rows
+	var kind := String(item["weapon"])
+	var tier := int(item.get("rarity", 0))
+	rows.append([Glass.title(kind), 27, Glass.INK, 700, ""])
+	if _cells[at]["kind"] == Kind.PACK:
+		var held := bag.melee if Weapons.is_melee(kind) else (String(player.get("weapon")) if not Weapons.is_melee(String(player.get("weapon"))) and String(player.get("weapon")) != "" else bag.primary)
+		if held != "" and held != kind:
+			rows.append(["Next to your " + Glass.title(held), 16, Glass.SOFT, 500, ""])
+		for line in Glass.compared(kind, tier, held, bag.rarity_of(held)):
+			rows.append([line[1], 18, Glass.GREEN if line[0] else Glass.RED, 600, "better" if line[0] else "worse"])
+	else:
+		var parts := PackedStringArray()
+		for chip: Dictionary in bag.mods_of(kind):
+			if chip["part"] != "—":
+				parts.append(String(chip["part"]).replace("_", " ").capitalize())
+		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
+	return rows
+
+
+func _lay_card() -> void:
+	var rows := _card_rows()
+	_card_back.visible = not rows.is_empty() and not _dragging
+	if rows.is_empty():
+		return
+	var by := _size_now()
+	var tall := 16.0
+	var wide := 0.0
+	for row in rows:
+		tall += float(row[1]) + 11.0
+		wide = maxf(wide, Glass.wide(row[0], row[1], row[3]) + (22.0 if row[4] != "" else 0.0))
+	wide += Glass.wide(Rarity.tier_name(int(_item(at).get("rarity", 0))), 19) + 10.0 if rows.size() < 3 and _item(at)["id"] == "weapon" else 0.0
+	_card_back.size = Vector2(maxf(wide + 44.0, 210.0), tall + 8.0)
+	_card_back.scale = Vector2.ONE * by
+	(_card_back.material as ShaderMaterial).set_shader_parameter("size", _card_back.size)
+	var level: float = _origin().y + (_cells[at]["box"] as Rect2).get_center().y * by - _card_back.size.y * by * 0.5
+	_card_back.position = Vector2(_origin().x - (_card_back.size.x + 14.0) * by, clampf(level, _origin().y, _origin().y + (_tall - _card_back.size.y) * by)).round()
+
+
+func _draw_card(by: float) -> void:
+	_card_back.visible = _card_back.visible and not _dragging
+	if not _card_back.visible:
+		return
+	_face.draw_set_transform(_card_back.position, 0.0, Vector2.ONE * by)
+	var y := 12.0
+	for row in _card_rows():
+		var x := 22.0
+		y += float(row[1]) + 11.0
+		var foot := y - 9.0
+		if row[4] != "":
+			_face.draw_texture_rect(Glass.icon(row[4]), Rect2(x, foot - 13.0, 14, 14), false, row[2])
+			x += 22.0
+		x += Glass.write(_face, Vector2(x, foot), row[0], row[1], row[2], 0.0, row[3], false)
+		if row[3] == 700 and _item(at)["id"] == "weapon":
+			var tier := int(_item(at).get("rarity", 0))
+			Glass.write(_face, Vector2(x + 9.0, foot), Rarity.tier_name(tier).capitalize(), 19, Rarity.color_of(tier), 0.0, 600, false)

@@ -177,6 +177,16 @@ func equip(index: int) -> bool:
 	return false
 
 
+## Does with one of these what the world does with it: a barricade is placed, an ingot melted down.
+func use(index: int) -> bool:
+	if pack == null or logistics == null or not logistics.has_method("use_item"):
+		return false
+	var live := _live_index(index)
+	var done: bool = live >= 0 and logistics.use_item(pack, live)
+	sync()
+	return done
+
+
 func put(item: Dictionary) -> int:
 	var clean := Trunk.checked(item) if item.get("id", "") != "" else {}
 	if clean.is_empty() and item.get("id", "") != "":

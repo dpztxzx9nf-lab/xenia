@@ -1,0 +1,152 @@
+extends Node
+## Takes the pictures of weapons and items that the HUD and the backpack show, from the real models.
+## Needs a screen: godot --path godot res://tools/bake_item_icons.tscn
+## They land in assets/icons/items. Run it again when a model changes or a weapon is added.
+
+const WeaponModel := preload("res://scripts/rifle_mockup.gd")
+const Goods := preload("res://scripts/world_gen/interactive_props/logistics_meshes.gd")
+const Throwables := preload("res://scripts/throwables/throwables_meshes.gd")
+const Gadgets := preload("res://scripts/throwables/gadgets.gd")
+const Pick := preload("res://scripts/world_gen/loot_pickup.gd")
+const Kit := preload("res://scripts/map_kit.gd")
+const INTO := "res://assets/icons/items/"
+const GUN := Vector2i(384, 144)
+const THING := Vector2i(160, 160)
+const TILT := Vector3(20, 30, 0)
+const OVER := 3  # Drawn this much larger, then shrunk, for clean edges.
+
+var _view := SubViewport.new()
+var _rig := Node3D.new()
+var _camera := Camera3D.new()
+
+
+func _ready() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(INTO))
+	_view.own_world_3d = true
+	_view.transparent_bg = true
+	_view.msaa_3d = Viewport.MSAA_4X
+	add_child(_view)
+	var sky := WorldEnvironment.new()
+	sky.environment = Environment.new()
+	sky.environment.background_mode = Environment.BG_CLEAR_COLOR
+	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	sky.environment.ambient_light_color = Color("E4DFD8")
+	sky.environment.ambient_light_energy = 1.9
+	_view.add_child(sky)
+	_light(Vector3(-36, -30, 0), Color("FFF1E2"), 1.3)
+	_light(Vector3(-21, 149, -16), Color("DDE5F3"), 0.7)
+	_light(Vector3(35, 34, 0), Color("E8EBF0"), 0.6)
+	_view.add_child(_rig)
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_view.add_child(_camera)
+	_camera.make_current()
+	for kind in Weapons.ORDER:
+		if kind == "":
+			continue
+		var model: Node3D = WeaponModel.new()
+		model.use_saved_build = false
+		_view.add_child(model)
+		model.show_kind(kind)
+		_view.remove_child(model)
+		await _snap(model, kind, Vector3.ZERO, GUN)
+	for id in Gadgets.ORDER:
+		await _snap(Throwables.shown(id), id, TILT, THING)
+	for pair: Array in [[Pick.Kind.AMMO, "ammo"], [Pick.Kind.ARMOR, "armor"], [Pick.Kind.MEDKIT, "medkit"]]:
+		var shown := MeshInstance3D.new()
+		shown.mesh = Pick.mesh_of(pair[0])
+		shown.material_override = Pick.paint_of(pair[0])
+		await _snap(shown, pair[1], TILT, THING)
+	for id: String in ["fuel_can", "repair_kit", "salvage"]:
+		await _snap(Goods.make(id), id, TILT, THING)
+	for id: String in ["steel", "ingot", "marine_part", "barricade", "roadblock", "road_flare"]:
+		await _snap(_sketch(id), id, TILT, THING)
+	print("bake_item_icons  DONE")
+	get_tree().quit()
+
+
+func _light(turn: Vector3, tint: Color, energy: float) -> void:
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees = turn
+	lamp.light_color = tint
+	lamp.light_energy = energy
+	_view.add_child(lamp)
+
+
+static func _bounds(node: Node3D, by: Transform3D) -> AABB:
+	var all := AABB()
+	if node is MeshInstance3D and node.mesh:
+		all = by * node.get_aabb()
+	for child in node.get_children():
+		if child is Node3D and child.visible:
+			var part := _bounds(child, by * child.transform)
+			if part.has_surface():
+				all = all.merge(part) if all.has_surface() else part
+	return all
+
+
+func _snap(what: Node3D, id: String, turn: Vector3, size: Vector2i) -> void:
+	_view.size = size * OVER
+	_rig.add_child(what)
+	_rig.rotation_degrees = turn
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var box := _bounds(_rig, Transform3D(_rig.basis, Vector3.ZERO))
+	_camera.position = box.get_center() + Vector3(0, 0, 4)
+	_camera.size = maxf(box.size.y, box.size.x * size.y / size.x) * 1.04
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var picture := _view.get_texture().get_image()
+	picture.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
+	picture.fix_alpha_edges()
+	picture.save_png(INTO + id + ".png")
+	what.free()
+
+
+## Goods with no model of their own that stands alone.
+static func _sketch(id: String) -> Node3D:
+	if id == "road_flare":
+		var stick := MeshInstance3D.new()
+		stick.mesh = RoadFlare._sculpt()
+		var red := StandardMaterial3D.new()
+		red.albedo_color = Color("C8321F")
+		red.roughness = 0.7
+		stick.material_override = red
+		stick.rotation_degrees = Vector3(0, 0, -50)
+		var holder := Node3D.new()
+		holder.add_child(stick)
+		return holder
+	var kit := Kit.new()
+	kit.ground_shade = false
+	var steel := Color("6E7984")
+	var wood := Color("B98350")
+	match id:
+		"steel":
+			for i in 5:
+				var row := i / 3
+				kit.box(Vector3((i % 3 - 1.0 + row * 0.5) * 0.2, row * 0.13, 0), Vector3(0.17, 0.11, 0.8), steel.lightened(0.12 * (i % 2)), Basis.IDENTITY, 0.02)
+		"ingot":
+			for i in 3:
+				kit.box(Vector3((i - 0.5) * 0.36 if i < 2 else 0.0, 0.0 if i < 2 else 0.17, 0), Vector3(0.3, 0.15, 0.6), Color("B9822A").lightened(0.1 * i), Basis.IDENTITY, 0.03)
+		"marine_part":
+			for i in 8:
+				var way := Vector3.UP.rotated(Vector3.BACK, TAU * i / 8.0)
+				kit.box(way * 0.34, Vector3(0.12, 0.16, 0.13), steel, Basis(Vector3.BACK, TAU * i / 8.0), 0.01)
+			kit.tube(Vector3(0, 0, -0.06), Vector3(0, 0, 0.06), 0.3, steel, 28)
+			kit.tube(Vector3(0, 0, -0.1), Vector3(0, 0, 0.1), 0.11, Color("2F7FA8"), 20)
+		"barricade":
+			for side: float in [-0.42, 0.42]:
+				kit.box(Vector3(side, 0, -0.05), Vector3(0.12, 0.95, 0.09), wood.darkened(0.25), Basis.IDENTITY, 0.01)
+			for i in 3:
+				kit.box(Vector3(0, -0.3 + i * 0.3, 0.03), Vector3(1.15, 0.19, 0.06), wood.lightened(0.08 * i), Basis(Vector3.BACK, deg_to_rad([4.0, -3.0, 2.0][i])), 0.01)
+		"roadblock":
+			kit.box(Vector3(0, 0.1, 0), Vector3(1.2, 0.34, 0.1), Color("E9E6DF"), Basis.IDENTITY, 0.01)
+			for i in 4:
+				kit.box(Vector3(-0.45 + i * 0.3, 0.1, 0.01), Vector3(0.12, 0.34, 0.1), Color("D8472F"), Basis.IDENTITY, 0.0)
+			for side: float in [-0.45, 0.45]:
+				kit.box(Vector3(side, -0.2, 0), Vector3(0.09, 0.5, 0.09), steel, Basis.IDENTITY, 0.01)
+				kit.box(Vector3(side, -0.44, 0), Vector3(0.12, 0.07, 0.5), steel, Basis.IDENTITY, 0.01)
+	var holder := Node3D.new()
+	var parts: Dictionary = kit.commit(holder, Kit.painted())
+	assert(not parts.is_empty())
+	return holder

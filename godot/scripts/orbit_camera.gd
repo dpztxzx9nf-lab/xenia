@@ -2,6 +2,7 @@ extends Node3D
 
 # Shared gameplay camera. Both views stay upright relative to the planet surface.
 
+const GadgetWheel := preload("res://scripts/hud/gadget_wheel.gd")
 const DISTANCE := 2.70
 const AIM_DISTANCE := 1.98
 const HEIGHT := 1.63
@@ -321,7 +322,7 @@ func _adjust_look_stick(raw: Vector2, inner: float, outer: float, standard: bool
 
 func _pad_look_step(delta: float) -> void:
 	if not _pad_window_focused or Boot.map_open or not _gameplay_pointer_captured() \
-			or target.get("chat_controls_locked") or target.get("match_controls_locked"):
+			or target.get("chat_controls_locked") or target.get("match_controls_locked") or GadgetWheel.is_open:
 		_pad_armed = false
 		return
 	var inner := clampf(float(Settings.get_value("pad_deadzone_min")), 0.0, 0.95)

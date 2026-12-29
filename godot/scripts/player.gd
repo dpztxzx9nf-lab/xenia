@@ -37,6 +37,7 @@ const CASE_FAR_SIZE := 1.35
 const HEAVY_HIT := 20.0  # A brute, a boss, a blast or a big round. Less than this only flinches.
 const HEAVY_SHOVE := 4.0
 const HEADSHOT := 2.0
+const FELT_MS := 100  # Hits this close together belong to one shot or blow.
 const ATTACKER_NOTE_MS := 100
 const ATTACKER_REACH := 5.0
 const ATTACKER_SWINGS := 2.5  # Metres nearer that one in the middle of an attack counts as.
@@ -55,7 +56,8 @@ const StealthStance := preload("res://scripts/stealth/stealth_stance.gd")
 const StanceHud := preload("res://scripts/stance_hud.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
 
-signal hit_damage(amount: float, tint: Color)
+## `at` is where it landed, or Vector3.INF. `who` is the instance id of what was hit, or 0.
+signal hit_damage(amount: float, tint: Color, at: Vector3, who: int)
 ## Hurt by something at this place. Not sent when nobody knows where it came from.
 signal hurt_from(at: Vector3, amount: float)
 ## Every hit taken. `stopped` is one that armor or a shield took whole. hurt_from follows, if known.
@@ -149,6 +151,7 @@ var _plates_held := false  # Arena plates took all of the last shot.
 var hits_marked := 0
 var kills_marked := 0
 var armor_breaks := 0
+var _felt: Dictionary[int, Dictionary] = {}  # What each body just took, by instance id.
 var _struck := 0  # The body last shot at, and when.
 var _struck_ms := -10000
 var _attacker_at := Vector3.ZERO
@@ -1193,6 +1196,7 @@ func _cut_combat_targets(gun: Dictionary) -> bool:
 	if cut:
 		hit_marker = 0.08
 		hit_marker_tint = Color.WHITE
+		_tell_felt()
 	return cut
 
 
@@ -1620,14 +1624,51 @@ func _show_body_hit(node: Node, at: Vector3, dir: Vector3) -> void:
 	FX.blood(get_parent(), at, _movement_up() * 0.35 - dir, 11 if _picked_zone == Zombie.Zone.HEAD else 6)
 
 
-func _mark_hit(zone: int, amount: float) -> void:
+## One shot, blow or blast landed. `at` says where and `body` on whom, when nothing went through
+## _hurt_combat_target().
+func _mark_hit(zone: int, amount: float, at := Vector3.INF, body: Node = null) -> void:
 	var stopped := _plates_held or (zone >= Zombie.Zone.VEST and not _went_through)
 	report_hit(HitFeedback.of(zone, stopped))
-	hit_damage.emit(amount, hit_marker_tint)
+	if not _tell_felt():
+		hit_damage.emit(amount, hit_marker_tint, at, body.get_instance_id() if body else 0)
 
 
-## Everything this player is told about their own shots goes through here: the mark on the
-## HUD, the tint of the reticle and the cue. `kind` is one of HitFeedback.Kind.
+## Shows what each body took since the last time. Says whether there was anything.
+func _tell_felt() -> bool:
+	var now := Time.get_ticks_msec()
+	var told := false
+	# Each body that was hit gets its own number. The pellets of one shell are one.
+	for who: int in _felt:
+		var row: Dictionary = _felt[who]
+		if now - int(row["ms"]) <= FELT_MS:
+			hit_damage.emit(row["amount"], HitFeedback.TINTS[row["kind"]], row["at"], who)
+			told = true
+	_felt.clear()
+	return told
+
+
+## Keeps what a hit cost a body until _mark_hit() shows it.
+func _note_felt(node: Node, amount: float, zone: int, at: Vector3) -> void:
+	if amount <= 0.0:
+		return
+	var stopped := _plates_held or (zone >= Zombie.Zone.VEST and not _went_through)
+	var kind := HitFeedback.of(zone, stopped)
+	var who := node.get_instance_id()
+	var now := Time.get_ticks_msec()
+	var row: Dictionary = _felt.get(who, {})
+	if row.is_empty() or now - int(row["ms"]) > FELT_MS:
+		row = {"amount": 0.0, "kind": kind, "at": at}
+	row["amount"] += amount
+	row["ms"] = now
+	if kind == HitFeedback.Kind.HEAD:
+		row["kind"] = kind
+		row["at"] = at
+	_felt[who] = row
+
+
+## Counts every hit, kill and broken plate of this player, and plays the cue if hit sounds are on.
+## The screen shows none of it but the damage number: the body shows the rest. `kind` is one of
+## HitFeedback.Kind.
 func report_hit(kind: HitFeedback.Kind) -> void:
 	hit_kind = kind
 	hit_marker = maxf(hit_marker, HitFeedback.HOLD[kind])
@@ -1646,7 +1687,7 @@ func report_hit(kind: HitFeedback.Kind) -> void:
 		headshot_felt()
 
 
-## Distinct headshot feedback: a short camera hitch on top of the gold hit mark.
+## Distinct headshot feedback: a short camera hitch.
 func headshot_felt() -> void:
 	if camera_rig and camera_rig.has_method("add_shake"):
 		camera_rig.add_shake(0.014, 0.006, 16.0)
@@ -1679,6 +1720,9 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 			node.hit_dir = aim["dir"] if not aim.is_empty() else cam_forward
 		else:
 			node.hit_dir = Vector3.ZERO
+	var spot := _contact
+	if spot == Vector3.ZERO:
+		spot = combat_target_center(node) if node.has_method("aim_center") else (node as Node3D).global_position
 	_contact = Vector3.ZERO
 	amount *= damage_scale * loot_damage_scale() * (HEADSHOT * WeaponBuild.Mods.headshot_scale(weapon) if zone == Zombie.Zone.HEAD else 1.0)
 	if zone == Zombie.Zone.MELEE:
@@ -1695,6 +1739,7 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 			FX.armor_shatter(get_parent(), combat_target_center(node), -_shot_dir)
 			armor_broken(node)
 		landed.emit(node, zone, _how, with)
+		_note_felt(node, felt, zone, spot)
 		return felt
 	var killed: bool = node.take_hit(amount, zone)
 	if killed:
@@ -1702,7 +1747,10 @@ func _hurt_combat_target(node: Node, amount: float, zone: int = Zombie.Zone.BODY
 		kills += 1
 		Career.note_kill("" if with == "kick" else weapon, zone == Zombie.Zone.HEAD)
 	landed.emit(node, zone, _how, with)
-	return felt if not bool(node.get("dead")) or killed else 0.0
+	if bool(node.get("dead")) and not killed:
+		return 0.0
+	_note_felt(node, felt, zone, spot)
+	return felt
 
 
 func _apply_kick(gun: Dictionary) -> void:

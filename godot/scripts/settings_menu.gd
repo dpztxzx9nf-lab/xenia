@@ -12,7 +12,8 @@ const CATEGORIES := [
 	["03", "Audio", "Keep the sounds you need clear without turning everything up."],
 	["04", "Camera", "Tune how the camera frames the action and how much it moves."],
 	["05", "HUD & Accessibility", "Make important feedback easier to see and easier on the eyes."],
-	["06", "Social", "Choose what appears in chat and how the lobby notifies you."]
+	["06", "Crosshair", "Make it yours. It always opens up as you move and fire, unless you hold it still."],
+	["07", "Social", "Choose what appears in chat and how the lobby notifies you."]
 ]
 
 const SECTIONS := [
@@ -61,11 +62,27 @@ const SECTIONS := [
 		["header", "INTERFACE"],
 		["range", "hud_scale", "HUD scale", "Scale the gameplay HUD for readability.", 0.8, 1.3, 0.05, "percent"],
 		["toggle", "hud_always", "Always show health and ammo", "Off, they appear when you fight, get hurt or switch weapons."],
-		["choice", "reticle_color", "Crosshair color", "Pick a color that stays visible against the range and sunset.", ["White", "Cyan", "Amber", "Magenta", "Green"]],
-		["range", "reticle_size", "Crosshair size", "Adjust the center reticle without changing your aim.", 0.65, 1.65, 0.05, "percent"],
 		["header", "VISUAL COMFORT"],
 		["toggle", "high_contrast", "High-contrast HUD", "Strengthen the contrast around important HUD text."],
 		["toggle", "reduced_flashes", "Reduced flashes", "Tone down bright flashes and full-screen hit feedback."]
+	],
+	[
+		["presets"],
+		["segments", "reticle_shape", "Shape", "", ["Cross", "T", "Circle", "Dot"]],
+		["swatches", "reticle_color", "Color", ""],
+		["range", "reticle_size", "Overall size", "", 0.6, 1.6, 0.05, "percent"],
+		["range", "reticle_length", "Line length", "", 1.0, 20.0, 0.5, "pixels"],
+		["range", "reticle_thickness", "Line thickness", "", 1.0, 6.0, 0.5, "pixels"],
+		["range", "reticle_gap", "Extra gap", "", 0.0, 12.0, 0.5, "pixels"],
+		["range", "reticle_dot", "Center dot", "", 0.0, 8.0, 0.5, "pixels"],
+		["range", "reticle_opacity", "Opacity", "", 0.2, 1.0, 0.05, "percent"],
+		["toggle", "reticle_outline", "Dark outline", "Keeps it visible on snow and sky."],
+		["segments", "reticle_motion", "Movement", "How far it opens when you move, jump and fire. Still never opens.", ["Full", "Subtle", "Still"]],
+		["header", "WHEN YOU HIT"],
+		["segments", "damage_numbers", "Damage numbers", "Add up shows one growing total on each target.", ["Add up", "Each hit", "Off"]],
+		["toggle", "hit_sounds", "Hit sounds", "A click on every hit. Off, you hear only the hit itself."],
+		["header", "SHARE"],
+		["crosshair_code"]
 	],
 	[
 		["header", "CHAT & NOTIFICATIONS"],
@@ -125,6 +142,10 @@ const MUTED := UiKit.MUTED
 const AMBER := UiKit.AMBER
 const ACCENT := UiKit.AMBER
 const CORAL := Color("F0705E")
+const CROSSHAIR := 5
+const SOCIAL := 6
+const Crosshair := preload("res://scripts/hud/crosshair_style.gd")
+const CrosshairPreview := preload("res://scripts/hud/crosshair_preview.gd")
 const SPEAKER := '<path d="M2 9h4l6-5v16l-6-5H2Z"/>'
 const FOV_RANGE := Vector2(70, 110)
 const SCROLL_FADE := 48  # how much of the list softens at an edge with more beyond it
@@ -150,7 +171,9 @@ var _reset: Button
 var _back: Button
 var _footer: HBoxContainer
 var _preview_colors: Array[ColorRect] = []
-var _reticle_preview: Label
+var _crosshair_preview: Control
+var _crosshair_code: Label
+var _crosshair_wide: Array[Control] = []  # Lines and gap, which a dot does not have.
 var _window_before_apply: Dictionary = {}
 var _dialog: PanelContainer
 var _dialog_title: Label
@@ -268,6 +291,8 @@ func _build_shell() -> void:
 	_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(_subtitle)
 	_build_input_tabs(content)
+	_crosshair_preview = CrosshairPreview.new()
+	content.add_child(_crosshair_preview)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.follow_focus = true
@@ -412,7 +437,7 @@ func _visible_rows() -> Array:
 	if _section == 0:
 		# Append the shared behavior controls above the active device's bindings.
 		return rows.slice(0, rows.size() - 1) + SHARED_CONTROL_ROWS + [rows.back()]
-	if _section == 5 and DevMode.can_show():
+	if _section == SOCIAL and DevMode.can_show():
 		rows = rows.duplicate()
 		rows.append(["header", "DEVELOPER"])
 		rows.append(["toggle", "dev_mode", "Dev Mode", "Unlock every weapon, ammo, armor, shield and skin for testing. Off returns to the starter kit and anything you have looted."])
@@ -433,7 +458,9 @@ func _switch_section(index: int) -> void:
 	_title.text = CATEGORIES[index][1]
 	_subtitle.text = CATEGORIES[index][2]
 	_preview_colors.clear()
-	_reticle_preview = null
+	_crosshair_code = null
+	_crosshair_wide.clear()
+	_crosshair_preview.visible = index == CROSSHAIR
 	_stick_plots.clear()
 	_stick_readings.clear()
 	_pad_status = null
@@ -464,6 +491,12 @@ func _switch_section(index: int) -> void:
 				_add_fov(row)
 			"sticks":
 				_build_stick_test()
+			"presets":
+				_add_crosshair_presets()
+			"swatches":
+				_add_swatches(row)
+			"crosshair_code":
+				_add_crosshair_code()
 			"link":
 				var link := _button(row[1], OS.shell_open.bind(row[2]))
 				link.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -532,12 +565,8 @@ func _add_slider(spec: Array) -> void:
 			swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_preview_colors.append(swatch)
 			sample.add_child(swatch)
-	elif key == "reticle_size":
-		_reticle_preview = _label("+", 26, Color.WHITE)
-		_reticle_preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_reticle_preview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_reticle_preview.custom_minimum_size.x = 36
-		row.add_child(_reticle_preview)
+	elif key in ["reticle_length", "reticle_thickness", "reticle_gap"]:
+		_crosshair_wide.append(row)
 	var limits: Vector2 = _prefs.LIMITS.get(key, Vector2(spec[4], spec[5]))
 	var slider := _slider(row, limits, spec[6], float(_draft[key]), spec[2])
 	var reading := _reading(row, _unit(slider.value, spec[7]))
@@ -657,9 +686,145 @@ func _add_segments(spec: Array) -> void:
 func _unit(value: float, unit: String) -> String:
 	if unit == "times":
 		return "%.2f%s" % [value, String.chr(215)]
+	if unit == "pixels":
+		return "Off" if value <= 0.0 else String.num(value, 1).trim_suffix(".0")
 	if unit == "degrees":
 		return "%d%s" % [roundi(value), String.chr(176)]
 	return "%d%%" % roundi(value * 100.0)
+
+
+func _add_crosshair_presets() -> void:
+	var row := _row("Start from", "")
+	var bar := HBoxContainer.new()
+	bar.set_meta(&"segments", true)
+	bar.add_theme_constant_override("separation", 6)
+	row.add_child(bar)
+	var chosen: String = Crosshair.preset_of(Crosshair.of(_draft))
+	var group := ButtonGroup.new()
+	group.allow_unpress = true
+	for named: String in Crosshair.PRESETS:
+		var button := _button(named, Callable())
+		_style_tab(button, WELL, 7)
+		button.toggle_mode = true
+		button.button_group = group
+		button.custom_minimum_size = Vector2(84, 36)
+		button.accessibility_name = "Crosshair: " + named
+		button.set_pressed_no_signal(named == chosen)
+		bar.add_child(button)
+		button.toggled.connect(func(on: bool) -> void:
+			if on:
+				_take_crosshair(Crosshair.PRESETS[named])
+		)
+
+
+## The changed rows are built again, with the list and the focus where they were.
+func _take_crosshair(style: Dictionary) -> void:
+	for key: String in style:
+		_draft[Crosshair.KEYS[key]] = style[key]
+	# Settings brings anything out of range back in.
+	_prefs.preview_live(_draft)
+	for key: String in Crosshair.KEYS.values():
+		_draft[key] = _prefs.get_value(key)
+	var focus := get_viewport().gui_get_focus_owner()
+	var named: String = focus.accessibility_name if focus and _rows.is_ancestor_of(focus) else ""
+	var down := _scroll.scroll_vertical
+	_switch_section.call_deferred(CROSSHAIR)
+	(func() -> void:
+		var stops: Array[Control] = []
+		_focus_candidates(_rows, stops)
+		for stop in stops:
+			if named != "" and stop.accessibility_name == named:
+				stop.grab_focus()
+		_scroll.set_deferred(&"scroll_vertical", down)
+	).call_deferred()
+
+
+func _add_swatches(spec: Array) -> void:
+	var key: String = spec[1]
+	var row := _row(spec[2], spec[3])
+	var bar := HBoxContainer.new()
+	bar.set_meta(&"segments", true)
+	bar.add_theme_constant_override("separation", 6)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bar)
+	var group := ButtonGroup.new()
+	group.allow_unpress = true
+	for named: String in Crosshair.COLORS:
+		var swatch := Button.new()
+		swatch.toggle_mode = true
+		swatch.button_group = group
+		swatch.custom_minimum_size = Vector2(34, 34)
+		swatch.accessibility_name = "Crosshair color: " + named
+		swatch.tooltip_text = named
+		var tint: Color = Crosshair.COLORS[named]
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			var ring: Color = AMBER if state == "focus" else (TEXT if "pressed" in state else Color.TRANSPARENT)
+			var box := _control_surface(Color.TRANSPARENT if state == "focus" else tint, ring, 17, 0)
+			if state != "focus" and ring.a > 0.0:
+				# A dark ring inside the light one, so it shows around white too.
+				box.border_color = WELL
+				box.set_border_width_all(4)
+				box.shadow_color = TEXT
+				box.shadow_size = 2
+			swatch.add_theme_stylebox_override(state, box)
+		swatch.set_pressed_no_signal(_draft[key] == named)
+		bar.add_child(swatch)
+		swatch.toggled.connect(func(on: bool) -> void:
+			if on:
+				_set_value(key, named)
+		)
+	var hue := _slider(row, Vector2(0.0, 359.0), 3.0, Crosshair.color_of(_draft[key]).h * 360.0, "Any other crosshair color")
+	hue.custom_minimum_size.x = 170
+	var rainbow := StyleBoxTexture.new()
+	rainbow.texture = _hues()
+	rainbow.content_margin_top = 5
+	rainbow.content_margin_bottom = 5
+	hue.add_theme_stylebox_override("slider", rainbow)
+	hue.add_theme_stylebox_override("grabber_area", StyleBoxEmpty.new())
+	hue.add_theme_stylebox_override("grabber_area_highlight", StyleBoxEmpty.new())
+	hue.value_changed.connect(func(value: float) -> void:
+		for swatch: Button in bar.get_children():
+			swatch.set_pressed_no_signal(false)
+		_set_value(key, "#" + Color.from_hsv(value / 360.0, 0.75, 1.0).to_html(false).to_upper())
+	)
+
+
+func _hues() -> Texture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array(range(7).map(func(i: int) -> float: return i / 6.0))
+	ramp.colors = PackedColorArray(range(7).map(func(i: int) -> Color: return Color.from_hsv(fmod(i / 6.0, 1.0), 0.75, 1.0)))
+	var strip := GradientTexture2D.new()
+	strip.gradient = ramp
+	strip.width = 128
+	strip.height = 4
+	return strip
+
+
+## Codes go through the clipboard, so a controller and the game underneath need no typing.
+func _add_crosshair_code() -> void:
+	var row := _row("Crosshair code", "Send it to a friend, or paste one of theirs.")
+	_crosshair_code = _label("", 16, AMBER, 600)
+	_crosshair_code.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(_crosshair_code)
+	var copy := _button("Copy", func() -> void:
+		DisplayServer.clipboard_set(_crosshair_code.text)
+		_status.text = "Code copied."
+	)
+	copy.accessibility_name = "Copy crosshair code"
+	row.add_child(copy)
+	var paste := _button("Paste", _paste_crosshair)
+	paste.accessibility_name = "Paste crosshair code"
+	row.add_child(paste)
+
+
+func _paste_crosshair() -> void:
+	var style: Dictionary = Crosshair.from_code(DisplayServer.clipboard_get())
+	if style.is_empty():
+		_status.text = "No crosshair code on the clipboard. They start with %s." % Crosshair.MARK
+		_status.add_theme_color_override("font_color", CORAL)
+		return
+	_take_crosshair(style)
+	(func() -> void: _status.text = "Crosshair pasted. Apply to keep it.").call_deferred()
 
 
 func _add_toggle(spec: Array) -> void:
@@ -790,10 +955,14 @@ func _refresh() -> void:
 		var base: Color = swatch.get_meta("sample")
 		var gamma := 1.0 / float(_draft["brightness"])
 		swatch.color = Color(pow(base.r, gamma), pow(base.g, gamma), pow(base.b, gamma))
-	if is_instance_valid(_reticle_preview):
-		var palette := {"Cyan": Color("59E8FF"), "Amber": Color("FFD072"), "Magenta": Color("FF79C6"), "Green": Color("A1FF79")}
-		_reticle_preview.add_theme_color_override("font_color", palette.get(_draft["reticle_color"], Color.WHITE))
-		_reticle_preview.add_theme_font_size_override("font_size", roundi(24.0 * float(_draft["reticle_size"])))
+	if _section == CROSSHAIR:
+		var style := Crosshair.of(_draft)
+		_crosshair_preview.style = style
+		_crosshair_preview.numbers = _draft["damage_numbers"]
+		if is_instance_valid(_crosshair_code):
+			_crosshair_code.text = Crosshair.code_of(style)
+		for row in _crosshair_wide:
+			row.modulate.a = 0.4 if style["shape"] == "Dot" else 1.0
 
 
 func _reset_section() -> void:
@@ -819,7 +988,7 @@ func _reset_section() -> void:
 
 func _ask_defaults() -> void:
 	_cancel_capture()
-	_show_dialog("defaults", "Reset everything to defaults?", "This restores every setting in all six tabs, including your key and controller bindings, and saves right away.", "Cancel", "Reset to defaults")
+	_show_dialog("defaults", "Reset everything to defaults?", "This restores every setting in every tab, including your key and controller bindings, and saves right away.", "Cancel", "Reset to defaults")
 
 
 func _restore_defaults() -> void:
@@ -1266,7 +1435,11 @@ func _row_stops() -> Array[Control]:
 	var all: Array[Control] = []
 	_focus_candidates(_rows, all)
 	return all.filter(func(stop: Control) -> bool:
-		return not stop.get_parent().has_meta(&"segments") or stop.button_pressed)
+		if not stop.get_parent().has_meta(&"segments") or stop.button_pressed:
+			return true
+		# None of them may be the chosen one, as with a crosshair of the player's own making.
+		var bar := stop.get_parent().get_children()
+		return stop == bar[0] and not bar.any(func(other: Control) -> bool: return other is BaseButton and other.button_pressed))
 
 
 func _cancel_capture() -> void:
@@ -1325,6 +1498,7 @@ func _category_icon(index: int) -> Texture2D:
 		SPEAKER + '<path d="M16 7c3 2 3 8 0 10Zm3-3c5.500 3.500 5.500 12.500 0 16v-3c3-2.500 3-7.500 0-10Z"/>',
 		'<path d="M4 6h10a2 2 0 0 1 2 2v2l6-4v12l-6-4v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/>',
 		'<circle cx="12" cy="4.500" r="2.500"/><path d="M4 8l6 1.200h4L20 8v2.500l-5 1.200V15l2 6.500h-2.700L12 16.500 9.700 21.500H7L9 15v-3.300L4 10.500Z"/>',
+		'<path d="M11 2h2v7h-2ZM11 15h2v7h-2ZM2 11h7v2H2ZM15 11h7v2h-7ZM11 11h2v2h-2Z"/>',
 		'<path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9l-5 4.500V17H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>']
 	return _icon(shapes[index])
 

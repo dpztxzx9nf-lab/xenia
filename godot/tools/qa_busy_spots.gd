@@ -2,7 +2,9 @@ extends Node
 ## What a frame costs at the busiest places, and what each part of it costs. Offline, uncapped, clear morning.
 ## Needs a real graphics card, a window in front and a scratch copy of the game with its own saves:
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_busy_spots.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799
-## --only=cove street,city avenue   just those spots ("base night" is a fully built base after dark).
+## --only=cove street,city avenue   just those spots. Beside those of qa_places_fps.gd: "poles", the undergrounds
+##                                  "drain" and "mine shaft", "gunfight" (a shot every 0.12 s, limbs flying, in the fishing
+##                                  village), and "base night", which is a fully built base after dark.
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
@@ -12,11 +14,18 @@ const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower"]
 ## "still" stops every script and all physics, so what is left is drawing.
 const LEVERS := ["none", "no hud", "no infected", "no player", "no sun shadow", "no lamps", "no glow", "no msaa", "half size", "no 3d", "still", "still no infected", "still no sun shadow", "still no hud", "still no 3d"]
+const Rooms := preload("res://tools/qa_props_fps.gd")
+const Limbs := preload("res://scripts/zombie_limbs.gd")
+const Zombie := preload("res://scripts/zombie.gd")
+const SHOT_EVERY := 0.12
 const ROUNDS := 5
 const BLOCK := 50
 const SETTLE := 5
 var p: Node
 var _undo: Array[Callable] = []
+var _fight := false
+var _shot_wait := 0.0
+var _shots := 0
 
 
 func _ready() -> void:
@@ -46,10 +55,66 @@ func _ready() -> void:
 			var to := Fps.Places.stand([spot[1], spot[3].x, spot[3].y])
 			await _stand(p._open_ground(at), Vector2(to.x - at.x, to.z - at.z))
 			await _measure(spot[0], levers)
+	for name: String in ["poles", "drain", "mine shaft"]:
+		if only.is_empty() or name in only:
+			await _room(name)
+			await _measure(name, levers)
+	if only.is_empty() or "gunfight" in only:
+		var spot: Array = Fps.SPOTS.filter(func(each: Array) -> bool: return each[0] == "cove street")[0]
+		var at := Fps.Places.stand([spot[1], spot[2].x, spot[2].y])
+		await _stand(p._open_ground(at), Vector2(0, 1))
+		_fight = true
+		await _measure("gunfight", levers)
+		_fight = false
 	if only.is_empty() or "base night" in only:
 		await _base(levers)
 	Save.wipe()
 	get_tree().quit()
+
+
+func _process(delta: float) -> void:
+	if not _fight or get_tree().paused:
+		return
+	_shot_wait -= delta
+	if _shot_wait > 0.0:
+		return
+	_shot_wait = SHOT_EVERY
+	p.player._fire_hitscan(Weapons.spec("ak"), 0.0)
+	var near: Array = get_tree().get_nodes_in_group(&"zombies").filter(func(body: Node) -> bool: return body is Zombie and not body.dead)
+	near.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(p.player.global_position) < b.global_position.distance_squared_to(p.player.global_position))
+	_shots += 1
+	for i in mini(near.size(), 6):
+		if _shoot(near[(_shots + i) % mini(near.size(), 6)]):
+			return
+
+
+## A rifle round into a limb that is still on, from the player's side.
+func _shoot(zombie: CharacterBody3D) -> bool:
+	for i in 4:
+		var limb := (_shots + i) % 4
+		var depth := 1 + Limbs.depth_of(zombie.lost, limb)
+		if depth > 2:
+			continue
+		var to: Vector3 = zombie.humanoid.limb_place(limb, depth)
+		var from: Vector3 = to + (p.player.global_position + Vector3.UP * 1.4 - to).normalized() * 2.0
+		var met: Dictionary = zombie.humanoid.intersect_skin(from, to + (to - from) * 0.15)
+		if met.is_empty():
+			continue
+		zombie.hit_from = from
+		zombie.hit_by = "ak"
+		zombie.hit_dir = Vector3.ZERO
+		zombie.hit_at = met["position"]
+		zombie.take_hit(1.05, Zombie.Zone.BODY if Limbs.is_arm(limb) else Zombie.Zone.LEGS)
+		return true
+	return false
+
+
+func _room(name: String) -> void:
+	var row: Array = Rooms.ROOMS.filter(func(each: Array) -> bool: return each[0] == name.trim_suffix(" shaft"))[0]
+	var at: Vector3 = Rooms.Drains.stand_in(Rooms.DRAINS[row[1]]) if Rooms.DRAINS.has(row[1]) else Fps.Places.stand([row[1], row[2].x, row[2].y])
+	var house := Transform3D(Basis(Vector3.UP, deg_to_rad(row[3])), at)
+	var ahead: Vector3 = house * row[5] - house * row[4]
+	await _stand(p.zone.to_global(house * row[4]), Vector2(ahead.x, ahead.z), false)
 
 
 func _hour(hour: float) -> void:
@@ -58,12 +123,13 @@ func _hour(hour: float) -> void:
 	p.zone.atmosphere.snap()
 
 
-func _stand(at: Vector3, ahead: Vector2) -> void:
+func _stand(at: Vector3, ahead: Vector2, snap := true) -> void:
 	p.player.max_health = 1e9
 	p.player.health = 1e9
 	p.player.global_position = at
 	p.player.velocity = Vector3.ZERO
-	p._snap_footing()
+	if snap:
+		p._snap_footing()
 	await _wait(30)
 	p.player.camera_rig.yaw = atan2(-ahead.x, -ahead.y)
 	p.player.camera_rig.pitch = 0.0
@@ -124,8 +190,8 @@ func _measure(spot: String, levers: bool) -> void:
 		var gaps: Array = row[0]
 		var sum: float = gaps.reduce(func(a: float, b: float) -> float: return a + b)
 		gaps.sort()
-		print("COST %-20s %-20s fps %.0f  mean %.2f  middle %.2f  p99 %.2f  gpu %.2f  cpu %.2f  draws %d  triangles %d  infected %d" % [spot, lever, gaps.size() * 1000.0 / sum, sum / gaps.size(),
-			gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.99)], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4], get_tree().get_nodes_in_group(&"zombies").size()])
+		print("COST %-20s %-20s fps %.0f  mean %.2f  middle %.2f  p99 %.2f  worst %.1f  gpu %.2f  cpu %.2f  draws %d  triangles %d  infected %d" % [spot, lever, gaps.size() * 1000.0 / sum, sum / gaps.size(),
+			gaps[gaps.size() / 2], gaps[int(gaps.size() * 0.99)], gaps[-1], row[1] / gaps.size(), row[2] / gaps.size(), row[3], row[4], get_tree().get_nodes_in_group(&"zombies").size()])
 
 
 func _pull(lever: String) -> void:

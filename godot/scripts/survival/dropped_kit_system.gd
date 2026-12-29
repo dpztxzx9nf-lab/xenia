@@ -28,6 +28,7 @@ const LOCK_SEC := Ledger.LOCK_SEC
 const LIFE_SEC := Ledger.LIFE_SEC
 const RELAY_ROOM := 3900  # Letters. The relay passes on no more than 4096.
 const PATIENCE := 2.5  # Seconds until we ask again, or give up on a world too old to answer.
+const MOST_MONEY := 10000000  # In one pack, whatever another game says is in it.
 const REACH := Pack.REACH
 const NOTICE_SEC := 6.5
 const MARK_EDGE := Vector2(130, 170)  # Inside the ring of the supply run's arrows.
@@ -89,6 +90,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	# Closing the game while down does not save what was on the player.
+	if is_instance_valid(player) and player.dying and not player.in_match:
+		drop_on_death(true)
 	persist()
 
 
@@ -231,10 +235,16 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		try_loot(pack.kit_id, who)
 
 
-func drop_on_death() -> String:
+## `leaving` while the world itself is going: the pack is there the next time.
+func drop_on_death(leaving := false) -> String:
 	if player == null or zone == null:
 		return ""
 	var kit := _live_kit if not _live_kit.is_empty() else snapshot_kit()
+	# The money is counted now: what was stored or earned since the last living moment
+	# would otherwise be in two places, or stay on the player.
+	var carried := _purse()
+	kit["cash"] = carried.cash if carried else 0
+	kit["scrap"] = carried.scrap if carried else 0
 	if not _kit_worth_dropping(kit):
 		_strip_kit(kit)
 		return ""
@@ -255,7 +265,8 @@ func drop_on_death() -> String:
 	}
 	_rows[id] = row
 	_strip_kit(kit)
-	_spawn_pack(row)
+	if not leaving:
+		_spawn_pack(row)
 	persist()
 	_announce(row)
 	_live_kit = {}
@@ -502,9 +513,15 @@ func snapshot_kit() -> Dictionary:
 		"gadgets": {},
 		"armor": 0.0,
 		"shield": 0.0,
+		"cash": 0,
+		"scrap": 0,
 	}
 	if player == null:
 		return kit
+	var purse := _purse()
+	if purse:
+		kit["cash"] = purse.cash
+		kit["scrap"] = purse.scrap
 	for kind: String in player.owned_weapons:
 		if kind == "" or kind == STARTER:
 			continue
@@ -536,7 +553,7 @@ func _kit_worth_dropping(kit: Dictionary) -> bool:
 		return true
 	if kit.get("pack") is Array and not (kit["pack"] as Array).is_empty():
 		return true
-	if int(kit.get("bandages", 0)) > 0:
+	if int(kit.get("bandages", 0)) > 0 or int(kit.get("cash", 0)) + int(kit.get("scrap", 0)) > 0:
 		return true
 	if float(kit.get("armor", 0.0)) > 0.5 or float(kit.get("shield", 0.0)) > 0.5:
 		return true
@@ -578,6 +595,9 @@ func _strip_kit(kit: Dictionary) -> void:
 		world.throwables.save()
 	player.armor = 0.0
 	player.world_shield = 0.0
+	var purse := _purse()
+	if purse:
+		purse.hand_over(mini(int(kit.get("cash", 0)), purse.cash), mini(int(kit.get("scrap", 0)), purse.scrap))
 
 
 func _grant_kit(kit: Variant) -> void:
@@ -618,6 +638,26 @@ func _grant_kit(kit: Variant) -> void:
 				world.throwables.add(String(id), int(gadgets[id]))
 	player.add_armor(float(kit.get("armor", 0.0)))
 	player.world_shield = maxf(player.world_shield, float(kit.get("shield", 0.0)))
+	var purse := _purse()
+	if purse:
+		purse.add_cash(clampi(int(kit.get("cash", 0)), 0, MOST_MONEY), "Kit")
+		purse.add_scrap(clampi(int(kit.get("scrap", 0)), 0, MOST_MONEY), "Kit")
+
+
+func _purse() -> Node:
+	return world.get("trading") if world else null
+
+
+## What a pack of this player's holds, for the words about it: "$240 and 35 scrap", or "".
+static func money_words(kit: Variant) -> String:
+	if kit is not Dictionary:
+		return ""
+	var parts := PackedStringArray()
+	if int(kit.get("cash", 0)) > 0:
+		parts.append("$%d" % int(kit["cash"]))
+	if int(kit.get("scrap", 0)) > 0:
+		parts.append("%d scrap" % int(kit["scrap"]))
+	return " and ".join(parts)
 
 
 func _refresh_phases() -> void:
@@ -702,7 +742,8 @@ func _prompt_for(pack: Pack, who: Dictionary) -> String:
 	if pack.phase == Pack.Phase.PUBLIC_OPEN:
 		return "Loot Dropped Pack"
 	if _is_owner(_rows.get(pack.kit_id, {}), who):
-		return "Recover Dropped Kit"
+		var money := money_words((_rows[pack.kit_id] as Dictionary).get("kit"))
+		return "Recover Dropped Kit" if money == "" else "Recover Dropped Kit: %s" % money
 	return "Recover Clanmate Kit"
 
 
@@ -773,7 +814,8 @@ func _wake_words(row: Dictionary) -> String:
 	var at: Vector3 = row["at"]
 	var delta := Vector2(at.x - here.x, at.z - here.z)
 	var metres := int(round(delta.length()))
-	return "Dropped kit active · %dm left · %dm %s" % [mins, metres, _compass(delta)]
+	var money := money_words(row.get("kit"))
+	return "Dropped kit active%s · %dm left · %dm %s" % [" · " + money if money != "" else "", mins, metres, _compass(delta)]
 
 
 func _compass(delta: Vector2) -> String:

@@ -189,7 +189,7 @@ func _scrap() -> int:
 	if scrap_override >= 0:
 		return scrap_override
 	var trade: Variant = _world.get("trading") if _world else null
-	return int(trade.scrap) if trade != null else 0
+	return trade.within_reach().y if trade != null else 0
 
 
 func _spend(amount: int) -> bool:

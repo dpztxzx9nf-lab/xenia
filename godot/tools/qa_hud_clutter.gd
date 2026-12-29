@@ -4,6 +4,7 @@ extends "res://tools/qa_core_loop.gd"
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
+const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")

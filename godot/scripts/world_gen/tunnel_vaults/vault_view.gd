@@ -5,6 +5,7 @@ extends Node3D
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Build := preload("res://scripts/world_gen/tunnel_vaults/vault_build.gd")
 const Kit := preload("res://scripts/map_kit.gd")
+const MoneyKey := preload("res://scripts/world_gen/money_key.gd")
 const Lights := preload("res://scripts/world_gen/tunnel_vaults/vault_lights.gd")
 
 const INK := Color("FFF4D6")
@@ -21,6 +22,8 @@ var inner: Node3D
 var lights: Lights
 ## Every sign with the name of a place on it: {label, far, station}.
 var signs: Array[Dictionary] = []
+var account: Array[Label3D] = []  # On the screen of the bank: Cash, and Scrap.
+var _shown := Vector2i.ZERO
 
 
 func setup(with_looks: bool) -> void:
@@ -42,6 +45,15 @@ func setup(with_looks: bool) -> void:
 
 func present(inside: bool) -> void:
 	visible = inside
+
+
+## What is in the bank, on its screen.
+func show_account(money: Vector2i) -> void:
+	if money == _shown:
+		return
+	_shown = money
+	account[0].text = "$%s" % MoneyKey.grouped(money.x)
+	account[1].text = "%s SCRAP" % MoneyKey.grouped(money.y)
 
 
 # Signs
@@ -126,6 +138,7 @@ func _labels(kit: Kit) -> void:
 		var x := Sites.rack_x(k)
 		kit.box(Vector3(x, Sites.RACK_SHELF - 0.02, 0.485), Vector3(0.5, 0.09, 0.01), BOARD, Basis.IDENTITY, 0.0)
 		_write(String(Weapons.spec(Sites.RACK_GUNS[k])["label"]), rack * Transform3D(Basis.IDENTITY, Vector3(x, Sites.RACK_SHELF - 0.02, 0.495)), 16, INK)
+	_bank(kit)
 	for row in Sites.SWITCHES:
 		var box := Sites.stood(row[1], row[2])
 		kit.frame = box
@@ -134,9 +147,22 @@ func _labels(kit: Kit) -> void:
 		_write(_switch_plate(row[0]), box * Transform3D(Basis.IDENTITY, Vector3(0, up, 0.06)), 22, INK).line_spacing = -12.0
 	# Stencilled on the lining.
 	for row: Array in [[Vector3(-4.5, 2.45, -18.3), 90.0, "VAULT HUB", 190], [Vector3(-4.5, 1.75, -18.3), 90.0, "LEVEL  -40 M   ·   SAFE ZONE", 62],
-			[Vector3(-4.5, 2.45, 6.0), 90.0, "VAULT HUB", 190], [Vector3(-4.5, 1.75, 6.0), 90.0, "TEN BAYS   ·   TEN STOPS", 62],
 			[Vector3(4.5, 2.45, 18.0), -90.0, "KEEP THE BAYS CLEAR", 84]]:
 		lights.stencil(_write(row[2], Sites.stood(row[0], row[1]), row[3], Color("E8E0C8")))
+
+
+# The bank's name over it, and its screen. tunnel_vaults.gd writes on that what is in the bank.
+func _bank(kit: Kit) -> void:
+	var bank := Sites.stood(Sites.BANK, Sites.BANK_YAW)
+	var desk := Sites.BANK_DESK
+	kit.frame = bank
+	kit.box(Vector3(0, Sites.BANK_SIZE.y - 0.17, 0.2), Vector3(Sites.BANK_SIZE.x - 0.3, 0.3, 0.05), BOARD, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, Sites.BANK_SIZE.y - 0.34, 0.2), Vector3(Sites.BANK_SIZE.x - 0.3, 0.035, 0.06), AMBER, Basis.IDENTITY, 0.0)
+	_write("VAULT HUB BANK", bank * Transform3D(Basis.IDENTITY, Vector3(0, Sites.BANK_SIZE.y - 0.17, 0.232)), 60, INK)
+	kit.box(Vector3(desk.x, desk.y + 0.56, 0.236), Vector3(Sites.BANK_SCREEN.x, Sites.BANK_SCREEN.y, 0.01), Color("10201C"), Basis.IDENTITY, 0.0)
+	var on := func(y: float) -> Transform3D: return bank * Transform3D(Basis.IDENTITY, Vector3(desk.x, desk.y + 0.56 + y, 0.246))
+	_write("IN YOUR ACCOUNT", on.call(0.17), 13, SOFT)
+	account = [_write("$0", on.call(0.03), 34, Color("7CE0A8")), _write("0 SCRAP", on.call(-0.14), 18, Color("E2B36F"))]
 
 
 # The two halves of a small arrow that points out to one side.

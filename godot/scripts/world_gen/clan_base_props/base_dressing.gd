@@ -552,7 +552,7 @@ func _spend(amount: int) -> bool:
 func scrap() -> int:
 	var world: Node = clan.get_parent()
 	var trade: Variant = world.get("trading") if world else null
-	return int(trade.scrap) if trade != null else 0
+	return trade.within_reach().y if trade != null else 0
 
 
 ## The plaques are painted when they are won, not every time this looks.

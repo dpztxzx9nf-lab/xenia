@@ -9,6 +9,7 @@ extends Node3D
 ## This node lies over the zone, so a place in here is a place in world metres.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Barrel := preload("res://scripts/world_gen/interactive_props/fuel_barrel.gd")
 const Station := preload("res://scripts/world_gen/interactive_props/gas_pump_station.gd")
 const Lamp := preload("res://scripts/world_gen/interactive_props/shootable_light.gd")
@@ -82,6 +83,7 @@ const CHAIN_STEP := 0.05
 const REAL_LIGHTS := 3
 const REAL_REACH := 62.0
 const LOOK_EVERY := 0.25
+const LAMPS_EVERY := 0.25  # Repairs are counted down this often: they take minutes.
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const BLASTS := 4
@@ -108,6 +110,8 @@ var _player: CharacterBody3D
 var _settle_wait := 0.0
 var _solid_since: Dictionary[Node3D, int] = {}
 var _look_wait := 0.0
+var _lamp_wait := 0.0
+var _loose := NearBy.new(SETTLE_RANGE, func(prop: Node3D) -> Vector3: return prop.spot)
 var _puff_wait := 0.0
 var _blasts: Array[Blast] = []
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -200,15 +204,20 @@ func _process(delta: float) -> void:
 			if barrel.left <= 0.0 and _is_clear(barrel):
 				barrel.respawn()
 			continue
+		if barrel.leaking <= 0.0 and barrel.fuse < 0.0:
+			continue
 		barrel.tick(delta)
 		if puff and barrel.leaking > 0.0:
 			_leak(barrel)
-	for lamp in lamps:
-		if lamp.broken:
-			lamp.left -= delta
-			if lamp.left <= 0.0:
-				lamp.mend()
-				_look_wait = 0.0
+	_lamp_wait += delta
+	if _lamp_wait >= LAMPS_EVERY:
+		for lamp in lamps:
+			if lamp.broken:
+				lamp.left -= _lamp_wait
+				if lamp.left <= 0.0:
+					lamp.mend()
+					_look_wait = 0.0
+		_lamp_wait = 0.0
 	_look_wait -= delta
 	if _look_wait <= 0.0:
 		_look_wait = LOOK_EVERY
@@ -250,7 +259,7 @@ func put_barrel(id: StringName, stand: Transform3D, plastic: bool, others: Node3
 ## A prop is set down once the floor meant for it is there: the first time anyone is near.
 func _settle() -> void:
 	var here := to_local(_player.global_position)
-	for prop: Node3D in barrels + stations + lamps:
+	for prop: Node3D in _loose.of(barrels + stations + lamps, here):
 		if prop.grounded or here.distance_to(prop.spot) > SETTLE_RANGE:
 			continue
 		if not _zone.is_solid(prop.spot.x, prop.spot.z):

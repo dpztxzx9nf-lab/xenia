@@ -52,6 +52,7 @@ var busy: bool:
 var hub_bays: Array[Dictionary] = []
 var bays: Array[Dictionary] = []
 ## By stop, what is going on there as it is shown here. See transit_desk.gd.
+var _signs_rest := false  # No ride anywhere, and every sign at the bays says so.
 var runs: Dictionary[int, Dictionary] = {}
 ## This one only decides on the server and in the game that runs the zombies.
 var desk := Desk.new()
@@ -416,7 +417,8 @@ func _physics_process(delta: float) -> void:
 			if _host.remotes[who].is_down():
 				desk.leave(who)
 		desk.keep_only([Net.local_id] + _host.remotes.keys())
-		desk.tick(delta, _people())
+		# With nobody on the way or just come in, the desk has no question to ask about them.
+		desk.tick(delta, {} if desk.runs.is_empty() and desk.fresh.is_empty() else _people())
 		_clear_tracks(_host._zombies.values())
 	_run_all(delta)
 	if _decides():
@@ -574,6 +576,9 @@ func _forget_seat() -> void:
 
 
 func _run_all(delta: float) -> void:
+	if runs.is_empty() and _signs_rest:
+		return
+	_signs_rest = runs.is_empty()
 	for i: int in runs.keys():
 		var run := runs[i]
 		run["age"] += delta

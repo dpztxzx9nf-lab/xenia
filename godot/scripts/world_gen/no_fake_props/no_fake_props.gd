@@ -37,6 +37,7 @@ const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const SETTLE_RANGE := 220.0
@@ -44,6 +45,7 @@ const SETTLE_EVERY := 0.1
 const MEND_EVERY := 0.25  # Repairs are counted down this often: they take minutes.
 const BUILD_EACH := 6  # Doors and panes made in one step, so a place never costs a slow frame.
 const SEARCH_REACH := 2.1
+const DOOR_WIDE := 25.0  # Metres, squared. Nobody further off than this is at that door.
 const RAM_SPEED := 3.0
 const RAM_KEEPS := {"fence": 0.93, "door": 0.86, "glass": 0.96, "furniture": 0.95}
 ## How fast the pieces of a pane or a fence leave, by what broke it. A vehicle's go at a share of
@@ -97,7 +99,11 @@ var rival: Callable
 var _zone: Node3D
 var _player: CharacterBody3D
 var _settle_wait := 0.0
+var _loose := [NearBy.new(SETTLE_RANGE, _spot_of), NearBy.new(SETTLE_RANGE, _spot_of), NearBy.new(SETTLE_RANGE, _spot_of)]
+var _hand := [NearBy.new(8.0), NearBy.new(8.0), NearBy.new(8.0)]  # Doors, boarded doors, containers.
 var _mend_wait := 0.0
+var _crowd_doors := NearBy.new(SETTLE_RANGE)
+var _rammed: Dictionary = {}  # Each fast vehicle -> what there is to run down around it.
 var _solid_since: Dictionary[Node3D, int] = {}
 var _built: Dictionary[StringName, int] = {}  # How many openings of each place are done.
 var _hung: Dictionary[StringName, bool] = {}  # The places whose crates and drums stand.
@@ -368,8 +374,9 @@ func fit(id: StringName, row: Dictionary, base: Transform3D, number: int) -> Nod
 ## anyone is near.
 func _settle() -> void:
 	var here := to_local(_player.global_position)
-	for list: Array in [fences, containers, furniture]:
-		for prop: Node3D in list:
+	var lists := [fences, containers, furniture]
+	for i in lists.size():
+		for prop: Node3D in _loose[i].of(lists[i], here):
 			if prop.grounded or here.distance_to(prop.spot) > SETTLE_RANGE:
 				continue
 			if not _zone.is_solid(prop.spot.x, prop.spot.z):
@@ -391,6 +398,10 @@ func _settle() -> void:
 					continue
 				prop.ground(to_local(hit["position"]))
 			_solid_since.erase(prop)
+
+
+static func _spot_of(prop: Node3D) -> Vector3:
+	return prop.spot
 
 
 ## The fixed floor at a place in here. People, zombies, vehicles and our own do not count.
@@ -457,7 +468,7 @@ func _in_reach() -> Node3D:
 	var ahead := Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD
 	var best: Node3D = null
 	var best_score := INF
-	for door in doors:
+	for door: Door in _hand[0].of(doors, at):
 		if door.state == Door.State.BROKEN or door.is_moving() or door.global_position.distance_squared_to(at) > 16.0:
 			continue
 		var gap := door.gap_to(at)
@@ -468,7 +479,7 @@ func _in_reach() -> Node3D:
 		if score < best_score:
 			best_score = score
 			best = door
-	for door in boarded:
+	for door: Boarded in _hand[1].of(boarded, at):
 		if not door.sealed or door.global_position.distance_squared_to(at) > 16.0:
 			continue
 		var gap := door.gap_to(at)
@@ -478,7 +489,7 @@ func _in_reach() -> Node3D:
 		if score < best_score:
 			best_score = score
 			best = door
-	for container in containers:
+	for container: Searchable in _hand[2].of(containers, at):
 		if container.looted or not container.grounded:
 			continue
 		var out: Vector3 = container.global_position - at
@@ -554,15 +565,18 @@ func _mind_doors() -> void:
 	var crowd := get_tree().get_nodes_in_group("zombies").filter(func(zombie: Node) -> bool: return zombie.get("replica") == true and zombie.get("dead") != true)
 	if bodies.is_empty() and crowd.is_empty():
 		return
-	for door in doors:
-		if door.state != Door.State.SHUT:
+	for friend: Variant in bodies:
+		if not is_instance_valid(friend):
 			continue
-		for friend: Variant in bodies:
-			if is_instance_valid(friend) and door.gap_to(friend.global_position) < 1.1:
+		for door in doors:
+			if door.state == Door.State.SHUT and door.global_position.distance_squared_to(friend.global_position) < DOOR_WIDE and door.gap_to(friend.global_position) < 1.1:
 				door.open(friend.global_position)
+	if crowd.is_empty():
+		return
+	for door: Door in _crowd_doors.of(doors, _player.global_position):
 		for zombie: Node3D in crowd:
 			# Whoever runs the zombies has let this one through, so here it breaks the door down.
-			if door.state == Door.State.SHUT and door.gap_to(zombie.global_position) < 0.5:
+			if door.state == Door.State.SHUT and door.global_position.distance_squared_to(zombie.global_position) < DOOR_WIDE and door.gap_to(zombie.global_position) < 0.5:
 				door.hurt(Door.HEALTH, door.global_position - zombie.global_position)
 
 
@@ -690,8 +704,11 @@ func _ram(delta: float) -> void:
 		var tail := float(sizes.get("tail", 2.2)) + ahead
 		var half := float(sizes.get("half_width", 1.0)) + 0.2
 		var into := body.global_transform.affine_inverse()
-		for thing: Node3D in get_tree().get_nodes_in_group(&"breakable"):
-			if thing is BasePart or thing.global_position.distance_squared_to(body.global_position) > 64.0:
+		var around: NearBy = _rammed.get_or_add(body.get_instance_id(), NearBy.new(14.0))
+		if around.due(body.global_position):
+			around.of(get_tree().get_nodes_in_group(&"breakable"), body.global_position)
+		for thing: Node3D in around.found():
+			if thing is BasePart or not thing.is_in_group(&"breakable") or thing.global_position.distance_squared_to(body.global_position) > 64.0:
 				continue
 			var wide: float = thing.long if thing is Fence else thing.size.x
 			for k in 7:

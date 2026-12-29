@@ -58,6 +58,8 @@ var _said_now := ""
 var _solid := 0.0
 var _turn := 0  # Which of the passing messages this was. 0 while it is not up.
 var _words := ""
+var _measured: Array = []  # What the labels said when they were last measured,
+var _room := Rect2()  # and the room that took.
 var _waits := false  # Up, but not shown now.
 var _late := 0.0  # How far below its place it still is.
 var _y := INF
@@ -298,11 +300,25 @@ func _writes() -> bool:
 
 ## Reads the labels, and gives the room that the message takes in the space of its owner.
 func _measure() -> Rect2:
-	_lines.clear()
+	var says: Array = [banner.size.x]
 	for label: Label in banner.get_children():
-		label.self_modulate.a = 0.0
+		if label.self_modulate.a != 0.0:
+			label.self_modulate.a = 0.0
 		if label.visible and label.text != "":
-			_lines.append([Glass.calm(label.text), label.get_theme_color(&"font_color")])
+			says.append(label.text)
+			says.append(label.get_theme_color(&"font_color"))
+	# Asked several times in a frame, and the words seldom change.
+	if says == _measured:
+		return _room
+	_measured = says
+	_room = _measure_words(says)
+	return _room
+
+
+func _measure_words(says: Array) -> Rect2:
+	_lines.clear()
+	for i in range(1, says.size(), 2):
+		_lines.append([Glass.calm(says[i]), says[i + 1]])
 	if _lines.is_empty():
 		return Rect2()
 	var first := Glass.line(null, Vector2.ZERO, _lines[0][0], BIG, Color.WHITE, 700)

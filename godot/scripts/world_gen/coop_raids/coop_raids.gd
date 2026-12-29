@@ -17,6 +17,7 @@ const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 const REACH := 3.2
 const ZONE := 16.0
 const PACK := 6
+const FAR := 200.0  # Further off than this they are brought up to date in turns.
 const HOLD := 28.0
 const LINGER := 12.0
 const COOLDOWN := 75.0
@@ -56,6 +57,7 @@ var claimed: Dictionary = {}  # site index -> true after this player takes the c
 
 var _shown := false
 var _clock := 0.0
+var _look_at := 0  # The far one whose turn it is to be brought up to date.
 var _wave_wait := 0.0
 var _dice := RandomNumberGenerator.new()
 var _bound := false
@@ -285,10 +287,13 @@ func present(delta: float) -> void:
 	if not _shown or zone == null:
 		_refresh_hud()
 		return
+	_look_at = (_look_at + 1) % maxi(rows.size(), 1)
 	for i in rows.size():
 		if i >= views.size():
 			break
 		var view := views[i]
+		if delta > 0.0 and player and i != _look_at and phase_of(i) != Phase.HOLD and view.global_position.distance_squared_to(player.global_position) > FAR * FAR:
+			continue
 		var stands: Vector3 = zone.to_global(rows[i]["at"])
 		# Setting it again would move everything that hangs from it.
 		if view.global_position.distance_squared_to(stands) > 0.0001:

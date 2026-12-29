@@ -24,6 +24,8 @@ const BENCH_REACH := 3.4
 const RESUPPLY_COOLDOWN := 45.0
 const LIGHT_SIGHT := 90.0
 const STIRS_NEAR := 110.0
+const FAR := 120.0  # Further off than this nothing of it is seen to move,
+const FAR_EVERY := 0.1  # so this often is enough.
 const HUM_RADIUS := 55.0
 const HUM_PULSE := 0.4
 
@@ -84,6 +86,7 @@ var _ran: Dictionary[int, bool] = {}
 var _hum: AudioStream
 var _crank: AudioStream
 var _clock := 0.0
+var _far_owed := 0.0
 var _was_on: Array[bool] = []
 var _heard: Array[bool] = []
 var _started: Dictionary[int, int] = {}
@@ -507,16 +510,23 @@ func present(delta: float) -> void:
 		night = WorldAtmosphere.light_trigger_at(zone.atmosphere.time_of_day)
 	_tell_feed(delta)
 	stirs = feed.busy()
+	var here := player.global_position if player else Vector3.ZERO
+	# While something stirs this comes in every frame. What stands far from here still waits its time.
+	_far_owed += delta
+	var whole := stirs or _far_owed >= FAR_EVERY or delta <= 0.0
 	for n in box_views.size():
+		if not whole and box_views[n].global_position.distance_squared_to(here) > FAR * FAR:
+			continue
 		var stands: Vector3 = zone.to_global(boxes[n]["at"])
 		if box_views[n].global_position.distance_squared_to(stands) > 0.0001:
 			box_views[n].global_position = stands
-		MeshKit.set_breaker(box_views[n], not is_cut(n), delta)
-	var here := player.global_position if player else Vector3.ZERO
+		MeshKit.set_breaker(box_views[n], not is_cut(n), _far_owed if whole else delta)
 	for i in rows.size():
 		if i >= views.size():
 			break
 		var view := views[i]
+		if not whole and rows[i]["on"] == _heard[i] and view.global_position.distance_squared_to(here) > FAR * FAR:
+			continue
 		var stands: Vector3 = zone.to_global(rows[i]["at"])
 		# Setting it again would move everything that hangs from it.
 		if view.global_position.distance_squared_to(stands) > 0.0001:
@@ -541,6 +551,8 @@ func present(delta: float) -> void:
 			MeshKit.set_flood(view.get_node([^"FloodA", ^"FloodB"][k]), fed, night, near, glow)
 		MeshKit.set_bench(view.get_node(^"Bench"), on)
 		_hum_at(view, on, near)
+	if whole:
+		_far_owed = 0.0
 	_report_runs()
 	_remember()
 

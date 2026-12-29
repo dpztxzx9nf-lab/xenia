@@ -13,6 +13,7 @@ enum Look { SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER }
 ## How a body moves and fights. Several people share one gait, in the order of Zombie.Kind.
 enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
+const STIFF_AFTER := 8
 const Gear := preload("res://scripts/zombie_gear.gd")
 const Ragdoll := preload("res://scripts/zombie_ragdoll.gd")
 const Eyes := preload("res://scripts/zombie_eyes.gd")
@@ -200,6 +201,8 @@ var winded := false  # Doubled over and swaying.
 var frantic := false
 var gaping := 0.0  # How far the jaw always hangs.
 var slope := Basis.IDENTITY  # The ground under a sleeper.
+var _stiff := Basis.IDENTITY  # The slope it was last posed on,
+var _stiff_for := 0  # and for how many poses nothing about it has moved.
 var _down := 0.0
 var _sneak := 0.0
 var _gasp := 0.0
@@ -693,6 +696,11 @@ func _process(delta: float) -> void:
 		delta = _unposed
 		_anim.advance(delta)
 	_unposed = 0.0
+	# One that plays dead does not stir at all, so it is posed until it lies as it will and then left alone.
+	var stiff := lying and not dead and _down >= 1.0 and _posture >= 1.0 and _crawl <= 0.0 and _attack_left <= 0.0 and _howl < 0.0 and _buckle <= 0.0 and _stumble <= 0.0 and _at_rest()
+	_stiff_for = _stiff_for + 1 if stiff and _stiff == slope else 0
+	if _stiff_for > STIFF_AFTER:
+		return
 	if not lying:
 		_clock += delta
 	# A stiff, damped sway back to balance, in small steps so a slow frame cannot blow it up.
@@ -722,6 +730,7 @@ func _process(delta: float) -> void:
 		rotation.y += _fall_turn * minf(step, maxf(0.35 - _fall, 0.0)) / 0.35
 		_fall += step
 	_apply_pose(delta)
+	_stiff = slope
 	if dead:
 		_dead_for += delta
 		if _dead_for > STILL_AFTER and _flash_left <= 0.0:

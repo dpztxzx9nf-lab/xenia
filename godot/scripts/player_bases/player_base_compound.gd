@@ -1,15 +1,19 @@
 extends Node3D
-## A compound as it stands in the world: a Base Core, stations in the bays round it, walls and a
-## gate. player_bases_manager.gd is the one this player owns, guest_base.gd one that somebody else
+## A compound as it stands in the world: a Base Core, stations in the bays round it, buildings in
+## the corners, walls and a gate. player_bases_manager.gd is the one this player owns, guest_base.gd one that somebody else
 ## in the same world does, and server_base.gd what the dedicated server keeps of either.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Look := preload("res://scripts/player_bases/player_base_mesh.gd")
+const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Pool := preload("res://scripts/combat_vfx_pool.gd")
 const Tag := preload("res://scripts/hud/world_tag.gd")
 const Sounds := preload("res://scripts/siege_tactics/siege_parts.gd")
+const Maker := preload("res://scripts/world_gen/loot_sounds.gd")
+const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
+const Flash := preload("res://scripts/muzzle_flash.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 
 const DRAWN_NEAR := 190.0
@@ -17,6 +21,16 @@ const LIGHTS_NEAR := 90.0
 const GATE_SLIDE := 0.7  # Seconds.
 const AIM_EVERY := 0.2
 const AIM_TURN := 4.0  # Radians a second.
+const SHOT_EVERY := 0.2  # As often as player_bases_manager.gd lets a turret hit.
+const ON_TARGET := 0.35  # Radians off that a turret still shoots at.
+const BEAM_REACH := 48.0
+const DOOR_NEAR := 1.7  # Metres from a door at which it opens.
+const DOOR_WIDE := 1.75  # Radians.
+const DOOR_TIME := 0.35
+const RISE := 0.55  # Seconds that a new building takes to come up.
+const STEP_UP := 0.24  # A door higher than this over the ground gets a slope.
+const SIREN := {"long": 1.5, "tones": [[0.0, 560.0, 1.6, 0.34], [0.0, 1120.0, 2.2, 0.12], [0.75, 420.0, 1.6, 0.34], [0.75, 840.0, 2.2, 0.12]], "clicks": []}
+const SHOT := {"long": 0.22, "tones": [[0.0, 96.0, 26.0, 0.6], [0.0, 210.0, 40.0, 0.3]], "clicks": [[0.0, 24.0, 0.8, 0.5], [0.05, 60.0, 0.4, 0.2]]}
 const HEARD := 70.0  # Metres.
 const FUMES := 0.35  # Seconds between two puffs from something broken.
 const STEP_OUT := 1.2  # From the middle of the wall to where somebody is put who was inside.
@@ -57,9 +71,21 @@ var _ground_for := []
 var _tops := PackedFloat32Array()  # How high each pad stands, from the core's own place.
 var _gate_y := 0.0
 var _gate_stood := []  # [place, whether it was locked] when it was last drawn
-var _head: Node3D
+var _guns: Array[Gun] = []
+var _beams: Array[Node3D] = []
 var _aim_wait := 0.0
-var _aim_at := 0.0
+var _aims: Dictionary[int, float] = {}  # bay -> where its gun or its light last looked
+var _ladders: Dictionary[String, Node3D] = {}  # What it is and where -> the ladder there
+var _stood_as: Dictionary = {}  # bay -> its kind and tier as last raised, for what is new to come up
+var _stood_at := Vector3.INF
+var _lit: Array[Node3D] = []
+var _glowing := true
+var _door: Node3D
+var _door_open := 0.0
+var _home_lamp: OmniLight3D
+var _lamps: Array[OmniLight3D] = []  # In the workshops, only in the dark.
+var _alarm_on := false
+var _alarm_clock := 0.0
 var _shown_wear: Dictionary = {}  # Part -> 1 or 2, as it was last drawn.
 var _marks: Dictionary[int, Mark] = {}  # bay -> what infected go for there
 var _signs: Array[Node3D] = []
@@ -81,22 +107,39 @@ func bay_of(i: int) -> Dictionary:
 func tier_of(kind: String) -> int:
 	if kind == "walls":
 		return walls_tier
+	var best := 0
 	for key: String in _bays:
 		var row: Dictionary = _bays[key]
 		if String(row.get("kind", "")) == kind:
-			return int(row.get("tier", 0))
-	return 0
+			best = maxi(best, int(row.get("tier", 0)))
+	return best
+
+
+## How many of a kind stand here.
+func count_of(kind: String) -> int:
+	return _bays.values().filter(func(row: Dictionary) -> bool: return String(row.get("kind", "")) == kind).size()
+
+
+## The turrets that run: as many as the generator has tiers, from the first bay on.
+func live_turrets() -> Array[int]:
+	var found: Array[int] = []
+	if not powered():
+		return found
+	for i in Catalog.RING:
+		if found.size() < tier_of("generator") and String(bay_of(i).get("kind", "")) == "turret" and stage_of("b%d" % i) < 2:
+			found.append(i)
+	return found
 
 
 func snap_bay_for(kind: String) -> int:
 	if kind == "walls":
 		return -1
+	if count_of(kind) >= Catalog.most_of(kind):
+		for i in Catalog.BAYS:
+			if String(bay_of(i).get("kind", "")) == kind:
+				return i
 	for i in Catalog.BAYS:
-		var held := bay_of(i)
-		if not held.is_empty() and String(held.get("kind", "")) == kind:
-			return i
-	for i in Catalog.BAYS:
-		if bay_of(i).is_empty():
+		if bay_of(i).is_empty() and Catalog.fits(kind, i):
 			return i
 	return -1
 
@@ -126,7 +169,7 @@ func core_at() -> Vector3:
 
 
 func bunk_spot() -> Vector3:
-	return Catalog.bunk_stand(_at, _yaw)
+	return Catalog.bunk_stand(_at, _yaw, _bays)
 
 
 ## Whether a place is inside the walls, if there are any.
@@ -168,16 +211,19 @@ func bay_spot(i: int) -> Vector3:
 
 ## Measure the land that the compound stands on. It never changes, so once for every place.
 func _survey() -> void:
-	var garage := _bay_with("garage")
-	if _ground_for == [_at, _yaw, garage]:
+	var kinds: Array[String] = []
+	for i in Catalog.BAYS:
+		kinds.append(String(bay_of(i).get("kind", "")))
+	if _ground_for == [_at, _yaw, kinds]:
 		return
 	if _ground == null or _ground_for.slice(0, 2) != [_at, _yaw]:
 		_ground = Ground.new(Places.field(), _at, _yaw)
-	_ground_for = [_at, _yaw, garage]
+	_ground_for = [_at, _yaw, kinds]
 	_tops.resize(Catalog.BAYS)
 	for i in Catalog.BAYS:
-		var half := Vector2.ONE * Look.PAD * 0.5 if i != garage else Look.GARAGE * 0.5
-		_tops[i] = _ground.span(Catalog.bay_offset(i), half, Catalog.bay_turn(i)).y + Look.PAD_UP
+		var span := _ground.span(Catalog.bay_offset(i), Catalog.pad_half(kinds[i], i), Catalog.bay_turn(i))
+		# The stakes of an empty corner stand in the middle of a slope, a floor on the top of it.
+		_tops[i] = span.y + Look.PAD_UP if i < Catalog.RING or kinds[i] != "" else (span.x + span.y) * 0.5
 	_gate_y = _ground.height(0.0, Catalog.COMPOUND)
 
 
@@ -193,6 +239,9 @@ func _raise() -> void:
 	Look.solids_only = solids_only
 	if not _planted or _zone == null:
 		_keep_bare(0.0)
+		_stood_as = {}
+		_stood_at = Vector3.INF
+		_hang_ladders()
 		return
 	_survey()
 	_keep_bare(Catalog.COMPOUND)
@@ -208,7 +257,7 @@ func _raise() -> void:
 	_core = Look.raise_core(trim, accent)
 	_core.position.y = _ground.span(Vector3.ZERO, Vector2(0.8, 0.8)).y
 	_root.add_child(_core)
-	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim))
+	_root.add_child(Look.raise_pads(_tops, _bay_with("garage"), trim, _lots()))
 	for i in Catalog.BAYS:
 		var held := bay_of(i)
 		if held.is_empty():
@@ -219,9 +268,9 @@ func _raise() -> void:
 		station.set_meta("kind", String(held["kind"]))
 		station.set_meta("bay", i)
 		_root.add_child(station)
-		if String(held["kind"]) == "turret":
-			_head = station.get_node(^"Head")
-			_head.rotation.y = _aim_at - station.rotation.y
+		_fit_out(i, held, station)
+		_add_ramp(i, held, station)
+	_hang_ladders()
 	_shown_wear = _worn_parts()
 	_raise_walls()
 	_mark_bays()
@@ -230,9 +279,288 @@ func _raise() -> void:
 		flag.position = Vector3(-3.2, _ground.height(-3.2, -3.2), -3.2)
 		flag.rotation.y = PI * 0.25
 		_root.add_child(flag)
-	var bunk := Look.raise_bunk(trim)
-	bunk.position = Catalog.BUNK + Vector3.UP * _ground.span(Catalog.BUNK, Vector2(1.0, 0.5)).y
-	_root.add_child(bunk)
+	if Catalog.home_of(_bays) < 0:
+		var bunk := Look.raise_bunk(trim)
+		bunk.position = Catalog.BUNK + Vector3.UP * _ground.span(Catalog.BUNK, Vector2(1.0, 0.5)).y
+		_root.add_child(bunk)
+	_lit.clear()
+	for vis: Node3D in _root.find_children("*", "GeometryInstance3D", true, false):
+		# The core runs on its own battery, and so does the lock of the gate.
+		if vis.has_meta(&"lit") and not _core.is_ancestor_of(vis) and vis.get_parent().name != &"Gate":
+			_lit.append(vis)
+	_glowing = true
+	_glow()
+	_note_new()
+
+
+## What stands in each corner.
+func _lots() -> Array[String]:
+	var found: Array[String] = []
+	for i in range(Catalog.RING, Catalog.BAYS):
+		found.append(String(bay_of(i).get("kind", "")))
+	return found
+
+
+## What moves or shines in a station that was just raised.
+func _fit_out(i: int, held: Dictionary, station: Node3D) -> void:
+	match String(held["kind"]):
+		"turret":
+			var gun := Gun.new()
+			gun.bay = i
+			gun.head = station.get_node(^"Head")
+			gun.tier = int(held["tier"])
+			gun.head.rotation.y = _aims.get(i, Catalog.bay_turn(i) + PI) - station.rotation.y
+			_guns.append(gun)
+			if not solids_only:
+				gun.flash = Flash.new()
+				gun.head.add_child(gun.flash)
+		"tower":
+			var beam := station.get_node_or_null(^"Beam") as Node3D
+			if beam and not solids_only:
+				var light := SpotLight3D.new()
+				light.name = "Light"
+				light.position = Vector3(0, 0.18, 0.3)
+				light.rotation.y = PI
+				light.spot_range = BEAM_REACH
+				light.spot_angle = 17.0
+				light.spot_attenuation = 0.7
+				light.light_energy = 7.0
+				light.light_color = Color("FFF1D0")
+				light.shadow_enabled = false
+				beam.add_child(light)
+				beam.rotation.y = _aims.get(i, _look_out(i)) - station.rotation.y
+				beam.rotation.x = 0.28
+				_beams.append(beam)
+		"home":
+			_door = station.get_node_or_null(^"Door")
+			if not solids_only:
+				_home_lamp = OmniLight3D.new()
+				_home_lamp.light_color = Color("FFE2B8")
+				_home_lamp.light_energy = 1.5
+				_home_lamp.omni_range = 5.0
+				_home_lamp.shadow_enabled = false
+				_home_lamp.position = Vector3(0.2, 2.3, 0.1)
+				station.add_child(_home_lamp)
+		var kind when Rooms.has_shop(kind) and int(held["tier"]) > 1 and not solids_only:
+			var lamp := OmniLight3D.new()
+			lamp.light_color = Color("FFE8C4")
+			lamp.light_energy = 1.3
+			lamp.omni_range = 5.5
+			lamp.shadow_enabled = false
+			lamp.position = Vector3(0, 2.4, 0.9)
+			lamp.visible = false
+			station.add_child(lamp)
+			_lamps.append(lamp)
+
+
+## Away from the core, the way a lookout looks.
+func _look_out(i: int) -> float:
+	var off := Catalog.bay_offset(i)
+	return atan2(off.x, off.z)
+
+
+## Whatever is walked into has a way up to its door.
+func _add_ramp(i: int, held: Dictionary, station: Node3D) -> void:
+	var kind := String(held["kind"])
+	var home := kind == "home"
+	if not home and (not Rooms.has_shop(kind) or kind == "garage"):
+		return
+	var from := Vector3(Rooms.DOOR.x, 0.0, Rooms.HALF + 1.0) if home else Vector3(0, 0, Look.PAD * 0.5)
+	var drop := 0.0
+	# As far out as it reaches it has to be down on the ground.
+	for k in 4:
+		var foot := Catalog.bay_offset(i) + (from + Vector3(0, 0, drop * 2.1)).rotated(Vector3.UP, station.rotation.y)
+		drop = _tops[i] - _ground.height(foot.x, foot.z)
+	if drop > STEP_UP:
+		var ramp := Look.raise_ramp(1.8 if home else 2.4, snappedf(drop + 0.05, 0.1))
+		ramp.position = from
+		station.add_child(ramp)
+
+
+## The ladders of the towers and of the roof terrace. They stay when everything else is raised
+## anew, so nobody is shaken off one because somebody else opened the gate.
+func _hang_ladders() -> void:
+	var wanted: Dictionary[String, Array] = {}
+	if _planted and not solids_only:
+		for i in range(Catalog.RING, Catalog.BAYS):
+			var held := bay_of(i)
+			var kind := String(held.get("kind", ""))
+			var tier := int(held.get("tier", 0))
+			var foot := Vector3.INF
+			var top := 0.0
+			var over := 0.95
+			if kind == "tower":
+				foot = Vector3(0, 0, Look.Rooms.DECK + 0.14)
+				top = Catalog.tier_stat("tower", "deck", tier)
+			elif kind == "home" and tier > 2:
+				foot = Vector3(Rooms.LADDER_X, 0, Rooms.HALF + 0.2)
+				top = Rooms.TALL + 0.16
+			if not foot.is_finite():
+				continue
+			var turn := Catalog.bay_turn(i)
+			var at := Catalog.bay_offset(i) + foot.rotated(Vector3.UP, turn)
+			var low := minf(_ground.height(at.x, at.z), _tops[i])
+			at.y = low
+			var tall := _tops[i] + top - low
+			var frame := Transform3D(Basis(Vector3.UP, _yaw), _at) * Transform3D(Basis(Vector3.UP, turn), at)
+			wanted["%d|%s|%.2f|%s" % [i, kind, tall, frame.origin.snappedf(0.05)]] = [frame, tall, Vector3(0, tall, -over)]
+	var known: Dictionary = _ladder_book()
+	for key: String in _ladders.keys():
+		if not wanted.has(key):
+			if is_instance_valid(_ladders[key]):
+				if _player and _player.get("traversal") == _ladders[key]:
+					_player.let_go(Vector3.ZERO)
+				_ladders[key].queue_free()
+			known.erase(_ladder_id(key))
+			_ladders.erase(key)
+	for key in wanted:
+		if not _ladders.has(key):
+			var ladder := Ladder.new()
+			ladder.name = "BaseLadder"
+			add_child(ladder)
+			ladder.setup(wanted[key][0], wanted[key][1], wanted[key][2])
+			_ladders[key] = ladder
+			known[_ladder_id(key)] = ladder
+
+
+func _ladder_id(key: String) -> StringName:
+	return StringName("base%d|%s" % [get_instance_id(), key])
+
+
+## The world's list of ladders, which looks after the key and the climb of all of them.
+func _ladder_book() -> Dictionary:
+	var world: Node = get("_world") if get("_world") else get_parent().get("_world") if get_parent() else null
+	var landmarks: Variant = world.get("landmarks") if world else null
+	return landmarks.ladders if is_instance_valid(landmarks) else {}
+
+
+## What was not there a moment ago comes up out of the ground, and whoever stood on the spot is put
+## in front of it. A whole base that comes into view just stands there.
+func _note_new() -> void:
+	var now := {}
+	for i in Catalog.BAYS:
+		if not bay_of(i).is_empty():
+			now[i] = [String(bay_of(i)["kind"]), int(bay_of(i)["tier"])]
+	var fresh: Array[int] = []
+	if _stood_at == _at and not solids_only:
+		for i: int in now:
+			if _stood_as.get(i) != now[i]:
+				fresh.append(i)
+	_stood_as = now
+	_stood_at = _at
+	for i in fresh:
+		_step_aside(i, now[i][0])
+		for station: Node in _root.get_children():
+			if station.get_meta("bay", -1) == i:
+				_come_up(station, now[i][0])
+
+
+func _come_up(station: Node3D, kind: String) -> void:
+	if _player == null or _zone.to_local(_player.global_position).distance_to(_at) > HEARD:
+		return
+	var half := Catalog.footprint(kind)
+	for k in 8:
+		var way := Vector3(sin(TAU * k / 8.0) * half.x, 0.1, cos(TAU * k / 8.0) * half.y)
+		FX.dust(_zone, station.to_global(way), 1.1)
+	Sounds.play("steel" if kind != "home" else "plank", station.global_position + Vector3.UP)
+	Sounds.play("hammer", station.global_position + Vector3.UP)
+	for part: Node in station.get_children():
+		# What is solid is all there from the start.
+		if part is not MeshInstance3D and part.name not in [&"Head", &"Beam", &"VaultDoor", &"Door"]:
+			continue
+		var whole: Vector3 = part.scale
+		part.scale = whole * Vector3(1.0, 0.03, 1.0)
+		var up := part.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		up.tween_property(part, ^"scale", whole, RISE)
+
+
+func _step_aside(i: int, kind: String) -> void:
+	if _player == null or not is_instance_valid(_player) or _player.get("traversal") != null:
+		return
+	var turn := Catalog.bay_turn(i)
+	var off := ((_zone.to_local(_player.global_position) - _at).rotated(Vector3.UP, -_yaw) - Catalog.bay_offset(i)).rotated(Vector3.UP, -turn)
+	var half := Catalog.footprint(kind) + Vector2.ONE * 0.45
+	if absf(off.x) > half.x or absf(off.z) > half.y or absf(off.y - _tops[i]) > 2.5:
+		return
+	var to := _at + (Catalog.bay_offset(i) + Vector3(0, 0, half.y + 1.2).rotated(Vector3.UP, turn)).rotated(Vector3.UP, _yaw)
+	to.y = maxf(Places.height_at(to.x, to.z), 0.0) + 0.15
+	_player.global_position = _zone.to_global(to)
+	_player.velocity = Vector3.ZERO
+	_player.reset_physics_interpolation()
+
+
+## Light, only while the generator runs.
+func _glow() -> void:
+	var on := powered()
+	if on == _glowing:
+		return
+	_glowing = on
+	for vis in _lit:
+		if is_instance_valid(vis):
+			vis.visible = on
+
+
+## The siren and the red light on the core. Whoever finds that a base is being raided calls it.
+func show_alarm(on: bool) -> void:
+	_alarm_on = on
+	_alarm_clock = 0.0
+
+
+func _sound_alarm(delta: float) -> void:
+	var lamp := _core.get_node_or_null(^"AlarmLamp") as OmniLight3D if is_instance_valid(_core) else null
+	if not _alarm_on or solids_only or not is_instance_valid(_core):
+		if lamp:
+			lamp.queue_free()
+		return
+	if lamp == null:
+		lamp = OmniLight3D.new()
+		lamp.name = "AlarmLamp"
+		lamp.light_color = Color("FF3B2A")
+		lamp.omni_range = 18.0
+		lamp.shadow_enabled = false
+		lamp.position = Vector3(-0.32, 2.3, -0.28)
+		_core.add_child(lamp)
+	var before := _alarm_clock
+	_alarm_clock += delta
+	lamp.light_energy = 1.0 if bool(Settings.get_value("reduced_flashes")) else 2.4 * maxf(0.0, sin(_alarm_clock * 4.2))
+	if floori(before / 1.5) != floori(_alarm_clock / 1.5) or before == 0.0:
+		_voice(&"siren", SIREN, _core.global_position + Vector3.UP * 1.8, -4.0, 130.0)
+
+
+static var _cues: Dictionary[StringName, AudioStreamWAV] = {}
+
+
+static func _voice(which: StringName, recipe: Dictionary, at: Vector3, db: float, reach: float) -> void:
+	if WorldSfx.silent:
+		return
+	if not _cues.has(which):
+		_cues[which] = Maker._make(recipe)
+	WorldSfx.play_made(_cues[which], at, db, reach, 10.0)
+
+
+## The door of the home opens for people and for infected alike, and falls shut behind them.
+func _swing_door(delta: float) -> void:
+	if not is_instance_valid(_door) or _player == null:
+		return
+	var at := _door.global_transform * Vector3(Rooms.DOOR.y * 0.5, 1.0, 0)
+	if at.distance_to(_player.global_position) > 40.0:
+		return
+	var near := at.distance_to(_player.global_position + Vector3.UP) < DOOR_NEAR
+	if not near:
+		var world: Node = get("_world") if get("_world") else get_parent().get("_world")
+		for body: Variant in (world.remotes.values() + world._zombies.values() if world else []):
+			if is_instance_valid(body) and at.distance_to(body.global_position + Vector3.UP) < DOOR_NEAR:
+				near = true
+				break
+	var was := _door_open
+	_door_open = move_toward(_door_open, 1.0 if near else 0.0, delta / DOOR_TIME)
+	if was == _door_open:
+		return
+	if was == 0.0:
+		Sounds.play("switch", at)
+	elif _door_open == 0.0:
+		Sounds.play("plank", at)
+	_door.rotation.y = smoothstep(0.0, 1.0, _door_open) * DOOR_WIDE
 
 
 func _raise_walls() -> void:
@@ -421,10 +749,20 @@ func _mark_bays() -> void:
 		var off := Vector3(-1.5, 0, -2.3).rotated(Vector3.UP, Catalog.bay_turn(i) + _yaw) if String(bay_of(i)["kind"]) == "garage" else Vector3.ZERO
 		_marks[i].position = bay_spot(i) + off
 		if stage_of("b%d" % i) == 2 and not solids_only:
-			var sign_at := Catalog.bay_offset(i) + Vector3.UP * (_tops[i] + 2.5)
+			var over := 1.9 if Rooms.has_shop(String(bay_of(i)["kind"])) else 2.5
+			var sign_at := Catalog.bay_offset(i) + Vector3.UP * (_tops[i] + over)
 			_signs.append(Tag.over(_root, "BROKEN", sign_at, preload("res://scripts/hud/ui_kit.gd").BAD))
-	if _head and is_instance_valid(_head):
-		_head.rotation.x = 0.0 if works("turret") else 0.42
+	for gun in _guns:
+		if stage_of("b%d" % gun.bay) == 2 and is_instance_valid(gun.head):
+			gun.head.rotation.x = 0.42
+	var safe := _bay_with("vault")
+	for station: Node in _root.get_children():
+		if safe >= 0 and station.get_meta("bay", -1) == safe:
+			# Forced open, and hanging in its hinge.
+			var door := station.get_node_or_null(^"VaultDoor") as Node3D
+			if door:
+				var forced := stage_of("b%d" % safe) == 2
+				door.rotation = Vector3(0.0, -1.9, 0.06) if forced else Vector3.ZERO
 
 
 ## Whatever is broken smokes.
@@ -467,31 +805,105 @@ func _keep_bare(half: float) -> void:
 
 func _exit_tree() -> void:
 	_keep_bare(0.0)
+	var known := _ladder_book()
+	for key: String in _ladders:
+		known.erase(_ladder_id(key))
+
+
+## A gun on its mast.
+class Gun:
+	extends RefCounted
+
+	var bay := 0
+	var tier := 1
+	var head: Node3D
+	var flash: Node3D
+	var target: Node3D
+	var wait := 0.0
+	var side := 1.0
 
 
 ## The guns follow whatever they would shoot at, and look out over the wall when nothing is near.
+## What a shot does is up to player_bases_manager.gd, on its owner's game. This is what everybody
+## sees and hears of it. The searchlights of the towers look at the same.
 func _aim(delta: float, zombies: Variant) -> void:
-	if _head == null or not is_instance_valid(_head) or _root == null or not _root.visible:
+	if _root == null or not _root.visible:
 		return
-	if not works("turret"):
-		return
+	_glow()
+	_swing_door(delta)
+	_sound_alarm(delta)
 	_aim_wait -= delta
-	if _aim_wait <= 0.0:
+	var look := _aim_wait <= 0.0
+	if look:
 		_aim_wait = AIM_EVERY
-		var i := _bay_with("turret")
-		_aim_at = Catalog.bay_turn(i) + PI
-		var nest := bay_spot(i)
-		var least := Catalog.tier_stat("turret", "range", tier_of("turret"), 18.0)
-		if powered() and zombies is Dictionary:
-			for one: Variant in zombies.values():
-				if not is_instance_valid(one) or one.get("dead") == true:
-					continue
-				var off: Vector3 = _zone.to_local(one.global_position) - nest
-				if off.length() < least:
-					least = off.length()
-					_aim_at = atan2(off.x, off.z) - _yaw
-	var station := _head.get_parent() as Node3D
-	_head.rotation.y = rotate_toward(_head.rotation.y, _aim_at - station.rotation.y, AIM_TURN * delta)
+	var live := live_turrets() if look or not _guns.is_empty() else [] as Array[int]
+	for gun in _guns:
+		if not is_instance_valid(gun.head) or not live.has(gun.bay):
+			gun.target = null
+			continue
+		if look:
+			gun.target = _nearest(zombies, bay_spot(gun.bay), Catalog.tier_stat("turret", "range", gun.tier, 18.0))
+		var station := gun.head.get_parent() as Node3D
+		var yaw := Catalog.bay_turn(gun.bay) + PI
+		var tilt := 0.0
+		if is_instance_valid(gun.target):
+			var off := (gun.target.global_position + Vector3.UP * 1.1 - gun.head.global_position)
+			yaw = atan2(off.x, off.z) - _root.global_rotation.y
+			tilt = -atan2(off.y, Vector2(off.x, off.z).length())
+		_aims[gun.bay] = yaw
+		gun.head.rotation.y = rotate_toward(gun.head.rotation.y, yaw - station.rotation.y, AIM_TURN * delta)
+		gun.head.rotation.x = rotate_toward(gun.head.rotation.x, tilt, AIM_TURN * delta)
+		gun.wait -= delta
+		if gun.wait <= 0.0 and is_instance_valid(gun.target) and absf(angle_difference(gun.head.rotation.y, yaw - station.rotation.y)) < ON_TARGET:
+			gun.wait = SHOT_EVERY
+			_show_shot(gun)
+	for beam in _beams:
+		if not is_instance_valid(beam):
+			continue
+		var station := beam.get_parent() as Node3D
+		var i := int(station.get_meta("bay"))
+		var dark := WorldStimuli.darkness > 0.35 and powered() and stage_of("b%d" % i) < 2
+		(beam.get_node(^"Light") as Node3D).visible = dark
+		if not dark:
+			continue
+		if look:
+			beam.set_meta(&"at", _nearest(zombies, bay_spot(i), BEAM_REACH))
+		var seen: Variant = beam.get_meta(&"at", null)
+		# With nothing to look at it sweeps to and fro.
+		var yaw := _look_out(i) + sin(Time.get_ticks_msec() * 0.00035 + i) * 0.9
+		var tilt := 0.28
+		if is_instance_valid(seen):
+			var off: Vector3 = seen.global_position + Vector3.UP - beam.global_position
+			yaw = atan2(off.x, off.z) - _root.global_rotation.y
+			tilt = -atan2(off.y, Vector2(off.x, off.z).length())
+		_aims[i] = yaw
+		beam.rotation.y = rotate_toward(beam.rotation.y, yaw - station.rotation.y, 1.6 * delta)
+		beam.rotation.x = rotate_toward(beam.rotation.x, tilt, 0.8 * delta)
+
+
+func _nearest(zombies: Variant, from: Vector3, reach: float) -> Node3D:
+	var best: Node3D = null
+	if zombies is Dictionary:
+		for one: Variant in zombies.values():
+			if not is_instance_valid(one) or one.get("dead") == true:
+				continue
+			var gap := _zone.to_local(one.global_position).distance_to(from)
+			if gap < reach:
+				reach = gap
+				best = one
+	return best
+
+
+func _show_shot(gun: Gun) -> void:
+	if solids_only or _player == null or not is_instance_valid(gun.target):
+		return
+	gun.side = -gun.side
+	var muzzle := gun.head.global_transform * Vector3(0.0 if gun.tier == 1 else 0.1 * gun.side, 0.14, 1.06 + 0.1 * gun.tier)
+	var hit := gun.target.global_position + Vector3(randf_range(-0.15, 0.15), randf_range(0.8, 1.35), randf_range(-0.15, 0.15))
+	FX.tracer(_zone, muzzle, hit, "m4")
+	if gun.flash:
+		gun.flash.burst(muzzle, hit - muzzle, 0.11 + 0.02 * gun.tier)
+	_voice(&"turret", SHOT, muzzle, -5.0, 90.0)
 
 
 func _clear_view() -> void:
@@ -499,19 +911,62 @@ func _clear_view() -> void:
 		_root.queue_free()
 	_root = null
 	_core = null
-	_head = null
+	_door = null
+	_door_open = 0.0
+	_home_lamp = null
+	_lamps.clear()
+	_guns.clear()
+	_beams.clear()
+	_lit.clear()
 	_signs.clear()
 
 
-func _station_near(here: Vector3) -> String:
+## The bay whose station somebody can use from here, or -1.
+func _station_near(here: Vector3) -> int:
+	var best := -1
+	var least := Catalog.STATION_REACH
 	for i in Catalog.BAYS:
 		var held := bay_of(i)
-		if held.is_empty():
+		# A home has things of its own to use, and a tower only its ladder.
+		if held.is_empty() or i >= Catalog.RING:
 			continue
 		var off := here - bay_spot(i)
-		if Vector2(off.x, off.z).length() <= Catalog.STATION_REACH and absf(off.y) < Catalog.REACH_UP:
-			return String(held["kind"])
-	return ""
+		var gap := Vector2(off.x, off.z).length()
+		if gap <= least and absf(off.y) < Catalog.REACH_UP:
+			least = gap
+			best = i
+	return best
+
+
+## The bay without anything on it that somebody stands on, or -1.
+func _free_bay_near(here: Vector3) -> int:
+	for i in Catalog.BAYS:
+		if not bay_of(i).is_empty():
+			continue
+		var off := (here - bay_spot(i)).rotated(Vector3.UP, -_yaw - Catalog.bay_turn(i))
+		var half := Catalog.pad_half("", i)
+		if absf(off.x) < half.x and absf(off.z) < half.y and absf(off.y) < Catalog.REACH_UP:
+			return i
+	return -1
+
+
+## What somebody in the home stands in front of: "bed", "desk", "stove", "armor" or "".
+func _home_use_near(here: Vector3) -> String:
+	var i := Catalog.home_of(_bays)
+	if i < 0 or stage_of("b%d" % i) == 2:
+		return ""
+	var off := (here - bay_spot(i)).rotated(Vector3.UP, -_yaw - Catalog.bay_turn(i))
+	if maxf(absf(off.x), absf(off.z)) > Rooms.HALF or off.y < -0.4 or off.y > 1.5:
+		return ""
+	var best := ""
+	var least := 1.0
+	var uses := Rooms.uses(int(bay_of(i)["tier"]))
+	for use: String in uses:
+		var gap := Vector2(off.x - uses[use].x, off.z - uses[use].z).length()
+		if gap < least:
+			least = gap
+			best = use
+	return best
 
 
 func _near_gate(here: Vector3) -> bool:
@@ -525,11 +980,6 @@ func _garage_pad() -> Vector3:
 	return bay_spot(i) if i >= 0 else Vector3.INF
 
 
-func _turret_at() -> Vector3:
-	var i := _bay_with("turret")
-	return bay_spot(i) if i >= 0 else Vector3.INF
-
-
 func _cull() -> void:
 	if _root == null or _player == null or _zone == null:
 		return
@@ -539,6 +989,11 @@ func _cull() -> void:
 	if lamp is OmniLight3D:
 		var near := _zone.to_local(_player.global_position).distance_to(_at) <= LIGHTS_NEAR
 		(lamp as OmniLight3D).visible = near and powered()
+		if is_instance_valid(_home_lamp):
+			_home_lamp.visible = near and powered()
+		for shop_lamp in _lamps:
+			if is_instance_valid(shop_lamp):
+				shop_lamp.visible = near and powered() and WorldStimuli.darkness > 0.2
 
 
 func powered() -> bool:
@@ -561,8 +1016,11 @@ func next_tier(kind: String, bay: int) -> int:
 		return 0
 	var held := bay_of(bay)
 	if held.is_empty():
-		if tier_of(kind) > 0:
-			last_error = "That station already stands in another bay"
+		if not Catalog.fits(kind, bay):
+			last_error = "That goes in a corner" if Catalog.spec(kind).get("lot", false) else "Corners are for homes and watchtowers"
+			return 0
+		if count_of(kind) >= Catalog.most_of(kind):
+			last_error = "That station already stands in another bay" if Catalog.most_of(kind) == 1 else "You have %d already, the most there can be" % Catalog.most_of(kind)
 			return 0
 		return 1
 	if String(held.get("kind", "")) != kind:

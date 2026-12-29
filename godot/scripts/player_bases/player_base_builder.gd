@@ -1,5 +1,6 @@
 extends CanvasLayer
-## Snappy Rob Run-style modular bay builder. Click a station, click a bay, spend cash and scrap.
+## A plan of the compound to build on. Pick a spot and what goes there, or only what to build, and
+## it finds a spot. Opened at an empty pad it is about that one, and shuts to show it come up.
 ## The same drawer serves the player's own compound and those of clan mates. Only the owner gets
 ## the paint and the clan.
 
@@ -14,13 +15,15 @@ const MUTED := UiKit.MUTED
 const GOOD := UiKit.GOOD
 const BAD := UiKit.BAD
 ## What fits on a bay.
-const SHORT := {"generator": "POWER", "turret": "TURRET", "gunsmith": "GUNS", "vault": "VAULT", "garage": "GARAGE"}
+const SHORT := {"generator": "POWER", "turret": "TURRET", "gunsmith": "GUNS", "vault": "VAULT", "garage": "GARAGE", "home": "HOME", "tower": "TOWER", "armory": "AMMO"}
+const PLAN := 430.0  # How wide the plan is.
 
 var host: Node  # player_bases_manager.gd
 var keeper: Node  # The compound that is being built on.
 var open := false
 var pick := ""
 var bay := -1
+var on_spot := false  # Opened at an empty pad.
 
 var _dim: ColorRect
 var _drawer: PanelContainer
@@ -30,7 +33,8 @@ var _go: Button
 var _mend: Button
 var _fighting := false  # When the repair button was last drawn.
 var _kinds: VBoxContainer
-var _bays: GridContainer
+var _bays: Plan
+var _about: Label
 var _title: Label
 var _clan: VBoxContainer
 var _tag: LineEdit
@@ -72,12 +76,15 @@ func _process(_delta: float) -> void:
 		_show_mend()
 
 
-func show_builder(base: Node = null) -> void:
+func show_builder(base: Node = null, at := -1) -> void:
 	keeper = base if base else host
 	open = true
 	visible = true
 	pick = ""
-	bay = -1
+	bay = at
+	on_spot = at >= 0 and keeper.bay_of(at).is_empty()
+	if at >= 0 and not on_spot:
+		pick = String(keeper.bay_of(at)["kind"])
 	_prior_mouse = Input.mouse_mode
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	host._player.overlay_locked = true
@@ -110,8 +117,12 @@ func refresh() -> void:
 		_kinds.add_child(_kind_button(kind))
 	for child in _bays.get_children():
 		child.queue_free()
+	_bays.walls = keeper.walls_tier
+	_bays.half = Catalog.COMPOUND
+	_bays.queue_redraw()
 	for i in Catalog.BAYS:
 		_bays.add_child(_bay_button(i))
+	_about.text = _next_words()
 	var mine := keeper == host
 	_title.text = "COMPOUND BUILDER" if mine else "%s'S COMPOUND" % String(keeper.owner_id).to_upper()
 	for each in _owner_only:
@@ -124,7 +135,7 @@ func refresh() -> void:
 	_note.text = _hint()
 	_note.add_theme_color_override("font_color", MUTED)
 	var built: bool = pick == "walls" and keeper.tier_of("walls") > 0 or bay >= 0 and not keeper.bay_of(bay).is_empty()
-	_go.text = "TIER UP" if built else "PLACE"
+	_go.text = "UPGRADE" if built else "BUILD"
 	_show_mend()
 	_go.disabled = pick == ""
 
@@ -179,12 +190,36 @@ func _set_tag() -> void:
 
 func _hint() -> String:
 	if pick == "":
-		return "Pick a station, then a free bay. Walls raise the whole ring."
+		return "Pick what to build here." if bay >= 0 else "Pick what to build, or a spot on the plan."
 	if pick == "walls":
-		return "Walls snap to the compound ring. Place or tier them up."
+		return "The wall runs all the way round, with a gate at the front."
 	if bay < 0:
-		return "Choose a bay for %s." % Catalog.spec(pick).get("title", pick)
-	return "Bay %d ready for %s." % [bay + 1, Catalog.spec(pick).get("title", pick)]
+		return "No free spot for this. %s" % ("It goes in a corner." if Catalog.spec(pick).get("lot", false) else "It goes on the ring around the core.")
+	if pick == "turret" and keeper.bay_of(bay).is_empty() and keeper.count_of("turret") >= keeper.tier_of("generator"):
+		return "Each tier of the generator runs one turret. This one would have no power yet."
+	return ""
+
+
+## What the next tier of the chosen station brings.
+func _next_words() -> String:
+	if pick == "":
+		return ""
+	var spec: Dictionary = Catalog.spec(pick)
+	var tier := _tier_at(pick)
+	var words := String(spec["blurb"])
+	if tier < Catalog.max_tier(pick):
+		words += "\n%s: %s." % ["Next" if tier > 0 else "First", (spec["next"] as Array)[tier]]
+	else:
+		words += "\nAs good as it gets."
+	return words
+
+
+## The tier of what the button would work on: at the chosen spot, or of all there is.
+func _tier_at(kind: String) -> int:
+	if Catalog.spec(kind).get("bay", false) and kind == pick and bay >= 0:
+		var held: Dictionary = keeper.bay_of(bay)
+		return int(held["tier"]) if held.get("kind", "") == kind else 0
+	return keeper.tier_of(kind) if keeper.count_of(kind) >= Catalog.most_of(kind) or kind == "walls" else 0
 
 
 func _build() -> void:
@@ -196,7 +231,7 @@ func _build() -> void:
 	_drawer.set_anchors_preset(Control.PRESET_CENTER)
 	_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_drawer.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_drawer.custom_minimum_size = Vector2(1180, 600)
+	_drawer.custom_minimum_size = Vector2(1360, 700)
 	_drawer.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_drawer)
 	var col := _column(12)
@@ -217,60 +252,62 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 24)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(row)
-	_kinds = _column(6)
-	_kinds.custom_minimum_size.x = 440
-	row.add_child(_kinds)
-	row.add_child(_build_bays())
+	row.add_child(_build_plan())
+	row.add_child(_build_list())
 	_clan = _build_clan()
 	row.add_child(_clan)
-	_owner_only.append(_clan)
 
 
-func _build_bays() -> Control:
+func _build_plan() -> Control:
 	var part := _column(8)
-	part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	part.add_child(_label("BAYS", 15, MUTED))
-	_bays = GridContainer.new()
-	_bays.columns = 4
-	_bays.add_theme_constant_override("h_separation", 6)
-	_bays.add_theme_constant_override("v_separation", 6)
+	_bays = Plan.new()
+	_bays.custom_minimum_size = Vector2(PLAN, PLAN)
 	part.add_child(_bays)
-	_note = _label("", 16, MUTED)
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size.y = 48
-	part.add_child(_note)
-	_go = _action("PLACE", _place)
-	_go.custom_minimum_size.y = 46
-	UiKit.main_action(_go)
-	part.add_child(_go)
 	_mend = _action("", _repair)
 	_mend.custom_minimum_size.y = 40
 	part.add_child(_mend)
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	part.add_child(gap)
-	var threat := _label("Infected attack every now and then while you are home, never while you are away. Nothing is stolen, and all damage can be repaired.", 13, MUTED)
+	var threat := _label("What shines, runs and shoots draws infected. Nothing you built is ever lost: whatever breaks can be repaired.", 13, MUTED)
 	threat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	threat.custom_minimum_size.x = PLAN
 	part.add_child(threat)
+	return part
+
+
+func _build_list() -> Control:
+	var part := _column(8)
+	part.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kinds = _column(4)
+	part.add_child(_kinds)
+	_about = _label("", 15, CREAM)
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_about.custom_minimum_size.y = 64
+	part.add_child(_about)
+	_note = _label("", 15, MUTED)
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.custom_minimum_size.y = 40
+	part.add_child(_note)
+	_go = _action("BUILD", _place)
+	_go.custom_minimum_size.y = 48
+	UiKit.main_action(_go)
+	part.add_child(_go)
+	return part
+
+
+func _build_looks() -> Control:
+	var part := _column(6)
 	part.add_child(_label("LOOK AND GATE", 15, MUTED))
-	var looks := GridContainer.new()
-	looks.columns = 2
-	looks.add_theme_constant_override("h_separation", 6)
-	looks.add_theme_constant_override("v_separation", 6)
-	part.add_child(looks)
 	for each: Button in [
 		_action("TRIM COLOR", func() -> void: keeper.cycle_trim(); refresh()),
 		_action("ACCENT LIGHT", func() -> void: keeper.cycle_accent(); refresh()),
 		_action("CLAN BANNER", func() -> void: keeper.toggle_banner(); refresh()),
+		_action("MOVE BASE", func() -> void: close(); host.start_placing()),
 	]:
-		looks.add_child(each)
+		part.add_child(each)
 		_owner_only.append(each)
-	looks.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
-	var move := _action("MOVE BASE", func() -> void: close(); host.start_placing())
-	looks.add_child(move)
-	_owner_only.append(move)
-	for each: Button in looks.get_children():
-		each.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	part.add_child(_action("LOCK / UNLOCK GATE", func() -> void: keeper.toggle_gate(); refresh()))
 	_guest = _column(6)
 	part.add_child(_guest)
 	_guest.add_child(_action("LEAVE THIS CLAN", func() -> void: host.ask(keeper.peer, "leave", {}); close()))
@@ -279,11 +316,16 @@ func _build_bays() -> Control:
 
 func _build_clan() -> VBoxContainer:
 	var part := _column(8)
-	part.custom_minimum_size.x = 290
-	part.add_child(_label("CLAN", 15, MUTED))
+	part.custom_minimum_size.x = 270
+	part.add_child(_build_looks())
+	var own := _column(8)
+	own.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	part.add_child(own)
+	_owner_only.append(own)
+	own.add_child(_label("CLAN", 15, MUTED))
 	var naming := HBoxContainer.new()
 	naming.add_theme_constant_override("separation", 6)
-	part.add_child(naming)
+	own.add_child(naming)
 	_tag = LineEdit.new()
 	_tag.placeholder_text = "TAG"
 	_tag.max_length = Terminal.LONGEST
@@ -297,58 +339,58 @@ func _build_clan() -> VBoxContainer:
 	# A controller has no keys to type one with.
 	naming.add_child(_action("NEXT NAME", func() -> void: _tag.text = Terminal.READY_MADE[(Terminal.READY_MADE.find(_tag.text) + 1) % Terminal.READY_MADE.size()]; _set_tag()))
 	_share = _action("SHARE WITH CLAN", func() -> void: keeper.toggle_share(); refresh())
-	part.add_child(_share)
+	own.add_child(_share)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	part.add_child(scroll)
+	own.add_child(scroll)
 	_people = _column(6)
 	_people.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_people)
 	return part
 
 
-## A station: what it is and does on the left, what the next tier costs on the right.
+## One line for each thing to build: what it is on the left, what the next step costs on the right.
 func _kind_button(kind: String) -> Button:
 	var spec: Dictionary = Catalog.spec(kind)
-	var tier: int = keeper.tier_of(kind)
+	var tier := _tier_at(kind)
+	var next := tier + 1
 	var btn := Button.new()
-	btn.custom_minimum_size.y = 78
-	btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	btn.custom_minimum_size.y = 42
 	UiKit.choose(btn, pick == kind)
+	# With a spot chosen, what does not go there steps back.
+	var here: bool = pick == kind or bay < 0 or kind != "walls" and keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and keeper.count_of(kind) < Catalog.most_of(kind)
+	btn.modulate.a = 1.0 if here else 0.5
 	var inside := HBoxContainer.new()
 	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	inside.offset_left = 14
 	inside.offset_right = -14
-	inside.add_theme_constant_override("separation", 14)
+	inside.add_theme_constant_override("separation", 12)
 	btn.add_child(inside)
-	var words := _column(2)
-	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	words.alignment = BoxContainer.ALIGNMENT_CENTER
-	inside.add_child(words)
-	words.add_child(_label(String(spec["title"]), 17, CREAM))
-	var blurb := _label(String(spec["blurb"]), 13, MUTED)
-	blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	words.add_child(blurb)
-	var price := _column(2)
-	price.alignment = BoxContainer.ALIGNMENT_CENTER
-	price.custom_minimum_size.x = 84
-	inside.add_child(price)
-	var next := tier + 1
-	var lines: Array[Label] = []
-	if next <= Catalog.max_tier(kind):
-		lines = [_label("$%d" % keeper.priced_cash(kind, next), 17, AMBER), _label("%d scrap" % keeper.priced_scrap(kind, next), 13, MUTED)]
+	var title := _label(String(spec["title"]), 16, CREAM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.clip_text = true
+	inside.add_child(title)
+	var most := Catalog.most_of(kind)
+	if most > 1:
+		inside.add_child(_label("%d OF %d" % [keeper.count_of(kind), most], 13, MUTED))
 	if tier > 0:
-		lines.append(_label("TIER %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else " MAX"], 13, GOOD))
-	for line in lines:
-		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		price.add_child(line)
+		inside.add_child(_label("TIER %d%s" % [tier, "" if next <= Catalog.max_tier(kind) else ", MAX"], 13, GOOD))
+	if next <= Catalog.max_tier(kind):
+		var price := _label("$%d + %d scrap" % [keeper.priced_cash(kind, next), keeper.priced_scrap(kind, next)], 14, AMBER)
+		price.custom_minimum_size.x = 124
+		price.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		inside.add_child(price)
 	for each: Control in inside.find_children("*", "Control", true, false) + [inside]:
 		each.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if each is Label:
+			each.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	btn.pressed.connect(func() -> void:
 		pick = kind
 		if kind == "walls":
 			bay = -1
+		elif bay < 0 or String(keeper.bay_of(bay).get("kind", "")) != kind and not (keeper.bay_of(bay).is_empty() and Catalog.fits(kind, bay) and keeper.count_of(kind) < Catalog.most_of(kind)):
+			bay = keeper.snap_bay_for(kind)
 		refresh()
 	)
 	return btn
@@ -357,13 +399,18 @@ func _kind_button(kind: String) -> Button:
 func _bay_button(i: int) -> Button:
 	var held: Dictionary = keeper.bay_of(i)
 	var btn := Button.new()
-	btn.custom_minimum_size = Vector2(0, 56)
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn.add_theme_font_size_override("font_size", 14)
+	var size := Vector2(76, 46) if i < Catalog.RING else Vector2(92, 84)
+	var scale_by := PLAN / (Catalog.COMPOUND * 2.0 + 3.0)
+	var off := Catalog.bay_offset(i) * scale_by * (1.0 if i < Catalog.RING else 0.97)
+	btn.position = Vector2(PLAN, PLAN) * 0.5 + Vector2(off.x, off.z) - size * 0.5
+	btn.custom_minimum_size = size
+	btn.size = size
+	btn.add_theme_font_size_override("font_size", 13)
 	btn.clip_text = true
 	UiKit.choose(btn, bay == i)
 	if held.is_empty():
-		btn.text = "BAY %d" % (i + 1)
+		btn.text = "+"
+		btn.add_theme_font_size_override("font_size", 20)
 		btn.add_theme_color_override("font_color", CREAM if bay == i else MUTED)
 	else:
 		var broken: bool = keeper.stage_of("b%d" % i) == 2
@@ -373,9 +420,41 @@ func _bay_button(i: int) -> Button:
 		bay = i
 		if not held.is_empty():
 			pick = String(held.get("kind", pick))
+		elif pick != "" and (not Catalog.fits(pick, i) or keeper.count_of(pick) >= Catalog.most_of(pick)):
+			pick = ""
 		refresh()
 	)
 	return btn
+
+
+## The compound from above: the walls with the gate at the bottom, and the core. The bays are the
+## buttons on it.
+class Plan:
+	extends Control
+
+	var walls := 0
+	var half := 14.0
+
+	func _draw() -> void:
+		var middle := size * 0.5
+		var by := size.x / (half * 2.0 + 3.0)
+		draw_rect(Rect2(Vector2.ZERO, size), UiKit.WELL)
+		var ring := Rect2(middle - Vector2.ONE * half * by, Vector2.ONE * half * by * 2.0)
+		var line := UiKit.FAINT if walls <= 0 else UiKit.AMBER
+		var gate := 2.0 * by
+		var low := ring.end.y
+		if walls <= 0:
+			for side: Array in [[ring.position, Vector2(ring.end.x, ring.position.y)], [ring.position, Vector2(ring.position.x, low)], [Vector2(ring.end.x, ring.position.y), ring.end], [Vector2(ring.position.x, low), ring.end]]:
+				draw_dashed_line(side[0], side[1], line, 2.0, 8.0)
+		else:
+			var wide := 2.0 + walls * 1.5
+			draw_polyline([Vector2(middle.x - gate, low), Vector2(ring.position.x, low), ring.position, Vector2(ring.end.x, ring.position.y), ring.end, Vector2(middle.x + gate, low)], line, wide)
+			draw_line(Vector2(middle.x - gate, low), Vector2(middle.x + gate, low), UiKit.INK, 2.0)
+		draw_circle(middle, 26.0, UiKit.AMBER_DEEP)
+		draw_arc(middle, 26.0, 0.0, TAU, 32, UiKit.AMBER, 2.0, true)
+		var font := get_theme_default_font()
+		draw_string(font, middle + Vector2(-26, 5), "CORE", HORIZONTAL_ALIGNMENT_CENTER, 52, 13, UiKit.INK)
+		draw_string(font, Vector2(middle.x - 40, low - 8), "GATE", HORIZONTAL_ALIGNMENT_CENTER, 80, 12, UiKit.MUTED)
 
 
 static func _column(gap: int) -> VBoxContainer:
@@ -394,10 +473,13 @@ static func _label(words: String, size: int, tint: Color) -> Label:
 
 func _place() -> void:
 	if keeper == null or pick == "":
-		_note.text = "Pick a station first."
+		_note.text = "Pick what to build first."
 		_note.add_theme_color_override("font_color", BAD)
 		return
 	var ok: bool = keeper.place_or_upgrade(pick, bay)
+	if ok and on_spot:
+		close()
+		return
 	refresh()
 	_note.add_theme_color_override("font_color", GOOD if ok else BAD)
 	if not ok:

@@ -1,6 +1,6 @@
 extends Node3D
 ## Where a base would stand, drawn on the ground before it is planted: the line of the walls with
-## the gate left open, the eight bays and the core. Green if it can go there, red if not.
+## the gate left open, the bays, the corners and the core. Green if it can go there, red if not.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
@@ -62,7 +62,7 @@ func _draw(ground: Ground, tint: Color) -> ArrayMesh:
 			if not gate:
 				_wall(spots, tints, ends, tint)
 	for i in Catalog.BAYS:
-		_square(spots, tints, ground, Catalog.bay_offset(i), Look.PAD * 0.5, Catalog.bay_turn(i), tint)
+		_square(spots, tints, ground, Catalog.bay_offset(i), Catalog.pad_half("", i).x, Catalog.bay_turn(i), tint)
 	_square(spots, tints, ground, Vector3.ZERO, 0.9, PI * 0.25, tint)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)

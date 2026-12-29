@@ -1,0 +1,122 @@
+extends Node
+## Stills of a player's base at each tier, from inside and outside, by day and at night.
+## godot --path godot --resolution 1600x900 --fixed-fps 60 res://tools/capture_bases.tscn -- --no-signin --out=<folder>
+## Add --only=<part of a name> for some of them.
+
+const Save := preload("res://scripts/player_bases/player_base_save.gd")
+const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
+const Places := preload("res://scripts/world_gen/live_places.gd")
+
+## name -> [tier, where the camera is, what it looks at, hour], from the core.
+const SHOTS := {
+	"yard1": [1, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
+	"yard2": [2, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
+	"yard3": [3, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
+	"over3": [3, Vector3(18, 20, 27), Vector3(0, 0, 0), 13.0],
+	"out3": [3, Vector3(9, 2.2, 30), Vector3(-2, 3, 0), 13.0],
+	"home1": [1, Vector3(-6.0, 1.9, -2.4), Vector3(-10.9, 1.6, -9), 13.0],
+	"home2": [2, Vector3(-6.0, 1.9, -1.9), Vector3(-10.9, 1.8, -9), 13.0],
+	"home3": [3, Vector3(-6.0, 1.9, -1.4), Vector3(-10.4, 2.0, -9), 13.0],
+	"inside3": [3, Vector3(-8.5, 1.9, -8.5), Vector3(-11.6, 0.9, -12), 13.0],
+	"inside3b": [3, Vector3(-12.3, 1.9, -8.6), Vector3(-8.6, 0.8, -12), 13.0],
+	"shop3": [3, Vector3(3.5, 1.9, -3.5), Vector3(-3.5, 1.5, -11), 13.0],
+	"bench3": [3, Vector3(5.0, 1.9, 0.0), Vector3(11, 1.4, 0), 13.0],
+	"tower3": [3, Vector3(2.5, 2.0, 2.5), Vector3(10.4, 4.2, 10.4), 13.0],
+	"night3": [3, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 23.5],
+	"nightout3": [3, Vector3(16, 6, 27), Vector3(0, 2, 0), 23.5],
+	"plan3": [2, Vector3(1.0, 2.6, 13.0), Vector3(0, 1.4, -4), 13.0],
+	"lots2": [2, Vector3(1.0, 2.6, 13.0), Vector3(-3, 1.0, -4), 13.0],
+}
+const LAYOUT := ["turret", "armory", "gunsmith", "turret", "garage", "vault", "generator", "turret", "home", "tower", "tower", "tower"]
+
+var p: Node3D
+
+
+func _ready() -> void:
+	var out := "user://"
+	var only := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--out="):
+			out = arg.trim_prefix("--out=")
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=")
+	Save.path = "user://capture_bases.json"
+	Save.wipe()
+	# Nothing is drawn until a still is due. This needs --fixed-fps 60, or physics falls behind.
+	RenderingServer.render_loop_enabled = false
+	p = load("res://scenes/play.tscn").instantiate()
+	add_child(p)
+	for i in 12:
+		await get_tree().physics_frame
+	for i in p._packs.size():
+		p._send_to_sleep(i)
+		p._packs[i]["rest"] = 1e9
+	var bases: Node3D = p.player_bases
+	var spot := Vector3.INF
+	for guess: Vector3 in [Places.stand([&"camp", 48.0, 36.0]), Places.stand([&"main_street", 70.0, 55.0]), Vector3(90, 0, 70), Vector3(120, 0, -40)]:
+		if bases.valid_surface(guess)["ok"]:
+			spot = guess
+			break
+	p.player.global_position = p._open_ground(spot + Vector3(0, 0.2, 3.4))
+	p.zone.terrain.flush()
+	p.zone.pois.flush()
+	for i in 20:
+		await get_tree().physics_frame
+	p.player.look_yaw = 0.0
+	if not bases.plant_core(spot):
+		print("no place: ", bases.last_error)
+	bases._yaw = 0.0
+	bases.banner = true
+	bases.clan_tag = "WOLF"
+	bases.gate_locked = false
+	var camera := Camera3D.new()
+	camera.far = 20000.0
+	camera.fov = 68.0
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	camera.top_level = true
+	camera.cull_mask = p.player.camera_rig.camera.cull_mask & ~2
+	add_child(camera)
+	for shot: String in SHOTS:
+		if only != "" and not shot.contains(only):
+			continue
+		var row: Array = SHOTS[shot]
+		var tier: int = row[0]
+		bases.walls_tier = tier
+		for i in Catalog.BAYS:
+			bases._bays[str(i)] = {"kind": LAYOUT[i], "tier": tier}
+		bases._stood_at = Vector3.INF
+		bases._raise()
+		p.zone.atmosphere.set_time_of_day(row[3])
+		p.zone.atmosphere.snap()
+		for i in 30:
+			p.player.health = 100.0
+			await get_tree().physics_frame
+		var at: Vector3 = bases.core_at()
+		var from: Vector3 = at + row[1]
+		from.y = maxf(from.y, Places.height_at(from.x, from.z) + 1.2)
+		camera.global_position = p.zone.to_global(from)
+		camera.look_at(p.zone.to_global(at + row[2]))
+		camera.make_current()
+		for layer: CanvasLayer in p.find_children("*", "CanvasLayer", true, false):
+			layer.offset.x = 0.0 if shot.begins_with("plan") else 9999.0
+		if shot.begins_with("lots"):
+			bases.builder.close()
+			for i in [1, 2, 8, 9]:
+				bases._bays.erase(str(i))
+			bases._raise()
+			await get_tree().physics_frame
+		if shot.begins_with("plan"):
+			bases._bays.erase("8")
+			bases._bays.erase("1")
+			bases._raise()
+			bases.builder.show_builder(bases)
+			await get_tree().process_frame
+		RenderingServer.render_loop_enabled = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(out.path_join(shot + ".jpg"), 0.9)
+		print("WROTE ", shot, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+		RenderingServer.render_loop_enabled = false
+	Save.wipe()
+	get_tree().quit()

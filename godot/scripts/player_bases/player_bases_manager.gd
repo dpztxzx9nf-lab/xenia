@@ -23,6 +23,8 @@ const CORE_COST_SCRAP := 0
 const TURRET_SCAN := 0.2
 const RIG_SAVE := 30.0  # Seconds.
 const VAULT_STEP := 40
+const STEW := 8  # Scrap for a hot meal at home.
+const ARMOR := 25  # And for armor.
 const HOLD := 0.8  # Seconds of the key to plant a core, or to empty the vault.
 const STOP_CLEAR := 6.0  # Metres from the public stops, the power line and the railway.
 const STATION_CLEAR := 30.0  # From the core to the stairs of a pod station, so no wall gets near them however it is turned.
@@ -395,10 +397,10 @@ func _hits_solid(off: Vector3) -> bool:
 	var flat := Vector3(off.x, 0.0, off.z)
 	if walls_tier > 0 and absf(maxf(absf(off.x), absf(off.z)) - Catalog.COMPOUND) < 1.0:
 		return true
-	if flat.length() < 1.8 or flat.distance_to(Catalog.BUNK) < 1.8:
+	if flat.length() < 1.8 or Catalog.home_of(_bays) < 0 and flat.distance_to(Catalog.BUNK) < 1.8:
 		return true
 	for i in Catalog.BAYS:
-		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < 3.0:
+		if not bay_of(i).is_empty() and flat.distance_to(Catalog.bay_offset(i)) < (3.0 if i < Catalog.RING else 3.9):
 			return true
 	return false
 
@@ -787,9 +789,20 @@ func _tick_base(base: Node3D, here: Vector3, key: String, pressed: bool) -> bool
 		return false
 	if _offer_repair(base, here, key, pressed):
 		return true
-	var used: String = base._station_near(here)
-	if used != "":
-		_offer_station(base, used, key, pressed)
+	var use: String = base._home_use_near(here)
+	if use != "":
+		_offer_home(base, use, key, pressed)
+		return true
+	var used: int = base._station_near(here)
+	if used >= 0:
+		_offer_station(base, String(base.bay_of(used)["kind"]), key, pressed, used)
+		return true
+	var free: int = base._free_bay_near(here)
+	if free >= 0:
+		prompt.offer(key, "Build Here", LootHud.GOLD, "A home or a watchtower" if free >= Catalog.RING else "A workshop or a turret")
+		if pressed:
+			builder.show_builder(base, free)
+			prompt.offer("", "")
 		return true
 	if base.walls_tier > 0 and base._near_gate(here):
 		prompt.offer(key, "Unlock Gate" if base.gate_locked else "Lock Gate")
@@ -866,8 +879,80 @@ func wall_hp() -> float:
 	return Catalog.tier_stat("walls", "hp", walls_tier) * SkillTrees.modifier("wall_hp_mult")
 
 
-func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> void:
+## What a home is good for. All of it is for whoever may build here.
+func _offer_home(base: Node3D, use: String, key: String, pressed: bool) -> void:
+	var words := {
+		"bed": ["Rest", "Heals you completely"],
+		"desk": ["Open Base Builder", ""],
+		"stove": ["Cook a Hearty Stew", "%d scrap. More health and stamina for a while" % STEW],
+		"armor": ["Put On Fresh Armor", "%d scrap" % ARMOR],
+	}
+	prompt.offer(key, words[use][0], LootHud.GOLD, words[use][1])
+	if not pressed:
+		return
+	match use:
+		"desk":
+			builder.show_builder(base)
+			prompt.offer("", "")
+		"bed":
+			if watch.crowded(_zone.to_local(_player.global_position)):
+				prompt.toast("Not while infected are this close", BAD)
+			elif _player.health >= _player.max_health:
+				prompt.toast("You are rested already", AMBER)
+			else:
+				_player.heal(_player.max_health * 4.0)
+				prompt.toast("Rested. You are at full health", GOOD)
+		"stove":
+			if _world == null or _world.survival == null:
+				return
+			if _spend_scrap(STEW):
+				_world.survival.grant("hearty_stew")
+				_world.survival.eat("hearty_stew")
+				prompt.toast("A hearty stew. That will keep you going", GOOD)
+		"armor":
+			if _player.armor >= _player.MAX_ARMOR:
+				prompt.toast("Your armor is as good as new", AMBER)
+			elif _spend_scrap(ARMOR):
+				_player.add_armor(_player.MAX_ARMOR)
+				Sounds.play("arm", _player.global_position + Vector3.UP)
+				prompt.toast("Fresh armor on", GOOD)
+
+
+func _spend_scrap(price: int) -> bool:
+	if _pay(0, price):
+		return true
+	prompt.toast(last_error, BAD)
+	return false
+
+
+func _press_rounds(base: Node3D, bay: int) -> void:
+	var row: Dictionary = Catalog.spec("armory")
+	var tier := clampi(int(base.bay_of(bay)["tier"]), 1, 3)
+	if String(_player.weapon) == "" or Weapons.is_melee(_player.weapon):
+		prompt.toast("Take a gun in your hand first", AMBER)
+		return
+	if trade == null or int(trade.scrap) < int(row["press"][tier - 1]):
+		prompt.toast("Need %d scrap" % int(row["press"][tier - 1]), BAD)
+		return
+	var got: Dictionary = _player.add_ammo(int(row["mags"][tier - 1]))
+	if int(got["amount"]) <= 0:
+		prompt.toast("You cannot carry more rounds for it", AMBER)
+		return
+	trade.spend_scrap(int(row["press"][tier - 1]))
+	Sounds.play("hammer", _zone.to_global(base.bay_spot(bay)) + Vector3.UP)
+	prompt.toast("Pressed %d rounds" % int(got["amount"]), GOOD)
+
+
+func _offer_station(base: Node3D, kind: String, key: String, pressed: bool, bay := -1) -> void:
+	if bay >= 0 and base.stage_of("b%d" % bay) == 2 and kind != "generator":
+		prompt.offer("", "")
+		return
 	match kind:
+		"armory":
+			var tier := clampi(int(base.bay_of(bay)["tier"]), 1, 3)
+			prompt.offer(key, "Press %d Magazines" % int(Catalog.spec(kind)["mags"][tier - 1]), LootHud.GOLD, "%d scrap, for the gun in your hand" % int(Catalog.spec(kind)["press"][tier - 1]))
+			if pressed:
+				_press_rounds(base, bay)
 		"gunsmith":
 			prompt.offer(key, "Use Gunsmith Bay")
 			if pressed:
@@ -905,9 +990,9 @@ func _offer_station(base: Node3D, kind: String, key: String, pressed: bool) -> v
 			elif loot and done == &"tap":
 				empty_rig()
 		"turret":
-			prompt.offer(key, "Auto-Turret Nest  T%d" % base.tier_of("turret"), LootHud.GOLD, "Open the builder")
+			prompt.offer(key, "Auto-Turret  T%d" % int(base.bay_of(bay)["tier"]), LootHud.GOLD, "Upgrade it" if base.live_turrets().has(bay) else "No power for it. Each generator tier runs one turret")
 			if pressed and base.can_build():
-				builder.show_builder(base)
+				builder.show_builder(base, bay)
 		_:
 			prompt.offer(key, kind.capitalize())
 
@@ -1029,30 +1114,19 @@ func empty_rig() -> void:
 
 
 func _tick_turrets() -> void:
-	if not powered() or not works("turret") or _world == null:
+	if _world == null or not bool(permissions_for(_who, _clan_of_player())["turret"]):
 		return
-	if not bool(permissions_for(_who, _clan_of_player())["turret"]):
-		return
-	var nest := _turret_at()
-	if nest == Vector3.INF:
-		return
-	var reach := turret_range()
-	var damage := turret_damage()
 	var zombies: Variant = _world.get("_zombies")
-	if not (zombies is Dictionary):
+	if zombies is not Dictionary:
 		return
-	var best: Node3D = null
-	var best_d := reach
-	for id: Variant in zombies:
-		var z: Node3D = zombies[id]
-		if z == null or not is_instance_valid(z):
-			continue
-		if z.get("dead") and z.dead:
-			continue
-		var d := _zone.to_local(z.global_position).distance_to(nest)
-		if d < best_d:
-			best_d = d
-			best = z
+	for bay in live_turrets():
+		_fire_turret(bay, zombies)
+
+
+func _fire_turret(bay: int, zombies: Dictionary) -> void:
+	var tier := int(bay_of(bay)["tier"])
+	var damage := Catalog.tier_stat("turret", "damage", tier) * SkillTrees.modifier("turret_damage_mult")
+	var best := _nearest(zombies, bay_spot(bay), Catalog.tier_stat("turret", "range", tier) * SkillTrees.modifier("turret_range_mult"))
 	if best == null or not best.has_method("take_hit"):
 		return
 	if watch.is_attacker(best.arena_id):

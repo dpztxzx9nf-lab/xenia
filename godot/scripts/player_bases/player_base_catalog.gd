@@ -1,11 +1,21 @@
 extends RefCounted
 ## Station kinds, bay pads, costs and tier stats for a drop-anywhere player compound.
-## Layout is a ring of bays around the Base Core, not a voxel grid.
+## Layout is a yard around the Base Core with bays along the walls and a lot in each corner, not a
+## voxel grid.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const Ground := preload("res://scripts/player_bases/player_base_ground.gd")
 
-const BAYS := 8
-const BAY_RADIUS := 7.6
+const RING := 8  # Bays along the walls, 0 to 7, for workshops.
+const BAYS := 12  # With the four corner lots, 8 to 11, for buildings that need more ground.
+## Where the bays stand: with their backs along the walls, so the middle stays open as a yard. In the
+## order they always had round the core, beginning at the gate, so a base from before keeps its own.
+const SPOTS: Array[Vector2] = [
+	Vector2(5.2, 10.6), Vector2(10.6, 2.9), Vector2(10.6, -2.9), Vector2(5.2, -10.6),
+	Vector2(0, -10.6), Vector2(-5.2, -10.6), Vector2(-10.6, -2.9), Vector2(-10.6, 2.9),
+]
+const LOT := 10.4  # Each way from the core to the middle of a corner lot.
+const LOT_SIZE := 4.9
 const CORE_REACH := 2.4
 const STATION_REACH := 2.2
 const REACH_UP := 2.5  # The pads stand higher or lower than the core on a slope.
@@ -13,28 +23,42 @@ const GATE_REACH := 2.6
 const COMPOUND := 14.0
 const MIN_GAP := 42.0
 const BUNK := Vector3(2.4, 0.0, 2.4)
+const PAD_UP := 0.12
+const BED_SIDE := Vector3(-1.1, 0.0, -0.75)  # Beside the bed, from the middle of a home.
 const BUNK_SIDE := Vector3(2.4, 0.1, 3.7)  # Where somebody stands who wakes up in it.
 ## What the rig holds before it stops, in minutes of running.
 const RIG_MINUTES := 15.0
 const SEA_CLEAR := 0.65
 const SLOPE_MAX := 1.35
 
-const KINDS: Array[String] = ["walls", "generator", "turret", "gunsmith", "vault", "garage"]
+const KINDS: Array[String] = ["walls", "home", "generator", "vault", "gunsmith", "armory", "garage", "turret", "tower"]
 
 const SPECS := {
 	"walls": {
 		"short": "Wall",
 		"title": "PERIMETER WALLS & GATE",
 		"blurb": "Locking gate and a solid ring. It takes the beating when infected attack. Tier up for thicker plate.",
+		"next": ["Ribbed steel sheets on concrete", "Bolted plate", "Heavy plate with bars and spikes"],
 		"bay": false,
 		"cash": [80, 140, 220],
 		"scrap": [18, 28, 42],
 		"hp": [180.0, 320.0, 520.0],  # Of every section on its own.
 	},
+	"home": {
+		"short": "Home",
+		"title": "HOME",
+		"blurb": "A house to walk into. Wake up in your own bed, and rest in it to heal.",
+		"next": ["A cabin with a bed and a desk to run the base from", "Adds a kitchen that cooks hot meals", "Adds an armor stand and a roof terrace to fight from"],
+		"bay": true,
+		"lot": true,
+		"cash": [150, 420, 900],
+		"scrap": [30, 60, 110],
+	},
 	"generator": {
 		"short": "Generator",
 		"title": "POWER GENERATOR / TYCOON RIG",
 		"blurb": "Powers turrets and lights, and fills with cash and scrap while you play. Infected hear it running, so shut it down to stay hidden.",
+		"next": ["Runs the lights and one turret", "Earns more and runs two turrets", "Earns the most and runs three turrets"],
 		"bay": true,
 		"cash": [120, 200, 320],
 		"scrap": [30, 44, 64],
@@ -44,8 +68,10 @@ const SPECS := {
 	"turret": {
 		"short": "Turret",
 		"title": "AUTO-TURRET NEST",
-		"blurb": "Tracks approaching infected and hostiles while the rig has power.",
+		"blurb": "Shoots infected that come near. Each tier of the generator runs one turret.",
+		"next": ["A gun on a mast over the roofs", "Twin barrels that reach further", "Armored, with the longest reach"],
 		"bay": true,
+		"most": 3,
 		"cash": [150, 240, 360],
 		"scrap": [24, 38, 56],
 		"damage": [1.4, 2.2, 3.4],
@@ -56,6 +82,7 @@ const SPECS := {
 		"short": "Gunsmith Bay",
 		"title": "GUNSMITH BAY",
 		"blurb": "A physical bench at the compound for the gun in hand.",
+		"next": ["A bench for the gun in your hand", "A closed workshop with a press", "The full workshop"],
 		"bay": true,
 		"cash": [100, 170, 260],
 		"scrap": [20, 32, 48],
@@ -64,6 +91,7 @@ const SPECS := {
 		"short": "Vault",
 		"title": "STORAGE VAULT",
 		"blurb": "Persistent stash for cash and scrap.",
+		"next": ["A safe under a roof", "A bigger safe behind concrete", "The biggest safe in its own bunker"],
 		"bay": true,
 		"cash": [90, 150, 230],
 		"scrap": [22, 34, 50],
@@ -73,11 +101,35 @@ const SPECS := {
 		"short": "Garage",
 		"title": "VEHICLE GARAGE PAD",
 		"blurb": "Repair and refuel a vehicle parked on the pad.",
+		"next": ["A pad with fuel and tools", "Walls and faster repairs", "A full garage, fastest repairs"],
 		"bay": true,
 		"cash": [110, 180, 280],
 		"scrap": [28, 40, 60],
 		"mend": [18.0, 28.0, 42.0],
 		"fuel": [22.0, 34.0, 50.0],
+	},
+	"armory": {
+		"short": "Ammo Bench",
+		"title": "AMMO BENCH",
+		"blurb": "Presses scrap into rounds for the gun in your hand.",
+		"next": ["Two magazines at a time", "Three magazines at a time", "Four magazines at a time"],
+		"bay": true,
+		"cash": [110, 180, 280],
+		"scrap": [22, 34, 52],
+		"mags": [2, 3, 4],
+		"press": [10, 13, 16],  # Scrap for that many magazines.
+	},
+	"tower": {
+		"short": "Watchtower",
+		"title": "WATCHTOWER",
+		"blurb": "Climb it and shoot over the wall.",
+		"next": ["An open deck with a rail", "Higher, with a roof and a searchlight that follows infected", "The highest, with armor plate all round"],
+		"bay": true,
+		"lot": true,
+		"most": 3,
+		"cash": [120, 220, 360],
+		"scrap": [30, 46, 70],
+		"deck": [3.4, 4.3, 5.2],  # Metres over its footing.
 	},
 }
 
@@ -101,17 +153,67 @@ const ACCENT: Array[Color] = [
 
 
 static func bay_offset(i: int) -> Vector3:
-	var a := float(i) / float(BAYS) * TAU
-	return Vector3(sin(a) * BAY_RADIUS, 0.0, cos(a) * BAY_RADIUS)
+	if i >= RING:
+		return Vector3(LOT if i % 2 else -LOT, 0.0, -LOT if i < RING + 2 else LOT)
+	return Vector3(SPOTS[i].x, 0.0, SPOTS[i].y)
 
 
-## Everything on a pad looks at the core, but for the guns, which look out.
+## Everything looks into the yard, square to the wall behind it, but for the guns, which look out.
 static func bay_turn(i: int) -> float:
-	return float(i) / float(BAYS) * TAU + PI
+	if i >= RING:
+		return 0.0 if i < RING + 2 else PI
+	if absf(SPOTS[i].x) > absf(SPOTS[i].y):
+		return -signf(SPOTS[i].x) * PI * 0.5
+	return PI if SPOTS[i].y > 0.0 else 0.0
 
 
-## Where somebody stands who wakes up in the bunk of a base at `at`.
-static func bunk_stand(at: Vector3, yaw: float) -> Vector3:
+## Which stations a bay has room for.
+static func fits(kind: String, i: int) -> bool:
+	return i >= 0 and i < BAYS and bool(spec(kind).get("bay", false)) and (i >= RING) == bool(spec(kind).get("lot", false))
+
+
+## How many of a kind one base may have.
+static func most_of(kind: String) -> int:
+	return int(spec(kind).get("most", 1))
+
+
+## Half of the ground that a station covers, for telling who stands in the way of it.
+static func footprint(kind: String) -> Vector2:
+	match kind:
+		"home":
+			return Vector2.ONE * LOT_SIZE * 0.5
+		"tower":
+			return Vector2(1.8, 1.8)
+		"garage":
+			return Vector2(2.4, 2.8)
+		"turret":
+			return Vector2(1.3, 1.3)
+	return Vector2(1.8, 1.8)
+
+
+## Where the ground carries a pad: what a bay is measured by.
+static func pad_half(kind: String, i: int) -> Vector2:
+	if kind == "garage":
+		return Vector2(2.2, 2.6)
+	return Vector2.ONE * (LOT_SIZE * 0.5 if i >= RING else 1.6)
+
+
+## The bay that has the home, or -1. `bays` is as it is saved and told: "0" -> {kind, tier}.
+static func home_of(bays: Dictionary) -> int:
+	for i in range(RING, BAYS):
+		if String((bays.get(str(i), {}) as Dictionary).get("kind", "")) == "home":
+			return i
+	return -1
+
+
+## Where somebody stands who wakes up in the base at `at`: beside the bed in its home, or else
+## beside the cot in the yard.
+static func bunk_stand(at: Vector3, yaw: float, bays := {}) -> Vector3:
+	var home := home_of(bays)
+	if home >= 0:
+		var inside := bay_offset(home) + BED_SIDE.rotated(Vector3.UP, bay_turn(home))
+		inside.y = Ground.new(Places.field(), at, yaw).span(bay_offset(home), pad_half("home", home), bay_turn(home)).y + PAD_UP + 0.1
+		return at + inside.rotated(Vector3.UP, yaw)
 	var spot := at + BUNK_SIDE.rotated(Vector3.UP, yaw)
 	spot.y = Places.height_at(spot.x, spot.z) + BUNK_SIDE.y
 	return spot
@@ -152,7 +254,7 @@ static func tier_stat(kind: String, key: String, tier: int, fallback: float = 0.
 
 
 # The parts of a base that can be broken. "w0" to "w27" are the sections of the wall, as
-# raise_walls counts them, and "b0" to "b7" what stands in the bays.
+# raise_walls counts them, and "b0" to "b11" what stands in the bays.
 
 static func is_part(told: Variant) -> bool:
 	if told is not String or (told as String).length() < 2 or not (told as String).substr(1).is_valid_int():

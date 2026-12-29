@@ -43,6 +43,7 @@ const DROP_IDLE := 3.4  # A drop with no input stays a settle, not a catapult.
 const DROP_MOVE := 6.4  # Holding a direction carries a run off the cable.
 const DROP_SPRINT := 7.8
 const LOOK_EVERY := 0.08
+const CLIMB := 1.5  # Metres up from where the hook is worth pointing out.
 const STEEL := Color("8b97a3")
 const DARK := Color("343b45")
 const INK := Color("FFF4D6")
@@ -703,7 +704,7 @@ func _refresh_hud() -> void:
 	GearPills.present(_pill, 1, _layer.visible and (phase != Phase.IDLE or wait > 0.0))
 	if not _layer.visible:
 		return
-	var aimed: bool = phase == Phase.IDLE and not target.is_empty() and not player.is_aiming()
+	var aimed: bool = phase == Phase.IDLE and not target.is_empty() and not player.is_aiming() and _worth_a_ride()
 	var now := "%s %s" % [status(), "%d" % roundi(target["gap"]) if aimed else ""]
 	if now == _drawn:
 		return
@@ -733,14 +734,16 @@ func _draw_pill() -> void:
 	_pill.draw_rect(Rect2(bar.position, Vector2(bar.size.x * (1.0 - wait / RECHARGE), bar.size.y)), GOLD if lit else MUTED)
 
 
-## Two small claws around the reticle and the distance, only while the hook would hold.
+## It leads up somewhere. A wall at eye level is no news, and the crosshair stays clean.
+func _worth_a_ride() -> bool:
+	var feet: Vector3 = target["at"] + target["goal"]
+	return (feet - player.global_position).dot(player.up_direction) > CLIMB
+
+
+## The key and the distance beside the crosshair, only while the hook would hold.
 func _draw_mark() -> void:
 	if target.is_empty():
 		return
-	for side: float in [-1.0, 1.0]:
-		var claw := PackedVector2Array([Vector2(side * 25, -9), Vector2(side * 31, 0), Vector2(side * 25, 9)])
-		_mark.draw_polyline(claw, Color(0.03, 0.04, 0.06, 0.7), 4.0, true)
-		_mark.draw_polyline(claw, Color(GOLD, 0.9), 2.0, true)
 	var font := _mark.get_theme_default_font()
 	var text := "%s  %d m" % [key_name(), roundi(target["gap"])]
 	_mark.draw_string_outline(font, Vector2(38, 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color("16141A"))

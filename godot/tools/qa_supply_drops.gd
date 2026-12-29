@@ -31,6 +31,7 @@ func _ready() -> void:
 	_check_glow_rules()
 	await _check_drop()
 	await _check_flare()
+	_check_clock()
 	await _check_cleanup()
 	await _check_convoy()
 	print("DONE fails=", fails)
@@ -187,6 +188,18 @@ func _check_flare() -> void:
 	ok("opening the flare stash pays Cash", events.flare.stash_open and p.trading.cash > cash_was, [cash_was, p.trading.cash])
 	events.force_flare(site + Vector3(22, 0, 8), true)
 	ok("a distress flare can mark a zombie cluster", events.flare.kind == "cluster" and events.flare.guard_count() >= 3, events.flare.guard_count())
+
+
+## Friends who are out together see the same one, however long each has been here.
+func _check_clock() -> void:
+	events.fast = false
+	ok("the clock everybody shares says which drop it is", events._slot(3, 240.0, 40.0) == events._slot(8, 240.0, 40.0), events._slot(3, 240.0, 40.0))
+	events._seen_slot.clear()
+	var first: bool = events._due(&"drop", 999.0, 1.0e9, events._world_seconds() - 5.0)
+	ok("one that is due comes, and only once", first and not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 5.0))
+	events._seen_slot.clear()
+	ok("whoever comes in late waits for the next", not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 100.0))
+	events.fast = true
 
 
 func _check_cleanup() -> void:

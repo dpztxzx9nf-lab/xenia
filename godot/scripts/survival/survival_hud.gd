@@ -29,6 +29,7 @@ func setup(owner: Node) -> void:
 	kit = owner
 	name = "SurvivalHud"
 	layer = 8
+	add_to_group("survival_hud")
 
 
 func _ready() -> void:
@@ -77,13 +78,14 @@ func _ready() -> void:
 	_hint = Label.new()
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint.offset_left = -320.0
-	_hint.offset_right = 320.0
-	_hint.offset_top = -52.0
-	_hint.offset_bottom = -28.0
+	_hint.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_hint.offset_top = -46.0
+	_hint.offset_bottom = -20.0
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.add_theme_font_size_override("font_size", 13)
-	_hint.add_theme_color_override("font_color", Color("D7E4C8"))
+	_hint.add_theme_font_size_override("font_size", 14)
+	_hint.add_theme_color_override("font_color", UiKit.INK)
+	_hint.add_theme_stylebox_override("normal", Glass.pane(Glass.PANE, 13, Vector2(12, 3)))
+	_hint.visible = false
 	add_child(_hint)
 	Settings.changed.connect(_fit)
 	_fit()
@@ -109,7 +111,11 @@ func _process(delta: float) -> void:
 	_paint_badges()
 	_paint_wrap()
 	_paint_edge(delta)
-	_hint.text = kit.hint_words()
+	var words: String = kit.hint_words()
+	if words != _hint.text:
+		_hint.text = words
+		_hint.visible = words != ""
+		_hint.reset_size()
 
 
 func _at_the_wheel() -> bool:
@@ -128,6 +134,15 @@ func badge_count() -> int:
 		if pill.visible:
 			n += 1
 	return n
+
+
+## Where its row of pills begins on the screen, halfway up, or INF without any.
+func row_start() -> Vector2:
+	for pill in _pills:
+		if pill.visible:
+			var box := pill.get_global_rect()
+			return Vector2(box.position.x, box.get_center().y)
+	return Vector2.INF
 
 
 func wrap_visible() -> bool:

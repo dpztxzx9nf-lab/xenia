@@ -340,7 +340,8 @@ func _check_wolves() -> void:
 func _check_crows() -> void:
 	quiet()
 	w._loose = true
-	await stand_at(Places.stand([&"main_street", 230.0, 6.0]), Vector3.ZERO)
+	w._perches.clear()  # Earlier parts of this check looked here already.
+	await stand_at(Places.stand([&"main_street", 100.0, 500.0]), Vector3.ZERO)
 	live(10.0)
 	var tops := 0
 	for flock in w.flocks:

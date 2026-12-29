@@ -328,6 +328,10 @@ func dog_foes() -> Array[Node3D]:
 	return found
 
 
+func under_ground(spot: Vector3) -> bool:
+	return spot.y < Places.height_at(spot.x, spot.z) - 2.0
+
+
 ## Ground behind the player where a dog could come from, the best first.
 func places_behind() -> Array[Vector3]:
 	var found: Array[Vector3] = []
@@ -702,13 +706,17 @@ func _target() -> Array:
 	for dog: Variant in strays:
 		if is_instance_valid(dog) and not dog.is_queued_for_deletion():
 			_weigh(look, [&"stray", dog])
-	for dog in pack:
-		if is_instance_valid(dog) and not dog.downed:
-			_weigh(look, [&"dog", dog])
 	if fire_words() != "":
 		var fire := fire_near(here, REACH + 1.0)
 		if fire.is_finite():
 			look.area([&"fire", null], Transform3D(global_basis, to_global(fire)), AABB(Vector3(-0.6, -0.1, -0.6), Vector3(1.2, 1.0, 1.2)))
+	# They are at their person's knee all day, so a tap meant for something else must not send one off.
+	# Whatever has a use right behind one goes first.
+	look.exact = true
+	look.later = Aim.REACH
+	for dog in pack:
+		if is_instance_valid(dog) and not dog.downed:
+			_weigh(look, [&"dog", dog])
 	var found: Variant = look.take()
 	return found if found else []
 
@@ -824,8 +832,14 @@ func revive_dog(dog: Dog = companion) -> bool:
 
 
 func _on_warned(at: Vector3, _gap: float, what: String, dog: Dog) -> void:
-	if dog.position.distance_to(here) < 60.0:
+	if dog.position.distance_to(here) < 60.0 and not _plain_to_see(at):
 		cue.point_at(at, "%s  ·  %s" % [dog.dog_name.to_upper(), what], Cue.AMBER)
+
+
+## Close, in front of the player and with nothing in between. Nobody needs a dog to point that out.
+func _plain_to_see(at: Vector3) -> bool:
+	var out := (at - here) * Vector3(1, 0, 1)
+	return out.length() < 25.0 and out.normalized().dot(player_view()) > 0.8 and clear_between(here, at)
 
 
 func show_downed(dog: Dog) -> void:

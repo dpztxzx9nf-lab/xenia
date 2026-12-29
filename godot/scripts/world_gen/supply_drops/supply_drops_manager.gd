@@ -13,6 +13,7 @@ const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
 const Flare := preload("res://scripts/world_gen/supply_drops/horizon_flare.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -26,6 +27,7 @@ const FIRST_CONVOY := 120.0
 const CONVOY_EVERY := 280.0
 const FIRST_FLARE := 55.0
 const FLARE_EVERY := 150.0
+const FRESH := 60.0  # Seconds. Whoever comes in later than this waits for the next.
 const DROP_LINGER := 42.0
 const DROP_LIFE := 170.0
 const CONVOY_LIFE := 210.0
@@ -41,11 +43,6 @@ const INK := Color("FFF4D6")
 const ORANGE := Color("FF8A2A")
 const GOLD := Color("F7B317")
 const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
-const SKIN_LABEL := {
-	"ember_pulse": "Ember Pulse",
-	"cobalt_arc": "Cobalt Arc",
-	"verdant_volt": "Verdant Volt",
-}
 
 const DROP_SITES: Array[StringName] = [
 	&"main_street", &"camp", &"timber_lodge", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city", &"maple_heights", &"millbrook", &"cinder_ridge", &"silver_gulch", &"gull_cove",
@@ -74,6 +71,7 @@ var radio_line := ""
 var _drop_wait := FIRST_DROP
 var _convoy_wait := FIRST_CONVOY
 var _flare_wait := FIRST_FLARE
+var _seen_slot: Dictionary[StringName, int] = {}
 var _drop_n := 0
 var _convoy_n := 0
 var _flare_n := 0
@@ -145,11 +143,11 @@ func _process(delta: float) -> void:
 	_drop_wait -= delta
 	_convoy_wait -= delta
 	_flare_wait -= delta
-	if drop and drop.phase == Drop.Phase.IDLE and _drop_wait <= 0.0:
+	if drop and drop.phase == Drop.Phase.IDLE and _due(&"drop", _drop_wait, DROP_EVERY, FIRST_DROP):
 		force_drop()
-	if convoy and not convoy.live and _convoy_wait <= 0.0:
+	if convoy and not convoy.live and _due(&"convoy", _convoy_wait, CONVOY_EVERY, FIRST_CONVOY):
 		force_convoy()
-	if flare and not flare.live and _flare_wait <= 0.0:
+	if flare and not flare.live and _due(&"flare", _flare_wait, FLARE_EVERY, FIRST_FLARE):
 		force_flare()
 	_tick_banner(delta)
 	_paint_maps()
@@ -198,7 +196,7 @@ func _maybe_pay_drop() -> void:
 
 
 func force_drop(at := Vector3.INF) -> void:
-	var site := at if at.is_finite() else _drop_site(_slot(_drop_n, DROP_EVERY))
+	var site := at if at.is_finite() else _drop_site(_slot(_drop_n, DROP_EVERY, FIRST_DROP))
 	_drop_n += 1
 	_drop_wait = 8.0 if fast else DROP_EVERY * Weekly.event_wait_scale()
 	drop.fly_seconds = 1.2 if fast else 7.5
@@ -218,8 +216,9 @@ func force_drop(at := Vector3.INF) -> void:
 
 
 func force_convoy(at := Vector3.INF, facing := INF) -> void:
-	var site := at if at.is_finite() else _convoy_site(_slot(_convoy_n, CONVOY_EVERY))
-	var yaw := facing if is_finite(facing) else _convoy_yaw(_convoy_n)
+	var which := _slot(_convoy_n, CONVOY_EVERY, FIRST_CONVOY)
+	var site := at if at.is_finite() else _convoy_site(which)
+	var yaw := facing if is_finite(facing) else _convoy_yaw(which)
 	_convoy_n += 1
 	_convoy_wait = 10.0 if fast else CONVOY_EVERY * Weekly.event_wait_scale()
 	convoy.setup(zone, site, yaw)
@@ -232,8 +231,9 @@ func force_convoy(at := Vector3.INF, facing := INF) -> void:
 
 
 func force_flare(at := Vector3.INF, pack := false) -> void:
-	var site := at if at.is_finite() else _flare_site(_slot(_flare_n, FLARE_EVERY))
-	var cluster := pack or (_flare_n % 2 == 1)
+	var which := _slot(_flare_n, FLARE_EVERY, FIRST_FLARE)
+	var site := at if at.is_finite() else _flare_site(which)
+	var cluster := pack or not at.is_finite() and which % 2 == 1
 	_flare_n += 1
 	_flare_wait = 9.0 if fast else FLARE_EVERY * Weekly.event_wait_scale()
 	flare.setup(zone, site)
@@ -378,15 +378,8 @@ func _pay_drop() -> void:
 	_grant_gun(gun, tier)
 	var skin := _grant_drop_skin()
 	last_reward["drop"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier, "skin": skin}
-	if hud:
-		var line := "+$%d   +%d Scrap   %s" % [cash, scrap, Rarity.tier_name(tier)]
-		if skin != "":
-			line += "   %s" % String(SKIN_LABEL.get(skin, skin))
-		hud.toast(line, ORANGE)
 	_play_chime()
-	_announce("SUPPLY DROP OPENED", "+$%d  +%d Scrap  high-tier kit" % [cash, scrap])
-	if skin != "":
-		_announce("WEAPON SKIN UNLOCKED", String(SKIN_LABEL.get(skin, skin)))
+	_announce("SUPPLY DROP OPENED", _gun_words(gun, tier))
 
 
 func _pay_flare() -> void:
@@ -397,8 +390,6 @@ func _pay_flare() -> void:
 	_grant_scrap(scrap)
 	_grant_kit(bonus)
 	last_reward["flare"] = {"cash": cash, "scrap": scrap}
-	if hud:
-		hud.toast("+$%d   +%d Scrap   flare stash" % [cash, scrap], GOLD)
 	_announce("DISTRESS STASH OPEN", "+$%d  +%d Scrap" % [cash, scrap])
 
 
@@ -411,8 +402,6 @@ func _pay_search(which: String) -> void:
 	if player and player.has_method("add_ammo"):
 		player.add_ammo()
 	last_reward[which] = {"cash": cash, "scrap": scrap}
-	if hud:
-		hud.toast("+$%d   +%d Scrap" % [cash, scrap], GOLD)
 
 
 func _pay_cargo() -> void:
@@ -429,9 +418,7 @@ func _pay_cargo() -> void:
 	var tier := Rarity.roll("supply_drop", dice, bonus > 1.0)
 	_grant_gun(gun, tier)
 	last_reward["cargo"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier}
-	if hud:
-		hud.toast("+$%d   +%d Scrap   cargo haul" % [cash, scrap], ORANGE)
-	_announce("CONVOY CARGO OPEN", "+$%d  +%d Scrap  weapon haul" % [cash, scrap])
+	_announce("CONVOY CARGO OPEN", _gun_words(gun, tier))
 
 
 func _grant_kit(bonus: float) -> void:
@@ -445,9 +432,16 @@ func _grant_kit(bonus: float) -> void:
 		player.add_armor(20.0 * bonus)
 
 
+## Money and scrap say so themselves, and a new skin does too. What is left to tell is the gun.
 func _grant_gun(gun: String, tier: int) -> void:
 	if player and player.has_method("take_weapon"):
 		player.take_weapon(gun, tier)
+	if hud:
+		hud.toast(_gun_words(gun, tier), Rarity.color_of(tier))
+
+
+static func _gun_words(gun: String, tier: int) -> String:
+	return "%s %s" % [Rarity.tier_name(tier).capitalize(), Glass.title(gun)]
 
 
 func _grant_drop_skin() -> String:
@@ -484,10 +478,22 @@ func _grant_scrap(amount: int) -> void:
 	last_reward["scrap"] = int(last_reward.get("scrap", 0)) + amount
 
 
-func _slot(fallback: int, every: float) -> int:
+## Each of these belongs to its owner's game, but they come by the clock that everybody here shares.
+## So friends who are out together see the same crate fall in the same place.
+func _due(what: StringName, wait: float, every: float, first: float) -> bool:
+	if fast:
+		return wait <= 0.0
+	var which := _slot(0, every, first)
+	if _seen_slot.get(what, -1) == which:
+		return false
+	_seen_slot[what] = which
+	return _world_seconds() - first - which * every * Weekly.event_wait_scale() < FRESH
+
+
+func _slot(fallback: int, every: float, first: float) -> int:
 	if fast:
 		return fallback
-	return int(floor(_world_seconds() / maxf(every, 1.0)))
+	return int(floor((_world_seconds() - first) / maxf(every * Weekly.event_wait_scale(), 1.0)))
 
 
 func _world_seconds() -> float:

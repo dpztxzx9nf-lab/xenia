@@ -160,6 +160,7 @@ func _check_bay() -> void:
 	p.player.take_weapon("mpx", Rarity.Tier.COMMON)
 	put(bases.core_at() + bases.Catalog.bay_offset(0).rotated(Vector3.UP, bases._yaw) + Vector3.UP * 0.1)
 	await ticks(20)
+	await Facing.about(p, "$120")
 	var cash: int = purse.cash
 	ok("it says what it can do for the gun in hand", "Uncommon" in bases.prompt.detail and "$120" in bases.prompt.detail, bases.prompt.detail)
 	await hold_key(1.2)

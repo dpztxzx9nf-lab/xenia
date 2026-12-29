@@ -26,6 +26,7 @@ const BoardUi := preload("res://scripts/matches/pit_board_ui.gd")
 const Phase := Games.Phase
 const Game := Games.Game
 
+const TROUBLE := 14.0  # Metres to somebody infected and awake.
 const REACH := 2.8
 const PATIENCE := 2.5  # Seconds. A world from before this never answers.
 const HITS_EVERY := 0.05
@@ -768,7 +769,10 @@ func _speak_ask(free: bool, key: String, pressed: bool) -> void:
 	var here := zone.to_local(player.global_position)
 	var look := Aim.new(player)
 	look.area(0, zone.global_transform.translated_local(Site.middle() + Site.BOARD), AABB(Vector3(-Site.BOARD_SIZE.x * 0.5, -Site.BOARD_SIZE.y * 0.5, -0.25), Vector3(Site.BOARD_SIZE.x, Site.BOARD_SIZE.y, 0.5)))
-	if not host._carrying() and not Site.inside(here):  # In The Pit the board is what fights start at.
+	if not host._carrying() and not Site.inside(here) and _quiet():  # In The Pit the board is what fights start at.
+		# Whoever stands before a crate is not in the way of it.
+		look.exact = true
+		look.later = Aim.REACH
 		for id: int in host.remotes:
 			var friend: Node3D = host.remotes[id]
 			if friend.got_state and not friend.is_down() and friend.match_health < 0.0:
@@ -785,6 +789,14 @@ func _speak_ask(free: bool, key: String, pressed: bool) -> void:
 	asks.offer(key, "Challenge %s" % title_of(other), Hud.GOLD, _against(uid_of(other)))
 	if pressed:
 		_challenge(other)
+
+
+## Nobody means to challenge the friend beside them while infected are at both their throats.
+func _quiet() -> bool:
+	for zombie: Variant in host._zombies.values():
+		if is_instance_valid(zombie) and not zombie.dead and not zombie.asleep and zombie.global_position.distance_to(player.global_position) < TROUBLE:
+			return false
+	return true
 
 
 func _open_board() -> void:

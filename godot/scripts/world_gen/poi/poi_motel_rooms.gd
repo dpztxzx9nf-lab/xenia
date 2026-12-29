@@ -53,7 +53,7 @@ static func room(b: PoiBuilder, k: int, holes: Array, back: Array, tint: Color) 
 	b.pop()
 	Shop._end(b)
 	Shop.pendant(b, -0.75, 1.5, 2.25, TOP, warm)
-	b.lamp(Vector3(-0.6, 2.35, 1.2), 5.5, 0.85, P.WARM, 0.7)
+	b.lamp(Vector3(-0.6, 2.35, 1.2), 5.5, 0.85, P.WARM, 0.7, 18.0)
 
 
 static func _carpet(b: PoiBuilder, warm: Color, second: Color) -> void:

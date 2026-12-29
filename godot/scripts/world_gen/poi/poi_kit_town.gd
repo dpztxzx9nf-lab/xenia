@@ -561,7 +561,7 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 		b.pop()
 	PoiMotelRooms.dress(b, rooms, each, storey, deep * 0.5, accent, other)
 	for x: float in [-wide * 0.25, wide * 0.25]:
-		b.lamp(Vector3(x, 2.7, deep * 0.5 + 1.0), 7.0, 0.7)
+		b.lamp(Vector3(x, 2.7, deep * 0.5 + 1.0), 7.0, 0.7, P.WARM, 0.25, 30.0)
 	var edge := deep * 0.5 + 1.9
 	b.block(Vector3(0, storey - 0.1, deep * 0.5 + 0.95), Vector3(wide, 0.2, 1.9), P.CONCRETE)
 	b.box(Vector3(0, storey - 0.1, edge + 0.02), Vector3(wide + 0.04, 0.34, 0.08), accent)

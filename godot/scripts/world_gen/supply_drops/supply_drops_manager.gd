@@ -3,8 +3,9 @@ extends Node3D
 ## for the open world.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
-## Dedicated and peer games share the atmosphere clock, so the same slot lands in the
-## same clearing. Each player's game draws the crate and keeps that player's salvage.
+## In a shared world there is one of each for everybody, with one lot of guards: whoever runs the
+## zombies says what is out there and what of it is open, see drop_rules.gd. Each player's game draws
+## it and gives that player what they get out of it, if they were near when it was opened.
 
 const Aim := preload("res://scripts/aim_use.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
@@ -12,6 +13,11 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Convoy := preload("res://scripts/world_gen/supply_drops/convoy_ambush.gd")
 const Flare := preload("res://scripts/world_gen/supply_drops/horizon_flare.gd")
+const Rules := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
+const Display := preload("res://scripts/weapon_display.gd")
+const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
+const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -21,16 +27,11 @@ const Events := preload("res://scripts/world_gen/public_world_events.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
-const FIRST_DROP := 80.0
-const DROP_EVERY := 220.0
-const FIRST_CONVOY := 120.0
-const CONVOY_EVERY := 280.0
-const FIRST_FLARE := 55.0
-const FLARE_EVERY := 150.0
-const FRESH := 60.0  # Seconds. Whoever comes in later than this waits for the next.
-const DROP_LINGER := 42.0
-const DROP_LIFE := 170.0
-const CONVOY_LIFE := 210.0
+const Kind := Schedule.Kind
+const PARTS := {&"drop": [Kind.DROP, 0], &"truck": [Kind.CONVOY, 0], &"wreck": [Kind.CONVOY, 1], &"cargo": [Kind.CONVOY, 2], &"stash": [Kind.FLARE, 0]}
+const SHARE := 30.0  # Metres. Who is this near when a part is opened gets what is in it.
+const PATIENCE := 4.0  # Seconds. A world from before this never answers.
+const ASK_EVERY := 1.0
 const DROP_CASH := 180
 const DROP_SCRAP := 45
 const SEARCH_CASH := 40
@@ -44,15 +45,6 @@ const ORANGE := Color("FF8A2A")
 const GOLD := Color("F7B317")
 const DROP_SKINS: Array[String] = ["ember_pulse", "cobalt_arc", "verdant_volt"]
 
-const DROP_SITES: Array[StringName] = [
-	&"main_street", &"camp", &"timber_lodge", &"desert_rose_motel", &"airfield", &"kelp_bay_port", &"kelp_bay_city", &"maple_heights", &"millbrook", &"cinder_ridge", &"silver_gulch", &"gull_cove",
-]
-const HIGHWAYS: Array[StringName] = [
-	&"valley_highway", &"scrubland_highway", &"bay_highway", &"coast_highway", &"red_mesa_highway",
-]
-const FLARE_SITES: Array[StringName] = [
-	&"camp", &"timber_lodge", &"fire_lookout", &"desert_rose_motel", &"airfield", &"lighthouse",
-]
 
 var host: Node
 var zone: Node3D
@@ -68,17 +60,28 @@ var last_reward: Dictionary = {}
 var announced := ""
 var radio_line := ""
 
-var _drop_wait := FIRST_DROP
-var _convoy_wait := FIRST_CONVOY
-var _flare_wait := FIRST_FLARE
-var _seen_slot: Dictionary[StringName, int] = {}
+var rules := Rules.new()
+
+var _drop_wait := 0.0
+var _convoy_wait := 0.0
+var _flare_wait := 0.0
+var _seen_slot: Dictionary[int, int] = {}
+var _heard: Array = []  # What there is in the shared world, as Rules.pack() tells it, and when that was.
+var _heard_at := 0.0
+var _shown: Array[Array] = [[-1, 0], [-1, 0], [-1, 0]]  # Of each kind: which one is up here, and what of it is open.
+var _knows := false
+var _hush := PATIENCE
+var _me := 0
+var _teller := 0
+var _ask_wait := 0.0
+var _guns: Dictionary[StringName, Dictionary] = {}  # What lies in the open: {node, gun, tier}.
 var _drop_n := 0
 var _convoy_n := 0
 var _flare_n := 0
-var _drop_linger := 0.0
+var _drop_linger := -1.0  # Seconds left once it is open.
 var _drop_life := 0.0
 var _convoy_life := 0.0
-var _convoy_whole := 0.0
+var _convoy_spent := false
 var _offer := ""
 var _layer: CanvasLayer
 var _banner: Control
@@ -103,9 +106,7 @@ func setup(owner_play: Node, world: Node3D, who: Node3D, crates: Node, trade: No
 	loot = crates
 	trading = trade
 	dice.randomize()
-	_drop_wait = FIRST_DROP * Weekly.event_wait_scale()
-	_convoy_wait = FIRST_CONVOY * Weekly.event_wait_scale()
-	_flare_wait = FIRST_FLARE * Weekly.event_wait_scale()
+	rules.setup(owner_play, world, _world_seconds)
 
 
 func _ready() -> void:
@@ -118,7 +119,7 @@ func _ready() -> void:
 	drop.setup(zone, Places.field_site(&"main_street"))
 	add_child(drop)
 	convoy = Convoy.new()
-	convoy.setup(zone, _convoy_site(0), 0.0)
+	convoy.setup(zone, Schedule.convoy_site(0), 0.0)
 	add_child(convoy)
 	flare = Flare.new()
 	flare.setup(zone, Places.field_site(&"camp"))
@@ -134,6 +135,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if drop:
 		drop.tick(delta)
+		_ask_for_drop(delta)
 		_maybe_pay_drop()
 		_tick_drop_life(delta)
 	if convoy:
@@ -144,12 +146,14 @@ func _process(delta: float) -> void:
 	_drop_wait -= delta
 	_convoy_wait -= delta
 	_flare_wait -= delta
-	if drop and drop.phase == Drop.Phase.IDLE and _due(&"drop", _drop_wait, DROP_EVERY, FIRST_DROP):
-		force_drop()
-	if convoy and not convoy.live and _due(&"convoy", _convoy_wait, CONVOY_EVERY, FIRST_CONVOY):
-		force_convoy()
-	if flare and not flare.live and _due(&"flare", _flare_wait, FLARE_EVERY, FIRST_FLARE):
-		force_flare()
+	_tick_shared(delta)
+	if _alone():
+		if drop and drop.phase == Drop.Phase.IDLE and _due(Kind.DROP, _drop_wait):
+			force_drop()
+		if convoy and not convoy.live and _due(Kind.CONVOY, _convoy_wait):
+			force_convoy()
+		if flare and not flare.live and _due(Kind.FLARE, _flare_wait):
+			force_flare()
 	_tick_banner(delta)
 	_paint_maps()
 
@@ -197,19 +201,19 @@ func _maybe_pay_drop() -> void:
 
 
 func force_drop(at := Vector3.INF) -> void:
-	var site := at if at.is_finite() else _drop_site(_slot(_drop_n, DROP_EVERY, FIRST_DROP))
+	var site := at if at.is_finite() else Schedule.drop_site(_slot(Kind.DROP, _drop_n))
 	_drop_n += 1
-	_drop_wait = 8.0 if fast else DROP_EVERY * Weekly.event_wait_scale()
-	drop.fly_seconds = 1.2 if fast else 7.5
-	drop.fall_seconds = 2.0 if fast else 12.0
+	_drop_wait = 8.0
+	drop.fly_seconds = 1.2 if fast else Schedule.FLY
+	drop.fall_seconds = 2.0 if fast else Schedule.FALL
 	drop.unlock_seconds = 0.45 if fast else 3.2
 	drop.site = site
 	if not is_finite(drop.site.y):
 		drop.site.y = Places.height_at(drop.site.x, drop.site.z)
 	drop.start()
 	last_reward.erase("drop_paid")
-	_drop_linger = 0.0
-	_drop_life = 12.0 if fast else minf(DROP_LIFE, _until_next(DROP_EVERY, FIRST_DROP) - drop.fly_seconds - drop.fall_seconds)
+	_drop_linger = -1.0
+	_drop_life = _life_of(Kind.DROP, 12.0)
 	_announce("AIRBORNE SUPPLY DROP", "Flyover inbound near %s" % Places.title_at(site.x, site.z))
 	radio_line = "AIRBORNE SUPPLY DROP near %s" % Places.title_at(site.x, site.z)
 	_radio_chatter(radio_line)
@@ -217,15 +221,15 @@ func force_drop(at := Vector3.INF) -> void:
 
 
 func force_convoy(at := Vector3.INF, facing := INF) -> void:
-	var which := _slot(_convoy_n, CONVOY_EVERY, FIRST_CONVOY)
-	var site := at if at.is_finite() else _convoy_site(which)
-	var yaw := facing if is_finite(facing) else _convoy_yaw(which)
+	var which := _slot(Kind.CONVOY, _convoy_n)
+	var site := at if at.is_finite() else Schedule.convoy_site(which)
+	var yaw := facing if is_finite(facing) else Schedule.convoy_yaw(which)
 	_convoy_n += 1
-	_convoy_wait = 10.0 if fast else CONVOY_EVERY * Weekly.event_wait_scale()
+	_convoy_wait = 10.0
 	convoy.setup(zone, site, yaw)
 	convoy.raise()
-	_convoy_life = 14.0 if fast else minf(CONVOY_LIFE, _until_next(CONVOY_EVERY, FIRST_CONVOY))
-	_convoy_whole = _convoy_life
+	_convoy_life = _life_of(Kind.CONVOY, 14.0)
+	_convoy_spent = false
 	_announce("HIGHWAY CONVOY AMBUSH", "Disabled supply truck near %s" % Places.title_at(site.x, site.z))
 	radio_line = "CONVOY AMBUSH near %s" % Places.title_at(site.x, site.z)
 	_radio_chatter(radio_line)
@@ -233,13 +237,13 @@ func force_convoy(at := Vector3.INF, facing := INF) -> void:
 
 
 func force_flare(at := Vector3.INF, pack := false) -> void:
-	var which := _slot(_flare_n, FLARE_EVERY, FIRST_FLARE)
-	var site := at if at.is_finite() else _flare_site(which)
-	var cluster := pack or not at.is_finite() and which % 2 == 1
+	var which := _slot(Kind.FLARE, _flare_n)
+	var site := at if at.is_finite() else Schedule.flare_site(which)
+	var cluster := pack or not at.is_finite() and Schedule.is_cluster(which)
 	_flare_n += 1
-	_flare_wait = 9.0 if fast else FLARE_EVERY * Weekly.event_wait_scale()
+	_flare_wait = 9.0
 	flare.setup(zone, site)
-	flare.raise(8.0 if fast else minf(Flare.LIFE, _until_next(FLARE_EVERY, FIRST_FLARE)), cluster)
+	flare.raise(_life_of(Kind.FLARE, 8.0), cluster)
 	var where := Places.title_at(site.x, site.z)
 	var title := "DISTRESS FLARE" if cluster else "SCAVENGER FLARE"
 	_announce(title, "Sky flare over %s" % where)
@@ -278,7 +282,7 @@ func expire_live() -> void:
 		convoy.clear()
 	if flare:
 		flare.clear()
-	_drop_linger = 0.0
+	_drop_linger = -1.0
 	_drop_life = 0.0
 	_convoy_life = 0.0
 	_paint_maps()
@@ -290,12 +294,13 @@ func shift_world(by: Vector3) -> void:
 
 
 func _tick_drop_life(delta: float) -> void:
-	if drop.phase == Drop.Phase.IDLE:
+	if not _alone() or drop.phase == Drop.Phase.IDLE:
 		return
 	if drop.phase == Drop.Phase.OPENED:
-		_drop_linger += delta
-		var wait := 1.6 if fast else DROP_LINGER
-		if _drop_linger >= wait:
+		if _drop_linger < 0.0:
+			_drop_linger = _linger_of(Kind.DROP, 1.6)
+		_drop_linger -= delta
+		if _drop_linger <= 0.0:
 			drop.clear()
 		return
 	if drop.phase >= Drop.Phase.LANDED:
@@ -305,16 +310,198 @@ func _tick_drop_life(delta: float) -> void:
 
 
 func _tick_convoy_life(delta: float) -> void:
-	if not convoy.live:
+	if not _alone() or not convoy.live:
 		return
+	if not _convoy_spent and convoy.cargo_open and convoy.truck_searched and convoy.wreck_searched:
+		_convoy_spent = true
+		_convoy_life = _linger_of(Kind.CONVOY, 2.0)
 	_convoy_life -= delta
-	var spent := convoy.cargo_open and convoy.truck_searched and convoy.wreck_searched
-	if _convoy_life <= 0.0 or (spent and _convoy_life <= (_convoy_whole - (2.0 if fast else 36.0))):
+	if _convoy_life <= 0.0:
 		convoy.clear()
+
+
+## How long it lies there. It is gone by the time the next one is due, or whoever leaves it would miss that.
+func _life_of(kind: Kind, hurried: float) -> float:
+	return hurried if fast else minf(Schedule.LIFE[kind], Schedule.until_next(kind, _world_seconds()) - Schedule.DOWN[kind])
+
+
+func _linger_of(kind: Kind, hurried: float) -> float:
+	return hurried if fast else maxf(minf(Rules.LINGER, Schedule.until_next(kind, _world_seconds())), Rules.AT_LEAST)
+
+
+# In a shared world
+
+## Nobody else has a say in what is out there.
+func _alone() -> bool:
+	return _me == 0 or not _knows and _hush <= 0.0
+
+
+## On the relay one of the players does. The dedicated server has rules of its own.
+func _runs_world() -> bool:
+	return Net.is_online() and not Net.using_dedicated and host != null and host.get("is_keeper") == true
+
+
+## This game has just become the one that runs the zombies.
+func take_over() -> void:
+	if not Net.is_online():
+		return
+	var gone := _now() - _heard_at
+	rules.adopt(_heard.map(func(row: Array) -> Array: return [row[0], row[1], row[2] + gone] + row.slice(3)))
+	_spread()
+
+
+func accept(from: int, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			if _runs_world():
+				_send({"rows": rules.pack()}, from)
+		"open":
+			if not _runs_world() or not ClanPass.number(data.get("kind")) or not ClanPass.number(data.get("part")):
+				return
+			var body: Variant = host.remotes.get(from)
+			if is_instance_valid(body) and not body.is_down() and rules.open(int(data["kind"]), int(data["part"]), zone.to_local(body.global_position), 1.4):
+				_spread()
+		_:
+			if data.get("rows") is Array and (Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]):
+				_hear(data["rows"])
+
+
+func _spread() -> void:
+	var told := rules.pack()
+	_send({"rows": told})
+	_hear(told)
+
+
+func _send(words: Dictionary, to := 0) -> void:
+	words.merge({"t": "ow_air", "op": "ow_air"})
+	if to != 0:
+		Net.send_to(to, words)
+	else:
+		Net.send(words)
+
+
+func _tick_shared(delta: float) -> void:
+	var me := Net.local_id if Net.is_online() else 0
+	var teller: int = int(host.get("_keeper")) if me != 0 and not Net.using_dedicated else 0
+	if me != _me:
+		_me = me
+		_teller = teller
+		_knows = false
+		_hush = PATIENCE
+		_heard = []
+		rules.forget()
+		_put_down()
+		if me != 0:
+			_send({"do": "hello"})
+	elif teller != _teller:
+		# Somebody else runs the zombies now. What they say goes from here on.
+		_teller = teller
+		if teller != 0 and teller != me:
+			_knows = false
+			_hush = PATIENCE
+			_send({"do": "hello"}, teller)
+	if _runs_world():
+		_knows = true
+		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))):
+			_spread()
+	elif me != 0 and not _knows and _hush > 0.0:
+		_hush -= delta
+		if _hush <= 0.0:
+			_put_down()
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func _put_down() -> void:
+	expire_live()
+	convoy.guarded = true
+	flare.guarded = true
+	_shown = [[-1, 0], [-1, 0], [-1, 0]]
+
+
+func _hear(told: Array) -> void:
+	if not _knows:
+		_knows = true
+		if _hush <= 0.0:
+			_put_down()  # What was up was this game's own.
+	_heard = Rules.checked(told)
+	_heard_at = _now()
+	for kind: int in Kind.values():
+		var found := _heard.filter(func(each: Array) -> bool: return each[0] == kind)
+		var row: Array = found[0] if not found.is_empty() else []
+		var was := _shown[kind]
+		if was[0] >= 0 and (row.is_empty() or row[1] != was[0]):
+			[drop, convoy, flare][kind].clear()
+			was[0] = -1
+		if row.is_empty():
+			continue
+		if was[0] < 0:
+			_raise_shared(kind, row)
+			continue
+		var fresh: int = row[3] & ~int(was[1])
+		was[1] = row[3]
+		for what: StringName in PARTS:
+			if PARTS[what][0] == kind and fresh & 1 << int(PARTS[what][1]):
+				_open(what, _is_near(kind))
+	_paint_maps()
+
+
+## One that has been there for a while is shown as it is by now, and what is open pays nobody.
+func _raise_shared(kind: Kind, row: Array) -> void:
+	var at := Schedule.site(kind, row[1])
+	_shown[kind] = [row[1], row[3]]
+	match kind:
+		Kind.DROP:
+			drop.guarded = false
+			drop.asks = true
+			force_drop(at)
+			drop.skip_to(row[2])
+		Kind.CONVOY:
+			convoy.guarded = false
+			force_convoy(at, Schedule.convoy_yaw(row[1]))
+		Kind.FLARE:
+			flare.guarded = false
+			force_flare(at, Schedule.is_cluster(row[1]))
+			flare.life_left = maxf(row[6] - row[2], 0.5)
+	for what: StringName in PARTS:
+		if PARTS[what][0] == kind and row[3] & 1 << int(PARTS[what][1]):
+			_open(what, false)
+
+
+func _is_near(kind: Kind) -> bool:
+	var here := zone.to_local(player.global_position)
+	return not player.dying and Rules.Held.flat(here, Schedule.site(kind, _shown[kind][0])) < SHARE
+
+
+## Whoever runs the world is asked, and tells everybody.
+func _ask(what: StringName) -> void:
+	var part: Array = PARTS[what]
+	if _runs_world():
+		if rules.open(part[0], part[1], zone.to_local(player.global_position), 1.4):
+			_spread()
+	else:
+		_send({"do": "open", "kind": part[0], "part": part[1]}, _teller)
+
+
+## The latch has given way here, so now it can be opened for all.
+func _ask_for_drop(delta: float) -> void:
+	_ask_wait -= delta
+	if drop.pried and _ask_wait <= 0.0:
+		_ask_wait = ASK_EVERY
+		_ask(&"drop")
 
 
 func _aimed() -> StringName:
 	var look := Aim.new(player)
+	for what: StringName in _guns.keys():
+		if is_instance_valid(_guns[what]["node"]):
+			# What it lies in may be in front of it.
+			var shape := Aim.outline(_guns[what]["node"])
+			look.area(what, shape[0], shape[1], Aim.REACH, drop._body if what == &"drop_gun" else convoy.truck)
+		else:
+			_guns.erase(what)  # Gone with what it lay in.
 	if drop and drop.waits():
 		look.thing(&"drop", drop._crate)
 	if flare and flare.waits():
@@ -332,6 +519,7 @@ func _words_for(what: StringName) -> String:
 	match what:
 		&"drop": return "Unlocking Supply Crate" if drop.phase == Drop.Phase.UNLOCKING else "Unlock Supply Crate"
 		&"stash": return "Search Distress Stash"
+		&"drop_gun", &"cargo_gun": return "Pick Up %s [%s]" % [Glass.title(_guns[what]["gun"]), Rarity.tier_name(_guns[what]["tier"])]
 		&"cargo": return "Open Cargo Doors"
 		&"truck": return "Empty Truck Cab" if convoy.truck_searched else "Search Armored Truck"
 		&"wreck": return "Empty Escort Wreck" if convoy.wreck_searched else "Search Escort Wreck"
@@ -341,25 +529,41 @@ func _words_for(what: StringName) -> String:
 func _use(what: StringName) -> void:
 	match what:
 		&"drop":
-			if drop.phase == Drop.Phase.LANDED:
-				drop.begin_unlock()
+			if drop.begin_unlock():
 				_reach_in()
+		&"drop_gun", &"cargo_gun":
+			_take_gun(what)
+		_:
+			if convoy.truck_searched and what == &"truck" or convoy.wreck_searched and what == &"wreck":
+				return
+			_reach_in()
+			if _alone():
+				_open(what, true)
+			else:
+				_ask(what)
+
+
+## A part of it opens, for whoever did it. `mine` if this player gets what is in it.
+func _open(what: StringName, mine: bool) -> void:
+	match what:
+		&"drop":
+			last_reward["drop_paid"] = not mine
+			if drop.phase < Drop.Phase.LANDED:
+				drop.skip_to_landed()
+			drop.finish_unlock()
+			_maybe_pay_drop()
 		&"stash":
-			if flare.open_stash():
+			if flare.open_stash() and mine:
 				_pay_flare()
-				_reach_in()
 		&"cargo":
-			if convoy.open_cargo():
+			if convoy.open_cargo() and mine:
 				_pay_cargo()
-				_reach_in()
 		&"truck":
-			if convoy.search_truck():
+			if convoy.search_truck() and mine:
 				_pay_search("truck")
-				_reach_in()
 		&"wreck":
-			if convoy.search_wreck():
+			if convoy.search_wreck() and mine:
 				_pay_search("wreck")
-				_reach_in()
 
 
 func _reach_in() -> void:
@@ -377,8 +581,8 @@ func _pay_drop() -> void:
 	_grant_kit(bonus)
 	var gun: String = Pickup.RARE[dice.randi() % Pickup.RARE.size()]
 	var tier := Rarity.roll("supply_drop", dice, bonus > 1.0)
-	_grant_gun(gun, tier)
-	var skin := _grant_drop_skin()
+	_lay_gun(&"drop_gun", drop._crate, gun, tier, Vector3(0, 0.77, 0), false)
+	var skin := _grant_drop_skin(gun)
 	last_reward["drop"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier, "skin": skin}
 	_play_chime()
 	_announce("SUPPLY DROP OPENED", _gun_words(gun, tier))
@@ -418,7 +622,7 @@ func _pay_cargo() -> void:
 	var pool: Array[String] = Pickup.HEAVY if bonus > 1.0 else Pickup.RARE
 	var gun: String = pool[dice.randi() % pool.size()]
 	var tier := Rarity.roll("supply_drop", dice, bonus > 1.0)
-	_grant_gun(gun, tier)
+	_lay_gun(&"cargo_gun", convoy.truck, gun, tier, Vector3(0, 0.63, -2.84), true)
 	last_reward["cargo"] = {"cash": cash, "scrap": scrap, "gun": gun, "tier": tier}
 	_announce("CONVOY CARGO OPEN", _gun_words(gun, tier))
 
@@ -434,22 +638,51 @@ func _grant_kit(bonus: float) -> void:
 		player.add_armor(20.0 * bonus)
 
 
-## Money and scrap say so themselves, and a new skin does too. What is left to tell is the gun.
-func _grant_gun(gun: String, tier: int) -> void:
+## It lies there in the colours of its rarity until it is taken: flat on the foam of the crate, or
+## on the step of the truck, leaning against the load.
+func _lay_gun(what: StringName, on: Node3D, gun: String, tier: int, at: Vector3, leans: bool) -> void:
+	var lies := Node3D.new()
+	lies.name = "LaidGun"
+	var shown := Display.model(gun)
+	lies.add_child(shown)
+	Glow.dress(shown, tier)
+	var size := shown.scale.x
+	var turn := Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, 0.3) if leans else Basis(Vector3.RIGHT, PI * 0.5)
+	shown.basis = turn.scaled(Vector3.ONE * size)
+	var room := Display.bounds(shown, shown.transform)
+	shown.position = -Vector3(room.get_center().x, room.position.y, room.get_center().z)
+	if not leans and room.size.x > 1.2:
+		at.y = 0.88  # A long one lies across the rim.
+	lies.position = at
+	on.add_child(lies)
+	var light := Glow.light(tier, room.size.x)
+	light.position = at + Vector3.UP * room.size.y * 0.5
+	on.add_child(light)
+	_guns[what] = {"node": lies, "gun": gun, "tier": tier, "lights": [light]}
+	if not leans:  # The roof of the truck is over the other.
+		var beam := Beam.new()
+		beam.setup(tier, at.y + 0.3)
+		on.add_child(beam)
+		_guns[what]["lights"].append(beam)
+
+
+func _take_gun(what: StringName) -> void:
+	var row := _guns[what]
+	_guns.erase(what)
+	for one: Node in [row["node"]] + row["lights"]:
+		one.queue_free()
+	_reach_in()
 	if player and player.has_method("take_weapon"):
-		player.take_weapon(gun, tier)
+		player.take_weapon(row["gun"], row["tier"])
 	if hud:
-		hud.toast(_gun_words(gun, tier), Rarity.color_of(tier))
+		hud.toast(_gun_words(row["gun"], row["tier"]), Rarity.color_of(row["tier"]))
 
 
 static func _gun_words(gun: String, tier: int) -> String:
 	return "%s %s" % [Rarity.tier_name(tier).capitalize(), Glass.title(gun)]
 
 
-func _grant_drop_skin() -> String:
-	var kind := "m4"
-	if player and String(player.get("weapon")) != "":
-		kind = String(player.weapon)
+func _grant_drop_skin(kind: String) -> String:
 	if not WeaponBuild.can_finish(kind):
 		kind = "m4"
 	for skin in DROP_SKINS:
@@ -480,84 +713,25 @@ func _grant_scrap(amount: int) -> void:
 	last_reward["scrap"] = int(last_reward.get("scrap", 0)) + amount
 
 
-## Each of these belongs to its owner's game, but they come by the clock that everybody here shares.
-## So friends who are out together see the same crate fall in the same place.
-func _due(what: StringName, wait: float, every: float, first: float) -> bool:
+func _due(kind: Kind, wait: float) -> bool:
 	if fast:
 		return wait <= 0.0
-	var which := _slot(0, every, first)
-	if _seen_slot.get(what, -1) == which:
+	var now := _world_seconds()
+	var which := Schedule.slot(kind, now)
+	if _seen_slot.get(kind, -1) == which:
 		return false
-	_seen_slot[what] = which
-	return _world_seconds() - first - which * every * Weekly.event_wait_scale() < FRESH
+	_seen_slot[kind] = which
+	return Schedule.age(kind, now) < Rules.FRESH
 
 
-func _slot(fallback: int, every: float, first: float) -> int:
-	if fast:
-		return fallback
-	return int(floor((_world_seconds() - first) / maxf(every * Weekly.event_wait_scale(), 1.0)))
-
-
-## Seconds until the next one is due. This one is gone by then, or whoever leaves it lying would miss that.
-func _until_next(every: float, first: float) -> float:
-	var pace := every * Weekly.event_wait_scale()
-	return pace - fposmod(_world_seconds() - first, pace)
+func _slot(kind: Kind, fallback: int) -> int:
+	return fallback if fast else Schedule.slot(kind, _world_seconds())
 
 
 func _world_seconds() -> float:
 	if zone and zone.get("atmosphere"):
 		return float(zone.atmosphere._seconds)
 	return float(_drop_n + _convoy_n + _flare_n)
-
-
-func _drop_site(which: int) -> Vector3:
-	var id: StringName = DROP_SITES[posmod(which, DROP_SITES.size())]
-	var at := Places.field_site(id)
-	at.x += 8.0 if which % 2 == 0 else -6.0
-	at.z += -5.0 if which % 3 == 0 else 7.0
-	at.y = Places.height_at(at.x, at.z)
-	return at
-
-
-func _flare_site(which: int) -> Vector3:
-	if which % 2 == 0:
-		return _convoy_site(which)
-	var id: StringName = FLARE_SITES[posmod(which, FLARE_SITES.size())]
-	var at := Places.field_site(id)
-	at.x += 14.0 if which % 3 == 0 else -11.0
-	at.z += 9.0 if which % 2 == 0 else -13.0
-	at.y = Places.height_at(at.x, at.z)
-	return at
-
-
-func _convoy_site(which: int) -> Vector3:
-	var field := Places.field()
-	if field == null or field.roads == null:
-		return Places.field_site(&"main_street")
-	var id: StringName = HIGHWAYS[posmod(which, HIGHWAYS.size())]
-	var line: Dictionary = field.roads.line(id)
-	if line.is_empty():
-		return Places.field_site(&"main_street")
-	var first := int(line["first"])
-	var count := int(line["count"])
-	var i := first + clampi(int(count * (0.38 + 0.08 * float(which % 3))), 2, maxi(count - 3, 2))
-	var way: Vector3 = field.roads.side(i)
-	var x: float = field.roads.px[i] + way.x * 8.8
-	var z: float = field.roads.pz[i] + way.z * 8.8
-	return Vector3(x, Places.height_at(x, z), z)
-
-
-func _convoy_yaw(which: int) -> float:
-	var field := Places.field()
-	if field == null or field.roads == null:
-		return 0.0
-	var id: StringName = HIGHWAYS[posmod(which, HIGHWAYS.size())]
-	var line: Dictionary = field.roads.line(id)
-	if line.is_empty():
-		return 0.0
-	var i := int(line["first"]) + int(int(line["count"]) * 0.4)
-	var way: Vector3 = field.roads.side(i)
-	return atan2(way.z, way.x)
 
 
 func _paint_maps() -> void:

@@ -2,6 +2,8 @@ extends "res://tools/qa_open_world.gd"
 ## Airborne supply drops, highway convoy ambushes, and horizon distress flares.
 ## godot --headless --path godot res://tools/qa_supply_drops.tscn -- --no-signin
 
+const Rules := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
 const Drop := preload("res://scripts/world_gen/supply_drops/airborne_drop.gd")
 const Meshes := preload("res://scripts/world_gen/supply_drops/supply_drop_meshes.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
@@ -89,8 +91,6 @@ func _check_drop() -> void:
 	await _check_low_camera()
 	var cash_was: int = p.trading.cash
 	var scrap_was: int = p.trading.scrap
-	var gun: String = String(p.player.weapon) if String(p.player.weapon) != "" else "m4"
-	ok("Ember Pulse starts locked on the held gun", not Career.finish_unlocked(gun, "ember_pulse") or gun == "", gun)
 	put(events.drop.site + Vector3(0.4, 0.15, 0.6))
 	await ticks(8)
 	await look_for("Unlock Supply Crate")
@@ -115,10 +115,17 @@ func _check_drop() -> void:
 	await get_tree().process_frame
 	ok("opening pays Cash", p.trading.cash > cash_was, [cash_was, p.trading.cash, events.last_reward])
 	ok("opening pays Scrap", p.trading.scrap > scrap_was, [scrap_was, p.trading.scrap])
+	ok("the gun lies in the crate, not in the hands", events._guns.has(&"drop_gun") and is_instance_valid(events._guns[&"drop_gun"]["node"]), events._guns)
+	await look_for("Pick Up")
+	events.tick(true, "E", false)
+	ok("and can be aimed at in there", "Pick Up" in events.offered(), events.offered())
+	events.tick(true, "E", true)
+	ok("[E] takes it out", p.player.weapon == events.last_reward["drop"]["gun"] and events._guns.is_empty(), p.player.weapon)
 	ok("the drop reward includes a high-tier gun", events.last_reward.get("drop", {}).get("gun", "") != "", events.last_reward.get("drop", {}))
 	var granted := String(events.last_reward.get("drop", {}).get("skin", ""))
 	ok("the crate can grant an animated weapon skin", granted in ["ember_pulse", "cobalt_arc", "verdant_volt"], granted)
 	if granted != "":
+		var gun: String = events.last_reward["drop"]["gun"]
 		ok("the granted skin is owned", Career.finish_unlocked(gun, granted) or Career.finish_unlocked(String(p.player.weapon), granted), [gun, p.player.weapon, granted])
 
 
@@ -190,20 +197,29 @@ func _check_flare() -> void:
 	ok("a distress flare can mark a zombie cluster", events.flare.kind == "cluster" and events.flare.guard_count() >= 3, events.flare.guard_count())
 
 
-## Friends who are out together see the same one, however long each has been here.
+## Playing alone, the clock says which one comes, and one that nobody opens makes room for the next.
 func _check_clock() -> void:
 	events.fast = false
-	ok("the clock everybody shares says which drop it is", events._slot(3, 240.0, 40.0) == events._slot(8, 240.0, 40.0), events._slot(3, 240.0, 40.0))
-	events._seen_slot.clear()
-	var first: bool = events._due(&"drop", 999.0, 1.0e9, events._world_seconds() - 5.0)
-	ok("one that is due comes, and only once", first and not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 5.0))
-	events._seen_slot.clear()
-	ok("whoever comes in late waits for the next", not events._due(&"drop", 0.0, 1.0e9, events._world_seconds() - 100.0))
+	ok("the clock says which drop it is", events._slot(Schedule.Kind.DROP, 3) == events._slot(Schedule.Kind.DROP, 8))
 	events.expire_live()
 	events.force_convoy()
-	ok("what nobody opens is gone when the next is due", events._convoy_life <= events._until_next(events.CONVOY_EVERY, events.FIRST_CONVOY) + 0.1 and events._until_next(100.0, 0.0) <= 100.0, events._convoy_life)
+	ok("what nobody opens is gone when the next is due", events._convoy_life <= Schedule.until_next(Schedule.Kind.CONVOY, events._world_seconds()) + 0.1, events._convoy_life)
 	events.expire_live()
 	events.fast = true
+	var rules := Rules.new()
+	rules.setup(p, p.zone, events._world_seconds)
+	var told := [[0, 14, 130.0, 1, 3, [], 210.0], [1, 6, 50.0, 5, 0, [], 95.0]]
+	rules.adopt(told + [[9, 1, 1, 1, 1, [], 1], [2, 1, 1, 1, 1, []], "x"])
+	ok("a new keeper of the world carries on from the last, until the same moment", rules.pack() == told, rules.pack())
+	events._raise_shared(Schedule.Kind.FLARE, [2, 4, 50.0, 0, 0, [], 70.0])
+	ok("a flare seen late burns on as long as for the others", absf(events.flare.life_left - 20.0) < 0.5, events.flare.life_left)
+	events._put_down()
+
+
+## A place by the truck, on the ground, however the truck is turned.
+func _beside(off: Vector3) -> Vector3:
+	var at: Vector3 = events.convoy.site + Basis(Vector3.UP, events.convoy.yaw) * off
+	return Vector3(at.x, Places.height_at(at.x, at.z) + 0.15, at.z)
 
 
 func _check_cleanup() -> void:
@@ -238,7 +254,7 @@ func _check_convoy() -> void:
 	ok("a red fuel barrel explodes", blown and events.convoy.barrels[0].dead, events.convoy.barrels[0].dead)
 	var cash_was: int = p.trading.cash
 	var scrap_was: int = p.trading.scrap
-	put(events.convoy.truck_local() + Vector3(1.5, 0.15, 1.7))
+	put(_beside(Vector3(2.2, 0, 1.7)))
 	await ticks(8)
 	await look_for("Search Armored Truck")
 	events.tick(true, "E", false)
@@ -247,7 +263,7 @@ func _check_convoy() -> void:
 		events.tick(true, "E", true)
 		ok("searching the truck pays out", events.convoy.truck_searched and p.trading.cash > cash_was, [cash_was, p.trading.cash])
 	else:
-		put(events.convoy.truck_local() + Vector3(1.6, 0.15, 1.8))
+		put(_beside(Vector3(2.2, 0, 1.8)))
 		await ticks(6)
 		events.tick(true, "E", true)
 		ok("searching the truck pays out", events.convoy.truck_searched, events.offered())
@@ -266,6 +282,12 @@ func _check_convoy() -> void:
 	ok("[E] offers the rear cargo doors", "Open Cargo Doors" in events.offered(), events.offered())
 	events.tick(true, "E", true)
 	ok("opening the cargo doors pays Cash and Scrap", events.convoy.cargo_open and p.trading.cash > cash_was and p.trading.scrap > scrap_was, [cash_was, p.trading.cash, scrap_was, p.trading.scrap])
+	await ticks(4)
+	await look_for("Pick Up")
+	var haul: Dictionary = events.last_reward["cargo"]
+	ok("the gun lies by the open doors", "Pick Up" in events.offered() and events._guns.has(&"cargo_gun"), events.offered())
+	events.tick(true, "E", true)
+	ok("and is taken from there", p.player.weapon == haul["gun"] and p.player.loot_rarity_of(haul["gun"]) >= haul["tier"] and events._guns.is_empty(), [p.player.weapon, haul])
 	ok("the cargo haul includes a weapon", events.last_reward.get("cargo", {}).get("gun", "") != "", events.last_reward.get("cargo", {}))
 	p.queue_free()
 	await ticks(2)

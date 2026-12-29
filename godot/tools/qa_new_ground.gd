@@ -60,6 +60,27 @@ func _all_over() -> Array[Vector3]:
 	return moved
 
 
+## The world server's own list of bases, from before the city and again after it.
+func _book(was: Vector3, row: Dictionary) -> void:
+	var Book: GDScript = load("res://scripts/coop/base_book.gd")
+	var file := "user://qa_new_ground_book.json"
+	row = row.merged({"at": WorldNet.pack_vec3(was), "yaw": 0.7}, true)
+	var out := FileAccess.open(file, FileAccess.WRITE)
+	out.store_string(JSON.stringify({"v": 1, "bases": [{"row": row, "seen": 1000, "away": {}}]}))
+	out.close()
+	var spots: Array = []
+	for time in 2:
+		var book: RefCounted = Book.new()
+		book.path = file
+		book.load_all(1000)
+		for uid: String in book.rows:
+			spots.append(WorldNet.vec3(book.rows[uid]["row"]["at"]))
+		book.save()
+	ok("the server moves it to the same place, once", spots.size() == 2 and spots[0].distance_to(NewGround.fit(was, 0.7)["at"]) < 0.2 and spots[0] == spots[1], spots)
+	ok("and writes down that it did", JSON.parse_string(FileAccess.get_file_as_string(file)).get("ground") == NewGround.NOW)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+
+
 ## The whole game with such a base on the disk.
 func _loaded(moved: Array[Vector3]) -> void:
 	var pad := Places.field().poi(&"kelp_bay_city")
@@ -76,6 +97,15 @@ func _loaded(moved: Array[Vector3]) -> void:
 	ok("with all that was in it", bases.stash_cash == 321 and bases.stash_scrap == 45 and bases.walls_tier == 2 and bases._bays.size() == 2 and bases._yaw == 0.7, bases._bays)
 	ok("its owner is told", Array(bases.prompt.toasts()).any(func(line: String) -> bool: return "moved" in line), bases.prompt.toasts())
 	ok("and it is saved there", Save.unpack_vec(Save.read()["at"]).distance_to(bases._at) < 0.1)
+	# One that was built beside the city since then stays where its owner put it.
+	var beside := Vector3(pad["x"] - 190.0, 0.0, pad["z"])
+	beside.y = Places.height_at(beside.x, beside.z)
+	ok("a place that an old base would be moved from", NewGround.fit(beside, 0.0)["moved"])
+	bases._at = beside
+	bases.save_state()
+	bases.load_state()
+	ok("a base built there since is not moved", bases._map_known == NewGround.NOW and bases._at.distance_to(beside) < 0.1, bases._map_known)
+	_book(was, bases.pack())
 	# What stands in the world and the WorldField does not know of.
 	var hit: Array = []
 	var tried := {}

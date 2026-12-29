@@ -3,9 +3,10 @@ extends Node
 ## from where they come, passes what they bite on to the owner's game and pays whoever held out.
 ## base_attack.gd runs them, wherever the zombies are run, and base_draw.gd says why they come.
 ##
-## The rules, in short: they come because they heard or saw the base, and only while its owner is
-## there. Nothing is stolen or lost for good, and what breaks is repaired for half of what it cost
-## at most.
+## The rules, in short: they come because they heard or saw the base, and while its owner is in the
+## world only when they are there. Nothing that was built is lost for good, and what breaks is
+## repaired for half of what it cost at most. They take nothing themselves, but a vault they have
+## broken open is open to anybody.
 
 const Attacks := preload("res://scripts/player_bases/base_attack.gd")
 const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
@@ -106,7 +107,7 @@ func accept(from: int, data: Dictionary) -> void:
 				_hear(data.get("rows"))
 		"bites":
 			if _trusted(from) and data.get("rows") is Array:
-				_host.suffer((data["rows"] as Array).slice(0, 40))
+				_host.suffer((data["rows"] as Array).slice(0, 40), ClanPass.clean_name(data["by"]) if Net.using_dedicated and data.get("by") is String and data["by"] != "" else "")
 
 
 ## Only whoever runs the zombies has a say in what they do.

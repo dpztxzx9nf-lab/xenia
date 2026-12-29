@@ -1,7 +1,7 @@
 extends Node
 ## The players' bases as the dedicated server's zombies meet them: walls that stop them and a gate
-## that lets them in while it is open, just as in a player's own game. Each stands for as long as
-## its owner is in the world.
+## that lets them in while it is open, just as in a player's own game. They stand whether their
+## owners are in the world or not, see base_book.gd.
 
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Base := preload("res://scripts/player_bases/server_base.gd")
@@ -48,20 +48,27 @@ func tick(delta: float) -> void:
 				host.let_down_parked(pad, Base.UNDER_WHEELS)
 
 
-## Two saves can hold the same ground. Whoever came first keeps it, which is also what everybody
+## Two saves can hold the same ground. Those that stand there already keep it, then whoever came
+## first, which is also what everybody
 ## else sees, see player_bases_manager.gd `_settle_guests`.
 func _free_to_stand() -> Dictionary[int, Dictionary]:
 	var free: Dictionary[int, Dictionary] = {}
-	var ids: Array = host._by_id.keys()
+	var known: Dictionary = host.shared.known()
+	var ids: Array = known.keys()
 	ids.sort()
 	for id: int in ids:
-		var row: Dictionary = host._by_id[id].get("base", {})
-		if row.is_empty():
-			continue
+		var row: Dictionary = known[id]
 		var at := WorldNet.vec3(row["at"])
 		if free.values().all(func(other: Dictionary) -> bool: return _flat(at, WorldNet.vec3(other["at"])) >= Rules.APART):
 			free[id] = row
 	return free
+
+
+## The same base goes by another number, because its owner has come or gone.
+func renamed(from: int, to: int) -> void:
+	if standing.has(from) and not standing.has(to):
+		standing[to] = standing[from]
+		standing.erase(from)
 
 
 ## Whether a place in world metres is inside anybody's walls.

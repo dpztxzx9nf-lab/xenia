@@ -139,6 +139,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	Regions.live = false
 	Boot.flat_world = false
+	if shared:
+		shared.book.save()
 	_link.close()
 
 
@@ -771,6 +773,11 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		return
 	if zone.in_camp(target.global_position) and not shared.holdouts.presses(zone.to_local(target.global_position)):
 		return
+	hurt_player(rec, damage)
+
+
+## Whatever hurts somebody: infected, the guns of a base, or `by`, another player.
+func hurt_player(rec: Dictionary, damage: float, by: Dictionary = {}) -> void:
 	var left := damage
 	var shield := float(rec.get("shield", 0.0))
 	if shield > 0.0:
@@ -779,14 +786,30 @@ func _on_zombie_attack(target: Node3D, damage: float) -> void:
 		left -= soaked
 	rec["health"] = maxf(float(rec["health"]) - left, 0.0)
 	rec["hurt_age"] = 0.0
-	_link.send_to(rec["peer"], {"op": "hurt", "health": rec["health"], "shield": rec.get("shield", 0.0), "tick": _tick}, true)
+	var words := {"op": "hurt", "health": rec["health"], "shield": rec.get("shield", 0.0), "tick": _tick}
+	if not by.is_empty():
+		words["at"] = WorldNet.pack_vec3(by["body"].global_position)
+	_link.send_to(rec["peer"], words, true)
 	if float(rec["health"]) <= 0.0:
 		rec["downed"] = true
 		rec["down_left"] = WorldNet.DOWNED_RESPAWN
-		target.set_meta("downed", true)
+		rec["body"].set_meta("downed", true)
 		_leave_buggy(int(rec["id"]))
 		_link.broadcast({"op": "downed", "id": rec["id"], "tick": _tick}, true)
-		_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
+		if by.is_empty():
+			_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor")})
+		else:
+			_feed("down", {"id": rec["id"], "name": rec.get("name", "Survivor"), "by": by.get("name", "Survivor")})
+
+
+## The guns of a base hit a zombie. Nobody gets the credit.
+func wound(zombie: CharacterBody3D, amount: float) -> void:
+	if not zombie.take_hit(amount, Zombie.Zone.BODY):
+		return
+	_zombies.erase(zombie.arena_id)
+	_packs[int(zombie.get_meta("pack"))]["left"] -= 1
+	_note_hotspot_clear(int(zombie.get_meta("pack")))
+	_deaths.append([[zombie.arena_id, 0, Zombie.Zone.BODY, int(zombie.died_hard)], DEATH_SENDS])
 
 
 func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void:
@@ -836,7 +859,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_duel", "ow_fight":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)
@@ -981,6 +1004,7 @@ func _finish_auth(from: ENetPacketPeer, ok: bool, player_name: String, message: 
 	rec["body"] = body
 	rec["last_pose"] = body.global_position
 	_by_id[id] = rec
+	shared.raids.arrived(rec)
 	var others: Array = []
 	for other in _by_id.values():
 		if int(other["id"]) == id:
@@ -1136,6 +1160,7 @@ func _respawn_player(rec: Dictionary) -> void:
 	body.global_position = _spawn_point(rec)
 	rec["last_pose"] = body.global_position
 	body.set_meta("downed", false)
+	shared.raids.arrived(rec)
 	_link.send_to(rec["peer"], {"op": "respawn", "p": WorldNet.pack_vec3(body.global_position), "health": 100.0, "tick": _tick}, true)
 
 
@@ -1267,6 +1292,7 @@ func _forget_player(rec: Dictionary) -> void:
 		tunnel_transit.gone(id)
 		_link.broadcast({"op": "left", "id": id, "name": rec.get("name", "Survivor")}, true)
 		_feed("leave", {"id": id, "name": rec.get("name", "Survivor")})
+		shared.left(rec)
 
 
 func _park_buggies() -> void:

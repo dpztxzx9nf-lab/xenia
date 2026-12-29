@@ -4,12 +4,16 @@ extends RefCounted
 ## one that is only near it is set on the ground as it lies now. Nobody ever loads in under a
 ## building.
 ##
-## Whoever adds a place or a road to the map adds it here. Only what the WorldField knows is asked,
+## Whoever adds a place or a road to the map adds it here, and makes NOW one more. Bases are saved
+## with that number, so only those from before are ever looked at: what a player builds beside a
+## place that already stands there stays where they put it. Only what the WorldField knows is asked,
 ## so the answer is there before anything of the world stands.
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+
+const NOW := 1
 
 ## What came since bases can be saved: how far each place is built up from its middle, and the roads.
 const PLACES: Dictionary[StringName, float] = {&"kelp_bay_city": 178.0}

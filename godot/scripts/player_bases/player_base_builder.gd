@@ -249,7 +249,7 @@ func _build_bays() -> Control:
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	part.add_child(gap)
-	var threat := _label("Infected attack every now and then while you are home, never while you are away. Nothing is stolen, and all damage can be repaired.", 13, MUTED)
+	var threat := _label("Players and infected can break in at any time, also while you are away. Whoever breaks the vault open can take half of what is in it. All damage can be repaired.", 13, MUTED)
 	threat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	part.add_child(threat)
 	part.add_child(_label("LOOK AND GATE", 15, MUTED))

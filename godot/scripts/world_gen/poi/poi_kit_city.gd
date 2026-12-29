@@ -438,10 +438,10 @@ static func hospital(b: PoiBuilder) -> void:
 	var doors := [Parts.doorway(-3.4, 2.4, 2.7, P.RED), Parts.doorway(3.4, 2.4, 2.7, P.RED)]
 	for x: float in [-9.0, 9.0]:
 		doors.append(Parts.clear_window(x, 0.9, 3.6, 2.0))
-	_walls(b, w, d, WARD - DECK, P.WHITE, doors, [], [Parts.clear_window(0, 0.9, 3.0, 2.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], P.STEEL, Surface.Kind.STUCCO)
+	_walls(b, w, d, WARD - DECK, P.WHITE, doors, [Parts.gap(0, 4.0, 3.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], P.STEEL, Surface.Kind.STUCCO)
 	b.solid_box(Vector3(0, 0.01, 0), Vector3(w - 0.6, 0.02, d - 0.6))
 	_tiles(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), 0.0, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
-	# The wall it shares with the ward has its gap in the ward's own wall; open this side of it.
+	# Its back wall has the same gap as the ward's own wall behind it.
 	_deck(b, Rect2(-w * 0.5, -d * 0.5, w, d), Rect2(), WARD, P.CONCRETE)
 	_ceiling(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), WARD - DECK, P.WHITE)
 	b.box(Vector3(0, WARD - 0.3, d * 0.5 + 0.06), Vector3(w + 0.2, 1.0, 0.2), P.RED)

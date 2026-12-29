@@ -707,6 +707,14 @@ func _hurt_near(at: Vector3, plan: Dictionary) -> void:
 		animal.set("hit_from", at)
 		if share > 0.0 and _hurt(animal, float(plan["damage"]) * share, Zombie.Zone.BLAST):
 			total += float(plan["damage"]) * share
+	for other: Node3D in get_tree().get_nodes_in_group("rivals"):
+		var share := falloff(other.aim_center().distance_to(at), radius, plan["edge"])
+		if share <= 0.0 or other.get("dead") == true:
+			continue
+		if not _ray(at + Vector3.UP * 0.25, other.aim_center(), true).is_empty():
+			share *= COVER
+		if _hurt(other, float(plan["damage"]) * share, Zombie.Zone.BLAST):
+			total += float(plan["damage"]) * share
 	if total > 0.0:
 		_player._mark_hit(Zombie.Zone.BLAST, total)
 

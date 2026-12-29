@@ -13,6 +13,20 @@ func hurt(amount: float, _way := Vector3.ZERO) -> void:
 		base.take_bite(key, amount)
 
 
+## A player's shot, blade or blast. The compound knows whether they may, see guest_base.gd.
+func strike(_at: Vector3, _way: Vector3, amount: float, blow: StringName) -> void:
+	if is_instance_valid(base) and not broken():
+		base.struck(key, amount, blow)
+
+
+func aim_center() -> Vector3:
+	return base._zone.to_global(base.part_spot(key)) + Vector3.UP * 1.1 if is_instance_valid(base) else global_position
+
+
+func _ready() -> void:
+	add_to_group(&"breakable")
+
+
 ## A wreck still stands in the way, but there is nothing left of it to break.
 func broken() -> bool:
 	return is_instance_valid(base) and base.stage_of(key) == 2

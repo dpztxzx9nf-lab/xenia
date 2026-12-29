@@ -6,6 +6,7 @@ extends Node3D
 ## second. On the dedicated server the server runs the infected and everybody's health, and knows
 ## nothing of raiders, so there are none there.
 
+const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
 const Loot := preload("res://scripts/raiders/raider_loot.gd")
@@ -470,7 +471,7 @@ func trace(raider: Npc, from: Vector3, way: Vector3, reach: float) -> Vector3:
 		hurt_person(met, float(row["person"]) * share, raider)
 	elif not wall.is_empty():
 		var thing: Node = wall["collider"]
-		if thing.is_in_group("breakable") and thing.has_method("strike"):
+		if thing.is_in_group("breakable") and thing.has_method("strike") and thing is not BasePart:
 			thing.strike(end, way, float(row["infected"]), &"shot")
 		elif thing.has_method("shot_hit"):
 			thing.shot_hit(float(row["infected"]))

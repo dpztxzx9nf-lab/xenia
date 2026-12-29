@@ -1,6 +1,7 @@
 extends Node
 ## Welded front ram bar: visible steel wedge, harder rams, less front-end damage.
 
+const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const MeshKit := preload("res://scripts/vehicle_gear/vehicle_gear_mesh.gd")
 const Sounds := preload("res://scripts/vehicle_gear/vehicle_gear_sounds.gd")
 
@@ -138,7 +139,7 @@ func _ram_breakables(craft: CharacterBody3D) -> void:
 		return
 	var reach := _nose_of(craft) + 0.7
 	for thing: Node3D in get_tree().get_nodes_in_group(&"breakable"):
-		if thing.global_position.distance_to(craft.global_position) > reach + 2.4:
+		if thing is BasePart or thing.global_position.distance_to(craft.global_position) > reach + 2.4:
 			continue
 		var local: Vector3 = craft.global_transform.affine_inverse() * thing.global_position
 		if local.z > -0.2 or absf(local.x) > _half_of(craft) + 0.8:

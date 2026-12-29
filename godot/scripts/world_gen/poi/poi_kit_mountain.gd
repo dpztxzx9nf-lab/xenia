@@ -232,7 +232,7 @@ static func a_frame(b: PoiBuilder, wide: float, deep: float, tall: float, roof: 
 		PoiParts.chimney(b, -half * 0.55, -front * 0.45, 0.0, tall + 1.3, 1.5, P.STONE)
 		PoiParts.bench(b, half * 0.6, front + deck * 0.45, 0.0)
 	PoiLodges.fit(b, wide, deep, tall, roof, Vector2(door_wide, 2.3), low, high)
-	b.lamp(Vector3(0, 3.4 if big else 2.4, 0), 12.0 if big else 7.0, 1.3 if big else 0.8)
+	b.lamp(Vector3(0, 3.4 if big else 2.4, 0), 13.0 if big else 7.0, 1.3 if big else 0.8, P.WARM, 1.1 if big else 0.6)
 	b.pop()
 	b.use(was)
 

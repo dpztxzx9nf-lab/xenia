@@ -518,7 +518,8 @@ static func _diner_entrance(b: PoiBuilder, far: float) -> void:
 	b.at = held
 
 
-## Two floors of rooms off open walkways, with a stair at the end. The front is +z.
+## Two floors of rooms off open walkways, with a stair at the end. The front is +z. Every other
+## room on the ground floor stands open: see poi_motel_rooms.gd.
 static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: Color) -> void:
 	var each := 4.4
 	var wide := rooms * each
@@ -533,6 +534,9 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 			var paint := accent if (k + floor_at) % 2 == 0 else other
 			var way := PoiParts.door(x - 1.1, 1.0, 2.15, paint, &"steel" if (k + floor_at * 2) % 4 == 3 else &"boards")
 			var pane := PoiParts.window(x + 0.75, 0.85, 1.9, 1.3, (k * 3 + floor_at) % 5 == 0)
+			if floor_at == 0 and PoiMotelRooms.is_open(k):
+				way = PoiMotelRooms.pried(x - 1.1, 1.0, 2.15, paint)
+				pane["clear"] = true
 			way["at"] = Rect2((way["at"] as Rect2).position + Vector2(0, floor_at * storey), (way["at"] as Rect2).size)
 			pane["at"] = Rect2((pane["at"] as Rect2).position + Vector2(0, floor_at * storey), (pane["at"] as Rect2).size)
 			front.append(way)
@@ -540,9 +544,24 @@ static func motel(b: PoiBuilder, rooms: int, accent: Color, tint: Color, other: 
 	var back := []
 	for k in rooms:
 		for floor_at in 2:
-			back.append(PoiParts.window(-wide * 0.5 + (k + 0.5) * each, 1.5 + floor_at * storey, 0.9, 0.7))
+			var pane := PoiParts.window(-wide * 0.5 + (k + 0.5) * each, 1.5 + floor_at * storey, 0.9, 0.7)
+			pane["clear"] = floor_at == 0 and PoiMotelRooms.is_open(rooms - 1 - k)  # The back runs the other way.
+			back.append(pane)
 	PoiParts.walls(b, wide, deep, storey * 2.0, tint, front, back, [], [], P.WHITE, Surface.Kind.STUCCO)
-	b.solid_box(Vector3(0, storey, -0.3), Vector3(wide - 1.0, storey * 2.0 - 0.2, deep - 1.6))
+	# Most rooms are shut for good and filled in. The others are real.
+	b.solid_box(Vector3(0, storey * 1.5, -0.3), Vector3(wide - 1.0, storey - 0.2, deep - 1.6))
+	for k in rooms:
+		var x := -wide * 0.5 + (k + 0.5) * each
+		if not PoiMotelRooms.is_open(k):
+			b.solid_box(Vector3(x, storey * 0.5, -0.3), Vector3(each - (0.5 if k in [0, rooms - 1] else 0.0), storey, deep - 1.6))
+			continue
+		b.push(x, 0, 0)
+		var paint := accent if k % 2 == 0 else other
+		PoiMotelRooms.room(b, k, [PoiMotelRooms.pried(-1.1, 1.0, 2.15, paint), PoiParts.clear_window(0.75, 0.85, 1.9, 1.3)], [PoiParts.clear_window(0, 1.5, 0.9, 0.7)], paint)
+		b.pop()
+	PoiMotelRooms.dress(b, rooms, each, storey, deep * 0.5, accent, other)
+	for x: float in [-wide * 0.25, wide * 0.25]:
+		b.lamp(Vector3(x, 2.7, deep * 0.5 + 1.0), 7.0, 0.7)
 	var edge := deep * 0.5 + 1.9
 	b.block(Vector3(0, storey - 0.1, deep * 0.5 + 0.95), Vector3(wide, 0.2, 1.9), P.CONCRETE)
 	b.box(Vector3(0, storey - 0.1, edge + 0.02), Vector3(wide + 0.04, 0.34, 0.08), accent)

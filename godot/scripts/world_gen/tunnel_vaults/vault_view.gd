@@ -146,7 +146,7 @@ func _labels(kit: Kit) -> void:
 		kit.box(Vector3(0, up, 0.04), Vector3(0.62, 0.24, 0.03), BOARD, Basis.IDENTITY, 0.0)
 		_write(_switch_plate(row[0]), box * Transform3D(Basis.IDENTITY, Vector3(0, up, 0.06)), 22, INK).line_spacing = -12.0
 	# Stencilled on the lining.
-	for row: Array in [[Vector3(-4.5, 2.45, -18.3), 90.0, "VAULT HUB", 190], [Vector3(-4.5, 1.75, -18.3), 90.0, "LEVEL  -40 M   ·   SAFE ZONE", 62],
+	for row: Array in [[Vector3(-4.5, 2.92, -18.6), 90.0, "VAULT HUB", 170], [Vector3(-4.56, 2.3, -18.6), 90.0, "LEVEL  -40 M", 62],
 			[Vector3(4.5, 2.45, 18.0), -90.0, "KEEP THE BAYS CLEAR", 84]]:
 		lights.stencil(_write(row[2], Sites.stood(row[0], row[1]), row[3], Color("E8E0C8")))
 

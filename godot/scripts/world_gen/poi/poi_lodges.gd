@@ -337,6 +337,7 @@ static func _hall(b: PoiBuilder, half: float, inner: float, tall: float) -> void
 			In._plate(b, at)
 			In._mug(b, at + Vector3(0, 0, 0.26), P.RED if k % 2 else P.NAVY)
 		_oil_lamp(b, Vector3(5.0, 0.77, z))
+		b.lamp(Vector3(4.6, 1.9, z), 7.0, 0.8, PoiMaterials.WARM, 1.1)
 	# The desk by the door, with the book and a bell on it.
 	b.clad(PoiBuilder.GUESS)
 	PoiParts.counter(b, -4.2, 5.2, 3.4, 90, P.GREEN)

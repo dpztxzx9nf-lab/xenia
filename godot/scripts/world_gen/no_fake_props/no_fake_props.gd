@@ -276,7 +276,7 @@ func _raise_openings(most: int) -> void:
 		while done < rows.size() and most > 0:
 			var row: Dictionary = rows[done]
 			done += 1
-			if row["kind"] == &"sealed" and not row.get("live", false):
+			if row["kind"] == &"ajar" or row["kind"] == &"sealed" and not row.get("live", false):
 				continue  # Motel rooms and the fog-signal hut keep their kit seals.
 			most -= 1
 			fit(id, row, base, done)

@@ -3,8 +3,8 @@
 **Godot 4.8, GDScript, Windows, GL Compatibility.** The game lives in `godot/`. Work from the current checkout and task; historical branch handoffs and old control lists are not current instructions.
 
 ## Development
-- The owner has one official **Xenia Playtest** Start tile, separate from the public Xenia download. Never create or pin another playable lab. Verify the existing launcher target; use isolated scratch copies only for QA.
-- Inspect `git status` and current files first. Preserve concurrent changes, the shared skeleton, player saves, and existing gameplay. Back up and integrate verified work into the official lab before calling it installed. If that lab is not accessible, report that limitation.
+- The owner plays the public Xenia download. The old Xenia Playtest copy is retired: never recreate it, or create or pin another playable copy. Use isolated scratch copies only for QA.
+- Inspect `git status` and current files first. Preserve concurrent changes, the shared skeleton, player saves, and existing gameplay.
 - Never interrupt a running game. An authorized restart uses the in-game restart countdown; otherwise the next normal launch loads updates.
 - Prioritize readable art, believable human proportions, visible animated-body hit registration, responsive controls, audio, and stable frame times. Preserve both perspectives and keyboard/mouse and controller support. Keep the shared online world, local modes, practice, and email sign-in distinct. Change balance, rules, roster, or features only when requested.
 - Before opening a pull request that changes `godot/`, run `GODOT=<Godot 4.8> python3 scripts/check-game.py`. Pull requests and the publish step run it too, because an export can succeed with a broken script. For a quick smoke test, run `godot --headless --path godot --editor --import --quit` and `godot --headless --path godot --quit-after 2` with Godot 4.8. Use isolated saves; test relevant gameplay on Windows and report actual results and limits. Prefer current settings and code over historical `godot/README.md` details.

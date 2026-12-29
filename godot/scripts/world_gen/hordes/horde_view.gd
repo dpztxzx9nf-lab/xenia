@@ -8,10 +8,12 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Hud := preload("res://scripts/world_gen/poi_generator_hud.gd")
 
 const SEEN := 1400.0
+const BEYOND := 100.0
 const NEAREST := 95.0  # Nearer than this only the real ones are shown.
 const HEARD := 420.0
 const TELLS := 330.0
 const FORGETS := 700.0
+const FEELS := 1.0 / 60.0
 const EASES := 3.0
 const JUMPS := 40.0
 const CLOTHES: Array[Color] = [Color("4a4b47"), Color("5a4a3c"), Color("3d4650"), Color("6a6455"), Color("46392f"), Color("505a4c"), Color("6b5148")]
@@ -27,6 +29,8 @@ var _at: Dictionary[int, Vector2] = {}
 var _heading: Dictionary[int, float] = {}
 var _ground: Dictionary[int, PackedFloat32Array] = {}  # Under the middle, and then under each of them.
 var _next := 0
+var _feel_wait := 0.0
+var _feels := false
 var _known: Dictionary[int, bool] = {}
 
 
@@ -78,6 +82,10 @@ func _process(delta: float) -> void:
 	var eye := zone.to_local(camera.global_position)
 	var here := Vector2(eye.x, eye.z)
 	var up: Dictionary[int, bool] = {}
+	_feel_wait += delta
+	_feels = _feel_wait >= FEELS
+	if _feels:
+		_feel_wait = 0.0
 	for each: Array in Hordes.checked(_rows.call()):
 		var slot := int(each[0])
 		up[slot] = true
@@ -101,6 +109,13 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 	_heading[slot] = lerp_angle(_heading.get(slot, each[3]), each[3], ease_in)
 	var gap := here.distance_to(at)
 	_tell(slot, each, here, gap)
+	if gap > SEEN + BEYOND:
+		# Neither to be seen nor heard from here, so the land under it is not asked for.
+		_crowds[slot].visible = false
+		_ground.erase(slot)
+		if slot < _voices.size() and _voices[slot].playing:
+			_voices[slot].stop()
+		return
 	var ground := _feel(slot, at, Vector2.from_angle(_heading[slot]), anew)
 	var middle := zone.to_global(Vector3(at.x, ground[0], at.y))
 	if slot < _voices.size():
@@ -131,11 +146,13 @@ func _show(slot: int, each: Array, here: Vector2, delta: float) -> void:
 	crowd.multimesh.visible_instance_count = shown
 
 
-## The land is dear to ask, and they are slow: two of them a frame are enough.
+## The land is dear to ask, and they are slow: two of them are enough, sixty times a second.
 func _feel(slot: int, at: Vector2, head: Vector2, anew: bool) -> PackedFloat32Array:
 	var ground: PackedFloat32Array = _ground.get(slot, PackedFloat32Array())
 	anew = anew or ground.is_empty()
 	ground.resize(Hordes.MOST + 1)
+	if not anew and not _feels:
+		return ground
 	for n in (ground.size() if anew else 2):
 		_next = (_next + 1) % ground.size()
 		var i := n if anew else _next

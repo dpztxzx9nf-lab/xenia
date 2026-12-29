@@ -407,6 +407,8 @@ func seat_of(player: Node3D) -> int:
 
 ## Whoever is playing on this computer, if they are on board.
 func local_seat() -> int:
+	if _seats[0].is_empty() and _seats[1].is_empty():
+		return -1  # Most vehicles stand empty, and this is asked of all of them many times a frame.
 	for i in 2:
 		if _seats[i].get("local", false) and occupant(i):
 			return i

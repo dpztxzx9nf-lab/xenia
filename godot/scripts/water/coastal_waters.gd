@@ -277,14 +277,15 @@ func _tick_key(delta: float) -> void:
 		_tick_aboard(delta, mine, key, pressed)
 		return
 	_stop_pump()
-	if player.overlay_locked or player.match_controls_locked or (player.traversal != null and not swimmer.swimming()) or _others_want_key():
-		offers.offer("", "")
-		return
-	if swimmer.climbing:
+	if player.overlay_locked or player.match_controls_locked or (player.traversal != null and not swimmer.swimming()) or swimmer.climbing:
 		offers.offer("", "")
 		return
 	var here := swimmer.here()
 	var boat := boat_near()
+	# On dry land, with none of this in reach, it does not matter who else wants the key.
+	if boat == null and not swimmer.swimming() and salvage.near(here).is_empty() or _others_want_key():
+		offers.offer("", "")
+		return
 	if boat:
 		_wants = true
 		_offer_boat(boat, key, pressed)

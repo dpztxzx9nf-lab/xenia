@@ -21,6 +21,10 @@ const LIGHTS_EVERY := 0.2
 const GROUPS_EVERY := 0.25
 const KEPT := 0.8  # A lamp that shines already counts as this much nearer, so two never take turns.
 const DARK := 0.01
+## Lamps nearer than this are looked at every time, and all the others in turns, once in this many seconds.
+const LAMPS_NEAR := 125.0
+const LAMPS_ROUND := 0.6
+const LAMPS_LEAP := 30.0  # After a jump of this many metres all of them at once.
 ## A lamp further off than this is hidden, and shown again once it is nearer than the other.
 const LAMP_GONE := 85.0
 const LAMP_BACK := 72.0
@@ -87,6 +91,9 @@ var _shining: Dictionary[int, bool] = {}
 var _groups: Array[Array] = []  # [node, metres]
 var _fresh: Array[Node] = []
 var _hidden_lamps: Dictionary[int, bool] = {}
+var _near_lamps: Dictionary = {}  # Its id -> the lamp, which may be gone by now.
+var _lamp := 0
+var _lamps_from := Vector3.INF
 var _casters: Array[GeometryInstance3D] = []
 var _caster := 0
 var _light_wait := 0.0
@@ -131,7 +138,8 @@ func _process(delta: float) -> void:
 		_tick_groups()
 	if _light_wait <= 0.0:
 		_light_wait = LIGHTS_EVERY
-		_tick_lights()
+		_share_lights()
+	_tick_far_lamps(ceili(_lights.size() * delta / LAMPS_ROUND))
 	_tick_shadows(SHADOWS_EACH_FRAME)
 
 
@@ -157,6 +165,7 @@ func _take(node: Node) -> void:
 			_known[node.get_instance_id()] = true
 			node.shadow_enabled = false
 			_lights.append(node)
+			_near_lamps[node.get_instance_id()] = node
 		return
 	if node is GeometryInstance3D and node.get_viewport() == _world.get_viewport():
 		_note_caster(node)
@@ -360,31 +369,73 @@ func _tick_shadows(count: int) -> void:
 
 # Lights
 
+## All of them at once: after a jump, and when a whole yard has come back.
 func _tick_lights() -> void:
+	_lamp = 0
+	_tick_far_lamps(_lights.size())
+	_share_lights()
+
+
+## A few of all the lamps there are. Those that come near are told to _share_lights().
+func _tick_far_lamps(count: int) -> void:
+	if _lights.is_empty():
+		return
 	var eyes := _eyes()
-	var most := LIGHTS_REACH * LIGHTS_REACH
-	var near: Array[Array] = []
-	for i in range(_lights.size() - 1, -1, -1):
-		var light: Variant = _lights[i]
+	if not eyes.is_empty():
+		if eyes[0].distance_squared_to(_lamps_from) > LAMPS_LEAP * LAMPS_LEAP and _lamps_from.is_finite() and count < _lights.size():
+			_lamps_from = eyes[0]
+			_tick_lights()
+			return
+		_lamps_from = eyes[0]
+	for i in mini(count, _lights.size()):
+		if _lamp >= _lights.size():
+			_lamp = 0
+			if _lights.is_empty():
+				return
+		var light: Variant = _lights[_lamp]
 		if not is_instance_valid(light):
-			_lights.remove_at(i)
+			_lights.remove_at(_lamp)
+			continue
+		_lamp += 1
+		if not light.is_inside_tree():
+			continue
+		var gap := _look_at_lamp(light, eyes)
+		if gap < LAMPS_NEAR * LAMPS_NEAR:
+			_near_lamps[light.get_instance_id()] = light
+		else:
+			_near_lamps.erase(light.get_instance_id())
+
+
+## Puts it away far off and brings it back. How far it is, squared.
+func _look_at_lamp(light: Light3D, eyes: Array[Vector3]) -> float:
+	var id := light.get_instance_id()
+	var gap := _gap(eyes, light.global_position)
+	if _hidden_lamps.has(id) and (gap < LAMP_BACK * LAMP_BACK or light.visible):
+		_hidden_lamps.erase(id)
+		light.visible = true
+	if not light.is_visible_in_tree():
+		return gap
+	if gap > LAMP_GONE * LAMP_GONE and light.name not in LAMPS_KEPT:
+		_hidden_lamps[id] = true
+		light.visible = false
+	elif gap > LIGHTS_REACH * LIGHTS_REACH or light.light_energy <= DARK:
+		_give(light, false)
+	return gap
+
+
+## Which of the lamps that are near the renderer gets.
+func _share_lights() -> void:
+	var eyes := _eyes()
+	var near: Array[Array] = []
+	for id: int in _near_lamps.keys():
+		var light: Variant = _near_lamps[id]
+		if not is_instance_valid(light):
+			_near_lamps.erase(id)
 			continue
 		if not light.is_inside_tree():
 			continue
-		var id: int = light.get_instance_id()
-		var gap := _gap(eyes, light.global_position)
-		if _hidden_lamps.has(id) and (gap < LAMP_BACK * LAMP_BACK or light.visible):
-			_hidden_lamps.erase(id)
-			light.visible = true
-		if not light.is_visible_in_tree():
-			continue
-		if gap > LAMP_GONE * LAMP_GONE and light.name not in LAMPS_KEPT:
-			_hidden_lamps[id] = true
-			light.visible = false
-			continue
-		if gap > most or light.light_energy <= DARK:
-			_give(light, false)
-		else:
+		var gap := _look_at_lamp(light, eyes)
+		if gap <= LIGHTS_REACH * LIGHTS_REACH and light.light_energy > DARK and light.is_visible_in_tree():
 			near.append([gap * (KEPT if _shining.has(light.get_instance_id()) else 1.0), light])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	_shining.clear()

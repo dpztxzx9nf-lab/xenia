@@ -260,6 +260,10 @@ func bind_pack(packs: Array) -> int:
 
 
 static func pack_index(packs: Array) -> int:
+	# Hardly anything is ever put behind it.
+	for i in range(maxi(packs.size() - 3, 0), packs.size()):
+		if packs[i].get("public_event", false):
+			return i
 	for i in packs.size():
 		if packs[i].get("public_event", false):
 			return i

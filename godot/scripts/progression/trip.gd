@@ -16,6 +16,7 @@ const WalletSave := preload("res://scripts/world_gen/wallet_save.gd")
 
 const PATH := "user://xenia_trips.json"
 const LOOK_EVERY := 0.25
+const LOOK_TURNS := 5  # So many looks go through every box there is.
 const REFILL_FROM := 90.0  # Nobody sees a box fill up.
 
 signal came_home(told: Dictionary)
@@ -43,6 +44,8 @@ var _points := 0
 var _goal: Dictionary = {}
 var _told_goal := false
 var _told_risk := false
+var _all_boxes: Array = []
+var _turn := 0
 var _searched: Dictionary[int, int] = {}  # Instance id -> the trip it was opened on.
 var _owner := ""
 
@@ -83,7 +86,7 @@ func _process(delta: float) -> void:
 		_leave()
 	elif out:
 		_far = _far or not _left_at.is_finite() or _left_at.distance_to(player.global_position) > REFILL_FROM
-		_note_searched()
+		_note_searched(LOOK_TURNS)
 		_watch_goal()
 	if home:
 		_left_at = player.global_position
@@ -196,11 +199,15 @@ static func _is_open(box: Node) -> bool:
 	return bool(box.is_open if box.get("is_open") != null else box.looted)
 
 
-func _note_searched() -> void:
-	for box in _boxes():
+func _note_searched(turns := 1) -> void:
+	_turn = (_turn + 1) % turns
+	if _turn == 0 or turns == 1 or _all_boxes.is_empty():
+		_all_boxes = _boxes()
+	for i in range(_turn, _all_boxes.size(), turns):
+		var box: Variant = _all_boxes[i]
 		if not is_instance_valid(box):
 			continue
-		var id := box.get_instance_id()
+		var id: int = box.get_instance_id()
 		if not _is_open(box):
 			_searched.erase(id)
 		elif not _searched.has(id):

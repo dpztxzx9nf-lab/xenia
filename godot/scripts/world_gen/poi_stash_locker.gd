@@ -35,6 +35,7 @@ const SPOTS: Array[Array] = [
 	[&"millbrook", 13.0, -28.6, 180.0],
 	[&"cinder_ridge", -17.0, 62.0, 90.0],
 	[&"silver_gulch", 14.4, -24.0, 0.0],
+	[&"gull_cove", 9.0, 5.0, -90.0],
 ]
 
 const STEEL := Color("6A7380")

@@ -65,4 +65,8 @@ const SPOTS: Array[Array] = [
 	[&"silver_gulch", AMMO, -46.4, 4.11, -10.2, 0.0],
 	[&"silver_gulch", SUPPLY, -16.6, 0.22, -20.6, 20.0],
 	[&"silver_gulch", MED, 125.6, 0.06, 51.6, 200.0],
+	# On the deck of a boat, at the end of the pier and behind the light.
+	[&"gull_cove", SUPPLY, 58.9, -3.19, 171.4, 0.0],
+	[&"gull_cove", AMMO, 21.2, 0.06, 212.6, 180.0],
+	[&"gull_cove", MED, 96.4, 0.06, 221.6, 0.0],
 ]

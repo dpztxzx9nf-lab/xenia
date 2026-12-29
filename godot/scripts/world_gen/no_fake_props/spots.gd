@@ -139,6 +139,35 @@ const BUILDINGS: Dictionary[StringName, Array] = {
 	&"gulch_4": [&"silver_gulch", 18.0, 72.0, 180.0],
 	&"gulch_5": [&"silver_gulch", 40.0, 72.0, 180.0],
 	&"gulch_6": [&"silver_gulch", 62.0, 72.0, 180.0],
+	&"cove_1": [&"gull_cove", -12.6, -76.0, 90.0],
+	&"cove_2": [&"gull_cove", -12.6, -67.0, 90.0],
+	&"cove_3": [&"gull_cove", -12.6, -58.0, 90.0],
+	&"cove_4": [&"gull_cove", 12.6, -70.0, -90.0],
+	&"cove_5": [&"gull_cove", 12.6, -61.0, -90.0],
+	&"cove_6": [&"gull_cove", -12.6, -22.0, 90.0],
+	&"cove_7": [&"gull_cove", -12.6, -13.0, 90.0],
+	&"cove_8": [&"gull_cove", -12.6, -4.0, 90.0],
+	&"cove_9": [&"gull_cove", 12.6, -22.0, -90.0],
+	&"cove_10": [&"gull_cove", 12.6, -13.0, -90.0],
+	&"cove_cottage_1": [&"gull_cove", -34.0, -53.0, 0.0],
+	&"cove_cottage_2": [&"gull_cove", -50.0, -53.0, 0.0],
+	&"cove_cottage_3": [&"gull_cove", -66.0, -53.0, 0.0],
+	&"cove_cottage_4": [&"gull_cove", -42.0, -27.0, 180.0],
+	&"cove_cottage_5": [&"gull_cove", -60.0, -27.0, 180.0],
+	&"cove_cottage_6": [&"gull_cove", 36.0, -53.0, 0.0],
+	&"cove_cottage_7": [&"gull_cove", 52.0, -53.0, 0.0],
+	&"cove_cottage_8": [&"gull_cove", 44.0, -27.0, 180.0],
+	&"cove_loft_1": [&"gull_cove", -16.0, 126.0, 180.0],
+	&"cove_loft_2": [&"gull_cove", -7.0, 126.0, 180.0],
+	&"cove_loft_3": [&"gull_cove", 2.0, 126.0, 180.0],
+	&"cove_loft_4": [&"gull_cove", 11.0, 126.0, 180.0],
+	&"cove_church": [&"gull_cove", 38.0, -84.0, 0.0],
+	&"cove_pub": [&"gull_cove", -20.0, 80.0, 0.0],
+	&"cove_market": [&"gull_cove", 18.0, 80.0, 0.0],
+	&"cove_chandler": [&"gull_cove", -12.0, 26.0, 90.0],
+	&"cove_cannery": [&"gull_cove", 60.0, 78.0, 0.0],
+	&"cove_smokery": [&"gull_cove", -48.0, 82.0, 0.0],
+	&"cove_yard": [&"gull_cove", 78.0, 14.0, 90.0],
 	&"farm": [&"main_street", 118.0, 106.0, 180.0],  # The yard of the Fortified Farmhouse.
 }
 
@@ -198,6 +227,7 @@ const CONTAINERS: Array[Array] = [
 	[&"mine_canteen", DUMPSTER, -2.0, -9.4, 180.0, 0.1, RED],
 	[&"mine_shop", TOOLBOX, 1.6, -6.6, 0.0, 0.92, RED],
 	[&"gulch_smithy", TOOLBOX, 5.6, 0.4, -90.0, 0.92, RED],
+	[&"cove_yard", TOOLBOX, 6.1, 0.6, -90.0, 0.92, RED],
 ]
 
 ## The SimReady props of Main Town's gas station, its cottages and the farm:

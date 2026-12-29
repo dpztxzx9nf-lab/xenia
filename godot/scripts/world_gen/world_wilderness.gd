@@ -14,6 +14,8 @@ const SEED := 77003
 const TREE_SLOPE := 0.72
 const PLANT_SLOPE := 0.9
 const ROAD_CLEAR := 7.0
+## What reaches out past the level ground of its place: its area from the middle of the pad.
+const YARDS: Dictionary[StringName, Rect2] = {&"gull_cove": Rect2(-34, 90, 148, 146)}
 
 
 ## Transforms by mesh name, relative to the middle of the tile. Safe on a worker thread.
@@ -55,6 +57,9 @@ static func _pick(field: WorldField, x: float, z: float, luck: float, which: flo
 		return []
 	for pad in field.pads:
 		if Vector2(x - pad["x"], z - pad["z"]).length_squared() < pow(pad["inner"] + 14.0, 2.0):
+			return []
+	for id in YARDS:
+		if YARDS[id].has_point(Vector2(x - field.poi(id).get("x", INF), z - field.poi(id).get("z", INF))):
 			return []
 	if field.roads and field.roads.gap_at(x, z) < ROAD_CLEAR:
 		return []

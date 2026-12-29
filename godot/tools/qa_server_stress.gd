@@ -524,7 +524,8 @@ func _target(keeper: Node3D) -> Variant:
 		return keeper._near()
 	if keeper.has_method("_in_reach"):
 		return keeper._in_reach()
-	return keeper._cache_near(p.zone.to_local(keeper._player.global_position))
+	var spot: Vector3 = p.zone.to_local(keeper._player.global_position)
+	return keeper._cache_near(spot) if keeper.Sites.inside(spot) else null
 
 
 class Guest:

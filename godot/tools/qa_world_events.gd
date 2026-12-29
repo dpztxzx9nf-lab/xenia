@@ -35,7 +35,7 @@ func _ready() -> void:
 
 
 func _rules() -> void:
-	ok("thirteen landmarks have field sites", Places.poi_ids().size() == 13 and Places.FIELD_SITES.size() == 13)
+	ok("fourteen landmarks have field sites", Places.poi_ids().size() == 14 and Places.FIELD_SITES.size() == 14)
 	var events := Events.new()
 	ok("the first drop waits about 45 seconds", is_equal_approx(events.drop_left, Events.FIRST_WAIT) and events.drop_phase == Events.DropPhase.IDLE, events.drop_left)
 	ok("two hotspots start on different landmarks", events.hot_poi[0] != events.hot_poi[1], events.hot_poi)

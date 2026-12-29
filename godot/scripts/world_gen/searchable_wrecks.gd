@@ -79,6 +79,10 @@ const SPOTS: Array[Array] = [
 	[&"silver_gulch", -92.0, -5.0, 95.0],
 	[&"silver_gulch", 68.0, -30.0, 12.0],
 	[&"silver_gulch", 10.0, 47.0, 30.0],
+	[&"gull_cove", 3.0, 62.0, 8.0],
+	[&"gull_cove", -2.2, -101.0, 4.0],
+	[&"gull_cove", -72.0, -42.0, 95.0],
+	[&"gull_cove", 38.0, 102.0, 78.0],
 ]
 
 const RUST := Color("6a3a22")

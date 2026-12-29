@@ -1357,7 +1357,7 @@ static func upturned_boat(b: PoiBuilder, x: float, z: float, yaw := 0.0, y := NA
 
 
 ## An open boat along z, its keel on y = 0 and its bow to +z. Not solid. The caller places it.
-static func hull_of(b: PoiBuilder, long: float, wide: float, deep: float, tint: Color, inner: Color) -> void:
+static func hull_of(b: PoiBuilder, long: float, wide: float, deep: float, tint: Color, inner: Color, seats := true) -> void:
 	var steps := 12
 	var rib := func(k: int, n: int) -> Vector3:
 		var part := float(k) / steps
@@ -1377,7 +1377,7 @@ static func hull_of(b: PoiBuilder, long: float, wide: float, deep: float, tint: 
 	b.face([rib.call(0, 1) * Vector3(-1, 1, 1), rib.call(0, 1), rib.call(0, 3), rib.call(0, 3) * Vector3(-1, 1, 1)], Vector3.ZERO, tint)
 	b.face([rib.call(0, 1) * Vector3(-1, 1, 1), rib.call(0, 1), rib.call(0, 3), rib.call(0, 3) * Vector3(-1, 1, 1)], Vector3(0, 0, -99), inner)
 	b.bar(Vector3(0, -0.02, -long * 0.5), Vector3(0, 0.03, long * 0.36), 0.05, 0.08, P.TIMBER_DARK)
-	for part: float in [0.28, 0.62]:
+	for part: float in ([0.28, 0.62] if seats else []):
 		b.box(Vector3(0, deep * 0.66, (part - 0.5) * long), Vector3(wide * 0.88, 0.035, 0.24), P.TIMBER_LIGHT)
 
 

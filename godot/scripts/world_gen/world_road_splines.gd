@@ -97,6 +97,16 @@ func build(field: WorldField) -> void:
 		var turn := _join(field, &"gulch_turn", &"red_mesa_highway", 30)
 		_lay(field, &"gulch_road", Kind.GRAVEL, &"gulch_turn", &"silver_gulch", _spline([
 			turn, turn + Vector2(-14, 110), Vector2(3090, 640), Vector2(2880, 900), Vector2(2730, 1180), Vector2(2720, 1430), Vector2(2830, 1680), Vector2(2990, 1900), Vector2(3130, 2040), gulch - Vector2(176, 0), gulch - Vector2(90, 0), gulch]), true)
+	var cove := Vector2(field.poi(&"gull_cove").get("x", 0.0), field.poi(&"gull_cove").get("z", 0.0))
+	if cove != Vector2.ZERO:
+		# Down the river's far side from the farms, and over its mouth to the harbor: a way round.
+		var south := _join(field, &"cove_turn", &"millbrook_road", 124)
+		_lay(field, &"cove_road", Kind.HIGHWAY, &"cove_turn", &"gull_cove", _spline([
+			south, south + Vector2(6, 110), Vector2(-930, 1000), Vector2(-880, 1500), Vector2(-920, 2000), Vector2(-860, 2500), Vector2(-770, 2950), Vector2(-600, 3230), Vector2(-420, 3390), Vector2(-290, 3490), cove - Vector2(0, 130), cove - Vector2(0, 60), cove]))
+		var fork := _join(field, &"cove_fork", &"cove_road", line(&"cove_road")["count"] - 48)
+		var shore := _join(field, &"shore_fork", &"bay_highway", 372)
+		_lay(field, &"cove_link", Kind.HIGHWAY, &"cove_fork", &"shore_fork", _spline([
+			fork, fork + Vector2(60, -90), Vector2(-370, 3140), Vector2(-240, 3090), Vector2(-60, 3060), Vector2(160, 3030), shore - Vector2(110, -20), shore]))
 	_index(field)
 
 

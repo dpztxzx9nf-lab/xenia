@@ -353,7 +353,7 @@ func fill(i: int) -> float:
 func _lay_poles() -> void:
 	var roads := _field.roads
 	var city := _field.poi(&"kelp_bay_city")
-	var homes := [_field.poi(&"maple_heights"), _field.poi(&"millbrook"), _field.poi(&"cinder_ridge")]
+	var homes := [_field.poi(&"maple_heights"), _field.poi(&"millbrook"), _field.poi(&"cinder_ridge"), _field.poi(&"gull_cove")]
 	for road in roads.lines:
 		if road["kind"] != WorldRoadSplines.Kind.HIGHWAY:
 			continue

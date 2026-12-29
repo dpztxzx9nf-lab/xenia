@@ -25,7 +25,7 @@ const DESERT_PALE := Color("e09358")
 const COAST_GRASS := Color("8fb04a")
 const GRAVEL := Color("b39f7c")
 ## Places that stand among lawns, where the others stand on trodden gravel.
-const LAWNS: Array[StringName] = [&"maple_heights", &"millbrook"]
+const LAWNS: Array[StringName] = [&"maple_heights", &"millbrook", &"gull_cove"]
 ## And those that stand on the ground as it was.
 const BARE: Array[StringName] = [&"silver_gulch"]
 ## Trees stay this far from bare land, for their branches.

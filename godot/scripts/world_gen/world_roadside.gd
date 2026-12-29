@@ -66,7 +66,10 @@ static func fences(field: WorldField) -> Array:
 			for way: float in [-1.0, 1.0]:
 				if road["kind"] == WorldRoadSplines.Kind.GRAVEL or roads.pullout_at(i) != 0.0 or not _drops(field, i, way):
 					_span(found, &"fence", field, i, way * (roads.half[i] + FENCE_OFF), 0.0, 0.0, true)
-	return found.get(&"fence", [])
+	# Where another road comes in, it runs through the line of the fence.
+	return found.get(&"fence", []).filter(func(one: Transform3D) -> bool:
+		var half := one.basis.z * 0.5
+		return [one.origin - half, one.origin, one.origin + half].all(func(at: Vector3) -> bool: return roads.gap_at(at.x, at.z) > 1.0))
 
 
 static func seen_from(id: StringName) -> float:

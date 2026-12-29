@@ -555,7 +555,8 @@ static func _mill(b: PoiBuilder) -> void:
 		# Walls over the hall, and a roof that falls toward the front.
 		for side: float in [-1.0, 1.0]:
 			b.block(Vector3(side * 9.85, (5.0 + top) * 0.5, mid), Vector3(0.3, top - 5.0, long), shade)
-		b.block(Vector3(0, (5.0 + top) * 0.5, from + 0.15), Vector3(wide, top - 5.0, 0.3), shade)
+		if k == 0:  # Inside, the three halls are one.
+			b.block(Vector3(0, (5.0 + top) * 0.5, from + 0.15), Vector3(wide, top - 5.0, 0.3), shade)
 		b.block(Vector3(0, (5.0 + top) * 0.5, to - 0.15), Vector3(wide, top - 5.0, 0.3), shade) if k == 2 else null
 		b.block(Vector3(0, (steps[k + 1][2] + top) * 0.5, to - 0.15), Vector3(wide, top - float(steps[k + 1][2]), 0.3), shade) if k < 2 else null
 		b.clad(Surface.Kind.METAL_ROOF)
@@ -574,7 +575,7 @@ static func _mill(b: PoiBuilder) -> void:
 				b.box(Vector3(-8.0 + n * 4.0, top - 1.5, to + 0.06), Vector3(0.12, 1.5, 0.08), P.STEEL_DARK)
 		b.use(Tier.SKYLINE)
 	b.clad(iron)
-	b.letter("CINDER RIDGE COPPER", Vector3(0, 9.7, 6.12), 1.2, P.CREAM)
+	b.letter("CINDER RIDGE COPPER", Vector3(0, 5.65, 19.06), 1.05, P.CREAM)
 	b.beacon(Vector3(0, 18.6, -18.6))
 	# Two drums that ground the ore, the hoppers over them and a gantry along the wall.
 	b.use(Tier.SHELL)

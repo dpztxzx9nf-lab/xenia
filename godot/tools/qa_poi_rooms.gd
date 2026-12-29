@@ -111,7 +111,8 @@ func _check_room(room: Room) -> void:
 		var ask := PhysicsShapeQueryParameters3D.new()
 		ask.shape = shape
 		ask.transform = box.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, size.y * 0.5 + 0.02, 0))
-		ask.exclude = [box.get_rid(), p.player.get_rid()]
+		# Only the player walks on the footing, a plane without an edge.
+		ask.exclude = [box.get_rid(), p.player.get_rid(), p._footing.get_rid()]
 		for hit in space().intersect_shape(ask, 4):
 			bad.append("%s in %s" % [box.name, hit["collider"].get_path().get_concatenated_names().right(40)])
 		if box._plan.get("hung", false):

@@ -54,6 +54,7 @@ var _wait := 0.0
 var _bite_wait := 0.0
 var _said := ""
 var _people: Array = []
+var _cores: Dictionary[int, Vector3] = {}  # Where each base stood when it was last looked at.
 var _strays: Dictionary[int, CharacterBody3D] = {}
 
 
@@ -69,10 +70,17 @@ func tick(delta: float, spots: Array) -> bool:
 	for whose: int in rows.keys() + draw.heed.keys():
 		if not is_instance_valid(standing.get(whose)):
 			# It went with its owner.
-			if rows.has(whose):
-				_scatter(rows[whose])
-				rows.erase(whose)
-			draw.forget(whose)
+			_give_up(whose)
+	for whose: int in _cores.keys():
+		if not is_instance_valid(standing.get(whose)):
+			_cores.erase(whose)
+	for whose: int in standing:
+		var core: Vector3 = standing[whose].core_at()
+		if _flat(_cores.get(whose, core), core) > 1.0:
+			# Its owner has moved it. Whoever was after it stands before an empty place.
+			_give_up(whose)
+			standing[whose].bites.clear()
+		_cores[whose] = core
 	_wait -= delta
 	if _wait > 0.0:
 		return false
@@ -95,6 +103,13 @@ func tick(delta: float, spots: Array) -> bool:
 		return false
 	_said = now
 	return true
+
+
+func _give_up(whose: int) -> void:
+	if rows.has(whose):
+		_scatter(rows[whose])
+		rows.erase(whose)
+	draw.forget(whose)
 
 
 ## Everything loud that happens at somebody's base.

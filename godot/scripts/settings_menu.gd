@@ -60,6 +60,7 @@ const SECTIONS := [
 	[
 		["header", "INTERFACE"],
 		["range", "hud_scale", "HUD scale", "Scale the gameplay HUD for readability.", 0.8, 1.3, 0.05, "percent"],
+		["toggle", "hud_always", "Always show health and ammo", "Off, they appear when you fight, get hurt or switch weapons."],
 		["choice", "reticle_color", "Crosshair color", "Pick a color that stays visible against the range and sunset.", ["White", "Cyan", "Amber", "Magenta", "Green"]],
 		["range", "reticle_size", "Crosshair size", "Adjust the center reticle without changing your aim.", 0.65, 1.65, 0.05, "percent"],
 		["header", "VISUAL COMFORT"],

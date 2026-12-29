@@ -55,7 +55,7 @@ var defaults: Dictionary = {
 	"master": 1.0, "effects": 1.0, "music": 1.0, "ui": 1.0, "ambient": 1.0, "night_mix": false,
 	"mute_master": false, "mute_effects": false, "mute_music": false, "mute_ui": false, "mute_ambient": false,
 	"hud_scale": 1.0, "reticle_color": "White", "reticle_size": 1.0,
-	"high_contrast": false, "reduced_flashes": false,
+	"high_contrast": false, "hud_always": false, "reduced_flashes": false,
 	"global_chat": true, "party_notifications": true, "dev_mode": false, "dev_weather": "Auto",
 	"lobby_wallpaper_mode": "single", "lobby_wallpaper": "highway_dusk", "lobby_wallpaper_favorites": [], "lobby_wallpaper_timer": 60,
 	"pad_horizontal": 1.0, "pad_vertical": 0.8, "pad_aim": 0.65,

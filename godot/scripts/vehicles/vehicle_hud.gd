@@ -1,13 +1,14 @@
 extends CanvasLayer
-## Driving readouts, the seat card and the dashboard menu, for the player on this computer.
+## What a driver needs, the seat card and the dashboard menu, for the player on this computer.
 ## Everything is drawn by one control, so there is nothing to lay out and little to pay for.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Prefs := preload("res://scripts/hud_preferences.gd")
 const Stations := preload("res://scripts/radio/radio_stations.gd")
 const Condition := preload("res://scripts/vehicles/vehicle_condition.gd")
-const PLATE := Color(UiKit.PLATE, 0.72)  # As in hud_backing.gd.
-const PLATE_DARK := Color(UiKit.PLATE, 0.90)
+const Glass := preload("res://scripts/hud/glass.gd")
+const PLATE := Glass.PANE
+const PLATE_DARK := Color(Glass.PANE, 0.86)
 const CREAM := UiKit.INK
 const DIM := Color(1, 1, 1, 0.38)
 const YELLOW := UiKit.AMBER
@@ -17,14 +18,10 @@ const INK := Color("1D1622")
 const AMBER := Color("FFA51F")
 const ORANGE := Color("FF7A2E")
 const TRACK := Color(1, 1, 1, 0.16)
-const CARD := Vector2(400, 222)
-## The rev counter: an arc from lower left over the top to lower right.
-const DIAL := 49.0
-const DIAL_FROM := 0.75 * PI
-const DIAL_SWEEP := 1.5 * PI
-const DIAL_NOTCHES := 18
-const GROUND_NAMES := {"asphalt": "ASPHALT", "dirt": "DIRT", "sand": "SAND", "grass": "GRASS", "rock": "ROCK"}
-const TITLE := 26.0  # The strip across the card with the name of the vehicle.
+const CARD := Vector2(260, 176)
+const EDGE := Vector2(42, 40)  # From the corner of the screen, as in hud/corner_hud.gd.
+const GAUGE := 208.0
+const SONG := 340.0
 const MENU := Vector2(360, 274)
 const HINT_TIME := 7.0
 const NOTE_TIME := 1.8
@@ -55,12 +52,7 @@ var _last_health := 100.0
 ## Words and key lists, kept until what they say changes.
 var _speed_seen := -1
 var _speed_text := "0"
-var _fuel_seen := -1
-var _fuel_text := ""
 var _seat_text := ""
-var _card_list: Array = []
-var _card_size := 13
-var _card_wide := 0.0
 var _hint_list: Array = []
 var _dash_list: Array = []
 var _prompt_list: Array = []
@@ -69,8 +61,8 @@ var _prompt_seen := -1
 
 func _ready() -> void:
 	layer = 6
-	_bold = _font(750)
-	_plain = _font(600)
+	_bold = Glass.font(700)
+	_plain = Glass.font(600)
 	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_face.draw.connect(_draw_all)
@@ -187,20 +179,10 @@ func _word_keys() -> void:
 	_hint_list.append(["DOWN" if _with_pad else "N", "RADIO"])
 	if buggy.seat_count() > 1:
 		_hint_list.push_front(["Y" if _with_pad else "1  2", "SEATS"])
-	_card_list = [["RIGHT" if _with_pad else "L", "Lights"]]
 	if _seat == 0:
-		_card_list.append(["LEFT" if _with_pad else "H", "Horn"])
-		_card_list.append([_short("jump"), "Drift"])
-		_card_list.append(["RB" if _with_pad else _short("sprint"), "Boost"])
-	_card_list.append([_short("interact"), "Exit"])
-	# Long names shrink them all to fit.
-	_card_size = 14
-	_card_wide = INF
-	while _card_wide > CARD.x - 32.0 and _card_size > 8:
-		_card_size -= 1
-		_card_wide = -12.0
-		for item: Array in _card_list:
-			_card_wide += _wide(item[0], _card_size, _bold) + 10 + 5 + _wide(item[1], _card_size, _plain) + 12
+		_hint_list.append([_short("jump"), "DRIFT"])
+		_hint_list.append(["RB" if _with_pad else _short("sprint"), "BOOST"])
+	_hint_list.append([_short("interact"), "EXIT"])
 
 
 # Drawing
@@ -253,70 +235,57 @@ func _draw_hints(screen: Vector2) -> void:
 	_keys(at, _hint_list, minf(1.0, _hints))
 
 
-## Bottom right: revs and gear, speed, boost, health, dashboard lights, fuel and the keys.
+## Bottom right: the speed, how much fuel and engine are left, and what is wrong.
 func _draw_card(screen: Vector2) -> void:
-	var slide := (1.0 - smoothstep(0.0, 1.0, _shown)) * 60.0
-	var box := Rect2((screen - CARD - Vector2(24.0 - slide, 20.0)).round(), CARD)
-	_plate(box, PLATE)
-	var x := box.position.x + 16
-	var right := box.end.x - 16
-	_plate(Rect2(box.position, Vector2(CARD.x, TITLE)), Color(UiKit.PLATE, 0.85))
-	_plate(Rect2(x, box.position.y + 7, 4, 13), YELLOW, 2)
-	_text(Vector2(x + 12, box.position.y + 19), buggy.class_title(), 17, YELLOW)
-	var y := box.position.y + TITLE
+	var fade := smoothstep(0.0, 1.0, _shown)
+	var right := screen.x - EDGE.x + (1.0 - fade) * 40.0
+	var y := screen.y - EDGE.y
 	var pulse := 1.0 if Prefs.reduced_flashes() else 0.55 + 0.45 * sin(_clock * 12.0)
-	# What is wrong with the engine, or else what the road is made of.
 	var trouble: String = buggy.status_label()
-	if trouble == "":
-		_text(Vector2(right, box.position.y + 18), GROUND_NAMES.get(buggy.body.surface, "ROAD"), 13, CREAM, 1, _plain)
-	else:
+	var worn: bool = buggy.health < Condition.SMOKES
+	if trouble != "" or worn:
 		var bad: bool = buggy.is_fuel_empty() or buggy.health < Condition.BURNS
-		_text(Vector2(right, box.position.y + 18), trouble, 13, RED if bad else AMBER, 1)
-	_draw_dial(Vector2(x + 54, y + 63), pulse)
-	var left := x + 126
-	# Speed.
+		var said := Glass.calm(trouble) if trouble != "" else "Needs a repair kit"
+		Glass.write(_face, Vector2(right, y), said, 18, Color(Glass.RED if bad else Glass.GOLD, fade), 1.0)
+		y -= 28.0
+	var tone := health_tone(buggy.health)
+	if buggy.health < Condition.BURNS:
+		tone.a = maxf(pulse, 0.6)
+	if _hurt > 0.0 and not Prefs.reduced_flashes():
+		tone = tone.lerp(Color.WHITE, _hurt)
+	_gauge(right, y - 5.0, "engine", buggy.health / 100.0, tone, fade)
+	y -= 25.0
+	var fuel: float = buggy.fuel / maxf(buggy.fuel_max, 1.0)
+	tone = fuel_tone(fuel * 100.0)
+	if buggy.is_fuel_low():
+		tone.a = maxf(pulse, 0.72)
+	_gauge(right, y - 5.0, "fuel", fuel, tone, fade)
+	y -= 25.0
+	# The boost is only there while there is something to say about it.
+	if _seat == 0 and (buggy.boosting or buggy.boost_wait > 0.0 or buggy.boost < 0.995):
+		_gauge(right, y - 5.0, "boost", buggy.boost, Color(ORANGE, maxf(pulse, 0.75)) if buggy.boosting else (Glass.SOFT if buggy.boost_wait > 0.0 or not buggy.boost_ready() else Glass.BLUE), fade)
+		y -= 25.0
 	var mph := roundi(absf(buggy.speed) * buggy.MPH)
 	if mph != _speed_seen:
 		_speed_seen = mph
 		_speed_text = str(mph)
-	_text(Vector2(left + 84, y + 52), _speed_text, 50, Color.WHITE, 1)
-	_text(Vector2(left + 92, y + 51), "MPH", 17, CREAM)
-	# Whether the tail is out.
-	var sliding: bool = buggy.drifting()
-	_plate(Rect2(right - 84, y + 20, 84, 32), TEAL if sliding else Color(1, 1, 1, 0.08), 6)
-	_text(Vector2(right - 42, y + 42), "DRIFT", 17, Color.WHITE if sliding else DIM, 2)
-	_draw_boost(left, right, y + 64, pulse)
-	_draw_health(left, right, y + 98, pulse)
-	# Lights on the dashboard.
-	var running: bool = buggy.engine == 3
-	var busy: bool = buggy.engine == 1 or buggy.engine == 2
-	var middle := y + 145
-	_engine_icon(Vector2(x + 13, middle), RED if buggy.is_fuel_empty() else (Color(YELLOW, pulse) if busy else (YELLOW if running else DIM)))
-	var beam := (Color("7FC4FF") if buggy.high_beam else YELLOW) if buggy.lights_on else DIM
-	_lamp_icon(Vector2(x + 54, middle), beam)
-	_text(Vector2(x + 72, middle + 5), ("HIGH" if buggy.high_beam else "ON") if buggy.lights_on else "OFF", 13, beam)
-	_lock_icon(Vector2(x + 127, middle), YELLOW if buggy.locked else DIM, buggy.locked)
-	_radio_icon(Vector2(x + 163, middle), YELLOW if buggy.radio_on else DIM)
-	# Fuel.
-	var tone := fuel_tone(buggy.fuel / maxf(buggy.fuel_max, 1.0) * 100.0)
-	if buggy.is_fuel_low():
-		tone.a = maxf(pulse, 0.72)
-	_pump_icon(Vector2(right - 134, middle), tone)
-	_bar(Rect2(right - 114, middle - 5, 62, 10), buggy.fuel / maxf(buggy.fuel_max, 1.0), tone)
-	var percent := ceili(buggy.fuel)
-	if percent != _fuel_seen:
-		_fuel_seen = percent
-		_fuel_text = "%d%%" % percent if percent > 0 else "EMPTY"
-	_text(Vector2(right, middle + 6), _fuel_text, 16 if percent > 0 else 13, tone, 1)
-	# Keys.
-	_face.draw_rect(Rect2(x, y + 165, right - x, 1), TRACK)
-	_card_keys(Rect2(x, y + 166, right - x, CARD.y - TITLE - 166))
+	var unit := Glass.write(_face, Vector2(right, y - 4.0), "mph", 21, Color(Glass.SOFT, Glass.SOFT.a * fade), 1.0)
+	var red := float(buggy.profile["redline"]) * 0.93 / _dial_top()
+	Glass.write(_face, Vector2(right - unit - 8.0, y - 4.0), _speed_text, 62, Color(Glass.INK, fade), 1.0)
+	Glass.write(_face, Vector2(right, y - 32.0), gear_label(), 19, Color(Glass.RED if _revs >= red else Glass.SOFT, fade), 1.0, 700)
+
+
+func _gauge(right: float, y: float, id: String, share: float, tone: Color, fade: float) -> void:
+	Glass.bar(_face, Rect2(right - GAUGE, y - 2.5, GAUGE, 5.0), share, tone, 1, fade)
+	var spot := Rect2(right - GAUGE - 32.0, y - 11.0, 22, 22)
+	_face.draw_texture_rect(Glass.icon(id), Rect2(spot.position + Vector2(0, 1.5), spot.size), false, Color(0, 0, 0, 0.45 * fade))
+	_face.draw_texture_rect(Glass.icon(id), spot, false, Color(1, 1, 1, fade))
 
 
 ## Over the driving card: the station, the song and who made it.
 func _draw_song(screen: Vector2) -> void:
 	var fade := minf(1.0, minf(_song_left, SONG_TIME - _song_left + 0.2) * 3.0)
-	var box := Rect2((screen - Vector2(CARD.x + 24.0, CARD.y + 20.0 + 64.0)).round(), Vector2(CARD.x, 56))
+	var box := Rect2((screen - Vector2(SONG + EDGE.x, CARD.y + EDGE.y + 64.0)).round(), Vector2(SONG, 56))
 	_plate(box, Color(PLATE, PLATE.a * fade))
 	var tone: Color = Stations.LIST[buggy.station]["tone"]
 	_plate(Rect2(box.position + Vector2(12, 10), Vector2(4, 36)), Color(tone, fade), 2)
@@ -327,26 +296,6 @@ func _draw_song(screen: Vector2) -> void:
 	while size > 11 and _wide(line, size, _bold) > box.size.x - 40:
 		size -= 1
 	_text(box.position + Vector2(26, 45), line.left(64), size, Color(CREAM, fade))
-
-
-## The revs round the gear, with the redline marked in red. It turns red as they reach it.
-func _draw_dial(at: Vector2, pulse: float) -> void:
-	var red: float = float(buggy.profile["redline"]) * 0.93 / _dial_top()
-	var revs := clampf(_revs, 0.0, 1.0)
-	var hot := revs >= red
-	var mark := DIAL_FROM + DIAL_SWEEP * red
-	_face.draw_arc(at, DIAL, DIAL_FROM, mark, 40, TRACK, 11.0, true)
-	_face.draw_arc(at, DIAL, mark, DIAL_FROM + DIAL_SWEEP, 10, Color(RED, 0.45), 11.0, true)
-	if revs > 0.01:
-		_face.draw_arc(at, DIAL, DIAL_FROM, DIAL_FROM + DIAL_SWEEP * minf(revs, red), 40, ORANGE if buggy.boosting else YELLOW, 11.0, true)
-	if hot:
-		_face.draw_arc(at, DIAL, mark, DIAL_FROM + DIAL_SWEEP * revs, 10, RED, 11.0, true)
-	# Notches cut the arc into blocks.
-	for i in range(1, DIAL_NOTCHES):
-		var way := Vector2.from_angle(DIAL_FROM + DIAL_SWEEP * i / DIAL_NOTCHES)
-		_face.draw_line(at + way * (DIAL - 7.0), at + way * (DIAL + 7.0), PLATE_DARK, 2.0, true)
-	_text(at + Vector2(0, 16), gear_label(), 46, Color(RED, maxf(pulse, 0.6)) if hot else Color.WHITE, 2)
-	_text(at + Vector2(0, 46), "RPM", 12, RED if hot else DIM, 2)
 
 
 ## Plain, then amber when it is low, then red when it is gone.
@@ -367,68 +316,13 @@ func gear_label() -> String:
 	return "N" if buggy.gear == "P" or buggy.gear == "D" else buggy.gear
 
 
-## What the boost is doing, in one word.
-func boost_label() -> String:
-	if buggy.boosting:
-		return "ACTIVE"
-	if buggy.boost_wait > 0.0:
-		return "COOLDOWN"
-	return "READY" if buggy.boost_ready() else "CHARGING"
-
-
-func _draw_boost(left: float, right: float, y: float, pulse: float) -> void:
-	var tone := TEAL
-	if buggy.boosting:
-		tone = Color(ORANGE, maxf(pulse, 0.75))
-	elif buggy.boost_wait > 0.0:
-		tone = RED
-	elif not buggy.boost_ready():
-		tone = Color(TEAL, 0.55)
-	_text(Vector2(left, y + 11), "BOOST", 14, CREAM)
-	_text(Vector2(right, y + 11), boost_label(), 14, DIM if tone.a < 0.6 else tone.lightened(0.25), 1)
-	var track := Rect2(left, y + 16, right - left, 11)
-	_bar(track, buggy.boost, tone)
-	# It needs this much to start.
-	_face.draw_rect(Rect2(track.position.x + track.size.x * float(buggy.BOOST_LEAST), track.position.y, 2, track.size.y), PLATE_DARK)
-
-
-func _draw_health(left: float, right: float, y: float, pulse: float) -> void:
-	var tone := health_tone(buggy.health)
-	if buggy.health < Condition.BURNS:
-		tone.a = maxf(pulse, 0.6)
-	if _hurt > 0.0 and not Prefs.reduced_flashes():
-		tone = tone.lerp(Color.WHITE, _hurt)
-	_text(Vector2(left, y + 13), "ENGINE", 14, CREAM)
-	_bar(Rect2(left + 66, y + 3, right - left - 66, 10), buggy.health / 100.0, tone)
-
-
-func _bar(track: Rect2, share: float, tone: Color) -> void:
-	_plate(track, TRACK, 4)
-	if share > 0.01:
-		track.size.x = maxf(8.0, track.size.x * share)
-		_plate(track, tone, 4)
-
-
 ## The first of the keys an action has.
 func _short(action: String) -> String:
 	return _key(action).get_slice(" / ", 0)
 
 
-## Small keys across the card.
-func _card_keys(box: Rect2) -> void:
-	var size := _card_size
-	var x := box.position.x + maxf(0.0, (box.size.x - _card_wide) * 0.5)
-	var y := box.position.y + box.size.y * 0.5
-	for item: Array in _card_list:
-		var cap := _wide(item[0], size, _bold) + 10
-		_plate(Rect2(x, y - 9, cap, 18), CREAM, 4)
-		_text(Vector2(x + cap * 0.5, y + size * 0.36), item[0], size, INK, 2, _bold)
-		_text(Vector2(x + cap + 5, y + size * 0.36), item[1], size, Color.WHITE, 0, _plain)
-		x += cap + 5 + _wide(item[1], size, _plain) + 12
-
-
 func _draw_seat_card(screen: Vector2) -> void:
-	var box := Rect2(Vector2(screen.x - 24 - 146, buggy.seat_card_top).round(), Vector2(146, 44))
+	var box := Rect2(Vector2(screen.x - EDGE.x - 146, buggy.seat_card_top).round(), Vector2(146, 44))
 	_plate(box, PLATE)
 	var seats: int = buggy.seat_count()
 	for i in seats:
@@ -453,21 +347,21 @@ func _draw_menu(screen: Vector2, size: float) -> void:
 	var box := Rect2((_menu_at + Vector2(0, 14 * (1.0 - grown))).round(), MENU)
 	_face.modulate.a = 1.0
 	_plate(box, Color(PLATE_DARK, PLATE_DARK.a * grown))
-	_text(box.position + Vector2(18, 30), "DASHBOARD", 17, Color(YELLOW, grown))
+	_text(box.position + Vector2(18, 30), "Dashboard", 18, Color(Glass.SOFT, grown))
 	var rows: Array = buggy.dash_options(_seat)
 	for i in rows.size():
 		var line := Rect2(box.position + Vector2(10, 42 + i * 38), Vector2(MENU.x - 20, 34))
 		var here := i == row
 		if here:
-			_plate(line, Color(YELLOW, grown), 6)
+			_plate(line, Color(1, 1, 1, 0.94 * grown), 12)
 		if i == 0 and buggy.hotwire_progress() > 0.0:
 			_plate(Rect2(line.position + Vector2(0, 28), Vector2(maxf(8.0, line.size.x * buggy.hotwire_progress()), 6)), RED, 3)
 		var ink := INK if here else Color.WHITE
 		var usable: bool = rows[i][3]
-		_text(line.position + Vector2(12, 24), rows[i][1], 19, Color(ink, grown))
-		_text(line.position + Vector2(line.size.x - 12, 24), rows[i][2], 18, Color(ink if here else CREAM, grown * (1.0 if usable else 0.55)), 1)
-	var help := "D-PAD  CHOOSE     A  USE     B  CLOSE" if _with_pad else "WHEEL  CHOOSE     CLICK  USE     F  CLOSE"
-	_text(box.position + Vector2(MENU.x * 0.5, MENU.y - 14), help, 13, Color(1, 1, 1, 0.62 * grown), 2)
+		_text(line.position + Vector2(12, 24), Glass.calm(rows[i][1]), 18, Color(ink, grown))
+		_text(line.position + Vector2(line.size.x - 12, 24), Glass.calm(rows[i][2]), 17, Color(ink if here else CREAM, grown * (1.0 if usable else 0.55)), 1)
+	var help := "D-pad to choose, A to use, B to close" if _with_pad else "Wheel to choose, click to use, F to close"
+	_text(box.position + Vector2(MENU.x * 0.5, MENU.y - 14), help, 13, Color(1, 1, 1, 0.62 * grown), 2, _plain)
 
 
 func _key(action: String) -> String:
@@ -479,24 +373,22 @@ func _key(action: String) -> String:
 func _keys(at: Vector2, list: Array, fade: float) -> void:
 	var width := -22.0
 	for item: Array in list:
-		width += _wide(item[0], 15, _bold) + 16 + 8 + _wide(item[1], 15, _plain) + 22
+		width += Glass.key_wide(item[0], 15) + 8.0 + Glass.wide(Glass.calm(item[1]), 17) + 22.0
 	var x := roundf(at.x - width * 0.5)
-	_plate(Rect2(x - 14, at.y - 18, width + 28, 36), Color(PLATE, PLATE.a * fade))
+	_plate(Rect2(x - 18, at.y - 20, width + 36, 40), Color(PLATE, PLATE.a * fade), 20)
 	for item: Array in list:
-		var wide := _wide(item[0], 15, _bold) + 16
-		_plate(Rect2(x, at.y - 11, wide, 22), Color(CREAM, fade), 5)
-		_text(Vector2(x + wide * 0.5, at.y + 5.5), item[0], 15, Color("1D1622", fade), 2, _bold)
-		_text(Vector2(x + wide + 8, at.y + 5.5), item[1], 15, Color(1, 1, 1, fade), 0, _plain)
-		x += wide + 8 + _wide(item[1], 15, _plain) + 22
+		x += Glass.key(_face, Vector2(x, at.y), item[0], 15, fade) + 8.0
+		x += Glass.write(_face, Vector2(x, at.y + 6.0), Glass.calm(item[1]), 17, Color(1, 1, 1, fade), 0.0, 600, false) + 22.0
 
 
 func _tag(at: Vector2, text: String, tone: Color, fade: float) -> void:
-	var width := _wide(text, 20, _bold) + 32
-	_plate(Rect2((at - Vector2(width * 0.5, 19)).round(), Vector2(width, 38)), Color(PLATE, PLATE.a * fade))
-	_text(at + Vector2(0, 7), text, 20, Color(tone, fade), 2)
+	text = Glass.calm(text)
+	var width := Glass.wide(text, 19) + 40.0
+	_plate(Rect2((at - Vector2(width * 0.5, 20)).round(), Vector2(width, 40)), Color(PLATE, PLATE.a * fade), 20)
+	Glass.write(_face, at + Vector2(0, 7), text, 19, Color(tone, fade), 0.5, 600, false)
 
 
-func _plate(box: Rect2, color: Color, corner := 8) -> void:
+func _plate(box: Rect2, color: Color, corner := 18) -> void:
 	_skin.bg_color = color
 	_skin.set_corner_radius_all(corner)
 	_face.draw_style_box(_skin, box)
@@ -515,64 +407,3 @@ func _text(at: Vector2, text: String, size: int, color: Color, side := 0, font: 
 
 func _wide(text: String, size: int, font: Font) -> float:
 	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-
-
-func _font(weight: int) -> Font:
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Segoe UI", "Noto Sans"])
-	font.font_weight = weight
-	return font
-
-
-# Icons, each about 26 pixels wide around its middle
-
-func _shape(at: Vector2, points: Array, color: Color) -> void:
-	var outline := PackedVector2Array()
-	for p: Vector2 in points:
-		outline.append(at + p)
-	_face.draw_colored_polygon(outline, color)
-
-
-func _engine_icon(at: Vector2, color: Color) -> void:
-	_shape(at, [Vector2(-9, -5), Vector2(-4, -5), Vector2(-4, -5.1), Vector2(5, -5), Vector2(8, -2), Vector2(8, 8), Vector2(-3, 8), Vector2(-6, 5), Vector2(-9, 5)], color)
-	_face.draw_rect(Rect2(at + Vector2(-5, -10), Vector2(9, 2.5)), color)
-	_face.draw_rect(Rect2(at + Vector2(-2, -8), Vector2(3, 4)), color)
-	_face.draw_rect(Rect2(at + Vector2(-13, -4), Vector2(2.5, 8)), color)
-	_face.draw_rect(Rect2(at + Vector2(-11, -1.2), Vector2(3, 2.5)), color)
-	_face.draw_rect(Rect2(at + Vector2(9.5, -2), Vector2(3, 9)), color)
-
-
-func _lamp_icon(at: Vector2, color: Color) -> void:
-	var bowl: Array[Vector2] = [Vector2(1, -9)]
-	for i in 9:
-		var turn := -PI * 0.5 + PI * i / 8.0
-		bowl.append(Vector2(2 + cos(turn) * 10, sin(turn) * 9))
-	bowl.append(Vector2(1, 9))
-	_shape(at, bowl, color)
-	for i in 4:
-		_face.draw_line(at + Vector2(-3, -7 + i * 4.6), at + Vector2(-12, -5 + i * 4.6), color, 2.0, true)
-
-
-func _lock_icon(at: Vector2, color: Color, shut: bool) -> void:
-	_plate(Rect2(at + Vector2(-8, -1), Vector2(16, 12)), color, 3)
-	var hang := Vector2(0, -2) if shut else Vector2(0, -5)
-	_face.draw_arc(at + hang, 5.5, PI, TAU, 14, color, 2.4, true)
-	_face.draw_line(at + hang + Vector2(-5.5, 0), at + Vector2(-5.5, 0), color, 2.4)
-	if shut:
-		_face.draw_line(at + hang + Vector2(5.5, 0), at + Vector2(5.5, 0), color, 2.4)
-
-
-func _radio_icon(at: Vector2, color: Color) -> void:
-	# A note.
-	_face.draw_circle(at + Vector2(-5, 7), 3.8, color, true, -1.0, true)
-	_face.draw_circle(at + Vector2(6, 5), 3.8, color, true, -1.0, true)
-	_shape(at, [Vector2(-3, -7), Vector2(9.8, -10), Vector2(9.8, -5.5), Vector2(-3, -2.5)], color)
-	_face.draw_line(at + Vector2(-2.2, 7), at + Vector2(-2.2, -6), color, 2.0)
-	_face.draw_line(at + Vector2(8.8, 5), at + Vector2(8.8, -8), color, 2.0)
-
-
-func _pump_icon(at: Vector2, color: Color) -> void:
-	_plate(Rect2(at + Vector2(-10, -11), Vector2(13, 21)), color, 2)
-	_face.draw_rect(Rect2(at + Vector2(-7.5, -8), Vector2(8, 6)), Color(UiKit.PLATE, 0.95))
-	_face.draw_rect(Rect2(at + Vector2(-12, 9), Vector2(17, 2.5)), color)
-	_face.draw_polyline(PackedVector2Array([at + Vector2(3, 0), at + Vector2(6, 1), at + Vector2(6, 7), at + Vector2(9.5, 7), at + Vector2(9.5, -4), at + Vector2(5.5, -9)]), color, 1.8, true)

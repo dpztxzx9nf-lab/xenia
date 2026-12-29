@@ -37,16 +37,16 @@ func _ready() -> void:
 	_banner.modulate.a = 0.0
 	add_child(_banner)
 	TopBanners.join(_banner, TopBanners.Row.EVENT)
-	_big = _line(_banner, 0, 26, GOLD)
-	_small = _line(_banner, 30, 16, INK)
+	_big = _line(_banner, 0, 22, GOLD)
+	_small = _line(_banner, 27, 16, INK)
 	_goal = Control.new()
 	_goal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_goal.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_goal.offset_top = 60.0
 	_goal.visible = false
 	add_child(_goal)
-	_goal_title = _line(_goal, 0, 15, GOLD)
-	_goal_line = _line(_goal, 19, 22, INK)
+	_goal_title = _line(_goal, 0, 14, GOLD)
+	_goal_line = _line(_goal, 18, 19, INK)
 	TopBanners.join(_goal, TopBanners.Row.HOLDOUT)
 	_apply_settings()
 	if Settings:

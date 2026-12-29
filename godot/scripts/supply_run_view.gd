@@ -4,6 +4,7 @@ extends Node3D
 ## the case on someone's back, waypoints, the objective line, messages and sounds.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Run := preload("res://scripts/supply_run.gd")
@@ -114,6 +115,7 @@ class Waypoint extends Control:
 		position = middle + off
 		# Out of the way of the sights.
 		modulate.a = 0.6 if not away and off.length() < 70.0 else 1.0
+		text = Glass.calm(text)
 		if _label.text != text:
 			_label.text = text
 		_keep_clear()
@@ -222,10 +224,10 @@ func _build_hud() -> void:
 		_layer.add_child(_fallen[i])
 	_panel = _centred(top)
 	_title = _words(_panel, 0, 16, UiKit.AMBER)
-	_line = _words(_panel, 20, 22, Color.WHITE)
+	_line = _words(_panel, 18, 19, Color.WHITE)
 	_banner = _centred(top + 128.0)
-	_big = _words(_banner, 0, 44, Color.WHITE)
-	_small = _words(_banner, 54, 22, UiKit.INK)
+	_big = _words(_banner, 0, 24, Color.WHITE)
+	_small = _words(_banner, 31, 17, UiKit.INK)
 	_banner.modulate.a = 0.0
 	TopBanners.join(_panel, TopBanners.Row.OBJECTIVE)
 	TopBanners.join(_banner, TopBanners.Row.RUN)

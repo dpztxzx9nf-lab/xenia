@@ -43,6 +43,7 @@ func stand(yes: bool) -> void:
 	_drawn = look
 	if look == "":
 		_clear_view()
+		_hang_ladders()
 		_keep_bare(0.0)
 	else:
 		_raise()
@@ -74,6 +75,7 @@ func struck(part: String, amount: float, blow: StringName) -> void:
 		return
 	var key := [part, 1 if blow == &"blast" else 0]
 	_blows[key] = float(_blows.get(key, 0.0)) + amount
+	raise_alarm(_player)
 
 
 func send_blows() -> void:

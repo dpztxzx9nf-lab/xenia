@@ -2721,13 +2721,17 @@ func _on_dedicated_event(data: Dictionary) -> void:
 			if social and not Net.using_dedicated and not _saw_feed:
 				social.push_kind("leave", data)
 		"hurt":
-			if player and not stale:
-				var left := float(data.get("health", player.health))
-				if data.has("shield"):
+			if player:
+				if not stale and data.has("shield"):
 					player.world_shield = maxf(0.0, float(data.get("shield", 0.0)))
-				if data.has("at"):
+				if not stale and data.has("at"):
 					player.note_attacker(WorldNet.vec3(data["at"]) - _frame)
-				if left > 0.0:
+				# What armor took is told only here, and once, so it counts however late it comes.
+				var plate := float(data.get("plate", 0.0))
+				if plate > 0.0 and not player.dying:
+					player.take_plate(plate)
+				var left := float(data.get("health", player.health))
+				if not stale and left > 0.0:
 					_follow_health(left, false)
 		"drop":
 			pass
@@ -2830,7 +2834,7 @@ func _spawn_buggies() -> void:
 		buggy.global_transform = Highway.place(zone, id)
 		buggy.settle()
 		buggy.local_player = player
-		buggy.seat_card_top = 268.0
+		buggy.seat_card_top = 84.0
 		buggy.frame = _frame
 		buggy.is_paved = _paved
 		buggy.ground_like = func(at: Vector3) -> String:
@@ -2844,6 +2848,7 @@ func _spawn_buggies() -> void:
 		buggies[id] = buggy
 	if _corner_map:
 		_corner_map.buggies = buggies
+		_map_hud.visible = false  # The compass shows the way out here, and the map is on its key.
 		_corner_map.zone = zone
 	if _full_map:
 		_full_map.buggies = buggies

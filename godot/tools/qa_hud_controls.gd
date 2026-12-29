@@ -177,23 +177,22 @@ func _check_layout() -> void:
 					left[named] = all[named]
 			var tag := "%dx%d at %d%%" % [size.x, size.y, roundi(factor * 100)]
 			var bad := clashes(left)
-			ok("nothing on the left overlaps, " + tag, bad.is_empty() and left.size() >= 9, [left.size(), bad])
+			ok("nothing on the left overlaps, " + tag, bad.is_empty() and left.size() >= 4, [left.size(), bad])
 			var strip: Rect2 = w.field_hud._strip.get_global_rect()
 			var dock: Rect2 = w.hud.dock._column.get_global_rect()
 			ok("the corner stays clear of the compass, " + tag, dock.end.x <= strip.position.x and dock.position.x > 0.0, [dock, strip])
 			var plate: Rect2 = all["plate 0"]
-			var health: Rect2 = w._health_label.get_global_rect()
-			ok("an ally's plate stands over the health bar, " + tag, plate.end.y <= health.position.y and plate.position.y > 0.0, [plate, health])
+			ok("an ally's plate stands in the bottom left corner, " + tag, plate.end.y <= room.y and plate.position.y > dock.end.y, [plate, dock])
 			await shot("layout_%d_%d" % [size.x, roundi(factor * 100)])
 	Settings.preview(Settings.values)
 	await frames(3)
 	var squad: CanvasLayer = w.squad_hud
 	var many: Array[Dictionary] = []
-	for i in 12:
-		many.append({"id": i, "name": "ALLY%d" % i, "hp": 80.0, "downed": i == 11, "gap": i * 10.0})
+	for i in 40:
+		many.append({"id": i, "name": "ALLY%d" % i, "hp": 80.0, "downed": i == 39, "gap": i * 10.0})
 	squad._plates = many
 	var fit: Array[Dictionary] = squad._fitting()
-	ok("a crowd keeps the downed first, then the nearest", fit.size() < 12 and fit.size() >= 3 and fit[0]["id"] == 11 and fit[1]["id"] == 0 and fit[2]["id"] == 1, fit.size())
+	ok("a crowd keeps the downed first, then the nearest", fit.size() < 40 and fit.size() >= 3 and fit[0]["id"] == 39 and fit[1]["id"] == 0 and fit[2]["id"] == 1, fit.size())
 	get_window().size = SIZES[0]
 	await frames(3)
 

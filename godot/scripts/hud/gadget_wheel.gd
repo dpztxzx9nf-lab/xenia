@@ -1,0 +1,251 @@
+extends CanvasLayer
+## The gadget wheel: everything that hangs on the belt, in one ring. It is up while X is held, or
+## D-pad left on a controller. The mouse, the wheel or the right stick choose, and letting go does
+## it. A tap on X still sends up the drone, and every gadget keeps a key of its own.
+
+const Glass := preload("res://scripts/hud/glass.gd")
+const Prefs := preload("res://scripts/hud_preferences.gd")
+
+const RING := 233.0
+const CORE := 125.0
+const ICON := 38.0
+const HOLD := 0.26  # Seconds until a held key brings the wheel up instead of doing what a tap does.
+const ORDER: Array[String] = ["grapple", "drone", "radio", "flare", "decoy", "flashlight"]
+const NAMES := {"grapple": "Grapple", "drone": "Drone", "radio": "Radio", "flare": "Flare", "decoy": "Decoy", "flashlight": "Flashlight", "backpack": "Backpack"}
+const KEYS := {"grapple": "U", "drone": "X", "radio": "N", "flare": "T", "decoy": "`", "flashlight": "F", "backpack": "Tab"}
+
+## True while it is up, so the view does not turn with it.
+static var is_open := false
+
+var world: Node
+var at := -1
+var items: Array[String] = []
+
+var _face := Control.new()
+var _glass := ColorRect.new()
+var _key := KEY_NONE
+var _pad := -1
+var _device := 0
+var _pull := Vector2.ZERO
+var _grow := 0.0
+var _states: Dictionary[String, Array] = {}  # [what letting go does, whether it can be done]
+
+
+func _init(host: Node) -> void:
+	name = "GadgetWheel"
+	layer = 12
+	world = host
+	_glass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glass.material = Glass.frost(Glass.PANE, RING)
+	add_child(_glass)
+	_face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_face.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_face.draw.connect(_draw_face)
+	add_child(_face)
+	hide()
+
+
+func _exit_tree() -> void:
+	if visible:
+		is_open = false
+
+
+## The wheel of this world, if it has one.
+static func of(host: Node) -> CanvasLayer:
+	var hud: Variant = host.get("hud") if host else null
+	var wheel: Variant = hud.get("wheel") if is_instance_valid(hud) else null
+	return wheel if is_instance_valid(wheel) else null
+
+
+## Up for as long as this key or button is held.
+func open(key: Key, pad := -1, device := 0) -> void:
+	if visible:
+		return
+	_key = key
+	_pad = pad
+	_device = device
+	items = ORDER.duplicate()
+	if pad >= 0:
+		items.append("backpack")  # It has no button of its own.
+	at = -1
+	_pull = Vector2.ZERO
+	_grow = 0.0
+	_read_states()
+	is_open = true
+	show()
+	WorldSfx.play_2d("ui_click", -16.0)
+
+
+func close(take: bool) -> void:
+	if not visible:
+		return
+	hide()
+	is_open = false
+	if take and at >= 0 and _states[items[at]][1]:
+		_do(items[at])
+
+
+func point(way: Vector2) -> void:
+	_go(posmod(roundi((way.angle() - _angle(0)) / TAU * items.size()), items.size()))
+
+
+func step(by: int) -> void:
+	_go(posmod(at + by, items.size()) if at >= 0 else 0)
+	_pull = Vector2.ZERO
+
+
+func _go(goal: int) -> void:
+	if goal != at:
+		at = goal
+		WorldSfx.play_2d("ui_hover", -18.0)
+		_face.queue_redraw()
+
+
+func _angle(i: int) -> float:
+	return -PI * 0.5 + TAU * (i + 0.5) / items.size()
+
+
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventMouseMotion:
+		_pull = (_pull + event.screen_relative).limit_length(80.0)
+		if _pull.length() > 24.0:
+			point(_pull)
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			step(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+	elif event is InputEventKey and event.physical_keycode == _key:
+		if not event.pressed:
+			close(true)
+	elif event is InputEventJoypadButton and event.button_index == _pad:
+		if not event.pressed:
+			close(true)
+	elif event.is_action_pressed("ui_cancel"):
+		close(false)
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	var player: Node = world.player
+	if Boot.map_open or player.dying or player.overlay_locked or player.chat_controls_locked or not get_window().has_focus() and DisplayServer.get_name() != "headless":
+		close(false)
+		return
+	_grow = move_toward(_grow, 1.0, delta * 9.0)
+	if _pad >= 0:
+		var stick := Vector2(Input.get_joy_axis(_device, JOY_AXIS_RIGHT_X), Input.get_joy_axis(_device, JOY_AXIS_RIGHT_Y))
+		if stick.length() > 0.5:
+			point(stick)
+	_read_states()
+	var size := _size_now()
+	_glass.size = Vector2.ONE * RING * 2.0
+	_glass.scale = Vector2.ONE * size
+	_glass.position = _face.size * 0.5 - Vector2.ONE * RING * size
+	(_glass.material as ShaderMaterial).set_shader_parameter("size", _glass.size)
+	_glass.modulate.a = _grow
+	_face.queue_redraw()
+
+
+func _size_now() -> float:
+	return Prefs.hud_scale() * minf(1.0, _face.size.y / 620.0) * lerpf(0.94, 1.0, smoothstep(0.0, 1.0, _grow))
+
+
+# The gadgets
+
+func _gear() -> Node:
+	return world.get_node_or_null(^"AerialGear")
+
+
+func _read_states() -> void:
+	var player: Node = world.player
+	var light: Variant = world.get("field_kit")
+	var lit: bool = is_instance_valid(light) and light.can_use()
+	_states["flashlight"] = ["Let go to switch off" if lit and light.on else "Let go to switch on", lit]
+	var wait: float = light.flare_wait if is_instance_valid(light) else 0.0
+	_states["flare"] = ["Let go to throw" if wait <= 0.0 else "Ready in %d s" % ceili(wait), lit and wait <= 0.0]
+	var winch: Variant = player.get("grapple")
+	var hooks: bool = is_instance_valid(winch) and winch.enabled
+	_states["grapple"] = ["Not unlocked yet" if not hooks else ("Let go to fire" if winch.is_ready() else ("Out of breath" if winch.wait <= 0.0 else "Ready in %d s" % ceili(winch.wait))), hooks and winch.can_use() and winch.is_ready()]
+	var gear := _gear()
+	var flies: bool = gear != null and gear._can_use()
+	var said := "Let go to launch"
+	if gear and is_instance_valid(gear.drone):
+		said = "Let go to take over"
+	elif gear and gear.broken:
+		said = "Let go to rebuild"
+	elif gear and gear.battery < gear.LEAST_CHARGE:
+		said = "Charging, %d%%" % roundi(gear.battery * 100.0)
+		flies = false
+	_states["drone"] = [said, flies]
+	var radio: Variant = world.get("radio")
+	var hears: bool = is_instance_valid(radio) and radio._can_listen()
+	_states["radio"] = ["Let go to switch off" if hears and (radio.powered or radio.tuner.is_on()) else "Let go to switch on", hears]
+	var decoys: Variant = world.stealth.get("decoys") if world.get("stealth") else null
+	var kind: String = decoys._first_held() if is_instance_valid(decoys) else ""
+	_states["decoy"] = ["Let go to throw a %s" % kind.replace("_", " ") if kind != "" else "Let go to make one, %d scrap" % (decoys.CRAFT_COST if is_instance_valid(decoys) else 0), is_instance_valid(decoys) and not player.in_match and (kind != "" or decoys._scrap() >= decoys.CRAFT_COST)]
+	_states["backpack"] = ["Let go to open", not player.in_match]
+
+
+func _do(what: String) -> void:
+	var player: Node = world.player
+	match what:
+		"flashlight":
+			world.field_kit.toggle()
+		"flare":
+			world.field_kit.throw_flare()
+		"grapple":
+			player.grapple.press()
+		"drone":
+			_gear().press_drone()
+		"radio":
+			world.radio._tap()
+		"decoy":
+			var decoys: Node = world.stealth.decoys
+			if decoys._first_held() == "":
+				decoys.craft()
+			else:
+				decoys.throw_now()
+		"backpack":
+			world.hud.kit._open_pack()
+
+
+# Drawing
+
+func _draw_face() -> void:
+	if items.is_empty():
+		return
+	var solid := smoothstep(0.0, 1.0, _grow)
+	_face.draw_rect(Rect2(Vector2.ZERO, _face.size), Color(0.03, 0.024, 0.047, 0.22 * solid))
+	_face.draw_set_transform(_face.size * 0.5, 0.0, Vector2.ONE * _size_now())
+	var half := PI / items.size()
+	if at >= 0:
+		var ring := PackedVector2Array()
+		for i in 25:
+			ring.append(Vector2.from_angle(_angle(at) - half + half * 2.0 * i / 24.0) * (RING - 1.0))
+		for i in 25:
+			ring.append(Vector2.from_angle(_angle(at) + half - half * 2.0 * i / 24.0) * CORE)
+		_face.draw_colored_polygon(ring, Color(1, 1, 1, (0.95 if _states[items[at]][1] else 0.3) * solid))
+		ring.append(ring[0])
+		_face.draw_polyline(ring, Color(1, 1, 1, (0.95 if _states[items[at]][1] else 0.3) * solid), 1.0, true)
+	_face.draw_circle(Vector2.ZERO, CORE, Color(0.047, 0.04, 0.063, 0.6 * solid), true, -1.0, true)
+	for i in items.size():
+		var id := items[i]
+		var can: bool = _states[id][1]
+		var tint := Color(Glass.DARK if i == at and can else Glass.INK, (1.0 if can else 0.42) * solid)
+		var spot := Vector2.from_angle(_angle(i)) * (RING + CORE) * 0.5
+		_face.draw_texture_rect(Glass.icon(id), Rect2(spot + Vector2(-ICON * 0.5, -ICON + 4.0), Vector2.ONE * ICON), false, tint)
+		Glass.write(_face, spot + Vector2(0, 23), NAMES[id], 16, tint, 0.5, 600, false)
+	if at < 0:
+		Glass.write(_face, Vector2(0, 6), "Gadgets", 24, Color(Glass.INK, solid), 0.5, 700, false)
+		return
+	var chosen := items[at]
+	Glass.write(_face, Vector2(0, 0), NAMES[chosen], 28, Color(Glass.INK, solid), 0.5, 700, false)
+	Glass.write(_face, Vector2(0, 26), _states[chosen][0], 15, Color(Glass.SOFT, Glass.SOFT.a * solid), 0.5, 500, false)
+	var own: String = OS.get_keycode_string(world.field_kit.flare_key()) if chosen == "flare" and world.field_kit else KEYS[chosen]
+	if _pad < 0:
+		Glass.key(_face, Vector2(-Glass.key_wide(own, 13) * 0.5, 52), own, 13, solid)

@@ -1,25 +1,18 @@
 extends CanvasLayer
-## Bottom-left squad plates: ally name, health, downed warning and distance. This player's own
-## health has its bar right below, so they get no plate.
+## The squad, bottom left: a friend's name, how far they are, and their health. This player's own
+## is in the other corner.
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Waypoint := preload("res://scripts/supply_run_view.gd").Waypoint
-const PLATE := Vector2(240.0, 46.0)
-const GAP := 8.0
-const LEFT := 18.0  # In line with the plate of the health bar.
+const PLATE := Vector2(240.0, 36.0)
+const GAP := 12.0
+const LEFT := 42.0  # In line with the corner above.
 const TALL := 280.0
-## From the bottom of the screen to the top of the health block in play.gd, at the normal size.
-const HEALTH_TOP := 116.0
-const HEALTH_FOOT := 24.0
+const FOOT := 28.0  # From the bottom of the screen, less the gap.
 const MORE := 18.0
 const COLUMNS := 2
 const READ_EVERY := 0.1
-const INK := UiKit.INK
-const SLATE := Color(UiKit.PLATE, 0.82)
-const LIVE := UiKit.GOOD
-const DOWN := UiKit.BAD
-const LOW := UiKit.AMBER
 
 var world: Node
 var player: Node3D
@@ -42,7 +35,7 @@ func _ready() -> void:
 	_root.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_root.offset_left = LEFT
 	_root.offset_right = LEFT + PLATE.x
-	_root.pivot_offset = Vector2(0.0, TALL)  # Grows up and away from the health bar.
+	_root.pivot_offset = Vector2(0.0, TALL)  # Grows up, away from the corner.
 	_root.draw.connect(_draw_plates)
 	_root.set_meta(Waypoint.HUD_BLOCK, covers)
 	_root.add_to_group(Waypoint.HUD_BLOCK)
@@ -85,10 +78,10 @@ func _read() -> void:
 	_drawn = shown
 
 
-## Stand clear of the health block and of whatever gear is shown over it.
+## Stand clear of whatever gear is shown in the corner.
 func _place() -> void:
 	var screen := _root.get_viewport_rect().size.y
-	var top := HEALTH_FOOT + HEALTH_TOP * HUD_PREFS.hud_scale()
+	var top := FOOT * HUD_PREFS.hud_scale()
 	for pill: Control in get_tree().get_nodes_in_group(&"above_health"):
 		if pill.is_visible_in_tree():
 			top = maxf(top, screen - pill.get_global_rect().position.y)
@@ -168,17 +161,17 @@ func _apply_settings() -> void:
 func _draw_plates() -> void:
 	if _root == null:
 		return
-	var font := _root.get_theme_default_font()
+	var font := Glass.font(600)
 	var shown := _fitting()
 	var crowded := shown.size() < _plates.size()
 	var rows := _rows(MORE if crowded else 0.0)
 	for i in shown.size():
 		_draw_plate(font, plate_at(i, rows), shown[i])
 	if crowded:
-		_root.draw_string(font, plate_at(rows - 1, rows) - Vector2(-2.0, GAP), "+%d MORE" % (_plates.size() - shown.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, INK)
+		_root.draw_string(font, plate_at(rows - 1, rows) - Vector2(-2.0, GAP), "+%d more" % (_plates.size() - shown.size()), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Glass.SOFT)
 
 
-## Up from the health bar, then up again beside that.
+## Up from the corner, then up again beside that.
 func plate_at(index: int, rows: int) -> Vector2:
 	return Vector2(floori(index / float(rows)) * (PLATE.x + GAP), _root.size.y - PLATE.y - (index % rows) * (PLATE.y + GAP))
 
@@ -194,22 +187,11 @@ func covers() -> Rect2:
 	return _root.get_global_transform() * all
 
 
-func _draw_plate(font: Font, at: Vector2, row: Dictionary) -> void:
+func _draw_plate(_font: Font, at: Vector2, row: Dictionary) -> void:
 	var downed: bool = row["downed"]
-	var back := StyleBoxFlat.new()
-	back.bg_color = SLATE
-	back.set_corner_radius_all(6)
-	back.border_width_left = 3
-	back.border_color = DOWN if downed else LIVE
-	_root.draw_style_box(back, Rect2(at, PLATE))
-	var title := String(row["name"]).to_upper()
-	if title == "":
-		title = "ALLY"
-	_root.draw_string(font, at + Vector2(12.0, 18.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, DOWN if downed else INK)
+	var title := String(row["name"])
 	var hp := float(row["hp"])
-	var bar := Rect2(at + Vector2(12.0, 26.0), Vector2(148.0, 8.0))
-	_root.draw_rect(bar, Color(0.12, 0.14, 0.16, 0.95))
-	var fill := DOWN if downed else (LOW if hp < 35.0 else LIVE)
-	_root.draw_rect(Rect2(bar.position, Vector2(bar.size.x * (0.08 if downed else hp / 100.0), bar.size.y)), fill)
-	var note := "DOWN" if downed else ("%dm" % int(round(float(row["gap"]))) if float(row["gap"]) > 0.5 else "HERE")
-	_root.draw_string(font, at + Vector2(166.0, 34.0), note, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, DOWN if downed else INK)
+	var x := Glass.write(_root, at + Vector2(0.0, 18.0), title if title != "" else "Ally", 17, Glass.RED if downed else Glass.INK)
+	var note := "Down" if downed else ("%d m" % int(round(float(row["gap"]))) if float(row["gap"]) > 0.5 else "")
+	Glass.write(_root, at + Vector2(x + 9.0, 18.0), note, 15, Glass.RED if downed else Glass.SOFT, 0.0, 500)
+	Glass.bar(_root, Rect2(at + Vector2(0.0, 26.0), Vector2(150.0, 5.0)), 0.06 if downed else hp / 100.0, Glass.RED if downed or hp < 35.0 else Glass.INK)

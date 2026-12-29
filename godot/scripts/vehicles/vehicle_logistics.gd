@@ -709,7 +709,8 @@ func _changed() -> void:
 
 func _process(delta: float) -> void:
 	_tick_pending(delta)
-	_chip.get_parent().visible = pack.used() > 0 and not Boot.map_open and not ui.is_open() and not _player.match_controls_locked
+	# The open world shows it in the corner and in the backpack.
+	_chip.get_parent().visible = not _player.has_meta("tactical_hotbar") and pack.used() > 0 and not Boot.map_open and not ui.is_open() and not _player.match_controls_locked
 	if ui.is_open():
 		ui.show_gauges()
 	_save_wait -= delta

@@ -332,6 +332,14 @@ func take_damage(amount: float) -> void:
 		_begin_death()
 
 
+## The server says that armor took this much of a hit.
+func take_plate(amount: float) -> void:
+	armor = maxf(0.0, armor - amount)
+	hurt_flash = 0.10
+	hurt.emit(amount, true)
+	_report_hurt(amount)
+
+
 ## How a hit looks and sounds to whoever takes it.
 func feel_hit(amount: float, blow: float) -> void:
 	hurt_flash = 0.25

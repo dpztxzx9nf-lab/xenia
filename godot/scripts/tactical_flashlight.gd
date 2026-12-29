@@ -34,17 +34,20 @@ const INK := Color("FFF4D6")
 const MUTED := Color("AEBBC9")
 const GOLD := Color("F7B317")
 const FLARE_RED := Color("FF5A45")
-const PLATE := Color(0.045, 0.07, 0.10, 0.72)
+const PLATE := Color(0.11, 0.102, 0.133, 0.62)  # As in hud/glass.gd.
 const PILL := Vector2(206.0, 30.0)
+const Wheel := preload("res://scripts/hud/gadget_wheel.gd")
 const GearPills := preload("res://scripts/hud/gear_pills.gd")
 const DARK := 0.6
 const LIGHT_KEY := KEY_F
 const FLARE_KEY := KEY_T
-const SPARE_FLARE_KEY := KEY_X  # Always works. T opens the chat while the world chat is on.
+const SPARE_FLARE_KEY := KEY_X  # Held, by way of the gadget wheel. T opens the chat while the world chat is on.
 
 var on := false
 var flare_wait := 0.0
 var _dark := false
+var _pad_held := -1.0  # How long D-pad left has been down. Held, it brings up the gadget wheel.
+var _pad_device := 0
 var _dark_wait := 0.0
 ## Optional. Returns true while T belongs to the chat.
 var chat_has_key: Callable
@@ -137,11 +140,29 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key == LIGHT_KEY or pad == JOY_BUTTON_DPAD_RIGHT:
 		toggle()
+	elif pad == JOY_BUTTON_DPAD_LEFT and Wheel.of(world):
+		_pad_held = 0.0
+		_pad_device = event.device
 	elif key == SPARE_FLARE_KEY or key == flare_key() or pad == JOY_BUTTON_DPAD_LEFT:
 		throw_flare()
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+func _tick_pad(delta: float) -> void:
+	if _pad_held < 0.0:
+		return
+	if not Input.is_joy_button_pressed(_pad_device, JOY_BUTTON_DPAD_LEFT):
+		_pad_held = -1.0
+		if can_use():
+			throw_flare()
+		return
+	_pad_held += delta
+	if _pad_held >= Wheel.HOLD:
+		_pad_held = -1.0
+		if can_use():
+			Wheel.of(world).open(KEY_NONE, JOY_BUTTON_DPAD_LEFT, _pad_device)
 
 
 ## On foot, on their feet, and not busy with a menu, the map or the chat.
@@ -199,6 +220,7 @@ func put_flare(from: Vector3, velocity: Vector3) -> RoadFlare:
 
 func _process(delta: float) -> void:
 	flare_wait = maxf(0.0, flare_wait - delta)
+	_tick_pad(delta)
 	_follow(delta)
 	if spot.visible:
 		_shade(delta)
@@ -320,9 +342,9 @@ func _show_specimen() -> void:
 func _build_pill() -> void:
 	_layer.layer = 3
 	add_child(_layer)
-	_group = HUD_PREFS.anchored_group(_layer, Control.PRESET_BOTTOM_LEFT, Vector2(36, -24))
+	_group = HUD_PREFS.anchored_group(_layer, Control.PRESET_BOTTOM_LEFT, Vector2(42, 0))
 	_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pill.position = Vector2(0, -156)
+	_pill.position = Vector2(0, GearPills.LOWEST)
 	_pill.size = PILL
 	_pill.draw.connect(_draw_pill)
 	_group.add_child(_pill)

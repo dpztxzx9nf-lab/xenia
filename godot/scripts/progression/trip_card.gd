@@ -3,6 +3,7 @@ extends CanvasLayer
 ## gun they found, and the next thing that is good for. top_banners.gd gives it its place.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const TopBanners := preload("res://scripts/hud/top_banners.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
@@ -31,17 +32,17 @@ func _init() -> void:
 	for each: Control in [_head, _sum, _find, _more, _goal, _bar]:
 		stack.add_child(each)
 	_bar.show_percentage = false
-	_bar.custom_minimum_size = Vector2(0, 7)
+	_bar.custom_minimum_size = Vector2(0, 5)
 	_bar.max_value = 1.0
-	_bar.add_theme_stylebox_override("background", UiKit.box(UiKit.WELL, Color.TRANSPARENT, 0, 3, Vector2.ZERO))
-	_bar.add_theme_stylebox_override("fill", UiKit.box(AMBER, Color.TRANSPARENT, 0, 3, Vector2.ZERO))
+	_bar.add_theme_stylebox_override("background", UiKit.box(Color(1, 1, 1, 0.18), Color.TRANSPARENT, 0, 2, Vector2.ZERO))
+	_bar.add_theme_stylebox_override("fill", UiKit.box(AMBER, Color.TRANSPARENT, 0, 2, Vector2.ZERO))
 	_panel.add_child(stack)
-	_panel.add_theme_stylebox_override("panel", UiKit.box(Color(UiKit.PLATE, 0.92), UiKit.LINE, 1, UiKit.PLATE_ROUND, Vector2(20, 11)))
+	_panel.add_theme_stylebox_override("panel", Glass.pane(Glass.PANE, 22, Vector2(22, 13)))
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.custom_minimum_size.x = WIDE
 	_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_panel.offset_top = 86.0
+	_panel.offset_top = 90.0
 	_panel.hide()
 	add_child(_panel)
 
@@ -62,7 +63,7 @@ func _process(delta: float) -> void:
 ## See trip.gd for what is in `told`.
 func welcome(told: Dictionary) -> void:
 	var brought: Vector2i = told["brought"]
-	_say(_head, "BEST TRIP YET" if told["record"] else "BACK HOME")
+	_say(_head, "Best trip yet" if told["record"] else "Back home")
 	_say(_sum, "Brought %s" % MoneyKey.words(brought) if brought != Vector2i.ZERO else "")
 	var find: Array = told["find"]
 	_say(_find, "" if find.is_empty() else "Best find: %s %s" % [Rarity.tier_name(find[1]).capitalize(), Weapons.spec(find[0])["label"]])
@@ -82,7 +83,7 @@ func welcome(told: Dictionary) -> void:
 
 ## Out there, the moment there is enough for what they went out for.
 func enough(goal: Dictionary) -> void:
-	_say(_head, "ENOUGH FOR")
+	_say(_head, "Enough for")
 	_say(_sum, goal["words"])
 	_say(_find, "")
 	_say(_more, "Get it home to use it")

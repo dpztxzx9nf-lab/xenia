@@ -13,6 +13,8 @@ var key := ""
 var words := ""
 var detail := ""
 var tint := GOLD
+## The weapon it is about: its kind and its rarity. The prompt then says how it compares.
+var gun: Array = []
 var share := -1.0  # Of a key that has to be held, from 0 to 1. Below 0 there is no bar.
 ## A line without a key of its own, for prompts that name it in the sentence.
 var text: String:
@@ -41,6 +43,14 @@ func offer(button: String, line: String, colour := GOLD, more := "") -> void:
 		_set_offer("", "", GOLD, "")
 	else:
 		_set_offer(button, line, colour, more)
+
+
+## A weapon that lies here, and what the key does with it.
+func offer_gun(button: String, line: String, colour: Color, more: String, kind: String, rarity: int) -> void:
+	if gun.size() != 2 or gun[0] != kind or gun[1] != rarity or key == "":
+		_set_offer("", "", GOLD, "")
+		gun = [kind, rarity]
+	_set_offer(button, line, colour, more, gun)
 
 
 ## Words without a key, such as why something cannot be done here.
@@ -85,9 +95,10 @@ func toasts() -> PackedStringArray:
 
 
 ## Most systems say the same thing in every frame, and that costs nothing.
-func _set_offer(button: String, line: String, colour: Color, more: String) -> void:
+func _set_offer(button: String, line: String, colour: Color, more: String, about: Array = []) -> void:
 	if button == key and line == words and more == detail and colour == tint and share < 0.0:
 		return
+	gun = about
 	key = button
 	words = line
 	detail = more

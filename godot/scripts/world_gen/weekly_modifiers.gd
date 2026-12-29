@@ -208,14 +208,12 @@ static func _make_chip() -> Control:
 	var chip := PanelContainer.new()
 	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := StyleBoxFlat.new()
-	box.bg_color = Color(SLATE, 0.88)
-	box.set_corner_radius_all(6)
-	box.set_border_width_all(1)
-	box.border_color = Color(GOLD, 0.7)
-	box.content_margin_left = 12
-	box.content_margin_right = 12
-	box.content_margin_top = 6
-	box.content_margin_bottom = 6
+	box.bg_color = preload("res://scripts/hud/glass.gd").PANE
+	box.set_corner_radius_all(18)
+	box.content_margin_left = 18
+	box.content_margin_right = 18
+	box.content_margin_top = 9
+	box.content_margin_bottom = 10
 	chip.add_theme_stylebox_override("panel", box)
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -230,11 +228,10 @@ static func _make_chip() -> Control:
 	var blurb := Label.new()
 	blurb.name = "Blurb"
 	blurb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blurb.add_theme_font_size_override("font_size", 12)
+	blurb.add_theme_font_size_override("font_size", 14)
 	blurb.add_theme_color_override("font_color", INK)
 	column.add_child(blurb)
-	title.text = badge_text()
+	title.text = preload("res://scripts/hud/glass.gd").calm(badge_text())
 	title.add_theme_color_override("font_color", tint_now())
 	blurb.text = blurb_now()
-	box.border_color = Color(tint_now(), 0.85)
 	return chip

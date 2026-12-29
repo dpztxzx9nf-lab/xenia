@@ -237,6 +237,14 @@ func _handle_base(rec: Dictionary, data: Dictionary) -> void:
 				book.told(rec["uid"], int(data["n"]), int(data["rev"]))
 				if not book.news_for(rec["uid"]).is_empty() and int(rec.get("tells", 0)) < TELLS:
 					_tell_news(rec)  # More has happened since.
+		"rest":
+			if _at_home(rec, int(data["of"]) if ClanPass.number(data.get("of")) else 0, 1):
+				rec["health"] = 100.0
+				_tell(rec, {"op": "ow_base", "do": "rested"})
+		"armor":
+			if _at_home(rec, int(data["of"]) if ClanPass.number(data.get("of")) else 0, 3):
+				rec["armor"] = 100.0
+				_tell(rec, {"op": "ow_base", "do": "armored"})
 		"strike":
 			raids.strike(rec, data)
 		"ask":
@@ -308,6 +316,21 @@ func _answer_for(whose: int, rec: Dictionary, data: Dictionary) -> void:
 		reply["why"] = "That has to wait until %s is back" % row["owner"]
 	_tell(rec, reply)
 	_spread_absent(whose, row)
+
+
+## Health is the server's, so it checks who rests or takes armor: in a home of that tier, where they may, in peace.
+func _at_home(rec: Dictionary, whose: int, tier: int) -> bool:
+	var base: Node3D = walls.standing.get(whose)
+	var row: Dictionary = known().get(whose, {})
+	if base == null or row.is_empty() or rec.get("downed", false) or not Rules.lets_in(row, rec.get("uid", "")):
+		return false
+	var home := Catalog.home_of(row["bays"])
+	if home < 0 or int(row["bays"][str(home)]["tier"]) < tier or base.stage_of("b%d" % home) == 2 or _spot(rec).distance_to(Rules.bunk_of(row)) > Catalog.STATION_REACH + SLACK + (1.0 if tier > 1 else 0.0):
+		return false
+	for zombie: Variant in host._zombies.values():
+		if is_instance_valid(zombie) and not zombie.dead and zone.to_local(zombie.global_position).distance_to(_spot(rec)) < Catalog.CROWD:
+			return false
+	return true
 
 
 ## Whoever takes what fell out of a vault has to stand in front of it.

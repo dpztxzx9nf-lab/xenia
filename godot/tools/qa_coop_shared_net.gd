@@ -102,6 +102,42 @@ func _bases() -> void:
 	var bunk := Rules.bunk_of(Rules.clean(row))
 	await _wake(_friend, func(spot: Vector3) -> bool: return spot.distance_to(bunk) < 1.0, "the friend wakes up in the base")
 	await _wake(_stranger, func(spot: Vector3) -> bool: return spot.distance_to(bunk) > 20.0, "the stranger does not")
+	row["bays"]["8"] = {"kind": "home", "tier": 1}
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	var bed := Rules.bunk_of(Rules.clean(row))
+	for guest: Guest in [_friend, _stranger]:
+		put(guest, bed)
+		rec(guest)["health"] = 40.0
+		guest.say("ow_base", {"do": "rest", "of": _owner.id})
+	await ticks(12)
+	ok("a rest in the bed heals the friend on the server", float(rec(_friend)["health"]) == 100.0 and _friend.heard("ow_base", "rested").size() == 1, rec(_friend)["health"])
+	ok("but not the stranger", float(rec(_stranger)["health"]) < 100.0, rec(_stranger)["health"])
+	rec(_friend)["health"] = 40.0
+	put(_friend, bed + Vector3(12, 0, 0))
+	_friend.say("ow_base", {"do": "rest", "of": _owner.id})
+	await ticks(12)
+	ok("nor from across the yard", float(rec(_friend)["health"]) < 100.0, rec(_friend)["health"])
+	put(_friend, bed)
+	_friend.say("ow_base", {"do": "armor", "of": _owner.id})
+	await ticks(12)
+	ok("a small home has no armor", float(rec(_friend).get("armor", 0.0)) == 0.0)
+	row["bays"]["8"]["tier"] = 3
+	_owner.say("ow_base", {"do": "row", "row": row})
+	await ticks(12)
+	for guest: Guest in [_friend, _stranger]:
+		put(guest, bed)
+		rec(guest)["health"] = 100.0
+		guest.say("ow_base", {"do": "armor", "of": _owner.id})
+	await ticks(12)
+	ok("the stand in a big one gives it to the friend", float(rec(_friend).get("armor", 0.0)) == 100.0 and _friend.heard("ow_base", "armored").size() == 1)
+	ok("and not to the stranger", float(rec(_stranger).get("armor", 0.0)) == 0.0)
+	_server.hurt_player(rec(_friend), 30.0)
+	await ticks(12)
+	var hits := _friend.log.filter(func(data: Dictionary) -> bool: return data["op"] == "hurt" and data.has("plate"))
+	ok("it takes the hit on the server, and the friend is told", float(rec(_friend)["health"]) == 100.0 and float(rec(_friend)["armor"]) == 70.0 and hits.size() == 1 and float(hits[0]["plate"]) == 30.0, [rec(_friend)["health"], hits])
+	_server.hurt_player(rec(_friend), 90.0)
+	ok("and what it cannot take goes through", float(rec(_friend)["health"]) == 80.0 and float(rec(_friend)["armor"]) == 0.0, rec(_friend)["health"])
 
 
 ## Two who take the same pod at once are given different places to step out to.

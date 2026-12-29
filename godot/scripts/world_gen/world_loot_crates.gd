@@ -180,7 +180,7 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 	_collect()
 	var gun := _weapon_near()
 	if gun:
-		hud.offer(key, gun.pickup_card(), gun.tint(), _against_own(gun))
+		hud.offer_gun(key, gun.pickup_card(), gun.tint(), _against_own(gun), gun.weapon, gun.rarity)
 		if pressed:
 			take(gun)
 		return

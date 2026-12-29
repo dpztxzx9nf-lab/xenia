@@ -197,7 +197,9 @@ func _draw_in(whose: int, base: Node3D, step: float) -> void:
 ## Nobody is near to see it. The guns take their share, and the rest beat at the wall on the side
 ## they came from until it gives, and then at the machines, the one that they heard first.
 func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
-	var down: int = FELLED * base.tier_of("turret") if base.powered() and base.works("turret") else 0
+	var down := 0
+	for bay: int in base.live_turrets():
+		down += FELLED * int(base.bay_of(bay)["tier"])
 	var many := maxi(0, int(group["n"]) - down)
 	var left: float = many * RAVAGE
 	var told: Array = []
@@ -207,9 +209,10 @@ func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
 		var nearest: int = range(Catalog.SECTIONS).reduce(func(a: int, b: int) -> int:
 			return a if Catalog.section_offset(a).rotated(Vector3.UP, base._yaw).dot(side) >= Catalog.section_offset(b).rotated(Vector3.UP, base._yaw).dot(side) else b)
 		order.append("w%d" % nearest)
-	for kind: String in ["generator", "turret", "vault", "garage", "gunsmith"]:
-		if base.works(kind):
-			order.append("b%d" % base._bay_with(kind))
+	for kind: String in ["generator", "turret", "vault", "garage", "gunsmith", "armory", "home", "tower"]:
+		for bay in Catalog.BAYS:
+			if String(base.bay_of(bay).get("kind", "")) == kind and base.stage_of("b%d" % bay) < 2:
+				order.append("b%d" % bay)
 	for part in order:
 		var whole: float = base.part_hp(part) * (1.0 - float(base.wear.get(part, 0.0)) / 100.0) / Catalog.BITE
 		var spent := minf(left, whole + 0.5)

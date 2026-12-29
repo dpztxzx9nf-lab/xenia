@@ -115,7 +115,7 @@ var _dry_here := false
 var _howls_again := 0.0
 var _beat := 0
 var _mind_left := randf() * THINK_EVERY
-var _legs_left := 0.0
+var _legs_left := randf() * 0.011  # So that not all of them are posed in the same frame.
 var _part := 0  # Of what it is doing.
 
 
@@ -242,7 +242,7 @@ func looked_at() -> void:
 
 
 ## With four of them at one's side every frame counts. A mind that works forty times a second is quick
-## enough, and legs a little way off are posed in every other frame when frames are short.
+## enough, and legs are posed in every other frame when frames are short.
 func tick(delta: float) -> void:
 	if _skipped > 0.0 or position.distance_squared_to(life.here) > 3600.0 or delta > 1.0 / 45.0:
 		_mind_left = 0.0
@@ -257,9 +257,16 @@ func tick(delta: float) -> void:
 	move(delta)
 	rig.pace = speed
 	_legs_left += delta
-	if away < 9.0 or _legs_left >= 1.0 / 80.0:
+	if _legs_left >= pose_every(away, position - life.here, life.player_view()):
 		rig.pose(_legs_left)
 		_legs_left = 0.0
+
+
+## Seconds between two poses: the legs of one far off or behind the camera need no more than this.
+static func pose_every(gap: float, out: Vector3, view: Vector3) -> float:
+	if gap > 7.0 and out.dot(view) < 0.0:
+		return 0.05
+	return 1.0 / 90.0 if gap < 25.0 else 1.0 / 45.0
 
 
 func think(delta: float) -> void:

@@ -743,6 +743,13 @@ func _offer_dog(dog: Dog, key: String, pressed: bool) -> void:
 	dog.looked_at()
 	var follows := dog.order == Dog.Order.FOLLOW
 	var state := dog.needs_words()
+	var gives := _can_give(dog)
+	if gives != "":
+		_pressing = false
+		prompt.offer(key, "%s %s" % ["Water" if gives == "water" else "Feed", dog.dog_name], Cue.AMBER, state)
+		if pressed:
+			give(dog)
+		return
 	prompt.offer(key, "%s: %s" % [dog.dog_name, "Stay" if follows else "Follow"], GREEN if state == "" else Cue.AMBER, "Hold to pet" if state == "" else "%s  ·  Hold to pet" % state)
 	if pressed:
 		_pressing = true
@@ -761,6 +768,29 @@ func _offer_dog(dog: Dog, key: String, pressed: bool) -> void:
 			dog.toggle_order()
 			WorldSfx.play_ui(true)
 			say("%s comes along" % dog.dog_name if dog.order == Dog.Order.FOLLOW else ("%s is at home here" if dog.order == Dog.Order.HOME else "%s stays here") % dog.dog_name)
+
+
+## "food" or "water" if it badly needs that and there is some in the backpack.
+func _can_give(dog: Dog) -> String:
+	var kit: Variant = world.get("survival")
+	if not is_instance_valid(kit) or not kit.has_method("dog_food") or dog._eating > 0.0:
+		return ""
+	if dog.water < Dog.NEEDY and kit.satchel.count("canteen") + kit.satchel.count("bottled_water") > 0:
+		return "water"
+	return "food" if dog.food < Dog.NEEDY and kit.dog_food() != "" else ""
+
+
+func give(dog: Dog) -> void:
+	var what := _can_give(dog)
+	if what == "water":
+		dog.drink(world.survival.give_water())
+	elif what == "food":
+		dog.eat(world.survival.give_food())
+	else:
+		return
+	WorldSfx.play_pickup(player.global_position)
+	say("%s feels better" % dog.dog_name)
+	save()
 
 
 func recruit(dog: Dog) -> void:

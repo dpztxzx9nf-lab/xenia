@@ -37,7 +37,7 @@ class GuestDog extends Node3D:
 	var pose := 0
 	var bits := 0
 	var barks := -1
-	var lean := 0.0
+	var _legs_left := randf() * 0.011
 
 	func _init(what: String) -> void:
 		looks = what
@@ -63,7 +63,7 @@ class GuestDog extends Node3D:
 			voice("bark")
 		barks = said
 
-	func step(delta: float) -> void:
+	func step(delta: float, out: Vector3, view: Vector3) -> void:
 		# On past where it was last seen, at the pace it had.
 		goal += Basis(Vector3.UP, yaw) * Vector3.FORWARD * pace * delta
 		if position.distance_to(goal) > 9.0:
@@ -77,7 +77,10 @@ class GuestDog extends Node3D:
 		rig.shiver = 1.0 if bits & 4 else 0.0
 		if bits & 8 and rig.shake <= 0.0:
 			rig.shake_off()
-		rig.pose(delta)
+		_legs_left += delta
+		if _legs_left >= Dog.pose_every(out.length(), out, view):
+			rig.pose(_legs_left)
+			_legs_left = 0.0
 
 
 func _init(manager: Node3D) -> void:
@@ -96,7 +99,7 @@ func tick(delta: float) -> void:
 			_forget(peer)
 			continue
 		for dog: GuestDog in shown[peer]:
-			dog.step(delta)
+			dog.step(delta, dog.position - life.here, life.player_view())
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = SAY_EVERY

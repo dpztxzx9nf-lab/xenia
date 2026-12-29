@@ -857,8 +857,6 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 		"ow_bunker":
 			if rec.get("body"):
 				bunkers.handle(data, rec["body"])
-		"ow_drain":
-			drains.handle(rec, data)
 		"ow_transit":
 			tunnel_transit.handle(rec, data)
 		"ow_pod":

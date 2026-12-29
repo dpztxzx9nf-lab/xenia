@@ -33,6 +33,7 @@ const TREE_ROOM := 3.2
 ## The root of what is never shown in full. See world_foliage.gdshader.
 const NO_ROOT := Vector2(200.0, 0.0)
 const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 
 var level := 0
 var ix := 0
@@ -287,8 +288,17 @@ func _draw_land(field: WorldField) -> void:
 	for k in cells:
 		rim.append((cells - k) * side)
 	var first := spots.size()
+	# Not down into the tunnels that people walk in.
+	var under: Array[Dictionary] = []
+	if level < 2:
+		under = Drains.covers_in(Rect2(x, z, size, size).grow(step))
 	for at in rim:
-		spots.append(spots[at] + Vector3.DOWN * SKIRT[level])
+		var deep := SKIRT[level]
+		var here := Vector2(middle_x + spots[at].x, middle_z + spots[at].z)
+		for part in under:
+			if (part["on"] as Rect2).grow(step).has_point(here):
+				deep = clampf(spots[at].y - float(part["top"]), 0.02, deep)
+		spots.append(spots[at] + Vector3.DOWN * deep)
 		normals.append(normals[at])
 		tints.append(tints[at])
 		uv.append(uv[at])

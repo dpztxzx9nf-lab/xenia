@@ -653,7 +653,7 @@ func _draw_side() -> void:
 	if drains:
 		var shown: bool = drains.pins_shown
 		Pins.drain(_side, Vector2(x + 12, y + 53), 6.0, drains.TINT if shown else DIM)
-		_text(_side, Vector2(x + 26, y + 58), "Storm drains found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
+		_text(_side, Vector2(x + 26, y + 58), "Ways underground found  %d / %d      Z  %s" % [drains.found.size(), drains.total(), "Hide" if shown else "Show"], 15, INK if shown else DIM, false)
 		y += 25.0
 	if flat and _zoom < DETAIL:
 		_text(_side, Vector2(x, y + 58), "Zoom in for vaults, bases and parked vehicles", 14, DIM, false)

@@ -1,11 +1,12 @@
 extends RefCounted
-## The infected of the storm drains: people of ordinary size who lie in the dark stretches
+## The infected under the ground: people of ordinary size who lie in the dark stretches
 ## until a light, a noise or somebody close by wakes them.
 ##
 ## Used only by whichever side runs the zombies: the keeper's open_world.gd or
 ## dedicated_server.gd. Both make them, count them and send them round as any other.
 
 const Sites := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
+const Plan := preload("res://scripts/world_gen/storm_drains/drain_plan.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
@@ -27,9 +28,9 @@ var held: Dictionary[int, Node] = {}
 var rest: Dictionary[int, float] = {}
 
 var _ids: Dictionary[int, int] = {}
-var _pack := 0
+var _packs := PackedInt32Array()  # Which pack each bed belongs to.
 var _nav := RID()
-var _region := RID()
+var _regions: Dictionary[StringName, RID] = {}
 var _wait := 0.0
 var _empty_for := 0.0
 
@@ -40,28 +41,34 @@ func setup(owner: Node, live_zone: Node3D, maker: Callable) -> void:
 	make = maker
 	# A zombie always belongs to a pack. These join the nearest one.
 	var packs := Places.packs()
-	for k in Places.PACKS.size():
-		if _gap(packs[k]) < _gap(packs[_pack]):
-			_pack = k
-	var mesh := Sites.walkways()
+	for k in Plan.BEDS.size():
+		var bed := Sites.bed_of(k).origin
+		var best := 0
+		for n in Places.PACKS.size():
+			if _gap(packs[n], bed) < _gap(packs[best], bed):
+				best = n
+		_packs.append(best)
 	_nav = NavigationServer3D.map_create()
-	NavigationServer3D.map_set_cell_size(_nav, mesh.cell_size)
-	NavigationServer3D.map_set_cell_height(_nav, mesh.cell_height)
+	for area in Sites.areas():
+		var mesh := Sites.walkways(area)
+		NavigationServer3D.map_set_cell_size(_nav, mesh.cell_size)
+		NavigationServer3D.map_set_cell_height(_nav, mesh.cell_height)
+		var region := NavigationServer3D.region_create()
+		NavigationServer3D.region_set_navigation_mesh(region, mesh)
+		NavigationServer3D.region_set_map(region, _nav)
+		_regions[area] = region
 	NavigationServer3D.map_set_active(_nav, true)
-	_region = NavigationServer3D.region_create()
-	NavigationServer3D.region_set_navigation_mesh(_region, mesh)
-	NavigationServer3D.region_set_map(_region, _nav)
 	moved()
 
 
-static func _gap(pack: Array) -> float:
-	return Vector2(pack[0] - Sites.HUB.x, pack[2] - Sites.HUB.z).length()
+static func _gap(pack: Array, bed: Vector3) -> float:
+	return Vector2(pack[0] - bed.x, pack[2] - bed.z).length()
 
 
 func clear() -> void:
-	if _region.is_valid():
-		NavigationServer3D.free_rid(_region)
-		_region = RID()
+	for region: RID in _regions.values():
+		NavigationServer3D.free_rid(region)
+	_regions.clear()
 	if _nav.is_valid():
 		NavigationServer3D.free_rid(_nav)
 		_nav = RID()
@@ -69,7 +76,8 @@ func clear() -> void:
 
 ## The world has been moved to keep the player near its origin.
 func moved() -> void:
-	NavigationServer3D.region_set_transform(_region, zone.global_transform * Transform3D(Basis.IDENTITY, Sites.HUB))
+	for area in _regions:
+		NavigationServer3D.region_set_transform(_regions[area], zone.global_transform * Transform3D(Basis.IDENTITY, Sites.areas()[area]["origin"]))
 
 
 func nav_map() -> RID:
@@ -91,7 +99,7 @@ func adopt() -> void:
 		if not Sites.inside(spot):
 			continue
 		var best := -1
-		for k in Sites.BEDS.size():
+		for k in Plan.BEDS.size():
 			if not held.has(k) and (best < 0 or Sites.bed_of(k).origin.distance_to(spot) < Sites.bed_of(best).origin.distance_to(spot)):
 				best = k
 		if best >= 0:
@@ -137,7 +145,7 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 		return
 	_empty_for = 0.0
 	# One at a time, so that nobody sees a slow frame.
-	for k in Sites.BEDS.size():
+	for k in Plan.BEDS.size():
 		if held.has(k) or rest.has(k) or host._zombies.size() >= MOST:
 			continue
 		var bed := Sites.bed_of(k)
@@ -145,8 +153,8 @@ func tick(delta: float, bodies: Array[Node3D]) -> void:
 		for spot in below:
 			gap = minf(gap, bed.origin.distance_to(spot))
 		if gap > TOO_NEAR and gap < RISE_AT:
-			var zombie: CharacterBody3D = make.call(zone.to_global(bed.origin), Zombie.Kind.WALKER, Variants.first_state(Variants.LURKER), bed.basis.get_euler().y, _pack)
-			host._packs[_pack]["left"] += 1
+			var zombie: CharacterBody3D = make.call(zone.to_global(bed.origin), Zombie.Kind.WALKER, Variants.first_state(Variants.LURKER), bed.basis.get_euler().y, _packs[k])
+			host._packs[_packs[k]]["left"] += 1
 			_keep(k, zombie.arena_id, zombie)
 			return
 
@@ -156,7 +164,7 @@ func _retire() -> void:
 		var gone: Node = host._zombies.get(_ids[k])
 		if gone:
 			host._zombies.erase(_ids[k])
-			host._packs[_pack]["left"] = maxi(0, int(host._packs[_pack]["left"]) - 1)
+			host._packs[_packs[k]]["left"] = maxi(0, int(host._packs[_packs[k]]["left"]) - 1)
 			gone.remove_from_group("zombies")
 			gone.queue_free()
 	forget()

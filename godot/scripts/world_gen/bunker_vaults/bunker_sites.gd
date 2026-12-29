@@ -8,6 +8,7 @@ extends RefCounted
 
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Transit := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 
 ## "at" is [pad, x, z] of the top of the stairs. All of them lie on level pads.
 const SITES: Array[Dictionary] = [
@@ -57,6 +58,8 @@ static func survey(field: WorldField) -> void:
 	# The stations of the pod network have stairs like these.
 	Transit.survey()
 	_holes.append_array(Transit.holes())
+	# So have the storm drains, the cellars and the old workings, and shafts for their ladders.
+	_holes.append_array(Drains.holes())
 	_frames = frames
 
 

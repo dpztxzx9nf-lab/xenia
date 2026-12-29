@@ -130,7 +130,7 @@ static func _ground(b: PoiBuilder) -> void:
 	Props.ore_pile(b, -10.0, -82.0, 0.0, NAN, 6.0, ORE)
 	Props.ore_pile(b, 14.0, 24.0, 0.0, NAN, 4.0)
 	_dump_truck(b, 12.4, 0, 6.0, 195.0)
-	for spot: Vector2 in [Vector2(-60, 8), Vector2(-66, 40), Vector2(-48, 66), Vector2(-60, 94), Vector2(-112, 110), Vector2(-118, 160), Vector2(-20, 172), Vector2(24, 158), Vector2(40, 176), Vector2(150, 120), Vector2(136, 148), Vector2(118, 164), Vector2(48, -150), Vector2(66, -168), Vector2(32, -176), Vector2(-26, -168), Vector2(-24, -112), Vector2(-170, 124), Vector2(-150, 146), Vector2(-186, 20), Vector2(-182, -22), Vector2(174, 72), Vector2(46, 74)]:
+	for spot: Vector2 in [Vector2(-60, 8), Vector2(-66, 40), Vector2(-48, 66), Vector2(-60, 94), Vector2(-112, 110), Vector2(-118, 160), Vector2(-20, 172), Vector2(24, 158), Vector2(40, 176), Vector2(150, 120), Vector2(136, 148), Vector2(118, 164), Vector2(48, -150), Vector2(66, -168), Vector2(32, -176), Vector2(-37, -173), Vector2(-24, -112), Vector2(-170, 124), Vector2(-150, 146), Vector2(-186, 20), Vector2(-182, -22), Vector2(174, 72), Vector2(46, 74)]:
 		b.grown(&"pine", int(absf(spot.x)) % 2, Vector3(spot.x, 0, spot.y), spot.y, 1.0 + 0.3 * absf(sin(spot.x)))
 		b.solid_box(Vector3(spot.x, 1.5, spot.y), Vector3(0.5, 3.0, 0.5))
 

@@ -12,8 +12,9 @@ extends RefCounted
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Stations := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 
-const NOW := 6
+const NOW := 7
 
 ## What came since bases can be saved, and as which number: how far each place is built up from its
 ## middle, and the roads.
@@ -21,6 +22,7 @@ const PLACES: Dictionary[StringName, float] = {&"kelp_bay_city": 178.0, &"maple_
 const ROADS: Array[StringName] = [&"city_road", &"city_coast_road", &"maple_avenue", &"maple_road", &"millbrook_road", &"cinder_road", &"gulch_road", &"cove_road", &"cove_link"]
 const SINCE: Dictionary[StringName, int] = {&"kelp_bay_city": 1, &"city_road": 1, &"city_coast_road": 1, &"maple_heights": 2, &"maple_avenue": 2, &"maple_road": 2, &"millbrook": 3, &"millbrook_road": 3, &"cinder_ridge": 4, &"cinder_road": 4, &"silver_gulch": 5, &"gulch_road": 5, &"gull_cove": 6, &"cove_road": 6, &"cove_link": 6}
 
+const WAYS_SINCE := 7  # The lids, cellar doors, mine mouths and outlets of the undergrounds.
 const CORNER := 20.0  # From a core to the corners of its walls.
 const ROAD_CLEAR := 1.5
 const VERGE := 15.0  # Beside a new road stand poles, field fences and signs, so a base keeps off that too.
@@ -52,6 +54,8 @@ static func fit(at: Vector3, yaw: float, known := 0) -> Dictionary:
 
 ## Whether anything new reaches as far as this, its earthworks included.
 static func is_near(at: Vector3, known := 0) -> bool:
+	if known < WAYS_SINCE and Drains.way_near(at, CORNER) >= 0:
+		return true
 	var field := Places.field()
 	for id in PLACES:
 		if SINCE[id] <= known:
@@ -80,6 +84,8 @@ static func stands(at: Vector3, yaw: float, known := 0) -> bool:
 		if Vector2(at.x - pad["x"], at.z - pad["z"]).length() < PLACES[id] + CORNER:
 			return false
 	if Places.Density.clears(field, at.x, at.z, STOP_CLEAR) or Stations.stairs_near(at, STATION_CLEAR) >= 0:
+		return false
+	if known < WAYS_SINCE and Drains.way_near(at, CORNER) >= 0:
 		return false
 	var low := INF
 	var high := -INF

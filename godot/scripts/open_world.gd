@@ -2630,7 +2630,7 @@ func _follow_health(amount: float, down: bool, told: Dictionary) -> void:
 	elif amount > 0.0 and amount < player.health - 0.5:
 		player.take_damage(player.health - amount)
 	else:
-		player.health = amount
+		player.health = maxf(amount, 0.0)
 
 
 func _on_dedicated_snapshot(data: Dictionary) -> void:

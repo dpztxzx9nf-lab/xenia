@@ -4,7 +4,9 @@ class_name ReloadPlans
 ## how the gun is held up, which parts of it move, and which sound goes with each contact.
 ## reload_motion.gd turns a plan into places.
 ##
-## Times run from 0 to 1 over the weapon's reload time, so changing that time keeps it all in step.
+## Times run from 0 to 1 over the reload, so changing its length in weapons.gd keeps it all in step.
+## Guns loaded a round at a time are as long as there are rounds to put in, and are worked out in
+## seconds here (SHELLS, _bolt_rifle).
 ## Lengths are metres. "Eye" places are in front of the camera: X right, Y up, Z back.
 
 const WRIST := -0.105
@@ -16,11 +18,13 @@ var _left: Array = []
 var _right: Array = []
 
 
-func build(kind: String, dry: bool) -> Dictionary:
+func build(kind: String, dry: bool, rounds: int) -> Dictionary:
 	_kind = kind
 	_left = []
 	_right = []
+	var gun := Weapons.spec(kind)
 	_made = {
+		"kind": kind,
 		# Parts of the gun, each a track of [time, value].
 		"action": [], "lift": [], "handle": [], "pump": [], "cover": [], "swing": [], "eject": [], "cock": [], "draw": [], "spent_cases": [2.0, 2.0],
 		"cues": [], "gun": [], "press": [],
@@ -30,7 +34,9 @@ func build(kind: String, dry: bool) -> Dictionary:
 		"hold": [], "stay": [], "gone": [],
 		# When the old magazine is let go, and how it leaves.
 		"drop": -1.0, "drop_slide": 0.0, "drop_way": Vector3.ZERO, "drop_from": Transform3D.IDENTITY, "drop_toss": Vector3.ZERO, "drop_spin": Vector3.ZERO,
-		"seconds": float(Weapons.spec(kind).get("reload", 2.0)),
+		"seconds": float(gun.get("reload_dry" if dry else "reload", gun.get("reload", 2.0))),
+		# When each round is in, for guns that are loaded one at a time.
+		"loads": [],
 	}
 	if WeaponHandling.DEFS.has(kind):
 		match kind:
@@ -40,20 +46,18 @@ func build(kind: String, dry: bool) -> Dictionary:
 				_deagle(dry)
 			"revolver":
 				_revolver()
-			"m4", "scar", "svch":
+			"m4", "scar", "rattler":
 				_catch_rifle(dry)
-			"rattler", "mpx", "uzi":
+			"mpx", "uzi":
 				_handle_gun(dry)
-			"cal50":
-				_cal50(dry)
-			"ak":
-				_ak(dry)
+			"ak", "svch", "cal50":
+				_rocked_rifle(dry)
 			"lmg_tan":
 				_machine_gun(dry)
 			"mossberg", "mac1014", "sawed_off":
-				_shotgun(dry)
+				_shotgun(dry, rounds)
 			"bolt":
-				_bolt_rifle()
+				_bolt_rifle(rounds)
 			"crossbow":
 				_crossbow()
 			"rpg":
@@ -66,6 +70,11 @@ func build(kind: String, dry: bool) -> Dictionary:
 		_right.append({"t": 0.0, "on": "rest"})
 	if (_made["gun"] as Array).is_empty():
 		_view(0.0, Vector3(0.10, -0.17, -0.46), Vector3(0.4, 0.3, 0.3))
+	# The gun is brought up, and at the end the hand closes on it again.
+	_cue(0.02, "lift")
+	if _left.size() > 1 and _left[-1]["on"] == "rest":
+		_cue(float(_left[-1]["t"]) - 0.02 / float(_made["seconds"]), "hold")
+	(_made["gun"] as Array).sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	_made["left"] = _left
 	_made["right"] = _right
 	(_made["cues"] as Array).sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -134,6 +143,11 @@ func _hit(t: float, sound: String) -> void:
 	_cue(t - 0.085 / float(_made["seconds"]), sound)
 
 
+## The magazine that was let go reaches the ground.
+func _land() -> void:
+	_cue(float(_made["drop"]) + (float(_made["drop_slide"]) + 0.50) / float(_made["seconds"]), "mag_land")
+
+
 # Pistols
 
 func _glock(dry: bool) -> void:
@@ -152,6 +166,7 @@ func _glock(dry: bool) -> void:
 		_made["drop_way"] = up * -0.100
 		_made["drop_toss"] = Vector3(-0.22, -0.10, 0.02)
 		_made["drop_spin"] = Vector3(0.6, 0.5, 2.6)
+		_land()
 		_gone(0.100, 0.188)
 		_cue(0.095, "mag_out_pistol")
 		_belt(0.180, "mag")
@@ -241,6 +256,7 @@ func _deagle(dry: bool) -> void:
 		_made["drop_way"] = clear
 		_made["drop_toss"] = Vector3(-0.08, 0.0, 0.04)
 		_made["drop_spin"] = Vector3(0.8, 0.6, -2.4)
+		_land()
 		_gone(0.085, 0.190)
 		_cue(0.080, "mag_out_pistol")
 		_made["press"].append([0.080, 0.045, 0, [0.10, 0.10, 0.0, 0.30, 0.25]])
@@ -327,6 +343,7 @@ func _revolver() -> void:
 	_rest(0.955)
 	_cue(0.090, "cylinder_open")
 	_cue(0.255, "cylinder_eject")
+	_cue(0.290 + 0.48 / float(_made["seconds"]), "cases_land")
 	_cue(0.655, "cylinder_load")
 	_cue(0.838, "cylinder_close")
 	_view(0.00, Vector3(0.120, -0.185, -0.440), Vector3(0.0, 0.14, 0.10))
@@ -351,6 +368,7 @@ func _let_fall(t: float, slide: float, clear: Vector3, middle: Vector3, toss: Ve
 	_made["middle"] = middle
 	_made["drop_toss"] = toss
 	_made["drop_spin"] = spin
+	_land()
 	# The first finger presses the catch.
 	_made["press"].append([t - 0.005, 0.035, 1, [0.12, -0.05, 0.0, 0.18, 0.10]])
 
@@ -387,7 +405,7 @@ func _pat(t: float) -> void:
 	_on(t - 0.045, "mag", {"open": 0.9, "clear": Vector3(-0.015, -0.035, -0.040)})
 	_on(t - 0.018, "push", {"open": 0.5, "clear": Vector3(0.0, -0.045, 0.0)})
 	_on(t, "push", {"go": "hit"})
-	_cue(t - 0.004, "grab")
+	_cue(t, "mag_pat")
 	_on(t + 0.030, "push", {"open": 0.4, "clear": Vector3(0.0, -0.012, 0.0)})
 
 
@@ -396,7 +414,7 @@ func _catch_rifle(dry: bool) -> void:
 	var gun: Dictionary = {
 		"m4": {"clear": Vector3(-0.004, -0.050, 0.0), "middle": Vector3(0.150, 0.030, 0.0), "at": Vector3(0.0, 0.0, 0.0), "metal": "poly", "charge": "light"},
 		"scar": {"clear": Vector3(0.0, -0.062, 0.0), "middle": Vector3(0.152, 0.042, 0.0), "at": Vector3(0.0, -0.005, 0.0), "metal": "steel", "charge": "heavy"},
-		"svch": {"clear": Vector3(0.0, -0.066, 0.0), "middle": Vector3(0.128, 0.029, 0.0), "at": Vector3(0.0, 0.020, 0.0), "metal": "heavy", "charge": "heavy"},
+		"rattler": {"clear": Vector3(-0.006, -0.075, 0.0), "middle": Vector3(0.165, -0.030, 0.0), "at": Vector3(0.0, 0.020, 0.0), "metal": "poly", "charge": "light"},
 	}[_kind]
 	var clear: Vector3 = gun["clear"]
 	var middle: Vector3 = gun["middle"]
@@ -442,10 +460,10 @@ func _catch_rifle(dry: bool) -> void:
 	_view(1.00, at + Vector3(0.150, -0.195, -0.440), Vector3(-0.06, 0.05, -0.01))
 
 
-## Submachine guns: a quick swap, then the charging handle for an empty one.
+## Submachine guns: a quick swap, then the charging handle for an empty one. The MPX has stayed open,
+## so a short tug lets its bolt go. The Uzi's bolt has gone forward and is hauled all the way back.
 func _handle_gun(dry: bool) -> void:
 	var gun: Dictionary = {
-		"rattler": {"clear": Vector3(-0.006, -0.075, 0.0), "middle": Vector3(0.165, -0.030, 0.0), "at": Vector3(0.0, 0.020, 0.0), "metal": "poly", "charge": "light", "pull": 0.070, "lean": Vector3(-0.40, 0.40, 0.08)},
 		"mpx": {"clear": Vector3(-0.010, -0.085, 0.0), "middle": Vector3(0.195, -0.010, 0.0), "at": Vector3(0.0, 0.0, 0.0), "metal": "poly", "charge": "light", "pull": 0.0615, "lean": Vector3(-0.40, 0.40, 0.08)},
 		"uzi": {"clear": Vector3(0.0, -0.075, 0.0), "middle": Vector3(0.004, -0.066, 0.0), "at": Vector3(-0.030, 0.030, 0.0), "metal": "steel", "charge": "heavy", "pull": 0.0765, "lean": Vector3(-0.42, 0.42, 0.12)},
 	}[_kind]
@@ -467,13 +485,20 @@ func _handle_gun(dry: bool) -> void:
 		_on(0.520, "mag", {"open": 0.9, "clear": Vector3(-0.030, -0.010, -0.040)})
 		_on(0.640, "handle", {"part": "handle", "open": 0.7, "clear": Vector3(0.012, 0.022, -0.022)})
 		_on(0.672, "handle", {"part": "handle", "stop": true})
-		_on(0.768, "handle", {"part": "handle", "stop": true})
-		_on(0.810, "handle", {"open": 0.7, "clear": Vector3(-float(gun["pull"]) - 0.035, 0.012, -0.018)})
+		if open_bolt:
+			_on(0.768, "handle", {"part": "handle", "stop": true})
+			_on(0.810, "handle", {"open": 0.7, "clear": Vector3(-float(gun["pull"]) - 0.035, 0.012, -0.018)})
+			_made["handle"] = [[0.675, 0.0], [0.755, 1.0], [0.768, 1.0], [0.788, 0.0]]
+			_made["action"] = [[0.675, 0.0], [0.755, 1.0]]
+			_cue(0.752, "charge_forward_heavy")
+		else:
+			_on(0.722, "handle", {"part": "handle", "stop": true})
+			_on(0.765, "handle", {"open": 0.7, "clear": Vector3(-0.055, 0.012, -0.018)})
+			_made["handle"] = [[0.678, 0.0], [0.712, 0.42], [0.722, 0.42], [0.734, 0.0]]
+			_made["action"] = [[0.720, 1.0], [0.740, 0.0]]
+			_cue(0.722, "charge_forward_light")
 		_rest(0.945)
-		_made["handle"] = [[0.675, 0.0], [0.755, 1.0], [0.768, 1.0], [0.792, 0.0]]
-		_made["action"] = [[0.675, 0.0], [0.755, 1.0]] if open_bolt else _made["handle"]
 		_cue(0.678, "charge_back_" + String(gun["charge"]))
-		_cue(0.772, "charge_forward_" + String(gun["charge"]))
 		var lean: Vector3 = gun["lean"]
 		_view(0.09, at + Vector3(0.120, -0.115, -0.395), Vector3(0.16, 0.70, 0.45))
 		_view(0.21, at + Vector3(0.105, -0.115, -0.375), Vector3(0.20, 0.78, 0.35))
@@ -501,41 +526,6 @@ func _handle_gun(dry: bool) -> void:
 	_view(1.00, at + Vector3(0.150, -0.195, -0.440), Vector3(-0.06, 0.05, -0.01))
 
 
-## A long, heavy magazine, and a bolt that takes the whole right arm.
-func _cal50(dry: bool) -> void:
-	var clear := Vector3(0.0, -0.090, 0.0)
-	var middle := Vector3(0.142, 0.006, 0.0)
-	var at := Vector3(0.0, 0.015, -0.010)
-	_made["pin"] = middle
-	_made["middle"] = middle
-	_rest(0.0)
-	_view(0.00, at + Vector3(0.125, -0.180, -0.430), Vector3(0.10, 0.14, 0.08))
-	var t: Array[float] = [0.120, 0.185, 0.310, 0.455, 0.545, 0.615]
-	if dry:
-		t = [0.095, 0.145, 0.245, 0.375, 0.455, 0.515]
-	_trade(t.slice(0, 5), clear, "heavy", Vector3(0.060, -0.055, -0.050), Vector3(0.10, 0.20, -0.24))
-	_seat(t[5], t[2] + 0.020, "heavy")
-	_view(t[0], at + Vector3(0.120, -0.125, -0.400), Vector3(0.14, 0.70, 0.31))
-	_view(t[1] + 0.01, at + Vector3(0.110, -0.098, -0.385), Vector3(0.17, 0.76, 0.41))
-	_view(t[2] + 0.03, at + Vector3(0.112, -0.120, -0.385), Vector3(0.19, 0.78, 0.29))
-	_view(t[4], at + Vector3(0.104, -0.098, -0.375), Vector3(0.17, 0.78, 0.33))
-	_view(t[5] - 0.02, at + Vector3(0.104, -0.108, -0.375), Vector3(0.17, 0.77, 0.28))
-	_view(t[5] + 0.015, at + Vector3(0.106, -0.078, -0.378), Vector3(0.15, 0.75, 0.41))
-	if dry:
-		_rest(0.640)
-		_haul(0.640, 0.705, 0.790, 0.815, "action", 0.1008, "heavy")
-		_made["action"] = [[0.710, 0.0], [0.785, 1.0], [0.803, 1.0], [0.825, 0.0]]
-		_view(0.690, at + Vector3(0.100, -0.170, -0.410), Vector3(0.16, 0.16, 0.12))
-		_view(0.790, at + Vector3(0.104, -0.162, -0.375), Vector3(0.22, 0.15, 0.22))
-		_view(0.830, at + Vector3(0.108, -0.168, -0.425), Vector3(0.10, 0.14, 0.03))
-	else:
-		_pat(0.730)
-		_rest(0.920)
-		_view(0.715, at + Vector3(0.110, -0.105, -0.382), Vector3(0.14, 0.72, 0.31))
-		_view(0.745, at + Vector3(0.112, -0.088, -0.385), Vector3(0.13, 0.69, 0.37))
-	_view(1.00, at + Vector3(0.150, -0.200, -0.440), Vector3(-0.05, 0.05, -0.01))
-
-
 ## The right hand leaves its grip, hauls a handle back, lets it fly and comes home.
 func _haul(from: float, on: float, back: float, away: float, part: String, pull: float, charge: String) -> void:
 	_right_on(from, "rest")
@@ -548,71 +538,107 @@ func _haul(from: float, on: float, back: float, away: float, part: String, pull:
 	_cue(back + 0.014, "charge_forward_" + charge)
 
 
-## Rocked out by its heel and hooked in by its toe. Empty, it is thrown clear and the left hand
-## reaches under the gun for the bolt.
-func _ak(dry: bool) -> void:
-	var toe := Vector3(0.185, 0.030, 0.0)
-	var at := Vector3(0.0, 0.025, 0.0)
+## Magazines that are rocked out by the heel and hooked in by the toe. Empty, the old one is thrown
+## clear. Then the AK's left hand reaches under the gun for the bolt, the SVCh's palm sends its bolt
+## home, and the right arm hauls back the big one on the .50, which never stays open.
+func _rocked_rifle(dry: bool) -> void:
+	var gun: Dictionary = {
+		"ak": {"toe": Vector3(0.185, 0.030, 0.0), "middle": Vector3(0.150, -0.055, 0.0), "at": Vector3(0.0, 0.025, 0.0), "metal": "steel", "size": 1.0, "hook": 0.50,
+			true: [0.105, 0.155, 0.195, 0.232, 0.290, 0.310, 0.415, 0.480, 0.540], false: [0.105, 0.155, 0.210, 0.0, 0.330, 0.355, 0.500, 0.580, 0.655]},
+		"svch": {"toe": Vector3(0.160, 0.058, 0.0), "middle": Vector3(0.128, 0.029, 0.0), "at": Vector3(0.0, 0.020, 0.0), "metal": "steel", "size": 0.75, "hook": 0.42,
+			true: [0.095, 0.145, 0.182, 0.215, 0.275, 0.295, 0.410, 0.480, 0.535], false: [0.105, 0.160, 0.215, 0.0, 0.340, 0.365, 0.520, 0.605, 0.670]},
+		"cal50": {"toe": Vector3(0.196, 0.044, 0.0), "middle": Vector3(0.142, 0.006, 0.0), "at": Vector3(0.0, 0.015, -0.010), "metal": "heavy", "size": 1.0, "hook": 0.66,
+			true: [0.080, 0.130, 0.170, 0.198, 0.245, 0.262, 0.365, 0.430, 0.492], false: [0.105, 0.170, 0.225, 0.0, 0.345, 0.370, 0.510, 0.595, 0.675]},
+	}[_kind]
+	var toe: Vector3 = gun["toe"]
+	var at: Vector3 = gun["at"]
+	var metal: String = gun["metal"]
+	var size: float = gun["size"]
+	var hook: float = gun["hook"]
+	var t: Array = gun[dry]
 	_made["pin"] = toe
-	_made["middle"] = Vector3(0.150, -0.055, 0.0)
+	_made["middle"] = gun["middle"]
 	_rest(0.0)
 	_view(0.00, at + Vector3(0.125, -0.175, -0.430), Vector3(0.12, 0.14, 0.10))
-	_on(0.070, "mag", {"open": 0.8, "clear": Vector3(-0.016, -0.012, -0.030)})
-	_on(0.105, "mag", {"stop": true})
-	_cue(0.105, "mag_out_steel")
-	_load(0.155, "mag", Vector3.ZERO, Vector3(0.0, 0.0, 0.42))
-	_view(0.105, at + Vector3(0.125, -0.120, -0.405), Vector3(0.15, 0.70, 0.33))
-	_view(0.170, at + Vector3(0.115, -0.100, -0.390), Vector3(0.17, 0.75, 0.47))
-	var t: Array[float] = [0.355, 0.500, 0.580, 0.655]
-	var from := 0.0
+	_on(t[0] - 0.035, "mag", {"open": 0.8, "clear": Vector3(-0.016, -0.012, -0.030)})
+	_on(t[0], "mag", {"stop": true})
+	_cue(t[0], "mag_out_" + metal)
+	_load(t[1], "mag", Vector3.ZERO, Vector3(0.0, 0.0, hook * 0.84))
+	_view(t[0], at + Vector3(0.125, -0.120, -0.405), Vector3(0.15, 0.70, 0.33))
+	_view(t[1] + 0.015, at + Vector3(0.115, -0.100, -0.390), Vector3(0.17, 0.75, 0.47))
 	if dry:
-		_load(0.195, "mag", Vector3(0.050, -0.075, -0.020), Vector3(0.0, 0.20, 0.80))
-		_hold(0.105, 0.195, "mag")
-		_made["drop"] = 0.195
-		_made["drop_from"] = Transform3D(Basis.from_euler(Vector3(0.0, 0.20, 0.80)), Vector3(0.050, -0.075, -0.020) + toe - Basis.from_euler(Vector3(0.0, 0.20, 0.80)) * toe)
-		_made["drop_toss"] = Vector3(-0.85, 0.15, -0.35)
-		_made["drop_spin"] = Vector3(1.5, 2.0, 5.5)
-		_gone(0.195, 0.290)
-		_eye(0.232, Vector3(-0.150, -0.260, -0.400), Vector3(0.5, 0.3, -1.0), Vector3(1.0, 0.2, 0.2), {"free": "open"})
-		_belt(0.290, "mag")
-		from = 0.290
-		t = [0.310, 0.415, 0.480, 0.540]
+		var off := Vector3(0.050, -0.075, -0.020) * size
+		var turn := Vector3(0.0, 0.20, hook * 1.6)
+		var turned := Basis.from_euler(turn)
+		_load(t[2], "mag", off, turn)
+		_hold(t[0], t[2], "mag")
+		_made["drop"] = t[2]
+		_made["drop_from"] = Transform3D(turned, off + toe - turned * toe)
+		# The heavy one is only let go of.
+		_made["drop_toss"] = Vector3(-0.30, 0.0, -0.15) if metal == "heavy" else Vector3(-0.85, 0.15, -0.35)
+		_made["drop_spin"] = Vector3(0.6, 0.8, 2.0) if metal == "heavy" else Vector3(1.5, 2.0, 5.5)
+		_land()
+		_gone(t[2], t[4])
+		_eye(t[3], Vector3(-0.150, -0.260, -0.400), Vector3(0.5, 0.3, -1.0), Vector3(1.0, 0.2, 0.2), {"free": "open"})
+		_belt(t[4], "mag")
 	else:
-		_load(0.210, "mag", Vector3(0.030, -0.070, -0.020), Vector3(0.0, 0.10, 0.62))
-		_belt(0.330, "mag")
-		_hold(0.105, 0.330, "mag")
-		_gone(0.330, 0.345)
-		from = 0.345
-	_belt(t[0], "mag")
-	_cue(t[0] - 0.010, "grab")
-	_load(t[1], "mag", Vector3(0.030, -0.085, -0.050), Vector3(-0.22, 0.25, 0.75))
-	_load(t[2], "mag", Vector3(0.0, -0.004, 0.0), Vector3(0.0, 0.0, 0.50))
-	_load(t[3], "mag", Vector3.ZERO, Vector3.ZERO, {"go": "hit"})
-	_hold(from, t[3], "mag")
-	_hit(t[3], "mag_in_steel")
-	_view(t[0], at + Vector3(0.110, -0.120, -0.385), Vector3(0.20, 0.78, 0.31))
-	_view(t[2], at + Vector3(0.104, -0.098, -0.375), Vector3(0.18, 0.78, 0.41))
-	_view(t[3] - 0.02, at + Vector3(0.104, -0.105, -0.372), Vector3(0.17, 0.77, 0.43))
-	_view(t[3] + 0.015, at + Vector3(0.108, -0.102, -0.385), Vector3(0.15, 0.74, 0.29))
-	if dry:
+		_load(t[2], "mag", Vector3(0.030, -0.070, -0.020) * size, Vector3(0.0, 0.10, hook * 1.24))
+		_belt(t[4], "mag")
+		_hold(t[0], t[4], "mag")
+		_gone(t[4], t[4] + 0.012)
+	_belt(t[5], "mag")
+	_cue(t[5] - 0.010, "grab")
+	_load(t[6], "mag", Vector3(0.030, -0.085, -0.050) * maxf(size, 0.9), Vector3(-0.22, 0.25, hook * 1.5))
+	_load(t[7], "mag", Vector3(0.0, -0.004, 0.0), Vector3(0.0, 0.0, hook))
+	_cue(t[7] - 0.004, "mag_hook")
+	_load(t[8], "mag", Vector3.ZERO, Vector3.ZERO, {"go": "hit"})
+	_hold(t[4] if dry else t[4] + 0.012, t[8], "mag")
+	_hit(t[8], "mag_in_" + metal)
+	_view(t[5], at + Vector3(0.110, -0.120, -0.385), Vector3(0.20, 0.78, 0.31))
+	_view(t[7], at + Vector3(0.104, -0.098, -0.375), Vector3(0.18, 0.78, 0.41))
+	_view(t[8] - 0.02, at + Vector3(0.104, -0.105, -0.372), Vector3(0.17, 0.77, 0.43))
+	_view(t[8] + 0.015, at + Vector3(0.108, -0.102, -0.385), Vector3(0.15, 0.74, 0.29))
+	_view(1.00, at + Vector3(0.150, -0.200, -0.440), Vector3(-0.06, 0.05, -0.01))
+	if not dry:
+		_on(t[8] + 0.035, "mag", {"clear": Vector3(-0.004, -0.002, 0.0)})
+		if metal == "heavy":
+			_pat(0.775)
+			_rest(0.935)
+		else:
+			_on(t[8] + 0.090, "mag", {"open": 0.8, "clear": Vector3(-0.010, -0.012, -0.040)})
+			_rest(0.900)
+			_view(0.760, at + Vector3(0.095, -0.150, -0.395), Vector3(0.24, 0.22, 0.16))
+	elif _kind == "ak":
 		_on(0.590, "mag", {"open": 0.9, "clear": Vector3(-0.010, -0.040, -0.045)})
 		_on(0.665, "bolt", {"part": "action", "open": 0.7, "clear": Vector3(0.016, -0.028, 0.020)})
 		_on(0.700, "bolt", {"part": "action", "stop": true})
 		_on(0.788, "bolt", {"part": "action", "stop": true})
 		_on(0.825, "bolt", {"open": 0.7, "clear": Vector3(-0.105, -0.032, 0.022)})
 		_rest(0.955)
-		_made["action"] = [[0.703, 0.0], [0.775, 1.0], [0.788, 1.0], [0.808, 0.0]]
+		_made["action"] = [[0.703, 0.0], [0.775, 1.0], [0.788, 1.0], [0.801, 0.0]]
 		_cue(0.705, "charge_back_heavy")
-		_cue(0.790, "charge_forward_heavy")
+		_cue(0.789, "charge_forward_heavy")
 		_view(0.690, at + Vector3(0.080, -0.155, -0.400), Vector3(-0.50, 0.14, 0.16))
 		_view(0.775, at + Vector3(0.086, -0.148, -0.372), Vector3(-0.58, 0.12, 0.26))
 		_view(0.812, at + Vector3(0.092, -0.156, -0.412), Vector3(-0.44, 0.12, 0.08))
+	elif _kind == "svch":
+		_on(0.585, "mag", {"open": 0.9, "clear": Vector3(-0.030, -0.010, -0.040)})
+		_on(0.690, "catch", {"open": 0.5, "clear": Vector3(-0.012, 0.010, -0.070)})
+		_on(0.725, "catch", {"go": "hit"})
+		_on(0.755, "catch", {"clear": Vector3(0.0, 0.0, -0.004)})
+		_rest(0.915)
+		_made["action"] = [[0.725, 1.0], [0.739, 0.0]]
+		_cue(0.723, "charge_forward_heavy")
+		_view(0.690, at + Vector3(0.082, -0.140, -0.375), Vector3(0.30, 0.34, 0.20))
+		_view(0.735, at + Vector3(0.092, -0.140, -0.378), Vector3(0.20, 0.28, 0.17))
 	else:
-		_on(0.690, "mag", {"clear": Vector3(-0.004, -0.002, 0.0)})
-		_on(0.745, "mag", {"open": 0.8, "clear": Vector3(-0.010, -0.012, -0.040)})
-		_rest(0.900)
-		_view(0.760, at + Vector3(0.095, -0.150, -0.395), Vector3(0.24, 0.22, 0.16))
-	_view(1.00, at + Vector3(0.150, -0.200, -0.440), Vector3(-0.06, 0.05, -0.01))
+		_on(0.540, "mag", {"open": 0.9, "clear": Vector3(-0.012, -0.030, -0.045)})
+		_rest(0.625)
+		_haul(0.600, 0.668, 0.765, 0.785, "action", 0.1008, "heavy")
+		_made["action"] = [[0.672, 0.0], [0.760, 1.0], [0.778, 1.0], [0.789, 0.0]]
+		_view(0.655, at + Vector3(0.100, -0.170, -0.410), Vector3(0.16, 0.16, 0.12))
+		_view(0.765, at + Vector3(0.104, -0.162, -0.375), Vector3(0.22, 0.15, 0.22))
+		_view(0.800, at + Vector3(0.108, -0.168, -0.425), Vector3(0.10, 0.14, 0.03))
 
 
 ## Charge it, throw the cover open, change the box, lay the belt and slam the cover down.
@@ -625,7 +651,7 @@ func _machine_gun(dry: bool) -> void:
 	_view(0.00, Vector3(0.135, -0.200, -0.440), Vector3(0.06, 0.12, 0.05))
 	if dry:
 		_haul(0.010, 0.050, 0.095, 0.105, "handle", 0.069, "heavy")
-		_made["handle"] = [[0.052, 0.0], [0.092, 1.0], [0.105, 1.0], [0.118, 0.0]]
+		_made["handle"] = [[0.052, 0.0], [0.092, 1.0], [0.105, 1.0], [0.112, 0.0]]
 		_view(0.050, Vector3(0.125, -0.200, -0.430), Vector3(0.14, 0.16, 0.08))
 		_view(0.095, Vector3(0.125, -0.190, -0.400), Vector3(0.18, 0.16, 0.16))
 		_view(0.122, Vector3(0.125, -0.198, -0.435), Vector3(0.10, 0.18, 0.04))
@@ -633,7 +659,7 @@ func _machine_gun(dry: bool) -> void:
 	_on(0.150, "latch", {"part": "cover", "open": 0.6, "clear": Vector3(0.0, 0.030, -0.030)})
 	_on(0.175, "latch", {"part": "cover", "stop": true})
 	_on(0.240, "latch", {"part": "cover"})
-	_made["cover"] = [[0.177, 0.0], [0.240, 1.0], [0.848, 1.0], [0.890, 0.0]]
+	_made["cover"] = [[0.177, 0.0], [0.240, 1.0], [0.856, 1.0], [0.885, 0.0]]
 	_cue(0.175, "cover_open")
 	_view(0.180, Vector3(0.095, -0.210, -0.420), Vector3(0.10, 0.34, 0.02))
 	_view(0.245, Vector3(0.090, -0.195, -0.405), Vector3(0.18, 0.38, 0.10))
@@ -652,7 +678,7 @@ func _machine_gun(dry: bool) -> void:
 	_on(0.835, "latch", {"part": "cover", "open": 0.8, "clear": Vector3(0.0, 0.020, 0.0)})
 	_on(0.850, "latch", {"part": "cover", "stop": true})
 	_on(0.892, "latch", {"part": "cover", "stop": true})
-	_cue(0.884, "cover_close")
+	_cue(0.882, "cover_close")
 	_on(0.915, "latch", {"open": 0.6, "clear": Vector3(-0.006, 0.022, -0.012)})
 	_rest(0.980)
 	_view(0.740, Vector3(0.080, -0.215, -0.400), Vector3(0.16, 0.38, -0.02))
@@ -663,117 +689,161 @@ func _machine_gun(dry: bool) -> void:
 
 # Single rounds
 
-## Shells thumbed up into the tube. Each gun takes them its own way: one for each trip to the
-## belt, or two at a time with the second rolled up from the palm.
-func _shotgun(dry: bool) -> void:
-	var gun: Dictionary = {
-		"mossberg": {"count": 5, "each": 1, "port": Vector3(0.1012, 0.0106, 0.0), "at": Vector3(0.0, 0.030, 0.060)},
-		"mac1014": {"count": 6, "each": 2, "port": Vector3(0.1892, 0.0810, 0.0), "at": Vector3(0.0, -0.020, 0.040)},
-		"sawed_off": {"count": 2, "each": 2, "port": Vector3(0.1763, 0.0090, 0.0), "at": Vector3(0.0, 0.030, 0.030)},
-	}[_kind]
+## Shells thumbed up into the tube, each gun its own way: one for each trip to the belt, or two with
+## the second rolled up from the palm. In seconds: up from the belt, each shell, and back down.
+const SHELLS := {
+	"mossberg": {"each": 1, "up": 0.31, "push": 0.19, "down": 0.18, "port": Vector3(0.1012, 0.0106, 0.0), "at": Vector3(0.0, 0.030, 0.060)},
+	"mac1014": {"each": 2, "up": 0.38, "push": 0.24, "down": 0.22, "port": Vector3(0.1892, 0.0810, 0.0), "at": Vector3(0.0, -0.020, 0.040)},
+	"sawed_off": {"each": 2, "up": 0.40, "push": 0.27, "down": 0.24, "port": Vector3(0.1763, 0.0090, 0.0), "at": Vector3(0.0, 0.030, 0.030)},
+}
+
+
+func _shotgun(dry: bool, rounds: int) -> void:
+	var gun: Dictionary = SHELLS[_kind]
 	var each: int = gun["each"]
-	var trips := int(gun["count"]) / each
 	var at: Vector3 = gun["at"]
+	var up: float = gun["up"]
+	var push: float = gun["push"]
 	var low := Vector3(-0.052, -0.030, -0.012)
 	var home := Vector3(0.030, 0.004, 0.0)
+	# The Benelli has stayed open, so its first shell is dropped straight in and the bolt let go.
+	var port := dry and _kind == "mac1014"
+	var from := 0.36
+	var start := from + 1.22 if port else from
+	var tube := rounds - int(port)
+	var trips := ceili(float(tube) / each)
+	var last := start + trips * up + tube * push + maxi(0, trips - 1) * float(gun["down"]) if tube > 0 else 1.12
+	var pumped := dry and not port
+	var long := last + (0.98 if pumped else 0.42)
+	_made["seconds"] = long
 	_made["seat"] = gun["port"]
 	_rest(0.0)
 	_view(0.00, at + Vector3(0.125, -0.175, -0.430), Vector3(0.16, 0.16, 0.12))
-	var from := 0.085
-	var till := 0.800 if dry else 0.880
-	var step := (till - from) / trips
 	var gone := 0.0
+	if port:
+		_into_the_port(from, long, at)
+		gone = from + 0.62
 	for i in trips:
-		var t := from + step * i
-		# How long the way down and up takes, and then each shell.
-		var up := step * (0.46 if each == 1 else 0.36)
-		var push := (step * 0.86 - up) / each
-		_belt(t, "round")
-		_belt(t + step * 0.05, "round")
-		_gone(gone, t)
-		_view(t + step * 0.10, at + Vector3(0.106, -0.128, -0.385), Vector3(0.45, 0.74, 0.32))
-		for k in each:
+		var t := start + i * (up + each * push + float(gun["down"]))
+		_belt(t / long, "round")
+		_belt((t + 0.03) / long, "round")
+		_cue((t + 0.01) / long, "grab")
+		_gone(gone / long, t / long)
+		_view((t + 0.08) / long, at + Vector3(0.106, -0.128, -0.385), Vector3(0.45, 0.74, 0.32))
+		for k in mini(each, tube - i * each):
 			var a := t + up + push * k
 			if k > 0:
-				_load(a - push * 0.20, "round", low * 1.25, Vector3(0.0, 0.0, 0.32), {"open": 0.15})
-				_gone(gone, a - push * 0.38)
-			_load(a, "round", low, Vector3(0.0, 0.0, 0.24))
-			_load(a + push * 0.42, "round", home, Vector3.ZERO, {"go": "line"})
+				_load((a - push * 0.20) / long, "round", low * 1.25, Vector3(0.0, 0.0, 0.32), {"open": 0.15})
+				_gone(gone / long, (a - push * 0.38) / long)
+			_load(a / long, "round", low, Vector3(0.0, 0.0, 0.24))
+			_load((a + push * 0.42) / long, "round", home, Vector3.ZERO, {"go": "line"})
 			gone = a + push * 0.42
-			_hold(t if k == 0 else a - push * 0.38, gone, "round")
-			_hit(gone + 0.010, "shell_in")
-			_view(a, at + Vector3(0.102, -0.113, -0.378), Vector3(0.46, 0.75, 0.34))
-			_view(gone + 0.008, at + Vector3(0.106, -0.102, -0.386), Vector3(0.43, 0.73, 0.41))
-		_load(gone + push * 0.14, "round", low * 0.9, Vector3(0.0, 0.0, 0.10), {"open": 0.5})
-	_gone(gone, 1.01)
-	if not dry:
-		_rest(0.970)
-		_view(1.00, at + Vector3(0.150, -0.200, -0.440), Vector3(-0.04, 0.05, 0.0))
-		return
-	_rest(0.885)
-	if _kind == "mac1014":
-		_haul(0.800, 0.852, 0.905, 0.915, "action", 0.066, "heavy")
-		_made["action"] = [[0.854, 0.0], [0.900, 1.0], [0.914, 1.0], [0.930, 0.0]]
-		_view(0.850, at + Vector3(0.105, -0.150, -0.410), Vector3(0.14, 0.18, 0.14))
-		_view(0.902, at + Vector3(0.108, -0.145, -0.380), Vector3(0.20, 0.16, 0.22))
-		_view(0.935, at + Vector3(0.115, -0.155, -0.430), Vector3(0.08, 0.12, 0.03))
-	else:
-		_made["pump"] = [[0.888, 0.0], [0.920, 1.0], [0.930, 1.0], [0.958, 0.0]]
-		_made["action"] = _made["pump"]
-		_cue(0.889, "pump_back")
-		_cue(0.931, "pump_forward")
-		_view(0.885, at + Vector3(0.115, -0.165, -0.420), Vector3(0.10, 0.16, 0.10))
-		_view(0.922, at + Vector3(0.118, -0.158, -0.385), Vector3(-0.10, 0.14, 0.24))
-		_view(0.960, at + Vector3(0.130, -0.175, -0.440), Vector3(0.02, 0.09, 0.0))
+			_hold((t if k == 0 else a - push * 0.38) / long, gone / long, "round")
+			_hit(gone / long + 0.010 / long, "shell_in")
+			_made["loads"].append(gone / long)
+			_view(a / long, at + Vector3(0.102, -0.113, -0.378), Vector3(0.46, 0.75, 0.34))
+			_view((gone + 0.015) / long, at + Vector3(0.106, -0.102, -0.386), Vector3(0.43, 0.73, 0.41))
+		_load((gone + push * 0.16) / long, "round", low * 0.9, Vector3(0.0, 0.0, 0.10), {"open": 0.5})
+	_gone(gone / long, 1.01)
 	_view(1.00, at + Vector3(0.150, -0.200, -0.440), Vector3(-0.04, 0.05, 0.0))
+	if not pumped:
+		_rest((long - 0.08) / long)
+		return
+	var racked := long - 0.60
+	_rest((racked - 0.02) / long)
+	# As fast as after a shot, so that one sound fits both.
+	var stroke := Weapons.cycle_time(_kind) * 0.14
+	_made["pump"] = [[racked / long, 0.0], [(racked + stroke) / long, 1.0], [(racked + stroke + 0.04) / long, 1.0], [(racked + stroke * 2.0 + 0.04) / long, 0.0]]
+	_made["action"] = _made["pump"]
+	_cue(racked / long, "pump_back")
+	_cue((racked + stroke + 0.04) / long, "pump_forward")
+	_view((racked - 0.01) / long, at + Vector3(0.115, -0.165, -0.420), Vector3(0.10, 0.16, 0.10))
+	_view((racked + 0.13) / long, at + Vector3(0.118, -0.158, -0.385), Vector3(-0.10, 0.14, 0.24))
+	_view((racked + 0.29) / long, at + Vector3(0.130, -0.175, -0.440), Vector3(0.02, 0.09, 0.0))
 
 
-## The bolt up and back, four long rounds pressed down past the lips, and the bolt driven home.
-func _bolt_rifle() -> void:
-	_made["lift"] = [[0.055, 0.0], [0.085, 1.0], [0.835, 1.0], [0.870, 0.0]]
-	_made["action"] = [[0.085, 0.0], [0.130, 1.0], [0.785, 1.0], [0.835, 0.0]]
+## One shell carried over the top to the open port on the right side, and the release pressed there.
+func _into_the_port(from: float, long: float, at: Vector3) -> void:
+	var over := Vector3(0.036, 0.034, 0.030)
+	var turned := Vector3(1.45, 0.0, 0.0)
+	_belt(from / long, "round")
+	_belt((from + 0.03) / long, "round")
+	_cue((from + 0.01) / long, "grab")
+	_gone(0.0, from / long)
+	_load((from + 0.34) / long, "round", over + Vector3(-0.050, 0.060, -0.060), turned + Vector3(-0.35, 0.10, 0.10))
+	_load((from + 0.50) / long, "round", over + Vector3(0.0, 0.034, 0.012), turned)
+	_load((from + 0.62) / long, "round", over + Vector3(0.0, 0.0, -0.016), turned, {"go": "hit"})
+	_hold(from / long, (from + 0.62) / long, "round")
+	_hit((from + 0.62) / long, "port_in")
+	_made["loads"].append((from + 0.62) / long)
+	_load((from + 0.72) / long, "round", over + Vector3(-0.004, 0.026, 0.020), turned, {"open": 0.5})
+	_load((from + 0.80) / long, "round", over + Vector3(-0.004, -0.010, 0.004), turned, {"open": 0.3, "go": "hit"})
+	_load((from + 0.86) / long, "round", over + Vector3(-0.020, 0.040, 0.006), turned, {"open": 0.5})
+	_made["action"] = [[(from + 0.80) / long, 1.0], [(from + 0.835) / long, 0.0]]
+	_cue((from + 0.795) / long, "charge_forward_heavy")
+	_view((from + 0.18) / long, at + Vector3(0.090, -0.135, -0.400), Vector3(-0.10, 0.36, 0.16))
+	_view((from + 0.48) / long, at + Vector3(0.080, -0.150, -0.395), Vector3(-0.42, 0.32, 0.22))
+	_view((from + 0.64) / long, at + Vector3(0.080, -0.160, -0.395), Vector3(-0.46, 0.31, 0.16))
+	_view((from + 0.83) / long, at + Vector3(0.082, -0.156, -0.400), Vector3(-0.38, 0.32, 0.14))
+
+
+## The bolt up and back, long rounds pressed down past the lips two to a trip, and the bolt driven home.
+func _bolt_rifle(rounds: int) -> void:
+	var up := 0.40
+	var each := 0.33
+	var down := 0.38
+	var pressed := 0.11  # From the lips to under them.
+	var from := 0.60
+	var trips := ceili(rounds / 2.0)
+	var last := from + trips * (up + pressed) + (rounds - trips) * each + (trips - 1) * down
+	var long := last + 1.02
+	_made["seconds"] = long
+	_made["lift"] = [[0.17 / long, 0.0], [0.27 / long, 1.0], [(last + 0.47) / long, 1.0], [(last + 0.58) / long, 0.0]]
+	_made["action"] = [[0.27 / long, 0.0], [0.44 / long, 1.0], [(last + 0.29) / long, 1.0], [(last + 0.46) / long, 0.0]]
 	_right_on(0.0, "rest")
-	_right_on(0.052, "bolt", {"part": "action", "stop": true})
-	_right_on(0.140, "bolt", {"part": "action", "stop": true})
-	_right_on(0.200, "rest")
-	_right_on(0.715, "rest")
-	_right_on(0.775, "bolt", {"part": "action", "stop": true})
-	_right_on(0.880, "bolt", {"part": "action", "stop": true})
-	_right_on(0.965, "rest")
-	_cue(0.055, "bolt_open")
-	_cue(0.790, "bolt_close")
+	_right_on(0.16 / long, "bolt", {"part": "action", "stop": true})
+	_right_on(0.46 / long, "bolt", {"part": "action", "stop": true})
+	_right_on(0.62 / long, "rest")
+	_right_on((last + 0.05) / long, "rest")
+	_right_on((last + 0.26) / long, "bolt", {"part": "action", "stop": true})
+	_right_on((last + 0.61) / long, "bolt", {"part": "action", "stop": true})
+	_right_on((last + 0.84) / long, "rest")
+	_cue(0.17 / long, "bolt_open")
+	_cue((last + 0.30) / long, "bolt_close")
 	_made["seat"] = Vector3(0.105, 0.062, 0.0)
-	_made["cues"].append([0.215, "grab"])
 	_rest(0.0)
-	_rest(0.090)
+	_rest(0.27 / long)
 	_view(0.00, Vector3(0.125, -0.190, -0.420), Vector3(0.05, 0.12, 0.05))
-	_view(0.06, Vector3(0.100, -0.175, -0.390), Vector3(0.22, 0.20, 0.10))
-	_view(0.13, Vector3(0.092, -0.170, -0.355), Vector3(0.26, 0.26, 0.18))
+	_view(0.18 / long, Vector3(0.100, -0.175, -0.390), Vector3(0.22, 0.20, 0.10))
+	_view(0.41 / long, Vector3(0.092, -0.170, -0.355), Vector3(0.26, 0.26, 0.18))
 	var gone := 0.0
-	for i in 2:
-		var t := 0.200 + 0.270 * i
-		_belt(t, "round")
-		_belt(t + 0.015, "round")
-		_gone(gone, t)
-		for k in 2:
-			var a := t + 0.095 + 0.062 * k
-			var from := t if k == 0 else a - 0.028
+	var t := from
+	for i in trips:
+		_belt(t / long, "round")
+		_belt((t + 0.04) / long, "round")
+		_cue((t + 0.01) / long, "grab")
+		_gone(gone / long, t / long)
+		for k in mini(2, rounds - i * 2):
+			var a := t + up + each * k
+			var held := t if k == 0 else a - 0.12
 			if k > 0:
-				_gone(gone, from)
-				_load(a - 0.020, "round", Vector3(-0.020, 0.044, -0.022), Vector3(0.0, 0.10, 0.10), {"open": 0.2})
-			_load(a, "round", Vector3(-0.008, 0.030, -0.006), Vector3(0.0, 0.04, 0.05))
-			_load(a + 0.026, "round", Vector3(0.0, -0.010, 0.0), Vector3.ZERO, {"go": "hit"})
-			gone = a + 0.026
-			_hold(from, gone, "round")
-			_hit(gone + 0.012, "round_in")
-			_view(a, Vector3(0.078, -0.185, -0.360), Vector3(-0.18, 0.34, 0.30))
-			_view(gone + 0.004, Vector3(0.078, -0.198, -0.360), Vector3(-0.20, 0.34, 0.25))
-		_load(gone + 0.018, "round", Vector3(-0.016, 0.034, -0.030), Vector3.ZERO, {"open": 0.6})
-	_gone(gone, 1.01)
-	_rest(0.815)
-	_view(0.775, Vector3(0.095, -0.180, -0.360), Vector3(0.18, 0.24, 0.18))
-	_view(0.838, Vector3(0.105, -0.185, -0.420), Vector3(0.14, 0.18, 0.00))
-	_view(0.880, Vector3(0.112, -0.192, -0.410), Vector3(0.24, 0.14, 0.03))
+				_gone(gone / long, held / long)
+				_load((a - 0.08) / long, "round", Vector3(-0.020, 0.044, -0.022), Vector3(0.0, 0.10, 0.10), {"open": 0.2})
+			_load(a / long, "round", Vector3(-0.008, 0.030, -0.006), Vector3(0.0, 0.04, 0.05))
+			_load((a + pressed) / long, "round", Vector3(0.0, -0.010, 0.0), Vector3.ZERO, {"go": "hit"})
+			gone = a + pressed
+			_hold(held / long, gone / long, "round")
+			_hit(gone / long, "round_in")
+			_made["loads"].append(gone / long)
+			_view(a / long, Vector3(0.078, -0.185, -0.360), Vector3(-0.18, 0.34, 0.30))
+			_view((gone + 0.012) / long, Vector3(0.078, -0.198, -0.360), Vector3(-0.20, 0.34, 0.25))
+		_load((gone + 0.07) / long, "round", Vector3(-0.016, 0.034, -0.030), Vector3.ZERO, {"open": 0.6})
+		t = gone + down
+	_gone(gone / long, 1.01)
+	_rest((last + 0.42) / long)
+	_view((last + 0.27) / long, Vector3(0.095, -0.180, -0.360), Vector3(0.18, 0.24, 0.18))
+	_view((last + 0.44) / long, Vector3(0.105, -0.185, -0.420), Vector3(0.14, 0.18, 0.00))
+	_view((last + 0.56) / long, Vector3(0.112, -0.192, -0.410), Vector3(0.24, 0.14, 0.03))
 	_view(1.00, Vector3(0.150, -0.205, -0.440), Vector3(-0.05, 0.05, 0.0))
 
 
@@ -828,6 +898,9 @@ func _launcher() -> void:
 	_rest(0.930)
 	_cue(0.490, "rocket_slide")
 	_cue(0.680, "rocket_lock")
+	# The thumb cocks the hammer behind the grip.
+	_made["press"].append([0.870, 0.045, 0, [0.10, 0.10, 0.0, 0.30, 0.25]])
+	_cue(0.868, "rocket_cock")
 	_view(0.00, Vector3(0.200, -0.250, -0.520), Vector3(0.0, 0.10, 0.0))
 	_view(0.18, Vector3(0.150, -0.210, -0.400), Vector3(0.10, 0.45, 0.10))
 	_view(0.36, Vector3(0.130, -0.190, -0.340), Vector3(0.16, 0.62, 0.12))

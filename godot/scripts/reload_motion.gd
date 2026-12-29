@@ -81,9 +81,9 @@ static func free_fingers(title: String, right := false) -> PackedFloat32Array:
 ## Seen from outside, `stand` is where the body really has the gun and `belt` where its pouch is,
 ## both measured the way the eye is: X right, Y up, Z back. `shoulder` is the left one, which that
 ## hand goes around.
-static func at(kind: String, dry: bool, share: float, rest_left: Grip, rest_right: Grip, parts: Dictionary, stand: Variant = null, belt := Transform3D.IDENTITY, shoulder := Vector3.INF) -> Moment:
+static func at(steps: Dictionary, share: float, rest_left: Grip, rest_right: Grip, parts: Dictionary, stand: Variant = null, belt := Transform3D.IDENTITY, shoulder := Vector3.INF) -> Moment:
 	var made := Moment.new()
-	var steps := WeaponHandling.plan(kind, dry)
+	var kind: String = steps["kind"]
 	made.eye = eye_place(steps, share)
 	if stand != null:
 		parts = parts.duplicate()

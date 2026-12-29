@@ -24,6 +24,9 @@ const SPOTS: Array[Array] = [
 	[&"kelp_bay_port", 12.0, -6.0, "crowbar"],
 	[&"kelp_bay_port", 30.0, 66.0, "baseball_bat"],
 	[&"lighthouse", 12.0, 24.0, "crowbar"],
+	[&"kelp_bay_city", 26.0, 30.0, "crowbar"],
+	[&"kelp_bay_city", 54.0, 99.6, "fire_axe"],
+	[&"kelp_bay_city", -32.0, 41.0, "baseball_bat"],
 ]
 
 ## One for each spot: {"at", "weapon", "pickup", "laid", "left"}.

@@ -44,10 +44,11 @@ const DROP_SITES: Array[Array] = [
 	[&"timber_lodge", -52.0, -34.0],
 	[&"desert_rose_motel", 10.0, -62.0],
 	[&"kelp_bay_port", -40.0, -40.0],
+	[&"kelp_bay_city", 0.0, 0.0],
 ]
 const BLACKOUT_POIS: Array[StringName] = [
 	&"main_street", &"camp", &"timber_lodge", &"fire_lookout",
-	&"desert_rose_motel", &"airfield", &"kelp_bay_port", &"lighthouse",
+	&"desert_rose_motel", &"airfield", &"kelp_bay_port", &"lighthouse", &"kelp_bay_city",
 ]
 
 const TITLES := {

@@ -100,7 +100,7 @@ func _check_places() -> void:
 func _check_room(room: Room) -> void:
 	var tag := "%s %s" % [room.pad, room.archetype]
 	var house := room.get_parent().get_parent() as Building
-	var start: Vector3 = {&"gas_station": Vector3(0, 0, -7.6), &"diner": Vector3(0, 0, 2.6), &"warehouse": Vector3(0, 0, 5)}.get(room.archetype, Vector3(0, 0.16, 3.4))
+	var start: Vector3 = {&"gas_station": Vector3(0, 0, -7.6), &"diner": Vector3(0, 0, 2.6), &"warehouse": Vector3(0, 0, 5), &"city_police": Vector3(0, 0.16, 7.0)}.get(room.archetype, Vector3(0, 0.16, 3.4))
 	await enter(room, start, start + Vector3.FORWARD)
 	await ticks(20)
 	var bad := PackedStringArray()
@@ -152,6 +152,11 @@ func _check_room(room: Room) -> void:
 	if house:
 		floors.append([Vector3(2.0, 0.16, -1.6), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y < 2.0 and box.position.z < 0.2)])
 		floors.append([Vector3(-3.0, 3.36, -3.75), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y > 2.0)])
+	# The hospital and the department store have a second floor.
+	var up: float = {&"city_hospital": 4.4, &"city_department": 4.8}.get(room.archetype, 0.0)
+	if up > 0.0:
+		floors = [[start, room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y < 2.0)],
+			[Vector3(0, up + 0.16, 7.0), room.boxes.filter(func(box: Room.Box) -> bool: return box.position.y > 2.0)]]
 	bad.clear()
 	for level in floors:
 		var free := _flood(room, level[0])
@@ -162,6 +167,19 @@ func _check_room(room: Room) -> void:
 			if not free.keys().any(func(cell: Vector2i) -> bool: return Vector2(cell.x * STEP + level[0].x, cell.y * STEP + level[0].z).distance_to(Vector2(front.x, front.z)) < 0.45):
 				bad.append("%s at %s" % [box.name, box.position])
 	ok("%s: a person can walk up to every one of them" % tag, bad.is_empty(), bad)
+	if room.archetype == &"city_hospital":
+		var body := CylinderShape3D.new()
+		body.radius = WIDTH
+		body.height = 1.5
+		var ask := PhysicsShapeQueryParameters3D.new()
+		ask.shape = body
+		ask.exclude = [p.player.get_rid()]
+		ask.transform = room.global_transform * Transform3D(Basis.IDENTITY, Vector3(13.0, 1.0, 12.0))
+		ask.motion = room.global_transform.basis * Vector3(0, 0, -5.0)
+		var way := space().cast_motion(ask)
+		ok("the emergency entrance leads into the wards", way[0] == 1.0, way)
+	var far: Array = room.boxes.filter(func(box: Room.Box) -> bool: return box.position.length() > i.NEAR - 2.5)
+	ok("%s: and none is too far from its middle to be offered" % tag, far.is_empty(), far)
 
 
 ## Every spot that somebody can walk to from here, on one floor and past no door.
@@ -180,13 +198,14 @@ func _flood(room: Room, from: Vector3) -> Dictionary:
 	var seen := {}
 	var open := {}
 	var queue: Array[Vector2i] = [Vector2i.ZERO]
-	while not queue.is_empty() and seen.size() < 20000:
+	while not queue.is_empty() and seen.size() < 60000:
 		var cell: Vector2i = queue.pop_back()
 		if seen.has(cell):
 			continue
 		seen[cell] = true
 		var at := from + Vector3(cell.x * STEP, 0, cell.y * STEP)
-		if absf(at.x) > 15.5 or absf(at.z) > 15.5:
+		var reach := 30.0 if String(room.archetype).begins_with("city_") else 15.5
+		if absf(at.x) > reach or absf(at.z) > minf(reach, 18.0):
 			continue
 		ask.transform = room.global_transform * Transform3D(Basis.IDENTITY, at + Vector3.UP * 1.0)
 		if not space().intersect_shape(ask, 1).is_empty():

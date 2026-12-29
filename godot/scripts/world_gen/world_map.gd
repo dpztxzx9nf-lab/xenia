@@ -36,7 +36,7 @@ const HERE := Color("28C3D6")
 const VEHICLE := Color("F56B1A")
 const OPEN := Color("7BD6FF")
 const SIDE_WIDE := 420.0
-const ROW := 50.0
+const ROW := 44.0
 const ROADS := {
 	WorldRoadSplines.Kind.HIGHWAY: [Color("FFF7DC"), 3.4],
 	WorldRoadSplines.Kind.GRAVEL: [Color("E3C48C"), 2.4],

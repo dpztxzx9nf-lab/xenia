@@ -1,5 +1,5 @@
 extends Node3D
-## Armoured stash lockers at the eight open-world places.
+## Armoured stash lockers at the open-world places.
 ##
 ## Walk up, press the interact key, and a metal door swings open on a personal stash.
 ## Once opened, the door stays swung and the fresh-loot lamp goes dark, so a searched locker
@@ -30,6 +30,7 @@ const SPOTS: Array[Array] = [
 	[&"airfield", -38.0, -68.0, 0.0],
 	[&"kelp_bay_port", 20.0, 18.0, 180.0],
 	[&"lighthouse", 14.0, 22.0, -30.0],
+	[&"kelp_bay_city", 57.0, -100.1, 0.0],
 ]
 
 const STEEL := Color("6A7380")

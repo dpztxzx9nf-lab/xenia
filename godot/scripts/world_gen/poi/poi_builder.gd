@@ -25,6 +25,8 @@ const EVERYTHING := 15
 ## How far every foundation goes into the ground.
 const BURY := 0.6
 const SAMPLE := 2.5
+## The bin of all leaves. They are up with the details, in a coat that shows both sides.
+const LEAVES := 12
 ## A mesh of more triangles than this is cut into squares this wide.
 const SQUARED_FROM := 6000
 const SQUARE := 64.0
@@ -118,7 +120,7 @@ var tier := Tier.SHELL
 var skin := PoiMaterials.Coat.MATTE
 var at := Transform3D.IDENTITY
 
-## What came out. Bins are keyed by tier * 4 + skin.
+## What came out. Bins are keyed by tier * 4 + skin, and LEAVES.
 var bins: Dictionary[int, Bin] = {}
 ## The same as meshes are made of it: several arrays for a large one, and for each of those what
 ## throws its shadow, or nothing if that is all of it. See cut().
@@ -166,7 +168,7 @@ func cut() -> void:
 		if not cuts.has(key) and not bins[key].order.is_empty():
 			var parts := bins[key].squares(SQUARE, SQUARED_FROM)
 			cuts[key] = parts.map(func(part: Bin) -> Array: return part.arrays())
-			shadows[key] = parts.map(func(part: Bin) -> Array: return part.shadow() if key % 4 == PoiMaterials.Coat.MATTE else [])
+			shadows[key] = parts.map(func(part: Bin) -> Array: return part.shadow() if key % 4 == PoiMaterials.Coat.MATTE and key != LEAVES else [])
 
 
 func _init(field: WorldField, pad: Dictionary, what := EVERYTHING) -> void:
@@ -245,8 +247,9 @@ func _drawn() -> bool:
 	return wants & (1 << tier) != 0
 
 
-func _bin() -> Bin:
-	var key := tier * 4 + skin
+func _bin(key := -1) -> Bin:
+	if key < 0:
+		key = tier * 4 + skin
 	if not bins.has(key):
 		bins[key] = Bin.new()
 		if not _shaded:
@@ -439,30 +442,29 @@ func boulder(mid: Vector3, size: Vector3, tint: Color, light: Color, dice: int, 
 	add(rock.arrays(), Transform3D(Basis(Vector3.UP, dice * 1.7), mid))
 
 
-## Arrays made elsewhere. The matte coat hides back faces, so leaves are laid down twice.
-func add(arrays: Array, place: Transform3D, both_sides := false) -> void:
+## Arrays made elsewhere. The matte coat hides back faces, so leaves have one of their own.
+func add(arrays: Array, place: Transform3D, leaves := false) -> void:
 	if not _drawn() or arrays[Mesh.ARRAY_VERTEX].is_empty():
 		return
-	var bin := _bin()
+	var bin := _bin(LEAVES if leaves else -1)
 	place = at * place
 	var turn := place.basis.orthonormalized()
-	for side in 2 if both_sides else 1:
-		var first := bin.spots.size()
-		bin.spots.append_array(place * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))
-		for normal: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
-			bin.normals.append(turn * normal)
-		for tint: Color in arrays[Mesh.ARRAY_COLOR]:
-			var kind := Surface.Kind.PLAIN
-			if tint.a < 1.0:
-				kind = Surface.Kind.LEAVES
-			elif tint == WorldShapes.BARK:
-				kind = Surface.Kind.WOOD + 1
-			bin.tints.append(Surface.marked(tint, kind))
-		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-		for i in range(0, order.size(), 3):
-			bin.order.append(first + order[i])
-			bin.order.append(first + order[i + 1 + side])
-			bin.order.append(first + order[i + 2 - side])
+	var first := bin.spots.size()
+	bin.spots.append_array(place * (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array))
+	for normal: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
+		bin.normals.append(turn * normal)
+	for tint: Color in arrays[Mesh.ARRAY_COLOR]:
+		var kind := Surface.Kind.PLAIN
+		if tint.a < 1.0:
+			kind = Surface.Kind.LEAVES
+		elif tint == WorldShapes.BARK:
+			kind = Surface.Kind.WOOD + 1
+		bin.tints.append(Surface.marked(tint, kind))
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	for i in range(0, order.size(), 3):
+		bin.order.append(first + order[i])
+		bin.order.append(first + order[i + 1])
+		bin.order.append(first + order[i + 2])
 
 
 ## A closed cylinder standing on `foot`.

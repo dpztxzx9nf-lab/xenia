@@ -46,7 +46,7 @@ static func mesh_of(b: PoiBuilder) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for key in b.bins:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b.bins[key].arrays())
-		mesh.surface_set_material(mesh.get_surface_count() - 1, PoiMaterials.coat(key % 4 as PoiMaterials.Coat))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, PoiMaterials.of_bin(key))
 	return mesh
 
 

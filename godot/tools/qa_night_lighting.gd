@@ -427,7 +427,7 @@ func _check_town() -> void:
 	var lamps: Node3D = world.night_lights
 	var interiors: Node = world.get_node_or_null("PoiInteriors")
 	var n := gens.box_of(TOWN)
-	ok("town: eight landmarks have a breaker, all of them in", gens.boxes.size() == 8 and range(8).all(func(k: int) -> bool: return not gens.is_cut(k)))
+	ok("town: nine landmarks have a breaker, all of them in", gens.boxes.size() == 9 and range(9).all(func(k: int) -> bool: return not gens.is_cut(k)))
 	ok("town: lamps and rooms ask the same feed", interiors != null and lamps.feed == gens.feed and interiors._feed == gens.feed)
 	if interiors == null:
 		return

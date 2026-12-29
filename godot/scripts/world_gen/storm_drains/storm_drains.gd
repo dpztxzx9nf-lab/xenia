@@ -190,7 +190,7 @@ func _mind_lids() -> void:
 			continue
 		_grates.swing(body, now)
 		view.areas[Sites.ways()[i]["area"]].show_open(i, now)
-		_play("grate", Sites.ways()[i]["street"].origin, -2.0 if now else -6.0)
+		_play("grate" if now else "shut", Sites.ways()[i]["street"].origin, -2.0 if now else -4.0)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:

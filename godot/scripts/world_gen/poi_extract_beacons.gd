@@ -6,6 +6,7 @@ extends Node3D
 ## zone. Completing the hold banks carried loot, pays Extraction Survival XP and a
 ## rarity bonus, both multiplied by PublicWorldEvents.get_night_loot_bonus().
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const MeshKit := preload("res://scripts/world_gen/poi_extract_mesh.gd")
 const Hud := preload("res://scripts/world_gen/poi_extract_hud.gd")
@@ -72,8 +73,8 @@ func setup(live_zone: Node3D, who: Node3D, with_view := true) -> void:
 	_shown = with_view
 	_fill_sites()
 	if _shown:
-		_klaxon = _tone(0.72, 196.0, 0.22, true)
-		_flare_shot = _tone(0.38, 420.0, 0.12, false)
+		_klaxon = Box.loop("klaxon")
+		_flare_shot = Box.take("flare_pop")
 
 
 func boot_rules() -> void:
@@ -602,36 +603,3 @@ func _near(spot: Vector3, at: Vector3, reach: float) -> bool:
 
 func _flat(spot: Vector3, at: Vector3) -> float:
 	return Vector2(spot.x - at.x, spot.z - at.z).length()
-
-
-func _tone(seconds: float, freq: float, grit: float, loop: bool) -> AudioStreamWAV:
-	var rate := 22050
-	var samples := int(seconds * rate)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 29
-	for n in samples:
-		var t := float(n) / float(rate)
-		var env := 1.0
-		var tone := freq
-		if loop:
-			tone = freq * (1.0 if fmod(t, 0.36) < 0.18 else 1.34)
-			env = 0.55 + 0.45 * absf(sin(TAU * 2.8 * t))
-		else:
-			env = clampf(t / 0.04, 0.0, 1.0) * clampf((seconds - t) / 0.1, 0.0, 1.0)
-			tone = lerpf(freq, freq * 0.42, t / seconds)
-		var wave := sin(TAU * tone * t) * 0.62 + sin(TAU * tone * 2.01 * t) * 0.16
-		wave += (rng.randf() * 2.0 - 1.0) * grit * 0.22
-		var sample := int(clampf(wave * env, -1.0, 1.0) * 24000.0)
-		data[n * 2] = sample & 255
-		data[n * 2 + 1] = (sample >> 8) & 255
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	if loop:
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_end = samples
-	return wav

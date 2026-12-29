@@ -72,7 +72,8 @@ func _check_weapons() -> void:
 	ok("smg bark is shorter than a rifle crack", smg.get_length() < rifle.get_length(), [smg.get_length(), rifle.get_length()])
 	ok("shotgun body lasts longer than an smg bark", shotgun.get_length() > smg.get_length(), [shotgun.get_length(), smg.get_length()])
 	ok("pistol is brighter than a shotgun thump", _brightness(pistol) > _brightness(shotgun) * 1.05, [_brightness(pistol), _brightness(shotgun)])
-	ok("suppressed pistol is quieter than the open shot", _rms(quiet) < _rms(pistol) * 0.82, [_rms(quiet), _rms(pistol)])
+	var level: Dictionary = gun.CLASSES["pistol"]
+	ok("suppressed pistol is quieter than the open shot", _rms(quiet) * db_to_linear(level["quiet"]) < _rms(pistol) * db_to_linear(level["shot"]) * 0.82, [_rms(quiet), _rms(pistol)])
 	gun.ready_weapon("m4")
 	var first: AudioStream = gun._take("shot", "rifle")
 	var second: AudioStream = gun._take("shot", "rifle")
@@ -144,6 +145,7 @@ func _check_impacts() -> void:
 	ok("grass thud is duller than concrete chip", _brightness(grass) < _brightness(concrete), [_brightness(grass), _brightness(concrete)])
 	ok("ricochet is its own metal cue", ricochet.data != metal.data)
 	ok("impact polyphony stays capped", impacts.voice_count() == Impact.VOICES, impacts.voice_count())
+	await ticks(4)  # The sums above took a while, and the next timer would count that in.
 	var before := impacts.played
 	ok("concrete impact plays", impacts.play(Surface.CONCRETE, Vector3(0.0, 0.1, -2.0)))
 	await get_tree().create_timer(0.06).timeout
@@ -218,7 +220,7 @@ func _pcm(stream: AudioStreamWAV) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	if stream == null:
 		return out
-	var data := stream.data
+	var data: PackedByteArray = preload("res://tools/sound_data.gd").of(stream)
 	out.resize(int(data.size() / 2))
 	for i in out.size():
 		out[i] = float(data.decode_s16(i * 2)) / 32767.0

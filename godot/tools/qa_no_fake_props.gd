@@ -186,7 +186,7 @@ func _check_places() -> void:
 	ok("no fence stands on a road", n.fences.all(func(fence: Fence) -> bool: return p.zone.field.roads.gap_at(fence.spot.x, fence.spot.z) > 0.5))
 	for cue: String in Sounds.CUES:
 		var made: AudioStreamWAV = Sounds.cue(cue)
-		ok("there is a sound for %s" % cue, made != null and made.data.size() > 2000 and made.get_length() < 2.5, made.get_length())
+		ok("there is a sound for %s" % cue, made != null and made.get_length() > 0.04 and made.get_length() < 2.5, made.get_length())
 
 
 var _bad_seals: PackedStringArray = []

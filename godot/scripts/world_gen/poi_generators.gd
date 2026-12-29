@@ -11,6 +11,7 @@ extends Node3D
 ## generator works through the same breaker: starting one throws it home and carries the lamps
 ## even while the town's lines are down, and shutting one down by hand takes the place dark.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const MeshKit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 const Hud := preload("res://scripts/world_gen/poi_generator_hud.gd")
@@ -102,8 +103,8 @@ func setup(live_zone: Node3D, who: Node3D, with_view := true) -> void:
 	_shown = with_view
 	_fill_sites()
 	if _shown:
-		_hum = _tone(0.55, 46.0, 0.18, true)
-		_crank = _tone(0.42, 28.0, 0.55, false)
+		_hum = Box.loop("engine_big_loop")
+		_crank = Box.take("engine_start")
 
 
 func boot_rules() -> void:
@@ -661,32 +662,3 @@ func _hum_at(view: Node3D, on: bool, near: bool) -> void:
 	elif hum.playing:
 		hum.stop()
 		hum.stream_paused = false
-
-
-func _tone(seconds: float, freq: float, grit: float, loop: bool) -> AudioStreamWAV:
-	var rate := 22050
-	var samples := int(seconds * rate)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 17
-	for i in samples:
-		var t := float(i) / float(rate)
-		var env := 1.0
-		if not loop:
-			env = clampf(t / 0.05, 0.0, 1.0) * clampf((seconds - t) / 0.08, 0.0, 1.0)
-			freq = lerpf(22.0, 54.0, clampf(t / seconds, 0.0, 1.0))
-		var wave := sin(TAU * freq * t) * 0.55 + sin(TAU * freq * 2.03 * t) * 0.18
-		wave += (rng.randf() * 2.0 - 1.0) * grit * 0.25
-		var sample := int(clampf(wave * env, -1.0, 1.0) * 24000.0)
-		data[i * 2] = sample & 255
-		data[i * 2 + 1] = (sample >> 8) & 255
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	if loop:
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_end = samples
-	return wav

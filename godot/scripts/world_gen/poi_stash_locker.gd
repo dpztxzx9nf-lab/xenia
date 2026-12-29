@@ -7,6 +7,7 @@ extends Node3D
 ## lives in user://xenia_stash.json, scoped to the signed-in name when there is one.
 
 const Aim := preload("res://scripts/aim_use.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const PadFocus := preload("res://scripts/hud/pad_focus.gd")
@@ -66,7 +67,6 @@ var _list: VBoxContainer
 var _held: Label
 var _note: Label
 var _voices: Array[AudioStreamPlayer3D] = []
-var _latch: AudioStreamWAV
 var _next_voice := 0
 var _ui_open := false
 var _was_mouse := Input.MOUSE_MODE_CAPTURED
@@ -84,7 +84,7 @@ func _ready() -> void:
 	hud = LootHud.new()
 	hud.name = "StashHud"
 	add_child(hud)
-	_latch = _make_latch()
+	Box.takes("locker")
 	if not WorldSfx.silent:
 		for i in 3:
 			var voice := AudioStreamPlayer3D.new()
@@ -462,38 +462,15 @@ func _swing(locker: Dictionary, open: bool) -> void:
 
 
 func _play(at: Vector3) -> void:
-	if _voices.is_empty() or _latch == null:
+	if _voices.is_empty():
 		return
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
-	voice.stream = _latch
+	voice.stream = Box.take("locker")
 	voice.position = at
 	voice.volume_db = -6.0
 	voice.play()
 
-
-func _make_latch() -> AudioStreamWAV:
-	var rate := 22050
-	var seconds := 0.28
-	var samples := int(seconds * rate)
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 41
-	for i in samples:
-		var t := float(i) / float(rate)
-		var env := clampf(t / 0.008, 0.0, 1.0) * clampf((seconds - t) / 0.12, 0.0, 1.0)
-		var wave := sin(TAU * 180.0 * t) * 0.35 + sin(TAU * 920.0 * t) * 0.18
-		wave += (rng.randf() * 2.0 - 1.0) * 0.22 * exp(-t * 28.0)
-		var sample := int(clampf(wave * env, -1.0, 1.0) * 24000.0)
-		data[i * 2] = sample & 255
-		data[i * 2 + 1] = (sample >> 8) & 255
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.stereo = false
-	wav.data = data
-	return wav
 
 
 func _build_ui() -> void:

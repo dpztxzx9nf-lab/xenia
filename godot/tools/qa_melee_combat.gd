@@ -179,9 +179,10 @@ func _check_weapons() -> void:
 	ok("and guns still come to hand", p.player.weapon == "m4" and p.player.ammo_text() != "")
 	for cue: String in Sounds.CUES:
 		var sound: AudioStreamWAV = Sounds.cue(cue)
+		var data: PackedByteArray = preload("res://tools/sound_data.gd").of(sound)
 		var peak := 0
-		for i in range(0, sound.data.size(), 2):
-			peak = maxi(peak, absi(sound.data.decode_s16(i)))
+		for i in range(0, data.size(), 2):
+			peak = maxi(peak, absi(data.decode_s16(i)))
 		ok("there is a sound for %s" % cue, sound.get_length() < 1.0 and peak > 3000, [sound.get_length(), peak])
 
 

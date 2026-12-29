@@ -1,9 +1,9 @@
 extends RefCounted
 ## What raiders say and the radio noise around it. The words are short callouts over the speaker's
-## head; the sounds are worked out from tones and noise, as in prop_sounds.gd. A squad says one
-## thing at a time and then keeps quiet for a while.
+## head, with a voice behind them that cannot be made out. A squad says one thing at a time and then
+## keeps quiet for a while.
 
-const Maker := preload("res://scripts/world_gen/interactive_props/prop_sounds.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 
 enum Bark { SPOTTED, HEARD, INFECTED, RELOAD, PUSH, FLANK, FALL_BACK, MAN_DOWN, LOST, INSPECT }
 
@@ -23,26 +23,16 @@ const LINES := {
 const URGENT: Array[int] = [Bark.SPOTTED, Bark.INFECTED, Bark.FALL_BACK, Bark.MAN_DOWN]
 
 const CUES := {
-	# The set opens, somebody talks low into it, and it closes.
-	"radio": {"long": 0.62,
-		"tones": [[0.0, 1650.0, 1500.0, 60.0, 0.16, 0.0], [0.07, 168.0, 132.0, 9.0, 0.20, 0.02], [0.20, 196.0, 150.0, 10.0, 0.20, 0.02], [0.34, 158.0, 118.0, 9.0, 0.20, 0.02], [0.52, 1180.0, 1080.0, 60.0, 0.14, 0.0]],
-		"noises": [[0.0, 7.0, 0.34, 0.25, 0.004], [0.07, 11.0, 0.42, 0.78, 0.02], [0.20, 12.0, 0.42, 0.72, 0.02], [0.34, 11.0, 0.42, 0.8, 0.02], [0.51, 26.0, 0.32, 0.2, 0.0]]},
-	"shout": {"long": 0.46,
-		"tones": [[0.0, 236.0, 172.0, 8.0, 0.34, 0.02], [0.0, 472.0, 344.0, 10.0, 0.14, 0.02], [0.18, 268.0, 158.0, 8.5, 0.34, 0.02], [0.18, 536.0, 316.0, 11.0, 0.13, 0.02]],
-		"noises": [[0.0, 10.0, 0.42, 0.66, 0.02], [0.18, 10.0, 0.42, 0.7, 0.02]]},
-	"search": {"long": 0.7,
-		"tones": [[0.05, 310.0, 210.0, 30.0, 0.16, 0.0], [0.38, 1450.0, 1400.0, 46.0, 0.10, 0.0]],
-		"noises": [[0.0, 9.0, 0.5, 0.45, 0.04], [0.16, 11.0, 0.45, 0.3, 0.03], [0.38, 40.0, 0.4, 0.2, 0.0]]},
+	"radio": "radio_talk",
+	"shout": "shout",
+	"search": "search",
 }
 ## Loudness, how far it carries, and how large it sounds.
 const VOLUMES := {"radio": [-13.0, 34.0, 6.0], "shout": [-7.0, 70.0, 9.0], "search": [-8.0, 20.0, 5.0]}
 
 
 static func cue(name: String) -> AudioStreamWAV:
-	var key := "raider_" + name
-	if not Maker._made.has(key):
-		Maker._made[key] = Maker._make(CUES[name])
-	return Maker._made[key]
+	return Box.take(CUES[name])
 
 
 static func ready_all() -> void:

@@ -664,7 +664,7 @@ func _ram(delta: float) -> void:
 		if around.due(body.global_position):
 			around.of(get_tree().get_nodes_in_group(&"breakable"), body.global_position)
 		for thing: Node3D in around.found():
-			if thing is BasePart or not thing.is_in_group(&"breakable") or thing.global_position.distance_squared_to(body.global_position) > 64.0:
+			if thing is BasePart or not (thing is Fence or "size" in thing) or not thing.is_in_group(&"breakable") or thing.global_position.distance_squared_to(body.global_position) > 64.0:
 				continue
 			var wide: float = thing.long if thing is Fence else thing.size.x
 			for k in 7:

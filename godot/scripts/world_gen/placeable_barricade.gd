@@ -77,7 +77,7 @@ func repair() -> void:
 		return
 	hp = max_hp
 	_show_wear()
-	WorldSfx.play_3d("gunsmith_snap", global_position, -6.0, 22.0, 6.0)
+	WorldSfx.play_3d("hammer", global_position, -4.0, 22.0, 6.0)
 
 
 func set_hp(left: float) -> void:
@@ -94,7 +94,7 @@ func shatter() -> void:
 		return
 	_gone = true
 	collision_layer = 0
-	WorldSfx.play_3d("impact_steel" if kind == "metal" else "melee_hit_axe_chop", global_position, -2.0, 48.0, 10.0)
+	WorldSfx.play_3d("clang" if kind == "metal" else "splinter", global_position, -2.0, 48.0, 10.0)
 	_throw_scrap()
 	if _visual:
 		_visual.visible = false

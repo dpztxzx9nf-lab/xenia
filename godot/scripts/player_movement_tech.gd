@@ -4,6 +4,8 @@ extends Node
 ## player.gd owns walking, sprinting and jumping; this node takes over only while a
 ## tech move is active, then hands the same capsule, camera and rig back.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
+const SOUNDS := {"slide": ["slide", -5.0], "dive": ["dive", -6.0], "thud": ["dive_land", -4.0]}  # And how loud.
 const STAND_HEIGHT := 1.8
 const STAND_RADIUS := 0.32
 const SLIDE_HEIGHT := 1.02
@@ -72,7 +74,6 @@ var _recover_left := 0.0
 var _slide_after_vault := false
 var _dust: CPUParticles3D
 var _voice: AudioStreamPlayer3D
-var _streams: Dictionary = {}
 var _want_jump_cancel := false
 var _consumed_jump := false
 var _force_crouch := false
@@ -774,58 +775,15 @@ func _build_audio() -> void:
 	_voice.max_distance = 28.0
 	_voice.unit_size = 6.0
 	add_child(_voice)
-	_streams["slide"] = _pcm_scuff(0.28, 0.55)
-	_streams["dive"] = _pcm_whoosh(0.16)
-	_streams["thud"] = _pcm_thud(0.22)
+	_voice.bus = WorldSfx.effects_bus()
+	for kind: String in SOUNDS:
+		Box.takes(SOUNDS[kind][0])
 
 
 func _play(kind: String) -> void:
-	if _voice == null or not _streams.has(kind):
+	if _voice == null or not SOUNDS.has(kind):
 		return
-	_voice.stream = _streams[kind]
+	_voice.stream = Box.take(SOUNDS[kind][0])
+	_voice.volume_db = SOUNDS[kind][1]
 	_voice.pitch_scale = randf_range(0.94, 1.06)
 	_voice.play()
-
-
-func _pcm_scuff(seconds: float, grit: float) -> AudioStreamWAV:
-	return _pcm(seconds, func(t: float, n: int) -> float:
-		var env := (1.0 - t) * (0.35 + 0.65 * sin(t * PI))
-		var noise := (randf() * 2.0 - 1.0) * grit
-		var scrape := sin(TAU * (180.0 + 90.0 * t) * t) * 0.18
-		return (noise + scrape) * env * 0.55
-	)
-
-
-func _pcm_whoosh(seconds: float) -> AudioStreamWAV:
-	return _pcm(seconds, func(t: float, _n: int) -> float:
-		var env := sin(t * PI)
-		return ((randf() * 2.0 - 1.0) * 0.22 + sin(TAU * 140.0 * t) * 0.08) * env
-	)
-
-
-func _pcm_thud(seconds: float) -> AudioStreamWAV:
-	return _pcm(seconds, func(t: float, _n: int) -> float:
-		var env := exp(-t * 14.0)
-		var body_hit := sin(TAU * 62.0 * t) * 0.72
-		var slap := (randf() * 2.0 - 1.0) * 0.28 * exp(-t * 28.0)
-		return (body_hit + slap) * env
-	)
-
-
-func _pcm(seconds: float, sample: Callable) -> AudioStreamWAV:
-	var rate := 22050
-	var frames := int(seconds * rate)
-	var data := PackedByteArray()
-	data.resize(frames * 2)
-	for i in frames:
-		var t := float(i) / float(rate)
-		var v := clampf(float(sample.call(t, i)), -1.0, 1.0)
-		var s := int(v * 32767.0)
-		data[i * 2] = s & 0xFF
-		data[i * 2 + 1] = (s >> 8) & 0xFF
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = rate
-	stream.stereo = false
-	stream.data = data
-	return stream

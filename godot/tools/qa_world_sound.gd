@@ -273,6 +273,12 @@ func _check_turns() -> void:
 
 ## Somebody else walking past.
 func _check_friend() -> void:
+	# Nothing else may be heard: no squad far away, no drop on its way down.
+	_ambience()._gunfire_wait = 1e6
+	_ambience()._volleys = 0
+	var drops := p.get_node_or_null(^"SupplyDrops")
+	if drops:
+		drops.process_mode = Node.PROCESS_MODE_DISABLED
 	_hush(true)
 	var friend: Node3D = Remote.new()
 	add_child(friend)

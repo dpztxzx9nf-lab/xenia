@@ -1,17 +1,21 @@
 extends Node3D
 ## Checks the soundscape and measures the real mix. It plays into the dummy driver, so it needs no speakers:
 ##   godot --headless --path godot res://tools/qa_soundscape.tscn
-## Add -- and any of files, surfaces, guns, marks, course, vehicles or crowd to check only those.
+## Add -- and any of files, world, surfaces, guns, places, marks, course, vehicles or crowd to check only those.
+## Add --record=DIR to also write what things in the world sound like, a few to a file.
 
 const GUN := preload("res://scripts/gun_audio.gd")
 const SFX := preload("res://scripts/world_sfx.gd")
 const VEHICLE := preload("res://scripts/vehicles/vehicle_audio.gd")
 const PROFILES := preload("res://scripts/vehicles/vehicle_profiles.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
+const Acoustics := preload("res://scripts/audio/acoustics_manager.gd")
 const SOUNDSCAPE := "res://audio/soundscape/"
 
 
 ## The little of a vehicle that its sound looks at.
 class Ride extends Node3D:
+	var condition := preload("res://scripts/vehicles/vehicle_condition.gd").new()
 	var vehicle_class := "dune_buggy"
 	var profile: Dictionary
 	var engine := 3
@@ -34,6 +38,7 @@ var _failed := 0
 var _finished := 0
 var _sfx: Node
 var _tap := AudioEffectCapture.new()
+var _record := ""
 
 
 func _ready() -> void:
@@ -44,11 +49,16 @@ func _ready() -> void:
 	_sfx = SFX.new()
 	_sfx.silent = false
 	add_child(_sfx)
-	_tap.buffer_length = 6.0
+	_tap.buffer_length = 40.0
 	AudioServer.add_bus_effect(0, _tap)
-	var only := OS.get_cmdline_user_args()
+	var only := Array(OS.get_cmdline_user_args())
+	for word: String in only.duplicate():
+		if word.begins_with("--"):
+			only.erase(word)
+			if word.begins_with("--record="):
+				_record = word.trim_prefix("--record=")
 	var parts := {
-		"files": _files, "surfaces": _surfaces, "guns": _guns, "marks": _marks, "course": _course,
+		"files": _files, "world": _world, "surfaces": _surfaces, "guns": _guns, "places": _places, "marks": _marks, "course": _course,
 		"vehicles": _vehicles, "crowd": _crowd,
 	}
 	var wanted := parts.keys().filter(func(part: String) -> bool: return only.is_empty() or part in only)
@@ -122,6 +132,109 @@ func _surfaces() -> void:
 	_finished += 1
 
 
+## Every name anybody asks the box for has a sound in it.
+func _world() -> void:
+	var asked := {}
+	var named := RegEx.create_from_string("(?:Box\\.(?:take|takes|loop)|play_3d|play_2d)\\(\"(\\w+)\"")
+	for path in _scripts("res://scripts"):
+		var text := FileAccess.get_file_as_string(path)
+		for hit in named.search_all(text):
+			asked[hit.get_string(1)] = path
+		if not "sound_box.gd" in text or not "const CUES" in text or path.ends_with("wildlife_audio.gd"):
+			continue
+		var cues: Dictionary = (load(path) as GDScript).get_script_constant_map()["CUES"]
+		for cue: String in cues:
+			var how: Variant = cues[cue]
+			asked[how if how is String else (how["sound"] if how is Dictionary and how.has("sound") else (how[0] if how is Array else cue))] = path
+	var lost := asked.keys().filter(func(title: String) -> bool: return not title.ends_with("_") and _sfx._pick(title) == null)
+	_check("all %d sounds asked for are there: %s" % [asked.size(), lost.map(func(title: String) -> String: return "%s (%s)" % [title, asked[title]])], asked.size() > 120 and lost.is_empty())
+	for place: String in ["open_", "room_", "under_"]:
+		for weight: String in ["light", "middle", "heavy"]:
+			_check("echo %s%s" % [place, weight], not Box.takes(place + weight).is_empty())
+	var loops := ["below_loop", "drain_loop", "engine_big_loop", "engine_loop", "fire_loop", "flare_loop", "furnace_loop", "mains_loop", "rain_loop"]
+	_check("what goes on does so without end", loops.all(func(title: String) -> bool: return Box.loop(title).loop_mode == AudioStreamWAV.LOOP_FORWARD))
+	if _record != "":
+		await _reels()
+	_finished += 1
+
+
+func _scripts(folder: String) -> Array[String]:
+	var found: Array[String] = []
+	for sub in DirAccess.get_directories_at(folder):
+		found.append_array(_scripts(folder.path_join(sub)))
+	for file in DirAccess.get_files_at(folder):
+		if file.ends_with(".gd"):
+			found.append(folder.path_join(file))
+	return found
+
+
+## A few seconds of each kind of thing, as heard from three metres off, for somebody to listen to.
+func _reels() -> void:
+	var reels := {
+		"doors-and-glass": ["door_open", "door_shut", "door_bash", "door_burst", "glass", "locker", "crate_open", "dumpster", "switch"],
+		"bullets-hitting": ["hit_metal", "hit_wood", "hit_concrete", "hit_asphalt", "hit_dirt", "hit_grass", "hit_glass", "hit_drywall", "ricochet", "brass_hard", "brass_soft"],
+		"melee-and-limbs": ["melee_swing_heavy", "smash_flesh", "melee_hit_blade", "melee_hit_wood_bat", "melee_hit_axe_chop", "kick_thud", "limb_off", "limb_lands", "body_fall", "body_fall_hard", "slam"],
+		"base-and-workshop": ["gate_slide", "hammer", "build", "steel", "plank", "forge_pour", "forge_strike", "wrench", "weld", "repair", "engine_start", "arm", "breach"],
+		"food-and-wounds": ["pickup", "bite", "drink", "cook", "wrap", "wrap_done", "cash", "put_down"],
+		"undergrounds-and-pods": ["grate", "rung", "shut_iron", "pod_door", "pod_pass", "hatch", "breaker", "bolt", "vault"],
+		"throwables": ["pin", "clink", "tick", "boom", "ignite", "flare_pop", "plant", "snap", "can"],
+		"animals": ["animal_bark", "animal_growl", "animal_whine", "animal_howl", "animal_snarl", "animal_roar", "animal_huff", "animal_grunt", "animal_squeal", "animal_caw", "animal_flap"],
+	}
+	for reel: String in reels:
+		_tap.clear_buffer()
+		for title: String in reels[reel]:
+			_sfx.play_3d(title, Vector3(randf_range(-1.5, 1.5), 0, -3), -4.0, 60.0, 7.0)
+			await get_tree().create_timer(minf(Box.takes(title)[0].get_length(), 2.6) + 0.3).timeout
+		_write("%s.wav" % reel)
+
+
+func _write(file: String) -> void:
+	var heard := _tap.get_buffer(_tap.get_frames_available())
+	var bytes := PackedByteArray()
+	bytes.resize(heard.size() * 4)
+	for i in heard.size():
+		bytes.encode_s16(i * 4, int(clampf(heard[i].x, -1.0, 1.0) * 32767.0))
+		bytes.encode_s16(i * 4 + 2, int(clampf(heard[i].y, -1.0, 1.0) * 32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.stereo = true
+	wav.mix_rate = int(AudioServer.get_mix_rate())
+	wav.data = bytes
+	wav.save_to_wav(_record.path_join(file))
+
+
+## The same shots in open land, in a room and in a tunnel. Each place answers in its own way.
+func _places() -> void:
+	var gun: Node = GUN.new()
+	gun.silent = false
+	add_child(gun)
+	var ears := Acoustics.new()
+	add_child(ears)
+	var after := {}
+	_tap.clear_buffer()
+	for zone: int in Acoustics.Zone.values():
+		ears.forced_zone = zone
+		ears.sample_now()
+		ears.settle()
+		await get_tree().create_timer(1.0).timeout
+		if _record != "":
+			_tap.clear_buffer()
+			for kind: String in ["glock", "m4", "m4", "m4", "mossberg", "bolt"]:
+				gun.play_shot(kind)
+				gun._waiting.clear()
+				await get_tree().create_timer(0.12 if kind == "m4" else 1.1).timeout
+			await get_tree().create_timer(1.5).timeout
+			_write("shots-%s.wav" % ears.zone_name())
+		gun.play_shot("m4")
+		gun._waiting.clear()
+		await get_tree().create_timer(0.3).timeout
+		after[zone] = (await _listen(0.5)).y
+	_check("a shot rings on longest in a tunnel, then in a room: %s" % [after], after[2] > after[0] + 3.0 and after[1] != after[0])
+	ears.queue_free()
+	gun.queue_free()
+	_finished += 1
+
+
 func _guns() -> void:
 	var gun: Node = GUN.new()
 	gun.silent = false
@@ -157,10 +270,13 @@ func _guns() -> void:
 
 func _marks() -> void:
 	await get_tree().create_timer(0.7).timeout
+	var was: Variant = Settings.get_value("hit_sounds")
+	Settings._current["hit_sounds"] = true  # Off unless the player wants them.
 	for kind: String in SFX.MARKS:
 		_sfx.mark(kind)
 		var heard: Vector2 = await _listen(0.5)
 		_check("%s mark: peak %.1f dB" % [kind, heard.x], heard.x < -4.0 and heard.x > -25.0)
+	Settings._current["hit_sounds"] = was
 	_finished += 1
 
 

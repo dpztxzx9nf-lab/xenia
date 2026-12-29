@@ -8,7 +8,7 @@ extends Node3D
 ##
 ## Places are kept in this ladder's own space, so a move of the world's origin changes nothing.
 
-const Sounds := preload("res://scripts/world_gen/loot_sounds.gd")
+const Box := preload("res://scripts/audio/sound_box.gd")
 
 const Climb := preload("res://scripts/anim_climb.gd")
 const RUNG := Climb.RUNG
@@ -27,9 +27,6 @@ const MOVED_BY_OTHERS := 1.0
 const SEEN_FROM := 190.0
 const STEEL := Color("aab4bc")
 const GRIP := Color("f2b632")
-const CLANG := {"long": 0.34,
-	"tones": [[0.0, 318.0, 17.0, 0.3], [0.0, 871.0, 21.0, 0.2], [0.004, 1693.0, 30.0, 0.1], [0.008, 2710.0, 44.0, 0.05]],
-	"clicks": [[0.0, 85.0, 0.4, 0.62]]}
 
 enum Phase { IDLE, SETTLE, CLIMB, STEP_OVER }
 
@@ -48,7 +45,6 @@ var _part := 0.0
 var _left_at := Vector3.ZERO
 var _last_sound := 0
 var _voice: AudioStreamPlayer3D
-static var _clang: AudioStreamWAV
 
 
 ## `foot` is in the parent's space.
@@ -90,10 +86,8 @@ func _build() -> void:
 func _ready() -> void:
 	if WorldSfx.silent:
 		return
-	if _clang == null:
-		_clang = Sounds._make(CLANG)
+	Box.takes("rung")
 	_voice = AudioStreamPlayer3D.new()
-	_voice.stream = _clang
 	_voice.bus = WorldSfx.effects_bus()
 	_voice.max_distance = 30.0
 	_voice.unit_size = 6.0
@@ -270,7 +264,8 @@ func _ring() -> void:
 	if _voice:
 		_voice.position = Vector3(0, clampf(climbed, 0.0, height), 0)
 		_voice.pitch_scale = randf_range(0.92, 1.1)
-		_voice.volume_db = randf_range(-11.0, -8.0)
+		_voice.stream = Box.take("rung")
+		_voice.volume_db = randf_range(-9.0, -6.0)
 		_voice.play()
 
 

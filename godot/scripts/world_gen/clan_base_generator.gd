@@ -7,6 +7,7 @@ extends StaticBody3D
 
 signal tripped
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 
 const HEALTH := 260.0
@@ -44,7 +45,7 @@ func _init() -> void:
 func _ready() -> void:
 	Kit.set_beacon(_set, false)
 	if _drone == null:
-		_drone = _make_drone()
+		_drone = Box.loop("engine_loop")
 	_hum = AudioStreamPlayer3D.new()
 	_hum.stream = _drone
 	_hum.bus = WorldSfx.effects_bus()
@@ -113,27 +114,7 @@ func hurt(amount: float, _way := Vector3.ZERO, at := Vector3.INF) -> void:
 	if not running or not is_finite(amount) or amount <= 0.0:
 		return
 	health -= amount
-	WorldSfx.play_3d("gunsmith_snap", at if at.is_finite() else aim_center(), -4.0, 40.0, 8.0)
+	WorldSfx.play_3d("clang", at if at.is_finite() else aim_center(), -4.0, 40.0, 8.0)
 	if health <= 0.0:
 		health = 0.0
 		tripped.emit()
-
-
-## Two seconds of a slow diesel that joins up with itself: every tone fits whole turns into it.
-static func _make_drone() -> AudioStreamWAV:
-	var rate := 22050
-	var samples := rate * 2
-	var data := PackedByteArray()
-	data.resize(samples * 2)
-	for i in samples:
-		var t := float(i) / rate
-		var beat := 0.72 + 0.28 * sin(TAU * 12.0 * t)
-		var wave := (sin(TAU * 48.0 * t) * 0.5 + sin(TAU * 96.5 * t) * 0.22 + sin(TAU * 145.0 * t) * 0.12 + sin(TAU * 381.0 * t) * 0.04) * beat
-		data.encode_s16(i * 2, int(clampf(wave, -1.0, 1.0) * 22000.0))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
-	wav.data = data
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = samples
-	return wav

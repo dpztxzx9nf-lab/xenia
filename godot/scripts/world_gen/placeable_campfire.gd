@@ -2,6 +2,7 @@ extends Node3D
 ## A placed campfire: stone ring, crossed logs, warm flicker, sparks, and a crackle nearby.
 ## Standing close after a short rest slowly puts health back.
 
+const Box := preload("res://scripts/audio/sound_box.gd")
 const Fire := preload("res://scripts/fire_glow.gd")
 
 const STONE := Color("6A6560")
@@ -162,7 +163,7 @@ func _build() -> void:
 	_sparks.position = Vector3(0, 0.28, 0)
 	add_child(_sparks)
 	_voice = AudioStreamPlayer3D.new()
-	_voice.stream = _crackle()
+	_voice.stream = Box.loop("fire_loop")
 	_voice.max_distance = 18.0
 	_voice.unit_size = 6.0
 	_voice.volume_db = -10.0
@@ -217,30 +218,3 @@ func _paint_tree(node: Node, tint: Color) -> void:
 			mat.albedo_color = tint
 	for child in node.get_children():
 		_paint_tree(child, tint)
-
-
-func _crackle() -> AudioStreamWAV:
-	var stream := AudioStreamWAV.new()
-	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = 22050
-	stream.stereo = false
-	var frames := 22050
-	var data := PackedByteArray()
-	data.resize(frames * 2)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 17 + fort_id
-	var hold := 0.0
-	for i in frames:
-		hold = hold * 0.86 + rng.randf_range(-1.0, 1.0) * 0.14
-		var pop := 0.0
-		if rng.randf() < 0.012:
-			pop = rng.randf_range(-0.7, 0.9)
-		var sample := clampf(hold * 0.22 + pop, -1.0, 1.0)
-		var packed := int(sample * 28000.0)
-		data[i * 2] = packed & 255
-		data[i * 2 + 1] = (packed >> 8) & 255
-	stream.data = data
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = frames
-	return stream

@@ -141,6 +141,14 @@ func _check_gate() -> void:
 	gate.set_open(true)
 	await both(20)
 	ok("unlocking lets the gate swing open", gate.open and gate.collision_layer == 0)
+	gate.set_open(false)
+	await both(40)
+	gate.hurt(gate.max_hp * 2.0)
+	await both(20)
+	await turn_to(gate._left)
+	ok("a gate that was beaten open offers to be mended", gate.hp <= 0.0 and Facing.said(p).contains("Repair Gate"), [gate.hp, Facing.said(p)])
+	gate.hp = gate.max_hp
+	await both(4)
 	var mid: Vector3 = gate.global_transform * Vector3(0, 1.2, 0)
 	ok("an open gate leaves the way clear", not ray_hits(mid + gate.global_transform.basis.z * 1.4, mid - gate.global_transform.basis.z * 1.4) or gate.open)
 

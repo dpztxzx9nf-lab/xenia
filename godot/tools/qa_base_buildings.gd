@@ -209,6 +209,17 @@ func _home() -> void:
 		var found: bool = await Facing.about(p, words)
 		var off: Vector3 = here() - bases.bay_spot(i) - uses[use].rotated(Vector3.UP, turn)
 		ok("somebody can stand at the %s, and it is offered" % use, Vector2(off.x, off.z).length() < 0.3 and found, off)
+	# From behind each outer wall, looking straight at the bed.
+	var bed_at: Vector3 = bases.bay_spot(i) + uses["bed"].rotated(Vector3.UP, turn)
+	var through := []
+	for k in 4:
+		var out: Vector3 = bases.bay_spot(i) + Vector3(uses["bed"].x if k % 2 == 0 else [1.0, -1.0][k / 2] * 3.4, 0.0, uses["bed"].z if k % 2 == 1 else [1.0, -1.0][k / 2] * 3.4).rotated(Vector3.UP, turn)
+		await stand(Vector3(out.x, Places.height_at(out.x, out.z) + 0.2, out.z), turn)
+		await ticks(6)
+		await Facing.at(p, p.zone.to_global(bed_at + Vector3.UP * 0.5))
+		if "Rest" in Facing.said(p):
+			through.append(k)
+	ok("nobody rests in it through a wall", through.is_empty(), through)
 	p.player.health = 61.0
 	bases._offer_home(bases, "bed", "E", true)
 	ok("a rest in the bed heals", p.player.health >= p.player.max_health)

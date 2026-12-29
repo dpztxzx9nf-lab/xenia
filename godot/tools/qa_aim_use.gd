@@ -158,7 +158,37 @@ func _check_world() -> void:
 	await check("generator", gens.views[0].get_node(^"Generator"), "Generator", Vector3.INF, 2.0)
 
 
+## Somebody who asks others in turn, as the bases do. Told to be quiet, it asks them all the same.
+class Several extends RefCounted:
+	var score := 0.0
+	var on := false
+
+	func tick(free: bool, _key: String, _pressed: bool) -> void:
+		Facing.Aim.choose([], free, "E", false)
+		on = free and score < Facing.Aim.bar
+		if on:
+			var look: Variant = Facing.Aim.new(null)
+			look.score = score
+			look.best = self
+			look.take()
+
+	func offered() -> String:
+		return "It" if on else ""
+
+
+## The nearest of several wins, also when the ones before it asked others.
+func _check_turns() -> void:
+	var askers: Array = [3.0, 2.0, 1.0].map(func(score: float) -> Several:
+		var one := Several.new()
+		one.score = score
+		return one)
+	Facing.Aim.bar = INF
+	var first: Object = Facing.Aim.choose(askers, true, "E", false)
+	ok("the best of three that ask others has the key", first == askers[2] and Facing.Aim.claimed != null and Facing.Aim.claimed.best == askers[2])
+
+
 func _check_places() -> void:
+	_check_turns()
 	await _check_neighbours()
 	await _check_wall()
 	var ladder: Node3D = p.landmarks.ladders.values()[0]

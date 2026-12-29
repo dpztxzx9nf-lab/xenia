@@ -259,7 +259,11 @@ func _nearest() -> Dictionary:
 		if gate.global_position.distance_squared_to(_player.global_position) > YARD_REACH * YARD_REACH:
 			continue
 		var swing := {"base": i, "kind": &"gate", "id": &"gate", "words": _gate_words(gate), "node": gate}
+		var mend := {"base": i, "kind": &"repair_gate", "id": &"gate", "words": "Repair Gate  %d Scrap" % REPAIR_COST, "node": gate}
 		if gate.open:
+			# One that was beaten open does not shut before it is mended.
+			if gate.hp <= 0.0:
+				swing = mend
 			# From the middle of the way through, both leaves are a long arm's reach off.
 			look.thing(swing, gate._left, 3.2)
 			look.thing(swing, gate._right, 3.2)
@@ -267,7 +271,7 @@ func _nearest() -> Dictionary:
 			look.thing(swing, gate)
 			if gate.hp < gate.max_hp:
 				# Its lower half, where the blows went. The upper half still opens it.
-				look.area({"base": i, "kind": &"repair_gate", "id": &"gate", "words": "Repair Gate  %d Scrap" % REPAIR_COST, "node": gate}, gate.global_transform, AABB(Vector3(Slots.GATE_WIDE * -0.5, 0.0, -0.1), Vector3(Slots.GATE_WIDE, 0.95, 0.2)), Aim.REACH, gate)
+				look.area(mend, gate.global_transform, AABB(Vector3(Slots.GATE_WIDE * -0.5, 0.0, -0.1), Vector3(Slots.GATE_WIDE, 0.95, 0.2)), Aim.REACH, gate)
 			look.area({"base": i, "kind": &"unlock" if gate.locked else &"lock", "id": &"gate", "words": "Unlock Gate" if gate.locked else "Lock Gate", "node": gate}, gate.global_transform, AABB(Vector3(Slots.GATE_WIDE * 0.5, 0.5, -0.3), Vector3(0.7, 1.3, 0.6)), Aim.REACH, gate)
 		var tower: Tower = yard["tower"]
 		look.area({"base": i, "kind": &"flood", "id": &"tower", "words": "Floodlight: Off" if tower.lit else "Floodlight: On", "node": tower}, tower.global_transform, Tower.SWITCH_BOX, Aim.REACH, tower)
@@ -291,8 +295,6 @@ func _nearest() -> Dictionary:
 
 
 func _gate_words(gate: Gate) -> String:
-	if gate.hp < gate.max_hp:
-		return "Repair Gate  %d Scrap" % REPAIR_COST
 	if gate.locked:
 		return "Unlock Gate"
 	if gate.open:

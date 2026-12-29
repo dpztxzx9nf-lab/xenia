@@ -320,10 +320,12 @@ static func choose(askers: Array, free: bool, key: String, press: bool, taken :=
 		if claimed == null and (first != null or taken):
 			each.tick(false, key, false)
 			continue
+		# The one before may ask several itself, which clears what was just claimed.
+		var found := claimed
 		if first:
 			first.tick(false, key, false)
 		first = each
-		look = claimed
+		look = found
 		bar = look.score if look else -INF
 	# The one that has the key has to find its own thing again.
 	bar = outside

@@ -1038,34 +1038,38 @@ func weigh(look: RefCounted, lets_in: bool) -> void:
 		var frame := _root.global_transform * Transform3D(Basis(Vector3.UP, Catalog.bay_turn(i)), Catalog.bay_offset(i) + Vector3.UP * _tops[i])
 		if not lets_in:
 			if kind == "vault":
-				look.area(["station", i, self], frame, Look.machine_box(kind), look.REACH, _root)
+				look.area(["station", i, self], frame, Look.machine_box(kind))
 		elif held.is_empty():
 			var half := Catalog.pad_half("", i)
-			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)), look.REACH, _root)
+			look.area(["bay", i, self], frame, AABB(Vector3(-half.x, -0.1, -half.y), Vector3(half.x * 2.0, 0.15, half.y * 2.0)))
 		elif stage == 2:
-			look.area(["repair", "b%d" % i, self], frame, AABB(Vector3(-1.5, 0.0, -1.5), Vector3(3.0, 1.6, 3.0)), look.REACH, _root)
+			look.area(["repair", "b%d" % i, self], frame, AABB(Vector3(-1.5, 0.0, -1.5), Vector3(3.0, 1.6, 3.0)))
 		elif kind == "home":
+			# What is in a room is used from in it.
+			var off := frame.affine_inverse() * _player.global_position
+			if maxf(absf(off.x), absf(off.z)) > Rooms.HALF or off.y < -0.4 or off.y > 1.5:
+				continue
 			var uses := Rooms.fitting_boxes(int(held["tier"]))
 			for use: String in uses:
-				look.area(["home", use, self], frame, uses[use], look.REACH, _root)
+				look.area(["home", use, self], frame, uses[use])
 		elif i < Catalog.RING:
 			# A tower has only its ladder.
-			look.area(["station", i, self], frame, Look.machine_box(kind), look.REACH, _root)
+			look.area(["station", i, self], frame, Look.machine_box(kind))
 	if not lets_in or walls_tier <= 0:
 		return
 	var tall := Look.wall_height(walls_tier)
 	for part: String in wear:
 		if part.begins_with("w") and wear[part] >= 5.0 and (int(part) != Catalog.GATE or stage_of(part) == 2):
-			look.area(["repair", part, self], _zone.global_transform * Transform3D(Basis(Vector3.UP, _yaw + int(part) / 7 * PI * 0.5), part_spot(part)), AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.3), Vector3(Look.PANEL, tall if stage_of(part) < 2 else 0.9, 0.6)), look.REACH, _root)
+			look.area(["repair", part, self], _zone.global_transform * Transform3D(Basis(Vector3.UP, _yaw + int(part) / 7 * PI * 0.5), part_spot(part)), AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.3), Vector3(Look.PANEL, tall if stage_of(part) < 2 else 0.9, 0.6)))
 	var gate := _root.get_node_or_null(^"Perimeter/Gate") as Node3D
 	if gate == null or stage_of("w%d" % Catalog.GATE) == 2:
 		return
 	if gate_locked:
-		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.25), Vector3(Look.PANEL, tall, 0.5)), look.REACH, _root)
+		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(-Look.PANEL * 0.5, 0.0, -0.25), Vector3(Look.PANEL, tall, 0.5)))
 		return
 	# Open, its leaves are behind the wall on either side and the posts are what is left to aim at.
 	for x: float in [-Look.PANEL * 0.5 - 1.4, Look.GAP * 0.5 - 0.1]:
-		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(x, 0.0, -0.45), Vector3(1.8, tall, 0.7)), look.REACH, _root)
+		look.area(["gate", 0, self], gate.global_transform, AABB(Vector3(x, 0.0, -0.45), Vector3(1.8, tall, 0.7)))
 
 
 func _garage_pad() -> Vector3:

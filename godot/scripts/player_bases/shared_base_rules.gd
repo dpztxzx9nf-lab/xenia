@@ -34,10 +34,12 @@ static func clean(raw: Variant) -> Dictionary:
 	if not at.is_finite() or not ClanPass.number(raw.get("yaw")):
 		return {}
 	var bays := {}
+	var count := {}
 	if raw.get("bays") is Dictionary:
 		for i in Catalog.BAYS:
 			var held: Variant = raw["bays"].get(str(i))
-			if held is Dictionary and held.get("kind") is String and held["kind"] != "walls" and Catalog.KINDS.has(held["kind"]) and ClanPass.number(held.get("tier")):
+			if held is Dictionary and held.get("kind") is String and Catalog.fits(held["kind"], i) and int(count.get(held["kind"], 0)) < Catalog.most_of(held["kind"]) and ClanPass.number(held.get("tier")):
+				count[held["kind"]] = int(count.get(held["kind"], 0)) + 1
 				bays[str(i)] = {"kind": held["kind"], "tier": clampi(int(held["tier"]), 1, Catalog.max_tier(held["kind"]))}
 	var crew := {}
 	if raw.get("crew") is Dictionary:
@@ -92,7 +94,7 @@ static func allow(purse: Dictionary, amount: float, blast: bool, clock: float) -
 
 
 static func bunk_of(row: Dictionary) -> Vector3:
-	return Catalog.bunk_stand(WorldNet.vec3(row["at"]), float(row["yaw"]))
+	return Catalog.bunk_stand(WorldNet.vec3(row["at"]), float(row["yaw"]), row["bays"])
 
 
 static func _whole(told: Variant, most: int) -> int:

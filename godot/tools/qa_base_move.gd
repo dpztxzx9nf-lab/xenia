@@ -13,7 +13,7 @@ const Zombie := preload("res://scripts/zombie.gd")
 
 const SAVE := "user://qa_base_move.json"
 const SKILL_SAVE := "user://qa_base_move_skills.json"
-const BAYS := {"0": ["vault", 2], "1": ["garage", 3], "2": ["generator", 2], "4": ["turret", 1], "6": ["gunsmith", 1]}
+const BAYS := {"0": ["vault", 2], "1": ["garage", 3], "2": ["generator", 2], "4": ["turret", 1], "6": ["gunsmith", 1], "8": ["home", 3], "9": ["tower", 2], "11": ["tower", 1]}
 
 var fails := 0
 var p: Node3D
@@ -207,7 +207,7 @@ func _move() -> void:
 	ok("it faces where its owner looked", absf(angle_difference(bases._yaw, p.player.look_yaw)) < 0.1)
 	var off := bases._off(p.player, bases.core_at(), bases._yaw)
 	ok("its owner stands beside the core, on the ground", Vector2(off.x, off.z).length() > 1.5 and Vector2(off.x, off.z).length() < 6.0 and absf(off.y) < 1.5, off)
-	ok("the bunk came along", bases.bunk_spot().distance_to(bases.core_at()) < 6.0)
+	ok("the bed came along", bases.walls_in(bases.bunk_spot()) and bases.bunk_spot().distance_to(old) > 100.0, bases.bunk_spot() - bases.core_at())
 	ok("infected who roamed here are outside", not is_instance_valid(roaming) or not bases.walls_in(p.zone.to_local(roaming.global_position)))
 	ok("those on their way to the old place turn back", rows.draw.coming(0) == 0)
 	if is_instance_valid(roaming):
@@ -258,4 +258,7 @@ func _guest() -> void:
 	bases._follow_guest(7, Bases.Rules.clean(row))
 	ok("and stands elsewhere once they have moved it", guest._root.position.distance_to(to) < 0.1)
 	ok("a base cannot move onto theirs", not bases.move_core(to + Vector3(10, 0, 0)) and bases.last_error.contains("Ann"), bases.last_error)
+	ok("with its ladders", not guest._ladders.is_empty())
+	guest.stand(false)
+	ok("nothing to climb is left when it goes out of sight", guest._ladders.is_empty())
 	bases._forget_guest(7)

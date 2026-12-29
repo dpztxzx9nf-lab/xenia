@@ -14,7 +14,7 @@ const Fights := preload("res://scripts/coop/open_fights.gd")
 const TOLD_AGAIN := 20.0  # Seconds before an owner hears of the same raid again.
 const ANGRY_FOR := 45.0  # Seconds that the guns of a base remember who struck it.
 const TURRET_HURT: Array[float] = [5.0, 7.0, 9.0]  # Health for each shot that lands on a raider.
-const NEST_UP := 2.4
+const NEST_UP := 3.6
 const TURRET_WOUND := 1.6
 
 var desk: Node  # shared_desk.gd
@@ -25,7 +25,7 @@ var _clock := 0.0
 var _purses: Dictionary[int, Dictionary] = {}  # Who -> what they may still deal out.
 var _angry: Dictionary = {}  # Whose base -> {who: until}
 var _told: Dictionary = {}  # Whose base -> when its owner was last told of a raid.
-var _guns: Dictionary[int, float] = {}  # Whose base -> when its turret may fire again.
+var _guns: Dictionary[Vector2i, float] = {}  # Whose base and in which bay -> when that turret may fire again.
 
 
 func setup(shared: Node) -> void:
@@ -45,7 +45,7 @@ func gone(id: int) -> void:
 
 
 func renamed(from: int, to: int) -> void:
-	for kept: Dictionary in [_angry, _told, _guns]:
+	for kept: Dictionary in [_angry, _told]:
 		if kept.has(from):
 			kept[to] = kept[from]
 			kept.erase(from)
@@ -54,7 +54,9 @@ func renamed(from: int, to: int) -> void:
 func forget_base(whose: int) -> void:
 	_angry.erase(whose)
 	_told.erase(whose)
-	_guns.erase(whose)
+	for gun: Vector2i in _guns.keys():
+		if gun.x == whose:
+			_guns.erase(gun)
 
 
 # Players
@@ -128,12 +130,18 @@ func tick(delta: float) -> void:
 
 
 func _fire(whose: int, base: Node3D) -> void:
-	if _guns.get(whose, 0.0) > _clock or not base.powered() or not base.works("turret"):
+	for bay: int in base.live_turrets():
+		_fire_one(whose, base, bay)
+
+
+func _fire_one(whose: int, base: Node3D, bay: int) -> void:
+	var gun := Vector2i(whose, bay)
+	if _guns.get(gun, 0.0) > _clock:
 		return
-	var tier: int = base.tier_of("turret")
-	_guns[whose] = _clock + Catalog.tier_stat("turret", "period", tier)
+	var tier := int(base.bay_of(bay)["tier"])
+	_guns[gun] = _clock + Catalog.tier_stat("turret", "period", tier)
 	var reach := Catalog.tier_stat("turret", "range", tier)
-	var nest: Vector3 = base._turret_at() + Vector3.UP * NEST_UP
+	var nest: Vector3 = base.bay_spot(bay) + Vector3.UP * NEST_UP
 	var best: Variant = null
 	var least := reach
 	for id: int in _angry.get(whose, {}):
@@ -141,7 +149,7 @@ func _fire(whose: int, base: Node3D) -> void:
 		if rec.is_empty() or not _can_fight(rec):
 			continue
 		var gap := _spot(rec).distance_to(nest)
-		if gap < least and _sees(nest, _spot(rec) + Vector3.UP * 1.2, base):
+		if gap < least and _sees(nest, _spot(rec) + Vector3.UP * 1.2, base, bay):
 			least = gap
 			best = rec
 	if best != null:
@@ -159,9 +167,9 @@ func _fire(whose: int, base: Node3D) -> void:
 		host.wound(best, Catalog.tier_stat("turret", "damage", tier) * TURRET_WOUND)
 
 
-func _sees(from: Vector3, to: Vector3, base: Node3D) -> bool:
+func _sees(from: Vector3, to: Vector3, base: Node3D, bay: int) -> bool:
 	var ask := PhysicsRayQueryParameters3D.create(zone.to_global(from), zone.to_global(to), 1)
-	var nest: String = "b%d" % base._bay_with("turret")
+	var nest: String = "b%d" % bay
 	var own: Array[RID] = []
 	for part: Node in base.find_children("*", "StaticBody3D", true, false):
 		if part.get("key") == nest:

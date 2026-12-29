@@ -10,6 +10,7 @@ const Sea := preload("res://scripts/water/sea.gd")
 const GROUP := &"water_taps"
 const PATCHES := &"food_patches"
 const NEAR := 6.0
+const PATCH_REACH := 3.6  # A patch is wide, and whoever stands at its edge looks at the middle of it.
 const DROP := 2.6  # Metres from the eyes down to a river that can still be reached.
 const GREEN := Color("8FCB7A")
 const BLUE := Color("8CCBEA")
@@ -93,7 +94,7 @@ func _found() -> bool:
 		look.later = 0.0 if player.survival.may_pick(_name_of(patch)) else look.SPENT
 		if look.later > 0.0 and size.x > 6.0:
 			continue  # Whoever hides in a field does not want to hear of it all the time.
-		look.area(patch, patch.global_transform, AABB(Vector3(-size.x * 0.5, -0.1, -size.z * 0.5), size))
+		look.area(patch, patch.global_transform, AABB(Vector3(-size.x * 0.5, -0.1, -size.z * 0.5), size), PATCH_REACH)
 	look.later = 0.0 if player.survival.could_drink() else look.SPENT
 	var river := _river()
 	if river.is_finite():

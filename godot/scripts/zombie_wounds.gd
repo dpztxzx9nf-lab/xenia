@@ -27,6 +27,8 @@ var part := Part.CHEST
 var side := 1.0
 ## The hand that goes there.
 var hand := 1.0
+## Whether the left and the right hand have come off.
+var no_hand: Array[bool] = [false, false]
 var _bone := -1
 var _spot := Vector3.ZERO  # In the space of that bone.
 var _left := 0.0
@@ -76,8 +78,26 @@ func take(skeleton: Skeleton3D, at: Vector3, power: float, head: bool, legs: boo
 				# No higher than the collar, or the hand would hide the face.
 				var neck := skeleton.get_bone_global_pose(skeleton.find_bone("neck_01")).origin
 				at.y = minf(at.y, lerpf(chest.y, neck.y, 0.5))
+	if part != Part.LEG and part != Part.ARM and _handless(hand) and not _handless(-hand):
+		hand = -hand
 	_bone = skeleton.find_bone(title)
 	_spot = skeleton.get_bone_global_pose(_bone).affine_inverse() * at
+
+
+func _handless(which: float) -> bool:
+	return no_hand[0 if which > 0.0 else 1]
+
+
+## An arm came off on this side. The other hand goes to what is left of it.
+func clutch(skeleton: Skeleton3D, on_side: float) -> void:
+	part = Part.ARM
+	side = on_side
+	hand = -on_side
+	_left = HOLDS + HOLDS_MORE
+	_goal = Vector3.INF
+	_bone = skeleton.find_bone("upperarm_l" if side > 0.0 else "upperarm_r")
+	var elbow := skeleton.find_bone("lowerarm_l" if side > 0.0 else "lowerarm_r")
+	_spot = skeleton.get_bone_rest(elbow).origin * 0.45
 
 
 ## It is on the ground: nothing to hold on to any more.
@@ -102,7 +122,7 @@ func tick(delta: float, busy: bool) -> void:
 
 ## Bring the hand to the wound on the posed body.
 func hold(skeleton: Skeleton3D, delta: float) -> void:
-	if grip <= 0.0 or _bone < 0:
+	if grip <= 0.0 or _bone < 0 or _handless(hand):
 		return
 	var tag := "_l" if hand > 0.0 else "_r"
 	var upper := skeleton.find_bone("upperarm" + tag)

@@ -1,16 +1,19 @@
 extends Node3D
-## Every tracer, spark, chip, puff and flash in the game, in seven MultiMeshes made once.
+## Every tracer, spark, chip, puff and flash in the game, in nine MultiMeshes made once.
 ## Throwing one writes a single instance into a ring; the shaders fly it from there. So a
 ## shot adds no nodes, and nothing here runs while no effect is in the air.
 
 const PARTICLE := preload("res://shaders/fx_particle.gdshader")
 const Marks := preload("res://scripts/impact_marks.gd")
+const Blood := preload("res://scripts/blood_marks.gd")
 const TRACER := preload("res://shaders/fx_tracer.gdshader")
 const SMOKE := preload("res://shaders/fx_smoke.gdshader")
+const DROP := preload("res://shaders/fx_drop.gdshader")
+const MIST := preload("res://shaders/fx_mist.gdshader")
 
-enum Kind { SPARK, CHIP, PUFF, STAR, SMOKE, TRACER, VAPOR }
+enum Kind { SPARK, CHIP, PUFF, STAR, SMOKE, TRACER, VAPOR, DROP, MIST }
 ## The most of each that can be in the air. After that the oldest is replaced.
-const ROOM: Array[int] = [384, 384, 256, 48, 96, 96, 16]
+const ROOM: Array[int] = [384, 384, 256, 48, 96, 96, 16, 512, 96]
 const REACH := 500.0  # Half the box the effects are drawn in, around the action.
 const WARM_FRAMES := 3
 
@@ -18,16 +21,18 @@ const WARM_FRAMES := 3
 static var _pools: Dictionary = {}
 
 ## How many of each kind were ever thrown. Tests read it.
-var thrown := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
+var thrown := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
 ## How many bursts of each surface family this pool has drawn. Tests read it.
 var routed := {"metal": 0, "wood": 0, "concrete": 0, "flesh": 0, "dirt": 0}
 ## Bullet holes. They stay for a while, on a clock of their own.
 var marks := Marks.new()
+## Blood on the ground and on walls, the same way.
+var blood := Blood.new()
 var _nodes: Array[MultiMeshInstance3D] = []
 var _materials: Array[ShaderMaterial] = []
-var _next := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
-var _used := PackedInt32Array([0, 0, 0, 0, 0, 0, 0])
-var _until := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+var _next := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
+var _used := PackedInt32Array([0, 0, 0, 0, 0, 0, 0, 0, 0])
+var _until := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _now := 0.0
 var _middle := Vector3.INF
 var _warm := WARM_FRAMES
@@ -68,12 +73,16 @@ func _init() -> void:
 	_add(Kind.SMOKE, disc, SMOKE, "", 0)
 	_add(Kind.TRACER, _ribbon(4), TRACER, "vapor", false)
 	_add(Kind.VAPOR, _ribbon(48), TRACER, "vapor", true)
+	_add(Kind.DROP, disc, DROP, "", 0)
+	_add(Kind.MIST, disc, MIST, "", 0)
 	add_child(marks)
+	add_child(blood)
 
 
 func _ready() -> void:
 	get_tree().scene_changed.connect(clear)
 	get_tree().scene_changed.connect(marks.clear)
+	get_tree().scene_changed.connect(blood.clear)
 	# Draw one empty instance of each, so no shader is built on the first shot.
 	var camera := get_viewport().get_camera_3d()
 	if camera and _middle == Vector3.INF:
@@ -136,6 +145,13 @@ func piece(kind: Kind, from: Vector3, velocity: Vector3, color: Color, size: flo
 	var tint := color
 	tint.a = stretch
 	_throw(kind, from, velocity, Vector3(_now, seconds, size), Vector3(gravity, drag, randf() * TAU), tint, seconds)
+
+
+## A little cloud of blood. It sinks slowly.
+func mist(from: Vector3, velocity: Vector3, color: Color, size: float, seconds: float, alpha: float) -> void:
+	var tint := color
+	tint.a = alpha
+	_throw(Kind.MIST, from, velocity, Vector3(_now, seconds, size), Vector3(1.1, 4.5, randf() * TAU), tint, seconds)
 
 
 ## `lift` is how fast it rises, in metres a second squared.

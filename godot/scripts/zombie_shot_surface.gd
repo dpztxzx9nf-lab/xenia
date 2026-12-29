@@ -21,6 +21,8 @@ var _frame := -1
 var _moves: Array[Transform3D] = []
 var _bounds: Array[AABB] = []
 var _posed := {}
+## How far each limb still goes, as in the body's shader. What came off stops no shot.
+var ends := Vector4.ONE * 9.0
 
 
 ## Start cutting this body's mesh in the background, once for all who share it.
@@ -73,6 +75,9 @@ func intersect(from: Vector3, to: Vector3) -> Dictionary:
 	if _frame != Engine.get_process_frames():
 		_follow_pose()
 	var found := false
+	var rest := Vector3.ZERO
+	var along := Vector4.ZERO
+	var cut_off := minf(minf(ends.x, ends.y), minf(ends.z, ends.w)) < 1.5
 	for g in _groups.size():
 		if _bounds[g].intersects_segment(a, b) == null:
 			continue
@@ -86,12 +91,36 @@ func intersect(from: Vector3, to: Vector3) -> Dictionary:
 				_posed[key] = _pose(patch)
 			var corners: PackedVector3Array = _posed[key]
 			for i in range(0, corners.size(), 3):
+				if cut_off and _is_gone(_along(patch, i, Vector3.ONE / 3.0)):
+					continue
 				var hit: Variant = Geometry3D.segment_intersects_triangle(a, b, corners[i], corners[i + 1], corners[i + 2])
 				if hit != null:
 					# Only something nearer can beat this one.
 					b = hit
 					found = true
-	return {"position": place * b, "surface": _part.name} if found else {}
+					var share := Geometry3D.get_triangle_barycentric_coords(b, corners[i], corners[i + 1], corners[i + 2])
+					var own: PackedInt32Array = patch["corners"]
+					var points: PackedVector3Array = patch["points"]
+					rest = points[own[i]] * share.x + points[own[i + 1]] * share.y + points[own[i + 2]] * share.z
+					along = _along(patch, i, share)
+	return {"position": place * b, "surface": _part.name, "rest": rest, "along": along} if found else {}
+
+
+# How far along each limb this spot of a triangle lies, or nothing on a piece of gear.
+func _along(patch: Dictionary, corner: int, share: Vector3) -> Vector4:
+	var marks: PackedByteArray = patch["marks"]
+	if marks.is_empty():
+		return Vector4.ZERO
+	var own: PackedInt32Array = patch["corners"]
+	var made := Vector4.ZERO
+	for k in 3:
+		var at := own[corner + k] * 4
+		made += Vector4(marks[at], marks[at + 1], marks[at + 2], marks[at + 3]) * (share[k] / 255.0)
+	return made
+
+
+func _is_gone(along: Vector4) -> bool:
+	return along.x > ends.x or along.y > ends.y or along.z > ends.z or along.w > ends.w
 
 
 func _follow_pose() -> void:
@@ -147,6 +176,7 @@ static func _cut(surfaces: Array, groups: Array) -> void:
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var marks: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM1] if arrays[Mesh.ARRAY_CUSTOM1] is PackedByteArray else PackedByteArray()
 		var stride := bones.size() / points.size()
 		var sorted := {}
 		for t in range(0, corners.size(), 3):
@@ -168,7 +198,7 @@ static func _cut(surfaces: Array, groups: Array) -> void:
 			list.sort()
 			var group := {"boxes": {}, "patches": []}
 			for start in range(0, list.size(), PATCH_TRIANGLES):
-				var patch := _patch(list.slice(start, start + PATCH_TRIANGLES), points, bones, weights, corners, stride)
+				var patch := _patch(list.slice(start, start + PATCH_TRIANGLES), points, bones, weights, corners, stride, marks)
 				group["patches"].append(patch)
 				for b: int in patch["boxes"]:
 					group["boxes"][b] = (group["boxes"][b] as AABB).merge(patch["boxes"][b]) if group["boxes"].has(b) else patch["boxes"][b]
@@ -176,12 +206,13 @@ static func _cut(surfaces: Array, groups: Array) -> void:
 
 
 static func _patch(list: PackedInt64Array, points: PackedVector3Array, bones: PackedInt32Array,
-		weights: PackedFloat32Array, corners: PackedInt32Array, stride: int) -> Dictionary:
+		weights: PackedFloat32Array, corners: PackedInt32Array, stride: int, marks: PackedByteArray) -> Dictionary:
 	var slots := {}
 	var boxes := {}
 	var own_points := PackedVector3Array()
 	var own_bones := PackedInt32Array()
 	var own_weights := PackedFloat32Array()
+	var own_marks := PackedByteArray()
 	var starts := PackedInt32Array([0])
 	var own_corners := PackedInt32Array()
 	for entry in list:
@@ -191,6 +222,8 @@ static func _patch(list: PackedInt64Array, points: PackedVector3Array, bones: Pa
 			if not slots.has(v):
 				slots[v] = own_points.size()
 				own_points.append(points[v])
+				if not marks.is_empty():
+					own_marks.append_array(marks.slice(v * 4, v * 4 + 4))
 				for i in range(v * stride, (v + 1) * stride):
 					if weights[i] <= 0.0:
 						continue
@@ -199,4 +232,4 @@ static func _patch(list: PackedInt64Array, points: PackedVector3Array, bones: Pa
 					boxes[bones[i]] = (boxes[bones[i]] as AABB).expand(points[v]) if boxes.has(bones[i]) else AABB(points[v], Vector3.ZERO)
 				starts.append(own_bones.size())
 			own_corners.append(slots[v])
-	return {"points": own_points, "bones": own_bones, "weights": own_weights, "starts": starts, "corners": own_corners, "boxes": boxes}
+	return {"points": own_points, "bones": own_bones, "weights": own_weights, "starts": starts, "corners": own_corners, "marks": own_marks, "boxes": boxes}

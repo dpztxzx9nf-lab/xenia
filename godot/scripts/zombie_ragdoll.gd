@@ -228,7 +228,7 @@ func _setup(skeleton: Skeleton3D, params: Dictionary) -> bool:
 	var place := _skeleton.global_transform.orthonormalized()
 	for spec in PARTS:
 		# A head that was shot off neither weighs anything nor props the neck up.
-		if not (_head_gone and spec["name"] == "Head"):
+		if not (_head_gone and spec["name"] == "Head" or spec["name"] in _missing(int(params.get("lost", 0)))):
 			_add_part(spec, space, shapes, place)
 	for title in SLACK:
 		var bone := _skeleton.find_bone(title)
@@ -237,6 +237,15 @@ func _setup(skeleton: Skeleton3D, params: Dictionary) -> bool:
 	_simulating = true
 	_strike(params)
 	return true
+
+
+# A forearm or a shin that came off weighs nothing and props nothing up.
+static func _missing(lost: int) -> Array[String]:
+	var gone: Array[String] = []
+	for limb in 4:
+		if (lost >> limb * 2) & 3 >= 2:
+			gone.append(["lowerarm_l", "lowerarm_r", "calf_l", "calf_r"][limb])
+	return gone
 
 
 func _add_part(spec: Dictionary, space: RID, shapes: Dictionary, place: Transform3D) -> void:

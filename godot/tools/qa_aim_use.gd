@@ -143,7 +143,7 @@ func _check_rides() -> void:
 	await check("car", car, "Get in", Vector3.INF, 2.4)
 	var craft: Node3D = p.aircraft.helicopters.values()[0]
 	await go(p.zone.to_local(craft.global_position) + Vector3(4.0, 0, 0))
-	await check("helicopter", craft, "Get in", craft.global_transform * Vector3(0, 1.1, -1.4), 2.4)
+	await check("helicopter", craft, "Fly Helicopter", craft.global_transform * Vector3(0, 1.1, -1.4), 2.4)
 
 
 func _check_world() -> void:

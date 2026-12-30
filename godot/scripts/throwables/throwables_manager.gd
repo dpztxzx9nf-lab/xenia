@@ -760,7 +760,7 @@ func _collect() -> void:
 		return
 	for pickup in pickups:
 		var gap := pickup.global_position - _player.global_position
-		if not pickup.is_ready() or Vector2(gap.x, gap.z).length() > 1.15 or absf(gap.y) > 1.8:
+		if not pickup.is_ready() or not GadgetPickup.Pickup.walked_up(pickup, to_local(_player.global_position), Vector2(gap.x, gap.z).length() <= 1.15 and absf(gap.y) <= 1.8):
 			pickup.refused = pickup.refused and gap.length() < 3.0
 		elif counts[pickup.id] < Gadgets.most_of(pickup.id):
 			if pickup.ask.is_valid():

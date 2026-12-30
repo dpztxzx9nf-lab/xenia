@@ -638,6 +638,11 @@ func _follow_gait() -> void:
 				stomped.emit()
 
 
+## Whether it kneels with its face down, or is hardly up from there.
+func bent_low() -> bool:
+	return _fed > 0.5
+
+
 func rise_time() -> float:
 	return SPRING_TIME if huddled else RISE_TIME
 
@@ -737,7 +742,7 @@ func start_ragdoll(params: Dictionary) -> bool:
 	rag_params["head_gone"] = _head_gone
 	rag_params["lost"] = lost()
 	rag_params["heavy"] = gait >= Gait.BRUTE
-	rag_params["low"] = crawling or _down > 0.3
+	rag_params["low"] = crawling or _down > 0.3 or bent_low()
 	rag_params["owner_root"] = get_parent()
 	_ragdoll = Ragdoll.activate(_dst, rag_params)
 	return _ragdoll != null

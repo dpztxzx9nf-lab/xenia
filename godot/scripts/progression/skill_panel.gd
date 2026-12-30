@@ -3,6 +3,7 @@ extends CanvasLayer
 ## [O] opens and closes it.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const Trees := preload("res://scripts/progression/skill_trees.gd")
 
 const SLATE := UiKit.PLATE
@@ -144,7 +145,7 @@ func _lock_player(locked: bool) -> void:
 
 
 func _on_level(level: int, points: int) -> void:
-	_toast_title.text = "LEVEL %d" % level
+	_toast_title.text = "Level %d" % level
 	_toast_detail.text = "%d skill point%s to spend  ·  O" % [points, "" if points == 1 else "s"]
 	_toast.visible = true
 	_toast.modulate.a = 1.0
@@ -288,18 +289,20 @@ func _build() -> void:
 
 	_toast = PanelContainer.new()
 	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_toast.offset_left = -360
-	_toast.offset_right = -24
-	_toast.offset_top = 24
-	_toast.offset_bottom = 96
+	# Under the list of what happened, left of the corner map.
+	_toast.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toast.offset_left = -258
+	_toast.offset_right = -258
+	_toast.offset_top = 190
+	_toast.offset_bottom = 190
 	_toast.visible = false
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast.add_theme_stylebox_override("panel", _plate(UiKit.PLATE, AMBER, 1, 12))
+	_toast.add_theme_stylebox_override("panel", Glass.pane())
 	add_child(_toast)
 	var toast_col := VBoxContainer.new()
 	toast_col.add_theme_constant_override("separation", 2)
 	_toast.add_child(toast_col)
-	_toast_title = _label("LEVEL UP", 13, AMBER)
+	_toast_title = _label("Level up", 14, AMBER)
 	_toast_detail = _label("", 18, CREAM)
 	toast_col.add_child(_toast_title)
 	toast_col.add_child(_toast_detail)

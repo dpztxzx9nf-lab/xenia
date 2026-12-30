@@ -90,7 +90,7 @@ static func write(on: CanvasItem, spot: Vector2, text: String, size: int, tint :
 	spot = (spot - Vector2(across * side, 0)).round()
 	if shade:
 		var strong: bool = Settings.get_value("high_contrast")
-		on.draw_string_outline(face, spot + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8 if strong else 4, Color(0, 0, 0, (0.85 if strong else 0.26) * tint.a))
+		on.draw_string_outline(face, spot + Vector2(0, 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8 if strong else 4, Color(0, 0, 0, (0.85 if strong else 0.42) * tint.a))
 		on.draw_string(face, spot + Vector2(0, 1.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.5 * tint.a))
 	on.draw_string(face, spot, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, tint)
 	return across
@@ -141,7 +141,7 @@ static func bar(on: CanvasItem, area: Rect2, share: float, tint: Color, parts :=
 	var part := (area.size.x - gap * (parts - 1)) / parts
 	for i in parts:
 		var spot := Rect2(area.position.x + i * (part + gap), area.position.y, part, area.size.y)
-		fill(on, spot.grow(1.0), Color(0, 0, 0, 0.3 * fade))
+		fill(on, spot.grow(1.5), Color(0, 0, 0, 0.42 * fade))
 		fill(on, spot, Color(1, 1, 1, 0.26 * fade))
 		var filled := clampf(share * parts - i, 0.0, 1.0)
 		if filled > 0.0:

@@ -351,7 +351,8 @@ func _collect() -> void:
 				pickup.queue_free()
 			continue
 		var gap := pickup.global_position - _player.global_position
-		if _player.dying or not _player.is_physics_processing() or not pickup.is_ready() or Vector2(gap.x, gap.z).length() > TAKE_WITHIN or absf(gap.y) > 1.8:
+		if _player.dying or not _player.is_physics_processing() or not pickup.is_ready() \
+				or not Blueprint.Pickup.walked_up(pickup, to_local(_player.global_position), Vector2(gap.x, gap.z).length() <= TAKE_WITHIN and absf(gap.y) <= 1.8):
 			continue
 		if pickup.ask.is_valid():
 			pickup.ask.call()

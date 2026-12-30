@@ -22,7 +22,7 @@ var kit: Dictionary = {}
 var phase := Phase.OWNER_CLAN_LOCKED
 
 var _beam: MeshInstance3D
-var _beam_paint: StandardMaterial3D
+var _beam_paint: ShaderMaterial
 var _body: StaticBody3D
 
 static var _cloth: StandardMaterial3D
@@ -46,8 +46,7 @@ func present(next: int) -> void:
 	phase = next
 	if _beam_paint:
 		var tint := OPEN if phase == Phase.PUBLIC_OPEN else LOCKED
-		_beam_paint.albedo_color = Color(tint, 0.55)
-		_beam_paint.emission = tint
+		_beam_paint.set_shader_parameter("tint", tint)
 	visible = phase != Phase.EXPIRED
 	if _body:
 		_body.collision_layer = 1 if phase != Phase.EXPIRED else 0
@@ -79,17 +78,17 @@ func _raise() -> void:
 	_piece(Vector3(0.10, 0.04, 0.06), Vector3(-0.18, 0.28, 0.16), _buckle)
 	_piece(Vector3(0.10, 0.04, 0.06), Vector3(0.18, 0.28, 0.16), _buckle)
 	_piece(Vector3(0.22, 0.05, 0.05), Vector3(0.0, 0.34, 0.0), _strap)
-	_beam_paint = StandardMaterial3D.new()
-	_beam_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_beam_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_beam_paint.emission_enabled = true
-	_beam_paint.emission_energy_multiplier = 1.6
-	_beam_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# The same light as over a supply crate: gone close up, so it never covers the view.
+	_beam_paint = ShaderMaterial.new()
+	_beam_paint.shader = load("res://shaders/supply_beacon.gdshader")
+	_beam_paint.set_shader_parameter("height", BEAM_TALL)
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.035
 	cyl.bottom_radius = 0.055
 	cyl.height = BEAM_TALL
 	cyl.radial_segments = 8
+	cyl.cap_top = false
+	cyl.cap_bottom = false
 	_beam = MeshInstance3D.new()
 	_beam.mesh = cyl
 	_beam.material_override = _beam_paint

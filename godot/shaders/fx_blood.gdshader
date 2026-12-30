@@ -70,7 +70,7 @@ void fragment() {
 	}
 	float thick = smoothstep(0.0, 0.16, inside);
 	vec3 fresh = mix(vec3(0.150, 0.008, 0.007), vec3(0.070, 0.003, 0.003), thick);
-	vec3 dried = mix(vec3(0.070, 0.016, 0.010), vec3(0.036, 0.008, 0.006), thick);
+	vec3 dried = mix(vec3(0.105, 0.017, 0.011), vec3(0.062, 0.009, 0.007), thick);
 	ALBEDO = mix(fresh, dried, look.z);
 	ROUGHNESS = mix(0.22, 0.75, look.z);
 	SPECULAR = 0.5;

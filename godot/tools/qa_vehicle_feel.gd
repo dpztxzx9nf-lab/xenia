@@ -28,12 +28,14 @@ func _ready() -> void:
 	await _reach("muscle_car", 15.0)
 	ok("the live game drives as before", car.body.by_hand)
 	NewFeel.cars = true
+	car.change_feel()
 	for kind: String in ["muscle_car", "dune_buggy", "pickup_truck"]:
 		await _bends(kind)
 	await _drifts()
 	await _reach("dirt_bike", 15.0)
 	ok("the dirt bike keeps its own handling", car.body.by_hand)
 	NewFeel.cars = false
+	car.change_feel()
 	print("QA vehicle feel: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	get_tree().quit(int(fails > 0))
 

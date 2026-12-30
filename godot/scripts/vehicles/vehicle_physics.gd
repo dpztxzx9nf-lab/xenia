@@ -47,6 +47,7 @@ static var STEER_BITE := 1.0  # Full steering at speed, as a share of what the f
 static var SLIDE_GRIP := 0.80  # What a sliding back tyre keeps of its best grip.
 static var FRONT_SLIDE := 0.97  # The same at the front. High, so the nose still goes where it is steered.
 static var REAR_GRIP := 1.02  # Grip at the back against the front. Lower lets the tail go sooner.
+static var POWER_OVER := 0.04  # Grip the back loses to a floored throttle in a tight bend.
 static var HAND_SLIP := 0.5  # How far the handbrake slows the back wheels. Higher holds less of the tail.
 static var SPIN := 0.8  # How far full throttle spins the back wheels in a slide, as a share of the speed.
 static var SLIDE_POWER := 0.8  # How much harder the engine pulls once the tail is out.
@@ -430,7 +431,7 @@ func _car_tyre(i: int, end: int, forward: float, sideways: float, share: float, 
 	var soft := _soft()
 	# The more is on a tyre already, the less it gains from more.
 	var usual := droop[i] * float(profile["spring"][end])
-	var grip := _grip[i] * clampf(1.0 - LOAD_FADE * (load[i] / usual - 1.0), 0.62, 1.12) * (REAR_GRIP if end == 1 else 1.0)
+	var grip := _grip[i] * clampf(1.0 - LOAD_FADE * (load[i] / usual - 1.0), 0.62, 1.12) * (REAR_GRIP - POWER_OVER * _powered(forward) if end == 1 else 1.0)
 	var limit := grip * load[i]
 	var rim := wheel_spin[i] * radius
 	var pace := maxf(maxf(absf(forward), absf(rim)), 0.2 if held else 2.0)
@@ -482,6 +483,11 @@ func _car_brakes(end: int, driven: float, forward: float) -> float:
 	if handbrake and end == 1:
 		stop += _mass * GRAVITY
 	return stop
+
+
+## Whether the driver asks for the tail with the throttle: floored, wheel well over, in a tight bend.
+func _powered(forward: float) -> float:
+	return smoothstep(0.55, 0.95, absf(steer)) * smoothstep(0.8, 1.0, throttle) * (1.0 - smoothstep(15.0, 19.0, forward)) * float(profile["power_slide"])
 
 
 ## In a straight line and through a bend the driver feeds in what the tyres can take. Once the tail is

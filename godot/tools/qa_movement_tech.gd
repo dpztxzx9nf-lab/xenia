@@ -2,6 +2,7 @@ extends Node3D
 ## Headless Grounded Movement 2.0: slide, cancel, dive, vault and mantle.
 ##   HOME=$(mktemp -d) godot --headless --path godot res://tools/qa_movement_tech.tscn -- --no-signin
 
+const NewFeel := preload("res://scripts/new_feel.gd")
 var player: CharacterBody3D
 var fails := 0
 var _floor_y := 0.0

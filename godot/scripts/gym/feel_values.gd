@@ -92,7 +92,8 @@ const GROUPS := {
 		["Grip at the back", "vehicle_physics.gd", "REAR_GRIP", 0.8, 1.3, 0.01, "x front"],
 		["Grip left in a slide", "vehicle_physics.gd", "SLIDE_GRIP", 0.5, 1.0, 0.01, "x"],
 		["Help with countersteering", "vehicle_physics.gd", "COUNTER_HELP", 0.0, 1.0, 0.01, "x"],
-		["Throttle spins the wheels", "vehicle_physics.gd", "SPIN", 0.0, 2.0, 0.01, "x"],
+		["Throttle breaks the tail loose", "vehicle_physics.gd", "POWER_OVER", 0.0, 0.15, 0.005, ""],
+		["Throttle spins the wheels", "vehicle_physics.gd", "SPIN", 0.0, 1.0, 0.01, "x"],
 		["Power in a slide", "vehicle_physics.gd", "SLIDE_POWER", 0.0, 2.0, 0.01, "x"],
 		["Handbrake lets the tail go", "vehicle_physics.gd", "HAND_SLIP", 0.1, 1.0, 0.01, "x"],
 		["Braking swings the tail", "vehicle_physics.gd", "BRAKE_TURN", 0.0, 1.4, 0.01, "x"],
@@ -129,6 +130,7 @@ const HINTS := {
 	"REAR_GRIP": "Higher keeps the tail planted. Lower slides sooner.",
 	"SLIDE_GRIP": "Lower makes slides longer and wilder.",
 	"COUNTER_HELP": "Higher catches slides for you. At zero it is all you.",
+	"POWER_OVER": "Higher swings the tail out sooner on full throttle in a tight bend.",
 	"SPIN": "Higher lets the throttle push the tail out further.",
 	"SLIDE_POWER": "Higher keeps more speed while sliding.",
 	"HAND_SLIP": "Higher swings the tail out faster on the handbrake.",
@@ -238,9 +240,9 @@ static func tune(id: String, to: float) -> void:
 
 ## Three ways for the cars to start tuning from.
 const CAR_MOODS := {
-	"Planted": {"REAR_GRIP": 1.12, "COUNTER_HELP": 0.88, "SPIN": 0.5, "HAND_SLIP": 0.42, "BRAKE_TURN": 0.4, "SWING_CALM": 1.5},
+	"Planted": {"REAR_GRIP": 1.12, "COUNTER_HELP": 0.88, "POWER_OVER": 0.0, "SPIN": 0.5, "HAND_SLIP": 0.42, "BRAKE_TURN": 0.4, "SWING_CALM": 1.5},
 	"Balanced": {},
-	"Loose": {"REAR_GRIP": 0.97, "COUNTER_HELP": 0.7, "SPIN": 0.95, "HAND_SLIP": 0.6, "BRAKE_TURN": 1.0, "LIFT_DRAG": 3.0},
+	"Loose": {"REAR_GRIP": 0.97, "COUNTER_HELP": 0.7, "POWER_OVER": 0.07, "SPIN": 0.95, "HAND_SLIP": 0.6, "BRAKE_TURN": 1.0, "LIFT_DRAG": 3.0},
 }
 
 

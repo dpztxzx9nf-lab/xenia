@@ -31,7 +31,7 @@ const MODELS := {
 	"muscle_car": preload("res://scripts/vehicles/muscle_model.gd"),
 	"dirt_bike": preload("res://scripts/vehicles/dirt_bike_model.gd"),
 }
-const NewFeel := preload("res://scripts/new_feel.gd")
+const NOSE_ROUND := 0.5  # How far a wall that is leant on turns the nose away.
 const SETTLE := 0.34  # Seconds for the hands and feet to find the wheel and the pedals.
 const HOP := 4.0  # Metres. From further off the body is simply there.
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")
@@ -58,7 +58,7 @@ enum Engine_ { OFF, HOTWIRING, STARTING, ON }
 
 ## The default buggy's steering, for whoever plans a line for it. Each class has its own in Profiles.
 const LOCK_ANGLE: float = Profiles.PROFILES["dune_buggy"]["lock"]
-const TURN_GRIP: float = Profiles.PROFILES["dune_buggy"]["turn"]
+const TURN_GRIP := 12.0  # How hard the buggy can turn on a road, in m/s2, for whoever plans its way.
 const RIM_LOCK := 1.25  # Radians at the steering wheel.
 const STICK_PACE := 11.0  # How fast the steering follows a stick, which is already a hand's own movement.
 const BOOST_TIME := 1.8  # Seconds from full to empty.
@@ -1168,17 +1168,7 @@ func _read_controls(delta: float) -> void:
 	brake = move_toward(brake, want[1], delta * 8.0)
 	handbrake = want[3]
 	_tick_boost(want.size() > 4 and want[4], delta)
-	if NewFeel.cars:
-		_turn_rim(want[2], want.size() > 5 and want[5], delta)
-		return
-	# Turn in briskly when slow and calmly when fast; let go and it centres.
-	var rate := steer_follow_rate()
-	if absf(want[2]) < absf(steer) or want[2] * steer < 0.0:
-		rate *= float(profile["steer_back"])
-	# Catching a slide cannot wait for the steering to come round.
-	if _drift > 0.15 and float(want[2]) * slip > 0.0:
-		rate *= 1.0 + 0.75 * _drift
-	steer = move_toward(steer, want[2], delta * rate)
+	_turn_rim(want[2], want.size() > 5 and want[5], delta)
 
 
 ## A key is all or nothing, so the steering eases towards it: a tap is a small correction, and holding
@@ -1205,13 +1195,6 @@ func steer_follow_rate() -> float:
 	var ease := smoothstep(0.06, 0.94, share)
 	ease = lerpf(ease, ease * ease, 0.35)
 	return lerpf(float(quick[0]), float(quick[1]), ease)
-
-
-## The motion gym has switched the new feel on or off under a car that is already here.
-func change_feel() -> void:
-	profile = Profiles.of(vehicle_class if vehicle_class != "" else Profiles.DEFAULT)
-	body.profile = profile
-	body.drift = 0.0
 
 
 func _tick_boost(wanted: bool, delta: float) -> void:
@@ -1506,7 +1489,9 @@ func _move(up: Vector3, way: Vector3, delta: float) -> void:
 		# Scrub along the wall, spring back a touch, and let the nose swing away from it.
 		velocity = velocity * (1.0 - clampf(closing / 40.0, 0.0, 0.5)) + normal.slide(up) * minf(closing * 0.16, 3.0)
 		var arm := hit.get_position() - global_position
-		body.spin -= up * clampf(-arm.cross(normal).dot(up) * closing * 0.05, -1.6, 1.6)
+		# Leant on, a wall turns a car along itself, or its tyres would hold the nose in it for good.
+		var turns := 0.05 if body.two_wheeled else lerpf(NOSE_ROUND, 0.05, smoothstep(0.5, 5.0, closing))
+		body.spin += up * clampf(arm.cross(normal).dot(up) * closing * turns, -1.6, 1.6)
 	# Wedged between things it cannot push: it has stopped, whatever the engine wanted.
 	var made := (global_position - from) / delta
 	if get_slide_collision_count() > 0 and intent.length() > 2.0 and made.length() < intent.length() * 0.2:
@@ -1517,7 +1502,7 @@ func _move(up: Vector3, way: Vector3, delta: float) -> void:
 		_blocked = 0
 	# The bounce off a wall is not another crash.
 	if worst > 3.0 and (_crash_left <= 0.0 or worst > 8.0):
-		_crash_left = 0.5
+		_crash_left = 1.2
 		_sound.crash(worst)
 		_dent(worst)
 		if view:
@@ -1544,7 +1529,7 @@ func _follow(delta: float) -> void:
 	_read_motion(up_way())
 	yaw_rate = turning
 	_read_slip(global_basis.x)
-	if body.two_wheeled or not NewFeel.cars:
+	if body.two_wheeled:
 		_drift = move_toward(_drift, 1.0 if handbrake and absf(speed) > 4.0 else 0.0, delta * (6.0 if handbrake else 1.5))
 	else:
 		_drift = lerpf(_drift, Physics.tail_out(speed, slip) if grounded() else 0.0, 1.0 - exp(-delta * 12.0))
@@ -1584,7 +1569,7 @@ func _tick_sway(delta: float) -> void:
 	var goal := Vector3(-_push.z * float(feel[0]), _push.x * float(feel[1]), 0.0)
 	# A little extra roll with the turn, so the body sits into a bend even before the shove builds.
 	goal.y += yaw_rate * absf(speed) * float(feel[1]) * 0.10
-	goal = goal.limit_length(0.085 if NewFeel.cars else 0.058)
+	goal = goal.limit_length(0.085)
 	var h := minf(delta, 0.05) * 0.5
 	for i in 2:
 		_sway_rate += ((goal - _sway) * float(feel[2]) - _sway_rate * float(feel[3])) * h
@@ -1660,7 +1645,7 @@ func _front_angle() -> float:
 	var angle := body.steer_angle
 	if following:
 		angle = atan(yaw_rate * float(profile["wheelbase"]) / maxf(absf(speed), 2.5)) * signf(speed) if absf(speed) > 8.0 else steer * lock
-		angle = lerpf(angle, steer * 0.3 + (0.0 if body.two_wheeled or not NewFeel.cars else atan2(slip, maxf(speed, 2.0)) * 0.8), _drift)
+		angle = lerpf(angle, steer * 0.3 + (0.0 if body.two_wheeled else atan2(slip, maxf(speed, 2.0)) * 0.8), _drift)
 	if body.two_wheeled:
 		angle += steer * BARS_SHOWN * smoothstep(4.0, 12.0, absf(speed))
 	return clampf(angle, -lock, lock)
@@ -1703,7 +1688,7 @@ func _pose_player(player: Node3D, seat: int) -> void:
 	if is_instance_valid(body_was):
 		stood = body_was.global_transform
 	player.global_transform = _seat_place(seat)
-	_seats[seat]["since"] = 0.0 if NewFeel.cars else SETTLE
+	_seats[seat]["since"] = 0.0
 	_seats[seat]["stood"] = (player.global_transform.affine_inverse() * stood).orthonormalized() if stood.origin.distance_to(player.global_position) < HOP else Transform3D.IDENTITY
 	player.force_update_transform()
 	var human: Variant = player.get("humanoid")

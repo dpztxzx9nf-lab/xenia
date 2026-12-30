@@ -61,7 +61,6 @@ const AVATAR_POSE_PADDING := 0.10
 const LOCAL_AVATAR_OCCLUDED_LAYER := 20
 const EYE_HEIGHT := 1.65
 const FirstPersonPreview = preload("res://scripts/first_person_preview.gd")
-const NewFeel := preload("res://scripts/new_feel.gd")
 const GunFeel := preload("res://scripts/gun_feel.gd")
 const ViewPunch := preload("res://scripts/view_punch.gd")
 const FIRST_PERSON_SPRINT_FOV_OFFSET := 2.0
@@ -389,12 +388,11 @@ func add_recoil(pitch_kick: float, yaw_kick: float, recover: float, own: Diction
 ## The player turns the view. Pulling against the kick uses it up, so that much of it does not come
 ## back by itself afterwards and leave the aim below where it was held.
 func _turn_look(across: float, up: float) -> void:
-	if NewFeel.guns:
-		var taken := Vector2(_used_up(_recoil_pitch, up), _used_up(_recoil_yaw, across)) * GunFeel.CONTROL
-		_recoil_pitch += taken.x
-		_recoil_yaw += taken.y
-		up -= taken.x
-		across -= taken.y
+	var taken := Vector2(_used_up(_recoil_pitch, up), _used_up(_recoil_yaw, across)) * GunFeel.CONTROL
+	_recoil_pitch += taken.x
+	_recoil_yaw += taken.y
+	up -= taken.x
+	across -= taken.y
 	yaw = wrapf(yaw + across, -PI, PI)
 	pitch = clampf(pitch + up, -LOOK_LIMIT, LOOK_LIMIT)
 
@@ -420,9 +418,7 @@ func _advance_recoil(delta: float) -> void:
 	_recoil_due -= taken
 	_recoil_pitch += taken.x
 	_recoil_yaw += taken.y
-	var settle := 1.0 + (_recoil_tail - 1.0) * smoothstep(0.10, 0.20, _recoil_age)
-	if NewFeel.guns:
-		settle = GunFeel.comes_back(_recoil_age, _recoil_cycle, _recoil_tail)
+	var settle := GunFeel.comes_back(_recoil_age, _recoil_cycle, _recoil_tail)
 	var recover := 1.0 - exp(-_recoil_recover * settle * delta)
 	_recoil_pitch = lerpf(_recoil_pitch, 0.0, recover)
 	_recoil_yaw = lerpf(_recoil_yaw, 0.0, recover)

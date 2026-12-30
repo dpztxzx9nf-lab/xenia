@@ -100,6 +100,17 @@ func box(at: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY, bevel
 		_point(at + turn * spot, turn * normal, color)
 
 
+## A box whose edges are always cut, however small it is.
+func worked(at: Vector3, size: Vector3, tint: Color, cut := 0.012, turn := Basis.IDENTITY) -> void:
+	if _bevel_signs.is_empty():
+		_make_template()
+	var half := size * 0.5
+	cut = minf(cut, half[half.min_axis_index()] * 0.8)
+	var inner := half - Vector3.ONE * cut
+	for i in _bevel_signs.size():
+		_point(at + turn * (_bevel_signs[i] * (inner + _bevel_axes[i] * cut)), turn * _bevel_normals[i], tint)
+
+
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, facing: Vector3, color: Color) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	if normal.dot(facing) < 0.0:

@@ -1,8 +1,9 @@
 extends RefCounted
-## Bold V1 industrial diesel generators, floodlight towers and field resupply benches.
-## Flat colour, no outlines. The live world asks this only for the look.
+## Diesel generators, floodlight towers, breakers and field resupply benches: the drawn shapes come
+## from machine_shapes.gd, the parts that move or light up are put on here.
 
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
+const Shapes := preload("res://scripts/world_gen/props/machine_shapes.gd")
 const YELLOW := Color("E2B02A")
 const SLATE := Color("4B5868")
 const SLATE_DARK := Color("353C48")
@@ -12,11 +13,6 @@ const CREAM := Color("E9E4D6")
 const RED := Color("D93A2F")
 const GREEN := Color("2FBF6A")
 const WARM := Color("FFE3A3")
-const AMMO := Color("4B6B3C")
-const MEDS := Color("E9E4D6")
-const CROSS := Color("D93A2F")
-const TIMBER := Color("A8713F")
-const TIMBER_DARK := Color("714A2E")
 
 
 static func paint(tint: Color, glow := false) -> StandardMaterial3D:
@@ -95,28 +91,16 @@ static func words(into: Node3D, text: String, at: Vector3, tint: Color) -> void:
 static func generator() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Generator"
-	box(root, Vector3(0, 0.08, 0), Vector3(1.72, 0.16, 1.08), SLATE_DARK)
-	box(root, Vector3(0, 0.62, 0), Vector3(1.58, 0.92, 0.96), YELLOW)
-	box(root, Vector3(0, 1.12, 0), Vector3(1.64, 0.1, 1.02), SLATE)
-	box(root, Vector3(-0.52, 0.62, 0.49), Vector3(0.42, 0.62, 0.04), SLATE_DARK)
-	box(root, Vector3(0.18, 0.7, 0.49), Vector3(0.7, 0.38, 0.04), SLATE)
-	var fuel := box(root, Vector3(0.18, 0.7, 0.52), Vector3(0.62, 0.22, 0.03), GREEN)
+	root.add_child(Shapes.generator())
+	var fuel := box(root, Vector3(0.18, 0.6, 0.495), Vector3(0.62, 0.07, 0.012), GREEN)
 	fuel.name = "FuelBar"
-	drum(root, Vector3(0.58, 1.42, -0.22), 0.09, 0.62, STEEL)
-	drum(root, Vector3(0.58, 1.76, -0.22), 0.12, 0.08, SLATE_DARK)
 	var fly := Node3D.new()
 	fly.name = "Flywheel"
-	fly.position = Vector3(-0.78, 0.62, 0.0)
+	fly.position = Vector3(-0.74, 0.62, 0.0)
 	root.add_child(fly)
-	var wheel := drum(fly, Vector3.ZERO, 0.22, 0.08, STEEL)
-	wheel.rotation_degrees = Vector3(0, 0, 90)
-	drum(fly, Vector3(0.02, 0, 0), 0.06, 0.12, SLATE_DARK).rotation_degrees = Vector3(0, 0, 90)
-	var beacon := ball(root, Vector3(-0.58, 1.28, 0.28), 0.09, RED, true)
+	fly.add_child(Shapes.flywheel())
+	var beacon := ball(root, Vector3(-0.58, 1.25, 0.28), 0.055, RED, true)
 	beacon.name = "Beacon"
-	box(root, Vector3(-0.58, 1.16, 0.28), Vector3(0.16, 0.08, 0.16), SLATE_DARK)
-	for x: float in [-0.62, 0.62]:
-		drum(root, Vector3(x, 0.16, 0.42), 0.12, 0.18, RUBBER)
-		drum(root, Vector3(x, 0.16, -0.42), 0.12, 0.18, RUBBER)
 	var puff := Node3D.new()
 	puff.name = "Exhaust"
 	puff.position = Vector3(0.58, 1.84, -0.22)
@@ -126,7 +110,7 @@ static func generator() -> Node3D:
 		bit.visible = false
 	root.add_child(puff)
 	solid(root, Vector3(0, 0.62, 0), Vector3(1.7, 1.24, 1.08))
-	words(root, "GENERATOR", Vector3(0, 1.72, 0), CREAM)
+	words(root, "GENERATOR", Vector3(0, 2.1, 0), CREAM)
 	return root
 
 
@@ -134,11 +118,17 @@ static func generator() -> Node3D:
 static func flood_tower() -> Node3D:
 	var root := Node3D.new()
 	root.name = "FloodTower"
-	box(root, Vector3(0, 0.08, 0), Vector3(0.7, 0.16, 0.7), SLATE_DARK)
-	box(root, Vector3(0, 3.2, 0), Vector3(0.18, 6.3, 0.18), SLATE)
-	box(root, Vector3(0, 6.42, 0.18), Vector3(0.72, 0.16, 0.5), YELLOW)
-	var lamp := box(root, Vector3(0, 6.28, 0.38), Vector3(0.58, 0.22, 0.12), Color("3A3324"), true)
+	root.add_child(Shapes.lamp_post(6.2, 1.2))
+	var spots: Array[Transform3D] = []
+	for x: float in [-0.36, 0.36]:
+		spots.append(Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, 0.75), Vector3(x, 6.42, -0.06)))
+	var face := Vector2(0.56, 0.38)
+	root.add_child(Shapes.lamp_heads(&"machine_flood_heads", spots, face))
+	var lamp := MeshInstance3D.new()
 	lamp.name = "Lamp"
+	lamp.mesh = Shapes.lamp_glass(spots, face)
+	lamp.material_override = paint(Color("3A3324"), true)
+	root.add_child(lamp)
 	var beam := SpotLight3D.new()
 	beam.name = "Beam"
 	beam.light_color = WARM
@@ -146,7 +136,7 @@ static func flood_tower() -> Node3D:
 	beam.spot_angle = 48.0
 	beam.light_energy = 0.0
 	beam.shadow_enabled = false
-	beam.position = Vector3(0, 6.2, 0.2)
+	beam.position = Vector3(0, 6.2, -0.3)
 	beam.rotation_degrees = Vector3(-62, 0, 0)
 	beam.visible = false
 	root.add_child(beam)
@@ -158,14 +148,8 @@ static func flood_tower() -> Node3D:
 static func bench() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Bench"
-	box(root, Vector3(0, 0.82, 0), Vector3(2.1, 0.1, 0.88), TIMBER)
-	for x: float in [-0.9, 0.9]:
-		box(root, Vector3(x, 0.4, 0), Vector3(0.12, 0.8, 0.74), TIMBER_DARK)
-	box(root, Vector3(-0.48, 1.04, 0), Vector3(0.52, 0.32, 0.54), AMMO)
-	box(root, Vector3(0.5, 1.04, 0), Vector3(0.54, 0.32, 0.46), MEDS)
-	box(root, Vector3(0.5, 1.04, 0), Vector3(0.1, 0.22, 0.48), CROSS)
-	box(root, Vector3(0.5, 1.04, 0), Vector3(0.26, 0.08, 0.48), CROSS)
-	var lamp := ball(root, Vector3(0, 1.42, 0.28), 0.06, RED, true)
+	root.add_child(Shapes.supply_table(2.1, 0.88))
+	var lamp := ball(root, Vector3(0.97, 0.9, 0.36), 0.035, RED, true)
 	lamp.name = "BenchLamp"
 	solid(root, Vector3(0, 0.6, 0), Vector3(2.1, 1.2, 0.88))
 	words(root, "FIELD RESUPPLY", Vector3(0, 1.78, 0), CREAM)
@@ -177,23 +161,13 @@ static func bench() -> Node3D:
 static func breaker_box() -> Node3D:
 	var root := Node3D.new()
 	root.name = "BreakerBox"
-	box(root, Vector3(0, 0.08, 0), Vector3(1.06, 0.16, 0.56), Color("7f7e79"))
-	box(root, Vector3(0, 0.86, 0), Vector3(0.92, 1.42, 0.42), SLATE)
-	box(root, Vector3(0, 1.61, 0.02), Vector3(1.02, 0.08, 0.54), SLATE_DARK)
-	box(root, Vector3(0, 0.86, 0.22), Vector3(0.80, 1.28, 0.03), STEEL)
-	box(root, Vector3(0, 0.36, 0.24), Vector3(0.70, 0.12, 0.02), YELLOW)
-	for x: float in [-0.21, 0.0, 0.21]:
-		box(root, Vector3(x, 0.36, 0.252), Vector3(0.09, 0.12, 0.01), RUBBER)
-	box(root, Vector3(0, 0.98, 0.25), Vector3(0.30, 0.62, 0.04), SLATE_DARK)
-	drum(root, Vector3(0.40, 2.0, -0.12), 0.04, 0.72, STEEL)
+	root.add_child(Shapes.breaker_box())
 	var lever := Node3D.new()
 	lever.name = "Lever"
 	lever.position = Vector3(0, 0.98, 0.29)
 	root.add_child(lever)
-	box(lever, Vector3(0, 0.0, 0.0), Vector3(0.20, 0.09, 0.07), STEEL)
-	box(lever, Vector3(0, 0.14, 0.05), Vector3(0.07, 0.30, 0.05), STEEL)
-	box(lever, Vector3(0, 0.29, 0.07), Vector3(0.24, 0.08, 0.09), RED)
-	var pip := ball(root, Vector3(0, 1.44, 0.25), 0.05, GREEN, true)
+	lever.add_child(Shapes.breaker_handle())
+	var pip := ball(root, Vector3(0, 1.44, 0.235), 0.04, GREEN, true)
 	pip.name = "Pip"
 	solid(root, Vector3(0, 0.82, 0), Vector3(1.02, 1.64, 0.52))
 	words(root, "MAIN BREAKER", Vector3(0, 1.92, 0), CREAM)

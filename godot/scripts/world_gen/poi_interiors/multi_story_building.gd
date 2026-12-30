@@ -11,6 +11,7 @@ const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
 const Room := preload("res://scripts/world_gen/poi_interiors/poi_room.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Finish := preload("res://scripts/world_gen/poi_interiors/room_finish.gd")
+const Front := preload("res://scripts/world_gen/poi_interiors/town_front.gd")
 const Lod := preload("res://scripts/world_gen/poi_interiors/world_lod_streamer.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
@@ -167,10 +168,14 @@ func _outer_walls() -> void:
 	_facade(_shell, Vector3(0, 0, -DEEP * 0.5), PI, WIDE, tall, back_holes, tint)
 	_facade(_shell, Vector3(WIDE * 0.5, 0, 0), PI * 0.5, DEEP, tall, breach_holes, tint)
 	_facade(_shell, Vector3(-WIDE * 0.5, 0, 0), -PI * 0.5, DEEP, tall, side_holes, tint)
-	_detail.add_child(Finish.fit(use, [
+	var walls: Array[Array] = [
 		[Vector3(0, 0, DEEP * 0.5), 0.0, WIDE, front_holes], [Vector3(0, 0, -DEEP * 0.5), 180.0, WIDE, back_holes],
 		[Vector3(WIDE * 0.5, 0, 0), 90.0, DEEP, breach_holes], [Vector3(-WIDE * 0.5, 0, 0), -90.0, DEEP, side_holes],
-	]))
+	]
+	_detail.add_child(Finish.fit(use, walls))
+	_shell.add_child(Front.fit(use, tint, accent, walls))
+	var slab := Front.porch()
+	_box(_shell, Vector3(0, 0, DEEP * 0.5) + slab.position, slab.size, P.WHITE, false)
 
 
 func _facade(into: Node3D, origin: Vector3, yaw: float, wide: float, tall: float, holes: Array[Rect2], color: Color) -> void:

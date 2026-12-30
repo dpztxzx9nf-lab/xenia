@@ -5,7 +5,6 @@ const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Crew = preload("res://scripts/crew_skin.gd")
 const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
-const NewFeel := preload("res://scripts/new_feel.gd")
 const GunFeel := preload("res://scripts/gun_feel.gd")
 const Melee := preload("res://scripts/melee.gd")
 const KickBoot := preload("res://scripts/kick_boot.gd")
@@ -39,7 +38,6 @@ const STRIDE := 1.17  # radians of stride for each metre run
 # The gun trails the view a little as it turns, leans into a strafe and lifts in a fall.
 const LAG := 0.20  # share of each turn it is left behind by
 const LAG_MOST := 0.055  # radians
-const LAG_BACK := 13.0  # how quickly it catches up
 const SHOTS_FELT := 6
 const SLEEVE := 0.70  # how much of a sleeve's own width it keeps in this view
 const LET_GO := 0.16  # seconds to put the hands back when a reload is cut short
@@ -351,12 +349,7 @@ func _tick_drift(player: CharacterBody3D, delta: float) -> void:
 	var ahead := (_eye.inverse() * eye) * Vector3.FORWARD
 	_eye = eye
 	var turned := Vector2(atan2(-ahead.x, -ahead.z), asin(clampf(ahead.y, -1.0, 1.0)))
-	if NewFeel.guns:
-		_swing_behind(turned if turned.length() < 0.5 else Vector2.ZERO, delta)
-	else:
-		if turned.length() < 0.5:  # anything more is a new view, not a turn
-			_lag = (_lag - turned * LAG).limit_length(LAG_MOST)
-		_lag *= exp(-LAG_BACK * delta)
+	_swing_behind(turned if turned.length() < 0.5 else Vector2.ZERO, delta)  # Anything more is a new view, not a turn.
 	var along := player.velocity.dot(eye.x)
 	var fall := player.velocity.dot(player.up_direction)
 	var goal := Vector2(clampf(-along * 0.007, -0.045, 0.045), clampf(-fall * 0.0045, -0.022, 0.030))

@@ -151,7 +151,7 @@ func _build_world_maps() -> void:
 	var group := ButtonGroup.new()
 	for i in 2:
 		var side := Button.new()
-		side.text = ["GLOBE", "FLAT"][i]
+		side.text = ["Globe", "Flat"][i]
 		side.toggle_mode = true
 		side.button_group = group
 		side.focus_mode = Control.FOCUS_NONE
@@ -163,10 +163,10 @@ func _build_world_maps() -> void:
 			var on := state.ends_with("pressed")
 			var box := StyleBoxFlat.new()
 			box.bg_color = Pins.GOLD if on else (UiKit.CARD_HOT if state == "hover" else UiKit.CARD)
-			box.corner_radius_top_left = 0 if i else 6
-			box.corner_radius_bottom_left = 0 if i else 6
-			box.corner_radius_top_right = 6 if i else 0
-			box.corner_radius_bottom_right = 6 if i else 0
+			box.corner_radius_top_left = 0 if i else 14
+			box.corner_radius_bottom_left = 0 if i else 14
+			box.corner_radius_top_right = 14 if i else 0
+			box.corner_radius_bottom_right = 14 if i else 0
 			side.add_theme_stylebox_override(state, box)
 			side.add_theme_color_override("font_%s_color" % state if state != "normal" else "font_color", Pins.SLATE if on else Pins.INK)
 		side.pressed.connect(show_flat.bind(i == 1))

@@ -1,6 +1,7 @@
 extends Node3D
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
+const Glass := preload("res://scripts/hud/glass.gd")
 const Backing := preload("res://scripts/hud_backing.gd")
 const HUD_PREFS = preload("res://scripts/hud_preferences.gd")
 var _hud_left: Control
@@ -95,14 +96,12 @@ func _setup_online() -> void:
 	layer.layer = 5
 	add_child(layer)
 	_net_label = Label.new()
-	HUD_PREFS.contrast_label(_net_label)
+	HUD_PREFS.contrast_label(_net_label, 0)
 	_net_label.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	_net_label.position = Vector2(24, 64)
-	_net_label.add_theme_font_size_override("font_size", 18)
-	_net_label.add_theme_color_override("font_color", Color.WHITE)
-	_net_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
-	_net_label.add_theme_constant_override("shadow_offset_x", 1)
-	_net_label.add_theme_constant_override("shadow_offset_y", 1)
+	_net_label.add_theme_font_size_override("font_size", 16)
+	_net_label.add_theme_color_override("font_color", Glass.SOFT)
+	Glass.soften(_net_label)
 	layer.add_child(_net_label)
 	_update_net_label()
 	if not Net.is_online():
@@ -177,13 +176,13 @@ func _update_net_label() -> void:
 	if _net_label == null:
 		return
 	if not Net.is_online():
-		_net_label.text = "SOLO"
+		_net_label.text = "Solo"
 	elif remotes.is_empty():
-		_net_label.text = "ONLINE WORLD    NO FRIEND YET"
+		_net_label.text = "Online world   ·   no friend yet"
 	elif remotes.size() == 1:
-		_net_label.text = "ONLINE WORLD    1 FRIEND HERE"
+		_net_label.text = "Online world   ·   1 friend"
 	else:
-		_net_label.text = "ONLINE WORLD    %d FRIENDS HERE" % remotes.size()
+		_net_label.text = "Online world   ·   %d friends" % remotes.size()
 
 
 func _remote_for(id: int) -> Node3D:

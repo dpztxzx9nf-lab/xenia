@@ -44,7 +44,7 @@ func _ready() -> void:
 	_close_server()
 	ok("the drop is noticed", await wait_for(func() -> bool: return not Net.is_online()))
 	ok("it says that it is coming back", Net.rejoin.going and Boot._server_notice.text == Net.COMING_BACK, Boot._server_notice.text)
-	ok("the corner says so too", world()._net_label.text == "RECONNECTING", world()._net_label.text)
+	ok("the corner says so too", world()._net_label.text == "Reconnecting", world()._net_label.text)
 	await _pause(5.0)
 	ok("with no server it goes on alone in the same world", world().get_instance_id() == first and Net.rejoin.going and not Net.is_online())
 	_open_server()

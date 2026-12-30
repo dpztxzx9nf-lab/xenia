@@ -680,7 +680,7 @@ func _build_hud() -> void:
 	_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pill.add_theme_font_size_override("font_size", 15)
 	_pill.add_theme_color_override("font_color", Color("FFD4A8"))
-	_pill.text = "NIGHT BONUS  ×2.0"
+	_pill.text = "Night bonus  ×2"
 	_pill.visible = false
 	_layer.add_child(_pill)
 	TopBanners.join(_pill, TopBanners.Row.NIGHT)

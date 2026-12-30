@@ -2,6 +2,7 @@ extends Node3D
 
 # The other online player, drawn from the poses their game sends.
 
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const INTERP_DELAY := 0.12
 const TAG_CLEAR := 65.0
 const TAG_GONE := 90.0
@@ -9,8 +10,9 @@ const TAG_CREAM := Color("FFF4D6")
 const TAG_WELL := Color("8FD98B")
 const TAG_AMBER := Color("FFBA73")
 const TAG_CORAL := Color("FF7A66")
-const TAG_SIZE := 0.0036  # Metres to a pixel of the name.
-const TAG_NEAR := 9.0  # From here on in the name and the bar no longer grow on the screen.
+const TAG_SIZE := 0.0042  # Metres to a pixel of the name.
+const TAG_NEAR := 9.0  # Metres at which that is the true size.
+const TAG_MOST := 4.5  # Up to this many times larger far away, so they stay as large on the screen.
 const BAR_WIDE := 0.92
 const BAR_TALL := 0.042
 
@@ -88,10 +90,11 @@ func _ready() -> void:
 	label = Label3D.new()
 	label.text = "FRIEND"
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font = UiKit.far_font()
 	label.font_size = 58
 	label.pixel_size = TAG_SIZE
 	label.modulate = TAG_CREAM
-	label.outline_size = 10
+	label.outline_size = 18
 	label.outline_modulate = Color(0.07, 0.08, 0.11, 0.92)
 	label.no_depth_test = true
 	label.position = Vector3(0.0, 2.18, 0.0)
@@ -161,7 +164,7 @@ func refresh_tag() -> void:
 	label.modulate.a = fade
 	label.visible = fade > 0.02
 	_tag_fade = fade
-	_tag_scale = clampf(gap / TAG_NEAR, 0.12, 1.0)
+	_tag_scale = clampf(gap / TAG_NEAR, 0.12, TAG_MOST)
 	label.pixel_size = TAG_SIZE * _tag_scale
 	label.position.y = 2.02 + 0.16 * _tag_scale
 	set_health(health_now())

@@ -66,7 +66,8 @@ func _make(i: int) -> CharacterBody3D:
 
 
 func _strike(_target: Node3D, damage: float) -> void:
-	player.take_damage(damage)
+	# Several at once can be more than the gym gives back in between, and nobody dies in here.
+	player.take_damage(minf(damage, maxf(player.health - 1.0, 0.0)))
 
 
 func _retire(one: Node) -> void:

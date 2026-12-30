@@ -197,7 +197,17 @@ func _infected() -> void:
 	player.global_position = gym.dummies.place(0) + Vector3(1.6, 0, 0)
 	await _wait(4.0)
 	ok("they attack, and nobody dies of it", player.health > 0.0 and player.health < player.max_health and not player.dying, player.health)
+	for i in 12:
+		gym.dummies._strike(player, 12.0)
+	ok("not of many hits at once either", player.health > 0.0 and not player.dying, player.health)
 	gym.set_dummies("Stand")
+	player.take_damage(500.0)
+	ok("a rocket of one's own does", player.dying)
+	await _wait(0.5)
+	ok("and one is up again", player.health > 0.0 and not player.dying and player.is_physics_processing(), player.health)
+	var from: Vector3 = player.global_position
+	await _hold("move_forward", 0.6)
+	ok("and can walk", player.global_position.distance_to(from) > 0.5, player.global_position - from)
 
 
 func _watching() -> void:

@@ -237,7 +237,9 @@ func _measure_feet(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	figures.note(player, delta)
 	course.ladder.try_walk_up(player)
-	# Nobody dies in here or runs out of rounds.
+	# Nobody dies in here or runs out of rounds. A rocket at one's own feet can still get that far.
+	if player.dying:
+		player.revive(player.max_health)
 	player.health = maxf(player.health, player.max_health * 0.35)
 	if player.hurt_flash <= 0.0:
 		player.health = minf(player.health + 25.0 * delta, player.max_health)

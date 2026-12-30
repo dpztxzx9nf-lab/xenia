@@ -33,7 +33,7 @@ const ABOUT := {
 	"medkit": "Gives back health", "armor": "Adds armor", "fuel_can": "Fills the tank of a vehicle",
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Melt it down at a smelter", "steel": "For building at your base",
-	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap",
+	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap", "parcel": "For the stall that the bounty names",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it",
 }

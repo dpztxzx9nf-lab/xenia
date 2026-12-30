@@ -44,6 +44,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_bars(kit, YELLOW if item == "ingot" else STEEL)
 		elif item == "marine_part":
 			_draw_propeller(kit)
+		elif item == "parcel":
+			_draw_parcel(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -158,3 +160,17 @@ static func _draw_salvage(kit: Kit) -> void:
 		kit.box(Vector3(0.08, 0.257, -0.055) + turn * Vector3(0.108, 0, 0), Vector3(0.035, 0.04, 0.035), STEEL, turn, 0.0)
 	for x: float in [-0.17, 0.2]:
 		kit.box(Vector3(x, 0.15, 0.0), Vector3(0.03, 0.28, 0.4), YELLOW, Basis.IDENTITY, 0.0)
+
+
+## A box in brown paper, tied with cord and closed with a dab of red wax.
+static func _draw_parcel(kit: Kit) -> void:
+	var paper := Color("8A5E38")
+	var cord := Color("EADDC0")
+	kit.box(Vector3(0, 0.11, 0), Vector3(0.38, 0.22, 0.26), paper, Basis.IDENTITY, 0.012)
+	for way: float in [-1.0, 1.0]:
+		# The folded ends.
+		kit.box(Vector3(way * 0.191, 0.11, 0), Vector3(0.004, 0.13, 0.15), paper.darkened(0.12), Basis(Vector3.RIGHT, PI * 0.25), 0.0)
+	kit.box(Vector3(0.04, 0.11, 0), Vector3(0.012, 0.23, 0.27), cord, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.11, 0.02), Vector3(0.39, 0.23, 0.012), cord, Basis.IDENTITY, 0.0)
+	kit.tube(Vector3(0.04, 0.224, 0.02), Vector3(0.04, 0.234, 0.02), 0.026, Color("A8322A"), 12)
+	kit.box(Vector3(-0.1, 0.222, -0.06), Vector3(0.11, 0.004, 0.07), Color("F0E6CC"), Basis(Vector3.UP, 0.15), 0.0)

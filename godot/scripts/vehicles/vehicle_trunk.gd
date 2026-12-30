@@ -20,6 +20,7 @@ const ITEMS := {
 	"steel": {"label": "Refined Steel", "stack": 6},
 	"ingot": {"label": "Trade Ingot", "stack": 4},
 	"marine_part": {"label": "Marine Parts", "stack": 4},
+	"parcel": {"label": "Sealed Parcel", "stack": 1},
 	"ammo": {"label": "Ammo", "stack": 0},
 	"weapon": {"label": "Weapon", "stack": 1},
 }

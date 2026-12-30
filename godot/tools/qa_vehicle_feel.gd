@@ -32,6 +32,7 @@ func _ready() -> void:
 	for kind: String in ["muscle_car", "dune_buggy", "pickup_truck"]:
 		await _bends(kind)
 	await _drifts()
+	await _dead_zone()
 	await _reach("dirt_bike", 15.0)
 	ok("the dirt bike keeps its own handling", car.body.by_hand)
 	NewFeel.cars = false
@@ -69,6 +70,21 @@ func _steps(many: int) -> void:
 ## How far the tail is out, in degrees.
 func _tail() -> float:
 	return rad_to_deg(atan2(car.slip, maxf(car.speed, 0.1)))
+
+
+## A stick resting inside the dead zone the player chose doesn't steer.
+func _dead_zone() -> void:
+	var view := preload("res://scripts/vehicles/vehicle_camera.gd")
+	ok("inside the dead zone the stick does nothing", view.shaped(0.25, 0.3, 1.0) == 0.0 and view.shaped(0.31, 0.3, 1.0) < 0.05)
+	var seat: Node = view.new()
+	Input.action_press("move_right", 0.25)
+	var pedals: Array = seat.read_pedals()
+	ok("nor does it get through as if it were a key", pedals[2] == 0.0, pedals[2])
+	Input.action_press("move_right", 1.0)
+	pedals = seat.read_pedals()
+	ok("a key still steers", pedals[2] == 1.0, pedals[2])
+	Input.action_release("move_right")
+	seat.free()
 
 
 func _bends(kind: String) -> void:

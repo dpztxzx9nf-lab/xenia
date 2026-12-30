@@ -198,6 +198,8 @@ func read_pedals() -> Array:
 	if NewFeel.cars and absf(pushed) > 0.0:
 		_pedals[2] = pushed
 		_pedals[5] = true
+	elif NewFeel.cars and absf(_pedals[2]) < 1.0:
+		_pedals[2] = 0.0  # A key is all or nothing, so this is the stick resting inside its dead zone.
 	_pedals[3] = Input.is_action_pressed("jump")
 	_pedals[4] = boost
 	return _pedals

@@ -20,6 +20,7 @@ const FILES := {
 	"view_punch.gd": preload("res://scripts/view_punch.gd"),
 	"weapon_sights.gd": preload("res://scripts/weapon_sights.gd"),
 	"mockup_human.gd": preload("res://scripts/mockup_human.gd"),
+	"stealth_stance.gd": preload("res://scripts/stealth/stealth_stance.gd"),
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 }
@@ -32,7 +33,7 @@ const GROUPS := {
 		["Tactical sprint speed", "player.gd", "TAC_SPRINT_SPEED", 5.0, 16.0, 0.1, "m/s"],
 		["Tactical sprint lasts", "player.gd", "TAC_SPRINT_TIME", 1.0, 10.0, 0.1, "s"],
 		["Crouch speed", "player.gd", "CROUCH_SPEED", 0.6, 4.0, 0.1, "m/s"],
-		["Crawling speed", "player.gd", "CRAWL_SPEED", 0.4, 3.0, 0.05, "m/s"],
+		["Crawling speed", "stealth_stance.gd", "PRONE_SPEED", 0.4, 3.0, 0.05, "m/s"],
 		["Speeding up", "player.gd", "ACCEL", 6.0, 120.0, 1.0, "m/s²"],
 		["Stopping", "player.gd", "DECEL", 6.0, 120.0, 1.0, "m/s²"],
 		["Turning around", "player.gd", "TURN_ACCEL", 6.0, 140.0, 1.0, "m/s²"],

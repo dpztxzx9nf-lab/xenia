@@ -5,13 +5,12 @@ signal confirmed(base: int, tag: String, colour: int)
 signal released(base: int)
 signal homed(base: int)
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
 
-const AMBER := UiKit.AMBER
-const INK := UiKit.INK
-const DIM := UiKit.MUTED
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
+
 const LONGEST := 5
 const SHORTEST := 2
 const DEFAULT_TAG := "CLAN"
@@ -55,7 +54,7 @@ func _ready() -> void:
 	layer = 12
 	visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.55)
+	dim.color = Color(0.03, 0.024, 0.047, 0.35)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	_panel = PanelContainer.new()
@@ -65,49 +64,52 @@ func _ready() -> void:
 	_panel.offset_top = -140
 	_panel.offset_bottom = 140
 	_panel.pivot_offset = Vector2(270, 140)
-	_panel.add_theme_stylebox_override("panel", UiKit.plate())
 	add_child(_panel)
+	Sheet.frost(_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	_panel.add_child(column)
-	_title = _label(column, 26, AMBER)
-	_note = _label(column, 15, DIM)
+	_title = _label(column, 26, Glass.INK)
+	_note = _label(column, 15, Glass.SOFT)
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var naming := _row(column)
-	_label(naming, 18, INK).text = "Clan tag"
+	_label(naming, 16, Glass.INK).text = "Clan tag"
 	_tag = LineEdit.new()
 	_tag.max_length = LONGEST
 	_tag.custom_minimum_size = Vector2(130, 0)
+	_tag.add_theme_font_override("font", Glass.font(600))
+	for state: String in ["normal", "focus"]:
+		_tag.add_theme_stylebox_override(state, Glass.pane(Glass.CELL_ON if state == "focus" else Glass.CELL, 14, Vector2(14, 6)))
 	_tag.text_submitted.connect(func(_words: String) -> void: confirm())
 	naming.add_child(_tag)
-	_button(naming, "Next Name", func() -> void: _tag.text = READY_MADE[(READY_MADE.find(_tag.text) + 1) % READY_MADE.size()])
+	_button(naming, "Another name", func() -> void: _tag.text = READY_MADE[(READY_MADE.find(_tag.text) + 1) % READY_MADE.size()])
 	var painting := _row(column)
-	_label(painting, 18, INK).text = "Colours"
+	_label(painting, 16, Glass.INK).text = "Colors"
 	for i in Look.TINTS.size():
 		var swatch := _button(painting, "", choose.bind(i))
 		swatch.custom_minimum_size = Vector2(44, 34)
 		_swatches.append(swatch)
 	var ending := _row(column)
 	_go = _button(ending, "", confirm)
+	Sheet.main(_go)
 	_leave = _button(ending, "", _let_go)
 	_home = _button(ending, "", _make_home)
 	_button(ending, "Close", close)
-	_label(column, 13, DIM).text = "Esc closes the terminal"
 
 
 func open_for(which: int, title: String, tag: String, tint: int, claimed: bool) -> void:
 	base = which
-	_title.text = title.to_upper()
+	_title.text = title
 	_note.text = "Your clan holds this base. Throw the breaker beside this terminal for full power." if claimed \
 			else "Nobody holds this base. Claim it to raise your banner, unlock the breaker and wake up here."
 	_tag.text = tag if tag != "" else DEFAULT_TAG
-	_go.text = "Save" if claimed else "Claim Base"
+	_go.text = "Save" if claimed else "Claim base"
 	_leave.visible = claimed
-	_leave.text = "Give Up Base"
+	_leave.text = "Give up base"
 	var main: bool = claimed and main_home.is_valid() and main_home.call(which)
 	_home.visible = claimed and main_home.is_valid()
 	_home.disabled = main
-	_home.text = "Main Home" if main else "Make Main Home"
+	_home.text = "Main home" if main else "Make main home"
 	_sure = false
 	choose(tint)
 	_was_mouse = Input.mouse_mode
@@ -148,9 +150,9 @@ func choose(tint: int) -> void:
 		for state: String in ["normal", "hover", "pressed", "focus"]:
 			var skin := StyleBoxFlat.new()
 			skin.bg_color = Look.TINTS[i]
-			skin.set_corner_radius_all(6)
+			skin.set_corner_radius_all(12)
 			skin.set_border_width_all(3 if i == colour or state == "focus" else 0)
-			skin.border_color = INK if i == colour else AMBER
+			skin.border_color = Glass.INK if i == colour else Glass.SOFT
 			_swatches[i].add_theme_stylebox_override(state, skin)
 
 
@@ -172,7 +174,7 @@ func _make_home() -> void:
 func _let_go() -> void:
 	if not _sure:
 		_sure = true
-		_leave.text = "Sure? Press Again"
+		_leave.text = "Sure? Press again"
 		return
 	close()
 	released.emit(base)
@@ -198,16 +200,12 @@ static func _row(into: Control) -> HBoxContainer:
 
 
 static func _label(into: Control, size: int, tint: Color) -> Label:
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", tint)
+	var label := Sheet.words("", size, tint, 700 if size > 20 else 500)
 	into.add_child(label)
 	return label
 
 
 static func _button(into: Control, words: String, call: Callable) -> Button:
-	var button := Button.new()
-	button.text = words
-	button.pressed.connect(call)
+	var button := Sheet.button(words, call)
 	into.add_child(button)
 	return button

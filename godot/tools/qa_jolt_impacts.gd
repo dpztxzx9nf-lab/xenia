@@ -315,7 +315,7 @@ func _find(kind: String) -> Node:
 ## Everything the world can say at the top of the screen, at the same time.
 func say_all() -> void:
 	p._run_view.announce("SUPPLY RUN", "A crate is down at Copperline Quarry (SALVAGE CACHE). Bring it home.", Color("FF6A1E"))
-	p.public_events._announce("POI POWER GRID SURGE", "Hold Timber Lodge for 90 seconds")
+	p.public_events._announce("POWER SURGE", "Hold Timber Lodge for 90 seconds")
 	p.zone.atmosphere.time_of_day = 23.0
 	_find("SupplyDrops")._announce("SUPPLY DROP INBOUND", "Red Mesa Airfield")
 	p._drop_view._big.text = "AIRDROP"

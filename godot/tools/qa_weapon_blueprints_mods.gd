@@ -221,7 +221,7 @@ func _check_bench() -> void:
 	ui._refresh()
 	ui._buttons[Registry.COIL].pressed.emit()
 	ok("Cash and Scrap together buy it", m.knows(Registry.COIL) and p.trading.cash == craft[0] and p.trading.scrap == craft[1], [p.trading.cash, p.trading.scrap])
-	ok("then it can be built", "BUILD" in ui._buttons[Registry.COIL].text and not ui._buttons[Registry.COIL].disabled, ui._buttons[Registry.COIL].text)
+	ok("then it can be built", "Build" in ui._buttons[Registry.COIL].text and not ui._buttons[Registry.COIL].disabled, ui._buttons[Registry.COIL].text)
 	ui._buttons[Registry.COIL].pressed.emit()
 	ok("which costs both again and bolts it on", m.is_fitted("crowbar", Registry.COIL) and p.trading.cash == 0 and p.trading.scrap == 0, [p.trading.cash, p.trading.scrap])
 	ui.press(Registry.COIL)

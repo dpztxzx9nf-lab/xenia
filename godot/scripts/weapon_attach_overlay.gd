@@ -7,18 +7,18 @@ signal mods_wanted
 ## Someone wants the full Gunsmith studio. Only the bench at the Gun Range listens.
 signal studio_wanted
 
-const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
-const INK := UiKit.INK
-const GOLD := UiKit.AMBER
-const MUTED := UiKit.MUTED
-const PLATE := Color(UiKit.PLATE, 0.94)
+const Glass := preload("res://scripts/hud/glass.gd")
+const Sheet := preload("res://scripts/hud/sheet.gd")
+
+const WIDE := 510.0
+const FROM_LEFT := 72.0  # It stands to the side, so that the gun in hand shows what each part does to it.
 const FIELD: Array[Dictionary] = [
-	{"id": "muzzle", "label": "MUZZLE", "want": ["flash_hider", "suppressor", "compensator"]},
-	{"id": "optic", "label": "OPTIC", "want": ["iron", "factory", "red_dot", "reflex", "holo2", "holo"]},
-	{"id": "magazine", "label": "MAGAZINE", "want": ["standard", "extended"]},
-	{"id": "underbarrel", "label": "GRIP", "want": ["bare", "angled", "vertical"]},
+	{"id": "muzzle", "label": "Muzzle", "want": ["flash_hider", "suppressor", "compensator"]},
+	{"id": "optic", "label": "Sight", "want": ["iron", "factory", "red_dot", "reflex", "holo2", "holo"]},
+	{"id": "magazine", "label": "Magazine", "want": ["standard", "extended"]},
+	{"id": "underbarrel", "label": "Grip", "want": ["bare", "angled", "vertical"]},
 ]
 
 var player: Node
@@ -91,50 +91,41 @@ func _process(_delta: float) -> void:
 
 func _build() -> void:
 	var dim := ColorRect.new()
-	dim.color = Color(UiKit.NIGHT, 0.55)
+	dim.color = Color(0.03, 0.024, 0.047, 0.12)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(dim)
 	_panel = PanelContainer.new()
-	_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_panel.offset_left = -340
-	_panel.offset_right = 340
-	_panel.offset_top = -250
-	_panel.offset_bottom = 250
-	var skin := StyleBoxFlat.new()
-	skin.bg_color = PLATE
-	skin.border_color = GOLD
-	skin.set_border_width_all(2)
-	skin.set_content_margin_all(18)
-	_panel.add_theme_stylebox_override("panel", skin)
+	_panel.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_panel.offset_left = FROM_LEFT
+	_panel.offset_right = FROM_LEFT + WIDE
+	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(_panel)
+	Sheet.frost(_panel)
+	_panel.resized.connect(func() -> void: _panel.pivot_offset = Vector2(0.0, _panel.size.y * 0.5))
 	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 10)
+	stack.add_theme_constant_override("separation", 16)
 	_panel.add_child(stack)
-	_title = _label("WEAPON BENCH", 26, GOLD)
-	stack.add_child(_title)
-	_stats = _label("", 15, MUTED)
+	var top := HBoxContainer.new()
+	stack.add_child(top)
+	_title = Sheet.words("", 26, Glass.INK, 700)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_title)
+	_close = Sheet.button("Close", close)
+	_close.custom_minimum_size.y = 38.0
+	top.add_child(_close)
+	_stats = Sheet.words("", 15, Glass.SOFT, 500)
 	_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(_stats)
 	_rows = VBoxContainer.new()
-	_rows.add_theme_constant_override("separation", 8)
+	_rows.add_theme_constant_override("separation", 14)
 	stack.add_child(_rows)
-	_mods = Button.new()
-	_mods.text = "BLUEPRINT MODS"
-	_mods.custom_minimum_size.y = 36
-	_mods.pressed.connect(func() -> void: mods_wanted.emit())
+	_mods = Sheet.button("Blueprint mods", func() -> void: mods_wanted.emit())
 	stack.add_child(_mods)
-	_studio = Button.new()
+	_studio = Sheet.button("Gunsmith studio", func() -> void: studio_wanted.emit())
 	_studio.name = "OpenStudio"
-	_studio.text = "GUNSMITH STUDIO  ·  INSPECT AND SKINS"
-	_studio.custom_minimum_size.y = 44
-	_studio.pressed.connect(func() -> void: studio_wanted.emit())
+	Sheet.main(_studio)
 	stack.add_child(_studio)
-	_close = Button.new()
-	_close.text = "CLOSE"
-	_close.custom_minimum_size.y = 36
-	_close.pressed.connect(close)
-	stack.add_child(_close)
 
 
 func _refresh() -> void:
@@ -142,26 +133,32 @@ func _refresh() -> void:
 		return
 	_panel.scale = Vector2.ONE * HUD_PREFS.hud_scale()
 	var gun: Dictionary = Weapons.spec(kind)
-	_title.text = "%s  ·  WEAPON BENCH" % String(gun.get("label", kind)).to_upper()
+	_title.text = String(gun.get("label", kind))
 	_stats.text = _stat_line()
 	_mods.visible = not mods_wanted.get_connections().is_empty()
 	_studio.visible = not studio_wanted.get_connections().is_empty()
+	var held := get_viewport().gui_get_focus_owner()
+	var spot := String(held.get_meta(&"spot", "")) if held and _rows.is_ancestor_of(held) else ""
 	for child in _rows.get_children():
+		_rows.remove_child(child)
 		child.queue_free()
 	for field: Dictionary in FIELD:
 		var category := String(field["id"])
 		if category not in WeaponBuild.slots(kind):
 			continue
 		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 4)
+		row.add_theme_constant_override("separation", 6)
 		# A blueprint mod covers what is fitted under it.
 		var over := WeaponBuild.Mods.holding(kind, category)
-		row.add_child(_label(String(field["label"]) + ("" if over == "" else "  ·  UNDER THE %s" % WeaponBuild.Mods.SPECS[over]["short"]), 14, GOLD))
-		var picks := HBoxContainer.new()
-		picks.add_theme_constant_override("separation", 6)
+		row.add_child(Sheet.words(String(field["label"]) + ("" if over == "" else "  ·  under the %s" % String(WeaponBuild.Mods.SPECS[over]["short"]).to_lower()), 14, Glass.SOFT))
+		var picks := HFlowContainer.new()
+		picks.add_theme_constant_override("h_separation", 6)
+		picks.add_theme_constant_override("v_separation", 6)
 		var chosen := WeaponBuild.part_id(kind, category)
 		var shown := 0
-		var wants: Array = _optic_wants(kind) if category == "optic" else field["want"]
+		var wants: Array = _optic_wants(kind) if category == "optic" else (field["want"] as Array).duplicate()
+		if chosen not in wants:  # From the Gunsmith, which has more of them.
+			wants.insert(maxi(wants.size() - 1, 0), chosen)
 		for want: String in wants:
 			var part := _part_named(kind, category, want)
 			if part.is_empty():
@@ -172,15 +169,16 @@ func _refresh() -> void:
 			continue
 		row.add_child(picks)
 		_rows.add_child(row)
+		for chip: Button in picks.get_children():
+			if spot != "" and chip.get_meta(&"spot") == spot:
+				chip.grab_focus()
 
 
 func _chip(category: String, part: String, words: String, on: bool) -> Button:
-	var button := Button.new()
-	button.text = words
-	button.custom_minimum_size = Vector2(140, 34)
-	button.toggle_mode = true
-	button.button_pressed = on
-	button.pressed.connect(func() -> void: _pick(category, part))
+	var button := Sheet.button(words, func() -> void: _pick(category, part))
+	button.custom_minimum_size = Vector2(104.0, 40.0)
+	button.set_meta(&"spot", category + part)
+	Sheet.dress(button, on)
 	return button
 
 
@@ -204,24 +202,26 @@ func _chip_label(category: String, part: Dictionary) -> String:
 	if category == "optic":
 		match String(part["id"]):
 			"iron", "factory":
-				return "IRON SIGHTS"
-			"red_dot", "reflex":
-				return "RED-DOT SIGHT"
-			"holo2", "holo":
-				return "2X TACTICAL HOLO"
+				return "Iron sights"
+			"red_dot":
+				return "Red dot"
+			"holo":
+				return "Holo"
+			"holo2":
+				return "2× holo"
 	if category == "muzzle" and String(part["id"]) == "flash_hider":
-		return "STANDARD"
+		return "Standard"
 	if category == "magazine" and String(part["id"]) == "extended":
-		return "EXTENDED MAG"
+		return "Extended"
 	if category == "underbarrel":
 		match String(part["id"]):
 			"bare":
-				return "NO GRIP"
+				return "None"
 			"angled":
-				return "ANGLED GRIP"
+				return "Angled"
 			"vertical":
-				return "VERTICAL GRIP"
-	return String(part["label"])
+				return "Vertical"
+	return "Standard" if String(part["id"]) == "standard" else Glass.calm(part["label"])
 
 
 func _part_named(kind_id: String, category: String, want: String) -> Dictionary:
@@ -231,24 +231,17 @@ func _part_named(kind_id: String, category: String, want: String) -> Dictionary:
 	return {}
 
 
+## What it holds, and what the parts on it change. Nothing is said of what they leave alone.
 func _stat_line() -> String:
-	var mag := WeaponBuild.mag_size(kind, int(Weapons.spec(kind).get("mag", 0)))
-	var bits: PackedStringArray = [
-		"Mag %d" % mag,
-		"Reload x%.2f" % WeaponBuild.reload_scale(kind),
-		"Recoil x%.2f" % WeaponBuild.recoil_scale(kind),
-		"Spread x%.2f" % WeaponBuild.spread_scale(kind),
-		"Attract x%.2f" % WeaponBuild.stimuli_scale(kind),
-	]
+	var bits: PackedStringArray = ["%d rounds" % WeaponBuild.mag_size(kind, int(Weapons.spec(kind).get("mag", 0)))]
 	var sight: Dictionary = WeaponSights.gun(kind)
 	if not sight.is_empty():
-		bits.append("ADS x%.2f" % float(sight.get("zoom", 1.0)))
-	return "   ".join(bits)
-
-
-func _label(words: String, size: int, tint: Color) -> Label:
-	var label := Label.new()
-	label.text = words
-	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", tint)
-	return label
+		bits.append("%s× zoom" % String.num(float(sight.get("zoom", 1.0)), 2))
+	for row: Array in [
+		["Recoil", WeaponBuild.recoil_scale(kind)], ["Spread", WeaponBuild.spread_scale(kind)],
+		["Reload time", WeaponBuild.reload_scale(kind)], ["Noise", WeaponBuild.stimuli_scale(kind)],
+	]:
+		var change := roundi((float(row[1]) - 1.0) * 100.0)
+		if change != 0:
+			bits.append("%s %s%d%%" % [row[0], "+" if change > 0 else "−", absi(change)])
+	return "   ·   ".join(bits)

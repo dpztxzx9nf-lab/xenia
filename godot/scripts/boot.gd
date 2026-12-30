@@ -70,6 +70,8 @@ func _ready() -> void:
 			return
 		if arg == "--anim-lab" and OS.is_debug_build():
 			call_deferred("_start_anim_lab")  # Developers only: the animation Measure Court.
+		if arg == "--gym" and OS.is_debug_build():
+			call_deferred("_start_gym")
 	preload("res://scripts/hud/ui_kit.gd").dress_everything()
 	var layer := CanvasLayer.new()
 	layer.layer = 20
@@ -118,6 +120,10 @@ func _start_dedicated() -> void:
 
 func _start_anim_lab() -> void:
 	get_tree().change_scene_to_file("res://scenes/anim_lab.tscn")
+
+
+func _start_gym() -> void:
+	get_tree().change_scene_to_file("res://scenes/motion_gym.tscn")
 
 
 func gameplay_mouse_mode() -> Input.MouseMode:

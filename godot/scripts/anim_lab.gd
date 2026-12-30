@@ -1,6 +1,7 @@
 extends Node3D
 ## The Measure Court: a developer scene that plays the real player and zombie bodies over a
-## calibrated floor and measures what their feet, hips and hands do. Not on any menu.
+## calibrated floor and measures what their feet, hips and hands do. The motion gym has a button for
+## it, and Escape goes there.
 ##   godot --path godot -- --anim-lab
 
 const Human := preload("res://scripts/mockup_human.gd")
@@ -866,6 +867,8 @@ func _press(event: InputEventKey) -> void:
 			use_view(number + 1)
 		return
 	match event.keycode:
+		KEY_ESCAPE:
+			get_tree().change_scene_to_file("res://scenes/motion_gym.tscn")
 		KEY_SPACE, KEY_INSERT:
 			toggle_pause()
 		KEY_BRACKETLEFT:

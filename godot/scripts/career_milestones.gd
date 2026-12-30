@@ -31,6 +31,8 @@ const TITLES: Array[Dictionary] = [
 	{"id": "legend", "label": "Legend", "need": "legend", "count": 1},
 ]
 
+## In the motion gym: what is done there counts for nothing.
+var practice := false
 var account := LOCAL_ACCOUNT
 var zombie_kills := 0
 var headshot_kills := 0
@@ -151,6 +153,8 @@ func ensure_overlay() -> CanvasLayer:
 
 
 func note_kill(weapon: String, headshot: bool) -> void:
+	if practice:
+		return
 	zombie_kills += 1
 	if headshot:
 		headshot_kills += 1
@@ -202,7 +206,7 @@ func note_night(delta: float) -> void:
 
 
 func note_distance(kind: String, meters: float) -> void:
-	if meters <= 0.0:
+	if meters <= 0.0 or practice:
 		return
 	match kind:
 		"drive":

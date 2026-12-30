@@ -1,5 +1,6 @@
 extends Node
 
+const WEEK_NOTE_Y := 622.0
 const MENU_FEEDBACK := preload("res://scripts/menu_feedback.gd")
 
 const ZombieProgress := preload("res://scripts/zombie_progress.gd")
@@ -48,6 +49,7 @@ var _skin_buttons: Dictionary = {}
 var _trim_buttons: Dictionary = {}
 var _skins_btn: Button
 var _nav_stack: VBoxContainer
+var _gym_btn: Button
 var _customize_return: Control
 var _skin_title: Label
 var _skin_note: Label
@@ -135,8 +137,9 @@ func _ready() -> void:
 			_signin_skip = true
 	_build_world()
 	_build_ui()
-	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(_root, Vector2(64, 622))
+	preload("res://scripts/world_gen/weekly_modifiers.gd").show_join_badge(_root, Vector2(64, WEEK_NOTE_Y))
 	_root.move_child(_root.get_node(^"WeeklyJoinBadge"), _settings_menu.get_index())  # Under the settings, not over them.
+	_place_week_note()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -503,6 +506,8 @@ func _build_ui() -> void:
 	var nav: Array[Button] = [_play_btn, gunsmith, career, _skins_btn]
 	for card in nav:
 		stack.add_child(card)
+	_gym_btn = _nav_card("MOTION GYM", "Tune how moving and shooting feel", "runner", false, _open_gym)
+	stack.add_child(_gym_btn)
 	var last_row := HBoxContainer.new()
 	last_row.add_theme_constant_override("separation", 10)
 	stack.add_child(last_row)
@@ -525,6 +530,11 @@ func _build_ui() -> void:
 	quit.focus_neighbor_top = quit.get_path_to(_skins_btn)
 	quit.focus_neighbor_right = quit.get_path_to(_preview_hit)
 	_preview_hit.focus_neighbor_left = _preview_hit.get_path_to(_play_btn)
+	_gym_btn.focus_neighbor_right = _gym_btn.get_path_to(_preview_hit)
+	_gym_btn.focus_neighbor_top = _gym_btn.get_path_to(_skins_btn)
+	_gym_btn.focus_neighbor_bottom = _gym_btn.get_path_to(_settings_btn)
+	Account.changed.connect(_show_gym.bind(quit))
+	_show_gym(quit)
 
 	var invite_col := VBoxContainer.new()
 	invite_col.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
@@ -741,6 +751,7 @@ func _nav_icon(kind: String, color: Color) -> Texture2D:
 		"picture": '<rect x="4" y="6" width="24" height="20" rx="3"/><circle cx="11" cy="13" r="2.4"/><path d="M5 23l7-6 5 4 5-6 6 7"/>',
 		"wrench": '<path d="M20 5a7 7 0 0 0-6.500 9.500L5 23l4 4 8.500-8.500A7 7 0 0 0 27 12l-4 3-4-1-1-4z"/>',
 		"person": '<circle cx="16" cy="10" r="5"/><path d="M6 27c0-6 4-9 10-9s10 3 10 9z"/>',
+		"runner": '<circle cx="19" cy="6" r="3"/><path d="M9 14l5-4 6 2 1 5 5 1M17 12l-3 7 5 4-1 7M14 19l-3 5H5"/>',
 		"exit": '<path d="M15 5H6v22h9M12 16h16M22 10l6 6-6 6"/>'
 	}
 	var shape: String = paths.get(kind, "")
@@ -1325,6 +1336,28 @@ func _on_play() -> void:
 			return
 	Net.entered.connect(_on_entered)
 	Net.enter_shared()
+
+
+## Only the owner has the way into the motion gym, and signing in may take a moment.
+func _show_gym(quit: Button) -> void:
+	_gym_btn.visible = DevMode.can_show()
+	var over: Button = _gym_btn if _gym_btn.visible else _skins_btn
+	_skins_btn.focus_neighbor_bottom = _skins_btn.get_path_to(_gym_btn if _gym_btn.visible else _settings_btn)
+	for under: Button in [_settings_btn, quit]:
+		under.focus_neighbor_top = under.get_path_to(over)
+	_place_week_note()
+
+
+## Below the menu, which is one card longer with the gym in it.
+func _place_week_note() -> void:
+	var note := _root.get_node_or_null(^"WeeklyJoinBadge") as Control
+	if note:
+		note.position.y = WEEK_NOTE_Y + (_gym_btn.get_combined_minimum_size().y + 10.0 if _gym_btn.visible else 0.0)
+
+
+func _open_gym() -> void:
+	if not _online_busy:
+		get_tree().change_scene_to_file("res://scenes/motion_gym.tscn")
 
 
 func _open_gunsmith() -> void:

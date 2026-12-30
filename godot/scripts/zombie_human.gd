@@ -9,7 +9,10 @@ signal stomped
 ## The fists of a ground slam landed.
 signal slammed
 
-enum Look { SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER }
+enum Look {
+	SHAMBLER, RUNNER, BRUTE, BOSS, WOMAN, OFFICE, JOGGER,
+	PENSIONER, MECHANIC, STUDENT, HUNTER, MOTHER, CLERK, CAMPER, DRIFTER,
+}
 ## How a body moves and fights. Several people share one gait, in the order of Zombie.Kind.
 enum Gait { SHAMBLER, RUNNER, BRUTE, BOSS }
 
@@ -31,6 +34,14 @@ const BODIES := {
 	Look.WOMAN: preload("res://mockup_assets/zombies/v1/woman.scn"),
 	Look.OFFICE: preload("res://mockup_assets/zombies/v1/office.scn"),
 	Look.JOGGER: preload("res://mockup_assets/zombies/v1/jogger.scn"),
+	Look.PENSIONER: preload("res://mockup_assets/zombies/v1/pensioner.scn"),
+	Look.MECHANIC: preload("res://mockup_assets/zombies/v1/mechanic.scn"),
+	Look.STUDENT: preload("res://mockup_assets/zombies/v1/student.scn"),
+	Look.HUNTER: preload("res://mockup_assets/zombies/v1/hunter.scn"),
+	Look.MOTHER: preload("res://mockup_assets/zombies/v1/mother.scn"),
+	Look.CLERK: preload("res://mockup_assets/zombies/v1/clerk.scn"),
+	Look.CAMPER: preload("res://mockup_assets/zombies/v1/camper.scn"),
+	Look.DRIFTER: preload("res://mockup_assets/zombies/v1/drifter.scn"),
 }
 const MAPS := {
 	Look.SHAMBLER: [preload("res://mockup_assets/zombies/v1/shambler_paint.webp"), preload("res://mockup_assets/zombies/v1/shambler_relief.webp")],
@@ -40,6 +51,14 @@ const MAPS := {
 	Look.WOMAN: [preload("res://mockup_assets/zombies/v1/woman_paint.webp"), preload("res://mockup_assets/zombies/v1/woman_relief.webp")],
 	Look.OFFICE: [preload("res://mockup_assets/zombies/v1/office_paint.webp"), preload("res://mockup_assets/zombies/v1/office_relief.webp")],
 	Look.JOGGER: [preload("res://mockup_assets/zombies/v1/jogger_paint.webp"), preload("res://mockup_assets/zombies/v1/jogger_relief.webp")],
+	Look.PENSIONER: [preload("res://mockup_assets/zombies/v1/pensioner_paint.webp"), preload("res://mockup_assets/zombies/v1/pensioner_relief.webp")],
+	Look.MECHANIC: [preload("res://mockup_assets/zombies/v1/mechanic_paint.webp"), preload("res://mockup_assets/zombies/v1/mechanic_relief.webp")],
+	Look.STUDENT: [preload("res://mockup_assets/zombies/v1/student_paint.webp"), preload("res://mockup_assets/zombies/v1/student_relief.webp")],
+	Look.HUNTER: [preload("res://mockup_assets/zombies/v1/hunter_paint.webp"), preload("res://mockup_assets/zombies/v1/hunter_relief.webp")],
+	Look.MOTHER: [preload("res://mockup_assets/zombies/v1/mother_paint.webp"), preload("res://mockup_assets/zombies/v1/mother_relief.webp")],
+	Look.CLERK: [preload("res://mockup_assets/zombies/v1/clerk_paint.webp"), preload("res://mockup_assets/zombies/v1/clerk_relief.webp")],
+	Look.CAMPER: [preload("res://mockup_assets/zombies/v1/camper_paint.webp"), preload("res://mockup_assets/zombies/v1/camper_relief.webp")],
+	Look.DRIFTER: [preload("res://mockup_assets/zombies/v1/drifter_paint.webp"), preload("res://mockup_assets/zombies/v1/drifter_relief.webp")],
 }
 # Small shifts in color, so two zombies in the same clothes differ. Each multiplies the
 # painted color: jackets, trousers, shirts, skin and hair are drawn from these apart.

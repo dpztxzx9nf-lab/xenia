@@ -11,7 +11,11 @@ const HUMAN := preload("res://scripts/zombie_human.gd")
 const GEAR := preload("res://scripts/zombie_gear.gd")
 const LIMBS := preload("res://scripts/zombie_limbs.gd")
 const HITS := preload("res://scripts/combat_vfx_pool.gd")
-const RUNNERS := [HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN]
+const RUNNERS := [
+	HUMAN.Look.OFFICE, HUMAN.Look.JOGGER, HUMAN.Look.RUNNER, HUMAN.Look.WOMAN,
+	HUMAN.Look.STUDENT, HUMAN.Look.HUNTER, HUMAN.Look.CAMPER, HUMAN.Look.DRIFTER,
+]
+const ABREAST := 0.9  # Metres apart, so that every one of them is in the picture.
 const BELOW := 400.0
 
 const LAMP_REACH := 1000.0
@@ -41,7 +45,7 @@ func _ready() -> void:
 		var body := Node3D.new()
 		body.set_script(HUMAN)
 		add_child(body)
-		body.global_position = under + Vector3(look * 1.5 - (HUMAN.Look.size() - 1) * 0.75, 0, 0)
+		body.global_position = under + Vector3((look - (HUMAN.Look.size() - 1) * 0.5) * ABREAST, 0, 0)
 		body.setup(look, look, true)
 		if look == 0:
 			body.lose_head()
@@ -65,7 +69,7 @@ func _ready() -> void:
 		var body := Node3D.new()
 		body.set_script(HUMAN)
 		add_child(body)
-		body.global_position = under + Vector3((look - 3) * 1.5, -2.2, 0)
+		body.global_position = under + Vector3((RUNNERS.find(look) - (RUNNERS.size() - 1) * 0.5) * ABREAST, -2.2, 0)
 		body.setup(look, look, true)
 		GEAR.strap_pack(body._dst, look, true)
 	if lamp_on:

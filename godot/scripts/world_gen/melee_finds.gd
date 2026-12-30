@@ -75,7 +75,9 @@ func _physics_process(delta: float) -> void:
 				find["pickup"] = null
 				find["laid"] = false
 				find["taken"] = true
-				get_parent().stock.open(find, _loot.to_global(find["spot"]), [], "Loot", -INF, false)
+				get_parent().stock.open(find, _loot.to_global(find["spot"]), [], "Loot", -INF, false, Callable() if find.get("had", true) else _player.drop_weapon.bind(find["weapon"]))
+			else:
+				find["had"] = find["weapon"] in _player.owned_weapons
 			continue
 		var at: Vector3 = find["spot"]
 		if find["taken"] or here.distance_to(at) > LAID_WITHIN or not _zone.is_solid(at.x, at.z):

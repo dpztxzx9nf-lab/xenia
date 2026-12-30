@@ -61,6 +61,7 @@ class Supply extends Node3D:
 
 var supplies: Array[Supply] = []
 var stock: Node
+var give_back: Callable  # Takes one of an item out of the pack again.
 
 var _zone: Node3D
 var _player: Node3D
@@ -153,7 +154,7 @@ func collect(supply: Supply, taken := 1) -> void:
 		return
 	supply.go()
 	if stock:
-		stock.open(supply, supply.global_position, [], "Loot", -INF, false)
+		stock.open(supply, supply.global_position, [], "Loot", -INF, false, give_back.bind(supply.item))
 
 
 ## Each is set down once the floor meant for it is there: the first time anyone is near.

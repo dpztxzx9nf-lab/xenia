@@ -31,6 +31,7 @@ var rules := Rules.new()
 var _told: Dictionary[int, bool] = {}  # What is empty in the shared world.
 var _by_key: Dictionary[int, Variant] = {}
 var _held: Dictionary[int, float] = {}
+var _undo: Dictionary[int, Callable] = {}
 var _also: Array = []
 var _also_at := -1
 var _all: Array = []
@@ -71,7 +72,8 @@ func also(row: Array) -> void:
 
 ## The player has opened it, and its lid is up already. `rows` is what a full one would hold, as
 ## loot_spill.gd has it. Returns what came out here; in a shared world that takes a moment longer.
-func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -INF, change := true) -> Array[Node3D]:
+## What they have in hand by now goes back with `undo`, if somebody else was first.
+func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -INF, change := true, undo := Callable()) -> Array[Node3D]:
 	var key := key_of(thing)
 	var full := rows.duplicate()
 	if _also_at == Engine.get_process_frames():
@@ -80,6 +82,7 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 	if change and is_instance_valid(world.get("trading")):
 		full.append_array(world.trading.loose_change())
 	_held[key] = _now()
+	_undo[key] = undo
 	if _is_mine():
 		return _open_here(key, full, from, why, water)
 	var words := {"do": "open", "key": key, "rows": full, "from": WorldNet.pack_vec3(zone.to_local(from))}
@@ -93,7 +96,7 @@ func _open_here(key: int, rows: Array, from: Vector3, why: String, water: float)
 	# The player stands wherever the key reached from, so how far that is does not matter here.
 	var out: Variant = rules.open(key, rows, Rules.spot_of(key))
 	if out == null:
-		_too_late()
+		_too_late(key)
 	elif _runs_world():
 		var high := zone.to_local(Vector3.UP * water).y if water > -INF else -INF
 		world.supply_drops.rules.loot.spill(out, zone.to_local(from), zone.to_local(player.global_position), Spill.NEAR, high)
@@ -102,7 +105,11 @@ func _open_here(key: int, rows: Array, from: Vector3, why: String, water: float)
 	return [] as Array[Node3D]
 
 
-func _too_late() -> void:
+func _too_late(key: int) -> void:
+	var undo: Callable = _undo.get(key, Callable())
+	_undo.erase(key)
+	if undo.is_valid():
+		undo.call()
 	if is_instance_valid(world.get("loot")):
 		world.loot.hud.toast("Somebody got here first", DULL)
 
@@ -289,8 +296,10 @@ func _tick_shared(delta: float) -> void:
 	var teller: int = int(world.get("_keeper")) if me != 0 and not Net.using_dedicated else 0
 	if me != _me:
 		if _me == 0:
+			# What is empty when they play alone says nothing about a shared world.
 			rules.save()
 			rules.path = ""
+			rules.forget()
 		elif me == 0 and DisplayServer.get_name() != "headless":
 			rules.path = Rules.DEFAULT
 			rules.load_all(Time.get_unix_time_from_system())
@@ -328,7 +337,7 @@ func accept(from: int, data: Dictionary) -> void:
 
 func _hear(data: Dictionary) -> void:
 	if data.get("do") == "no":
-		_too_late()
+		_too_late(int(data["key"]) if Rules.is_key(data.get("key")) else 0)
 		return
 	if data.get("keys") is not Array:
 		return

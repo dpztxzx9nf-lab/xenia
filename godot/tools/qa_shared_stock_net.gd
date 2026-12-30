@@ -221,6 +221,15 @@ func _check_kinds() -> void:
 	ok("whoever takes it has it", p.trading.cash == 60 and p.logistics.pack.count("fuel_can") == 1 and p.logistics.pack.count("salvage") == 3 and p.throwables.counts["frag"] == 1 \
 			and mods.unlocked.size() == known + 1 and int(p.survival.satchel.food.get("canned_food", 0)) == food + 2, [food, p.trading.cash, p.logistics.pack.slots, p.throwables.counts, mods.unlocked.size() - known, p.survival.satchel.food])
 	ok("and it is gone for all", lying().is_empty() and things.is_empty(), [lying(), things])
+	# A can that somebody else took a moment ago, which this game has not heard of.
+	var can: Node3D = p.logistics.supplies.supplies.filter(func(one: Node3D) -> bool: return not one.once)[0]
+	gather(can.spot + Vector3(0, 0.3, 0.8))
+	ok("a standing can or kit is there", await wait_for(can.waiting))
+	await ticks(30)
+	p.logistics.pack.slots.clear()
+	_server.shared.stock._put(p.stock.key_of(can), 0.0)
+	ok("it is in hand at once", p.logistics.collect(can) and p.logistics.pack.count(can.item) == 1)
+	ok("and goes back when somebody else was first", await wait_for(func() -> bool: return p.logistics.pack.count(can.item) == 0, 5.0))
 
 
 func _check_restart() -> void:

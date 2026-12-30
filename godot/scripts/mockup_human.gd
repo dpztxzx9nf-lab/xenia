@@ -80,6 +80,9 @@ var _rifle: Node3D
 var _blend := 1.0
 var _blend_rot: Dictionary = {}
 var _blend_pos := Vector3.ZERO
+var _clip_rot: Dictionary[int, Quaternion] = {}
+var _overlaid := false
+var _blend_new := false  # Those two are still a pose, and not yet how far it is from the new clip.
 var _shown_rot: Dictionary = {}
 var _shown_pos := Vector3.ZERO
 static var BLEND_TIME := 0.16
@@ -907,9 +910,29 @@ func _carry_pose(_body: Node3D, up: Vector3, forward: Vector3, right: Vector3) -
 
 # How far through a pair of steps the running clip is, as an angle.
 func _stride_phase() -> float:
+	return wrapf(_running_phase() + _phase_left * _phase_off, 0.0, TAU)
+
+
+func _running_phase() -> float:
 	if _anim == null or _clip != "Sprint_Loop":
 		return 0.0
 	return _anim.current_animation_position / maxf(_anim.current_animation_length, 0.01) * TAU
+
+
+## Arms that swing with a sprint come out of it from where they are in their swing.
+func _ease_phase(delta: float) -> void:
+	_phase_left = move_toward(_phase_left, 0.0, delta / 0.20)
+	if _phase_clip != _clip:
+		_phase_clip = _clip
+		_phase_off = angle_difference(_running_phase(), _phase_shown)
+		_phase_left = 1.0
+	_phase_shown = _stride_phase()
+
+
+var _phase_clip := ""
+var _phase_shown := 0.0
+var _phase_off := 0.0
+var _phase_left := 0.0
 
 
 # Place a gun by its grip, measured from the right shoulder (right, up, forward), so the
@@ -1102,9 +1125,12 @@ func _overlay_hold() -> bool:
 
 
 func _begin_blend() -> void:
-	_blend_rot = _shown_rot.duplicate()
+	# What came of the clips alone. The rest is put on top again in every pose, and some of it is
+	# fading by itself just then.
+	_blend_rot = _clip_rot.duplicate()
 	_blend_pos = _shown_pos
 	_blend = 0.0
+	_blend_new = true
 	_blend_time = BLEND_TIME
 
 
@@ -1189,6 +1215,8 @@ func set_move_tech_pose(kind: String, weight: float) -> void:
 	if kind in ["prone", "slide"]:
 		# Either is held in full or not at all. The way down and up again is a fade.
 		weight = roundf(weight)
+	elif kind == "dive":
+		weight = 1.0  # It comes in steps, one for each physics tick. The fade is even.
 	_move_tech_kind = kind if weight > 0.0 else ""
 	_move_tech_weight = clampf(weight, 0.0, 1.0)
 
@@ -1300,6 +1328,7 @@ func _process(delta: float) -> void:
 	_tick_turn_equip(delta)
 	_watch_posture()
 	_apply_pose(delta)
+	_ease_phase(delta)
 	if _downed:
 		_go_limp()
 		_ease_from_last(delta)
@@ -1357,6 +1386,7 @@ func _process(delta: float) -> void:
 		_hold_kind = ""
 	_pose_kick(delta)
 	_ease_from_last(delta)
+	_steady_joints(delta)
 	_gun_drawn = _rifle != null and _rifle.visible and _rifle.is_inside_tree()
 	_sample_foot_contacts(delta)
 	_update_gait(delta)
@@ -1818,7 +1848,9 @@ func _apply_move_tech_pose() -> void:
 # --- From one posture to the next -------------------------------------------------------
 # Lying down, climbing, falling and getting up each have a pose of their own. Whenever one takes
 # over from another, the body is led there from exactly how it was last drawn, gun and all.
-const POSTURE_TIME := {"belly": 0.40, "climb": 0.11, "hold": 0.20, "slide": 0.20, "down": 0.34, "getup": 0.34, "": 0.24}
+const POSTURE_TIME := {"belly": 0.40, "climb": 0.11, "hold": 0.20, "hang": 0.20, "slide": 0.20, "down": 0.34, "getup": 0.34, "air": 0.14, "ride": 0.30, "": 0.24}
+const NEAR_STRETCH := 0.88  # Of a limb's length.
+const LAND_FADE := 0.12  # The legs meet the ground sooner than that.
 const DIVE_TIME := 0.20
 static var SWAP_FADE := 0.18  # The upper body, from one weapon to the next.
 const RISE_TIME := 0.34  # Off the belly and back onto the feet.
@@ -1829,6 +1861,7 @@ var _fade_upper := false
 var _fade_pistol := false  # Both hands were on a pistol, and stay on it.
 var _fade_rot: Array[Quaternion] = []
 var _fade_hips := Vector3.ZERO
+var _fade_new := false  # Not yet turned into how far each is from the new pose.
 const LIMBS := [["thigh_l", "calf_l", "foot_l"], ["thigh_r", "calf_r", "foot_r"], ["upperarm_l", "lowerarm_l", "hand_l"], ["upperarm_r", "lowerarm_r", "hand_r"]]
 var _fade_limbs: Array = [[], [], [], []]  # Where each knee or elbow and foot or hand was.
 var _gun_drawn := false  # In the hands in the last frame, so this one starts from there.
@@ -1863,7 +1896,11 @@ func _posture_now() -> String:
 				return "climb"
 			"slide":
 				return "slide"
-	return "hold" if _hold_kind != "" else ""
+	if _hold_kind != "":
+		return "hang" if _clip == "Jump_Loop" else "hold"
+	if _player_stance and _clip == "Jump_Loop":
+		return "air"
+	return "ride" if _clip == "Driving_Loop" else ""
 
 
 func _watch_posture() -> void:
@@ -1873,6 +1910,8 @@ func _watch_posture() -> void:
 	var time := float(POSTURE_TIME[now])
 	if _posture == "belly" and now == "":
 		time = RISE_TIME
+	elif _posture == "air" and now == "":
+		time = LAND_FADE
 	elif _move_tech_kind == "dive":
 		time = DIVE_TIME
 	_posture = now
@@ -1885,17 +1924,61 @@ func _fade_from_here(time: float, upper := false) -> void:
 	_fade_time = time
 	_fade_upper = upper
 	_fade = 0.0
+	_fade_new = true
 	_fade_rot.resize(_dst.get_bone_count())
 	for i in _fade_rot.size():
 		_fade_rot[i] = _dst.get_bone_pose_rotation(i)
 	_fade_hips = _dst.get_bone_pose_position(_dst.find_bone("pelvis"))
 	for i in LIMBS.size():
-		_fade_limbs[i] = [to_local(_bone_pos(LIMBS[i][1])), to_local(_bone_pos(LIMBS[i][2]))]
+		_fade_limbs[i] = [_bend_of(i), to_local(_bone_pos(LIMBS[i][2])), _end_turn(i)]
 	_fade_pistol = _gun_drawn and is_pistol()
 	_fade_hands.clear()
 	if _gun_drawn and _carries_long_gun():
 		_fade_gun = _rifle.transform
 		_fade_hands = _hands_on_gun()
+
+
+## Which way a limb goes and which way its knee or elbow points off that, seen from the body.
+func _bend_of(limb: int) -> Array:
+	var start := _bone_pos(LIMBS[limb][0])
+	var way := (_bone_pos(LIMBS[limb][2]) - start).normalized()
+	var out := (_bone_pos(LIMBS[limb][1]) - start).slide(way)
+	if limb < 2:
+		# A straight leg hardly shows it. The kneecap does.
+		var thigh := _dst.find_bone(LIMBS[limb][0])
+		out += (_dst.global_basis * (_dst.get_bone_global_pose(thigh).basis * (_dst.get_bone_global_rest(thigh).basis.inverse() * Vector3.BACK))).slide(way) * 0.05
+	var home := global_basis.orthonormalized().inverse()
+	return [home * way, home * out.normalized()]
+
+
+## A limb that comes to full stretch on its way snaps straight. This keeps it short of that.
+func _within_reach(limb: int, span: Vector3, share: float) -> Vector3:
+	var long := _bone_pos(LIMBS[limb][0]).distance_to(_bone_pos(LIMBS[limb][1])) + _bone_pos(LIMBS[limb][1]).distance_to(_bone_pos(LIMBS[limb][2]))
+	var far := span.length() / maxf(long, 0.01)
+	if far <= NEAR_STRETCH:
+		return span
+	var rest := 1.0 - NEAR_STRETCH
+	return span * lerpf(1.0, (1.0 - rest * exp((NEAR_STRETCH - far) / rest)) / far, share)
+
+
+## Between two such bends, for a limb that goes `way` by now. The knee or the elbow is taken round
+## the limb. Led straight across it would pass through the middle, and flip.
+func _bend_between(from: Array, to: Array, w: float, way: Vector3) -> Vector3:
+	var home := global_basis.orthonormalized()
+	var sides: Array[Vector3] = []
+	for bend: Array in [from, to]:
+		var along: Vector3 = home * (bend[0] as Vector3)
+		var out: Vector3 = home * (bend[1] as Vector3)
+		if along.dot(way) > -0.99 and along != Vector3.ZERO:
+			out = Quaternion(along.normalized(), way) * out
+		sides.append(out.slide(way).normalized())
+	var angle := sides[0].signed_angle_to(sides[1], way) if sides[0] != Vector3.ZERO and sides[1] != Vector3.ZERO else 0.0
+	return sides[0].rotated(way, angle * w) if sides[0] != Vector3.ZERO else sides[1]
+
+
+## How a foot or a hand is turned, seen from the body.
+func _end_turn(limb: int) -> Quaternion:
+	return _dst.get_bone_global_pose(_dst.find_bone(LIMBS[limb][2])).basis.get_rotation_quaternion()
 
 
 func _carries_long_gun() -> bool:
@@ -1919,18 +2002,32 @@ func _ease_from_last(delta: float) -> void:
 		hands = _hands_on_gun()
 	var limbs := []
 	for limb: Array in LIMBS:
-		limbs.append([to_local(_bone_pos(limb[1])), to_local(_bone_pos(limb[2]))])
+		limbs.append([_bend_of(limbs.size()), to_local(_bone_pos(limb[2])), _end_turn(limbs.size())])
+	# As in _apply_pose, the new pose moves on underneath while the difference fades.
+	var pelvis := _dst.find_bone("pelvis")
+	if _fade_new:
+		_fade_new = false
+		for i in _fade_rot.size():
+			_fade_rot[i] = (_fade_rot[i].normalized() * _dst.get_bone_pose_rotation(i).normalized().inverse()).normalized()
+		_fade_hips -= _dst.get_bone_pose_position(pelvis)
+		for i in LIMBS.size():
+			_fade_limbs[i][1] -= limbs[i][1]
+			_fade_limbs[i][2] = ((_fade_limbs[i][2] as Quaternion) * (limbs[i][2] as Quaternion).inverse()).normalized()
 	for i in _fade_rot.size():
 		if not _fade_upper or not _is_leg(i):
-			_dst.set_bone_pose_rotation(i, _fade_rot[i].slerp(_dst.get_bone_pose_rotation(i), w))
+			_dst.set_bone_pose_rotation(i, Quaternion.IDENTITY.slerp(_fade_rot[i], 1.0 - w) * _dst.get_bone_pose_rotation(i).normalized())
 	if not _fade_upper:
-		var pelvis := _dst.find_bone("pelvis")
-		_dst.set_bone_pose_position(pelvis, _fade_hips.lerp(_dst.get_bone_pose_position(pelvis), w))
+		_dst.set_bone_pose_position(pelvis, _dst.get_bone_pose_position(pelvis) + _fade_hips * (1.0 - w))
 	if is_pistol() and _l_ik and not _fade_pistol:
 		_l_ik.influence *= w
 	# Feet and hands go straight to their new places. Turned joint by joint they would swing wide.
 	for i in range(2 if _fade_upper else 0, LIMBS.size()):
-		_ease_limb(i, to_global((_fade_limbs[i][1] as Vector3).lerp(limbs[i][1], w)), to_global((_fade_limbs[i][0] as Vector3).lerp(limbs[i][0], w)))
+		var end := to_global(limbs[i][1] + (_fade_limbs[i][1] as Vector3) * (1.0 - w))
+		var start := _bone_pos(LIMBS[i][0])
+		end = start + _within_reach(i, end - start, 4.0 * w * (1.0 - w))
+		_ease_limb(i, end, start + (end - start) * 0.5 + _bend_between(_fade_limbs[i][0], limbs[i][0], w, (end - start).normalized()) * 0.4, true)
+		var turned_to := Quaternion.IDENTITY.slerp(_fade_limbs[i][2], 1.0 - w) * (limbs[i][2] as Quaternion)
+		_rotate_bone_global(_dst.find_bone(LIMBS[i][2]), turned_to * _end_turn(i).inverse())
 	if not armed:
 		_keep_in_hand(hand)
 		return
@@ -1969,12 +2066,14 @@ func _is_leg(bone: int) -> bool:
 	return _dst.get_bone_name(bone).get_slice("_", 0) in ["root", "pelvis", "thigh", "calf", "foot", "ball"]
 
 
-func _ease_limb(limb: int, end: Vector3, middle: Vector3) -> void:
+func _ease_limb(limb: int, end: Vector3, middle: Vector3, certain := false) -> void:
 	# A middle joint in line with the ends says nothing about which way to bend. Ask the joint itself.
 	var start := _bone_pos(LIMBS[limb][0])
 	var way := (end - start).normalized()
-	var aside := (middle - start).slide(way) + (_bone_pos(LIMBS[limb][1]) - start).slide(way) * 0.25
-	if limb < 2:
+	var aside := (middle - start).slide(way)
+	if not certain:
+		aside += (_bone_pos(LIMBS[limb][1]) - start).slide(way) * 0.25
+	if limb < 2 and not certain:
 		var thigh := _dst.find_bone(LIMBS[limb][0])
 		var kneecap := _dst.get_bone_global_pose(thigh).basis * (_dst.get_bone_global_rest(thigh).basis.inverse() * Vector3.BACK)
 		aside += (_dst.global_basis * kneecap).slide(way) * 0.12
@@ -1982,6 +2081,54 @@ func _ease_limb(limb: int, end: Vector3, middle: Vector3) -> void:
 	var held := _dst.get_bone_global_pose(last).basis.get_rotation_quaternion()
 	_reach_arm(LIMBS[limb][0], LIMBS[limb][1], LIMBS[limb][2], end, start + aside.normalized() * 0.5)
 	_rotate_bone_global(last, held * _dst.get_bone_global_pose(last).basis.get_rotation_quaternion().inverse())
+
+
+# An elbow or a knee can go all the way round its limb without the hand or the foot moving at all,
+# and a small change of either can ask for that in a single frame. It takes a moment to get there.
+const JOINT_LAG := [0.05, 0.05, 0.045, 0.045]  # Seconds, in the order of LIMBS.
+const JOINT_NEAR := 0.9998  # The cosine of about one degree: near enough to leave alone.
+var _asides: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _ways: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+
+
+func _steady_joints(delta: float) -> void:
+	if not _player_stance:
+		return
+	var home := global_basis.orthonormalized()
+	for i in LIMBS.size():
+		if i == 2 and is_pistol() and _l_ik and _l_ik.active:
+			_asides[i] = Vector3.ZERO  # That arm is put on after this.
+			continue
+		var start := _bone_pos(LIMBS[i][0])
+		var middle := _bone_pos(LIMBS[i][1])
+		var end := _bone_pos(LIMBS[i][2])
+		var way := (end - start).normalized()
+		var out := (middle - start).slide(way)
+		if out.length() < 0.004:
+			continue
+		out = out.normalized()
+		# The side it was on goes round with the limb, or a leg that swings through it would flip.
+		var before := home * _ways[i]
+		_ways[i] = home.inverse() * way
+		var was := home * _asides[i]
+		if before.dot(way) > -0.99 and before != Vector3.ZERO:
+			was = Quaternion(before.normalized(), way) * was
+		was = was.slide(way)
+		if _asides[i] == Vector3.ZERO or was.length() < 0.2:
+			_asides[i] = home.inverse() * out
+			continue
+		was = was.normalized()
+		var near := was.dot(out)
+		if near > JOINT_NEAR:
+			_asides[i] = home.inverse() * out
+			continue
+		var turn := was.signed_angle_to(out, way) * (1.0 - exp(-delta / float(JOINT_LAG[i])))
+		out = was.rotated(way, turn)
+		_asides[i] = home.inverse() * out
+		var last := _dst.find_bone(LIMBS[i][2])
+		var held := _dst.get_bone_global_pose(last).basis.get_rotation_quaternion()
+		_reach_arm(LIMBS[i][0], LIMBS[i][1], LIMBS[i][2], end, start + out * 0.5)
+		_rotate_bone_global(last, held * _dst.get_bone_global_pose(last).basis.get_rotation_quaternion().inverse())
 
 
 func _turn_tech_bone(bone_name: String, turn: Quaternion) -> void:
@@ -2155,7 +2302,13 @@ func _apply_pose(_delta: float = 0.0) -> void:
 	var active_src := _src2 if use2 else _src
 	var active_hip_scale := _hip_scale2 if use2 else _hip_scale
 	var overlay := _overlay_hold() and not use2
-	var blend_weight := smoothstep(0.0, 1.0, _blend) if _blend_time == SETTLE_TIME else _blend
+	if overlay != _overlaid:
+		_overlaid = overlay
+		if not _blend_new and not _clip_rot.is_empty() and _player_stance:
+			_begin_blend()  # The arms change to another clip even when the legs keep theirs.
+	# The new clip runs at once, and what the old pose was off by fades away on top of it.
+	# Fading from the pose itself would hold the legs still for a moment and then rush them.
+	var left := 1.0 - smoothstep(0.0, 1.0, _blend)
 	# Both animation players use the same source rig. Release the left
 	# arm into the running clip as the support solver fades out.
 	var lets_go := is_pistol() and _tac > 0.0
@@ -2174,18 +2327,24 @@ func _apply_pose(_delta: float = 0.0) -> void:
 			local_basis = _dst.get_bone_global_pose(parent).basis.inverse() * local_basis
 		var want_rot := local_basis.get_rotation_quaternion()
 		if _blend < 1.0 and _blend_rot.has(d):
-			want_rot = (_blend_rot[d] as Quaternion).slerp(want_rot, blend_weight)
+			if _blend_new:
+				_blend_rot[d] = (_blend_rot[d] as Quaternion) * want_rot.inverse()
+			want_rot = Quaternion.IDENTITY.slerp(_blend_rot[d], left) * want_rot
 		_dst.set_bone_pose_rotation(d, want_rot)
 		_shown_rot[d] = want_rot
+		_clip_rot[d] = want_rot
 		if row[3]:
 			var want_origin := dst_rest.origin + (src_pose.origin - (row[10] if held else row[6]) as Vector3) * active_hip_scale
 			var local_origin := want_origin
 			if parent >= 0:
 				local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
 			if _blend < 1.0:
-				local_origin = _blend_pos.lerp(local_origin, blend_weight)
+				if _blend_new:
+					_blend_pos -= local_origin
+				local_origin += _blend_pos * left
 			_dst.set_bone_pose_position(d, local_origin)
 			_shown_pos = local_origin
+	_blend_new = false
 	if _is_mocap_move_tech():
 		var mw := smoothstep(0.0, 1.0, _move_tech_weight)
 		for pair in _pairs2:
@@ -2213,7 +2372,6 @@ func _apply_pose(_delta: float = 0.0) -> void:
 					local_origin = _dst.get_bone_global_pose(parent).affine_inverse() * want_origin
 				var blended_pos := _dst.get_bone_pose_position(d).lerp(local_origin, mw)
 				_dst.set_bone_pose_position(d, blended_pos)
-				_shown_pos = blended_pos
 
 
 ## `clothed` is false for a body whose mesh is about to be swapped for one with its own clothes.

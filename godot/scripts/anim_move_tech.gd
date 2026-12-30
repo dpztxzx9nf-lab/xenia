@@ -490,7 +490,8 @@ const TAKE_OFF := 0.24  # Of a climb's time, for the feet to leave the stride.
 const GRAB := 0.02  # Seconds in which a hand gets to the ledge, however fast the run-up,
 const BOW_RATE := 14.0  # radians a second the back bows on the way there,
 const DIP_RATE := 6.0  # and meters a second the hips go down.
-const LET_GO := 0.10  # Seconds in which a hand comes off the ledge.
+const RISE_RATE := 3.0  # Coming up again behind a vault.
+const LET_GO := 0.16  # Seconds in which a hand comes off the ledge.
 const STEP_SINK := 0.24  # A deep step up, so the leading foot reaches the top.
 const FOOT_ASIDE := 0.12
 const NECK_SHARE := 0.55  # The neck leans this much of what the chest does,
@@ -627,7 +628,7 @@ func _reach_down(hold: float, sink: float, hands: Array[String], over: bool) -> 
 	var over_lip := _on_lip(_shoulder_mid() if hands.size() > 1 else bone("upperarm_l")).z - GRIP.z
 	var lean := smoothstep(0.0, 1.0, (over_lip - long * 0.75) / 0.5) * BEND * hold
 	var tick: float = h.get_process_delta_time()
-	_leaned = lean if over else move_toward(_leaned, lean, BOW_RATE * tick)
+	_leaned = move_toward(_leaned, lean, BOW_RATE * tick)
 	lean = _leaned
 	turn("pelvis", right, -lean * 0.55)
 	turn("spine_01", right, -lean * 0.25)
@@ -646,7 +647,7 @@ func _reach_down(hold: float, sink: float, hands: Array[String], over: bool) -> 
 		var gap := _palm(side) - bone("upperarm_" + side)
 		var level := minf(gap.slide(up).length(), long)
 		down = maxf(down, clampf(-gap.dot(up) - sqrt(long * long - level * level), 0.0, SINK) * hold)
-	_dipped = down if over else move_toward(_dipped, down, DIP_RATE * tick)
+	_dipped = move_toward(_dipped, down, (DIP_RATE if down > _dipped or not over else RISE_RATE) * tick)
 	down = minf(_dipped, maxf(height_of(bone("pelvis")) - HIPS_LEAST, 0.0))
 	shift_pelvis(-up * down)
 
@@ -668,6 +669,7 @@ func _grip(side: String, hold: float, near := true) -> float:
 	elif near:
 		hold = minf(hold, last + h.get_process_delta_time() / GRAB)
 	_held[side] = hold
+	hold = smoothstep(0.0, 1.0, hold)  # Shown the same whether it is growing, going or waiting.
 	# Up in front of the face, not through it.
 	var at_lip := _on_lip(bone("hand_" + side).lerp(palm, hold))
 	var inside := at_lip.z < 0.0 and _on_lip(origin).y < 0.0
@@ -690,7 +692,7 @@ func _grip(side: String, hold: float, near := true) -> float:
 ## Going over in one stride: tucked up as far as it takes to clear the lip and the far edge.
 func _clear_foot(side: String, from: Vector3, deep: float) -> void:
 	var sole := _sole(side)
-	var near := smoothstep(-0.55, -0.20, from.y) * (1.0 - smoothstep(deep + 0.12, deep + 0.45, from.y))
+	var near := smoothstep(-1.15, -0.25, from.y) * (1.0 - smoothstep(deep + 0.12, deep + 0.45, from.y))
 	var least := lerpf(_on_lip(origin).z, 0.05, near) + sole
 	_put_foot(side, Vector3(from.x, from.y, maxf(from.z, least)), _in * 0.6 + up * 0.25, 1.0)
 

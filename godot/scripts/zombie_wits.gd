@@ -8,6 +8,7 @@ extends RefCounted
 ## Places are in the scene, and `shift` moves them along with the floating origin.
 
 const Variants := preload("res://scripts/zombie_variants.gd")
+const Meals := preload("res://scripts/zombie_meals.gd")
 
 enum Mood { IDLE, HUNT, SEARCH }
 
@@ -18,6 +19,7 @@ const ASIDE_SHARE := 0.5
 const HUNTING := 2.0  # One that is after somebody hardly lets them out of its sight.
 const EYES := 1.55
 const EYES_LOW := 0.45
+const EYES_FED := 0.85  # On its knees, with its face up.
 const SURE_WITHIN := 6.0  # Metres at which it needs no second look.
 const DAWNS := Vector2(0.9, 5.0)  # How fast it makes somebody out each second, at its limit and close by.
 const FADES := 0.35
@@ -57,6 +59,13 @@ const ALONG_SOON := 0.7  # The chance in a second, for one that always follows.
 const ALONG_OFF := 3.0
 const SUSPECTS := 0.12  # From this much doubt on, it stares at whoever that is.
 
+# With its face in something it eats.
+const FED_EYES := 0.55
+const FED_EARS := 0.65
+const FED_NEAR := 0.22
+# In company. One that has nothing on its mind drifts the way that those around it go.
+const COMPANY := Vector2(3.5, 18.0)
+
 ## What tells it of people, and not of a machine or a lamp that is always there.
 const TELLING: Array[WorldStimuli.Kind] = [
 	WorldStimuli.Kind.FOOTSTEP, WorldStimuli.Kind.SWING, WorldStimuli.Kind.ENGINE, WorldStimuli.Kind.GUNSHOT,
@@ -78,6 +87,10 @@ var _beaten := 0.0
 var _struck_at := -INF
 var second_hand := false  # It only goes along with another one, and nobody goes along with it.
 var _went_with := 0
+var meal: Meals.Meal  # What it smells, and goes to or eats.
+var _seat := -1
+var _no_way := 0.0  # Seconds that it has got no nearer.
+var _least := INF
 var _met := false  # Whether it really saw the one it looks for.
 var _leads: Array[Vector3] = []
 var _planned := false
@@ -112,6 +125,7 @@ func shift(by: Vector3) -> void:
 ## Look about. Returns who it is after, or else `nearest`, whom it does not know of.
 func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
 	if me.dead or me.asleep:
+		leave_meal()
 		return nearest
 	if mood == Mood.HUNT and (not is_instance_valid(quarry) or quarry not in open):
 		_give_up(false)  # They are down, or somewhere that it leaves alone.
@@ -138,6 +152,10 @@ func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
 		_smell(open)
 		if mood == Mood.IDLE:
 			_go_along(step)
+		if mood == Mood.IDLE:
+			_eat(step)
+	if mood != Mood.IDLE:
+		leave_meal()
 	if mood == Mood.SEARCH and me._lure_left <= 0.0:
 		_next_lead()
 	return quarry if mood == Mood.HUNT else nearest
@@ -175,6 +193,81 @@ func minds(what: WorldStimuli.Stimulus) -> bool:
 ## Whether it walks along with its horde: nothing else is on its mind.
 func marches() -> bool:
 	return mood == Mood.IDLE and march_to.is_finite()
+
+
+## Whether there is something to eat that it is on its way to, or kneels at.
+func hungers() -> bool:
+	return mood == Mood.IDLE and meal != null
+
+
+func meal_place() -> Vector3:
+	return Meals.seat_at(meal, _seat)
+
+
+func meal_before() -> Vector3:
+	return Meals.faces(meal, _seat)
+
+
+## Close enough to go down on its knees.
+func at_table() -> bool:
+	return hungers() and (meal_place() - me.global_position).slide(me.up_direction).length() < FED_NEAR
+
+
+func leave_meal() -> void:
+	if meal:
+		Meals.leave(me, meal)
+	meal = null
+	_seat = -1
+
+
+# Fresh meat smells further than anything else, and one that has its mouth full wants no more.
+func _eat(step: float) -> void:
+	if meal and (meal.gone() or march_to.is_finite()):
+		leave_meal()
+	if me.kind > 1 or march_to.is_finite() or me._lure_left > 0.0:
+		return
+	if meal == null:
+		meal = Meals.smelt(me)
+		if meal == null:
+			return
+		_seat = Meals.sit(me, meal)
+		_no_way = 0.0
+		_least = INF
+		if _seat < 0:
+			meal = null
+			return
+	if me.feeding:
+		meal.left -= step
+		return
+	var gap := me.global_position.distance_to(meal_place())
+	_no_way += step
+	if gap < _least - 0.1:
+		_no_way = 0.0
+		_least = gap
+	if _no_way > 6.0:
+		meal.left = 0.0 if meal.seats.count(0) >= meal.seats.size() - 1 else meal.left  # Nobody gets there.
+		leave_meal()
+
+
+## The way that others near it drift, or toward them when it has fallen behind.
+func company() -> Vector3:
+	var middle := Vector3.ZERO
+	var way := Vector3.ZERO
+	var many := 0
+	for other: Node3D in me.get_tree().get_nodes_in_group(&"zombies"):
+		if other == me or not "wits" in other or other.wits == null or other.asleep or other.wits.mood != Mood.IDLE:
+			continue
+		var out := other.global_position - me.global_position
+		if out.length_squared() > COMPANY.y * COMPANY.y:
+			continue
+		many += 1
+		middle += out
+		way += other.velocity
+	if many == 0:
+		return Vector3.ZERO
+	middle = (middle / many).slide(me.up_direction)
+	way = (way / many).slide(me.up_direction).limit_length(1.0)
+	return way + middle.normalized() * smoothstep(COMPANY.x, COMPANY.y, middle.length()) * 1.5
 
 
 ## Which way to wander, or zero for wherever it likes: back to a place where it found somebody.
@@ -288,7 +381,7 @@ func _clear(body: Node3D) -> float:
 		reach = maxf(reach, me.lose_range * WorldStimuli.sight * (maxf(me.nature.eyes, 1.0) if me.is_called() else me.nature.eyes))  # The howl tells it where.
 	elif me._beam_left > 0.0:
 		reach = minf(reach * me.BEAM_SIGHT, me.lose_range)
-	reach *= _shows(body)
+	reach *= _shows(body) * (FED_EYES if me.feeding else 1.0)
 	if gap >= reach:
 		return 0.0
 	var angle := (-me.global_basis.z).angle_to(out.slide(me.up_direction))
@@ -303,7 +396,7 @@ func _clear(body: Node3D) -> float:
 
 func _in_view(body: Node3D) -> bool:
 	var up := me.up_direction
-	var from := me.global_position + up * (EYES_LOW if me.crawling else EYES)
+	var from := me.global_position + up * (EYES_LOW if me.crawling else EYES_FED if me.feeding else EYES)
 	var low := _creeps(body)
 	return _open(from, body.global_position + up * (0.5 if low else 1.1), body) or not low and _open(from, body.global_position + up * 1.6, body)
 
@@ -391,7 +484,7 @@ func _go_along(step: float) -> void:
 	if me.crawling or me._lure_left > 0.0:
 		return
 	for other: Node3D in me.get_tree().get_nodes_in_group(&"zombies"):
-		if other == me or me.global_position.distance_squared_to(other.global_position) > ALONG * ALONG or other.wits == null or other.siege != null:
+		if other == me or me.global_position.distance_squared_to(other.global_position) > ALONG * ALONG or not "wits" in other or other.wits == null or other.siege != null:
 			continue
 		if other.wits.mood == Mood.IDLE or other.wits.second_hand:
 			if other.get_instance_id() == _went_with and other.wits.mood == Mood.IDLE:

@@ -219,6 +219,7 @@ var gear: Gear
 ## Flat on its face and quite still, like any other body. Cleared, it scrambles up.
 var lying := false
 var huddled := false  # Lying down, this one crouches over its knees instead.
+var feeding := false  # On its knees over something, with both hands in it.
 var sneaking := false  # Low and side on, for one that keeps to cover.
 var winded := false  # Doubled over and swaying.
 var frantic := false
@@ -228,6 +229,7 @@ var _stiff := Basis.IDENTITY  # The slope it was last posed on,
 var _stiff_for := 0  # and for how many poses nothing about it has moved.
 var _down := 0.0
 var _sneak := 0.0
+var _fed := 0.0
 var _gasp := 0.0
 var _howl := -1.0  # Seconds into a howl.
 # How a variant carries itself, on top of its gait. See BEARING in zombie_variants.gd.
@@ -579,6 +581,7 @@ func settle() -> void:
 	_down = 1.0 if lying else 0.0
 	_crawl = 1.0 if crawling else 0.0
 	_sneak = 1.0 if sneaking else 0.0
+	_fed = 1.0 if feeding else 0.0
 	_gasp = 1.0 if winded else 0.0
 
 
@@ -595,6 +598,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool) -> voi
 	_crawl = move_toward(_crawl, 1.0 if crawling else 0.0, delta / CRAWL_TIME)
 	_down = move_toward(_down, 1.0 if lying else 0.0, delta / rise_time())
 	_sneak = move_toward(_sneak, 1.0 if sneaking else 0.0, delta / 0.5)
+	_fed = move_toward(_fed, 1.0 if feeding and not crawling else 0.0, delta / 0.8)
 	_gasp = move_toward(_gasp, 1.0 if winded else 0.0, delta / 0.28)
 	if _howl >= 0.0:
 		_howl = _howl + delta if _howl < HOWL_TIME else -1.0
@@ -1026,13 +1030,15 @@ func _apply_pose(delta: float) -> void:
 			_flop()
 		elif _down > 0.0:
 			_lie_down(smoothstep(0.0, 1.0 if huddled else 0.35, _down))
+		elif _fed > 0.0 and not dead:
+			_turn_into(_gorge, smoothstep(0.0, 1.0, _fed))
 		elif _crawl > 0.0 and not dead:
 			# The knees go first.
 			_crouch(1.15 * sin(_crawl * PI), 0.0)
 	if _crawl > 0.0:
 		_drag(smoothstep(0.0, 1.0, _crawl))
 	# A knee that has set gives way too when it is shot, but not all at once.
-	var hold := 0.0 if _down > 0.0 or crawling else (1.0 - 0.75 * _haste) * (1.0 - 0.7 * clampf(_buckle + _stumble, 0.0, 1.0))
+	var hold := 0.0 if _down > 0.0 or _fed > 0.0 or crawling else (1.0 - 0.75 * _haste) * (1.0 - 0.7 * clampf(_buckle + _stumble, 0.0, 1.0))
 	_knees = move_toward(_knees, hold, delta / 0.3) if not dead else 0.0
 	var falling := 1.0 - pow(_crawl, 4.0) if _crawl > 0.0 and delta > 0.0 and not dead else 0.0
 	for i in _order.size():
@@ -1078,7 +1084,7 @@ func _apply_pose(delta: float) -> void:
 	hips.y = lerpf(hips.y, _leap_from, smoothstep(0.0, 1.0, leap)) + leap * LEAP_HEIGHT
 	_dst.set_bone_pose_position(_to[0], hips)
 	_plant(delta)
-	if not dead and _crawl <= 0.0 and pose_every == 1:
+	if not dead and _crawl <= 0.0 and _fed <= 0.0 and pose_every == 1:
 		wounds.hold(_dst, delta)
 	if _hair >= 0:
 		# Long hair falls half way between the head and the back it rests on.
@@ -1095,6 +1101,7 @@ func _apply_pose(delta: float) -> void:
 	else:
 		gape += gaping + 0.10 * _gasp * (1.0 + sin(_clock * 9.0))
 	gape = lerpf(gape, 0.46, _shriek())
+	gape = lerpf(gape, 0.10 + 0.22 * absf(sin(_clock * 4.6)), _fed * (1.0 - _keen))
 	_dst.set_bone_pose_rotation(_jaw, _jaw_rest * Quaternion(Vector3.RIGHT, gape))
 
 
@@ -1109,7 +1116,7 @@ func _leap() -> float:
 # Hold the feet, or the hands of one that crawls, where they came down.
 func _plant(delta: float) -> void:
 	# Far off nobody sees it, and those on the ground or thrown about have no footing.
-	var walks := not dead and _crawl <= 0.0 and _down <= 0.25 and pose_every == 1 and delta > 0.0
+	var walks := not dead and _crawl <= 0.0 and _down <= 0.25 and _fed <= 0.25 and pose_every == 1 and delta > 0.0
 	if walks:
 		if _feet == null:
 			_feet = FootPlant.new(_dst, self)
@@ -1166,7 +1173,7 @@ func _pull_along(weight: float, delta: float) -> void:
 # knees then sink the body instead of lifting the feet, and the dead lie on the floor.
 func _keep_grounded(hips: Vector3) -> Vector3:
 	var lowest := INF
-	for i in (_legs.size() if _fall >= 0.0 or _down > 0.0 else 4):
+	for i in (_legs.size() if _fall >= 0.0 or _down > 0.0 or _fed > 0.0 else 4):
 		var row: Array = _legs[i]
 		var chain: PackedInt32Array = row[0]
 		var height := 0.0
@@ -1626,15 +1633,17 @@ func _flop() -> void:
 
 # Between lying flat and whatever the gait would have it do. Getting up is a fall backwards.
 func _lie_down(flat: float) -> void:
+	_turn_into(_huddle if huddled else _pitch_over.bind(_down * LYING_AT), flat)
+
+
+# From whatever it was doing to this, as far as `flat` says.
+func _turn_into(pose: Callable, flat: float) -> void:
 	var turns := _turn.duplicate()
 	var aims := _aim.duplicate()
 	var weights := _aim_weight.duplicate()
 	_turn.fill(Quaternion.IDENTITY)
 	_aim_weight.fill(0.0)
-	if huddled:
-		_huddle()
-	else:
-		_pitch_over(_down * LYING_AT)
+	pose.call()
 	if flat >= 1.0:
 		return
 	for i in _turn.size():
@@ -1660,6 +1669,30 @@ func _huddle() -> void:
 		_point("upperarm" + tag, Vector3(side * 0.42, -0.62, 0.66), 1.0)
 		_point("lowerarm" + tag, Vector3(-side * 0.52, -0.42, 0.74), 1.0)
 		_point("hand" + tag, Vector3(-side * 0.70, -0.55, 0.30), 1.0)
+
+
+# On its knees and bent right over it. One hand digs while the other brings the last of it up,
+# and now and then it pulls something loose with its teeth. It lifts its face for whoever it
+# has noticed.
+func _gorge() -> void:
+	var up := _keen
+	var beat := _clock * 2.1 + _tilt * 9.0
+	var tug := maxf(0.0, sin(beat * 0.37)) * maxf(0.0, sin(beat * 3.1)) * (1.0 - up)
+	_bend("pelvis", Vector3(0.74 - 0.20 * up, 0.05 * sin(beat * 0.5), 0.0), 1.0)
+	_bend("spine_01", Vector3(0.34 - 0.16 * up - 0.05 * tug, 0.0, 0.0), 1.0)
+	_bend("spine_02", Vector3(0.32 - 0.16 * up - 0.10 * tug, 0.06 * sin(beat), _tilt * 0.12), 1.0)
+	_bend("spine_03", Vector3(0.26 - 0.18 * up, 0.08 * sin(beat), 0.0), 1.0)
+	_bend("neck_01", Vector3(0.20 - 0.46 * up, _look.x * 0.4 * up, 0.0), 1.0)
+	_bend("Head", Vector3(0.10 - 0.60 * up - 0.24 * tug, 0.10 * sin(beat * 2.3) * (1.0 - up) + _look.x * 0.5 * up, _tilt * 0.4 + 0.16 * tug), 1.0)
+	for side: float in [-1.0, 1.0]:
+		var tag := "_r" if side < 0.0 else "_l"
+		var fed := smoothstep(-0.2, 0.9, sin(beat + (0.0 if side < 0.0 else PI))) * (1.0 - up)
+		_point("thigh" + tag, Vector3(side * 0.36, -0.44, 0.84), 1.0)
+		_point("calf" + tag, Vector3(-side * 0.10, -0.16, -1.0), 1.0)
+		_point("foot" + tag, Vector3(side * 0.10, -0.55, -0.84), 1.0)
+		_point("upperarm" + tag, Vector3(side * lerpf(0.26, 0.44, fed), -0.92, lerpf(0.42, 0.10, fed)), 1.0)
+		_point("lowerarm" + tag, Vector3(-side * lerpf(0.10, 0.44, fed), lerpf(-0.86, 0.38, fed), lerpf(0.50, 0.80, fed)), 1.0)
+		_point("hand" + tag, Vector3(-side * lerpf(0.10, 0.60, fed), lerpf(-0.95, 0.30, fed), 0.35), 1.0)
 
 
 func _arm(tag: String, upper: Vector3, lower: Vector3, hand: Vector3, weight: float) -> void:

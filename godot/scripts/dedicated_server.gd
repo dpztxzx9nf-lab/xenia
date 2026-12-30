@@ -121,6 +121,7 @@ func _ready() -> void:
 	add_child(_extract)
 	_build_world()
 	WorldStimuli.reset()
+	Zombie.Wits.Meals.reset()
 	WorldStimuli.hushed = zone.in_camp
 	public_events = PublicWorldEvents.new()
 	public_events.setup(zone, null, null, false)
@@ -1176,6 +1177,7 @@ func _respawn_player(rec: Dictionary) -> void:
 	rec["shield"] = 0.0
 	rec["armor"] = 0.0
 	var body: Node3D = rec["body"]
+	Zombie.Wits.Meals.lay(body.global_position, Zombie.Wits.Meals.LEAVINGS)
 	body.global_position = _spawn_point(rec)
 	rec["last_pose"] = body.global_position
 	body.set_meta("downed", false)

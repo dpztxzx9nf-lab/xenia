@@ -318,7 +318,14 @@ func die() -> void:
 	_lean.clear()
 	humanoid.basis = _upright
 	humanoid.set_downed(true)
+	Zombie.Wits.Meals.lay(global_position, Zombie.Wits.Meals.PERSON, self, _ends)
 	WorldSfx.play_impact("flesh", global_position + Vector3.UP)
+
+
+# Its head and its feet, wherever they came to lie.
+func _ends() -> Array:
+	var bones: Skeleton3D = humanoid._dst
+	return ["Head", "foot_l"].map(func(bone: String) -> Vector3: return bones.global_transform * bones.get_bone_global_pose(bones.find_bone(bone)).origin)
 
 
 ## Down for good as a fighter, but not gone yet.

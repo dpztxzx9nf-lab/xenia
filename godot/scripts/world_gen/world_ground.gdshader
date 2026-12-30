@@ -106,7 +106,8 @@ void fragment() {
 		vec2 at = place - floor(place / 512.0) * 512.0;
 		c *= mix(1.0, mix(land_earth(at, px), land_turf(at, px), leafy), level * (1.0 - 0.6 * white));
 	}
-	ALBEDO = style_to_linear(clamp(c, 0.0, 1.0));
+	c = style_to_linear(clamp(c, 0.0, 1.0));
+	ALBEDO = mix(style_moonlit(c, day), c, mesa);  // The cliffs are dimmed already.
 	ROUGHNESS = 1.0;
 	// Cliffs are lit like the clouds.
 	cliffy = 1.0 - smoothstep(0.72, 0.84, n.y);

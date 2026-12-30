@@ -115,6 +115,24 @@ func _stops_for_people() -> void:
 	ok("a shot gets it up at once", shot._chasing and not shot.feeding and shot.wits.meal == null)
 	player.position = Vector3(0, 0.05, 300)
 	clear([shot])
+	# On its knees it does not see over what it kneels behind.
+	var kneels := one(Vector3(1.5, 0.05, 0))
+	var wall := StaticBody3D.new()
+	var hull := CollisionShape3D.new()
+	hull.shape = BoxShape3D.new()
+	(hull.shape as BoxShape3D).size = Vector3(0.2, 1.2, 8)
+	wall.add_child(hull)
+	wall.position = Vector3(-1.2, 0.6, 0)
+	stage.add_child(wall)
+	Meals.lay(Vector3.ZERO, 500.0)
+	await pass_time([kneels], 600, func() -> bool: return kneels.feeding)
+	player.position = Vector3(-6, 0.05, 0)
+	await ticks(2)
+	ok("a wall to the hip hides somebody from one that kneels", kneels.feeding and not kneels.wits._in_view(player))
+	kneels.feeding = false
+	ok("and not from one that stands", kneels.wits._in_view(player))
+	player.position = Vector3(0, 0.05, 300)
+	clear([kneels, wall])
 	# How another game shows it.
 	var guest := one(Vector3.ZERO)
 	guest.replica = true

@@ -19,6 +19,7 @@ const ASIDE_SHARE := 0.5
 const HUNTING := 2.0  # One that is after somebody hardly lets them out of its sight.
 const EYES := 1.55
 const EYES_LOW := 0.45
+const EYES_FED := 0.85  # On its knees, with its face up.
 const SURE_WITHIN := 6.0  # Metres at which it needs no second look.
 const DAWNS := Vector2(0.9, 5.0)  # How fast it makes somebody out each second, at its limit and close by.
 const FADES := 0.35
@@ -395,7 +396,7 @@ func _clear(body: Node3D) -> float:
 
 func _in_view(body: Node3D) -> bool:
 	var up := me.up_direction
-	var from := me.global_position + up * (EYES_LOW if me.crawling else EYES)
+	var from := me.global_position + up * (EYES_LOW if me.crawling else EYES_FED if me.feeding else EYES)
 	var low := _creeps(body)
 	return _open(from, body.global_position + up * (0.5 if low else 1.1), body) or not low and _open(from, body.global_position + up * 1.6, body)
 

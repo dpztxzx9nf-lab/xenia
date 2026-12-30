@@ -3,6 +3,7 @@ extends RefCounted
 ## Flat saturated colour, no outlines. LED lenses glow over WorldGrade.GLOW_FROM.
 
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
 const Tubes := preload("res://scripts/vehicles/vehicle_mesh.gd")
 
 const STEEL := Color("AAB4BC")
@@ -10,13 +11,8 @@ const STEEL_DARK := Color("4A535C")
 const IRON := Color("2B2A33")
 const YELLOW := Color("E2B02A")
 const CABLE := Color("8A939C")
-const TIMBER := Color("A8713F")
-const TIMBER_DARK := Color("714A2E")
 const LED := Color("FFF4D6")
 const LENS_OFF := Color("3A3F46")
-const CRATE := Color("C47A2A")
-const CRATE_DARK := Color("8A4E18")
-const PALLET := Color("B08958")
 
 const LED_GLOW := 2.4
 const LED_LOW := 1.45
@@ -130,10 +126,9 @@ static func salvage_crate() -> RigidBody3D:
 	shape.shape = block
 	shape.position.y = 0.52
 	body.add_child(shape)
-	box(body, Vector3(0, 0.12, 0), Vector3(1.25, 0.1, 1.05), PALLET)
-	box(body, Vector3(0, 0.54, 0), Vector3(1.12, 0.78, 0.92), CRATE)
-	box(body, Vector3(0, 0.54, 0), Vector3(1.16, 0.12, 0.96), CRATE_DARK)
-	box(body, Vector3(0, 0.96, 0), Vector3(0.22, 0.08, 0.22), STEEL)
+	var cargo := Camp.salvage()
+	cargo.position.y = 0.095  # The body rests on the foot of its box.
+	body.add_child(cargo)
 	return body
 
 
@@ -150,10 +145,10 @@ static func winch_anchor() -> StaticBody3D:
 	shape.shape = block
 	shape.position.y = 0.85
 	body.add_child(shape)
-	box(body, Vector3(0, 0.85, 0), Vector3(0.26, 1.7, 0.26), TIMBER)
-	box(body, Vector3(0, 1.62, 0), Vector3(0.42, 0.12, 0.42), TIMBER_DARK)
-	var ring := drum(body, Vector3(0, 1.18, 0.16), 0.07, 0.05, STEEL)
-	ring.rotation.x = PI * 0.5
+	body.add_child(Camp.anchor_post())
+	var ring := Camp.anchor_ring()
+	ring.position = Vector3(0, 1.14, 0.18)
+	body.add_child(ring)
 	ring.name = "HookRing"
 	return body
 

@@ -5,6 +5,7 @@ extends RefCounted
 const Kit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
 const Gear := preload("res://scripts/vehicle_gear/vehicle_gear_mesh.gd")
 const Look := preload("res://scripts/world_gen/clan_base_mesh.gd")
+const Shapes := preload("res://scripts/world_gen/props/machine_shapes.gd")
 
 const STEEL := Color("8A939C")
 const STEEL_DARK := Color("4A535C")
@@ -26,10 +27,7 @@ static func bay() -> Node3D:
 	var pad := Node3D.new()
 	pad.name = "Pad"
 	root.add_child(pad)
-	Kit.box(pad, Vector3(0, PAD.y * 0.5, 0), PAD, STEEL_DARK)
-	Kit.box(pad, Vector3(0, PAD.y + 0.01, 0), Vector3(PAD.x - 0.28, 0.04, PAD.z - 0.28), STEEL)
-	for x: float in [-1.7, 1.7]:
-		Kit.box(pad, Vector3(x, PAD.y + 0.03, 0), Vector3(0.18, 0.03, PAD.z - 0.5), YELLOW)
+	pad.add_child(Shapes.garage_pad(PAD))
 	var body := StaticBody3D.new()
 	body.name = "PadBody"
 	var shape := CollisionShape3D.new()
@@ -40,20 +38,14 @@ static func bay() -> Node3D:
 	body.add_child(shape)
 	body.set_meta(&"surface", "metal")
 	pad.add_child(body)
-	for x: float in [-2.35, 2.35]:
-		Kit.box(root, Vector3(x, 0.55, 0), Vector3(0.22, 1.1, 0.22), STEEL)
-		Kit.drum(root, Vector3(x, 0.72, 0), 0.09, 0.7, STEEL_DARK)
-		Kit.box(root, Vector3(x, 1.18, 0), Vector3(0.34, 0.12, 0.34), YELLOW)
 	var gantry := Node3D.new()
 	gantry.name = "Gantry"
 	root.add_child(gantry)
-	for x: float in [-2.45, 2.45]:
-		Kit.box(gantry, Vector3(x, 2.15, 0), Vector3(0.16, 4.3, 0.16), STEEL_DARK)
-	Kit.box(gantry, Vector3(0, 4.28, 0), Vector3(5.1, 0.14, 0.18), STEEL)
+	gantry.add_child(Shapes.garage_gantry(4.35))
 	var lamps: Array[Node3D] = []
 	for x: float in [-1.4, 1.4]:
 		var lamp := _work_lamp()
-		lamp.position = Vector3(x, 4.18, 0)
+		lamp.position = Vector3(x, 3.85, 0)
 		gantry.add_child(lamp)
 		lamps.append(lamp)
 	root.set_meta(&"lamps", lamps)
@@ -63,8 +55,8 @@ static func bay() -> Node3D:
 static func _work_lamp() -> Node3D:
 	var root := Node3D.new()
 	root.name = "WorkLamp"
-	Kit.box(root, Vector3(0, 0, 0), Vector3(0.72, 0.1, 0.28), STEEL_DARK)
-	var tube := Kit.box(root, Vector3(0, -0.08, 0), Vector3(0.62, 0.06, 0.16), DEAD)
+	root.add_child(Shapes.strip_lamp(0.72, 0.28, 0.2))
+	var tube := Kit.box(root, Vector3(0, -0.02, 0), Vector3(0.65, 0.045, 0.06), DEAD)
 	tube.name = "Tube"
 	var light := OmniLight3D.new()
 	light.name = "Light"
@@ -109,12 +101,10 @@ static func lifted(bay_root: Node3D) -> bool:
 static func console() -> Node3D:
 	var root := Node3D.new()
 	root.name = "GarageConsole"
-	Kit.box(root, Vector3(0, 0.52, 0), Vector3(0.92, 1.04, 0.48), STEEL_DARK)
-	Kit.box(root, Vector3(0, 1.08, 0.02), Vector3(1.02, 0.08, 0.56), STEEL)
-	Kit.box(root, Vector3(0, 1.42, -0.06), Vector3(0.7, 0.5, 0.12), STEEL_DARK)
-	var screen := Kit.box(root, Vector3(0, 1.42, 0.01), Vector3(0.6, 0.38, 0.02), DEAD)
+	root.add_child(Shapes.console(0.92, 1.06, 0.46, Vector3(0, 1.42, 0.02), Vector2(0.6, 0.38)))
+	var screen := Kit.box(root, Vector3(0, 1.42, 0.02), Vector3(0.6, 0.38, 0.02), DEAD)
 	screen.name = "Screen"
-	var led := Kit.ball(root, Vector3(0.38, 1.12, 0.2), 0.03, Look.RED)
+	var led := Kit.ball(root, Vector3(0.38, 1.125, 0.2), 0.022, Look.RED)
 	led.name = "Led"
 	Kit.solid(root, Vector3(0, 0.7, 0), Vector3(0.96, 1.4, 0.52))
 	Look._words(root, "GARAGE", Vector3(0, 1.86, 0.08))

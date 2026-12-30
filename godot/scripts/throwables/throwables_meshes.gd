@@ -149,6 +149,7 @@ static func flame() -> StandardMaterial3D:
 	if _flame == null:
 		_flame = _tongue()
 	coat.albedo_texture = _flame
+	coat.texture_repeat = false  # Or its hot foot shows again as a line over the tip.
 	coat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	coat.emission_texture = _flame
 	return coat

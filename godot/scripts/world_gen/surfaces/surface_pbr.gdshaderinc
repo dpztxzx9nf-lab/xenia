@@ -153,6 +153,15 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 			right = up;
 			up = -was;
 		}
+		// Drawn, not photographed: thin streaks along the board and a slow change of tone, so that
+		// cut timber never looks like bark.
+		vec2 lay = vec2(dot(spot, right), dot(spot, up));
+		float px = max(length(max(abs(spot_x), abs(spot_y))), 0.0008);
+		float fine = 1.0 - smoothstep(0.002, 0.012, px);
+		float sway = surface_grain(vec2(lay.x * 6.0, lay.y * 1.3)) * 0.05;
+		paint *= 1.0 + near * 0.16 * surface_grain(vec2((lay.x + sway) * 16.0, lay.y * 0.7));
+		paint *= 1.0 + near * fine * 0.22 * surface_grain(vec2((lay.x + sway) * 90.0, lay.y * 2.2));
+		return 1.0;
 	}
 	float each = 1.0 / SURFACE_WIDE[layer];
 	vec3 uv = vec3(vec2(dot(spot, right), -dot(spot, up)) * each, float(layer));

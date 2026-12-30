@@ -8,6 +8,7 @@ signal destroyed(camera: StaticBody3D)
 
 enum State { LIVE, DESTROYED, OUTAGE }
 
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
 const Parts := preload("res://scripts/siege_tactics/siege_parts.gd")
 
 const RED := Color("FF2418")
@@ -50,24 +51,15 @@ func setup(title: String, ceiling: bool) -> void:
 	add_to_group(&"breakable")
 	add_to_group(&"security_cameras")
 	Parts.solid(self, Vector3.ZERO, Vector3(0.28, 0.28, 0.28))
-	var white := Boot.matte(Color("F2EFE6"))
-	var dark := Boot.matte(Parts.INK)
-	if ceiling:
-		Parts.box(self, Vector3(0, 0.15, 0), Vector3(0.3, 0.05, 0.3), white)
-	else:
-		Parts.box(self, Vector3(0, 0.05, 0.17), Vector3(0.24, 0.3, 0.05), white)
-		Parts.box(self, Vector3(0, 0.12, 0.08), Vector3(0.08, 0.06, 0.2), white)
-	Parts.box(self, Vector3(0, 0.1, 0), Vector3(0.22, 0.06, 0.22), white)
+	add_child(Camp.camera_mount(ceiling))
 	_turret = Node3D.new()
 	add_child(_turret)
 	_head = Node3D.new()
 	_turret.add_child(_head)
-	Parts.bead(_head, Vector3.ZERO, 0.12, dark)
-	Parts.box(_head, Vector3(0, 0, -0.1), Vector3(0.11, 0.09, 0.1), white)
-	Parts.bead(_head, Vector3(0, 0, -0.145), 0.035, Boot.matte(Color("2C5FA8")))
+	_head.add_child(Camp.camera_head())
 	_lit = Parts.glow(RED)
 	_unlit = Boot.matte(Color("4A1210"))
-	led = Parts.bead(_head, Vector3(0.04, 0.03, -0.152), 0.013, _unlit)
+	led = Parts.bead(_head, Vector3(0.034, 0.024, -0.129), 0.009, _unlit)
 	led.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	set_process(false)
 	_pose()

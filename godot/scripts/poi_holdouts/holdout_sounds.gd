@@ -10,6 +10,11 @@ const CUES := {
 	"latch": "latch",
 	"alarm": "far_alarm",
 	"reset": "engine_stop",
+	"breaker": "breaker",
+	"lift": "haul_up",
+	"set_down": "heavy_thud",
+	"pry": "steel",
+	"burst": "shut_iron",
 }
 
 

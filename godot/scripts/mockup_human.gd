@@ -1386,6 +1386,8 @@ func _process(delta: float) -> void:
 		_hold_kind = ""
 	_pose_kick(delta)
 	_ease_from_last(delta)
+	_last_asides = _asides.duplicate()
+	_last_ways = _ways.duplicate()
 	_steady_joints(delta)
 	_gun_drawn = _rifle != null and _rifle.visible and _rifle.is_inside_tree()
 	_sample_foot_contacts(delta)
@@ -1782,6 +1784,12 @@ func warp_climb(ledge: Dictionary, progress: float) -> void:
 	if _move_tech_poser == null:
 		_move_tech_poser = MoveTech.new(self)
 	_move_tech_poser.warp(ledge, progress)
+	# The ledge has moved the knees and elbows since they were steadied. They go on from the last frame.
+	if _last_asides.is_empty():
+		return
+	_asides = _last_asides.duplicate()
+	_ways = _last_ways.duplicate()
+	_steady_joints(get_process_delta_time())
 
 
 func _is_mocap_move_tech() -> bool:
@@ -2089,6 +2097,8 @@ const JOINT_LAG := [0.05, 0.05, 0.045, 0.045]  # Seconds, in the order of LIMBS.
 const JOINT_NEAR := 0.9998  # The cosine of about one degree: near enough to leave alone.
 var _asides: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
 var _ways: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _last_asides: Array[Vector3] = []  # As the last frame was drawn.
+var _last_ways: Array[Vector3] = []
 
 
 func _steady_joints(delta: float) -> void:

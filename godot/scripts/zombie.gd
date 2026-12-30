@@ -305,6 +305,7 @@ var _watched: Node3D  # Whoever its eyes are on,
 var _watches := false  # as the game that runs it says.
 var _tripped_on := 0
 var feeding := false
+var _spilled := false
 var _stares := 0.0  # Seconds that it looks at where one beside it fell,
 var _stares_at := Vector3.INF  # and where that was.
 
@@ -575,6 +576,11 @@ func _low() -> bool:
 	return crawling or asleep and not humanoid.huddled
 
 
+# On its knees over something it eats, or not all the way up from there.
+func _kneels() -> bool:
+	return humanoid != null and not dead and not crawling and humanoid.bent_low()
+
+
 # Zombie rounds send everyone straight at the players and keep their own rules.
 func _in_open_world() -> bool:
 	return arena_speed <= 0.0
@@ -593,6 +599,8 @@ func awareness() -> int:
 
 ## Middle of the body, used for aiming.
 func aim_center() -> Vector3:
+	if _kneels():
+		return humanoid.chest_position()
 	return global_position + _movement_up() * (0.28 if _low() else (0.5 if asleep else 1.0 * BUILD[kind].y))
 
 
@@ -610,6 +618,9 @@ func zone_on_ray(from: Vector3, dir: Vector3, radius: float) -> int:
 	var high := head
 	if _low():
 		low = global_position + global_basis.z * 1.0 + up * 0.2
+	elif _kneels():
+		# Bent over a meal, its back is where the legs of the others are.
+		return Zone.BODY if _off_line(humanoid.chest_position(), from, dir) <= radius or _off_line(global_position + up * 0.35, from, dir) <= radius else -1
 	else:
 		low += up * 0.12
 		if not asleep:
@@ -1431,6 +1442,16 @@ func _feed(on: bool) -> void:
 		_rising = maxf(_rising, GETS_UP)
 
 
+# What it eats leaves blood on the ground in front of its knees, once, and drips after that.
+func _spills() -> void:
+	var up := _movement_up()
+	var over := global_position - global_basis.z.slide(up).normalized() * 0.55
+	if not _spilled:
+		_spilled = true
+		FX.puddle(self, over + up * 0.6, randf_range(0.26, 0.40), Wits.Meals.LEAVINGS)
+	FX.drip(self, over + up * 0.35)
+
+
 # Turn a little further that way. In rounds and at whoever is close it makes haste.
 func _come_round(way: Vector3, up: Vector3, delta: float) -> void:
 	way = way.slide(up)
@@ -2096,7 +2117,10 @@ func _tick_voice(delta: float, pace: float) -> void:
 	if feeding:
 		_groan_wait = randf_range(1.2, 2.6)
 		WorldSfx.zombie_cue("zombie_eat", global_position + _movement_up() * 0.45)
+		if humanoid.bent_low():
+			_spills()
 		return
+	_spilled = false
 	if asleep or pace < 0.2:
 		# Standing about or lying in wait, it still breathes. A flanker holds its breath.
 		_groan_wait = randf_range(2.6, 5.4)

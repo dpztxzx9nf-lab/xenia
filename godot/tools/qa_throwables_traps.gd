@@ -682,7 +682,10 @@ func _check_loot() -> void:
 		t.counts[id] = Gadgets.most_of(id)
 		t.drop(id, p.player.global_position + Vector3.UP, p.player.global_position + Vector3.UP * 0.3)
 		await ticks(90)
-		ok("a full pouch leaves the next one lying", t.pickups.size() == 1 and t.pickups[0].refused and t.counts[id] == Gadgets.most_of(id))
+		ok("what comes down at their feet waits for a step", t.pickups.size() == 1 and not t.pickups[0].met)
+		p.player.global_position += (p.player.global_position - box.global_position).slide(Vector3.UP).normalized() * 0.6
+		await until(func() -> bool: return t.pickups.size() != 1 or t.pickups[0].refused, 2.0)
+		ok("a full pouch leaves the next one lying", t.pickups.size() == 1 and t.pickups[0].refused and t.counts[id] == Gadgets.most_of(id), t.pickups.map(func(o: Node3D) -> Array: return [o.id, o.met, o.refused, o.waits_for, p.player.global_position - o.global_position]))
 	var crate: Node3D = null
 	for one: Node3D in p.loot.crates:
 		if one.kind == CrateMeshes.Kind.AMMO and one.pad == &"main_street" or crate == null and one.kind != CrateMeshes.Kind.MED:

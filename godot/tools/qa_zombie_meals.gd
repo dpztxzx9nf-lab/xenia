@@ -3,6 +3,7 @@ extends "res://tools/qa_sound_light.gd"
 # keep each other company, and look round when one of them drops.
 # godot --headless --path godot --fixed-fps 60 res://tools/qa_zombie_meals.tscn
 
+const CombatFX := preload("res://scripts/combat_fx.gd")
 const Meals := preload("res://scripts/zombie_meals.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 const Wits := preload("res://scripts/zombie_wits.gd")
@@ -95,12 +96,25 @@ func _finds_it() -> void:
 	clear(crowd + [far])
 
 
+# Its back is as low as the knees of the others, but a shot there is no shot at its legs.
+func _shot_while_down(made: CharacterBody3D) -> void:
+	var back: Vector3 = made.humanoid.chest_position()
+	var from := Vector3(-8, 1.5, 0)
+	ok("it is bent low over it", back.y < 1.0 and made.aim_center().distance_to(back) < 0.05, back.y)
+	for spot: Vector3 in [back, back.lerp(made.global_position + Vector3.UP * 0.35, 0.6)]:
+		ok("a shot in the back is one at the body", made.zone_on_ray(from, (spot - from).normalized(), 0.3) == Zombie.Zone.BODY)
+	var over := Vector3(made.global_position.x, 1.45, made.global_position.z)
+	ok("and one over it hits nothing", made.zone_on_ray(from, (over - from).normalized(), 0.3) < 0)
+
+
 func _stops_for_people() -> void:
 	for case: Array in [["somebody close by", Vector3(-6, 0.05, 0), true], ["somebody a way off", Vector3(-19, 0.05, 0), false]]:
 		var made := one(Vector3(1.5, 0.05, 0))
 		Meals.lay(Vector3.ZERO, 500.0)
 		await pass_time([made], 600, func() -> bool: return made.feeding)
 		await pass_time([made], 90)
+		if case[2]:
+			_shot_while_down(made)
 		player.position = case[1]
 		await pass_time([made], 150)
 		ok("%s is%s noticed over a meal" % [case[0], "" if case[2] else " not"], made._chasing == case[2] and made.feeding != case[2])
@@ -139,6 +153,10 @@ func _stops_for_people() -> void:
 	guest.show_state(Variants.FEEDS)
 	await ticks(60)
 	ok("a guest sees it kneel", guest.humanoid._fed == 1.0 and guest.pack_state() & Variants.FEEDS != 0)
+	var stains: int = CombatFX.Pool.of(guest).blood.laid
+	guest._groan_wait = 0.0
+	await ticks(20)
+	ok("and blood on the ground before it", guest._spilled and CombatFX.Pool.of(guest).blood.laid > stains)
 	guest.show_state(0)
 	await ticks(60)
 	ok("and get up", guest.humanoid._fed == 0.0)

@@ -270,8 +270,11 @@ func _process(_delta: float) -> void:
 				or leg == Leg.RIDING and i == _stop and _metres_from(false) < BEHIND
 	for pod: Node3D in _pods.get_children():
 		pod.visible = pod.position.distance_to(spot) < SEEN
-	# The land hangs down deep at the seams between its tiles, right across the tunnels.
-	_zone.terrain.visible = leg != Leg.RIDING or minf(_metres_from(true), _metres_from(false)) < Sites.TUNNEL
+	# The land hangs down deep at the seams between its tiles, right across the tunnels, and through
+	# the hub until the fine tiles above it are there. Nobody can look out of either.
+	var eye := get_viewport().get_camera_3d()
+	var shut_in := eye != null and Vaults.inside(_zone.to_local(eye.global_position))
+	_zone.terrain.visible = not shut_in and (leg != Leg.RIDING or minf(_metres_from(true), _metres_from(false)) < Sites.TUNNEL)
 	_seat_friends()
 	if _host.field_hud:
 		_host.field_hud.riding_to = "Pod to %s" % Sites.goal_of(_stop, _from_hub) if under_way() else ""
@@ -589,12 +592,15 @@ func _hold_view(delta: float) -> void:
 		var at := Sites.bay_at(_here())
 		if not at.is_empty() and Sites.in_pod(at["i"], at["in_hub"], _here()) and runs.get(at["i"], {}).get("phase") != Desk.Phase.RUN:
 			pod = _bay(at["i"], at["in_hub"])["pod"]
+	if pod != rig.room and is_instance_valid(rig.room) and rig.room is Pod:
+		rig.room.seen_from()
 	if pod:
 		rig.room = pod
 		# Out over the benches to look across the pod, and between the rails to look along it.
 		var across := absf((pod.global_basis.inverse() * _player.cam_forward).normalized().x)
 		var half := lerpf(Pod.VIEW_ALONG, Pod.VIEW.end.x, smoothstep(0.5, 0.95, across))
 		rig.room_box = AABB(Vector3(-half, Pod.VIEW.position.y, Pod.VIEW.position.z), Vector3(half * 2.0, Pod.VIEW.size.y, Pod.VIEW.size.z))
+		pod.seen_from(Vector3.INF if rig.first_person else rig.camera.global_position)
 	rig.room_share = move_toward(rig.room_share, 1.0 if pod else 0.0, delta * 3.0)
 
 

@@ -27,7 +27,6 @@ const SETTLE_EVERY := 0.1
 const HEAL := 35.0
 const PLATE := 50.0
 const LIGHT_ENERGY := 2.2
-const A_STEP := 0.35
 const STAYS := 600.0  # Seconds that something thrown out lies there, if nobody is near.
 const STAYS_CROWDED := 90.0
 const MOST_LYING := 60
@@ -252,21 +251,16 @@ func _small_near() -> Pickup:
 
 
 ## Everything but a swap is taken by walking up to it. Empty hands take a weapon that way too.
-## What comes down right where the player stands stays there until they take a step.
 func _collect() -> void:
 	if _player.dying:
 		return
 	for pickup in _all_pickups():
 		if not pickup.is_ready():
 			continue
-		if _gap_to(pickup) > TAKE_REACH:
+		var near := _gap_to(pickup) <= TAKE_REACH
+		if not near:
 			pickup.refused = false
-			pickup.met = true
-		elif not pickup.met:
-			if not pickup.waits_for.is_finite():
-				pickup.waits_for = to_local(_player.global_position)
-			pickup.met = pickup.waits_for.distance_to(to_local(_player.global_position)) > A_STEP
-		elif pickup.kind != Pickup.Kind.WEAPON or _player.weapon == "":
+		if Pickup.walked_up(pickup, to_local(_player.global_position), near) and (pickup.kind != Pickup.Kind.WEAPON or _player.weapon == ""):
 			take(pickup)
 
 

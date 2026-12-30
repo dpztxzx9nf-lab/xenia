@@ -161,7 +161,7 @@ func _check_finds() -> void:
 		var trim: ShaderMaterial = lying.find_child("Trim", true, false).material_override
 		ok("  a %s with a glowing band" % ("rolled tube" if Registry.SPECS[id]["melee"] else "folder"),
 			lying.find_child("Tube" if Registry.SPECS[id]["melee"] else "Folder", true, false) != null and trim.get_shader_parameter("emission_energy_multiplier") > GLOW)
-		await until(lying.is_ready, 2.0)
+		await until(func() -> bool: return lying.met, 3.0)  # Seen from further off first.
 		put(m.to_global(lying._to) - Vector3.UP * 0.5)
 		p.player.global_position = m.to_global(lying._to) - Vector3.UP * 0.55
 		ok("  walking up to it unlocks it", await until(func() -> bool: return m.knows(id), 2.0), m.unlocked)

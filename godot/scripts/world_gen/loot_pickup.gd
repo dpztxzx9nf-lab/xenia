@@ -18,6 +18,7 @@ const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Cash", "Scra
 const POP_TIME := 0.62
 ## Nobody can take it until it has been seen.
 const READY_AFTER := 0.85
+const A_STEP := 0.35
 const HOVER := 0.98
 ## The plate and the medkit are drawn large. This makes them life size: a plate that fits a
 ## chest and a first aid case that fits a hand.
@@ -58,7 +59,7 @@ var why := "Loot"  # What the wallet writes down for money.
 var passing := false  # Out of something that was opened. It is tidied away after a while.
 ## In a shared world a thing goes to one player only, so whoever wants it has to ask first. This asks.
 var ask: Callable
-## Where the player stood when it came down within their reach. It is not theirs until they move.
+## Where the player stood when it came down within their reach, see walked_up().
 var waits_for := Vector3.INF
 var met := false
 
@@ -165,6 +166,19 @@ static func _tier_for(what: Kind, gun: String, tier: int) -> int:
 	if what == Kind.AMMO or what >= Kind.CASH:
 		return Rarity.Tier.COMMON
 	return Rarity.Tier.UNCOMMON
+
+
+## Whether somebody who stands at `here` has walked up to `thing`, which lies in the same space.
+## What comes down right where they stand stays there until they take a step.
+static func walked_up(thing: Node3D, here: Vector3, near: bool) -> bool:
+	if not near:
+		thing.met = true
+		return false
+	if not thing.met:
+		if not thing.waits_for.is_finite():
+			thing.waits_for = here
+		thing.met = thing.waits_for.distance_to(here) > A_STEP
+	return thing.met
 
 
 func is_ready() -> bool:

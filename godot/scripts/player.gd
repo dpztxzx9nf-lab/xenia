@@ -2,30 +2,30 @@ extends CharacterBody3D
 
 # Walk / sprint / jump on a sphere. Gravity pulls toward the planet center.
 
-const WALK_SPEED := 3.6
-const SPRINT_SPEED := 7.8
+static var WALK_SPEED := 3.6
+static var SPRINT_SPEED := 7.8
 # Call of Duty style tactical sprint: double-tap Shift while moving.
-const TAC_SPRINT_SPEED := 10.0
-const TAC_SPRINT_TIME := 4.5
+static var TAC_SPRINT_SPEED := 10.0
+static var TAC_SPRINT_TIME := 4.5
 const TAC_RECOVER_TIME := 3.5  # seconds from spent to fresh, while not in a tactical sprint
 const TAC_LEAST := 1.2  # seconds of it that must be ready before another can start
 const TAC_DOUBLE_TAP := 0.32
-const SPRINT_TO_FIRE := 0.15
-const TAC_TO_FIRE := 0.38
-const CROUCH_SPEED := 1.7
+static var SPRINT_TO_FIRE := 0.15
+static var TAC_TO_FIRE := 0.38
+static var CROUCH_SPEED := 1.7
 const CRAWL_SPEED := 1.15
-const JUMP_VELOCITY := 7.6
+static var JUMP_VELOCITY := 7.6
 const BODY_RADIUS := 0.32
 const STEP_HIGHEST := 0.32  # Anything more takes a jump or a vault.
 const STEP_LEAST := 0.03
 const STEP_IN := 0.11  # Far enough onto a step for the round foot of the capsule to rest on it.
 const LAND_MIN_AIR := 0.14
 const LAND_MIN_SPEED := 2.4
-const GRAVITY := 9.8 * 1.85
-const ACCEL := 36.0
-const DECEL := 28.0
-const TURN_ACCEL := 46.0
-const AIR_ACCEL := 16.0
+static var GRAVITY := 9.8 * 1.85
+static var ACCEL := 36.0
+static var DECEL := 28.0
+static var TURN_ACCEL := 46.0
+static var AIR_ACCEL := 16.0
 const MAX_HEALTH := 100.0
 const MAX_ARMOR := 100.0
 const MELEE_RANGE := 2.3

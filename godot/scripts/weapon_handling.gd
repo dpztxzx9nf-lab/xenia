@@ -52,7 +52,7 @@ const PORTS := {
 }
 
 ## Push straight back (metres), muzzle rise (radians), roll (radians), and seconds to settle.
-const RECOIL := {
+static var RECOIL := {
 	"ak": [0.030, 0.034, 0.030, 0.15], "m4": [0.018, 0.018, 0.014, 0.11], "scar": [0.032, 0.030, 0.016, 0.15],
 	"rattler": [0.018, 0.026, 0.022, 0.10], "uzi": [0.014, 0.022, 0.026, 0.10],
 	"mpx": [0.011, 0.013, 0.012, 0.09], "glock": [0.022, 0.085, 0.030, 0.15],

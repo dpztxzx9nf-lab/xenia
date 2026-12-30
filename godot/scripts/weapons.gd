@@ -53,7 +53,7 @@ static func cycle_time(kind: String) -> float:
 	return 60.0 / maxf(rpm, 1.0)
 
 
-const DEFS := {
+static var DEFS := {
 	"ak": {
 		"label": "AK-47", "mode": "auto", "rpm": 600.0, "damage": 1.05, "range": 64.0,
 		"aim": 0.70, "mag": 30, "reserve": 90, "reload": 2.70, "reload_dry": 3.40, "recoil": 0.042,

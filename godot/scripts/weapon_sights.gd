@@ -68,7 +68,7 @@ static func scoped(kind: String) -> bool:
 
 ## Every weapon's sights come up this much sooner than its own time says. One number, so the
 ## lighter guns stay quicker than the heavy ones by as much as ever.
-const RAISE_PACE := 0.74
+static var RAISE_PACE := 0.74
 
 
 ## Seconds to bring the sights up.

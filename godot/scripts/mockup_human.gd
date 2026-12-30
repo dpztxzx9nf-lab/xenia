@@ -58,7 +58,7 @@ var _clip := ""
 var _downed := false
 var _swing_left := 0.0
 var _hit_left := 0.0
-const PLAYER_LAND_TIME := 0.25
+static var PLAYER_LAND_TIME := 0.25
 var _land_left := 0.0
 var _land_depth := 0.0
 var _air_time := 0.0
@@ -82,9 +82,9 @@ var _blend_rot: Dictionary = {}
 var _blend_pos := Vector3.ZERO
 var _shown_rot: Dictionary = {}
 var _shown_pos := Vector3.ZERO
-const BLEND_TIME := 0.16
+static var BLEND_TIME := 0.16
 const SETTLE_TIME := 0.24
-const CROUCH_TIME := 0.26  # The hips have half a meter to go.
+static var CROUCH_TIME := 0.26  # The hips have half a meter to go.
 var _blend_time := BLEND_TIME
 # How fast the ground passes under the planted foot of each clip at its normal rate.
 const GAIT_SPEED := {"Walk_Loop": 1.15, "Jog_Fwd_Loop": 4.2, "Sprint_Loop": 6.5, "Crouch_Fwd_Loop": 0.75}
@@ -114,7 +114,7 @@ var _tac := 0.0
 var _tac_want := 0.0
 var _tactical := false
 var _raise_gun := false
-const CARRY_TIME := 0.22
+static var CARRY_TIME := 0.22
 const SPRINT_LEAN := -0.06  # radians, forward
 const TAC_LEAN := -0.11
 const HOLD_BONES := {
@@ -1178,7 +1178,7 @@ const HIPS_FOLLOW := 0.55
 const SIDE_FROM := 0.92  # Radians off straight ahead or back at which a stride starts to become a shuffle,
 const SIDE_FULL := 1.25  # and at which it is one.
 var _side_step := SideStep.new()
-const HIP_BOB := 0.45  # The clips bounce more than a person does.
+static var HIP_BOB := 0.45  # The clips bounce more than a person does.
 
 
 func set_move_tech_pose(kind: String, weight: float) -> void:
@@ -1365,7 +1365,7 @@ func _process(delta: float) -> void:
 # --- Posture --------------------------------------------------------------------------
 # The clips stand in a wide fighting stance with raised shoulders and closed fists. These
 # steps settle that into an ordinary, balanced one before the weapon and vehicle poses.
-const STAND_TIME := 0.24
+static var STAND_TIME := 0.24
 const SHOULDER_DROP := 0.085  # radians
 const FOOT_OUT := {false: 0.118, true: 0.158}  # From the middle, empty-handed and armed.
 const FOOT_STAGGER := {false: 0.045, true: 0.120}
@@ -1820,7 +1820,7 @@ func _apply_move_tech_pose() -> void:
 # over from another, the body is led there from exactly how it was last drawn, gun and all.
 const POSTURE_TIME := {"belly": 0.40, "climb": 0.11, "hold": 0.20, "slide": 0.20, "down": 0.34, "getup": 0.34, "": 0.24}
 const DIVE_TIME := 0.20
-const SWAP_FADE := 0.18  # The upper body, from one weapon to the next.
+static var SWAP_FADE := 0.18  # The upper body, from one weapon to the next.
 const RISE_TIME := 0.34  # Off the belly and back onto the feet.
 var _posture := ""
 var _fade := 1.0
@@ -1990,7 +1990,7 @@ func _turn_tech_bone(bone_name: String, turn: Quaternion) -> void:
 		_rotate_bone_global(bone, turn)
 
 
-const HILL_LEAN := 0.24  # Radians for each meter climbed over a meter ahead.
+static var HILL_LEAN := 0.24  # Radians for each meter climbed over a meter ahead.
 const HILL_SHORTER := 0.36
 
 

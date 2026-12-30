@@ -22,6 +22,7 @@ const int SURFACE_SLABS = 12;
 const int SURFACE_STUCCO = 13;
 const int SURFACE_CANVAS = 14;
 const int SURFACE_LEAVES = 15;
+const int SURFACE_BARK = 16;
 const float SURFACE_FADE_FROM = 45.0;
 const float SURFACE_FADE_TO = 80.0;
 // Bumps are too fine to be seen from further off than this.
@@ -127,7 +128,7 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 		return 1.0;
 	}
 	float made_rough = 1.0;
-	if (kind >= SURFACE_BRICK) {
+	if (kind >= SURFACE_BRICK && kind != SURFACE_BARK) {
 		vec3 was = paint;
 		surface_built(kind, spot, normalize(n), max(length(max(abs(spot_x), abs(spot_y))), 0.0008), paint, made_rough);
 		paint = mix(was, paint, near);
@@ -154,7 +155,7 @@ float surface(int kind, vec3 spot, vec3 n, float far, vec3 at, inout vec3 paint,
 			up = -was;
 		}
 		// Drawn, not photographed: thin streaks along the board and a slow change of tone, so that
-		// cut timber never looks like bark.
+		// cut timber never looks like bark. Bark itself is SURFACE_BARK and keeps the photograph.
 		vec2 lay = vec2(dot(spot, right), dot(spot, up));
 		float px = max(length(max(abs(spot_x), abs(spot_y))), 0.0008);
 		float fine = 1.0 - smoothstep(0.002, 0.012, px);

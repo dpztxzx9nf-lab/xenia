@@ -54,6 +54,7 @@ var loot: LootCrates
 
 var _zone: Node3D
 var _player: CharacterBody3D
+var _work := Room.Box.Padlock.Work.new()
 var _offered: Node3D
 var _stream_wait := 0.0
 var _mend_wait := 0.0
@@ -308,9 +309,18 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 					hud.offer(_jump_name(), "Let Go")
 					_offered = building.ladder
 					return
+		_work.stop()
 		hud.offer("", "")
 		_offered = null
 		return
+	if target is Room.Box and target.locked():
+		if _work.tick(hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
+			use(target)
+			hud.offer("", "")
+			target = null
+		_offered = target
+		return
+	_work.stop()
 	hud.offer(key, words_for(target))
 	if target is Ladder and (target as Ladder).try_walk_up(_player):
 		hud.offer(_jump_name(), "Let Go")
@@ -454,6 +464,8 @@ func search(box: Room.Box) -> bool:
 			row.assign(["gun", 1] + Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position)))
 		elif row[0] == "cash" and purse:
 			row[1] = purse.worth_here(row[1])
+	if box.lock:
+		found.append_array(Room.Box.Padlock.extra(_player, dice, to_local(box.global_position), atmosphere != null and atmosphere.is_night()))
 	world.stock.open(box, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
 	var skills: Variant = world.get("skill_trees")
 	if skills:

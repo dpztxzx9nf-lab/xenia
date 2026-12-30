@@ -72,6 +72,10 @@ func _show(into: Node3D, what: String, tint: Color) -> void:
 	into.add_child(shown)
 
 
+func lock_spot() -> Vector3:
+	return Vector3.INF
+
+
 func title() -> String:
 	return _plan["title"]
 

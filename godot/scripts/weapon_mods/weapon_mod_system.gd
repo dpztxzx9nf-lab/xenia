@@ -149,6 +149,11 @@ func wallet() -> Array[int]:
 	return [purse.within_reach().x, purse.within_reach().y] if is_instance_valid(purse) else [0, 0]
 
 
+## What building one costs this player here.
+static func craft_price(id: String) -> Array:
+	return (Registry.SPECS[id]["craft"] as Array).map(func(part: int) -> int: return SkillTrees.part_cost(part))
+
+
 ## Both or neither.
 func _pay(price: Array) -> bool:
 	return can_pay(price) and _world.trading.pay(int(price[0]), int(price[1]))
@@ -163,7 +168,7 @@ func buy(id: String) -> bool:
 
 ## Build one for this weapon and bolt it on.
 func craft(kind: String, id: String) -> bool:
-	if not knows(id) or built(kind, id) or not Registry.fits(kind, id) or not _pay(Registry.SPECS[id]["craft"]):
+	if not knows(id) or built(kind, id) or not Registry.fits(kind, id) or not _pay(craft_price(id)):
 		return false
 	if not crafted.has(kind):
 		crafted[kind] = [] as Array[String]

@@ -17,6 +17,8 @@ const CrateMeshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
 const Till := preload("res://scripts/world_gen/cash_register.gd")
 const Supply := preload("res://scripts/world_gen/interactive_props/logistics_supplies.gd").Supply
 
+const Searchable := preload("res://scripts/world_gen/no_fake_props/loot_container.gd")
+
 const LOOK_EVERY := 0.25
 const TURNS := 5  # So many looks go through all of them.
 const HOLDS := 3.0  # Seconds that a lid stays as this player left it, until there is an answer.
@@ -81,6 +83,9 @@ func open(thing: Variant, from: Vector3, rows: Array, why := "Loot", water := -I
 	_also.clear()
 	if change and is_instance_valid(world.get("trading")):
 		full.append_array(world.trading.loose_change())
+	# Deep Search: there is a bundle at the back of it.
+	if change and (thing is Searchable or thing is Crate or thing is Dictionary and thing.has("searched")) and randf() < SkillTrees.modifier("bundle_bonus"):
+		full.append(["bundle", 1])
 	_held[key] = _now()
 	_undo[key] = undo
 	if _is_mine():
@@ -189,6 +194,8 @@ static func is_open(thing: Variant) -> bool:
 func settle(thing: Variant) -> void:
 	var key := key_of(thing)
 	_by_key[key] = thing
+	if thing is Searchable:
+		thing.mind_lock(key)
 	var empty := is_empty(thing)
 	if empty == is_open(thing) or _now() - _held.get(key, -INF) < HOLDS:
 		return

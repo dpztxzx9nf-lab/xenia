@@ -12,6 +12,9 @@ const GUNS_SEEN_FROM := 34.0
 const FRONT := Vector3(0.0, 0.0, 1.5)
 const GUNS: Array[Array] = [["ak", 1.84], ["mossberg", 1.53], ["m4", 1.12]]
 
+const BOARD_AT := Vector3(-2.15, 0.0, 1.25)
+const LEAN := 0.2
+
 const WOOD := Color("93663F")
 const WOOD_DARK := Color("60432E")
 const PLANK := Color("B5834F")
@@ -32,6 +35,7 @@ const NEON := Color("FF3D6E")
 var title := ""
 
 static var _wood: Mesh
+static var _easel: Mesh
 static var _glow: Mesh
 static var _paint: Material
 static var _shine: Material
@@ -46,9 +50,56 @@ func setup(called: String, at: Transform3D, covered: bool) -> void:
 
 static func clear() -> void:
 	_wood = null
+	_easel = null
 	_glow = null
 	_paint = null
 	_shine = null
+
+
+## A chalk board on the ground beside the stall while something is sold for less. "" takes it in.
+func chalk(words: String) -> void:
+	var board := get_node_or_null(^"Board") as Node3D
+	if board and (words == "" or (board.get_node(^"Chalk") as Label3D).text != words):
+		board.free()
+		board = null
+	if words == "" or board:
+		return
+	if _easel == null:
+		_easel = _made(_draw_easel)
+	board = _show(_easel, _paint, SEEN_FROM)
+	board.name = "Board"
+	board.transform = Transform3D(Basis(Vector3.UP, 0.32), BOARD_AT)
+	var chalk_line := Label3D.new()
+	chalk_line.name = "Chalk"
+	chalk_line.text = words
+	chalk_line.font = preload("res://scripts/hud/ui_kit.gd").far_font()
+	chalk_line.font_size = 56
+	chalk_line.pixel_size = 0.00155
+	chalk_line.outline_size = 0
+	chalk_line.modulate = CREAM
+	chalk_line.shaded = true
+	chalk_line.double_sided = false
+	chalk_line.position = Vector3(0, 0.53, 0.158)
+	chalk_line.rotation.x = -LEAN
+	chalk_line.visibility_range_end = GUNS_SEEN_FROM
+	board.add_child(chalk_line)
+	var body := StaticBody3D.new()
+	board.add_child(body)
+	_solid(body, Vector3(0, 0.48, 0), Vector3(0.66, 0.96, 0.44))
+
+
+## Two boards that lean on each other, painted black, with a cord between their feet.
+static func _draw_easel(kit: Kit) -> void:
+	for way: float in [-1.0, 1.0]:
+		var turn := Basis(Vector3.UP, 0.0 if way > 0.0 else PI) * Basis(Vector3.RIGHT, -LEAN)
+		var middle := turn * Vector3(0, 0.49, 0) + Vector3(0, 0, way * 0.235)
+		kit.box(middle, Vector3(0.6, 0.86, 0.018), STEEL_DARK.darkened(0.35), turn, 0.0)
+		for x: float in [-0.3, 0.3]:
+			kit.box(middle + turn * Vector3(x, -0.02, 0.004), Vector3(0.05, 0.98, 0.034), WOOD, turn, 0.004)
+		for y: float in [-0.42, 0.44]:
+			kit.box(middle + turn * Vector3(0, y, 0.004), Vector3(0.6, 0.05, 0.034), WOOD, turn, 0.004)
+	for x: float in [-0.27, 0.27]:
+		kit.tube(Vector3(x, 0.16, -0.19), Vector3(x, 0.16, 0.19), 0.006, STRAW, 5)
 
 
 func front() -> Vector3:

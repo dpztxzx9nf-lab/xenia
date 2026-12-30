@@ -1,5 +1,5 @@
 extends CanvasLayer
-## The skill tree's screen: three branches of two lanes, XP, unlock clicks, and a Cash respec.
+## The skill tree's screen: the three paths of two lanes, XP, unlock clicks, and a Cash respec.
 ## [O] opens and closes it.
 
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
@@ -29,6 +29,8 @@ var _xp_label: Label
 var _points_label: Label
 var _cash_label: Label
 var _respec: Button
+var _kept: Label
+var _counts: Dictionary[String, Label] = {}  # How far each path has come.
 var _toast: PanelContainer
 var _toast_title: Label
 var _toast_detail: Label
@@ -166,6 +168,11 @@ func _refresh() -> void:
 	_respec.text = "Respec  ·  $%d" % Trees.RESPEC_CASH
 	_xp_bar.max_value = need
 	_xp_bar.value = trees.xp
+	for path in _counts:
+		_counts[path].text = "%d / 10" % trees.learned(path)
+	var old := trees.kept()
+	_kept.visible = not old.is_empty()
+	_kept.text = "Kept from the old tree: %s. They work as before, until you respec." % ", ".join(old)
 	_paint_perks()
 
 
@@ -287,6 +294,11 @@ func _build() -> void:
 	foot.add_child(_respec)
 	foot.add_child(_label("Gives back every spent point. Perks unlock from the top of each lane down.", 14, MUTED))
 
+	_kept = _label("", 14, AMBER)
+	_kept.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_kept)
+	body.move_child(_kept, foot.get_index())
+
 	_toast = PanelContainer.new()
 	_toast.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	# Under the list of what happened, left of the corner map.
@@ -315,7 +327,14 @@ func _make_branch(tree: Dictionary) -> PanelContainer:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
 	card.add_child(col)
-	col.add_child(_label(Glass.calm(String(tree["title"])), 20, AMBER))
+	var top := HBoxContainer.new()
+	col.add_child(top)
+	var title := _label(Glass.calm(String(tree["title"])), 20, AMBER)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	var count := _label("", 16, MUTED)
+	top.add_child(count)
+	_counts[String(tree["id"])] = count
 	col.add_child(_label(String(tree["blurb"]), 13, MUTED))
 	var lanes := HBoxContainer.new()
 	lanes.add_theme_constant_override("separation", 12)

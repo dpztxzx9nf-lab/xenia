@@ -88,7 +88,7 @@ func offer(id: String) -> Array:
 	if not _mods.knows(id) and not _mods.built(kind, id):
 		return ["Buy blueprint\n$%d + %d scrap" % spec["price"], _mods.can_pay(spec["price"])]
 	if not _mods.built(kind, id):
-		return ["Build\n$%d + %d scrap" % spec["craft"], _mods.can_pay(spec["craft"])]
+		return ["Build\n$%d + %d scrap" % _mods.craft_price(id), _mods.can_pay(_mods.craft_price(id))]
 	return ["Take off" if _mods.is_fitted(kind, id) else "Bolt on", true]
 
 

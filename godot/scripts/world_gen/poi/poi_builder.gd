@@ -513,7 +513,7 @@ func add(arrays: Array, place: Transform3D, leaves := false) -> void:
 		if tint.a < 1.0:
 			kind = Surface.Kind.LEAVES
 		elif tint == WorldShapes.BARK:
-			kind = Surface.Kind.WOOD + 1
+			kind = Surface.Kind.BARK
 		bin.tints.append(Surface.marked(tint, kind))
 	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	for i in range(0, order.size(), 3):

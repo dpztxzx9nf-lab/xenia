@@ -333,7 +333,7 @@ func _simulate(delta: float) -> void:
 	if public_events:
 		public_events.tick(delta)
 		var event_pack := public_events.bind_pack(_packs)
-		if event_pack >= 0 and not public_events.live() and _packs[event_pack].get("awake", false):
+		if event_pack >= 0 and not public_events.guarded() and _packs[event_pack].get("awake", false):
 			_send_to_sleep(event_pack)
 	if forts:
 		forts.server_tick(delta, _by_id.values())
@@ -870,7 +870,7 @@ func _on_packet(from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> void
 			tunnel_transit.handle_pod(rec, data)
 		"ow_home":
 			vaults.handle_home(rec, data)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_fight", "ow_job":
 			shared.handle(rec, data)
 		"poi_resupply":
 			_handle_gen_supply(rec, data)

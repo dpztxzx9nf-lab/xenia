@@ -30,6 +30,8 @@ const STILL := 1.0  # Metres a second. Anything faster is leaving.
 const ANSWER := 2.0  # How long another game gets to say that the fuel arrived.
 const HEAL := 35.0  # As in world_loot_crates.gd.
 const PLATE := 50.0
+const PATCH := 25.0  # Armor that Field Repair makes of so much Raw Salvage.
+const PATCH_COSTS := 3
 const SHOWN := 1.25
 const SAVE_EVERY := 20.0
 const GOOD := Color("4ED8C8")
@@ -491,7 +493,7 @@ func _take_ammo(trunk: Trunk, index: int) -> bool:
 	if not _player._ammo.has(kind):
 		return _refuse("You carry nothing that fires it")
 	var bag: Dictionary = _player._ammo[kind]
-	var room := int(Weapons.spec(kind)["reserve"]) * 2 - int(bag["reserve"])
+	var room := SkillTrees.most_reserve(kind) - int(bag["reserve"])
 	if room < 1:
 		return _refuse("Ammo already full")
 	var out := trunk.take(index, room)
@@ -534,6 +536,10 @@ func use_item(source: Trunk, index: int) -> bool:
 			hud.toast("+%d %s" % [ceili(good), "Medkit" if item == "medkit" else "Armor Plate"], GOOD)
 			_changed()
 			return true
+		"salvage":
+			return _patch_armor(source)
+		"bundle":
+			return _unpack(source, index)
 		"barricade", "roadblock":
 			var forts: Variant = _world.get("forts")
 			if not is_instance_valid(forts) or source != pack and not _move(source, pack, index, "Your field pack is full"):
@@ -550,6 +556,38 @@ func use_item(source: Trunk, index: int) -> bool:
 			_changed()
 			return true
 	return false
+
+
+## Field Repair: plates cut from raw salvage, wherever the player stands.
+func _patch_armor(source: Trunk) -> bool:
+	if SkillTrees.modifier("field_repair_bonus") < 0.5:
+		return _refuse("Melt it down at a smelter")
+	if source.count("salvage") < PATCH_COSTS:
+		return _refuse("Needs %d Raw Salvage" % PATCH_COSTS)
+	var good: float = _player.add_armor(PATCH)
+	if good <= 0.0:
+		return _refuse("Armor already full")
+	for i in PATCH_COSTS:
+		source.spend("salvage")
+	_play("repair", _player.global_position)
+	hud.toast("+%d Armor   ·   %d Raw Salvage used" % [ceili(good), PATCH_COSTS], GOOD)
+	_changed()
+	return true
+
+
+## A Supply Bundle is a magazine for the gun in hand and a bandage.
+func _unpack(source: Trunk, index: int) -> bool:
+	var got: Dictionary = _player.add_ammo(1)
+	var kit: Variant = _world.get("survival")
+	if is_instance_valid(kit):
+		kit.grant_bandage(1)
+	elif int(got["amount"]) <= 0:
+		return _refuse("Ammo already full")
+	source.take(index)
+	WorldSfx.play_pickup(_player.global_position)
+	hud.toast("+%d %s rounds, +1 Bandage" % [int(got["amount"]), Weapons.spec(got["weapon"]).get("label", "")] if int(got["amount"]) > 0 else "+1 Bandage", GOOD)
+	_changed()
+	return true
 
 
 ## Pours a can or spends a repair kit on a vehicle. False if it would do nothing.

@@ -500,6 +500,7 @@ func _furnish() -> void:
 	_drop_view.zone = zone
 	_drop_view.player = player
 	add_child(_drop_view)
+	add_child(preload("res://scripts/world_gen/world_news.gd").new())
 	public_events = PublicWorldEvents.new()
 	public_events.setup(zone, player, self)
 	add_child(public_events)
@@ -545,6 +546,9 @@ func _furnish() -> void:
 	salvage_eye = SalvageEye.new()
 	salvage_eye.setup(self, player)
 	add_child(salvage_eye)
+	var tracks := preload("res://scripts/progression/animal_tracks.gd").new()
+	tracks.setup(self, player)
+	add_child(tracks)
 	skill_trees.apply_to_player(player)
 	if not skill_trees.changed.is_connected(player._on_skills_changed):
 		skill_trees.changed.connect(player._on_skills_changed)
@@ -690,6 +694,8 @@ func _become_keeper() -> void:
 		player_bases.watch.take_over()
 	if hordes:
 		hordes.adopt()
+	if public_events:
+		public_events.take_over()
 	if tunnel_transit:
 		tunnel_transit.adopt()
 	if matches:
@@ -708,6 +714,8 @@ func _follow(id: int, term: int) -> void:
 			holdouts.rules.forget()
 		if supply_drops:
 			supply_drops.rules.forget()
+		if public_events:
+			public_events.rules.forget()
 		if player_bases:
 			player_bases.watch.attacks.forget()
 		if matches:
@@ -1386,6 +1394,7 @@ func _count_kill(zone_hit: int = -1, variant: int = 0) -> void:
 	Career.note_kill(player.weapon, head)
 	if skill_trees:
 		skill_trees.award("kill")
+		player.catch_breath(SkillTrees.modifier("kill_stamina_bonus"))
 	if trading:
 		var night: bool = zone != null and zone.get("atmosphere") != null and zone.atmosphere.has_method("is_night") and zone.atmosphere.is_night()
 		trading.note_kill(variant, night)
@@ -1540,7 +1549,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job":
 			_hear_shared(from, data)
 		"ow_fight":
 			if fights:
@@ -1576,6 +1585,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 		"ow_duel":
 			if matches:
 				matches.accept(from, data)
+		"ow_job":
+			if public_events:
+				public_events.accept(from, data)
 
 
 func _accept_state(from: int, data: Dictionary) -> void:
@@ -2290,7 +2302,7 @@ func _list_key_users() -> void:
 	var found: Array = [matches.answers, props, bunkers, logistics, dropped_kits, loot, wrecks, stash, benches, landmarks, clan_bases, trading, no_fake]
 	for path: NodePath in [^"PoiInteriors", ^"WorldDestruction", ^"SupplyDrops", ^"PoiHoldouts", ^"Raiders", ^"FireGrid"]:
 		found.append(get_node_or_null(path))
-	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
+	found.append_array([siege, get_node_or_null(^"StormDrains"), tunnel_transit, vaults, get_node_or_null(^"Wildlife"), player_bases, water_spots, matches.asks, Aim.Asker.new(public_events.tick_key, public_events.offered), raids.asks if raids else null, arenas.asks if arenas else null, Aim.Asker.new(_tick_own, func() -> String: return _prompt.text)])
 	for each: Variant in found:
 		if is_instance_valid(each):
 			_key_users.append(each)
@@ -2455,7 +2467,7 @@ func _bind_public_event_pack() -> void:
 	if public_events == null:
 		return
 	var index := public_events.bind_pack(_packs)
-	if index >= 0 and not public_events.live() and _packs[index].get("awake", false):
+	if index >= 0 and not public_events.guarded() and _packs[index].get("awake", false):
 		_send_to_sleep(index)
 
 
@@ -2773,7 +2785,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel", "ow_job":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true

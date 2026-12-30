@@ -28,6 +28,18 @@ const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Trunk := preload("res://scripts/vehicles/vehicle_trunk.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 
+const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
+const PryDoors := preload("res://scripts/poi_holdouts/pry_doors.gd")
+const TeamView := preload("res://scripts/poi_holdouts/team_view.gd")
+const TeamMesh := preload("res://scripts/poi_holdouts/team_mesh.gd")
+const PryPose := preload("res://scripts/coop/pry_pose.gd")
+const Burden := preload("res://scripts/coop/burden.gd")
+
+## This player has just held out to the end somewhere, with somebody else there or without.
+signal held(site: int, together: bool)
+
+const CARRY_PACE := 0.86
+const ME_ALONE := 1  # This player's number where there are no others.
 const REACH := 3.4
 const CRATE_REACH := 3.4
 const HOLD_RANGE := 38.0
@@ -72,6 +84,14 @@ var rules := Rules.new()
 var rest := Rest.new()
 var ways := Ways.new()  # For the holdout that this game keeps for itself.
 
+var view: TeamView
+var burden: Burden
+var jobs: Dictionary[int, TeamJob] = {}  # Site -> what its generator needs in this wave.
+var _bar: Node3D  # In their hands.
+var _prying := -1  # The store that this player has their bar at.
+var _told_team := 0  # Which wave's job has been announced.
+var _creak := 0.0
+
 var _pads: Array[StringName] = []  # What each site is called in `rest`.
 var _sign_wait := 0.0
 var _world_hit: Callable
@@ -110,6 +130,7 @@ func setup(owner_play: Node, world: Node3D, who: Node3D) -> void:
 	player = who
 	dice.randomize()
 	rules.setup(owner_play, world)
+	rules.spill = _spill_store
 
 
 func _ready() -> void:
@@ -118,6 +139,13 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	_raise_sites()
+	view = TeamView.new()
+	add_child(view)
+	if player:
+		burden = Burden.new()
+		burden.setup(player)
+		burden.put_down.connect(_put_down)
+		add_child(burden)
 	_flood = OmniLight3D.new()
 	_flood.name = "HoldoutWorkLight"
 	_flood.light_color = Color("FFE3A3")
@@ -157,6 +185,7 @@ func _process(delta: float) -> void:
 			_begin_wave(wave + 1)
 	if phase != Phase.IDLE and not _following:
 		_check_leave()
+	_tick_team(delta)
 	_tell_standing(delta)
 	_tell_rests(delta)
 	_paint()
@@ -167,6 +196,10 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 		return
 	var what: Variant = _aimed() if free and player and zone else null
 	# While one runs, how it stands is at the top of the screen, wherever the player is.
+	if what is Array:
+		_offer_team(what, key, pressed)
+		return
+	hud.prompt.progress(-1.0)
 	if what == null or what >= 0 and rest.left(_pads[what]) > 0:
 		if what == null or not _say_rest(what):
 			hud.offer("", "")
@@ -270,6 +303,7 @@ func _start_alone(i: int) -> void:
 	phase = Phase.LIVE
 	_light_up(true)
 	_play("crank")
+	rules.doors.rows.erase(i)
 	_begin_wave(1)
 	if hud:
 		hud.announce("HOLDOUT  ·  %s" % Sites.title_of(i).to_upper(), "Generator live. Hold the building.", "wave")
@@ -297,6 +331,7 @@ func reset(why := "exit") -> void:
 	_clear_pack()
 	if not _following:
 		_clear_crate()
+		jobs.erase(active)
 	_following = false
 	_light_up(false)
 	_play("reset")
@@ -314,7 +349,237 @@ func clear_wave() -> void:
 	for beast: Variant in infected:
 		if is_instance_valid(beast) and beast.has_method("take_hit") and beast.get("dead") != true:
 			beast.take_hit(999.0, Zombie.Zone.BODY)
+	if job():
+		job().done = true
 	_watch_wave()
+
+
+# What takes two, see team_job.gd and pry_doors.gd
+
+func _my_number() -> int:
+	return Net.local_id if Net.is_online() else ME_ALONE
+
+
+## Everybody this game knows of: number -> [where in world metres, whether they stand].
+func _people() -> Dictionary:
+	var found := {}
+	if player and zone:
+		found[_my_number()] = [zone.to_local(player.global_position), not player.dying]
+	if host and host.get("remotes") is Dictionary:
+		for id: int in host.remotes:
+			var body: Variant = host.remotes[id]
+			if is_instance_valid(body) and body.got_state:
+				found[id] = [zone.to_local(body.global_position), not body.is_down()]
+	return found
+
+
+## What the generator needs of whoever holds out here, or null.
+func job() -> TeamJob:
+	var found: TeamJob = jobs.get(active)
+	return found if found and phase == Phase.LIVE and found.open() else null
+
+
+func carrying() -> bool:
+	return burden != null and burden.busy() and _bar == null
+
+
+## Do a part of it: "take", "drop", "fit", "far" or "near".
+func do_job(what: String) -> void:
+	var here := zone.to_local(player.global_position)
+	if not _following:
+		if jobs.has(active) and jobs[active].act(what, _my_number(), here, true):
+			_show_team()
+	elif _runs_world():
+		if rules.work(active, what, _my_number(), here, _people()):
+			_spread()
+	else:
+		_send({"do": "job", "i": active, "what": what}, 0 if Net.using_dedicated else _teller)
+
+
+func _put_down() -> void:
+	if _bar:
+		pry(_prying, false)
+		return
+	burden.leave()
+	_play("set_down")
+	do_job("drop")
+
+
+func pry(i: int, on: bool) -> void:
+	_prying = i if on else -1
+	if on:
+		_bar = PryPose.bar()
+		add_child(_bar)
+		_bar.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		var tip := view.wedge(i, player.global_position)
+		burden.take(_bar, 0.0, 0.0, PryPose.bar, PryPose.hold.bind(_bar, tip), PryPose.in_view.bind(tip))
+	elif _bar:
+		burden.leave()
+		_bar.queue_free()
+		_bar = null
+	if not Net.is_online() or _runs_world():
+		if rules.doors.pry(i, _my_number(), on, zone.to_local(player.global_position)) and Net.is_online():
+			_spread()
+	else:
+		_send({"do": "pry", "i": i, "on": on}, 0 if Net.using_dedicated else _teller)
+
+
+func _spill_store(rows: Array, from: Vector3, spot: Vector3) -> void:
+	if host.get("supply_drops"):
+		host.supply_drops.spill(rows, from, spot)
+
+
+## The parts of it that the crosshair may be on: [what, site].
+func _weigh_team(look: Aim) -> void:
+	var needs := job()
+	if needs:
+		match needs.kind:
+			TeamJob.Kind.CELL:
+				if carrying():
+					look.thing(["fit", active], views[active])
+				elif needs.cell in [TeamJob.Cell.RACKED, TeamJob.Cell.LYING]:
+					look.thing(["take", active], view.cell_to_take(needs))
+			TeamJob.Kind.BREAKERS:
+				if needs.far_left <= 0.0:
+					look.area(["far", active], view.racks[active].global_transform, AABB(Vector3(0.05, 0.6, -0.3), Vector3(0.62, 0.95, 0.75)), Aim.REACH, view.racks[active])
+				if needs.near_left <= 0.0:
+					look.thing(["near", active], views[active])
+	if not carrying():
+		for i: int in rules.doors.rows:
+			if not rules.doors.rows[i]["open"] and _before_doors(i):
+				look.thing(["pry", i], view.stores[i])
+
+
+## Near enough for a bar, and not behind the store.
+func _before_doors(i: int) -> bool:
+	var spot: Vector3 = view.stores[i].to_local(player.global_position)
+	return absf(spot.x) < 1.3 and spot.z > TeamMesh.STORE.z * 0.5 and spot.z < TeamMesh.STORE.z * 0.5 + 1.5
+
+
+const TEAM_WORDS := {"take": "TAKE THE POWER CELL", "fit": "FIT THE POWER CELL", "far": "THROW THE FAR BREAKER", "near": "THROW THE GENERATOR BREAKER"}
+
+func _offer_team(what: Array, key: String, pressed: bool) -> void:
+	if what[0] == "pry":
+		var row: Dictionary = rules.doors.rows[what[1]]
+		var hands: int = row["at"].size()
+		_offer = "HOLD TO PRY THE STORE OPEN"
+		hud.offer(key, _offer, "" if _prying < 0 else "Two of you have it" if hands > 1 else "Much faster with a second player" if Net.is_online() else "")
+		hud.prompt.progress(row["work"] if row["work"] > 0.0 else -1.0)
+		if pressed and _prying < 0:
+			pry(what[1], true)
+		return
+	hud.prompt.progress(-1.0)
+	_offer = TEAM_WORDS[what[0]]
+	hud.offer(key, _offer)
+	if pressed:
+		if what[0] in ["far", "near"]:
+			_play("breaker")
+			player.act("loot")
+		do_job(what[0])
+
+
+func _tick_team(delta: float) -> void:
+	if player == null or zone == null:
+		return
+	if not Net.is_online():
+		# Nobody else is here to keep these.
+		if not _following and jobs.has(active) and phase == Phase.LIVE:
+			jobs[active].tick(delta, _people())
+		for i: int in rules.doors.tick(delta, _people())[1]:
+			_open_store(i)
+	elif not _runs_world():
+		for each: TeamJob in jobs.values():
+			each.far_left = maxf(each.far_left - delta, 0.0)
+			each.near_left = maxf(each.near_left - delta, 0.0)
+		for row: Dictionary in rules.doors.rows.values():
+			if not row["open"]:
+				PryDoors.work(row, delta)
+				row["work"] = minf(row["work"], 0.99)
+	elif not _following and jobs.has(active) and phase == Phase.LIVE:
+		jobs[active].tick(delta, _people())
+	if _prying >= 0 and (not Input.is_action_pressed("interact") or player.dying or Boot.map_open or not rules.doors.rows.has(_prying) or rules.doors.rows[_prying]["open"] or not _before_doors(_prying)):
+		pry(_prying, false)
+	_show_team()
+	_hear_team(delta)
+
+
+## Loot for all comes out where the doors were. Alone nobody else is told.
+func _open_store(i: int) -> void:
+	var turn := Basis(Vector3.UP, Sites.store_yaw_of(i))
+	var from := Sites.store_of(i) + turn * Vector3(0, 0.9, 0.95)
+	_spill_store(Loot.store_rows(dice, rules.doors.rows[i]["many"], Sites.is_post(i)), from, from + turn * Vector3(0, 0, 2.0))
+
+
+func _show_team() -> void:
+	var bearer := func(id: int) -> Node3D: return host.remotes.get(id) if host and host.get("remotes") is Dictionary else null
+	view.show_jobs(jobs, bearer, _my_number())
+	view.show_stores(rules.doors, bearer, _my_number())
+	var needs := job()
+	var mine := needs != null and needs.cell == TeamJob.Cell.CARRIED and needs.carrier == _my_number()
+	if mine and not burden.busy() and view.cells.has(active):
+		burden.swimmer = host.water.swimmer if host.get("water") else null
+		burden.take(view.cells[active], TeamMesh.GRIPS, CARRY_PACE, TeamMesh.cell)
+		_play("lift")
+	elif not mine and carrying():
+		burden.leave()
+	view.point(_goals(needs))
+
+
+func _goals(needs: TeamJob) -> Array:
+	var goals: Array = []
+	var rack := Vector3.UP * 1.9
+	if player.dying:
+		return goals
+	if needs and needs.kind == TeamJob.Kind.CELL:
+		if carrying():
+			goals.append([sites[active] + rack, "FIT IT HERE", Hud.GOLD])
+		elif needs.cell == TeamJob.Cell.CARRIED:
+			goals.append([needs.cell_at + rack, "COVER THEM", Hud.GREEN])
+		else:
+			goals.append([(Sites.rack_of(active) if needs.cell == TeamJob.Cell.RACKED else needs.cell_at) + rack, "POWER CELL", Hud.GOLD])
+	elif needs and needs.kind == TeamJob.Kind.BREAKERS:
+		for each: Array in [[Sites.rack_of(active), needs.far_left, "FAR BREAKER"], [sites[active], needs.near_left, "GENERATOR BREAKER"]]:
+			goals.append([each[0] + rack, "%s UP  %d" % [each[2], ceili(each[1])] if each[1] > 0.0 else each[2], Hud.GREEN if each[1] > 0.0 else Hud.GOLD])
+	else:
+		var here := zone.to_local(player.global_position)
+		for i: int in rules.doors.rows:
+			if not rules.doors.rows[i]["open"] and _flat(here, sites[i]) < LEAVE_RANGE:
+				goals.append([Sites.store_of(i) + Vector3.UP * 2.6, "PRY IT OPEN", Hud.GOLD])
+	return goals
+
+
+## A bar in a steel door is heard a long way off, and by more than people.
+func _hear_team(delta: float) -> void:
+	_creak -= delta
+	for i: int in rules.doors.rows:
+		var row: Dictionary = rules.doors.rows[i]
+		if row["at"].is_empty() or _creak > 0.0:
+			continue
+		_creak = 0.7
+		WorldSfx.play_made(Sounds.cue("pry"), view.stores[i].global_position + Vector3.UP, -4.0, 40.0, 8.0)
+
+
+## What the wave asks for, once as it begins and once when it is done.
+func _tell_job() -> void:
+	var needs: TeamJob = jobs.get(active)
+	if needs == null or needs.kind == TeamJob.Kind.NONE or phase != Phase.LIVE:
+		_told_team = 0
+		return
+	var mark := wave * 2 + int(needs.done)
+	if mark == _told_team:
+		return
+	var fresh := _told_team == 0
+	_told_team = mark
+	if needs.done:
+		if not fresh:
+			_play("crank")
+			hud.announce("POWER IS BACK", "The generator holds. Clear the rest.", "clear")
+		return
+	_play("reset")
+	if needs.kind == TeamJob.Kind.CELL:
+		hud.announce("WAVE %d  ·  GENERATOR RUNNING DOWN" % wave, "One brings a power cell, the others hold the generator" if Net.is_online() else "Bring a power cell from the rack", "wave")
+	else:
+		hud.announce("WAVE %d  ·  BREAKERS TRIPPED" % wave, "Throw both together, one of you at each" if Net.is_online() else "Throw the far one, then run for the generator", "wave")
 
 
 # In a shared world
@@ -328,7 +593,7 @@ func _runs_world() -> bool:
 func take_over() -> void:
 	if not Net.is_online():
 		return
-	rules.adopt(_heard)
+	rules.adopt(_heard, jobs)
 	_spread()
 
 
@@ -336,23 +601,56 @@ func accept(from: int, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
 			if _runs_world():
-				_send({"rows": rules.pack()}, from)
+				_send(_words(), from)
 		"start":
 			if not _runs_world() or not ClanPass.number(data.get("i")):
 				return
 			var body: Variant = host.remotes.get(from)
 			if is_instance_valid(body) and not body.is_down() and rules.start(int(data["i"]), zone.to_local(body.global_position), 1.4):
 				_spread()
+		"job", "pry":
+			if not _runs_world() or not ClanPass.number(data.get("i")):
+				return
+			var body: Variant = host.remotes.get(from)
+			if not is_instance_valid(body) or body.is_down():
+				return
+			var spot := zone.to_local(body.global_position)
+			if data["do"] == "job":
+				if data.get("what") is String and rules.work(int(data["i"]), data["what"], from, spot, _people(), 1.4):
+					_spread()
+			elif rules.doors.pry(int(data["i"]), from, data.get("on") is bool and data["on"], spot, 1.4):
+				_spread()
 		_:
 			if data.get("rows") is Array and (Net.using_dedicated or not _runs_world() and int(host._keeper) in [0, from]):
 				_knows = true
+				if not _runs_world():
+					_hear_jobs(data.get("jobs"))
+					rules.doors.read(data.get("doors"))
 				_hear(data["rows"])
 
 
 func _spread() -> void:
-	var told := rules.pack()
-	_send({"rows": told})
-	_hear(told)
+	_send(_words())
+	jobs.clear()
+	for i: int in rules.rows:
+		jobs[i] = rules.rows[i]["job"]
+	_hear(rules.pack())
+
+
+func _words() -> Dictionary:
+	return {"rows": rules.pack(), "jobs": rules.pack_jobs(), "doors": rules.doors.pack()}
+
+
+func _hear_jobs(told: Variant) -> void:
+	var own: TeamJob = jobs.get(active) if running() and not _following else null
+	jobs.clear()
+	if own:
+		jobs[active] = own
+	if told is Array:
+		for each: Variant in (told as Array).slice(0, Sites.count()):
+			var made: TeamJob = TeamJob.read(each)
+			if made and not (own and made.site == active):
+				jobs[made.site] = made
 
 
 func _hear(told: Array) -> void:
@@ -384,6 +682,8 @@ func _tick_shared(delta: float) -> void:
 		_asked = -1
 		_knows = false
 		rules.forget()
+		if not running() or _following:
+			jobs.clear()
 		_hear([])
 		if me != 0:
 			_send({"do": "hello"})
@@ -397,7 +697,7 @@ func _tick_shared(delta: float) -> void:
 	if _runs_world():
 		_knows = true
 		rules.between = 0.25 if fast else BETWEEN
-		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position))):
+		if rules.tick(delta, host._bodies().map(func(body: Node3D) -> Vector3: return zone.to_local(body.global_position)), _people()):
 			_spread()
 	elif me != 0 and not _knows and not _heard.is_empty():
 		_hush -= delta
@@ -444,6 +744,7 @@ func _keep_up() -> void:
 			hud.announce("HOLDOUT  ·  %s" % Sites.title_of(active).to_upper(), "Generator live. Hold the building.", "wave")
 	_left = row[3]
 	if phase == row[1] and wave == row[2]:
+		_tell_job()
 		return
 	wave = row[2]
 	phase = row[1]
@@ -453,6 +754,7 @@ func _keep_up() -> void:
 			_play("sting")
 			if hud:
 				hud.announce("WAVE %d" % wave, "%d incoming" % _left, "wave")
+			_tell_job()
 		Phase.BREAK:
 			_break_left = row[4]
 			if _fought == wave:
@@ -530,6 +832,7 @@ func _aimed() -> Variant:
 	var look := Aim.new(player)
 	if is_instance_valid(_crate) and not crate_open:
 		look.thing(-1, _crate)
+	_weigh_team(look)
 	if not running():
 		for i in views.size():
 			look.thing(i, views[i])
@@ -584,6 +887,8 @@ func _tell_standing(delta: float) -> void:
 		urgent = true
 	elif phase == Phase.LIVE:
 		words = "WAVE %d / %d  ·  %d LEFT" % [wave, waves_total, alive()]
+		if job():
+			words = _job_words(job()) + ("  ·  %d LEFT" % alive() if alive() > 0 else "")
 	elif phase == Phase.BREAK:
 		words = "WAVE %d CLEAR  ·  NEXT IN %d" % [wave, maxi(ceili(_break_left), 0)]
 	elif phase == Phase.DONE and _crate != null and not crate_open and away <= LEAVE_RANGE:
@@ -591,15 +896,24 @@ func _tell_standing(delta: float) -> void:
 	hud.follow("HOLDOUT  ·  %s" % Sites.title_of(active).to_upper() if words != "" else "", words, urgent)
 
 
+func _job_words(needs: TeamJob) -> String:
+	if needs.kind == TeamJob.Kind.CELL:
+		return "BRING IT TO THE GENERATOR" if carrying() else "COVER THE POWER CELL" if needs.cell == TeamJob.Cell.CARRIED else "FETCH THE POWER CELL"
+	return "THROW BOTH BREAKERS"
+
+
 func _begin_wave(number: int) -> void:
 	wave = number
 	phase = Phase.LIVE
+	jobs[active] = TeamJob.for_wave(active, number)
+	_told_team = 0
 	ways.forget()
 	_clear_pack()
 	_spawn_wave(number)
 	_play("sting")
 	if hud:
 		hud.announce("WAVE %d" % number, "%d incoming" % _wave_count(number), "wave")
+	_tell_job()
 
 
 func _wave_count(number: int) -> int:
@@ -679,11 +993,19 @@ func _tend_wave(delta: float) -> void:
 func _watch_wave() -> void:
 	if phase != Phase.LIVE:
 		return
+	_tell_job()
 	if alive() > 0:
+		return
+	if job():
+		# The wave is not over before the generator is back.
+		if job().one_more(get_process_delta_time()):
+			_make_zombie(Ways.open(active, Sites.way_in(active, job().late * 3, 8), zone, [], [zone.to_local(player.global_position)]), Zombie.Kind.WALKER)
 		return
 	_pay_wave(wave)
 	_play("clear")
 	if wave >= waves_total:
+		if not Net.is_online():
+			rules.doors.release(active, 1)
 		_finish()
 		return
 	phase = Phase.BREAK
@@ -718,6 +1040,7 @@ func _restock() -> void:
 
 
 func _finish() -> void:
+	held.emit(active, _people().values().filter(func(who: Array) -> bool: return _flat(who[0], sites[active]) <= HOLD_RANGE).size() > 1)
 	var wait := rest.left(_pads[active])
 	if wait > 0:
 		# Somebody else started it, and this player was paid here not long ago.
@@ -868,9 +1191,14 @@ func _light_up(on: bool) -> void:
 			MeshKit.set_running(views[i], _is_told(i))
 
 
-## The sun outshines the lamps. By night they light the whole yard.
+## The sun outshines the lamps. By night they light the whole yard. While the generator runs down
+## they brown out, and with its breakers tripped there is next to nothing.
 func _lamp_power() -> float:
-	return lerpf(1.2, 5.4, clampf(WorldStimuli.darkness, 0.0, 1.0))
+	var needs := job()
+	var share := 1.0
+	if needs:
+		share = 0.06 if needs.kind == TeamJob.Kind.BREAKERS else 0.45 + 0.12 * sin(_clock * 3.1) * sin(_clock * 7.3)
+	return lerpf(1.2, 5.4, clampf(WorldStimuli.darkness, 0.0, 1.0)) * share
 
 
 func _pulse_stimuli() -> void:
@@ -894,7 +1222,7 @@ func _paint() -> void:
 		elif not lit:
 			_flood.visible = false
 	if active >= 0 and active < views.size():
-		MeshKit.set_running(views[active], lit)
+		MeshKit.set_running(views[active], lit and not (job() and job().kind == TeamJob.Kind.BREAKERS))
 
 
 func _on_player_hit(node: Node, amount: float, zone_hit: int) -> bool:

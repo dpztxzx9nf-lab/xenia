@@ -8,6 +8,7 @@ const Avatar = preload("res://scripts/mockup_human.gd")
 const GunFeel := preload("res://scripts/gun_feel.gd")
 const Melee := preload("res://scripts/melee.gd")
 const KickBoot := preload("res://scripts/kick_boot.gd")
+const CarryPose := preload("res://scripts/coop/carry_pose.gd")
 const PISTOLS := ["glock", "deagle", "revolver"]
 # The character's own hands, posed and cut out by tools/bake_view_hands.gd. The wrist
 # is the origin, +Y runs along the fingers, and each palm faces the way it does on the body.
@@ -78,6 +79,11 @@ var _letting_go := 0.0  # seconds left of putting the hands back after one cut s
 var _hands: Array[MeshInstance3D] = []
 var _hand_joints: Array[Array] = []
 var _fist := PackedFloat32Array()
+## What is carried in both hands, held by its handles at its own middle, or null.
+var burden: Node3D
+var burden_apart := 0.2
+## Or held in some other way: gives where it is, and the right and the left fist.
+var burden_pose: Callable
 var _kicks: Array[Vector2] = []  # age and side of each recent shot
 var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
 var _jolt_speed := Vector3.ZERO
@@ -463,6 +469,26 @@ func _present_melee(player: CharacterBody3D, tactical: bool, delta: float) -> vo
 	_hold_exactly()
 
 
+## Something heavy in both hands, low in the view. See coop/burden.gd.
+func _present_burden(player: CharacterBody3D, delta: float) -> void:
+	if burden_pose.is_valid():
+		var at: Array[Transform3D] = burden_pose.call(self)
+		burden.transform = at[0]
+		for i in 2:
+			_arms[i].show()
+			_hands[i].show()
+			_place_arm(i, at[i + 1], _fist, SHOULDERS[i])
+		return
+	var movement := clampf(float(player.get("net_speed")) * 0.2, 0.0, 1.0)
+	_clock += delta * (2.0 + movement * 6.0)
+	var sway := Vector3(sin(_clock) * 0.012, absf(cos(_clock)) * 0.014, 0.0) * movement * float(Settings.get_value("bob"))
+	burden.transform = Transform3D(Basis(Vector3.RIGHT, 0.12), CarryPose.EYE_HOLD + sway)
+	for i in 2:
+		_arms[i].show()
+		_hands[i].show()
+		_place_arm(i, burden.transform * CarryPose.fist_at(Vector3(burden_apart * (1.0 if i == 0 else -1.0), 0.0, 0.0), i == 1), _fist, SHOULDERS[i])
+
+
 ## The boot comes up in front, and whatever is held dips out of its way.
 func _present_kick(player: CharacterBody3D) -> void:
 	var brawl: Node = player.get("brawl")
@@ -520,6 +546,8 @@ func present(player: CharacterBody3D, aim: bool, tactical: bool, delta: float) -
 		view_roll = lerpf(view_roll, 0.0, 1.0 - exp(-14.0 * delta))  # left from a reload cut short
 	if not _model.visible:
 		_show_scope(false)
+		if burden and not bool(player.get("dying")):
+			_present_burden(player, delta)
 		return
 	if Melee.has(_kind):
 		_present_melee(player, tactical, delta)

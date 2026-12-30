@@ -95,6 +95,10 @@ var ride_vehicle: Node3D = null
 var ride_safe_land := false
 ## Open-world build mode holds fire, reload and aim so Y / R / LMB can place forts.
 var fortify_lock := false
+## Both hands are on something heavy, see coop/burden.gd: no gun, no blows and no sprint, and this
+## share of the usual pace.
+var hands_full := false
+var burden_pace := 1.0
 var look_yaw := 0.0
 var cam_forward := Vector3.FORWARD
 var humanoid: Node3D
@@ -1057,7 +1061,7 @@ func _tick_combat(delta: float) -> void:
 		return
 	if weapon == "":
 		_stop_saw()
-		if Input.is_action_just_pressed("attack"):
+		if Input.is_action_just_pressed("attack") and not hands_full:
 			try_attack()
 		return
 	_ensure_ammo(weapon)
@@ -2274,7 +2278,7 @@ func _physics_process(delta: float) -> void:
 	if movement_tech and movement_tech.blocks_sprint():
 		sprinting = false
 		tactical = false
-	if stealth and stealth.blocks_sprint():
+	if hands_full or stealth and stealth.blocks_sprint():
 		sprinting = false
 		tactical = false
 	var speed := WALK_SPEED
@@ -2288,7 +2292,7 @@ func _physics_process(delta: float) -> void:
 		speed = SPRINT_SPEED
 	if survival and survival.has_method("move_scale"):
 		speed *= float(survival.move_scale(sprinting or tactical))
-	speed *= match_pace
+	speed *= match_pace * (burden_pace if hands_full else 1.0)
 	if _land_slow > 0.0:
 		speed *= 1.0 - 0.28 * _land_slow
 		_land_slow = maxf(0.0, _land_slow - delta * 2.4)

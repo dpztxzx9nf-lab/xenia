@@ -49,7 +49,7 @@ static func tell(id: StringName, what: Dictionary) -> void:
 	if what.has("ends"):
 		row["until"] = _now() + float(what["ends"])
 	_known[id] = row
-	if fresh or what.get("say") == true:
+	if what.get("say", fresh):
 		_say(row["title"], row["line"], what.get("voice", ""), row["tint"], row["urgent"], id)
 
 

@@ -16,7 +16,8 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Variants := preload("res://scripts/zombie_variants.gd")
 
-enum Why { ROAD, SHOTS, ENGINE, NOISE, LIGHTS, GENERATOR, BASE }
+## The order is sent to other players, so only ever add to the end.
+enum Why { ROAD, SHOTS, ENGINE, NOISE, LIGHTS, GENERATOR, BASE, SIEGE }
 
 const SLOTS := 4  # Groups on their way at once. Several of them may still meet and become one horde.
 const HORDES := 2
@@ -71,6 +72,8 @@ var heed: Dictionary[int, Dictionary] = {}  # Pack -> {level, goal, why}
 ## [{whose, at, reach, room, why}] for every base that may be attacked now, see base_attack.gd.
 var bases := func() -> Array: return []
 var join_attack := func(_whose: int, _index: int, _n: int, _why: int) -> int: return 0
+## {at, room} of a base that a horde was sent for, or {} once that is over. See base_siege.gd.
+var besieged := func(_whose: int) -> Dictionary: return {}
 var generators: Node3D  # poi_generators.gd
 var built := func(_spot: Vector3) -> bool: return false  # Inside the walls of somebody's base.
 var told: Variant = []  # What the last one to run the zombies said.
@@ -268,10 +271,16 @@ func _walk(slot: int, step: float, people: Array) -> void:
 		end(slot)
 		return
 	var here := _flat(pack["at"])
+	if band.has("siege") and _besiege(slot, here):
+		if bands.has(slot) and (not _steer(slot, people) if pack["awake"] else true):
+			_advance(slot, step)
+		return
 	var noise := _loudest(here, _noises())
 	var steady := _steady()
 	if not noise.is_empty():
 		_turn_to(band, noise)
+	elif band["why"] == Why.SIEGE:
+		pass
 	elif band["why"] >= Why.LIGHTS:
 		var same := steady.filter(func(what: Dictionary) -> bool: return what["goal"].distance_to(band["goal"]) < 1.0)
 		if same.is_empty():
@@ -411,6 +420,13 @@ func _next_on_road(band: Dictionary) -> void:
 ## Nothing draws it any more, so it goes on the way it was going, along the nearest road.
 func _back_to_road(slot: int) -> void:
 	var band := bands[slot]
+	if band.has("siege"):
+		var after: Dictionary = besieged.call(band["siege"])
+		if not after.is_empty():
+			# Whatever led it astray is over, so it goes on to where it was going.
+			band.merge({"goal": _flat(after["at"]), "why": Why.SIEGE, "road": -1, "best": INF, "walked": 0.0}, true)
+			return
+		band.erase("siege")
 	if size_of(slot) < FEW and not row(slot)["awake"]:
 		_settle(slot)
 		return
@@ -461,7 +477,7 @@ func nearest_pack(spot: Vector3) -> int:
 ## Some of those who live where it passes come along.
 func _gather(slot: int) -> void:
 	var pack := row(slot)
-	if int(pack["count"]) < ENOUGH:
+	if int(pack["count"]) < ENOUGH or bands[slot].has("siege"):
 		return
 	for index in host._packs.size():
 		if int(pack["count"]) >= MOST or not PackLife.settled(index):
@@ -477,6 +493,8 @@ func _gather(slot: int) -> void:
 func _meet() -> void:
 	for slot: int in bands.keys():
 		for other: int in bands.keys():
+			if bands.get(slot, {}).has("siege") or bands.get(other, {}).has("siege"):
+				continue
 			if other == slot or not bands.has(slot) or not bands.has(other) or row(other)["awake"] or size_of(other) > size_of(slot):
 				continue
 			if _flat(row(slot)["at"]).distance_to(_flat(row(other)["at"])) > MEETS or size_of(slot) + size_of(other) > MOST:
@@ -494,6 +512,55 @@ func _come_upon(slot: int, base: Dictionary) -> void:
 		row(slot)["count"] -= went
 		if row(slot)["count"] <= 0:
 			end(slot)
+
+
+# Those who were sent for a base
+
+## A horde sets out for a base. If there is no room for one, another that nobody is near makes way.
+## Returns its slot, or -1.
+func send(whose: int, at: Vector3, core: Vector3, many: int, people: Array) -> int:
+	if bands.size() >= SLOTS:
+		var spare := bands.keys().filter(func(slot: int) -> bool: return not row(slot)["awake"] and not bands[slot].has("siege") and not bands[slot].get("kept", false) and bands[slot]["why"] == Why.ROAD)
+		if spare.is_empty():
+			return -1
+		var gap := func(slot: int) -> float: return people.reduce(func(least: float, who: Vector3) -> float: return minf(least, _flat(who).distance_to(_flat(row(slot)["at"]))), INF)
+		spare.sort_custom(func(a: int, b: int) -> bool: return gap.call(a) > gap.call(b))
+		_settle(spare[0])
+	return start(at, many, {"goal": _flat(core), "why": Why.SIEGE, "siege": whose})
+
+
+## It is over. Those who are left go back to the road.
+func dismiss(whose: int) -> void:
+	for slot: int in bands.keys():
+		if bands[slot].get("siege") == whose:
+			bands[slot].erase("siege")
+			_back_to_road(slot)
+
+
+## After a change of who runs them: the one that goes for the base at `core`, or -1.
+func own_again(whose: int, core: Vector3) -> int:
+	for slot: int in bands:
+		if bands[slot]["why"] == Why.SIEGE and not bands[slot].has("siege") and bands[slot]["goal"].distance_to(_flat(core)) < 3.0:
+			bands[slot]["siege"] = whose
+			return slot
+	return -1
+
+
+## True while it is so near to the base that nothing else can draw it off.
+func _besiege(slot: int, here: Vector2) -> bool:
+	var band := bands[slot]
+	var after: Dictionary = besieged.call(band["siege"])
+	if after.is_empty():
+		band.erase("siege")
+		_back_to_road(slot)
+		return false
+	var core := _flat(after["at"])
+	if here.distance_to(core) > AT_BASE:
+		return false
+	if band["goal"].distance_to(core) > 1.0 or band["why"] != Why.SIEGE:
+		_back_to_road(slot)
+	_come_upon(slot, {"whose": band["siege"], "room": after["room"], "why": after["why"]})
+	return true
 
 
 # Those who are up

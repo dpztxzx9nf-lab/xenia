@@ -10,12 +10,17 @@ extends RefCounted
 ## base_attack_watch.gd. A base whose owner is only elsewhere in the world is left alone. One whose
 ## owner has left the world is not: with nobody near to see it, what a group does to it is reckoned
 ## up in one go, see `_ravage`.
+##
+## The hordes of the night are different: base_siege.gd sends them, they come whether anybody is home
+## or not, and nothing but the end of that night makes them leave. While nobody is near they take
+## their time over the walls, see `_chew`, so whoever hurries home still finds something to defend.
 
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Draw := preload("res://scripts/player_bases/base_draw.gd")
+const Siege := preload("res://scripts/player_bases/base_siege.gd")
 
 const HOME := 45.0  # Metres from the core that count as being at home.
 const LEAVE := 65.0
@@ -28,6 +33,7 @@ const SMELLS := 25.0  # Metres at which a person is reason enough to stay.
 const TOLD_FOR := 4.0
 const MOST_AT_ONCE := 2
 const MOST_COMING := 14
+const MOST_ROWS := 6  # With those that were sent.
 const ROOM := 40  # See holdout_rules.gd.
 const THINK := 0.2
 const BITES_EVERY := 0.5
@@ -44,6 +50,12 @@ const SEEN := 170.0  # Metres to the nearest player within which an attack is fo
 const FELLED := 3  # Of a group, by each tier of a turret that has power.
 const RAVAGE := 90.0  # What each of the others does before it wanders off, in blows meant for a person.
 const ABSENT_EVERY := 2.0  # Seconds between two looks at a base that nobody is near.
+const CHEWS := 1.1  # Of a blow meant for a person, by each of them in a second, while nobody is near.
+const FELL_EVERY := 24.0  # Seconds in which each tier of a turret fells one of those.
+const WIRE := Vector2(15.6, 17.3)  # Metres from the core, square, where the wire lies.
+const WIRE_EVERY := 0.7
+const WIRE_CUTS: Array[float] = [0.35, 0.6]
+const WIRE_SLOWS: Array[float] = [0.5, 0.35]
 const STRAY_SEEN := 110.0  # Metres to the nearest player before one that gave up is put away.
 
 enum Phase { WARN, LIVE, BREAK, HELD, LEFT }  # On their way, at it, more on their way, over, gone.
@@ -56,6 +68,8 @@ var bases := func() -> Dictionary: return {}  # Whose -> player_base_compound.gd
 var owner_spot := func(_whose: int) -> Vector3: return Vector3.INF  # In world metres, if they are up.
 var absent := func(_whose: int) -> bool: return false  # Whether its owner has left the world.
 var tell_bites := func(_whose: int, _rows: Array) -> void: pass
+var wound := func(_zombie: CharacterBody3D, _amount: float) -> void: pass  # Hurts one, for nobody's credit.
+var siege := Siege.new()
 
 var _wait := 0.0
 var _bite_wait := 0.0
@@ -69,6 +83,7 @@ var _slept: Dictionary[int, float] = {}  # Bases nobody is near -> how long sinc
 func setup(world: Node, ground: Node3D) -> void:
 	host = world
 	zone = ground
+	siege.attacks = self
 
 
 ## True if there is news for everyone. `spots` are all players, in world metres.
@@ -95,6 +110,7 @@ func tick(delta: float, spots: Array) -> bool:
 	var step := THINK - _wait
 	_wait = THINK
 	draw.packs = host._packs
+	siege.tick(step, _people)
 	_hear(standing)
 	for whose: int in standing:
 		var since := step
@@ -122,6 +138,7 @@ func tick(delta: float, spots: Array) -> bool:
 
 ## The same base goes by another number, because its owner has come or gone. The attack goes on.
 func renamed(from: int, to: int) -> void:
+	siege.renamed(from, to)
 	for kept: Dictionary in [rows, _cores, _slept, draw.heed, draw._noises]:
 		if kept.has(from):
 			kept[to] = kept[from]
@@ -132,6 +149,7 @@ func renamed(from: int, to: int) -> void:
 
 
 func _give_up(whose: int) -> void:
+	siege.call_off(whose)
 	if rows.has(whose):
 		_scatter(rows[whose])
 		rows.erase(whose)
@@ -159,7 +177,7 @@ func _hear(standing: Dictionary) -> void:
 
 
 func home(whose: int, base: Node3D, reach := HOME) -> bool:
-	if absent.call(whose):
+	if absent.call(whose) or siege.on(whose):
 		return true
 	var spot: Vector3 = owner_spot.call(whose)
 	return spot.is_finite() and _anybody(base, [spot], reach)
@@ -169,7 +187,7 @@ func home(whose: int, base: Node3D, reach := HOME) -> bool:
 func _draw_in(whose: int, base: Node3D, step: float) -> void:
 	var row: Dictionary = rows.get(whose, {})
 	var over: bool = not row.is_empty() and row["phase"] >= Phase.HELD
-	var open: bool = base.worth() > 0 and not over and (rows.has(whose) or rows.size() < MOST_AT_ONCE) and home(whose, base)
+	var open: bool = base.worth() > 0 and not siege.on(whose) and not over and (rows.has(whose) or rows.size() < MOST_AT_ONCE) and home(whose, base)
 	var room := MOST_COMING - draw.coming(whose) - left_of(whose)
 	for going in draw.listen(whose, base, step, open, room):
 		_set_out(whose, base, going)
@@ -178,15 +196,21 @@ func _draw_in(whose: int, base: Node3D, step: float) -> void:
 	for group: Dictionary in draw.groups.duplicate():
 		if group["whose"] != whose or group["gap"] > NEAR or over or not here:
 			continue
+		if group["cause"] == Draw.Cause.SIEGE and not _anybody(base, _people, SEEN):
+			if group["gap"] <= AT_IT:
+				_chew(whose, base, group, step)
+			continue
 		if not rows.has(whose) and absent.call(whose) and not _anybody(base, _people, SEEN):
 			if group["gap"] <= AT_IT:
 				_ravage(whose, base, group)
 			continue
 		if not rows.has(whose):
-			if rows.size() >= MOST_AT_ONCE:
+			if rows.size() >= MOST_AT_ONCE and group["cause"] != Draw.Cause.SIEGE:
 				continue
 			rows[whose] = _row(group["cause"], group["side"], group["gap"])
 			base.bites.clear()
+		elif group["cause"] == Draw.Cause.SIEGE:
+			rows[whose]["cause"] = Draw.Cause.SIEGE
 		if group["gap"] <= APPEAR:
 			for n in group["n"]:
 				rows[whose]["due"].append([Draw.any_kind(), group["side"]])
@@ -202,10 +226,16 @@ func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
 		down += FELLED * int(base.bay_of(bay)["tier"])
 	var many := maxi(0, int(group["n"]) - down)
 	var left: float = many * RAVAGE
-	var told: Array = []
+	_beat(whose, base, _on_the_way(base, group["side"]), left)
+	group["took"] = minf(group["took"], many)
+	draw.send_home(group)
+
+
+## What they come to one after the other: a section on the side they are on, and then the machines.
+func _on_the_way(base: Node3D, from: float) -> Array[String]:
 	var order: Array[String] = []
 	if base.walls_tier > 0 and base.gaps().is_empty():
-		var side := Vector3(cos(group["side"]), 0.0, sin(group["side"]))
+		var side := Vector3(cos(from), 0.0, sin(from))
 		var nearest: int = range(Catalog.SECTIONS).reduce(func(a: int, b: int) -> int:
 			return a if Catalog.section_offset(a).rotated(Vector3.UP, base._yaw).dot(side) >= Catalog.section_offset(b).rotated(Vector3.UP, base._yaw).dot(side) else b)
 		order.append("w%d" % nearest)
@@ -213,6 +243,12 @@ func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
 		for bay in Catalog.BAYS:
 			if String(base.bay_of(bay).get("kind", "")) == kind and base.stage_of("b%d" % bay) < 2:
 				order.append("b%d" % bay)
+	return order
+
+
+## So many blows, on one thing until it breaks and then on the next.
+func _beat(whose: int, base: Node3D, order: Array[String], left: float) -> void:
+	var told: Array = []
 	for part in order:
 		var whole: float = base.part_hp(part) * (1.0 - float(base.wear.get(part, 0.0)) / 100.0) / Catalog.BITE
 		var spent := minf(left, whole + 0.5)
@@ -221,10 +257,30 @@ func _ravage(whose: int, base: Node3D, group: Dictionary) -> void:
 		left -= spent
 		if left <= 0.0:
 			break
-	group["took"] = minf(group["took"], many)
-	draw.send_home(group)
 	if not told.is_empty():
 		tell_bites.call(whose, told)
+
+
+## Those of a night's horde at a base that nobody is near. They get through it bit by bit, and what
+## guns still have power thin them out.
+func _chew(whose: int, base: Node3D, group: Dictionary, step: float) -> void:
+	var guns := 0
+	for bay: int in base.live_turrets():
+		guns += int(base.bay_of(bay)["tier"])
+	group["felled"] = float(group.get("felled", 0.0)) + guns * step / FELL_EVERY
+	while group["felled"] >= 1.0 and group["n"] > 0:
+		group["felled"] -= 1.0
+		group["n"] -= 1
+	group["took"] = minf(group["took"], group["n"])
+	if group["n"] <= 0:
+		draw.groups.erase(group)
+		return
+	group["blows"] = float(group.get("blows", 0.0)) + group["n"] * CHEWS * step
+	group["beats"] = float(group.get("beats", 0.0)) + step
+	if group["beats"] >= ABSENT_EVERY:
+		_beat(whose, base, _on_the_way(base, group["side"]), group["blows"])
+		group["beats"] = 0.0
+		group["blows"] = 0.0
 
 
 static func _row(cause: int, side: float, near: float) -> Dictionary:
@@ -305,6 +361,74 @@ func owns(id: int) -> bool:
 	return rows.values().any(func(row: Dictionary) -> bool: return row["held"].has(id))
 
 
+# For base_siege.gd
+
+## How many of the night's horde are at this base by now, or nearly.
+func at_walls(whose: int) -> int:
+	return draw.coming(whose) + (left_of(whose) if rows.has(whose) and rows[whose]["phase"] < Phase.HELD else 0)
+
+
+## What hordes.gd has to know of a base that it was sent for.
+func besieged(whose: int) -> Dictionary:
+	var base: Node3D = bases.call().get(whose)
+	if not siege.on(whose) or not is_instance_valid(base):
+		return {}
+	var busy: bool = rows.has(whose) and rows[whose]["phase"] >= Phase.HELD
+	return {"at": base.core_at(), "why": Draw.Cause.SIEGE, "room": 0 if busy else MOST_COMING - at_walls(whose)}
+
+
+## The night is over. Whoever is left wanders off.
+func stand_down(whose: int, won: bool) -> void:
+	if rows.has(whose) and rows[whose]["phase"] < Phase.HELD:
+		_pass_on(whose, bases.call()[whose])
+		_scatter(rows[whose])
+		_finish(rows[whose], Phase.HELD if won else Phase.LEFT)
+	for group: Dictionary in draw.groups.duplicate():
+		if group["whose"] == whose:
+			draw.send_home(group)
+
+
+## Whether something of somebody's stands at a place in world metres.
+func host_built(spot: Vector3) -> bool:
+	return bases.call().values().any(func(any: Node3D) -> bool: return any.at_home(spot))
+
+
+## Nobody of theirs is left to see it, so they are only a number again.
+func _withdraw(whose: int, base: Node3D) -> void:
+	var row := rows[whose]
+	var many := left_in(row)
+	_pass_on(whose, base)
+	for id: int in row["held"].keys():
+		var zombie: Variant = row["held"][id]
+		if is_instance_valid(zombie):
+			var pack: Dictionary = host._packs[int(zombie.get_meta("pack"))]
+			pack["left"] = maxi(0, int(pack["left"]) - 1)
+			host._zombies.erase(id)
+			zombie.remove_from_group("zombies")
+			zombie.queue_free()
+	draw.groups.append({"whose": whose, "pack": _pack_near(base.core_at()), "cause": Draw.Cause.SIEGE, "n": many, "took": many, "gap": minf(row["near"], AT_IT), "side": row["side"], "lost": 0.0})
+	rows.erase(whose)
+
+
+## Coils of wire round the wall hold them up and cut them.
+func _wire(base: Node3D, zombie: CharacterBody3D, step: float) -> void:
+	var tier: int = base.tier_of("wire")
+	var pace: float = PACE.get(zombie.kind, 2.15)
+	if tier <= 0:
+		return
+	var off: Vector3 = (zone.to_local(zombie.global_position) - (base.core_at() as Vector3)).rotated(Vector3.UP, -base._yaw)
+	var out := maxf(absf(off.x), absf(off.z))
+	if out < WIRE.x or out > WIRE.y or off.z > 0.0 and absf(off.x) < Catalog.WIRE_GAP:
+		zombie.chase_speed = pace
+		return
+	zombie.chase_speed = pace * WIRE_SLOWS[tier - 1]
+	var wait := float(zombie.get_meta(&"wire", 0.0)) - step
+	if wait <= 0.0:
+		wait = WIRE_EVERY
+		wound.call(zombie, WIRE_CUTS[tier - 1])
+	zombie.set_meta(&"wire", wait)
+
+
 ## For everyone: [whose, phase, what drew them, which way they come from in eighths of a turn from the
 ## east, how many are left, how near they are or in the end how many came, who they are].
 func pack() -> Array:
@@ -343,6 +467,7 @@ func forget() -> void:
 	rows.clear()
 	_strays.clear()
 	draw = Draw.new()
+	siege.forget()
 	_said = ""
 
 
@@ -350,7 +475,7 @@ static func checked(told: Variant) -> Array:
 	var clean: Array = []
 	if told is not Array:
 		return clean
-	for each: Variant in (told as Array).slice(0, MOST_AT_ONCE):
+	for each: Variant in (told as Array).slice(0, MOST_ROWS):
 		if each is not Array or (each as Array).size() != 7 or not (each as Array).slice(0, 6).all(ClanPass.number) or each[6] is not Array:
 			continue
 		if int(each[1]) < 0 or int(each[1]) > Phase.LEFT:
@@ -451,9 +576,13 @@ func _tend(whose: int, base: Node3D, step: float) -> void:
 	for id: int in row["held"].keys():
 		if not host._zombies.has(id) or not is_instance_valid(host._zombies[id]) or host._zombies[id].dead:
 			row["held"].erase(id)
-	row["away"] = 0.0 if _anybody(base, _people, LEAVE) else row["away"] + step
+	var sent := siege.on(whose)
+	row["away"] = 0.0 if _anybody(base, _people, SEEN if sent else LEAVE) else row["away"] + step
+	if sent and row["away"] > AWAY_FOR and left_in(row) > 0:
+		_withdraw(whose, base)
+		return
 	row["quiet"] = 0.0 if not draw.quiet(whose, base) or _smells(base, row) else row["quiet"] + step
-	if row["away"] > AWAY_FOR or row["quiet"] > LOSES_IT:
+	if not sent and (row["away"] > AWAY_FOR or row["quiet"] > LOSES_IT):
 		_pass_on(whose, base)
 		_scatter(row)
 		for group: Dictionary in draw.groups.duplicate():
@@ -467,6 +596,8 @@ func _tend(whose: int, base: Node3D, step: float) -> void:
 		if spot.is_finite():
 			_raise(base, row, spot, row["due"].pop_front()[0])
 	_free_stuck(base, row, step)
+	for zombie: CharacterBody3D in row["held"].values():
+		_wire(base, zombie, step)
 	var near := INF
 	for zombie: CharacterBody3D in row["held"].values():
 		var off := zone.to_local(zombie.global_position) - (base.core_at() as Vector3)
@@ -481,7 +612,7 @@ func _tend(whose: int, base: Node3D, step: float) -> void:
 	if row["held"].values().any(func(body: Node3D) -> bool: return _flat(zone.to_local(body.global_position), base.core_at()) < AT_IT):
 		row["phase"] = Phase.LIVE
 	elif left_in(row) == 0:
-		if draw.coming(whose) > 0:
+		if draw.coming(whose) > 0 or siege.behind(whose) > 0:
 			row["phase"] = Phase.BREAK if row["came"] > 0 else Phase.WARN
 		elif row["came"] > 0:
 			_pass_on(whose, base)

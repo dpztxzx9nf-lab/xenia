@@ -31,7 +31,6 @@ func _ready() -> void:
 	# Those at the stops along the highways come on top; qa_world_density.gd looks at them.
 	var in_places := wrecks.wrecks.filter(func(wreck: Dictionary) -> bool: return wreck["pad"] != &"roadside") if wrecks else []
 	ok("the world raises junk wrecks", wrecks != null and in_places.size() == Wrecks.SPOTS.size(), in_places.size())
-	ok("wrecks refill after two minutes", wrecks.respawn_seconds == 120.0)
 	for wreck in wrecks.wrecks:
 		await _check_wreck(wreck)
 	await _check_supplies()
@@ -133,7 +132,8 @@ func _check_wreck(wreck: Dictionary) -> void:
 	p.player._ammo["m4"]["reserve"] = 20
 	await press()
 	ok("%s searches on the key" % named(wreck), wreck["searched"], wrecks.hud.toasts())
-	await ticks(4)
+	await ticks(60)
+	Ground.clear(p)  # A gun beside it may have the key.
 	# Salvage falls out of it too, and has the key until it is picked up.
 	await turn_to(p.logistics.supplies.supplies[-1])
 	ok("%s leaves salvage to pick up" % named(wreck), p.logistics.offered().contains("Pick Up"), p.logistics.offered())
@@ -142,7 +142,7 @@ func _check_wreck(wreck: Dictionary) -> void:
 	ok("%s is empty afterwards" % named(wreck), wrecks.offered().ends_with("] Empty Wreck"), wrecks.offered())
 	await press()
 	ok("%s stays empty when checked again" % named(wreck), wreck["searched"] and "Empty Wreck" in wrecks.hud.toasts(), wrecks.hud.toasts())
-	wrecks._refill(wreck)
+	Ground.fill(p, wreck)
 
 
 func _check_supplies() -> void:
@@ -157,24 +157,22 @@ func _check_supplies() -> void:
 	wrecks.search(wreck)
 	ok("rifle rounds come out of a wreck", Ground.amount(p, "ammo") == 40 and int(p.player._ammo["m4"]["reserve"]) == 20, Ground.amount(p, "ammo"))
 	Ground.clear(p)
-	wrecks._refill(wreck)
+	Ground.fill(p, wreck)
 	wreck["find"] = Wrecks.Find.MEDKIT
 	wrecks.search(wreck)
 	ok("or a bandage", Ground.amount(p, "bandage") == 1 and p.player.health == 40.0, Ground.amount(p, "bandage"))
 	Ground.clear(p)
-	wrecks._refill(wreck)
+	Ground.fill(p, wreck)
 	wreck["find"] = Wrecks.Find.SCRAP
 	var scrap: int = p.trading.scrap
 	wrecks.search(wreck)
 	ok("or scrap", Ground.amount(p, "scrap") >= 14 and p.trading.scrap == scrap, Ground.amount(p, "scrap"))
 	Ground.clear(p)
-	wrecks._refill(wreck)
+	Ground.fill(p, wreck)
 
 
 func _check_respawn() -> void:
 	var wreck: Dictionary = wrecks.wrecks[0]
-	wrecks.respawn_seconds = 1.4
-	wrecks.unseen = 0.0
 	await visit(wreck)
 	await _pick_up()
 	wreck["find"] = Wrecks.Find.AMMO
@@ -182,10 +180,11 @@ func _check_respawn() -> void:
 	await press()
 	ok("searched before the wait", wreck["searched"])
 	await _pick_up()
+	p.stock.rules.advance(12.0 * 3600.0, [p.zone.to_local(p.player.global_position)])
 	await get_tree().create_timer(1.8).timeout
-	ok("fills again when its time is up", not wreck["searched"], wreck["left"])
+	ok("stays empty for as long as somebody is there", wreck["searched"])
+	Ground.fill(p, wreck, 0.5)
+	ok("has something in it once somebody has left it there", not wreck["searched"])
 	await ticks(6)
 	await look_for("Search Wreck")
 	ok("and can be searched once more", wrecks.offered().contains("Search Wreck"), wrecks.offered())
-	wrecks.respawn_seconds = Wrecks.RESPAWN_SECONDS
-	wrecks.unseen = Wrecks.UNSEEN

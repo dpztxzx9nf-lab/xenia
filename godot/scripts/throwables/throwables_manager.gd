@@ -82,7 +82,6 @@ var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _burning: Dictionary[int, float] = {}  # Zombies, by instance id, out of the fire but still alight.
 var _burn_wait := 0.0
-var _open_crates: Dictionary[Node3D, bool] = {}
 var _look_wait := 0.0
 var _pad_held := -1.0
 var _heard_from: Dictionary[int, int] = {}
@@ -732,25 +731,14 @@ static func _any_way() -> Vector3:
 # Finds
 
 func _on_searched(box: Searchable) -> void:
-	var found := Gadgets.roll(["locker", "toolbox", "dumpster"][box.kind], dice)
+	var found := roll_for(["locker", "toolbox", "dumpster"][box.kind])
 	if found != "":
-		var out := Searchable.SIZES[box.kind].z * 0.5 + 0.8
-		drop(found, box.to_global(Searchable.MOUTHS[box.kind]), box.global_transform * Vector3(0.95, 0.3, out))
+		_world.stock.also([found, 1])
 
 
-## Crates say nothing when they open, so this looks.
-func _watch_crates() -> void:
-	var loot: Variant = _world.get("loot")
-	if not is_instance_valid(loot):
-		return
-	for crate: Node3D in loot.crates:
-		if not crate.is_open:
-			_open_crates.erase(crate)
-		elif not _open_crates.has(crate):
-			_open_crates[crate] = true
-			var found := Gadgets.roll({CrateMeshes.Kind.SUPPLY: "supply", CrateMeshes.Kind.AMMO: "ammo"}.get(crate.kind, ""), dice)
-			if found != "":
-				drop(found, loot.to_global(crate.mouth()), crate.global_transform * Vector3(0.0, 0.3, 1.25))
+## What a container of this sort has in it as well this time, or "".
+func roll_for(sort: String) -> String:
+	return Gadgets.roll(sort, dice)
 
 
 ## Leave one on the floor for whoever walks up to it. Both places are the scene's.
@@ -774,13 +762,23 @@ func _collect() -> void:
 		var gap := pickup.global_position - _player.global_position
 		if not pickup.is_ready() or Vector2(gap.x, gap.z).length() > 1.15 or absf(gap.y) > 1.8:
 			pickup.refused = pickup.refused and gap.length() < 3.0
-		elif add(pickup.id) > 0:
-			_toast("+1 %s" % Gadgets.label_of(pickup.id), Gadgets.tint_of(pickup.id))
-			WorldSfx.play_pickup(_player.global_position)
-			pickup.queue_free()
+		elif counts[pickup.id] < Gadgets.most_of(pickup.id):
+			if pickup.ask.is_valid():
+				pickup.ask.call()
+			else:
+				take(pickup)
 		elif not pickup.refused:
 			pickup.refused = true
 			_toast("No room for another %s" % Gadgets.label_of(pickup.id), Color("9AA7B8"))
+
+
+func take(pickup: GadgetPickup) -> bool:
+	if add(pickup.id) < 1:
+		return false
+	_toast("+1 %s" % Gadgets.label_of(pickup.id), Gadgets.tint_of(pickup.id))
+	WorldSfx.play_pickup(_player.global_position)
+	pickup.queue_free()
+	return true
 
 
 func _toast(words: String, tint: Color) -> void:
@@ -801,7 +799,6 @@ func _process(delta: float) -> void:
 	_look_wait -= delta
 	if _look_wait <= 0.0:
 		_look_wait = 0.15
-		_watch_crates()
 		_collect()
 
 

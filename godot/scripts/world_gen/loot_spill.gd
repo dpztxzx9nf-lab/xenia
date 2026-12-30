@@ -81,7 +81,8 @@ static func burst(world: Node, from: Vector3, rows: Array, why := "Loot", water 
 ## On a floor that the player can get to from where it came out, and clear of the others.
 static func landing(loot: Node3D, from: Vector3, way: Vector3, i: int, count: int, taken: Array[Vector3], water := -INF, near := NEAR) -> Vector3:
 	var best := Vector3.INF
-	var room := -1.0
+	var room := -INF
+	var eye: Vector3 = loot._player.global_position + Vector3.UP * 1.4
 	for attempt in 14:
 		var to := fan(i, count, way, near if attempt < 7 else 0.5).rotated(Vector3.UP, [0.0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95][attempt % 7])
 		var ground := _ground(loot, from, from + to, water)
@@ -90,6 +91,9 @@ static func landing(loot: Node3D, from: Vector3, way: Vector3, i: int, count: in
 		var gap := APART
 		for other in taken:
 			gap = minf(gap, Vector2(other.x - ground.x, other.z - ground.z).length())
+		# Behind what it came out of, nobody could reach for it.
+		if eye.distance_to(from) < 5.0 and not loot._clear(eye, ground + Vector3.UP * 0.2, [] as Array[RID]):
+			gap -= 10.0
 		if gap > room:
 			room = gap
 			best = ground
@@ -103,9 +107,9 @@ static func landing(loot: Node3D, from: Vector3, way: Vector3, i: int, count: in
 
 
 ## Where something that is said to lie at `at` can lie: there, or as far that way as it could fly.
-static func settle(loot: Node3D, from: Vector3, at: Vector3) -> Vector3:
+static func settle(loot: Node3D, from: Vector3, at: Vector3, water := -INF) -> Vector3:
 	for part: float in [1.0, 0.8, 0.6, 0.4]:
-		var ground := _ground(loot, from, from.lerp(at, part), -INF)
+		var ground := _ground(loot, from, from.lerp(at, part), water)
 		if ground.is_finite():
 			return ground
 	return Vector3.INF
@@ -113,7 +117,9 @@ static func settle(loot: Node3D, from: Vector3, at: Vector3) -> Vector3:
 
 static func _ground(loot: Node3D, from: Vector3, to: Vector3, water: float) -> Vector3:
 	var over := Vector3(to.x, from.y + 0.3, to.z)
-	if not loot._clear(from + Vector3.UP * 0.3, over, [] as Array[RID]):
+	# A little further, so that it does not end up halfway in a wall.
+	var past := over + (to - from).slide(Vector3.UP).limit_length(0.3)
+	if not loot._clear(from + Vector3.UP * 0.3, past, [] as Array[RID]):
 		return Vector3.INF
 	var under: Dictionary = loot._floor_under(loot.to_local(over), 0.0, FALLS)
 	var floor_at: float = under["position"].y if not under.is_empty() else -INF

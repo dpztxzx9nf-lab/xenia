@@ -5,6 +5,7 @@ extends "res://tools/qa_money.gd"
 ##
 ## Everything it saves goes into files of its own, which it removes again.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Trip := preload("res://scripts/progression/trip.gd")
 const Goals := preload("res://scripts/progression/next_goal.gd")
 const Tuning := preload("res://scripts/progression/gun_tuning.gd")
@@ -111,6 +112,8 @@ func _check_trip() -> void:
 	till.crack()
 	var indoors: Node = p.get_node(^"PoiInteriors").boxes().filter(func(each: Node) -> bool: return each.grounded and not each.looted)[0]
 	indoors.search()
+	Ground.fill(p, till, 0.0)
+	Ground.fill(p, indoors, 0.0)
 	await ticks(30)
 	put(Hub.HUB + Vector3(0, 0.1, 3))
 	await ticks(30)
@@ -120,13 +123,13 @@ func _check_trip() -> void:
 	ok("what was searched on this trip is still empty", till.looted and indoors.looted)
 	trip._leave()
 	trip._arrive()
-	ok("a step out of the door fills nothing", till.looted and indoors.looted)
+	ok("coming home fills nothing", till.looted and indoors.looted)
 	trip.number -= 1
 	put(town(20, 30))
 	await ticks(30)
 	put(Hub.HUB + Vector3(0, 0.1, 3))
 	await ticks(30)
-	ok("a trip that brings nothing still lets places fill up, indoors as well", not till.looted and not indoors.looted and trip.records["trips"] == 1, [till.looted, indoors.looted, trip.records])
+	ok("nor does a trip that brings nothing, indoors or out", till.looted and indoors.looted and trip.records["trips"] == 1, [till.looted, indoors.looted, trip.records])
 	put(town(20, 30))
 	await ticks(30)
 	purse.add_cash(10)

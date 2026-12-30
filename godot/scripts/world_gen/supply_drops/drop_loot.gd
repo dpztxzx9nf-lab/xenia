@@ -1,5 +1,5 @@
 extends RefCounted
-## What came out of the drops, convoys, flares and supply runs of a shared world and still lies on the
+## What came out of the drops, convoys, flares, supply runs and containers of a shared world and still lies on the
 ## ground. There is one of each thing, for whoever picks it up first. Whoever runs that world's
 ## zombies has one of these, inside drop_rules.gd, and everybody's game shows what it says.
 ##
@@ -17,7 +17,7 @@ const Kind := Schedule.Kind
 
 const REACH := 4.0  # Metres, flat. A wall may have kept it from flying as far as is said here.
 const STAYS := 300.0
-const MOST := 160
+const MOST := 400
 const AT_ONCE := 10  # In one message. A long one gets lost on the relay.
 const NIGHT := 0.45
 const NEAR := 1.55  # Metres from the middle of a crate, so that nothing lies on top of it.
@@ -93,13 +93,13 @@ static func near_of(kind: int) -> float:
 
 # Who runs the world
 
-func spill(rows: Array, from: Vector3, spot: Vector3, near := NEAR) -> void:
+func spill(rows: Array, from: Vector3, spot: Vector3, near := NEAR, water := -INF) -> void:
 	var way := (spot - from).slide(Vector3.UP)
 	way = way.normalized() if way.length() > 0.15 else Vector3.FORWARD
 	var made := Spill.split(rows)
 	var ids: Array[int] = []
 	for i in made.size():
-		things[_next] = {"row": made[i], "from": from, "at": from + Spill.fan(i, made.size(), way, near), "age": 0.0}
+		things[_next] = {"row": made[i], "from": from, "at": from + Spill.fan(i, made.size(), way, near), "age": 0.0, "water": water}
 		ids.append(_next)
 		_next += 1
 	_tell(ids, true)
@@ -164,7 +164,8 @@ func _pack(ids: Array, fresh: bool) -> Array[Dictionary]:
 	for start in range(0, ids.size(), AT_ONCE):
 		out.append({"do": "spill", "fresh": fresh, "things": ids.slice(start, start + AT_ONCE).map(func(id: int) -> Array:
 			var thing := things[id]
-			return [id, WorldNet.pack_vec3(thing["from"]), WorldNet.pack_vec3(thing["at"]), snappedf(thing["age"], 0.1), thing["row"]])})
+			var told := [id, WorldNet.pack_vec3(thing["from"]), WorldNet.pack_vec3(thing["at"]), snappedf(thing["age"], 0.1), thing["row"]]
+			return told + [thing["water"]] if is_finite(thing.get("water", -INF)) else told)})
 	return out
 
 
@@ -172,22 +173,45 @@ func _pack(ids: Array, fresh: bool) -> Array[Dictionary]:
 
 ## id -> thing, for what of it makes sense.
 static func checked(told: Variant) -> Dictionary[int, Dictionary]:
-	var clean: Dictionary[int, Dictionary] = {}
+	var known: Dictionary[int, Dictionary] = {}
 	if told is not Array:
-		return clean
+		return known
 	for each: Variant in (told as Array).slice(0, AT_ONCE):
-		if each is not Array or (each as Array).size() != 5 or not ClanPass.number(each[0]) or not ClanPass.number(each[3]) or not _is_place(each[1]) or not _is_place(each[2]):
+		if each is not Array or not (each as Array).size() in [5, 6] or not ClanPass.number(each[0]) or not ClanPass.number(each[3]) or not _is_place(each[1]) or not _is_place(each[2]):
 			continue
-		var row: Variant = each[4]
-		if row is not Array or (row as Array).size() < 2 or row[0] is not String or not Spill.KINDS.has(row[0]) or row[0] == "food" or not ClanPass.number(row[1]):
+		var find := clean(each[4])
+		if find.is_empty():
 			continue
-		var find := [row[0], clampi(int(row[1]), 1, 5000)]
-		if row[0] == "gun":
-			if (row as Array).size() != 4 or row[2] is not String or not row[2] in Weapons.ORDER or not ClanPass.number(row[3]):
-				continue
-			find.append_array([row[2], Rarity.clamp_tier(int(row[3]))])
-		clean[int(each[0])] = {"row": find, "from": WorldNet.vec3(each[1]), "at": WorldNet.vec3(each[2]), "age": clampf(float(each[3]), 0.0, STAYS)}
-	return clean
+		known[int(each[0])] = {"row": find, "from": WorldNet.vec3(each[1]), "at": WorldNet.vec3(each[2]), "age": clampf(float(each[3]), 0.0, STAYS),
+			"water": float(each[5]) if each.size() == 6 and ClanPass.number(each[5]) else -INF}
+	return known
+
+
+## A find as loot_spill.gd has them, or nothing if it makes no sense.
+static func clean(row: Variant, most := 5000) -> Array:
+	if row is not Array or (row as Array).size() < 2 or row[0] is not String or not ClanPass.number(row[1]):
+		return []
+	var what: String = row[0]
+	if not Spill.KINDS.has(what) and what != "blueprint" and not Spill.Trunk.ITEMS.has(what) and not Spill.Gadgets.is_one(what) or what == "weapon":
+		return []
+	var which: String = row[2] if row.size() > 2 and row[2] is String else ""
+	var find := [what, clampi(int(row[1]), 1, most if what in ["cash", "scrap"] else 200)]
+	match what:
+		"gun":
+			if row.size() != 4 or not which in Weapons.ORDER or not ClanPass.number(row[3]):
+				return []
+			find.append_array([which, Rarity.clamp_tier(int(row[3]))])
+		"food":
+			if not Pickup.Small.Food.FOOD.has(which):
+				return []
+			find.append(which)
+		"rounds":
+			if which in Weapons.ORDER:
+				find.append(which)
+		"blueprint":
+			if Spill.Registry.SPECS.has(which):
+				find.append(which)
+	return find
 
 
 static func _is_place(told: Variant) -> bool:

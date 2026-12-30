@@ -63,7 +63,6 @@ var _world: Node
 var _zone: Node3D
 var _player: CharacterBody3D
 var _laid: Dictionary[String, bool] = {}
-var _open_crates: Dictionary[Node3D, bool] = {}
 var _look_wait := 0.0
 var _burning: Dictionary[int, Array] = {}  # zombie -> [seconds left, seconds to the next bite]
 var _bleeding: Dictionary[int, Array] = {}
@@ -335,22 +334,7 @@ func roll(source: String) -> String:
 func _on_searched(box: Searchable) -> void:
 	var id := roll(["locker", "toolbox", "dumpster"][box.kind])
 	if id != "":
-		var out := Searchable.SIZES[box.kind].z * 0.5 + 0.8
-		_drop(id, box.to_global(Searchable.MOUTHS[box.kind]), box.global_transform * Vector3(-0.7, 0.3, out))
-
-
-func _watch_crates() -> void:
-	var loot: Variant = _world.get("loot")
-	if not is_instance_valid(loot):
-		return
-	for crate: Node3D in loot.crates:
-		if not crate.is_open:
-			_open_crates.erase(crate)
-		elif not _open_crates.has(crate):
-			_open_crates[crate] = true
-			var id := roll("supply") if crate.kind == CrateMeshes.Kind.SUPPLY else ""
-			if id != "":
-				_drop(id, loot.to_global(crate.mouth()), crate.global_transform * Vector3(-0.8, 0.3, 1.2))
+		_world.stock.also(["blueprint", 1, id])
 
 
 ## Both places are the scene's.
@@ -363,15 +347,25 @@ func _collect() -> void:
 	pickups = pickups.filter(func(old: Variant) -> bool: return is_instance_valid(old) and not old.is_queued_for_deletion())
 	for pickup in pickups:
 		if knows(pickup.id):
-			pickup.queue_free()
+			if not pickup.ask.is_valid():  # Somebody else may want it.
+				pickup.queue_free()
 			continue
 		var gap := pickup.global_position - _player.global_position
 		if _player.dying or not _player.is_physics_processing() or not pickup.is_ready() or Vector2(gap.x, gap.z).length() > TAKE_WITHIN or absf(gap.y) > 1.8:
 			continue
-		unlock(pickup.id)
-		hud.found(pickup.id)
-		Sounds.play("unroll", _player.global_position)
-		pickup.queue_free()
+		if pickup.ask.is_valid():
+			pickup.ask.call()
+		else:
+			take(pickup)
+
+
+func take(pickup: Blueprint) -> bool:
+	if not unlock(pickup.id):
+		return false
+	hud.found(pickup.id)
+	Sounds.play("unroll", _player.global_position)
+	pickup.queue_free()
+	return true
 
 
 # What the mods on a hand weapon do
@@ -528,7 +522,6 @@ func _process(delta: float) -> void:
 	_look_wait -= delta
 	if _look_wait <= 0.0:
 		_look_wait = LOOK_EVERY
-		_watch_crates()
 		_collect()
 
 

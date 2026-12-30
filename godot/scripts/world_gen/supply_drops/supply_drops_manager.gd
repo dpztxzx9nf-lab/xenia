@@ -18,6 +18,9 @@ const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd
 const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Sounds := preload("res://scripts/world_gen/supply_drops/supply_drop_sounds.gd")
+const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
+const Supply := preload("res://scripts/world_gen/interactive_props/logistics_supplies.gd").Supply
+const Gadget := preload("res://scripts/throwables/gadget_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 
@@ -521,11 +524,31 @@ func _end_thing(id: int, mine: bool) -> void:
 	if not is_instance_valid(node):
 		return
 	node.ask = Callable()
+	if node is not Pickup:
+		if not mine or not _hand_over(node):
+			_put_out(node)
+		return
 	if mine:
 		loot.take(node, true)
 		return
 	loot.loose.erase(node)
 	node.leave()
+
+
+## What goes into the field pack, on the belt or among the blueprints.
+func _hand_over(node: Node3D) -> bool:
+	if node is Supply:
+		return host.logistics.collect(node)
+	if node is Gadget:
+		return host.throwables.take(node)
+	return host.get_node(^"WeaponMods").take(node)
+
+
+func _put_out(node: Node3D) -> void:
+	if node is Supply:
+		host.logistics.supplies.supplies.erase(node)
+	loot.loose.erase(node)
+	node.queue_free()
 
 
 func _forget_thing(id: int) -> void:
@@ -537,8 +560,7 @@ func _put_thing_away(id: int) -> void:
 	var node: Variant = _things[id]["node"]
 	_things[id]["node"] = null
 	if is_instance_valid(node):
-		loot.loose.erase(node)
-		node.queue_free()
+		_put_out(node)
 
 
 func _tick_things(delta: float) -> void:
@@ -565,7 +587,7 @@ func _draw_things(fresh: bool) -> void:
 		if gap > DRAWN:
 			continue
 		var from := zone.to_global(thing["from"])
-		var at := Spill.settle(loot, from, zone.to_global(thing["at"]))
+		var at := Spill.settle(loot, from, zone.to_global(thing["at"]), zone.to_global(Vector3.UP * float(thing["water"])).y if is_finite(thing["water"]) else -INF)
 		if not at.is_finite():
 			thing["tries"] += 1
 			if thing["tries"] < 20:

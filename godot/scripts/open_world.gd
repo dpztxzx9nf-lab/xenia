@@ -51,6 +51,7 @@ const Traces := preload("res://scripts/player_traces.gd")
 const PackLife := preload("res://scripts/world_gen/pack_life.gd")
 const SupplyRun := preload("res://scripts/supply_run.gd")
 const SupplyView := preload("res://scripts/supply_run_view.gd")
+const StockKeeper := preload("res://scripts/world_gen/stock/stock_keeper.gd")
 const DropLoot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Waypoints := preload("res://scripts/region_waypoints.gd")
 const TunnelVaults := preload("res://scripts/world_gen/tunnel_vaults/tunnel_vaults.gd")
@@ -217,6 +218,7 @@ var player_bases: Node3D
 var wildlife: Node3D
 var holdouts: Node3D
 var supply_drops: Node3D
+var stock: StockKeeper  # What is left in all that can be opened.
 var matches: Node3D
 var fights: Node
 var _key_users: Array[Object] = []
@@ -313,6 +315,7 @@ func _ready() -> void:
 	logistics = Logistics.new()
 	logistics.setup(self, zone, player)
 	add_child(logistics)
+	add_child(stock)  # Last, when all that it looks after is there.
 	if props:
 		move_child(props, -1)  # It hears the key before the vehicles do.
 	_tick_ground()
@@ -436,6 +439,7 @@ func _furnish() -> void:
 	_give_field_kit()
 	_run_view.top = FieldHud.BELOW
 	Joining.beat(0.70)
+	stock = StockKeeper.boot(self, zone, player)
 	loot = LootCrates.new()
 	loot.setup(zone, player)
 	add_child(loot)
@@ -678,6 +682,8 @@ func _become_keeper() -> void:
 		holdouts.take_over()
 	if supply_drops:
 		supply_drops.take_over()
+	if stock:
+		stock.take_over()
 	if player_bases:
 		player_bases.watch.take_over()
 	if hordes:
@@ -860,7 +866,7 @@ func _note_career() -> void:
 	if loot:
 		for crate in loot.crates:
 			var id := crate.get_instance_id()
-			if crate.is_open and not _career_crates.has(id):
+			if crate.is_open and not _career_crates.has(id) and not crate.has_meta(StockKeeper.NOT_MINE):
 				_career_crates[id] = true
 				Career.note_loot("crate")
 			elif not crate.is_open:
@@ -871,7 +877,7 @@ func _note_career() -> void:
 			if node == null:
 				continue
 			var id := node.get_instance_id()
-			if bool(wreck.get("searched", false)) and not _career_wrecks.has(id):
+			if bool(wreck.get("searched", false)) and not _career_wrecks.has(id) and not node.has_meta(StockKeeper.NOT_MINE):
 				_career_wrecks[id] = true
 				Career.note_loot("wreck")
 			elif not bool(wreck.get("searched", false)):
@@ -913,7 +919,7 @@ func _tick_skills() -> void:
 			var node: Node = wreck.get("node")
 			if node == null:
 				continue
-			if bool(wreck.get("searched", false)) and not node.has_meta("skill_xp"):
+			if bool(wreck.get("searched", false)) and not node.has_meta("skill_xp") and not node.has_meta(StockKeeper.NOT_MINE):
 				node.set_meta("skill_xp", true)
 				skill_trees.award("loot")
 			elif not bool(wreck.get("searched", false)):
@@ -921,7 +927,7 @@ func _tick_skills() -> void:
 	if no_fake:
 		for box in no_fake.containers:
 			var id := box.get_instance_id()
-			if bool(box.looted) and not _skill_boxes.has(id):
+			if bool(box.looted) and not _skill_boxes.has(id) and not box.has_meta(StockKeeper.NOT_MINE):
 				_skill_boxes[id] = true
 				skill_trees.award("loot")
 	if bunkers and bunkers.get("rules"):
@@ -1530,7 +1536,7 @@ func _on_net_message(from: int, data: Dictionary) -> void:
 				if not packet.has("name"):
 					packet["name"] = _survivor_name(from)
 				callouts.accept(packet)
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel":
 			_hear_shared(from, data)
 		"ow_fight":
 			if fights:
@@ -1560,6 +1566,9 @@ func _hear_shared(from: int, data: Dictionary) -> void:
 		"ow_air":
 			if supply_drops:
 				supply_drops.accept(from, data)
+		"ow_box":
+			if stock:
+				stock.accept(from, data)
 		"ow_duel":
 			if matches:
 				matches.accept(from, data)
@@ -2757,7 +2766,7 @@ func _on_dedicated_event(data: Dictionary) -> void:
 				WorldSfx.play_pickup(player.global_position)
 				if poi_gens:
 					poi_gens.resupply_wait = PoiGenerators.RESUPPLY_COOLDOWN
-		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_duel":
+		"ow_base", "ow_pack", "ow_hold", "ow_air", "ow_box", "ow_duel":
 			_hear_shared(int(data.get("id", 0)) if data.get("id") is float or data.get("id") is int else 0, data)
 		"feed":
 			_saw_feed = true

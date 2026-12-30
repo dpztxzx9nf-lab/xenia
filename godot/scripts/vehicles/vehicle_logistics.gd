@@ -80,6 +80,8 @@ func _ready() -> void:
 	add_child(ui)
 	supplies = Supplies.new()
 	supplies.setup(_zone, _player)
+	supplies.stock = _world.get("stock")
+	supplies.give_back = _give_back
 	add_child(supplies)
 	for craft: Node3D in vehicles().values():
 		craft.rear_is_cargo = true
@@ -319,7 +321,8 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 	if found is Supplies.Supply:
 		var supply: Supplies.Supply = found
 		var label: String = Trunk.ITEMS[supply.item]["label"]
-		if pack.room_for({"id": supply.item, "n": 1}) < 1:
+		# In a shared world a bundle goes to one player whole.
+		if pack.room_for({"id": supply.item, "n": 1}) < (supply.amount if supply.ask.is_valid() else 1):
 			hud.offer(key, "Field Pack Full", DULL, "Stow something in a trunk to take the %s" % label)
 		else:
 			hud.offer(key, "Pick Up " + label + ("  ×%d" % supply.amount if supply.amount > 1 else ""), GOLD, "Field Pack %d/%d" % [pack.used(), pack.capacity])
@@ -342,6 +345,10 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 func collect(supply: Supplies.Supply) -> bool:
 	if not supply.waiting():
 		return false
+	if supply.ask.is_valid():
+		if pack.room_for({"id": supply.item, "n": 1}) >= supply.amount:
+			supply.ask.call()
+		return false
 	var got := pack.add(supply.item, supply.amount)
 	if got < 1:
 		return false
@@ -351,6 +358,15 @@ func collect(supply: Supplies.Supply) -> bool:
 	hud.offer("", "")
 	_changed()
 	return true
+
+
+## Somebody else had it first.
+func _give_back(item: String) -> void:
+	for i in pack.slots.size():
+		if pack.slots[i]["id"] == item:
+			pack.take(i)
+			_changed()
+			return
 
 
 ## This hears the key before the vehicles do, for while the trunk is open.

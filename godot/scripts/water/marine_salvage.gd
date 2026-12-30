@@ -11,9 +11,7 @@ const Sea := preload("res://scripts/water/sea.gd")
 const Meshes := preload("res://scripts/water/marine_meshes.gd")
 const Audio := preload("res://scripts/water/water_audio.gd")
 const Wrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
-const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 
-const REFILL_SECONDS := 300.0
 const PART := "marine_part"
 const MEDKIT := "medkit"
 
@@ -40,8 +38,6 @@ const PAY := {
 	"buoy": {"scrap": [10, 18], "cash": [35, 70], "ammo": 0.40, "medkit": 0.20, "part": 0.28},
 }
 const REACH := {"trawler": 4.2, "skiff": 3.0, "crate": 2.7, "buoy": 2.7}
-
-@export_range(1.0, 1800.0) var refill_seconds := REFILL_SECONDS
 
 var sites: Array[Dictionary] = []
 var dice := RandomNumberGenerator.new()
@@ -145,18 +141,14 @@ func _add_site(row: Array, node: Node3D, lid: Node3D, lamp_at: Vector3, mouth: V
 	var beacon := Meshes.piece(holder, bulb, "Beacon", 900.0, glow)
 	beacon.position = lamp_at
 	beacon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sites.append({"id": sites.size(), "title": row[0], "kind": row[1], "node": node, "model": holder, "lid": lid, "glow": glow, "mouth": mouth,
-		"spot": node.position, "floats": floats, "looted": false, "left": 0.0, "low": 0.0, "near": false})
+	sites.append({"id": sites.size(), "of": self, "title": row[0], "kind": row[1], "node": node, "model": holder, "lid": lid, "glow": glow, "mouth": mouth,
+		"spot": node.position, "floats": floats, "looted": false, "low": 0.0, "near": false})
 
 
 # Every frame
 
 func tick(delta: float, clock: float, here: Vector3) -> void:
 	for site in sites:
-		if site["looted"]:
-			site["left"] = float(site["left"]) - delta
-			if site["left"] <= 0.0:
-				refill(site)
 		var spot: Vector3 = site["spot"]
 		if Vector2(here.x - spot.x, here.z - spot.z).length() > 500.0:
 			continue
@@ -204,7 +196,6 @@ func search(site: Dictionary) -> Dictionary:
 	if site.is_empty() or site["looted"]:
 		return {}
 	site["looted"] = true
-	site["left"] = refill_seconds
 	var found := _spill(site)
 	_show(site, true)
 	if _creak:
@@ -222,11 +213,11 @@ func _spill(site: Dictionary) -> Dictionary:
 	var found := {"scrap": dice.randi_range(pay["scrap"][0], pay["scrap"][1]), "cash": dice.randi_range(pay["cash"][0], pay["cash"][1])}
 	for what: String in ["ammo", MEDKIT, "part"]:
 		found[PART if what == "part" else what] = int(dice.randf() < pay[what])
-	var rows: Array = _world.trading.loose_change()
+	var rows: Array = []
 	for what: String in found:
 		if found[what] > 0:
 			rows.append(["rounds", Wrecks.AMMO] if what == "ammo" else [what, found[what]])
-	Spill.burst(_world, to_global(mouth_of(site)), rows, "Shipwreck", to_global(Vector3.UP * Sea.LEVEL).y)
+	_world.stock.open(site, to_global(mouth_of(site)), rows, "Shipwreck", to_global(Vector3.UP * Sea.LEVEL).y)
 	return found
 
 
@@ -241,8 +232,13 @@ func _show(site: Dictionary, open: bool) -> void:
 
 func refill(site: Dictionary) -> void:
 	site["looted"] = false
-	site["left"] = 0.0
 	_show(site, false)
+
+
+## Somebody else has been through it.
+func show_open(site: Dictionary) -> void:
+	site["looted"] = true
+	_show(site, true)
 
 
 func looks_looted(site: Dictionary) -> bool:

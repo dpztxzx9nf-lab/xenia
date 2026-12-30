@@ -4,6 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_loot_crates.tscn -- --no-signin
 ## Add --part=<place id> or --part=rules to run a ninth of it, side by side.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Crate := preload("res://scripts/world_gen/loot_crate.gd")
 const Meshes := preload("res://scripts/world_gen/loot_crate_mesh.gd")
@@ -54,7 +55,6 @@ func _check_plan() -> void:
 		counts[crate.pad] = counts.get(crate.pad, 0) + 1
 	print("crates per place: ", counts)
 	ok("all fourteen places have two to four", counts.size() == 14 and counts.values().all(func(n: int) -> bool: return n in [2, 3, 4]), counts)
-	ok("shut for ninety seconds by default", loot.respawn_seconds == 90.0)
 
 
 ## What lies about is as big as it is in the hand, on every rack too.
@@ -204,7 +204,7 @@ func said(words: String) -> bool:
 func _check_effects() -> void:
 	var crate := loot.crates[0]
 	await visit(crate, 1.9)
-	crate.open(500.0)
+	crate.open()
 	p.player.armor = 0.0
 	p.player.equip_weapon("m4")
 	p.player._ammo["m4"]["reserve"] = 30
@@ -251,8 +251,8 @@ func _check_armor() -> void:
 func _check_respawn() -> void:
 	var crate := loot.crates[0]
 	await get_tree().create_timer(0.5).timeout
-	loot.respawn_seconds = 1.6
-	loot.unseen = 0.0
+	Ground.fill(p, crate)
+	await get_tree().create_timer(0.5).timeout
 	await visit(crate, 1.9)
 	await turn_to(crate)
 	await press()
@@ -263,12 +263,13 @@ func _check_respawn() -> void:
 	ok("a crate is where the world is", crate.global_position.distance_to(shown) < 0.02)
 	ok("not to be opened twice", not loot.hud.offered().contains("Open"), loot.hud.offered())
 	await get_tree().create_timer(2.6).timeout
-	ok("shuts when its time is up", not crate.is_open and absf(crate.lid_angle()) < 0.001, crate.lid_angle())
+	ok("stays open while somebody is there", crate.is_open)
+	Ground.fill(p, crate)
+	await get_tree().create_timer(0.8).timeout
+	ok("shuts when somebody has left something in it", not crate.is_open and absf(crate.lid_angle()) < 0.001, crate.lid_angle())
 	ok("what was left is gone", crate.pickups.is_empty() and left.all(func(it: Variant) -> bool: return not is_instance_valid(it)))
 	await ticks(5)
 	await turn_to(crate)
 	ok("and can be opened once more", loot.hud.offered().contains("Open " + crate.title()), loot.hud.offered())
 	await press()
 	ok("with something in it", crate.is_open and crate.pickups.size() in [1, 2], crate.pickups.size())
-	loot.respawn_seconds = Loot.RESPAWN_SECONDS
-	loot.unseen = Loot.UNSEEN

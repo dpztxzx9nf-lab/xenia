@@ -1,7 +1,7 @@
 extends Node3D
 ## The Measure Court: a developer scene that plays the real player and zombie bodies over a
 ## calibrated floor and measures what their feet, hips and hands do. The motion gym has a button for
-## it, and Escape goes there.
+## it, and Escape or B on a controller goes there.
 ##   godot --path godot -- --anim-lab
 
 const Human := preload("res://scripts/mockup_human.gd")
@@ -843,8 +843,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_distance = maxf(_distance * 0.9, 0.6)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_distance = minf(_distance * 1.1, 16.0)
+	elif event.is_action_pressed("pad_back"):
+		_leave()
 	elif event is InputEventKey and event.pressed:
 		_press(event)
+
+
+func _leave() -> void:
+	get_tree().change_scene_to_file("res://scenes/motion_gym.tscn")
 
 
 func _press(event: InputEventKey) -> void:
@@ -868,7 +874,7 @@ func _press(event: InputEventKey) -> void:
 		return
 	match event.keycode:
 		KEY_ESCAPE:
-			get_tree().change_scene_to_file("res://scenes/motion_gym.tscn")
+			_leave()
 		KEY_SPACE, KEY_INSERT:
 			toggle_pause()
 		KEY_BRACKETLEFT:

@@ -223,7 +223,15 @@ func _watching() -> void:
 		await _key(KEY_B)
 		await _wait(0.1)
 		ok("and the game goes on from where it stopped", not get_tree().paused and player.humanoid.global_position.distance_to(there.origin) < 0.4)
+	# The model of a gun put away is gone, so what was kept of it must be too.
 	player.equip_weapon("m4")
+	await _wait(1.2)
+	await _key(KEY_B)
+	gym.replay.playing = false
+	gym.replay.seek(0)
+	var whole: bool = gym.replay._frames[0]["parts"].all(func(row: Array) -> bool: return is_instance_valid(row[0]))
+	ok("the replay starts with the gun in hand after a swap", gym.replay.open and whole)
+	await _key(KEY_B)
 	for side: String in ["Side", "Front", "Feet"]:
 		gym.panel.set_side(side)
 		await _hold("move_forward", 0.4)

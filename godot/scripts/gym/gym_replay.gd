@@ -25,6 +25,7 @@ var _was_seen := true
 var _was_layers: Dictionary[GeometryInstance3D, int] = {}
 var _was_paused := false
 var _solver: SkeletonModifier3D
+var _model := 0  # Which gun model the kept frames are of.
 var _yaw := 1.2
 var _pitch := 0.12
 var _far := 3.4
@@ -72,9 +73,20 @@ func _record(delta: float) -> void:
 		return
 	_clock += delta
 	_watch_arm(body)
+	# The old gun is gone from the scene for good, so frames that held it cannot be shown again.
+	var model := _model_of(body)
+	if model != _model:
+		_model = model
+		_frames.clear()
 	_frames.append(_pose(body))
 	while _frames.size() > 2 and _clock - float(_frames[0]["time"]) > KEEP:
 		_frames.pop_front()
+
+
+func _model_of(body: Node3D) -> int:
+	var gun: Node3D = body.get("_rifle")
+	var model: Node = gun.get_node_or_null(^"Model") if is_instance_valid(gun) else null
+	return model.get_instance_id() if model else 0
 
 
 # A pistol's left hand is put on after everything else, so its bones are read when that is done.
@@ -111,6 +123,7 @@ func _pose(body: Node3D) -> Dictionary:
 	var gun: Node3D = body.get("_rifle")
 	if is_instance_valid(gun):
 		made["gun"] = gun
+		made["held_by"] = gun.get_parent()
 		made["gun_at"] = gun.transform  # In the body, or in the hand that carries it.
 		made["gun_seen"] = gun.visible
 		for part: Node in gun.find_children("*", "Node3D", true, false):
@@ -135,7 +148,10 @@ func _put(kept: Dictionary) -> void:
 			if is_instance_valid(row[0]):
 				row[0].transform = row[1]
 				row[0].visible = row[2]
-		gun.transform = kept["gun_at"]
+		if gun.get_parent() == kept["held_by"]:
+			gun.transform = kept["gun_at"]
+		elif is_instance_valid(kept["held_by"]):
+			gun.global_transform = kept["held_by"].global_transform * kept["gun_at"]
 		gun.visible = kept["gun_seen"]
 
 

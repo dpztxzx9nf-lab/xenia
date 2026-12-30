@@ -38,17 +38,15 @@ static func fit(use: StringName, tint: Color, accent: Color, walls: Array[Array]
 	b.clad(Surface.Kind.PLAIN)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
-			var at := Vector3(x * (Building.WIDE * 0.5 - 0.06), 0, z * (Building.DEEP * 0.5 - 0.06))
 			if kind == Surface.Kind.BRICK:
 				# Stones, long and short by turns.
+				var each := (TOP - FOOT - 0.12) / 13.0
 				for k in 13:
-					var wide := 0.62 if k % 2 else 0.46
-					var y := FOOT + (k + 0.5) * (TOP - FOOT - 0.12) / 13.0
-					b.box(at + Vector3(x * (0.23 - wide * 0.5), y, z * (0.23 - wide * 0.5)), Vector3(wide, (TOP - FOOT - 0.12) / 13.0 - 0.02, wide), trim.darkened(0.04 * (k % 3)))
-				b.box(at + Vector3(x * 0.0, TOP * 0.5, 0), Vector3(0.4, TOP - 0.1, 0.4), trim.darkened(0.2))
+					_corner(b, x, z, FOOT + k * each + 0.01, each - 0.02, 0.05, 0.62 if k % 2 else 0.46, trim.darkened(0.04 * (k % 3)))
+				_corner(b, x, z, 0.05, TOP - 0.1, 0.02, 0.4, trim.darkened(0.2))
 			else:
-				b.box(at + Vector3(x * 0.04, TOP * 0.5, z * 0.04), Vector3(0.36, TOP - 0.06, 0.36), trim)
-			b.box(at + Vector3(x * 0.04, FOOT * 0.5, z * 0.04), Vector3(0.48, FOOT + 0.06, 0.48), P.CONCRETE_DARK)
+				_corner(b, x, z, 0.03, TOP - 0.06, 0.04, 0.36, trim)
+			_corner(b, x, z, 0.0, FOOT + 0.03, 0.1, 0.48, P.CONCRETE_DARK)
 	var root := Node3D.new()
 	root.name = "Front"
 	for tier: Array in [[PoiBuilder.DRAW_SHELL, &"shell"], [PoiBuilder.DRAW_DETAIL, &"detail"]]:
@@ -58,6 +56,15 @@ static func fit(use: StringName, tint: Color, accent: Color, walls: Array[Array]
 				piece.set_meta(&"lod", tier[1])
 		root.add_child(made)
 	return root
+
+
+## A block round a corner of the house, `out` past the skin and `wide` along both walls. It is laid
+## as two slabs that end inside the walls, so that nothing of it shows in the rooms.
+static func _corner(b: PoiBuilder, x: float, z: float, low: float, tall: float, out: float, wide: float, tint: Color) -> void:
+	var tip := Vector2(Building.WIDE, Building.DEEP) * 0.5 + Vector2.ONE * (Building.WALL * 0.5 + out)
+	var deep := Building.WALL * 0.5 + out
+	b.box(Vector3(x * (tip.x - wide * 0.5), low + tall * 0.5, z * (tip.y - deep * 0.5)), Vector3(wide, tall, deep), tint)
+	b.box(Vector3(x * (tip.x - deep * 0.5), low + tall * 0.5, z * (tip.y - deep - (wide - deep) * 0.5)), Vector3(deep, tall, wide - deep), tint)
 
 
 static func _pieces(full: Rect2, holes: Array[Rect2]) -> Array[Rect2]:

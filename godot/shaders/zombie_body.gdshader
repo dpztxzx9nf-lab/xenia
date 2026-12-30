@@ -31,6 +31,8 @@ instance uniform vec4 wound_c = vec4(0.0);
 instance uniform vec4 wound_d = vec4(0.0);
 instance uniform vec4 wound_e = vec4(0.0);
 instance uniform vec4 wound_f = vec4(0.0);
+// 1 in the open world, see weapon.gdshader. Without it they are black shapes on their shadow side.
+global uniform float style_lift;
 
 varying vec3 rest_at;
 varying vec4 along;
@@ -137,6 +139,7 @@ void fragment() {
 	color *= mix(vec3(1.0), hair_tint, part(paint.a, 0.2));
 	// Some have been out in the dirt for longer.
 	color = mix(color, vec3(0.115, 0.090, 0.062) * (0.35 + 2.6 * dot(color, vec3(0.3, 0.6, 0.1))), grime * cloth);
+	color = mix(color, color * 1.55 + 0.012, style_lift);
 	float soaked = 0.0;
 	if (leg_wound > 0.0) {
 		float spread = blotch(UV * 17.0) * 0.6 + blotch(UV * 47.0) * 0.4;

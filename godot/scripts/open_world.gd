@@ -932,6 +932,8 @@ func _tick_skills() -> void:
 			if bool(box.looted) and not _skill_boxes.has(id) and not box.has_meta(StockKeeper.NOT_MINE):
 				_skill_boxes[id] = true
 				skill_trees.award("loot")
+			elif not box.looted:
+				_skill_boxes.erase(id)  # Somebody has filled it again since.
 	if bunkers and bunkers.get("rules"):
 		var rows: Array = bunkers.rules.rows
 		for i in rows.size():

@@ -4,7 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## the street. No menu, no ladders, and no player's base is ever on it. The server's side is asked
 ## with made-up messages.
 ## godot --headless --path godot res://tools/qa_tunnel_transit.tscn -- --no-signin
-## Add --part=list, place, route, prompt, ride, walk, view, cabin, seats, share, mix, chaos, full, late, break or server to run one part.
+## Add --part=list, place, route, lining, prompt, ride, walk, view, cabin, seats, share, mix, chaos, full, late, break or server to run one part.
 
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
@@ -17,7 +17,7 @@ const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd"
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 
-const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "cabin", "seats", "share", "mix", "chaos", "full", "late", "break", "server"]
+const PARTS: Array[String] = ["list", "place", "route", "lining", "prompt", "ride", "walk", "view", "cabin", "seats", "share", "mix", "chaos", "full", "late", "break", "server"]
 const PUBLIC: Array[String] = [
 	"fire_lookout", "trail_camp", "main_town", "timber_lodge", "canyon_outpost",
 	"black_market", "desert_rose_motel", "red_mesa_airfield", "kelp_bay_harbor", "kelp_bay_lighthouse",
@@ -198,6 +198,23 @@ func _check_route() -> void:
 		ok("%s: speeds up, runs and slows down" % titled, not backward and absf(was - long) < 0.05 and absf(fastest - Route.top_speed(i)) < Route.top_speed(i) * 0.05, [fastest, Route.top_speed(i)])
 
 
+## Its walls show from within, whichever way the pod goes.
+func _check_lining() -> void:
+	for away: bool in [true, false]:
+		var tunnel := preload("res://scripts/tunnel_transit/transit_ride.gd").new()
+		add_child(tunnel)
+		tunnel.lay(Sites.by_id("main_town"), away, Color.WHITE)
+		var data: Array = (tunnel._pieces[0].get_child(0) as MeshInstance3D).mesh.surface_get_arrays(0)
+		var spots: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var order: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+		var hidden := 0
+		for k in range(0, order.size(), 3):
+			var shown := (spots[order[k + 2]] - spots[order[k]]).cross(spots[order[k + 1]] - spots[order[k]])
+			hidden += int(shown.dot(data[Mesh.ARRAY_NORMAL][order[k]]) < 0.0)
+		ok("the tunnel %s the hub shows its walls from within" % ("from" if away else "to"), hidden == 0, "%d of %d turned away" % [hidden, order.size() / 3])
+		tunnel.free()
+
+
 func _check_prompt() -> void:
 	for i in Sites.count():
 		await _stand_at(i, true)
@@ -336,6 +353,8 @@ func _view_in(pod: Node3D) -> Basis:
 func _check_cabin() -> void:
 	var i := Sites.by_id("main_town")
 	var rig: Node3D = p.player.camera_rig
+	await _stand_at(i, true)
+	await ticks(60)  # The camera comes after them from the ride before.
 	await _stand_at(i, true)
 	var looks: float = rig.yaw
 	await tap("interact")

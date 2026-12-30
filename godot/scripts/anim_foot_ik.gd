@@ -285,6 +285,8 @@ func _should_run(origin: Vector3) -> bool:
 		return false
 	if h.get("_player_grounded") != true:
 		return false
+	if h.get("carrier") != null:
+		return false  # Its floor is flat, and gone before a ray finds it.
 	if float(h.get("_move_tech_weight")) > 0.01 or h._is_mocap_move_tech():
 		return false
 	if str(h.get("pose_clip")) != "" or h.rotation.x < (-0.2 if _strides() else -0.05):

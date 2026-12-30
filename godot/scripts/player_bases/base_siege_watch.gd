@@ -31,6 +31,8 @@ var _host: Node3D  # player_bases_manager.gd
 var _crates: Array = []
 var _crates_at := 0.0
 var _shown: Dictionary[int, Drop] = {}
+var _stood := false  # Whether the line at the top is about this.
+var _came := {}  # Where a base stands -> the last night that one set out for it.
 var _was: Dictionary[int, int] = {}  # Whose base -> how far its night was when that was last looked at.
 var _called: Dictionary[int, bool] = {}
 var _wail := 0.0
@@ -159,6 +161,7 @@ func _follow(row: Array) -> void:
 	var mine: bool = base == _host
 	var home: bool = mine or base.can_build()
 	var was: int = _was.get(whose, -1)
+	_came[base.core_at()] = int(row[2])
 	var phase: int = row[1]
 	_was[whose] = phase
 	var place := "your base" if mine else "%s's base" % base.owner_id
@@ -246,9 +249,11 @@ func _stand() -> void:
 		if base and each[1] == Siege.Phase.HERE and (base == _host or _near(base)):
 			row = each
 	if row.is_empty():
-		if _watch._phase < 0 and _watch.hud.standing() != "":
+		if _stood:
+			_stood = false
 			_watch.hud.follow("", "")
 		return
+	_stood = true
 	var base: Node3D = _watch._standing()[row[0]]
 	var away: float = _watch.Attacks._flat(_watch._here(), base.core_at())
 	var title := "YOUR BASE" if base == _host else "%s'S BASE" % String(base.owner_id).to_upper()
@@ -286,7 +291,10 @@ func when_words(base: Node3D) -> String:
 		if row[1] <= Siege.Phase.HERE and _watch._standing().get(row[0]) == base:
 			return "A horde is coming" if row[1] == Siege.Phase.COMING else "A horde is here"
 	var day: float = siege.day.call()
-	var wait := Siege.next_at(base.core_at(), _seconds(), day) - _seconds()
+	var at := Siege.next_at(base.core_at(), _seconds(), day)
+	if at <= Siege.arrives(base.core_at(), _came.get(base.core_at(), -1), day) + 1.0:
+		at += day  # Those of this night were met on their way.
+	var wait := at - _seconds()
 	return "Next horde %s, in %d min" % [FieldHud.clock_text(Siege.hour_of(base.core_at())), ceili(wait / 60.0)]
 
 

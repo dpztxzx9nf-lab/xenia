@@ -562,7 +562,7 @@ func _come_upon(slot: int, base: Dictionary) -> void:
 ## Returns its slot, or -1.
 func send(whose: int, at: Vector3, core: Vector3, many: int, people: Array) -> int:
 	if bands.size() >= SLOTS:
-		var spare := bands.keys().filter(func(slot: int) -> bool: return not row(slot)["awake"] and not bands[slot].has("siege") and not bands[slot].get("kept", false) and bands[slot]["why"] == Why.ROAD)
+		var spare := bands.keys().filter(func(slot: int) -> bool: return not row(slot)["awake"] and not bands[slot].has("siege") and not bands[slot].has("sent") and bands[slot]["why"] == Why.ROAD)
 		if spare.is_empty():
 			return -1
 		var gap := func(slot: int) -> float: return people.reduce(func(least: float, who: Vector3) -> float: return minf(least, _flat(who).distance_to(_flat(row(slot)["at"]))), INF)

@@ -2,7 +2,6 @@ extends Node3D
 
 # Playable Quaternius Superhero body.
 
-const NewFeel := preload("res://scripts/new_feel.gd")
 const Melee := preload("res://scripts/melee.gd")
 const BodyFrame := preload("res://scripts/body_frame.gd")
 const FootPlant := preload("res://scripts/foot_plant.gd")
@@ -1153,7 +1152,7 @@ func _clip_hold(clip: String, fallback: float) -> float:
 
 
 func force_clip(clip: String, at: float) -> void:
-	if NewFeel.cars and _dst and _posed and not _shown_rot.is_empty():
+	if _dst and _posed and not _shown_rot.is_empty():
 		_fade_from_here(float(POSTURE_TIME[""]))  # How it was drawn, before the new clip is put on.
 	_play_clip(clip, clip.ends_with("_Loop"))
 	var player := _anim2 if _use_ual2 else _anim

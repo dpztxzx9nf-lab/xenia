@@ -9,11 +9,19 @@ extends RefCounted
 ## The feel of each class:
 ##   steer_in     how fast the steering follows the keys, standing still and flat out
 ##   steer_back   how many times faster it centres or crosses over
+##   slip_peak, slip_drive   how far a tyre slips to the side, in radians, and along the way it rolls,
+##                as a share of the speed, before it grips no harder
+##   power_slide  how freely full throttle with the wheel hard over breaks the tail loose
+##
+## Only a dirt bike has these, because its slides are set by rule (see vehicle_physics.gd):
+##   turn, yaw_aid, drift_grip   how hard it turns, how firmly, and the grip left at the back in a slide
 ##   drift_in, drift_out   how fast the tail lets go, and how fast it grips again while still
 ##                sideways and once nearly straight
 ##   drift_kick   how sharply the handbrake throws the tail out, in radians a second
 ##   drift_angle  how far the tail swings before it resists
 ##   counter      how hard steering into a slide pulls it straight
+##
+## And for every class:
 ##   air_gravity, air_drop   a bike's share of gravity rising off a jump and coming back down
 ##   pitch_calm   how firmly a bike's rider stops it rocking back and forth after a landing
 ##   sway         how the body moves over its springs, for looks: pitch and roll for each m/s2,
@@ -27,12 +35,6 @@ extends RefCounted
 ##   trunk        slots in the trunk
 ##   engine_at    where smoke comes from when the engine is hurt
 
-## NEW_FEEL holds what differs while new_feel.gd is on:
-##   slip_peak, slip_drive   how far a tyre slips to the side, in radians, and along the way it rolls,
-##                as a share of the speed, before it grips no harder
-##   power_slide  how freely full throttle with the wheel hard over breaks the tail loose
-
-const NewFeel := preload("res://scripts/new_feel.gd")
 const DEFAULT := "dune_buggy"
 ## States carry the place in this list, so only add to the end.
 const CLASSES: Array[String] = ["dune_buggy", "pickup_truck", "muscle_car", "dirt_bike"]
@@ -55,12 +57,12 @@ const PROFILES := {
 		"gears": [3.0, 2.05, 1.55, 1.22, 1.0], "final": 5.6, "drive_rear": 0.7,
 		"top_speed": 39.6, "drag": 0.00186, "rolling": 0.25, "soft_drag": 0.115,
 		"brake": 8500.0, "brake_front": 0.58, "reverse_speed": 8.0,
-		"grip": {"asphalt": 0.86, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64},
-		"slip_peak": 0.092, "drift_grip": 0.34, "power_slide": 0.0,
-		"lock": 0.60, "turn": 12.0, "yaw_aid": 5.0, "air_gravity": 1.0, "air_level": 3.0,
+		"grip": {"asphalt": 0.99, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64},
+		"slip_peak": 0.092, "power_slide": 0.5, "slip_drive": 0.13,
+		"lock": 0.60, "air_gravity": 1.0, "air_level": 3.0,
 		"boost_pull": 7.0, "boost_top": 47.0,
-		"steer_in": [6.8, 2.35], "steer_back": 1.9, "drift_in": 7.6, "drift_out": [1.05, 2.9], "drift_kick": 0.98, "drift_angle": 0.78, "counter": 2.0,
-		"sway": [0.0066, 0.0072, 62.0, 6.0, 0.030],
+		"steer_in": [6.8, 2.35], "steer_back": 1.9,
+		"sway": [0.0078, 0.0076, 62.0, 6.4, 0.030],
 		"exhausts": [Vector3(0.30, 0.41, 1.59)], "flame": [0.085, 0.62],
 		"hull": [[Vector3(1.52, 0.72, 3.16), Vector3(0, 0.80, -0.06)], [Vector3(1.24, 0.82, 1.42), Vector3(0, 1.57, 0.22)]],
 		"half_width": 0.76, "nose": 1.64, "tail": 1.52, "door": 1.25,
@@ -81,12 +83,12 @@ const PROFILES := {
 		"gears": [3.6, 2.3, 1.66, 1.26, 1.0], "final": 5.9, "drive_rear": 0.5,
 		"top_speed": 34.5, "drag": 0.00125, "rolling": 0.28, "soft_drag": 0.030,
 		"brake": 25500.0, "brake_front": 0.60, "reverse_speed": 7.0,
-		"grip": {"asphalt": 0.74, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82},
-		"slip_peak": 0.12, "drift_grip": 0.42, "power_slide": 0.0,
-		"lock": 0.56, "turn": 9.4, "yaw_aid": 3.6, "air_gravity": 1.0, "air_level": 2.4,
+		"grip": {"asphalt": 0.84, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82},
+		"slip_peak": 0.12, "power_slide": 0.4, "slip_drive": 0.15,
+		"lock": 0.56, "air_gravity": 1.0, "air_level": 2.4,
 		"boost_pull": 5.4, "boost_top": 41.0,
-		"steer_in": [4.8, 2.05], "steer_back": 1.7, "drift_in": 5.0, "drift_out": [1.25, 2.7], "drift_kick": 0.50, "drift_angle": 0.66, "counter": 1.8,
-		"sway": [0.0072, 0.0056, 54.0, 9.4, 0.024],
+		"steer_in": [4.8, 2.05], "steer_back": 1.7,
+		"sway": [0.0086, 0.0062, 54.0, 8.4, 0.024],
 		"exhausts": [Vector3(0.66, 0.50, 2.52)], "flame": [0.105, 0.72],
 		"hull": [[Vector3(1.80, 0.66, 4.62), Vector3(0, 1.02, 0.02)], [Vector3(1.60, 0.74, 1.40), Vector3(0, 1.70, -0.08)]],
 		"half_width": 0.97, "nose": 2.45, "tail": 2.48, "door": 1.48,
@@ -107,12 +109,12 @@ const PROFILES := {
 		"gears": [2.75, 1.95, 1.50, 1.24, 1.08, 0.96], "final": 4.4, "drive_rear": 1.0,
 		"top_speed": 54.0, "drag": 0.00150, "rolling": 0.22, "soft_drag": 0.21,
 		"brake": 23500.0, "brake_front": 0.62, "reverse_speed": 9.0,
-		"grip": {"asphalt": 1.04, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46},
-		"slip_peak": 0.075, "drift_grip": 0.30, "power_slide": 0.62,
-		"lock": 0.56, "turn": 15.0, "yaw_aid": 5.0, "air_gravity": 1.0, "air_level": 2.4,
+		"grip": {"asphalt": 1.12, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46},
+		"slip_peak": 0.075, "power_slide": 1.0, "slip_drive": 0.115,
+		"lock": 0.56, "air_gravity": 1.0, "air_level": 2.4,
 		"boost_pull": 7.8, "boost_top": 60.0,
-		"steer_in": [7.2, 2.85], "steer_back": 2.1, "drift_in": 8.6, "drift_out": [0.88, 2.5], "drift_kick": 1.18, "drift_angle": 0.80, "counter": 2.2,
-		"sway": [0.0052, 0.0044, 110.0, 12.2, 0.012],
+		"steer_in": [7.2, 2.85], "steer_back": 2.1,
+		"sway": [0.0066, 0.0062, 92.0, 9.6, 0.012],
 		"exhausts": [Vector3(-0.56, 0.275, 2.27), Vector3(-0.44, 0.275, 2.27), Vector3(0.44, 0.275, 2.27), Vector3(0.56, 0.275, 2.27)], "flame": [0.072, 0.78],
 		"hull": [[Vector3(1.80, 0.48, 4.24), Vector3(0, 0.68, 0.0)], [Vector3(1.30, 0.40, 1.70), Vector3(0, 1.10, 0.25)]],
 		"half_width": 0.95, "nose": 2.18, "tail": 2.18, "door": 1.45,
@@ -150,20 +152,12 @@ const PROFILES := {
 }
 
 
-const NEW_FEEL := {
-	"dune_buggy": {"grip": {"asphalt": 0.99, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64}, "slip_drive": 0.13, "power_slide": 0.5, "sway": [0.0078, 0.0076, 62.0, 6.4, 0.030]},
-	"pickup_truck": {"grip": {"asphalt": 0.84, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82}, "slip_drive": 0.15, "power_slide": 0.4, "sway": [0.0086, 0.0062, 54.0, 8.4, 0.024]},
-	"muscle_car": {"grip": {"asphalt": 1.12, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46}, "slip_drive": 0.115, "power_slide": 1.0, "sway": [0.0066, 0.0062, 92.0, 9.6, 0.012]},
-}
-
-
 static func known(kind: String) -> bool:
 	return PROFILES.has(kind)
 
 
 static func of(kind: String) -> Dictionary:
-	var usual: Dictionary = PROFILES.get(kind, PROFILES[DEFAULT])
-	return usual.merged(NEW_FEEL[kind], true) if NewFeel.cars and NEW_FEEL.has(kind) else usual
+	return PROFILES.get(kind, PROFILES[DEFAULT])
 
 
 static func index_of(kind: String) -> int:

@@ -5,7 +5,7 @@ extends Node
 ## Add --shots=DIR (with a display) for pictures, and --part=watching for only that part.
 
 const Feel := preload("res://scripts/gym/feel_values.gd")
-const NewFeel := preload("res://scripts/new_feel.gd")
+const Presets := preload("res://scripts/gym/gym_presets.gd")
 const Course := preload("res://scripts/gym/gym_course.gd")
 
 var gym: Node3D
@@ -49,7 +49,6 @@ func _ready() -> void:
 	gym.set_pace(0.25)
 	await _close()
 	ok("the real game is back to its own numbers", _all_real() == before)
-	ok("with the new feel off again", not NewFeel.cars and not NewFeel.jumps)
 	ok("and to its own pace", Engine.time_scale == 1.0 and not Career.practice)
 	await _open()
 	ok("the gym remembers what was tuned", is_equal_approx(player.WALK_SPEED, 5.0), player.WALK_SPEED)
@@ -120,14 +119,14 @@ func _driving() -> void:
 	gym.set_panel(false)
 	car.autopilot = [1.0, 0.0, 0.0, false]
 	await _wait(3.0)
-	ok("it drives on tyres that slip by themselves", car.speed > 15.0 and not car.body.by_hand, car.speed)
+	ok("it drives on tyres that slip by themselves", car.speed > 15.0 and not car.body.two_wheeled, car.speed)
 	await _shot("driving")
 	await _pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _wait(0.1)
-	ok("one button puts today's car under the driver", Feel.comparing and car.body.by_hand and not NewFeel.cars and car.speed > 15.0)
+	ok("one button puts the real game's car under the driver", Feel.comparing and car.speed > 15.0)
 	await _pad(JOY_BUTTON_LEFT_SHOULDER)
 	await _wait(0.1)
-	ok("and the new one again", not Feel.comparing and not car.body.by_hand)
+	ok("and the tuned one again", not Feel.comparing)
 	car.autopilot = [0.9, 0.0, 1.0, true]
 	await _wait(0.5)
 	car.autopilot = [0.7, 0.0, 0.0, false]
@@ -195,7 +194,7 @@ func _numbers(before: Dictionary) -> void:
 			if before[Feel.id_of(row)] < row[3] or before[Feel.id_of(row)] > row[4]:
 				outside.append(row[0])
 	ok("and the real one is on it", outside.is_empty(), outside)
-	for title: String in ["Room", "Moving", "Jumping", "Slides", "Climbing", "Aiming", "Camera", "Body", "Cars", "Gun"]:
+	for title: String in ["Room", "Presets", "Moving", "Jumping", "Slides", "Climbing", "Aiming", "Camera", "Body", "Cars", "Gun"]:
 		gym.set_panel(true)
 		gym.panel.show_tab(title)
 		await get_tree().process_frame
@@ -221,6 +220,64 @@ func _numbers(before: Dictionary) -> void:
 	ok("and back again", is_equal_approx(player.WALK_SPEED, 5.0))
 	Feel.reset_all()
 	ok("reset puts everything back", _all_real() == before and Feel.count() == 0)
+	await _presets(before)
+
+
+## One preset holds everything that is tuned, and is still there next time.
+func _presets(before: Variant) -> void:
+	gym.set_panel(true)
+	gym.panel.show_tab("Presets")
+	gym.panel.keep_preset()
+	ok("nothing changed, nothing to save", Presets.all.is_empty())
+	Feel.tune("player.gd WALK_SPEED", 5.0)
+	Feel.tune("vehicle_physics.gd REAR_GRIP", 0.95)
+	Feel.tune("weapons.gd ak recoil", 0.07)
+	gym.panel._name.grab_focus()
+	gym.panel._name.edit()
+	var pace: float = Engine.time_scale
+	for letter in "bng [x]":
+		var event := InputEventKey.new()
+		event.unicode = letter.unicode_at(0)
+		event.keycode = OS.find_keycode_from_string(letter.to_upper()) if letter.strip_edges() != "" else KEY_SPACE
+		event.physical_keycode = event.keycode
+		for down: bool in [true, false]:
+			event = event.duplicate()
+			event.pressed = down
+			Input.parse_input_event(event)
+			await get_tree().process_frame
+	ok("the keys write the name and do nothing else", gym.panel._name.text == "bng [x]" and not gym.replay.open and Engine.time_scale == pace and not Feel.comparing, gym.panel._name.text)
+	gym.panel.keep_preset()
+	await _wait(0.1)
+	ok("one is saved", Presets.all.keys() == ["bng [x]"] and Presets.is_on("bng [x]"), Presets.all)
+	Feel.tune("player.gd WALK_SPEED", 5.4)
+	gym.panel.show_tab("Presets")
+	gym.panel._name.text = "Heavy"
+	gym.panel.keep_preset()
+	await _wait(0.1)
+	await _shot("panel_two_presets")
+	Feel.tune("player.gd WALK_SPEED", 5.8)
+	gym.panel.load_preset("bng [x]")
+	await _wait(0.1)
+	ok("loading puts all of it back", is_equal_approx(player.WALK_SPEED, 5.0) and is_equal_approx(load("res://scripts/vehicles/vehicle_physics.gd").REAR_GRIP, 0.95) and is_equal_approx(Weapons.spec("ak")["recoil"], 0.07))
+	ok("and what was not saved is not lost", is_equal_approx(Presets.all[Presets.LEFT_OVER]["player.gd WALK_SPEED"], 5.8), Presets.all)
+	gym.panel.load_preset("Heavy")
+	await _wait(0.1)
+	ok("the other one too", is_equal_approx(player.WALK_SPEED, 5.4) and Presets.active == "Heavy")
+	gym.panel.clear_preset()
+	await _wait(0.1)
+	ok("the real game is one of them", _all_real() == before)
+	await _close()
+	await _open()
+	ok("they are there next time", Presets.all.size() == 3 and is_equal_approx(Presets.all["Heavy"]["player.gd WALK_SPEED"], 5.4), Presets.all)
+	gym.set_panel(true)
+	gym.panel.load_preset("Heavy")
+	await _wait(0.1)
+	ok("and load", is_equal_approx(player.WALK_SPEED, 5.4))
+	for name: String in Presets.all.keys():
+		Presets.drop(name)
+	Feel.reset_all()
+	gym.set_panel(false)
+	ok("and can be deleted", Presets.all.is_empty() and _all_real() == before)
 
 
 func _moving() -> void:

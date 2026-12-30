@@ -6,6 +6,7 @@ extends "res://scripts/play.gd"
 ## The owner opens it from the lobby. A development build also takes `-- --gym`.
 
 const Feel := preload("res://scripts/gym/feel_values.gd")
+const Presets := preload("res://scripts/gym/gym_presets.gd")
 const Course := preload("res://scripts/gym/gym_course.gd")
 const Dummies := preload("res://scripts/gym/gym_dummies.gd")
 const Figures := preload("res://scripts/gym/gym_figures.gd")
@@ -39,6 +40,7 @@ func _ready() -> void:
 	Boot.flat_world = true
 	Career.practice = true
 	Feel.enter()
+	Presets.fetch()
 	super()
 	Joining.close()
 	player.manual_respawn = true
@@ -134,12 +136,10 @@ func toggle_compare() -> void:
 	compare(not Feel.comparing)
 
 
-## Between the new feel, with what was tuned on top, and the game as it is live.
-func compare(live: bool) -> void:
-	Feel.compare(live)
-	for car in course.track.cars:
-		car.change_feel()
-	panel.say("LIVE GAME" if live else "NEW FEEL")
+## Between what was tuned here and the game as everyone has it.
+func compare(real: bool) -> void:
+	Feel.compare(real)
+	panel.say("REAL GAME" if real else "YOUR CHANGES")
 	panel.refresh()
 
 
@@ -279,6 +279,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and panel.typing():
+		return  # It is for the name.
 	super(event)
 	if event is InputEventKey and event.pressed and not event.echo and not event.ctrl_pressed and not event.alt_pressed and _press(event.physical_keycode):
 		get_viewport().set_input_as_handled()

@@ -1,10 +1,10 @@
 extends RefCounted
-## How a gun kicks through a burst, for the new gun feel (see new_feel.gd). Every gun climbs and
+## How a gun kicks through a burst. Every gun climbs and
 ## wanders along a path of its own that is the same each time, with a little chance on top, so it can
 ## be learnt and pulled against. What a shot does when it lands is not decided here.
 
 static var PATH := 1.0  # How far a gun wanders to the sides along its path.
-static var CHANCE := 0.25  # How much of the wander is chance, against what it all used to be.
+static var CHANCE := 0.25  # How much of the wander is chance, against the most a shot can go to a side.
 static var CLIMB := 1.0  # How far the aim climbs, times the gun's own.
 static var HOLD_BACK := 0.8  # How fast the aim comes back while still firing, times the gun's own.
 static var CONTROL := 1.0  # How much of a pull against the kick is taken off what comes back by itself.
@@ -29,7 +29,7 @@ const PATHS := {
 	"svch": [[0, 1.00, 0.06], [4, 0.95, 0.16], [9, 0.85, -0.12]],
 }
 const PLAIN := [[0, 1.0, 0.10], [6, 1.0, 0.10]]
-const OLD_WANDER := 0.35  # The most a shot went to a side when it was all chance.
+const WANDER := 0.35  # The most a shot goes to a side, as a share of the kick.
 
 ## How heavy a gun is to swing about: times how far it trails, and how fast it swings (Hz).
 const HEFT := {

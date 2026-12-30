@@ -244,6 +244,12 @@ func _watching() -> void:
 	gym.panel.set_side("Off")
 	await _wait(0.2)
 	ok("and not without it", not player.humanoid.visible)
+	var arms: Node3D = player.camera_rig._view_preview
+	await _key(KEY_B)
+	ok("the replay shows the body without the first person arms", player.humanoid.visible and not arms.visible)
+	await _shot("replay_first_person")
+	await _key(KEY_B)
+	ok("and gives them back", arms.visible and not player.humanoid.visible)
 	player.camera_rig.set_first_person(false)
 	await _wait(0.1)
 	ok("the body is back in third person", player.humanoid.visible)

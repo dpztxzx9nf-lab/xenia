@@ -24,6 +24,7 @@ var _was := {}  # How the body stood when the world stopped.
 var _was_seen := true
 var _was_layers: Dictionary[GeometryInstance3D, int] = {}
 var _was_paused := false
+var _arms: Node3D  # The arms and gun of first person, put out of the way.
 var _solver: SkeletonModifier3D
 var _model := 0  # Which gun model the kept frames are of.
 var _yaw := 1.2
@@ -171,6 +172,11 @@ func start() -> bool:
 		var mesh := each as GeometryInstance3D
 		_was_layers[mesh] = mesh.layers
 		mesh.layers = 1
+	_arms = player.camera_rig._view_preview
+	if is_instance_valid(_arms) and _arms.visible:
+		_arms.visible = false
+	else:
+		_arms = null
 	if _solver:
 		_solver.active = false
 	_before = get_viewport().get_camera_3d()
@@ -194,6 +200,8 @@ func stop() -> void:
 	for mesh in _was_layers:
 		if is_instance_valid(mesh):
 			mesh.layers = _was_layers[mesh]
+	if is_instance_valid(_arms):
+		_arms.visible = true
 	if is_instance_valid(_before):
 		_before.make_current()
 	get_tree().paused = _was_paused

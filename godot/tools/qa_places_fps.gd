@@ -3,6 +3,7 @@ extends Node
 ## Needs a real graphics card and a window; use a scratch copy of the game and isolated saves:
 ##   godot --path godot --resolution 1920x1080 res://tools/qa_places_fps.tscn -- --no-signin --play-host=127.0.0.1 --play-port=7799
 
+const CalmSky := preload("res://tools/calm_sky.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const CITY := &"kelp_bay_city"
 const TOWN := &"main_street"
@@ -31,7 +32,7 @@ func _ready() -> void:
 	await _wait(120)
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Settings.values["dev_weather"] = "Clear"
+	CalmSky.hold(get_tree())
 	p.zone.atmosphere.paused = true
 	p.zone.atmosphere.set_time_of_day(10.0)
 	p.zone.atmosphere.snap()

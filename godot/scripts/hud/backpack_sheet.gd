@@ -586,7 +586,7 @@ func _card_rows() -> Array[Array]:
 	else:
 		var parts := PackedStringArray()
 		for chip: Dictionary in bag.mods_of(kind):
-			if chip["part"] != "—":
+			if String(chip["part"]) not in ["—", "factory", "flash_hider", "standard", "bare", "none"]:  # What it comes with is no news.
 				parts.append(String(chip["part"]).replace("_", " ").capitalize())
 		rows.append([", ".join(parts) if not parts.is_empty() else ("In your hands" if String(player.get("weapon")) == kind else "On you"), 16, Glass.SOFT, 500, ""])
 	return rows

@@ -258,7 +258,7 @@ func _check_post(i: int) -> void:
 		var down := PhysicsRayQueryParameters3D.create(p.zone.to_global(spot + Vector3.UP * 0.6), p.zone.to_global(spot + Vector3.DOWN * 0.6), 1)
 		var hit := space.intersect_ray(down)
 		ok("%s: it stands on the yard" % title, not hit.is_empty() and absf(p.zone.to_local(hit["position"]).y - spot.y) < 0.06, hit.get("position"))
-	ok("%s: nothing stands in it" % title, _room(at, Vector3(1.6, 1.6, 1.1), turn) and _room(Sites.crate_of(i), Vector3(1.2, 0.8, 0.8), turn))
+	ok("%s: nothing stands in it" % title, _room(at, Vector3(1.6, 1.6, 1.1), turn) and _room(Sites.crate_of(i), Vector3(1.56, 1.0, 1.1), turn))
 	for n in Sites.POST_WAYS.size():
 		ok("%s: way in %d is open" % [title, n], _room(Sites.way_in(i, n, 8), Vector3(0.7, 1.4, 0.7), turn))
 	face(p.zone.to_global(at) - p.player.global_position)
@@ -308,6 +308,8 @@ func _room(at: Vector3, size: Vector3, turn: Basis) -> bool:
 	look.shape = box
 	look.collision_mask = 1
 	look.exclude = [p.player.get_rid()]
+	for view: Node3D in hold.views:  # The generator itself may stand there.
+		look.exclude += [(view.get_node(^"Solid") as StaticBody3D).get_rid()]
 	look.transform = Transform3D(turn, p.zone.to_global(at + Vector3.UP * (size.y * 0.5 + 0.35)))
 	return p.get_world_3d().direct_space_state.intersect_shape(look, 1).is_empty()
 

@@ -5,6 +5,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_no_fake_props.tscn -- --no-signin
 ## Add --part=places, joined, doors, glass, fences, containers or priority to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const NoFake := preload("res://scripts/world_gen/no_fake_props/no_fake_props.gd")
 const Door := preload("res://scripts/world_gen/no_fake_props/hinged_door.gd")
 const Pane := preload("res://scripts/world_gen/no_fake_props/glass_pane.gd")
@@ -391,7 +392,7 @@ func _check_fences() -> void:
 func _check_containers() -> void:
 	# The till on the same counter as a toolbox goes first until it is empty.
 	for till in p.trading.registers:
-		till.looted = true
+		Ground.fill(p, till, 0.0)
 	for kind: int in Searchable.Kind.values():
 		var container: Searchable = n.containers.filter(func(one: Searchable) -> bool: return one.kind == kind and one.pad == &"main_street")[0]
 		var title: String = Searchable.TITLES[kind]

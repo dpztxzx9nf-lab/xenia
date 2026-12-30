@@ -259,7 +259,8 @@ func _check_boxes() -> void:
 			await enter(room, front, box.position)
 			# Tills and lockers that others look after may be just as near.
 			for till in p.trading.registers:
-				till.looted = true
+				if not till.looted:
+					Ground.fill(p, till, 0.0)
 			await turn_to(box)
 			ok("%s: the key is for it" % box.title(), ("Search " + box.title()) in i.offered(), [i.offered(), p.no_fake.offered(), p._prompt.text])
 			var before := _stores()

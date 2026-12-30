@@ -1,9 +1,9 @@
 extends Node3D
 ## The loot crates of the open world and what comes out of them.
 ##
-## Each player's own game keeps its own crates, as it keeps that player's health and ammo:
-## nobody can empty a place before a friend gets there, and nothing more is sent. What heals
-## is told to a dedicated server when it is used, see scripts/coop/mends.gd.
+## In a shared world a crate is everybody's: whoever opens it first has opened it for all, and it
+## stays empty until somebody has left something in it, see stock/stock_keeper.gd. What heals is
+## told to a dedicated server when it is used, see scripts/coop/mends.gd.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
 
@@ -20,8 +20,7 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const HUD_PREFS := preload("res://scripts/hud_preferences.gd")
 const PublicWorldEvents := preload("res://scripts/world_gen/public_world_events.gd")
 
-const UNSEEN := 60.0  # Metres. Nobody watches a crate fill up again.
-const RESPAWN_SECONDS := 90.0
+const UNSEEN := 60.0  # Metres. Nobody watches what was left lying go.
 const TAKE_REACH := 1.05
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
@@ -37,9 +36,6 @@ const GUNS: Array[String] = [
 	"m4", "ak", "scar", "rattler", "mpx", "uzi", "glock", "deagle", "revolver", "mossberg",
 	"mac1014", "sawed_off", "svch", "bolt", "cal50", "lmg_tan", "crossbow", "rpg",
 ]
-
-## Seconds from opening a crate until it is shut and full again.
-@export_range(1.0, 600.0) var respawn_seconds := RESPAWN_SECONDS
 
 var unseen := UNSEEN
 
@@ -119,15 +115,6 @@ func _warm_up() -> void:
 		shown.position = Places.camp() + Vector3.DOWN * 3.0
 		shown.custom_aabb = AABB(Vector3(-40, -20, -40), Vector3(80, 60, 80))
 		add_child(shown)
-
-
-func _process(delta: float) -> void:
-	for crate in crates:
-		if crate.is_open:
-			crate.left -= delta
-			if crate.left <= 0.0 and crate.global_position.distance_to(_player.global_position) > unseen:
-				_play("close", crate.mouth())
-				crate.shut()
 
 
 func _physics_process(delta: float) -> void:
@@ -300,14 +287,29 @@ func _all_pickups() -> Array[Pickup]:
 func open(crate: Crate) -> void:
 	if crate.is_open or not crate.grounded:
 		return
-	crate.open(respawn_seconds)
+	crate.open()
 	if _player and _player.has_method("act"):
 		_player.act("loot")
 	_play("open", crate.mouth())
 	_shine(crate)
-	var loot := roll(crate.kind, crate.pad, to_local(crate.global_position))
-	for i in loot.size():
-		_pop(crate, loot[i], i, loot.size())
+	var rows: Array = roll(crate.kind, crate.pad, to_local(crate.global_position)).map(func(row: Array) -> Array:
+		match int(row[0]):
+			Pickup.Kind.WEAPON: return ["gun", 1, row[1], row[2]]
+			Pickup.Kind.ARMOR: return ["armor", int(PLATE)]
+			Pickup.Kind.MEDKIT: return ["medkit", 1]
+		return ["ammo", 1])
+	var world := _world()
+	var stock: Node = world.stock
+	rows.append_array(stock.crate_extras(crate.kind))
+	for thing: Node3D in stock.open(crate, to_global(crate.mouth()), rows, "Crate"):
+		if thing is Pickup and thing.kind < Pickup.Kind.CASH:
+			world.loot.loose.erase(thing)
+			crate.pickups.append(thing)
+
+
+## Those of the landmarks are one step further down, see horizon_landmarks.gd.
+func _world() -> Node:
+	return get_parent() if "stock" in get_parent() else get_parent().get_parent()
 
 
 ## What is in a crate this time: one or two of [pickup kind, weapon or "", rarity].
@@ -410,7 +412,7 @@ func take(pickup: Pickup, granted := false) -> bool:
 		return false
 	var said := ""
 	var quiet := false
-	var world := get_parent()
+	var world := _world()
 	match pickup.kind:
 		Pickup.Kind.WEAPON:
 			var worse: bool = pickup.weapon in _player.owned_weapons and not Weapons.is_melee(pickup.weapon) and _player.loot_rarity_of(pickup.weapon) >= pickup.rarity

@@ -9,6 +9,7 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ledger := preload("res://scripts/survival/kit_ledger.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Matches := preload("res://scripts/matches/match_rules.gd")
 const Walls := preload("res://scripts/coop/base_walls.gd")
 const Attacks := preload("res://scripts/player_bases/base_attack.gd")
@@ -26,6 +27,7 @@ var zone: Node3D
 var kits := Ledger.new()
 var holdouts := Holdouts.new()
 var drops := Drops.new()
+var stock := Stock.new()
 var walls := Walls.new()
 var attacks := Attacks.new()
 var matches := Matches.new()
@@ -51,11 +53,15 @@ static func serve(server: Node, ground: Node3D) -> Node:
 	made.raids.setup(made)
 	if server.insecure:
 		made.book.path = ""  # A test starts with an empty world and leaves nothing behind.
+		made.stock.path = ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--bases="):
 			made.book.path = arg.trim_prefix("--bases=")
+		elif arg.begins_with("--stock="):
+			made.stock.path = arg.trim_prefix("--stock=")
 	made.book.on_evicted = made._evicted
 	made.book.load_all(now())
+	made.stock.load_all(now())
 	made.matches.where = made._fighter_spot
 	made.matches.moved = made._send_fighter
 	made.matches.tell = func(id: int, words: Dictionary) -> void:
@@ -77,6 +83,9 @@ func tick(delta: float) -> void:
 	if drops.tick(delta, spots):
 		_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
 	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
+	stock.tick(delta, spots)
+	for words in Stock.told_of(stock.news()):
+		_tell_all({"op": "ow_box"}.merged(words))
 	if attacks.tick(delta, spots):
 		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
 	if matches.tick(delta):
@@ -187,6 +196,8 @@ func handle(rec: Dictionary, data: Dictionary) -> void:
 			_handle_holdout(rec, data)
 		"ow_air":
 			_handle_drops(rec, data)
+		"ow_box":
+			_handle_stock(rec, data)
 		"ow_fight":
 			raids.hit(rec, data)
 		"ow_duel":
@@ -402,6 +413,16 @@ func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
 		"open":
 			if not rec["downed"] and ClanPass.number(data.get("kind")) and ClanPass.number(data.get("part")) and drops.open(int(data["kind"]), int(data["part"]), _spot(rec), SLACK):
 				_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
+
+
+func _handle_stock(rec: Dictionary, data: Dictionary) -> void:
+	match data.get("do"):
+		"hello":
+			for words in stock.whole():
+				_tell(rec, {"op": "ow_box"}.merged(words))
+		"open":
+			if rec["downed"] or not stock.asked(data, _spot(rec), SLACK, drops.loot):
+				_tell(rec, {"op": "ow_box", "do": "no", "key": data.get("key")})
 
 
 func _other(rec: Dictionary, data: Dictionary) -> Dictionary:

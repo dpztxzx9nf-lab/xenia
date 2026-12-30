@@ -402,28 +402,13 @@ func advance(i: int, seconds: float) -> int:
 
 # Raw salvage
 
-func _on_wreck_searched(wreck: Dictionary) -> void:
-	var node: Node3D = wreck["node"]
-	leave_salvage(node.global_position, SkillTrees.scaled_loot(dice.randi_range(FROM_WRECK.x, FROM_WRECK.y)), node.global_basis.x.normalized() * 1.6)
+func _on_wreck_searched(_wreck: Dictionary) -> void:
+	world.stock.also(["salvage", SkillTrees.scaled_loot(dice.randi_range(FROM_WRECK.x, FROM_WRECK.y))])
 
 
 func _on_box_searched(box: StaticBody3D) -> void:
 	var span := FROM_BOX[box.kind]
-	leave_salvage(box.global_position, SkillTrees.scaled_loot(dice.randi_range(span.x, span.y)), box.global_basis.z.normalized() * 1.1)
-
-
-## Set a bundle down by whoever searched it, at their feet and on their side of it, where there is
-## sure to be a floor. With nobody near it lies `out` of the thing itself.
-func leave_salvage(from: Vector3, amount: int, out: Vector3) -> Node3D:
-	var logistics: Variant = world.get("logistics")
-	if not is_instance_valid(logistics):
-		return null
-	var feet := _player.global_position
-	var way := (from - feet).slide(Vector3.UP)
-	var at := from + out
-	if way.length() < 4.0:
-		at = feet + way.limit_length(0.45)
-	return logistics.supplies.leave("salvage", amount, at)
+	world.stock.also(["salvage", SkillTrees.scaled_loot(dice.randi_range(span.x, span.y))])
 
 
 # The key

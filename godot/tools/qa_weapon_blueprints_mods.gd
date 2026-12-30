@@ -4,6 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_weapon_blueprints_mods.tscn -- --no-signin
 ## Add --part=finds, bench, melee, guns, models or save to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const System := preload("res://scripts/weapon_mods/weapon_mod_system.gd")
 const Registry := preload("res://scripts/weapon_mods/blueprint_registry.gd")
 const Save := preload("res://scripts/weapon_mods/weapon_mod_save.gd")
@@ -185,7 +186,10 @@ func _check_finds() -> void:
 			m.dice.seed = number
 			found = "seed %d" % number
 			break
-	box.searched.emit(box)
+	put(p.zone.to_global(box.spot) + Vector3(0, 0.3, 1.8))
+	await until(func() -> bool: return box.grounded, 4.0)
+	m.dice.seed = int(found.trim_prefix("seed "))
+	p.no_fake.search(box)
 	ok("and it comes out of the door", box.kind == 0 and m.pickups.any(func(one: Variant) -> bool: return is_instance_valid(one) and one.age < 0.1), [found, before])
 	for one in m.pickups:
 		if is_instance_valid(one):

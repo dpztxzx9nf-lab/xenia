@@ -20,7 +20,6 @@ const Plans := preload("res://scripts/world_gen/poi_interiors/room_plans.gd")
 const Loot := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
 const Switch := preload("res://scripts/world_gen/poi_interiors/light_switch.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
-const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 
@@ -455,9 +454,7 @@ func search(box: Room.Box) -> bool:
 			row.assign(["gun", 1] + Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position)))
 		elif row[0] == "cash" and purse:
 			row[1] = purse.worth_here(row[1])
-	if purse:
-		found.append_array(purse.loose_change())
-	Spill.burst(world, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
+	world.stock.open(box, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
 	var skills: Variant = world.get("skill_trees")
 	if skills:
 		skills.award("loot")

@@ -4,7 +4,6 @@ extends "res://tools/qa_no_fake_props.gd"
 ## godot --headless --path godot res://tools/qa_simready_props.tscn -- --no-signin
 ## Add --part=places, search, barrels, ladders, break or loose to run one part of it.
 
-const Ground := preload("res://tools/loot_on_ground.gd")
 const SimBox := preload("res://scripts/world_gen/simready/simready_container.gd")
 const Breakable := preload("res://scripts/world_gen/simready/simready_breakable.gd")
 const Loose := preload("res://scripts/world_gen/simready/simready_loose.gd")

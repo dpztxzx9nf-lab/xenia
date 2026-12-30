@@ -5,6 +5,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_throwables_traps.tscn -- --no-signin
 ## Add --part=pouch, molotov, frag, c4, tripwire, loot or net to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Manager := preload("res://scripts/throwables/throwables_manager.gd")
 const Gadgets := preload("res://scripts/throwables/gadgets.gd")
 const Save := preload("res://scripts/throwables/throwables_save.gd")
@@ -661,7 +662,7 @@ func _check_loot() -> void:
 	await until(func() -> bool: return box.grounded, 4.0)
 	var usual: int = p.loot.loose.size()
 	for attempt in 30:
-		box.looted = false
+		Ground.fill(p, box)
 		p.no_fake.search(box)
 		if not t.pickups.is_empty():
 			break
@@ -689,13 +690,11 @@ func _check_loot() -> void:
 	put(crate.spot + Vector3(1.6, 0.4, 1.6))
 	await until(func() -> bool: return crate.grounded, 4.0)
 	tidy()
-	for attempt in 20:
+	for attempt in 40:
+		Ground.fill(p, crate)
 		p.loot.open(crate)
-		await until(func() -> bool: return t._open_crates.has(crate), 1.0)
 		if not t.pickups.is_empty():
 			break
-		crate.shut()
-		await until(func() -> bool: return not t._open_crates.has(crate), 1.0)
 	ok("so does opening a loot crate", t.pickups.size() == 1, t.pickups.size())
 
 

@@ -202,7 +202,7 @@ func open(row: Dictionary) -> void:
 	var crate: Crate = row["crate"]
 	if crate.is_open:
 		return
-	crate.open(9999.0)
+	crate.open()
 	if _player and _player.has_method("act"):
 		_player.act("loot")
 	if row["beam"]:

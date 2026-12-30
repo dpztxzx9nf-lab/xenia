@@ -19,12 +19,9 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
-const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
-const UNSEEN := 60.0  # Metres. Nobody watches a wreck fill up again.
-const RESPAWN_SECONDS := 120.0
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const AMMO := 40
@@ -32,7 +29,6 @@ const SCRAP := 14
 const SEEN_FROM := 140.0
 const CUE_SEEN := 90.0
 const CUE_NEAR := CUE_SEEN + 10.0  # They are not in the middle of the wreck.
-const REFILL_EVERY := 0.1
 const HOOD_REST := -38.0
 const HOOD_OPEN := -72.0
 const TRUNK_REST := 10.0
@@ -97,8 +93,6 @@ const DEAD_GLASS := Color("2c322c")
 const BARE := Color("5a5348")
 
 ## Seconds from searching a wreck until it can be searched again.
-@export_range(1.0, 600.0) var respawn_seconds := RESPAWN_SECONDS
-var unseen := UNSEEN
 
 var wrecks: Array[Dictionary] = []
 var hud: LootHud
@@ -114,7 +108,6 @@ var _solid_since: Dictionary = {}
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
 var _clock := 0.0
-var _refill_wait := 0.0
 var _cued := NearBy.new(CUE_NEAR, func(wreck: Dictionary) -> Vector3: return wreck["spot"])
 var _swing: Dictionary = {}  # wreck id -> Tween
 
@@ -152,14 +145,6 @@ func _process(delta: float) -> void:
 	_clock += delta
 	var camera := get_viewport().get_camera_3d()
 	var eye := to_local(camera.global_position if camera else _player.global_position)
-	_refill_wait += delta
-	if _refill_wait >= REFILL_EVERY:
-		for wreck in wrecks:
-			if wreck["searched"]:
-				wreck["left"] = float(wreck["left"]) - _refill_wait
-				if wreck["left"] <= 0.0 and wreck["node"].global_position.distance_to(_player.global_position) > unseen:
-					_refill(wreck)
-		_refill_wait = 0.0
 	# Lamps and steam are not drawn from further off.
 	for wreck: Dictionary in _cued.of(wrecks, eye):
 		_show_cues(wreck)
@@ -259,11 +244,18 @@ func search(wreck: Dictionary) -> bool:
 	_pop_open(wreck)
 	_play(wreck["node"].position + Vector3.UP * 0.8)
 	wreck["searched"] = true
-	wreck["left"] = respawn_seconds
 	_cues(wreck, false)
-	Spill.burst(get_parent(), wreck["node"].global_position + Vector3.UP, finds_of(wreck), "Wreck")
 	search_done.emit(wreck)
+	get_parent().stock.open(wreck, wreck["node"].global_position + Vector3.UP, finds_of(wreck), "Wreck")
 	return true
+
+
+## Somebody else has been through it.
+func show_open(wreck: Dictionary) -> void:
+	if wreck["grounded"]:
+		_pop_open(wreck)
+		wreck["searched"] = true
+		_cues(wreck, false)
 
 
 ## [what, how many, which, how rare], for loot_spill.gd.
@@ -279,9 +271,8 @@ func finds_of(wreck: Dictionary) -> Array[Array]:
 	return found
 
 
-func _refill(wreck: Dictionary) -> void:
+func refill(wreck: Dictionary) -> void:
 	wreck["searched"] = false
-	wreck["left"] = 0.0
 	wreck["find"] = _roll()
 	_shut(wreck)
 	_cues(wreck, true)
@@ -361,6 +352,7 @@ func _raise(index: int, pad: StringName, at: Vector3, yaw: float) -> Dictionary:
 	node.add_child(body)
 	return {
 		"id": index,
+		"of": self,
 		"pad": pad,
 		"spot": at,
 		"yaw": yaw,
@@ -375,7 +367,6 @@ func _raise(index: int, pad: StringName, at: Vector3, yaw: float) -> Dictionary:
 		"spark": spark,
 		"grounded": false,
 		"searched": false,
-		"left": 0.0,
 		"find": _roll(),
 	}
 

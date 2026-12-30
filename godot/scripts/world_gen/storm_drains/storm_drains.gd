@@ -19,7 +19,6 @@ const Hud := preload("res://scripts/world_gen/storm_drains/drain_hud.gd")
 const Sounds := preload("res://scripts/world_gen/storm_drains/drain_sounds.gd")
 const Save := preload("res://scripts/world_gen/storm_drains/drain_save.gd")
 const Ladder := preload("res://scripts/world_gen/storm_drains/drain_ladder.gd")
-const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 
 const TINT := Color("5FC7C0")
@@ -276,9 +275,7 @@ func search(cache: Cache) -> void:
 	var at := (cache.get_parent() as Node3D).position
 	loot._play("open", at + cache.mouth())
 	var found := [["cash", cash], ["scrap", scrap], ["ammo", 1], ["medkit", 1]]
-	if _host.trading:
-		found.append_array(_host.trading.loose_change())
-	Spill.burst(_host, loot.to_global(at + cache.mouth()), found, "smugglers")
+	_host.stock.open(cache, loot.to_global(at + cache.mouth()), found, "smugglers")
 
 
 # For the maps

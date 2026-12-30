@@ -28,6 +28,13 @@ static func badly_placed(world: Node) -> Array:
 	return bad
 
 
+## As if somebody had left something in it.
+static func fill(world: Node, thing: Variant, part := 1.0) -> void:
+	world.stock.rules._put(world.stock.key_of(thing), part)
+	world.stock._held.clear()
+	world.stock.settle(thing)
+
+
 static func clear(world: Node) -> void:
 	for one: Variant in world.loot.loose:
 		if is_instance_valid(one):

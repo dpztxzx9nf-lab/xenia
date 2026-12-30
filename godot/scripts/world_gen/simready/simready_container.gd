@@ -31,6 +31,7 @@ var style := &"crate"
 
 var _plan: Dictionary
 var _movers: Array[Node3D] = []
+var _whole: Dictionary[MeshInstance3D, Mesh] = {}  # What a crate looked like before it was pried open.
 static var _dark: StandardMaterial3D
 
 
@@ -130,11 +131,20 @@ func search() -> bool:
 	return true
 
 
-## A wooden crate that was pried open stays that way.
 func shut() -> void:
-	if style == &"crate":
-		return
 	looted = false
+	if style == &"crate":
+		# Somebody has nailed the lid on again.
+		for piece: MeshInstance3D in _whole:
+			piece.mesh = _whole[piece]
+		_whole.clear()
+		for made: StringName in [&"Hollow", &"Lid"]:
+			var part := get_node_or_null(NodePath(made))
+			if part:
+				remove_child(part)
+				part.queue_free()
+		_movers.clear()
+		return
 	for i in _movers.size():
 		_movers[i].rotation = Vector3.ZERO
 		_movers[i].position = _shut_at(i)
@@ -145,6 +155,7 @@ func _pry_open() -> void:
 	var halves := Models.cut_crate()
 	for piece in get_children():
 		if piece is MeshInstance3D:
+			_whole[piece as MeshInstance3D] = (piece as MeshInstance3D).mesh
 			(piece as MeshInstance3D).mesh = halves[0]
 	if _dark == null:
 		_dark = StandardMaterial3D.new()

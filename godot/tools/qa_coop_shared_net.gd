@@ -9,6 +9,7 @@ const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Ways := preload("res://scripts/poi_holdouts/holdout_ways.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
+const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
@@ -69,6 +70,7 @@ func _ready() -> void:
 	await _kits()
 	await _holdout()
 	await _drops()
+	await _boxes()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)
@@ -352,6 +354,42 @@ func _phase(guest: Guest) -> Array:
 	return [int(guest.holdouts[0][1]), int(guest.holdouts[0][2])] if not guest.holdouts.is_empty() else []
 
 
+## Two who open the same container: one lot of loot, and all three know that it is empty.
+func _boxes() -> void:
+	var spot := Places.stand([&"camp", 20.0, 40.0])
+	var key := Stock.key_of(spot)
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.say("ow_box", {"do": "hello"})
+		put(guest, spot + Vector3(1.5, 0, 0) if guest != _owner else spot + Vector3(40, 0, 0))
+		rec(guest)["downed"] = false
+	await ticks(12)
+	ok("everybody is told what is empty, even if that is nothing", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "empty").size() == 1))
+	var before: int = _server.shared.drops.loot.things.size()
+	var ask := {"do": "open", "key": key, "rows": [["cash", 40], ["ammo", 1]], "from": WorldNet.pack_vec3(spot)}
+	_owner.say("ow_box", ask.duplicate())
+	await ticks(12)
+	ok("nobody opens anything from afar", not _server.shared.stock.is_empty(key) and _owner.heard("ow_box", "no").size() == 1)
+	_friend.say("ow_box", ask.duplicate())
+	_stranger.say("ow_box", ask.duplicate())
+	await ticks(12)
+	ok("of two who open it at once, one is told that it was empty", _friend.heard("ow_box", "no").size() + _stranger.heard("ow_box", "no").size() == 1)
+	ok("and one lot comes out", _server.shared.drops.loot.things.size() == before + 2, _server.shared.drops.loot.things.size() - before)
+	ok("all three know that it is empty now", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "empty").any(func(data: Dictionary) -> bool: return data["keys"].map(func(told: Variant) -> int: return int(told)) == [key])))
+	for junk: Variant in [null, "x", -4, 1e300, [1], {}, key + 1]:
+		_friend.say("ow_box", {"do": "open", "key": junk, "rows": junk, "from": junk})
+	await ticks(12)
+	ok("nonsense opens nothing", _server.shared.stock.parts.size() == 1, _server.shared.stock.parts)
+	_server.shared.stock.advance(60.0, [])
+	for i in 24 * 60:
+		_server.shared.stock.advance(60.0, [spot])
+	await ticks(12)
+	ok("it stays empty while somebody is near", _server.shared.stock.is_empty(key))
+	for i in 48 * 60:
+		_server.shared.stock.advance(60.0, [])
+	await ticks(12)
+	ok("later all three hear that there is something in it again", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.heard("ow_box", "full").size() == 1))
+
+
 class Guest:
 	var link := Enet.new()
 	var secret := ""
@@ -411,5 +449,5 @@ class Guest:
 				if data.has("but"):
 					lying.clear()
 				lying.merge(Drops.Loot.checked(data.get("things")))
-			"ow_base", "ow_pack", "ow_transit", "ow_dogs", "hurt", "feed":
+			"ow_base", "ow_pack", "ow_box", "ow_transit", "ow_dogs", "hurt", "feed":
 				log.append(data)

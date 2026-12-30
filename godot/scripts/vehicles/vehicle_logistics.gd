@@ -80,6 +80,7 @@ func _ready() -> void:
 	add_child(ui)
 	supplies = Supplies.new()
 	supplies.setup(_zone, _player)
+	supplies.stock = _world.get("stock")
 	add_child(supplies)
 	for craft: Node3D in vehicles().values():
 		craft.rear_is_cargo = true
@@ -341,6 +342,10 @@ func _tick_pickups(key: String, pressed: bool) -> bool:
 
 func collect(supply: Supplies.Supply) -> bool:
 	if not supply.waiting():
+		return false
+	if supply.ask.is_valid():
+		if pack.room_for({"id": supply.item, "n": 1}) > 0:
+			supply.ask.call()
 		return false
 	var got := pack.add(supply.item, supply.amount)
 	if got < 1:

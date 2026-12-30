@@ -3,6 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## generator hums into WorldStimuli, and a stash locker keeps its door open once used.
 ## godot --headless --path godot res://tools/qa_poi_interactives.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Wrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
 const Gens := preload("res://scripts/world_gen/poi_generators.gd")
 const MeshKit := preload("res://scripts/world_gen/poi_generator_mesh.gd")
@@ -59,24 +60,18 @@ func _check_wreck() -> void:
 	wreck["find"] = Wrecks.Find.AMMO
 	p.player.equip_weapon("m4")
 	p.player._ammo["m4"]["reserve"] = 20
-	ok("searching awards ammo", wrecks.search(wreck) and int(p.player._ammo["m4"]["reserve"]) > 20, p.player._ammo["m4"])
+	Ground.clear(p)
+	ok("ammo comes out of it", wrecks.search(wreck) and Ground.amount(p, "ammo") > 0, Ground.amount(p, "ammo"))
 	await get_tree().create_timer(0.4).timeout
 	ok("the hood and trunk pop open once looted", wrecks.lids_open(wreck), [rad_to_deg(wreck["hood"].rotation.x), rad_to_deg(wreck["trunk"].rotation.x)])
 	ok("and the unsearched cue shuts off", not wrecks.cue_lit(wreck) and not wreck["steam"].visible and not wreck["spark"].visible)
-	wrecks._refill(wreck)
+	Ground.fill(p, wreck)
 	wreck["find"] = Wrecks.Find.MEDKIT
-	var bag_before := 0
-	if p.survival and p.survival.satchel:
-		bag_before = int(p.survival.satchel.bandages)
-	p.player.health = 40.0
-	ok("a medkit find grants a bandage or a heal", wrecks.search(wreck) and (
-		(p.survival and p.survival.satchel and int(p.survival.satchel.bandages) > bag_before) or p.player.health > 40.0
-	), [p.player.health, p.survival.satchel.bandages if p.survival and p.survival.satchel else -1, wrecks.hud.toasts()])
-	wrecks._refill(wreck)
+	ok("or a bandage and a medkit", wrecks.search(wreck) and Ground.amount(p, "bandage") == 1 and Ground.amount(p, "medkit") == 1)
+	Ground.fill(p, wreck)
 	wreck["find"] = Wrecks.Find.SCRAP
-	var scrap_before := int(p.trading.scrap) if p.trading else 0
-	ok("a scrap find pays grounded scrap", wrecks.search(wreck) and (p.trading == null or int(p.trading.scrap) > scrap_before), [scrap_before, p.trading.scrap if p.trading else "none", wrecks.hud.toasts()])
-	wrecks._refill(wreck)
+	ok("or scrap", wrecks.search(wreck) and Ground.amount(p, "scrap") > 0, Ground.amount(p, "scrap"))
+	Ground.fill(p, wreck)
 
 
 func _check_generator() -> void:

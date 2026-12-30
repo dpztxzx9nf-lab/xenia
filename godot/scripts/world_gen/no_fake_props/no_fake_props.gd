@@ -3,8 +3,8 @@ extends Node3D
 ## boarded doors that have to be pried, windows that shatter, wooden fences that splinter, and
 ## lockers, crates, shipping containers and the like to search.
 ##
-## Each player's own game keeps its own, as with the loot crates and the barrels, and nothing
-## is sent. A friend walking up to a door that is shut here has already opened theirs, so this
+## Each player's own game keeps its own doors, glass and fences, and nothing of them is sent. What
+## there is to search is everybody's, see stock/stock_keeper.gd. A friend walking up to a door that is shut here has already opened theirs, so this
 ## one opens ahead of them.
 ##
 ## Whatever can be broken is in the group "breakable" while it stands. player.gd tells it of
@@ -31,7 +31,6 @@ const Models := preload("res://scripts/world_gen/simready/simready_models.gd")
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 const Sounds := preload("res://scripts/world_gen/no_fake_props/break_sounds.gd")
 const Debris := preload("res://scripts/world_gen/no_fake_props/debris.gd")
-const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Pickup := preload("res://scripts/world_gen/loot_pickup.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
@@ -705,9 +704,9 @@ func search(container: Searchable) -> bool:
 	if not container.search():
 		return false
 	_play(container.cue(), to_global(container.mouth()))
-	container.remove_meta(&"bare")
+	var mouth := container.get_parent_node_3d().to_global(container.mouth())
 	if container.spare < 1.0 and dice.randf() > container.spare:
-		container.set_meta(&"bare", true)  # Not even small change.
+		get_parent().stock.open(container, mouth, [], "Loot", -INF, false)  # Not even small change.
 		hud.toast("%s: Empty" % container.title(), Color("9AA7B8"))
 		return true
 	hud.toast("Searched %s" % container.title(), Color("9AA7B8"))
@@ -715,7 +714,7 @@ func search(container: Searchable) -> bool:
 		return true
 	var found := roll(container.kind, to_local(container.global_position))
 	var names: Array[String] = ["gun", "ammo", "armor", "medkit"]
-	Spill.burst(get_parent(), to_global(container.mouth()), found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]]))
+	get_parent().stock.open(container, mouth, found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]]))
 	return true
 
 

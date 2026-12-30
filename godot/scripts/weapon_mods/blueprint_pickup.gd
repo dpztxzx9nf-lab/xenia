@@ -24,6 +24,7 @@ static var _made: Dictionary[String, Mesh] = {}
 
 var id := ""
 var age := 0.0
+var ask: Callable  # In a shared world, to be asked before anybody has it.
 
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO

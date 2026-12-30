@@ -55,9 +55,6 @@ var last_crack := 0
 ## The stalls that are paid out of this. They get the key before the tills do.
 var market: Node3D
 
-var _seen_crates: Dictionary = {}
-var _seen_wrecks: Dictionary = {}
-var _seen_boxes: Dictionary = {}
 var _extracts := 0
 var _save_wait := SAVE_EVERY
 var _shown := true
@@ -111,7 +108,6 @@ func tick_world(delta: float) -> void:
 	if _moved != Vector2i.ZERO:
 		prompt.toast("Your %s is safe in the Vault Hub Bank" % MoneyKey.words(_moved), CASH_TINT)
 		_moved = Vector2i.ZERO
-	_watch_loot()
 	_watch_extract()
 	_till_wait -= delta
 	if _till_wait <= 0.0:
@@ -324,35 +320,6 @@ func _owner() -> String:
 
 # What pays by itself
 
-func _watch_loot() -> void:
-	if world == null:
-		return
-	var loot: Variant = world.get("loot")
-	if loot:
-		for crate in loot.crates:
-			_note_once(_seen_crates, crate, crate.is_open, loot.to_global(crate.mouth()))
-	var wrecks: Variant = world.get("wrecks")
-	if wrecks:
-		for wreck: Dictionary in wrecks.wrecks:
-			if wreck.get("node") != null:
-				_note_once(_seen_wrecks, wreck["node"], bool(wreck.get("searched", false)), wreck["node"].global_position + Vector3.UP)
-	var fake: Variant = world.get("no_fake")
-	if fake:
-		for box in fake.containers:
-			_note_once(_seen_boxes, box, bool(box.looted), box.get_parent_node_3d().to_global(box.mouth()))
-
-
-## Pays when it is opened, and again once it has been filled and opened anew.
-func _note_once(seen: Dictionary, box: Node, opened: bool, mouth: Vector3) -> void:
-	var id := box.get_instance_id()
-	if not opened:
-		seen.erase(id)
-	elif not seen.has(id):
-		seen[id] = true
-		if not box.has_meta(&"bare"):
-			note_loot(mouth)
-
-
 func _watch_extract() -> void:
 	var lifts: Variant = world.get("extract_beacons") if world else null
 	if lifts == null:
@@ -376,7 +343,7 @@ func crack(till: Till) -> bool:
 		return false
 	last_crack = till.payout
 	_play(till.cue(), till.global_position)
-	Spill.burst(world, till.to_global(till.mouth()), [["cash", till.payout]], till.title())
+	world.stock.open(till, till.to_global(till.mouth()), [["cash", till.payout]], till.title(), -INF, false)
 	return true
 
 

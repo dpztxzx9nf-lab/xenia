@@ -229,7 +229,7 @@ func _pay_up() -> String:
 		_host.rig_cash -= last_cost.x
 		_host.rig_scrap -= last_cost.y
 	if _host.has_method("lose_shelf"):
-		_host.lose_shelf(ceili(_host.shelf_count() * COST) if _host.has_method("shelf_count") else 1)
+		_host.lose_shelf(ceili(_host.on_shelf() * COST) if _host.has_method("on_shelf") else 1)
 	_host.save_state()
 	return "$%d and %d scrap lost. The rest is safe" % [last_cost.x, last_cost.y] if last_cost != Vector2i.ZERO else "There was nothing stored to lose"
 

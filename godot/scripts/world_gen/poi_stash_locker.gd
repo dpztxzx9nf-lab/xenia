@@ -7,6 +7,7 @@ extends Node3D
 ## lives in user://xenia_stash.json, scoped to the signed-in name when there is one.
 
 const Aim := preload("res://scripts/aim_use.gd")
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
 const Box := preload("res://scripts/audio/sound_box.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
@@ -40,9 +41,6 @@ const SPOTS: Array[Array] = [
 	[&"gull_cove", 9.0, 5.0, -90.0],
 ]
 
-const STEEL := Color("6A7380")
-const STEEL_DARK := Color("3A424C")
-const STEEL_LIGHT := Color("8B95A2")
 const AMBER := UiKit.AMBER
 const INK := UiKit.INK
 
@@ -381,17 +379,12 @@ func _raise(index: int, row: Array) -> Dictionary:
 	node.position = at
 	node.rotation.y = deg_to_rad(float(row[3]))
 	add_child(node)
-	_box(node, Vector3(0, 0.08, 0), Vector3(0.92, 0.16, 0.62), STEEL_DARK)
-	_box(node, Vector3(0, 1.05, 0), Vector3(0.86, 1.86, 0.56), STEEL)
-	_box(node, Vector3(0, 1.98, 0), Vector3(0.90, 0.08, 0.60), STEEL_LIGHT)
-	_box(node, Vector3(0, 1.05, 0.29), Vector3(0.78, 1.70, 0.04), STEEL_DARK)
+	_show(node, Camp.stash_locker())
 	var hinge := Node3D.new()
 	hinge.name = "Door"
 	hinge.position = Vector3(-0.40, 1.05, 0.30)
 	node.add_child(hinge)
-	_box(hinge, Vector3(0.38, 0, 0.02), Vector3(0.76, 1.68, 0.05), STEEL_LIGHT)
-	_box(hinge, Vector3(0.62, 0.0, 0.06), Vector3(0.08, 0.18, 0.06), AMBER)
-	_box(hinge, Vector3(0.38, 0.62, 0.055), Vector3(0.42, 0.10, 0.02), AMBER)
+	_show(hinge, Camp.stash_door())
 	WorldTag.over(node, "STASH", Vector3(0, 2.22, 0))
 	var lamp := MeshInstance3D.new()
 	var bulb := SphereMesh.new()
@@ -422,13 +415,7 @@ func _raise(index: int, row: Array) -> Dictionary:
 	return {"id": index, "pad": row[0], "spot": at, "yaw": deg_to_rad(float(row[3])), "node": node, "door": hinge, "lamp": lamp, "open": false, "searched": false}
 
 
-func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
-	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	piece.mesh = mesh
-	piece.position = at
-	piece.material_override = Boot.matte(tint)
+func _show(into: Node3D, piece: MeshInstance3D) -> void:
 	piece.visibility_range_end = SEEN_FROM
 	into.add_child(piece)
 

@@ -4,6 +4,7 @@ extends Node3D
 ## goes straight to the blueprint mods, which a gun reaches from the overlay.
 ## Hubs with a generator only work while that set is running.
 
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
 const Aim := preload("res://scripts/aim_use.gd")
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -11,11 +12,6 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Overlay := preload("res://scripts/weapon_attach_overlay.gd")
 const ModBench := preload("res://scripts/weapon_mods/weapon_mod_bench_ui.gd")
 
-const STEEL := Color("6A7380")
-const STEEL_DARK := Color("3A424C")
-const STEEL_LIGHT := Color("8B95A2")
-const TOP := Color("2A3038")
-const AMBER := Color("E2B02A")
 const INK := Color("FFF4D6")
 const GREEN := Color("2FBF6A")
 const RED := Color("D93A2F")
@@ -162,14 +158,7 @@ func _raise(index: int, row: Array) -> Dictionary:
 	node.position = at
 	node.rotation.y = deg_to_rad(float(row[3]))
 	add_child(node)
-	_box(node, Vector3(0, 0.08, 0), Vector3(1.72, 0.16, 0.78), STEEL_DARK)
-	_box(node, Vector3(-0.72, 0.46, 0), Vector3(0.12, 0.76, 0.66), STEEL)
-	_box(node, Vector3(0.72, 0.46, 0), Vector3(0.12, 0.76, 0.66), STEEL)
-	_box(node, Vector3(0, 0.88, 0), Vector3(1.78, 0.08, 0.84), TOP)
-	_box(node, Vector3(0, 1.22, -0.36), Vector3(1.70, 0.58, 0.06), STEEL_DARK)
-	_box(node, Vector3(-0.42, 0.98, 0.08), Vector3(0.38, 0.10, 0.22), STEEL_LIGHT)
-	_box(node, Vector3(0.18, 0.97, -0.06), Vector3(0.52, 0.08, 0.16), STEEL)
-	_box(node, Vector3(0.58, 1.00, 0.10), Vector3(0.22, 0.14, 0.18), AMBER)
+	node.add_child(Camp.weapon_bench())
 	var lamp := MeshInstance3D.new()
 	var bulb := SphereMesh.new()
 	bulb.radius = 0.045
@@ -198,16 +187,6 @@ func _process(_delta: float) -> void:
 		if lamp and bench.get("shown") != on:
 			bench["shown"] = on
 			lamp.material_override = _lamp_paint(on)
-
-
-func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> void:
-	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	piece.mesh = mesh
-	piece.position = at
-	piece.material_override = Boot.matte(tint)
-	into.add_child(piece)
 
 
 func _lamp_paint(on: bool) -> StandardMaterial3D:

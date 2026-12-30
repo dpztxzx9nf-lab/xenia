@@ -1183,7 +1183,7 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 	zombie.set_meta("pack", pack)
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
-		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
+		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * Zombie.Nature.pace_of(id, kind, zombie.variant) * randf_range(0.95, 1.05)
 		zombie.wits = Zombie.Wits.new(zombie)
 		zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
 		zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()

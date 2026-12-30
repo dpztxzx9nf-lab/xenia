@@ -268,7 +268,7 @@ func _check_online() -> void:
 	shoot(zombie, Limbs.ARM_R, 1, "ak", 1.05)
 	shoot(zombie, Limbs.LEG_L, 1, "ak", 1.05)
 	var flags: int = zombie.pack_state()
-	ok("the state holds what is missing", flags >> Variants.LIMB_SHIFT == zombie.lost and flags & 1 == 1 and Variants.of(flags) == 0)
+	ok("the state holds what is missing", flags >> Variants.LIMB_SHIFT & Limbs.ALL == zombie.lost and flags & 1 == 1 and Variants.of(flags) == 0)
 	var far := _shown(flags)
 	await ticks(2)
 	ok("one that comes into view is missing the same", far.lost == zombie.lost and far.crawling and far.humanoid.limbs._bleeding.is_empty())

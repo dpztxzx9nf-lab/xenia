@@ -51,6 +51,11 @@ const BACK_WITHIN := 70.0
 const BACK := 0.05  # The chance, each time that it wanders on.
 const THERE := 4.0
 const MINDS := 14
+# Going along with others.
+const ALONG := 9.0
+const ALONG_SOON := 0.7  # The chance in a second, for one that always follows.
+const ALONG_OFF := 3.0
+const SUSPECTS := 0.12  # From this much doubt on, it stares at whoever that is.
 
 ## What tells it of people, and not of a machine or a lamp that is always there.
 const TELLING: Array[WorldStimuli.Kind] = [
@@ -71,6 +76,8 @@ var _doubts: Dictionary[int, float] = {}  # Instance id of a body -> 0 to 1, how
 var _unseen := 0.0
 var _beaten := 0.0
 var _struck_at := -INF
+var second_hand := false  # It only goes along with another one, and nobody goes along with it.
+var _went_with := 0
 var _met := false  # Whether it really saw the one it looks for.
 var _leads: Array[Vector3] = []
 var _planned := false
@@ -123,12 +130,14 @@ func think(open: Array[Node3D], nearest: Node3D, step: float) -> Node3D:
 		_see(seen, step)
 	elif mood == Mood.HUNT:
 		_unseen += step
-		if _unseen > FOLLOWS:
+		if _unseen > FOLLOWS * me.nature.holds:
 			_look_for(last_seen, true)
 		else:
 			last_seen = quarry.global_position
 	else:
 		_smell(open)
+		if mood == Mood.IDLE:
+			_go_along(step)
 	if mood == Mood.SEARCH and me._lure_left <= 0.0:
 		_next_lead()
 	return quarry if mood == Mood.HUNT else nearest
@@ -147,6 +156,7 @@ func heard(what: WorldStimuli.Stimulus) -> void:
 	if mood == Mood.IDLE:
 		_met = false
 	mood = Mood.SEARCH
+	second_hand = false
 	last_seen = what.goal
 	heading = Vector3.ZERO
 	_planned = false
@@ -211,7 +221,7 @@ func peer_round(delta: float) -> Vector3:
 ## It has struck what stands between it and where they went, and does not give up on that yet.
 func beats_at_it(seconds: float) -> void:
 	_struck_at = WorldStimuli.now()
-	if mood != Mood.SEARCH or not _met or _beaten > BEATS:
+	if mood != Mood.SEARCH or not _met or _beaten > BEATS * me.nature.holds:
 		return
 	_beaten += seconds
 	me._lure_left = maxf(me._lure_left, seconds + 1.5)
@@ -275,7 +285,7 @@ func _clear(body: Node3D) -> float:
 	var after := mood == Mood.HUNT and body == quarry
 	var reach: float = me.sight_range()
 	if after:
-		reach = maxf(reach, me.lose_range * WorldStimuli.sight)
+		reach = maxf(reach, me.lose_range * WorldStimuli.sight * (maxf(me.nature.eyes, 1.0) if me.is_called() else me.nature.eyes))  # The howl tells it where.
 	elif me._beam_left > 0.0:
 		reach = minf(reach * me.BEAM_SIGHT, me.lose_range)
 	reach *= _shows(body)
@@ -358,6 +368,9 @@ static func bleeds(body: Node3D) -> bool:
 func _see(body: Node3D, step: float) -> void:
 	var fresh := mood != Mood.HUNT or body != quarry
 	if fresh:
+		if mood == Mood.IDLE:
+			me.taken_aback(body, step <= 0.0)
+		second_hand = false
 		heading = Vector3.ZERO
 		me._lure_left = 0.0
 		_leads.clear()
@@ -370,6 +383,32 @@ func _see(body: Node3D, step: float) -> void:
 	_unseen = 0.0
 	_beaten = 0.0
 	_met = true
+
+
+# When those around it set off after something, it goes the same way to see. It only takes that from
+# one that has seen or heard for itself, so that not everybody ends up behind everybody.
+func _go_along(step: float) -> void:
+	if me.crawling or me._lure_left > 0.0:
+		return
+	for other: Node3D in me.get_tree().get_nodes_in_group(&"zombies"):
+		if other == me or me.global_position.distance_squared_to(other.global_position) > ALONG * ALONG or other.wits == null or other.siege != null:
+			continue
+		if other.wits.mood == Mood.IDLE or other.wits.second_hand:
+			if other.get_instance_id() == _went_with and other.wits.mood == Mood.IDLE:
+				_went_with = 0  # That is over. The next time counts again.
+			continue
+		if other.get_instance_id() == _went_with or not other.wits.last_seen.is_finite() or randf() > ALONG_SOON * me.nature.follows * step:
+			continue
+		_went_with = other.get_instance_id()
+		_met = false
+		_look_for(other.wits.last_seen + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * ALONG_OFF, false)
+		second_hand = true
+		return
+
+
+## Whether it half believes that somebody is there.
+func suspects(body: Node3D) -> bool:
+	return _doubts.get(body.get_instance_id(), 0.0) > SUSPECTS
 
 
 # Go to this place first, and to a few near it after that.
@@ -406,7 +445,7 @@ func _next_lead() -> void:
 # Where they may have gone: on the way they were going, or somewhere else that is open from there.
 func _plan() -> void:
 	var up := me.up_direction
-	var many := LOOKS + posmod(me.arena_id, 3) if _met else LOOKS_NOISE
+	var many := maxi(1, roundi((LOOKS + posmod(me.arena_id, 3)) * me.nature.holds)) if _met else LOOKS_NOISE
 	var way := heading.slide(up)
 	if way.length() > 0.8:
 		_try_lead(way.normalized() * AHEAD_OF * clampf(way.length() / 4.0, 0.8, 2.0), true)
@@ -431,6 +470,7 @@ func _give_up(remember: bool) -> void:
 	if remember and last_seen.is_finite():
 		_remember(last_seen)
 	mood = Mood.IDLE
+	second_hand = false
 	quarry = null
 	_met = false
 	_leads.clear()

@@ -80,6 +80,8 @@ const WINDED := 1 << 12
 const KNOWS := 1 << 13
 ## From here on, what it has lost: two bits for each limb, see zombie_limbs.gd.
 const LIMB_SHIFT := 14
+## Above those: it looks at whoever is nearest, or at some place that it goes to see.
+const WATCHES := 1 << 22
 
 # How far a sleeper notices someone, in meters: walking, creeping and running.
 const WAKE_WALK := 4.5

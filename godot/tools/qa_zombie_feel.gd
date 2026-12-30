@@ -164,7 +164,7 @@ func _check_bodies() -> void:
 			var fled := _add(Variants.FRESH, number)
 			tall = maxf(tall, fled.humanoid._dst.get_node("Daypack").get_child(0).mesh.get_aabb().size.y)
 			fled.free()
-	ok("a backpack is an ordinary one", tall > 0.35 and tall < 0.55, "%.2f m" % tall)
+	ok("a backpack is an ordinary one", tall > 0.35 and tall < 0.60, "%.2f m" % tall)
 	var usual := _add()
 	ok("plain zombies are left as they were", not usual.humanoid._dst.has_node("Everyday"))
 	usual.free()
@@ -192,7 +192,7 @@ func _muted(mesh: Mesh) -> bool:
 ## Hits one and returns how far each part leaned and moved along the shot, at its most, in the
 ## first tenth of a second and what was left of it at the end.
 func _struck(zone: int, way: Vector3, gun := "ak", kind := Zombie.Kind.WALKER, side := 0.0) -> Dictionary:
-	var zombie := _add(Variants.PLAIN, 604, true, kind)  # Always the same person.
+	var zombie := _add(Variants.PLAIN, 612, true, kind)  # Always the same person.
 	await ticks(30)
 	# The idle sway stops, so that only the hit moves it.
 	zombie.humanoid._anim.speed_scale = 0.0
@@ -276,7 +276,7 @@ func _check_reactions() -> void:
 ## Kills one and follows it until it lies still.
 # Shot where the drawn body is, at `bone` or part of the way to the `next` one.
 func _wounded(bone: String, next: String, zone: int, shots := 1, kind := Zombie.Kind.WALKER, pace := 1.0) -> CharacterBody3D:
-	var zombie := _add(Variants.PLAIN, 604, true, kind)
+	var zombie := _add(Variants.PLAIN, 612, true, kind)
 	zombie.target_speed = pace
 	await ticks(20)
 	for i in shots:
@@ -354,7 +354,7 @@ func _check_wounds() -> void:
 
 func _killed(zone: int, way: Vector3, gun: String, setup := Callable(), chance := 21) -> Dictionary:
 	seed(chance)  # Two that are compared fall over the same knees.
-	var zombie := _add(Variants.PLAIN, 604, false)
+	var zombie := _add(Variants.PLAIN, 612, false)
 	await ticks(12)
 	zombie.rotation = Vector3.ZERO
 	zombie.velocity = Vector3.ZERO

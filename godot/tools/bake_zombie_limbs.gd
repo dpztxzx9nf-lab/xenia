@@ -1,6 +1,7 @@
 extends SceneTree
 ## Prepares every zombie body for losing limbs, and coats and vests with it. Run it after
-## bake_zombies.gd and whatever makes the gear. `-- --gear` leaves the bodies alone.
+## bake_zombies.gd and whatever makes the gear. `-- --gear` leaves the bodies alone, and
+## `-- clerk hunter` does only those.
 ## godot --headless --path godot -s res://tools/bake_zombie_limbs.gd
 ##
 ## Each body gets two more things for every point: where it is in the resting body (CUSTOM0), so
@@ -24,7 +25,11 @@ var _grain := FastNoiseLite.new()
 func _initialize() -> void:
 	_grain.frequency = 26.0
 	_grain.seed = 5
-	for title: String in ["shambler", "runner", "brute", "boss", "woman", "office", "jogger"]:
+	var only := Array(OS.get_cmdline_user_args()).filter(func(word: String) -> bool: return not word.begins_with("--"))
+	for title: String in ["shambler", "runner", "brute", "boss", "woman", "office", "jogger",
+			"pensioner", "mechanic", "student", "hunter", "mother", "clerk", "camper", "drifter"]:
+		if not only.is_empty() and not title in only:
+			continue
 		if not "--gear" in OS.get_cmdline_user_args():
 			_bake(title)
 		for file in DirAccess.get_files_at(GEAR):

@@ -23,6 +23,7 @@ func _ready() -> void:
 	await _shot_legs()
 	await _turns()
 	await _behind()
+	await _called()
 	await _stares()
 	await _rests()
 	await _goes_along()
@@ -167,6 +168,22 @@ func _behind() -> void:
 		swung = swung or made._swing_in >= 0.0
 	ok("one with somebody right behind it comes round and strikes", swung, (-made.global_basis.z).angle_to(Vector3.BACK))
 	made.free()
+
+
+# A howl brings every one of them, also those that see badly or give up soon.
+func _called() -> void:
+	player.position = Vector3(0, 0.05, 45)
+	for sort: int in Nature.Sort.values():
+		var made := one(Vector3(0, 0.05, 0), sort)
+		made.notice_range = 5.0
+		made.hear_howl(player)
+		var kept := 0
+		for i in 240:
+			think([made], i)
+			await ticks(1)
+			kept += int(made._chasing)
+		ok("%s comes when it is called" % Nature.Sort.keys()[sort], kept > 220, kept)
+		made.free()
 
 
 func _stares() -> void:

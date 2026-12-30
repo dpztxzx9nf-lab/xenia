@@ -135,9 +135,8 @@ const LIMB_STOPS := 0.40  # Seconds that losing an arm holds it up.
 const GUESS_COUNTS := 900  # Milliseconds a game that only shows a zombie waits to hear it was right.
 const UNARMED := {"add": 3.0, "most": INF, "stop": 0.0, "again": 0.0, "flinch": 1.0, "throw": 1.5, "fall": 1.0}
 const DAMAGE := {Kind.WALKER: 12.0, Kind.RUNNER: 10.0, Kind.BRUTE: 24.0, Kind.BOSS: 34.0}
-# Each body is modelled at its real height and never scaled: the women are 1.68 m and
-# 1.70 m, the shambler 1.76 m, the runner 1.77 m, the office worker 1.80 m, the brute
-# 1.90 m and the boss 1.94 m with the helmet. These are the sizes of what can be hit and
+# Each body is modelled at its real height and never scaled: ordinary people are 1.68 m
+# to 1.85 m, the brute is 1.90 m and the boss 1.94 m with the helmet. These are the sizes of what can be hit and
 # bumped into, against a person of 1.8 m.
 const BUILD := {
 	Kind.WALKER: Vector3.ONE, Kind.RUNNER: Vector3(0.97, 1.0, 0.97),
@@ -146,11 +145,24 @@ const BUILD := {
 # Who may turn up as each kind. Anyone in the crowd can shamble or run. The two orders are
 # offset, so zombies that spawn one after another are never the same person.
 const LOOKS := {
-	Kind.WALKER: [Humanoid.Look.SHAMBLER, Humanoid.Look.WOMAN, Humanoid.Look.OFFICE, Humanoid.Look.JOGGER],
-	Kind.RUNNER: [Humanoid.Look.OFFICE, Humanoid.Look.JOGGER, Humanoid.Look.RUNNER, Humanoid.Look.WOMAN],
+	Kind.WALKER: [
+		Humanoid.Look.SHAMBLER, Humanoid.Look.WOMAN, Humanoid.Look.MECHANIC, Humanoid.Look.CLERK,
+		Humanoid.Look.OFFICE, Humanoid.Look.STUDENT, Humanoid.Look.MOTHER, Humanoid.Look.HUNTER,
+		Humanoid.Look.JOGGER, Humanoid.Look.PENSIONER, Humanoid.Look.CAMPER, Humanoid.Look.DRIFTER,
+	],
+	Kind.RUNNER: [
+		Humanoid.Look.OFFICE, Humanoid.Look.WOMAN, Humanoid.Look.CAMPER, Humanoid.Look.STUDENT,
+		Humanoid.Look.JOGGER, Humanoid.Look.DRIFTER, Humanoid.Look.RUNNER, Humanoid.Look.HUNTER,
+	],
 	Kind.BRUTE: [Humanoid.Look.BRUTE], Kind.BOSS: [Humanoid.Look.BOSS],
 }
 
+## Who is old enough to have been frail before all this.
+const AGED := [
+	Humanoid.Look.SHAMBLER, Humanoid.Look.CLERK, Humanoid.Look.PENSIONER, Humanoid.Look.CLERK,
+	Humanoid.Look.PENSIONER, Humanoid.Look.SHAMBLER, Humanoid.Look.CLERK, Humanoid.Look.SHAMBLER,
+	Humanoid.Look.CLERK, Humanoid.Look.PENSIONER, Humanoid.Look.CLERK, Humanoid.Look.PENSIONER,
+]
 const LEAN := [Humanoid.Look.JOGGER, Humanoid.Look.RUNNER]
 
 var _doors: Array[Node3D] = []
@@ -300,7 +312,7 @@ static func look_for(which: int, number: int, sort: int = Variants.PLAIN) -> int
 			return Humanoid.Look[Gear.clothed(number).to_upper()]
 		Variants.FLANKER:
 			return LEAN[posmod(number, LEAN.size())]
-	var crowd: Array = LOOKS[which]
+	var crowd: Array = AGED if which == Kind.WALKER and Nature.of(number, which, sort) == Nature.Sort.FRAIL else LOOKS[which]
 	return crowd[posmod(number, crowd.size())]
 
 

@@ -49,7 +49,8 @@ func _check_numbers() -> void:
 
 
 func _check_models() -> void:
-	for title: String in ["shambler", "runner", "brute", "boss", "woman", "office", "jogger"]:
+	for title: String in ["shambler", "runner", "brute", "boss", "woman", "office", "jogger",
+			"pensioner", "mechanic", "student", "hunter", "mother", "clerk", "camper", "drifter"]:
 		var kit := Limbs.set_of(title)
 		var whole: bool = kit.at.size() == 12 and kit.stumps.size() == 12 and kit.pieces.size() == 12
 		for cut in 12:

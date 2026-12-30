@@ -45,7 +45,6 @@ const TREES: Array[Dictionary] = [
 		"id": "gunsmith",
 		"title": "GUNSMITH",
 		"blurb": "Better guns, cheaper parts, mended gear.",
-		"base": "Tool wall: harder turrets, cheaper parts and repairs.",
 		"lanes": [
 			{"title": "WEAPONS", "perks": [
 				{"id": "steady_ads", "title": "Steady ADS", "tip": "-18% aim sway and recoil."},
@@ -67,7 +66,6 @@ const TREES: Array[Dictionary] = [
 		"id": "scavenger",
 		"title": "SCAVENGER",
 		"blurb": "Find more, carry more, open what is locked.",
-		"base": "Supply shelf: spare rounds and bandages for the whole clan.",
 		"lanes": [
 			{"title": "FINDER", "perks": [
 				{"id": "salvage_eye", "title": "Salvage Eye", "tip": "Unsearched containers and wrecks nearby pulse."},
@@ -89,7 +87,6 @@ const TREES: Array[Dictionary] = [
 		"id": "fighter",
 		"title": "FIGHTER",
 		"blurb": "Take more, hit harder, stand against a horde.",
-		"base": "Training post: tougher walls, and a workout before a fight.",
 		"lanes": [
 			{"title": "BODY", "perks": [
 				{"id": "iron_lungs", "title": "Iron Lungs", "tip": "+20% sprint stamina and faster regen."},
@@ -219,6 +216,9 @@ static var current: SkillTrees
 static var even_fight := false
 ## What a tool wall takes off parts and tuning here and now. The base sets it, see base_talents.gd.
 static var bench_scale := 1.0
+## What a workout at a training post does, and until when.
+const WARM := {"sprint_stamina_mult": 1.20, "melee_damage_mult": 1.10}
+static var _warm_until := 0
 ## Checks point this at their own file before the node is made.
 static var save_override := ""
 ## And these at the files of the two old trees, if they want any.
@@ -293,10 +293,19 @@ static func modifier(key: String, fallback := NAN) -> float:
 	if even_fight and key in FIGHTING:
 		return float(DEFAULTS[key])
 	if current != null:
-		return current.get_modifier(key)
+		return current.get_modifier(key) * (float(WARM[key]) if WARM.has(key) and workout_left() > 0.0 else 1.0)
 	if not is_nan(fallback):
 		return fallback
 	return float(DEFAULTS.get(key, 1.0))
+
+
+static func work_out(seconds: float) -> void:
+	_warm_until = Time.get_ticks_msec() + int(seconds * 1000.0)
+
+
+## Seconds that a workout still helps.
+static func workout_left() -> float:
+	return maxf(0.0, (_warm_until - Time.get_ticks_msec()) / 1000.0)
 
 
 ## What crafting, the foundry and fortifications cost.

@@ -12,6 +12,7 @@ const Part := preload("res://scripts/player_bases/base_part.gd")
 const Rooms := preload("res://scripts/player_bases/player_base_rooms.gd")
 const Farm := preload("res://scripts/player_bases/player_base_farm.gd")
 const Plants := preload("res://scripts/player_bases/player_base_plants.gd")
+const Talents := preload("res://scripts/player_bases/base_talents.gd")
 const Kit := preload("res://scripts/map_kit.gd")
 const Surface := preload("res://scripts/world_gen/surfaces/surface_pbr.gd")
 
@@ -405,6 +406,17 @@ static func _draw_bunk(kit: Kit, trim: Color, outside: bool) -> void:
 		kit.box(Vector3(-1.2 + k * 0.3, 0.02, 0.08), Vector3(0.26, 0.06, 1.5), wood.darkened(0.05 * (k % 3)), Basis.IDENTITY, 0.0)
 	for z: float in [-0.5, 0.66]:
 		kit.box(Vector3(0, -0.2, z), Vector3(2.7, 0.4, 0.1), wood.darkened(0.2), Basis.IDENTITY, 0.0)
+
+
+## What a skill path of the clan put up here, see base_talents.gd.
+static func raise_talent(path: String, rank: int, trim: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = String(Talents.TITLES[path]).replace(" ", "")
+	_stand(root, "talent|%s|%d|%s" % [path, rank, trim.to_html()], func(kit: Kit) -> void: Talents.draw(kit, path, rank, trim, func(tint: Color, wood := false) -> Color: return _paint(tint, Surface.Kind.WOOD if wood else Surface.Kind.STEEL)))
+	var body := _body(root, "wood" if path == "fighter" else "metal")
+	for part: Array in Talents.solids(path):
+		_solid(body, part[0], part[1])
+	return root
 
 
 static func raise_banner(trim: Color, accent: Color, tag: String) -> Node3D:

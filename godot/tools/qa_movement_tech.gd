@@ -191,6 +191,7 @@ func _check_jumps() -> void:
 			down_for += 1
 		await ticks(1)
 	ok("a jump comes down faster than it goes up", down_for > 10 and down_for < up_for, [up_for, down_for])
+	await _check_jump_reach()
 	for early: Array in [[0.07, true], [0.30, false]]:
 		await ticks(20)
 		_place(Vector3(0.0, 3.0, 20.0), Vector3.FORWARD)
@@ -221,6 +222,40 @@ func _check_jumps() -> void:
 			var before := player.velocity.y
 			await _tap_jump()
 			ok("and there is no second jump in the air", player.velocity.y < before, [before, player.velocity.y])
+
+
+## How far over the ground a jump has got when it is back down to `low`, and how long that took.
+func _jump_reach(speed: float, low: float) -> Vector2:
+	_place(Vector3(-14.0, 6.0, 40.0), Vector3.FORWARD)
+	player.velocity = Vector3(0.0, player.JUMP_VELOCITY, -speed)
+	Input.action_press("move_forward")
+	if speed > 5.0:
+		Input.action_press("sprint")
+	var from := player.global_position
+	var before := from
+	var took := 0
+	while took < 200:
+		before = player.global_position
+		await ticks(1)
+		took += 1
+		if player.velocity.y < 0.0 and player.global_position.y < from.y + low:
+			break
+	var share := clampf((before.y - from.y - low) / maxf(before.y - player.global_position.y, 0.001), 0.0, 1.0)
+	_release_move()
+	Input.action_release("sprint")
+	return Vector2(from.z - lerpf(before.z, player.global_position.z, share), took)
+
+
+## Coming down quicker must not cost any distance.
+func _check_jump_reach() -> void:
+	var pull: float = player.FALL_PULL
+	await _jump_reach(0.0, 0.0)  # The first one after another check starts from what that left behind.
+	for kind: Array in [["standing", 0.0, 0.0], ["walking", player.WALK_SPEED, 0.0], ["sprinting", player.SPRINT_SPEED, 0.0], ["tactical sprint", player.TAC_SPRINT_SPEED, 0.0], ["sprinting, 3 m down", player.SPRINT_SPEED, -3.0]]:
+		player.FALL_PULL = 1.0
+		var plain: Vector2 = await _jump_reach(kind[1], kind[2])
+		player.FALL_PULL = pull
+		var quick: Vector2 = await _jump_reach(kind[1], kind[2])
+		ok("a %s jump goes as far as with plain gravity" % kind[0], absf(plain.x - quick.x) < 0.06 and quick.y < plain.y, [plain, quick])
 
 
 func _drop_onto(at: Vector3) -> void:

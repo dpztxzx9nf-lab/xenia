@@ -2286,6 +2286,7 @@ func _physics_process(delta: float) -> void:
 		tech = movement_tech.before_move(delta, up, forward, wish, locked_move)
 	var skip_slide: bool = bool(tech.get("skip_slide", false))
 	_note_jump(delta, locked_move or stood_from_prone, tech)
+	var carry := 1.0  # Of the speed over the ground, how much is covered.
 	if bool(tech.get("override", false)):
 		tangent = tech.get("tangent", tangent)
 		radial = tech.get("radial", radial)
@@ -2312,13 +2313,18 @@ func _physics_process(delta: float) -> void:
 				var rate := TURN_ACCEL if reversing else ACCEL
 				tangent = tangent.move_toward(target, rate * delta)
 		else:
-			tangent = tangent.move_toward(target, AIR_ACCEL * delta)
+			if radial < 0.0:
+				# The way down takes less time. It goes just as far, along the same line.
+				carry = sqrt(maxf(FALL_PULL, 0.01))
+			tangent = tangent.move_toward(target, AIR_ACCEL * carry * delta)
 
-	velocity = tangent + up * radial
+	velocity = tangent * carry + up * radial
 	if not skip_slide:
 		if is_on_floor() and radial <= 0.0:
 			_step_up(tangent, up, delta)
 		move_and_slide()
+		if carry != 1.0:
+			velocity = velocity.slide(up) / carry + up * velocity.dot(up)
 	elif movement_tech and not movement_tech.climbing():
 		# A climb moves the body itself and has just ended, maybe above the ground. What it stood on
 		# before says nothing about that, so look again without going anywhere.

@@ -2319,6 +2319,13 @@ func _physics_process(delta: float) -> void:
 		if is_on_floor() and radial <= 0.0:
 			_step_up(tangent, up, delta)
 		move_and_slide()
+	elif movement_tech and not movement_tech.climbing():
+		# A climb moves the body itself and has just ended, maybe above the ground. What it stood on
+		# before says nothing about that, so look again without going anywhere.
+		var on := velocity
+		velocity = Vector3.ZERO
+		move_and_slide()
+		velocity = on
 	Career.note_travel(self)
 	if movement_tech:
 		movement_tech.after_move(delta, up)

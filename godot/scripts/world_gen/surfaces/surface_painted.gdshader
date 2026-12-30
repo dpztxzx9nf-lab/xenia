@@ -26,6 +26,8 @@ void vertex() {
 void fragment() {
 	vec3 paint = COLOR.rgb;
 	vec3 normal = NORMAL;
+	AO = surface_open((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	AO_LIGHT_AFFECT = 0.0;
 	float rough = surface(kind, spot, way, length(VERTEX), VERTEX, paint, normal);
 	ALBEDO = paint;
 	NORMAL = normal;

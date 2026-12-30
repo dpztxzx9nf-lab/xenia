@@ -35,6 +35,13 @@ const float SURFACE_TINT[5] = float[5](0.50, 0.60, 0.55, 0.14, 0.75);
 const float SURFACE_DEEP[5] = float[5](0.8, 0.7, 0.6, 0.1, 0.9);
 const float SURFACE_ROUGH[5] = float[5](0.64, 0.57, 0.80, 0.70, 0.51);  // The mean of the layer.
 
+// How much of the light from all around a face gets, by the way it looks in the world. The light
+// of the sky is one flat colour, so without this the walls and the ceiling of a room are one.
+float surface_open(vec3 world_normal) {
+	float side = dot(world_normal, vec3(0.80, 0.0, 0.60));
+	return clamp(0.92 + 0.08 * world_normal.y + 0.17 * side - 0.22 * max(-world_normal.y, 0.0), 0.0, 1.0);
+}
+
 int surface_kind(float alpha) {
 	return int(round((1.0 - alpha) * 16.0));
 }

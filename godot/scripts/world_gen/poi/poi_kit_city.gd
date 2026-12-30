@@ -398,9 +398,9 @@ static func hospital(b: PoiBuilder) -> void:
 	_walls(b, wide, deep, tall, P.WHITE, front, [Parts.door(22, 1.3, 2.3, P.STEEL, &"steel")], [Parts.clear_window(5.4, WARD + 0.9, 2.4, 1.9)], [Parts.clear_window(-5.4, 0.9, 2.4, 1.9), Parts.clear_window(-5.4, WARD + 0.9, 2.4, 1.9)], P.STEEL, Surface.Kind.STUCCO)
 	var hole := Rect2(-7.4, -8.7, 6.9, 2.0)
 	_deck(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), hole, WARD, P.CONCRETE)
-	_tiles(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), 0.0, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
+	_tiles(b, Rect2(-wide * 0.5 + 0.3, -deep * 0.5 + 0.3, wide - 0.6, deep - 0.6), 0.0, P.CREAM.lightened(0.2), Surface.Kind.SLABS)
 	for part: Rect2 in [Rect2(-26.7, -6.7, 53.4, 15.4), Rect2(-26.7, -8.7, 19.3, 2.0), Rect2(-0.5, -8.7, 27.2, 2.0)]:
-		_tiles(b, part, WARD, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
+		_tiles(b, part, WARD, P.CREAM.lightened(0.2), Surface.Kind.SLABS)
 		_ceiling(b, part, WARD - DECK, P.WHITE)
 	Parts.flight(b, Vector3(-0.9, 0, -7.7), Vector3(-7.0, WARD, -7.7), 1.8, P.STEEL, P.STEEL_DARK, 1)
 	Parts.rail(b, Vector3(-7.4, WARD, -6.65), Vector3(-0.5, WARD, -6.65), P.STEEL_DARK)
@@ -442,7 +442,7 @@ static func hospital(b: PoiBuilder) -> void:
 		doors.append(Parts.clear_window(x, 0.9, 3.6, 2.0))
 	_walls(b, w, d, WARD - DECK, P.WHITE, doors, [Parts.gap(0, 4.0, 3.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], [Parts.clear_window(0, 0.9, 3.0, 2.0)], P.STEEL, Surface.Kind.STUCCO)
 	b.solid_box(Vector3(0, 0.01, 0), Vector3(w - 0.6, 0.02, d - 0.6))
-	_tiles(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), 0.0, P.CREAM.lightened(0.2), Surface.Kind.PLAIN)
+	_tiles(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), 0.0, P.CREAM.lightened(0.2), Surface.Kind.SLABS)
 	# Its back wall has the same gap as the ward's own wall behind it.
 	_deck(b, Rect2(-w * 0.5, -d * 0.5, w, d), Rect2(), WARD, P.CONCRETE)
 	_ceiling(b, Rect2(-w * 0.5 + 0.3, -d * 0.5, w - 0.6, d - 0.3), WARD - DECK, P.WHITE)
@@ -872,7 +872,7 @@ static func police(b: PoiBuilder) -> void:
 	for x: float in [-15.0, -10.0, -5.4, 5.4, 10.0, 15.0]:
 		front.append(Parts.clear_window(x, 1.1, 2.2, 1.7))
 	_walls(b, wide, deep, tall, P.BRICK, front, [Parts.doorway(0, 1.5, 2.4, P.NAVY)], [Parts.clear_window(-6.0, 1.1, 2.2, 1.7)], [Parts.clear_window(6.0, 1.1, 2.2, 1.7)], P.STONE_LIGHT)
-	_tiles(b, Rect2(-19.7, -11.7, 39.4, 23.4), 0.0, P.STONE_LIGHT, Surface.Kind.PLAIN)
+	_tiles(b, Rect2(-19.7, -11.7, 39.4, 23.4), 0.0, P.STONE_LIGHT, Surface.Kind.SLABS)
 	b.block(Vector3(0, tall - 0.06, 0), Vector3(wide - 0.6, 0.12, deep - 0.6), P.CREAM)
 	var paint := Color("9fb0bd")
 	var high := tall - 0.12

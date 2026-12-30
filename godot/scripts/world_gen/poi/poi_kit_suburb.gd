@@ -524,7 +524,7 @@ static func school(b: PoiBuilder) -> void:
 	for x: float in [-6.4, 0.4]:
 		b.block(Vector3(x, 1.45, 14.6), Vector3(0.3, 2.9, 0.3), P.BRICK)
 	b.shaded(false)
-	City._tiles(b, Rect2(-26.7, -10.7, 35.4, 21.4), 0.0, P.CREAM.lightened(0.15), Surface.Kind.PLAIN)
+	City._tiles(b, Rect2(-26.7, -10.7, 35.4, 21.4), 0.0, P.CREAM.lightened(0.15), Surface.Kind.SLABS)
 	City._tiles(b, Rect2(-26.7, -1.7, 35.4, 0.3), 0.012, P.TEAL, Surface.Kind.PLAIN)
 	City._tiles(b, Rect2(-26.7, 1.4, 35.4, 0.3), 0.012, P.TEAL, Surface.Kind.PLAIN)
 	_floor(b, Rect2(9.3, -12.7, 17.4, 25.4))

@@ -11,9 +11,7 @@ const YAW_LIMIT := 2.5
 const PITCH_LOW := -1.15
 const PITCH_HIGH := 1.0
 const RECENTRE_AFTER := 1.6
-const NewFeel := preload("res://scripts/new_feel.gd")
 const STICK_CURVE := 1.5
-const SPEED_FOV := 8.0
 const SPEED_FOV_NEW := 14.0
 const BOOST_FOV := 7.0
 const KICK_FOV := 4.0  # On top of that, for the moment the boost cuts in.
@@ -110,7 +108,7 @@ func begin(who: Node3D, at: int) -> void:
 		camera.environment = before.environment
 		camera.attributes = before.attributes
 	_glide = 1.0
-	if NewFeel.cars and before and before != camera and before.global_position.distance_to(buggy.global_position) < GLIDE_FAR:
+	if before and before != camera and before.global_position.distance_to(buggy.global_position) < GLIDE_FAR:
 		_glide = 0.0
 		_glide_from = buggy.model.global_transform.orthonormalized().affine_inverse() * before.global_transform.orthonormalized()
 		_glide_fov = before.fov
@@ -195,10 +193,10 @@ func read_pedals() -> Array:
 	_pedals[2] = Input.get_axis("move_left", "move_right")
 	_pedals[5] = false
 	var pushed := _stick_across()
-	if NewFeel.cars and absf(pushed) > 0.0:
+	if absf(pushed) > 0.0:
 		_pedals[2] = pushed
 		_pedals[5] = true
-	elif NewFeel.cars and absf(_pedals[2]) < 1.0:
+	elif absf(_pedals[2]) < 1.0:
 		_pedals[2] = 0.0  # A key is all or nothing, so this is the stick resting inside its dead zone.
 	_pedals[3] = Input.is_action_pressed("jump")
 	_pedals[4] = boost
@@ -409,7 +407,7 @@ func finish_frame() -> void:
 	_catch = lerpf(_catch, 0.0, 1.0 - exp(-delta * 11.0))
 	var wide := float(Settings.get_value("fov_first" if first_person else "fov_third"))
 	var aiming: bool = not driving and player != null and player.has_method("is_aiming") and player.is_aiming()
-	var want := clampf(wide + (SPEED_FOV_NEW * smoothstep(0.22, 1.0, pace) if NewFeel.cars else SPEED_FOV * smoothstep(0.35, 1.0, pace)) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
+	var want := clampf(wide + SPEED_FOV_NEW * smoothstep(0.22, 1.0, pace) + (BOOST_FOV if buggy.boosting else 0.0) + KICK_FOV * _kick, 5.0, 130.0)
 	if aiming:
 		want *= 0.72
 	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov or aiming else 3.0)))
@@ -460,10 +458,10 @@ func _sit() -> void:
 	var eye: Vector3 = buggy.model.hub.transform * buggy.model.eye(seat)
 	# The neck takes the edge off a bump, but the head stays in the cabin.
 	eye += Vector3(_lean.y * 0.10, clampf(_heave * 0.12, -0.03, 0.03) + _dip * 0.18, _lean.x * 0.12) * bob
-	if NewFeel.cars and not buggy.body.two_wheeled:
+	if not buggy.body.two_wheeled:
 		eye -= Vector3(_shove.x, 0.0, _shove.z * 0.8).limit_length(18.0) * HEAD_SHOVE * bob
 	var pace: float = buggy.top_speed_share()
-	var buzz := shake * (_jolt * absf(sin(_clock * 47.0)) + (0.0017 * smoothstep(0.45, 1.0, pace) if NewFeel.cars else 0.0011 * smoothstep(0.55, 1.0, pace)) * sin(_clock * 61.0))
+	var buzz := shake * (_jolt * absf(sin(_clock * 47.0)) + 0.0017 * smoothstep(0.45, 1.0, pace) * sin(_clock * 61.0))
 	# Glance a little into the corner.
 	var turn: float = _yaw - (buggy.yaw_rate * 0.055 if absf(_yaw) < 0.6 else 0.0)
 	var look := Basis(Vector3.UP, turn + buzz * 0.5 * _jolt_way.x) * Basis(Vector3.RIGHT, _pitch + buzz * _jolt_way.y + _kick * BOOST_KICK * shake)
@@ -486,8 +484,8 @@ func _follow(delta: float) -> void:
 		aim = nose.lerp(going.normalized(), 0.5 * _slide).normalized()
 	_chase = _chase.slide(up).normalized()
 	_chase = _chase.lerp(aim, 1.0 - exp(-delta * lerpf(TURN_WITH, TURN_ADRIFT, _slide))).normalized() if _chase.dot(aim) > -0.98 else aim
-	var fast := smoothstep(0.25, 1.0, float(buggy.top_speed_share())) if NewFeel.cars else 0.0
-	var car := 1.0 if NewFeel.cars and not buggy.body.two_wheeled else 0.0
+	var fast := smoothstep(0.25, 1.0, float(buggy.top_speed_share()))
+	var car := 1.0 if not buggy.body.two_wheeled else 0.0
 	# It looks where the road goes, but not when the tail already swings the view.
 	var glance := clampf(-_bend * LOOK_IN, -0.14, 0.14) * car * (1.0 - _slide)
 	var way := _chase.rotated(up, _yaw + glance)
@@ -496,7 +494,7 @@ func _follow(delta: float) -> void:
 	var away: Vector2 = buggy.profile["chase"]
 	var goal_aside := clampf(-float(buggy.slip) * STEP_OUT, -STEP_MOST, STEP_MOST) * _slide
 	_aside = lerpf(_aside, goal_aside, 1.0 - exp(-delta * 4.0))
-	var back: float = away.x * (1.0 + (SPEED_BACK * fast if NewFeel.cars else 0.06 * float(buggy.top_speed_share())) + 0.05 * _kick) + clampf(-_shove.z * PULL_BACK, -0.45, 0.65) * car
+	var back: float = away.x * (1.0 + SPEED_BACK * fast + 0.05 * _kick) + clampf(-_shove.z * PULL_BACK, -0.45, 0.65) * car
 	var pivot := here + up * (away.y - SPEED_LOW * fast * car)
 	var goal: Vector3 = pivot - facing * back + up * (0.25 + _heave + _dip) + nose.cross(up) * _aside
 	_sweep.transform = Transform3D(Basis.IDENTITY, pivot)

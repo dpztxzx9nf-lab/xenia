@@ -316,7 +316,7 @@ func _check_lights() -> void:
 	WorldStimuli.reset()
 	_dark()
 	circuit._find_ways()
-	ok("it knows its own windows and door", circuit._ways.size() == 7, circuit._ways.size())
+	ok("it knows its own six windows and two doors", circuit._ways.size() == 8, circuit._ways.size())
 	await press()
 	await frames(20)
 	ok("the key lights it", circuit.on and circuit.is_lit() and circuit.fixtures.any(func(one: Room.Fixture) -> bool: return one.shining() > 0.5))
@@ -421,7 +421,7 @@ func _check_wood() -> void:
 	p._packs[0].left = 1
 	var zombie: CharacterBody3D = p._make_zombie(9301, store.global_transform * (boards.position + Vector3(0, 0.1, 1.2)), false, 0, false, 0)
 	p.player.global_position = store.global_transform * (boards.position + Vector3(0, 0.1, -1.6))
-	zombie._chasing = true
+	zombie.wits.told(p.player)  # It would not see anybody behind the boards.
 	var t := 0
 	while not boards.broken and t < 1500:
 		t += 1
@@ -509,3 +509,10 @@ func _check_stairs() -> void:
 	Input.action_release("move_forward")
 	var top := house.to_local(p.player.global_position)
 	ok("and it leads out onto the roof", p.player.traversal == null and top.y > 6.4, top)
+	await look_for("Climb Ladder")
+	await press()
+	Input.action_press("move_back")
+	await ticks(150)
+	Input.action_release("move_back")
+	var below := house.to_local(p.player.global_position)
+	ok("and back down again", p.player.traversal == null and absf(below.y - 3.36) < 0.2, below)

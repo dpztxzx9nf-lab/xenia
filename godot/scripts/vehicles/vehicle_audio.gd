@@ -121,7 +121,7 @@ func _engine(buggy: Node3D, delta: float) -> void:
 func _tyres(buggy: Node3D, delta: float) -> void:
 	var down: bool = buggy.grounded()
 	var speed := absf(buggy.speed)
-	var slide := maxf(smoothstep(1.8, 7.0, absf(buggy.slip)), (0.6 * float(buggy.body.skid) if not buggy.body.by_hand else 0.0)) if down else 0.0
+	var slide := maxf(smoothstep(1.8, 7.0, absf(buggy.slip)), (0.6 * float(buggy.body.skid) if not buggy.body.two_wheeled else 0.0)) if down else 0.0
 	if down and buggy.handbrake and speed > 3.0:
 		slide = maxf(slide, 0.6)
 	_loose = move_toward(_loose, 0.0 if buggy.paved else 1.0, delta * 5.0)

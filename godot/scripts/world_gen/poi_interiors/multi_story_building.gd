@@ -417,7 +417,8 @@ func _roof_kit() -> void:
 	ladder.name = "RoofLadder"
 	# On the landing, with its back to the west wall.
 	var foot := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-WIDE * 0.5 + WALL + 0.18, STOREY + FLOOR, -3.74))
-	ladder.setup(foot, STOREY, Vector3(0, STOREY, 1.35))
+	# Off to the side of the hatch: straight on is the parapet, straight back is the hole.
+	ladder.setup(foot, STOREY, Vector3(-1.04, STOREY, 0.4))
 	add_child(ladder)
 
 

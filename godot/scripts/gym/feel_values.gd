@@ -6,7 +6,6 @@ extends RefCounted
 ## back. What was tuned is kept in a file of its own, and `as_text` is what goes back into the
 ## source with scripts/apply-feel.py.
 
-const NewFeel := preload("res://scripts/new_feel.gd")
 const QuietSave := preload("res://scripts/quiet_save.gd")
 const HandlingScript := preload("res://scripts/weapon_handling.gd")
 const SAVED := "user://gym_feel.cfg"
@@ -284,10 +283,29 @@ static func reset_all() -> void:
 		reset(id)
 
 
+## Everything that is changed, as {id: number}.
+static func changes() -> Dictionary:
+	return _tuned.duplicate()
+
+
+## These changes and no others.
+static func put_changes(to: Dictionary) -> void:
+	reset_all()
+	for id: String in to:
+		tune(id, to[id])
+
+
+## Whether these are the changes there are now. What the game has by itself since then is no change.
+static func same(as_these: Dictionary) -> bool:
+	for id: String in _tuned:
+		if absf(float(as_these.get(id, INF)) - _tuned[id]) >= NEAR:
+			return false
+	return as_these.keys().all(func(id: String) -> bool: return _tuned.has(id) or not known(id) or absf(float(as_these[id]) - real(id)) < NEAR)
+
+
 ## The real game's feel for a moment, without losing what was tuned.
 static func compare(on: bool) -> void:
 	comparing = on
-	NewFeel.set_all(not on)
 	for id: String in _tuned:
 		_write(id, _real[id] if on else _tuned[id])
 
@@ -295,7 +313,6 @@ static func compare(on: bool) -> void:
 ## Into the gym: what was tuned last time counts again.
 static func enter() -> void:
 	comparing = false
-	NewFeel.set_all(true)
 	var file := ConfigFile.new()
 	if file.load(SAVED) != OK or not file.has_section("tuned"):
 		return
@@ -320,7 +337,6 @@ static func leave() -> void:
 	_real.clear()
 	_tuned.clear()
 	comparing = false
-	NewFeel.set_all(false)
 
 
 ## One line for each number that was changed, for scripts/apply-feel.py.

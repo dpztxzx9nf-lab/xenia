@@ -1,9 +1,8 @@
 extends Node3D
-## The new car handling: what a driver can do with it, and that the game as it is live keeps the old one.
+## The handling of the cars: what a driver can do with it.
 ##   godot --headless --fixed-fps 60 --path godot res://tools/qa_vehicle_feel.tscn -- --no-signin
 
 const Buggy := preload("res://scripts/vehicles/drivable_buggy.gd")
-const NewFeel := preload("res://scripts/new_feel.gd")
 const G := Boot.PLANET_RADIUS
 
 var car: Buggy
@@ -26,19 +25,37 @@ func _ready() -> void:
 	add_child(floor_)
 
 	await _reach("muscle_car", 15.0)
-	ok("the live game drives as before", car.body.by_hand)
-	NewFeel.cars = true
-	car.change_feel()
 	for kind: String in ["muscle_car", "dune_buggy", "pickup_truck"]:
 		await _bends(kind)
 	await _drifts()
 	await _dead_zone()
-	await _reach("dirt_bike", 15.0)
-	ok("the dirt bike keeps its own handling", car.body.by_hand)
-	NewFeel.cars = false
-	car.change_feel()
+	await _scrapes()
 	print("QA vehicle feel: ", "PASS" if fails == 0 else "%d FAILED" % fails)
 	get_tree().quit(int(fails > 0))
+
+
+## A wall that is met at an angle turns the car along itself. It does not hold the nose for good.
+func _scrapes() -> void:
+	var wall := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(300, 3, 1)
+	shape.shape = box
+	wall.add_child(shape)
+	add_child(wall)
+	wall.global_position = Vector3(0, G + 1.5, -60)
+	for kind: String in ["muscle_car", "dune_buggy", "pickup_truck"]:
+		for lean: float in [20.0, 40.0]:
+			await _reach(kind, 0.0)
+			var way := Basis(Vector3.UP, -deg_to_rad(90.0 - lean))
+			car.global_transform = Transform3D(way, Vector3(0, G + 0.05, -59.5) + way.z * 10.0)
+			car.settle()
+			car.velocity = -way.z * 6.0
+			car.speed = 6.0
+			car.autopilot = [0.8, 0.0, 0.0, false]
+			await _steps(210)
+			ok("%s scrapes along a wall it meets at %d degrees" % [kind, lean], car.velocity.x > 6.0, car.velocity.x)
+	wall.queue_free()
 
 
 func _reach(kind: String, pace: float) -> void:

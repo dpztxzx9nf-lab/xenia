@@ -2,7 +2,6 @@ extends Node3D
 ## Headless Grounded Movement 2.0: slide, cancel, dive, vault and mantle.
 ##   HOME=$(mktemp -d) godot --headless --path godot res://tools/qa_movement_tech.tscn -- --no-signin
 
-const NewFeel := preload("res://scripts/new_feel.gd")
 var player: CharacterBody3D
 var fails := 0
 var _floor_y := 0.0
@@ -249,7 +248,6 @@ func _jump_reach(speed: float, low: float) -> Vector2:
 
 ## Coming down quicker must not cost any distance.
 func _check_jump_reach() -> void:
-	NewFeel.jumps = true
 	var pull: float = player.FALL_PULL
 	await _jump_reach(0.0, 0.0)  # The first one after another check starts from what that left behind.
 	for kind: Array in [["standing", 0.0, 0.0], ["walking", player.WALK_SPEED, 0.0], ["sprinting", player.SPRINT_SPEED, 0.0], ["tactical sprint", player.TAC_SPRINT_SPEED, 0.0], ["sprinting, 3 m down", player.SPRINT_SPEED, -3.0]]:

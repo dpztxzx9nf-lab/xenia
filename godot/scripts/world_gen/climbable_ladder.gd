@@ -120,12 +120,12 @@ func gap_to(player: Node3D) -> float:
 
 
 ## Walking into the rungs with forward held takes hold, the same as the key.
-## The landing is the far side of the rails, so walking off the roof stays a walk.
+## From the landing it never does, or whoever climbed up is pulled back on at once.
 func try_walk_up(player: CharacterBody3D) -> bool:
 	if player.traversal or gap_to(player) > 0.58:
 		return false
 	var spot := global_transform.affine_inverse() * player.global_position
-	if spot.z < 0.12:
+	if spot.z < 0.12 or _on_landing(spot):
 		return false
 	if not Input.is_action_pressed("move_forward"):
 		return false
@@ -135,13 +135,21 @@ func try_walk_up(player: CharacterBody3D) -> bool:
 	return attach(player)
 
 
+## The landing may be behind the rails or beside them, as at a hatch against a wall.
+func _on_landing(spot: Vector3) -> bool:
+	if absf(spot.y - landing.y) >= 0.9:
+		return false
+	var flat := Vector2(spot.x, spot.z)
+	return spot.z < 0.0 or flat.distance_to(Vector2(landing.x, landing.z)) < flat.distance_to(Vector2(0, STAND_OFF))
+
+
 func attach(player: CharacterBody3D) -> bool:
 	if gap_to(player) == INF or not player.hold_to(self):
 		return false
 	_player = player
 	_from = global_transform.affine_inverse() * player.global_position
 	_part = 0.0
-	if absf(_from.y - landing.y) < 0.9 and _from.z < 0.0:
+	if _on_landing(_from):
 		# From the landing: back out over the edge, then down.
 		phase = Phase.STEP_OVER
 		climbed = -1.0

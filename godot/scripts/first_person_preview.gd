@@ -5,6 +5,8 @@ const WeaponModel = preload("res://scripts/rifle_mockup.gd")
 const Crew = preload("res://scripts/crew_skin.gd")
 const Pace = preload("res://scripts/pace_skin.gd")
 const Avatar = preload("res://scripts/mockup_human.gd")
+const NewFeel := preload("res://scripts/new_feel.gd")
+const GunFeel := preload("res://scripts/gun_feel.gd")
 const Melee := preload("res://scripts/melee.gd")
 const KickBoot := preload("res://scripts/kick_boot.gd")
 const PISTOLS := ["glock", "deagle", "revolver"]
@@ -83,6 +85,7 @@ var _jolt := Vector3.ZERO  # roll, lift and push from parts slamming home
 var _jolt_speed := Vector3.ZERO
 var _phase_seen := -1.0
 var _lag := Vector2.ZERO
+var _lag_speed := Vector2.ZERO
 var _drift := Vector2.ZERO  # strafe lean, and lift while falling
 var _eye := Basis.IDENTITY
 var _ready_tilt := 0.0
@@ -348,13 +351,33 @@ func _tick_drift(player: CharacterBody3D, delta: float) -> void:
 	var ahead := (_eye.inverse() * eye) * Vector3.FORWARD
 	_eye = eye
 	var turned := Vector2(atan2(-ahead.x, -ahead.z), asin(clampf(ahead.y, -1.0, 1.0)))
-	if turned.length() < 0.5:  # anything more is a new view, not a turn
-		_lag = (_lag - turned * LAG).limit_length(LAG_MOST)
-	_lag *= exp(-LAG_BACK * delta)
+	if NewFeel.guns:
+		_swing_behind(turned if turned.length() < 0.5 else Vector2.ZERO, delta)
+	else:
+		if turned.length() < 0.5:  # anything more is a new view, not a turn
+			_lag = (_lag - turned * LAG).limit_length(LAG_MOST)
+		_lag *= exp(-LAG_BACK * delta)
 	var along := player.velocity.dot(eye.x)
 	var fall := player.velocity.dot(player.up_direction)
 	var goal := Vector2(clampf(-along * 0.007, -0.045, 0.045), clampf(-fall * 0.0045, -0.022, 0.030))
 	_drift = _drift.lerp(goal, 1.0 - exp(-11.0 * delta))
+
+
+## The gun hangs from the hands: a turn leaves it behind, and it swings after, a heavy one further and slower.
+func _swing_behind(turned: Vector2, delta: float) -> void:
+	var heft: Vector2 = GunFeel.HEFT[WeaponHandling.FEEL_OF.get(_kind, "special")]
+	var rate := TAU * heft.y
+	_lag -= turned * LAG * 0.8 * heft.x * GunFeel.WEIGHT
+	var left := minf(delta, 0.1)
+	while left > 0.0:
+		var part := minf(left, 1.0 / 240.0)
+		_lag_speed -= (_lag * rate + _lag_speed * 2.0 * GunFeel.SWING) * rate * part
+		_lag += _lag_speed * part
+		left -= part
+	var most := LAG_MOST * maxf(1.0, heft.x) * maxf(GunFeel.WEIGHT, 0.2)
+	if _lag.length() > most:
+		_lag = _lag.limit_length(most)
+		_lag_speed *= 0.5
 
 
 func gun_point(point: Vector3) -> Vector3:

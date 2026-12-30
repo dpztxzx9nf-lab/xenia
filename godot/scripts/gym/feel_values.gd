@@ -21,6 +21,7 @@ const FILES := {
 	"weapon_sights.gd": preload("res://scripts/weapon_sights.gd"),
 	"mockup_human.gd": preload("res://scripts/mockup_human.gd"),
 	"stealth_stance.gd": preload("res://scripts/stealth/stealth_stance.gd"),
+	"gun_feel.gd": preload("res://scripts/gun_feel.gd"),
 	"parkour_mantle.gd": preload("res://scripts/parkour_mantle.gd"),
 	"vehicle_physics.gd": preload("res://scripts/vehicles/vehicle_physics.gd"),
 }
@@ -127,6 +128,18 @@ const HINTS := {
 	"FOLLOW_UP": "Higher bobs with every step. Lower smooths it out.",
 	"BLEND_TIME": "Higher flows from move to move. Lower is snappier.",
 	"PER_KICK": "Higher shakes the view more with each shot.",
+	"CLIMB": "Higher pushes the aim up more with each shot.",
+	"PATH": "Higher makes each gun's own path wider. At zero it goes straight up.",
+	"CHANCE": "At zero every burst goes the same way. Higher is less predictable.",
+	"HOLD_BACK": "Lower keeps climbing for longer. Higher settles by itself.",
+	"CONTROL": "At 1 the aim stays where you pulled it. At zero it drops below after a burst.",
+	"START_OVER": "Lower rewards short bursts sooner.",
+	"CLICK_EARLY": "How long before the gun is ready a click still fires.",
+	"WEIGHT": "Higher leaves the gun behind more as you turn, in first person.",
+	"SWING": "Lower swings further past and back. Higher settles sooner.",
+	"recoil": "Higher climbs more with each shot.",
+	"recover": "Higher comes back to the target sooner.",
+	"spread": "Higher scatters shots more from the hip.",
 	"STEER_BITE": "Higher turns in harder at speed. Lower is calmer.",
 	"REAR_GRIP": "Higher keeps the tail planted. Lower slides sooner.",
 	"SLIDE_GRIP": "Lower makes slides longer and wilder.",
@@ -144,6 +157,15 @@ const HINTS := {
 const ALL_GUNS := [
 	["Bringing up the sights", "weapon_sights.gd", "RAISE_PACE", 0.2, 2.0, 0.01, "x"],
 	["Jolt of the view", "view_punch.gd", "PER_KICK", 0.0, 90.0, 1.0, "x"],
+	["How far the aim climbs", "gun_feel.gd", "CLIMB", 0.0, 2.5, 0.02, "x"],
+	["Wander to the sides", "gun_feel.gd", "PATH", 0.0, 2.5, 0.02, "x"],
+	["Chance in the kick", "gun_feel.gd", "CHANCE", 0.0, 1.0, 0.01, "x"],
+	["Comes back while firing", "gun_feel.gd", "HOLD_BACK", 0.0, 1.5, 0.02, "x"],
+	["Your pull counts", "gun_feel.gd", "CONTROL", 0.0, 1.0, 0.02, "x"],
+	["Pause that starts the kick over", "gun_feel.gd", "START_OVER", 0.05, 1.5, 0.01, "s"],
+	["Early clicks count", "gun_feel.gd", "CLICK_EARLY", 0.0, 0.3, 0.01, "s"],
+	["Weight of the gun", "gun_feel.gd", "WEIGHT", 0.0, 2.5, 0.02, "x"],
+	["Swing dies down", "gun_feel.gd", "SWING", 0.3, 1.5, 0.01, "x"],
 ]
 ## For the gun in hand: a text key is in weapons.gd, and a number is a place in RECOIL of weapon_handling.gd.
 const ONE_GUN := [

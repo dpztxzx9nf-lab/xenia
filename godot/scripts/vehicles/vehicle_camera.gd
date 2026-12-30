@@ -25,6 +25,9 @@ const SOAK_MOST := 0.45
 const BOOST_KICK := 0.022  # Radians, upwards.
 const BIKE_LEVEL := 0.68  # Share of a bike's lean that the first-person view takes back out.
 const BIKE_LEAN := 0.13  # Share of a bike's lean that the chase view leans with it.
+const GLIDE := 0.34  # Seconds from where the view was on foot into the seat.
+const GLIDE_FAR := 9.0  # Metres. From further off it is a cut.
+const GLIDE_IN := 0.62  # Of the way: from there the view is inside, and the hands take over from the body.
 const LOOKING_AT_DASH := 0.30  # Radians from the middle of the dashboard.
 
 var buggy: Node3D
@@ -53,6 +56,10 @@ var _climb := 0.0  # The steady part of the way up or down, which is a hill and 
 var _heave := 0.0  # How far the view is behind the vehicle's own bobbing.
 var _dip := 0.0
 var _dip_rate := 0.0
+var _glide := 1.0  # How far along that is.
+var _glide_from := Transform3D.IDENTITY  # Seen from the vehicle.
+var _glide_fov := 75.0
+var _glide_body := false  # The body shows until the view gets there.
 var _ball := SphereShape3D.new()
 var _sweep := PhysicsShapeQueryParameters3D.new()
 var _pedals: Array = [0.0, 0.0, 0.0, false, false]
@@ -91,7 +98,13 @@ func begin(who: Node3D, at: int) -> void:
 		camera.far = before.far
 		camera.environment = before.environment
 		camera.attributes = before.attributes
+	_glide = 1.0
+	if before and before != camera and before.global_position.distance_to(buggy.global_position) < GLIDE_FAR:
+		_glide = 0.0
+		_glide_from = buggy.model.global_transform.orthonormalized().affine_inverse() * before.global_transform.orthonormalized()
+		_glide_fov = before.fov
 	var rig: Variant = who.get("camera_rig")
+	_glide_body = _glide < 1.0 and is_instance_valid(rig) and rig.get("first_person") == false
 	if is_instance_valid(rig):
 		# The walking camera rests, but keeps its own Escape key.
 		rig.set_process(false)
@@ -214,6 +227,8 @@ func _rest_pitch() -> float:
 
 
 func toggle_view() -> void:
+	_glide = 1.0
+	_glide_body = false
 	first_person = not first_person
 	_yaw = 0.0
 	_pitch = _rest_pitch()
@@ -227,7 +242,7 @@ func toggle_view() -> void:
 func _show_body() -> void:
 	var body: Variant = player.get("humanoid")
 	if is_instance_valid(body):
-		body.visible = not first_person
+		body.visible = not first_person or _glide_body
 	if not first_person:
 		buggy.model.let_go()
 
@@ -364,11 +379,24 @@ func finish_frame() -> void:
 	_fov = want if _fov == 0.0 else lerpf(_fov, want, 1.0 - exp(-delta * (8.0 if want > _fov or aiming else 3.0)))
 	camera.fov = _fov - CATCH_FOV * _catch * float(Settings.get_value("shake"))
 	_soak_bumps(minf(delta, 0.05))
-	_hands.visible = first_person and driving
+	if _glide < 1.0:
+		_glide = minf(_glide + delta / GLIDE, 1.0)
+		if _glide_body and _glide >= GLIDE_IN:
+			_glide_body = false
+			_show_body()
+	_hands.visible = first_person and driving and (_glide >= GLIDE_IN)
 	if first_person:
 		_sit()
 	else:
 		_follow(delta)
+	if _glide < 1.0:
+		var w := smoothstep(0.0, 1.0, _glide)
+		var from: Transform3D = buggy.model.global_transform.orthonormalized() * _glide_from
+		camera.global_transform = from.interpolate_with(camera.global_transform, w)
+		camera.fov = lerpf(_glide_fov, camera.fov, w)
+		if first_person:
+			# The cabin is drawn from the eye, so it has to know where that is on the way.
+			buggy.model.hold(buggy.model.global_transform.affine_inverse() * camera.global_transform)
 
 
 ## Works out how much of the bumping to take out. Speeds are used and not places, so the floating

@@ -31,6 +31,8 @@ const MODELS := {
 	"muscle_car": preload("res://scripts/vehicles/muscle_model.gd"),
 	"dirt_bike": preload("res://scripts/vehicles/dirt_bike_model.gd"),
 }
+const SETTLE := 0.34  # Seconds for the hands and feet to find the wheel and the pedals.
+const HOP := 4.0  # Metres. From further off the body is simply there.
 const View := preload("res://scripts/vehicles/vehicle_camera.gd")
 const Hud := preload("res://scripts/vehicles/vehicle_hud.gd")
 const Sound := preload("res://scripts/vehicles/vehicle_audio.gd")
@@ -1660,7 +1662,13 @@ func seat_aimed(player: Node3D) -> int:
 
 
 func _pose_player(player: Node3D, seat: int) -> void:
+	var body_was: Variant = player.get("humanoid")
+	var stood := player.global_transform
+	if is_instance_valid(body_was):
+		stood = body_was.global_transform
 	player.global_transform = _seat_place(seat)
+	_seats[seat]["since"] = 0.0
+	_seats[seat]["stood"] = (player.global_transform.affine_inverse() * stood).orthonormalized() if stood.origin.distance_to(player.global_position) < HOP else Transform3D.IDENTITY
 	player.force_update_transform()
 	var human: Variant = player.get("humanoid")
 	if is_instance_valid(human):
@@ -1672,17 +1680,45 @@ func _pose_player(player: Node3D, seat: int) -> void:
 
 ## After the bodies have been animated: hands on the wheel, then the exact close-up view.
 func _finish_frame() -> void:
+	for seat in _seats.size():
+		if occupant(seat) and float(_seats[seat].get("since", SETTLE)) < SETTLE:
+			_settle_in(seat)
 	var driver := occupant(DRIVER)
 	if driver:
 		var human: Variant = driver.get("humanoid")
 		if is_instance_valid(human) and human.visible and human.has_method("_reach_arm"):
 			var hub := model.global_transform * model.hub.transform
+			var settled := _settled(DRIVER)
 			for limb: Array in model.driver_limbs():
-				human._reach_arm(limb[0], limb[1], limb[2], hub * (limb[3] as Vector3), hub * (limb[4] as Vector3))
+				var hold := hub * (limb[3] as Vector3)
+				var elbow := hub * (limb[4] as Vector3)
+				if settled < 1.0:
+					# Still getting there from how they stood.
+					hold = (human._bone_pos(limb[2]) as Vector3).lerp(hold, settled)
+					elbow = (human._bone_pos(limb[1]) as Vector3).lerp(elbow, settled)
+				human._reach_arm(limb[0], limb[1], limb[2], hold, elbow)
 			if body.two_wheeled:
 				_rider.look(human, up_way())
 	if view and local_seat() >= 0:
 		view.finish_frame()
+
+
+## The body goes from where it stood to the seat, over the sill, and not from one to the other at once.
+func _settle_in(seat: int) -> void:
+	var record: Dictionary = _seats[seat]
+	record["since"] = minf(float(record["since"]) + get_process_delta_time(), SETTLE)
+	var human: Variant = occupant(seat).get("humanoid")
+	if is_instance_valid(human):
+		var stood: Transform3D = record["stood"]
+		var part := float(record["since"]) / SETTLE
+		# The feet come up first, then the body goes across.
+		var there := stood.interpolate_with(Transform3D.IDENTITY, smoothstep(0.12, 1.0, part))
+		there.origin.y += 0.24 * sin(sqrt(part) * PI) * minf(stood.origin.length(), 1.0)
+		human.transform = there
+
+
+func _settled(seat: int) -> float:
+	return smoothstep(0.0, 1.0, float(_seats[seat].get("since", SETTLE)) / SETTLE)
 
 
 func _open_view(player: Node3D, seat: int) -> void:

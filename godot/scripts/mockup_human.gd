@@ -1152,6 +1152,8 @@ func _clip_hold(clip: String, fallback: float) -> float:
 
 
 func force_clip(clip: String, at: float) -> void:
+	if _dst and _posed and not _shown_rot.is_empty():
+		_fade_from_here(float(POSTURE_TIME[""]))  # How it was drawn, before the new clip is put on.
 	_play_clip(clip, clip.ends_with("_Loop"))
 	var player := _anim2 if _use_ual2 else _anim
 	if player:
@@ -1929,6 +1931,11 @@ func _watch_posture() -> void:
 func _fade_from_here(time: float, upper := false) -> void:
 	if _fade < 1.0:
 		upper = upper and _fade_upper
+	if _fade_new:
+		# A second change before the next frame. What was last drawn is already held.
+		_fade_time = maxf(_fade_time, time)
+		_fade_upper = upper
+		return
 	_fade_time = time
 	_fade_upper = upper
 	_fade = 0.0

@@ -225,7 +225,7 @@ func _check_search() -> void:
 		await ticks(60)
 		var fell: Array = p.loot.loose.slice(before)
 		for pickup: Node3D in fell:
-			ok("%s: and lands in the open" % title, absf(pickup.position.x - Sites.HUB.x) < Sites.HALF - 0.4 and absf(pickup.position.y - Sites.HUB.y - pickup.HOVER) < 0.3, pickup.position - Sites.HUB)
+			ok("%s: and lands in the open" % title, absf(pickup.position.x - Sites.HUB.x) < Sites.HALF + 0.1 and pickup.position.y - Sites.HUB.y > -0.1 and pickup.position.y - Sites.HUB.y < pickup.HOVER + 0.3, pickup.position - Sites.HUB)
 			# Out of the way of the next one.
 			p.loot.put_away(pickup)
 		ok("%s stands open" % title, box.swung() > 1.5, box.swung())

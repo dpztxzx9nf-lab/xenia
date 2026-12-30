@@ -75,7 +75,8 @@ func tick(delta: float) -> void:
 	if holdouts.tick(delta, spots):
 		_tell_all({"op": "ow_hold", "rows": holdouts.pack()})
 	if drops.tick(delta, spots):
-		_tell_all({"op": "ow_air", "rows": drops.pack()})
+		_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
+	drops.loot.flush(func(words: Dictionary) -> void: _tell_all({"op": "ow_air"}.merged(words)))
 	if attacks.tick(delta, spots):
 		_tell_all({"op": "ow_base", "do": "attacks", "rows": attacks.pack()})
 	if matches.tick(delta):
@@ -390,10 +391,17 @@ func _handle_holdout(rec: Dictionary, data: Dictionary) -> void:
 func _handle_drops(rec: Dictionary, data: Dictionary) -> void:
 	match data.get("do"):
 		"hello":
-			_tell(rec, {"op": "ow_air", "rows": drops.pack()})
+			_tell(rec, {"op": "ow_air", "lays": true, "rows": drops.pack()})
+			for words: Dictionary in drops.loot.whole():
+				_tell(rec, {"op": "ow_air"}.merged(words))
+		"take":
+			if ClanPass.number(data.get("id")) and not rec["downed"]:
+				var id := int(data["id"])
+				if not drops.loot.take(id, int(rec["id"]), _spot(rec), SLACK) and not drops.loot.things.has(id):
+					_tell(rec, {"op": "ow_air", "do": "gone", "ids": [id], "by": 0})
 		"open":
 			if not rec["downed"] and ClanPass.number(data.get("kind")) and ClanPass.number(data.get("part")) and drops.open(int(data["kind"]), int(data["part"]), _spot(rec), SLACK):
-				_tell_all({"op": "ow_air", "rows": drops.pack()})
+				_tell_all({"op": "ow_air", "lays": true, "rows": drops.pack()})
 
 
 func _other(rec: Dictionary, data: Dictionary) -> Dictionary:

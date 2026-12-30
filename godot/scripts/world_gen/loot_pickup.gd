@@ -1,6 +1,7 @@
 extends Node3D
-## Something out of a loot crate: a weapon, ammo, an armor plate or a medkit. It jumps out in
-## an arc, then hovers and turns over a ring of light until someone takes it.
+## Something that came out of whatever was opened: a weapon, ammo, armor, a medkit, money, food and
+## so on. It jumps out in an arc. A weapon then hovers and turns in the light of its rarity, and
+## everything else drops to the ground and lies there until someone takes it.
 
 const Kit := preload("res://scripts/map_kit.gd")
 const Drops := preload("res://scripts/zrounds_drops.gd")
@@ -9,7 +10,10 @@ const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Beam := preload("res://scripts/world_gen/loot_beam.gd")
 const Glow := preload("res://scripts/world_gen/rarity_glow.gd")
 
-enum Kind { WEAPON, AMMO, ARMOR, MEDKIT }
+const Small := preload("res://scripts/world_gen/loot_small_meshes.gd")
+
+enum Kind { WEAPON, AMMO, ARMOR, MEDKIT, CASH, SCRAP, BANDAGE, FOOD, SKIN }
+const NAMES: Array[String] = ["", "Ammo", "Armor Plate", "Medkit", "Cash", "Scrap", "Field Bandage", "Food", "Weapon Skin"]
 
 const POP_TIME := 0.62
 ## Nobody can take it until it has been seen.
@@ -19,9 +23,15 @@ const HOVER := 0.98
 ## chest and a first aid case that fits a hand.
 const LIFE := {Kind.ARMOR: Vector3(0.54, 0.54, 0.36), Kind.MEDKIT: Vector3(0.62, 0.62, 0.62)}
 const RING := 0.9
+const POOL := 0.75
+## How high the middle of each lies when it is on the ground, and how it is turned there.
+const LIES := {Kind.AMMO: 0.107, Kind.ARMOR: 0.045, Kind.MEDKIT: 0.118}
+const FLAT := {Kind.ARMOR: -PI * 0.5}
+const BOUNCE := 0.13  # Metres that it comes up again,
+const BOUNCE_TIME := 0.26  # and seconds that it takes.
 const CLEAR := 0.32  # From the middle of it to the foot of its light.
 const SHOWN_AT := 1.3  # When it has turned to face whoever opened the crate.
-const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557")]
+const TINTS: Array[Color] = [Color("5FD36B"), Color("FFB72E"), Color("35B6FF"), Color("FF4557"), Color("3DDC97"), Color("D4A054"), Color("F2EFE6"), Color("E0A860"), Color("E86BFF")]
 ## How rare a weapon is shows in its light: common green, rare violet, heavy orange.
 const TIERS: Array[Color] = [Color("5FD36B"), Color("A96BFF"), Color("FF7A2E")]
 const RARE: Array[String] = ["m4", "ak", "scar", "rattler", "mac1014", "deagle", "svch", "crossbow"]
@@ -41,6 +51,16 @@ var rarity := Rarity.Tier.COMMON
 var age := 0.0
 ## Told once already that there is no use for it.
 var refused := false
+## How much of it there is: dollars, scrap, points of armor, rounds. 0 is the usual amount.
+var count := 0
+var which := ""  # Of food.
+var why := "Loot"  # What the wallet writes down for money.
+var passing := false  # Out of something that was opened. It is tidied away after a while.
+## In a shared world a thing goes to one player only, so whoever wants it has to ask first. This asks.
+var ask: Callable
+## Where the player stood when it came down within their reach. It is not theirs until they move.
+var waits_for := Vector3.INF
+var met := false
 
 var _model: Node3D
 var _ring: MeshInstance3D
@@ -54,6 +74,7 @@ var _leaving := false
 static var _meshes: Dictionary[int, Mesh] = {}
 static var _paints: Dictionary[int, StandardMaterial3D] = {}
 static var _rings: Dictionary[Color, StandardMaterial3D] = {}
+static var _pools: Dictionary[Color, StandardMaterial3D] = {}
 
 
 ## Out of the crate at `from`, to hover at `to`. The ring lies `drop` metres under that.
@@ -75,12 +96,27 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 		add_child(_light)
 	else:
 		var shown := MeshInstance3D.new()
-		shown.mesh = mesh_of(kind)
+		shown.mesh = mesh_of(kind) if kind < Kind.CASH else Small.mesh_of(Kind.keys()[kind].to_lower(), which, count)
 		shown.material_override = paint_of(kind)
 		shown.scale = LIFE.get(kind, Vector3.ONE)
+		shown.rotation.x = FLAT.get(kind, 0.0)
 		_model = Node3D.new()
 		_model.add_child(shown)
+		_to += Vector3.UP * (float(LIES.get(kind, 0.0)) - drop)
+		drop = LIES.get(kind, 0.0)
 	add_child(_model)
+	if kind >= Kind.CASH:
+		_ring = MeshInstance3D.new()
+		var pool := PlaneMesh.new()
+		pool.size = Vector2.ONE * POOL
+		_ring.mesh = pool
+		_ring.material_override = _pool_of(tint())
+		_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ring.visibility_range_end = Beam.CULL
+		_ring.position.y = 0.03
+		add_child(_ring)
+		_pose()
+		return
 	_ring = MeshInstance3D.new()
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2.ONE * RING
@@ -99,7 +135,7 @@ func setup(what: Kind, gun: String, from: Vector3, to: Vector3, drop: float, fac
 
 
 func tint() -> Color:
-	return Rarity.color_of(rarity)
+	return TINTS[kind] if kind >= Kind.CASH else Rarity.color_of(rarity)
 
 
 func rarity_name() -> String:
@@ -109,7 +145,16 @@ func rarity_name() -> String:
 func pickup_card() -> String:
 	if kind == Kind.WEAPON:
 		return "Pick Up %s [%s]" % [Weapons.spec(weapon).get("label", weapon), rarity_name()]
-	return "Pick Up %s [%s]" % [["", "Ammo", "Armor Plate", "Medkit"][kind], rarity_name()]
+	return "Pick Up " + label()
+
+
+func label() -> String:
+	match kind:
+		Kind.CASH: return "$%d" % count
+		Kind.SCRAP: return "%d Scrap" % count
+		Kind.FOOD: return Small.Food.label(which) + ("  ×%d" % count if count > 1 else "")
+		Kind.BANDAGE: return NAMES[kind] + ("  ×%d" % count if count > 1 else "")
+	return NAMES[kind]
 
 
 static func _tier_for(what: Kind, gun: String, tier: int) -> int:
@@ -117,7 +162,7 @@ static func _tier_for(what: Kind, gun: String, tier: int) -> int:
 		return Rarity.clamp_tier(tier)
 	if what == Kind.WEAPON:
 		return Rarity.Tier.RARE if gun in HEAVY else (Rarity.Tier.UNCOMMON if gun in RARE else Rarity.Tier.COMMON)
-	if what == Kind.AMMO:
+	if what == Kind.AMMO or what >= Kind.CASH:
 		return Rarity.Tier.COMMON
 	return Rarity.Tier.UNCOMMON
 
@@ -157,8 +202,17 @@ func _pose() -> void:
 	if _light:
 		_light.position.y = _model.position.y
 	_model.rotation.y = _facing + (age - SHOWN_AT) * 1.1 - (1.0 - part) * 5.0
+	if kind != Kind.WEAPON:
+		_lie(part)
 	_model.scale = Vector3.ONE * lerpf(0.3, 1.0, minf(part * 1.6, 1.0))
 	_ring.scale = Vector3.ONE * maxf(settled * (1.0 + 0.05 * sin(age * 3.1)), 0.01)
+
+
+## It tumbles through the air, comes up once more from the ground and then keeps still.
+func _lie(part: float) -> void:
+	var up := clampf((age - POP_TIME) / BOUNCE_TIME, 0.0, 1.0)
+	_model.position.y = sin(up * PI) * BOUNCE
+	_model.rotation = Vector3((1.0 - part) * 4.6, _facing - (1.0 - up) * 0.7 - (1.0 - part) * 3.0, sin(up * PI) * 0.35)
 
 
 # Models, all of them life size and centred
@@ -200,6 +254,12 @@ static func paint_of(what: Kind) -> StandardMaterial3D:
 		paint.emission_energy_multiplier = 0.14
 		_paints[what] = paint
 	return _paints[what]
+
+
+static func _pool_of(colour: Color) -> StandardMaterial3D:
+	if not _pools.has(colour):
+		_pools[colour] = Beam._coat(Beam.soft_disc(), Color(colour, 0.5))
+	return _pools[colour]
 
 
 ## A soft disc with one bright band.
@@ -260,3 +320,5 @@ static func clear() -> void:
 	_meshes.clear()
 	_paints.clear()
 	_rings.clear()
+	_pools.clear()
+	Small.clear()

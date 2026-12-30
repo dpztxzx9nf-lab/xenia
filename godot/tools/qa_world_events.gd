@@ -2,6 +2,7 @@ extends Node
 ## Field supply drops and POI hotspots: rules, a solo PLAY claim, and a local dedicated server.
 ## godot --headless --path godot res://tools/qa_world_events.tscn -- --no-signin --insecure --port=7794
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Look := preload("res://tools/qa_look.gd")
 const Events := preload("res://scripts/world_gen/world_events.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -82,10 +83,13 @@ func _solo() -> void:
 	ok("looking at the crate from beside it offers it", "Supply" in Look.said(p) or "SUPPLY" in Look.said(p).to_upper(), Look.said(p))
 	p._handle_claim(Net.local_id, p.zone.to_local(p.player.global_position), true)
 	await ticks(3)
-	ok("claiming fills health, shield and ammo", p.player.health >= p.player.max_health - 0.1 and p.player.world_shield >= Events.SHIELD - 0.1, [p.player.health, p.player.world_shield])
+	ok("claiming throws out two guns, ammunition, medkits and a plate", Ground.all(p, "gun").size() == 2 and ["ammo", "medkit", "armor"].all(func(what: String) -> bool: return not Ground.all(p, what).is_empty()))
+	ok("and fills nothing by itself", p.player.health < p.player.max_health and p.player.world_shield == 0.0, [p.player.health, p.player.world_shield])
 	ok("the crate is marked claimed", p._events.drop_phase == Events.DropPhase.CLAIMED)
+	p.player.world_shield = Events.SHIELD
+	var health: float = p.player.health
 	p.player.take_damage(20.0)
-	ok("the shield soaks a hit before health", is_equal_approx(p.player.health, p.player.max_health) and p.player.world_shield < Events.SHIELD, [p.player.health, p.player.world_shield])
+	ok("the shield soaks a hit before health", is_equal_approx(p.player.health, health) and p.player.world_shield < Events.SHIELD, [p.player.health, p.player.world_shield])
 	remove_child(p)
 	p.queue_free()
 	await ticks(3)
@@ -123,7 +127,7 @@ func _dedicated() -> void:
 	rec["health"] = 35.0
 	_guest_link.send({"op": "ow_claim", "id": _server._events.drop_id}, true)
 	await ticks(12)
-	ok("the server grants the claim", _server._events.drop_phase == Events.DropPhase.CLAIMED and float(rec["health"]) >= 99.0 and float(rec.get("shield", 0.0)) >= Events.SHIELD - 0.1, [rec["health"], rec.get("shield")])
+	ok("the server grants the claim", _server._events.drop_phase == Events.DropPhase.CLAIMED and _server.shared.drops.loot.things.size() >= 7 and float(rec["health"]) < 99.0, [rec["health"], _server.shared.drops.loot.things.size()])
 	ok("hotspots are in the snapshot", Events.unpack_hot(_heard.get("hot", [])).size() == 2, _heard.get("hot"))
 	_guest_link.close()
 

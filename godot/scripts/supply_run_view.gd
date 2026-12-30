@@ -16,6 +16,8 @@ const CRATE := Color("FF6A1E")
 const HOME := UiKit.GOOD
 const DOWN := UiKit.BAD
 const TALL := 140.0
+const EMPTY_STAYS := 60.0  # Seconds that the case lies in the camp once it is open.
+const EMPTY_SEEN := 150.0
 const CHUTE_STEPS := 6  # Of the parachute, in each frame.
 const PIN_REACH := 40.0  # Metres from the middle of the corner map to its edge, roughly.
 const EDGE := Vector2(80, 120)
@@ -328,10 +330,25 @@ func follow(next: Dictionary) -> bool:
 				else:
 					announce("CRATE DROPPED", "Anyone can pick it up", DOWN, "put_down")
 			Run.Phase.REST:
-				announce("SUPPLIES DELIVERED", "Everyone who helped is paid, patched up and reloaded" if not rewarded else "", HOME, "extract")
+				_leave_case(next["at"])
+				announce("SUPPLIES DELIVERED", "The crate is open at the camp" if not rewarded else "", HOME, "extract")
 	_seen = next["number"]
 	_seen_phase = phase
 	return rewarded
+
+
+## The case lies where it was brought, on its side, with what was in it round about.
+func _leave_case(at: Vector3) -> void:
+	if player == null or zone == null or player.global_position.distance_to(zone.to_global(at)) > EMPTY_SEEN:
+		return
+	var from: Vector3 = zone.to_global(at) + Vector3.UP * 0.8
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from - Vector3.UP * 6.0, 1))
+	var empty := Node3D.new()
+	empty.set_script(Drop)
+	add_child(empty)
+	empty.build_case()
+	empty.global_transform = Transform3D(Basis(Vector3.UP, at.x) * Basis(Vector3.RIGHT, PI * 0.5), (hit["position"] if hit else zone.to_global(at)) + Vector3.UP * 0.12)
+	empty.create_tween().tween_callback(empty.queue_free).set_delay(EMPTY_STAYS)
 
 
 ## What it pays, in words.

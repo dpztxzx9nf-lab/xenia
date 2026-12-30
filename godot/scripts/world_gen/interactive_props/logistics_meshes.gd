@@ -14,6 +14,7 @@ const TEAL := Color("1E6F78")
 const TEAL_DARK := Color("154E56")
 const YELLOW := Color("E2A91F")
 const RUST := Color("A9502C")
+const WOOD := Color("A87B48")
 const RUST_DARK := Color("6E3420")
 
 const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5)}
@@ -37,6 +38,12 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_can(kit)
 		elif item == "salvage":
 			_draw_salvage(kit)
+		elif item in ["barricade", "roadblock"]:
+			_draw_planks(kit, item == "roadblock")
+		elif item in ["steel", "ingot"]:
+			_draw_bars(kit, YELLOW if item == "ingot" else STEEL)
+		elif item == "marine_part":
+			_draw_propeller(kit)
 		else:
 			_draw_kit(kit)
 		var holder := Node3D.new()
@@ -79,6 +86,37 @@ static func _draw_can(kit: Kit) -> void:
 	kit.tube(neck + lean * 0.075, neck + lean * 0.118, 0.041, INK, 14)
 	kit.box(neck + lean * 0.126, Vector3(0.075, 0.012, 0.022), STEEL, Basis(Vector3.BACK, -0.4), 0.0)
 	kit.tube(neck + lean * 0.05 + Vector3(-0.045, 0, -0.03), neck + lean * 0.05 + Vector3(-0.045, 0, 0.03), 0.008, STEEL, 6)
+
+
+## Boards for a barricade, or rails for a roadblock, tied up in a bundle.
+static func _draw_planks(kit: Kit, metal: bool) -> void:
+	for i in 6:
+		var tint := (STEEL if metal else WOOD).darkened(0.09 * (i % 3))
+		var at := Vector3(0.012 * sin(i * 2.1), 0.028 + 0.05 * (i / 2), -0.075 + 0.15 * (i % 2))
+		kit.box(at, Vector3(0.92, 0.044, 0.138), tint, Basis(Vector3.UP, 0.02 * sin(i * 1.7)), 0.004)
+	for x: float in [-0.27, 0.27]:
+		kit.box(Vector3(x, 0.079, 0), Vector3(0.036, 0.164, 0.305), INK, Basis.IDENTITY, 0.0)
+	for x: float in [-0.4, 0.4]:
+		for z: float in [-0.075, 0.075]:
+			kit.tube(Vector3(x, 0.15, z), Vector3(x, 0.156, z), 0.01, INK, 6)
+
+
+## Three cast bars, two below and one across them.
+static func _draw_bars(kit: Kit, tint: Color) -> void:
+	for row: Array in [[Vector3(0, 0.032, -0.055), 0.0], [Vector3(0, 0.032, 0.055), 0.03], [Vector3(0, 0.092, 0), 0.35]]:
+		var turn := Basis(Vector3.UP, row[1])
+		kit.box(row[0], Vector3(0.3, 0.058, 0.092), tint, turn, 0.014)
+		kit.box((row[0] as Vector3) + Vector3.UP * 0.03, Vector3(0.12, 0.004, 0.04), tint.darkened(0.25), turn, 0.0)
+
+
+## A ship's propeller of bronze lying on its hub.
+static func _draw_propeller(kit: Kit) -> void:
+	const BRONZE := Color("B98A3E")
+	kit.tube(Vector3.ZERO, Vector3(0, 0.13, 0), 0.055, BRONZE, 16, 0.036)
+	kit.tube(Vector3(0, 0.13, 0), Vector3(0, 0.15, 0), 0.026, STEEL, 6)
+	for i in 3:
+		var turn := Basis(Vector3.UP, i * TAU / 3.0)
+		kit.pillow(turn * Vector3(0.135, 0.065, 0.02), Vector3(0.19, 0.022, 0.15), BRONZE.lightened(0.06 * i), turn * Basis(Vector3.RIGHT, 0.5))
 
 
 ## A steel toolbox with a wrench strapped across the lid.

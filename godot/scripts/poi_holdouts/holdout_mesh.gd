@@ -56,7 +56,8 @@ static func crate() -> Node3D:
 	shape.position.y = 0.39
 	root.add_child(shape)
 	Kit.box(root, Vector3(0, 0.36, 0), Vector3(1.18, 0.72, 0.78), TIMBER)
-	Kit.box(root, Vector3(0, 0.74, 0), Vector3(1.22, 0.08, 0.82), TIMBER_DARK)
+	var lid := Kit.box(root, Vector3(0, 0.74, 0), Vector3(1.22, 0.08, 0.82), TIMBER_DARK)
+	lid.name = "Lid"
 	Kit.box(root, Vector3(0, 0.4, 0.4), Vector3(0.28, 0.18, 0.04), OLIVE)
 	var mark := Kit.box(root, Vector3(0, 0.4, 0.43), Vector3(0.16, 0.16, 0.02), GREEN, true)
 	mark.name = "Seal"
@@ -65,6 +66,18 @@ static func crate() -> Node3D:
 	root.set_meta(&"surface", "wood")
 	root.add_to_group("loot")
 	return root
+
+
+## The lid is off and leans on the back, and one looks down into the dark.
+static func open_crate(root: Node3D) -> void:
+	for part: String in ["Seal", "Title"]:
+		if root.has_node(part):
+			root.get_node(part).queue_free()
+	Kit.box(root, Vector3(0, 0.722, 0), Vector3(1.06, 0.006, 0.66), Color("14110D"))
+	root.remove_from_group("loot")
+	var swing := root.create_tween().set_parallel()
+	swing.tween_property(root.get_node(^"Lid"), ^"position", Vector3(0, 0.46, -0.56), 0.35).set_trans(Tween.TRANS_QUAD)
+	swing.tween_property(root.get_node(^"Lid"), ^"rotation:x", 1.2, 0.35).set_trans(Tween.TRANS_QUAD)
 
 
 static func set_running(root: Node3D, on: bool) -> void:

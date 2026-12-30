@@ -136,17 +136,30 @@ static func vault() -> Node3D:
 	return root
 
 
+const LID_AT := Vector3(0, 0.6, 0)
+
+
 ## Physical high-tier reward cache.
 static func cache() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Cache"
 	box(root, Vector3(0, 0.28, 0), Vector3(1.15, 0.56, 0.78), WOOD)
-	box(root, Vector3(0, 0.58, 0), Vector3(1.22, 0.08, 0.84), WOOD_DARK)
+	box(root, Vector3(0, 0.562, 0), Vector3(1.03, 0.006, 0.66), Color("14110D"))
+	box(root, LID_AT, Vector3(1.22, 0.08, 0.84), WOOD_DARK).name = "Lid"
 	box(root, Vector3(0, 0.42, 0.4), Vector3(0.22, 0.16, 0.04), CASH, true, CRATE_GLOW).name = "Lamp"
 	solid(root, Vector3(0, 0.3, 0), Vector3(1.15, 0.6, 0.78))
 	tag(root, Vector3(0, 1.05, 0), "CACHE", CASH).name = "Tag"
 	root.visible = false
 	return root
+
+
+## Shut, or with its lid leaning on the back of it.
+static func open_cache(root: Node3D, open: bool) -> void:
+	var lid := root.get_node(^"Lid") as Node3D
+	lid.position = Vector3(0, 0.4, -0.58) if open else LID_AT
+	lid.rotation.x = 1.25 if open else 0.0
+	(root.get_node(^"Lamp") as Node3D).visible = not open
+	(root.get_node(^"Tag") as Node3D).visible = not open
 
 
 static func set_breach(root: Node3D, look: String) -> void:

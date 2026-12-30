@@ -634,6 +634,20 @@ func resupply_world_ammo() -> void:
 ## More magazines, two unless told otherwise, for the gun in hand, up to twice what it starts with. With a blade or
 ## nothing in hand they are for the emptiest gun carried. Says which gun, and how many.
 func add_ammo(mags := 2) -> Dictionary:
+	var kind := ammo_gun()
+	return add_rounds(kind, int(Weapons.spec(kind)["mag"]) * mags)
+
+
+func add_rounds(kind: String, rounds: int) -> Dictionary:
+	_ensure_ammo(kind)
+	var bag: Dictionary = _ammo[kind]
+	var had := int(bag["reserve"])
+	bag["reserve"] = maxi(had, mini(had + rounds, int(Weapons.spec(kind)["reserve"]) * 2))
+	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
+
+
+## The one that is given rounds just now.
+func ammo_gun() -> String:
 	var kind := weapon
 	if kind == "" or Weapons.is_melee(kind):
 		kind = "m4"
@@ -643,12 +657,12 @@ func add_ammo(mags := 2) -> Dictionary:
 			if not Weapons.is_melee(carried) and share < least:
 				least = share
 				kind = carried
-	_ensure_ammo(kind)
-	var gun: Dictionary = Weapons.spec(kind)
-	var bag: Dictionary = _ammo[kind]
-	var had := int(bag["reserve"])
-	bag["reserve"] = maxi(had, mini(had + int(gun["mag"]) * mags, int(gun["reserve"]) * 2))
-	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
+	return kind
+
+
+func wants_ammo() -> bool:
+	var kind := ammo_gun()
+	return not _ammo.has(kind) or int(_ammo[kind]["reserve"]) < int(Weapons.spec(kind)["reserve"]) * 2
 
 
 ## A weapon off the ground, loaded, with at least the spare rounds it starts with. Of two of the
@@ -2030,22 +2044,20 @@ func _crawl(delta: float) -> void:
 func _tick_traversal(delta: float) -> void:
 	var held := traversal
 	var facing: Vector3 = held.carry(delta)
-	# In a pod they stand on its floor, however that leans, and walk about on it.
-	var up: Vector3 = held.floor_up() if held.has_method("floor_up") else _movement_up()
-	var gait: Vector3 = held.gait() if held.has_method("gait") else Vector3.ZERO
+	var up := _movement_up()
 	up_direction = up
 	Boot.face_direction(self, up, facing)
 	var camera := get_viewport().get_camera_3d()
 	net_pitch = asin(clampf((-camera.global_basis.z).dot(up), -1.0, 1.0)) if camera else 0.0
-	net_speed = gait.length()
+	net_speed = 0.0
 	net_sprinting = false
 	net_tactical = false
 	net_crouching = false
 	net_raising = false
 	humanoid.set_sprint_style(false, false)
-	humanoid.set_player_stance(false, gait, false)
+	humanoid.set_player_stance(false, Vector3.ZERO, false)
 	humanoid.set_weapon_pose(-1.0, net_pitch)
-	humanoid.animate(delta, net_speed, false, held.footed(), false, false)
+	humanoid.animate(delta, 0.0, false, held.footed(), false, false)
 	if camera_rig:
 		camera_rig.set_framing(false, false, false)
 

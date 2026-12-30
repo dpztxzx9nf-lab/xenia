@@ -20,6 +20,7 @@ const Plans := preload("res://scripts/world_gen/poi_interiors/room_plans.gd")
 const Loot := preload("res://scripts/world_gen/poi_interiors/interior_loot.gd")
 const Switch := preload("res://scripts/world_gen/poi_interiors/light_switch.gd")
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const LootCrates := preload("res://scripts/world_gen/world_loot_crates.gd")
 
@@ -445,17 +446,22 @@ func search(box: Room.Box) -> bool:
 	if not box.search():
 		return false
 	_play(box.cue(), box.global_position + Vector3.UP * 0.6)
-	Loot.give(Loot.roll(box.style, dice), get_parent(), _player, _drop_gun.bind(box))
-	return true
-
-
-## On the floor in front, to be picked up or left like any other.
-func _drop_gun(box: Room.Box) -> void:
-	if loot == null:
-		return
+	var world := get_parent()
+	var purse: Variant = world.get("trading")
 	var atmosphere: Variant = _zone.get("atmosphere") if _zone else null
-	var gun := Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position))
-	loot.drop_weapon(to_local(box.global_transform * Vector3(0, 0, box.size_of().z * 0.5 + 0.7)), gun[0], gun[1])
+	var found := Loot.roll(box.style, dice)
+	for row in found:
+		if row[0] == "gun":
+			row.assign(["gun", 1] + Loot.pick_gun(_player, dice, atmosphere != null and atmosphere.is_night(), to_local(box.global_position)))
+		elif row[0] == "cash" and purse:
+			row[1] = purse.worth_here(row[1])
+	if purse:
+		found.append_array(purse.loose_change())
+	Spill.burst(world, box.get_parent_node_3d().to_global(box.mouth()), found, "Searched")
+	var skills: Variant = world.get("skill_trees")
+	if skills:
+		skills.award("loot")
+	return true
 
 
 func _on_pane_shattered(pane: StaticBody3D, at: Vector3, way: Vector3) -> void:

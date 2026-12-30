@@ -7,9 +7,6 @@ extends Node3D
 ## that transit_route.gd gives, and everybody sees who is inside and sees it leave and come in. How
 ## far it is follows from how long ago it left, so it is in the same place in every game.
 ##
-## On the way the riders are on their own feet. They walk about in the pod and sit down on its benches,
-## see transit_cabin.gd, and their view stays with the pod as it would with a room.
-##
 ## Who boards what, and when the doors close, is transit_desk.gd's to say: on the dedicated server,
 ## or in the game that runs the zombies. The others follow what it tells them. Player bases are never
 ## on the network. This node lies over the zone, and transit_sites.gd says where everything is.
@@ -20,7 +17,6 @@ const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
 const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
 const Build := preload("res://scripts/tunnel_transit/transit_build.gd")
 const Pod := preload("res://scripts/tunnel_transit/transit_pod.gd")
-const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 const Ride := preload("res://scripts/tunnel_transit/transit_ride.gd")
 const Hud := preload("res://scripts/world_gen/loot_hud.gd")
 const Sounds := preload("res://scripts/tunnel_transit/transit_sounds.gd")
@@ -31,18 +27,8 @@ const DOORS := AABB(Vector3(-Sites.POD_HALF, 0.0, Sites.SCREEN - 0.15), Vector3(
 
 const RED := Color("F2776B")
 const ANSWER := 2.5  # Seconds for the desk to give somebody a place.
-const WALK := 3.6  # Metres a second through the doors,
-const STEP_LEAST := 0.35
-const STEP_IN := 0.85  # and at the most so many seconds, before they shut.
-const STEP_OUT := 0.7
-const OUT_AT_ONCE := 0.4  # Before the pod is out of its bay.
-const INSIDE := 1.95  # From the middle of the pod, where they have their own feet again.
-const THROUGH := 0.2  # Seconds of walking against the open doors that take somebody out again.
-const TURN_ROUND := 0.8  # Seconds in which the view comes round for somebody who sits down.
-const TOLD := 2.5  # So long somebody who sits is told how to get up.
-const BRACE := 0.075  # Radians that a body leans against the pull, at the most,
-const GIVE := 0.03  # and metres that the view gives way to it.
-const STRIDE := 1.5  # Metres from one step to the next.
+const STEP_IN := 0.55
+const STEP_OUT := 0.4  # Before the pod is out of its bay.
 const THINK := 1.2  # From then on the key lets somebody out again who waits for the others.
 const TOO_LONG := 6.0  # So long the doors stay shut at the other end, however slow the ground is.
 const NEAR := 26.0  # From here on the inside of a station is there to be seen.
@@ -87,23 +73,13 @@ var _from_hub := true
 var _seat := 0
 var _age := 0.0  # Of this leg.
 var _boarded_at := Vector3.ZERO
-var _step_time := STEP_IN
-var _cabin: Cabin  # Their own feet, from when they are inside.
-var _frame := Transform3D.IDENTITY  # The pod in the scene, as of the last step.
-var _gait := Vector3.ZERO  # How they walk, in the scene but without what the pod does.
-var _facing := Vector3.FORWARD  # Where the body faces.
-var _turn_left := 0.0  # That the view still has to come round, for somebody who sits down,
-var _turn_for := 0.0  # in so many seconds.
-var _pushed := 0.0  # Seconds that they have walked against the open doors.
-var _walked := 0.0
-var _pull := 0.0
+var _turn_left := 0.0
+var _facing := Vector3.ZERO  # The way that the pod points, as of the last step.
 var _ridden: Pod  # What they went in. After the ride it belongs to the bay at the other end.
 var _rig: Ride
 var _got_off := 0  # When they told the desk so, until it says the same. In ms.
 var _just_in := false  # They stand in the pod that brought them, and have not stepped out yet.
 var _voices: Array[AudioStreamPlayer] = []
-var _rush: AudioStreamPlayer  # The air along the pod, and what drives it.
-var _drive: AudioStreamPlayer
 
 
 static func boot(world: Node, zone: Node3D, player: CharacterBody3D) -> Node3D:
@@ -155,21 +131,10 @@ func _ready() -> void:
 			voice.bus = WorldSfx.effects_bus()
 			add_child(voice)
 			_voices.append(voice)
-		_rush = _make_loop("rush")
-		_drive = _make_loop("drive")
 	Settings.changed.connect(_apply_settings)
 	if _host.field_hud:
 		for row in map_rows():
 			_host.field_hud.stations.append(row["at"])
-
-
-func _make_loop(cue: String) -> AudioStreamPlayer:
-	var voice := AudioStreamPlayer.new()
-	voice.bus = WorldSfx.effects_bus()
-	voice.stream = Sounds.loop(cue)
-	voice.volume_db = -60.0
-	add_child(voice)
-	return voice
 
 
 func _exit_tree() -> void:
@@ -177,8 +142,6 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_group_task_completion(_survey)
 		_survey = -1
 	if not _serves:
-		if is_instance_valid(_zone) and is_instance_valid(_zone.terrain):
-			_zone.terrain.visible = true
 		Build.clear()
 		Pod.clear()
 
@@ -270,8 +233,6 @@ func _process(_delta: float) -> void:
 				or leg == Leg.RIDING and i == _stop and _metres_from(false) < BEHIND
 	for pod: Node3D in _pods.get_children():
 		pod.visible = pod.position.distance_to(spot) < SEEN
-	# The land hangs down deep at the seams between its tiles, right across the tunnels.
-	_zone.terrain.visible = leg != Leg.RIDING or minf(_metres_from(true), _metres_from(false)) < Sites.TUNNEL
 	_seat_friends()
 	if _host.field_hud:
 		_host.field_hud.riding_to = "Pod to %s" % Sites.goal_of(_stop, _from_hub) if under_way() else ""
@@ -305,22 +266,8 @@ func tick(free: bool, key: String, pressed: bool) -> void:
 			if other:
 				other.hud.offer("", "")
 		# `free` is never true for a rider, so what else has the keys is asked here.
-		var keys_ours := _keys_ours()
-		var waits: bool = leg == Leg.BOARDING and _age > THINK and runs.get(_stop, {}).get("phase") == Desk.Phase.BOARDING
-		var tone := Vaults.tint_of(_stop)
-		if keys_ours and _cabin and _cabin.sit == Cabin.Sit.SITS and _cabin.age < TOLD:
-			hud.offer(key, "Stand Up", tone, _wait_words() if waits else "")
-			if pressed:
-				_cabin.rise()
-			return
-		var bench := _bench_aimed() if keys_ours and _cabin and leg != Leg.WAITING and not _coming_in() else -1
-		if bench >= 0:
-			hud.offer(key, "Sit Down", tone, _wait_words() if waits else "")
-			if pressed:
-				hud.offer("", "")
-				_cabin.take(bench)
-			return
-		if keys_ours and waits and (_cabin == null or _cabin.sit == Cabin.Sit.NO):
+		var keys_ours: bool = not Boot.map_open and not _player.chat_controls_locked and not _host._screen_open()
+		if keys_ours and leg == Leg.BOARDING and _age > THINK and runs.get(_stop, {}).get("phase") == Desk.Phase.BOARDING:
 			hud.offer(key, "Step Out", Vaults.tint_of(_stop), _wait_words())
 			if pressed:
 				hud.offer("", "")
@@ -385,41 +332,6 @@ func _bay_aimed() -> Dictionary:
 	return found if found else {}
 
 
-## The place on a bench that the crosshair is on and nobody sits on, or -1.
-func _bench_aimed() -> int:
-	if _cabin.sit != Cabin.Sit.NO or _cabin.bench >= 0:
-		return -1
-	var pod := _pod_now()
-	var taken := _others(true)
-	var look := Aim.new(_player)
-	for k in Cabin.benches():
-		if not taken.any(func(at: Vector2) -> bool: return Cabin.is_on(k, at)):
-			look.area(k, pod.global_transform, Cabin.seat_box(k), Aim.REACH, pod)
-	var found: Variant = look.take()
-	return found if found != null else -1
-
-
-# Where the friends are in the pod with this player: those who sit, or those on their feet.
-func _others(seated: bool) -> Array[Vector2]:
-	var spots: Array[Vector2] = []
-	var pod := _pod_now()
-	for friend: Node3D in _host.remotes.values():
-		if friend.sits() != seated or friend.is_down():
-			continue
-		if friend.pod == pod:
-			spots.append(friend.spot_aboard())
-		elif friend.pod == null and leg != Leg.RIDING:
-			var at := pod.to_local(friend.global_position)
-			if absf(at.x) < Sites.POD_HALF and absf(at.z) < Sites.POD_LONG and absf(at.y) < 1.0:
-				spots.append(Vector2(at.x, at.z))
-	return spots
-
-
-# Whether the keys are this player's to walk with.
-func _keys_ours() -> bool:
-	return not Boot.map_open and not _player.chat_controls_locked and not _player.match_controls_locked and not _host._screen_open()
-
-
 # A ride
 
 ## Step into the pod of this bay and go. False if they cannot just now.
@@ -453,12 +365,10 @@ func _take_hold(i: int, from_hub: bool, seat: int) -> bool:
 	_from_hub = from_hub
 	_seat = seat
 	_boarded_at = _here()
-	_go_on(Leg.BOARDING)
-	_facing = -_player.global_basis.z
-	_step_time = clampf(_boarded_at.distance_to(_way_in()) / WALK, STEP_LEAST, STEP_IN)
-	if Sites.in_pod(i, from_hub, _boarded_at):
-		_find_feet(_player.velocity)
+	_facing = Sites.docked(i, from_hub).basis.z
+	_turn_left = wrapf(_yaw_of(_facing * _forward()) - _player.look_yaw, -PI, PI)
 	_player.velocity = Vector3.ZERO
+	_go_on(Leg.BOARDING)
 	return true
 
 
@@ -502,6 +412,10 @@ func _bay(i: int, in_hub: bool) -> Dictionary:
 	return (hub_bays if in_hub else bays)[i]
 
 
+static func _yaw_of(way: Vector3) -> float:
+	return atan2(-way.x, -way.z)
+
+
 # The desk, if it is here
 
 func _decides() -> bool:
@@ -536,7 +450,6 @@ func _physics_process(delta: float) -> void:
 	else:
 		_mind_the_gap()
 	_hold_view(delta)
-	_hum(delta)
 
 
 # The pod of this bay leaves, or is away, and this player is not a rider: one too many, too late, or
@@ -554,7 +467,7 @@ func _mind_the_gap() -> void:
 				_from_hub = in_hub
 				if _player.hold_to(self):
 					hud.toast("The pod to %s left without you" % Sites.goal_of(i, in_hub), Vaults.tint_of(i))
-					_step_out(true)
+					_step_out()
 				else:
 					_player.global_position = _zone.to_global(Sites.platform_of(i, in_hub, Net.local_id))
 					_player.velocity = Vector3.ZERO
@@ -582,19 +495,14 @@ func _hold_view(delta: float) -> void:
 	if leg == Leg.RIDING:
 		pod = _ridden
 	elif leg == Leg.BOARDING:
-		pod = _bay(_stop, _from_hub)["pod"] if _cabin or _age > _step_time * 0.5 else null
-	elif leg == Leg.WAITING:
-		pod = _bay(_stop, not _from_hub)["pod"]
+		pod = _bay(_stop, _from_hub)["pod"] if _age > STEP_IN * 0.5 else null
 	else:
 		var at := Sites.bay_at(_here())
 		if not at.is_empty() and Sites.in_pod(at["i"], at["in_hub"], _here()) and runs.get(at["i"], {}).get("phase") != Desk.Phase.RUN:
 			pod = _bay(at["i"], at["in_hub"])["pod"]
 	if pod:
 		rig.room = pod
-		# Out over the benches to look across the pod, and between the rails to look along it.
-		var across := absf((pod.global_basis.inverse() * _player.cam_forward).normalized().x)
-		var half := lerpf(Pod.VIEW_ALONG, Pod.VIEW.end.x, smoothstep(0.5, 0.95, across))
-		rig.room_box = AABB(Vector3(-half, Pod.VIEW.position.y, Pod.VIEW.position.z), Vector3(half * 2.0, Pod.VIEW.size.y, Pod.VIEW.size.z))
+		rig.room_box = Pod.VIEW
 	rig.room_share = move_toward(rig.room_share, 1.0 if pod else 0.0, delta * 3.0)
 
 
@@ -776,11 +684,9 @@ func _seat_friends() -> void:
 		var ride := Desk.find(runs, who)
 		if ride.is_empty() or ride["run"]["phase"] != Desk.Phase.RUN:
 			friend.pod = null
-			friend.pod_pull = 0.0
 			continue
 		friend.pod = _bay(ride["i"], ride["from_hub"])["pod"]
 		friend.pod_seat = Sites.seat(ride["seat"])
-		friend.pod_pull = Route.pull_at(ride["i"], ride["run"]["age"] - Desk.SWING) * (BRACE if ride["from_hub"] else -BRACE)
 
 
 # This player's own ride
@@ -789,7 +695,6 @@ func _ride(delta: float) -> void:
 	if _player.traversal != self:
 		_break_off()
 		return
-	_gait = Vector3.ZERO
 	_age += delta
 	var run: Dictionary = runs.get(_stop, {})
 	match leg:
@@ -803,87 +708,46 @@ func _ride(delta: float) -> void:
 				_step_out()
 			elif not aboard and not run.is_empty() and run["phase"] == Desk.Phase.RUN:
 				hud.toast("The doors have just closed. Take the next one", RED)
-				_step_out(true)
+				_step_out()
 			elif not aboard and _age > ANSWER:
 				hud.toast("The pod did not answer. Try again", RED)
 				_step_out()
 		Leg.LEAVING:
 			_go_out()
-			if _age >= _step_time:
+			if _age >= STEP_OUT:
 				leg = Leg.NONE
 				_just_in = false
-				_player.let_go(_gait)
+				_player.let_go(Vector3.ZERO)
 		Leg.RIDING:
-			_ride_along(delta)
+			_ride_along()
 			if run.is_empty():
 				_go_on(Leg.WAITING)
-			elif run["steps"] >= 4:
-				# Everybody gets up as the doors open.
-				_cabin.rise()
+			elif run["steps"] >= 4 and _rig:
 				_drop_rig()
 		Leg.WAITING:
 			# Not with the pod any more: somebody else may send it off already.
-			_walk_in(delta, Sites.docked(_stop, not _from_hub))
-			_cabin.rise()
-			var goal := _here()
-			if _cabin.sit == Cabin.Sit.NO and _zone.is_solid(goal.x, goal.z) or _age > TOO_LONG:
+			var goal := Sites.arrival_of(_stop, not _from_hub, _seat)
+			_put(goal)
+			if _zone.is_solid(goal.x, goal.z) or _age > TOO_LONG:
 				_step_free()
 
 
-# Just inside the doors. Several who come together do not all walk to one spot.
-func _way_in() -> Vector3:
-	return Sites.docked(_stop, _from_hub) * Vector3([0.0, 0.2, -0.2][posmod(Net.local_id, 3)], Cabin.FLOOR, -INSIDE * _forward())
-
-
-func _coming_in() -> bool:
-	return leg == Leg.BOARDING and _cabin == null
-
-
 func _step_in(delta: float) -> void:
-	if _cabin:
-		_walk_in(delta, Sites.docked(_stop, _from_hub))
-		_try_doors(delta)
-		return
-	# Through the doorway first. From there on they walk as they like.
+	var share := smoothstep(0.0, 1.0, minf(_age / STEP_IN, 1.0))
+	# Through the doorway first, then to their own place.
 	var out := Sites.bay_of(_stop, _from_hub)
-	_step_along(out * Vector3(0, 0.03, Sites.SCREEN), _way_in(), (out.affine_inverse() * _boarded_at).z < Sites.SCREEN)
-	if _age >= _step_time:
-		_find_feet(_gait)
-
-
-# On the way from where they were, which starts gently and ends at a walk.
-func _step_along(door: Vector3, goal: Vector3, through: bool) -> void:
-	var part := minf(_age / _step_time, 1.0)
-	var share := part * part * (3.0 - part) * 0.5
-	var was := _here()
-	_put(_boarded_at.bezier_interpolate(door, door, goal, share) if through else _boarded_at.lerp(goal, share))
-	var delta := get_physics_process_delta_time()
-	_gait = ((_here() - was) / delta).slide(Vector3.UP)
-	if _gait.length() > 0.3:
-		_facing = _eased(_facing, _gait.normalized(), Vector3.UP, 1.0 - exp(-Cabin.TURNING * delta))
-
-
-static func _eased(from: Vector3, to: Vector3, up: Vector3, share: float) -> Vector3:
-	return from.rotated(up, from.signed_angle_to(to, up) * share)
-
-
-# Whoever walks out again through the open doors has changed their mind.
-func _try_doors(delta: float) -> void:
-	var run: Dictionary = runs.get(_stop, {})
-	var out := _cabin.spot.y * -_forward()
-	var wants := _wish().y * -_forward() > 0.6
-	_pushed = _pushed + delta if wants and out > Cabin.END - 0.05 and absf(_cabin.spot.x) < 0.5 and run.get("phase") == Desk.Phase.BOARDING else 0.0
-	if _pushed > THROUGH:
-		_get_off()
-		_step_out()
+	var goal := Sites.arrival_of(_stop, _from_hub, _seat)
+	var door := out * Vector3(0, 0.03, Sites.SCREEN)
+	var outside := (out.affine_inverse() * _boarded_at).z < Sites.SCREEN
+	_put(_boarded_at.bezier_interpolate(door, door, goal, share) if outside else _boarded_at.lerp(goal, share))
+	var turn := _turn_left * minf(delta / maxf(STEP_IN - _age + delta, delta), 1.0)
+	_turn_left -= turn
+	_turn_view(turn, 0.0)
 
 
 # Back on the platform, from wherever they are in the bay.
-func _step_out(at_once := false) -> void:
-	_leave_cabin()
+func _step_out() -> void:
 	_boarded_at = _here()
-	_facing = -_player.global_basis.z
-	_step_time = OUT_AT_ONCE if at_once else clampf(_boarded_at.distance_to(Sites.platform_of(_stop, _from_hub, Net.local_id)) / WALK, STEP_LEAST, STEP_OUT)
 	_go_on(Leg.LEAVING)
 
 
@@ -891,150 +755,19 @@ func _go_out() -> void:
 	var out := Sites.bay_of(_stop, _from_hub)
 	var door := out * Vector3(0, 0.03, Sites.SCREEN)
 	var goal := Sites.platform_of(_stop, _from_hub, Net.local_id)
-	_step_along(door, goal, (out.affine_inverse() * _boarded_at).z > Sites.SCREEN)
+	var share := smoothstep(0.0, 1.0, minf(_age / STEP_OUT, 1.0))
+	var inside := (out.affine_inverse() * _boarded_at).z > Sites.SCREEN
+	_put(_boarded_at.bezier_interpolate(door, door, goal, share) if inside else _boarded_at.lerp(goal, share))
 
 
-# From here on they walk about in the pod. `going` is how they came in.
-func _find_feet(going: Vector3) -> void:
-	_frame = _pod_now().global_transform.orthonormalized()
-	_cabin = Cabin.new()
-	var at := _frame.affine_inverse() * _player.global_position
-	_cabin.spot = Cabin.room_at(Vector2(at.x, at.z))
-	var way := _frame.basis.inverse() * going
-	_cabin.way = Vector2(way.x, way.z).limit_length(Cabin.BRISK)
-	var ahead := _frame.basis.inverse() * _facing
-	_cabin.yaw = atan2(-ahead.x, -ahead.z)
-	_turn_left = 0.0
-	_turn_for = 0.0
-	_pushed = 0.0
-	_player.humanoid.carrier = _pod_now()
-
-
-# On the ground again, or down.
-func _leave_cabin() -> void:
-	if _cabin == null:
-		return
-	_cabin = null
-	_pull = 0.0
-	_player.humanoid.carrier = null
-	Cabin.pose(_player.humanoid, Cabin.Sit.NO)
-	if _player.camera_rig:
-		_player.camera_rig.stand_free()
-		_player.camera_rig.set_move_tech(0.0, 0.0)
-		_player.camera_rig.ride_sway = Vector3.ZERO
-
-
-# The one that they stand in.
-func _pod_now() -> Pod:
-	return _ridden if leg == Leg.RIDING else _bay(_stop, _from_hub if leg == Leg.BOARDING else not _from_hub)["pod"]
-
-
-# Where the keys send them, against the pod.
-func _wish() -> Vector2:
-	if not _keys_ours():
-		return Vector2.ZERO
-	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var ahead: Vector3 = _player.cam_forward.slide(_frame.basis.y).normalized()
-	var way: Vector3 = _frame.basis.inverse() * (ahead.cross(_frame.basis.y) * input.x - ahead * input.y)
-	return Vector2(way.x, way.z)
-
-
-# One step in the pod, which is at `spot` by now, in world metres. It takes them and their view along,
-# and in it they go where they like.
-func _walk_in(delta: float, spot: Transform3D) -> void:
-	var frame := (_zone.global_transform * spot).orthonormalized()
-	var rig: Node3D = _player.camera_rig
-	_put(_zone.to_local(frame * Cabin.place(_cabin.spot)))
-	if rig:
-		rig.turn_with(frame.basis * _frame.basis.inverse(), frame.basis.y)
-	else:
-		_player.look_yaw += (_frame.basis.z).signed_angle_to(frame.basis.z, Vector3.UP)
-	_frame = frame
-	var before := _cabin.sit
-	if before == Cabin.Sit.SITS and _keys_ours() and _cabin.age > 0.2 and (Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("interact")):
-		_cabin.rise()
-	_cabin.tick(delta, _wish(), Input.is_action_pressed("sprint"), _others(false))
-	_player.global_position = frame * Cabin.place(_cabin.spot)
-	_facing = frame.basis * (Basis(Vector3.UP, _cabin.yaw) * Vector3.FORWARD)
-	_gait = frame.basis * Vector3(_cabin.way.x, 0, _cabin.way.y) if _cabin.sit == Cabin.Sit.NO else Vector3.ZERO
-	Cabin.pose(_player.humanoid, _cabin.sit)
-	_step_sounds(delta)
-	if before == Cabin.Sit.NO and _cabin.sit == Cabin.Sit.DOWN:
-		_look_from(_cabin.bench)
-	_sway(delta)
-	if rig == null:
-		return
-	rig.set_move_tech(Cabin.LOW * _cabin.lowered(), 0.0)
-	if _turn_for > 0.0:
-		var share := minf(delta / _turn_for, 1.0)
-		rig.yaw = wrapf(rig.yaw + _turn_left * share, -PI, PI)
-		_player.look_yaw = rig.yaw
-		_turn_left -= _turn_left * share
-		_turn_for -= delta
-
-
-# Somebody who sits down comes to look across the pod. From behind them the glass is in the way of
-# that, so the view goes along the pod then, with the longer part of it behind.
-func _look_from(k: int) -> void:
-	var rig: Node3D = _player.camera_rig
-	if rig == null:
-		return
-	var at := Cabin.seat_spot(k)
-	var ahead := Vector3(-signf(at.x), 0, 0)
-	if not rig.first_person:
-		ahead = Vector3(-signf(at.x) * 0.12, 0, signf(at.y)).normalized()
-	_turn_left = _player.cam_forward.slide(_frame.basis.y).signed_angle_to(_frame.basis * ahead, _frame.basis.y)
-	_turn_for = TURN_ROUND
-
-
-# They lean against the pull as the pod gathers speed and loses it, and the view gives way a little.
-func _sway(delta: float) -> void:
-	var run: Dictionary = runs.get(_stop, {})
-	var pull := 0.0
-	if leg == Leg.RIDING and not run.is_empty():
-		pull = Route.pull_at(_stop, run["age"] - Desk.SWING) * _forward()
-	_pull = lerpf(_pull, pull, 1.0 - exp(-6.0 * delta))
-	_player.humanoid.sway = lean_of(_pull, _cabin.yaw, _cabin.sit)
-	if _player.camera_rig:
-		_player.camera_rig.ride_sway = _frame.basis.z * -_pull * GIVE * float(Settings.get_value("bob"))
-
-
-## How a body that faces `yaw` leans against a pull along the pod.
-static func lean_of(pull: float, yaw: float, sit: int) -> Vector2:
-	var to := Basis(Vector3.UP, -yaw) * Vector3(0, 0, pull * BRACE * (1.0 if sit == Cabin.Sit.NO else 0.4))
-	return Vector2(to.z, -to.x)
-
-
-# On a voice of this node. One in the world would be left behind on the way.
-func _step_sounds(delta: float) -> void:
-	var pace := _gait.length()
-	if pace < 0.55:
-		_walked = STRIDE * 0.6
-		return
-	_walked += pace * delta
-	if _walked >= STRIDE:
-		_walked = fmod(_walked, STRIDE)
-		WorldSfx.step_aboard(pace, 0.0)
-
-
-# How loud and how high it is follows the speed.
-func _hum(delta: float) -> void:
-	if _rush == null:
-		return
-	var run: Dictionary = runs.get(_stop, {})
-	var fast := 0.0
-	if leg == Leg.RIDING and not run.is_empty():
-		fast = clampf(Route.speed_at(_stop, run["age"] - Desk.SWING) / Route.top_speed(_stop), 0.0, 1.0)
-	for voice: AudioStreamPlayer in [_rush, _drive]:
-		var level := linear_to_db(maxf(sqrt(fast), 0.001)) + (-13.0 if voice == _rush else -20.0)
-		voice.volume_db = lerpf(voice.volume_db, level, 1.0 - exp(-9.0 * delta))
-		voice.pitch_scale = lerpf(0.6, 1.1, fast) if voice == _rush else lerpf(0.5, 1.7, fast)
-		if voice.playing != (leg == Leg.RIDING or voice.volume_db > -50.0):
-			voice.playing = not voice.playing
-
-
-func _ride_along(delta: float) -> void:
-	_walk_in(delta, _ridden.transform)
+# In the pod, at whichever end of the line it is or on the way.
+func _ride_along() -> void:
+	_put(_ridden.transform * Sites.seat(_seat))
+	var way := _ridden.basis.z
+	var look := Vector3.FORWARD.rotated(Vector3.UP, _player.look_yaw)
+	var flat := Vector3(way.x, 0, way.z).normalized()
+	_turn_view(Vector3(_facing.x, 0, _facing.z).signed_angle_to(flat, Vector3.UP), (asin(way.y) - asin(_facing.y)) * look.dot(flat))
+	_facing = way
 	if _rig:
 		_rig.follow(Desk.metres(_stop, runs[_stop]["age"]) if runs.has(_stop) else Route.length_of(_stop))
 
@@ -1048,18 +781,24 @@ func _put(spot: Vector3) -> void:
 		_player.camera_rig._follow += by
 
 
+# Round by so much, and up by so much. The view turns with the pod.
+func _turn_view(by: float, up: float) -> void:
+	_player.look_yaw += by
+	if _player.camera_rig:
+		_player.camera_rig.yaw += by
+		_player.camera_rig.pitch = clampf(_player.camera_rig.pitch + up, -1.4, 1.4)
+
+
 func _pull_away() -> void:
 	_ridden = _bay(_stop, _from_hub)["pod"]
 	_rig = Ride.new()
 	add_child(_rig)
 	_rig.lay(_stop, _from_hub, Vaults.tint_of(_stop))
 	_show_ends(false)
-	_play("hum", -9.0)
+	_play("hum", -5.0)
 	left.emit(_stop, _from_hub)
-	if _cabin == null:
-		_put(_way_in())
-		_find_feet(Vector3.ZERO)
 	_go_on(Leg.RIDING)
+	_ride_along()
 
 
 # The dark at the end of the bay's own rings, which is not there for whoever drives on.
@@ -1079,11 +818,7 @@ func _step_free() -> void:
 	leg = Leg.NONE
 	_just_in = true
 	_drop_rig()
-	var going := _gait
-	if _cabin.sit != Cabin.Sit.NO:
-		_put(Sites.docked(_stop, not _from_hub) * Cabin.place(Cabin.room_at(_cabin.spot)))
-	_leave_cabin()
-	_player.let_go(going)
+	_player.let_go(Vector3.ZERO)
 	_host._snap_footing()
 	var in_hub := not _from_hub
 	hud.toast(Sites.HUB_NAME if in_hub else "%s  ·  Stairs to the surface" % Sites.name_of(_stop), Vaults.tint_of(_stop))
@@ -1095,7 +830,6 @@ func _step_free() -> void:
 func _break_off() -> void:
 	var away := under_way()
 	leg = Leg.NONE
-	_leave_cabin()
 	_drop_rig()
 	_get_off()
 	if not away or _player.in_match:
@@ -1114,21 +848,7 @@ func _break_off() -> void:
 # What player.gd asks of whatever has hold of somebody
 
 func carry(_delta: float) -> Vector3:
-	return _facing
-
-
-func floor_up() -> Vector3:
-	return _frame.basis.y if _cabin else Vector3.UP
-
-
-## How they walk, whatever the pod does.
-func gait() -> Vector3:
-	return _gait
-
-
-## Where they are in the pod, for the others.
-func net_pose() -> Dictionary:
-	return {"cab": _cabin.pack()} if _cabin else {}
+	return Basis(Vector3.UP, float(_player.look_yaw)) * Vector3.FORWARD
 
 
 func footed() -> bool:
@@ -1151,12 +871,11 @@ func serve_tick(delta: float) -> void:
 	for row in desk.tick(delta, people):
 		var rec: Dictionary = _host._by_id.get(row[0], {})
 		if not rec.is_empty():
-			_stand(rec, Sites.docked(row[1], row[2]) * _spot_in_pod(rec, row[3]))
+			_stand(rec, Sites.arrival_of(row[1], row[2], row[3]))
 			# A slow game shows them on the way for a moment longer.
 			rec["pod_due"] = {"at": rec["body"].global_position, "until": Time.get_ticks_msec() + LATE_MS}
 	for rec: Dictionary in _host._by_id.values():
-		var ride := desk.ride_of(int(rec["id"]))
-		var spot := Vector3.INF if ride.is_empty() else desk.spot_of(int(rec["id"]), _spot_in_pod(rec, ride["seat"]))
+		var spot := desk.spot_of(int(rec["id"]))
 		rec["in_pod"] = spot.is_finite()
 		if rec.get("downed", false) and is_instance_valid(rec.get("body")):
 			_lift_off_track(rec)
@@ -1167,13 +886,6 @@ func serve_tick(delta: float) -> void:
 
 	if not desk.runs.is_empty():
 		_clear_tracks(_host._zombies.values())
-
-
-# Where somebody is in their pod: where they have walked to, or the place that a game from before that
-# could be done shows them in.
-func _spot_in_pod(rec: Dictionary, seat: int) -> Vector3:
-	var row := Cabin.read(rec.get("pose", {}).get("cab"))
-	return Sites.seat(seat) if row.is_empty() else Cabin.place(row["spot"])
 
 
 # Somebody who lies where the pods drive.

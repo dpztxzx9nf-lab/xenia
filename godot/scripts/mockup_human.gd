@@ -413,29 +413,6 @@ func land(weight: float, crouching: bool = false) -> void:
 
 ## Swimming, or sitting in a boat: a loop that takes the place of standing and walking.
 var pose_clip := ""
-var pose_once := false  # It ends, and stays at its last moment.
-var pose_clip_rate := 1.0
-## What this body stands in while that drives, such as a pod. Its feet are planted in there, and the
-## way that it covers does not count as walked.
-var carrier: Node3D:
-	set(value):
-		if value == carrier:
-			return
-		carrier = value
-		if _turn_equip:
-			_turn_equip.reset_turn()
-		if _feet:
-			_feet.carrier = value
-		if _tail == null and _dst:
-			_tail = _dst.find_child("Ponytail", true, false)
-		if _tail:
-			_tail.carrier = value
-		if value == null:
-			sway = Vector2.ZERO
-			rotation.z = 0.0
-## How a body on its feet leans against the pull of what carries it: over x and over z, in radians.
-var sway := Vector2.ZERO
-var _tail: Node3D
 
 
 func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouching: bool = false, holding: bool = false) -> void:
@@ -497,7 +474,7 @@ func animate(delta: float, speed: float, sprinting: bool, on_floor: bool, crouch
 			want = "Idle_Loop"
 	if pose_clip != "":
 		want = pose_clip
-		loop = not pose_once
+		loop = true
 	if want != _clip:
 		_play_clip(want, loop)
 
@@ -2003,9 +1980,6 @@ func _apply_sprint_lean(delta: float) -> void:
 	# People lean into a hill, and back a little on the way down.
 	if _foot_ik != null and _player_grounded and GAIT_SPEED.has(_clip):
 		want = clampf(want - clampf(_foot_ik.climb, -0.4, 0.7) * HILL_LEAN, -0.19, 0.08)
-	if carrier:
-		want += sway.x
-		rotation.z = lerpf(rotation.z, sway.y, 1.0 - exp(-9.75 * delta))
 	rotation.x = lerpf(rotation.x, want, 1.0 - exp(-9.75 * delta))
 
 
@@ -2028,7 +2002,7 @@ func _update_gait(delta: float) -> void:
 		_anim.speed_scale = _gait_rate
 	else:
 		_gait_rate = 0.0
-		_anim.speed_scale = pose_clip_rate if pose_clip != "" else (1.25 if (_tactical and _sprinting) else 1.0)
+		_anim.speed_scale = 1.25 if (_tactical and _sprinting) else 1.0
 
 
 func _sample_foot_contacts(delta: float) -> void:
@@ -2109,7 +2083,6 @@ func _plant_feet(delta: float) -> void:
 		return
 	if _feet == null:
 		_feet = FootPlant.new(_dst, self)
-		_feet.carrier = carrier
 	if _hit_left > 0.0 or _swing_left > 0.0 or _is_mocap_move_tech() or pose_clip != "":
 		_feet.reset()
 		return
@@ -2945,10 +2918,6 @@ func _tick_turn_equip(delta: float) -> void:
 	var up := global_basis.y.normalized()
 	var forward := (-global_basis.z).slide(up)
 	forward = forward.normalized() if forward.length_squared() > 0.0001 else Vector3.ZERO
-	if is_instance_valid(carrier):
-		var into := carrier.get_global_transform_interpolated().basis.orthonormalized().inverse()
-		forward = into * forward
-		up = into * up
 	var allowed: bool = not _downed and _hit_left <= 0.0 and _swing_left <= 0.0 and pose_clip == "" \
 		and not _player_crouch and _move_tech_weight <= 0.01 and rotation.x > -0.05
 	_turn_twist = _turn_equip.update_turn(delta, forward, up, _player_pace, _player_grounded, allowed)

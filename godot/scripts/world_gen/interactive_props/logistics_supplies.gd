@@ -11,7 +11,8 @@ const RESPAWN_SECONDS := 240.0
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.15
 const SEEN_FROM := 90.0
-const MOST_LEFT := 24  # Bundles that a search left lying. The oldest goes first.
+const TOSS_TIME := 0.62
+const MOST_LEFT := 48  # Bundles that a search left lying. The oldest goes first.
 
 ## [item, pad, x, z, yaw]: metres from the pad's middle, and degrees. All of them are outdoors.
 const SPOTS: Array[Array] = [
@@ -44,9 +45,10 @@ class Supply extends Node3D:
 	var left := 0.0  # Seconds until it is back.
 	var amount := 1
 	var once := false  # Left by a search, so it does not come back.
+	var flies := false
 
 	func waiting() -> bool:
-		return grounded and left <= 0.0
+		return grounded and left <= 0.0 and not flies
 
 
 var supplies: Array[Supply] = []
@@ -106,6 +108,25 @@ func leave(item: String, amount: int, at: Vector3) -> Supply:
 	supply.position = supply.spot
 	supply.rotation.y = randf() * TAU
 	supplies.append(supply)
+	return supply
+
+
+## The same, thrown there from somewhere else in the scene. `at` is on the floor.
+func toss(item: String, amount: int, from: Vector3, at: Vector3) -> Supply:
+	var supply := leave(item, amount, at)
+	supply.spot = to_local(at)
+	supply.flies = true
+	var start := to_local(from)
+	var turned := supply.rotation.y
+	var fly := func(part: float) -> void:
+		supply.position = start.lerp(supply.spot, 1.0 - pow(1.0 - part, 2.0)) + Vector3.UP * sin(part * PI) * 0.55
+		supply.rotation = Vector3((1.0 - part) * 3.0, turned - (1.0 - part) * 2.0, 0)
+		supply.scale = Vector3.ONE * lerpf(0.3, 1.0, minf(part * 1.6, 1.0))
+	fly.call(0.0)
+	var way := supply.create_tween()
+	way.tween_method(fly, 0.0, 1.0, TOSS_TIME)
+	way.tween_method(func(part: float) -> void: supply.position.y = supply.spot.y + sin(part * PI) * 0.07, 0.0, 1.0, 0.2)
+	way.tween_callback(func() -> void: supply.flies = false)
 	return supply
 
 

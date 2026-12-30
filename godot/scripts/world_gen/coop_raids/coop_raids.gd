@@ -13,6 +13,7 @@ const Hud := preload("res://scripts/world_gen/coop_raids/raid_hud.gd")
 const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
 const REACH := 3.2
@@ -310,7 +311,8 @@ func present(delta: float) -> void:
 		MeshKit.strobe(view.get_node(^"Lock") as Node3D, phase_of(i) == Phase.HOLD, _clock)
 		MeshKit.open_vault(view.get_node(^"Vault") as Node3D, phase_of(i) == Phase.VAULT or phase_of(i) == Phase.COOL and claimed.get(i, false))
 		var cache := view.get_node(^"Cache") as Node3D
-		cache.visible = phase_of(i) == Phase.VAULT and not claimed.get(i, false)
+		cache.visible = phase_of(i) == Phase.VAULT  # Open and empty once it is claimed.
+		MeshKit.open_cache(cache, claimed.get(i, false))
 		if phase_of(i) == Phase.HOLD:
 			_pulse(i)
 	_refresh_hud()
@@ -329,7 +331,7 @@ func claim(i: int, spot: Vector3) -> bool:
 	if float(rows[i]["hold"]) <= 0.0:
 		rows[i]["hold"] = linger_seconds
 	WorldStimuli.silence(self)
-	_announce(i, "RAID CACHE CLAIMED", "+$%d   +%d Scrap" % [int(last_reward.get("cash", CASH_PAY)), SCRAP_PAY], "ok")
+	_announce(i, "RAID CACHE OPEN", "%s %s, cash and supplies" % [Rarity.tier_name(last_reward["tier"]).capitalize(), String(Weapons.spec(last_reward["weapon"])["label"])], "ok")
 	_sync()
 	return true
 
@@ -548,21 +550,11 @@ func _pay(i: int) -> void:
 		"tier": tier,
 		"site": rows[i]["name"],
 	}
-	if world and world.get("trading"):
-		world.trading.add_cash(cash, "Raid")
-		world.trading.add_scrap(SCRAP_PAY, "Raid")
-	if world and world.get("logistics") and world.logistics.get("pack"):
-		world.logistics.pack.add("medkit", MEDKIT_PAY)
-		world.logistics.pack.put({"id": "ammo", "n": 30 * AMMO_PAY, "weapon": gun})
-	if player:
-		if player.has_method("add_ammo"):
-			player.add_ammo()
-		if player.has_method("take_weapon"):
-			player.take_weapon(gun, tier)
-		if player.has_method("heal"):
-			player.heal(20.0)
-	if prompt:
-		prompt.toast("+$%d   +%d SCRAP   %s" % [cash, SCRAP_PAY, Rarity.tier_name(tier)], Color("3DDC97"))
+	if zone == null:
+		return
+	var cache: Vector3 = (views[i].get_node(^"Cache") as Node3D).global_position if i < views.size() else zone.to_global(rows[i]["vault"])
+	Spill.burst(world, cache + Vector3.UP * 0.6,
+		[["cash", cash], ["scrap", SCRAP_PAY], ["ammo", 1 + AMMO_PAY], ["medkit", MEDKIT_PAY], ["gun", 1, gun, tier]], "Raid")
 
 
 func _refresh_hud() -> void:
@@ -616,7 +608,7 @@ func _tick_key(free: bool, key: String, pressed: bool) -> void:
 		look.area("lock", (view.get_node(^"Lock") as Node3D).global_transform, AABB(Vector3(-0.5, 0.0, -0.3), Vector3(1.0, 1.6, 0.6)), Aim.REACH, view)
 		look.area("vault", (view.get_node(^"Vault") as Node3D).global_transform, AABB(Vector3(-1.2, 0.0, -0.8), Vector3(2.4, 2.3, 1.8)), Aim.REACH, view)
 		var cache: Node3D = view.get_node(^"Cache")
-		if cache.visible:
+		if cache.visible and not claimed.get(i, false):
 			look.area("vault", cache.global_transform, AABB(Vector3(-0.6, 0.0, -0.42), Vector3(1.2, 0.65, 0.86)), Aim.REACH, view)
 	var row := offer(rows[i][look.best] if look.best else rows[i]["at"], key)
 	var act := String(row.get("act", ""))

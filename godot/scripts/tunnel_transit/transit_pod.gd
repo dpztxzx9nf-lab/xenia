@@ -25,8 +25,7 @@ const SLIDE := 0.52
 const LEAF := 0.61  # Half of the doorway.
 const DOOR_TALL := 1.94
 const SKIN := 0.05
-const VIEW := AABB(Vector3(-0.9, 1.0, -2.75), Vector3(1.8, 0.95, 5.5))  # Where a camera may be: over the benches, under the rails.
-const VIEW_ALONG := 0.5  # Half as wide as that is between the rails.
+const VIEW := AABB(Vector3(-0.52, 0.35, -2.75), Vector3(1.04, 1.55, 5.5))  # Where a camera may be: between the rails.
 
 ## The right half of its shape from below, and which stretch of it is glass.
 const OUTLINE: Array[Vector2] = [

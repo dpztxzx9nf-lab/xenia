@@ -2,14 +2,15 @@ extends RefCounted
 ## The supply drops, convoys and distress flares of a shared world. Whoever runs that world's zombies
 ## has one of these: the dedicated server, or on the relay the one player who does. It says what is
 ## out there, what of it is open, and sends the infected that stand guard.
+## What is opened throws its loot on the ground, one lot for everybody, see drop_loot.gd.
 ##
-## What it looks like and what a player gets out of it are the business of their own game, in
-## supply_drops_manager.gd. A game that plays by itself does not need any of this.
+## What it looks like is the business of each player's own game, in supply_drops_manager.gd. A game that plays by itself does not need any of this.
 
 const Schedule := preload("res://scripts/world_gen/supply_drops/drop_schedule.gd")
 const Held := preload("res://scripts/coop/held_infected.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Zombie := preload("res://scripts/zombie.gd")
+const Loot := preload("res://scripts/world_gen/supply_drops/drop_loot.gd")
 const Kind := Schedule.Kind
 
 const FRESH := 60.0  # Seconds. A world that starts later than this into a slot waits for the next.
@@ -36,6 +37,8 @@ var zone: Node3D
 var clock: Callable  # Seconds on the clock that everybody shares.
 var rows: Dictionary[int, Dictionary] = {}  # kind -> {slot, at, age, ends, open, due, held}
 
+var loot := Loot.new()  # What came out of them and nobody has picked up yet.
+
 var _seen: Array[int] = [-1, -1, -1]
 var _wait := 0.0
 var _said := ""
@@ -49,6 +52,7 @@ func setup(world: Node, ground: Node3D, time: Callable) -> void:
 
 ## True if there is news for everyone. `spots` are all players, in world metres.
 func tick(delta: float, spots: Array) -> bool:
+	loot.tick(delta)
 	_wait -= delta
 	if _wait > 0.0:
 		return false
@@ -87,6 +91,8 @@ func open(kind: int, part: int, spot: Vector3, slack := 0.0) -> bool:
 	if Held.flat(spot, row["at"]) > REACH[kind] + slack or absf(spot.y - row["at"].y) > 5.0:
 		return false
 	row["open"] |= 1 << part
+	var from := Loot.mouth(kind, part, row["at"], Schedule.convoy_yaw(row["slot"]) if kind == Kind.CONVOY else 0.0, spot)
+	loot.spill(Loot.rows_of(kind, part, loot.dice, Loot.bonus_now()), from, spot, Loot.near_of(kind))
 	var left := Schedule.until_next(kind, clock.call())
 	if row["open"] == (1 << PARTS[kind]) - 1 and kind != Kind.FLARE:
 		row["ends"] = row["age"] + maxf(minf(LINGER, left), AT_LEAST)
@@ -121,6 +127,7 @@ func adopt(told: Array) -> void:
 
 func forget() -> void:
 	rows.clear()
+	loot.forget()
 	_said = ""
 
 

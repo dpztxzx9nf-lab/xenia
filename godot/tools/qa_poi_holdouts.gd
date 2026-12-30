@@ -3,6 +3,7 @@ extends "res://tools/qa_open_world.gd"
 ## clean reset after completion or when the player walks out.
 ## godot --headless --path godot res://tools/qa_poi_holdouts.tscn -- --no-signin
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Holdouts := preload("res://scripts/poi_holdouts/poi_holdouts_manager.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
@@ -144,8 +145,8 @@ func _check_crate() -> void:
 		await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 		await press()
 		await ticks(8)
-	ok("opening the crate pays cash", p.trading.cash > cash_before, [cash_before, p.trading.cash])
-	ok("opening the crate pays scrap", p.trading.scrap > scrap_before, [scrap_before, p.trading.scrap])
+	ok("opening the crate throws out cash", Ground.amount(p, "cash") > 0 and p.trading.cash == cash_before, [cash_before, p.trading.cash])
+	ok("and scrap", Ground.amount(p, "scrap") > 0 and p.trading.scrap == scrap_before, [scrap_before, p.trading.scrap])
 	ok("the holdout resets after the crate is taken", hold.phase == Holdouts.Phase.IDLE and hold.alive() == 0 and not hold.crate_at().is_finite(), [hold.phase, hold.alive()])
 	ok("the worklight goes out on reset", not hold.flood_lit() and not hold.humming())
 
@@ -273,14 +274,14 @@ func _check_post(i: int) -> void:
 			hold.clear_wave()
 		await ticks(6)
 	ok("%s: it is held after four waves" % title, hold.phase == Holdouts.Phase.DONE, [hold.phase, hold.wave])
-	ok("%s: the crate has army kit" % title, hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "armor") and hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "rounds"), hold.crate_loot)
+	ok("%s: the crate has army kit" % title, hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "armor") and hold.crate_loot.any(func(row: Array) -> bool: return row[0] == "ammo"), hold.crate_loot)
 	put(hold.crate_at() + turn * Vector3(0.0, 0.15, -1.3))
 	await ticks(10)
-	var cash_before: int = p.trading.cash
+	Ground.clear(p)
 	await turn_to(p.zone.to_global(hold.crate_at() + Vector3.UP * 0.35))
 	await press()
 	await ticks(6)
-	ok("%s: the crate opens and it is quiet again" % title, p.trading.cash > cash_before and hold.phase == Holdouts.Phase.IDLE, [hold.phase, p.trading.cash - cash_before])
+	ok("%s: the crate opens and it is quiet again" % title, Ground.amount(p, "cash") > 0 and hold.phase == Holdouts.Phase.IDLE, [hold.phase, Ground.amount(p, "cash")])
 
 
 ## Waits for the whole wave to get to somebody at the generator.

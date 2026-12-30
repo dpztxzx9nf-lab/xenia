@@ -4,6 +4,7 @@ extends "res://tools/qa_no_fake_props.gd"
 ## godot --headless --path godot res://tools/qa_simready_props.tscn -- --no-signin
 ## Add --part=places, search, barrels, ladders, break or loose to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const SimBox := preload("res://scripts/world_gen/simready/simready_container.gd")
 const Breakable := preload("res://scripts/world_gen/simready/simready_breakable.gd")
 const Loose := preload("res://scripts/world_gen/simready/simready_loose.gd")
@@ -119,6 +120,7 @@ func _check_search() -> void:
 		await stand(box, 0.0, box.size_of().z * 0.5 + 0.8)
 		await look_for("] Search " + box.title())
 		ok("%s: the key searches it" % named, n.offered() == "[%s] Search %s" % [p._key_name(), box.title()] and box.swung() < 0.01, [n.offered(), p.landmarks.offered(), p.clan_bases.offered()])
+		Ground.clear(p)  # With many about, those left behind are cleared away in between.
 		var before: int = p.loot.loose.size()
 		await press()
 		var fell: Array = p.loot.loose.slice(before)

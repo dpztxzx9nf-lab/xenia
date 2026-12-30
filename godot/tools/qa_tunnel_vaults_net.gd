@@ -8,7 +8,6 @@ const Places := preload("res://scripts/world_gen/live_places.gd")
 const Sites := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
-const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
 
 var fails := 0
@@ -135,8 +134,6 @@ func _share_a_pod() -> void:
 	var under := 0
 	var together := 0.0
 	var ridden := 0
-	var inside := 0.0
-	_new.cab = [0.6, 1.82, 1.57, 2]  # Sits at the far end. The other one is from before that could be done.
 	for step in 1200:
 		await ticks(1)
 		for guest: Guest in [_new, _old]:
@@ -146,19 +143,12 @@ func _share_a_pod() -> void:
 		if _server._by_id[_new.id].get("in_pod", false):
 			ridden += 1
 			together = maxf(together, known(_new).distance_to(known(_old)))
-			var run: Dictionary = _server.tunnel_transit.desk.runs[i]
-			if ridden > 20:
-				inside = maxf(inside, (Route.at(i, true, Desk.metres(i, run["age"])).affine_inverse() * known(_new)).distance_to(Cabin.place(Vector2(0.6, 1.82))))
 			under += int(Sites.inside(known(_new)) or Pods.inside(known(_new)) >= 0)
 	ok("they ride side by side the whole way", ridden > 300 and together < 3.5, [ridden, together])
-	ok("one of them on a bench, and the server knows where", inside < 0.05, inside)
-	ok("and tells the other", _old.players.any(func(row: Dictionary) -> bool: return int(row["id"]) == _new.id and Cabin.read(row.get("cab")).get("sit") == Cabin.Sit.SITS))
 	ok("through the land between the two", under < ridden * 0.7, [under, ridden])
 	await ticks(12)
 	for guest: Guest in [_new, _old]:
 		ok("and steps out at the station", Pods.in_pod(i, false, known(guest)), known(guest))
-	ok("each where they were in the pod", (Pods.docked(i, false).affine_inverse() * known(_new)).distance_to(Cabin.place(Vector2(0.6, 1.82))) < 0.3, Pods.docked(i, false).affine_inverse() * known(_new))
-	_new.cab = []
 	# A slow game still shows its player far down the tunnel when the pod has come in.
 	_new.link.send({"op": "ow_pod", "i": i, "hub": false}, true)
 	var behind := _server.zone.to_global(Route.at(i, true, 700.0).origin) as Vector3
@@ -318,7 +308,6 @@ class Guest:
 	var woke := false
 	var pods: Variant = []
 	var players: Array = []
-	var cab: Array = []  # Where they have walked to in their pod.
 
 	func open(port: int) -> void:
 		link.connected.connect(func(_who: ENetPacketPeer) -> void:
@@ -330,7 +319,7 @@ class Guest:
 		link.connect_to("127.0.0.1", port, "localhost", TLSOptions.client_unsafe())
 
 	func pose() -> void:
-		link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}.merged({} if cab.is_empty() else {"cab": cab}), false)
+		link.send({"op": "pose", "p": [at.x, at.y, at.z], "q": [0, 0, 0, 1], "s": 0.0}, false)
 
 	func close() -> void:
 		if link.peer:

@@ -10,6 +10,7 @@ const Aim := preload("res://scripts/aim_use.gd")
 const BasePart := preload("res://scripts/player_bases/base_part.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Loot := preload("res://scripts/raiders/raider_loot.gd")
 const Sounds := preload("res://scripts/raiders/raider_sounds.gd")
 const Zombie := preload("res://scripts/zombie.gd")
@@ -716,8 +717,7 @@ func offered() -> String:
 	return hud.offered()
 
 
-## Cash, scrap and rounds go straight to the player. A medkit or something to throw is set down
-## beside the pack, as it would be from a crate.
+## The pack bursts open, and what was in it lies about.
 func take(pack: Loot) -> Dictionary:
 	var found := pack.search()
 	if found.is_empty():
@@ -726,22 +726,13 @@ func take(pack: Loot) -> Dictionary:
 		player.act("loot")
 	var at := pack.global_position
 	Sounds.play("search", at)
-	if world.trading:
-		world.trading.add_cash(found["cash"])
-		world.trading.add_scrap(found["scrap"])
-	if found["ammo"]:
-		var got: Dictionary = player.add_ammo()
-		if int(got["amount"]) > 0:
-			hud.toast("+%d %s" % [got["amount"], world.loot.ammo_name(got["weapon"])], Color("F7B317"))
-	var toward := (player.global_position - at).slide(Vector3.UP)
-	var aside := toward.normalized().cross(Vector3.UP) if toward.length() > 0.1 else Vector3.RIGHT
-	if found["medkit"] and world.loot:
-		var kit := Pickup.new()
-		world.loot.add_child(kit)
-		kit.setup(Pickup.Kind.MEDKIT, "", world.loot.to_local(at + Vector3.UP * 0.2), world.loot.to_local(_floor(at + aside * 0.8)), Pickup.HOVER, 0.0, -1)
-		world.loot.loose.append(kit)
-	if found["gadget"] != "" and world.throwables:
-		world.throwables.drop(found["gadget"], at + Vector3.UP * 0.3, at - aside * 0.8)
+	var rows := [["cash", found["cash"]], ["scrap", found["scrap"]]]
+	for what: String in ["ammo", "medkit"]:
+		if found[what]:
+			rows.append([what, 1])
+	if found["gadget"] != "":
+		rows.append([found["gadget"], 1])
+	Spill.burst(world, at + Vector3.UP * 0.25, rows, "Raiders")
 	return found
 
 

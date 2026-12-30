@@ -4,7 +4,7 @@ extends Node3D
 ## Every one is visibly wrecked: rusted and charred, sitting on a missing or tilted wheel.
 ## An unsearched wreck keeps a faint hazard blink and a thin coolant breath so it can be
 ## picked out from the shoulder. Walking near one offers [E] Search Wreck through the shared
-## prompt. A search pops the hood and trunk, grants ammo, a bandage or scrap, and leaves the
+## prompt. A search pops the hood and trunk, throws out what was in there, and leaves the
 ## lids open until the wreck fills again after a cooldown.
 ##
 ## This node lies over the zone, so a place in here is a place in world metres.
@@ -19,6 +19,7 @@ const LootHud := preload("res://scripts/world_gen/loot_hud.gd")
 const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
 const Worth := preload("res://scripts/world_gen/place_worth.gd")
 const Rarity := preload("res://scripts/world_gen/loot_rarity.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const NearBy := preload("res://scripts/world_gen/near_by.gd")
 const Weekly := preload("res://scripts/world_gen/weekly_modifiers.gd")
 
@@ -27,7 +28,6 @@ const RESPAWN_SECONDS := 120.0
 const SETTLE_RANGE := 220.0
 const SETTLE_EVERY := 0.1
 const AMMO := 40
-const HEAL := 25.0
 const SCRAP := 14
 const SEEN_FROM := 140.0
 const CUE_SEEN := 90.0
@@ -258,90 +258,25 @@ func search(wreck: Dictionary) -> bool:
 		return false
 	_pop_open(wreck)
 	_play(wreck["node"].position + Vector3.UP * 0.8)
-	var find := int(wreck["find"])
-	var said := _grant(find)
 	wreck["searched"] = true
 	wreck["left"] = respawn_seconds
 	_cues(wreck, false)
-	if said == "":
-		hud.toast(["Ammo already full", "Nothing more to take", "Scrap already counted"][mini(find, 2)], Color("9AA7B8"))
-	else:
-		hud.toast(said, [Color("c4b48a"), Color("e9e4d6"), Color("8aa0b8")][mini(find, 2)])
-	_maybe_gun(wreck)
+	Spill.burst(get_parent(), wreck["node"].global_position + Vector3.UP, finds_of(wreck), "Wreck")
 	search_done.emit(wreck)
 	return true
 
 
-func _maybe_gun(wreck: Dictionary) -> void:
-	var chance := 0.34 + Weekly.rare_salvage_chance()
-	if loot == null or rarity_dice.randf() > chance:
-		return
-	var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
-	var gun: String = Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()]
-	var at: Vector3 = wreck["node"].position + Basis(Vector3.UP, wreck["yaw"]) * Vector3(2.4, 0.0, 0.6)
-	loot.drop_weapon(at, gun, Worth.tier("wreck", rarity_dice, at, night))
-
-
-func _grant(find: int) -> String:
-	match find:
-		Find.AMMO:
-			var got := _add_ammo(Weekly.scaled_int(AMMO, Weekly.salvage_scale()))
-			if int(got["amount"]) > 0:
-				return "Found +%d %s in Wreck" % [got["amount"], Loot.ammo_name(got["weapon"])]
-		Find.MEDKIT:
-			return _grant_care()
-		Find.SCRAP:
-			var got := _add_scrap(Weekly.scaled_int(SCRAP, Weekly.salvage_scale()))
-			if got > 0:
-				return "Found +%d Scrap in Wreck" % got
-	return ""
-
-
-func _grant_care() -> String:
-	var kit := _kit()
-	if kit != null and kit.has_method("grant_bandage"):
-		kit.grant_bandage(1)
-		_player.heal(HEAL * Weekly.salvage_scale())
-		return "Found a Field Bandage in Wreck"
-	var healed: float = _player.heal(HEAL * Weekly.salvage_scale())
-	if healed > 0.0:
-		return "Found +%d Medkit in Wreck" % ceili(healed)
-	return ""
-
-
-func _kit() -> Node:
-	var host := get_parent()
-	return host.get("survival") as Node if host else null
-
-
-func _add_scrap(want: int) -> int:
-	if want <= 0:
-		return 0
-	var host := get_parent()
-	var purse: Variant = host.get("trading") if host else null
-	if purse != null and purse.has_method("add_scrap"):
-		var had := int(purse.scrap)
-		purse.add_scrap(want, "Wreck")
-		return maxi(0, int(purse.scrap) - had)
-	return want
-
-
-func _add_ammo(want: int) -> Dictionary:
-	var kind: String = _player.weapon
-	if kind == "" or Weapons.is_melee(kind):
-		kind = "m4"
-		var least := INF
-		for carried: String in _player._ammo:
-			var share := float(_player._ammo[carried]["reserve"]) / maxf(float(Weapons.spec(carried)["reserve"]), 1.0)
-			if not Weapons.is_melee(carried) and share < least:
-				least = share
-				kind = carried
-	_player._ensure_ammo(kind)
-	var gun: Dictionary = Weapons.spec(kind)
-	var bag: Dictionary = _player._ammo[kind]
-	var had := int(bag["reserve"])
-	bag["reserve"] = mini(had + want, int(gun["reserve"]) * 2)
-	return {"weapon": kind, "amount": int(bag["reserve"]) - had}
+## [what, how many, which, how rare], for loot_spill.gd.
+func finds_of(wreck: Dictionary) -> Array[Array]:
+	var found: Array[Array] = []
+	match int(wreck["find"]):
+		Find.AMMO: found.append(["rounds", Weekly.scaled_int(AMMO, Weekly.salvage_scale())])
+		Find.MEDKIT: found.append_array([["bandage", 1], ["medkit", 1]])
+		Find.SCRAP: found.append(["scrap", Weekly.scaled_int(SCRAP, Weekly.salvage_scale())])
+	if rarity_dice.randf() < 0.34 + Weekly.rare_salvage_chance():
+		var night: bool = _zone != null and _zone.get("atmosphere") != null and _zone.atmosphere.is_night()
+		found.append(["gun", 1, Loot.GUNS[rarity_dice.randi() % Loot.GUNS.size()], Worth.tier("wreck", rarity_dice, wreck["node"].position, night)])
+	return found
 
 
 func _refill(wreck: Dictionary) -> void:

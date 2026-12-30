@@ -4,12 +4,11 @@ extends "res://tools/qa_open_world.gd"
 ## the street. No menu, no ladders, and no player's base is ever on it. The server's side is asked
 ## with made-up messages.
 ## godot --headless --path godot res://tools/qa_tunnel_transit.tscn -- --no-signin
-## Add --part=list, place, route, prompt, ride, walk, view, cabin, seats, share, mix, chaos, full, late, break or server to run one part.
+## Add --part=list, place, route, prompt, ride, walk, view, seats, share, mix, chaos, full, late, break or server to run one part.
 
 const Sites := preload("res://scripts/tunnel_transit/transit_sites.gd")
 const Transit := preload("res://scripts/tunnel_transit/tunnel_transit.gd")
 const Route := preload("res://scripts/tunnel_transit/transit_route.gd")
-const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 const Desk := preload("res://scripts/tunnel_transit/transit_desk.gd")
 const Vaults := preload("res://scripts/world_gen/tunnel_vaults/vault_sites.gd")
 const Bases := preload("res://scripts/world_gen/clan_base_sites.gd")
@@ -17,7 +16,7 @@ const Bunkers := preload("res://scripts/world_gen/bunker_vaults/bunker_sites.gd"
 const Drains := preload("res://scripts/world_gen/storm_drains/drain_sites.gd")
 const Save := preload("res://scripts/world_gen/tunnel_vaults/vault_save.gd")
 
-const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "cabin", "seats", "share", "mix", "chaos", "full", "late", "break", "server"]
+const PARTS: Array[String] = ["list", "place", "route", "prompt", "ride", "walk", "view", "seats", "share", "mix", "chaos", "full", "late", "break", "server"]
 const PUBLIC: Array[String] = [
 	"fire_lookout", "trail_camp", "main_town", "timber_lodge", "canyon_outpost",
 	"black_market", "desert_rose_motel", "red_mesa_airfield", "kelp_bay_harbor", "kelp_bay_lighthouse",
@@ -157,7 +156,7 @@ func _check_route() -> void:
 		var titled := Sites.name_of(i)
 		var long := Route.length_of(i)
 		var crow := Vaults.distance_of(i)
-		ok("%s: the line is as long as the way there" % titled, long > crow * 0.9 and long < crow * 1.5 + 1100.0, [long, crow])
+		ok("%s: the line is as long as the way there" % titled, long > crow * 0.9 and long < crow * 1.5 + 400.0, [long, crow])
 		ok("%s: a short ride" % titled, Route.time_of(i) > 6.0 and Route.time_of(i) < 13.0, Route.time_of(i))
 		for out: bool in [true, false]:
 			var from := Sites.docked(i, out)
@@ -231,11 +230,11 @@ func _check_ride() -> void:
 			furthest = maxf(furthest, here().distance_to(was))
 			was = here()
 			apart = maxf(apart, was.distance_to(pod.position))
-		ok("%s: and takes them along" % titled, apart < 2.8, apart)
+		ok("%s: and takes them along" % titled, apart < 1.2, apart)
 		ok("%s: all the way, with no skip" % titled, furthest < Route.top_speed(i) / Engine.physics_ticks_per_second * 1.6, [furthest, Route.top_speed(i)])
 		ok("%s: it gets there" % titled, await settled(func() -> bool: return not net.busy))
 		ok("%s: it is the same pod that stands there now" % titled, net.bays[i]["pod"] == pod and net.hub_bays[i]["pod"] == other)
-		ok("%s: they stand in the pod, at the station" % titled, Sites.in_pod(i, false, here()) and Sites.inside(here()) == i and p.player.is_on_floor(), here() - Sites.arrival_of(i, false))
+		ok("%s: they stand in the pod, at the station" % titled, here().distance_to(Sites.arrival_of(i, false)) < 0.3 and Sites.inside(here()) == i and p.player.is_on_floor(), here() - Sites.arrival_of(i, false))
 		ok("%s: its doors are open" % titled, net.bays[i]["pod"].is_open(false))
 		await ticks(4)
 		ok("%s: the key does not send them straight back" % titled, net.offered() == "", net.offered())
@@ -243,7 +242,7 @@ func _check_ride() -> void:
 		await look_for("[E] Board Pod: Ride to Vault Hub")
 		ok("%s: and the pod now offers the way back" % titled, net.offered() == "[E] Board Pod: Ride to Vault Hub", net.offered())
 		await tap("interact")
-		ok("%s: which brings them to its bay in the hub" % titled, await settled(func() -> bool: return net.busy, 1.0) and await settled(func() -> bool: return not net.busy) and Sites.in_pod(i, true, here()), here() - Sites.arrival_of(i, true))
+		ok("%s: which brings them to its bay in the hub" % titled, await settled(func() -> bool: return net.busy, 1.0) and await settled(func() -> bool: return not net.busy) and Vaults.inside(here()) and here().distance_to(Sites.arrival_of(i, true)) < 0.3, here() - Sites.arrival_of(i, true))
 	ok("the same person with the same gun", p.player.weapon == gun, p.player.weapon)
 
 
@@ -321,115 +320,6 @@ func _check_view() -> void:
 	await tap("jump")
 	Input.action_release("move_back")
 	ok("nobody jumps or walks out on the way", await settled(func() -> bool: return not net.busy) and Sites.inside(here()) == i, here())
-
-
-func _at() -> Vector2:
-	return net._cabin.spot if net._cabin else Vector2.INF
-
-
-## The view against the pod: the way it looks and which way is up.
-func _view_in(pod: Node3D) -> Basis:
-	return pod.global_basis.orthonormalized().inverse() * p.player.camera_rig.camera.global_basis
-
-
-## They walk about in the pod on the way, are stopped by what is in it, and sit down.
-func _check_cabin() -> void:
-	var i := Sites.by_id("main_town")
-	var rig: Node3D = p.player.camera_rig
-	await _stand_at(i, true)
-	var looks: float = rig.yaw
-	await tap("interact")
-	ok("the view is their own while they step in", absf(angle_difference(rig.yaw, looks)) < 0.01, rig.yaw - looks)
-	ok("they have their own feet again within a second", await settled(func() -> bool: return net._cabin != null, 1.0))
-	ok("the pod leaves", await settled(func() -> bool: return net.leg == Transit.Leg.RIDING, 4.0))
-	var pod: Node3D = net._ridden
-	# Nothing but the pod turns the view, and in there it stands still.
-	var before := _view_in(pod)
-	var strayed := 0.0
-	var stood := _at()
-	for step in 60:
-		await get_tree().physics_frame
-		await get_tree().process_frame
-		strayed = maxf(strayed, before.get_rotation_quaternion().angle_to(_view_in(pod).get_rotation_quaternion()))
-	ok("in the pod the view stands still", strayed < 0.01, strayed)
-	ok("and so does whoever does nothing", _at().distance_to(stood) < 0.02, _at() - stood)
-	ok("on its floor", absf((pod.global_transform.affine_inverse() * p.player.global_position).y - Cabin.FLOOR) < 0.01 and p.player.global_basis.y.dot(pod.global_basis.y) > 0.9999)
-	# Up and down it, and into every side.
-	var furthest := Rect2(_at(), Vector2.ZERO)
-	var most := 0.0
-	var clear := true
-	for way: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(1, -1), Vector2(-1, 0), Vector2(-1, -1)]:
-		var ahead: Vector3 = pod.global_basis * Vector3(way.x, 0, way.y)
-		rig.yaw = rig._heading.signed_angle_to(ahead.slide(rig._up).normalized(), rig._up)
-		Input.action_press("move_forward")
-		for step in 45:
-			await get_tree().physics_frame
-			most = maxf(most, p.player.net_speed)
-			furthest = furthest.expand(_at())
-			clear = clear and _at().distance_to(Cabin.room_at(_at())) < 0.01
-		Input.action_release("move_forward")
-	ok("they walk about while it drives", net.leg == Transit.Leg.RIDING and most > Cabin.PACE * 0.95 and most < Cabin.BRISK and furthest.size.y > 1.2, [net.leg, most, furthest])
-	ok("and never into the benches or the walls", clear and absf(furthest.position.x) <= Cabin.WALL and furthest.end.y <= Cabin.END + 0.01, furthest)
-	ok("the others are told where", p.player.net_state().get("cab", []) == net._cabin.pack() and Cabin.read(net._cabin.pack())["spot"].distance_to(_at()) < 0.01)
-	await settled(func() -> bool: return not net.busy)
-	ok("they come out where they had walked to", not net.busy and Sites.in_pod(i, false, here()) and p.player.humanoid.carrier == null and rig.floor_up == Vector3.ZERO and rig._up.is_equal_approx(Vector3.UP), here())
-	# Down on a bench, in both views.
-	for eyes: bool in [false, true]:
-		rig.set_first_person(eyes)
-		var titled := "in first person" if eyes else "in third person"
-		var from_hub := eyes
-		if eyes:
-			await _stand_at(i, true)
-		else:
-			await _walk_to(Sites.bay_of(i, false) * Vector3(0, 0, -1.2))
-			await _stand_at(i, false)
-		await tap("interact")
-		await settled(func() -> bool: return net.leg == Transit.Leg.RIDING, 4.0)
-		pod = net._ridden
-		var k := 4 if from_hub else 7
-		await turn_to(pod.global_transform * Cabin.seat_box(k).get_center())
-		await look_for("[E] Sit Down")
-		ok("%s: a bench offers a place" % titled, net.offered() == "[E] Sit Down", net.offered())
-		await tap("interact")
-		ok("%s: they sit down on it" % titled, await settled(func() -> bool: return net._cabin and net._cabin.sit == Cabin.Sit.SITS, 4.0), [net.leg, _at()])
-		await ticks(12)
-		var body: Node3D = p.player.humanoid
-		var hips: Vector3 = Transform3D(Basis(Vector3.UP, net._cabin.yaw), Cabin.place(_at())) * body.to_local(body._bone_pos("pelvis"))
-		ok("%s: with the hips over the seat" % titled, Cabin.seat_box(k).grow(0.12).has_point(hips), hips)
-		var eye: Vector3 = pod.get_global_transform_interpolated().affine_inverse() * rig.camera.get_global_transform_interpolated().origin
-		if eyes:
-			ok("%s: the eyes are lower" % titled, eye.y > 1.05 and eye.y < 1.35, eye)
-		else:
-			ok("%s: the camera stays in the pod" % titled, Sites.Vaults != null and net.Pod.VIEW.grow(0.08).has_point(eye), eye)
-		ok("%s: the others see it" % titled, int(p.player.net_state().get("cab", [0, 0, 0, 0])[3]) == Cabin.Sit.SITS)
-		if eyes:
-			Input.action_press("move_back")
-			ok("%s: walking on gets them up" % titled, await settled(func() -> bool: return net._cabin.sit == Cabin.Sit.NO, 2.0))
-			Input.action_release("move_back")
-		var up := await settled(func() -> bool: return not net.busy)
-		ok("%s: they are on their feet when it has come in" % titled, up and body.pose_clip == "" and p.player.is_on_floor() and Sites.in_pod(i, not from_hub, here()), [body.pose_clip, here()])
-	rig.set_first_person(false)
-	# In, and straight out again through the open doors.
-	await _stand_at(i, false)
-	await tap("interact")
-	net.desk.runs[i]["ready"] = 4.0
-	await settled(func() -> bool: return net._cabin != null, 1.0)
-	face(-Sites.bay_of(i, false).basis.z)
-	Input.action_press("move_forward")
-	ok("whoever walks out again is not taken along", await settled(func() -> bool: return not net.busy, 3.0) and not Sites.on_track(i, false, here()), here())
-	Input.action_release("move_forward")
-	# Somebody stands in the middle of the aisle.
-	var one := Cabin.new()
-	one.spot = Vector2(0, -2)
-	var close := INF
-	for step in 200:
-		one.tick(1.0 / 60.0, Vector2(0, 1), false, [Vector2(0.02, 0.3)] as Array[Vector2])
-		close = minf(close, one.spot.distance_to(Vector2(0.02, 0.3)))
-	ok("two people squeeze past each other", one.spot.y > 2.0 and close > 0.12, [one.spot, close])
-	# What others might send.
-	for bad: Variant in [null, 3, [], [1, 2, 3], ["a", 0, 0, 0], [0, 0, 0, 9], [NAN, 0, 0, 0]]:
-		ok("nonsense about a place in it is ignored: %s" % str(bad), Cabin.read(bad).is_empty())
-	ok("nobody is put outside of it", absf(Cabin.read([99, -99, 0, 0])["spot"].x) < Cabin.WALL and absf(Cabin.read([99, -99, 0, 2])["spot"].y) <= Cabin.END)
 
 
 ## Friends who come in together each get their own place.

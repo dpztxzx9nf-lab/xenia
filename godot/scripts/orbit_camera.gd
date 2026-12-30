@@ -111,9 +111,6 @@ var _shoulder_side := 1.0
 var room: Node3D
 var room_box := AABB()
 var room_share := 0.0
-## The up of a floor that leans, such as a pod's in a bend, or zero for the land's. See turn_with().
-var floor_up := Vector3.ZERO
-var ride_sway := Vector3.ZERO  # Metres in the scene that the view gives way, as whatever carries it speeds up.
 var _aim_blend := 0.0
 var _framing := Vector2(0.0, NORMAL_FOV)
 var _framing_goal := Vector2(0.0, NORMAL_FOV)
@@ -626,7 +623,7 @@ func _physics_process(delta: float) -> void:
 	_aim_sway_age += delta
 	var side := -1.0 if Boot.camera_left_shoulder else 1.0
 	_shoulder_side = lerpf(_shoulder_side, side, 1.0 - exp(-FRAMING_RESPONSE * delta))
-	_transport_up(_upright(_follow))
+	_transport_up(Boot.surface_up(_follow))
 	_advance_to_eye(delta)
 	_apply(delta)
 
@@ -715,7 +712,7 @@ func _turn_towards(spot: Vector3, eyes: bool) -> Vector2:
 
 func _eye_point() -> Vector3:
 	var lean: Vector3 = target.cam_forward * target.brawl.lunge() if target.get("brawl") else Vector3.ZERO
-	return target.global_position + lean + lean_offset + ride_sway + _upright(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
+	return target.global_position + lean + lean_offset + Boot.surface_up(target.global_position) * (EYE_HEIGHT - _framing.x - _tech_drop - _landing_drop * 0.6 + _bob - _downed_drop())
 
 
 func _downed_drop() -> float:
@@ -733,7 +730,7 @@ func _shoulder_point(heading: Vector3, look_pitch: float, blend: float) -> Vecto
 	var pivot := _follow + _up * (HEIGHT - _framing.x - _tech_drop - AIM_PIVOT_DROP * blend - _landing_drop - _downed_drop())
 	var right := heading.cross(_up).normalized()
 	var orbit := clampf(REST_ORBIT + (look_pitch - REST_PITCH), MIN_ORBIT, MAX_ORBIT)
-	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10 + lean_offset + ride_sway
+	var spot := pivot + right * lerpf(SHOULDER, AIM_SHOULDER, blend) * _shoulder_side + Basis(right, orbit) * -heading * lerpf(DISTANCE, AIM_DISTANCE, blend) + _up * 0.10 + lean_offset
 	# Do not let the armed/crouched orbit put the lens under the player's floor.
 	var clearance := (spot - (target.global_position if target else _follow)).dot(_up)
 	return spot + _up * maxf(0.0, MIN_CAMERA_CLEARANCE - clearance)
@@ -749,35 +746,6 @@ func _follow_target(want: Vector3, delta: float) -> void:
 	var flat := offset - rise
 	_follow += flat * (1.0 - exp(-FOLLOW_FLAT * delta))
 	_follow += rise * (1.0 - exp(-FOLLOW_UP * delta))
-
-
-func _upright(at: Vector3) -> Vector3:
-	return floor_up if floor_up != Vector3.ZERO else Boot.surface_up(at)
-
-
-## Whatever carries the player has turned by `turn` and its floor now faces `up`. The view turns with
-## it, as it does with a room, and still looks at the same thing in there.
-func turn_with(turn: Basis, up: Vector3) -> void:
-	var ahead := turn * (Basis(_up, yaw) * _heading)
-	_up = up
-	floor_up = up
-	_heading = _default_heading(up)
-	ahead = ahead.slide(up)
-	if ahead.length_squared() > 0.0001:
-		yaw = _heading.signed_angle_to(ahead.normalized(), up)
-	if target:
-		target.look_yaw = yaw
-		target.cam_forward = (Basis(_up, yaw) * _heading).normalized()
-
-
-## Back on the land.
-func stand_free() -> void:
-	if floor_up == Vector3.ZERO:
-		return
-	var up := Boot.surface_up(target.global_position if target else _follow)
-	turn_with(Basis(Quaternion(floor_up, up)), up)
-	floor_up = Vector3.ZERO
-	ride_sway = Vector3.ZERO
 
 
 func _transport_up(new_up: Vector3) -> void:

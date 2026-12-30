@@ -4,6 +4,7 @@ extends "res://tools/qa_open_world.gd"
 ## godot --headless --path godot res://tools/qa_raider_patrols.tscn -- --no-signin
 ## Add --part=patrol, stimuli, chaos, player, loot or net to run one part of it.
 
+const Ground := preload("res://tools/loot_on_ground.gd")
 const Manager := preload("res://scripts/raiders/raider_manager.gd")
 const Npc := preload("res://scripts/raiders/raider_npc.gd")
 const Patrol := preload("res://scripts/raiders/raider_patrol.gd")
@@ -395,7 +396,7 @@ func _check_loot() -> void:
 	pack.holds["gadget"] = "molotov"
 	var cash: int = p.trading.cash
 	var scrap: int = p.trading.scrap
-	var loose: int = p.loot.loose.size()
+	Ground.clear(p)
 	var thrown: int = p.throwables.pickups.size()
 	p.player.global_position = pack.global_position + Vector3(0.9, 0.2, 0)
 	p.player.velocity = Vector3.ZERO
@@ -404,10 +405,10 @@ func _check_loot() -> void:
 	var offered := await until(func() -> bool: return m.offered() != "", 3.0)
 	ok("up close it can be searched", offered, m.offered())
 	await press()
-	ok("searching pays its cash and scrap", p.trading.cash == cash + holds["cash"] and p.trading.scrap == scrap + holds["scrap"], "+$%d +%d scrap" % [p.trading.cash - cash, p.trading.scrap - scrap])
-	ok("a medkit and a gadget are set down", p.loot.loose.size() == loose + 1 and p.throwables.pickups.size() == thrown + 1)
+	ok("its cash and scrap land on the ground", Ground.amount(p, "cash") == holds["cash"] and Ground.amount(p, "scrap") == holds["scrap"] and p.trading.cash == cash and p.trading.scrap == scrap, [Ground.amount(p, "cash"), Ground.amount(p, "scrap")])
+	ok("a medkit and a gadget as well", Ground.amount(p, "medkit") == 1 and p.throwables.pickups.size() == thrown + 1)
 	await press()
-	ok("only once", p.trading.cash == cash + holds["cash"] and m.pack_near() == null and m.offered() == "")
+	ok("only once", Ground.amount(p, "cash") <= holds["cash"] and m.pack_near() == null and m.offered() == "")
 
 
 func _check_net() -> void:

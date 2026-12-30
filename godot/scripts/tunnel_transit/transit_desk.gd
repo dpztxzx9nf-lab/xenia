@@ -97,13 +97,10 @@ func leave(who: int) -> void:
 		run["stop"].erase(who)
 
 
-## Where the pod has somebody who is under way, in world metres, or infinite. `inside` is where they are
-## in it, if that is known. If not they stand in their own place.
-func spot_of(who: int, inside := Vector3.INF) -> Vector3:
+## Where the pod has somebody who is under way, in world metres, or infinite.
+func spot_of(who: int) -> Vector3:
 	var ride := ride_of(who)
-	if ride.is_empty() or ride["run"]["phase"] != Phase.RUN:
-		return Vector3.INF
-	return Route.at(ride["i"], ride["from_hub"], metres(ride["i"], ride["run"]["age"])) * (inside if inside.is_finite() else Sites.seat(ride["seat"]))
+	return Vector3.INF if ride.is_empty() or ride["run"]["phase"] != Phase.RUN else seat_at(ride["i"], ride["from_hub"], ride["run"]["age"], ride["seat"])
 
 
 ## They changed their mind, and may still be seen in the pod for a moment. The doors do not take them.

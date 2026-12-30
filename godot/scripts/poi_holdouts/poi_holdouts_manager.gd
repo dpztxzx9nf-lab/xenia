@@ -19,6 +19,7 @@ const MeshKit := preload("res://scripts/poi_holdouts/holdout_mesh.gd")
 const Rules := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Sounds := preload("res://scripts/poi_holdouts/holdout_sounds.gd")
 const Hud := preload("res://scripts/poi_holdouts/holdout_hud.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 const Loot := preload("res://scripts/poi_holdouts/holdout_loot.gd")
 const Rest := preload("res://scripts/poi_holdouts/holdout_rest.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -43,6 +44,7 @@ const PACE := {Zombie.Kind.WALKER: 2.15, Zombie.Kind.RUNNER: 3.55, Zombie.Kind.B
 
 const SIGN_EVERY := 1.0
 const PATIENCE := 2.5  # Seconds. A world from before this never answers.
+const EMPTY_STAYS := 60.0  # Seconds an opened crate is still there.
 
 enum Phase { IDLE, LIVE, BREAK, DONE }
 
@@ -283,7 +285,7 @@ func open_crate(here: Vector3) -> bool:
 	_give_crate()
 	if hud:
 		hud.announce("SUPPLY CRATE OPEN", "Cash, kit and a rare find.", "clear")
-	_clear_crate()
+	_leave_crate()
 	if not running():
 		_reset_idle()
 	return true
@@ -751,46 +753,15 @@ func _spawn_crate() -> void:
 		crate_loot.append_array(Loot.ARMY)
 
 
+## It stays there empty for a while, with its lid beside it.
+func _leave_crate() -> void:
+	MeshKit.open_crate(_crate)
+	_crate.create_tween().tween_callback(_crate.queue_free).set_delay(EMPTY_STAYS)
+	_crate = null
+
+
 func _give_crate() -> void:
-	var trading: Variant = host.get("trading") if host else null
-	var logistics: Variant = host.get("logistics") if host else null
-	var mods := host.get_node_or_null("WeaponMods") if host else null
-	var money := PackedStringArray()
-	var words := PackedStringArray()
-	for row in crate_loot:
-		var what: String = row[0]
-		var count: int = row[1]
-		match what:
-			"cash":
-				_add_cash(count, "Holdout crate", true)
-				money.append("+$%d" % count)
-			"scrap":
-				if trading and trading.has_method("add_scrap"):
-					trading.add_scrap(count, "Holdout crate", true)
-					money.append("+%d Scrap" % count)
-			"rounds":
-				if player and player.has_method("add_ammo"):
-					var got: Dictionary = player.add_ammo()
-					if got["amount"] > 0:
-						words.append("+%d Rounds" % got["amount"])
-			"blueprint":
-				var id: String = row[2]
-				if mods and mods.has_method("unlock") and mods.unlock(id):
-					words.append(Registry.SPECS[id]["short"])
-				else:
-					_add_cash(80, "Holdout crate", true)
-					money.append("+$80")
-			_:
-				if logistics and logistics.get("pack") and logistics.pack.add(what, count) > 0:
-					words.append("+%d %s" % [count, Trunk.ITEMS[what]["label"]])
-					if logistics.has_method("_changed"):
-						logistics._changed()
-				elif what == "medkit" and player and player.has_method("heal"):
-					player.heal(35.0)
-					words.append("+Medkit")
-	for line: PackedStringArray in [money, words]:
-		if trading and trading.get("prompt") and not line.is_empty():
-			trading.prompt.toast("  ·  ".join(line), Color("8FE3C8"))
+	Spill.burst(host, _crate.global_position + Vector3.UP * 0.75, crate_loot, "Holdout crate")
 
 
 func _add_cash(amount: int, why: String, quiet := false) -> void:

@@ -11,13 +11,11 @@ const Sea := preload("res://scripts/water/sea.gd")
 const Meshes := preload("res://scripts/water/marine_meshes.gd")
 const Audio := preload("res://scripts/water/water_audio.gd")
 const Wrecks := preload("res://scripts/world_gen/searchable_wrecks.gd")
-const Loot := preload("res://scripts/world_gen/world_loot_crates.gd")
+const Spill := preload("res://scripts/world_gen/loot_spill.gd")
 
 const REFILL_SECONDS := 300.0
 const PART := "marine_part"
 const MEDKIT := "medkit"
-const HEAL := 25.0
-const PART_SCRAP := 25  # What a part is worth in scrap when the pack is full.
 
 ## [name, kind, x, z, yaw degrees, lean degrees, how far it is sunk into the floor]
 const HULLS: Array[Array] = [
@@ -207,7 +205,7 @@ func search(site: Dictionary) -> Dictionary:
 		return {}
 	site["looted"] = true
 	site["left"] = refill_seconds
-	var found := _grant(site["kind"])
+	var found := _spill(site)
 	_show(site, true)
 	if _creak:
 		_creak.position = mouth_of(site)
@@ -218,36 +216,17 @@ func search(site: Dictionary) -> Dictionary:
 	return found
 
 
-## Scrap and cash every time. The rest is luck, and a full pack turns a part into scrap.
-func _grant(kind: String) -> Dictionary:
-	var pay: Dictionary = PAY[kind]
-	var found := {"scrap": dice.randi_range(pay["scrap"][0], pay["scrap"][1]), "cash": dice.randi_range(pay["cash"][0], pay["cash"][1]), "ammo": 0, MEDKIT: 0, PART: 0, "heal": 0.0}
-	var words: PackedStringArray = []
-	if dice.randf() < pay["ammo"]:
-		var got: Dictionary = _world.wrecks._add_ammo(Wrecks.AMMO)
-		found["ammo"] = int(got["amount"])
-		if found["ammo"] > 0:
-			words.append("+%d %s" % [found["ammo"], Loot.ammo_name(got["weapon"])])
-	var pack: Object = _world.logistics.pack
-	if dice.randf() < pay["medkit"]:
-		found[MEDKIT] = pack.add(MEDKIT)
-		if found[MEDKIT] > 0:
-			words.append("+1 Medkit")
-		elif not Net.using_dedicated:
-			found["heal"] = _player.heal(HEAL)
-	if dice.randf() < pay["part"]:
-		found[PART] = pack.add(PART)
-		if found[PART] > 0:
-			words.append("+1 Marine Parts")
-		else:
-			found["scrap"] += PART_SCRAP
-	if found[MEDKIT] > 0 or found[PART] > 0:
-		_world.logistics._changed()
-	_world.trading.add_scrap(found["scrap"], "Shipwreck")
-	_world.trading.add_cash(found["cash"], "Shipwreck")
-	_world.trading.note_loot()
-	if not words.is_empty():
-		_world.trading.prompt.toast("  ·  ".join(words), Color("8FE3C8"))
+## Scrap and cash every time. The rest is luck. What falls in the water floats.
+func _spill(site: Dictionary) -> Dictionary:
+	var pay: Dictionary = PAY[site["kind"]]
+	var found := {"scrap": dice.randi_range(pay["scrap"][0], pay["scrap"][1]), "cash": dice.randi_range(pay["cash"][0], pay["cash"][1])}
+	for what: String in ["ammo", MEDKIT, "part"]:
+		found[PART if what == "part" else what] = int(dice.randf() < pay[what])
+	var rows: Array = _world.trading.loose_change()
+	for what: String in found:
+		if found[what] > 0:
+			rows.append(["rounds", Wrecks.AMMO] if what == "ammo" else [what, found[what]])
+	Spill.burst(_world, to_global(mouth_of(site)), rows, "Shipwreck", to_global(Vector3.UP * Sea.LEVEL).y)
 	return found
 
 

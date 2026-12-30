@@ -164,10 +164,13 @@ var _fade: Tween
 
 
 func _ready() -> void:
-	# After the bodies have been posed, so the case doesn't trail behind its carrier.
-	process_priority = 20
+	# After the bodies have been posed (mockup_human.gd, 80) and vehicles have put their riders in
+	# the saddle (90), so the case doesn't trail behind its carrier.
+	process_priority = 95
 	_case = Node3D.new()
 	_case.set_script(Drop)
+	# It is put where the body is drawn in every frame. Smoothed on top of that, it jumps back and forth.
+	_case.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_case)
 	_case.build_case()
 	_case.visible = false
@@ -533,5 +536,5 @@ func _wear(holder: Node3D, mine: bool) -> void:
 	var low: Vector3 = holder.humanoid._bone_xf_world("spine_01").origin
 	var high: Vector3 = holder.humanoid._bone_xf_world("neck_01").origin
 	var up := (high - low).normalized()
-	var back := holder.global_transform.basis.z.slide(up).normalized()
+	var back := (holder.humanoid as Node3D).global_basis.z.slide(up).normalized()
 	_case.global_transform = Transform3D(Basis(up.cross(back), up, back), low.lerp(high, 0.45) + back * 0.24 - up * 0.21)

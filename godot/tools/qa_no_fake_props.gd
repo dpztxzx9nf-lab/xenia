@@ -352,7 +352,9 @@ func _check_fences() -> void:
 	shoot(fence.global_transform * Vector3(0, 1.4, 5), fence.aim_center(), "svch")
 	ok("a heavy one does", fence.broken and fence.collision_layer == 0)
 	var flying: Array = n.debris._pieces.slice(-7)
-	ok("planks fly", n.debris.count() - bits >= 7 and flying.all(func(piece: RigidBody3D) -> bool: return piece.linear_velocity.length() > 1.0), n.debris.count() - bits)
+	# A bullet throws the planks near it, the ones at the ends only drop.
+	var thrown := flying.filter(func(piece: RigidBody3D) -> bool: return piece.linear_velocity.length() > 1.0).size()
+	ok("planks fly", n.debris.count() - bits >= 7 and thrown >= 4, [n.debris.count() - bits, thrown])
 	var plank: RigidBody3D = flying[0]
 	var began := plank.global_transform
 	await ticks(20)

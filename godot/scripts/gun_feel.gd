@@ -65,13 +65,22 @@ static func comes_back(age: float, cycle: float, tail: float) -> float:
 	return lerpf(HOLD_BACK, tail, smoothstep(busy, busy + 0.12, age))
 
 
-## Where the aim goes in a burst that nobody pulls against, in radians: side and climb after each shot.
-static func trace(kind: String, shots: int, kick: float, recover: float, cycle: float) -> PackedVector2Array:
+## Where the aim goes in a burst that nobody pulls against, in radians: side and climb at the height of
+## each shot. It is worked out the way orbit_camera.gd does it. The gun's own feel is in weapon_handling.gd.
+static func trace(kind: String, shots: int, kick: float, recover: float, own: Dictionary, cycle: float) -> PackedVector2Array:
 	var made := PackedVector2Array()
 	var at := Vector2.ZERO
+	var due := Vector2.ZERO
 	for i in shots:
 		var one := step(kind, i)
-		at += Vector2(one.y, one.x) * kick
-		made.append(at)
-		at *= exp(-recover * HOLD_BACK * minf(cycle, 0.5))
+		due += Vector2(one.y, one.x) * kick
+		var top := Vector2(0.0, -INF)
+		for tick in maxi(roundi(cycle * 60.0), 1):
+			var taken := due * (1.0 - exp(-float(own["attack"]) / 60.0))
+			due -= taken
+			at += taken
+			at *= exp(-recover * comes_back(tick / 60.0, cycle, own["tail"]) / 60.0)
+			if at.y > top.y:
+				top = at
+		made.append(top)
 	return made

@@ -134,6 +134,20 @@ func _same_path() -> void:
 			high = maxf(high, one[i].y)
 		ok("%s goes the same way each time" % kind, apart < 0.004, apart)
 		ok("%s climbs and wanders by a fair amount" % kind, high > 0.02 and high < 0.105 and wide.y - wide.x > 0.004 and wide.y - wide.x < high, "%.1f up, %.1f across, degrees" % [rad_to_deg(high), rad_to_deg(wide.y - wide.x)])
+	# The picture in the Gun tab, for one that fires fast and one that comes to rest between shots.
+	for kind: String in ["m4", "deagle"]:
+		await _equip(kind)
+		var gun := Weapons.spec(kind)
+		var drawn := GunFeel.trace(kind, 6, gun["recoil"], gun["recover"], WeaponHandling.feel(kind), Weapons.cycle_time(kind))
+		var real := 0.0
+		for i in 6:
+			player._apply_kick(gun)
+			var most := 0.0
+			for tick in roundi(Weapons.cycle_time(kind) * 60.0):
+				await get_tree().physics_frame
+				most = maxf(most, rig._recoil_pitch)
+			real = most
+		ok("the picture of the %s is where it goes" % kind, absf(drawn[5].y - real) < 0.012, [drawn[5].y, real])
 	GunFeel.CHANCE = 0.25
 	var one := await _burst("ak", 20)
 	var two := await _burst("ak", 20)

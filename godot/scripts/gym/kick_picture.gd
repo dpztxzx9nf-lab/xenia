@@ -20,7 +20,7 @@ func _draw() -> void:
 	if not gun.has("recoil"):
 		return
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.22))
-	var path := GunFeel.trace(kind, mini(SHOTS, int(gun["mag"])), float(gun["recoil"]), float(gun["recover"]), Weapons.cycle_time(kind))
+	var path := GunFeel.trace(kind, mini(SHOTS, int(gun["mag"])), float(gun["recoil"]), float(gun["recover"]), WeaponHandling.feel(kind), Weapons.cycle_time(kind))
 	# Always whole, and always to the same measure to the sides as up.
 	var most := 0.05
 	for at in path:

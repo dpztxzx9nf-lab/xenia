@@ -30,6 +30,7 @@ const Climb := preload("res://scripts/anim_climb.gd")
 const VISUAL_SHOTS := preload("res://scripts/visual_shot_fx.gd")
 const PlayerEmotes := preload("res://scripts/player_emotes.gd")
 const MoveTech := preload("res://scripts/anim_move_tech.gd")
+const Cabin := preload("res://scripts/tunnel_transit/transit_cabin.gd")
 var _visual_shots: VISUAL_SHOTS
 var _flash: Node3D
 var _tracers: Array[MeshInstance3D] = []
@@ -50,6 +51,9 @@ var frame := Vector3.ZERO
 ## The pod that they ride in and their place in it, while it is under way. See tunnel_transit.gd.
 var pod: Node3D
 var pod_seat := Vector3.ZERO
+var pod_pull := 0.0  # How hard it speeds up, along it.
+var _cab := {}  # Where they are in it and whether they sit, if their game says so.
+var _posed_sit := false
 var net_crouching := false
 var _move_tech_shown := ""
 var _move_tech_shown_weight := 0.0
@@ -252,6 +256,38 @@ func _here(a) -> Vector3:
 	return _v(a) - frame
 
 
+## Whether they are on a bench in a pod, or on their way down to it.
+func sits() -> bool:
+	return int(_cab.get("sit", 0)) != Cabin.Sit.NO
+
+
+## Where they are in their pod, across it and along it.
+func spot_aboard() -> Vector2:
+	return _cab.get("spot", Vector2(pod_seat.x, pod_seat.z))
+
+
+# In a pod they are where they have walked to in there, wherever that is by now.
+func _stand_in_pod(a: Dictionary, b: Dictionary, w: float, span: float) -> void:
+	_cab = Cabin.between(a.get("cab"), b.get("cab"), w, span) if b.has("cab") else {}
+	var riding := is_instance_valid(pod)
+	humanoid.carrier = pod if riding else null
+	if sits() or _posed_sit:
+		_posed_sit = sits()
+		Cabin.pose(humanoid, int(_cab.get("sit", 0)))
+	if not riding:
+		return
+	# As the pod is drawn, between two steps. Their own game's word for it is always a little late.
+	var frame_now := pod.get_global_transform_interpolated()
+	if _cab.is_empty():
+		global_position = frame_now * pod_seat
+		_smooth_stride = Vector3.ZERO
+		return
+	global_transform = frame_now * Transform3D(Basis(Vector3.UP, _cab["yaw"]), Cabin.place(_cab["spot"]))
+	_smooth_stride = frame_now.basis * Vector3(_cab["way"].x, 0, _cab["way"].y)
+	var lean := Basis(Vector3.UP, -float(_cab["yaw"])) * Vector3(0, 0, pod_pull)
+	humanoid.sway = Vector2(lean.z, -lean.x) * (0.4 if sits() else 1.0)
+
+
 func _process(delta: float) -> void:
 	_tracer_left = maxf(_tracer_left - delta, 0.0)
 	if _tracer_left <= 0.0:
@@ -278,14 +314,11 @@ func _process(delta: float) -> void:
 	var stride := (pb - pa) / span if span > 0.0001 else Vector3.ZERO
 	_smooth_stride = _smooth_stride.lerp(stride, 1.0 - exp(-14.0 * delta))
 	global_position = pa.lerp(pb, w)
-	if is_instance_valid(pod):
-		# As the pod is drawn, between two steps. Their own game's word for it is always a little late.
-		global_position = pod.get_global_transform_interpolated() * pod_seat
-		_smooth_stride = Vector3.ZERO
 	visible = pod == null or pod.visible
 	var qa := _q(a.get("q"))
 	var qb := _q(b.get("q"))
 	global_transform.basis = Basis(qa.slerp(qb, w))
+	_stand_in_pod(a, b, w, span)
 	humanoid.set_downed(b.get("dn", false) == true or fallen)
 	var kind := String(b.get("w", ""))
 	if kind != _weapon:
@@ -462,6 +495,15 @@ func _tick_steps(delta: float, pose: Dictionary, grounded: bool, crouching: bool
 	var low: bool = crouching or pose.get("pr", false) == true
 	# In a vehicle or a boat they move, but not on their own feet.
 	var pace := _smooth_stride.slide(Vector3.UP).length() if net_speed >= WorldSfx.STEP_LEAST else 0.0
+	if is_instance_valid(pod):
+		_walked += pace * delta
+		if _walked > 1.5:
+			_walked = 0.0
+			var ear := get_viewport().get_camera_3d()
+			var off := ear.global_position.distance_to(global_position) if ear else INF
+			if off < 8.0:
+				WorldSfx.step_aboard(pace, off)
+		return
 	_walked = WorldSfx.walk(_walked, global_position, pace, delta, low, sprinting)
 
 

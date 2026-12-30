@@ -26,6 +26,12 @@ func setup(tail: Mesh, material: ShaderMaterial, skeleton: Skeleton3D) -> void:
 	process_priority = 90
 
 
+## What the head is carried along in, such as a pod, or null. Its speed is no wind.
+var carrier: Node3D
+var _rides := false
+var _carried_at := Transform3D.IDENTITY
+
+
 func _process(delta: float) -> void:
 	if delta <= 0.0 or not is_visible_in_tree():
 		_started = false
@@ -34,6 +40,15 @@ func _process(delta: float) -> void:
 	var frame := global_transform.orthonormalized()
 	var hang := (_skeleton.global_basis.orthonormalized() * (TIP - TIE)).lerp(frame.basis * (TIP - TIE), 0.5)
 	var goal := frame * TIE + hang
+	if is_instance_valid(carrier):
+		var now := carrier.get_global_transform_interpolated()
+		if _rides:
+			var by := now * _carried_at.affine_inverse()
+			_goal = by * _goal
+			_tip = by * _tip
+			_speed = by.basis * _speed
+		_carried_at = now
+	_rides = is_instance_valid(carrier)
 	if not _started or goal.distance_to(_goal) > 1.5:
 		_tip = goal
 		_speed = Vector3.ZERO

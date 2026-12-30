@@ -292,6 +292,19 @@ func play_footstep(at: Vector3, surface: String, pace: float, crouching: bool, s
 	_tread("step_", surface, at, gain, 22.0, 4.2, lerpf(0.96, 1.05, smoothstep(0.8, 10.0, pace)) + 0.018 * _stride)
 
 
+## A step on the floor of something that drives, near by in there. `off` is how far from the ear. No voice
+## in the world is used: it would be left behind.
+func step_aboard(pace: float, off: float) -> void:
+	if silent:
+		return
+	var voice := _take_2d()
+	voice.stream = _pick("step_metal")
+	voice.volume_db = lerpf(-19.0, -15.0, smoothstep(0.55, 3.0, pace)) - off * 1.6
+	voice.pitch_scale = randf_range(0.93, 1.02)
+	voice.bus = effects_bus()
+	voice.play()
+
+
 ## A step of anybody but the player: a friend, a raider. It says where they are.
 func other_step(at: Vector3, surface: String, pace: float, crouching: bool, sprinting: bool) -> void:
 	if silent or _gap(at) > OTHERS_REACH:

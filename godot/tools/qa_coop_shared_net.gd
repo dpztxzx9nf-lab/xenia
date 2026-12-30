@@ -12,10 +12,12 @@ const Holdouts := preload("res://scripts/poi_holdouts/holdout_rules.gd")
 const Drops := preload("res://scripts/world_gen/supply_drops/drop_rules.gd")
 const Stock := preload("res://scripts/world_gen/stock/world_stock.gd")
 const Pods := preload("res://scripts/tunnel_transit/transit_sites.gd")
+const TeamJob := preload("res://scripts/poi_holdouts/team_job.gd")
 const Sites := preload("res://scripts/poi_holdouts/holdout_sites.gd")
 
 var fails := 0
 var _server: Node
+var _only := ""  # One part of it, by its name.
 var _owner := Guest.new("a")
 var _friend := Guest.new("b")
 var _stranger := Guest.new("c")
@@ -53,6 +55,8 @@ func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--port="):
 			_server.port = int(arg.trim_prefix("--port="))
+		if arg.begins_with("--only="):
+			_only = arg.trim_prefix("--only=")
 	add_child(_server)
 	await ticks(8)
 	for guest: Guest in [_owner, _friend, _stranger]:
@@ -66,12 +70,10 @@ func _ready() -> void:
 	await ticks(12)
 	ok("the server says that it decides about kits", _owner.heard("ow_pack", "here").size() == 1)
 	ok("all three are welcomed", _owner.id > 0 and _friend.id > 0 and _stranger.id > 0)
-	await _bases()
-	await _pods()
-	await _kits()
-	await _holdout()
-	await _drops()
-	await _boxes()
+	var parts: Dictionary[String, Callable] = {"bases": _bases, "pods": _pods, "kits": _kits, "holdout": _holdout, "drops": _drops, "boxes": _boxes}
+	for part in parts:
+		if _only == "" or _only == part:
+			await parts[part].call()
 	for guest: Guest in [_owner, _friend, _stranger]:
 		guest.close()
 	print("DONE fails=", fails)
@@ -243,10 +245,16 @@ func _holdout() -> void:
 			for id: int in rules.rows[site]["held"].keys():
 				_server._land_hit(rec(_owner if id % 2 == 0 else _friend), id, 99.0, 0)
 			await ticks(1)
+			if number in [2, 3] and rules.left_of(site) == 0 and _phase(_friend) == [Holdouts.Phase.LIVE, number]:
+				if number == 2:
+					await _cell(rules, site)
+				else:
+					await _breakers(rules, site)
 			if _phase(_friend) != [Holdouts.Phase.LIVE, number]:
 				break
 		ok("and is over for both at once", _phase(_owner) == _phase(_friend) and _phase(_friend)[0] == (Holdouts.Phase.DONE if number == Holdouts.WAVES else Holdouts.Phase.BREAK), _phase(_friend))
 		await ticks(40)
+	await _store(rules, site)
 	ok("never more zombies than an update can hold", most <= Holdouts.ROOM + 1, most)
 	await ticks(220)
 	ok("then the generator is quiet again", rules.rows.is_empty() and _friend.holdouts.is_empty(), _friend.holdouts)
@@ -262,6 +270,87 @@ func _holdout() -> void:
 	put(_friend, at + Vector3(300, 0, 0))
 	await ticks(130)
 	ok("it ends when everybody has left, and its zombies with it", rules.rows.is_empty() and not out.is_empty() and not out.any(func(id: int) -> bool: return _server._zombies.has(id)))
+
+
+## In the second wave: one of them carries, the other stays.
+func _cell(rules: Holdouts, site: int) -> void:
+	ok("the second wave is not over without a power cell", rules.rows[site]["job"].open() and int(_friend.jobs[0][1]) == TeamJob.Kind.CELL, _friend.jobs)
+	_stand(_owner)
+	_stand(_friend)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	for junk: Variant in [null, "x", 99, [1], {}]:
+		_stranger.say("ow_hold", {"do": "job", "i": junk, "what": junk})
+		_stranger.say("ow_hold", {"do": "pry", "i": junk, "on": junk})
+	await ticks(16)
+	ok("nobody takes it from the generator", int(_friend.jobs[0][3]) == TeamJob.Cell.RACKED, _friend.jobs)
+	put(_owner, Sites.rack_of(site) + Vector3(0, 0, 1))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(16)
+	ok("everybody sees who carries it", int(_friend.jobs[0][5]) == _owner.id and int(_stranger.jobs[0][5]) == _owner.id, _friend.jobs)
+	rec(_owner)["down_left"] = 20.0
+	rec(_owner)["downed"] = true
+	await ticks(20)
+	ok("it falls when they go down", int(_friend.jobs[0][3]) == TeamJob.Cell.LYING, _friend.jobs)
+	_stand(_owner)
+	put(_friend, Sites.rack_of(site) + Vector3(0, 0, 1))
+	await ticks(6)
+	_friend.say("ow_hold", {"do": "job", "i": site, "what": "take"})
+	await ticks(12)
+	put(_friend, Sites.stand_of(site) + Vector3(0, 0, 2))
+	await ticks(6)
+	_friend.say("ow_hold", {"do": "job", "i": site, "what": "fit"})
+	await ticks(30)
+	ok("the other one brings it", _phase(_owner) == [Holdouts.Phase.BREAK, 2], [_phase(_owner), _owner.jobs])
+
+
+## In the third: one at each breaker.
+func _breakers(rules: Holdouts, site: int) -> void:
+	_stand(_owner)
+	_stand(_friend)
+	put(_owner, Sites.rack_of(site) + Vector3(0, 0, 1))
+	put(_friend, Sites.stand_of(site) + Vector3(0, 0, 2))
+	await ticks(6)
+	_owner.say("ow_hold", {"do": "job", "i": site, "what": "far"})
+	await ticks(12)
+	var up: float = float(_friend.jobs[0][6])
+	ok("with two there, one breaker holds for a few seconds only", up > 0.0 and up <= TeamJob.STAYS_UP, _friend.jobs)
+	ok("and is not enough", rules.rows[site]["job"].open())
+	_friend.say("ow_hold", {"do": "job", "i": site, "what": "near"})
+	await ticks(30)
+	ok("both together are", _phase(_owner) == [Holdouts.Phase.BREAK, 3], [_phase(_owner), _owner.jobs])
+
+
+## After the last wave: two at the doors, and one heap of loot for them both.
+func _store(rules: Holdouts, site: int) -> void:
+	var lot: Dictionary = _server.shared.drops.loot.things
+	var before := lot.keys()
+	ok("the store's lock lets go for the two who held it", _friend.doors.size() == 1 and int(_friend.doors[0][1]) == 2 and _stranger.doors == _friend.doors, _friend.doors)
+	for guest: Guest in [_owner, _friend]:
+		_stand(guest)
+		put(guest, Sites.store_of(site) + Basis(Vector3.UP, Sites.store_yaw_of(site)) * Vector3(0.5 if guest == _owner else -0.5, 0, 1.4))
+	await ticks(6)
+	_stranger.say("ow_hold", {"do": "pry", "i": site, "on": true})
+	_owner.say("ow_hold", {"do": "pry", "i": site, "on": true})
+	_friend.say("ow_hold", {"do": "pry", "i": site, "on": true})
+	await ticks(12)
+	ok("everybody sees who is at it, and nobody pries from afar", _stranger.doors[0][3].size() == 2, _stranger.doors)
+	await ticks(100)
+	ok("it takes a moment", int(_friend.doors[0][5]) == 0)
+	await ticks(130)
+	ok("then it is open for all", [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return guest.doors.size() == 1 and int(guest.doors[0][5]) == 1), _friend.doors)
+	var fresh := lot.keys().filter(func(id: int) -> bool: return not id in before)
+	ok("one heap of loot comes out, the same for all three", fresh.size() >= 5 and [_owner, _friend, _stranger].all(func(guest: Guest) -> bool: return fresh.all(func(id: int) -> bool: return guest.lying.has(id))), fresh.map(func(id: int) -> Array: return lot[id]["row"]))
+	# Nobody wants it here, and the next part counts what lies about.
+	lot.clear()
+	for guest: Guest in [_owner, _friend, _stranger]:
+		guest.lying.clear()
+
+
+## Others of the town may have got them meanwhile.
+func _stand(guest: Guest) -> void:
+	rec(guest)["health"] = 100.0
+	rec(guest)["downed"] = false
 
 
 ## One crate and one lot of guards for everybody.

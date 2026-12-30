@@ -11,6 +11,8 @@ var id := 0
 var at := Vector3.ZERO
 var log: Array[Dictionary] = []
 var holdouts: Array = []
+var jobs: Array = []
+var doors: Array = []
 var drops: Array = []
 var lying: Dictionary[int, Dictionary] = {}  # What this guest knows to lie on the ground,
 var mine: Array[int] = []  # and what of it they were given.
@@ -53,6 +55,8 @@ func _on_packet(_from: ENetPacketPeer, data: Dictionary, _reliable: bool) -> voi
 			at = WorldNet.vec3(data["p"])
 		"ow_hold":
 			holdouts = data["rows"]
+			jobs = data["jobs"]
+			doors = data["doors"]
 		"ow_air":
 			if data.has("rows"):
 				drops = Drops.checked(data["rows"])

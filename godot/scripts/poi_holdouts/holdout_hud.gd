@@ -90,9 +90,9 @@ func offered() -> String:
 	return prompt.offered() if prompt else ""
 
 
-func offer(key: String, words: String) -> void:
+func offer(key: String, words: String, more := "") -> void:
 	if prompt:
-		prompt.offer(key, words)
+		prompt.offer(key, words, GOLD, more)
 
 
 func announce(big: String, small: String, kind := "wave") -> void:

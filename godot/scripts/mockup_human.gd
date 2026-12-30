@@ -309,6 +309,8 @@ const WEAPON_SCALE := {
 	"lmg_tan": 0.92,
 }
 var _hand_attach: BoneAttachment3D
+## Lays both arms round something heavy once everything else is posed, see coop/carry_pose.gd.
+var burden: Callable
 const PISTOL_SUPPORT_WIDTH := {"glock": 0.044, "deagle": 0.052, "revolver": 0.048}
 
 func _apply_weapon_scale() -> void:
@@ -1387,6 +1389,8 @@ func _process(delta: float) -> void:
 		_carry_head(delta)
 		_hold_kind = ""
 	_pose_kick(delta)
+	if burden.is_valid():
+		burden.call(self)
 	_ease_from_last(delta)
 	_last_asides = _asides.duplicate()
 	_last_ways = _ways.duplicate()

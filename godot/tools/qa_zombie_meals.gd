@@ -164,6 +164,18 @@ func _leaves_it() -> void:
 	await pass_time([marcher], 200)
 	ok("a horde walks on past", marcher.wits.meal == null and marcher.global_position.x > 10.0, marcher.global_position.x)
 	clear([marcher])
+	# Slow, but it gets there: nine centimetres between two looks.
+	var slow := one(Vector3(12, 0.05, 0))
+	slow.set_physics_process(false)
+	var meal := Meals.lay(Vector3.ZERO, 500.0)
+	for i in 80:
+		slow.wits.think([player] as Array[Node3D], player, 0.2)
+		slow.position.x -= 0.09
+	ok("one that is slow does not give up on it", slow.wits.meal == meal and meal.left > 0.0)
+	for i in 40:
+		slow.wits.think([player] as Array[Node3D], player, 0.2)
+	ok("one that cannot get there does", meal.gone() and slow.wits.meal == null)
+	clear([slow])
 
 
 func _company() -> void:

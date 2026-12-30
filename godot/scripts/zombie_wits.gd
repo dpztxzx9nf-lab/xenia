@@ -239,8 +239,10 @@ func _eat(step: float) -> void:
 		meal.left -= step
 		return
 	var gap := me.global_position.distance_to(meal_place())
-	_no_way = 0.0 if gap < _least - 0.1 else _no_way + step
-	_least = minf(_least, gap)
+	_no_way += step
+	if gap < _least - 0.1:
+		_no_way = 0.0
+		_least = gap
 	if _no_way > 6.0:
 		meal.left = 0.0 if meal.seats.count(0) >= meal.seats.size() - 1 else meal.left  # Nobody gets there.
 		leave_meal()

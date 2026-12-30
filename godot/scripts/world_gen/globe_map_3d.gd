@@ -13,6 +13,8 @@ extends Control
 
 signal place_picked(id: StringName)
 
+const News := preload("res://scripts/world_gen/world_news.gd")
+const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
 const Pins := preload("res://scripts/world_gen/map_pins.gd")
@@ -66,7 +68,7 @@ var _me: Dictionary
 var _drop: Dictionary
 var _air_drop: Dictionary
 var _convoy: Dictionary
-var _event: Dictionary
+var _news: Array[Dictionary] = []
 var _extracts: Array[Dictionary] = []
 var _vaults: Array[Dictionary] = []
 var _kits: Array[Dictionary] = []
@@ -201,7 +203,6 @@ func _build() -> void:
 	_drop = _pin(world, AMBER, &"gem", 9.0, 48.0, 58.0)
 	_air_drop = _pin(world, Color("FF8A2A"), &"gem", 9.0, 48.0, 58.0)
 	_convoy = _pin(world, Color("E23A3A"), &"gem", 9.0, 48.0, 58.0)
-	_event = _pin(world, Color("FFB03A"), &"gem", 9.0, 48.0, 58.0)
 	_flag = _pin(world, Pins.GOLD, &"drop", 10.0, 30.0, 26.0)
 
 
@@ -691,12 +692,17 @@ func _tend_pins() -> void:
 		(_convoy["head"] as Node3D).rotation.y = _seconds * 1.7
 	_settle(_convoy, ambush.is_finite())
 	(_convoy["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.55)
-	var live_event := map.event_spot()
-	if live_event.is_finite():
-		_plant(_event, live_event)
-		(_event["head"] as Node3D).rotation.y = _seconds * 1.6
-	_settle(_event, live_event.is_finite())
-	(_event["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5)
+	var news := News.rows()
+	while _news.size() < news.size():
+		_news.append(_pin(_ball.get_parent(), UiKit.AMBER, &"gem", 8.0, 42.0, 52.0))
+	for i in _news.size():
+		if i < news.size():
+			_plant(_news[i], Vector2(news[i]["at"].x, news[i]["at"].z))
+			(_news[i]["head"] as Node3D).rotation.y = _seconds * 1.6
+			((_news[i]["head"] as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("tint", news[i]["tint"])
+			(_news[i]["light"] as ShaderMaterial).set_shader_parameter("tint", news[i]["tint"])
+		_settle(_news[i], i < news.size())
+		(_news[i]["light"] as ShaderMaterial).set_shader_parameter("beat", beat * 1.5 + i * 0.2)
 	var raids: Array[Vector2] = map.raid_spots() if map.has_method("raid_spots") else []
 	while _raids.size() < raids.size():
 		_raids.append(_pin(_ball.get_parent(), Pins.RAID, &"gem", 8.0, 42.0, 52.0))
@@ -1076,8 +1082,10 @@ func _draw_signs() -> void:
 		_plate(_air_drop, "SUPPLY DROP", "", Pins.SLATE, Color("FF8A2A"), "", false)
 	if _seen(_convoy):
 		_plate(_convoy, "CONVOY", "", Pins.SLATE, Color("E23A3A"), "", false)
-	if _seen(_event):
-		_plate(_event, "EVENT", "", Pins.SLATE, Color("FFB03A"), "", false)
+	var news := News.rows()
+	for i in mini(news.size(), _news.size()):
+		if _seen(_news[i]):
+			_plate(_news[i], News.words(news[i]).to_upper(), "", Pins.SLATE, news[i]["tint"], "", false)
 	var held := map.base_marks()
 	for i in mini(_bases.size(), held.size()):
 		if held[i]["claimed"] and _seen(_bases[i]):

@@ -8,6 +8,7 @@ extends Control
 ## The list of places beside it serves both maps: with `flat` off only the list is drawn, over
 ## the globe of globe_map_3d.gd, which asks here for what is where.
 
+const News := preload("res://scripts/world_gen/world_news.gd")
 const Glass := preload("res://scripts/hud/glass.gd")
 const UiKit := preload("res://scripts/hud/ui_kit.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
@@ -585,11 +586,13 @@ func event_rows() -> Array[Dictionary]:
 	for row in kits:
 		if row["mine"]:
 			rows.append({"at": row["at"], "word": "%s  ·  %s" % [row["name"], row["note"]], "tint": row["tint"], "mine": true})
+	for row in News.rows():
+		rows.append({"at": Vector2(row["at"].x, row["at"].z), "word": News.words(row), "tint": row["tint"]})
 	for spot in raid_spots():
 		rows.append({"at": spot, "word": "RAID", "tint": Pins.RAID})
 	for spot in extract_spots():
 		rows.append({"at": spot, "word": "EXTRACT", "tint": Pins.EXTRACT})
-	for row: Array in [[event_spot(), "EVENT", "FFB03A"], [air_drop_spot(), "SUPPLY DROP", "FF8A2A"], [drop_spot(), "DROP", "FF8A2A"], [convoy_spot(), "CONVOY", "E23A3A"], [flare_spot(), "FLARE", "FF3A1A"]]:
+	for row: Array in [[air_drop_spot(), "SUPPLY DROP", "FF8A2A"], [drop_spot(), "DROP", "FF8A2A"], [convoy_spot(), "CONVOY", "E23A3A"], [flare_spot(), "FLARE", "FF3A1A"]]:
 		if (row[0] as Vector2).is_finite():
 			rows.append({"at": row[0], "word": row[1], "tint": Color(row[2])})
 	for row in kits:
@@ -787,13 +790,6 @@ func flare_spot() -> Vector2:
 		var drops: Node = play_root.get_node_or_null("SupplyDrops")
 		if drops and drops.has_method("flare_map_spot"):
 			return drops.flare_map_spot()
-	return Vector2.INF
-
-
-## Where the live public world event is, or Vector2.INF.
-func event_spot() -> Vector2:
-	if play_root and play_root.get("public_events"):
-		return play_root.public_events.map_spot()
 	return Vector2.INF
 
 

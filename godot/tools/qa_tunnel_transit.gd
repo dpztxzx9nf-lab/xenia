@@ -216,6 +216,12 @@ func _check_lining() -> void:
 
 
 func _check_prompt() -> void:
+	await _stand_at(Sites.by_id("main_town"), true)
+	await ticks(60)
+	ok("no land hangs into the hub", not net._zone.terrain.visible)
+	put(Places.arrival(0) + Vector3.UP * 0.1)
+	await ticks(60)
+	ok("and it is there outside", net._zone.terrain.visible)
 	for i in Sites.count():
 		await _stand_at(i, true)
 		await look_for("[E] Board Pod: Ride to %s")

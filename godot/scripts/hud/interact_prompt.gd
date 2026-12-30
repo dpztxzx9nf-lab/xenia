@@ -41,6 +41,7 @@ var _notes: VBoxContainer
 var _find := Control.new()
 var _found: Array = []  # The weapon on the card, and what it is held against.
 var _find_key := ""
+var _gains := RegEx.create_from_string("^\\+(\\d+) ([^%+·]+)$")
 var _tiers := RegEx.create_from_string("\\[(" + TIERS + ")\\]")
 
 
@@ -153,7 +154,19 @@ func wants(button: String, voice: Node) -> bool:
 	return _voices.any(func(each: Node) -> bool: return each != voice and each.key == button)
 
 
+## More of the same thing adds up in the note that is already there.
 func note(voice: Node, words: String, tint: Color) -> void:
+	var gain := _gains.search(words)
+	if gain:
+		for card: Control in _notes.get_children():
+			var told: Label = card.get_child(0)
+			var before := _gains.search(String(told.get_meta(&"said")))
+			if before and before.get_string(2) == gain.get_string(2) and card.get_meta(&"voice") == voice.get_instance_id():
+				var sum := "+%d %s" % [int(before.get_string(1)) + int(gain.get_string(1)), gain.get_string(2)]
+				told.set_meta(&"said", sum)
+				told.text = _plain(sum)
+				card.set_meta(&"age", minf(card.get_meta(&"age"), FADE_IN))
+				return
 	while _notes.get_child_count() >= NOTES:
 		var oldest := _notes.get_child(0)
 		_notes.remove_child(oldest)

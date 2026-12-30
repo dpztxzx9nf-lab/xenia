@@ -77,7 +77,7 @@ func push_kind(kind: String, data: Dictionary) -> void:
 			var poi := String(data.get("poi", "A hotspot")).strip_edges()
 			push("%s cleared" % poi, LIVE)
 		"kill":
-			push("%s eliminated a zombie" % _who(data), CREAM)
+			_push_kill(_who(data))
 		"down":
 			var by := String(data.get("by", "")).strip_edges()
 			push("%s was taken down by %s" % [_who(data), by] if by != "" else "%s went down" % _who(data), CORAL)
@@ -85,6 +85,19 @@ func push_kind(kind: String, data: Dictionary) -> void:
 			var text := String(data.get("text", "")).strip_edges()
 			if text != "":
 				push(text, CREAM)
+
+
+## A run of kills by the same person is one line that counts.
+func _push_kill(who: String) -> void:
+	var count := 1
+	for event in _events:
+		if String(event.get("killer", "")) == who:
+			count += int(event["count"])
+			_events.erase(event)
+			break
+	push("%s eliminated a zombie" % who if count == 1 else "%s eliminated %d zombies" % [who, count], CREAM)
+	_events[0]["killer"] = who
+	_events[0]["count"] = count
 
 
 func feed_count() -> int:

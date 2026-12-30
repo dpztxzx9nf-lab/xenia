@@ -270,8 +270,11 @@ func _process(_delta: float) -> void:
 				or leg == Leg.RIDING and i == _stop and _metres_from(false) < BEHIND
 	for pod: Node3D in _pods.get_children():
 		pod.visible = pod.position.distance_to(spot) < SEEN
-	# The land hangs down deep at the seams between its tiles, right across the tunnels.
-	_zone.terrain.visible = leg != Leg.RIDING or minf(_metres_from(true), _metres_from(false)) < Sites.TUNNEL
+	# The land hangs down deep at the seams between its tiles, right across the tunnels, and through
+	# the hub until the fine tiles above it are there. Nobody can look out of either.
+	var eye := get_viewport().get_camera_3d()
+	var shut_in := eye != null and Vaults.inside(_zone.to_local(eye.global_position))
+	_zone.terrain.visible = not shut_in and (leg != Leg.RIDING or minf(_metres_from(true), _metres_from(false)) < Sites.TUNNEL)
 	_seat_friends()
 	if _host.field_hud:
 		_host.field_hud.riding_to = "Pod to %s" % Sites.goal_of(_stop, _from_hub) if under_way() else ""

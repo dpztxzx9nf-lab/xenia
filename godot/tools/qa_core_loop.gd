@@ -312,10 +312,10 @@ func _check_skills() -> void:
 	ok("the skill tree leaves the backpack its sixteen tiles", pack.capacity >= 16, pack.capacity)
 	var before: int = pack.capacity
 	skills.grant_points(3)
-	ok("a pack perk is learned", skills.unlock("trail_pack"))
+	ok("a pack perk is learned", skills.unlock("tracker") and skills.unlock("trail_pack"))
 	skills.tick_world()
 	ok("and adds to them", pack.capacity == before + 2 and _hud().bag.room() == before + 2, [pack.capacity, _hud().bag.room()])
-	ok("a steadier hand is learned", skills.unlock("quick_reload") and skills.unlock("steady_ads"))
+	ok("a steadier hand is learned", skills.unlock("steady_ads"))
 	ok("and the recoil that the player feels goes by it", SkillTrees.modifier("recoil_mult") < 0.9)
 
 

@@ -19,12 +19,22 @@ static func next_tier(player: Node, kind: String) -> int:
 
 
 static func price(tier: int) -> Vector2i:
-	return PRICES[tier]
+	return Vector2i(_cost(PRICES[tier].x), _cost(PRICES[tier].y))
+
+
+static func _cost(amount: int) -> int:
+	return maxi(1, ceili(amount * SkillTrees.modifier("tuning_cost_mult") * SkillTrees.bench_scale)) if amount > 0 else 0
+
+
+## The best that this player can make of a gun at a bay of this tier.
+static func best(bay: int) -> int:
+	var made: int = MOST[clampi(bay, 0, MOST.size() - 1)]
+	return mini(made + int(SkillTrees.modifier("tuning_bonus")), PRICES.size() - 1) if bay > 0 else made
 
 
 static func bay_for(tier: int) -> int:
 	for bay in MOST.size():
-		if MOST[bay] >= tier:
+		if best(bay) >= tier:
 			return bay
 	return MOST.size()
 
@@ -36,9 +46,9 @@ static func words(player: Node, bay: int) -> String:
 	if next == 0:
 		return ""
 	var gun := String(Weapons.spec(kind).get("label", kind))
-	if MOST[clampi(bay, 0, MOST.size() - 1)] < next:
+	if best(bay) < next:
 		return "Tier %d of this bay can make your %s %s" % [bay_for(next), gun, Rarity.tier_name(next).capitalize()]
-	return "Hold to make your %s %s: $%d and %d scrap" % [gun, Rarity.tier_name(next).capitalize(), PRICES[next].x, PRICES[next].y]
+	return "Hold to make your %s %s: $%d and %d scrap" % [gun, Rarity.tier_name(next).capitalize(), price(next).x, price(next).y]
 
 
 ## "" when it was done, or why not.
@@ -47,9 +57,9 @@ static func improve(player: Node, bay: int, purse: Node) -> String:
 	var next := next_tier(player, kind)
 	if next == 0:
 		return "Nothing left to improve"
-	if MOST[clampi(bay, 0, MOST.size() - 1)] < next:
+	if best(bay) < next:
 		return "Needs tier %d of the Gunsmith Bay" % bay_for(next)
-	var cost := PRICES[next]
+	var cost := price(next)
 	if purse == null or not purse.pay(cost.x, cost.y):
 		return "Need $%d and %d scrap" % [cost.x, cost.y]
 	player.set_loot_rarity(kind, next)

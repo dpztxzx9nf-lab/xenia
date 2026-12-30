@@ -245,7 +245,7 @@ func _check_boxes() -> void:
 	var tried := {}
 	for room: Room in i.rooms:
 		for box in room.boxes:
-			if tried.has(box.style) or box.looted:
+			if tried.has(box.style) or box.looted or box.locked():
 				continue
 			# Not the rooms that are still shut in.
 			tried[box.style] = true

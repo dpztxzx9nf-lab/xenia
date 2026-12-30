@@ -15,9 +15,10 @@ const TEAL_DARK := Color("154E56")
 const YELLOW := Color("E2A91F")
 const RUST := Color("A9502C")
 const WOOD := Color("A87B48")
+const CANVAS := Color("7C7A52")
 const RUST_DARK := Color("6E3420")
 
-const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5)}
+const SIZES := {"fuel_can": Vector3(0.36, 0.52, 0.19), "repair_kit": Vector3(0.50, 0.34, 0.26), "salvage": Vector3(0.66, 0.34, 0.5), "bundle": Vector3(0.39, 0.2, 0.24)}
 
 static var _meshes: Dictionary[String, Mesh] = {}
 static var _coat: ShaderMaterial
@@ -42,6 +43,8 @@ static func mesh_of(item: String) -> Mesh:
 			_draw_planks(kit, item == "roadblock")
 		elif item in ["steel", "ingot"]:
 			_draw_bars(kit, YELLOW if item == "ingot" else STEEL)
+		elif item == "bundle":
+			_draw_bundle(kit)
 		elif item == "marine_part":
 			_draw_propeller(kit)
 		elif item == "parcel":
@@ -109,6 +112,25 @@ static func _draw_bars(kit: Kit, tint: Color) -> void:
 		var turn := Basis(Vector3.UP, row[1])
 		kit.box(row[0], Vector3(0.3, 0.058, 0.092), tint, turn, 0.014)
 		kit.box((row[0] as Vector3) + Vector3.UP * 0.03, Vector3(0.12, 0.004, 0.04), tint.darkened(0.25), turn, 0.0)
+
+
+## A canvas roll strapped round two magazines, with a dressing tied on top.
+static func _draw_bundle(kit: Kit) -> void:
+	kit.box(Vector3(0, 0.075, 0), Vector3(0.36, 0.13, 0.22), CANVAS, Basis.IDENTITY, 0.045)
+	kit.box(Vector3(0, 0.142, 0), Vector3(0.30, 0.016, 0.18), CANVAS.lightened(0.1), Basis.IDENTITY, 0.006)
+	for side: float in [-1.0, 1.0]:
+		# The rolled ends, and a strap with its buckle.
+		kit.tube(Vector3(side * 0.165, 0.075, 0), Vector3(side * 0.19, 0.075, 0), 0.056, CANVAS.darkened(0.18), 14)
+		kit.tube(Vector3(side * 0.186, 0.075, 0), Vector3(side * 0.194, 0.075, 0), 0.03, CANVAS.darkened(0.35), 12)
+		kit.box(Vector3(side * 0.095, 0.075, 0), Vector3(0.032, 0.142, 0.232), INK, Basis.IDENTITY, 0.02)
+		kit.box(Vector3(side * 0.095, 0.1, 0.119), Vector3(0.046, 0.04, 0.012), STEEL, Basis.IDENTITY, 0.004)
+		# A magazine under each strap, its top round showing.
+		var lean := Basis(Vector3.UP, side * 0.09)
+		kit.box(Vector3(side * 0.045, 0.165, -0.045), Vector3(0.15, 0.03, 0.062), INK, lean, 0.006)
+		kit.tube(Vector3(side * 0.045, 0.168, -0.045) + lean * Vector3(side * 0.07, 0, 0), Vector3(side * 0.045, 0.168, -0.045) + lean * Vector3(side * 0.1, 0, 0), 0.009, YELLOW, 8, 0.004)
+	kit.box(Vector3(0, 0.172, 0.05), Vector3(0.12, 0.045, 0.085), CREAM, Basis.IDENTITY, 0.012)
+	kit.box(Vector3(0, 0.196, 0.05), Vector3(0.05, 0.004, 0.016), RED, Basis.IDENTITY, 0.0)
+	kit.box(Vector3(0, 0.196, 0.05), Vector3(0.016, 0.004, 0.05), RED, Basis.IDENTITY, 0.0)
 
 
 ## A ship's propeller of bronze lying on its hub.

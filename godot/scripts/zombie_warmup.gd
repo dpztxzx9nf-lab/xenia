@@ -175,6 +175,12 @@ func _show_specks() -> void:
 	_specks.add_child(hits)
 	hits.global_transform = Transform3D.IDENTITY
 	hits.marks.lay(_specks.global_position, Vector3.UP, "metal", SPECK)
+	var track := MeshInstance3D.new()  # Only for a tracker, and then in the middle of a hunt.
+	track.mesh = PlaneMesh.new()
+	track.mesh.size = Vector2.ONE * SPECK
+	track.material_override = ShaderMaterial.new()
+	track.material_override.shader = preload("res://shaders/track_print.gdshader")
+	_specks.add_child(track)
 	hits.blood.lay(_specks.global_position, Vector3.UP, Vector3.RIGHT, Vector2.ONE * SPECK, hits.Blood.Form.DROP)
 
 

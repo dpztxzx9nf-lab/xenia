@@ -1,21 +1,24 @@
 extends Node
-## XP, the three branches of the skill tree, real modifiers, save/load, and Cash respec.
+## XP, the three paths of the skill tree, real modifiers, save/load, and Cash respec.
 ## godot --headless --path godot res://tools/qa_skill_trees.tscn -- --no-signin
 
 const Trees := preload("res://scripts/progression/skill_trees.gd")
 const SkillUi := preload("res://scripts/progression/skill_panel.gd")
 const Wallet := preload("res://scripts/world_gen/wallet.gd")
-const Barricade := preload("res://scripts/world_gen/placeable_barricade.gd")
 const SAVE := "user://qa_skill_trees.json"
 
-const GUNPLAY: Array[String] = ["quick_reload", "steady_ads", "snap_shot", "iron_grip", "deadeye"]
-const HUNTER: Array[String] = ["trail_pack", "keen_harvest", "quiet_camp", "field_dress", "apex_hunter"]
-const COMPOUND: Array[String] = ["cheap_frames", "hot_rig", "thick_plate", "nest_optics", "compound_grid"]
-const SURVIVOR: Array[String] = ["iron_lungs", "scavenger", "quiet_step", "field_medic", "grit"]
-const ENGINEER: Array[String] = ["power_savant", "master_smith", "grease_monkey", "fortifier", "salvage_eye"]
-const VANGUARD: Array[String] = ["quick_hands", "steady_aim", "heavy_hitter", "parkour_flow", "demolitionist"]
+const BODY: Array[String] = ["iron_lungs", "grit", "parkour_flow", "field_medic", "second_wind"]
+const OTHERS: Array[Array] = [
+	["steady_ads", "bench_hand", "iron_grip", "fine_tuning", "steady_aim"], ["field_repair", "master_smith", "grease_monkey", "nest_optics", "cheap_frames"],
+	["salvage_eye", "deep_search", "scavenger", "lock_picks", "deep_pockets"], ["tracker", "trail_pack", "keen_harvest", "quiet_step", "apex_hunter"],
+	["quick_reload", "heavy_hitter", "crowd_fighter", "quick_hands", "demolitionist"],
+]
+const Tuning := preload("res://scripts/progression/gun_tuning.gd")
+const Mods := preload("res://scripts/weapon_mods/weapon_mod_system.gd")
 
-const RELOAD := 1.18 * 1.10 * 1.08 * 1.20
+var PART: String = Mods.Registry.ORDER[0]
+
+const RELOAD := 1.18 * 1.20
 
 var fails := 0
 var trees: Trees
@@ -67,7 +70,9 @@ func _check_start() -> void:
 			ok("%s has five perks" % lane["title"], lane["perks"].size() == 5)
 			for perk: Dictionary in lane["perks"]:
 				perks[perk["id"]] = true
-	ok("three branches, thirty perks, each with an effect", Trees.TREES.size() == 3 and perks.size() == 30 and Trees.PERK_MODS.keys().all(func(id: String) -> bool: return perks.has(id)) and Trees.PERK_MODS.size() == 30, perks.size())
+	ok("three paths, thirty perks, each with an effect", Trees.TREES.map(func(tree: Dictionary) -> String: return tree["id"]) == ["gunsmith", "scavenger", "fighter"] and perks.size() == 30 and perks.keys().all(func(id: String) -> bool: return Trees.PERK_MODS.has(id)), perks.size())
+	ok("nine old perks still do what they did, and are in no path", Trees.KEPT.size() == 9 and Trees.KEPT.keys().all(func(id: String) -> bool: return Trees.PERK_MODS.has(id) and not perks.has(id)))
+	ok("every effect has a default", Trees.PERK_MODS.values().all(func(mods: Dictionary) -> bool: return mods.keys().all(func(key: String) -> bool: return Trees.DEFAULTS.has(key))))
 	ok("default reload modifier is 1", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.0))
 	ok("query API matches the static helper", is_equal_approx(Trees.modifier("reload_speed_mult"), trees.get_modifier("reload_speed_mult")))
 
@@ -86,18 +91,19 @@ func _check_xp_and_level() -> void:
 
 
 func _check_unlocks() -> void:
-	ok("later Survivor perks stay locked", not trees.can_unlock("scavenger") and not trees.unlock("scavenger"))
+	ok("later Body perks stay locked", not trees.can_unlock("grit") and not trees.unlock("grit"))
+	ok("an old perk cannot be learned any more", not trees.can_unlock("snap_shot") and not trees.unlock("snap_shot"))
 	ok("Iron Lungs unlocks first", trees.unlock("iron_lungs") and trees.has_perk("iron_lungs"))
-	ok("Scavenger opens after Iron Lungs", trees.unlock("scavenger"))
-	for id in SURVIVOR:
+	ok("Grit opens after Iron Lungs", trees.unlock("grit"))
+	ok("two perks are the first rank of a path", trees.learned("fighter") == 2 and trees.rank("fighter") == 1 and trees.path() == "fighter", [trees.learned("fighter"), trees.rank("fighter"), trees.path()])
+	for id in BODY:
 		if not trees.has_perk(id):
 			ok("unlock %s" % id, trees.unlock(id), trees.points)
-	for id in ENGINEER:
-		ok("unlock %s" % id, trees.unlock(id), trees.points)
-	for id in VANGUARD:
-		ok("unlock %s" % id, trees.unlock(id), trees.points)
-	for id: String in GUNPLAY + HUNTER + COMPOUND:
-		ok("unlock %s" % id, trees.unlock(id), trees.points)
+	ok("five are the second", trees.rank("fighter") == 2)
+	for lane in OTHERS:
+		for id: String in lane:
+			ok("unlock %s" % id, trees.unlock(id), trees.points)
+	ok("a whole path is the third, and the player says which one they bring", trees.rank("scavenger") == 3 and trees.choose("scavenger") and trees.path() == "scavenger" and not trees.choose("nothing"), trees.path())
 	ok("all thirty perks are owned", trees.unlocked.size() == 30, trees.unlocked.size())
 	ok("spent points are gone", trees.points == 0, trees.points)
 
@@ -108,14 +114,14 @@ func _check_modifiers() -> void:
 	ok("Quiet Step cuts footsteps", is_equal_approx(trees.get_modifier("footstep_noise_mult"), 0.75))
 	ok("Field Medic raises healing", is_equal_approx(trees.get_modifier("heal_mult"), 1.30))
 	ok("Grit adds Max HP and eases falls", is_equal_approx(trees.get_modifier("max_hp_bonus"), 20.0) and is_equal_approx(trees.get_modifier("fall_slow_mult"), 0.70))
-	ok("Power Savant raises output", is_equal_approx(trees.get_modifier("power_output_mult"), 1.20))
 	ok("Master Smith cuts craft cost", is_equal_approx(trees.get_modifier("craft_cost_mult"), 0.80) and Trees.scaled_cost(120) == 96, Trees.scaled_cost(120))
 	ok("Grease Monkey helps vehicles", is_equal_approx(trees.get_modifier("fuel_economy_mult"), 1.25) and is_equal_approx(trees.get_modifier("repair_mult"), 1.25))
-	ok("Fortifier raises structure HP", is_equal_approx(trees.get_modifier("fort_hp_mult"), 1.25))
+	ok("Bench Hand makes attachments cheaper", Trees.part_cost(100) == 75 and Mods.craft_price(PART) == (Mods.Registry.SPECS[PART]["craft"] as Array).map(func(cost: int) -> int: return ceili(cost * 0.75)), Mods.craft_price(PART))
+	ok("Fine Tuning goes one step past the bay, for less", Tuning.best(1) == Tuning.MOST[1] + 1 and Tuning.best(0) == Tuning.MOST[0] and Tuning.best(3) == Tuning.PRICES.size() - 1 and Tuning.price(2) == Vector2i(240, 36) and Tuning.bay_for(3) == 1, [Tuning.best(1), Tuning.price(2)])
 	ok("Salvage Eye is on", trees.get_modifier("salvage_eye") >= 0.5)
-	ok("every reload perk counts, as it did in two trees", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
-	ok("and every recoil and aim perk", is_equal_approx(trees.get_modifier("recoil_mult"), 0.80 * 0.82 * 0.88) and is_equal_approx(trees.get_modifier("ads_sway_mult"), 0.80 * 0.82 * 0.92 * 0.90))
-	ok("backpack slots, hunting, bases and turrets", is_equal_approx(trees.get_modifier("pack_slots_bonus"), 5.0) and is_equal_approx(trees.get_modifier("hunt_yield_mult"), 1.25 * 1.10 * 1.20 * 1.15) and Trees.station_cost(200) == 153 and is_equal_approx(trees.get_modifier("rig_payout_mult"), 1.20 * 1.15) and is_equal_approx(trees.get_modifier("wall_hp_mult"), 1.25) and is_equal_approx(trees.get_modifier("turret_range_mult"), 1.20), Trees.station_cost(200))
+	ok("both reload perks count", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
+	ok("and every recoil and aim perk", is_equal_approx(trees.get_modifier("recoil_mult"), 0.80 * 0.82 * 0.88) and is_equal_approx(trees.get_modifier("ads_sway_mult"), 0.80 * 0.82))
+	ok("backpack slots, hunting, bases and turrets", is_equal_approx(trees.get_modifier("pack_slots_bonus"), 4.0) and is_equal_approx(trees.get_modifier("hunt_yield_mult"), 1.25 * 1.15) and Trees.station_cost(200) == 170 and is_equal_approx(trees.get_modifier("turret_range_mult"), 1.20), Trees.station_cost(200))
 	ok("Heavy Hitter raises melee", is_equal_approx(trees.get_modifier("melee_damage_mult"), 1.25) and is_equal_approx(trees.get_modifier("melee_stagger_mult"), 1.25))
 	ok("Parkour Flow speeds recovery", is_equal_approx(trees.get_modifier("slide_recovery_mult"), 1.15) and is_equal_approx(trees.get_modifier("mantle_speed_mult"), 1.15))
 	ok("Demolitionist raises blasts", is_equal_approx(trees.get_modifier("blast_radius_mult"), 1.20) and is_equal_approx(trees.get_modifier("blast_damage_mult"), 1.20))
@@ -140,10 +146,28 @@ func _check_modifiers() -> void:
 			radius = noise.radius
 	ok("Quiet Step shrinks a walk footstep to 9 m", is_equal_approx(radius, 9.0), radius)
 
-	var wall: Node3D = Barricade.new()
-	add_child(wall)
-	wall.setup("wood", 1, 0)
-	ok("Fortifier raises a wood barricade to 312.5 HP", is_equal_approx(wall.max_hp, 312.5), wall.max_hp)
+	var most: int = int(Weapons.spec("m4")["reserve"]) * 2
+	body.add_rounds("m4", 5000)
+	ok("Deep Pockets carries 30%% more than %d rounds" % most, int(body._ammo["m4"]["reserve"]) == int(most * 1.3), body._ammo["m4"]["reserve"])
+	body.brawl.stamina = 20.0
+	body.catch_breath(Trees.modifier("kill_stamina_bonus"))
+	ok("Second Wind gives back stamina for a kill", is_equal_approx(body.brawl.stamina, 34.0), body.brawl.stamina)
+	var crowd: Array[Node3D] = []
+	for i in 4:
+		var one := Node3D.new()
+		one.add_to_group("zombies")
+		add_child(one)
+		one.global_position = body.global_position + Vector3(2.0 + i, 0, 0)
+		crowd.append(one)
+	ok("four infected close by are a crowd", body._in_a_crowd())
+	crowd[0].global_position += Vector3(40, 0, 0)
+	body._crowd_until = 0
+	ok("three are not", not body._in_a_crowd())
+	for one in crowd:
+		one.free()
+	Trees.even_fight = true
+	ok("none of it counts in a match", Trees.modifier("kill_stamina_bonus") == 0.0 and Trees.modifier("crowd_damage_mult") == 1.0 and Trees.most_reserve("m4") == most)
+	Trees.even_fight = false
 
 	var change: Array = shop.loose_change()
 	ok("Scavenger finds 8 Scrap and $23 in a search", change == [["cash", 23], ["scrap", 8]], change)
@@ -161,6 +185,7 @@ func _check_save_load() -> void:
 	trees.reload()
 	ok("reload restores level and XP", trees.level == kept_level and trees.xp == kept_xp, [trees.level, trees.xp])
 	ok("reload restores every unlocked perk", trees.unlocked.size() == 30 and trees.has_perk("demolitionist") and trees.has_perk("grit"))
+	ok("reload restores the path they chose", trees.path() == "scavenger", trees.path())
 	ok("reload restores respec count", trees.respecs == kept_respecs, trees.respecs)
 	ok("reload restores what they do", is_equal_approx(trees.get_modifier("reload_speed_mult"), RELOAD))
 
@@ -170,6 +195,7 @@ func _check_respec() -> void:
 	ok("a cheap purse cannot respec", not trees.respec(shop) and trees.unlocked.size() == 30 and shop.cash == 100)
 	shop.cash = 250
 	ok("Respec spends $250 and refunds every point", trees.respec(shop) and shop.cash == 0 and trees.unlocked.is_empty() and trees.points == 30, [shop.cash, trees.points, trees.unlocked.size()])
+	ok("and no path is any good to a base", trees.path() == "" and trees.chosen == "")
 	ok("respec count is saved", trees.respecs >= 1, trees.respecs)
 	ok("modifiers return to default after respec", is_equal_approx(trees.get_modifier("reload_speed_mult"), 1.0) and is_equal_approx(trees.get_modifier("max_hp_bonus"), 0.0))
 	trees.apply_to_player(body)
@@ -186,5 +212,9 @@ func _check_panel() -> void:
 	panel.show_skills()
 	ok("the skills panel opens", panel.ui_open())
 	ok("with a button for every perk", panel._perk_buttons.size() == 30)
+	ok("nothing is kept from an old tree here", not panel._kept.visible)
+	trees.unlocked.append("snap_shot")
+	trees.changed.emit()
+	ok("an old perk is named", panel._kept.visible and "Snap Shot" in panel._kept.text, panel._kept.text)
 	panel.close()
 	ok("the skills panel closes", not panel.ui_open())

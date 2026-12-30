@@ -643,7 +643,7 @@ func _raise(base: Node3D, row: Dictionary, spot: Vector3, kind: int) -> void:
 
 func _pack_near(spot: Vector3) -> int:
 	var pack := 0
-	for k in mini(Places.packs().size(), host._packs.size()):
+	for k in mini(Places.pack_count(), host._packs.size()):
 		if _flat(host._packs[k]["at"], spot) < _flat(host._packs[pack]["at"], spot):
 			pack = k
 	return pack

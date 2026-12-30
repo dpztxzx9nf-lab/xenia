@@ -332,6 +332,69 @@ func _watching() -> void:
 	player.camera_rig.set_first_person(false)
 	await _wait(0.1)
 	ok("the body is back in third person", player.humanoid.visible)
+	# Aiming in third person looks down the sights and comes back, with the second camera watching.
+	gym.go_to(0)
+	await _wait(0.6)
+	for gun: String in ["m4", "glock"]:
+		player.equip_weapon(gun)
+		await _wait(1.2)
+		for held: float in [1.2, 0.15, 0.5]:
+			gym.panel.set_side("Side")
+			await _hold("weapon_aim", held)
+			await _wait(1.0)
+			ok("the body is there after aiming for %.2f s (%s)" % [held, gun], _seen(), _layers())
+		Input.action_press("weapon_aim")
+		await _wait(1.0)
+		gym.panel.set_side("Off")
+		await _wait(0.2)
+		Input.action_release("weapon_aim")
+		await _wait(1.0)
+		ok("and when the second camera goes off meanwhile (%s)" % gun, _seen(), _layers())
+	gym.panel.set_side("Side")
+	Input.action_press("weapon_aim")
+	await _wait(1.0)
+	player.equip_weapon("m4")
+	await _wait(0.5)
+	Input.action_release("weapon_aim")
+	await _wait(1.2)
+	ok("and when the gun changes meanwhile", _seen(), _layers())
+	for times in 2:
+		player.camera_rig.set_first_person(true)
+		await _wait(0.4)
+		player.camera_rig.set_first_person(false)
+		await _wait(1.0)
+		ok("the body is there again after first person with the second camera on", _seen(), _layers())
+	await _shot("after_aiming")
+	# No place the sliders can put the camera leaves the body out.
+	Settings._current["aim_down_sights"] = false
+	for group: String in ["Camera", "Aiming"]:
+		for row: Array in Feel.GROUPS[group]:
+			if row[2] in ["DISTANCE", "SHOULDER", "AIM_DISTANCE", "AIM_SHOULDER"]:
+				Feel.tune(Feel.id_of(row), row[3])
+	for aiming: bool in [false, true]:
+		if aiming:
+			Input.action_press("weapon_aim")
+		for look: float in [-1.2, -0.035, 1.0]:
+			player.camera_rig.pitch = look
+			await _wait(0.6)
+			ok("the closest camera still shows the body%s, looking %.1f" % [", aiming" if aiming else "", look], _seen(), _layers())
+	Input.action_release("weapon_aim")
+	Settings._current["aim_down_sights"] = true
+	Feel.reset_all()
+	gym.panel.set_side("Off")
+
+
+## Whether the game's own camera draws the body and the gun.
+func _seen() -> bool:
+	var mask: int = player.camera_rig.camera.cull_mask
+	return player.humanoid.visible and player.humanoid.find_children("*", "GeometryInstance3D", true, false).all(func(each: GeometryInstance3D) -> bool: return each.layers & mask != 0)
+
+
+func _layers() -> Dictionary:
+	var kinds := {}
+	for each: GeometryInstance3D in player.humanoid.find_children("*", "GeometryInstance3D", true, false):
+		kinds[each.layers] = int(kinds.get(each.layers, 0)) + 1
+	return kinds
 
 
 func _everywhere() -> void:

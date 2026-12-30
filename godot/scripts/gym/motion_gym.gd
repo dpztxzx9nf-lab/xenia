@@ -209,10 +209,17 @@ func _process(delta: float) -> void:
 # arms and the gun that hang in front of the game's camera.
 func _show_body() -> void:
 	var rig: Node3D = player.camera_rig
+	# The game's camera puts the body away too while it is close to it, and keeps what to give back.
+	var put_away: Dictionary = rig._occluded_mesh_layers
 	if panel.side == "Off" or not rig.in_eye_view():
 		if not _reclad.is_empty():
 			for mesh in _reclad:
-				if is_instance_valid(mesh):
+				if not is_instance_valid(mesh):
+					continue
+				if put_away.has(mesh):
+					put_away[mesh] = _reclad[mesh]
+					mesh.layers = HIDDEN_BODY
+				else:
 					mesh.layers = _reclad[mesh]
 			_reclad.clear()
 			rig.camera.cull_mask &= ~HIDDEN_ARMS
@@ -224,7 +231,7 @@ func _show_body() -> void:
 		for each: Node in row[0].find_children("*", "GeometryInstance3D", true, false):
 			var mesh := each as GeometryInstance3D
 			if not _reclad.has(mesh):
-				_reclad[mesh] = mesh.layers
+				_reclad[mesh] = put_away.get(mesh, mesh.layers)
 			mesh.layers = row[1]
 
 

@@ -64,11 +64,11 @@ const GROUPS := {
 		["Sprint to first shot", "player.gd", "SPRINT_TO_FIRE", 0.0, 0.8, 0.01, "s"],
 		["Tactical sprint to first shot", "player.gd", "TAC_TO_FIRE", 0.0, 1.0, 0.01, "s"],
 		["Camera comes in", "orbit_camera.gd", "AIM_LAG", 2.0, 40.0, 0.5, ""],
-		["Camera distance", "orbit_camera.gd", "AIM_DISTANCE", 0.8, 3.5, 0.02, "m"],
+		["Camera distance", "orbit_camera.gd", "AIM_DISTANCE", 1.25, 3.5, 0.02, "m"],
 		["Camera to the side", "orbit_camera.gd", "AIM_SHOULDER", 0.0, 1.6, 0.01, "m"],
 	],
 	"Camera": [
-		["Distance", "orbit_camera.gd", "DISTANCE", 1.2, 5.0, 0.02, "m"],
+		["Distance", "orbit_camera.gd", "DISTANCE", 1.25, 5.0, 0.02, "m"],
 		["Height", "orbit_camera.gd", "HEIGHT", 1.2, 2.2, 0.01, "m"],
 		["Shoulder", "orbit_camera.gd", "SHOULDER", 0.0, 1.6, 0.01, "m"],
 		["Follows sideways", "orbit_camera.gd", "FOLLOW_FLAT", 4.0, 80.0, 1.0, ""],

@@ -6,6 +6,7 @@ signal searched(container: StaticBody3D)
 
 const Meshes := preload("res://scripts/world_gen/no_fake_props/break_meshes.gd")
 const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
+const Padlock := preload("res://scripts/world_gen/no_fake_props/padlock.gd")
 
 enum Kind { LOCKER, TOOLBOX, DUMPSTER }
 
@@ -26,7 +27,14 @@ var pad := &""
 var spot := Vector3.ZERO
 var yaw := 0.0
 var grounded := false
-var looted := false
+var looted := false:
+	set(yes):
+		looted = yes
+		if lock:
+			lock.visible = not yes
+## The padlock on it, or null. It hangs there for as long as there is something in it.
+var lock: Padlock
+var _lock_known := false
 ## How likely there is anything in it at all.
 var spare := 1.0
 
@@ -73,6 +81,27 @@ func _piece(into: Node3D, mesh: Mesh) -> void:
 	shown.material_override = Meshes.wood() if wardrobe else Meshes.metal()
 	shown.visibility_range_end = SEEN_FROM[kind]
 	into.add_child(shown)
+
+
+## Where a padlock hangs, from the hinge of the door. Vector3.INF for what has none.
+func lock_spot() -> Vector3:
+	return Vector3(SIZES[kind].x * 0.5 - 0.09, 0.79, 0.045) if kind == Kind.LOCKER and not wardrobe else Vector3.INF
+
+
+## `key` is its number in the shared world, so it is locked for everybody or for nobody.
+func mind_lock(key: int) -> void:
+	if _lock_known:
+		return
+	_lock_known = true
+	if lock_spot().is_finite() and Padlock.falls_on(key):
+		lock = Padlock.new()
+		lock.position = lock_spot()
+		lock.visible = not looted
+		_hinge.add_child(lock)
+
+
+func locked() -> bool:
+	return lock != null and not looted
 
 
 func ground(at: Vector3) -> void:

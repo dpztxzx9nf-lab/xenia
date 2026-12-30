@@ -34,10 +34,12 @@ const ABOUT := {
 	"repair_kit": "Mends a vehicle", "barricade": "Blocks a door or a path", "roadblock": "Stops vehicles",
 	"road_flare": "Light that draws the infected", "salvage": "Melt it down at a smelter", "steel": "For building at your base",
 	"ingot": "Break it up for scrap", "marine_part": "Break it up for scrap",
+	"bundle": "A magazine and a bandage, for you or for a supply shelf",
 	"molotov": "Burns a patch of ground", "frag": "Blows up after a moment", "c4": "Sticks, and goes off when you say",
 	"tripwire": "Lights up when something walks into it",
 }
-const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up"}
+const PATCHES := "Three of them patch your armor. A smelter melts it down"
+const USES := {"weapon": "Equip", "ammo": "Load", "medkit": "Use", "armor": "Wear", "bundle": "Unpack", "barricade": "Place", "roadblock": "Place", "ingot": "Break up", "marine_part": "Break up"}
 
 var world: Node
 var player: Node
@@ -242,7 +244,13 @@ func use_words(cell: int) -> String:
 			return "Hold" if String(player.get("weapon")) != String(item["weapon"]) else ""
 		Kind.QUICK:
 			return USES.get(item["id"], "Hold" if int(_cells[cell]["index"]) == 4 else "")
+	if item["id"] == "salvage" and _patches():
+		return "Patch armor"
 	return USES.get(item["id"], "")
+
+
+func _patches() -> bool:
+	return SkillTrees.modifier("field_repair_bonus") > 0.5
 
 
 func _can_drop(cell: int) -> bool:
@@ -273,7 +281,7 @@ func _use_tile(index: int) -> void:
 	var id := String(bag.tile(index).get("id", ""))
 	if id in ["barricade", "roadblock"]:
 		closed.emit()  # The hands are needed to place it.
-	if id in ["barricade", "roadblock", "ingot", "marine_part"]:
+	if id in ["barricade", "roadblock", "ingot", "marine_part", "bundle", "salvage"]:
 		bag.use(index)
 	else:
 		bag.equip(index)
@@ -572,7 +580,7 @@ func _card_rows() -> Array[Array]:
 		if item["id"] == "ammo":
 			said = Glass.title(String(item["weapon"])) + " ammo"
 		rows.append([said, 25, Glass.INK, 700, ""])
-		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else String(ABOUT.get(item["id"], "")), 17, Glass.SOFT, 500, ""])
+		rows.append(["Rounds for your %s" % Glass.title(String(item["weapon"])) if item["id"] == "ammo" else (PATCHES if item["id"] == "salvage" and _patches() else String(ABOUT.get(item["id"], ""))), 17, Glass.SOFT, 500, ""])
 		return rows
 	var kind := String(item["weapon"])
 	var tier := int(item.get("rarity", 0))

@@ -106,6 +106,7 @@ var _built: Dictionary[StringName, int] = {}  # How many openings of each place 
 var _hung: Dictionary[StringName, bool] = {}  # The places whose crates and drums stand.
 var _voices: Array[AudioStreamPlayer3D] = []
 var _next_voice := 0
+var _work := Searchable.Padlock.Work.new()
 var _offered: Node3D  # What the prompt was for on the last frame.
 
 
@@ -420,9 +421,18 @@ func floor_under(spot: Vector3) -> Dictionary:
 func tick(free: bool, key: String, pressed: bool) -> void:
 	var target := _in_reach() if free else null
 	if target == null:
+		_work.stop()
 		hud.offer("", "")
 		_offered = null
 		return
+	if target is Searchable and target.locked():
+		if _work.tick(hud, key, pressed and target == _offered, target, get_process_delta_time(), _play):
+			use(target)
+			hud.offer("", "")
+			target = null
+		_offered = target
+		return
+	_work.stop()
 	hud.offer(key, words_for(target))
 	# Only what was already on offer: a press that has just opened a crate, and so taken its
 	# prompt away, is not for the door behind it as well.
@@ -714,7 +724,10 @@ func search(container: Searchable) -> bool:
 		return true
 	var found := roll(container.kind, to_local(container.global_position))
 	var names: Array[String] = ["gun", "ammo", "armor", "medkit"]
-	get_parent().stock.open(container, mouth, found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]]))
+	var rows: Array = found.map(func(row: Array) -> Array: return [names[row[0]], int(LootCrates.PLATE) if row[0] == Pickup.Kind.ARMOR else 1, row[1], row[2]])
+	if container.lock:
+		rows.append_array(Searchable.Padlock.extra(_player, dice, to_local(container.global_position), _zone.atmosphere.is_night()))
+	get_parent().stock.open(container, mouth, rows)
 	return true
 
 

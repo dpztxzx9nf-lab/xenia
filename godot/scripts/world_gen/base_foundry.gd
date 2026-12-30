@@ -353,7 +353,7 @@ func collect_all(i: int) -> int:
 
 
 func _wants(kind: String) -> bool:
-	return _player._ammo.has(kind) and int(_player._ammo[kind]["reserve"]) < int(Weapons.spec(kind)["reserve"]) * 2
+	return _player._ammo.has(kind) and int(_player._ammo[kind]["reserve"]) < SkillTrees.most_reserve(kind)
 
 
 ## The gun that an Ammo Pack is made for: the one in hand, or else one that is carried.

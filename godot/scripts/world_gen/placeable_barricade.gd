@@ -2,17 +2,12 @@ extends StaticBody3D
 ## A placed wood barricade or metal roadblock. Solid cover that zombies and bullets meet,
 ## with health, hit shake, damage tilt, and a shatter into flying scrap.
 
+const Camp := preload("res://scripts/world_gen/props/camp_shapes.gd")
+
 const WOOD_HP := 250.0
 const METAL_HP := 500.0
 const WOOD := Color("8A5A32")
-const WOOD_DARK := Color("5C3A20")
-const BAG := Color("C2B48A")
-const BAG_DARK := Color("8E8260")
 const STEEL := Color("6E767C")
-const STEEL_DARK := Color("3E454A")
-const HAZARD := Color("E0B423")
-const HAZARD_INK := Color("1A1C1E")
-const CRACK := Color("2A2118")
 
 var kind := "wood"
 var hp := WOOD_HP
@@ -128,10 +123,11 @@ func _build() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	if kind == "metal":
-		_metal()
-	else:
-		_wood()
+	var metal := kind == "metal"
+	_show(Camp.metal_barricade() if metal else Camp.wood_barricade())
+	for i in 3:
+		_cracks.append(_show(Camp.barricade_wear(metal, i)))
+		_cracks[i].visible = false
 	if ghost:
 		return
 	var shape := CollisionShape3D.new()
@@ -142,40 +138,12 @@ func _build() -> void:
 	add_child(shape)
 
 
-func _wood() -> void:
-	_box(_visual, Vector3(0, 0.16, 0), Vector3(2.15, 0.32, 0.48), BAG)
-	_box(_visual, Vector3(-0.55, 0.34, 0.02), Vector3(0.95, 0.22, 0.42), BAG_DARK)
-	_box(_visual, Vector3(0.58, 0.34, -0.02), Vector3(0.92, 0.22, 0.42), BAG)
-	for x: float in [-0.92, 0.92]:
-		_box(_visual, Vector3(x, 0.78, 0), Vector3(0.12, 1.12, 0.12), WOOD_DARK)
-	_box(_visual, Vector3(0, 0.62, 0.02), Vector3(2.05, 0.1, 0.1), WOOD)
-	_box(_visual, Vector3(0, 0.92, -0.01), Vector3(2.08, 0.1, 0.1), WOOD_DARK)
-	_box(_visual, Vector3(0, 1.2, 0.02), Vector3(2.02, 0.1, 0.1), WOOD)
-	_beam(_visual, Vector3(-0.95, 0.42, 0.04), Vector3(0.95, 1.22, 0.04), 0.08, WOOD)
-	_beam(_visual, Vector3(0.95, 0.42, -0.04), Vector3(-0.95, 1.22, -0.04), 0.08, WOOD_DARK)
-	_add_cracks(1.22)
-
-
-func _metal() -> void:
-	_box(_visual, Vector3(0, 0.72, 0), Vector3(2.28, 1.28, 0.08), STEEL)
-	_box(_visual, Vector3(0, 0.72, 0.01), Vector3(2.32, 1.32, 0.04), STEEL_DARK)
-	for i in 6:
-		var y := 0.22 + float(i) * 0.2
-		_box(_visual, Vector3(0, y, 0.05), Vector3(2.26, 0.035, 0.03), STEEL.lightened(0.08))
-	for i in 5:
-		var x := -0.9 + float(i) * 0.45
-		_box(_visual, Vector3(x, 1.22, 0.06), Vector3(0.28, 0.16, 0.03), HAZARD if i % 2 == 0 else HAZARD_INK)
-	for x: float in [-0.95, 0.95]:
-		_beam(_visual, Vector3(x, 0.08, -0.28), Vector3(x, 1.28, 0.02), 0.07, STEEL_DARK)
-		_box(_visual, Vector3(x, 0.08, -0.18), Vector3(0.16, 0.12, 0.42), STEEL)
-	_add_cracks(1.32)
-
-
-func _add_cracks(top: float) -> void:
-	for i in 3:
-		var crack := _box(_visual, Vector3(-0.4 + float(i) * 0.4, top * 0.55, 0.07), Vector3(0.04, top * 0.42, 0.02), CRACK)
-		crack.visible = false
-		_cracks.append(crack)
+func _show(piece: MeshInstance3D) -> MeshInstance3D:
+	if ghost:
+		piece.material_override = _paint()
+		piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual.add_child(piece)
+	return piece
 
 
 func _show_wear() -> void:
@@ -203,42 +171,11 @@ func _throw_scrap() -> void:
 		bit.add_to_group("fort_scrap")
 
 
-func _box(into: Node3D, at: Vector3, size: Vector3, tint: Color) -> MeshInstance3D:
-	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	piece.mesh = mesh
-	piece.position = at
-	piece.material_override = _paint(tint)
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if ghost else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	into.add_child(piece)
-	return piece
-
-
-func _beam(into: Node3D, from: Vector3, to: Vector3, thick: float, tint: Color) -> void:
-	var piece := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	var span := to - from
-	mesh.size = Vector3(thick, maxf(span.length(), 0.08), thick)
-	piece.mesh = mesh
-	piece.position = (from + to) * 0.5
-	if span.length() > 0.001:
-		var axis := span.normalized()
-		var side := axis.cross(Vector3.FORWARD)
-		if side.length() < 0.05:
-			side = axis.cross(Vector3.RIGHT)
-		side = side.normalized()
-		piece.basis = Basis(side, axis, side.cross(axis).normalized())
-	piece.material_override = _paint(tint)
-	into.add_child(piece)
-
-
-func _paint(tint: Color) -> StandardMaterial3D:
-	var mat := Boot.matte(tint)
-	if ghost:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.28, 0.86, 0.38, 0.42)
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+func _paint() -> StandardMaterial3D:
+	var mat := Boot.matte(Color.WHITE)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.28, 0.86, 0.38, 0.42)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return mat
 
 

@@ -1,23 +1,18 @@
 extends RefCounted
 ## Raid breach terminal, lock strobe, vault door and reward cache.
-## Flat saturated V1 colour, no outlines. Beacon, lock and crate glow sit above AgX.
+## Shapes come from machine_shapes.gd. Beacon, lock and crate glow sit above AgX.
 
 const WorldTag := preload("res://scripts/hud/world_tag.gd")
 const WorldGrade := preload("res://scripts/world_grade.gd")
+const Shapes := preload("res://scripts/world_gen/props/machine_shapes.gd")
 
-const OLIVE := Color("4A5538")
-const OLIVE_DARK := Color("2E3624")
 const STEEL := Color("8A939C")
-const STEEL_DARK := Color("3A424C")
 const CREAM := Color("E9E4D6")
-const RUBBER := Color("1C1F24")
 const IDLE := Color("3DCF7A")
 const LIVE := Color("FFB03A")
 const ALERT := Color("FF5A4A")
 const LOCK := Color("5CE1FF")
 const CASH := Color("3DDC97")
-const WOOD := Color("8A5A32")
-const WOOD_DARK := Color("5A3A20")
 const LED_GLOW := 2.4
 const STROBE_GLOW := 3.2
 const CRATE_GLOW := 2.2
@@ -91,21 +86,16 @@ static func tag(into: Node3D, at: Vector3, words: String, tint: Color) -> Label3
 static func breach() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Breach"
-	box(root, Vector3(0, 0.06, 0), Vector3(1.55, 0.12, 1.35), STEEL_DARK)
-	box(root, Vector3(0, 0.62, 0.08), Vector3(0.72, 1.04, 0.48), OLIVE)
-	box(root, Vector3(0, 1.18, 0.08), Vector3(0.78, 0.1, 0.54), OLIVE_DARK)
-	box(root, Vector3(0, 0.78, 0.33), Vector3(0.46, 0.28, 0.04), RUBBER)
-	drum(root, Vector3(0.52, 2.15, -0.28), 0.045, 4.2, STEEL)
-	drum(root, Vector3(0.52, 4.28, -0.28), 0.07, 0.12, STEEL_DARK)
+	root.add_child(Shapes.raid_set())
 	solid(root, Vector3(0, 0.55, 0.08), Vector3(0.78, 1.1, 0.54))
 	solid(root, Vector3(0.52, 2.1, -0.28), Vector3(0.16, 4.2, 0.16))
 	var leds := Node3D.new()
 	leds.name = "Leds"
 	root.add_child(leds)
-	ball(leds, Vector3(-0.18, 1.28, 0.28), 0.055, IDLE, true).name = "Idle"
-	ball(leds, Vector3(0.0, 1.28, 0.28), 0.055, LIVE, true).name = "Live"
-	ball(leds, Vector3(0.18, 1.28, 0.28), 0.055, ALERT, true).name = "Alert"
-	ball(leds, Vector3(0.52, 4.42, -0.28), 0.08, LIVE, true, STROBE_GLOW).name = "Mast"
+	ball(leds, Vector3(-0.18, 1.245, 0.28), 0.035, IDLE, true).name = "Idle"
+	ball(leds, Vector3(0.0, 1.245, 0.28), 0.035, LIVE, true).name = "Live"
+	ball(leds, Vector3(0.18, 1.245, 0.28), 0.035, ALERT, true).name = "Alert"
+	ball(leds, Vector3(0.52, 4.38, -0.28), 0.06, LIVE, true, STROBE_GLOW).name = "Mast"
 	tag(root, Vector3(0, 1.72, 0.1), "RAID", IDLE).name = "Tag"
 	set_breach(root, "idle")
 	return root
@@ -115,11 +105,9 @@ static func breach() -> Node3D:
 static func lock() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Lock"
-	box(root, Vector3(0, 0.08, 0), Vector3(1.2, 0.16, 0.9), STEEL_DARK)
-	box(root, Vector3(0, 0.72, 0), Vector3(0.86, 1.12, 0.42), STEEL)
-	box(root, Vector3(0, 1.22, 0.18), Vector3(0.62, 0.28, 0.06), RUBBER)
+	root.add_child(Shapes.raid_lock())
 	solid(root, Vector3(0, 0.7, 0), Vector3(0.9, 1.2, 0.48))
-	ball(root, Vector3(0, 1.48, 0.12), 0.09, LOCK, true, STROBE_GLOW).name = "Strobe"
+	ball(root, Vector3(0, 1.47, 0.12), 0.07, LOCK, true, STROBE_GLOW).name = "Strobe"
 	tag(root, Vector3(0, 1.82, 0.08), "LOCK", LOCK).name = "Tag"
 	return root
 
@@ -128,25 +116,30 @@ static func lock() -> Node3D:
 static func vault() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Vault"
-	box(root, Vector3(0, 1.15, 0), Vector3(2.4, 2.3, 1.6), STEEL_DARK)
-	box(root, Vector3(0, 1.15, 0.82), Vector3(1.7, 2.05, 0.12), STEEL).name = "Door"
-	box(root, Vector3(0.62, 1.15, 0.9), Vector3(0.12, 0.12, 0.08), LIVE, true)
+	root.add_child(Shapes.raid_vault())
+	var door := Shapes.raid_vault_door()
+	door.name = "Door"
+	door.position = Vector3(0, 1.15, 0.82)
+	root.add_child(door)
+	box(root, Vector3(1.0, 1.6, 0.83), Vector3(0.09, 0.09, 0.04), LIVE, true)
 	solid(root, Vector3(0, 1.15, 0), Vector3(2.4, 2.3, 1.6))
 	tag(root, Vector3(0, 2.5, 0.2), "VAULT", CREAM).name = "Tag"
 	return root
 
 
-const LID_AT := Vector3(0, 0.6, 0)
+const LID_AT := Vector3(0, 0.58, 0)
 
 
 ## Physical high-tier reward cache.
 static func cache() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Cache"
-	box(root, Vector3(0, 0.28, 0), Vector3(1.15, 0.56, 0.78), WOOD)
-	box(root, Vector3(0, 0.562, 0), Vector3(1.03, 0.006, 0.66), Color("14110D"))
-	box(root, LID_AT, Vector3(1.22, 0.08, 0.84), WOOD_DARK).name = "Lid"
-	box(root, Vector3(0, 0.42, 0.4), Vector3(0.22, 0.16, 0.04), CASH, true, CRATE_GLOW).name = "Lamp"
+	root.add_child(Shapes.raid_cache())
+	var lid := Shapes.raid_cache_lid()
+	lid.name = "Lid"
+	lid.position = LID_AT
+	root.add_child(lid)
+	box(root, Vector3(0, 0.42, 0.405), Vector3(0.15, 0.09, 0.015), CASH, true, CRATE_GLOW).name = "Lamp"
 	solid(root, Vector3(0, 0.3, 0), Vector3(1.15, 0.6, 0.78))
 	tag(root, Vector3(0, 1.05, 0), "CACHE", CASH).name = "Tag"
 	root.visible = false

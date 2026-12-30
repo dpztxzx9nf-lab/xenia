@@ -119,7 +119,7 @@ func take_over() -> void:
 ## In another world nothing of this holds.
 func forget() -> void:
 	for row: Array in rows:
-		News.over(_id(row[0]))
+		News.forget(_id(row[0]))
 	rows = []
 	_was.clear()
 	_called.clear()
@@ -144,7 +144,7 @@ func _hear(told: Variant, lying: Variant) -> void:
 	for whose: int in _was.keys():
 		if not rows.any(func(row: Array) -> bool: return row[0] == whose):
 			if _was[whose] <= Siege.Phase.HERE:
-				News.over(_id(whose))
+				News.forget(_id(whose))
 			_was.erase(whose)
 			_called.erase(whose)
 	for row: Array in rows:
@@ -177,7 +177,7 @@ func _follow(row: Array) -> void:
 				base.show_alarm(true)
 		Siege.Phase.HERE:
 			News.tell(_id(whose), {
-				"title": "Horde at %s" % place, "line": "%d infected left" % row[4], "at": base.core_at(),
+				"title": "Horde at %s" % place, "line": "%d infected left" % row[4], "at": base.core_at(), "ends": 0.0,
 				"tint": UiKit.BAD if home else UiKit.AMBER, "urgent": home, "voice": "", "say": was != phase and home,
 			})
 			if was != phase:
@@ -322,10 +322,10 @@ func _show_crates(delta: float) -> void:
 			if _shown[id].phase < Drop.Phase.LANDED:
 				_shown[id].skip_to_landed()
 			_shown[id].finish_unlock()
-			News.over(StringName("relief:%d" % id))
+			News.forget(StringName("relief:%d" % id))
 	for id: int in _shown.keys():
 		if not there.has(id):
-			News.over(StringName("relief:%d" % id))
+			News.forget(StringName("relief:%d" % id))
 			_shown[id].clear()
 			_shown[id].queue_free()
 			_shown.erase(id)

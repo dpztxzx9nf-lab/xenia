@@ -12,6 +12,7 @@ const P := preload("res://scripts/world_gen/poi/poi_materials.gd")
 const NONE := Vector3.ZERO
 const PAD := &"gull_cove"
 const OAK := Color("8f6a45")
+const SAIL := Color("9fc9d8")
 const TINTS: Array[Color] = [P.NAVY, P.BRICK_DARK, P.TEAL]
 
 
@@ -41,7 +42,10 @@ static func plan_of(what: StringName) -> Dictionary:
 			[[&"round_table", Vector3(-5.6, 0, 3.8), 0.0, NONE, OAK], [&"chair", Vector3(-5.6, 0, 5.0), 180.0, NONE, OAK], [&"chair", Vector3(-4.5, 0, 3.5), -80.0, NONE, OAK],
 				[&"round_table", Vector3(4.2, 0, 3.8), 0.0, NONE, OAK], [&"chair", Vector3(3.0, 0, 3.6), 90.0, NONE, OAK], [&"chair", Vector3(5.3, 0, 4.2), -90.0, NONE, OAK],
 				[&"round_table", Vector3(4.9, 0, -0.6), 0.0, NONE, OAK], [&"chair", Vector3(4.9, 0, 0.5), 180.0, NONE, OAK],
-				[&"stool", Vector3(-5.6, 0, 0.4), 0.0, NONE, OAK], [&"stool", Vector3(-3.6, 0, 0.5), 0.0, NONE, OAK], [&"stool", Vector3(-1.2, 0, 0.4), 0.0, NONE, OAK]],
+				[&"stool", Vector3(-5.6, 0, 0.4), 0.0, NONE, OAK], [&"stool", Vector3(-3.6, 0, 0.5), 0.0, NONE, OAK], [&"stool", Vector3(-1.2, 0, 0.4), 0.0, NONE, OAK],
+				[&"curtains", Vector3(-6.4, 0.9, 6.69), 180.0, Vector3(2.2, 1.6, 0), P.BRICK], [&"curtains", Vector3(-3.0, 0.9, 6.69), 180.0, Vector3(2.2, 1.6, 0), P.BRICK], [&"curtains", Vector3(3.0, 0.9, 6.69), 180.0, Vector3(2.2, 1.6, 0), P.BRICK], [&"curtains", Vector3(6.4, 0.9, 6.69), 180.0, Vector3(2.2, 1.6, 0), P.BRICK],
+				[&"notices", Vector3(2.4, 1.6, -2.69), 0.0, Vector3(1.6, 1.0, 0), NONE], [&"coats", Vector3(6.6, 1.75, -2.69), 0.0, NONE, P.NAVY], [&"picture", Vector3(8.69, 1.7, 0.0), -90.0, Vector3(1.2, 0.8, 0), P.TEAL], [&"picture", Vector3(8.69, 1.7, 1.7), -90.0, Vector3(0.7, 0.55, 0), P.GREEN],
+				[&"sofa", Vector3(8.15, 0, 1.2), -90.0, Vector3(1.8, 0, 0), P.BRICK_DARK], [&"chair", Vector3(-6.9, 0, 3.9), 90.0, NONE, OAK], [&"chair", Vector3(4.4, 0, 2.6), 0.0, NONE, OAK]],
 			City._circuit(AABB(Vector3(-9, -0.4, -7), Vector3(18, 4.2, 14)), [Vector3(-5.0, 3.64, 3.4), Vector3(4.4, 3.64, 3.4), Vector3(-4.6, 3.64, -4.8), Vector3(4.4, 3.64, -4.8)], [[Vector3(1.3, 1.25, 6.7), 180.0]], Fixture.WARM, 9.0, 1.2))
 		&"cove_market": return _plan([[&"cooler", Vector3(-9.6, 0, -6.33), 0.0], [&"cooler", Vector3(-7.6, 0, -6.33), 0.0], [&"supply_crate", Vector3(-3.6, 0, -6.25), 0.0], [&"parts_crate", Vector3(1.0, 0, -6.35), 0.0], [&"gear_locker", Vector3(11.4, 0, -5.2), -90.0]],
 			[], City._circuit(AABB(Vector3(-12, -0.4, -7), Vector3(24, 5.0, 14)), [Vector3(-7.0, 4.44, 1.6), Vector3(0, 4.44, 1.6), Vector3(7.0, 4.44, 1.6), Vector3(0, 4.44, -5.2)], [[Vector3(3.8, 1.25, 6.7), 180.0]], Fixture.COLD, 10.0, 1.3))
@@ -69,7 +73,14 @@ static func _house(bedroom: Array, tint: Color) -> Dictionary:
 	return {"boxes": [bedroom, [&"pantry", Vector3(-2.9, 0, -4.4), 0.0], [&"cooler", Vector3(0.4, 0, -4.33), 0.0], [&"med_cabinet", Vector3(2.6, up + 1.05, -4.57), 0.0]],
 		"furniture": [[&"sofa", Vector3(-3.0, 0, 1.2), 90.0, Vector3(1.8, 0, 0), tint], [&"low_table", Vector3(-1.5, 0, 1.2), 90.0, Vector3(1.0, 0.42, 0.55), OAK], [&"rug", Vector3(-1.2, 0, 1.4), 0.0, Vector3(2.4, 0, 2.8), tint],
 			[&"table", Vector3(-1.4, 0, -2.6), 0.0, Vector3(1.3, 0.76, 0.8), OAK],
-			[&"bed", Vector3(-2.9, up, 1.3), 0.0, NONE, tint], [&"bed", Vector3(-2.9, up, -3.6), 0.0, NONE, P.MUSTARD]],
+			[&"bed", Vector3(-2.9, up, 1.3), 0.0, NONE, tint], [&"bed", Vector3(-2.9, up, -3.6), 0.0, NONE, P.MUSTARD],
+			[&"curtains", Vector3(1.5, 0.8, 4.69), 180.0, Vector3(1.9, 1.5, 0), tint], [&"bookcase", Vector3(-3.33, 0, 3.5), 90.0, Vector3(1.3, 1.9, 0.28), OAK], [&"pot_plant", Vector3(0.45, 0, 4.25), 0.0, NONE, P.BRICK],
+			[&"picture", Vector3(-3.49, 1.65, 1.2), 90.0, Vector3(1.2, 0.8, 0), P.TEAL], [&"picture", Vector3(-2.0, 1.6, -1.29), 0.0, Vector3(0.7, 0.55, 0), P.BRICK], [&"coats", Vector3(1.5, 1.7, -1.29), 0.0, NONE, P.MUSTARD],
+			[&"chair", Vector3(-1.75, 0, -1.95), 180.0, NONE, OAK], [&"chair", Vector3(-1.1, 0, -3.3), 0.0, NONE, OAK],
+			[&"curtains", Vector3(-1.6, up + 0.8, 4.69), 180.0, Vector3(1.2, 1.4, 0), SAIL], [&"curtains", Vector3(1.6, up + 0.8, 4.69), 180.0, Vector3(1.2, 1.4, 0), SAIL], [&"curtains", Vector3(-1.6, up + 0.8, -4.69), 0.0, Vector3(1.2, 1.3, 0), SAIL],
+			[&"rug", Vector3(-1.3, up, 1.7), 0.0, Vector3(1.6, 0, 2.2), tint], [&"rug", Vector3(-1.3, up, -3.1), 0.0, Vector3(1.6, 0, 2.2), P.MUSTARD],
+			[&"picture", Vector3(-3.49, up + 1.6, 1.4), 90.0, Vector3(0.7, 0.55, 0), P.NAVY], [&"picture", Vector3(-3.49, up + 1.6, -3.4), 90.0, Vector3(1.2, 0.8, 0), P.GREEN],
+			[&"table", Vector3(-1.7, up, -0.4), 0.0, Vector3(1.1, 0.76, 0.6), OAK], [&"chair", Vector3(-1.7, up, -0.95), 0.0, NONE, OAK], [&"pot_plant", Vector3(0.2, up, 4.2), 0.0, NONE, P.MUSTARD]],
 		"barriers": [],
 		"circuits": [
 			City._circuit(AABB(Vector3(-3.8, -0.4, -5), Vector3(7.6, 3.2, 10)), [Vector3(-1.0, 2.74, 2.2), Vector3(-0.4, 2.74, -3.0)], [[Vector3(-0.5, 1.25, 4.7), 180.0]], Fixture.WARM, 7.0, 1.1),

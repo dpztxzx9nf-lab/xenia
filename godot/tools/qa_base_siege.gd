@@ -12,6 +12,7 @@ const Siege := preload("res://scripts/player_bases/base_siege.gd")
 const Rules := preload("res://scripts/player_bases/shared_base_rules.gd")
 const Hordes := preload("res://scripts/world_gen/hordes/hordes.gd")
 const Places := preload("res://scripts/world_gen/live_places.gd")
+const News := preload("res://scripts/world_gen/world_news.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 
 const SAVE := "user://qa_base_siege.json"
@@ -113,8 +114,13 @@ func before(seconds: float, nights_on := 0) -> void:
 	p.zone.atmosphere._seconds = Siege.arrives(bases.core_at(), night, day) - seconds
 
 
-func told(id: String) -> Array:
-	return bases.watch.night.News.log.filter(func(row: Array) -> bool: return row[0] == StringName(id)) if "log" in bases.watch.night.News else []
+## What stands on the maps about the night, and what has been said of it.
+func told() -> Array:
+	return News.rows().filter(func(row: Dictionary) -> bool: return String(row["title"]).contains("your base") or String(row["title"]).contains("Your base"))
+
+
+func said(line: String) -> bool:
+	return p.find_child("WorldNews", true, false).spoken.has(line)
 
 
 func band() -> Dictionary:
@@ -152,6 +158,8 @@ func _check_warning() -> void:
 	ok("it is really out there, as far as four minutes take", not band().is_empty() and absf(_gap() - Attacks.APPEAR - Siege.LEAD * Hordes.PACE) < 12.0, _gap())
 	ok("as many as it says", p.hordes.size_of(siege.rows[0]["slot"]) == siege.rows[0]["size"] and siege.rows[0]["size"] >= Siege.LEAST and siege.rows[0]["eta"] > 225.0, siege.rows[0]["size"])
 	ok("on dry land", p.hordes.row(siege.rows[0]["slot"])["at"].y > Hordes.SHORE)
+	await ticks(30)
+	ok("the radio says so, and the map shows where", said("raid_horde") and told().size() == 1 and told()[0]["left"] > 200.0 and told()[0]["line"].contains("drawn by"), told())
 	var was := _gap()
 	await ticks(600)
 	ok("and it walks", was - _gap() > 15.0 and was - _gap() < 25.0, was - _gap())
@@ -201,6 +209,7 @@ func _check_held() -> void:
 	var won: bool = await until(func() -> bool: kill_all(); return siege.rows.get(0, {}).get("phase", -1) == Siege.Phase.HELD, 9000)
 	ok("once all are down the night is held", won, [siege.rows, bases.watch.attacks.rows, p.hordes.bands])
 	await ticks(3)
+	ok("and nothing is left on the map but the crate", told().size() <= 1 and said("raid_held") or await until(func() -> bool: return said("raid_held"), 1200), told())
 	ok("the base remembers it", bases.nights_held == 1)
 	ok("nobody is handed money for it", int(p.trading.cash) <= cash + 60 * siege.rows.get(0, {}).get("size", 20), [cash, p.trading.cash])
 	await ticks(60 * 12)
@@ -271,6 +280,7 @@ func _check_lost() -> void:
 	ok("in the end they get at the vault", await until(func() -> bool: return siege.rows.get(0, {}).get("phase", -1) == Siege.Phase.LOST, 60 * 600), [bases.wear, siege.rows])
 	print("TIME to break in with nobody home %.0f s" % ((Engine.get_physics_frames() - from) / 60.0))
 	await ticks(5)
+	ok("nothing of it stays on the map", told().is_empty(), told())
 	ok("it costs a quarter of what was stored", bases.stash_cash == 300 and bases.stash_scrap == 75, [bases.stash_cash, bases.stash_scrap])
 	ok("and nothing that was built", bases.worth() == worth and bases._planted and bases.nights_held == 2)
 	await ticks(60 * 13)

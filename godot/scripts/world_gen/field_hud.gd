@@ -71,7 +71,7 @@ var convoy_at := Vector2.INF
 var flare_at := Vector2.INF
 var boss_at := Vector2.INF
 var hotspots: Array[Vector2] = []
-var event_at := Vector2.INF
+var news: Array[Dictionary] = []  # What goes on in the world, as world_news.gd has it.
 var extracts: Array[Vector2] = []
 var raids: Array[Vector2] = []
 ## The clan bases that somebody holds, as clan_bases.gd describes them.
@@ -338,7 +338,8 @@ func _gather_marks() -> void:
 	_put(Sign.DOT, convoy_at, Color("E23A3A"))
 	_put(Sign.DOT, flare_at, Color("FF3A1A"))
 	_put(Sign.DOT, boss_at, Color("FF6A2A"))
-	_put(Sign.DOT, event_at, UiKit.AMBER)
+	for row in news:
+		_put(Sign.DOT, Vector2(row["at"].x, row["at"].z), row["tint"])
 	for row in bases:
 		if row["at"] != home_at:
 			_put(Sign.BASE, row["at"], row["tint"], 20.0, SIGHT, "", row)

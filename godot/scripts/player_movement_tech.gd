@@ -237,7 +237,7 @@ func before_move(delta: float, up: Vector3, forward: Vector3, wish: Vector3, loc
 func after_move(delta: float, up: Vector3) -> void:
 	if body == null:
 		return
-	if _slide_after_vault and state != Move.VAULT:
+	if _slide_after_vault and state != Move.VAULT and body.is_on_floor():
 		_slide_after_vault = false
 		_start_slide()
 	if state == Move.DIVE_AIR and body.is_on_floor():

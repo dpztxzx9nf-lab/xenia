@@ -252,7 +252,11 @@ func _check_vaults() -> void:
 		_block(Vector3(x, low[1] * 0.5, -low[2] * 0.5), Vector3(4, low[1], low[2]), "Obstacle")
 		var over := await _run_at(Vector3(x, 0.05, 7.0))
 		ok("a sprint vaults a %s" % low[0], over["start"] == "vault" and _tech().parkour.last_over, over)
-		ok("it lands past the %s, on the ground" % low[0], over["z"] < -low[2] - 0.3 and over["y"] < 0.12 and over["high"] >= low[1], [over["z"], over["y"]])
+		var fell := 0
+		while not player.is_on_floor() and fell < 60:
+			fell += 1
+			await get_tree().physics_frame
+		ok("it lands past the %s, on the ground" % low[0], over["z"] < -low[2] - 0.3 and player.global_position.y < 0.12 and over["high"] >= low[1], [over["z"], player.global_position.y, fell])
 		ok("it keeps its speed over the %s" % low[0], over["entry"] > 7.0 and over["least"] > over["entry"] * 0.7 and over["exit"] > 7.0 and over["exit"] < 10.1, [over["entry"], over["least"], over["exit"]])
 		ok("it is a sprint again after the %s" % low[0], over["sprint"])
 	var leapt := await _run_at(Vector3(FENCES, 0.05, 7.0), 0.9)

@@ -20,7 +20,7 @@ const ZOOM_PER_RAISE := 5.5  # the zoom has settled about when the sights are up
 static var CROUCH_DROP := 0.30
 const DOWNED_DROP := 0.78
 static var LANDING_SETTLE := 0.36
-const TECH_DROP_LAG := 26.0
+const TECH_RESPONSE := 30.0
 const NORMAL_FOV := 80.0
 const AIM_FOV := 66.0
 const SCOPE_RAISE_ZOOM := 1.25  # how much a scoped weapon magnifies before the eye is behind the glass
@@ -46,6 +46,8 @@ const WORLD_COLLISION_MASK := 1 | CAMERA_ONLY_LAYER
 const PLAYER_ONLY_LAYER := 1 << 5  # keeps players off a ledge; shots pass, so aim does too
 const CAMERA_CLEARANCE_RADIUS := 0.30
 const CAMERA_RETURN_SPEED := 12.0
+static var CAMERA_AHEAD := 0.24  # Seconds of travel in which the view already makes room for what is coming.
+const CAMERA_PULL_SPEED := 24.0
 const AVATAR_HIDE_DISTANCE := 1.02
 const AVATAR_SHOW_DISTANCE := 1.20
 const AVATAR_HIDE_REACH := 0.54
@@ -141,6 +143,8 @@ var _bob := 0.0
 var aim_sway := 0.0
 var _aim_sway_age := 0.0
 var _camera_reach := 1.0
+var _reach_speed := 0.0
+var _tech_velocity := Vector3.ZERO
 var _avatar_occluded := false
 var _occluded_mesh_layers: Dictionary = {}
 var _occluded_weapon := ""
@@ -470,6 +474,7 @@ func set_first_person(enabled: bool) -> void:
 	# Preserve look input and use the next physics frame's obstruction sweep
 	# before restoring third-person distance.
 	_camera_reach = 0.0
+	_reach_speed = 0.0
 	_apply()
 	reset_physics_interpolation()
 	camera.reset_physics_interpolation()
@@ -615,10 +620,17 @@ func _physics_process(delta: float) -> void:
 	_shake_yaw = lerpf(_shake_yaw, 0.0, settle_shake)
 	var want := target.global_position
 	_follow_target(want, delta)
-	_tech_drop = lerpf(_tech_drop, _tech_drop_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
-	_tech_roll = lerpf(_tech_roll, _tech_roll_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
+	# Critically damped, so that a slide or a climb starts and ends without a tug.
 	# A sight sets its own zoom, so nothing narrows it further.
-	_tech_fov = lerpf(_tech_fov, 0.0 if _is_aiming else _tech_fov_goal, 1.0 - exp(-TECH_DROP_LAG * delta))
+	var tech_goal := Vector3(_tech_drop_goal, _tech_roll_goal, 0.0 if _is_aiming else _tech_fov_goal)
+	var tech_off := Vector3(_tech_drop, _tech_roll, _tech_fov) - tech_goal
+	var tech_step := (_tech_velocity + tech_off * TECH_RESPONSE) * delta
+	var tech_left := exp(-TECH_RESPONSE * delta)
+	_tech_velocity = (_tech_velocity - tech_step * TECH_RESPONSE) * tech_left
+	tech_off = tech_goal + (tech_off + tech_step) * tech_left
+	_tech_drop = tech_off.x
+	_tech_roll = tech_off.y
+	_tech_fov = tech_off.z
 	var want_aim := 1.0 if _is_aiming and String(target.get("weapon")) != "" else 0.0
 	_aim_blend = lerpf(_aim_blend, want_aim, 1.0 - exp(-AIM_LAG * delta))
 	_advance_framing(delta)
@@ -680,6 +692,7 @@ func _leave_eye() -> void:
 		_cut_zoom()
 	# The next frame sweeps for walls before the camera backs away.
 	_camera_reach = 0.0
+	_reach_speed = 0.0
 
 
 ## What the middle of the screen is resting on.
@@ -830,8 +843,16 @@ func _apply(delta: float = 0.0) -> void:
 			if not wall.is_empty():
 				var wall_position: Vector3 = wall["position"]
 				safe_reach = maxf(0.0, (anchor.distance_to(wall_position) - CAMERA_CLEARANCE_RADIUS) / _collision_query.motion.length())
-		# Pull in immediately; only the unobstructed return is damped.
-		_camera_reach = minf(safe_reach, lerpf(_camera_reach, safe_reach, 1.0 - exp(-CAMERA_RETURN_SPEED * delta)))
+		# Never behind a wall, but on the way there before it has to be, so it needn't jump.
+		var goal := minf(safe_reach, _reach_ahead(space, anchor, desired - anchor))
+		var pace := CAMERA_PULL_SPEED if goal < _camera_reach else CAMERA_RETURN_SPEED
+		var off := _camera_reach - goal
+		var step := (_reach_speed + pace * off) * delta
+		_reach_speed = (_reach_speed - pace * step) * exp(-pace * delta)
+		_camera_reach = clampf(goal + (off + step) * exp(-pace * delta), 0.0, 1.0)
+		if _camera_reach > safe_reach:
+			_camera_reach = safe_reach
+			_reach_speed = minf(_reach_speed, 0.0)
 		desired = anchor.lerp(desired, _camera_reach)
 	elif target and _camera_reach < 1.0:
 		desired = pivot.lerp(desired, _camera_reach)
@@ -846,6 +867,20 @@ func _apply(delta: float = 0.0) -> void:
 	if _camera_reach >= 0.99:
 		# Straight back along the line of sight, and never into a wall that is already close.
 		camera.global_position += camera.global_basis.z * _punch.back() * float(Settings.get_value("shake"))
+
+
+## How far back the camera will fit a moment from now, if the player keeps going.
+func _reach_ahead(space: PhysicsDirectSpaceState3D, anchor: Vector3, back: Vector3) -> float:
+	var way: Vector3 = ((target as CharacterBody3D).velocity * CAMERA_AHEAD).slide(_up)
+	if way.length_squared() < 0.04:
+		return 1.0
+	_collision_query.motion = way
+	var free := space.cast_motion(_collision_query)
+	var spot := anchor + way * (free[0] if not free.is_empty() else 1.0)
+	_collision_query.transform = Transform3D(Basis.IDENTITY, spot)
+	_collision_query.motion = back
+	var fits := space.cast_motion(_collision_query)
+	return fits[0] if not fits.is_empty() else 1.0
 
 
 func _refresh_avatar_framing() -> void:

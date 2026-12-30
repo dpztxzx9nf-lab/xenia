@@ -669,8 +669,7 @@ func _grip(side: String, hold: float, near := true) -> float:
 	elif near:
 		hold = minf(hold, last + h.get_process_delta_time() / GRAB)
 	_held[side] = hold
-	if hold < last:
-		hold = smoothstep(0.0, 1.0, hold)
+	hold = smoothstep(0.0, 1.0, hold)  # Shown the same whether it is growing, going or waiting.
 	# Up in front of the face, not through it.
 	var at_lip := _on_lip(bone("hand_" + side).lerp(palm, hold))
 	var inside := at_lip.z < 0.0 and _on_lip(origin).y < 0.0

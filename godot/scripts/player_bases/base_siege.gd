@@ -165,7 +165,7 @@ func _begin(whose: int, night: int) -> void:
 func _look(whose: int, base: Node3D, people: Array) -> void:
 	var row := rows[whose]
 	var core: Vector3 = base.core_at()
-	var far := lead_of(base) * Hordes.PACE
+	var far: float = lead_of(base) * Hordes.PACE + attacks.APPEAR  # From where they are bodies they run.
 	var side: float = row["from"] + row["look"] * TAU / BEARINGS
 	var way := Vector2.from_angle(side)
 	var bad := 0.0
@@ -196,7 +196,7 @@ func _look(whose: int, base: Node3D, people: Array) -> void:
 	row["prize"] = prize_of(base)
 	row["side"] = row["best"]["side"]
 	row["left"] = row["size"]
-	row["eta"] = far / Hordes.PACE
+	row["eta"] = lead_of(base)
 
 
 func _band(whose: int) -> Dictionary:

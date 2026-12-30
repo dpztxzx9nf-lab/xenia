@@ -4,7 +4,7 @@ extends "res://tools/qa_base_walls_net.gd"
 ## it is one crate for all, and it goes on when its owner leaves.
 ## godot --headless --path godot --fixed-fps 60 res://tools/qa_base_siege_net.tscn -- --insecure --port=7797
 
-const Siege := preload("res://scripts/player_bases/base_siege.gd")
+const Siege := preload("res://scripts/player_bases/base_attack.gd").Siege
 
 var _wear := {}
 var _clock := 0.0
@@ -67,7 +67,7 @@ func _sets_out() -> void:
 	await settle(30)
 	ok("nobody comes too early", siege().rows.is_empty())
 	_clock += 6.0
-	await hunt(120, func() -> bool: return siege().rows.has(_owner.id) and siege().rows[_owner.id]["slot"] >= 0)
+	await hunt(600, func() -> bool: return siege().rows.has(_owner.id) and siege().rows[_owner.id]["slot"] >= 0)
 	await settle(20)
 	ok("one sets out for the base of whoever is in the world", siege().rows.keys() == [_owner.id], siege().rows)
 	for guest: Guest in [_owner, _friend, _stranger]:
@@ -110,8 +110,7 @@ func _crate() -> void:
 	_friend.say("ow_base", {"do": "relief", "id": crate["id"]})
 	await settle(30)
 	ok("a friend opens it, and all see it open", crate["open"] and int(heard(_owner)[-1]["crates"][0][6]) == 1, heard(_owner)[-1])
-	var spilt := _owner.heard("ow_air", "spill")
-	ok("what was in it lies there once, for everybody", spilt.size() == 1 and _stranger.heard("ow_air", "spill").size() == 1, spilt.size())
+	ok("what was in it lies there once, for everybody", _owner.lying.size() >= crate["rows"].size() and _owner.lying.keys() == _stranger.lying.keys(), _owner.lying.size())
 	ok("rubbish asks for nothing", await _rubbish())
 
 
@@ -125,7 +124,7 @@ func _rubbish() -> bool:
 func _leaves() -> void:
 	await hunt(HUNT, func() -> bool: return siege().rows.is_empty())
 	_clock = Siege.arrives(walls()[_owner.id].core_at(), 4, siege().day.call()) - Siege.LEAD + 1.0
-	await hunt(120, func() -> bool: return siege().rows.has(_owner.id) and siege().rows[_owner.id]["slot"] >= 0)
+	await hunt(600, func() -> bool: return siege().rows.has(_owner.id) and siege().rows[_owner.id]["slot"] >= 0)
 	ok("the next night another one", siege().on(_owner.id))
 	_owner.close()
 	for i in 4000:

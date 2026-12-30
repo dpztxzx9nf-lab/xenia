@@ -264,7 +264,9 @@ func adopt(told: Array) -> void:
 			continue
 		var body: CharacterBody3D = host._zombies[each[1]]
 		var job := Plan.of(each[0])
-		body.full_health = maxf(body.full_health * TOUGH.get(body.kind, 1.0), body.health)
+		# This game knew it as an ordinary one with the same share of its health left.
+		body.full_health *= TOUGH.get(body.kind, 1.0)
+		body.health *= TOUGH.get(body.kind, 1.0)
 		var row := {"id": each[1], "share": 1.0, "due": [], "company": each[2].filter(func(id: int) -> bool: return host._zombies.has(id))}
 		foes[each[0]] = row
 		_brief(job, body)

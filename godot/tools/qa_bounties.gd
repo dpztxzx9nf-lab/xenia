@@ -214,6 +214,14 @@ func _check_target() -> void:
 			break
 	body = p._zombies[b.foes[0][1]]
 	ok("and come back as hurt as they were", absf(body.health / body.full_health - 0.5) < 0.1, body.health / body.full_health)
+	# A player who takes over the world knows them as ordinary ones, as hurt as they are.
+	var strong: float = body.full_health
+	var share: float = body.health / body.full_health
+	body.full_health = p.TOUGHNESS[body.kind]
+	body.health = body.full_health * share
+	b.rules.adopt(b.rules.pack()[0])
+	b._say_held()
+	ok("a new keeper keeps them as strong and as hurt", absf(body.full_health - strong) < 0.01 and absf(body.health / body.full_health - share) < 0.01, [body.full_health, strong, body.health])
 	for i in 40:
 		if p._zombies.has(body.arena_id):
 			p._land_hit(Net.local_id, body.arena_id, 90.0, 0)

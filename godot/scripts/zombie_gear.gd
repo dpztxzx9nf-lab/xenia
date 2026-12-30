@@ -75,11 +75,38 @@ const DEBRIS_TIME := 7.0
 ## own surface and share its skin, so they bend with it. All of one person's pieces are one mesh.
 const EVERYDAY := {
 	Variants.ARMORED: {"shambler": ["kneepads"], "office": ["kneepads", "boots"], "runner": ["kneepads", "boots"]},
-	Variants.CRAWLER: {"shambler": ["work_vest"], "office": ["work_vest", "one_boot"], "woman": ["work_vest", "one_boot"], "jogger": ["work_vest", "one_boot"]},
-	Variants.LURKER: {"shambler": ["shawl", "collar"], "office": ["shawl", "collar", "boots"], "woman": ["shawl", "collar", "boots"], "jogger": ["shawl", "boots"]},
+	Variants.CRAWLER: {"shambler": ["work_vest"], "office": ["work_vest", "one_boot"], "woman": ["work_vest", "one_boot"], "jogger": ["work_vest", "one_boot"],
+			"pensioner": ["work_vest"],
+			"student": ["work_vest"],
+			"mother": ["work_vest"],
+			"clerk": ["work_vest"],
+			"camper": ["work_vest"],
+			"drifter": ["work_vest"],
+			"mechanic": ["one_boot"],
+			"hunter": ["one_boot"],
+	},
+	Variants.LURKER: {"shambler": ["shawl", "collar"], "office": ["shawl", "collar", "boots"], "woman": ["shawl", "collar", "boots"], "jogger": ["shawl", "boots"],
+			"pensioner": ["shawl"],
+			"mechanic": ["shawl"],
+			"student": ["shawl"],
+			"hunter": ["shawl"],
+			"mother": ["shawl"],
+			"clerk": ["shawl"],
+			"camper": ["shawl"],
+			"drifter": ["shawl"],
+	},
 	Variants.HOWLER: {"shambler": ["thigh_pouch"], "office": ["thigh_pouch", "boots"], "woman": ["thigh_pouch", "boots"], "jogger": ["thigh_pouch", "boots"]},
 	Variants.FLANKER: {"jogger": ["satchel"], "runner": ["satchel"]},
-	Variants.FRESH: {"office": ["collar"], "woman": ["collar"], "jogger": ["belt"], "runner": ["belt"]},
+	Variants.FRESH: {"office": ["collar"], "woman": ["collar"], "jogger": ["belt"], "runner": ["belt"],
+			"pensioner": ["collar"],
+			"mechanic": ["collar"],
+			"student": ["belt"],
+			"hunter": ["belt"],
+			"mother": ["belt"],
+			"clerk": ["collar"],
+			"camper": ["belt"],
+			"drifter": ["collar"],
+	},
 }
 const EVERYDAY_SEEN := 45.0  # Meters. Beyond that the body alone looks the same.
 const LEATHER := Color("30261E")
@@ -300,7 +327,8 @@ static func _cloth(cut: Dictionary, sort: int) -> Mesh:
 
 
 static func _person(look: int) -> String:
-	return ["shambler", "runner", "brute", "boss", "woman", "office", "jogger"][look]
+	return ["shambler", "runner", "brute", "boss", "woman", "office", "jogger",
+			"pensioner", "mechanic", "student", "hunter", "mother", "clerk", "camper", "drifter"][look]
 
 
 ## Put on what this variant has left of an ordinary life. It stops nothing: shots are judged by the

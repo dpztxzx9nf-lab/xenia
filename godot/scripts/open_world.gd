@@ -351,6 +351,7 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	super._exit_tree()
 	WorldStimuli.reset()
+	Zombie.Wits.Meals.reset()
 	_choose_world(false)
 	if is_instance_valid(_view) and _msaa_before < Viewport.MSAA_2X and _view.msaa_3d == Viewport.MSAA_2X:
 		_view.msaa_3d = _msaa_before
@@ -585,6 +586,7 @@ func _furnish() -> void:
 ## The flashlight and the flares. Nothing in the camp draws zombies to it.
 func _give_field_kit() -> void:
 	WorldStimuli.reset()
+	Zombie.Wits.Meals.reset()
 	WorldStimuli.hushed = zone.in_camp
 	# In a bunker or a drain it is dark at noon as well.
 	WorldStimuli.buried = func(at: Vector3) -> bool:
@@ -1183,7 +1185,7 @@ func _make_zombie(id: int, spot: Vector3, mirror: bool, kind: int, crawls: bool,
 	zombie.set_meta("pack", pack)
 	if not mirror:
 		zombie.safe_margin = COLLISION_MARGIN
-		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * randf_range(0.88, 1.1)
+		zombie.chase_speed = float(Variants.PACE.get(zombie.variant, PACE[kind])) * Zombie.Nature.pace_of(id, kind, zombie.variant) * randf_range(0.95, 1.05)
 		zombie.wits = Zombie.Wits.new(zombie)
 		zombie.notice_range = 26.0 * PublicWorldEvents.alertness_scale()
 		zombie.lose_range = 48.0 * PublicWorldEvents.alertness_scale()
@@ -1932,6 +1934,7 @@ func _move_origin(here: Vector3) -> void:
 func _shift_world(by: Vector3) -> void:
 	_frame = zone.frame
 	WorldStimuli.shift(by)
+	Zombie.Wits.Meals.shift(by)
 	for child in get_children():
 		if child == zone or child is not Node3D:
 			continue
@@ -1996,6 +1999,8 @@ func _go_home() -> void:
 
 
 func _wake() -> void:
+	if player.dying:
+		Zombie.Wits.Meals.lay(player.global_position, Zombie.Wits.Meals.LEAVINGS)
 	if dropped_kits and player.dying:
 		dropped_kits.drop_on_death()
 		player.ready_gun(DroppedKits.STARTER)

@@ -410,6 +410,8 @@ func note_death(animal: Node3D) -> void:
 	boars.erase(animal)
 	rabbits.erase(animal)
 	carcasses.append(animal)
+	if animal is not Rabbit:
+		Zombie.Wits.Meals.lay(animal.global_position, Zombie.Wits.Meals.DEER, animal)
 	if animal is Deer:
 		startle_herd(animal, to_local(animal.hit_from))
 	if animal.has_meta(&"group"):

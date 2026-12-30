@@ -3,7 +3,8 @@ render_mode cull_disabled;
 // One surface for a whole zombie: dead skin, worn cloth, leather and hair. The paint
 // map holds color, and in alpha what each point is, so it can be tinted by itself: 1.0 is a
 // jacket, 0.8 trousers, 0.6 a shirt, 0.4 skin, 0.2 hair and 0 anything left alone. The relief map holds the
-// folds, wrinkles and pores in red and green, and the roughness in blue.
+// folds, wrinkles and pores in red and green, the roughness in blue and in alpha where there is
+// anything at all.
 
 uniform sampler2D paint_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_map : filter_linear_mipmap_anisotropic;
@@ -116,7 +117,12 @@ void fragment() {
 		drenched = max(drenched, 1.0 - smoothstep(0.015, 0.13, tip - most));
 	}
 	vec4 paint = texture(paint_map, UV);
-	vec3 relief = texture(relief_map, UV).rgb;
+	vec4 folds = texture(relief_map, UV);
+	// Rips, frayed hems and the gaps between strands of hair.
+	if (folds.a < 0.42) {
+		discard;
+	}
+	vec3 relief = folds.rgb;
 	float cloth = smoothstep(0.45, 0.55, paint.a);
 	vec3 color = paint.rgb;
 	color *= mix(vec3(1.0), coat_tint, part(paint.a, 1.0));

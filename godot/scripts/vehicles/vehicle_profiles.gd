@@ -27,6 +27,12 @@ extends RefCounted
 ##   trunk        slots in the trunk
 ##   engine_at    where smoke comes from when the engine is hurt
 
+## NEW_FEEL holds what differs while new_feel.gd is on:
+##   slip_peak, slip_drive   how far a tyre slips to the side, in radians, and along the way it rolls,
+##                as a share of the speed, before it grips no harder
+##   power_slide  how freely full throttle with the wheel hard over breaks the tail loose
+
+const NewFeel := preload("res://scripts/new_feel.gd")
 const DEFAULT := "dune_buggy"
 ## States carry the place in this list, so only add to the end.
 const CLASSES: Array[String] = ["dune_buggy", "pickup_truck", "muscle_car", "dirt_bike"]
@@ -144,12 +150,20 @@ const PROFILES := {
 }
 
 
+const NEW_FEEL := {
+	"dune_buggy": {"grip": {"asphalt": 0.99, "dirt": 0.62, "sand": 0.60, "grass": 0.60, "rock": 0.64}, "slip_drive": 0.13, "power_slide": 0.5, "sway": [0.0078, 0.0076, 62.0, 6.4, 0.030]},
+	"pickup_truck": {"grip": {"asphalt": 0.84, "dirt": 0.76, "sand": 0.70, "grass": 0.72, "rock": 0.82}, "slip_drive": 0.15, "power_slide": 0.4, "sway": [0.0086, 0.0062, 54.0, 8.4, 0.024]},
+	"muscle_car": {"grip": {"asphalt": 1.12, "dirt": 0.50, "sand": 0.42, "grass": 0.45, "rock": 0.46}, "slip_drive": 0.115, "power_slide": 1.0, "sway": [0.0066, 0.0062, 92.0, 9.6, 0.012]},
+}
+
+
 static func known(kind: String) -> bool:
 	return PROFILES.has(kind)
 
 
 static func of(kind: String) -> Dictionary:
-	return PROFILES.get(kind, PROFILES[DEFAULT])
+	var usual: Dictionary = PROFILES.get(kind, PROFILES[DEFAULT])
+	return usual.merged(NEW_FEEL[kind], true) if NewFeel.cars and NEW_FEEL.has(kind) else usual
 
 
 static func index_of(kind: String) -> int:

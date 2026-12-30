@@ -4,6 +4,7 @@ extends Node3D
 
 const Ladder := preload("res://scripts/world_gen/climbable_ladder.gd")
 const Zipline := preload("res://scripts/world_gen/rooftop_zipline.gd")
+const Track := preload("res://scripts/gym/gym_track.gd")
 const Kit := preload("res://scripts/hud/ui_kit.gd")
 
 const FLOOR := Color("8B949E")
@@ -40,10 +41,13 @@ const STATIONS := [
 	["Slide hill", Vector3(46, HILL_TOP, 0), 0.0],
 	["Target range", Vector3(-10, 0, -9), 90.0],
 	["Recoil wall", Vector3(-10, 0, 3), 90.0],
+	["Car track", Vector3(150.5, 0, -172), 0.0],
+	["Drift area", Vector3(107, 0, -322), 90.0],
 ]
 
 var ladder: Node3D
 var zipline: Node3D
+var track := Track.new()
 var _paints: Dictionary[Color, StandardMaterial3D] = {}
 var _grid: ImageTexture
 
@@ -60,6 +64,7 @@ func _ready() -> void:
 	_tunnels()
 	_hill()
 	_range()
+	add_child(track)
 
 
 func block(at: Vector3, size: Vector3, tint: Color, turn := Vector3.ZERO) -> StaticBody3D:

@@ -13,7 +13,7 @@ const TAC_DOUBLE_TAP := 0.32
 static var SPRINT_TO_FIRE := 0.15
 static var TAC_TO_FIRE := 0.38
 static var CROUCH_SPEED := 1.7
-const CRAWL_SPEED := 1.15
+static var CRAWL_SPEED := 1.15
 static var JUMP_VELOCITY := 7.6
 const BODY_RADIUS := 0.32
 const STEP_HIGHEST := 0.32  # Anything more takes a jump or a vault.
@@ -47,6 +47,7 @@ const ATTACKER_SWINGS := 2.5  # Metres nearer that one in the middle of an attac
 const ARMOR_BREAK_MS := 700  # A break the host reports this soon after a hit was this player's.
 # When the empty cases leave the revolver, in its reload.
 const CASES_OUT := 0.29
+const NewFeel := preload("res://scripts/new_feel.gd")
 const FX := preload("res://scripts/combat_fx.gd")
 const Zombie := preload("res://scripts/zombie.gd")
 const Melee := preload("res://scripts/melee.gd")
@@ -2313,7 +2314,7 @@ func _physics_process(delta: float) -> void:
 				var rate := TURN_ACCEL if reversing else ACCEL
 				tangent = tangent.move_toward(target, rate * delta)
 		else:
-			if radial < 0.0:
+			if NewFeel.jumps and radial < 0.0:
 				# The way down takes less time. It goes just as far, along the same line.
 				carry = sqrt(maxf(FALL_PULL, 0.01))
 			tangent = tangent.move_toward(target, AIR_ACCEL * carry * delta)

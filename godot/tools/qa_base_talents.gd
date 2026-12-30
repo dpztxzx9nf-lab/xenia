@@ -92,9 +92,9 @@ func face_it(path: String, base: Node3D = bases) -> void:
 
 
 func press(seconds: float) -> void:
-	Input.action_press("interact")
+	_key(true)
 	await ticks(ceili(seconds * 60.0))
-	Input.action_release("interact")
+	_key(false)
 	await ticks(4)
 
 
@@ -191,14 +191,14 @@ func _workout() -> void:
 	await face_it("fighter")
 	ok("the post offers a workout", "Hold to Work Out" in Facing.said(p), Facing.said(p))
 	var kicks: int = p.player.brawl.kicks
-	Input.action_press("interact")
+	_key(true)
 	await ticks(20)
 	if shots != "":
 		await eyes(false)
 		await ticks(40)
 		await shot("training_post")
 	await ticks(140)
-	Input.action_release("interact")
+	_key(false)
 	await ticks(3)
 	ok("three kicks at it", p.player.brawl.kicks == kicks + 3, p.player.brawl.kicks - kicks)
 	ok("and the stamina is up by a fifth for fifteen minutes", is_equal_approx(p.player.brawl.max_stamina(), pool * 1.2) and absf(SkillTrees.workout_left() - 900.0) < 30.0, [pool, p.player.brawl.max_stamina(), SkillTrees.workout_left()])
@@ -280,3 +280,11 @@ func _guest() -> void:
 	bases._paths_wait = 0.0
 	bases._mind_paths(0.1)
 	ok("they are not told twice", bases._asked.is_empty())
+
+
+## As a keyboard sends it. Pressed straight from a physics step, one is missed now and then.
+func _key(down: bool) -> void:
+	var event := InputEventAction.new()
+	event.action = "interact"
+	event.pressed = down
+	Input.parse_input_event(event)

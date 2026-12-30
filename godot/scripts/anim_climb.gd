@@ -51,7 +51,7 @@ static func _ladder(human: Node3D, phase: float, top: float) -> void:
 	for side in 2:
 		var out := -1.0 if side == 0 else 1.0
 		var hand := Vector3(out * GRIP_WIDE, _rung_near(at + 1.42, side) - at, -RUNG_AHEAD)
-		var rail := smoothstep(top, top + 0.2, hand.y)
+		var rail := smoothstep(top, top + RUNG, hand.y)
 		hand = hand.lerp(Vector3(out * RAIL.x, minf(hand.y, top + RAIL.y), RAIL.z), rail)
 		var foot := Vector3(out * 0.12, _rung_near(at + 0.22, 1 - side) - at + 0.09, -RUNG_AHEAD + 0.06)
 		_hand(human, side, hand, Vector3(out * 0.5, 1.0, 0.05), Vector3(-out, 0, 0).slerp(Vector3.UP, rail), Vector3.FORWARD)
@@ -114,7 +114,7 @@ static func _zip(human: Node3D, fast: float) -> void:
 static func _rung_near(at: float, odd: int) -> float:
 	var steps := at / (RUNG * 2.0) + odd * 0.5
 	var whole := floorf(steps)
-	return (whole - odd * 0.5 + smoothstep(0.55, 1.0, steps - whole)) * RUNG * 2.0
+	return (whole - odd * 0.5 + smoothstep(0.5, 1.0, steps - whole)) * RUNG * 2.0
 
 
 ## A fist round a bar at `at`, with the thumb's side toward `thumb` and the knuckles to `front`.

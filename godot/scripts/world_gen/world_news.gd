@@ -32,6 +32,7 @@ var _voice: AudioStreamPlayer
 var _calls: Dictionary[bool, AudioStreamWAV] = {}
 var _layer: CanvasLayer
 var _banner: Control
+var _place: Node
 var _big: Label
 var _small: Label
 var _left := 0.0
@@ -134,6 +135,8 @@ func _put_out(what: Dictionary) -> void:
 	_small.text = what["line"]
 	_big.add_theme_color_override(&"font_color", what["tint"])
 	_small.add_theme_color_override(&"font_color", UiKit.INK)
+	# What is urgent is about this player's own base, and their first steps wait for it.
+	_place.row = TopBanners.Row.BASE_NEWS if what["urgent"] else TopBanners.Row.EVENT
 	var line: String = what["voice"]
 	var lasts := TONE
 	if Dispatch.CLIPS.has(line):
@@ -184,6 +187,7 @@ func _build_banner() -> void:
 		_banner.add_child(label)
 	_small.position.y = 28.0
 	TopBanners.join(_banner, TopBanners.Row.EVENT)
+	_place = _banner.find_child("TopBannerRow", false, false)
 
 
 ## Short pips, as a set gives before a call to everybody. No real warning system sounds like this.

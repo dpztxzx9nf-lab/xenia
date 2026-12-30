@@ -8,6 +8,7 @@ extends Node
 ## --levers                         also switch one part off at a time, over and over in turns, so a graphics clock that
 ##                                  moves during the run counts for all of them alike.
 ## --profile                        list the costliest script functions instead, see profile_host.gd.
+const CalmSky := preload("res://tools/calm_sky.gd")
 const Fps := preload("res://tools/qa_places_fps.gd")
 const Save := preload("res://scripts/player_bases/player_base_save.gd")
 const Catalog := preload("res://scripts/player_bases/player_base_catalog.gd")
@@ -47,7 +48,7 @@ func _ready() -> void:
 	await _wait(90)
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Settings.values["dev_weather"] = "Clear"
+	CalmSky.hold(get_tree())
 	_hour(10.0)
 	var v := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(v, true)
